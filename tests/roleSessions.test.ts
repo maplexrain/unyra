@@ -1,7 +1,7 @@
 // @vitest-environment node
 /**
- * role 会话单例：一位 role 在同一目标下只复用一段会话，没有才落确定性 id；
- * 历史上用随机 id 的唯一一段也要认领，不再多开。
+ * role session singleton: under one goal, a role reuses only one session; a deterministic id is persisted only when none exists;
+ * the single historical session that used a random id must also be claimed, no extra session opened.
  */
 import { describe, expect, it } from 'vitest'
 import type { Conversation } from '../src/agent/types'

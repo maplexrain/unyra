@@ -1,9 +1,9 @@
 // @vitest-environment happy-dom
 /**
- * 内置提示词只读页：字符数、文字可选、预览/只读源码切换，以及返回智能体页按钮。
+ * Built-in prompt read-only page: character count, selectable text, preview/read-only-source toggle, and a back-to-agent-page button.
  *
- * SourceEditor 换成轻量桩：这里验的是页面把「只读 + 原正文」交给编辑器，
- * CodeMirror 自己的挂载与 Vim 行为不在这个组件测试的范围里。
+ * SourceEditor is swapped for a lightweight stub: here the test verifies the page hands "read-only + original body" to the editor,
+ * CodeMirror's own mounting and Vim behavior are out of scope for this component test.
  */
 import { createElement, act } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -32,7 +32,7 @@ import { DEFAULT_AGENT_SETTINGS } from '../src/agent/settings'
 
 function firstRoleFile() {
   const files = listPromptFiles('tutor', 'role', DEFAULT_AGENT_SETTINGS.promptFiles)
-  // 能力自述段只有一块 <my_capabilities>，目录逐条渲染的断言要看基座那份多段文件
+  // The capability self-description section has one <my_capabilities> block; the per-entry TOC rendering assertion targets the base multi-section file
   const file = files.find((item) => item.id.endsWith('-base')) ?? files[0]
   expect(file).toBeTruthy()
   return file

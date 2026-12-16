@@ -1,12 +1,16 @@
 // @vitest-environment happy-dom
 /**
- * 网页页签的按键通道（shared/keyForward + 渲染层 guestKeyBridge + 快捷键模块的转发集）。
+ * Key channel for web tabs (shared/keyForward + renderer guestKeyBridge + the shortcut
+ * module's forward list).
  *
- * 线上问题是「焦点在网页里时应用快捷键全哑」：转发名单写死在主进程里、只认八个裸 Ctrl 组合、
- * 载荷只有一个 key 字符串（表达不了 Shift/Alt）。这里的口径：
- * - 组合串两侧共用同一套规范形（与 src/lib/keyCombo 一致）；
- * - 转发集从「当前真有登记的绑定」算出来，随改键与登记面变化；
- * - 回来的按键合成同修饰键的 KeyboardEvent 派到 document，快捷键模块照常认领。
+ * The production incident: "all app shortcuts go mute when focus is in a web page". The
+ * forward list was hard-coded in the main process, recognized only eight bare Ctrl combos,
+ * and the payload carried a single key string (couldn't express Shift/Alt). The baseline here:
+ * - both sides share one canonical combo form (consistent with src/lib/keyCombo);
+ * - the forward list is computed from "currently registered bindings" and follows rebinds and
+ *   registration changes;
+ * - keys arriving back synthesize a KeyboardEvent with the same modifiers, dispatched to
+ *   document, and the shortcut module claims as usual.
  */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import {
@@ -40,7 +44,7 @@ describe('主进程侧的组合串（shared/keyForward）', () => {
     expect(canonicalKeyOf('-')).toBe('-')
     expect(canonicalKeyOf('Escape')).toBe('Escape')
     expect(canonicalKeyOf('esc')).toBe('Escape')
-    // 单按修饰键不算组合
+    // A lone modifier press is not a combo
     expect(canonicalComboOf({ key: 'Control', control: true })).toBeNull()
   })
 
@@ -166,8 +170,8 @@ describe('guestKeyBridge：回来的按键直接调快捷键模块（不合成 D
       expect(pushed.length).toBeGreaterThan(0)
       expect(pushed[pushed.length - 1]).toContain('Ctrl+S')
 
-      // 同时盯着文档：直投这一版**不该**再合成任何 DOM 键盘事件
-      // （合成事件要赌冒泡路径能不能走到 window 的捕获监听，赌输就是静默无反应）
+      // Watch the document too: this direct-dispatch version **must not** synthesize any DOM keyboard event
+      // (a synthetic event would bet on whether the bubble path reaches window's capture listener; losing that bet means silent no-response)
       const seen: KeyboardEvent[] = []
       const listener = (e: Event) => seen.push(e as KeyboardEvent)
       document.addEventListener('keydown', listener)
@@ -177,7 +181,7 @@ describe('guestKeyBridge：回来的按键直接调快捷键模块（不合成 D
       expect(downs).toBe(1)
       expect(seen).toHaveLength(0)
 
-      // 按住不连发：同一条组合再来一次，down 不再触发
+      // No repeat while held: the same combo arriving again does not trigger down again
       handler?.({ type: 'keydown', key: 'S', ctrl: true, alt: false, shift: false, meta: false })
       expect(downs).toBe(1)
 
@@ -231,7 +235,7 @@ describe('guestKeyBridge：回来的按键直接调快捷键模块（不合成 D
     try {
       handler?.({ type: 'keydown', key: 'S', ctrl: true, alt: false, shift: false, meta: false })
       expect(downs).toBe(1)
-      // keyup 永远不来了（页签被关 / 页面跳走）：靠这条复位把「按住」收尾
+      // keyup never comes (tab closed / page navigated away): this reset closes out the "held" state
       resetHandler?.()
       expect(ups).toBe(1)
       handler?.({ type: 'keydown', key: 'S', ctrl: true, alt: false, shift: false, meta: false })

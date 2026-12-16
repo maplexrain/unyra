@@ -1,6 +1,7 @@
 /**
- * 编辑器文本边界：CodeMirror 只认 LF，磁盘 / store 里可能是 CRLF。
- * 比较与保存都必须过这一层，否则「打开没改」会被当成「改过」。
+ * Editor text boundaries: CodeMirror only accepts LF, while disk / store may hold CRLF.
+ * Comparison and saving must go through this layer, otherwise "opened unchanged" is treated as
+ * "edited".
  */
 import { describe, expect, it } from 'vitest'
 import {

@@ -1,9 +1,11 @@
 /**
- * 消息部件平铺的单元用例（见 panel/partGroups）。
+ * Unit tests for message part flattening (see panel/partGroups).
  *
- * 钉的是「过程件不再并成组」这条规矩：思考、工具、提示词模块、轮开始时的注入
- * 都按原顺序各占一项；正文也在同一顺序里。它出错的形态是「界面又冒出一层
- * 思考与工具 · N 步的容器」——不报错、不崩，只有用例说得清什么才算对。
+ * Pins the rule "process parts are no longer grouped together": thinking, tools, prompt
+ * modules, and turn-start injections each take their own item in original order, and the
+ * body text stays in the same order. The failure mode is "another layer of a
+ * thinking-and-tools · N-step container appears in the UI" — no error, no crash; only the
+ * case can say what counts as correct.
  */
 import { describe, expect, it } from 'vitest'
 

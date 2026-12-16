@@ -30,11 +30,11 @@ describe('参数化可交互仿真卡片 (pisc)', () => {
     expect(html).toContain('moji-pisc-reset-btn')
     expect(html).toContain('data-pisc=')
 
-    // 严禁使用 emoji
+    // Emoji forbidden
     expect(html).not.toMatch(/[\u{1F300}-\u{1F9FF}\u{2600}-\u{26FF}\u{2700}-\u{27BF}]/u)
-    // 必须包含 SVG 图标
+    // Must contain an SVG icon
     expect(html).toContain('<svg')
-    // 重置按钮无文字 label，纯 SVG
+    // Reset button has no text label, SVG only
     expect(html).toContain('<button type="button" class="moji-pisc-btn moji-pisc-reset-btn"')
     expect(html).not.toContain('>重置<')
   })
@@ -45,7 +45,7 @@ describe('参数化可交互仿真卡片 (pisc)', () => {
     expect(htmlWithTitle).toContain('简谐振动受迫共振动态模拟')
     expect(htmlWithTitle).toContain('data-pisc-title="')
 
-    // 支持带引号的标题
+    // Titles with quotes are supported
     const htmlQuoted = piscBlock(code, mockCtx, '"快速排序双指针分区演化过程"')
     expect(htmlQuoted).toContain('快速排序双指针分区演化过程')
   })
@@ -146,11 +146,11 @@ const ctx = card.getContext('2d');
     `
 
     const cleanup = runPiscSandbox(canvas, code)
-    // 立即执行清理
+    // Cleanup runs immediately
     cleanup()
     vi.advanceTimersByTime(2000)
 
-    // 定时器应已被清理，未触发回调
+    // Timer should be cleaned up; callback not fired
     expect(timerTick).toBe(false)
     vi.useRealTimers()
   })

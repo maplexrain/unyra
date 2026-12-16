@@ -8,7 +8,7 @@ import {
   type QueuedMessage,
 } from '../src/learn/agentQueue'
 
-/** 造一条排队消息：只填这个文件关心的字段（附件为空数组，够用） */
+/** Build a queued message: only fill the fields this file cares about (empty arrays are enough) */
 const msg = (id: string, text = id, conversationId = 'c1'): QueuedMessage => ({
   id,
   conversationId,

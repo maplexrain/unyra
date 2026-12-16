@@ -1,6 +1,7 @@
 /**
- * role 的系统提示词确实每轮拼入 Skill 索引。
- * 这里只替换索引与补扫入口，验证 agentPrompt 的装配顺序，不重复测扫描。
+ * Verifies the role system prompt really prepends the Skill index every turn.
+ * This only mocks the index and rescan entry, checking agentPrompt's assembly order; it
+ * does not re-test scanning.
  */
 import { describe, expect, it, vi } from 'vitest'
 

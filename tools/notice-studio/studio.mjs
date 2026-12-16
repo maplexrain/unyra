@@ -1,22 +1,24 @@
 #!/usr/bin/env node
 /**
- * 公告编辑器（**只在本机跑，不上传任何地方**）。
+ * Notice editor (runs locally only; nothing is uploaded anywhere).
  *
- *   npm run notice          等价于 node tools/notice-studio/studio.mjs
+ *   npm run notice          equivalent to node tools/notice-studio/studio.mjs
  *
- * 它解决的是「改一条公告要开浏览器、进 GitHub 设置页、手改一个 JSON 文本框、再跑去
- * Actions 点一次运行」这套流程太长的问题。这里点几下就能改完并发布。
+ * It solves the long flow of "open a browser, go to the GitHub settings page, hand-edit a JSON
+ * text box, then go to Actions and trigger a run" to change one notice. Here a few clicks finish
+ * the edit and publish.
  *
- * 三条设计约束：
- * 1. **只监听 127.0.0.1**，端口随机。它拿着你本机的 gh 登录态去改仓库，绝不能
- *    暴露在局域网上（绑 0.0.0.0 等于把「改我仓库」的能力挂到网上）。
- * 2. **不引入任何依赖**：只用 Node 内置模块 + 你机器上已经登录的 `gh`。
- *    发布走的就是 `gh secret set` / `gh workflow run`——和你手敲一模一样，
- *    所以这里不需要、也不该有任何 token、PAT 或密钥。
- * 3. **草稿留在本地**：公告正文写在同目录的 draft.json（已被 .gitignore 排除），
- *    只有你点「发布」那一刻才会离开这台机器。
+ * Three design constraints:
+ * 1. **Listen on 127.0.0.1 only**, random port. It uses your local gh login to modify the repo and
+ *    must never be exposed on a LAN (binding 0.0.0.0 is putting "write access to my repo" online).
+ * 2. **No dependencies**: Node built-ins only plus the `gh` already logged in on your machine.
+ *    Publishing goes through `gh secret set` / `gh workflow run` — exactly what you would type by
+ *    hand — so no token, PAT, or secret is needed or should live here.
+ * 3. **Draft stays local**: the notice body lives in draft.json in this directory (gitignored);
+ *    it leaves this machine only the moment you click "Publish".
  *
- * 它不替代文档：发布链路、权限、历史记录局限仍然见 docs/notice.md。
+ * It does not replace the docs: publish flow, permissions, and history limitations are still in
+ * docs/notice.md.
  */
 
 import { execFile, spawn } from 'node:child_process'
@@ -28,33 +30,33 @@ import { fileURLToPath } from 'node:url'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 
-/* ---------- 配置：换仓库 / 换分支时改这几行，或设同名环境变量 ---------- */
+/* ---------- Config: edit these lines when changing repo / branch, or set the same-named env vars ---------- */
 
 const REPO = process.env.NOTICE_REPO || 'maplexrain/unyra-notice'
 const BRANCH = process.env.NOTICE_BRANCH || 'main'
 const WORKFLOW = process.env.NOTICE_WORKFLOW || 'deploy.yml'
 const SECRET_NAME = process.env.NOTICE_SECRET || 'NOTICE_JSON'
-/** Pages 站点根：https://<账号>.github.io/<仓库名> */
+/** Pages site root: https://<account>.github.io/<repo> */
 const SITE = process.env.NOTICE_SITE || `https://${REPO.split('/')[0]}.github.io/${REPO.split('/')[1]}`
-/** 线上公告地址。与 src/lib/noticeConfig.ts 的 DEFAULT_NOTICE_URL 是同一个 */
+/** Online notice URL. Same value as DEFAULT_NOTICE_URL in src/lib/noticeConfig.ts */
 const NOTICE_URL = `${SITE}/notice.json`
-/** 配图在仓库里的目录（会被工作流随站点一起部署） */
+/** Image directory in the repo (deployed with the site by the workflow) */
 const IMAGE_DIR = 'public/images'
-/** 配图对外地址前缀 */
+/** Public URL prefix for images */
 const IMAGE_BASE = `${SITE}/images`
 
 const DRAFT_FILE = path.join(HERE, 'draft.json')
 
-/* ---------- gh：找到它，然后跑它 ---------- */
+/* ---------- gh: locate it, then run it ---------- */
 
 /**
- * gh 的位置。先认 PATH，再兜几个 Windows 上的常见安装位置——
- * 从「开始菜单」装出来的 gh 不一定在 PATH 里，而这里报 ENOENT 的话，
- * 用户看到的是一句没头没脑的 spawn 错误。
+ * Location of gh. Check PATH first, then fall back to common Windows install locations —
+ * gh installed from the Start menu is not always on PATH, and an ENOENT here otherwise leaves
+ * the user with a cryptic spawn error.
  *
- * filter(Boolean) 不能省：GH_PATH 没设时它是 undefined，而 execFile(undefined)
- * 会**同步**抛 TypeError（不走回调），把整个请求打成一句莫名其妙的
- * 「The "file" argument must be of type string」。
+ * The filter(Boolean) cannot be dropped: GH_PATH is undefined when unset, and execFile(undefined)
+ * throws TypeError **synchronously** (not via callback), turning the whole request into the
+ * baffling "The \"file\" argument must be of type string".
  */
 const GH_CANDIDATES = [
   process.env.GH_PATH,
@@ -91,7 +93,7 @@ function runGh(args, opts = {}) {
   })
 }
 
-/** 从 stdin 喂给 gh（正文可能很长，走 argv 会撞上 Windows 的命令行长度上限） */
+/** Feed gh via stdin (the body can be long; argv would hit the Windows command-line length cap) */
 function runGhWithInput(args, input) {
   return new Promise((resolve) => {
     const tryRun = (index) => {
@@ -124,16 +126,17 @@ function runGhWithInput(args, input) {
   })
 }
 
-/* ---------- 校验：与客户端 src/lib/notice.ts 同一套规则 ---------- */
+/* ---------- Validation: same rules as the client src/lib/notice.ts ---------- */
 
 const MAX_NOTICES = 20
 
 /**
- * 校验草稿。返回一串人话错误（空数组 = 通过）。
+ * Validate the draft. Returns human-readable errors (empty array = passed).
  *
- * ⚠️ 这套规则在三个地方各有一份实现：这里、公告仓库的工作流、以及客户端的
- * src/lib/notice.ts。改了一处必须改另外两处——否则会出现「这边说没问题、
- * 那边读不动」。客户端那份有单元测试钉着（tests/notice.test.ts）。
+ * ⚠️ These rules are implemented in three places: here, the notice repo's workflow, and the
+ * client's src/lib/notice.ts. Changing one means changing the other two — otherwise you get
+ * "this side says fine, that side cannot read it". The client copy is pinned by unit tests
+ * (tests/notice.test.ts).
  */
 function validate(draft) {
   const errors = []
@@ -165,7 +168,7 @@ function validate(draft) {
         errors.push(`${at}：${key} 必须是字符串`)
       }
     }
-    // 图片必须用完整 https 地址：相对路径会被客户端按 file:// 去解析，必然裂图
+    // Images must use full https URLs: relative paths are resolved by the client as file:// and always break
     const bad = [...String(n.content ?? '').matchAll(/!\[[^\]]*\]\(([^)\s]+)/g)]
       .map((m) => m[1])
       .filter((u) => !/^https:\/\//i.test(u))
@@ -174,7 +177,7 @@ function validate(draft) {
   return errors
 }
 
-/** 草稿 → 要写进 Secret 的 JSON 文本（字段顺序固定，diff 起来好读） */
+/** Draft → JSON text to write into the Secret (fixed field order, easy to diff) */
 function serialize(draft) {
   const notices = (draft.notices ?? []).map((n) => {
     const out = { id: String(n.id ?? '').trim(), title: String(n.title ?? '').trim(), content: String(n.content ?? '') }
@@ -186,7 +189,7 @@ function serialize(draft) {
   return JSON.stringify({ enabled: draft.enabled !== false, notices }, null, 2) + '\n'
 }
 
-/* ---------- 草稿读写 ---------- */
+/* ---------- Draft read/write ---------- */
 
 function starterDraft() {
   return {
@@ -217,7 +220,7 @@ function saveDraft(draft) {
   writeFileSync(DRAFT_FILE, JSON.stringify(draft, null, 2) + '\n', 'utf-8')
 }
 
-/* ---------- 线上现状 ---------- */
+/* ---------- Live state ---------- */
 
 async function fetchLive() {
   try {
@@ -229,16 +232,17 @@ async function fetchLive() {
   }
 }
 
-/* ---------- 配图上传 ---------- */
+/* ---------- Image upload ---------- */
 
 const IMAGE_EXT = new Set(['.png', '.jpg', '.jpeg', '.gif', '.webp', '.svg', '.avif'])
 
 /**
- * 把一张图提交进公告仓库的 public/images/，返回它的公开地址。
+ * Commit an image into the notice repo's public/images/ and return its public URL.
  *
- * 为什么走 Git 而不是塞进公告 JSON：GitHub 的 Secret 有 48 KB 硬上限，
- * 一张截图 base64 之后轻松几十上百 KB。图片因此提交在仓库里、由 Pages 提供，
- * 代价是它**会进 Git 历史**（正文不会）。
+ * Why Git instead of embedding in the notice JSON: GitHub Secrets have a hard 48 KB cap, and a
+ * screenshot easily reaches tens or hundreds of KB after base64. Images are therefore committed
+ * in the repo and served by Pages; the tradeoff is that they **enter Git history** (the body
+ * does not).
  */
 async function uploadImage(name, dataUrl) {
   const m = /^data:([^;,]+);base64,(.*)$/s.exec(dataUrl ?? '')
@@ -246,7 +250,7 @@ async function uploadImage(name, dataUrl) {
   const buf = Buffer.from(m[2], 'base64')
   if (buf.length > 8 * 1024 * 1024) return { ok: false, error: `图片太大（${(buf.length / 1048576).toFixed(1)} MB，上限 8 MB）` }
 
-  // 文件名：只留安全字符，避免路径穿越与奇怪的 URL
+  // Filename: keep only safe characters, to avoid path traversal and odd URLs
   const ext = path.extname(name || '').toLowerCase() || '.png'
   if (!IMAGE_EXT.has(ext)) return { ok: false, error: `不支持的图片格式：${ext}` }
   const stem = path
@@ -257,7 +261,7 @@ async function uploadImage(name, dataUrl) {
   const file = `${Date.now().toString(36)}-${stem}${ext}`
   const repoPath = `${IMAGE_DIR}/${file}`
 
-  // 目标已存在时要带上 sha 才是「更新」而不是「新建」
+  // When the target already exists, the sha must be sent so this is an update, not a create
   let sha = ''
   const head = await runGh(['api', `repos/${REPO}/contents/${repoPath}`, '--jq', '.sha'])
   if (head.ok) sha = head.stdout.trim()
@@ -273,7 +277,7 @@ async function uploadImage(name, dataUrl) {
   return { ok: true, url: `${IMAGE_BASE}/${file}`, file, bytes: buf.length }
 }
 
-/* ---------- 发布流水线 ---------- */
+/* ---------- Publish pipeline ---------- */
 
 let job = null
 
@@ -289,10 +293,11 @@ function step(name) {
 }
 
 /**
- * 发布：写 Secret → 触发工作流 → 等它跑完 → 验证线上地址。
+ * Publish: write Secret → trigger workflow → wait for it to finish → verify the live URL.
  *
- * 全过程只用你本机已登录的 gh，没有任何 token 落在这份代码或草稿里。
- * 跑完之前不谎报成功：验证那一步会真的去取线上文件，取到的 id 与草稿对不上就算失败。
+ * The whole flow uses only your locally logged-in gh; no token lands in this code or the draft.
+ * Success is not claimed before it is true: the verification step actually fetches the live file,
+ * and a mismatch between the fetched ids and the draft counts as failure.
  */
 function startPublish(draft) {
   const errors = validate(draft)
@@ -345,7 +350,7 @@ function startPublish(draft) {
       log('  ✓ 部署成功')
 
       step('验证线上地址')
-      // Pages 的 CDN 偶尔要几拍才更新，给三次机会
+      // The Pages CDN occasionally takes a few beats to update; allow several retries
       let live = null
       for (let i = 0; i < 6; i++) {
         const r = await fetchLive()
@@ -357,7 +362,7 @@ function startPublish(draft) {
             const want = (draft.notices ?? []).map((n) => String(n.id).trim())
             if (ids.join(',') === want.join(',')) break
           } catch {
-            /* 还没更新成新内容，继续等 */
+            /* Not updated to the new content yet, keep waiting */
           }
         }
         await new Promise((r) => setTimeout(r, 4000))
@@ -394,7 +399,7 @@ function readBody(req) {
     let size = 0
     req.on('data', (c) => {
       size += c.length
-      // 上传图片走这里，给足空间（8 MB 图 base64 之后约 11 MB）
+      // Image upload goes through here; leave enough headroom (an 8 MB image is ~11 MB after base64)
       if (size > 24 * 1024 * 1024) {
         reject(new Error('请求体太大'))
         req.destroy()
@@ -410,7 +415,7 @@ function readBody(req) {
 const server = createServer(async (req, res) => {
   const url = new URL(req.url ?? '/', 'http://127.0.0.1')
 
-  // 只认本机来源：这个服务能改你的仓库，别让网页里的一段脚本偷偷调它
+  // Only accept local origins: this service can modify your repo; do not let a script on a webpage call it covertly
   const origin = req.headers.origin
   if (origin && !/^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/.test(origin)) {
     return json(res, 403, { error: '只接受本机来源' })
@@ -471,7 +476,7 @@ const server = createServer(async (req, res) => {
   }
 })
 
-/* ---------- 起服务 ---------- */
+/* ---------- Start server ---------- */
 
 server.listen(0, '127.0.0.1', () => {
   const { port } = server.address()
@@ -483,7 +488,7 @@ server.listen(0, '127.0.0.1', () => {
   console.log(`  公告地址：${NOTICE_URL}`)
   console.log(`  草稿：${DRAFT_FILE}${existsSync(DRAFT_FILE) ? '' : '（还没有，先用空白草稿）'}`)
   console.log('')
-  // 自动化测试 / 远程 shell 里跑时不想被弹浏览器：NOTICE_NO_OPEN=1
+  // Skip opening a browser in automated tests / remote shells: NOTICE_NO_OPEN=1
   if (!process.env.NOTICE_NO_OPEN) openBrowser(url)
 })
 

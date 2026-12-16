@@ -7,19 +7,19 @@ describe('大纲悬浮窗动画、设置插件页默认状态与顶栏技巧组�
     const outlineCode = fs.readFileSync('src/components/learn/DocOutline.tsx', 'utf8')
     const cssCode = fs.readFileSync('src/styles/interactive.css', 'utf8')
 
-    // 1. 浮层根节点使用 moji-outline-pop 与 moji-outline-out
+    // 1. The overlay root uses moji-outline-pop and moji-outline-out
     expect(outlineCode).toContain('moji-outline-pop')
     expect(outlineCode).toContain('moji-outline-out')
 
-    // 2. 标题行使用 moji-outline-row 级联入场与微按压
+    // 2. Title rows use moji-outline-row cascade entry and micro-press
     expect(outlineCode).toContain('moji-outline-row')
     expect(outlineCode).toContain('animationDelay')
     expect(outlineCode).toContain('moji-press')
 
-    // 3. 当前活跃小节具备 seal 指示器
+    // 3. The active section has a seal indicator
     expect(outlineCode).toContain('bg-seal rounded-full')
 
-    // 4. CSS 中定义了弹簧舒展曲线与减弱动画偏好支持
+    // 4. The CSS defines the spring stretch curve and reduced-motion preference support
     expect(cssCode).toContain('.moji-outline-pop')
     expect(cssCode).toContain('.moji-outline-out')
     expect(cssCode).toContain('.moji-outline-row')
@@ -31,18 +31,18 @@ describe('大纲悬浮窗动画、设置插件页默认状态与顶栏技巧组�
     const settingsCode = fs.readFileSync('src/components/settings/SettingsPanel.tsx', 'utf8').replace(/\r\n/g, '\n')
     const pdfCode = fs.readFileSync('src/components/learn/pdf/PdfDocView.tsx', 'utf8')
 
-    // 1. 语音/识别能力已迁去「能力接入」：插件页的二级配置页机制整体退役
+    // 1. Voice/recognition capability moved to the capability-access page: the plugin-page secondary config mechanism is retired wholesale
     expect(settingsCode).not.toContain('pluginPage')
     expect(settingsCode).not.toContain('moji:open-plugin-config')
     expect(fs.existsSync('src/components/settings/PluginOcrPage.tsx')).toBe(false)
     expect(fs.existsSync('src/components/settings/PluginTtsPage.tsx')).toBe(false)
     expect(fs.existsSync('src/components/settings/PluginVoicePage.tsx')).toBe(false)
 
-    // 2. 能力页签存在，且 moji:open-caps 事件把它直开
+    // 2. The capability tab exists, and the moji:open-caps event opens it directly
     expect(settingsCode).toContain("activeSubTab === 'caps'")
     expect(settingsCode).toContain("'moji:open-caps'")
 
-    // 3. OCR 引导收在独立的横幅组件里（横幅拆出自 PdfDocView 时一并搬走）：同样指向新页签
+    // 3. The OCR guide lives in a standalone banner component (carried along when the banner was split out of PdfDocView): it points to the new tab too
     const bannerCode = fs.readFileSync('src/components/learn/pdf/PdfOcrBanner.tsx', 'utf8')
     expect(bannerCode).toContain("localStorage.setItem('moji:settings:tab', 'ai')")
     expect(bannerCode).toContain("'moji:open-caps'")
@@ -54,12 +54,12 @@ describe('大纲悬浮窗动画、设置插件页默认状态与顶栏技巧组�
     const chromeCode = fs.readFileSync('src/components/learn/workspace/chrome.tsx', 'utf8')
     const appearanceCode = fs.readFileSync('src/lib/appearance.ts', 'utf8')
 
-    // 1. TopBarTipCarousel 已不存在于 workspace
+    // 1. TopBarTipCarousel no longer exists in workspace
     expect(fs.existsSync('src/components/learn/workspace/TopBarTipCarousel.tsx')).toBe(false)
     expect(chromeCode).not.toContain('TopBarTipCarousel')
     expect(chromeCode).not.toContain('showTips')
 
-    // 2. appearance 设置不再包含 showTips / teachingMode，辅助与提示页已整页移除
+    // 2. appearance settings no longer include showTips / teachingMode; the assistant and tips pages are removed wholesale
     expect(appearanceCode).not.toContain('showTips')
     expect(appearanceCode).not.toContain('teachingMode')
     expect(fs.existsSync('src/components/settings/AppearanceFeaturesSection.tsx')).toBe(false)

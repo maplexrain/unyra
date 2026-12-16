@@ -64,22 +64,22 @@ describe('computeTabRelation', () => {
   })
 
   it('当前激活为子节点时，上位父级/祖父级节点判定为 parent 并给出层级深度', () => {
-    // 激活子节点 leaf，查看 mid（父级，相距 1）
+    // Active child leaf, looking at mid (parent, distance 1)
     expect(computeTabRelation(tabMidDoc, tabLeafDoc, mockStore)).toEqual({ kind: 'parent', depth: 1 })
-    // 激活子节点 leaf，查看 root（爷级，相距 2）
+    // Active child leaf, looking at root (grandparent, distance 2)
     expect(computeTabRelation(tabRootDoc, tabLeafDoc, mockStore)).toEqual({ kind: 'parent', depth: 2 })
-    // 激活深层节点 deep，查看 root（相距 4）
+    // Active deep node deep, looking at root (distance 4)
     expect(computeTabRelation(tabRootDoc, tabDeepDoc, mockStore)).toEqual({ kind: 'parent', depth: 4 })
   })
 
   it('当前激活为父节点时，下位子级/孙级节点判定为 child 并给出层级深度', () => {
-    // 激活根节点 root，查看 mid（子级，相距 1）
+    // Active root node root, looking at mid (child, distance 1)
     expect(computeTabRelation(tabMidDoc, tabRootDoc, mockStore)).toEqual({ kind: 'child', depth: 1 })
-    // 激活根节点 root，查看 leaf（孙级，相距 2）
+    // Active root node root, looking at leaf (grandchild, distance 2)
     expect(computeTabRelation(tabLeafDoc, tabRootDoc, mockStore)).toEqual({ kind: 'child', depth: 2 })
-    // 激活根节点 root，查看 subleaf（曾孙级，相距 3）
+    // Active root node root, looking at subleaf (great-grandchild, distance 3)
     expect(computeTabRelation(tabSubleafDoc, tabRootDoc, mockStore)).toEqual({ kind: 'child', depth: 3 })
-    // 激活根节点 root，查看 deep（相距 4，最多 4）
+    // Active root node root, looking at deep (distance 4, max 4)
     expect(computeTabRelation(tabDeepDoc, tabRootDoc, mockStore)).toEqual({ kind: 'child', depth: 4 })
   })
 
@@ -89,7 +89,7 @@ describe('computeTabRelation', () => {
       nodeId: 'node-root',
       note: 'note-root-1',
     })
-    // 激活子节点 leaf，查看根节点的笔记：不应判定为 parent，应保持原样 none
+    // Active child leaf, looking at the root's note: must not be judged parent, stays none
     expect(computeTabRelation(tabRootNote, tabLeafDoc, mockStore)).toEqual({ kind: 'none', depth: 0 })
   })
 })

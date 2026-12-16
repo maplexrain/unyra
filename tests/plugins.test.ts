@@ -1,8 +1,10 @@
 /**
- * 统一插件管理器：目录化入口的编译、unyra 注入与两类注册。
+ * Unified plugin manager: compilation of the directory entry, unyra injection,
+ * and both kinds of registration.
  *
- * 这里不碰真实磁盘：native().plugins 换成内存实现，验证主进程契约之外的那一半，
- * 即 Sucrase 编译 main.tsx、`import * as unyra from 'unyra'`、注册表与失败隔离。
+ * No real disk here: native().plugins is replaced by an in-memory implementation,
+ * verifying the half outside the main-process contract — Sucrase compilation of
+ * main.tsx, `import * as unyra from 'unyra'`, registry, and failure isolation.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { PluginEntry } from '../shared/ipc'

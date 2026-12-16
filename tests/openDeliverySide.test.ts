@@ -79,9 +79,9 @@ describe('聊天交付项开进副栏', () => {
 
     expect(getAgentPane().open).toBe(true)
     expect(getAgentPane().tabId).toBe(docTab.id)
-    // 聊天页仍是全局激活：副栏依附在它上面，不能被交付页签顶掉
+    // The chat page stays globally active: the side pane hangs off it and must not be displaced by a delivery tab
     expect(groupOf(store.docArea, 'g0')?.active).toBe(chatTab.id)
-    // 打开过程中的目标切换也还原，资源管理器不会和聊天页分叉
+    // The goal switch during opening is also restored, so the explorer does not diverge from the chat page
     expect(store.activeGoalId).toBe('gA')
   })
 

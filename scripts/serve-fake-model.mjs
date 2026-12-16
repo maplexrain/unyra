@@ -1,24 +1,30 @@
 /**
- * 假的 OpenAI 兼容模型：把「模型 → execute → 沙箱 → 结果」这条链路真跑一遍，不花钱、不联网。
+ * Fake OpenAI-compatible model: runs the full "model → execute → sandbox → result" chain
+ * for real, without spending money or hitting the network.
  *
- * 为什么值得有一个：这条链路上最容易坏的都是**看不见的那一层**——工具返回值长什么样、
- * 失败时模型究竟看到什么、沙箱里那个 api 到底注册没有。这些只在真发一次请求时才暴露，
- * 而「拿真模型跑一遍」既慢又要花钱，于是很容易被跳过。与 serve-updates.mjs 是同一个思路：
- * 把外部依赖换成照着真实协议写的本地实现，验收才能变成一条随时可跑的命令。
+ * Why this exists: the most fragile layers of this chain are the invisible ones — what tool
+ * return values look like, what the model actually sees on failure, and whether a sandbox api
+ * was registered at all. These only surface on a real request, while "running a real model"
+ * is slow and costly, so the check tends to be skipped. Same idea as serve-updates.mjs: swap
+ * external dependencies for local implementations written against the real protocol, so the
+ * acceptance check becomes a command that can be run any time.
  *
- * 用法（三步）：
- *   1. 写一个剧本文件，默认导出一个数组，每一项要么是
- *        { tool: { description, body } }   → 回一次 execute 工具调用（body 就是要执行的 JS）
- *        { text: '……' }                   → 回一段正文，这一轮结束
- *      每收到一次请求消费一项；剧本的 mtime 变了就把进度归零（改剧本即重跑）。
- *   2. node scripts/serve-fake-model.mjs --script <剧本.mjs> [--port 8799] [--log 日志.jsonl]
- *   3. 在设置里加一个「自定义 · OpenAI 兼容」提供商，地址填 http://127.0.0.1:8799/v1、
- *      模型随便填（/models 会回 fake-model），然后在对话里说一句话。
+ * Usage (three steps):
+ *   1. Write a script file that default-exports an array; each entry is either
+ *        { tool: { description, body } }   → one execute tool call (body is the JS to run)
+ *        { text: '……' }                   → one text reply, ending the round
+ *      One entry is consumed per request; if the script mtime changes, progress resets
+ *      (edit the script and it reruns from the start).
+ *   2. node scripts/serve-fake-model.mjs --script <script.mjs> [--port 8799] [--log log.jsonl]
+ *   3. Add a "Custom · OpenAI-compatible" provider in settings, set the base URL to
+ *      http://127.0.0.1:8799/v1, pick any model name (/models returns fake-model), then chat.
  *
- * 每次请求都会把「模型这次看到的最后一条工具结果」写进日志——**那是验收的证据**：
- * 工具的返回值到底长什么样，看日志比看界面清楚得多。
+ * Every request appends "the last tool result the model saw this round" to the log — that is
+ * the acceptance evidence: what tool return values look like is far clearer in the log than
+ * in the UI.
  *
- * 注意它**只**做协议回放：不解析 messages、不判断该调哪个工具，剧本写什么就回什么。
+ * It only replays the protocol: it does not parse messages or pick a tool; it replies with
+ * whatever the script says.
  */
 import { createServer } from 'node:http'
 import { statSync, appendFileSync, writeFileSync } from 'node:fs'

@@ -1,12 +1,14 @@
 /**
- * 「当前目标」只有一份：写入口收敛与智能体入口的目标盲修复（见 groups/currentGoal、
- * workspace/agentTeamTarget）。
+ * There is only one "current goal": write-entry reconciliation and the agent-entry
+ * goal blind fix (see groups/currentGoal, workspace/agentTeamTarget).
  *
- * 这里是用户 2026-12-02 二次报障的钉子：**tab 组里各目标的页签住在同一格**，
- * 页签栏 / 资源管理器 / 顶栏按 `store.activeGoalId` 读，智能体页的会话按页签绑的目标读。
- * 任何一条落点挑到别目标的智能体页都会让两者分叉——所以这里钉两条：
- * 1. 写进 store 的那一份，activeGoalId 必须等于眼前这屏智能体页绑的目标；
- * 2. 顶栏「智能体」入口打开的是**当前目标**那一枚，不是组里第一枚。
+ * Pinned here after the user's second report on 2026-12-02: **tabs for each goal live
+ * in the same cell of the tab group**; the tab bar / resource explorer / top bar read
+ * `store.activeGoalId`, and the agent page's conversation reads the goal bound to its tab.
+ * Any entry landing on another goal's agent page forks the two — so two rules are pinned:
+ * 1. The value written to the store: activeGoalId must equal the goal bound to the
+ *    on-screen agent page;
+ * 2. The top-bar "agent" entry opens the **current goal**'s tab, not the group's first one.
  */
 import { describe, expect, it } from 'vitest'
 
@@ -34,7 +36,7 @@ const mindA = tab('m:goalA', { kind: 'mind', goalId: 'goalA' })
 const settings = tab('set:settings', { kind: 'settings' })
 const docA = tab('t:childA', { kind: 'teach', nodeId: 'childA' })
 
-/** 一格里同时躺着 A、B 两个目标的页签——tab 组机制的常态 */
+/** Tabs for goals A and B sit in one cell together — the normal tab-group state */
 function storeWith(activeTabId: string, activeGoalId: string | null): LearnStore {
   return {
     ...emptyLearnStore(),
@@ -54,9 +56,9 @@ describe('reconcileCurrentGoal：眼前这屏的智能体页就是当前目标',
     const before = storeWith('team:goalA', 'goalB')
     const after = reconcileCurrentGoal(before)
     expect(after.activeGoalId).toBe('goalA')
-    // 收敛之后，资源管理器那层读时兜底与落盘值完全一致
+    // After reconciliation, the explorer's read-time fallback matches the persisted value exactly
     expect(goalOfAgentPageInView(after.docArea)).toBe(after.activeGoalId)
-    // 只改「当前目标」这一个值，页签与激活一概不动
+    // Only the "current goal" value changes; tabs and active state are untouched
     expect(after.docArea).toBe(before.docArea)
   })
 

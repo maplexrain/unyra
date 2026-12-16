@@ -1,25 +1,32 @@
 /**
- * 节点宇宙的新手教学：画布内全屏遮罩 + SVG 挖洞聚焦，一步步指给用户看。
+ * Onboarding tour for the node canvas: a full-screen overlay with an SVG cutout focus,
+ * guiding the user step by step.
  *
- * 聚焦为什么用 SVG mask 而不是四块 div 拼边框：mask 里一块黑矩形把目标「抠」出来、
- * 四周半透明压暗——洞的圆角、描边与跟随都是一层图形的事，不用去对付 box-shadow 的
- * 多层 hack。每一步认一个选择器；目标不在了（比如画布上还没有节点）就整屏压暗，
- * 不空转也不跳步。
+ * Why an SVG mask instead of four divs pieced into a border: one black rect in the mask
+ * "cuts out" the target while the surroundings are dimmed semi-transparently — the hole's
+ * rounded corners, stroke, and following are all one shape's job, without fighting the
+ * multi-layer hacks of box-shadow. Each step resolves one selector; when the target is
+ * gone (e.g. no node on the canvas yet), the whole screen dims — no idle spin, no skipped
+ * step.
  *
- * **全部坐标都相对画布容器算**（fixed 在这棵树里会被带 transform/backdrop-filter 的
- * 祖先劫持包含块——卡片因此错位又被 pane 裁掉过一截，真错过一次）；遮罩挂在画布根上
- * absolute 铺满，量目标时减去容器的矩形，两边从此说的是同一套坐标。
+ * **All coordinates are computed relative to the canvas container** (fixed would have its
+ * containing block hijacked by an ancestor with transform/backdrop-filter in this tree —
+ * the card was once misplaced and clipped by the pane, a real past incident); the overlay
+ * hangs on the canvas root and fills absolutely; when measuring the target the container
+ * rect is subtracted, so both sides speak the same coordinate system.
  *
- * 提示卡**跟着洞走**：
- * - 当目标在画布左侧（如左侧节点列表）时，卡片优先落在洞右侧，绝不盖住左侧栏，且绝不会被顶栏截断；
- * - 当目标在右下角（如控制工具栏）时，优先落在上方；
- * - 其他节点优先落在下方（下方不足换上方）；
- * - 结合 cardRef 动态测量实际高度，并以严格的 clampX 与 clampY 限制在容器安全边距内，杜绝任何截断。
+ * The hint card **follows the hole**:
+ * - when the target is on the canvas left (e.g. the left node list), the card prefers the
+ *   right side of the hole, never covers the left bar, and is never clipped by the top bar;
+ * - when the target is at the lower-right (e.g. the controls toolbar), it prefers above;
+ * - other nodes prefer below (switch above when below is short);
+ * - cardRef measures the actual height dynamically, and strict clampX / clampY keep it
+ *   within the container's safe margins, ruling out any clipping.
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { t } from '../../../i18n'
 
-/** 教学的一步：selector 找得到就挖洞聚焦它，找不到就整屏压暗 */
+/** One tour step: if the selector resolves, cut out and focus it; otherwise dim the whole screen */
 interface TourStep {
   selector?: string
   title: string
@@ -33,8 +40,8 @@ const STEPS: TourStep[] = [
   },
   {
     selector: '[data-tour="palette"]',
-    title: '从左侧栏创建节点',
-    body: '新建目标后，画布默认是一张纯净的空白宇宙。左侧悬浮列表提供目录、文件、网页、归纳节点四个一级项；展开「文件」还能拖出文档、试卷、视频、超级文档、课堂、Markdown、TXT、Tex、Word。拖到画布空白处即可创建独立实体，拖到卡片上则能快速建立从属连接。',
+    title: '从底部栏创建节点',
+    body: '新建目标后，画布默认是一张纯净的空白宇宙。画布左下角的悬浮列表横排提供目录、文件、网页、归纳节点四个一级项；展开「文件」还能拖出文档、试卷、视频、超级文档、课堂、Markdown、TXT、Tex、Word。拖到画布空白处即可创建独立实体，拖到卡片上则能快速建立从属连接。',
   },
   {
     selector: '[data-tour-node="entry-doc"]',
@@ -54,7 +61,7 @@ const STEPS: TourStep[] = [
   {
     selector: '[data-tour-node="exam"]',
     title: '随堂测试与考试记录',
-    body: '试卷节点可挂载在知识点文档下检验学习成果。点击卡片右侧的「开始作答」即可开启独立测验窗口；下方清晰列出历次作答记录与判分结果（如 95 分），点击记录直接回顾错题与解析。',
+    body: '试卷节点可挂载在知识点文档下检验学习成果。点击卡片右侧的「开始作答」即可开启独立测验窗口；每次作答都会在试卷节点下生成一份独立的作答记录文件（判分与错题讲解都写在里面），卡面只显示共几题、作答过几次。',
   },
   {
     selector: '[data-tour-node="superdoc"]',
@@ -78,20 +85,20 @@ const STEPS: TourStep[] = [
   },
 ]
 
-/** 挖洞时目标外扩的白边：别让描边贴着元素 */
+/** White padding around the target when cutting the hole: keep the stroke off the element edge */
 const HOLE_PAD = 8
-/** 提示卡与洞、与容器边缘的最小安全间距 */
+/** Minimum safe gap between the hint card, the hole, and the container edges */
 const GAP = 16
-/** 提示卡宽度 */
+/** Hint card width */
 const CARD_W = 320
-/** 提示卡预估高度（未完成测量时的兜底值） */
+/** Estimated hint card height (fallback before measurement completes) */
 const CARD_EST_H = 190
 
 export function StructureTour({ onClose }: { onClose: () => void }) {
   const [step, setStep] = useState(0)
-  /** 当前目标元素的**容器相对**矩形；目标缺席时是 null（整屏压暗） */
+  /** **Container-relative** rect of the current target element; null when the target is absent (whole screen dimmed) */
   const [hole, setHole] = useState<{ x: number; y: number; w: number; h: number } | null>(null)
-  /** 提示卡的落点与限高（容器相对） */
+  /** Hint card landing point and height cap (container-relative) */
   const [card, setCard] = useState<{ x: number; y: number; maxH: number }>({ x: 160, y: GAP, maxH: 400 })
   const wrapRef = useRef<HTMLDivElement | null>(null)
   const cardRef = useRef<HTMLDivElement | null>(null)
@@ -111,7 +118,7 @@ export function StructureTour({ onClose }: { onClose: () => void }) {
     const sel = STEPS[step]?.selector
     const el = sel ? document.querySelector<HTMLElement>(sel) : null
     if (!el) {
-      // 目标缺席：整屏压暗，提示卡落在画布中央
+      // Target absent: dim the whole screen, land the hint card in the canvas center
       setHole(null)
       setCard({
         x: clampX((base.width - cardW) / 2),
@@ -129,7 +136,7 @@ export function StructureTour({ onClose }: { onClose: () => void }) {
     }
     setHole(holeRect)
 
-    // 计算四周可用空间
+    // Compute available space on all four sides
     const spaceBelow = base.height - (holeRect.y + holeRect.h) - GAP
     const spaceAbove = holeRect.y - GAP
     const spaceRight = base.width - (holeRect.x + holeRect.w) - GAP
@@ -137,29 +144,29 @@ export function StructureTour({ onClose }: { onClose: () => void }) {
     let targetX = holeRect.x + holeRect.w / 2 - cardW / 2
     let targetY = holeRect.y + holeRect.h + GAP
 
-    // 智能方位决策：
-    // 1. 如果目标位于画布左侧（如左侧节点列表 palette 或小地图 minimap）且右侧空间宽裕：优先贴在洞右侧
+    // Smart placement decision:
+    // 1. If the target is on the canvas left (e.g. the left node list palette or minimap) and the right side has room: prefer the right of the hole
     if (holeRect.x < base.width * 0.35 && spaceRight >= cardW) {
       targetX = holeRect.x + holeRect.w + GAP
-      // 洞高度若大于卡片则居中对齐，否则与洞顶部对齐
+      // If the hole is taller than the card, center-align; otherwise align to the hole top
       targetY = holeRect.h > cardH ? holeRect.y + (holeRect.h - cardH) / 2 : holeRect.y
     }
-    // 2. 如果目标位于右下角（如 controls）且下方空间不足：优先贴在洞上方
+    // 2. If the target is at the lower-right (e.g. controls) and below is short: prefer above the hole
     else if (spaceBelow < cardH && spaceAbove >= cardH) {
       targetY = holeRect.y - cardH - GAP
       targetX = holeRect.x + holeRect.w / 2 - cardW / 2
     }
-    // 3. 一般卡片：优先贴在洞下方
+    // 3. General card: prefer below the hole
     else if (spaceBelow >= cardH) {
       targetY = holeRect.y + holeRect.h + GAP
       targetX = holeRect.x + holeRect.w / 2 - cardW / 2
     }
-    // 4. 下方不足则尝试上方
+    // 4. Below is short: try above
     else if (spaceAbove >= cardH) {
       targetY = holeRect.y - cardH - GAP
       targetX = holeRect.x + holeRect.w / 2 - cardW / 2
     }
-    // 5. 否则尝试右侧或左侧
+    // 5. Otherwise try the right or left side
     else if (spaceRight >= cardW) {
       targetX = holeRect.x + holeRect.w + GAP
       targetY = holeRect.y
@@ -182,7 +189,7 @@ export function StructureTour({ onClose }: { onClose: () => void }) {
   }, [step])
 
   useEffect(() => {
-    // 双重 RAF：第一拍量出基本位置，第二拍在 DOM 文本渲染撑开后微调至像素级对齐
+    // Double RAF: the first frame measures the base position, the second fine-tunes to pixel alignment after the DOM text expands
     let raf2: number | null = null
     const raf1 = requestAnimationFrame(() => {
       measure()

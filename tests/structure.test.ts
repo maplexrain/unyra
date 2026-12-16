@@ -40,15 +40,15 @@ describe('结构图（v2）：包围盒与缩放（几何口径与 v1 一致）'
   })
 
   it('freeSpotNear：锚点空就原样返回，被占就往下找第一块空位', () => {
-    // 占着 (400, 0) 的一张卡
+    // One card occupying (400, 0)
     const nodes = [card('a', 'doc', 400, 0)]
     const size = { width: CARD_W, height: CARD_H }
-    // 锚点正好撞上：往下挪到第一块空地
+    // The anchor collides exactly: move down to the first empty spot
     const spot = freeSpotNear(nodes, { x: 400, y: 0 }, size)
     expect(spot.y).toBeGreaterThanOrEqual(CARD_H)
-    // 锚点本来就空：原样返回
+    // The anchor is already empty: return as-is
     expect(freeSpotNear(nodes, { x: 900, y: 0 }, size)).toEqual({ x: 900, y: 0 })
-    // 一整列都被占：返回的是有限位置（不发散、坐标有限）
+    // A whole column taken: the returned spot is finite (does not diverge, coordinates finite)
     const column = Array.from({ length: 6 }, (_, i) => card(`c${i}`, 'doc', 400, i * (CARD_H + ROW_GAP)))
     const last = freeSpotNear(column, { x: 400, y: 0 }, size)
     expect(Number.isFinite(last.y)).toBe(true)
@@ -65,12 +65,12 @@ describe('结构图（v2）：包围盒与缩放（几何口径与 v1 一致）'
     const zTight = minZoomOf(tight, view)
     const zWide = minZoomOf(wide, view)
     expect(zTight).toBeGreaterThan(zWide)
-    // 下限 = max(40%, 恰好装下的 zoom × 系数)：系数小于 1，四周留得出空白可拖的区域
+    // Lower bound = max(40%, zoom that just fits × factor): factor < 1, leaving blank draggable room around the edges
     expect(zTight).toBeCloseTo(
       Math.max(STRUCT_MIN_ZOOM_FLOOR, fitZoom(tight!, view) * STRUCT_MIN_ZOOM_FACTOR),
       6,
     )
-    // 图太散时「适应画布」也停在 40%，宁可让用户拖动看其余部分
+    // When the graph is too spread out, "fit to canvas" also stops at 40%, letting the user drag to see the rest
     expect(zWide).toBe(STRUCT_MIN_ZOOM_FLOOR)
     expect(tight!.width * zTight).toBeLessThanOrEqual(view.width)
   })
@@ -78,9 +78,9 @@ describe('结构图（v2）：包围盒与缩放（几何口径与 v1 一致）'
   it('上限固定、下限有绝对兜底', () => {
     const view = { width: 1000, height: 700 }
     const tiny = boundsOf([card('a', 'doc', 0, 0)])
-    // 一个节点也顶到固定上限就停
+    // Even one node stops at the fixed upper bound
     expect(fitZoom(tiny!, view)).toBeLessThanOrEqual(STRUCT_MAX_ZOOM)
-    // 节点拖到天边：下限不会掉到 0（否则能缩到什么都看不见）
+    // Node dragged to the edge: the lower bound does not drop to 0 (otherwise it could shrink to invisibility)
     const far = boundsOf([card('a', 'doc', 0, 0), card('b', 'doc', 1_000_000, 0)])
     expect(fitZoom(far!, view)).toBeGreaterThanOrEqual(STRUCT_MIN_ZOOM_FLOOR)
   })
@@ -89,11 +89,11 @@ describe('结构图（v2）：包围盒与缩放（几何口径与 v1 一致）'
     const view = { width: 1000, height: 700 }
     const box = boundsOf([card('a', 'doc', 0, 0), card('b', 'doc', 3000, 0)])
     const min = minZoomOf(box, view)
-    // 用户手放到比下限还小 → 收回到下限
+    // User goes below the lower bound → clamp back to it
     expect(clampZoom(min / 2, box, view)).toBeCloseTo(min, 6)
-    // 用户手放到比上限还大 → 收回到上限
+    // User goes above the upper bound → clamp back to it
     expect(clampZoom(99, box, view)).toBe(STRUCT_MAX_ZOOM)
-    // 区间内原样返回：这里没有任何「根据包围盒重算当前值」的逻辑
+    // Inside the range, return as-is: there is no "recompute the current value from the bounds" logic here
     const mid = (min + STRUCT_MAX_ZOOM) / 2
     expect(clampZoom(mid, box, view)).toBe(mid)
   })
@@ -152,14 +152,14 @@ describe('结构图（v2）：读盘校验', () => {
       edges: [{ from: 'd:doc1', to: 'e:ex1' }],
       hidden: ['d:gone'],
     })
-    // d:/e: 前缀剥掉即文档/试卷 uuid；entry: 原样即新键；重复 id 取第一份；坏类型丢掉
+    // Strip the d:/e: prefix for doc/exam uuid; entry: stays as a new key; duplicate ids keep the first; bad types are dropped
     expect(map.positions).toEqual({
       doc1: { x: 1, y: 2 },
       ex1: { x: 5, y: 6 },
       'entry:root': { x: 7, y: 8 },
       dup: { x: 13, y: 14 },
     })
-    // 连线与墓碑不进 v2：前者全派生，后者随「删除即删实体」退役
+    // Edges and tombstones do not enter v2: edges are all derived; tombstones retired with "delete removes the entity"
     expect(map).not.toHaveProperty('nodes')
     expect(map).not.toHaveProperty('edges')
     expect(map).not.toHaveProperty('hidden')
@@ -191,7 +191,7 @@ describe('结构图（v2）：读盘校验', () => {
   })
 
   it('keepsStructure：只有红旗 / 排列方式的图不算空壳，只有 version 的才算', () => {
-    // 一张还没拖过卡片的图里放旗：坐标表为空，但这份记录必须留下（否则松手旗就没了）
+    // Place a flag in a graph with no dragged cards yet: the position table is empty, but this record must stay (otherwise the flag vanishes on release)
     expect(keepsStructure({ version: 2, positions: {}, flag: { x: 120, y: -8 } })).toBe(true)
     for (const extra of [
       { layoutMode: 'dense' as const },
@@ -200,7 +200,7 @@ describe('结构图（v2）：读盘校验', () => {
       expect(keepsStructure({ version: 2, positions: {}, ...extra })).toBe(true)
     }
     expect(keepsStructure(emptyStructure())).toBe(false)
-    // 与读盘同一判据：写回留下的、读回来也留得住
+    // Same criterion as reading the disk: what stays on write-back survives the read-back
     expect(normalizeStructureBook({ g: { version: 2, positions: {}, flag: { x: 1, y: 2 } } }, new Set(['g'])).g?.flag).toEqual({
       x: 1,
       y: 2,
@@ -208,18 +208,18 @@ describe('结构图（v2）：读盘校验', () => {
   })
 
   it('mergeStructure：空账本里放旗留得住，把旗召回又回到「没有这本账」', () => {
-    // 复现「旗放不到画布上」：一张还没拖过卡片的图里拖旗松手
+    // Reproduce "the flag cannot be placed on the canvas": drag a flag in a graph with no dragged cards yet and release
     const placed = mergeStructure(undefined, 'g1', { version: 2, positions: {}, flag: { x: 320, y: -40 } })
     expect(placed?.g1?.flag).toEqual({ x: 320, y: -40 })
 
-    // 放到旗上再拖一次：换个落点，还是这本账
+    // Drag onto the flag again: a different spot, still the same ledger
     const moved = mergeStructure(placed, 'g1', { version: 2, positions: {}, flag: { x: 500, y: 120 } })
     expect(moved?.g1?.flag).toEqual({ x: 500, y: 120 })
 
-    // 召回（flag=null 落成没有 flag 的空表）：整本账随之清掉，store 上不留空壳
+    // Recall (flag=null becomes an empty table with no flag): the whole ledger is cleared, leaving no empty shell on the store
     expect(mergeStructure(moved, 'g1', { version: 2, positions: {} })).toBeUndefined()
 
-    // 别的目标的账不受影响
+    // Another goal's ledger is unaffected
     const two = mergeStructure(placed, 'g2', { version: 2, positions: { a: { x: 0, y: 0 } } })
     expect(Object.keys(two ?? {})).toEqual(['g1', 'g2'])
   })

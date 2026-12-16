@@ -9,7 +9,7 @@
  */
 
 /** Characters forbidden in directory names (Windows is the strictest; take it) plus control characters */
-// eslint-disable-next-line no-control-regex -- 控制字符正是要挡掉的东西，这里的匹配是有意的
+// eslint-disable-next-line no-control-regex -- control characters are exactly what this regex must catch; the match here is intentional
 const ILLEGAL_IN_NAME = /[\\/:*?"<>|\u0000-\u001f]/g
 /** Files / directories named after these are rejected on Windows */
 const WINDOWS_RESERVED = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])$/i

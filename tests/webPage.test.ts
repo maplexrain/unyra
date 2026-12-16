@@ -1,10 +1,11 @@
 /**
- * 网页 → 正文的**纯逻辑**用例（见 lib/web/page）。
+ * **Pure-logic** cases for web page → body (see lib/web/page).
  *
- * 这条链路上需要 DOM 的只有「HTML → 简树」那一步（lib/web/dom），其余全是纯函数：
- * 一棵手写的树就能把「哪些标签成段、列表怎么编号、表格怎么排、代码块语言取哪个」
- * 全部分支钉住。至于抓取本身（体积上限、内网拒绝、编码嗅探），
- * 钉在 electron/web-core 上——那两条合起来，就是「agent 读网页」这件事的全部判断。
+ * The only step on this chain that needs DOM is "HTML → simple tree" (lib/web/dom); the rest are all
+ * pure functions: a hand-written tree pins down every branch — which tags form paragraphs, how
+ * lists are numbered, how tables lay out, which code-block language is taken. As for fetching itself
+ * (size cap, intranet rejection, encoding sniffing), that is pinned in electron/web-core — the two
+ * together cover every judgment in "the agent reads a web page".
  */
 import { describe, expect, it } from 'vitest'
 

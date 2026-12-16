@@ -1,5 +1,6 @@
 /**
- * api.agent.list：role 共用的只读名录，回 id / 名称 / 简介；内置默认简介齐全。
+ * api.agent.list: the shared read-only roster for roles, returning id / name / bio;
+ * built-in default bios are all present.
  */
 import { describe, expect, it } from 'vitest'
 import { buildApi } from '../src/agent/sandbox/api'

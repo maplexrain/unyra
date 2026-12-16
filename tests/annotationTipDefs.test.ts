@@ -1,10 +1,11 @@
 // @vitest-environment happy-dom
 /**
- * 注解悬浮卡「唯一事实来源」的守门测试。
+ * Guard test for the annotation popup card's single source of truth.
  *
- * 三个使用方（文档命令式浮层 / PDF React tip / 网页注入脚本）共用 shared/annotationTipDefs，
- * 这里钉住：几何定义齐全、CSS 变量一一对应、网页脚本真的从这份定义取数、
- * 文档浮层的结构（外壳 + 正文容器）不再各写一套。
+ * The three consumers (doc imperative overlay / PDF React tip / web injected script)
+ * share shared/annotationTipDefs; this pins: geometry definitions are complete, CSS
+ * variables map one-to-one, the web script really reads from this definition, and the
+ * doc overlay structure (shell + body container) is no longer written separately.
  */
 import { afterEach, describe, expect, it } from 'vitest'
 import {
@@ -43,12 +44,14 @@ describe('注解悬浮卡共享定义', () => {
     expect(script).toContain('TIP.paddingY')
   })
 
-  it('文档浮层的了解浮层也走 .moji-anno-body 正文容器', async () => {
+  it('文档浮层的标记浮层也走 .moji-anno-body 正文容器', async () => {
     const root = document.createElement('div')
     const span = document.createElement('span')
     span.className = 'moji-anno'
     span.dataset.anno = '一句话释义'
     span.dataset.annoTerm = '术语'
+    span.dataset.annoId = 'anno-1'
+    span.dataset.annoGlossCount = '1'
     root.appendChild(span)
     document.body.appendChild(root)
 
@@ -57,7 +60,41 @@ describe('注解悬浮卡共享定义', () => {
     expect(pop).not.toBeNull()
     const body = pop.querySelector(`.${ANNOT_TIP_CLASS.body}`)!
     expect(body.textContent).toContain('一句话释义')
-    expect(pop.getAttribute('data-kind')).toBe('understand')
+    expect(pop.getAttribute('data-kind')).toBe('mark')
+
+    hideAnnotationPopup()
+    root.remove()
+  })
+
+  it('标记还没写释义时，浮层照样出现并给「添加释义」入口', async () => {
+    const root = document.createElement('div')
+    const span = document.createElement('span')
+    span.className = 'moji-anno'
+    span.dataset.anno = ''
+    span.dataset.annoTerm = '术语'
+    span.dataset.annoId = 'anno-2'
+    span.dataset.annoGlossCount = '0'
+    root.appendChild(span)
+    document.body.appendChild(root)
+
+    const { createAnnotation } = await import('../src/learn/annotationModel')
+    const anno = createAnnotation({
+      id: 'anno-2',
+      term: '术语',
+      body: '',
+      kind: 'note',
+      anchor: { type: 'term', term: '术语' },
+    })
+    const { setAnnotationActions } = await import('../src/lib/annotation')
+    setAnnotationActions({ lookup: () => anno, addGloss: () => {} })
+    showAnnotationPopup(span)
+    const pop = document.querySelector<HTMLElement>(`.${ANNOT_TIP_CLASS.root}`)!
+    expect(pop).not.toBeNull()
+    expect(pop.textContent).toContain('还没有释义')
+    // The gloss is all in the card: input box + add button, no second panel
+    expect(pop.querySelector('.moji-tip-input')).not.toBeNull()
+    expect(pop.querySelector('[data-tip-act="add"]')).not.toBeNull()
+    expect(pop.querySelector('[data-act="followup"]')).toBeNull()
 
     hideAnnotationPopup()
     root.remove()

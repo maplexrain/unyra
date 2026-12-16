@@ -16,14 +16,14 @@ describe('Agent 交互与数据抓取优化测试', () => {
     expect(diag1.danglingRefs).toHaveLength(0)
     expect(diag1.warning).toBeUndefined()
 
-    // 缺少图片但出现“如下图所示”
+    // Image missing but "as shown in the figure below" appears
     const lostImageText = '我们对该系统进行重构，架构设计如下图所示，可以发现清晰的分层。'
     const diag2 = analyzeFetchContent(lostImageText)
     expect(diag2.images).toBe(0)
     expect(diag2.danglingRefs).toContain('如下图所示')
     expect(diag2.warning).toContain('配图可能已被服务丢弃')
 
-    // 语法残句特征（如丢掉了公式或内联标签）
+    // Broken-sentence signature (e.g. a formula or inline tag was dropped)
     const brokenText = '在第二阶段我们将系统改造，改为异步的 和 ，提升吞吐。'
     const diag3 = analyzeFetchContent(brokenText)
     expect(diag3.danglingRefs.length).toBeGreaterThan(0)
@@ -45,28 +45,28 @@ describe('Agent 交互与数据抓取优化测试', () => {
   })
 
   it('6. parseWebLinkWithSelector 准确解析常规网页、指定元素选择器及特殊选择器前缀', () => {
-    // 常规网址无选择器
+    // Regular URL with no selector
     const r1 = parseWebLinkWithSelector('https://example.com/article')
     expect(r1.baseUrl).toBe('https://example.com/article')
     expect(r1.url).toBe('https://example.com/article')
     expect(r1.selector).toBeUndefined()
 
-    // 带标准锚点 #heading
+    // Standard anchor #heading
     const r2 = parseWebLinkWithSelector('https://example.com/article#section-1')
     expect(r2.baseUrl).toBe('https://example.com/article')
     expect(r2.selector).toBe('#section-1')
 
-    // 带 class 选择器 #.main-content
+    // Class selector #.main-content
     const r3 = parseWebLinkWithSelector('https://example.com/article#.main-content')
     expect(r3.baseUrl).toBe('https://example.com/article')
     expect(r3.selector).toBe('.main-content')
 
-    // 带 selector: 前缀
+    // selector: prefix
     const r4 = parseWebLinkWithSelector('https://example.com/article#selector:div.article > p:first-child')
     expect(r4.baseUrl).toBe('https://example.com/article')
     expect(r4.selector).toBe('div.article > p:first-child')
 
-    // 带属性选择器 #[data-agent-id="25"]
+    // Attribute selector #[data-agent-id="25"]
     const r5 = parseWebLinkWithSelector('https://example.com/article#[data-agent-id="25"]')
     expect(r5.baseUrl).toBe('https://example.com/article')
     expect(r5.selector).toBe('[data-agent-id="25"]')
@@ -82,7 +82,7 @@ describe('Agent 交互与数据抓取优化测试', () => {
       notepads: [],
     }
 
-    // 插入两张便签
+    // Insert two notepads
     const notepad1: DocNotepadItem = {
       id: 'np-1',
       content: '需要补充柯西准则例题',
@@ -103,7 +103,7 @@ describe('Agent 交互与数据抓取优化测试', () => {
       notepads: [notepad1, notepad2],
     }
 
-    // 修改便签内容与拖拽调整位置
+    // Edit notepad content and drag to reorder
     const movedNotepads = updatedNode.notepads.map((item: DocNotepadItem) =>
       item.id === 'np-1' ? { ...item, blockIndex: 3, content: '更新：课后讲解柯西准则', updatedAt: 3000 } : item
     )
@@ -112,19 +112,19 @@ describe('Agent 交互与数据抓取优化测试', () => {
       notepads: movedNotepads,
     }
 
-    // 验证：node.notepads 状态正确
+    // Verify: node.notepads state is correct
     expect(finalNode.notepads).toHaveLength(2)
     expect(finalNode.notepads.find((n: DocNotepadItem) => n.id === 'np-1')?.blockIndex).toBe(3)
     expect(finalNode.notepads.find((n: DocNotepadItem) => n.id === 'np-1')?.content).toBe('更新：课后讲解柯西准则')
 
-    // 核心约束验证：教学文档原文绝对没有被污染或插入任何字符
+    // Core constraint: the teaching document original must not be polluted or have any character inserted
     expect(finalNode.docs.teaching).toBe(teachingOriginal)
     expect(finalNode.docs.teaching).not.toContain('柯西准则')
     expect(finalNode.docs.teaching).not.toContain('np-')
   })
 
   it('9. 网页文件节点单例 tabKey 格式与跟随目标组挂载卸载 refOwner 验证', () => {
-    // 网页文件节点的 tabKey 必须以 w:fn: 为前缀并绑定文件节点 id，保证单例
+    // A web file node's tabKey must be prefixed with w:fn: and bound to the file node id, guaranteeing a singleton
     const webRef = {
       kind: 'web' as const,
       url: 'https://example.com',
@@ -134,7 +134,7 @@ describe('Agent 交互与数据抓取优化测试', () => {
     }
     expect(tabKey(webRef)).toBe('w:fn:file-123')
 
-    // 普通无 fileNodeId 的网页页签使用 key
+    // A normal web tab without fileNodeId uses the key
     const normalWebRef = {
       kind: 'web' as const,
       url: 'https://example.com',
@@ -142,7 +142,7 @@ describe('Agent 交互与数据抓取优化测试', () => {
     }
     expect(tabKey(normalWebRef)).toBe('w:random-key-456')
 
-    // refOwner 判定：普通网页为公共 PUBLIC_OWNER，绑了 goalId 的网页跟随目标组
+    // refOwner decision: a normal web tab is the public PUBLIC_OWNER; one bound to a goalId follows the goal group
     expect(refOwner(normalWebRef, () => null)).toBe('')
     expect(refOwner(webRef, () => null)).toBe('goal-999')
   })
@@ -157,13 +157,13 @@ describe('Agent 交互与数据抓取优化测试', () => {
 
     const { api: sandboxApi } = buildApi({ browser: fakeBrowser as any } as any, []) as any
 
-    // 不带 saveTo：原样回 markdown（不进上下文之外的文件）
+    // Without saveTo: return markdown as-is (no file outside the context)
     const r1 = await sandboxApi.browser.toMarkdown()
     expect(r1.ok).toBe(true)
     expect(r1.markdown).toContain('# 网页文章标题')
     expect(r1.chars).toBe(mockMarkdownResult.length)
 
-    // 带 saveTo：workspace 组已删，落盘走 files 的真实文件通道；Node 里没有原生桥，必须明确失败而不是假装成功
+    // With saveTo: the workspace group is gone, persistence goes through the files real file channel; node has no native bridge, so it must fail explicitly instead of faking success
     const r2 = await sandboxApi.browser.toMarkdown(undefined, { saveTo: 'notes/article.md' })
     expect(r2.ok).toBe(false)
     expect(String(r2.error)).toContain('落盘')

@@ -1,32 +1,35 @@
 /**
- * 文档解析与渲染的耗时分解（一把尺子，不是正确性用例）。
+ * Timing breakdown for document parsing and rendering (one ruler, not a correctness test).
  *
- * 为什么写成一个用例：这条链（markdown → HTML → 交给 React）是**纯函数**，
- * 用 vitest 跑一次就能把各段耗时分开——不必去启动整个应用看整体数字。
- * 需要 DOM 的只有 DOMPurify.sanitize 一步（它要 new DOMParser 解析 HTML），
- * 这里把它换成直通，于是剩下的都是真实开销：正则扫描、marked 词法/渲染、
- * KaTeX 排版、缓存。
+ * Why this is written as a single test: this chain (markdown → HTML → handed to React) is
+ * **pure function**, so running it once under vitest splits out the per-stage cost — no need
+ * to start the whole app and watch the overall numbers. Only DOMPurify.sanitize needs the DOM
+ * (it news up a DOMParser to parse HTML); here it is replaced by a passthrough, leaving only
+ * real overhead: regex scanning, marked lexing/rendering, KaTeX layout, caching.
  *
- * 阈值故意定得很松（谁都能过，慢十倍的机器也过）：它是防退化的底线，不是成绩单。
- * 真正的读数打在下面的表里，给人看的；要数字请跑：
+ * Thresholds are deliberately loose (anyone passes, even a ten-times-slower machine): this is a
+ * regression floor, not a report card. The real readings are printed in the tables below for
+ * humans; for numbers, run:
  *
  *   node node_modules/vitest/vitest.mjs run tests/markdownPerf.test.ts
  *
- * 与本仓库「不把时间写进断言」的约定不冲突：这里断言的是量级（比如「缓存命中必须
- * 比冷渲染快一个数量级以上」），不是具体毫秒数。
+ * This does not conflict with the repo's convention of "not writing timings into assertions":
+ * what is asserted here is the magnitude (e.g. "a cache hit must be at least an order of
+ * magnitude faster than a cold render"), not specific millisecond counts.
  */
 import { describe, expect, it, vi } from 'vitest'
 
-// DOMPurify 在 node 下拿不到 document（见文件头）。直通之后 renderNote 量的就是
-// 「正则 + marked + KaTeX + 缓存」这一段。真实浏览器里 sanitize 还要再走一遍
-// HTML 解析与树遍历，那一段的量法在启动打点里（见 electron/startup.ts）。
+// DOMPurify cannot reach document under node (see the file header). After the passthrough,
+// renderNote measures only the "regex + marked + KaTeX + cache" segment. In a real browser,
+// sanitize still goes through HTML parsing and tree traversal; that segment is measured in
+// startup timing (see electron/startup.ts).
 vi.mock('dompurify', () => ({ default: { sanitize: (html: string) => html } }))
 
 import katex from 'katex'
 import { marked } from 'marked'
 import { normalizeMathDelimiters, renderNote } from '../src/lib/markdown'
 
-/* ---------- 计时与取样 ---------- */
+/* ---------- Timing and sampling ---------- */
 
 interface Reading {
   median: number
@@ -34,11 +37,12 @@ interface Reading {
 }
 
 /**
- * 取中位数。冷渲染要**每次换一份内容**：renderNote 里有缓存，同一份源文第二次是
- * 命中缓存（那是另一件事，单独量）。这里用一句 HTML 注释把内容顶开。
+ * Take the median. A cold render must swap in fresh content **every run**: renderNote has a
+ * cache, so the second hit on the same source is a cache hit (that is a separate matter,
+ * measured alone). An HTML comment pushes the content aside here.
  */
 function bench(fn: (i: number) => void, runs = 9): Reading {
-  fn(-1) // 预热一趟：JIT、KaTeX 的宏表与字体度量都在这一趟里建起来
+  fn(-1) // One warm-up pass: the JIT, KaTeX macro table and font metrics are all built in this pass
   const times: number[] = []
   for (let i = 0; i < runs; i++) {
     const t0 = performance.now()
@@ -58,7 +62,7 @@ function report(title: string, rows: Array<[string, Reading, string?]>): void {
   }
 }
 
-/* ---------- 素材：按真实文档的形状造 ---------- */
+/* ---------- Fixtures: built to the shape of real documents ---------- */
 
 const paragraph =
   '求导的本质是**局部线性化**：把 $f(x)$ 在 $x_0$ 附近看成一条直线，' +
@@ -67,8 +71,9 @@ const paragraph =
 const display = '$$\\int_0^1 x^2 \\,\\mathrm{d}x = \\frac{1}{3},\\qquad \\lim_{n\\to\\infty}\\left(1+\\frac{1}{n}\\right)^n = e$$'
 
 /**
- * 造一份 markdown：mathPerSection 个行内公式 + 每节一个行间公式，
- * 另有标题、列表、表格、代码块、引用——与 `docs/*.md`（实测 9~14 KB、20~40 个公式）同量级。
+ * Build a markdown doc: mathPerSection inline formulas + one block formula per section,
+ * plus headings, lists, tables, code blocks, quotes — the same magnitude as `docs/*.md`
+ * (measured 9~14 KB, 20~40 formulas).
  */
 function doc(sections: number, mathPerSection: number): string {
   const out: string[] = ['# 函数与图像\n']
@@ -85,10 +90,10 @@ function doc(sections: number, mathPerSection: number): string {
   return out.join('')
 }
 
-const small = doc(6, 4) // ≈ 真实教学文档
-const big = doc(30, 6) // ≈ 十倍
+const small = doc(6, 4) // ≈ a real teaching document
+const big = doc(30, 6) // ≈ ten times
 
-/** 带 \`\`\`plot 代码块的那一份：真实教学文档里图像往往比公式还占地方（见 lib/plot.ts 的挂载） */
+/** The version with \`\`\`plot code blocks: in real teaching documents, plots often take more room than formulas (see the mount in lib/plot.ts) */
 function withPlotBlocks(n: number): string {
   const spec = '{"title":"导数的图景","data":[{"fn":"x^2-2*x+2"}]}'
   return (
@@ -97,7 +102,7 @@ function withPlotBlocks(n: number): string {
   )
 }
 
-/** 输出的 HTML 有多大：这一步决定后面 React 往 DOM 里塞多少东西 */
+/** How big the output HTML is: this step decides how much React stuff gets stuffed into the DOM afterward */
 function htmlStats(source: string): { html: number; tags: number } {
   const html = renderNote(source + '\n<!-- stats -->\n')
   return { html: html.length, tags: (html.match(/<[a-z]/g) ?? []).length }
@@ -129,7 +134,7 @@ describe('文档解析渲染的耗时分解', () => {
         s.tags + ' 个元素',
     )
 
-    // 量级底线（防退化）：一份教学文档的解析渲染在几百毫秒内必须完成，缓存命中必须近乎免费
+    // Magnitude floor (regression guard): a teaching document's parse+render must finish within a few hundred ms; a cache hit must be nearly free
     expect(bench((i) => renderNote(src + '\n<!-- g' + i + ' -->\n')).median).toBeLessThan(500)
     expect(bench(() => renderNote(src)).median).toBeLessThan(1)
   })
@@ -137,7 +142,7 @@ describe('文档解析渲染的耗时分解', () => {
   it('这条链的开销几乎全在公式上：文字体量相同、公式数量不同就是全部差别', () => {
     const formula = '\\frac{\\sqrt{x^2+1}}{x-1} + \\int_0^1 e^{-t^2}\\,\\mathrm{d}t'
 
-    /** 同样一句正文，只是少掉公式：用来分离「文字量」与「公式数量」 */
+    /** The same sentence body, only without the formula: used to separate "text volume" from "formula count" */
     const noMath = (n: number): string =>
       '# 标题\n\n' + Array.from({ length: n }, (_, i) => '第 ' + i + ' 个：一个不含公式的中文句子，长度与带公式的那句接近。').join('\n') + '\n'
     const withMath = (n: number): string =>
@@ -152,7 +157,7 @@ describe('文档解析渲染的耗时分解', () => {
       ['单独一个 KaTeX 公式（热）', bench(() => katex.renderToString(formula, { throwOnError: false }))],
     ])
 
-    // 边际成本：公式从 30 个加到 90 个，多出来的时间除以 60
+    // Marginal cost: formulas go from 30 to 90; the extra time is divided by 60
     const few = math(30).median
     const many = math(90).median
     const perFormula = (many - few) / 60
@@ -161,15 +166,16 @@ describe('文档解析渲染的耗时分解', () => {
     )
     console.log('  纯文字的 60 段：' + flat(60).median.toFixed(2) + ' ms → 解析文字本身几乎不要钱')
     /*
-     * KaTeX 的宏表（buildKatexCharMacros）是**模块导入时**建好的（见 markdown.ts 顶部），
-     * 所以「第一个公式特别贵」并不出现在渲染里——那一笔算在渲染层脚本求值那一档。
+     * KaTeX's macro table (buildKatexCharMacros) is built **at module import time** (see the top
+     * of markdown.ts), so "the first formula is especially expensive" does not show up in
+     * rendering — that cost is booked in the render-layer script evaluation bracket.
      */
 
     const one = htmlStats('$' + formula + '$')
     console.log('  一个行内公式的 HTML：' + one.html + ' 字节、' + one.tags + ' 个元素')
     console.log('  → 这也是「解析只要几毫秒、排版要几百毫秒」的原因：产出比源文大两个数量级，全都要进 DOM')
 
-    // 松到 2 ms（实测 0.25）：这是「防退化」，不是「必须多快」
+    // Loose at 2 ms (measured 0.25): this is "regression guard", not "how fast it must be"
     expect(perFormula).toBeLessThan(2)
     expect(flat(60).median).toBeLessThan(math(60).median)
   })
@@ -182,7 +188,7 @@ describe('文档解析渲染的耗时分解', () => {
       return performance.now() - t0
     }
 
-    // 「切走再切回来」= 同一份源文再渲染一次。缓存按**源文**命中（见 markdown.ts 的 renderCache）
+    // "Switch away and back" = render the same source once more. The cache hits by **source** (see renderCache in markdown.ts)
     const tabs = Array.from({ length: 6 }, (_, i) => doc(6, 4) + '\n<!-- tab' + i + ' -->\n')
     time(doc(6, 4) + '\n<!-- 预热，不污染下面这六份 -->\n')
     const cold = tabs.map(time)
@@ -193,10 +199,12 @@ describe('文档解析渲染的耗时分解', () => {
     console.log('  第二次进（命中缓存）：   中位 ' + median(hot).toFixed(2) + ' ms  ' + hot.map((v) => v.toFixed(1)).join(' / '))
 
     /*
-     * 每切一次**必须重做**的 DOM 活儿（node 里量不到耗时，但能数清「要碰多少个节点」）：
-     *   innerHTML 重建整篇 → hydrateAnnotations / markLearnLinks / hydratePlots / hydrateStaticFiles
-     *   依次在这棵树上扫一遍（见 MarkdownView.tsx 的①）。
-     * 这些数字就是切页签时那几百毫秒的原料——解析那一笔已经在缓存里了。
+     * DOM work that **must be redone** on every switch (the timing can't be measured in node, but
+     * the "how many nodes it touches" can be counted):
+     *   rebuilding the whole innerHTML → hydrateAnnotations / markLearnLinks / hydratePlots /
+     *   hydrateStaticFiles each sweep this tree in turn (see ① in MarkdownView.tsx).
+     * These numbers are the raw material for those few hundred ms on tab switch — the parsing
+     * cost is already in the cache.
      */
     const withPlots = withPlotBlocks(3)
     const html = renderNote(withPlots + '\n<!-- stats -->\n')
@@ -210,9 +218,9 @@ describe('文档解析渲染的耗时分解', () => {
         '    标题 ' + count(/<h[1-6][ >]/g) + ' 个（collectOutline 逐个读）',
     )
 
-    // 缓存必须真的命中：第二次进同一条页签要近乎免费（实测 0.00 ms）
+    // The cache must actually hit: the second entry into the same tab must be nearly free (measured 0.00 ms)
     expect(median(hot)).toBeLessThan(1)
-    // 第一遍各份文档都得付一次解析（实测每份 8~12 ms）
+    // The first pass on each document pays one parse (measured 8~12 ms per doc)
     expect(median(cold)).toBeGreaterThan(median(hot))
   })
 })

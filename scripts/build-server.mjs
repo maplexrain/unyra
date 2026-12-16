@@ -1,5 +1,5 @@
 /**
- * 编译独立 Web 服务端：把 server/index.ts 打包到 dist-server/index.cjs
+ * Compiles the standalone web server: bundles server/index.ts to dist-server/index.cjs
  */
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'

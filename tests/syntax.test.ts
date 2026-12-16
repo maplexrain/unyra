@@ -1,13 +1,15 @@
 /**
- * 代码块语法高亮（src/syntax）。
+ * Code-block syntax highlighting (src/syntax).
  *
- * 分两层钉：
- * - **纯逻辑**：语言识别、scope → 令牌类型、Tokens → HTML、主题变量——这些不碰引擎；
- * - **真引擎那一条**：用真的 vscode-textmate + 真的 JavaScript 语法跑一遍代码块，
- *   确认 scope 拿到手、并按我们那张表落到了预期的令牌类型上。这条最有价值——
- *   它证明的不是「我们的表长这样」，而是「真语法接进来之后整条链路是通的」。
+ * Pinned on two layers:
+ * - **Pure logic**: language detection, scope → token type, Tokens → HTML, theme variables —
+ *   these do not touch the engine;
+ * - **The real-engine path**: run a code block through the real vscode-textmate + real
+ *   JavaScript grammar, confirming the scope is captured and maps to the expected token type
+ *   per our table. This is the most valuable one — it proves not "our table looks like this"
+ *   but "once the real grammar is wired in, the whole chain works".
  *
- * 引擎测试自带 oniguruma 的 wasm（从 node_modules 里读），不碰网络、不碰 DOM。
+ * The engine test ships its own oniguruma wasm (read from node_modules); no network, no DOM.
  */
 import fs from 'node:fs'
 import { describe, expect, it } from 'vitest'
@@ -21,7 +23,7 @@ import { GRAMMAR_LOADERS, type GrammarLike, type GrammarRegistry } from '../src/
 import { clearHighlightCache, highlight, type HighlightedCode } from '../src/syntax/SyntaxHighlighter'
 import { AUTO_THEME, DARK_THEME, renderHighlight, themeStyleVars, tokenTypeOf } from '../src/syntax/Theme'
 
-/* ---------- 语言识别 ---------- */
+/* ---------- Language detection ---------- */
 
 describe('语言识别（LanguageAliases）', () => {
   it('别名、大小写、scopeName 都认', () => {
@@ -65,7 +67,7 @@ describe('从 <code class> 里认语言（lib/codeHighlight）', () => {
   })
 })
 
-/* ---------- scope → 令牌类型 ---------- */
+/* ---------- scope → token type ---------- */
 
 describe('scope 归类（Theme.tokenTypeOf）', () => {
   const type = (scope: string) => tokenTypeOf(['source.js', scope])
@@ -106,7 +108,7 @@ describe('Tokens → HTML（Theme.renderHighlight）', () => {
 
   it('相邻同类型的令牌合并成一个 span（少一半节点）', () => {
     const html = renderHighlight(code([[token('const', 'storage.type.x'), token(' ', 'source.x'), token('a', 'variable.other.x')]])).html
-    // 空格是 plain（不上色），所以它把两边分开了
+    // The space is plain (uncolored), so it separates the two sides
     expect(html).toBe('<span class="tok tok-keyword">const</span> <span class="tok tok-variable">a</span>')
   })
 
@@ -142,26 +144,26 @@ describe('主题（Theme）', () => {
     const vars = themeStyleVars(DARK_THEME)
     expect(vars['--color-code-keyword']).toBe('#c678dd')
     expect(vars['--color-code-string']).toBe('#98c379')
-    // 同一份已高亮的 HTML，配上不同的变量表就是不同的配色
+    // The same highlighted HTML paired with a different variable table is a different color scheme
     const html = renderHighlight({ code: '', languageId: 'x', lines: [[token('a', 'variable.other.x')]], plain: false })
     expect(html.style).toEqual({})
   })
 })
 
-/* ---------- 真引擎（vscode-textmate + VS Code 的 JavaScript 语法） ---------- */
+/* ---------- Real engine (vscode-textmate + VS Code's JavaScript grammar) ---------- */
 
 const oniguruma = (onigNs as unknown as { default?: typeof onigNs }).default ?? onigNs
 const vsctm = (vsctmNs as unknown as { default?: typeof vsctmNs }).default ?? vsctmNs
 
 let engine: Promise<GrammarRegistry> | null = null
 
-/** 真的语法仓库：wasm 从 node_modules 读，语法用 JS 的那一份。做成注入用的假 registry 形状 */
+/** Real grammar registry: wasm read from node_modules, the JS grammar used. Shaped as a fake registry for injection */
 function realEngine(): Promise<GrammarRegistry> {
   if (!engine) {
     engine = (async () => {
       const buf = fs.readFileSync('node_modules/vscode-oniguruma/release/onig.wasm')
       await oniguruma.loadWASM(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength))
-      // 语法原文来自 @shikijs/langs（VS Code 那份 TextMate 语法），形状与 IRawGrammar 对齐
+      // The grammar source comes from @shikijs/langs (VS Code's TextMate grammar), shaped to align with IRawGrammar
       const pool = new Map(jsGrammar.map((g) => [g.scopeName, g as unknown as IRawGrammar]))
       const registry = new vsctm.Registry({
         onigLib: Promise.resolve({
@@ -188,7 +190,7 @@ describe('真语法跑一遍（端到端）', () => {
     expect(kinds).toContainEqual(['const', 'keyword'])
     expect(kinds).toContainEqual(['a', 'variable'])
     expect(kinds).toContainEqual(['1', 'number'])
-    // 行注释里的中文也归 comment
+    // Chinese inside a line comment also falls under comment
     expect(kinds.some(([text, kind]) => text.includes('注释') && kind === 'comment')).toBe(true)
 
     const html = renderHighlight(result).html
@@ -206,7 +208,7 @@ describe('真语法跑一遍（端到端）', () => {
   })
 })
 
-/* ---------- 缓存与退化 ---------- */
+/* ---------- Cache and degradation ---------- */
 
 describe('缓存与退化', () => {
   const fakeGrammar: GrammarLike = {
@@ -228,7 +230,7 @@ describe('缓存与退化', () => {
     const first = await highlight('let a = 1', 'ts', registry)
     const second = await highlight('let a = 1', 'ts', registry)
     expect(calls).toEqual(['typescript'])
-    expect(second).toBe(first) // 命中缓存，连对象都是同一个
+    expect(second).toBe(first) // Cache hit: even the object is the same one
   })
 
   it('不认识的语言：不去问语法，直接纯文本', async () => {

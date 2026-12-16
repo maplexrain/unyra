@@ -1,12 +1,15 @@
 /**
- * keyCombo 的单元用例（vitest 的示范：往后的新用例照这份写）。
+ * Unit cases for keyCombo (the vitest template: new cases follow this one).
  *
- * 钉的是「字符串 ↔ 组合键」那一层：用户按下什么、存进 setting.yaml 的是什么、设置面板上显示的
- * 是什么。这一层错了界面不会报错——按 Ctrl+T 什么都不发生，或者改完键存进去再读回来变成另一个
- * 键，用户只看到「这软件坏了」，所以往返与规范形写在这里。
+ * Pinned here is the "string ↔ combo key" layer: what the user presses, what is stored in
+ * setting.yaml, what the settings panel shows. If this layer is wrong the UI does not
+ * report an error — pressing Ctrl+T does nothing, or after changing the key and reading
+ * it back it has become another key; the user only sees "the software is broken", so the
+ * round-trip and canonical form are written here.
  *
- * 用例放 tests/ 而不是 src/lib 旁边：tsconfig.app.json 的 include 是 ["src"]、vite 构建也扫
- * 那一头，用例混进去会被打进产物（见 docs/development.md 的「测试」一节）。
+ * Cases live in tests/ rather next to src/lib: tsconfig.app.json's include is ["src"] and
+ * the vite build scans that side, so mixing cases in would bundle them into the product
+ * (see docs/development.md "Tests" section).
  */
 import { describe, expect, it } from 'vitest'
 
@@ -21,8 +24,9 @@ import {
 } from '../src/lib/keyCombo'
 
 /**
- * comboFromEvent 只读事件上的五个字段，于是 Node 里给个普通对象就够——
- * 这套用例因此不需要 jsdom（也没有真的 KeyboardEvent 可造）。
+ * comboFromEvent reads only the five fields on the event, so a plain object in Node
+ * suffices — these cases therefore need no jsdom (and there is no real KeyboardEvent to
+ * construct).
  */
 function keyEvent(init: {
   key: string
@@ -34,7 +38,7 @@ function keyEvent(init: {
   return { ctrlKey: false, altKey: false, shiftKey: false, metaKey: false, ...init } as unknown as KeyboardEvent
 }
 
-/** 事件 → 规范串；转换不出来就直接失败（断言里就不必到处写非空断言了） */
+/** Event → canonical string; fail directly if conversion is impossible (no non-null assertions scattered through the cases) */
 function comboOf(e: KeyboardEvent): string {
   const combo = comboFromEvent(e)
   if (!combo) throw new Error('这个事件里没有组合键：' + e.key)
@@ -43,13 +47,13 @@ function comboOf(e: KeyboardEvent): string {
 
 describe('组合串的规范形', () => {
   it('大小写与修饰键顺序都收敛成一种写法', () => {
-    // 用户怎么敲都行，落到 setting.yaml 的只有一种：Ctrl / Alt / Shift / Win 依次排
+    // Whatever the user types, only one form lands in setting.yaml: Ctrl / Alt / Shift / Win in order
     expect(canonicalCombo('ctrl+shift+k')).toBe('Ctrl+Shift+K')
     expect(canonicalCombo('Shift+Ctrl+K')).toBe('Ctrl+Shift+K')
   })
 
   it('mac 的符号修饰键也认，但存下来仍是 Win 那一套', () => {
-    // ⌘ 折成 Win 是刻意的：存储格式只有一种，平台差异留在界面与事件那一层
+    // Folding ⌘ into Win is deliberate: there is one storage format; platform differences stay at the UI and event layer
     expect(canonicalCombo('⌘+K')).toBe('Win+K')
     expect(canonicalCombo('⌃+⌥+⇧+⌘+K')).toBe('Ctrl+Alt+Shift+Win+K')
   })
@@ -62,15 +66,15 @@ describe('组合串的规范形', () => {
   })
 
   it('认不出来就回 null，不猜一个（设置文件被手改坏了也不该炸）', () => {
-    expect(canonicalCombo('Ctrl+')).toBeNull() // 只有修饰键，没有主键
-    expect(canonicalCombo('Ctrl+K+L')).toBeNull() // 两个主键
+    expect(canonicalCombo('Ctrl+')).toBeNull() // Only modifiers, no main key
+    expect(canonicalCombo('Ctrl+K+L')).toBeNull() // Two main keys
     expect(canonicalCombo('')).toBeNull()
   })
 })
 
 describe('主键与显示名', () => {
   it('e.key 与用户写的字面量都往同一组规范名上收', () => {
-    expect(normalizeKeyName(' ')).toBe('Space') // 空格键的 e.key 就是一个空格
+    expect(normalizeKeyName(' ')).toBe('Space') // The spacebar's e.key is a single space
     expect(normalizeKeyName('esc')).toBe('Escape')
     expect(normalizeKeyName('k')).toBe('K')
     expect(normalizeKeyName('F5')).toBe('F5')
@@ -83,7 +87,7 @@ describe('主键与显示名', () => {
   })
 
   it('给人看的那一份：符号键与空格换成看得懂的写法', () => {
-    // 存的是 Space（一个看不见的空格写进文件没人读得懂），显示的是「空格」
+    // What is stored is Space (an invisible space in the file nobody can read); what is shown is "空格"
     expect(formatCombo({ ctrl: true, alt: false, shift: false, meta: false, key: 'Space' })).toBe('Ctrl+Space')
     expect(comboLabel('Ctrl+Space')).toBe('Ctrl + 空格')
     expect(comboLabel('Ctrl+ArrowUp')).toBe('Ctrl + ↑')
@@ -97,18 +101,18 @@ describe('键盘事件 → 组合键', () => {
   })
 
   it('按住 Shift 时 e.key 变大写，规范名仍是同一个键', () => {
-    // 同一个物理键，Shift 按下前后 e.key 从 'k' 变 'K'：归一之后必须是同一条绑定
+    // The same physical key: e.key goes from 'k' to 'K' with Shift held; after normalization it must be the same binding
     expect(normalizeKeyName('k')).toBe(normalizeKeyName('K'))
     expect(comboOf(keyEvent({ key: 'K', ctrlKey: true, shiftKey: true }))).toBe('Ctrl+Shift+K')
   })
 
   it('空格键：e.key 是一个空格，照样认出来并落成 Ctrl+Space', () => {
-    // 落盘那一头要是漏了这一步，用户存下来的就是 'Ctrl+ '——下次解析直接回 null，绑定悄悄没了
+    // If the write side misses this step, the user stores 'Ctrl+ ' — next parse returns null directly, and the binding silently vanishes
     expect(canonicalCombo(comboOf(keyEvent({ key: ' ', ctrlKey: true })))).toBe('Ctrl+Space')
   })
 
   it('mac 上按 Cmd+K：事件里是 metaKey，存下来是 Win+K', () => {
-    // 一份 setting.yaml 两个平台通用：写到文件里的从来不是「⌘」，也不是「Cmd」
+    // One setting.yaml shared by both platforms: what is written to the file is never "⌘" or "Cmd"
     expect(comboOf(keyEvent({ key: 'k', metaKey: true }))).toBe('Win+K')
     expect(parseCombo('Win+K')?.meta).toBe(true)
   })

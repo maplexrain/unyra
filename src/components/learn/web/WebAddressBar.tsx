@@ -306,7 +306,7 @@ export default function WebToolbar({
         )}
       </div>
 
-      {/* 双语翻译按钮及快捷控制下拉菜单 */}
+      {/* Bilingual translate button and quick-control dropdown menu */}
       <div ref={translateMenuRef} className="relative">
         <button
           type="button"
@@ -382,7 +382,7 @@ export default function WebToolbar({
         )}
       </div>
 
-      {/* 纯净阅读与 DOM 过滤配置 */}
+      {/* Clean reading and DOM filter settings */}
       <div ref={pureMenuRef} className="relative">
         <button
           type="button"
@@ -396,7 +396,7 @@ export default function WebToolbar({
         </button>
         {openPureMenu && (
           <div className="absolute right-0 top-full z-50 mt-1 w-80 rounded-xl border border-line bg-card p-3 shadow-xl text-[12px]">
-            {/* 顶栏：标题与开关 */}
+            {/* Top bar: title and toggle */}
             <div className="flex items-center justify-between pb-2 border-b border-line/60">
               <div className="flex items-center gap-1.5">
                 <Sparkles size={14} className={pureMode ? 'text-seal' : 'text-ink-soft'} />
@@ -413,7 +413,7 @@ export default function WebToolbar({
               </button>
             </div>
 
-            {/* 白名单 / 黑名单 选项卡 */}
+            {/* Whitelist / blacklist tabs */}
             <div className="mt-2.5 flex items-center gap-1 rounded-lg bg-line/30 p-0.5">
               <button
                 type="button"
@@ -451,14 +451,14 @@ export default function WebToolbar({
               </button>
             </div>
 
-            {/* 说明提示 */}
+            {/* Helper note */}
             <div className="mt-1.5 text-[10.5px] text-ink-faint leading-normal">
               {filterTab === 'whitelist'
                 ? t('仅保留所选元素显示；若列表为空则显示全文（仅执行黑名单过滤）')
                 : t('在页面中隐藏所选元素（消除广告、侧边栏、页眉等干扰）')}
             </div>
 
-            {/* 选择器列表展示 */}
+            {/* Selector list */}
             <div className="mt-2 max-h-32 overflow-y-auto rounded-lg border border-line/60 bg-line/10 p-1.5 space-y-1">
               {(filterTab === 'whitelist' ? curWhitelist : curBlacklist).length === 0 ? (
                 <div className="py-2 text-center text-[11px] text-ink-faint">
@@ -488,7 +488,7 @@ export default function WebToolbar({
               )}
             </div>
 
-            {/* 手动添加输入框 */}
+            {/* Manual add input */}
             <div className="mt-2 flex items-center gap-1.5">
               <input
                 type="text"
@@ -510,7 +510,7 @@ export default function WebToolbar({
               </button>
             </div>
 
-            {/* 可视化拾取按钮 */}
+            {/* Visual picker button */}
             <button
               type="button"
               onClick={() => {
@@ -535,9 +535,9 @@ export default function WebToolbar({
       </div>
 
       {/*
-        收藏星标：实心 = 这一页在收藏夹里，点一下取消；空心 = 还没收藏。
-        网页收藏认网址（同一网址开几枚页签都指向同一条收藏，见 learn/favorites），
-        起始页没有网址，无从收藏，置灰。
+        Favorite star: filled = this page is in the favorites, click to remove; outline = not favorited yet.
+        Web favorites are keyed by URL (several tabs of the same URL point to the same favorite, see learn/favorites);
+        the start page has no URL and cannot be favorited, so it is greyed out.
       */}
       <button
         type="button"

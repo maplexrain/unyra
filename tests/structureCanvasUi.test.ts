@@ -53,14 +53,14 @@ describe('StructureCanvas 节点宇宙 UI 优化测试', () => {
     const palette = container.querySelector('[data-tour="palette"]') as HTMLDivElement | null
     expect(palette).toBeTruthy()
 
-    // 1. 左侧悬浮（缩略图下方），不再是顶部居中横排
+    // 1. Horizontal along the canvas's lower-left corner (2026-12-15 redesign: moved from a left column to a bottom row)
     expect(palette?.className).toContain('left-4')
-    expect(palette?.className).toContain('top-[12.25rem]')
+    expect(palette?.className).toContain('bottom-4')
     expect(palette?.className).toContain('topo-palette')
     expect(palette?.className).not.toContain('left-1/2')
     expect(palette?.className).not.toContain('-translate-x-1/2')
 
-    // 2. 六个一级项：文档排第一，文件默认展开，视频 / 目录 / 网页 / 归纳节点随后
+    // 2. Six top-level items: document first, file expanded by default, then video / outline / web / group node
     const topItems = palette?.querySelectorAll('[data-palette-top]') ?? []
     expect(Array.from(topItems).map((item) => item.textContent?.trim())).toEqual([
       '文档',
@@ -75,7 +75,7 @@ describe('StructureCanvas 节点宇宙 UI 优化测试', () => {
     expect(fileGroup?.closest('[data-palette-top]')?.textContent).toContain('文件')
     expect(fileGroup?.getAttribute('aria-expanded')).toBe('true')
 
-    // 3. 文件组默认展开：试卷 超级文档 课堂 Markdown TXT Tex Word
+    // 3. File group expanded by default: exam, superdoc, class, Markdown, TXT, Tex, Word
     const subItems = Array.from(palette?.querySelectorAll('[data-palette-sub="file"] [data-palette-kind]') ?? [])
     expect(subItems.map((item) => item.getAttribute('data-palette-label'))).toEqual([
       '试卷',
@@ -88,7 +88,7 @@ describe('StructureCanvas 节点宇宙 UI 优化测试', () => {
     ])
     expect(subItems.every((item) => item.querySelector('svg'))).toBe(true)
 
-    // 4. 箭头仍可收起二级项
+    // 4. The arrow can still collapse the secondary items
     act(() => {
       fileGroup?.dispatchEvent(new MouseEvent('click', { bubbles: true }))
     })
@@ -157,7 +157,7 @@ describe('StructureCanvas 节点宇宙 UI 优化测试', () => {
       )
     })
 
-    // 1. 验证节点标题元素带有完整标题的 title 属性
+    // 1. Verify the node title element carries the full title in its title attribute
     const fullTitle = '第 0 站 · 工具箱重启：函数、三角与代数变形 先说个我自己的一段很长很长很长的标题'
     const titleSpan = Array.from(container.querySelectorAll('span')).find(
       (el) => el.textContent?.includes('第 0 站'),
@@ -189,17 +189,17 @@ describe('StructureCanvas 节点宇宙 UI 优化测试', () => {
       )
     })
 
-    // 找到包含卡片平面的容器元素
+    // Find the container element holding the card plane
     const plane = container.querySelector('.origin-top-left') as HTMLDivElement | null
     expect(plane).toBeTruthy()
 
-    // 验证 style 中 transform 使用 2D translate，不包含 translate3d
+    // Verify the style transform uses a 2D translate and contains no translate3d
     const transformStyle = plane?.style.transform ?? ''
     expect(transformStyle).toContain('translate(')
     expect(transformStyle).not.toContain('translate3d')
     expect(transformStyle).toContain('scale(')
 
-    // 验证 style 中没有 willChange: transform（willChange 会导致 Chromium 将层栅格化为固定位图纹理，放大时双线性插值产生发糊）
+    // Verify there is no willChange: transform in the style (willChange makes Chromium rasterize the layer as a fixed bitmap texture, and bilinear interpolation blurs it when zoomed)
     expect(plane?.style.willChange).toBeFalsy()
 
     act(() => {

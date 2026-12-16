@@ -87,7 +87,7 @@ describe('连线高亮层', () => {
     const { container } = renderOverlay(EDGE, { x: 100, y: 30 })
     const labels = [...container.querySelectorAll('.topo-edge-label textPath')].map((el) => el.textContent)
     expect(labels).toEqual(['a', 'b'])
-    // 两个名字必须是两个独立 <text>，否则浏览器会把两段拼在同一个起点
+    // The two names must be two separate <text> elements, otherwise the browser merges both segments at the same origin
     expect(container.querySelectorAll('.topo-edge-label')).toHaveLength(2)
     const offsets = [...container.querySelectorAll('.topo-edge-label textPath')].map((el) =>
       Number(el.getAttribute('startOffset')),

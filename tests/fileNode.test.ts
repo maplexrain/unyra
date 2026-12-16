@@ -1,4 +1,4 @@
-// 外部文件页签 → 本地文件节点：见 learn/fileNode 与页签右键「生成节点」
+// External file tab → local file node: see learn/fileNode and the tab right-click "Create node"
 import { describe, expect, it } from 'vitest'
 import { makeFileNodeFromPath } from '../src/learn/fileNode'
 import { fileNodeForLocalPath, localPathOfFileNode } from '../src/learn/fileNodeCopy'

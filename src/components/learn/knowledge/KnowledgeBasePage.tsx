@@ -1,71 +1,74 @@
 /**
- * 知识库页：当前学习目标里**所有注解**的阅览台。
+ * Knowledge base (gloss) page: the reader for **all annotations** in the current learning goal.
  *
- * 从「注解统一入知识库」起，注解正文不再挂在节点上：节点只留 annotationIds，
- * 条目本身（含来源节点快照）住在 store.knowledge[goalId]。所以节点删了、源文件
- * 搬走了，这里仍然看得到——这正是这一页存在的意义。
+ * Since "unified annotations into the knowledge base", gloss bodies are no longer attached to
+ * nodes: nodes keep only annotationIds, and the entries themselves (including the source node
+ * snapshot) live in store.knowledge[goalId]. So even after a node is deleted or the source
+ * file moved, they are still readable here — that is the whole point of this page.
  *
- * 布局只做一件事：左侧是按类型筛选的**词条文档流**（逗号连成一段，点词条即选中），
- * 右侧是当前条目的完整详情。不铺统计卡，也不做「按来源 / 最近更新」的第二套导航——
- * 那段词流本身就是导航。
+ * After the 2026-12 annotation refactor: one mark can carry **multiple glosses**, each with its
+ * own "word / sentence" kind and "AI / manual" source, and each can carry follow-up questions.
+ * The page therefore reads by **word gloss / sentence gloss** columns: the left flow groups
+ * by kind, and the right detail lays out every gloss under the selected mark.
  */
 import { Fragment, useMemo, useState } from 'react'
 import { BookOpen, ExternalLink, FileText, Highlighter, Library, MessageSquare, Search, Trash2, X } from 'lucide-react'
-import type { Annotation } from '../../../learn/types/node'
+import type { Annotation, Gloss, GlossKind } from '../../../learn/types/node'
 import type { GoalKnowledgeItem } from '../../../learn/types/knowledge'
 import type { LearnStore } from '../../../learn/types'
+import { glossesOf, shownGlossOf } from '../../../learn/annotationModel'
 import { renderNote } from '../../../lib/markdown'
 import MarkdownView from '../../MarkdownView'
 import { t } from '../../../i18n'
 
-type Category = 'understand' | 'note' | 'mark'
-type Filter = 'all' | Category
+/** Filter dimension: split by gloss "word / sentence", plus "pure marks with no gloss yet" */
+type Filter = 'all' | GlossKind | 'none'
 
 interface KnowledgeBasePageProps {
   store: LearnStore
   goalId: string | null
-  /** 删除一条知识：由宿主落库，并同步摘掉原文节点的注解索引 */
+  /** Delete one knowledge entry: the host persists it and also removes the annotation index on the source node */
   onDelete?: (item: GoalKnowledgeItem) => void
-  /** 打开来源节点并定位到这条注解 */
+  /** Open the source node and locate this annotation */
   onLocate?: (item: GoalKnowledgeItem) => void
 }
 
 interface Entry {
   item: GoalKnowledgeItem
   annotation: Annotation
-  category: Category
-}
-
-const CATEGORY_LABEL: Record<Category, string> = {
-  understand: '了解',
-  note: '注解',
-  mark: '标记',
-}
-
-const CATEGORY_TONE: Record<Category, string> = {
-  understand: 'bg-sky-500/10 text-sky-700 dark:text-sky-300',
-  note: 'bg-amber-500/10 text-amber-700 dark:text-amber-300',
-  mark: 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300',
+  glosses: Gloss[]
+  /** Body preferred from the first gloss (primary gloss); empty string means this mark has no gloss yet */
+  body: string
 }
 
 const FILTERS: Array<{ key: Filter; label: string }> = [
   { key: 'all', label: '全部' },
-  { key: 'understand', label: '了解' },
-  { key: 'note', label: '注解' },
-  { key: 'mark', label: '标记' },
+  { key: 'word', label: '词释义' },
+  { key: 'sentence', label: '句释义' },
+  { key: 'none', label: '无释义' },
 ]
 
-function categoryOf(annotation: Annotation): Category {
-  const kind = annotation.kind ?? 'understand'
-  if (kind === 'understand') return 'understand'
-  // PDF 与正文共用同一套形状：kind='note' 且 body 为空串 = 纯标记
-  return annotation.body.trim() ? 'note' : 'mark'
+const KIND_TONE: Record<GlossKind, string> = {
+  word: 'bg-sky-500/10 text-sky-700 dark:text-sky-300',
+  sentence: 'bg-violet-500/10 text-violet-700 dark:text-violet-300',
 }
 
-function CategoryGlyph({ category, size = 13, className = '' }: { category: Category; size?: number; className?: string }) {
-  if (category === 'understand') return <BookOpen size={size} className={className} />
-  if (category === 'note') return <MessageSquare size={size} className={className} />
-  return <Highlighter size={size} className={className} />
+const KIND_LABEL: Record<GlossKind, string> = {
+  word: '词',
+  sentence: '句',
+}
+
+function hasKind(entry: Entry, kind: GlossKind): boolean {
+  return entry.glosses.some((gloss) => gloss.kind === kind)
+}
+
+function KindBadge({ kind }: { kind: GlossKind }) {
+  return (
+    <span className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-medium ${KIND_TONE[kind]}`}>
+      {t(KIND_LABEL[kind])}
+      {t('释义')}
+    </span>
+  )
 }
 
 function flowLabel(annotation: Annotation): string {
@@ -105,15 +108,15 @@ function EmptyDetail({
     : filteredOut
       ? t('这个分类下没有条目')
       : hasEntries
-        ? t('从左侧选择一条注解')
-        : t('这个目标还没有注解')
+        ? t('从左侧选择一条释义')
+        : t('这个目标还没有释义')
   const description = searching
     ? t('换个关键词，或清空搜索框。')
     : filteredOut
       ? t('切回「全部」或换一个分类，左侧会重新列出条目。')
       : hasEntries
-        ? t('左侧按「了解 / 注解 / 标记」筛选；选中后这里显示完整正文与来源。')
-        : t('在文档、网页或 PDF 里选中文字，点「了解」「注解」或「标记」，条目就会汇总到这里；删除来源节点也不会丢。')
+        ? t('左侧按「词释义 / 句释义 / 无释义」分组；选中后这里显示全部释义与来源。')
+        : t('在文档、网页或 PDF 里选中文字，点「标记」，再在浮动卡上写释义或让 AI 生成，条目就会汇总到这里。')
   return (
     <div className="flex h-full min-h-[380px] flex-col items-center justify-center px-8 text-center">
       <span className="flex h-12 w-12 items-center justify-center rounded-xl border border-line bg-card/70 text-ink-faint">
@@ -121,6 +124,64 @@ function EmptyDetail({
       </span>
       <p className="mt-3 text-[13px] font-medium text-ink-strong">{title}</p>
       <p className="mt-1 max-w-sm text-[11px] leading-relaxed text-ink-faint">{description}</p>
+    </div>
+  )
+}
+
+/** One gloss card in the detail: word/sentence kind, whether primary + body + follow-ups */
+function GlossCard({
+  gloss,
+  primary,
+  primaryLabel,
+  first,
+}: {
+  gloss: Gloss
+  primary: boolean
+  /** Global marks are called primary gloss, local marks current gloss — not the same concept */
+  primaryLabel: string
+  first: boolean
+}) {
+  const thread = gloss.thread ?? []
+  return (
+    <div className={`${first ? '' : 'mt-4 border-t border-line/50 pt-4'}`}>
+      <div className="flex flex-wrap items-center gap-1.5 text-[10px]">
+        <KindBadge kind={gloss.kind} />
+        {primary && (
+          <span className="rounded bg-seal/10 px-1.5 py-0.5 font-medium text-seal-deep">{primaryLabel}</span>
+        )}
+        {thread.length > 0 && (
+          <span className="inline-flex items-center gap-1 text-ink-faint">
+            <MessageSquare size={10} />
+            {t('{0} 条追问', thread.length)}
+          </span>
+        )}
+      </div>
+
+      <div className="mt-2">
+        {gloss.body.trim() ? (
+          <MarkdownView html={renderNote(gloss.body)} className="moji-agent-md" />
+        ) : (
+          <p className="text-[11.5px] leading-relaxed text-ink-faint">{t('这条释义还没有正文。')}</p>
+        )}
+      </div>
+
+      {thread.length > 0 && (
+        <div className="mt-3 space-y-2">
+          {thread.map((turn, index) => (
+            <div
+              key={`${turn.at}-${index}`}
+              className={`border-l-2 px-3.5 py-2.5 ${
+                turn.role === 'user' ? 'border-line-strong/50 bg-paper/40' : 'border-seal/25 bg-seal/[0.035]'
+              }`}
+            >
+              <div className="mb-1 text-[9.5px] font-medium text-ink-faint">
+                {turn.role === 'user' ? t('你') : t('导师')}
+              </div>
+              <MarkdownView html={renderNote(turn.content)} className="moji-agent-md text-[12.5px]" />
+            </div>
+          ))}
+        </div>
+      )}
     </div>
   )
 }
@@ -139,7 +200,8 @@ export function KnowledgeBasePage({ store, goalId, onDelete, onLocate }: Knowled
       .map((item) => ({
         item,
         annotation: item.annotation,
-        category: categoryOf(item.annotation),
+        glosses: glossesOf(item.annotation),
+        body: shownGlossOf(item.annotation)?.body ?? '',
       }))
       .sort(
         (a, b) =>
@@ -149,28 +211,39 @@ export function KnowledgeBasePage({ store, goalId, onDelete, onLocate }: Knowled
   }, [goalId, store.knowledge])
 
   const counts = useMemo(() => {
-    const out: Record<Category, number> = { understand: 0, note: 0, mark: 0 }
-    for (const entry of entries) out[entry.category] += 1
+    const out: Record<Filter, number> = { all: entries.length, word: 0, sentence: 0, none: 0 }
+    for (const entry of entries) {
+      if (entry.glosses.length === 0) out.none += 1
+      if (hasKind(entry, 'word')) out.word += 1
+      if (hasKind(entry, 'sentence')) out.sentence += 1
+    }
     return out
   }, [entries])
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase()
     return entries.filter((entry) => {
-      if (filter !== 'all' && entry.category !== filter) return false
+      if (filter === 'none' && entry.glosses.length > 0) return false
+      if ((filter === 'word' || filter === 'sentence') && !hasKind(entry, filter)) return false
       if (!q) return true
-      return [entry.annotation.term, entry.annotation.body, entry.item.summary, entry.item.sourceTitle]
+      const glossText = entry.glosses.map((gloss) => gloss.body).join('\n')
+      return [entry.annotation.term, glossText, entry.item.summary, entry.item.sourceTitle]
         .join('\n')
         .toLowerCase()
         .includes(q)
     })
   }, [entries, filter, search])
 
-  // 筛选切换后原选中项可能不在当前列表里：自动落到第一条，不需要额外 setState。
+  // After switching filters the previously selected entry may be gone from the list: fall back to the first one automatically, no extra setState needed.
   const active = filtered.find((entry) => entry.item.id === selectedId) ?? filtered[0] ?? null
-  const activeHtml = useMemo(
-    () => (active?.annotation.body.trim() ? renderNote(active.annotation.body) : ''),
-    [active?.annotation.body],
+
+  const groups = useMemo(
+    () => [
+      { key: 'word' as const, label: t('词释义'), list: filtered.filter((entry) => hasKind(entry, 'word')) },
+      { key: 'sentence' as const, label: t('句释义'), list: filtered.filter((entry) => hasKind(entry, 'sentence')) },
+      { key: 'none' as const, label: t('无释义'), list: filtered.filter((entry) => entry.glosses.length === 0) },
+    ],
+    [filtered],
   )
 
   if (!goalId || !goal) {
@@ -182,7 +255,7 @@ export function KnowledgeBasePage({ store, goalId, onDelete, onLocate }: Knowled
           </span>
           <p className="mt-3 text-[13px] font-medium text-ink-strong">{t('还没有打开学习目标')}</p>
           <p className="mt-1 text-[11px] leading-relaxed text-ink-faint">
-            {t('释义按目标归档；先进入一个目标，这里会汇总它的全部注解与标记。')}
+            {t('释义按目标归档；先进入一个目标，这里会汇总它的全部释义与标记。')}
           </p>
         </div>
       </div>
@@ -197,13 +270,13 @@ export function KnowledgeBasePage({ store, goalId, onDelete, onLocate }: Knowled
     ? active.item.updatedAt ?? active.annotation.createdAt ?? active.item.createdAt
     : 0
   const activeAnchor = active ? anchorLabel(active.annotation) : null
-  const activeThread = active?.annotation.thread ?? []
+  const activePrimary = active ? shownGlossOf(active.annotation) : null
 
   const removeActive = () => {
     if (!active || !onDelete) return
     if (
       typeof window !== 'undefined' &&
-      !window.confirm(t('删除后，原文中的标记与注解样式也会消失。确定删除吗？'))
+      !window.confirm(t('删除后，原文中的标记与释义也会消失。确定删除吗？'))
     ) {
       return
     }
@@ -232,7 +305,7 @@ export function KnowledgeBasePage({ store, goalId, onDelete, onLocate }: Knowled
             <input
               value={search}
               onChange={(event) => setSearch(event.target.value)}
-              placeholder={t('搜索词条、正文或来源')}
+              placeholder={t('搜索词条、释义或来源')}
               className="min-w-0 flex-1 bg-transparent text-[11px] text-ink outline-none placeholder:text-ink-faint/75"
             />
             {search && (
@@ -251,7 +324,6 @@ export function KnowledgeBasePage({ store, goalId, onDelete, onLocate }: Knowled
         <div className="flex items-center gap-1 overflow-x-auto border-y border-line/60 bg-paper/30 px-2.5 py-1.5">
           {FILTERS.map((item) => {
             const activeFilter = filter === item.key
-            const count = item.key === 'all' ? entries.length : counts[item.key]
             return (
               <button
                 key={item.key}
@@ -265,13 +337,13 @@ export function KnowledgeBasePage({ store, goalId, onDelete, onLocate }: Knowled
                 }`}
               >
                 {t(item.label)}
-                <span className={activeFilter ? 'text-paper/65' : 'text-ink-faint'}>{count}</span>
+                <span className={activeFilter ? 'text-paper/65' : 'text-ink-faint'}>{counts[item.key]}</span>
               </button>
             )
           })}
         </div>
 
-        <div className="min-h-0 flex-1 overflow-y-auto px-4 py-5">
+        <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4">
           {filtered.length === 0 ? (
             <div className="px-2 py-10 text-center">
               <BookOpen size={18} className="mx-auto text-ink-faint/70" />
@@ -279,37 +351,48 @@ export function KnowledgeBasePage({ store, goalId, onDelete, onLocate }: Knowled
                 {search.trim()
                   ? t('没有找到匹配的词条')
                   : entries.length === 0
-                    ? t('还没有注解')
+                    ? t('还没有释义')
                     : t('这个分类下没有条目')}
               </p>
             </div>
           ) : (
-            <p className="text-[13.5px] leading-[2.15] text-ink-soft">
-              {filtered.map((entry, index) => {
-                const selected = entry.item.id === active?.item.id
-                return (
-                  <Fragment key={entry.item.id}>
-                    <a
-                      href={`#kb-${entry.item.id}`}
-                      onClick={(event) => {
-                        event.preventDefault()
-                        setSelectedId(entry.item.id)
-                      }}
-                      aria-current={selected ? 'page' : undefined}
-                      title={entry.annotation.term}
-                      className={`rounded-sm underline decoration-1 underline-offset-4 transition-colors ${
-                        selected
-                          ? 'font-semibold text-seal decoration-seal decoration-2'
-                          : 'text-seal-deep decoration-seal/35 hover:text-seal hover:decoration-seal'
-                      }`}
-                    >
-                      {flowLabel(entry.annotation)}
-                    </a>
-                    {index < filtered.length - 1 && <span className="text-ink-faint/75">，</span>}
-                  </Fragment>
-                )
-              })}
-            </p>
+            groups
+              .filter((group) => group.list.length > 0)
+              .map((group) => (
+                <section key={group.key} className="mb-5 last:mb-0">
+                  <div className="mb-1.5 flex items-center gap-1.5 text-[10px] font-medium text-ink-faint">
+                    {group.key === 'none' ? <Highlighter size={11} /> : <BookOpen size={11} />}
+                    {group.label}
+                    <span className="tabular-nums text-ink-faint/70">{group.list.length}</span>
+                  </div>
+                  <p className="text-[13.5px] leading-[2.05] text-ink-soft">
+                    {group.list.map((entry, index) => {
+                      const selected = entry.item.id === active?.item.id
+                      return (
+                        <Fragment key={entry.item.id}>
+                          <a
+                            href={`#kb-${entry.item.id}`}
+                            onClick={(event) => {
+                              event.preventDefault()
+                              setSelectedId(entry.item.id)
+                            }}
+                            aria-current={selected ? 'page' : undefined}
+                            title={entry.annotation.term}
+                            className={`rounded-sm underline decoration-1 underline-offset-4 transition-colors ${
+                              selected
+                                ? 'font-semibold text-seal decoration-seal decoration-2'
+                                : 'text-seal-deep decoration-seal/35 hover:text-seal hover:decoration-seal'
+                            }`}
+                          >
+                            {flowLabel(entry.annotation)}
+                          </a>
+                          {index < group.list.length - 1 && <span className="text-ink-faint/75">，</span>}
+                        </Fragment>
+                      )
+                    })}
+                  </p>
+                </section>
+              ))
           )}
         </div>
       </aside>
@@ -318,10 +401,20 @@ export function KnowledgeBasePage({ store, goalId, onDelete, onLocate }: Knowled
         {active ? (
           <article className="mx-auto max-w-[860px] px-6 pb-16 pt-8 sm:px-9">
             <div className="flex flex-wrap items-center gap-2">
-              <span className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-medium ${CATEGORY_TONE[active.category]}`}>
-                <CategoryGlyph category={active.category} size={11} />
-                {t(CATEGORY_LABEL[active.category])}
-              </span>
+              {active.glosses.length === 0 ? (
+                <span className="inline-flex items-center gap-1 rounded bg-emerald-500/10 px-1.5 py-0.5 text-[10px] font-medium text-emerald-700 dark:text-emerald-300">
+                  <Highlighter size={11} />
+                  {t('标记')}
+                </span>
+              ) : (
+                <>
+                  {(['word', 'sentence'] as const)
+                    .filter((kind) => hasKind(active, kind))
+                    .map((kind) => (
+                      <KindBadge key={kind} kind={kind} />
+                    ))}
+                </>
+              )}
               <span className="inline-flex min-w-0 items-center gap-1 text-[10px] text-ink-faint">
                 <FileText size={10} className="shrink-0" />
                 <span className="shrink-0">{t('来源')}：</span>
@@ -358,48 +451,31 @@ export function KnowledgeBasePage({ store, goalId, onDelete, onLocate }: Knowled
             <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-[10px] text-ink-faint">
               {activeAnchor && <span>{activeAnchor}</span>}
               {activeAnchor && <span className="text-line-strong">·</span>}
+              <span>{t('{0} 条释义', active.glosses.length)}</span>
+              <span className="text-line-strong">·</span>
               <span>{t('更新于 {0}', longDate(activeTime))}</span>
             </div>
 
             <div className="mt-6 border-t border-line/70" />
 
             <div className="mt-6">
-              {activeHtml ? (
-                <MarkdownView html={activeHtml} className="moji-agent-md" />
-              ) : (
+              {active.glosses.length === 0 ? (
                 <div className="flex items-start gap-2 border-l-2 border-emerald-500/50 bg-emerald-500/[0.04] px-3.5 py-3 text-[11.5px] leading-relaxed text-ink-soft">
                   <Highlighter size={14} className="mt-0.5 shrink-0 text-emerald-600 dark:text-emerald-300" />
-                  <span>{t('这条标记只有原文高亮，没有正文。')}</span>
+                  <span>{t('这条标记只有原文高亮，还没有写释义。回到原文鼠标移上去就能加一条。')}</span>
                 </div>
+              ) : (
+                active.glosses.map((gloss, index) => (
+                  <GlossCard
+                    key={gloss.id}
+                    gloss={gloss}
+                    primary={activePrimary?.id === gloss.id}
+                    primaryLabel={active.annotation.global === true ? t('第一释义') : t('当前释义')}
+                    first={index === 0}
+                  />
+                ))
               )}
             </div>
-
-            {activeThread.length > 0 && (
-              <section className="mt-9">
-                <div className="mb-3 flex items-center gap-2 text-[11px] font-medium text-ink-strong">
-                  <MessageSquare size={13} className="text-ink-faint" />
-                  {t('追问记录')}
-                  <span className="text-[10px] font-normal text-ink-faint">{activeThread.length}</span>
-                </div>
-                <div className="space-y-2">
-                  {activeThread.map((turn, index) => (
-                    <div
-                      key={`${turn.at}-${index}`}
-                      className={`border-l-2 px-3.5 py-2.5 ${
-                        turn.role === 'user'
-                          ? 'border-line-strong/50 bg-paper/40'
-                          : 'border-seal/25 bg-seal/[0.035]'
-                      }`}
-                    >
-                      <div className="mb-1 text-[9.5px] font-medium text-ink-faint">
-                        {turn.role === 'user' ? t('你') : t('导师')}
-                      </div>
-                      <MarkdownView html={renderNote(turn.content)} className="moji-agent-md text-[12.5px]" />
-                    </div>
-                  ))}
-                </div>
-              </section>
-            )}
 
             <footer className="mt-10 flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-line/60 pt-3 text-[9.5px] text-ink-faint">
               <span className="inline-flex items-center gap-1">

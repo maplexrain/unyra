@@ -1,12 +1,14 @@
 /**
- * 导出文档的单元用例。
+ * Unit cases for document export.
  *
- * 钉的是三件事，它们错了都不会当场报错，只会让用户拿到一个坏文件：
- * 1. 建议文件名——标题里的 / \ : * ? " < > | 会让保存对话框直接失败，
- *    而以 . 或空格结尾、或叫 CON 的名字在 Windows 上根本存不下来；
- * 2. 转义——标题与元信息是从学习数据里来的字符串，进 HTML 之前必须转义；
- * 3. 自足性——导出件**不能引用任何外部资源**（样式、字体、图片），
- *    否则「发给别人」这件事就只剩一个空壳。
+ * Three things are pinned; none of them error on the spot when wrong, they only leave
+ * the user with a broken file:
+ * 1. Suggested file name — / \ : * ? " < > | in the title break the save dialog,
+ *    and names ending in . or a space, or named CON, cannot be saved on Windows;
+ * 2. Escaping — titles and metadata are strings from the study data and must be escaped
+ *    before going into HTML;
+ * 3. Self-containment — the export must not reference any external resource (styles,
+ *    fonts, images), otherwise "sharing it with others" is just an empty shell.
  */
 import { readFileSync } from 'node:fs'
 
@@ -21,17 +23,18 @@ import {
   standaloneHtml,
 } from '../src/lib/exportDoc'
 /*
- * vitest 会把 .css 一律短路成空模块（连 ?raw 也一样，打开 css: true 也不行），
- * 而 exportDoc 里的 EXPORT_CSS 正是那句 ?raw 导入——不替它一把，
- * 「样式内嵌了吗」这条用例就会拿到空串、在什么都没检查的情况下变绿。
- * 应用构建里没这回事：产物中就是这段 CSS 原文（见 dist 里的 export-title 字样）。
+ * vitest shorts every .css to an empty module (even ?raw; enabling css: true does not
+ * help), and EXPORT_CSS in exportDoc comes from that ?raw import — without this stub
+ * the "are styles embedded" case would get an empty string and pass green without
+ * checking anything. The app build has no such issue: the bundle contains this CSS
+ * verbatim (see the export-title marker in dist).
  */
 vi.mock('../src/lib/export.css?raw', async () => {
   const { readFileSync } = await import('node:fs')
   return { default: readFileSync(new URL('../src/lib/export.css', import.meta.url), 'utf-8') }
 })
 
-/** 直接读盘的这一份用来单独检查样式表本身（有没有外部引用） */
+/** This copy read straight from disk is used to check the stylesheet itself for external references */
 const EXPORT_CSS = readFileSync(new URL('../src/lib/export.css', import.meta.url), 'utf-8')
 
 describe('建议文件名', () => {
@@ -128,7 +131,7 @@ describe('整页 HTML', () => {
   it('样式内嵌在文件里，没有第二个请求', () => {
     expect(html).toContain('<style>')
     expect(html).toContain('.note-preview h1')
-    // 正文样式表里不能出现 url(…)：那意味着它要去取字体或图片，而导出件必须能离线打开
+    // The body stylesheet must not contain url(…): that would fetch a font or image, and the export must open offline
     expect(EXPORT_CSS).not.toMatch(/url\(/)
     expect(EXPORT_CSS).not.toContain('@import')
   })
@@ -155,7 +158,7 @@ describe('整页 HTML', () => {
     })
     expect(withCss).toContain('class="note-preview moji-doc-tw"')
     expect(withCss).toContain('.moji-doc-tw.moji-doc-tw .grid')
-    // 没给就没有那第二块 <style>（正文一个工具类都没有时不该多出一段空样式）
+    // Without docCss there is no second <style> (no empty style block when the body has no utility classes)
     expect(withCss.split('<style>').length - 1).toBe(2)
     expect(html.split('<style>').length - 1).toBe(1)
   })

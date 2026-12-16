@@ -1,9 +1,9 @@
 /**
- * 节点 id 必须是可落盘的纯路径段。
+ * Node ids must be plain path segments safe to persist on disk.
  *
- * 历史上曾用 `o:{docId}` 表示附身大纲；Windows 上 `path.resolve` 会把它当成
- * `O:` 盘符，且 NTFS 文件名不允许冒号，节点永远写不进 `nodes/`。节点类型语义
- * 已由 `kind` 与父边表达，id 不再承担类型含义。
+ * Historically `o:{docId}` denoted a body-possession outline; on Windows `path.resolve` treats it as
+ * the `O:` drive letter, and NTFS filenames forbid colons, so the node could never be written into `nodes/`. Node-type semantics
+ * are already expressed by `kind` and parent edges; the id no longer carries type meaning.
  */
 
 import { describe, expect, it } from 'vitest'

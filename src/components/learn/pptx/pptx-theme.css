@@ -1,6 +1,7 @@
 /*
- * PPTX 浏览页。库自己把 wrapper 设成黑色底、固定宽高；这里只保证它居中、
- * 不把宿主滚动条撑成两层，并让错误/加载提示浮在幻灯片上方。
+ * PPTX browse page. The library itself sets the wrapper to a black background and fixed size; here we only
+ * center it, keep the host scrollbar from splitting into two layers, and float the error/loading notice
+ * above the slides.
  */
 .unyra-pptx {
   background: var(--color-paper-deep);

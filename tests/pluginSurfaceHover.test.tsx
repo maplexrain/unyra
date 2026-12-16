@@ -1,7 +1,8 @@
 // @vitest-environment happy-dom
 /**
- * 插件悬停面板：`ui.surface.panel({ trigger: 'hover' })` 要贴着工具条按钮弹出，
- * 像内置「注解统计」一样鼠标经过才出现、离开按钮和卡片后延后收起；右上角不再画它。
+ * Plugin hover panel: `ui.surface.panel({ trigger: 'hover' })` pops up attached to the
+ * toolbar button — like the built-in "annotation stats", it appears on hover and collapses
+ * with a delay after leaving the button and card; it is no longer drawn in the top-right.
  */
 import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
@@ -71,7 +72,7 @@ describe('插件悬停面板', () => {
     const wrap = el.querySelector('[data-plugin-tool]')!.parentElement as HTMLElement
     enter(wrap)
     expect(el.querySelector('[data-plugin-panel]')).not.toBeNull()
-    // 悬停面板不该再出现在右上角的浮层宿主里
+    // The hover panel must no longer appear in the top-right overlay host
     expect(el.querySelector('[data-plugin-surface-panels] [data-plugin-panel]')).toBeNull()
 
     leave(wrap)

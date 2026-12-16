@@ -59,7 +59,7 @@ describe('Agent 反馈优化与摩擦点消除测试', () => {
     expect(res).toBeTruthy()
     expect(res.ok).toBe(false)
     expect(String(res.error)).toContain('没有 id 为「entry:」的节点')
-    // 值通道：回执是纯 JSON，没有可调用的成员
+    // Value channel: the receipt is pure JSON with no callable members
     expect((res as { help?: unknown }).help).toBeUndefined()
     expect((res as { content?: unknown }).content).toBeUndefined()
   })
@@ -96,17 +96,17 @@ describe('Agent 反馈优化与摩擦点消除测试', () => {
 
     const ui = api.ui as { point: (...args: any[]) => Promise<any> }
 
-    // 直接传 raw UUID
+    // Pass the raw UUID directly
     const res1 = await ui.point(docId)
     expect(res1.ok).toBe(true)
     expect(pointedTarget?.nodeId).toBe(docId)
 
-    // 传带选项的字符串
+    // Pass a string with options
     const res2 = await ui.point(docId, { line: 2 })
     expect(res2.ok).toBe(true)
     expect(pointedTarget?.nodeId).toBe(docId)
 
-    // 传对象写法
+    // Pass the object form
     const res3 = await ui.point({ path: docId, line: 1 })
     expect(res3.ok).toBe(true)
     expect(pointedTarget?.nodeId).toBe(docId)

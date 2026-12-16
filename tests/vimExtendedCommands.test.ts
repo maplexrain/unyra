@@ -340,19 +340,19 @@ describe('扩展 Vim 命令与纯净阅读模式测试 (vimExtendedCommands)', (
     })
 
     it('matchOpenTargets 支持拼音首字母缩写检索', () => {
-      // cx -> 词性九类与判定方法
+      // cx -> the nine parts-of-speech and their judgment method
       const res = matchOpenTargets(mockTargets, 'cx')
       expect(res.length).toBeGreaterThanOrEqual(1)
       expect(res[0].id).toBe('target-1')
     })
 
     it('matchOpenTargets 支持全拼检索', () => {
-      // cixing -> 词性九类与判定方法
+      // cixing -> the nine parts-of-speech and their judgment method
       const res = matchOpenTargets(mockTargets, 'cixing')
       expect(res.length).toBeGreaterThanOrEqual(1)
       expect(res[0].id).toBe('target-1')
 
-      // shezhi -> 设置
+      // shezhi -> settings
       const res2 = matchOpenTargets(mockTargets, 'shezhi')
       expect(res2.length).toBeGreaterThanOrEqual(1)
       expect(res2[0].id).toBe('target-4')
@@ -424,7 +424,7 @@ describe('扩展 Vim 命令与纯净阅读模式测试 (vimExtendedCommands)', (
         newExam: () => {},
       })
 
-      // 验证包含了教学文档、考试记录、超级文档、视频、文件、项目文件、设置、用量、考试等各品类
+      // Verify coverage across categories: teaching docs, exam records, superdocs, videos, files, project files, settings, usage, exams
       expect(targets.some((t) => t.kind === 'teaching')).toBe(true)
       expect(targets.some((t) => t.kind === 'examRecord')).toBe(true)
       expect(targets.some((t) => t.kind === 'superdoc')).toBe(true)
@@ -436,7 +436,7 @@ describe('扩展 Vim 命令与纯净阅读模式测试 (vimExtendedCommands)', (
       expect(targets.some((t) => t.kind === 'usage')).toBe(true)
       expect(targets.some((t) => t.kind === 'examWindow')).toBe(true)
 
-      // 验证点击动作正常触发：文件节点开本地文件页签
+      // Verify the click action fires: a file node opens a local file tab
       const fileTarget = targets.find((t) => t.id === 'filenode:fn-1')
       fileTarget?.action()
       expect(openedKind).toBe('local')

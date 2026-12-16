@@ -49,7 +49,7 @@ describe('导师 Agent 反馈修复与防护套件', () => {
         },
       } as unknown as LearnStore
 
-      // 模拟 native storage 读盘
+      // Simulate reading from native storage
       const globalAny = globalThis as unknown as {
         window?: Record<string, unknown>
       }
@@ -70,7 +70,7 @@ describe('导师 Agent 反馈修复与防护套件', () => {
         goalId: () => 'goal_1',
       })
 
-      // 1. 通过 moji:static/<uuid> 引用
+      // 1. Referenced via moji:static/<uuid>
       const res1 = await see({ raw: `moji:static/${mockUuid}` })
       expect(res1.ok).toBe(true)
       if (res1.ok) {
@@ -81,14 +81,14 @@ describe('导师 Agent 反馈修复与防护套件', () => {
         expect(res1.images?.[0].id).toBe(mockUuid)
       }
 
-      // 2. 通过 { url: 'moji:static/<uuid>' } 引用
+      // 2. Referenced via { url: 'moji:static/<uuid>' }
       const res2 = await see({ url: `moji:static/${mockUuid}` })
       expect(res2.ok).toBe(true)
       if (res2.ok) {
         expect(res2.uuid).toBe(mockUuid)
       }
 
-      // 3. 引用不存在的 uuid 时给出友好提示
+      // 3. A friendly message when referencing a non-existent uuid
       const res3 = await see({ raw: 'moji:static/non-exist-uuid' })
       expect(res3.ok).toBe(false)
       if (!res3.ok) {
@@ -99,15 +99,15 @@ describe('导师 Agent 反馈修复与防护套件', () => {
 
   describe('2. 大文本字段折叠保护 (foldNodes)', () => {
     it('顶层短文本和顶层大文本不受影响，但嵌套在对象内部的超长大文本字段被自动折叠保护上下文', () => {
-      // 顶层字符串不折叠
+      // Top-level strings are not folded
       const bigText = 'A'.repeat(7000)
       expect(foldNodes(bigText)).toBe(bigText)
 
-      // 4.7k schema / 5.5k 讲义这类常见正文不折；超过 6k 才折
+      // Common bodies like a 4.7k schema / 5.5k handout are not folded; folding only kicks in above 6k
       const normal = { schema: 'B'.repeat(4727), teaching: 'C'.repeat(5502) }
       expect(foldNodes(normal)).toEqual(normal)
 
-      // 嵌套对象内的超长大字段被折叠
+      // Oversized long fields inside nested objects are folded
       const obj = {
         title: '测试文档',
         content: 'B'.repeat(7000),
@@ -121,7 +121,7 @@ describe('导师 Agent 反馈修复与防护套件', () => {
       expect(folded.content).toContain('7000 字符')
       expect(folded.content).not.toContain('已持久化落盘')
 
-      // 嵌套数组内的超长大字段同样受保护
+      // Oversized long fields inside nested arrays are protected the same way
       const arr = [{ text: 'C'.repeat(7000) }]
       const foldedArr = foldNodes(arr) as Array<{ text: string }>
       expect(foldedArr[0].text).toContain('未落盘')
@@ -132,14 +132,14 @@ describe('导师 Agent 反馈修复与防护套件', () => {
     it('当 cwd 漏写了 workspace 层级但物理磁盘上存在 workspace/xxx 时，自动校正并成功创建', async () => {
       const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'proc-test-'))
       try {
-        // 模拟目录结构: tmpDir/docs/my-goal/my-node/workspace/my-project
+        // Simulated directory: tmpDir/docs/my-goal/my-node/workspace/my-project
         const realWorkspaceProject = path.join(tmpDir, 'docs', 'my-goal', 'my-node', 'workspace', 'my-project')
         fs.mkdirSync(realWorkspaceProject, { recursive: true })
 
-        // 漏写了 workspace 的路径: tmpDir/docs/my-goal/my-node/my-project
+        // Path with the workspace level missing: tmpDir/docs/my-goal/my-node/my-project
         const mistakenCwd = path.join(tmpDir, 'docs', 'my-goal', 'my-node', 'my-project')
 
-        // 权限面已拆掉：不再需要放行白名单，临时目录直接可写
+        // The permission layer is removed: no whitelist pass needed; the temp dir is writable directly
         const res = await baseProcessCreate({
           command: 'node',
           args: ['-v'],
@@ -148,7 +148,7 @@ describe('导师 Agent 反馈修复与防护套件', () => {
 
         expect(res.ok).toBe(true)
         if (res.ok) {
-          // 验证自动校正到了真实 workspace 路径
+          // Verify it auto-corrected to the real workspace path
           expect(res.cwd).toBe(path.resolve(realWorkspaceProject))
         }
       } finally {
@@ -157,7 +157,7 @@ describe('导师 Agent 反馈修复与防护套件', () => {
     })
 
     it('验证 Windows 命令无扩展名或为 .cmd/.bat 时的 needsShell 规则', () => {
-      // 检验判断规则逻辑：isWindows && (!ext || ext === '.cmd' || ext === '.bat')
+      // Check the predicate logic: isWindows && (!ext || ext === '.cmd' || ext === '.bat')
       const checkNeedsShell = (command: string, isWin: boolean) => {
         const ext = path.extname(command).toLowerCase()
         const isBatchScript = ext === '.cmd' || ext === '.bat'
@@ -165,18 +165,18 @@ describe('导师 Agent 反馈修复与防护套件', () => {
         return isWin && (isBatchScript || isCliBatch)
       }
 
-      // Windows 下 npm / npx / tsc 等无扩展名前端 CLI 批处理开启 shell
+      // On Windows, extensionless frontend CLI batch tools such as npm / npx / tsc enable the shell
       expect(checkNeedsShell('npm', true)).toBe(true)
       expect(checkNeedsShell('npx', true)).toBe(true)
       expect(checkNeedsShell('tsc', true)).toBe(true)
       expect(checkNeedsShell('run.cmd', true)).toBe(true)
       expect(checkNeedsShell('build.bat', true)).toBe(true)
-      // 常规原生二进制文件（如 node, git 等）不开启 shell，避免参数引号被剥离
+      // Ordinary native binaries (e.g. node, git) do not enable the shell, to avoid argument quotes being stripped
       expect(checkNeedsShell('node', true)).toBe(false)
       expect(checkNeedsShell('node.exe', true)).toBe(false)
       expect(checkNeedsShell('git.exe', true)).toBe(false)
 
-      // 非 Windows 平台一律不强开 shell
+      // Non-Windows platforms do not force the shell on
       expect(checkNeedsShell('npm', false)).toBe(false)
       expect(checkNeedsShell('run.sh', false)).toBe(false)
     })

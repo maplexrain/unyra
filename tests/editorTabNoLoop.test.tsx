@@ -1,12 +1,13 @@
 // @vitest-environment happy-dom
 /**
- * 教学文档编辑态的自激回归。
+ * Self-triggering regression for the teaching-document edit state.
  *
- * 旧实现把 `paneOf().source.content`（有暂存时就是暂存）当成「已保存正文」，
- * 于是 `draft === savedValue` 恒成立，EditorPane 的假暂存清理 effect 每轮都
- * 调 onChange(draft)；editDocSource 又无条件 set 一份新 store，形成
- * Maximum update depth。这里用真实组件 + 会换新 tabs 数组的父级复现这条路径：
- * 未保存正文不应触发一次 onChange。
+ * The old implementation treated `paneOf().source.content` (the draft when one exists)
+ * as the "saved body", so `draft === savedValue` always held; EditorPane's draft-cleanup
+ * effect called onChange(draft) every round, and editDocSource unconditionally set a
+ * fresh store, forming a Maximum update depth loop. This reproduces that path with a real
+ * component plus a parent that supplies a new tabs array: an unsaved body should not
+ * trigger even one onChange.
  */
 import { act, createElement, useState } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -56,7 +57,7 @@ let editCalls = 0
 
 function Host() {
   const [store, setStore] = useState(initial)
-  // 模拟 GroupBody：每次渲染都重新过滤出一份 tabs 数组
+  // Simulate GroupBody: filter out a fresh tabs array on every render
   const tabs = [tab].filter(() => true)
   return createElement(EditorTabLayer, {
     groupId: 'g1',

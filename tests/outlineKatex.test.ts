@@ -1,8 +1,8 @@
 // @vitest-environment happy-dom
 import { describe, expect, it, vi } from 'vitest'
 
-// happy-dom 下 DOMPurify 的 FORCE_BODY 会丢标签；这里只验证 outline 的提取，
-// 让消毒直通（真实浏览器里的白名单由 docHtml 等用例覆盖）。
+// Under happy-dom, DOMPurify's FORCE_BODY drops tags; this test only verifies outline
+// extraction, so sanitize is a passthrough (the real-browser whitelist is covered by docHtml and other cases).
 vi.mock('dompurify', () => ({ default: { sanitize: (html: string) => html } }))
 
 import { headingText } from '../src/lib/outline'

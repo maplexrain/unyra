@@ -17,8 +17,6 @@ function mount(over: Partial<React.ComponentProps<typeof PdfSelectionMenu>> = {}
     selection: sel,
     marked: false,
     onClose: vi.fn(),
-    onUnderstand: vi.fn(async () => '这是解释'),
-    onSaveNote: vi.fn(),
     onToggleMark: vi.fn(),
     ...over,
   }
@@ -27,52 +25,41 @@ function mount(over: Partial<React.ComponentProps<typeof PdfSelectionMenu>> = {}
 }
 
 describe('PdfSelectionMenu（共享卡片）', () => {
-  it('三项顺序来自共享定义，且 PDF 页不显示按不了的数字键', () => {
+  it('只有「标记」一项（来自共享定义），且 PDF 页不显示按不了的数字键', () => {
     const { cleanup } = mount()
     const menu = document.querySelector('[data-pdf-selection-menu]')!
     const labels = Array.from(menu.querySelectorAll('button[role="menuitem"]')).map((b) => b.textContent)
-    expect(labels).toEqual(['了解', '注解', '标记'])
+    expect(labels).toEqual(['标记'])
     expect(menu.querySelector('button[data-hotkey]')).toBeNull()
     cleanup()
   })
 
-  it('标记点了就回执并收起', () => {
+  it('已有标记时显示「取消标记」，点了回执并收起', () => {
     const { props, cleanup } = mount({ marked: true })
     const mark = Array.from(document.querySelectorAll('button[role="menuitem"]')).find((b) =>
       b.textContent?.includes('取消标记'),
     ) as HTMLButtonElement
     act(() => mark.click())
-    expect(props.onToggleMark).toHaveBeenCalledWith(sel)
+    expect(props.onToggleMark).toHaveBeenCalledWith(sel, true)
     expect(props.onClose).toHaveBeenCalled()
     cleanup()
   })
 
-  it('注解就地展开输入区；了解结果回到卡片里', async () => {
-    const { cleanup } = mount()
-    const note = Array.from(document.querySelectorAll('button[role="menuitem"]')).find((b) =>
-      b.textContent?.includes('注解'),
-    ) as HTMLButtonElement
-    act(() => note.click())
-    const ta = document.querySelector('textarea') as HTMLTextAreaElement
-    expect(ta.placeholder).toContain('写一条注解')
-
-    await act(async () => {
-      ta.value = '我的注解'
-      ta.dispatchEvent(new Event('input', { bubbles: true }))
-    })
+  it('没有标记时显示「标记」，点了回执并收起', () => {
+    const { props, cleanup } = mount()
+    const mark = document.querySelector('button[role="menuitem"]') as HTMLButtonElement
+    expect(mark.textContent).toContain('标记')
+    act(() => mark.click())
+    expect(props.onToggleMark).toHaveBeenCalledWith(sel, false)
     cleanup()
   })
 
-  it('了解：请求期间置灰，结果替换动作行', async () => {
-    const { props, cleanup } = mount()
-    const learn = Array.from(document.querySelectorAll('button[role="menuitem"]')).find((b) =>
-      b.textContent?.includes('了解'),
-    ) as HTMLButtonElement
-    await act(async () => {
-      learn.click()
-    })
-    expect(props.onUnderstand).toHaveBeenCalledWith(sel)
-    expect(document.body.textContent).toContain('这是解释')
+  it('不再有「了解」「注解」入口，也没有就地输入区', () => {
+    const { cleanup } = mount()
+    const texts = Array.from(document.querySelectorAll('button[role="menuitem"]')).map((b) => b.textContent ?? '')
+    expect(texts.some((s) => s.includes('了解'))).toBe(false)
+    expect(texts.some((s) => s.includes('注解'))).toBe(false)
+    expect(document.querySelector('textarea')).toBeNull()
     cleanup()
   })
 })

@@ -1,9 +1,10 @@
 /**
- * PaddleOCR-VL `Spotting:` 标记解析（2026-12-07）。
+ * Parsing of PaddleOCR-VL `Spotting:` markers (2026-12-07).
  *
- * llama.cpp 实测输出：每行文字后跟 8 个 `<|LOC_n|>`，n 是 0-1000 的页面归一化
- * 坐标，顺序 TL x/y、TR x/y、BR x/y、BL x/y。这里锁定解析口径，避免以后把
- * 四点框顺序或归一化除数改错。
+ * Measured llama.cpp output: each text line is followed by 8 `<|LOC_n|>`, where n is a page-
+ * normalized coordinate in 0-1000, in the order TL x/y, TR x/y, BR x/y, BL x/y. The parsing basis
+ * is locked here, so the four-point box order or normalization divisor are not changed by mistake
+ * later.
  */
 import { describe, expect, it } from 'vitest'
 import { parseSpottingLines } from '../src/lib/ocr/pdfTextLayer'

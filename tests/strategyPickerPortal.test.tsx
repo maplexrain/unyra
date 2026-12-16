@@ -1,8 +1,8 @@
 // @vitest-environment happy-dom
 /**
- * 策略切换面板必须挂到 body：输入框列有自己的 overflow，贴着按钮绝对定位会
- * 被裁掉右半边（见「管理这位智能体的策略」被截断的截图）。这里只锁这个结构，
- * 动画细节由 ModelPicker 同一套 CSS 负责。
+ * The strategy switcher must mount to body: the input column has its own overflow, so absolutely positioning it against the button
+ * would clip off the right half (see the truncated "Manage this agent's strategy" screenshot). This locks only this structure;
+ * animation details are handled by the same CSS as ModelPicker.
  */
 import { act, createElement } from 'react'
 import { createRoot } from 'react-dom/client'

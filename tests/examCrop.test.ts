@@ -111,7 +111,7 @@ describe('手写答案坐标换算与归一化 (normalizeCropRect)', () => {
       height: 400,
     })
 
-    // 超出边界约束
+    // Out-of-bounds clamping
     const outRect = normalizeCropRect({ x: 700, y: 500, width: 500, height: 500 }, imgWidth, imgHeight)
     expect(outRect.x).toBe(700)
     expect(outRect.y).toBe(500)
@@ -158,7 +158,7 @@ describe('手写答案判分有效性与输入记录流 (hasAnswerValue & record
     expect(attempt.answers[0].image).toBe('C:/transfers/q1_handwritten.png')
     expect(attempt.answers[0].rawImage).toBe('C:/transfers/sheet_raw_1.png')
 
-    // 自动追加至 handwrittenImages
+    // Automatically appended to handwrittenImages
     expect(attempt.handwrittenImages).toContain('C:/transfers/sheet_raw_1.png')
   })
 })
@@ -170,7 +170,7 @@ describe('手写答卷非机械化判题与 Agent 亲自介入 (submitAttempt & 
       id: 'att_sub_1',
       startedAt: T0,
       status: 'ongoing',
-      answers: [{ questionId: 'q3', value: ['false'] }], // 界面上可能误点了错误选项
+      answers: [{ questionId: 'q3', value: ['false'] }], // the option the user may have tapped by mistake on the UI
       inputs: [],
       dwell: {},
       blurs: [],
@@ -181,7 +181,7 @@ describe('手写答卷非机械化判题与 Agent 亲自介入 (submitAttempt & 
     const nextStore = submitExamAttemptInStore(store, mockExam.id, 'att_sub_1', T0 + 10000)
     const settled = examByIdInStore(nextStore, mockExam.id)!.attempts[0]
     expect(settled.status).toBe('submitted')
-    // 因为有手写图片，绝不进行机械判断！
+    // Because there is a handwritten image, no mechanical judging is performed!
     expect(settled.results).toBeUndefined()
   })
 
@@ -191,7 +191,7 @@ describe('手写答卷非机械化判题与 Agent 亲自介入 (submitAttempt & 
       id: 'att_sub_2',
       startedAt: T0,
       status: 'submitted',
-      answers: [{ questionId: 'q3', value: ['false'] }], // 界面上误点的
+      answers: [{ questionId: 'q3', value: ['false'] }], // the option tapped by mistake on the UI
       inputs: [],
       dwell: {},
       blurs: [],
@@ -200,7 +200,7 @@ describe('手写答卷非机械化判题与 Agent 亲自介入 (submitAttempt & 
     }
     store = upsertAttempt(store, mockExam.id, attempt)
 
-    // Agent 审阅手写答卷后，识别出学生在纸上写的是对的（比如 "true" / "对"），并给了满分 2 分
+    // After the Agent reviews the handwritten answer, it recognizes the student wrote it correctly on paper (e.g. "true" / "对") and awards the full 2 points
     const res = applyGradeResult(store, mockExam.id, 'att_sub_2', {
       passed: true,
       summary: '审阅了手写答卷',
@@ -221,7 +221,7 @@ describe('手写答卷非机械化判题与 Agent 亲自介入 (submitAttempt & 
     expect(q3Result?.by).toBe('agent')
     expect(q3Result?.correct).toBe(true)
     expect(q3Result?.score).toBe(2)
-    // 学习者实际作答更新为 Agent 从手写纸上识别的内容
+    // The learner's actual answer is updated to what the Agent recognized from the handwritten sheet
     const q3Ans = graded.answers.find((a) => a.questionId === 'q3')
     expect(q3Ans?.value).toEqual(['true'])
   })
@@ -316,38 +316,38 @@ describe('Agent 裁切工具与试卷回看贴题关联 (attachCroppedAnswerImag
   })
 
   it('rotateBitmap 像素级顺时针旋转测试 (90°, 180°, 270°)', () => {
-    // 构造 2x2 图像缓冲区，4 个不同颜色的像素
-    // (0,0): 红色 (255, 0, 0, 255)
-    // (1,0): 绿色 (0, 255, 0, 255)
-    // (0,1): 蓝色 (0, 0, 255, 255)
-    // (1,1): 白色 (255, 255, 255, 255)
+    // Build a 2x2 image buffer with four pixels of distinct colors
+    // (0,0): red (255, 0, 0, 255)
+    // (1,0): green (0, 255, 0, 255)
+    // (0,1): blue (0, 0, 255, 255)
+    // (1,1): white (255, 255, 255, 255)
     const buf = Buffer.from([
       255, 0, 0, 255,   0, 255, 0, 255,
       0, 0, 255, 255,   255, 255, 255, 255,
     ])
 
-    // 顺时针旋转 90 度
+    // Rotate 90 degrees clockwise
     const r90 = rotateBitmap(buf, 2, 2, 90)
     expect(r90.width).toBe(2)
     expect(r90.height).toBe(2)
-    // 旋转后：
-    // (0,0) 应该是原来的 (0,1) 蓝色
-    // (1,0) 应该是原来的 (0,0) 红色
-    // (0,1) 应该是原来的 (1,1) 白色
-    // (1,1) 应该是原来的 (1,0) 绿色
+    // After rotation:
+    // (0,0) should be the original (0,1) blue
+    // (1,0) should be the original (0,0) red
+    // (0,1) should be the original (1,1) white
+    // (1,1) should be the original (1,0) green
     expect(r90.buffer.slice(0, 4)).toEqual(Buffer.from([0, 0, 255, 255]))
     expect(r90.buffer.slice(4, 8)).toEqual(Buffer.from([255, 0, 0, 255]))
     expect(r90.buffer.slice(8, 12)).toEqual(Buffer.from([255, 255, 255, 255]))
     expect(r90.buffer.slice(12, 16)).toEqual(Buffer.from([0, 255, 0, 255]))
 
-    // 旋转 180 度
+    // Rotate 180 degrees
     const r180 = rotateBitmap(buf, 2, 2, 180)
-    expect(r180.buffer.slice(0, 4)).toEqual(Buffer.from([255, 255, 255, 255])) // 原来 (1,1)
-    expect(r180.buffer.slice(12, 16)).toEqual(Buffer.from([255, 0, 0, 255])) // 原来 (0,0)
+    expect(r180.buffer.slice(0, 4)).toEqual(Buffer.from([255, 255, 255, 255])) // Original (1,1)
+    expect(r180.buffer.slice(12, 16)).toEqual(Buffer.from([255, 0, 0, 255])) // Original (0,0)
 
-    // 旋转 270 度
+    // Rotate 270 degrees
     const r270 = rotateBitmap(buf, 2, 2, 270)
-    expect(r270.buffer.slice(0, 4)).toEqual(Buffer.from([0, 255, 0, 255])) // 原来 (1,0)
+    expect(r270.buffer.slice(0, 4)).toEqual(Buffer.from([0, 255, 0, 255])) // Original (1,0)
   })
 
   it('先裁剪后评分时，已裁切的图片能稳妥保留并落入题目回看', () => {
@@ -360,10 +360,10 @@ describe('Agent 裁切工具与试卷回看贴题关联 (attachCroppedAnswerImag
     }
     store = upsertAttempt(store, mockExam.id, attempt)
 
-    // 先调用 attachCroppedAnswerImage 贴图
+    // First attach the cropped image via attachCroppedAnswerImage
     store = attachCroppedAnswerImage(store, mockExam.id, 'att_pre_crop', 'q1', 'C:/crops/q1.png')
 
-    // 接着 Agent 进行判分（payload 里未重复提供 croppedAnswerImage）
+    // Then the Agent grades (the payload does not supply croppedAnswerImage again)
     const res = applyGradeResult(store, mockExam.id, 'att_pre_crop', {
       passed: true,
       summary: '通过',
@@ -376,16 +376,16 @@ describe('Agent 裁切工具与试卷回看贴题关联 (attachCroppedAnswerImag
   })
 
   it('drawBoundingBoxBitmap 绘制醒目红框用于大模型裁切预检', () => {
-    // 创建一个 10x10 的全黑测试图像（RGBA 格式）
+    // Create a 10x10 all-black test image (RGBA)
     const width = 10
     const height = 10
     const buf = Buffer.alloc(width * height * 4, 0)
-    // 全部设为不透明黑色 (R:0, G:0, B:0, A:255)
+    // Set every pixel to opaque black (R:0, G:0, B:0, A:255)
     for (let i = 0; i < width * height; i++) {
       buf[i * 4 + 3] = 255
     }
 
-    // 在 x:2, y:2, width:6, height:6 绘制红框，线宽 1，指定 RGBA 模式
+    // Draw a red box at x:2, y:2, width:6, height:6 with border width 1, RGBA mode
     const marked = drawBoundingBoxBitmap(
       buf,
       width,
@@ -399,7 +399,7 @@ describe('Agent 裁切工具与试卷回看贴题关联 (attachCroppedAnswerImag
       },
     )
 
-    // 1. 矩形外边的像素应该保持纯黑 (0,0)
+    // 1. Pixels outside the rectangle stay pure black (0,0)
     const outPixel = (y: number, x: number) => {
       const idx = (y * width + x) * 4
       return [marked[idx], marked[idx + 1], marked[idx + 2], marked[idx + 3]]
@@ -409,20 +409,20 @@ describe('Agent 裁切工具与试卷回看贴题关联 (attachCroppedAnswerImag
     expect(outPixel(1, 1)).toEqual([0, 0, 0, 255])
     expect(outPixel(8, 8)).toEqual([0, 0, 0, 255])
 
-    // 2. 边框上的像素应该是纯红 (255, 0, 50, 255)
-    // 上边框 (y:2, x:2..7)
+    // 2. Pixels on the border should be pure red (255, 0, 50, 255)
+    // Top border (y:2, x:2..7)
     expect(outPixel(2, 2)).toEqual([255, 0, 50, 255])
     expect(outPixel(2, 5)).toEqual([255, 0, 50, 255])
     expect(outPixel(2, 7)).toEqual([255, 0, 50, 255])
-    // 下边框 (y:7, x:2..7)
+    // Bottom border (y:7, x:2..7)
     expect(outPixel(7, 2)).toEqual([255, 0, 50, 255])
     expect(outPixel(7, 7)).toEqual([255, 0, 50, 255])
-    // 左边框 (y:4, x:2)
+    // Left border (y:4, x:2)
     expect(outPixel(4, 2)).toEqual([255, 0, 50, 255])
-    // 右边框 (y:4, x:7)
+    // Right border (y:4, x:7)
     expect(outPixel(4, 7)).toEqual([255, 0, 50, 255])
 
-    // 3. 内部像素应该有半透明红底填充 (alpha blend: 0 * 0.8 + 255 * 0.2 = 51)
+    // 3. Inner pixels should have a translucent red fill (alpha blend: 0 * 0.8 + 255 * 0.2 = 51)
     const inner = outPixel(4, 4)
     expect(inner[0]).toBe(51) // R blended
     expect(inner[1]).toBe(0) // G
@@ -451,7 +451,7 @@ describe('Agent 裁切工具与试卷回看贴题关联 (attachCroppedAnswerImag
     }
     store = upsertAttempt(store, mockExam.id, attempt)
 
-    // 顺时针旋转第 0 页后，调用 updateHandwrittenImage
+    // After rotating page 0 clockwise, call updateHandwrittenImage
     const updated = updateHandwrittenImage(
       store,
       mockExam.id,
@@ -462,9 +462,9 @@ describe('Agent 裁切工具与试卷回看贴题关联 (attachCroppedAnswerImag
 
     const att = examByIdInStore(updated, mockExam.id)!.attempts.find((a) => a.id === 'att_rotate_test')!
     expect(att.handwrittenImages).toEqual(['C:/photos/rotated_sheet1.png', 'C:/photos/sheet2.jpg'])
-    // 题目 q1 的 rawImage 应该同步更新为旋转后的新图
+    // The q1 answer's rawImage should be synced to the rotated new image
     expect(att.answers[0].rawImage).toBe('C:/photos/rotated_sheet1.png')
-    // 题目 q2 的 rawImage 应该保持不变
+    // The q2 answer's rawImage should stay unchanged
     expect(att.answers[1].rawImage).toBe('C:/photos/sheet2.jpg')
   })
 })

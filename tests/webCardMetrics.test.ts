@@ -1,7 +1,8 @@
 /**
- * 网页卡的尺寸口径（2026-12-05 需求）：比普通卡宽 1/5 —— 标题行要装得下站点 logo
- * 与一整句网页标题，208 只放得下域名。数值同时喂碰撞检测、命中选择与实际渲染，
- * 所以锁在这里。
+ * Web card sizing rules (2026-12-05 requirement): 1/5 wider than a normal card — the
+ * title row must fit the site logo plus a full web page title; 208 only fits the domain.
+ * The values feed collision detection, hit selection, and actual rendering, so they are
+ * locked here.
  */
 import { describe, expect, it } from 'vitest'
 import { CARD_W, WEB_CARD_H, WEB_CARD_W, webShotHeight } from '../src/learn/v4/canvasMetrics'

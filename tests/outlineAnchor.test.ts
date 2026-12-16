@@ -21,13 +21,15 @@ import { tabKey } from '../src/learn/tabs'
 import type { TabRef } from '../src/learn/types'
 
 /**
- * 组锚判据的单元用例（见 src/learn/groups/tabs 的 isAnchorOutline / unloadAnchoredGroups /
- * openAnchorOutline）。
+ * Unit cases for group-anchor criteria (see isAnchorOutline / unloadAnchoredGroups /
+ * openAnchorOutline in src/learn/groups/tabs).
  *
- * 这一层错了，界面上是「关掉一枚别处的大纲，正看着的文档被整组弹走」——
- * 需求复盘原文：「从别处打开一个文档 → 再打开其他大纲 → 关掉大纲，那份文档被弹走」。
- * 从前「凡是 outline 都算锚」正是事故根源；现在只有**目标根节点**的大纲牵动整组，
- * 阶段大纲只是一枚普通页签。
+ * When this layer is wrong, the UI shows "closing an outline from elsewhere, the doc you are reading
+ * gets the whole group bounced away" — requirement recap original: "open a doc from elsewhere →
+ * open another outline → close the outline, that doc gets bounced away".
+ * The old "every outline counts as an anchor" was exactly the accident's root cause; now only the
+ * outline of the **target root node** moves the whole group, and a stage outline is just an ordinary
+ * tab.
  */
 const goalOfNode = (nodeId: string): string | null => {
   if (nodeId === 'rootA' || nodeId === 'childA') return 'goalA'
@@ -43,7 +45,7 @@ const rootOf = (goalId: string): string | null => {
 const teach = (nodeId: string): TabRef & { kind: 'teach' } => ({ kind: 'teach', nodeId })
 const outline = (nodeId: string): TabRef & { kind: 'outline' } => ({ kind: 'outline', nodeId })
 
-/** goalA 的一格组：根大纲（组锚）+ 从别处打开的教学文档 + 一枚阶段大纲，归属都登记在 goalA */
+/** One group pane for goalA: root outline (group anchor) + a teaching doc opened from elsewhere + a stage outline, ownership all registered under goalA */
 function goalAWorkspace() {
   let docs = openGroupedDoc(emptyDocs(), teach('childA'), 'rootA', goalOfNode, 1)
   docs = openOutlineTab(docs, FIRST_GROUP, outline('childA'), goalOfNode, 2)
@@ -109,15 +111,15 @@ describe('开侧的分派（openOutlineTab 普通开 / openAnchorOutline 锚开�
   })
 
   it('需求复现：从别处打开文档 → 打开另一枚大纲 → 关掉它，文档还在', () => {
-    // 从 explorer 点开一份教学文档：openGroupedDoc 自动开根大纲（组锚）、当场登记归属
+    // Open a teaching doc from the explorer: openGroupedDoc auto-opens the root outline (group anchor) and registers ownership on the spot
     let docs = openGroupedDoc(emptyDocs(), teach('childA'), 'rootA', goalOfNode, 1)
     docs = withOwners(docs, claimTab(docs.tabOwners, 'goalA', tabKey(teach('childA'))))
-    // 接着点开**另一枚大纲**（childA 的阶段大纲），又把它关掉
+    // Then open **another outline** (childA's stage outline) and close it
     docs = openOutlineTab(docs, FIRST_GROUP, outline('childA'), goalOfNode, 2)
     const before = allTabs(docs)
     const closed = closeIn(docs, FIRST_GROUP, tabKey(outline('childA')), 'self')
     const settled = unloadAnchoredGroups(closed, before, goalOfNode, rootOf)
-    // 文档与根大纲都还在——「那份文档被弹走」不再发生
+    // Both the doc and the root outline remain — "that doc gets bounced away" no longer happens
     expect(allTabs(settled).map((t) => t.id).sort()).toEqual(['o:rootA', 't:childA'].sort())
     expect(focusedTab(settled)?.id).toBe('t:childA')
   })

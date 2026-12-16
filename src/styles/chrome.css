@@ -1,5 +1,5 @@
-/* 本文件负责：应用外壳——打印、只读界面、无边框窗口拖拽区、两栏对调（View Transitions） */
-/* ---------- 打印（导出 PDF） ---------- */
+/* App shell styles: printing, read-only surface, frameless window drag region, two-column swap (View Transitions) */
+/* ---------- Print (PDF export) ---------- */
 
 @media print {
   body {
@@ -8,12 +8,12 @@
   .no-print {
     display: none !important;
   }
-  /* 代码块的操作菜单与运行结果不是文档内容：纸上不该出现它们 */
+  /* The code-block action menu and run output are not document content: they must not appear on paper */
   .moji-run-menu,
   .moji-run-out {
     display: none !important;
   }
-  /* 折起的图表在纸上要整张露出来：折是屏幕上的事（见 lib/mermaid 的 foldIfTall） */
+  /* Folded diagrams must show whole on paper: folding is a screen-only affair (see foldIfTall in lib/mermaid) */
   .moji-mermaid-stage {
     max-height: none !important;
     -webkit-mask-image: none !important;
@@ -32,10 +32,11 @@
     max-height: none !important;
   }
   /*
-    两列布局在纸上塌成一列：格子不再分「左宽右定宽」，分隔线也一并去掉。
-    两列对调之后右格可能装着文档——那时它若还留着固定宽度与那根竖线，
-    导出的 PDF 就只剩窄窄一条，还多出一道边。
-  */
+  The two-column layout collapses to one column on paper: cells no longer split into
+  wide-left / fixed-right, and the divider line goes too. After swapping sides the
+  right cell may hold a document; keeping a fixed width and vertical line there would
+  leave the exported PDF a narrow strip with an extra border.
+*/
   .print-col {
     width: auto !important;
     border: 0 !important;
@@ -59,7 +60,7 @@
   }
 }
 
-/* 模态遮罩：跟随主题。深色下用浅色半透明会把整个屏幕洗白，必须单独定义 */
+/* Modal scrim: theme-aware. A light translucent scrim would wash out the whole screen in dark mode, so it is defined separately */
 :root {
   --scrim: rgba(31, 27, 23, 0.25);
 }
@@ -70,16 +71,17 @@
   background: var(--scrim);
 }
 
-/* ---------- 只读界面：默认不可选中文字、不可拖拽 ---------- */
+/* ---------- Read-only surface: text and dragging disabled by default ---------- */
 
 /*
- * 这是一个「读内容 + 操作」的应用界面，不是网页文档：
- * 随处能选中，点击就会变成拖选；图片与链接被拖走还会留下半透明的拖影。
- * 因此默认全站禁选、禁拖，只在这两处放开——**文档浏览区**（.note-preview，
- * 用户要摘抄、要选中词汇建节点）与 **AI 对话列表**（.moji-selectable，
- * 用户要复制回复），外加上输入类元素（否则连字都改不了）。
+ * This is an app surface for reading and acting, not a web document: everywhere
+ * selectable, a click turns into a drag-selection, and dragged images/links leave a
+ * translucent ghost. So selection and dragging are disabled app-wide by default,
+ * re-enabled only in two places: the **document preview** (.note-preview, where users
+ * excerpt and select words to build nodes) and the **AI chat list** (.moji-selectable,
+ * where users copy replies), plus input elements (otherwise text could not be edited).
  *
- * 放开的区域同时恢复 -webkit-user-drag，图片之类的才拖得动。
+ * Re-enabled areas also restore -webkit-user-drag so images etc. can be dragged.
  */
 body {
   user-select: none;
@@ -108,12 +110,13 @@ a {
   -webkit-user-drag: element;
 }
 
-/* ---------- 无边框窗口：自绘标题栏的拖拽区 ---------- */
+/* ---------- Frameless window: drag region of the custom title bar ---------- */
 
 /*
- * 应用用 Electron 的 frame:false 启动，窗口拖动全靠 CSS 的 app-region。
- * 规则：顶栏整条可拖，里面的交互元素必须显式声明 no-drag，
- * 否则点击会被解释成「拖窗口」，按钮按不动、输入框也点不进去。
+ * The app starts with Electron frame:false; window dragging relies entirely on CSS
+ * app-region. Rule: the whole bar is draggable, and interactive elements inside must
+ * declare no-drag explicitly; otherwise a click is read as a window drag, buttons
+ * cannot be pressed and inputs cannot be focused.
  */
 .app-drag {
   -webkit-app-region: drag;
@@ -129,22 +132,23 @@ a {
   -webkit-app-region: no-drag;
 }
 
-/* 拖拽区里的文字不可选中：选中文本会与拖动冲突，观感也乱 */
+/* Text in the drag region is not selectable: selecting conflicts with dragging and looks messy */
 .app-drag {
   user-select: none;
 }
 
-/* ---------- 两栏对调：View Transitions ---------- */
+/* ---------- Two-column swap: View Transitions ---------- */
 
 /*
- * 双击两列中间那条线把文档区与导师栏换个位置（见 LearnWorkspace 的 swapSides）。
- * 直接换 DOM 顺序是「唰」地一下，眼睛跟不上哪一栏去了哪边；View Transitions 让浏览器
- * 在改动前后各拍一张快照，再拿着下面这两个名字把两列从旧位置补间到新位置——
- * 位置和宽度一起变，所以看着是「挤过去」。
+ * Double-clicking the divider swaps the document area and tutor column (see swapSides in
+ * LearnWorkspace). Swapping DOM order outright snaps too fast to follow; View Transitions
+ * let the browser snapshot before and after, then interpolate the two columns from old
+ * to new position using the two names below — position and width change together, so it
+ * reads as sliding past.
  *
- * 根快照那层淡入淡出要关掉：整页闪一下只会让人以为界面重载了，
- * 我们只要两列自己动。没有这条 API 的运行时（老 Chromium）什么都不会发生，
- * 换位照常完成，只是没有动画。
+ * The root snapshot fade must be disabled: a whole-page flash looks like a reload; we
+ * only want the two columns to move. Runtimes without this API (older Chromium) simply
+ * get no animation; the swap still completes.
  */
 .vt-doc-col {
   view-transition-name: moji-doc-col;
@@ -170,10 +174,12 @@ a {
 }
 
 /*
- * 从定位条跳过去的那条消息：闪一下，让人一眼认出「就是这一条」。
+ * The message jumped to from the locator bar flashes once so it is recognized at a
+ * glance as "this very one".
  *
- * 用描边 + 轻微放大，而不是换背景色：用户气泡本身就是深色的，换底色看不出来。
- * 时长与 AgentPanel 的 MSG_FLASH_MS 是一对，改一个记得改另一个。
+ * Uses an outline plus slight scale rather than a background swap: the user's bubble
+ * is already dark, so a background change would not show. The duration pairs with
+ * MSG_FLASH_MS in AgentPanel; change both together.
  */
 @keyframes moji-msg-flash {
   0% {
@@ -197,11 +203,12 @@ a {
 }
 
 /*
- * 资源管理器定位（当前页签 → 侧栏那一行）的落点提示：底色轻轻泛起一拍印章色。
- * 与上面的 moji-msg-flash 同一族但换手法：消息气泡本身是深底，描边看得清；
- * 侧栏的行是浅底小行，描边会把行框戳出去，换底色泛起更合适。
- * 类什么时候摘由 JS 的定时器说了算（见 explorer/reveal 的 revealRow）——
- * reduced-motion 下没有 animationend 可等。
+ * Landing hint for the explorer locator (current tab → that sidebar row): a brief
+ * seal-colored background wash. Same family as moji-msg-flash above but a different
+ * technique: message bubbles are dark, so an outline reads clearly; sidebar rows are
+ * small on a light background, where an outline would poke out of the row box, so a
+ * background wash fits better. When the class is removed is up to the JS timer (see
+ * revealRow in explorer/reveal) — under reduced-motion there is no animationend to wait on.
  */
 @keyframes moji-reveal-flash {
   0% {
@@ -219,8 +226,9 @@ a {
 }
 
 /*
- * 设置项快速定位高亮动效：从二级 Tab 定位跳转时，标题 Label 播放突出的吸睛强调动画。
- * 包含缩放微弹、印章色文字变色与背景扩散柔光。
+ * Highlight animation for quick settings location: when jumping from a secondary tab,
+ * the title label plays an eye-catching emphasis animation: a slight scale bounce,
+ * seal-colored text, and a spreading soft background glow.
  */
 @keyframes moji-setting-highlight {
   0% {

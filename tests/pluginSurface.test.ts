@@ -1,7 +1,8 @@
 /** @vitest-environment happy-dom */
 /**
- * 插件界面插槽注册表（`unyra.ui.surface` 的底座）：
- * 工具条按钮 / 页签浮层 / 划词菜单项三种贡献的注册、开关、清理与主进程同步。
+ * Plugin UI slot registry (the base for `unyra.ui.surface`): registration, toggling, cleanup, and
+ * main-process sync for the three contribution kinds — toolbar button / tab overlay / selection
+ * menu item.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 

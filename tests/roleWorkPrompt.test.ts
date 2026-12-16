@@ -11,7 +11,7 @@ describe('公共基座与说话方式的边界（2026-12-02 三份模板）', ()
       expect(text).toContain('if (!res.ok) return res')
       expect(text).toContain('严禁拿失败结果继续往下执行')
     }
-    // work 不对外说话：口吻那一段只在 role 侧
+    // work does not speak externally: the tone section lives only on the role side
     expect(buildWorkSystem('tutor')).not.toContain('<speaking_style>')
     expect(buildTeacherSystem()).toContain('<speaking_style>')
   })
@@ -32,7 +32,7 @@ describe('role / work 对外一体与汇报纪律', () => {
     expect(text).toContain('绝不提 role / work / 后台 / 转交')
     expect(text).not.toContain('我这边没有 xx 工具可调用')
     expect(text).not.toContain('工具在 work 层')
-    // 能力自述在内：用户问「你能做什么」直接第一人称答，不现查 help
+    // Capability self-description included: when the user asks "what can you do", answer in first person directly, do not look up help on the spot
     expect(text).toContain('<my_capabilities>')
     expect(text).toContain('我是 导师龟')
     expect(text).toContain('不需要调 api.help()')
@@ -92,7 +92,7 @@ describe('role / work 对外一体与汇报纪律', () => {
     expect(text).toContain('`reusable: true`')
     expect(text).toContain('`contextTokens` 少于 100000')
     expect(text).toContain('`recycledFrom`')
-    // 拒绝时按结构化错误码办，不再教模型「硬塞 / 盲试」
+    // On rejection, follow the structured error code; do not coach the model to "force-fit / blindly retry"
     expect(text).toContain('`WORK_FULL_IN_PROGRESS`')
     expect(text).toContain('`WORK_HAS_UNSUBMITTED_TASK`')
     expect(text).toContain('急就另建一个新 work')
@@ -199,7 +199,7 @@ describe('role / work 对外一体与汇报纪律', () => {
       expect(text).toContain('服务端检索工具')
       expect(text).toContain('服务端联网工具未声明')
       expect(text).toContain('抓网页冒充服务端搜索')
-      // 执行书 3.3：不再写死具体提供商的工具名
+      // Execution spec 3.3: the tool name of any specific provider is no longer hard-coded
       expect(text).not.toContain('deepseek_web_search')
       expect(text).not.toContain('deepseek_read_url')
     }
@@ -233,7 +233,7 @@ describe('role / work 对外一体与汇报纪律', () => {
     const examSurface = workDelegationSectionFor('examiner')
     expect(examSurface).toContain('`exam`（')
     expect(examSurface).toContain('顶层 `see / fetch / compact`')
-    // 调研与修复并入导师：浏览器面现在挂在导师的 work 上
+    // research and repair merge into the tutor: the browser surface now lives on the tutor's work
     const tutorSurface = workDelegationSectionFor('tutor')
     expect(tutorSurface).toContain('`browser`（智能体浏览器页签）')
     expect(tutorSurface).not.toContain('`exam`（')

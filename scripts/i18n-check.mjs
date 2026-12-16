@@ -1,19 +1,24 @@
 #!/usr/bin/env node
 /**
- * i18n 对账：字典与代码是否对得上、还有哪些界面文案没接 t()。
+ * i18n reconciliation: whether dictionary and code line up, and which UI copy still misses t().
  *
  *   node scripts/i18n-check.mjs
  *
- * 输出四段：
- *   [conflict]   同一个键在不同字典分片里译法不一致（合并时后者覆盖前者，必须人工裁决）
- *   [orphan]     字典里有、代码里找不到的键（十有八九是键抄错，或代码后来改了没同步字典）
- *   [unwrapped]  界面目录（components / lib / electron）里仍是中文的字符串字面量——
- *                待接入的文案清单；所在行已有 t( 的不算（那是 t 的参数本身）
- *   [review]     src/learn、src/ai、src/agent、src/user 里的中文残留——这些目录大量
- *                存在**发给模型的提示词**（不该翻译），只列文件计数供人工过目
+ * Four output sections:
+ *   [conflict]   the same key translated differently across dictionary shards (later overwrites
+ *                earlier on merge; needs human adjudication)
+ *   [orphan]     keys in the dictionary but not found in code (mostly a mistyped key, or code
+ *                changed later without syncing the dictionary)
+ *   [unwrapped]  Chinese string literals still in the UI directories (components / lib / electron)
+ *                — the list of copy to wire up; a line already wrapped in t( does not count (that
+ *                is the t() argument itself)
+ *   [review]     Chinese leftovers in src/learn, src/ai, src/agent, src/user — these directories
+ *                hold many prompts sent to the model (not translated); only file counts are listed
+ *                for manual review.
  *
- * 注释里的中文一律忽略。脚本只做启发式：引号字符串与注释剥离都不是完整的词法分析，
- * 它是接入口的清单工具，不是门禁——结果要人过目。字典条目约定**一条一行**。
+ * Chinese inside comments is ignored. The script is heuristic: neither string nor comment
+ * stripping is a full lexer. It is a checklist tool for wiring, not a gate — results need review.
+ * Dictionary entries are one per line.
  */
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
@@ -35,15 +40,15 @@ function walk(dir, out = []) {
 const norm = (p) => p.replace(/\\/g, '/')
 const relToRoot = (f) => norm(f).slice(norm(ROOT).length)
 
-/** 粗暴剥注释：块注释整段删，行注释避开 'https://' 这类协议写法。足够对账用 */
+/** Crude comment stripping: whole block comments removed, line comments skip protocol forms like https://. Good enough for reconciliation. */
 function stripComments(src) {
   return src.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:'"\\])\/\/[^\n]*/g, '$1')
 }
 
-/* ---------- 1. 读字典（一行一条：`key: 'value',` 或 `'key': 'value',`） ---------- */
+/* ---------- 1. Read the dictionary (one entry per line: key: value, or key: value,) ---------- */
 
 const dictDir = join(SRC, 'i18n', 'en')
-const byKey = new Map() // key -> Map(分片文件 -> 英文值)
+const byKey = new Map() // key -> Map(shard file -> English value)
 const conflicts = new Set()
 
 const LINE_RE = /^(?:'([^']*)'|"([^"]*)"|([^:'"][^:]*?))\s*:\s*('([^']*)'|"([^"]*)")\s*,?\s*$/
@@ -66,18 +71,19 @@ for (const f of walk(dictDir)) {
   }
 }
 
-/* ---------- 2. 扫源码 ---------- */
+/* ---------- 2. Scan source ---------- */
 
 const srcFiles = walk(SRC).filter((f) => !norm(f).includes('/src/i18n/') && !/\.test\./.test(f))
-// electron 的字典文件不算语料：否则它自己的键永远「找得到」，对账就漏了
+// The electron dictionary files are not counted as corpus: otherwise their own keys would always be "found", and the reconciliation would miss them.
 const electronFiles = walk(join(ROOT, 'electron')).filter((f) => !/\/electron\/i18n(-strings)?\.ts$/.test(norm(f)))
 
 const corpus = srcFiles.map((f) => readFileSync(f, 'utf8')).join('\n')
 const corpusElectron = electronFiles.map((f) => readFileSync(f, 'utf8')).join('\n')
 
 /**
- * 运行期拼接出来的键：代码里只有模板（如 '导师人格 · {0}'），展开串永远搜不到原文。
- * 它们不是抄错，豁免对账；新增这一类键时来这里登记。
+ * Keys composed at runtime: the code only holds a template (e.g. 导师人格 · {0}), so the
+ * expanded string is never searchable. They are not mistyped and are exempt from reconciliation;
+ * register new keys of this kind here.
  */
 const RUNTIME_COMPOSED = new Set(['导师人格 · 简洁导师', '导师人格 · 标准导师', '导师人格 · ADHD 导师'])
 
@@ -85,7 +91,7 @@ const orphans = [...byKey.keys()].filter(
   (k) => !RUNTIME_COMPOSED.has(k) && !corpus.includes(k) && !corpusElectron.includes(k),
 )
 
-/** 找一个文件里「没被 t( 包住」的中文引号字符串，返回计数与样例 */
+/** Find Chinese quoted strings in a file that are not wrapped in t(; return count and samples. */
 function unwrappedIn(text) {
   const clean = stripComments(text)
   const samples = []
@@ -96,7 +102,7 @@ function unwrappedIn(text) {
     const lineStart = clean.lastIndexOf('\n', m.index) + 1
     const lineEnd = clean.indexOf('\n', m.index)
     const line = clean.slice(lineStart, lineEnd === -1 ? undefined : lineEnd)
-    // t('…') 的参数本身、import 语句不算待接入；含 ${ 的模板计入数量（多半要参数化）但不给样例
+    // The t(…) argument itself and import statements are not counted; templates with ${} count (usually parameterized) but get no samples.
     if (/\bt\(/.test(line) || /^\s*import\b/.test(line)) continue
     count++
     if (samples.length < 3 && !m[0].includes('${')) samples.push(m[0].slice(0, 90))
@@ -119,7 +125,7 @@ for (const f of [...srcFiles, ...electronFiles]) {
 unwrapped.sort((a, b) => b.count - a.count)
 review.sort((a, b) => b.count - a.count)
 
-/* ---------- 3. 报告 ---------- */
+/* ---------- 3. Report ---------- */
 
 const p = (s) => process.stdout.write(s + '\n')
 

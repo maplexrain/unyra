@@ -1,9 +1,11 @@
 /**
- * 自由页签的单元用例。
+ * Unit cases for free tabs.
  *
- * 钉的是「页签的身份、开关之后剩下什么、默认用哪种视图」这三件事。
- * 它们错了界面不会报错：右键「关闭右侧文件」把左边那个也关掉、或者点开一个 txt 没有直接进编辑
- * 却被丢在只读原文里，用户只会觉得「这软件怪怪的」，说不出哪里错了。
+ * These pin down three things: a tab's identity, what remains after open/close,
+ * and which view it defaults to. If they break, the UI raises no error: right-clicking
+ * "close files to the right" also closes the tab on the left, or opening a txt that does not
+ * go straight into editing but lands in read-only source — the user just feels "this app
+ * is odd" without being able to say what went wrong.
  */
 import { describe, expect, it } from 'vitest'
 
@@ -35,7 +37,7 @@ import {
   viewOf,
 } from '../src/learn/tabs'
 
-/** 造一个页签（时间戳固定，用例不依赖当前时间） */
+/** Build a tab (fixed timestamp; cases do not depend on the current time) */
 const tab = (ref: TabRef, extra: Partial<LearnTab> = {}): LearnTab => ({
   id: tabKey(ref),
   ref,
@@ -49,7 +51,7 @@ const local = (path: string): TabRef => ({ kind: 'local', path })
 
 describe('页签的身份', () => {
   it('三种来源各有一个前缀，互不撞车', () => {
-    // 前缀把三个命名空间分开：节点 id 与磁盘路径都不可能偶然变成对方
+    // Prefixes keep the three namespaces apart: node ids and disk paths can never accidentally become each other
     expect(tabKey(teach('n1'))).toBe('t:n1')
     expect(tabKey(note('n1', '错题本'))).toBe('n:n1')
     expect(tabKey(local('C:/a/b.md'))).toBe('l:C:/a/b.md')
@@ -58,7 +60,7 @@ describe('页签的身份', () => {
   it('同一个东西再打开一次不会多出一个页签', () => {
     const list = openTab(openTab([], teach('n1'), 1), teach('n1'), 2)
     expect(list).toHaveLength(1)
-    // 顺序也不能变：页签的位置是用户认路的一部分
+    // Order must not change either: a tab's position is part of how the user navigates
     expect(list[0].createdAt).toBe(1)
   })
 
@@ -78,7 +80,7 @@ describe('页签的身份', () => {
 
   it('从 id 反解节点：与 tabKey 是一对（暂存区读回来时按它校验）', () => {
     expect(tabIdNodeId('t:n1')).toBe('n1')
-    // 笔记名里可能有冒号：只切第一个，剩下的原样是名字
+    // Note names may contain colons: split only on the first one; the rest stays as the name
     expect(tabIdNodeId('n:n1:错题本:二')).toBe('n1')
     expect(tabIdNodeId('l:C:/a/b.md')).toBeNull()
     expect(tabIdNodeId('t:')).toBe('')
@@ -88,19 +90,19 @@ describe('页签的身份', () => {
     const path = (id: string) => '极限/' + id
     expect(tabTrail(teach('夹逼定理'), path)).toBe('极限/夹逼定理')
     expect(tabTrail(note('夹逼定理', '错题本'), path)).toBe('极限/夹逼定理')
-    // 正反两种分隔符都认：本地文件的路径来自 Windows
+    // Both separator styles are accepted: local file paths come from Windows
     expect(tabTrail(local('C:\\a\\b\\notes.md'), path)).toBe('C:\\a\\b')
     expect(tabTrail(local('/home/me/notes.md'), path)).toBe('/home/me')
-    // 文件名在盘根上：没有目录可说，给空串（上层据此不显示后缀）
+    // File name at drive root: there is no directory to show, so give an empty string (the UI hides the suffix based on this)
     expect(tabTrail(local('notes.md'), path)).toBe('')
-    // 试卷副本的名字里已经带着考试时间，再加路径只是噪声
+    // An exam copy's name already carries the attempt time; adding a path on top is just noise
     expect(tabTrail({ kind: 'exam', nodeId: 'e1', attemptId: 'a1' }, path)).toBe('')
   })
 
   it('本地文件页签标题优先使用自定义 title，缺省退回文件名', () => {
     expect(tabTitle({ kind: 'local', path: 'C:/docs/static/uuid-123.png', title: '示例图片.png' }, () => undefined)).toBe('示例图片.png')
     expect(tabTitle({ kind: 'local', path: 'C:/docs/static/uuid-123.png' }, () => undefined)).toBe('uuid-123.png')
-    // 即使外部误传入了完整 Windows 或 Unix 磁盘路径作为 title，也必须严格提取文件名，绝不污染页签标题
+    // Even if a full Windows or Unix disk path is mistakenly passed in as title, strictly extract the file name and never pollute the tab title
     expect(
       tabTitle(
         { kind: 'local', path: 'C:\\Users\\maxwell\\AppData\\Local\\Temp\\rider.ts', title: 'C:\\Users\\maxwell\\AppData\\Local\\Temp\\rider.ts' },
@@ -117,7 +119,7 @@ describe('页签的身份', () => {
 
   it('系统页全局各只有一份：key 恒定、不挂节点、没有路径后缀', () => {
     const settings: TabRef = { kind: 'settings' }
-    // 恒定的 key 意味着从哪个入口打开都是同一枚页签（openTab 按 key 去重）
+    // A constant key means every entry point opens the same tab (openTab dedupes by key)
     expect(tabKey(settings)).toBe('set:settings')
     expect(tabNodeId(settings)).toBeNull()
     expect(tabTrail(settings, () => '极限')).toBe('')
@@ -131,8 +133,9 @@ describe('页签的身份', () => {
     expect(tabNodeId(mind)).toBeNull()
     expect(tabTrail(mind, () => '极限', (gid) => '目标' + gid)).toBe('目标g1')
     expect(tabTitle(mind, () => '随便')).toBe('记忆管理')
-    // 单智能体设置：**按 agent 一枚**，标题带这位的显示名——与设置页的「全局智能体」分页
-    // （那枚是 `set:settings`）一眼分得开（2026-12-02 用户报过两者接串）
+    // Per-agent settings: one tab per agent, titled with this agent's display name — clearly
+    // distinct from the "global agent" settings tab (that one is `set:settings`); on 2026-12-02
+    // the user reported the two being mixed up
     const agentProfile: TabRef = { kind: 'agentProfile', agentId: 'tutor' }
     expect(tabKey(agentProfile)).toBe('ap:tutor')
     expect(tabNodeId(agentProfile)).toBeNull()
@@ -153,22 +156,22 @@ describe('默认视图', () => {
   })
 
   it('有渲染器的文本默认预览；不能预览的文本默认直接进编辑；媒体进媒体预览', () => {
-    // markdown 打开是读，不是写；用户手动切过编辑后由 tab.view 记住
+    // Opening markdown is reading, not writing; after the user manually switches to edit, tab.view remembers it
     expect(viewOf(tab(local('C:/a/x.md')))).toBe('preview')
     expect(viewOf(tab(local('C:/a/x.markdown')))).toBe('preview')
     expect(viewOf(tab(local('C:/a/x.MD')))).toBe('preview')
     expect(viewOf(tab(local('C:/a/x.html')))).toBe('preview')
     expect(viewOf(tab(local('C:/a/x.HTML')))).toBe('preview')
-    // txt 没有渲染器：直接编辑，想只读时再手动切预览
+    // txt has no renderer: open straight in edit; switch to preview manually when read-only is wanted
     expect(viewOf(tab(local('C:/a/x.txt')))).toBe('source')
-    // 其它纯文本（json / py / xml / csv）同理，不能先丢进一块没有渲染意义的原文
+    // Other plain text (json / py / xml / csv) works the same: do not drop it into a source view with no rendering meaning first
     expect(viewOf(tab(local('C:/a/x.json')))).toBe('source')
     expect(viewOf(tab(local('C:/a/x.py')))).toBe('source')
     expect(viewOf(tab(local('C:/a/x.csv')))).toBe('source')
-    // 二进制不因为「不是媒体 / 专用文档」就被误当成文本丢进编辑器
+    // Binaries are not mistaken for text and dumped into the editor just because they are "not media / a dedicated document"
     expect(viewOf(tab(local('C:/a/x.zip')))).toBe('preview')
     expect(viewOf(tab(local('C:/a/x.exe')))).toBe('preview')
-    // 图片 / 音频 / 视频：没有「源码」可言，直接进媒体预览
+    // Images / audio / video: there is no "source code" to speak of; go straight to media preview
     expect(viewOf(tab(local('C:/a/x.png')))).toBe('media')
     expect(viewOf(tab(local('C:/a/x.mp4')))).toBe('media')
   })
@@ -183,16 +186,16 @@ describe('默认视图', () => {
 
   it('空的笔记默认落在源码（编辑）视图：预览是一片空白，打开它就是要往里写', () => {
     expect(viewOf(tab(note('n1', '笔记')), true)).toBe('source')
-    // 教学文档不受影响：它空了多半是导师正要写，预览里的「待写」提示更有用
+    // Teach documents are unaffected: when empty the tutor is most likely about to write, so the "to be written" hint in preview is more useful
     expect(viewOf(tab(teach('n1')), false)).toBe('preview')
-    // 用户自己点过视图就听他的（他刚在空笔记里点过预览，那是他的选择）
+    // If the user picked a view themselves, respect it (they just clicked preview in an empty note; that was their choice)
     expect(viewOf(tab(note('n1', '笔记'), { view: 'preview' }), true)).toBe('preview')
   })
 
   it('扩展名与可预览性', () => {
     expect(extOf('C:/a/x.MD')).toBe('.md')
     expect(extOf('C:/a/没有扩展名')).toBe('')
-    // 点开头的文件（.gitignore）不算扩展名
+    // Dotfiles (.gitignore) do not count as having an extension
     expect(extOf('C:/a/.gitignore')).toBe('')
     expect(isPreviewable('x.htm')).toBe(true)
     expect(isPreviewable('x.pdf')).toBe(false)
@@ -216,8 +219,8 @@ describe('默认视图', () => {
     expect(hasDedicatedFileView('C:/a/课程讲义.docx')).toBe(true)
     expect(hasDedicatedFileView('C:/a/深度工作.epub')).toBe(true)
     expect(hasDedicatedFileView('C:/a/演示.pptx')).toBe(true)
-    // 专用页签的默认 view 仍是 preview：LocalDoc 不会被调用，由 FileTabLayer 分流
-    expect(viewOf(tab(local('C:/a/课程讲义.docx')))).toBe('preview')
+    // DOCX opens straight in edit (user feedback 2026-12-15: opened read-only and could not exit); epub / pptx still use read-only preview
+    expect(viewOf(tab(local('C:/a/课程讲义.docx')))).toBe('source')
     expect(viewOf(tab(local('C:/a/深度工作.epub')))).toBe('preview')
     expect(viewOf(tab(local('C:/a/演示.pptx')))).toBe('preview')
     expect(canTabSwitchToEdit(tab(local('C:/a/课程讲义.docx')))).toBe(false)
@@ -246,7 +249,7 @@ describe('关闭页签', () => {
     const r = closeTabs(two, tabKey(teach('a')), 'self', tabKey(teach('a')), undefined, (t) => t.id !== tabKey(teach('b')))
     expect(r.active).not.toBe(tabKey(teach('b')))
     expect(r.tabs.some((t) => t.id === r.active && t.ref.kind === 'blank')).toBe(true)
-    // 藏着的页签本体没有被删：切到它所属目标时还在
+    // The hidden tab itself was not deleted: it is still there when switching back to its target
     expect(r.tabs.map((t) => t.id)).toContain(tabKey(teach('b')))
   })
 
@@ -275,7 +278,7 @@ describe('关闭页签', () => {
     expect(tabIdsOfNode(mixed, 'a')).toEqual([tabKey(teach('a')), tabKey(note('a', '笔记'))])
     const r = closeTabsByIds(mixed, tabIdsOfNode(mixed, 'a'), tabKey(teach('a')))
     expect(r.tabs.map((t) => t.id)).toEqual([tabKey(teach('b')), tabKey(local('C:/x.md'))])
-    // 关掉的是当前那个：落到右边最近的一个（节点 b）
+    // The closed one was the active tab: land on the nearest one to its right (node b)
     expect(r.active).toBe(tabKey(teach('b')))
   })
 
@@ -335,13 +338,13 @@ describe('拖动排序与左右切换', () => {
   it('按给定顺序重排，并且不认得、没提到的 id 都不会让页签消失', () => {
     const list = three()
     const [a, b, c] = list
-    // 把 c 拖到最前
+    // Drag c to the front
     expect(reorderTabs(list, [c.id, a.id, b.id]).map((t) => t.id)).toEqual([c.id, a.id, b.id])
-    // 多出来的 id（刚被关掉的那个）忽略；没提到的按原顺序接在后面
+    // Extra ids (the one just closed) are ignored; unmentioned ones are appended in original order
     expect(reorderTabs(list, [c.id, 't:不存在']).map((t) => t.id)).toEqual([c.id, a.id, b.id])
-    // 同一个 id 出现两次也只算一次
+    // The same id appearing twice still counts once
     expect(reorderTabs(list, [b.id, b.id, a.id]).map((t) => t.id)).toEqual([b.id, a.id, c.id])
-    // 空列表：原样返回
+    // Empty list: return as-is
     expect(reorderTabs(list, []).map((t) => t.id)).toEqual([a.id, b.id, c.id])
   })
 
@@ -349,19 +352,19 @@ describe('拖动排序与左右切换', () => {
     const doc = tab({ kind: 'teach', nodeId: 'a' })
     const oTab = tab({ kind: 'outline', nodeId: 'n1' })
     const teamTab = tab({ kind: 'agentTeam', goalId: 'g1' })
-    // 物理顺序里团队在结构之后：重排时被提到结构之前
+    // In physical order the team tab comes after the outline tab: on reorder it is moved ahead of outline
     expect(reorderTabs([doc, oTab, teamTab], [doc.id, oTab.id, teamTab.id]).map((t) => t.id)).toEqual([
       teamTab.id,
       oTab.id,
       doc.id,
     ])
-    // 拖拽 / 落盘状态里排成什么样，读回来也钉回这个相对顺序
+    // Whatever order the drag / persisted state settles on, it is pinned back to this relative order when read back
     expect(reorderTabs([oTab, teamTab, doc], [oTab.id, teamTab.id, doc.id]).map((t) => t.id)).toEqual([
       teamTab.id,
       oTab.id,
       doc.id,
     ])
-    // 没有团队页签时其余固定页签的相对位置不动
+    // Without a team tab, the relative positions of the remaining pinned tabs stay put
     const pinnedDoc = { ...tab({ kind: 'teach', nodeId: 'b' }), pinned: true }
     expect(reorderTabs([oTab, pinnedDoc], [oTab.id, pinnedDoc.id]).map((t) => t.id)).toEqual([oTab.id, pinnedDoc.id])
   })
@@ -371,7 +374,7 @@ describe('拖动排序与左右切换', () => {
     const [a, b, c] = list
     expect(stepTab(list, a.id, 1)).toBe(b.id)
     expect(stepTab(list, b.id, 1)).toBe(c.id)
-    // 最后一个再往右 → 回到第一个（不卡住）
+    // Moving right from the last one → wraps to the first (no dead end)
     expect(stepTab(list, c.id, 1)).toBe(a.id)
     expect(stepTab(list, a.id, -1)).toBe(c.id)
     expect(stepTab(list, b.id, -1)).toBe(a.id)
@@ -394,8 +397,9 @@ describe('拖动排序与左右切换', () => {
   })
 
   /*
-   * 落点位移：松手那一帧把「手指底下的位置」换算到新落点上用的那个数。
-   * 它算错了不会报错，只是每次拖完页签都要横着抽一下——上一版就是这么抽的。
+   * Landing offset: the number used on the release frame to map "the spot under the finger"
+   * onto the new landing slot. If it is computed wrong there is no error — every tab just
+   * lurches sideways after a drag; that is exactly what the previous version did.
    */
   it('往左挪一格是负的一份「宽度 + 间距」，往右是正的', () => {
     const widths = [100, 100, 100, 100, 100]
@@ -404,7 +408,7 @@ describe('拖动排序与左右切换', () => {
   })
 
   it('跨几格就算几格，页签宽度不一时各算各的', () => {
-    // 拖的是第 3 个（宽 60），前面两个分别是 40 与 190
+    // The dragged one is the 3rd (width 60); the two before it are 40 and 190
     const widths = [40, 190, 60, 190, 40]
     expect(dragSlotDelta(widths, 2, 0, 3)).toBe(-((40 + 3) + (190 + 3)))
     expect(dragSlotDelta(widths, 0, 3, 3)).toBe((190 + 3) + (60 + 3) + (190 + 3))

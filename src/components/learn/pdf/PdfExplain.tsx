@@ -1,14 +1,15 @@
 /**
- * PDF「了解」：框选一块页面区域 → 裁成图片 → 一次轻量模型请求 → 原位置留下透明热区，
- * 鼠标经过时浮出解释。不走 agent，也没有工具调用，只为一块图付一次请求的钱。
+ * PDF "understand": box-select a page region → crop to an image → one lightweight model request →
+ * leave a transparent hotspot in place; the explanation floats up on hover. No agent, no tool
+ * calls; pay one request per image block.
  *
- * 坐标一律存成页面内的百分比：缩放（zoom）变化后热区仍然贴在原处。
+ * Coordinates are always stored as in-page percentages: after zoom changes the hotspot still
+ * hugs its original spot.
  */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import {
   Check,
   Loader2,
-  Pencil,
   RotateCcw,
   ScanText,
   X,
@@ -54,13 +55,15 @@ interface HoverState {
   y: number
   kind: 'note' | 'understand'
   annotationId?: string
-  /** 这条「了解」已经有多少条追问（tip 上备注用） */
+  /** The original text at this marker (the tip body shows the gloss; term is stored separately) */
+  term?: string
+  /** How many follow-ups this "understand" already has (for the note on the tip) */
   followUps?: number
-  /** 标记在屏幕上的实测矩形：tip 挂在它正上方，不再跟鼠标走 */
+  /** Measured on-screen rectangle of the marker: the tip hangs right above it, no longer follows the mouse */
   anchor?: ScreenBox
 }
 
-/** 标记在屏幕上的实测矩形（固定定位用） */
+/** Measured on-screen rectangle of the marker (for fixed positioning) */
 export interface PdfTipAnchor {
   left: number
   top: number
@@ -68,10 +71,10 @@ export interface PdfTipAnchor {
   height: number
 }
 
-/** 框选矩形（PDF 根容器坐标）与 tip 锚点形状相同 */
+/** Selection rectangle (PDF root-container coordinates) has the same shape as the tip anchor */
 type ScreenBox = PdfTipAnchor
 const MIN_SELECTION_PX = 12
-/** 送给模型的图最长边：再大只是多烧 token，PDF 文字在这个尺寸下已经清楚 */
+/** Longest edge of the image sent to the model: larger only burns more tokens; PDF text is already legible at this size */
 const MAX_CROP_EDGE = 1400
 
 export function usePdfExplain({
@@ -80,9 +83,9 @@ export function usePdfExplain({
   onFollowUp,
 }: {
   scrollRef: React.RefObject<HTMLDivElement | null>
-  /** hover tip 里的「修改」：与左侧注解统计同一条开框路径 */
-  onEditAnnotation?: (id: string) => void
-  /** 「了解」tip 里的追问：id 是这条 PDF 注解，anchor 是按钮位置 */
+  /** The "gloss" button in the hover tip: open this marker's gloss panel */
+  onEditAnnotation?: (id: string, term: string) => void
+  /** Follow-up: id is this PDF marker, anchor is the button position */
   onFollowUp?: (id: string, term: string, anchor: { x: number; y: number }) => void
 }) {
   const [mode, setMode] = useState<'idle' | 'select' | 'confirm'>('idle')
@@ -93,7 +96,7 @@ export function usePdfExplain({
   const [hover, setHover] = useState<HoverState | null>(null)
   const tipRef = useRef<HTMLDivElement | null>(null)
   const arrowRef = useRef<HTMLSpanElement | null>(null)
-  /** 从标记挪到 tip 上的宽限：tip 上的「修改」要能点到，不能一离开标记就消失 */
+  /** Grace period for moving from marker onto the tip: the "edit" on the tip must be clickable; the tip must not disappear as soon as the marker is left */
   const hoverTimer = useRef<number | null>(null)
   const cancelHoverClear = useCallback(() => {
     if (hoverTimer.current !== null) {
@@ -111,9 +114,11 @@ export function usePdfExplain({
   useEffect(() => () => cancelHoverClear(), [cancelHoverClear])
 
   /*
-   * tip 一律挂在标记正上方：先按内容量出真实宽高，再算落点与箭头的水平偏移。
-   * 宽度不再写死——短注解（「测试」）就收成一小块，长注解到 max-width 再换行；
-   * 标记贴到页面顶部、上方真放不下时，才翻到标记下方并把箭头转到顶边。
+   * The tip always hangs right above the marker: first measure the real width/height from content,
+   * then compute the landing point and the arrow's horizontal offset. Width is no longer fixed —
+   * a short note (e.g. "测试") shrinks to a small block, a long note wraps at max-width; only when
+   * the marker hugs the page top and there is truly no room above does it flip below the marker and
+   * turn the arrow to the top edge.
    */
   useLayoutEffect(() => {
     const el = tipRef.current
@@ -141,7 +146,7 @@ export function usePdfExplain({
       arrow.style.transform = `translateX(-50%) rotate(${side === 'top' ? 225 : 45}deg)`
     }
   }, [hover])
-  /** 框选矩形在 PDF 根容器里的坐标：在事件/滚动里量好再渲染，渲染期不读 DOM ref */
+  /** Selection rectangle coordinates in the PDF root container: measured in event/scroll handlers before render; DOM refs are not read during render */
   const [box, setBox] = useState<ScreenBox | null>(null)
   const selectionRef = useRef<Selection | null>(null)
   const dragRef = useRef<DragState | null>(null)
@@ -233,7 +238,7 @@ export function usePdfExplain({
     }
   }, [dragging])
 
-  // 确认阶段允许滚动页面：矩形跟着页面走，仍在事件里量、不在渲染里读 ref
+  // During the confirm phase the page may scroll: the rectangle follows the page; still measured in events, refs not read during render
   useEffect(() => {
     if (mode !== 'confirm') return
     const sc = scrollRef.current
@@ -400,16 +405,13 @@ export function usePdfExplain({
           onMouseLeave={clearHoverSoon}
           className={[
             ANNOT_TIP_CLASS.root,
-            // 笔记走「宽 340 + 内边距 0 + 正文区滚动」那一套；箭头要露出气泡外，再取消 overflow 裁剪
+            // A mark tip is always hoverable / clickable: it has "gloss" and "follow-up" entries, and the arrow must show too
             hover.kind === 'note' ? ANNOT_TIP_CLASS.interactive : '',
-            // 「了解」带追问按钮时也要能停留 / 点击，箭头同样要露出来
             hover.kind === 'note' || (hover.kind === 'understand' && hover.annotationId && onFollowUp)
               ? 'moji-anno-pop-tip'
               : '',
-            // 没有可点的按钮时不接指针，别挡住下面的正文
-            hover.kind === 'note' && !(hover.annotationId && onEditAnnotation)
-              ? 'moji-anno-pop-passive'
-              : '',
+            // Only drop pointer events when there are no buttons, so it does not block the body below
+            hover.kind === 'note' && !hover.annotationId ? 'moji-anno-pop-passive' : '',
           ]
             .filter(Boolean)
             .join(' ')}
@@ -418,7 +420,7 @@ export function usePdfExplain({
               ? {
                   left: 0,
                   top: 0,
-                  // PDF 页里的浮层层级比正文高，但比弹窗低（弹窗见 PdfDocView 的 z-80+）
+                  // In a PDF page, the overlay sits above the body but below modals (modals are z-80+ in PdfDocView)
                   zIndex: 70,
                   visibility: 'hidden',
                   maxWidth: `min(${annotTipWidth(hover.kind)}px, calc(100vw - 24px))`,
@@ -436,26 +438,47 @@ export function usePdfExplain({
           <div className={ANNOT_TIP_CLASS.body}>
             {hover.kind === 'note' ? (
               <>
-                <div
-                  className="min-w-0 break-words"
-                  dangerouslySetInnerHTML={{ __html: renderNote(hover.text) }}
-                />
-                {hover.annotationId && onEditAnnotation && (
-                  <span className="mt-1 inline-flex align-[-4px]">
-                    <button
-                      type="button"
-                      title={t('修改注解')}
-                      aria-label={t('修改注解')}
-                      onClick={() => {
-                        const id = hover.annotationId
-                        setHover(null)
-                        if (id) onEditAnnotation(id)
-                      }}
-                      className="flex h-[19px] w-[19px] items-center justify-center rounded-[4px] text-ink-faint transition hover:bg-seal/10 hover:text-seal-deep"
-                    >
-                      <Pencil size={13} />
-                    </button>
-                  </span>
+                {hover.text.trim() ? (
+                  <div
+                    className="min-w-0 break-words"
+                    dangerouslySetInnerHTML={{ __html: renderNote(hover.text) }}
+                  />
+                ) : (
+                  <div className="moji-anno-tip-empty">
+                    {t('还没有释义。可以打开释义面板，让 AI 或自己写一条。')}
+                  </div>
+                )}
+                {hover.annotationId && (onEditAnnotation || onFollowUp) && (
+                  <div className="moji-anno-tip-acts">
+                    {onEditAnnotation && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const id = hover.annotationId
+                          const term = hover.term ?? hover.text
+                          setHover(null)
+                          if (id) onEditAnnotation(id, term)
+                        }}
+                      >
+                        {t('释义')}
+                      </button>
+                    )}
+                    {onFollowUp && (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          const id = hover.annotationId
+                          const term = hover.term ?? hover.text
+                          const r = e.currentTarget.getBoundingClientRect()
+                          setHover(null)
+                          if (id) onFollowUp(id, term, { x: r.left, y: r.bottom })
+                        }}
+                      >
+                        {t('追问')}
+                        {!!hover.followUps && <span>{` · ${t(FOLLOW_UP_COUNT_TEXT, hover.followUps)}`}</span>}
+                      </button>
+                    )}
+                  </div>
                 )}
               </>
             ) : (
@@ -464,7 +487,7 @@ export function usePdfExplain({
                   className="min-w-0 break-words"
                   dangerouslySetInnerHTML={{ __html: renderInline(hover.text) }}
                 />
-                {/* 追问入口：与文档侧同一枚 SVG、同一个「N 条追问」口径 */}
+                {/* Follow-up entry: same SVG as the document side, same "N follow-ups" shape */}
                 {hover.annotationId && onFollowUp && (
                   <button
                     type="button"
@@ -521,13 +544,15 @@ export function usePdfExplain({
       annotationId?: string,
       anchor?: ScreenBox,
       followUps = 0,
+      term?: string,
     ) => {
-      if (!text) {
+      // A marker with no gloss still shows the tip (it has the "gloss" entry), so an empty body does not count as "no content"
+      if (!text && !annotationId) {
         clearHoverSoon()
         return
       }
       cancelHoverClear()
-      setHover({ text, x, y, kind, annotationId, anchor, followUps })
+      setHover({ text: text ?? '', x, y, kind, annotationId, anchor, followUps, ...(term ? { term } : {}) })
     },
     [cancelHoverClear, clearHoverSoon],
   )
@@ -540,7 +565,7 @@ export function usePdfExplain({
   }
 }
 
-/** 兜底：没有标记矩形时（旧调用方）才贴鼠标右下；宽度交给 CSS 随内容走 */
+/** Fallback: only when there is no marker rectangle (legacy caller) does it hug the mouse bottom-right; width is left to CSS to follow content */
 function hoverStyle(h: HoverState): React.CSSProperties {
   return { left: h.x + 14, top: h.y + 16, zIndex: 70 }
 }

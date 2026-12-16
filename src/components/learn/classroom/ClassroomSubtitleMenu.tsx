@@ -72,7 +72,7 @@ export default function ClassroomSubtitleMenu({
         <span>{t('字幕')}</span>
       </button>
 
-      {/* 字幕样式配置下拉触发按钮 */}
+      {/* Dropdown trigger button for subtitle style settings */}
       <button
         type="button"
         onClick={() => setIsOpen((v) => !v)}
@@ -84,7 +84,7 @@ export default function ClassroomSubtitleMenu({
         <SlidersHorizontal size={12} />
       </button>
 
-      {/* 样式弹窗 */}
+      {/* Style popover */}
       {isOpen && (
         <div className="absolute bottom-full right-0 mb-2 w-72 p-3.5 rounded-2xl bg-card/95 border border-line/80 shadow-2xl backdrop-blur-md text-ink select-none z-50 animate-in fade-in zoom-in-95 duration-150 space-y-3.5">
           <div className="flex items-center justify-between border-b border-line/40 pb-2">
@@ -100,7 +100,7 @@ export default function ClassroomSubtitleMenu({
             </button>
           </div>
 
-          {/* 实时效果预览 */}
+          {/* Live preview */}
           <div className="flex items-center justify-center p-3 rounded-xl bg-slate-950 text-center overflow-hidden border border-white/10">
             <span
               style={{
@@ -122,7 +122,7 @@ export default function ClassroomSubtitleMenu({
             </span>
           </div>
 
-          {/* 字号选择 */}
+          {/* Font size picker */}
           <div className="space-y-1.5">
             <span className="text-[11px] text-ink-faint font-medium">{t('字号大小')}</span>
             <div className="grid grid-cols-4 gap-1.5">
@@ -143,7 +143,7 @@ export default function ClassroomSubtitleMenu({
             </div>
           </div>
 
-          {/* 描边粗细 */}
+          {/* Stroke width */}
           <div className="space-y-1.5">
             <span className="text-[11px] text-ink-faint font-medium">{t('文字描边')}</span>
             <div className="grid grid-cols-3 gap-1.5">
@@ -164,7 +164,7 @@ export default function ClassroomSubtitleMenu({
             </div>
           </div>
 
-          {/* 底色模式 */}
+          {/* Background mode */}
           <div className="space-y-1.5">
             <span className="text-[11px] text-ink-faint font-medium">{t('背景模式')}</span>
             <div className="grid grid-cols-3 gap-1.5">
@@ -185,7 +185,7 @@ export default function ClassroomSubtitleMenu({
             </div>
           </div>
 
-          {/* 文字颜色 */}
+          {/* Text color */}
           <div className="space-y-1.5">
             <span className="text-[11px] text-ink-faint font-medium">{t('文字颜色')}</span>
             <div className="flex items-center gap-2">

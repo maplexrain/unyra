@@ -1,7 +1,9 @@
 /**
- * 副栏守栏判据（workspace/paneOpenGuard）：副栏形态下开页签不该把栏打回顶栏。
- * 现场：交付项 / vim `:open` / 资源管理器 / `ui.point` 走的都是全局 openTab，
- * 新页签一旦成为全局激活，副栏依附的聊天页就被顶掉。
+ * Side-pane keep-open criterion (workspace/paneOpenGuard): opening a tab in side-pane mode
+ * must not kick the pane back to the top bar.
+ * Scene: delivery items / vim `:open` / explorer / `ui.point` all go through the global
+ * openTab; once the new tab becomes globally active, the chat page the side pane hangs on
+ * gets pushed out.
  */
 import { describe, expect, it } from 'vitest'
 import type { DocWorkspace } from '../src/learn/groups'
@@ -22,7 +24,7 @@ function tab(ref: TabRef, at = 1): LearnTab {
   return { id, ref, ts: at, activity: false } as unknown as LearnTab
 }
 
-/** 一格：聊天页在激活位，另有若干文档页签 */
+/** One slot: the chat page is active, plus a few document tabs */
 function docs(active: 'team' | 'doc', extra: LearnTab[] = []): DocWorkspace {
   const chat = tab({ kind: 'agentTeam', goalId: 'g1' } as TabRef)
   const doc = tab({ kind: 'local', path: 'a.md' } as TabRef)

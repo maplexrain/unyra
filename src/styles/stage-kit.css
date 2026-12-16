@@ -1,4 +1,4 @@
-/* 互动课堂核心舞台、布局、表面卡片、徽标与动效辅助样式 (stage-kit.css) */
+/* Core stage, layout, surface cards, badges, and motion helpers for the interactive lesson (stage-kit.css) */
 
 .lesson-stage-wrapper {
   width: 100%;
@@ -43,7 +43,7 @@
   font-size: 28px;
   line-height: 1.5;
   box-sizing: border-box;
-  padding: 56px 80px 120px 80px; /* 底部预留 120px 字幕安全避让区 */
+  padding: 56px 80px 120px 80px; /* 120px reserved at the bottom as a caption-safe margin */
   user-select: none;
   border-radius: 18px;
   box-shadow: 0 28px 72px -18px color-mix(in srgb, var(--color-mask, #000) 35%, transparent);
@@ -84,7 +84,7 @@
   letter-spacing: -0.025em;
 }
 
-/* 预置布局容器 */
+/* Preset layout containers */
 .stage-center {
   width: 100%;
   height: 100%;
@@ -135,7 +135,7 @@
   box-sizing: border-box;
 }
 
-/* 建筑感表面底座 (card-glass) */
+/* Solid surface base (card-glass) */
 .card-glass {
   position: relative;
   background: var(--bg-card);
@@ -177,7 +177,7 @@
   background: linear-gradient(180deg, color-mix(in srgb, var(--accent-purple) 7%, var(--bg-card)), var(--bg-card) 55%);
 }
 
-/* 通用 UI 卡片头部与正文 (ui-card) */
+/* Shared UI card header and body (ui-card) */
 .card-ui-header {
   display: flex;
   align-items: flex-start;
@@ -267,7 +267,7 @@
   color: var(--text-muted);
 }
 
-/* 胶囊徽标体系 (ui-badge) */
+/* Pill badge system (ui-badge) */
 .badge-pill {
   display: inline-flex;
   align-items: center;
@@ -334,7 +334,7 @@
   vertical-align: middle;
 }
 
-/* 舞台特效样式 (highlight / shimmer / ripple / typewriter) */
+/* Stage effect styles (highlight / shimmer / ripple / typewriter) */
 .fx-highlight {
   border-color: var(--fx-color) !important;
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--fx-color) 32%, transparent),

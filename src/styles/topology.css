@@ -1,27 +1,28 @@
 /*
- * 拓扑图（节点宇宙）的节点层视觉：色板、卡片、目标项、把手、连线。
+ * Node-layer visuals of the topology graph (node universe): palette, cards, target items, handles, wires.
  *
- * 这里只管「长什么样、怎么动」，不碰任何几何：卡片高度、标题行高度、目标项行高、
- * 连线锚点全部由 learn/v4/canvasMetrics.ts 的常量说了算——那些数字同时喂派生铺排的
- * 碰撞检测、命中选择与连线锚，改一个像素整张图就会错位。所以本文件里的类**不许**
- * 给卡片根加 padding / 改 border-width / 给卡片根加 scale（缩放会带偏目标项圆点的
- * 实测位置）；想动就动 translate、box-shadow、颜色与伪元素。
+ * This only handles 'how it looks and how it moves', no geometry at all: card height, title row height,
+ * target item row height, and wire anchors are all decided by the constants in learn/v4/canvasMetrics.ts —
+ * those numbers also feed the derived layout's collision detection, hit selection, and wire anchors; change
+ * one pixel and the whole graph misaligns. So classes in this file must not add padding to the card root,
+ * change border-width, or add scale to the card root (scaling skews the measured position of target dots);
+ * move translate, box-shadow, color, and pseudo-elements instead.
  *
- * 主题跟随：每种节点只暴露一个 `--tone`，取值是「固有色 × 主题印章色」的混合——
- * 印章色换了（樱花粉 / 静谧蓝 / 清新绿 / Cyber…），十种节点一起往那边靠，
- * 图和界面永远是一套色；深色族另给一组提亮值，保证在深底上可读。
- * 卡片底、边框、阴影一律走 --color-card / --color-line / --color-ink，
- * 不写死任何一档主题的具体颜色。
+ * Theme following: each node exposes one `--tone`, a blend of its fixed color × the theme seal color — when
+ * the seal color changes (sakura pink / serene blue / fresh green / Cyber…), all ten node types lean that
+ * way together, and the graph and UI always share one palette; the dark family gets a separate brightened
+ * set for readability on dark backgrounds. Card base, border, and shadow all go through --color-card /
+ * --color-line / --color-ink, with no hard-coded color for any tier of theme.
  *
- * 画布外框（节点列表 / 工具组 / 小地图 / 菜单 / 浮层窗口）在 styles/topology-chrome.css。
+ * The canvas outer frame (node list / tool group / minimap / menu / popup window) lives in styles/topology-chrome.css.
  */
 
 
 @import './topology-cards.css';
 
-/* ---------- 连线 ---------- */
+/* ---------- Wires ---------- */
 
-/* 高亮连线层：DOM 在卡片之后，z-index 再压过抬起卡（30）与准星按钮（32） */
+/* Highlight wire layer: DOM after cards, z-index outranking even the lifted card (30) and the crosshair button (32) */
 .topo-edge-overlay {
   z-index: 35;
 }
@@ -36,7 +37,7 @@
     filter var(--topo-dim-out) var(--topo-recover-ease);
 }
 .topo-edge.is-tree {
-  /* 半透明线：多条线叠在一起时能看出层次，而不是糊成一根实色绳 */
+  /* Semi-transparent lines: when several overlap, the hierarchy shows instead of blurring into one solid rope */
   stroke: color-mix(in oklab, var(--color-seal) 58%, transparent);
   stroke-width: 2.4;
   opacity: 0.78;
@@ -46,7 +47,7 @@
   stroke-width: 2.2;
   opacity: 0.66;
 }
-/* 悬停节点：它的上游线 + 下游线一起变成流动虚线 */
+/* Hovered node: its upstream and downstream lines together become flowing dashed lines */
 .topo-edge.is-live {
   stroke: color-mix(in oklab, var(--color-seal) 82%, transparent);
   stroke-dasharray: 6 8;
@@ -58,7 +59,7 @@
   stroke-width: 3.2;
   opacity: 1;
 }
-/* 焦点节点的上下游链以外：线也一起退暗 */
+/* Outside the focused node's upstream/downstream chain: lines dim together too */
 .topo-edge.is-dimmed {
   opacity: 0.1;
   transition:
@@ -66,8 +67,8 @@
     opacity var(--topo-dim-in) ease;
 }
 
-/* 悬停 / 选中时叠一层流动的虚线：方向 = 读图方向（从上游流向下游）。
-   虚线要用纸色在实线上「咬」出缺口，否则同色虚线会完全被底下的实线吃掉。 */
+/* On hover / selection, an extra flowing dashed line overlays: direction = reading direction (upstream to downstream).
+   The dashed gaps are bitten out of the solid line in paper color, otherwise the same-color dashed line would be fully eaten by the solid line below. */
 .topo-edge-flow {
   fill: none;
   stroke: var(--color-paper);
@@ -79,8 +80,8 @@
   pointer-events: none;
 }
 
-/* 指针停在线上：上游节点名贴在鼠标左侧，下游节点名贴在右侧；
-   textPath 让每个字的基线跟着曲线切线走，像坐在滑梯上。 */
+/* Pointer resting on a line: upstream node name on the mouse's left, downstream name on the right;
+   textPath lets each glyph's baseline follow the curve tangent, like sitting on a slide. */
 .topo-edge-label {
   fill: var(--color-ink-strong);
   stroke: var(--color-paper);
@@ -93,7 +94,7 @@
   user-select: none;
 }
 
-/* 按住 Ctrl：标题停在原地，变成可点的跳转按钮 */
+/* Hold Ctrl: the heading stays in place and turns into a clickable jump button */
 .topo-edge-label.is-frozen {
   pointer-events: all;
   cursor: pointer;
@@ -106,7 +107,7 @@
   fill: var(--color-seal-deep);
 }
 
-/* 跟手的那条橡皮筋 */
+/* The rubber band following the pointer */
 .topo-edge-rubber {
   fill: none;
   stroke: var(--color-seal);
@@ -117,7 +118,7 @@
   opacity: 0.85;
 }
 
-/* ---------- 动效 ---------- */
+/* ---------- Motion ---------- */
 @keyframes topo-card-in {
   0% {
     opacity: 0;
@@ -163,7 +164,7 @@
   }
 }
 
-/* 尊重系统的「减少动态效果」：进场、扫光、流动一律停掉，只留状态色 */
+/* Respect the system's 'reduced motion': entry, sweep light, and flow are all disabled, leaving state color only */
 @media (prefers-reduced-motion: reduce) {
   .topo-card,
   .topo-card::after,

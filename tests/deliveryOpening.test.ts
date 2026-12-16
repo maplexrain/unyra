@@ -54,7 +54,7 @@ describe('交付组件与工作区文件引用打开 (Delivery & Workspace Openi
   })
 
   it('1. 解决用户真实反馈：workspace/... 开头的路径能够正确解析到目标根节点的工作区', () => {
-    // 针对目标 gB（鹈鹕骑自行车 · 3D 动画工程）
+    // For goal gB (pelican riding a bike · 3D animation project)
     const rel1 = wsChipUserRel(store, 'workspace/pelican-bike-3d/src/rig/pose.ts', 'gB')
     expect(rel1).toBe('goals/gB/workspaces/rootB/pelican-bike-3d/src/rig/pose.ts')
 
@@ -87,7 +87,7 @@ describe('交付组件与工作区文件引用打开 (Delivery & Workspace Openi
       seg: 'pelican-bike-3d/src/lib/ik.ts',
     })
 
-    // 第一段对不上任何节点且非 workspace 开头时拒绝
+    // Reject when the first segment matches no node and does not start with workspace/
     expect(wsChipUserRel(store, '乱写的目录/file.ts', 'gB')).toBeNull()
   })
 
@@ -104,7 +104,7 @@ describe('交付组件与工作区文件引用打开 (Delivery & Workspace Openi
   })
 
   it('4. 多目标隔离：指定不同 goalId 时，workspace 路径准确锚定各自目标，绝不混淆', () => {
-    // 目标 A（高等数学）
+    // Goal A (advanced mathematics)
     const relA = wsChipUserRel(store, 'workspace/calc.py', 'gA')
     expect(relA).toBe('goals/gA/workspaces/rootA/calc.py')
     expect(wsRefOfRel(store, relA!)).toEqual({
@@ -113,7 +113,7 @@ describe('交付组件与工作区文件引用打开 (Delivery & Workspace Openi
       seg: 'calc.py',
     })
 
-    // 目标 B（鹈鹕骑自行车）
+    // Goal B (pelican riding a bike)
     const relB = wsChipUserRel(store, 'workspace/calc.py', 'gB')
     expect(relB).toBe('goals/gB/workspaces/rootB/calc.py')
     expect(wsRefOfRel(store, relB!)).toEqual({
@@ -179,8 +179,8 @@ describe('交付组件与工作区文件引用打开 (Delivery & Workspace Openi
       )
     })
 
-    // 第三项「pelican-bike-3d/src/lib/ik.ts」定位不到工作区（第一段不是节点，也不是 workspace/），
-    // 按新规则降级成裸文本：只画 3 个按钮 + 1 行不可点文本。
+    // The third item "pelican-bike-3d/src/lib/ik.ts" resolves to no workspace (first segment is neither a node nor workspace/),
+    // Per the new rule it degrades to plain text: only 3 buttons + 1 non-clickable text row.
     const buttons = div.querySelectorAll('button')
     expect(buttons).toHaveLength(3)
     const unopenable = div.querySelectorAll('[data-delivery-unopenable="1"]')
@@ -188,7 +188,7 @@ describe('交付组件与工作区文件引用打开 (Delivery & Workspace Openi
     expect(unopenable[0].textContent).toContain('解析两骨 IK')
     expect(unopenable[0].getAttribute('title') ?? unopenable[0].querySelector('[title]')?.getAttribute('title')).toContain('定位不到')
 
-    // 点击 0：文档节点「鹈鹕骑自行车 · 3D 动画工程」
+    // Click 0: doc node "pelican riding a bike · 3D animation project"
     await act(async () => {
       buttons[0].dispatchEvent(new MouseEvent('click', { bubbles: true }))
     })
@@ -200,7 +200,7 @@ describe('交付组件与工作区文件引用打开 (Delivery & Workspace Openi
       }),
     )
 
-    // 点击 1：工作区文件「workspace/pelican-bike-3d/src/rig/pose.ts」
+    // Click 1: workspace file "workspace/pelican-bike-3d/src/rig/pose.ts"
     await act(async () => {
       buttons[1].dispatchEvent(new MouseEvent('click', { bubbles: true }))
     })
@@ -212,7 +212,7 @@ describe('交付组件与工作区文件引用打开 (Delivery & Workspace Openi
       }),
     )
 
-    // 点击 2：外部磁盘绝对路径「C:/external/file.txt」（按钮顺序跳过了降级的那一行）
+    // Click 2: external absolute path "C:/external/file.txt" (button order skips the degraded row)
     await act(async () => {
       buttons[2].dispatchEvent(new MouseEvent('click', { bubbles: true }))
     })
@@ -316,7 +316,7 @@ describe('交付组件与工作区文件引用打开 (Delivery & Workspace Openi
         }),
       )
     })
-    // 等 effect 里那次 stat 落定
+    // Wait for the stat in the effect to settle
     await act(async () => {
       await new Promise((r) => setTimeout(r, 0))
     })
@@ -400,8 +400,8 @@ describe('交付组件与工作区文件引用打开 (Delivery & Workspace Openi
   it('13. 用户真实反馈：workspace/… 只存在于「相对当前用户」的落点时，也能点开（2026-12-04 的四份 browser 产物）', async () => {
     const win = window as unknown as { mojiNative?: unknown }
     const prev = win.mojiNative
-    // 交付账写 `workspace/x.md`，写侧（files.* / browser.saveTo）实际落在 users/{uid}/workspace/x.md；
-    // 合约口径那条（目标根工作区）在磁盘上并不存在——旧实现只查后者，于是整行降级成纯文本。
+    // The delivery record writes `workspace/x.md`, but the write side (files.* / browser.saveTo) actually lands in users/{uid}/workspace/x.md;
+    // The contract-path entry (goal root workspace) does not exist on disk — the old implementation only checked the latter, so the whole row degraded to plain text.
     const userAbs = 'C:/data/users/u1/workspace/browser-api-test.md'
     const stat = vi.fn(async (p: string) => ({
       ok: true,
@@ -435,7 +435,7 @@ describe('交付组件与工作区文件引用打开 (Delivery & Workspace Openi
       await new Promise((r) => setTimeout(r, 0))
     })
 
-    // 合约口径那条先问，问完不在再问真实落点
+    // Ask the contract path first; only if absent, ask the real landing path
     expect(stat.mock.calls.map(([p]) => p)).toEqual([
       'C:/data/users/u1/goals/gB/workspaces/rootB/browser-api-test.md',
       userAbs,
@@ -448,7 +448,7 @@ describe('交付组件与工作区文件引用打开 (Delivery & Workspace Openi
     await act(async () => {
       button!.click()
     })
-    // 开成「本地文件」页签（md 进编辑器 + 分栏预览），不再假设它在节点工作区里
+    // Opens as a "local file" tab (md in editor + split preview), no longer assuming it lives in the node workspace
     expect(onOpenFile).toHaveBeenCalledWith(userAbs, 'browser 全接口实测清单')
 
     setLiveLearnStore(null)

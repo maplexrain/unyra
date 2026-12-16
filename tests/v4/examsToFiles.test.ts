@@ -1,6 +1,7 @@
 /**
- * m9：试卷从 `kind:'exam'` 节点搬到 `files/*.exam.xml`。
- * 卷面进 XML，id / 边 / 坐标 / 归纳引用 / attempts 缓存全部原位保留。
+ * m9: exams move from `kind:'exam'` nodes to `files/*.exam.xml`.
+ * The paper goes into XML; ids / edges / coordinates / summary references / attempts
+ * cache are all preserved in place.
  */
 import { describe, expect, it } from 'vitest'
 import type { MigrationContext } from '../../src/lib/migration/types'

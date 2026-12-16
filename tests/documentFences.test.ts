@@ -1,18 +1,19 @@
 /**
- * 文档内置围栏：认领、退化与兼容。
+ * Built-in document fences: claiming, degradation, and compatibility.
  *
- * 文档插件删除后，围栏解析必须仍然稳定：认识的语法走内置渲染，不认识的原样当代码块，
- * 大小写与 info 串不参与匹配，单个块渲染异常不拖垮整篇文档。
+ * After document plugins are removed, fence parsing must stay stable: recognized syntax goes through
+ * the built-in renderer, unrecognized ones stay as plain code blocks; case and info string do not
+ * participate in matching; one block rendering abnormally does not bring down the whole doc.
  */
 import { describe, expect, it, vi } from 'vitest'
 
-// renderNote 里 DOMPurify.sanitize 需要 document（node 下没有）：换成直通
+// DOMPurify.sanitize in renderNote needs a document (absent under node): swap in a passthrough
 vi.mock('dompurify', () => ({ default: { sanitize: (html: string) => html } }))
 
 import { renderNote } from '../src/lib/markdown'
 import { documentFences, hasDocumentFence, renderDocumentFence } from '../src/lib/documentFences'
 
-/** 一段围栏：反引号写在常量里，免得这段源码自己把围栏截断 */
+/** One fence: backticks are in a constant so this source itself does not truncate the fence */
 const FENCE = '```'
 const fence = (lang: string, body: string): string => FENCE + lang + '\n' + body + '\n' + FENCE
 
@@ -44,7 +45,7 @@ describe('文档内置围栏', () => {
   it('坏掉的块只影响自己，同一篇里的其它内容照常渲染', () => {
     const html = renderNote('# 标题\n\n' + fence('plot', 'not json'))
     expect(html).toContain('<h1')
-    // 占位容器仍在，真正的 JSON 错误由 hydratePlots 在挂载后显示
+    // The placeholder container remains; the real JSON error is shown by hydratePlots after mount
     expect(html).toContain('moji-plot')
     expect(html).toContain('标题')
   })

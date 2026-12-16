@@ -123,7 +123,7 @@ export function StoragePanel({ onRootChanged, onToast }: Props) {
           </div>
         )}
 
-        {/* 路径展示条 */}
+        {/* Path display bar */}
         <div className="mt-2.5 flex items-center justify-between gap-2 rounded-lg border border-line bg-paper-deep/70 px-3 py-2">
           <span className="min-w-0 flex-1 break-all font-mono text-[11.5px] text-ink-strong">
             {info ? info.root : t('正在读取存储路径…')}
@@ -141,7 +141,7 @@ export function StoragePanel({ onRootChanged, onToast }: Props) {
           )}
         </div>
 
-        {/* 操作按钮组 */}
+        {/* Action button group */}
         <div className="mt-3 flex flex-wrap items-center gap-2">
           <button
             type="button"
@@ -164,7 +164,7 @@ export function StoragePanel({ onRootChanged, onToast }: Props) {
         </div>
       </section>
 
-      {/* 存储结构说明卡片 */}
+      {/* Storage structure explainer card */}
       <section className="flex flex-col gap-2">
         <div className="text-[12.5px] font-medium text-ink-strong">{t('目录数据结构')}</div>
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
@@ -189,7 +189,7 @@ export function StoragePanel({ onRootChanged, onToast }: Props) {
         </div>
       </section>
 
-      {/* 数据安全保证说明 */}
+      {/* Data safety guarantee note */}
       <div className="rounded-xl border border-line bg-card/60 p-3.5 text-[11px] leading-relaxed text-ink-soft">
         <div className="flex items-center gap-1.5 font-medium text-ink-strong">
           <ShieldCheck size={14} className="text-seal" />

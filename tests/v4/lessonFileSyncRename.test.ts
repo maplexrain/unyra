@@ -1,10 +1,14 @@
 /**
- * 课堂文件同步 + 自动改名：回执必须给出改名后的权威 url，改名失败不许假装成功。
+ * Classroom file sync + auto-rename: the receipt must carry the renamed authoritative url;
+ * a failed rename must not pretend to have succeeded.
  *
- * 真实故障：agent 写完 .lesson.xml，画布按课程标题把文件改了名，节点 data.url 却停在旧名字，
- * 用户点开这张卡就是「路径有问题，找不到了」。这里钉住两件事：
- * 1. 正常改名时，同步结果带回新 url，节点 url/title 一起更新；
- * 2. 改名失败时，renamed=false 且带人话 warnings，节点 url 保持旧值（不指向不存在的路径）。
+ * Real incident: after the agent writes a .lesson.xml, the canvas renames the file by course
+ * title, but the node's data.url stays on the old name, so opening the card shows "path is
+ * wrong, not found". Two things are pinned here:
+ * 1. On a normal rename, the sync result brings back the new url and the node url/title update
+ *    together;
+ * 2. On a failed rename, renamed=false with human-readable warnings, and the node url keeps
+ *    the old value (not pointing at a non-existent path).
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -56,7 +60,7 @@ function storeWithLesson(): LearnStore {
     updatedAt: 1,
     data: {
       fileKind: 'local',
-      // 占位名 + 绝对路径：不碰 @files 清单，专测改名与 url 回传
+      // Placeholder name + absolute path: don't touch the @files listing; this case targets rename and url callback only
       url: 'C:/tmp/新课堂.lesson.xml',
       viewer: 'classroom',
       viewerMeta: { scenes: 0 },
@@ -106,10 +110,10 @@ describe('syncLessonFileNode 的改名与 url 回传', () => {
     expect(moves).toHaveLength(0)
 
     const node = r.store.nodes.f1 as unknown as NodeRecord<'file'>
-    // 文件没动，节点就不能动：停在旧路径才是对的
+    // If the file didn't move, the node must not move either: staying on the old path is correct
     expect(node.data.url).toBe('C:/tmp/新课堂.lesson.xml')
     expect(node.title).toBe('新课堂')
-    // 幕数属于内容摘要，与改名无关，照旧同步
+    // Scene count is a content summary, independent of renaming; it syncs as before
     expect(node.data.viewerMeta?.scenes).toBe(1)
   })
 })

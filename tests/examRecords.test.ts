@@ -1,12 +1,12 @@
 /**
- * 考试过程记录的单元用例（learn/examRecords）。
+ * Unit tests for exam attempt records (learn/examRecords).
  *
- * 这一层是**给 AI 看的证据**：他先答哪题、哪题改过、在哪题上耗了多久、切出去几次、
- * 哪些答案是超时答的。每个结论都错在毫秒与顺序上，肉眼审不出来——所以边界一条条钉住：
- * 5 秒合并的临界值、中途去答别的题再回来算不算「连续输入」、时限算不算进超时。
+ * This layer is **evidence for the AI**: which question was answered first, which were edited, how long was spent on each, how many times the user switched away,
+ * and which answers were given after the deadline. Every conclusion hinges on milliseconds and order, invisible to the eye — so each boundary is pinned down:
+ * the 5-second merge threshold, whether leaving to answer another question and coming back counts as "continuous input", and whether the deadline counts toward overtime.
  *
- * 另一件同样重要的事：**答案与输入流水同源**。写入只有 recordInput 这一个口，
- * 两者一起维护，所以「最终答案」与「怎么走到这一步」永远不会各说各话。
+ * Another equally important point: **answers and the input stream share one source**. There is only one write entry, recordInput,
+ * maintained together, so the "final answer" and "how it got here" never tell different stories.
  */
 import { describe, expect, it } from 'vitest'
 
@@ -122,15 +122,15 @@ describe('输入顺序与最终答案', () => {
 
 describe('超时作答', () => {
   it('时限之后落的每一笔都带 overtime 标记（合并进来的后续输入也保持这个标记）', () => {
-    const exam = paper({ minutes: 1 }) // 1 分钟
+    const exam = paper({ minutes: 1 }) // 1 minute
     let a = newAttempt('a1', T0, false)
     a = recordInput(a, exam, { questionId: 'q1', value: ['true'], at: T0 + 30_000 })
     expect(a.inputs[0].overtime).toBeUndefined()
-    // 超时之后才答的这一题：5 秒之后落的，所以是新的一条，带标记
+    // This question answered after the deadline: settled 5s later, so it is a new entry with the flag
     a = recordInput(a, exam, { questionId: 'q1', value: ['f'], at: T0 + 90_000 })
     expect(a.inputs).toHaveLength(2)
     expect(a.inputs[1].overtime).toBe(true)
-    // 紧接着（5 秒内）的连续输入合并进那一条：标记不能被抹掉
+    // Back-to-back input (within 5s) merges into that entry: the flag must not be erased
     a = recordInput(a, exam, { questionId: 'q1', value: ['false'], at: T0 + 92_000 })
     expect(a.inputs).toHaveLength(2)
     expect(a.inputs[1].overtime).toBe(true)
@@ -160,12 +160,12 @@ describe('单题耗时（按答案顺序推）', () => {
     let a = newAttempt('a1', T0, false)
     a = recordInput(a, exam, { questionId: 'q1', value: ['t'], at: T0 + 10_000 })
     expect(a.dwell.q1).toBe(10_000)
-    // 连续敲（合并）不改耗时；改到 5 秒之后才算「又落定了一次」
+    // Consecutive keystrokes (merged) do not change dwell time; settling after 5s counts as "another settle"
     a = recordInput(a, exam, { questionId: 'q1', value: ['true'], at: T0 + 13_000 })
     expect(a.dwell.q1).toBe(10_000)
     a = recordInput(a, exam, { questionId: 'q1', value: ['false'], at: T0 + 40_000 })
-    // 间隔从**上一次落定的时间**算起：那一条的最后一次敲击在 13 秒（updatedAt），
-    // 所以这一段是 27 秒；10 秒之前那一段已经记过了，不重复计入
+    // The gap starts from **the previous settle time**: that entry's last keystroke was at 13s (updatedAt),
+    // so this segment is 27s; the earlier 10s segment was already recorded and is not counted again
     expect(a.dwell.q1).toBe(10_000 + 27_000)
   })
 
@@ -176,7 +176,7 @@ describe('单题耗时（按答案顺序推）', () => {
     a = recordBlurStart(a, T0 + 12_000)
     a = recordBlurEnd(a, T0 + 72_000)
     a = recordInput(a, exam, { questionId: 'q2', value: ['false'], at: T0 + 82_000 })
-    // q2 名义上隔了 72 秒，扣掉切出去的 60 秒只剩 12 秒
+    // q2 nominally spans 72s; after subtracting the 60s switched away, only 12s remain
     expect(a.dwell.q2).toBe(12_000)
     expect(activeMsBetween(a, T0 + 10_000, T0 + 82_000)).toBe(12_000)
   })
@@ -192,7 +192,7 @@ describe('切屏', () => {
   it('离开记起点、回来补时长；重复触发 blur 不重复开条目', () => {
     let a = newAttempt('a1', T0, false)
     a = recordBlurStart(a, T0 + 1000)
-    a = recordBlurStart(a, T0 + 2000) // 重复 blur：忽略
+    a = recordBlurStart(a, T0 + 2000) // Duplicate blur: ignored
     expect(a.blurs).toHaveLength(1)
     expect(hasOpenBlur(a)).toBe(true)
     a = recordBlurEnd(a, T0 + 5000)

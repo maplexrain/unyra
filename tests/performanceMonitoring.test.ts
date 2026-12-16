@@ -1,5 +1,6 @@
 /**
- * 性能优化与监控专项测试（VFS 批处理、缓存容量封顶、常驻页签释放与指标聚合）。
+ * Dedicated tests for performance optimization and monitoring (VFS batching, cache capacity
+ * cap, resident-tab release, and metric aggregation).
  */
 import { describe, expect, it } from 'vitest'
 import {
@@ -23,7 +24,7 @@ describe('VFS 密集文件写入微批处理调度器', () => {
       lastStore = updater(lastStore)
     })
 
-    // 模拟 AI 密集创建 5 个超级文档文件
+    // Simulate the AI densely creating 5 superdoc files
     for (let i = 0; i < 5; i++) {
       const p = `docs/test-goal/node-1/superdocs/test-${i}.html`
       queueVfsStoreEvent({
@@ -35,16 +36,16 @@ describe('VFS 密集文件写入微批处理调度器', () => {
       })
     }
 
-    // 尚未触发同步刷新时，还没有派发
+    // Before the sync flush triggers, nothing has dispatched
     expect(dispatchCount).toBe(0)
 
-    // 模拟 rAF 帧到期或同步 flush
+    // Simulate an expired rAF frame or a sync flush
     flushVfsStoreSync()
 
-    // 5 个事件应该被合并为仅 1 次 dispatchStoreUpdate！
+    // The 5 events should be coalesced into just one dispatchStoreUpdate!
     expect(dispatchCount).toBe(1)
 
-    // 统计指标应记录了 5 个事件与消峰次数
+    // The stats should record the 5 events and the coalescing count
     const stats = getVfsSyncStats()
     expect(stats.totalEvents).toBeGreaterThanOrEqual(5)
     expect(stats.coalescedCount).toBeGreaterThanOrEqual(4)
@@ -55,7 +56,7 @@ describe('VFS 密集文件写入微批处理调度器', () => {
 
 describe('VFS 缓存有界性与 LRU 封顶机制', () => {
   it('大量文件连续写入时，rawCache 不超过容量上限并自动淘汰旧数据', async () => {
-    // 写入 350 个不同的文件（超过 MAX_CACHE_ENTRIES 300）
+    // Write 350 distinct files (above MAX_CACHE_ENTRIES 300)
     for (let i = 0; i < 350; i++) {
       await vfsBus.write(`test-overflow/file-${i}.txt`, `内容 ${i}`)
     }
@@ -64,7 +65,7 @@ describe('VFS 缓存有界性与 LRU 封顶机制', () => {
     expect(stats.rawCount).toBeLessThanOrEqual(stats.maxEntries)
     expect(stats.maxEntries).toBe(300)
 
-    // 清空缓存能力
+    // Clear the cache capacity
     vfsBus.clearAllCache()
     expect(vfsBus.getCacheStats().rawCount).toBe(0)
     expect(vfsBus.getCacheStats().dataCount).toBe(0)
@@ -80,12 +81,12 @@ describe('常驻页签 DOM 释放与急救回收机制', () => {
 
     expect(getResidentStats().count).toBe(4)
 
-    // 一键释放，仅保留当前正在阅读的 tab-4
+    // Release in one shot, keeping only the currently reading tab-4
     clearResidentTabs('tab-4')
     expect(getResidentStats().count).toBe(1)
     expect(getResidentStats().ids).toEqual(['tab-4'])
 
-    // 全部释放
+    // Release everything
     clearResidentTabs()
     expect(getResidentStats().count).toBe(0)
   })

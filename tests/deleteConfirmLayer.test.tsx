@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 /**
- * 拓扑浮层是 z-[80]，删除确认默认 z-[60] 会被整个盖住——
- * 用户看到的现象就是「点了删除完全没反应」。删除类确认必须抬到浮层之上。
+ * The topology overlay is z-[80]; the default delete confirm at z-[60] would be fully covered —
+ * the user's symptom is "delete does nothing". Delete confirms must be raised above the overlay.
  */
 import { describe, expect, it } from 'vitest'
 import { renderToStaticMarkup } from 'react-dom/server'

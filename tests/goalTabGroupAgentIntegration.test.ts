@@ -71,15 +71,15 @@ describe('目标页签组与 Agent 多对话 Tab 联动测试', () => {
       activeConversationId: conversation.id,
     }
 
-    // 确认显示的会话切换为新建的会话
+    // Confirm the displayed conversation switches to the newly created one
     expect(resolveDisplayedConversation(next, 'g1')).toBe(conversation.id)
   })
 
   it('打开历史对话：在当前目标页签组中额外开一个 tab，而不是覆盖当前 tab', () => {
-    // 假设当前 g1 只开了 c1 tab
+    // Assume g1 currently has only the c1 tab open
     expect(mockStore.agentTabs?.filter((t) => t.kind === 'goal' && t.goalId === 'g1')).toHaveLength(1)
 
-    // 用户在历史记录中点击打开 c2
+    // User clicks c2 in history to open it
     const t0 = upsertAgentTab(
       mockStore.agentTabs ?? [],
       mockStore.agentActiveTab ?? null,
@@ -87,20 +87,20 @@ describe('目标页签组与 Agent 多对话 Tab 联动测试', () => {
       true,
     )
 
-    // 应该额外新增 tab，原 c1 依然保留
+    // A new tab is added; the original c1 stays
     const g1Tabs = t0.tabs.filter((t) => t.kind === 'goal' && t.goalId === 'g1')
     expect(g1Tabs).toHaveLength(2)
     expect(g1Tabs.map(agentTabKey)).toEqual(['ga:g1:c1', 'ga:g1:c2'])
     expect(t0.active).toBe('ga:g1:c2')
 
-    // 再次点击已打开的 c1：激活已有 tab，不重复增加
+    // Clicking the already-open c1 again: activate the existing tab, no duplicate added
     const t1 = upsertAgentTab(t0.tabs, t0.active, { kind: 'goal', goalId: 'g1', conversationId: 'c1' }, true)
     expect(t1.tabs.filter((t) => t.kind === 'goal' && t.goalId === 'g1')).toHaveLength(2)
     expect(t1.active).toBe('ga:g1:c1')
   })
 
   it('关闭非最后一个对话 tab：只关闭该 tab，不影响该目标的其他对话 tab 和文档区 tab', () => {
-    // 准备含有两个 g1 tab 的 store
+    // Prepare a store with two g1 tabs
     const storeWithTwoTabs: LearnStore = {
       ...mockStore,
       agentTabs: [
@@ -113,16 +113,16 @@ describe('目标页签组与 Agent 多对话 Tab 联动测试', () => {
     const keyToClose = 'ga:g1:c2'
     const next = removeAgentTab(storeWithTwoTabs.agentTabs ?? [], storeWithTwoTabs.agentActiveTab ?? null, keyToClose)
 
-    // c2 移除，c1 仍保留，且激活权交给左侧邻居 c1
+    // c2 removed, c1 stays, activation passes to left neighbor c1
     expect(next.tabs.map(agentTabKey)).toEqual(['ga:g1:c1'])
     expect(next.active).toBe('ga:g1:c1')
 
-    // 文档区 tab 完全未受影响
+    // Doc-area tabs are unaffected
     expect(storeWithTwoTabs.docArea.tabOwners?.g1).toEqual(['tab-doc-1'])
   })
 
   it('关闭最后一个对话 tab：联动关闭整个目标页签组（文档区 tabs 与 agent tabs）', () => {
-    // 仅剩一个 g1 对话 tab
+    // Only one g1 conversation tab left
     const storeWithOneTab: LearnStore = {
       ...mockStore,
       agentTabs: [
@@ -132,21 +132,21 @@ describe('目标页签组与 Agent 多对话 Tab 联动测试', () => {
       agentActiveTab: 'ga:g1:c1',
     }
 
-    // 触发关闭目标页签组
+    // Trigger closing the goal tab group
     const closed = closeGoalTabGroupStore(storeWithOneTab, 'g1')
 
-    // 1. g1 的 agent tabs 被完全清理
+    // 1. g1's agent tabs are fully cleared
     expect(closed.agentTabs?.filter((t) => t.kind === 'goal' && t.goalId === 'g1')).toHaveLength(0)
 
-    // 2. 归属表中的 g1 被清理
+    // 2. g1 removed from the ownership map
     expect(closed.docArea.tabOwners?.g1).toBeUndefined()
 
-    // 3. 文档区 tab-doc-1 被关闭，主区置为空白占位
+    // 3. Doc-area tab-doc-1 closed, main area set to a blank placeholder
     const activeDocTabId = closed.docArea.groups[0]?.active
     const activeDocTab = closed.docArea.groups[0]?.tabs.find((t) => t.id === activeDocTabId)
     expect(activeDocTab?.ref.kind).toBe('blank')
 
-    // 4. activeGoalId 清空
+    // 4. activeGoalId cleared
     expect(closed.activeGoalId).toBeNull()
     expect(closed.activeConversationId).toBeNull()
   })

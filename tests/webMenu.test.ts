@@ -1,10 +1,11 @@
 /** @vitest-environment happy-dom */
 /**
- * 网页右键菜单（shared/webMenu）：几何口径与点击回流。
+ * Web context menu (shared/webMenu): geometry rules and click round-trip.
  *
- * 这套菜单是**注入进 guest 页面自绘**的 HTML（原生 Menu 没有宽度/圆角参数），
- * 所以能像普通 DOM 一样在 happy-dom 里跑起来验：300px、直角、选中态增减项、
- * 点哪一项就往宿主交哪个动作名。
+ * This menu is **HTML injected into the guest page and self-rendered** (the native Menu
+ * has no width/round-corner params), so it can be verified like an ordinary DOM in
+ * happy-dom: 300px, square corners, selected-state item add/remove, and whichever item is
+ * clicked reports its action name to the host.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { buildGuestMenuNodes, buildGuestMenuScript, GUEST_MENU_WIDTH, type GuestMenuLabels } from '../shared/webMenu'
@@ -45,7 +46,7 @@ function paint(
   return el
 }
 
-/** 菜单里的文字行（不含分隔线）：一行 = 一个可点的项 */
+/** Text rows in the menu (excluding separators): one row = one clickable item */
 function rows(menu: HTMLElement): HTMLElement[] {
   return Array.from(menu.children).filter((c): c is HTMLElement => c instanceof HTMLElement && c.style.height === '30px')
 }
@@ -67,7 +68,7 @@ interface PointerReading {
   t: number
 }
 
-/** 模拟 guestPreload 挂在页面世界的 __unyraPointer */
+/** Simulate __unyraPointer mounted by guestPreload in the page world */
 function setPointer(p: PointerReading): void {
   ;(window as unknown as { __unyraPointer?: () => PointerReading }).__unyraPointer = () => p
 }
@@ -161,11 +162,13 @@ describe('网页右键菜单', () => {
   })
 
   /**
-   * 二级菜单的回收：用户报的「整页双语翻译的二级菜单弹出后无法自动收回」。
-   * 以前只有「开另一个子菜单」和「整个菜单关掉」会收，指针离开父项之后它就一直钉着。
+   * Submenu retraction: the reported defect "the whole-page bilingual translation
+   * submenu cannot close itself after popping up". Previously it only closed when
+   * "another submenu opened" or "the whole menu closed"; after the pointer left the
+   * parent item it stayed pinned.
    */
   describe('二级菜单会自动收回', () => {
-    /** 悬停父项，把子菜单打开 */
+    /** Hover the parent item to open the submenu */
     function openPageSub(menu: HTMLElement): { row: HTMLElement; sub: HTMLElement } {
       const row = rowByText(menu, '整页双语翻译')
       row.onmouseenter?.(new MouseEvent('mouseenter'))
@@ -182,7 +185,7 @@ describe('网页右键菜单', () => {
       expect(menu.contains(sub)).toBe(true)
 
       row.onmouseleave?.(new MouseEvent('mouseleave'))
-      expect(menu.contains(sub)).toBe(true) // 立刻还不收：给指针一点时间斜着走进子菜单
+      expect(menu.contains(sub)).toBe(true) // Does not close immediately: give the pointer time to walk diagonally into the submenu
       await new Promise((r) => setTimeout(r, 160))
       expect(menu.contains(sub)).toBe(false)
     })
@@ -209,8 +212,10 @@ describe('网页右键菜单', () => {
 
 describe('右键菜单不再承载标注动作', () => {
   /*
-   * 三项内置动作 + 「清除样式」改成**划词浮层**（选中就浮在选区上方，见 shared/webMarks 的
-   * watcher），右键菜单里不该再留一份：同一个动作两个入口，用户会以为右键的坏了。
+   * The three built-in actions plus "clear style" moved to the **selection popover**
+   * (floats above the selection once highlighted, see shared/webMarks watcher); the
+   * context menu must not keep a copy: two entries for one action makes users think the
+   * context one is broken.
    */
   it('选中文字时右键菜单里没有「标记 / 注解 / 了解 / 询问 / 清除样式」', () => {
     const labels = rows(paint({ hasSelection: true })).map((r) => r.textContent ?? '')

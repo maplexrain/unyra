@@ -1,7 +1,8 @@
 /** @vitest-environment happy-dom */
 /**
- * 整页翻译里的行内原子：`<code>`、公式、`translate="no"` 不能从译文块里消失。
- * 这里直接跑提取 / 回填两段 guest 脚本，验 [xN] 占位符与回填后的原节点。
+ * Inline atoms in full-page translation: `<code>`, formulas, `translate="no"` must not disappear
+ * from the translated block. Here the extract / insert two guest scripts are run directly,
+ * verifying the [xN] placeholders and the original nodes after insertion.
  */
 import { beforeEach, describe, expect, it } from 'vitest'
 import { buildExtractBlocksScript, buildInsertTranslationsScript } from '../src/learn/web/guestTranslate'
@@ -30,7 +31,7 @@ describe('网页整页翻译的行内元素', () => {
       '</article>',
     ].join('')
     const p = document.getElementById('p') as HTMLElement
-    // happy-dom 没有布局，offsetParent 默认是 null；提取脚本靠它判可见
+    // happy-dom has no layout, offsetParent defaults to null; the extract script uses it to judge visibility
     Object.defineProperty(p, 'offsetParent', { configurable: true, get: () => document.body })
 
     const candidate = extract()

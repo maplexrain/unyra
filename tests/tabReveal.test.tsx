@@ -1,7 +1,8 @@
 // @vitest-environment happy-dom
 /**
- * 页签右键菜单「在资源管理器中打开」的显示边界（2026-12-09 用户口径）：
- * 只有背后真有一份独立文件的页签才出现；教学文档、课堂这类派生页面不出现。
+ * Display boundary for the tab context menu "Open in Explorer" (user basis 2026-12-09): it appears
+ * only for tabs backed by a real standalone file; derived pages such as teaching docs and
+ * classrooms do not.
  */
 import { act, createElement } from 'react'
 import { createRoot } from 'react-dom/client'

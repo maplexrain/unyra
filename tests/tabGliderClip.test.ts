@@ -1,6 +1,7 @@
 /**
- * 页签高亮条的溢出裁剪：和页签一样只露出滚动区可视范围内的那一段。
- * 典型 bug 是横向滚动后，页签被裁掉一截，glider 却还画到固定页签 / 栏首按钮上。
+ * Overflow clipping for the tab highlight bar: like the tabs, only the segment inside
+ * the scroll viewport shows. The classic bug: after horizontal scrolling the tabs are
+ * clipped short, yet the glider still paints over fixed tabs / the leading button.
  */
 import { describe, expect, it } from 'vitest'
 import { tabGliderClipPath, tabStripClipPath } from '../src/components/learn/tabbar/tabGliderClip'

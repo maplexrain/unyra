@@ -1,15 +1,15 @@
 // @vitest-environment happy-dom
 /**
- * 拓扑图右键菜单的落点：菜单是画布容器里的 `absolute`，坐标必须是**容器内部坐标**。
+ * Where the topology's right-click menu lands: the menu is `absolute` inside the canvas container, so coordinates must be **container-internal coordinates**.
  *
- * 历史坑有两层：
- * 1. 直接拿 clientX/clientY 当 `fixed` 的 left/top——祖先哪怕只有一层平移/缩放，
- *    菜单就离开鼠标（线上是低 90px、偏 50px）；
- * 2. 换成 portal + 量出来再补的写法——菜单干脆不显示了（零尺寸包裹层 + 测量轮次太脆）。
+ * There were two historical pitfalls:
+ * 1. Using clientX/clientY directly as the `fixed` left/top — if any ancestor layer translates or scales,
+ *    the menu leaves the cursor (in production it was 90px low and 50px off);
+ * 2. Switching to a portal plus measure-then-compensate approach — the menu stopped showing at all (zero-size wrapper + brittle measurement rounds).
  *
- * 现在的口径：调用方（canvasPointer.onContextMenu）用 clientToLocal 换算成容器内部坐标，
- * 组件只做一条 absolute。这里同时守住两件事：换算本身是准的（含祖先缩放），
- * 组件不再挂到 body 上。
+ * Current rule: the caller (canvasPointer.onContextMenu) converts to container-internal coordinates via clientToLocal,
+ * and the component applies only one absolute. This guards both: the conversion itself is correct (including ancestor scaling),
+ * and the component is no longer mounted on body.
  */
 import { act, createElement } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -74,7 +74,7 @@ describe('拓扑图右键菜单的落点', () => {
     expect(el).toBeTruthy()
     expect(el?.style.left).toBe('250px')
     expect(el?.style.top).toBe('308px')
-    // 长在渲染它的父节点里（画布容器），没有被挪到 body
+    // Grows in its rendering parent node (the canvas container), not moved to body
     expect(el?.parentElement).not.toBe(document.body)
   })
 
@@ -99,7 +99,7 @@ describe('clientToLocal：视口坐标 → 容器内部坐标', () => {
   it('祖先带缩放时除掉比例（视觉尺寸 ÷ 布局尺寸）', () => {
     Element.prototype.getBoundingClientRect = () =>
       ({ left: 100, top: 40, width: 1200, height: 900, right: 1300, bottom: 940, x: 100, y: 40, toJSON() {} }) as DOMRect
-    // 布局 800×600，视觉 1200×900 → 缩放 1.5
+    // Layout 800×600, visual 1200×900 → scale 1.5
     const el = { getBoundingClientRect: () => Element.prototype.getBoundingClientRect(), offsetWidth: 800, offsetHeight: 600 } as unknown as HTMLElement
     expect(clientToLocal(el, 400, 340)).toEqual({ x: 200, y: 200 })
   })

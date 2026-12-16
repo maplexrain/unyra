@@ -118,7 +118,7 @@ export function DocContextMenu({
       <button
         type="button"
         role="menuitem"
-        // preventDefault 保住选区：不然按下鼠标的瞬间选区就没了，
+        // Keep the selection: otherwise it disappears the moment the mouse is pressed,
         // Watching the text lose selection makes the user think what got copied is something else
         onMouseDown={(e) => e.preventDefault()}
         onClick={onCopy}

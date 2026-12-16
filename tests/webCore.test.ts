@@ -1,9 +1,11 @@
 /**
- * 抓网页的三条硬规则（见 electron/web-core）：地址能不能抓、算什么内容、按什么编码读。
+ * Three hard rules for fetching web pages (see electron/web-core): whether an address can
+ * be fetched, what content it counts as, and what encoding it is read in.
  *
- * 为什么单独钉：它们是**安全边界**（不给 agent 一个能读本机服务的口子）与
- * 「读不读得懂」（中文站一半不带 charset）的分界，而且完全不需要网络——
- * 一条用例就能把每个私网段的判定锁住，改了立刻红。
+ * Why pinned separately: these are the **security boundary** (no opening for the agent to
+ * read local services) and the "readable or not" boundary (half of Chinese sites carry no
+ * charset), and they need no network at all — one case locks each private-network verdict,
+ * and any change turns the cases red.
  */
 import { describe, expect, it } from 'vitest'
 
@@ -77,7 +79,7 @@ describe('算什么内容', () => {
     expect(kindOfContentType('application/json')).toBe('text')
     expect(kindOfContentType('application/pdf')).toBe('other')
     expect(kindOfContentType('image/png')).toBe('other')
-    // 没有 content-type：当网页试一次（不少静态站就是不给）
+    // No content-type: try once as a web page (many static sites simply omit it)
     expect(kindOfContentType(null)).toBe('html')
   })
 

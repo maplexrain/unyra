@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { buildPageText, concatTransform, findInPage, type PdfFindItem } from '../src/learn/pdfFind'
 
-/** 一页 600×800：字号 10、基线分别落在 y=700 / 680 的两行 */
+/** A 600×800 page: two lines, font size 10, baselines at y=700 / 680 */
 const page = { width: 600, height: 800 }
 const item = (str: string, x: number, y: number, width: number, hasEOL = false): PdfFindItem => ({
   str,
@@ -15,7 +15,7 @@ describe('concatTransform', () => {
   it('与 pdf.js Util.transform 同序：视口翻转矩阵 × 文本矩阵', () => {
     const base = [1, 0, 0, -1, 0, page.height]
     const tx = concatTransform(base, [10, 0, 0, 10, 20, 700])
-    // 平移 (20, 700) 翻转后落在 (20, 100)，缩放系数 10 保留
+    // After flipping the translate (20, 700), it lands at (20, 100); scale factor 10 is kept
     expect(tx[0]).toBe(10)
     expect(tx[3]).toBe(-10)
     expect(tx[4]).toBe(20)
@@ -41,10 +41,10 @@ describe('findInPage', () => {
     expect(res?.count).toBe(1)
     expect(res?.quads).toHaveLength(1)
     const q = res!.quads[0]!
-    // x 从 40 起、总宽 100、命中在后 5 个字符：起点约 (40+100*6/11)/600
+    // x starts at 40, total width 100, hit in the last 5 chars: start ≈ (40+100*6/11)/600
     expect(q.x).toBeGreaterThan(0.06)
     expect(q.x + q.width).toBeLessThan(0.25)
-    // 顶边 = 基线(800-700) - 字高 10 → 90/800
+    // Top edge = baseline (800-700) - font height 10 → 90/800
     expect(q.y).toBeCloseTo(90 / 800, 4)
     expect(q.height).toBeCloseTo(10 / 800, 4)
   })

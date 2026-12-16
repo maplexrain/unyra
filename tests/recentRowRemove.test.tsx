@@ -1,7 +1,8 @@
 // @vitest-environment happy-dom
 /**
- * 新页签「最近打开」行：点行打开，点行尾的小叉只移除这一条。
- * 删除按钮与打开按钮是两枚独立按钮，删除不能顺带打开。
+ * The "recently opened" row in the new tab: clicking the row opens it; the small x at the row
+ * end removes only that entry. The delete and open buttons are two independent buttons; deleting
+ * must not also open.
  */
 import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'

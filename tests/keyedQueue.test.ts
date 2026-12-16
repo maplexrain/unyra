@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { createKeyedQueue } from '../shared/keyedQueue'
 
-/** 回归：同一个 KV 的读-改-写必须串行，否则 temp 文件会被前一次 rename 走。 */
+/** Regression: read-modify-write on the same KV must be serialized, otherwise the temp file gets renamed away by the previous run. */
 describe('createKeyedQueue', () => {
   it('同一个 key 串行，前一次失败不堵后一次', async () => {
     const run = createKeyedQueue()

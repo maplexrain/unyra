@@ -1,8 +1,8 @@
 /**
- * guest 指针事件 → 「按住右键横向拖」换页签的判定（见 components/learn/web/guestSwipe）。
+ * guest pointer events → detection for "hold the right button and drag horizontally" to switch tabs (see components/learn/web/guestSwipe).
  *
- * 这里锁的是三件事：阈值（拖一点点不翻页）、余额式折算（来回拖不重复翻）、
- * 以及「手势只在右键按着时算」——否则网页自己的一次右键菜单都会翻一页。
+ * Three things are locked down here: threshold (a tiny drag does not turn a page), balance-style accounting (back-and-forth drag does not double-turn),
+ * and "the gesture counts only while the right button is held" — otherwise the page's own right-click menu would turn a page.
  */
 import { describe, expect, it } from 'vitest'
 import { SWIPE_STEP, newSwipeTrack, swipeSteps, type GuestPointer } from '../src/components/learn/web/guestSwipe'
@@ -37,9 +37,9 @@ describe('右键横划换页签：判定', () => {
     const track = newSwipeTrack()
     swipeSteps(track, ev('pointerdown', 500))
     expect(swipeSteps(track, ev('pointermove', 400))).toBe(1)
-    // 没过一个整步的抖动不产生新动作
+    // A jitter under one full step produces no new action
     expect(swipeSteps(track, ev('pointermove', 402))).toBe(0)
-    // 拖回起点：扣回那一步（-1），页签回到原处
+    // Drag back to the start: that step is deducted (-1), tab returns to where it was
     expect(swipeSteps(track, ev('pointermove', 500))).toBe(-1)
   })
 
@@ -56,7 +56,7 @@ describe('右键横划换页签：判定', () => {
     const track = newSwipeTrack()
     swipeSteps(track, ev('pointerdown', 500))
     expect(swipeSteps(track, ev('pointerup', 500))).toBe(0)
-    // buttons 里已经没有右键了
+    // The right button is no longer in buttons
     expect(swipeSteps(track, ev('pointermove', 100, 2, 0))).toBe(0)
   })
 })

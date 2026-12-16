@@ -2,12 +2,14 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 
 /**
- * 拖拽改宽的性能回归闸门。
+ * Performance regression gate for drag-to-resize width.
  *
- * 曾经两次踩坑：①把 `--zen-width` 写在 `<html>` 上并挂 `data-*`，自定义属性默认继承，
- * 整篇正文（真实文档八万节点）每帧重算样式约 300ms；②改成 `@property inherits: false`
- * 再写在正文列自己身上，实测仍会把整棵正文子树标脏（1.4 万节点约 39ms/帧）。
- * 现在只写这一列的行内 width / max-width，样式重算只剩个位数元素。
+ * Two past pitfalls: ① writing `--zen-width` on `<html>` with a `data-*` attribute;
+ * custom properties inherit by default, so a whole document body (80k nodes in a real
+ * doc) recalculated styles every frame at ~300ms; ② switching to `@property inherits:
+ * false` and writing it on the body column itself still marked the whole body subtree
+ * dirty in practice (14k nodes, ~39ms/frame). Now only this column's inline width /
+ * max-width is written, leaving single-digit elements for style recalculation.
  */
 describe('阅读列拖拽宽度写入方式', () => {
   const handles = readFileSync('src/components/learn/workspace/ZenResizeHandles.tsx', 'utf8')

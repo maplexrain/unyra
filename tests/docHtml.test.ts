@@ -1,15 +1,15 @@
 /**
- * HTML 正文怎么写、渲染器就得怎么认（见 learn/ai/guides 的「正文排版规范」与 docs/rendering.md）。
+ * However the HTML body is written, the renderer must recognize it (see "Body layout spec" in learn/ai/guides and docs/rendering.md).
  *
- * 提示词给模型的三条承诺，这里是它们的对账：
- * 1. HTML 块**原样透传**（class 一个不改，交给 lib/docTailwind 现算样式）；
- * 2. 块级元素里用**空行**隔出来的 Markdown 会照常解析，并落进那个容器里；
- * 3. **公式是例外**：$…$ 在 HTML 块里同样渲染（从前的图注坏就坏在这一条上），
- *    而代码里的 $ 依旧是字面量。
+ * The three promises the prompt makes to the model are reconciled here:
+ * 1. HTML blocks are **passed through verbatim** (classes untouched; lib/docTailwind computes styles on the fly);
+ * 2. Markdown separated by **blank lines** inside block elements parses as usual and lands in that container;
+ * 3. **Math is the exception**: $…$ renders inside HTML blocks too (the old figure captions broke on exactly this),
+ *    while $ inside code stays a literal.
  */
 import { describe, expect, it, vi } from 'vitest'
 
-// renderNote 里 DOMPurify.sanitize 需要 document（node 下没有）：换成直通
+// DOMPurify.sanitize in renderNote needs a document (absent under node): swap in a pass-through
 vi.mock('dompurify', () => ({ default: { sanitize: (html: string) => html } }))
 
 import { renderNote } from '../src/lib/markdown'
@@ -37,10 +37,10 @@ describe('HTML 正文的渲染', () => {
         '</div>',
       ].join('\n'),
     )
-    // 两层容器都留着（class 是导师写的，一个字都不改）
+    // Both container layers are kept (classes are authored by the tutor, unchanged)
     expect(out).toContain('<div class="my-5 grid grid-cols-2 gap-5">')
     expect(out).toContain('<div class="rounded-lg bg-sunken p-4">')
-    // 中间那段 Markdown 变成了容器里的 <p>，加粗也解析了
+    // The middle Markdown segment became a <p> inside the container, with bold parsed
     expect(out).toContain('<div class="rounded-lg bg-sunken p-4"><p><strong>定义</strong>：瞬时变化率。</p>')
     expect(out).toContain('<div class="rounded-lg bg-card p-4"><p>几何意义：切线斜率。</p>')
   })
@@ -52,7 +52,7 @@ describe('HTML 正文的渲染', () => {
     expect(out).toContain('<figcaption>')
     expect(out).toContain('的切线</figcaption>')
     expect(out).toContain('class="katex"')
-    // 公式源码不见了，说明真的渲染过而不是原样透传；但 data-tex 留住了源文
+    // The math source is gone, proving it rendered rather than passed through; data-tex keeps the source
     expect(out).not.toContain('$y = x^2$')
     expect(out).toContain('data-tex="y = x^2"')
   })

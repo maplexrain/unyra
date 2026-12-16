@@ -176,13 +176,13 @@ describe('agentFocus 身份校验清理与延迟派发', () => {
     const disposeA = setAgentFocusHandler(focusA)
     const disposeB = setAgentFocusHandler(focusB)
 
-    // 先清理 A：不应清掉 B
+    // Dispose A first: B must not be cleared
     disposeA()
     expect(focusAgentInput()).toBe(true)
     expect(focusA).not.toHaveBeenCalled()
     expect(focusB).toHaveBeenCalledTimes(1)
 
-    // 再清理 B：完全清空
+    // Then dispose B: fully cleared
     disposeB()
     expect(focusAgentInput()).toBe(false)
   })
@@ -372,9 +372,9 @@ describe('AgentRosterSidebar 交互渲染（竖栏 / 顶部栏 / 嵌套子对话
     })
 
     const tabs = [...host.querySelectorAll<HTMLButtonElement>('[role="tab"]')]
-    // 女娲龟暂时下线（2026-12-03 上线前注释掉注册）+ 调研龟 / 维修龟并入导师：名册只剩 4 位内置
+    // The goddess turtle is temporarily offline (registration commented out before the 2026-12-03 launch); the researcher/maintenance turtles merged into the tutor: the roster has only 4 built-in left
     expect(tabs).toHaveLength(4)
-    // 助理龟不再默认置顶，排序按最近时间走，所以只断言几位都在、不再断言固定位次
+    // The dispatcher turtle is no longer pinned by default; ordering follows recent time, so only assert the agents are present, not fixed positions
     for (const name of ['助理龟', '导师龟', '做题龟', '设计龟']) {
       expect(tabs.some((tab) => tab.textContent?.includes(name))).toBe(true)
     }
@@ -454,7 +454,7 @@ describe('AgentRosterSidebar 交互渲染（竖栏 / 顶部栏 / 嵌套子对话
     const dot = host.querySelector('[data-agent-unread="tutor"]')
     expect(dot).not.toBeNull()
     expect(dot?.className).toContain('bg-rose-500')
-    // 红点不能被圆头像的 overflow-hidden 裁掉，也不能压在头像下面
+    // The red dot must not be clipped by the round avatar's overflow-hidden, nor sit under the avatar
     expect(dot?.parentElement?.className).not.toContain('overflow-hidden')
     expect(dot?.className).toContain('z-20')
     expect(host.querySelector('[data-agent-unread="dispatcher"]')).toBeNull()
@@ -483,20 +483,20 @@ describe('AgentRosterSidebar 交互渲染（竖栏 / 顶部栏 / 嵌套子对话
       )
     })
 
-    // 顶部栏形态有自己的识别标记，且不再有折叠语义
+    // The top-bar variant has its own marker and no longer has collapse semantics
     const bar = host.querySelector('[data-roster-top="true"]')
     expect(bar).not.toBeNull()
     expect(bar?.getAttribute('data-roster-collapsed')).toBeNull()
 
     const tabs = [...host.querySelectorAll<HTMLButtonElement>('[role="tab"]')]
-    // 女娲龟暂时下线（2026-12-03），顶部栏同样只剩 4 位内置
+    // The goddess turtle is temporarily offline (2026-12-03); the top bar likewise has only 4 built-in agents
     expect(tabs).toHaveLength(4)
     const dispatcherTab = tabs.find((tab) => tab.textContent?.includes('助理龟'))!
     const tutorTab = tabs.find((tab) => tab.textContent?.includes('导师龟'))!
     expect(dispatcherTab.getAttribute('aria-selected')).toBe('true')
     expect(tutorTab.getAttribute('aria-selected')).toBe('false')
 
-    // 近况位只显示当前声部（dispatcher）的预览；未激活的导师摘要不出现在顶部栏
+    // The status slot shows only the active voice's (dispatcher) preview; inactive tutor summaries do not appear in the top bar
     expect(bar?.textContent).toContain('接需求 · chat 派单 / work · 交付汇报')
     expect(bar?.textContent).not.toContain('零基础英语语法入门')
 
@@ -570,7 +570,7 @@ describe('AgentRosterSidebar 交互渲染（竖栏 / 顶部栏 / 嵌套子对话
     expect(preview).not.toContain('<div')
     expect(preview).not.toContain('```')
 
-    // 比较文本（< 后没有紧跟字母）不被当成标签剥掉
+    // Comparison text (no letter right after <) is not stripped as a tag
     const cmpConv = {
       id: 'c-cmp',
       goalId: 'g1',
@@ -582,7 +582,7 @@ describe('AgentRosterSidebar 交互渲染（竖栏 / 顶部栏 / 嵌套子对话
     }
     expect(displayConversationTitle(cmpConv)).toBe('准确率 < 90%，这算达标吗？')
 
-    // 未闭合的围栏：尾巴整体算代码，不漏原文
+    // Unclosed fence: the tail counts as code wholesale, no original text leaks
     const unclosed = {
       id: 'c-unclosed',
       goalId: 'g1',
@@ -594,7 +594,7 @@ describe('AgentRosterSidebar 交互渲染（竖栏 / 顶部栏 / 嵌套子对话
     }
     expect(lastMessagePreview(unclosed)).not.toContain('<svg')
 
-    // 标题走同一条纯文本管线：首条用户消息里的 HTML 被剥掉
+    // Titles go through the same plain-text pipeline: HTML in the first user message is stripped
     const titleConv = {
       id: 'c-title',
       goalId: 'g1',
@@ -611,7 +611,7 @@ describe('AgentRosterSidebar 交互渲染（竖栏 / 顶部栏 / 嵌套子对话
     }
     expect(displayConversationTitle(titleConv)).toBe('什么是 定冠词？附图')
 
-    // Markdown 图片（data URL 也一样）压成占位；链接只留文字
+    // Markdown images (data URL included) compress to a placeholder; links keep text only
     const mdConv = {
       id: 'c-md',
       goalId: 'g1',
@@ -712,7 +712,7 @@ describe('AgentRosterSidebar 智能体设置按钮与名称覆盖', () => {
       )
     })
 
-    // 名册卡头像即设置入口：团队 4 位各一枚（女娲龟暂下线）；历史块不再有齿轮
+    // The roster avatar is the settings entry: one per team member (goddess turtle offline); the history block no longer has a gear
     const avatars = [...host.querySelectorAll<HTMLButtonElement>('[data-agent-avatar]')]
     expect(avatars).toHaveLength(4)
     expect(host.querySelectorAll('[data-agent-settings]')).toHaveLength(0)
@@ -727,7 +727,7 @@ describe('AgentRosterSidebar 智能体设置按钮与名称覆盖', () => {
     })
     expect(onOpenSettings).toHaveBeenCalledWith('tutor')
 
-    // 颜色常亮：未选中的声部（tutor）头像也用各自配色，不退灰
+    // Colors stay lit: the unselected voice's (tutor) avatar also uses its own color, not greyed out
     const tutorAvatar = host.querySelector<HTMLElement>('[data-agent-avatar="tutor"]')!
     expect(tutorAvatar.className).toContain('sky-500/15')
 
@@ -758,7 +758,7 @@ describe('AgentRosterSidebar 智能体设置按钮与名称覆盖', () => {
     const gears = [...host.querySelectorAll<HTMLButtonElement>('[data-agent-settings]')]
     expect(gears).toHaveLength(1)
     expect(gears[0]!.getAttribute('data-agent-settings')).toBe('tutor')
-    // 抬头那颗齿轮是「这位智能体的设置」——与旁边那颗「全局智能体设置」在文案上就分得开
+    // The header gear is "this agent's settings" — distinguishable from the neighboring "global agent settings" gear by label alone
     expect(gears[0]!.getAttribute('aria-label')).toBe('这位智能体的设置')
 
     act(() => {
@@ -810,7 +810,7 @@ describe('AgentSettingsView 智能体独立设置页', () => {
       expect(buttonByText(host, label)).toBeTruthy()
     }
     expect(host.textContent).toContain('基本信息')
-    // 内置身份固定：没有名称 / 简介文本框，也没有头像选择按钮
+    // Built-in identity is fixed: no name/bio text fields, nor an avatar picker button
     expect(host.querySelector('input[type="text"]')).toBeNull()
     expect(host.querySelector('textarea')).toBeNull()
     expect(host.querySelector('button[title="机器人"]')).toBeNull()
@@ -826,17 +826,17 @@ describe('AgentSettingsView 智能体独立设置页', () => {
     expect(host.textContent).toContain('role 层')
     expect(host.textContent).toContain('work 层')
     openTab(host, '提示词')
-    // 系统提示词列文件项，并在下方显示运行时拼接后的预览
+    // System prompt lists file entries, and the runtime-assembled preview shows below
     expect(host.querySelectorAll('pre')).toHaveLength(1)
     expect(host.textContent).toContain('拼接后的提示词预览')
     expect(host.textContent).toContain('执行基座')
     expect(host.textContent).toContain('角色分工')
-    // 提示词页：专属提示词挂实体，公共提示词走文件库，两条入口分开
+    // Prompt page: private prompts attach to the entity, public prompts go through the file library; the two entries are separate
     expect(buttonByText(host, '新建专属提示词')).toBeTruthy()
     expect(buttonByText(host, '新建公共提示词')).toBeTruthy()
     expect(buttonByText(host, '从公共提示词添加')).toBeTruthy()
 
-    // 选思考档位仍然可改
+    // Choosing the effort level remains editable
     openTab(host, '模型')
     const low = host.querySelector<HTMLButtonElement>('button[title="快，短问答与批注"]')!
     expect(low).toBeTruthy()
@@ -860,7 +860,7 @@ describe('AgentSettingsView 智能体独立设置页', () => {
       root.render(
         createElement(AgentSettingsView, {
           agentId: 'tutor',
-          // 旧版本存下的白名单数据：视图直接无视，不渲染成可移除行
+          // Whitelist data stored by an older version: the view ignores it outright, does not render removable rows
           profile: { apiGroups: ['web', 'node'] } as AgentProfile,
           onChange,
           onReset: () => {},
@@ -868,17 +868,17 @@ describe('AgentSettingsView 智能体独立设置页', () => {
       )
     })
 
-    // 固定组 / 非固定组全部来自架构能力面；没有任何移除按钮、没有添加下拉
+    // Fixed and non-fixed groups all come from the architecture capability surface; no remove button, no add dropdown
     openTab(host, 'Execute API')
     expect(host.textContent).toContain('role 层')
     expect(host.textContent).toContain('work 层')
     expect(host.textContent).toContain('顶层函数')
     expect(host.textContent).toContain('api.work')
     expect(host.textContent).toContain('api.node')
-    // 固有面没有移除按钮；追加 API 有独立入口
+    // The built-in surface has no remove button; added APIs have a separate entry
     expect([...host.querySelectorAll<HTMLButtonElement>('button[aria-label^="移除"]')]).toHaveLength(0)
     expect(host.querySelector('[data-api-add]')).toBeTruthy()
-    // api 名称在前：点 api 展开方法，点方法再看签名与说明
+    // API name first: click the API to expand methods, click a method to see its signature and description
     const apiWork = host.querySelector<HTMLElement>('[data-api-entry="api.work"] button')
     expect(apiWork).toBeTruthy()
     act(() => apiWork!.click())
@@ -890,7 +890,7 @@ describe('AgentSettingsView 智能体独立设置页', () => {
     act(() => method!.click())
     expect(host.querySelector('[data-api-method-detail]')?.textContent).toContain('api.work.status(id)')
     expect(host.querySelector('[data-api-method-detail]')?.textContent).toContain('签名')
-    // 切到 work 层：同一个 tab 内换成 work 的执行面
+    // Switch to the work layer: the same tab swaps to the work execution surface
     const workTab = [...host.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find((b) =>
       b.textContent?.includes('work 层'),
     )
@@ -898,7 +898,7 @@ describe('AgentSettingsView 智能体独立设置页', () => {
     expect(host.textContent).toContain('api.task')
     expect(host.textContent).toContain('api.host')
     expect(host.textContent).not.toContain('api.chat')
-    // 旧设置被无视：不触发任何 onChange
+    // Old settings are ignored: no onChange fires
     expect(onChange).not.toHaveBeenCalled()
 
     act(() => {
@@ -932,7 +932,7 @@ describe('AgentSettingsView 智能体独立设置页', () => {
       )
     })
 
-    // 内置 learning-path 与自定义定义都来自全局注册表，不是旧的 instruction workflow 列表
+    // The built-in learning-path and custom definitions come from the global registry, not the old instruction workflow list
     openTab(host, '工作流')
     expect(host.textContent).toContain('学习路线规划')
     expect(host.textContent).toContain('课前摸底')
@@ -1058,7 +1058,7 @@ describe('AgentSettingsView 智能体独立设置页', () => {
         }),
       )
     })
-    // 信息页不再有上方独立表单：名称 / 描述默认只读，铅笔进入就地编辑
+    // The info page no longer has a separate top form: name/description are read-only by default, the pencil enters inline editing
     expect(host.querySelector('input[type="text"]')).toBeNull()
     expect(host.querySelector('textarea')).toBeNull()
     const avatar = host.querySelector<HTMLButtonElement>('button[title="点击更换头像"]')
@@ -1117,7 +1117,7 @@ describe('AgentSettingsView 智能体独立设置页', () => {
       )
     })
 
-    // 关了这枚页签就是「离开这一页」：栏上的 ✕ 负责这件事，页头不再放第二颗
+    // Closing this tab means "leave this page": the ✕ in the bar handles that; the header no longer holds a second button
     expect(buttonByText(host, '收起副栏')).toBeFalsy()
     act(() => {
       buttonByText(host, '恢复默认')!.click()
@@ -1202,7 +1202,7 @@ describe('AgentSlot 对话历史切换回归', () => {
       resources: {},
       activeGoalId: 'g1',
       activeNodeId: 'n1',
-      // 用户此刻正停在助理龟的会话上
+      // The user is currently parked on the dispatcher turtle's conversation
       activeConversationId: 'd1',
       agentTabs: [{ kind: 'goal', goalId: 'g1', conversationId: 'd1' }],
       agentActiveTab: 'ga:g1:d1',
@@ -1296,12 +1296,12 @@ describe('AgentSlot 对话历史切换回归', () => {
       return panes.map((p) => p.textContent ?? '').join('\n')
     }
 
-    // 打开智能体页面默认选中群聊通道（不是默认落在某位 role 的会话里）
+    // Opening the agent page defaults to the group-chat channel (it does not land in some role's conversation by default)
     expect(host.textContent).toContain('当前还没有群消息')
     expect(host.textContent).toContain('发消息到群聊里，会有 agent 主动接取你的任务')
     expect(host.textContent).not.toContain('不 @ 时先问一句派给谁')
 
-    // 点 roster 里的导师行（role tab 的 title 以「导师龟」开头）
+    // Click the tutor row in the roster (the role tab's title starts with the tutor label)
     const tutorRow = [...host.querySelectorAll<HTMLButtonElement>('button[role="tab"]')].find((b) =>
       (b.textContent ?? '').includes('导师龟'),
     )!
@@ -1310,7 +1310,7 @@ describe('AgentSlot 对话历史切换回归', () => {
       tutorRow.click()
     })
 
-    // 打开的必须是导师自己的会话
+    // What opens must be the tutor's own conversation
     expect(visiblePaneText()).toContain('导师的对话内容')
     expect(visiblePaneText()).not.toContain('助理龟的对话内容')
 

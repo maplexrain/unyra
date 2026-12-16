@@ -1,9 +1,10 @@
 /**
- * 文档区查找的单元用例。
+ * Unit cases for document-area search.
  *
- * 钉的是「算出来几处、在哪」与「全部替换之后剩下什么」。这两件事错了界面不会报错：
- * 计数多一个少一个、替换把没命中的部分也动了——用户只会觉得「查找不太准」，
- * 而正文已经被改坏了（学习数据是实时落盘的）。
+ * Pinned down: "how many matches and where" and "what remains after replace-all". If these are
+ * wrong the UI raises no error: count off by one, or replace touching non-matching parts — the
+ * user only feels "search is a bit off", while the body has already been damaged (learning data
+ * persists in real time).
  */
 import { describe, expect, it } from 'vitest'
 

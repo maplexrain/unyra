@@ -1,4 +1,4 @@
-/** V4 磁盘适配：goals/{goalId} 节点文件 + manifest 增量落盘。 */
+/** V4 disk adapter: goals/{goalId} node files + incremental manifest persistence. */
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { LearnStore } from '../../src/learn/types'
 

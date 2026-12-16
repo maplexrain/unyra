@@ -1,7 +1,8 @@
 // @vitest-environment happy-dom
 /**
- * 图片预览必须挂到 body：消息流/面板里的 overflow、transform 会裁掉 fixed 覆盖层，
- * 预览不属于任何一条消息的 DOM。
+ * The image preview must portal onto body: overflow and transform inside the message
+ * stream/panel would clip the fixed overlay; the preview does not belong to any
+ * single message's DOM.
  */
 import { createElement, act } from 'react'
 import { createRoot } from 'react-dom/client'

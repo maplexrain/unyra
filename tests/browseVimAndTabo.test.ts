@@ -37,7 +37,7 @@ describe('tab 打开与排序规则', () => {
       focus: 'g1',
     }
 
-    // 依次打开结构、教学文档、笔记
+    // Open outline, teach doc, and note in turn
     docs = openInGroup(docs, 'g1', { kind: 'outline', nodeId: 'n1' }, 0)
     docs = openInGroup(docs, 'g1', { kind: 'teach', nodeId: 'n2' }, 1)
     docs = openInGroup(docs, 'g1', { kind: 'note', nodeId: 'note-n3' }, 2)
@@ -45,7 +45,7 @@ describe('tab 打开与排序规则', () => {
     const tabIds = docs.groups[0].tabs.map((t) => t.id)
     expect(tabIds).toEqual(['o:n1', 't:n2', 'n:note-n3'])
 
-    // 再打开一个外部文件与新的教学文档
+    // Then open an external file and a new teach doc
     docs = openInGroup(docs, 'g1', { kind: 'local', path: '/workspace/test.ts' }, 3)
     docs = openInGroup(docs, 'g1', { kind: 'teach', nodeId: 'n4' }, 4)
 
@@ -64,19 +64,19 @@ describe(':tabo 命令在外部文件与全局环境下的调度', () => {
     const bridgeCloseOthers = vi.fn()
     const globalCloseOthers = vi.fn()
 
-    // 模拟之前某个教学文档遗留的 activeBridge
+    // Simulate an activeBridge left over from an earlier teach doc
     setVimEditorBridge({
       onCloseOthers: bridgeCloseOthers,
     })
 
-    // 工作区当前激活的外部文件通过 globalTabOps 注入
+    // The workspace's currently active external file is injected via globalTabOps
     setGlobalTabOperations({
       closeOtherTabs: globalCloseOthers,
     })
 
     const res = executeVimCommand(':tabo')
     expect(res.success).toBe(true)
-    // 必须调用当前工作区的 globalCloseOthers，而不是遗留的 bridgeCloseOthers
+    // Must call the current workspace's globalCloseOthers, not the stale bridgeCloseOthers
     expect(globalCloseOthers).toHaveBeenCalledTimes(1)
     expect(bridgeCloseOthers).not.toHaveBeenCalled()
   })
@@ -106,11 +106,11 @@ describe(':tabo 命令在外部文件与全局环境下的调度', () => {
 
     const tabs = [tabOutline, tabTeach1, tabTeach2, tabNote]
 
-    // 当前激活 tabTeach1，执行关闭其他 (others / :tabo)
+    // tabTeach1 is active; close others (others / :tabo)
     const res = closeTabs(tabs, tabTeach1.id, 'others', tabTeach1.id)
     const keptIds = res.tabs.map((t) => t.id)
 
-    // tabTeach1 自身保留，tabOutline（拓扑图/大纲）也必须保留！其他普通文档 tabTeach2 和 tabNote 被关闭
+    // Keep tabTeach1 itself, and tabOutline (outline) must stay too; other plain docs tabTeach2 and tabNote are closed
     expect(keptIds).toContain(tabTeach1.id)
     expect(keptIds).toContain(tabOutline.id)
     expect(keptIds).not.toContain(tabTeach2.id)
@@ -124,7 +124,7 @@ describe(':tabo 命令在外部文件与全局环境下的调度', () => {
 
     const tabs = [tabOutline, tabTeach1, tabNote]
 
-    // 当前在拓扑图页签，执行 :tabo
+    // On the outline tab, run :tabo
     const res = closeTabs(tabs, tabOutline.id, 'others', tabOutline.id)
     const keptIds = res.tabs.map((t) => t.id)
 
@@ -146,7 +146,7 @@ describe('Vim 剪贴板同步与输入法 IME 防护', () => {
       },
     })
 
-    // 模拟 Vim 普通模式下 yank 操作
+    // Simulate a yank in Vim normal mode
     rc.pushText(null, 'yank', '要复制的高价值文档段落')
 
     expect(mockClipboardWrite).toHaveBeenCalledWith('要复制的高价值文档段落')
@@ -157,7 +157,7 @@ describe('Vim 剪贴板同步与输入法 IME 防护', () => {
     const vimAny = Vim as any
     expect(typeof vimAny.vimKeyFromEvent).toBe('function')
 
-    // 1. isComposing 为 true 时（中文输入法拼音组词中）
+    // 1. isComposing true (IME pinyin composition in progress)
     const composingEvent = {
       isComposing: true,
       key: 'j',
@@ -165,7 +165,7 @@ describe('Vim 剪贴板同步与输入法 IME 防护', () => {
     } as any
     expect(vimAny.vimKeyFromEvent(composingEvent, {})).toBe('')
 
-    // 2. keyCode === 229 时
+    // 2. keyCode === 229
     const code229Event = {
       isComposing: false,
       key: 'k',
@@ -173,7 +173,7 @@ describe('Vim 剪贴板同步与输入法 IME 防护', () => {
     } as any
     expect(vimAny.vimKeyFromEvent(code229Event, {})).toBe('')
 
-    // 3. key === 'Process' 时
+    // 3. key === 'Process'
     const processEvent = {
       isComposing: false,
       key: 'Process',
@@ -181,7 +181,7 @@ describe('Vim 剪贴板同步与输入法 IME 防护', () => {
     } as any
     expect(vimAny.vimKeyFromEvent(processEvent, {})).toBe('')
 
-    // 4. 正常英文字符输入（非组词态）应正确返回有效字符
+    // 4. Normal English-char input (not composing) returns a valid character
     const normalEvent = {
       isComposing: false,
       key: 'j',
@@ -238,7 +238,7 @@ describe('Vim 剪贴板同步与输入法 IME 防护', () => {
       root.render(React.createElement(TestComp))
     })
 
-    // 1. 输入法合成态按键测试：isComposing: true 或 keyCode: 229 时，不阻止默认行为
+    // 1. IME composing key: when isComposing: true or keyCode: 229, the default is not prevented
     const imeEvent = new KeyboardEvent('keydown', {
       key: 'j',
       keyCode: 229,
@@ -249,7 +249,7 @@ describe('Vim 剪贴板同步与输入法 IME 防护', () => {
     window.dispatchEvent(imeEvent)
     expect(imeEvent.defaultPrevented).toBe(false)
 
-    // 2. 正常按下 'v' 键进入可视模式
+    // 2. Press 'v' to enter visual mode
     const vEvent = new KeyboardEvent('keydown', {
       key: 'v',
       keyCode: 86,
@@ -260,7 +260,7 @@ describe('Vim 剪贴板同步与输入法 IME 防护', () => {
     expect(vEvent.defaultPrevented).toBe(true)
     expect(toastFn).toHaveBeenCalledWith('-- 可视模式 (VISUAL) --')
 
-    // 3. 选中一段文字后按 'y' 复制到系统剪贴板
+    // 3. Select text then press 'y' to copy to the system clipboard
     const pEl = document.getElementById('test-p')
     const range = document.createRange()
     if (pEl?.firstChild) {
@@ -322,7 +322,7 @@ describe('Vim 剪贴板同步与输入法 IME 防护', () => {
     sel.removeAllRanges()
     sel.addRange(range1)
 
-    // 初次落位
+    // First placement
     cursor.update(sel, false)
 
     const virtualCursor = container.querySelector('.moji-browse-virtual-cursor') as HTMLElement
@@ -330,7 +330,7 @@ describe('Vim 剪贴板同步与输入法 IME 防护', () => {
     expect(virtualCursor).not.toBeNull()
     expect(trail).not.toBeNull()
 
-    // 移动光标至下一行
+    // Move the cursor to the next line
     const range2 = document.createRange()
     range2.setStart(p2.firstChild!, 0)
     range2.collapse(true)
@@ -350,11 +350,11 @@ describe('Vim 剪贴板同步与输入法 IME 防护', () => {
 
     cursor.update(sel, false)
 
-    // 移动时必须移除脉冲闪烁类，保持常亮（不闪烁，清晰可见）
+    // While moving, the pulse-blink class is removed; stay steadily lit (no blink, clearly visible)
     expect(virtualCursor.classList.contains('moji-browse-cursor-blink')).toBe(false)
     expect(virtualCursor.style.opacity).toBe('1')
 
-    // 静止 450ms 后恢复闪烁
+    // Blinking resumes after 450ms of stillness
     vi.advanceTimersByTime(500)
     expect(virtualCursor.classList.contains('moji-browse-cursor-blink')).toBe(true)
 
@@ -403,7 +403,7 @@ describe('Vim 剪贴板同步与输入法 IME 防护', () => {
     const textarea = document.getElementById('team-input') as HTMLTextAreaElement
     const button = document.getElementById('team-btn') as HTMLButtonElement
 
-    // 1. 普通 Vim 按键 (如 'j', 'k', 'v') 绝不被拦截
+    // 1. Plain Vim keys (e.g. 'j', 'k', 'v') are never intercepted
     const jEvent = new KeyboardEvent('keydown', {
       key: 'j',
       bubbles: true,
@@ -412,7 +412,7 @@ describe('Vim 剪贴板同步与输入法 IME 防护', () => {
     window.dispatchEvent(jEvent)
     expect(jEvent.defaultPrevented).toBe(false)
 
-    // 2. 非输入元素下按下 ':' 能够唤出全局命令栏
+    // 2. Pressing ':' on a non-input element opens the global command bar
     button.focus()
     const colonEvent = new KeyboardEvent('keydown', {
       key: ':',
@@ -423,7 +423,7 @@ describe('Vim 剪贴板同步与输入法 IME 防护', () => {
     expect(colonEvent.defaultPrevented).toBe(true)
     expect(openerMock).toHaveBeenCalledWith({ mode: ':', prefill: '' })
 
-    // 3. 在输入框内部按下 ':' 绝不唤出全局命令栏，不阻止默认输入
+    // 3. Pressing ':' inside an input never opens the global command bar and does not block default input
     openerMock.mockClear()
     textarea.focus()
     const colonInInputEvent = new KeyboardEvent('keydown', {

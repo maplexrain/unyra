@@ -50,7 +50,7 @@ describe('归纳节点：只做渲染层收纳', () => {
     expect(group.kind).toBe('group')
     expect(group.members?.map((m) => m.uuid)).toEqual(['note1'])
     expect(group.members?.[0].title).toBe('笔记一')
-    // 成员卡本身不出现，但组卡还在
+    // The member card itself does not appear, but the group card stays
     expect(view.cards.some((c) => c.uuid === 'note1')).toBe(false)
     expect(view.cards.some((c) => c.uuid === 'note2')).toBe(true)
     expect(view.cards.some((c) => c.uuid === 'note3')).toBe(true)
@@ -60,7 +60,7 @@ describe('归纳节点：只做渲染层收纳', () => {
     const view = deriveCanvas(makeStore(), 'g1', undefined)
     const out = view.edges.find((e) => e.to === 'note3')!
     expect(out).toMatchObject({ from: 'group1', via: 'note1' })
-    // r → note1 是成员的入边：组卡已经有 r → group1，不再重复画一条进成员卡
+    // r → note1 is the member's inbound edge: the group card already has r → group1, so no second edge into the member card is drawn
     expect(view.edges.some((e) => e.from === 'r' && e.to === 'note1')).toBe(false)
     expect(view.edges.some((e) => e.from === 'r' && e.to === 'group1')).toBe(true)
   })
@@ -101,14 +101,14 @@ describe('归纳节点：只做渲染层收纳', () => {
     expect(html).toContain('data-group-member="note1"')
     expect(html).toContain('data-group-member-dot="note1"')
     expect(html).toContain('data-group-member-dot-parent="group1"')
-    // 有下级的成员，接入点实心
+    // Members with children get a filled attachment dot
     expect(html).toContain('topo-group-dot is-filled')
-    // 行悬停 tip 的骨架与类型信息
+    // Skeleton and type info of the row hover tip
     expect(html).toContain('topo-group-tip')
     expect(html).toContain('文件')
-    // tip 默认宽度 = 文档卡 4/5
+    // Tip default width = 4/5 of the doc card
     expect(html).toContain('width:192px')
-    // 行尾圆点就是测量锚，canvasPointer 里 group-dot 优先接管
+    // The row-end dot is the measurement anchor; in canvasPointer the group-dot takes over first
     expect(html).toContain('aria-label="从归纳卡移除 笔记一"')
   })
 })
@@ -196,7 +196,7 @@ describe('reorderGroupMember：手动排序只动 memberIds', () => {
 describe('连到归纳卡：成员一起换父级', () => {
   it('父节点连到归纳卡时，所有成员都把该父节点绑定为父级', () => {
     const state = getV4Graph(makeStore())
-    // 先把归纳卡从 r 下摘掉（模拟一张游离的归纳卡），成员 note1 仍在 r 下
+    // First detach the group card from r (simulating a free-floating group card); member note1 stays under r
     const freeGroup = {
       ...state,
       edges: state.edges.filter((e) => !(e.from === 'r' && e.to === 'group1')),
@@ -206,7 +206,7 @@ describe('连到归纳卡：成员一起换父级', () => {
     if (!r.ok) return
     expect(r.state.edges.some((e) => e.from === 'a' && e.to === 'group1')).toBe(true)
     expect(r.state.edges.some((e) => e.from === 'a' && e.to === 'note1')).toBe(true)
-    // 成员原来的上游被替换，仍然只有一个父级
+    // The member's original upstream is replaced; it still has only one parent
     expect(r.state.edges.some((e) => e.from === 'r' && e.to === 'note1')).toBe(false)
     expect(r.state.edges.filter((e) => e.to === 'note1')).toHaveLength(1)
   })

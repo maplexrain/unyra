@@ -1,7 +1,9 @@
 /**
- * role 漏发兜底的纯函数测试：
- * - 只补最后一跳末尾的连续正文，不把工具前的旁白 / 报错后的半截话当最终答复；
- * - 补发信封固定走 user 私聊并带 auto 标记，界面才会显示「自动」。
+ * Pure-function tests for the role missing-send fallback:
+ * - Only the trailing continuous body of the last hop is appended; pre-tool narration / the
+ *   half-sent sentence after an error are not treated as the final reply;
+ * - The resent envelope always goes through the user private channel with the auto marker, so the
+ *   UI shows "auto".
  */
 import { describe, expect, it } from 'vitest'
 import type { AgentPart, ChannelMessage, Conversation } from '../src/agent/types'
@@ -72,7 +74,7 @@ describe('role 漏发兜底', () => {
 
     await gate.chat.send({ channel: 'user', text: '查完了，结论是这样。', final: true })
     expect(gate.sentFinalReply).toBe(true)
-    // 末尾正文哪怕与发送内容不完全一致，也不能再补一条 auto
+    // Even if the trailing body does not exactly match what was sent, no another auto may be appended
     expect(gate.appendAutoReply('查完了，结论就是上面说的那样。')).toBe(false)
     expect(appended).toHaveLength(0)
   })
@@ -171,7 +173,7 @@ describe('role 漏发兜底', () => {
     expect(gate.appendAutoReply('结论已整理好。')).toBe(true)
     expect(appended.at(-1)?.auto).toBe(true)
     expect(appended.at(-1)?.text).toBe('结论已整理好。')
-    // 兜底气泡也要带本轮交付账，不能只有思维消息有
+    // The fallback bubble must also carry this turn's delivery ledger; it must not be limited to mind messages
     expect(appended.at(-1)?.delivery?.files[0]?.path).toBe('学习路线')
 
     const groupGate = createRoleSendGate({

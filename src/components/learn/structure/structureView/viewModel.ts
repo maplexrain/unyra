@@ -1,7 +1,8 @@
 /**
- * 结构画布的视图模型类型：CardView（一张卡的视图模型，组件只认它、不碰 store）、
- * 试卷考试记录行、派生连线 CanvasEdge 与整图 CanvasView。
- * 从 structureView.ts 拆出（纯搬运，逻辑与注释原样）。
+ * View-model types for the structure canvas: CardView (one card's view model, components only
+ * recognize it and don't touch the store), exam-attempt rows, derived edges CanvasEdge, and the
+ * whole graph CanvasView.
+ * Split out from structureView.ts (pure move; logic and comments unchanged).
  */
 
 import type { Annotation, FileNodeKind, ProjectPathKind } from '../../../../learn/types'
@@ -9,53 +10,54 @@ import type { NodeKind } from '../../../../learn/v4/types'
 import type { HeightOf } from '../../../../learn/structure'
 import type { LearnLinkEntry } from '../../../../lib/nodeLink'
 
-/* ---------- 卡片与目标项 ---------- */
+/* ---------- Cards and goal items ---------- */
 
 /**
- * 归纳卡里的一行被内嵌节点。**行就是那张节点的下游接入点**：
- * 它映射到真实的节点 uuid，连线仍从那个节点出发 / 落到那个节点上。
+ * One row of an embedded node in a group card. **The row is that node's downstream entry
+ * point**: it maps to the real node uuid, and edges still start from / land on that node.
  */
 export interface GroupMemberView {
   uuid: string
   title: string
   kind: NodeKind
-  /** 这个被内嵌节点自己有几个直接子级（只用于卡面提示，不参与连线） */
+  /** How many direct children this embedded node has (card hint only, not used by edges) */
   childCount: number
-  /** 文件节点：用于选文件类型图标、显示完整后缀 */
+  /** File node: used to pick the file-type icon and show the full suffix */
   fileUrl?: string
-  /** 创建时间（归纳列表第三级排序） */
+  /** Creation time (third-level sort of the group list) */
   createdAt?: number | string
-  /** 卡面副标题：悬停 tip 展示节点具体信息 */
+  /** Card subtitle: hover tip shows the node's specific info */
   subtitle?: string
-  /** 节点语义标签：悬停 tip 展示 */
+  /** Node semantic tags: shown in the hover tip */
   tags?: string[]
 }
 
-/** 一张卡的视图模型（组件只认它，不碰 store） */
+/** One card's view model (components only recognize it, don't touch the store) */
 export interface CardView {
   uuid: string
   kind: NodeKind
   title: string
   subtitle: string
-  /** 文档卡的两行正文摘要 */
+  /** Two-line body excerpt of a doc card */
   excerpt?: string
-  /** 文档正文里的 learn 入口：拓扑卡在摘要下方给一份紧凑概念列表 */
+  /** Learn entry in the doc body: the topology card shows a compact concept list under the excerpt */
   learn?: LearnLinkEntry[]
-  /** 空文档卡：正文还没有，卡片上给一颗「生成」 */
+  /** Empty doc card: no body yet; the card shows a "generate" action */
   blank?: boolean
-  /** 用户贴在卡片上的便条（存进坐标表） */
+  /** Note the user stuck on the card (stored in the coordinate table) */
   note?: string
-  /** 归纳卡的被内嵌节点行（kind = group 时才有；`uuid` 是真实节点） */
+  /** Group card's embedded-node rows (only when kind = group; `uuid` is the real node) */
   members?: GroupMemberView[]
-  /** 这张文档卡是本图的入口（目标的根）——卡片上挂「入口」徽章；一张图有且只有一个 */
+  /** This doc card is this graph's entry (the goal root) — an "entry" badge hangs on the card; exactly one per graph */
   entry?: boolean
-  /** 笔记卡：已生成的笔记总结（≤200 字，NoteFile.summary），卡面上直接展示 */
+  /** Note card: generated note summary (≤200 chars, NoteFile.summary), shown directly on the card */
   summary?: string
-  /** 试卷卡的考试记录行（kind = exam 时才有；一行一次作答） */
+  /** Exam card's attempt rows (only when kind = exam; one row per attempt) */
   attempts?: ExamAttemptRow[]
   /**
-   * 项目卡的路径声明（kind = project 时才有）。解析出的绝对路径一并给——
-   * 卡上的目录树展开、授权提示都以它为准；解析失败（null）卡上显示待解析。
+   * Project card's path declaration (only when kind = project). The resolved absolute path is
+   * given too — the card's directory-tree expansion and authorization hint rely on it; on
+   * resolution failure (null) the card shows pending resolution.
    */
   project?: { path: string; pathKind: ProjectPathKind; resolved: string | null; pathBound?: boolean }
   file?: {
@@ -63,44 +65,48 @@ export interface CardView {
     url: string
     pathBound?: boolean
     viewer?: 'superdoc' | 'classroom' | 'exam'
-    /** 只有骨架、没有内容：卡面给「内容生成」而不是打开/考试 */
+    /** Skeleton only, no content: the card shows "content generation" instead of open / exam */
     empty?: boolean
+    /** Spec id in the file content-generation spec library; null/absent = this file type has no registered guide, so no "content generation" */
+    spec?: string
   }
-  /** 网页卡：logo、页面截图，以及地址（空串 = 待绑定，卡面出地址输入框；不显示 url 本身） */
+  /** Web card: logo, page screenshot, and address (empty string = pending binding; the card shows an address input, not the url itself) */
   web?: { url: string; icon?: string; shot?: string; shotAspect?: number }
   video?: { videoId: string | null; input: string; confirmed: boolean }
   /**
-   * 教学文档 / 网页节点上的全部标注（标记 + 注解 + 了解）。
-   * 拓扑卡片只读它来画注解统计列表；增删仍回原文里做。
+   * All annotations on a teaching-doc / web node (marker + note + understand).
+   * The topology card reads it only to draw the annotation-stats list; add/remove still
+   * happens back in the original text.
    */
   annotations?: Annotation[]
-  /** 新节点标记：卡片右上角显示 NEW，选中一次后消失 */
+  /** New-node marker: NEW shows in the card's top-right, disappears after one selection */
   isNew?: boolean
-  /** 节点语义标签：标题下方以小标签展示，也参与 node.search */
+  /** Node semantic tags: shown as small tags under the title, also participate in node.search */
   tags?: string[]
-  /** 节点创建时间：标题下方与 tags 同排展示 */
+  /** Node creation time: shown beside tags under the title */
   createdAt?: number
   x: number
   y: number
 }
 
-/** 试卷卡上的一行考试记录 */
+/** One exam-attempt row on an exam card */
 export interface ExamAttemptRow {
-  /** 第几次（从 1 起） */
+  /** Which attempt (starting at 1) */
   n: number
   label: string
-  /** 那次作答的 id：点行打开只读副本页签用 */
+  /** That attempt's id: used when clicking the row to open a read-only copy tab */
   attemptId: string
 }
 
-/** 一条派生连线（from → to，方向即读图方向） */
+/** One derived edge (from → to; direction = graph-reading direction) */
 export interface CanvasEdge {
   from: string
   to: string
   /**
-   * 归纳卡的**视觉中转节点**：`from` 是归纳卡、`to` 是某个子级时，`via` 说明
-   * 这条线实际从哪个被内嵌节点出发（连线锚点落在它对应的那一行）。
-   * 数据层没有这条边；它只是派生层为了画线携带的渲染信息。
+   * The group card's **visual transit node**: when `from` is the group card and `to` is some
+   * child, `via` says which embedded node this edge actually starts from (the edge anchor
+   * lands on its corresponding row). The data layer has no such edge; it is only render
+   * information carried by the derived layer for drawing lines.
    */
   via?: string
 }

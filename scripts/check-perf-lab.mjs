@@ -1,11 +1,11 @@
 /**
- * 实验台自检：先构建，再在 happy-dom 里把生成好的单文件 HTML 跑一遍，
- * 确认 React 真的渲染出了工作区、点页签能切、指标区会更新。
+ * Lab self-check: build first, then run the generated single-file HTML in happy-dom to confirm
+ * React actually renders the workspace, tabs switch on click, and the metrics area updates.
  *
- * 只验证「能跑、能动」，不验证数字——数字要在真浏览器里看（happy-dom 没有 canvas，
- * 所以那一段在这里是空转的）。
+ * It only verifies "it runs and moves", not the numbers — numbers need a real browser (happy-dom
+ * has no canvas, so that section is a no-op here).
  *
- * 用法：node scripts/check-perf-lab.mjs
+ * Usage: node scripts/check-perf-lab.mjs
  */
 
 import { readFileSync } from 'node:fs'
@@ -15,11 +15,11 @@ import { buildPerfLab } from './build-perf-lab.mjs'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 
-/* 1. 构建（直接调函数，不走子进程：本机沙箱里 spawn 同款 node 会 EBUSY） */
+/* 1. Build (call the function directly, no subprocess: spawning the same node in this local sandbox hits EBUSY) */
 const { target, size, prod } = await buildPerfLab()
 console.log(`已生成 ${target.replace(root, '.')}  (${(size / 1024).toFixed(0)} KB, React ${prod ? 'production' : 'development'})`)
 
-/* 2. 在 happy-dom 里跑一遍 */
+/* 2. Run once in happy-dom */
 const { Window } = await import('happy-dom')
 
 const html = readFileSync(target, 'utf8')
@@ -31,7 +31,7 @@ const { document } = win
 document.body.innerHTML = '<div id="root"></div>'
 if (!win.ResizeObserver) win.ResizeObserver = class { observe() {} unobserve() {} disconnect() {} }
 
-// 把 happy-dom 的全局挂到 Node 上，bundle 才能像在浏览器里那样跑
+// Mount happy-dom globals onto Node so the bundle runs as if in a browser.
 const g = globalThis
 for (const k of ['window', 'document', 'HTMLElement', 'Node', 'Event', 'MouseEvent', 'getComputedStyle', 'ResizeObserver', 'performance', 'Float32Array', 'Map', 'Set']) {
   if (win[k] === undefined) continue

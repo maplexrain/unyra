@@ -1,16 +1,20 @@
 /**
- * 对话（chat.json）的**落盘往返**。
+ * Persistence round-trip for conversations (chat.json).
  *
- * 与 readingPersist 是同一类事故，而且更隐蔽：读回来时 store 的 normalizeConversation
- * 是按**字段白名单**重建每条消息的，写入方后来往消息上加的东西，这里没跟上。症状全都出在
- * 「重启之后」，而且全是静默的：
- * - mark 没了 → 导师自己发起的那次回忆 / 探针 / 开讲，在对话流与消息定位条上一起消失
- *   （那条指令本身是隐藏消息，没有 mark 连显示都不显示）；
- * - retired + summary 没了 → 压过的历史整段又灌回上下文，等于白压一次；摘要还在时更糟：
- *   summaryBlock 照旧拼在最前面，同一段内容发了两遍；
- * - files 没了 → 附件从气泡上消失，之后的每一轮请求里也不再带上它的正文。
+ * Same class of bug as readingPersist, and more subtle: on read-back the store's normalizeConversation
+ * rebuilds each message from a field whitelist, so things the writer later added to messages are not
+ * carried along here. Symptoms all appear "after a restart" and are silent:
+ * - mark gone → the tutor's own recall / probe / lecture entry disappears together from the chat
+ *   stream and the message locator bar (that instruction itself is a hidden message; without a mark
+ *   it does not even render);
+ * - retired + summary gone → compressed history pours back into context wholesale, the compression
+ *   was for nothing; worse when the summary is still present: summaryBlock is still prepended and the
+ *   same content is sent twice;
+ * - files gone → attachments vanish from bubbles, and their body text is no longer carried in later
+ *   requests.
  *
- * 这个文件因此按「一条消息能带的东西」逐项钉住往返：写出去什么，读回来必须还是什么。
+ * This file therefore pins the round-trip field by field for "what a message can carry": whatever is
+ * written out must come back unchanged.
  */
 import { describe, expect, it } from 'vitest'
 
@@ -39,7 +43,7 @@ const convWith = (messages: ConversationMessage[], summary?: ContextSummary): Co
   ...(summary ? { summary } : {}),
 })
 
-/** 一份最小可用的学习数据，只挂一段对话 */
+/** A minimal usable learning store with a single conversation attached */
 function storeWith(conv: Conversation): LearnStore {
   return {
     version: 2,
@@ -57,7 +61,7 @@ function storeWith(conv: Conversation): LearnStore {
     docArea: emptyDocs(), drafts: {}, docScroll: {}, localFiles: [],
   }
 }
-/** 走一遍真正的落盘路径：buildDocs 写文件 → parseDocs 读回来 */
+/** Walk the real persistence path: buildDocs writes the file → parseDocs reads it back */
 function roundTrip(conv: Conversation): Conversation {
   const store = storeWith(conv)
   const back = normalizeLearnStore(JSON.parse(JSON.stringify(store)))
@@ -75,7 +79,7 @@ describe('对话写盘 → 读回', () => {
     )
     expect(back.messages.map((m) => m.mark)).toEqual([undefined, '回忆', undefined])
     expect(back.messages[1]).toMatchObject({ hidden: true, context: '当前节点：导数' })
-    // 面板那条判据（见 AgentPanel）：显示的是「非隐藏」+「带 mark 的隐藏」
+    // The panel's criterion (see AgentPanel): shown are "non-hidden" + "hidden with a mark"
     const shown = back.messages.filter((m) => !m.hidden || !!m.mark)
     expect(shown.map((m) => m.id)).toEqual(['u1', 'u2'])
   })
@@ -119,7 +123,7 @@ describe('对话写盘 → 读回', () => {
     expect(back.messages[1].promptModule).toBe('sdoc')
     expect(back.messages[1].mark).toBe('提示词模块 · 超级文档')
     expect(back.messages[1].hidden).toBe(true)
-    // 去重判据（missingPromptModules）看到的就是这条：活着 → 已注入
+    // The dedupe check (missingPromptModules) sees exactly this entry: alive → already injected
   })
 
   it('注入的提示词模块片段活着回来：key 与全文都要原样（toChatHistory 靠它在原位置补发 user 消息，丢一个字实发与还原就对不上）', () => {
@@ -161,7 +165,7 @@ describe('对话写盘 → 读回', () => {
     )
     expect(back.summary).toEqual(summary)
     expect(back.messages.map((m) => !!m.retired)).toEqual([true, true, false, false])
-    // 真正进上下文的只有没失活的那两条（摘要在它们之前单独拼，见 summaryBlock）
+    // Only the two non-retired messages actually enter context (the summary is prepended separately before them, see summaryBlock)
     expect(activeMessages(back.messages).map((m) => m.id)).toEqual(['u2', 'a2'])
   })
 
@@ -237,7 +241,7 @@ describe('对话写盘 → 读回', () => {
     expect(live?.systemPrompt).toBe('通读长文档的子代理。')
     expect(live?.runs).toBe(1)
     expect(live?.lastDelivery).toBe('交付正文')
-    // work 自己的上下文（任务 + 含工具卡片的回复）一条不少
+    // The work's own context (task + reply with tool cards) is all preserved
     expect(live?.messages).toHaveLength(2)
     expect(live?.messages[0]?.parts[0]).toEqual({ type: 'text', text: '查一下勾股定理的证明思路' })
     expect(live?.messages[1]?.parts.some((p) => p.type === 'tool')).toBe(true)
@@ -258,7 +262,7 @@ describe('对话写盘 → 读回', () => {
       subagents: { defs: [{ key: 'reader', name: '文档通读' }], sessions: [running, { id: '半条' }] },
     } as unknown as Conversation)
     expect(back.works?.sessions.map((s) => s.status)).toEqual(['interrupted'])
-    // 形状完全不对的整桶丢弃：读回来等于没有这个字段
+    // A bucket whose shape is entirely wrong is discarded wholesale: read back as if the field were absent
     const gone = roundTrip({ ...convWith([msg('u1', 'user', '开始')]), subagents: '乱写' } as never)
     expect(gone.works).toBeUndefined()
   })
@@ -269,13 +273,13 @@ describe('对话写盘 → 读回', () => {
         { at: now, text: '## 已经讲清的内容\n导数的定义。', tasks: [], messages: 0, chars: 0, pending: true },
       ),
     )
-    // 不应用的话，下一次 finally 动手时会把「之后」的新消息一起吞掉
+    // Without applying it, the next finally pass would swallow the "later" new messages too
     expect(back.summary?.pending).toBeFalsy()
     expect(back.messages.every((m) => m.retired)).toBe(true)
-    // 条数与字数是**应用时**按当时活着的消息重算的（盘上那份是 0/0）
+    // Counts and chars are recomputed at apply time from the messages alive then (the on-disk copy is 0/0)
     expect(back.summary?.messages).toBe(3)
     expect(back.summary?.chars).toBeGreaterThan(0)
-    // 再存一次，盘上就没有 pending 这个键了（normalizeSummary 只认 true）
+    // Saved once more, the pending key is gone from disk (normalizeSummary only recognizes true)
     expect(roundTrip(back).summary).not.toHaveProperty('pending')
   })
 
@@ -302,7 +306,7 @@ describe('对话写盘 → 读回', () => {
               { name: '半条.md', bytes: 10, uuid: 'r2' },
               { name: '半张.png', uuid: 'r3', bytes: 0 },
             ],
-            // rel 是空的：手改过的 chat.json 里那种半条记录
+            // rel is empty: the half record found in a hand-edited chat.json
             images: [{ id: 'x', name: '没有 rel', rel: '', mime: 'image/png', bytes: 1 }],
           },
           { ...msg('u2', 'user', '【空 mark】'), hidden: true, mark: '' },
@@ -311,7 +315,7 @@ describe('对话写盘 → 读回', () => {
       ),
     )
     expect(back.summary).toBeUndefined()
-    // 没名字的那条整条丢掉；缺一半引用的留下名字与体积（模型至少知道「他附过一份东西」）
+    // The nameless one is dropped outright; a half-missing reference keeps name and size (the model at least knows "they attached something")
     expect(back.messages[0].files).toEqual([
       { name: '半条.md', bytes: 10 },
       { name: '半张.png', bytes: 0 },

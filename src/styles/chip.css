@@ -1,5 +1,6 @@
 /*
- * 引用 chip（#[{…}] 渲染出来的那枚元素）的样式。输入框、消息列表、拖放插入共用这一份。
+ * Styles for the mention chip (the element rendered for #[{…}]).
+ * Shared by the input box, message list, and drag-and-drop insertion.
  */
 
 .moji-chip {
@@ -15,13 +16,15 @@
   font-size: 12px;
   line-height: 20px;
   /*
-   * 垂直对齐：inline-flex 的基线取的是**第一个 flex 项**的基线，而这里第一项是图标
-   * （没有基线的替换元素）——它的基线就是自己的下边缘。于是整枚 chip 拿「图标底边」
-   * 去对文字基线，看起来比周围文字高一截（Chromium 实测：12px 字号下高 2.5px）。
-   * 这 -2.5px 把它补回来：胶囊里的文字正好落在正文基线上，框也跟着在文字两侧居中。
-   * 用绝对长度而不是 em——这 2.5px 来自图标与内边距那一套固定几何，与外层字号无关
-   * （13.5px 的聊天气泡与 15px 的正文里实测都是 2.5px，见 scripts 里的量法）。
-   */
+    * Vertical alignment: an inline-flex's baseline is that of its first flex item,
+    * which here is the icon (a replaced element with no baseline) — its baseline is
+    * its own bottom edge. The chip then aligns that edge to the text baseline, so it
+    * sits higher than surrounding text (measured in Chromium: 2.5px at 12px font).
+    * This -2.5px compensates: the chip's text lands on the body baseline and the box
+    * centers beside it. An absolute length, not em: the 2.5px comes from the fixed
+    * icon/padding geometry, independent of outer font size (measured 2.5px in both
+    * 13.5px chat bubbles and 15px body text; see the measuring method in scripts).
+    */
   vertical-align: -2.5px;
   cursor: pointer;
   white-space: nowrap;
@@ -33,7 +36,7 @@
   background: var(--color-paper-deep);
 }
 
-/* 名字超长时从右边截：认一份东西靠的是开头那几个字（与页签标题同一条规矩） */
+/* Ellipsis clips the label on the right: a thing is recognized by its opening characters (same rule as tab titles) */
 .moji-chip-label {
   min-width: 0;
   overflow: hidden;

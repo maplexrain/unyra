@@ -19,7 +19,7 @@ import { getUserDataDir } from '../electron/storage/userData'
 
 const app = new Hono()
 
-// 开发时允许 Vite 调试端口 (5173) 跨域调用
+// Allow cross-origin calls from the Vite dev port (5173) during development
 app.use('*', cors({
   origin: (origin) => origin || '*',
   allowMethods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
@@ -28,7 +28,7 @@ app.use('*', cors({
   maxAge: 86400,
 }))
 
-// 挂载 API 子路由
+// Mount API sub-routers
 app.route('/api/storage', storageRouter)
 app.route('/api/caps', capsRouter)
 app.route('/api/proxy', proxyRouter)
@@ -40,7 +40,7 @@ app.route('/api/guard', guardRouter)
 app.route('/api/audio', audioRouter)
 app.route('/api/tools', toolsRouter)
 
-// 系统与健康检查接口
+// System and health check endpoints
 app.get('/api/health', (c) => {
   return c.json({
     status: 'ok',
@@ -50,11 +50,11 @@ app.get('/api/health', (c) => {
   })
 })
 
-// 生产模式静态资源托管 (dist 目录)
+// Static asset hosting for production mode (dist directory)
 const distDir = path.resolve(process.cwd(), 'dist')
 if (existsSync(distDir)) {
   app.use('/*', serveStatic({ root: './dist' }))
-  // SPA 回落：任意未命中静态文件的路由回落至 index.html
+  // SPA fallback: any route that misses a static file falls back to index.html
   app.get('*', serveStatic({ path: './dist/index.html' }))
 }
 
@@ -74,13 +74,13 @@ export function startWebServer(port = PORT, host = HOST) {
     console.log(`======================================================\n`)
   })
 
-  // 挂载 WebSocket 实时事件通道
+  // Mount the WebSocket realtime event channel
   initWebSocketServer(server as unknown as import('node:http').Server)
 
   return server
 }
 
-// 若作为主脚本直接执行时自启动
+// Auto-start when executed directly as the main script
 if (process.argv[1] && (process.argv[1].endsWith('server/index.ts') || process.argv[1].includes('index.cjs'))) {
   startWebServer()
 }

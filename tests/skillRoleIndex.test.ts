@@ -1,6 +1,7 @@
 /**
- * role 层技能索引的真实扫描链：frontmatter 里的 aliases 要被解析出来，
- * 且 role 索引只出现 id / name / aliases / description，不泄露 SKILL.md 正文与绝对路径。
+ * The real scan chain for the role-layer skill index: aliases in frontmatter must be parsed out,
+ * and the role index exposes only id / name / aliases / description, leaking neither SKILL.md body
+ * nor absolute paths.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 

@@ -1,6 +1,6 @@
 /**
- * 试卷文件节点的删除回归：m9 之后试卷是 `kind:'file' + viewer:'exam'`，
- * 画布 / 资源管理器删除时不能再按旧 `kind:'exam'` 找不到目标。
+ * Deletion regression for exam file nodes: after m9, exams are `kind:'file' + viewer:'exam'`,
+ * deleting from the canvas / explorer must not fail to find the target using the old `kind:'exam'`.
  */
 import { describe, expect, it } from 'vitest'
 import { emptyLearnStore } from '../../src/learn/store/empty'

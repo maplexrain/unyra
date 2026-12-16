@@ -240,7 +240,7 @@ export function rigTurnTools(io: {
     foreground: undefined,
     ...(examTool ? { exam: examTool } : {}),
     ...(browserTool ? { browser: browserTool } : {}),
-    // 女娲龟 exclusive: the external-agent management surface enters only the work sandbox she dispatches; an external Agent whose baseRole is nvwa still cannot get it
+    // Nvwa-only: the external-agent management surface enters only the work sandbox she dispatches; an external Agent whose baseRole is nvwa still cannot get it
     ...(voice === 'nvwa' && !profile.external ? { agentAdmin: createAgentAdminOps() } : {}),
   }
   workManager.setTurn({
@@ -292,9 +292,9 @@ export function rigTurnTools(io: {
    * Finding / creating a role conversation goes through the same criteria in roleWork/roles: both
    * `Conversation.voice` and the deterministic id must be recognized (see roleOfConversation).
    * This once handwrote `c.voice ?? 'tutor'`, treating legacy conversations with a missed voice
-   * label like `cv:designer:*` as mentor conversations; when the group @导师龟 and the designer
-   * one was most recently updated, the mail landed in the designer's mind, while the UI still
-   * showed 导师龟.
+   * label like `cv:designer:*` as mentor conversations; when the group @Tutor Turtle and the
+   * designer one was most recently updated, the mail landed in the designer's mind, while the
+   * UI still showed Tutor Turtle.
    */
   const ensureRole = (role: AgentProfileId, goalId: string): string => {
     const store = getLatest()
@@ -416,7 +416,7 @@ export function rigTurnTools(io: {
         return { ok: false, error: 'silent 静默汇报不能带 mention：它只入上下文，不激活目标' }
       }
       const from = peerOf('agent', voice, roleName)
-      // With no @ in the body, no default delivery to 助理龟 anymore: an agent's group remark may be just for the group to hear.
+      // With no @ in the body, no default delivery to the Dispatcher anymore: an agent's group remark may be just for the group to hear.
       const mentionPeers = ids.map((id) => peerOf('agent', id, roleNameOf(id)))
       const activePeer = mentionId ? mentionPeers.find((p) => p.id === mentionId) : undefined
       /*

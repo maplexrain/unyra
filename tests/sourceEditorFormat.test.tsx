@@ -1,7 +1,8 @@
 // @vitest-environment happy-dom
 /**
- * 源码编辑器底部状态栏的“格式化”入口：可按后缀格式化的可写文件才出现。
- * 真正的 Prettier 转换在 tests/formatSource.test.ts 里验，这里只验 UI 入口。
+ * The "Format" entry in the source editor's bottom status bar: it appears only for
+ * writable files whose suffix can be formatted. The actual Prettier transform is
+ * verified in tests/formatSource.test.ts; this checks the UI entry only.
  */
 import { describe, expect, it } from 'vitest'
 import { renderToStaticMarkup } from 'react-dom/server'

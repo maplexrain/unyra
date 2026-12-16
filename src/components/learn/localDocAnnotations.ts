@@ -1,16 +1,20 @@
 /**
- * 本地 / 工作区**文本文件**的注解层：标记、注解与「了解」都存在这里，和 PDF 的
- * `usePdfFileNode` 是同一套思路，只是锚点是 doc 区间而不是页内矩形：
+ * Annotation layer for local / workspace **text files**: marks, notes and 'understand'
+ * entries are stored here. Same approach as the PDF `usePdfFileNode`, except the anchor
+ * is a doc range rather than an in-page rectangle:
  *
- * - 这份文件绑定到某个文件节点时（`fileNodeId` 有值），**唯一真相在节点上**，
- *   改动经 `onUpdateNode({ annotations })` 写回；拓扑卡统计里删改会随 props 回流。
- * - 未绑定（纯外部文件）时退回 localStorage，按路径分键；绑定那一刻把本地这份
- *   合并进节点，不让用户在这些文件上做的标记凭空消失。
+ * - When bound to a file node (`fileNodeId` set), **the node is the single source of
+ *   truth**: changes write back through `onUpdateNode({ annotations })`; deletions/edits
+ *   in the topology card flow back via props.
+ * - When unbound (plain external file), fall back to localStorage, keyed by path; at the
+ *   moment of binding, merge the local copy into the node so the user's marks on these
+ *   files are not lost.
  *
- * 渲染不改正文：注解由 MarkdownView 在渲染后包裹（见 lib/annotation），这里只负责存。
+ * Rendering does not touch the body: MarkdownView wraps annotations after render (see
+ * lib/annotation); this module only handles persistence.
  */
 import { useEffect, useRef, useState } from 'react'
-import type { Annotation, AnnotationAnchor, AnnotationStyle } from '../../learn/types'
+import type { Annotation, AnnotationAnchor, AnnotationPatch, AnnotationStyle } from '../../learn/types'
 import {
   annotationAnchorKey,
   annotationAnchorOf,
@@ -24,11 +28,41 @@ function keyOf(path: string): string {
   return KEY_PREFIX + path
 }
 
-/** 只认形状对得上的条目：localStorage 里的脏数据不该让整份文档的注解层崩掉 */
+/** Accept only entries with the right shape: stale garbage in localStorage must not crash the whole document's annotation layer */
 function isAnnotation(v: unknown): v is Annotation {
   if (!v || typeof v !== 'object') return false
   const a = v as Annotation
   return typeof a.term === 'string' && typeof a.body === 'string'
+}
+
+/**
+ * Compare persisted JSON values without depending on object insertion order.
+ * Node annotation round-trips pass through sanitizeAnnotationList, which
+ * rebuilds objects in a canonical field order; ordinary JSON.stringify would
+ * treat that as a change and cause needless state replacement.
+ */
+function stableJson(value: unknown): string {
+  if (value === null || typeof value !== 'object') {
+    return JSON.stringify(value) ?? 'undefined'
+  }
+  if (Array.isArray(value)) {
+    return `[${value.map((item) => item === undefined ? 'null' : stableJson(item)).join(',')}]`
+  }
+  const record = value as Record<string, unknown>
+  return `{${Object.keys(record)
+    .filter((key) => record[key] !== undefined)
+    .sort()
+    .map((key) => `${JSON.stringify(key)}:${stableJson(record[key])}`)
+    .join(',')}}`
+}
+
+function sameAnnotations(a: readonly Annotation[], b: readonly Annotation[]): boolean {
+  if (a === b) return true
+  if (a.length !== b.length) return false
+  for (let i = 0; i < a.length; i++) {
+    if (stableJson(a[i]) !== stableJson(b[i])) return false
+  }
+  return true
 }
 
 export function loadLocalDocAnnotations(path: string): Annotation[] {
@@ -47,11 +81,11 @@ export function saveLocalDocAnnotations(path: string, items: Annotation[]): void
     if (items.length === 0) localStorage.removeItem(keyOf(path))
     else localStorage.setItem(keyOf(path), JSON.stringify(items))
   } catch {
-    /* 存不下（配额满 / 隐私模式）不该影响阅读 */
+    /* If it cannot be persisted (quota full / private mode), reading must not be affected */
   }
 }
 
-/** 绑定节点那一刻：节点上已有的优先，本地那份里同锚点的不重复搬 */
+/** At bind time: entries already on the node win; local entries at the same anchor are not copied again */
 function mergeAnnotations(nodeItems: Annotation[], localItems: Annotation[]): Annotation[] {
   const has = new Set(nodeItems.map((a) => annotationAnchorKey(annotationAnchorOf(a))))
   const extra = localItems.filter((a) => !has.has(annotationAnchorKey(annotationAnchorOf(a))))
@@ -66,68 +100,96 @@ interface Opts {
 }
 
 export function useLocalDocAnnotations({ path, fileNodeId, nodeAnnotations, onUpdateNode }: Opts) {
-  const [annotations, setAnnotations] = useState<Annotation[]>(() =>
-    fileNodeId ? mergeAnnotations(nodeAnnotations ?? [], loadLocalDocAnnotations(path)) : loadLocalDocAnnotations(path),
-  )
+  const initialHydrationRef = useRef<{ key: string; annotations: Annotation[]; needsNodeWrite: boolean } | null>(null)
+  if (!initialHydrationRef.current) {
+    const local = loadLocalDocAnnotations(path)
+    const node = nodeAnnotations ?? []
+    const initial = fileNodeId ? mergeAnnotations(node, local) : local
+    initialHydrationRef.current = {
+      key: `${path}|${fileNodeId ?? ''}`,
+      annotations: initial,
+      needsNodeWrite: !!fileNodeId && local.length > 0 && !sameAnnotations(initial, node),
+    }
+  }
+  const initialHydration = initialHydrationRef.current
+  const [annotations, setAnnotations] = useState<Annotation[]>(() => initialHydration.annotations)
+  const annotationsRef = useRef(annotations)
+  annotationsRef.current = annotations
 
-  /** 最新 props 放 ref：回流的比较与落盘不能因为「每轮都是新数组」反复触发 */
+  /** Keep the latest props in a ref so hydration and node write-back in the same round use consistent data */
   const nodeAnnotationsRef = useRef(nodeAnnotations)
   nodeAnnotationsRef.current = nodeAnnotations
   const updateNodeRef = useRef(onUpdateNode)
   updateNodeRef.current = onUpdateNode
-  /** 上一次水合的「文件 + 绑定身份」：换文件要重新读，绑定切换要把本地那份搬上节点 */
-  const hydratedForRef = useRef(`${path}|${fileNodeId ?? ''}`)
-  /** 节点回流的同步只在「同一绑定身份」下生效：刚换绑那一轮不能把刚合并进来的本地注解冲掉 */
-  const syncedNodeIdRef = useRef<string | undefined>(fileNodeId)
-  const syncReadyRef = useRef(false)
+  /** The last hydrated 'file + binding identity': re-read on file switch; on binding change, lift the local copy onto the node */
+  const hydratedForRef = useRef(initialHydration.key)
+  const hydratedBoundRef = useRef(!!fileNodeId)
+  const initialNodeWritePendingRef = useRef(initialHydration.needsNodeWrite)
+  /** Track the already-consumed node snapshot: a new array with identical content does not overwrite local hydration state. */
+  const syncedNodeKeyRef = useRef(`${path}|${fileNodeId ?? ''}`)
+  const syncedNodeAnnotationsRef = useRef(nodeAnnotations)
 
-  // 换文件 / 绑定身份变了：读回这一份自己的注解；从未绑定变成已绑定时合并本地那份
+  // File or binding identity changed: reload this file's own annotations; when going from unbound to bound, merge the local copy
   useEffect(() => {
     const key = `${path}|${fileNodeId ?? ''}`
-    if (hydratedForRef.current === key) return
-    const wasBound = hydratedForRef.current.endsWith('|') === false
-    hydratedForRef.current = key
-    const local = loadLocalDocAnnotations(path)
-    if (fileNodeId) {
-      const merged = wasBound ? (nodeAnnotationsRef.current ?? []) : mergeAnnotations(nodeAnnotationsRef.current ?? [], local)
-      setAnnotations(merged)
-      if (!wasBound && local.length) saveLocalDocAnnotations(path, [])
-    } else {
-      setAnnotations(local)
+    if (hydratedForRef.current === key) {
+      if (initialNodeWritePendingRef.current && updateNodeRef.current) {
+        initialNodeWritePendingRef.current = false
+        updateNodeRef.current({ annotations: annotationsRef.current })
+        saveLocalDocAnnotations(path, [])
+      }
+      return
     }
-    // 只在路径 / 绑定身份变化时水合；props 的后续变化由下面的回流 effect 接
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [path, fileNodeId])
+    const wasBound = hydratedBoundRef.current
+    hydratedForRef.current = key
+    hydratedBoundRef.current = !!fileNodeId
+    const local = loadLocalDocAnnotations(path)
+    let next: Annotation[]
+    if (fileNodeId) {
+      const node = nodeAnnotationsRef.current ?? []
+      next = wasBound ? node : mergeAnnotations(node, local)
+      if (!wasBound && local.length && !sameAnnotations(next, node) && updateNodeRef.current) {
+        updateNodeRef.current({ annotations: next })
+        saveLocalDocAnnotations(path, [])
+      }
+    } else {
+      next = local
+    }
+    annotationsRef.current = next
+    setAnnotations((prev) => (sameAnnotations(prev, next) ? prev : next))
+    // Hydrate only when path / binding identity changes; later prop changes are handled by the sync-back effect below
+  }, [path, fileNodeId, onUpdateNode])
 
-  // 节点上的注解被别处改了（拓扑卡统计里删除 / 修改）：同步回来，避免两份真相打架
+  // Node annotations were changed elsewhere (deleted / edited in the topology card): sync back to avoid two competing sources of truth
   useEffect(() => {
     if (!fileNodeId) {
-      syncedNodeIdRef.current = undefined
-      syncReadyRef.current = false
+      syncedNodeKeyRef.current = `${path}|`
+      syncedNodeAnnotationsRef.current = undefined
       return
     }
-    const switched = syncedNodeIdRef.current !== fileNodeId
-    syncedNodeIdRef.current = fileNodeId
-    if (!syncReadyRef.current) {
-      // 挂载首轮：初始 state 已经把节点与本地那份合并好了，不能再拿 props 覆盖
-      syncReadyRef.current = true
+    const key = `${path}|${fileNodeId}`
+    if (syncedNodeKeyRef.current !== key) {
+      // First round and identity switch: the hydration above already built state from this node's props.
+      syncedNodeKeyRef.current = key
+      syncedNodeAnnotationsRef.current = nodeAnnotations
       return
     }
-    if (switched) return
     const next = nodeAnnotations ?? []
-    setAnnotations((prev) => (JSON.stringify(prev) === JSON.stringify(next) ? prev : next))
-  }, [fileNodeId, nodeAnnotations])
+    if (sameAnnotations(syncedNodeAnnotationsRef.current ?? [], next)) return
+    syncedNodeAnnotationsRef.current = nodeAnnotations
+    if (sameAnnotations(annotationsRef.current, next)) return
+    annotationsRef.current = next
+    setAnnotations(next)
+  }, [path, fileNodeId, nodeAnnotations])
 
-  // 落盘：绑定了就写节点（与节点上那份不同才写），没绑定写 localStorage
-  useEffect(() => {
-    if (fileNodeId) {
-      const onNode = nodeAnnotationsRef.current ?? []
-      if (JSON.stringify(annotations) === JSON.stringify(onNode)) return
-      updateNodeRef.current?.({ annotations })
-    } else {
-      saveLocalDocAnnotations(path, annotations)
-    }
-  }, [annotations, path, fileNodeId])
+  /** User actions persist their own result; prop hydration never writes a stale render back. */
+  const commitAnnotations = (next: Annotation[]): void => {
+    if (sameAnnotations(annotationsRef.current, next)) return
+    annotationsRef.current = next
+    setAnnotations(next)
+    if (fileNodeId) updateNodeRef.current?.({ annotations: next })
+    else saveLocalDocAnnotations(path, next)
+  }
 
   const saveAnnotation = (
     term: string,
@@ -137,50 +199,68 @@ export function useLocalDocAnnotations({ path, fileNodeId, nodeAnnotations, onUp
     anchor?: AnnotationAnchor,
     existingId?: string,
   ): void => {
-    setAnnotations((prev) => {
-      if (existingId) {
-        const hit = prev.find((a) => annotationDomKey(a) === existingId)
-        if (hit) {
-          return prev.map((a) =>
-            a === hit
-              ? { ...a, body, ...(style ? { style } : { style: undefined }) }
-              : a,
-          )
-        }
+    const prev = annotationsRef.current
+    if (existingId) {
+      const hit = prev.find((a) => annotationDomKey(a) === existingId)
+      if (hit) {
+        commitAnnotations(prev.map((a) =>
+          a === hit
+            ? { ...a, body, ...(style ? { style } : { style: undefined }) }
+            : a,
+        ))
+        return
       }
-      return [
-        ...prev,
-        createAnnotation({
-          term,
-          body,
-          kind: 'note',
-          anchor: anchor ?? { type: 'term', term, occurrence: occurrence ?? 0 },
-          ...(style ? { style } : {}),
-        }),
-      ]
-    })
+    }
+    commitAnnotations([
+      ...prev,
+      createAnnotation({
+        term,
+        body,
+        kind: 'note',
+        anchor: anchor ?? { type: 'term', term, occurrence: occurrence ?? 0 },
+        ...(style ? { style } : {}),
+      }),
+    ])
   }
 
   const deleteAnnotation = (id: string): void => {
-    setAnnotations((prev) => prev.filter((a) => annotationDomKey(a) !== id))
+    const prev = annotationsRef.current
+    const next = prev.filter((a) => annotationDomKey(a) !== id)
+    commitAnnotations(next)
   }
 
-  /** 「了解」：同一个锚点只保留一条，模型改写时就地更新 body */
-  const upsertUnderstand = (term: string, anchor: AnnotationAnchor, body: string): void => {
-    setAnnotations((prev) => {
-      const key = annotationAnchorKey(anchor)
-      const hit = prev.find(
-        (a) => annotationAnchorKey(annotationAnchorOf(a)) === key && (a.kind ?? 'understand') === 'understand',
-      )
-      if (hit) {
-        return prev.map((a) => (a === hit ? { ...a, body, thread: [] } : a))
-      }
-      return [
-        ...prev,
-        createAnnotation({ term, body, kind: 'understand', anchor, thread: [] }),
-      ]
+  /** Patch entry for full-item updates: gloss add/remove/edit, primary gloss and global mark all persist through here */
+  const updateAnnotation = (id: string, patch: AnnotationPatch): void => {
+    const prev = annotationsRef.current
+    const next = prev.map((a) => {
+      if (annotationDomKey(a) !== id) return a
+      const merged = { ...a, ...patch } as Annotation
+      // When turning off global / reverting to local, these two fields must actually disappear; a shallow merge would leave stale ones behind
+      if (patch.global !== true) delete merged.global
+      if (!patch.localAnchor) delete merged.localAnchor
+      if (patch.firstGlossId === null) delete merged.firstGlossId
+      if (patch.style === null) delete merged.style
+      return merged
     })
+    commitAnnotations(next)
   }
 
-  return { annotations, saveAnnotation, deleteAnnotation, upsertUnderstand }
+  /** 'Understand' entries: keep only one per anchor; when the model rewrites, update the body in place */
+  const upsertUnderstand = (term: string, anchor: AnnotationAnchor, body: string): void => {
+    const prev = annotationsRef.current
+    const key = annotationAnchorKey(anchor)
+    const hit = prev.find(
+      (a) => annotationAnchorKey(annotationAnchorOf(a)) === key && (a.kind ?? 'understand') === 'understand',
+    )
+    if (hit) {
+      commitAnnotations(prev.map((a) => (a === hit ? { ...a, body, thread: [] } : a)))
+      return
+    }
+    commitAnnotations([
+      ...prev,
+      createAnnotation({ term, body, kind: 'understand', anchor, thread: [] }),
+    ])
+  }
+
+  return { annotations, saveAnnotation, deleteAnnotation, updateAnnotation, upsertUnderstand }
 }

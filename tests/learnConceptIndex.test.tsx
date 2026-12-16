@@ -1,7 +1,8 @@
 // @vitest-environment happy-dom
 /**
- * 正文下方的概念索引：展示顺序、已创建状态与点击转发。
- * 「已有就跳 / 没有就建」由 openConcept 负责，这里只钉住点击参数原样交回去。
+ * Concept index below the body: display order, created state, and click forwarding.
+ * "Jump if it exists / create if not" is handled by openConcept; this only pins that
+ * the click parameters are passed back unchanged.
  */
 import { act, createElement } from 'react'
 import { createRoot } from 'react-dom/client'

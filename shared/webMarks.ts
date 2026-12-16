@@ -1,30 +1,37 @@
 /**
- * 网页页内标注：与**文档页同一套口径**（见 learn/types 的 Annotation 与 lib/annotation）。
+ * In-page web annotations: the same convention as the **document page** (see Annotation in
+ * learn/types and lib/annotation).
  *
- * 口径照抄的部分（不要另发明一套）：
- * - 一条标注 = `{ term, body, kind: 'understand' | 'note', style?, occurrence?, thread? }`；
- *   `thread` 只属于「了解」的多轮追问，网页层只负责把它原样存回节点，不画进 guest 页面；
- *   「标记」不是第三种东西，就是 `kind:'note'` 且 `body` 为空的那条（文档页也是这么存的，
- *   见 NodeNote 的 runAction —— 再次标记即删除那一处，所以会「取消标记」）。
- * - 「第几次出现」用 `occurrence`（从 0 起），不用 DOM 位置：网页刷新一次 DOM 就是新的，
- *   能留下来的只有「哪段字 + 它是第几次出现」，与文档页正文重渲染后的处境完全一样。
- * - 绘制**不改网页 DOM**：文档页那里是我们自己的渲染结果，可以直接包 span；网页是别人的
- *   页面，插 span 可能把它的脚本/排版踩坏，所以只在 `<html>` 上挂一层 fixed 覆盖层按
- *   `Range.getClientRects()` 画色块。语义（哪段字、第几次、什么样式）与文档页一致。
+ * The copied-over conventions (don't invent a second scheme):
+ * - One annotation = `{ term, body, kind: 'understand' | 'note', style?, occurrence?, thread? }`;
+ *   `thread` belongs only to the "understand" multi-turn follow-up; the web layer only stores it
+ *   back on the node as-is and doesn't draw it into the guest page.
+ *   A "marker" isn't a third kind: it's the entry with `kind:'note'` and an empty `body` (the
+ *   document page stores it the same way; see NodeNote's runAction — marking the spot again
+ *   removes it, hence "unmarking").
+ * - "Which occurrence" uses `occurrence` (starting at 0), not DOM position: a web refresh yields
+ *   a brand-new DOM, and only "which text + which occurrence" survives — the exact same
+ *   situation as after the document body re-renders.
+ * - Drawing **does not change the web DOM**: the document page shows our own render, where we can
+ *   wrap spans directly; a web page belongs to someone else, and inserting spans may break its
+ *   scripts/layout, so we only hang one fixed overlay on `<html>` and paint color blocks by
+ *   `Range.getClientRects()`. Semantics (which text, which occurrence, which style) match the
+ *   document page.
  *
- * 本文件是纯字符串/纯函数，不碰 electron 与 React，测试可以直接跑。
+ * This file is plain strings / pure functions; it doesn't touch electron or React, so tests can
+ * run directly.
  */
 import { FIND_UTIL, TEXT_MAP_UTIL } from './webMarkText'
 import { ANNOT_TIP } from './annotationTipDefs'
 import { FOLLOW_UP_DOTS, FOLLOW_UP_PATH, sanitizeFollowUpThread, type FollowUpTurn } from './understandFollowUp'
 
-// 划词菜单拆在 webSelectionMenu：注入别人的页面，和「画标注」是两条独立脚本
+// The selection menu lives in webSelectionMenu: a separate script injected into the other page, independent of "drawing annotations"
 export { buildSelectionWatcherScript } from './webSelectionMenu'
 
-/** 标注种类：与 learn/types 的 AnnotationKind 同值（understand=了解，note=注解/标记） */
+/** Annotation kind: same values as AnnotationKind in learn/types (understand=understand, note=note/marker) */
 export type WebAnnotKind = 'understand' | 'note'
 
-/** 网页文字锚点：页面文字流的绝对偏移；与文档页的 doc anchor 分开，坐标系不同 */
+/** Web text anchor: absolute offsets into the page text stream; separate from the doc page's doc anchor, different coordinate system */
 export interface WebTextAnchor {
   type: 'web'
   start: number
@@ -34,31 +41,33 @@ export interface WebTextAnchor {
   suffix?: string
 }
 
-/** 一条标注在网页上需要的全部信息（Annotation 结构上兼容，渲染层直接传过来即可） */
+/** Everything one annotation needs on the web (structurally compatible with Annotation; the render layer can pass it through directly) */
 export interface WebAnnotSpec {
   term: string
   body: string
   kind: WebAnnotKind
-  /** 第几次出现（从 0 起）；anchor 缺失时兼容旧数据 */
+  /** Which occurrence (starting at 0); compat for old data without an anchor */
   occurrence?: number
-  /** 精确区间；有它就不再只按 term + occurrence 猜 */
+  /** Precise range; when present, don't guess by term + occurrence alone */
   anchor?: WebTextAnchor
   /**
-   * 谁画的这一层：内置标注是 `builtin`（省略即它），插件是 `plugin:<uuid>`。
-   * 多源共存的关键——每层只拆自己上一轮包的 span，不会把别人的擦掉。
+   * Who drew this layer: built-in annotations are `builtin` (the default when omitted); plugins
+   * are `plugin:<uuid>`.
+   * Key to multi-source coexistence — each layer only unwraps spans it wrapped itself last round,
+   * never erasing someone else's.
    */
   owner?: string
-  /** 插件侧的标注 id：卡片上的按钮被点时原样带回去 */
+  /** Plugin-side annotation id: carried back as-is when the card button is clicked */
   id?: string
-  /** 卡片形态：标题 / 按钮（内置注解用动作「修改」，插件可带更多） */
+  /** Card shape: title / actions (built-in notes use the "edit" action; plugins may add more) */
   card?: WebMarkCardSpec
 }
 
-/** 悬停卡片上的一个按钮 */
+/** One button on the hover card */
 export interface WebMarkCardAction {
   id: string
   label: string
-  /** 图标后跟的短文案（例如「2 条追问」）；省略则只显示图标 */
+  /** Short caption after the icon (e.g. "2 follow-ups"); icon-only when omitted */
   text?: string
 }
 
@@ -69,81 +78,84 @@ export interface WebMarkCardSpec {
 }
 
 /**
- * 网页卡持久化用的标注：比 WebAnnotSpec 多一份追问记录。
+ * Annotation persisted in the web card: one follow-up record more than WebAnnotSpec.
  *
- * 只给 `webKindSpec.toData` / 磁盘校验用；`paintMarks` 与 guest 注入只接受
- * WebAnnotSpec，不要把这个类型直接传给插件页面，避免把对话内容带进别人的网页。
+ * Only for `webKindSpec.toData` / disk validation; `paintMarks` and guest injection accept
+ * WebAnnotSpec only. Don't pass this type straight to the plugin page, to avoid leaking chat
+ * content into someone else's web page.
  */
 export interface WebAnnotRecord extends WebAnnotSpec {
   thread?: FollowUpTurn[]
 }
 
 /**
- * 网页 HUD 的配色。它画在 guest 页面里，拿不到宿主的 CSS 变量，
- * 必须由渲染层把当前主题算成实际颜色再随脚本送进来。
- * `mark / note / understand` 用 `r,g,b` 三元组，方便继续拼 `rgba(...)`；
- * 其余是可直接写进 style 的颜色字符串。
+ * Web HUD colors. It is painted inside the guest page and can't read the host's CSS variables,
+ * so the render layer must resolve the current theme to actual colors and send them in with the
+ * script.
+ * `mark / note / understand` use `r,g,b` triples for easy `rgba(...)` composition; the rest
+ * are color strings writable directly into style.
  */
 export interface WebMarkTheme {
   card: string
   ink: string
   soft: string
   line: string
-  /** 主题印章色：划词菜单的保存按钮等强调动作使用 */
+  /** Theme accent color: emphasis actions such as the save button in the selection menu */
   accent: string
   mark: string
   note: string
   understand: string
 }
 
-/** 三个内置动作（与文档页划词菜单的三项一一对应） */
+/** Three built-in actions (one-to-one with the three items in the document page selection menu) */
 export type WebAnnotAction = 'understand' | 'note' | 'mark'
 
 export const WEB_ANNOT_ACTIONS: WebAnnotAction[] = ['understand', 'note', 'mark']
 
-/** 主进程 → 渲染层：网页里点了某一项 */
+/** Main process → render layer: an item was clicked on the web page */
 export interface WebSelectionPayload {
   wcId: number
-  /** 内置三项是 WebAnnotAction；插件贡献的菜单项是 `plugin:<uuid>:<id>`（原样带回） */
+  /** The three built-in items are WebAnnotAction; plugin-contributed menu items are `plugin:<uuid>:<id>` (carried back as-is) */
   action: string
-  /** 选区文字（原样） */
+  /** Selection text (as-is) */
   text: string
-  /** 词条（按选区重新取的，跨元素时与 text 不同） */
+  /** Term (re-derived from the selection; differs from text when spanning elements) */
   term: string
-  /** 这是词条在页面里第几次出现（从 0 起） */
+  /** Which occurrence of the term in the page (starting at 0) */
   occurrence: number
-  /** 划词菜单里就地写下的注解内容；旧菜单不带这个字段 */
+  /** Note content written inline in the selection menu; old menus don't carry this field */
   body?: string
-  /** 选区在页面文本里的绝对区间（左闭右开） */
+  /** Absolute range of the selection in the page text (half-open) */
   start?: number
   end?: number
 }
 
-/** 划词菜单里由插件贡献的一项 */
+/** One item contributed by a plugin to the selection menu */
 export interface SelectionMenuExtra {
-  /** 完整动作名：`plugin:<uuid>:<id>`，点中后原样回传 */
+  /** Full action name: `plugin:<uuid>:<id>`, echoed back as-is on click */
   action: string
   label: string
-  /** 内联 SVG 字符串（与内置三项同一套尺寸口径）；省略则只显示文字 */
+  /** Inline SVG string (same size convention as the three built-in items); text-only when omitted */
   icon?: string
   /**
-   * 只在这些条件下出现：短词条（≤40 字、无句读）。默认 false＝任何选区都出现。
-   * 反过来「只给长句」没有现实场景，需要时再加。
+   * Shown only under these conditions: short terms (≤40 chars, no sentence punctuation).
+   * Default false = shown for any selection. The reverse "sentences only" has no real use case
+   * yet; add it when needed.
    */
   shortOnly?: boolean
 }
 
-/** 主进程 → 渲染层：选区变化（插件订阅 page:selection 用；插件没有订阅时也只是丢掉） */
+/** Main process → render layer: selection changed (for plugins subscribing to page:selection; dropped if not subscribed) */
 export interface PageSelectionPayload {
   wcId: number
   text: string
   term: string
   occurrence: number
-  /** 选区在 guest 视口里的矩形；渲染层加 webview 偏移才是窗口坐标 */
+  /** Selection rectangle in the guest viewport; the render layer adds the webview offset to get window coordinates */
   rect: { left: number; top: number; width: number; height: number }
 }
 
-/** 主进程 → 渲染层：插件标注卡片上的按钮被点了 */
+/** Main process → render layer: a button on a plugin annotation card was clicked */
 export interface PageMarkActionPayload {
   wcId: number
   owner: string
@@ -151,20 +163,20 @@ export interface PageMarkActionPayload {
   actionId: string
 }
 
-/** 一段被选中的文字 + 它落在页面文本里的位置 */
+/** One selected text + its position in the page text */
 export interface WebSelection {
   text: string
   term: string
   occurrence: number
-  /** 页面文字流里的绝对区间（左闭右开）；旧页面脚本可能没有 */
+  /** Absolute range in the page text stream (half-open); may be absent in old page scripts */
   start?: number
   end?: number
-  /** 选区的视口矩形（guest 坐标系，渲染层加上 webview 元素偏移才是窗口坐标） */
+  /** Selection viewport rectangle (guest coordinate system; render layer adds the webview element offset for window coordinates) */
   rect: { left: number; top: number; width: number; height: number }
 }
 
 
-/** 把摊平文本里的 offset 区间还原成 DOM Range */
+/** Restore an offset range in the flattened text back into a DOM Range */
 const RANGE_UTIL = `
   const unyraRange = (nodes, span) => {
     const pick = (offset) => {
@@ -186,7 +198,7 @@ const RANGE_UTIL = `
   };
 `
 
-/** 按 term + occurrence 定位一段文字；occurrence 越界时退回最后一次出现 */
+/** Locate a text segment by term + occurrence; fall back to the last occurrence when occurrence is out of bounds */
 const LOCATE_UTIL = `
   const unyraLocate = (full, term, occurrence) => {
     const hits = unyraFindAll(full, term);
@@ -197,10 +209,12 @@ const LOCATE_UTIL = `
 `
 
 /**
- * 取当前选区。返回脚本是**表达式**：执行结果 `WebSelection | null`。
+ * Get the current selection. The returned script is an **expression**: its result is
+ * `WebSelection | null`.
  *
- * 只取「词条 + 第几次出现 + 矩形」，与文档页的选择口径一致（文本压成单行、去首尾空白）；
- * 不做 markdown 源码映射——网页没有源文可映射。
+ * Takes only "term + occurrence + rectangle", matching the document page selection convention
+ * (text flattened to one line, trimmed); no markdown source mapping — the web page has no
+ * source to map against.
  */
 export function buildSelectionScript(): string {
   return [
@@ -238,17 +252,22 @@ export function buildSelectionScript(): string {
   ].join('\n')
 }
 
-/** 划词菜单的文案（与文档页三项同名） */
+/** Selection menu labels: understand / note / marker, the three items */
 export interface SelectionMenuLabels {
-  understand: string
-  note: string
   mark: string
+  /** Label when the selection already has a marker */
+  markMarked?: string
+  /** Understand: marker + AI gloss */
+  understand?: string
+  /** Note: marker + open gloss management */
+  note?: string
 }
 
 /**
- * 悬停卡片末尾的小图标按钮。
- * 和划词菜单一样必须内联：这段代码住在别人的页面里，拿不到 React 图标，也不该加载外链。
- * 图只画形，动作名只进 title / aria-label，卡片里不再出现文字按钮。
+ * Small icon buttons at the end of the hover card.
+ * Like the selection menu, they must be inline: this code lives in someone else's page, with no
+ * React icons available, and no external assets should be loaded. The icon draws the shape
+ * only; the action name goes into title / aria-label, and no text button appears in the card.
  */
 const MARK_HUD_ICONS: Record<string, string> = {
   edit: '<svg width="13" height="13" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.3 2.9l2.2 2.2L6 13.6l-3 .8.8-3z"/><path d="M10.9 4.3l2.2 2.2"/></svg>',
@@ -263,21 +282,27 @@ const MARK_HUD_ICONS: Record<string, string> = {
 }
 
 /**
- * 注入脚本：把这一批标注**直接画进网页 DOM**——在命中文字的文本节点上包一层
- * `span[data-unyra-mark]`，颜色 / 下划线都是这层 span 自己的样式。
+ * Injection script: paint this batch of annotations **directly into the web DOM** — wrap a
+ * `span[data-unyra-mark]` around the text nodes of hit text; color / underline are that span's
+ * own styles.
  *
- * 为什么不再用「fixed 覆盖层」：覆盖层是按**当时**的 getClientRects 画的一堆绝对定位色块，
- * 页面一滚动色块就留在原地不动（用户看到的「像贴上去的、滚动不同步」就是它）。
- * 包 span 是让标注跟着文字本身走——文字去哪，底色就去哪，滚动、重排、缩放全都自动同步。
- * 文档页本来就是这套做法（见 lib/annotation/dom），网页这边现在与它对齐。
+ * Why no "fixed overlay" anymore: the overlay painted a pile of absolutely positioned blocks by
+ * the getClientRects at **that moment**; once the page scrolls, blocks stay put (what users
+ * saw as "stuck on, not synced with scrolling"). Wrapping spans lets the annotation follow the
+ * text itself — wherever the text goes, the background goes too; scrolling, reflow, and zoom
+ * all stay in sync automatically.
+ * The document page already uses this approach (see lib/annotation/dom); the web side now aligns
+ * with it.
  *
- * 三种长相：
- * - 标记（note + 空 body）：马克笔底色；
- * - 注解（note + 有 body）：同底色，悬停出卡片看内容；
- * - 了解（understand）：淡底 + 2px 虚线（只给一条细线时几乎看不见，用户反馈过）。
+ * Three appearances:
+ * - Marker (note + empty body): highlighter background;
+ * - Note (note + body): same background; hover shows the card with the content;
+ * - Understand: light background + 2px dashed line (a single thin line is nearly invisible;
+ *   users have reported this).
  *
- * 重复调用幂等：开画之前先把自己上一轮包的 span 全部拆回纯文字（并合并相邻文本节点），
- * 再按最新一批标注重包，所以不会叠层、偏移也不会漂。
+ * Repeated calls are idempotent: before drawing, first unwrap every span this own layer wrapped
+ * last round (and merge adjacent text nodes), then rewrap the latest batch, so no layers stack
+ * and offsets don't drift.
  */
 export function buildPaintScript(
   annots: WebAnnotSpec[],
@@ -321,15 +346,16 @@ export function buildPaintScript(
     '  const OWN_SEL = "span[data-unyra-mark][data-unyra-owner=\\"" + OWNER + "\\"]";',
     '',
     /*
-     * 每一层（内置 / 每个插件）各占一个清理名额：重画前只拆自己上一轮包的那层 span，
-     * 别人的原封不动——否则内置标注与插件标注会互相擦除，谁后画谁赢。
+     * Each layer (built-in / each plugin) gets one cleanup slot: before repainting, only unwrap
+     * the span layer this own layer wrapped last round, leaving others untouched — otherwise
+     * built-in and plugin annotations erase each other, and whoever draws last wins.
      */
     '  const offs = (window.__unyraMarksOff && typeof window.__unyraMarksOff === "object") ? window.__unyraMarksOff : {};',
     '  window.__unyraMarksOff = offs;',
     '  if (typeof offs[OWNER] === "function") { try { offs[OWNER](); } catch (e) {} }',
     '  delete offs[OWNER];',
     '',
-    /** 拆掉自己上一轮包的 span：把子节点搬回父级、删掉壳、合并相邻文本 */
+    /** Unwrap the spans this own layer wrapped last round: move child nodes back to the parent, delete the shell, merge adjacent text */
     '  const unwrapOwn = () => {',
     '    const spans = Array.prototype.slice.call(document.querySelectorAll(OWN_SEL));',
     '    for (const sp of spans) {',
@@ -352,9 +378,11 @@ export function buildPaintScript(
     '  const kindOf = (a) => (a.kind === "understand" ? "understand" : (a.body && a.body.trim()) ? "note" : "mark");',
     '',
     /*
-     * 说明卡片：悬停时才出现，移开 320ms 收起（鼠标从字上挪到卡片里不算离开）。
-     * 卡片是 fixed 的，但每次显示都按 span 的**实时**位置摆，所以不存在「滚动后留在原地」。
-     * 卡片本身可停留、按钮可点；配色由宿主把当前主题算好送进来。
+     * Note card: appears only on hover, collapses 320ms after moving away (moving the mouse from
+     * the text into the card doesn't count as leaving). The card is fixed, but it is repositioned
+     * at the span's **live** position each time it shows, so there's no "left behind after
+     * scrolling". The card itself can be hovered and buttons clicked; colors are resolved by the
+     * host and sent in.
      */
     '  const hud = document.createElement("div");',
     '  hud.setAttribute("data-unyra-card", "hover");',
@@ -497,9 +525,10 @@ export function buildPaintScript(
     '  hud.addEventListener("mouseenter", cancelHide);',
     '  hud.addEventListener("mouseleave", scheduleHide);',
     '',
-    /* 不该往里插 span 的容器：输入框、脚本样式、可编辑区（改了会坏页面自己的状态）。
-       已经包过的 span 只跳过**自己这一层**：内置与插件可能标同一处，允许嵌套，
-       否则后画的那层会因为上一层挡住了文本而画不出来。 */
+    /* Containers where spans must not be inserted: inputs, scripts, styles, editable areas
+       (changing them breaks the page's own state). Already-wrapped spans skip only **this own
+       layer**: built-in and plugins may mark the same spot, nesting is allowed; otherwise the
+       later layer couldn't draw because the previous layer blocks the text. */
     '  const SKIP = "input,textarea,select,script,style,noscript,option,[contenteditable=\\"true\\"]," + OWN_SEL;',
     '  const canWrap = (node) => {',
     '    const p = node.parentElement;',
@@ -508,10 +537,10 @@ export function buildPaintScript(
     '  };',
     '',
     '  const decoOf = (k) => (k === "understand"',
-    '    ? "background:rgba(" + tone[k] + ",0.18);border-bottom:2px dashed rgba(" + tone[k] + ",0.95)"',
-    '    : "background:rgba(" + tone[k] + ",0.30);border-bottom:2px solid rgba(" + tone[k] + ",0.85)");',
+    '    ? "background:rgba(" + tone[k] + ",0.12)"',
+    '    : "background:rgba(" + tone[k] + ",0.20)");',
     '',
-    /* 把 [start,end) 按文本节点一段段包起来（跨段、跨元素都能标全） */
+    /* Wrap [start,end) piece by piece across text nodes (whole range covered even across paragraphs/elements) */
     '  const wrapOne = (a, k) => {',
     '    let made = 0;',
     '    for (let guard = 0; guard < 400; guard++) {',
@@ -574,7 +603,7 @@ export function buildPaintScript(
   ].join('\n')
 }
 
-/** 跳到某条标注并闪一下（单词本 / 注解列表点条目时用） */
+/** Jump to one annotation and flash it (used when clicking an entry in the word book / note list) */
 export function buildRevealScript(annot: WebAnnotSpec): string {
   return [
     '(() => {',
@@ -597,8 +626,9 @@ export function buildRevealScript(annot: WebAnnotSpec): string {
     '  const r = unyraRange(nodes, span);',
     '  if (!r) return false;',
     /*
-     * 标了的话优先闪那几层 span[data-unyra-mark] 本身：它跟着文字走，滚动/重排都不会错位。
-     * 没标（例如刚划完还没重画）才退回一块临时色块。
+     * If marked, prefer flashing the span[data-unyra-mark] layers themselves: they follow the
+     * text and never misalign on scroll/reflow. If unmarked (e.g. just selected, not repainted
+     * yet), fall back to a temporary color block.
      */
     '  const hit = Array.prototype.slice.call(document.querySelectorAll("span[data-unyra-mark]")).filter((el) => {',
     '    try { return r.intersectsNode(el); } catch (e) { return false; }',
@@ -638,8 +668,9 @@ export function buildRevealScript(annot: WebAnnotSpec): string {
 }
 
 /**
- * 把外来数据整理成 `WebAnnotRecord[]`：网页卡的标注可能来自磁盘或分享来的拓扑图，一律当不可信输入。
- * 与文档页同口径——`kind` 缺省视为 understand；空 term 丢弃。
+ * Turn incoming data into `WebAnnotRecord[]`: web-card annotations may come from disk or a
+ * shared topology graph, and are all treated as untrusted input.
+ * Same convention as the document page — `kind` defaults to understand; an empty term is dropped.
  */
 export function sanitizeWebAnnots(raw: unknown): WebAnnotRecord[] | undefined {
   if (!Array.isArray(raw)) return undefined
@@ -670,7 +701,7 @@ export function sanitizeWebAnnots(raw: unknown): WebAnnotRecord[] | undefined {
   return out.length ? out : undefined
 }
 
-/** 只收连续的、坐标合法的网页锚点；旧数据没有 anchor 就继续用 occurrence */
+/** Keep only contiguous, coordinate-valid web anchors; old data without an anchor keeps using occurrence */
 function sanitizeWebAnchor(raw: unknown, term: string): WebTextAnchor | undefined {
   if (!raw || typeof raw !== 'object') return undefined
   const a = raw as Record<string, unknown>

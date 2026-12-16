@@ -1,13 +1,13 @@
 /** @vitest-environment happy-dom */
 /**
- * 网页页内标注（shared/webMarks）——与文档页同一套口径的网页版实现。
+ * In-page web marks (shared/webMarks) — the web counterpart using the same rules as the document page.
  *
- * 验的是三件事：选区怎么变成「词条 + 第几次出现」、Annotation 怎么画到网页上、
- * 以及「标记」在数据上就只是 `kind:'note'` 且 `body` 为空（文档页 NodeNote 的 runAction 同一条规则）。
+ * Three things are checked: how a selection becomes "term + occurrence number", how the annotation is painted onto the web page,
+ * and that a "mark" in data is just kind:'note' with an empty body (same rule as the document page's NodeNote runAction).
  *
- * 这两段脚本是注入 guest 页面执行的字符串，所以这里真在 happy-dom 里跑一遍；
- * happy-dom 的 Range 拿不到真实布局，rect 全是 0——直接替换 getClientRects，
- * 让「画」这一步有非零矩形可画。
+ * These two scripts are strings injected into the guest page, so they are actually run here in happy-dom;
+ * happy-dom's Range has no real layout, so rects are all 0 — getClientRects is replaced directly,
+ * so the paint step has non-zero rects to draw on.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
@@ -65,7 +65,7 @@ function selectionOf(needle: string, nth: number) {
   } | null
 }
 
-/** 与文档页同一条规则：body 为空就是标记 */
+/** Same rule as the document page: an empty body means a mark */
 const mark = (term: string, occurrence = 0): WebAnnotSpec => ({ term, body: '', kind: 'note', occurrence })
 
 function paint(annots: WebAnnotSpec[]) {
@@ -73,7 +73,7 @@ function paint(annots: WebAnnotSpec[]) {
   return document.getElementById('p')
 }
 
-/** 画出来的标注包在哪：`span[data-unyra-mark]`（直接改 DOM，不再是覆盖层色块） */
+/** Where painted marks are wrapped: span[data-unyra-mark] (DOM is mutated directly, no overlay color block) */
 const marks = (kind?: string): HTMLElement[] =>
   Array.from(document.querySelectorAll<HTMLElement>(kind ? `span[data-unyra-mark="${kind}"]` : 'span[data-unyra-mark]'))
 
@@ -98,7 +98,7 @@ describe('画标注：直接包进网页 DOM', () => {
     expect(got.length).toBeGreaterThan(0)
     expect(got[0].textContent).toBe('这里有一句要记的话。')
     expect(got[0].style.background).toContain('rgba')
-    // 不再是「一层 fixed 色块」那种贴上去的画法
+    // No longer the pasted-on "fixed overlay color block" approach
     expect(document.getElementById('unyra-marks-layer')).toBeNull()
   })
 
@@ -140,7 +140,7 @@ describe('画标注：直接包进网页 DOM', () => {
     const box = marks('understand')[0]
     expect(box.style.borderBottom).toContain('dashed')
     expect(box.style.borderBottom).toContain('2px')
-    // 有淡底色，但比「标记」的实底淡（0.18 对 0.30）
+    // Has a light background, but lighter than a mark's solid fill (0.18 vs 0.30)
     expect(box.style.background).toContain('0.18')
   })
 
@@ -149,7 +149,7 @@ describe('画标注：直接包进网页 DOM', () => {
     paint([mark('这里有一句要记的话。')])
     expect(marks('mark')).toHaveLength(1)
     expect(document.querySelectorAll('span[data-unyra-mark] span[data-unyra-mark]')).toHaveLength(0)
-    // 文本一个字都没少
+    // Text is intact, not a character short
     expect(document.getElementById('p')!.textContent).toBe(TEXT)
   })
 
@@ -246,14 +246,14 @@ describe('悬停出卡片（不用点）', () => {
     enter(marks('note')[0])
     expect(hud.style.opacity).toBe('1')
     expect(hud.textContent).toContain('这条要复习')
-    // 标题行已经去掉：卡片里只剩正文，不再先来一行「注解」
+    // Title row removed: the card shows only the body, no leading "note" row
     expect(hud.textContent).toBe('这条要复习')
-    // 与文档页同一套提示：气泡带指向标记的小三角，贴在文字上方（顶部放不下才翻下去）
+    // Same tooltip as the document page: the bubble has a small arrow pointing at the mark, placed above the text (flips below only if it doesn't fit on top)
     expect(hud.querySelector('[aria-hidden="true"]')).not.toBeNull()
     expect(['top', 'bottom']).toContain(hud.getAttribute('data-side'))
 
     leave(marks('note')[0])
-    expect(hud.style.opacity).toBe('1') // 有 320ms 宽限，不闪断
+    expect(hud.style.opacity).toBe('1') // 320ms grace period, no flicker
     vi.advanceTimersByTime(200)
     expect(hud.style.opacity).toBe('1')
     vi.advanceTimersByTime(200)
@@ -290,7 +290,7 @@ describe('悬停出卡片（不用点）', () => {
     const hud = document.querySelector('[data-unyra-card="hover"]') as HTMLElement
     enter(marks('note')[0])
     const btn = hud.querySelector('button')!
-    // 文字按钮已换成 SVG 图标：没有文字，动作名只留在无障碍属性里
+    // Text button replaced with an SVG icon: no text, the action name lives only in the accessibility attribute
     expect(btn.textContent?.trim()).toBe('')
     expect(btn.querySelector('svg')).not.toBeNull()
     expect(btn.getAttribute('aria-label')).toBe('修改')
@@ -314,7 +314,7 @@ describe('悬停出卡片（不用点）', () => {
     const btn = hud.querySelector('button')!
     expect(btn.querySelector('svg')).not.toBeNull()
     expect(btn.textContent).toContain('2 条追问')
-    // 带文案时按钮宽度放开，不再固定 19px
+    // When there is text, the button width opens up; no longer fixed at 19px
     expect(btn.style.width).toBe('auto')
     btn.click()
     expect(action).toHaveBeenCalledWith('builtin', '这里有一句要记的话。#0', 'followup')
@@ -337,7 +337,7 @@ describe('悬停出卡片（不用点）', () => {
 })
 
 describe('划词菜单（选中就浮在选区上方）', () => {
-  const labels = { understand: '了解', note: '注解', mark: '标记' }
+  const labels = { mark: '标记' }
 
   function runWatcher(picked: string[] = []) {
     const w = window as unknown as Record<string, unknown>
@@ -349,9 +349,8 @@ describe('划词菜单（选中就浮在选区上方）', () => {
 
   const menu = (): HTMLElement | null => document.getElementById('unyra-sel-menu')
 
-  it('划完一段短词条：三项横排在同一张卡里，每项带 SVG 图标', async () => {
+  it('划完一段短词条：只有「标记」一项，带 SVG 图标', async () => {
     runWatcher()
-    // 不带句读的短词条才有「了解」（与文档页 concept 规则一致，见 itemsOf）
     select('先读第一句', 0)
     document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, button: 0 }))
     await new Promise((r) => setTimeout(r, 10))
@@ -360,26 +359,26 @@ describe('划词菜单（选中就浮在选区上方）', () => {
     const buttons = Array.from(
       el!.querySelectorAll('[data-unyra-sel-actions] button'),
     )
-    expect(buttons.map((b) => b.textContent)).toEqual(['了解', '注解', '标记'])
+    expect(buttons.map((b) => b.textContent)).toEqual(['标记'])
     expect(buttons.every((b) => b.querySelector('svg'))).toBe(true)
-    // 卡片本身是竖排（预览在上、动作在下），动作行是横排
+    // The card itself is vertical (preview on top, actions below); the action row is horizontal
     expect(el!.style.flexDirection).toBe('column')
     expect((el!.querySelector('[data-unyra-sel-actions]') as HTMLElement).style.flexDirection).not.toBe('column')
-    // 摆在选区上方（rect.top = 20）
+    // Placed above the selection (rect.top = 20)
     expect(parseFloat(el!.style.top)).toBeLessThan(20)
   })
 
-  it('数字键 1~3 直接触发对应项（菜单开着时才拦）', async () => {
+  it('数字键 1 直接触发标记（菜单开着时才拦）', async () => {
     const picked = runWatcher()
     select('先读第一句', 0)
     document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, button: 0 }))
     await new Promise((r) => setTimeout(r, 10))
-    window.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, key: '3' }))
+    window.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, key: '1' }))
     expect(picked).toEqual(['selection:mark'])
     expect(menu()).toBeNull()
   })
 
-  it('整段长文本（带句读）：也给「了解」（上限 1000 字）', async () => {
+  it('整段长文本（带句读）：菜单同样只有标记，不再有「了解」', async () => {
     runWatcher()
     const whole = document.createRange()
     const node = document.getElementById('p')!.firstChild!
@@ -391,25 +390,9 @@ describe('划词菜单（选中就浮在选区上方）', () => {
     document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, button: 0 }))
     await new Promise((r) => setTimeout(r, 10))
     const texts = Array.from(menu()!.querySelectorAll('[data-unyra-sel-actions] button')).map((b) => b.textContent)
-    expect(texts).toContain('了解')
-    expect(texts.length).toBe(3)
-  })
-
-  it('超过 1000 字的整段：不给「了解」', async () => {
-    document.getElementById('p')!.textContent = '字'.repeat(1001)
-    runWatcher()
-    const whole = document.createRange()
-    const node = document.getElementById('p')!.firstChild!
-    whole.setStart(node, 0)
-    whole.setEnd(node, node.nodeValue!.length)
-    const sel = window.getSelection()!
-    sel.removeAllRanges()
-    sel.addRange(whole)
-    document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, button: 0 }))
-    await new Promise((r) => setTimeout(r, 10))
-    const texts = Array.from(menu()!.querySelectorAll('[data-unyra-sel-actions] button')).map((b) => b.textContent)
+    expect(texts).toEqual(['标记'])
     expect(texts).not.toContain('了解')
-    expect(texts.length).toBe(2)
+    expect(texts).not.toContain('注解')
   })
 
   it('点「标记」：选区缓存给主进程读，动作名走 __unyraMenuPick', async () => {
@@ -431,25 +414,14 @@ describe('划词菜单（选中就浮在选区上方）', () => {
     expect(menu()).toBeNull()
   })
 
-  it('点「注解」：就在菜单里写，回车把正文随选区一起回传', async () => {
-    const picked = runWatcher()
+  it('菜单里不再有「注解」入口（释义改在标记的悬停卡上写）', async () => {
+    runWatcher()
     select('这里有一句要记的话。', 0)
     document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, button: 0 }))
     await new Promise((r) => setTimeout(r, 10))
-    const noteBtn = Array.from(menu()!.querySelectorAll('button')).find(
-      (b) => (b.textContent ?? '') === '注解',
-    )!
-    noteBtn.click()
-    const ta = menu()!.querySelector('textarea') as HTMLTextAreaElement
-    expect(ta).not.toBeNull()
-    ta.value = '这一段要记下来'
-    ta.dispatchEvent(new Event('input', { bubbles: true }))
-    ta.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, key: 'Enter' }))
-    const cached = (window as unknown as Record<string, { body?: string; term: string }>).__unyraPickSel
-    expect(cached.term).toBe('这里有一句要记的话。')
-    expect(cached.body).toBe('这一段要记下来')
-    expect(picked).toEqual(['selection:note'])
-    expect(menu()).toBeNull()
+    const texts = Array.from(menu()!.querySelectorAll('button')).map((b) => b.textContent ?? '')
+    expect(texts.some((s) => s === '注解')).toBe(false)
+    expect(menu()!.querySelector('textarea')).toBeNull()
   })
 
   it('Esc 收起菜单', async () => {

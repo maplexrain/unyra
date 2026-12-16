@@ -47,7 +47,7 @@ describe('rexecute 工具：优化重试与局部正则替换执行', () => {
   it('execute 成功后，可通过 rexecute 正则替换部分代码并重新执行', async () => {
     const [executeTool, rexecuteTool] = createExecuteTools(makeDirectSandbox())
 
-    // 1. 初次执行
+    // 1. Initial execution
     const r1 = await executeTool.run(
       {
         description: '初次计算',
@@ -59,7 +59,7 @@ describe('rexecute 工具：优化重试与局部正则替换执行', () => {
     expect(r1.content).toContain('30')
     expect(executeTool.getLastBody?.()).toBe('((api) => { return 10 + 20 })()')
 
-    // 2. 使用 rexecute 正则替换 20 -> 50
+    // 2. rexecute regex-replaces 20 -> 50
     const r2 = await rexecuteTool.run(
       {
         description: '改为加50',
@@ -85,7 +85,7 @@ describe('rexecute 工具：优化重试与局部正则替换执行', () => {
       CTX,
     )
 
-    // 正则匹配 \\d+
+    // Regex matches \\d+
     const r2 = await rexecuteTool.run(
       {
         pattern: '\\d{3}',
@@ -110,7 +110,7 @@ describe('rexecute 工具：优化重试与局部正则替换执行', () => {
       CTX,
     )
 
-    // 大模型常直接传入包含未转义括号的代码片段
+    // Models often pass code snippets containing unescaped parentheses directly
     const r2 = await rexecuteTool.run(
       {
         pattern: 'api.add(3, 4)',
@@ -177,14 +177,14 @@ describe('rexecute 工具：优化重试与局部正则替换执行', () => {
     expect(res.ok).toBe(false)
     expect(res.content).toContain('rexecute 替换未生效')
     expect(res.content).toContain('non_existent_token')
-    // 原代码仍然完好
+    // The original code stays intact
     expect(executeTool.getLastBody?.()).toBe('((api) => 42)()')
   })
 
   it('链式连续纠错：直到执行成功为止（核心体验目标）', async () => {
     const [executeTool, rexecuteTool] = createExecuteTools(makeDirectSandbox())
 
-    // 第 1 步：execute 执行一段有未定义变量错误的代码
+    // Step 1: execute runs code with an undefined-variable error
     const r1 = await executeTool.run(
       {
         description: '初次编写有两处错误的代码',
@@ -196,7 +196,7 @@ describe('rexecute 工具：优化重试与局部正则替换执行', () => {
     expect(r1.content).toContain('执行失败')
     expect(r1.content).toContain('rexecute')
 
-    // 第 2 步：第 1 次 rexecute，只修好了 wrongVar1，但 wrongVar2 仍有错
+    // Step 2: first rexecute fixes only wrongVar1, wrongVar2 still errors
     const r2 = await rexecuteTool.run(
       {
         description: '修复第一个变量',
@@ -207,11 +207,11 @@ describe('rexecute 工具：优化重试与局部正则替换执行', () => {
     )
     expect(r2.ok).toBe(false)
     expect(r2.content).toContain('wrongVar2 is not defined')
-    // 关键断言：此时的 lastBody 已经成功更新为包含了 10 的代码！
+    // Key assertion: lastBody has now been updated to the code containing 10
     expect(executeTool.getLastBody?.()).toContain('const a = 10')
     expect(executeTool.getLastBody?.()).toContain('wrongVar2')
 
-    // 第 3 步：第 2 次 rexecute，接着修复 wrongVar2
+    // Step 3: second rexecute then fixes wrongVar2
     const r3 = await rexecuteTool.run(
       {
         description: '修复第二个变量',

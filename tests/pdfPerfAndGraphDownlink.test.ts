@@ -9,13 +9,13 @@ describe('PDF阅读页面性能模式与虚拟滚动规则', () => {
     const totalPages = 100
     const currentPage = 50
 
-    // 判定函数逻辑与 PdfDocView.tsx 保持完全一致
+    // The predicate logic matches PdfDocView.tsx exactly
     const shouldRenderPage = (p: number, mode: 'scroll' | 'flip') => {
       if (mode === 'flip') return p === currentPage
       return p >= currentPage - VIRTUAL_OVERSCAN && p <= currentPage + VIRTUAL_OVERSCAN
     }
 
-    // 滚动模式下：当前页 50，overscan 2 => 仅 48, 49, 50, 51, 52 渲染
+    // Scroll mode: current page 50, overscan 2 => only 48, 49, 50, 51, 52 render
     expect(shouldRenderPage(50, 'scroll')).toBe(true)
     expect(shouldRenderPage(48, 'scroll')).toBe(true)
     expect(shouldRenderPage(52, 'scroll')).toBe(true)
@@ -24,7 +24,7 @@ describe('PDF阅读页面性能模式与虚拟滚动规则', () => {
     expect(shouldRenderPage(1, 'scroll')).toBe(false)
     expect(shouldRenderPage(totalPages, 'scroll')).toBe(false)
 
-    // 翻页模式下：仅当前页 50 真实挂载
+    // Flip mode: only the current page 50 mounts for real
     expect(shouldRenderPage(50, 'flip')).toBe(true)
     expect(shouldRenderPage(49, 'flip')).toBe(false)
     expect(shouldRenderPage(51, 'flip')).toBe(false)
@@ -32,15 +32,15 @@ describe('PDF阅读页面性能模式与虚拟滚动规则', () => {
 
   it('视图模式持久化与默认值规则', () => {
     localStorage.removeItem('moji:pdf:viewMode')
-    // 默认回退为 scroll 连续滚动
+    // Falls back to continuous scroll by default
     const initialMode = localStorage.getItem('moji:pdf:viewMode') || 'scroll'
     expect(initialMode).toBe('scroll')
 
-    // 切换到 flip
+    // Switch to flip
     localStorage.setItem('moji:pdf:viewMode', 'flip')
     expect(localStorage.getItem('moji:pdf:viewMode')).toBe('flip')
 
-    // 切换回 scroll
+    // Switch back to scroll
     localStorage.setItem('moji:pdf:viewMode', 'scroll')
     expect(localStorage.getItem('moji:pdf:viewMode')).toBe('scroll')
   })
@@ -85,7 +85,7 @@ describe('文档区固定 Tab（Pinned Tab）规则', () => {
     const tabs = [tabA, tabB, tabOutline, tabC]
     const reordered = reorderTabs(tabs, [tabC.id, tabA.id, tabOutline.id, tabB.id])
 
-    // 固定 tab（tabOutline, tabB）排在左侧固定区，其余非固定（tabC, tabA）在后按新顺序排
+    // Pinned tabs (tabOutline, tabB) go to the left pinned area; the rest unpinned (tabC, tabA) follow in the new order
     const pinnedIds = reordered.filter(isTabPinned).map((t) => t.id)
     const unpinnedIds = reordered.filter((t) => !isTabPinned(t)).map((t) => t.id)
 
@@ -100,7 +100,7 @@ describe('文档区固定 Tab（Pinned Tab）规则', () => {
     const pinnedDoc = { ...makeTab({ kind: 'teach', nodeId: 'nPinned' }, 2), pinned: true }
     const normalDoc = makeTab({ kind: 'teach', nodeId: 'nNormal' }, 3)
 
-    // 模拟旧存档：结构在前、智能体在后，且顺序不在拖动 ids 里纠正
+    // Simulate a legacy save: outline first, agent after, and the order is not corrected in the dragged ids
     const reordered = reorderTabs(
       [pinnedDoc, outline, normalDoc, team],
       [pinnedDoc.id, outline.id, normalDoc.id, team.id],
@@ -120,17 +120,17 @@ describe('文档区固定 Tab（Pinned Tab）规则', () => {
 
     const tabs = [tabPinned, tab1, tab2]
 
-    // 1. 关闭其他：在 tab1 上执行 others，不关闭固定 tab
+    // 1. Close others: run others on tab1; pinned tabs are not closed
     const rOthers = closeTabs(tabs, tab1.id, 'others', tab1.id)
     expect(rOthers.tabs.map((t) => t.id)).toContain(tabPinned.id)
     expect(rOthers.tabs.map((t) => t.id)).toContain(tab1.id)
     expect(rOthers.tabs.map((t) => t.id)).not.toContain(tab2.id)
 
-    // 2. 全部关闭：执行 all，保留所有固定 tab
+    // 2. Close all: run all; keep all pinned tabs
     const rAll = closeTabs(tabs, tab1.id, 'all', tab1.id)
     expect(rAll.tabs.map((t) => t.id)).toEqual([tabPinned.id])
 
-    // 3. 自身关闭：直接关闭固定 tab 能够成功关闭
+    // 3. Close self: closing a pinned tab directly succeeds
     const rSelf = closeTabs(tabs, tabPinned.id, 'self', tabPinned.id)
     expect(rSelf.tabs.map((t) => t.id)).not.toContain(tabPinned.id)
   })
@@ -142,19 +142,19 @@ describe('PDF 翻页模式前后页预热防闪屏', () => {
     const currentPage = 5
     const PRELOAD_RANGE = 2
 
-    // 翻页模式下的预渲染挂载判断
+    // Pre-render mount check in flip mode
     const isMountedInFlip = (page: number) => {
       return page >= Math.max(1, currentPage - PRELOAD_RANGE) &&
              page <= Math.min(totalPages, currentPage + PRELOAD_RANGE)
     }
 
-    // 5 前后 2 页 (3, 4, 5, 6, 7) 挂载后台 Canvas
+    // 2 pages around 5 (3, 4, 5, 6, 7) mount a background Canvas
     expect(isMountedInFlip(3)).toBe(true)
     expect(isMountedInFlip(4)).toBe(true)
     expect(isMountedInFlip(5)).toBe(true)
     expect(isMountedInFlip(6)).toBe(true)
     expect(isMountedInFlip(7)).toBe(true)
-    // 远端页面不挂载
+    // Far pages do not mount
     expect(isMountedInFlip(1)).toBe(false)
     expect(isMountedInFlip(2)).toBe(false)
     expect(isMountedInFlip(8)).toBe(false)
@@ -175,7 +175,7 @@ describe('节点宇宙平滑缩放与防抖机制', () => {
 
     expect(zoomIn).toBeGreaterThan(1)
     expect(zoomOut).toBeLessThan(1)
-    // 互易律：同等幅度放大后再缩小，完全回到原比例
+    // Reciprocity: zoom in by the same amount then zoom out, fully back to the original ratio
     expect(zoomIn * zoomOut).toBeCloseTo(1, 6)
   })
 
@@ -186,7 +186,7 @@ describe('节点宇宙平滑缩放与防抖机制', () => {
     }
 
     const normal = calcFactor(120)
-    const extreme = calcFactor(5000) // 触控板甩动手势
+    const extreme = calcFactor(5000) // Trackpad flick gesture
     expect(extreme).toBe(normal)
   })
 
@@ -199,11 +199,11 @@ describe('节点宇宙平滑缩放与防抖机制', () => {
       }
     }
 
-    // 1. 单纯原地点击（未拖拽）：保留时间戳供双击适应画布判断
+    // 1. Plain click in place (no drag): keep the timestamp for the double-click fit-to-canvas check
     onPointerUp(100, 100, 101, 101)
     expect(lastMiddleDown).toBe(1000)
 
-    // 2. 拖映画布（移动了 20px）：立即重置，防止后续点击误触发适应画布
+    // 2. Dragging the canvas (moved 20px): reset immediately, so a later click does not falsely trigger fit-to-canvas
     onPointerUp(100, 100, 120, 100)
     expect(lastMiddleDown).toBe(0)
   })
@@ -223,18 +223,18 @@ describe('空教学文档占位与手动写教学文档功能', () => {
       }
     };
 
-    // 初始状态为预览，且内容为空
+    // Initial state is preview, content empty
     expect(activeView).toBe('preview');
     expect(content).toBe('');
 
-    // 触发手动撰写
+    // Trigger manual write
     handleManualWrite();
 
-    // 验证状态成功切换为源码模式，且生成了规范的 Markdown 一级标题
+    // Verify the state switched to source mode and a proper Markdown h1 was generated
     expect(activeView).toBe('source');
     expect(content).toBe('# 测试知识点\n\n');
 
-    // 若内容已有文字，则不覆盖已有正文
+    // If content already has text, do not overwrite the existing body
     content = '# 已有正文';
     handleManualWrite();
     expect(content).toBe('# 已有正文');

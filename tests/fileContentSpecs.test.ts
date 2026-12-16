@@ -1,5 +1,6 @@
 /**
- * 文件内容生成说明库：清单 / 详情分层、空壳判定、API 注册。
+ * File content generation spec library: list/detail layering, empty-shell detection, and
+ * API registration.
  */
 import { describe, expect, it } from 'vitest'
 import { installFileSpec } from '../src/agent/sandbox/api/fileSpec'
@@ -32,20 +33,32 @@ function node(overrides: Record<string, unknown> = {}): NodeRecord<'file'> {
 describe('fileContentSpecs', () => {
   it('清单只给摘要，详情里才有 schema / guide / example / validator', () => {
     const list = listFileContentSpecs()
-    expect(list.map((s) => s.id)).toEqual(expect.arrayContaining(['exam', 'superdoc', 'classroom', 'markdown']))
+    expect(list.map((s) => s.id)).toEqual(['superdoc', 'classroom', 'exam'])
     expect(list.find((s) => s.id === 'exam')).not.toHaveProperty('schema')
     const exam = getFileContentSpec('exam')
     expect(exam?.schema).toContain('<question')
     expect(exam?.schema).toContain('<answer>')
-    expect(exam?.guide).toContain('attempts')
+    expect(exam?.guide).toContain('作答记录')
     expect(exam?.validator).toContain('题目数')
     expect(exam?.example).toContain('<exam')
   })
 
-  it('试卷按扩展名也能识别，不依赖 data.viewer', () => {
+  it('说明库只登记超级文档 / 课堂 / 试卷；普通文本与普通 html 不再有说明', () => {
+    for (const gone of ['markdown', 'txt', 'tex', 'word', 'html']) {
+      expect(getFileContentSpec(gone)).toBeNull()
+    }
+    expect(getFileContentSpec('superdoc')?.extensions).toEqual(['.sdoc.html'])
+  })
+
+  it('试卷 / 课堂按扩展名识别，超级文档只认 .sdoc.html，普通 .html 不登记', () => {
     expect(fileContentSpecIdOfNode(node({ url: '@files/小测.exam.xml' }))).toBe('exam')
     expect(fileContentSpecIdOfNode(node({ url: '@files/课件.lesson.xml' }))).toBe('classroom')
-    expect(fileContentSpecIdOfNode(node({ url: '@files/笔记.md' }))).toBe('markdown')
+    expect(fileContentSpecIdOfNode(node({ url: '@files/实验.sdoc.html' }))).toBe('superdoc')
+    expect(fileContentSpecIdOfNode(node({ url: '@files/笔记.md' }))).toBeNull()
+    expect(fileContentSpecIdOfNode(node({ url: '@files/说明.txt' }))).toBeNull()
+    expect(fileContentSpecIdOfNode(node({ url: '@files/网页.html' }))).toBeNull()
+    // viewer stays authoritative: old .html superdocs are recognized by viewer / marks and must not break on a suffix change
+    expect(fileContentSpecIdOfNode(node({ viewer: 'superdoc', url: '@files/老实验.html' }))).toBe('superdoc')
   })
 
   it('空卷（有骨架、没题）算空；有题就不算', () => {
@@ -92,7 +105,7 @@ describe('fileSpec API 分层', () => {
     expect(typeof (api as Record<string, { list: Function; get: Function; validate: Function }>).fileSpec.get).toBe('function')
     expect(typeof (api as Record<string, { list: Function; get: Function; validate: Function }>).fileSpec.validate).toBe('function')
     const listed = await (api as { fileSpec: { list: () => Promise<{ specs: unknown[] }> } }).fileSpec.list()
-    expect(listed.specs.length).toBeGreaterThan(3)
+    expect(listed.specs.length).toBe(3)
     const got = await (
       api as { fileSpec: { get: (x: { id: string }) => Promise<{ spec: { id: string } }> } }
     ).fileSpec.get({ id: 'exam' })

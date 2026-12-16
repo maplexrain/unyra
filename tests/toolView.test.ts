@@ -1,8 +1,10 @@
 /**
- * 工具气泡（execute）那点显示逻辑的单元用例。
+ * Unit cases for the tool bubble (execute) display logic.
  *
- * 钉三件事：流式参数里也抠得出正文、平铺的代码掰得开、结果里的"旁白"被摘成注释。
- * 这三条都是纯字符串变换，出了错界面上看着"差不多"，只有用例能钉住。
+ * Three things are pinned: body text can be extracted from streaming args, flat code
+ * can be split apart, and the "asides" in results are stripped into comments.
+ * All three are pure string transforms; when wrong the UI looks "close enough", and only
+ * the cases pin them down.
  */
 import { describe, expect, it } from 'vitest'
 

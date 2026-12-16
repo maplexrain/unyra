@@ -1,35 +1,61 @@
 /**
- * 内容渲染显示层的**选区菜单控制器**：任何文件浏览页接上它，就同时拥有
- * 「选中文字 → 弹菜单 → 标记 / 注解 / 了解」这一整套交互。
+ * **Selection-menu controller for the content render layer**: any file browser page that wires it
+ * up gets the full interaction: 'select text → popup menu → mark' and 'hover a mark → read / write
+ * gloss / follow up'.
  *
- * 这一层只认两样东西，都不绑具体文件类型：
- * - `SurfaceSelection`（选区数据，见 lib/contentSurface）：由各页给一个 `read` 适配器产出
- *   （文档读 `docSelection`，PDF / 网页以后也可以给各自的读取器）；
- * - 注解存储适配器（`SurfaceAnnotationStore`）：文档页写节点、外部文件写节点或本地、
- *   PDF 写页内矩形——怎么存是适配器的事，菜单动作只有这一份实现。
+ * This layer knows only two things, neither bound to a concrete file kind:
+ * - `SurfaceSelection` (selection data, see lib/contentSurface): produced by a per-page `read`
+ *   adapter (docs use `docSelection`; PDF / web pages can supply their own readers later);
+ * - Annotation store adapter (`SurfaceAnnotationStore`): doc pages write a node, external files write
+ *   a node or local storage, PDF writes an in-page rect — storage is the adapter's business, the menu
+ *   actions have this single implementation.
  *
- * 因此页面不再各写一遍「了解要不要先 dismiss、标记怎么 toggle、注解命中哪一条」，
- * 只提供存储与「了解」的实现，其余全在这里。
+ * Since 2026-12 the selection menu has only 'mark': glosses (merged form of understand / note) hang
+ * on marks and are managed centrally by the hover card (list / add / edit / delete / switch primary
+ * gloss / follow-up); one mark may carry zero to many glosses.
  */
 import {
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   type ReactNode,
   type RefObject,
 } from 'react'
-import type { Annotation, AnnotationAnchor, AnnotationStyle } from '../../../learn/types'
+import type { Annotation, AnnotationAnchor, AnnotationStyle, Gloss } from '../../../learn/types'
 import type { SurfaceSelection } from '../../../lib/contentSurface'
 import { docSelection } from '../../../lib/contentSurface'
-import { canAnnotate } from '../../../lib/annotation'
-import { annotationDomKey } from '../../../learn/annotationModel'
+import {
+  canAnnotate,
+  refreshAnnotationPopup,
+  showAnnotationPopup,
+  type AnnotationActions,
+} from '../../../lib/annotation'
+import {
+  annotationAnchorKey,
+  annotationAnchorOf,
+  annotationDomKey,
+  createGloss,
+  findAnnotationById,
+  glossesOf,
+  guessGlossKind,
+  withGlobalMark,
+  withGloss,
+  withPrimaryGloss,
+  withFirstGloss,
+  withoutGlobalMark,
+  withoutGloss,
+} from '../../../learn/annotationModel'
+import { generateUnderstandGloss, type UnderstandTabContext } from '../../../learn/ai/understand'
 import { usePresence } from '../../../lib/presence'
 import { t } from '../../../i18n'
-import { useAnnotationLayer } from '../note/useAnnotationLayer'
 import { SelectionMenuPopup, type MenuAction } from '../note/selectionMenu'
+import UnderstandChatPanel from '../understand/UnderstandChatPanel'
+import type { GlossOpenMode } from '../../../lib/annotation'
+import { setGlossOpener } from '../note/glossOpener'
 
-/** 注解怎么落盘：由页面给的适配器决定（节点 store / 本地存储 / PDF 矩形） */
+/** How annotations are persisted: decided by the page-supplied adapter (node store / local storage / PDF rect) */
 export interface SurfaceAnnotationSave {
   term: string
   body: string
@@ -40,57 +66,45 @@ export interface SurfaceAnnotationSave {
 }
 
 export interface SurfaceAnnotationStore {
-  /** 这一份内容当前的注解（渲染与命中判断共用） */
+  /** Current annotations for this content (shared by render and hit detection) */
   annotations: Annotation[]
   save: (input: SurfaceAnnotationSave) => void
   remove: (id: string) => void
-  /** 「了解」结果落到同锚点；没有实现时，了解只由页面自己处理 */
-  saveUnderstand?: (term: string, anchor: AnnotationAnchor, body: string) => void
+  /** Whole-record replacement: gloss add/remove/edit, set primary gloss, toggle global mark all go through here (id unchanged) */
+  update: (annotation: Annotation) => void
+  /**
+   * Read-only entries: global marks opened from another document laid onto this body; they belong to
+   * the source node. They can only be viewed here — edits would not land on the source, so the panel
+   * hides the edit entry.
+   */
+  readonlyIds?: ReadonlySet<string>
 }
 
-/** 选区读取适配器：文档 / PDF / 网页各自实现，控制器不猜 DOM 结构 */
+/** Selection reader adapter: docs / PDF / web pages each implement it; the controller does not guess the DOM structure */
 export type SurfaceSelectionReader = (
   root: HTMLElement,
   range: Range,
   geometry: { caretX: number; caretY: number },
 ) => SurfaceSelection | null
 
-/**
- * 「了解」适配器。
- * - 返回字符串：控制器负责把它落到 `saveUnderstand` 并 toast（本地文件、后续 PDF 即用）；
- * - 返回 void：页面自己处理（节点文档页打开追问面板，注解由 Agent 写回）。
- */
-export type SurfaceUnderstandHandler = (
-  selection: SurfaceSelection,
-) => Promise<string | void> | string | void
-
 interface Opts {
-  /** 正文根：选区必须落在它里面才算 */
+  /** Body root: the selection must sit inside it to count */
   rootRef: RefObject<HTMLElement | null>
-  /** 这一份内容的源文（默认读取器拿它换区间） */
+  /** Source text of this content (the default reader uses it to map the range) */
   content: string
-  /** 渲染结果：它一变，正文 DOM 就换了，mouseup 监听跟着重挂 */
+  /** Render result: when it changes the body DOM changes, and the mouseup listener is reattached */
   html?: string
   store: SurfaceAnnotationStore
-  /** 选区读取器；缺省用文档读取器（docSelection） */
+  /** Selection reader; defaults to the doc reader (docSelection) */
   read?: SurfaceSelectionReader
-  /** 了解；缺省时菜单不显示「了解」项 */
-  understand?: SurfaceUnderstandHandler
-  /** 页面还在等 Agent 写完：了解项先禁用 */
-  pending?: boolean
+  /** Tab context needed for AI gloss; absent leaves the gloss panel manual-only */
+  aiContext?: (term: string, occurrence?: number) => UnderstandTabContext
   onToast?: (msg: string) => void
-  /** 词条还注解得了吗；缺省用 canAnnotate(root, term) */
+  /** Whether the term can still be annotated; defaults to canAnnotate(root, term) */
   validateTerm?: (term: string) => boolean
-  /** 正文注解浮层上的「追问」：节点文档页接到自己的追问面板 */
-  onFollowUp?: (id: string, term: string, anchor?: { x: number; y: number }) => void
 }
 
-const HIT_MESSAGE = '这里已有注解，请先修改或删除那条注解'
-
-function labelOf(text: string): string {
-  const flat = text.replace(/\s+/g, ' ').trim()
-  return flat.length > 24 ? `${flat.slice(0, 24)}…` : flat
-}
+const GLOSS_EMPTY_HINT = '已标记，鼠标移上去可以写释义'
 
 export function useSurfaceSelection({
   rootRef,
@@ -98,36 +112,37 @@ export function useSurfaceSelection({
   html,
   store,
   read,
-  understand,
-  pending = false,
+  aiContext,
   onToast,
   validateTerm,
-  onFollowUp,
 }: Opts) {
   const menuRef = useRef<HTMLDivElement | null>(null)
-  const noteRef = useRef<HTMLTextAreaElement | null>(null)
   const [menu, setMenu] = useState<SurfaceSelection | null>(null)
-  /** 了解请求在途：菜单项禁用，避免连点两次 */
-  const [understanding, setUnderstanding] = useState(false)
   const {
     setOpen: setMenuOpen,
     mounted: menuMounted,
     closing: menuClosing,
   } = usePresence()
-  const [noting, setNoting] = useState(false)
-  const [note, setNote] = useState('')
+  /** Follow-up panel: which gloss it is following up on */
+  const [chat, setChat] = useState<{
+    annoId: string
+    glossId: string
+    term: string
+    tab: UnderstandTabContext
+    anchor?: { x: number; y: number }
+  } | null>(null)
 
-  /** 适配器每轮都可能是新箭头函数：放 ref，避免 mouseup 监听反复重挂 */
+  /** The adapter may be a new arrow function each round: keep it in a ref to avoid reattaching the mouseup listener repeatedly */
   const storeRef = useRef(store)
   storeRef.current = store
   const readRef = useRef<SurfaceSelectionReader | null>(read ?? null)
   readRef.current = read ?? null
-  const understandRef = useRef<SurfaceUnderstandHandler | null>(understand ?? null)
-  understandRef.current = understand ?? null
   const validateRef = useRef(validateTerm ?? null)
   validateRef.current = validateTerm ?? null
   const toastRef = useRef(onToast)
   toastRef.current = onToast
+  const aiRef = useRef<((term: string, occurrence?: number) => UnderstandTabContext) | undefined>(aiContext)
+  aiRef.current = aiContext
 
   const toast = (msg: string) => toastRef.current?.(msg)
 
@@ -150,8 +165,6 @@ export function useSurfaceSelection({
   }
 
   const dismiss = () => {
-    setNote('')
-    setNoting(false)
     setMenuOpen(false)
     window.getSelection()?.removeAllRanges()
   }
@@ -159,15 +172,13 @@ export function useSurfaceSelection({
   const openMenu = (selection: SurfaceSelection) => {
     setMenu(selection)
     setMenuOpen(true)
-    setNote('')
-    setNoting(false)
   }
 
-  // 选中文字 → 弹出菜单。绑在 document 上：从正文里拖、在正文外松手都收得到。
+  // Select text → popup menu. Bound to document: dragging from the body and releasing outside it are both caught.
   useEffect(() => {
     const onUp = (e: MouseEvent) => {
       if (menuRef.current?.contains(e.target as Node)) return
-      // 右键有它自己的菜单（复制 / 粘贴 / 定位源码），两个同时弹会叠在一起
+      // Right-click has its own menu (copy / paste / locate source); the two would stack if both popped at once
       if (e.button !== 0) return
       window.setTimeout(() => {
         const root = rootRef.current
@@ -195,26 +206,23 @@ export function useSurfaceSelection({
     }
     document.addEventListener('mouseup', onUp)
     return () => document.removeEventListener('mouseup', onUp)
-    // content 与 html 同源（html 由它渲染而来）
+    // content and html share the same source (html is rendered from it)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [html, content])
 
-  // 点击别处 / 滚动 / Esc 收起
+  // Dismiss on outside click / scroll / Esc (the gloss panel and follow-up window manage their own closing)
   useEffect(() => {
     const onDown = (e: MouseEvent) => {
       if (menuRef.current?.contains(e.target as Node)) return
-      setNoting(false)
       setMenuOpen(false)
     }
     const onScroll = (e: Event) => {
-      // 菜单内部（输入框变长、tip 滚动）的滚动不算「视图动了」
+      // Scrolling inside the menu (tip scroll) does not count as 'the view moved'
       if (menuRef.current?.contains(e.target as Node)) return
-      setNoting(false)
       setMenuOpen(false)
     }
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return
-      setNoting(false)
       setMenuOpen(false)
     }
     document.addEventListener('mousedown', onDown)
@@ -227,7 +235,7 @@ export function useSurfaceSelection({
     }
   }, [setMenuOpen])
 
-  // 菜单贴着选区出现：横向从选区左沿起，纵向优先下沿外 8px，放不下再翻上去并夹进视口
+  // Menu appears next to the selection: horizontally from its left edge, vertically 8px below the bottom edge first, flipping up and clamping to the viewport if it does not fit
   useLayoutEffect(() => {
     const el = menuRef.current
     if (!el || !menu) return
@@ -241,15 +249,11 @@ export function useSurfaceSelection({
     top = Math.min(Math.max(8, top), Math.max(8, vh - menuH - 8))
     el.style.left = `${left}px`
     el.style.top = `${top}px`
-  }, [menu, noting, menuMounted])
+  }, [menu, menuMounted])
 
+  // Number keys trigger menu items: press the number matching the on-screen item
   useEffect(() => {
-    if (noting) noteRef.current?.focus({ preventScroll: true })
-  }, [noting])
-
-  // 数字键触发菜单项：按屏幕上的第几项就按几
-  useEffect(() => {
-    if (!menu || noting) return
+    if (!menu) return
     const onKey = (e: KeyboardEvent) => {
       if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return
       const el = e.target as HTMLElement | null
@@ -265,17 +269,8 @@ export function useSurfaceSelection({
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [menu, noting])
+  }, [menu])
 
-  const hitAnnotation = (selection: SurfaceSelection): Annotation | undefined => {
-    const ids = (selection.targets ?? []).map((target) => target.id)
-    return storeRef.current.annotations.find((a: Annotation) => ids.includes(annotationDomKey(a)))
-  }
-
-  /**
-   * 注解输入框保存：命中既有注解就改那一条，否则按精确 anchor 新建。
-   * 这也是 `useAnnotationLayer`（正文浮层上的「修改」）走的同一条路。
-   */
   const saveAnnotation = (
     term: string,
     body: string,
@@ -292,123 +287,250 @@ export function useSurfaceSelection({
       anchor: anchor ?? { type: 'term', term, occurrence: occurrence ?? 0 },
       existingId,
     })
-    if (body) {
-      toast(existingId ? t('已更新「{0}」的注解', term) : t('已为「{0}」添加注解', term))
-    } else {
-      toast(existingId ? t('已更新「{0}」的标记', term) : t('已为「{0}」添加标记', term))
-    }
   }
 
-  const saveInlineNote = (body: string): boolean => {
-    if (!menu) return false
-    if (cannot(menu.term ?? '')) return false
-    const hit = hitAnnotation(menu)
-    const picked = menu
-    dismiss()
-    saveAnnotation(
-      picked.term ?? '',
-      body.trim(),
-      undefined,
-      hit?.occurrence ?? picked.occurrence ?? 0,
-      picked.anchor ?? { type: 'term', term: picked.term ?? '', occurrence: picked.occurrence ?? 0 },
-      hit?.id,
-    )
+  const annotationOf = (id: string): Annotation | undefined => findAnnotationById(storeRef.current.annotations, id)
+
+  const openTip = (id: string, level: 1 | 2 = 1): boolean => {
+    const root = rootRef.current
+    const span = root?.querySelector<HTMLElement>(`.moji-anno[data-anno-id="${id}"]`)
+    if (!span) {
+      toast(t('这条标记不在当前视图里'))
+      return false
+    }
+    showAnnotationPopup(span, level)
     return true
   }
 
-  const runUnderstand = async (): Promise<void> => {
-    const picked = menu
-    const handler = understandRef.current
-    if (!picked || !handler) return
-    dismiss()
-    if (cannot(picked.term)) return
-    setUnderstanding(true)
+  /** Generate an AI gloss and set it as this spot's current gloss (shared by the secondary page's 'AI generate' and selection 'understand') */
+  const generateGlossById = async (id: string): Promise<void> => {
+    const anno = annotationOf(id)
+    if (!anno) return
+    const tab = aiRef.current?.(anno.term, anno.occurrence ?? 0)
+    if (!tab) {
+      toast(t('这里暂不能 AI 释义'))
+      return
+    }
     try {
-      const result = await handler(picked)
-      if (typeof result === 'string' && result.trim()) {
-        storeRef.current.saveUnderstand?.(picked.term, picked.anchor, result.trim())
-        toast(t('已了解「{0}」', labelOf(picked.text)))
-      }
+      const { body, kind } = await generateUnderstandGloss({
+        request: { term: anno.term, tab },
+        onWrite: () => {},
+      })
+      const latest = annotationOf(id)
+      if (!latest || !body.trim()) return
+      const gloss = createGloss({ body: body.trim(), kind, source: 'ai' })
+      const next = withGloss(latest, gloss)
+      storeRef.current.update(latest.global === true ? next : withPrimaryGloss(next, gloss.id))
     } catch (err) {
-      toast(err instanceof Error ? err.message : t('了解失败，请重试'))
-    } finally {
-      setUnderstanding(false)
+      toast(err instanceof Error ? err.message : t('生成释义失败，请重试'))
+      throw err
     }
   }
 
   /**
-   * 一项真正做什么：所有文件浏览页共用这一份动作语义。
-   * - 标记：已有标记就取消；已有注解时不允许再标（否则会被当成「删注解」）；
-   * - 注解：命中既有注解则编辑它，否则按精确 anchor 新建；
-   * - 了解：交给适配器，返回字符串时控制器负责落盘。
+   * Open the tip after a new mark: the store persists first, then the body re-renders the span; both
+   * steps are async. Poll meanwhile, and once the span is present open the required level (understand
+   * = level 1 and generate, note = level 2).
+   */
+  const openCreated = (anchor: AnnotationAnchor, level: 1 | 2, ai: boolean): void => {
+    const wanted = annotationAnchorKey(anchor)
+    let storeTries = 0
+    const waitStore = () => {
+      const anno = storeRef.current.annotations.find(
+        (a) => annotationAnchorKey(annotationAnchorOf(a)) === wanted,
+      )
+      if (!anno) {
+        if (storeTries++ < 40) window.setTimeout(waitStore, 16)
+        return
+      }
+      const id = annotationDomKey(anno)
+      let domTries = 0
+      const waitDom = () => {
+        const span = rootRef.current?.querySelector<HTMLElement>(`.moji-anno[data-anno-id="${id}"]`)
+        if (!span) {
+          if (domTries++ < 30) window.requestAnimationFrame(waitDom)
+          else toast(t('这条标记不在当前视图里'))
+          return
+        }
+        showAnnotationPopup(span, level)
+        if (ai) void generateGlossById(id).catch(() => {})
+      }
+      window.requestAnimationFrame(waitDom)
+    }
+    window.setTimeout(waitStore, 0)
+  }
+
+  /**
+   * Legacy entry compat: vim / topology cards / stats bar all call it as 'open gloss'.
+   * Glosses now live in the hover card, so this just reveals that card.
+   */
+  const openGloss = (id: string, _term: string, _mode: GlossOpenMode, _anchor?: { x: number; y: number }) => {
+    openTip(id)
+  }
+
+  // vim / other commands open glosses here: look up by id, then by anchor back to the same mark
+  useEffect(() => {
+    setGlossOpener((target) => {
+      const list = storeRef.current.annotations
+      const anno =
+        (target.id ? findAnnotationById(list, target.id) : undefined) ??
+        (target.anchor
+          ? list.find((a) => annotationAnchorKey(annotationAnchorOf(a)) === annotationAnchorKey(target.anchor!))
+          : undefined)
+      if (!anno) {
+        toast(t('这条标记已经不在了，请重新划选'))
+        return
+      }
+      openTip(annotationDomKey(anno))
+    })
+    return () => setGlossOpener(null)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  /**
+   * What each action really does: this single action semantics is shared by all file browser pages.
+   * - Understand: mark + AI gloss (if a mark exists, generate directly, no duplicate mark)
+   * - Note: mark + open the secondary page to manage glosses
+   * - Mark: if the selection already has a mark, open its hover card; otherwise create an empty mark
    */
   const runAction = (key: MenuAction['key']): void => {
     if (!menu) return
-    if (key === 'understand') {
-      void runUnderstand()
-      return
-    }
     const picked = menu
+    const term = picked.term ?? ''
+    const targets = picked.targets ?? []
+    dismiss()
+    if (!term) return
+    const hitTarget = targets.find((target) => annotationOf(target.id))
+    const hit = hitTarget ? annotationOf(hitTarget.id) : undefined
+    // The fallback position laid out by a global mark is not a real mark: selecting there should
+    // create a local mark, binding the 'current gloss' to this spot rather than editing the global primary gloss.
+    const onGlobalFallback = hitTarget?.globalFallback === true
     if (key === 'mark') {
-      const term = picked.term ?? ''
-      const targets = picked.targets ?? []
-      dismiss()
-      if (!term) return
-      const markTarget = [...targets].reverse().find((target) => target.mark)
-      if (markTarget) {
-        storeRef.current.remove(markTarget.id)
-        toast(t('已取消标记'))
+      if (hit && !onGlobalFallback) {
+        openTip(annotationDomKey(hit))
         return
       }
-      if (targets.some((target) => target.hasBody)) {
-        toast(t(HIT_MESSAGE))
-        return
-      }
+      if (cannot(term)) return
       saveAnnotation(term, '', undefined, picked.occurrence ?? 0, picked.anchor)
+      toast(t(GLOSS_EMPTY_HINT))
       return
     }
-    // 注解
-    const hit = hitAnnotation(picked)
-    dismiss()
-    openNote(
-      picked.term ?? '',
-      picked.occurrence ?? 0,
-      { x: picked.caretX, y: picked.caretY },
-      picked.anchor,
-      hit?.id,
-    )
+    const level: 1 | 2 = key === 'note' ? 2 : 1
+    if (hit && !onGlobalFallback) {
+      const id = annotationDomKey(hit)
+      openTip(id, level)
+      if (key === 'understand') void generateGlossById(id).catch(() => {})
+      return
+    }
+    if (cannot(term)) return
+    saveAnnotation(term, '', undefined, picked.occurrence ?? 0, picked.anchor)
+    openCreated(picked.anchor, level, key === 'understand')
   }
 
-  const { dialog: noteDialog, openNote, annotationActions } = useAnnotationLayer({
-    annotations: store.annotations,
-    cannotAnnotate: cannot,
-    onSaveAnnotation: saveAnnotation,
-    onDeleteAnnotation: (id) => storeRef.current.remove(id),
-    ...(onFollowUp ? { onFollowUp } : {}),
-  })
+  /**
+   * All hover-card actions: the card reads the latest annotation itself (lookup), and reads again to
+   * refresh after an action writes. Gloss add/remove/edit and primary-gloss switch then need no second
+   * React panel.
+   */
+  const annotationActions = useMemo<AnnotationActions>(
+    () => ({
+      lookup: (id) => annotationOf(id),
+      isReadOnly: (id) => storeRef.current.readonlyIds?.has(id) === true,
+      globalSupported: true,
+      addGloss: (id, body) => {
+        const anno = annotationOf(id)
+        if (!anno || !body.trim()) return
+        const gloss = createGloss({ body: body.trim(), kind: guessGlossKind(body), source: 'manual' })
+        // Local mark: the newly added gloss becomes this spot's current gloss, skipping the 'set current' step;
+        // a global mark's primary gloss is not swapped automatically, to avoid changing the whole body's fallback gloss on add
+        const next = withGloss(anno, gloss)
+        storeRef.current.update(anno.global === true ? next : withPrimaryGloss(next, gloss.id))
+      },
+      updateGloss: (id, glossId, body) => {
+        const anno = annotationOf(id)
+        const gloss = anno ? glossesOf(anno).find((g) => g.id === glossId) : undefined
+        if (!anno || !gloss || !body.trim()) return
+        storeRef.current.update(withGloss(anno, { ...gloss, body: body.trim() }))
+      },
+      deleteGloss: (id, glossId) => {
+        const anno = annotationOf(id)
+        if (anno) storeRef.current.update(withoutGloss(anno, glossId))
+      },
+      setPrimary: (id, glossId) => {
+        const anno = annotationOf(id)
+        if (anno) storeRef.current.update(withPrimaryGloss(anno, glossId))
+      },
+      setFirst: (id, glossId) => {
+        const anno = annotationOf(id)
+        if (!anno) return
+        // Set first gloss = make it the global fallback; the global mark must also be enabled for it to take effect
+        const picked = withFirstGloss(anno, glossId)
+        storeRef.current.update(picked.global === true ? picked : withGlobalMark(picked))
+      },
+      generateGloss: (id) => generateGlossById(id),
+      toggleGlobal: (id, next) => {
+        const anno = annotationOf(id)
+        if (!anno) return
+        storeRef.current.update(next ? withGlobalMark(anno) : withoutGlobalMark(anno))
+        toast(
+          next
+            ? t('已开启全局标记：没有单独标记的同词都会显示第一释义')
+            : t('已关闭全局标记，只剩这一处'),
+        )
+      },
+      unmark: (id) => {
+        storeRef.current.remove(id)
+        toast(t('已取消标记'))
+      },
+      followUp: (id, glossId, at) => {
+        const anno = annotationOf(id)
+        if (!anno) return
+        const tab = aiRef.current?.(anno.term, anno.occurrence ?? 0)
+        if (!tab) {
+          toast(t('这里暂不能追问'))
+          return
+        }
+        setChat({ annoId: id, glossId, term: anno.term, tab, ...(at ? { anchor: at } : {}) })
+      },
+    }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [store.annotations, store.readonlyIds],
+  )
 
-  const existingNote = menu
-    ? store.annotations.find(
-        (a) =>
-          a.kind === 'note' &&
-          !!a.body.trim() &&
-          !!menu.targets?.some((target) => target.id === annotationDomKey(a)),
-      )?.body
-    : ''
+  // When the gloss list / primary gloss changes elsewhere (follow-up panel, undo, etc.), open hover cards refresh along with it
+  useEffect(() => {
+    refreshAnnotationPopup()
+  }, [store.annotations])
+
+  const writeGloss = (anno: Annotation, glossId: string, patch: Partial<Gloss>): void => {
+    const list = glossesOf(anno)
+    const at = list.findIndex((g) => g.id === glossId)
+    if (at < 0) return
+    const updated = withGloss(anno, { ...list[at]!, ...patch })
+    storeRef.current.update(updated)
+  }
+
+  const chatAnno = chat ? annotationOf(chat.annoId) : undefined
+  const chatGloss = chatAnno ? glossesOf(chatAnno).find((g) => g.id === chat?.glossId) : undefined
+
+  const chatPanel: ReactNode =
+    chat && chatAnno && chatGloss ? (
+      <UnderstandChatPanel
+        term={chat.term}
+        tabLabel={chat.tab.title}
+        request={{ term: chat.term, tab: chat.tab }}
+        explanation={chatGloss.body}
+        {...(chatGloss.thread ? { initialThread: chatGloss.thread } : {})}
+        {...(chat.anchor ? { anchor: chat.anchor } : {})}
+        onPersist={(patch) => writeGloss(chatAnno, chatGloss.id, patch)}
+        onClose={() => setChat(null)}
+      />
+    ) : null
 
   const overlay: ReactNode = menuMounted ? (
     <SelectionMenuPopup
       menu={menu}
-      pending={pending || understanding}
-      canUnderstand={!!understand}
       menuRef={menuRef}
-      noteRef={noteRef}
-      noting={noting}
-      note={note}
-      setNote={setNote}
-      setNoting={setNoting}
-      existingNote={existingNote}
-      onSaveNote={saveInlineNote}
       menuClosing={menuClosing}
       runAction={runAction}
       onClose={dismiss}
@@ -421,9 +543,10 @@ export function useSurfaceSelection({
     menuMounted,
     menuClosing,
     overlay,
-    noteDialog,
+    chatPanel,
     annotationActions,
     openMenu,
     dismiss,
+    openGloss,
   }
 }

@@ -23,16 +23,16 @@ describe('SponsorButton 赞助按钮与悬浮赞赏浮层', () => {
       root.render(React.createElement(SponsorButton))
     })
 
-    // 1. 按钮存在且包含文字「赞助」
+    // 1. The button exists and contains the text "赞助"
     const btn = container.querySelector('button') as HTMLButtonElement | null
     expect(btn).toBeTruthy()
     expect(btn?.textContent).toContain('赞助')
     expect(btn?.getAttribute('title')).toBe('赞助支持')
 
-    // 初始状态下弹窗未挂载
+    // Initially the dialog is not mounted
     expect(container.querySelector('[role="dialog"]')).toBeNull()
 
-    // 2. 模拟点击按钮展开弹层
+    // 2. Simulate clicking the button to expand the popover
     await act(async () => {
       btn?.click()
       await new Promise((r) => setTimeout(r, 20))
@@ -41,24 +41,24 @@ describe('SponsorButton 赞助按钮与悬浮赞赏浮层', () => {
     const dialog = container.querySelector('[role="dialog"]') as HTMLDivElement | null
     expect(dialog).toBeTruthy()
 
-    // 3. 验证浮层包含关键内容
-    // 项目名称必须是「归一 unyra」
+    // 3. Verify the popover contains the key content
+    // The project name must be "归一 unyra"
     expect(dialog?.textContent).toContain('归一 unyra')
 
-    // 适度、真诚，坚决不卖惨、不刻意提及失业或焦虑
+    // Measured and sincere: firmly no pity-seeking, no deliberate mention of unemployment or anxiety
     expect(dialog?.textContent).not.toContain('失业')
     expect(dialog?.textContent).not.toContain('焦虑')
     expect(dialog?.textContent).toContain('如果你觉得「归一」对你的学习和思考有所帮助')
 
-    // 赞赏码图片存在
+    // The sponsor QR image exists
     const img = dialog?.querySelector('img')
     expect(img).toBeTruthy()
     expect(img?.getAttribute('alt')).toBe('Maxwell 的赞赏码')
 
-    // 赞助者留名与联系方式提醒（克制的一行小提示）
+    // Reminder for sponsors to leave a name or contact (one restrained line)
     expect(dialog?.textContent).toContain('赞赏时可备注想留在致谢名单上的称呼或联系方式')
 
-    // 4. 验证应用内打开赞助者名单文件的超链接按钮
+    // 4. Verify the hyperlink button that opens the sponsors list file in-app
     const openSponsorsSpy = vi.spyOn(sponsorDoc, 'openSponsorsTab').mockImplementation(() => {})
     const openDocBtn = Array.from(dialog?.querySelectorAll('button') ?? []).find((b) =>
       b.textContent?.includes('查看赞助者名单与致谢记录'),
@@ -70,13 +70,13 @@ describe('SponsorButton 赞助按钮与悬浮赞赏浮层', () => {
     })
     expect(openSponsorsSpy).toHaveBeenCalledTimes(1)
 
-    // 5. 验证第二栏：赞助名单、最近赞助日期展示与排序切换
+    // 5. Verify the second column: sponsors list, latest sponsor date display, and sort toggle
     expect(dialog?.textContent).toContain('赞助名单')
     expect(dialog?.textContent).toContain('最近赞助日期')
     expect(dialog?.textContent).toContain('2026-11-04')
     expect(dialog?.textContent).toContain('源自 GitHub 官方仓库')
 
-    // 验证刷新按钮
+    // Verify the refresh button
     const refreshBtn = Array.from(dialog?.querySelectorAll('button') ?? []).find(
       (b) =>
         b.getAttribute('title')?.includes('GitHub') ||
@@ -85,14 +85,14 @@ describe('SponsorButton 赞助按钮与悬浮赞赏浮层', () => {
     ) as HTMLButtonElement | undefined
     expect(refreshBtn).toBeTruthy()
 
-    // 默认降序排序：最新赞助者（陈继华，2026-11-04）排在第一位，最早赞助者（瑞宝，2026-10-27）排在后部
+    // Default descending: the latest sponsor (陈继华, 2026-11-04) comes first, the earliest (瑞宝, 2026-10-27) later
     const sortBtn = Array.from(dialog?.querySelectorAll('button') ?? []).find(
       (b) => b.textContent?.includes('最新') || b.textContent?.includes('最早'),
     ) as HTMLButtonElement | undefined
     expect(sortBtn).toBeTruthy()
     expect(sortBtn?.textContent).toContain('最新在前')
 
-    // 检查默认降序下陈继华排在瑞宝前面
+    // Check that under default descending order 陈继华 precedes 瑞宝
     const contentText = dialog?.textContent || ''
     const idxChen = contentText.indexOf('陈继华')
     const idxRui = contentText.indexOf('瑞宝')
@@ -100,19 +100,19 @@ describe('SponsorButton 赞助按钮与悬浮赞赏浮层', () => {
     expect(idxRui).toBeGreaterThan(-1)
     expect(idxChen).toBeLessThan(idxRui)
 
-    // 点击排序按钮切换为升序
+    // Click the sort button to toggle to ascending
     act(() => {
       sortBtn?.click()
     })
     expect(sortBtn?.textContent).toContain('最早在前')
 
-    // 检查升序后瑞宝排在陈继华前面
+    // Check that after ascending order 瑞宝 precedes 陈继华
     const ascContentText = dialog?.textContent || ''
     const ascIdxChen = ascContentText.indexOf('陈继华')
     const ascIdxRui = ascContentText.indexOf('瑞宝')
     expect(ascIdxRui).toBeLessThan(ascIdxChen)
 
-    // 清理
+    // Cleanup
     act(() => {
       root.unmount()
     })

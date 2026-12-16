@@ -1,9 +1,10 @@
 /**
- * 插件脚手架：模板结构与内置类型声明。
+ * Plugin scaffold: template structure and built-in type declarations.
  *
- * 模板是「创建插件」按钮写出的唯一来源，所以这里钉住它：多文件结构、
- * manifest 指向 main.tsx、unyra.d.ts 覆盖 storage / theme 两个新 API，
- * 并且模板本身能被模块加载器直接跑起来（不是只生成一堆文件）。
+ * The template is the single source written out by the "Create plugin" button, so it is
+ * pinned here: multi-file structure, manifest pointing at main.tsx, unyra.d.ts covering the
+ * two new storage / theme APIs, and the template itself runs under the module loader (not
+ * just a pile of generated files).
  */
 import * as React from 'react'
 import * as JSXRuntime from 'react/jsx-runtime'

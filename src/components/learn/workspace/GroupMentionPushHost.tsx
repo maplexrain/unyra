@@ -1,11 +1,18 @@
 /**
- * 全局群消息推送宿主：订阅群聊流水，只对「挂载之后新出现、且正文 @了用户」的
- * agent 群消息弹一次顶部提示。历史消息不补弹，同一个消息 id 不重复弹。
+ * Global group-message push host: subscribes to the group chat stream and pops a single top
+ * banner for agent group messages that (a) arrive after mount and (b) @mention the user.
+ * Historical messages are not re-raised; the same message id is never shown twice.
+ *
+ * The stored display name and avatar are not reused directly (they may be a stale old name):
+ * they are re-resolved from agent settings by role id, see agentProfile. Already-queued banners
+ * are not rewritten after a rename — they refer to "that message at the time".
  */
 import { useEffect, useRef, useState } from 'react'
 import { getGroupChatMessages, subscribeGroupChat } from '../../../learn/groupChat'
 import { mentionsUserInGroup } from '../../../learn/roleWork/groupTargets'
 import { requestOpenGroupChat } from '../../../learn/groupChatAttention'
+import { agentAvatarIdOf, agentNameOf, LEGACY_VOICE_ALIAS, profileOf } from '../../../agent/agentProfile'
+import { loadAgentSettings } from '../../../agent/settings'
 import { GroupMentionPush, type GroupMentionPushData } from './GroupMentionPush'
 
 const AUTO_HIDE_MS = 8000
@@ -14,12 +21,18 @@ export function GroupMentionPushHost({ userName }: { userName?: string }) {
   const [pushList, setPushList] = useState<GroupMentionPushData[]>([])
   const push = pushList[0] ?? null
   const seenRef = useRef(new Set<string>())
-  /** 只推应用启动 / 登录之后到达的新消息，不把历史群聊翻出来补弹 */
+  /** Only push messages that arrive after app launch / login; do not surface historical group chat retroactively */
   const sinceRef = useRef(0)
 
   useEffect(() => {
     if (!sinceRef.current) sinceRef.current = Date.now()
     const cutoff = sinceRef.current
+    const settings = loadAgentSettings()
+    const resolve = (id: string): { name: string; avatarId?: string } => {
+      const role = LEGACY_VOICE_ALIAS[id] ?? id
+      const profile = profileOf(settings, role)
+      return { name: agentNameOf(profile, role), avatarId: profile.avatar?.trim() || agentAvatarIdOf(profile, role) }
+    }
     const check = () => {
       const incoming: GroupMentionPushData[] = []
       for (const m of getGroupChatMessages()) {
@@ -27,14 +40,16 @@ export function GroupMentionPushHost({ userName }: { userName?: string }) {
         if (seenRef.current.has(m.id)) continue
         seenRef.current.add(m.id)
         if (!m.goalId || !mentionsUserInGroup(m.text, userName)) continue
+        const who = resolve(m.from.id)
         incoming.push({
           id: m.id,
           goalId: m.goalId,
-          fromName: m.from.name?.trim() || m.from.id,
+          fromName: who.name?.trim() || m.from.name?.trim() || m.from.id,
+          avatarId: who.avatarId,
           text: m.text.trim().replace(/\s+/g, ' '),
         })
       }
-      // 同一批里有多条 @用户 时逐条排队，不能只弹最后一条
+      // When one batch contains several @mentions, queue them one by one; never show only the last one
       if (incoming.length) setPushList((prev) => [...prev, ...incoming])
     }
     check()

@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 /**
- * 网页卡的卡面（2026-12-05 需求）：不显示 url；标题行带站点 logo；标题下面是页面截图，
- * 没截图时给同高占位。断言锁在「present 吐什么」+「WebCardRow 画什么」两层。
+ * Web card face (2026-12-05 requirement): no url shown; the title row carries the site logo; below the title is the page screenshot,
+ * or a same-height placeholder when there is no screenshot. Assertions are pinned at two layers: "what present emits" + "what WebCardRow renders".
  */
 import { act, createElement } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -61,7 +61,7 @@ describe('网页卡的呈现', () => {
       icon: 'data:image/png;base64,A',
       shot: 'data:image/jpeg;base64,B',
     })
-    // url 不进呈现：卡面上看不到地址
+    // The url does not enter presentation: no address on the card face
     expect(p.subtitle).not.toContain('example.com')
     expect(p.title).not.toContain('example.com')
   })
@@ -119,7 +119,7 @@ describe('网页卡的呈现', () => {
     const input = host.querySelector('input')
     expect(input).toBeTruthy()
     expect(host.querySelector('img')).toBeNull()
-    // 受控输入：用原生 setter + input 事件把字写进去，React 才认
+    // Controlled input: write the text via the native setter + input event so React recognizes it
     const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set
     act(() => {
       setter?.call(input, '  https://example.com/x  ')

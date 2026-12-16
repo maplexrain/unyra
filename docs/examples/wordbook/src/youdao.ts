@@ -1,5 +1,5 @@
 /**
- * 有道词条 JSON → 中文释义。单独成文件：不 import 任何宿主 API，测试可以直接调。
+ * Youdao entry JSON → parsed meanings. Kept in its own file: it imports no host API, so tests can call it directly.
  */
 export interface LookupResult {
   meaning: string
@@ -11,7 +11,7 @@ interface YoudaoTr {
   l?: { i?: unknown }
 }
 
-/** 有道的释义层级不固定：`{tr:[{l:{i}}]}` 与 `{l:{i}}` 两种都出现过 */
+/** Youdao's meaning nesting varies: both `{tr:[{l:{i}}]}` and `{l:{i}}` have been observed */
 interface YoudaoTrsItem {
   tr?: YoudaoTr | YoudaoTr[]
   l?: { i?: unknown }
@@ -27,7 +27,7 @@ interface YoudaoEntry {
   ec?: { word?: YoudaoWord[] }
 }
 
-/** 有道的 `l.i` 有时是字符串、有时是字符串数组（数组里每一项都是一条完整释义） */
+/** Youdao's `l.i` is sometimes a string, sometimes an array of strings (each item a full meaning entry) */
 function textsOf(raw: unknown): string[] {
   if (typeof raw === 'string') return [raw]
   if (Array.isArray(raw)) return raw.flatMap(textsOf)
@@ -56,7 +56,7 @@ export function parseYoudao(body: string): LookupResult | null {
         const line = raw.replace(/\s+/g, ' ').trim()
         if (!line || lines.includes(line)) continue
         lines.push(line)
-        // 名词 / 动词两行足够；再长卡片也放不下
+        // Two lines (noun / verb) are enough; the card cannot hold more
         if (lines.length >= 2) break
       }
       if (lines.length >= 2) break

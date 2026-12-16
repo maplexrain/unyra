@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-/** 开发者控制台的 work 状态测试面板：按钮能渲染真实 WorkDock 并轮换样例。 */
+/** Developer console work-state test panel: buttons render the real WorkDock and rotate samples. */
 import { act, createElement } from 'react'
 import { createRoot } from 'react-dom/client'
 import { describe, expect, it } from 'vitest'

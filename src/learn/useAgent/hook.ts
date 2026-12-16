@@ -1,18 +1,19 @@
 /**
- * useAgent 本体：把 Agent 运行时绑定到学习 store 的 hook（发送 / 停止 / 工作流 /
- * 手动与自动压缩 / ask 表单与实时账）。从 useAgent.ts 原样搬出（入口门面还在
- * learn/useAgent.ts，调用方零改动）。
+ * useAgent body: the hook that binds the Agent runtime to the learning store (send / stop /
+ * workflow / manual and auto compact / ask form and live usage). Moved here verbatim from
+ * useAgent.ts (the entry facade still lives in learn/useAgent.ts; callers need no change).
  *
- * 机制块已按职责拆进本目录，这里只留 hook 的装配与「一轮怎么排」的编排：
- * - slots.ts      会话分槽状态（streaming / running / pendingAsk / tps / liveUsage / 子代理实时槽）
- * - session.ts    会话级副作用（落库 / 起名 / 子代理管理器）
- * - agentPrompt.ts 一轮的入口组装（用户消息 + 人格 / 格式 / 画像 补发）
- * - toolRig.ts    工具装配（沙箱基座、wf.invoke 排队、子代理、MCP、ask、交付登记……）
- * - streamLoop.ts 流式循环（runAgent 调用、token 账、缓存哨兵、流式槽更新）
- * - turnClose.ts  轮次收口（落库、清槽、工作流出队、压缩应用）
- * - freeTurn.ts   自由聊天的一轮
- * - queue.ts      等待队列（排队 / 撤回 / 立即发送 / 收口派发）
- * - actions.ts    动作入口（send / runWorkflow / compactNow / autoTeach / runHidden / resumeInterrupted）
+ * The mechanism pieces are split into this directory by responsibility; this file keeps only the
+ * hook assembly and the "how a turn is scheduled" orchestration:
+ * - slots.ts        per-conversation slot state (streaming / running / pendingAsk / tps / liveUsage / sub-agent live slots)
+ * - session.ts      conversation-level side effects (persist / naming / sub-agent manager)
+ * - agentPrompt.ts  turn entry assembly (user message + persona / format / profile refill)
+ * - toolRig.ts      tool assembly (sandbox base, wf.invoke queue, sub-agents, MCP, ask, delivery registry …)
+ * - streamLoop.ts   streaming loop (runAgent call, token usage, cache sentinel, live slot update)
+ * - turnClose.ts    turn close-out (persist, clear slots, workflow dequeue, compact apply)
+ * - freeTurn.ts     one free-chat turn
+ * - queue.ts        waiting queue (enqueue / withdraw / send now / close-out dispatch)
+ * - actions.ts      action entries (send / runWorkflow / compactNow / autoTeach / runHidden / resumeInterrupted)
  */
 
 import { useCallback, useEffect, useMemo, useRef } from 'react'
@@ -61,10 +62,12 @@ import { useAgentQueue } from './queue'
 import { useAgentActions } from './actions'
 
 /**
- * 把 Agent 运行时绑定到学习 store。
- * - 上下文按**目标**隔离：一个目标一份会话，目标下的节点共用它，切节点不换上下文
- * - send 支持指定目标（用于刚创建节点后的自动开讲，避免切换状态未生效）
- * - 流式内容按 conversationId 归属，切换会话不会串台
+ * Bind the Agent runtime to the learning store.
+ * - Context is isolated by **goal**: one conversation per goal; nodes under the goal share it,
+ *   switching nodes does not swap context
+ * - send accepts a target (used for the auto opening remark right after creating a node,
+ *   before the switch state has taken effect)
+ * - Streaming content is owned by conversationId; switching conversations never crosses
  */
 export function useAgent(opts: {
   store: LearnStore
@@ -74,24 +77,25 @@ export function useAgent(opts: {
   nodeId: string | null
   conversationId: string | null
   onNeedKey: () => void
-  /** 说一句话（目前只有「附件没能转存」这类） */
+  /** Say a sentence (currently only things like "attachment could not be transferred") */
   onNotice?: (message: string) => void
-  /** 考试工具依赖；由工作区注入，按节点与阶段动态提供 */
+  /** Exam tool dependencies; injected by the workspace, provided dynamically by node and phase */
   examDeps?: (nodeId: string, wfParams?: Record<string, string | number>) => ExamToolDeps | undefined
-  /** ui.* 与截图需要的能力（见 AgentUiDeps） */
+  /** Capabilities needed by ui.* and screenshots (see AgentUiDeps) */
   ui?: AgentUiDeps
   /**
-   * 节点编辑成功后的宿主动作（出卷后的视觉自检等）：由界面层注入，
-   * learnSandboxOps 会把它接到节点通道的 afterEdit 上。
+   * Host action after a successful node edit (visual self-check after authoring an exam, etc.):
+   * injected by the UI layer; learnSandboxOps wires it onto the node channel's afterEdit.
    */
   afterNodeEdit?: (uuid: string, kind: string) => void
-  /** browser.* 的宿主依赖工厂（web 页签动作与活信息，见 learn/web/browserOps）；不注入就没有这一组 */
+  /** Host dependency factory for browser.* (web tab actions and live info, see learn/web/browserOps); without injection this group is absent */
   browserDeps?: () => BrowserDeps | undefined
 }) {
   const { store, set, getLatest, goalId, nodeId, conversationId, onNeedKey, examDeps } = opts
   /**
-   * 界面侧能力（ui.*）走 ref 而不是闭包：runTurn 的依赖数组不追它，
-   * 直接解构会永远拿到首轮那份旧回调（页签换过之后，point 就指到别的文档上去了）。
+   * UI-side capabilities (ui.*) go through a ref rather than a closure: runTurn's dependency
+   * array does not track it; destructuring directly would always return the first-round old
+   * callback (after the tab switched, point would refer to some other document).
    */
   const uiRef = useRef(opts.ui)
   const afterNodeEditRef = useRef(opts.afterNodeEdit)
@@ -99,14 +103,15 @@ export function useAgent(opts: {
     uiRef.current = opts.ui
     afterNodeEditRef.current = opts.afterNodeEdit
   })
-  /** browser.* 的宿主依赖（web 页签动作与活信息）：同 uiRef 的理由，每渲染刷新 */
+  /** Host dependencies for browser.* (web tab actions and live info): same reason as uiRef; refreshed every render */
   const browserFnRef = useRef(opts.browserDeps)
   useEffect(() => {
     browserFnRef.current = opts.browserDeps
   })
   /*
-   * 会话分槽的状态与 ref（六张槽表 + 子代理实时槽，以及中止器、轮次链、工作流队列
-   * 这几条会话级 ref）：集中在 useAgent/slots 声明，各槽位的语义注释都在那里。
+   * Per-conversation slot state and refs (six slot tables + sub-agent live slots, plus the
+   * abort controllers, turn chain, workflow queue conversation-level refs): declared centrally
+   * in useAgent/slots; each slot's semantic comment lives there.
    */
   const {
     streaming,
@@ -130,31 +135,32 @@ export function useAgent(opts: {
     workManagersRef,
   } = useAgentSlots()
   const onNeedKeyRef = useRef(onNeedKey)
-  /** 转存失败之类的话要能说出来，但不该进 runTurn 的依赖（回调每次渲染都是新的） */
+  /** A notice like transfer failure must be sayable, but must not enter runTurn's dependencies (the callback is fresh every render) */
   const onNoticeRef = useRef(opts.onNotice)
   /**
-   * 队列往前走一步（把队首发出去）。挂在 ref 上是因为它要被**收口点**调用，而那两个
-   * 收口点（runTurn 的 finally）定义在它前面、又在依赖上追不到它——
-   * 每次渲染刷新一份（与 autoCompactRef 同一个套路）。
+   * Advance the queue one step (send the head entry). Lives on a ref: called from close-out
+   * points defined before it and unreachable through deps (runTurn's finally); refreshed every
+   * render (same pattern as autoCompactRef).
    */
   const drainQueueRef = useRef<(convId: string) => void>(() => {})
 
   /**
-   * 到阈值自动压缩：本轮结束后起一轮压缩工作流（触发点在 runTurn 的 finally）。
+   * Auto-compact at threshold: after this turn ends, start a compact workflow round (trigger
+   * point in runTurn's finally).
    *
-   * 为什么走 ref 而不是直接调：runTurn 定义在 runWorkflow 之前，它的 finally 里要用到
-   * 「现在能不能自动压、怎么起一轮」；挂在 ref 上每次渲染刷新，闭包永远是最新的一份。
-   * 压缩轮自己不会再触发（它一定产生了 applied.label），所以不会自激。
-   * （本体在这里声明、早于 runTurnUnchecked；装填在 useAgent/actions 的每次渲染里。）
+   * Ref instead of a direct call: runTurn precedes runWorkflow; its finally needs "whether
+   * auto-compact is allowed now, how to start a round", and a ref refreshed each render keeps the
+   * closure latest. The compact round does not trigger again (always applied.label), no
+   * self-triggering. (Body declared before runTurnUnchecked; filled each useAgent/actions render.)
    */
   const autoCompactRef = useRef<((ratio: number, target?: AgentRunTarget) => void) | null>(null)
   /**
-   * wf.invoke 的出队口：一轮收口时把导师交出去的活起起来（见 pendingWfRef 与 runTurn 的 finally）。
+   * Dequeue entry for wf.invoke: on turn close, start the handoff work (pendingWfRef, runTurn's
+   * finally). Same reason as autoCompactRef — runWorkflow is declared after runTurn; the earlier
+   * closure either tracks a new dep (rebuilding runTurn) or lives on this ref refreshed each render.
    *
-   * 与 autoCompactRef 同一条理由——runWorkflow 声明在 runTurn 之后，前面那个闭包要么
-   * 追一个新依赖（把 runTurn 整段重建），要么挂在这个每次渲染刷新的 ref 上。
-   *
-   * 返回值 = 「这一轮真的排了工作流」：调用方据此跳过顺手的那次自动压缩（见 finally）。
+   * Return value = "a workflow really scheduled this turn": the caller skips incidental
+   * auto-compact (see finally).
    */
   const wfDrainRef = useRef<((target: AgentRunTarget) => boolean) | null>(null)
 
@@ -176,7 +182,7 @@ export function useAgent(opts: {
     [store, conversationId],
   )
 
-  // 会话级副作用（落库 / 起名 / 子代理管理器）整段在 useAgent/session
+  // Conversation-level side effects (persist / naming / sub-agent manager) live entirely in useAgent/session
   const { persist, nameConversation, getOrCreateWorkManager } = useAgentSession({
     getLatest,
     set,
@@ -184,17 +190,17 @@ export function useAgent(opts: {
     setWorkRuns,
   })
 
-  /** 用户在表单卡里点了「提交」：把答案交回给阻塞中的沙箱（缺省 = 当前会话挂着的那一张） */
+  /** User tapped "submit" on the form card: hand the answers back to the blocked sandbox (default = the form held by the current conversation) */
   const submitAsk = useCallback(
     (answers: AskAnswers, convId?: string) => {
       const ask = pendingAsk[convId ?? conversationId ?? '']
       if (ask) askWaitersRef.current.get(ask.id)?.({ ok: true, cancelled: false, answers })
     },
-    // askWaitersRef 是跨渲染稳定的 ref：列进依赖不改变记忆化行为
+    // askWaitersRef is a cross-render stable ref: listing it in deps does not change memoization
     [pendingAsk, conversationId, askWaitersRef],
   )
 
-  /** 用户点了「不回答了」：告诉沙箱没有答案（不是失败，别让它把取消当成错误重试） */
+  /** User tapped "won't answer": tell the sandbox there is no answer (not a failure; do not let it retry the cancel as an error) */
   const cancelAsk = useCallback(
     (convId?: string) => {
       const ask = pendingAsk[convId ?? conversationId ?? '']
@@ -206,11 +212,11 @@ export function useAgent(opts: {
         note: '用户取消了表单，没有给出任何回答。不要假设他的偏好或答案；把要问的话直接写进回复里，或先继续不需要回答的部分。',
       })
     },
-    // askWaitersRef 是跨渲染稳定的 ref：列进依赖不改变记忆化行为
+    // askWaitersRef is a cross-render stable ref: listing it in deps does not change memoization
     [pendingAsk, conversationId, askWaitersRef],
   )
 
-  /** 气泡里的 ask 不依赖 pendingAsk（work 发起的问询不在 role 的表单槽里） */
+  /** The ask in a bubble does not depend on pendingAsk (a work-initiated question is not in the role's form slot) */
   const submitAskById = useCallback(
     (askId: string, answers: AskAnswers) => {
       askWaitersRef.current.get(askId)?.({ ok: true, cancelled: false, answers })
@@ -230,7 +236,7 @@ export function useAgent(opts: {
     [askWaitersRef],
   )
 
-  /** UI 倒计时走到 0 时先收口；宿主定时器随后会撞上同一个 waiter，不会重复。 */
+  /** Close out first when the UI countdown reaches 0; the host timer will hit the same waiter afterward, no duplication. */
   const expireAskById = useCallback(
     (askId: string) => {
       askWaitersRef.current.get(askId)?.({
@@ -243,13 +249,14 @@ export function useAgent(opts: {
   )
 
   /**
-   * 气泡悬停：暂停 / 恢复宿主侧的 ask 到期定时器。
-   * 只控制计时，不改变 ask 状态；真正的到期仍由 toolRig 的 settle 收口。
+   * Bubble hover: pause / resume the host-side ask expiry timer.
+   * Controls timing only, does not change ask state; the real expiry is still closed out by
+   * toolRig's settle.
    */
   const setAskHover = useCallback(
     (askId: string, hovering: boolean) => {
       if (hovering) {
-        // 悬停看题 = 这张表被打开过；取消回执里要带上这个事实
+        // Hovering to read the question = this form has been opened; the cancel receipt must carry that fact
         askExpandedRef.current.add(askId)
         pauseAskTimer(askId)
       } else {
@@ -260,7 +267,7 @@ export function useAgent(opts: {
   )
 
   /**
-   * runTurn 的本体，不做并发控制（守卫与排队在 runTurn 里）。
+   * runTurn body; no concurrency control here (guards and queueing live in runTurn).
    */
   const runTurnUnchecked = useCallback(
     async (
@@ -270,60 +277,69 @@ export function useAgent(opts: {
       context?: string,
       quote?: MessageQuote,
       /**
-       * 输入框里还没落盘的附件。转存就发生在下面——**收到这条消息、确认真的要发出去之后**，
-       * 不是贴进输入框的那一刻（理由见 transferPendingImages）。
+       * Attachments not yet persisted in the input box. Transfer happens below — **after this
+       * message is received and confirmed to really be sent**, not the moment it is pasted into
+       * the box (reason see transferPendingImages).
        */
       pending?: PendingImage[],
-      /** 同上的文件附件（文本 / 二进制 / 图片，见 learn/attachments） */
+      /** File attachments of the same kind (text / binary / image, see learn/attachments) */
       files?: PendingFile[],
-      /** 隐藏指令是「哪件事」，显示成对话流里的分界条并参与消息定位（见 agent/types 的 mark） */
+      /** The hidden instruction says "what matter": shown as a divider in the chat stream and participates in message location (see mark in agent/types) */
       mark?: string,
       /**
-       * 这一轮就是**压缩轮**（「压缩上下文」工作流）。
+       * This turn is the **compact round** (the "compact context" workflow).
        *
-       * 它的用处只有一个：跑完不要再触发一次自动压缩。判据不能只看「有没有产生摘要」——
-       * 模型没写成摘要（或者被拒）时 applied.label 是空的，只看它会让自动压缩一轮接一轮地
-       * 自激下去（每一轮都花真钱）。见下面 finally 里的自动触发。
+       * Its only use: do not trigger another auto-compact after it finishes. The judgment cannot
+       * rely only on "whether a summary was produced" — when the model did not write a summary
+       * (or was refused), applied.label is empty; judging on it alone would make auto-compact
+       * self-trigger round after round (each round costs real money). See the auto trigger in the
+       * finally below.
        */
       isCompactTurn = false,
       /**
-       * 这一轮触发前要注入的提示词模块（见 learn/ai/promptModules）。由 runWorkflow
-       * 算好带来（登记工作流的 prompt 字段；内置规程已随全量静态提示词进
-       * WORKFLOWS_GUIDE）。注入点与人格补发同一处——排在当轮指令之前、只在队尾追加
-       * （前缀缓存安全）；活着的消息里已有标记的自动跳过，同一上下文绝不重复注入。
+       * Prompt modules to inject before this turn (see learn/ai/promptModules). Computed and
+       * brought by runWorkflow (the registered workflow's prompt field; built-in procedures
+       * already entered WORKFLOWS_GUIDE with the full static prompt). Injection point is the
+       * same as the persona refill — placed before the current instruction, appended only at the
+       * queue tail (prefix-cache safe); modules already marked in a live message are skipped
+       * automatically, never injected twice in the same context.
        */
       modules?: PromptModule[],
-      /** 工作流启动实参（runWorkflow 的 params）：随隐藏指令落库，分界条展开时展示 */
+      /** Workflow startup arguments (runWorkflow's params): persisted with the hidden instruction, shown when the divider expands */
       wfParams?: Record<string, string | number>,
-      /** 这条用户消息的来源通道（用户 / agent / work），写进消息后由 history 补时间戳 */
+      /** Source channel of this user message (user / agent / work); written into the message, history fills in the timestamp */
       channel?: ChannelStamp,
       /**
-       * 已经落过盘、只带引用的附件（群聊 / 渠道入站走这里）：
-       * 不再转存，直接把引用并进这一轮的用户消息。字节留在资源库，role 的历史里
-       * 只留元信息，work 拿 messageId 时才读内容。
+       * Already persisted attachments carried by reference only (group chat / channel inbound
+       * go through here): no transfer again; the reference is merged directly into this turn's
+       * user message. Bytes stay in the resource library, the role's history keeps metadata
+       * only; work reads the content by messageId.
        */
       known?: { images?: MessageImage[]; files?: MessageFile[] },
-      /** 手动「压缩」轮：不给任何工具，只让模型输出纯正文快照（见 compact 的 CONTEXT_COMPRESSION_COMMAND） */
+      /** Manual "compact" round: no tools at all, only let the model output a plain-body snapshot (see compact's CONTEXT_COMPRESSION_COMMAND) */
       compressionMode = false,
     ) => {
       const trimmed = text.trim()
-      // 与 runTurn 同一道门：纯图片/纯文件（无字）放行——图片转存与消息组装都在后面
+      // Same gate as runTurn: pure-image / pure-file (no words) pass through — image transfer and message assembly both happen later
       if (!trimmed && !(pending?.length || files?.length || known?.images?.length || known?.files?.length)) return
       const settings = loadAiSettings()
       const before = getLatest()
       if (!before.goals.some((g) => g.id === target.goalId)) return
       if (target.nodeId && !nodeById(before, target.nodeId)) return
       /**
-       * 这一轮回复的固定身份：轮次内增量落库按它整条替换（见 flushTurn 的说明），
-       * 也随 inflight 标记写进会话——进程被杀后，载入恢复靠它找到那条没收口的回复
-       * （见 learn/agent/inflight 的 recoverInterruptedTurn）。
+       * Fixed identity for this turn's reply: in-turn incremental persistence replaces the
+       * whole entry by it (see flushTurn's note),
+       * it is also written into the conversation with the inflight marker — after the process
+       * is killed, load recovery uses it to find the reply that was not closed out
+       * (see recoverInterruptedTurn in learn/agent/inflight).
        */
       const assistantId = crypto.randomUUID()
 
       /*
-       * 到这一刻才转存：这一轮真的会发出去，这些附件才真的会进上下文。
-       * 菜单里选来的图片也是 PendingFile（它可能是一张 png），这里把它们并进图片那一路——
-       * 两条入口（贴图 / 选文件）落到同一个出口，图片就只有一套处理。
+       * Transfer only at this moment: this turn really goes out, and these attachments really
+       * enter context. Images picked from the menu are also PendingFile (it may be a png); here
+       * they are merged into the image path — the two entries (paste image / pick file) land on
+       * one exit, so images have a single handling set.
        */
       const imageFiles: PendingImage[] = (files ?? [])
         .filter((x) => x.image)
@@ -339,18 +355,21 @@ export function useAgent(opts: {
       if (attachedFiles.error) onNoticeRef.current?.(attachedFiles.error)
 
       /**
-       * 声部以**会话**为最终事实源：会话已存在（哪怕 voice 字段漏标——voiceOfConversation
-       * 会从确定性 id 愈合）就按它的声部走，否则才信 target（承接声部的首轮）。
-       * 漏标的承接会话在这里就地补标（幂等；导师对话不写 voice，与老数据同形）。
+       * Voice's final source of truth is the **conversation**: if the conversation already exists
+       * (even if the voice field was missed — voiceOfConversation heals it from the deterministic
+       * id), follow its voice; otherwise trust target (the carrying voice's first round).
+       * A missed-labeled carrying conversation is relabeled in place here (idempotent; tutor
+       * dialogue writes no voice, same shape as old data).
        */
       const existing = conversationById(before, target.conversationId)
       const voice: AgentVoice = existing
         ? (roleOfConversation(existing) as AgentVoice)
         : (target.voice ?? 'tutor')
       /**
-       * 通道强关联：从哪条通道启动这一轮，就把这条通道绑到本会话。
-       * 生命周期到**下一轮 loop 开始**才换（不随本轮收口清除），所以 work 收尾后
-       * 由程序补发的消息、work 状态面板仍落在同一条通道上。
+       * Channel strong binding: whichever channel this turn starts from, that channel is bound
+       * to this conversation. Its lifecycle is swapped only at **the next loop's start** (not
+       * cleared with this turn's close-out), so after work finishes, messages sent in by the
+       * program and the work status panel still land on the same channel.
        */
       setConversationLink(target.conversationId, linkOfStamp(channel))
       let conv = existing ?? {
@@ -359,24 +378,26 @@ export function useAgent(opts: {
         messages: [] as ConversationMessage[],
         createdAt: Date.now(),
         updatedAt: Date.now(),
-        // 承接声部的第一轮就在这里把会话落库并标上声部（导师对话不写 voice，与老数据同形）
+        // The first turn that takes over the voice writes the conversation to disk and marks the voice here (tutor dialogue writes no voice, same shape as legacy data)
         ...(voice !== 'tutor' ? { voice } : {}),
       }
       if (voice !== 'tutor' && !conv.voice) conv = { ...conv, voice }
-      // 入口组装（当轮用户消息 + 人格 / 格式 / 画像 各路补发，以及系统提示词
-      // 的固化与 inflight 标记）整段在 assembleTurnEntry；这里只接回组装好的会话并落库。
+      // Entry assembly (current user message + persona / format / profile refills, plus system prompt
+      // freezing and inflight marker) lives entirely in assembleTurnEntry; here only the assembled conversation comes back and is persisted.
       const entry = assembleTurnEntry({ trimmed, hidden, mark, wfParams, context, quote, attached, attachedFiles, assistantId, voice, conv, ...(channel ? { channel } : {}) })
       conv = entry.conv
       /**
-       * 私聊页只读 channels，不读 messages：用户自己发的图片/文件在进入这一轮前只是
-       * PendingImage / PendingFile（还没有资源库引用），所以 AgentSlot 建 user 信封时
-       * 只能先写文字。转存完成后把同一枚信封补上 attachments，气泡才会画出宫格；
-       * 纯附件消息也靠这一步从「空信封」变成可见消息。
+       * The private page reads channels, not messages: the user's own images/files are only
+       * PendingImage / PendingFile before this turn (no resource reference yet), so AgentSlot's
+       * user envelope writes text first only. After transfer, attachments join that same envelope
+       * and the bubble draws the grid; a pure-attachment message also turns visible here.
        */
       conv = withUserEnvelopeAttachments(conv, channel, attached.images, attachedFiles.files)
-      // 工作流触发时随指令注入的规程模块（登记工作流的 prompt 字段）：作为隐藏
-      // assistant 声明插在当轮指令之前——声明归 assistant 边、指令归 user（见
-      // promptModuleMessage 的分工说明）。同一上下文同 key 只注一次，压缩折掉后自动补回。
+      // Procedure modules injected with the instruction on workflow trigger (the registered
+      // workflow's prompt field): inserted as a hidden assistant declaration before the current
+      // instruction — declaration on the assistant side, instruction on the user side (see
+      // promptModuleMessage's split note). Same context injects a key once; after compact folds
+      // it away, it is backfilled automatically.
       if (modules?.length) {
         const missing = missingPromptModules(conv.messages, modules.map((m) => m.key))
         const injects = modules
@@ -389,11 +410,11 @@ export function useAgent(opts: {
         }
       }
       persist(conv)
-      // 这一段对话还没有标题就顺手起一个（不阻塞这一轮，见 nameConversation）
+      // If this dialogue has no title yet, give one on the way (does not block this turn, see nameConversation)
       nameConversation(conv)
 
-      // 工具装配（沙箱基座 / wf.invoke 排队 / 子代理 / MCP / ask 表单通道 / 交付登记 /
-      // 考试 / 记忆 / 界面操作 / 内置浏览器）整段在 rigTurnTools；中止器也从那里回来。
+      // Tool assembly (sandbox base / wf.invoke queue / sub-agents / MCP / ask form channel / delivery registry /
+      // exam / memory / UI operations / built-in browser) lives entirely in rigTurnTools; the abort controller comes back from there too.
       const rig = rigTurnTools({
         getLatest,
         set,
@@ -419,13 +440,13 @@ export function useAgent(opts: {
       const parts: AgentPart[] = []
 
       /**
-       * 轮次内的增量落库：回复在跑的过程中就分次进会话（固定 id 整条替换，
-       * 见 learn/agent/inflight）。里程碑事件（工具调用/返回、运行时提示）立刻落——
-       * 工具卡片是「导师做过什么」的账，最不能丢；流式正文/思考走节流。
-       * 进程被杀最多丢一个节流间隔的增量，而不是一整轮（过去是整轮全丢，
-       * 而工具副作用早已落库，「做过什么」的记录反而没了）。
-       * 界面在轮次进行中不画这份 store 副本（AgentPanel 按 streamingMessageId 过滤），
-       * 渲染仍走 streaming，不因此多一次重渲染。
+       * In-turn incremental persistence: the reply enters the conversation in batches while running (fixed id, whole-entry replace,
+       * see learn/agent/inflight). Milestone events (tool calls/returns, runtime hints) persist immediately —
+       * tool cards are the record of "what the tutor did", the least droppable; streaming body/thinking goes throttled.
+       * If the process is killed, at most one throttle interval's increment is lost, not a whole turn (previously the whole
+       * turn was lost, while tool side effects were already persisted and the "what was done" record was gone).
+       * The UI does not draw this store copy while the turn runs (AgentPanel filters by streamingMessageId);
+       * rendering still goes through streaming, no extra re-render because of it.
        */
       let flushTimer: ReturnType<typeof setTimeout> | null = null
       const flushTurn = () => {
@@ -453,9 +474,10 @@ export function useAgent(opts: {
       const history = conversationById(getLatest(), target.conversationId) ?? conv
 
       /**
-       * 这一轮的 token 账。每跳（模型→工具→模型）都会来一条 usage：
-       * 最后一跳的输入量就是「当前上下文占用」，各跳累加则是这一轮的总量。
-       * （contextWindow 在上面的工具装配处已取好——子代理要用同一个数。）
+       * This turn's token tally. One usage arrives per hop (model→tool→model):
+       * the last hop's input amount is the "current context occupancy"; summing hops gives the
+       * turn's total. (contextWindow was taken above at tool assembly — sub-agents use the same
+       * number.)
        */
       const tally = { context: 0, total: 0, output: 0, read: 0, miss: 0, estimated: false, turns: 0, tps: 0 }
       const convKey = target.conversationId
@@ -473,14 +495,14 @@ export function useAgent(opts: {
         delete next[convKey]
         return next
       })
-      // ctrl 在上面的工具装配处创建（ask / wait 的中止语义需要它），这里只挂到 ref 上
+      // ctrl was created above at tool assembly (the abort semantics of ask / wait need it); here it is only mounted on the ref
       abortMapRef.current.set(convKey, ctrl)
-      /** 正常跑完（不是被停止 / 报错）才允许漏发兜底；abort 与 error 的正文不补发 */
+      /** Only a normal run-through (not stopped / errored) allows the missed-reply fallback; aborted and errored bodies are not resent */
       let completed = false
       try {
-        // 模型循环（runAgent + 前缀对账 + usage 记账 + 流式槽更新）整段在 runTurnLoop
-        // 手动压缩轮不给任何工具：命令要求「严禁调用任何工具」，只让模型输出正文快照。
-        // 装配仍照常做（中止器 / 窗口 / 账目都从 rig 来），只把工具面清空。
+        // The model loop (runAgent + prefix reconciliation + usage tally + streaming slot update) lives entirely in runTurnLoop
+        // The manual compact round gives no tools: the command requires "no tool calls allowed", only let the model output a body snapshot.
+        // Assembly still happens as usual (abort controller / window / tally all come from the rig), only the tool surface is cleared.
         await runTurnLoop({
           global: rig.global,
           window: rig.window,
@@ -498,10 +520,11 @@ export function useAgent(opts: {
           setLiveUsage,
           scheduleFlush,
           /**
-           * 跳边界注入：通道交付回传（work host.send / Agent 来信 → role 运行中 →
-           * 单次 loop 结束后插入，见 learn/roleWork/dispatch 与 agent/history）。
-           * 镜像纪律：交付全文记成 channel-message 片段挂在当前回复的跳边界上、随增量
-           * 落库——toChatHistory 会在同一位置重放同一条 user 消息，下一轮前缀逐字节对得上。
+           * Boundary-hop injection: channel delivery callback (work host.send / Agent incoming →
+           * role running, inserted after the loop; see learn/roleWork/dispatch, agent/history).
+           * Mirror: the delivered full text is a channel-message segment on this reply's hop
+           * boundary; toChatHistory replays the same user message at the same spot, so the next
+           * turn prefix matches byte-for-byte.
            */
           injections: async () => {
             const delivery = takeChannelInjection(target.conversationId)
@@ -523,22 +546,32 @@ export function useAgent(opts: {
           },
         })
         completed = true
+      } catch (err) {
+        // Preparation (for example, loading referenced images) can fail before
+        // runAgent emits an event. Persist a visible outcome and still settle inflight.
+        if (!ctrl.signal.aborted) {
+          const detail = err instanceof Error ? err.message : String(err)
+          parts.push({ type: 'notice', level: 'warn', text: '本轮没有完成：' + detail })
+        }
       } finally {
-        // 只摘自己的中止器：并发时后启动的轮次可能已经换了这一格
+        // Remove only our own abort controller: under concurrency a later-started turn may have already swapped this slot
         if (abortMapRef.current.get(convKey) === ctrl) abortMapRef.current.delete(convKey)
         if (flushTimer) {
           clearTimeout(flushTimer)
           flushTimer = null
         }
         /*
-         * 漏发兜底要在 settleTurn 之前：settleTurn 可能顺手触发自动压缩 / 工作流出队，
-         * 那会把来源通道改成下一条消息的通道，补发就会走错地方。
+         * The missed-reply fallback must run before settleTurn: settleTurn may incidentally
+         * trigger auto-compact / workflow dequeue, which would change the source channel to the
+         * next message's channel, and the resent reply would land in the wrong place.
          *
-         * 正常收口、但整轮没有一次 chat.send({ channel: 'user' }) 成功回执时，
-         * 把最后一跳末尾的正文补进用户私聊并标 auto。群聊 / agent / internal_assist
-         * 的来源由 rig 的 appendAutoReply 自己挡掉；压缩轮、隐藏指令轮不补。
-         * 模型显式给 chat.send 加了 final:true 时，说明它已经发过本轮最终回复，
-         * 即使末尾正文与发送内容不完全一致，也不能再补一遍。
+         * On a normal close-out, but without a single successful chat.send({ channel: 'user' })
+         * receipt in the whole turn, append the last hop's trailing body to the user's private
+         * chat marked auto. Group chat / agent / internal_assist sources are blocked by the
+         * rig's appendAutoReply itself; compact rounds and hidden-instruction rounds are not
+         * resent. When the model explicitly added final:true to chat.send, it has already sent
+         * this turn's final reply; even if the trailing body does not match the sent content
+         * exactly, it must not be resent again.
          */
         if (
           completed &&
@@ -551,7 +584,7 @@ export function useAgent(opts: {
           const reply = trailingTextOf(parts)
           if (reply && !rig.sentUserTexts.includes(reply)) rig.appendAutoReply(reply)
         }
-        // 收口落库、清各槽、wf.invoke 出口与压缩的应用整段在 settleTurn
+        // Close-out persistence, clearing slots, wf.invoke exit, and compact apply live entirely in settleTurn
         settleTurn({
           convKey,
           target,
@@ -574,19 +607,21 @@ export function useAgent(opts: {
           autoCompactRef,
           onNoticeRef,
         })
-        // 通道收口：本轮若还有排着的通道消息，接着起下一轮（见 learn/roleWork/dispatch）
+        // Channel close-out: if this turn still has queued channel messages, start the next turn (see learn/roleWork/dispatch)
         flushChannelInbox(target.conversationId)
       }
     },
-    // 后面追加的全是跨渲染稳定的 ref / setState：列进依赖不改变记忆化行为（与拆分前一致）
+    // Everything added below is a cross-render stable ref / setState: listing in deps does not change memoization (same as before the split)
     [examDeps, getLatest, getOrCreateWorkManager, nameConversation, persist, set, setStreaming, setRunning, setTps, setLiveUsage, setPendingAsk, abortMapRef, askWaitersRef, pendingWfRef, wfChainRef],
   )
 
   /**
-   * 跑一轮对话。同一会话的轮次在这里**串行化**：并发跑两轮时，后发那条的用户消息会落库在
-   * 先发那一轮的回复**之前**，下一轮还原出的历史与任何一次实发都对不上——前缀缓存整段作废，
-   * 缓存也会整段失效。排队等上一轮跑完再开始，两轮的上下文都完整。
-   * 守卫放在进队列之前：空文本、没配 Key 用不着排队。
+   * Run one dialogue turn. Turns of the same conversation are **serialized** here: when two run
+   * concurrently, the later one's user message would be persisted **before** the earlier turn's
+   * reply, and the history restored by the next turn would not match any actual send — the whole
+   * prefix cache invalidates, and the cache fails wholesale too. Queueing waits for the previous
+   * turn to finish before starting, so both turns' context stays intact. The guard sits before
+   * entering the queue: empty text and missing Key need no queueing.
    */
   const runTurn = useCallback(
     async (
@@ -599,28 +634,29 @@ export function useAgent(opts: {
       files?: PendingFile[],
       mark?: string,
       isCompactTurn = false,
-      /** 工作流触发时随指令注入的提示词模块（见 runTurnUnchecked 同名参数） */
+      /** Prompt modules injected with the instruction on workflow trigger (see the same-named parameter of runTurnUnchecked) */
       modules?: PromptModule[],
-      /** 工作流启动实参（见 runTurnUnchecked 同名参数） */
+      /** Workflow startup arguments (see the same-named parameter of runTurnUnchecked) */
       wfParams?: Record<string, string | number>,
-      /** 用户消息的来源通道（见 runTurnUnchecked 同名参数） */
+      /** Source channel of the user message (see the same-named parameter of runTurnUnchecked) */
       channel?: ChannelStamp,
-      /** 已经落过盘的附件引用（群聊 / 渠道入站；见 runTurnUnchecked 同名参数） */
+      /** Already persisted attachment references (group chat / channel inbound; see the same-named parameter of runTurnUnchecked) */
       known?: { images?: MessageImage[]; files?: MessageFile[] },
-      /** 手动「压缩」轮：不给工具（见 runTurnUnchecked 同名参数） */
+      /** Manual "compact" round: no tools (see the same-named parameter of runTurnUnchecked) */
       compressionMode = false,
     ) => {
       /*
-       * 空文本 + 带附件（纯图片 / 纯文件）也是合法消息：气泡（MessageBubble 只在
-       * 有字时才画文字泡）与历史组装（agent/history 只在 context 有值时才带）都为
-       * 「只发图」留好了位置——门只拦「什么都没有」的那条。
+       * Empty text + attachments (pure image / pure file) is also a valid message: the bubble
+       * (MessageBubble draws a text bubble only when there are words) and history assembly
+       * (agent/history includes it only when context has a value) both leave room for
+       * "image-only" — the gate only blocks the "nothing at all" entry.
        */
       if (!text.trim() && !(pending?.length || files?.length || known?.images?.length || known?.files?.length)) return
       if (!hasApiKey(loadAiSettings())) {
         if (!hidden) onNeedKeyRef.current()
         return
       }
-      // 任何一轮真正开始，该会话积压的通道消息不再触发自启动
+      // Once any turn truly starts, the channel messages backlogged for this conversation no longer trigger self-start
       const chain = turnChainRef.current
       const prev = chain.get(target.conversationId)
       let release!: () => void
@@ -635,20 +671,22 @@ export function useAgent(opts: {
         release()
         if (chain.get(target.conversationId) === ticket) chain.delete(target.conversationId)
         /*
-         * 这一轮收口了：等待队列往下走一步（见 drainQueueRef）。放在最后一行是有讲究的——
-         * 前一行刚把本轮的票从链上摘掉，drain 才认得出「现在没人跑了」；早一行调，
-         * 它会以为这一轮还在跑而什么都不做，那条排着的消息就要一直等到下一次收口。
-         * 有轮次在链上等着跑（工作流接力 / 别的发送）时，drain 自己会让路（见它的判据）。
+         * This turn is closed out: advance the waiting queue one step (see drainQueueRef).
+         * Placing it on the last line matters — the previous line just removed this turn's
+         * ticket from the chain, so drain recognizes "nobody running now"; a line earlier it
+         * would assume this turn is still running and do nothing, and that queued message would
+         * wait until the next close-out. When turns are waiting on the chain (workflow relay /
+         * another send), drain yields on its own (see its judgment).
          */
         drainQueueRef.current(target.conversationId)
       }
     },
-    // turnChainRef 是跨渲染稳定的 ref：列进依赖不改变记忆化行为
+    // turnChainRef is a cross-render stable ref: listing it in deps does not change memoization
     [runTurnUnchecked, turnChainRef],
   )
 
-  // 动作入口（send / runWorkflow / compactNow / autoTeach / runHidden / resumeInterrupted，
-  // 以及自动压缩 / 工流出队两个收口 ref 的装填）整段在 useAgent/actions
+  // Action entries (send / runWorkflow / compactNow / autoTeach / runHidden / resumeInterrupted,
+  // plus filling the two close-out refs auto-compact / workflow dequeue) live entirely in useAgent/actions
   const { send, compactingConv, runWorkflow, compactNow, autoTeach, runHidden, resumeInterrupted } = useAgentActions({
     getLatest,
     set,
@@ -669,16 +707,17 @@ export function useAgent(opts: {
       const id = convId ?? conversationId
       if (!id) return
       abortMapRef.current.get(id)?.abort()
-      // work 在后台跑：停止这一轮时把当前对话所有在跑的一并中断（级联）
+      // Work runs in the background: when stopping this turn, interrupt every running one in the current conversation too (cascade)
       workManagersRef.current.get(id)?.abortAll()
     },
-    // 两个都是跨渲染稳定的 ref：列进依赖不改变记忆化行为
+    // Both are cross-render stable refs: listing them in deps does not change memoization
     [conversationId, abortMapRef, workManagersRef],
   )
 
   /**
-   * 停止某个 work 正在跑的那一轮：只认这一个 work，不碰 role 的对话，
-   * 也不连坐同目录下别的 work。work 已经空闲时是 no-op。
+   * Stop the round a work is currently running: recognizes only this one work, does not touch
+   * the role's dialogue, and does not sweep along other works in the same directory. A work that
+   * is already idle is a no-op.
    */
   const stopWork = useCallback(
     (workId: string, convId?: string) => {
@@ -694,8 +733,9 @@ export function useAgent(opts: {
   )
 
   /**
-   * 暂停某个 work 的当前轮：保留 work、task 与历史，状态记 paused。
-   * 与 stop 的区别只在收口状态，用户仍可点「启动」继续。
+   * Pause a work's current round: keep the work, task, and history; record state as paused.
+   * The difference from stop is only the close-out state; the user can still tap "start" to
+   * continue.
    */
   const pauseWork = useCallback(
     (workId: string, convId?: string) => {
@@ -706,7 +746,7 @@ export function useAgent(opts: {
     [conversationId, workManagersRef],
   )
 
-  /** 对暂停 / 停止 / 空闲的 work 继续下一轮（由 work 管理器补一条继续指令）。 */
+  /** Continue the next round for a paused / stopped / idle work (the work manager adds a continue instruction). */
   const startWork = useCallback(
     (workId: string, convId?: string) => {
       const id = convId ?? conversationId
@@ -717,8 +757,9 @@ export function useAgent(opts: {
   )
 
   /**
-   * UI 的「终止并通知 role」：关闭 loop，同时把用户写的终止声明发到 role 的
-   * Work 通道并唤醒 role。强制终止仍走 stopWork，不碰 role 的上下文。
+   * UI "terminate and notify role": close the loop, and at the same time send the user-written
+   * termination statement to the role's Work channel and wake the role. Forced termination still
+   * goes through stopWork, does not touch the role's context.
    */
   const stopWorkWithStatement = useCallback(
     (workId: string, statement: string, convId?: string) => {
@@ -733,7 +774,7 @@ export function useAgent(opts: {
     [conversationId, getLatest, workManagersRef],
   )
 
-  /** 删除 work 会话：管理器会先停 loop，再把它从账本里摘掉。 */
+  /** Delete the work conversation: the manager first stops the loop, then removes it from the ledger. */
   const deleteWork = useCallback(
     (workId: string, convId?: string) => {
       const id = convId ?? conversationId
@@ -747,11 +788,12 @@ export function useAgent(opts: {
     [conversationId, getLatest, workManagersRef],
   )
 
-  /* ---------- 等待队列：导师在跑时用户发出去的消息排在这里（见 learn/agentQueue） ---------- */
+  /* ---------- Waiting queue: messages sent by the user while the tutor runs are queued here (see learn/agentQueue) ---------- */
 
-  // 等待队列的机制（writeQueue / dispatchQueued / drain / 排队 / 撤回 / 立即发送）
-  // 整段搬进 useAgent/queue（useAgentQueue）：队列的 state 与 ref 在那里声明，
-  // 收口点 drainQueueRef 还是本文件早在 runTurn 之前准备好的那一个。
+  // The waiting queue mechanism (writeQueue / dispatchQueued / drain / enqueue / withdraw /
+  // send now) was moved entirely into useAgent/queue (useAgentQueue): the queue's state and refs
+  // are declared there; the close-out point drainQueueRef is still the one prepared in this file
+  // long before runTurn.
   const { queues, enqueueMessage, dropQueuedMessage, sendQueuedNow } = useAgentQueue({
     turnChainRef,
     onNeedKeyRef,
@@ -760,18 +802,22 @@ export function useAgent(opts: {
     stop,
   })
 
-  /* ---------- role/work 三通道（user / agent / work）的宿主派发器 ---------- */
+  /* ---------- Host dispatcher for the three role/work channels (user / agent / work) ---------- */
 
   /**
-   * 通道注册表（learn/roleWork/dispatch）只管落账、排队与唤醒，**启动一轮**永远是宿主的事：
-   * 目标 role 的会话走 runTurn（target.voice 按 role 装配提示词与能力面）。
-   * 目标会话解析：同一目标下该 role 最新的一段会话；导师没给目标时退回界面当前会话。
-   * 经 getter 取用——dispatcherRef 每次渲染刷新一份，注册表每次都拿到最新闭包。
+   * The channel registry (learn/roleWork/dispatch) handles only ledgering, queueing, and waking;
+   * **starting a turn** is always the host's job: the target role's conversation goes through
+   * runTurn (target.voice assembles the prompt and capability surface by role). Target
+   * conversation resolution: that role's latest conversation under the same goal; when the
+   * tutor gave no goal, fall back to the UI's current conversation. Reached through a getter —
+   * dispatcherRef is refreshed a new copy every render, so the registry gets the latest closure
+   * each time.
    */
   const dispatcherRef = useRef<RoleWorkDispatcher | null>(null)
   /**
-   * 运行态从 true → false 时补一次通道收口：`settleTurn` 里立即 flush 读到的还是旧
-   * running 状态；等 React 提交后再扫一遍，保证运行中排队的 Work 交付一定起下一轮。
+   * On running state true → false, do one more channel close-out: the immediate flush inside
+   * `settleTurn` still reads the old running state; scan again after React commits, to guarantee
+   * a Work delivery queued while running starts the next turn for sure.
    */
   const prevRunningRef = useRef<Record<string, boolean>>({})
   useEffect(() => {
@@ -821,9 +867,9 @@ export function useAgent(opts: {
         }
       },
       /**
-       * 静默汇报：只把消息写进目标会话的上下文与通道流水，不启动一轮、不进排队。
-       * 通道流水由 deliverInbound 先落过，这里只补 `messages` 里的那一条 user 侧消息；
-       * 下一轮组历史时它带 channel stamp 出现，模型能看到这段进度。
+       * Silent report: only writes the message into the target context and channel log; no turn
+       * starts, nothing queues. The channel log was persisted by deliverInbound; here we only
+       * add the user-side `messages` entry, shown next history assembly with its channel stamp.
        */
       appendSilentInbound: (req, _envelope) => {
         const message = inboundMessage(req.text, req.stamp, {
@@ -846,19 +892,21 @@ export function useAgent(opts: {
   }, [])
 
   /**
-   * 当前会话的实时槽。分槽之后同一时刻可能有几位 role 都在跑，这里只交出
-   * **眼前这一位**的那一份——面板渲染的是激活页签；页签守卫读的是整张表（见下）。
+   * Live slots for the current conversation. After splitting slots, several roles may be
+   * running at the same moment; here only the **current one's** copy is handed out — the panel
+   * renders the active tab; the tab guard reads the whole table (see below).
    */
   const streamingLive = conversationId ? (streaming[conversationId] ?? null) : null
   const streamingParts = streamingLive?.parts ?? null
 
-  /** 当前 role 对话下的 work 账本与实时流 */
+  /** Work ledger and live streams for the current role conversation */
   const workBucket = conversation?.works
 
   /**
-   * 思考档位唯一性守卫的探针（见 learn/effortGuard）：档位全应用只有全局滑条一份，
-   * ModelPicker 在用户手动切档前问这里一句「有没有已带上下文的对话」——导师会话与
-   * 自由聊天都算。卸载时注销，不留悬空闭包。
+   * Probe for the effort-level uniqueness guard (see learn/effortGuard): the whole app has only
+   * one global slider for the level; before the user switches level manually, ModelPicker asks
+   * here "is there a conversation already carrying context" — tutor dialogue and free chat both
+   * count. Unregistered on unmount, no dangling closure left.
    */
   useEffect(() => {
     setEffortContextProbe(() => {
@@ -871,30 +919,30 @@ export function useAgent(opts: {
   return {
     conversation,
     streaming: streamingParts,
-    /** 轮次进行中那条回复的固定 id：AgentPanel 据此把它从静态列表里剔掉（渲染走 streaming） */
+    /** Fixed id of the reply in progress; AgentPanel filters it out of the static list by this (rendering goes through streaming) */
     streamingMessageId: streamingLive?.messageId ?? null,
     running: !!running[conversationId ?? ''],
     /**
-     * 整张「谁在跑」的表（键 = conversationId）：agent 栏页签的关闭守卫读它——
-     * 「那位导师正在跑」与「眼前看的是哪位」是两回事。
+     * The whole "who is running" table (key = conversationId): the agent-tab close guard reads
+     * it — "that tutor is running" and "which one is in view now" are two different things.
      */
     runningByConversation: running as Record<string, boolean>,
     /**
-     * 分槽的**原始数据**（键 = conversationId）：keepalive 的页签面板每枚各取自己
-     * 会话的那一份——后台页签的流式、表单、账目与眼前这位互不借用。
+     * Split-slot **raw data** (key = conversationId): each keepalive tab panel takes its own
+     * conversation's copy — background tabs' streaming, forms, ledger do not borrow from this one.
      */
     streams: streaming,
     pendingAskByConv: pendingAsk,
     tpsByConv: tps,
     liveUsageByConv: liveUsage,
-    /** 全部在跑的 work 实时槽（带 conversationId）：每枚页签的 work 数据各筛各的 */
+    /** All in-flight work slots (with conversationId): each tab filters its own work data */
     workRunsAll: workRuns,
     compactingConvId: compactingConv,
     compacting: !!compactingConv,
     /**
-     * 等待队列（键 = conversationId）：输入框上方那一块读它（见 learn/agentQueue）。
-     * 排进来 / 撤回 / 立即发送三条路都在下边，它们只认 convId，不认「眼前是哪一枚页签」——
-     * keepalive 之后后台页签的队列也该是它自己那一段对话的。
+     * Waiting queues (key = conversationId): read by the block above the input box (see
+     * learn/agentQueue). Enqueue / withdraw / send-now match only convId, not "which tab is in
+     * view" — after keepalive, a background tab's queue belongs to its own conversation.
      */
     queues,
     enqueueMessage,
@@ -903,9 +951,9 @@ export function useAgent(opts: {
     send,
     autoTeach,
     runHidden,
-    /** 继续被中断的一轮（消息列表中断说明旁的「继续」按钮），见上方说明 */
+    /** Resume an interrupted turn (the "continue" button beside the interruption note in the message list), see the note above */
     resumeInterrupted,
-    /** 触发一个工作流（内置或登记过的）：指令以 user 消息进上下文，见上方说明 */
+    /** Trigger a workflow (built-in or registered): the instruction enters context as a user message, see the note above */
     runWorkflow,
     compactNow,
     stop,
@@ -914,7 +962,7 @@ export function useAgent(opts: {
     startWork,
     stopWorkWithStatement,
     deleteWork,
-    /** api.ask 的表单状态与两条出口（由 AgentPanel 渲染成输入框上方的卡片） */
+    /** api.ask form state and its two exits (rendered by AgentPanel as the card above the input box) */
     pendingAsk: conversationId ? (pendingAsk[conversationId] ?? null) : null,
     submitAsk,
     cancelAsk,
@@ -922,11 +970,11 @@ export function useAgent(opts: {
     cancelAskById,
     expireAskById,
     setAskHover,
-    /** 最近一跳实测的输出速度（tok/s）；没在跑、或服务端没流式回包时为 null */
+    /** Measured output speed of the latest hop (tok/s); null when idle or the server sent no streaming reply */
     tps: conversationId ? (tps[conversationId] ?? null) : null,
-    /** 正在跑的这一轮到目前为止的账（每跳 usage 重算）：上下文占用圆环的实时数据源 */
+    /** This turn's account so far (usage recomputed each hop): live data source for the context-usage ring */
     liveUsage: conversationId ? (liveUsage[conversationId] ?? null) : null,
-    /** work：当前 role 对话下的会话与各场在跑任务的实时流 */
+    /** work: live streams of the current role conversation and its running tasks */
     work: {
       sessions: workBucket?.sessions ?? [],
       running: workRuns.some((r) => r.conversationId === conversationId),
@@ -937,7 +985,7 @@ export function useAgent(opts: {
   }
 }
 
-/** 同一目标下某 role 最新的一段会话；没有就 null（通道投递不自动建会话） */
+/** The latest conversation for a role under the same goal; null if none (channel delivery does not auto-create a conversation) */
 function findRoleConversation(
   store: LearnStore,
   role: AgentProfileId,

@@ -5,12 +5,12 @@ import { buildApi } from '../src/agent/sandbox/api'
 import type { BrowserOps } from '../src/agent/sandbox/types'
 import type { LearnStore, TabRef, WebTabMeta } from '../src/learn/types'
 
-/** web 页签 fixture：id 直接用 'w:'+key，与 tabKey 的口径一致 */
+/** Web tab fixture: the id is 'w:'+key directly, matching the tabKey convention */
 function webTab(key: string, url: string) {
   return { id: 'w:' + key, ref: { kind: 'web', url, key } as TabRef, createdAt: 0 }
 }
 
-/** 最小 store：browserOps 只读 docArea（groups 的页签与激活态） */
+/** Minimal store: browserOps only reads docArea (groups' tabs and active state) */
 function storeWith(tabs: ReturnType<typeof webTab>[], active: string | null): LearnStore {
   return {
     docArea: {
@@ -119,19 +119,19 @@ describe('makeBrowserOps：browser.* 基础生命周期与读写动作', () => {
     const { deps, execCalls } = makeDeps(store)
     const ops = makeBrowserOps(deps)
 
-    // 1. index 省略 tabId
+    // 1. index with tabId omitted
     const indexRes = await ops.index(undefined, { focus: 1 })
     expect(indexRes.text).toContain('[1] header')
     expect(execCalls[0][0]).toBe('w:a')
     expect(execCalls[0][1]).toContain('__agentIndex({"focus":1})')
 
-    // 2. text 读取正文
+    // 2. text reads the body
     const textRes = await ops.text('w:a', 4, { maxChars: 2000 })
     expect(textRes.text).toBe('文章正文内容')
     expect(execCalls[1][0]).toBe('w:a')
     expect(execCalls[1][1]).toContain('__agentText(4')
 
-    // 3. inspect 探查属性
+    // 3. inspect probes properties
     const inspectRes = await ops.inspect(undefined, 2)
     expect(inspectRes.tag).toBe('button')
     expect(inspectRes.rect?.width).toBe(80)
@@ -144,47 +144,47 @@ describe('makeBrowserOps：browser.* 基础生命周期与读写动作', () => {
     const { deps, execCalls } = makeDeps(store)
     const ops = makeBrowserOps(deps)
 
-    // 1. click 点击
+    // 1. click
     const clickRes = await ops.click(undefined, 2, { waitAfterMs: 10 })
     expect(clickRes).toEqual({ ok: true, tag: 'button' })
     expect(execCalls[0][1]).toContain('__agentClick(2')
 
-    // 2. fill 输入
+    // 2. fill input
     const fillRes = await ops.fill('w:a', 3, '微积分', { pressEnter: true })
     expect(fillRes).toEqual({ ok: true, tag: 'input', resolvedTag: 'input', resolvedType: 'input' })
     expect(execCalls[1][1]).toContain('__agentFill(3, "微积分"')
 
-    // 2.5 type 逐字符输入
+    // 2.5 type inputs character by character
     const typeRes = await ops.type('w:a', 25, 'hello')
     expect(typeRes).toEqual({ ok: true, tag: 'bili-comment-rich-textarea', resolvedTag: 'div', typedChars: 5 })
     expect(execCalls[2][1]).toContain('__agentType(25, "hello"')
 
-    // 3. press 模拟按键
+    // 3. press simulates a key
     const pressRes = await ops.press(undefined, 'Enter', 3)
     expect(pressRes).toEqual({ ok: true, key: 'Enter' })
     expect(execCalls[3][1]).toContain('__agentPress("Enter", 3)')
 
-    // 4. scroll 滚动
+    // 4. scroll
     const scrollRes = await ops.scroll('w:a', { by: 800 })
     expect(scrollRes.atBottom).toBe(false)
     expect(execCalls[4][1]).toContain('__agentScroll')
 
-    // 5. query 检索
+    // 5. query lookup
     const queryRes = await ops.query('w:a', 'button')
     expect(queryRes.count).toBe(1)
     expect(execCalls[5][1]).toContain('__agentQuery("button"')
 
-    // 6. waitFor 等待
+    // 6. waitFor waits
     const waitRes = await ops.waitFor(undefined, '.brt-btn', { timeoutMs: 2000 })
     expect(waitRes.ok).toBe(true)
     expect(execCalls[6][1]).toContain('__agentWaitFor(".brt-btn"')
 
-    // 7. eval 页面代码执行
+    // 7. eval executes page code
     const evalRes = await ops.eval('w:a', 'document.title')
     expect(evalRes.result).toBe('执行结果')
     expect(execCalls[7][1]).toContain('__agentEval("document.title")')
 
-    // 8. toImage 元素截图
+    // 8. toImage element screenshot
     const imgRes = await ops.toImage('w:a', 'article', { isolate: true, full: true })
     expect(imgRes.ok).toBe(true)
     expect(imgRes.tag).toBe('article')
@@ -221,45 +221,45 @@ describe('buildApi：browser.* 参数兼容性与宽容解析', () => {
     const { api } = buildApi({ browser: mockBrowser } as any, [])
     const b = (api as any).browser
 
-    // 1. 位置参数传 undefined 占位（解决实测中报“目标需要给出节点编号”）
+    // 1. Positional argument passed as undefined placeholder (fixes the real-world error "the target needs a node number")
     await b.text(undefined, 10, { maxChars: 500 })
     expect(captured).toEqual({ tabId: undefined, target: 10, opts: { maxChars: 500 } })
 
-    // 2. 位置参数传 null 占位
+    // 2. Positional argument passed as null placeholder
     await b.fill(null, 25, 'test')
     expect(captured).toEqual({ tabId: undefined, target: 25, text: 'test', opts: {} })
 
-    // 3. 省略 tabId，第一参直接是 target
+    // 3. tabId omitted; the first argument is directly the target
     await b.click(12, { waitAfterMs: 50 })
     expect(captured).toEqual({ tabId: undefined, target: 12, opts: { waitAfterMs: 50 } })
 
-    // 4. 第一参显式给出 tabId
+    // 4. First argument explicitly gives the tabId
     await b.type('w:tab1', 25, 'hello')
     expect(captured).toEqual({ tabId: 'w:tab1', target: 25, text: 'hello', opts: {} })
 
-    // 5. 单对象传参模式：{ target, ... }
+    // 5. Single-object argument mode: { target, ... }
     await b.text({ target: 15, maxChars: 1000 })
     expect(captured).toEqual({ tabId: undefined, target: 15, opts: expect.objectContaining({ target: 15, maxChars: 1000 }) })
 
     await b.fill({ tabId: 'w:tab2', target: 24, text: '评论' })
     expect(captured).toEqual({ tabId: 'w:tab2', target: 24, text: '评论', opts: expect.objectContaining({ tabId: 'w:tab2', target: 24, text: '评论' }) })
 
-    // 6. query 与 waitFor 宽容传参
+    // 6. Tolerant arguments for query and waitFor
     await b.query('.brt-btn', { limit: 10 })
     expect(captured).toEqual({ tabId: undefined, selector: '.brt-btn', opts: { limit: 10 } })
 
     await b.waitFor('发布成功', { timeoutMs: 3000 })
     expect(captured).toEqual({ tabId: undefined, targetOrText: '发布成功', opts: { timeoutMs: 3000 } })
 
-    // 7. eval 脚本执行
+    // 7. eval script execution
     await b.eval('window.location.href')
     expect(captured).toEqual({ tabId: undefined, code: 'window.location.href' })
 
-    // 8. screenshot 截图
+    // 8. screenshot
     await b.screenshot({ path: 'custom.png' })
     expect(captured).toEqual({ tabId: undefined, opts: { path: 'custom.png' } })
 
-    // 9. toImage 与 elementImage 元素截图
+    // 9. toImage and elementImage element screenshots
     await b.toImage('article', { isolate: true, full: true })
     expect(captured).toEqual({ tabId: undefined, target: 'article', opts: { isolate: true, full: true } })
 
@@ -272,7 +272,7 @@ describe('buildApi：browser.* 参数兼容性与宽容解析', () => {
   it('api.ask 针对 short 简答题空值时自动保底返回 value: ""', async () => {
     const mockAsk = async () => ({
       answers: [
-        { id: 'q1', type: 'short', prompt: '用户感想' } // 没有 value 字段
+        { id: 'q1', type: 'short', prompt: '用户感想' } // no value field
       ]
     })
     const { api } = buildApi({ ask: mockAsk } as any, [])

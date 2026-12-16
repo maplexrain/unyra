@@ -1,31 +1,34 @@
 /*
- * 一份 DevTools 性能日志的体检脚本。
+ * Health-check script for a DevTools performance trace.
  *
- * 为什么要有它：Performance 面板要人拖着时间轴一格一格看，而「页签切换为什么慢」
- * 这类问题需要的是**几个能对比的数字**——主线程占用率、每秒多少次 Commit、
- * 最长的一次同步阻塞是谁、录制本身占了多少。这些数字用眼睛在面板里读不出来，
- * 用脚本一遍就出来了。
+ * Why it exists: the Performance panel makes you drag the timeline frame by frame, while a
+ * question like "why is tab switching slow" needs a few comparable numbers — main-thread
+ * occupancy, commits per second, the longest single sync block, and how much the recording
+ * itself cost. These numbers cannot be read off the panel by eye, but one pass through this
+ * script produces them.
  *
- * 用法：
+ * Usage:
  *   node perf-lab/analyze-trace.mjs <trace.json.gz|trace.json> [--json]
  *
- * 它做三件事：
- *   1. 从 traceEvents 里算主线程的占用与事件速率（谁在每秒跑 40 次）
- *   2. 从内嵌的 CPU profile 里算按函数的 self time（钱花在哪个函数上）
- *   3. 按已知模式点名几个「性能嫌疑犯」：常驻帧管线、React 调度循环、
- *      同步落盘、强制布局读、录制开销本身
+ * It does three things:
+ *   1. From traceEvents, compute main-thread occupancy and event rate (who runs 40 times a second)
+ *   2. From the embedded CPU profile, compute per-function self time (where the time goes)
+ *   3. Flag known "performance suspects" by pattern: resident frame pipeline, React scheduling
+ *      loop, sync disk writes, forced layout reads, recording overhead itself
  *
- * 两个坑（踩过，写在这里免得再踩）：
- *   - trace 里可能内嵌**多个** profile（渲染进程一个、Electron 主进程一个），
- *     ProfileChunk 必须按 pid 过滤，否则两条时间轴会被首尾相接拼成两倍长。
- *   - CpuProfiler::StartProfiling 那一笔动辄一两秒，是「开始录制」本身的成本
- *     （V8 会把所有已优化代码反优化一遍），不是应用的问题，必须单独剔出来。
+ * Two pitfalls (hit before, written down so we don't again):
+ *   - A trace may embed multiple profiles (one renderer, one Electron main process); ProfileChunk
+ *     must be filtered by pid, otherwise the two timelines are stitched end-to-end into one twice
+ *     as long.
+ *   - The CpuProfiler::StartProfiling slice often takes a second or two; it is the cost of
+ *     "starting the recording" itself (V8 deoptimizes all optimized code), not an app problem,
+ *     and must be carved out separately.
  */
 
 import { readFileSync } from 'node:fs'
 import { gunzipSync } from 'node:zlib'
 
-/* ---------- 读入 ---------- */
+/* ---------- Input ---------- */
 
 const file = process.argv[2]
 const asJson = process.argv.includes('--json')
@@ -42,7 +45,7 @@ const ms = (us) => (us / 1000).toFixed(2) + 'ms'
 const s = (us) => (us / 1e6).toFixed(2) + 's'
 const pct = (a, b) => ((100 * a) / b).toFixed(1) + '%'
 
-/* ---------- 1. 找渲染主线程 ---------- */
+/* ---------- 1. Find the renderer main thread ---------- */
 
 const perThread = new Map()
 for (const e of ev) {
@@ -60,7 +63,7 @@ const slices = ev
   .filter((e) => e.ph === 'X' && e.pid === PID && e.tid === TID && e.dur != null)
   .sort((a, b) => a.ts - b.ts || b.dur - a.dur)
 
-/* ---------- 2. 事件树 ---------- */
+/* ---------- 2. Event tree ---------- */
 
 const roots = []
 {
@@ -81,7 +84,7 @@ const winEnd = Math.max(...roots.map((r) => r.e.ts + r.e.dur))
 const WINDOW = winEnd - winStart
 const busy = roots.reduce((a, r) => a + r.e.dur, 0)
 
-/* ---------- 3. 按名字聚合 ---------- */
+/* ---------- 3. Aggregate by name ---------- */
 
 const byName = new Map()
 const walk = (n) => {
@@ -92,23 +95,24 @@ const walk = (n) => {
 }
 for (const r of roots) walk(r)
 
-/** 录制本身的成本：这几样与被测应用无关，单独记账 */
+/** Recording overhead: these are unrelated to the app under test and are accounted for separately */
 const RECORDING = /^(CpuProfiler::StartProfiling|V8Console::runTask|V8Console::TimeStamp|v8::Debugger::AsyncTaskRun|v8::Debugger::AsyncTaskScheduled|v8::Debugger::AsyncTaskCanceled|UserTiming::Measure|StubScriptCatchup|ScriptCatchup)$/
 /**
- * 只算**最外层**的那一个：这些事件层层嵌套（AsyncTaskRun 包着 V8Console::runTask，
- * 而 CpuProfiler::StartProfiling 又被 AsyncTaskRun 包着），逐个累加 total 会翻好几倍。
+ * Count only the outermost one: these events nest deeply (AsyncTaskRun wraps V8Console::runTask,
+ * and CpuProfiler::StartProfiling is itself wrapped by AsyncTaskRun); summing total for each
+ * would multiply the count several times over.
  */
 let recordingTotal = 0
 {
   const stack = [...roots]
   while (stack.length) {
     const n = stack.pop()
-    if (RECORDING.test(n.e.name)) { recordingTotal += n.e.dur; continue } // 命中就不再往里走
+    if (RECORDING.test(n.e.name)) { recordingTotal += n.e.dur; continue } // once matched, do not descend further
     for (const c of n.children) stack.push(c)
   }
 }
 
-/* ---------- 4. CPU profile（只取渲染进程） ---------- */
+/* ---------- 4. CPU profile (renderer process only) ---------- */
 
 const chunks = ev.filter((e) => e.name === 'ProfileChunk' && e.pid === PID)
 const nodesById = new Map()
@@ -144,7 +148,7 @@ if (profileStart != null) {
 }
 const sampleDt = (i) => (i + 1 < samples.length ? samples[i + 1].t - samples[i].t : 0)
 
-/** 采样时刻落在 [from, to) 里的样本，按叶子函数聚合 */
+/** Samples whose timestamp falls in [from, to), aggregated by leaf function */
 function profileIn(from, to, top = 6) {
   const m = new Map()
   for (let i = 0; i < samples.length; i++) {
@@ -156,13 +160,13 @@ function profileIn(from, to, top = 6) {
   return [...m.entries()].sort((a, b) => b[1] - a[1]).slice(0, top)
 }
 
-/* ---------- 5. 已知模式：点名嫌疑犯 ---------- */
+/* ---------- 5. Known patterns: flag suspects ---------- */
 
-/** 常驻帧管线：每帧一次 Commit / 样式重算 / Layerize，且任务里没有 JS —— 那就是背景动画 */
+/** Resident frame pipeline: one Commit / style recalc / Layerize per frame, with no JS in the task — that is a background animation */
 const commitCount = byName.get('Commit')?.n ?? 0
 const frameTasks = roots.filter((r) => r.children.some((c) => c.e.name === 'Commit') && !r.children.some((c) => c.e.name === 'FunctionCall'))
 
-/** React 调度循环：performWorkUntilDeadline 连续不断地被调用 */
+/** React scheduling loop: performWorkUntilDeadline called back to back */
 const pwCalls = []
 {
   const stack = [...roots]
@@ -173,7 +177,7 @@ const pwCalls = []
   }
 }
 
-/** 同步阻塞：单个 FunctionCall 的 self time 超过阈值，且没有子 slice —— 纯同步计算 */
+/** Sync block: a single FunctionCall whose self time exceeds the threshold and has no child slice — pure sync computation */
 const blockers = []
 {
   const stack = [...roots]
@@ -188,7 +192,7 @@ const blockers = []
   blockers.sort((a, b) => b.dur - a.dur)
 }
 
-/** 强制布局读：get scrollWidth / getBoundingClientRect / getComputedStyle 的 self time */
+/** Forced layout reads: self time of get scrollWidth / getBoundingClientRect / getComputedStyle */
 const forced = new Map()
 for (const s of samples) {
   const c = chain(s.id)
@@ -198,10 +202,10 @@ for (const s of samples) {
   forced.set(k, (forced.get(k) ?? 0) + 1)
 }
 
-/** 输入事件 */
+/** Input events */
 const inputs = slices.filter((e) => e.args?.data?.type && /^(click|mousedown|keydown|DOMActivate)$/.test(e.args.data.type))
 
-/* ---------- 6. 输出 ---------- */
+/* ---------- 6. Output ---------- */
 
 if (asJson) {
   console.log(JSON.stringify({

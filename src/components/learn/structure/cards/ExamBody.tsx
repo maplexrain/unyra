@@ -1,7 +1,9 @@
 /**
- * 试卷卡与超级文档卡的卡面：作答记录（一行一次）/ 开始考试 / 还没生成内容时的「生成」。
+ * Card face for exam cards and superdoc cards: attempt records (one row per attempt) / start
+ * exam / "generate" when there is no content yet.
  *
- * 按钮必须是**真按钮**：画布容器在 pointerdown 上捕获指针，非白名单元素的 click 会被吞掉。
+ * Buttons must be **real buttons**: the canvas container captures the pointer on pointerdown,
+ * and clicks on non-whitelisted elements are swallowed.
  */
 
 import { t } from '../../../../i18n'
@@ -9,19 +11,19 @@ import type { LearnStore } from '../../../../learn/types'
 import { findUpstreamDoc } from '../../../../learn/v4/selectors'
 import { examRecordOf } from '../../../../learn/v4/examOps'
 import type { ExamActions, NodeDocActions } from '../../explorer/types'
-import { SLOT_ROW, type CardView } from '../structureView'
+import { type CardView } from '../structureView'
 
 export interface ExamBodyProps {
   card: CardView
   store: LearnStore
   docs: NodeDocActions
   exams: ExamActions
-  /** exam / superdoc 的宿主文档 uuid（空白卡上「生成」按钮用）；null = 还没挂到文档上 */
+  /** Host document uuid of the exam / superdoc (used by the "generate" button on blank cards); null = not attached to a document yet */
   leafOwnerNodeId: string | null
   onToast?: (msg: string) => void
-  /** 文件空壳：把任务派给群聊，由对应 agent 生成内容，而不是本地新建另一份文件 */
+  /** File shell: dispatch the task to the group chat so the corresponding agent generates the content, instead of creating another local file */
   onGenerateFileContent?: (nodeUuid: string) => void
-  /** 开始考试前用 .exam.xml 重新解析节点；返回同步后的 store，失败返回 null */
+  /** Re-parse the node from the .exam.xml before starting the exam; returns the synced store, or null on failure */
   onSyncExamFile?: (nodeUuid: string) => Promise<LearnStore | null>
 }
 
@@ -56,10 +58,11 @@ export function ExamBody({
     if (exam && host) exams.onStart(host.id, exam.id)
   }
 
-  const attempts = card.attempts ?? []
-
-  /* 试卷文件只有骨架没有题：先让 agent 读说明库并把题写进同一个 .exam.xml */
-  if (fileContentEmpty) {
+  /* An exam file with only a skeleton and no questions: first have the agent read the spec
+     library and write the questions into the same .exam.xml. This assumes the file type is
+     registered in the file content spec library (the spec comes from the card model) — for an
+     unregistered type the agent cannot start, so this button should not appear. */
+  if (fileContentEmpty && card.file?.spec) {
     return (
       <div className="flex items-center justify-between gap-2 px-3 pb-2">
         <span title={card.subtitle} className="min-w-0 flex-1 truncate text-[11px] text-ink-soft">
@@ -77,43 +80,8 @@ export function ExamBody({
     )
   }
 
-  if (examLike && attempts.length > 0) {
-    return (
-      <div className="flex flex-col pb-2">
-        <div className="flex items-center justify-between border-b border-line/40 px-3 pt-0.5 pb-1">
-          <span className="text-[10px] text-ink-faint">{t('作答记录 ({0})', attempts.length)}</span>
-          <button
-            type="button"
-            title={t('开始考试（打开独立考试窗口）')}
-            onClick={startExam}
-            className="topo-btn shrink-0"
-          >
-            {t('开始考试')}
-          </button>
-        </div>
-        {attempts.map((row) => (
-          <button
-            key={row.n}
-            type="button"
-            title={t('打开这一次考试的记录（卷子 + 作答 + 判分 + 错题讲解）')}
-            onClick={() => {
-              const exam = examRecordOf(store, card.uuid)
-              const host = exam ? findUpstreamDoc(store, exam.id) : undefined
-              if (exam && host) exams.onOpenRecord(host.id, exam.id, row.attemptId)
-            }}
-            className="flex w-full cursor-pointer items-center gap-1.5 px-3 text-left text-[11px] text-ink-soft transition-colors hover:bg-seal/[0.07]"
-            style={{ height: SLOT_ROW }}
-          >
-            <span className="shrink-0 text-ink-faint">第 {row.n} 次</span>
-            <span className="min-w-0 flex-1 truncate">{row.label}</span>
-          </button>
-        ))}
-      </div>
-    )
-  }
-
   if (examLike && !card.blank) {
-    /* 有内容的试卷（还没有作答记录）：显示考试按钮 */
+    /* Exam with content (no attempt records yet): show the exam button */
     return (
       <div className="flex items-center justify-between gap-2 px-3 pb-2">
         <span title={card.subtitle} className="min-w-0 flex-1 truncate text-[11px] text-ink-soft">
@@ -133,8 +101,9 @@ export function ExamBody({
 
   if (card.blank && leafOwnerNodeId) {
     /*
-      还没生成内容的试卷 / 超级文档：给一颗「生成」——出卷会先问类型与难度，
-      超级实验室会先问想做什么实验。**已经生成好的不再显示**（subtitle 就是内容在那里）。
+      Exam / superdoc with no content generated yet: give a "generate" button — the exam flow
+      first asks for type and difficulty, the superdoc flow first asks what experiment to make.
+      **Already-generated ones are no longer shown** (the subtitle already carries the content).
     */
     return (
       <div className="flex items-center justify-between gap-2 px-3 pb-2">

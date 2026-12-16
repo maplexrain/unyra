@@ -8,7 +8,7 @@ import { residentIds } from '../src/learn/resident'
 
 describe('文档区 Tab 切换性能基准测试与瓶颈验证', () => {
   it('测试瓶颈 1: conceptKeysOf 在没有缓存时的重复遍历与新建 Set 开销', () => {
-    // 构造模拟包含 500 个知识节点的 store
+    // Build a mock store with 500 knowledge nodes
     const nodes = Array.from({ length: 500 }, (_, i) => ({
       id: `node-${i}`,
       goalId: i < 250 ? 'goal-1' : 'goal-2',
@@ -40,12 +40,12 @@ describe('文档区 Tab 切换性能基准测试与瓶颈验证', () => {
     console.log(`\n[conceptKeysOf 1000 次调用耗时]: ${elapsed.toFixed(2)} ms`)
     console.log(`[Set 引用相同次数 (期望命中缓存)]: ${identicalReferenceCount} / ${runs}`)
 
-    // 优化后命中率应为 100%（除了第 1 次创建，其余 999 次全命中）
+    // After the optimization the hit rate should be 100% (except the first creation, the other 999 all hit)
     expect(identicalReferenceCount).toBe(runs - 1)
   })
 
   it('测试瓶颈 2: countVisibleWords 针对包含公式和代码的大文档的解析与重排开销', () => {
-    // 构造一份带有 100 个段落和公式的 HTML
+    // Build an HTML with 100 paragraphs and formulas
     const htmlSnippet = `
       <div class="note-preview">
         <h2>第 1 章 微积分与导数</h2>
@@ -67,7 +67,7 @@ describe('文档区 Tab 切换性能基准测试与瓶颈验证', () => {
 
   it('测试瓶颈 3: 常驻上限 RESIDENT_MAX 较小时切页签的命中率', () => {
     const openTabs = ['tab-1', 'tab-2', 'tab-3', 'tab-4', 'tab-5', 'tab-6', 'tab-7', 'tab-8']
-    // 模拟在 8 个页签中按顺序点击
+    // Simulate clicking through 8 tabs in order
     const sequence = [
       'tab-1', 'tab-2', 'tab-3', 'tab-4', 'tab-5',
       'tab-1', 'tab-2', 'tab-3', 'tab-6', 'tab-7',
@@ -78,7 +78,7 @@ describe('文档区 Tab 切换性能基准测试与瓶颈验证', () => {
       let recent: string[] = []
       let cacheHits = 0
       for (const tab of sequence) {
-        // 检查当前 tab 是否已经在常驻集合中
+        // Check whether the current tab is already in the resident set
         const currentResidents = residentIds(openTabs, [recent[0] || ''], recent, cap)
         if (currentResidents.includes(tab)) {
           cacheHits++
@@ -100,7 +100,7 @@ describe('文档区 Tab 切换性能基准测试与瓶颈验证', () => {
   })
 
   it('测试瓶颈 4: buildDirectedDistanceMaps 重复计算拓扑图', () => {
-    // 构造一个包含 200 个节点的有向依赖图
+    // Build a directed dependency graph with 200 nodes
     const edges: NodeEdge[] = []
     for (let i = 0; i < 199; i++) {
       edges.push({ from: `node-${i}`, to: `node-${i + 1}`, createdAt: Date.now() })

@@ -10,7 +10,7 @@ describe('设置页内容限宽', () => {
       /\.settings-flat \.settings-column > :not\(header\)\s*\{[^}]*max-width:\s*880px/s,
     )
     expect(css).toMatch(/\.settings-flat \.settings-page-body\s*\{[^}]*max-width:\s*880px/s)
-    // 左栏 / 顶栏不套这条限宽
+    // The left sidebar / top bar do not take this width limit
     expect(css).not.toMatch(/\.settings-flat\s*>\s*\{[^}]*max-width/s)
   })
 })

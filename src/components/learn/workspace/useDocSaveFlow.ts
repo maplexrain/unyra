@@ -1,15 +1,18 @@
 /*
- * 这个文件负责：一份文档从「用户改了字」到「磁盘有了它 / 页签关掉了」之间的全部机制——
- * 暂存（源码 / 本地文件）、保存（Ctrl+S 与关闭流程共用那一份）、关页签的确认流、
- * 本地文件与外部改动的冲突流、以及主进程的文件监听。
+ * This file owns everything between "the user edited text" and "it's on disk / the tab is
+ * closed": staging (source / local file), saving (the shared routine for Ctrl+S and the close
+ * flow), the close-tab confirmation flow, the local-file vs external-change conflict flow, and
+ * the main-process file watcher.
  *
- * 之所以是**一个**文件而不是「保存」「关闭」「冲突」三个：它们共享同一批状态
- * （暂存区、冲突标记、两个确认框），并且互相把对方当下一步——关闭流程里的保存
- * 撞上冲突要弹冲突框，冲突框里选完覆盖又要接着把剩下的页签关完。拆开写，
- * 这条链就要靠一层层回调穿针，漏一针就是「存了却没关上」这类事故。
+ * Why **one** file rather than three ("save" / "close" / "conflict"): they share the same state
+ * (draft area, conflict markers, the two confirm dialogs) and each treats the other as the next
+ * step — a save in the close flow that hits a conflict must pop the conflict dialog, and after
+ * choosing overwrite there, the remaining tabs must be closed. Split apart, this chain would
+ * have to be threaded through layer after layer of callbacks; a missed stitch is an accident
+ * like "saved but not closed".
  *
- * 保存的落点（写 store 还是写磁盘）由 saveTab 分流；这个文件不渲染任何东西，
- * 渲染层（renderGroup / 各确认框）从返回值里拿自己要的那几样。
+ * Where the save lands (store or disk) is routed by saveTab; this file renders nothing. The
+ * render layer (renderGroup / the confirm dialogs) takes what it needs from the returned value.
  */
 
 import {
@@ -62,12 +65,13 @@ import {
 } from './docSaveFlowModel'
 
 /**
- * 文档的保存 / 关闭 / 冲突流。
+ * The document save / close / conflict flow.
  *
- * 返回值只包含**渲染层要直接用**的那几样：源码与本地文件的暂存入口、Ctrl+S、
- * 关页签（页签栏与快捷键共用）、两个确认框的状态与提交、以及本地文件的外部版本号
- * （LocalDoc 的 key 要读它）。saveTab / applyClose 这类纯内部的环节不外露——
- * 露得越多，外面越容易绕过确认流直接动暂存区。
+ * The return value exposes only what the **render layer uses directly**: source and local-file
+ * staging entries, Ctrl+S, close-tab (shared by the tab bar and shortcuts), the two confirm
+ * dialogs' state and submissions, and the external version number for local files (LocalDoc's
+ * key reads it). Purely internal steps like saveTab / applyClose are not exposed — the more that
+ * leaks out, the easier it is to bypass the confirm flow and touch the draft area directly.
  */
 export function useDocSaveFlow(deps: DocSaveFlowDeps) {
   const {
@@ -88,12 +92,13 @@ export function useDocSaveFlow(deps: DocSaveFlowDeps) {
   } = deps
 
   /**
-   * 关页签确认：这一批页签里有没保存的改动时先问一声（保存并关 / 放弃改动 / 取消）。
-   * 记下原始的关闭请求（id + mode 与受影响的两列 id），确认后照单执行——
-   * 弹窗期间 store 不会有别的改动（模态挡着），但执行时仍现取 getLatest()，不吃旧快照。
+   * Close-tab confirmation: ask first when this batch has unsaved changes (save & close / discard
+   * / cancel). Record the original close request (id + mode and the two affected id lists); after
+   * confirming, execute as requested — during the dialog the store has no other change (the modal
+   * blocks it), but at execution time still take getLatest() fresh, not an old snapshot.
    */
   const [pendingClose, setPendingClose] = useState<{
-    /** 要关的那一格（分割之后同一个页签 id 只可能在一格里，但落点得按格算） */
+    /** The group to close (after splitting, one tab id can only be in one group, but the landing point is computed per group) */
     group: string
     id: string
     mode: TabCloseMode
@@ -102,22 +107,25 @@ export function useDocSaveFlow(deps: DocSaveFlowDeps) {
     names: string[]
   } | null>(null)
   /**
-   * 本地文件在外部被改过的标记（键 = 绝对路径）。只在「应用里还有没保存的改动」时记：
-   * 没有暂存的文件外部一改就直接同步进页签（见 localTicks），撞不上；有暂存的撞上了，
-   * 保存时就要先问一句——覆盖外部那一版，还是把手上这份另存成新文件。
-   * 只记不删：真正「有效」的冲突见下面的 localConflicts 派生。
+   * Marker that a local file was changed externally (key = absolute path). Recorded only when
+   * "the app still has unsaved changes": a file with no draft syncs straight into the tab on an
+   * external change (see localTicks), no collision; a file with a draft that collides must be
+   * asked at save time — overwrite the external version, or save the current copy as a new file.
+   * Record-only, never cleared: the truly "valid" conflict is the localConflicts derived below.
    */
   const [rawConflicts, setRawConflicts] = useState<Record<string, true>>({})
   const conflictsRef = useRef<Record<string, true>>({})
   /**
-   * 外部改动让 LocalDoc 重读的版本号（键 = 绝对路径）：+1 = 换 key 重挂。
-   * 重挂后的首次读取就是「同步」：没有暂存的页签当场显示磁盘上的新内容，
-   * 文件被外部删掉时也会走一遍「读不到 → 说明页」的既有流程。
+   * Version number forcing LocalDoc to re-read on an external change (key = absolute path):
+   * +1 = re-attach under a new key. The first read after re-attach is the "sync": a tab with no
+   * draft shows the new disk content right away; when the file is deleted externally it also runs
+   * the existing "unreadable → notice page" flow.
    */
   const [localTicks, setLocalTicks] = useState<Record<string, number>>({})
   /**
-   * 保存撞上外部改动的确认框。phase 'save' = 只是这次 Ctrl+S；'close' = 关页签流程里的
-   * 保存——解决完冲突还要接着关（rest 是剩下还没保存的页签）。
+   * Confirm dialog when a save hits an external change. Phase 'save' = only this Ctrl+S; 'close' =
+   * the save inside the close-tab flow — after resolving the conflict, closing continues (rest is
+   * the remaining unsaved tabs).
    */
   const [pendingConflict, setPendingConflict] = useState<{
     path: string
@@ -127,21 +135,23 @@ export function useDocSaveFlow(deps: DocSaveFlowDeps) {
     closingIds?: string[]
     id?: string
     mode?: TabCloseMode
-    /** 关闭流程发起时的那一格（见 pendingClose 的同名字段） */
+    /** The group when the close flow started (see the same-named field in pendingClose) */
     group?: string
   } | null>(null)
   /**
-   * 真正有效的冲突 = 标记在、手上的暂存还在、页签还开着。它是**派生**的（渲染时现算）：
-   * 草稿没了（保存成功、改回原样、页签关掉）标记自动失效，不需要一个 effect 回头清——
-   * 滞留在 rawConflicts 里的旧标记没有副作用（只被这里消费），下次同路径再撞时还能当「提醒过」的依据。
+   * A truly valid conflict = marker present, current draft still there, tab still open. It is
+   * **derived** (computed at render time): once the draft is gone (save succeeded, reverted to
+   * original, tab closed) the marker auto-invalidates, no effect needed to clear it — a stale
+   * marker lingering in rawConflicts has no side effect (consumed only here), and can still serve
+   * as "already warned" the next time the same path collides.
    */
   const localConflicts = useMemo(
     () => localConflictsOf(getLatest(), rawConflicts, tabs, drafts),
     [getLatest, rawConflicts, tabs, drafts],
   )
   /**
-   * 关闭动作的本体：落点、组锚卸载与当前节点跟随都在 closeInStore 里算，
-   * 这里只负责把结果写回 store。
+   * The close action itself: landing point, group-anchor detach, and current-node follow are all
+   * computed in closeInStore; here we only write the result back to the store.
    */
   const applyClose = useCallback(
     (group: string, id: string, mode: TabCloseMode, closingIds?: string[]) => {
@@ -151,18 +161,20 @@ export function useDocSaveFlow(deps: DocSaveFlowDeps) {
   )
 
   /**
-   * 关闭页签（页签栏的 × 与右键菜单共用）。
+   * Close a tab (shared by the tab bar × and the right-click menu).
    *
-   * 关完之后停在哪一个由 learn/tabs 的 closeTabs 算（往右找最近的一个）。
-   * 落点是节点类页签时，当前节点跟着它走——「关掉正在看的这份文档」之后，
-   * 对话栏与顶栏说的仍该是眼前这一屏；落点是本地文件时**不动**当前节点：
-   * 那说明用户从「某个知识点」切到了「磁盘上的一个文件」，
-   * 回来时该还在原来那个知识点上。
+   * Which one stays open after closing is computed by learn/tabs' closeTabs (nearest to the right).
+   * When the landing point is a node-type tab, the current node follows it — after "closing the
+   * document you're looking at", the conversation bar and top bar should still describe this
+   * screen; when the landing point is a local file, the current node **stays put**: that means the
+   * user switched from "some knowledge point" to "a file on disk", and should return to the original
+   * knowledge point later.
    *
-   * 有未保存改动（暂存区里有这一批页签的正文）时先问一声：保存并关 / 放弃改动 / 取消。
-   * 放弃是显式的（dropDrafts）——「关闭」从此真的意味着「不要这版改动」，而不是
-   * 让草稿留在暂存区里等日后再撞见。程序化的关闭（文件已丢失的兜底）传 confirm:false
-   * 照旧直接关，不打断流程。
+   * With unsaved changes (this batch's bodies in the draft area), ask first: save & close /
+   * discard / cancel. Discard is explicit (dropDrafts) — "close" from then on really means "don't
+   * want this version of changes", not leaving the draft in the area for a later encounter.
+   * Programmatic close (the fallback for a lost file) passes confirm:false and closes directly
+   * as before, without interrupting the flow.
    */
   const closeTab = useCallback(
     (
@@ -178,9 +190,10 @@ export function useDocSaveFlow(deps: DocSaveFlowDeps) {
       const closingIds = g.tabs.filter((t) => !r.tabs.some((k) => k.id === t.id)).map((t) => t.id)
       const dirtyIds = closingIds.filter((tid) => s.drafts[tid] !== undefined || isBinaryDocDirty(tid))
       /*
-       * skipDirty（:tabo 的平滑版）：有未保存改动的页签**跳过不关**，剩下的照常收掉。
-       * 打断式确认在批量关闭时很磨人——关 5 个页签弹一次窗，只为其中 1 个没保存的；
-       * 跳过它留下来的那一枚自己还看得见，要保存要放弃用户自己说了算。
+       * skipDirty (the gentler version of :tabo): tabs with unsaved changes are **skipped, not closed**;
+       * the rest are closed as usual. Interruptive confirmation is tiring during batch close — closing
+       * 5 tabs pops one dialog just for the single unsaved one; the skipped one remains visible, and
+       * the user decides whether to save or discard it.
        */
       if (dirtyIds.length && opts?.skipDirty) {
         const keepIds = closingIds.filter((tid) => s.drafts[tid] === undefined && !isBinaryDocDirty(tid))
@@ -201,25 +214,31 @@ export function useDocSaveFlow(deps: DocSaveFlowDeps) {
   )
 
   /**
-   * 源码视图里改了正文：写进**暂存区**，一个字都不动文档本身。
+   * Body edited in the source view: write to the **draft area**, touching the document itself not
+   * one character.
    *
-   * 文档要等 Ctrl+S 才改（见 saveDocNow）。于是「改了一半」与「改完了」在数据上
-   * 是两件事：Agent 读到的仍是保存过的那一份。放弃这版改动的路是显式的——
-   * 把正文改回原样（那条暂存自己消失），或关页签时在确认框里选「放弃改动」；
-   * 直接关页签现在会先被确认框拦住（见 closeTab），不会悄悄丢东西。
+   * The document waits for Ctrl+S to change (see saveDocNow). So "half-edited" and "finished" are
+   * two different states in the data: what the Agent reads is still the saved version. The way to
+   * abandon this version is explicit — change the body back to the original (that draft disappears
+   * on its own), or pick "discard changes" in the confirm dialog when closing the tab; closing a
+   * tab directly is now first stopped by the confirm dialog (see closeTab), nothing is silently
+   * lost.
    *
-   * 暂存区跟着 state.json 一起落盘（500ms 防抖，见 useLearnStore），所以这里的
-   * 「不写文档」不等于「会丢」：现在丢的只有「没按过 Ctrl+S」这一个动作而已。
+   * The draft area persists with state.json (500ms debounce, see useLearnStore), so "not writing
+   * the document" here does not mean "will lose": right now only the action "hasn't pressed
+   * Ctrl+S yet" is lost.
    *
-   * 收 tabId 而不是认「当前页签」：分割之后源码视图可能开在**没焦点的那一格**里，
-   * 在那儿敲字要落到那一格显示的文档上（见 renderGroup）。
+   * Take tabId rather than assuming "the current tab": after splitting the source view may be open
+   * in the **unfocused** group, and typing there must land on the document shown in that group
+   * (see renderGroup).
    */
   const editDocSource = useCallback(
     (tabId: string, content: string) => {
       const s = getLatest()
       const tab = findTab(s.docArea, tabId)
-      // 本地文件、工作区内部文件（各自在 LocalDoc 里走 stageLocalDraft）、试卷副本与
-      // 大纲页都没有「节点文档」那套暂存：一个自己管落盘，一个只读，一个不是文档
+      // Local files, workspace-internal files (each goes through stageLocalDraft in LocalDoc), exam
+      // copies, and outline pages don't have the "node document" staging: one manages its own disk
+      // write, one is read-only, one isn't a document at all
       if (!tab || tab.ref.kind === 'local' || tab.ref.kind === 'ws' || tab.ref.kind === 'exam' || tab.ref.kind === 'outline') return
       const drafts = stageDraft(s.drafts, tab.id, content, savedTextOf(s, tab.ref))
       if (drafts === s.drafts) return
@@ -228,8 +247,8 @@ export function useDocSaveFlow(deps: DocSaveFlowDeps) {
     [getLatest, set],
   )
   /**
-   * 本地文件 / 工作区内部文件的暂存（见 LocalDoc）：它自己知道磁盘上那一份是什么，
-   * 改回去时传 null。
+   * Draft for local files / workspace-internal files (see LocalDoc): it knows what the on-disk
+   * copy is; pass null to revert.
    */
   const stageLocalDraft = useCallback(
     (tabId: string, text: string | null) => {
@@ -243,9 +262,10 @@ export function useDocSaveFlow(deps: DocSaveFlowDeps) {
     [getLatest, set],
   )
   /**
-   * 新建文件页签的暂存（见 DraftDoc）：它的基准是**空文档**——还没有落点，
-   * 磁盘上什么都没有。因此「改回空串」就等于「又回到没写过」，那一条暂存自己消失，
-   * 页签上那颗圆点也跟着消失（关它不该弹「有未保存的改动」）。
+   * Draft for new-file tabs (see DraftDoc): its baseline is an **empty document** — there's no
+   * landing point yet, nothing on disk. So "reverting to empty string" equals "back to
+   * unwritten"; that draft disappears on its own, and the tab's dot goes with it (closing it
+   * shouldn't pop "unsaved changes").
    */
   const stageNewFileDraft = useCallback(
     (tabId: string, text: string) => {
@@ -259,22 +279,23 @@ export function useDocSaveFlow(deps: DocSaveFlowDeps) {
     [getLatest, set],
   )
   /**
-   * 保存一个页签的暂存改动（Ctrl+S 与「关闭未保存页签」两条路共用这一份）。
+   * Save one tab's staged changes (shared by the Ctrl+S and "close unsaved tabs" paths).
    *
-   * 返回 `{ ok: true }` = 存成了（或本来就没东西可存）；`{ ok: false, canceled: true }` =
-   * 用户在另存对话框上取消了（什么都没发生，调用方**不能**当成存成了继续往下走）；
-   * 其余给一句**用户能直接读**的失败说明——调用方原样弹吐司，据此决定要不要继续
-   * （关闭流程失败就停，不把没存上的东西丢掉）。
-   * 冲突弹窗不在这里出：Ctrl+S 路径在调用前判断，关闭路径自己在遍历时判断。
+   * `{ ok: true }` = saved (or there was nothing to save); `{ ok: false, canceled: true }` = the
+   * user canceled the save-as dialog (nothing happened; the caller **must not** treat it as saved
+   * and continue); the rest carry a failure note the **user can read directly** — the caller toasts
+   * it as-is and decides whether to continue (the close flow stops on failure, the unsaved
+   * content must not be dropped). The conflict dialog doesn't appear here: the Ctrl+S path judges
+   * before calling; the close path judges itself while iterating.
    */
   const saveTab = useCallback(
     async (tab: LearnTab): Promise<SaveTabResult> => {
       const s = getLatest()
       const text = draftOf(s.drafts, tab.id)
       if (text === undefined) return { ok: true }
-      // 网页页签没有编辑器，永远不该有暂存正文；真有这份草稿也没处可存
+      // Web tabs have no editor and should never have staged body; even if such a draft existed there's nowhere to save it
       if (tab.ref.kind === 'web') return { ok: true }
-      // 系统页（设置/用量/记忆/导师设置/新建目标）同样没有编辑器，没有暂存这回事
+      // System pages (settings / usage / memory / tutor settings / new goal) likewise have no editor and no staging
       if (
         tab.ref.kind === 'settings' ||
         tab.ref.kind === 'pluginPage' ||
@@ -291,13 +312,14 @@ export function useDocSaveFlow(deps: DocSaveFlowDeps) {
       const title = tabTitle(tab.ref, (nid) => nodeById(s, nid)?.title, examTabTitle)
       setDocSaving(true)
       /*
-       * 新建文件：**保存这一步才定下它是什么**。
+       * New file: **this save step decides what it is**.
        *
-       * 它原先没有落点、也没有类型——用户在空白页上点「新建文件」说的只是「我要写点东西」。
-       * 所以这里要问的不是「存不存」，而是「存到哪儿、叫什么、什么后缀」（默认 .txt）。
-       * 原生对话框把内容一并写下（file:saveText 自己 fsp.writeFile），拿到路径之后
-       * 页签当场换成指向那个文件的 local 页签：后缀是什么，它就是什么类型
-       * （md 进预览、txt 进编辑、图片进媒体预览，见 learn/tabs 的 viewOf）。
+       * It had no landing point and no type — the user clicking "new file" on a blank page only said
+       * "I want to write something". So what's asked here isn't "save or not", but "where to save,
+       * what name, what extension" (.txt by default). The native dialog writes the content along with
+       * it (file:saveText does its own fsp.writeFile); after getting the path, the tab switches on the
+       * spot to a local tab pointing at that file: whatever the extension is, that's its type
+       * (md → preview, txt → editor, image → media preview; see viewOf in learn/tabs).
        */
       if (tab.ref.kind === 'draft') {
         let saved: { ok: boolean; canceled?: boolean; path?: string; error?: string }
@@ -319,7 +341,7 @@ export function useDocSaveFlow(deps: DocSaveFlowDeps) {
         }
         if (!saved.ok) {
           setDocSaving(false)
-          // 取消不是失败：什么都不做，页签与草稿原样留着
+          // Cancel isn't a failure: do nothing, leave the tab and draft as-is
           return saved.canceled ? { ok: false, canceled: true } : { ok: false, error: saved.error ?? t('保存失败') }
         }
         const path = saved.path
@@ -328,18 +350,21 @@ export function useDocSaveFlow(deps: DocSaveFlowDeps) {
           return { ok: false, error: t('没有拿到保存路径') }
         }
         /*
-         * 新建文件在这一步才第一次知道后缀。先按上面已经落盘的原稿探一次格式，
-         * 变了就再写一遍——不然用户看到的是「保存时自动格式化」，新文件却是原文。
-         * 格式化失败不改写：原稿已经安全在盘上，不能为了排版把保存搞成失败。
+         * The new file learns its extension only at this step. Probe the format once against the
+         * original already-written draft; if it changed, write again — otherwise the user sees
+         * "auto-formatted on save" while the new file holds the original text. A formatting failure
+         * doesn't rewrite: the original is safely on disk, and layout must not turn a save into a
+         * failure.
          */
         let finalText = text
         const formatted = await formatSourceOnSave(text, path)
         if (formatted !== text && !(await writeLocalFile(path, formatted))) finalText = formatted
         /*
-         * 文件已经落盘（主进程写的）。回读一次确认这个后缀归一打得开：
-         * local 通道只放行文本类后缀（见 electron/storage/local 的白名单），
-         * 用户手打一个别的后缀时，留一枚读不出内容的页签比说清楚更糟。
-         * 打不开就**不转换**：草稿原样留在编辑区，用户改个后缀再来一次。
+         * The file is already on disk (written by the main process). Re-read once to confirm this
+         * extension opens under normalization: the local channel admits only text-like extensions
+         * (see the whitelist in electron/storage/local); when the user types another extension by hand,
+         * leaving a tab whose content can't be read is worse than explaining. If it won't open, **don't
+         * convert**: the draft stays as-is in the editor; the user changes the extension and retries.
          */
         try {
           const probe = await native().local.read(path)
@@ -351,7 +376,7 @@ export function useDocSaveFlow(deps: DocSaveFlowDeps) {
             }
           }
         } catch {
-          /* 桥不可用：上面 saveText 已经成功了，说明桥在，这里不拦 */
+          /* Bridge unavailable: the saveText above already succeeded, so the bridge is there; don't block here */
         }
         markSelfWritingPath(path)
         const ref: TabRef = { kind: 'local', path }
@@ -359,23 +384,26 @@ export function useDocSaveFlow(deps: DocSaveFlowDeps) {
           ...s,
           docArea: retargetTabRef(s.docArea, tab.ref, ref),
           drafts: dropDraft(s.drafts, tab.id),
-          // 新建的文件就是一份外部文件：进「本地文件」清单，之后还能从那儿再打开它
+          // The newly created file is itself an external file: add it to the "local files" list, so it can be reopened from there later
           localFiles: addLocalFile(s.localFiles, path, Date.now()),
         })
         setLocalSaved({ path, text: finalText })
         setDocSaveError(undefined)
-        // 手动保存的意思就是「现在就写下去」：立刻落盘，不等 500ms 防抖
+        // Manual save means "write down now": persist immediately, without waiting for the 500ms debounce
         await flush()
         setDocSaving(false)
         return { ok: true }
       }
       if (tab.ref.kind === 'local' || tab.ref.kind === 'ws') {
         /*
-         * 本地外部文件与工作区内部文件同一条保存路，差别只在**写回哪条通道**：
-         * - 外部文件走 local 通道（它就是用户挑的那份任意文件）；
-         * - 内部文件在数据目录里，走 storage 的受守通道（写「相对当前用户」的路径），
-         *   这也正是「不能当外部文件看」在落盘这一层的体现。
-         * 属性收窄穿不进下面的回调：先把两样都提取出来（与其它分支同款处理）。
+         * Local external files and workspace-internal files share one save path; the only difference is
+         * **which channel writes back**:
+         * - External files go through the local channel (it's whatever arbitrary file the user picked);
+         * - Internal files live in the data directory and go through the storage guarded channel
+         *   (writing paths "relative to the current user"); this is also how "can't be treated as an
+         *   external file" shows up at the disk-write layer.
+         * Narrowed properties don't pass into the callback below: extract both up front (same handling
+         * as the other branches).
          */
         const ref = tab.ref
         const rel = ref.kind === 'ws' ? wsRelOfTab(s, ref) : null
@@ -386,9 +414,10 @@ export function useDocSaveFlow(deps: DocSaveFlowDeps) {
         }
         if (diskPath) markSelfWritingPath(diskPath)
         /*
-         * 保存前先读一眼原文件换行风格：编辑器和暂存区统一用 LF（CodeMirror 的口径），
-         * 但 Windows 上的 txt / md 常是 CRLF。只把用户真正改的内容写回去，不能顺手
-         * 把整份文件的换行都换掉。读不到（已删除 / 被锁）时退回 LF，写新文件。
+         * Before saving, read the original file's line-ending style: editor and draft area uniformly
+         * use LF (CodeMirror's convention), but txt / md on Windows are often CRLF. Write back only
+         * what the user actually changed; don't swap the whole file's line endings along the way. If
+         * unreadable (deleted / locked), fall back to LF when writing the new file.
          */
         const previousLocal = ref.kind === 'local' ? await readLocalFile(diskPath) : null
         const previousText =
@@ -415,19 +444,21 @@ export function useDocSaveFlow(deps: DocSaveFlowDeps) {
         }
         setDocSaveError(undefined)
         /*
-         * 上层基准给 LF：LocalDoc 的读取、预览、源码定位索引都按 CodeMirror 的
-         * 规范文本对齐；CRLF 只在写盘那一刻还原，不能让它又流回 UI。
+         * The upper-layer baseline stays LF: LocalDoc's read, preview, and source-position index all
+         * align to CodeMirror's normalized text; CRLF is restored only at the moment of writing to
+         * disk, and must not flow back into the UI.
          */
         setLocalSaved({ path: diskPath, text: normalizeEditorText(savedText) })
-        // 文件节点绑定的普通文件：保存出非空正文后撤掉「内容生成」空壳标记
+        // Plain file bound to a file node: once a non-empty body saves, remove the "content generated" empty-shell marker
         if (ref.kind === 'local' && ref.fileNodeId) {
           const bound = getNode(s, ref.fileNodeId)
           if (bound?.kind === 'file') {
             const file = bound as NodeRecord<'file'>
             const patch: Record<string, unknown> = { contentEmpty: savedText.trim().length === 0 }
             /*
-             * 试卷源文件是 .exam.xml：用户直接编辑源文件保存后，卡面摘要必须跟着变，
-             * 否则「有题」还挂着内容生成、或「清空」还显示考试。解析失败时不覆盖旧摘要。
+             * The exam source file is .exam.xml: after the user saves direct edits to the source, the card
+             * summary must follow; otherwise "has questions" still hangs content-generated, or "cleared"
+             * still shows an exam. Don't overwrite the old summary when parsing fails.
              */
             const isExam =
               file.data.viewer === 'exam' || /\.exam\.xml$/i.test(file.data.url ?? '')
@@ -450,7 +481,7 @@ export function useDocSaveFlow(deps: DocSaveFlowDeps) {
             if (marked.ok) set(marked.store)
           }
         }
-        // 存成了，外部改动已被这一版盖过：冲突标记撤掉
+        // Saved; the external change is covered by this version: clear the conflict marker
         setRawConflicts((m) => {
           if (!m[diskPath]) return m
           const next = { ...m }
@@ -460,9 +491,10 @@ export function useDocSaveFlow(deps: DocSaveFlowDeps) {
         set({ ...s, drafts: dropDraft(s.drafts, tab.id) })
       } else {
         /*
-         * 指向的东西中途没了的兜底：节点被删、笔记被删或改名——这条页签本该同时被关掉，
-         * 但保存是异步入口（快捷键随时可能按下），落后一拍时不能装作存进去了：
-         * 那会让用户以为写住了，然后把暂存区里唯一的一份正文也清掉。
+         * Fallback when the referenced thing is gone mid-flight: node deleted, note deleted or renamed —
+         * this tab should have been closed along with it, but saving is an async entry (shortcut pressed
+         * any time), and when late by a beat we can't pretend it saved: that would make the user think
+         * it was written, then clear the only body in the draft area too.
          */
         if (
           tab.ref.kind === 'video' ||
@@ -472,7 +504,7 @@ export function useDocSaveFlow(deps: DocSaveFlowDeps) {
           tab.ref.kind === 'prompt' ||
           tab.ref.kind === 'knowledge'
         ) {
-          // 这些页签不指向节点，也不参与文档保存：落到这里说明入口走错了，直接不存
+          // These tabs don't point at a node and don't take part in document saving: reaching here means the entry took the wrong path; just don't save
           setDocSaving(false)
           return { ok: false, error: t('这个页签没有可保存的内容') }
         }
@@ -493,14 +525,14 @@ export function useDocSaveFlow(deps: DocSaveFlowDeps) {
           const r = updateNodeInStore(s, rec.id, { data: { ...rec.data, teaching: text } })
           next = r.ok ? r.store : null
         }
-        // 超级文档那条路在节点消失时会返回 null（上面 gone 查过一拍，异步入口仍要兜底）
+        // The superdoc path returns null when the node disappears (gone was checked a beat above; the async entry still needs a fallback)
         if (!next) {
           setDocSaving(false)
           return { ok: false, error: t('「{0}」已经不在了，没能保存', title) }
         }
         set({ ...next, drafts: dropDraft(next.drafts, tab.id) })
       }
-      // 暂存清掉之后立刻落盘：手动保存的意思就是「现在就写下去」，不是「等下一次防抖」
+      // Persist right after clearing the draft: manual save means "write down now", not "wait for the next debounce"
       await flush()
       setDocSaving(false)
       return { ok: true }
@@ -509,20 +541,22 @@ export function useDocSaveFlow(deps: DocSaveFlowDeps) {
   )
 
   /**
-   * 保存当前这份文档（Ctrl+S，见 lib/shortcuts 的 learn.save）。
+   * Save the current document (Ctrl+S; see learn.save in lib/shortcuts).
    *
-   * 「保存」= 把暂存区里的那一份写进文档（节点文档 / 笔记进 store，本地文件写回原文件），
-   * 然后清掉暂存、立刻落盘。没有暂存的改动时只催一次落盘——Ctrl+S 在任何时候都该有反应，
-   * 而不是「这次没东西可存」，那样用户会以为键坏了。
+   * "Save" = write the draft-area copy into the document (node documents / notes into the store,
+   * local files back to the original file), then clear the draft and persist immediately. With no
+   * staged changes, only trigger one persist — Ctrl+S should respond at any time, not "nothing to
+   * save this time", or the user thinks the key is broken.
    *
-   * 本地文件在外部被改过（localConflicts 里有它）时**不闷头写盘**：先问一句——
-   * 覆盖外部那一版，还是把手上的另存成新文件（见 pendingConflict）。
+   * When the local file was changed externally (it's in localConflicts), don't write silently:
+   * ask first — overwrite the external version, or save the current copy as a new file (see
+   * pendingConflict).
    */
   const saveDocNow = useCallback(async () => {
     const s = getLatest()
     const tab = focusedTab(s.docArea)
     if (!tab) return
-    // DOCX 的正文不在 drafts 里；它的保存由编辑器实例完成（见 learn/binaryDocs）
+    // The DOCX body isn't in drafts; its save is done by the editor instance (see learn/binaryDocs)
     if (isBinaryDocDirty(tab.id)) {
       const ok = await saveBinaryDoc(tab.id)
       if (!ok) onToast(t('保存失败'))
@@ -540,20 +574,56 @@ export function useDocSaveFlow(deps: DocSaveFlowDeps) {
     }
     const r = await saveTab(tab)
     if (!r.ok) {
-      // 在另存对话框上取消：什么都不说，也别弹「已保存」——用户知道自己在做什么
+      // Canceled on the save-as dialog: say nothing, and don't toast "saved" either — the user knows what they're doing
       if ('error' in r) onToast(r.error)
       return
     }
-    // 新建文件那条路存完就换了身份（draft → local）：此刻拿它的旧标题说「已保存『未命名』」是错的
+    // The new-file path switches identity after saving (draft → local): saying "saved 'Untitled'" with its old title right now would be wrong
     onToast(tab.ref.kind === 'draft' ? t('已保存') : t('已保存「{0}」', docTitle))
   }, [docTitle, flush, getLatest, localConflicts, onToast, saveTab])
 
-  /* ---------- 关页签 / 保存冲突的两条确认流 ---------- */
+  /**
+   * Make the given tab "write down the unsaved body first".
+   *
+   * Used as a gate for actions like "put this file into the node universe" (copy the original
+   * file, close the original tab): what's copied is the **on-disk copy**, while the draft is only
+   * in the draft area; without persisting first, the unsaved body is gone the moment the tab
+   * closes (user report: selecting text in a file preview can lose unsaved written data). The
+   * caller must stop on failure / conflict and must not continue.
+   */
+  const saveTabDraft = useCallback(
+    async (tabId: string): Promise<{ ok: boolean; error?: string }> => {
+      const s = getLatest()
+      const tab = findTab(s.docArea, tabId)
+      if (!tab) return { ok: true }
+      if (isBinaryDocDirty(tab.id)) {
+        return (await saveBinaryDoc(tab.id)) ? { ok: true } : { ok: false, error: t('保存失败') }
+      }
+      if (draftOf(s.drafts, tab.id) === undefined) return { ok: true }
+      const conflictPath = diskPathOf(s, tab.ref)
+      if (conflictPath && localConflicts[conflictPath]) {
+        setPendingConflict({ path: conflictPath, tabId: tab.id, phase: 'save' })
+        return {
+          ok: false,
+          error: t('「{0}」在外部被改过，先处理保存冲突再放进节点宇宙', localFileNameOf(conflictPath)),
+        }
+      }
+      const r = await saveTab(tab)
+      if (r.ok) return { ok: true }
+      if ('error' in r) return { ok: false, error: r.error }
+      return { ok: false, error: t('这份文件还没保存，先保存再放进节点宇宙') }
+    },
+    [getLatest, localConflicts, saveBinaryDoc, saveTab],
+  )
+
+  /* ---------- The two confirm flows: close-tab / save conflict ---------- */
 
   /**
-   * 关闭流程里的顺序保存：队列里撞上「冲突的本地文件」就停下来弹冲突框（phase: 'close'，
-   * 带上剩下的队列），其余的逐个存，全存完（或全没东西可存）才真正关。
-   * 任何一次保存失败都整个停下——关掉的页签找不回，没存上的东西更不能丢。
+   * Sequential save in the close flow: when the queue hits a "conflicting local file", stop and
+   * pop the conflict dialog (phase: 'close', with the rest of the queue); save the others one by
+   * one, and only actually close after everything is saved (or there's nothing to save). Any save
+   * failure stops the whole flow — closed tabs can't be recovered, and what didn't save must not be
+   * lost either.
    */
   const closeSaveRemaining = useCallback(
     async (queue: string[], closingIds: string[], group: string, id: string, mode: TabCloseMode) => {
@@ -601,7 +671,7 @@ export function useDocSaveFlow(deps: DocSaveFlowDeps) {
     [applyClose, getLatest, onToast, saveTab],
   )
 
-  /** 关页签确认：保存并关（队列里有冲突的本地文件时，会先被冲突框拦下） */
+  /** Close-tab confirm: save & close (conflicting local files in the queue are stopped by the conflict dialog first) */
   const commitCloseSave = useCallback(() => {
     const p = pendingClose
     if (!p) return
@@ -609,14 +679,14 @@ export function useDocSaveFlow(deps: DocSaveFlowDeps) {
     void closeSaveRemaining(p.dirtyIds, p.closingIds, p.group, p.id, p.mode)
   }, [closeSaveRemaining, pendingClose])
 
-  /** 关页签确认：放弃改动并关——「关闭」从此真的意味着「不要这版改动」 */
+  /** Close-tab confirm: discard changes and close — "close" from then on really means "don't want this version of changes" */
   const commitCloseDiscard = useCallback(() => {
     const p = pendingClose
     if (!p) return
     setPendingClose(null)
     const s = getLatest()
     set({ ...s, drafts: dropDrafts(s.drafts, p.dirtyIds) })
-    // 被放弃的本地 / 工作区内部文件：冲突标记一并作废——重开之后编辑器的基准就是磁盘上那一版
+    // Discarded local / workspace-internal files: invalidate their conflict markers too — after reopening, the editor's baseline is the on-disk version
     const droppedPaths = p.dirtyIds.flatMap((tid) => {
       const tab = findTab(s.docArea, tid)
       const disk = tab ? diskPathOf(s, tab.ref) : null
@@ -633,7 +703,7 @@ export function useDocSaveFlow(deps: DocSaveFlowDeps) {
     applyClose(p.group, p.id, p.mode, p.closingIds)
   }, [applyClose, getLatest, pendingClose, set])
 
-  /** 冲突框：覆盖外部那一版照常保存；处于关闭流程时接着把剩下的关完 */
+  /** Conflict dialog: overwrite the external version and save as usual; in the close flow, continue closing the rest afterward */
   const commitConflictOverwrite = useCallback(() => {
     const p = pendingConflict
     if (!p) return
@@ -654,7 +724,7 @@ export function useDocSaveFlow(deps: DocSaveFlowDeps) {
     })()
   }, [closeSaveRemaining, getLatest, onToast, pendingConflict, saveTab])
 
-  /** 冲突框：把手上的这版另存成新文件；关闭流程里存完就放弃那份暂存、接着关 */
+  /** Conflict dialog: save the current version as a new file; in the close flow, discard that draft and continue closing after saving */
   const commitConflictSaveAs = useCallback(() => {
     const p = pendingConflict
     if (!p) return
@@ -671,7 +741,7 @@ export function useDocSaveFlow(deps: DocSaveFlowDeps) {
           title: t('另存为'),
           filters: [{ name: t('文本文件'), extensions: ['md', 'markdown', 'txt', 'html', 'htm'] }],
         })
-        // 用户取消了另存对话框：什么都不发生，页签与冲突标记都保持原样
+        // User canceled the save-as dialog: nothing happens; tab and conflict marker stay as-is
         if (!r.ok) return
         if (r.path) markSelfWritingPath(r.path)
         if (p.phase === 'close') {
@@ -688,27 +758,32 @@ export function useDocSaveFlow(deps: DocSaveFlowDeps) {
     })()
   }, [closeSaveRemaining, getLatest, onToast, pendingConflict, set])
 
-  /* ---------- 本地文件的外部变化监听 ---------- */
+  /* ---------- Watch external changes to local files ---------- */
 
   /**
-   * 外部文件变了：应用里有没有暂存决定两件事——
-   * - 没暂存：外部就是新的「已保存版」，版本号 +1 让页签重挂重读，当场同步（文件被外部
-   *   删掉时读到「读不到」，走既有的「提示 + 关页签」兜底，删除因此同样及时收场）；
-   * - 有暂存：用户手上的版本不能被动覆盖，只记一个冲突标记，等他保存时再问覆盖还是另存。
+   * External file changed: whether there's a draft in the app decides two cases:
+   * - No draft: the external copy is the new "saved version"; bump the version +1 to re-attach and
+   *   re-read the tab, syncing on the spot (when the file is deleted externally the read comes back
+   *   "unreadable", going through the existing "notice + close tab" fallback, so deletion also
+   *   closes out promptly);
+   * - Draft present: the user's current version can't be silently overwritten; record only a
+   *   conflict marker, and ask at save time whether to overwrite or save-as.
    *
-   * 路径要**归一着比**（diskPathKey）：主进程 watcher 报回来的是 path.join 的原生形
-   * （Windows 上全反斜杠），而工作区内部文件的路径是 userAbsPath 的混血形（反斜杠的根 +
-   * 斜杠的后半段）——直接相等永远对不上，「外部删掉文件、页签没反应」正是这么来的。
-   * 比中之后，下面所有的键（冲突标记 / 版本号 / 刚保存的正文）都用**这枚页签自己的路径
-   * 形式**（diskPathOf），与渲染那边（LocalDoc 的 key、savedText、localTicks 的查表）
-   * 才是同一套。
+   * Paths must be compared **normalized** (diskPathKey): what the main-process watcher reports is
+   * the raw path.join form (all backslashes on Windows), while a workspace-internal file's path is
+   * the mixed form of userAbsPath (backslash root + slash tail) — direct equality never matches,
+   * which is exactly how "external file deleted, tab didn't react" happens. After matching, all
+   * keys below (conflict markers / version numbers / just-saved body) use **this tab's own path
+   * form** (diskPathOf), so they share one scheme with the render side (LocalDoc's key, savedText,
+   * localTicks lookup).
    */
   /**
-   * 手动同步：把当前本地 / 工作区文本文件重新从磁盘读进来。
+   * Manual sync: re-read the current local / workspace text file from disk.
    *
-   * 这是「读盘」不是「保存」：默认拒绝在草稿存在时覆盖用户手上的版本，只有
-   * `:sync!`（force）才明确丢弃草稿。读盘成功后把基准与本地版本号一起换掉，
-   * LocalDoc 的编辑器和所有派生视图都会拿到磁盘这一版；冲突标记同时作废。
+   * This is "read from disk", not "save": by default it refuses to overwrite the user's current
+   * version when a draft exists; only `:sync!` (force) explicitly discards the draft. On a
+   * successful read, swap baseline and local version number together; LocalDoc's editor and all
+   * derived views get the on-disk version; conflict markers are invalidated too.
    */
   const syncLocalFile = useCallback(
     async (tabId: string, force = false): Promise<SyncResult> => {
@@ -746,7 +821,7 @@ export function useDocSaveFlow(deps: DocSaveFlowDeps) {
         return { ok: false, message: t('读取磁盘文件失败，未同步') }
       }
 
-      // 读盘是异步的：用户可能在这段时间里又敲了字。默认不拿旧磁盘覆盖新输入。
+      // Reading from disk is async: the user may have typed more in the meantime; by default don't cover new input with the old disk copy
       const latest = getLatest()
       const hadDraft = draftOf(latest.drafts, tab.id) !== undefined
       if (hadDraft && !force) {
@@ -755,9 +830,10 @@ export function useDocSaveFlow(deps: DocSaveFlowDeps) {
 
       const clean = normalizeEditorText(text)
       /*
-       * 基准与内容一起换：只 bump tick 而不更新 localSaved，会让 LocalDoc 的 base
-       * 仍停在上一版（草稿没了，编辑器却看不到新正文）。所以这里直接写「刚同步的正文」，
-       * tick 只负责通知保活的 LocalDoc 立刻重读一次。
+       * Swap baseline and content together: bumping only the tick without updating localSaved leaves
+       * LocalDoc's base on the previous version (draft gone, but the editor can't see the new body).
+       * So write the "just-synced body" directly here; the tick only notifies the alive LocalDoc to
+       * re-read once.
        */
       setLocalSaved({ path: diskPath, text: clean })
       set({ ...latest, drafts: dropDraft(latest.drafts, tab.id) })
@@ -796,15 +872,17 @@ export function useDocSaveFlow(deps: DocSaveFlowDeps) {
       if (!key) return
       if (s.drafts[tab.id] !== undefined) {
         if (!conflictsRef.current[key]) {
-          // ref 先行（事件处理里写 ref 不违反渲染纪律）：同一次外部保存连发的两拍只提醒一次
+          // Set the ref first (writing a ref in an event handler doesn't violate render discipline): the two beats of one consecutive external save warn only once
           conflictsRef.current = { ...conflictsRef.current, [key]: true }
           onToast(t('「{0}」在外部被改动过；保存时会请你选覆盖还是另存', localFileNameOf(key)))
         }
         setRawConflicts((m) => (m[key] ? m : { ...m, [key]: true }))
         return
       }
-      // 保存后残留的「刚保存的正文」要撤掉：它比磁盘上这份旧，留着会在重挂后盖住新内容。
-      // 冲突标记也一并作废：重挂之后编辑器的基准就是磁盘上这一版，旧的「外部改过」不再成立。
+      // The "just-saved body" left over after save must be cleared: it's older than the on-disk copy,
+      // and if kept it covers the new content after re-attach. Conflict markers are invalidated too:
+      // after re-attach the editor's baseline is the on-disk version, and the old "changed externally"
+      // no longer holds.
       setLocalSaved((cur) => (cur?.path === key ? null : cur))
       setRawConflicts((m) => {
         if (!m[key]) return m
@@ -818,7 +896,7 @@ export function useDocSaveFlow(deps: DocSaveFlowDeps) {
         conflictsRef.current = nextRef
       }
       setLocalTicks((m) => ({ ...m, [key]: (m[key] ?? 0) + 1 }))
-      // setLocalSaved 是宿主 useState 的 dispatch（身份稳定）：列进来只为过 exhaustive-deps，不改行为
+      // setLocalSaved is the host useState dispatch (stable identity); listed only to pass exhaustive-deps, behavior unchanged
     },
     [getLatest, onToast, setLocalSaved],
   )
@@ -827,7 +905,7 @@ export function useDocSaveFlow(deps: DocSaveFlowDeps) {
     localChangeRef.current = handleLocalChange
   })
 
-  /** 开着的本地 / 工作区内部文件页签：这就是主进程要盯的文件清单（关掉页签就不再盯） */
+  /** Open local / workspace-internal file tabs: this is the file list the main process watches (once the tab closes, it's no longer watched) */
   const openLocalPaths = useMemo(
     () => openLocalPathsOf(getLatest(), tabs),
     [getLatest, tabs],
@@ -838,14 +916,14 @@ export function useDocSaveFlow(deps: DocSaveFlowDeps) {
       void native().local.watch(openLocalPaths)
       off = native().local.onChanged((p) => localChangeRef.current(p))
     } catch {
-      // 不在 Electron 里跑（纯浏览器开发态）就没有 watcher：这个功能整体缺席，不影响其它
+      // Running outside Electron (pure-browser dev mode) there's no watcher: this feature is entirely absent, others unaffected
     }
     return () => {
       off?.()
     }
   }, [openLocalPaths])
 
-  // 冲突标记的 ref 镜像（raw 那份）：watcher 事件回调读它做「只提醒一次」的判断
+  // Ref mirror of the conflict markers (the raw copy): watcher event callbacks read it for the "warn only once" decision
   useEffect(() => {
     conflictsRef.current = rawConflicts
   }, [rawConflicts])
@@ -855,6 +933,7 @@ export function useDocSaveFlow(deps: DocSaveFlowDeps) {
     stageLocalDraft,
     stageNewFileDraft,
     saveDocNow,
+    saveTabDraft,
     closeTab,
     localTicks,
     syncLocalFile,

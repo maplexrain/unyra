@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { litEdgeOf, relatedNodeIds } from '../src/components/learn/structure/structureView'
 import type { CanvasEdge, CardView } from '../src/components/learn/structure/structureView'
 
-/** A → B → C → E；B 另有一个孩子 D。 */
+/** A → B → C → E; B has another child D. */
 const TREE = [
   { from: 'A', to: 'B' },
   { from: 'B', to: 'C' },

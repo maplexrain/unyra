@@ -1,11 +1,14 @@
 /**
- * 这个文件负责：把一份 chip 引用（#[{…}] 的 payload）还原成能打开的**页签身份**（TabRef）。
+ * What this file does: restores a chip reference (the #[{…}] payload) into an openable **tab
+ * identity** (TabRef).
  *
- * 导师在交付里写的 chip 只带模型自然知道的东西（路径、名字、考试 id），打开时得查一遍
- * 数据树——路径是 nodeDocPath 的产物，这里做的就是那次反查：先信 chip 带来的 nodeId
- * （宿主自己拖出来的都带，路径对得上就直接用），没有或对不上再遍历全部节点比对路径。
- * 试卷原件没有页签形态（它是「开考」的入口，不是一份文档），这里返回 null，
- * 由 opener 分流到考试窗口。
+ * A chip written by the tutor in a deliverable carries only what the model naturally knows
+ * (path, name, exam id); opening it requires a lookup against the data tree — the path is a
+ * product of nodeDocPath, and this reverse lookup does that: trust the nodeId brought by the
+ * chip first (host-dragged chips carry it; reuse the path directly if it matches); if absent or
+ * unmatched, walk all nodes and compare paths.
+ * The exam original has no tab shape (it is the "start exam" entry, not a document); this
+ * returns null and the opener routes it to the exam window.
  */
 
 import type { ChipPayload } from '../lib/chipSyntax'
@@ -14,6 +17,9 @@ import { nodeFilePath, DOCS_DIR, WORKSPACE_DIR, GOALS_DIR } from './v4/paths'
 import { nodePathOf } from './paths'
 import { nodeById, nodesOf, normalizeKey, prereqIds, notesOf } from './v4/view'
 import { getNode, getNodesByKind, getSuperdocsOfDoc } from './v4/selectors'
+import { getNodeOfKind } from './v4/selectors'
+import { attemptNodeId } from './v4/attemptNodes'
+import { localPathOfFileNode } from './fileNodeCopy'
 import { tabRefForNode } from './nodeTab'
 import { toExam } from './v4/examOps'
 import { newWebKey } from './tabs'
@@ -22,16 +28,18 @@ import { resolveAliasUserRel } from './pathAliases'
 import type { KnowledgeNode, LearnStore, TabRef } from './types'
 import type { Exam, ExamAttempt } from './exam'
 
-/** 规整外来路径：反斜杠 → 斜杠、去掉开头的 ./（导师与文件管理器给的写法不统一） */
+/** Normalize an external path: backslashes → slashes, strip a leading ./ (the tutor and file manager write them inconsistently) */
 function normPath(p: string): string {
   return p.replace(/\\/g, '/').replace(/^\.\//, '')
 }
 
 /**
- * ws chip 的 path → 「相对当前用户」的磁盘路径；两种写法都认，落点才是同一个文件：
- * - 宿主拖出来的：本来就是磁盘路径（`docs/…/workspace/…`），原样通过；
- * - 导师写的：workspace api 的「节点路径 + 文件段」口径（见 wsChipRel），对着数据树现查。
- * 解析不出返回 null（点开的人给一句「引用的东西不在了」）。
+ * ws chip path → a disk path relative to the current user; both notations are accepted so
+ * the landing point is the same file:
+ * - Host-dragged: already a disk path (`docs/…/workspace/…`), passed through as-is;
+ * - Tutor-written: the workspace API's "node path + file segment" notation (see wsChipRel),
+ *   looked up against the data tree on the spot.
+ * Returns null if it cannot be resolved (the clicker gets a "the referenced thing is gone" message).
  */
 export function wsChipUserRel(store: LearnStore, raw: string, goalId?: string, nodeId?: string): string | null {
   const p = normPath(raw)
@@ -44,13 +52,15 @@ export function wsChipUserRel(store: LearnStore, raw: string, goalId?: string, n
 }
 
 /**
- * 导师写的 ws chip 路径 → 相对当前用户的磁盘路径。
+ * Tutor-written ws chip path → a disk path relative to the current user.
  *
- * 导师手上 workspace api 的路径口径是「节点路径 + 文件段」（`极限/数据/实验.csv`、
- * `#节点id/报告.md`、常带上目标根标题的前缀）——这是它回执里的 label，它拿不到
- * `docs/…/workspace/…` 这种磁盘路径。这里对着数据树现查换算：节点链**严格**按
- * key/id 往下走，走到头剩下的全部当文件段（与 ops/workspace 的 resolveWs 同一条规矩；
- * 没有「当前节点」可锚——chip 是点击时才解释的，必须自包含）。解析不出返回 null。
+ * The path convention in the workspace API the tutor has is "node path + file segment"
+ * (`极限/数据/实验.csv`, `#节点id/报告.md`, often prefixed with the goal root title) — this is
+ * the label in its receipt; it has no access to a `docs/…/workspace/…` disk path. Here we look
+ * up and convert against the data tree: the node chain walks **strictly** by key/id, and
+ * whatever remains at the end is treated as the file segment (same rule as resolveWs in
+ * ops/workspace; there is no "current node" to anchor to — the chip is only interpreted on
+ * click, so it must be self-contained). Returns null if unresolved.
  */
 function wsChipRel(store: LearnStore, raw: string, goalId?: string): string | null {
   const segments = raw.split('/').map((s) => s.trim()).filter(Boolean)
@@ -69,11 +79,11 @@ function wsChipRel(store: LearnStore, raw: string, goalId?: string): string | nu
     cursor = nodesOf(store).find((n) => n.id === first.slice(1).trim())
     i = 1
   } else if (first === WORKSPACE_DIR) {
-    // 兼容以 workspace/... 开头的手写路径：锚在目标的根节点
+    // Tolerate hand-written paths starting with workspace/...: anchor at the goal's root node
     cursor = defaultRoot
     if (cursor) i = 1
   } else {
-    // 第一段：目标根标题 / 目标根 id / 任一节点的标题或 id（导师常把根标题写在前缀里）
+    // First segment: goal root title / goal root id / any node's title or id (the tutor often writes the root title as a prefix)
     const matchedRoot = (defaultRoot && (defaultRoot.key === normalizeKey(first) || defaultRoot.id === first))
       ? defaultRoot
       : store.goals.map((g) => nodeById(store, g.rootNodeId)).find((n): n is KnowledgeNode => !!n && (n.key === normalizeKey(first) || n.id === first))
@@ -93,9 +103,10 @@ function wsChipRel(store: LearnStore, raw: string, goalId?: string): string | nu
   }
   const base = wsRelOf(store, cursor.id)
   if (!base) return null
-  // 「节点/workspace/文件」这种手写格式：workspace 这一段与 base 本身重复，吃掉一段再拼
-  // （节点目录里不能再有同名子节点，所以文件段开头这个词只可能是它；真在 workspace 里
-  // 又套了一层 workspace 的，写两层照样能到——只吃第一段）
+  // Hand-written "node/workspace/file" notation: the workspace segment duplicates the base
+  // itself; eat one segment before joining (a node directory cannot have a same-name child
+  // node, so this leading word in the file segment can only be it; if a real workspace nests
+  // another workspace, writing two layers still reaches it — only the first segment is eaten)
   const rest = segments.slice(i)
   if (rest[0] === WORKSPACE_DIR) rest.shift()
   return wsJoin(base, rest)
@@ -137,45 +148,45 @@ export function findExamFromChip(store: LearnStore, p: ChipPayload): Exam | unde
 }
 
 export function tabRefFromChip(store: LearnStore, p: ChipPayload): TabRef | null {
-  // 网页：网址就是身份，现场开一枚新页签（key 是开签那一刻的身份，见 learn/tabs）
+  // Web: the URL is the identity; open a fresh tab on the spot (the key is the identity at open time, see learn/tabs)
   if (p.type === 'web') return p.url ? { kind: 'web', url: p.url, key: newWebKey() } : null
-  // 外部文件：路径就是身份
+  // External file: the path is the identity
   if (p.type === 'local') return p.path ? { kind: 'local', path: p.path } : null
-  // 工作区文件：两种写法都接（见 wsChipUserRel），落点必须是同一个文件。
-  // 落点是**内部文件**页签（ws，挂在它工作区所属的节点上——打开时过目标的组）；
-  // 解析不解析看后缀（见 learn/tabs 的 viewOf）；目录没有页签形态——跳到所属节点
+  // Workspace file: both notations accepted (see wsChipUserRel), landing point must be the same file.
+  // Landing is an **internal file** tab (ws, attached to the node owning its workspace — routed
+  // through the goal's group on open); resolution depends on the suffix (see viewOf in learn/tabs);
+  // directories have no tab shape — jump to the owning node.
   if (p.type === 'ws') {
     if (p.dir) return p.nodeId ? { kind: 'teach', nodeId: p.nodeId } : null
     const rel = p.path ? wsChipUserRel(store, p.path, p.goalId, p.nodeId) : null
     return rel ? wsRefOfRel(store, rel) : null
   }
-  // 考试：只有「某一次的副本」能开成页签。attempt 型（拖考试副本进输入框、exam.read
-  // 回执里给的）与带 attemptId 的 exam 型是同一个落点；attemptId 必须真在 attempts 里——
-  // 放过去只会开出一张「这份试卷已经被删了」的空页签，宁可打不开。
-  // 原件（exam 不带 attemptId）返回 null，opener 分流到考试窗口。
+  // Exam: the **attempt record is a standalone file** (an HTML node under the exam); what can
+  // be opened is that record; the original (exam without attemptId) returns null and the opener
+  // routes to the exam window. If the record isn't generated yet (old pre-grading data / file
+  // not written), return null: better not to open than to open an empty tab.
   if (p.type === 'exam' || p.type === 'attempt') {
     const exam = findExamFromChip(store, p)
     if (!exam) return null
     const attemptId = p.attemptId ?? (p.type === 'attempt' && exam.attempts.length > 0 ? exam.attempts[exam.attempts.length - 1].id : undefined)
     if (!attemptId) return null
     if (!exam.attempts.some((a) => a.id === attemptId)) return null
-    return {
-      kind: 'exam',
-      nodeId: exam.id,
-      attemptId,
-    }
+    const record = getNodeOfKind(store, attemptNodeId(attemptId), 'file')
+    const abs = record ? localPathOfFileNode(store, record) : null
+    return record && abs ? { kind: 'local', path: abs } : null
   }
 
   const want = p.path ? normPath(p.path) : null
 
   /**
-   * chip 的 type 是**登记那一刻怎么写的**，不是「该开什么」。
+   * The chip's type is **how it was written at registration time**, not "what should open".
    *
-   * 同一份产物可能被写成 doc（导师手里只有节点 id，图省事按文档登记），也可能是 super
-   * （资源管理器 / 拖拽出来的）。真正该开哪种页签由节点自己的 kind / viewer 说了算——
-   * 这条规则只有一份（learn/nodeTab），所以「点了开出一张空白教学文档」这类事不会再因为
-   * 少补一处分支而复发。super 型这里只认它确实指向一份超级文档：否则仍是「宿主 + 名字」，
-   * 继续往下按名字找。
+   * The same deliverable may be written as doc (the tutor only has the node id and registers it
+   * as a document for convenience) or as super (from the resource explorer / drag). Which tab
+   * should open is decided by the node's own kind / viewer — there is only one rule for this
+   * (learn/nodeTab), so cases like "clicking opens a blank teaching doc" do not recur because a
+   * branch was missed. The super type here only counts when it truly points to a superdoc;
+   * otherwise it stays "host + name" and continues matching by name below.
    */
   const record = p.nodeId ? getNode(store, p.nodeId) : undefined
   if (record && (p.type === 'doc' || p.type === 'super')) {
@@ -184,12 +195,13 @@ export function tabRefFromChip(store: LearnStore, p: ChipPayload): TabRef | null
   }
 
   /**
-   * 先按带出来的 nodeId 对号：宿主拖出来的 chip 都带，一次查表就够。
+   * Match by the carried nodeId first: host-dragged chips all carry it, one lookup suffices.
    *
-   * **这里不再拿路径去核对**：节点内容合并成一个 `.node.json` 之后，正文/大纲/笔记
-   * 的路径全都指向同一个文件，路径已经没有区分能力；而且老会话里的 chip 存的是
-   * 旧布局的路径（`{节点}.md`），拿它对号只会让一批历史引用点不开。
-   * 于是判据换成「nodeId 在 + 那份东西还在」——路径退化成没有 nodeId 时的兜底。
+   * **No path cross-check here anymore**: after node content is merged into one `.node.json`,
+   * body/outline/note paths all point to the same file, so path has no discriminating power;
+   * moreover chips in old sessions store the old-layout path (`{节点}.md`), and matching on it
+   * would only break a batch of historical references. The criterion is now "nodeId present +
+   * that thing still exists" — path degrades to a fallback when there is no nodeId.
    */
   const node = p.nodeId ? nodeById(store, p.nodeId) : undefined
   if (node) {
@@ -199,13 +211,13 @@ export function tabRefFromChip(store: LearnStore, p: ChipPayload): TabRef | null
       return note ? { kind: 'note', nodeId: note.id } : null
     }
     if (p.type === 'super' && p.name) {
-      // 超级文档两种形态都算（老 superdoc 节点 / files 里的 .html + viewer），只此一口径
+      // Both superdoc forms count (old superdoc node / .html in files + viewer), single rule only
       const superdoc = getSuperdocsOfDoc(store, node.id).find((s) => s.title === p.name)
       return superdoc ? { kind: 'super', nodeId: superdoc.id } : null
     }
   }
 
-  // 兜底：chip 没带 nodeId，只有一条路径。节点量级几十个，点击时跑一次无所谓
+  // Fallback: the chip carries no nodeId, only a path. Nodes number in the tens; running once on click is fine
   if (want) {
     const targetGoalId = p.goalId || store.activeGoalId
     const orderedNodes = targetGoalId
@@ -217,7 +229,7 @@ export function tabRefFromChip(store: LearnStore, p: ChipPayload): TabRef | null
     for (const n of orderedNodes) {
       const titlePath = nodePathOf(store, n.goalId, n.id)
       const rels = [nodeFilePath(n.goalId, n.id), titlePath]
-      // 兼容历史 chip 的「标题路径 + 类型后缀」写法（交付账里常见「根/节点」，老引用可能带 /教学）
+      // Tolerate legacy chips' "title path + type suffix" notation ("root/node" is common in the delivery ledger; old references may carry /教学)
       if (p.type === 'doc') rels.push(titlePath + '/教学')
       if (p.type === 'note' && p.note) rels.push(titlePath + '/笔记/' + p.note)
       if (!rels.some((rel) => rel && normPath(rel) === want)) continue
@@ -236,12 +248,14 @@ export function tabRefFromChip(store: LearnStore, p: ChipPayload): TabRef | null
 }
 
 /**
- * 一颗 payload 能不能定位到真东西：能回 null，不能回一句人话。
+ * Whether a payload can resolve to a real thing: it may return null, not a human-readable
+ * sentence.
  *
- * 与 tabRefFromChip（opener 的打开逻辑）**同源**——这里能过，点击就打得开；
- * chip.build 的生成前校验与 chip.check 的交付前自查都走它，定位规则只写这一份。
- * （exam 原件没有页签形态——opener 对它走考试窗口——所以在这里单独判存在性，
- * 不经过 tabRefFromChip。）
+ * Same source as tabRefFromChip (the opener's open logic) — it passes here, it opens on click;
+ * both chip.build's pre-generation validation and chip.check's pre-delivery self-check go
+ * through it; the resolution rules are written once here.
+ * (The exam original has no tab shape — the opener routes it to the exam window — so its
+ * existence is checked separately here, not via tabRefFromChip.)
  */
 export function chipResolveProblem(store: LearnStore, p: ChipPayload): string | null {
   if (p.type === 'web') {

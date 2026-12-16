@@ -3,14 +3,14 @@ import { describe, expect, it } from 'vitest'
 import { buildChipHtml, chipToken, parseChipToken } from '../src/lib/chipSyntax'
 import { expandChipTokens, serializeEditable } from '../src/lib/composerDoc'
 
-/** 造一个编辑区：innerHTML 塞进去，序列化出来比对 */
+/** Build an editable area: inject innerHTML, serialize it back for comparison */
 function edit(html: string): string {
   const el = document.createElement('div')
   el.innerHTML = html
   return serializeEditable(el)
 }
 
-/** chip 的 DOM 形态（buildChipHtml 产出的那一段） */
+/** The chip's DOM shape (the segment produced by buildChipHtml) */
 const chipHtml = (path: string, title: string): string => buildChipHtml({ type: 'doc', path, title })
 
 const TOKEN = '#[{"type":"doc", "path":"docs/极限/夹逼定理.md", "title":"夹逼定理"}]'
@@ -32,7 +32,7 @@ describe('composerDoc 序列化（contenteditable → 发送文本）', () => {
   it('chip 的属性与文字都经过转义，名字里带引号/尖括号也安全', () => {
     const html = buildChipHtml({ type: 'doc', path: 'docs/a"b<c>.md', title: '<x>&y' })
     expect(html).toContain('&lt;x&gt;&amp;y')
-    // 序列化只取 data-token（token 本身是 JSON，引号在里面已按 JSON 规则转义）
+    // Serialization only takes data-token (the token itself is JSON; quotes inside are already escaped per JSON rules)
     const token = /data-token="([^"]*)"/.exec(html)?.[1] ?? ''
     const decoded = token.replace(/&quot;/g, '"').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>')
     expect(parseChipToken(decoded)).toEqual({ type: 'doc', path: 'docs/a"b<c>.md', title: '<x>&y' })

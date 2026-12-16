@@ -1,7 +1,9 @@
 // @vitest-environment happy-dom
 /**
- * 「了解」追问窗口的交互守门：首次释义与历史消息可见、输入发送后立即落盘用户轮次，
- * AI 回复到达后再落 assistant 轮次——上下文持久化的顺序不能反。
+ * Interaction guard for the "understand" follow-up window: the first explanation and
+ * history messages are visible; after sending, the user turn persists immediately, and
+ * the assistant turn persists only when the AI reply arrives — the order of context
+ * persistence must not be reversed.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import React, { act } from 'react'
@@ -64,10 +66,10 @@ describe('UnderstandChatPanel', () => {
     await act(async () => {
       send.click()
     })
-    // 第一笔：只落用户轮次，计数立刻 +1
+    // First write: persist only the user turn; the count goes up by one right away
     expect(onPersist.mock.calls[0][0].thread).toHaveLength(3)
     expect(onPersist.mock.calls[0][0].thread[2].role).toBe('user')
-    // 传给模型的历史不含刚发的这条；新问题由 message 单独拼，避免上下文里重复
+    // The history passed to the model excludes the just-sent message; the new question is assembled separately in message to avoid duplication in context
     expect(followMock.mock.calls[0][0].thread).toHaveLength(2)
     expect(followMock.mock.calls[0][0].message).toBe('那它的单位是什么？')
 
@@ -110,7 +112,7 @@ describe('UnderstandChatPanel', () => {
       )
     })
 
-    // happy-dom 没有真实布局：把滚动高度钉死，才能验证「跟随增量滚到底」
+    // happy-dom has no real layout: pin scrollHeight to verify "follows increments and scrolls to the bottom"
     const list = host.querySelector('.overflow-y-auto') as HTMLElement
     Object.defineProperty(list, 'scrollHeight', { configurable: true, value: 360 })
 
@@ -125,7 +127,7 @@ describe('UnderstandChatPanel', () => {
       send.click()
     })
 
-    // 回答还没结束，半成品已经在界面上；不必等完整回复
+    // Before the answer finishes, the half-baked result is already on screen; no need to wait for the full reply
     expect(host.textContent).toContain('流式回答')
     expect(list.scrollTop).toBe(360)
 

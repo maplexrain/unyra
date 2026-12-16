@@ -1,5 +1,6 @@
 /**
- * 能力接入配置（ai/capabilitySettings）与提供商扩展字段的清洗/合成测试。
+ * Cleaning / composition tests for capability connection settings (ai/capabilitySettings) and
+ * provider extension fields.
  */
 
 import { describe, expect, it } from 'vitest'

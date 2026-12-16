@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 /**
- * 注解输入框（2026-12-07 需求）：只留干净的正文输入，不再出现文字效果菜单。
+ * Annotation input box (2026-12-07 requirement): keeps only a clean plain-text input;
+ * the text-effect menu no longer appears.
  */
 import { act, createElement } from 'react'
 import { createRoot } from 'react-dom/client'

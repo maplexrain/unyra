@@ -50,7 +50,7 @@ describe('提供商预设与自定义协议联动及切换测试', () => {
     expect(isCustomConfig(customConfig)).toBe(true)
     expect(protocolOf(customConfig)).toBe('anthropic')
 
-    // 缺少 compat 时回落到 openai
+    // Falls back to openai when compat is missing
     const fallbackCustom: ProviderConfig = {
       id: `${CUSTOM_PREFIX}test-2`,
       kind: 'custom',
@@ -83,7 +83,7 @@ describe('提供商预设与自定义协议联动及切换测试', () => {
     const deepseekPreset = PROVIDERS.find((p) => p.id === 'deepseek')!
     expect(deepseekPreset).toBeDefined()
 
-    // 1. 初始为预设
+    // 1. Starts as a preset
     let currentConfig: ProviderConfig = {
       id: deepseekPreset.id,
       kind: 'provider',
@@ -94,7 +94,7 @@ describe('提供商预设与自定义协议联动及切换测试', () => {
     }
     expect(currentConfig.kind).toBe('provider')
 
-    // 2. 模拟切为「无预设自定义」
+    // 2. Simulate switching to a "preset-less custom" config
     const switchToCustom = (cfg: ProviderConfig): ProviderConfig => {
       const newId = isCustomId(cfg.id) ? cfg.id : `${CUSTOM_PREFIX}generated-uuid`
       return {
@@ -114,12 +114,12 @@ describe('提供商预设与自定义协议联动及切换测试', () => {
     expect(isCustomConfig(currentConfig)).toBe(true)
     expect(isCustomId(currentConfig.id)).toBe(true)
 
-    // 3. 在自定义模式下自由切换协议
+    // 3. Freely switch protocols while in custom mode
     currentConfig = { ...currentConfig, compat: 'anthropic' }
     expect(currentConfig.compat).toBe('anthropic')
     expect(protocolOf(currentConfig)).toBe('anthropic')
 
-    // 4. 模拟切回预设 (switchPreset)
+    // 4. Simulate switching back to a preset (switchPreset)
     const switchPreset = (cfg: ProviderConfig, p: typeof deepseekPreset): ProviderConfig => {
       return {
         id: p.id,
@@ -135,7 +135,7 @@ describe('提供商预设与自定义协议联动及切换测试', () => {
     expect(currentConfig.kind).toBe('provider')
     expect(currentConfig.id).toBe('deepseek')
     expect(isCustomConfig(currentConfig)).toBe(false)
-    expect(currentConfig.apiKey).toBe('sk-initial') // Key 保留
+    expect(currentConfig.apiKey).toBe('sk-initial') // Key is retained
   })
 
   it('emitAiSettings 使用异步微任务派发，解耦同步渲染与订阅更新', async () => {
@@ -163,31 +163,31 @@ describe('提供商预设与自定义协议联动及切换测试', () => {
 
     saveAiSettings(testSettings)
 
-    // 在 saveAiSettings 同步返回的瞬间，listener 不应当被同步触发（防止 React 渲染中 setState 冲突）
+    // At the instant saveAiSettings returns synchronously, the listener must not fire synchronously (avoids setState conflicts inside React rendering)
     expect(listener).not.toHaveBeenCalled()
 
-    // 等待微任务队列清空
+    // Wait for the microtask queue to drain
     await Promise.resolve()
 
-    // 微任务完成后，listener 应该被触发
+    // Once microtasks complete, the listener should have fired
     expect(listener).toHaveBeenCalledTimes(1)
 
     unsubscribe()
   })
 
   it('endpoint 拼接智能消除 /v1 重复（Issue #115：同一中转站统一填 /v1 时切协议不报错）', () => {
-    // 1. 中转站常用地址带 /v1，切到 Anthropic 时不产生 /v1/v1/messages
+    // 1. Relay addresses commonly carry /v1; switching to Anthropic must not produce /v1/v1/messages
     expect(endpoint('https://proxy.example.com/v1', '/v1/messages')).toBe('https://proxy.example.com/v1/messages')
     expect(endpoint('https://proxy.example.com/v1/', '/v1/messages')).toBe('https://proxy.example.com/v1/messages')
 
-    // 2. 中转站常用地址带 /v1，切到 OpenAI 或 Responses 协议时正常拼接
+    // 2. Relay addresses commonly carry /v1; normal join when switching to OpenAI or Responses protocol
     expect(endpoint('https://proxy.example.com/v1', '/chat/completions')).toBe('https://proxy.example.com/v1/chat/completions')
     expect(endpoint('https://proxy.example.com/v1', '/responses')).toBe('https://proxy.example.com/v1/responses')
 
-    // 3. 官方 Anthropic 地址不带 /v1，正常补齐 /v1/messages
+    // 3. Official Anthropic addresses carry no /v1; /v1/messages is appended normally
     expect(endpoint('https://api.anthropic.com', '/v1/messages')).toBe('https://api.anthropic.com/v1/messages')
 
-    // 4. 用户若误填完整端点，不重复拼接
+    // 4. If the user fills a full endpoint by mistake, do not join again
     expect(endpoint('https://proxy.example.com/v1/chat/completions', '/chat/completions')).toBe(
       'https://proxy.example.com/v1/chat/completions',
     )
@@ -220,50 +220,50 @@ describe('提供商预设与自定义协议联动及切换测试', () => {
       },
     }
 
-    // 存在于列表但未配置完成
+    // Present in the list but not fully configured
     expect(settings.providers.some((p) => p.id === dsPreset.id)).toBe(true)
     expect(unconfiguredProvider.apiKey.trim() === '').toBe(true)
 
-    // 重复选择已添加预设时，能够正确识别已存在项并不产生重复条目
+    // Re-selecting an already-added preset recognizes the existing entry correctly and does not produce a duplicate
     const exists = settings.providers.find((p) => p.id === dsPreset.id)
     expect(exists).toBeDefined()
     expect(exists?.id).toBe('deepseek')
   })
 
   it('各家非思考模式预设配置完整且适配正确参数', () => {
-    // 阿里云百炼：通过 enableThinkingParam 发送 enable_thinking: false
+    // Alibaba Cloud Bailian: sends enable_thinking: false via enableThinkingParam
     const dashscope = presetOf('dashscope')!
     expect(dashscope.quirks?.enableThinkingParam).toBe(true)
     expect(dashscope.quirks?.omitReasoningEffort).toBe(true)
     expect(dashscope.effortMap?.none).toBe('omit')
 
-    // 硅基流动：支持 enableThinkingParam
+    // SiliconFlow: supports enableThinkingParam
     const siliconflow = presetOf('siliconflow')!
     expect(siliconflow.quirks?.enableThinkingParam).toBe(true)
     expect(siliconflow.effortMap?.none).toBe('omit')
 
-    // 火山方舟：支持 enableThinkingParam
+    // Volcano Engine Ark: supports enableThinkingParam
     const volcengine = presetOf('volcengine')!
     expect(volcengine.quirks?.enableThinkingParam).toBe(true)
     expect(volcengine.effortMap?.none).toBe('omit')
 
-    // Google Gemini：支持 thinkingConfigParam（thinking_budget: 0）
+    // Google Gemini: supports thinkingConfigParam (thinking_budget: 0)
     const gemini = presetOf('gemini')!
     expect(gemini.quirks?.thinkingConfigParam).toBe(true)
     expect(gemini.quirks?.omitReasoningEffort).toBe(true)
     expect(gemini.effortMap?.none).toBe('omit')
 
-    // OpenAI 官方：reasoning_effort: 'none'
+    // Official OpenAI: reasoning_effort: 'none'
     const openai = presetOf('openai')!
     expect(openai.effortMap?.none).toBe('none')
 
-    // DeepSeek 官方：thinking.type 机制（非思考时发送 thinking: { type: "disabled" }）
+    // Official DeepSeek: thinking.type mechanism (non-thinking sends thinking: { type: "disabled" })
     const deepseek = presetOf('deepseek')!
     expect(deepseek.quirks?.thinkingStyle).toBe('thinking_type')
     expect(deepseek.quirks?.thinkingTypeParam).toBe(true)
     expect(deepseek.quirks?.omitReasoningEffort).toBeUndefined()
 
-    // Ollama 本地模型：think 机制
+    // Local Ollama model: think mechanism
     const ollama = presetOf('ollama')!
     expect(ollama.quirks?.thinkingStyle).toBe('think')
     expect(ollama.quirks?.thinkParam).toBe(true)
@@ -296,7 +296,7 @@ describe('提供商预设与自定义协议联动及切换测试', () => {
   it('bodyFor 在各平台和模型下的非思考请求参数与模型自适应', async () => {
     const { bodyFor } = await import('../src/ai/client')
 
-    // 1. DeepSeek 官方：deepseek-chat 设定 none 时输出 thinking: { type: 'disabled' } 且不携带 reasoning_effort
+    // 1. Official DeepSeek: when deepseek-chat is set to none, outputs thinking: { type: 'disabled' } and carries no reasoning_effort
     const dsResolved = resolveDraft({
       id: 'deepseek',
       kind: 'provider',
@@ -315,7 +315,7 @@ describe('提供商预设与自定义协议联动及切换测试', () => {
     expect(dsBodyNone.thinking).toEqual({ type: 'disabled' })
     expect(dsBodyNone.reasoning_effort).toBeUndefined()
 
-    // 2. DeepSeek 官方：若用户选择了纯推理模型 deepseek-reasoner，但在非思考模式下，自动降级切换为 deepseek-chat 并禁用思考
+    // 2. Official DeepSeek: if the user picked the pure-reasoning model deepseek-reasoner but in non-thinking mode, automatically downgrades to deepseek-chat and disables thinking
     const dsReasonerBodyNone = bodyFor(dsResolved, {
       model: 'deepseek-reasoner',
       messages: [{ role: 'user', content: 'hello' }],
@@ -326,7 +326,7 @@ describe('提供商预设与自定义协议联动及切换测试', () => {
     expect(dsReasonerBodyNone.thinking).toEqual({ type: 'disabled' })
     expect(dsReasonerBodyNone.reasoning_effort).toBeUndefined()
 
-    // 3. DeepSeek 官方：开启思考时保持 deepseek-reasoner 并发送 thinking: { type: 'enabled' } 与 reasoning_effort
+    // 3. Official DeepSeek: with thinking enabled, keeps deepseek-reasoner and sends thinking: { type: 'enabled' } plus reasoning_effort
     const dsReasonerBodyHigh = bodyFor(dsResolved, {
       model: 'deepseek-reasoner',
       messages: [{ role: 'user', content: 'hello' }],
@@ -337,7 +337,7 @@ describe('提供商预设与自定义协议联动及切换测试', () => {
     expect(dsReasonerBodyHigh.thinking).toEqual({ type: 'enabled' })
     expect(dsReasonerBodyHigh.reasoning_effort).toBe('high')
 
-    // 4. 阿里云百炼 / 硅基流动：发送 enable_thinking: false
+    // 4. Alibaba Cloud Bailian / SiliconFlow: sends enable_thinking: false
     const dashscopeResolved = resolveDraft({
       id: 'dashscope',
       kind: 'provider',
@@ -363,7 +363,7 @@ describe('提供商预设与自定义协议联动及切换测试', () => {
     })
     expect(dashBodyHigh.enable_thinking).toBe(true)
 
-    // 5. Google Gemini：发送 thinking_config: { thinking_budget: 0 }
+    // 5. Google Gemini: sends thinking_config: { thinking_budget: 0 }
     const geminiResolved = resolveDraft({
       id: 'gemini',
       kind: 'provider',
@@ -381,7 +381,7 @@ describe('提供商预设与自定义协议联动及切换测试', () => {
     expect(geminiBodyNone.thinking_config).toEqual({ thinking_budget: 0 })
     expect(geminiBodyNone.reasoning_effort).toBeUndefined()
 
-    // 6. Ollama 本地模型：发送 think: false / true
+    // 6. Local Ollama model: sends think: false / true
     const ollamaResolved = resolveDraft({
       id: 'ollama',
       kind: 'provider',
@@ -398,7 +398,7 @@ describe('提供商预设与自定义协议联动及切换测试', () => {
     })
     expect(ollamaBodyNone.think).toBe(false)
 
-    // 7. OpenRouter 网关：发送 reasoning: { effort: 'none', enabled: false }
+    // 7. OpenRouter gateway: sends reasoning: { effort: 'none', enabled: false }
     const openrouterResolved = resolveDraft({
       id: 'openrouter',
       kind: 'provider',
@@ -416,7 +416,7 @@ describe('提供商预设与自定义协议联动及切换测试', () => {
     expect(openrouterBodyNone.reasoning).toEqual({ effort: 'none', enabled: false })
     expect(openrouterBodyNone.reasoning_effort).toBe('none')
 
-    // 8. 自定义提供商（未配 quirks，但地址包含 deepseek）：自动推断并发送 thinking: { type: 'disabled' }
+    // 8. Custom provider (no quirks configured, but the address contains deepseek): infers and sends thinking: { type: 'disabled' }
     const customDsResolved: any = {
       id: 'custom:ds-proxy',
       label: 'Custom DS',
@@ -447,7 +447,7 @@ describe('提供商预设与自定义协议联动及切换测试', () => {
 
     const origFetch = globalThis.fetch
 
-    // 1. 模拟上游泄漏 reasoning_content，在 reasoningEffort: 'none' 下应完全屏蔽
+    // 1. Simulate an upstream leaking reasoning_content; it must be fully masked under reasoningEffort: 'none'
     const sseWithLeakedReasoning = [
       'data: {"choices":[{"delta":{"reasoning_content":"Thinking secretly..."}}]}\n\n',
       'data: {"choices":[{"delta":{"content":"Final Answer"}}]}\n\n',
@@ -477,7 +477,7 @@ describe('提供商预设与自定义协议联动及切换测试', () => {
     expect(res1.reasoning).toBe('')
     expect(res1.content).toBe('Final Answer')
 
-    // 2. 模拟本地模型在 content 中返回 <think>...</think>，在 reasoningEffort: 'none' 下应完全剥除
+    // 2. Simulate a local model returning <think>...</think> in content; it must be fully stripped under reasoningEffort: 'none'
     const sseWithThinkTag = [
       'data: {"choices":[{"delta":{"content":"<think>Internal thought process</think>Direct Result"}}]}\n\n',
       'data: [DONE]\n\n',
@@ -505,7 +505,7 @@ describe('提供商预设与自定义协议联动及切换测试', () => {
     expect(receivedDeltas2.some((d) => d.reasoning)).toBe(false)
     expect(res2.content).toBe('Direct Result')
 
-    // 3. 模拟开启思考时，<think> 标签内容转为 reasoning 事件
+    // 3. Simulate thinking enabled: the <think> tag content becomes a reasoning event
     globalThis.fetch = vi.fn().mockResolvedValue(
       new Response(
         new ReadableStream({
@@ -547,11 +547,11 @@ describe('提供商预设与自定义协议联动及切换测试', () => {
       { role: 'user', content: '你好' },
       { role: 'assistant', content: '思考后回答', reasoning_content: '这是思考思维链' },
       { role: 'tool', tool_call_id: 'call-1', content: '工具结果' },
-      // 模拟中间注入的提示词模块或合成 assistant 消息（无 reasoning_content）
+      // Simulate an injected prompt module or synthetic assistant message in the middle (no reasoning_content)
       { role: 'assistant', content: '【提示词模块】这是指导规范' },
     ] as any
 
-    // 1. DeepSeek 在 thinking 开启下：缺失 reasoning_content 的 assistant 消息自动补充空串 ""
+    // 1. DeepSeek with thinking on: assistant messages missing reasoning_content are auto-filled with an empty string ""
     const dsBody = bodyFor(dsProvider, {
       model: 'deepseek-chat',
       messages,
@@ -562,7 +562,7 @@ describe('提供商预设与自定义协议联动及切换测试', () => {
     expect(dsMessages[1].reasoning_content).toBe('这是思考思维链')
     expect(dsMessages[3].reasoning_content).toBe('')
 
-    // 2. DeepSeek 在 non-thinking (none) 下：不强制填充空串
+    // 2. DeepSeek in non-thinking (none): no forced empty-string fill
     const dsNoneBody = bodyFor(dsProvider, {
       model: 'deepseek-chat',
       messages,
@@ -572,7 +572,7 @@ describe('提供商预设与自定义协议联动及切换测试', () => {
     const dsNoneMessages = dsNoneBody.messages as any[]
     expect(dsNoneMessages[3].reasoning_content).toBeUndefined()
 
-    // 3. OpenAI 官方规范：严禁向 completions 发送 reasoning_content，自动剥除
+    // 3. Official OpenAI spec: reasoning_content must never be sent to completions; it is stripped automatically
     const openaiProvider = resolveDraft({
       id: 'openai',
       kind: 'provider',
@@ -595,7 +595,7 @@ describe('提供商预设与自定义协议联动及切换测试', () => {
     const { createDefaultProvider, makeModelEntry, withKnownModelMeta, normalizeAiSettings } = await import('../src/ai/settings')
     const { knownModelOf, presetOf } = await import('../src/ai/providers')
 
-    // 1. 验证 DeepSeek 官方预设中的 deepseek-flash 具有 1M 上下文和视觉多模态能力
+    // 1. Verify deepseek-flash in the official DeepSeek preset has a 1M context and vision multimodal capability
     const dsPreset = presetOf('deepseek')!
     expect(dsPreset).toBeDefined()
     const flashModel = dsPreset.knownModels?.find((m) => m.id === 'deepseek-flash')
@@ -604,7 +604,7 @@ describe('提供商预设与自定义协议联动及切换测试', () => {
     expect(flashModel?.inputModalities).toContain('text')
     expect(flashModel?.inputModalities).toContain('image')
 
-    // 2. 验证 createDefaultProvider 创建的默认配置
+    // 2. Verify the default config created by createDefaultProvider
     const defaultProvider = createDefaultProvider('sk-test')
     expect(defaultProvider.models).toHaveLength(1)
     const defaultModel = defaultProvider.models[0]
@@ -613,7 +613,7 @@ describe('提供商预设与自定义协议联动及切换测试', () => {
     expect(defaultModel.contextWindow).toBe(1_000_000)
     expect(defaultModel.inputModalities).toEqual(['text', 'image'])
 
-    // 3. 验证 knownModelOf 跨厂商与前缀查找
+    // 3. Verify knownModelOf lookup across vendors and by prefix
     const gpt4o = knownModelOf('openai', 'gpt-4o')
     expect(gpt4o?.contextWindow).toBe(128_000)
     expect(gpt4o?.inputModalities).toContain('image')
@@ -629,7 +629,7 @@ describe('提供商预设与自定义协议联动及切换测试', () => {
     const qwen = knownModelOf('dashscope', 'qwen-plus')
     expect(qwen?.contextWindow).toBe(1_000_000)
 
-    // 4. 验证 withKnownModelMeta 自动补全
+    // 4. Verify withKnownModelMeta fills in metadata automatically
     const rawEntry = makeModelEntry('deepseek-flash')
     expect(rawEntry.contextWindow).toBe(0)
     expect(rawEntry.inputModalities).toEqual(['text'])
@@ -638,7 +638,7 @@ describe('提供商预设与自定义协议联动及切换测试', () => {
     expect(enriched.contextWindow).toBe(1_000_000)
     expect(enriched.inputModalities).toEqual(['text', 'image'])
 
-    // 5. 验证历史数据兼容升级：旧版本保存的 128k 单模态 deepseek-flash 自动升级为 1M 视觉多模态
+    // 5. Verify backward-compatible upgrade: a legacy 128k single-modality deepseek-flash saved by an older version is upgraded to 1M vision multimodal
     const legacySaved = {
       version: 3,
       providers: [

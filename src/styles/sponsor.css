@@ -1,28 +1,29 @@
 /*
- * 顶栏「赞助」入口与致谢浮层（components/sponsor/SponsorButton）。
+ * Top-bar 'Sponsor' entry and acknowledgment popup (components/sponsor/SponsorButton).
  *
- * 这一套只做两件事：
- * 1. 把赞助者的名字当**铭牌**来排——每位一行，名字给足宽度不截断，首位与最新各挂一枚小徽记，
- *    悬停时那一行浮起来、右侧冒出一颗跳一下的小红心（那是你能给出的最轻的一句「谢谢」）。
- * 2. 让「心意」这件事有光——赞赏码背后一圈缓慢流转的暖色光晕、名单逐行浮现、浮层顶上一道
- *    展开时画出来的金线。
+ * This set does only two things:
+ * 1. Lay sponsors' names out as **nameplates** — one per row, the name given enough width to never truncate,
+ *    a small badge on the first and latest; on hover the row lifts and a small red heart pops on the right
+ *    (the lightest 'thank you' we can give).
+ * 2. Let the 'gesture' have light — a slowly rotating warm halo around the thank-you code, names surfacing
+ *    row by row, a gold line drawn across the top of the popup on expand.
  *
- * 颜色一律走 color-mix 与主题 token 混合：深色主题里玫瑰与金会自己提亮，不写 dark: 变体
- * （Tailwind v4 未配 custom dark variant，显式深色主题下它不生效）。
+ * All colors go through color-mix with theme tokens: rose and gold brighten themselves in dark themes; no
+ * dark: variant is written (Tailwind v4 has no custom dark variant configured, so it does not apply under an explicit dark theme).
  */
 
 :root {
-  /* 心意的红与致谢的金：品牌色，不跟主题走；它们与墨色混合后才是文字色 */
+  /* The gesture's red and the acknowledgment's gold: brand colors, not theme-following; only after mixing with ink do they become text colors */
   --sp-rose: #e2566f;
   --sp-gold: #c9973f;
-  /* 文字用的两支：浅色主题里被墨色压暗、深色主题里被墨色提亮，对比度两头都够 */
+  /* The two text variants: darkened by ink in light themes, brightened by ink in dark themes, with enough contrast on both ends */
   --sp-rose-ink: color-mix(in oklab, var(--sp-rose) 72%, var(--color-ink-strong));
   --sp-gold-ink: color-mix(in oklab, var(--sp-gold) 78%, var(--color-ink-strong));
-  /* 发丝线：比普通边框多一丝暖意 */
+  /* Hairline: a touch more warmth than an ordinary border */
   --sp-hair: color-mix(in oklab, var(--color-line) 80%, var(--sp-rose) 12%);
 }
 
-/* ---------- 顶栏按钮 ---------- */
+/* ---------- Top-bar button ---------- */
 
 .sponsor-trigger {
   color: var(--color-ink-soft);
@@ -68,7 +69,7 @@
   }
 }
 
-/* ---------- 浮层外壳 ---------- */
+/* ---------- Popup shell ---------- */
 
 .sponsor-pop {
   position: relative;
@@ -88,7 +89,7 @@
   backdrop-filter: blur(20px) saturate(1.35);
 }
 
-/* 顶上一道金线：展开时从左向右画出来 */
+/* A gold line across the top: drawn left to right on expand */
 .sponsor-pop::before {
   content: '';
   position: absolute;
@@ -114,7 +115,7 @@
   grid-template-columns: 272px minmax(0, 1fr);
 }
 
-/* 两栏各自从下方浮起，右栏晚一点：先看见心意，再看见名字 */
+/* The two panes each rise from below; the right pane starts later — the gesture is seen first, then the names */
 .sponsor-pop__give {
   display: flex;
   flex-direction: column;
@@ -145,7 +146,7 @@
   }
 }
 
-/* ---------- 左栏：心意 ---------- */
+/* ---------- Left pane: the gesture ---------- */
 
 .sponsor-pop__head {
   display: flex;
@@ -195,7 +196,7 @@
   text-wrap: pretty;
 }
 
-/* 赞赏码：被一圈缓慢流转的暖光托着 */
+/* Thank-you code: held up by a slowly rotating warm halo */
 .sponsor-pop__qr {
   position: relative;
   display: flex;
@@ -288,7 +289,7 @@
   color: var(--color-ink-faint);
 }
 
-/* 进名单页的入口：钉在左栏底部，与右栏那行「源自 GitHub」对齐 */
+/* Entry into the list page: pinned to the left pane bottom, aligned with the right pane's 'source: GitHub' row */
 .sponsor-pop__more {
   display: flex;
   align-items: center;
@@ -349,7 +350,7 @@
   transform: translateX(2px);
 }
 
-/* ---------- 右栏：致谢 ---------- */
+/* ---------- Right pane: acknowledgments ---------- */
 
 .sponsor-pop__honor-head {
   display: flex;
@@ -441,7 +442,7 @@
   }
 }
 
-/* 最近一次赞助：一枚会呼吸的小红点，说明这份名单是活的 */
+/* Most recent sponsor: a small breathing red dot, showing the list is alive */
 .sponsor-pop__latest {
   display: flex;
   align-items: center;
@@ -490,7 +491,7 @@
   color: var(--color-ink-strong);
 }
 
-/* 名单：逐行浮现，越往下越晚一点；两栏等高时它把右栏撑满，底边与左栏入口对齐 */
+/* List: surfaces row by row, slightly later toward the bottom; when the two panes are equal height it fills the right pane, bottom edge aligned with the left pane's entry */
 .sponsor-pop__list {
   display: flex;
   flex: 1 1 auto;
@@ -501,7 +502,7 @@
   margin-top: 9px;
   padding-right: 3px;
   overflow-y: auto;
-  /* 底边收一道渐隐：下面还有名字没露出来时，半截的那一行不会变成一道脏边 */
+  /* A fade-out at the bottom edge: when more names remain below, the half-visible row does not turn into a dirty edge */
   mask-image: linear-gradient(to bottom, #000 calc(100% - 14px), transparent);
   -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 14px), transparent);
 }
@@ -573,7 +574,7 @@
   box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--sp-rose) 48%, transparent);
 }
 
-/* 名字：给足宽度，绝不为了排版把别人的名字截掉 */
+/* Names: given full width; never truncate someone's name for layout's sake */
 .sponsor-row__name {
   min-width: 0;
   flex: 1 1 auto;
@@ -607,7 +608,7 @@
   box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--sp-rose) 28%, transparent);
 }
 
-/* 悬停时冒出来的小红心：占位留着，出来时不挤动日期 */
+/* The small red heart that pops on hover: space reserved up front so it does not shove the date when it appears */
 .sponsor-row__beat {
   display: grid;
   flex: none;
@@ -666,7 +667,7 @@
   color: var(--color-ink-faint);
 }
 
-/* ---------- 落款 ---------- */
+/* ---------- Signature ---------- */
 
 .sponsor-pop__sign {
   display: flex;
@@ -687,7 +688,7 @@
   color: var(--sp-rose-ink);
 }
 
-/* ---------- 窄屏：两栏叠成一栏 ---------- */
+/* ---------- Narrow screen: two panes stack into one ---------- */
 
 @media (max-width: 640px) {
   .sponsor-pop__grid {
@@ -700,7 +701,7 @@
   }
 }
 
-/* ---------- 减少动态效果 ---------- */
+/* ---------- Reduced motion ---------- */
 
 @media (prefers-reduced-motion: reduce) {
   .sponsor-heart,

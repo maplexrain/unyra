@@ -1,4 +1,4 @@
-/** ask 气泡：表单、倒计时条与超时后失效态 */
+/** Ask bubble: form, countdown bar, and the expired state after timeout */
 // @vitest-environment happy-dom
 import { createElement, act } from 'react'
 import { createRoot } from 'react-dom/client'

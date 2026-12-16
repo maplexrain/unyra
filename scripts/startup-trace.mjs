@@ -1,16 +1,16 @@
 /**
- * 启动耗时追踪：跑一次应用，把主进程与渲染层的打点读回来，印成一张表。
+ * Startup timing trace: run the app once, read back main-process and renderer marks, print a table.
  *
- * 打点本身在主进程（electron/startup.ts）与渲染层（src/lib/startupTrace.ts），
- * 平时完全不做事；这个脚本负责设 MOJI_STARTUP_TRACE、等结果、清理进程。
+ * The marks live in the main process (electron/startup.ts) and renderer (src/lib/startupTrace.ts);
+ * they do nothing by default. This script sets MOJI_STARTUP_TRACE, waits for the result, and cleans up.
  *
- * 用法（先确保没有别的实例在跑：单实例锁会让新进程直接退出）：
- *   node scripts/startup-trace.mjs                  # 用 dist/ + dist-electron/ 跑生产构建
- *   node scripts/startup-trace.mjs --packaged       # 跑 release/win-unpacked 里打好的 exe
- *   node scripts/startup-trace.mjs --runs 3         # 跑三次，印每次的读数
- *   node scripts/startup-trace.mjs --user-data <dir> --keep   # 指定数据目录、不删结果文件
+ * Usage (make sure no other instance is running first: the single-instance lock exits new processes):
+ *   node scripts/startup-trace.mjs                  # run the production build from dist/ + dist-electron/
+ *   node scripts/startup-trace.mjs --packaged       # run the exe built in release/win-unpacked
+ *   node scripts/startup-trace.mjs --runs 3         # run three times, print every reading
+ *   node scripts/startup-trace.mjs --user-data <dir> --keep   # pick a data dir, keep result files
  *
- * 前提：dist/ 与 dist-electron/ 是最新的（npm run build）。
+ * Prerequisite: dist/ and dist-electron/ are up to date (npm run build).
  */
 import { spawn } from 'node:child_process'
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
@@ -44,7 +44,7 @@ if (userData) appArgs.push('--user-data-dir=' + userData)
 const pad = (s, n) => String(s).padEnd(n)
 const num = (v) => (typeof v === 'number' ? v.toFixed(0) : '—')
 
-/** 主进程那串点：印成「相对上一笔」的增量，看的是每一段各自花了多久 */
+/** The main-process marks are printed as increments relative to the previous entry, showing how long each segment took. */
 function printMain(marks, t0) {
   console.log('  主进程（段内耗时 / 相对 spawn 的墙钟）')
   let prev = 0
@@ -132,7 +132,7 @@ for (let i = 1; i <= runs; i++) {
 }
 if (!all.length) process.exit(1)
 
-/** 汇总：只挑几段关键的，看多次运行的稳定性 */
+/** Summary: only a few key segments, to compare stability across repeated runs. */
 if (all.length > 1) {
   const wall = (d, label) => {
     const m = d.main.find((x) => x.label === label)

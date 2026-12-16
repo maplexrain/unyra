@@ -23,13 +23,13 @@ proxyRouter.get('/getHosts', (c) => {
   return c.json({ ok: true, hosts: getServerAllowedHosts() })
 })
 
-// 匹配 /api/proxy/* 的所有后续子路径与所有 HTTP 请求方法 (POST, GET, OPTIONS 等)
+// Matches all sub-paths under /api/proxy/* and every HTTP method (POST, GET, OPTIONS, etc.)
 proxyRouter.all('/*', async (c) => {
   const reqUrl = new URL(c.req.url)
   const originParam = reqUrl.searchParams.get(ORIGIN_PARAM)
   const origin = parseOrigin(originParam)
 
-  // 截取掉 /api/proxy 前缀
+  // Strip the /api/proxy prefix
   const subPath = reqUrl.pathname.replace(/^\/api\/proxy/, '')
   const restParams = new URLSearchParams(reqUrl.searchParams)
   restParams.delete(ORIGIN_PARAM)
@@ -39,7 +39,7 @@ proxyRouter.all('/*', async (c) => {
     return c.json({ error: '缺少或不合法的代理目标源 (__moji_origin)' }, 400)
   }
 
-  // 若白名单非空，校验是否放行（若刚启动未同步白名单，则放行常用 AI 接口或开发环境）
+  // If the whitelist is non-empty, verify the origin is allowed (if the whitelist has not synced yet after startup, common AI endpoints or the dev environment pass through)
   if (allowedOrigins.size > 0 && !allowedOrigins.has(origin)) {
     return c.json({ error: `代理目标未在放行白名单内: ${origin}` }, 403)
   }
@@ -66,7 +66,7 @@ proxyRouter.all('/*', async (c) => {
     resHeaders.delete('content-length')
     resHeaders.delete('content-encoding')
 
-    // 保持流式响应（SSE / 分块传输）
+    // Keep streaming responses (SSE / chunked transfer)
     return new Response(upstreamRes.body, {
       status: upstreamRes.status,
       statusText: upstreamRes.statusText,

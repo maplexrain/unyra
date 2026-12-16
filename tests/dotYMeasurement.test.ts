@@ -1,7 +1,8 @@
 // @vitest-environment happy-dom
 /**
- * 首帧连线接入位置：卡片还没布局时 rect 全是 0，不能把 0 当成圆点位置。
- * 这里直接锁住 measureDotOffsets 的两条口径：0 尺寸跳过、比例用卡片实测宽度。
+ * First-frame connector anchor: before the card is laid out the rect is all 0;
+ * 0 must not be mistaken for the dot position. This locks down measureDotOffsets' two rules:
+ * skip zero-size rects, and scale against the card's measured width.
  */import { describe, expect, it } from 'vitest'
 import { measureDotOffsets } from '../src/components/learn/structure/useDotYMeasurement'
 import { cardWidthOf } from '../src/learn/structure'

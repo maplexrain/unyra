@@ -1,32 +1,42 @@
 /**
- * 划词菜单的唯一事实来源：条目顺序 / 热键 / 图标形状 / 几何 / 配色。
+ * Single source of truth for the selection menu: item order / hotkeys / icon shapes / geometry
+ * / colors.
  *
- * 三个渲染器都从这里取，各自只保留「怎么摆」和「点了做什么」：
- * - 文档页、PDF 页（React）：src/components/learn/selection/SelectionMenuCard.tsx
- * - 浏览器页（注入访客页面的脚本）：shared/webSelectionMenu.ts
+ * All three renderers take from here; each keeps only "how to lay out" and "what the click
+ * does":
+ * - Doc page, PDF page (React): src/components/learn/selection/SelectionMenuCard.tsx
+ * - Browser page (script injected into the guest page): shared/webSelectionMenu.ts
  *
- * 为什么渲染器不合成一个：网页页签的菜单跑在**别人的页面**里，拿不到构建期的 React
- * 与图标库，也不该往页面里注入外部资源（离线、CSP 都会挂），只能是字符串拼出来的 DOM。
- * 所以统一在「定义」这一层，而不是硬凑成一个组件。
+ * Why the renderers aren't merged into one: the web-tab menu runs inside **someone else's
+ * page**, where build-time React and the icon library are unavailable, and external resources
+ * should not be injected into the page (offline / CSP would break it); only string-built DOM
+ * is possible. So the unification lives at the "definition" layer, rather than forcing one
+ * component.
+ *
+ * 2026-12: all three became "mark + follow-up action"; there are no longer standalone
+ * understand / note data:
+ * - Understand: mark + AI gloss (open the hover-card first-level page and generate an AI gloss)
+ * - Note: mark + open the hover-card second-level page (manage glosses)
+ * - Mark: mark only; add a gloss yourself on hover afterward.
  */
 
 export type SelectionItemKey = 'understand' | 'note' | 'mark'
 
 export interface SelectionItemDef {
   key: SelectionItemKey
-  /** 浏览器页回执给主进程的动作名 */
+  /** Action name the browser page reports back to the main process */
   action: 'selection:learn' | 'selection:note' | 'selection:mark'
-  /** 显示顺序 = 数字键，1 起 */
+  /** Display order = number keys, starting at 1 */
   hotkey: number
-  /** i18n key（渲染前再 t()） */
+  /** i18n key (t() applied before rendering) */
   label: string
-  /** 选区内已有标记时改用的文案 */
+  /** Label used when a marker already exists in the selection */
   labelMarked?: string
-  /** 18×18 viewBox 里的 path 片段：React 与注入脚本共用同一份形状 */
+  /** Path snippet inside the 18×18 viewBox: shared same shape by React and the injected script */
   paths: string
 }
 
-/** 内联图标的公共属性：两侧都照这一串渲染，形状才对得上 */
+/** Common attrs for inline icons: both sides render by this string so shapes match */
 export const SELECTION_ICON_ATTRS =
   'width="14" height="14" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"'
 
@@ -57,34 +67,34 @@ export const SELECTION_ITEMS: readonly SelectionItemDef[] = [
   },
 ]
 
-/** 菜单几何（px）：注入脚本只能写字面量，React 侧也只能从这里取，免得两边差几像素 */
+/** Menu geometry (px): the injected script can only use literals, and the React side also takes it from here, so the two don't differ by a few pixels */
 export const SELECTION_METRICS = {
-  /** 卡片宽 */
+  /** Card width */
   width: 292,
-  /** 卡片圆角 */
+  /** Card radius */
   radius: 8,
-  /** 卡片内边距 */
+  /** Card padding */
   pad: 4,
-  /** 动作行按钮高 */
+  /** Action-row button height */
   itemHeight: 32,
-  /** 动作行字号 */
+  /** Action-row font size */
   itemFont: 11.5,
-  /** 顶部选中文字预览字号 */
+  /** Top selected-text preview font size */
   previewFont: 10.5,
-  /** 输入框 / 结果正文字号 */
+  /** Input box / result body font size */
   bodyFont: 12,
-  /** 输入区内边距（与卡片里的 px-2 py-1.5 对应） */
+  /** Input area padding (corresponds to px-2 py-1.5 in the card) */
   editorPaddingY: 6,
   editorPaddingX: 8,
-  /** 输入区里「返回 / 保存」按钮的高度与字号 */
+  /** Height and font size of the "back / save" buttons in the input area */
   editorActionHeight: 28,
-  /** 菜单与选区的间距 */
+  /** Gap between menu and selection */
   gapToSelection: 8,
-  /** 与视口边缘的最小间距 */
+  /** Minimum gap to the viewport edge */
   viewportMargin: 8,
 } as const
 
-/** 主题配色：注入脚本拿颜色值，React 侧仍走 Tailwind token；数值以这里为准 */
+/** Theme palette: the injected script takes color values; the React side still uses Tailwind tokens; values here are authoritative */
 export const SELECTION_PALETTE = {
   light: {
     border: 'rgba(31,27,23,0.16)',
@@ -105,8 +115,9 @@ export const SELECTION_PALETTE = {
 } as const
 
 /**
- * 内置条目按「能不能了解」筛一遍，顺序与热键原样保留。
- * 「已标记」只改文案（labelMarked），不动条目，所以不参与筛选。
- */export function builtinSelectionItems(opts: { understand: boolean }): SelectionItemDef[] {
-  return SELECTION_ITEMS.filter((it) => it.key !== 'understand' || opts.understand).map((it) => ({ ...it }))
+ * Built-in items. The `understand` field in the signature is kept only for compatibility
+ * with old callers (the menu item no longer relates to it); passing anything has no effect.
+ */
+export function builtinSelectionItems(_opts?: { understand?: boolean }): SelectionItemDef[] {
+  return SELECTION_ITEMS.map((it) => ({ ...it }))
 }

@@ -1,9 +1,13 @@
 /**
- * 提示词重构的架构约束：
- * 1. 每个 agent 的关键约束都有 XML 边界，不再用一条扁平长列表混写；
- * 2. 全员机械纪律只保留在 ROLE_WORK_GUIDE / 共同前缀一处，role 文案不复述；
- * 3. role 的固定组 API 直接来自 apiRegistry，不再手写第二份签名；
- * 4. work 不再向模型承诺「不调用 host.send 会自动回传」的兜底。
+ * Architectural constraints of the prompt refactor:
+ * 1. Each agent's key constraints have XML boundaries; no longer mixed into one flat
+ *    long list;
+ * 2. Shared mechanical rules live only in ROLE_WORK_GUIDE / the common prefix, and role
+ *    copy does not restate them;
+ * 3. A role's fixed API group comes straight from apiRegistry; no second hand-written
+ *    signature;
+ * 4. work no longer promises the model the fallback that "not calling host.send still
+ *    echoes back automatically".
  */
 import { describe, expect, it } from 'vitest'
 import { buildVoiceSystem } from '../src/learn/ai/agentTeamSystem'
@@ -31,7 +35,7 @@ describe('提示词语义分区', () => {
         expect(text).toContain('<' + tag + '>')
         expect(text).toContain('</' + tag + '>')
       }
-      // 能力表已并入 <my_capabilities>：不再有「只说 work 有什么」的旧段
+      // The capability table is merged into <my_capabilities>; the old "only state what work has" section is gone
       expect(text).not.toContain('<delegated_capabilities>')
     })
   }
@@ -42,7 +46,7 @@ describe('机械纪律去重', () => {
     it(voice + ' 不重复抄写「派完即结束」', () => {
       const text = buildVoiceSystem(voice)
       expect(text.split('派完即结束').length - 1).toBe(1)
-      // 接单回执的硬闸门只写在协作段一处；通道段只讲「哪条通道怎么回」，不重复整条纪律
+      // The hard gate for the accepted-order reply is written once in the collaboration section; the channel section only says "how each channel replies", without repeating the whole rule
       expect(text.split('接单即回执').length - 1).toBe(1)
     })
   }

@@ -1,8 +1,9 @@
 /**
- * 工作流登记表的单元用例：三级分级、同名覆盖、模板渲染、读回校验。
+ * Unit cases for the workflow registry: three tiers, same-name override, template rendering, read-back validation.
  *
- * 它的错误形态是「agent 登记了工作流，列表里却看不到 / 触发时指令占位符没被换」——
- * 这些都不报错，用户只会觉得「导师没听懂」。分级放错层则直接决定别的目标能不能用。
+ * Its failure mode is "the agent registered a workflow but it does not show in the list / the instruction
+ * placeholder was not substituted on trigger" — neither raises an error; the user just feels "the tutor
+ * did not understand". Putting a tier in the wrong layer directly decides whether other goals can use it.
  */
 import { describe, expect, it } from 'vitest'
 
@@ -60,7 +61,7 @@ describe('内置工作流', () => {
     const text = renderWorkflowInstruction(row!.instruction, { target: '极限的定义' })
     expect(text).toBe('## 使用「生成结构」工作流。\n- 目标节点: 极限的定义')
 
-    // 内置规程随全量静态提示词在场：路线只写一篇，章节用 learn 入口声明
+    // Built-in procedures ship with the full static prompt: the route is a single document, chapters are declared via the learn entry
     expect(WORKFLOWS_GUIDE).toContain('学习路线文档')
     expect(WORKFLOWS_GUIDE).toContain('unyra:learn')
     expect(WORKFLOWS_GUIDE).toContain('不预建')
@@ -79,31 +80,31 @@ describe('内置工作流', () => {
   it('问询类（开讲/出卷/超级实验室）触发前响铃；阅卷不能从列表直接跑', () => {
     const rows = builtinWorkflowRows()
     const byId = new Map(rows.map((r) => [r.id, r]))
-    // 第一步是「用 api.ask 问用户」的，都要 prep: 'ask'——表单压在输入框上方，
-    // 用户盯着文档时既听不见也看不见，这两下让它被看见
+    // The ones whose first step is "ask the user via api.ask" all carry prep: 'ask' — the form sits above
+    // the input box; while the user stares at the doc they can neither hear nor see it, so these cues make it visible
     expect(byId.get('teach-node')?.prep).toBe('ask')
     expect(byId.get('superlab')?.prep).toBe('ask')
-    // 出卷也进了这一档：类型与难度改由导师问用户（这次重构把界面上的选择拿掉了），
-    // 于是它没有占位符、也从列表里可跑
+    // Exam creation is in this tier too: type and difficulty are now asked of the user by the tutor
+    // (this refactor removed the pickers from the UI), so it has no placeholder and is runnable from the list
     expect(byId.get('exam')?.prep).toBe('ask')
     expect(byId.get('exam')?.params).toEqual(['target'])
-    // 阅卷必须先有人交卷：从列表里空跑只会得到「没有需要讲解的考试」
+    // Grading needs someone to submit first: running it empty from the list only yields "no exam to review"
     expect(byId.get('exam-grade')?.runnable).toBe(false)
-    // 修复函数图像由错误卡片触发（报错、区间、原文都由触发方算好），同样不可空跑；
-    // 修复结果直接落在文档里，'show' 响一声即可
+    // Plot fix is triggered by the error card (error, range, source are all computed by the trigger side);
+    // it likewise cannot run empty — the fix lands straight in the doc, 'show' just beeps once
     expect(byId.get('plot-fix')?.runnable).toBe(false)
     expect(byId.get('plot-fix')?.prep).toBe('show')
     expect(byId.get('plot-fix')?.params).toEqual(['target', 'nodeTitle', 'reason', 'range', 'start', 'end', 'source'])
   })
 
   it('触发前只做响铃：带 prep 的响，没带的不响；主栏一概不动', () => {
-    // 'ask'：第一步是一张压在输入框上方的表单，用户盯着文档时听不见——响一声提醒他
+    // 'ask': the first step is a form above the input box; while the user stares at the doc they can't hear it — beep to remind them
     expect(workflowPrep('ask')).toEqual({ beep: true })
-    // 'show'（伪编译 / 了解）：交付物就在他盯着的地方，响一声让他知道结果在对话里
+    // 'show' (pseudo-compile / explain): the deliverable is right where they are looking; beep once so they know the result is in the chat
     expect(workflowPrep('show')).toEqual({ beep: true })
-    // 没有 prep 的（压缩 / 阅卷 / 浏览器操作）：连铃都不响——那是用户自己点出来的
+    // Those without prep (compact / grading / browser ops): no beep at all — the user invoked it themselves
     expect(workflowPrep(undefined)).toEqual({ beep: false })
-    // 内置表里对得上：会响铃的就是带 prep 的那几条
+    // Matches the built-in table: the ones that beep are exactly those carrying prep
     const beeping = builtinWorkflowRows()
       .filter((r) => workflowPrep(r.prep).beep)
       .map((r) => r.id)
@@ -116,14 +117,14 @@ describe('内置工作流', () => {
       'superlab',
       'plot-fix',
     ])
-    // 切主位那一条规矩随 api.ui.switchMain 一起撤了：谁都不许动用户的主栏
+    // The takeMain rule was removed along with api.ui.switchMain: nobody is allowed to touch the user's main pane
     expect(builtinWorkflowRows().some((r) => 'takeMain' in workflowPrep(r.prep))).toBe(false)
   })
 
   it('了解指令：标准函数调用（四个参数整行列出），规程在 WORKFLOWS_GUIDE 里', () => {
     const row = builtinWorkflowRows().find((r) => r.id === 'explain')
     expect(row).toBeTruthy()
-    // 目标节点、词条、序号与选段都由触发方补齐：缺一样它就会去猜，而猜错的后果是注解标错地方
+    // Target node, term, occurrence and snippet are all filled in by the trigger side: missing any one it would guess — and a wrong guess annotates the wrong spot
     expect(row?.params).toEqual(['target', 'term', 'occurrence', 'snippet'])
     expect(row?.runnable).toBe(false)
     expect(row?.prep).toBe('show')
@@ -138,11 +139,11 @@ describe('内置工作流', () => {
     expect(text).toContain('- 词条: 夹逼定理')
     expect(text).toContain('- 出现序号: 2')
     expect(text).toContain('- 选中原文: 用夹逼定理可以求这个极限')
-    // 占位符一个都不许剩下：剩下的会被模型当成正文抄进注解里
+    // No placeholder may remain: leftovers get copied into the annotation as body text by the model
     expect(text).not.toContain('{{')
-    // 交货动作在规程里：注解走文档节点的 data.annotations（api.node.update 写回）
+    // The delivery action lives in the procedure: annotations go through the doc node's data.annotations (written back via api.node.update)
     expect(WORKFLOWS_GUIDE).toContain('data.annotations')
-    // 解释要挂在用户盯着的那段文字旁边，别把视线拽到对话栏（同伪编译）
+    // The explanation hangs beside the passage the user is looking at; do not yank their gaze to the chat pane (same as pseudo-compile)
     expect(text).not.toContain('switchMain')
   })
 })
@@ -173,7 +174,7 @@ describe('登记与三级分级', () => {
     expect(r2.updated).toBe(true)
     expect(s.workflows?.byGoal?.g1).toHaveLength(1)
     expect(s.workflows?.byGoal?.g1?.[0].instruction).toBe('v2')
-    // 目标级已有的名字，全局层可以另有一条（查找顺序：内置 → 全局 → 目标级）
+    // A name already used at goal tier may have another entry at the global layer (lookup order: builtin → global → goal)
     const r3 = upsertWorkflow(s, 'global', 'g1', { name: '摸底', instruction: '全局版' }, AT + 2)
     if (!r3.ok) return
     s = r3.store
@@ -197,11 +198,11 @@ describe('查找与列表', () => {
     const r = upsertWorkflow(s, 'goal', 'g1', { name: '开讲（自定义）', instruction: 'x' }, AT)
     if (!r.ok) return
     s = r.store
-    // 与内置「开讲」不同名，id 查找有效
+    // Different name from the built-in "teach"; lookup by id works
     expect(findWorkflow(s, 'g1', r.entry.id)?.name).toBe('开讲（自定义）')
-    // 名字查找大小写不敏感
+    // Name lookup is case-insensitive
     expect(findWorkflow(s, 'g1', '开讲（自定义）'.toUpperCase())?.id).toBe(r.entry.id)
-    // 内置按 id 与名字都找得到
+    // Built-ins are found by both id and name
     expect(findWorkflow(s, 'g1', 'teach-node')?.tier).toBe('builtin')
     expect(findWorkflow(s, 'g1', '开讲')?.tier).toBe('builtin')
   })
@@ -239,12 +240,12 @@ describe('删除与模板渲染', () => {
       renderWorkflowInstruction('## 使用「X」工作流。' + NL + '- 标题: {{title}}' + NL + '- 类型: {{kind}}', { title: '极限' }),
     ).toBe('## 使用「X」工作流。' + NL + '- 标题: 极限')
     expect(renderWorkflowInstruction('没有占位符', undefined)).toBe('没有占位符')
-    // 参数表整个没来 = 每个占位符都没等到：参数行逐行省，绝不把 {{占位符}} 原样发给模型
+    // The params table is entirely absent = every placeholder went unmatched: param lines are omitted one by one; {{placeholder}} is never sent to the model as-is
     expect(
       renderWorkflowInstruction('## 使用「X」工作流。' + NL + '- 标题: {{title}}', undefined),
     ).toBe('## 使用「X」工作流。')
     expect(renderWorkflowInstruction('{{kind}}', { kind: 'quiz' })).toBe('quiz')
-    // 参数值里就算真有双大括号也不会被误当成占位符剔掉（判据是「参数表里没有的」占位符）
+    // Even real double braces inside a param value are not mistaken for placeholders and stripped (the criterion is a placeholder absent from the params table)
     const braces = 'a' + '{{x}}' + 'b'
     expect(renderWorkflowInstruction('代码：{{code}}', { code: braces })).toContain('{{x}}')
   })
@@ -293,11 +294,11 @@ describe('思考档位唯一性（三态配置已删）', () => {
   })
   it('写教学文档的配方随系统提示词静态在场；内置工作流不再注入规程模块', () => {
     const rows = builtinWorkflowRows()
-    // 内置条目一律不带 promptModule（规程全在 WORKFLOWS_GUIDE，2026-11 全量静态重构）
+    // Built-in entries carry no promptModule (procedures live entirely in WORKFLOWS_GUIDE; full static refactor, 2026-11)
     for (const r of rows) expect('promptModule' in r).toBe(false)
-    // 排版配方（doc-html）随系统提示词在场——首份文档就不是纯文本草稿（v0.5.8 踩过）
+    // The layout recipe (doc-html) ships with the system prompt — the first document is not a plain-text draft (hit in v0.5.8)
     expect(WORKFLOWS_GUIDE).toContain('排版层级与基础规范')
-    // workflowModules 只服务登记工作流的 prompt 字段；内置条目现在是空
+    // workflowModules only serves the prompt field of registered workflows; built-in entries are empty now
     const teach = rows.find((r) => r.id === 'teach-node')!
     expect(workflowModules(teach)).toEqual([])
     const withPrompt = workflowModules({ id: 'wf1', name: '课前摸底', prompt: '第一步：摸底' })

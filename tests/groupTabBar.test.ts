@@ -1,8 +1,10 @@
-// 页签条的三条口径（见 workspace/groupTabBar）：纯函数，不需要 DOM。
+// Three rules for the tab strip (see workspace/groupTabBar): pure functions, no DOM needed.
 //
-// 钉住的是用户 2026-12-02 的第①条与后续补充：**设置、智能体与知识库页签要从页签栏分离出去**——
-// 它们走顶栏常驻入口，所以顶栏形态与副栏形态的那条栏里都不该出现；
-// 而且当激活页签正好是它们时，栏上**一枚都不许点亮**（否则高亮条会停在无关文档上）。
+// Pinned down: the user's item ① on 2026-12-02 and the follow-up additions — **settings, agent,
+// and knowledge-base tabs must be separated out of the tab strip** — they go through the top-bar
+// resident entry, so neither the top-bar nor the side-pane form of that strip should show them;
+// and when the active tab happens to be one of them, **none on the strip may light up** (otherwise
+// the highlight bar rests on an unrelated doc).
 import { describe, expect, it } from 'vitest'
 import { stripActiveId, stripAppPages } from '../src/components/learn/workspace/groupTabBar'
 import type { LearnTab } from '../src/learn/types'
@@ -35,7 +37,7 @@ describe('页签条上的范围', () => {
     const strip = stripAppPages([docTab, settingsTab, webTab])
     expect(stripActiveId(strip, docTab.id)).toBe(docTab.id)
     expect(stripActiveId(strip, webTab.id)).toBe(webTab.id)
-    // 没有激活（或多格视角下焦点刚换）时也不点亮
+    // When there is no active tab (or focus just switched in a multi-pane view), none lights up either
     expect(stripActiveId(strip, null)).toBeNull()
   })
 })

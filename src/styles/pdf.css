@@ -1,14 +1,17 @@
 /*
- * PDF 阅读器的两小块样式：pdf.js 官方文字层、文档查找的命中高亮。
+ * Two small style groups for the PDF reader: the official pdf.js text layer and the
+ * document find-hit highlight.
  *
- * 文字层为什么长这样：pdf.js 的 TextLayer 只负责往容器里塞 span，并设置
- *   --font-height（scale=1 时的字高）与 left/top 百分比，
- * 真正的字号与横向拉伸全靠 CSS 用 --total-scale-factor 相乘得出。这份规则是从
- * pdfjs-dist/web/pdf_viewer.css 的 .textLayer 段摘的最小可用集（不引整份 viewer 样式，
- * 那会把 .pdfViewer 的排版规则一起带进全局）。改字号前先读这一段，别凭感觉调。
+ * Why the text layer looks like this: pdf.js' TextLayer only drops spans into the
+ * container and sets --font-height (glyph height at scale=1) and left/top percentages;
+ * the real font size and horizontal stretch are derived in CSS by multiplying with
+ * --total-scale-factor. These rules are the minimal usable subset lifted from the
+ * .textLayer section of pdfjs-dist/web/pdf_viewer.css (the whole viewer stylesheet is
+ * not imported, which would pull .pdfViewer's layout rules into the global scope). Read
+ * this section before changing the font size; don't tune by feel.
  *
- * 查找高亮单独一层（pointer-events: none）：压住画布、压不住文字层，
- * 选中与复制仍然落在文字层上。
+ * The find highlight sits on its own layer (pointer-events: none): it covers the
+ * canvas but not the text layer, so selection and copy still land on the text layer.
  */
 
 .pdf-text-layer {
@@ -26,7 +29,7 @@
   user-select: text;
   color-scheme: only light;
   --total-scale-factor: 1;
-  /* setLayerDimensions 用 round(down, 宽高, 这两个步进) 写宽高；缺了它整条声明失效 */
+  /* setLayerDimensions writes width/height with round(down, size, these two steps); without them the whole declaration breaks */
   --scale-round-x: 1px;
   --scale-round-y: 1px;
   --min-font-size: 1;
@@ -60,9 +63,10 @@
 }
 
 /*
- * 选区只留背景色，不把文字画出来：全局 ::selection 会把 color 改成正文墨色，
- * 文字层本来透明，被选中反而会浮出一层可读的字。这里把 color / fill / shadow
- * 全部钉回透明；用户看到的仍然是下面画布上的原文。
+ * Selection keeps only the background, no painted text: the global ::selection sets
+ * color to body ink, and the otherwise transparent text layer would surface readable
+ * glyphs when selected. Here color / fill / shadow are forced back to transparent;
+ * the user still sees the original text on the canvas below.
  */
 .pdf-text-layer ::selection,
 .pdf-text-layer *::selection {

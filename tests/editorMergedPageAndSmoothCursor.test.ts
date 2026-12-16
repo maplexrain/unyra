@@ -38,12 +38,12 @@ describe('页签合并：同一份文档只有一枚页签（阅读/编辑是页
   it('页签身份不再带视图后缀，视图只住在页签上（LearnTab.view）', () => {
     const editing = makeTab({ kind: 'local', path: 'C:/docs/README.md' }, 100, 'source')
     const reading = makeTab({ kind: 'local', path: 'C:/docs/README.md' }, 101, 'preview')
-    // 同一个 ref 无论带哪种视图，身份都是同一枚页签——不再有「对偶页签」
+    // One ref, regardless of view, resolves to the same tab — no more "twin tabs"
     expect(editing.id).toBe('l:C:/docs/README.md')
     expect(reading.id).toBe(editing.id)
     expect(editing.view).toBe('source')
     expect(reading.view).toBe('preview')
-    // 标题也不再拼 (源码)/(预览) 后缀：模式由左侧按钮组与页面本身表达
+    // The title no longer appends (source)/(preview) suffixes; the mode is expressed by the left button group and the page itself
     expect(tabTitle(editing.ref, () => 'README.md')).toBe('README.md')
     expect(tabTitle(reading.ref, () => 'README.md')).toBe('README.md')
   })
@@ -52,7 +52,7 @@ describe('页签合并：同一份文档只有一枚页签（阅读/编辑是页
     const { normalizeDocs } = await import('../src/learn/groups/normalize')
     const { normalizeTab } = await import('../src/learn/store/normalize/tabs')
     const byId = new Map()
-    /** 与 normalize/index.ts 同一套迁移桥：normalizeTab 重算 id 时记下 旧 id → 新 id */
+    /** Same migration bridge as normalize/index.ts: when normalizeTab recomputes the id, record old id → new id */
     const legacyTabIds = new Map<string, string>()
     const tabOf = (raw: unknown) => {
       const t = normalizeTab(raw, byId)
@@ -67,7 +67,7 @@ describe('页签合并：同一份文档只有一枚页签（阅读/编辑是页
         groups: [
           {
             id: 'g1',
-            // 对偶页签时代：同一份 md 开了两枚页签（源码 + 预览），用户停在阅读那枚
+            // Dual-tab era: the same markdown document opens two tabs (source + preview); the user stays on the reading one
             tabs: [
               { id: 'l:C:/docs/README.md:source', ref: { kind: 'local', path: 'C:/docs/README.md', view: 'source' }, createdAt: 1 },
               { id: 'l:C:/docs/README.md:preview', ref: { kind: 'local', path: 'C:/docs/README.md', view: 'preview' }, createdAt: 2 },
@@ -82,12 +82,12 @@ describe('页签合并：同一份文档只有一枚页签（阅读/编辑是页
       (id) => legacyTabIds.get(id),
     )
     const g1 = docs.groups[0]
-    // 两枚对偶页签撞成同一枚（同 id 只认第一次）
+    // The two twin tabs collapse into one (same id keeps the first)
     expect(g1.tabs).toHaveLength(1)
     expect(g1.tabs[0].id).toBe('l:C:/docs/README.md')
-    // 用户停在阅读态那枚（active 指向它），它的视图活下来——升级后还在读那页
+    // The user was on the reading tab (active points to it), so its view survives — after upgrade they are still reading that page
     expect(g1.tabs[0].view).toBe('preview')
-    // 激活指针按旧 id 迁移到合并后的页签——升级后停在哪枚页签由迁移决定，不落到「最后一个」
+    // The active pointer migrates to the merged tab by old id — which tab stays open after upgrade is decided by migration, not "the last one"
     expect(g1.active).toBe('l:C:/docs/README.md')
   })
 })
@@ -98,7 +98,7 @@ describe('工作区与本地文件常驻保活 (FileTabLayer keepalive)', () => 
     const tab2 = makeTab({ kind: 'ws', nodeId: 'n1', seg: 'src/rig/apply.ts' }, 2)
     const tabs = [tab1, tab2]
 
-    // 模拟当 activeTabId 为 tab1 时：tab1 激活，tab2 保活挂起
+    // Simulate activeTabId = tab1: tab1 active, tab2 kept alive but suspended
     const activeId = tab1.id
     const stateMap = tabs.map((t) => ({
       id: t.id,
@@ -135,7 +135,7 @@ describe('源码编辑器选区高亮与代码折叠动画', () => {
     expect(smoothCursor).toBeDefined()
     expect(typeof checkIsBlockCursor).toBe('function')
 
-    // 1. Vim Insert 模式下，即便存在 DOM 残留也权威判定为细竖线光标 (false)
+    // 1. In Vim Insert mode, even with a DOM leftover, it authoritatively resolves to a thin bar cursor (false)
     const mockViewInsert = {
       cm: {
         state: {
@@ -144,7 +144,7 @@ describe('源码编辑器选区高亮与代码折叠动画', () => {
         },
       },
       dom: {
-        querySelector: () => document.createElement('div'), // 模拟 DOM 残留 fatCursor
+        querySelector: () => document.createElement('div'), // simulate the fatCursor left behind in the mock DOM
       },
       scrollDOM: {
         classList: { contains: () => false },
@@ -152,7 +152,7 @@ describe('源码编辑器选区高亮与代码折叠动画', () => {
     }
     expect(checkIsBlockCursor(mockViewInsert as any)).toBe(false)
 
-    // 2. Vim Normal 模式下，判定为方块光标 (true)
+    // 2. In Vim Normal mode, resolves to a block cursor (true)
     const mockViewNormal = {
       cm: {
         state: {
@@ -196,17 +196,17 @@ describe('代码块（当前作用域）突出显示 (scopeHighlight)', () => {
       extensions: [javascript()],
     })
 
-    // 光标在第 3 行 port: 5173，应该命中最内层对象作用域 (第 2 行到第 5 行)
+    // Cursor on line 3 at port: 5173; should hit the innermost object scope (lines 2–5)
     const line3 = state.doc.line(3)
     const scopeInner = findEnclosingScope(state, line3.from)
     expect(scopeInner).toEqual({ start: 2, end: 5 })
 
-    // 光标在第 6 行 return config;，应该命中最外层函数作用域 (第 1 行到第 7 行)
+    // Cursor on line 6 at return config; should hit the outermost function scope (lines 1–7)
     const line6 = state.doc.line(6)
     const scopeOuter = findEnclosingScope(state, line6.from)
     expect(scopeOuter).toEqual({ start: 1, end: 7 })
 
-    // 空文档或者单行语句，返回 null
+    // Empty doc or single-line statement returns null
     const emptyState = EditorState.create({ doc: 'const x = 1;' })
     expect(findEnclosingScope(emptyState, 0)).toBeNull()
   })
@@ -253,23 +253,23 @@ describe('Vim 模式设置与状态管理 (vimSettings)', () => {
         '../src/lib/vimSettings'
       )
 
-      // 默认关闭
+      // Disabled by default
       expect(isVimEnabled()).toBe(false)
 
-      // 订阅广播
+      // Subscribe to broadcasts
       let notified: boolean | null = null
       const unsub = subscribeVimEnabled((val) => {
         notified = val
       })
 
-      // 切换开启（异步等待微任务事件派发）
+      // Toggle on (await the microtask event dispatch asynchronously)
       const next = toggleVimEnabled()
       expect(next).toBe(true)
       expect(isVimEnabled()).toBe(true)
       await new Promise((r) => setTimeout(r, 10))
       expect(notified).toBe(true)
 
-      // 再次切换关闭
+      // Toggle off again
       setVimEnabled(false)
       expect(isVimEnabled()).toBe(false)
       await new Promise((r) => setTimeout(r, 10))
@@ -305,7 +305,7 @@ set tabstop=4
   it('ensureVimConfigFile 获取并返回 .vimrc 文件路径', async () => {
     const { ensureVimConfigFile } = await import('../src/lib/vimConfig')
     const path = await ensureVimConfigFile()
-    // 在 Web 模式桥下返回 /tmp/.vimrc，或在真实 Electron 模式下返回主目录 .vimrc
+    // Under the Web-mode bridge it returns /tmp/.vimrc; under real Electron it returns the home-directory .vimrc
     if (path) {
       expect(path).toContain('.vimrc')
     }
@@ -336,11 +336,11 @@ set tabstop=4
       },
     } as any
 
-    // 光标在循环体内部，foldCurrentScope 智能向上侦测并折叠当前代码块
+    // The caret is inside the loop body; foldCurrentScope detects upward and folds the current code block
     const foldRes = foldCurrentScope(mockView)
     expect(foldRes).toBe(true)
 
-    // unfoldCurrentScope 展开该代码块
+    // unfoldCurrentScope expands that code block
     const unfoldRes = unfoldCurrentScope(mockView)
     expect(typeof unfoldRes).toBe('boolean')
   })
@@ -381,15 +381,15 @@ set tabstop=4
         state: { vim: {} },
       }
 
-      // 验证 :w 触发保存
+      // Verify :w triggers save
       Vim.handleEx(mockCm as any, 'w')
       expect(saved).toBe(true)
 
-      // 验证 :q 触发关闭
+      // Verify :q triggers close
       Vim.handleEx(mockCm as any, 'q')
       expect(closed).toBe(true)
 
-      // 验证全面扩充的命令：:q! 强制关闭、:tabo 关闭其他、:sp/:vs 展开分栏预览
+      // Verify the extended commands: :q! force-close, :tabo close others, :sp/:vs open split preview
       let forceClosed = false
       let closedOthers = false
       let newTabTriggered = false
@@ -491,7 +491,7 @@ set tabstop=4
 
       const cm = (view as any).cm
 
-      // 模拟搜索 /apple\\d 并回车
+      // Simulate searching /apple\\d and pressing Enter
       Vim.handleKey(cm, '/', 'user')
       const input = cm.state.dialog?.querySelector('input')
       if (input) {
@@ -499,24 +499,24 @@ set tabstop=4
         input.dispatchEvent(new win.KeyboardEvent('keydown', { keyCode: 13, key: 'Enter', bubbles: true } as any))
       }
 
-      // 回车后应命中第一项 apple1
+      // After Enter, the first match apple1 should be hit
       let selected = dom.querySelector('.cm-searchMatch-selected')
       expect(selected).not.toBeNull()
       expect(selected?.textContent).toBe('apple1')
 
-      // 按 n 键跳向下一个匹配项 apple2
+      // Press n to jump to the next match apple2
       Vim.handleKey(cm, 'n', 'user')
       selected = dom.querySelector('.cm-searchMatch-selected')
       expect(selected).not.toBeNull()
       expect(selected?.textContent).toBe('apple2')
 
-      // 再次按 n 键跳向下一个匹配项 apple3
+      // Press n again to jump to the next match apple3
       Vim.handleKey(cm, 'n', 'user')
       selected = dom.querySelector('.cm-searchMatch-selected')
       expect(selected).not.toBeNull()
       expect(selected?.textContent).toBe('apple3')
 
-      // 按 Shift+N 键逆向回退到上一个匹配项 apple2
+      // Press Shift+N to move back to the previous match apple2
       Vim.handleKey(cm, 'N', 'user')
       selected = dom.querySelector('.cm-searchMatch-selected')
       expect(selected).not.toBeNull()
@@ -524,7 +524,7 @@ set tabstop=4
 
       view.destroy()
       dom.remove()
-      // 等待 prompt 内部的 blur 定时器执行完毕，防止测试结束后 document 变为 undefined
+      // Wait for the prompt's internal blur timer to finish, so document does not become undefined after the test ends
       await new Promise((r) => setTimeout(r, 50))
     } finally {
       ;(globalThis as any).document = origDoc
@@ -543,7 +543,7 @@ set tabstop=4
 
     markSelfWritingPath(testFile, 1000)
     expect(consumeSelfWritingPath(testFile)).toBe(true)
-    // 消费后第二次应为 false
+    // After consumption, the second time should be false
     expect(consumeSelfWritingPath(testFile)).toBe(false)
   })
 
@@ -578,21 +578,21 @@ set tabstop=4
       const { EditorView } = await import('@codemirror/view')
       const { EditorState } = await import('@codemirror/state')
 
-      // 导出的扩展必须是有效的 CodeMirror Extension
+      // The exported extension must be a valid CodeMirror Extension
       const ext = bracketPairGuides()
       expect(ext).toBeDefined()
 
       const code = [
-        "import { Vector3 } from 'three'", // 同行大括号
-        "import { BIKE, PELICAN } from './spec'", // 同行大括号
-        'export interface RigValidationReport {', // 跨行大括号起始 (第 3 行)
+        "import { Vector3 } from 'three'", // same-line brace
+        "import { BIKE, PELICAN } from './spec'", // same-line brace
+        'export interface RigValidationReport {', // start of a cross-line brace (line 3)
         '  samples: number',
-        '  failures: string[]', // 同行中括号
-        '  options: [', // 跨行中括号起始 (第 6 行)
+        '  failures: string[]', // same-line bracket
+        '  options: [', // start of a cross-line bracket (line 6)
         '    string,',
         '    number',
-        '  ]', // 跨行中括号闭合 (第 9 行)
-        '}', // 跨行大括号闭合 (第 10 行)
+        '  ]', // close of a cross-line bracket (line 9)
+        '}', // close of a cross-line brace (line 10)
       ].join('\n')
 
       const dom = win.document.createElement('div')
@@ -602,24 +602,24 @@ set tabstop=4
         parent: dom as any,
         state: EditorState.create({
           doc: code,
-          selection: { anchor: code.indexOf('samples') }, // 光标在 interface 内部
+          selection: { anchor: code.indexOf('samples') }, // cursor inside the interface
           extensions: [bracketPairGuides()],
         }),
       })
 
       const pairs = findCrossLineBracketPairs(view)
-      // 应该只找到 2 对跨行配对（interface 的 {} 和 options 的 []），同行大括号和 string[] 必须完全排除
+      // Only 2 cross-line pairs should be found (the interface {} and options []); same-line braces and string[] must be fully excluded
       expect(pairs.length).toBe(2)
 
       const bracePair = pairs.find((p) => p.startLine === 3 && p.endLine === 10)
       expect(bracePair).toBeDefined()
-      expect(bracePair?.isActive).toBe(true) // 光标在 samples 处，大括号对处于 active 状态
+      expect(bracePair?.isActive).toBe(true) // Caret at samples, brace pair is in active state
 
       const bracketPair = pairs.find((p) => p.startLine === 6 && p.endLine === 9)
       expect(bracketPair).toBeDefined()
-      expect(bracketPair?.isActive).toBe(false) // 光标不在 options 数组内部
+      expect(bracketPair?.isActive).toBe(false) // Caret is not inside the options array
 
-      // 验证 IntelliJ IDEA 风格行缩进导向线（纯直角垂直，绝不贯穿文字，代码文字前精准截断）
+      // Verify IntelliJ IDEA-style indent guide lines (pure right-angle vertical, never through text, precisely clipped before code text)
       const guideLines = Array.from(dom.querySelectorAll('.cm-indent-guide-line')) as unknown as HTMLElement[]
       expect(guideLines.length).toBeGreaterThan(0)
       for (const gl of guideLines) {
@@ -627,11 +627,11 @@ set tabstop=4
         expect(style).toContain('--indent-guides')
         expect(style).toContain('repeating-linear-gradient')
       }
-      // 验证光标所在 samples 处于 active 作用域内，包含高亮色彩变量
+      // Verify the samples caret sits in the active scope and carries the highlight color variable
       const activeLine = guideLines.find((gl) => gl.textContent?.includes('samples'))
       expect(activeLine?.getAttribute('style')).toContain('--indent-guide-active-color')
 
-      // 验证长函数即使闭括号不在视口内，findCrossLineBracketPairs 也能精准检测到跨行配对
+      // Verify that for a long function, findCrossLineBracketPairs still detects cross-line pairs even when the closing bracket is outside the viewport
       const longFnCode = [
         'export function validateRig(sampleCount = 240): RigValidationReport {',
         '  let maxLegBoneError = 0',

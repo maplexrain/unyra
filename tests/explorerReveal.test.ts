@@ -1,10 +1,12 @@
 /**
- * 资源管理器页签定位的单元用例（explorer/reveal 的纯算部分）。
+ * Unit cases for explorer tab reveal (the pure-computation part of explorer/reveal).
  *
- * 钉的是「页签 → 目标行 + 沿路展开」的换算：树里的文档 / 笔记 / 试卷副本带着整条
- * 祖先链与要打开的目录；网页认收藏（分组一并给出）；本地文件先认工作区（反查属主
- * 节点）、再认收藏、最后认本地文件列表——都认不上就不定位。定位签名单独一组用例：
- * 网页页签导航换 url 不换 key，签名不能跟着导航跑。
+ * Pinned down the "tab → target row + expand along the way" mapping: docs / notes / exam copies in
+ * the tree carry the whole ancestor chain and the directory to open; web tabs match favorites
+ * (group given too); local files match workspace first (reverse-lookup the owner node), then
+ * favorites, then the local file list — if none matches, no reveal. Reveal signatures are a
+ * separate group: web navigation changes the url but not the key, the signature must not follow the
+ * navigation.
  */
 import { describe, expect, it } from 'vitest'
 
@@ -15,7 +17,7 @@ import { docNode, goalRecord, makeV4Store, noteNode } from './v4/storeFixture'
 
 const at = 1700000000000
 
-/** 根 n1 ← 子 n2 ← 笔记 / 试卷 */
+/** Root n1 ← child n2 ← note / exam */
 function storeWith(favorites: FavoriteItem[] = [], localFiles: LocalFile[] = []): LearnStore {
   return {
     ...makeV4Store(
@@ -71,7 +73,7 @@ describe('页签 → 定位请求', () => {
     const wsAbs = prefix + '/goals/g1/workspaces/n1/sub/notes.md'
     const ws = revealOfTab({ kind: 'local', path: wsAbs }, storeWith(), prefix)
     expect(ws!.keys).toEqual(['row:ws:goals/g1/workspaces/n1/sub/notes.md'])
-    // 工作区文件活在节点底下：属主是 n1，链路带着根
+    // Workspace files live under a node: owner is n1, the chain carries the root
     expect(ws!.nodes).toEqual(['n1'])
     expect(ws!.section).toBe('nodes')
 
@@ -121,11 +123,11 @@ describe('工作区反查（wsRevealOfAbs）', () => {
   })
 
   it('真实形状：反斜杠数据根 + 斜杠拼接的后半段（userAbsPath 的混血路径），两边都归一再比', () => {
-    // Windows 上 userAbsPrefix 的真实形状：cachedRoot 是反斜杠路径，join 用的是斜杠
+    // Real shape of userAbsPrefix on Windows: cachedRoot is a backslash path, join uses slashes
     const winPrefix = 'C:\\Users\\me\\AppData\\Roaming\\unyra/users/u1'
     const winAbsAllBack = 'C:\\Users\\me\\AppData\\Roaming\\unyra\\users\\u1\\goals\\g1\\workspaces\\n1\\a.md'
     expect(wsRevealOfAbs(store, winAbsAllBack, winPrefix)).toEqual({ nodeId: 'n1', rel: 'goals/g1/workspaces/n1/a.md' })
-    // 页签里存的是 userAbsPath 的原样输出（根反斜杠、后半段斜杠）——同样要认得出
+    // The tab stores the raw output of userAbsPath (root backslashes, tail slashes) — must be recognizable too
     const winAbsMixed = 'C:\\Users\\me\\AppData\\Roaming\\unyra/users/u1/goals/g1/workspaces/n1/a.md'
     const reveal = revealOfTab({ kind: 'local', path: winAbsMixed }, store, winPrefix)
     expect(reveal!.keys).toEqual(['row:ws:goals/g1/workspaces/n1/a.md'])

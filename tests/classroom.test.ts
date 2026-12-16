@@ -43,7 +43,7 @@ describe('互动课堂 (Interactive Classroom) 核心逻辑与编译器测试', 
         html: '<div id="real_target">内容</div>',
         actions: [
           { type: 'visual', verb: 'appear', target: 'real_target' },
-          { type: 'visual', verb: 'pulse', target: 'ghost_target' }, // 悬空
+          { type: 'visual', verb: 'pulse', target: 'ghost_target' }, // dangling
           { type: 'speak', text: '讲解' },
         ],
       }
@@ -66,9 +66,9 @@ describe('互动课堂 (Interactive Classroom) 核心逻辑与编译器测试', 
         ],
       }
       const sanitized = sanitizeScene(scene)
-      // item_revealed 仍保留 data-hidden，待动作触发唤醒
+      // item_revealed keeps data-hidden until the action wakes it
       expect(sanitized.html).toMatch(/id="item_revealed"[^>]*data-hidden/)
-      // item_dead 应该被自愈剥离 data-hidden，避免永久幽灵不可见
+      // item_dead should have data-hidden stripped by self-healing, so it is never stuck invisible as a ghost
       expect(sanitized.html).not.toMatch(/id="item_dead"[^>]*data-hidden/)
     })
   })
@@ -95,14 +95,14 @@ describe('互动课堂 (Interactive Classroom) 核心逻辑与编译器测试', 
 
       const beats = buildTimelineBeats(course)
       expect(beats).toHaveLength(2)
-      // 第一个节拍聚合了 2 个视觉动作与 speak
+      // The first beat aggregates 2 visual actions plus speak
       expect(beats[0].sceneIndex).toBe(0)
       expect(beats[0].startActionIndex).toBe(0)
       expect(beats[0].endActionIndex).toBe(2)
       expect(beats[0].visualActionCount).toBe(2)
       expect(beats[0].label).toContain('这是第一段讲解')
 
-      // 第二个节拍为 wait
+      // The second beat is the wait
       expect(beats[1].startActionIndex).toBe(3)
       expect(beats[1].visualActionCount).toBe(0)
       expect(beats[1].label).toContain('停顿 (500ms)')
@@ -137,7 +137,7 @@ describe('互动课堂 (Interactive Classroom) 核心逻辑与编译器测试', 
       mockElement.id = 'target1'
       mockElement.setAttribute('data-hidden', '')
 
-      // 模拟 StageViewport
+      // Mock StageViewport
       const mockViewport = {
         mountScene: vi.fn(),
         getElement: vi.fn((id: string) => (id === 'target1' ? mockElement : null)),
@@ -177,10 +177,10 @@ describe('互动课堂 (Interactive Classroom) 核心逻辑与编译器测试', 
         lastSnapshot = s
       })
 
-      // 瞬时快进到第 2 个动作 (第二句)
+      // Instantly seek to action 2 (second utterance)
       scheduler.seekTo(0, 2)
       expect(mockViewport.mountScene).toHaveBeenCalledWith(course.scenes[0].html)
-      // appear 动作被 instantFinish 重放：data-hidden 被移除
+      // The appear action is replayed by instantFinish: data-hidden is removed
       expect(mockElement.hasAttribute('data-hidden')).toBe(false)
       expect(lastSnapshot.sceneIndex).toBe(0)
       expect(lastSnapshot.actionIndex).toBe(2)
@@ -319,7 +319,7 @@ describe('互动课堂 (Interactive Classroom) 核心逻辑与编译器测试', 
       const compiler = new ActionCompiler(mockViewport, mockTts)
       const scheduler = new LessonScheduler(course, mockViewport, compiler, () => {})
 
-      // 实例化时即向前探测并填充后续 3 句话
+      // On instantiation it probes ahead and preloads the next 3 utterances
       expect(mockTts.preload).toHaveBeenCalled()
       expect(preloadedTexts).toEqual(['第一句', '第二句', '第三句'])
       scheduler.destroy()

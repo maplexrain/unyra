@@ -1,7 +1,8 @@
 /** @vitest-environment happy-dom */
 /**
- * 多 owner 共存：内置标注（builtin）与插件标注（plugin:<uuid>）各占一层。
- * 每层重画只 unwrap 自己上一轮包的 span，不能把别家的擦掉——这是插件页内标记能用的前提。
+ * Multiple owners coexist: builtin annotations and plugin annotations (plugin:<uuid>) each occupy
+ * one layer. On each repaint a layer unwraps only the spans it wrapped last round; it must not wipe
+ * another's — this is the precondition for in-page marks to work in plugins.
  */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { buildPaintScript, type WebAnnotSpec } from '../shared/webMarks'

@@ -1,8 +1,9 @@
 // @vitest-environment happy-dom
 /**
- * SourceEditor 的外部同步边界：
- * 上层把 CRLF 正文交给编辑器时，CodeMirror 会规范成 LF；这一次规范化绝不能
- * 通过 onChange 回流成一条「用户改动」。这里验的是真实 CodeMirror 实例。
+ * SourceEditor external sync boundary:
+ * when the upper layer hands CRLF body text to the editor, CodeMirror normalizes it to LF;
+ * this normalization must not flow back through onChange as a "user change". This verifies a
+ * real CodeMirror instance.
  */
 import { act, createElement } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -40,7 +41,7 @@ describe('SourceEditor 外部同步', () => {
     })
     expect(onChange).not.toHaveBeenCalled()
 
-    // 同样内容、只换成 LF 推下来：也不是用户编辑
+    // Same content, pushed down only as LF: still not a user edit
     act(() => render('第一行\n第二行'))
     expect(onChange).not.toHaveBeenCalled()
 

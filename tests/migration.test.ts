@@ -24,9 +24,9 @@ describe('Migration System', () => {
   })
 
   /**
-   * 迁移系统改成了**序号制**（见 lib/migration/types.ts 的文件头）：
-   * 序号只跟「数据形状改了几回」走，不再跟发版号走。所以这里钉死的是序号，
-   * 而不是「0.6.3 会被规划到 0.7.0」这种版本区间断言。
+   * The migration system switched to a step-number scheme (see the file header in lib/migration/types.ts):
+   * the step number follows "how many times the data shape changed", not the release version. What is
+   * pinned here is the step number, not a version-range assertion like "0.6.3 will be planned to 0.7.0".
    */
   describe('序号制：脚本清单的不变量', () => {
     it('序号从 1 起、连续、唯一、升序', () => {
@@ -123,7 +123,7 @@ describe('Migration System', () => {
     })
 
     it('数据序号比代码还新时标记 dataAhead，不能静默当成「已是最新」', () => {
-      // 场景：本机跑过未发布的第 5 次迁移，之后上线前把它并进了第 4 次
+      // Scenario: the local machine ran the unreleased 5th migration, then before release it was merged into the 4th
       const plan = planChain(LATEST_SCHEMA_STEP + 1, LATEST_SCHEMA_STEP)
       expect(plan.scripts).toEqual([])
       expect(plan.dataAhead).toBe(true)
@@ -192,7 +192,7 @@ describe('Migration System', () => {
   describe('flattenGoalNodes: 第 4 次迁移（目标节点同级平铺解耦）', () => {
     it('正确将多层嵌套节点平铺到目标直属的一级子目录，并安全搬迁工作区与清理旧路径', async () => {
       const files: Record<string, string> = {
-        // 目标级与根节点
+        // Goal level and root node
         'users/u1/docs/微积分/goal.json': JSON.stringify({
           version: 1,
           id: 'g1',
@@ -215,7 +215,7 @@ describe('Migration System', () => {
           createdAt: 1000,
           updatedAt: 1000,
         }),
-        // 一级子节点
+        // First-level child node
         'users/u1/docs/微积分/极限/极限.node.json': JSON.stringify({
           version: 1,
           id: 'child1',
@@ -229,7 +229,7 @@ describe('Migration System', () => {
           createdAt: 1001,
           updatedAt: 1001,
         }),
-        // 旧多层嵌套子节点（深度 5）
+        // Legacy deeply nested child node (depth 5)
         'users/u1/docs/微积分/极限/导数/导数.node.json': JSON.stringify({
           version: 1,
           id: 'grandchild1',
@@ -243,7 +243,7 @@ describe('Migration System', () => {
           createdAt: 1002,
           updatedAt: 1002,
         }),
-        // 旧嵌套节点内部的工作区文件
+        // Workspace file inside the legacy nested node
         'users/u1/docs/微积分/极限/导数/workspace/calc.py': 'print("derivative")',
       }
 
@@ -288,7 +288,7 @@ describe('Migration System', () => {
           },
           removePath: async (rel: string) => {
             delete files[rel]
-            // 也删除所有以该目录为前缀的项
+            // Also delete every entry prefixed with that directory
             const prefix = rel.endsWith('/') ? rel : rel + '/'
             for (const k of Object.keys(files)) {
               if (k.startsWith(prefix)) delete files[k]
@@ -312,25 +312,25 @@ describe('Migration System', () => {
         log: (msg) => logs.push(msg),
       }
 
-      // 执行迁移
+      // Run the migration
       const res = await flattenGoalNodes.migrate(ctx)
       expect(res.ok).toBe(true)
       expect(res.step).toBe(4)
 
-      // 验证平铺结构：导数节点应当在 docs/微积分/导数/ 下，而不是 docs/微积分/极限/导数/ 下
+      // Verify the flattened structure: the derivative node should live under docs/微积分/导数/, not docs/微积分/极限/导数/
       expect(files['users/u1/docs/微积分/导数/导数.node.json']).toBeDefined()
       expect(files['users/u1/docs/微积分/导数/workspace/calc.py']).toBe('print("derivative")')
 
-      // 旧多层嵌套文件应已被删除
+      // The old multi-level nested files should have been deleted
       expect(files['users/u1/docs/微积分/极限/导数/导数.node.json']).toBeUndefined()
       expect(files['users/u1/docs/微积分/极限/导数/workspace/calc.py']).toBeUndefined()
 
-      // 验证迁移后的节点文件自洽
+      // Verify the migrated node files are self-consistent
       const nodeFiles = Object.entries(files).filter(([k]) => k.startsWith('users/u1/docs/微积分/') && k.endsWith('.node.json'))
       const parsed = nodeFiles.map(([, v]) => JSON.parse(v) as { title: string })
       expect(parsed.length).toBe(3)
       expect(parsed.map((n) => n.title).sort()).toEqual(['导数', '微积分', '极限'])
-      // 验证幂等性：再次执行直接跳过
+      // Verify idempotency: running again skips outright
       const rerun = await flattenGoalNodes.migrate(ctx)
       expect(rerun.ok).toBe(true)
       expect(rerun.details).toContain('已在同一级存储（已迁移过）')

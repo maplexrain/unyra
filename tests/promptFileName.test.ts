@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 /**
- * 外置提示词文件名：新文件统一落 .xml，用户输入里手写的 .md / .xml 不重复叠加。
+ * External prompt file names: new files uniformly use .xml; a hand-written .md / .xml in user input is not stacked on again.
  */
 import { describe, expect, it } from 'vitest'
 import { safePromptFileName } from '../src/agent/promptFileStore'

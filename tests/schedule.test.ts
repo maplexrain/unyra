@@ -1,12 +1,13 @@
 /**
- * 日程的单元用例（见 learn/schedule）。
+ * Unit cases for the schedule (see learn/schedule).
  *
- * 钉的是这个功能里最容易悄悄坏掉的几条：
- * 1. 时间口径是**本地墙上时间**，不跟学习日（凌晨 4 点为界）走；
- * 2. 提醒只响一次、只响一条，晚到太久的不再响；
- * 3. 「稍后提醒」只推 remindAt，不动完成状态；
- * 4. 坏数据逐条丢，不连坐整张表；
- * 5. agent 那一组 api 的时间默认值（省略 date = 今天，已过则顺延到明天）与回执口径。
+ * Pinned down the few things most prone to silent breakage in this feature:
+ * 1. The time basis is **local wall-clock time**, not the study day (boundary at 4 a.m.);
+ * 2. A reminder fires once, one item only; items overdue too long no longer fire;
+ * 3. "Remind later" only pushes remindAt, leaving completion state untouched;
+ * 4. Bad data is dropped item by item, no blanket invalidation of the whole table;
+ * 5. Time defaults for the agent api group (omitted date = today, past time rolls to tomorrow) and
+ *    the receipt basis.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
@@ -42,12 +43,12 @@ import {
 import type { LearnStore } from '../src/learn/types'
 
 const MIN = 60_000
-/** 2026-10-19 20:00（本地时间）：与运行测试的那台机器的时区无关的「现在」 */
+/** 2026-10-19 20:00 (local time): a "now" independent of the test machine's timezone */
 const NOW = new Date(2026, 9, 19, 20, 0, 0, 0).getTime()
 
 const store = (): LearnStore => emptyLearnStore()
 
-/** 往空库里塞一条，返回新 store 与那条（失败直接抛，测试里不该静默） */
+/** Seed one item into an empty store; return the new store and the item (failures throw outright, tests must not go silent) */
 function seed(
   at = NOW + 60 * MIN,
   over: { title?: string; remindAt?: number; note?: string; goalId?: string } = {},
@@ -69,7 +70,7 @@ function seed(
 
 describe('日历与时间口径', () => {
   it('按本地日历日取键，不按学习日（凌晨 4 点为界）折算', () => {
-    // 凌晨 1 点属于「学习日的前一天」，但日程上它就是今天
+    // 1 a.m. belongs to "the day before the study day", but on the schedule it is still today
     expect(dayKeyOf(new Date(2026, 9, 20, 1, 0).getTime())).toBe('2026-10-20')
     expect(dayKeyOf(new Date(2026, 9, 19, 23, 59).getTime())).toBe('2026-10-19')
   })
@@ -126,7 +127,7 @@ describe('增删改：一条日程的一生', () => {
     const s2 = updateScheduleItem(s1, item.id, { startAt: NOW + 120 * MIN }, NOW)
     const next = s2.schedule!.items[0]
     expect(next.startAt).toBe(NOW + 120 * MIN)
-    // 原来提前 10 分钟，改完仍然提前 10 分钟
+    // Originally 10 minutes early; after the edit still 10 minutes early
     expect(next.remindAt).toBe(NOW + 110 * MIN)
   })
 
@@ -202,7 +203,7 @@ describe('查询：今天、下一条、该不该响', () => {
     if ('error' in b) throw new Error(b.error)
     const first = dueItem(b.store, NOW + 5 * MIN)
     expect(first?.title).toBe('复习夹逼定理')
-    // 确认掉第一条，第二条才浮上来
+    // Completing the first one makes the second surface
     const after = completeScheduleItem(b.store, first!.id, NOW + 6 * MIN)
     expect(dueItem(after, NOW + 6 * MIN)?.title).toBe('后来的')
   })

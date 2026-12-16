@@ -1,4 +1,4 @@
-/** work 执行链顶栏：运行中提供手动终止入口，空闲时不显示 */
+/** Work execution-chain top bar: shows a manual stop entry while running; hidden when idle */
 // @vitest-environment happy-dom
 import { createElement, act } from 'react'
 import { createRoot } from 'react-dom/client'

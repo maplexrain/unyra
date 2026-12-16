@@ -24,7 +24,7 @@ import { syncAllowedDirs } from '../../electron/base/permissions'
 
 export const baseRouter = new Hono()
 
-// ---------- 真实文件系统 API ----------
+// ---------- Real filesystem API ----------
 
 baseRouter.post('/files/read', async (c) => {
   const body = await c.req.json().catch(() => ({}))
@@ -80,7 +80,7 @@ baseRouter.post('/files/delete', async (c) => {
   return c.json(res)
 })
 
-// ---------- 受控子进程 API ----------
+// ---------- Managed subprocess API ----------
 
 baseRouter.post('/process/create', async (c) => {
   const body = await c.req.json().catch(() => ({}))
@@ -128,7 +128,7 @@ baseRouter.post('/process/delete', async (c) => {
   return c.json(res)
 })
 
-// ---------- 权限白名单同步 ----------
+// ---------- Permission whitelist sync ----------
 
 baseRouter.post('/permissions/sync', async (c) => {
   const body = await c.req.json().catch(() => ({}))

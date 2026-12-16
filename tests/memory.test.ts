@@ -1,12 +1,12 @@
 /**
- * 记忆的单元用例（见 learn/memory）。
+ * Unit cases for memory (see learn/memory).
  *
- * 钉的是这次重构的几条规矩：
- * 1. 两条作用域：long 属于单个 Agent、跨目标；work 属于单个 Agent、单目标；
- * 2. 记忆按 Agent 实体隔离，role 各有一份，不串味；
- * 3. 长期记忆不能随手删（api 层要 { confirm: true }），工作记忆可以；
- * 4. 一条记忆的身份是 uuid，update 只改给了的字段；
- * 5. 旧数据（{ long, work }、{ public, personal } 与 minds）能折进新形状，一条都不丢。
+ * These pin down a few rules from this refactor:
+ * 1. Two scopes: long belongs to one agent, cross-goal; work belongs to one agent, single-goal;
+ * 2. Memories are isolated per agent entity; each role has its own copy, no leakage;
+ * 3. Long-term memory must not be deleted casually (the API layer needs { confirm: true }); work memory may be;
+ * 4. A memory's identity is its uuid; update changes only the fields supplied;
+ * 5. Legacy data ({ long, work }, { public, personal }, and minds) folds into the new shape, nothing lost.
  */
 import { describe, expect, it } from 'vitest'
 
@@ -271,7 +271,7 @@ describe('沙箱那一组（api.memory）', () => {
     const workOps = opsOf(s)
     const workUuid = workMemories(s, 'g1')[0].uuid
     expect(workOps.ops.remove(workUuid)).toMatchObject({ ok: true, type: 'work' })
-    // 删的是新建的那一条，前面 withWork() 留下的还在
+    // The newly created entry is removed; the one left earlier by withWork() is still there
     expect(workMemories(workOps.get(), 'g1')).toHaveLength(1)
     expect(workMemories(workOps.get(), 'g1')[0].uuid).not.toBe(workUuid)
   })

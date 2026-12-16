@@ -303,7 +303,7 @@ function extractMath(text: string, ctx: Ctx): string {
   return out
 }
 
-/* ---------- 收尾：脚注 / 占位符回填 ---------- */
+/* ---------- Wrap-up: footnotes / placeholder backfill ---------- */
 
 function renderFootnotes(ctx: Ctx): string {
   if (!ctx.footnotes.length) return ''
@@ -332,7 +332,7 @@ function renderToc(ctx: Ctx): string {
 
 function fillTokens(html: string, ctx: Ctx): string {
   let out = html
-  // 目录先填：它的标题里可能带行内公式，填晚了那些占位符就留在页面上
+  // Fill the TOC first: its title may contain inline formulas; filling later leaves those placeholders on the page
   out = out.replace(/@@LATEX_TOC@@/g, renderToc(ctx))
   out = out.replace(/@@LATEX_INL_(\d+)@@/g, (_m, i: string) => {
     const tex = ctx.inlineMath[Number(i)]

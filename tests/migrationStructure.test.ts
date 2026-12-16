@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { migrateOutlineToStructure, migrateStructureTopology, outlineToStructure, structureTopology } from '../src/lib/migration/outlineStructure'
 import type { MigrationContext } from '../src/lib/migration/types'
 
-/** 一份内存里的假用户目录：够 listDir 用（迁移占位只看目录） */
+/** An in-memory fake user directory: enough for listDir (migration placeholders look only at directories) */
 function fakeContext(logs: string[]): MigrationContext {
   const dirs = new Map<string, Array<{ name: string; dir: boolean }>>([
     ['users/u1/docs', [{ name: '高数', dir: true }]],

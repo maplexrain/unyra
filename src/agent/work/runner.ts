@@ -1,9 +1,11 @@
 /**
- * work 一次任务的执行器：还原它自己的历史 → 跑一个完整 runAgent 循环 →
- * 提取交付与 token 账。框架无关（不 import React），测试用假流驱动。
+ * Executor for one work task: restore its own history → run a full runAgent loop →
+ * extract the delivery and token tally. Framework-agnostic (no React import); tests
+ * drive it with a fake stream.
  *
- * 与 role 的运行时共用同一个 runAgent 循环、同一套事件累加（applyEvent）与
- * 历史还原（toChatHistory）；work 的历史也必须逐字节镜像，与 role 的会话按 workId 分开记账。
+ * Shares the same runAgent loop, the same event accumulator (applyEvent), and history
+ * restoration (toChatHistory) with the role runtime; work history must also mirror
+ * byte-for-byte, and its ledger is kept separate from role sessions by workId.
  */
 import type { ReasoningEffort, StreamFn } from '../../ai/types'
 import type { ResolvedProvider } from '../../ai/client'
@@ -18,9 +20,9 @@ export type WorkRunStatus = 'complete' | 'incomplete' | 'interrupted' | 'error'
 
 export interface WorkRunOutcome {
   status: WorkRunStatus
-  /** 交付：最后一段（自上次边界以来）的正文。中断 / 出错 / 纯工具跳时为 null */
+  /** Delivery: the body of the last segment (since the previous boundary). null on interruption / error / tool-only turn */
   delivery: string | null
-  /** 自上次边界以来的 parts（管理器收口时固化成回复消息） */
+  /** Parts since the previous boundary (solidified into a reply message when the manager closes) */
   parts: AgentPart[]
   usage: MessageUsage | null
   error?: string
@@ -28,17 +30,17 @@ export interface WorkRunOutcome {
 
 export interface WorkRunInjection {
   text: string
-  /** flush 之后执行：把这条注入对应的任务消息按正确顺序落进 work.messages */
+  /** Runs after flush: lands this injection's task message into work.messages in the correct order */
   commit?: () => void
 }
 
 export interface WorkRunOptions {
   system: string
-  /** work 会话 id：注入与账本按它分键 */
+  /** Work session id: injections and ledger are keyed by it */
   workId: string
-  /** 会话此刻的全部消息，**含刚追加的任务**（最后一条应是这条任务） */
+  /** All messages in the session right now, **including the just-appended task** (the last entry should be this task) */
   messages: ConversationMessage[]
-  /** 历史里引用的图片与附件文本（不传 = 只还原文字；work 不该丢 role 转来的附件） */
+  /** Images and attachment texts referenced in history (omitted = restore text only; work must not drop attachments forwarded from role) */
   images?: Map<string, { mime: string; data: string }>
   files?: Map<string, string>
   tools: AgentTool[]
@@ -48,18 +50,20 @@ export interface WorkRunOptions {
   contextWindow: number
   signal?: AbortSignal
   onEvent?: (e: AgentEvent) => void
-  /** 每次**单次请求**完成就回一份当前 run 的累计账，供右侧 work 列表实时显示 */
+  /** Returns the cumulative tally of the current run each time a **single request** completes, for live display in the right-side work list */
   onUsage?: (usage: MessageUsage) => void
-  /** role 在 work 跑动中补的指令：在「当前消息完整」的边界插入 */
+  /** Instructions the role adds while work runs: inserted at the "current message complete" boundary */
   injections?: {
     pull: () => WorkRunInjection | null
     flush: (parts: AgentPart[]) => void
     append: (injection: WorkRunInjection) => void
   }
   stream?: StreamFn
+  /** Retry wait injection for deterministic runner tests and custom hosts. */
+  sleep?: (ms: number, signal?: AbortSignal) => Promise<void>
 }
 
-/** 交付 = 最后一段（工具全部执行完之后）的正文 */
+/** Delivery = the body of the last segment (after all tools have run) */
 export function deliveryOf(parts: AgentPart[]): string | null {
   let lastTool = -1
   parts.forEach((p, i) => {
@@ -103,7 +107,7 @@ export async function runWorkTask(opts: WorkRunOptions): Promise<WorkRunOutcome>
     tally.miss += Math.max(0, e.usage.input - e.usage.cacheRead)
     tally.estimated = tally.estimated || e.usage.estimated === true
     if (e.usage.tps) tally.tps = e.usage.tps
-    // 请求一完成就推一份账；不要等整个 loop 收口才让界面看到上下文占用
+    // Push a tally as soon as a request completes; do not wait for the whole loop to close before showing context usage
     const live = usageSnapshot()
     if (live) opts.onUsage?.(live)
   }
@@ -114,9 +118,10 @@ export async function runWorkTask(opts: WorkRunOptions): Promise<WorkRunOutcome>
     .map((p) => p.text)
     .join('') ?? ''
   /**
-   * 先做一轮「只有服务端工具」的检索，再让主 work 用本地 execute 写交付。
-   * 不能把两者放进同一个请求：实测 DeepSeek 在同时看到 execute 和
-   * deepseek_web_search 时会选 execute，哪怕 prompt 明确要求联网。
+   * First run a "server-tools-only" retrieval, then let the main work write the delivery
+   * with local execute. The two cannot be in the same request: in practice DeepSeek picks
+   * execute when it sees both execute and deepseek_web_search, even when the prompt
+   * explicitly asks for web access.
    */
   let mainSystem = opts.system
   const hasServerWeb = serverToolDeclarations(opts.provider, opts.model).length > 0
@@ -135,12 +140,13 @@ export async function runWorkTask(opts: WorkRunOptions): Promise<WorkRunOutcome>
         ...(opts.effort ? { reasoningEffort: opts.effort } : {}),
         enableServerTools: true,
         ...(opts.stream ? { stream: opts.stream } : {}),
+        sleep: opts.sleep,
         onEvent: (e) => {
           tallyUsage(e)
           if (e.type === 'error') preflightError = e.message
           applyEvent(searchParts, e)
-          // 只把联网卡片实时推给界面；前置检索的思考/正文不进入主 work 的 parts，
-          // 否则最终交付会把这段摘要重复算进去。
+          // Only push web cards to the UI live; the preflight retrieval's reasoning/body
+          // does not enter the main work's parts, otherwise the final delivery double-counts this summary.
           if (e.type === 'web-tool-start' || e.type === 'web-tool-end' || e.type === 'web-tools-final') {
             applyEvent(parts, e)
             opts.onEvent?.(e)
@@ -148,8 +154,9 @@ export async function runWorkTask(opts: WorkRunOptions): Promise<WorkRunOutcome>
         },
       })
       const block = webPreflightContext(searchParts, deliveryOf(searchParts))
-      // 放在 system 最前面：work 基座很长，附在末尾时模型仍会按「先查后用」去
-      // 调 execute 查 MCP/网络；置顶的已完成声明能压住这条旧路径。
+      // Put this at the front of the system: the work base is long, and when appended at the
+      // end the model still calls execute to look up MCP/network "search first, use later"; a
+      // top-placed completed statement suppresses this old path.
       if (block) mainSystem = block + '\n\n' + opts.system
       else
         mainSystem =
@@ -158,8 +165,8 @@ export async function runWorkTask(opts: WorkRunOptions): Promise<WorkRunOutcome>
           opts.system
     } catch (err) {
       if (opts.signal?.aborted) throw err
-      // 前置检索失败不应让整个 work 失败：主 work 仍可基于本地能力继续，
-      // 但提示模型这次没有拿到服务端来源。
+      // A preflight failure must not fail the whole work: the main work can continue on
+      // local capabilities, but the model is told it got no server source this time.
       mainSystem =
         '<web_preflight_failed>服务端联网前置检索失败或未返回来源。不要用 curl/api.process 冒充服务端搜索；需要外部事实时说明工具未返回结果。</web_preflight_failed>' +
         '\n\n' +
@@ -188,12 +195,15 @@ export async function runWorkTask(opts: WorkRunOptions): Promise<WorkRunOutcome>
     ctx: { nodeId: null, goalId: '' },
     signal: opts.signal,
     ...(opts.effort ? { reasoningEffort: opts.effort } : {}),
-    /** 联网服务端工具只对 work 开放；主 work 不再声明，避免模型在 execute 与搜索之间走错 */
+    /** Networked server-side tools are exposed to work only; the main work no longer declares them, so the model does not take the wrong turn between execute and search */
     enableServerTools: false,
     injections: atBoundary,
     ...(opts.stream ? { stream: opts.stream } : {}),
+    sleep: opts.sleep,
     onEvent: (e) => {
-      if (e.type === 'notice') sawNotice = true
+      // Informational retry notices can be followed by a successful response. Only
+      // warning notices describe a response that ended without completing the task.
+      if (e.type === 'notice' && e.level === 'warn') sawNotice = true
       if (e.type === 'error') errorMessage = e.message
       tallyUsage(e)
       applyEvent(parts, e)

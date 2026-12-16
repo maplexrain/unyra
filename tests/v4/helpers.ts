@@ -1,8 +1,9 @@
 /**
- * V4 用例共用的小工具：造切片、造内存磁盘。
+ * Shared helpers for V4 cases: build slices and an in-memory disk.
  *
- * 内存磁盘的路径一律**相对存储根**（`users/u1/docs/...`），与迁移上下文的口径一致；
- * 目录由文件路径推出来，不单独维护一份目录表。
+ * All in-memory disk paths are **relative to the storage root** (`users/u1/docs/...`),
+ * matching the migration context's convention; directories are derived from file paths
+ * rather than kept as a separate directory table.
  */
 
 import type { StorageEntry } from '../../src/lib/native'
@@ -17,7 +18,7 @@ export function sliceWithGoal(goalId = 'g1'): V4GraphSlice {
   }
 }
 
-/** 建节点；断言风格：建不出来就让用例直接失败（比到处 if 清楚） */
+/** Create a node; assertion style: if it cannot be built, let the case fail directly (clearer than ifs everywhere) */
 export function add(state: V4GraphSlice, kind: NodeKind, title: string, data: unknown, goalId = 'g1', parentId?: string): { state: V4GraphSlice; id: string } {
   const res = createNode(state, { kind, title, goalId, data, ...(parentId ? { parentId } : {}) })
   if (!res.ok) throw new Error(`createNode(${kind}) 失败：${res.error}`)
@@ -130,7 +131,7 @@ export function memoryDisk(seed: Record<string, string | Record<string, unknown>
   return { files, dirs, storage }
 }
 
-/** 把内存磁盘化成迁移脚本用的只读面（路径即存储根相对路径） */
+/** Turn the in-memory disk into the read-only surface migration scripts use (paths are relative to the storage root) */
 export function diskOf(disk: MemoryDisk) {
   return {
     listDir: (rel: string) => disk.storage.listDir(rel),

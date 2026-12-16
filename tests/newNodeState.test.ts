@@ -1,6 +1,6 @@
 /**
- * 新节点状态：创建时带 isNew，用户选中后只清标记、不改节点内容时间。
- * 旧数据没有这个字段，按「不是新节点」处理。
+ * New-node state: created with isNew; after the user selects it, only the marker is cleared, not the
+ * node content time. Legacy data has no such field and is treated as "not a new node".
  */
 import { describe, expect, it } from 'vitest'
 import { createNode } from '../src/learn/v4/ops'
@@ -32,13 +32,13 @@ describe('新节点状态', () => {
     expect(next.nodes[made.node.id].updatedAt).toBe(before.updatedAt)
     expect(hasNewNodes(next, 'g1')).toBe(false)
 
-    // 落盘再读回：新节点标记必须保留；清掉之后再读回就是普通旧节点
+    // Persist then read back: the new-node marker must survive; after clearing, reading back yields a plain old node
     const restored = normalizeLearnStore(JSON.parse(JSON.stringify(store)))
     expect(restored?.nodes[made.node.id]?.isNew).toBe(true)
     const restoredSeen = normalizeLearnStore(JSON.parse(JSON.stringify(next)))
     expect(restoredSeen?.nodes[made.node.id]?.isNew).toBeUndefined()
 
-    // 已经看过之后重复选中：返回原 store，不制造无意义写入
+    // Re-selecting after it has already been seen: return the original store, no meaningless write
     expect(markNodeSeenInStore(next, made.node.id)).toBe(next)
   })
 

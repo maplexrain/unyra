@@ -9,7 +9,7 @@ import {
   paintPaneGeometry,
 } from '../src/components/learn/workspace/paneDragGeometry'
 
-/** 拖宽时真正要跟着动的五个消费点（与 workspace.css 的几何规则一一对应） */
+/** The five consumption points that must move together when dragging the width (one-to-one with workspace.css geometry rules) */
 function mountBox(): void {
   document.body.innerHTML = `
     <div id="box" data-doc-split style="--moji-pane-left: 54%">
@@ -48,7 +48,7 @@ describe('拖宽几何直接写元素，不经过继承变量', () => {
     expect(el('float').style.getPropertyValue('left')).toBe('calc(42% + 0.75rem)')
     expect(el('left').style.getPropertyValue('right')).toBe('calc(100% - 42%)')
 
-    // 关键：全程不动那个继承属性
+    // Key point: that inherited attribute is untouched throughout
     expect(el('box').getAttribute('style')).toBe('--moji-pane-left: 54%')
   })
 
@@ -64,12 +64,12 @@ describe('拖宽几何直接写元素，不经过继承变量', () => {
     paintPaneGeometry(g, '42%')
     clearPaneGeometry(g)
 
-    // 页签条只剩 className 的 right-0 的话会整条贴到窗口最右边（2026-12-04 的实际 bug）
+    // If the tab strip had only the className right-0, the whole strip would snap to the window's far right (the actual 2026-12-04 bug)
     expect(el('strip').style.getPropertyValue('left')).toBe('var(--moji-pane-left)')
     expect(el('grab').style.getPropertyValue('left')).toBe(
       'calc(var(--moji-pane-left) - 0.1875rem)',
     )
-    // 原本没有手写几何的元素则回到干净状态（几何交还给 CSS 变量）
+    // Elements that had no hand-written geometry return to a clean state (geometry handed back to the CSS variable)
     for (const id of ['right', 'flex', 'float', 'left']) {
       expect(el(id).getAttribute('style') ?? '').not.toContain('42%')
     }
@@ -92,11 +92,11 @@ describe('松手后交还几何权的时机', () => {
     paintPaneGeometry(g, '42%')
 
     handBackPaneGeometry(box, g, '42%')
-    // 第一次 rAF：变量还是 54%，不许还原（否则会跳回旧宽度）
+    // First rAF: the variable is still 54%, so no restore yet (otherwise it would jump back to the old width)
     await nextFrame()
     expect(el('right').style.getPropertyValue('left')).toBe('42%')
 
-    // React 提交后把变量写成同一个值 → 下一帧还原
+    // After React commits, the variable is written to the same value → restore next frame
     box.style.setProperty('--moji-pane-left', '42%')
     await nextFrame()
     await nextFrame()
@@ -111,7 +111,7 @@ describe('松手后交还几何权的时机', () => {
     handBackPaneGeometry(box, g, '42%')
     flushPendingPaneGeometry(box)
     expect(el('right').style.getPropertyValue('left')).toBe('')
-    // 结清之后再收集，原值就是干净的 CSS 变量写法
+    // Collect after settling, so the original value is the clean CSS-variable form
     expect(el('strip').style.getPropertyValue('left')).toBe('var(--moji-pane-left)')
     const again = collectPaneGeometry(box, el('strip'), el('grab'))
     paintPaneGeometry(again, '30%')

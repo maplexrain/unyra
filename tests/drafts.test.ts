@@ -1,9 +1,11 @@
 /**
- * 暂存区（改了还没保存的正文）的单元用例。
+ * Unit tests for the staging area (edited but unsaved body text).
  *
- * 钉的是「一条暂存该在什么时候出现、什么时候消失、改名时跟着谁走」。
- * 这几件事错了界面都不会报错：圆点该亮不亮、保存之后正文跳回旧版、改名把改动弄丢——
- * 用户只会觉得「这软件有时候会吃掉我写的东西」，而那是最不能出的一类问题。
+ * Pins "when a staging entry appears, when it disappears, and whose identity it follows on
+ * rename". None of these errors report in the UI: the dot that should light up doesn't, the
+ * body jumps back to the old version after saving, or a rename loses the edits — the user
+ * only feels "this software sometimes eats what I wrote", which is the worst class of
+ * problem.
  */
 import { describe, expect, it } from 'vitest'
 
@@ -40,14 +42,14 @@ describe('记一笔改动', () => {
   it('不一样就记下来；内容没变时原样返回（不白换对象）', () => {
     const a = stageDraft({}, 't:n1', '改过的', '原来那份')
     expect(a).toEqual({ 't:n1': '改过的' })
-    // 同一个对象：下游的 memo 靠它判断「要不要重算」
+    // Same object: downstream memo relies on it to decide whether to recompute
     expect(stageDraft(a, 't:n1', '改过的', '原来那份')).toBe(a)
   })
 
   it('只差 CRLF / LF 不算改动：编辑器给回 LF，基准可以是磁盘的 CRLF', () => {
     expect(stageDraft({}, 't:n1', '第一行\n第二行', '第一行\r\n第二行')).toEqual({})
     expect(stageDraft({ 't:n1': '旧草稿' }, 't:n1', '第一行\n第二行', '第一行\r\n第二行')).toEqual({})
-    // 真改了正文才留草稿
+    // A draft is kept only when the body actually changed
     expect(stageDraft({}, 't:n1', '第一行\n改过', '第一行\r\n第二行')).toEqual({
       't:n1': '第一行\n改过',
     })
@@ -58,7 +60,7 @@ describe('记一笔改动', () => {
     expect(a).toEqual({ 'l:C:/a.md': '改了' })
     expect(putDraft(a, 'l:C:/a.md', '改了')).toBe(a)
     expect(dropDraft(a, 'l:C:/a.md')).toEqual({})
-    // 本来就没有这一条：原样返回
+    // No such entry to begin with: return as-is
     expect(dropDraft(a, 't:别的')).toBe(a)
   })
 })
@@ -78,7 +80,7 @@ describe('暂存跟着页签走', () => {
   it('页签没了（删笔记、删节点）：它的暂存一并清掉', () => {
     const a: Drafts = { 't:n1': 'x', 'n:n1:笔记': 'y', 't:n2': 'z' }
     expect(dropDrafts(a, ['t:n1', 'n:n1:笔记'])).toEqual({ 't:n2': 'z' })
-    // 一个都没命中：原样返回
+    // Nothing matched: return as-is
     expect(dropDrafts(a, ['t:没有'])).toBe(a)
     expect(dropDrafts(a, [])).toBe(a)
   })

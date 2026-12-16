@@ -1,9 +1,10 @@
 /**
- * 完整案例回归：把 docs/examples/wordbook 当真实插件装载一遍。
+ * End-to-end regression: load docs/examples/wordbook as a real plugin.
  *
- * 不是为了测单词本业务，而是证明「一个只调用公开 API 的插件」确实能被宿主装载：
- * manifest 的 apiVersion 4 / permissions 被接受，Sucrase 编译多文件入口与相对 import，
- * ui.surface 三件注册成功、命令可用，且没有任何隐含的宿主侧特化接口。
+ * This is not testing the wordbook business; it proves that "a plugin calling only the
+ * public API" really can be loaded by the host: manifest apiVersion 4 / permissions are
+ * accepted, Sucrase compiles the multi-file entry and relative imports, the three ui.surface
+ * pieces register and the commands work, with no hidden host-side special interfaces.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 

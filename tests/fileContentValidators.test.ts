@@ -1,5 +1,5 @@
 /**
- * 内容生成后的格式校验器：重点守住 XML 解析器与 HTML 结构，不重复测渲染。
+ * Format validators after content generation: focus on guarding the XML parser and HTML structure; do not re-test rendering.
  */
 import { describe, expect, it } from 'vitest'
 import { validateFileContent } from '../src/learn/fileContent/validators'
@@ -46,26 +46,12 @@ describe('fileContent validators', () => {
     expect(valid.stats.scenes).toBe(1)
   })
 
-  it('超级文档必须带 viewer 标记，普通 HTML 反而不能带', () => {
+  it('超级文档必须带 viewer 标记；没有标记的 HTML 直接判失败', () => {
     const html = '<!doctype html><html><head><title>页面</title></head><body><h1>正文</h1></body></html>'
-    expect(validateFileContent('html', html).ok).toBe(true)
+    expect(validateFileContent('superdoc', html).ok).toBe(false)
+    expect(validateFileContent('superdoc', html).errors.join('\n')).toContain('unyra-viewer')
 
     const superdoc = html.replace('<title>页面</title>', '<title>实验</title><meta name="unyra-viewer" content="superdoc">')
     expect(validateFileContent('superdoc', superdoc).ok).toBe(true)
-    expect(validateFileContent('html', superdoc).ok).toBe(false)
-  })
-
-  it('Markdown / TeX 检查空内容与结构闭合', () => {
-    expect(validateFileContent('markdown', '').ok).toBe(false)
-    expect(validateFileContent('markdown', '正文\n```ts\nconst a = 1\n```').ok).toBe(true)
-    expect(validateFileContent('markdown', '正文\n```ts\nconst a = 1').ok).toBe(false)
-    expect(validateFileContent('tex', '\\documentclass{article}\n\\begin{document}\n正文\n\\end{document}').ok).toBe(true)
-    expect(validateFileContent('tex', '正文').ok).toBe(false)
-  })
-
-  it('Word 明确要求按 url 检查二进制', () => {
-    const check = validateFileContent('word', '')
-    expect(check.ok).toBe(false)
-    expect(check.errors.join('\n')).toContain('url')
   })
 })

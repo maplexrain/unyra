@@ -1,17 +1,17 @@
 /**
- * 把 perf-lab/tab-switch-lab.src.jsx 打成一个**单文件 HTML**。
+ * Bundles perf-lab/tab-switch-lab.src.jsx into a single-file HTML.
  *
- * 为什么要单文件：这台机器是拿来反复开关、对比数字的，让使用者先跑一次构建、
- * 再开一个 dev server、再挑地址，成本太高。打成一个自包含的 .html，双击就能用，
- * 也方便发给别人复现。
+ * Why single-file: this machine is used to toggle tabs and compare numbers repeatedly;
+ * asking the user to run a build, start a dev server, then pick a URL is too much friction.
+ * A self-contained .html works on double-click and is easy to hand to others for repro.
  *
- * 用 esbuild（vite 已经带了它，不必新增依赖）：
- *   bundle                  把 react / react-dom 一起收进来
- *   jsx: automatic          与项目一致的 JSX 运行时
- *   NODE_ENV=development    与应用现场一致（那份日志就是开发构建录的）
+ * Built with esbuild (vite already bundles it, no new dependency):
+ *   bundle                  pull in react / react-dom together
+ *   jsx: automatic          JSX runtime matching the project
+ *   NODE_ENV=development    match the app live build (that log was recorded from a dev build)
  *
- * 用法：node scripts/build-perf-lab.mjs [--prod]
- *   --prod 换成生产版 React——想量「DEV 构建本身有多贵」时用它对比。
+ * Usage: node scripts/build-perf-lab.mjs [--prod]
+ *   --prod  switches to production React — use it to measure how expensive the DEV build itself is.
  */
 
 import { readFileSync, writeFileSync, realpathSync } from 'node:fs'
@@ -22,9 +22,9 @@ import { build } from 'esbuild'
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 
 /**
- * 构建一次，返回产出文件的绝对路径。
- * 导出成函数是为了让 check-perf-lab.mjs 直接调用——本机沙箱里从 node 里再
- * spawn 一个 node 会 EBUSY，所以自检脚本不能靠子进程去跑构建。
+ * Build once and return the absolute path of the produced file.
+ * Exported as a function so check-perf-lab.mjs can call it directly — spawning another node
+ * from node in this local sandbox hits EBUSY, so the self-check script cannot shell out to build.
  */
 export async function buildPerfLab({ prod = false } = {}) {
   const result = await build({
@@ -49,7 +49,7 @@ export async function buildPerfLab({ prod = false } = {}) {
   return { target, size: out.length, prod }
 }
 
-/** 直接被 `node scripts/build-perf-lab.mjs` 调用时（而不是被 import）才执行 */
+/** Runs only when invoked directly via `node scripts/build-perf-lab.mjs`, not when imported. */
 function invokedDirectly() {
   try {
     return !!process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))

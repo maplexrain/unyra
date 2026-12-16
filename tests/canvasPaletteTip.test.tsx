@@ -1,9 +1,11 @@
 // @vitest-environment happy-dom
 /**
- * 左侧节点列表的外观契约（2026-12-14 需求）：
- * 1. 面板本身透明，每一行自己带底色；
- * 2. 鼠标经过某一行时，在**行右侧**弹出说明「这个节点拿来干什么」的 tip；
- * 3. 换行换内容、移开稍后收起、按下（开始拖）立刻收起——tip 不能粘在画布上。
+ * Appearance contract for the bottom node list (requirement redesign 2026-12-15):
+ * 1. The panel itself is transparent; each row carries its own background;
+ * 2. On hovering a row, a tip explaining "what this node is for" pops up above the row (the list
+ *    sits at the bottom of the screen);
+ * 3. Switching rows swaps content, leaving collapses after a delay, pressing (starting a drag)
+ *    collapses at once — the tip must not stick to the canvas.
  */
 import { readFileSync } from 'node:fs'
 import { act, createElement, createRef } from 'react'
@@ -21,7 +23,7 @@ const rowOf = (key: string): HTMLElement => {
   return row
 }
 
-/** React 的 onMouseEnter 由 mouseover 合成：relatedTarget 在外面才算「进入」 */
+/** React's onMouseEnter is synthesized from mouseover: relatedTarget outside counts as "entering" */
 function hover(row: HTMLElement): void {
   act(() => {
     row.dispatchEvent(new MouseEvent('mouseover', { bubbles: true, relatedTarget: document.body }))
@@ -49,8 +51,8 @@ afterEach(() => {
   document.querySelectorAll('[data-palette-tip]').forEach((el) => el.remove())
 })
 
-describe('左侧节点列表的悬停说明', () => {
-  it('经过一级项时在右侧弹出这条节点的用处', () => {
+describe('底部节点列表的悬停说明', () => {
+  it('经过一级项时在上方弹出这条节点的用处', () => {
     expect(tipEl()).toBeNull()
     hover(rowOf('video'))
     const tip = tipEl()
@@ -59,8 +61,10 @@ describe('左侧节点列表的悬停说明', () => {
     expect(tip!.querySelector('.topo-palette-tip-text')!.textContent).toBe(
       PALETTE_TOP.find((item) => item.key === 'video')!.hint,
     )
-    // 贴在行的右侧：left = 行右缘 + 间距（happy-dom 的矩形全 0，所以就是间距本身）
-    expect(Number.parseFloat(tip!.style.left)).toBeGreaterThan(0)
+    // Aligned to the row's horizontal center (happy-dom rects are all 0): left is clamped to "half the tip width + 8"
+    expect(Number.parseFloat(tip!.style.left)).toBe(132)
+    // Pop up upward: leave at least 90px at top for the tip to grow
+    expect(Number.parseFloat(tip!.style.top)).toBe(90)
   })
 
   it('换到另一行就换成那一行的说明', () => {
@@ -85,7 +89,7 @@ describe('左侧节点列表的悬停说明', () => {
     hover(rowOf('doc'))
     expect(tipEl()).not.toBeNull()
     leave(rowOf('doc'))
-    // 宽限期里还在：相邻两行之间移动不该闪
+    // Still visible during the grace period: moving between two adjacent rows must not flash
     expect(tipEl()).not.toBeNull()
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 220))
@@ -101,7 +105,7 @@ describe('左侧节点列表的悬停说明', () => {
   })
 })
 
-describe('左侧节点列表的底色', () => {
+describe('底部节点列表的底色', () => {
   it('面板透明，底色落在每一行；tip 有自己的样式', () => {
     const css = readFileSync('src/styles/topology-chrome.css', 'utf8')
     const block = (selector: string): string => {
@@ -110,7 +114,7 @@ describe('左侧节点列表的底色', () => {
       return css.slice(start, css.indexOf('}', start))
     }
     expect(block('.topo-palette')).toContain('background: transparent')
-    // 行不能还是 transparent——面板已经不兜底了
+    // The row can no longer be transparent — the panel no longer provides the fallback background
     expect(block('.topo-palette-item')).toMatch(/background:\s*color-mix/)
     expect(css).toContain('.topo-palette-tip {')
   })
@@ -125,7 +129,7 @@ describe('左侧节点列表的底色', () => {
       expect(hit, selector + ' 没有 z-index').not.toBeNull()
       return Number(hit![1])
     }
-    // 拓扑浮层的层级写在 StructOverlay 的 z-[80] 上；tip 必须压过它，否则真机上会被画布吃掉
+    // The topology overlay's level is on StructOverlay's z-[80]; the tip must sit above it, otherwise on real devices it gets eaten by the canvas
     const overlay = readFileSync('src/components/learn/workspace/StructOverlay.tsx', 'utf8')
     const overlayLine = overlay.split('\n').find((line) => line.includes('topo-overlay') && line.includes('z-['))!
     const overlayZ = Number(overlayLine.match(/z-\[(\d+)\]/)![1])

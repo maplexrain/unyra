@@ -1,6 +1,7 @@
 /**
- * 试卷 XML（`.exam.xml`）的专属语法与解析器：
- * 卷面必须能脱离 store 单独存在、单独手改，且 Markdown / LaTeX / SVG 不被转义破坏。
+ * The dedicated syntax and parser for exam paper XML (`.exam.xml`): the paper must exist and
+ * be hand-edited independently of the store, and Markdown / LaTeX / SVG must not be broken by
+ * escaping.
  */
 import { describe, expect, it } from 'vitest'
 import type { ExamPaper } from '../src/learn/exam/xml'

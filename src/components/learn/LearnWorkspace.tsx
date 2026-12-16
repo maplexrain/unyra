@@ -1,24 +1,24 @@
 /*
- * 学习工作区（宿主）：目标 → 节点树 → 选中节点进入「文档 + 超级导师」两列。
- * 节点由用户在文档里选中陌生词汇创建；创建后原文替换为可点击的节点链接，
- * 剩下的事（标题、描述、正文）都交给 Agent，界面当场就有反馈。
+ * Learning workspace (host): goal → node tree → selected node opens the "document + super tutor" columns.
+ * Nodes are created by selecting an unfamiliar term; the original becomes a clickable link, the rest
+ * (title, description, body) goes to the Agent; the UI gets immediate feedback.
  *
- * 这个文件是**编排层**：它持有「现在看什么」（页签）、把 store 派生成界面要的形状、
- * 把 Agent 与界面接起来，最后把 JSX 拼出来。成块的机制都住在 workspace/ 下：
+ * This file is the **orchestration layer**: it holds "what is showing" (tabs), derives the store into
+ * the UI shape, wires the Agent to the interface, and assembles the JSX. Cohesive mechanisms live under workspace/:
  *
- * - useSideColumns / SplitRow / useHostWiring —— 两列骨架、宿主注册接线；
- * - useDocSaveFlow / useDeleteFlows / DeleteConfirms —— 保存与删除两类确认流；
- * - useExportFlow / useUnrTransfer —— 导出三条路与 .unr 分享包；
- * - useLinkHandlers / useWsActions —— 链接跳转、工作区文件；
- * - useFavorites / useWsActions / useMemoryActions —— 收藏/文件/记忆；
- * - useScreenshotTool / goalFocus —— 截图与落点缓存槽；
- * - useAgentTabActions / AgentSlot —— agent 栏的页签动作与整块 JSX；
- * - useCanvasChannel / quoteTarget / videoTabBridge —— 画布通道、引用块解析、视频桥；
+ * - useSideColumns / SplitRow / useHostWiring — two-column skeleton, host wiring;
+ * - useDocSaveFlow / useDeleteFlows / DeleteConfirms — save/delete confirm flows;
+ * - useExportFlow / useUnrTransfer — the three export paths and the .unr share package;
+ * - useLinkHandlers / useWsActions — link jumps, workspace files;
+ * - useFavorites / useWsActions / useMemoryActions — favorites / files / memory;
+ * - useScreenshotTool / goalFocus — screenshot and landing cache slot;
+ * - useAgentTabActions / AgentSlot — agent-bar tab actions and the JSX block;
+ * - useCanvasChannel / quoteTarget / videoTabBridge — canvas channel, quote parsing, video bridge;
  * - useConceptActions / useLibraryActions / useScheduleFlow / useWorkflowStarters /
- *   useExplorerUndo / examTools —— 选区动作、库动作、日程、工作流启动器、撤回、试卷工具。
+ *   useExplorerUndo / examTools — selection, library, schedule, workflow starters, undo, exam tools.
  *
- * renderGroup 刻意留在这里（见它头上的说明）——
- * 它与页签编排的派生值咬合最深，是下一轮拆分的对象。
+ * renderGroup stays here on purpose (see its header) — most tightly coupled to the tab-orchestration
+ * derived values; next thing to split out.
  */
 
 import {
@@ -102,6 +102,7 @@ import { REASONING_LABEL, type ReasoningEffort } from '../../ai/types'
 import { useAgent } from '../../learn/useAgent'
 import { focusWebAddress } from './web/addressFocus'
 import { getNode, getNodeOfKind, getNodesByGoal, getNoteNodesOfDoc, getParent, getSuperdocsOfDoc, hasNewNodes } from '../../learn/v4/selectors'
+import { openAttemptRecordInTab } from './workspace/openAttemptRecord'
 import { updateNodeInStore } from '../../learn/v4/storeOps'
 import { findMethod, runMethodEntry } from '../../learn/methods'
 import { learnSandboxOps } from '../../learn/useAgent'
@@ -164,44 +165,38 @@ export default function LearnWorkspace({
 }: Props) {
   const { store, set, getLatest, patchQuiet, flush } = useLearnStore()
   /*
-   * 页签：文档区「现在看什么」全由它决定。
-   *
-   * 能分割之后，页签分住在好几格里（见 learn/groups），于是这里派生出下面到处要读的三样：
-   * - tabs：全部页签，按**布局顺序**排（左格那一排在前，右格的接上）；
-   * - activeTab：**焦点格**里显示的那一个——正文、导出、保存读的都是它；
-   * - docs.layout / docs.groups：界面按它把几格摆出来（见下面的 renderLayout）。
+   * Tabs: everything the document area shows now comes from here. Tabs live across several groups
+   * (see learn/groups); derived below: tabs (all, **layout** order), activeTab (the **focused group**'s
+   * shown tab — body/export/save read it), and docs.layout/docs.groups (group layout, see renderLayout).
    */
   const docs = store.docArea
   const [outlineFocus, setOutlineFocus] = useState<{ nodeId: string; nonce: number } | null>(null)
-  /** 全部页签，按**布局顺序**排——它仍是「页签是否已被打开过」的判据（见 openTab / 常驻名额） */
+  /** All tabs, ordered by **layout** — it remains the criterion for "has this tab been opened" (see openTab / resident slots)
+   */
   const tabs = useMemo(() => allTabs(docs), [docs])
   const activeTab = useMemo(() => focusedTab(docs), [docs])
   const agentUnread = useAgentPageUnread(store, user, activeTab)
   /**
-   * **当前目标**：页签栏按它过滤（见 groups/goals）。
-   *
-   * 取的是 store.activeGoalId——它由 retargetNode 在每次「看某个目标的文档」时对齐，
-   * 因此点侧栏某个目标节点、点大纲里的节点、点某个目标下的教学文档，落点都是它。
-   * 目标都被删光时是 null，那时只看得见公共页签（设置 / 外部文件）。
+   * **Current goal**: the tab bar filters by it (see groups/goals). This is store.activeGoalId,
+   * aligned by retargetNode whenever "looking at a goal's document" (sidebar goal node, outline node,
+   * or teaching doc all land on it). null when all goals are deleted; only public tabs remain visible.
    */
   const tabGoalId = store.activeGoalId
-  /** 节点 → 它属于哪个目标；页签归属现算时用它（见 groups/goals 的 refOwner） */
+  /** Node → which goal it belongs to; used when computing tab ownership on the fly (see refOwner in groups/goals) */
   const goalOfNode = useCallback(
     (nodeId: string) => nodeById(getLatest(), nodeId)?.goalId ?? null,
     [getLatest],
   )
   /**
-   * 归属表：**保底补全**后再交出去。
-   *
-   * 正常路径上它已经在读盘时补好了（见 store/normalize），但运行时也可能出现没登记的
-   * 页签（新加一种页签类型而忘了在 refOwner 里登记、或某个入口绕过了 claimTab）——
-   * 这里再过一次 reconcileOwners，保证「看不到的页签」这件事不会发生。
+   * Ownership table, after **fallback backfill**. Normally backfilled at load (see store/normalize),
+   * but an unregistered tab can still appear at runtime (new tab type not in refOwner, or an entry
+   * bypassing claimTab); reconcileOwners runs once more here so "invisible tabs" can't happen.
    */
   const tabOwners = useMemo(
     () => reconcileOwners(docs.tabOwners, tabs, goalOfNode, tabGoalId),
     [docs.tabOwners, tabs, goalOfNode, tabGoalId],
   )
-  // 结构页签保底去重与对齐：目标换根、历史并发开签等情况可能导致重复的结构页签，此处保证全局至多一枚
+  // Fallback dedupe and alignment for structural tabs: goal root changes, concurrent tab openings, etc. can produce duplicate structural tabs; this guarantees at most one globally
   useEffect(() => {
     const synced = syncGoalOutlineTabs(store.docArea, store.goals)
     if (synced !== store.docArea) {
@@ -209,64 +204,62 @@ export default function LearnWorkspace({
     }
   }, [store.goals, store.docArea, set])
   /**
-   * 当前该显示的页签（公共 + 当前目标）。页签栏读它，正文区仍按「格」渲染——
-   * 一格里同时混着公共与目标页签是正常的（正是需求里那条栏的样子）。
+   * Tabs to show now (public + current goal); the tab bar reads it, while the body still renders by
+   * **group** — mixing public and goal tabs in one group is normal.
    */
   /**
-   * 每一格**正在看**的那一片（分屏时同时有好几片）。
-   *
-   * 它们是页签栏的保底名额（见 visibleTabs 的 pinned）：左右两半各看一个目标是分屏的常态，
-   * 而「正文在眼前、它的页签却不在栏上」最难解释——用户会以为那份文档丢了。
+   * The pane **being looked at** in each group (several at once when split). These are the tab bar's
+   * fallback slots (see pinned in visibleTabs): each half looking at a goal is the split-screen norm;
+   * "body in view but its tab not in the bar" would make the user think the document was lost.
    */
   const paneActiveIds = useMemo(() => new Set(activeIdsOf(docs)), [docs])
   const shownTabs = useMemo(
-    // 结构页已移除：outline 只作为目标组的内部锚，不再出现在页签栏里
+    // Structural tab removed: outline only serves as an internal anchor of the goal group, no longer appears in the tab bar
     () => visibleTabs(tabs, tabOwners, tabGoalId, paneActiveIds).filter((t) => t.ref.kind !== 'outline'),
     [tabs, tabOwners, tabGoalId, paneActiveIds],
   )
   const shownTabIds = useMemo(() => new Set(shownTabs.map((t) => t.id)), [shownTabs])
 
   /**
-   * agent 自己的设置（压缩阈值等）。
-   *
-   * 走 useSyncExternalStore 而不是 useState+effect：它是模块级缓存（见 agent/settings），
-   * 在独立窗口里改了之后宿主这边的快照要能跟着变——订阅是唯一能拿到那次通知的口子。
+   * The agent's own settings (compression threshold, etc.). useSyncExternalStore rather than
+   * useState+effect: it's a module-level cache (see agent/settings), and changing it in another
+   * window must update the host snapshot; the subscription is the only seam receiving that notice.
    */
   const agentSettings = useSyncExternalStore(subscribeAgentSettings, loadAgentSettings)
   const [, setSidebarOpen] = useState(false)
 
   /*
-   * 学习状态与试卷**都没有应用内的窗口**：两块都是文档区右上角悬浮组里的一块 tip
-   * （鼠标经过即展开，见 components/learn/DocFloat），试卷的作答在独立的考试窗口里
-   * （见 learn/useExamBridge 与 ExamWindow）。所以这里没有它们的开关。
+   * Neither learning state nor the exam has an in-app window: both are a tip block in the top-right
+   * floating group (hover to expand, see DocFloat); exam answers go to a separate exam window (see
+   * useExamBridge, ExamWindow). No toggles for them here.
    */
   /*
-   * 文档区查找 / 替换条：null = 关着，'find' = 只有查找行，'replace' = 展开替换行。
-   * focusTick 每次按快捷键都 +1：条子开着时再按一次 Ctrl+F，要把焦点抢回查找框。
+   * Find / replace bar: null = closed, 'find' = find row only, 'replace' = replace row expanded.
+   * focusTick +1s on each shortcut press; with the bar open, Ctrl+F again must refocus the find box.
    */
   const [findMode, setFindMode] = useState<'find' | 'replace' | null>(null)
   const [findTick, setFindTick] = useState(0)
   /*
-   * 手动保存（Ctrl+S）的两个瞬时状态：正在写、写失败了。
-   * 「有没有未保存的改动」不看它们，看暂存区里有没有这一份（见 draft）。
-   * 状态留在这里（renderGroup 的编辑器底栏要显示），写入动作在 useDocSaveFlow。
+   * Two transient manual-save (Ctrl+S) states: writing, save failed. "Unsaved changes" doesn't read
+   * these — it reads whether this copy is in the draft area (see draft). State lives here (renderGroup's
+   * footer bar shows it); the write action is in useDocSaveFlow.
    */
   const [docSaving, setDocSaving] = useState(false)
   const [docSaveError, setDocSaveError] = useState<string | undefined>(undefined)
   /**
-   * 刚保存成功的那一版本地文件正文。
-   *
-   * LocalDoc 打开时读到的那一份是它的基准，而保存之后磁盘上已经是新的了——
-   * 不把新的这一版交下去，撤掉暂存的那一刻编辑器会回落到打开时读到的旧内容。
+   * Body of the local file just saved. LocalDoc's baseline is what it read on open; after saving the
+   * disk copy is new — if this version weren't handed down, clearing the draft would fall back to that
+   * old open-time content.
    */
   const [localSaved, setLocalSaved] = useState<{ path: string; text: string } | null>(null)
-  /* 删除确认流的五个 pending 状态与提交动作：见 workspace/useDeleteFlows（useWsActions 之后挂载） */
-  /** 切换过场要用的容器：动画只加在正文那一层上，悬浮组不跟着晃 */
+  /* The five pending states and submit actions of the delete confirm flow: see workspace/useDeleteFlows (mounted after useWsActions) */
+  /** Container for the transition: the animation is on the body layer only, the floating group doesn't shake along */
   const docBox = useRef<HTMLDivElement | null>(null)
 
-  // 挂载时按当前用户的配置同步一次代理白名单：
-  // 每个用户的提供商地址各不相同（自定义中转尤其），换用户后必须重新同步，
-  // 否则主进程还留着上一个用户的名单，新地址会被 403 拦掉。
+  // On mount, sync the proxy whitelist once from the current user's config:
+  // each user's provider base URL differs (custom relays especially), so after switching user it
+  // must be re-synced; otherwise the main process keeps the previous user's list and the new URL
+  // gets blocked with a 403.
   useEffect(() => {
     void syncProxyHosts(allProviderBaseUrls())
   }, [])
@@ -279,8 +272,9 @@ export default function LearnWorkspace({
   const activeGoalId = activeGoal?.id ?? null
   const [explorerOpen, setExplorerOpen] = useState(false)
   /*
-   * 节点宇宙浮层的开 / 关状态（进出场、双击 Ctrl、快捷键、顶栏按钮共用一套）。
-   * 当前页签不是大纲时，按键把这个目标的宇宙弹成文档区上方的浮层；再按一次或 Esc 收回。
+   * Open / close state of the node-universe overlay (entry/exit, double-click Ctrl, shortcut, top-bar
+   * button share one set). With a non-outline current tab, the key pops this goal's universe into an
+   * overlay above the document area; press again or Esc to retract.
    */
   const {
     goalId: structOverlayGoal,
@@ -290,21 +284,18 @@ export default function LearnWorkspace({
     close: closeStructOverlay,
     toggle: toggleStructOverlay,
   } = useStructOverlay({ activeTab, store, activeGoalId, onToast })
-  /* ---------- 实用工具箱：屏幕截图（见 workspace/useScreenshotTool） ---------- */
+  /* ---------- Utility toolbox: screen capture (see workspace/useScreenshotTool) ---------- */
   const { screenshotImage, setScreenshotImage, handleStartScreenshot } = useScreenshotTool({ onToast })
 
-  /*
-   * 记忆的写入口（见 workspace/useMemoryActions）：目标由调用方给——工作记忆落进哪个
-   * 目标，由页签携带的 goalId 或设置页里的选择决定，不随活动目标漂移。
-   */
+  /* Memory write entry (see workspace/useMemoryActions): the goal comes from the caller — the
+     goalId on the tab or the settings-page choice — and doesn't drift with the active goal. */
   const { memoryCreate, memoryUpdate, memoryDelete, memoryClearWork } = useMemoryActions({ getLatest, set })
 
   /*
-   * agent 栏的页签（见 learn/agentTabs）：agent 面板「现在看谁」全由它决定。
-   *
-   * 页签与文档区的页签是两回事：文档区回答「眼前读着哪份文档」，agent 页签回答
-   * 「正跟哪位导师说话」——打开某个目标下的文档会把它的导师页签自动开好并置前
-   * （见 retargetNode），但反过来点导师页签不动文档区。两条线在 retargetNode 汇合。
+   * Agent bar tabs (see learn/agentTabs): the panel's "who am I looking at now" comes from here.
+   * Different from document-area tabs: the doc area answers "which document", the agent tab "which
+   * tutor". Opening a goal's doc opens its tutor tab to the front automatically (see retargetNode),
+   * but clicking a tutor tab doesn't move the doc area; the two converge in retargetNode.
    */
   const agentTabs = useMemo(() => store.agentTabs ?? [], [store.agentTabs])
   const goalOfConversation = useCallback(
@@ -315,25 +306,22 @@ export default function LearnWorkspace({
     () => visibleAgentTabs(agentTabs, store.activeGoalId, goalOfConversation),
     [agentTabs, store.activeGoalId, goalOfConversation],
   )
-  /**
-   * 面板常挂的列表：**所有**页签（不按目标过滤），切走再切回时保留输入草稿与滚动位置。
-   */
+  /** The panel keeps mounted: **all** tabs (not goal-filtered); switching away and back keeps the draft and scroll position. */
   const agentPanes = useMemo(() => agentTabs, [agentTabs])
   const activeAgentTab = useMemo(() => {
     const hit = goalAgentTabs.find((t) => agentTabKey(t) === store.agentActiveTab)
     if (hit) return hit
     /*
-     * 记着的激活项不在这个目标名下（切了目标、或它是别家目标下的 work）：
-     * 落到本目标这一枚——role 是跟着目标走的，切了目标却还对着上一个目标的 role 说话最危险。
-     * 本目标一枚都没有时不强行造一个假页签；AgentSlot 会落回群聊 / 目标选择空态。
+     * The remembered active item isn't this goal's (goal switched, or a work under another goal):
+     * fall back to this goal's own one — role follows the goal, and after a switch talking to the
+     * previous goal's role is the worst case. If the goal has none, don't force a fake tab; AgentSlot
+     * falls back to the group-chat / goal-select empty state.
      */
     return goalAgentTabs.find((t) => t.kind === 'goal') ?? null
   }, [goalAgentTabs, store.agentActiveTab])
   const activeAgentTabId = activeAgentTab ? agentTabKey(activeAgentTab) : null
-  /**
-   * 激活页签解析出的面板视图：目标级页签 → 那个目标当前展示的会话 + 落点节点；
-   * work 页签 → 它所属的 role 会话与 work id（work 的消息与角色对话同一套渲染）。
-   */
+  /** Panel view from the active tab: goal-level tab → that goal's displayed conversation + landing
+   * node; work tab → its owning role conversation and work id (work messages render like the role conversation). */
   const agentView = useMemo(() => {
     if (!activeAgentTab) return null
     if (activeAgentTab.kind === 'work') {
@@ -346,7 +334,7 @@ export default function LearnWorkspace({
         workId: activeAgentTab.workId as string | null,
       }
     }
-    // 页签里记的会话丢了（被删过会话）就回落到该目标当前显示或最近的一段
+    // The conversation remembered on the tab is gone (deleted conversation): fall back to that goal's current or most recent one
     const convId =
       activeAgentTab.conversationId &&
       conversationById(store, activeAgentTab.conversationId)?.goalId === activeAgentTab.goalId
@@ -362,15 +350,17 @@ export default function LearnWorkspace({
       conversationId: convId,
       workId: null as string | null,
     }
-    // goalFocusByGoal 是模块级槽：读它不参与依赖（它的更新总伴随 store 变化，渲染会跟上）
+    // goalFocusByGoal is a module-level slot: reading it doesn't participate in deps (its update always accompanies a store change, so render follows)
   }, [activeAgentTab, store])
 
-  /** 激活的目标级页签的目标 id（子代理页签不参与） */
+  /**
+   * Goal id of the active goal-level tab (sub-agent tabs don't participate)
+   */
   const activeGoalTabId = activeAgentTab?.kind === 'goal' ? activeAgentTab.goalId : null
   /**
-   * 目标级页签必须有会话可看：激活页签解析不出会话（目标还没开过讲、或旧备份里
-   * 目标没有会话）就现场建一段。会话是「每目标至少一段」的（deleteConversation 的兜底），
-   * 这里是唯一可能真空的地方。
+   * A goal-level tab must have a conversation to show: if the active tab resolves to none (goal never
+   * started, or old backup had none), create one on the spot. Conversations are "at least one per goal"
+   * (deleteConversation's fallback), so this is the only place it can truly be empty.
    */
   useEffect(() => {
     if (!activeGoalTabId) return
@@ -381,16 +371,15 @@ export default function LearnWorkspace({
   }, [activeGoalTabId, getLatest, set])
 
   /**
-   * 侧栏里该高亮哪一个节点。**它跟着页签走**，不是「上次点过的节点」——
-   * 关掉某个节点的教学文档页签，那个节点就不再是选中样式（这正是需求要的行为）。
+   * Which node to highlight in the sidebar. **It follows the tab**, not "last clicked node" — closing a
+   * node's teaching tab removes its selected style (the required behavior).
    */
-  /** 有未保存改动的页签 id（页签栏据此把关闭键画成一颗圆点） */
+  /**
+   * Ids of tabs with unsaved changes (the tab bar draws the close key as a dot accordingly)
+   */
   const unsavedIds = useUnsavedTabIds(store.drafts)
 
-  /**
-   * 试卷副本页签的标题：「《卷名》 9/20 · 8/12」。
-   * 一份卷子可以考很多次，标题里必须带上那一次是哪一次，否则一排副本页签长得一模一样。
-   */
+  /** Title of an exam-copy tab: "<Paper name> 9/20 · 8/12". A paper can be sat many times, so the title carries which attempt; otherwise a row of copy tabs looks identical. */
   const examTabTitle = useCallback(
     (examId: string, attemptId: string): string | undefined => {
       const rec = examRecordOf(store, examId)
@@ -406,21 +395,23 @@ export default function LearnWorkspace({
   )
 
   /**
-   * 网页页签活信息的镜像。tabDocPayload 声明在 webMeta（下面 web 块）之前，
-   * hook 闭包引用后声明的 const 会犯 react-compiler 的前向引用——经 ref 晚绑定，
-   * 每次渲染由 web 块的回填 effect 刷新（与 openTabRef 同一套做法）。
+   * Mirror of the web tab's live metadata. tabDocPayload is declared before webMeta; a closure
+   * referencing a later const trips react-compiler's forward reference — late-bound via a ref, refreshed
+   * each render by the web block's backfill effect (same scheme as openTabRef).
    */
   const webMetaRef = useRef<Record<string, WebTabMeta>>({})
 
-  /** 同名页签的路径后缀：仅在真有重名时给，规则见 workspace/tabTrails。 */
+  /** Path suffix for same-name tabs: only given when names truly collide; rules in workspace/tabTrails. */
   const tabTrails = useMemo(() => buildTabTrails(store, tabs, examTabTitle), [tabs, store, examTabTitle])
 
   /**
-   * 焦点格那一份文档的全部派生值（节点、正文、视图、标题、暂存…）。
+   * All derived values for the focused group's document (node, body, view, title, draft…).
    *
-   * 抽成 paneInfo 是因为**每一格都要算一遍**（见下面的 renderGroup）：从前只有一格，
-   * 顺手写在组件里就够了；能分割之后，同一时刻有好几份文档各自需要这些值，
-   * 写两遍必然有一处忘了改（「左边那格切了源码、右边那格没变」这种错最难看出来）。
+   * Extracted into paneInfo because **every group must compute it once** (see renderGroup below):
+   * formerly there was one group, so writing it inline in the component was enough; after
+   * splitting, several documents each need these values at the same time, and writing it twice
+   * guarantees some spot is forgotten (the "left group switched to source, right group didn't
+   * change" kind of bug is the hardest to spot).
    */
   const pane = useMemo(
     () => paneInfo(store, docs, docs.focus, examTabTitle),
@@ -431,28 +422,24 @@ export default function LearnWorkspace({
   const docTitle = pane.title
   const docView: DocView = pane.view
   /**
-   * 超级文档页签指向的那一份（含还没保存的暂存改动）。
-   * 那份超级文档已经被删除时为 null——页签由下面的剪枝 effect 关掉，这里只管不渲染空壳。
+   * The copy the superdoc tab points to (including unsaved draft changes). null when deleted — the
+   * tab is closed by the pruning effect below; here we just avoid an empty shell.
    */
   const superDoc = pane.superDoc
 
-  // 只读取最近页签快照，不订阅它的通知：touchRecent 不再让整个工作区追加一轮渲染。
-  // 下一次工作区本来就会发生的 store/layout 渲染会自然读到最新快照。
+  // Read the recent-tab snapshot only, don't subscribe: touchRecent no longer triggers an extra render; the next store/layout render reads the latest snapshot.
   const recentTabs = readRecentTabs()
 
   const openTabIds = useMemo(() => tabs.map((t) => t.id), [tabs])
-  /** 每一格当前显示的那一片：分割之后同时有好几片正文在眼前，它们都得常驻 */
+  /** The pane shown in each group: after splitting several body panes are in view at once, and they all must stay mounted */
   const shownIds = useMemo(() => activeIdsOf(docs), [docs])
 
   /**
-   * 这一轮常驻哪几片正文（含每一格当前显示的那几片，顺序照布局）。
-   *
-   * 只常驻 markdown 正文（教学文档与笔记）：源码视图、本地文件、超级文档、试卷副本各有各的
-   * 重活与正确性讲究（文件在外部被改过要重挂、iframe 里的脚本状态、一次考试的作答），
-   * 这一版不碰它们——切页签时最贵、也最容易来回切的就是教学文档。
-   *
-   * group 一并算出来：常驻片要渲染在**它所属的那一格**里（见下面 renderGroup），
-   * 否则另一格切文档时会画到别人家的框里。
+   * Which body panes stay mounted this round (each group's current pane, layout order). Only markdown
+   * bodies stay mounted: source view, local files, superdocs, exam copies each have their own heavy
+   * lifting (external change remount, iframe script state, one exam's answers) — teaching docs are the
+   * most expensive and most toggled when switching tabs. group is computed too: mounted panes render
+   * in **their own group** (see renderGroup), else a switch in another group would draw into the wrong frame.
    */
   const residentPanes = useMemo(() => {
     const out: Array<{ group: string; tab: LearnTab; node: KnowledgeNode; source: DocSource }> = []
@@ -466,37 +453,32 @@ export default function LearnWorkspace({
     return out
   }, [openTabIds, shownIds, docs, store, recentTabs])
 
-  /** 正文字号系数：预览与源码共用同一个（Ctrl + 滚轮在预览里改，见 NodeNote） */
+  /** Body font-scale coefficient: preview and source share the same one (Ctrl + wheel changes it in preview, see NodeNote) */
   const { docScale, editorScale } = useAppearance()
 
-  // settingsEpoch：模型选择器改了全局提供商/模型后自增，把这次渲染重新跑一遍。
-  // loadAiSettings 带模块级缓存，直接调用几乎零成本；之所以要这个 epoch，
-  // 是因为它读的不是 React state，改了不会自动触发重渲染。
+  // settingsEpoch: increments after the picker changes global provider/model, re-running this render.
+  // loadAiSettings is module-cached, nearly free; the epoch exists because it doesn't read React state,
+  // so a change doesn't re-render on its own.
   const [settingsEpoch, setSettingsEpoch] = useState(0)
   void settingsEpoch
 
-  /*
-   * 顶栏中段的页签槽：聚焦格把自己的 TabBar portal 进顶栏那片空白。
-   * 槽元素由 Topbar 的 ref 回调交上来；null 时聚焦格退回页签栏自己的位置。
-   */
+  /* Tab slot in the topbar's middle: the focused group portals its TabBar into that strip. The slot
+     element comes from Topbar's ref callback; when null the group falls back to its own tab bar. */
   const [topTabsSlot, setTopTabsSlot] = useState<HTMLDivElement | null>(null)
 
-  // 现取一次设置：判断能否用 AI，并把当前提供商名字带进提示文案
+  // Read settings once now: decide whether AI is available, and carry the current provider name into the hint text
   const aiSettings = loadAiSettings()
   const hasKey = hasApiKey(aiSettings)
   const providerName = activeLabel(aiSettings)
-  /**
-   * 当前模型收不收图。图片输入的唯一开关：模型没声明 image 模态（或协议发不出去），
-   * 输入框的附件按钮就是禁用的，拖进来也只会得到一句解释（见 AgentPanel）。
-   */
+  /** Whether the current model accepts images. The only image-input switch: if the model doesn't declare image modality (or the protocol can't send it), the attachment button is disabled; dropping files only yields an explanation (see AgentPanel). */
   const vision = supportsImage(aiSettings)
 
   /**
-   * 节点文档的「就地图片」解析器工厂（见 lib/docImages）：文档里相对路径引用的图片
-   * （图片就放在数据目录里文档旁边）按**那一份文档自己的目录**解析、读字节贴成 data URL。
-   * 常驻的多片正文各是各的文档，所以这里只造「工厂」，每片正文带着自己的 node/kind/note
-   * 现取目录（nodeDocPath 走 getLatest，永远是最新的存储树）。callback 身份稳定，
-   * 各片的 resolver 只在页签文档变化时换新。
+   * Factory for the in-place image resolver of node docs (see lib/docImages): relative-path images
+   * beside the document resolve against **that document's own directory** into data URLs. Each mounted
+   * pane is its own document, so this builds only the "factory"; each pane resolves its own node/kind/note
+   * on the fly (nodeDocPath via getLatest, latest tree). Callback identity stable; per-pane resolver
+   * recreates only when the tab's document changes.
    */
   const nodeImageResolverCache = useRef(new Map<string, LocalImageResolver>())
   const nodeImageResolver = useCallback(
@@ -507,7 +489,7 @@ export default function LearnWorkspace({
         res = createNodeDocImageResolver({
           dirRel: () => {
             const p = nodeDocPath(getLatest(), nodeId, { kind, note })
-            // 教学文档是「目录/节点.md」、笔记是「目录/节点.notes/名字.md」——文档所在目录就是往前一级
+            // Teaching docs are "dir/node.md", notes are "dir/node.notes/name.md" — the document's directory is one level up
             return p ? p.replace(/\/[^/]*$/, '') : null
           },
         })
@@ -518,7 +500,7 @@ export default function LearnWorkspace({
     [getLatest],
   )
 
-  /** api.ui.screenshot：把文档区截成 PNG data URL（转存进资源库由 useAgent 统一做） */
+  /** api.ui.screenshot: capture the document area as a PNG data URL (saving it into the library is handled centrally by useAgent) */
   const captureDocForAgent = useCallback(
     async (): Promise<{ ok: true; dataUrl: string } | { ok: false; error: string }> => {
       const el = docAreaElement()
@@ -537,27 +519,28 @@ export default function LearnWorkspace({
   )
 
   /**
-   * openTab 的晚绑定把手。useAgent 的 ui 参数里有需要调 openTab 的动作（ui.superdoc），
-   * 而 openTab 的声明在这之后——React Compiler 对「声明前引用」一律按可变量处理，
-   * 会把下游一串 useCallback 的记忆化全部判废（lint 的 preserve-manual-memoization 六连警告
-   * 就是它）。所以这里放一个 ref：声明之后随时回填，调用时刻一定已经是最新的一份。
+   * Late-binding handle for openTab. useAgent's ui param has actions calling openTab (ui.superdoc),
+   * while openTab is declared later — React Compiler treats a reference-before-declaration as mutable,
+   * invalidating a chain of downstream useCallback memoizations (the lint preserve-manual-memoization
+   * warnings are this). A ref backfilled after declaration; at call time it's always the latest copy.
    */
   const openTabRef = useRef<(ref: TabRef, preferredView?: DocView) => void>(() => {})
   /**
-   * 设置页签的晚绑定把手。设置现在是文档区的一枚页签（set:settings，见 learn/tabs），
-   * 而 openTab 声明靠后——React Compiler 对「声明前引用」一律按可变量处理
-   * （见 openTabRef 的说明）。这里先给一份稳定身份，下面的回填 effect 每次渲染换成最新的一份。
+   * Late-binding handle for the settings tab. Settings is now a document-area tab (set:settings,
+   * see learn/tabs), while openTab is declared later — React Compiler treats a "reference before
+   * declaration" as a mutable value (see openTabRef's note). A stable identity is given here
+   * first; the backfill effect below swaps in the latest copy every render.
    */
   const openSettingsRef = useRef<() => void>(() => {})
   const onOpenSettings = useCallback(() => openSettingsRef.current(), [])
-  /** 兼容外部调用（makeExamDeps / useConceptActions / useWorkflowStarters）：旧「新建目标」弹窗已移除 */
+  /** Compatibility for external callers (makeExamDeps / useConceptActions / useWorkflowStarters): the old "new goal" dialog has been removed */
   const setCreating = useCallback((_v: boolean) => {}, [])
-  /** browser.* 的宿主依赖槽：真正的值在 web 块里（openWebTab / webMeta 声明靠后），effect 里回填 */
+  /** Host dependency slot for browser.*: the real values live in the web block (openWebTab / webMeta declared later), backfilled in an effect */
   const browserDepsRef = useRef<BrowserDeps | null>(null)
 
   const agent = useAgent({
     afterNodeEdit: (uuid, kind) => {
-      // 出卷后的视觉自检：带图题渲染成位图交给模型看，坏图自动重画（见 examImageCheck）
+      // Visual self-check after paper generation: image-bearing questions are rendered to bitmaps for the model to inspect; broken images are redrawn automatically (see examImageCheck)
       if (kind !== 'exam' && kind !== 'file') return
       const s0 = getLatest()
       const exam = examRecordOf(s0, uuid)
@@ -566,7 +549,7 @@ export default function LearnWorkspace({
     store,
     set,
     getLatest,
-    // 面板跟着 agent 栏的激活页签走（不再是文档区的落点）：页签解析出的目标 / 落点节点 / 会话
+    // The panel follows the agent bar's active tab (no longer the document area's landing point): the goal / landing node / conversation resolved from the tab
     goalId: agentView?.goalId ?? null,
     nodeId: agentView?.nodeId ?? null,
     conversationId: agentView?.conversationId ?? null,
@@ -577,17 +560,17 @@ export default function LearnWorkspace({
     onNotice: onToast,
     examDeps: (nodeId, wfParams) =>
       makeExamDeps({ getLatest, set, onToast, openTabRef, setCreating }, nodeId, pinnedExamOf(wfParams)),
-    // ui.* 的宿主能力：都是「界面在场才有的动作」，见 AgentUiDeps
+    // ui.* host capabilities: all are actions that exist only when the UI is present; see AgentUiDeps
     ui: {
       point: (req) => pointToDoc(req),
       scroll: (req) => {
         scrollToDoc(req)
       },
       captureDoc: captureDocForAgent,
-      // 显示着的那一片正文：常驻之后文档区里躺着好几份，选择器不该落到别的文档上
+      // The body pane currently shown: after mounting, several documents lie in the document area; the selector shouldn't land on another document
       domRoot: () => visibleDocBody(),
       toast: onToast,
-      // ui.superdoc：打开/切到某节点的超级文档页签；删掉的那份打不开（不静默开空页签）
+      // ui.superdoc: open / switch to a node's superdoc tab; a deleted copy can't be opened (no silent empty tab)
       openSuper: ({ nodeId, name }) => {
         const latest = getLatest()
         const direct = getNodeOfKind(latest, nodeId, 'file')
@@ -601,11 +584,11 @@ export default function LearnWorkspace({
         return { opened: true }
       },
     },
-    // browser.*：依赖在 web 块里（openWebTab / webMeta 声明在 useAgent 之后），WebUI 模式下不支持内置浏览器
+    // browser.*: deps live in the web block (openWebTab / webMeta declared after useAgent); the built-in browser is unsupported in WebUI mode
     browserDeps: () => (isWeb() ? undefined : (browserDepsRef.current ?? undefined)),
   })
 
-  /* ---------- 智能体模式切换与会话 CRUD（见 workspace/useAgentTabActions） ---------- */
+  /* ---------- Agent mode switch and conversation CRUD (see workspace/useAgentTabActions) ---------- */
   const {
     openAgentTab,
     activateAgentTab,
@@ -625,11 +608,10 @@ export default function LearnWorkspace({
   })
 
   /**
-   * 超级文档的 method 桥：一份**常驻**的沙箱 api + 执行持久化函数的回调。
-   *
-   * SuperDocView 里的脚本调 api.method.call(...) 时走的就是这里。常驻 api 不持有
-   * store 快照（每个闭包都现取 getLatest，见 learnSandboxOps 的说明），换节点、
-   * 改文档都不用重建；goalId 变了才重建一次（它是 path 解析与函数库的基准）。
+   * Method bridge for the superdoc: a **persistent** sandbox api + the callback executing persisted
+   * functions. SuperDocView scripts call api.method.call(...) through this. The persistent api holds no
+   * store snapshot (each closure takes getLatest on the fly, see learnSandboxOps); switching nodes or
+   * editing needs no rebuild; it rebuilds once only when goalId changes (path/function-library baseline).
    */
   const bridgeApi = useMemo(
     () =>
@@ -645,7 +627,7 @@ export default function LearnWorkspace({
   )
   const runSuperMethod = useCallback(
     async (name: string, args: unknown[]) => {
-      // 目标按「超级文档挂的那个节点」取：桥的调用者永远是眼前这份文档
+      // Goal taken by "the node the superdoc hangs on": the bridge's caller is always the document in view
       const goalId = docNode?.goalId ?? store.activeGoalId ?? ''
       const entry = findMethod(getLatest(), goalId, name)
       if (!entry) {
@@ -657,13 +639,11 @@ export default function LearnWorkspace({
   )
 
   /**
-   * 给「还没选过视图的空笔记」记下源码视图。
-   *
-   * 空笔记的默认视图是按正文**现算**的（见 emptyNote）：用户敲下第一个字，正文就不再是空的，
-   * 那一瞬间默认值会翻回「预览」——人还在打字，编辑器却被换成了预览页。
-   * 所以这里替它把选择真的写进页签（与用户自己点过源码是一回事），此后正文怎么变都不再影响视图。
-   *
-   * 兜的还有两条路：重启后读回来的老页签、以及导师刚把一份笔记清空的时候。
+   * Record the source view for an "empty note that hasn't chosen a view". An empty note's default
+   * view is computed from the body (see emptyNote): typing the first character makes the body non-empty,
+   * and the default flips back to "preview" — swapping to preview while the user still types. So the
+   * choice is written into the tab on its behalf (same as the user clicking source); later body changes
+   * no longer affect the view. Also covers old tabs read back after restart, and a tutor just clearing a note.
    */
   useEffect(() => {
     const s = getLatest()
@@ -673,14 +653,13 @@ export default function LearnWorkspace({
   }, [store, getLatest, set])
 
   /**
-   * 超级文档被删（多半是 Agent 干的）之后，指向它的页签一并关掉。
-   * 留着一个指向空处的页签，点开是一片空白，没人能想到是「文档刚被删了」；
-   * 笔记走的也是同一条路（store 归一化与删除入口各自剪），这里补上 Agent 那条路。
-   *
-   * 判据只有一条：**这个节点现在还开不出 super 页签吗**（见 learn/nodeTab 的 tabRefForNode）。
-   * 超级文档有两种形态——老的 `superdoc` 节点、新的 `file` + `data.viewer:'superdoc'` 文件卡；
-   * 只认其中一种，另一种的页签刚开出来就会被这条清理当成「文档已删」关掉，
-   * 用户看到的是「点一下，页签闪一下就没了」。
+   * After a superdoc is deleted (usually by the Agent), close the tabs pointing to it. A tab at
+   * empty space opens to a blank page, and no one would guess "the document was just deleted"; notes
+   * take the same path (store normalization and the delete entry prune), here we cover the Agent's path.
+   * Criterion: **can this node still open a super tab now** (see tabRefForNode in learn/nodeTab).
+   * Superdocs have two forms — old `superdoc` node, new `file` + `data.viewer:'superdoc'` card;
+   * recognizing only one closes the other's just-opened tab as "deleted", so the user sees a tab
+   * that flashes and disappears.
    */
   useEffect(() => {
     const doomed = deadSuperTabIds(store, store.docArea)
@@ -690,22 +669,17 @@ export default function LearnWorkspace({
   }, [store, getLatest, set])
 
   /**
-   * 把「当前节点」挪到某个节点上，会话跟着**目标**走。
-   *
-   * 会话是按目标归属的（见 graph 的 ensureConversation），所以只改 activeNodeId 是不够的：
-   * 对话栏读的是 activeConversationId，跨目标换节点时不一起挪，页签与眼前的文档都换了，
-   * Agent 说的却还是上一个目标的事——而且那段会话根本不属于当前目标。
-   * 目标没变就不动会话：同一个目标里可以并行几段对话，用户挑好了哪一段，
-   * 换个节点不该替他换掉。
-   *
-   * 页签栏点一下（activateTab）、关页签的落点（closeTab）、从侧栏/大纲跳节点（openTab）
-   * 三条路都走这里，别再各写一份——这份判断漏一处，用户看到的就是「界面换了、对话没换」。
-   *
-   * agent 栏的页签也在这里汇合：看向某个目标下的文档，它的导师页签就自动开好并置前
-   * （需求原文：「只要打开了某个目标下的文件，那么就自动打开其对应的 agent」）。
-   * 页签里展示的会话跟着文档区走——在哪个会话的上下文里读，回来就还在哪个会话说。
+   * Move the "current node" to some node; the conversation follows the **goal**. Conversations are
+   * owned by goal (see ensureConversation in graph), so changing activeNodeId alone isn't enough: the
+   * chat bar reads activeConversationId; not moving it across goals leaves the Agent talking about the
+   * previous goal's matter. Don't touch the conversation when the goal hasn't changed: several can
+   * run in parallel, and once the user picked one, switching nodes shouldn't swap it. Three paths go
+   * through here — tab bar (activateTab), close-tab landing (closeTab), sidebar/outline jump (openTab);
+   * don't write a copy each. The agent bar tabs converge here too: opening a goal's doc opens its tutor
+   * tab to the front (requirement: opening a goal's file opens its agent automatically). The tab's shown
+   * conversation follows the document area — whichever context you read in, you speak in that same one.
    */
-  /* ---------- 打开与跳转（openTab/retarget/目标页签组/内置浏览器网页签）：见 workspace/useTabOpening ---------- */
+  /* ---------- Open and jump (openTab/retarget/goal tab group/built-in browser web tab): see workspace/useTabOpening ---------- */
   const {
     retargetNode, retargetGoal,
     openTab,
@@ -727,18 +701,18 @@ export default function LearnWorkspace({
     onOpenTopology: openStructOverlayForGoal,
   })
   /**
-   * 用量统计页签的入口（顶栏用户菜单）。只在 Topbar 一处用到（声明在 openTab 之后），
-   * 不需要晚绑定把手——直接依赖 openTab 即可。
+   * Entry to the usage-stats tab (topbar user menu). Used in only one place (Topbar), declared
+   * after openTab; no late-binding handle needed — depend on openTab directly.
    */
   const onOpenUsage = useCallback(() => openTab({ kind: 'usage' }), [openTab])
 
-  /** 日程安排页签的入口（顶栏日程 tip 的「手动安排日程」与提醒弹层）。与用量页同样全局一枚 */
+  /** Entry to the schedule tab (the topbar schedule tip's "manually schedule" and the reminder popover). One global copy, same as the usage tab */
   const onOpenSchedule = useCallback(() => openTab({ kind: 'schedule' }), [openTab])
 
   /**
-   * api.ui.point：打开/切到某个节点的文档页签并定位。
-   * path 已由工具层解析成节点 + 文档（还给了要在渲染结果里找的文字）；
-   * 这一层只负责「开页签 + 找文字」——定位的滚动与选区在 lib/docDom。
+   * api.ui.point: open / switch to a node's document tab and locate it. The tool layer already resolved
+   * path into node + document (and the text to find); this layer only "opens the tab + finds text" —
+   * locating scroll and selection are in lib/docDom.
    */
   const pointToDoc = useCallback(
     async (req: UiPointRequest): Promise<{ located: boolean }> => {
@@ -746,7 +720,7 @@ export default function LearnWorkspace({
       if (!node) return { located: false }
       let ref: TabRef
       if (req.kind === 'note') {
-        // 一份笔记都没有时退回教学文档：point 是「给用户看」的动作，不该顺手建文件
+        // Fall back to the teaching doc when there are no notes at all: point is a "show the user" action, it shouldn't create a file along the way
         const name = req.note ?? notesOf(node)[0]?.name
         const note = name ? getNoteNodesOfDoc(getLatest(), node.id).find((n) => n.title === name) : undefined
         ref = note ? { kind: 'note', nodeId: note.id } : { kind: 'teach', nodeId: node.id }
@@ -755,16 +729,16 @@ export default function LearnWorkspace({
       }
       openTab(ref)
       if (!req.needle) return { located: false }
-      // locateNeedle 自带短暂重试：页签切换到渲染完成有一拍，追上再下结论
+      // locateNeedle has its own short retry: there's a beat between tab switch and render completing; catch up before concluding
       return { located: await locateNeedle(req.needle, req.fallbackRatio) }
     },
     [getLatest, openTab],
   )
 
-  /** 从侧栏 / 面包屑 / 节点链接跳到一个节点：一律落在它的教学文档上 */
+  /** Jump to a node from the sidebar / breadcrumb / node link: always lands on its teaching doc */
   const switchNode = useCallback((nodeId: string) => openTab({ kind: 'teach', nodeId }), [openTab])
 
-  /* ---------- 收藏（页签右键菜单 / 地址栏星标 / 侧栏收藏区）：见 workspace/useFavorites ---------- */
+  /* ---------- Favorites (tab context menu / address bar star / sidebar favorites area): see workspace/useFavorites ---------- */
   const {
     isTabFavorite,
     isUrlFavorite,
@@ -775,14 +749,15 @@ export default function LearnWorkspace({
   } = useFavorites({ store, getLatest, set, webMeta, examTabTitle, openTab })
 
   /*
-   * 保存 / 关页签 / 冲突流整体在 useDocSaveFlow（workspace）：
-   * 暂存入口、Ctrl+S、关页签、两个确认框、本地文件监听是同一条链上的环节，拆开反而难读。
+   * Save / close-tab / conflict flow lives as a whole in useDocSaveFlow (workspace): draft entry,
+   * Ctrl+S, close tab, the two confirms, and the local file watcher are one chain; splitting apart is
+   * harder to read.
    */
   const {
     editDocSource,
     stageLocalDraft,
     stageNewFileDraft,
-    saveDocNow,
+    saveDocNow, saveTabDraft,
     closeTab,
     localTicks,
     syncLocalFile,
@@ -810,8 +785,7 @@ export default function LearnWorkspace({
     onToast,
   })
   usePluginWorkspaceHost({ tabs, activeTab, docNode, docSource, docTitle, unsavedIds, drafts: store.drafts, editDocSource })
-  // browser.* 的宿主依赖：closeTab（useDocSaveFlow）到这条线才就位，所以回填放在这里——
-  // 每次渲染换成最新的一份（webMeta 活信息在里面）
+  // browser.* host deps: closeTab (useDocSaveFlow) is in place only by this line, so backfill here; swap in the latest copy each render (webMeta live metadata is inside it).
   useEffect(() => {
     webMetaRef.current = webMeta
     browserDepsRef.current = {
@@ -832,10 +806,9 @@ export default function LearnWorkspace({
   })
 
   /**
-   * 页签被拖动之后的新顺序（见 TabBar 的拖动排序）——**只对这一格**。
-   *
-   * 只动顺序，不动激活态：拖动是「把这一项挪个位置」，不是「切到这一项」。
-   * 顺序会跟着 state.json 一起落盘，下次打开应用还是这个排法。
+   * New order after tabs are dragged (see TabBar drag sort) — **this group only**. Order changes,
+   * active state doesn't: dragging is "move the item", not "switch to it". Order persists with
+   * state.json, so the app reopens in this arrangement.
    */
   const reorderTabList = useCallback(
     (group: string, ids: string[]) => {
@@ -845,7 +818,9 @@ export default function LearnWorkspace({
     [getLatest, set],
   )
 
-  /** 固定/取消固定某一格里的页签，重排确保固定页签在最前面 */
+  /**
+   * Pin / unpin a tab in a group, and reorder so pinned tabs stay at the front
+   */
   const toggleTabPin = useCallback(
     (group: string, tab: LearnTab) => {
       if (isAlwaysPinnedRef(tab.ref)) return
@@ -862,7 +837,8 @@ export default function LearnWorkspace({
   )
 
   /*
-   * 导出流整体在 useExportFlow（workspace/）：弹窗开关、元信息、三个入口与三条格式路。
+   * The export flow lives as a whole in useExportFlow (workspace/): dialog toggle, metadata, the
+   * three entries and the three format paths.
    */
   const {
     exportOpen,
@@ -886,10 +862,9 @@ export default function LearnWorkspace({
   })
 
   /**
-   * 切某一份文档的视图（源码 / 预览）：只改**那一个页签**自己的选择。
-   *
-   * 收 tabId 而不是「当前页签」：视图开关现在住在文档区右上角的悬浮组里，而那一组是
-   * **按格**渲染的——点在右边那一格的开关上，改的该是右边那一格显示的文档（见 DocFloat）。
+   * Switch some document's view (source / preview): only changes **that tab's own** choice. Takes a
+   * tabId rather than "current tab": the toggle lives in the top-right floating group, rendered
+   * **per group** — clicking it in the right group changes that group's document (see DocFloat).
    */
   const setTabView = useCallback(
     (tabId: string | null, view: DocView) => {
@@ -901,11 +876,10 @@ export default function LearnWorkspace({
   )
 
   /**
-   * 记下「这份文档读到哪儿了」（键 = 页签 id，见 lib/docScroll）。
-   *
-   * 走 patchQuiet：滚动一秒能触发好几次上报，而它**不参与渲染**——
-   * 用 set 的话每报一次就把整棵学习区（正文 + 对话栏）重渲染一遍，跟手感当场没了。
-   * 与阅读增量同一条纪律（见下面 onReading 的说明）。
+   * Record "how far this document was read" (key = tab id, see lib/docScroll). Goes through patchQuiet:
+   * scrolling fires several reports a second and it **doesn't participate in rendering** — a set would
+   * re-render the whole learning area each time, killing the feel. Same discipline as the reading
+   * increment (see onReading below).
    */
   const rememberScroll = useCallback(
     (tabId: string, top: number) => {
@@ -914,15 +888,10 @@ export default function LearnWorkspace({
     [patchQuiet],
   )
 
-  /*
-   * 资源管理器的撤回（Ctrl+Z）：删除类动作先捕获再动手，栈与键盘监听都在 useExplorerUndo。
-   */
+  /* Explorer undo (Ctrl+Z): delete-type actions are captured before they act; stack and key listener are in useExplorerUndo. */
   const { pushUndo } = useExplorerUndo({ getLatest, set, onToast })
 
-  /*
-   * 笔记与本地文件的动作整体在 useLibraryActions（workspace/）：
-   * 新建 / 改名 / 删除 / 定位，本地文件的收编 / 打开 / 挑选 / 拖拽。
-   */
+  /* Notes and local-file actions live in useLibraryActions (workspace/): create/rename/delete/locate, and local-file adoption/open/pick/drag-drop. */
   const {
     createNodeNote,
     renameNodeNote,
@@ -932,32 +901,31 @@ export default function LearnWorkspace({
     openLocalFile, removeRecent,
   } = useLibraryActions({ getLatest, set, flush, onToast, openTab, pushUndo })
 
-  /* ---------- .unr 目标分享包（导出 / 导入 / 全屏拖拽遮罩）：见 workspace/useUnrTransfer ---------- */
+  /* ---------- .unr goal share package (export / import / fullscreen drag overlay): see workspace/useUnrTransfer ---------- */
   const { handleExportGoal, isDraggingFile } = useUnrTransfer({ getLatest, set, flush, openTab, onToast })
 
-  /* unyra 节点 / 超级文档 / 相对文件的链接跳转注册在 useLinkHandlers。 */
+  /* Link jump registration for unyra nodes / superdocs / relative files lives in useLinkHandlers. */
   useLinkHandlers({ getLatest, openTab, onToast })
 
-  /* ---------- 选中节点 / 对话 ---------- */
+  /* ---------- Selected node / conversation ---------- */
 
   const selectNode = switchNode
 
-  /* ---------- 空白页签上的两栏（收藏 / 最近打开） ---------- */
+  /* ---------- Two columns on an empty tab (favorites / recent) ---------- */
 
-  /**
-   * 「最近打开」那一栏的数据（原侧栏的「最近打开」区，现挪到空白页签上，见 EmptyDoc）。
-   */
+  /** Data for the "recent" column (the sidebar's old recent area, now on the empty tab, see EmptyDoc). */
   const blankRecents = useMemo(() => recentOpens(store), [store])
 
-  /** 点最近打开的一行：节点接着看（教学文档）、本地文件直接打开——与侧栏那个区同一条路 */
+  /** Clicking a recent row: follow the node (teaching doc) or open the local file directly — same path as that sidebar area */
   const openRecent = useCallback(
     (item: RecentOpen) => (item.kind === 'node' ? selectNode(item.id) : openLocalFile(item.id)),
     [selectNode, openLocalFile],
   )
 
   /**
-   * 全局推理等级：斜杠 /effort 与 ModelPicker 是同一个设置（AiSettings.global.effort）的两个入口。
-   * 写完 bump 一次 settingsEpoch——它读的不是 React state，不 bump 界面不会知道该重新读。
+   * Global reasoning effort: slash /effort and ModelPicker are two entries to the same setting
+   * (AiSettings.global.effort). After writing, bump settingsEpoch once — it doesn't read React state,
+   * so without a bump the UI wouldn't re-read.
    */
   const effort = globalEffort()
   const setGlobalEffort = (next: ReasoningEffort) => {
@@ -967,7 +935,7 @@ export default function LearnWorkspace({
     onToast(t('推理等级已设为「{0}」', REASONING_LABEL[next]))
   }
 
-  /* ---------- 新建学习目标 ---------- */
+  /* ---------- New learning goal ---------- */
 
   const createGoal = useCallback(
     (name?: string) => {
@@ -980,10 +948,11 @@ export default function LearnWorkspace({
   )
 
   /**
-   * 首次载入时一个目标都没有 → 自动建一个。
+   * No goal on first load → create one automatically.
    *
-   * 只做启动这一次：用户在资源管理器里主动删掉最后一个目标时不能立刻又冒出一个
-   * 新目标（那会让删除看起来失败，也会和 Ctrl+Z 撤销打架）；空态界面仍保留手动入口。
+   * Only this once at startup: when the user deliberately deletes the last goal in the explorer, a
+   * new goal must not pop up right away (that would make the deletion look failed, and fight with
+   * the Ctrl+Z undo); the empty state keeps the manual entry.
    */
   const goalBootstrapRef = useRef(false)
   useEffect(() => {
@@ -992,15 +961,17 @@ export default function LearnWorkspace({
     if (getLatest().goals.length === 0) createGoal()
   }, [createGoal, getLatest])
 
-  /** 新建目标：不再弹标题输入框，直接创建默认名目标 */
+  /** New goal: no longer pops a title input box; create a default-named goal directly
+   */
   const startCreatingGoal = () => {
     createGoal()
     setSidebarOpen(false)
   }
 
   /*
-   * 选区上的动作（学习 / 了解 / 注解 / 标记）整体在 useConceptActions（workspace/），
-   * AI 大纲「点击学习」链接的注册也随它（与 openConcept 同生共死）。
+   * Actions on the selection (study / understand / annotate / mark) live as a whole in
+   * useConceptActions (workspace/); registration of the AI outline's "click to study" link goes
+   * with it too (lives and dies with openConcept).
    */
   const {
     openConcept,
@@ -1016,24 +987,27 @@ export default function LearnWorkspace({
     agent,
     hasKey,
     providerName,
-    // 概念点击的落点：弹节点宇宙并对准那张卡（见 useConceptActions 的 openConcept）
+    // Landing point for concept clicks: pop the node universe and aim at that card (see openConcept in useConceptActions)
     docSource, setCreating, openOverlay: openStructOverlayForGoal,
   })
 
   /**
-   * 考试窗口那一侧的接线：开考、作答、单题耗时、切屏、交卷、放弃全部从那边发过来，
-   * 在这里落盘（考试窗口一笔都不写，见 learn/useExamBridge 的说明）。
+   * Wiring on the exam-window side: start, answers, per-question time, screen switch, submit,
+   * abandon all come over from there and are persisted here (the exam window writes nothing itself,
+   * see learn/useExamBridge's note).
    *
-   * live 非空 = 有一场正在考：主窗口盖一层黑遮罩（见下面 ExamShield），
-   * 免得一边答题一边翻文档。
+   * live non-null = an exam in progress: the main window gets a black overlay (see ExamShield
+   * below), so the user can't flip through documents while answering.
    */
   const exam = useExamBridge({
     getLatest,
     set,
     /**
-     * 交卷已经落盘了（客观题也判完了），这里只负责把判分 + 讲解那套工作流推起来。
-     * 没配 Key 时**不吞掉这次交卷**：卷子照样收下、成绩照旧是系统的客观分，
-     * 只是判分与讲解要等用户把 Key 填上——那时再点一次「阅卷」即可（列表里有入口）。
+     * Submission has already been persisted (objective questions graded too); here we only kick
+     * off the grading + explanation workflow. Without a configured Key, **this submission is not
+     * swallowed**: the paper is still accepted, the score stays the system's objective score; only
+     * grading and explanation wait until the user fills in the Key — then click "grade" once more
+     * (the entry is in the list).
      */
     onSubmitted: (examId: string, attemptId: string) => {
       if (!hasKey) {
@@ -1051,9 +1025,10 @@ export default function LearnWorkspace({
   })
 
   /*
-   * 智能体团队（Tab 页版 AgentPanel）宿主协调：
-   * 只管理页签的打开 / 聚焦 / Ctrl+Q 往返；agent 被激活或工作流启动时**不自动跳页**，
-   * 用户停在哪里就是哪里。新 ask 表单仍会主动对齐并露出页签（见 useAgentTeamHost）。
+   * Agent team (tabbed AgentPanel) host coordination:
+   * manages only tab open / focus / Ctrl+Q round-trip; when an agent is activated or a workflow
+   * starts it **doesn't auto-switch tabs** — wherever the user stopped, it stays. The new ask
+   * form still aligns proactively and reveals its tab (see useAgentTeamHost).
    */
   const { toggleAgentTeam, expandAgentTeam } = useAgentTeamHost({
     getLatest,
@@ -1065,16 +1040,18 @@ export default function LearnWorkspace({
 
 
   /*
-   * 日程：写操作（页面与顶栏共用一套）与到点提醒（顶栏那一条呼吸 + 弹层）。
+   * Schedule: write operations (one set shared by the page and topbar) and due reminders (the
+   * topbar's breathing strip + popover).
    *
-   * 提醒引擎有自己的 1 秒节拍，但**只在「该响的那条换了」时 setState**——顶栏因此不会
-   * 每秒重渲染；这条边界写在 useScheduleFlow 的文件头，改动时别把 tick 挪进渲染。
+   * The reminder engine has its own 1-second beat, but **calls setState only when "the one that
+   * should ring changed"** — so the topbar doesn't re-render every second; this boundary is written
+   * in useScheduleFlow's file header; when changing it, don't move the tick into rendering.
    */
   const scheduleActions = useScheduleFlow({ getLatest, set })
   const { ringing: scheduleRinging, complete: completeScheduleItem, snooze: snoozeScheduleItem } =
     useScheduleReminder({ getLatest, set })
 
-  /* 日程到点提醒：顶栏呼吸 + 弹层。 */
+  /* Schedule due reminder: topbar breathing strip + popover. */
   const {
     newExam, requestGrading, startSuperLab, startOutline,
     startGenerateClassroom,
@@ -1096,23 +1073,27 @@ export default function LearnWorkspace({
   })
 
   /**
-   * 这条消息该不该排进等待队列（而不是直接发出去）：导师正在跑、或队列里已经排着人。
+   * Whether this message should go into the waiting queue (rather than being sent directly): a
+   * tutor is running, or someone is already queued.
    *
-   * 判据只有 learn/agentQueue 的 shouldEnqueue 一处——「先来后到」是队列语义的全部，
-   * 写死在这两个调用点上迟早分叉。附件与正文都原样交给队列，它持有到真正发出去那一刻。
+   * The criterion lives in exactly one place: shouldEnqueue in learn/agentQueue — "first come,
+   * first served" is the whole queue semantics; hardcoding it at these two call sites would fork
+   * sooner or later. Attachments and body are handed to the queue as-is; it holds them until the
+   * moment they're actually sent.
    */
   const shouldWaitInLine = (convId: string) =>
     shouldEnqueue(queueOf(agent.queues, convId).length, !!agent.runningByConversation[convId])
 
-  /** 等着判分 / 讲解的那一次：按钮上标出来，也决定「新增」还能不能点 */
+  /** The attempt waiting for grading / explanation: flagged on the button, and also decides whether "new" is still clickable */
   const pendingWork = useMemo(
     () => (activeNodeId ? examNeedingWork(store, activeNodeId) : null),
     [store, activeNodeId],
   )
   /**
-   * 「哪位导师在跑」按会话查表（agent 栏页签化之后不止一位）：判分 / 讲解的隐藏指令
-   * 由 runHidden 按节点归属落进**节点目标**的会话——判卷忙态也按同一条口径查，
-   * 不能再看「眼前激活的导师页签在不在跑」。
+   * "Which tutor is running" is looked up by conversation (there is more than one after the agent
+   * bar became tabbed): the hidden grading / explanation instruction is dropped by runHidden into
+   * the **node's goal** conversation per node ownership; the grading busy state is looked up by
+   * the same rule — it can no longer check "is the active tutor tab in view running".
    */
   const grading = useMemo(() => {
     if (!pendingWork) return false
@@ -1122,10 +1103,13 @@ export default function LearnWorkspace({
   }, [pendingWork, store, agent.runningByConversation])
 
   /**
-   * 当前文档为什么还是空的——文档区据此显示等待动画，而不是留一片白让用户怀疑卡了。
+   * Why the current document is still empty — the document area shows a waiting animation on this
+   * basis, rather than leaving a blank that makes the user suspect it froze.
    *
-   * 判据只有一条：Agent 正在跑（讲这份文档的会话），而且这一轮是系统代发的隐藏指令
-   * （节点刚建好）。少了后半句，用户在空文档的节点里自己提个问，也会被说成「正在撰写教学文档」。
+   * One criterion: the Agent is running (the conversation about this document), and this round is
+   * a system-issued hidden instruction (the node was just created). Without the second half, when
+   * the user asks their own question in an empty node's document, it would also be called "writing
+   * the teaching document".
    */
   const docPending = useMemo(() => {
     if (!docSource || docSource.content.trim()) return false
@@ -1135,13 +1119,12 @@ export default function LearnWorkspace({
     return msgs[msgs.length - 1]?.hidden === true
   }, [docSource, docNode, store, agent.runningByConversation])
 
-  /* ---------- 其余操作 ---------- */
-
-  /** 打开某一次考试的只读副本页签（试卷 + 作答 + 判分 + 错题讲解） */
-  const openExamCopy = (_nodeId: string, examId: string, attemptId: string) => {
-    openTab({ kind: 'exam', nodeId: examId, attemptId })
+  /* ---------- Other operations ---------- */
+  /** Open the answer record (answers are an independent HTML file under the paper, see workspace/openAttemptRecord) */
+  const openExamCopy = (_nodeId: string, _examId: string, attemptId: string) => {
+    openAttemptRecordInTab({ store: getLatest(), attemptId, openTab, onToast })
   }
-  /* ---------- chip 引用与就地打开（拖放落点/引用点击/空白页就地按钮）：见 workspace/useChipOpening ---------- */
+  /* ---------- Chip references and in-place opening (drag-drop landing / reference click / in-place button on empty tab): see workspace/useChipOpening ---------- */
   const {
     tabDocPayload,
     openChip,
@@ -1151,7 +1134,7 @@ export default function LearnWorkspace({
     openNewFileInPlace,
     pickLocalInPlace,
   } = useChipOpening({ getLatest, set, onToast, openTab, activateTab, openWebTab, selectNode: switchNode, exam, retargetNode, setOutlineFocus, onNewGoal: startCreatingGoal, webMetaRef, examTabTitle })
-  /* ---------- 宿主接线（chip/插件/赞助/视频块/引用块/plot/静态资源/网页链接/effort 提醒）：见 workspace/useHostWiring ---------- */
+  /* ---------- Host wiring (chip/plugin/sponsor/video block/quote block/plot/static assets/web link/effort reminder): see workspace/useHostWiring ---------- */
   useHostWiring({
     onToast,
     activeGoalId,
@@ -1167,14 +1150,14 @@ export default function LearnWorkspace({
   })
 
   /**
-   * 右键菜单的「在资源管理器中打开」：定位到这个节点的正文 .md。
+   * Context menu "open in explorer": locate this node's body .md.
    *
-   * 先 flush 再定位：改动是 500ms 防抖落盘的，刚写完就打开的话，
-   * 文件管理器里看到的是上一版内容，甚至文件还不存在。
+   * Flush before locating: changes are persisted on a 500ms debounce; opening right after writing
+   * would show the previous version in the file manager, or the file might not exist yet.
    */
   const revealNodeFile = async (nodeId: string) => {
     const s = getLatest()
-    // 定位「这个节点此刻打开的那一份」：节点上的教学文档、或当前页签里的那份笔记
+    // Locate "the copy this node has open right now": the teaching doc on the node, or the note in the current tab
     const target =
       docSource && docNode?.id === nodeId
         ? { kind: docSource.kind, note: docSource.note }
@@ -1188,10 +1171,10 @@ export default function LearnWorkspace({
     if (!(await revealPath(rel))) onToast(t('未能在资源管理器中定位该文件'))
   }
 
-  /* ---------- 工作区文件（定位 / 打开 / 新建改名 / 项目）：见 workspace/useWsActions ---------- */
+  /* ---------- Workspace files (locate / open / create-rename / project): see workspace/useWsActions ---------- */
   const { openWsFile, newProject, goalSubtreeSize } = useWsActions({ getLatest, flush, openTab, onToast })
 
-  /* ---------- 删除确认流（删目标/节点、删试卷两档、删笔记、删超级文档）：见 workspace/useDeleteFlows ---------- */
+  /* ---------- Delete confirm flow (delete goal/node, delete paper two tiers, delete note, delete superdoc): see workspace/useDeleteFlows ---------- */
   const {
     pendingDelete,
     setPendingDelete,
@@ -1208,7 +1191,7 @@ export default function LearnWorkspace({
     commitRemoveNode,
   } = useDeleteFlows({ getLatest, set, onToast, pushUndo, goalSubtreeSize, fixAgentTabsAfter })
 
-  /* ---------- 结构画布通道：见 workspace/useCanvasChannel ---------- */
+  /* ---------- Structural canvas channel: see workspace/useCanvasChannel ---------- */
   const { requestGenerateDoc, updateStructure, canvasChannel } = useCanvasChannel({
     store,
     getLatest,
@@ -1228,22 +1211,23 @@ export default function LearnWorkspace({
     pushUndo,
   })
 
-  /* ---------- 试卷 / 课堂文件：卡面摘要以 .exam.xml / .lesson.xml 为事实源，后台回填缓存 ---------- */
+  /* ---------- Paper / lesson files: card summaries take .exam.xml / .lesson.xml as the source of truth, backfilled into cache in the background ---------- */
   useFileContentHydration({ store, set })
 
   const handleOutlineFocusHandled = useCallback(() => setOutlineFocus(null), [])
   const { makeWebNode, makeFileNode, ensureWebNode, patchFileNode } = useTabNodeActions({
-    getLatest, set, onToast, openOverlay: openStructOverlayForGoal, openTab, closeTab,
+    getLatest, set, onToast, openOverlay: openStructOverlayForGoal, openTab, closeTab, saveTabDraft,
   })
 
-  /** 删除目标/节点：含全部下级知识点、对话与试卷，先确认再删；Ctrl+Z 可撤回 */
+  /** Delete goal/node: includes all descendant knowledge points, conversations, and papers; confirm before deleting; undoable with Ctrl+Z */
 
   const noteActionsCache = useRef(new Map<string, ComponentProps<typeof DocPane>['note']>())
   const getNoteActions = useCallback(
     (tabId: string, node: KnowledgeNode, source: DocSource): ComponentProps<typeof DocPane>['note'] => {
       /*
-       * 缓存键带上页签 id：暂存区是**按页签**记的（同一份文档在两格各开一份，
-       * 改的是各格自己那一份），所以「改正文」这条回调必须认页签，不能只认文档。
+       * The cache key carries the tab id: the draft area is recorded **per tab** (the same document
+       * opened once in each group changes that group's own copy), so this "edit body" callback must
+       * recognize the tab, not just the document.
        */
       const key = `${tabId}:${node.id}:${source.kind}:${source.note ?? ''}`
       let actions = noteActionsCache.current.get(key)
@@ -1254,11 +1238,12 @@ export default function LearnWorkspace({
           onSaveAnnotation: (term, body, style, occurrence, anchor, existingId) => saveAnnotation(node.id, term, body, style, occurrence, anchor, existingId),
           onDeleteAnnotation: (id) => deleteAnnotation(node.id, id),
           onWarn: onToast,
-          // 正文右键菜单的「粘贴」：改动进暂存区，与在源码视图里改是同一套（见 learn/drafts）
+          // Body context menu "paste": the change goes into the draft area, same scheme as editing in source view (see learn/drafts)
           onEditContent: (next) => editDocSource(tabId, next),
           /*
-           * 正文右键菜单的「定位源码」：先放下「选中哪一段」，再把这个页签切到源码视图。
-           * 顺序不能反——切完视图预览就卸载了，选区也随之消失（见 lib/docReveal）。
+           * Body context menu "locate source": first lay down "which segment is selected", then
+           * switch this tab to source view. The order can't be reversed — after the view switches
+           * the preview unmounts and the selection disappears with it (see lib/docReveal).
            */
           onRevealSource: (loc) => {
             requestSourceReveal(nodeRevealKey(node.id, source.kind, source.note), loc.start, loc.end)
@@ -1289,26 +1274,25 @@ export default function LearnWorkspace({
     openWebTab,
   })
 
-  // 全局 Vim 冒号命令调度（支持非编辑页面执行 :tabo, :q, :tabnew, :agent, :edit, :browser, :fullscreen, :open 以及划词专属 :mark, :comment, :know, :study, :ask 等）
+  // Global Vim colon-command dispatcher (supports running :tabo, :q, :tabnew, :agent, :edit, :browser, :fullscreen, :open on non-edit pages, plus selection-specific :mark, :comment, :know, :study, :ask, etc.)
   useVimGlobalTabOps({
     getLatest, set, closeTab, openBlankTab, toggleSide: toggleAgentTeam, expandSide: expandAgentTeam,
     openWebTab, setTabView, openTab,
     openExam: exam.openExam, openExamCopy, newExam, openWsFile, openLocalFile,
     activateTab, onToast,
-    onUnderstand: (nodeId, term, occurrence, snippet, anchor) =>
-      understandConcept(nodeId, term, occurrence, snippet, undefined, anchor),
     onLearnConcept: (term, nodeId) => void openConcept(nodeId, term),
     onSaveAnnotation: saveAnnotation,
     onDeleteAnnotation: deleteAnnotation,
     onAsk: (nodeId, payload) => askAboutSelection(nodeId, payload),
   })
 
-  // 鼠标侧键前进 / 后退（Back / Forward 按钮）切换当前显示的页签
+  // Mouse side buttons back / forward (Back / Forward buttons) switch the currently shown tab
   useMouseNavTabs({ getLatest, activateTab, activeTabId: activeTab?.id ?? null })
 
   /**
-   * 文档区只剩一格：分屏已下线，不再按 layout 树画分割线与多格。
-   * 所有页签由读盘合并到同一组，正文渲染这一格即可。
+   * The document area has one group only: split screen is retired; split lines and multiple groups
+   * are no longer drawn from the layout tree. All tabs are merged into the same group at load; the
+   * body renders this single group.
    */
 
   const agentSlotDeps: AgentSlotDeps = {
@@ -1342,9 +1326,10 @@ export default function LearnWorkspace({
   }
 
   /**
-   * 布局树 → DOM。
+   * Layout tree → DOM.
    *
-   * 分屏已下线：只认聚焦格，旧存档里的 split 已在读盘时合并成单组。
+   * Split screen is retired: only the focused group is recognized; splits in old saves are merged
+   * into a single group at load.
    */
 
   const explorerDocs = useMemo<NodeDocActions>(
@@ -1357,7 +1342,7 @@ export default function LearnWorkspace({
       onNewNote: (nodeId) => createNodeNote(nodeId),
       onNewProject: (nodeId) => newProject(nodeId),
       onNewExam: (nodeId) => newExam(nodeId),
-      // 壳名必须带到：画布空壳卡上的「生成」说的是「就写这一份」，丢了它导师会另建一份（两份超级文档的元凶）
+      // The shell name must be carried through: "generate" on the canvas empty-shell card means "write this copy"; dropping it makes the tutor create another one (the root cause of duplicate superdocs)
       onNewSuperDoc: (nodeId, shellName) => startSuperLab(nodeId, shellName),
       onOpenNote: (nodeId, name) => { const note = getNoteNodesOfDoc(store, nodeId).find((n) => n.title === name); if (note) openTab({ kind: 'note', nodeId: note.id }) },
       onRenameNote: (nodeId, from, to) => renameNodeNote(nodeId, from, to),
@@ -1378,13 +1363,13 @@ export default function LearnWorkspace({
 
   const explorerExams = useMemo<ExamActions>(
     () => ({
-      onStart: (nodeId, examId) => {
+      onStart: (_nodeId, examId) => {
         if (exam.live && exam.live.examId !== examId) {
           onToast(t('有一场考试正在进行，先把它考完或放弃'))
           exam.reveal()
           return
         }
-        selectNode(nodeId)
+        /* Starting the exam opens only the exam window: don't also selectNode — that would bring the paper's parent document tab to the front */
         exam.openExam(examId)
       },
       onGrade: (nodeId, examId) => requestGrading(nodeId, examId),
@@ -1396,7 +1381,7 @@ export default function LearnWorkspace({
       liveExamId: exam.live?.examId ?? null,
       grading,
     }),
-    [exam.openExam, exam.reveal, exam.live, selectNode, onToast, requestGrading, grading, openExamCopy],
+    [exam.openExam, exam.reveal, exam.live, onToast, requestGrading, grading, openExamCopy],
   )
 
   const groupSharedCtx = {
@@ -1406,7 +1391,7 @@ export default function LearnWorkspace({
       tabOwners, shownTabIds, residentPanes, activeGoalId, activeTab,
       docView, docSource, docPending, unsavedIds, tabTrails, webMeta, patchWebMeta,
       outlineFocus, handleOutlineFocusHandled, findMode, findTick, setFindMode, docSaving, docSaveError, localSaved, localTicks,
-      editDocSource, stageLocalDraft, stageNewFileDraft, saveDocNow, closeTab, syncLocalFile,
+      editDocSource, stageLocalDraft, stageNewFileDraft, saveDocNow, saveTabDraft, closeTab, syncLocalFile,
       setTabView, rememberScroll, docScale, editorScale, activateTab, reorderTabList,
       toggleTabPin, tabDocPayload, openChipInGroup, makeWebNode, makeFileNode, ensureWebNode, patchFileNode,
       openNewFileInPlace, pickLocalInPlace, openWebInPlace, openNewGoalInPlace,
@@ -1424,8 +1409,9 @@ export default function LearnWorkspace({
     <div className="print-flat flex h-full overflow-hidden">
       <div className="print-flat flex min-w-0 flex-1 flex-col">
         {/*
-          顶栏固定 56px，不再有收起态。z-30 让顶栏成为层叠上下文：里面的下拉菜单与弹窗
-          才能压在正文与侧栏分割按钮之上（见 Topbar 顶上那段 z-index 的说明）。
+          The topbar is fixed at 56px, with no collapsed state. z-30 makes the topbar a stacking
+          context: so the dropdown menus and popups inside it can sit above the body and sidebar
+          split buttons (see the z-index note at the top of Topbar).
         */}
         <div className="no-print relative z-30 h-10 shrink-0">
           <Topbar
@@ -1439,7 +1425,7 @@ export default function LearnWorkspace({
             onOpenLan={onOpenLan}
             onOpenPluginPage={(pluginId, pageId) => openTab({ kind: 'pluginPage', pluginId, pageId })}
             onToast={onToast}
-            /* 工具箱：整合截图、日程与计算器入口 */
+            /* Toolbox: consolidates screenshot, schedule, and calculator entries */
             tools={
               <ToolsDock
                 store={store}
@@ -1461,16 +1447,18 @@ export default function LearnWorkspace({
           />
         </div>
 
-        {/* 主工作区：分屏已下线，单格页签区 */}
+        {/* Main workspace: split screen retired, single-group tab area */}
         <GroupBodyHost ctx={{ groupId: docs.focus, ...groupSharedCtx }} />
       </div>
 
       {/*
-        考试期间的黑遮罩：有一场正在考就盖住整个主窗口。
+        Black overlay during an exam: covers the whole main window while an exam is in progress.
 
-        考试窗口是全屏的，但 Alt+Tab 回来仍然看得见文档——那正是「一边答题一边翻文档」的口子。
-        只要那一场还开着，主窗口就什么也不给看（遮罩之上只有一颗「回到考试窗口」，
-        免得用户切回来之后找不着北）。遮罩下面的东西一律不可点：它盖住了整窗。
+        The exam window is fullscreen, but Alt+Tab back still shows the document — that is exactly
+        the "flipping through documents while answering" loophole. As long as that exam is open, the
+        main window shows nothing (above the overlay there's only a "return to exam window" button,
+        so the user doesn't get lost after switching back). Everything under the overlay is
+        unclickable: it covers the whole window.
       */}
       {exam.live && (
         <div className="no-print fixed inset-0 z-[90] flex flex-col items-center justify-center gap-3 bg-black">
@@ -1489,8 +1477,9 @@ export default function LearnWorkspace({
       )}
 
       {/*
-        导出文档：一个弹窗（Ctrl+E / 文档区右上角悬浮组里那颗按钮）。
-        key 绑页签：换一份文档就重挂，上一次选的格式与「已导出到…」不会串到这一份上。
+        Export document: one dialog (Ctrl+E / the button in the document area's top-right floating
+        group). key is bound to the tab: switching document remounts it, so the last chosen format
+        and "exported to…" don't leak onto this copy.
       */}
       {exportOpen && activeTab && (
         <ExportDialog
@@ -1509,7 +1498,7 @@ export default function LearnWorkspace({
         />
       )}
 
-      {/* 删除类确认框（删目标/节点、删试卷两档、删笔记、删超级文档）：见 workspace/DeleteConfirms */}
+      {/* Delete confirm dialogs (delete goal/node, delete paper two tiers, delete note, delete superdoc): see workspace/DeleteConfirms */}
       <DeleteConfirms
         pendingDelete={pendingDelete}
         commitRemoveNode={commitRemoveNode}
@@ -1527,8 +1516,9 @@ export default function LearnWorkspace({
       />
 
       {/*
-        关页签确认：要关的那批页签里有没保存的改动。三个出路——保存并关（冲突的本地
-        文件会先被下一张冲突框拦下）、放弃改动并关（显式丢弃）、取消（什么都不发生）。
+        Close-tab confirm: the batch of tabs to close has unsaved changes. Three ways out — save and
+        close (conflicting local files are stopped by the next conflict dialog first), discard
+        changes and close (explicit discard), cancel (nothing happens).
       */}
       {pendingClose && (
         <ConfirmDialog
@@ -1547,8 +1537,9 @@ export default function LearnWorkspace({
       )}
 
       {/*
-        保存冲突确认：本地文件在外部被改过、而应用里还有没保存的改动。
-        覆盖 = 以手上这版写回原文件；另存为 = 存成新文件、两边都保留；取消 = 先不存。
+        Save conflict confirm: the local file was changed externally, and the app still has unsaved
+        changes. Overwrite = write this in-hand version back to the original file; Save As = save as
+        a new file, keeping both sides; Cancel = don't save yet.
       */}
       {pendingConflict && (
         <ConfirmDialog
@@ -1565,7 +1556,7 @@ export default function LearnWorkspace({
         />
       )}
 
-      {/* 节点宇宙浮层：Tab 弹出/收回（见上面的 toggleStructOverlay）；关闭后仍保留挂载，镜头和浏览位置不丢 */}
+      {/* Node universe overlay: Tab pops in / retracts (see toggleStructOverlay above); it stays mounted after closing, so the camera and browsing position aren't lost */}
       {structOverlayGoal && (
         <StructOverlay
           goalId={structOverlayGoal}
@@ -1581,7 +1572,7 @@ export default function LearnWorkspace({
         />
       )}
 
-      {/* 截图工具全屏操作浮层（WebUI模式） */}
+      {/* Screenshot tool fullscreen action overlay (WebUI mode) */}
       {screenshotImage && (
         <ScreenshotModal
           imageSrc={screenshotImage}
@@ -1602,7 +1593,7 @@ export default function LearnWorkspace({
           onToast={onToast}
         />
       )}
-      {/* 全局浮动资源管理器：不占布局，顶栏三条杠按钮与 Alt+R 开关 */}
+      {/* Global floating explorer: doesn't occupy layout; toggled by the topbar hamburger button and Alt+R */}
       <GlobalResourceExplorer store={store} onOpenTab={openTab} onPreviewTab={(ref) => openTab(ref, undefined, { activity: true })}
         onNewGoal={startCreatingGoal} onDeleteGoal={requestRemoveNode} onStoreChange={set} onToast={onToast}
         onOpenChange={setExplorerOpen} />
@@ -1618,3 +1609,10 @@ export default function LearnWorkspace({
     </div>
   )
 }
+
+
+
+
+
+
+

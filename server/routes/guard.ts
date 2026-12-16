@@ -3,7 +3,7 @@ import { getFocusedAppName } from '../../electron/app/focusedApp'
 
 export const guardRouter = new Hono()
 
-// 1x1 最小合法灰度 JPEG 作为兜底
+// Minimal valid grayscale 1x1 JPEG used as fallback
 const PLACEHOLDER_JPEG =
   '/9j/4AAQSkZJRgABAQEAYABgAAD/2wBDAAMCAgMCAgMDAwMEAwMEBQgFBQQEBQoHBwYIDAoMDAsKCwsNDhIQDQ4RDgsLEBYQERMUFRUVDA8XGBYUGBIUFRT/wAALCAABAAEBAREA/8QAFAABAAAAAAAAAAAAAAAAAAAAAP/EABQQAQAAAAAAAAAAAAAAAAAAAAD/2gAIAQEAAD8AP//Z'
 
@@ -243,7 +243,7 @@ guardRouter.get('/preview/:kind', async (c) => {
     })
   }
 
-  // 无硬件或未捕获到真实帧时返回 HUD 矢量预览，确保界面绝不黑屏
+  // Return the HUD vector preview when there is no hardware or no real frame was captured, so the UI never goes dark
   const app = await getFocusedAppName().catch(() => undefined)
   const svg = makeFallbackSvg(kind, app)
   return new Response(svg, {

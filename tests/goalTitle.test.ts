@@ -6,7 +6,7 @@ vi.mock('../src/learn/title', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../src/learn/title')>()
   return {
     ...actual,
-    // 这里只验证“模型不可用时的兜底 + 占位名判断”，不真发 AI 请求
+    // This only verifies the fallback when the model is unavailable plus the placeholder-name judgment; no real AI request is sent
     generateGoalTitle: vi.fn(async () => {
       throw new Error('no model')
     }),

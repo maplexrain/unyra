@@ -1,9 +1,9 @@
 /**
- * 收藏夹的单元用例。
+ * Unit tests for favorites.
  *
- * 钉的是「一条收藏的身份、三个入口的增删、显示名的现查」与读盘校验——
- * 身份算错的表现是「同一个网址能收藏两遍」或「取消收藏摘不掉」；
- * 校验漏了的表现是侧栏里躺着一堆点开是空白的死收藏。
+ * Covers: a favorite's identity, add/remove from the three entry points, live display-name lookup, and read-back validation —
+ * An identity bug shows up as "the same URL can be favorited twice" or "unfavorite won't remove it";
+ * A validation miss shows up as a pile of dead favorites that open to blank pages in the sidebar.
  */
 import { describe, expect, it } from 'vitest'
 
@@ -29,7 +29,7 @@ import { tabKey } from '../src/learn/tabs'
 
 const at = 1700000000000
 
-/** 造一个最小节点（校验只看 id / notes / superdocs） */
+/** Build a minimal node (validation only looks at id / notes / superdocs) */
 const node = (id: string, extra: Partial<KnowledgeNode> = {}): KnowledgeNode =>
   ({
     id,
@@ -48,16 +48,16 @@ describe('收藏的身份', () => {
     expect(favoriteKey({ kind: 'outline', nodeId: 'n1' })).toBe('o:n1')
     expect(favoriteKey({ kind: 'exam', nodeId: 'e1', attemptId: 'a1' })).toBe('e:e1:a1')
     expect(favoriteKey({ kind: 'local', path: 'C:\\a\\b.md' })).toBe('l:C:\\a\\b.md')
-    // 同一网址、两枚不同 key 的页签 → 同一条收藏；标题/图标是展示信息，不参与身份
+    // Same URL, two tabs with different keys → one favorite; title/icon are display info, not part of identity
     expect(favoriteKey({ kind: 'web', url: 'https://a.dev' })).toBe('u:https://a.dev')
     expect(favoriteKey({ kind: 'web', url: 'https://a.dev', title: 'Python 文档', icon: 'https://a.dev/f.ico' })).toBe(
       'u:https://a.dev',
     )
     expect(favoriteKeyOfTab({ kind: 'web', url: 'https://a.dev', key: 'k1' })).toBe('u:https://a.dev')
     expect(favoriteKeyOfTab({ kind: 'web', url: 'https://a.dev', key: 'k2' })).toBe('u:https://a.dev')
-    // 起始页没有网址，没有可收藏的东西
+    // The start page has no URL, nothing to favorite
     expect(favoriteKeyOfTab({ kind: 'web', url: '', key: 'k1' })).toBeNull()
-    // 网页收藏的身份与网页页签的身份是两回事（key 进 tabKey、不进 favoriteKey）
+    // Web favorite identity differs from web tab identity (key goes into tabKey, not favoriteKey)
     expect(tabKey({ kind: 'web', url: 'https://a.dev', key: 'k1' })).toBe('w:k1')
   })
 
@@ -68,7 +68,7 @@ describe('收藏的身份', () => {
 
     const ref = tabRefOfFavorite({ kind: 'web', url: 'https://a.dev' })
     expect(ref.kind === 'web' && ref.url === 'https://a.dev' && ref.key.length > 0).toBe(true)
-    // 每次打开都是一次新的开签（key 不同），网址相同
+    // Each open spawns a new tab (different key), same URL
     expect(tabRefOfFavorite({ kind: 'web', url: 'https://a.dev' })).not.toEqual(ref)
     expect(tabRefOfFavorite({ kind: 'local', path: 'C:\\a.md' })).toEqual({ kind: 'local', path: 'C:\\a.md' })
   })
@@ -82,7 +82,7 @@ describe('收藏 / 取消收藏', () => {
     expect(list).toEqual([{ kind: 'teach', nodeId: 'n1', at }])
     const both = toggleFavorite(list, b, at + 1)
     expect(both.map((f) => favoriteKey(f))).toEqual(['t:n1', 'u:https://a.dev'])
-    // 再 toggle 一次 = 取消收藏
+    // Toggling again = unfavorite
     expect(removeFavorite(toggleFavorite(both, a, at), favoriteKey(a))).toEqual([
       { kind: 'web', url: 'https://a.dev', at: at + 1 },
     ])
@@ -90,7 +90,7 @@ describe('收藏 / 取消收藏', () => {
 
   it('同一网址的第二枚页签看到的是「已收藏」，取消也摘的是同一条', () => {
     const list = toggleFavorite([], { kind: 'web', url: 'https://a.dev' }, at)
-    // 另一枚 key 不同的页签指向同一网址：favoriteKeyOfTab 相同 → 已收藏
+    // Another tab with a different key points to the same URL: same favoriteKeyOfTab → already favorited
     const key = favoriteKeyOfTab({ kind: 'web', url: 'https://a.dev', key: 'other' })
     expect(removeFavorite(list, key as string)).toEqual([])
   })
@@ -114,7 +114,7 @@ describe('收藏的标题（现查）', () => {
     expect(favoriteTitle({ kind: 'teach', nodeId: 'n1' }, nodeTitle, examTitle)).toBe('夹逼定理')
     expect(favoriteTitle({ kind: 'outline', nodeId: 'n1' }, nodeTitle, examTitle)).toBe('夹逼定理 · 结构')
     expect(favoriteTitle({ kind: 'exam', nodeId: 'e1', attemptId: 'a1' }, nodeTitle, examTitle)).toBe('《极限小考》8/12')
-    // 节点已删除、考试查不到：给兜底文案而不是 undefined
+    // Node deleted / exam not found: return a fallback label instead of undefined
     expect(favoriteTitle({ kind: 'teach', nodeId: 'gone' }, nodeTitle, examTitle)).toBeTruthy()
     expect(favoriteTitle({ kind: 'exam', nodeId: 'x', attemptId: 'y' }, nodeTitle, examTitle)).toBeTruthy()
   })
@@ -149,14 +149,14 @@ describe('读盘校验（normalizeFavorites）', () => {
     const out = normalizeFavorites(
       [
         { kind: 'teach', nodeId: 'n1', at },
-        { kind: 'teach', nodeId: 'gone', at }, // 节点没了
-        { kind: 'note', nodeId: 'note-gone', at }, // 笔记节点没了
+        { kind: 'teach', nodeId: 'gone', at }, // node no longer exists
+        { kind: 'note', nodeId: 'note-gone', at }, // note node no longer exists
         { kind: 'note', nodeId: 'note1', at },
         { kind: 'exam', nodeId: 'e1', attemptId: 'a1', at },
-        { kind: 'exam', nodeId: 'e1', attemptId: 'gone', at }, // 没考过这一次
-        { kind: 'web', url: 'javascript:alert(1)', at }, // 只认 http(s)
+        { kind: 'exam', nodeId: 'e1', attemptId: 'gone', at }, // this attempt was never taken
+        { kind: 'web', url: 'javascript:alert(1)', at }, // only http(s) accepted
         { kind: 'web', url: 'https://a.dev', at },
-        { kind: 'local', path: '', at }, // 空路径
+        { kind: 'local', path: '', at }, // empty path
         null,
         '垃圾',
       ],
@@ -221,7 +221,7 @@ describe('分组文件夹', () => {
     const next = setFavoriteGroup(list(), 'u:https://a.dev', '资料')
     expect(next[0]).toEqual({ kind: 'web', url: 'https://a.dev', at, group: '资料' })
     expect(next[1]).toEqual({ kind: 'web', url: 'https://b.dev', at, group: '文档' })
-    // 移回顶层：group 字段整个摘掉（不是存空串）
+    // Move back to top level: the group field is removed entirely (not stored as an empty string)
     const back = setFavoriteGroup(next, 'u:https://a.dev', null)
     expect(back[0]).toEqual({ kind: 'web', url: 'https://a.dev', at })
   })
@@ -229,7 +229,7 @@ describe('分组文件夹', () => {
   it('改组名：成员原样跟着走', () => {
     const next = renameFavoriteGroup(list(), '文档', '学习资料')
     expect(next.map((f) => f.group)).toEqual([undefined, '学习资料', '学习资料'])
-    // 名字没变（或清成了空）就不动
+    // If the name is unchanged (or cleared to empty), leave it alone
     expect(renameFavoriteGroup(list(), '文档', '文档')).toEqual(list())
   })
 
@@ -243,7 +243,7 @@ describe('分组文件夹', () => {
     const next = renameWebFavorite(list(), 'u:https://a.dev', '  Unyra 仓库  ')
     expect(next[0].kind === 'web' && next[0].title).toBe('Unyra 仓库')
     expect(renameWebFavorite(list(), 'u:https://a.dev', '   ')).toEqual(list())
-    // 本地文件没有可存的显示名，不动
+    // Local files have no storable display name; leave alone
     const locals: FavoriteItem[] = [{ kind: 'local', path: 'C:\\a.md', at }]
     expect(renameWebFavorite(locals, 'l:C:\\a.md', 'x')).toEqual(locals)
   })

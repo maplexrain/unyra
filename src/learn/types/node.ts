@@ -3,44 +3,56 @@ import type { NoteFormat } from '../noteFormat'
 export type { NoteFormat }
 
 /**
- * 学习域核心节点类型（纯搬运自 learn/types.ts，对外仍由 learn/types 门面原名转发）：
- * 掌握状态、文档种类、教学文档 / 笔记 / 超级文档、游离挂件池、大纲、目标级持久化函数、
- * 注解与随文便签、知识节点、依赖边与学习目标。跨域引用一律 `import type`，避免值级循环。
+ * Core node types of the learning domain (moved wholesale from learn/types.ts; externally
+ * still forwarded under the original name by the learn/types facade): mastery status, document
+ * kinds, teaching documents / notes / superdocs, floating widget pool, outline, goal-level
+ * persistence functions, annotations and inline notepads, knowledge nodes, dependency edges,
+ * and learning goals. Cross-domain references always use `import type` to avoid value-level
+ * cycles.
  */
 
 /**
- * 探索式学习数据模型（v2）。
+ * Exploratory learning data model (v2).
  *
- * 与上一版的关键差异：节点的「拆解」不再由 AI 全权负责，而是用户在文档里
- * 选中陌生概念后手动创建子节点。因此：
- * - description：概念简述，**由 Agent 自己写**（不再在创建节点时预生成）
- * - docs：一个节点带多份文档——教学文档（AI 撰写）与笔记文档（学习者与 AI 都能读写），
- *   见 DocKind；文档之间可以用 unyra:nodes 链接互相跳转
- * - goalId：归属的学习目标，决定侧栏分组与回溯根的起点
+ * Key difference from the previous version: a node's "breakdown" is no longer entirely the
+ * AI's job; the user manually creates child nodes after selecting an unfamiliar concept in
+ * the document. Therefore:
+ * - description: a brief concept summary, **written by the Agent itself** (no longer pre-generated
+ *   when creating the node)
+ * - docs: one node carries several documents — teaching documents (written by the AI) and note
+ *   documents (read/written by both learner and AI); see DocKind; documents can link to each
+ *   other via unyra:nodes
+ * - goalId: the owning learning goal, deciding sidebar grouping and the starting point of
+ *   backtracking roots
  *
- * 会话（context）的隔离单位是**目标**而不是节点：一个目标一份上下文，
- * 目标衍生出的所有节点共用它（见 agent/types 的 Conversation.goalId）。
+ * The session (context) isolation unit is the **goal**, not the node: one goal one context, and
+ * all nodes derived from that goal share it (see Conversation.goalId in agent/types).
  */
 
 /**
- * 节点的掌握状态只有两种；改动权归 Agent（考试通过后置为 mastered）。
+ * A node has only two mastery statuses; the Agent owns the change (set to mastered after
+ * passing an exam).
  *
- * 它回答的是「这个节点学完了没有」——一个用于放行/回溯的粗判据。
- * 「最近打开过没有」是另一件事，记在只读视图 DTO `v4/viewTypes` 的 KnowledgeNode.lastStudiedAt（见 learn/recents）。
+ * It answers "is this node learned" — a coarse criterion for release / backtracking.
+ * "Opened recently" is another matter, recorded in KnowledgeNode.lastStudiedAt of the read-only
+ * view DTO `v4/viewTypes` (see learn/recents).
  */
 export type MasteryStatus = 'learning' | 'mastered'
 
 /**
- * 一个节点带哪几份文档。
+ * Which documents a node carries.
  *
- * - teaching：教学文档。Agent 讲解与推导的正文，界面上默认展示的就是它。
- * - note：笔记。学习者自己那份——摘录、疑问、自己的例子，Agent 也能读写
- *   （「把刚才讲的整理进我的笔记」这类要求就落到这里）。
+ * - teaching: the teaching document. The Agent's explanation and derivation body; what the UI
+ *   shows by default.
+ * - note: the note. The learner's own copy — excerpts, questions, own examples; the Agent can
+ *   also read/write it (requests like "organize what was just explained into my note" land here).
  *
- * 教学文档与笔记是平级的：各有各的落盘文件、各自被单独改写，因此可以用 `unyra:nodes`
- * 链接互相跳转（见 lib/nodeLink）。区别在于**笔记不是一份而是多份**：一个节点可以有
- * 任意多份笔记，每份都是一个独立文件（见 NoteFile），可以新建、命名、改名、删除。
- * DocKind 里保留 'note' 是因为 Agent 的 api.doc 仍按这个词寻址（"笔记" / "笔记/名称"）。
+ * Teaching document and notes are peer level: each has its own persisted file and is rewritten
+ * separately, so they can link to each other via `unyra:nodes` (see lib/nodeLink). The
+ * difference is that **there are multiple notes, not one**: a node can have any number of notes,
+ * each an independent file (see NoteFile), which can be created, named, renamed, deleted.
+ * 'note' is kept in DocKind because the Agent's api.doc still addresses by this word
+ * ("笔记" / "笔记/名称").
  */
 export const DOC_KINDS = ['teaching', 'note'] as const
 export type DocKind = (typeof DOC_KINDS)[number]
@@ -51,10 +63,11 @@ export const DOC_LABEL: Record<DocKind, string> = {
 }
 
 /**
- * 节点的文档集合。
+ * A node's document collection.
  *
- * 现在只剩教学文档一份：笔记改成了「一节点多份独立文件」（见 NoteFile 与 node.notes），
- * 不再挤在这个 Record 里——两处各存一份内容必然会分家。
+ * Now only the teaching document remains: notes changed to "multiple independent files per node"
+ * (see NoteFile and node.notes), no longer squeezed into this Record — storing a copy in two
+ * places is bound to diverge.
  */
 export interface NodeDocs {
   teaching: string
@@ -65,27 +78,30 @@ export function emptyDocs(): NodeDocs {
 }
 
 /**
- * 一份笔记：**一个独立文件**。
+ * One note: **one independent file**.
  *
- * id 是它的持久 uuid（节点宇宙里笔记节点的身份，见 learn/v4/registry）——改名不改 id，
- * 页签、画布坐标、agent 句柄都靠它稳住。name 既是列表里显示的名字，也是磁盘上的
- * 文件名（`{节点}.notes/{name}.md`）——两者必须一致：用户在界面上改的就是文件名本身，
- * 否则「改名」会变成一句空话。因此它的取值一律过 sanitizeSegment（见 learn/notes 的
- * uniqueNoteName），非法字符在**创建/改名那一刻**就被换掉，而不是等到落盘时才悄悄变形。
+ * id is its persistent uuid (the note node's identity in the node universe, see
+ * learn/v4/registry) — rename does not change id; tabs, canvas coordinates, and agent handles
+ * all rely on it for stability. name is both the name shown in the list and the file name on
+ * disk (`{node}.notes/{name}.md`) — the two must match: what the user changes in the UI is the
+ * file name itself, otherwise "rename" becomes an empty phrase. So its value always goes through
+ * sanitizeSegment (see uniqueNoteName in learn/notes); illegal characters are replaced at the
+ * **create/rename moment**, rather than silently distorted at persistence time.
  */
 export interface NoteFile {
-  /** 持久 uuid（创建时分配，改名不变）；老数据在读盘那一刻补上
-   *   （见 files/nodeFile 的 contentOfParts / files/parse 的 readNotes） */
+  /** Persistent uuid (assigned at creation, unchanged on rename); older data is backfilled at
+   *   read time (see contentOfParts in files/nodeFile / readNotes in files/parse) */
   id: string
-  /** 笔记名 = 文件名（不含扩展名） */
+  /** Note name = file name (without extension) */
   name: string
-  /** 正文内容 */
+  /** Body content */
   content: string
-  /** 笔记源码类型：'markdown' | 'text' | 'html' | 'typst'，缺省为 'markdown' */
+  /** Note source type: 'markdown' | 'text' | 'html' | 'typst', defaults to 'markdown' */
   format?: NoteFormat
   /**
-   * 笔记总结（可选，≤200 字）：给节点宇宙的笔记卡看的「这篇讲什么」。
-   * 只在画布笔记卡右键菜单点「生成总结」时由内部一次性补全生成（不走导师对话）。
+   * Note summary (optional, ≤200 chars): "what this note is about" for the note card in the
+   * node universe. Generated once internally only when "generate summary" is clicked in the
+   * canvas note card's context menu (not through tutor chat).
    */
   summary?: string
   createdAt: number
@@ -97,20 +113,21 @@ export function isDocKind(v: unknown): v is DocKind {
 }
 
 /**
- * 一份超级文档：Agent 生成的**可交互 HTML 文档**，绑定在一个节点上。
+ * One superdoc: an **interactive HTML document** generated by the Agent, bound to a node.
  *
- * 与笔记（NoteFile）同构——一个节点可以有好几份——但它是完整的
- * HTML 而不是 Markdown：里面可以带 <style> 与 <script>。渲染走沙箱化的 iframe
- * （见 components/learn/SuperDocView），脚本**永远不会**跑在应用页面本身里；
- * 脚本里唯一对外的口子是 api.method.call(...)（见 learn/methods），
- * 它把调用转发回宿主执行目标级持久化的函数。
+ * Isomorphic to a note (NoteFile) — a node can have several — but it is full HTML rather than
+ * Markdown: it may carry <style> and <script>. Rendering goes through a sandboxed iframe
+ * (see components/learn/SuperDocView); scripts **never** run in the app page itself. The only
+ * external opening in a script is api.method.call(...) (see learn/methods), which forwards the
+ * call back to the host to run a goal-level persistence function.
  *
- * id 是持久 uuid（节点宇宙里超级文档节点的身份，改名不变）；名字是显示与页签身份。
- * 只存在 state.json 里、不做磁盘镜像（笔记那种 {节点}.notes/*.md 的待遇）：
- * 它是给渲染器消费的交互件，不是要在文件管理器里直接打开的素材。
+ * id is the persistent uuid (the superdoc node's identity in the node universe, unchanged on
+ * rename); the name is the display and tab identity. It lives only in state.json, with no
+ * disk mirror (unlike the note's {node}.notes/*.md treatment): it is an interactive artifact
+ * for the renderer to consume, not an asset to open directly in the file manager.
  */
 export interface SuperDocFile {
-  /** 持久 uuid（创建时分配）；老数据在读盘那一刻补上（见 files/nodeFile） */
+  /** Persistent uuid (assigned at creation); older data is backfilled at read time (see files/nodeFile) */
   id: string
   name: string
   html: string
@@ -120,35 +137,38 @@ export interface SuperDocFile {
 
 
 
-/* ---------- 旧导出包兼容形状：运行时已无大纲节点 ---------- */
+/* ---------- Legacy export-package compatibility shape: outline nodes no longer exist at runtime ---------- */
 
 /**
- * 旧 `.unr` 包大纲里的一条子目标。
+ * One sub-goal in an old `.unr` package outline.
  *
- * 运行时大纲节点已移除；此类型只服务旧包导出/导入兼容，新代码不要使用。
+ * Outline nodes have been removed at runtime; this type serves only old-package export/import
+ * compatibility. Do not use it in new code.
  */export interface OutlineEntry {
-  /** 归一化去重键（旧导出包兼容字段） */
+  /** Normalized dedup key (legacy export-package compatibility field) */
   key: string
-  /** 子目标的标题（旧导出包兼容字段） */
+  /** Sub-goal title (legacy export-package compatibility field) */
   title: string
-  /** 子目标摘要（旧导出包兼容字段） */
+  /** Sub-goal summary (legacy export-package compatibility field) */
   summary: string
 }
 
 
 
 /**
- * 一条目标级持久化函数（method，见 learn/methods）。
+ * One goal-level persistence function (method, see learn/methods).
  *
- * code 是一段**匿名 async 函数源码**（与 execute 的 body 同一种写法），
- * 第一个参数是 api（沙箱的整套 api），其余参数是调用方传的实参：
+ * code is **anonymous async function source** (written the same way as execute's body); the
+ * first parameter is api (the sandbox's whole api), the rest are actual arguments passed by
+ * the caller:
  *
  *     ((api, path, needle) => { ... return (await (await api.node.get(uuid)).content).teaching.includes(needle) })
  *
- * name 就是身份（同目标内唯一，create 同名覆盖）。它存在的意义是「复用」：
- * 超级文档的按钮调 api.method.call('函数名', 实参)，宿主编译执行并把结果送回去——
- * 函数体里照样能用 doc.read 那一整套，于是「查某文档有多少个句号」这类活
- * 写一次，任何一份超级文档都能调。
+ * name is the identity (unique within a goal; create overwrites the same name). Its purpose is
+ * "reuse": a superdoc button calls api.method.call('function name', args), the host compiles
+ * and executes it and sends the result back — the function body can still use the whole
+ * doc.read suite, so a task like "count how many periods a document has" is written once and
+ * callable from any superdoc.
  */
 export interface MethodEntry {
   name: string
@@ -157,36 +177,66 @@ export interface MethodEntry {
   updatedAt: number
 }
 
-/** 目标 id → 函数清单。跟着 state.json 一起落盘（与 minds 同一种归档方式） */
+/** Goal id → function list. Persisted together with state.json (same archival scheme as minds) */
 export type MethodStore = Record<string, MethodEntry[]>
 
 /**
- * 「了解」/「注解」：不建节点，只在正文某处挂一段释义或学习者自己的批注。
+ * "Understand" / "annotation": no node is created; only a gloss or the learner's own note is
+ * attached somewhere in the body.
  *
- * 存在节点数据里而不是正文里，是为了不往 Markdown 源文插入任何语法——
- * 否则注解词若位于粗体/斜体内部，插入的链接会顶开强调定界符，
- * 导致 `**` 退化成字面量（见 MarkdownView 的渲染期注解）。
+ * Stored in node data rather than the body so that no syntax is inserted into the Markdown
+ * source — otherwise, if the annotated word sits inside bold/italic, the inserted link would
+ * push apart the emphasis delimiters, turning `**` into a literal (see render-time annotations
+ * in MarkdownView).
  */
 
 /**
- * 注解来源：
- * - understand：选中后点「了解」，由 AI 生成的一两句短释义，只读
- * - note：选中后点「注解」，用户自己写的批注，支持 Markdown，可修改/删除
- *   （kind 的取值 'note' 是历史命名，界面上叫「注解」，与笔记文档是两回事）
- * 两者共用同一套悬停浮层；用户批注的浮层带操作按钮，因此是可交互的。
+ * Annotation source:
+ * - understand: one or two short glosses generated by the AI after selecting and clicking
+ *   "understand"; read-only
+ * - note: the user's own note after selecting and clicking "annotate"; Markdown supported,
+ *   editable/deletable (the kind value 'note' is a legacy name; the UI calls it "annotate",
+ *   and it is a different thing from a note document)
+ * The two share one hover overlay; the overlay for the user's note carries action buttons and
+ * is therefore interactive.
  */
 export type AnnotationKind = 'understand' | 'note'
 
+/** Granularity of one gloss: word gloss (term) / sentence gloss (whole sentence or paragraph) */
+export type GlossKind = 'word' | 'sentence'
+
+/** Gloss source: ai = written by the model (it decides word / sentence itself), manual = written by the user */
+export type GlossSource = 'ai' | 'manual'
+
 /**
- * 注解文字的显示样式：让用户给自己标记过的文字加视觉区分。
+ * **Gloss** attached to a span of text: a mark may have no gloss, or several.
  *
- * 颜色只存调色板的 key（如 'seal'），渲染时映射成主题变量——
- * 这样深色模式自动适配，也避免把任意 CSS 写进数据。
+ * There is only one kind of highlight in the body (the mark); glosses hang on the mark, and
+ * the "primary gloss" shows on hover. Older data writes the gloss directly to Annotation.body
+ * (the understand / note kinds); on read, glossesOf() normalizes it into one gloss, and two
+ * separate renderings are no longer maintained.
+ */
+export interface Gloss {
+  id: string
+  /** Gloss body, may contain Markdown and LaTeX */
+  body: string
+  kind: GlossKind
+  source: GlossSource
+  /** Follow-up round-trips for this gloss (the first gloss is still body) */
+  thread?: AnnotationTurn[]
+  createdAt?: number
+}
+
+/**
+ * Display style of annotated text: lets the user add visual distinction to their marked text.
+ *
+ * Colors store only the palette key (e.g. 'seal'), mapped to theme variables at render time —
+ * this adapts to dark mode automatically and avoids writing arbitrary CSS into the data.
  */
 export interface AnnotationStyle {
-  /** 前景色（调色板 key） */
+  /** Foreground color (palette key) */
   fg?: string
-  /** 背景色（调色板 key，渲染为低透明度底色） */
+  /** Background color (palette key, rendered as a low-opacity fill) */
   bg?: string
   underline?: boolean
   strike?: boolean
@@ -195,7 +245,7 @@ export interface AnnotationStyle {
 }
 
 export interface AnnotationRect {
-  /** 页面内百分比坐标（0–100），与缩放无关 */
+  /** In-page percentage coordinates (0–100), independent of zoom */
   left: number
   top: number
   width: number
@@ -203,10 +253,11 @@ export interface AnnotationRect {
 }
 
 /**
- * 「了解」追问的一轮对话：用户问、AI 答，按时间顺序存。
+ * One follow-up conversation round of "understand": the user asks, the AI answers, stored in
+ * chronological order.
  *
- * 首次释义不进 thread（它就是注解的 body）；thread 只记后续追问，
- * 因此悬停 tip 上的「N 条追问」数的就是 user 轮次。
+ * The first gloss does not enter thread (it is the annotation's body); thread records only
+ * later follow-ups, so the "N follow-ups" on the hover tip counts user rounds.
  */
 export interface AnnotationTurn {
   role: 'user' | 'assistant'
@@ -215,31 +266,34 @@ export interface AnnotationTurn {
 }
 
 /**
- * 一条标注到底钉在正文的哪一段。
+ * Which span of the body one mark is pinned to.
  *
- * 这是标注的**位置身份**，不是显示用的词条：
- * - 文档 / 网页：选区发生时量出的精确区间 + 原文引文；正文重排、改渲染都不影响。
- * - PDF：页码 + 页面百分比矩形，本来就是精确坐标。
- * - term：旧数据兼容；以及「了解」条目要标全文所有出现处的场景。
+ * This is the mark's **position identity**, not the display term:
+ * - document / web: the exact range measured when the selection happened + the source quote;
+ *   body reflow or render changes do not affect it.
+ * - PDF: page number + page-percentage rect, already precise coordinates.
+ * - term: legacy data compatibility; also the case where an "understand" entry marks every
+ *   occurrence in the whole text.
  *
- * 新数据一律写 doc / web / pdf anchor；`term` anchor 只出现在旧数据和
- * 无 occurrence 的「了解」上。渲染、删除、修改都不能再拿 `term` 当身份。
+ * New data always writes a doc / web / pdf anchor; a `term` anchor appears only in old data and
+ * occurrence-less "understand" entries. Rendering, deletion, and modification must no longer
+ * use `term` as identity.
  */
 export type AnnotationAnchor =
   | {
       type: 'doc'
-      /** 左闭右开。doc 是 Markdown 源文偏移 */
+      /** Left-closed, right-open. doc is the Markdown source offset */
       start: number
       end: number
-      /** 选区当时的原文，用来校验锚点是否仍然对得上 */
+      /** Source text at selection time, used to verify the anchor still matches */
       quote: string
-      /** 前后各一小段上下文，正文变动后用来重新锚定 */
+      /** A short context span before and after, used to re-anchor after body changes */
       prefix?: string
       suffix?: string
     }
   | {
       type: 'web'
-      /** 左闭右开。web 是页面文字流偏移 */
+      /** Left-closed, right-open. web is the page text-flow offset */
       start: number
       end: number
       quote: string
@@ -258,62 +312,118 @@ export type AnnotationAnchor =
     }
 
 export interface Annotation {
-  /** 稳定 id：一条标注的身份。旧数据可以没有，读取时用 legacy key 兜底 */
+  /** Stable id: one mark's identity. Old data may lack it; legacy key falls back on read */
   id?: string
-  /** 被注解的词 */
+  /** Annotated word */
   term: string
-  /** 悬停显示的释义，可含 Markdown 与 LaTeX */
+  /**
+   * First gloss body (**compatibility field**).
+   *
+   * New data keeps glosses in `glosses`; on read always use `primaryGlossOf(a)` / `glossesOf(a)`.
+   * This field is kept only for old data and external read/write (export, simple agent writes),
+   * and is synced with the primary gloss on write.
+   */
   body: string
-  /** 省略视为 understand（兼容旧数据） */
+  /** Omitted means understand (legacy compatibility; newly written marks are always note) */
   kind?: AnnotationKind
   /**
-   * 「了解」的追问记录（持久化在注解上，换机器 / 重开文档都还在）。
-   * 只有 kind === 'understand' 会用到；首次释义仍是 body，这里只存追问往返。
+   * Follow-up records of the old "understand". New data attaches follow-ups to each gloss
+   * (Gloss.thread); this field is legacy compatibility only.
    */
   thread?: AnnotationTurn[]
-  /** 文字样式（可选） */
+  /** Gloss list: a mark may have no gloss, or several */
+  glosses?: Gloss[]
+  /**
+   * Current gloss: the gloss **shown now** at this spot (local state).
+   *
+   * It and the primary gloss are two independent states: changing the current gloss affects
+   * only this spot; changing the primary gloss affects the globally spread occurrences. When
+   * the global mark is turned off, this spot returns to the current gloss. Defaults to
+   * glosses[0] when omitted.
+   */
+  primaryGlossId?: string
+  /**
+   * Primary gloss: in global state, the one used for same-word occurrences **without a
+   * separate mark**.
+   *
+   * Meaningful only when global=true; independent of primaryGlossId, so "set some gloss as
+   * primary" does not move which gloss is currently shown at this spot. Falls back to the
+   * current gloss when omitted.
+   */
+  firstGlossId?: string
+  /**
+   * Global mark: not pinned to a span of text, but to the **term entry**.
+   *
+   * On render it spreads to every occurrence of the term in the whole text, but **skips spots
+   * that already have a local mark** — local marks (and their own current gloss) always take
+   * priority. When enabled, `anchor` switches to a term anchor; the precise anchor of the
+   * original spot is backed up in `localAnchor` and restored as-is when disabled.
+   * Omitted = mark only the current spot.
+   */
+  global?: boolean
+  /** Precise anchor before the global mark was enabled; used to return to the original spot when global is turned off */
+  localAnchor?: AnnotationAnchor
+  /** Text style (optional) */
   style?: AnnotationStyle
-  /** 落在 PDF 第几页（1 起）；文档 / 网页标注没有这一项 */
+  /** Which PDF page it lands on (1-based); absent for document / web marks */
   pageNum?: number
-  /** PDF 上的高亮矩形（页面百分比）；文档 / 网页标注没有这一项 */
+  /** Highlight rect on the PDF (page percentage); absent for document / web marks */
   rects?: AnnotationRect[]
   createdAt?: number
   /**
-   * 词条是正文里第几次出现（从 0 起）。省略 = 第一次（兼容旧数据）。
+   * Which occurrence of the term in the body (0-based). Omitted = first occurrence (legacy
+   * compatibility).
    *
-   * 新数据不再依赖它定位：位置由 `anchor` 决定。它只留给旧数据兼容，
-   * 以及没有 anchor 的「了解」全文条目。
+   * New data no longer relies on it for positioning: the position is decided by `anchor`. It
+   * is kept only for legacy compatibility and occurrence-less "understand" whole-text entries
+   * without an anchor.
    */
   occurrence?: number
   /**
-   * 精确位置。旧数据没有这个字段，读取时由 `annotationAnchorOf` 按
-   * pageNum/rects、occurrence、term 推断；新写入一律带 anchor。
+   * Precise position. Old data lacks this field; on read, `annotationAnchorOf` infers it from
+   * pageNum/rects, occurrence, and term; new writes always carry an anchor.
    */
   anchor?: AnnotationAnchor
 }
 
 /**
- * 教学文档中的随文便签（Notepad）。
+ * The patch handed off when updating one mark.
  *
- * 数据完全记录在节点上（node.notepads），绝不污染或篡改教学文档原文（node.docs.teaching）。
+ * Why not Partial<Annotation> directly: `global` / `localAnchor` / `style` must be clearly
+ * **clearable**, and `undefined` cannot distinguish "not given" from "cleared" in a shallow
+ * merge. null means cleared: when turning off global, set localAnchor to null, fall back to
+ * the original spot, and delete the backup.
+ */
+export type AnnotationPatch = Omit<Partial<Annotation>, 'localAnchor' | 'style' | 'firstGlossId'> & {
+  localAnchor?: AnnotationAnchor | null
+  style?: AnnotationStyle | null
+  /** null = clear the primary gloss (when that gloss is deleted) */
+  firstGlossId?: string | null
+}
+
+/**
+ * An inline notepad in a teaching document.
+ *
+ * The data is recorded entirely on the node (node.notepads), never polluting or altering the
+ * teaching document's source (node.docs.teaching).
  */
 export interface DocNotepadItem {
   id: string
   content: string
-  /** 对应插入在正文第几个渲染块之后（-1 表示最顶部，0 表示第 0 个块之后，依此类推） */
+  /** The rendered block in the body after which this is inserted (-1 = top, 0 = after the 0th block, and so on) */
   blockIndex: number
   createdAt: number
   updatedAt: number
-  /** 展示形态：block=独占一个块位（缺省，老数据零迁移）；inline=浮动在锚定块内部，正文环绕 */
+  /** Display form: block = occupies a block slot (default, old data zero-migration); inline = floats inside the anchored block, body wraps around */
   mode?: 'block' | 'inline'
-  /** inline 形态的浮动侧（缺省 left） */
+  /** Float side in inline form (default left) */
   float?: 'left' | 'right'
-  /** inline 形态的卡片宽度（px；拖拽调节，松手落盘） */
+  /** Card width in inline form (px; adjusted by drag, persisted on release) */
   width?: number
 }
 
 /**
- * AIQA 问答块中的一条对话消息。
+ * One chat message in an AIQA Q&A block.
  */
 export interface AiqaChatMessage {
   role: 'user' | 'assistant'
@@ -322,9 +432,10 @@ export interface AiqaChatMessage {
 }
 
 /**
- * AIQA 问答块的对话会话状态。
+ * Chat session state of an AIQA Q&A block.
  *
- * 持久化在 `v4/viewTypes` 的 KnowledgeNode.aiqaChats 视图字段上，数据完全独立于文档正文（不写入文档源码）。
+ * Persisted on the KnowledgeNode.aiqaChats view field in `v4/viewTypes`; the data is fully
+ * independent of the document body (not written into the document source).
  */
 export interface AiqaChatSession {
   id: string
@@ -336,8 +447,9 @@ export interface LearningGoal {
   id: string
   title: string
   /**
-   * @deprecated 旧数据的只读兼容字段。目标 = 工作区，不再绑定任何根节点/首页文档；
-   * 新目标固定写 null，业务判断一律按 `goalId`，不要再用它当默认入口。
+   * @deprecated Read-only compatibility field for old data. Goal = workspace, no longer
+   * bound to any root node / home document; new goals write null. Business judgment always
+   * follows `goalId`; do not use it as the default entry anymore.
    */
   rootNodeId: string | null
   question: string

@@ -1,7 +1,8 @@
 // @vitest-environment happy-dom
 /**
- * 拓扑卡标题：不再满宽，标题后带铅笔按钮；点铅笔就地改标题，点空白（失焦）提交。
- * 标题默认单行省略，悬停展开。
+ * Topology card title: no longer full width; a pencil button follows the title. Click
+ * the pencil to rename in place; click blank space (blur) to submit. The title is
+ * single-line truncated by default and expands on hover.
  */
 import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'

@@ -1,28 +1,38 @@
 /**
- * PDF 文件只读预览组件（PdfDocView）
+ * Read-only preview component for PDF files (PdfDocView).
  *
- * 核心设计：
- * 1. 采用 pdfjs-dist 高清矢量栅格化渲染，支持视网膜/高分屏（devicePixelRatio）清晰渲染；
- * 2. 连续滚动页面视图，配备顶部浮动工具条：页码指示器、翻页、放大、缩小、重置、自适应与**查找**；
- * 3. 严格只读（不支持编辑），无任何源码/编辑切换入口；
- * 4. 遵循全局直角规范（rounded-none）。
+ * Core design:
+ * 1. Rasterized with high-resolution vector rendering via pdfjs-dist, clear on Retina /
+ *    high-DPI screens (devicePixelRatio);
+ * 2. Continuous-scroll page view with a floating top toolbar: page indicator, paging, zoom
+ *    in, zoom out, reset, fit-width, and **find**;
+ * 3. Strictly read-only (no editing), with no source/edit toggle entry;
+ * 4. Follows the global square-corner spec (rounded-none).
  *
- * 滚动性能架构（2026-11-14 性能批次定稿，每一条都对应一次真实卡顿）：
- * - **currentPage 单一写者**：页码只由 onScroll 经 PdfPageMetrics（基准高度前缀和
- *   表，见 learn/pdfOffsets）推导——旧做法 onScroll 估算页码与 IntersectionObserver
- *   精确页码两个写者打架，对不上号时 ±2 活跃窗口抖动，页面反复挂载/卸载（每次挂载
- *   都是一轮全分辨率重渲染）。观察器现在只负责**触发**渲染与文字提取，不写页码；
- * - **两级观察器分级预取**：1000px 观察器管画布渲染（便宜，提前两屏做）与矢量文本
- *   提取（pdf.js worker，也便宜）；300px 观察器才放行 **OCR**（昂贵：主进程一页吃
- *   几秒全核 CPU）——纯预取页永远不触发 OCR，快速滚动不再被 OCR 拖住；
- * - **窗口元素 memo**：滚动列表按 [winStart, winEnd] 记忆化，页码在窗口内变化时
- *   直接复用上一次的 element 数组，千页文档的列表 diff 成本趋近于零；
- * - **基準尺寸跨 zoom 复用**：页面量测上报 scale=1 基准尺寸（缩放只乘系数），
- *   占位与换算表口径一致，混合页面尺寸不再高度跳变。
+ * Scroll performance architecture (finalized in the 2026-11-14 performance batch; each item
+ * corresponds to a real jank):
+ * - **Single writer for currentPage**: the page number is derived only by onScroll through
+ *   PdfPageMetrics (prefix-sum table of base heights, see learn/pdfOffsets). The old approach
+ *   had two fighting writers — onScroll's estimated page number and IntersectionObserver's
+ *   precise page number; when they disagreed, the ±2 active window jittered and pages mounted
+ *   and unmounted repeatedly (each mount was a full-resolution re-render). The observer now
+ *   only **triggers** rendering and text extraction, and does not write the page number;
+ * - **Two-tier observer graded prefetching**: the 1000px observer handles canvas rendering
+ *   (cheap, done two screens early) and vector text extraction (pdf.js worker, also cheap);
+ *   only the 300px observer lets **OCR** through (expensive: the main process spends seconds
+ *   of full-core CPU per page) — pure prefetch pages never trigger OCR, and fast scrolling is
+ *   no longer held back by OCR;
+ * - **Window element memo**: the scroll list is memoized by [winStart, winEnd]; when the page
+ *   number changes inside the window, the previous element array is reused directly, so the
+ *   list diff cost of a thousand-page document approaches zero;
+ * - **Base-size reuse across zoom**: page measurements report the scale=1 base size (zoom only
+ *   multiplies a coefficient); placeholders and the conversion table use the same basis, so
+ *   mixed page sizes no longer jump in height.
  *
- * 2026-12-04 的改动：绝对路径优先走 `moji-pdf://` 流式读取（Range + 不再把整份文件
- * 读成 base64），失败才退回原来的两条字节通道；单页组件拆到 PdfPageItem，
- * 文字层换成 pdf.js 官方 TextLayer，并新增文档内查找。
+ * The 2026-12-04 change: absolute paths prefer `moji-pdf://` streaming reads (Range + no longer
+ * reading the whole file into base64), falling back to the original two byte channels only on
+ * failure; the single-page component was split into PdfPageItem, the text layer swapped to the
+ * official pdf.js TextLayer, and in-document find was added.
  */
 
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -60,7 +70,6 @@ import {
   samePdfRange,
   type PdfAnnotation,
 } from './pdfAnnotations'
-import { generateUnderstandExplanation } from '../../../learn/ai/understand'
 import type { Annotation } from '../../../learn/types'
 import type { FileOcrCache } from '../../../learn/v4/model'
 import { usePdfFileNode } from './usePdfFileNode'
@@ -71,34 +80,34 @@ import {
   type AnnotationJump,
 } from '../annotationJump'
 import ConfirmDialog from '../../ConfirmDialog'
-import NoteDialog from '../NoteDialog'
-import { usePdfUnderstandChat } from './usePdfUnderstandChat'
+import { usePdfGlossPanel } from './usePdfUnderstandChat'
 import { pdfSelectionAt } from '../../../lib/contentSurface'
 
 interface Props {
   path: string
   scale?: number
-  /** 说一句话（复制成功、标注提示这类） */
+  /** Say a message (e.g. copy success, annotation hint) */
   onToast?: (msg: string) => void
   /**
-   * 右键「创建节点」：把这份 PDF 复制进目标 files/ 并建卡。返回新节点，供「未绑定先建节点」
-   * 的标记闸门在同一次动作里继续写入。
+   * Right-click "create node": copy this PDF into the goal's files/ and create a card. Returns
+   * the new node so the "create node before binding" mark gate can keep writing in the same
+   * action.
    */
   onCreateNode?: (
     path: string,
     title: string,
     seed?: { annotations: Annotation[]; ocrCache?: FileOcrCache },
   ) => Promise<{ nodeId: string } | null> | void
-  /** 这枚页签背后的文件节点（缺省 = 还没绑定节点，标注暂存 localStorage） */
+  /** The file node behind this tab (omitted = no node bound yet; annotations are staged in localStorage) */
   fileNodeId?: string
-  /** 文件节点上的标注 / OCR 缓存：绑定后以节点为准 */
+  /** Annotations / OCR cache on the file node: after binding, the node is authoritative */
   nodeAnnotations?: Annotation[]
   nodeOcrCache?: FileOcrCache
-  /** 写回文件节点（标注、OCR 缓存都从这里落库） */
+  /** Write back to the file node (annotations and OCR cache are persisted from here) */
   onUpdateNode?: (patch: { annotations?: Annotation[]; ocrCache?: FileOcrCache }) => void
 }
 
-/** 连续滚动模式的活跃窗口半宽：当前页 ±2 挂真页，其余全是轻占位 */
+/** Active window half-width in continuous-scroll mode: real pages are attached at current page ±2, the rest are lightweight placeholders */
 const VIRTUAL_OVERSCAN = 2
 
 export const PdfDocView = memo(function PdfDocView({
@@ -115,22 +124,20 @@ export const PdfDocView = memo(function PdfDocView({
   const [zoom, setZoom] = useState(1.15 * baseScale)
   const [isEditingPage, setIsEditingPage] = useState(false)
   const [pageInput, setPageInput] = useState('')
-  /** 尺寸登记版本号：新页面量测上报时 +1，让占位与换算表拿到精确高度 */
+  /** Size-registration version: +1 when a new page measurement reports, so placeholders and the conversion table get precise heights */
   const [dimsVersion, setDimsVersion] = useState(0)
 
   const rootRef = useRef<HTMLDivElement | null>(null)
   const scrollRef = useRef<HTMLDivElement | null>(null)
 
-  /** 划词浮动菜单的当前选区（选区丢失后仍留一份，菜单收起时还要画标记） */
+  /** Current selection for the floating selection menu (a copy remains after the selection is lost; the mark is still drawn when the menu closes) */
   const [selection, setSelection] = useState<PdfSelection | null>(null)
   const [selectionOpen, setSelectionOpen] = useState(false)
-  /** 「未绑定先建节点」的标记闸门：确认框与进行中的创建 */
+  /** Mark gate for "create node before binding": confirm dialog and the in-progress creation */
   const [pendingMark, setPendingMark] = useState<PdfSelection | null>(null)
   const [creatingNode, setCreatingNode] = useState(false)
-  /** 注解统计 tip 里点「修改」：用与正文注解同一个 NoteDialog */
-  const [editingId, setEditingId] = useState<string | null>(null)
 
-  /** 页高换算表（ref 持有，方法本身不触发渲染；变化经 dimsVersion 广播） */
+  /** Page-height conversion table (held in a ref; the methods themselves do not trigger render; changes broadcast via dimsVersion) */
   const pageMetrics = useRef(new PdfPageMetrics())
   const { pdfDoc, numPages, loading, error } = usePdfDocument(path, pageMetrics)
   const name = fileNameOf(path)
@@ -143,7 +150,6 @@ export const PdfDocView = memo(function PdfDocView({
     writeOcrPage,
     clearNodeOcrCache,
     createNode,
-    updateAnnotationBody: updateBody,
     deleteAnnotation: deleteBody,
   } = usePdfFileNode({
     path,
@@ -156,7 +162,7 @@ export const PdfDocView = memo(function PdfDocView({
     title: name,
   })
 
-  const { openUnderstandChat, resetUnderstandChat, understandLayer } = usePdfUnderstandChat({
+  const { openGloss, closeGloss, followUp, glossLayer, chatLayer } = usePdfGlossPanel({
     name,
     annotations,
     setAnnotations,
@@ -164,19 +170,18 @@ export const PdfDocView = memo(function PdfDocView({
   const { toolbar: explainToolbar, layer: explainLayer, explanationsFor, onExplainHover } =
     usePdfExplain({
       scrollRef,
-      onEditAnnotation: (id) => setEditingId(id),
-      onFollowUp: openUnderstandChat,
+      onEditAnnotation: (id, term) => openGloss(id, term, 'browse'),
+      onFollowUp: followUp,
     })
 
-  // 换文件：收起选区与注解输入框（标注状态由 usePdfFileNode 自己重置）
+  // On file change: collapse the selection and gloss panel (annotation state resets itself in usePdfFileNode)
   useEffect(() => {
     setSelection(null)
     setSelectionOpen(false)
-    setEditingId(null)
-    resetUnderstandChat()
-  }, [path, fileNodeId, resetUnderstandChat])
+    closeGloss()
+  }, [path, fileNodeId, closeGloss])
 
-  /** 尺寸上报：登记进换算表；新页/尺寸变化才 bump 版本（占位与列表按需重算） */
+  /** Report dimensions: register into the conversion table; bump the version only on new page / size change (placeholders and list recompute on demand) */
   const handleDimensions = useCallback((pNum: number, base: PdfPageSize) => {
     if (pageMetrics.current.setBase(pNum, base)) {
       setDimsVersion((v) => v + 1)
@@ -198,8 +203,9 @@ export const PdfDocView = memo(function PdfDocView({
   }, [numPages])
 
   /**
-   * 拓扑图文件卡的注解统计点过来：先让目标页进入活跃窗口（±2 才挂真页），
-   * 下一帧再滚过去；action==='edit' 顺手把注解输入框开在那一页上。
+   * Annotation stats from the topology file card are pointed here: first let the target page
+   * enter the active window (real pages attach only at ±2), then scroll over next frame;
+   * action==='edit' conveniently opens the annotation input box on that page.
    */
   const pendingJumpRef = useRef<AnnotationJump | null>(null)
   const applyAnnotationJump = useCallback(
@@ -208,10 +214,12 @@ export const PdfDocView = memo(function PdfDocView({
       const p = Math.max(1, Math.min(numPages || 1, jump.annotation.pageNum ?? 1))
       setCurrentPage(p)
       requestAnimationFrame(() => requestAnimationFrame(() => scrollToPage(p)))
-      if (jump.action === 'edit' && jump.annotation.id) setEditingId(jump.annotation.id)
+      if (jump.action === 'edit' && jump.annotation.id) {
+        openGloss(jump.annotation.id, jump.annotation.term, 'browse')
+      }
       finishAnnotationJump(jump)
     },
-    [numPages, scrollToPage],
+    [numPages, scrollToPage, openGloss],
   )
   useEffect(
     () =>
@@ -228,8 +236,9 @@ export const PdfDocView = memo(function PdfDocView({
     if (pdfDoc && numPages > 0) applyAnnotationJump(jump)
   }, [pdfDoc, numPages, fileNodeId, applyAnnotationJump])
 
-  // 连续滚动模式：**currentPage 的唯一写者**——滚动位置经换算表精确推导页码
-  // （观察器只触发渲染与文字提取，不再参与页码写入，窗口不再抖动）
+  // Continuous-scroll mode: **the only writer for currentPage** — the page number is derived
+  // precisely from scroll position via the conversion table (the observer only triggers
+  // rendering and text extraction, no longer writes the page number, so the window no longer jitters)
   const handleScroll = useCallback(() => {
     if (!scrollRef.current || numPages === 0) return
     const container = scrollRef.current
@@ -245,27 +254,28 @@ export const PdfDocView = memo(function PdfDocView({
   }, [numPages, zoom])
 
   const [ocrBannerDismissed, setOcrBannerDismissed] = useState(false)
-  /** 只有真的遇到「没有原生文字、需要 OCR」的页面才请出 OCR 横幅；文字型 PDF 不打扰 */
+  /** The OCR banner appears only for pages that truly lack native text and need OCR; text PDFs are not disturbed */
   const [ocrNeeded, setOcrNeeded] = useState(false)
   const [ocrEnabled, setOcrEnabled] = useState(() => capsOcrOn())
-  /** 本文档的 OCR 缓存纪元：右键清缓存 bump 后传给每一页（撤挂贴、清记账、重提取） */
+  /** OCR cache epoch for this document: after the right-click cache clear bumps it, it is passed to every page (detach overlay, clear records, re-extract) */
   const [ocrEpoch, setOcrEpoch] = useState(() => docOcrEpoch(path))
   const [contextMenu, setContextMenu] = useState<PdfMenuState | null>(null)
-  /** 挂贴文字显隐（右键切换的对齐调试态）：开起来直接看挂贴与画布原文是否对齐 */
+  /** Overlay text visibility (alignment debug mode toggled from the context menu): on, check directly whether the overlay aligns with the canvas source */
   const [showOcrText, setShowOcrText] = useState(false)
-  /** 右键「查看本页 OCR 识别详情」打开的诊断浮层（页码在打开时定格） */
+  /** Diagnostic overlay opened by right-click "view this page's OCR details" (the page number is fixed at open time) */
   const [inspectPage, setInspectPage] = useState<number | null>(null)
   const handleClearOcrCache = useCallback(() => {
     bumpDocOcrEpoch(path)
     setOcrEpoch(docOcrEpoch(path))
-    // 文件节点上的那份缓存一起清：否则换页回来又会命中节点缓存，右键「清缓存」等于没清
+    // Clear the cache on the file node as well: otherwise returning to the page would hit the node cache again, and right-click "clear cache" would amount to nothing
     clearNodeOcrCache()
   }, [path, clearNodeOcrCache])
 
   /**
-   * 读当前 DOM 选区：只认 PDF 页面里的文字层（矢量 TextLayer 或 OCR 挂贴）。
-   * 选区 → 页码 + 页内百分比矩形 + 页文字流区间，全部由内容渲染显示层的 PDF 适配算
-   * （见 lib/contentSurface/pdf）：矩形用于持久化，区间说明选中的是这一页的第几个字。
+   * Read the current DOM selection: only the text layer inside PDF pages counts (vector
+   * TextLayer or OCR overlay). Selection → page number + in-page percentage rect + page text-flow
+   * range, all computed by the content rendering layer's PDF adapter (see lib/contentSurface/pdf):
+   * the rect is for persistence, the range says which characters on the page are selected.
    */
   const readSelection = useCallback((): PdfSelection | null => {
     const root = scrollRef.current
@@ -281,7 +291,7 @@ export const PdfDocView = memo(function PdfDocView({
         await navigator.clipboard.writeText(text)
         onToast?.(t('已复制'))
       } catch {
-        // 剪贴板权限被挡时退一次 execCommand：菜单点完选区已经没了，只能写进临时 textarea
+        // Fall back to execCommand once when clipboard permission is blocked: after the menu closes the selection is already gone, so it can only be written into a temporary textarea
         try {
           const ta = document.createElement('textarea')
           ta.value = text
@@ -300,123 +310,49 @@ export const PdfDocView = memo(function PdfDocView({
     [onToast],
   )
 
-  const understandSelection = useCallback(
-    async (sel: PdfSelection) => {
-      const body = await generateUnderstandExplanation({
-        request: {
-          term: sel.text,
-          tab: {
-            kind: 'pdf',
-            title: name,
-            detail: `第 ${sel.pageNum} 页`,
-          },
-        },
-        onWrite: () => {
-          // 生成期间这条 PdfAnnotation 还不存在；下面 setAnnotations 一次写入
-        },
-      })
-      setAnnotations((prev) => {
-        // 同一页同一段再「了解」一次：更新那一条，不叠第二层热区，也不换 id
-        const existing = prev.find((a) => a.kind === 'understand' && samePdfRange(a, sel))
-        if (existing) {
-          return prev.map((a) =>
-            a.id === existing.id
-              ? {
-                  ...a,
-                  text: sel.text,
-                  note: body,
-                  // 重新了解同一个词条＝重新开始一段对话，旧追问不再适用
-                  thread: [],
-                  rects: sel.rects,
-                }
-              : a,
-          )
-        }
-        return [
-          ...prev,
-          {
-            id: newPdfAnnotationId(),
-            pageNum: sel.pageNum,
-            kind: 'understand',
-            text: sel.text,
-            note: body,
-            thread: [],
-            rects: sel.rects,
-            createdAt: Date.now(),
-          },
-        ]
-      })
-      return body
-    },
-    [name, setAnnotations],
-  )
-
-  const saveSelectionNote = useCallback(
-    (sel: PdfSelection, body: string) => {
-      if (!body) return
-      setAnnotations((prev) => {
-        const existing = prev.find((a) => a.kind === 'note' && samePdfRange(a, sel))
-        if (existing) {
-          return prev.map((a) =>
-            a.id === existing.id ? { ...a, text: sel.text, note: body, rects: sel.rects } : a,
-          )
-        }
-        return [
-          ...prev,
-          {
-            id: newPdfAnnotationId(),
-            pageNum: sel.pageNum,
-            kind: 'note',
-            text: sel.text,
-            note: body,
-            rects: sel.rects,
-            createdAt: Date.now(),
-          },
-        ]
-      })
-      onToast?.(t('已为选段添加注解'))
-    },
-    [onToast],
-  )
-
+  /**
+   * The selection menu has only "mark": with no mark, drop an empty mark (gloss attached
+   * later); with an existing mark, open its gloss panel — a gloss may hang on this mark, and
+   * cancelling directly would lose the gloss too.
+   */
   const toggleSelectionMark = useCallback(
-    (sel: PdfSelection) => {
-      const existing = annotations.find(
-        (a) => a.kind === 'mark' && samePdfRange(a, sel),
-      )
-      // 未绑定节点：标记没有地方存。先问「是否为当前文件创建节点」，取消就不写
+    (sel: PdfSelection, marked: boolean, mode: 'browse' | 'ai' | 'manual' = 'browse') => {
+      const existing = annotations.find((a) => samePdfRange(a, sel))
+      if (marked && existing) {
+        openGloss(existing.id, existing.text || sel.text, mode, { x: sel.x, y: sel.y })
+        return
+      }
+      // No bound node: the mark has nowhere to store. First ask "create a node for this file?"; cancel does not write
       if (!fileNodeId) {
-        if (existing) {
-          setAnnotations((prev) => prev.filter((a) => a.id !== existing.id))
-          onToast?.(t('已取消标记'))
-        } else {
-          setPendingMark(sel)
-        }
+        setPendingMark(sel)
         return
       }
-      if (existing) {
-        setAnnotations((prev) => prev.filter((a) => a.id !== existing.id))
-        onToast?.(t('已取消标记'))
-        return
+      const created: PdfAnnotation = {
+        id: newPdfAnnotationId(),
+        pageNum: sel.pageNum,
+        kind: 'note',
+        text: sel.text,
+        note: '',
+        rects: sel.rects,
+        createdAt: Date.now(),
       }
-      setAnnotations((prev) => [
-        ...prev,
-        {
-          id: newPdfAnnotationId(),
-          pageNum: sel.pageNum,
-          kind: 'mark',
-          text: sel.text,
-          note: '',
-          rects: sel.rects,
-          createdAt: Date.now(),
-        },
-      ])
-      onToast?.(t('已标记'))
+      setAnnotations((prev) => [...prev, created])
+      onToast?.(mode === 'ai' ? t('已标记，正在让 AI 写释义') : t('已标记，稍后可在释义面板里写释义'))
+      // This newly created entry is not in annotations yet (only next setState round); the page number is given directly, the panel does not rely on a lookup
+      openGloss(created.id, sel.text, mode === 'ai' ? 'ai' : 'manual', { x: sel.x, y: sel.y }, sel.pageNum)
     },
-    [annotations, fileNodeId, onToast],
+    [annotations, fileNodeId, onToast, openGloss, setAnnotations],
   )
 
-  /** 确认框点「创建节点并标记」：节点建好、页签换到节点页签，标记随 seed 一起落库 */
+  /** Selection menu: understand = mark + AI, annotate = mark + management panel, mark = empty mark */
+  const runSelectionAction = useCallback(
+    (sel: PdfSelection, marked: boolean, key: 'understand' | 'note' | 'mark') => {
+      toggleSelectionMark(sel, marked, key === 'understand' ? 'ai' : key === 'note' ? 'manual' : 'browse')
+    },
+    [toggleSelectionMark],
+  )
+
+  /** Confirm dialog's "create node and mark": after the node is built and the tab switches to the node tab, the mark persists together with the seed */
   const confirmMarkWithNode = useCallback(async () => {
     if (!pendingMark || creatingNode) return
     setCreatingNode(true)
@@ -439,24 +375,15 @@ export const PdfDocView = memo(function PdfDocView({
     if (!ready) onToast?.(t('没有创建节点，标记没有保存'))
   }, [pendingMark, creatingNode, annotations, ocrCache, createNode, onToast])
 
-  const updateAnnotationBody = useCallback(
-    (id: string, body: string) => {
-      updateBody(id, body)
-      setEditingId(null)
-    },
-    [updateBody],
-  )
-
   const deleteAnnotation = useCallback(
     (id: string) => {
       if (!id) return
       deleteBody(id)
-      setEditingId(null)
     },
     [deleteBody],
   )
 
-  /** 统计条目 → 页码定位：先让那一页进入 ±2 活跃窗口，下一帧滚过去 */
+  /** Stats entry → page-number positioning: first let that page enter the ±2 active window, scroll over next frame */
   const locateAnnotation = useCallback(
     (a: Annotation) => {
       scrollToPage(a.pageNum ?? 1)
@@ -464,21 +391,17 @@ export const PdfDocView = memo(function PdfDocView({
     [scrollToPage],
   )
 
-  const editing = editingId ? annotations.find((a) => a.id === editingId) : null
-
   const marksFor = useCallback(
     (pageNum: number) => annotations.filter((a) => a.pageNum === pageNum),
     [annotations],
   )
-  const selectionMarked = !!selection && annotations.some(
-    (a) => a.kind === 'mark' && samePdfRange(a, selection),
-  )
+  const selectionMarked = !!selection && annotations.some((a) => samePdfRange(a, selection))
   useEffect(() => {
-    // OCR 接入状态随「设置 → 模型 → 能力接入」变化：订阅 AI 设置（能力的落点在 ai 片）
+    // OCR availability changes with "Settings → Model → capability wiring": subscribe to AI settings (capabilities land in the ai slice)
     return subscribeCapabilities(() => setOcrEnabled(capsOcrOn()))
   }, [])
 
-  // 侧栏的页面状态表：文档页数确定后初始化；页数不变时重复调用不重置
+  // Sidebar page state table: initialized once the document's page count is known; repeated calls with unchanged page count do not reset it
   useEffect(() => {
     if (numPages > 0) initOcrProgress(path, numPages)
   }, [path, numPages])
@@ -491,7 +414,7 @@ export const PdfDocView = memo(function PdfDocView({
     triggerZoomHud()
   }
 
-  // Ctrl + 鼠标滚轮 / 触控板手势缩放控制（前置 capture 捕获，精准定位当前 PDF 区域）
+  // Ctrl + mouse wheel / trackpad gesture zoom control (captured in the capture phase, precisely locating the current PDF region)
   useEffect(() => {
     const handleWheel = (e: WheelEvent) => {
       if (!e.ctrlKey && !e.metaKey) return
@@ -523,7 +446,7 @@ export const PdfDocView = memo(function PdfDocView({
     }
   }, [triggerZoomHud])
 
-  // Ctrl/Cmd + F：焦点在阅读器里（或页面上没有输入框抢焦点）时唤出查找条
+  // Ctrl/Cmd + F: open the find bar when focus is in the reader (or no input on the page holds focus)
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (!(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== 'f') return
@@ -538,7 +461,7 @@ export const PdfDocView = memo(function PdfDocView({
     return () => window.removeEventListener('keydown', onKey)
   }, [find.openBar])
 
-  // 命中定位：先让那页进入活跃窗口（±2 只挂真页），下一帧再按矩形纵向滚过去
+  // Hit positioning: first let that page enter the active window (real pages attach only at ±2), then scroll vertically by the rect next frame
   useEffect(() => {
     const active = find.activeQuad
     if (!active) return
@@ -585,10 +508,12 @@ export const PdfDocView = memo(function PdfDocView({
     }
   }
 
-  // 连续滚动模式的页签列表：按活跃窗口 [winStart, winEnd] 记忆化——页码在窗口内
-  // 变化时直接复用上一次的 element 数组，React 逐项同一引用即跳过，千页文档的
-  // 列表 diff 成本趋近于零（占位尺寸从换算表现取，量过的页永远精确）。
-  // 注意在 early return **之前**算好：hook 顺序不允许依赖 loading 分支。
+  // Continuous-scroll mode page list: memoized by active window [winStart, winEnd] — when the
+  // page number changes inside the window, the previous element array is reused directly; React
+  // skips items with the same reference, so the list diff cost of a thousand-page document
+  // approaches zero (placeholder sizes come from the conversion table; measured pages are always
+  // precise). Note: compute this **before** the early return; hook order must not depend on the
+  // loading branch.
   const winStart = Math.max(1, currentPage - VIRTUAL_OVERSCAN)
   const winEnd = Math.min(numPages, currentPage + VIRTUAL_OVERSCAN)
   const quadsOf = find.quadsOf
@@ -652,7 +577,7 @@ export const PdfDocView = memo(function PdfDocView({
 
   return (
     <div ref={rootRef} className="relative flex h-full min-h-0 w-full min-w-0 flex-1 flex-col bg-card select-none">
-      {/* 顶部控制工具条 */}
+      {/* Top control toolbar */}
       <div className="no-print flex h-10 shrink-0 items-center justify-between border-b border-line bg-paper-deep/70 px-4 select-none">
         <div className="flex items-center gap-2 min-w-0">
           <FileText size={15} className="text-rose-500 shrink-0" />
@@ -664,11 +589,11 @@ export const PdfDocView = memo(function PdfDocView({
           </span>
         </div>
 
-        {/* 翻页、模式切换与缩放控制器 */}
+        {/* Paging, mode switch, and zoom controls */}
         <div className="flex items-center gap-1.5 text-[12px] text-ink-soft">
           {explainToolbar}
           <span aria-hidden="true" className="mx-1 h-3.5 w-px bg-line" />
-          {/* 上一页 */}
+          {/* Previous page */}
           <button
             type="button"
             disabled={currentPage <= 1}
@@ -679,7 +604,7 @@ export const PdfDocView = memo(function PdfDocView({
             <ChevronLeft size={15} />
           </button>
 
-          {/* 页码指示器（点击可就地输入页码快速跳转） */}
+          {/* Page indicator (click to enter a page number for quick jump) */}
           {isEditingPage ? (
             <form onSubmit={handlePageInputSubmit} className="inline-flex items-center">
               <input
@@ -708,7 +633,7 @@ export const PdfDocView = memo(function PdfDocView({
             </button>
           )}
 
-          {/* 下一页 */}
+          {/* Next page */}
           <button
             type="button"
             disabled={currentPage >= numPages}
@@ -721,7 +646,7 @@ export const PdfDocView = memo(function PdfDocView({
 
           <span aria-hidden="true" className="mx-1 h-3.5 w-px bg-line" />
 
-          {/* 缩小 */}
+          {/* Zoom out */}
           <button
             type="button"
             onClick={() => handleZoom(-0.15)}
@@ -731,7 +656,7 @@ export const PdfDocView = memo(function PdfDocView({
             <ZoomOut size={14} />
           </button>
 
-          {/* 重置 100% */}
+          {/* Reset to 100% */}
           <button
             type="button"
             onClick={() => setZoom(1.0)}
@@ -741,7 +666,7 @@ export const PdfDocView = memo(function PdfDocView({
             {Math.round(zoom * 100)}%
           </button>
 
-          {/* 放大 */}
+          {/* Zoom in */}
           <button
             type="button"
             onClick={() => handleZoom(0.15)}
@@ -751,7 +676,7 @@ export const PdfDocView = memo(function PdfDocView({
             <ZoomIn size={14} />
           </button>
 
-          {/* 自适应宽度 */}
+          {/* Fit width */}
           <button
             type="button"
             onClick={handleFitWidth}
@@ -764,7 +689,7 @@ export const PdfDocView = memo(function PdfDocView({
 
           <span aria-hidden="true" className="mx-1 h-3.5 w-px bg-line" />
 
-          {/* 文档内查找：正文都在画布里，浏览器自带的 Ctrl+F 什么也搜不到 */}
+          {/* In-document find: the body is all in the canvas, the browser's built-in Ctrl+F searches nothing */}
           <button
             type="button"
             onClick={find.openBar}
@@ -785,7 +710,7 @@ export const PdfDocView = memo(function PdfDocView({
           onInspectOcr={(pageNum) => setInspectPage(pageNum)}
           annotations={nodeAnnotView}
           onLocateAnnotation={locateAnnotation}
-          onEditAnnotation={(a) => a.id && setEditingId(a.id)}
+          onEditAnnotation={(a) => a.id && openGloss(a.id, a.term, 'browse')}
           onDeleteAnnotation={(a) => deleteAnnotation(a.id ?? '')}
         />
 
@@ -811,13 +736,13 @@ export const PdfDocView = memo(function PdfDocView({
             onDismiss={() => setOcrBannerDismissed(true)}
           />
 
-          {/* 视图展现：高性能虚拟滚动（翻页模式已退役，2026-11-15） */}
+          {/* View rendering: high-performance virtual scroll (paging mode retired, 2026-11-15) */}
           <div
             ref={scrollRef}
             onScroll={handleScroll}
             onMouseUp={(e) => {
               if (e.button !== 0) return
-              // 等浏览器把选区落定（拖选最后一帧有时在 mouseup 之后才更新）
+              // Wait for the browser to settle the selection (the last frame of a drag selection sometimes updates after mouseup)
               window.setTimeout(() => {
                 const sel = readSelection()
                 if (sel) {
@@ -834,7 +759,7 @@ export const PdfDocView = memo(function PdfDocView({
               const pageEl = (e.target as HTMLElement).closest('[data-page-number]')
               const pageNum = pageEl ? Number(pageEl.getAttribute('data-page-number')) : currentPage
               const sel = readSelection()
-              // 右键有时会先把选区收掉：同一页上一刻的划词仍算数，否则「复制」永远不出现
+              // Right-click sometimes clears the selection first: the previous moment's selection on the same page still counts, otherwise "copy" never appears
               const remembered = selection?.pageNum === pageNum ? selection.text : ''
               setSelectionOpen(false)
               setContextMenu({
@@ -858,9 +783,7 @@ export const PdfDocView = memo(function PdfDocView({
         selection={selection}
         marked={selectionMarked}
         onClose={() => setSelectionOpen(false)}
-        onUnderstand={understandSelection}
-        onSaveNote={saveSelectionNote}
-        onToggleMark={toggleSelectionMark}
+        onAction={runSelectionAction}
       />
 
       <PdfContextMenu
@@ -889,7 +812,7 @@ export const PdfDocView = memo(function PdfDocView({
         />
       )}
 
-      {/* 未绑定节点时点「标记」：先问是否给当前文件建节点；取消就不写 */}
+      {/* "Mark" clicked with no bound node: first ask whether to create a node for this file; cancel does not write */}
       {pendingMark && (
         <ConfirmDialog
           title={t('这个文件还没有节点')}
@@ -908,26 +831,16 @@ export const PdfDocView = memo(function PdfDocView({
         />
       )}
 
-      {/* 统计 tip 里点「修改」：复用正文注解同一个输入框 */}
-      {editing && (
-        <NoteDialog
-          term={editing.text}
-          initial={editing.note}
-          editing
-          onSubmit={(body) => updateAnnotationBody(editing.id, body)}
-          onDelete={() => deleteAnnotation(editing.id)}
-          onCancel={() => setEditingId(null)}
-        />
-      )}
+      {/* Gloss panel and follow-up window (same UI as the document page) */}
+      {glossLayer}
+      {chatLayer}
 
-      {/* 缩放浮动提示徽章（滚轮或按钮缩放时短暂显示） */}
+      {/* Floating zoom hint badge (shown briefly on wheel or button zoom) */}
       {zoomHud && (
         <div className="pointer-events-none absolute bottom-6 right-6 z-30 rounded-none bg-paper-deep/90 px-3 py-1.5 text-[12px] font-mono font-medium text-ink shadow-md border border-line backdrop-blur transition-opacity">
           {Math.round(zoom * 100)}%
         </div>
       )}
-
-      {understandLayer}
     </div>
   )
 })

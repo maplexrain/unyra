@@ -15,7 +15,7 @@ describe('Agent 策略：按 Agent、按层', () => {
     expect(strategies?.role[0]?.selected).toBe('adhd')
     expect(strategies?.work[0]?.label).toBe('文档格式')
     expect(strategies?.work[0]?.selected).toBe('markdown')
-    // 内置选项仍在，且注入文本来自选中的那一条
+    // Built-in options remain, and the injected text comes from the selected one
     expect(strategyPromptOf(settings.profiles?.tutor, 'role')).toContain('ADHD')
     expect(strategyPromptOf(settings.profiles?.tutor, 'role')).not.toContain('不寒暄')
     expect(strategyPromptOf(settings.profiles?.tutor, 'work')).toContain('纯 Markdown')

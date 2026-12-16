@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 /**
- * 拓扑节点聚焦：单击记录进入前的镜头，退出聚焦恢复；双击聚焦不写这份快照。
+ * Topology node focus: single click records the pre-entry camera, exiting focus restores it;
+ * double-click focus does not write this snapshot.
  */
 import { afterEach, describe, it, expect, vi } from 'vitest'
 import React, { act } from 'react'
@@ -47,7 +48,7 @@ async function mountCanvas() {
       }),
     )
   })
-  // ResizeObserver / 首次 fit / 镜头过渡都落定后再取基线
+  // Take the baseline only after ResizeObserver / first fit / camera transition have all settled
   await act(async () => {
     await new Promise((resolve) => setTimeout(resolve, 400))
   })
@@ -134,7 +135,7 @@ describe('拓扑节点单击 / 双击聚焦', () => {
     const { container, root, plane } = await mountCanvas()
     const before = plane.style.transform
 
-    // 第一次单击会留下快照，双击应立即清掉它
+    // The first single click leaves a snapshot; double click should clear it immediately
     clickNode(container, 'node-root')
     act(() => {
       const canvas = container.querySelector('.topo-canvas') as HTMLElement

@@ -4,7 +4,7 @@ import { DOC_TW_CLASS } from '../src/lib/docTailwind'
 
 describe('DocNotepad Placement and Dragging', () => {
   it('correctly targets DOM container with DOC_TW_CLASS', () => {
-    // 模拟 DOM 树
+    // Simulate the DOM tree
     const body = document.createElement('div')
     body.className = 'note-preview moji-node-note'
 
@@ -23,7 +23,7 @@ describe('DocNotepad Placement and Dragging', () => {
     docTw.appendChild(h1)
     docTw.appendChild(p2)
 
-    // 检测正文容器
+    // Detect the body container
     const docContainer = (body.querySelector(`.${DOC_TW_CLASS}`) as HTMLElement) || body
     expect(docContainer).toBe(docTw)
 
@@ -32,13 +32,13 @@ describe('DocNotepad Placement and Dragging', () => {
     ) as HTMLElement[]
     expect(children.length).toBe(3)
 
-    // 模拟插入 blockIndex = -1（文章最顶部）
+    // Simulate inserting at blockIndex = -1 (top of the article)
     const slotTop = document.createElement('div')
     slotTop.setAttribute('data-doc-notepad-slot', 'note-top')
     docContainer.insertBefore(slotTop, docContainer.firstChild)
     expect(docContainer.firstChild).toBe(slotTop)
 
-    // 模拟插入 blockIndex = 1（标题 1 后面）
+    // Simulate inserting at blockIndex = 1 (after heading 1)
     const slotMiddle = document.createElement('div')
     slotMiddle.setAttribute('data-doc-notepad-slot', 'note-mid')
     const targetChild = children[1]
@@ -88,21 +88,21 @@ describe('DocNotepad Placement and Dragging', () => {
     docTw.appendChild(p0)
     docTw.appendChild(p1)
 
-    // 创建拖拽实时落点占位元素
+    // Create the real-time drop-indicator placeholder element during drag
     const indicator = document.createElement('div')
     indicator.setAttribute('data-notepad-drop-indicator', 'true')
     indicator.className = 'notepad-drop-indicator my-1 h-[2px] w-full rounded-full bg-seal/80'
 
-    // 拖动至顶部
+    // Drag to the top
     docTw.insertBefore(indicator, docTw.firstChild)
     expect(docTw.firstChild).toBe(indicator)
 
-    // 拖动至 p0 与 p1 之间
+    // Drag between p0 and p1
     docTw.insertBefore(indicator, p0.nextSibling)
     expect(p0.nextSibling).toBe(indicator)
     expect(indicator.nextSibling).toBe(p1)
 
-    // 拖拽结束移除
+    // Remove when the drag ends
     indicator.remove()
     expect(docTw.querySelector('[data-notepad-drop-indicator]')).toBeNull()
   })

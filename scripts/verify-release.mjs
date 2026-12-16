@@ -1,19 +1,20 @@
 /**
- * 发布后自检：把**已经发出去的那份 release** 与本地产物对一遍。
+ * Post-release self-check: compare the already-published release against the local artifacts.
  *
- * 为什么需要它：发布这一步错了不会当场报错，只会让所有买家那边**悄悄坏掉**。
- * 真实踩到过一次——上传中途失败，release 建出来了、exe 也传上去了，但 latest.yml
- * 是上一版构建留下的：版本号一样、文件名一样，唯独 sha512 对不上。
- * 客户端装的时候才发现「下载回来的包校验不过」，而作者这边看不出任何异常。
+ * Why it is needed: a release step gone wrong does not error out on the spot; it only breaks
+ * silently for every buyer. It really happened once — the upload failed midway, the release was
+ * created and the exe uploaded, but latest.yml was from the previous build: same version, same
+ * filename, only sha512 mismatched. The client only caught it when the downloaded package failed
+ * verification, while nothing looked wrong on the author side.
  *
- * 所以这里把三件事对齐（都不需要重新下载那一百多兆）：
- *   1. release 真的存在、是**正式发布**（不是草稿/预发布），而且是 Latest；
- *   2. 三样产物齐全：安装包、.blockmap、latest.yml；
- *   3. latest.yml 里写的版本号 / 文件名 / sha512 / 体积，与**传上去的那个安装包**
- *      以及**本地刚构建出来的那个**三者一致。
+ * So three things are aligned here (no need to redownload the hundred-plus MB):
+ *   1. The release really exists, is a stable release (not draft/prerelease), and is Latest;
+ *   2. All three artifacts are present: installer, .blockmap, latest.yml;
+ *   3. The version / filename / sha512 / size in latest.yml match both the uploaded installer
+ *      and the one just built locally.
  *
- * 用法：npm run release:verify        （版本取 package.json，仓库取 electron-builder.yml）
- * 私有仓库或想避免限流时先设 GH_TOKEN。
+ * Usage: npm run release:verify        (version from package.json, repo from electron-builder.yml)
+ * Set GH_TOKEN first for private repos or to avoid rate limits.
  */
 import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
@@ -50,7 +51,7 @@ async function api(pathname) {
     clearTimeout(timer)
     if (res.ok) return res.json()
   } catch {}
-  // 回落到已登录的 gh 命令行客户端
+  // Fall back to the logged-in gh CLI client.
   const r = spawnSync('gh', ['api', 'repos/' + slug + pathname], { cwd: ROOT, encoding: 'utf-8' })
   if (r.status === 0 && r.stdout) {
     return JSON.parse(r.stdout)
@@ -58,7 +59,7 @@ async function api(pathname) {
   throw new Error('GitHub API ' + pathname + ' 失败：' + ((r.stderr ?? '') + (r.stdout ?? '')).slice(0, 200))
 }
 
-/* ---------- 1. release 本身 ---------- */
+/* ---------- 1. The release itself ---------- */
 
 let release
 try {
@@ -71,9 +72,10 @@ try {
 
 ok(release.draft === false, 'release 不是草稿（草稿客户端看不到，而且不报错）')
 /*
- * 预发布（版本号带 `-`）：必须标成 prerelease，且**不占 Latest**——Latest 永远
- * 是最新稳定版，稳定版客户端的更新检查才不会被推进 alpha（electron-updater 自己
- * 也会按语义化版本把关，这里是对齐的口径）。正式版维持原来的两条断言。
+ * Prerelease (version with `-`): must be marked prerelease and must NOT take Latest — Latest
+ * always stays the latest stable, so stable clients update checks are not pushed toward alpha.
+ * (electron-updater also gates by semver; this matches that definition.) Stable releases keep
+ * the original two assertions.
  */
 const prerelease = version.includes('-')
 ok(release.prerelease === prerelease, prerelease ? 'release 标记为预发布' : 'release 不是预发布')
@@ -86,7 +88,7 @@ if (prerelease) {
   ok(latest.tag_name === tag, '它就是 Latest（否则客户端取到的是另一个版本）', latest.tag_name)
 }
 
-/* ---------- 2. 三样产物齐全 ---------- */
+/* ---------- 2. All three artifacts present ---------- */
 
 const assets = new Map((release.assets ?? []).map((a) => [a.name, a]))
 const ymlName = 'latest.yml'
@@ -96,7 +98,7 @@ if (!assets.has(ymlName)) {
   process.exit(1)
 }
 
-/* ---------- 3. latest.yml 与两边的安装包对齐 ---------- */
+/* ---------- 3. latest.yml aligned with both installers ---------- */
 
 const ymlUrl = assets.get(ymlName).browser_download_url
 let remoteYml = ''
@@ -123,7 +125,7 @@ const meta = parseYaml(remoteYml)
 ok(meta.version === version, 'latest.yml 的版本号 = package.json 的版本号', { yml: meta.version, pkg: version })
 
 const fileName = meta.path
-// 体积在 files[] 里，顶层只有 version / path / sha512 / releaseDate（踩过一次：读顶层 size 永远是 undefined）
+// Size lives in files[]; the top level only has version / path / sha512 / releaseDate (learned the hard way: top-level size is always undefined).
 const fileInfo = meta.files?.[0] ?? {}
 ok(!!fileName, 'latest.yml 里写了安装包文件名', fileName)
 ok(fileInfo.url === fileName, 'files[].url 与 path 一致', { url: fileInfo.url, path: fileName })
@@ -149,7 +151,7 @@ if (!existsSync(localExe)) {
 
 ok(assets.has(fileName + '.blockmap'), '有 .blockmap（增量下载用；缺了只是每次全量下）')
 
-/* ---------- 汇总 ---------- */
+/* ---------- Summary ---------- */
 
 console.log('')
 if (fails.length) {

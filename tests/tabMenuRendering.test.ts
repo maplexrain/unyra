@@ -51,10 +51,10 @@ describe('页签右键菜单项显示逻辑（无意义项不渲染）', () => {
         parentsIds.length > 0 ||
         nonDocIds.length > 0
 
-      // 仅剩 1 个时各选项判定
-      expect(otherCount > 0).toBe(false) // 关闭其他不显示
-      expect(tabs.length > 1).toBe(false) // 全部关闭不显示
-      expect(hasRelationClose).toBe(false) // 关联关闭区不显示
+      // When only one tab remains, each option's decision
+      expect(otherCount > 0).toBe(false) // "Close others" hidden
+      expect(tabs.length > 1).toBe(false) // "Close all" hidden
+      expect(hasRelationClose).toBe(false) // Relation close section hidden
     })
 
     it('多个页签时：仅在有实际匹配项时才显示对应关联关闭项，关闭其他与全部关闭正常显示', () => {
@@ -64,7 +64,7 @@ describe('页签右键菜单项显示逻辑（无意义项不渲染）', () => {
         makeTab('t-3', { kind: 'web', key: 'web-1' }),
       ]
       const otherCount = Math.max(0, tabs.length - 1)
-      const targetTab = tabs[0] // 根节点
+      const targetTab = tabs[0] // Root node
       const targetBaseNodeId = tabNodeId(targetTab.ref)
       const { ancestorDistMap, descendantDistMap } = buildDirectedDistanceMaps(mockStore.edges, targetBaseNodeId)
 
@@ -88,10 +88,10 @@ describe('页签右键菜单项显示逻辑（无意义项不渲染）', () => {
 
       expect(otherCount > 0).toBe(true)
       expect(tabs.length > 1).toBe(true)
-      expect(childrenIds.length > 0).toBe(true) // t-2 是子级，应当显示「关闭子级」
-      expect(parentsIds.length > 0).toBe(false) // 没有父级，不应显示「关闭父级」
-      expect(nonDocIds.length > 0).toBe(true) // t-3 是 web，应当显示「关闭非文档」
-      expect(unrelatedIds.length > 0).toBe(true) // t-3 是无关联，应当显示「关闭无关联」
+      expect(childrenIds.length > 0).toBe(true) // t-2 is a child, so "Close children" should show
+      expect(parentsIds.length > 0).toBe(false) // No parent, so "Close parents" should not show
+      expect(nonDocIds.length > 0).toBe(true) // t-3 is web, so "Close non-doc" should show
+      expect(unrelatedIds.length > 0).toBe(true) // t-3 is unrelated, so "Close unrelated" should show
     })
   })
 
@@ -102,8 +102,8 @@ describe('页签右键菜单项显示逻辑（无意义项不渲染）', () => {
       const otherCount = Math.max(0, closableCount - 1)
 
       expect(closableCount).toBe(1)
-      expect(otherCount > 0).toBe(false) // 关闭其他 / 关闭其他（强制）不渲染
-      expect(closableCount > 1).toBe(false) // 全部关闭不渲染
+      expect(otherCount > 0).toBe(false) // "Close others" / "Close others (force)" not rendered
+      expect(closableCount > 1).toBe(false) // "Close all" not rendered
     })
 
     it('有多个导师页签时：关闭其他与全部关闭正常渲染', () => {
@@ -116,8 +116,8 @@ describe('页签右键菜单项显示逻辑（无意义项不渲染）', () => {
 
       expect(closableCount).toBe(2)
       expect(otherCount).toBe(1)
-      expect(otherCount > 0).toBe(true) // 渲染关闭其他
-      expect(closableCount > 1).toBe(true) // 渲染全部关闭
+      expect(otherCount > 0).toBe(true) // Renders "Close others"
+      expect(closableCount > 1).toBe(true) // Renders "Close all"
     })
   })
 })

@@ -1,10 +1,13 @@
 /**
- * 「定位源码」的一次性请求（lib/docReveal）：放下 → 编辑器挂载时取走。
+ * One-shot "locate source" request (lib/docReveal): dropped here, then picked up when the
+ * editor mounts.
  *
- * 钉住三条：
- * - 身份键对不上不取（同一份文档才认，别的文档的请求不能被顺手领走）；
- * - 取过一次就没了（第二次挂载不该又跳去选同一段）；
- * - 过期的请求当没有（用户隔了很久自己点了「源码」，不该突然跳到几分钟前选过的位置）。
+ * Pins three rules:
+ * - skip on identity-key mismatch (only the same document matches; another document's request
+ *   must not be picked up by mistake);
+ * - consumed once (a second mount must not jump back to the same excerpt again);
+ * - expired requests are treated as absent (after a long delay the user clicks "source" again
+ *   and should not suddenly jump to a position picked minutes ago).
  */
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {

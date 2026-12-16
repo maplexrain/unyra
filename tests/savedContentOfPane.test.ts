@@ -5,12 +5,13 @@ import type { NodeRecord } from '../src/learn/v4/types'
 import { paneOf, savedContentOfPane } from '../src/components/learn/workspace/panes'
 
 /**
- * 教学文档编辑态的「已保存正文」口径。
+ * The "saved body" basis for the teaching-doc editing state.
  *
- * paneOf().source.content 是**展示口径**：有暂存就用暂存。编辑器的假暂存清理
- * 必须拿真正的已保存正文去比；若误用展示口径，draft 与 savedValue 恒等，
- * 清理 effect 每轮都调 onChange，editDocSource 又每次换 store，形成
- * Maximum update depth（用户 2026-12-12 报的编辑态自激）。
+ * paneOf().source.content is the **display basis**: if there is a draft, it uses the draft. The
+ * editor's fake-draft cleanup must compare against the real saved body; if the display basis is
+ * misused, draft and savedValue are always equal, the cleanup effect calls onChange every turn, and
+ * editDocSource swaps the store each time, forming Maximum update depth (the editing-state
+ * self-triggering the user reported on 2026-12-12).
  */
 const node = (id: string, teaching: string): NodeRecord<'doc'> => ({
   id,
@@ -53,8 +54,8 @@ describe('教学文档编辑态的已保存正文', () => {
 
   it('没有暂存时两者一致', () => {
     const s = storeWith('saved body', '')
-    // draft 为空串时 draftOf 仍返回 ''（存在这个键），展示口径就是空串；
-    // 这里明确删掉键，模拟「从未改过」。
+    // When draft is an empty string, draftOf still returns '' (the key exists), and the display basis is the empty string;
+    // Here the key is explicitly deleted to simulate "never edited".
     delete s.drafts[tab.id]
     const pane = paneOf(s, tab)
     expect(pane?.source.content).toBe('saved body')

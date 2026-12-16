@@ -139,7 +139,7 @@ describe('node.groupAdd：归纳节点收纳同父兄弟', () => {
     expect(node.groupAdd(group.id, b.id).ok).toBe(true)
     const state = store()
     expect((state.nodes[group.id].data as { memberIds: string[] }).memberIds).toEqual([a.id, b.id])
-    // group 和两个成员都直接挂在父级下（兄弟），没有把成员改挂到 group 下
+    // The group and both members hang directly under the parent (siblings); members are not re-parented under the group
     const childIds = state.edges.filter((e) => e.from === parent.id).map((e) => e.to)
     expect(childIds).toEqual(expect.arrayContaining([group.id, a.id, b.id]))
     expect(state.edges.some((e) => e.from === group.id)).toBe(false)

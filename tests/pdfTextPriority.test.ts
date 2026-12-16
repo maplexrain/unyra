@@ -2,8 +2,9 @@ import { describe, expect, it, vi } from 'vitest'
 import { hasSelectablePdfText } from '../src/lib/ocr/pdfTextLayer'
 
 /**
- * PDF 阅读器的一条铁律：页面只要有原生文字，就必须走 pdf.js TextLayer 直接选中复制，
- * 不能因为磁盘里还留着旧 OCR 缓存就把文字层换成 OCR 挂贴。
+ * A hard rule of the PDF reader: whenever a page has native text, selection and copy must go
+ * through the pdf.js TextLayer; the text layer must not be swapped for an OCR overlay just
+ * because an old OCR cache still exists on disk.
  */
 const mocks = vi.hoisted(() => ({
   cacheGet: vi.fn(),

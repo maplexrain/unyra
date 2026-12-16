@@ -41,7 +41,7 @@ describe('paginateRecords', () => {
   it('多页切片与边界计算准确', () => {
     const items = Array.from({ length: 45 }, (_, i) => i + 1)
 
-    // 第 1 页
+    // Page 1
     const p1 = paginateRecords(items, 1, 20)
     expect(p1.totalPages).toBe(3)
     expect(p1.safePage).toBe(1)
@@ -51,7 +51,7 @@ describe('paginateRecords', () => {
     expect(p1.startItem).toBe(1)
     expect(p1.endItem).toBe(20)
 
-    // 第 2 页
+    // Page 2
     const p2 = paginateRecords(items, 2, 20)
     expect(p2.safePage).toBe(2)
     expect(p2.pagedItems).toHaveLength(20)
@@ -60,7 +60,7 @@ describe('paginateRecords', () => {
     expect(p2.startItem).toBe(21)
     expect(p2.endItem).toBe(40)
 
-    // 第 3 页（最后一页，只剩 5 条）
+    // Page 3 (last page, only 5 items left)
     const p3 = paginateRecords(items, 3, 20)
     expect(p3.safePage).toBe(3)
     expect(p3.pagedItems).toHaveLength(5)

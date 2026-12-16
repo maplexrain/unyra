@@ -11,7 +11,7 @@ describe('群聊评论串索引与路由', () => {
   })
 
   it('回执沿本轮来源消息的串走，不被「最后一条群消息」带偏', () => {
-    // 派单主楼：本轮来源自带 threadId
+    // Dispatcher main thread: this turn's source carries its own threadId
     expect(
       replyThreadIdOf({
         channel: {
@@ -27,7 +27,7 @@ describe('群聊评论串索引与路由', () => {
       }),
     ).toBe('group:g1>m1')
 
-    // 一级群消息没有自己的串：不要误挂到更早的串上
+    // A top-level group message has no thread: it must not be mis-attached to an earlier thread
     expect(
       replyThreadIdOf({
         channel: {
@@ -42,7 +42,7 @@ describe('群聊评论串索引与路由', () => {
       }),
     ).toBeUndefined()
 
-    // 非群聊轮次仍用旧兜底
+    // Non-group turns still fall back to the old behavior
     expect(replyThreadIdOf({ latestThreadId: 'group:g1>old-root' })).toBe('group:g1>old-root')
   })
 

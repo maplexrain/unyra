@@ -96,7 +96,7 @@ describe('设置、结构、智能体团队与知识库页签始终固定（不�
       teachTab.id,
     ])
 
-    // 无论谁尝试认领设置页 / 知识库，它们都归公共：这样切到别的目标也照样看得见
+    // Whoever tries to claim the settings page / knowledge base, they belong to public: this keeps them visible after switching to another goal
     for (const id of [setTab.id, knowledgeTab.id]) {
       const owners = claimTab(claimTab(undefined, 'gA', id), 'gB', id)
       expect(owners['']).toEqual([id])
@@ -104,12 +104,12 @@ describe('设置、结构、智能体团队与知识库页签始终固定（不�
       expect(owners['gB']).toBeUndefined()
     }
 
-    // 存量状态里曾被错记在目标名下的设置页 / 知识库，读盘校正后回到公共
+    // Settings pages / knowledge base wrongly recorded under a goal in legacy state return to public after read-disk reconciliation
     expect(reconcileOwners({ gA: [setTab.id, knowledgeTab.id] }, [setTab, knowledgeTab], () => 'gA')).toEqual({
       '': [setTab.id, knowledgeTab.id],
     })
 
-    // 自身关闭 / force / 全部关闭都带不走它们
+    // self-close / force / close-all cannot take them away
     for (const id of [setTab.id, knowledgeTab.id]) {
       for (const mode of ['self', 'force', 'all'] as const) {
         const r = closeTabs([setTab, knowledgeTab], id, mode, id)
@@ -164,7 +164,7 @@ describe('每个学习目标独立拥有智能体团队页签并随结构页签�
     expect(tIds).toContain('team:gA')
     expect(tIds).toContain('t:nA')
 
-    // 关闭锚点结构页签 -> 整个 gA tab 组（含结构、智能体团队、教学文档）一并关闭
+    // Closing the anchored outline tab -> the whole gA tab group (outline, agent team, teaching doc) closes together
     const before = allTabs(store.docArea)
     const closedDocs = unloadAnchoredGroups(
       {
@@ -182,7 +182,7 @@ describe('每个学习目标独立拥有智能体团队页签并随结构页签�
 
     expect(allTabs(closedDocs).filter((t) => t.ref.kind !== 'blank')).toHaveLength(0)
 
-    // 再次打开结构页签 -> 只重新加载大纲，旧的智能体团队与文档不复活
+    // Reopening the outline tab -> only reloads the outline; the old agent team and doc do not revive
     const restored = openAnchorOutline(
       closedDocs,
       FIRST_GROUP,
@@ -271,11 +271,11 @@ describe('智能体团队响应式布局断点', () => {
     act(() => {
       expandBtn.click()
     })
-    // 点击后仍锁定收起且未污染全局 localStorage
+    // After the click it stays locked collapsed and the global localStorage is untouched
     expect(host.querySelector('[data-roster-collapsed="true"]')).not.toBeNull()
     expect(localStorage.getItem('moji:agent-team:left-collapsed')).toBeNull()
 
-    // 若是在 side 传送窗内允许折叠（宽度 >= 800 且 persistCollapsed=false），手动收起也不会写入 localStorage
+    // Inside the side transfer pane where collapsing is allowed (width >= 800 and persistCollapsed=false), manually collapsing also does not write localStorage
     act(() => {
       root.render(
         createElement(AgentRosterSidebar, {
@@ -367,7 +367,7 @@ describe('智能体团队响应式布局断点', () => {
         root.render(createElement(AgentSlot, { deps }))
       })
 
-      // 1. 宽度 1300px：左栏（声部名册，工作上下文已移到对话列表底部）+ 中栏；右栏已退役
+      // 1. Width 1300px: left column (voice roster; work context moved to the bottom of the conversation list) + middle column; the right column is retired
       act(() => {
         observeCb?.([{ contentRect: { width: 1300 } }])
       })
@@ -375,26 +375,26 @@ describe('智能体团队响应式布局断点', () => {
       expect(host.querySelector('[data-roster-collapsed="true"]')).toBeNull()
       expect(host.querySelector('[data-roster-work-list="group"]')).toBeNull()
 
-      // 2. 宽度 1050px：布局同上（旧右栏断点已无意义）
+      // 2. Width 1050px: same layout (the old right-column breakpoint is no longer meaningful)
       act(() => {
         observeCb?.([{ contentRect: { width: 1050 } }])
       })
       expect(host.querySelector('[data-roster-work-list="group"]')).toBeNull()
       expect(host.querySelector('[data-roster-collapsed="true"]')).toBeNull()
 
-      // 3. 宽度 700px（< 800）：不显示对话历史，智能体列表变为顶部横栏（不再有收起轨）
+      // 3. Width 700px (< 800): no conversation history; the agent list becomes a top horizontal bar (no collapse track anymore)
       act(() => {
         observeCb?.([{ contentRect: { width: 700 } }])
       })
       expect(host.querySelector('[aria-label="对话历史"]')).toBeNull()
       expect(host.querySelector('[data-agent-roster-top="true"]')).not.toBeNull()
       expect(host.querySelector('[data-roster-top="true"]')).not.toBeNull()
-      // 顶部横栏形态不渲染对话历史块
+      // The top horizontal bar variant does not render the conversation history block
       expect(host.querySelector('[data-roster-work-list="group"]')).toBeNull()
       expect(host.querySelector('[data-roster-collapsed="true"]')).toBeNull()
       expect(host.querySelector('[data-roster-locked="true"]')).toBeNull()
 
-      // 4. 关闭 side 或恢复宽屏（1300px）：自动回到原先状态，且从未污染 localStorage
+      // 4. Closing side or restoring a wide screen (1300px): automatically returns to the previous state, and localStorage was never polluted
       act(() => {
         observeCb?.([{ contentRect: { width: 1300 } }])
       })

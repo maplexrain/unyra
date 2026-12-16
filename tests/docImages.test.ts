@@ -1,10 +1,12 @@
 // @vitest-environment happy-dom
 /**
- * 就地图片（lib/docImages + markdown 解析期标记）的用例。
+ * Cases for inline images (lib/docImages + markdown parse-time marking).
  *
- * 生产的两条硬约束钉在这里：① 解析期对相对/file 引用**不发 src**（浏览器自己发的
- * 那次请求就是控制台 ERR_FILE_NOT_FOUND 的来源），只标 data-moji-local-src；
- * ② 水合按文档目录读字节贴回 src，读不到换成一枚灰字（不加边框与底色）。
+ * Two production hard constraints are pinned here: ① at parse time, relative/file refs
+ * **do not emit src** (the request the browser fires itself is the source of the console
+ * ERR_FILE_NOT_FOUND), only data-moji-local-src is marked; ② hydration reads bytes from
+ * the document directory and writes them back to src, and on miss replaces with a gray
+ * text (no border or background).
  */
 import { describe, expect, it } from 'vitest'
 import {
@@ -37,7 +39,7 @@ describe('isRelativeImageSrc / isLocalPendingImageSrc：哪些 src 是「文档�
       expect(isRelativeImageSrc(src), src).toBe(false)
       expect(isLocalPendingImageSrc(src), src).toBe(false)
     }
-    // file: 不是相对路径，但要水合（CSP 不放行它，只能读字节贴 data URL）
+    // file: is not a relative path, but must hydrate (CSP does not allow it, so bytes are read and pasted as a data URL)
     expect(isRelativeImageSrc('file:///C:/x.png')).toBe(false)
     expect(isLocalPendingImageSrc('file:///C:/x.png')).toBe(true)
   })
@@ -48,7 +50,7 @@ describe('joinUnderDir：按文档目录解析，基准第一段就是顶', () =
     expect(joinUnderDir('docs/微积分/极限.notes', 'hero.png')).toBe('docs/微积分/极限.notes/hero.png')
     expect(joinUnderDir('docs/微积分', './shots/a.png')).toBe('docs/微积分/shots/a.png')
     expect(joinUnderDir('docs/微积分', '../logo.png')).toBe('docs/logo.png')
-    // 外部 md 常见 markdown/week9.md + ../images/x.png：图片在兄弟目录，不能被判越界
+    // Common in external md: markdown/week9.md + ../images/x.png — the image is in a sibling dir, must not be judged out of bounds
     expect(joinUnderDir('C:/course/markdown', '../images/x.png')).toBe('C:/course/images/x.png')
   })
 
@@ -80,7 +82,7 @@ describe('解析期标记（renderNote / renderNoteGfm）：相对引用不发 s
       const html = render('![产品图](assets/logo.png)')
       expect(html).toContain('data-moji-local-src="assets/logo.png"')
       expect(html).toContain('alt="产品图"')
-      // data-moji-local-src 自己带着 -src= 子串：断言的是「没有真的发 src 属性」
+      // data-moji-local-src itself carries the "-src=" substring: the assertion checks "no real src attribute was emitted"
       expect(html).not.toMatch(/\ssrc=/)
     }
   })
@@ -107,15 +109,15 @@ describe('hydrateDocImages：把就地引用读字节贴回 src', () => {
     })
     await tick()
     expect(calls).toEqual(['assets/logo.png', 'missing.png'])
-    // 读不到的那张被换成了灰字，所以只剩三张 img
+    // The unreadable one was replaced by a gray text, so only three imgs remain
     const imgs = Array.from(root.querySelectorAll('img'))
     expect(imgs).toHaveLength(3)
     expect(imgs[0]!.getAttribute('src')).toBe('data:image/png;base64,BBB')
     expect(imgs[0]!.getAttribute('data-moji-local-state')).toBe('done')
-    // 阅读态隐藏在编辑态后面的预览栏也要立刻解码，不能留 lazy 等滚动
+    // The preview bar hidden behind the edit state in reading mode must also decode immediately; no lazy waiting for scroll
     expect(imgs[0]!.loading).toBe('eager')
     expect(root.querySelector('span.moji-local-img-missing')?.textContent).toBe('不在的图')
-    // https 与 data 本来就能渲染（CSP 已放行），水合不碰它们
+    // https and data already render (CSP allows them); hydration leaves them alone
     expect(imgs[1]!.getAttribute('src')).toBe('https://example.com/x.png')
     expect(imgs[2]!.getAttribute('src')).toBe('data:image/png;base64,AAA')
     undo()
@@ -125,7 +127,7 @@ describe('hydrateDocImages：把就地引用读字节贴回 src', () => {
     const root = document.createElement('div')
     root.innerHTML = '<img src="hero.png" alt="hero">'
     hydrateDocImages(root, async () => 'data:image/png;base64,AAA')
-    // 同步阶段：src 已经没了，原文记在 data 属性里等结果
+    // Sync phase: src is already gone; the original is kept in the data attribute waiting for the result
     const img = root.querySelector('img')!
     expect(img.hasAttribute('src')).toBe(false)
     expect(img.getAttribute('data-moji-local-src')).toBe('hero.png')
@@ -137,7 +139,7 @@ describe('hydrateDocImages：把就地引用读字节贴回 src', () => {
     const root = document.createElement('div')
     root.innerHTML = '<img src="hero.png"><img src="hero.png"><img src="shots/hero.png">'
     let calls = 0
-    // 持有对象而不是裸 let：TS 会把「只在闭包里赋值」的 let 收窄成 never
+    // Hold an object rather than a bare let: TS narrows a let assigned only in a closure to never
     const gate: { release: ((v: string | null) => void) | null } = { release: null }
     const resolver = async (): Promise<string | null> => {
       calls++
@@ -148,8 +150,8 @@ describe('hydrateDocImages：把就地引用读字节贴回 src', () => {
     }
     const undo = hydrateDocImages(root, resolver)
     await tick()
-    expect(calls).toBe(2) // hero.png 一次（两处共享）、shots/hero.png 一次（还在等）
-    // 重跑：done 的两张不再解析；pending 的那张在新一轮里接着等（不会悬死）——那是第 3 次调用
+    expect(calls).toBe(2) // hero.png once (shared by two places), shots/hero.png once (still waiting)
+    // Re-run: the two done ones no longer resolve; the pending one keeps waiting in the new round (not hung) — that is the 3rd call
     const again = hydrateDocImages(root, resolver)
     await tick()
     expect(calls).toBe(3)
@@ -158,7 +160,7 @@ describe('hydrateDocImages：把就地引用读字节贴回 src', () => {
     const imgs = Array.from(root.querySelectorAll('img'))
     expect(imgs[0]!.getAttribute('data-moji-local-state')).toBe('done')
     expect(imgs[1]!.getAttribute('data-moji-local-state')).toBe('done')
-    expect(imgs[2]).toBeUndefined() // 读不到：换成了灰字
+    expect(imgs[2]).toBeUndefined() // Unreadable: replaced by a gray text
     expect(root.querySelector('span.moji-local-img-missing')).not.toBeNull()
     again()
     undo()
@@ -170,7 +172,7 @@ describe('resolver 的边界（不联网、不碰磁盘就能判定的那些）'
     const { createNodeDocImageResolver } = await import('../src/lib/docImages')
     const noDir = createNodeDocImageResolver({ dirRel: () => null })
     expect(await noDir('hero.png')).toBeNull()
-    // 解析结果不带 docs/ 前缀（爬出了数据树）——这一判定发生在任何 IO 之前
+    // The resolved result has no docs/ prefix (climbed out of the data tree) — this check happens before any IO
     const outside = createNodeDocImageResolver({ dirRel: () => 'notes/随便' })
     expect(await outside('../../x.png')).toBeNull()
   })

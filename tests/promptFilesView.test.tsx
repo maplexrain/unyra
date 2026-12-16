@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 /**
- * 设置页系统提示词列表：列表下方必须显示运行时同一份拼接结果。
+ * Settings page system prompt list: the same runtime concatenated result must appear below the list.
  */
 import { createElement, act } from 'react'
 import { createRoot } from 'react-dom/client'

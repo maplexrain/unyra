@@ -28,7 +28,7 @@ describe('browserRuntimeScript：页面内运行时深度穿透与动作仿真',
   })
 
   it('完美支持 Shadow DOM 自定义组件嵌套、解决 Illegal invocation 并统一 isEditable 判定', async () => {
-    // 构造模拟 B 站评论区结构：
+    // Build a simulated Bilibili comment-area structure:
     // <bili-comment-box> (shadow host)
     //   #shadow-root
     //     <button id="sort-latest">最新</button>
@@ -61,7 +61,7 @@ describe('browserRuntimeScript：页面内运行时深度穿透与动作仿真',
     sendBtn.textContent = '发布'
     boxShadow.appendChild(sendBtn)
 
-    // 1. 生成索引：验证 Shadow 内部可交互元素全部被分配编号（包括内部的发布按钮与最新按钮）
+    // 1. Build the index: every interactive element inside the Shadow root gets a number (including the inner send and latest buttons)
     const indexResult = (window as any).__agentIndex()
     expect(indexResult.text).toContain('bili-comment-rich-textarea[editable]')
     expect(indexResult.text).toContain('评论千万条，等你发一条')
@@ -72,7 +72,7 @@ describe('browserRuntimeScript：页面内运行时深度穿透与动作仿真',
     expect(textareaId).toBeGreaterThan(0)
     expect(sendBtnId).toBeGreaterThan(0)
 
-    // 2. 验证 inspect 的 isEditable 与 index 完全一致，并返回 resolvedTag: 'div' 与 text
+    // 2. inspect's isEditable matches the index exactly, and returns resolvedTag: 'div' and text
     const inspectResult = (window as any).__agentInspect(textareaId)
     expect(inspectResult.ok).toBe(true)
     expect(inspectResult.tag).toBe('bili-comment-rich-textarea')
@@ -80,7 +80,7 @@ describe('browserRuntimeScript：页面内运行时深度穿透与动作仿真',
     expect(inspectResult.isEditable).toBe(true)
     expect(inspectResult.placeholder).toBe('评论千万条，等你发一条')
 
-    // 3. 验证 fill：命中 shadow host 自定义元素时，绝不抛出 Illegal invocation，而是下钻到真实 contenteditable 并输入
+    // 3. fill: when hitting a shadow host custom element, it never throws Illegal invocation; it drills into the real contenteditable and types
     const fillResult = (window as any).__agentFill(textareaId, '这是测试评论内容')
     expect(fillResult.ok).toBe(true)
     expect(fillResult.tag).toBe('bili-comment-rich-textarea')
@@ -89,20 +89,20 @@ describe('browserRuntimeScript：页面内运行时深度穿透与动作仿真',
     expect(fillResult.wrote).toBe('这是测试评论内容'.length)
     expect(innerEditor.innerText || innerEditor.textContent).toContain('这是测试评论内容')
 
-    // 4. 验证 fill 命中外层包裹容器 bili-comment-box 时也能自动下钻输入
+    // 4. fill on the outer wrapper bili-comment-box also drills in automatically and types
     const boxId = Number(commentBox.getAttribute('data-agent-id'))
     expect(boxId).toBeGreaterThan(0)
     const fillBoxResult = (window as any).__agentFill(boxId, '第二条评论', { clear: false })
     expect(fillBoxResult.ok).toBe(true)
     expect(fillBoxResult.resolvedTag).toBe('div')
 
-    // 5. 验证 type：逐字符输入仿真与 IME
+    // 5. type: per-character typing simulation and IME
     const typeResult = await (window as any).__agentType(textareaId, '肖申克的救赎')
     expect(typeResult.ok).toBe(true)
     expect(typeResult.typedChars).toBe(6)
     expect(typeResult.resolvedTag).toBe('div')
 
-    // 6. 验证 CSS 选择器跨 Shadow DOM 穿透查找 (Deep QuerySelector 及空格后代穿透)
+    // 6. CSS selectors pierce Shadow DOM (deep querySelector and space-descendant penetration)
     const foundDirect = (window as any).__findAgentNode('bili-comment-rich-textarea')
     expect(foundDirect).toBe(richTextarea)
 
@@ -115,7 +115,7 @@ describe('browserRuntimeScript：页面内运行时深度穿透与动作仿真',
     const foundSpaceDescendant = (window as any).__findAgentNode('bili-comment-box .brt-btn')
     expect(foundSpaceDescendant).toBe(sendBtn)
 
-    // 7. 验证 click 穿透 Shadow DOM 并派发 composed: true
+    // 7. click pierces Shadow DOM and dispatches composed: true
     let buttonClicked = false
     let clickComposed = false
     sendBtn.addEventListener('click', (ev) => {
@@ -130,7 +130,7 @@ describe('browserRuntimeScript：页面内运行时深度穿透与动作仿真',
   })
 
   it('列表模式折叠保护：绝不折叠基础 DIV 布局容器，a 链接带 href 属性', async () => {
-    // 构造模拟 B 站页面左侧布局容器：div.left-container 内有 8 个主要布局 div
+    // Build a simulated Bilibili page left layout container: div.left-container holds 8 main layout divs
     const leftContainer = document.createElement('div')
     leftContainer.className = 'left-container'
     document.body.appendChild(leftContainer)
@@ -146,9 +146,9 @@ describe('browserRuntimeScript：页面内运行时深度穿透与动作仿真',
     }
 
     const indexRes = (window as any).__agentIndex()
-    // 必须保留布局容器，不能整区折叠成 [列表: 共8项 div]
+    // Layout containers must be preserved; the whole region must not collapse into [list: 8 divs]
     expect(indexRes.text).not.toContain('共8项 div')
-    // a 链接必须带有 [href] 标识
+    // a links must carry the [href] marker
     expect(indexRes.text).toContain('a[href="/bangumi/play/ep1"]')
     expect(indexRes.text).toContain('第 1 集 剧集入口')
   })
@@ -254,7 +254,7 @@ describe('browserRuntimeScript：页面内运行时深度穿透与动作仿真',
   })
 
   it('DOM 元素转图片：消除浮动遮罩、解除长文章限高折叠，并在清理后恢复 DOM', async () => {
-    // 构造页面结构：带有吸顶导航、遮罩弹窗、以及限高折叠的文章
+    // Build the page: a sticky header, a modal overlay, and a height-collapsed article
     const fixedHeader = document.createElement('header')
     fixedHeader.id = 'sticky-header'
     fixedHeader.style.position = 'fixed'
@@ -274,28 +274,28 @@ describe('browserRuntimeScript：页面内运行时深度穿透与动作仿真',
     article.innerHTML = '<p>第一段</p><p>第二段</p><div class="collapsed" style="max-height: 100px;">折叠内容</div>'
     document.body.appendChild(article)
 
-    // 1. 准备元素截图并开启防遮挡与全长展开
+    // 1. Prepare the element capture with occlusion avoidance and full-length expansion enabled
     const prep = (window as any).__agentPrepareElementCapture('#main-article', { isolate: true, full: true })
     expect(prep.ok).toBe(true)
     expect(prep.tag).toBe('article')
     expect(prep.token).toBeDefined()
 
-    // 2. 验证防遮挡：不在祖先链路上的 fixed 元素已被临时隐藏
+    // 2. Occlusion avoidance: fixed elements not on the ancestor chain are temporarily hidden
     expect(fixedHeader.style.visibility).toBe('hidden')
     expect(modalDialog.style.visibility).toBe('hidden')
 
-    // 3. 验证长内容展开：max-height 已被解除为 none
+    // 3. Long content expanded: max-height lifted to none
     expect(article.style.maxHeight).toBe('none')
     const innerFold = article.querySelector('.collapsed') as HTMLElement
     expect(innerFold.style.maxHeight).toBe('none')
 
-    // 4. 获取切片
+    // 4. Get the slices
     const slice0 = (window as any).__agentGetCaptureSlice(prep.token, 0)
     expect(slice0.ok).toBe(true)
     expect(slice0.rect.width).toBeGreaterThan(0)
     expect(slice0.rect.height).toBeGreaterThan(0)
 
-    // 5. 执行清理：验证所有样式 100% 恢复
+    // 5. Cleanup: all styles restored 100%
     const cleanup = (window as any).__agentCleanupElementCapture(prep.token)
     expect(cleanup.ok).toBe(true)
     expect(fixedHeader.style.visibility).toBe('')
@@ -322,13 +322,13 @@ describe('browserRuntimeScript：页面内运行时深度穿透与动作仿真',
     const article = document.createElement('article')
     article.id = 'test-article'
 
-    // 1. 标题与段落
+    // 1. Heading and paragraph
     const h1 = document.createElement('h1')
     h1.textContent = '文章标题'
     const p1 = document.createElement('p')
     p1.textContent = '这是一段正文，其中调用了方法 '
 
-    // 2. 行内代码被渲染成图片
+    // 2. Inline code rendered as an image
     const codeImg = document.createElement('img')
     codeImg.setAttribute('alt', 'start()')
     codeImg.setAttribute('src', 'https://example.com/mathjax/tex?formula=start()')
@@ -338,12 +338,12 @@ describe('browserRuntimeScript：页面内运行时深度穿透与动作仿真',
     spanText.textContent = ' 完成初始化。'
     p1.appendChild(spanText)
 
-    // 3. 懒加载图片（data-src）
+    // 3. Lazy-loaded image (data-src)
     const lazyImg = document.createElement('img')
     lazyImg.setAttribute('data-src', 'https://example.com/lazy_picture.png')
     lazyImg.setAttribute('alt', '架构图')
 
-    // 4. 代码块
+    // 4. Code block
     const pre = document.createElement('pre')
     const code = document.createElement('code')
     code.textContent = 'console.log("hello");'
@@ -357,18 +357,18 @@ describe('browserRuntimeScript：页面内运行时深度穿透与动作仿真',
 
     const res = (window as any).__agentToMarkdown('#test-article')
     expect(res.ok).toBe(true)
-    // 行内代码图转换为 `start()`
+    // Inline code image converted to `start()`
     expect(res.markdown).toContain('`start()`')
-    // 懒加载图片转换为 ![架构图](https://example.com/lazy_picture.png)
+    // Lazy-loaded image converted to ![架构图](https://example.com/lazy_picture.png)
     expect(res.markdown).toContain('![架构图](https://example.com/lazy_picture.png)')
     expect(lazyImg.src).toContain('https://example.com/lazy_picture.png')
     expect(lazyImg.loading).toBe('eager')
 
-    // diagnostics 准确统计各项
+    // diagnostics counts each item accurately
     expect(res.diagnostics).toBeDefined()
     expect(res.diagnostics.headings).toBe(1)
     expect(res.diagnostics.paragraphs).toBe(1)
-    expect(res.diagnostics.images).toBe(1) // 1 张架构图（公式代码图不计入正文实图）
+    expect(res.diagnostics.images).toBe(1) // 1 diagram (formula code images are not counted as body images)
     expect(res.diagnostics.codeBlocks).toBe(1)
   })
 

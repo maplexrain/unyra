@@ -40,7 +40,7 @@ type ComponentEmptyDocOpenRecent = ComponentProps<typeof EmptyDoc>['onOpenRecent
 type ComponentDocPaneNote = ComponentProps<typeof DocPane>['note']
 type ComponentSuperOnMethodCall = ComponentProps<typeof SuperDocView>['onMethodCall']
 
-/** 一枚常驻正文片的形状（renderGroup 按 group 分派，见 learn/resident） */
+/** Shape of one resident body pane (renderGroup dispatches by group; see learn/resident) */
 export interface ResidentPane {
   group: string
   tab: LearnTab
@@ -49,11 +49,12 @@ export interface ResidentPane {
 }
 
 /**
- * 一格正文的完整渲染需要的宿主能力与派生值。
+ * Host capabilities and derived values needed to render one group's body completely.
  *
- * 字段多，但分四类：store 派生（一次性喂入）、保存/编辑流回调、导航与打开器、
- * 各域动作对象。格内的二次派生（paneInfo、可见页签、常驻层过滤）在渲染函数内部现算，
- * 不经过宿主——它们是「这一格」的事。
+ * Many fields, but in four groups: store derivations (fed in once), save/edit flow
+ * callbacks, navigation and openers, per-domain action objects. Secondary derivations inside
+ * a group (paneInfo, visible tabs, resident-layer filtering) are computed inside the render
+ * function without going through the host — they are "this group's" business.
  */
 export interface GroupBodyCtx {
   groupId: string
@@ -64,7 +65,7 @@ export interface GroupBodyCtx {
   onToast: (msg: string) => void
   openTab: (ref: TabRef, preferredView?: DocView, opts?: { activity?: boolean }) => void
   onRootChanged: Props['onRootChanged']
-  /* 页签编排派生 */
+  /* Tab layout derivations */
   tabOwners: TabOwners
   shownTabIds: Set<string>
   residentPanes: ResidentPane[]
@@ -79,19 +80,19 @@ export interface GroupBodyCtx {
   patchWebMeta: ComponentProps<typeof WebTabLayer>['onMeta']
   outlineFocus: { nodeId: string; nonce: number } | null
   handleOutlineFocusHandled: () => void
-  /* 既在这里渲染、又能 portal 进顶栏中段的页签槽 */
+  /* Tab slot rendered here but also portaled into the middle of the top bar */
   topTabsSlot?: HTMLElement | null
   /*
-   * 副栏形态（智能体页里长出来的那一栏，见 workspace/agentPane）：
-   * 开关、宽度与**副栏自己的激活页签**——它与这一格的激活页签（docArea 里那一枚）
-   * 是分离的，由 GroupBodyHost 订阅后填入。
+   * Side-pane layout (the pane grown out of the agent page; see workspace/agentPane):
+   * open/closed, width, and **the pane's own active tab** — it is separate from this group's
+   * active tab (the one in docArea), filled in after GroupBodyHost subscribes.
    */
   agentPane?: { open: boolean; pct: number; tabId: string | null }
-  /* 查找条 */
+  /* Find bar */
   findMode: 'find' | 'replace' | null
   findTick: number
   setFindMode: Dispatch<SetStateAction<'find' | 'replace' | null>>
-  /* 保存/编辑流（useDocSaveFlow） */
+  /* Save/edit flow (useDocSaveFlow) */
   docSaving: boolean
   docSaveError: string | undefined
   localSaved: { path: string; text: string } | null
@@ -100,31 +101,34 @@ export interface GroupBodyCtx {
   stageLocalDraft: SaveFlowApi['stageLocalDraft']
   stageNewFileDraft: SaveFlowApi['stageNewFileDraft']
   saveDocNow: SaveFlowApi['saveDocNow']
+  saveTabDraft: SaveFlowApi['saveTabDraft']
   closeTab: SaveFlowApi['closeTab']
   syncLocalFile: SaveFlowApi['syncLocalFile']
   setTabView: (tabId: string, view: DocView) => void
   rememberScroll: (key: string, top: number) => void
   docScale: number
   editorScale: number
-  /* 页签栏动作 */
+  /* Tab strip actions */
   activateTab: (tabId: string) => void
   reorderTabList: (groupId: string, ids: string[]) => void
   toggleTabPin: (groupId: string, tab: LearnTab) => void
   /**
-   * 页签右键「生成节点」：把一枚网页页签落成拓扑图里的文件卡（顺手缓存正文），
-   * 再打开节点宇宙浮层聚焦它（宿主实现见 workspace/useWebNodeFromTab）。
+   * Tab right-click "create node": turn a web tab into a file card in the topology graph
+   * (caching the body along the way), then open the node canvas overlay focused on it (host
+   * implementation: see workspace/useWebNodeFromTab).
    */
   makeWebNode: (
     tab: LearnTab,
     title: string,
     opts?: { quiet?: boolean },
   ) => { nodeId: string; goalId: string; node: NodeRecord<'web'> } | null
-  /** 未绑定网页页签点「标记」：quiet 建卡，返回 nodeId 立刻写入这条标记 */
+  /** "Mark" on an unbound web tab: create the card quietly, return the nodeId, and write this mark immediately */
   ensureWebNode: (tab: LearnTab) => Promise<{ nodeId: string } | null>
   /**
-   * 外部文件页签右键「生成节点」：先把文件复制进目标 files/，再建 local 文件卡，
-   * 关掉原浏览页签并打开节点页签（宿主实现见 workspace/useFileNodeFromTab）。
-   * `seed` 用来把未绑定期间攒下的 PDF 标注 / OCR 缓存一起迁进节点。
+   * External file tab right-click "create node": first copy the file into the target files/,
+   * then create the local file card, close the original browsing tab, and open the node tab
+   * (host implementation: see workspace/useFileNodeFromTab). `seed` migrates the PDF
+   * annotations / OCR cache accumulated while unbound into the node.
    */
   makeFileNode: (
     path: string,
@@ -132,21 +136,21 @@ export interface GroupBodyCtx {
     seed?: FileNodeSeed,
     ctx?: FileNodeContext,
   ) => Promise<FileNodeReady | null>
-  /** 文件节点数据回写：PDF 标注 / OCR 缓存（宿主写 store，节点页签与拓扑卡一起刷新） */
+  /** File node data write-back: PDF annotations / OCR cache (host writes the store; node tab and topology card refresh together) */
   patchFileNode: (nodeId: string, patch: { annotations?: Annotation[]; ocrCache?: FileOcrCache }) => void
   tabDocPayload: (ref: TabRef) => ChipPayload | null
   openChipInGroup: (groupId: string) => (p: ChipPayload) => void
-  /* 空白页 / 兜底卡片的就地打开（openInPlace 家族） */
+  /* In-place opening for blank pages / fallback cards (openInPlace family) */
   openNewFileInPlace: (groupId: string, tabId: string) => void
   pickLocalInPlace: (groupId: string, tabId: string) => void
   openWebInPlace: (groupId: string, tabId: string) => void
   openNewGoalInPlace: (groupId: string, tabId: string) => void
-  /* 打开器 */
+  /* Openers */
   openWebTab: (url: string) => void
   openBlankTab: () => string
   commitWebUrl: ComponentWebTabOnCommit
   pendingJumpsRef: ComponentWebTabJumps
-  /* 收藏 */
+  /* Favorites */
   isTabFavorite: (ref: TabRef) => boolean
   toggleTabFavorite: (tab: Pick<LearnTab, 'id' | 'ref'>, extra?: { title?: string; icon?: string }) => void
   isUrlFavorite: (url: string) => boolean
@@ -156,7 +160,7 @@ export interface GroupBodyCtx {
   blankRecents: RecentOpen[]
   openRecent: ComponentEmptyDocOpenRecent
   removeRecent: (item: RecentOpen) => void
-  /* 日程 / 记忆 / 导师设置 */
+  /* Schedule / memory / tutor settings */
   scheduleActions: ReturnType<typeof useScheduleFlow>
   scheduleRinging: ReturnType<typeof useScheduleReminder>['ringing']
   memoryCreate: MemoryActionsApi['memoryCreate']
@@ -165,28 +169,28 @@ export interface GroupBodyCtx {
   memoryClearWork: MemoryActionsApi['memoryClearWork']
   agentSettings: AgentSettings
   hasKey: boolean
-  /** 全局智能体未读（私聊回复 + 群聊 @ 用户），顶栏入口与提示音共用 */
+  /** Global agent unread count (private replies + group @mentions), shared by the top-bar entry and the chime */
   agentUnread: AgentUnreadSummary
   workflowRows: StartersApi['workflowRows']
   runWorkflowRow: StartersApi['runWorkflowRow']
   removeWorkflowRow: StartersApi['removeWorkflowRow']
-  /* 正文域 */
+  /* Body domain */
   requestGenerateDoc: (n: KnowledgeNode) => void
   getNoteActions: (tabId: string, node: KnowledgeNode, source: DocSource) => ComponentDocPaneNote
   agent: AgentApi
   agentSlotDeps: AgentSlotDeps
-  /* 画布 / 大纲 */
+  /* Canvas / outline */
   updateStructure: (goalId: string, next: StructureMap) => void
   explorerDocs: NodeDocActions
   explorerExams: ExamActions
   canvasChannel: CanvasChannelProps
-  /* 超级文档 method 桥 */
+  /* Superdoc method bridge */
   runSuperMethod: ComponentSuperOnMethodCall
-  /* 挂点 */
+  /* Attachment points */
   docBox: RefObject<HTMLDivElement | null>
-  /** 页签栏与 paneInfo 的试卷标题活查（改名后跟着新名字走） */
+  /** Live lookup of exam titles for the tab strip and paneInfo (follows the new name after rename) */
   examTabTitle: (examId: string, attemptId: string) => string | undefined
-  /* 用户中心页签 */
+  /* User center tab */
   users?: User[]
   activeUserId?: string | null
   onSelectUser?: (userId: string) => void

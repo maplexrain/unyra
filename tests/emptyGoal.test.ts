@@ -85,20 +85,20 @@ describe('空学习目标持久化与画布派生', () => {
     const outlineRef: TabRef & { kind: 'outline' } = { kind: 'outline', nodeId: goalId, goalId }
     expect(isAnchorOutline(outlineRef, goalOfNode, rootOf)).toBe(true)
 
-    // 1. 打开结构Tab
+    // 1. Open the structure tab
     let docs = openAnchorOutline(emptyDocs(), FIRST_GROUP, outlineRef, goalOfNode, 1)
     expect(allTabs(docs).some((t) => t.id === tabKey(outlineRef))).toBe(true)
 
-    // 2. 关闭结构Tab
+    // 2. Close the structure tab
     const before = allTabs(docs)
     const closed = closeIn(docs, FIRST_GROUP, tabKey(outlineRef), 'self')
     const settled = unloadAnchoredGroups(closed, before, goalOfNode, rootOf)
 
-    // 结构 Tab 已被关闭移出，且没有留下任何组缓存
+    // The structure tab has been closed and removed, with no group cache left behind
     expect(allTabs(settled).some((t) => t.id === tabKey(outlineRef))).toBe(false)
     expect(allTabs(settled)).toEqual(allStoredTabs(settled))
 
-    // 3. 再次重新打开结构 Tab（如在资源管理器中点击目标）：按需重新加载
+    // 3. Reopen the structure tab again (e.g. clicking the goal in the explorer): reload on demand
     const restored = openAnchorOutline(settled, FIRST_GROUP, outlineRef, goalOfNode, 2)
     expect(allTabs(restored).some((t) => t.id === tabKey(outlineRef))).toBe(true)
     expect(allStoredTabs(restored)).toHaveLength(allTabs(restored).length)
@@ -227,7 +227,7 @@ describe('空学习目标持久化与画布派生', () => {
     expect(next.agentTabs).toEqual([])
     expect(next.agentActiveTab).toBeNull()
 
-    // 文档区大纲Tab已关闭，且保底保留空白页签
+    // The doc-area outline tab is closed, and a blank tab is kept as fallback
     const tabs = allTabs(next.docArea)
     expect(tabs.some((t) => t.ref.kind === 'outline')).toBe(false)
     expect(tabs.some((t) => t.ref.kind === 'blank')).toBe(true)
@@ -276,7 +276,7 @@ describe('空学习目标持久化与画布派生', () => {
 
     const next = deleteGoalInStore(store, goalId)
     expect(next.goals.map((g) => g.id)).toEqual(['other-goal'])
-    // 目标下的自由节点全被清除，其他目标的节点保留
+    // All free nodes under the goal are cleared; other goals' nodes remain
     expect(Object.values(next.nodes).map((n) => n.id)).toEqual(['n-other'])
     expect(next.activeGoalId).toBe('other-goal')
     expect(next.activeNodeId).toBe('n-other')
@@ -347,11 +347,11 @@ describe('空学习目标持久化与画布派生', () => {
     expect(next.nodes[collided]).toBeUndefined()
     expect(next.nodes['n-sibling']).toBeDefined()
     expect(next.nodes['n-other-goal']).toBeDefined()
-    // 旧数据的根指针只清空，不再扶正兄弟文档
+    // Legacy data's root pointer is only cleared; sibling documents are no longer promoted
     expect(next.goals.map((g) => g.id)).toEqual([collided, 'other'])
     expect(next.goals[0].rootNodeId ?? null).toBeNull()
 
-    // 撤回项也必须按节点捕获，不能因为是同 id 就退化成“整门目标”的快照
+    // The undo entry must also be captured per node; it must not degrade into a "whole goal" snapshot just for matching id
     const entry = captureNodeDelete(store, collided)
     expect(entry?.kind).toBe('node')
     const undone = applyUndo(next, entry!)
@@ -396,7 +396,7 @@ describe('空学习目标持久化与画布派生', () => {
     expect(next.nodes['node-root']).toBeUndefined()
     expect(next.nodes['node-sub']).toBeDefined()
     expect(next.goals[0].rootNodeId ?? null).toBeNull()
-    // 结构页签已从界面移除：锚文档没了就改挂到目标锚（nodeId=goalId），但活动页签落到可见的文档
+    // The structure tab is removed from the UI: with the anchor document gone it re-attaches to the goal anchor (nodeId=goalId), but the active tab lands on a visible document
     expect(allTabs(next.docArea).map((tab) => tab.id)).toEqual(['o:' + goalId, 't:node-sub'])
     expect(next.docArea.groups[0].active).toBe('t:node-sub')
     expect(next.activeNodeId).toBeNull()

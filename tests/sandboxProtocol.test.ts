@@ -1,9 +1,12 @@
 /**
- * **真 Worker 协议复现**（此前两次修克隆泄漏都只靠结构断言，没复现——这次直接把
- * sandboxRuntime.js 原文丢进 vm，self 桩的 postMessage 按宿主 worker.postMessage 的
- * 真实语义强制 structuredClone；宿主一侧用真实的 createAgentOps + buildApi 装配）。
+ * **Real Worker protocol reproduction** (the previous two clone-leak fixes relied only on
+ * structural assertions and did not reproduce it — this time the sandboxRuntime.js source
+ * goes straight into vm; the self stub's postMessage enforces structuredClone per the real
+ * semantics of host-side worker.postMessage; the host side is assembled with real
+ * createAgentOps + buildApi).
  *
- * 编排里任何一环的回执带 Promise / 函数，postMessage 当场炸——测试会点名是哪条 api。
+ * If any orchestration step's reply carries a Promise / function, postMessage fails on the
+ * spot — the test names the offending api.
  */
 import { describe, expect, it } from 'vitest'
 import vm from 'node:vm'
@@ -16,7 +19,7 @@ import { baseStore } from '../scripts/agent-ops/harness'
 import type { SandboxCall, SandboxOptions } from '../src/agent/sandbox/types'
 import type { LearnStore } from '../src/learn/types'
 
-/** 把沙箱原文装进 vm：self 桩 + 宿主路由。返回跑一段 body 的把手。 */
+/** Load the sandbox source into vm: self stub + host routing. Returns a handle to run a body. */
 function bootProtocol(
   hostCall: (name: string, args: unknown[]) => Promise<unknown>,
   options?: { apiNames?: string[]; rootHelp?: string },
@@ -27,9 +30,10 @@ function bootProtocol(
   const post = (raw: unknown): void => {
     const m = raw as { kind?: string; id?: number; name?: string; args?: unknown[]; ok?: boolean; value?: unknown; error?: string; message?: string; ms?: number }
     /*
-     * 克隆语义只对**宿主发出的**消息成立（worker.postMessage 在宿主这一侧调用）：
-     * 宿主只发 reply 与心跳。Worker 自己发出的 call / done 的克隆失败是 Worker 侧的
-     * 事（运行时自己有守卫），不在这里模拟。
+     * Clone semantics apply only to messages **sent by the host** (worker.postMessage is called
+     * on the host side): the host sends only reply and heartbeat. Clone failure for the call /
+     * done messages the Worker itself emits is a Worker-side matter (the runtime has its own
+     * guard) and is not simulated here.
      */
     let msg = m
     if (m.kind === 'reply') {
@@ -144,7 +148,7 @@ function bootProtocol(
 describe('真 Worker 协议：编排回执不得含不可克隆值', () => {
   const store = (): LearnStore => {
     const base = baseStore()
-    // baseStore 已带目标与节点；这里只需要「有一个可看的文档」
+    // baseStore already carries the goal and nodes; here we only need "a visible document"
     return { ...base } as LearnStore
   }
 
@@ -229,6 +233,36 @@ describe('真 Worker 协议：编排回执不得含不可克隆值', () => {
     expect(done.value).toBeGreaterThan(0)
   })
 
+  it('脚本结束前等待未 await 的宿主调用完成', async () => {
+    let hostCallFinished = false
+    const proto = bootProtocol(
+      async () => {
+        await new Promise((resolve) => setTimeout(resolve, 20))
+        hostCallFinished = true
+        return 'saved'
+      },
+      { apiNames: ['probe.save'] },
+    )
+
+    const done = await proto.run('(async (api) => { api.probe.save(); return 42 })')
+    expect(done.ok).toBe(true)
+    expect(hostCallFinished).toBe(true)
+  })
+
+  it('未 await 的宿主调用失败时不返回成功回执', async () => {
+    const proto = bootProtocol(
+      async () => {
+        throw new Error('write failed')
+      },
+      { apiNames: ['probe.save'] },
+    )
+
+    const done = await proto.run('(async (api) => { api.probe.save(); return 42 })')
+    expect(done.ok).toBe(false)
+    expect(done.error).toContain('api.probe.save')
+    expect(done.error).toContain('write failed')
+  })
+
   it('tmp.get 漏 await 直接取 .value 时给第一现场错误，而不是 undefined 崩溃', async () => {
     let s = store()
     const first = s.nodes[0]
@@ -280,7 +314,7 @@ describe('真 Worker 协议：编排回执不得含不可克隆值', () => {
     })
     const log: SandboxCall[] = []
     const { api } = buildApi(ops as unknown as SandboxOptions, log)
-    // createAgentOps 没有注入 exam：门面与根 help 都必须如实说「没有」
+    // createAgentOps does not inject exam: the facade and root help must truthfully say "none"
     const proto = bootProtocol(async () => null, {
       apiNames: mountedApiNames(api),
       rootHelp: renderRootHelp(mountedGroupKeys(api)),

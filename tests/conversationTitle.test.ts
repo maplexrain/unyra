@@ -1,8 +1,9 @@
 /**
- * 对话命名的单元用例。
+ * Unit cases for conversation naming.
  *
- * 钉两件事：拿哪句话去起名（隐藏指令不算数）、模型吐出来的东西怎么收拾成标题。
- * 起名请求本身要联网，不在这里测——这里测的是它前后两端。
+ * Two things pinned: which message is used to name it (hidden commands do not count), and how
+ * what the model spits out is tidied into a title. The naming request itself needs network and is
+ * not tested here — this tests the two ends around it.
  */
 import { describe, expect, it } from 'vitest'
 

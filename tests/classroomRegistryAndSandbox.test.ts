@@ -57,7 +57,7 @@ describe('Classroom Component & Animation Registry', () => {
     expect(anims.some((a) => a.verb === 'popIn')).toBe(true)
     expect(anims.some((a) => a.verb === 'bounce')).toBe(true)
     expect(anims.some((a) => a.verb === 'glow')).toBe(true)
-    // 卡牌库宣传名与 runAnimeAnimation 实现名逐字一致（slideInUp/Down 已按实现改名）
+    // The card library's display names match the runAnimeAnimation implementation names verbatim (slideInUp/Down were renamed to match the implementation)
     expect(anims.some((a) => a.verb === 'slideInTop')).toBe(true)
     expect(anims.some((a) => a.verb === 'slideInBottom')).toBe(true)
     expect(anims.some((a) => a.verb === 'slideInUp')).toBe(false)
@@ -96,14 +96,14 @@ describe('Classroom Component & Animation Registry', () => {
     expect(comp?.source).toBe('external')
     expect(comp?.name).toBe('化学反应式')
 
-    // 展开自定义组件
+    // Expand the custom component
     const inputHtml = '<ui-chem-reaction equation="N2 + 3H2 -> 2NH3">催化剂加热加压</ui-chem-reaction>'
     const expanded = expandClassroomComponents(inputHtml)
     expect(expanded).toContain('N2 + 3H2 -&gt; 2NH3')
     expect(expanded).toContain('催化剂加热加压')
     expect(expanded).toContain('chem-box')
 
-    // 注销
+    // Unregister
     const unreg = await unregisterClassroomComponent('ui-chem-reaction')
     expect(unreg).toBe(true)
     expect(getClassroomComponent('ui-chem-reaction')).toBeUndefined()
@@ -148,7 +148,7 @@ describe('Classroom Component & Animation Registry', () => {
   })
 
   it('builtin 组件示例里的属性真的被展开器读（registry 示例 ↔ components.ts 对齐）', () => {
-    // 曾经的示例教了不存在的属性（summary / note / ratio / variant）——冒烟钉住
+    // The old examples taught non-existent props (summary / note / ratio / variant) — a smoke pin against that regression
     expect(expandClassroomComponents('<ui-badge color="sky">重点</ui-badge>')).toContain('badge-sky')
     expect(expandClassroomComponents('<ui-concept term="极限" keypoint="要记">逼近</ui-concept>')).toContain('concept-keypoint')
     expect(expandClassroomComponents('<ui-quiz question="2+2?"><ui-option label="B">4</ui-option></ui-quiz>')).toContain('quiz-option')
@@ -188,36 +188,36 @@ describe('Classroom Component & Animation Registry', () => {
     expect(typeof classroomApi.verbs).toBe('function')
     expect(typeof classroomApi.check).toBe('function')
 
-    // schema 契约：结构 + 最小完整示例（示例本身要能过 audit）
+    // Schema contract: shape plus a minimal complete example (the example itself must pass audit)
     const schemaRes = await classroomApi.schema()
     expect(schemaRes.ok).toBe(true)
     const example = schemaRes.schema.example.scenes[0]
     expect(Array.isArray(example.actions)).toBe(true)
     expect(example.actions[0].type).toBe('visual')
 
-    // verbs 白名单与 data-anim 表显式分开
+    // The verbs whitelist and the data-anim table are kept explicitly separate
     const verbsRes = await classroomApi.verbs()
     expect(verbsRes.ok).toBe(true)
     expect(verbsRes.state.some((v: { verb: string }) => v.verb === 'appear')).toBe(true)
     expect(verbsRes.anime.some((v: { verb: string }) => v.verb === 'slideInTop')).toBe(true)
 
-    // check 在没有节点宿主注入时给「没有」回执而不是抛错
+    // check returns a "none" receipt when no node host is injected, instead of throwing
     const checkRes = await classroomApi.check({})
     expect(checkRes.error).toContain('节点能力')
 
-    // Agent 查询组件与动效
+    // Agent queries components and animations
     const compsRes = await classroomApi.components()
     expect(compsRes.ok).toBe(true)
     expect(compsRes.components.length).toBeGreaterThanOrEqual(12)
     expect(compsRes.components[0].example).toBeUndefined()
-    // 默认清单是给并发装载用的，不能把 31 份 example 一次性顶到 32k 回执上限
+    // The default list serves concurrent loading; the 31 examples must not blow the 32k receipt cap at once
     expect(JSON.stringify(compsRes).length).toBeLessThan(15000)
     const oneComp = await classroomApi.components({ tag: 'ui-formula' })
     expect(oneComp.components).toHaveLength(1)
     expect(oneComp.components[0].tag).toBe('ui-formula')
     expect(oneComp.components[0].example).toBeTruthy()
 
-    // 新建但未命名的组件模板只留在编辑器仓库里，不进 agent 选型清单
+    // Newly created, unnamed component templates stay in the editor repo only and are excluded from the agent picker list
     const placeholder = await createClassroomComponentFile()
     expect(placeholder.ok).toBe(true)
     expect(listClassroomComponents().some((c) => c.name === '未命名课堂组件')).toBe(true)
@@ -228,7 +228,7 @@ describe('Classroom Component & Animation Registry', () => {
     expect(animsRes.ok).toBe(true)
     expect(animsRes.animations.length).toBeGreaterThanOrEqual(16)
 
-    // Agent 动态创作注册组件
+    // Agent dynamically creates and registers a component
     const regRes = await classroomApi.registerComponent({
       tag: 'ui-algo-node',
       name: '算法拓扑节点',

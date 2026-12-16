@@ -79,35 +79,35 @@ describe('.unr 目标包导出与脱敏规范', () => {
     const store = createSampleStore()
     const pkg = sanitizeGoalForExport(store, 'g-calc-101')
 
-    // 格式与标识
+    // Format and identifiers
     expect(pkg.format).toBe('unyra-goal')
     expect(pkg.version).toBe(1)
     expect(pkg.generator).toBe('Unyra')
     expect(pkg.goal.title).toBe('微积分导论')
 
-    // 绝不包含会话历史
+    // Must never contain conversation history
     expect((pkg as any).conversations).toBeUndefined()
     expect((pkg as any).messages).toBeUndefined()
     expect((pkg as any).tmp).toBeUndefined()
     expect((pkg as any).drafts).toBeUndefined()
     expect((pkg as any).localFiles).toBeUndefined()
 
-    // 试卷：attempts 必须清空
+    // Exams: attempts must be cleared
     expect(pkg.exams).toHaveLength(1)
     expect(pkg.exams![0].attempts).toEqual([])
     expect(pkg.exams![0].questions).toHaveLength(1)
     expect(pkg.exams![0].questions[0].stem).toContain('sin(x)/x')
 
-    // 知识节点：status 重置为 learning，清空 lastStudiedAt
+    // Knowledge node: status resets to learning, lastStudiedAt cleared
     const root = pkg.nodes.find((n) => n.id === 'n-limits')!
     expect(root.status).toBe('learning')
     expect(root.lastStudiedAt).toBeUndefined()
-    // 教学正文保留
+    // Teaching body retained
     expect(root.docs.teaching).toContain('极限思想是一切微积分的基石')
     expect(root.superdocs).toHaveLength(1)
     expect(root.annotations).toHaveLength(1)
 
-    // 画布坐标保留
+    // Canvas coordinates retained
     expect(pkg.structure?.positions['n-limits']).toEqual({ x: 100, y: 150, note: '核心' })
     expect(pkg.structure?.positions['ex-limits-1']).toEqual({ x: 500, y: 150 })
   })
@@ -116,14 +116,14 @@ describe('.unr 目标包导出与脱敏规范', () => {
     const store = createSampleStore()
     const bytes = await exportGoalToUnr(store, 'g-calc-101')
 
-    // 头部 5 字节
+    // 5-byte header
     expect(bytes[0]).toBe(UNR_MAGIC[0])
     expect(bytes[1]).toBe(UNR_MAGIC[1])
     expect(bytes[2]).toBe(UNR_MAGIC[2])
     expect(bytes[3]).toBe(UNR_MAGIC[3])
     expect(bytes[4]).toBe(UNR_VERSION)
 
-    // 解包还原
+    // Unpack and restore
     const unpacked = await parseUnrPackage(bytes)
     expect(unpacked.format).toBe('unyra-goal')
     expect(unpacked.goal.id).toBe('g-calc-101')
@@ -135,15 +135,15 @@ describe('.unr 目标包导出与脱敏规范', () => {
   })
 
   it('非 UNR 文件或版本不匹配时安全报错拒绝', async () => {
-    // 损坏文件
+    // Corrupted file
     const invalidHeader = new Uint8Array([0x00, 0x01, 0x02, 0x03, 0x04])
     await expect(parseUnrPackage(invalidHeader)).rejects.toThrow('文件头标识不匹配')
 
-    // 文件过短
+    // File too short
     const shortFile = new Uint8Array([0x55, 0x4e])
     await expect(parseUnrPackage(shortFile)).rejects.toThrow('文件损坏或过短')
 
-    // 不支持的版本号
+    // Unsupported version
     const wrongVersion = new Uint8Array([0x55, 0x4e, 0x52, 0x31, 0x09, 0x1f, 0x8b])
     await expect(parseUnrPackage(wrongVersion)).rejects.toThrow('不支持的目标包格式版本: v9')
   })
@@ -155,33 +155,33 @@ describe('目标导入与 ID 重映射机制', () => {
     const bytes = await exportGoalToUnr(store, 'g-calc-101')
     const pkg = await parseUnrPackage(bytes)
 
-    // 原 store 中已存在 g-calc-101
+    // g-calc-101 already exists in the original store
     const { store: nextStore, goal: importedGoal } = importGoalFromPackage(store, pkg)
 
-    // 目标总数由 1 变为 2
+    // Goal count goes from 1 to 2
     expect(nextStore.goals).toHaveLength(2)
-    expect(importedGoal.id).not.toBe('g-calc-101') // 分配了新 UUID
-    expect(importedGoal.title).toBe('微积分导论 (导入)') // 标题自动去重
-    expect(nextStore.activeGoalId).toBe(importedGoal.id) // 自动切换到新目标
+    expect(importedGoal.id).not.toBe('g-calc-101') // A new UUID was assigned
+    expect(importedGoal.title).toBe('微积分导论 (导入)') // Title auto-deduplicated
+    expect(nextStore.activeGoalId).toBe(importedGoal.id) // Auto-switched to the new goal
 
-    // 根节点 ID 重映射且对应
+    // Root node id remapped and matched
     expect(importedGoal.rootNodeId).not.toBe('n-limits')
     const importedRootNode = nextStore.nodes[importedGoal.rootNodeId!]
     expect(importedRootNode).toBeDefined()
     expect(importedRootNode?.goalId).toBe(importedGoal.id)
     expect((importedRootNode?.data as { teaching?: string }).teaching).toContain('极限思想')
 
-    // 关系边正确更新两端 ID
+    // Relation edges update both endpoint ids correctly
     const importedEdges = nextStore.edges.filter((e) => e.from === importedGoal.rootNodeId)
     expect(importedEdges).toHaveLength(1)
 
-    // 试卷已挂载至新目标
+    // Exam mounted to the new goal
     const importedExams = Object.values(nextStore.nodes).filter((n) => n.kind === 'exam' && n.goalId === importedGoal.id)
     expect(importedExams).toHaveLength(1)
     expect(importedExams[0].id).not.toBe(importedGoal.rootNodeId)
     expect((importedExams[0].data as { attempts?: unknown[] }).attempts).toEqual([])
 
-    // 结构图坐标也使用重映射后的键
+    // Structure coordinates also use remapped keys
     const newStructure = nextStore.structure?.[importedGoal.id]
     expect(newStructure).toBeDefined()
     expect(newStructure?.positions[importedGoal.rootNodeId!]).toEqual({ x: 100, y: 150, note: '核心' })

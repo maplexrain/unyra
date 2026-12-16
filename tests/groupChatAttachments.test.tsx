@@ -1,7 +1,8 @@
 // @vitest-environment happy-dom
 /**
- * 群聊带附件：桥先转存、再把引用落进群消息与 role 入站请求。
- * 转存本身在 learn/agent/transfer 的单测里覆盖，这里只验「顺序与引用」。
+ * Group chat with attachments: the bridge transfers files first, then drops the refs into
+ * the group message and the role inbound request. The transfer itself is covered by the
+ * learn/agent/transfer unit tests; here only "order and refs" are verified.
  */
 import { createElement, act } from 'react'
 import { createRoot } from 'react-dom/client'

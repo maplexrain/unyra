@@ -117,17 +117,17 @@ describe('双栏实时对照预览 (LiveSplitPreview) 与 Vim :preview 命令', 
     expect(resVs.success).toBe(true)
     expect(splitDir).toBe('vertical')
 
-    // 未知命令
+    // Unknown command
     const resUnknown = executeVimCommand(':not_exist_cmd')
     expect(resUnknown.success).toBe(false)
     expect(resUnknown.message).toContain('未知命令')
 
-    // 清理 bridge
+    // Clean up the bridge
     setVimEditorBridge(null)
   })
 
   it('在结构页面等非编辑器页面 (无 activeBridge) 下，输入 :tabo 命令通过 globalTabOps 成功关闭其他页签', () => {
-    // 确保 activeBridge 为 null（模拟结构/大纲页面）
+    // Ensure activeBridge is null (simulate the structure/outline page)
     setVimEditorBridge(null)
 
     let closedOthers = false
@@ -147,10 +147,10 @@ describe('双栏实时对照预览 (LiveSplitPreview) 与 Vim :preview 命令', 
     expect(resTabo.message).toBe('[已关闭其他页签]')
     expect(closedOthers).toBe(true)
     expect(forceUsed).toBe(false)
-    // 不带 ! 的 :tabo 跳过未保存的页签（不弹确认），由 closeTab 那头执行
+    // :tabo without ! skips unsaved tabs (no confirm dialog); executed on the closeTab side
     expect(lastOpts).toEqual({ skipDirty: true })
 
-    // 强退模式 :tabo!：不跳过，直接全关
+    // Force mode :tabo!: no skip, close everything directly
     closedOthers = false
     const resTaboForce = executeVimCommand(':tabo!')
     expect(resTaboForce.success).toBe(true)
@@ -162,26 +162,26 @@ describe('双栏实时对照预览 (LiveSplitPreview) 与 Vim :preview 命令', 
   })
 
   it(':resources 切换资源管理器的展开 / 收起；没人接时回一句指路', () => {
-    // 模拟侧栏登记的切换把手：每喊一次翻转一次，返回切换后的展开状态
+    // Simulate the toggle handler registered by the sidebar: flips once per call, returns the expanded state after the toggle
     let expanded = true
     setExplorerToggleHandler(() => {
       expanded = !expanded
       return expanded
     })
 
-    // 展开 → 收起
+    // Expanded → collapsed
     const res1 = executeVimCommand(':resources')
     expect(res1.success).toBe(true)
     expect(res1.message).toBe('[资源管理器已收起]')
     expect(expanded).toBe(false)
 
-    // :res 短写再切回来：收起 → 展开
+    // :res short form toggles back: collapsed → expanded
     const res2 = executeVimCommand(':res')
     expect(res2.success).toBe(true)
     expect(res2.message).toBe('[资源管理器已展开]')
     expect(expanded).toBe(true)
 
-    // 侧栏不在场（纯阅读等场景）：有人喊没人接，回一句指路而不是装成功
+    // Sidebar absent (pure reading etc.): someone calls but no one answers, return a pointer instead of faking success
     setExplorerToggleHandler(null)
     const resNone = executeVimCommand(':resources')
     expect(resNone.success).toBe(false)
@@ -206,18 +206,18 @@ describe('双栏实时对照预览 (LiveSplitPreview) 与 Vim :preview 命令', 
       sentMessage = msg
     })
 
-    // 1. 无参数切换导师栏
+    // 1. Toggle the tutor sidebar without arguments
     const resToggle = executeVimCommand(':agent')
     expect(resToggle.success).toBe(true)
     expect(toggled).toBe(true)
 
-    // 2. 带参数直接发消息
+    // 2. Send a message directly with arguments
     const resSend = executeVimCommand(':agent 帮我生成新内容')
     expect(resSend.success).toBe(true)
     expect(resSend.message).toContain('已向导师发送')
     expect(sentMessage).toBe('帮我生成新内容')
 
-    // 清理
+    // Clean up
     setAgentToggleHandler(null)
     setAgentMessenger(null)
   })
@@ -279,25 +279,25 @@ describe('双栏实时对照预览 (LiveSplitPreview) 与 Vim :preview 命令', 
       )
     })
 
-    // 挂载时选项按钮自动获取焦点（默认保存确认按钮处于 document.activeElement）
+    // On mount the option button auto-focuses (the default save/confirm button is document.activeElement)
     expect(document.activeElement?.textContent).toContain('保存')
 
-    // 默认聚焦 confirm：按 ArrowLeft 切换到 extra (次级按钮)
+    // Focus defaults to confirm: ArrowLeft switches to extra (secondary button)
     await act(async () => {
       window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft' }))
     })
 
-    // 切换后 extra 按钮自动获得焦点
+    // After switching, the extra button auto-focuses
     expect(document.activeElement?.textContent).toContain('放弃')
 
-    // 按 Enter，触发当前选中的 extra
+    // Press Enter, triggering the currently selected extra
     await act(async () => {
       window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }))
     })
     expect(extraClicked).toBe(true)
     expect(confirmed).toBe(false)
 
-    // 再按 ArrowRight 切换回 confirm
+    // Press ArrowRight again to switch back to confirm
     extraClicked = false
     await act(async () => {
       window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight' }))
@@ -323,17 +323,17 @@ describe('双栏实时对照预览 (LiveSplitPreview) 与 Vim :preview 命令', 
       opened++
     })
 
-    // 1. :vim 打开命令大全
+    // 1. :vim opens the command reference
     const resVim = executeVimCommand(':vim')
     expect(resVim.success).toBe(true)
     expect(opened).toBe(1)
 
-    // 2. :cheat 打开命令大全
+    // 2. :cheat opens the command reference
     const resCheat = executeVimCommand(':cheat')
     expect(resCheat.success).toBe(true)
     expect(opened).toBe(2)
 
-    // 3. :tutor 随闯关道场一并删除：落到未知命令
+    // 3. :tutor was deleted along with the challenge dojo: falls through to unknown command
     const resTutor = executeVimCommand(':tutor')
     expect(resTutor.success).toBe(false)
     expect(resTutor.message).toContain('未知命令')

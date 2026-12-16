@@ -406,7 +406,7 @@ function transformCustomElement(el: Element): Element {
   }
 }
 
-/** 展开 HTML 片段中的所有 <ui-*> 与自定义组件 */
+/** Expand all <ui-*> and custom components in an HTML fragment */
 export function expandClassroomComponents(html: string): string {
   if (typeof DOMParser === 'undefined') {
     return html
@@ -417,8 +417,9 @@ export function expandClassroomComponents(html: string): string {
   }
 
   try {
-    // HTML5 解析器会剥离未包裹在 <table> 内的 <tr>/<td>，导致 <ui-table> 内容被提升到表格外部；
-    // 解析前为 <ui-table> 内部补齐 <table><tbody> 包裹，展开时再还原。
+    // The HTML5 parser strips <tr>/<td> not wrapped in a <table>, which would lift
+    // <ui-table> content outside the table; before parsing, add <table><tbody> wrappers
+    // inside <ui-table>, and restore them when expanding.
     const safeHtml = html.includes('<ui-table')
       ? html.replace(/<ui-table(\b[^>]*)>([\s\S]*?)<\/ui-table>/gi, (_m, attrs, inner) => {
           if (/<table\b/i.test(inner)) return `<ui-table${attrs}>${inner}</ui-table>`
@@ -467,7 +468,7 @@ export function expandClassroomComponents(html: string): string {
       const customElements = root.querySelectorAll(customSelectors)
       if (customElements.length === 0) break
 
-      // 从后往前展开，保证叶子节点先完成展开
+      // Expand from back to front so leaf nodes finish expanding first
       for (let i = customElements.length - 1; i >= 0; i--) {
         const customEl = customElements[i]
         const transformed = transformCustomElement(customEl)

@@ -1,4 +1,4 @@
-// oxlint-disable react/only-export-components -- 开发用夹具：它只在探针里被 esbuild 打一次，没有热更新
+// oxlint-disable react/only-export-components -- dev-only fixture: it is bundled once by esbuild in the probe, with no hot reload
 /**
  * Fixture entry for the topbar alignment probe (dev-only, not included in any build artifact).
  *

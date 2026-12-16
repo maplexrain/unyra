@@ -1,13 +1,15 @@
 /**
- * 工具卡片的两种失败：**调用级**与**代码级**。
+ * Two kinds of tool-card failure: **call-level** and **code-level**.
  *
- * 钉住的行为（用户定的）：
- * - 代码跑通了、只是其中某几次 api 调用没有生效 → 工具结果 ok:false 但 soft:true，
- *   气泡状态是「完成」，界面上点一枚黄；
- * - 这段代码根本跑不起来（语法错 / 运行时抛错 / 超时）→ 没有 soft，状态是「失败」，红色。
+ * Pinned behavior (per the user):
+ * - The code runs, only some api calls did not take effect → tool result ok:false but
+ *   soft:true; the bubble status is "completed", marked yellow in the UI;
+ * - The code cannot run at all (syntax error / runtime throw / timeout) → no soft,
+ *   status "failed", red.
  *
- * 三处都要认这条分界：execute 产出它、applyEvent 记进 parts、落盘归一化不能把它丢掉
- * （丢了重启之后那一步会从黄变回红）。
+ * All three sides must recognize this boundary: execute produces it, applyEvent records
+ * it into parts, and persisted normalization must not drop it (if dropped, after restart
+ * that step turns back from yellow to red).
  */
 import { describe, expect, it } from 'vitest'
 import { createExecuteTool } from '../src/agent/sandbox/execute'
@@ -18,7 +20,7 @@ import { normalizeConversation } from '../src/learn/store/normalize/conversation
 
 const CTX = { nodeId: null, goalId: 'g1' }
 
-/** 最小沙箱：runSandbox 只做一件事——调一次 web.search，把它的返回值当结果交回去 */
+/** Minimal sandbox: runSandbox does one thing — call web.search once and hand back its return value as the result */
 function makeSandbox(over: Partial<SandboxOptions> = {}): SandboxOptions {
   return {
     nodeId: () => null,
@@ -48,7 +50,7 @@ describe('execute：调用级失败与代码级失败是两件事', () => {
           fetch: async () => {
             throw new Error('不该在测试里抓网页')
           },
-          // 结构性失败：api 不抛异常，回一个 { ok:false, error }（见 agent/sandbox/api 的 wrapApi）
+          // structural failure: the api does not throw; it returns an { ok:false, error } (see wrapApi in agent/sandbox/api)
           search: async () => ({ ok: false, error: '搜索引擎没返回结果' }),
         },
       }),
@@ -56,7 +58,7 @@ describe('execute：调用级失败与代码级失败是两件事', () => {
     const r = await tool.run({ description: '搜一下', body: '((api)=>{ return await api.web.search("勾股定理") })' }, CTX)
     expect(r.ok).toBe(false)
     expect(r.soft).toBe(true)
-    // 清单照旧顶在结果最前面：模型要靠它知道哪一步没做成
+    // The list stays at the front of the result: the model relies on it to know which step failed
     expect(r.content).toContain('没有生效')
   })
 

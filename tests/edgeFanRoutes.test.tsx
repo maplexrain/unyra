@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 /**
- * 同源多边的扇出车道：目标离源点越远，车道越靠内；竖段彼此嵌套不交叉。
+ * Fan-out lanes for multiple edges from one source: the farther the target, the more inward the lane; vertical segments nest without crossing.
  */
 import { describe, expect, it } from 'vitest'
 import { act } from 'react'
@@ -53,10 +53,10 @@ describe('同源扇出车道', () => {
 
     expect(higher).toHaveLength(4)
     expect(lower).toHaveLength(4)
-    // 上下两侧各 200px，同距时按 endY 排序；同距的两条都比中间那条更靠内
+    // 200px above and below; at equal distance they sort by endY; both equal-distance lanes sit more inward than the middle one
     expect(higher[1].x).toBeLessThan(sameRow[1].x)
     expect(lower[1].x).toBeLessThan(sameRow[1].x)
-    // 上、下两条车道互不重合
+    // The upper and lower lanes do not overlap
     expect(higher[1].x).not.toBe(lower[1].x)
 
     act(() => root.unmount())

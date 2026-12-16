@@ -14,13 +14,14 @@ import { diskPathKey } from '../src/lib/storage'
 import { favoriteKeyOfTab, favoriteRefOfTab } from '../src/learn/favorites'
 
 /**
- * 工作区**内部文件页签**（{kind:'ws'}，见 LearnStore 的 TabRef）：项目里的任何文件都是
- * 内部文件——挂在它的节点上（归属进目标的组）、身份按「节点 + 相对工作区的路径段」算、
- * 打开时先过目标的组（见 groups/tabs 的 openGroupedDoc）、不进收藏那套「外部东西」的账。
+ * Workspace **internal file tabs** ({kind:'ws'}, see TabRef in LearnStore): any file in the project
+ * is an internal file — attached to its node (ownership into the goal's group), identity computed
+ * from "node + path segment relative to the workspace", opened through the goal's group first (see
+ * openGroupedDoc in groups/tabs), and not counted in the favorites ledger for "external things".
  */
 const ws = (nodeId: string, seg: string): TabRef & { kind: 'ws' } => ({ kind: 'ws', nodeId, seg })
 
-/** 最小数据树：goalA（rootA -> childA）、goalB（rootB）——够 nodeLayout 推出目录 */
+/** Minimal data tree: goalA (rootA -> childA), goalB (rootB) — enough for nodeLayout to derive the directory */
 function fixtureStore(): LearnStore {
   return makeV4Store(
     [docNode('rootA', '微积分', 'gA'), docNode('childA', '极限', 'gA'), docNode('rootB', '物理', 'gB')],
@@ -70,7 +71,7 @@ describe('ws 页签的归属与收藏（groups/goals、learn/favorites）', () =
   it('归属跟着工作区所属节点的目标走（内部文件不是公共页签）', () => {
     expect(refOwner(ws('childA', 'a.md'), goalOfNode)).toBe('gA')
     expect(refOwner(ws('rootB', 'a.md'), goalOfNode)).toBe('gB')
-    // 节点没了（查不到目标）时归公共：总比凭空丢一枚页签好
+    // When the node is gone (goal not found), fall back to common: better than dropping a tab out of thin air
     expect(refOwner(ws('ghost', 'a.md'), goalOfNode)).toBe('')
   })
 
@@ -122,9 +123,10 @@ describe('ws 页签的读盘归一（normalizeTab）', () => {
 describe('磁盘路径比较键（diskPathKey）：外部变化的路径要能对上页签的路径', () => {
   it('混血形（反斜杠的根 + 斜杠的后半段）与原生形归一到同一条', () => {
     /*
-     * 工作区文件的绝对路径是 userAbsPath 拼的混血形，而主进程 watcher 报回来的是
-     * path.join 的原生形（Windows 全反斜杠）——同一份文件的两种写法，直接相等永远对不上。
-     * 少这一步，就是「外部删掉 / 改了文件，页签没反应」（见 useDocSaveFlow 的 handleLocalChange）。
+     * The absolute path of a workspace file is the mixed form assembled by userAbsPath, while the main
+     * process watcher reports the native path.join form (all backslashes on Windows) — two writings
+     * of the same file, and direct equality never matches. Without this step, the symptom is "the tab
+     * does not react to an external delete / file change" (see handleLocalChange in useDocSaveFlow).
      */
     expect(diskPathKey('C:\\root/users/1/goals/gA/workspaces/rootA/项目A/a.md')).toBe(
       'C:/root/users/1/goals/gA/workspaces/rootA/项目A/a.md',

@@ -102,15 +102,15 @@ describe('实用工具箱后端与原生桥 (Tools & Screenshot)', () => {
     }
 
     it('正确将 RGB 转换为 HEX 与 HSL', () => {
-      // 纯红
+      // Pure red
       expect(toHex(255, 0, 0)).toBe('#FF0000')
       expect(rgbToHsl(255, 0, 0)).toBe('hsl(0, 100%, 50%)')
 
-      // 纯蓝
+      // Pure blue
       expect(toHex(0, 0, 255)).toBe('#0000FF')
       expect(rgbToHsl(0, 0, 255)).toBe('hsl(240, 100%, 50%)')
 
-      // 白色与黑色
+      // White and black
       expect(toHex(255, 255, 255)).toBe('#FFFFFF')
       expect(rgbToHsl(255, 255, 255)).toBe('hsl(0, 0%, 100%)')
       expect(toHex(0, 0, 0)).toBe('#000000')
@@ -123,9 +123,9 @@ describe('实用工具箱后端与原生桥 (Tools & Screenshot)', () => {
       const arrowObj = {
         id: 'arrow_1',
         type: 'arrow' as const,
-        x1: 100, // 起点（非箭头端）
+        x1: 100, // start (non-arrow end)
         y1: 100,
-        x2: 300, // 终点（箭头端）
+        x2: 300, // end (arrow end)
         y2: 250,
         color: '#ef4444',
         strokeWidth: 3,
@@ -136,7 +136,7 @@ describe('实用工具箱后端与原生桥 (Tools & Screenshot)', () => {
       expect(arrowObj.y1).toBe(100)
       expect(arrowObj.text).toBe('重点查看此处说明')
 
-      // 文本框定位在非箭头端 (x1, y1) 附近
+      // The text box sits near the non-arrow end (x1, y1)
       const textW = Math.max(50, arrowObj.text.length * 14 + 16)
       const textH = 24
       const tx = arrowObj.x1 - textW / 2
@@ -175,34 +175,34 @@ describe('实用工具箱后端与原生桥 (Tools & Screenshot)', () => {
     })
 
     it('窗口遮挡检测：被覆盖的下层窗口不可视时禁止自动吸附选取，仅在露出的可视区域才能选取', () => {
-      // 窗口层级（从顶到底）：
-      // 0. 上层前景大窗口 A: (100, 100, 800, 600)
-      // 1. 下层背景小窗口 B: (500, 300, 600, 400) [位于 [500..900, 300..700] 被 A 遮挡，[900..1100] 露出]
+      // Window z-order (top to bottom):
+      // 0. Front large window A: (100, 100, 800, 600)
+      // 1. Back small window B: (500, 300, 600, 400) [[500..900, 300..700] hidden by A, [900..1100] exposed]
       const sysRects = [
         { x: 100, y: 100, width: 800, height: 600, title: 'Window A (Front)' },
         { x: 500, y: 300, width: 600, height: 400, title: 'Window B (Back)' },
         { x: 0, y: 0, width: 1920, height: 1040, title: 'WorkArea' },
       ]
 
-      // 1. 光标位于 (600, 400)，处于窗口 A 与窗口 B 的重叠交集区
-      // 此时窗口 B 被前方的窗口 A 遮挡覆盖，因此不可视，绝不能选取 B，必须选取 A
+      // 1. Cursor at (600, 400), in the overlap of windows A and B
+      // B is covered by the front window A, so it is not visible: B must not be picked, A must
       const hitOverlap = detectWindowUnderCursor(600, 400, null, sysRects, 1920, 1080)
       expect(hitOverlap.title).toBe('Window A (Front)')
       expect(hitOverlap).toEqual({ x: 100, y: 100, width: 800, height: 600, title: 'Window A (Front)' })
 
-      // 2. 光标移动到 (1000, 500)，处于窗口 B 未被 A 遮挡的露出可视区域
-      // 此时 B 在该区域可视，可以被自动选取
+      // 2. Cursor at (1000, 500), in B's exposed area not covered by A
+      // B is visible there and may be auto-selected
       const hitExposed = detectWindowUnderCursor(1000, 500, null, sysRects, 1920, 1080)
       expect(hitExposed.title).toBe('Window B (Back)' )
       expect(hitExposed).toEqual({ x: 500, y: 300, width: 600, height: 400, title: 'Window B (Back)' })
 
-      // 3. 被完全遮挡覆盖的完全隐蔽窗口 C (100% 覆盖)
+      // 3. Fully hidden window C (100% covered)
       const occludedSysRects = [
         { x: 0, y: 0, width: 1920, height: 1080, title: 'Maximized Chrome' },
         { x: 200, y: 200, width: 500, height: 400, title: 'Covered Notepad' },
         { x: 0, y: 0, width: 1920, height: 1040, title: 'WorkArea' },
       ]
-      // 光标在 Notepad 区域内，但因为 Notepad 被全屏 Chrome 100% 覆盖，绝不能选取 Notepad，只能选取 Chrome
+      // Cursor inside Notepad, but Notepad is 100% covered by full-screen Chrome: Notepad must not be picked, only Chrome
       const hitOccluded = detectWindowUnderCursor(300, 300, null, occludedSysRects, 1920, 1080)
       expect(hitOccluded.title).toBe('Maximized Chrome')
     })
@@ -237,13 +237,13 @@ describe('实用工具箱后端与原生桥 (Tools & Screenshot)', () => {
         handleConfirm(target)
       }
 
-      // 1. 截图后未选取，悬停在候选窗口上双击：快速截取该窗口并退出
+      // 1. After capture, no selection; double-click on the hovered candidate: capture that window and exit
       hoveredWindowRect = { x: 200, y: 150, width: 800, height: 600 }
       handleDoubleClick(300, 200)
       expect(isConfirmed).toBe(true)
       expect(confirmedTarget).toEqual({ x: 200, y: 150, width: 800, height: 600 })
 
-      // 2. 截图后未选取，在空白桌面双击：快速截取全屏并退出
+      // 2. After capture, no selection; double-click on empty desktop: capture full screen and exit
       isConfirmed = false
       confirmedTarget = null
       hoveredWindowRect = null
@@ -251,7 +251,7 @@ describe('实用工具箱后端与原生桥 (Tools & Screenshot)', () => {
       expect(isConfirmed).toBe(true)
       expect(confirmedTarget).toEqual({ x: 0, y: 0, width: 1920, height: 1080 })
 
-      // 3. 截图选取后，在选区内部双击：快速截取当前选区并退出
+      // 3. After selection, double-click inside the selection: capture the current selection and exit
       isConfirmed = false
       confirmedTarget = null
       selection = { x: 100, y: 100, width: 400, height: 300 }
@@ -259,7 +259,7 @@ describe('实用工具箱后端与原生桥 (Tools & Screenshot)', () => {
       expect(isConfirmed).toBe(true)
       expect(confirmedTarget).toEqual({ x: 100, y: 100, width: 400, height: 300 })
 
-      // 4. 截图选取后，在选区外部双击：不触发确定
+      // 4. After selection, double-click outside the selection: does not confirm
       isConfirmed = false
       confirmedTarget = null
       handleDoubleClick(800, 800)
@@ -269,21 +269,21 @@ describe('实用工具箱后端与原生桥 (Tools & Screenshot)', () => {
 
     it('窗口智能捕捉算法能从多个重叠窗口中精准匹配光标所在的最小窗口', () => {
       const sysRects = [
-        { x: 0, y: 0, width: 1920, height: 1080 }, // 全屏
-        { x: 0, y: 0, width: 1920, height: 1040 }, // 工作区
-        { x: 200, y: 150, width: 1200, height: 800 }, // 主窗口
-        { x: 400, y: 300, width: 500, height: 350 }, // 弹窗/子窗口
+        { x: 0, y: 0, width: 1920, height: 1080 }, // full screen
+        { x: 0, y: 0, width: 1920, height: 1040 }, // workspace
+        { x: 200, y: 150, width: 1200, height: 800 }, // main window
+        { x: 400, y: 300, width: 500, height: 350 }, // popup / child window
       ]
 
-      // 1. 光标在弹窗内部，必须精准吸附弹窗
+      // 1. Cursor inside the popup: snap precisely to the popup
       const targetWindow = detectWindowUnderCursor(450, 350, null, sysRects, 1920, 1080)
       expect(targetWindow).toEqual({ x: 400, y: 300, width: 500, height: 350 })
 
-      // 2. 光标在主窗口但弹窗外，吸附主窗口
+      // 2. Cursor in the main window but outside the popup: snap to the main window
       const mainWindow = detectWindowUnderCursor(250, 200, null, sysRects, 1920, 1080)
       expect(mainWindow).toEqual({ x: 200, y: 150, width: 1200, height: 800 })
 
-      // 3. 光标在桌面空白区域，回退到工作区/显示器
+      // 3. Cursor on empty desktop: fall back to the work area / monitor
       const deskWindow = detectWindowUnderCursor(1600, 100, null, sysRects, 1920, 1080)
       expect(deskWindow).toEqual({ x: 0, y: 0, width: 1920, height: 1040 })
     })
@@ -293,10 +293,10 @@ describe('实用工具箱后端与原生桥 (Tools & Screenshot)', () => {
         return Math.hypot(end.x - start.x, end.y - start.y) < 4
       }
 
-      expect(isClick({ x: 100, y: 100 }, { x: 101, y: 102 })).toBe(true) // 单击吸附
-      expect(isClick({ x: 100, y: 100 }, { x: 100, y: 100 })).toBe(true) // 纯点击
-      expect(isClick({ x: 100, y: 100 }, { x: 105, y: 100 })).toBe(false) // 拖拽框选
-      expect(isClick({ x: 100, y: 100 }, { x: 150, y: 180 })).toBe(false) // 明显拖拽
+      expect(isClick({ x: 100, y: 100 }, { x: 101, y: 102 })).toBe(true) // Click snap
+      expect(isClick({ x: 100, y: 100 }, { x: 100, y: 100 })).toBe(true) // Plain click
+      expect(isClick({ x: 100, y: 100 }, { x: 105, y: 100 })).toBe(false) // Drag selection
+      expect(isClick({ x: 100, y: 100 }, { x: 150, y: 180 })).toBe(false) // Clear drag
     })
 
     it('拉选框拖拽状态机支持连续帧平滑更新选区尺寸，不发生锁死', () => {
@@ -338,30 +338,30 @@ describe('实用工具箱后端与原生桥 (Tools & Screenshot)', () => {
         dragStart = null
       }
 
-      // 1. 按下鼠标
+      // 1. Mouse pressed
       onMouseDown(100, 100)
       expect(selection).toBeNull()
       expect(isSelecting).toBe(false)
 
-      // 2. 微小移动 (2px < 4px)，不触发拖拽
+      // 2. Tiny move (2px < 4px): drag not triggered
       onMouseMove(101, 101)
       expect(selection).toBeNull()
       expect(isSelecting).toBe(false)
 
-      // 3. 超过 4px 阈值，进入拖拽拉框
+      // 3. Past the 4px threshold: enter drag box
       onMouseMove(105, 105)
       expect(isSelecting).toBe(true)
       expect(selection).toEqual({ x: 100, y: 100, width: 5, height: 5 })
 
-      // 4. 后续帧连续拖拽，选区持续同步放大与更新
+      // 4. Subsequent frames keep dragging; the selection grows and updates in sync
       onMouseMove(300, 250)
       expect(selection).toEqual({ x: 100, y: 100, width: 200, height: 150 })
 
-      // 5. 反向拉选框（向左上方拖拽）
+      // 5. Reverse drag box (drag up-left)
       onMouseMove(50, 60)
       expect(selection).toEqual({ x: 50, y: 60, width: 50, height: 40 })
 
-      // 6. 松开鼠标确立选区
+      // 6. Release the mouse to confirm the selection
       onMouseUp()
       expect(isSelecting).toBe(false)
       expect(dragStart).toBeNull()
@@ -387,9 +387,9 @@ describe('实用工具箱后端与原生桥 (Tools & Screenshot)', () => {
         )
       }
 
-      // 点在选区内部：不被遮罩覆盖（清晰原色）
+      // Point inside the selection: not covered by the mask (clear original color)
       expect(isPointInsideSelection(500, 400)).toBe(true)
-      // 点在选区外部：处于遮罩覆盖区（黑色半透明）
+      // Point outside the selection: inside the mask (black translucent)
       expect(isPointInsideSelection(100, 100)).toBe(false)
       expect(isPointInsideSelection(1500, 900)).toBe(false)
     })
@@ -420,24 +420,24 @@ describe('实用工具箱后端与原生桥 (Tools & Screenshot)', () => {
         isClosed = true
       }
 
-      // 1. 无选区时右键：直接秒退截图
+      // 1. Right-click with no selection: exit the capture immediately
       handleContextMenu(500, 500)
       expect(isClosed).toBe(true)
 
-      // 2. 有选区时，在选区外部右键：直接秒退截图
+      // 2. With a selection, right-click outside it: exit the capture immediately
       isClosed = false
       selection = { x: 200, y: 200, width: 400, height: 300 }
       handleContextMenu(100, 100)
       expect(isClosed).toBe(true)
 
-      // 3. 有选区时，在选区内部右键：取消当前选区，不退出
+      // 3. With a selection, right-click inside it: cancel the current selection, do not exit
       isClosed = false
       selection = { x: 200, y: 200, width: 400, height: 300 }
       handleContextMenu(300, 300)
       expect(isClosed).toBe(false)
       expect(selection).toBeNull()
 
-      // 4. 再次右键：退出
+      // 4. Right-click again: exit
       handleContextMenu(300, 300)
       expect(isClosed).toBe(true)
     })
@@ -461,21 +461,21 @@ describe('实用工具箱后端与原生桥 (Tools & Screenshot)', () => {
         }
       }
 
-      // 1. 敲击单次反引号：不触发
+      // 1. Single backquote press: not triggered
       onKeyDown(0xC0, 1000)
       expect(triggered).toBe(false)
 
-      // 2. 200ms 后再次敲击反引号：触发双击！
+      // 2. Backquote again after 200ms: double-click triggers!
       onKeyDown(0xC0, 1200)
       expect(triggered).toBe(true)
 
-      // 3. 间隔过长（500ms > 380ms）：不触发
+      // 3. Too long an interval (500ms > 380ms): not triggered
       triggered = false
       onKeyDown(0xC0, 2000)
       onKeyDown(0xC0, 2500)
       expect(triggered).toBe(false)
 
-      // 4. 中间按了其他键（如字母 A: 0x41）：不触发
+      // 4. Another key pressed in between (e.g. letter A: 0x41): not triggered
       triggered = false
       onKeyDown(0xC0, 3000)
       onKeyDown(0x41, 3100)

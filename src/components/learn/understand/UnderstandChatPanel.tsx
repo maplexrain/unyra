@@ -1,11 +1,13 @@
 /**
- * 「了解」追问窗口：上方消息列表（首次释义 + 追问往返），下方输入框。
+ * 'Understand' follow-up window: message list on top (first gloss + follow-up round-trips),
+ * input box below.
  *
- * 上下文就是「系统提示词 + 了解指令 + 首次释义 + 双方追问回答」：
- * 首次释义作为 assistant 消息，thread 里存后续的 user/assistant 轮次，
- * 全部持久化在注解上（文档注解 / PDF 注解各自一份），重开页签也还在。
+ * Context is 'system prompt + understand instruction + first gloss + both sides' follow-up
+ * answers': the first gloss is an assistant message, later user/assistant turns are stored in
+ * thread, and everything persists on the annotation (one each for doc / PDF annotation); it
+ * survives reopening the tab.
  */
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
 import type { AnnotationTurn } from '../../../learn/types'
 import { followUpUnderstand, type UnderstandRequest } from '../../../learn/ai/understand'
 import { renderNote } from '../../../lib/markdown'
@@ -13,28 +15,28 @@ import { t } from '../../../i18n'
 
 interface Props {
   term: string
-  /** 页签标题 / 位置，显示在窗口标题下，告诉用户「在哪儿追问」 */
+  /** Tab title / location, shown under the window title to tell the user 'where the follow-up is' */
   tabLabel: string
   request: UnderstandRequest
-  /** 当前保存的释义（模型可能改写它） */
+  /** Currently saved gloss (the model may rewrite it) */
   explanation: string
   initialThread?: AnnotationTurn[]
-  /** 触发按钮的位置（视口坐标），窗口据此贴过去 */
+  /** Trigger button position (viewport coords); the panel attaches near it */
   anchor?: { x: number; y: number }
-  /** 把释义 / 追问记录写回注解（文档走 store，PDF 走 setAnnotations） */
+  /** Write the gloss / follow-up record back to the annotation (doc via store, PDF via setAnnotations) */
   onPersist: (patch: { body?: string; thread?: AnnotationTurn[] }) => void
   onClose: () => void
 }
 
-const PANEL_W = 360
-const PANEL_MAX_H = 460
+const PANEL_W = 400
+const PANEL_MAX_H = 600
 const GAP = 10
 
 function clamp(n: number, min: number, max: number): number {
   return Math.max(min, Math.min(n, max))
 }
 
-/** 弹窗位置：贴着按钮下方；下方放不下就翻到上方；水平夹取不出屏 */
+/** Panel position: below the button; flips above if it does not fit; horizontally clamped on-screen */
 function placePanel(anchor?: { x: number; y: number }): { left: number; top: number; maxHeight: number } {
   if (typeof window === 'undefined') return { left: 24, top: 24, maxHeight: PANEL_MAX_H }
   const vw = window.innerWidth
@@ -64,15 +66,44 @@ export default function UnderstandChatPanel({
   const [thread, setThread] = useState<AnnotationTurn[]>(initialThread ?? [])
   const [draft, setDraft] = useState('')
   const [busy, setBusy] = useState(false)
-  /** 正在流式返回的正文：按增量追加，形成打字机效果 */
+  /** Body currently streaming back: appended by increment for a typewriter effect */
   const [streaming, setStreaming] = useState('')
   const [error, setError] = useState('')
   const listRef = useRef<HTMLDivElement | null>(null)
   const inputRef = useRef<HTMLTextAreaElement | null>(null)
   const abortRef = useRef<AbortController | null>(null)
   const aliveRef = useRef(true)
-  const pos = placePanel(anchor)
+  /** Panel position: starts near the button; after the header bar is dragged it stays where dragged */
+  const [pos, setPos] = useState(() => placePanel(anchor))
+  const dragRef = useRef<{ dx: number; dy: number } | null>(null)
   const followCount = thread.reduce((n, x) => n + (x.role === 'user' ? 1 : 0), 0)
+
+  // When the follow-up target changes (anchor moved), return near the button; the dragged position lasts only for this panel session
+  useEffect(() => {
+    setPos(placePanel(anchor))
+  }, [anchor?.x, anchor?.y])
+
+  const onDragStart = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if ((e.target as Element).closest('button')) return
+    dragRef.current = { dx: e.clientX - pos.left, dy: e.clientY - pos.top }
+    e.currentTarget.setPointerCapture(e.pointerId)
+    e.preventDefault()
+  }
+  const onDragMove = (e: ReactPointerEvent<HTMLDivElement>) => {
+    const d = dragRef.current
+    if (!d) return
+    const maxLeft = Math.max(8, window.innerWidth - PANEL_W - 8)
+    const maxTop = Math.max(8, window.innerHeight - pos.maxHeight - 8)
+    setPos((p) => ({
+      ...p,
+      left: clamp(e.clientX - d.dx, 8, maxLeft),
+      top: clamp(e.clientY - d.dy, 8, maxTop),
+    }))
+  }
+  const onDragEnd = (e: ReactPointerEvent<HTMLDivElement>) => {
+    dragRef.current = null
+    if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId)
+  }
 
   useEffect(() => {
     aliveRef.current = true
@@ -83,7 +114,7 @@ export default function UnderstandChatPanel({
     }
   }, [])
 
-  // 新消息进来滚到底：聊天窗高度有限，自动跟到最后一条；流式增量也要跟着走
+  // New messages scroll to the bottom: the chat window has limited height, auto-follow to the last message; stream increments follow too
   useEffect(() => {
     const el = listRef.current
     if (el) el.scrollTop = el.scrollHeight
@@ -107,18 +138,18 @@ export default function UnderstandChatPanel({
     setError('')
     setStreaming('')
     setBusy(true)
-    // 先把用户的追问落盘：即使回答失败，记录与计数也不会丢
+    // Persist the user's follow-up first: even if the answer fails, the record and count are not lost
     onPersist({ thread: nextThread })
     const ac = new AbortController()
     abortRef.current = ac
     void followUpUnderstand({
       request,
       explanation: body,
-      // 历史只带发送前的轮次；新问题单独作为 message 拼到末尾，避免重复一条用户消息
+      // History carries only pre-send turns; the new question is appended separately as message, to avoid duplicating a user message
       thread,
       message: text,
       signal: ac.signal,
-      // 模型每吐一段就追加一段；工具跳之间把不是答案的临时正文清掉
+      // Append each chunk the model emits; clear non-answer temporary body between tool hops
       onDelta: (chunk) => {
         if (aliveRef.current) setStreaming((prev) => prev + chunk)
       },
@@ -133,7 +164,7 @@ export default function UnderstandChatPanel({
     })
       .then(({ reply, explanation: latest }) => {
         if (!aliveRef.current) return
-        // 先收掉流式气泡，再落正式轮次：避免「回答已出现但下面还闪一下正在回答」
+        // Close the streaming bubble before recording the formal turn: avoid 'answer already shown but a "answering" flash below'
         setBusy(false)
         const assistant: AnnotationTurn = { role: 'assistant', content: reply, at: Date.now() }
         const done = [...nextThread, assistant]
@@ -159,14 +190,21 @@ export default function UnderstandChatPanel({
   return (
     <div
       className="fixed z-[70] flex flex-col overflow-hidden rounded-xl border border-line-strong bg-card text-ink shadow-[0_18px_48px_rgba(0,0,0,0.28)]"
-      style={{ left: pos.left, top: pos.top, width: PANEL_W, maxHeight: pos.maxHeight }}
+      style={{ left: pos.left, top: pos.top, width: PANEL_W, height: pos.maxHeight, maxHeight: pos.maxHeight }}
       role="dialog"
-      aria-label={t('了解 · {0}', term)}
+      aria-label={t('释义 · {0}', term)}
       onClick={(e) => e.stopPropagation()}
     >
-      <div className="flex items-start gap-2 border-b border-line px-3.5 py-2.5">
+      <div
+        className="flex cursor-move select-none items-start gap-2 border-b border-line px-3.5 py-2.5"
+        style={{ touchAction: 'none' }}
+        onPointerDown={onDragStart}
+        onPointerMove={onDragMove}
+        onPointerUp={onDragEnd}
+        onPointerCancel={onDragEnd}
+      >
         <div className="min-w-0 flex-1">
-          <div className="truncate text-[13px] font-medium text-ink">{t('了解 · {0}', term)}</div>
+          <div className="truncate text-[13px] font-medium text-ink">{t('释义 · {0}', term)}</div>
           <div className="mt-0.5 truncate text-[10.5px] text-ink-faint">
             {tabLabel}
             {followCount > 0 ? ` · ${t('{0} 条追问', followCount)}` : ''}
@@ -174,7 +212,7 @@ export default function UnderstandChatPanel({
         </div>
         <button
           type="button"
-          className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded text-ink-faint hover:bg-line hover:text-ink"
+          className="inline-flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded text-ink-faint hover:bg-line hover:text-ink"
           title={t('关闭')}
           aria-label={t('关闭')}
           onClick={onClose}
@@ -186,12 +224,12 @@ export default function UnderstandChatPanel({
       </div>
 
       <div ref={listRef} className="min-h-0 flex-1 space-y-2.5 overflow-y-auto px-3.5 py-3">
-        {/* 首次释义：ask 之外的第一条，也是后续追问共享的上下文 */}
+        {/* First gloss: the first entry outside asks, also the context shared by later follow-ups */}
         {body.trim() && (
           <div className="flex justify-start">
             <div className="max-w-[88%] rounded-lg rounded-tl-sm border border-line bg-paper px-2.5 py-2">
               <div
-                className="moji-agent-md text-[12px] leading-relaxed text-ink"
+                className="moji-agent-md text-[11px] leading-relaxed text-ink"
                 dangerouslySetInnerHTML={{ __html: renderNote(body) }}
               />
             </div>
@@ -202,7 +240,7 @@ export default function UnderstandChatPanel({
             <div
               className={
                 turn.role === 'user'
-                  ? 'max-w-[85%] rounded-lg rounded-tr-sm bg-seal px-2.5 py-2 text-[12px] leading-relaxed text-white'
+                  ? 'max-w-[85%] rounded-lg rounded-tr-sm bg-seal px-2.5 py-2 text-[11px] leading-relaxed text-white'
                   : 'max-w-[88%] rounded-lg rounded-tl-sm border border-line bg-paper px-2.5 py-2'
               }
             >
@@ -210,7 +248,7 @@ export default function UnderstandChatPanel({
                 <div className="whitespace-pre-wrap break-words">{turn.content}</div>
               ) : (
                 <div
-                  className="moji-agent-md text-[12px] leading-relaxed text-ink"
+                  className="moji-agent-md text-[11px] leading-relaxed text-ink"
                   dangerouslySetInnerHTML={{ __html: renderNote(turn.content) }}
                 />
               )}
@@ -222,7 +260,7 @@ export default function UnderstandChatPanel({
             <div className="max-w-[88%] rounded-lg rounded-tl-sm border border-line bg-paper px-2.5 py-2">
               {streaming.trim() ? (
                 <div
-                  className="moji-agent-md text-[12px] leading-relaxed text-ink"
+                  className="moji-agent-md text-[11px] leading-relaxed text-ink"
                   dangerouslySetInnerHTML={{ __html: renderNote(streaming) }}
                 />
               ) : (
@@ -271,3 +309,4 @@ export default function UnderstandChatPanel({
     </div>
   )
 }
+

@@ -1,9 +1,9 @@
 /**
- * PaddleOCR-VL grounding 的 logprobs 还原（electron/capabilities/local.ts）。
+ * PaddleOCR-VL grounding logprobs reconstruction (electron/capabilities/local.ts).
  *
- * llama.cpp 把 `<|LOC_n|>` 当特殊 token：content 里看不到，只能从 logprobs 的 id
- * 反推。这里锁死「按字节累积再 UTF-8 解码」与 `<|LOC_0|>` 基址偏移，防止中文
- * 被 BPE 拆字节后变乱码。
+ * llama.cpp treats `<|LOC_n|>` as a special token: invisible in content, it can only be recovered from the logprobs id
+ * by reverse inference. This locks "bytewise accumulation then UTF-8 decode" and the `<|LOC_0|>` base offset, preventing Chinese
+ * from becoming garbled after BPE byte splitting.
  */
 import { describe, expect, it } from 'vitest'
 import { assemblePaddleGroundedText } from '../electron/capabilities/local'

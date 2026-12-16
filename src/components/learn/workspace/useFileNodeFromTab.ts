@@ -1,12 +1,15 @@
 /**
- * 「把当前文件页签生成节点」的完整动作：
+ * The full "turn the current file tab into a node" action:
  *
- * 1. 把原文件复制进当前目标的 `files/`（见 learn/v4/fileOps 的哈希去重）；
- * 2. 在拓扑图建一张引用**副本**的文件卡，把未绑定期间攒下的标注 / OCR 缓存一起带上；
- * 3. 关掉原来那枚浏览页签，打开文件节点自己的页签（`ref.fileNodeId` 指回节点）。
+ * 1. Copy the original file into the current goal's `files/` (see hash dedup in learn/v4/fileOps);
+ * 2. Create a file card referencing the **copy** on the graph, carrying along the annotations /
+ *    OCR cache accumulated while unbound;
+ * 3. Close the original browsing tab and open the file node's own tab (`ref.fileNodeId` points
+ *    back to the node).
  *
- * 复制是异步的，所以入口返回 Promise；页签右键、PDF 右键与「未绑定先建节点」的
- * 标记闸门都等这一份结果。建完不抢着弹拓扑浮层——用户要的是继续看这份文件。
+ * The copy is async, so the entry returns a Promise; the tab context menu, PDF context menu, and
+ * the "create node while unbound" marker gate all wait on this result. Once created it does not
+ * rush to pop the graph overlay — the user wants to keep reading this file.
  */
 import { useCallback } from 'react'
 import type { Annotation, LearnStore, TabRef } from '../../../learn/types'
@@ -19,6 +22,7 @@ import { uploadGoalFileWithHash } from '../../../learn/v4/fileOps'
 import { updateFileNode } from '../../../learn/v4/view'
 import { annotationsOfNode } from '../../../learn/knowledgeAnnotations'
 import { readLocalFileBytes } from '../../../lib/localFiles'
+import { loadLocalDocAnnotations, saveLocalDocAnnotations } from '../localDocAnnotations'
 import { mergeOcrCaches } from '../pdf/pdfOcrCache'
 import { requestStructFocus } from './structFocusStore'
 import { t } from '../../../i18n'
@@ -36,7 +40,7 @@ export interface FileNodeContext {
 export interface FileNodeReady {
   nodeId: string
   goalId: string
-  /** 副本的磁盘绝对路径（拿不到数据根时退回「相对当前用户」路径，PdfDocView 仍能读） */
+  /** Absolute on-disk path of the copy (falls back to a "relative to current user" path when the data root is unavailable; PdfDocView can still read it) */
   absPath: string
   title: string
   created: boolean
@@ -53,6 +57,12 @@ export interface FileNodeDeps {
     target: 'self' | 'others' | 'right' | 'all',
     opts?: { confirm?: boolean; skipDirty?: boolean },
   ) => void
+  /**
+   * Before copying / closing the old tab, persist this tab's unsaved body to disk first.
+   * If copying starts without persisting, what lands in the node is only the old on-disk version,
+   * and the draft is lost with the old tab.
+   */
+  saveTabDraft: (tabId: string) => Promise<{ ok: boolean; error?: string }>
 }
 
 const normalizePath = (p: string): string => p.trim().replace(/\\/g, '/').toLowerCase()
@@ -67,7 +77,7 @@ function existingNodeOf(store: LearnStore, goalId: string, path: string): NodeRe
   }) as NodeRecord<'file'> | undefined
 }
 
-/** 节点内 `@files/{name}` / `@workspace/…` → 可打开的磁盘路径 */
+/** In-node `@files/{name}` / `@workspace/…` → openable on-disk path */
 function absOfNode(store: LearnStore, node: NodeRecord<'file'>): string {
   return localPathOfFileNode(store, node) ?? node.data.url
 }
@@ -76,10 +86,11 @@ const annotationKey = (a: Annotation): string =>
   a.id ?? `${a.term}\u0000${a.pageNum ?? 0}\u0000${a.body ?? ''}`
 
 /**
- * 复用旧卡时把「未绑定期间攒下的标注 / OCR」并进去。
+ * Merge the "annotations / OCR accumulated while unbound" into an existing card when reusing it.
  *
- * 之前 reuse 直接打开旧卡、完全忽略 seed：用户在外面的原文件上识别了一堆页，
- * 一点「生成节点」却看见旧卡那份空缓存，表现就是「缓存莫名其妙没了」。
+ * Previously reuse opened the old card and ignored the seed entirely: the user recognized a pile
+ * of pages on the original file outside, clicked "generate node", and saw the old card's empty
+ * cache — the symptom was "the cache vanished for no reason".
  */
 function mergeSeedIntoNode(
   store: LearnStore,
@@ -91,7 +102,7 @@ function mergeSeedIntoNode(
   if (seed.annotations?.length) {
     const byKey = new Map<string, Annotation>()
     for (const a of annotationsOfNode(store, node.id)) byKey.set(annotationKey(a), a)
-    // seed 是当前这次阅览的最新一份：同一身份直接替换
+    // The seed is the latest copy from this viewing session: replace by identity directly
     for (const a of seed.annotations) byKey.set(annotationKey(a), a)
     patch.annotations = Array.from(byKey.values())
   }
@@ -106,7 +117,7 @@ function mergeSeedIntoNode(
   return { store: r.store, node: next as NodeRecord<'file'> }
 }
 
-export function useFileNodeFromTab({ getLatest, set, onToast, openTab, closeTab }: FileNodeDeps) {
+export function useFileNodeFromTab({ getLatest, set, onToast, openTab, closeTab, saveTabDraft }: FileNodeDeps) {
   return useCallback(
     async (
       path: string,
@@ -114,19 +125,48 @@ export function useFileNodeFromTab({ getLatest, set, onToast, openTab, closeTab 
       seed?: FileNodeSeed,
       ctx?: FileNodeContext,
     ): Promise<FileNodeReady | null> => {
+      /*
+       * Write the unsaved body back to disk first.
+       *
+       * "Put into the node universe" = copy the original file to the goal directory + close the
+       * original tab; the copy reads from disk while the draft is still only in the staging area.
+       * Previously this copied and closed the tab directly, and a half-typed, unsaved body in the
+       * file preview was lost along with it (user-reported "selection caused written data loss").
+       * If it cannot be saved, stop here and keep the original tab as-is.
+       */
+      if (ctx?.tabId) {
+        const flushed = await saveTabDraft(ctx.tabId)
+        if (!flushed.ok) {
+          onToast(flushed.error ?? t('这份文件还没保存，先保存再放进节点宇宙'))
+          return null
+        }
+      }
       const before = getLatest()
+      /*
+       * Markers / glosses accumulated in localStorage while unbound must move into the node too:
+       * after switching to the node tab the path changes, and the copy keyed by the old path can
+       * no longer be read.
+       */
+      const localAnnotations = loadLocalDocAnnotations(path)
+      const seedWithLocal: FileNodeSeed | undefined = seed?.annotations?.length
+        ? seed
+        : localAnnotations.length
+          ? { ...seed, annotations: localAnnotations }
+          : seed
       const goalId = before.activeGoalId
       if (!goalId) {
         onToast(t('先建一个学习目标，才有节点宇宙可看'))
         return null
       }
 
-      // 同一份源文件已经建过卡：不再复制一次，直接把原页签换成节点页签。
-      // 卡上 `files/{名}` 若在磁盘上缺了（旧版没复制 / 复制到了旧 docs 路径），先自愈。
+      // A card was already created for the same source file: do not copy again; swap the original
+      // tab for the node tab directly. If the card's `files/{name}` is missing on disk (older
+      // version never copied / copied to the old docs path), self-heal first.
       const reuse = async (base: LearnStore, node: NodeRecord<'file'>): Promise<FileNodeReady | null> => {
-        // 先把这次阅览攒下的标注 / OCR 并进旧卡：reuse 不能把 seed 丢掉
-        const merged = mergeSeedIntoNode(base, node, seed)
+        // Merge the annotations / OCR accumulated in this viewing session into the old card first: reuse must not drop the seed
+        const merged = mergeSeedIntoNode(base, node, seedWithLocal)
         if (merged.store !== base) set(merged.store)
+        if (localAnnotations.length && merged.store !== base) saveLocalDocAnnotations(path, [])
         const copy = await ensureFileNodeCopy(merged.store, merged.node)
         if ('error' in copy) {
           onToast(copy.error)
@@ -170,8 +210,9 @@ export function useFileNodeFromTab({ getLatest, set, onToast, openTab, closeTab 
         return null
       }
 
-      // 复制是异步的：这期间 store 可能已经有别的改动，建卡必须落在**最新**那份上；
-      // 也顺手再查一次重名，避免并发两次右键各建一张卡。
+      // The copy is async: the store may have other changes meanwhile, so the card must be built
+      // on the **latest** copy; also re-check for name collisions to avoid two concurrent context
+      // menus each creating a card.
       const latest = getLatest()
       const raced = existingNodeOf(latest, goalId, path)
       if (raced) return reuse(latest, raced)
@@ -181,19 +222,20 @@ export function useFileNodeFromTab({ getLatest, set, onToast, openTab, closeTab 
         storedUrl: uploaded.url,
         title,
         goalId,
-        annotations: seed?.annotations,
-        ocrCache: seed?.ocrCache,
+        annotations: seedWithLocal?.annotations,
+        ocrCache: seedWithLocal?.ocrCache,
       })
       if (!made.ok) {
         onToast(t(made.error))
         return null
       }
       set(made.store)
+      if (localAnnotations.length) saveLocalDocAnnotations(path, [])
       const name = made.store.nodes[made.nodeId]?.title ?? title
       const node = made.store.nodes[made.nodeId] as NodeRecord<'file'>
       const absPath = absOfNode(made.store, node)
 
-      // 先关原浏览页签，再开节点页签：两枚不要同时压在页签栏里
+      // Close the original browsing tab before opening the node tab: the two must not sit on the tab bar together
       if (ctx?.tabId && ctx.groupId) closeTab(ctx.groupId, ctx.tabId, 'self', { confirm: false })
       openTab({ kind: 'local', path: absPath, title: name, fileNodeId: made.nodeId, goalId })
       onToast(

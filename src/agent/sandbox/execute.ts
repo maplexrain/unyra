@@ -1,6 +1,7 @@
 /**
- * 这个文件负责什么：唯一的工具 execute 本体——参数说明、一次编排的执行流程
- * （编译 body → 建 api → 跑沙箱 → 收失败与图片 → 拼回执）与结果顶部的失败清单，以及几个体量上限。
+ * What this file owns: the single execute tool itself — parameter description, the execution
+ * flow of one run (compile body → build api → run sandbox → collect failures and images →
+ * assemble the reply), the failure list at the top of the result, and a few size limits.
  */
 import { domOp } from '../../lib/docDom'
 import { MAX_TOOL_IMAGES, type AgentContext, type AgentTool, type AgentToolResult, type MessageImage } from '../types'
@@ -18,11 +19,13 @@ import { makeDomFacade, runInWorker } from './worker'
 import { createRexecuteTool, type ExecutionState } from './rexecute'
 
 /**
- * 前台层（role）越界调用的结构化回执：`FOREGROUND_RESTRICTED` + 该走的替代路径。
+ * Structured reply for out-of-scope calls from the foreground layer (role):
+ * `FOREGROUND_RESTRICTED` + the alternative path to take.
  *
- * 为什么要有这一段而不是让白名单报「沙箱里没有这个 api」：白名单只说「没有」，
- * 模型最常见的反应是换个别名再试、或者干脆假装做完了。这里直接把「该派给谁、
- * 用什么字段」说出来，一次就能改对（2026-12-02 执行书 2.1）。
+ * Why this exists instead of letting the whitelist report "no such api in the sandbox": the
+ * whitelist only says "missing", and the model's most common reaction is to try an alias, or
+ * just pretend it finished. This states directly "who to dispatch to and which fields to
+ * use", so it can be corrected in one shot (execution book 2.1, 2026-12-02).
  */
 function foregroundRestrictionOf(name: string): AgentToolResult | null {
   if (name === 'ask') {
@@ -34,7 +37,7 @@ function foregroundRestrictionOf(name: string): AgentToolResult | null {
         '不需要用户回答的，直接 chat.send 给结论。',
     }
   }
-  // node 的写通道：只读名册里没有的都是越界（create / update / delete / link ...）
+  // node write channels: anything not in the read-only roster is out of scope (create / update / delete / link ...)
   if (name.startsWith('node.')) {
     const method = name.slice('node.'.length)
     if (method !== 'list' && method !== 'get' && method !== 'search') {
@@ -49,7 +52,7 @@ function foregroundRestrictionOf(name: string): AgentToolResult | null {
   return null
 }
 
-/* ---------- 工具本体 ---------- */
+/* ---------- Tool itself ---------- */
 const DESCRIPTION_FIELD = {
   type: 'object' as const,
   description: '这段代码要做什么（一句话，给人看的，也会显示在界面上）',
@@ -80,7 +83,7 @@ const EXECUTE_PARAMETERS = {
   additionalProperties: false,
 }
 
-/** 子代理版 body 说明的骨架：前后是纪律，中间按会话授权生成 api 清单（见 apiBriefForGroups） */
+/** Skeleton of the sub-agent body description: discipline at the front and back, an api list generated per session authorization in the middle (see apiBriefForGroups) */
 const SUB_BODY_PREFIX =
   '一段匿名函数源码，形如 ((api)=>{ ... return 结果 })，也可以写成 ((api)=>{...})()。可以用 await；' +
   '返回值会被回给你（超过 3.2 万字符会截断）。api 上挂着（本次会话只开放了下面这些）：\n'
@@ -89,7 +92,7 @@ const SUB_BODY_SUFFIX =
   '并汇总在结果最前面的「没有生效」清单里——判断成败看清单，不要用 try/catch，也不要追加读接口确认。' +
   '调试用 api.log(...)，输出随结果一起回给你。沙箱里没有 window / document / fetch。'
 
-/** apiBrief（子代理按需 api）存在时换掉 body 说明，只写它真有的 api */
+/** When apiBrief (sub-agent on-demand apis) exists, replace the body description and list only the apis it really has */
 function executeParameters(apiBrief?: string): typeof EXECUTE_PARAMETERS {
   if (!apiBrief) return EXECUTE_PARAMETERS
   return {
@@ -102,8 +105,8 @@ function executeParameters(apiBrief?: string): typeof EXECUTE_PARAMETERS {
 }
 
 /**
- * 唯一的工具：执行一段 JS 编排。
- * description 会作为工具卡片标题显示，因此要求模型写人话而不是复述代码。
+ * The single tool: execute a JS orchestration. The description shows as the tool card title,
+ * so the model is asked to write plain language rather than restate the code.
  */
 export function createExecuteTool(opts: SandboxOptions): ExecuteTool {
   const timeoutMs = opts.timeoutMs ?? DEFAULT_SANDBOX_TIMEOUT_MS
@@ -115,8 +118,9 @@ export function createExecuteTool(opts: SandboxOptions): ExecuteTool {
     lastFailure: '',
   }
   /**
-   * ui.dom 的活动会话：会话 id → 文档区根元素。回调函数无法穿过 Worker 边界，
-   * 所以 Worker 侧拿到的是「门面」，每个操作回到宿主来查这张表（见 callApi）。
+   * Active ui.dom sessions: session id → document-area root element. Callback functions
+   * cannot cross the Worker boundary, so the Worker side gets a "facade", and each operation
+   * returns to the host to look up this table (see callApi).
    */
   const domSessions = new Map<string, Element>()
 
@@ -129,8 +133,9 @@ export function createExecuteTool(opts: SandboxOptions): ExecuteTool {
     state.lastDescription = description
 
     /*
-     * 形状与语法在交给沙箱之前先查一次：沙箱抛语法错时，行号指向它自己的包装代码，
-     * 「await is only valid in async functions」这种话对模型没有任何指向性（见 compileBody）。
+     * Check shape and syntax once before handing over to the sandbox: when the sandbox throws
+     * a syntax error, the line number points at its own wrapper code, and phrases like "await
+     * is only valid in async functions" give the model no direction (see compileBody).
      */
     const compiled = compileBody(body)
     if (!compiled.ok) {
@@ -139,20 +144,22 @@ export function createExecuteTool(opts: SandboxOptions): ExecuteTool {
       return res
     }
     const log: SandboxCall[] = []
-    // 进程内 runner（测试探针 / 超级文档桥的直调）才有节点对象门面；真 Worker
-    // 通道的回执要过结构化克隆，api.node.get 必须回纯 manifest（见 buildApi 的
-    // nodeFacade 说明）。
+    // Only the in-process runner (test probe / direct superdoc bridge call) has the node-object
+    // facade; a real Worker channel's reply goes through structured cloning, so api.node.get
+    // must return a plain manifest (see the nodeFacade note in buildApi).
     const { api } = buildApi(opts, log)
     /*
-     * Worker 侧的门面必须与宿主实际装配一致：没挂载的组不能出现。
-     * 名单与根 help 都按这一份算（见 apiNames.ts 的说明）。
+     * The Worker-side facade must match what the host actually assembles: unmounted groups
+     * must not appear. The roster and root help are both computed from this copy (see the note
+     * in apiNames.ts).
      */
     const apiNames = visibleApiNames(api, opts.apiAllow)
     const rootHelp = renderRootHelp(visibleGroupKeys(api, opts.apiAllow))
     /**
-     * 本次编排里 api 附带的图片（看图 / 读图类 api 会带）。它们不能进 content
-     * （文本通道会把 base64 截成乱码），随工具结果的 images 交回运行时，
-     * 由运行时作为图片片段挂到下一跳。
+     * Images attached by apis in this run (view/read apis carry them). They cannot go into
+     * content (the text channel truncates base64 into garbage); they are returned to the
+     * runtime in the tool result's images, which attaches them as image fragments to the next
+     * turn.
      */
     const attached: MessageImage[] = []
     const attachedIds = new Set<string>()
@@ -165,13 +172,15 @@ export function createExecuteTool(opts: SandboxOptions): ExecuteTool {
     const reply = await runner({
       body: compiled.body,
       timeoutMs,
+      signal: opts.signal,
       apiNames,
       rootHelp,
       callApi: async (name, callArgs) => {
         /**
-         * `__help()` 的宿主兜底：真沙箱由 sandboxRuntime 同步返回（不走到这里），
-         * 测试的 fakeRunner / 超级文档桥会把它当成一次普通 api 调用转回来。
-         * 放在白名单之前：查帮助不该被 apiAllow 拦掉，否则子代理连「自己有什么」都看不到。
+         * Host fallback for `__help()`: the real sandbox returns synchronously from
+         * sandboxRuntime (does not reach here); the test fakeRunner / superdoc bridge turns it
+         * back as an ordinary api call. Placed before the whitelist: looking up help must not
+         * be blocked by apiAllow, otherwise the sub-agent cannot even see what it has.
          */
         if (name === '__help') return rootHelp
         if (name.endsWith('.__help')) {
@@ -195,21 +204,24 @@ export function createExecuteTool(opts: SandboxOptions): ExecuteTool {
                 '］'
         }
         /**
-         * 前台层（role）的**能力越界拦截**：ask 与 node 写入不在 role 的能力面里，
-         * 但只回一句「沙箱里没有这个 api」模型会改去瞎试。这里回结构化错误码
-         * FOREGROUND_RESTRICTED + 正确的替换路径，一次就能改对（执行书 2.1）。
-         * 放在白名单之前：白名单的文案是通用的，这里说的是「你该怎么做」。
+         * **Capability out-of-scope interception** for the foreground layer (role): ask and
+         * node writes are not in role's capability surface, but replying only "no such api in
+         * the sandbox" makes the model guess blindly. Here we return the structured error code
+         * FOREGROUND_RESTRICTED + the correct replacement path, so it can be fixed in one
+         * shot (execution book 2.1). Placed before the whitelist: the whitelist text is generic,
+         * while this says "what you should do".
          */
         if (opts.foreground) {
           const restricted = foregroundRestrictionOf(name)
           if (restricted) return restricted
         }
         /**
-         * api 组白名单（子代理专用）的硬闸：名单外的组当场拒绝。
-         * apiAllow 是「execute 按需开放」的承诺，这里才是让它算数的地方——
-         * 名单内的组照常，名单外的一律「没有这个 api」，并把开放的组写进报错，
-         * 模型据此改写调用而不是瞎试。log 是沙箱自己的通道，不受白名单管；
-         * help 恒在场（见 apiRegistry 的 ALWAYS_CORE），不列进任何 apiAllow。
+         * Hard gate for the api-group whitelist (sub-agent only): groups outside the roster are
+         * rejected on the spot. apiAllow is the promise of "execute opens on demand"; this is
+         * where it takes effect — rostered groups proceed as usual, outsiders all get "no such
+         * api", with the open groups written into the error so the model rewrites the call
+         * instead of guessing. log is the sandbox's own channel and is exempt; help is always
+         * present (see ALWAYS_CORE in apiRegistry) and is not listed in any apiAllow.
          */
         if (
           opts.apiAllow?.length &&
@@ -250,9 +262,10 @@ export function createExecuteTool(opts: SandboxOptions): ExecuteTool {
           return apiResultOf(name, domOp(root, String(op ?? ''), Array.isArray(opArgs) ? opArgs : []))
         }
         /**
-         * ui.dom 的**进程内直调**通道：真沙箱里回调在 Worker 侧，走上面的
-         * session/op 两步；测试探针的 api 是进程内 Proxy（见 agent-ops 探针的
-         * fakeRunner），回调就地在宿主建门面执行。两条通道行为一致。
+         * **In-process direct call** channel for ui.dom: in the real sandbox the callback is on
+         * the Worker side, going through the two session/op steps above; the test probe's api
+         * is an in-process Proxy (see the fakeRunner in the agent-ops probe), so the callback
+         * builds a facade on the host and runs locally. Both channels behave the same.
          */
         if (name === 'ui.dom') {
           const fn = callArgs[0]
@@ -268,8 +281,8 @@ export function createExecuteTool(opts: SandboxOptions): ExecuteTool {
         const segs = name.split('.')
         let targetObj: unknown = api
         for (const s of segs) {
-          // 命名空间可以是函数（api.node 是可调用门面，同时挂着 get/invoke）：
-          // 只认对象会把整组 api 判成「不存在」
+          // A namespace can be a function (api.node is a callable facade that also hangs get/invoke
+          // off it): treating only objects as namespaces would mark the whole api group "missing"
           if (!targetObj || (typeof targetObj !== 'object' && typeof targetObj !== 'function')) {
             targetObj = undefined
             break
@@ -319,7 +332,7 @@ export function createExecuteTool(opts: SandboxOptions): ExecuteTool {
           attachedIds.add(img.id)
           attached.push(img)
         }
-        // 沙箱里看到的是回执文字，不是一串图片引用：把 images 摘掉再交回去
+        // The sandbox sees reply text, not a list of image references: strip images before handing it back
         const rest: Record<string, unknown> = { ...(value as Record<string, unknown>) }
         delete rest.images
         return rest
@@ -331,8 +344,9 @@ export function createExecuteTool(opts: SandboxOptions): ExecuteTool {
     if (!reply.ok) {
       const detail = description ? '（这段代码的说明：' + description + '）' : ''
       /*
-       * 重试纪律：模型很容易「换个写法再试一次」，一轮里刷出十条噪声调用。
-       * 连续的同类失败在这里直接点破——换的若是同一处写法，它自己看不出区别。
+       * Retry discipline: the model easily "tries again with a different phrasing", flooding a
+       * turn with ten noisy calls. Repeated failures of the same kind are called out here — if
+       * the change is the same phrasing, it cannot see the difference itself.
        */
       const fingerprint = reply.error.slice(0, 80) + '|' + body.replace(/\s+/g, ' ').slice(0, 120)
       const repeated = fingerprint === state.lastFailure
@@ -358,9 +372,10 @@ export function createExecuteTool(opts: SandboxOptions): ExecuteTool {
       return res
     }
     state.lastFailure = ''
-    // 节点对象（__node 门面）进回执前折成纯数据快照（见 sandbox/fold；真沙箱在同
-    // 一位置有一份自包含副本）。进程内直调没有克隆这道关，但 getter 与函数进
-    // safeJson 也只会变成 {}，照样得折。
+    // Fold node objects (__node facade) into plain data snapshots before they enter the reply
+    // (see sandbox/fold; the real sandbox has a self-contained copy in the same spot). The
+    // in-process direct call has no cloning gate, but getters and functions in safeJson still
+    // only become {}, so folding is needed anyway.
     const folded = reply.value === undefined ? undefined : foldNodes(reply.value)
     const result =
       folded === undefined
@@ -369,30 +384,31 @@ export function createExecuteTool(opts: SandboxOptions): ExecuteTool {
           ? folded
           : safeJson(folded)
     /**
-     * 有一次 api 调用没有生效（例如 expected 与现状不符），整次编排就算失败：
-     * 光把 { ok: false } 交给模型是不够的——它可能没检查返回值就接着往下走，
-     * 于是「明明没改成功」却被当成做完了。这里把它提成工具级失败，但**只标成
-     * 调用级失败（soft）**：代码这一层已经跑完了，界面上是黄色的「完成」，
-     * 不是红色的「失败」（见 ToolCard）。
+     * If one api call did not take effect (e.g. expected does not match the current state),
+     * the whole run counts as a failure: handing the model just { ok: false } is not enough —
+     * it may proceed without checking the return value, and "clearly not changed" is treated
+     * as done. Here this is raised to a tool-level failure, but **marked only as a
+     * call-level failure (soft)**: the code layer has finished running; the UI shows a yellow
+     * "done", not a red "failure" (see ToolCard).
      */
     const head = failureHeader(log)
     const tail = [whatHappened(log), logs.length ? '日志：\n' + logs.join('\n') : ''].filter(Boolean).join('\n')
-    /** 这次是「跑完了，但有几步没做成」还是「这段代码根本跑不起来」，见下面的 ok / soft */
+    /** Whether this is "ran but a few steps did not succeed" or "this code could not run at all": see ok / soft below */
     const allOk = log.every((c) => c.ok)
     const res: AgentToolResult = {
-      // 工具级的成败：有一次没生效就是失败（模型据此判断），但结果照旧交给模型去读
+      // Tool-level success/failure: any call that did not take effect counts as failure (the model judges by this); the result still goes to the model to read
       ok: allOk,
       /*
-       * 调用级失败：代码跑通了，只是某几次 api 调用没有生效。它与上面「编译不过 /
-       * 运行抛错 / 超时」那几条 early return 是两种东西——那几条没有 soft，
-       * 界面上是红的「失败」；这一条是黄的「完成」（见 ToolCard）。
+       * Call-level failure: the code ran through, only a few api calls did not take effect.
+       * It is a different kind from the early returns above ("failed to compile /
+       * threw at runtime / timed out"): those have no soft and show a red "failure" in the UI; this one shows a yellow "completed" (see ToolCard).
        */
       soft: !allOk,
       content: clip(head + result + (tail ? '\n\n' + tail : '')),
       ...(attached.length
         ? {
             images: attached,
-            // 回执里点明「图在下一跳」：否则模型会以为读图什么也没给它
+            // State in the receipt that "images arrive in the next hop": otherwise the model thinks image reading gave it nothing
             content: clip(
               head +
                 result +
@@ -436,23 +452,28 @@ export function createExecuteTool(opts: SandboxOptions): ExecuteTool {
   }
 }
 
-/** 同时创建 execute 与配套的 rexecute 工具（数组形式，供 tools 注入） */
+/** Create the execute tool and its companion rexecute tool together (array form, for tools injection) */
 export function createExecuteTools(opts: SandboxOptions): [ExecuteTool, AgentTool] {
   const execute = createExecuteTool(opts)
   return [execute, execute.rexecute!]
 }
 
 /**
- * 没生效的那些调用，连同「为什么」一起顶到结果最前面。
+ * Push the calls that did not take effect, together with "why", to the very front of the
+ * result.
  *
- * 这里刻意把话分两层说清楚，都是踩过的坑：
- * 1. **说「没有生效」而不是「出错」**：这里的失败几乎全是写操作被拒（位置校验不过、
- *    标题撞重名、题目格式不对），不是调用不进去；说「出错」会让模型以为要换写法重试。
- * 2. **把 name 与那句话一起列出来**：只说「有 N 次失败」，模型得自己回到 result 里翻，
- *    翻不到就会写 try/catch 去「判断成败」——而这条路走不通：写操作的失败不抛异常，
- *    try/catch 只接得到「这段代码根本没法跑」那类错。
+ * The wording is deliberately split into two layers; both are pitfalls already hit:
+ * 1. **Say "did not take effect" rather than "errored"**: these failures are almost all writes
+ *    rejected (position check failed, title collision, question format wrong), not calls that
+ *    could not enter; saying "errored" makes the model think it should retry with a different
+ *    phrasing.
+ * 2. **List the name together with the message**: saying only "N failures" forces the model
+ *    to dig back through the result, and if it cannot find them it writes try/catch to
+ *    "judge success" — but that path does not work: write failures do not throw, and try/catch
+ *    only catches "this code could not run at all" kinds of errors.
  *
- * 同一类失败重复出现只列一次（同一句话写三遍只会淹没重点）。
+ * Repeated failures of the same kind are listed once (writing the same sentence three times
+ * only buries the point).
  */
 function failureHeader(log: SandboxCall[]): string {
   const failures = log.filter((c) => !c.ok)
@@ -475,7 +496,7 @@ function failureHeader(log: SandboxCall[]): string {
   )
 }
 
-/** 把这次编排调过哪些 api 说成一句人话，附在结果里，模型据此自查有没有漏做 */
+/** Turn which apis this run called into one plain-language sentence, attached to the result, so the model can self-check for missed steps */
 function whatHappened(log: SandboxCall[]): string {
   if (!log.length) return ''
   const failed = log.filter((c) => !c.ok)

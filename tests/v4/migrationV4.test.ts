@@ -1,6 +1,7 @@
 /**
- * 第 5 步迁移的端到端验收：造一份「9 种节点齐全 + 大纲槽位 + 游离笔记 + 悬空试卷 + 课堂 + 资源目录」的
- * V3 磁盘，跑 `v4FlatGraph.migrate`，再逐条查 V4 磁盘的形状与拓扑。
+ * End-to-end acceptance for step 5 migration: build a V3 disk with "all 9 node kinds +
+ * outline slots + detached notes + dangling exams + classroom + resource directory", run
+ * `v4FlatGraph.migrate`, then check the V4 disk's shape and topology one by one.
  */
 
 import { describe, expect, it } from 'vitest'
@@ -129,7 +130,7 @@ describe('V4 迁移（step 5）', () => {
     }
     expect([...kinds].sort()).toEqual(['classroom', 'directory', 'doc', 'exam', 'file', 'note', 'outline', 'superdoc', 'video'])
 
-    // 附身大纲：doc → outline；其后 outline → d2 且带槽位（V3 里是 d1 发的声音）
+    // Possessed outline: doc → outline; then outline → d2 with slot (in V3, d1 voiced it)
     const docNode = [...disk.files.entries()].find(([k]) => k.startsWith('users/u1/goals/g1/nodes/') && JSON.parse(disk.files.get(k) as string).kind === 'doc' && JSON.parse(disk.files.get(k) as string).title === '高数')
     const outlineId = JSON.parse(docNode?.[1] as string).id
     const outlineNode = [...disk.files.entries()].find(([k]) => k.includes('/nodes/') && JSON.parse(disk.files.get(k) as string).kind === 'outline' && JSON.parse(disk.files.get(k) as string).title === '高数')
@@ -140,20 +141,20 @@ describe('V4 迁移（step 5）', () => {
     expect(slotEdge?.from).toBe(outlineNodeId)
     expect(slotEdge?.slot).toBe('极限')
 
-    // 坐标：entry 丢掉、o:d1 换成新 uuid、剩下的都还在
+    // Positions: entry dropped, o:d1 replaced by a new uuid, the rest stay
     const positions = Object.keys(manifest?.positions ?? {})
     expect(positions).toHaveLength(4)
     expect(positions).toContain('d1')
     expect(positions).toContain(outlineNodeId)
     expect(positions.some((k) => k.startsWith('entry:'))).toBe(false)
 
-    // 游离笔记没有上游
+    // Detached note has no upstream
     expect(manifest?.edges.some((e) => e.to === 'n2')).toBe(false)
-    // 迁移留痕：o: 的旧 id → 新 id
+    // Migration trace: old o: id → new id
     const legacy = (JSON.parse(disk.files.get('users/u1/goals/g1/manifest.json') as string) as { legacyIdMap?: Record<string, string> }).legacyIdMap
     expect(legacy?.['o:d1']).toBe(outlineNodeId)
 
-    // state.json 的界面态也一次改成纯 nodeId：旧 note/name/examId/outlineId 都不再出现
+    // state.json UI state also converted to plain nodeId in one pass: the old note/name/examId/outlineId no longer appear
     const state = JSON.parse(disk.files.get('users/u1/state.json') as string) as {
       docArea: { groups: Array<{ active: string; tabs: Array<{ ref: Record<string, unknown> }> }> }
       favorites: Array<Record<string, unknown>>
@@ -171,14 +172,14 @@ describe('V4 迁移（step 5）', () => {
     expect(state.drafts['n:n1']?.nodeId).toBe('n1')
     expect(state.docScroll['n:n1']).toBe(12)
 
-    // 二进制目录按 UUID 搬家
+    // Binary directory moved by UUID
     expect(disk.files.has('users/u1/goals/g1/static/x.txt')).toBe(true)
     expect(disk.files.has('users/u1/goals/g1/static/manifest.json')).toBe(true)
     expect(disk.files.has('users/u1/goals/g1/workspaces/d2/a.txt')).toBe(true)
-    // 根节点工作区也在目标目录下，不再误当子目录
+    // The root node's workspace also sits under the target directory, no longer mistaken for a subdirectory
     expect(disk.files.has('users/u1/goals/g1/workspaces/d1/root.txt')).toBe(true)
 
-    // 目标级附属文件：固定文件名 + chat 里的旧路径改写
+    // Goal-level attached files: fixed filenames + rewrite of old paths in chat
     const chat = disk.files.get('users/u1/goals/g1/chat.json') as string
     expect(chat).toContain('goals/g1/static/x.txt')
     expect(chat).not.toContain('docs/高数/static/x.txt')
@@ -193,7 +194,7 @@ describe('V4 迁移（step 5）', () => {
     expect(disk.files.has('users/u1/goals/g1/workflow.json')).toBe(true)
     const tmp = JSON.parse(disk.files.get('users/u1/goals/g1/tmp.json') as string) as { nodes: Record<string, unknown> }
     expect(Object.keys(tmp.nodes).sort()).toEqual(['d1', 'd2'])
-    // 旧数据原样保留（可回退）
+    // Old data kept as-is (reversible)
     expect(disk.files.has('users/u1/docs/高数/goal.json')).toBe(true)
     expect(disk.files.has('users/u1/docs/高数/高数.node.json')).toBe(true)
   })

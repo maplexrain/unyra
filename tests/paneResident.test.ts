@@ -1,11 +1,14 @@
 /*
- * 副栏右侧那一片正文的两条口径（2026-12-02 用户报的两个 bug 的防回归）：
+ * Two rules for the body pane on the right side of the side pane (regression guard for the two
+ * bugs reported by the user on 2026-12-02):
  *
- * 1. **它得进常驻名单**。常驻名额只认「每一格的激活页签」与「最近显示过的」，
- *    副栏那一枚两个都不是，重启后右列于是整片空白（页签条与工具条都在，就是没有正文）。
- *    补进名单的判据见 withPaneResident。
- * 2. **只有最后一枚栏上页签关掉才收栏**。原先只要关掉「副栏正在看的那一枚」就收栏，
- *    看起来像副栏自己塌了；换哪一枚的判据见 paneFallbackTabId。
+ * 1. **It must enter the residency list**. Residency slots only recognize "each pane's active tab"
+ *    and "recently displayed"; the side pane's tab is neither, so after a restart the whole right
+ *    column is blank (strip and toolbar are there, just no body). The criterion for adding it to
+ *    the list is in withPaneResident.
+ * 2. **The side pane closes only when the last on-strip tab is closed**. Previously closing
+ *    "whatever the side pane was viewing" already collapsed it, looking like the side pane
+ *    collapsed on its own; the criterion for which tab to fall back to is in paneFallbackTabId.
  */
 import { describe, expect, it } from 'vitest'
 import type { LearnStore } from '../src/learn/types'
@@ -71,7 +74,7 @@ describe('副栏右侧正文的常驻与换签口径', () => {
     ]
     expect(paneFallbackTabId(tabs, ['t:n1'])).toBe('t:n1')
     expect(paneFallbackTabId(tabs, ['t:gone'])).toBe('t:n1')
-    // 只剩应用页（设置 / 智能体 / 释义，不算栏上的页签）→ 该收栏了
+    // Only app pages left (settings / agent / gloss, not counted as on-strip tabs) → time to close the side pane
     expect(
       paneFallbackTabId(
         [makeTab({ kind: 'agentTeam' }, 3000), makeTab({ kind: 'settings' }, 4000), makeTab({ kind: 'knowledge' }, 5000)],

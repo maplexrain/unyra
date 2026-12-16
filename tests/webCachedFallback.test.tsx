@@ -1,8 +1,8 @@
 // @vitest-environment happy-dom
 /**
- * 页签右键菜单的几何与「生成节点」项，以及网页打不开时的缓存兜底视图
- * （2026-12-05 的那条需求：菜单定宽 300px 直角、网页页签多一项生成节点、
- *  请求失败时显示节点上存着的正文快照）。
+ * Geometry of the tab right-click menu and its "generate node" item, plus the cached fallback view when a web page fails to open
+ * (the 2026-12-05 requirement: fixed 300px-width square-corner menu, an extra "generate node" item on web tabs,
+ *  and the body snapshot stored on the node shown on request failure).
  */
 import { act, createElement } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -12,7 +12,7 @@ import { TabMenu } from '../src/components/learn/tabbar/TabBarMenu'
 import CachedSnapshotView from '../src/components/learn/web/CachedSnapshotView'
 import type { LearnTab } from '../src/learn/types'
 
-// React 18 的 act 需要这个开关，否则每次 render 都往 stderr 吐一行「not configured to support act」
+// React 18's act needs this flag, otherwise each render dumps a "not configured to support act" line to stderr
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
 type Root = ReturnType<typeof createRoot>

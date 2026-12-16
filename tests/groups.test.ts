@@ -1,9 +1,10 @@
 /**
- * 文档区分组与分割的单元用例（见 src/learn/groups.ts）。
+ * Unit cases for document-group grouping and splitting (see src/learn/groups.ts).
  *
- * 这一层错了，界面上是「页签跑丢了 / 那一格再也点不动 / 关掉一个页签整块屏幕空了」——
- * 都不是报错，而是「东西不见了」，最难查的一类。所以凡是「关掉之后谁接管焦点」
- * 「拖走最后一个页签那一格还在不在」这类判断，都在这里钉住。
+ * When this layer breaks, the UI shows "a tab went missing / that pane can no longer be clicked /
+ * closing one tab leaves the whole screen empty" — none of these is an error, but "something is
+ * gone", the hardest class to trace. So judgments like "who takes focus after closing" and
+ * "does the pane still exist after dragging away the last tab" are pinned down here.
  */
 import { describe, expect, it } from 'vitest'
 
@@ -40,7 +41,7 @@ import {
 
 const AT = 1700000000000
 
-/** 造一个页签（id 规则与 learn/tabs 的 tabKey 一致：t:/n:/o:/l: 前缀 + 指向的东西） */
+/** Build a tab (id rule matches tabKey in learn/tabs: t:/n:/o:/l: prefix + the pointed-to ref) */
 const tab = (ref: TabRef): LearnTab => ({
   id:
     ref.kind === 'teach'
@@ -72,7 +73,7 @@ const teach = (id: string): TabRef => ({ kind: 'teach', nodeId: id })
 const local = (path: string): TabRef => ({ kind: 'local', path })
 const idOf = (ref: TabRef): string => tab(ref).id
 
-/** 单组、塞进几个页签：多数用例的起点 */
+/** Single group with a few tabs: the starting point of most cases */
 function withTabs(...refs: TabRef[]) {
   let docs = emptyDocs()
   for (const ref of refs) docs = openInGroup(docs, FIRST_GROUP, ref, AT)
@@ -93,7 +94,7 @@ describe('emptyDocs / 读', () => {
     let docs = withTabs(teach('a'), teach('b'), teach('c'))
     docs = splitWith(docs, FIRST_GROUP, 'row', 'after', idOf(teach('c')))
     expect(allTabs(docs).map((t) => t.id)).toEqual(['t:a', 't:b', 't:c'])
-    // 焦点在新拆出来的那一格（用户接下来一定想在那里开点什么）
+    // Focus lands in the newly split pane (the user will most likely want to open something there next)
     expect(focusedTab(docs)?.id).toBe('t:c')
   })
 
@@ -111,13 +112,13 @@ describe('openInGroup（打开与激活）', () => {
   })
 
   it('已经开着的页签不再开第二份，而是把焦点挪到它所在的那一格', () => {
-    // 先把 b 拆到第二格去（拖页签分割的唯一方式就是带着一个页签）
+    // First split b into the second pane (the only way to split by dragging a tab is to carry one along)
     let docs = withTabs(teach('a'), teach('b'))
     docs = splitWith(docs, FIRST_GROUP, 'row', 'after', 't:b')
     const second = docs.focus
     docs = openInGroup(docs, second, local('C:/x.md'), AT)
     docs = setFocus(docs, FIRST_GROUP)
-    // 从第一格再开一次 a：不新增，焦点回到它所在的那一格
+    // Open a again from the first pane: no new tab; focus returns to the pane where it lives
     const before = allTabs(docs).length
     docs = openInGroup(docs, second, teach('a'), AT)
     expect(allTabs(docs).length).toBe(before)
@@ -144,7 +145,7 @@ describe('分割（splitWith）', () => {
     let docs = withTabs(teach('a'))
     const before = docs.layout
     docs = splitWith(docs, FIRST_GROUP, 'col', 'before', idOf(teach('a')))
-    // 布局还是「一个叶子」，只是那个叶子的组 id 换了
+    // The layout is still "one leaf"; only that leaf's group id changed
     expect(docs.layout.kind).toBe('group')
     expect(docs.layout).not.toEqual(before)
     expect(groupIdsOf(docs.layout)).toHaveLength(1)
@@ -175,7 +176,7 @@ describe('分割（splitWith）', () => {
 
   it('找不到那个页签时原样返回：界面里不留空格子', () => {
     const docs = withTabs(teach('a'))
-    // 拖动那一头同时被关掉了（或者 id 是旧的）：宁可不生效，也不拆出一个空分割区
+    // The dragged side was closed too (or the id is stale): better to no-op than split out an empty pane
     expect(splitWith(docs, FIRST_GROUP, 'row', 'after', 't:zzz')).toBe(docs)
     expect(splitWith(docs, 'ghost', 'row', 'after', 't:a')).toBe(docs)
     expect(groupIdsOf(docs.layout)).toHaveLength(1)
@@ -208,7 +209,7 @@ describe('关页签（closeIn / closeIds）', () => {
     let docs = withTabs(teach('a'), teach('b'))
     docs = splitWith(docs, FIRST_GROUP, 'row', 'after', idOf(teach('b')))
     docs = closeIds(docs, ['t:a', 't:b'])
-    // 两格都空了：留最后收剩下的那一格，并补充空白页签保底
+    // Both panes are empty: keep the last remaining pane and top up with a blank tab
     expect(groupIdsOf(docs.layout)).toHaveLength(1)
     expect(allTabs(docs)).toHaveLength(1)
     expect(allTabs(docs)[0].ref.kind).toBe('blank')
@@ -224,14 +225,15 @@ describe('关页签（closeIn / closeIds）', () => {
 
   it('关页签落点与页签栏同口径：补全后的归属表里查不到的页签不算可见', () => {
     /*
-     * applyClose 先把存档里的归属表过一遍 reconcileOwners 再调这里，所以「查不到」
-     * 只会出现在补全也救不了的破数据上；此时宁可当它不可见，也不能把落点送过去。
+     * applyClose runs the persisted owner table through reconcileOwners before calling here, so
+     * "not found" only appears on broken data that completion cannot rescue; then we treat it as
+     * invisible rather than handing a landing point over.
      */
     const owners = { g1: ['t:a'] }
     expect(isTabVisibleForGoal(owners, 't:a', 'g1')).toBe(true)
     expect(isTabVisibleForGoal(owners, 't:b', 'g1')).toBe(false)
     expect(isTabVisibleForGoal(owners, 't:b', null)).toBe(false)
-    // 公共页签始终可见；没有归属表的旧存档保持「全部可见」
+    // Public tabs are always visible; old saves without an owner table stay "all visible"
     expect(isTabVisibleForGoal({ '': ['s:settings'] }, 's:settings', 'g1')).toBe(true)
     expect(isTabVisibleForGoal(undefined, 't:b', 'g1')).toBe(true)
   })
@@ -253,7 +255,7 @@ describe('落点接管（landingAfter）', () => {
     const src = groupOf(docs, FIRST_GROUP)
     expect(src?.tabs.map((t) => t.id)).toEqual(['t:a', 't:c'])
     expect(src?.active).toBe('t:c')
-    // 被拖走的那一个在新格里是激活的
+    // The dragged one is active in the new pane
     expect(focusedTab(docs)?.id).toBe('t:b')
   })
 })
@@ -264,7 +266,7 @@ describe('移动与重排', () => {
     docs = splitWith(docs, FIRST_GROUP, 'row', 'after', 't:b')
     const second = docs.focus
     docs = openInGroup(docs, second, local('C:/n.md'), AT)
-    // 把第一格仅有的那个页签拖过去：那一格随之消失，只剩目标格
+    // Drag the only tab out of the first pane: that pane disappears, leaving only the target pane
     docs = moveTab(docs, 't:a', second, null)
     expect(groupIdsOf(docs.layout)).toEqual([second])
     expect(groupOf(docs, second)?.tabs.map((t) => t.id)).toEqual(['t:b', 'l:C:/n.md', 't:a'])
@@ -289,7 +291,7 @@ describe('移动与重排', () => {
       't:b',
     ])
     expect(groupOf(docs, FIRST_GROUP)?.tabs.map((t) => t.id)).toEqual(['t:c', 't:a', 't:b'])
-    // 激活的是最后打开的那一个（openInGroup 每次都会激活），顺序变了它没变
+    // The active one is the last opened (openInGroup activates every time); order changed but it did not
     expect(focusedTab(docs)?.id).toBe('t:c')
   })
 })
@@ -329,7 +331,7 @@ describe('分割线的占比', () => {
 })
 
 describe('读盘（normalizeDocs）', () => {
-  // 与 store 的 normalizeTab 同一条口径：认不出的 kind 一律丢掉（不是收下再说）
+  // Same rule as the store's normalizeTab: unrecognized kinds are dropped outright (not kept for later)
   const tabOf = (raw: unknown): LearnTab | null => {
     const ref = (raw as { ref?: TabRef } | null)?.ref
     if (!ref) return null
@@ -348,7 +350,7 @@ describe('读盘（normalizeDocs）', () => {
         groups: [
           { id: 'g1', tabs: [{ ref: teach('a') }], active: 't:a' },
           { id: 'g1', tabs: [{ ref: teach('b') }], active: 't:b' },
-          // g2：第一个页签与 g1 重复（丢掉）、第二个认不出（丢掉）、第三个才是它自己的
+          // g2: the first tab duplicates g1 (dropped), the second is unrecognized (dropped), only the third is its own
           {
             id: 'g2',
             tabs: [{ ref: teach('a') }, { ref: { kind: 'bogus' } }, { ref: local('C:/x.md') }],
@@ -361,11 +363,11 @@ describe('读盘（normalizeDocs）', () => {
       {},
       tabOf,
     )
-    // 分屏下线：所有组并回第一组，重复页签只留一份
+    // Split panes are retired: all groups merge back into the first group, duplicate tabs keep one copy
     expect(docs.groups.map((g) => g.id)).toEqual(['g1'])
     expect(groupIdsOf(docs.layout)).toEqual(['g1'])
     expect(groupOf(docs, 'g1')?.tabs.map((t) => t.id)).toEqual(['t:a', 'l:C:/x.md'])
-    // 激活项优先沿用旧焦点组（g2）的落点
+    // The active item prefers to reuse the old focused group's (g2) landing slot
     expect(groupOf(docs, 'g1')?.active).toBe('l:C:/x.md')
     expect(focusedGroup(docs).id).toBe('g1')
   })
@@ -410,9 +412,9 @@ describe('拖页签的落点（zoneAtPoint / splitSpecOf）', () => {
   })
 
   it('角落按最近的那一条边算（不是按先后顺序）', () => {
-    // 贴着左上角但更靠上边
+    // Near the top-left corner but closer to the top edge
     expect(zoneAtPoint(box, 130, 55)).toBe('top')
-    // 贴着右下角但更靠右边
+    // Near the bottom-right corner but closer to the right edge
     expect(zoneAtPoint(box, 495, 330)).toBe('right')
   })
 

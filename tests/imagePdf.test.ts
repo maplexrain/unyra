@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { PDFDocument } from 'pdf-lib'
 import { composeImagePdf, imageFormatOf } from '../src/lib/pdf/imagePdf'
 
-/** 1×1 透明 PNG，仅用于验证版式与页数 */
+/** 1×1 transparent PNG, used only to verify layout and page count */
 const PNG_1X1 =
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Y9Z4qQAAAAASUVORK5CYII='
 

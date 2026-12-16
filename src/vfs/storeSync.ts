@@ -1,8 +1,9 @@
 /**
- * 响应式 VFS → LearnStore 同步（Phase 3B-2b：全部经 V4 selectors / storeOps）。
+ * Reactive VFS → LearnStore sync (Phase 3B-2b: all through V4 selectors / storeOps).
  *
- * 物理文件变化按「节点 uuid + 类型」反哺内存图：超级文档 / 笔记 / 试卷都各自是一等节点，
- * 不再写回任何嵌套数组。旧 `docs/...` 路径继续识别（迁移期磁盘仍是旧布局）。
+ * Physical file changes feed back into the in-memory graph by 'node uuid + type': superdocs /
+ * notes / exams are each first-class nodes, no longer written back to any nested array. Legacy
+ * `docs/...` paths stay recognized (the disk is still on the old layout during migration).
  */
 import type { LearnStore } from '../learn/types'
 import { vfsBus } from './bus'
@@ -38,17 +39,17 @@ const parse = <T>(raw: string): T | null => {
   try { return JSON.parse(raw) as T } catch { return null }
 }
 
-/** 把文件事件同步进图；识别不了的一律原样返回。 */
+/** Sync a file event into the graph; unrecognized events are returned unchanged. */
 export function syncVfsEventToStore(event: FileChangeEvent, store: LearnStore): LearnStore {
   const norm = normalizeRelativePath(event.relativePath || event.path)
   if (!norm || norm.endsWith('chat.json')) return store
 
-  // 1. 超级文档：docs/.../superdocs/:name.html
+  // 1. Superdoc: docs/.../superdocs/:name.html
   const sdoc = norm.match(/(?:^|\/)docs\/(.+)\/superdocs\/([^/]+)\.html$/i)
   if (sdoc) {
     const host = findNodeByPathOrDir(store, sdoc[1])
     if (!host) return store
-    const name = decodeURIComponent(sdoc[2])
+    const name = decodeURIComponent(sdoc[2]).replace(/\.sdoc$/i, '')
     const existing = getChildren(store, host.id, 'superdoc').find((d) => d.title.toLowerCase() === name.toLowerCase())
     if (event.action === 'delete') {
       if (!existing) return store
@@ -64,7 +65,7 @@ export function syncVfsEventToStore(event: FileChangeEvent, store: LearnStore): 
     return made.ok ? made.store : store
   }
 
-  // 2. 试卷：docs/.../exams/:examId.json 或 exams/:id.json
+  // 2. Exam: docs/.../exams/:examId.json or exams/:id.json
   const nodeExam = norm.match(/(?:^|\/)docs\/(.+)\/exams\/([^/]+)\.json$/i)
   const rootExam = !nodeExam ? norm.match(/^exams\/([^/]+)\.json$/i) : null
   if (nodeExam || rootExam) {
@@ -98,8 +99,9 @@ export function syncVfsEventToStore(event: FileChangeEvent, store: LearnStore): 
       data,
     })
     if (made.ok) return made.store
-    // 旧盘试卷可能缺 options 等新校验要求的字段：VFS 是数据回灌，不拦历史格式，
-    // 直接按原样落进 V4 图，由读取侧容错。
+    // Legacy on-disk exams may lack fields the new validation requires, such as options: VFS is
+    // a data backfill and does not block historical formats; it lands in the V4 graph as-is and
+    // the read side tolerates it.
     const base = graphOf(store)
     const goalId = (parsed.goalId as string) || host?.goalId || (store.activeGoalId ?? '')
     const at = typeof parsed.createdAt === 'number' ? parsed.createdAt : Date.now()
@@ -119,9 +121,9 @@ export function syncVfsEventToStore(event: FileChangeEvent, store: LearnStore): 
     })
   }
 
-  // 3. 笔记节点已删除：旧的 docs/.../:title.notes/ 目录不再同步成节点。
+  // 3. Note nodes are removed: legacy docs/.../:title.notes/ directories no longer sync as nodes.
 
-  // 4. 教学文档：docs/.../:title.md
+  // 4. Teaching document: docs/.../:title.md
   const doc = norm.match(/(?:^|\/)docs\/(.+)\/([^/]+)\.md$/i) || norm.match(/^docs\/([^/]+)\.md$/i)
   if (doc) {
     const rel = norm.slice('docs/'.length, -3)
@@ -135,10 +137,10 @@ export function syncVfsEventToStore(event: FileChangeEvent, store: LearnStore): 
     }
   }
 
-  // 5. 旧大纲文件（docs/.../:title.outline.json）：大纲节点已移除，忽略。
-  //    章节文档按自己的 .md 同步，不再经由大纲这一层。
+  // 5. Legacy outline files (docs/.../:title.outline.json): outline nodes are removed, ignored.
+  //    Section documents sync by their own .md, no longer through the outline layer.
 
-  // 6. 元数据：docs/.../:title.meta.json
+  // 6. Metadata: docs/.../:title.meta.json
   const meta = norm.match(/(?:^|\/)docs\/(.+)\.meta\.json$/i)
   if (meta) {
     const target = findNodeByPathOrDir(store, meta[1])
@@ -159,7 +161,7 @@ export function syncVfsEventToStore(event: FileChangeEvent, store: LearnStore): 
   return store
 }
 
-/** 按 uuid、V4 路径或标题末段查找文档节点（同步事件定位用）。 */
+/** Find a doc node by uuid, V4 path, or last title segment (for locating sync events). */
 export function findNodeByPathOrDir(store: LearnStore, pathOrDir: string): NodeRecord<'doc'> | undefined {
   const clean = pathOrDir.replace(/\\/g, '/').replace(/^\/+|\/+$/g, '').trim()
   if (!clean) return undefined
@@ -175,7 +177,7 @@ export function findNodeByPathOrDir(store: LearnStore, pathOrDir: string): NodeR
   return last ? getAllNodes(store).find((n): n is NodeRecord<'doc'> => n.kind === 'doc' && n.title.toLowerCase() === last) : undefined
 }
 
-/** 宿主被删后可判断一个超级文档是否仍挂得上。 */
+/** After the host is deleted, tells whether a superdoc still has somewhere to attach. */
 export function hostOf(store: LearnStore, id: string): NodeRecord | undefined {
   return getParent(store, id)
 }

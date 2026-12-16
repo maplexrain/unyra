@@ -1,46 +1,47 @@
 /**
- * 这个文件负责什么：**execute 沙箱 api 的唯一注册表**。
+ * What this file is: the **single registry of execute sandbox APIs**.
  *
- * 一条 api 在这里登记三样东西：签名、一句话作用、完整用法（含示例）。
- * `wrapApi` 只接受登记过的名字；Worker 的可用名单、`__help()` 的正文、
- * 系统提示词里的 api 集索引、设置页的 api 目录，全部从这张表派生——
- * 实现与文档不再各写一份。
+ * One API registers three things here: signature, one-line purpose, full usage (with example).
+ * `wrapApi` accepts only registered names; the Worker's allowlist, `__help()` body, the system
+ * prompt's API index and the settings-page API catalog all derive from this table — implementation
+ * and documentation are no longer written twice.
  *
- * 纪律：
- * - **名字是主键**：`node.read` 这种全名只出现一次；改名等于换一条 api。
- * - **用法必须能照着写**：示例用 `api.` 前缀，且是完整的可执行表达式。
- * - **不登记就不存在**：`wrapApi` 遇到未登记的名字会当场抛错（测试与运行都拦）。
- * - **应用数据不写文件路径**：doc / state / exam / sdoc / wf / method
- *   的用法里只出现对应 api，不教模型拼 `*.json`。
- * - **旧写法组标 `legacy`**：等价的新组是唯一被宣传的入口（系统提示词组索引与
- *   根 help 只列非 legacy 组）；legacy 组仍登记、仍可调用（老对话的历史里还有它的
- *   调用），直查 `api.<组>.__help()` 也照常——只是不再向模型推荐。
+ * Discipline:
+ * - **The name is the primary key**: a full name like `node.read` appears once; renaming means a new API.
+ * - **Usage must be writable from the doc**: examples use the `api.` prefix and are complete executable expressions.
+ * - **Unregistered means nonexistent**: `wrapApi` throws on an unregistered name (blocked in both tests and runtime).
+ * - **App data has no file paths**: doc / state / exam / sdoc / wf / method usage mentions only the
+ *   corresponding API, never teaches the model to assemble `*.json`.
+ * - **Legacy groups are marked `legacy`**: the equivalent new group is the only promoted entry
+ *   (system-prompt group index and root help list non-legacy groups only); legacy groups stay
+ *   registered and callable (old conversations still have their calls), and `api.<group>.__help()`
+ *   still works — they are simply no longer recommended to the model.
  */
 
 import { nodeApiGroupSpec } from './apiNodeDoc'
 
 export interface ApiDoc {
-  /** 组内方法名，如 `read` */
+  /** In-group method name, e.g. `read` */
   name: string
-  /** 全名，如 `node.read`；顶层函数就是名字本身 */
+  /** Full name, e.g. `node.read`; top-level functions are the name itself */
   full: string
-  /** 给人看也给模型抄的签名 */
+  /** Signature for humans to read and the model to copy */
   signature: string
-  /** 一句话作用（组列表里用） */
+  /** One-line purpose (used in the group list) */
   summary: string
-  /** 完整用法：何时用、边界、常见坑 */
+  /** Full usage: when to use, boundaries, common pitfalls */
   usage: string
-  /** 参数说明（可选） */
+  /** Parameter notes (optional) */
   params?: string
-  /** 返回形状（可选） */
+  /** Return shape (optional) */
   returns?: string
-  /** 主示例（必填） */
+  /** Main example (required) */
   example: string
-  /** 附加示例 */
+  /** Additional examples */
   examples?: string[]
   /**
-   * 静态速查（renderCompactApiDocumentation）里附带的**反直觉边界**，一行。
-   * 只收「凭签名猜不到、猜错会烧轮次」的条目；完整用法仍在 usage（__help 现查）。
+   * **Counterintuitive boundary** attached to the static compact reference (renderCompactApiDocumentation), one line.
+   * Only entries 'impossible to guess from the signature and costly to get wrong'; full usage stays in usage (__help on demand).
    */
   trap?: string
 }
@@ -48,18 +49,18 @@ export interface ApiDoc {
 export interface ApiGroupDoc {
   key: string
   label: string
-  /** 系统提示词里的一行索引 */
+  /** One-line index entry in the system prompt */
   intro: string
-  /** `__help()` 里的组说明 */
+  /** Group description in `__help()` */
   usage: string
-  /** 组级示例（可选） */
+  /** Group-level example (optional) */
   example?: string
   apis: ApiDoc[]
 }
 
 type ApiSeed = Omit<ApiDoc, 'full'> & { full?: string }
 
-/** 展示用完整签名：组内签名不带 api. 前缀，展示时统一补一次（避免 api.api.agent） */
+/** Full display signature: in-group signatures omit the api. prefix, added once for display (avoid api.api.agent) */
 export function apiDisplaySignature(api: Pick<ApiDoc, 'full' | 'signature'>): string {
   return api.full.includes('.') ? `api.${api.signature}` : api.signature
 }
@@ -93,13 +94,13 @@ const g = (
 })
 
 /**
- * 全部 api 集。顺序就是系统提示词与设置页里的展示顺序：
- * 先学习数据（最常用），再工具，再运行时设施。
+ * All API groups. The order is the display order in the system prompt and settings page:
+ * learning data first (most used), then tools, then runtime facilities.
  */
 const nodeGroup = nodeApiGroupSpec()
 
 export const API_GROUPS: ApiGroupDoc[] = [
-  /* ---------- 执行控制（顶层函数） ---------- */
+  /* ---------- Execution control (top-level functions) ---------- */
   g(
     'core',
     '执行控制',
@@ -161,7 +162,7 @@ const p = await api.see({ pdf: 'moji:static/<uuid>', page: [1, 3] })`,
     ],
   ),
 
-  /* ---------- 学习数据 ---------- */
+  /* ---------- Learning data ---------- */
   g('node', '节点宇宙', nodeGroup.intro, nodeGroup.usage, nodeGroup.apis, nodeGroup.example),
   g(
     'memory',
@@ -239,7 +240,7 @@ exam.* 同时管**作答侧**：交卷后 exam.read() 看作答，exam.grade(...
       a('rotateSheet', 'exam.rotateSheet({ sheetIndex?, degrees?, attemptId? })', '顺时针旋转整张手写答卷', '若用户拍照角度横置或颠倒，在裁切前将整张答卷转正（degrees 默认 90，可选 90/180/270）。转正后会自动在下一跳将正向图片附带回给模型确认。', `await api.exam.rotateSheet({ sheetIndex: 0, degrees: 90 })`),
       a('previewCrop', 'exam.previewCrop({ questionId, box, sourceImage?, attemptId? })', '裁切定位红框预检', '在原图上画出拟裁切的醒目红色线框并附带回传给模型视觉审查。模型审查是否存在题干截断、公式缺失或范围偏大/偏小，若不理想继续调整 box 再次预检，满意后再调用 cropAnswer 正式裁切。', `await api.exam.previewCrop({ questionId: 'q1', box: [120, 50, 480, 950] })`),
       a('cropAnswer', 'exam.cropAnswer({ questionId, box, sourceImage?, attemptId? })', '裁切手写答案并贴在对应题目上', '将手机拍摄答卷中的特定题目手写区域裁切下来，贴在对应题目上回看。box 为 [ymin, xmin, ymax, xmax]（0~1000 范围，如 [120, 50, 480, 950]）或 { x, y, width, height }。', `await api.exam.cropAnswer({ questionId: 'q1', box: [100, 50, 450, 950] })`, { trap: 'box 为 [ymin, xmin, ymax, xmax]（0~1000）；正式裁切前先 previewCrop 红框预检' }),
-      a('explain', 'exam.explain({ content, attemptId? })', '写错题讲解', '判分之后的第二步，落在同一次考试上；content 是 Markdown 讲解，写完自动打开试卷副本。', `await api.exam.explain({ content: '## 错题解析\\n\\n第 2 题错在……' })`),
+      a('explain', 'exam.explain({ content, attemptId? })', '写错题讲解', '判分之后的第二步，落在同一次作答记录上；content 是 Markdown 讲解，写完自动打开那份记录文件。', `await api.exam.explain({ content: '## 错题解析\\n\\n第 2 题错在……' })`),
       a('delete', 'exam.delete({ id? })', '删一份没考过的卷子', '考过的卷子是学习记录，agent 删不掉；只清理空卷/废稿。', `await api.exam.delete({ id: 'ex_xxx' })`),
     ],
   ),
@@ -390,7 +391,7 @@ tabId 可省略，默认操作本 agent 最近活动的页签；目标支持索�
     ],
   ),
 
-  /* ---------- 通用文件与运行时 ---------- */
+  /* ---------- Generic files and runtime ---------- */
   g(
     'files',
     '通用文件（受限）',
@@ -610,12 +611,12 @@ chat.send 成功会回 \`{ ok:true, channel, id, to?, mention? }\`；看到 ok:t
     ],
   ),
 
-  /* ---------- 兼容/内部：不进 Worker 名单 ---------- */
+  /* ---------- Compat / internal: not in the Worker list ---------- */
 ]
 
-/** full → doc 的索引：wrapApi、__help、目录共用 */
+/** full → doc index, shared by wrapApi, __help and the catalog */
 const FULL_INDEX = new Map<string, ApiDoc>()
-/** full → group 的索引 */
+/** full → group index */
 const GROUP_OF_FULL = new Map<string, ApiGroupDoc>()
 for (const group of API_GROUPS) {
   for (const api of group.apis) {
@@ -627,34 +628,35 @@ for (const group of API_GROUPS) {
   }
 }
 
-/** 一条 api 的登记；没有就是没登记，wrapApi 会拦 */
+/** One API's registration; absent means unregistered, and wrapApi blocks it */
 export function apiDocOf(full: string): ApiDoc | null {
   return FULL_INDEX.get(full) ?? null
 }
 
-/** 一条 api 属于哪一组 */
+/** Which group one API belongs to */
 export function apiGroupOf(full: string): ApiGroupDoc | null {
   return GROUP_OF_FULL.get(full) ?? null
 }
 
-/** 对外可见的组（= 登记过的全部组） */
+/** Exposed groups (= all registered groups) */
 export function exposedGroups(): ApiGroupDoc[] {
   return API_GROUPS
 }
 
-/** Worker 的 API_NAMES：从注册表派生，不再手抄 */
+/** Worker API_NAMES: derived from the registry, no longer hand-copied */
 export function exposedApiNames(): string[] {
   return API_GROUPS.flatMap((group) => group.apis.map((api) => api.full))
 }
 
-/* ---------- 渲染 ---------- */
+/* ---------- Rendering ---------- */
 
 /**
- * `api.__help()` 的正文。
+ * Body of `api.__help()`.
  *
- * `mounted` 给的是**本会话实际装配出来**的组；不给才是全量注册表（设置页目录用）。
- * 运行时一定要给：否则没挂载的 exam / browser 也会出现在总览里，模型照着调用只会
- * 得到「沙箱里没有这个 api」，把一次能力缺失误判成名字写错。
+ * `mounted` gives the groups **actually assembled in this session**; absent means the full registry
+ * (used by the settings-page catalog). It must be passed at runtime: otherwise unmounted exam /
+ * browser groups would appear in the overview, and the model calling them would only get 'no such
+ * api in the sandbox', mistaking a capability gap for a wrong name.
  */
 export function renderRootHelp(mounted?: readonly string[]): string {
   const visible = mounted ? new Set([...mounted, 'core']) : null
@@ -685,7 +687,7 @@ export function renderRootHelp(mounted?: readonly string[]): string {
   return lines.join('\n')
 }
 
-/** `api.<group>.__help()` 的正文 */
+/** Body of `api.<group>.__help()` */
 export function renderGroupHelp(key: string): string {
   const group = API_GROUPS.find((x) => x.key === key)
   if (!group) return '没有 api.' + key + ' 这一组。先 await api.__help() 看有哪些组。'
@@ -708,7 +710,7 @@ export function renderGroupHelp(key: string): string {
   return lines.join('\n')
 }
 
-/** `api.<group>.<api>.__help()` 的正文 */
+/** Body of `api.<group>.<api>.__help()` */
 export function renderApiHelp(full: string): string {
   const api = apiDocOf(full)
   if (!api) {
@@ -729,8 +731,8 @@ export function renderApiHelp(full: string): string {
 }
 
 /**
- * 预先渲染好的帮助文本：Worker 启动时注入，`__help()` 同步返回，
- * 不花一次宿主往返。
+ * Pre-rendered help text: injected at Worker startup so `__help()` returns synchronously,
+ * with no host round-trip.
  */
 export interface SandboxHelp {
   root: string
@@ -751,9 +753,9 @@ export function buildSandboxHelp(): SandboxHelp {
 }
 
 /**
- * 系统提示词里的 api 集索引：只给组名与一句说明，不给具体签名。
- * allow 给定时只列放行的组（智能体团队分工的提示词侧对账，见 agent/agentProfile 的
- * AGENT_API_PLANES）；不给 = 全量（子代理 brief 等老口径）。
+ * API-group index in the system prompt: group names and one-line note only, no signatures.
+ * When allow is set, list only the allowed groups (prompt-side reconciliation of agent team
+ * division, see AGENT_API_PLANES in agent/agentProfile); absent = full (legacy sub-agent brief basis).
  */
 export function groupIndexForSystemPrompt(allow?: ReadonlySet<string>): string {
   return API_GROUPS
@@ -766,9 +768,9 @@ export function groupIndexForSystemPrompt(allow?: ReadonlySet<string>): string {
     .join('\n')
 }
 
-/** 设置页/子代理 brief 用的简洁清单：组 → 条目 */
+/** Concise list for the settings page / sub-agent brief: group → entries */
 
-/** 速查的抬头两行（智能体团队分工后，共同前缀与专属区共用同一份抬头） */
+/** Two-line compact header (shared by common prefix and dedicated areas after agent team division) */
 export function renderCompactApiHeader(): string {
   return (
     '### 沙箱 API 速查（签名 + 一句话作用）\n' +
@@ -777,10 +779,11 @@ export function renderCompactApiHeader(): string {
 }
 
 /**
- * 速查的组块正文（每个放行的组一段 `#### api.<组> — 名称`）。
- * allow 给定时只渲染放行的组（智能体团队分工的提示词侧对账）；不给 = 全量。
- * core 组的成员在运行时按裸函数名对账（api.fetch 而非 api.core.fetch），裁剪也按名走：
- * 只渲染放行的顶层函数（help 恒在场——查帮助不该被拦），一个都没有就整组不出现。
+ * Compact group-block body (one `#### api.<group> — name` section per allowed group).
+ * When allow is set, render only allowed groups (prompt-side reconciliation of agent team division);
+ * absent = full. core group members reconcile by bare function name at runtime (api.fetch, not
+ * api.core.fetch), so pruning also goes by name: render only allowed top-level functions (help is
+ * always present — looking up help must not be blocked); if none, the whole group is omitted.
  */
 export function renderCompactApiGroupBlocks(allow?: ReadonlySet<string>): string {
   const lines: string[] = []
@@ -808,13 +811,15 @@ export function renderCompactApiGroupBlocks(allow?: ReadonlySet<string>): string
 }
 
 /**
- * 系统提示词用的「签名 + 一句话作用」紧凑手册（首轮静态注入）。
+ * Compact 'signature + one-line purpose' handbook for the system prompt (statically injected in the first round).
  *
- * 与被它取代的全量手册的差别：不带任何代码示例围栏、不带 params/returns 专列、
- * 不带组示例——完整参数、返回结构、可运行示例与边界一律走 api.<组>.<api>.__help() 现查
- * （buildSandboxHelp 已预渲染进 Worker，查询零成本）。内容仍全部从注册表生成：
- * 签名、一句话作用就是 ApiDoc 本身，改 api 时这里自动跟上（对账纪律见文件头）。
- * allow 给定时只渲染放行的组（索引与顶层函数一并按面裁剪）；不给 = 全量。
+ * Difference from the full handbook it replaces: no code-example fences, no params/returns
+ * sections, no group example — full parameters, return shapes, runnable examples and boundaries are
+ * fetched on demand via api.<group>.<api>.__help() (buildSandboxHelp pre-renders into the Worker,
+ * query is free). Content still derives entirely from the registry: signature and one-line purpose
+ * are the ApiDoc itself, so changing an API updates here automatically (reconciliation discipline
+ * in the file header). When allow is set, render only allowed groups (index and top-level functions
+ * pruned together); absent = full.
  */
 export function renderCompactApiDocumentation(allow?: ReadonlySet<string>): string {
   return (

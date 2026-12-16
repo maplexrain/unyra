@@ -1,14 +1,17 @@
 // @vitest-environment happy-dom
 /**
- * 内容渲染显示层的选区菜单控制器：所有文件浏览页共用的一份动作语义。
+ * Selection menu controller for the content-render display layer: one shared action semantics for
+ * all file browsing pages.
  *
- * 这里不测 DOM 选区（渲染态的选区换算在 contentSurface.test 里），只测页面适配之后
- * 控制器自己负责的部分：菜单项随「有没有接了解」变化，标记是 toggle，命中哪一条注解。
+ * DOM selection is not tested here (selection math in render state lives in contentSurface.test);
+ * only the parts the controller owns after page adaptation are tested: the menu leaves only the
+ * "mark" item, the mark is a toggle, and hitting an existing mark opens the gloss panel.
  */
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import React, { act, useEffect, useRef } from 'react'
 import { createRoot } from 'react-dom/client'
 import type { SurfaceSelection } from '../src/lib/contentSurface'
+import type { Annotation } from '../src/learn/types'
 import {
   useSurfaceSelection,
   type SurfaceAnnotationStore,
@@ -36,21 +39,18 @@ function selection(patch: Partial<SurfaceSelection> = {}): SurfaceSelection {
   }
 }
 
+function storeWith(annotations: Annotation[] = []): SurfaceAnnotationStore {
+  return { annotations, save: vi.fn(), remove: vi.fn(), update: vi.fn() }
+}
+
 const apiRef: { current: ReturnType<typeof useSurfaceSelection> | null } = { current: null }
 
-function Harness({
-  store,
-  understand,
-}: {
-  store: SurfaceAnnotationStore
-  understand?: () => string
-}) {
+function Harness({ store }: { store: SurfaceAnnotationStore }) {
   const rootRef = useRef<HTMLDivElement>(null)
   const surface = useSurfaceSelection({
     rootRef,
     content: '连续函数在一点处的极限',
     store,
-    ...(understand ? { understand } : {}),
   })
   useEffect(() => {
     apiRef.current = surface
@@ -58,13 +58,13 @@ function Harness({
   return React.createElement(
     'div',
     null,
-    React.createElement('div', { ref: rootRef }, '连续函数在一点处的极限'),
+    React.createElement('div', { ref: rootRef, 'data-surface-root': '1' }, '连续函数在一点处的极限'),
     surface.overlay,
-    surface.noteDialog,
+    surface.chatPanel,
   )
 }
 
-function mount(props: Parameters<typeof Harness>[0]) {
+function mount(props: { store: SurfaceAnnotationStore }) {
   const container = document.createElement('div')
   document.body.appendChild(container)
   const root = createRoot(container)
@@ -85,42 +85,46 @@ beforeEach(() => {
   localStorage.clear()
 })
 
+afterEach(() => {
+  document.body.innerHTML = ''
+})
+
 describe('useSurfaceSelection', () => {
-  it('没接「了解」时不画这一项，标记自动借 2 号键', () => {
-    const store: SurfaceAnnotationStore = { annotations: [], save: vi.fn(), remove: vi.fn() }
-    const { container, root } = mount({ store })
+  it('菜单只有「标记」一项，占 1 号键', () => {
+    const { container, root } = mount({ store: storeWith() })
     act(() => apiRef.current!.openMenu(selection()))
-    expect(container.querySelectorAll('[data-hotkey]')).toHaveLength(2)
-    expect(container.querySelector('[data-hotkey="3"]')).toBeNull()
-    expect(container.querySelector('[data-hotkey="2"]')!.textContent).toContain('标记')
+    const buttons = container.querySelectorAll('[data-hotkey]')
+    expect(buttons).toHaveLength(1)
+    expect(container.querySelector('[data-hotkey="1"]')!.textContent).toContain('标记')
+    expect(container.querySelector('[data-hotkey="2"]')).toBeNull()
     act(() => root.unmount())
     container.remove()
   })
 
-  it('接了「了解」就出现这一项，标记回到 3 号键', () => {
-    const store: SurfaceAnnotationStore = { annotations: [], save: vi.fn(), remove: vi.fn() }
-    const { container, root } = mount({ store, understand: () => '连续的定义' })
-    act(() => apiRef.current!.openMenu(selection()))
-    expect(container.querySelector('[data-hotkey="1"]')).toBeTruthy()
-    expect(container.querySelector('[data-hotkey="3"]')).toBeTruthy()
-    act(() => root.unmount())
-    container.remove()
-  })
-
-  it('标记：没有标记时新建空正文注解，已有标记时删除那一条', () => {
-    const store: SurfaceAnnotationStore = {
-      annotations: [],
-      save: vi.fn(),
-      remove: vi.fn(),
-    }
+  it('标记：没有标记时新建空正文注解', () => {
+    const store = storeWith()
     const { container, root } = mount({ store })
     act(() => apiRef.current!.openMenu(selection()))
-    clickHotkey(container, 2)
+    clickHotkey(container, 1)
     expect(store.save).toHaveBeenCalledWith(
       expect.objectContaining({ term: '连续', body: '', anchor: expect.any(Object) }),
     )
+    act(() => root.unmount())
+    container.remove()
+  })
 
-    // 再选同一处：targets 里带上刚才那条标记，动作应变成「取消标记」
+  it('标记：命中已有标记时打开悬停卡，而不是删除', () => {
+    const store = storeWith([{ id: 'mark-1', term: '连续', body: '', kind: 'note' }])
+    const { container, root } = mount({ store })
+    // The span for this mark is already drawn in the body; on hit the hover card should be shown
+    const body = container.querySelector('[data-surface-root]') as HTMLElement
+    const span = document.createElement('span')
+    span.className = 'moji-anno'
+    span.dataset.annoId = 'mark-1'
+    span.dataset.annoTerm = '连续'
+    span.textContent = '连续'
+    body.appendChild(span)
+
     act(() =>
       apiRef.current!.openMenu(
         selection({
@@ -129,10 +133,14 @@ describe('useSurfaceSelection', () => {
         }),
       ),
     )
-    clickHotkey(container, 2)
-    expect(store.remove).toHaveBeenCalledWith('mark-1')
+    clickHotkey(container, 1)
+    expect(store.remove).not.toHaveBeenCalled()
+    expect(store.save).not.toHaveBeenCalled()
+    const tip = document.querySelector('.moji-anno-pop')
+    expect(tip).not.toBeNull()
+    expect(tip!.textContent).toContain('连续')
+    expect(tip!.textContent).toContain('还没有释义')
     act(() => root.unmount())
     container.remove()
   })
 })
-

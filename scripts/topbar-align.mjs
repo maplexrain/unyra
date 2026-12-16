@@ -1,15 +1,16 @@
 /**
- * 顶栏对齐探针：把三颗入口用**真实组件**渲染出来，量每段文字的基线。
+ * Top-bar alignment probe: render the three entries with real components and measure each text baseline.
  *
- * 为什么要有它：「齐不齐」在 Node 里量不出来（没有布局），而看截图只能得出
- * 「看着有点低」，说不出差几像素、差在谁身上。这里用仓库自己的 Electron 打开一份
- * 夹具（挂构建产物里那份 CSS），夹具渲染的是 components/learn/*Button.tsx 本人
- * （见 topbar-align-entry.tsx），再用 Range 取每一段文字的紧贴矩形：
- * 同一行里这些 rect.top 应当相等，谁高谁低一目了然，还能顺手截一张图给人看。
+ * Why it exists: "aligned or not" cannot be measured in Node (no layout), and a screenshot only
+ * says "looks a bit low", not how many pixels or which element is off. Here the repo own
+ * Electron opens a fixture (mounting the CSS from the build output); the fixture renders the
+ * components/learn/*Button.tsx themselves (see topbar-align-entry.tsx), then a Range measures the
+ * tight rect of each text segment: on one row these rect.top values should match, and the high/low
+ * one stands out; a screenshot can also be captured for review.
  *
- * 用法：
- *   node scripts/topbar-align.mjs [--theme dark|light] [--png 输出路径]
- * 前置：跑过一次 npm run build（要 dist/assets 里那份 CSS）。
+ * Usage:
+ *   node scripts/topbar-align.mjs [--theme dark|light] [--png output path]
+ * Prerequisite: one npm run build has been run (it needs the CSS from dist/assets).
  */
 import { spawn, spawnSync } from 'node:child_process'
 import { existsSync, readdirSync, writeFileSync } from 'node:fs'
@@ -18,7 +19,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-/** electron 只有 CJS 入口：ESM 脚本里要自己造一个 require（与 startup-trace.mjs 同一套） */
+/** Electron exposes only a CJS entry: ESM scripts must create their own require (same setup as startup-trace.mjs). */
 const require = createRequire(import.meta.url)
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url))
@@ -36,7 +37,7 @@ const theme = process.argv.includes('--theme') ? process.argv[process.argv.index
 const pngArg = process.argv.indexOf('--png')
 const png = pngArg > 0 ? process.argv[pngArg + 1] : path.join(os.tmpdir(), 'moji-topbar-align.png')
 
-/* ---------- 1. 用 esbuild 把夹具入口打成一份能在页面里跑的包 ---------- */
+/* ---------- 1. Bundle the fixture entry into a page-runnable package with esbuild ---------- */
 const bundle = path.join(os.tmpdir(), 'moji-topbar-align-bundle.js')
 const built = spawnSync('node', [
   path.join(ROOT, 'node_modules', 'esbuild', 'bin', 'esbuild'),
@@ -50,7 +51,7 @@ const built = spawnSync('node', [
 ], { cwd: ROOT, stdio: 'inherit' })
 if (built.status !== 0) process.exit(built.status ?? 1)
 
-/* ---------- 2. 夹具页面 ---------- */
+/* ---------- 2. Fixture page ---------- */
 const fileUrl = (p) => 'file:///' + p.replace(/\\/g, '/')
 const html = `<!doctype html><html lang="zh-CN" data-theme="${theme}"><head><meta charset="utf-8">
 <link rel="stylesheet" href="${fileUrl(path.join(ASSETS, css))}">
@@ -58,7 +59,7 @@ const html = `<!doctype html><html lang="zh-CN" data-theme="${theme}"><head><met
 const fixture = path.join(os.tmpdir(), 'moji-topbar-align.html')
 writeFileSync(fixture, html, 'utf8')
 
-/* ---------- 3. 量文字：每个「有文字的叶子元素」取一次紧贴矩形 ---------- */
+/* ---------- 3. Measure text: one tight rect per leaf element with text ---------- */
 const measure = `(() => {
   const rows = []
   for (const row of document.querySelectorAll('[data-row]')) {
@@ -92,7 +93,7 @@ const measure = `(() => {
   return { rows, panel: pr ? { x: +pr.x.toFixed(1), y: +pr.y.toFixed(1), w: +pr.width.toFixed(1), h: +pr.height.toFixed(1) } : null }
 })()`
 
-/* ---------- 4. 主进程那一小段（模块入口必须是文件，所以写到临时目录） ---------- */
+/* ---------- 4. The small main-process segment (module entry must be a file, so write to a temp dir) ---------- */
 const mainCode = `
 const { app, BrowserWindow } = require('electron')
 const fs = require('node:fs')
@@ -141,7 +142,7 @@ child.on('exit', () => {
   else console.log('[align] 番茄钟面板：没打开')
   const rows = parsed.rows
   for (const r of rows) {
-    // 基准取这一行里出现最多的那个 top：多数文字本来就该在同一个基线上
+    // The baseline uses the most common top on this row: most text should share one baseline anyway.
     const tops = r.cells.map((c) => c.top)
     const base = tops.sort((a, b) => a - b)[Math.floor(tops.length / 2)]
     console.log('\n' + r.row + '（基准 ' + base + '，图标 ' + JSON.stringify(r.svg) + '）')

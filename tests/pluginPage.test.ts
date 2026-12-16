@@ -1,7 +1,8 @@
 /** @vitest-environment happy-dom */
 /**
- * 渲染层的网页页签登记表（插件 API `unyra.page` 的底座）。
- * 重点验「多 owner 各画一层、互不擦除」与「主进程回执被认到正确页签」。
+ * Registry of render-layer web tabs (the base behind the plugin API `unyra.page`).
+ * Focus on "multiple owners each paint a layer, none erasing another" and "the main
+ * process reply is recognized to the correct tab".
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -99,7 +100,7 @@ describe('pluginPage 登记表', () => {
     expect(seen).toEqual([{ tabId: 't1', url: 'https://example.com/a', title: 'Example' }])
     updateWebTab('t1', { url: 'https://example.com/b', title: 'B' })
     off()
-    // 旧锚点在新文档里没有意义，不能留给下次 dom-ready 去重画
+    // The old anchor means nothing in the new document; it must not be left for the next dom-ready to repaint
     expect(listMarks('plugin:a')).toEqual([])
     expect(seen.at(-1)).toEqual({ tabId: 't1', url: 'https://example.com/b', title: 'B' })
   })
@@ -155,7 +156,7 @@ describe('pluginPage 登记表', () => {
       term: 'Hello, world',
       occurrence: 2,
     })
-    // 别的 wcId 不认识，不能污染当前页的选区
+    // Other wcIds are not recognized; they must not pollute the current page's selection
     host.selection.at(-1)!({ wcId: 999, text: 'x', term: 'x', occurrence: 0 })
     expect(selectionOf()).toEqual(expect.objectContaining({ term: 'Hello, world' }))
   })

@@ -37,7 +37,7 @@ describe('视频重构与 Tab 键浮层、分段生成规范', () => {
       { startMs: 30000, summary: '前半段' },
       { startMs: 30000, summary: '重复的前半段' },
       { startMs: 'invalid_number', summary: '非法时间' },
-      { startMs: 50000, summary: '' }, // 空概述
+      { startMs: 50000, summary: '' }, // empty summary
     ])
     const chapters = parseChapters(raw)
     expect(chapters).toHaveLength(2)
@@ -92,35 +92,35 @@ describe('视频重构与 Tab 键浮层、分段生成规范', () => {
 
   it('左侧栏 1:1:1 三行均分布局与移除导出逻辑、右侧笔记栏规范验证', async () => {
     const fs = await import('fs')
-    // 拆分后实现分住在 VideoStudyTab 与其子模块里：规范验证读实现整体
+    // After the split, implementation lives in VideoStudyTab and its submodules: this spec check reads the implementation as a whole
     const videoFiles = ['src/components/video/VideoStudyTab.tsx', 'src/components/video/useVideoStudy.ts', 'src/components/video/VideoStudySidebar.tsx', 'src/components/video/useVideoNotes.ts', 'src/components/video/VideoCreateForm.tsx']
     const code = videoFiles.map((f) => fs.readFileSync(f, 'utf8')).join('\n')
 
-    // 1. 验证去掉了 maskImage 遮罩
+    // 1. Verify the maskImage overlay is gone
     expect(code).not.toContain('maskImage:')
     expect(code).not.toContain('WebkitMaskImage:')
 
-    // 2. 验证左侧栏三行的高度权重为 1:1:1 均分 (选集列表 flex-1，字幕 flex-1，分段 flex-1)
+    // 2. Verify the left sidebar's three rows split height evenly 1:1:1 (episode list flex-1, subtitles flex-1, chapters flex-1)
     expect(code).not.toContain('flex-[2]')
     expect(code).toContain('flex flex-1 min-h-0 flex-col')
     expect(code).toContain('flex flex-1 min-h-0 flex-col border-t border-white/10')
 
-    // 3. 验证去掉了独立的右侧栏 sidePanel
+    // 3. Verify the standalone right sidePanel is gone
     expect(code).not.toContain('const sidePanel =')
     expect(code).not.toContain('COLLAPSED_KEY')
 
-    // 4. 验证移出了导出选集字幕按钮及相关逻辑
+    // 4. Verify the export-chapters-subtitle button and related logic were removed
     expect(code).not.toContain('exportPages')
     expect(code).not.toContain('buildPagesMarkdown')
     expect(code).not.toContain('PagesExportEntry')
 
-    // 5. 验证悬浮笔记栏与插入时间戳超链接功能
+    // 5. Verify floating notes panel and insert-timestamp hyperlink feature
     expect(code).toContain('rightOverlay')
     expect(code).toContain('videoLinkMarkdown')
     expect(code).toContain('setVideoLinkHandler')
     expect(code).toContain("e.key === 'Shift'")
 
-    // 6. 视频节点兜底匹配与笔记列表返回
+    // 6. Video node fallback matching and notes list return
     expect(code).toContain('handleBackToList')
   })
 
@@ -135,16 +135,16 @@ describe('视频重构与 Tab 键浮层、分段生成规范', () => {
     const fs = await import('fs')
     const code = fs.readFileSync('src/components/video/VideoPlayer.tsx', 'utf8')
 
-    // 验证顶部栏和底部栏的缩紧渐变样式
+    // Verify the tightened gradient styles of the top and bottom bars
     expect(code).toContain('from-black/90 via-black/40 to-transparent')
     expect(code).toContain('from-black/90 via-black/45 to-transparent')
-    // 验证支持 rightOverlay 与笔记切换按钮
+    // Verify support for rightOverlay and the notes toggle button
     expect(code).toContain('rightOverlay')
     expect(code).toContain('onToggleRightOverlay')
   })
 
   it('验证视频笔记悬浮窗状态持久化与 600x400 默认尺寸规范', () => {
-    // 1. 无 localStorage 时采用默认 600x400
+    // 1. Default 600x400 when localStorage has no entry
     try {
       localStorage.removeItem(NOTES_WINDOW_STORAGE_KEY)
     } catch {}
@@ -154,7 +154,7 @@ describe('视频重构与 Tab 键浮层、分段生成规范', () => {
     expect(DEFAULT_WINDOW_WIDTH).toBe(600)
     expect(DEFAULT_WINDOW_HEIGHT).toBe(400)
 
-    // 2. 存入新坐标与新尺寸后能够持久化恢复
+    // 2. New position and size persist and restore after saving
     saveNotesWindowState({ x: 300, y: 150, width: 700, height: 480 })
     const restored = loadNotesWindowState()
     expect(restored.x).toBe(300)
@@ -173,13 +173,13 @@ describe('视频重构与 Tab 键浮层、分段生成规范', () => {
       handleVideoLink,
     } = await import('../src/lib/videoLink')
 
-    // 1. 生成链接（默认生成 unyra:video 协议）
+    // 1. Link generation (defaults to the unyra:video protocol)
     expect(videoLinkHref({ timeMs: 83000 })).toBe('unyra:video?t=01:23')
     expect(videoLinkHref({ page: 3, timeMs: 83000 })).toBe('unyra:video?p=3&t=01:23')
     expect(videoLinkMarkdown({ timeMs: 83000 })).toBe('[01:23](unyra:video?t=01:23)')
     expect(videoLinkMarkdown({ page: 3, timeMs: 83000 })).toBe('[P3 01:23](unyra:video?p=3&t=01:23)')
 
-    // 2. 协议判断（同时放行 unyra:video 与向后兼容 moji:video）
+    // 2. Protocol check (allow both unyra:video and the backward-compatible moji:video)
     expect(isVideoHref('unyra:video?t=01:23')).toBe(true)
     expect(isVideoHref('moji:video?t=01:23')).toBe(true)
     expect(isVideoHref('unyra:video?p=2&t=10:05')).toBe(true)
@@ -187,7 +187,7 @@ describe('视频重构与 Tab 键浮层、分段生成规范', () => {
     expect(isVideoHref('https://example.com')).toBe(false)
     expect(isVideoHref(undefined)).toBe(false)
 
-    // 3. 链接解析
+    // 3. Link parsing
     expect(parseVideoHref('unyra:video?t=01:23')).toMatchObject({ timeMs: 83000 })
     expect(parseVideoHref('moji:video?t=01:23')).toMatchObject({ timeMs: 83000 })
     expect(parseVideoHref('unyra:video?p=2&t=01:23')).toMatchObject({ page: 2, timeMs: 83000 })
@@ -195,7 +195,7 @@ describe('视频重构与 Tab 键浮层、分段生成规范', () => {
     expect(parseVideoHref('unyra:video?t=90')).toMatchObject({ timeMs: 90000 })
     expect(parseVideoHref('unyra:video?t=01:02:03')).toMatchObject({ timeMs: 3723000 })
 
-    // 4. 跳转处理器分发
+    // 4. Navigation handler dispatch
     let received: any = null
     const restore = setVideoLinkHandler((target) => {
       received = target
@@ -213,11 +213,11 @@ describe('视频重构与 Tab 键浮层、分段生成规范', () => {
     const fs = await import('fs')
     const code = fs.readFileSync('src/components/video/VideoNotesFloatingWindow.tsx', 'utf8')
 
-    // 1. 背景不得使用 backdrop-blur 模糊滤镜以保证性能
+    // 1. The background must not use a backdrop-blur filter, for performance
     expect(code).not.toContain('backdrop-blur')
     expect(code).toContain('bg-[#141416]/95')
 
-    // 2. 顶栏按钮纯 SVG（不显示文字、无额外背景和边框）
+    // 2. Top bar buttons are pure SVG (no text, no extra background or border)
     expect(code).not.toContain(">{t('插入时间戳')}<")
     expect(code).not.toContain(">{t('新建笔记')}<")
     expect(code).toContain('title={t(\'返回笔记列表\')}')
@@ -225,11 +225,11 @@ describe('视频重构与 Tab 键浮层、分段生成规范', () => {
     expect(code).toContain('title={t(\'新建笔记\')}')
     expect(code).toContain('title={t(\'收起笔记 (双击 Shift)\')}')
 
-    // 3. 一级列表页提供原地重命名功能
+    // 3. The top-level list page supports inline renaming
     expect(code).toContain('onRenameNote')
     expect(code).toContain('renamingId')
 
-    // 4. 二级页面无 input 标题编辑框，全高度展示 Markdown 编辑器
+    // 4. The second-level page has no title input box; the Markdown editor fills the full height
     expect(code).not.toContain('draftTitle')
     expect(code).not.toContain('onTitleChange')
     expect(code).toContain('h-full w-full resize-none')
@@ -240,17 +240,17 @@ describe('视频重构与 Tab 键浮层、分段生成规范', () => {
     const windowCode = fs.readFileSync('src/components/video/VideoNotesFloatingWindow.tsx', 'utf8')
     const tabCode = ['src/components/video/VideoStudyTab.tsx', 'src/components/video/useVideoStudy.ts', 'src/components/video/VideoStudySidebar.tsx', 'src/components/video/useVideoNotes.ts', 'src/components/video/VideoCreateForm.tsx'].map((f) => fs.readFileSync(f, 'utf8')).join('\n')
 
-    // 1. isInteractiveTarget 必须支持 Element，避免 SVG/Path 被误判为可拖动而吞噬 onClick
+    // 1. isInteractiveTarget must accept Element, so SVG/Path are not misjudged as draggable and swallow onClick
     expect(windowCode).toContain('target instanceof Element')
     expect(windowCode).not.toContain('target instanceof HTMLElement')
 
-    // 2. 按钮容器阻止 pointerDown 冒泡，确保点击正常派发
+    // 2. The button container stops pointerDown propagation, so clicks dispatch normally
     expect(windowCode).toContain('data-no-drag onPointerDown={(e) => e.stopPropagation()}')
 
-    // 3. 空状态支持一键新建笔记
+    // 3. Empty state supports one-click note creation
     expect(windowCode).toContain('新建第一份笔记')
 
-    // 4. VideoStudyTab 支持 activeEditingNote 瞬时切换二级页面
+    // 4. VideoStudyTab supports instant second-level page switch via activeEditingNote
     expect(tabCode).toContain('activeEditingNote')
   })
 
@@ -258,17 +258,17 @@ describe('视频重构与 Tab 键浮层、分段生成规范', () => {
     const fs = await import('fs')
     const code = fs.readFileSync('src/components/video/VideoNotesFloatingWindow.tsx', 'utf8')
 
-    // 1. 具备进出场生命周期状态：isRendered 控制挂载，isVisible 控制动画状态
+    // 1. Has enter/exit lifecycle state: isRendered controls mounting, isVisible controls animation state
     expect(code).toContain('isRendered')
     expect(code).toContain('isVisible')
 
-    // 2. 动画属性限制在 opacity 与 transform，不干扰拖拽与缩放尺寸（left/top/width/height 零延迟）
+    // 2. Animated properties are limited to opacity and transform, so they do not interfere with drag/resize size (left/top/width/height are zero-latency)
     expect(code).toContain('transition-[opacity,transform] duration-200')
 
-    // 3. 进场具备 opacity-100 scale-100 translate-y-0
+    // 3. Enter has opacity-100 scale-100 translate-y-0
     expect(code).toContain('opacity-100 scale-100 translate-y-0 ease-out pointer-events-auto')
 
-    // 4. 出场具备 opacity-0 scale-95 translate-y-2 pointer-events-none，且在动画播放完毕后卸载
+    // 4. Exit has opacity-0 scale-95 translate-y-2 pointer-events-none, and unmounts after the animation finishes
     expect(code).toContain('opacity-0 scale-95 translate-y-2 ease-in pointer-events-none')
     expect(code).toContain('if (!isRendered) return null')
   })
@@ -307,18 +307,18 @@ describe('视频重构与 Tab 键浮层、分段生成规范', () => {
     const useStudyCode = fs.readFileSync('src/components/video/useVideoStudy.ts', 'utf8')
     const tabCode = fs.readFileSync('src/components/video/VideoStudyTab.tsx', 'utf8')
 
-    // 1. VideoStudySidebar 渲染重新分段按钮
+    // 1. VideoStudySidebar renders the re-chapter button
     expect(sidebarCode).toContain('onRunChapters(true)')
     expect(sidebarCode).toContain('重新分段')
     expect(sidebarCode).toContain('重新生成 AI 视频分段')
     expect(sidebarCode).toContain('RotateCcw')
 
-    // 2. useVideoStudy 支持 force 强制重新生成，绕过既有分段检查
+    // 2. useVideoStudy supports force to regenerate unconditionally, bypassing the existing-chapter check
     expect(useStudyCode).toContain('runChapters = useCallback(async (force = false)')
     expect(useStudyCode).toContain('if (!force && video?.recaps?.[src]?.chapters?.length) return')
     expect(useStudyCode).toContain('recapOfSource?.summary')
 
-    // 3. VideoStudyTab 门面正确传递 force 参数
+    // 3. The VideoStudyTab facade passes the force parameter correctly
     expect(tabCode).toContain('onRunChapters={(force) => void runChapters(force)}')
   })
 })

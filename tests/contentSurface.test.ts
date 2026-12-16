@@ -1,12 +1,12 @@
 // @vitest-environment happy-dom
 /**
- * 内容渲染显示层的区间绑定：
+ * Range binding for the rendered content surface:
  *
- * - 渲染后的每个元素都该带上它在源文里的区间（data-src-start / data-src-end）；
- * - 同一个词出现多次时，按出现顺序归位（第二处不能指到第一处）；
- * - 公式这类「字符与源文不同形」的结构不参与，但不能打断后面的绑定；
- * - 选区 → 区间只看这份索引，不再全文匹配；
- * - PDF 页文字流用同一套规则，只是「源文」换成这一页的 textContent。
+ * - every rendered element should carry its source-text range (data-src-start / data-src-end);
+ * - when a word appears multiple times, it is placed in occurrence order (the second occurrence must not point to the first);
+ * - structures like formulas, whose characters differ in form from the source, do not participate, but must not break later bindings;
+ * - selection → range uses only this index, no full-text matching;
+ * - the PDF page text stream follows the same rules, except "source text" is that page's textContent.
  */
 import { describe, expect, it } from 'vitest'
 import { bindPdfPage, bindTextRanges, docSelection, pdfPageText, selectionSpan, surfaceTextOf } from '../src/lib/contentSurface'
@@ -57,7 +57,7 @@ describe('bindTextRanges：元素 ↔ 源文区间', () => {
     const root = mount('<p>前面 <span class="katex">x²</span> 后面</p>')
     bindTextRanges(root, src, 'doc')
     const p = spanOf(root.querySelector('p'))
-    // 区间从「前面」一直盖到「后面」：公式被跳过，区间是连续的
+    // The range spans from "前面" to "后面": the formula is skipped, and the range stays continuous
     expect(p?.start).toBe(0)
     expect(p?.end).toBe(src.indexOf('后面') + 2)
 
@@ -72,7 +72,7 @@ describe('bindTextRanges：元素 ↔ 源文区间', () => {
     expect(spanOf(p)).toEqual({ start: 0, end: 3 })
 
     bindTextRanges(root, '完全换了一份正文', 'plain')
-    // 旧 DOM 与新区间对不上：要么没有区间，要么区间属于新文本，绝不能还是 0-3
+    // The old DOM no longer matches the new range: either no range, or a range belonging to the new text; it must never remain 0-3
     expect(spanOf(p)).toBeNull()
   })
 })

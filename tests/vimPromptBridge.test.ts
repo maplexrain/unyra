@@ -1,13 +1,13 @@
 // @vitest-environment happy-dom
 /**
- * 编辑器命令行接管桥（lib/commandBarFocus 的 installVimPromptBridge）的集成用例。
+ * Integration cases for the editor command-line takeover bridge (installVimPromptBridge in lib/commandBarFocus).
  *
- * 统一命令输入框之后，编辑器里的 `:` 不再打开 CodeMirror 原生命令面板，
- * 而是唤起全局命令栏（GlobalVimCommandBar）——这里用**真实 vim() 扩展**钉住契约：
- * - 冒号模板被接管（原生面板不再出现），'/' 搜索提示回落原生面板；
- * - Enter：输入文本经交回通道回到 vim 的回调（processCommand 那条路），且只交回一次；
- * - 取消（undefined）：回调不触发，vim 的命令行状态被清干净（后续按键不卡死）；
- * - 重复安装幂等。
+ * After the unified command input box, `:` in the editor no longer opens the CodeMirror native command panel,
+ * but summons the global command bar (GlobalVimCommandBar) — the contract is pinned here with the **real vim() extension**:
+ * - the colon template is taken over (the native panel no longer appears); the '/' search prompt falls back to the native panel;
+ * - Enter: the entered text returns through the hand-back channel to vim's callback (the processCommand path), exactly once;
+ * - Cancel (undefined): the callback does not fire, and vim's command-line state is cleared (subsequent keys do not hang);
+ * - Repeated installation is idempotent.
  */
 import { describe, expect, it, beforeEach } from 'vitest'
 import { EditorView } from '@codemirror/view'
@@ -19,7 +19,7 @@ import {
   type CommandBarOpenOpts,
 } from '../src/lib/commandBarFocus'
 
-/** 模拟 vim-core showPrompt 传给 openDialog 的 options（Esc 分支自清） */
+/** Simulate the options vim-core showPrompt passes to openDialog (Esc branch self-closes) */
 const promptOptions = {
   onKeyDown: (e: KeyboardEvent, _input: string, close: () => void) => {
     if (e.key === 'Escape') {
@@ -30,7 +30,7 @@ const promptOptions = {
   },
 }
 
-/** 造一个带 vim() 扩展的编辑器 */
+/** Build an editor with the vim() extension */
 function makeView(): EditorView {
   const host = document.createElement('div')
   document.body.appendChild(host)
@@ -48,7 +48,7 @@ function cmOf(view: EditorView): CmAdapter {
   return (view as unknown as { cm: CmAdapter }).cm
 }
 
-/** 真 DOM 模板：textContent 是 vim 的提示符前缀（'/' 或 ':'） */
+/** Real DOM template: textContent is vim's prompt prefix ('/' or ':') */
 function templateOf(prefix: string): HTMLElement {
   const el = document.createElement('div')
   el.textContent = prefix
@@ -116,7 +116,7 @@ describe('编辑器命令行接管桥', () => {
     captured!.onFinish!(undefined)
 
     expect(received).toBeUndefined()
-    // 取消之后 vim 还活着：进插入模式、再唤起命令行，都不抛错也不卡死
+    // After cancel, vim still works: entering insert mode and reopening the command line neither throws nor hangs
     expect(() => Vim.handleKey(cm as unknown as Parameters<typeof Vim.handleKey>[0], 'i', 'test')).not.toThrow()
     expect(() => Vim.handleKey(cm as unknown as Parameters<typeof Vim.handleKey>[0], ':', 'test')).not.toThrow()
   })
@@ -185,7 +185,7 @@ describe('编辑器命令行接管桥', () => {
       woken++
     })
 
-    // 传入非 : 或 / 或 ? 的通用模板（如确认提示）
+    // Pass a generic template that is neither :, /, nor ? (e.g. a confirm prompt)
     const customTemplate = document.createElement('div')
     customTemplate.innerHTML = '<span>Are you sure?</span><input type="text"/>'
     cmOf(view).openDialog(customTemplate, () => {}, {})

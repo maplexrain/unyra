@@ -36,24 +36,24 @@ describe('cmHistoryPersistence 撤销历史持久化与防抖测试', () => {
       extensions: [history()],
     })
 
-    // 进行两次修改
+    // Make two edits
     state = state.update({ changes: { from: 12, insert: ' and more' } }).state
     state = state.update({ changes: { from: 21, insert: ' text' } }).state
     expect(state.doc.toString()).toBe('initial text and more text')
 
-    // 保存历史记录
+    // Save the history
     saveEditorHistory(key, state)
 
     const savedHistory = loadEditorHistory(key)
     expect(savedHistory).toBeDefined()
     expect(savedHistory?.history.done.length).toBeGreaterThan(0)
 
-    // 重建新状态并加载恢复该历史
+    // Rebuild a fresh state and load that history back
     let state2 = createRestoredEditorState(state.doc.toString(), [history()], savedHistory)
 
     expect(state2.doc.toString()).toBe('initial text and more text')
 
-    // 执行 undo 撤销
+    // Run undo
     const res1 = undo({
       state: state2,
       dispatch: (tr) => {
@@ -74,15 +74,15 @@ describe('cmHistoryPersistence 撤销历史持久化与防抖测试', () => {
     state = state.update({ changes: { from: 5, insert: ' edit' } }).state
 
     debouncedSaveEditorHistory(key, state, 300)
-    // 还没到 300ms，尚未落盘
+    // Before 300ms, nothing persisted yet
     expect(loadEditorHistory(key)).toBeNull()
 
-    // 推进 150ms 再次调用防抖保存
+    // Advance 150ms and call the debounced save again
     vi.advanceTimersByTime(150)
     debouncedSaveEditorHistory(key, state, 300)
     expect(loadEditorHistory(key)).toBeNull()
 
-    // 调用 flush 立即刷新落盘
+    // Call flush to persist immediately
     flushEditorHistory(key)
     expect(loadEditorHistory(key)).not.toBeNull()
 

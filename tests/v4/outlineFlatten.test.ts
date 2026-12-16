@@ -1,9 +1,9 @@
 /**
- * 第 6 步迁移：抹平大纲节点。
+ * Step 6 migration: flatten outline nodes.
  *
- * 造一张真实的 V4 小图（父文档 → 大纲 → 章节 / 嵌套大纲；另有一个游离大纲），
- * 跑迁移后逐条断言：子节点改挂父文档、大纲节点文件删除、游离子节点保留、
- * 原文备份存在、重跑幂等。
+ * Build a small real V4 graph (parent doc → outline → chapter / nested outline; plus one detached outline),
+ * after running the migration assert one by one: child nodes reattach to the parent doc, outline node files are deleted, detached children are kept,
+ * the original backup exists, and rerun is idempotent.
  */
 
 import { describe, expect, it } from 'vitest'

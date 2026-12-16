@@ -1,8 +1,8 @@
 /**
- * 只读视图（会话部分）：把 V4 图投影成 UI 仍在使用的视图形状；
- * 写入一律经 storeOps。
+ * Read-only view (session slice): projects the V4 graph into the view shape the UI still uses;
+ * all writes go through storeOps.
  */
-import type { LearnStore, AnnotationStyle, AnnotationTurn } from '../types'
+import type { LearnStore, AnnotationPatch } from '../types'
 import { getAllNodes, getNode } from './selectors'
 import { patchNodeDataInStore, updateNodeInStore } from './storeOps'
 import type { NodeRecord } from './types'
@@ -116,10 +116,11 @@ export function updateDoc(store: LearnStore, nodeId: string, content: string): L
 }
 
 /**
- * 写一条标注。
+ * Write one annotation.
  *
- * 位置必须由调用方给出 `anchor`；store 不再根据 `term` 猜位置，也不再用
- * `term` 做 upsert。`id` 相同的输入是「更新这条」，否则一律追加一条新记录。
+ * The caller must supply the location via `anchor`; the store no longer guesses position from
+ * `term`, nor upserts on `term`. An input with the same `id` updates that record; otherwise a
+ * new record is appended.
  */
 export function addAnnotation(
   store: LearnStore,
@@ -127,7 +128,7 @@ export function addAnnotation(
   input: AnnotationInput,
 ): LearnStore {
   const rec = getNode(store, nodeId)
-  // 文档 / 网页 / 文件（PDF）共用同一套注解账本；节点只存 id 索引
+  // Docs / web pages / files (PDF) share the same annotation ledger; the node only stores an id index
   if (rec?.kind !== 'doc' && rec?.kind !== 'web' && rec?.kind !== 'file') return store
   const term = input.term.trim()
   if (!term) return store
@@ -142,12 +143,18 @@ export function addAnnotation(
   return replaceNodeAnnotations(store, nodeId, next)
 }
 
-/** 只改释义正文 / 追问记录 / 样式：身份、位置不动 */
+/**
+ * Change only gloss-related fields: identity and location stay untouched.
+ *
+ * After the marker-system rework, one annotation can carry multiple glosses, designate a first
+ * gloss, and toggle a global marker, so the patch type is relaxed to these fields; body still
+ * stays in sync with the first gloss (computed by annotationModel).
+ */
 export function updateAnnotation(
   store: LearnStore,
   nodeId: string,
   annotationId: string,
-  patch: { body?: string; thread?: AnnotationTurn[]; style?: AnnotationStyle | null },
+  patch: AnnotationPatch,
 ): LearnStore {
   const rec = getNode(store, nodeId)
   if (rec?.kind !== 'doc' && rec?.kind !== 'web' && rec?.kind !== 'file') return store
@@ -160,7 +167,29 @@ export function updateAnnotation(
     const nextA: typeof a = {
       ...a,
       ...(patch.body !== undefined ? { body: patch.body } : {}),
+      ...(patch.kind !== undefined ? { kind: patch.kind } : {}),
       ...(patch.thread !== undefined ? { thread: patch.thread } : {}),
+    }
+    if (patch.glosses !== undefined) {
+      if (patch.glosses.length) nextA.glosses = patch.glosses
+      else delete nextA.glosses
+    }
+    if (patch.primaryGlossId !== undefined) {
+      if (patch.primaryGlossId) nextA.primaryGlossId = patch.primaryGlossId
+      else delete nextA.primaryGlossId
+    }
+    if (patch.firstGlossId !== undefined) {
+      if (patch.firstGlossId) nextA.firstGlossId = patch.firstGlossId
+      else delete nextA.firstGlossId
+    }
+    if (patch.global !== undefined) {
+      if (patch.global) nextA.global = true
+      else delete nextA.global
+    }
+    if (patch.anchor !== undefined) nextA.anchor = patch.anchor
+    if (patch.localAnchor !== undefined) {
+      if (patch.localAnchor) nextA.localAnchor = patch.localAnchor
+      else delete nextA.localAnchor
     }
     if (patch.style === null) delete nextA.style
     else if (patch.style !== undefined) nextA.style = patch.style
@@ -169,7 +198,7 @@ export function updateAnnotation(
   return replaceNodeAnnotations(store, nodeId, next)
 }
 
-/** 删除指定的一条标注；不要再按 term 批量删除同词条的全部标注 */
+/** Delete the specified annotation; do not bulk-delete every annotation of the same term by term */
 export function removeAnnotation(store: LearnStore, nodeId: string, annotationId: string): LearnStore {
   const rec = getNode(store, nodeId)
   if (rec?.kind !== 'doc' && rec?.kind !== 'web' && rec?.kind !== 'file') return store

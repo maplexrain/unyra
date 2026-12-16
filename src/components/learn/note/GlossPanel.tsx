@@ -1,0 +1,504 @@
+/**
+ * Gloss panel: all glosses on one marker are managed here.
+ *
+ * The layout shares one set with the document body's marker tip (`.moji-anno-pop` + `.moji-tip`);
+ * the three tabs (document / PDF / web) see the same thing:
+ * - level 1: show only the gloss **currently in use** at this spot; manage / follow-up / unmark
+ *   at the bottom;
+ * - level 2: single-row list of all glosses + the two entries "AI gloss" and "manual gloss";
+ * - level 3: add or edit one gloss (dismissing on blank area saves first automatically).
+ *
+ * The two marker kinds share this UI, but the "primary gloss" semantics differ:
+ * - local marker: each spot has its own gloss; the primary is called **current gloss** — it only
+ *   decides which one shows at this spot;
+ * - global marker: pinned to the term; the primary is called **first gloss** — every occurrence
+ *   of the same term without a separate marker shows it; spots already marked separately still
+ *   show their own current gloss, unaffected.
+ *
+ * The panel itself touches no storage; all read/write goes through props callbacks.
+ */
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import type { Gloss, GlossKind } from '../../../learn/types'
+import { newGlossId } from '../../../learn/annotationModel'
+import {
+  generateUnderstandGloss,
+  type UnderstandRequest,
+  type UnderstandTabContext,
+} from '../../../learn/ai/understand'
+import { renderNote } from '../../../lib/markdown'
+import type { GlossOpenMode } from '../../../lib/annotation/popup'
+import { annotTipWidth } from '../../../../shared/annotationTipDefs'
+import { t } from '../../../i18n'
+
+/** Same width as the document tip (shared definition); the three tabs' gloss panels do not each keep their own size */
+const PANEL_W = annotTipWidth('note')
+const LEVEL1_MAX_H = 250
+const LEVEL_MAX_H = 600
+const GAP = 10
+
+/** Same stroke icon set as popup.ts's ICON */
+const ICON = {
+  star: '<path d="M8 2.2l1.75 3.55 3.9.57-2.82 2.75.66 3.9L8 11.13l-3.49 1.84.66-3.9L2.35 6.32l3.9-.57z"/>',
+  ask: '<path d="M3 3.6h10v6.8H8.2L5.4 13V10.4H3z"/>',
+  edit: '<path d="M11.2 2.8l2 2L6.2 11.8l-2.7.7.7-2.7z"/>',
+  del: '<path d="M3.4 4.6h9.2M6.4 4.6V3.1h3.2v1.5M4.9 4.6l.6 8.2h5l.6-8.2"/>',
+  gear: '<circle cx="8" cy="8" r="2.1"/><path d="M8 1.9v1.2M8 12.9v1.2M1.9 8h1.2M12.9 8h1.2M3.7 3.7l.9.9M11.4 11.4l.9.9M12.3 3.7l-.9.9M4.6 11.4l-.9.9"/>',
+  back: '<path d="M10 3.2L5.2 8l4.8 4.8"/>',
+  plus: '<path d="M8 3.2v9.6M3.2 8h9.6"/>',
+} as const
+
+function icon(paths: string, size = 13): ReactNode {
+  return (
+    <svg
+      viewBox="0 0 16 16"
+      width={size}
+      height={size}
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.4"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      dangerouslySetInnerHTML={{ __html: paths }}
+    />
+  )
+}
+
+function clamp(n: number, min: number, max: number): number {
+  return Math.max(min, Math.min(n, max))
+}
+
+/** Placed hugging the selection point: flip upward when no room below; width and height both clamped to the viewport */
+function place(anchor: { x: number; y: number } | undefined, level: 1 | 2 | 3): { left: number; top: number; maxHeight: number } {
+  if (typeof window === 'undefined') return { left: 24, top: 24, maxHeight: LEVEL_MAX_H }
+  const vw = window.innerWidth
+  const vh = window.innerHeight
+  const cap = level === 1 ? LEVEL1_MAX_H : LEVEL_MAX_H
+  const maxHeight = Math.min(cap, vh - 16)
+  if (!anchor) {
+    return { left: Math.max(8, vw - PANEL_W - 18), top: Math.max(8, (vh - maxHeight) / 2), maxHeight }
+  }
+  const left = clamp(anchor.x - 18, 8, Math.max(8, vw - PANEL_W - 8))
+  const belowSpace = vh - anchor.y - GAP - 8
+  const aboveSpace = anchor.y - GAP - 8
+  const below = belowSpace >= maxHeight || belowSpace >= aboveSpace
+  if (below) return { left, top: anchor.y + GAP, maxHeight: Math.min(maxHeight, Math.max(140, belowSpace)) }
+  return {
+    left,
+    top: Math.max(8, anchor.y - GAP - Math.min(maxHeight, aboveSpace)),
+    maxHeight: Math.min(maxHeight, Math.max(140, aboveSpace)),
+  }
+}
+
+interface Props {
+  term: string
+  glosses: Gloss[]
+  /** Primary gloss: global marker = first gloss, local marker = current gloss */
+  primaryGlossId?: string
+  global: boolean
+  /** This marker comes from another document (a global marker spread over): read-only here; edits go back to the source document */
+  readOnly?: boolean
+  /** Whether this tab can open a global marker (DOM body can; PDF has no text stream to spread over) */
+  globalSupported?: boolean
+  /** Initial action on open: ai = generate directly, manual = go straight to the edit page */
+  mode: GlossOpenMode
+  /** Tab context needed for AI gloss; when omitted, manual entry only */
+  tab?: UnderstandTabContext
+  anchor?: { x: number; y: number }
+  /** Add or rewrite one gloss */
+  onSaveGloss: (gloss: Gloss) => void
+  onDeleteGloss: (id: string) => void
+  /** Set as primary gloss: under a global marker it is the "first gloss", under a local marker the "current gloss" */
+  onSetPrimary: (id: string) => void
+  onToggleGlobal: (next: boolean) => void
+  /** Delete this marker (glosses deleted along with it) */
+  onUnmark?: () => void
+  /** Follow up on one gloss (each tab opens its own follow-up window) */
+  onFollowUp: (gloss: Gloss, anchor?: { x: number; y: number }) => void
+  onClose: () => void
+}
+
+export function GlossPanel({
+  term,
+  glosses,
+  primaryGlossId,
+  global,
+  readOnly = false,
+  globalSupported = true,
+  mode,
+  tab,
+  anchor,
+  onSaveGloss,
+  onDeleteGloss,
+  onSetPrimary,
+  onToggleGlobal,
+  onUnmark,
+  onFollowUp,
+  onClose,
+}: Props) {
+  const primaryId = primaryGlossId ?? glosses[0]?.id
+  const shown = glosses.find((g) => g.id === primaryId) ?? glosses[0]
+  /** Detail page: with no gloss there is no level-1 view, go straight to level 2 */
+  const [level, setLevel] = useState<1 | 2 | 3>(() =>
+    readOnly ? 1 : mode === 'manual' ? 3 : mode === 'ai' ? 2 : glosses.length ? 1 : 2,
+  )
+  const [draft, setDraft] = useState('')
+  /** Manual gloss defaults to "word gloss" storage; the editor no longer lets the user pick, same as the document tip */
+  const kind: GlossKind = 'word'
+  const [editing, setEditing] = useState<Gloss | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const [unmarkPending, setUnmarkPending] = useState(false)
+  const rootRef = useRef<HTMLDivElement | null>(null)
+  const aliveRef = useRef(true)
+  const abortRef = useRef<AbortController | null>(null)
+  const unmarkTimer = useRef<number | null>(null)
+  const pos = place(anchor, level)
+
+  useEffect(() => {
+    aliveRef.current = true
+    return () => {
+      aliveRef.current = false
+      abortRef.current?.abort()
+      if (unmarkTimer.current !== null) window.clearTimeout(unmarkTimer.current)
+    }
+  }, [])
+
+  /** Persist the editor content: empty is not written; editing an existing one keeps its id and source */
+  const commitDraft = useCallback(() => {
+    const body = draft.trim()
+    if (!body) return
+    if (editing) onSaveGloss({ ...editing, body })
+    else onSaveGloss({ id: newGlossId(), body, kind, source: 'manual', createdAt: Date.now() })
+    setDraft('')
+    setEditing(null)
+  }, [draft, editing, kind, onSaveGloss])
+
+  const openEditor = (gloss: Gloss | null) => {
+    setEditing(gloss)
+    setDraft(gloss?.body ?? '')
+    setLevel(3)
+  }
+
+  /** Dismiss on blank area = auto-save (only the cancel button discards) */
+  const closeWithSave = useCallback(() => {
+    if (level === 3) commitDraft()
+    onClose()
+  }, [level, commitDraft, onClose])
+
+  useEffect(() => {
+    const onDown = (e: Event) => {
+      const root = rootRef.current
+      if (!root || root.contains(e.target as Node)) return
+      closeWithSave()
+    }
+    document.addEventListener('mousedown', onDown, true)
+    return () => document.removeEventListener('mousedown', onDown, true)
+  }, [closeWithSave])
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return
+      // Same as the document tip: Esc at level 3 returns to the list without saving; closing on blank area auto-saves
+      if (level === 3) {
+        setDraft('')
+        setEditing(null)
+        setLevel(2)
+      } else if (level === 2) {
+        setLevel(1)
+      } else {
+        onClose()
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [level, onClose])
+
+  const generate = () => {
+    if (busy || !tab || readOnly) return
+    setBusy(true)
+    setError('')
+    const ac = new AbortController()
+    abortRef.current = ac
+    const request: UnderstandRequest = { term, tab }
+    void generateUnderstandGloss({
+      request,
+      signal: ac.signal,
+      onWrite: () => {
+        // No landing point while generating: the body is written in one pass after resolve
+      },
+    })
+      .then(({ body, kind: aiKind }) => {
+        if (!aliveRef.current) return
+        onSaveGloss({ id: newGlossId(), body, kind: aiKind, source: 'ai', createdAt: Date.now() })
+        setLevel(2)
+      })
+      .catch((err: unknown) => {
+        if (!aliveRef.current || ac.signal.aborted) return
+        setError(err instanceof Error ? err.message : t('生成释义失败，请重试'))
+      })
+      .finally(() => {
+        if (!aliveRef.current) return
+        setBusy(false)
+        abortRef.current = null
+      })
+  }
+
+  // When entering from the selection menu as "AI gloss", start right away; no need to click again
+  const started = useRef(false)
+  useEffect(() => {
+    if (mode !== 'ai' || started.current || !tab || readOnly) return
+    started.current = true
+    generate()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mode, readOnly])
+
+  const saveManual = () => {
+    if (!draft.trim()) return
+    commitDraft()
+    setLevel(2)
+  }
+
+  const cancelEdit = () => {
+    setDraft('')
+    setEditing(null)
+    setLevel(2)
+  }
+
+  const askUnmark = () => {
+    if (!onUnmark) return
+    if (!glosses.length || unmarkPending) {
+      if (unmarkTimer.current !== null) window.clearTimeout(unmarkTimer.current)
+      setUnmarkPending(false)
+      onUnmark()
+      return
+    }
+    setUnmarkPending(true)
+    if (unmarkTimer.current !== null) window.clearTimeout(unmarkTimer.current)
+    unmarkTimer.current = window.setTimeout(() => setUnmarkPending(false), 3000)
+  }
+
+  const globalToggle =
+    !readOnly && globalSupported ? (
+      <label className="moji-tip-head-check" title={t('全局标记：全文同词都会显示第一释义')}>
+        <input type="checkbox" checked={global} onChange={(e) => onToggleGlobal(e.target.checked)} />
+      </label>
+    ) : null
+
+  const head = (back: boolean, meta: string) => (
+    <div className="moji-tip-head">
+      {back && (
+        <button
+          type="button"
+          className="moji-tip-back"
+          title={t('返回')}
+          aria-label={t('返回')}
+          onClick={() => setLevel(level === 3 ? 2 : 1)}
+        >
+          {icon(ICON.back)}
+        </button>
+      )}
+      <span className="moji-tip-term">{term}</span>
+      <span className="moji-tip-meta">{meta}</span>
+      {!back && globalToggle}
+    </div>
+  )
+
+  const metaOf = () => {
+    if (level === 1) {
+      const idx = shown ? glosses.findIndex((g) => g.id === shown.id) : -1
+      return [
+        idx >= 0 ? t('第 {0} / {1} 条', idx + 1, glosses.length) : t('{0} 条释义', glosses.length),
+        global ? t('全局') : '',
+      ]
+        .filter(Boolean)
+        .join(' · ')
+    }
+    if (level === 3) return editing ? t('编辑释义') : t('新增释义')
+    return [t('{0} 条释义', glosses.length), global ? t('全局') : ''].filter(Boolean).join(' · ')
+  }
+
+  const browse = () => (
+    <>
+      {head(false, metaOf())}
+      {shown && shown.body.trim() ? (
+        <div className="moji-tip-content" dangerouslySetInnerHTML={{ __html: renderNote(shown.body) }} />
+      ) : (
+        <div className="moji-tip-empty">{t('还没有释义')}</div>
+      )}
+      {readOnly ? (
+        <div className="moji-tip-foot">
+          <span className="moji-tip-note">{t('来自另一份文档的全局标记，只能查看')}</span>
+        </div>
+      ) : (
+        <div className="moji-tip-more-row">
+          <button type="button" className="moji-tip-more" onClick={() => setLevel(2)}>
+            {icon(ICON.gear)}
+            <span>{glosses.length ? t('管理释义') : t('添加释义')}</span>
+          </button>
+          {shown && (
+            <button
+              type="button"
+              className="moji-tip-more"
+              title={t('追问')}
+              onClick={() => onFollowUp(shown, anchor)}
+            >
+              {icon(ICON.ask)}
+              <span>{t('追问')}</span>
+            </button>
+          )}
+          {onUnmark && (
+            <button
+              type="button"
+              className={`moji-tip-more${unmarkPending ? ' is-danger' : ''}`}
+              onClick={askUnmark}
+            >
+              {icon(ICON.del)}
+              <span>{unmarkPending ? t('确认取消标记') : t('取消标记')}</span>
+            </button>
+          )}
+        </div>
+      )}
+    </>
+  )
+
+  const manage = () => (
+    <>
+      {head(true, metaOf())}
+      <div className="moji-tip-list">
+        {glosses.length ? (
+          glosses.map((gloss) => {
+            const isPrimary = gloss.id === shown?.id
+            return (
+              <div
+                key={gloss.id}
+                className={`moji-tip-row moji-tip-row-manage${isPrimary ? ' is-primary' : ''}`}
+                data-gloss={gloss.id}
+              >
+                <span
+                  className="moji-tip-text"
+                  title={gloss.body}
+                  data-gloss-pick={readOnly ? undefined : gloss.id}
+                  onClick={readOnly ? undefined : () => onSetPrimary(gloss.id)}
+                >
+                  {gloss.body}
+                </span>
+                {!readOnly && (
+                  <span className="moji-tip-btns">
+                    <button
+                      type="button"
+                      title={isPrimary ? t(global ? '已是第一释义' : '已是当前释义') : t(global ? '设为第一释义' : '设为当前释义')}
+                      aria-label={t(global ? '设为第一释义' : '设为当前释义')}
+                      className={isPrimary ? 'is-on' : undefined}
+                      disabled={isPrimary}
+                      onClick={() => onSetPrimary(gloss.id)}
+                    >
+                      {icon(ICON.star)}
+                    </button>
+                    <button
+                      type="button"
+                      title={t('编辑')}
+                      aria-label={t('编辑')}
+                      onClick={() => openEditor(gloss)}
+                    >
+                      {icon(ICON.edit)}
+                    </button>
+                    <button
+                      type="button"
+                      title={t('删除')}
+                      aria-label={t('删除')}
+                      onClick={() => onDeleteGloss(gloss.id)}
+                    >
+                      {icon(ICON.del)}
+                    </button>
+                  </span>
+                )}
+              </div>
+            )
+          })
+        ) : (
+          <div className="moji-tip-empty">{t('还没有释义。可以点「手动释义」，或让 AI 生成。')}</div>
+        )}
+      </div>
+      {!readOnly && (
+        <div className="moji-tip-actions">
+          <button type="button" className="moji-tip-action" disabled={busy || !tab} onClick={generate}>
+            {icon(ICON.plus, 12)}
+            <span>{busy ? t('生成中…') : t('AI 释义')}</span>
+          </button>
+          <button type="button" className="moji-tip-action" onClick={() => openEditor(null)}>
+            {icon(ICON.plus, 12)}
+            <span>{t('手动释义')}</span>
+          </button>
+        </div>
+      )}
+      {error && <div className="moji-tip-empty">{error}</div>}
+      {!readOnly && !global && onUnmark && (
+        <div className="moji-tip-foot">
+          <button
+            type="button"
+            className={`moji-tip-unmark${unmarkPending ? ' is-danger' : ''}`}
+            onClick={askUnmark}
+          >
+            {unmarkPending ? t('确认取消标记') : t('取消标记')}
+          </button>
+        </div>
+      )}
+    </>
+  )
+
+  const editor = () => (
+    <>
+      {head(true, metaOf())}
+      <div className="moji-tip-editor">
+        <textarea
+          className="moji-tip-draft"
+          rows={6}
+          autoFocus
+          value={draft}
+          disabled={busy}
+          placeholder={t('写一条释义，可多行')}
+          aria-label={t('释义')}
+          onChange={(e) => setDraft(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
+              e.preventDefault()
+              saveManual()
+            }
+          }}
+        />
+        <div className="moji-tip-edit-actions">
+          <button type="button" className="moji-tip-edit-btn" onClick={cancelEdit}>
+            {t('取消')}
+          </button>
+          <button
+            type="button"
+            className="moji-tip-edit-btn is-primary"
+            disabled={!draft.trim()}
+            onClick={saveManual}
+          >
+            {t('保存')}
+          </button>
+        </div>
+      </div>
+    </>
+  )
+
+  return (
+    <div
+      ref={rootRef}
+      className="moji-anno-pop moji-anno-pop-interactive moji-tip-panel"
+      data-level={level}
+      data-kind="note"
+      style={{ left: pos.left, top: pos.top, width: PANEL_W, maxWidth: 'calc(100vw - 16px)', maxHeight: pos.maxHeight }}
+      role="dialog"
+      aria-label={t(global ? '全局释义 · {0}' : '释义 · {0}', term)}
+      onMouseDown={(e) => e.stopPropagation()}
+      onClick={(e) => e.stopPropagation()}
+    >
+      <div className="moji-anno-body moji-anno-body-tip">
+        <div className="moji-tip">{level === 1 ? browse() : level === 2 ? manage() : editor()}</div>
+      </div>
+    </div>
+  )
+}

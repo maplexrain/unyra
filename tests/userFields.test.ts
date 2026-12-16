@@ -1,11 +1,14 @@
 /**
- * 画像字段的单元用例（user/fields）。
+ * Unit cases for profile fields (user/fields).
  *
- * 这一段守的是「导师代写画像」那条路上的三处边界——它们在界面上都不报错，
- * 只会在几轮之后以别的样子出现：
- * 1. 头像必须留在本地：它是几百 KB 的 data URL，漏进一次回执就是几十万字符的上下文；
- * 2. 归一要严：年龄越界、性别认不出、超长文本，都要**说清楚**而不是悄悄丢掉或悄悄截断；
- * 3. 表单答案 → 画像的那一步映射：留空不是错误、一个字段不合法不能带塌整张表单。
+ * This section guards three boundaries on the "tutor fills in the profile" path —
+ * none of them error in the UI; they only surface later, in another shape:
+ * 1. The avatar must stay local: it is a several-hundred-KB data URL, and leaking it
+ *    into one reply means hundreds of thousands of characters of context;
+ * 2. Normalization must be strict: out-of-range age, unrecognized gender, or overlong
+ *    text must be reported clearly rather than silently dropped or truncated;
+ * 3. The form-answers → profile mapping: leaving a field blank is not an error, and one
+ *    invalid field must not collapse the whole form.
  */
 import { describe, expect, it } from 'vitest'
 

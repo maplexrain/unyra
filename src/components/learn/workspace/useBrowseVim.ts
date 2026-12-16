@@ -22,7 +22,7 @@ export interface UseBrowseVimParams {
   prevTab?: () => void
 }
 
-/** 判定事件目标是否为可输入编辑元素或浮层对话框 */
+/** Whether the event target is an editable input element or a popup dialog */
 function isEditableTarget(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false
   if (target.isContentEditable) return true
@@ -34,7 +34,7 @@ function isEditableTarget(target: EventTarget | null): boolean {
   return false
 }
 
-/** 寻找正文根节点下首个可见的有效文本节点 */
+/** Find the first visible valid text node under the body root */
 function findVisibleTextNode(root: HTMLElement, scrollBox?: HTMLElement | null): Text | null {
   const topThreshold = scrollBox ? scrollBox.getBoundingClientRect().top : 0
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
@@ -61,7 +61,7 @@ function findVisibleTextNode(root: HTMLElement, scrollBox?: HTMLElement | null):
   const first = walker.nextNode() as Text | null
   if (first) return first
 
-  // 回退：不考虑视口阈值，取文档内第一个文本节点
+  // Fallback: ignoring the viewport threshold, take the first text node in the document
   const fallbackWalker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
     acceptNode(node) {
       if (!node.textContent || node.textContent.trim().length === 0) return NodeFilter.FILTER_SKIP
@@ -71,7 +71,7 @@ function findVisibleTextNode(root: HTMLElement, scrollBox?: HTMLElement | null):
   return fallbackWalker.nextNode() as Text | null
 }
 
-/** 确保当前 Selection 位于当前活动正文节点内 */
+/** Ensure the current Selection sits inside the active body node */
 function ensureSelectionInDoc(
   body: HTMLElement,
   scrollBox?: HTMLElement | null,
@@ -82,14 +82,14 @@ function ensureSelectionInDoc(
   if (sel.rangeCount > 0 && sel.anchorNode && body.contains(sel.anchorNode)) {
     return sel
   }
-  // 优先恢复之前在正文里保存的光标选区（避免输入命令或失焦后光标被重置到文档顶部）
+  // Prefer restoring the saved cursor/selection from the body (avoids the cursor resetting to the top after typing a command or losing focus)
   if (savedRange && body.contains(savedRange.startContainer)) {
     try {
       sel.removeAllRanges()
       sel.addRange(savedRange)
       return sel
     } catch {
-      // 节点可能被重新渲染，回退到按视口查找
+      // The node may have been re-rendered; fall back to looking up by viewport
     }
   }
   const textNode = findVisibleTextNode(body, scrollBox)
@@ -103,7 +103,7 @@ function ensureSelectionInDoc(
   return sel
 }
 
-/** 将选区所在元素滚动到当前可视区域 */
+/** Scroll the element holding the selection into the visible area */
 function scrollSelectionIntoView(sel: Selection): void {
   const target = sel.focusNode instanceof HTMLElement ? sel.focusNode : sel.focusNode?.parentElement
   if (target && typeof target.scrollIntoView === 'function') {
@@ -111,7 +111,7 @@ function scrollSelectionIntoView(sel: Selection): void {
   }
 }
 
-/** 检查光标所在位置是否有注解文字，有则弹出 Tip 浮层，无则收起 */
+/** Check whether the caret sits on annotated text: show the tip popup if so, hide it otherwise */
 function checkAnnotationAtCursor(sel: Selection | null): void {
   if (!sel || sel.rangeCount === 0) {
     hideAnnotationPopup()
@@ -131,7 +131,7 @@ function checkAnnotationAtCursor(sel: Selection | null): void {
   }
 }
 
-/** 执行光标移动（普通模式 move，可视模式 extend）并驱动平滑光标与拖尾 */
+/** Move the caret (move in normal mode, extend in visual mode) and drive the smooth cursor and trail */
 function moveCaret(
   sel: Selection,
   direction: 'forward' | 'backward',
@@ -146,7 +146,7 @@ function moveCaret(
       (sel as any).modify(alter, direction, granularity)
     }
   } catch {
-    // 忽略浏览器不支持或不可移动异常
+    // Ignore exceptions for unsupported or unmovable caret movement
   }
   if (sel.rangeCount > 0 && lastValidRangeRef) {
     lastValidRangeRef.current = sel.getRangeAt(0).cloneRange()
@@ -156,7 +156,7 @@ function moveCaret(
   checkAnnotationAtCursor(sel)
 }
 
-/** 应用浏览模式下 Vim 搜索跳转结果 */
+/** Apply a Vim search jump result in browse mode */
 function applySearchResult(
   res: SearchResult,
   smoothCursor: BrowseSmoothCursor,
@@ -165,8 +165,8 @@ function applySearchResult(
   silent = false,
 ): void {
   if (res.total > 0 && res.range) {
-    // 仅在非静默态（按 Enter 确认搜索或 n/N 切换）时才更新全局窗口选区与平滑光标，
-    // 增量打字期间（silent=true）绝不挪动 window.getSelection()，避免剥夺输入框焦点
+    // Update the global window selection and smooth cursor only in non-silent state (Enter to
+    // confirm search or n/N navigation); during incremental typing (silent=true) never move window.getSelection(), to avoid stealing input focus
     if (!silent) {
       const sel = window.getSelection()
       if (sel) {
@@ -191,7 +191,8 @@ function applySearchResult(
 }
 
 /**
- * 允许页面处于浏览模式（只读阅读态）下使用 Vim 进行光标漫游、选区扩选与复制等只读操作。
+ * Allow Vim read-only operations in browse mode (read-only reading state): caret roaming, selection
+ * extension, copying, etc.
  */
 export function useBrowseVim({ getLatest: rawGetLatest, onToast: rawOnToast, nextTab: rawNextTab, prevTab: rawPrevTab }: UseBrowseVimParams): void {
   const paramsRef = useRef({ getLatest: rawGetLatest, onToast: rawOnToast, nextTab: rawNextTab, prevTab: rawPrevTab })
@@ -213,7 +214,7 @@ export function useBrowseVim({ getLatest: rawGetLatest, onToast: rawOnToast, nex
     }
     const smoothCursor = smoothCursorRef.current
 
-    // 监听输入法合成状态：在合成期间绝不拦截按键
+    // Track IME composition state: never intercept keys during composition
     const onCompStart = () => {
       isComposingRef.current = true
     }
@@ -222,8 +223,8 @@ export function useBrowseVim({ getLatest: rawGetLatest, onToast: rawOnToast, nex
     }
 
     const onScroll = () => {
-      hideAnnotationPopup()
-      // 处于终端控制台或智能体团队页面时，彻底销毁虚拟光标并直接退出
+      // Body scroll does not dismiss the gloss tip: the popup repositions with the marker on its own (see lib/annotation/popup.ts)
+      // On the terminal console or agent-team page, destroy the virtual cursor completely and exit
       if (
         document.activeElement?.closest?.('[data-terminal-pane]') ||
         document.querySelector('[data-agent-team-page]')
@@ -249,7 +250,7 @@ export function useBrowseVim({ getLatest: rawGetLatest, onToast: rawOnToast, nex
     })
 
     const onSelectionChange = () => {
-      // 处于终端控制台或智能体团队页面时，彻底销毁虚拟光标并直接退出
+      // On the terminal console or agent-team page, destroy the virtual cursor completely and exit
       if (
         document.activeElement?.closest?.('[data-terminal-pane]') ||
         document.querySelector('[data-agent-team-page]')
@@ -264,7 +265,7 @@ export function useBrowseVim({ getLatest: rawGetLatest, onToast: rawOnToast, nex
         smoothCursor.destroy()
         return
       }
-      // 浏览模式 Vim 光标功能只对允许切换为编辑模式的页签开放，其余页签或处于编辑模式时销毁并忽略
+      // Browse-mode Vim caret works only on tabs allowed to switch to edit mode; other tabs, or an edit-mode tab, destroy and ignore it
       if (!activeTab || !canTabSwitchToEdit(activeTab) || viewOf(activeTab, false) === 'source') {
         smoothCursor.destroy()
         return
@@ -281,7 +282,7 @@ export function useBrowseVim({ getLatest: rawGetLatest, onToast: rawOnToast, nex
         smoothCursor.update(sel, isVisualModeRef.current)
         checkAnnotationAtCursor(sel)
       } else {
-        // 如果焦点处于命令栏或弹窗输入区，不清除平滑光标与记录的选区位置，避免重置到文档顶部
+        // If focus is in the command bar or a popup input, do not clear the smooth cursor or recorded selection, avoiding a reset to the document top
         if (document.querySelector('[data-command-bar]') || isEditableTarget(document.activeElement)) {
           return
         }
@@ -296,13 +297,13 @@ export function useBrowseVim({ getLatest: rawGetLatest, onToast: rawOnToast, nex
     document.addEventListener('selectionchange', onSelectionChange)
 
     const onKeyDown = (e: KeyboardEvent) => {
-      // 处于终端控制台时不干涉终端键盘事件
+      // Do not interfere with terminal key events on the terminal console
       if (document.activeElement?.closest?.('[data-terminal-pane]')) {
         smoothCursor.destroy()
         return
       }
 
-      // 判定是否处于智能体团队页面：禁止智能体团队页面中使用 Vim 浏览模式，但保留 `:` 快捷唤出命令输入框
+      // Detect the agent-team page: Vim browse mode is disabled there, but the `:` shortcut to open the command input stays
       const s = getLatest()
       const group = focusedGroup(s.docArea)
       const activeTab = group?.tabs.find((t) => t.id === group.active)
@@ -330,7 +331,7 @@ export function useBrowseVim({ getLatest: rawGetLatest, onToast: rawOnToast, nex
         return
       }
 
-      // 1. 系统输入法组词保护：在输入法组词或未确认有效字符输入期间，绝不拦截键盘输入
+      // 1. System IME composition guard: never intercept keyboard input while the IME is composing or characters are unconfirmed
       if (
         isComposingRef.current ||
         e.isComposing ||
@@ -342,10 +343,10 @@ export function useBrowseVim({ getLatest: rawGetLatest, onToast: rawOnToast, nex
         return
       }
 
-      // 未开启 Vim、处于文本输入区域或计算器打开时忽略
+      // Ignore when Vim is off, focus is in a text input, or the calculator is open
       if (!isVimEnabled() || isEditableTarget(e.target) || getCalculatorState().isOpen) return
 
-      // 浏览模式 Vim 仅对允许切换为编辑模式的页签开放，其余页签不接管按键；处于编辑态时由 CodeMirror Vim 自身接管
+      // Browse-mode Vim takes over only on tabs allowed to switch to edit mode; other tabs keep their keys; in edit mode CodeMirror Vim itself takes over
       if (!activeTab || !canTabSwitchToEdit(activeTab) || viewOf(activeTab, false) === 'source') {
         smoothCursor.destroy()
         return
@@ -363,7 +364,7 @@ export function useBrowseVim({ getLatest: rawGetLatest, onToast: rawOnToast, nex
         pendingPrefix.current = null
       }
 
-      // 2. 退出可视模式或清除前缀 (Escape)
+      // 2. Exit visual mode or clear the prefix (Escape)
       if (key === 'Escape') {
         if (isVisualModeRef.current) {
           e.preventDefault()
@@ -389,7 +390,7 @@ export function useBrowseVim({ getLatest: rawGetLatest, onToast: rawOnToast, nex
         }
       }
 
-      // 3. 冒号唤起全局命令栏（支持 :edit, :q, :tabo, :open 等）
+      // 3. Colon opens the global command bar (supports :edit, :q, :tabo, :open, etc.)
       if (!isCtrl && (key === ':' || (e.shiftKey && key === ';'))) {
         e.preventDefault()
         e.stopPropagation()
@@ -398,7 +399,7 @@ export function useBrowseVim({ getLatest: rawGetLatest, onToast: rawOnToast, nex
         return
       }
 
-      // 4. 多键组合序列判断 (如 gg, gt, gT, zz, zt, zb, yy)
+      // 4. Multi-key sequence detection (e.g. gg, gt, gT, zz, zt, zb, yy)
       if (pendingPrefix.current) {
         const pKey = pendingPrefix.current.key
         pendingPrefix.current = null
@@ -455,7 +456,7 @@ export function useBrowseVim({ getLatest: rawGetLatest, onToast: rawOnToast, nex
         }
 
         if (pKey === 'y' && key === 'y') {
-          // yy 复制当前行并写入系统剪贴板
+          // yy copies the current line to the system clipboard
           e.preventDefault()
           e.stopPropagation()
           const body = visibleDocBody()
@@ -472,7 +473,7 @@ export function useBrowseVim({ getLatest: rawGetLatest, onToast: rawOnToast, nex
               lineText = sel.toString()
             }
           } catch {
-            // 忽略异常
+            // Ignore exceptions
           }
           if (!lineText) {
             const parentBlock = sel.focusNode?.parentElement?.closest('p, h1, h2, h3, h4, h5, h6, li, tr, div, pre')
@@ -494,13 +495,13 @@ export function useBrowseVim({ getLatest: rawGetLatest, onToast: rawOnToast, nex
         }
       }
 
-      // 5. 单键序列前缀触发 (g, z, y)
+      // 5. Single-key sequence prefix trigger (g, z, y)
       if (!isCtrl && (key === 'g' || key === 'z' || (key === 'y' && window.getSelection()?.isCollapsed))) {
         pendingPrefix.current = { key, time: now }
         return
       }
 
-      // 6. 模式切换：v 字符可视模式，V 行可视模式
+      // 6. Mode toggle: v character visual mode, V line visual mode
       if (!isCtrl && key === 'v') {
         e.preventDefault()
         e.stopPropagation()
@@ -535,7 +536,7 @@ export function useBrowseVim({ getLatest: rawGetLatest, onToast: rawOnToast, nex
                 (sel as any).modify('extend', 'forward', 'lineboundary');
               }
             } catch {
-              // 忽略
+              // Ignore
             }
             onToast?.('-- 可视行模式 (VISUAL LINE) --')
             smoothCursor.update(sel, true)
@@ -544,7 +545,7 @@ export function useBrowseVim({ getLatest: rawGetLatest, onToast: rawOnToast, nex
         return
       }
 
-      // 7. 文本复制 (y)：可视模式或存在选中内容时直接写入系统剪贴板
+      // 7. Copy text (y): write to the system clipboard directly in visual mode or when text is selected
       if (!isCtrl && key === 'y') {
         const sel = window.getSelection()
         const selText = sel?.toString()
@@ -563,7 +564,7 @@ export function useBrowseVim({ getLatest: rawGetLatest, onToast: rawOnToast, nex
         }
       }
 
-      // 8. Caret 光标移动 (h/j/k/l, w/b/e, 0/$, 方向键)
+      // 8. Caret movement (h/j/k/l, w/b/e, 0/$, arrow keys)
       const body = visibleDocBody()
       const box = docScrollElement()
       const isVisual = isVisualModeRef.current
@@ -673,7 +674,7 @@ export function useBrowseVim({ getLatest: rawGetLatest, onToast: rawOnToast, nex
         return
       }
 
-      // 9. 翻页与大跨度跳动 (Ctrl+d, Ctrl+u, d, u, Ctrl+f, Ctrl+b) — 光标跟随翻页移动
+      // 9. Page and large jumps (Ctrl+d, Ctrl+u, d, u, Ctrl+f, Ctrl+b) — caret follows the paging movement
       if ((isCtrl && key === 'd') || (!isCtrl && key === 'd')) {
         e.preventDefault()
         e.stopPropagation()
@@ -784,7 +785,7 @@ export function useBrowseVim({ getLatest: rawGetLatest, onToast: rawOnToast, nex
         return
       }
 
-      // 10. 搜索 (/ 与 ?)
+      // 10. Search (/ and ?)
       if (!isCtrl && (key === '/' || key === '?')) {
         e.preventDefault()
         e.stopPropagation()
@@ -793,7 +794,7 @@ export function useBrowseVim({ getLatest: rawGetLatest, onToast: rawOnToast, nex
         return
       }
 
-      // 10.5 查找下一个 (n) 与上一个 (N)
+      // 10.5 Next match (n) and previous match (N)
       if (!isCtrl && key === 'n') {
         if (browseVimSearch.hasActiveSearch()) {
           e.preventDefault()
@@ -814,7 +815,7 @@ export function useBrowseVim({ getLatest: rawGetLatest, onToast: rawOnToast, nex
         }
       }
 
-      // 11. 只读模式防呆与编辑提示（i, a, o, c, s, r, x, p）
+      // 11. Read-only guard and edit prompt (i, a, o, c, s, r, x, p)
       const editKeys = ['i', 'a', 'o', 'c', 's', 'r', 'x', 'p']
       if (!isCtrl && editKeys.includes(key)) {
         e.preventDefault()

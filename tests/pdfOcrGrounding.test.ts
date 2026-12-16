@@ -1,13 +1,15 @@
 /**
- * DeepSeek OCR 版面识别的 grounding 解析（pdfTextLayer 的 parseGroundingLines）。
+ * Grounding parsing for DeepSeek OCR layout recognition (pdfTextLayer's parseGroundingLines).
  *
- * **真实输出格式**（2026-11-14 用户实测返回为准；官方文档示例里的 ref 内容有歧义）：
+ * **Real output format** (per the 2026-11-14 user-tested return; the ref content in the
+ * official doc example is ambiguous):
  *
- *   `<|ref|>类别<|/ref|><|box|>[[x1,y1,x2,y2]]<|/box|>＞ 该区域的文字`
+ *   `<|ref|>category<|/ref|><|box|>[[x1,y1,x2,y2]]<|/box|>＞ text in that region`
  *
- * ref 对里是**类别名**（header/title/text/image/footer/page_number…），
- * **正文在 box 对之后**、每块以 ＞ 开头；坐标 0–1000 归一化、左上原点。
- * 第三版之前的两轮返工（det 格式 / ref-即-内容）都输在「拿记忆猜格式」上。
+ * The ref pair carries the **category name** (header/title/text/image/footer/page_number…),
+ * the **body text follows the box pair**, each block starting with ＞; coordinates are
+ * normalized 0–1000 with top-left origin. The two rounds of rework before v3 (det format /
+ * ref-as-content) both failed on "guessing the format from memory".
  */
 
 import { describe, expect, it } from 'vitest'
@@ -23,7 +25,7 @@ describe('DeepSeek OCR grounding 解析（实测 ref=类别 + box 后正文）',
   it('实测样例：类别进不了文字、正文从 box 之后取、image 跳过', () => {
     const lines = parseGroundingLines(LINE)
     expect(lines).not.toBeNull()
-    // header + title + text = 3 行；image（纯图形）不挂
+    // header + title + text = 3 lines; image (pure graphics) is not attached
     expect(lines!.length).toBe(3)
     expect(lines![0].text).toBe('希赛')
     expect(lines![0].bbox.x).toBeCloseTo(0.115)
@@ -75,7 +77,7 @@ describe('DeepSeek OCR grounding 解析（实测 ref=类别 + box 后正文）',
   it('正文行内的半角 > 不误伤（只剥行首前缀）', () => {
     const lines = parseGroundingLines('<|ref|>text<|/ref|><|box|>[[10,10,900,60]]<|/box|>＞ 比较 a > b 的大小')
     expect(lines).not.toBeNull()
-    // cleanOcrText 会剥 CJK 与字母间的假空格（既定规则），但行中间的 > 原样保留
+    // cleanOcrText strips fake spaces between CJK and letters (an established rule), but the > in the middle of a line is kept as-is
     expect(lines![0].text).toBe('比较a > b的大小')
   })
 

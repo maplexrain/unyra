@@ -27,39 +27,37 @@ describe('SelectionMenuPopup mark action & annotation persistence', () => {
     hasMark: false,
   }
 
-  it('renders mark action button with hotkey 3', () => {
-    const runAction = vi.fn()
+  const render = (menu: SelectionMenu, runAction: (k: 'understand' | 'note' | 'mark') => void) => {
     const menuRef = createRef<HTMLDivElement>()
-    const noteRef = createRef<HTMLTextAreaElement>()
     const container = document.createElement('div')
     document.body.appendChild(container)
     const root = createRoot(container)
-
     act(() => {
       root.render(
         React.createElement(SelectionMenuPopup, {
-          menu: dummyMenu,
-          pending: false,
+          menu,
           menuRef,
-          noteRef,
-          noting: false,
-          note: '',
-          setNote: () => {},
-          setNoting: () => {},
-          onSaveNote: () => true,
           menuClosing: false,
           runAction,
           onClose: () => {},
-        })
+        }),
       )
     })
+    return { container, root }
+  }
 
-    const markBtn = container.querySelector('button[data-hotkey="3"]') as HTMLButtonElement | null
+  it('renders only the mark action with hotkey 1', () => {
+    const runAction = vi.fn()
+    const { container, root } = render(dummyMenu, runAction)
+
+    const buttons = Array.from(container.querySelectorAll('button[data-hotkey]'))
+    expect(buttons.length).toBe(1)
+    const markBtn = container.querySelector('button[data-hotkey="1"]') as HTMLButtonElement | null
     expect(markBtn).not.toBeNull()
     expect(markBtn!.textContent).toContain('标记')
-    // 数字键不再画在按钮里，只留在 title 中（与 PDF 菜单同一长相）
-    expect(markBtn!.textContent).not.toContain('3')
-    expect(markBtn!.title).toContain('3')
+    // The number key is no longer drawn inside the button, kept only in the title (same appearance as the PDF menu)
+    expect(markBtn!.textContent).not.toContain('1')
+    expect(markBtn!.title).toContain('1')
 
     act(() => {
       markBtn!.click()
@@ -74,32 +72,9 @@ describe('SelectionMenuPopup mark action & annotation persistence', () => {
 
   it('renders "取消标记" when hasMark is true', () => {
     const runAction = vi.fn()
-    const menuRef = createRef<HTMLDivElement>()
-    const noteRef = createRef<HTMLTextAreaElement>()
-    const container = document.createElement('div')
-    document.body.appendChild(container)
-    const root = createRoot(container)
+    const { container, root } = render({ ...dummyMenu, hasMark: true }, runAction)
 
-    act(() => {
-      root.render(
-        React.createElement(SelectionMenuPopup, {
-          menu: { ...dummyMenu, hasMark: true },
-          pending: false,
-          menuRef,
-          noteRef,
-          noting: false,
-          note: '',
-          setNote: () => {},
-          setNoting: () => {},
-          onSaveNote: () => true,
-          menuClosing: false,
-          runAction,
-          onClose: () => {},
-        })
-      )
-    })
-
-    const unmarkBtn = container.querySelector('button[data-hotkey="3"]') as HTMLButtonElement | null
+    const unmarkBtn = container.querySelector('button[data-hotkey="1"]') as HTMLButtonElement | null
     expect(unmarkBtn).not.toBeNull()
     expect(unmarkBtn!.textContent).toContain('取消标记')
 
@@ -114,58 +89,28 @@ describe('SelectionMenuPopup mark action & annotation persistence', () => {
     container.remove()
   })
 
-  it('renders inline note editor when noting, saves without opening a dialog', () => {
-    const onSaveNote = vi.fn(() => true)
-    const menuRef = createRef<HTMLDivElement>()
-    const noteRef = createRef<HTMLTextAreaElement>()
-    const container = document.createElement('div')
-    document.body.appendChild(container)
-    const root = createRoot(container)
-
-    act(() => {
-      root.render(
-        React.createElement(SelectionMenuPopup, {
-          menu: dummyMenu,
-          pending: false,
-          menuRef,
-          noteRef,
-          noting: true,
-          note: '测试注解',
-          setNote: () => {},
-          setNoting: () => {},
-          onSaveNote,
-          menuClosing: false,
-          runAction: () => {},
-          onClose: () => {},
-        })
-      )
-    })
-
-    const save = Array.from(container.querySelectorAll('button')).find((b) => b.textContent === '保存')!
-    expect(save).toBeDefined()
-    expect(container.querySelector('textarea')).not.toBeNull()
-    act(() => {
-      save.click()
-    })
-    expect(onSaveNote).toHaveBeenCalledWith('测试注解')
-
+  it('no longer renders 了解 / 注解 entries', () => {
+    const { container, root } = render(dummyMenu, () => {})
+    const texts = Array.from(container.querySelectorAll('button')).map((b) => b.textContent ?? '')
+    expect(texts.some((s) => s.includes('了解'))).toBe(false)
+    expect(texts.some((s) => s.includes('注解'))).toBe(false)
     act(() => {
       root.unmount()
     })
     container.remove()
   })
 
-  it('allows adding empty body annotation for mark note and removing it without stacking', () => {
+  it('allows adding an empty mark and removing it without stacking', () => {
     const initialStore = makeV4Store([docNode('n1', '测试节点', 'g1', '高亮测试文本')], [])
 
-    // 1. 添加标记
+    // 1. Add the mark
     const updated = addAnnotation(initialStore, 'n1', {
       term: '高亮测试文本',
       body: '',
       kind: 'note',
       anchor: { type: 'doc', start: 0, end: 6, quote: '高亮测试文本' },
     })
-    let node = updated.nodes.n1
+    const node = updated.nodes.n1
     expect(node).toBeDefined()
     const annotations = annotationsOfNode(updated, 'n1')
     expect(annotations.length).toBe(1)
@@ -174,12 +119,9 @@ describe('SelectionMenuPopup mark action & annotation persistence', () => {
     expect(annotations[0].kind).toBe('note')
     expect(annotations[0].id).toBeTruthy()
 
-    // 2. 取消标记：按 id 精确删除，不再按词条猜
+    // 2. Remove the mark: delete precisely by id, no longer guessing by term
     const cancelled = removeAnnotation(updated, 'n1', annotations[0].id!)
-    node = cancelled.nodes.n1
+    expect(cancelled.nodes.n1).toBeDefined()
     expect(annotationsOfNode(cancelled, 'n1').length).toBe(0)
   })
 })
-
-
-

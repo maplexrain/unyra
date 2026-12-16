@@ -1,10 +1,10 @@
 /**
- * 「最近打开」（左侧栏那个区）的取数与排序。
+ * Fetching and sorting for "recently opened" (the section in the left sidebar).
  *
- * 三件事值得钉住：
- * 1. 节点与本地文件**混排**——这个区存在的意义就是不分类型（见 learn/recents）；
- * 2. 没打开过的节点不进列表：只有导师建出来、用户从没点开过的那些不算「最近打开」；
- * 3. 「在什么里面」那一栏要能把同名条目分辨开，完整路径留给悬停。
+ * Three things are worth pinning down:
+ * 1. Nodes and local files are **mixed together** — this section exists precisely to ignore type (see learn/recents);
+ * 2. Never-opened nodes do not enter the list: nodes the tutor created but the user never clicked are not "recently opened";
+ * 3. The "inside what" column must disambiguate same-named entries; the full path is reserved for hover.
  */
 import { describe, expect, it } from 'vitest'
 
@@ -51,7 +51,7 @@ describe('最近打开', () => {
   it('最多留 RECENT_LIMIT 条', () => {
     const manyNodes = Array.from({ length: RECENT_LIMIT + 4 }, (_, i) => node('n' + i, '节点 ' + i, at(i)))
     expect(recentOpens(store({ nodes: nodes(...manyNodes) }))).toHaveLength(RECENT_LIMIT)
-    // 留的是最近的那几条（时间最大的那批）
+    // The kept entries are the most recent (the batch with the largest timestamps)
     expect(recentOpens(store({ nodes: nodes(...manyNodes) }))[0].title).toBe('节点 ' + (RECENT_LIMIT + 3))
   })
 
@@ -66,10 +66,10 @@ describe('最近打开', () => {
     const byTitle = new Map(list.map((x) => [x.title, x]))
     expect(byTitle.get('导数')?.hint).toBe('微积分')
     expect(byTitle.get('导数')?.tip).toBe('微积分 / 导数')
-    // 根节点没有上级：那一栏空着，悬停就只有它自己
+    // The root node has no parent: that column is empty, hover shows only itself
     expect(byTitle.get('微积分')?.hint).toBe('')
     expect(byTitle.get('微积分')?.tip).toBe('微积分')
-    // 本地文件：显示所在目录名，完整路径放 title
+    // Local files: show the containing directory name; the full path goes in the tip
     expect(byTitle.get('导数.md')?.hint).toBe('notes')
     expect(byTitle.get('导数.md')?.tip).toBe('C:\\Users\\me\\notes\\导数.md')
   })

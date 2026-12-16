@@ -6,7 +6,7 @@ import { deriveCanvas } from '../src/components/learn/structure/structureView'
 import type { LearnStore } from '../src/learn/types'
 import { docNode, noteNode } from './v4/storeFixture'
 
-/* ---------- 夹具 ---------- */
+/* ---------- Fixture ---------- */
 
 function fixture(): LearnStore {
   const base = emptyLearnStore()
@@ -47,7 +47,7 @@ describe('实体先行（全图化定稿）：卡片的存在性一律由 store 
   it('实体长出来卡就在、连线跟着事实走；不需要任何「意图卡」与对账', () => {
     const store = fixture()
     const view = deriveCanvas(store, 'g1', undefined)
-    // 树边 r→a 表达为根文档直接挂子文档；挂件挂在归属文档下游
+    // Tree edge r→a expresses the root doc hanging a child doc directly; attachments hang downstream of their owning doc
     const keys = view.edges.map((e) => `${e.from}>${e.to}`)
     expect(keys).toContain('r>a')
     expect(keys).toContain('r>note-uuid-1')
@@ -73,7 +73,7 @@ describe('实体先行（全图化定稿）：卡片的存在性一律由 store 
       r: { x: 1, y: 2 },
       a: { x: 5, y: 6 },
     })
-    // 折算后的坐标接得上派生：同一份 store，卡片一个不落
+    // Converted coordinates fit the derivation: from the same store, no card is dropped
     const view = deriveCanvas(fixture(), 'g1', map)
     expect(view.cards.map((c) => c.uuid)).toEqual(expect.arrayContaining(['r', 'a', 'note-uuid-1']))
   })

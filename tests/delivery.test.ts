@@ -1,8 +1,8 @@
 /**
- * 交付记录的归一化与合并（agent/delivery）。
+ * Delivery record normalization and merging (agent/delivery).
  *
- * 这份数据要跨会话落盘、还要直接驱动界面渲染，所以两件事必须钉住：
- * 形状不对时回 undefined（而不是塞半个对象给组件）、同一轮多次登记要合并去重。
+ * This data persists across sessions and directly drives UI rendering, so two things must be pinned down:
+ * fall back to undefined on a bad shape (rather than stuffing a half object into components), and merge/dedupe multiple registrations in the same round.
  */
 import { describe, expect, it } from 'vitest'
 import {

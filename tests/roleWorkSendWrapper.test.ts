@@ -4,11 +4,13 @@ import type { SandboxOptions } from '../src/agent/sandbox/types'
 import type { WorkSendInput } from '../src/agent/roleWork/types'
 
 /**
- * role 的 work.send 外壳回归。
+ * Regression for the role's work.send wrapper.
  *
- * 真实执行路径是：role 模型 -> sandbox api.work.send（这里做参数清洗）-> 宿主 WorkManager。
- * 之前的测试直接调 WorkManager，漏掉了外壳只收 text/messageId 的旧校验，导致
- * role 声明 workflow 时在进入 manager 之前就被拒，task 自然没建。
+ * The real execution path is: role model -> sandbox api.work.send (parameter cleaning
+ * here) -> host WorkManager. Earlier tests called WorkManager directly, missing the
+ * wrapper's old validation that accepts only text/messageId; as a result, when a role
+ * declared a workflow it was rejected before reaching the manager, so the task was never
+ * created.
  */
 describe('role 的 work.send 外壳', () => {
   it('只声明 workflow 也能通过，并把 id / params 原样交给 WorkManager', async () => {
@@ -51,7 +53,7 @@ describe('role 的 work.send 外壳', () => {
     })) as { ok: boolean; error?: string }
 
     expect(res.ok).toBe(false)
-    // 空派活统一回 WORK_SEND_EMPTY；文案指向新协议（原话透传走 refMessageIds，旧 messageId 别名已退役）
+    // An empty assignment uniformly returns WORK_SEND_EMPTY; the copy points to the new protocol (verbatim passes via refMessageIds, the old messageId alias is retired)
     expect(res.error).toContain('refMessageIds')
     expect(send).not.toHaveBeenCalled()
   })

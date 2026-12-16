@@ -1,14 +1,17 @@
 /**
- * 工作区目录的纯路径函数（learn/workspace）。
+ * Pure path functions for the workspace directory (learn/workspace).
  *
- * 钉住三件事：
- * 1. 节点 → `docs/<目标>/<节点>/workspace` 的映射与 docs 树同源（nodeLayout），
- *    目标根节点的工作区就是 `docs/<目标>/workspace`；
- * 2. 子路径拼接把越界段说成「不合法」，不靠主进程的 resolveInside 兜底；
- * 3. 新建命名的合法性判断与避撞名（序号插在后缀前）。
+ * Three things are pinned:
+ * 1. The node → `docs/<goal>/<node>/workspace` mapping shares one source with the docs
+ *    tree (nodeLayout); the goal root node's workspace is `docs/<goal>/workspace`;
+ * 2. Subpath joins report out-of-bounds segments as "invalid", without relying on the
+ *    main process's resolveInside fallback;
+ * 3. Validity check for new names and collision avoidance (sequence inserted before the
+ *    extension).
  *
- * 改名随目录搬家这件事不再有自己的纯函数：workspace 在 ASSET_DIRS 里，
- * 与 static/images 同一套 assetMoves / assetMoveItems（tests/persistCommit.test.ts 钉着）。
+ * Renaming and moving the directory no longer has its own pure function: workspace lives
+ * in ASSET_DIRS and shares the assetMoves / assetMoveItems set with static/images
+ * (pinned in tests/persistCommit.test.ts).
  */
 import { describe, expect, it } from 'vitest'
 import { emptyLearnStore } from '../src/learn/store/empty'
@@ -38,7 +41,7 @@ describe('工作区目录的映射', () => {
     const root = makeNode('n1', { title: '微积分' })
     const child = makeNode('n2', { title: '极限' })
     const s = makeStore([root, child], [{ from: 'n1', to: 'n2', createdAt: NOW }])
-    // 目标根节点的工作区就是 docs/<目标>/workspace/
+    // The goal root node's workspace is docs/<goal>/workspace/
     expect(wsRelOf(s, 'n1')).toBe('goals/g1/workspaces/n1')
     expect(wsRelOf(s, 'n2')).toBe('goals/g1/workspaces/n2')
     expect(wsRelOf(s, 'ghost')).toBeNull()
@@ -73,7 +76,7 @@ describe('工作区目录的映射', () => {
 })
 
 describe('ws chip 的定位（learn/chipRef 的两种写法）', () => {
-  /** 真实 store 里 key 是标题的归一化（graph 的 normalizeKey），夹具对齐这一点 */
+  /** In a real store the key is the normalized title (graph's normalizeKey); the fixture aligns with this */
   const root = makeNode('n1', { title: '微积分' })
   const child = makeNode('n2', { title: '极限' })
   const s = makeStore([root, child], [{ from: 'n1', to: 'n2', createdAt: NOW }])
@@ -85,10 +88,10 @@ describe('ws chip 的定位（learn/chipRef 的两种写法）', () => {
 
   it('导师写的「节点路径 + 文件段」现查数据树（workspace api 回执的口径）', () => {
     expect(wsChipUserRel(s, '极限/报告.md')).toBe('goals/g1/workspaces/n2/报告.md')
-    // 目标根标题的前缀、#id 的写法，殊途同归
+    // The goal-root-title prefix and the #id form both reach the same place
     expect(wsChipUserRel(s, '微积分/极限/报告.md')).toBe('goals/g1/workspaces/n2/报告.md')
     expect(wsChipUserRel(s, '#n2/报告.md')).toBe('goals/g1/workspaces/n2/报告.md')
-    // 文件段里可以有真实子目录；目录本身（不带文件段）也定位得到
+    // The file segment may contain real subdirectories; the directory itself (no file segment) also resolves
     expect(wsChipUserRel(s, '极限/数据/实验.csv')).toBe('goals/g1/workspaces/n2/数据/实验.csv')
     expect(wsChipUserRel(s, '极限')).toBe('goals/g1/workspaces/n2')
   })
@@ -97,7 +100,7 @@ describe('ws chip 的定位（learn/chipRef 的两种写法）', () => {
     expect(wsChipUserRel(s, '极限/workspace/报告.md')).toBe('goals/g1/workspaces/n2/报告.md')
     expect(wsChipUserRel(s, '微积分/workspace/数据/实验.csv')).toBe('goals/g1/workspaces/n1/数据/实验.csv')
     expect(wsChipUserRel(s, '#n2/workspace/报告.md')).toBe('goals/g1/workspaces/n2/报告.md')
-    // 真在 workspace 里又套了一层 workspace 的：写两层照样到
+    // When workspace is nested another layer inside workspace, writing two levels still reaches it
     expect(wsChipUserRel(s, '极限/workspace/workspace/x.md')).toBe('goals/g1/workspaces/n2/workspace/x.md')
   })
 

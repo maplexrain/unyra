@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 /**
- * 群聊层：只有对话列表；@ 指定投递，没有 @ 时由幕后的群消息调度 agent 判断。
+ * Group chat layer: only the conversation list; @ specifies delivery, and with no @ the
+ * background group-message dispatcher agent decides.
  */
 import { createElement, act } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -60,7 +61,7 @@ describe('GroupChatPanel', () => {
     expect(host.textContent).toContain('@导师龟 收到，已派 work')
     expect(host.textContent).toContain('@导师龟')
     expect(host.textContent).not.toContain('思维')
-    // 顶栏与输入框父容器都不再有独立底色 / 下边框
+    // Neither the header nor the input's parent container has its own background / bottom border anymore
     const header = host.querySelector('[data-group-chat-header]')
     expect(header?.className).not.toContain('border-b')
     expect(header?.className).not.toContain('bg-')
@@ -105,7 +106,7 @@ describe('GroupChatPanel', () => {
     expect(host.textContent).not.toContain('详细依据')
     const delivery = host.querySelector('[data-delivery-block]')
     expect(delivery).not.toBeNull()
-    // 交付账在 agent 气泡内侧底部，不再作为气泡外的一张独立卡片
+    // The delivery ledger sits inside the agent bubble's bottom, no longer a standalone card outside the bubble
     expect(delivery?.closest('.bg-bubble-agent')).not.toBeNull()
     act(() => {
       host.querySelector<HTMLButtonElement>('[data-bubble-detail-toggle]')?.click()
@@ -179,11 +180,11 @@ describe('GroupChatPanel', () => {
     expect(tip?.textContent).toContain('这条消息派给谁')
     expect(tip?.textContent).toContain('导师龟')
     expect(tip?.textContent).toContain('助理龟')
-    // 静默：不抢焦点、不弹模态
+    // Quiet: does not steal focus, does not open a modal
     expect(document.querySelector('[role="dialog"]')).toBeNull()
 
     const textarea = host.querySelector('textarea')!
-    // 默认高亮第一位；↓ 到第二位后回车，就投给助理龟
+    // First one highlighted by default; press ↓ to the second then Enter to send to 助理龟
     act(() => {
       textarea.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }))
     })
@@ -258,7 +259,7 @@ describe('GroupChatPanel', () => {
     expect(host.textContent).not.toContain('@助理龟 收到，已开工')
     const commentButton = host.querySelector<HTMLButtonElement>('button[title="group:g1>m1"]')
     expect(commentButton).not.toBeNull()
-    // 评论入口在气泡内部，不再挂在气泡下方的消息区
+    // The comment entry lives inside the bubble, no longer in the message area below it
     expect(commentButton!.closest('[class*="bg-bubble-agent"]')).not.toBeNull()
     act(() => {
       commentButton!.click()
@@ -316,9 +317,9 @@ describe('GroupChatPanel', () => {
   it('@ 提示只跟当前光标：删掉 @ 或名字后打空格就收起', () => {
     expect(mentionContextAt('@', 1)).toEqual({ start: 0, query: '' })
     expect(mentionContextAt('请大家 @导', 6)).toEqual({ start: 4, query: '导' })
-    // 删掉 @ 后不应再有候选
+    // After deleting the @ there must be no more candidates
     expect(mentionContextAt('请', 1)).toBeNull()
-    // 名字选完补了空格，提示必须收起，不能一直挂着
+    // Once a name is chosen and a space added, the hint must close; it cannot stay hanging
     expect(mentionContextAt('@导师龟 ', 5)).toBeNull()
     expect(mentionContextAt('abc@导师龟', 8)).toBeNull()
   })
@@ -364,7 +365,7 @@ describe('GroupChatPanel', () => {
     })
     expect(onSend).toHaveBeenCalledTimes(1)
     expect(onSend).toHaveBeenCalledWith('帮我把这周的安排列一下', [], undefined)
-    // 发出去的消息要落在最底下：即使此前往上翻过，也回到最新并恢复跟随
+    // The sent message must land at the bottom: even if scrolled up before, it returns to the latest and resumes following
     await vi.waitFor(() => expect(scrollTo).toHaveBeenCalled())
     act(() => {
       root.unmount()
@@ -412,9 +413,9 @@ describe('GroupChatPanel', () => {
       )
     })
 
-    // 0 评论：连入口都不该有（开新串走右键菜单）
+    // 0 comments: there should not even be an entry (start a new thread via the context menu)
     expect(host.querySelector('button[title="group:g1>m1"]')).toBeNull()
-    // 有评论：入口存在，且按钮自身铺满气泡可用宽度
+    // Has comments: the entry exists, and the button itself fills the bubble's available width
     const entry = host.querySelector<HTMLButtonElement>('button[title="group:g1>m2"]')
     expect(entry).not.toBeNull()
     expect(entry!.className).toContain('w-full')
@@ -468,7 +469,7 @@ describe('GroupChatPanel', () => {
     expect(onToast).toHaveBeenCalledWith('已复制消息')
     expect(document.querySelector('[role="menu"]')).toBeNull()
 
-    // 重新右键，走「评论」：0 评论也能开串
+    // Right-click again, go through "评论": even with 0 comments a thread can open
     act(() => {
       bubble!.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 120, clientY: 240 }))
     })
@@ -532,7 +533,7 @@ describe('GroupChatPanel', () => {
     })
     const imageButton = host.querySelector<HTMLButtonElement>('button[title^="猫.png"]')
     expect(imageButton).not.toBeNull()
-    // 图片在气泡里，普通文件在气泡外
+    // Images are inside the bubble, ordinary files outside it
     expect(imageButton?.closest('.bg-bubble-user')).not.toBeNull()
     const fileButton = [...host.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent?.includes('说明.txt'))
     expect(fileButton?.closest('.bg-bubble-user')).toBeNull()
@@ -626,7 +627,7 @@ describe('GroupChatPanel', () => {
         }),
       )
     })
-    // 两个 agent 各一份；导师龟说了两句，只在最后一句下面挂一次
+    // One dock per agent; 导师龟 said two sentences, docked only once under the last one
     expect(host.querySelectorAll('[data-work-dock]')).toHaveLength(2)
     expect(host.textContent?.match(/tutor-work/g)).toHaveLength(1)
     expect(host.textContent?.match(/dispatcher-work/g)).toHaveLength(1)

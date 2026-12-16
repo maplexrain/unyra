@@ -42,29 +42,29 @@ describe('Calculator State & Commands', () => {
   })
 
   it('handles :calc Vim command properly', () => {
-    // 初始关闭状态下执行 :calc -> 打开
+    // :calc while initially closed -> opens
     closeCalculator()
     const r1 = executeVimCommand('calc')
     expect(r1.success).toBe(true)
     expect(getCalculatorState().isOpen).toBe(true)
 
-    // 打开状态下执行 :calc -> 关闭
+    // :calc while open -> closes
     const r2 = executeVimCommand('calc')
     expect(r2.success).toBe(true)
     expect(getCalculatorState().isOpen).toBe(false)
 
-    // 执行带参数的 :calc scientific
+    // :calc with an argument: scientific
     const r3 = executeVimCommand('calc scientific')
     expect(r3.success).toBe(true)
     expect(getCalculatorState().isOpen).toBe(true)
     expect(getCalculatorState().mode).toBe('scientific')
 
-    // 执行带参数的 :calc programmer
+    // :calc with an argument: programmer
     const r4 = executeVimCommand('calc programmer')
     expect(r4.success).toBe(true)
     expect(getCalculatorState().mode).toBe('programmer')
 
-    // 中文别名支持 :calc 科学
+    // Chinese alias supported: :calc 科学
     const r5 = executeVimCommand('calc 科学')
     expect(r5.success).toBe(true)
     expect(getCalculatorState().mode).toBe('scientific')

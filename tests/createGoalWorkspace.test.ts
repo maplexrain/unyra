@@ -1,6 +1,7 @@
 /**
- * 自动建目标与手动「新建目标」共用同一条派生逻辑：不能只往 goals 里塞一行，
- * 还要有会话、Agent 页签和结构页签，否则自动建出来的目标是半个空壳。
+ * Auto goal creation and manual "new goal" share the same derivation logic: it cannot just insert
+ * a row into goals; a conversation, Agent tab, and structure tab must exist too, otherwise the
+ * auto-created goal is half an empty shell.
  */
 import { describe, expect, it } from 'vitest'
 import { emptyLearnStore } from '../src/learn/store/empty'

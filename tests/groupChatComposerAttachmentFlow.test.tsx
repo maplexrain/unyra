@@ -1,9 +1,9 @@
 // @vitest-environment happy-dom
 /**
- * 群聊输入区的附件从「系统文件选择」到「点发送」的完整前端链路。
+ * Full frontend chain for composer attachments in group chat, from "system file picker" to "send click".
  *
- * 回归的是用户实际遇到的症状：输入区看得见附件，点发送后群消息却没有 attachments。
- * 这一层不碰磁盘，只验 pick → pending → onSend 第四参有没有把引用带出去。
+ * Regression for the symptom users hit: attachments are visible in the composer, but after sending the group message has no attachments.
+ * This layer does not touch disk; it only verifies that the pick → pending → onSend fourth argument carries the reference out.
  */
 import { createElement, act } from 'react'
 import { createRoot } from 'react-dom/client'

@@ -1,13 +1,16 @@
 /**
- * 键盘通道的无界面探针（不是产品代码，跑一次看结论用）。
+ * Headless probe for the keyboard channel (not product code; run once and read the conclusion).
  *
- * 它把「网页页签里按键 → 宿主」这条链在 Electron 里真跑一遍，不点鼠标、不弹窗：
- *  1. 主进程把宿主认领的组合推给 guest（unyra:host-keys）；
- *  2. 往 guest 里送一枚 Ctrl+S，看 preload 在页面捕获阶段有没有拦住它、有没有报回来；
- *  3. 顺便看页面自己还收不收得到这枚键（不该收到）与 preload 是否存活。
+ * It exercises the "key press in web tab → host" chain in Electron for real, with no mouse
+ * clicks or dialogs:
+ *  1. The main process pushes the host-claimed combos to the guest (unyra:host-keys);
+ *  2. It sends a Ctrl+S into the guest to see whether the preload intercepts it at the page
+ *     capture phase and reports it back;
+ *  3. It also checks whether the page itself still receives the key (it should not) and whether
+ *     the preload is alive.
  *
- * 跑法：npx electron scripts/key-probe.cjs
- *（改完 electron/guestPreload.ts 后要先重建：node -e "import('./scripts/electron-compile.mjs').then(m=>m.buildElectron())"）
+ * Run: npx electron scripts/key-probe.cjs
+ * (After editing electron/guestPreload.ts, rebuild first: node -e "import('./scripts/electron-compile.mjs').then(m=>m.buildElectron())")
  */
 const path = require('node:path')
 const { app, BrowserWindow, ipcMain, webContents } = require('electron')
@@ -40,7 +43,7 @@ app.on('web-contents-created', (_e, contents) => {
   if (contents.getType() !== 'webview') return
   guestId = contents.id
   console.log('[probe] guest 创建 wc=' + contents.id)
-  // 只用来诊断：这枚键到底有没有到渲染进程（到了就会在这里出现）
+  // diagnostics only: whether this key actually reached the renderer (it shows up here if so)
   contents.on('before-input-event', (_e2, i) => {
     if (/^(Shift|Control)$/.test(i.key)) console.log(`[probe] before-input-event ${i.type} key=${i.key}`)
   })
@@ -79,7 +82,7 @@ app.whenReady().then(async () => {
   }
 
   const guest = webContents.fromId(guestId)
-  await wait(1500) // 等 guest 的 preload 与页面都跑起来、host-keys 也推到了
+  await wait(1500) // wait for the guest preload and page to start, and for host-keys to be pushed
 
   let preloadAlive = 'unknown'
   try {
@@ -89,23 +92,26 @@ app.whenReady().then(async () => {
   }
   console.log('[probe] typeof window.__unyraPointer = ' + preloadAlive)
 
-  // 页面自己的监听器：这枚键被宿主认领之后，页面不该再收到
+  // The page's own listener: after the host claims this key, the page should not receive it again
   await guest.executeJavaScript(`
     window.__pageKeys = [];
     window.addEventListener('keydown', (e) => { window.__pageKeys.push(e.key) }, true);
   `)
 
   /*
-   * 裸修饰键双击：guest 里数好之后报 unyra:guest-double-mod（不是组合，走语义消息）。
-   * 两个坑（实测）：① 纯修饰键要用 'Shift' / 'Control' 送，'ShiftLeft' 到页面会变成空 key；
-   * ② 要**先**送裸修饰键——先送过带 modifiers 的组合键之后，再送裸 Shift 就不产生 DOM 事件了。
-   * 窗口也得是显示状态的，隐藏窗口里只走输入管线、不产生页面事件。
+   * Double tap of a bare modifier: counted in the guest, reported via unyra:guest-double-mod
+   * (not a combo; goes through the semantic message).
+   * Two pitfalls (measured): ① a plain modifier must be sent as 'Shift' / 'Control'; 'ShiftLeft'
+   *   arrives at the page as an empty key; ② send bare modifiers first — after sending combos with
+   *   modifiers, a bare Shift no longer produces DOM events.
+   * The window must also be visible: a hidden window only goes through the input pipeline and
+   * produces no page events.
    */
   win.show()
   win.focus()
   await wait(300)
 
-  // 先乱打一个普通字母：双击判定应当「作废」这一次，但**不能就此永远失效**（乱按后失效的根因）
+  // First mash a plain letter: the double-tap detection should invalidate this round, but must not become permanently dead (root cause of the earlier dead-after-mashing bug)
   guest.sendInputEvent({ type: 'keyDown', keyCode: 'A' })
   guest.sendInputEvent({ type: 'keyUp', keyCode: 'A' })
   await wait(120)
@@ -120,9 +126,10 @@ app.whenReady().then(async () => {
   }
 
   /*
-   * 组合键最阴的一种按法：按住 Ctrl → S → **先松 Ctrl** → 再松 S。
-   * S 的 keyup 到页面时 ctrlKey 已经没了，算出来的组合是 `S`；不查按下台账的话这条 keyup
-   * 根本不会发出去，宿主那边 Ctrl+S 就永远停在「按住」，之后按不动。
+   * The nastiest combo press: hold Ctrl → S → release Ctrl first → then release S.
+   * By the time S's keyup reaches the page, ctrlKey is gone, so the combo computed is `S`; without
+   * checking the press ledger this keyup would never be sent out, and the host's Ctrl+S would stay
+   * stuck "pressed" forever, after which nothing responds.
    */
   guest.sendInputEvent({ type: 'keyDown', keyCode: 'Control', modifiers: ['control'] })
   await wait(60)
@@ -130,10 +137,10 @@ app.whenReady().then(async () => {
   await wait(80)
   guest.sendInputEvent({ type: 'keyUp', keyCode: 'Control', modifiers: ['control'] })
   await wait(60)
-  guest.sendInputEvent({ type: 'keyUp', keyCode: 'S' }) // 注意：不再带 control
+  guest.sendInputEvent({ type: 'keyUp', keyCode: 'S' }) // note: no control modifier this time
   await wait(200)
 
-  // 再完整按一次 Ctrl+S：如果上一轮把宿主卡住了，这里就不会有第二条 keydown
+  // Press Ctrl+S fully once more: if the previous round wedged the host, there will be no second keydown here
   guest.sendInputEvent({ type: 'keyDown', keyCode: 'S', modifiers: ['control'] })
   guest.sendInputEvent({ type: 'keyUp', keyCode: 'S', modifiers: ['control'] })
   await wait(200)
@@ -141,7 +148,7 @@ app.whenReady().then(async () => {
   for (const [keyCode, mods] of [
     ['W', ['control']],
     ['F2', []],
-    ['A', []], // 不在表里：页面应当照常收到
+    ['A', []], // not in the table: the page should still receive it normally
   ]) {
     guest.sendInputEvent({ type: 'keyDown', keyCode, modifiers: mods })
     guest.sendInputEvent({ type: 'keyUp', keyCode, modifiers: mods })

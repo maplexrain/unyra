@@ -1,15 +1,17 @@
 /**
- * execute 编排代码的形状兜底（agent/sandbox/body.ts）与回执折节点对象
- * （agent/sandbox/execute.ts）的行为钉子：
- * - 模型直接写一段语句（没有函数头）不再被形状拒绝——包一层匿名 async 箭头照跑；
- * - 函数形状照旧走原有归一化，一字不动；
- * - 节点对象（__node 门面）进返回值折成纯数据快照，不再让整批回执报废。
+ * Shape fallback for execute orchestration code (agent/sandbox/body.ts) and node-object
+ * folding in receipts (agent/sandbox/execute.ts):
+ * - a statement written directly by the model (no function head) is no longer rejected by
+ *   shape checks — wrap an anonymous async arrow and it runs;
+ * - function shapes still go through the existing normalization, unchanged;
+ * - node objects (the __node facade) are folded into plain data snapshots in the return
+ *   value, instead of invalidating the whole batch of receipts.
  */
 import { describe, expect, it } from 'vitest'
 import { compileBody } from '../src/agent/sandbox/body'
 import { foldNodes } from '../src/agent/sandbox/fold'
 
-/** 与真沙箱同一套求值语义：求值出函数就带着 api 调它 */
+/** Same evaluation semantics as the real sandbox: if evaluation yields a function, call it with api */
 async function runBody(body: string): Promise<unknown> {
   const evaluated = new Function('api', 'return (' + body + ')')()
   return typeof evaluated === 'function' ? await evaluated(undefined) : await evaluated
@@ -72,7 +74,7 @@ describe('回执折节点对象', () => {
       relations: [{ id: 'o:doc-1', type: 'down' }],
     })
     expect('content' in foldedNode).toBe(false)
-    // 列表里的同一对象也折了；普通数据原样保留
+    // The same object in the list is folded too; plain data is kept as-is
     expect((folded.list as unknown[])[0]).toEqual(foldedNode)
     expect(folded.note).toBe('x')
   })

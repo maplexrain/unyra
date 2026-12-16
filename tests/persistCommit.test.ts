@@ -1,4 +1,4 @@
-/** 持久化提交门面：排队不落盘，真正提交按 V4 节点文件增量写。 */
+/** Persistence commit facade: queue without writing to disk; real commits write incrementally per V4 node file. */
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { LearnStore } from '../src/learn/types'
 

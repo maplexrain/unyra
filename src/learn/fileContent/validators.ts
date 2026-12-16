@@ -1,12 +1,14 @@
 /**
- * 内容生成之后的格式校验器（fileSpec.validate 的实现）。
+ * Format validators run after content generation (the implementation behind fileSpec.validate).
  *
- * 说明库里讲「怎么写」，这里只回答「写完是否真的能打开、能解析」：
- * - 文本类只做不依赖渲染器的结构检查；
- * - 试卷 / 课堂直接复用已有的 XML 解析器与课堂审计，避免第二套格式口径；
- * - 超级文档复用 unyra-viewer 标记判断，普通 HTML 则要求不能带这个标记。
+ * The spec docs explain "how to write"; this layer only answers "can the finished file actually
+ * open and parse":
+ * - Exam / classroom reuse the existing XML parser and classroom audit, avoiding a second set
+ *   of format rules;
+ * - Superdoc reuses the unyra-viewer marker check and requires the file to be .sdoc.html.
  *
- * 校验失败返回 errors（必须修），warnings 只提示；调用方（agent）修完要再验一次。
+ * A failing check returns errors (must fix); warnings are advisory only. The caller (agent)
+ * must re-validate after fixing.
  */
 import { auditCourse } from '../classroom/audit'
 import { parseLessonXml } from '../classroom/xml'
@@ -48,7 +50,8 @@ function visibleText(html: string): string {
     .replace(/\s+/g, '')
 }
 
-function validateHtml(specId: 'html' | 'superdoc', content: string): FileContentValidation {
+function validateSuperdoc(content: string): FileContentValidation {
+  const specId: FileContentSpecId = 'superdoc'
   const errors: string[] = []
   const warnings: string[] = []
   const stats: Record<string, number> = {}
@@ -69,13 +72,9 @@ function validateHtml(specId: 'html' | 'superdoc', content: string): FileContent
   stats.chars = visibleText(body).length
   if (stats.chars === 0) errors.push('正文可见字符为 0')
 
-  if (specId === 'superdoc') {
-    if (!isSuperdocHtml(source)) errors.push('缺少 <meta name="unyra-viewer" content="superdoc"> 标记')
-    if (/\b(?:src|href)\s*=\s*["'](?:https?:)?\/\//i.test(source)) {
-      warnings.push('引用了外部 http(s) 资源；超级文档应离线自包含')
-    }
-  } else if (isSuperdocHtml(source)) {
-    errors.push('普通 HTML 不得带 unyra-viewer=superdoc 标记；需要交互文档请改用超级文档类型')
+  if (!isSuperdocHtml(source)) errors.push('缺少 <meta name="unyra-viewer" content="superdoc"> 标记')
+  if (/\b(?:src|href)\s*=\s*["'](?:https?:)?\/\//i.test(source)) {
+    warnings.push('引用了外部 http(s) 资源；超级文档应离线自包含')
   }
 
   return result(specId, errors, warnings, stats)
@@ -114,60 +113,14 @@ function validateClassroom(content: string): FileContentValidation {
   return result('classroom', errors, warnings, stats)
 }
 
-function validateMarkdown(content: string): FileContentValidation {
-  const errors: string[] = []
-  const warnings: string[] = []
-  const source = content.trim()
-  if (!source) errors.push('文件内容为空')
-  const fences = source.split(/\r?\n/).filter((line) => /^\s*```/.test(line)).length
-  if (fences % 2 !== 0) errors.push('代码围栏 ``` 没有成对闭合')
-  if (/\t/.test(source)) warnings.push('正文含制表符；Markdown 渲染可能按代码块处理')
-  return result('markdown', errors, warnings, { chars: source.length })
-}
-
-function validateTxt(content: string): FileContentValidation {
-  const source = content.trim()
-  const errors = source ? [] : ['文件内容为空']
-  const warnings = /<\/?[a-z][^>]*>/i.test(source) ? ['纯文本里出现了 HTML 标签'] : []
-  return result('txt', errors, warnings, { chars: source.length })
-}
-
-function validateTex(content: string): FileContentValidation {
-  const errors: string[] = []
-  const warnings: string[] = []
-  const source = content.trim()
-  if (!source) errors.push('文件内容为空')
-  const beginDoc = (source.match(/\\begin\s*\{document\}/g) ?? []).length
-  const endDoc = (source.match(/\\end\s*\{document\}/g) ?? []).length
-  if (beginDoc !== 1 || endDoc !== 1) errors.push('完整 TeX 文档必须恰好有一组 \\begin{document} / \\end{document}')
-  const begins = (source.match(/\\begin\s*\{[^}]+\}/g) ?? []).length
-  const ends = (source.match(/\\end\s*\{[^}]+\}/g) ?? []).length
-  if (begins !== ends) errors.push(`TeX 环境不成对：${begins} 个 begin / ${ends} 个 end`)
-  if (/^#\s/m.test(source)) warnings.push('TeX 里出现了 Markdown 标题 #')
-  return result('tex', errors, warnings, { chars: source.length })
-}
-
-/**
- * 按说明 id 校验一份**文本内容**。
- *
- * Word 是二进制，不在这个函数里解包；fileSpec.validate 会按文件大小检查。
- */
+/** Validate a **text content** by spec id (all three kinds are text files; there is no binary branch) */
 export function validateFileContent(id: FileContentSpecId, content: string): FileContentValidation {
   switch (id) {
-    case 'markdown':
-      return validateMarkdown(content)
-    case 'txt':
-      return validateTxt(content)
-    case 'tex':
-      return validateTex(content)
-    case 'html':
     case 'superdoc':
-      return validateHtml(id, content)
+      return validateSuperdoc(content)
     case 'classroom':
       return validateClassroom(content)
     case 'exam':
       return validateExam(content)
-    case 'word':
-      return result('word', ['Word 是二进制 DOCX，不能按文本校验；请用 fileSpec.validate({ id: "word", url }) 检查文件体量'], [], {})
   }
 }

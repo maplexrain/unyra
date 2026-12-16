@@ -1,5 +1,5 @@
 /**
- * 响应式 VFS 与声明式文件实体测试套件。
+ * Test suite for the reactive VFS and declarative file entities.
  */
 import { describe, expect, it, beforeEach } from 'vitest'
 import {
@@ -111,16 +111,16 @@ describe('VFS 响应式总线与防回环过滤 (ReactiveVfsBus)', () => {
     const filePath = 'docs/高数/outline.json'
     const content = JSON.stringify({ intro: '导论', children: [] })
 
-    // 尚未写入时不是 echo
+    // Before writing, it is not an echo
     expect(bus.isEcho(filePath, content)).toBe(false)
 
-    // 执行写入
+    // Perform the write
     await bus.write(filePath, content, { source: 'ui' })
 
-    // 刚刚写入同一内容时，判定为自发 echo
+    // Right after writing the same content, it counts as a self echo
     expect(bus.isEcho(filePath, content)).toBe(true)
 
-    // 如果外部改动了内容（hash 变了），不是 echo，必须放行
+    // If the content changed externally (hash changed), it is not an echo and must pass through
     const modifiedContent = JSON.stringify({ intro: '由外部VSCode改动的导论', children: [] })
     expect(bus.isEcho(filePath, modifiedContent)).toBe(false)
   })
@@ -133,13 +133,13 @@ describe('VFS 响应式总线与防回环过滤 (ReactiveVfsBus)', () => {
     let pathFired = false
     let receivedData: unknown = null
 
-    // 订阅实体
+    // Subscribe to the entity
     const unsubEntity = bus.subscribeEntity('node-doc', (ev) => {
       entityFired = true
       receivedData = ev.data
     })
 
-    // 订阅路径
+    // Subscribe to the path
     const unsubPath = bus.subscribePath(filePath, (ev) => {
       pathFired = true
       expect(ev.relativePath).toBe('docs/高数/极限.md')
@@ -151,7 +151,7 @@ describe('VFS 响应式总线与防回环过滤 (ReactiveVfsBus)', () => {
     expect(pathFired).toBe(true)
     expect(receivedData).toEqual(payload)
 
-    // 取消订阅后再写，不再触发
+    // After unsubscribing, writing again no longer fires
     unsubEntity()
     unsubPath()
     entityFired = false
@@ -312,7 +312,7 @@ describe('VFS 事件反查节点：旧 o: 节点 id 也必须按落盘编码匹�
     const store = makeV4Store([docNode('o:d1', '旧大纲', 'g1')], [goalRecord('g1', '目标')])
     expect(findNodeByPathOrDir(store, 'goals/g1/nodes/o%3ad1.json')?.id).toBe('o:d1')
     expect(findNodeByPathOrDir(store, 'goals/g1/workspaces/o%3ad1/report.md')?.id).toBe('o:d1')
-    // 不存在的编码不能误伤
+    // A non-existent encoding must not be matched by mistake
     expect(findNodeByPathOrDir(store, 'goals/g1/nodes/o%3ad2.json')).toBeUndefined()
   })
 })

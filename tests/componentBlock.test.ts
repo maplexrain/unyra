@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 /**
- * 结构化教学组件围栏 (```component) 解析与渲染单元测试
+ * Unit tests for parsing and rendering the structured teaching component fence (```component)
  */
 
 import { describe, expect, it } from 'vitest'

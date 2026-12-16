@@ -17,7 +17,7 @@
  */
 
 /** C0 control chars and DEL other than \t, \n, \r: should not appear in normal teaching body */
-// eslint-disable-next-line no-control-regex -- 控制字符正是要挡掉的东西，这里的匹配是有意的
+// eslint-disable-next-line no-control-regex -- control chars are exactly what we block; this match is intentional
 const HARD_CONTROL = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g
 
 /** Stray carriage return: \r\n is a normal newline; a lone \r is mostly \rho with its backslash eaten */
@@ -138,7 +138,7 @@ function columnOf(text: string, index: number): number {
 function snippetAt(text: string, index: number, radius = 24): string {
   const from = Math.max(0, index - radius)
   const to = Math.min(text.length, index + radius)
-  // eslint-disable-next-line no-control-regex -- 这里就是要把控制字符换成可读标记
+  // eslint-disable-next-line no-control-regex -- control chars are deliberately replaced with readable markers here
   return text.slice(from, to).replace(/[\u0000-\u001f\u007f]/g, (c) => {
     const code = c.charCodeAt(0)
     if (code === 10) return '⏎'

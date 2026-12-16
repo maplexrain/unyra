@@ -33,11 +33,11 @@ export function quoteInfoOf(m: {
 }
 
 /**
- * Internal channels (agent / group / work) append a `【引用 …】` block to the message body for
- * the recipient to read; the UI already has a quote chip, so that block must be stripped from
- * the bubble body, otherwise two quotes appear like in the screenshot.
- * Only the trailing block is cut; a sentence that happens to contain the characters '引用' in
- * the middle of the body is left alone.
+ * Internal channels (agent / group / work) append a `【引用 …】` (quote) block to the message
+ * body for the recipient to read; the UI already has a quote chip, so that block must be
+ * stripped from the bubble body, otherwise two quotes appear like in the screenshot.
+ * Only the trailing block is cut; a sentence that happens to contain the marker characters
+ * '引用' in the middle of the body is left alone.
  */
 export function stripChannelQuoteBlock(text: string): string {
   const match = text.match(/(?:\n\n|^)【引用 [^\n]*】\n[\s\S]*$/)

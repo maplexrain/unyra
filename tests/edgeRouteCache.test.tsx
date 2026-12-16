@@ -1,7 +1,8 @@
 // @vitest-environment happy-dom
 /**
- * 连线路由缓存：拖动一张卡时，不相关的边必须复用上一帧的点列；
- * 松手落盘（基础卡片变化）后缓存清空，绕行关系按新位置重算。
+ * Edge route cache: while dragging a card, unrelated edges must reuse the previous frame's
+ * point list; after release and persistence (base card changes), the cache clears and
+ * bypass relations are recomputed from the new positions.
  */
 import { describe, expect, it } from 'vitest'
 import { act } from 'react'
@@ -57,12 +58,12 @@ describe('useEdgeRoutes 惰性缓存', () => {
     expect(first1).toBeTruthy()
     expect(first2).toBeTruthy()
 
-    // 拖动 b：基础卡片没变，布局键不变；e1 端点变了要重算，e2 原样复用
+    // Drag b: base cards unchanged, layout keys unchanged; e1's endpoint changed so it recomputes, e2 is reused as-is
     act(() => root.render(<Harness cards={base} displayCards={dragged} onReady={(r) => (routeOf = r)} />))
     expect(routeOf(e1)).not.toBe(first1)
     expect(routeOf(e2)).toBe(first2)
 
-    // 松手落盘：基础卡片变化 → 清缓存，所有边可按最终位置重算
+    // Release and persist: base cards changed → clear the cache, all edges can recompute from final positions
     act(() => root.render(<Harness cards={dragged} displayCards={dragged} onReady={(r) => (routeOf = r)} />))
     expect(routeOf(e1)).not.toBe(first1)
     expect(routeOf(e2)).not.toBe(first2)

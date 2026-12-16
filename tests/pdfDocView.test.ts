@@ -8,11 +8,11 @@ describe('PDF 文档与页签行为规范', () => {
     expect(isPdfFile('C:/path/to/document.PDF')).toBe(true)
     expect(isPdfFile('notes.md')).toBe(false)
     expect(isPdfFile('image.png')).toBe(false)
-    expect(isPdfFile('.pdf')).toBe(false) // 点开头的隐藏文件无扩展名
+    expect(isPdfFile('.pdf')).toBe(false) // A dot-prefixed hidden file has no extension
 
-    // 属于媒体预览大类
+    // Belongs to the media preview broad category
     expect(isMediaFile('sample.pdf')).toBe(true)
-    // 不属于 Markdown/HTML 预览
+    // Does not count as Markdown/HTML preview
     expect(isPreviewable('sample.pdf')).toBe(false)
   })
 
@@ -38,7 +38,7 @@ describe('PDF 文档与页签行为规范', () => {
       createdAt: Date.now(),
       ref: { kind: 'local', path: 'C:/test.md' },
     }
-    // 2026-12-12 口径：markdown 文件默认预览；要改正文手动切编辑
+    // Per the 2026-12-12 rule: markdown files default to preview; switch to edit manually to change the body
     expect(viewOf(mdTab)).toBe('preview')
 
     const txtTab: LearnTab = {
@@ -46,7 +46,7 @@ describe('PDF 文档与页签行为规范', () => {
       createdAt: Date.now(),
       ref: { kind: 'local', path: 'C:/test.txt' },
     }
-    // txt 没有渲染器：打开即编辑，不再先给一块只读原文
+    // txt has no renderer: opens straight to edit, no read-only raw block first
     expect(viewOf(txtTab)).toBe('source')
   })
 })

@@ -1,9 +1,10 @@
 // @vitest-environment happy-dom
 /**
- * 外部智能体会话身份：voice 复用的是 tutor，但 agentId 才是实体身份。
+ * External agent conversation identity: voice reuses tutor, but agentId is the real identity.
  *
- * 历史事故：normalizeConversation 只读不写 voice / agentId，重启后外部会话退化成导师，
- * 名册里点外部智能体看到的仍是导师，表现为「无法选中」。
+ * Past incident: normalizeConversation only read and never wrote voice / agentId; after a restart
+ * the external conversation degraded into the tutor, and clicking an external agent in the roster
+ * still showed the tutor, appearing as "cannot be selected".
  */
 import { describe, expect, it } from 'vitest'
 import { normalizeConversation } from '../src/learn/store/normalize/conversation'
@@ -25,7 +26,7 @@ describe('外部智能体会话身份', () => {
       () => '',
     )
     expect(conv).toBeTruthy()
-    // tutor 是缺省 voice，不必写回；外部身份完全由 agentId 承载
+    // tutor is the default voice and need not be written back; the external identity is carried entirely by agentId
     expect(conv?.voice).toBeUndefined()
     expect(conv?.agentId).toBe('新智能体')
     expect(roleOfConversation(conv)).toBe('新智能体')

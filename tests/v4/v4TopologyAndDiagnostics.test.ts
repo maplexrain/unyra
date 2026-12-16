@@ -1,9 +1,9 @@
 /**
- * 导师建主线的 V4 拓扑防回归：
- * 1. 根文档 → 章节 → 课次，按层级展开；
- * 2. 同级章节之间不产生首尾串联边；
- * 3. 目标标题与文档标题彼此独立；
- * 4. 卡片摘要不露裸 LaTeX，交付 note 的粗体能被 Markdown 渲染。
+ * V4 topology regression guard for the tutor building the main line:
+ * 1. Root doc → chapter → lesson, expanded by level;
+ * 2. No head-to-tail chain edges between sibling chapters;
+ * 3. Goal title and doc title are independent of each other;
+ * 4. Card summaries expose no raw LaTeX, and the bold in delivered notes renders via Markdown.
  */
 
 import { describe, expect, it } from 'vitest'
@@ -25,7 +25,7 @@ function create(store: LearnStore, input: Parameters<typeof createNodeInStore>[1
   return res
 }
 
-/** 建出「根 → 3 章节 → 课次」并返回 store */
+/** Build "root → 3 chapters → lessons" and return the store */
 function buildStandardTopology() {
   let store = base('高等数学')
   for (let i = 0; i < 3; i += 1) {
@@ -52,11 +52,11 @@ describe('V4 标准拓扑：根 → 章节 → 课次', () => {
     const chapter0 = byId.get('chapter-0')!
     const lesson0 = byId.get('lesson-0')!
 
-    // 章节在根文档右侧展开，课次再往右一层
+    // Chapters expand to the right of the root doc, lessons one layer further right
     expect(chapter0.x).toBeGreaterThan(root.x)
     expect(lesson0.x).toBeGreaterThan(chapter0.x)
 
-    // 三章同列
+    // The three chapters share the same column
     expect(byId.get('chapter-1')!.x).toBe(chapter0.x)
     expect(byId.get('chapter-2')!.x).toBe(chapter0.x)
     expect(view.edges.filter((e) => e.from === 'root' && e.to.startsWith('chapter-')).length).toBe(3)

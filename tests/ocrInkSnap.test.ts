@@ -1,6 +1,6 @@
 /**
- * 墨迹吸附（ocrInkSnap）：Paddle Spotting 的模型行盒带上下留白，直接当行盒会把
- * 字号撑大、整行压低。这里用假画布锁住「吸到真实笔画、不吸邻行」两条底线。
+ * Ink snapping (ocrInkSnap): Paddle Spotting's model line boxes carry vertical padding; using them directly as line boxes would
+ * inflate the font size and push the whole line down. A fake canvas locks down the two baselines: snap to real strokes, not neighboring lines.
  */
 import { describe, expect, it } from 'vitest'
 import { fitInkFontSize, snapLinesToInk } from '../src/lib/ocr/ocrInkSnap'
@@ -13,7 +13,7 @@ interface Rect {
   h: number
 }
 
-/** 造一张白底黑块画布：只实现 snapLinesToInk 用到的 getImageData */
+/** Build a white-background black-rectangle canvas: implement only the getImageData snapLinesToInk uses */
 function fakeCanvas(width: number, height: number, rects: Rect[]): HTMLCanvasElement {
   const pixels = new Uint8ClampedArray(width * height * 4)
   for (let i = 0; i < pixels.length; i += 4) {
@@ -55,7 +55,7 @@ const line = (bbox: OcrLineItem['bbox']): OcrLineItem => ({ text: '题干文字'
 
 describe('fitInkFontSize', () => {
   it('按墨迹高度反推字号，而不是把行盒高度当字号', () => {
-    // 标题墨迹 24px 高 → 字号约 27.3；宽度 630 足够，不会被压小
+    // Title ink 24px tall → font size about 27.3; width 630 is ample, not squeezed down
     expect(fitInkFontSize('2024年下半年信息安全工程师考试上午真题', 630, 24)).toBeCloseTo(27.3, 1)
   })
 
@@ -72,7 +72,7 @@ describe('snapLinesToInk', () => {
       line({ x: 0.15, y: 0.28, width: 0.45, height: 0.2 }),
     ])
     expect(snapped.inkBox).toBe(true)
-    // 左右各留 1px 抗锯齿边：40→39，宽 80→82
+    // Leave a 1px antialias margin on each side: 40→39, width 80→82
     expect(snapped.bbox.x).toBeCloseTo(0.195, 2)
     expect(snapped.bbox.y).toBeCloseTo(0.3, 2)
     expect(snapped.bbox.width).toBeCloseTo(0.41, 2)

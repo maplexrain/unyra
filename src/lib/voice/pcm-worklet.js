@@ -1,13 +1,14 @@
 /**
- * 采集用的 AudioWorklet：把话筒的采样一块块送回主线程。
+ * Capture-side AudioWorklet: streams microphone samples back to the main thread in chunks.
  *
- * 为什么不用 ScriptProcessorNode（虽然它还能用）：它已经被标了废弃，控制台每次都会
- * 弹一条警告；而且它跑在主线程上，界面一卡就丢块。AudioWorklet 在音频线程上跑，
- * 128 帧一次回调，稳得多——这里把小块攒到 2048 帧（16 kHz 下约 128 ms）再发一条消息，
- * 免得每秒一百多条 postMessage 把主线程淹了。
+ * Why not ScriptProcessorNode (still usable): it is deprecated and logs a warning on every
+ * console pass; it also runs on the main thread, so a UI hitch drops chunks. AudioWorklet runs
+ * on the audio thread, 128 frames per callback, and is far steadier. Here chunks are buffered
+ * up to 2048 frames (~128 ms at 16 kHz) before one message is posted, to avoid flooding the
+ * main thread with over a hundred postMessage calls per second.
  *
- * 注意 `slice(0)`：`inputs[0][0]` 指向的那块内存下一帧就会被复用，不复制就等着读到
- * 同一个缓冲区的后续内容（症状是满屏噪声/静音）。
+ * Note the `slice(0)`: the memory behind `inputs[0][0]` is reused next frame; without a copy,
+ * later reads land in the reused buffer (symptom: screen full of noise or silence).
  */
 
 const FRAMES_PER_MESSAGE = 2048
@@ -30,7 +31,7 @@ class MojiPcmCapture extends AudioWorkletProcessor {
         }
       }
     }
-    // 永远返回 true：这个节点要一直活着，哪怕话筒暂时没有声音
+    // Always return true: this node must stay alive even when the mic has no signal for a while.
     return true
   }
 }

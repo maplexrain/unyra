@@ -1,16 +1,17 @@
 /**
- * useAgent 的**会话级副作用**：会话落库（persist）、起名与 work 管理器。
+ * Session-level side effects of useAgent: session persistence (persist), naming, and the work
+ * manager.
  *
- * work 管理器一段 role 对话一个、跨轮存活：role 在轮内 create/send 的 work 会继续在后台跑，
- * 交付通过 Work 通道回到 role（见 learn/roleWork/dispatch）。
+ * One work manager per role conversation, surviving across turns: work the role creates/sends
+ * in a turn keeps running in the background; deliverables return to the role through the Work
+ * channel (see learn/roleWork/dispatch).
  */
 import { useCallback, useRef, type Dispatch, type SetStateAction } from 'react'
-import type { AgentEvent, AgentPart, Conversation } from '../../agent/types'
+import type { Conversation } from '../../agent/types'
 import { agentNameOf, baseVoiceOfAgent, profileOf, type AgentProfileId } from '../../agent/agentProfile'
 import { loadAgentSettings } from '../../agent/settings'
 import { agentEntityOf } from '../../agent/entity'
 import { personalMemoryOf } from '../memory'
-import { applyEvent } from '../agent/events'
 import { createWorkManager, type WorkManager } from '../../agent/work/manager'
 import { buildPromptFileSystem } from '../ai/promptFiles'
 import { strategyPromptOf } from '../../agent/strategy'
@@ -24,17 +25,12 @@ import { activeOriginOf } from '../roleWork/origin'
 import { deliverInbound } from '../roleWork/dispatch'
 import { roleOfConversation } from '../roleWork/roles'
 import { conversationLink } from '../roleWork/binding'
+import { createWorkEventPublisher, type WorkRunSlot } from './workEventPublisher'
 
-export interface WorkRunSlot {
-  conversationId: string
-  workId: string
-  runId: string
-  /** 这一轮 work 开始流式的时刻：实时消息行也拿它当时间戳，不用 MAX_SAFE_INTEGER 假值 */
-  ts: number
-  parts: AgentPart[]
-}
+export { workEventSlot } from './workEventPublisher'
+export type { WorkRunSlot } from './workEventPublisher'
 
-/** 会话落库、起名与 work 管理器 */
+/** Session persistence, naming, and the work manager */
 export function useAgentSession(deps: {
   getLatest: () => LearnStore
   set: (store: LearnStore) => void
@@ -59,10 +55,11 @@ export function useAgentSession(deps: {
   const nameConversation = useCallback(
     (conv: Conversation) => {
       /*
-       * 目标名与对话名是两条独立的旁路：对话已经有标题（比如从历史恢复）时，
-       * 目标仍可能停在「新目标 [n]」，不能因为第一行的 early return 就跳过。
-       * 只用**用户真正说出来的第一条消息**，自动开讲的隐藏指令不算（否则会起出
-       * 「学习大纲」这种名字）。
+       * Goal name and conversation name are two independent side paths: when the conversation
+       * already has a title (e.g. restored from history), the goal may still be at "new
+       * goal [n]", so it must not be skipped because of the early return on the first line.
+       * Only the **first message actually spoken by the user** counts; hidden auto-start
+       * instructions don't (otherwise names like "学习大纲" would be generated).
        */
       const first = firstUserMessageText(conv)
       if (first) {
@@ -99,13 +96,14 @@ export function useAgentSession(deps: {
       if (!m) {
         const stored = conversationById(getLatest(), conversationId)
         const convAgent = roleOfConversation(stored)
-        /** 外部智能体的会话 voice 仍是 tutor，但 profile / 实体 / 工作流按自己的 id */
+        /** An external agent's session voice stays tutor, but profile / entity / workflow follow its own id */
         const externalId = stored?.agentId
         const roleId = baseVoiceOfAgent(externalId ?? convAgent, profileOf(loadAgentSettings(), externalId ?? convAgent))
         const roleName = agentNameOf(
           profileOf(loadAgentSettings(), externalId ?? convAgent),
           externalId ?? roleId,
         )
+        const workEventPublisher = createWorkEventPublisher(setWorkRuns)
         m = createWorkManager({
           roleId,
           external: !!externalId,
@@ -123,13 +121,13 @@ export function useAgentSession(deps: {
             const s = loadAgentSettings()
             const entityId = (externalId ?? role) as AgentProfileId
             const profile = profileOf(s, entityId)
-            // 顺手对个账：用户可能刚把 skill 目录丢进去，后台补扫一次（不阻塞本轮）
+            // Reconcile along the way: the user may have just dropped in a skill directory; rescan in the background (non-blocking for this turn)
             touchAgentSkills()
             return [
               buildPromptFileSystem(entityId, 'work', s.promptFiles, profile.prompts ?? []),
-              // work 初始化即注入当前选中的 work 层策略；之后每次新建 work 都取最新选择
+              // The work layer strategy selected at the moment is injected at work init; every later new work takes the latest choice
               strategyPromptOf(profile, 'work'),
-              // 策略之后注入该 agent 持有的 skill 的 YAML frontmatter（正文不进上下文）
+              // After the strategy, inject the YAML frontmatter of the skills held by this agent (body does not enter context)
               skillFrontmatterSection(entityId),            ]
               .filter(Boolean)
               .join('\n\n')
@@ -145,16 +143,17 @@ export function useAgentSession(deps: {
           },
           link: () => conversationLink(conversationId),
           /*
-           * 派单来源上下文：Runtime 在这里绑定一次，随 WorkSession.origin 持久化。
-           * work 回包时把它原样带回，role 于是永远知道该回哪条通道——
-           * 这是替换「靠最近一条入站 channel 猜」的机器层保证（见 roleWork/origin）。
+           * Dispatch origin context: Runtime binds it once here and persists it with
+           * WorkSession.origin. When the work replies, it brings it back verbatim, so the role
+           * always knows which channel to reply to — this is the machine-level guarantee that
+           * replaces "guessing from the most recent inbound channel" (see roleWork/origin).
            */
           originOf: () => {
             const conv = conversationById(getLatest(), conversationId)
             const active = activeOriginOf(conv?.channels)
             const channel = active?.channel ?? conversationLink(conversationId)?.channel ?? 'user'
             if (channel === 'agent') {
-              // 被另一位 role 喊起来：这单活是替它补能力，结果回给它，不进用户视野
+              // Woken up by another role: this job is filling in for its capability; the result goes back to it, not into the user's view
               return {
                 channel: 'agent' as const,
                 replyMode: 'internal_assist' as const,
@@ -226,7 +225,7 @@ export function useAgentSession(deps: {
                   ts: envelope.ts,
                   envelopeId: envelope.id,
                   ...(meta.delivery ? { delivery: meta.delivery } : {}),
-                  /* 来源上下文与回包性质都写进来源戳：role 的每一次后续判断都以它为准 */
+                  /* Origin context and reply nature are both written into the origin stamp: every later judgment by the role relies on it */
                   ...(meta.originContext ? { originContext: meta.originContext } : {}),
                   ...(meta.kind ? { workKind: meta.kind } : {}),
                   ...(meta.originContext?.replyMode && meta.originContext.replyMode === 'internal_assist'
@@ -241,10 +240,10 @@ export function useAgentSession(deps: {
             )
           },
           onEvent: (workId, runId, e) => {
-            setWorkRuns((prev) => workEventSlot(prev, conversationId, workId, runId, e))
+            workEventPublisher.onEvent(conversationId, workId, runId, e)
           },
           onRunEnd: (_workId, runId) => {
-            setWorkRuns((prev) => prev.filter((r) => r.runId !== runId))
+            workEventPublisher.finishRun(runId)
           },
         })
         workManagersRef.current.set(conversationId, m)
@@ -255,20 +254,4 @@ export function useAgentSession(deps: {
   )
 
   return { persist, nameConversation, getOrCreateWorkManager }
-}
-
-/** 给 work 的实时事件补一条（宿主用来在页签上渲染） */
-export function workEventSlot(
-  prev: WorkRunSlot[],
-  conversationId: string,
-  workId: string,
-  runId: string,
-  e: AgentEvent,
-): WorkRunSlot[] {
-  const cur = prev.find((r) => r.runId === runId)
-  const parts = cur ? [...cur.parts] : []
-  applyEvent(parts, e)
-  return cur
-    ? prev.map((r) => (r.runId === runId ? { ...r, parts } : r))
-    : [...prev, { conversationId, workId, runId, ts: Date.now(), parts }]
 }

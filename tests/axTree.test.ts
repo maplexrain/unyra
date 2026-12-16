@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { axNodesToElements, MAX_SNAPSHOT_ELEMENTS, type AxRawNode } from '../shared/axTree'
 
-/** 造一枚 AX 节点：只填测试关心的字段 */
+/** Build an AX node: only fill the fields the tests care about */
 function ax(fields: {
   role?: string
   name?: string

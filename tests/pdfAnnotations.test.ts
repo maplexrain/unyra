@@ -121,7 +121,7 @@ describe('PDF 标注与文件节点 Annotation 互转', () => {
     expect(node[0]!.thread).toEqual(thread)
     const back = annotationsFromNode(node)
     expect(back[0]!.thread).toEqual(thread)
-    // 只有标记 / 注解没有 thread 时不硬造空数组，旧数据保持原样
+    // When a mark / note has no thread, do not fabricate an empty array; legacy data stays as-is
     expect(annotationsToNode([annotation({ id: 'm1' })])[0]).not.toHaveProperty('thread')
   })
 
@@ -158,7 +158,7 @@ describe('PDF 标注与文件节点 Annotation 互转', () => {
     })
     expect(samePdfRange(first, second)).toBe(false)
     expect(samePdfRange(first, first)).toBe(true)
-    // 同一处轻微框选偏差（重叠超过一半）仍认作同一条
+    // A slight selection offset at the same spot (overlap over half) is still recognized as the same annotation
     const near = annotation({
       id: 'm3',
       text: '同一句话',

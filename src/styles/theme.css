@@ -1,6 +1,6 @@
-/* 本文件负责：主题变量与配色——@theme 令牌、深色模式覆盖、各套扩展主题及各自的选中态与标志色 */
+/* Purpose of this file: theme variables and palette — @theme tokens, dark-mode overrides, each extended theme with its selected state and brand color */
 @theme {
-  /* 纸与墨 */
+  /* Paper and ink */
   --color-paper: #f5f2eb;
   --color-paper-deep: #eee9dd;
   --color-card: #fcfbf7;
@@ -14,31 +14,31 @@
   --color-line: #e4ddcd;
   --color-line-strong: #d0c6b1;
   /**
-   * 聊天气泡：跟随主题的表面层级，不写死具体颜色。
-   * 聊天列表底色是 paper-deep/40；agent 气泡用 card，用户气泡用 elevated，
-   * 在浅色 / 深色 / 扩展主题里都比列表底色亮一档，不会糊成同一块。
-   */
+ * Chat bubble: surface tier following the theme, no hard-coded concrete color.
+ * The chat list background is paper-deep/40; the agent bubble uses card, the user bubble elevated,
+ * one notch brighter than the list background in light / dark / extended themes, never blurring into one block.
+ */
   --color-bubble-user: var(--color-elevated);
   --color-bubble-agent: var(--color-card);
   /**
-   * 遮罩色（图片预览、抽屉背景这类"压暗下面内容"的表面）。
-   * 单独一个 token 而不是复用 ink：ink 在深色模式下是**浅色**（它是文字色），
-   * 拿它当遮罩会得到一层白纱——深色模式下的图片预览正是这么白的。
-   */
+ * Mask color (surfaces that darken the content below, such as image previews and drawer backgrounds).
+ * A separate token rather than reusing ink: ink is light in dark mode (it is the text color), so
+ * using it as a mask yields a white veil — the image preview in dark mode looked exactly that white.
+ */
   --color-mask: #1f1b17;
 
-  /* 印章红，仅作点睛 */
+  /* Seal red, used as an accent only */
   --color-seal: #a8432f;
   --color-seal-deep: #8c3524;
 
-  /* 语义色：状态与提示（浅色为原值，深色模式在下方覆盖） */
+  /* Semantic colors: states and hints (light values are the originals; dark mode overrides them below) */
   --color-ok: #8a9a6b;
   --color-ok-deep: #5c6b45;
   --color-ok-text: #5c7a3f;
   --color-warn: #c08a2d;
   --color-warn-deep: #8a6420;
 
-  /* 表面层级：正文里嵌套的底色（引用/代码/表格等），集中成 token 以便深色模式替换 */
+  /* Surface tiers: nested fills in the body (quote / code / table etc.), consolidated into tokens so dark mode can replace them */
   --color-sunken: #faf7f0;
   --color-inset: #f3eee2;
   --color-elevated: #fffdf6;
@@ -47,10 +47,10 @@
   --color-mark: #f7e6a8;
 
   /**
-   * 代码块语法高亮（见 src/syntax）：TextMate 的 scope 先归成十来个令牌类型，
-   * 颜色只认这几个变量。**浅色值写在这里，深色族在下方统一覆盖**——
-   * 于是切换浅色/深色是纯 CSS 的事，一个 token 都不用重新解析。
-   */
+ * Code block syntax highlighting (see src/syntax): TextMate scopes are first grouped into about a dozen
+ * token types, and colors recognize only these variables. Light values live here; the dark family is
+ * overridden together below — switching light/dark is then a pure CSS matter, no token needs re-parsing.
+ */
   --color-code-comment: #a0a1a7;
   --color-code-string: #50a14f;
   --color-code-number: #986801;
@@ -66,17 +66,17 @@
   --color-scroll: #d5cbb8;
   --color-scroll-strong: #c2b69e;
 
-  /* 注解标记可选颜色（调色板里的蓝/紫；其余复用上面的语义色） */
+  /* Optional annotation mark colors (blue / purple from the palette; the rest reuse the semantic colors above) */
   --color-anno-blue: #2f6ea8;
   --color-anno-purple: #7a4fa8;
-  /* 荧光标记笔划线色（横划过文字的透明划笔效果） */
+  /* Highlighter stroke color (the transparent pen stroke sweeping across text) */
   --color-anno-hl: rgba(234, 179, 8, 0.4);
   --color-anno-hl-hover: rgba(234, 179, 8, 0.6);
   --color-anno-note-hl: rgba(70, 150, 235, 0.32);
   --color-anno-note-hl-hover: rgba(70, 150, 235, 0.52);
 
-  /* 全站统一使用黑体（无衬线）：中文优先 PingFang / 鸿蒙 / 思源黑体 / 微软雅黑，
-     西文回落到系统 UI 字体。不再提供衬线选项，正文与标题同族，避免宋体混排。 */
+  /* The whole app uses a sans-serif typeface: Chinese prefers PingFang / HarmonyOS / Source Han Sans / Microsoft YaHei;
+     Latin falls back to the system UI font. No serif option remains; body and headings share a family to avoid Song-style mixing. */
   --font-sans: -apple-system, BlinkMacSystemFont, 'Segoe UI Variable Text', 'Segoe UI',
     'PingFang SC', 'HarmonyOS Sans SC', 'Source Han Sans SC', 'Noto Sans SC',
     'Hiragino Sans GB', 'Microsoft YaHei UI', 'Microsoft YaHei', 'Helvetica Neue', Arial,
@@ -84,8 +84,8 @@
   --font-mono: 'JetBrains Mono', ui-monospace, 'Cascadia Code', 'Fira Code', 'Cascadia Mono', Consolas, 'Sarasa Mono SC', Menlo, monospace;
 }
 
-/* ---------- 深色模式 ---------- */
-/* 覆盖 @theme 定义的变量：属性选择器与 :root 同元素但优先级更高，可稳定覆盖 */
+/* ---------- Dark mode ---------- */
+/* Overrides the variables defined in @theme: the attribute selector shares the element with :root but has higher specificity, so it overrides reliably */
 :root[data-theme='dark'] {
   --raw-paper: #17150f;
   --raw-paper-deep: #120f0b;
@@ -118,10 +118,10 @@
   --color-scroll: #3a332a;
   --color-scroll-strong: #4e4536;
 
-  /* 深色下提高亮度，保证在深底上可读 */
+  /* Raise brightness under dark backgrounds to keep readability */
   --color-anno-blue: #7fb0dd;
   --color-anno-purple: #b79ae0;
-  /* 深色下透明荧光笔划线（青柠绿与珊瑚暖橙） */
+  /* Transparent highlighter strokes under dark backgrounds (lime green and coral warm orange) */
   --color-anno-hl: rgba(163, 230, 53, 0.45);
   --color-anno-hl-hover: rgba(163, 230, 53, 0.65);
   --color-anno-note-hl: rgba(122, 190, 255, 0.36);
@@ -130,17 +130,19 @@
   color-scheme: dark;
 }
 
-/* ---------- 扩展主题 ---------- */
+/* ---------- Extended themes ---------- */
 /*
- * 每套主题 = 一个同名 data-theme 变量块（appearance.ts 的 THEME_MODES 与这里的
- * 块名一一对应）。规则与深色块相同：*-deep 在浅色系里是「更深、可作文字」，
- * 在深色系里是「更亮、可在深底上读」——语义是「该 token 的强化版」。
+ * Each theme = one same-named data-theme variable block (THEME_MODES in appearance.ts maps one-to-one
+ * to the block names here). Rules match the dark block: *-deep means 'deeper, usable as text' in light
+ * families and 'brighter, readable on a dark background' in dark families — the semantic is 'the stronger
+ * version of that token'.
  *
- * 强调色的取舍：粉 / 蓝 / 绿三套的 --color-seal 跟着主题走（这是它们存在的意义）；
- * 纯白 / 纯黑保留印章红——纯白纸上一点印章红是这套设计的身份，纯黑沿用深色块的
- * 提亮值。注意 plot 曲线默认色与 AI 生成内容的示例色（#a8432f）不跟主题走，
- * 强调色偏离红系的粉 / 蓝 / 绿主题里，图表与正文配色会有轻微的「各说各话」，
- * 这是刻意接受的代价（内容色没法跟着换肤）。
+ * Accent color choices: the pink / blue / green sets follow the theme for --color-seal (that is why they
+ * exist); pure white / pure black keep seal red — a touch of seal red on pure white paper is the identity
+ * of this design, and pure black reuses the dark block's brightened values. Note that the plot curve default
+ * color and the AI-generated-content sample color (#a8432f) do not follow the theme; in pink / blue / green
+ * themes whose accent leaves the red family, chart and body colors drift slightly apart, an accepted
+ * trade-off (content colors cannot follow the skin change).
  */
 :root[data-theme='pink'] {
   --raw-paper: #fbf3f4;
@@ -253,7 +255,7 @@
   color-scheme: light;
 }
 
-/* 纯白：把「纸」推到无色，结构全靠边框与灰阶层级撑起来；印章红照旧点睛 */
+/* Pure white: push the 'paper' to colorless; structure is carried entirely by borders and gray tiers; seal red still accents */
 :root[data-theme='white'] {
   --raw-paper: #ffffff;
   --raw-paper-deep: #f4f4f4;
@@ -291,7 +293,7 @@
   color-scheme: light;
 }
 
-/* 纯黑：OLED 取向，底色压到真黑；语义色沿用深色块的提亮值，-*deep 保持「更亮」语义 */
+/* Pure black: OLED-oriented, background pressed to true black; semantic colors reuse the dark block's brightened values, and -*deep keeps the 'brighter' semantic */
 :root[data-theme='black'] {
   --raw-paper: #000000;
   --raw-paper-deep: #000000;
@@ -335,15 +337,16 @@
   color-scheme: dark;
 }
 
-/* ---------- 扩展主题（第二批） ---------- */
+/* ---------- Extended themes (second batch) ---------- */
 /*
- * 暖纸：羊皮纸底、棕墨，强调色保留印章红——阅读向的浅色，长时间读最省力的一套。
- * 琥珀：暖橙纸面 + 橙红强调；强调色离印章红最近，图表与正文最不打架的一套。
- * 雾紫：薰衣草灰紫 + 紫强调（注解调色板里本就有紫的先例）。
- * 石墨：中性深灰，介于「深色」（暖褐调）与「纯黑」之间的中间档。
- * 夜航蓝：深海军蓝 + 提亮天蓝强调，与「静谧蓝」成昼夜一对。
- * 高对比：真黑底、纯白字、线条加粗提亮——无障碍向；强调色留在红系，
- *   因为所有「强调色上叠白字」的按钮（bg-seal + text-white）在亮黄/亮青上都不可读。
+ * Warm paper: parchment background, brown ink, accent keeps seal red — reading-oriented light, the least
+ * tiring for long reading. Amber: warm orange paper + orange-red accent; the accent is closest to seal
+ * red, the set where chart and body clash least. Mist purple: lavender gray-purple + purple accent (purple
+ * already has precedent in the annotation palette). Graphite: neutral dark gray, the middle tier between
+ * 'dark' (warm brown tone) and 'pure black'. Night blue: deep navy + brightened sky-blue accent, a
+ * day-night pair with 'serene blue'. High contrast: true black background, pure white text, thickened and
+ * brightened lines — accessibility-oriented; the accent stays in the red family, because every 'white text
+ * over accent' button (bg-seal + text-white) is unreadable on bright yellow / bright cyan.
  */
 :root[data-theme='sepia'] {
   --raw-paper: #faf6ea;
@@ -585,7 +588,7 @@
   color-scheme: dark;
 }
 
-/* Cyber：深空蓝黑底、荧光色系——荧光青主强调，荧光绿表达成、荧光琥珀表警示 */
+/* Cyber: deep space blue-black background, fluorescent palette — fluorescent cyan as the main accent, fluorescent green for success, fluorescent amber for warnings */
 :root[data-theme='cyber'] {
   --raw-paper: #0b0e14;
   --raw-paper-deep: #070910;
@@ -629,9 +632,9 @@
   color-scheme: dark;
 }
 
-/* 深色系扩展（石墨 / 夜航蓝 / 高对比 / Cyber）与纯黑同一组伴随：选中态、
-   标志提亮、注解底纹加强、深遮罩。选中态的底色用各自的 seal-deep 现场调（color-mix），
-   同一份规则跟着每套主题走。 */
+/* Dark extended themes (graphite / night blue / high contrast / Cyber) share one companion set with pure black:
+   selected state, brand brightening, strengthened annotation fill, dark mask. The selected-state background is tuned on the spot from each set's seal-deep (color-mix),
+   and the same rule follows every theme. */
 :root[data-theme='graphite'] ::selection,
 :root[data-theme='navy'] ::selection,
 :root[data-theme='contrast'] ::selection,
@@ -645,7 +648,7 @@
 :root[data-theme='cyber'] {
   --scrim: rgba(0, 0, 0, 0.6);
 }
-/* 浅色扩展里强调色偏离红系的两套（琥珀 / 雾紫）选中态跟着各自强调色走 */
+/* The two light extensions whose accent leaves the red family (amber / mist purple) have selected states following their own accent */
 :root[data-theme='amber'] ::selection {
   background-color: rgba(197, 106, 46, 0.18);
 }
@@ -653,7 +656,7 @@
   background-color: rgba(126, 95, 181, 0.16);
 }
 
-/* 选中态跟着强调色走：粉 / 蓝 / 绿三套用各自的强调色薄薄一层（浅底、默认文字色即可） */
+/* Selected state follows the accent: the pink / blue / green sets use a thin layer of their own accent (light background, default text color suffices) */
 :root[data-theme='pink'] ::selection {
   background-color: rgba(207, 87, 135, 0.18);
 }
@@ -663,12 +666,12 @@
 :root[data-theme='green'] ::selection {
   background-color: rgba(79, 143, 69, 0.18);
 }
-/* 纯黑与深色同理：底色深、对比不足，用更亮的红并提亮文字 */
+/* Pure black and dark mode follow the same logic: deep background with insufficient contrast, so use a brighter red and brighten the text */
 :root[data-theme='black'] ::selection {
   background-color: rgba(224, 138, 116, 0.4);
   color: var(--color-ink-strong);
 }
-/* 模态遮罩：纯黑与深色同口径 */
+/* Modal mask: pure black and dark mode share the same baseline */
 :root[data-theme='black'] {
   --scrim: rgba(0, 0, 0, 0.6);
 }
@@ -687,13 +690,13 @@ body {
   background-color: var(--color-paper);
   color: var(--color-ink);
   font-family: var(--font-sans);
-  /* 略松的字距，中文正文更透气、易读 */
+  /* Slightly looser letter spacing: Chinese body text breathes more and reads more easily */
   letter-spacing: 0.015em;
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
 }
 
-/* ---------- 全局图片背景激活时的半透明透出与渐变头帘隐藏 ---------- */
+/* ---------- Semi-transparent see-through and hidden gradient header veil when a global image background is active ---------- */
 :root[data-has-custom-bg='true'] {
   --color-paper: color-mix(in srgb, var(--raw-paper) var(--ui-opacity, 70%), transparent) !important;
   --color-paper-deep: color-mix(in srgb, var(--raw-paper-deep) var(--ui-opacity, 70%), transparent) !important;
@@ -706,7 +709,7 @@ body {
   background-color: transparent !important;
 }
 
-/* 显式给主要面板表面施加半透明，保证在任意 Tailwind 编译或嵌套环境下均能稳固透出背景 */
+/* Explicitly apply semi-transparency to the main panel surfaces, so the background shows through reliably under any Tailwind compilation or nesting */
 :root[data-has-custom-bg='true'] .bg-paper,
 :root[data-has-custom-bg='true'] [class~='bg-paper'] {
   background-color: color-mix(in srgb, var(--raw-paper) var(--ui-opacity, 70%), transparent) !important;
@@ -724,29 +727,29 @@ body {
   background-color: color-mix(in srgb, var(--raw-card) var(--ui-opacity, 70%), transparent) !important;
 }
 
-/* 消除文档区内的背景双层叠加（LearnWorkspace 的 bg-paper 与 NodeNote/SourceEditor 的 bg-card 重叠导致透光率乘方衰减变黑） */
+/* Eliminate double background stacking in the document area (LearnWorkspace's bg-paper overlapping NodeNote/SourceEditor's bg-card compounds the opacity and darkens toward black) */
 :root[data-has-custom-bg='true'] .bg-paper .print-flat.bg-card,
 :root[data-has-custom-bg='true'] .bg-paper [data-doc-pane] > div {
   background-color: transparent !important;
 }
 
-/* TabBar 栏在文档区已有底层透明背景，自身不重复叠加 */
+/* The TabBar already has a transparent background in the document area; it does not stack another layer itself */
 :root[data-has-custom-bg='true'] .bg-paper\/40 {
   background-color: transparent !important;
 }
 
-/* 正文底部固定信息条使用半透明底色，去除实色遮挡 */
+/* The fixed info bar at the body bottom uses a semi-transparent fill to remove solid occlusion */
 :root[data-has-custom-bg='true'] .doc-measure .sticky {
   background-color: color-mix(in srgb, var(--raw-card) var(--ui-opacity, 70%), transparent) !important;
   backdrop-filter: none !important;
 }
 
-/* 顶栏统一使用半透明底色，消除实色遮挡 */
+/* The top bar uses a unified semi-transparent fill to remove solid occlusion */
 :root[data-has-custom-bg='true'] .app-drag {
   background: color-mix(in srgb, var(--raw-paper) var(--ui-opacity, 70%), transparent) !important;
 }
 
-/* 文字描边特性：使用 text-shadow 实现硬描边、无扩散，厚度跟随 --text-stroke-width (0.0 - 1.0px) */
+/* Text stroke feature: a hard, spread-free outline via text-shadow, thickness following --text-stroke-width (0.0 - 1.0px) */
 :root[data-has-text-stroke='true'] body,
 :root[data-has-text-stroke='true'] .note-preview,
 :root[data-has-text-stroke='true'] .moji-agent-md,
@@ -776,7 +779,7 @@ body {
     var(--text-stroke-width, 1px) var(--text-stroke-width, 1px) 0 var(--text-stroke-color, currentColor);
 }
 
-/* 选中态：使用清爽透亮的荧光黄色背景与提亮文字 */
+/* Selected state: a fresh, clear fluorescent yellow background with brightened text */
 ::selection {
   background-color: rgba(250, 204, 21, 0.42);
   color: var(--color-ink-strong);
@@ -786,7 +789,7 @@ body {
   color: #ffffff;
 }
 
-/* Vim 选区持久化高亮：当全局 Vim 命令行唤起时，保持选区荧光样式高亮可见 */
+/* Vim selection persistence highlight: when the global Vim command line is invoked, keep the selection's fluorescent style highlighted and visible */
 ::highlight(vim-selection) {
   background-color: rgba(250, 204, 21, 0.45);
   color: var(--color-ink-strong);
@@ -807,7 +810,7 @@ body[data-theme='dark'][data-vim-command-open='true'] .cm-editor:not(.cm-focused
   background-color: rgba(250, 204, 21, 0.35) !important;
 }
 
-/* 代码编辑器（CodeMirror）核心保护：完全交由编辑器自身的选区图层与主题控制，绝对不覆盖语法高亮 */
+/* Code editor (CodeMirror) core protection: selection layer and theme are left entirely to the editor itself; syntax highlighting is never overridden */
 :root .cm-editor ::selection, :root .cm-editor *::selection,
 :root .cm-content ::selection, :root .cm-content *::selection,
 :root[data-theme] .cm-editor ::selection, :root[data-theme] .cm-editor *::selection,
@@ -817,9 +820,9 @@ body[data-theme='dark'][data-vim-command-open='true'] .cm-editor:not(.cm-focused
   -webkit-text-fill-color: currentColor !important;
 }
 
-/* 应用标志（components/Logo 的内联 SVG）：整枚标志以 currentColor 为唯一的墨，四个渐变
-   都是它的明暗衍生（见组件里的 color-mix）——所以颜色在这里给，换主题整枚跟着换，
-   与壳上那颗（lib/appIcon 用当前强调色重画）是同一个色。 */
+/* App brand mark (the inline SVG in components/Logo): the whole mark uses currentColor as its only ink; the four gradients
+   are all light/dark derivatives of it (see color-mix in the component) — so the color is given here, the whole mark follows the theme when it changes,
+   and it shares the same color as the shell icon (redrawn in the current accent by lib/appIcon). */
 .moji-logo {
   color: var(--color-seal);
 }
@@ -848,11 +851,13 @@ body[data-theme='dark'][data-vim-command-open='true'] .cm-editor:not(.cm-focused
 }
 
 /*
- * 吐司出场：**只管 y 方向**，横向居中由外层那个 left-1/2 + -translate-x-1/2 负责。
+ * Toast entrance: only the y direction is handled; horizontal centering is the job of the outer
+ * left-1/2 + -translate-x-1/2.
  *
- * 这里绝不能写成 translate(-50%, …)：Tailwind v4 的 -translate-x-1/2 落在 translate
- * 属性上（不是 transform），与 keyframes 的 transform 是**叠加**关系，两者一起用
- * 会把气泡推到 -100% 去，动画一结束再跳回正中（见 Toast.tsx 顶部那段说明）。
+ * This must never be written as translate(-50%, …): Tailwind v4's -translate-x-1/2 lands on the
+ * translate property (not transform), which stacks with the keyframes transform; using both together
+ * pushes the bubble to -100%, then jumps back to center after the animation ends (see the note at the
+ * top of Toast.tsx).
  */
 @keyframes toast-in {
   from {
@@ -866,6 +871,53 @@ body[data-theme='dark'][data-vim-command-open='true'] .cm-editor:not(.cm-focused
 }
 .animate-toast-in {
   animation: toast-in 0.22s cubic-bezier(0.21, 1.02, 0.73, 1);
+}
+
+/*
+ * Agent global message notice (GroupMentionPush): drops from the top and auto-closes once the bottom
+ * progress bar fills. Entry handles y and scale only; horizontal centering is the outer
+ * left-1/2 + -translate-x-1/2 (same as toast-in).
+ */
+@keyframes agent-toast-drop {
+  from {
+    opacity: 0;
+    scale: 0.96;
+    transform: translateY(-10px);
+  }
+  to {
+    opacity: 1;
+    scale: 1;
+    transform: none;
+  }
+}
+.agent-toast {
+  animation: agent-toast-drop 0.24s cubic-bezier(0.21, 1.02, 0.73, 1);
+}
+@keyframes agent-toast-progress {
+  from {
+    width: 100%;
+  }
+  to {
+    width: 0;
+  }
+}
+.agent-toast-progress {
+  display: block;
+  height: 100%;
+  width: 100%;
+  background: color-mix(in oklab, var(--color-seal) 55%, transparent);
+  animation-name: agent-toast-progress;
+  animation-timing-function: linear;
+  animation-fill-mode: forwards;
+}
+@media (prefers-reduced-motion: reduce) {
+  .agent-toast {
+    animation: none;
+  }
+  .agent-toast-progress {
+    animation: none;
+    width: 0;
+  }
 }
 
 @keyframes soft-pulse {

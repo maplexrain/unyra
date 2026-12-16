@@ -1,8 +1,8 @@
 /**
- * api 门面与 help 的口径：装配出来的组不一定在本层开放，三层组也必须枚举到叶子。
+ * API facade and help rules: assembled groups are not necessarily opened at this layer; three-level groups must also be enumerated to the leaf.
  *
- * 现场问题：work 的 help 列了 design，但 `typeof api.design === 'undefined'`；
- * 根因是 `mountedApiNames` 只枚举一层，design.component.list 没进 Worker 名单。
+ * Production issue: work's help listed design, but `typeof api.design === 'undefined'`;
+ * root cause: `mountedApiNames` enumerated only one level, so design.component.list never entered the Worker list.
  */
 import { describe, expect, it } from 'vitest'
 import { buildApi } from '../src/agent/sandbox/api'

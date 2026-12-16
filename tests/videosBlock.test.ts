@@ -119,12 +119,12 @@ describe('videosBlock 选集链路解析与渲染', () => {
 
       hydrateVideos(container)
 
-      // 等待异步 promise 决议
+      // Wait for the async promise to resolve
       await new Promise((r) => setTimeout(r, 10))
 
       expect(mockHost.getVideoData).toHaveBeenCalledWith('node-1')
       const buttons = container.querySelectorAll('button')
-      expect(buttons.length).toBe(2) // 只有第 1 讲和第 3 讲
+      expect(buttons.length).toBe(2) // Only lecture 1 and lecture 3
 
       buttons[0].click()
       expect(onOpen).toHaveBeenCalledWith('node-1', {
@@ -146,11 +146,11 @@ describe('videosBlock 选集链路解析与渲染', () => {
         </div>
       `
 
-      // 首次水合时没有 host
+      // No host on first hydration
       const cleanup = hydrateVideos(container)
       expect(container.querySelectorAll('button').length).toBe(0)
 
-      // 稍后宿主注入
+      // Host injected later
       const mockHost: VideoBlockHost = {
         getVideoData: vi.fn().mockResolvedValue({
           videoTitle: '延后课程',

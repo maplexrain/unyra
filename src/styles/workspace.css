@@ -1,12 +1,13 @@
-/* 本文件负责：工作区的其余样式——查找高亮、页签栏与源码视图 */
-/* ---------- 查找高亮 ---------- */
+/* Remaining workspace styles: find highlight, tab bar, and source view */
+/* ---------- Find highlight ---------- */
 
 /*
- * 文档区查找（Ctrl+F）命中处的底色。
+ * Background color for document find (Ctrl+F) hits.
  *
- * 用 CSS Custom Highlight API 给 Range 上色，**一个 DOM 节点都不改**——往正文里插
- * <mark> 会打乱渲染期的注解（了解 / 注解）与 React 的 reconciliation，下一次重渲染
- * 还会把它抹掉。Highlight 只画颜色，正文的 DOM 原样不动（见 components/learn/FindBar）。
+ * The CSS Custom Highlight API colors a Range without changing **a single DOM node** —
+ * inserting <mark> into the body would disturb render-time annotations (understanding /
+ * marks) and React reconciliation, and the next re-render would wipe it. Highlight only
+ * paints color; the body DOM stays untouched (see components/learn/FindBar).
  */
 ::highlight(browse-vim-search),
 ::highlight(unyra-find),
@@ -20,15 +21,17 @@
   color: #fff;
 }
 
-/* ---------- 页签栏与源码视图 ---------- */
+/* ---------- Tab bar and source view ---------- */
 
 /*
- * 当前页签顶部的高亮条：整条栏只有这一个元素（见 tabbar/useActiveTabGlider）。
+ * Highlight bar atop the active tab: the only such element in the whole bar (see
+ * tabbar/useActiveTabGlider).
  *
- * 分两层：外层窗口是整条栏宽，只负责按滚动区可视边界裁一刀；内层那根线宽度恒为
- * 1px，位置与目标宽度都写进 transform（translate3d + scaleX）。left / width 会让
- * 整条页签栏每帧重新布局，切页签时正好撞上正文排版；transform 走合成线程，主线程
- * 卡住也能把滑动跑完。
+ * Two layers: the outer window spans the bar width and only clips to the scroll viewport;
+ * the inner line is a constant 1px wide, with position and target width in transform
+ * (translate3d + scaleX). left/width would reflow the whole tab bar every frame,
+ * colliding with body layout when switching tabs; transform runs on the compositor
+ * thread, so the slide finishes even if the main thread stalls.
  */
 .moji-tab-glider-window {
   position: absolute;
@@ -57,10 +60,11 @@
 }
 
 /*
- * 页签条横向溢出时的滚动：三五个页签之后就一定会溢出，
- * 但那条滚动条只有 4px、又压在页签下沿上，看着像页签自己长了条毛边。
- * 藏起来——激活的页签会自己滚到中间（见 TabBar 的居中滚动），
- * 需要手动滚的时候用触摸板的横向滚动或 Shift + 滚轮，都是本来就有的操作。
+ * Scrolling when the tab strip overflows horizontally: it overflows after three or five
+ * tabs, but the 4px scrollbar sitting on the strip's lower edge looks like a fuzzy edge
+ * on the tabs themselves. Hidden — the active tab scrolls to center on its own (see
+ * TabBar's centered scroll); manual scrolling still works via trackpad horizontal
+ * swipe or Shift + wheel, both pre-existing gestures.
  */
 .moji-tab-strip {
   scrollbar-width: none;
@@ -70,7 +74,8 @@
 }
 
 /*
- * 页签换位与拖拽：页签之间交换位置时不进行 transform 补间过渡，消除重排抽动 Bug。
+ * Tab reordering and dragging: no transform tween while tabs swap positions, to remove
+ * the reflow jitter bug.
  */
 .moji-tab {
   transition: opacity 0.14s ease, background-color 0.14s ease, border-color 0.14s ease !important;
@@ -80,11 +85,12 @@
 }
 
 /*
- * 应用页入口（设置 / 智能体）被激活时的**下边框**。
+ * **Bottom border** when an app entry (Settings / Agent) is active.
  *
- * 文档页签那一批由整条栏共用的一条 glider 画（见 .moji-tab-glider，一道 2px 的 seal 横线，
- * 跟着页签横滑）；这两颗不在那条栏里（它们常驻顶栏，不跟页签栏换落点），
- * 所以自己画一条**一模一样**的：同高 2px、同贴栏底、同一个 seal 色调。
+ * The document tabs use one shared glider for the whole bar (see .moji-tab-glider, a 2px
+ * seal line sliding with the tabs); these two are outside that bar (pinned to the top
+ * bar, they do not move with the tab strip), so an identical one is drawn here: same
+ * 2px height, same bar-bottom alignment, same seal tone.
  */
 .moji-app-entry[aria-selected='true']::after {
   content: '';
@@ -98,12 +104,14 @@
 }
 
 /*
- * 浏览模式下的 Vim 虚拟光标 / 拖尾 / 速度线在编辑器外一律不出现。
+ * In browse mode the Vim virtual cursor / trail / speed lines never appear outside the
+ * editor.
  *
- * 编辑器自己的方块光标由 CodeMirror 的 cmSmoothCursor 画（只活在 .cm-editor 里）；
- * 这几个浏览层元素会跟着全局选区飘到正文、侧栏、设置页上，看着像是「Vim 光标
- * 漏得到处都是」。这里统一隐藏，浏览模式的键盘动作照旧由选区承担，不再依赖
- * 这条装饰性光标。
+ * The editor's own block cursor is drawn by CodeMirror's cmSmoothCursor (lives only in
+ * .cm-editor); these browse-layer elements drift with the global selection onto body,
+ * sidebar, and settings pages, looking like the "Vim cursor leaked everywhere". They are
+ * hidden here; browse-mode keyboard actions still work through the selection, no longer
+ * relying on this decorative cursor.
  */
 .moji-browse-virtual-cursor,
 .moji-browse-cursor-trail,
@@ -134,7 +142,7 @@
   box-shadow: 0 0 10px color-mix(in srgb, var(--color-seal, #38bdf8) 60%, transparent);
 }
 
-/* 跟随残影光带（Follower Trail）：略带滞后感（240ms），在位移过程中拖出流光速度感 */
+/* Follower trail: slight lag (240ms) that draws a light-speed streak during movement */
 .moji-browse-cursor-trail {
   position: absolute;
   top: 0;
@@ -155,7 +163,7 @@
   box-shadow: 0 0 14px color-mix(in srgb, var(--color-seal, #38bdf8) 70%, transparent);
 }
 
-/* 速度线容器：纯负责绝对定位与角度旋转 */
+/* Speed-line container: only handles absolute positioning and angle rotation */
 .moji-browse-speed-line {
   position: absolute;
   top: 0;
@@ -168,7 +176,7 @@
   will-change: transform;
 }
 
-/* 主速度线流光：沿轨迹高速冲刺并消散 */
+/* Primary speed streak: dashes along the track at high speed and dissipates */
 .moji-browse-speed-streak {
   position: absolute;
   top: 0;
@@ -190,7 +198,7 @@
   animation: moji-browse-speed-streak 190ms cubic-bezier(0.12, 0.9, 0.25, 1) forwards;
 }
 
-/* 次级速度线 */
+/* Secondary speed streak */
 .moji-browse-speed-substreak {
   top: -3px;
   height: 1px;
@@ -219,12 +227,12 @@
   }
 }
 
-/* 初次落位或跳跃时禁用过渡 */
+/* Disable transition on initial placement or jump */
 .moji-browse-cursor-no-transition {
   transition: none !important;
 }
 
-/* 静止状态下的呼吸脉冲闪烁（移动中移除该类保持常亮） */
+/* Breathing pulse blink while stationary (the class is removed while moving to stay lit) */
 @keyframes moji-browse-cursor-pulse {
   0%, 100% {
     opacity: 1;
@@ -239,15 +247,18 @@
 }
 
 /*
- * 页签的进出场（见 lib/tabPresence，文档区与导师栏共用这一套）。
+ * Tab enter/exit (see lib/tabPresence; shared by document area and tutor column).
  *
- * 入场是**动画**（animation）：只在新开那一枚挂上 moji-tab-in，150ms 从下方 4px 浮上来。
- * 短是有意的——页签是「开了就要去看」的东西，慢一点就变成在拦人。
+ * Enter is an **animation**: only the newly opened tab gets moji-tab-in, floating up 4px
+ * over 150ms. Short on purpose — a tab is something you open to look at; any slower
+ * feels like a barrier.
  *
- * 退场是**过渡**（transition）：关掉的那枚宽度收拢、淡出。宽度要 min-width 与 max-width
- * 一起收——页签自带 min-w（短标题也好按），只收 max-width 的话 min-width 会在最后一刻
- * 把宽度顶回去，槽位合不上。两道一起收，它才是真的闭上，邻居滑过来也顺。
- * 不加 !important：与上面那条同理，这里是无层样式，压得住 @layer utilities 的 min-w / max-w。
+ * Exit is a **transition**: the closing tab's width collapses and fades out. Width must
+ * shrink both min-width and max-width — the tab has a built-in min-w (short titles still
+ * easy to press); shrinking only max-width lets min-width push the width back at the last
+ * moment and the slot does not close. Shrinking both truly closes it, and neighbors slide
+ * in smoothly. No !important: same reason as above; this is an unlayered style that beats
+ * @layer utilities min-w / max-w.
  */
 @keyframes moji-tab-in {
   from {
@@ -272,7 +283,7 @@
   opacity: 0;
   overflow: hidden;
   transform: translateY(2px) scale(0.96);
-  /* 收的过程中不该还能点：它的槽位正在消失，点上去不知道会命中谁 */
+  /* Not clickable while collapsing: its slot is disappearing; a press would hit an unknown target */
   pointer-events: none;
   transition:
     min-width 160ms ease-in,
@@ -292,11 +303,12 @@
 }
 
 /*
- * 聊天副栏的进出场：整块从右侧平移，宽度固定。
+ * Chat side-panel enter/exit: the whole block translates in from the right, width fixed.
  *
- * 上一版同时动画 width 与 transform，进场第一帧宽度是 0，translateX(100%) 等于 0px，
- * 看起来只剩「布局撑开」而不是滑动；现在 width 不参与动画，面板从它自己的完整宽度外
- * 滑进来，平移一眼可见。进出场都收在 200ms。
+ * The previous version animated width and transform together; at the first enter frame
+ * width is 0, so translateX(100%) equals 0px and it looks like layout expanding rather
+ * than sliding. Now width is out of the animation: the panel slides in from outside its
+ * own full width, and the translation is clearly visible. Both directions stay within 200ms.
  */
 @keyframes moji-chat-side-in {
   from {
@@ -336,9 +348,10 @@
 }
 
 /*
- * 聊天正文列：消息列表与输入框共用同一列宽，避免两处各自写一个 max-width
- * 之后慢慢漂开。800px 是内容列（含左右各 16px 内边距），输入卡片因此与
- * 消息正文的左右边缘对齐。
+ * Chat body column: the message list and input box share one column width, so two
+ * separately written max-widths do not drift apart. 800px is the content column
+ * (including 16px padding on each side), so the input card aligns with the message
+ * body's left and right edges.
  */
 .moji-chat-column {
   width: 100%;
@@ -347,7 +360,7 @@
   padding-inline: 1rem;
 }
 
-/* 群聊空态打字机的光标：有节奏地闪，不抢正文的颜色。 */
+/* Group-chat empty-state typewriter caret: blinks rhythmically, does not take the body text color. */
 @keyframes moji-type-caret {
   0%,
   45% {
@@ -371,16 +384,17 @@
 }
 
 /*
- * 空白页签**未被选中**时的提醒（见 TabBar 的 idleBlank）：
- * 一圈印章红的描边与极淡的底色缓慢呼吸，配着图标一起明暗——「这里还开着一个
- * 什么都没打开的页签」，不处理就一直轻轻亮着。
+ * Reminder for an unselected blank tab (see idleBlank in TabBar): a slow breathing seal-
+ * red outline and faint background, brightening and dimming together with the icon — "a
+ * tab with nothing opened here is still running"; left alone it keeps glowing softly.
  *
- * 为什么只动 border-color / background-color：这两个属性只触发重绘、不触发排版，
- * 一枚 120px 宽的小方块在 2.8s 一个来回里几乎不花什么；换成 transform/box-shadow
- * 反而要额外一层合成。
+ * Why only border-color / background-color: these trigger repaint only, not layout; a
+ * 120px square costs almost nothing over a 2.8s cycle. transform/box-shadow would need an
+ * extra compositing layer instead.
  *
- * 鼠标扫上去就停（animation: none）：那时用户已经在看它，底色该让给 hover 的正常反馈，
- * 不然两种底色会打架。同样的理由，prefers-reduced-motion 下直接不呼吸。
+ * It stops on hover (animation: none): the user is already looking at it, and the base
+ * should yield to the normal hover feedback, otherwise the two backgrounds clash. By the
+ * same reason it does not breathe under prefers-reduced-motion.
  */
 @keyframes moji-tab-attn {
   0%,
@@ -402,7 +416,7 @@
   animation: none;
 }
 
-/* 图标跟着一起呼吸：比描边稍亮一档，让人先看到「这张纸」，再看到「这一格」 */
+/* The icon breathes along: one shade brighter than the outline, so the eye catches the "paper" first, then the "cell" */
 @keyframes moji-blank-breathe {
   0%,
   100% {
@@ -425,9 +439,10 @@
 }
 
 /*
- * 活动页签（预览页签）：标题斜体、亮度压低一档。
- * 用户还没「认领」这份文档，先给一个比普通页签弱一级的视觉身份；
- * 双击标题或在文档里操作过之后由上层清掉 activity，样式自动还原。
+ * Active tab (preview tab): italic title, one shade dimmer. The user has not "claimed"
+ * this document yet, so it gets a visual identity one level weaker than a normal tab;
+ * after double-clicking the title or acting in the document, the parent clears the
+ * activity and the style reverts automatically.
  */
 .moji-tab-activity {
   font-style: italic;
@@ -438,10 +453,11 @@
 }
 
 /*
- * 顶栏中段是页签栏的容器，但页签栏本身按内容宽度排布：
- * 少页签时不把中段撑满，多页签时最多吃满可用宽度，再由页签条自己横向滚动。
- * 中段不再用 flex:1 占满：页签右侧的空白留在顶栏上，可以直接拖窗口；
- * 右侧账号与窗口按钮靠 ml-auto 保持在最右。
+ * The top-bar middle is the tab bar's container, but the bar itself lays out by content
+ * width: with few tabs it does not fill the middle; with many it takes at most the
+ * available width, then the strip scrolls horizontally itself. The middle no longer uses
+ * flex:1 to fill: empty space to the right of the tabs stays on the top bar and can drag
+ * the window; account and window buttons on the far right stay pinned via ml-auto.
  */
 .topbar-tabs > * {
   width: fit-content;
@@ -451,35 +467,41 @@
 }
 
 /*
- * 智能体页里的**副栏形态**（[data-doc-split]，见 workspace/agentPane 与 GroupBody）：
- * 同一个父级里把子元素分到左右两列——左列是聊天页（智能体页签的保活层），
- * 右列自上而下是「**副栏自己的页签条（水平，贴顶）** + 该页签正文」。
+ * **Side-pane layout** in the agent page ([data-doc-split], see workspace/agentPane and
+ * GroupBody): children split into two columns under the same parent — left column the
+ * chat page (the agent-tab keep-alive layer), right column top-to-bottom "the side pane's
+ * own tab strip (horizontal, pinned top) + that tab's body".
  *
- * 为什么用 CSS 而不是换 DOM 结构：换父等于重挂，正文里的 CodeMirror、网页 guest、
- * 终端进程会全部重建（网页与终端本来就是要保活的）。这里只改位置，节点一动没动。
+ * Why CSS rather than a different DOM structure: swapping the parent means remounting, and
+ * the body's CodeMirror, web guest, and terminal process would all rebuild (web and
+ * terminal are meant to be kept alive). Only positions change here; nodes are untouched.
  *
- * 两个变量：--moji-pane-left（左列宽 = 100% - 副栏占比）由 GroupBody 按副栏百分比
- * 现算；--moji-pane-strip（页签条高度）在这里定死 2.5rem，右列的正文与常驻层都从它
- * 下面起排。两者都是"改位置"，不参与任何尺寸测量。
+ * Two variables: --moji-pane-left (left column width = 100% minus side-pane ratio) is
+ * computed live by GroupBody from the pane percentage; --moji-pane-strip (tab strip
+ * height) is fixed here at 2.5rem, and the right-column body and keep-alive layers start
+ * below it. Both are "position only", not involved in any size measurement.
  *
- * 注意 `--moji-pane-left` 是**继承属性**：改它一次，整棵子树都要重算样式（实测 9215 个
- * 节点 35ms）。所以只在「副栏占比真的变了」时由 React 写它；拖宽的每一帧改的是下面
- * 这几个消费元素自己的 inline 几何（见 workspace/paneDragGeometry.ts），不碰变量。
+ * Note `--moji-pane-left` is an **inherited property**: changing it once restyles the
+ * whole subtree (measured: 9215 nodes, 35ms). So React writes it only when the pane
+ * ratio actually changes; every drag frame changes the consumers' own inline geometry
+ * (see workspace/paneDragGeometry.ts), not the variable.
  */
 [data-doc-split] {
   --moji-pane-strip: 2.5rem;
 }
 
-/* 右列：原本 inset-0 的常驻层（网页 / 视频 / 终端）让开左列，并从页签条下面起排 */
+/* Right column: keep-alive layers formerly inset-0 (web / video / terminal) clear the left column and start below the tab strip */
 [data-doc-split] [data-doc-right] {
   left: var(--moji-pane-left) !important;
   top: var(--moji-pane-strip) !important;
 }
 
 /*
- * 正文盒本身是 flex 子项（不是绝对定位），用外边距把它让到右列页签条下面。
- * 高度要自己减掉条高：它在 stretch 的容器里，不给高度就会被拉满整格、钻到条底下。
- * 入场动画只在这一态出现时跑一次（属性一加，选择器才成立，见 motion.css 的 keyframes）。
+ * The body box itself is a flex item (not absolutely positioned); margins push it below
+ * the right-column tab strip. Height must subtract the strip height itself: in a stretch
+ * container, without a height it fills the whole cell and slides under the strip. The
+ * enter animation runs once when this state appears (the selector matches only once the
+ * attribute is added; see the keyframes in motion.css).
  */
 [data-doc-split] [data-doc-right-flex] {
   margin-left: var(--moji-pane-left);
@@ -488,7 +510,7 @@
   animation: moji-pane-body-in 0.26s cubic-bezier(0.2, 0.9, 0.3, 1) ease-out;
 }
 
-/* 右列入场扫描线（见 motion.css 的 moji-pane-sweep）：贴着页签条下沿往下扫一次就消失 */
+/* Right-column enter sweep (see moji-pane-sweep in motion.css): sweeps down from the tab strip's bottom edge once and vanishes */
 [data-doc-split] [data-doc-pane-sweep] {
   position: absolute;
   left: var(--moji-pane-left);
@@ -507,8 +529,9 @@
 }
 
 /*
- * 形态切换按钮（workspace/PaneToggle）：两枚字形常驻 DOM，靠透明度 + 位移交叉淡入；
- * 任何页面都可点（非智能体页点下去先落到聊天页），脉冲只作为换挡反馈。
+ * Layout toggle button (workspace/PaneToggle): two glyphs stay in the DOM and cross-fade
+ * via opacity + offset. Clickable on any page (on a non-agent page it lands on the chat
+ * first); the pulse is only a gear-change feedback.
  */
 .pane-toggle-glyph {
   transform-box: fill-box;
@@ -534,33 +557,38 @@
 }
 
 /*
- * 副栏顶部那条页签条本身不再做整条落下 / 淡入：用户 2026-12-04 要的是**栏本体从顶栏
- * 平移到副栏**。整条先透明再位移，会把刚飞过来的栏又藏掉半拍；移动由 TabBar 的 FLIP
- * 负责（见 workspace/tabBarMorph），这里只保留右侧「收起副栏」按钮的固有位置。
+ * The side pane's top tab strip itself no longer drops/fades in: what the user wanted on
+ * 2026-12-04 was **the bar body translating from top bar to side pane**. Fading the whole
+ * bar out before moving would hide the just-arrived bar for half a beat; the move is
+ * handled by TabBar's FLIP (see workspace/tabBarMorph), and only the right "collapse pane"
+ * button's fixed position is kept here.
  */
 
-/* 左侧工具条（DocFloat）落进右列正文里，并且仍在页签条之下（它以前是 left-3 / top-2.5） */
+/* The left toolbar (DocFloat) lands inside the right-column body, still below the tab strip (it used to be left-3 / top-2.5) */
 [data-doc-split] [data-doc-float] {
   left: calc(var(--moji-pane-left) + 0.75rem) !important;
   top: calc(var(--moji-pane-strip) + 0.625rem) !important;
 }
 
-/* 左列：聊天页（智能体页签）的保活层铺满副栏左侧 */
+/* Left column: the chat page (agent tab) keep-alive layer fills the pane's left side */
 [data-doc-split] [data-doc-left] {
   left: 0 !important;
   right: calc(100% - var(--moji-pane-left)) !important;
 }
 
 /*
- * 顶栏 ⇄ 副栏的**几何过渡**（用户 2026-12-03「动画在哪」）：
- * 上一版只给了右侧内容一段淡入 + 18px 位移，两列的**位置本身**是在一帧里跳过去的，
- * 眼睛看到的就是「啪」地闪一下。这里把参与搬家的每一层都挂上 transition，
- * 让「文档盒让位 / 常驻层收进右列 / 聊天列压回左侧」沿同一条 0.26s 曲线一起走完。
+ * **Geometry transition** between top bar and side pane (user 2026-12-03: "where is the
+ * animation"?). The previous version only faded the right content in with an 18px offset;
+ * the columns' **positions themselves** jumped in one frame, reading as a snap flash. Here
+ * every layer involved in the move gets a transition, so "document box yields / keep-alive
+ * layer tucks into the right column / chat column presses back left" all run along the
+ * same 0.26s curve.
  *
- * 关键：transition 必须写在**两种形态都匹配得到**的选择器上（这几条属性本身是常驻的），
- * 不能写在 `[data-doc-split] …` 里——收栏那一瞬 `data-doc-split` 先被摘掉，
- * 声明跟着消失，回程就又没有动画了（这正是「只有开栏有动画」的老毛病）。
- * 几何值仍由上面的 [data-doc-split] 规则给，这里只管「怎么过去」。
+ * Key: the transition must sit on a selector matching **both** layouts (these properties
+ * are persistent themselves), not inside `[data-doc-split] …` — at collapse,
+ * data-doc-split is removed first, the declaration vanishes with it, and the return trip
+ * loses its animation (the old "only opening animates" bug). Geometry values still come
+ * from the [data-doc-split] rules above; this only handles "how it gets there".
  */
 [data-doc-right-flex],
 [data-doc-right],
@@ -574,8 +602,9 @@
 }
 
 /*
- * 拖宽条例外：拖动时每帧都在改这几处的几何，带上补间会变成「跟着手慢慢飘」。
- * PaneStrip 按下抓取条时给分栏容器打上 data-doc-resizing，拖完摘掉。
+ * Resize-drag exception: geometry here changes every frame while dragging; adding tween
+ * would make it "drift slowly after the hand". PaneStrip marks the split container with
+ * data-doc-resizing while the grip is pressed, removed after the drag.
  */
 [data-doc-resizing] [data-doc-right-flex],
 [data-doc-resizing] [data-doc-right],
@@ -585,16 +614,18 @@
 }
 
 /*
- * 未激活的常驻正文片：保留 DOM 与滚动位置，但不参与当前绘制和布局。
- * 用 content-visibility 而不是 display:none——后者会把整棵子树的布局状态丢掉，
- * 切回来时浏览器只能从零排一遍（教学文档 13,191 个布局对象，单次 1.84s）。
- * absolute 让它不占 flex 的位置；当前显示的那一片仍是正常流里的 flex-1。
+ * Inactive keep-alive body slices: DOM and scroll position preserved, but excluded from
+ * current paint and layout. Uses content-visibility rather than display:none — the
+ * latter drops the whole subtree's layout state, and switching back forces the browser to
+ * lay out from scratch (teaching document: 13,191 layout objects, 1.84s single pass).
+ * absolute keeps it from taking a flex slot; the currently shown slice stays a flex-1 in
+ * normal flow.
  */
 .doc-pane-idle {
   content-visibility: hidden;
 }
 
-/* 聊天列只在副栏形态里被量出宽度；开合时它从满宽压到左列 / 再铺回满宽 */
+/* The chat column's width is measured only in side-pane layout; on open/close it shrinks from full width to the left column / expands back to full width */
 .moji-chat-layer {
   transition:
     left 0.26s cubic-bezier(0.2, 0.9, 0.3, 1),
@@ -602,15 +633,17 @@
 }
 
 /*
- * 副栏顶部那条页签栏的落点：它画的就是**同一条栏**（同一个 TabBar），所以这里不给页签
- * 另立一套底色——激活那枚照样抬 bg-card，与顶栏形态一模一样，搬下来时不换脸。
+ * Landing point for the side pane's top tab bar: it draws the **same bar** (one TabBar),
+ * so no separate background is given to the tabs here — the active one still lifts to
+ * bg-card, exactly as in top-bar layout, so it keeps the same face when moved down.
  */
 
 /*
- * 顶栏是「悬空的一条」，不参与容器分隔：
- * 不加背景、不加底边，页签自身也不带边框。
- * 用 !important 是为了压掉 TabBar 根节点与页签条里任何残留的状态边框
- * （拖拽 / 激活 / 关系色此前各自带过 border-line，容易在顶栏底部露成一条亮线）。
+ * The top bar is a "floating strip", not part of container separation:
+ * no background, no bottom edge, and tabs carry no border themselves.
+ * !important overrides any residual state borders on the TabBar root or strip
+ * (drag / active / relation colors previously each added border-line, which easily
+ * showed as a bright line along the top bar's bottom).
  */
 .app-drag.no-print {
   border: 0 !important;
@@ -626,27 +659,33 @@
 }
 
 /*
- * 节点宇宙页签（TabBar 里 kind 'outline' 的那一枚）的字色：**从主题色现算**——
- * seal（各配色的强调色，随主题换）与 ink（正文色）按 oklab 混出一条「哑光强调色」。
- * 两个变量在每个主题里明暗相对（ink 永远与背景反差），所以浅色主题混出来偏深、
- * 深色主题混出来偏亮，对比度自动成立；色相也永远属于当前主题，换配色不用改这里。
- * 不直接用 seal 本色：那套红太吵（用户否过），混一层 ink 让它安静下来但仍一眼可辨。
+ * Text color for the node-universe tab (the kind 'outline' entry in TabBar): **computed
+ * from the theme color** — seal (the per-palette accent, changes with theme) and ink
+ * (body color) mixed in oklab into a "matte accent". The two variables are light/dark
+ * relative in every theme (ink always contrasts the background), so the mix runs darker
+ * in light themes and lighter in dark themes; contrast holds automatically, and the hue
+ * always belongs to the current theme, so no change here when switching palettes. Seal
+ * itself is not used directly: that red is too loud (rejected by the user); mixing in a
+ * layer of ink quiets it while keeping it recognizable at a glance.
  */
 .moji-tab-struct {
   color: color-mix(in oklab, var(--color-seal) 60%, var(--color-ink));
 }
 
 /*
- * 源码视图的正文：**与预览同一族字体**（用户定的）。
+ * Source view body text: **the same font family as the preview** (user-specified).
  *
- * 从前这里用等宽字体：Markdown 源文的缩进看着更"对齐"，但中文字在等宽字体下
- * 本来就散，再加上全局那 0.015em 的字距，整篇读起来比预览松一大截；来回切源码/预览
- * 时字还变两次。现在字族与字距都按预览来，只留 tab-size——制表位仍要对齐。
+ * It used to be monospace: Markdown source indentation looks more "aligned", but CJK
+ * glyphs are already loose in monospace, and with the global 0.015em letter-spacing the
+ * whole block reads much airier than the preview; the font also changed twice when
+ * toggling source/preview. Now family and letter-spacing follow the preview; only
+ * tab-size stays — tab stops still need to align.
  *
- * 字号由组件按 --doc-scale 写成内联的 font-size（与预览视图共用同一个系数）。
+ * Font size is written inline by the component per --doc-scale (shared coefficient with
+ * the preview view).
  *
- * 不画滚动条：编辑时它会随行数忽隐忽现，占掉的那十几像素还让正文与预览对不齐
- * （内容超出照样能滚，只是不显示那条槽）。
+ * No scrollbar: while editing it flickers with line count, and the dozen-plus pixels it
+ * takes also misalign body and preview (overflow still scrolls; the track just does not show).
  */
 .moji-source-editor {
   font-family: var(--font-sans);
@@ -660,10 +699,10 @@
 }
 
 /*
- * ---------- 试卷配图（题干下的 SVG 插图，见 learn/exam/svg 与 workspace/examImageCheck） ----------
+ * ---------- Exam figures (SVG illustration under the question stem; see learn/exam/svg and workspace/examImageCheck) ----------
  *
- * 图的源码是模型给的，宽高自己带一套——这里统一收成「按容器宽度自适应」，
- * 不让一张 2000px 的 svg 把卷面撑破。
+ * The figure source comes from the model with its own width/height; here it is unified to
+ * "adapt to container width", so a 2000px SVG cannot break the exam layout.
  */
 .moji-exam-figure {
   margin-top: 8px;
@@ -676,22 +715,25 @@
 }
 
 
-/* ---------- 思维导图的网格底（见 components/learn/outline/MindmapView） ---------- */
+/* ---------- Mindmap grid background (see components/learn/outline/MindmapView) ---------- */
 
 /*
- * 画布的底子：一层点阵 + 一层更稀的细网格。
+ * Canvas base: one dot layer plus one sparser fine-grid layer.
  *
- * 为什么要有它：思维导图是一张可以无限平移的空白，没有底纹的时候「拖到哪儿了」
- * 完全没有参照——四张卡片孤零零浮在米色上，挪动和缩放的量感只能靠卡片自己猜。
- * 点阵给一个稳定的参照物，人一拖就知道自己走了多远。
+ * Why it exists: a mindmap is an infinitely pannable blank; without a pattern there is
+ * no reference for "where did I drag to" — four cards float alone on beige, and movement
+ * and zoom can only be guessed from the cards themselves. The dots give a stable reference
+ * so a drag shows how far you went.
  *
- * 两层用 background-image 叠（顺序即图层顺序，点在上、格在下）：点阵密而弱、
- * 网格稀而更弱，合起来是一张「纸上有格」的底，而不是两个图案叠出来的花。
- * 颜色取主题的 --color-line（随主题变），透明度压到很低——底纹是背景，
- * 抢了卡片（前景）的注意力就本末倒置了。
+ * The two layers stack via background-image (order = layer order; dots on top, grid
+ * below): dots dense and faint, grid sparse and fainter, together a "gridded paper" base
+ * rather than two patterns overlaid. Color takes the theme's --color-line (follows theme),
+ * opacity kept very low — the pattern is background; stealing attention from the cards
+ * (foreground) would put the cart before the horse.
  *
- * background-size 用 24px / 120px 这组：24 是卡片间距（GAP_X=88, GAP_Y=22）量级上的
- * 一个整数分格，120 点阵正好五格——缩放时两层各自走各自的节奏，不至于重合出摩尔纹。
+ * background-size uses 24px / 120px: 24 is an integer subdivision of the card spacing
+ * (GAP_X=88, GAP_Y=22) scale, and 120 dots make exactly five cells; while zooming the two
+ * layers keep their own rhythm so they do not align into moiré.
  */
 .bg-dot-grid {
   background-color: var(--color-paper);
@@ -709,7 +751,7 @@
     0 0;
 }
 
-/* ---------- 思维导图：节点长出、收起与挤压补间 ---------- */
+/* ---------- Mindmap: node sprout, collapse, and squeeze interpolation ---------- */
 
 @keyframes moji-node-sprout {
   from {
@@ -777,15 +819,17 @@
 }
 
 /*
- * 日程到点的「顶栏呼吸」。
+ * "Top-bar breathing" when a schedule event is due.
  *
- * 铺在顶栏里的一层绝对定位光带（见 chrome.tsx）：从印章色到警告色再回来，
- * 背景横向缓慢推移 + 整体透明度呼吸。负 z-index 让它只压在顶栏背景之上、
- * 所有按钮之下——顶栏是 backdrop-blur 建立的层叠上下文，负值不会漏到外面去。
+ * An absolutely positioned light band over the top bar (see chrome.tsx): seal color to
+ * warn color and back, background drifting slowly sideways plus overall opacity breathing.
+ * Negative z-index keeps it above only the top-bar background, below all buttons — the
+ * top bar is a backdrop-blur stacking context, so the negative value does not leak out.
  *
- * 为什么是「光」而不是直接给顶栏换背景：顶栏本身带着 from-card/90 到 paper/70 的
- * 渐变，改它就得在两个渐变之间插值，主题一换还得再调一次；叠一层光只要一个 color-mix，
- * 深浅主题都成立。指针穿透由调用点上的 pointer-events-none 保证。
+ * Why a "light band" rather than swapping the top-bar background: the bar itself carries a
+ * from-card/90 to paper/70 gradient; changing it means interpolating between two gradients,
+ * and retuning on every theme switch. A layered band needs one color-mix and works in
+ * light and dark. Pointer pass-through is guaranteed by pointer-events-none at the call site.
  */
 @keyframes moji-schedule-glow {
   0%,
@@ -818,13 +862,13 @@
   }
 }
 
-/* ---------- 结构画布 ---------- */
+/* ---------- Structure canvas ---------- */
 
 /*
- * 跳转之后目标节点亮一下边框：从「有一圈亮边」衰减到没有。
+ * After a jump, the target node flashes a border: decays from "a bright ring" to none.
  *
- * 用 box-shadow 而不是 border：border 会改盒模型、把卡片挤动一像素，
- * 而这圈光只是提示「你被带到这儿了」，不该让画面抖。
+ * Uses box-shadow rather than border: border changes the box model and nudges the card a
+ * pixel; this ring only signals "you were brought here" and should not shake the view.
  */
 @keyframes moji-structure-flash {
   0% {
@@ -849,8 +893,9 @@
 }
 
 /*
- * 从节点列表拖出一张卡时，**能当它上级**的卡描一圈呼吸的光——
- * 「手松在我身上能接住」的视觉语言。同样是 box-shadow：border 会挤动盒模型。
+ * When dragging a card out of the node list, cards that **can be its parent** outline a
+ * breathing ring — the visual language of "release on me to catch it". box-shadow again:
+ * border would nudge the box model.
  */
 @keyframes moji-structure-candidate {
   0%,
@@ -878,9 +923,10 @@
 }
 
 /*
- * 设置页扁平化：设置本来就该像一张表 / 一份清单，而不是一叠卡片。
- * 只拆「容器卡」（section 与圆角 + 边框 + 卡片底色的 div），
- * 可点击的主题 / 壁纸缩略卡（带 group 类）保留自己的选中边框与缩放。
+ * Settings page flattening: settings should read as a table / list, not a stack of cards.
+ * Only "container cards" are stripped (sections and divs with rounded + border + card
+ * background); clickable theme / wallpaper thumbnail cards (with the group class) keep
+ * their selected border and scale.
  */
 .settings-flat section,
 .settings-flat div[class*='rounded-xl'][class*='border'][class*='bg-card']:not([class*='group']),
@@ -892,7 +938,7 @@
   box-shadow: none;
 }
 
-/* 标题下面紧跟的那行解释性小字：设置页只留标题，正文让控件自己说话 */
+/* The explanatory small print right under a heading: the settings page keeps headings only; controls speak for themselves */
 .settings-flat h1 + p,
 .settings-flat h2 + p,
 .settings-flat h3 + p,
@@ -901,8 +947,10 @@
 }
 
 /*
- * 设置页内容限宽：tab 页（左栏 / 顶栏）照旧铺满，只有实际控件所在的一列收窄。
- * 屏幕再宽也不让输入框、开关、说明行被拉成一整行——那会让「标签—控件」离得很远。
+ * Settings content width cap: tab pages (left bar / top bar) still fill out; only the
+ * column holding the actual controls narrows. No matter how wide the screen, inputs,
+ * toggles, and description lines are not stretched into one row — that would push label
+ * and control far apart.
  */
 .settings-flat .settings-column > :not(header) {
   width: 100%;

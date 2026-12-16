@@ -38,7 +38,7 @@ describe('terminal multi-tab and registry', () => {
     expect(getNextTerminalSeq([])).toBe('1')
     expect(getNextTerminalSeq(tabs)).toBe('3')
 
-    // 如果序号有空隙（例如 1 和 3 已开），优先补齐 2
+    // If the sequence has a gap (e.g. 1 and 3 are open), fill in 2 first
     const gappedTabs: LearnTab[] = [
       {
         id: 'term:1',
@@ -106,26 +106,26 @@ describe('terminal multi-tab and registry', () => {
     const now = Date.now()
     const dateSpy = vi.spyOn(Date, 'now')
 
-    // 第一次按 Shift
+    // First Shift press
     dateSpy.mockReturnValue(now)
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Shift', bubbles: true }))
     expect(openBarSpy).not.toHaveBeenCalled()
 
-    // 200ms 后第二次按 Shift -> 触发双击 Shift 唤起 open 模式
+    // Second Shift after 200ms -> double Shift triggers open mode
     dateSpy.mockReturnValue(now + 200)
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Shift', bubbles: true }))
     expect(openBarSpy).toHaveBeenCalledWith({ mode: ':', prefill: 'open ' })
 
     openBarSpy.mockClear()
 
-    // 测试非 Shift 键阻断：Shift -> 'A' -> Shift
+    // Test that a non-Shift key breaks the sequence: Shift -> 'A' -> Shift
     dateSpy.mockReturnValue(now + 1000)
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Shift', bubbles: true }))
     dateSpy.mockReturnValue(now + 1100)
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'a', bubbles: true }))
     dateSpy.mockReturnValue(now + 1200)
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Shift', bubbles: true }))
-    // 因为中间夹杂了 'a'，不能触发双击 Shift
+    // The interleaved 'a' prevents double Shift from triggering
     expect(openBarSpy).not.toHaveBeenCalled()
 
     cleanup()

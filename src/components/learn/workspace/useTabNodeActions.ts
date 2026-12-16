@@ -1,8 +1,9 @@
 /**
- * 页签 / PDF 页面共用的「放进节点宇宙」宿主动作。
+ * Shared host actions for tabs / PDF pages that put the current content into the node universe.
  *
- * 从 LearnWorkspace 抽出来，不只是为了体积门禁：这件事属于「当前页签如何落到目标」，
- * 与工作区渲染无关；集中在一处后，页签右键和 PDF 右键不会各写一套。
+ * Extracted from LearnWorkspace, not only for the size gate: this belongs to 'how the current
+ * tab lands on a target', unrelated to workspace rendering; centralizing it keeps tab context
+ * menus and PDF context menus from maintaining two copies.
  */
 import { useCallback } from 'react'
 import type { Annotation, LearnStore, LearnTab, TabRef } from '../../../learn/types'
@@ -23,15 +24,18 @@ export interface TabNodeActionsDeps {
     target: 'self' | 'others' | 'right' | 'all',
     opts?: { confirm?: boolean; skipDirty?: boolean },
   ) => void
+  /** Persist a tab's unsaved body first: this gate must pass before copying files / closing the old tab */
+  saveTabDraft: (tabId: string) => Promise<{ ok: boolean; error?: string }>
 }
 
-export function useTabNodeActions({ getLatest, set, onToast, openOverlay, openTab, closeTab }: TabNodeActionsDeps) {
+export function useTabNodeActions({ getLatest, set, onToast, openOverlay, openTab, closeTab, saveTabDraft }: TabNodeActionsDeps) {
   const makeWebNode = useWebNodeFromTab({ getLatest, set, onToast, openOverlay })
-  const makeFileNode = useFileNodeFromTab({ getLatest, set, onToast, openTab, closeTab })
+  const makeFileNode = useFileNodeFromTab({ getLatest, set, onToast, openTab, closeTab, saveTabDraft })
 
   /**
-   * 未绑定网页页签点「标记」前的建节点：quiet 建卡，不弹拓扑浮层——用户还在原页上，
-   * 只是要把这次标记存进节点。返回 nodeId 供调用方立刻写入。
+   * Create the node before an unbound web tab's 'mark' action: create the card quietly, no
+   * topology popup — the user is still on the original page and only wants this mark saved
+   * to the node. Returns nodeId for the caller to write immediately.
    */
   const ensureWebNode = useCallback(
     (tab: LearnTab) => {
@@ -41,7 +45,7 @@ export function useTabNodeActions({ getLatest, set, onToast, openOverlay, openTa
     [makeWebNode],
   )
 
-  /** PDF 阅览产生的标注 / OCR 缓存都写回文件节点（不再依赖 localStorage / caps 全局缓存） */
+  /** Annotations / OCR cache produced while reading a PDF write back to the file node (no longer relying on localStorage / the global caps cache) */
   const patchFileNode = useCallback(
     (nodeId: string, patch: { annotations?: Annotation[]; ocrCache?: FileOcrCache }) => {
       const r = updateFileNode(getLatest(), nodeId, patch)

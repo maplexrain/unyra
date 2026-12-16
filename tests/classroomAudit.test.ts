@@ -4,7 +4,7 @@ import { VISUAL_VERB_WHITELIST } from '../src/learn/classroom/verbs'
 import { BUILTIN_ANIMATIONS } from '../src/learn/classroom/registry'
 import { CLASSROOM_COURSE_EXAMPLE, CLASSROOM_LAYOUT } from '../src/learn/classroom/contract'
 
-/** 深拷贝契约里的最小示例当底稿，逐项破坏看校验是否接得住 */
+/** Deep-copy the contract's minimal example as a base, then break each item one by one to check the audit holds up */
 const okCourse = () => JSON.parse(JSON.stringify(CLASSROOM_COURSE_EXAMPLE))
 
 describe('classroom course audit（写入校验 + 静态体检）', () => {
@@ -13,7 +13,7 @@ describe('classroom course audit（写入校验 + 静态体检）', () => {
     expect(r.errors).toEqual([])
     expect(r.warnings).toEqual([])
     expect(r.stats).toEqual({ scenes: 2, actions: 12, speaks: 5, visuals: 4 })
-    // 示例必须自己先做到「开场介绍、先画后声、结尾收束」
+    // The example itself must first follow "opening intro, visuals before speech, closing wrap-up"
     expect((CLASSROOM_COURSE_EXAMPLE.scenes[0].actions[0] as { type: string }).type).toBe('visual')
     expect(JSON.stringify(CLASSROOM_COURSE_EXAMPLE)).not.toContain('checkpoint')
     const lastScene = CLASSROOM_COURSE_EXAMPLE.scenes.at(-1)!
@@ -138,7 +138,7 @@ describe('classroom course audit（写入校验 + 静态体检）', () => {
     expect(auditCourse(c).errors.some((e) => e.includes('on*'))).toBe(true)
     scene.html = '<div id="x">文本</div><script>steal()</script>'
     expect(auditCourse(c).errors.some((e) => e.includes('<script>'))).toBe(true)
-    // data-on-click 这类非事件属性不误伤
+    // Non-event attributes like data-on-click must not be flagged
     scene.html = '<div id="x" data-on-click="no">ok</div>'
     scene.actions = []
     expect(auditCourse(c).errors).toEqual([])

@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 /**
- * 群聊空态：提示必须一行一行地打出来，不能把整段话折成多行。
+ * Group chat empty state: the prompt must be typed out line by line; a whole paragraph must not be wrapped into multiple lines.
  */
 import { createElement, act } from 'react'
 import { createRoot } from 'react-dom/client'

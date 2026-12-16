@@ -16,7 +16,7 @@ describe('Structure Tour Gate', () => {
   it('detects seen status from both unyra and moji legacy keys', () => {
     expect(isStructureTourSeen()).toBe(false)
 
-    // 测试旧键兼容
+    // Test legacy key compatibility
     localStorage.setItem('moji:structure:tour-seen', '1')
     expect(isStructureTourSeen()).toBe(true)
   })

@@ -1,6 +1,6 @@
 /**
- * 目标级资源目录的兜底：刚建的空目标还没有根节点，但磁盘上的目标目录已经按目标名存在。
- * 群聊附件转存必须找到它，否则消息会静默变成「没有附件」。
+ * Fallback for the goal-level resource directory: a freshly created empty goal has no root node yet, but its on-disk directory already exists by goal name.
+ * Group-chat attachment relocating must find it; otherwise the message silently becomes "no attachment".
  */
 import { describe, expect, it } from 'vitest'
 import { goalDirOf, goalStaticDir } from '../src/learn/static/location'

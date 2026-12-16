@@ -113,7 +113,7 @@ describe('OpenAI 推理模型兼容（Issue #265）', () => {
     expect(presetOf('openai')?.protocols).toEqual(['openai', 'responses'])
     expect(protocolOf(openaiConfig())).toBe('openai')
     expect(protocolOf(openaiConfig('responses'))).toBe('responses')
-    // 只有预设显式允许的协议才生效
+    // Only protocols explicitly allowed by the preset take effect
     expect(protocolOf(openaiConfig('anthropic'))).toBe('openai')
 
     const normalized = normalizeAiSettings({

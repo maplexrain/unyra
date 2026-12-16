@@ -1,16 +1,17 @@
 /**
- * 大纲跳转的**目标位置算式**（见 lib/outline 的 headingJumpTarget）。
+ * The **target-position formula** for outline jumps (see headingJumpTarget in lib/outline).
  *
- * 为什么值得一个用例：这条式子是跳转的核心，而它唯一的性质——
- * **结果与「此刻滚到哪」无关**——正是「动画可以每帧重算目标」的前提。
- * 一旦有人把它改成「先记下当前位置再算」，这条用例立刻会红，
- * 而那个 bug 在界面上表现为「跳一次跳不准，得点好几次」。
+ * Why it deserves a case: this formula is the core of the jump, and its only property —
+ * **the result is independent of where the page currently scrolls to** — is the premise for
+ * "the animation can recompute the target every frame". If someone changes it to "record
+ * the current position first, then compute", this case turns red right away; that bug
+ * shows in the UI as "one jump misses, you have to click several times".
  */
 import { describe, expect, it } from 'vitest'
 
 import { headingJumpTarget } from '../src/lib/outline'
 
-/** 容器顶在视口 100px 处（不随滚动变化）；标题在正文里第 2000px 处 */
+/** Container top at viewport 100px (does not change with scroll); heading at 2000px in the body */
 const box = (scrollTop: number) => ({
   scrollTop,
   getBoundingClientRect: () => ({ top: 100 }),

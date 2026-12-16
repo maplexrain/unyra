@@ -1,10 +1,12 @@
 /**
- * AI Agent 核心类型。
+ * Core types for the AI Agent.
  *
- * 该模块保持框架无关（不依赖 React / 学习领域），便于复用到其它场景：
- * - AgentPart / ConversationMessage：会话的持久化与渲染结构
- * - AgentEvent：运行时向前端推送的增量事件（思考 / 工具 / 正文）
- * - AgentTool：可注册的工具；新增能力只需实现一个工具并注册进 ToolRegistry
+ * This module stays framework-agnostic (no React / learning-domain dependency) so it can be
+ * reused in other scenarios:
+ * - AgentPart / ConversationMessage: persistence and rendering structure for the conversation
+ * - AgentEvent: incremental events pushed to the frontend at runtime (thinking / tool / body)
+ * - AgentTool: a registrable tool; adding a capability only means implementing one tool and
+ *   registering it into the ToolRegistry
  */
 import type { ChatUsage, ServerToolCall, ServerToolStep } from '../ai/types'
 import type { AgentProfileId, AgentVoice } from './agentProfile'
@@ -12,26 +14,29 @@ import type { DeliveryRecord } from './delivery'
 import type { WorkflowParams, WorkflowParamSource } from './workflow/types'
 import type { AskAnswers, AskFormPayload } from './sandbox/types/ask'
 
-/** 会话里一条消息的组成片段：思考过程、正文回复、一次工具调用、一条运行时提示 */
+/** A component fragment of one conversation message: thinking, body reply, one tool call, a runtime notice */
 export type AgentPart =
   | { type: 'thinking'; text: string }
   | { type: 'text'; text: string }
   | { type: 'notice'; level: 'warn' | 'info'; text: string }
   /**
-   * 跳边界：一轮 Agent 可以来回好几跳（思考 → 工具 → 再思考），实发时**每跳是一条独立的
-   * assistant 消息**；历史还原（toChatHistory）必须按同样的边界切开才能与上一轮实发的
-   * 结构逐字节对齐（前缀缓存能否命中的唯一判据）。runtime 在一跳的工具全部执行完、
-   * 下一跳开始前发一次 hop 事件，applyEvent 把它记成这个片段。只服务于历史还原，
-   * 界面不渲染它；没有标记的旧数据按「整轮一条」还原（见 learn/agent/history 的说明）。
+   * Hop boundary: one Agent turn can bounce across several hops (thinking → tool → more
+   * thinking); when actually sent, **each hop is an independent assistant message**. History
+   * replay (toChatHistory) must be split along the same boundaries to stay byte-aligned with
+   * what was last sent (the sole criterion for a prefix-cache hit). Runtime emits one hop event
+   * after a hop's tools finish, before the next hop starts; applyEvent records it as this
+   * fragment. It serves history replay only and is not rendered; legacy data without the mark
+   * replays as one message per whole turn (see learn/agent/history).
    */
   | { type: 'hop' }
   | {
       /**
-       * 动态注入的提示词模块（见 learn/ai/promptModules）：发生在 agent loop 的边界
-       * （当前这条请求已完整），它是**回复内部的一个片段**——界面渲染成与思考/工具
-       * 同层的折叠块（不分割轮次），toChatHistory 在它所在的位置补发一条 user 消息
-       * （text 就是当时注入的全文，逐字节重放，见 agent/history）。
-       * 去重判据扫 parts 里的 key（retired 的消息不算——压缩后要能重新注入）。
+       * Dynamically injected prompt module (see learn/ai/promptModules): it lands at the agent
+       * loop boundary (the current request is complete). It is **a fragment inside a reply** —
+       * rendered as a collapsed block at the same level as thinking/tool calls (it does not split
+       * turns); toChatHistory replays a user message at its position (text is the full injected
+       * text, replayed byte-for-byte, see agent/history). Dedup scans the key in parts (retired
+       * messages do not count — a module folded away by compression must be re-injectable).
        */
       type: 'prompt-module'
       key: string
@@ -39,28 +44,30 @@ export type AgentPart =
     }
   | {
       /**
-       * 通道消息的跳边界注入（role-work 的 Work / Agent 通道，见 learn/roleWork）：
-       * 与 prompt-module 同一条镜像纪律——runtime 在 hop 边界 push 一条 **user** 消息
-       * （pushInjection 对 user 角色恒不降级），宿主把通道消息记成本片段；toChatHistory
-       * 在它所在的位置补发一条 **恒为 user** 的消息（逐字节重放，见 agent/history）。
-       * 界面渲染成与思考/工具同层的折叠块。
+       * Channel-message injection at the hop boundary (role-work Work / Agent channels, see
+       * learn/roleWork): mirrors the prompt-module rule — runtime pushes a **user** message at
+       * the hop boundary (pushInjection never downgrades the user role); the host records the
+       * channel message as this fragment; toChatHistory replays a **always-user** message at its
+       * position (byte-for-byte replay, see agent/history). Rendered as a collapsed block at the
+       * same level as thinking/tool calls.
        */
       type: 'channel-message'
-      /** 通道消息 id */
+      /** Channel message id */
       channelId: string
       text: string
     }
   | {
       /**
-       * DeepSeek 服务端联网工具的一次调用（`deepseek_web_search` / `deepseek_read_url`）。
-       * 只在 work 层开启；界面在思维列表里展开成「搜了什么、看了哪些来源」。
+       * One call to a DeepSeek server-side web tool (`deepseek_web_search` / `deepseek_read_url`).
+       * Enabled only in the work layer; the UI expands it in the thinking list as 'what was
+       * searched, which sources were read'.
        */
       type: 'web'
-      /** 服务端 call id */
+      /** Server-side call id */
       id: string
-      /** 第几步；同一轮可能有多步 */
+      /** Step number; one turn may have several steps */
       step: number
-      /** 本步的思考原文，回传历史时按步恢复 */
+      /** Raw reasoning text of this step; restored step by step when replaying history */
       reasoning?: string
       call: ServerToolCall
     }
@@ -68,147 +75,154 @@ export type AgentPart =
       type: 'tool'
       id: string
       name: string
-      /** 模型给出的原始参数 JSON */
+      /** Raw argument JSON given by the model */
       args: string
-      /** 工具执行结果（供展示） */
+      /** Tool execution result (for display) */
       result: string
       ok: boolean
       status: 'running' | 'done' | 'error'
       /**
-       * **调用级**失败：代码跑通了，只是其中某几次 api 调用没有生效（位置校验不过、
-       * 标题撞名、题目格式不对……）。它与「这段代码根本跑不起来」是两回事——
-       * 后者是 red 的失败，前者只是「有一件事没做成」，界面上用黄色点一下，
-       * 状态仍算完成（见 ToolCard 与 agent/sandbox/execute 的 ok / soft 说明）。
+       * **Call-level** failure: the code ran through, but some api calls inside did not take
+       * effect (position check failed, title collided, question format wrong …). This differs
+       * from 'the code could not run at all' — the latter is a red failure; the former is only
+       * 'one thing did not work out', shown with a yellow highlight, status still counts as
+       * done (see ToolCard and the ok / soft notes in agent/sandbox/execute).
        */
       soft?: boolean
       /**
-       * 这次调用**附带回的图片**（如 execute 里看图 / 读图 api 附带了一张图）。
-       * 字节在磁盘上，这里只有引用（见 MessageImage）。
+       * Images **attached with this call** (e.g. an image carried by an execute view/read api).
+       * Bytes live on disk; only a reference is kept here (see MessageImage).
        */
       images?: MessageImage[]
     }
 
 /**
- * role-work 四通道的公共戳。宿主在消息入站时写入，模型只能读、不能改：
- * - user：用户通道（界面输入 / 用户附件）；
- * - agent：角色通道（另一位 role 私聊发来的话）；
- * - work：工作通道（本 role 的 work 交付或状态）；
- * - group：群聊通道（多角色共用一条会话，必须 @ 才能点名交付）。
+ * Common stamp for the four role-work channels. Written by the host on inbound messages; the
+ * model can only read it, not change it:
+ * - user: user channel (input / user attachments)
+ * - agent: role channel (message privately sent by another role)
+ * - work: work channel (this role's work delivery or status)
+ * - group: group channel (multiple roles share one session; an @ is required to name a receiver)
  */
 export type ChannelKind = 'user' | 'agent' | 'work' | 'group'
 
- /** 通道里的一端：用户 / 角色 / 工作会话 / 群聊 */
+ /** One end of a channel: user / role / work session / group */
 export interface ChannelPeer {
   kind: 'user' | 'role' | 'work' | 'group'
   id: string
   name: string
 }
 
-/** 工作通道消息的性质：最终交付 / 中间商量 / 能力转交（见 2026-12-02 执行书 1.3） */
+/** Nature of a work-channel message: final delivery / intermediate discussion / capability handoff (see 2026-12-02 spec 1.3) */
 export type WorkMessageKind = 'delivery' | 'discuss' | 'handoff'
 
-/** 协作模式：面向用户的正式任务 / 同行之间的内部能力补齐（RPC，禁止直接发给用户） */
+/** Collaboration mode: user-facing formal task / internal capability gap-fill between peers (RPC; must not be sent directly to the user) */
 export type ReplyMode = 'user_facing' | 'internal_assist'
 
 /**
- * work 回包的**来源上下文**：role 派单那一刻绑定的通道，随回包信封一起回来。
+ * **Origin context** of a work reply: the channel bound when the role dispatched the task,
+ * returned along with the reply envelope.
  *
- * 为什么要它：从前 role 靠「最近一条入站 `channel`」猜该回哪条通道，用户在群里派活、
- * 中途又有人私聊一句，交付回来就会串到私聊里（2026-12-02 用户报过一次）。通道是
- * **派单时的事实**，不该在收包时再猜一遍，所以由 Runtime 写进信封，role 只读。
+ * Why it exists: previously a role guessed the reply channel from 'the most recent inbound
+ * channel'; if the user dispatched in a group and someone later sent a private message, the
+ * delivery would land in the private chat (reported once on 2026-12-02). The channel is a
+ * **fact of dispatch time**, not something to re-guess on receipt, so Runtime writes it into
+ * the envelope and the role only reads it.
  */
 export interface WorkOriginContext {
-  /** 这条任务是从哪条通道派出去的（work 回包时 role 按它路由） */
+  /** Channel this task was dispatched from (role routes the work reply by it) */
   channel: ChannelKind
-  /** 来源对端（user 通道 = 用户；group = 群；agent = 委派方 role） */
+  /** Origin peer (user channel = user; group = group; agent = delegating role) */
   peerId?: string
   peerName?: string
-  /** 触发本轮的入站信封 id（原话透传 / 引用回指用） */
+  /** Id of the inbound envelope that triggered this turn (verbatim passthrough / quote-back) */
   originMessageId?: string
-  /** 若由其他 role 委派，记委派方 */
+  /** If delegated by another role, the delegator's id */
   delegatorRoleId?: string
-  /** 完成后直接向用户汇报（user_facing）还是只回传给委派方（internal_assist） */
+  /** Report directly to the user when done (user_facing) or reply only to the delegator (internal_assist) */
   replyMode: ReplyMode
 }
 
-/** 入站消息的来源与时间戳（模型历史里会渲染成一行元信息抬头） */
+/** Origin and timestamp of an inbound message (rendered as a metadata header line in the model history) */
 export interface ChannelStamp {
   channel: ChannelKind
   from: ChannelPeer
   to: ChannelPeer
   ts: number
   envelopeId: string
-  /** 所属学习目标；群聊按目标分开，私聊 / agent / work 可省略 */
+  /** Owning learning goal; groups are split by goal, omitted for private / agent / work */
   goalId?: string
-  /** 群聊评论串索引（`通道id>消息id`）；一级主楼也可能带（表示它拥有/继承了一条评论串） */
+  /** Group thread index (`channelId>messageId`); a top-level root may also carry it (owns/inherits a thread) */
   threadId?: string
-  /** 该消息属于哪条一级主楼；只有评论区里的消息才填，一级主楼不填 */
+  /** Which top-level root this message belongs to; only messages in a thread fill it, roots do not */
   threadRootId?: string
-  /** 本条群消息是否把当前 role 作为唯一 mention 激活；缺省 = 只是 @ 抄送，不一定是自己的任务 */
+  /** Whether this group message activated the current role as the sole mention; default = mere @ cc, not necessarily its task */
   mention?: boolean
-  /** 这条入站消息自带的交付账；role mind 里的用户消息据此展示交付组件 */
+  /** Delivery record carried by this inbound message; drives the delivery component on user messages in the role mind */
   delivery?: DeliveryRecord
-  /** work 回包的来源上下文（只有 channel = work 时才有）；role 按它路由，不靠翻历史猜 */
+  /** Work-reply origin context (present only when channel = work); role routes by it instead of scanning history */
   originContext?: WorkOriginContext
-  /** work 回包的性质（delivery / discuss / handoff）；缺省按 delivery */
+  /** Work-reply nature (delivery / discuss / handoff); defaults to delivery */
   workKind?: WorkMessageKind
-  /** work 给 role 留的第一手内部笔记（不直接给用户看，只沉淀在 role 上下文） */
+  /** First-hand internal note the work leaves for the role (not shown to the user, kept only in role context) */
   internalNotes?: string
-  /** 同行协作模式（agent / group 入站）；internal_assist 时禁止直接向用户汇报 */
+  /** Peer collaboration mode (agent / group inbound); internal_assist forbids reporting directly to the user */
   replyMode?: ReplyMode
 }
 
 /**
- * 通道强关联：这一轮 agent loop 是从哪条通道启动的（「从哪启动就关联哪」）。
+ * Strong channel link: which channel this agent loop started from ('link to where it
+ * started from').
  *
- * 生命周期：本轮 loop 开始时写入，**一直有效到下一轮 loop 开始**（下一轮按新的
- * 来源覆盖它）。它不是会话的永久属性，只决定「程序自动发的通道消息该落在哪」
- * 与「work 状态面板该显示在哪条通道」。
+ * Lifecycle: written when this loop starts and **stays valid until the next loop starts** (the
+ * next turn overwrites it from the new origin). It is not a permanent session property; it only
+ * decides where auto-sent channel messages land and which channel shows the work status panel.
  */
 export interface ChannelLink {
   channel: ChannelKind
-  /** 群聊按目标分频道；私聊 / agent / work 可省略 */
+  /** Groups split by goal; omitted for private / agent / work */
   goalId?: string
-  /** 群聊评论串索引（`group:<goalId>><主楼 id>`）；缺省 = 落在整群的一级列表 */
+  /** Group thread index (`group:<goalId>><root id>`); default = lands in the group's top-level list */
   threadId?: string
   threadRootId?: string
-  /** 关联建立时刻（本轮 loop 开始） */
+  /** When the link was established (this loop start) */
   since: number
 }
 
-/** 通道消息里的额外数据：正文之外的日志 / 原始结果 / 长文本，界面折叠展示，避免刷屏。 */
+/** Extra data on a channel message: logs / raw results / long text beyond the body, shown collapsed to avoid flooding. */
 export interface ChannelExtra {
-  /** 折叠条的标题，例如「调研原始结果」「工具输出」 */
+  /** Collapsed bar title, e.g. 'raw research results' or 'tool output' */
   title?: string
-  /** 放在正文之外的完整数据；支持 Markdown */
+  /** Full data outside the body; Markdown supported */
   text: string
-  /** 展示格式；缺省 text */
+  /** Display format; defaults to text */
   format?: 'text' | 'markdown' | 'json'
 }
 
-/** ask 气泡的生命周期状态：pending 之外一律不可再提交。 */
+/** Lifecycle status of an ask bubble: anything other than pending cannot be submitted again. */
 export type ChannelAskStatus = 'pending' | 'answered' | 'cancelled' | 'expired'
 
 /**
- * 通道里的 ask 气泡。表单本身来自 agent/sandbox 的 AskFormPayload；
- * expiresAt 是宿主写死的截止时间（毫秒时间戳），UI 据此画倒计时进度条。
+ * An ask bubble in the channel. The form itself comes from agent/sandbox's AskFormPayload;
+ * expiresAt is the fixed deadline written by the host (ms timestamp), and the UI draws the
+ * countdown progress bar from it.
  */
 export interface ChannelAsk {
   id: string
   form: AskFormPayload
   expiresAt: number
   status: ChannelAskStatus
-  /** 气泡挂出的时间；取消时据此算打开时长 */
+  /** When the bubble opened; used to compute how long it was open on cancel */
   openedAt?: number
-  /** 用户是否展开 / 操作过表单（只悬停看过也算打开） */
+  /** Whether the user expanded / interacted with the form (hover-only counts as opened) */
   expanded?: boolean
-  /** 用户提交 / 取消 / 超时的时间 */
+  /** When the user submitted / cancelled / it timed out */
   settledAt?: number
-  /** 提交成功时的答案快照：表单不消失，只读回看就靠它 */
+  /** Snapshot of answers on successful submit; the form stays put and read-only review relies on it */
   answers?: AskAnswers
 }
 
-/** 一条通道流水：role 的外部收发都在这里，聊天层只读它，不碰工具/思考。 */
+/** One channel record: all the role's inbound/outbound traffic lives here; the chat layer reads it only, never tools/thinking. */
 export interface ChannelMessage {
   id: string
   kind: ChannelKind
@@ -216,66 +230,72 @@ export interface ChannelMessage {
   from: ChannelPeer
   to: ChannelPeer
   /**
-   * 消息正文。单独一行 `---` 可分隔简短 / 详细：分隔线前是口语化短汇报，
-   * 后面是详细改动、索引名、标识符与专业说明；聊天层默认只显示短汇报。
+   * Message body. A standalone `---` line splits short / detailed: before the line is a casual
+   * short report, after it the detailed changes, index names, identifiers and technical notes;
+   * the chat layer shows the short report by default.
    */
   text: string
-  /** role 手写的一小段标题（≤10 字），同一 agent 连续消息卡牌堆叠时作卡头；空串/缺省用序号 */
+  /** A short hand-written title (≤10 chars) used as the card header when consecutive messages from the same agent stack; empty/omitted falls back to a number */
   title?: string
   /**
-   * 下一步建议（用户口吻）：挂在气泡下方；点击后填入输入框，并沿当前通道自动发回给
-   * 发这条消息的 agent。只随 user / group 对外消息，最多 4 条，每条 ≤60 字。
+   * Next-step suggestion (in the user's voice): hung under the bubble; clicking fills it into the
+   * input and sends it back along the current channel to the agent that sent the message. Only
+   * travels with external user / group messages, at most 4, each ≤60 chars.
    */
   suggest?: string[]
   ts: number
   attachments?: { images?: MessageImage[]; files?: MessageFile[] }
-  /** 正文之外的额外数据（可折叠）；Agent 之间的大段结果优先放这里 */
+  /** Extra data beyond the body (collapsible); long agent-to-agent results go here first */
   extra?: ChannelExtra
-  /** 结构化问询气泡；有它时正文只是引子，界面画表单与倒计时 */
+  /** Structured ask bubble; when present the body is just a lead-in, and the UI draws the form and countdown */
   ask?: ChannelAsk
-  /** work.send / chat.send 引用转发的用户消息 id */
+  /** Id of the user message quoted/forwarded by work.send / chat.send */
   quoteMessageId?: string
-  /** 抄送对象：只同步上下文，不激活、不跑新一轮（一条消息可抄送多位） */
+  /** CC recipients: context only, no activation, no new turn (a message may cc several) */
   cc?: ChannelPeer[]
   /**
-   * 本条消息唯一被激活的 mention。一条消息最多一个；只有它会在送达之外启动一轮。
-   * 用户消息的首个 @ 由宿主解析成 mention，agent 侧显式传 `mention`。
+   * The single activated mention for this message. At most one per message; only it starts a new
+   * turn beyond delivery. The host parses the first @ in a user message into a mention; the agent
+   * side passes `mention` explicitly.
    */
   mention?: ChannelPeer
-  /** 本轮交付账（work 交付 / role 转发到通道时带上，界面在气泡下方展示） */
+  /** This turn's delivery record (carried on work delivery / role channel forward; shown under the bubble) */
   delivery?: DeliveryRecord
-  /** 所属学习目标（群聊按目标分开；其它通道可省略） */
+  /** Owning learning goal (groups split by goal; other channels may omit it) */
   goalId?: string
   /**
-   * 群聊评论串索引，格式严格为 `通道id>消息id`（通道id = `group:<goalId>`，消息id = 一级主楼 id）。
-   * 一级主楼带它表示「这条消息拥有/继承了这条评论串」；评论区里的评论带它 + threadRootId。
+   * Group thread index, strictly `channelId>messageId` (channelId = `group:<goalId>`, messageId =
+   * top-level root id). A root carrying it owns/inherits the thread; comments in the thread carry
+   * it plus threadRootId.
    */
   threadId?: string
   /**
-   * 该消息属于哪条一级主楼（只有评论区里的消息才填）。一级主楼不填，所以群聊一级列表
-   * 用 `!threadRootId` 过滤；ask 这类落在一级但继承任务线程的消息可以只带 threadId。
+   * Which top-level root this message belongs to (only thread messages fill it). Roots leave it
+   * blank, so the group top-level list filters with `!threadRootId`; messages like asks that land
+   * at top level but inherit a task thread may carry only threadId.
    */
   threadRootId?: string
-  /** 收口兜底自动补发（模型没显式 send） */
+  /** Fallback auto-resend on close (the model did not explicitly send) */
   auto?: boolean
-  /** 静默汇报：只入目标 role 的上下文与通道流水，不启动它一轮（chat.send silent:true） */
+  /** Silent report: enters only the target role's context and channel log, does not start a turn (chat.send silent:true) */
   silent?: boolean
-  /** work 回包的来源上下文（channel = work 时由 Runtime 写入；role 只读，不能改） */
+  /** Work-reply origin context (written by Runtime when channel = work; role read-only) */
   originContext?: WorkOriginContext
-  /** work 回包性质：delivery / discuss / handoff（缺省视为 delivery） */
+  /** Work-reply nature: delivery / discuss / handoff (defaults to delivery) */
   workKind?: WorkMessageKind
-  /** work 留给 role 的第一手内部笔记（只在 role 上下文里沉淀，不进用户气泡） */
+  /** First-hand internal note the work leaves for the role (kept only in role context, not in the user bubble) */
   internalNotes?: string
-  /** 同行协作模式：internal_assist 时这条消息只回给委派方，不得直接给用户看 */
+  /** Peer collaboration mode: when internal_assist this message goes only to the delegator, never directly to the user */
   replyMode?: ReplyMode
 }
 
 /**
- * 一轮 Agent 可能来回好几跳（模型 → 工具 → 模型），每跳都是一次独立请求：
- * - contextTokens：**最后一跳**的输入量，也就是「此刻上下文占了多少」——
- *   圆环的百分比用的是它，因为下一跳要送进去的就是这么多；
- * - totalTokens：这一轮所有跳的输入合计，衡量这一轮到底花了多少；
- * - 命中/未命中的原始量也留着，界面上要算总命中率与平均命中率。
+ * One Agent turn may bounce across several hops (model → tool → model); each hop is an
+ * independent request:
+ * - contextTokens: the **last hop's** input size, i.e. 'how much context is used right now' —
+ *   the ring percentage uses it, since the next hop sends in roughly this much;
+ * - totalTokens: summed input across all hops of this turn, measuring how much it cost overall;
+ * - raw hit/miss counts are kept too, so the UI can compute overall and average hit rates.
  */
 export interface MessageUsage {
   contextTokens: number
@@ -284,63 +304,67 @@ export interface MessageUsage {
   outputTokens: number
   cacheReadTokens: number
   cacheMissTokens: number
-  /** 至少一跳是本地估算的（服务端没回 usage） */
+  /** At least one hop was estimated locally (the server returned no usage) */
   estimated: boolean
   /**
-   * 最近一跳实测的输出速度（tok/s，见 ChatUsage.tps）。**只有一跳的值**：
-   * 多跳轮次里各跳快慢不同，留最后一跳——界面的状态条要的是「现在吐字多快」。
+   * Measured output speed of the most recent hop (tok/s, see ChatUsage.tps). **Single-hop
+   * value only**: hops in a multi-hop turn differ in speed, so the last hop is kept — the status
+   * bar wants 'how fast it is emitting right now'.
    */
   tps?: number
 }
 
 /**
- * 输入框里**还没发出去**的一张图。
+ * An image **not yet sent** in the input box.
  *
- * 与 MessageImage 的分界就是「落盘了没有」：
- * - MessageImage 是已经进了资源库的引用（bytes 在 {目标}/static/ 下）；
- * - PendingImage 只是内存里的那份字节 + 一个本地预览地址，消息发出去的那一刻才转存。
+ * The dividing line with MessageImage is 'has it been persisted':
+ * - MessageImage is a reference already in the resource library (bytes under {goal}/static/);
+ * - PendingImage is only the in-memory bytes plus a local preview URL; it is transferred to
+ *   storage the moment the message goes out.
  *
- * 为什么要分开：资源库该只收**进了上下文的东西**。贴了又删、或者根本没发出去
- * （没配 Key、中途改主意）的图如果早早落盘，就会在目标里留下永远没人引用的孤儿文件。
+ * Why split them: the library should only receive things that entered the context. An image
+ * pasted then deleted, or never sent (no Key set, changed mind midway), would otherwise become
+ * an orphan file in the goal that nothing references.
  */
 export interface PendingImage {
-  /** 本地临时 id：只用于 React key 与移除，与将来资源库里的 uuid 无关 */
+  /** Local temp id: only for React key and removal, unrelated to the future library uuid */
   id: string
-  /** 展示名（原文件名，粘贴来的给「粘贴的图片 N」） */
+  /** Display name (original filename; pasted ones get 'Pasted image N') */
   name: string
   bytes: number
-  /** 原始文件；转存时从这里读字节（缩放、算指纹、写盘） */
+  /** Original file; bytes are read from here on transfer (resize, fingerprint, persist) */
   file: File
-  /** 预览用 object URL。移除 / 发送 / 卸载时必须 revoke，否则每贴一张漏一份内存 */
+  /** Preview object URL. Must be revoked on removal / send / unmount, or each pasted image leaks memory */
   previewUrl: string
 }
 
 /**
- * 输入框里**还没发出去**的一份文件附件（见 learn/attachments）。
+ * A file attachment **not yet sent** in the input box (see learn/attachments).
  *
- * 与 PendingImage 分开：图片是字节，文件大多会变成文字（也有读不出文本的二进制）。
- * 同理只在内存里——发出去的那一刻才决定它进不进上下文、要不要落到资源库。
+ * Kept separate from PendingImage: images are bytes, while files mostly turn into text (some
+ * binaries have no readable text). Likewise in-memory only — whether it enters the context or the
+ * library is decided at send time.
  */
 export interface PendingFile {
-  /** 本地临时 id：只用于 React key 与移除 */
+  /** Local temp id: only for React key and removal */
   id: string
   name: string
   bytes: number
-  /** 来源路径（从本地文件对话框选来的才有；展示用，不进上下文） */
+  /** Source path (only for files picked from the local dialog; display only, not in context) */
   path?: string
-  /** 图片类附件：走图片通道，与 PendingImage 同样处理 */
+  /** Image-type attachment: goes through the image channel, handled like PendingImage */
   image?: File
-  /** 文本正文（按上限截断过） */
+  /** Text body (truncated to the limit) */
   text?: string
-  /** 截断过（界面与上下文都要说清楚，见 learn/attachments 的 ATTACH_MAX_CHARS） */
+  /** Truncated (UI and context both must reflect this; see ATTACH_MAX_CHARS in learn/attachments) */
   truncated?: boolean
-  /** 二进制：读不出文本内容 */
+  /** Binary: no readable text content */
   binary?: boolean
 }
 
 /**
- * 隐藏消息的注入类别（见 ConversationMessage.inject 的说明）。
- * 纯类型放在这里，判据函数住在 agent/messageKind（要能被 UI 与测试共用）。
+ * Injection category for a hidden message (see ConversationMessage.inject).
+ * The pure type lives here; the deciding function lives in agent/messageKind (shared by UI and tests).
  */
 export type InjectKind = 'instruction' | 'prompt'
 
@@ -348,288 +372,315 @@ export interface ConversationMessage {
   id: string
   role: 'user' | 'assistant'
   parts: AgentPart[]
-  /** 该条回复的 token 账；旧数据没有，界面上不显示 */
+  /** Token account for this reply; absent on legacy data, hidden in the UI */
   usage?: MessageUsage
   /**
-   * 这一轮交付了什么（文件变动 / 参考引证），由 api.delivery.submit 登记。
-   * 有它时消息底部固定展示一个交付组件，一行一条；没有就整块不渲染（见 learn/delivery）。
+   * What was delivered this turn (file changes / reference citations), registered by
+   * api.delivery.submit. When present, a delivery component is fixed to the message bottom, one
+   * item per line; absent, the whole block is not rendered (see learn/delivery).
    */
   delivery?: DeliveryRecord
   ts: number
-  /** 内部指令（如自动开讲），参与模型上下文但不展示给用户 */
+  /** Internal instruction (e.g. auto-lesson): part of model context but not shown to the user */
   hidden?: boolean
   /**
-   * 这条隐藏指令是「哪件事」：出卷 / 阅卷 / 开讲…
+   * What this hidden instruction is about: exam authoring / grading / lesson opening …
    *
-   * 有它的话，界面上会在对话流里画一条小小的分界条（见 AgentPanel），
-   * 消息定位条也把它当成一个锚点——否则「导师带我做的那次练习」在长对话里根本找不回来：
-   * 那条指令是隐藏的，用户消息一个点都没有。**没有 mark 的隐藏指令照旧不显示**。
+   * When present, the UI draws a small divider bar in the conversation flow (see AgentPanel),
+   * and the message locator treats it as an anchor — otherwise 'that practice the tutor walked
+   * me through' cannot be found in a long conversation: the instruction is hidden and the user
+   * message has no point of its own. **Hidden instructions without a mark stay hidden as before.**
    */
   mark?: string
   /**
-   * 工作流启动时的**实参**（runWorkflow 的 params：如出卷的 examId / attemptId）。
-   * 界面的工作流分界条展开时据此画「参数行」，并把指令里对应的实参高亮出来。
-   * 只随隐藏指令落库；聊天轮没有它。
+   * Actual arguments at workflow start (runWorkflow params: e.g. examId / attemptId for exam
+   * authoring). When the workflow divider bar expands, it draws a 'params line' from these and
+   * highlights the matching arguments in the instruction. Persisted only with hidden
+   * instructions; absent on chat turns.
    */
   wfParams?: Record<string, string | number>
   /**
-   * 隐藏消息的**注入类别**——决定它在对话流里怎么出现（判据见 agent/messageKind）。
+   * **Injection category** of the hidden message — decides how it appears in the flow (criteria
+   * in agent/messageKind).
    *
-   * - `'instruction'`：**工作流指令**。触发一条工作流时整段进入上下文的那条 user 消息
-   *   （开讲 / 出卷 / 阅卷 / 压缩…）。它是一道**轮次边界**：界面上画一条分界条。
-   * - `'prompt'`：**提示词注入**。人格 / 文档格式 / 技能库 / 提示词模块这些「补给上下文」
-   *   的隐藏消息。它们不分割轮次，界面上与思考、工具调用逐项平铺——
-   *   同一层的东西（都是「这一轮它凭什么这么答」）。
+   * - `'instruction'`: **workflow instruction**. The user message that entered context as a
+   *   whole when a workflow triggered (lesson / authoring / grading / compact …). It is a turn
+   *   boundary: the UI draws a divider bar.
+   * - `'prompt'`: **prompt injection**. Hidden messages supplying persona / doc format / skill
+   *   library / prompt modules as context. They do not split turns; the UI lays them flat
+   *   alongside thinking and tool calls — same layer (all 'why it answered this way this turn').
    *
-   * 两者从前都塞进同一条分界条里，几条一起注入时那行字被挤得溢出（用户报的 bug）。
-   * 这个字段就是那条分界线的判据：**只有 instruction 才画**。
-   * 老数据没有这个字段，由 messageKind 按 persona / docFormat / promptModule
-   * 这些既有标记反推（见 injectKindOf）。
+   * Both used to go into the same divider bar; injecting several at once overflowed that line
+   * (reported bug). This field is the divider criterion: **only instruction draws one**. Legacy
+   * data without the field is inferred by messageKind from existing persona / docFormat /
+   * promptModule marks (see injectKindOf).
    */
   inject?: InjectKind
   /**
-   * 这是「导师人格」那一条隐藏指令，值是人格 id（见 agent/persona）。
+   * The hidden instruction for the 'tutor persona'; value is the persona id (see agent/persona).
    *
-   * 单独一个字段而不是从 mark 里认字符串：宿主每一轮都要判断「当前人格交代过了没有」
-   * （见 needsPersonaAnnounce），认字符串的话改一次文案就失效了。
+   * A dedicated field rather than a string parsed from mark: the host checks every turn whether
+   * the current persona has been announced (see needsPersonaAnnounce); parsing strings would
+   * break whenever the wording changes.
    */
   persona?: string
   /**
-   * 这是「文档格式策略」那一条隐藏指令，值是格式 id（见 agent/docFormat）。
+   * The hidden instruction for the 'doc format strategy'; value is the format id (see agent/docFormat).
    *
-   * 与 persona 同一条纪律：去重判据认字段不认文案（见 needsDocFormatAnnounce），
-   * 一条对话里同一种格式只补一次，被压缩掉之后自动补回来。
+   * Same rule as persona: dedup keys on the field not the wording (see needsDocFormatAnnounce);
+   * one format is supplied once per conversation and re-supplied automatically after being compacted away.
    */
   docFormat?: string
   /**
-   * 这条隐藏消息注入的是哪一层的哪套 Agent 策略（见 agent/strategy）。
-   * 值形如 `role:<策略类=选中项|…>`——去重与「切换过没有」都认它，不认文案。
+   * Which layer's Agent strategy this hidden message injects (see agent/strategy).
+   * Value looks like `role:<strategy class=selected|…>`; dedup and 'has it switched' key on it, not the wording.
    */
   agentStrategy?: string
   /**
-   * 这是「动态注入的提示词模块」那条隐藏指令，值是模块 key（见 learn/ai/promptModules）。
+   * The hidden instruction for the 'dynamically injected prompt module'; value is the module key
+   * (see learn/ai/promptModules).
    *
-   * 与 persona 同一条道理：去重判据认字段不认文案。宿主注入前扫一遍活着的消息
-   * （retired 的不算——被压缩折掉的模块要能重新注入），key 已在就不重复注入；
-   * 界面上带 mark 渲染成可展开的分界条（见 MessageBubble 的 ModuleDivider）。
+   * Same as persona: dedup keys on the field not the wording. Before injecting, the host scans
+   * live messages (retired do not count — a module folded away by compaction must be re-injectable);
+   * if the key is already there it is not injected again. The UI renders it as an expandable
+   * divider bar with mark (see MessageBubble's ModuleDivider).
    */
   promptModule?: string
   /**
-   * 这是「学习者画像」那一条隐藏信息（见 agent/userInfo）。
-   * 首轮注入在人格与文档格式之后，提供客观学习者背景供因材施教。
+   * The hidden 'learner profile' information (see agent/userInfo).
+   * First injected after persona and doc format; provides objective learner background for tailored teaching.
    */
   userInfo?: boolean
   /**
-   * 附加上下文（如「询问」的选段位置），随消息一起送给模型但不展示。
-   * 与 hidden 的区别：hidden 连正文都不显示，context 只补充说明、正文照常显示。
+   * Attached context (e.g. the quoted-selection position for an ask), sent to the model with the
+   * message but not shown. Unlike hidden, which hides the body too, context only supplements and
+   * the body displays as usual.
    */
   context?: string
   /**
-   * 这条消息从哪个通道来（role-work 的三通道）：用户 / Agent / Work。
-   * 只入站消息带；宿主写入，模型不能伪造。toChatHistory 会在正文前补一行来源 + 时间戳。
+   * Which channel this message came from (role-work's three channels): user / Agent / Work.
+   * Only inbound messages carry it; written by the host, the model cannot forge it.
+   * toChatHistory prepends a source + timestamp line before the body.
    */
   channel?: ChannelStamp
-  /** 「询问」引用的选段：气泡里显示为可点击引文，点击回到笔记高亮对应文字 */
+  /** Quoted selection for an ask: shown as a clickable citation in the bubble; clicking returns to the highlighted text in the note */
   quote?: MessageQuote
-  /** 这条消息带的图（只存引用，字节在磁盘上）；没有图就没有这个字段 */
+  /** Images attached to this message (references only, bytes on disk); absent when there are none */
   images?: MessageImage[]
-  /** 这条消息带的文件附件（文本内容直接存在这里，见 MessageFile）；没有就没有这个字段 */
+  /** File attachments carried by this message (text stored directly here, see MessageFile); absent when there are none */
   files?: MessageFile[]
   /**
-   * 失活：已经被折进摘要，不再进上下文（见 learn/compact）。
+   * Retired: folded into a summary, no longer enters context (see learn/compact).
    *
-   * 与「删掉」不同：它还在会话里，界面上照旧能翻、能看（只是标成旧的）。
-   * 判据只此一条——上下文只发没失活的消息。
+   * Different from 'deleted': it stays in the conversation and can still be scrolled/read in
+   * the UI (just marked old). The single criterion: context sends only non-retired messages.
    */
   retired?: boolean
-  /** 消息引用/回复链路（如 Agent 引用回复的用户消息） */
+  /** Message quote/reply chain (e.g. the user message an Agent quoted back) */
   replyToId?: string
   replyToSender?: string
   replyToSnippet?: string
 }
 
 /**
- * 一条消息带的一个文件附件。
+ * One file attachment carried by a message.
  *
- * 与图片分开走：图片是**字节**（转存进资源库、作为 image 片段发给模型），
- * 文件是**文字**——用户拖进来的大多是一份源码、一段数据、一篇摘录，
- * 模型要的是内容本身，不是这份文件在磁盘上的位置（路径既没用又泄露隐私）。
- * 因此这里存的是**读出来的正文**（截断过就记一笔），而不是一条路径。
+ * Kept separate from images: images are **bytes** (transferred to the library and sent to the
+ * model as an image fragment), while files are **text** — what users drag in is mostly source
+ * code, data, an excerpt; the model wants the content itself, not the file's disk location
+ * (paths are useless and leak privacy). So this stores the **read-out body** (flagged if
+ * truncated), not a path.
  *
- * 二进制文件（读不出文本的那种）只留名字与体积：模型至少知道「他附了一份 exe」，
- * 而不是完全没看见。
+ * Binary files (no readable text) keep only name and size: the model at least knows 'they attached
+ * an exe', rather than seeing nothing at all.
  */
 export interface MessageFile {
-  /** 文件名（含扩展名） */
+  /** Filename (including extension) */
   name: string
   bytes: number
   /**
-   * 文本附件在资源库里的那条记录（uuid）与文件位置（rel，相对当前用户）。
-   * 正文本身不在这里——它在资源库里（见 learn/attachments），要发的时候按 rel 读回来。
-   * 二进制附件没有这两项：那份字节既没进资源库，也没有内容可读。
+   * Library record (uuid) and file location (rel, relative to the current user) for a text
+   * attachment. The body itself is not here — it lives in the library (see learn/attachments)
+   * and is read back by rel at send time. Binary attachments have neither: their bytes entered
+   * neither the library nor readable content.
    */
   uuid?: string
   rel?: string
-  /** 附上的正文字数；二进制没有 */
+  /** Body character count of the attachment; absent for binary */
   chars?: number
-  /** 超过上限被截断了（只发了开头一段） */
+  /** Truncated at the limit (only the opening segment was sent) */
   truncated?: boolean
-  /** 二进制：读不出文本内容 */
+  /** Binary: no readable text content */
   binary?: boolean
-  /** 来源文件在本地磁盘上的绝对路径（拖入或对话框选取的文件有此属性，点击可在标签页中打开） */
+  /** Absolute source path on local disk (present for dragged/dialog-picked files; clickable to open in a tab) */
   path?: string
 }
 
 /**
- * 一次上下文压缩的结果（见 learn/compact）。
+ * Result of one context compaction (see learn/compact).
  *
- * 语义是「这段对话到此为止」：**所有原消息失活**（ConversationMessage.retired），
- * 只剩这份交接摘要 + 之后的新消息进上下文。原消息仍然留在会话里——它们只是不再进上下文，
- * 界面上照旧能翻、能看（所以标的是「失活」，而不是把消息删掉）。
+ * The semantics are 'this conversation ends here': **all original messages are retired**
+ * (ConversationMessage.retired), leaving only this handoff summary plus later new messages in
+ * context. The originals stay in the conversation — they simply no longer enter context and can
+ * still be scrolled/read in the UI (hence marked 'retired', not deleted).
  *
- * 摘要由 agent 自己在工作流里写（api.compact），不是宿主另起一次模型请求。
+ * The summary is written by the agent itself in a workflow (api.compact), not by a separate
+ * model request from the host.
  */
 export interface ContextSummary {
-  /** 摘要写成的时刻 */
+  /** When the summary was written */
   at: number
-  /** 交接摘要正文（模型写的，此后每一轮都原样带上） */
+  /** Handoff summary body (written by the model, carried verbatim in every later turn) */
   text: string
   /**
-   * **还没做完的事**，逐条列。
+   * **Unfinished items**, listed one per line.
    *
-   * 单独一个字段（而不是写进正文）：任务细节是压缩里最容易丢、也最要命的部分，
-   * 所以它拼进上下文时排在正文前面，写的时候也要求「具体到能照着继续干」。
+   * A separate field (not written into the body): task details are the easiest and most critical
+   * thing to lose in compaction, so it precedes the body when assembled into context, and when
+   * written it must be 'specific enough to continue from'.
    */
   tasks: string[]
-  /** 被折叠掉的消息条数（应用时算出来，给界面说「省了多少」） */
+  /** Number of messages folded away (computed on apply, to tell the UI 'how much was saved') */
   messages: number
-  /** 被折叠掉的字符数 */
+  /** Number of characters folded away */
   chars: number
-  /** 摘要已写入、还没应用（消息还没失活）——本轮 loop 结束后由宿主应用 */
+  /** Summary written but not yet applied (messages not retired) — applied by the host after this loop ends */
   pending?: boolean
 }
 
 /**
- * 一条消息带的一张图。
+ * One image carried by a message.
  *
- * **只存引用，字节在磁盘上**（\`{目标}/images/{id}.{ext}\`，见 learn/images）：
- * chat.json 每次改动都整份重写，把几百 KB 的 base64 塞进消息里，写一次就从几毫秒
- * 变成几十毫秒，出了问题也更难查；反过来，图片单独成文件，用户在资源管理器里
- * 就能直接打开看——这与「数据目录本身要能看懂」的一贯取舍一致。
+ * **Reference only, bytes on disk** (`{goal}/images/{id}.{ext}`, see learn/images): chat.json
+ * is rewritten wholesale on every change; stuffing hundreds of KB of base64 into a message turns
+ * a few-ms write into tens of ms and makes bugs harder to trace. As separate files, images can be
+ * opened directly in the file explorer — consistent with the standing choice that the data
+ * directory itself must be readable.
  *
- * 送模型时按 id 把字节读回来拼成 content 片段（见 ai/content），历史里因此
- * 一个字节都不多存。
+ * When sending to the model, bytes are read back by id and assembled into a content fragment
+ * (see ai/content), so history stores no extra bytes.
  */
 export interface MessageImage {
-  /** 文件名（不含扩展名），也是它在 images 目录里的唯一标识 */
+  /** Filename (without extension), also the unique identifier in the images directory */
   id: string
-  /** 相对数据根目录的路径，如 docs/微积分/images/3f2a1b.png */
+  /** Path relative to the data root, e.g. docs/微积分/images/3f2a1b.png */
   rel: string
-  /** 原文件名（展示用）；剪贴板里来的图给一句「粘贴的图片」 */
+  /** Original filename (display); clipboard images get 'Pasted image' */
   name: string
   mime: string
   bytes: number
   /**
-   * 像素尺寸。**可选**：用户贴进来的图在保存时就知道尺寸，而由资源库挂上来的图
-   * （Agent 看图时附带的那些）只从清单里拿到字节数，不必为它多解码一次。
+   * Pixel dimensions. **Optional**: pasted images are sized at save time; images attached from
+   * the library (those carried when an Agent views an image) only get byte count from the list,
+   * so no extra decode is needed.
    */
   width?: number
   height?: number
 }
 
-/** 用户就笔记里某一段发问时记下的引文 */
+/** Citation recorded when the user asks about a passage in a note */
 export interface MessageQuote {
-  /** 选中的渲染态文字（用于展示，也用于在笔记 DOM 中定位） */
+  /** Selected rendered text (for display and locating in the note DOM) */
   text: string
-  /** 该段在 Markdown 源文中的字符区间；定位失败时省略 */
+  /** Character range of the passage in the Markdown source; omitted when location fails */
   start?: number
   end?: number
 }
 
 /**
- * 一段对话。归属单位是**学习目标**而不是节点：
- * 目标下所有节点共用同一份上下文，切换节点不换对话——
- * Agent 因此知道「刚才在这个目标的另一个节点上讲过什么」，
- * 系统提示词也才能稳定在目标一级（前缀缓存不会因为切节点而整段作废）。
+ * One conversation. The owning unit is the **learning goal**, not the node: all nodes under a
+ * goal share one context, and switching nodes does not switch the conversation — the Agent thus
+ * knows 'what was just discussed in another node of this goal', and the system prompt can stay
+ * stable at goal level (prefix cache is not invalidated wholesale on node switch).
  */
 export interface Conversation {
   id: string
   goalId: string
   /**
-   * 这段对话属于哪位声部（agent team 的团队分工，见 agent/agentProfile）：
-   * 调度员 / 出卷师 / 设计师 / 调研员 / 维修员的承接会话在这里标身份；缺省 = 导师（老数据全部是导师对话；
-   * 已退役的判卷官 grader 载入时映射到命题官，见 agentProfile 的 LEGACY_VOICE_ALIAS）。
+   * Which voice this conversation belongs to (team role in the agent team, see agent/agentProfile):
+   * dispatcher / author / designer / researcher / maintainer conversations are identified here;
+   * default = tutor (legacy data are all tutor conversations; the retired grader maps to author on
+   * load, see LEGACY_VOICE_ALIAS in agentProfile).
    */
   voice?: AgentVoice
   /**
-   * 精确到 Agent 实体的 id：外部智能体复用基座 voice（tutor），但会话仍按自己的实体隔离。
-   * 缺省 = 与 voice 同值（内置 role 的会话不写这个字段）。
+   * Id precise to the Agent entity: external agents reuse the base voice (tutor) but their
+   * conversations are still isolated by their own entity. Default = same as voice (built-in role
+   * conversations do not write this field).
    */
   agentId?: string
   /**
-   * 上一次真正注入过的 Agent 策略摘要（见 agent/strategy）。
-   * 用来判断用户是不是中途切换了策略；首次对话只写不补消息，避免与系统提示词重复。
+   * Last Agent strategy digest actually injected (see agent/strategy).
+   * Used to tell whether the user switched strategy midway; the first conversation writes it
+   * without supplementing a message, to avoid duplicating the system prompt.
    */
   strategyDigests?: { role?: string; work?: string }
   messages: ConversationMessage[]
   createdAt: number
   updatedAt: number
   /**
-   * 这段对话叫什么。**由模型起名**（见 learn/title）：一段对话的标题是"它在聊什么"，
-   * 只有读过第一句话才知道；让用户自己填，绝大多数人不会填。
+   * Name of this conversation. **Named by the model** (see learn/title): a conversation's title
+   * is 'what it is about', which can only be known after reading the first message; asking users
+   * to fill it in, almost none will.
    *
-   * 可选：老会话没有这个字段，界面上退回「对话 N」。起名只做一次——
-   * 有了标题就不再改（聊到一半改名，用户反而认不出刚才是哪一段）。
+   * Optional: legacy conversations without the field fall back to 'Conversation N' in the UI.
+   * Named once — once titled it is not changed (renaming mid-chat makes users lose track of which
+   * segment it was).
    */
   title?: string
   /**
-   * 上下文压缩：有它就说明这段对话的前半段已经折叠成一份摘要。
-   * 只留**最近一次**——新的压缩会把上一次的摘要读进来一起重写（见 learn/compact）。
+   * Context compaction: when present, the first half of this conversation has been folded into a
+   * summary. Only the **latest** is kept — a new compaction reads the previous summary in and
+   * rewrites together (see learn/compact).
    */
   summary?: ContextSummary
   /**
-   * 在途轮次标记：这一段对话有一轮回复**正在跑**（runTurn 开始时写上、收口落库时清掉）。
-   * 进程被杀时它还留着——载入时据此找到那条没收口的回复做中断恢复
-   * （见 learn/agent/inflight 的 recoverInterruptedTurn）。有了它才能区分「跑一半被杀」
-   * 与「早就正常结束」：用户点「停止」的轮次走正常收口不会被误标，老数据没有这个字段
-   * 也不会被误伤。
+   * In-flight turn marker: a reply in this conversation is **currently running** (written at
+   * runTurn start, cleared on close/persist). It survives a killed process — on load, the
+   * unreclosed reply is found for interrupted-turn recovery (see recoverInterruptedTurn in
+   * learn/agent/inflight). With it, 'killed midway' is distinguishable from 'ended normally long
+   * ago': turns the user stopped close normally and are not mislabeled; legacy data without the
+   * field are not harmed either.
    */
   inflight?: { messageId: string; startedAt: number }
   /**
-   * role 的外部通道流水（user / agent / work）。聊天层只读这一份，
-   * 因此永远不会把工具与思考暴露给外部；思维层另有 messages。
+   * The role's external channel log (user / agent / work). The chat layer reads only this, so
+   * tools and thinking are never exposed externally; the thinking layer has its own messages.
    */
   channels?: ChannelMessage[]
   /**
-   * 本 role 掌握的工作会话（work）：上下文独立、随这段 role 对话落盘、随对话删除消失。
-   * 没有 work 的 role 不写这个字段（空桶存 undefined）。
+   * Work sessions held by this role: independent context, persisted with the role conversation,
+   * and removed with it. Roles without work do not write this field (an empty bucket stores undefined).
    */
   works?: WorkBucket
   /**
-   * **固化的系统提示词**：这段对话的第一次请求抓一份、之后每一轮都用它（不再现拼）。
+   * **Pinned system prompt**: captured on this conversation's first request and reused every
+   * later turn (not reassembled each time).
    *
-   * 为什么固化进对话：系统提示词只描述目标一级、本来就不随轮次变——把它钉死在对话
-   * 数据上，a) 前缀缓存的「system 段」在对话生命周期内逐字节稳定（设置中途改动不会
-   * 把进行中的对话前缀打断）；b) 排查问题能一眼看出「当时发出去
-   * 的到底是哪一份」。兼容老数据：没有这个字段就在下一轮请求前现场抓一份补上并落盘，
-   * 之后与新数据完全一致。
+   * Why pinned onto the conversation: the system prompt describes goal level and does not change
+   * per turn — nailing it to the conversation data keeps a) the prefix cache's 'system segment'
+   * byte-stable for the conversation's lifetime (a mid-settings change does not break the
+   * ongoing conversation's prefix), and b) troubleshooting can see at a glance 'which copy was
+   * actually sent'. Legacy compatibility: without the field, one is captured on the next request,
+   * persisted, and afterward matches new data exactly.
    */
   systemPrompt?: string
 }
 
 /**
- * 一个 work 会话（role-work 的工作层）。它不是对外的角色：没有名字、没有人格，
- * 只接 role 的任务并把结果用 api.host.send 交回去。上下文独立，生命周期 = 所属 role 对话。
+ * One work session (role-work's work layer). It is not an external-facing role: no name, no
+ * persona; it only takes the role's tasks and hands results back via api.host.send. Independent
+ * context; lifecycle = its owning role conversation.
  */
 export type WorkStatus = 'idle' | 'running' | 'paused' | 'interrupted' | 'stopped' | 'error'
 
-/** work.status 的过程轨迹：只记 execute 的标题（description），不存 body / args */
+/** Process trace of work.status: stores only the execute title (description), not body / args */
 export interface WorkExecuteTrace {
   at: number
   title: string
 }
 
-/** task 中一条 todo；flag=true 表示已完成，comment 是执行备注。index 从 0 开始。 */
+/** One todo in a task; flag=true means done, comment is the execution note. index starts at 0. */
 export interface TodoItem {
   index: number
   title: string
@@ -641,9 +692,9 @@ export interface TodoItem {
 export type WorkTaskStatus = 'open' | 'submitted'
 
 /**
- * 绑定在某个 WorkSession 上的任务清单。由 work 自己 task.create 创建，或由 role
- * 通过 work.send({ workflow }) 用「工作流模板 + 参数」投递。未提交的 task 会阻塞
- * 新的 task.create / workflow send，并在 work 提前收口时触发强制唤醒。
+ * Task list bound to a WorkSession. Created by the work itself via task.create, or dispatched by
+ * the role through work.send({ workflow }) using 'workflow template + params'. An unsubmitted task
+ * blocks new task.create / workflow send, and triggers a forced wake-up if the work closes early.
  */
 export interface WorkTask {
   id: string
@@ -655,72 +706,75 @@ export interface WorkTask {
   source: 'agent' | 'workflow' | 'external'
   workflowId?: string
   params?: WorkflowParams
-  /** 每个工作流参数是 role 显式传入，还是工作流默认补齐；关键缺省不能当成需求确认 */
+  /** Whether each workflow param was passed explicitly by the role or filled by the workflow default; key defaults must not count as requirement confirmation */
   paramSources?: Record<string, WorkflowParamSource>
-  /** 已强制唤醒次数；一个 task 最多 5 次 */
+  /** Number of forced wake-ups so far; at most 5 per task */
   forceWakes: number
   submittedAt?: number
-  /** submit 时仍有未完成 todo（强制提交） */
+  /** On submit there were still unfinished todos (forced submission) */
   forced?: boolean
 }
 
 export interface WorkSession {
   id: string
-  /** role 内唯一、可命名的地址 */
+  /** Unique nameable address within the role */
   name: string
   roleId: AgentProfileId
-  /** 绑定到哪一段 role 会话（work 只对接这一个 role） */
+  /** Which role conversation it is bound to (work talks to this one role only) */
   roleConversationId: string
   /**
-   * 这个 work 当前绑定的节点（派单时从 role 的当前节点或任务正文 node=… 捕获）。
-   * work 的 exam 组、tmp 作用域都按它装配；不绑定就没有这些能力，而不是给一个空壳。
+   * The node this work is currently bound to (captured at dispatch from the role's current node or
+   * the task body's node=…). The work's exam group, tmp scope are assembled around it; without a
+   * binding there are no such capabilities, rather than an empty shell.
    */
   nodeId?: string
   status: WorkStatus
-  /** 已完成的任务轮次 */
+  /** Completed task runs */
   runs: number
   createdAt: number
   lastActiveAt: number
-  /** 本轮开始时刻（running 时有） */
+  /** When this run started (present while running) */
   runningSince?: number
-  /** 累计运行时长（毫秒；running 时由宿主把 runningSince 叠上） */
+  /** Cumulative runtime (ms; while running the host adds runningSince) */
   runtimeMs: number
-  /** 创建时固化的系统提示词（无任何人设） */
+  /** System prompt pinned at creation (no persona) */
   systemPrompt: string
-  /** 自己独立的上下文：role 下发的任务是一条 user 消息，每次任务是 assistant 回复 */
+  /** Its own independent context: the role's dispatched task is a user message, each task is an assistant reply */
   messages: ConversationMessage[]
-  /** 当前 task；submitted 后保留，作为最近一次任务记录 */
+  /** Current task; retained after submit as the most recent task record */
   task?: WorkTask
   /**
-   * 当前 run 内**已完成请求**的累计账（只在跑动中有值）。
-   * 每次请求完成就更新，右栏不必等整个 loop 收口才能看到上下文占用；
-   * 收口时清空，最终账随 assistant 消息一起落库。
+   * Cumulative account of **completed requests** in the current run (present only while running).
+   * Updated on each request completion, so the right pane need not wait for the whole loop to
+   * close to see context usage; cleared on close, the final account persists with the assistant
+   * message.
    */
   runUsage?: MessageUsage
   lastDelivery?: string
-  /** 最近一次 host.send({ delivery }) 的结构化交付账；role 转发时原样带走 */
+  /** Structured delivery record of the latest host.send({ delivery }); carried verbatim on role forward */
   delivery?: DeliveryRecord
   lastIssue?: string
   execTrace: WorkExecuteTrace[]
   /**
-   * 创建这个 work 的那一轮 loop 的通道强关联（快照）。
-   * 消息列表里的 work 状态面板据此只出现在同一条通道；缺省（老数据）不限制。
+   * Snapshot of the strong channel link from the loop that created this work.
+   * The work status panel in the message list appears only in the same channel by it; default
+   * (legacy data) does not restrict.
    */
   link?: ChannelLink
   /**
-   * 最近一次派单绑定的来源通道（Runtime 写入，role 只读）。
-   * work 回包时随信封原样带回，role 据此决定「这句话回哪条通道」，
-   * 不再靠翻最近一条入站 channel 猜（那正是串台的根因）。
+   * Origin channel bound at the latest dispatch (written by Runtime, role read-only).
+   * Returned with the envelope on the work reply; the role decides 'which channel this goes back
+   * to' from it, instead of guessing from the most recent inbound channel (the root cause of cross-channel mix-ups).
    */
   origin?: WorkOriginContext
 }
 
-/** 一段 role 对话的 work 桶 */
+/** Work bucket for one role conversation */
 export interface WorkBucket {
   sessions: WorkSession[]
 }
 
-/** 运行时事件流：前端据此增量渲染 */
+/** Runtime event stream: the frontend renders incrementally from it */
 export type AgentEvent =
   | { type: 'thinking'; delta: string }
   | { type: 'text'; delta: string }
@@ -731,86 +785,90 @@ export type AgentEvent =
       name: string
       result: string
       ok: boolean
-      /** 调用级失败（见 AgentPart 里同名字段的说明）：ok 为 false 但代码本身跑通了 */
+      /** Call-level failure (see the same field's note in AgentPart): ok is false but the code itself ran through */
       soft?: boolean
       images?: MessageImage[]
     }
   /**
-   * 跳边界：一跳的工具全部执行完、下一跳开始前发一次（见 AgentPart 的 hop 说明）。
-   * 有了它，扁平的事件流才分得清「同一跳的两次调用」与「相邻两跳」——
-   * 这两种在 parts 里长得一模一样，只有 runtime 自己知道边界在哪。
+   * Hop boundary: emitted once after a hop's tools finish, before the next hop starts (see the
+   * hop note in AgentPart). With it, the flat event stream can tell 'two calls in the same hop'
+   * from 'two adjacent hops' — the two look identical in parts, and only runtime knows the boundary.
    */
   | { type: 'hop' }
   /**
-   * DeepSeek 服务端联网工具的实时进展：call_started 先落一条 running 的 web 片段，
-   * call_completed 再补来源；web-tools-final 是整轮结束后的完整清单（补 signature，
-   * 也兜住开始/结束事件丢失的情况）。
+   * Live progress of a DeepSeek server-side web tool: call_started first records a running web
+   * fragment, call_completed then fills in sources; web-tools-final is the complete list after
+   * the whole turn (fills signature and covers lost start/end events).
    */
   | { type: 'web-tool-start'; step: number; call: ServerToolCall }
   | { type: 'web-tool-end'; step: number; call: ServerToolCall }
   | { type: 'web-tools-final'; steps: ServerToolStep[] }
-  /** 非错误的运行时提示：输出被截断、步数用尽、正在重试等 */
+  /** Non-error runtime notice: output truncated, steps exhausted, retrying, etc. */
   | { type: 'notice'; level: 'warn' | 'info'; message: string }
   /**
-   * 一次请求失败、即将退避重发（见 agent/retry 的判据与上限）。
+   * One request failed and is about to be retried after backoff (criteria and limits in
+   * agent/retry).
    *
-   * 它的作用只有一个：**让界面把这一趟已经吐出去的字撤掉**。重发是从头再生成一遍，
-   * 留着那些半截正文，新的回答就会接在旧答案后面，看着像说了一半又从头说。
-   * 紧跟在后面的 notice 才是给用户看的那句「正在重试（第 n 次）」——
-   * 顺序不能反，反过来那条提示自己也会被撤掉。
+   * Its sole purpose: **let the UI withdraw the text already emitted this run**. A retry
+   * regenerates from scratch; keeping half-written body would make the new answer append to the
+   * old one, looking like it stopped midway and restarted. The notice right after it is the
+   * user-facing 'retrying (attempt n)' — order must not reverse, otherwise that notice would be
+   * withdrawn too.
    */
   | { type: 'retry'; attempt: number; max: number; message: string }
   /**
-   * 输出中的实时速度（tok/s）：输出期间每秒重算一次「累计输出 ÷ 首个 chunk 以来的时长」。
-   * 它是**估算值**（按字符折算，口径与 estimateUsage 一致）；请求结束时的 usage 事件
-   * 会带着服务端的精确 tps 来替换它。
+   * Live output speed (tok/s) in the output: recomputed each second during output as 'cumulative
+   * output ÷ elapsed since first chunk'. It is an **estimate** (converted by characters, same
+   * basis as estimateUsage); the usage event at request end replaces it with the server's exact tps.
    */
   | { type: 'pace'; tps: number }
-  /** 每次请求结束后上报的用量（含缓存命中），前端累加成一条消息的账 */
+  /** Usage reported after each request completes (including cache hits); the frontend accumulates it into one message's account */
   | { type: 'usage'; usage: ChatUsage }
   | { type: 'done' }
   | { type: 'error'; message: string }
 
 /**
- * 工具附带的图片挂上来的那条消息的说明文字。
+ * Caption for the message that carries a tool's attached image.
  *
- * 运行时（agent/runtime）与历史还原（learn/useAgent 的 toChatHistory）必须**一字不差**：
- * 两者差一个字符，下一轮发出去的历史就与上一轮实发的那份对不上，服务端的前缀缓存
- * 从这一处起整段作废。
+ * Runtime (agent/runtime) and history replay (learn/useAgent's toChatHistory) must match
+ * **character for character**: one character's difference makes the next sent history diverge
+ * from what was last sent, and the server's prefix cache is invalidated wholesale from this point.
  */
 export const TOOL_IMAGE_NOTE = '（这是上一步附上的图片）'
 
-/** 一次工具执行最多挂几张图：再多模型也看不过来，token 更吃不消 */
+/** Max images attached to one tool execution: beyond this the model cannot take them in, and tokens suffer more */
 export const MAX_TOOL_IMAGES = 4
 
 export interface AgentToolResult {
   ok: boolean
   /**
-   * 这次失败是**调用级**的：代码本身跑通了，只是其中某几次 api 调用没有生效。
+   * This failure is **call-level**: the code itself ran through, only some api calls inside did
+   * not take effect.
    *
-   * 为什么要分出来：`ok:false` 在这两件事上是同一个值，可它们在界面上该长得不一样——
-   * 代码报错（语法、运行时抛错、超时）是「这一步没跑成」，红色、失败；
-   * 而「有一次写入被拒」是「跑完了，但那件事没做成」，模型下一步就能改，
-   * 界面上再标红只会让人以为整步都废了（见 ToolCard 的 soft 分支）。
+   * Why split it out: `ok:false` is the same value for both, but they should look different in
+   * the UI — a code error (syntax, runtime throw, timeout) is 'this step did not run', red and
+   * failed; while 'one write was rejected' is 'it ran but that thing did not succeed', the model
+   * can fix it next step, and marking it red would make people think the whole step was wasted
+   * (see the soft branch of ToolCard).
    */
   soft?: boolean
-  /** 回填给模型的内容（也会展示在工具卡片里）。**只能是文本** */
+  /** Content written back to the model (also shown in the tool card). **Text only** */
   content: string
   /**
-   * 除了文字，这次调用还要让模型**看见**的图片。
+   * Images the model must **see** alongside the text this call.
    *
-   * 为什么不塞进 content：工具结果是纯文本通道，先过 safeJson、再被裁到 3 万字符
-   * （见 agent/tools 的说明）。一张 200KB 的图 base64 之后是 27 万字符，进了那条通道
-   * 只会剩一段被截断的乱码，还永久占着上下文。
-   * 图片因此走**图像通道**：运行时在下一条消息里把它们作为 image 片段挂上去
-   * （见 agent/runtime 与 learn/useAgent 的 toChatHistory）。
+   * Why not in content: tool results are a plain-text channel — safeJson first, then trimmed to
+   * 30k characters (see agent/tools). A 200KB image becomes 270k base64 characters; entering that
+   * channel it would leave only a truncated garble and permanently occupy context. Images therefore
+   * go through the **image channel**: runtime attaches them as image fragments in the next
+   * message (see agent/runtime and learn/useAgent's toChatHistory).
    */
   images?: MessageImage[]
 }
 
-/** 工具执行上下文：与具体领域解耦，由调用方注入 */
+/** Tool execution context: decoupled from any specific domain, injected by the caller */
 export interface AgentContext {
-  /** 当前正在看的节点（会话是目标级的，节点只是「此刻的落点」） */
+  /** Node currently being viewed (conversation is goal-level; the node is just 'the landing point right now') */
   nodeId: string | null
   goalId: string
 }
@@ -818,7 +876,7 @@ export interface AgentContext {
 export interface AgentTool {
   name: string
   description: string
-  /** JSON Schema（OpenAI function parameters 格式） */
+  /** JSON Schema (OpenAI function parameters format) */
   parameters: Record<string, unknown>
-  run: (args: Record<string, unknown>, ctx: AgentContext) => AgentToolResult | Promise<AgentToolResult>
+  run: (args: Record<string, unknown>, ctx: AgentContext, signal?: AbortSignal) => AgentToolResult | Promise<AgentToolResult>
 }
