@@ -8,25 +8,21 @@
  */
 import { useLayoutEffect, useRef } from 'react'
 import type { Annotation } from '../../../learn/types'
-import type { AnnotationActions } from '../../../lib/annotation'
 import { bindSurface, mountExtras } from '../../../lib/contentSurface'
 
 interface Props {
   text: string
   annotations?: Annotation[]
-  annotationActions?: AnnotationActions
 }
 
-export function PlainDocPreview({ text, annotations, annotationActions }: Props) {
+export function PlainDocPreview({ text, annotations }: Props) {
   const preRef = useRef<HTMLPreElement | null>(null)
-  const actionsRef = useRef(annotationActions)
-  actionsRef.current = annotationActions
 
   useLayoutEffect(() => {
     const el = preRef.current
     if (!el) return
     el.textContent = text
-    const cleanup = mountExtras(el, annotations ?? [], actionsRef.current, text)
+    const cleanup = mountExtras(el, annotations ?? [], text)
     bindSurface(el, text, 'plain')
     return () => {
       cleanup()

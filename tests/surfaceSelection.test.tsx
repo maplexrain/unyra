@@ -12,6 +12,7 @@ import React, { act, useEffect, useRef } from 'react'
 import { createRoot } from 'react-dom/client'
 import type { SurfaceSelection } from '../src/lib/contentSurface'
 import type { Annotation } from '../src/learn/types'
+import { createAnnotation, createGloss, withGloss } from '../src/learn/annotationModel'
 import {
   useSurfaceSelection,
   type SurfaceAnnotationStore,
@@ -60,6 +61,7 @@ function Harness({ store }: { store: SurfaceAnnotationStore }) {
     null,
     React.createElement('div', { ref: rootRef, 'data-surface-root': '1' }, '连续函数在一点处的极限'),
     surface.overlay,
+    surface.tipPanel,
     surface.chatPanel,
   )
 }
@@ -139,8 +141,78 @@ describe('useSurfaceSelection', () => {
     expect(store.save).not.toHaveBeenCalled()
     const tip = document.querySelector('.moji-anno-pop')
     expect(tip).not.toBeNull()
+    expect(tip!.classList.contains('moji-tip-panel')).toBe(true)
     expect(tip!.textContent).toContain('连续')
     expect(tip!.textContent).toContain('还没有释义')
+    act(() => root.unmount())
+    container.remove()
+  })
+
+  it('悬停标记打开统一 GlossPanel；多页签并存互不串台', () => {
+    const a1 = withGloss(
+      createAnnotation({ id: 'a1', term: '连续', body: '', kind: 'note', anchor: { type: 'term', term: '连续' } }),
+      createGloss({ body: '第一处理解', kind: 'word', source: 'manual' }),
+    )
+    const a2 = createAnnotation({
+      id: 'a2',
+      term: '极限',
+      body: '',
+      kind: 'note',
+      anchor: { type: 'term', term: '极限' },
+    })
+    const v1 = mount({ store: storeWith([a1]) })
+    const v2 = mount({ store: storeWith([a2]) })
+    const root1 = v1.container.querySelector('[data-surface-root]') as HTMLElement
+    const span1 = document.createElement('span')
+    span1.className = 'moji-anno moji-anno-gloss'
+    span1.dataset.annoId = 'a1'
+    span1.dataset.annoTerm = '连续'
+    span1.dataset.anno = '第一处理解'
+    span1.textContent = '连续'
+    root1.appendChild(span1)
+
+    act(() => span1.dispatchEvent(new MouseEvent('mouseover', { bubbles: true })))
+    const tip1 = v1.container.querySelector('.moji-tip-panel') as HTMLElement
+    expect(tip1).not.toBeNull()
+    expect(tip1.textContent).toContain('第一处理解')
+    // No legacy fallback card; the same component renders the full tip
+    expect(tip1.getAttribute('data-kind')).toBe('note')
+    expect(v2.container.querySelector('.moji-tip-panel')).toBeNull()
+
+    // Unmounting another tab must not wipe this tab's tip/actions (the old global singleton bug)
+    act(() => v2.root.unmount())
+    v2.container.remove()
+    expect(tip1.isConnected).toBe(true)
+    expect(tip1.textContent).toContain('第一处理解')
+
+    act(() => v1.root.unmount())
+    v1.container.remove()
+  })
+
+  it('悬停空标记直接进入管理页（AI 释义 / 手动释义 / 取消标记）', () => {
+    const a = createAnnotation({
+      id: 'empty-1',
+      term: '连续',
+      body: '',
+      kind: 'note',
+      anchor: { type: 'term', term: '连续' },
+    })
+    const { container, root } = mount({ store: storeWith([a]) })
+    const body = container.querySelector('[data-surface-root]') as HTMLElement
+    const span = document.createElement('span')
+    span.className = 'moji-anno moji-anno-mark'
+    span.dataset.annoId = 'empty-1'
+    span.dataset.annoTerm = '连续'
+    span.textContent = '连续'
+    body.appendChild(span)
+    act(() => span.dispatchEvent(new MouseEvent('mouseover', { bubbles: true })))
+    const tip = container.querySelector('.moji-tip-panel') as HTMLElement
+    expect(tip).not.toBeNull()
+    expect(tip.getAttribute('data-level')).toBe('2')
+    expect(tip.textContent).toContain('还没有释义')
+    expect(tip.textContent).toContain('AI 释义')
+    expect(tip.textContent).toContain('手动释义')
+    expect(tip.textContent).toContain('取消标记')
     act(() => root.unmount())
     container.remove()
   })

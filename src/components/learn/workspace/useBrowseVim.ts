@@ -223,7 +223,7 @@ export function useBrowseVim({ getLatest: rawGetLatest, onToast: rawOnToast, nex
     }
 
     const onScroll = () => {
-      // Body scroll does not dismiss the gloss tip: the popup repositions with the marker on its own (see lib/annotation/popup.ts)
+      // Body scroll does not dismiss the gloss tip: the surface controller repositions it with the marker on its own
       // On the terminal console or agent-team page, destroy the virtual cursor completely and exit
       if (
         document.activeElement?.closest?.('[data-terminal-pane]') ||

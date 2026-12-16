@@ -187,6 +187,8 @@ export function paintMarks(wv: WebviewTag | null | undefined, annotations: Annot
       buildPaintScript(specs, {
         dark: document.documentElement.classList.contains('dark'),
         theme: webMarkTheme(),
+        // Host renders the shared GlossPanel tip on marker hover; guest only relays hover + rect
+        externalHover: true,
       }),
     ) as Promise<unknown> | undefined
     if (run && typeof run.catch === 'function') void run.catch(() => {})
@@ -207,8 +209,34 @@ export function useWebMarks(deps: WebMarksDeps): ReactNode {
     id: string
     term: string
     mode: GlossOpenMode
+    initialLevel?: 1 | 2 | 3
     at?: { x: number; y: number }
+    markerRect?: { left: number; top: number; width: number; height: number }
+    hover?: boolean
+    pinned?: boolean
   } | null>(null)
+  const glossRef = useRef(gloss)
+  useEffect(() => {
+    glossRef.current = gloss
+  })
+  const hideTimerRef = useRef<number>(0)
+  const clearGlossTimer = useCallback(() => {
+    if (hideTimerRef.current) {
+      window.clearTimeout(hideTimerRef.current)
+      hideTimerRef.current = 0
+    }
+  }, [])
+  useEffect(() => () => clearGlossTimer(), [clearGlossTimer])
+  const scheduleGlossHide = useCallback(
+    (id: string) => {
+      clearGlossTimer()
+      hideTimerRef.current = window.setTimeout(() => {
+        setGloss((cur) => (cur && cur.id === id && cur.hover && !cur.pinned ? null : cur))
+        hideTimerRef.current = 0
+      }, 220)
+    },
+    [clearGlossTimer],
+  )
   /** Follow-up window: it follows one specific gloss */
   const [chat, setChat] = useState<{ id: string; glossId: string; term: string } | null>(null)
   /** When tapping "mark" with no bound node: first ask whether to create a node for this web page */
@@ -339,12 +367,13 @@ export function useWebMarks(deps: WebMarksDeps): ReactNode {
       })
       if (!plan) return
       if (plan.type === 'open') {
-        const mode: GlossOpenMode =
-          action === 'understand' ? 'ai' : action === 'note' ? 'manual' : 'browse'
+        clearGlossTimer()
         setGloss({
           id: plan.id,
           term: existing?.term || term,
-          mode,
+          mode: plan.ai ? 'ai' : 'browse',
+          ...(plan.level === 2 && !plan.ai ? { initialLevel: 2 } : {}),
+          pinned: true,
           ...(action === 'mark'
             ? { at: { x: window.innerWidth - 40, y: window.innerHeight / 3 } }
             : {}),
@@ -364,7 +393,14 @@ export function useWebMarks(deps: WebMarksDeps): ReactNode {
         return
       }
       p.warn(plan.ai ? t('已标记，正在让 AI 写释义') : t('已标记，稍后可在释义面板里写释义'))
-      setGloss({ id, term, mode: plan.ai ? 'ai' : 'manual' })
+      clearGlossTimer()
+      setGloss({
+        id,
+        term,
+        mode: plan.ai ? 'ai' : 'browse',
+        ...(plan.level === 2 && !plan.ai ? { initialLevel: 2 } : {}),
+        pinned: true,
+      })
     })
     return off
   }, [])
@@ -442,10 +478,13 @@ export function useWebMarks(deps: WebMarksDeps): ReactNode {
         ? t('已标记，正在让 AI 写释义')
         : t('已标记，稍后可在释义面板里写释义'),
     )
+    clearGlossTimer()
     setGloss({
       id: target.id,
       term: target.term,
-      mode: target.action === 'understand' ? 'ai' : 'manual',
+      mode: target.action === 'understand' ? 'ai' : 'browse',
+      ...(target.action === 'note' ? { initialLevel: 2 } : {}),
+      pinned: true,
     })
   }
 
@@ -465,7 +504,14 @@ export function useWebMarks(deps: WebMarksDeps): ReactNode {
     // Use the latest body in the node; fall back to this entry taken from the toolbar when the node is not backfilled yet
     const existing =
       node.annotations?.find((x) => annotationDomKey(x) === annotationDomKey(a)) ?? a
-    setGloss({ id: existing.id ?? annotationDomKey(existing), term: existing.term, mode: 'browse' })
+    clearGlossTimer()
+    setGloss({
+      id: existing.id ?? annotationDomKey(existing),
+      term: existing.term,
+      mode: 'browse',
+      initialLevel: 2,
+      pinned: true,
+    })
   }
 
   /** "Delete" in the annotation rail */
@@ -483,7 +529,8 @@ export function useWebMarks(deps: WebMarksDeps): ReactNode {
     if (!a) return
     const primary = primaryGlossOf(a)
     if (!primary) {
-      setGloss({ id: annotationDomKey(a), term: a.term, mode: 'manual' })
+      clearGlossTimer()
+      setGloss({ id: annotationDomKey(a), term: a.term, mode: 'browse', initialLevel: 2, pinned: true })
       return
     }
     setGloss(null)
@@ -540,9 +587,81 @@ export function useWebMarks(deps: WebMarksDeps): ReactNode {
         openUnderstandChat(annotationDomKey(a))
         return
       }
-      setGloss({ id: annotationDomKey(a), term: a.term, mode: 'browse' })
+      clearGlossTimer()
+      setGloss({ id: annotationDomKey(a), term: a.term, mode: 'browse', initialLevel: 2, pinned: true })
     })
-  }, [])
+  }, [clearGlossTimer])
+
+  /** Host-rendered GlossPanel hover relay: guest reports marker id + viewport rect; host adds the webview offset */
+  useEffect(() => {
+    const findAnno = (markId: string): Annotation | undefined => {
+      const node = ref.current.node()
+      if (!node || node.kind !== 'web') return undefined
+      return node.annotations?.find(
+        (x) => annotationDomKey(x) === markId || `${x.term}#${x.occurrence ?? 0}` === markId,
+      )
+    }
+    const wcIdOf = (): number => {
+      const wv = ref.current.webview()
+      if (!wv || typeof wv.getWebContentsId !== 'function') return 0
+      try {
+        return wv.getWebContentsId()
+      } catch {
+        return 0
+      }
+    }
+    const offHover = native().browser.onMarkHover((p) => {
+      if (p.owner !== 'builtin') return
+      const wcId = wcIdOf()
+      if (!wcId || p.wcId !== wcId) return
+      const a = findAnno(p.markId)
+      if (!a) return
+      const id = annotationDomKey(a)
+      const wv = ref.current.webview() as unknown as { getBoundingClientRect?: () => DOMRect }
+      const fr = typeof wv?.getBoundingClientRect === 'function' ? wv.getBoundingClientRect() : null
+      const left = (fr?.left ?? 0) + p.rect.left
+      const top = (fr?.top ?? 0) + p.rect.top
+      const width = p.rect.width
+      const height = p.rect.height
+      setGloss((prev) => {
+        if (prev?.pinned) return prev
+        const old = prev?.markerRect
+        if (
+          prev &&
+          prev.id === id &&
+          prev.hover &&
+          old &&
+          Math.abs(old.left - left) < 0.5 &&
+          Math.abs(old.top - top) < 0.5 &&
+          Math.abs(old.width - width) < 0.5 &&
+          Math.abs(old.height - height) < 0.5
+        ) {
+          return prev
+        }
+        return {
+          id,
+          term: a.term,
+          mode: 'browse',
+          markerRect: { left, top, width, height },
+          hover: true,
+          pinned: false,
+        }
+      })
+    })
+    const offLeave = native().browser.onMarkLeave((p) => {
+      if (p.owner !== 'builtin') return
+      const wcId = wcIdOf()
+      if (!wcId || p.wcId !== wcId) return
+      const cur = glossRef.current
+      if (!cur || !cur.hover || cur.pinned) return
+      if (cur.id !== p.markId) return
+      scheduleGlossHide(cur.id)
+    })
+    return () => {
+      offHover()
+      offLeave()
+    }
+  }, [scheduleGlossHide])
 
   const glossTarget = gloss ? (annots ?? []).find((a) => annotationDomKey(a) === gloss.id) : undefined
   const chatAnno = chat ? (annots ?? []).find((a) => annotationDomKey(a) === chat.id) : undefined
@@ -583,13 +702,27 @@ export function useWebMarks(deps: WebMarksDeps): ReactNode {
           global={glossTarget.global === true}
           globalSupported={false}
           mode={gloss.mode}
+          {...(gloss.initialLevel ? { initialLevel: gloss.initialLevel } : {})}
+          {...(gloss.markerRect ? { markerRect: gloss.markerRect } : {})}
           {...(gloss.at ? { anchor: gloss.at } : {})}
           tab={{
             kind: 'web',
             title: currentNode?.title ?? '',
             detail: currentNode && currentNode.kind === 'web' ? currentNode.data.url : '',
           }}
-          onSaveGloss={(next) => updateAnno(withGloss(glossTarget, next))}
+          onMouseEnter={clearGlossTimer}
+          onMouseLeave={() => {
+            if (gloss.hover && !gloss.pinned) scheduleGlossHide(gloss.id)
+          }}
+          onInteract={() => {
+            clearGlossTimer()
+            setGloss((cur) => (cur ? { ...cur, pinned: true, hover: false } : cur))
+          }}
+          onSaveGloss={(next) => {
+            let updated = withGloss(glossTarget, next)
+            if (glossTarget.global !== true) updated = withPrimaryGloss(updated, next.id)
+            updateAnno(updated)
+          }}
           onDeleteGloss={(glossId) => updateAnno(withoutGloss(glossTarget, glossId))}
           onSetPrimary={(glossId) => updateAnno(withPrimaryGloss(glossTarget, glossId))}
           onToggleGlobal={(next) => {
@@ -600,15 +733,20 @@ export function useWebMarks(deps: WebMarksDeps): ReactNode {
           }}
           onUnmark={() => {
             const node = ref.current.node()
+            clearGlossTimer()
             setGloss(null)
             if (!node || node.kind !== 'web') return
             webAnnotProvider()?.remove(node.id, annotationDomKey(glossTarget))
           }}
           onFollowUp={(g) => {
+            clearGlossTimer()
             setChat({ id: annotationDomKey(glossTarget), glossId: g.id, term: gloss.term })
             setGloss(null)
           }}
-          onClose={() => setGloss(null)}
+          onClose={() => {
+            clearGlossTimer()
+            setGloss(null)
+          }}
         />
       )}
       {chatGloss && chat && (

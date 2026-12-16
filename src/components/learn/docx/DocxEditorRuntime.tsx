@@ -297,6 +297,7 @@ export default function DocxEditorRuntime({
         <span>{editing ? t('预览') : t('编辑')}</span>
       </button>
       {selection.overlay}
+      {selection.tipPanel}
       {selection.chatPanel}
     </div>
   )

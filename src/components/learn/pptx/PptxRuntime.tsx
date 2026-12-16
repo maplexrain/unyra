@@ -121,6 +121,7 @@ export default function PptxRuntime({
         </div>
       )}
       {selection.overlay}
+      {selection.tipPanel}
       {selection.chatPanel}
     </div>
   )

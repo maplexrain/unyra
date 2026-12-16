@@ -163,6 +163,21 @@ export interface PageMarkActionPayload {
   actionId: string
 }
 
+/** Main process → render layer: a guest mark was hovered; rect is in guest viewport coordinates */
+export interface PageMarkHoverPayload {
+  wcId: number
+  owner: string
+  markId: string
+  rect: { left: number; top: number; width: number; height: number }
+}
+
+/** Main process → render layer: pointer left a guest mark */
+export interface PageMarkLeavePayload {
+  wcId: number
+  owner: string
+  markId: string
+}
+
 /** One selected text + its position in the page text */
 export interface WebSelection {
   text: string
@@ -306,11 +321,22 @@ const MARK_HUD_ICONS: Record<string, string> = {
  */
 export function buildPaintScript(
   annots: WebAnnotSpec[],
-  opts: { dark?: boolean; owner?: string; theme?: WebMarkTheme } = {},
+  opts: {
+    dark?: boolean
+    owner?: string
+    theme?: WebMarkTheme
+    /**
+     * Guest surfaces whose host renders the shared GlossPanel (super-doc): skip the in-guest
+     * hover card and relay marker hover/leave + rect to the host through `__unyraMarkHover` /
+     * `__unyraMarkLeave` instead, so the tip is the exact same component as every other tab.
+     */
+    externalHover?: boolean
+  } = {},
 ): string {
   const payload = JSON.stringify(annots)
   const dark = opts.dark === true
   const owner = opts.owner ?? 'builtin'
+  const externalHover = opts.externalHover === true
   const theme: WebMarkTheme =
     opts.theme ??
     (dark
@@ -341,6 +367,7 @@ export function buildPaintScript(
     LOCATE_UTIL,
     '  const annots = ' + payload + ';',
     '  const OWNER = ' + JSON.stringify(owner) + ';',
+    '  const EXTERNAL_HOVER = ' + JSON.stringify(externalHover) + ';',
     '  const TIP = ' + JSON.stringify(ANNOT_TIP) + ';',
     '  const HUD_ICONS = ' + JSON.stringify(MARK_HUD_ICONS) + ';',
     '  const OWN_SEL = "span[data-unyra-mark][data-unyra-owner=\\"" + OWNER + "\\"]";',
@@ -426,7 +453,7 @@ export function buildPaintScript(
     '    "pointer-events:none",',
     '  ].join(";");',
     '  hud.appendChild(hudArrow);',
-    '  document.documentElement.appendChild(hud);',
+    '  if (!EXTERNAL_HOVER) document.documentElement.appendChild(hud);',
     '',
     '  let openKey = "";',
     '  let hideTimer = 0;',
@@ -580,7 +607,17 @@ export function buildPaintScript(
     '      try { r.surroundContents(el); } catch (e) { break; }',
     '      made++;',
     '      const hasCard = !!(a.body || (a.card && (a.card.title || a.card.body || (a.card.actions || []).length)));',
-    '      if (hasCard) {',
+    '      if (EXTERNAL_HOVER) {',
+    '        const hid = a.id || a.term || "";',
+    '        const sendHover = () => {',
+    '          if (typeof window.__unyraMarkHover === "function") window.__unyraMarkHover(OWNER, hid, el.getBoundingClientRect());',
+    '        };',
+    '        el.addEventListener("mouseenter", sendHover);',
+    '        el.addEventListener("mousemove", sendHover);',
+    '        el.addEventListener("mouseleave", () => {',
+    '          if (typeof window.__unyraMarkLeave === "function") window.__unyraMarkLeave(OWNER, hid);',
+    '        });',
+    '      } else if (hasCard) {',
     '        el.addEventListener("mouseenter", () => { cancelHide(); show(a, el.getBoundingClientRect()); });',
     '        el.addEventListener("mousemove", () => { if (openKey === keyOf(a)) show(a, el.getBoundingClientRect()); });',
     '        el.addEventListener("mouseleave", scheduleHide);',

@@ -250,11 +250,33 @@ const markAction = (owner: unknown, markId: unknown, actionId: unknown): void =>
 
 const readPointer = (): { x: number; y: number; t: number } => ({ ...pointer })
 
+/** Guest marker hover/leave relay (host renders the shared GlossPanel tip; the guest only reports geometry) */
+const markHover = (owner: unknown, markId: unknown, rect: unknown): void => {
+  if (typeof owner !== 'string' || !owner) return
+  if (typeof markId !== 'string' || !markId) return
+  if (!rect || typeof rect !== 'object') return
+  const r = rect as Record<string, unknown>
+  const left = Number(r.left)
+  const top = Number(r.top)
+  const width = Number(r.width)
+  const height = Number(r.height)
+  if (![left, top, width, height].every(Number.isFinite)) return
+  ipcRenderer.send('web:mark-hover', { owner, markId, rect: { left, top, width, height } })
+}
+
+const markLeave = (owner: unknown, markId: unknown): void => {
+  if (typeof owner !== 'string' || !owner) return
+  if (typeof markId !== 'string' || !markId) return
+  ipcRenderer.send('web:mark-leave', { owner, markId })
+}
+
 try {
   contextBridge.exposeInMainWorld('__unyraMenuPick', pick)
   contextBridge.exposeInMainWorld('__unyraPointer', readPointer)
   contextBridge.exposeInMainWorld('__unyraReportSelection', reportSelection)
   contextBridge.exposeInMainWorld('__unyraMarkAction', markAction)
+  contextBridge.exposeInMainWorld('__unyraMarkHover', markHover)
+  contextBridge.exposeInMainWorld('__unyraMarkLeave', markLeave)
 } catch {
   // When contextIsolation is off, contextBridge is unavailable: the page world and this world are the same, so attach directly
   const w = window as unknown as {
@@ -262,9 +284,13 @@ try {
     __unyraPointer?: typeof readPointer
     __unyraReportSelection?: typeof reportSelection
     __unyraMarkAction?: typeof markAction
+    __unyraMarkHover?: typeof markHover
+    __unyraMarkLeave?: typeof markLeave
   }
   w.__unyraMenuPick = pick
   w.__unyraPointer = readPointer
   w.__unyraReportSelection = reportSelection
   w.__unyraMarkAction = markAction
+  w.__unyraMarkHover = markHover
+  w.__unyraMarkLeave = markLeave
 }

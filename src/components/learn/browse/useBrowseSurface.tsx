@@ -70,8 +70,6 @@ export function useBrowseSurface({
 
   const annotationsRef = useRef(annotations)
   annotationsRef.current = annotations
-  const actionsRef = useRef(selection.annotationActions)
-  actionsRef.current = selection.annotationActions
 
   /** DOM generation currently hydrated (null when inactive / root missing) */
   const hydratedRef = useRef<{ root: HTMLElement } | null>(null)
@@ -104,7 +102,7 @@ export function useBrowseSurface({
         cleanup?.()
         cleanup = undefined
         if (root.querySelector('.moji-anno')) clearAnnotationSpans(root)
-        cleanup = mountExtras(root, annotationsRef.current, actionsRef.current)
+        cleanup = mountExtras(root, annotationsRef.current)
         bindBrowse(root, { scope, kind: kind ?? scope })
         hydratedRef.current = { root }
         hydratedAnnotationsRef.current = annotationsRef.current

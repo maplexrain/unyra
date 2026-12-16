@@ -163,7 +163,15 @@ export const PdfDocView = memo(function PdfDocView({
     title: name,
   })
 
-  const { openGloss, closeGloss, followUp, glossLayer, chatLayer } = usePdfGlossPanel({
+  const {
+    openGloss,
+    closeGloss,
+    glossLayer,
+    chatLayer,
+    hoverGloss,
+    openGlossAtMarker,
+    leaveGloss,
+  } = usePdfGlossPanel({
     name,
     annotations,
     setAnnotations,
@@ -171,8 +179,6 @@ export const PdfDocView = memo(function PdfDocView({
   const { toolbar: explainToolbar, layer: explainLayer, explanationsFor, onExplainHover } =
     usePdfExplain({
       scrollRef,
-      onEditAnnotation: (id, term) => openGloss(id, term, 'browse'),
-      onFollowUp: followUp,
     })
 
   // On file change: collapse the selection and gloss panel (annotation state resets itself in usePdfFileNode)
@@ -216,7 +222,7 @@ export const PdfDocView = memo(function PdfDocView({
       setCurrentPage(p)
       requestAnimationFrame(() => requestAnimationFrame(() => scrollToPage(p)))
       if (jump.action === 'edit' && jump.annotation.id) {
-        openGloss(jump.annotation.id, jump.annotation.term, 'browse')
+        openGloss(jump.annotation.id, jump.annotation.term, 'browse', undefined, undefined, 2)
       }
       finishAnnotationJump(jump)
     },
@@ -324,8 +330,10 @@ export const PdfDocView = memo(function PdfDocView({
         openGloss(
           plan.id,
           existing?.text || sel.text,
-          key === 'understand' ? 'ai' : key === 'note' ? 'manual' : 'browse',
+          plan.ai ? 'ai' : 'browse',
           { x: sel.x, y: sel.y },
+          undefined,
+          !plan.ai && plan.level === 2 ? 2 : undefined,
         )
         return
       }
@@ -350,7 +358,14 @@ export const PdfDocView = memo(function PdfDocView({
       }
       onToast?.(plan.ai ? t('已标记，正在让 AI 写释义') : t('已标记，稍后可在释义面板里写释义'))
       // This newly created entry is not in annotations yet (only next setState round); the page number is given directly, the panel does not rely on a lookup
-      openGloss(created.id, sel.text, plan.ai ? 'ai' : 'manual', { x: sel.x, y: sel.y }, sel.pageNum)
+      openGloss(
+        created.id,
+        sel.text,
+        plan.ai ? 'ai' : 'browse',
+        { x: sel.x, y: sel.y },
+        sel.pageNum,
+        !plan.ai && plan.level === 2 ? 2 : undefined,
+      )
     },
     [annotations, fileNodeId, onToast, openGloss, setAnnotations],
   )
@@ -547,6 +562,9 @@ export const PdfDocView = memo(function PdfDocView({
                   showOcrText={showOcrText}
                   explanations={explanationsFor(pageNum)}
                   onExplainHover={onExplainHover}
+                  onMarkHover={hoverGloss}
+                  onMarkLeave={leaveGloss}
+                  onMarkClick={openGlossAtMarker}
                   marks={marksFor(pageNum)}
                   find={quadsOf(pageNum)}
                   cachedOcr={ocrCache.pages[String(pageNum)]}
@@ -565,7 +583,7 @@ export const PdfDocView = memo(function PdfDocView({
             )
           })
         : [],
-    [numPages, winStart, winEnd, zoom, path, pdfDoc, dimsVersion, handleDimensions, handleRequireOcr, ocrEpoch, showOcrText, explanationsFor, onExplainHover, marksFor, quadsOf, ocrCache, writeOcrPage],
+    [numPages, winStart, winEnd, zoom, path, pdfDoc, dimsVersion, handleDimensions, handleRequireOcr, ocrEpoch, showOcrText, explanationsFor, onExplainHover, marksFor, quadsOf, ocrCache, writeOcrPage, hoverGloss, leaveGloss, openGlossAtMarker],
   )
 
   if (loading) {
@@ -721,7 +739,7 @@ export const PdfDocView = memo(function PdfDocView({
           onInspectOcr={(pageNum) => setInspectPage(pageNum)}
           annotations={nodeAnnotView}
           onLocateAnnotation={locateAnnotation}
-          onEditAnnotation={(a) => a.id && openGloss(a.id, a.term, 'browse')}
+          onEditAnnotation={(a) => a.id && openGloss(a.id, a.term, 'browse', undefined, a.pageNum, 2)}
           onDeleteAnnotation={(a) => deleteAnnotation(a.id ?? '')}
         />
 

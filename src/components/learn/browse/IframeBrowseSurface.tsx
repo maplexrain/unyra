@@ -73,6 +73,7 @@ export function IframeBrowseSurface({ iframe, active, ...rest }: IframeBrowseSur
   return (
     <>
       {selection.overlay}
+      {selection.tipPanel}
       {selection.chatPanel}
     </>
   )

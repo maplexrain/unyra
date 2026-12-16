@@ -62,8 +62,12 @@ interface Props {
   annotations?: Annotation[]
   /** Guest selection menu action (understand / note / mark) */
   onSelectionPick?: (payload: GuestSelectionPayload) => void
-  /** Guest mark hover-card action (edit / followup) */
+  /** Guest mark action (legacy in-guest HUD; retained for protocol compatibility) */
   onMarkAction?: (id: string, actionId: string) => void
+  /** Marker entered/hovered in the guest: rect is converted to host viewport coordinates */
+  onMarkHover?: (id: string, rect: { left: number; top: number; width: number; height: number }) => void
+  /** Pointer left a marker in the guest */
+  onMarkLeave?: (id: string) => void
 }
 
 /**
@@ -143,6 +147,13 @@ const BRIDGE = `<script>(function(){
   }
   window.__unyraMarkAction = function (owner, markId, actionId) {
     parent.postMessage({ __mojiSuper: true, type: 'mark-action', owner: owner, id: markId, action: actionId }, '*')
+  }
+  window.__unyraMarkHover = function (owner, markId, r) {
+    var rect = r ? { left: r.left, top: r.top, width: r.width, height: r.height } : null
+    parent.postMessage({ __mojiSuper: true, type: 'mark-hover', owner: owner, id: markId, rect: rect }, '*')
+  }
+  window.__unyraMarkLeave = function (owner, markId) {
+    parent.postMessage({ __mojiSuper: true, type: 'mark-leave', owner: owner, id: markId }, '*')
   }
   parent.postMessage({ __mojiSuper: true, type: 'ready' }, '*')
 })()</script>`
@@ -227,6 +238,8 @@ export default function SuperDocView({
   annotations,
   onSelectionPick,
   onMarkAction,
+  onMarkHover,
+  onMarkLeave,
 }: Props) {
   const { theme: appTheme } = useAppearance()
   const dark = isDarkTheme(appTheme === 'system' ? ((document.documentElement.dataset.theme ?? 'light') as ThemeMode) : appTheme)
@@ -246,11 +259,15 @@ export default function SuperDocView({
   const superLinkRef = useRef(onSuperLink)
   const selectionPickRef = useRef(onSelectionPick)
   const markActionRef = useRef(onMarkAction)
+  const markHoverRef = useRef(onMarkHover)
+  const markLeaveRef = useRef(onMarkLeave)
   useEffect(() => {
     callRef.current = onMethodCall
     superLinkRef.current = onSuperLink
     selectionPickRef.current = onSelectionPick
     markActionRef.current = onMarkAction
+    markHoverRef.current = onMarkHover
+    markLeaveRef.current = onMarkLeave
   })
   useEffect(() => {
     setReady(false)
@@ -262,7 +279,8 @@ export default function SuperDocView({
     const win = iframeRef.current?.contentWindow
     if (!win) return
     const specs = guestMarkSpecs(annotations)
-    const code = buildPaintScript(specs, { dark })
+    // The host renders the shared GlossPanel tip on marker hover; the guest only relays hover + rect
+    const code = buildPaintScript(specs, { dark, externalHover: true })
     win.postMessage({ __mojiSuper: true, type: 'exec', code }, '*')
   }, [annotations, ready, dark])
 
@@ -286,6 +304,7 @@ export default function SuperDocView({
         sel?: GuestSelectionPayload
         code?: unknown
         owner?: unknown
+        rect?: unknown
       }
       if (!d || d.__mojiSuper !== true) return
       const fromOwnFrame = ev.source === iframeRef.current?.contentWindow
@@ -309,6 +328,26 @@ export default function SuperDocView({
         if (typeof d.id === 'string' && d.id && typeof d.action === 'string') {
           markActionRef.current?.(d.id, d.action)
         }
+        return
+      }
+      if (d.type === 'mark-hover') {
+        if (!fromOwnFrame) return
+        const r = d.rect && typeof d.rect === 'object' ? (d.rect as Record<string, unknown>) : null
+        const frame = iframeRef.current
+        if (!r || !frame) return
+        const left = Number(r.left)
+        const top = Number(r.top)
+        const width = Number(r.width)
+        const height = Number(r.height)
+        if (![left, top, width, height].every(Number.isFinite)) return
+        if (typeof d.id !== 'string' || !d.id) return
+        const fr = frame.getBoundingClientRect()
+        markHoverRef.current?.(d.id, { left: fr.left + left, top: fr.top + top, width, height })
+        return
+      }
+      if (d.type === 'mark-leave') {
+        if (!fromOwnFrame) return
+        if (typeof d.id === 'string' && d.id) markLeaveRef.current?.(d.id)
         return
       }
       if (d.type === 'super') {

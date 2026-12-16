@@ -23,7 +23,7 @@
  * - annotation/selectors.ts  the 'what counts as text' scope (holes / placeholders / block-level tags)
  * - annotation/dom.ts        text flow, locating, wrapping/unwraping, applying and removing one annotation
  * - annotation/patch.ts      incremental patches and live style preview during editing
- * - annotation/popup.ts      popup (understand / note) content, positioning and show/hide, plus event wiring on the body root
+ * - annotation/mount.ts      DOM wrapping on rendered roots + imperative open/close event relay (UI lives in GlossPanel)
  */
 
 export {
@@ -39,9 +39,7 @@ export {
 export { endAnnotationPreview, previewAnnotationStyle, syncAnnotations } from './annotation/patch'
 export {
   hydrateAnnotations,
-  setAnnotationActions,
   showAnnotationPopup,
   hideAnnotationPopup,
-  refreshAnnotationPopup,
-} from './annotation/popup'
-export type { AnnotationActions, GlossOpenMode } from './annotation/popup'
+} from './annotation/mount'
+export type { GlossOpenMode } from './annotation/mount'

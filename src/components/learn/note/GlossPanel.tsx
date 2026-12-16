@@ -1,8 +1,8 @@
 /**
- * Gloss panel: all glosses on one marker are managed here.
+ * Gloss panel: the one marker-tip implementation shared by every tab (document / Markdown
+ * preview / plain text / PDF / PPTX / DOCX / EPUB / HTML preview / web / super-doc).
  *
- * The layout shares one set with the document body's marker tip (`.moji-anno-pop` + `.moji-tip`);
- * the three tabs (document / PDF / web) see the same thing:
+ * All glosses on one marker are managed here. The layout is the marker tip's `.moji-tip` card:
  * - level 1: show only the gloss **currently in use** at this spot; manage / follow-up / unmark
  *   at the bottom;
  * - level 2: single-row list of all glosses + the two entries "AI gloss" and "manual gloss";
@@ -17,7 +17,7 @@
  *
  * The panel itself touches no storage; all read/write goes through props callbacks.
  */
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import type { Gloss, GlossKind } from '../../../learn/types'
 import { newGlossId } from '../../../learn/annotationModel'
 import {
@@ -26,7 +26,7 @@ import {
   type UnderstandTabContext,
 } from '../../../learn/ai/understand'
 import { renderNote } from '../../../lib/markdown'
-import type { GlossOpenMode } from '../../../lib/annotation/popup'
+import type { GlossOpenMode } from '../../../lib/annotation/mount'
 import { annotTipWidth } from '../../../../shared/annotationTipDefs'
 import { t } from '../../../i18n'
 
@@ -36,7 +36,7 @@ const LEVEL1_MAX_H = 250
 const LEVEL_MAX_H = 600
 const GAP = 10
 
-/** Same stroke icon set as popup.ts's ICON */
+/** Same stroke icon set used by the shared tip card (GlossPanel) */
 const ICON = {
   star: '<path d="M8 2.2l1.75 3.55 3.9.57-2.82 2.75.66 3.9L8 11.13l-3.49 1.84.66-3.9L2.35 6.32l3.9-.57z"/>',
   ask: '<path d="M3 3.6h10v6.8H8.2L5.4 13V10.4H3z"/>',
@@ -68,6 +68,14 @@ function clamp(n: number, min: number, max: number): number {
   return Math.max(min, Math.min(n, max))
 }
 
+/** Measured box of the marked element in host viewport coordinates (used to hug a hovered mark) */
+export interface GlossMarkerRect {
+  left: number
+  top: number
+  width: number
+  height: number
+}
+
 /** Placed hugging the selection point: flip upward when no room below; width and height both clamped to the viewport */
 function place(anchor: { x: number; y: number } | undefined, level: 1 | 2 | 3): { left: number; top: number; maxHeight: number } {
   if (typeof window === 'undefined') return { left: 24, top: 24, maxHeight: LEVEL_MAX_H }
@@ -90,6 +98,36 @@ function place(anchor: { x: number; y: number } | undefined, level: 1 | 2 | 3): 
   }
 }
 
+/**
+ * Position the card against a hovered mark. Anchors the near edge with `bottom` / `top` so
+ * content growth always flows away from the mark; falls back below when above is too tight.
+ */
+function placeAtMarker(rect: GlossMarkerRect, level: 1 | 2 | 3): CSSProperties {
+  if (typeof window === 'undefined') return { left: 24, top: 24, maxHeight: LEVEL_MAX_H }
+  const vw = window.innerWidth
+  const vh = window.innerHeight
+  const width = Math.min(PANEL_W, Math.max(160, vw - 16))
+  const cx = rect.left + rect.width / 2
+  const left = clamp(cx - width / 2, 8, Math.max(8, vw - width - 8))
+  const cap = Math.min(level === 1 ? Math.max(LEVEL1_MAX_H, 250) : LEVEL_MAX_H, vh - 16)
+  const rectBottom = rect.top + rect.height
+  const aboveSpace = rect.top - GAP - 8
+  const belowSpace = vh - rectBottom - GAP - 8
+  const above = aboveSpace >= 150 || aboveSpace >= belowSpace
+  const maxHeight = Math.max(96, Math.min(cap, above ? aboveSpace : belowSpace))
+  const base: CSSProperties = {
+    left,
+    width,
+    maxWidth: 'calc(100vw - 16px)',
+    maxHeight,
+  }
+  if (above) {
+    // `bottom` anchors to the top of the mark even before the browser knows the card's height
+    return { ...base, bottom: vh - rect.top + GAP, top: 'auto' }
+  }
+  return { ...base, top: rectBottom + GAP, bottom: 'auto' }
+}
+
 interface Props {
   term: string
   glosses: Gloss[]
@@ -102,9 +140,18 @@ interface Props {
   globalSupported?: boolean
   /** Initial action on open: ai = generate directly, manual = go straight to the edit page */
   mode: GlossOpenMode
+  /** Force an initial level (e.g. "manage glosses" opens level 2 even when a gloss exists) */
+  initialLevel?: 1 | 2 | 3
   /** Tab context needed for AI gloss; when omitted, manual entry only */
   tab?: UnderstandTabContext
   anchor?: { x: number; y: number }
+  /** Hovered/clicked mark rect in host viewport coordinates; takes precedence over `anchor` */
+  markerRect?: GlossMarkerRect
+  /** Hover lifecycle hooks used by controllers that open the card on marker hover */
+  onMouseEnter?: () => void
+  onMouseLeave?: () => void
+  /** Any pointer/focus interaction inside the card: the controller pins it so mouse-out won't close it */
+  onInteract?: () => void
   /** Add or rewrite one gloss */
   onSaveGloss: (gloss: Gloss) => void
   onDeleteGloss: (id: string) => void
@@ -126,8 +173,13 @@ export function GlossPanel({
   readOnly = false,
   globalSupported = true,
   mode,
+  initialLevel,
   tab,
   anchor,
+  markerRect,
+  onMouseEnter,
+  onMouseLeave,
+  onInteract,
   onSaveGloss,
   onDeleteGloss,
   onSetPrimary,
@@ -139,9 +191,11 @@ export function GlossPanel({
   const primaryId = primaryGlossId ?? glosses[0]?.id
   const shown = glosses.find((g) => g.id === primaryId) ?? glosses[0]
   /** Detail page: with no gloss there is no level-1 view, go straight to level 2 */
-  const [level, setLevel] = useState<1 | 2 | 3>(() =>
-    readOnly ? 1 : mode === 'manual' ? 3 : mode === 'ai' ? 2 : glosses.length ? 1 : 2,
-  )
+  const [level, setLevel] = useState<1 | 2 | 3>(() => {
+    if (readOnly) return 1
+    if (initialLevel) return initialLevel
+    return mode === 'manual' ? 3 : mode === 'ai' ? 2 : glosses.length ? 1 : 2
+  })
   const [draft, setDraft] = useState('')
   /** Manual gloss defaults to "word gloss" storage; the editor no longer lets the user pick, same as the document tip */
   const kind: GlossKind = 'word'
@@ -154,6 +208,9 @@ export function GlossPanel({
   const abortRef = useRef<AbortController | null>(null)
   const unmarkTimer = useRef<number | null>(null)
   const pos = place(anchor, level)
+  const style: CSSProperties = markerRect
+    ? placeAtMarker(markerRect, level)
+    : { left: pos.left, top: pos.top, width: PANEL_W, maxWidth: 'calc(100vw - 16px)', maxHeight: pos.maxHeight }
 
   useEffect(() => {
     aliveRef.current = true
@@ -490,10 +547,16 @@ export function GlossPanel({
       className="moji-anno-pop moji-anno-pop-interactive moji-tip-panel"
       data-level={level}
       data-kind="note"
-      style={{ left: pos.left, top: pos.top, width: PANEL_W, maxWidth: 'calc(100vw - 16px)', maxHeight: pos.maxHeight }}
+      style={style}
       role="dialog"
       aria-label={t(global ? '全局释义 · {0}' : '释义 · {0}', term)}
-      onMouseDown={(e) => e.stopPropagation()}
+      onMouseEnter={onMouseEnter}
+      onMouseLeave={onMouseLeave}
+      onMouseDown={(e) => {
+        e.stopPropagation()
+        onInteract?.()
+      }}
+      onFocusCapture={() => onInteract?.()}
       onClick={(e) => e.stopPropagation()}
     >
       <div className="moji-anno-body moji-anno-body-tip">

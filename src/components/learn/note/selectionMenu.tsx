@@ -4,7 +4,7 @@
  * surface/useSurfaceSelection and written into style).
  *
  * Since 2026-12 the menu has **only "mark"**: understand / note merged into "gloss", attached
- * to the marker's hover card (see lib/annotation/popup and note/GlossPanel), and no longer
+ * to the marker's tip card (note/GlossPanel), and no longer
  * take a slot in the selection menu.
  *
  * The action itself is **not here**: the menu only reports "which item was clicked"

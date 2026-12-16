@@ -15,7 +15,7 @@ import {
   withGloss,
   withoutGlobalMark,
 } from '../src/learn/annotationModel'
-import { hydrateAnnotations } from '../src/lib/annotation/popup'
+import { hydrateAnnotations } from '../src/lib/annotation'
 import { syncAnnotations } from '../src/lib/annotation/patch'
 import type { Annotation } from '../src/learn/types'
 
@@ -86,8 +86,10 @@ describe('全局标记的渲染', () => {
     expect(globalSpans).toHaveLength(2)
     for (const span of globalSpans) {
       expect(span.dataset.anno).toContain('α')
-      expect(span.dataset.annoGlobal).toBe('1')
     }
+    // The original spot is drawn as a local copy of the global mark; only fallback occurrences carry the flag
+    expect(globalSpans.some((s) => s.dataset.annoGlobal === '1')).toBe(true)
+    expect(globalSpans.some((s) => s.dataset.annoGlobal !== '1')).toBe(true)
   })
 
   it('关掉全局后只剩原来那一处', () => {

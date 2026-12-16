@@ -5,6 +5,8 @@
  * click callback).
  */
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import React, { act } from 'react'
+import { createRoot } from 'react-dom/client'
 import { countFollowUps } from '../shared/understandFollowUp'
 import { buildUnderstandSystemPrompt } from '../src/learn/ai/understand'
 import { docKind } from '../src/learn/v4/kinds/doc'
@@ -14,13 +16,11 @@ import {
   updateAnnotation,
 } from '../src/learn/v4/viewSessions'
 import { annotationsOfNode } from '../src/learn/knowledgeAnnotations'
-import {
-  hideAnnotationPopup,
-  setAnnotationActions,
-  showAnnotationPopup,
-} from '../src/lib/annotation'
-import { createAnnotation, createGloss, withGloss } from '../src/learn/annotationModel'
+import { GlossPanel } from '../src/components/learn/note/GlossPanel'
+import { createGloss } from '../src/learn/annotationModel'
 import { docNode, makeV4Store } from './v4/storeFixture'
+
+;(globalThis as any).IS_REACT_ACT_ENVIRONMENT = true
 
 const threads = [
   { role: 'user' as const, content: '为什么是这个结论？', at: 1 },
@@ -29,8 +29,6 @@ const threads = [
 ]
 
 afterEach(() => {
-  hideAnnotationPopup()
-  setAnnotationActions(undefined)
   document.body.innerHTML = ''
 })
 
@@ -99,93 +97,125 @@ describe('了解追问：数据与提示词', () => {
   })
 })
 
-describe('标记浮层：释义都在这一张卡里', () => {
-  function spanFor(id: string, term: string): HTMLElement {
-    const root = document.createElement('div')
-    const span = document.createElement('span')
-    span.className = 'moji-anno'
-    span.dataset.annoTerm = term
-    span.dataset.annoId = id
-    span.textContent = term
-    root.appendChild(span)
-    document.body.appendChild(root)
-    return span
+describe('统一标记浮层：所有页签共用 GlossPanel', () => {
+  function renderTip(props: Partial<React.ComponentProps<typeof GlossPanel>> & { term: string }) {
+    const container = document.createElement('div')
+    document.body.appendChild(container)
+    const root = createRoot(container)
+    const defaults: React.ComponentProps<typeof GlossPanel> = {
+      term: props.term,
+      glosses: [],
+      global: false,
+      mode: 'browse',
+      onSaveGloss: () => {},
+      onDeleteGloss: () => {},
+      onSetPrimary: () => {},
+      onToggleGlobal: () => {},
+      onUnmark: () => {},
+      onFollowUp: () => {},
+      onClose: () => {},
+    }
+    act(() => root.render(React.createElement(GlossPanel, { ...defaults, ...props })))
+    return {
+      container,
+      cleanup: () => {
+        act(() => root.unmount())
+        container.remove()
+      },
+    }
   }
 
-  it('一条释义一行：左侧正文，右侧四个图标按钮（设为主释义 / 追问 / 编辑 / 删除）', () => {
+  it('有释义时展示当前释义，并可追问', () => {
     const gloss = createGloss({ body: '这是一条释义', kind: 'word', source: 'manual' })
-    const anno = withGloss(
-      createAnnotation({ id: 'anno-1', term: '一个词', body: '', kind: 'note', anchor: { type: 'term', term: '一个词' } }),
-      gloss,
-    )
-    const span = spanFor('anno-1', '一个词')
     const onFollowUp = vi.fn()
-    setAnnotationActions({ lookup: () => anno, followUp: onFollowUp })
-    showAnnotationPopup(span)
-
-    const rows = document.querySelectorAll('.moji-tip-row')
-    expect(rows).toHaveLength(1)
-    expect(rows[0]!.querySelector('.moji-tip-text')!.textContent).toBe('这是一条释义')
-    // The button already for the current gloss stays in place but is disabled, so the row width does not jump
-    expect(rows[0]!.querySelectorAll('.moji-tip-btns button')).toHaveLength(4)
-    expect(rows[0]!.querySelector('.moji-tip-btns button[data-gloss-act="primary"]')).toBeTruthy()
-
-    const ask = rows[0]!.querySelector<HTMLButtonElement>('[data-gloss-act="ask"]')!
-    ask.dispatchEvent(new MouseEvent('click', { bubbles: true }))
-    expect(onFollowUp).toHaveBeenCalledWith('anno-1', gloss.id, expect.objectContaining({ x: expect.any(Number) }))
-    hideAnnotationPopup()
+    const view = renderTip({ term: '一个词', glosses: [gloss], primaryGlossId: gloss.id, onFollowUp })
+    const pop = view.container.querySelector<HTMLElement>('.moji-tip-panel')!
+    expect(pop.getAttribute('data-level')).toBe('1')
+    expect(pop.querySelector('.moji-tip-content')!.textContent).toContain('这是一条释义')
+    const ask = Array.from(pop.querySelectorAll<HTMLButtonElement>('.moji-tip-more')).find((b) =>
+      b.textContent?.includes('追问'),
+    )!
+    expect(ask).toBeTruthy()
+    act(() => ask.click())
+    expect(onFollowUp).toHaveBeenCalledWith(gloss, undefined)
+    view.cleanup()
   })
 
-  it('没有释义时给输入框与「添加释义」，不再单开面板', () => {
-    const anno = createAnnotation({
-      id: 'anno-1',
-      term: '一个词',
-      body: '',
-      kind: 'note',
-      anchor: { type: 'term', term: '一个词' },
+  it('没有释义时进入管理页：手动释义可保存，取消标记去掉整条标记', () => {
+    const onSaveGloss = vi.fn()
+    const onUnmark = vi.fn()
+    const view = renderTip({ term: '一个词', onSaveGloss, onUnmark })
+    const pop = view.container.querySelector<HTMLElement>('.moji-tip-panel')!
+    expect(pop.getAttribute('data-level')).toBe('2')
+    expect(pop.textContent).toContain('还没有释义')
+
+    const manual = Array.from(pop.querySelectorAll<HTMLButtonElement>('.moji-tip-action')).find((b) =>
+      b.textContent?.includes('手动释义'),
+    )!
+    act(() => manual.click())
+    const draft = pop.querySelector<HTMLTextAreaElement>('.moji-tip-draft')!
+    act(() => {
+      const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!
+      setter.call(draft, '手写一条')
+      draft.dispatchEvent(new Event('input', { bubbles: true }))
     })
-    const span = spanFor('anno-1', '一个词')
-    const onAdd = vi.fn()
-    setAnnotationActions({ lookup: () => anno, addGloss: onAdd })
-    showAnnotationPopup(span)
+    const save = Array.from(pop.querySelectorAll<HTMLButtonElement>('.moji-tip-edit-btn')).find((b) =>
+      b.textContent?.includes('保存'),
+    )!
+    act(() => save.click())
+    expect(onSaveGloss).toHaveBeenCalledWith(expect.objectContaining({ body: '手写一条' }))
 
-    expect(document.querySelector('.moji-anno-body')!.textContent).toContain('还没有释义')
-    const input = document.querySelector<HTMLInputElement>('.moji-tip-input')!
-    input.value = '手写一条'
-    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
-    expect(onAdd).toHaveBeenCalledWith('anno-1', '手写一条')
-    expect(document.querySelector<HTMLButtonElement>('[data-tip-act="add"]')!.textContent).toContain('添加释义')
-    hideAnnotationPopup()
+    const unmark = pop.querySelector<HTMLButtonElement>('.moji-tip-unmark')!
+    act(() => unmark.click())
+    expect(onUnmark).toHaveBeenCalledTimes(1)
+    view.cleanup()
   })
 
-  it('行内可编辑 / 删除，全局开关能勾也能取消', () => {
+  it('管理页可切主释义 / 编辑 / 删除，级别 1 的全局开关能勾能取消', () => {
     const gloss = createGloss({ body: '旧释义', kind: 'word', source: 'manual' })
-    const anno = withGloss(
-      createAnnotation({ id: 'anno-1', term: '一个词', body: '', kind: 'note', anchor: { type: 'term', term: '一个词' } }),
-      gloss,
-    )
-    const span = spanFor('anno-1', '一个词')
-    const onUpdate = vi.fn()
-    const onDelete = vi.fn()
-    const onGlobal = vi.fn()
-    setAnnotationActions({ lookup: () => anno, updateGloss: onUpdate, deleteGloss: onDelete, toggleGlobal: onGlobal })
-    showAnnotationPopup(span)
+    const onSaveGloss = vi.fn()
+    const onDeleteGloss = vi.fn()
+    const onToggleGlobal = vi.fn()
+    const view = renderTip({
+      term: '一个词',
+      glosses: [gloss],
+      primaryGlossId: gloss.id,
+      initialLevel: 2,
+      onSaveGloss,
+      onDeleteGloss,
+      onToggleGlobal,
+    })
+    const pop = view.container.querySelector<HTMLElement>('.moji-tip-panel')!
+    const rows = pop.querySelectorAll('.moji-tip-row')
+    expect(rows).toHaveLength(1)
+    expect(rows[0]!.querySelector('.moji-tip-text')!.textContent).toBe('旧释义')
+    expect(rows[0]!.querySelectorAll('.moji-tip-btns button')).toHaveLength(3)
 
-    document.querySelector<HTMLButtonElement>('[data-gloss-act="edit"]')!.click()
-    const edit = document.querySelector<HTMLTextAreaElement>('.moji-tip-edit')!
-    expect(edit.value).toBe('旧释义')
-    edit.value = '改过的释义'
-    document.querySelector<HTMLButtonElement>('[data-gloss-act="save"]')!.click()
-    expect(onUpdate).toHaveBeenCalledWith('anno-1', gloss.id, '改过的释义')
+    const edit = rows[0]!.querySelector<HTMLButtonElement>('button[title="编辑"]')!
+    act(() => edit.click())
+    const draft = pop.querySelector<HTMLTextAreaElement>('.moji-tip-draft')!
+    expect(draft.value).toBe('旧释义')
+    act(() => {
+      const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!
+      setter.call(draft, '改过的释义')
+      draft.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    const save = Array.from(pop.querySelectorAll<HTMLButtonElement>('.moji-tip-edit-btn')).find((b) =>
+      b.textContent?.includes('保存'),
+    )!
+    act(() => save.click())
+    expect(onSaveGloss).toHaveBeenCalledWith(expect.objectContaining({ id: gloss.id, body: '改过的释义' }))
 
-    document.querySelector<HTMLButtonElement>('[data-gloss-act="del"]')!.click()
-    expect(onDelete).toHaveBeenCalledWith('anno-1', gloss.id)
+    const del = pop.querySelector<HTMLButtonElement>('.moji-tip-row button[title="删除"]')!
+    act(() => del.click())
+    expect(onDeleteGloss).toHaveBeenCalledWith(gloss.id)
 
-    const box = document.querySelector<HTMLInputElement>('[data-tip-act="global"]')!
+    const back = pop.querySelector<HTMLButtonElement>('.moji-tip-back')!
+    act(() => back.click())
+    const box = pop.querySelector<HTMLInputElement>('.moji-tip-head-check input')!
     expect(box.checked).toBe(false)
-    box.checked = true
-    box.dispatchEvent(new Event('change', { bubbles: true }))
-    expect(onGlobal).toHaveBeenCalledWith('anno-1', true)
-    hideAnnotationPopup()
+    act(() => box.click())
+    expect(onToggleGlobal).toHaveBeenCalledWith(true)
+    view.cleanup()
   })
 })

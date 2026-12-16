@@ -10,14 +10,13 @@
  *   a node or local storage, PDF writes an in-page rect — storage is the adapter's business, the menu
  *   actions have this single implementation.
  *
- * Since 2026-12 the selection menu has only 'mark': glosses (merged form of understand / note) hang
- * on marks and are managed centrally by the hover card (list / add / edit / delete / switch primary
- * gloss / follow-up); one mark may carry zero to many glosses.
+ * Since 2026-12 the selection menu shares '了解 / 注解 / 标记' across surfaces; glosses hang on marks
+ * and are rendered by the one shared GlossPanel tip (hover / click / menu open) with per-surface
+ * state so concurrently mounted tabs never clobber each other.
  */
 import {
   useEffect,
   useLayoutEffect,
-  useMemo,
   useRef,
   useState,
   type ReactNode,
@@ -26,20 +25,21 @@ import {
 import type { Annotation, AnnotationAnchor, AnnotationStyle, Gloss } from '../../../learn/types'
 import type { SurfaceSelection } from '../../../lib/contentSurface'
 import { docSelection } from '../../../lib/contentSurface'
+import { canAnnotate } from '../../../lib/annotation'
 import {
-  canAnnotate,
-  refreshAnnotationPopup,
-  showAnnotationPopup,
-  type AnnotationActions,
-} from '../../../lib/annotation'
+  MARKER_TIP_CLOSE_EVENT,
+  MARKER_TIP_OPEN_EVENT,
+  type GlossOpenMode,
+  type MarkerTipOpenDetail,
+} from '../../../lib/annotation/mount'
 import {
   annotationAnchorKey,
   annotationAnchorOf,
   annotationDomKey,
-  createGloss,
+  firstGlossOf,
   findAnnotationById,
   glossesOf,
-  guessGlossKind,
+  primaryGlossOf,
   withGlobalMark,
   withGloss,
   withPrimaryGloss,
@@ -47,12 +47,12 @@ import {
   withoutGlobalMark,
   withoutGloss,
 } from '../../../learn/annotationModel'
-import { generateUnderstandGloss, type UnderstandTabContext } from '../../../learn/ai/understand'
+import type { UnderstandTabContext } from '../../../learn/ai/understand'
 import { usePresence } from '../../../lib/presence'
 import { t } from '../../../i18n'
 import { SelectionMenuPopup, type MenuAction } from '../note/selectionMenu'
+import { GlossPanel, type GlossMarkerRect } from '../note/GlossPanel'
 import UnderstandChatPanel from '../understand/UnderstandChatPanel'
-import type { GlossOpenMode } from '../../../lib/annotation'
 import { setGlossOpener } from '../note/glossOpener'
 import { planSelectionAction } from '../selection/selectionActions'
 import { useSelectionMenuHotkeys } from '../selection/useSelectionMenuHotkeys'
@@ -141,6 +141,37 @@ function toHostSurface(surface: SurfaceSelection, doc: Document): SurfaceSelecti
   }
 }
 
+interface TipState {
+  id: string
+  term: string
+  mode: GlossOpenMode
+  initialLevel?: 1 | 2 | 3
+  anchor?: { x: number; y: number }
+  markerRect?: GlossMarkerRect
+  /** This span is a global-mark fallback laid over a term occurrence, not its own marked spot */
+  fallback: boolean
+  /** Opened by hovering a marker (auto-closes after the pointer leaves marker + card) */
+  hover: boolean
+  /** Interacted with (clicked / focused): stays until outside click / Esc / explicit close */
+  pinned: boolean
+  /** Changes per explicit open so GlossPanel re-initializes its level/editor state */
+  token: number
+}
+
+function hostMarkerRect(el: HTMLElement): GlossMarkerRect {
+  const r = el.getBoundingClientRect()
+  const doc = el.ownerDocument
+  if (doc === document) return { left: r.left, top: r.top, width: r.width, height: r.height }
+  const off = hostOffsetOfDocument(doc)
+  return { left: r.left + off.x, top: r.top + off.y, width: r.width, height: r.height }
+}
+
+function markSpansOf(root: HTMLElement, id: string): HTMLElement[] {
+  return Array.from(root.querySelectorAll<HTMLElement>('.moji-anno')).filter(
+    (el) => el.dataset.annoId === id,
+  )
+}
+
 export function useSurfaceSelection({
   rootRef,
   content,
@@ -167,6 +198,16 @@ export function useSurfaceSelection({
     tab: UnderstandTabContext
     anchor?: { x: number; y: number }
   } | null>(null)
+  /**
+   * The single marker tip (GlossPanel) state. Every surface renders its `tipPanel` in host React
+   * instead of poking a module-level imperative popup, so concurrently mounted tabs never share
+   * or clobber each other's actions.
+   */
+  const [tip, setTip] = useState<TipState | null>(null)
+  const tipRef = useRef<TipState | null>(null)
+  tipRef.current = tip
+  const tipTokenRef = useRef(0)
+  const tipHideTimerRef = useRef<number | null>(null)
 
   /** The adapter may be a new arrow function each round: keep it in a ref to avoid reattaching the mouseup listener repeatedly */
   const storeRef = useRef(store)
@@ -259,38 +300,56 @@ export function useSurfaceSelection({
   // Listen on both the app document and the root's own document so iframe surfaces close their menu too.
   useEffect(() => {
     const onDown = (e: MouseEvent) => {
-      if (menuRef.current?.contains(e.target as Node)) return
+      const target = e.target as Element | null
+      if (menuRef.current?.contains(target as Node)) return
       setMenuOpen(false)
+      // The unified marker tip renders as host React (`.moji-tip-panel`); clicks inside it are its
+      // own business. Iframe clicks are not seen by GlossPanel's host listener, so close here.
+      if (target?.closest?.('.moji-tip-panel') || target?.closest?.('.moji-anno')) return
+      setTip(null)
     }
     const onScroll = (e: Event) => {
       // Scrolling inside the menu (tip scroll) does not count as 'the view moved'
       if (menuRef.current?.contains(e.target as Node)) return
       setMenuOpen(false)
     }
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return
-      setMenuOpen(false)
-    }
+    const onTipClose = () => setTip(null)
     const docs = new Set<Document>([document])
     const rootDoc = rootRef.current?.ownerDocument
     if (rootDoc) docs.add(rootDoc)
     const wins = new Set<Window>([window])
+    const docKeys: Array<{ doc: Document; fn: (e: KeyboardEvent) => void }> = []
     for (const d of docs) {
+      const onKeyDoc = (e: KeyboardEvent) => {
+        if (e.key !== 'Escape') return
+        setMenuOpen(false)
+        // Host window Escape is handled by GlossPanel itself (steps level 3 → 2 → 1 → close).
+        // Inside an iframe the key event never reaches the host window, so close the tip here.
+        if (d !== document) setTip(null)
+      }
       d.addEventListener('mousedown', onDown)
-      d.addEventListener('keydown', onKey)
+      d.addEventListener('keydown', onKeyDoc)
+      d.addEventListener(MARKER_TIP_CLOSE_EVENT, onTipClose)
+      docKeys.push({ doc: d, fn: onKeyDoc })
       if (d.defaultView) wins.add(d.defaultView)
+    }
+    const onKeyWin = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMenuOpen(false)
     }
     for (const w of wins) {
       w.addEventListener('scroll', onScroll, true)
-      w.addEventListener('keydown', onKey)
+      w.addEventListener('keydown', onKeyWin)
     }
     return () => {
-      for (const d of docs) {
-        d.removeEventListener('mousedown', onDown)
-        d.removeEventListener('keydown', onKey)
+      for (const { doc, fn } of docKeys) {
+        doc.removeEventListener('mousedown', onDown)
+        doc.removeEventListener('keydown', fn)
+        doc.removeEventListener(MARKER_TIP_CLOSE_EVENT, onTipClose)
       }
-      for (const w of wins) w.removeEventListener('scroll', onScroll, true)
-      for (const w of wins) w.removeEventListener('keydown', onKey)
+      for (const w of wins) {
+        w.removeEventListener('scroll', onScroll, true)
+        w.removeEventListener('keydown', onKeyWin)
+      }
     }
   }, [setMenuOpen, rebindKey])
 
@@ -313,6 +372,221 @@ export function useSurfaceSelection({
   // Number keys trigger menu items: press the number matching the on-screen item
   useSelectionMenuHotkeys(menuRef, Boolean(menu), rootRef.current?.ownerDocument ?? null)
 
+  const clearTipHide = () => {
+    if (tipHideTimerRef.current != null) {
+      window.clearTimeout(tipHideTimerRef.current)
+      tipHideTimerRef.current = null
+    }
+  }
+
+  const scheduleTipHide = () => {
+    clearTipHide()
+    const win = rootRef.current?.ownerDocument.defaultView ?? window
+    tipHideTimerRef.current = win.setTimeout(() => {
+      tipHideTimerRef.current = null
+      const cur = tipRef.current
+      if (cur && cur.hover && !cur.pinned) setTip(null)
+    }, 220)
+  }
+
+  /** Open the unified marker tip on a concrete rendered mark span (the span knows its fallback role + position) */
+  const revealTipSpan = (
+    span: HTMLElement,
+    opts: {
+      mode?: GlossOpenMode
+      level?: 1 | 2
+      initialLevel?: 1 | 2 | 3
+      anchor?: { x: number; y: number }
+      hover?: boolean
+      pinned?: boolean
+      fallback?: boolean
+      preserve?: boolean
+    } = {},
+  ): void => {
+    const id = span.dataset.annoId
+    if (!id) return
+    clearTipHide()
+    const anno = findAnnotationById(storeRef.current.annotations, id)
+    const fallback = opts.fallback ?? span.dataset.annoGlobal === '1'
+    const primary = anno ? (fallback ? firstGlossOf(anno) : primaryGlossOf(anno)) : undefined
+    const hasBody = Boolean((primary?.body ?? span.dataset.anno ?? '').trim())
+    let initialLevel = opts.initialLevel
+    if (!initialLevel && opts.mode !== 'ai' && opts.mode !== 'manual') {
+      if (opts.level === 2 || !hasBody) initialLevel = 2
+    }
+    const markerRect = hostMarkerRect(span)
+    setTip((prev) => {
+      if (opts.preserve && prev && prev.id === id) {
+        if (prev.pinned && opts.hover && opts.pinned === false) return prev
+        return {
+          ...prev,
+          term: anno?.term ?? prev.term,
+          fallback,
+          markerRect,
+          ...(opts.anchor ? { anchor: opts.anchor } : {}),
+          ...(opts.mode ? { mode: opts.mode } : {}),
+          hover: opts.hover ?? prev.hover,
+          pinned: opts.pinned ?? prev.pinned,
+        }
+      }
+      if ((opts.hover || opts.preserve) && prev && prev.pinned) return prev
+      return {
+        id,
+        term: anno?.term ?? span.dataset.annoTerm ?? '',
+        mode: opts.mode ?? 'browse',
+        ...(initialLevel ? { initialLevel } : {}),
+        ...(opts.anchor ? { anchor: opts.anchor } : {}),
+        markerRect,
+        fallback,
+        hover: opts.hover === true,
+        pinned: opts.pinned === true,
+        token: ++tipTokenRef.current,
+      }
+    })
+  }
+
+  /** Open the unified marker tip by annotation id; prefers the mark's own spot over a global fallback span */
+  const revealTipById = (
+    id: string,
+    opts: {
+      mode?: GlossOpenMode
+      level?: 1 | 2
+      initialLevel?: 1 | 2 | 3
+      anchor?: { x: number; y: number }
+      fallback?: boolean
+      preserve?: boolean
+    } = {},
+  ): boolean => {
+    const root = rootRef.current
+    const spans = root ? markSpansOf(root, id) : []
+    const span =
+      opts.fallback === true
+        ? (spans.find((el) => el.dataset.annoGlobal === '1') ?? spans[0])
+        : (spans.find((el) => el.dataset.annoGlobal !== '1') ?? spans[0])
+    if (!span) {
+      toast(t('这条标记不在当前视图里'))
+      return false
+    }
+    revealTipSpan(span, {
+      ...(opts.mode ? { mode: opts.mode } : {}),
+      ...(opts.level ? { level: opts.level } : {}),
+      ...(opts.initialLevel ? { initialLevel: opts.initialLevel } : {}),
+      ...(opts.anchor ? { anchor: opts.anchor } : {}),
+      ...(opts.fallback !== undefined ? { fallback: opts.fallback } : {}),
+      ...(opts.preserve !== undefined ? { preserve: opts.preserve } : {}),
+    })
+    return true
+  }
+
+  // Hover / click / imperative-open on rendered markers. Listens on the surface root (host DOM
+  // or iframe body), so the surface's own GlossPanel state is the only tip controller.
+  useEffect(() => {
+    const root = rootRef.current
+    if (!root) return
+    const doc = root.ownerDocument
+    const win = doc.defaultView ?? window
+    const clearHide = () => {
+      if (tipHideTimerRef.current != null) {
+        win.clearTimeout(tipHideTimerRef.current)
+        tipHideTimerRef.current = null
+      }
+    }
+    const scheduleHide = () => {
+      clearHide()
+      tipHideTimerRef.current = win.setTimeout(() => {
+        tipHideTimerRef.current = null
+        const cur = tipRef.current
+        if (cur && cur.hover && !cur.pinned) setTip(null)
+      }, 220)
+    }
+    const onOver = (e: Event) => {
+      const target = (e.target as Element | null)?.closest?.('.moji-anno') as HTMLElement | null
+      if (!target || !root.contains(target) || !target.dataset.annoId) return
+      revealTipSpan(target, { hover: true, pinned: false, preserve: true })
+    }
+    const onOut = (e: MouseEvent) => {
+      const from = (e.target as Element | null)?.closest?.('.moji-anno')
+      if (!from || !root.contains(from)) return
+      const rt = e.relatedTarget as Element | null
+      if (rt && (rt.closest?.('.moji-tip-panel') || (rt.closest?.('.moji-anno') && root.contains(rt)))) {
+        return
+      }
+      scheduleHide()
+    }
+    const onClick = (e: MouseEvent) => {
+      const target = (e.target as Element | null)?.closest?.('.moji-anno') as HTMLElement | null
+      if (!target || !root.contains(target) || !target.dataset.annoId) return
+      revealTipSpan(target, { hover: false, pinned: true, preserve: true })
+    }
+    const onTipOpen = (e: Event) => {
+      const detail = (e as CustomEvent<MarkerTipOpenDetail>).detail
+      const target = (e.target as Element | null)?.closest?.('.moji-anno') as HTMLElement | null
+      if (!target || !root.contains(target) || !target.dataset.annoId) return
+      revealTipSpan(target, { level: detail?.level ?? 1, hover: false, pinned: true, preserve: true })
+    }
+    root.addEventListener('mouseover', onOver)
+    root.addEventListener('mouseout', onOut)
+    root.addEventListener('click', onClick)
+    root.addEventListener(MARKER_TIP_OPEN_EVENT, onTipOpen)
+    return () => {
+      clearHide()
+      root.removeEventListener('mouseover', onOver)
+      root.removeEventListener('mouseout', onOut)
+      root.removeEventListener('click', onClick)
+      root.removeEventListener(MARKER_TIP_OPEN_EVENT, onTipOpen)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [html, content, rebindKey])
+
+  const tipActive = tip !== null
+  // Keep the hover tip hugging its mark while scrolling; hide it if the mark scrolls out of view.
+  useEffect(() => {
+    if (!tipActive) return
+    const root = rootRef.current
+    if (!root) return
+    const doc = root.ownerDocument
+    const win = doc.defaultView ?? window
+    let raf = 0
+    const follow = () => {
+      if (raf) return
+      raf = win.requestAnimationFrame(() => {
+        raf = 0
+        const cur = tipRef.current
+        const rootNow = rootRef.current
+        if (!cur || !rootNow) return
+        const spans = markSpansOf(rootNow, cur.id)
+        const span =
+          (cur.fallback
+            ? spans.find((el) => el.dataset.annoGlobal === '1')
+            : spans.find((el) => el.dataset.annoGlobal !== '1')) ?? spans[0]
+        if (!span) {
+          setTip(null)
+          return
+        }
+        const rect = hostMarkerRect(span)
+        if (cur.hover && (rect.top + rect.height < 0 || rect.top > window.innerHeight)) {
+          setTip(null)
+          return
+        }
+        setTip((prev) => (prev && prev.id === cur.id ? { ...prev, markerRect: rect } : prev))
+      })
+    }
+    const onScroll = (e: Event) => {
+      if ((e.target as Element | null)?.closest?.('.moji-tip-panel')) return
+      follow()
+    }
+    const docs = new Set<Document>([document, doc])
+    const wins = new Set<Window>([window, win])
+    for (const d of docs) d.addEventListener('scroll', onScroll, true)
+    for (const w of wins) w.addEventListener('scroll', onScroll, true)
+    return () => {
+      if (raf) win.cancelAnimationFrame(raf)
+      for (const d of docs) d.removeEventListener('scroll', onScroll, true)
+      for (const w of wins) w.removeEventListener('scroll', onScroll, true)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tipActive, rebindKey])
+
   const saveAnnotation = (
     term: string,
     body: string,
@@ -333,46 +607,10 @@ export function useSurfaceSelection({
 
   const annotationOf = (id: string): Annotation | undefined => findAnnotationById(storeRef.current.annotations, id)
 
-  const openTip = (id: string, level: 1 | 2 = 1): boolean => {
-    const root = rootRef.current
-    const span = root?.querySelector<HTMLElement>(`.moji-anno[data-anno-id="${id}"]`)
-    if (!span) {
-      toast(t('这条标记不在当前视图里'))
-      return false
-    }
-    showAnnotationPopup(span, level)
-    return true
-  }
-
-  /** Generate an AI gloss and set it as this spot's current gloss (shared by the secondary page's 'AI generate' and selection 'understand') */
-  const generateGlossById = async (id: string): Promise<void> => {
-    const anno = annotationOf(id)
-    if (!anno) return
-    const tab = aiRef.current?.(anno.term, anno.occurrence ?? 0)
-    if (!tab) {
-      toast(t('这里暂不能 AI 释义'))
-      return
-    }
-    try {
-      const { body, kind } = await generateUnderstandGloss({
-        request: { term: anno.term, tab },
-        onWrite: () => {},
-      })
-      const latest = annotationOf(id)
-      if (!latest || !body.trim()) return
-      const gloss = createGloss({ body: body.trim(), kind, source: 'ai' })
-      const next = withGloss(latest, gloss)
-      storeRef.current.update(latest.global === true ? next : withPrimaryGloss(next, gloss.id))
-    } catch (err) {
-      toast(err instanceof Error ? err.message : t('生成释义失败，请重试'))
-      throw err
-    }
-  }
-
   /**
    * Open the tip after a new mark: the store persists first, then the body re-renders the span; both
    * steps are async. Poll meanwhile, and once the span is present open the required level (understand
-   * = level 1 and generate, note = level 2).
+   * = generate AI gloss, note = level 2 manage page).
    */
   const openCreated = (anchor: AnnotationAnchor, level: 1 | 2, ai: boolean): void => {
     const wanted = annotationAnchorKey(anchor)
@@ -388,14 +626,20 @@ export function useSurfaceSelection({
       const id = annotationDomKey(anno)
       let domTries = 0
       const waitDom = () => {
-        const span = rootRef.current?.querySelector<HTMLElement>(`.moji-anno[data-anno-id="${id}"]`)
+        const root = rootRef.current
+        const spans = root ? markSpansOf(root, id) : []
+        const span = spans.find((el) => el.dataset.annoGlobal !== '1') ?? spans[0]
         if (!span) {
           if (domTries++ < 30) window.requestAnimationFrame(waitDom)
           else toast(t('这条标记不在当前视图里'))
           return
         }
-        showAnnotationPopup(span, level)
-        if (ai) void generateGlossById(id).catch(() => {})
+        let mode: GlossOpenMode = 'browse'
+        if (ai) {
+          if (aiRef.current?.(anno.term, anno.occurrence ?? 0)) mode = 'ai'
+          else toast(t('这里暂不能 AI 释义'))
+        }
+        revealTipSpan(span, { level, mode })
       }
       window.requestAnimationFrame(waitDom)
     }
@@ -404,10 +648,10 @@ export function useSurfaceSelection({
 
   /**
    * Legacy entry compat: vim / topology cards / stats bar all call it as 'open gloss'.
-   * Glosses now live in the hover card, so this just reveals that card.
+   * Glosses now live in the unified GlossPanel tip, so this just reveals that card.
    */
-  const openGloss = (id: string, _term: string, _mode: GlossOpenMode, _anchor?: { x: number; y: number }) => {
-    openTip(id)
+  const openGloss = (id: string, _term: string, mode: GlossOpenMode, anchor?: { x: number; y: number }) => {
+    revealTipById(id, { mode, ...(anchor ? { anchor } : {}), preserve: true })
   }
 
   // vim / other commands open glosses here: look up by id, then by anchor back to the same mark
@@ -423,7 +667,7 @@ export function useSurfaceSelection({
         toast(t('这条标记已经不在了，请重新划选'))
         return
       }
-      openTip(annotationDomKey(anno))
+      revealTipById(annotationDomKey(anno), { preserve: true })
     })
     return () => setGlossOpener(null)
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -452,8 +696,16 @@ export function useSurfaceSelection({
     })
     if (!plan) return
     if (plan.type === 'open') {
-      openTip(plan.id, plan.level)
-      if (plan.ai) void generateGlossById(plan.id).catch(() => {})
+      let mode: GlossOpenMode = 'browse'
+      if (plan.ai) {
+        if (aiRef.current?.(hit?.term ?? term, hit?.occurrence ?? picked.occurrence ?? 0)) mode = 'ai'
+        else toast(t('这里暂不能 AI 释义'))
+      }
+      revealTipById(plan.id, {
+        level: plan.level,
+        mode,
+        ...(hitTarget?.globalFallback ? { fallback: true } : {}),
+      })
       return
     }
     if (cannot(term)) return
@@ -465,80 +717,117 @@ export function useSurfaceSelection({
     openCreated(picked.anchor, plan.level, plan.ai)
   }
 
-  /**
-   * All hover-card actions: the card reads the latest annotation itself (lookup), and reads again to
-   * refresh after an action writes. Gloss add/remove/edit and primary-gloss switch then need no second
-   * React panel.
-   */
-  const annotationActions = useMemo<AnnotationActions>(
-    () => ({
-      lookup: (id) => annotationOf(id),
-      isReadOnly: (id) => storeRef.current.readonlyIds?.has(id) === true,
-      globalSupported: true,
-      addGloss: (id, body) => {
-        const anno = annotationOf(id)
-        if (!anno || !body.trim()) return
-        const gloss = createGloss({ body: body.trim(), kind: guessGlossKind(body), source: 'manual' })
-        // Local mark: the newly added gloss becomes this spot's current gloss, skipping the 'set current' step;
-        // a global mark's primary gloss is not swapped automatically, to avoid changing the whole body's fallback gloss on add
-        const next = withGloss(anno, gloss)
-        storeRef.current.update(anno.global === true ? next : withPrimaryGloss(next, gloss.id))
-      },
-      updateGloss: (id, glossId, body) => {
-        const anno = annotationOf(id)
-        const gloss = anno ? glossesOf(anno).find((g) => g.id === glossId) : undefined
-        if (!anno || !gloss || !body.trim()) return
-        storeRef.current.update(withGloss(anno, { ...gloss, body: body.trim() }))
-      },
-      deleteGloss: (id, glossId) => {
-        const anno = annotationOf(id)
-        if (anno) storeRef.current.update(withoutGloss(anno, glossId))
-      },
-      setPrimary: (id, glossId) => {
-        const anno = annotationOf(id)
-        if (anno) storeRef.current.update(withPrimaryGloss(anno, glossId))
-      },
-      setFirst: (id, glossId) => {
-        const anno = annotationOf(id)
-        if (!anno) return
-        // Set first gloss = make it the global fallback; the global mark must also be enabled for it to take effect
-        const picked = withFirstGloss(anno, glossId)
-        storeRef.current.update(picked.global === true ? picked : withGlobalMark(picked))
-      },
-      generateGloss: (id) => generateGlossById(id),
-      toggleGlobal: (id, next) => {
-        const anno = annotationOf(id)
-        if (!anno) return
-        storeRef.current.update(next ? withGlobalMark(anno) : withoutGlobalMark(anno))
-        toast(
-          next
-            ? t('已开启全局标记：没有单独标记的同词都会显示第一释义')
-            : t('已关闭全局标记，只剩这一处'),
-        )
-      },
-      unmark: (id) => {
-        storeRef.current.remove(id)
-        toast(t('已取消标记'))
-      },
-      followUp: (id, glossId, at) => {
-        const anno = annotationOf(id)
-        if (!anno) return
-        const tab = aiRef.current?.(anno.term, anno.occurrence ?? 0)
-        if (!tab) {
-          toast(t('这里暂不能追问'))
-          return
-        }
-        setChat({ annoId: id, glossId, term: anno.term, tab, ...(at ? { anchor: at } : {}) })
-      },
-    }),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [store.annotations, store.readonlyIds],
-  )
-
-  // When the gloss list / primary gloss changes elsewhere (follow-up panel, undo, etc.), open hover cards refresh along with it
+  // Close the tip if its mark disappeared; refresh its anchor rect after DOM re-wrapping (global toggle etc.)
   useEffect(() => {
-    refreshAnnotationPopup()
-  }, [store.annotations])
+    if (!tip) return
+    const anno = findAnnotationById(storeRef.current.annotations, tip.id)
+    if (!anno) {
+      setTip(null)
+      return
+    }
+    const root = rootRef.current
+    if (!root) return
+    const spans = markSpansOf(root, tip.id)
+    const span =
+      (tip.fallback
+        ? spans.find((el) => el.dataset.annoGlobal === '1')
+        : spans.find((el) => el.dataset.annoGlobal !== '1')) ?? spans[0]
+    if (span) {
+      const rect = hostMarkerRect(span)
+      setTip((prev) => (prev && prev.id === tip.id ? { ...prev, markerRect: rect } : prev))
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [store.annotations, tip?.id])
+
+  const tipAnno = tip ? annotationOf(tip.id) : undefined
+  const tipTab = tipAnno ? aiRef.current?.(tipAnno.term, tipAnno.occurrence ?? 0) : undefined
+  const tipPanel: ReactNode =
+    tip && tipAnno ? (
+      <GlossPanel
+        key={`${tip.id}:${tip.token}`}
+        term={tipAnno.term}
+        glosses={glossesOf(tipAnno)}
+        primaryGlossId={
+          (tip.fallback && tipAnno.global === true ? firstGlossOf(tipAnno) : primaryGlossOf(tipAnno))?.id
+        }
+        global={tipAnno.global === true}
+        readOnly={storeRef.current.readonlyIds?.has(tip.id) === true}
+        globalSupported
+        mode={tip.mode}
+        {...(tip.initialLevel ? { initialLevel: tip.initialLevel } : {})}
+        {...(tipTab ? { tab: tipTab } : {})}
+        {...(tip.anchor ? { anchor: tip.anchor } : {})}
+        {...(tip.markerRect ? { markerRect: tip.markerRect } : {})}
+        onMouseEnter={clearTipHide}
+        onMouseLeave={scheduleTipHide}
+        onInteract={() => setTip((prev) => (prev ? { ...prev, pinned: true, hover: false } : prev))}
+        onSaveGloss={(gloss) => {
+          const latest = annotationOf(tip.id)
+          if (!latest) return
+          const body = gloss.body.trim()
+          if (!body) return
+          const existing = glossesOf(latest).find((g) => g.id === gloss.id)
+          if (existing) {
+            storeRef.current.update(withGloss(latest, { ...existing, ...gloss, body }))
+            return
+          }
+          const next = withGloss(latest, { ...gloss, body })
+          storeRef.current.update(latest.global === true ? next : withPrimaryGloss(next, gloss.id))
+        }}
+        onDeleteGloss={(glossId) => {
+          const latest = annotationOf(tip.id)
+          if (latest) storeRef.current.update(withoutGloss(latest, glossId))
+        }}
+        onSetPrimary={(glossId) => {
+          const latest = annotationOf(tip.id)
+          if (!latest) return
+          if (tip.fallback && latest.global === true) storeRef.current.update(withFirstGloss(latest, glossId))
+          else storeRef.current.update(withPrimaryGloss(latest, glossId))
+        }}
+        onToggleGlobal={(next) => {
+          const latest = annotationOf(tip.id)
+          if (!latest) return
+          storeRef.current.update(next ? withGlobalMark(latest) : withoutGlobalMark(latest))
+          toast(
+            next
+              ? t('已开启全局标记：没有单独标记的同词都会显示第一释义')
+              : t('已关闭全局标记，只剩这一处'),
+          )
+        }}
+        onUnmark={() => {
+          storeRef.current.remove(tip.id)
+          setTip(null)
+          toast(t('已取消标记'))
+        }}
+        onFollowUp={(gloss, at) => {
+          const latest = annotationOf(tip.id)
+          if (!latest) return
+          const tab = aiRef.current?.(latest.term, latest.occurrence ?? 0)
+          if (!tab) {
+            toast(t('这里暂不能追问'))
+            return
+          }
+          const anchor =
+            at ??
+            tip.anchor ??
+            (tip.markerRect
+              ? { x: tip.markerRect.left + tip.markerRect.width / 2, y: tip.markerRect.top }
+              : undefined)
+          setTip(null)
+          setChat({
+            annoId: tip.id,
+            glossId: gloss.id,
+            term: latest.term,
+            tab,
+            ...(anchor ? { anchor } : {}),
+          })
+        }}
+        onClose={() => {
+          clearTipHide()
+          setTip(null)
+        }}
+      />
+    ) : null
 
   const writeGloss = (anno: Annotation, glossId: string, patch: Partial<Gloss>): void => {
     const list = glossesOf(anno)
@@ -581,8 +870,8 @@ export function useSurfaceSelection({
     menuMounted,
     menuClosing,
     overlay,
+    tipPanel,
     chatPanel,
-    annotationActions,
     openMenu,
     dismiss,
     openGloss,

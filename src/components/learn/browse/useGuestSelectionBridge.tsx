@@ -7,7 +7,7 @@
  * - in-page card action → open host GlossPanel / follow-up window.
  * Persistence goes through the same `SurfaceAnnotationStore` as all other browse surfaces.
  */
-import { useMemo, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { Annotation, AnnotationAnchor } from '../../../learn/types'
 import type { UnderstandTabContext } from '../../../learn/ai/understand'
 import type { GlossOpenMode } from '../../../lib/annotation'
@@ -38,9 +38,20 @@ export interface GuestSelectionPayload {
   action?: string
 }
 
+export interface GuestMarkRect {
+  left: number
+  top: number
+  width: number
+  height: number
+}
+
 export interface GuestSelectionBridgeResult {
   handleSelection: (payload: GuestSelectionPayload) => void
   handleMarkAction: (id: string, actionId: string) => void
+  /** Marker hovered in the guest: open the shared GlossPanel hugging this host-viewport rect */
+  handleMarkHover: (id: string, rect: GuestMarkRect) => void
+  /** Pointer left a guest marker: close the hover tip after a short grace period */
+  handleMarkLeave: (id: string) => void
   overlay: ReactNode
 }
 
@@ -57,8 +68,27 @@ export function useGuestSelectionBridge(opts: {
     id: string
     term: string
     mode: GlossOpenMode
+    initialLevel?: 1 | 2 | 3
     at?: { x: number; y: number }
+    markerRect?: GuestMarkRect
+    hover?: boolean
+    pinned?: boolean
   } | null>(null)
+  const hideTimerRef = useRef<number>(0)
+  const clearHideTimer = () => {
+    if (hideTimerRef.current) {
+      window.clearTimeout(hideTimerRef.current)
+      hideTimerRef.current = 0
+    }
+  }
+  useEffect(() => () => clearHideTimer(), [])
+  const scheduleHide = (id: string) => {
+    clearHideTimer()
+    hideTimerRef.current = window.setTimeout(() => {
+      setGloss((cur) => (cur && cur.hover && !cur.pinned && cur.id === id ? null : cur))
+      hideTimerRef.current = 0
+    }, 220)
+  }
   const [chat, setChat] = useState<{
     id: string
     glossId: string
@@ -111,10 +141,13 @@ export function useGuestSelectionBridge(opts: {
     })
     if (!plan) return
     if (plan.type === 'open') {
+      clearHideTimer()
       setGloss({
         id: plan.id,
         term: existing?.term || term,
-        mode: action === 'understand' ? 'ai' : action === 'note' ? 'manual' : 'browse',
+        mode: plan.ai ? 'ai' : 'browse',
+        ...(plan.level === 2 && !plan.ai ? { initialLevel: 2 } : {}),
+        pinned: true,
         ...(action === 'mark'
           ? { at: { x: window.innerWidth - 40, y: window.innerHeight / 3 } }
           : {}),
@@ -128,7 +161,35 @@ export function useGuestSelectionBridge(opts: {
       return
     }
     toast(t(plan.ai ? '已标记，正在让 AI 写释义' : '已标记，稍后可在释义面板里写释义'))
-    setGloss({ id, term, mode: plan.ai ? 'ai' : 'manual' })
+    clearHideTimer()
+    setGloss({
+      id,
+      term,
+      mode: plan.ai ? 'ai' : 'browse',
+      ...(plan.level === 2 && !plan.ai ? { initialLevel: 2 } : {}),
+      pinned: true,
+    })
+  }
+
+  const handleMarkHover = (id: string, rect: GuestMarkRect) => {
+    const anno = annoOf(id)
+    if (!anno) return
+    if (gloss?.pinned) return
+    clearHideTimer()
+    setGloss((prev) => ({
+      id: annotationDomKey(anno),
+      term: anno.term,
+      mode: 'browse',
+      markerRect: rect,
+      hover: true,
+      pinned: false,
+      ...(prev && prev.id === annotationDomKey(anno) ? { at: prev.at } : {}),
+    }))
+  }
+
+  const handleMarkLeave = (id: string) => {
+    if (!gloss || !gloss.hover || gloss.pinned || gloss.id !== id) return
+    scheduleHide(id)
   }
 
   const handleMarkAction = (id: string, actionId: string) => {
@@ -142,7 +203,8 @@ export function useGuestSelectionBridge(opts: {
       return
     }
     if (actionId === 'edit') {
-      setGloss({ id: annotationDomKey(anno), term: anno.term, mode: 'browse' })
+      clearHideTimer()
+      setGloss({ id: annotationDomKey(anno), term: anno.term, mode: 'browse', pinned: true })
     }
   }
 
@@ -163,9 +225,23 @@ export function useGuestSelectionBridge(opts: {
           global={glossTarget.global === true}
           globalSupported={false}
           mode={gloss.mode}
+          {...(gloss.initialLevel ? { initialLevel: gloss.initialLevel } : {})}
+          {...(gloss.markerRect ? { markerRect: gloss.markerRect } : {})}
           {...(gloss.at ? { anchor: gloss.at } : {})}
           tab={tab}
-          onSaveGloss={(next) => updateAnno(withGloss(glossTarget, next))}
+          onMouseEnter={clearHideTimer}
+          onMouseLeave={() => {
+            if (gloss.hover && !gloss.pinned) scheduleHide(gloss.id)
+          }}
+          onInteract={() => {
+            clearHideTimer()
+            setGloss((cur) => (cur ? { ...cur, pinned: true, hover: false } : cur))
+          }}
+          onSaveGloss={(next) => {
+            let updated = withGloss(glossTarget, next)
+            if (glossTarget.global !== true) updated = withPrimaryGloss(updated, next.id)
+            updateAnno(updated)
+          }}
           onDeleteGloss={(glossId) => updateAnno(withoutGloss(glossTarget, glossId))}
           onSetPrimary={(glossId) => updateAnno(withPrimaryGloss(glossTarget, glossId))}
           onToggleGlobal={(next) => {
@@ -179,10 +255,14 @@ export function useGuestSelectionBridge(opts: {
             store.remove(annotationDomKey(glossTarget))
           }}
           onFollowUp={(g) => {
+            clearHideTimer()
             setChat({ id: annotationDomKey(glossTarget), glossId: g.id, term: gloss.term, tab })
             setGloss(null)
           }}
-          onClose={() => setGloss(null)}
+          onClose={() => {
+            clearHideTimer()
+            setGloss(null)
+          }}
         />,
       )
     }
@@ -211,5 +291,5 @@ export function useGuestSelectionBridge(opts: {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [gloss, glossTarget, chat, chatAnno, chatGloss, annotations])
 
-  return { handleSelection, handleMarkAction, overlay }
+  return { handleSelection, handleMarkAction, handleMarkHover, handleMarkLeave, overlay }
 }

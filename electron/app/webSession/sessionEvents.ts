@@ -152,6 +152,44 @@ export function registerGuestInputIpc(): void {
     })
   })
 
+  /* Guest mark hover / leave: geometry only, used by the host to place the shared GlossPanel tip over a webview mark */
+  ipcMain.on('web:mark-hover', (e, raw: unknown) => {
+    const p = raw as Partial<Record<'owner' | 'markId' | 'rect', unknown>> | null
+    if (!p || typeof p !== 'object') return
+    if (typeof p.owner !== 'string' || typeof p.markId !== 'string') return
+    if (p.owner !== 'builtin' && !p.owner.startsWith('plugin:')) return
+    if (p.markId.length > 400) return
+    const r = p.rect && typeof p.rect === 'object' ? (p.rect as Record<string, unknown>) : null
+    if (!r) return
+    const num = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) ? v : 0)
+    const left = num(r.left)
+    const top = num(r.top)
+    const width = num(r.width)
+    const height = num(r.height)
+    const win = mainWindow()
+    if (!win) return
+    win.webContents.send('web:mark-hover', {
+      wcId: e.sender.id,
+      owner: p.owner,
+      markId: p.markId,
+      rect: { left, top, width, height },
+    })
+  })
+  ipcMain.on('web:mark-leave', (e, raw: unknown) => {
+    const p = raw as Partial<Record<'owner' | 'markId', unknown>> | null
+    if (!p || typeof p !== 'object') return
+    if (typeof p.owner !== 'string' || typeof p.markId !== 'string') return
+    if (p.owner !== 'builtin' && !p.owner.startsWith('plugin:')) return
+    if (p.markId.length > 400) return
+    const win = mainWindow()
+    if (!win) return
+    win.webContents.send('web:mark-leave', {
+      wcId: e.sender.id,
+      owner: p.owner,
+      markId: p.markId,
+    })
+  })
+
   /*
    * Plugin-contributed selection-menu items (renderer → main process): the menu is drawn in the guest and
    * can only be re-injected from here. Pure data only (action name / label / SVG string), truncated to

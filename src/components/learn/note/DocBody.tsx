@@ -17,7 +17,6 @@ import WaveBars from '../../WaveBars'
 import type { Annotation, DocKind, DocNotepadItem } from '../../../learn/types'
 import { annotationAnchorKey, annotationAnchorOf, annotationDomKey } from '../../../learn/annotationModel'
 import { DocNotepadLayer, type NotepadPatch } from './DocNotepad'
-import type { AnnotationActions } from '../../../lib/annotation'
 import { serializeStyle } from '../../../lib/annotationStyle'
 import type { LocalImageResolver } from '../../../lib/docImages'
 import { copySelectionAsMarkdown } from '../../../lib/copySource'
@@ -51,8 +50,6 @@ interface Props {
   annotations: Annotation[]
   /** Normalized key set of nodes already existing in the current goal. */
   knownConceptKeys?: Set<string>
-  /** Callback for 'edit/delete' in the annotation overlay. */
-  annotationActions: AnnotationActions
   /** In-place image resolver (see lib/docImages): relative-path images beside the document directory show through it; injected by the upper layer per document. */
   resolveLocalImage?: LocalImageResolver
   /** Things floating over this body layer (selection menu): placement and open/close are managed above; here only inserted back in place. */
@@ -134,7 +131,6 @@ export const DocBody = memo(function DocBody({
   html,
   annotations,
   knownConceptKeys,
-  annotationActions,
   resolveLocalImage,
   overlay,
   onLearnConcept,
@@ -205,7 +201,6 @@ export const DocBody = memo(function DocBody({
                   annotations={annotations}
                   annotationSource={content}
                   knownConceptKeys={knownConceptKeys}
-                  annotationActions={annotationActions}
                   active={active}
                   progressive
                   resolveLocalImage={resolveLocalImage}

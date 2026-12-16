@@ -16,8 +16,7 @@ import type { PdfPageSize } from '../../../learn/pdfOffsets'
 import type { PDFDocumentProxy } from 'pdfjs-dist'
 import { PdfTextLayer } from './PdfTextLayer'
 import type { PdfExplanation, PdfTipAnchor } from './PdfExplain'
-import { pdfAsAnnotation, type PdfAnnotation } from './pdfAnnotations'
-import { primaryGlossOf } from '../../../learn/annotationModel'
+import type { PdfAnnotation } from './pdfAnnotations'
 import type { FileOcrPage } from '../../../learn/v4/model'
 
 /** Observer margin (px) that triggers OCR: recognize only within the page's real 300px viewport; pure prefetch renders without recognition */
@@ -75,17 +74,13 @@ export interface PdfPageItemProps {
   showOcrText: boolean
   /** Existing selection explanations on this page (percent coordinates, zoom-independent) */
   explanations?: PdfExplanation[]
-  /** Hover over an explanation hot zone: hand the explanation text, pointer position, kind and marker rect to the outer popup */
-  onExplainHover?: (
-    text: string | null,
-    x: number,
-    y: number,
-    kind?: 'note' | 'understand',
-    annotationId?: string,
-    anchor?: PdfTipAnchor,
-    followUps?: number,
-    term?: string,
-  ) => void
+  /** Hover over an explanation hot zone: hand the explanation text and marker rect to the outer popup */
+  onExplainHover?: (text: string | null, x: number, y: number, anchor?: PdfTipAnchor) => void
+  /** Hover a selection mark: open the shared GlossPanel hugging this rect (same tip as every other tab) */
+  onMarkHover?: (id: string, term: string, anchor: PdfTipAnchor) => void
+  onMarkLeave?: () => void
+  /** Click a selection mark: pin the shared GlossPanel on it */
+  onMarkClick?: (id: string, term: string, anchor: PdfTipAnchor) => void
   /** Annotations left by selection: understand / note / mark (percent rects, zoom-independent) */
   marks?: PdfAnnotation[]
   /** Find hit rects for this document on this page; activeIndex is the 'current one', -1 means only plain hits on this page */
@@ -114,6 +109,9 @@ export const PdfPageItem = memo(function PdfPageItem({
   showOcrText,
   explanations,
   onExplainHover,
+  onMarkHover,
+  onMarkLeave,
+  onMarkClick,
   marks,
   find,
   cachedOcr,
@@ -448,7 +446,7 @@ export const PdfPageItem = memo(function PdfPageItem({
             height: `${it.height}%`,
           }}
           onMouseEnter={(e) =>
-            onExplainHover?.(it.text, e.clientX, e.clientY, 'understand', undefined, e.currentTarget.getBoundingClientRect())
+            onExplainHover?.(it.text, e.clientX, e.clientY, e.currentTarget.getBoundingClientRect())
           }
           onMouseLeave={() => onExplainHover?.(null, 0, 0)}
         />
@@ -456,12 +454,8 @@ export const PdfPageItem = memo(function PdfPageItem({
       {/* Selection marks: must sit above the text layer (z-12 > text layer z-10). The OCR overlay's
           glyphs are transparent, but its container is pointer-events-auto; if a mark is below it,
           onMouseEnter never fires and no tip appears on hover. Marks without a linked note stay pointer-events-none and do not block selection. */}
-      {marks?.map((m) => {
-        // Gloss attached to this mark: the first gloss body serves as the tip body; hoverable even without a gloss (tip gives the gloss entry)
-        const primary = primaryGlossOf(pdfAsAnnotation(m))
-        const glossBody = primary?.body ?? ''
-        const followUps = primary?.thread?.reduce((n, x) => n + (x.role === 'user' ? 1 : 0), 0) ?? 0
-        return m.rects.map((r, i) => (
+      {marks?.map((m) =>
+        m.rects.map((r, i) => (
           <div
             key={`${m.id}-${i}`}
             className="absolute z-[12] annot-hl annot-hl-gloss cursor-help"
@@ -472,22 +466,15 @@ export const PdfPageItem = memo(function PdfPageItem({
               width: `${r.width}%`,
               height: `${r.height}%`,
             }}
-            onMouseEnter={(e) =>
-              onExplainHover?.(
-                glossBody,
-                e.clientX,
-                e.clientY,
-                'note',
-                m.id,
-                e.currentTarget.getBoundingClientRect(),
-                followUps,
-                m.text,
-              )
-            }
-            onMouseLeave={() => onExplainHover?.(null, 0, 0)}
+            onMouseEnter={(e) => onMarkHover?.(m.id, m.text, e.currentTarget.getBoundingClientRect())}
+            onMouseLeave={() => onMarkLeave?.()}
+            onClick={(e) => {
+              e.stopPropagation()
+              onMarkClick?.(m.id, m.text, e.currentTarget.getBoundingClientRect())
+            }}
           />
-        ))
-      })}
+        )),
+      )}
       {/* Text layer: vector pages use pdf.js's official TextLayer (glyph-level coordinates, accurate
           select/copy); scans have no vector text and fall back to the OCR overlay. The two never coexist, avoiding two stacked span sets */}
       {textLines.length > 0 && !scanned ? (

@@ -1,8 +1,7 @@
 /**
- * One shared definition of the 'understand' follow-up entry: the document's imperative popover
- * (src/lib/annotation/popup.ts), the PDF React tip (PdfExplain) and the web HUD
- * (shared/webMarks.ts) use the same SVG and the same counting rule — follow-ups = turns with
- * role==='user' in the thread.
+ * One shared definition of the 'understand' follow-up entry: the in-app GlossPanel tip, the PDF
+ * explanation hotspot popup and the guest web HUD (shared/webMarks.ts) use the same counting rule
+ * — follow-ups = turns with role==='user' in the thread.
  */
 
 /** Bubble body (18×18 viewBox) */

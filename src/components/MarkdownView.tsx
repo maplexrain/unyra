@@ -1,10 +1,6 @@
 import { memo, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import type { Annotation } from '../learn/types'
-import {
-  endAnnotationPreview,
-  setAnnotationActions,
-  type AnnotationActions,
-} from '../lib/annotation'
+import { endAnnotationPreview } from '../lib/annotation'
 import { annotationAnchorKey, annotationAnchorOf, annotationDomKey } from '../learn/annotationModel'
 import { serializeStyle } from '../lib/annotationStyle'
 import { DOC_TW_CLASS, hydrateDocTailwind } from '../lib/docTailwind'
@@ -51,8 +47,6 @@ interface Props {
    * created" (click to create).
    */
   knownConceptKeys?: Set<string>
-  /** Callback for the "edit/delete" buttons in the user-note overlay (not needed for the look-up overlay) */
-  annotationActions?: AnnotationActions
   className?: string
   /**
    * Whether this piece of body is in view right now. Hidden resident tabs do not build the whole
@@ -116,10 +110,6 @@ function areMarkdownPropsEqual(prev: Props, next: Props): boolean {
   if (prev.resolveLocalImage !== next.resolveLocalImage) return false
   if (!sameAnnotations(prev.annotations, next.annotations)) return false
   if (!sameConceptKeys(prev.knownConceptKeys, next.knownConceptKeys)) return false
-  // Overlay callback update: only swap the global reference; the body DOM need not rerun the layout effect
-  if (prev.annotationActions !== next.annotationActions && next.annotationActions) {
-    setAnnotationActions(next.annotationActions)
-  }
   return true
 }
 
@@ -143,7 +133,6 @@ const MarkdownView = memo(function MarkdownView({
   annotations,
   annotationSource,
   knownConceptKeys,
-  annotationActions,
   className,
   active = true,
   progressive = false,
@@ -166,8 +155,6 @@ const MarkdownView = memo(function MarkdownView({
   annotationsRef.current = annotations
   const sourceRef = useRef(annotationSource)
   sourceRef.current = annotationSource
-  const actionsRef = useRef(annotationActions)
-  actionsRef.current = annotationActions
   const resolverRef = useRef(resolveLocalImage)
   resolverRef.current = resolveLocalImage
 
@@ -198,18 +185,6 @@ const MarkdownView = memo(function MarkdownView({
   )
   const learnSigRef = useRef(learnSig)
   learnSigRef.current = learnSig
-
-  /**
-   * Overlay callbacks are refreshed every render.
-   *
-   * The callback is a new closure on each parent render, so it cannot enter the patch comparison
-   * (that would waste a DOM pass every render), and it cannot be captured once at rebuild time
-   * (that would use a stale store). Only instances "with a callback" count: the MarkdownView in
-   * the exam panel passes no callback, so do not clear the annotation-side callback here.
-   */
-  useLayoutEffect(() => {
-    if (annotationActions) setAnnotationActions(annotationActions)
-  })
 
   const destroyBuild = () => {
     const build = buildRef.current
@@ -277,7 +252,7 @@ const MarkdownView = memo(function MarkdownView({
     }
     // Annotations must be applied only after the whole DOM is in place: the doc anchor's source range and the occurrence of the same term
     // both depend on the complete body. Other fences/formulas were already handled when shards mounted.
-    add(mountExtras(el, parsed, actionsRef.current, sourceRef.current ?? undefined))
+    add(mountExtras(el, parsed, sourceRef.current ?? undefined))
     markLearnLinks(el, knownFrom(learnSigRef.current))
     add(hydrateStaticFiles(el))
     add(hydrateChipTokens(el))
@@ -301,7 +276,7 @@ const MarkdownView = memo(function MarkdownView({
       if (typeof fn === 'function') cleanups.push(fn)
     }
     hydrateDocTailwind(el)
-    add(mountExtras(el, annotationsRef.current ?? [], actionsRef.current, sourceRef.current ?? undefined))
+    add(mountExtras(el, annotationsRef.current ?? [], sourceRef.current ?? undefined))
     markLearnLinks(el, knownFrom(learnSigRef.current))
     add(hydrateDocumentFences(el))
     add(hydrateLatexMath(el))

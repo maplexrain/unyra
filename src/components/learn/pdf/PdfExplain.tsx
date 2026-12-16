@@ -16,13 +16,8 @@ import {
 } from 'lucide-react'
 import { explainImageRegion } from '../../../learn/ai/annotation'
 import { t } from '../../../i18n'
-import { renderInline, renderNote } from '../../../lib/markdown'
+import { renderInline } from '../../../lib/markdown'
 import { ANNOT_TIP, ANNOT_TIP_CLASS, annotTipWidth } from '../../../../shared/annotationTipDefs'
-import {
-  FOLLOW_UP_COUNT_TEXT,
-  FOLLOW_UP_DOTS,
-  FOLLOW_UP_PATH,
-} from '../../../../shared/understandFollowUp'
 
 interface PdfSelectionRect {
   left: number
@@ -53,13 +48,7 @@ interface HoverState {
   text: string
   x: number
   y: number
-  kind: 'note' | 'understand'
-  annotationId?: string
-  /** The original text at this marker (the tip body shows the gloss; term is stored separately) */
-  term?: string
-  /** How many follow-ups this "understand" already has (for the note on the tip) */
-  followUps?: number
-  /** Measured on-screen rectangle of the marker: the tip hangs right above it, no longer follows the mouse */
+  /** Measured on-screen rectangle of the hotspot: the explanation hangs right above it */
   anchor?: ScreenBox
 }
 
@@ -79,14 +68,8 @@ const MAX_CROP_EDGE = 1400
 
 export function usePdfExplain({
   scrollRef,
-  onEditAnnotation,
-  onFollowUp,
 }: {
   scrollRef: React.RefObject<HTMLDivElement | null>
-  /** The "gloss" button in the hover tip: open this marker's gloss panel */
-  onEditAnnotation?: (id: string, term: string) => void
-  /** Follow-up: id is this PDF marker, anchor is the button position */
-  onFollowUp?: (id: string, term: string, anchor: { x: number; y: number }) => void
 }) {
   const [mode, setMode] = useState<'idle' | 'select' | 'confirm'>('idle')
   const [selection, setSelection] = useState<Selection | null>(null)
@@ -400,21 +383,10 @@ export function usePdfExplain({
       {hover && (
         <div
           ref={tipRef}
-          data-kind={hover.kind}
+          data-kind="understand"
           onMouseEnter={cancelHoverClear}
           onMouseLeave={clearHoverSoon}
-          className={[
-            ANNOT_TIP_CLASS.root,
-            // A mark tip is always hoverable / clickable: it has "gloss" and "follow-up" entries, and the arrow must show too
-            hover.kind === 'note' ? ANNOT_TIP_CLASS.interactive : '',
-            hover.kind === 'note' || (hover.kind === 'understand' && hover.annotationId && onFollowUp)
-              ? 'moji-anno-pop-tip'
-              : '',
-            // Only drop pointer events when there are no buttons, so it does not block the body below
-            hover.kind === 'note' && !hover.annotationId ? 'moji-anno-pop-passive' : '',
-          ]
-            .filter(Boolean)
-            .join(' ')}
+          className={ANNOT_TIP_CLASS.root}
           style={
             hover.anchor
               ? {
@@ -423,7 +395,7 @@ export function usePdfExplain({
                   // In a PDF page, the overlay sits above the body but below modals (modals are z-80+ in PdfDocView)
                   zIndex: 70,
                   visibility: 'hidden',
-                  maxWidth: `min(${annotTipWidth(hover.kind)}px, calc(100vw - 24px))`,
+                  maxWidth: `min(${annotTipWidth('understand')}px, calc(100vw - 24px))`,
                 }
               : hoverStyle(hover)
           }
@@ -436,94 +408,10 @@ export function usePdfExplain({
             />
           )}
           <div className={ANNOT_TIP_CLASS.body}>
-            {hover.kind === 'note' ? (
-              <>
-                {hover.text.trim() ? (
-                  <div
-                    className="min-w-0 break-words"
-                    dangerouslySetInnerHTML={{ __html: renderNote(hover.text) }}
-                  />
-                ) : (
-                  <div className="moji-anno-tip-empty">
-                    {t('还没有释义。可以打开释义面板，让 AI 或自己写一条。')}
-                  </div>
-                )}
-                {hover.annotationId && (onEditAnnotation || onFollowUp) && (
-                  <div className="moji-anno-tip-acts">
-                    {onEditAnnotation && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const id = hover.annotationId
-                          const term = hover.term ?? hover.text
-                          setHover(null)
-                          if (id) onEditAnnotation(id, term)
-                        }}
-                      >
-                        {t('释义')}
-                      </button>
-                    )}
-                    {onFollowUp && (
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          const id = hover.annotationId
-                          const term = hover.term ?? hover.text
-                          const r = e.currentTarget.getBoundingClientRect()
-                          setHover(null)
-                          if (id) onFollowUp(id, term, { x: r.left, y: r.bottom })
-                        }}
-                      >
-                        {t('追问')}
-                        {!!hover.followUps && <span>{` · ${t(FOLLOW_UP_COUNT_TEXT, hover.followUps)}`}</span>}
-                      </button>
-                    )}
-                  </div>
-                )}
-              </>
-            ) : (
-              <>
-                <span
-                  className="min-w-0 break-words"
-                  dangerouslySetInnerHTML={{ __html: renderInline(hover.text) }}
-                />
-                {/* Follow-up entry: same SVG as the document side, same "N follow-ups" shape */}
-                {hover.annotationId && onFollowUp && (
-                  <button
-                    type="button"
-                    title={t('追问')}
-                    aria-label={
-                      hover.followUps
-                        ? `${t('追问')}，${t(FOLLOW_UP_COUNT_TEXT, hover.followUps)}`
-                        : t('追问')
-                    }
-                    onClick={(e) => {
-                      const id = hover.annotationId
-                      const term = hover.text
-                      const r = e.currentTarget.getBoundingClientRect()
-                      setHover(null)
-                      if (id) onFollowUp(id, term, { x: r.left, y: r.bottom })
-                    }}
-                    className="moji-anno-followup"
-                  >
-                    <svg
-                      viewBox="0 0 18 18"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="1.15"
-                      strokeLinejoin="round"
-                      aria-hidden="true"
-                    >
-                      <path d={FOLLOW_UP_PATH} />
-                      {FOLLOW_UP_DOTS.map(([cx, cy]) => (
-                        <circle key={`${cx}-${cy}`} cx={cx} cy={cy} r=".95" fill="currentColor" stroke="none" />
-                      ))}
-                    </svg>
-                    {!!hover.followUps && <span>{t(FOLLOW_UP_COUNT_TEXT, hover.followUps)}</span>}
-                  </button>
-                )}
-              </>
-            )}
+            <span
+              className="min-w-0 break-words"
+              dangerouslySetInnerHTML={{ __html: renderInline(hover.text) }}
+            />
           </div>
         </div>
       )}
@@ -536,23 +424,13 @@ export function usePdfExplain({
   )
 
   const onExplainHover = useCallback(
-    (
-      text: string | null,
-      x: number,
-      y: number,
-      kind: 'note' | 'understand' = 'understand',
-      annotationId?: string,
-      anchor?: ScreenBox,
-      followUps = 0,
-      term?: string,
-    ) => {
-      // A marker with no gloss still shows the tip (it has the "gloss" entry), so an empty body does not count as "no content"
-      if (!text && !annotationId) {
+    (text: string | null, x: number, y: number, anchor?: ScreenBox) => {
+      if (!text) {
         clearHoverSoon()
         return
       }
       cancelHoverClear()
-      setHover({ text: text ?? '', x, y, kind, annotationId, anchor, followUps, ...(term ? { term } : {}) })
+      setHover({ text, x, y, ...(anchor ? { anchor } : {}) })
     },
     [cancelHoverClear, clearHoverSoon],
   )

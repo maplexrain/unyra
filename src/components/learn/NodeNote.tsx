@@ -469,7 +469,6 @@ export default memo(function NodeNote({
     aiContext,
     onToast: onWarn,
   })
-  const { annotationActions } = selection
   // Tap "edit" in topology cards / annotation statistics: open this mark's gloss panel directly
   editAnnotationRef.current = (a) => selection.openGloss(annotationDomKey(a), a.term, 'browse')
 
@@ -507,7 +506,6 @@ export default memo(function NodeNote({
           html={html}
           annotations={mergedAnnotations}
           knownConceptKeys={knownConceptKeys}
-          annotationActions={annotationActions}
           resolveLocalImage={resolveLocalImage}
           onLearnConcept={onLearnConcept}
           onEditContent={onEditContent}
@@ -520,7 +518,8 @@ export default memo(function NodeNote({
           overlay={selection.overlay}
         />
 
-        {/* Follow-up window; the gloss itself lives entirely in the hover card (see lib/annotation/popup) */}
+        {/* Follow-up window; the marker tip lives in the shared GlossPanel overlay */}
+        {selection.tipPanel}
         {selection.chatPanel}
       </div>
 

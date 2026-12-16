@@ -1,13 +1,13 @@
 // @vitest-environment happy-dom
 /**
- * Guard test for the annotation popup card's single source of truth.
+ * Guard test for the annotation tip card's single source of truth.
  *
- * The three consumers (doc imperative overlay / PDF React tip / web injected script)
- * share shared/annotationTipDefs; this pins: geometry definitions are complete, CSS
- * variables map one-to-one, the web script really reads from this definition, and the
- * doc overlay structure (shell + body container) is no longer written separately.
+ * Every tab renders the same React GlossPanel (`.moji-anno-pop` + `.moji-tip-panel`); the shared
+ * geometry definitions still feed the shared CSS variables and the guest web script.
  */
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import React, { act } from 'react'
+import { createRoot } from 'react-dom/client'
 import {
   ANNOT_TIP,
   ANNOT_TIP_CLASS,
@@ -15,7 +15,10 @@ import {
   annotTipWidth,
 } from '../shared/annotationTipDefs'
 import { buildPaintScript } from '../shared/webMarks'
-import { hideAnnotationPopup, showAnnotationPopup } from '../src/lib/annotation/popup'
+import { GlossPanel } from '../src/components/learn/note/GlossPanel'
+import { createGloss } from '../src/learn/annotationModel'
+
+;(globalThis as any).IS_REACT_ACT_ENVIRONMENT = true
 
 describe('注解悬浮卡共享定义', () => {
   it('宽度按 kind 取，笔记比了解宽', () => {
@@ -44,60 +47,86 @@ describe('注解悬浮卡共享定义', () => {
     expect(script).toContain('TIP.paddingY')
   })
 
-  it('文档浮层的标记浮层也走 .moji-anno-body 正文容器', async () => {
-    const root = document.createElement('div')
-    const span = document.createElement('span')
-    span.className = 'moji-anno'
-    span.dataset.anno = '一句话释义'
-    span.dataset.annoTerm = '术语'
-    span.dataset.annoId = 'anno-1'
-    span.dataset.annoGlossCount = '1'
-    root.appendChild(span)
-    document.body.appendChild(root)
-
-    showAnnotationPopup(span)
-    const pop = document.querySelector<HTMLElement>(`.${ANNOT_TIP_CLASS.root}`)!
+  it('统一标记浮层：所有页签都用 GlossPanel 的 .moji-anno-body 正文容器', () => {
+    const gloss = createGloss({ body: '一句话释义', kind: 'word', source: 'manual' })
+    const onFollowUp = vi.fn()
+    const container = document.createElement('div')
+    document.body.appendChild(container)
+    const root = createRoot(container)
+    act(() => {
+      root.render(
+        React.createElement(GlossPanel, {
+          term: '术语',
+          glosses: [gloss],
+          primaryGlossId: gloss.id,
+          global: false,
+          mode: 'browse',
+          onSaveGloss: () => {},
+          onDeleteGloss: () => {},
+          onSetPrimary: () => {},
+          onToggleGlobal: () => {},
+          onFollowUp,
+          onClose: () => {},
+        }),
+      )
+    })
+    const pop = container.querySelector<HTMLElement>(`.${ANNOT_TIP_CLASS.root}`)!
     expect(pop).not.toBeNull()
+    expect(pop.classList.contains('moji-tip-panel')).toBe(true)
+    expect(pop.getAttribute('data-kind')).toBe('note')
     const body = pop.querySelector(`.${ANNOT_TIP_CLASS.body}`)!
     expect(body.textContent).toContain('一句话释义')
-    expect(pop.getAttribute('data-kind')).toBe('mark')
-
-    hideAnnotationPopup()
-    root.remove()
+    act(() => root.unmount())
+    container.remove()
   })
 
-  it('标记还没写释义时，浮层照样出现并给「添加释义」入口', async () => {
-    const root = document.createElement('div')
-    const span = document.createElement('span')
-    span.className = 'moji-anno'
-    span.dataset.anno = ''
-    span.dataset.annoTerm = '术语'
-    span.dataset.annoId = 'anno-2'
-    span.dataset.annoGlossCount = '0'
-    root.appendChild(span)
-    document.body.appendChild(root)
-
-    const { createAnnotation } = await import('../src/learn/annotationModel')
-    const anno = createAnnotation({
-      id: 'anno-2',
-      term: '术语',
-      body: '',
-      kind: 'note',
-      anchor: { type: 'term', term: '术语' },
+  it('标记还没写释义时，同一张卡直接进入管理页并给手动释义入口', () => {
+    const container = document.createElement('div')
+    document.body.appendChild(container)
+    const root = createRoot(container)
+    const onSaveGloss = vi.fn()
+    act(() => {
+      root.render(
+        React.createElement(GlossPanel, {
+          term: '术语',
+          glosses: [],
+          global: false,
+          mode: 'browse',
+          onSaveGloss,
+          onDeleteGloss: () => {},
+          onSetPrimary: () => {},
+          onToggleGlobal: () => {},
+          onUnmark: () => {},
+          onFollowUp: () => {},
+          onClose: () => {},
+        }),
+      )
     })
-    const { setAnnotationActions } = await import('../src/lib/annotation')
-    setAnnotationActions({ lookup: () => anno, addGloss: () => {} })
-    showAnnotationPopup(span)
-    const pop = document.querySelector<HTMLElement>(`.${ANNOT_TIP_CLASS.root}`)!
-    expect(pop).not.toBeNull()
+    const pop = container.querySelector<HTMLElement>('.moji-tip-panel')!
+    expect(pop.getAttribute('data-level')).toBe('2')
     expect(pop.textContent).toContain('还没有释义')
-    // The gloss is all in the card: input box + add button, no second panel
-    expect(pop.querySelector('.moji-tip-input')).not.toBeNull()
-    expect(pop.querySelector('[data-tip-act="add"]')).not.toBeNull()
-    expect(pop.querySelector('[data-act="followup"]')).toBeNull()
+    expect(pop.textContent).toContain('手动释义')
+    expect(pop.textContent).toContain('AI 释义')
+    expect(pop.querySelector('.moji-tip-input')).toBeNull()
 
-    hideAnnotationPopup()
-    root.remove()
+    const manual = Array.from(pop.querySelectorAll<HTMLButtonElement>('.moji-tip-action')).find((b) =>
+      b.textContent?.includes('手动释义'),
+    )!
+    act(() => manual.click())
+    const draft = pop.querySelector<HTMLTextAreaElement>('.moji-tip-draft')!
+    expect(draft).not.toBeNull()
+    act(() => {
+      const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!
+      setter.call(draft, '手写一条')
+      draft.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    const save = Array.from(pop.querySelectorAll<HTMLButtonElement>('.moji-tip-edit-btn')).find((b) =>
+      b.textContent?.includes('保存'),
+    )!
+    act(() => save.click())
+    expect(onSaveGloss).toHaveBeenCalledWith(expect.objectContaining({ body: '手写一条' }))
+    act(() => root.unmount())
+    container.remove()
   })
 })
 

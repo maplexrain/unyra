@@ -460,7 +460,7 @@ export default function LocalDoc({
     surroundings: excerptAround(text, term, occurrence),
   })
 
-  /** The selection menu keeps only "mark"; gloss is done in the hover card and gloss panel (see surface/useSurfaceSelection) */
+  /** Selection menu shares understand / note / mark across tabs; glosses live in the unified GlossPanel tip */
   const selection = useSurfaceSelection({
     rootRef: bodyRef,
     content: text,
@@ -693,12 +693,9 @@ export default function LocalDoc({
           }
           {...(view === 'source' ? { hidden: true } : {})}
         >
-          <PlainDocPreview
-            text={text}
-            annotations={annotations}
-            annotationActions={selection.annotationActions}
-          />
+          <PlainDocPreview text={text} annotations={annotations} />
           {selection.overlay}
+          {selection.tipPanel}
           {selection.chatPanel}
         </div>
       </>
@@ -814,7 +811,6 @@ export default function LocalDoc({
                   html={html}
                   resolveLocalImage={resolveLocalImage}
                   annotations={annotations}
-                  annotationActions={selection.annotationActions}
                   annotationSource={text}
                 />
               </div>
@@ -842,8 +838,9 @@ export default function LocalDoc({
 
           {/* Selection menu (same card as the node doc page): position and open/close both live in the content rendering layer */}
           {selection.overlay}
+          {selection.tipPanel}
 
-          {/* Follow-up window; the gloss itself lives entirely in the hover card (see lib/annotation/popup) */}
+          {/* Follow-up window; glosses live in the shared GlossPanel tip */}
           {selection.chatPanel}
         </div>
       )}

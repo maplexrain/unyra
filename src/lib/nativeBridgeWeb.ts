@@ -458,6 +458,8 @@ export function createWebNativeBridge(): NativeBridge {
       onWebSelection: () => () => {},
       onSelectionChange: () => () => {},
       onMarkAction: () => () => {},
+      onMarkHover: () => () => {},
+      onMarkLeave: () => () => {},
       setPluginSelectionItems: () => {},
       onPageMakeNode: () => () => {},
       fastTranslate: (t) => Promise.resolve({ ok: true, text: t }),

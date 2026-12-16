@@ -1,20 +1,10 @@
 /**
- * Single source of truth for the annotation hover tip: size / spacing / font size / shadow /
- * class names.
+ * Shared geometry / spacing / shadow / class-name definitions for annotation tips.
  *
- * Three consumers, each keeping only "how to place it":
- * - document body: src/lib/annotation/popup.ts (imperative DOM; the overlay is a global singleton)
- * - PDF page: src/components/learn/pdf/PdfExplain.tsx (React; the tip is absolutely positioned)
- * - web page: shared/webMarks.ts (script injected into the visitor's page; strings + inline
- *   styles only)
- *
- * It cannot be merged into one component: the web tab's tip runs inside **someone else's page**,
- * with no access to build-time React or the app's CSS tokens, so only inline styles are possible;
- * the document overlay is imperative DOM (it must be composed into the Typora-rendered body and
- * is a singleton). The common ground is the "definition" layer here.
- *
- * In-app values (document / PDF) land through CSS variables (see annotation.css and
- * src/lib/annotation/tipVars.ts), so CSS and TS do not each keep a copy of the numbers.
+ * In-app tabs all render the same React `GlossPanel` (src/components/learn/note/GlossPanel.tsx).
+ * The guest web/super-doc paint script (shared/webMarks.ts) still runs inside someone else's page
+ * and can only use inline styles, so it reads the same numbers from this definition. CSS variables
+ * generated from here keep CSS and TS in sync (see annotation.css and src/lib/annotation/tipVars.ts).
  */
 export type AnnotTipKind = 'note' | 'understand'
 

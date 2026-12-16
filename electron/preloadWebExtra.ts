@@ -6,6 +6,8 @@
 import type { IpcRenderer } from 'electron'
 import type {
   PageMarkActionPayload,
+  PageMarkHoverPayload,
+  PageMarkLeavePayload,
   PageSelectionPayload,
   SelectionMenuExtra,
   WebSelectionPayload,
@@ -17,6 +19,8 @@ export interface WebExtraBridge {
     onWebSelection(cb: (p: WebSelectionPayload) => void): () => void
     onSelectionChange(cb: (p: PageSelectionPayload) => void): () => void
     onMarkAction(cb: (p: PageMarkActionPayload) => void): () => void
+    onMarkHover(cb: (p: PageMarkHoverPayload) => void): () => void
+    onMarkLeave(cb: (p: PageMarkLeavePayload) => void): () => void
     setPluginSelectionItems(items: SelectionMenuExtra[]): void
   }
 }
@@ -38,6 +42,16 @@ export function createWebExtraBridge(ipc: IpcRenderer): WebExtraBridge {
         const listener = (_e: unknown, p: PageMarkActionPayload): void => cb(p)
         ipc.on('web:mark-action', listener)
         return () => ipc.removeListener('web:mark-action', listener)
+      },
+      onMarkHover(cb) {
+        const listener = (_e: unknown, p: PageMarkHoverPayload): void => cb(p)
+        ipc.on('web:mark-hover', listener)
+        return () => ipc.removeListener('web:mark-hover', listener)
+      },
+      onMarkLeave(cb) {
+        const listener = (_e: unknown, p: PageMarkLeavePayload): void => cb(p)
+        ipc.on('web:mark-leave', listener)
+        return () => ipc.removeListener('web:mark-leave', listener)
       },
       setPluginSelectionItems(items) {
         ipc.send('web:plugin-selection-items', items)

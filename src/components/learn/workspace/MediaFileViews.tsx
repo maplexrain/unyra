@@ -115,6 +115,8 @@ export function SuperdocTabView({
         annotations={annotations}
         onSelectionPick={bridge.handleSelection}
         onMarkAction={bridge.handleMarkAction}
+        onMarkHover={bridge.handleMarkHover}
+        onMarkLeave={bridge.handleMarkLeave}
       />
       {bridge.overlay}
       {onOpenSource && (
