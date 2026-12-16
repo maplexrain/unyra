@@ -92,6 +92,7 @@
     "yjs": "^13.6.33"
   },
   "devDependencies": {
+    "@codemirror/lang-javascript": "^6.2.5",
     "@types/katex": "^0.16.8",
     "@types/node": "^26.6.3",
     "@types/react": "^19.3.0",
