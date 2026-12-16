@@ -119,6 +119,7 @@ export function SuperdocTabView({
         onMarkAction={bridge.handleMarkAction}
         onMarkHover={bridge.handleMarkHover}
         onMarkLeave={bridge.handleMarkLeave}
+        onBrowseDismiss={bridge.dismissTip}
       />
       {bridge.overlay}
       {onOpenSource && (

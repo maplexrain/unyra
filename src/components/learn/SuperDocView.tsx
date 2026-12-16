@@ -72,6 +72,8 @@ interface Props {
   onMarkHover?: (id: string, rect: { left: number; top: number; width: number; height: number }) => void
   /** Pointer left a marker in the guest */
   onMarkLeave?: (id: string) => void
+  /** Guest blank-area click: dismiss the host-rendered browse-layer tip */
+  onBrowseDismiss?: () => void
 }
 
 /**
@@ -163,6 +165,9 @@ const BRIDGE = `<script>(function(){
   window.__unyraMarkLeave = function (owner, markId) {
     parent.postMessage({ __mojiSuper: true, type: 'mark-leave', owner: owner, id: markId }, '*')
   }
+  window.__unyraReportBrowseDismiss = function () {
+    parent.postMessage({ __mojiSuper: true, type: 'browse-dismiss' }, '*')
+  }
   window.__unyraReportBrowseSelection = function (sel) {
     parent.postMessage({ __mojiSuper: true, type: 'browse-selection', selection: sel }, '*')
   }
@@ -253,6 +258,7 @@ export default function SuperDocView({
   onMarkAction,
   onMarkHover,
   onMarkLeave,
+  onBrowseDismiss,
 }: Props) {
   const { theme: appTheme } = useAppearance()
   const dark = isDarkTheme(appTheme === 'system' ? ((document.documentElement.dataset.theme ?? 'light') as ThemeMode) : appTheme)
@@ -275,6 +281,7 @@ export default function SuperDocView({
   const markActionRef = useRef(onMarkAction)
   const markHoverRef = useRef(onMarkHover)
   const markLeaveRef = useRef(onMarkLeave)
+  const browseDismissRef = useRef(onBrowseDismiss)
   useEffect(() => {
     callRef.current = onMethodCall
     superLinkRef.current = onSuperLink
@@ -283,6 +290,7 @@ export default function SuperDocView({
     markActionRef.current = onMarkAction
     markHoverRef.current = onMarkHover
     markLeaveRef.current = onMarkLeave
+    browseDismissRef.current = onBrowseDismiss
   })
   useEffect(() => {
     setReady(false)
@@ -339,6 +347,11 @@ export default function SuperDocView({
       if (d.type === 'selection') {
         if (!fromOwnFrame) return
         if (typeof d.action === 'string' && d.action) guestActionRef.current?.(d.action)
+        return
+      }
+      if (d.type === 'browse-dismiss') {
+        if (!fromOwnFrame) return
+        browseDismissRef.current?.()
         return
       }
       if (d.type === 'browse-selection') {

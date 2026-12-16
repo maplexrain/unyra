@@ -54,8 +54,8 @@ import { t } from '../../i18n'
  * it may be a file another program is using.
  *
  * Preview supports markdown, html, typst, and LaTeX source (see learn/tabs' isPreviewable);
- * other plain text gets a read-only raw preview; to edit you must switch to source view
- * manually.
+ * other plain text is shown as-is in the browse layer (`PlainDocPreview`), so it keeps the
+ * same unified selection menu / annotations as rendered documents; switch to source to edit.
  */
 
 interface Props {
@@ -660,8 +660,9 @@ export default function LocalDoc({
    * Both editing and reading bodies are **resident** (after the merged page, mode switch only
    * flips hidden, no rebuild): CodeMirror, the split preview's open/share ratio, and the reading
    * scroll position and outline are all kept as-is. Plain text that cannot render Markdown /
-   * HTML also has a read-only preview (raw text). The default view is decided by tabs' viewOf:
-   * txt/json enter editing directly; switch to read-only manually when needed.
+   * HTML goes through the browse-layer read-only source view (`PlainDocPreview`). The default
+   * view is decided by tabs' viewOf: all local/workspace text files default to preview, and
+   * source editing is one toggle away.
    */
   if (!previewable) {
     return (

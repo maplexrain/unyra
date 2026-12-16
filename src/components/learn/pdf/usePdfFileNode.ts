@@ -81,14 +81,31 @@ export function usePdfFileNode({
   /** The write-back function is a new arrow each render: a ref avoids the "persist effect runs every render" loop */
   const updateNodeRef = useRef(onUpdateNode)
   updateNodeRef.current = onUpdateNode
+  /**
+   * IDs that exist in the node snapshot seen by this hook. Anything in local state but not in
+   * this set was created locally after that snapshot (write-back still in flight) and must be
+   * kept. Anything that *was* in the snapshot and disappeared from it was deleted elsewhere
+   * (e.g. the 释义库 page) and must NOT be kept/merged back, otherwise deletions resurrect.
+   */
+  const knownNodeIdsRef = useRef<Set<string>>(
+    new Set(fileNodeId ? annotationsFromNode(nodeAnnotations).map((a) => a.id) : []),
+  )
+  const annotationsRef = useRef(annotations)
+  annotationsRef.current = annotations
+  /** Set when node props just changed and the local sync state update is pending: skip the same-commit stale write */
+  const nodeSyncPendingRef = useRef(false)
 
   // Switching file / node identity: read back this own copy's annotations and OCR cache; update hydratedPath first so the persist effect does not write to the wrong file
   useEffect(() => {
-    setAnnotations(fileNodeId ? annotationsFromNode(nodeAnnotations) : loadPdfAnnotations(path))
+    const next = fileNodeId ? annotationsFromNode(nodeAnnotations) : loadPdfAnnotations(path)
+    annotationsRef.current = next
+    nodeSyncPendingRef.current = false
+    setAnnotations(next)
     setHydratedPath(path)
     lastNodeJsonRef.current = ''
     lastWrittenJsonRef.current = ''
     lastWrittenListRef.current = null
+    knownNodeIdsRef.current = new Set(fileNodeId ? next.map((a) => a.id) : [])
     const local = loadPdfOcrCache(path) ?? emptyOcrCache()
     const initialOcr = fileNodeId ? mergeOcrCaches(local, nodeOcrCache) : local
     ocrCacheRef.current = initialOcr
@@ -114,14 +131,19 @@ export function usePdfFileNode({
     const json = JSON.stringify(next)
     if (json === lastNodeJsonRef.current) return
     lastNodeJsonRef.current = json
-    setAnnotations((prev) => {
-      if (JSON.stringify(prev) === json) return prev
-      // The few just added locally whose write-back is still in flight: absent from the node snapshot, but they are not "deleted"
-      const nodeIds = new Set(next.map((a) => a.id))
-      const localOnly = prev.filter((a) => !nodeIds.has(a.id))
-      const merged = localOnly.length ? [...next, ...localOnly] : next
-      return JSON.stringify(prev) === JSON.stringify(merged) ? prev : merged
-    })
+    const prevKnown = knownNodeIdsRef.current
+    const nodeIds = new Set(next.map((a) => a.id))
+    knownNodeIdsRef.current = nodeIds
+    const prev = annotationsRef.current
+    if (JSON.stringify(prev) === json) return
+    // Only keep genuinely local-new annotations (never part of any node snapshot). Previously
+    // known annotations absent from the new snapshot were deleted externally and must stay gone.
+    const localOnly = prev.filter((a) => !nodeIds.has(a.id) && !prevKnown.has(a.id))
+    const merged = localOnly.length ? [...next, ...localOnly] : next
+    if (JSON.stringify(prev) === JSON.stringify(merged)) return
+    annotationsRef.current = merged
+    nodeSyncPendingRef.current = true
+    setAnnotations(merged)
   }, [fileNodeId, nodeAnnotations])
 
   // OCR cache flowing back from the node: merge only pages newer than local; pages just written locally but not yet flowed back are not wiped
@@ -136,6 +158,12 @@ export function usePdfFileNode({
 
   useEffect(() => {
     if (hydratedPath !== path) return
+    // External node deletion/edit arrived: annotations still holds the pre-sync snapshot in this
+    // commit; skip this pass so we don't write the old (resurrected) list back before the synced state renders.
+    if (nodeSyncPendingRef.current) {
+      nodeSyncPendingRef.current = false
+      return
+    }
     if (fileNodeId) {
       // Once bound the single truth is on the node; the localStorage path is no longer written.
       // Compare with the node copy first: if content is unchanged, do not persist — opening a file node should not write the store for no reason.
@@ -149,7 +177,14 @@ export function usePdfFileNode({
       lastWrittenListRef.current = annotations
       lastWrittenJsonRef.current = payloadJson
       lastNodeJsonRef.current = JSON.stringify(annotationsFromNode(payload))
-      updateNodeRef.current?.({ annotations: payload })
+      if (updateNodeRef.current) {
+        // The written snapshot is now the new baseline: a later external deletion of one of
+        // these ids must be accepted instead of being mistaken for an unwritten local mark.
+        knownNodeIdsRef.current = new Set(
+          payload.map((a) => a.id).filter((id): id is string => typeof id === 'string' && id.length > 0),
+        )
+        updateNodeRef.current({ annotations: payload })
+      }
     } else {
       savePdfAnnotations(path, annotations)
     }

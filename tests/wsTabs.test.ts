@@ -55,11 +55,11 @@ describe('ws 页签的身份与展示（learn/tabs）', () => {
     expect(tabTrail(ws('childA', '根文件.md'), () => '极限/childA')).toBe('')
   })
 
-  it('默认视图与本地文件同一套：可渲染文本预览、其它文本编辑、媒体媒体', () => {
+  it('默认视图与本地文件同一套：可渲染文本和普通源码都先预览，媒体进媒体视图', () => {
     expect(viewOf(makeTab(ws('childA', '项目A/x.md'), 0))).toBe('preview')
     expect(viewOf(makeTab(ws('childA', '项目A/x.png'), 0))).toBe('media')
-    expect(viewOf(makeTab(ws('childA', '项目A/x.py'), 0))).toBe('source')
-    expect(viewOf(makeTab(ws('childA', '项目A/x.txt'), 0))).toBe('source')
+    expect(viewOf(makeTab(ws('childA', '项目A/x.py'), 0))).toBe('preview')
+    expect(viewOf(makeTab(ws('childA', '项目A/x.txt'), 0))).toBe('preview')
   })
 
   it('是「文档页签」（关闭非文档时不动它）', () => {

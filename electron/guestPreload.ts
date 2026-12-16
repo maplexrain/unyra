@@ -271,6 +271,10 @@ const markLeave = (owner: unknown, markId: unknown): void => {
 }
 
 /** Host-rendered browse-layer selection snapshot relay */
+const reportBrowseDismiss = (): void => {
+  ipcRenderer.send('web:browse-dismiss')
+}
+
 const reportBrowseSelection = (raw: unknown): void => {
   if (raw === null) {
     ipcRenderer.send('web:browse-selection', null)
@@ -308,6 +312,7 @@ try {
   contextBridge.exposeInMainWorld('__unyraMarkHover', markHover)
   contextBridge.exposeInMainWorld('__unyraMarkLeave', markLeave)
   contextBridge.exposeInMainWorld('__unyraReportBrowseSelection', reportBrowseSelection)
+  contextBridge.exposeInMainWorld('__unyraReportBrowseDismiss', reportBrowseDismiss)
 } catch {
   // When contextIsolation is off, contextBridge is unavailable: the page world and this world are the same, so attach directly
   const w = window as unknown as {
@@ -318,6 +323,7 @@ try {
     __unyraMarkHover?: typeof markHover
     __unyraMarkLeave?: typeof markLeave
     __unyraReportBrowseSelection?: typeof reportBrowseSelection
+    __unyraReportBrowseDismiss?: typeof reportBrowseDismiss
   }
   w.__unyraMenuPick = pick
   w.__unyraPointer = readPointer
@@ -326,4 +332,5 @@ try {
   w.__unyraMarkHover = markHover
   w.__unyraMarkLeave = markLeave
   w.__unyraReportBrowseSelection = reportBrowseSelection
+  w.__unyraReportBrowseDismiss = reportBrowseDismiss
 }

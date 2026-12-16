@@ -25,6 +25,9 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  const w = window as unknown as Record<string, unknown>
+  delete w.__unyraReportBrowseSelection
+  delete w.__unyraReportBrowseDismiss
   for (const fn of restore) fn()
   document.body.innerHTML = ''
 })
@@ -43,14 +46,15 @@ function select(needle: string, nth: number) {
 
 const wait = () => new Promise((r) => setTimeout(r, 10))
 
-function runHostWatcher(picked: string[] = [], reports: Array<unknown> = []) {
+function runHostWatcher(picked: string[] = [], reports: Array<unknown> = [], dismissed: boolean[] = []) {
   const w = window as unknown as Record<string, unknown>
   w.__unyraMenuPick = (a: string) => picked.push(a)
   w.__unyraReportBrowseSelection = (p: unknown) => reports.push(p)
+  w.__unyraReportBrowseDismiss = () => dismissed.push(true)
   delete w.__unyraSelWatcher
   delete w.__unyraPickSel
   new Function(buildSelectionWatcherScript(labels, { dark: false, hostMenu: true }))()
-  return { picked, reports }
+  return { picked, reports, dismissed }
 }
 
 describe('浏览层宿主菜单：guest 只上报选区（hostMenu）', () => {
@@ -104,5 +108,28 @@ describe('浏览层宿主菜单：guest 只上报选区（hostMenu）', () => {
     await wait()
     document.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0 }))
     expect(reports.at(-1)).toBeNull()
+  })
+
+  it('点击空白处通知宿主关闭 tip，点击已有标记本身不触发', async () => {
+    const { reports, dismissed } = runHostWatcher()
+    select('先读第一句', 0)
+    document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, button: 0 }))
+    await wait()
+    reports.length = 0
+    dismissed.length = 0
+    document.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0 }))
+    const blankDismisses = dismissed.length
+    expect(blankDismisses).toBeGreaterThan(0)
+
+    dismissed.length = 0
+    const mark = document.createElement('span')
+    mark.setAttribute('data-unyra-mark', 'm1')
+    mark.textContent = '标记文字'
+    document.body.appendChild(mark)
+    mark.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0 }))
+    expect(dismissed).toHaveLength(0)
+
+    document.body.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0 }))
+    expect(dismissed.length).toBe(blankDismisses)
   })
 })

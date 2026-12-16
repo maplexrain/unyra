@@ -46,8 +46,8 @@ describe('PDF 文档与页签行为规范', () => {
       createdAt: Date.now(),
       ref: { kind: 'local', path: 'C:/test.txt' },
     }
-    // txt has no renderer: opens straight to edit, no read-only raw block first
-    expect(viewOf(txtTab)).toBe('source')
+    // txt has no renderer but still enters the read-only browse layer (source text); switch to edit to change it
+    expect(viewOf(txtTab)).toBe('preview')
   })
 })
 

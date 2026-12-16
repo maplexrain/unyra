@@ -23,6 +23,7 @@ export interface WebExtraBridge {
     onMarkHover(cb: (p: PageMarkHoverPayload) => void): () => void
     onMarkLeave(cb: (p: PageMarkLeavePayload) => void): () => void
     onBrowseSelection(cb: (p: PageBrowseSelectionPayload) => void): () => void
+    onBrowseDismiss(cb: (p: { wcId: number }) => void): () => void
     setPluginSelectionItems(items: SelectionMenuExtra[]): void
   }
 }
@@ -59,6 +60,11 @@ export function createWebExtraBridge(ipc: IpcRenderer): WebExtraBridge {
         const listener = (_e: unknown, p: PageBrowseSelectionPayload): void => cb(p)
         ipc.on('web:browse-selection', listener)
         return () => ipc.removeListener('web:browse-selection', listener)
+      },
+      onBrowseDismiss(cb) {
+        const listener = (_e: unknown, p: { wcId: number }): void => cb(p)
+        ipc.on('web:browse-dismiss', listener)
+        return () => ipc.removeListener('web:browse-dismiss', listener)
       },
       setPluginSelectionItems(items) {
         ipc.send('web:plugin-selection-items', items)

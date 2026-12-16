@@ -155,19 +155,19 @@ describe('默认视图', () => {
     expect(viewOf(tab(note('n1', '笔记')))).toBe('preview')
   })
 
-  it('有渲染器的文本默认预览；不能预览的文本默认直接进编辑；媒体进媒体预览', () => {
+  it('有渲染器的文本与普通源码文本都默认进入浏览层；媒体进媒体预览', () => {
     // Opening markdown is reading, not writing; after the user manually switches to edit, tab.view remembers it
     expect(viewOf(tab(local('C:/a/x.md')))).toBe('preview')
     expect(viewOf(tab(local('C:/a/x.markdown')))).toBe('preview')
     expect(viewOf(tab(local('C:/a/x.MD')))).toBe('preview')
     expect(viewOf(tab(local('C:/a/x.html')))).toBe('preview')
     expect(viewOf(tab(local('C:/a/x.HTML')))).toBe('preview')
-    // txt has no renderer: open straight in edit; switch to preview manually when read-only is wanted
-    expect(viewOf(tab(local('C:/a/x.txt')))).toBe('source')
-    // Other plain text (json / py / xml / csv) works the same: do not drop it into a source view with no rendering meaning first
-    expect(viewOf(tab(local('C:/a/x.json')))).toBe('source')
-    expect(viewOf(tab(local('C:/a/x.py')))).toBe('source')
-    expect(viewOf(tab(local('C:/a/x.csv')))).toBe('source')
+    // txt has no renderer, but the browse layer renders its source text so it can be selected and annotated
+    expect(viewOf(tab(local('C:/a/x.txt')))).toBe('preview')
+    // Other plain text (json / py / xml / csv) follows the same browse-layer default
+    expect(viewOf(tab(local('C:/a/x.json')))).toBe('preview')
+    expect(viewOf(tab(local('C:/a/x.py')))).toBe('preview')
+    expect(viewOf(tab(local('C:/a/x.csv')))).toBe('preview')
     // Binaries are not mistaken for text and dumped into the editor just because they are "not media / a dedicated document"
     expect(viewOf(tab(local('C:/a/x.zip')))).toBe('preview')
     expect(viewOf(tab(local('C:/a/x.exe')))).toBe('preview')

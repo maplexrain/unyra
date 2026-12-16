@@ -563,6 +563,8 @@ export interface NativeBridge {
     onMarkLeave(cb: (p: PageMarkLeavePayload) => void): () => void
     /** Guest selection snapshot / clear for the host-rendered browse-layer menu */
     onBrowseSelection(cb: (p: PageBrowseSelectionPayload) => void): () => void
+    /** Guest blank-area click: dismiss the host-rendered browse-layer tip */
+    onBrowseDismiss(cb: (p: { wcId: number }) => void): () => void
     /** Renderer → main process: which items the plugin wants added to the selection menu (the main process reinjects all guests) */
     setPluginSelectionItems(items: SelectionMenuExtra[]): void
     /**

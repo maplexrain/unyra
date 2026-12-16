@@ -38,6 +38,8 @@ export interface GuestSelectionBridgeResult {
   handleMarkHover: (id: string, rect: GuestMarkRect) => void
   /** Pointer left a guest marker: close the hover tip after a short grace period */
   handleMarkLeave: (id: string) => void
+  /** Guest blank-area click: dismiss the shared GlossPanel tip */
+  dismissTip: () => void
   /** Host menu open state (forwarded into the sandbox so its 1..n keys only intercept while open) */
   menuActive: boolean
   overlay: ReactNode
@@ -69,7 +71,7 @@ export function useGuestSelectionBridge(opts: {
     },
     ...(onToast ? { onToast } : {}),
   })
-  const { handleSelection, handleGuestAction, handleMarkHover, handleMarkLeave, openTip, openChatForMark, menuActive, overlay, tipPanel, chatPanel } = surface
+  const { handleSelection, handleGuestAction, handleMarkHover, handleMarkLeave, dismissTip, openTip, openChatForMark, menuActive, overlay, tipPanel, chatPanel } = surface
   const handleMarkAction = (id: string, actionId: string) => {
     const anno = annotations.find((a) => annotationDomKey(a) === id) ?? annotations.find((a) => `${a.term}#${a.occurrence ?? 0}` === id)
     if (!anno) return
@@ -86,6 +88,7 @@ export function useGuestSelectionBridge(opts: {
     handleMarkAction,
     handleMarkHover,
     handleMarkLeave,
+    dismissTip,
     menuActive,
     overlay: (
       <>

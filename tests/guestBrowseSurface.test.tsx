@@ -221,9 +221,39 @@ describe('useGuestBrowseSurface', () => {
     expect(tip.querySelector('.moji-anno-arrow.moji-anno-arrow-inline')).toBeTruthy()
     act(() => apiRef.current!.handleMarkLeave('a1'))
     await act(async () => {
-      await new Promise((r) => setTimeout(r, 240))
+      await new Promise((r) => setTimeout(r, 460))
     })
     expect(container.querySelector('.moji-tip-panel')).toBeNull()
+    act(() => root.unmount())
+    container.remove()
+  })
+
+  it('hover tip 进入宿主面板后，迟到的 guest mouseleave 不会把它收起；点击空白 dismissTip 立即关闭', async () => {
+    const { container, root } = mount([glossedAnnotation()])
+    act(() => apiRef.current!.handleMarkHover('a1', { left: 200, top: 120, width: 36, height: 16 }))
+    const tip = container.querySelector<HTMLElement>('.moji-tip-panel')!
+    // Pointer enters the host-rendered panel first; the guest mark mouseleave relay arrives later.
+    act(() => {
+      tip.dispatchEvent(new MouseEvent('mouseover', { bubbles: true, relatedTarget: document.body }))
+    })
+    act(() => apiRef.current!.handleMarkLeave('a1'))
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 460))
+    })
+    expect(container.querySelector('.moji-tip-panel')).toBeTruthy()
+
+    act(() => apiRef.current!.dismissTip())
+    expect(container.querySelector('.moji-tip-panel')).toBeNull()
+    act(() => root.unmount())
+    container.remove()
+  })
+
+  it('guest 清空选区只关闭菜单，不误关已打开的 tip', () => {
+    const { container, root } = mount([glossedAnnotation()])
+    act(() => apiRef.current!.openTip('a1', { mode: 'browse' }))
+    expect(container.querySelector('.moji-tip-panel')).toBeTruthy()
+    act(() => apiRef.current!.handleSelection(null))
+    expect(container.querySelector('.moji-tip-panel')).toBeTruthy()
     act(() => root.unmount())
     container.remove()
   })

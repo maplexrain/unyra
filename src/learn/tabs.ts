@@ -491,10 +491,11 @@ export function tabTrail(
  * button**):
  * - teaching documents, notes, and superdocs default to **read**; switching to edit mode
  *   expands the split-column preview automatically;
- * - local / workspace files: markdown, html, typst, tex have a real reading view, default
- *   preview; DOCX/EPUB/PPTX go to their dedicated browsers; image / audio-video / PDF enter
- *   media preview; **other text files (txt / json / py / xml / csv etc.) have no renderable
- *   reading view and default straight to edit**;
+ * - local / workspace files: markdown, html, typst, tex have a real rendered reading view,
+ *   default preview; DOCX/EPUB/PPTX go to their dedicated browsers; image / audio-video /
+ *   PDF enter media preview; **other text files (txt / json / py / xml / csv etc.) default
+ *   to the read-only browse-layer source view too**, so every plain-text file is annotated
+ *   through the same browse selection path (switch to edit to modify the body);
  * - media (image / audio-video / PDF) enter media preview, with no source mode.
  *
  * empty = this body is empty right now (see emptyNote in LearnWorkspace): an empty note's
@@ -510,8 +511,9 @@ export function viewOf(tab: LearnTab, empty = false): DocView {
   // Notes and teaching documents default to read: opening is for reading, switch to edit manually when needed (tab.view remembers the manual choice)
   if (tab.ref.kind === 'note') return 'preview'
   // Local and workspace files share one set of defaults: media enters media preview; the
-  // DOCX/EPUB/PPTX dedicated pages each do read-only browsing in their own component; text
-  // with a renderer enters reading, other text goes straight to edit.
+  // DOCX/EPUB/PPTX dedicated pages each do read-only browsing in their own component; other
+  // text (including txt/json/py/xml/csv without a renderer) opens the browse-layer source view
+  // so it can be selected and annotated immediately.
   if (tab.ref.kind === 'local' || tab.ref.kind === 'ws') {
     const name = tab.ref.kind === 'local' ? tab.ref.path : tab.ref.seg
     if (isMediaFile(name)) return 'media'
@@ -522,10 +524,7 @@ export function viewOf(tab: LearnTab, empty = false): DocView {
     if (isDocxFile(name)) return 'source'
     // Other dedicated tabs (epub / pptx) are not LocalDoc's responsibility; still given preview so FileTabLayer can route them.
     if (hasDedicatedFileView(name)) return 'preview'
-    // md/html/typ/tex have a real reading view; txt/json/py/xml can only show source. If a
-    // "preview" were given on open, it would be an unrenderable raw text; default straight to
-    // edit.
-    if (isTextFile(name) && !isPreviewable(name)) return 'source'
+    // Markdown/html/typ/tex render normally; plain text renders verbatim in the browse layer.
     return 'preview'
   }
   return 'preview'

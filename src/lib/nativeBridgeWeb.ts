@@ -461,6 +461,7 @@ export function createWebNativeBridge(): NativeBridge {
       onMarkHover: () => () => {},
       onMarkLeave: () => () => {},
       onBrowseSelection: () => () => {},
+      onBrowseDismiss: () => () => {},
       setPluginSelectionItems: () => {},
       onPageMakeNode: () => () => {},
       fastTranslate: (t) => Promise.resolve({ ok: true, text: t }),

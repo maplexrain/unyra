@@ -85,6 +85,8 @@ export interface GuestBrowseSurfaceResult {
   handleGuestAction: (action: string) => void
   handleMarkHover: (id: string, rect: GuestBrowseRect) => void
   handleMarkLeave: (id: string) => void
+  /** Guest reported a blank-area click (webview/superdoc): dismiss the shared tip */
+  dismissTip: () => void
   /** Open the shared tip for an existing mark (rail edit / jump / follow-up fallback) */
   openTip: (
     id: string,
@@ -130,6 +132,8 @@ export function useGuestBrowseSurface(opts: GuestBrowseSurfaceOptions): GuestBro
   const [chat, setChat] = useState<{ id: string; glossId: string; term: string; anchor?: { x: number; y: number } } | null>(null)
   const menuRef = useRef<HTMLDivElement | null>(null)
   const tipHideTimerRef = useRef<number>(0)
+  /** True while the host-rendered GlossPanel itself is hovered (guest mouseleave can arrive after mouseenter) */
+  const tipPanelHoverRef = useRef(false)
   const selRef = useRef<GuestBrowseSelection | null>(null)
   const tipRef = useRef<TipState | null>(null)
   const latestRef = useRef(opts)
@@ -156,18 +160,34 @@ export function useGuestBrowseSurface(opts: GuestBrowseSurfaceOptions): GuestBro
   const scheduleTipHide = useCallback(
     (id: string) => {
       clearTipHide()
+      // Generous enough to cross the small gap between a guest mark and the host tip; entering the
+      // panel cancels it, and a late guest mouseleave while the panel is hovered must not hide it.
       tipHideTimerRef.current = window.setTimeout(() => {
-        setTip((cur) => (cur && cur.id === id && cur.hover && !cur.pinned ? null : cur))
         tipHideTimerRef.current = 0
-      }, 220)
+        if (tipPanelHoverRef.current) return
+        setTip((cur) => (cur && cur.id === id && cur.hover && !cur.pinned ? null : cur))
+      }, 420)
     },
     [clearTipHide],
   )
+
+  const dismissTip = useCallback(() => {
+    tipPanelHoverRef.current = false
+    clearTipHide()
+    setTip(null)
+  }, [clearTipHide])
 
   const dismissMenu = useCallback(() => {
     selRef.current = null
     setSel(null)
   }, [])
+
+  useEffect(() => {
+    if (!tip) {
+      tipPanelHoverRef.current = false
+      clearTipHide()
+    }
+  }, [tip, clearTipHide])
 
   useEffect(() => {
     latestRef.current.onMenuActiveChange?.(Boolean(sel))
@@ -207,6 +227,7 @@ export function useGuestBrowseSurface(opts: GuestBrowseSurfaceOptions): GuestBro
       },
     ) => {
       const anno = findAnnotationById(latestRef.current.annotations, id)
+      tipPanelHoverRef.current = false
       clearTipHide()
       tokenRef.current++
       setTip({
@@ -304,6 +325,7 @@ export function useGuestBrowseSurface(opts: GuestBrowseSurfaceOptions): GuestBro
     const canonical = annotationDomKey(anno)
     const cur = tipRef.current
     if (cur?.pinned) return
+    if (cur?.id !== canonical) tipPanelHoverRef.current = false
     clearTipHide()
     setTip((prev) => {
       if (prev?.pinned) return prev
@@ -337,6 +359,8 @@ export function useGuestBrowseSurface(opts: GuestBrowseSurfaceOptions): GuestBro
     (id: string) => {
       const cur = tipRef.current
       if (!cur || !cur.hover || cur.pinned) return
+      // Pointer may already have entered the host tip before the guest mouseleave relay arrived.
+      if (tipPanelHoverRef.current) return
       const latest = latestRef.current
       const anno =
         findAnnotationById(latest.annotations, id) ??
@@ -456,9 +480,14 @@ export function useGuestBrowseSurface(opts: GuestBrowseSurfaceOptions): GuestBro
         {...(tipTab ? { tab: tipTab } : {})}
         {...(tip.at ? { anchor: tip.at } : {})}
         {...(tip.markerRect ? { markerRect: tip.markerRect } : {})}
-        onMouseEnter={clearTipHide}
+        onMouseEnter={() => {
+          tipPanelHoverRef.current = true
+          clearTipHide()
+        }}
         onMouseLeave={() => {
-          if (tip.hover && !tip.pinned) scheduleTipHide(tip.id)
+          tipPanelHoverRef.current = false
+          const cur = tipRef.current
+          if (cur?.hover && !cur.pinned) scheduleTipHide(cur.id)
         }}
         onInteract={() => {
           clearTipHide()
@@ -495,8 +524,7 @@ export function useGuestBrowseSurface(opts: GuestBrowseSurfaceOptions): GuestBro
         }}
         onUnmark={() => {
           const latest = annoOf(tip.id)
-          clearTipHide()
-          setTip(null)
+          dismissTip()
           if (latest) latestRef.current.store.remove(annotationDomKey(latest))
           latestRef.current.onToast?.(t('已取消标记'))
         }}
@@ -509,6 +537,7 @@ export function useGuestBrowseSurface(opts: GuestBrowseSurfaceOptions): GuestBro
             return
           }
           clearTipHide()
+          tipPanelHoverRef.current = false
           setTip(null)
           const anchor =
             at ??
@@ -524,8 +553,7 @@ export function useGuestBrowseSurface(opts: GuestBrowseSurfaceOptions): GuestBro
           })
         }}
         onClose={() => {
-          clearTipHide()
-          setTip(null)
+          dismissTip()
         }}
       />
     ) : null
@@ -631,6 +659,7 @@ export function useGuestBrowseSurface(opts: GuestBrowseSurfaceOptions): GuestBro
     handleGuestAction,
     handleMarkHover,
     handleMarkLeave,
+    dismissTip,
     openTip,
     openChatForMark,
     menuActive: Boolean(sel),

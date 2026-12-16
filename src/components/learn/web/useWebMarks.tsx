@@ -308,7 +308,7 @@ export function useWebMarks(deps: WebMarksDeps): ReactNode {
     onMenuActiveChange: setGuestMenuActive,
     extraItems: buildExtraItems,
   })
-  const { handleSelection, handleGuestAction, handleMarkHover, handleMarkLeave, openTip, openChatForMark, overlay, tipPanel, chatPanel } = surface
+  const { handleSelection, handleGuestAction, handleMarkHover, handleMarkLeave, dismissTip, openTip, openChatForMark, overlay, tipPanel, chatPanel } = surface
 
   const marksOf = useCallback((): Annotation[] | undefined => {
     const n = ref.current.node()
@@ -388,6 +388,22 @@ export function useWebMarks(deps: WebMarksDeps): ReactNode {
       })
     })
   }, [handleSelection])
+
+  /** Guest blank click (outside marks): dismiss the host-rendered GlossPanel tip */
+  useEffect(() => {
+    return native().browser.onBrowseDismiss((p) => {
+      const wv = ref.current.webview()
+      if (!wv || typeof wv.getWebContentsId !== 'function') return
+      let wcId = 0
+      try {
+        wcId = wv.getWebContentsId()
+      } catch {
+        return
+      }
+      if (!wcId || wcId !== p.wcId) return
+      dismissTip()
+    })
+  }, [dismissTip])
 
   /** Guest numeric hotkey receipt (focus stayed inside the webview): same action semantics as a host menu click */
   useEffect(() => {

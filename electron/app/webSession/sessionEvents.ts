@@ -201,6 +201,12 @@ export function registerGuestInputIpc(): void {
     win.webContents.send('web:browse-selection', { wcId: e.sender.id, selection })
   })
 
+  ipcMain.on('web:browse-dismiss', (e) => {
+    const win = mainWindow()
+    if (!win) return
+    win.webContents.send('web:browse-dismiss', { wcId: e.sender.id })
+  })
+
   ipcMain.on('web:mark-leave', (e, raw: unknown) => {
     const p = raw as Partial<Record<'owner' | 'markId', unknown>> | null
     if (!p || typeof p !== 'object') return
