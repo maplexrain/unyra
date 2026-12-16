@@ -5,7 +5,7 @@
  * one definition; three things are pinned:
  * 1. Item order / hotkey / action name / icon path are this one set; any change must be
  *    synced through here;
- * 2. Since 2026-12 the menu has only the "mark" item, on the 1 key;
+ * 2. The menu has three items — understand / note / mark — on keys 1–3;
  * 3. The injected script really takes items and geometry from this definition, rather
  *    than copying it again.
  */
@@ -17,13 +17,13 @@ import {
 } from '../shared/selectionMenuDefs'
 import { buildSelectionWatcherScript } from '../shared/webSelectionMenu'
 
-const LABELS = { mark: '标记', markMarked: '取消标记' }
+const LABELS = { understand: '了解', note: '注解', mark: '标记', markMarked: '取消标记' }
 
 describe('划词菜单共享定义', () => {
-  it('只剩「标记」一项，热键 1，动作名唯一', () => {
-    expect(SELECTION_ITEMS.map((it) => it.key)).toEqual(['mark'])
-    expect(SELECTION_ITEMS.map((it) => it.hotkey)).toEqual([1])
-    expect(new Set(SELECTION_ITEMS.map((it) => it.action)).size).toBe(1)
+  it('包含「了解 / 注解 / 标记」三项，热键 1–3，动作名互不相同', () => {
+    expect(SELECTION_ITEMS.map((it) => it.key)).toEqual(['understand', 'note', 'mark'])
+    expect(SELECTION_ITEMS.map((it) => it.hotkey)).toEqual([1, 2, 3])
+    expect(new Set(SELECTION_ITEMS.map((it) => it.action)).size).toBe(3)
   })
 
   it('每项都有 18×18 里的 path 片段', () => {
@@ -34,9 +34,17 @@ describe('划词菜单共享定义', () => {
   })
 
   it('内置条目就是共享定义（不因调用参数增减）', () => {
-    expect(builtinSelectionItems({ understand: false }).map((it) => it.key)).toEqual(['mark'])
-    expect(builtinSelectionItems({ understand: true }).map((it) => it.key)).toEqual(['mark'])
-    expect(builtinSelectionItems().find((it) => it.key === 'mark')?.hotkey).toBe(1)
+    expect(builtinSelectionItems({ understand: false }).map((it) => it.key)).toEqual([
+      'understand',
+      'note',
+      'mark',
+    ])
+    expect(builtinSelectionItems({ understand: true }).map((it) => it.key)).toEqual([
+      'understand',
+      'note',
+      'mark',
+    ])
+    expect(builtinSelectionItems().find((it) => it.key === 'mark')?.hotkey).toBe(3)
   })
 
   it('注入脚本的条目与图标来自共享定义', () => {

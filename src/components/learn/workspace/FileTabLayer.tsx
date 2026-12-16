@@ -176,6 +176,9 @@ export const FileTabLayer = memo(function FileTabLayer({
                 tick={tick}
                 onToast={onToast}
                 onMissing={() => closeTab(groupId, tab.id, 'self', { confirm: false })}
+                fileNodeId={nodeId}
+                nodeAnnotations={nodeId ? annotationsOfNode(store, nodeId) : undefined}
+                onUpdateNode={nodeId && onPatchFileNode ? (patch) => onPatchFileNode(nodeId, patch) : undefined}
               />
             ) : dedicated === 'epub' ? (
               <EpubDocView
@@ -184,6 +187,9 @@ export const FileTabLayer = memo(function FileTabLayer({
                 tick={tick}
                 onToast={onToast}
                 onMissing={() => closeTab(groupId, tab.id, 'self', { confirm: false })}
+                fileNodeId={nodeId}
+                nodeAnnotations={nodeId ? annotationsOfNode(store, nodeId) : undefined}
+                onUpdateNode={nodeId && onPatchFileNode ? (patch) => onPatchFileNode(nodeId, patch) : undefined}
               />
             ) : dedicated === 'pptx' ? (
               <PptxDocView
@@ -192,6 +198,9 @@ export const FileTabLayer = memo(function FileTabLayer({
                 tick={tick}
                 onToast={onToast}
                 onMissing={() => closeTab(groupId, tab.id, 'self', { confirm: false })}
+                fileNodeId={nodeId}
+                nodeAnnotations={nodeId ? annotationsOfNode(store, nodeId) : undefined}
+                onUpdateNode={nodeId && onPatchFileNode ? (patch) => onPatchFileNode(nodeId, patch) : undefined}
               />
             ) : (
               <LocalDoc

@@ -640,7 +640,7 @@ export function renderGroupBody(ctx: GroupBodyCtx) {
               key={gTab.ref.nodeId}
               store={store}
               nodeId={gTab.ref.nodeId}
-              onMethodCall={runSuperMethod}
+              onPatchFileNode={patchFileNode} onMethodCall={runSuperMethod}
               onSuperLink={(href) => {
                 const target = parseSuperHref(href)
                 if (target) handleSuperLink(target)

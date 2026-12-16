@@ -22,6 +22,7 @@ export { bindTextRanges, markSurface, nearestSurface, selectionSpan, surfaceSpan
 export type { SurfaceKind, SurfaceSpan } from './bind'
 export { bindSurface, mountExtras, patchExtras } from './extras'
 export { docSelection, excerptAround, normalizeSelectionText, readWindowSelection } from './doc'
+export { browseSurfaceSelection, UNDERSTAND_SELECTION_MAX_CHARS } from './browse'
 export { bindPdfPage, pdfPageText, pdfSelectionAt } from './pdf'
 export type { PdfPageSelection, PdfTextItemLike } from './pdf'
 export type { SurfaceSelection, SurfaceTarget } from './types'

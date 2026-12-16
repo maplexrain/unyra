@@ -6,6 +6,7 @@
  * operate by id.
  */
 import type { Annotation, AnnotationAnchor, AnnotationRect, AnnotationTurn, Gloss, GlossKind } from './types'
+import { resolveBrowseAnchor as resolveCanonicalAnchor } from '../lib/browse/anchor'
 
 export type { AnnotationAnchor } from './types'
 
@@ -54,6 +55,8 @@ export function annotationAnchorOf(a: Annotation): AnnotationAnchor {
 /** Stable key of the anchor itself, used to compare the same spot; does not include the annotation id */
 export function annotationAnchorKey(anchor: AnnotationAnchor): string {
   switch (anchor.type) {
+    case 'browse':
+      return `browse:${anchor.scope ?? ''}:${anchor.start}:${anchor.end}`
     case 'doc':
     case 'web':
       return `${anchor.type}:${anchor.start}:${anchor.end}`
@@ -98,6 +101,13 @@ export function textAnchorsOverlap(
   b: AnnotationAnchor,
 ): boolean {
   if (a.type !== b.type) return false
+  if (a.type === 'browse' && b.type === 'browse') {
+    if (a.scope !== b.scope) {
+      // Different scopes only overlap when one side did not record a scope (legacy / generic)
+      if (a.scope && b.scope) return false
+    }
+    return a.start < b.end && b.start < a.end
+  }
   if (a.type === 'doc' && b.type === 'doc') {
     return a.start < b.end && b.start < a.end
   }
@@ -345,14 +355,13 @@ export function createAnnotation(input: AnnotationInput): Annotation {
   }
 }
 
-/** Text anchor: doc and web share one range scheme, only the coordinate system differs */
-export function isTextAnchor(anchor: AnnotationAnchor): anchor is Extract<AnnotationAnchor, { type: 'doc' | 'web' }> {
-  return anchor.type === 'doc' || anchor.type === 'web'
+/** Text anchor: browse/doc/web share one range scheme, only the coordinate system differs */
+export function isTextAnchor(
+  anchor: AnnotationAnchor,
+): anchor is Extract<AnnotationAnchor, { type: 'browse' | 'doc' | 'web' }> {
+  return anchor.type === 'browse' || anchor.type === 'doc' || anchor.type === 'web'
 }
 
-function normalizeAnchorText(text: string): string {
-  return text.replace(/\s+/g, ' ').trim()
-}
 
 /**
  * Match a doc anchor back to the current source.
@@ -366,33 +375,13 @@ export function resolveDocAnchor(
   source: string,
   anchor: Extract<AnnotationAnchor, { type: 'doc' }>,
 ): { start: number; end: number } | null {
-  const start = Math.max(0, Math.min(source.length, Math.floor(anchor.start)))
-  const end = Math.max(start, Math.min(source.length, Math.floor(anchor.end)))
-  if (end > start) {
-    const exact = normalizeAnchorText(source.slice(start, end))
-    const quote = normalizeAnchorText(anchor.quote)
-    if (!quote || exact === quote) return { start, end }
-  }
+  return resolveCanonicalAnchor(source, anchor)
+}
 
-  const quote = anchor.quote.trim()
-  if (!quote) return null
-  const prefix = normalizeAnchorText(anchor.prefix ?? '')
-  const suffix = normalizeAnchorText(anchor.suffix ?? '')
-  let best: { start: number; end: number; score: number } | null = null
-  for (let at = source.indexOf(quote); at >= 0; at = source.indexOf(quote, at + 1)) {
-    const candidateStart = at
-    const candidateEnd = at + quote.length
-    const before = normalizeAnchorText(source.slice(Math.max(0, candidateStart - 32), candidateStart))
-    const after = normalizeAnchorText(source.slice(candidateEnd, Math.min(source.length, candidateEnd + 32)))
-    let score = 0
-    if (prefix && before.endsWith(prefix)) score += 4
-    if (suffix && after.startsWith(suffix)) score += 4
-    // With no context, pick the "nearest to the original position" one; still more reliable than the first match in the whole text
-    score -= Math.min(2, Math.abs(candidateStart - start) / 500)
-    if (!best || score > best.score) best = { start: candidateStart, end: candidateEnd, score }
-  }
-  if (!best) return end > start ? { start, end } : null
-  // Context present but nothing matches: not the same passage; better not to mark than to mark wrong
-  if ((prefix || suffix) && best.score < 0) return null
-  return { start: best.start, end: best.end }
+/** Match a browse-layer anchor against the canonical text stream (same rule as doc anchors) */
+export function resolveBrowseAnchor(
+  text: string,
+  anchor: Extract<AnnotationAnchor, { type: 'browse' }>,
+): { start: number; end: number } | null {
+  return resolveCanonicalAnchor(text, anchor)
 }

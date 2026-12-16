@@ -123,7 +123,18 @@ describe('docSelection：渲染态选区 → SurfaceSelection', () => {
     expect(menu).not.toBeNull()
     expect(menu!.term).toBe('连续')
     expect(menu!.loc).toEqual({ start: src.lastIndexOf('连续'), end: src.lastIndexOf('连续') + 2 })
-    expect(menu!.anchor).toMatchObject({ type: 'doc', start: src.lastIndexOf('连续'), quote: '连续' })
+    // New anchors are canonical browse anchors; the Markdown source range lives in the locator
+    const rendered = '连续 是 连续 的函数'
+    const browseStart = rendered.lastIndexOf('连续')
+    expect(menu!.anchor).toMatchObject({
+      type: 'browse',
+      scope: 'doc',
+      start: browseStart,
+      end: browseStart + 2,
+      quote: '连续',
+      locator: { type: 'doc', start: src.lastIndexOf('连续'), end: src.lastIndexOf('连续') + 2 },
+    })
+    expect(menu!.browse?.elementIds).toEqual(['doc:u0:e0'])
     expect(menu!.text).toBe('连续')
   })
 
@@ -136,7 +147,13 @@ describe('docSelection：渲染态选区 → SurfaceSelection', () => {
     const menu = docSelection(root, range, '没绑过的一小段', { caretX: 10, caretY: 20 })
     expect(menu).not.toBeNull()
     expect(menu!.loc).toEqual({ start: 0, end: 3 })
-    expect(menu!.anchor.type).toBe('doc')
+    expect(menu!.anchor).toMatchObject({
+      type: 'browse',
+      start: 0,
+      end: 3,
+      quote: '没绑过',
+      locator: { type: 'doc', start: 0, end: 3 },
+    })
   })
 })
 

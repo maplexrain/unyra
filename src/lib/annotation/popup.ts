@@ -324,6 +324,15 @@ function fallbackHtml(): string {
 /* ---------- Popup body ---------- */
 
 function ensurePopup(doc: Document): { el: HTMLDivElement; tip: HTMLDivElement } {
+  if (popup && popup.ownerDocument !== doc) {
+    // A popup living in another document (host vs iframe surfaces) cannot be reused: detach its
+    // document listener and build one owned by this document.
+    popup.ownerDocument.removeEventListener('mousedown', onDocumentDown, true)
+    popup.remove()
+    arrow?.remove()
+    popup = null
+    arrow = null
+  }
   if (!popup || !popup.isConnected) {
     popup = doc.createElement('div')
     popup.className = ANNOT_TIP_CLASS.root
@@ -387,6 +396,7 @@ function showPopup(target: HTMLElement, root?: HTMLElement, openLevel: 1 | 2 = 1
   if (
     currentId === id &&
     popup?.isConnected &&
+    popup.ownerDocument === doc &&
     popup.style.display === 'block' &&
     !popup.classList.contains('moji-out')
   ) {
@@ -801,7 +811,8 @@ export function hideAnnotationPopup(): void {
 }
 
 function insidePopup(node: EventTarget | null): boolean {
-  return !!popup && node instanceof Node && popup.contains(node)
+  const n = node as Node | null
+  return !!popup && !!n && n.nodeType >= 1 && popup.contains(n)
 }
 
 /** Replace the popup's action callbacks; a fresh copy after each render, so the popup always holds the latest closure */

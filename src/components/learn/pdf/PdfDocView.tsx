@@ -64,6 +64,7 @@ import { disposeOcrProgress, initOcrProgress } from '../../../lib/ocr/ocrProgres
 import { usePdfFind } from './usePdfFind'
 import { usePdfDocument } from './usePdfDocument'
 import { PdfSelectionMenu, type PdfSelection } from './PdfSelectionMenu'
+import { planSelectionAction } from '../selection/selectionActions'
 import {
   annotationsToNode,
   newPdfAnnotationId,
@@ -310,16 +311,22 @@ export const PdfDocView = memo(function PdfDocView({
     [onToast],
   )
 
-  /**
-   * The selection menu has only "mark": with no mark, drop an empty mark (gloss attached
-   * later); with an existing mark, open its gloss panel — a gloss may hang on this mark, and
-   * cancelling directly would lose the gloss too.
-   */
   const toggleSelectionMark = useCallback(
-    (sel: PdfSelection, marked: boolean, mode: 'browse' | 'ai' | 'manual' = 'browse') => {
+    (sel: PdfSelection, key: 'understand' | 'note' | 'mark') => {
       const existing = annotations.find((a) => samePdfRange(a, sel))
-      if (marked && existing) {
-        openGloss(existing.id, existing.text || sel.text, mode, { x: sel.x, y: sel.y })
+      const plan = planSelectionAction({
+        key,
+        term: sel.text,
+        ...(existing ? { existingId: existing.id } : {}),
+      })
+      if (!plan) return
+      if (plan.type === 'open') {
+        openGloss(
+          plan.id,
+          existing?.text || sel.text,
+          key === 'understand' ? 'ai' : key === 'note' ? 'manual' : 'browse',
+          { x: sel.x, y: sel.y },
+        )
         return
       }
       // No bound node: the mark has nowhere to store. First ask "create a node for this file?"; cancel does not write
@@ -337,17 +344,21 @@ export const PdfDocView = memo(function PdfDocView({
         createdAt: Date.now(),
       }
       setAnnotations((prev) => [...prev, created])
-      onToast?.(mode === 'ai' ? t('已标记，正在让 AI 写释义') : t('已标记，稍后可在释义面板里写释义'))
+      if (plan.toast) {
+        onToast?.(t(plan.toast))
+        return
+      }
+      onToast?.(plan.ai ? t('已标记，正在让 AI 写释义') : t('已标记，稍后可在释义面板里写释义'))
       // This newly created entry is not in annotations yet (only next setState round); the page number is given directly, the panel does not rely on a lookup
-      openGloss(created.id, sel.text, mode === 'ai' ? 'ai' : 'manual', { x: sel.x, y: sel.y }, sel.pageNum)
+      openGloss(created.id, sel.text, plan.ai ? 'ai' : 'manual', { x: sel.x, y: sel.y }, sel.pageNum)
     },
     [annotations, fileNodeId, onToast, openGloss, setAnnotations],
   )
 
   /** Selection menu: understand = mark + AI, annotate = mark + management panel, mark = empty mark */
   const runSelectionAction = useCallback(
-    (sel: PdfSelection, marked: boolean, key: 'understand' | 'note' | 'mark') => {
-      toggleSelectionMark(sel, marked, key === 'understand' ? 'ai' : key === 'note' ? 'manual' : 'browse')
+    (sel: PdfSelection, _marked: boolean, key: 'understand' | 'note' | 'mark') => {
+      toggleSelectionMark(sel, key)
     },
     [toggleSelectionMark],
   )

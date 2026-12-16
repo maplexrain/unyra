@@ -135,13 +135,12 @@ describe('画标注：直接包进网页 DOM', () => {
     expect(got[0].dataset.unyraBody).toBe('这条要复习')
   })
 
-  it('「了解」要显眼：淡底 + 加粗虚线（用户反馈只有一条细下划线看不见）', () => {
+  it('「了解」用统一的浅底标记样式（不再单独画下划线）', () => {
     paint([{ term: '这里有一句要记的话。', body: '一句话释义', kind: 'understand' }])
     const box = marks('understand')[0]
-    expect(box.style.borderBottom).toContain('dashed')
-    expect(box.style.borderBottom).toContain('2px')
-    // Has a light background, but lighter than a mark's solid fill (0.18 vs 0.30)
-    expect(box.style.background).toContain('0.18')
+    expect(box.style.background).toContain('rgba')
+    expect(box.style.background).toContain('0.12')
+    expect(box.style.borderBottom).toBe('')
   })
 
   it('重复调用幂等：不会叠层，也不会留下空 span', () => {
@@ -337,7 +336,7 @@ describe('悬停出卡片（不用点）', () => {
 })
 
 describe('划词菜单（选中就浮在选区上方）', () => {
-  const labels = { mark: '标记' }
+  const labels = { understand: '了解', note: '注解', mark: '标记' }
 
   function runWatcher(picked: string[] = []) {
     const w = window as unknown as Record<string, unknown>
@@ -349,7 +348,7 @@ describe('划词菜单（选中就浮在选区上方）', () => {
 
   const menu = (): HTMLElement | null => document.getElementById('unyra-sel-menu')
 
-  it('划完一段短词条：只有「标记」一项，带 SVG 图标', async () => {
+  it('划完一段短词条：共享「了解 / 注解 / 标记」三项，带 SVG 图标', async () => {
     runWatcher()
     select('先读第一句', 0)
     document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, button: 0 }))
@@ -359,7 +358,7 @@ describe('划词菜单（选中就浮在选区上方）', () => {
     const buttons = Array.from(
       el!.querySelectorAll('[data-unyra-sel-actions] button'),
     )
-    expect(buttons.map((b) => b.textContent)).toEqual(['标记'])
+    expect(buttons.map((b) => b.textContent)).toEqual(['了解', '注解', '标记'])
     expect(buttons.every((b) => b.querySelector('svg'))).toBe(true)
     // The card itself is vertical (preview on top, actions below); the action row is horizontal
     expect(el!.style.flexDirection).toBe('column')
@@ -368,17 +367,17 @@ describe('划词菜单（选中就浮在选区上方）', () => {
     expect(parseFloat(el!.style.top)).toBeLessThan(20)
   })
 
-  it('数字键 1 直接触发标记（菜单开着时才拦）', async () => {
+  it('数字键 3 直接触发标记（菜单开着时才拦）', async () => {
     const picked = runWatcher()
     select('先读第一句', 0)
     document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, button: 0 }))
     await new Promise((r) => setTimeout(r, 10))
-    window.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, key: '1' }))
+    window.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, key: '3' }))
     expect(picked).toEqual(['selection:mark'])
     expect(menu()).toBeNull()
   })
 
-  it('整段长文本（带句读）：菜单同样只有标记，不再有「了解」', async () => {
+  it('整段长文本（带句读）：同样共享三项菜单', async () => {
     runWatcher()
     const whole = document.createRange()
     const node = document.getElementById('p')!.firstChild!
@@ -390,9 +389,7 @@ describe('划词菜单（选中就浮在选区上方）', () => {
     document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, button: 0 }))
     await new Promise((r) => setTimeout(r, 10))
     const texts = Array.from(menu()!.querySelectorAll('[data-unyra-sel-actions] button')).map((b) => b.textContent)
-    expect(texts).toEqual(['标记'])
-    expect(texts).not.toContain('了解')
-    expect(texts).not.toContain('注解')
+    expect(texts).toEqual(['了解', '注解', '标记'])
   })
 
   it('点「标记」：选区缓存给主进程读，动作名走 __unyraMenuPick', async () => {
@@ -414,14 +411,15 @@ describe('划词菜单（选中就浮在选区上方）', () => {
     expect(menu()).toBeNull()
   })
 
-  it('菜单里不再有「注解」入口（释义改在标记的悬停卡上写）', async () => {
-    runWatcher()
+  it('点「注解」：直接回执 selection:note，不在菜单内就地输入', async () => {
+    const picked = runWatcher()
     select('这里有一句要记的话。', 0)
     document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, button: 0 }))
     await new Promise((r) => setTimeout(r, 10))
-    const texts = Array.from(menu()!.querySelectorAll('button')).map((b) => b.textContent ?? '')
-    expect(texts.some((s) => s === '注解')).toBe(false)
-    expect(menu()!.querySelector('textarea')).toBeNull()
+    const noteBtn = Array.from(menu()!.querySelectorAll('button')).find((b) => b.textContent === '注解')!
+    noteBtn.click()
+    expect(picked).toEqual(['selection:note'])
+    expect(document.querySelector('textarea')).toBeNull()
   })
 
   it('Esc 收起菜单', async () => {

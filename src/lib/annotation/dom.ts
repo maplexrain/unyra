@@ -6,13 +6,17 @@ import {
   annotationDomKey,
   followUpCountOfGloss,
   glossesOf,
+  resolveBrowseAnchor,
   resolveDocAnchor,
   shownGlossOf,
   type AnnotationAnchor,
 } from '../../learn/annotationModel'
 import { mapSourceToRange } from '../sourceMap'
 import { applyAnnotationStyle } from '../annotationStyle'
-import { BLOCK_TAGS, HOLE_SELECTOR, SPACER_SELECTOR } from './selectors'
+import { selectionTerm } from '../browse/text'
+import { HOLE_SELECTOR } from './selectors'
+
+export { selectionTerm }
 
 /**
  * There is only one kind of highlight in the body: **marker**.
@@ -45,48 +49,6 @@ function decorateSpan(span: HTMLElement, a: Annotation): void {
   span.dataset.annoThread = String(followUpCountOfGloss(primary))
   if (a.global) span.dataset.annoGlobal = '1'
   else delete span.dataset.annoGlobal
-}
-
-/**
- * Turn a selection into an "annotation term": keep only parts that are really text after
- * rendering, fill the rest with a space.
- *
- * selection.toString() cannot be used directly: on cross-element selection it pulls in
- * formula layout characters and newlines between blocks, none of which exist in the body's
- * text stream; once the term is stored this way it can never match again — "the term is no
- * longer in the body, cannot annotate" comes from exactly this. Here we walk the selection
- * through the DOM instead, sharing the same "what counts as text" convention as render-time
- * matching, so the extracted term is guaranteed to match.
- */
-export function selectionTerm(range: Range): string {
-  // The whole selection falls inside a formula/figure: not a single body text character
-  const host =
-    range.commonAncestorContainer.nodeType === 1
-      ? (range.commonAncestorContainer as Element)
-      : range.commonAncestorContainer.parentElement
-  if (host?.closest(SPACER_SELECTOR)) return ''
-  const out: string[] = []
-  collectText(range.cloneContents(), out)
-  return out.join('').replace(/\s+/g, ' ').trim()
-}
-
-function collectText(node: Node, out: string[]): void {
-  for (const child of Array.from(node.childNodes)) {
-    if (child.nodeType === 3) {
-      out.push((child as Text).data)
-      continue
-    }
-    if (child.nodeType !== 1) continue
-    const el = child as Element
-    if (el.matches(SPACER_SELECTOR)) {
-      out.push(' ')
-      continue
-    }
-    const block = BLOCK_TAGS.has(el.tagName)
-    if (block) out.push(' ')
-    collectText(el, out)
-    if (block) out.push(' ')
-  }
 }
 
 /* ---------- Find the term in the body's text stream ---------- */
@@ -374,6 +336,29 @@ export function applyAnnotation(root: HTMLElement, a: Annotation, source?: strin
 
   const anchor: AnnotationAnchor = annotationAnchorOf(a)
 
+  if (anchor.type === 'browse') {
+    const stream = buildStream(root)
+    const located = resolveBrowseAnchor(stream.text, anchor)
+    if (located) {
+      const pieces = clip(stream, located.start, located.end)
+      if (pieces.length) {
+        for (let i = pieces.length - 1; i >= 0; i--) wrapPiece(root.ownerDocument, pieces[i], a)
+        return true
+      }
+    }
+    if (anchor.locator?.type === 'doc' && source) {
+      const range = mapSourceToRange(root, source, anchor.locator.start, anchor.locator.end)
+      if (range) {
+        const pieces = piecesOfRange(root, range)
+        if (pieces.length) {
+          for (let i = pieces.length - 1; i >= 0; i--) wrapPiece(root.ownerDocument, pieces[i], a)
+          return true
+        }
+      }
+    }
+    return applyTermAnchor(root, a, a.term, a.occurrence)
+  }
+
   if (anchor.type === 'doc' && source) {
     const located = resolveDocAnchor(source, anchor)
     if (located) {
@@ -483,6 +468,17 @@ export function unwrapSpan(span: HTMLElement): void {
   while (span.firstChild) parent.insertBefore(span.firstChild, span)
   parent.removeChild(span)
   parent.normalize()
+}
+
+/**
+ * Strip every rendered annotation span under `root` without touching the HTML structure.
+ * Live browse surfaces (PPTX / DOCX preview / EPUB chapters / iframes) re-apply annotations on
+ * the same DOM, so they need a clean base instead of stacking a second layer of spans.
+ */
+export function clearAnnotationSpans(root: HTMLElement): void {
+  const spans = Array.from(root.querySelectorAll<HTMLElement>('.moji-anno'))
+  spans.sort((a, b) => depthOf(b) - depthOf(a))
+  for (const span of spans) unwrapSpan(span)
 }
 
 /**

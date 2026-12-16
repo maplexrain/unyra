@@ -32,6 +32,7 @@ export {
   occurrenceAt,
   selectionTerm,
   unwrapAnnotation,
+  clearAnnotationSpans,
   annotationTargetsAtRange,
   type AnnotSpanTarget,
 } from './annotation/dom'

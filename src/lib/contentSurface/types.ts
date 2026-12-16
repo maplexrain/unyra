@@ -16,6 +16,7 @@
  * annotation actions, and locating logic do not each keep their own variant.
  */
 import type { AnnotationAnchor, AnnotationRect } from '../../learn/types'
+import type { BrowseSelection } from '../browse/types'
 import type { SurfaceSpan } from './bind'
 
 export interface SurfaceTarget {
@@ -40,8 +41,10 @@ export interface SurfaceSelection {
   concept: boolean
   /** Span within the surface text; null when mapping fails */
   loc: SurfaceSpan | null
-  /** Persisted anchor: doc source span (with quote/prefix/suffix) or PDF page number + rect */
+  /** Persisted anchor: canonical browse range with optional format locator, or legacy doc/PDF anchor */
   anchor: AnnotationAnchor
+  /** Canonical browse-layer selection (uniform elements / offsets / anchor) */
+  browse?: BrowseSelection
   targets: SurfaceTarget[]
   hasMark: boolean
   /** Selection geometry (viewport coordinates), used to position the menu */

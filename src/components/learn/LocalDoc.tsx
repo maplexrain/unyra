@@ -35,6 +35,8 @@ import ZenResizeHandles from './workspace/ZenResizeHandles'
 import { useDocOutline, useDocZoom } from './note/useDocView'
 import { DocZoomHud } from './DocZoomHud'
 import PdfDocView from './pdf/PdfDocView'
+import { PlainDocPreview } from './browse/PlainDocPreview'
+import { IframeBrowseSurface } from './browse/IframeBrowseSurface'
 import { t } from '../../i18n'
 
 /**
@@ -144,6 +146,7 @@ export default function LocalDoc({
   const media = isMediaFile(path)
   /** Data URL read for the media file (mime from extension, see readLocalMedia in electron/storage/local) */
   const [mediaSrc, setMediaSrc] = useState<{ mime: string; dataUrl: string } | null>(null)
+  const [htmlFrame, setHtmlFrame] = useState<HTMLIFrameElement | null>(null)
   /** The copy read from disk on open (initial value of base, see the base note below) */
   const [content, setContent] = useState('')
   const [loading, setLoading] = useState(true)
@@ -435,8 +438,8 @@ export default function LocalDoc({
   const surfaceStore = useMemo<SurfaceAnnotationStore>(
     () => ({
       annotations,
-      save: ({ term, body, style, occurrence, anchor, existingId }) => {
-        saveAnnotation(term, body, style, occurrence, anchor, existingId)
+      save: ({ term, body, style, occurrence, anchor, existingId, id }) => {
+        saveAnnotation(term, body, style, occurrence, anchor, existingId, id)
       },
       remove: deleteAnnotation,
       update: (annotation) => {
@@ -493,6 +496,11 @@ export default function LocalDoc({
         if (anchor.type === 'doc') {
           // Source view has no wrapping span: forward the span; the upper layer switches to source and scrolls to that passage
           revealSourceRef.current?.({ start: anchor.start, end: anchor.end })
+          return
+        }
+        if (anchor.type === 'browse' && anchor.locator?.type === 'doc') {
+          // Browse anchor keeps the precise Markdown source span as its format locator
+          revealSourceRef.current?.({ start: anchor.locator.start, end: anchor.locator.end })
           return
         }
         if (revealAnnotation(bodyRef.current, a.term, a.occurrence ?? 0)) return
@@ -679,10 +687,19 @@ export default function LocalDoc({
           />
         </div>
         <div
-          className={view !== 'source' ? 'print-flat relative min-h-0 flex-1 overflow-auto bg-card' : 'hidden'}
+          ref={bodyRef}
+          className={
+            view !== 'source' ? 'print-flat relative min-h-0 flex-1 overflow-auto bg-card' : 'hidden'
+          }
           {...(view === 'source' ? { hidden: true } : {})}
         >
-          <pre className="doc-plain-preview">{text}</pre>
+          <PlainDocPreview
+            text={text}
+            annotations={annotations}
+            annotationActions={selection.annotationActions}
+          />
+          {selection.overlay}
+          {selection.chatPanel}
         </div>
       </>
     )
@@ -744,11 +761,32 @@ export default function LocalDoc({
           {...(view === 'source' ? { hidden: true } : {})}
         >
           <iframe
+            ref={setHtmlFrame}
             title={name}
-            sandbox=""
+            /*
+             * allow-same-origin (without allow-scripts) keeps document scripts blocked while letting the
+             * host bind the rendered DOM into the browse layer and attach marks/selection to it.
+             */
+            sandbox="allow-same-origin"
             srcDoc={view !== 'source' ? safeHtml : undefined}
             className="h-full w-full border-0 bg-white"
           />
+          {htmlFrame && view !== 'source' && (
+            <IframeBrowseSurface
+              iframe={htmlFrame}
+              scope="html"
+              kind="html"
+              annotations={annotations}
+              store={surfaceStore}
+              aiContext={(term, occurrence = 0) => ({
+                kind: 'doc',
+                title: name,
+                detail: path,
+                surroundings: excerptAround(htmlFrame.contentDocument?.body?.textContent ?? '', term, occurrence),
+              })}
+              onToast={onToast}
+            />
+          )}
         </div>
       ) : (
         <div

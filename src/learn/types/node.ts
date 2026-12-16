@@ -1,6 +1,7 @@
 import type { NoteFormat } from '../noteFormat'
+import type { BrowseAnchor } from '../../lib/browse/types'
 
-export type { NoteFormat }
+export type { NoteFormat, BrowseAnchor }
 
 /**
  * Core node types of the learning domain (moved wholesale from learn/types.ts; externally
@@ -280,6 +281,12 @@ export interface AnnotationTurn {
  * use `term` as identity.
  */
 export type AnnotationAnchor =
+  /**
+   * Canonical browse-layer anchor: offsets in the rendered canonical text stream plus quote
+   * and context. `locator` is optional format precision (Markdown source range / PDF rects /
+   * web text flow) and is only used to reinforce resolution when available.
+   */
+  | BrowseAnchor
   | {
       type: 'doc'
       /** Left-closed, right-open. doc is the Markdown source offset */

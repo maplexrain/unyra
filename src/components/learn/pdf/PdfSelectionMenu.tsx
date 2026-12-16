@@ -18,6 +18,8 @@ import { useDismissOn } from '../../../lib/useDismiss'
 import { t } from '../../../i18n'
 import { builtinSelectionItems } from '../../../../shared/selectionMenuDefs'
 import { SelectionIcon, SelectionMenuCard } from '../selection/SelectionMenuCard'
+import { useSelectionMenuHotkeys } from '../selection/useSelectionMenuHotkeys'
+import type { BrowseSelection } from '../../../lib/browse/types'
 import type { PdfMarkRect } from './pdfAnnotations'
 
 export interface PdfSelection {
@@ -34,6 +36,8 @@ export interface PdfSelection {
    * one only records "which characters were selected".
    */
   loc?: { start: number; end: number } | null
+  /** Canonical browse-layer selection over the page's text elements */
+  browse?: BrowseSelection
 }
 
 interface Props {
@@ -50,6 +54,7 @@ interface Props {
 
 export function PdfSelectionMenu({ open, selection, marked, onClose, onAction, onToggleMark }: Props) {
   const ref = useRef<HTMLDivElement | null>(null)
+  useSelectionMenuHotkeys(ref, open && Boolean(selection))
 
   useDismissOn({ onClose, scroll: true, resize: true, escape: true })
 
@@ -68,7 +73,8 @@ export function PdfSelectionMenu({ open, selection, marked, onClose, onAction, o
 
   const items = builtinSelectionItems().map((def) => ({
     key: def.key,
-    label: marked && def.key === 'mark' ? t(def.labelMarked ?? def.label) : t(def.label),
+    label: marked && def.key === 'mark' ? t(def.labelMarked ?? def.label)
+    : t(def.label),
     icon: <SelectionIcon paths={def.paths} />,
     accent: marked && def.key === 'mark',
     onClick: () => {
@@ -89,8 +95,6 @@ export function PdfSelectionMenu({ open, selection, marked, onClose, onAction, o
       <SelectionMenuCard
         text={selection.text}
         onClose={onClose}
-        // PDF pages have no number-key listener attached; do not show hints like "press 1" that do nothing
-        showHotkeys={false}
         className="max-w-[calc(100vw-16px)]"
         items={items}
       />

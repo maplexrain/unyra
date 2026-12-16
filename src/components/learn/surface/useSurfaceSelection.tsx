@@ -54,6 +54,8 @@ import { SelectionMenuPopup, type MenuAction } from '../note/selectionMenu'
 import UnderstandChatPanel from '../understand/UnderstandChatPanel'
 import type { GlossOpenMode } from '../../../lib/annotation'
 import { setGlossOpener } from '../note/glossOpener'
+import { planSelectionAction } from '../selection/selectionActions'
+import { useSelectionMenuHotkeys } from '../selection/useSelectionMenuHotkeys'
 
 /** How annotations are persisted: decided by the page-supplied adapter (node store / local storage / PDF rect) */
 export interface SurfaceAnnotationSave {
@@ -63,6 +65,8 @@ export interface SurfaceAnnotationSave {
   occurrence?: number
   anchor: AnnotationAnchor
   existingId?: string
+  /** Optional caller-picked id for newly created annotations (guest surfaces open their panel before the prop round-trip) */
+  id?: string
 }
 
 export interface SurfaceAnnotationStore {
@@ -102,9 +106,40 @@ interface Opts {
   onToast?: (msg: string) => void
   /** Whether the term can still be annotated; defaults to canAnnotate(root, term) */
   validateTerm?: (term: string) => boolean
+  /** Force reattachment of document listeners when the root element changes (e.g. an iframe document became ready) */
+  rebindKey?: unknown
 }
 
-const GLOSS_EMPTY_HINT = '已标记，鼠标移上去可以写释义'
+/** Cumulative offset of a nested frame document viewport relative to the top host viewport */
+function hostOffsetOfDocument(doc: Document): { x: number; y: number } {
+  let x = 0
+  let y = 0
+  let cur: Document | null = doc
+  let guard = 0
+  while (cur && cur !== document && guard++ < 8) {
+    const frame = cur.defaultView?.frameElement as HTMLElement | null
+    if (!frame) break
+    const r = frame.getBoundingClientRect()
+    x += r.left + (frame.clientLeft || 0)
+    y += r.top + (frame.clientTop || 0)
+    cur = frame.ownerDocument
+  }
+  return { x, y }
+}
+
+function toHostSurface(surface: SurfaceSelection, doc: Document): SurfaceSelection {
+  if (doc === document) return surface
+  const off = hostOffsetOfDocument(doc)
+  if (!off.x && !off.y) return surface
+  return {
+    ...surface,
+    anchorTop: surface.anchorTop + off.y,
+    anchorBottom: surface.anchorBottom + off.y,
+    anchorLeft: surface.anchorLeft + off.x,
+    caretX: surface.caretX + off.x,
+    caretY: surface.caretY + off.y,
+  }
+}
 
 export function useSurfaceSelection({
   rootRef,
@@ -115,6 +150,7 @@ export function useSurfaceSelection({
   aiContext,
   onToast,
   validateTerm,
+  rebindKey,
 }: Opts) {
   const menuRef = useRef<HTMLDivElement | null>(null)
   const [menu, setMenu] = useState<SurfaceSelection | null>(null)
@@ -166,7 +202,9 @@ export function useSurfaceSelection({
 
   const dismiss = () => {
     setMenuOpen(false)
-    window.getSelection()?.removeAllRanges()
+    const root = rootRef.current
+    const doc = root?.ownerDocument ?? document
+    doc.defaultView?.getSelection()?.removeAllRanges()
   }
 
   const openMenu = (selection: SurfaceSelection) => {
@@ -174,16 +212,22 @@ export function useSurfaceSelection({
     setMenuOpen(true)
   }
 
-  // Select text → popup menu. Bound to document: dragging from the body and releasing outside it are both caught.
+  // Select text → popup menu. Bound to the root's own document: host content uses the app
+  // document; iframe surfaces (HTML preview / EPUB chapters) use their frame document. Dragging
+  // from the body and releasing outside it are both caught.
   useEffect(() => {
+    const initialDoc = rootRef.current?.ownerDocument ?? document
     const onUp = (e: MouseEvent) => {
       if (menuRef.current?.contains(e.target as Node)) return
       // Right-click has its own menu (copy / paste / locate source); the two would stack if both popped at once
       if (e.button !== 0) return
-      window.setTimeout(() => {
+      const rootNow = rootRef.current
+      const docNow = rootNow?.ownerDocument ?? initialDoc
+      const winNow = docNow.defaultView ?? window
+      winNow.setTimeout(() => {
         const root = rootRef.current
         if (!root) return
-        const sel = window.getSelection()
+        const sel = (root.ownerDocument.defaultView ?? window).getSelection()
         if (!sel || sel.isCollapsed || sel.rangeCount === 0) {
           setMenuOpen(false)
           return
@@ -194,23 +238,25 @@ export function useSurfaceSelection({
           return
         }
         const reader = readRef.current
-        const surface = reader
+        let surface = reader
           ? reader(root, range, { caretX: e.clientX, caretY: e.clientY })
           : docSelection(root, range, content, { caretX: e.clientX, caretY: e.clientY })
         if (!surface) {
           setMenuOpen(false)
           return
         }
+        surface = toHostSurface(surface, root.ownerDocument)
         openMenu(surface)
       }, 0)
     }
-    document.addEventListener('mouseup', onUp)
-    return () => document.removeEventListener('mouseup', onUp)
+    initialDoc.addEventListener('mouseup', onUp)
+    return () => initialDoc.removeEventListener('mouseup', onUp)
     // content and html share the same source (html is rendered from it)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [html, content])
+  }, [html, content, rebindKey])
 
-  // Dismiss on outside click / scroll / Esc (the gloss panel and follow-up window manage their own closing)
+  // Dismiss on outside click / scroll / Esc (the gloss panel and follow-up window manage their own closing).
+  // Listen on both the app document and the root's own document so iframe surfaces close their menu too.
   useEffect(() => {
     const onDown = (e: MouseEvent) => {
       if (menuRef.current?.contains(e.target as Node)) return
@@ -225,15 +271,28 @@ export function useSurfaceSelection({
       if (e.key !== 'Escape') return
       setMenuOpen(false)
     }
-    document.addEventListener('mousedown', onDown)
-    window.addEventListener('scroll', onScroll, true)
-    window.addEventListener('keydown', onKey)
-    return () => {
-      document.removeEventListener('mousedown', onDown)
-      window.removeEventListener('scroll', onScroll, true)
-      window.removeEventListener('keydown', onKey)
+    const docs = new Set<Document>([document])
+    const rootDoc = rootRef.current?.ownerDocument
+    if (rootDoc) docs.add(rootDoc)
+    const wins = new Set<Window>([window])
+    for (const d of docs) {
+      d.addEventListener('mousedown', onDown)
+      d.addEventListener('keydown', onKey)
+      if (d.defaultView) wins.add(d.defaultView)
     }
-  }, [setMenuOpen])
+    for (const w of wins) {
+      w.addEventListener('scroll', onScroll, true)
+      w.addEventListener('keydown', onKey)
+    }
+    return () => {
+      for (const d of docs) {
+        d.removeEventListener('mousedown', onDown)
+        d.removeEventListener('keydown', onKey)
+      }
+      for (const w of wins) w.removeEventListener('scroll', onScroll, true)
+      for (const w of wins) w.removeEventListener('keydown', onKey)
+    }
+  }, [setMenuOpen, rebindKey])
 
   // Menu appears next to the selection: horizontally from its left edge, vertically 8px below the bottom edge first, flipping up and clamping to the viewport if it does not fit
   useLayoutEffect(() => {
@@ -252,24 +311,7 @@ export function useSurfaceSelection({
   }, [menu, menuMounted])
 
   // Number keys trigger menu items: press the number matching the on-screen item
-  useEffect(() => {
-    if (!menu) return
-    const onKey = (e: KeyboardEvent) => {
-      if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return
-      const el = e.target as HTMLElement | null
-      if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable)) return
-      const n = Number(e.key)
-      if (!Number.isInteger(n) || n < 1) return
-      const btn = menuRef.current?.querySelector<HTMLButtonElement>(
-        '[data-hotkey="' + n + '"], [data-hotkey-alt="' + n + '"]',
-      )
-      if (!btn || btn.disabled) return
-      e.preventDefault()
-      btn.click()
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [menu])
+  useSelectionMenuHotkeys(menuRef, Boolean(menu), rootRef.current?.ownerDocument ?? null)
 
   const saveAnnotation = (
     term: string,
@@ -402,29 +444,25 @@ export function useSurfaceSelection({
     if (!term) return
     const hitTarget = targets.find((target) => annotationOf(target.id))
     const hit = hitTarget ? annotationOf(hitTarget.id) : undefined
-    // The fallback position laid out by a global mark is not a real mark: selecting there should
-    // create a local mark, binding the 'current gloss' to this spot rather than editing the global primary gloss.
-    const onGlobalFallback = hitTarget?.globalFallback === true
-    if (key === 'mark') {
-      if (hit && !onGlobalFallback) {
-        openTip(annotationDomKey(hit))
-        return
-      }
-      if (cannot(term)) return
-      saveAnnotation(term, '', undefined, picked.occurrence ?? 0, picked.anchor)
-      toast(t(GLOSS_EMPTY_HINT))
-      return
-    }
-    const level: 1 | 2 = key === 'note' ? 2 : 1
-    if (hit && !onGlobalFallback) {
-      const id = annotationDomKey(hit)
-      openTip(id, level)
-      if (key === 'understand') void generateGlossById(id).catch(() => {})
+    const plan = planSelectionAction({
+      key,
+      term,
+      ...(hit ? { existingId: annotationDomKey(hit) } : {}),
+      ...(hitTarget?.globalFallback ? { onGlobalFallback: true } : {}),
+    })
+    if (!plan) return
+    if (plan.type === 'open') {
+      openTip(plan.id, plan.level)
+      if (plan.ai) void generateGlossById(plan.id).catch(() => {})
       return
     }
     if (cannot(term)) return
     saveAnnotation(term, '', undefined, picked.occurrence ?? 0, picked.anchor)
-    openCreated(picked.anchor, level, key === 'understand')
+    if (plan.toast) {
+      toast(t(plan.toast))
+      return
+    }
+    openCreated(picked.anchor, plan.level, plan.ai)
   }
 
   /**

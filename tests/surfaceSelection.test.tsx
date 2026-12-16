@@ -4,8 +4,8 @@
  * all file browsing pages.
  *
  * DOM selection is not tested here (selection math in render state lives in contentSurface.test);
- * only the parts the controller owns after page adaptation are tested: the menu leaves only the
- * "mark" item, the mark is a toggle, and hitting an existing mark opens the gloss panel.
+ * only the parts the controller owns after page adaptation are tested: the menu shares the
+ * "understand / note / mark" items, and hitting an existing mark opens the gloss panel.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import React, { act, useEffect, useRef } from 'react'
@@ -90,13 +90,14 @@ afterEach(() => {
 })
 
 describe('useSurfaceSelection', () => {
-  it('菜单只有「标记」一项，占 1 号键', () => {
+  it('菜单共享了解 / 注解 / 标记三项，占 1–3 号键', () => {
     const { container, root } = mount({ store: storeWith() })
     act(() => apiRef.current!.openMenu(selection()))
     const buttons = container.querySelectorAll('[data-hotkey]')
-    expect(buttons).toHaveLength(1)
-    expect(container.querySelector('[data-hotkey="1"]')!.textContent).toContain('标记')
-    expect(container.querySelector('[data-hotkey="2"]')).toBeNull()
+    expect(buttons).toHaveLength(3)
+    expect(container.querySelector('[data-hotkey="1"]')!.textContent).toContain('了解')
+    expect(container.querySelector('[data-hotkey="2"]')!.textContent).toContain('注解')
+    expect(container.querySelector('[data-hotkey="3"]')!.textContent).toContain('标记')
     act(() => root.unmount())
     container.remove()
   })
@@ -105,7 +106,7 @@ describe('useSurfaceSelection', () => {
     const store = storeWith()
     const { container, root } = mount({ store })
     act(() => apiRef.current!.openMenu(selection()))
-    clickHotkey(container, 1)
+    clickHotkey(container, 3)
     expect(store.save).toHaveBeenCalledWith(
       expect.objectContaining({ term: '连续', body: '', anchor: expect.any(Object) }),
     )
@@ -133,7 +134,7 @@ describe('useSurfaceSelection', () => {
         }),
       ),
     )
-    clickHotkey(container, 1)
+    clickHotkey(container, 3)
     expect(store.remove).not.toHaveBeenCalled()
     expect(store.save).not.toHaveBeenCalled()
     const tip = document.querySelector('.moji-anno-pop')

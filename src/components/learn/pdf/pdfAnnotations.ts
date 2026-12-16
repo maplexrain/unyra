@@ -216,7 +216,12 @@ export function annotationsFromNode(items: Annotation[] | undefined): PdfAnnotat
   const out: PdfAnnotation[] = []
   for (const [idx, a] of items.entries()) {
     if (!a || typeof a.term !== 'string') continue
-    const pdfAnchor = a.anchor?.type === 'pdf' ? a.anchor : undefined
+    const pdfAnchor =
+      a.anchor?.type === 'pdf'
+        ? a.anchor
+        : a.anchor?.type === 'browse' && a.anchor.locator?.type === 'pdf'
+          ? a.anchor.locator
+          : undefined
     const pageNum = pdfAnchor?.pageNum ?? a.pageNum
     const sourceRects = pdfAnchor?.rects ?? a.rects
     if (typeof pageNum !== 'number' || !Number.isFinite(pageNum) || pageNum < 1) continue

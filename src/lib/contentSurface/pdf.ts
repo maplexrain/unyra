@@ -12,6 +12,8 @@
  * it is at' — the two each do their own job.
  */
 import type { AnnotationRect } from '../../learn/types'
+import { browseSelectionAt } from '../browse/selection'
+import type { BrowseSelection } from '../browse/types'
 import { bindTextRanges, selectionSpan, type SurfaceSpan } from './bind'
 
 export interface PdfTextItemLike {
@@ -51,6 +53,8 @@ export interface PdfPageSelection {
   y: number
   /** Character range of the selection in this page's text flow; null for scans / binding failure */
   loc: SurfaceSpan | null
+  /** Canonical browse-layer selection over the page's text elements */
+  browse?: BrowseSelection
 }
 
 /**
@@ -96,12 +100,14 @@ export function pdfSelectionAt(root: HTMLElement, range: Range): PdfPageSelectio
     }
   })
   const first = rawRects[0]!
+  const browse = browseSelectionAt(pageEl, range, {}, { scope: 'pdf-page', kind: 'pdf-page' })
   return {
     text: selText.slice(0, 4000),
     pageNum,
     rects,
     x: Math.max(8, first.left + 4),
     y: Math.min(window.innerHeight - 12, first.bottom + 6),
-    loc: selectionSpan(pageEl, range),
+    loc: selectionSpan(pageEl, range) ?? (browse ? { start: browse.start, end: browse.end } : null),
+    ...(browse ? { browse } : {}),
   }
 }

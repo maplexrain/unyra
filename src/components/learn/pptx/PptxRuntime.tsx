@@ -4,30 +4,50 @@
  * pptx-preview unpacks the OOXML package itself and lays each slide out as absolutely positioned
  * HTML. This layer only hands it the container size and destroys the ECharts instances it
  * registered on file swap / unmount, so background tabs do not keep chart timers alive.
+ * The rendered slides are a uniform browse surface: marks/selection are attached through
+ * `useBrowseSurface` like every other host-DOM renderer.
  */
 import { useEffect, useRef, useState } from 'react'
 import { Loader2 } from 'lucide-react'
 import { init as initPptxPreview } from 'pptx-preview'
+import type { Annotation } from '../../../learn/types'
+import type { UnderstandTabContext } from '../../../learn/ai/understand'
+import { excerptAround } from '../../../lib/contentSurface'
+import { useLocalBrowseStore } from '../browse/useLocalBrowseStore'
+import { useBrowseSurface } from '../browse/useBrowseSurface'
 import { t } from '../../../i18n'
 import './pptx-theme.css'
 
 export default function PptxRuntime({
   bytes,
   title,
+  path,
+  fileNodeId,
+  nodeAnnotations,
+  onUpdateNode,
+  onToast,
 }: {
   bytes: Uint8Array
   title: string
+  path: string
+  fileNodeId?: string
+  nodeAnnotations?: Annotation[]
+  onUpdateNode?: (patch: { annotations?: Annotation[] }) => void
+  onToast?: (message: string) => void
 }) {
   const hostRef = useRef<HTMLDivElement | null>(null)
   const previewerRef = useRef<ReturnType<typeof initPptxPreview> | null>(null)
   const [loading, setLoading] = useState(true)
+  const [ready, setReady] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const { annotations, store } = useLocalBrowseStore({ path, fileNodeId, nodeAnnotations, onUpdateNode })
 
   useEffect(() => {
     const host = hostRef.current
     if (!host) return
     let disposed = false
     setLoading(true)
+    setReady(false)
     setError(null)
 
     /*
@@ -48,7 +68,9 @@ export default function PptxRuntime({
     void previewer
       .preview(buffer)
       .then(() => {
-        if (!disposed) setLoading(false)
+        if (disposed) return
+        setLoading(false)
+        setReady(true)
       })
       .catch((err: unknown) => {
         if (disposed) return
@@ -64,6 +86,26 @@ export default function PptxRuntime({
     }
   }, [bytes])
 
+  const aiContext = (term: string, occurrence = 0): UnderstandTabContext => ({
+    kind: 'doc',
+    title,
+    detail: path,
+    surroundings: excerptAround(hostRef.current?.innerText ?? '', term, occurrence),
+  })
+
+  const selection = useBrowseSurface({
+    rootRef: hostRef,
+    scope: 'pptx',
+    kind: 'pptx',
+    annotations,
+    store,
+    aiContext,
+    content: ready ? (hostRef.current?.innerText ?? '') : '',
+    onToast,
+    active: ready && !error,
+    rebindKey: ready && !error ? bytes : null,
+  })
+
   return (
     <div className="unyra-pptx relative flex min-h-0 flex-1 flex-col" aria-label={title}>
       <div ref={hostRef} className="unyra-pptx__stage min-h-0 flex-1 overflow-auto" />
@@ -78,6 +120,8 @@ export default function PptxRuntime({
           {error}
         </div>
       )}
+      {selection.overlay}
+      {selection.chatPanel}
     </div>
   )
 }

@@ -27,6 +27,7 @@ import {
   annotationAnchorOf,
   annotationDomKey,
   followUpCountOfGloss,
+  newAnnotationId,
   primaryGlossOf,
   textAnchorsOverlap,
   withGloss,
@@ -45,6 +46,11 @@ import { currentAnnotationJump, finishAnnotationJump, subscribeAnnotationJump } 
 import { t } from '../../../i18n'
 import { FOLLOW_UP_COUNT_TEXT } from '../../../../shared/understandFollowUp'
 import type { GlossOpenMode } from '../../../lib/annotation'
+import {
+  GLOSS_EMPTY_HINT,
+  planSelectionAction,
+  type SelectionMenuActionKey,
+} from '../selection/selectionActions'
 
 /** Only web cards can hold annotations (the file card's field shape has no such entry, see nodeAutoCache) */
 export type WebCardNode = Extract<BoundWebNode, { kind: 'web' }>
@@ -111,7 +117,16 @@ function webMarkTheme(): WebMarkTheme {
 
 function webAnchorOf(a: Annotation): WebTextAnchor | undefined {
   const anchor = annotationAnchorOf(a)
-  return anchor.type === 'web' ? anchor : undefined
+  if (anchor.type === 'web') return anchor
+  if (anchor.type === 'browse' && anchor.locator?.type === 'web') {
+    return {
+      type: 'web',
+      start: anchor.locator.start,
+      end: anchor.locator.end,
+      quote: anchor.quote,
+    }
+  }
+  return undefined
 }
 
 /** Convert start/end from the web selection receipt into a web anchor; return undefined when there is no valid range */
@@ -128,7 +143,10 @@ function findAtAnchor(
   occurrence: number,
   anchor?: AnnotationAnchor,
 ): Annotation | undefined {
-  if (anchor && (anchor.type === 'web' || anchor.type === 'term')) {
+  const usable =
+    anchor &&
+    (anchor.type === 'web' || anchor.type === 'term' || (anchor.type === 'browse' && anchor.locator?.type === 'web'))
+  if (usable) {
     const exact = list.find((a) => textAnchorsOverlap(annotationAnchorOf(a), anchor))
     if (exact) return exact
   }
@@ -195,9 +213,11 @@ export function useWebMarks(deps: WebMarksDeps): ReactNode {
   const [chat, setChat] = useState<{ id: string; glossId: string; term: string } | null>(null)
   /** When tapping "mark" with no bound node: first ask whether to create a node for this web page */
   const [pendingMark, setPendingMark] = useState<{
+    id: string
     term: string
     occurrence: number
     anchor: AnnotationAnchor
+    action: SelectionMenuActionKey
   } | null>(null)
   const [creatingNode, setCreatingNode] = useState(false)
 
@@ -269,49 +289,39 @@ export function useWebMarks(deps: WebMarksDeps): ReactNode {
       const term = payload.term.trim() || payload.text.trim()
       if (!term) return
       const occurrence = Math.max(0, payload.occurrence)
-      const anchor: AnnotationAnchor =
-        anchorFromPayload(term, payload.start, payload.end) ?? { type: 'term', term, occurrence }
+      const legacyAnchor = anchorFromPayload(term, payload.start, payload.end)
+      // New marks use the same canonical browse anchor as document pages; the guest's text-flow
+      // offsets are kept in locator so the existing in-page overlay can still paint them.
+      const anchor: AnnotationAnchor = legacyAnchor
+        ? {
+            type: 'browse',
+            scope: 'web',
+            start: legacyAnchor.start,
+            end: legacyAnchor.end,
+            quote: term,
+            locator: { type: 'web', start: legacyAnchor.start, end: legacyAnchor.end },
+          }
+        : { type: 'term', term, occurrence }
+      const action =
+        payload.action === 'understand' || payload.action === 'note' || payload.action === 'mark'
+          ? payload.action
+          : null
+      if (!action) return
       if (!node || node.kind !== 'web') {
         // A marker must land on a node: ask in place first whether to create one; cancelling writes nothing
-        if (payload.action === 'mark') {
-          setPendingMark({ term, occurrence, anchor })
-          return
-        }
-        p?.warn('这张网页还没有节点：先右键「生成节点」，标注才有地方存')
+        setPendingMark({ id: newAnnotationId(), term, occurrence, anchor, action })
         return
       }
       if (!p) return
 
       const list = node.annotations ?? []
-      const existing = findAtAnchor(list, term, occurrence, anchor)
+      const existing =
+        findAtAnchor(list, term, occurrence, anchor) ??
+        (legacyAnchor ? findAtAnchor(list, term, occurrence, legacyAnchor) : undefined)
 
-      if (payload.action === 'mark') {
-        // This spot already has a marker → open its gloss panel (a gloss may hang on it; deleting directly would drop the gloss along with it)
-        if (existing) {
-          setGloss({
-            id: annotationDomKey(existing),
-            term: existing.term || term,
-            mode: 'browse',
-            at: { x: window.innerWidth - 40, y: window.innerHeight / 3 },
-          })
-          return
-        }
-        p.save(node.id, {
-          term,
-          body: '',
-          occurrence,
-          anchor,
-        })
-        p.warn('已标记，稍后可在释义面板里写释义')
-        return
-      }
-      // Old pages may still emit understand: if this spot has a marker, open the panel directly to generate the AI gloss
-      if (payload.action === 'understand') {
-        if (existing) setGloss({ id: annotationDomKey(existing), term: existing.term || term, mode: 'ai' })
-        else p.warn('先标记这段文字，再让 AI 释义')
-        return
-      }
-      if (payload.action === 'note' && payload.body?.trim()) {
+      // Legacy guest script: "note" used to carry an inline textarea body. Still accept it, but the
+      // normal path now goes through the shared action semantics below.
+      if (action === 'note' && payload.body?.trim()) {
         p.save(node.id, {
           term,
           body: payload.body.trim(),
@@ -321,12 +331,40 @@ export function useWebMarks(deps: WebMarksDeps): ReactNode {
         })
         return
       }
-      // All other cases fall to "write gloss": find the marker by position first; if none, ask the user to mark first
-      if (existing) {
-        setGloss({ id: annotationDomKey(existing), term: existing.term || term, mode: 'manual' })
-      } else {
-        p.warn('先标记这段文字，再给它写释义')
+
+      const plan = planSelectionAction({
+        key: action,
+        term,
+        ...(existing ? { existingId: annotationDomKey(existing) } : {}),
+      })
+      if (!plan) return
+      if (plan.type === 'open') {
+        const mode: GlossOpenMode =
+          action === 'understand' ? 'ai' : action === 'note' ? 'manual' : 'browse'
+        setGloss({
+          id: plan.id,
+          term: existing?.term || term,
+          mode,
+          ...(action === 'mark'
+            ? { at: { x: window.innerWidth - 40, y: window.innerHeight / 3 } }
+            : {}),
+        })
+        return
       }
+      const id = newAnnotationId()
+      p.save(node.id, {
+        id,
+        term,
+        body: '',
+        occurrence,
+        anchor,
+      })
+      if (plan.toast) {
+        p.warn(t(plan.toast))
+        return
+      }
+      p.warn(plan.ai ? t('已标记，正在让 AI 写释义') : t('已标记，稍后可在释义面板里写释义'))
+      setGloss({ id, term, mode: plan.ai ? 'ai' : 'manual' })
     })
     return off
   }, [])
@@ -389,12 +427,26 @@ export function useWebMarks(deps: WebMarksDeps): ReactNode {
       return
     }
     p?.save(nodeId, {
+      id: target.id,
       term: target.term,
       body: '',
       occurrence: target.occurrence,
       anchor: target.anchor,
     })
-    p?.warn('已标记')
+    if (target.action === 'mark') {
+      p?.warn(t(GLOSS_EMPTY_HINT))
+      return
+    }
+    p?.warn(
+      target.action === 'understand'
+        ? t('已标记，正在让 AI 写释义')
+        : t('已标记，稍后可在释义面板里写释义'),
+    )
+    setGloss({
+      id: target.id,
+      term: target.term,
+      mode: target.action === 'understand' ? 'ai' : 'manual',
+    })
   }
 
   /**

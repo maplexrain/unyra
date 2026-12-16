@@ -1,6 +1,11 @@
-import { useEffect, useMemo, useRef } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { themeCssBlock } from '../../lib/themeTokens'
-import { isDarkTheme, type ThemeMode } from '../../lib/appearance'
+import { isDarkTheme, useAppearance, type ThemeMode } from '../../lib/appearance'
+import type { Annotation } from '../../learn/types'
+import type { GuestSelectionPayload } from './browse/useGuestSelectionBridge'
+import { guestMarkSpecs } from './surface/guestMarkSpecs'
+import { buildPaintScript } from '../../../shared/webMarks'
+import { buildSelectionWatcherScript } from '../../../shared/webSelectionMenu'
 import { katexIframeCss, renderEmbeddedMarkdown } from '../../lib/superdocHtml'
 // KaTeX stylesheet source: the formulas rendered in moji-markdown rely entirely on these classes for layout.
 // index.css cannot enter the iframe, so this must be injected too — otherwise the formulas break into a stack of misaligned spans.
@@ -53,6 +58,12 @@ interface Props {
   onMethodCall: (name: string, args: unknown[]) => Promise<unknown>
   /** A moji:super link in the document was clicked (intercepted by BRIDGE then handed back); the host opens the matching tab */
   onSuperLink: (href: string) => void
+  /** Annotations to paint as marks inside the guest document */
+  annotations?: Annotation[]
+  /** Guest selection menu action (understand / note / mark) */
+  onSelectionPick?: (payload: GuestSelectionPayload) => void
+  /** Guest mark hover-card action (edit / followup) */
+  onMarkAction?: (id: string, actionId: string) => void
 }
 
 /**
@@ -85,6 +96,10 @@ const BRIDGE = `<script>(function(){
     if (!d || d.__mojiSuper !== true) return
     if (d.type === 'theme' && typeof d.css === 'string') {
       ensureTheme().textContent = d.css
+      return
+    }
+    if (d.type === 'exec' && typeof d.code === 'string') {
+      try { (0, eval)(d.code) } catch (e) {}
       return
     }
     if (d.type !== 'reply') return
@@ -120,14 +135,30 @@ const BRIDGE = `<script>(function(){
     },
     true,
   )
+  // Selection menu callbacks: the watcher script (injected after this bridge) calls these and the
+  // host handles the actual annotation semantics through the same shared action planner.
+  window.__unyraMenuPick = function (action) {
+    var s = window.__unyraPickSel || {}
+    parent.postMessage({ __mojiSuper: true, type: 'selection', action: action, sel: s }, '*')
+  }
+  window.__unyraMarkAction = function (owner, markId, actionId) {
+    parent.postMessage({ __mojiSuper: true, type: 'mark-action', owner: owner, id: markId, action: actionId }, '*')
+  }
   parent.postMessage({ __mojiSuper: true, type: 'ready' }, '*')
 })()</script>`
 
 /** The two things injected into the document head: theme variables (plus base look) + bridge. Called when the host composes srcDoc */
-function composeDoc(html: string): string {
+function composeDoc(html: string, selectionScript: string): string {
   // Built-in markdown elements render to body first (see lib/superdocHtml): source unchanged, only this render copy changes
   const rendered = renderEmbeddedMarkdown(html)
-  const head = '<style data-moji-theme>' + fullThemeCss() + '</style>' + BRIDGE
+  const head =
+    '<style data-moji-theme>' +
+    fullThemeCss() +
+    '</style>' +
+    BRIDGE +
+    '<script>' +
+    selectionScript +
+    '</script>'
   const headOpen = /<head[^>]*>/i.exec(rendered)
   if (headOpen) {
     const at = headOpen.index + headOpen[0].length
@@ -189,16 +220,51 @@ function fullThemeCss(): string {
   return themeCssBlock() + base + KATEX_IFRAME_CSS + scrollbar + markdown
 }
 
-export default function SuperDocView({ html, onMethodCall, onSuperLink }: Props) {
-  const srcDoc = useMemo(() => composeDoc(html), [html])
+export default function SuperDocView({
+  html,
+  onMethodCall,
+  onSuperLink,
+  annotations,
+  onSelectionPick,
+  onMarkAction,
+}: Props) {
+  const { theme: appTheme } = useAppearance()
+  const dark = isDarkTheme(appTheme === 'system' ? ((document.documentElement.dataset.theme ?? 'light') as ThemeMode) : appTheme)
+  const selectionScript = useMemo(
+    () =>
+      buildSelectionWatcherScript(
+        { understand: t('了解'), note: t('注解'), mark: t('标记'), markMarked: t('取消标记') },
+        { dark: isDarkTheme((document.documentElement.dataset.theme ?? 'light') as ThemeMode) },
+      ),
+    [],
+  )
+  const srcDoc = useMemo(() => composeDoc(html, selectionScript), [html, selectionScript])
   const iframeRef = useRef<HTMLIFrameElement | null>(null)
+  const [ready, setReady] = useState(false)
   /** The host-side functions the bridge runs are held on a ref: the listener mounts once, not rebuilt per callback identity */
   const callRef = useRef(onMethodCall)
   const superLinkRef = useRef(onSuperLink)
+  const selectionPickRef = useRef(onSelectionPick)
+  const markActionRef = useRef(onMarkAction)
   useEffect(() => {
     callRef.current = onMethodCall
     superLinkRef.current = onSuperLink
+    selectionPickRef.current = onSelectionPick
+    markActionRef.current = onMarkAction
   })
+  useEffect(() => {
+    setReady(false)
+  }, [srcDoc])
+
+  // Paint marks from the annotation list (initial ready handshake + every change)
+  useEffect(() => {
+    if (!ready) return
+    const win = iframeRef.current?.contentWindow
+    if (!win) return
+    const specs = guestMarkSpecs(annotations)
+    const code = buildPaintScript(specs, { dark })
+    win.postMessage({ __mojiSuper: true, type: 'exec', code }, '*')
+  }, [annotations, ready, dark])
 
   useEffect(() => {
     /** Theme changed (or document just ready): push the current theme's variables wholesale */
@@ -209,11 +275,40 @@ export default function SuperDocView({ html, onMethodCall, onSuperLink }: Props)
       win.postMessage({ __mojiSuper: true, type: 'theme', css }, '*')
     }
     const onMessage = (ev: MessageEvent) => {
-      const d = ev.data as { __mojiSuper?: boolean; type?: string; id?: number; name?: unknown; args?: unknown; href?: unknown }
+      const d = ev.data as {
+        __mojiSuper?: boolean
+        type?: string
+        id?: number | string
+        name?: unknown
+        args?: unknown
+        href?: unknown
+        action?: unknown
+        sel?: GuestSelectionPayload
+        code?: unknown
+        owner?: unknown
+      }
       if (!d || d.__mojiSuper !== true) return
+      const fromOwnFrame = ev.source === iframeRef.current?.contentWindow
       if (d.type === 'ready') {
         // The theme block in srcDoc is the value at 'composition moment'; this handshake fills the gap when the document loads after the last theme switch
         pushTheme()
+        if (fromOwnFrame) setReady(true)
+        return
+      }
+      if (d.type === 'selection') {
+        if (!fromOwnFrame) return
+        const sel = d.sel && typeof d.sel === 'object' ? d.sel : {}
+        selectionPickRef.current?.({
+          ...sel,
+          action: typeof d.action === 'string' ? d.action : sel.action,
+        })
+        return
+      }
+      if (d.type === 'mark-action') {
+        if (!fromOwnFrame) return
+        if (typeof d.id === 'string' && d.id && typeof d.action === 'string') {
+          markActionRef.current?.(d.id, d.action)
+        }
         return
       }
       if (d.type === 'super') {

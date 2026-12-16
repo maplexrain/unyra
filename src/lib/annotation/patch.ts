@@ -47,8 +47,9 @@ export function syncAnnotations(
 
   // Query the DOM once, grouped by annotation id: far cheaper than a querySelectorAll per annotation
   const spanCount = new Map<string, number>()
-  for (const el of root.querySelectorAll('.moji-anno')) {
-    if (!(el instanceof HTMLElement)) continue
+  for (const raw of root.querySelectorAll('.moji-anno')) {
+    if (raw.nodeType !== 1) continue
+    const el = raw as HTMLElement
     const key = el.dataset.annoId || (
       el.dataset.annoTerm
         ? `legacy:term:${el.dataset.annoTerm}#${el.dataset.annoOccurrence ?? 0}`

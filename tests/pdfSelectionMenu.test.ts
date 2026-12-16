@@ -17,7 +17,7 @@ function mount(over: Partial<React.ComponentProps<typeof PdfSelectionMenu>> = {}
     selection: sel,
     marked: false,
     onClose: vi.fn(),
-    onToggleMark: vi.fn(),
+    onAction: vi.fn(),
     ...over,
   }
   act(() => root.render(React.createElement(PdfSelectionMenu, props)))
@@ -25,12 +25,12 @@ function mount(over: Partial<React.ComponentProps<typeof PdfSelectionMenu>> = {}
 }
 
 describe('PdfSelectionMenu（共享卡片）', () => {
-  it('只有「标记」一项（来自共享定义），且 PDF 页不显示按不了的数字键', () => {
+  it('与文档页共享三项菜单，并显示 1–3 数字键', () => {
     const { cleanup } = mount()
     const menu = document.querySelector('[data-pdf-selection-menu]')!
-    const labels = Array.from(menu.querySelectorAll('button[role="menuitem"]')).map((b) => b.textContent)
-    expect(labels).toEqual(['标记'])
-    expect(menu.querySelector('button[data-hotkey]')).toBeNull()
+    const buttons = Array.from(menu.querySelectorAll('button[role="menuitem"]')) as HTMLButtonElement[]
+    expect(buttons.map((b) => b.textContent)).toEqual(['了解', '注解', '标记'])
+    expect(buttons.map((b) => b.getAttribute('data-hotkey'))).toEqual(['1', '2', '3'])
     cleanup()
   })
 
@@ -40,25 +40,29 @@ describe('PdfSelectionMenu（共享卡片）', () => {
       b.textContent?.includes('取消标记'),
     ) as HTMLButtonElement
     act(() => mark.click())
-    expect(props.onToggleMark).toHaveBeenCalledWith(sel, true)
+    expect(props.onAction).toHaveBeenCalledWith(sel, true, 'mark')
     expect(props.onClose).toHaveBeenCalled()
     cleanup()
   })
 
   it('没有标记时显示「标记」，点了回执并收起', () => {
     const { props, cleanup } = mount()
-    const mark = document.querySelector('button[role="menuitem"]') as HTMLButtonElement
-    expect(mark.textContent).toContain('标记')
+    const mark = Array.from(document.querySelectorAll('button[role="menuitem"]')).find((b) =>
+      b.textContent?.includes('标记'),
+    ) as HTMLButtonElement
     act(() => mark.click())
-    expect(props.onToggleMark).toHaveBeenCalledWith(sel, false)
+    expect(props.onAction).toHaveBeenCalledWith(sel, false, 'mark')
+    expect(props.onClose).toHaveBeenCalled()
     cleanup()
   })
 
-  it('不再有「了解」「注解」入口，也没有就地输入区', () => {
-    const { cleanup } = mount()
-    const texts = Array.from(document.querySelectorAll('button[role="menuitem"]')).map((b) => b.textContent ?? '')
-    expect(texts.some((s) => s.includes('了解'))).toBe(false)
-    expect(texts.some((s) => s.includes('注解'))).toBe(false)
+  it('了解 / 注解走统一的 onAction 回执，不在菜单内就地输入', () => {
+    const { props, cleanup } = mount()
+    const buttons = Array.from(document.querySelectorAll('button[role="menuitem"]')) as HTMLButtonElement[]
+    act(() => buttons[0].click())
+    expect(props.onAction).toHaveBeenCalledWith(sel, false, 'understand')
+    act(() => buttons[1].click())
+    expect(props.onAction).toHaveBeenCalledWith(sel, false, 'note')
     expect(document.querySelector('textarea')).toBeNull()
     cleanup()
   })

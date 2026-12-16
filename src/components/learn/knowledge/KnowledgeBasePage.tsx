@@ -91,6 +91,12 @@ function anchorLabel(annotation: Annotation): string | null {
   if (anchor.type === 'pdf') return t('PDF 第 {0} 页', anchor.pageNum)
   if (anchor.type === 'doc') return t('文档第 {0}–{1} 字', anchor.start, anchor.end)
   if (anchor.type === 'web') return t('网页第 {0}–{1} 字', anchor.start, anchor.end)
+  if (anchor.type === 'browse') {
+    if (anchor.locator?.type === 'pdf') return t('PDF 第 {0} 页', anchor.locator.pageNum)
+    if (anchor.locator?.type === 'web') return t('网页第 {0}–{1} 字', anchor.locator.start, anchor.locator.end)
+    if (anchor.locator?.type === 'doc') return t('文档第 {0}–{1} 字', anchor.locator.start, anchor.locator.end)
+    return t('文档第 {0}–{1} 字', anchor.start, anchor.end)
+  }
   return t('全文词条')
 }
 

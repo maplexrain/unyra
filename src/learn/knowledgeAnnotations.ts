@@ -52,6 +52,19 @@ function cleanAnchor(v: unknown): AnnotationAnchor | undefined {
     }
     return anchor
   }
+  if (anchor.type === 'browse') {
+    if (
+      typeof anchor.start !== 'number' ||
+      typeof anchor.end !== 'number' ||
+      !Number.isFinite(anchor.start) ||
+      !Number.isFinite(anchor.end) ||
+      anchor.end <= anchor.start ||
+      typeof anchor.quote !== 'string'
+    ) {
+      return undefined
+    }
+    return anchor
+  }
   if (anchor.type === 'pdf') {
     if (typeof anchor.pageNum !== 'number' || !Array.isArray(anchor.rects)) return undefined
     return anchor

@@ -9,7 +9,11 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { DocxEditor, type DocxEditorRef } from '@docx-editor.dev/react'
 import { zhCN } from '@docx-editor.dev/i18n'
 import { AlertCircle, Eye, Pencil, RotateCw, X } from 'lucide-react'
-import type { DocView } from '../../../learn/types'
+import type { Annotation, DocView } from '../../../learn/types'
+import type { UnderstandTabContext } from '../../../learn/ai/understand'
+import { excerptAround } from '../../../lib/contentSurface'
+import { useLocalBrowseStore } from '../browse/useLocalBrowseStore'
+import { useBrowseSurface } from '../browse/useBrowseSurface'
 import {
   goToHeading as jumpToHeading,
   ZOOM_MAX,
@@ -28,12 +32,16 @@ const TOPBAR_REVEAL_HEIGHT = 70
 
 export interface DocxEditorRuntimeProps {
   tabId: string
+  path: string
   bytes: Uint8Array
   title: string
   /** In focus: Ctrl+S takes over only while this tab is active */
   active: boolean
   /** true = editable (DOCX tabs default to edit mode, see viewOf in learn/tabs); false = read-only browse */
   editing: boolean
+  fileNodeId?: string
+  nodeAnnotations?: Annotation[]
+  onUpdateNode?: (patch: { annotations?: Annotation[] }) => void
   onViewChange: (view: DocView) => void
   /** Write back to the original file; return null on success, a ready-to-show message on failure */
   onSaveBytes: (bytes: Uint8Array) => Promise<string | null>
@@ -51,10 +59,14 @@ export interface DocxEditorRuntimeProps {
  */
 export default function DocxEditorRuntime({
   tabId,
+  path,
   bytes,
   title,
   active,
   editing,
+  fileNodeId,
+  nodeAnnotations,
+  onUpdateNode,
   onViewChange,
   onSaveBytes,
   onToast,
@@ -62,6 +74,7 @@ export default function DocxEditorRuntime({
 }: DocxEditorRuntimeProps) {
   const editorRef = useRef<DocxEditorRef | null>(null)
   const containerRef = useRef<HTMLDivElement | null>(null)
+  const docxRootRef = useRef<HTMLDivElement | null>(null)
   const [dirty, setDirty] = useState(false)
   const [saving, setSaving] = useState(false)
   const [saveError, setSaveError] = useState<string | null>(null)
@@ -175,6 +188,25 @@ export default function DocxEditorRuntime({
     return () => window.removeEventListener('keydown', onKeyDown, true)
   }, [active, save])
 
+  // Read-only preview DOM is a browse surface; editing modes keep their native editor selection.
+  const { annotations, store } = useLocalBrowseStore({ path, fileNodeId, nodeAnnotations, onUpdateNode })
+  const aiContext = (term: string, occurrence = 0): UnderstandTabContext => ({
+    kind: 'doc',
+    title,
+    detail: path,
+    surroundings: excerptAround(docxRootRef.current?.innerText ?? '', term, occurrence),
+  })
+  const selection = useBrowseSurface({
+    rootRef: docxRootRef,
+    scope: 'docx',
+    kind: 'docx',
+    annotations,
+    store,
+    aiContext,
+    onToast,
+    active: !editing && active,
+  })
+
   return (
     <div ref={containerRef} className="unyra-docx relative flex min-h-0 flex-1 bg-paper-deep">
       <DocxSidebar
@@ -196,8 +228,9 @@ export default function DocxEditorRuntime({
         }}
         onMouseLeave={() => setTopbarOpen(false)}
       >
-        <DocxEditor
-          ref={editorRef}
+        <div ref={docxRootRef} className="h-full">
+          <DocxEditor
+            ref={editorRef}
           document={bytes}
           // Only fonts the host can use; if the document declares a face missing locally, layout falls back on its own.
           // The font-replacement notice only interrupts reading and editing, so it's disabled here; a missing font isn't the user's problem.
@@ -218,7 +251,8 @@ export default function DocxEditorRuntime({
             if (isUserDocxChange(change)) markDirty(true)
           }}
           className="h-full"
-        />
+          />
+        </div>
 
         {/*
           Saving is an action that only gives feedback when the user presses the button; on failure,
@@ -262,6 +296,8 @@ export default function DocxEditorRuntime({
         {editing ? <Eye size={14} /> : <Pencil size={14} />}
         <span>{editing ? t('预览') : t('编辑')}</span>
       </button>
+      {selection.overlay}
+      {selection.chatPanel}
     </div>
   )
 }

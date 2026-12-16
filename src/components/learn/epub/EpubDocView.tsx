@@ -9,6 +9,7 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { FileWarning, Loader2, RefreshCw } from 'lucide-react'
 import { fileNameOf } from '../../../learn/tabs'
+import type { Annotation } from '../../../learn/types'
 import { readLocalFileBytes } from '../../../lib/localFiles'
 import { t } from '../../../i18n'
 
@@ -23,6 +24,10 @@ export interface EpubDocViewProps {
   onToast: (message: string) => void
   /** File moved away / deleted: same teardown as text local files */
   onMissing: () => void
+  /** Annotation persistence binding (same as other local/workspace files) */
+  fileNodeId?: string
+  nodeAnnotations?: Annotation[]
+  onUpdateNode?: (patch: { annotations?: Annotation[] }) => void
 }
 
 interface LoadedEpub {
@@ -30,7 +35,16 @@ interface LoadedEpub {
   at: number
 }
 
-export default function EpubDocView({ path, active, tick = 0, onToast, onMissing }: EpubDocViewProps) {
+export default function EpubDocView({
+  path,
+  active,
+  tick = 0,
+  onToast,
+  onMissing,
+  fileNodeId,
+  nodeAnnotations,
+  onUpdateNode,
+}: EpubDocViewProps) {
   const name = fileNameOf(path)
   const [loaded, setLoaded] = useState<LoadedEpub | null>(null)
   const [loading, setLoading] = useState(true)
@@ -119,7 +133,16 @@ export default function EpubDocView({ path, active, tick = 0, onToast, onMissing
         </div>
       }
     >
-      <LazyEpubReader key={path + ':' + loaded.at} bytes={loaded.bytes} title={name} />
+      <LazyEpubReader
+        key={path + ':' + loaded.at}
+        bytes={loaded.bytes}
+        title={name}
+        path={path}
+        fileNodeId={fileNodeId}
+        nodeAnnotations={nodeAnnotations}
+        onUpdateNode={onUpdateNode}
+        onToast={onToast}
+      />
     </Suspense>
   )
 }

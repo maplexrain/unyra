@@ -46,18 +46,18 @@ describe('SelectionMenuPopup mark action & annotation persistence', () => {
     return { container, root }
   }
 
-  it('renders only the mark action with hotkey 1', () => {
+  it('renders understand / note / mark with hotkeys 1–3', () => {
     const runAction = vi.fn()
     const { container, root } = render(dummyMenu, runAction)
 
-    const buttons = Array.from(container.querySelectorAll('button[data-hotkey]'))
-    expect(buttons.length).toBe(1)
-    const markBtn = container.querySelector('button[data-hotkey="1"]') as HTMLButtonElement | null
+    const buttons = Array.from(container.querySelectorAll('button[data-hotkey]')) as HTMLButtonElement[]
+    expect(buttons.map((b) => b.textContent)).toEqual(['了解', '注解', '标记'])
+    expect(buttons.map((b) => b.getAttribute('data-hotkey'))).toEqual(['1', '2', '3'])
+    const markBtn = container.querySelector('button[data-hotkey="3"]') as HTMLButtonElement | null
     expect(markBtn).not.toBeNull()
-    expect(markBtn!.textContent).toContain('标记')
     // The number key is no longer drawn inside the button, kept only in the title (same appearance as the PDF menu)
-    expect(markBtn!.textContent).not.toContain('1')
-    expect(markBtn!.title).toContain('1')
+    expect(markBtn!.textContent).not.toContain('3')
+    expect(markBtn!.title).toContain('3')
 
     act(() => {
       markBtn!.click()
@@ -74,7 +74,7 @@ describe('SelectionMenuPopup mark action & annotation persistence', () => {
     const runAction = vi.fn()
     const { container, root } = render({ ...dummyMenu, hasMark: true }, runAction)
 
-    const unmarkBtn = container.querySelector('button[data-hotkey="1"]') as HTMLButtonElement | null
+    const unmarkBtn = container.querySelector('button[data-hotkey="3"]') as HTMLButtonElement | null
     expect(unmarkBtn).not.toBeNull()
     expect(unmarkBtn!.textContent).toContain('取消标记')
 
@@ -89,11 +89,17 @@ describe('SelectionMenuPopup mark action & annotation persistence', () => {
     container.remove()
   })
 
-  it('no longer renders 了解 / 注解 entries', () => {
-    const { container, root } = render(dummyMenu, () => {})
-    const texts = Array.from(container.querySelectorAll('button')).map((b) => b.textContent ?? '')
-    expect(texts.some((s) => s.includes('了解'))).toBe(false)
-    expect(texts.some((s) => s.includes('注解'))).toBe(false)
+  it('renders 了解 / 注解 entries as shared follow-up actions', () => {
+    const runAction = vi.fn()
+    const { container, root } = render(dummyMenu, runAction)
+    const understand = container.querySelector('button[data-hotkey="1"]') as HTMLButtonElement
+    const note = container.querySelector('button[data-hotkey="2"]') as HTMLButtonElement
+    expect(understand.textContent).toContain('了解')
+    expect(note.textContent).toContain('注解')
+    act(() => understand.click())
+    expect(runAction).toHaveBeenCalledWith('understand')
+    act(() => note.click())
+    expect(runAction).toHaveBeenCalledWith('note')
     act(() => {
       root.unmount()
     })

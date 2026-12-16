@@ -24,6 +24,7 @@
  * just rerun; old ranges are cleared first so no stale range pointing elsewhere remains.
  */
 import { findFrom, offsetWithin } from '../sourceMap'
+import { bindBrowse } from '../browse/bind'
 
 export interface SurfaceSpan {
   start: number
@@ -172,6 +173,9 @@ export function bindTextRanges(root: HTMLElement, text: string, kind: SurfaceKin
     mergeInto(node.parentElement, span, root)
   }
   root.setAttribute('data-src-bound', String(bound))
+  // Every bound content surface is also indexed by the browse layer into uniform elements
+  // (same text-node rules); selection/anchor logic downstream reads only the browse model.
+  bindBrowse(root, { scope: kind === 'pdf' ? 'pdf-page' : kind, kind: kind === 'pdf' ? 'pdf-page' : kind })
   return bound
 }
 

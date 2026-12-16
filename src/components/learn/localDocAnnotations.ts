@@ -198,6 +198,7 @@ export function useLocalDocAnnotations({ path, fileNodeId, nodeAnnotations, onUp
     occurrence?: number,
     anchor?: AnnotationAnchor,
     existingId?: string,
+    id?: string,
   ): void => {
     const prev = annotationsRef.current
     if (existingId) {
@@ -214,6 +215,7 @@ export function useLocalDocAnnotations({ path, fileNodeId, nodeAnnotations, onUp
     commitAnnotations([
       ...prev,
       createAnnotation({
+        ...(id ? { id } : {}),
         term,
         body,
         kind: 'note',
