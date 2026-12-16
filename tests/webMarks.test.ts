@@ -20,12 +20,25 @@ import {
   type WebAnnotSpec,
 } from '../shared/webMarks'
 
+/** Minimal CSS Custom Highlight API polyfill: happy-dom has no Highlight registry */
+class FakeHighlight extends Set<Range> {}
+let registry: Map<string, FakeHighlight>
+
 const TEXT = '先读第一句。这里有一句要记的话。中间隔点别的。这里有一句要记的话。收尾。'
 
 let restore: Array<() => void> = []
 
 beforeEach(() => {
   document.body.innerHTML = `<main><p id="p">${TEXT}</p></main>`
+  document.head.innerHTML = ''
+  registry = new Map()
+  ;(globalThis as any).Highlight = FakeHighlight
+  Object.defineProperty(globalThis, 'CSS', { value: { highlights: registry }, configurable: true, writable: true })
+  const w = window as unknown as Record<string, unknown>
+  delete w.__unyraMarksOff
+  delete w.__unyraHlLayers
+  delete w.__unyraLayerHits
+  delete w.__unyraMarkAtPoint
   const rect = { left: 10, top: 20, width: 120, height: 16, right: 130, bottom: 36, x: 10, y: 20, toJSON() {} } as DOMRect
   const proto = Range.prototype as unknown as Record<string, unknown>
   const oldRects = proto.getClientRects
@@ -39,6 +52,15 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  const w = window as unknown as Record<string, unknown>
+  const offs = w.__unyraMarksOff as Record<string, () => void> | undefined
+  if (offs) for (const fn of Object.values(offs)) { try { fn() } catch {} }
+  delete w.__unyraMarksOff
+  delete w.__unyraHlLayers
+  delete w.__unyraLayerHits
+  delete w.__unyraMarkAtPoint
+  registry.clear()
+  document.head.innerHTML = ''
   for (const fn of restore) fn()
   document.body.innerHTML = ''
 })
@@ -73,9 +95,18 @@ function paint(annots: WebAnnotSpec[]) {
   return document.getElementById('p')
 }
 
-/** Where painted marks are wrapped: span[data-unyra-mark] (DOM is mutated directly, no overlay color block) */
-const marks = (kind?: string): HTMLElement[] =>
-  Array.from(document.querySelectorAll<HTMLElement>(kind ? `span[data-unyra-mark="${kind}"]` : 'span[data-unyra-mark]'))
+/** Painted marks live in CSS.highlights (no DOM mutation): one Range per annotation */
+const paintedRanges = (kind?: string): Range[] => {
+  const out: Range[] = []
+  for (const [name, hl] of registry) {
+    if (kind && !name.endsWith(`-${kind}`)) continue
+    for (const r of hl) out.push(r)
+  }
+  return out
+}
+const marks = (kind?: string): Range[] => paintedRanges(kind)
+const styleText = (owner = 'builtin'): string =>
+  document.querySelector(`style[data-unyra-hl-style="${owner}"]`)?.textContent ?? ''
 
 describe('选区 → 词条 + 出现序号', () => {
   it('划的是第几处就记第几处', () => {
@@ -91,22 +122,27 @@ describe('选区 → 词条 + 出现序号', () => {
   })
 })
 
-describe('画标注：直接包进网页 DOM', () => {
-  it('标记在命中文字的文本节点上包一层 span，颜色写在这层 span 上', () => {
+describe('画标注：CSS Highlight 标在文字范围上（不改网页 DOM）', () => {
+  it('标记写入 CSS.highlights 的 Range，颜色来自 ::highlight 样式，不包 span', () => {
     paint([mark('这里有一句要记的话。', 1)])
     const got = marks('mark')
-    expect(got.length).toBeGreaterThan(0)
-    expect(got[0].textContent).toBe('这里有一句要记的话。')
-    expect(got[0].style.background).toContain('rgba')
-    // No longer the pasted-on "fixed overlay color block" approach
+    expect(got).toHaveLength(1)
+    expect(got[0].toString()).toBe('这里有一句要记的话。')
+    expect(styleText()).toContain('::highlight(')
+    expect(styleText()).toContain('rgba(255,208,64,0.20)')
+    expect(document.querySelectorAll('span[data-unyra-mark]')).toHaveLength(0)
     expect(document.getElementById('unyra-marks-layer')).toBeNull()
   })
 
-  it('标记 span 强制行内显示，页面自身的块级 span 样式不会把内容拆行', () => {
-    paint([mark('这里有一句要记的话。', 1)])
-    const got = marks('mark')[0]
-    expect(got.style.getPropertyValue('display')).toBe('inline')
-    expect(got.style.getPropertyPriority('display')).toBe('important')
+  it('flex 标题（flex-direction:column）不被拆成多个 flex 项，DOM 与排版结构不变', () => {
+    document.body.innerHTML =
+      '<h1 id="h" style="display:flex;flex-direction:column">Writing effective tools for agents — with agents</h1>'
+    paint([mark('effective')])
+    const h = document.getElementById('h')!
+    expect(h.children).toHaveLength(0)
+    expect(h.textContent).toBe('Writing effective tools for agents — with agents')
+    expect(marks('mark').map((r) => r.toString())).toEqual(['effective'])
+    expect(h.innerHTML).not.toContain('span')
   })
 
   it('同一页出现两次相同文字：两条 web anchor 各标各的位置', () => {
@@ -123,67 +159,69 @@ describe('画标注：直接包进网页 DOM', () => {
     paint([spec('a1', first), spec('a2', second)])
     const got = marks('mark')
     expect(got).toHaveLength(2)
-    expect(got.map((el) => el.textContent)).toEqual([term, term])
+    expect(got.map((r) => r.toString())).toEqual([term, term])
+    expect(got.map((r) => r.startOffset)).toEqual([first, second])
   })
 
-  it('跨元素的长词条按文本节点拆成多段，各段都带上同一个词条名', () => {
+  it('跨元素的长词条用一个跨节点 Range 覆盖，不拆开页面元素', () => {
     document.getElementById('p')!.innerHTML = '这里 <em>有一句</em> 要记的话。'
     paint([mark('这里 有一句 要记的话。')])
     const got = marks('mark')
-    expect(got.length).toBeGreaterThan(1)
-    expect(got.every((el) => el.dataset.unyraTerm === '这里 有一句 要记的话。')).toBe(true)
-    expect(got.map((el) => el.textContent).join('')).toContain('有一句')
+    expect(got).toHaveLength(1)
+    expect(got[0].toString()).toBe('这里 有一句 要记的话。')
+    expect(document.getElementById('p')!.innerHTML).toBe('这里 <em>有一句</em> 要记的话。')
   })
 
-  it('外部宿主 tip：hover 上报普通对象而非 DOMRect（contextBridge 序列化不会丢字段）', () => {
+  it('外部宿主 tip：鼠标移到标记 Range 上 hover 上报普通对象而非 DOMRect', () => {
     const seen: unknown[] = []
+    const left: unknown[] = []
     ;(window as any).__unyraMarkHover = (...args: unknown[]) => seen.push(args)
+    ;(window as any).__unyraMarkLeave = (...args: unknown[]) => left.push(args)
     try {
       new Function(buildPaintScript([mark('这里有一句要记的话。')], { externalHover: true, owner: 'test' }))()
-      const span = marks('mark')[0]
-      span.getBoundingClientRect = () =>
-        ({ left: 10, top: 20, width: 120, height: 16, right: 130, bottom: 36, x: 10, y: 20, toJSON() {} }) as DOMRect
-      span.dispatchEvent(new Event('mouseenter'))
+      document.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: 20, clientY: 25 }))
       expect(seen).toHaveLength(1)
       const [, markId, rect] = seen[0] as [string, string, Record<string, number>]
       expect(markId).toBe('这里有一句要记的话。')
       // A DOMRect instance loses its accessors across contextBridge; a plain rect survives structured clone.
       expect(Object.keys(rect).sort()).toEqual(['height', 'left', 'top', 'width'])
       expect(JSON.parse(JSON.stringify(rect))).toEqual({ left: 10, top: 20, width: 120, height: 16 })
+      document.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: 400, clientY: 400 }))
+      expect(left).toHaveLength(1)
     } finally {
       delete (window as any).__unyraMarkHover
+      delete (window as any).__unyraMarkLeave
     }
   })
 
-  it('注解不占网页的指针事件（悬停才出卡片，不吃点击）', () => {
+  it('注解不占网页 DOM 与指针事件（悬停靠 Range 命中测试）', () => {
     paint([{ term: '这里有一句要记的话。', body: '这条要复习', kind: 'note', occurrence: 0 }])
-    const got = marks('note')
-    expect(got[0].style.pointerEvents).toBe('')
-    expect(got[0].dataset.unyraBody).toBe('这条要复习')
+    expect(marks('note')).toHaveLength(1)
+    expect(document.getElementById('p')!.innerHTML).toBe(TEXT)
   })
 
-  it('「了解」用统一的浅底标记样式（不再单独画下划线）', () => {
+  it('「了解」用统一的浅底标记样式', () => {
     paint([{ term: '这里有一句要记的话。', body: '一句话释义', kind: 'understand' }])
-    const box = marks('understand')[0]
-    expect(box.style.background).toContain('rgba')
-    expect(box.style.background).toContain('0.12')
-    expect(box.style.borderBottom).toBe('')
+    expect(marks('understand')).toHaveLength(1)
+    expect(styleText()).toContain('rgba(60,190,120,0.12)')
+    expect(styleText()).not.toContain('border')
   })
 
-  it('重复调用幂等：不会叠层，也不会留下空 span', () => {
+  it('重复调用幂等：不会叠层，也不会改乱文字', () => {
     paint([mark('这里有一句要记的话。')])
     paint([mark('这里有一句要记的话。')])
     expect(marks('mark')).toHaveLength(1)
-    expect(document.querySelectorAll('span[data-unyra-mark] span[data-unyra-mark]')).toHaveLength(0)
+    expect(document.querySelectorAll('span[data-unyra-mark]')).toHaveLength(0)
     // Text is intact, not a character short
     expect(document.getElementById('p')!.textContent).toBe(TEXT)
   })
 
-  it('改成空列表＝把之前包的全拆掉，恢复成纯文字', () => {
+  it('改成空列表＝把高亮范围与样式都清掉', () => {
     paint([mark('这里有一句要记的话。')])
     expect(marks().length).toBeGreaterThan(0)
     paint([])
     expect(marks()).toHaveLength(0)
+    expect(styleText()).toBe('')
     expect(document.getElementById('p')!.textContent).toBe(TEXT)
   })
 
@@ -260,8 +298,9 @@ describe('数据整理（与文档页同口径）', () => {
 })
 
 describe('悬停出卡片（不用点）', () => {
-  const enter = (el: Element) => el.dispatchEvent(new MouseEvent('mouseenter', { bubbles: false }))
-  const leave = (el: Element) => el.dispatchEvent(new MouseEvent('mouseleave', { bubbles: false }))
+  const move = (x = 20, y = 25) =>
+    document.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: x, clientY: y }))
+  const leaveMark = () => move(500, 500)
 
   it('鼠标经过注解就浮出内容，移开后收起', () => {
     vi.useFakeTimers()
@@ -269,7 +308,7 @@ describe('悬停出卡片（不用点）', () => {
     const hud = document.querySelector('[data-unyra-card="hover"]') as HTMLElement
     expect(hud.style.opacity).toBe('0')
 
-    enter(marks('note')[0])
+    move()
     expect(hud.style.opacity).toBe('1')
     expect(hud.textContent).toContain('这条要复习')
     // Title row removed: the card shows only the body, no leading "note" row
@@ -278,7 +317,7 @@ describe('悬停出卡片（不用点）', () => {
     expect(hud.querySelector('[aria-hidden="true"]')).not.toBeNull()
     expect(['top', 'bottom']).toContain(hud.getAttribute('data-side'))
 
-    leave(marks('note')[0])
+    leaveMark()
     expect(hud.style.opacity).toBe('1') // 320ms grace period, no flicker
     vi.advanceTimersByTime(200)
     expect(hud.style.opacity).toBe('1')
@@ -291,12 +330,12 @@ describe('悬停出卡片（不用点）', () => {
     vi.useFakeTimers()
     paint([{ term: '这里有一句要记的话。', body: '这条要复习', kind: 'note', occurrence: 0 }])
     const hud = document.querySelector('[data-unyra-card="hover"]') as HTMLElement
-    enter(marks('note')[0])
-    leave(marks('note')[0])
-    enter(hud)
+    move()
+    leaveMark()
+    hud.dispatchEvent(new MouseEvent('mouseenter'))
     vi.advanceTimersByTime(500)
     expect(hud.style.opacity).toBe('1')
-    leave(hud)
+    hud.dispatchEvent(new MouseEvent('mouseleave'))
     vi.advanceTimersByTime(400)
     expect(hud.style.opacity).toBe('0')
     vi.useRealTimers()
@@ -314,7 +353,7 @@ describe('悬停出卡片（不用点）', () => {
       card: { actions: [{ id: 'edit', label: '修改' }] },
     }])
     const hud = document.querySelector('[data-unyra-card="hover"]') as HTMLElement
-    enter(marks('note')[0])
+    move()
     const btn = hud.querySelector('button')!
     // Text button replaced with an SVG icon: no text, the action name lives only in the accessibility attribute
     expect(btn.textContent?.trim()).toBe('')
@@ -336,7 +375,7 @@ describe('悬停出卡片（不用点）', () => {
       card: { actions: [{ id: 'followup', label: '追问', text: '2 条追问' }] },
     }])
     const hud = document.querySelector('[data-unyra-card="hover"]') as HTMLElement
-    enter(marks('understand')[0])
+    move()
     const btn = hud.querySelector('button')!
     expect(btn.querySelector('svg')).not.toBeNull()
     expect(btn.textContent).toContain('2 条追问')
@@ -349,7 +388,7 @@ describe('悬停出卡片（不用点）', () => {
   it('「了解」也能悬停看释义', () => {
     paint([{ term: '这里有一句要记的话。', body: '一句话释义', kind: 'understand' }])
     const hud = document.querySelector('[data-unyra-card="hover"]') as HTMLElement
-    enter(marks('understand')[0])
+    move()
     expect(hud.style.opacity).toBe('1')
     expect(hud.textContent).toContain('一句话释义')
   })
@@ -357,7 +396,7 @@ describe('悬停出卡片（不用点）', () => {
   it('标记没有内容，不给它挂悬停（也就不会有卡片）', () => {
     paint([mark('这里有一句要记的话。')])
     const hud = document.querySelector('[data-unyra-card="hover"]') as HTMLElement
-    enter(marks('mark')[0])
+    move()
     expect(hud.style.opacity).toBe('0')
   })
 })

@@ -28,6 +28,7 @@ afterEach(() => {
   const w = window as unknown as Record<string, unknown>
   delete w.__unyraReportBrowseSelection
   delete w.__unyraReportBrowseDismiss
+  delete w.__unyraMarkAtPoint
   for (const fn of restore) fn()
   document.body.innerHTML = ''
 })
@@ -131,5 +132,15 @@ describe('浏览层宿主菜单：guest 只上报选区（hostMenu）', () => {
 
     document.body.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0 }))
     expect(dismissed.length).toBe(blankDismisses)
+  })
+
+  it('CSS Highlight 标记没有 span：坐标命中标记时不触发空白关闭', () => {
+    const { dismissed } = runHostWatcher()
+    ;(window as unknown as Record<string, unknown>).__unyraMarkAtPoint = (x: number, y: number) => x === 100 && y === 100
+    dismissed.length = 0
+    document.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0, clientX: 100, clientY: 100 }))
+    expect(dismissed).toHaveLength(0)
+    document.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0, clientX: 10, clientY: 10 }))
+    expect(dismissed.length).toBeGreaterThan(0)
   })
 })

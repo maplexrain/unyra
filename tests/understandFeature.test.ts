@@ -141,7 +141,7 @@ describe('统一标记浮层：所有页签共用 GlossPanel', () => {
     view.cleanup()
   })
 
-  it('没有释义时进入管理页：手动释义可保存，取消标记去掉整条标记', () => {
+  it('没有释义时进入管理页：保存第一条手动释义跳到一级页，回到管理页可取消标记', () => {
     const onSaveGloss = vi.fn()
     const onUnmark = vi.fn()
     const view = renderTip({ term: '一个词', onSaveGloss, onUnmark })
@@ -164,7 +164,13 @@ describe('统一标记浮层：所有页签共用 GlossPanel', () => {
     )!
     act(() => save.click())
     expect(onSaveGloss).toHaveBeenCalledWith(expect.objectContaining({ body: '手写一条' }))
+    // 第一条释义：保存后直接落到一级阅读页（不再停在管理页）
+    expect(pop.getAttribute('data-level')).toBe('1')
 
+    const manage = Array.from(pop.querySelectorAll<HTMLButtonElement>('.moji-tip-more')).find((b) =>
+      b.textContent?.includes('添加释义'),
+    )!
+    act(() => manage.click())
     const unmark = pop.querySelector<HTMLButtonElement>('.moji-tip-unmark')!
     act(() => unmark.click())
     expect(onUnmark).toHaveBeenCalledTimes(1)

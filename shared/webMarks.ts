@@ -12,11 +12,11 @@
  * - "Which occurrence" uses `occurrence` (starting at 0), not DOM position: a web refresh yields
  *   a brand-new DOM, and only "which text + which occurrence" survives — the exact same
  *   situation as after the document body re-renders.
- * - Drawing **does not change the web DOM**: the document page shows our own render, where we can
- *   wrap spans directly; a web page belongs to someone else, and inserting spans may break its
- *   scripts/layout, so we only hang one fixed overlay on `<html>` and paint color blocks by
- *   `Range.getClientRects()`. Semantics (which text, which occurrence, which style) match the
- *   document page.
+ * - Drawing **does not change the web DOM**: a web page belongs to someone else, so wrapping text in
+ *   spans can break its layout / typography (e.g. a flex heading treats every child as a flex item).
+ *   Marks are painted as Ranges in the CSS Custom Highlight API (`CSS.highlights` + `::highlight`)
+ *   and hover/click hit-testing uses those Ranges' client rects — no nodes inserted or moved.
+ *   Semantics (which text, which occurrence, which style) match the document page.
  *
  * This file is plain strings / pure functions; it doesn't touch electron or React, so tests can
  * run directly.
@@ -53,8 +53,8 @@ export interface WebAnnotSpec {
   /**
    * Who drew this layer: built-in annotations are `builtin` (the default when omitted); plugins
    * are `plugin:<uuid>`.
-   * Key to multi-source coexistence — each layer only unwraps spans it wrapped itself last round,
-   * never erasing someone else's.
+   * Key to multi-source coexistence — each layer owns its own CSS highlight entries / style and
+   * pointer listeners, never erasing someone else's.
    */
   owner?: string
   /** Plugin-side annotation id: carried back as-is when the card button is clicked */
@@ -313,27 +313,21 @@ const MARK_HUD_ICONS: Record<string, string> = {
 }
 
 /**
- * Injection script: paint this batch of annotations **directly into the web DOM** — wrap a
- * `span[data-unyra-mark]` around the text nodes of hit text; color / underline are that span's
- * own styles.
+ * Injection script: paint this batch of annotations via the CSS Custom Highlight API.
+ * Each annotation becomes a DOM Range registered in `CSS.highlights`; colors come from a generated
+ * `::highlight(...)` stylesheet. Unlike wrapping nodes in spans, this never changes the page DOM —
+ * it follows scrolling/reflow/zoom without forcing extra flex/grid items or inheriting the page's
+ * `span` CSS rules. Hover is resolved by hit-testing the stored Ranges' client rects (so it needs
+ * no DOM element either); a point hit-test helper is exposed for the selection watcher.
  *
- * Why no "fixed overlay" anymore: the overlay painted a pile of absolutely positioned blocks by
- * the getClientRects at **that moment**; once the page scrolls, blocks stay put (what users
- * saw as "stuck on, not synced with scrolling"). Wrapping spans lets the annotation follow the
- * text itself — wherever the text goes, the background goes too; scrolling, reflow, and zoom
- * all stay in sync automatically.
- * The document page already uses this approach (see lib/annotation/dom); the web side now aligns
- * with it.
+ * Three appearances (kindOf):
+ * - Marker (kind note + empty body): highlighter background;
+ * - Note (kind note + body): same background; hover shows the card with the content;
+ * - Understand: lighter background (0.12 alpha).
  *
- * Three appearances:
- * - Marker (note + empty body): highlighter background;
- * - Note (note + body): same background; hover shows the card with the content;
- * - Understand: light background + 2px dashed line (a single thin line is nearly invisible;
- *   users have reported this).
- *
- * Repeated calls are idempotent: before drawing, first unwrap every span this own layer wrapped
- * last round (and merge adjacent text nodes), then rewrap the latest batch, so no layers stack
- * and offsets don't drift.
+ * Repeated calls are idempotent: the previous layer for this owner is disposed first (its
+ * `CSS.highlights` entries, style element and pointer listeners are removed), then the latest
+ * batch is painted, so no layers stack and other owners stay untouched.
  */
 export function buildPaintScript(
   annots: WebAnnotSpec[],
@@ -381,6 +375,7 @@ export function buildPaintScript(
     TEXT_MAP_UTIL,
     FIND_UTIL,
     LOCATE_UTIL,
+    RANGE_UTIL,
     '  const annots = ' + payload + ';',
     '  const OWNER = ' + JSON.stringify(owner) + ';',
     '  const EXTERNAL_HOVER = ' + JSON.stringify(externalHover) + ';',
@@ -568,91 +563,140 @@ export function buildPaintScript(
     '  hud.addEventListener("mouseenter", cancelHide);',
     '  hud.addEventListener("mouseleave", scheduleHide);',
     '',
-    /* Containers where spans must not be inserted: inputs, scripts, styles, editable areas
-       (changing them breaks the page's own state). Already-wrapped spans skip only **this own
-       layer**: built-in and plugins may mark the same spot, nesting is allowed; otherwise the
-       later layer couldn't draw because the previous layer blocks the text. */
-    '  const SKIP = "input,textarea,select,script,style,noscript,option,[contenteditable=\\"true\\"]," + OWN_SEL;',
-    '  const canWrap = (node) => {',
-    '    const p = node.parentElement;',
-    '    if (!p) return false;',
-    '    return !(p.closest && p.closest(SKIP));',
-    '  };',
-    '',
-    '  const decoOf = (k) => (k === "understand"',
-    '    ? "background:rgba(" + tone[k] + ",0.12)"',
-    '    : "background:rgba(" + tone[k] + ",0.20)");',
-    '',
-    /* Wrap [start,end) piece by piece across text nodes (whole range covered even across paragraphs/elements) */
-    '  const wrapOne = (a, k) => {',
-    '    let made = 0;',
-    '    for (let guard = 0; guard < 400; guard++) {',
-    '      const map = unyraTextMap();',
-    '      const exact = (() => {',
-    '        const an = a.anchor;',
-    '        if (!an || !Number.isFinite(an.start) || !Number.isFinite(an.end)) return null;',
-    '        if (an.start < 0 || an.end <= an.start || an.end > map.full.length) return null;',
-    '        const got = map.full.slice(an.start, an.end).replace(/\\s+/g, " ").trim();',
-    '        const want = String(an.quote || a.term || "").replace(/\\s+/g, " ").trim();',
-    '        if (got && want && got !== want) return null;',
-    '        return { start: an.start, end: an.end };',
-    '      })();',
-    '      const span = exact || unyraLocate(map.full, a.term, a.occurrence || 0);',
-    '      if (!span) break;',
-    '      let hit = null;',
-    '      let hs = 0;',
-    '      let he = 0;',
-    '      for (const n of map.nodes) {',
-    '        if (n.end <= span.start) continue;',
-    '        if (n.start >= span.end) break;',
-    '        const s0 = Math.max(span.start, n.start) - n.start;',
-    '        const e0 = Math.min(span.end, n.end) - n.start;',
-    '        if (e0 > s0 && canWrap(n.node)) { hit = n.node; hs = s0; he = e0; break; }',
-    '      }',
-    '      if (!hit) break;',
-    '      const r = document.createRange();',
-    '      r.setStart(hit, hs);',
-    '      r.setEnd(hit, he);',
-    '      const el = document.createElement("span");',
-    '      el.setAttribute("data-unyra-mark", k);',
-    '      el.setAttribute("data-unyra-owner", OWNER);',
-    '      el.setAttribute("data-unyra-term", a.term);',
-    '      if (a.id) el.setAttribute("data-unyra-mark-id", a.id);',
-    '      if (a.body) el.setAttribute("data-unyra-body", a.body);',
-    '      // Force inline so page styles like `h1 span { display:block }` cannot turn the wrapper into a block and break line flow',
-    '      el.style.cssText = "display:inline !important;" + decoOf(k) + ";border-radius:2px;box-decoration-break:clone;-webkit-box-decoration-break:clone";',
-    '      try { r.surroundContents(el); } catch (e) { break; }',
-    '      made++;',
-    '      const hasCard = !!(a.body || (a.card && (a.card.title || a.card.body || (a.card.actions || []).length)));',
-    '      if (EXTERNAL_HOVER) {',
-    '        const hid = a.id || a.term || "";',
-    '        const sendHover = () => {',
-    '          const rr = el.getBoundingClientRect();',
-    '          if (typeof window.__unyraMarkHover === "function") window.__unyraMarkHover(OWNER, hid, { left: rr.left, top: rr.top, width: rr.width, height: rr.height });',
-    '        };',
-    '        el.addEventListener("mouseenter", sendHover);',
-    '        el.addEventListener("mousemove", sendHover);',
-    '        el.addEventListener("mouseleave", () => {',
-    '          if (typeof window.__unyraMarkLeave === "function") window.__unyraMarkLeave(OWNER, hid);',
-    '        });',
-    '      } else if (hasCard) {',
-    '        el.addEventListener("mouseenter", () => { cancelHide(); show(a, el.getBoundingClientRect()); });',
-    '        el.addEventListener("mousemove", () => { if (openKey === keyOf(a)) show(a, el.getBoundingClientRect()); });',
-    '        el.addEventListener("mouseleave", scheduleHide);',
-    '      }',
-    '    }',
-    '    return made;',
-    '  };',
-    '',
+    /*
+     * Paint marks with the CSS Custom Highlight API instead of wrapping text nodes in spans.
+     * Wrapping mutates the page DOM: inside flex/grid containers (e.g. a heading laid out as
+     * `display:flex; flex-direction:column`) every wrapper becomes its own flex item, splitting
+     * one line into stacked rows and shrinking the container; site rules like `h1 span { ... }`
+     * also restyle the mark. Ranges in CSS.highlights paint exact text fragments without altering
+     * layout, typography, or page scripts. Pointer interactions are resolved by hit-testing the
+     * stored Ranges' client rects, so no DOM element is needed for hover/click either.
+     */
+    '  const { nodes, full } = unyraTextMap();',
+    '  const entries = [];',
     '  for (const a of annots) {',
     '    if (!a.term) continue;',
-    '    wrapOne(a, kindOf(a));',
+    '    const exact = (() => {',
+    '      const an = a.anchor;',
+    '      if (!an || !Number.isFinite(an.start) || !Number.isFinite(an.end)) return null;',
+    '      if (an.start < 0 || an.end <= an.start || an.end > full.length) return null;',
+    '      const got = full.slice(an.start, an.end).replace(/\\s+/g, " ").trim();',
+    '      const want = String(an.quote || a.term || "").replace(/\\s+/g, " ").trim();',
+    '      if (got && want && got !== want) return null;',
+    '      return { start: an.start, end: an.end };',
+    '    })();',
+    '    const span = exact || unyraLocate(full, a.term, a.occurrence || 0);',
+    '    if (!span) continue;',
+    '    const range = unyraRange(nodes, span);',
+    '    if (!range) continue;',
+    '    const k = kindOf(a);',
+    '    const hasCard = !!(a.body || (a.card && (a.card.title || a.card.body || (a.card.actions || []).length)));',
+    '    entries.push({ a: a, k: k, key: keyOf(a), range: range, hasCard: hasCard });',
+    '  }',
+    '',
+    '  const hlRegistry = (typeof CSS !== "undefined" && CSS && CSS.highlights && typeof Highlight === "function") ? CSS.highlights : null;',
+    '  const hlState = (window.__unyraHlLayers && typeof window.__unyraHlLayers === "object") ? window.__unyraHlLayers : { seq: 0, layerIds: {}, owners: {} };',
+    '  window.__unyraHlLayers = hlState;',
+    '  if (!hlState.seq) hlState.seq = 0;',
+    '  if (!hlState.layerIds || typeof hlState.layerIds !== "object") hlState.layerIds = {};',
+    '  if (!hlState.owners || typeof hlState.owners !== "object") hlState.owners = {};',
+    '  const hlId = hlState.layerIds[OWNER] || (hlState.layerIds[OWNER] = "u" + (++hlState.seq));',
+    '  const byKind = {};',
+    '  for (const e of entries) { (byKind[e.k] || (byKind[e.k] = [])).push(e.range); }',
+    '  const hlNames = [];',
+    '  if (hlRegistry) {',
+    '    for (const k in byKind) {',
+    '      const name = "unyra-" + hlId + "-" + k;',
+    '      const hl = new Highlight();',
+    '      for (const r of byKind[k]) hl.add(r);',
+    '      try { hlRegistry.set(name, hl); } catch (e) {}',
+    '      hlNames.push(name);',
+    '    }',
+    '  }',
+    '  const hlStyle = document.createElement("style");',
+    '  hlStyle.setAttribute("data-unyra-hl-style", OWNER);',
+    '  hlStyle.textContent = Object.keys(byKind).map((k) =>',
+    '    "::highlight(unyra-" + hlId + "-" + k + "){background-color:rgba(" + tone[k] + (k === "understand" ? ",0.12)" : ",0.20)") + ";}"',
+    '  ).join("\\n");',
+    '  if (hlStyle.textContent) (document.head || document.documentElement).appendChild(hlStyle);',
+    '',
+    /* Hit-test highlighted text by geometry: a mark is hit when the pointer is inside one of its Range client rects */
+    '  const hitAt = (x, y) => {',
+    '    for (let i = entries.length - 1; i >= 0; i--) {',
+    '      const e = entries[i];',
+    '      let rects;',
+    '      try { rects = e.range.getClientRects(); } catch (err) { continue; }',
+    '      for (let j = 0; j < rects.length; j++) {',
+    '        const r = rects[j];',
+    '        if (!r || r.width <= 0 || r.height <= 0) continue;',
+    '        if (x >= r.left && x <= r.left + r.width && y >= r.top && y <= r.top + r.height) {',
+    '          return { e: e, rect: { left: r.left, top: r.top, width: r.width, height: r.height } };',
+    '        }',
+    '      }',
+    '    }',
+    '    return null;',
+    '  };',
+    '',
+    '  const hidOf = (a) => a.id || a.term || "";',
+    '  const sendHover = (e, rect) => {',
+    '    if (EXTERNAL_HOVER) {',
+    '      if (typeof window.__unyraMarkHover === "function") window.__unyraMarkHover(OWNER, hidOf(e.a), rect);',
+    '    } else if (e.hasCard) {',
+    '      cancelHide();',
+    '      show(e.a, rect);',
+    '    }',
+    '  };',
+    '  const fireLeave = (e) => {',
+    '    if (EXTERNAL_HOVER) {',
+    '      if (typeof window.__unyraMarkLeave === "function") window.__unyraMarkLeave(OWNER, hidOf(e.a));',
+    '    } else if (e.hasCard) {',
+    '      scheduleHide();',
+    '    }',
+    '  };',
+    '  let hoverEntry = null;',
+    '  const leaveHover = () => {',
+    '    if (!hoverEntry) return;',
+    '    const prev = hoverEntry;',
+    '    hoverEntry = null;',
+    '    fireLeave(prev);',
+    '  };',
+    '  const onPointerMove = (ev) => {',
+    '    if (!EXTERNAL_HOVER && hud.parentNode && ev.target && hud.contains && hud.contains(ev.target)) return;',
+    '    const hit = hitAt(ev.clientX, ev.clientY);',
+    '    if (!hit) { leaveHover(); return; }',
+    '    if (hoverEntry !== hit.e) {',
+    '      if (hoverEntry) fireLeave(hoverEntry);',
+    '      hoverEntry = hit.e;',
+    '    }',
+    '    sendHover(hit.e, hit.rect);',
+    '  };',
+    '  const onPointerLeaveWindow = () => { leaveHover(); };',
+    '  document.addEventListener("mousemove", onPointerMove, true);',
+    '  document.documentElement.addEventListener("mouseleave", onPointerLeaveWindow);',
+    '  window.addEventListener("blur", onPointerLeaveWindow);',
+    '',
+    /* Point hit-test registry for the selection watcher's "clicked a mark → keep tip" check */
+    '  const hitLayers = (window.__unyraLayerHits && typeof window.__unyraLayerHits === "object") ? window.__unyraLayerHits : {};',
+    '  window.__unyraLayerHits = hitLayers;',
+    '  hitLayers[OWNER] = (x, y) => !!hitAt(x, y);',
+    '  if (typeof window.__unyraMarkAtPoint !== "function") {',
+    '    window.__unyraMarkAtPoint = (x, y) => {',
+    '      const layers = window.__unyraLayerHits || {};',
+    '      for (const k in layers) { try { if (layers[k] && layers[k](x, y)) return true; } catch (e) {} }',
+    '      return false;',
+    '    };',
     '  }',
     '',
     '  offs[OWNER] = () => {',
-    '    unwrapOwn();',
+    '    document.removeEventListener("mousemove", onPointerMove, true);',
+    '    document.documentElement.removeEventListener("mouseleave", onPointerLeaveWindow);',
+    '    window.removeEventListener("blur", onPointerLeaveWindow);',
+    '    if (hlRegistry) { for (const name of hlNames) { try { hlRegistry.delete(name); } catch (e) {} } }',
+    '    if (hlStyle.parentNode) hlStyle.parentNode.removeChild(hlStyle);',
+    '    if (hitLayers[OWNER]) delete hitLayers[OWNER];',
     '    if (hideTimer) { clearTimeout(hideTimer); hideTimer = 0; }',
     '    if (hud.parentNode) hud.parentNode.removeChild(hud);',
+    '    unwrapOwn();',
     '  };',
     '})()',
   ].join('\n')
@@ -680,25 +724,7 @@ export function buildRevealScript(annot: WebAnnotSpec): string {
     '  if (!span) return false;',
     '  const r = unyraRange(nodes, span);',
     '  if (!r) return false;',
-    /*
-     * If marked, prefer flashing the span[data-unyra-mark] layers themselves: they follow the
-     * text and never misalign on scroll/reflow. If unmarked (e.g. just selected, not repainted
-     * yet), fall back to a temporary color block.
-     */
-    '  const hit = Array.prototype.slice.call(document.querySelectorAll("span[data-unyra-mark]")).filter((el) => {',
-    '    try { return r.intersectsNode(el); } catch (e) { return false; }',
-    '  });',
-    '  if (hit.length) {',
-    '    hit[0].scrollIntoView({ block: "center", behavior: "smooth" });',
-    '    for (const el of hit) {',
-    '      el.style.transition = "outline-color .45s";',
-    '      el.style.outline = "2px solid rgba(255,170,0,0.95)";',
-    '      el.style.outlineOffset = "1px";',
-    '    }',
-    '    setTimeout(() => { for (const el of hit) el.style.outlineColor = "transparent"; }, 900);',
-    '    setTimeout(() => { for (const el of hit) { el.style.outline = ""; el.style.outlineOffset = ""; } }, 1400);',
-    '    return true;',
-    '  }',
+    /* Highlights do not create an element to outline, so scroll to the Range and flash a temporary color block */
     '  const rect = r.getBoundingClientRect();',
     '  window.scrollBy({ top: rect.top - window.innerHeight / 2, behavior: "smooth" });',
     '  const flash = document.createElement("div");',
