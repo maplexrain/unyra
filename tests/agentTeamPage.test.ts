@@ -934,7 +934,7 @@ describe('AgentSettingsView 智能体独立设置页', () => {
 
     // The built-in learning-path and custom definitions come from the global registry, not the old instruction workflow list
     openTab(host, '工作流')
-    expect(host.textContent).toContain('Learning path planning')
+    expect(host.textContent).toContain('学习路线规划')
     expect(host.textContent).toContain('课前摸底')
     expect(host.textContent).not.toContain('工作层的工作流')
     expect(host.querySelector('[data-wf-add]')).toBeNull()

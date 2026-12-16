@@ -545,7 +545,7 @@ const dict: Record<string, string> = {
   '这份教学文档还是空的': 'This lesson material is empty',
   '当前知识节点暂无教学内容。你可以让超级导师根据知识树脉络与权威资料自动撰写，也可以自由手动编写。':
     'This knowledge node has no lesson content. Ask the AI tutor to write it from the knowledge tree and authoritative sources, or write it manually.',
-  '生成教学文档': 'Generate lesson material',
+  '生成教学文档': 'Generate teaching document',
   '手动写教学文档': 'Write lesson material manually',
   '插入笔记': 'Insert note',
   '拖动调节宽度': 'Drag to resize',

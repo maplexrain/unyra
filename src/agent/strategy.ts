@@ -189,6 +189,49 @@ export function normalizeAgentStrategies(raw: unknown): AgentStrategySet | undef
   return { role: normalizeLayer(rec.role), work: normalizeLayer(rec.work) }
 }
 
+const CJK_TEXT = /[\u3400-\u9fff]/
+
+type BuiltinOption = Pick<AgentStrategyOption, 'label' | 'short' | 'description' | 'instruction'>
+
+function refreshBuiltinClass(
+  cls: AgentStrategyClass,
+  builtins: Map<string, BuiltinOption>,
+): AgentStrategyClass {
+  const options = cls.options.map((opt) => {
+    const source = builtins.get(opt.id)
+    // Built-in instructions are English; replace only legacy persisted Chinese prompt text.
+    if (!source || !CJK_TEXT.test(opt.instruction)) return opt
+    return {
+      ...opt,
+      label: source.label,
+      ...(source.short ? { short: source.short } : {}),
+      ...(source.description ? { description: source.description } : {}),
+      instruction: source.instruction,
+    }
+  })
+  return { ...cls, options }
+}
+
+/**
+ * Built-in strategy prompts are unified in English, while their display metadata stays
+ * localized through i18n. Profiles persisted before the English migration may still carry
+ * Chinese instruction bodies; refresh those built-in entries while leaving custom classes and
+ * custom options alone.
+ */
+export function refreshBuiltinStrategies(set: AgentStrategySet): AgentStrategySet {
+  const personas = new Map<string, BuiltinOption>(
+    PERSONAS.map((p) => [p.id, { label: p.label, short: p.short, description: p.role, instruction: p.instruction }]),
+  )
+  const formats = new Map<string, BuiltinOption>(
+    DOC_FORMATS.map((f) => [f.id, { label: f.label, short: f.short, description: f.desc, instruction: f.instruction }]),
+  )
+  return {
+    ...set,
+    role: set.role.map((cls) => (cls.id === 'persona' ? refreshBuiltinClass(cls, personas) : cls)),
+    work: set.work.map((cls) => (cls.id === 'doc-format' ? refreshBuiltinClass(cls, formats) : cls)),
+  }
+}
+
 export function strategyClassesOf(
   profile: { strategies?: AgentStrategySet } | undefined,
   layer: AgentStrategyLayer,

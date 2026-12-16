@@ -1,7 +1,7 @@
 import { readUserSettings, settingsRevision, settingsUid, writeUserSettings } from '../lib/userSettings'
 import { DEFAULT_PERSONA, type Persona } from './persona'
 import { DEFAULT_DOC_FORMAT, type DocFormat } from './docFormat'
-import { migrateTutorStrategies, normalizeAgentStrategies } from './strategy'
+import { migrateTutorStrategies, normalizeAgentStrategies, refreshBuiltinStrategies } from './strategy'
 
 /**
  * The super tutor's own settings (separate from global settings).
@@ -152,7 +152,7 @@ export function normalizeAgentSettings(raw: unknown): AgentSettings {
       }
       if (rec.strategies !== undefined) {
         const strategies = normalizeAgentStrategies(rec.strategies)
-        if (strategies) next.strategies = strategies
+        if (strategies) next.strategies = refreshBuiltinStrategies(strategies)
       }
       if (Object.keys(next).length) profiles[id] = next
     }

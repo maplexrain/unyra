@@ -133,7 +133,7 @@ export default function StrategyPicker({ agentId, onOpenSettings, onToast }: Pro
     }
     updateAgentProfile(agentId, { strategies })
     const picked = cls.options.find((o) => o.id === optionId)
-    onToast?.(t('已切换到「{0}」', picked?.label ?? ''))
+    onToast?.(t('已切换到「{0}」', picked ? t(picked.label) : ''))
     close()
   }
 
@@ -146,9 +146,9 @@ export default function StrategyPicker({ agentId, onOpenSettings, onToast }: Pro
         onClick={() => go({ kind: 'class', layer, id: cls.id })}
         className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left transition hover:bg-line/40"
       >
-        <span className="min-w-0 flex-1 truncate text-[11.5px] text-ink-soft">{cls.label}</span>
+        <span className="min-w-0 flex-1 truncate text-[11.5px] text-ink-soft">{t(cls.label)}</span>
         <span className="max-w-[120px] truncate text-[11px] font-medium text-ink-strong">
-          {selected?.short || selected?.label}
+          {selected ? t(selected.short || selected.label) : ''}
         </span>
         <ChevronRight size={12} className="shrink-0 text-ink-faint" />
       </button>
@@ -171,12 +171,12 @@ export default function StrategyPicker({ agentId, onOpenSettings, onToast }: Pro
               <ChevronLeft size={13} />
             </button>
             <span className="min-w-0 flex-1 truncate text-[11.5px] font-medium text-ink-strong">
-              {cls.label}
+              {t(cls.label)}
             </span>
             <span className="text-[9.5px] text-ink-faint">{lv.layer === 'role' ? t('Role') : t('Work')}</span>
           </div>
           {cls.description && (
-            <p className="px-2 pb-1 text-[10.5px] leading-4 text-ink-faint">{cls.description}</p>
+            <p className="px-2 pb-1 text-[10.5px] leading-4 text-ink-faint">{t(cls.description)}</p>
           )}
           {cls.options.map((opt) => {
             const selected = opt.id === cls.selected
@@ -192,10 +192,10 @@ export default function StrategyPicker({ agentId, onOpenSettings, onToast }: Pro
                 </span>
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-[11.5px] font-medium text-ink-strong">
-                    {opt.label}
+                    {t(opt.label)}
                   </span>
                   {opt.description && (
-                    <span className="block text-[10.5px] leading-4 text-ink-faint">{opt.description}</span>
+                    <span className="block text-[10.5px] leading-4 text-ink-faint">{t(opt.description)}</span>
                   )}
                 </span>
               </button>
@@ -265,7 +265,7 @@ export default function StrategyPicker({ agentId, onOpenSettings, onToast }: Pro
         }
       >
         <SlidersHorizontal size={12} className="shrink-0" />
-        <span className="truncate">{summary?.short || summary?.label || t('策略')}</span>
+        <span className="truncate">{summary ? t(summary.short || summary.label) : t('策略')}</span>
         {total > 1 && <span className="shrink-0 text-[9.5px] text-ink-faint">{total}</span>}
       </button>
 

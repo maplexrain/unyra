@@ -21,6 +21,59 @@ describe('Agent 策略：按 Agent、按层', () => {
     expect(strategyPromptOf(settings.profiles?.tutor, 'work')).toContain('Plain Markdown')
   })
 
+  it('旧设置里持久化的中文内置策略指令会刷新为英文，展示字段保留本地化键，自定义项保留', () => {
+    const settings = normalizeAgentSettings({
+      profiles: {
+        tutor: {
+          strategies: {
+            role: [
+              {
+                id: 'persona',
+                label: '导师人格',
+                description: '导师在对话里的性格、语气与教学方式',
+                selected: 'standard',
+                options: [
+                  { id: 'standard', label: '标准导师', short: '标准', description: '耐心的讲解者', instruction: '【导师人格 · 标准】中文旧指令' },
+                  { id: 'mine', label: '自定义', instruction: '自定义指令' },
+                ],
+              },
+              {
+                id: 'custom-class',
+                label: '自定义类别',
+                options: [{ id: 'x', label: 'X', instruction: 'X 指令' }],
+                selected: 'x',
+              },
+            ],
+            work: [
+              {
+                id: 'doc-format',
+                label: '文档格式',
+                description: '导师派出的 work 写教学文档时的排版方式',
+                selected: 'markdown',
+                options: [
+                  { id: 'markdown', label: '纯 Markdown', short: 'Markdown', description: '只用 Markdown 语法（含 LaTeX / plot），最大兼容', instruction: '【文档格式 · 纯 Markdown】中文旧指令' },
+                ],
+              },
+            ],
+          },
+        },
+      },
+    })
+    const role = settings.profiles?.tutor?.strategies?.role[0]
+    expect(role?.label).toBe('导师人格')
+    expect(role?.options[0]).toMatchObject({
+      id: 'standard',
+      label: '标准导师',
+      short: '标准',
+      description: '耐心的讲解者',
+    })
+    expect(role?.options[0]?.instruction).toContain('[Tutor persona · Standard | Patient explainer]')
+    expect(role?.options[1]).toMatchObject({ id: 'mine', label: '自定义', instruction: '自定义指令' })
+    expect(settings.profiles?.tutor?.strategies?.role[1]?.label).toBe('自定义类别')
+    const work = settings.profiles?.tutor?.strategies?.work[0]
+    expect(work?.options[0]?.instruction).toContain('[Document format · Plain Markdown]')
+  })
+
   it('策略只属于拥有它的 Agent：没策略的 Agent 不继承导师那套', () => {
     const settings = normalizeAgentSettings({
       profiles: {
