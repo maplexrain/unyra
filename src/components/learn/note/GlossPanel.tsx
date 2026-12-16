@@ -209,10 +209,14 @@ export function GlossPanel({
   const kind: GlossKind = 'word'
   const [editing, setEditing] = useState<Gloss | null>(null)
   const [busy, setBusy] = useState(false)
+  /** Placeholder gloss id shown in level 2 while an AI gloss is being generated */
+  const [pendingAiId, setPendingAiId] = useState<string | null>(null)
   const [error, setError] = useState('')
   const [unmarkPending, setUnmarkPending] = useState(false)
   const rootRef = useRef<HTMLDivElement | null>(null)
   const aliveRef = useRef(true)
+  const glossesRef = useRef(glosses)
+  glossesRef.current = glosses
   const abortRef = useRef<AbortController | null>(null)
   const unmarkTimer = useRef<number | null>(null)
   const pos = place(anchor, level)
@@ -282,7 +286,9 @@ export function GlossPanel({
 
   const generate = () => {
     if (busy || !tab || readOnly) return
+    const pendingId = newGlossId()
     setBusy(true)
+    setPendingAiId(pendingId)
     setError('')
     const ac = new AbortController()
     abortRef.current = ac
@@ -296,11 +302,15 @@ export function GlossPanel({
     })
       .then(({ body, kind: aiKind }) => {
         if (!aliveRef.current) return
-        onSaveGloss({ id: newGlossId(), body, kind: aiKind, source: 'ai', createdAt: Date.now() })
-        setLevel(2)
+        // If this marker had no gloss before, the generated one is the only gloss → level 1
+        const onlyGloss = glossesRef.current.length === 0
+        onSaveGloss({ id: pendingId, body, kind: aiKind, source: 'ai', createdAt: Date.now() })
+        setPendingAiId(null)
+        setLevel(onlyGloss ? 1 : 2)
       })
       .catch((err: unknown) => {
         if (!aliveRef.current || ac.signal.aborted) return
+        setPendingAiId(null)
         setError(err instanceof Error ? err.message : t('生成释义失败，请重试'))
       })
       .finally(() => {
@@ -321,8 +331,11 @@ export function GlossPanel({
 
   const saveManual = () => {
     if (!draft.trim()) return
+    // Adding the first gloss skips the list and lands straight on the level-1 reading page;
+    // if other glosses already exist, go back to the level-2 manager as before.
+    const firstGloss = !editing && glosses.length === 0
     commitDraft()
-    setLevel(2)
+    setLevel(firstGloss ? 1 : 2)
   }
 
   const cancelEdit = () => {
@@ -381,7 +394,8 @@ export function GlossPanel({
         .join(' · ')
     }
     if (level === 3) return editing ? t('编辑释义') : t('新增释义')
-    return [t('{0} 条释义', glosses.length), global ? t('全局') : ''].filter(Boolean).join(' · ')
+    const total = glosses.length + (pendingAiId ? 1 : 0)
+    return [t('{0} 条释义', total), global ? t('全局') : ''].filter(Boolean).join(' · ')
   }
 
   const browse = () => (
@@ -432,8 +446,9 @@ export function GlossPanel({
     <>
       {head(true, metaOf())}
       <div className="moji-tip-list">
-        {glosses.length ? (
-          glosses.map((gloss) => {
+        {glosses.length || pendingAiId ? (
+          <>
+            {glosses.map((gloss) => {
             const isPrimary = gloss.id === shown?.id
             return (
               <div
@@ -481,7 +496,21 @@ export function GlossPanel({
                 )}
               </div>
             )
-          })
+          })}
+            {pendingAiId && (
+              <div
+                key={pendingAiId}
+                className="moji-tip-row moji-tip-row-manage is-pending"
+                data-gloss={pendingAiId}
+                aria-busy="true"
+                title={t('生成中…')}
+              >
+                <span className="moji-tip-text moji-tip-pending" role="status" aria-label={t('生成中…')}>
+                  <span className="moji-tip-spinner" aria-hidden="true" />
+                </span>
+              </div>
+            )}
+          </>
         ) : (
           <div className="moji-tip-empty">{t('还没有释义。可以点「手动释义」，或让 AI 生成。')}</div>
         )}

@@ -77,9 +77,11 @@
  * This is an app surface for reading and acting, not a web document: everywhere
  * selectable, a click turns into a drag-selection, and dragged images/links leave a
  * translucent ghost. So selection and dragging are disabled app-wide by default,
- * re-enabled only in two places: the **document preview** (.note-preview, where users
- * excerpt and select words to build nodes) and the **AI chat list** (.moji-selectable,
- * where users copy replies), plus input elements (otherwise text could not be edited).
+ * re-enabled only in the **document preview** (.note-preview, where users
+ * excerpt and select words to build nodes), the **plain-text browse layer**
+ * (.doc-plain-preview), the **gloss tip** (.moji-tip-panel, so gloss text can be copied),
+ * and the **AI chat list** (.moji-selectable, where users copy replies), plus input
+ * elements (otherwise text could not be edited).
  *
  * Re-enabled areas also restore -webkit-user-drag so images etc. can be dragged.
  */
@@ -95,9 +97,19 @@ select,
 .moji-selectable,
 .moji-selectable *,
 .note-preview,
-.note-preview * {
+.note-preview *,
+.doc-plain-preview,
+.doc-plain-preview *,
+.moji-tip-panel,
+.moji-tip-panel * {
   user-select: text;
   -webkit-user-select: text;
+}
+
+.moji-tip-panel button,
+.moji-tip-panel svg {
+  user-select: none;
+  -webkit-user-select: none;
 }
 
 img,

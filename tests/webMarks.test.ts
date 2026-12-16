@@ -102,6 +102,13 @@ describe('画标注：直接包进网页 DOM', () => {
     expect(document.getElementById('unyra-marks-layer')).toBeNull()
   })
 
+  it('标记 span 强制行内显示，页面自身的块级 span 样式不会把内容拆行', () => {
+    paint([mark('这里有一句要记的话。', 1)])
+    const got = marks('mark')[0]
+    expect(got.style.getPropertyValue('display')).toBe('inline')
+    expect(got.style.getPropertyPriority('display')).toBe('important')
+  })
+
   it('同一页出现两次相同文字：两条 web anchor 各标各的位置', () => {
     const term = '这里有一句要记的话。'
     const first = TEXT.indexOf(term)

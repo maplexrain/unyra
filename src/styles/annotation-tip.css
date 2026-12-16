@@ -152,6 +152,31 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.moji-tip-pending {
+  display: flex;
+  align-items: center;
+  min-height: 22px;
+}
+.moji-tip-spinner {
+  display: inline-block;
+  box-sizing: border-box;
+  width: 12px;
+  height: 12px;
+  border: 1.5px solid color-mix(in srgb, var(--annot-mark) 38%, transparent);
+  border-top-color: var(--color-seal-deep);
+  border-radius: 50%;
+  animation: moji-tip-spin 0.72s linear infinite;
+}
+@keyframes moji-tip-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .moji-tip-spinner {
+    animation-duration: 1.6s;
+  }
+}
 .moji-tip-empty {
   padding: 2px 7px 4px;
   color: var(--color-ink-faint);
