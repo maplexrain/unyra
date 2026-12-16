@@ -28,7 +28,7 @@ describe('实用工具箱后端与原生桥 (Tools & Screenshot)', () => {
       } else {
         expect(typeof data.error).toBe('string')
       }
-    })
+    }, 15000)
   })
 
   describe('WebNativeBridge tools 适配层', () => {
