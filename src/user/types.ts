@@ -1,49 +1,56 @@
 /**
- * 用户与用户画像。
+ * User and user profile.
  *
- * 目前是纯本地（见 store.ts），但类型与仓储接口（api.ts）刻意做成与
- * 存储无关：将来接账号体系时，只需换一个 UserRepo 实现，上层不用改。
+ * Currently pure-local (see store.ts), but the types and repository interface (api.ts) are
+ * deliberately storage-agnostic: when the account system arrives, only a different UserRepo
+ * implementation is swapped in, and the upper layer does not change.
  *
- * 画像字段分两类：
- * - 展示类（头像）：只用于界面，**永不进模型上下文**（它现在只是一个几十字符的 URL，
- *   但语义没变：导师不需要知道你长什么样）。
- * - 其余全部（昵称/年龄/性别/语言/教育程度/专业背景/当前身份/工作经验/技能）：
- *   导师**需要时自己取**——api.userInfo.get()（见 user/fields 的 profileForModel）。
- *   它们不再被拼进系统提示词：画像一改，那段前缀就整段作废，而多数轮次根本用不到画像。
+ * Profile fields fall into two classes:
+ * - Display (avatar): UI-only, **never enters the model context** (it is just a few-character
+ *   URL now, but the semantics are unchanged: the mentor does not need to know what you look
+ *   like).
+ * - Everything else (nickname / age / gender / language / education / background / current role
+ *   / work experience / skills): the mentor **fetches these itself when needed** via
+ *   api.userInfo.get() (see profileForModel in user/fields). They are no longer concatenated
+ *   into the system prompt: editing the profile invalidates that whole prefix, and most turns
+ *   do not need the profile at all.
  */
 
 export type Gender = 'male' | 'female' | 'other' | 'undisclosed'
 
 export interface UserProfile {
   /**
-   * 头像：一个**URL**（见下），空串表示用昵称首字生成的文字头像。
+   * Avatar: a **URL** (see below); an empty string means the text avatar generated from the
+   * nickname's first character.
    *
-   * 两种形态：
-   * - `asset:头像文件.png` —— 上传的图片落在 `{user}/assets/` 里，字段只记这一个名字
-   *   （见 user/assets 与 user/avatar）；显示时由 UserAvatar 现读成 data URL。
-   * - `https://…` —— 外链头像，直接交给 `<img src>`。
+   * Two forms:
+   * - `asset:avatar-file.png` — the uploaded image lands under `{user}/assets/`, and the field
+   *   records only this name (see user/assets and user/avatar); UserAvatar reads it into a data
+   *   URL at display time.
+   * - `https://…` — external-link avatar, handed straight to `<img src>`.
    *
-   * **这里绝不放 base64**：一段 256KB 的 data URL 会让 user.yaml 每次启动都要整份解析，
-   * 而且头像本身是纯展示的东西，没有理由把字节塞进画像（需求原文：「不再使用base64，
-   * 因为太过庞大，用户头像字段只能使用url」）。normalizeAvatar 会把 data: 一律丢掉，
-   * 长度也卡在 AVATAR_MAX_URL 以内——这是同一条纪律的两道闸。
+   * **Never put base64 here**: a 256KB data URL forces user.yaml to be parsed in full on every
+   * launch, and the avatar is a display-only thing, so there is no reason to stuff bytes into the
+   * profile (original requirement: 'no longer use base64, because it is too large; the avatar
+   * field may only use a URL'). normalizeAvatar drops all `data:`, and length is also capped
+   * under AVATAR_MAX_URL — two gates of the same discipline.
    */
   avatar: string
   nickname: string
-  /** 未填写为 null，避免用 0 或 '' 假装有值 */
+  /** null when unfilled, to avoid faking a value with 0 or '' */
   age: number | null
   gender: Gender
-  /** 主要语言：决定 AI 用什么语言讲解 */
+  /** Primary language: decides which language the AI uses to explain */
   language: string
-  /** 教育程度，如「本科」「硕士」 */
+  /** Education level, e.g. 'bachelor', 'master' */
   education: string
-  /** 专业背景，如「计算机科学」 */
+  /** Academic / professional background, e.g. 'computer science' */
   major: string
-  /** 当前身份，如「在校学生」「后端工程师」 */
+  /** Current role, e.g. 'student', 'backend engineer' */
   role: string
-  /** 工作经验：自由描述 */
+  /** Work experience: free-form description */
   experience: string
-  /** 技能：自由描述，逗号分隔 */
+  /** Skills: free-form, comma-separated */
   skills: string
 }
 
@@ -63,10 +70,10 @@ export const GENDER_LABEL: Record<Gender, string> = {
 
 export const GENDER_OPTIONS: Gender[] = ['male', 'female', 'other', 'undisclosed']
 
-/** 教育程度候选：用 datalist 提供，允许自由填写 */
+/** Education level candidates: provided via datalist; free-form entry allowed */
 export const EDUCATION_OPTIONS = ['初中及以下', '高中', '中专/技校', '大专', '本科', '硕士', '博士']
 
-/** 当前身份候选：用 datalist 提供，允许自由填写 */
+/** Current role candidates: provided via datalist; free-form entry allowed */
 export const ROLE_OPTIONS = [
   '在校学生',
   '应届毕业生',
@@ -80,23 +87,25 @@ export const ROLE_OPTIONS = [
   '转行学习中',
 ]
 
-/** 语言候选：用 datalist 提供，允许自由填写 */
+/** Language candidates: provided via datalist; free-form entry allowed */
 export const LANGUAGE_OPTIONS = ['中文', 'English', '日本語', '한국어', 'Français', 'Deutsch', 'Español']
 
 /**
- * 头像图片压缩后的体积上限（写进 `assets/` 的那个文件）。
+ * Size cap for the compressed avatar image (the file written into `assets/`).
  *
- * 它限制的是**磁盘上的图片**，与画像字段无关——字段里只有一个几十字符的 URL。
+ * It limits the **image on disk**, unrelated to the profile field — the field holds only a
+ * few-character URL.
  */
 export const AVATAR_MAX_BYTES = 256 * 1024
 
 /**
- * 头像字段的长度上限（字符）。
+ * Length cap for the avatar field (characters).
  *
- * 255 是个熟悉的上限（数据库里的 varchar(255)），对 URL 也足够宽裕：
- * 内置形态 `asset:avatar-1730000000000.png` 三十来字符，长的外链也放得下。
- * 它更实际的用途是**兜住 base64**：一段 256KB 的头像 base64 有三十多万字符，
- * 卡在 255 就从长度上先挡掉一次（`data:` 前缀另有专门的一道闸，见 normalizeAvatar）。
+ * 255 is a familiar limit (varchar(255) in databases) and generous enough for a URL: the
+ * built-in form `asset:avatar-1730000000000.png` is ~thirty characters, and long external
+ * links fit too. Its more practical use is **catching base64**: a 256KB avatar base64 is over
+ * 300k characters, so the 255 cap blocks it once by length (the `data:` prefix has its own
+ * dedicated gate, see normalizeAvatar).
  */
 export const AVATAR_MAX_URL = 255
 

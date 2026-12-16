@@ -1,10 +1,12 @@
 /**
- * V4 磁盘适配层——读写 `goals/{goalId}/`，不碰内存 Store 形状。
+ * V4 disk adapter layer — reads / writes `goals/{goalId}/`, does not touch the in-memory Store
+ * shape.
  *
- * 读：`hydrateV4Goals` 读节点与 manifest，再叠目标级附属文件（chat / mind / method /
- * workflow / static manifest / tmp），经 `applyV4SliceToStore` 落成现有 LearnStore。
- * 写：`storeToV4Slice` → `diffPersistOps`（一个节点一个文件、目标一份 manifest），
- * 附属文件按目标固定路径写；全局界面状态仍在用户根 `state.json`（不含标题目录）。
+ * Read: `hydrateV4Goals` reads nodes and manifest, then overlays goal-level subsidiary files
+ * (chat / mind / method / workflow / static manifest / tmp), and materializes the existing
+ * LearnStore through `applyV4SliceToStore`. Write: `storeToV4Slice` -> `diffPersistOps` (one
+ * file per node, one manifest per goal); subsidiary files are written to fixed per-goal paths;
+ * global UI state still lives in the user root `state.json` (no title directory).
  */
 
 import type { LearnStore } from '../types'
@@ -24,13 +26,13 @@ export interface V4DiskLoaded {
   hasData: boolean
 }
 
-/** V4 读盘是否已经接过手（save 只看这一条，不再回落到 V3 摊平） */
+/** Whether V4 disk loading has already taken over (save looks only at this flag, no longer falls back to V3 flattening) */
 let active = false
 let prevSlice: ReturnType<typeof graphOf> | null = null
 let prevSidecars = new Map<string, string>()
 let pending: LearnStore | null = null
 
-/** state.json 里的旧 id（o: 大纲等）按迁移留痕换成新 id */
+/** Legacy ids in state.json (o: outline etc.) are swapped to new ids per the migration trace */
 export function remapState(raw: Record<string, unknown>, maps: Record<string, Record<string, string>>): Record<string, unknown> {
   const all = Object.assign({}, ...Object.values(maps)) as Record<string, string>
   if (!Object.keys(all).length) return raw
@@ -55,7 +57,7 @@ export function remapState(raw: Record<string, unknown>, maps: Record<string, Re
   return walk(raw) as Record<string, unknown>
 }
 
-/** 只取界面状态字段；节点 / 目标 / 分池由 V4 切片提供 */
+/** Take UI state fields only; nodes / goals / pools come from the V4 slice */
 function applyState(store: LearnStore, raw: Record<string, unknown>): LearnStore {
   const keys = [
     'activeGoalId',
@@ -123,7 +125,7 @@ function planOf(store: LearnStore): Plan {
   return { nodeWrites: writes, removes, sidecars: sidecarMap(store), state: buildState(store) }
 }
 
-/** 写计划 → storage 的 commit 操作（同步版与异步版共用一份清单） */
+/** Write plan -> storage commit operations (sync and async versions share one list) */
 function planOps(uid: string, plan: Plan): Array<{
   rel: string
   kind?: 'json'
@@ -147,7 +149,7 @@ function commitPlan(plan: Plan): void {
   prevSlice = pending ? graphOf(pending) : prevSlice
 }
 
-/** 排一次落盘；真正写盘时再从 pending 现摊（防抖期间多次 set 只写最后一份） */
+/** Schedule one persistence pass; on actual write the pending list is flattened fresh (multiple sets during debounce write only the last batch) */
 export function saveV4Disk(uid: string, store: LearnStore): void {
   if (!active) return
   pending = store

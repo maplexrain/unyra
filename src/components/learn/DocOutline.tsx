@@ -5,29 +5,32 @@ import { renderInline } from '../../lib/markdown'
 import { t } from '../../i18n'
 
 interface Props {
-  /** 正文大纲树（见 lib/outline） */
+  /** Body outline tree (see lib/outline) */
   items: OutlineNode[]
-  /** 视口当前落在第几个标题上（-1 = 还没到第一个标题） */
+  /** Which heading the viewport currently rests on (-1 = not reached the first heading yet) */
   activeIndex: number
-  /** 点某一项：交给文档列缓动滚到该标题处 */
+  /** Click an entry: hand it to the document list to ease-scroll to that heading */
   onJump: (index: number) => void
-  /** 跳转之后把浮层收起来 */
+  /** After the jump, close the overlay */
   onDismiss: () => void
-  /** 退场中：改播收回动画（见 motion.css 的 moji-tip-out），收回方向与出场相反 */
+  /** Exiting: play the close animation (see motion.css's moji-tip-out), close direction opposite the open */
   closing?: boolean
 }
 
 /**
- * 标题大纲浮层：**从文档区右侧悬浮组的那颗按钮弹出**（入口在 DocFloat），
- * 一张浮在正文上的卡片，列出当前 markdown 的全部标题，点一条跳到那一节。
+ * Heading outline overlay: **pops out from the floating group's button on the right of
+ * the document area** (entry in DocFloat), a card floating over the body listing all
+ * headings in the current markdown; click one to jump to that section.
  *
- * 从前它常驻在正文左边（带「固定」功能的窄边栏），如今降级成按需出现的 tip：
- * 常驻的一列对短文档太重、对长文档又占地方，而「看看这份文档有什么、跳到某一节」
- * 本来就是偶尔才做的事。展开/收起与层级引导线照旧——大纲本身的样子没变，
- * 变的只是它什么时候出现。
+ * It used to live permanently left of the body (a narrow sidebar with a 'pin' feature);
+ * now it degrades to an on-demand tip: a permanent column is too heavy for short
+ * documents and takes space on long ones, while 'see what this document has, jump to a
+ * section' is something done only occasionally. Expand/collapse and level guide lines are
+ * unchanged — the outline itself looks the same; only when it appears has changed.
  *
- * 带下级的标题可以收起；收起状态按标题序号记，因为正文每次流式更新都会
- * 重新抽取大纲、节点对象每次都是新的，拿对象当键会立刻失效。
+ * Headings with children can collapse; collapsed state is recorded by heading index,
+ * because the body re-extracts the outline on every streaming update and node objects
+ * are fresh each time, so using the object as a key fails immediately.
  */
 export default function DocOutline({ items, activeIndex, onJump, onDismiss, closing = false }: Props) {
   const [collapsed, setCollapsed] = useState<ReadonlySet<number>>(() => new Set())
@@ -36,9 +39,10 @@ export default function DocOutline({ items, activeIndex, onJump, onDismiss, clos
   const navRef = useRef<HTMLElement | null>(null)
 
   /**
-   * 标题要「再渲染一次」才好看：outline 抽出来的是源文本，标题里若有公式，
-   * 它会以 $…$ 的形式躺在那里（见 lib/outline 的 headingText）。
-   * 这里按行号缓存解析结果——展开收起会重渲染这一栏，每次重解析一遍公式是白花的力气。
+   * Headings need to 'render once more' to look right: the outline extracts source text;
+   * if a heading holds a formula, it sits there as $…$ (see lib/outline's headingText).
+   * Here parse results are cached by line number — expanding/collapsing re-renders this
+   * pane, and re-parsing the formula every time is wasted effort.
    */
   const htmlOf = useMemo(() => {
     const map = new Map<number, string>()
@@ -60,10 +64,11 @@ export default function DocOutline({ items, activeIndex, onJump, onDismiss, clos
   }
 
   /**
-   * 当前标题滚出浮层的可视范围时，把它带回来。
-   * 不用 scrollIntoView：那会连带滚动所有祖先容器（整页都跟着动一下），
-   * 这里让列表自己滚就够了。offsetTop 相对的是卡片（nav 不是定位元素），
-   * 减掉 nav 自己的 offsetTop 才是列表内的位置。
+   * Bring the current heading back when it scrolls out of the overlay's visible range.
+   * We do not use scrollIntoView: that scrolls every ancestor container along (the whole
+   * page moves); here letting the list scroll itself is enough. offsetTop is relative to
+   * the card (nav is not a positioned element); subtract nav's own offsetTop to get the
+   * in-list position.
    */
   useEffect(() => {
     const nav = navRef.current
@@ -73,16 +78,17 @@ export default function DocOutline({ items, activeIndex, onJump, onDismiss, clos
     const bottom = top + el.offsetHeight
     if (top < nav.scrollTop) nav.scrollTop = top - 6
     else if (bottom > nav.scrollTop + nav.clientHeight) nav.scrollTop = bottom - nav.clientHeight + 6
-    // rows 变化（展开/收起）后当前项的位置也变了，一并重新对齐
+    // After rows change (expand/collapse) the current entry's position also changes; realign together
   }, [activeIndex, rows])
 
   return (
     /*
-      外层只管定位与气泡的小三角；圆角、边框、裁切都在内层的卡片上——
-      overflow-hidden 会把探出去的三角裁掉，所以两者必须分开。
-      卡片背景与正文同一张底色（bg-card），看起来才是「文档冒出来的气泡」
-      而不是一片浮着的白纸；出场动画见 motion.css 的 .moji-tip-pop。
-    */
+     * The outer layer only handles positioning and the bubble's little triangle; rounded
+     * corners, border and crop are on the inner card — overflow-hidden would crop the
+     * protruding triangle, so the two must be separate. Card background shares the body's
+     * base color (bg-card), so it reads as 'a bubble rising out of the document' rather
+     * than a floating white sheet; open animation in motion.css's .moji-tip-pop.
+     */
     <div
       className={`no-print absolute left-full top-0 ml-2 z-30 ${closing ? 'moji-outline-out' : 'moji-outline-pop'}`}
     >
@@ -111,7 +117,7 @@ export default function DocOutline({ items, activeIndex, onJump, onDismiss, clos
                 animationDelay: `${Math.min(idx * 16, 160)}ms`,
               }}
             >
-              {/* 层级引导线：缩进之外再给一条竖线，深层标题才看得出归属 */}
+              {/* Hierarchy guide line: a vertical rule beyond the indentation, so deep headings still show which they belong to */}
               {row.depth > 1 && (
                 <span
                   className="pointer-events-none absolute inset-y-0 w-px bg-line"
@@ -153,8 +159,8 @@ export default function DocOutline({ items, activeIndex, onJump, onDismiss, clos
                       aria-hidden="true"
                     />
                   )}
-                  {/* 内容来自 renderInline（已过 DOMPurify），公式与正文同款渲染；
-                      内联公式在大纲里比正文小一号，跟着字号走才不会把行撑开 */}
+                  {/* Content comes from renderInline (already passed DOMPurify); formulas render the same as in the body.
+                      Inline formulas are one size smaller in the outline; scaling with the font keeps them from stretching the row */}
                   <span
                     className="moji-outline-label [&_.katex]:text-[0.94em]"
                     dangerouslySetInnerHTML={{ __html: htmlOf.get(row.index) ?? row.text }}

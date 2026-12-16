@@ -1,8 +1,9 @@
 /**
- * 群聊头像：多张 agent 头像卡牌叠在一起，而不是一个通用的「群」图标。
+ * Group chat avatar: stacks several agent avatar cards instead of a generic 'group' icon.
  *
- * 卡牌数目最多三张，左中右轻微旋转、互相压住；这样群聊在名册里和单聊一样有
- * 「这里面有谁」的具体感，同时不会为了展示全员把 60px 的入口塞满。
+ * At most three cards, slightly rotated and overlapping left/center/right. This gives group
+ * chats the same concrete 'who is in here' feel as direct chats, without crowding the 60px
+ * entry to show everyone.
  */
 import { Users } from 'lucide-react'
 import type { AgentTeamMode } from './conversationList'
@@ -21,7 +22,7 @@ export function GroupAvatarStack({
   className = '',
 }: {
   agents: readonly GroupAvatarAgent[]
-  /** 整个头像占位的边长；卡牌按比例缩放 */
+  /** Side length of the avatar placeholder; cards scale proportionally */
   size?: number
   className?: string
 }) {

@@ -1,12 +1,14 @@
 /**
- * shotShapes.ts — 截图标注对象的画布渲染
- * 职责：把矩形 / 圆框 / 马赛克 / 箭头 / 文字等标注对象绘制到给定 2D 上下文，
- * 并提供对象与选区的缩放手柄、圆角矩形等绘制辅助。
- * （自 ScreenshotEditor.tsx 原样搬出；马赛克取样的离屏画布由闭包读取改为显式入参 offCanvas。）
+ * shotShapes.ts — canvas rendering of screenshot annotation objects.
+ * Owns: drawing annotation objects (rectangle / circle / mosaic / arrow / text) onto a given
+ * 2D context, and providing object/selection scaling handles, rounded-rectangle and other
+ * drawing helpers.
+ * (Moved over unchanged from ScreenshotEditor.tsx; the offscreen canvas for mosaic sampling
+ * changed from closure read to an explicit offCanvas parameter.)
  */
 import type { AnnotationObject, Rect } from './types'
 
-// 绘制几何对象选中的 8 个边框缩放手柄（提醒用户可以拉尺寸）
+// Draw the 8 border scaling handles for a selected geometric object (signaling the user it can be resized)
 const drawObjectResizeHandles = (ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number) => {
   const normX = Math.min(x, x + w)
   const normY = Math.min(y, y + h)
@@ -28,7 +30,7 @@ const drawObjectResizeHandles = (ctx: CanvasRenderingContext2D, x: number, y: nu
   }
 }
 
-// 绘制 8 个手柄
+// Draw the 8 handles
 export const drawSelectionHandles = (ctx: CanvasRenderingContext2D, sel: Rect) => {
   const { x, y, width: w, height: h } = sel
   const sz = 7
@@ -47,7 +49,7 @@ export const drawSelectionHandles = (ctx: CanvasRenderingContext2D, sel: Rect) =
   }
 }
 
-// 绘制圆角矩形辅助函数
+// Rounded-rectangle drawing helper
 function roundRect(
   ctx: CanvasRenderingContext2D,
   x: number,
@@ -73,12 +75,12 @@ function roundRect(
   if (stroke) ctx.stroke()
 }
 
-// 单个对象渲染器（包含带边框文本框连接的箭头）
+// Single-object renderer (includes arrows connected to bordered text boxes)
 export const renderAnnotationObject = (
   ctx: CanvasRenderingContext2D,
   obj: AnnotationObject,
   isSelected: boolean,
-  // 离屏原图画布：马赛克取样的像素来源（原组件闭包中的 offscreenCanvasRef.current）
+  // Offscreen original canvas: pixel source for mosaic sampling (offscreenCanvasRef.current in the original component closure)
   offCanvas: HTMLCanvasElement | null,
 ) => {
   ctx.save()
@@ -114,7 +116,7 @@ export const renderAnnotationObject = (
       drawObjectResizeHandles(ctx, obj.x, obj.y, obj.width, obj.height)
     }
   } else if (obj.type === 'mosaic') {
-    // 马赛克对象处理
+    // Mosaic object handling
     const off = offCanvas
     if (off) {
       const offCtx = off.getContext('2d')
@@ -149,13 +151,13 @@ export const renderAnnotationObject = (
     const angle = Math.atan2(dy, dx)
     const headlen = Math.max(12, obj.strokeWidth * 3.5)
 
-    // 箭杆
+    // Arrow shaft
     ctx.beginPath()
     ctx.moveTo(obj.x1, obj.y1)
     ctx.lineTo(obj.x2, obj.y2)
     ctx.stroke()
 
-    // 箭头头部 (在 (x2, y2))
+    // Arrow head (at (x2, y2))
     ctx.beginPath()
     ctx.moveTo(obj.x2, obj.y2)
     ctx.lineTo(
@@ -169,12 +171,12 @@ export const renderAnnotationObject = (
     ctx.closePath()
     ctx.fill()
 
-    // 非箭头的一端（起点 x1, y1）圆点连接指示
+    // Non-arrow end (start x1, y1) dot connector indicator
     ctx.beginPath()
     ctx.arc(obj.x1, obj.y1, Math.max(3, obj.strokeWidth), 0, Math.PI * 2)
     ctx.fill()
 
-    // 连接的带边框文本框展示（非箭头端）
+    // Connected bordered text box display (non-arrow end)
     if (obj.text) {
       ctx.font = 'bold 13px system-ui, sans-serif'
       ctx.textBaseline = 'middle'
@@ -184,7 +186,7 @@ export const renderAnnotationObject = (
       const tx = obj.x1 - textW / 2
       const ty = obj.y1 - textH - 8
 
-      // 连线到文本框底边
+      // Line to the text box bottom edge
       ctx.beginPath()
       ctx.moveTo(obj.x1, obj.y1)
       ctx.lineTo(obj.x1, ty + textH)
@@ -192,19 +194,19 @@ export const renderAnnotationObject = (
       ctx.lineWidth = 1.5
       ctx.stroke()
 
-      // 文本框底色与边框
+      // Text box background and border
       ctx.fillStyle = 'rgba(15, 23, 42, 0.92)'
       ctx.strokeStyle = obj.color
       ctx.lineWidth = 1.8
       roundRect(ctx, tx, ty, textW, textH, 6, true, true)
 
-      // 文本内容
+      // Text content
       ctx.fillStyle = '#ffffff'
       ctx.fillText(obj.text, tx + 8, ty + textH / 2)
     }
 
     if (isSelected) {
-      // 选中时显示两端手柄
+      // Show both-end handles when selected
       ctx.fillStyle = '#ffffff'
       ctx.strokeStyle = '#38bdf8'
       ctx.lineWidth = 1.5
@@ -234,7 +236,7 @@ export const renderAnnotationObject = (
       ctx.strokeRect(obj.x - 4, obj.y - 4, textW + 8, textH + 8)
       ctx.setLineDash([])
 
-      // 右下角缩放手柄（拉尺寸）
+      // Bottom-right scaling handle (resize)
       const sz = 6
       const half = sz / 2
       const hx = obj.x + textW + 4

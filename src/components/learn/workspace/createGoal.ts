@@ -1,9 +1,11 @@
 /**
- * 从现有 store 派生一个完整的新学习目标工作区。
+ * Derive a complete new learning-goal workspace from the current store.
  *
- * 为什么单独拆出来：新建目标不只有 `goals` 数组那一行——还要有空的 Agent 会话、
- * Agent 导师页签、结构（大纲）页签与页签归属。启动时「没有任何目标就自动建一个」
- * 和用户点「新建目标」必须走同一条路，否则自动建出来的目标会缺页签、缺会话。
+ * Split out on its own: creating a goal is not just the one `goals` array entry — it
+ * also needs an empty Agent conversation, an Agent mentor tab, a structure (outline)
+ * tab, and tab ownership. The startup 'auto-create a goal when there are none' and
+ * the user's 'new goal' click must go through the same path, otherwise the
+ * auto-created goal would miss tabs and conversations.
  */
 import type { Conversation, LearnStore, LearningGoal, TabRef } from '../../../learn/types'
 import { activateIn, claimTab, ensureGoalAgentTeamTab, openAnchorOutline, withOwners } from '../../../learn/groups'
@@ -14,11 +16,11 @@ import { upsertAgentTab, withAgentTabs } from '../../../learn/agentTabs'
 import { nextDefaultGoalTitle } from './goalNaming'
 
 export interface CreateGoalWorkspaceInput {
-  /** 省略就用「新目标 N」，与手动新建按钮同一套命名 */
+  /** Omit to use 'New Goal N', same naming as the manual new-goal button */
   title?: string
-  /** 测试注入；生产环境省略 */
+  /** Test injection; omitted in production */
   goalId?: string
-  /** 测试注入；生产环境省略 */
+  /** Test injection; omitted in production */
   now?: number
 }
 
@@ -45,14 +47,14 @@ export function createGoalWorkspace(
     updatedAt: now,
   }
 
-  // 创建一个空的 Agent 会话（无首发消息，不主动调用模型）
+  // Create an empty Agent conversation (no first message, does not call the model on its own)
   const conversation: Conversation = {
     ...makeConversation(goalId),
     messages: [],
     updatedAt: now,
   }
 
-  // 打开 Agent 导师页签置前
+  // Open the Agent mentor tab and bring it to front
   const tab0 = upsertAgentTab(
     store.agentTabs ?? [],
     store.agentActiveTab ?? null,
@@ -60,7 +62,7 @@ export function createGoalWorkspace(
     true,
   )
 
-  // 结构页签（节点宇宙），以目标 id 为锚
+  // Structure tab (node universe), anchored by goal id
   const rootRef: TabRef & { kind: 'outline' } = { kind: 'outline', nodeId: goalId, goalId }
   const rootId = tabKey(rootRef)
 

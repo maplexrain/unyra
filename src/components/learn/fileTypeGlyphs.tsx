@@ -1,19 +1,21 @@
 /*
- * Office / 电子书这几类文件的专属字形。
+ * Dedicated glyphs for Office / ebook file types.
  *
- * `@react-symbols/icons` 已经覆盖代码、图片、音视频、压缩包等一大票扩展名，
- * 但 docx / epub / pptx 这些常用格式在它的表里没有条目，会落到默认的灰纸页。
- * 这里只补它缺的那几族——同一张「折角纸」底、不同色标与白色符号：
- * 一眼能分出 Word、表格、幻灯片、电子书，不必再靠文件名猜。
+ * `@react-symbols/icons` already covers many extensions for code, images, audio-video, and
+ * archives, but common formats like docx / epub / pptx are missing from its table and fall
+ * back to the default gray page. This only adds the missing families — a shared folded-corner
+ * paper base with different color marks and white symbols — so Word, spreadsheets, slides, and
+ * ebooks are recognizable at a glance, without guessing from the filename.
  *
- * 16px 是页签与资源管理器的主尺寸（项目树会缩到 12px），所以字形都按
- * 「填色纸页 + 白色粗符号」画，不依赖小字号文字。
+ * 16px is the main size for tabs and the resource explorer (the project tree shrinks to 12px),
+ * so glyphs are drawn as a filled paper page plus a bold white symbol, not relying on small
+ * text.
  */
 import type { SVGProps } from 'react'
 
 type GlyphProps = SVGProps<SVGSVGElement>
 
-/** 一张带右上折角的纸：所有文档族共用的底 */
+/** A paper page with an upper-right folded corner: the shared base for all document families */
 function Paper({ color, children, ...props }: GlyphProps & { color: string }) {
   return (
     <svg viewBox="0 0 16 16" aria-hidden="true" {...props}>
@@ -27,7 +29,7 @@ function Paper({ color, children, ...props }: GlyphProps & { color: string }) {
   )
 }
 
-/** Word 族：蓝色纸页 + 白色 W */
+/** Word family: blue page + white W */
 export function WordFileGlyph(props: GlyphProps) {
   return (
     <Paper color="#2B579A" {...props}>
@@ -43,7 +45,7 @@ export function WordFileGlyph(props: GlyphProps) {
   )
 }
 
-/** 表格族：绿色纸页 + 白色网格 */
+/** Spreadsheet family: green page + white grid */
 export function SheetFileGlyph(props: GlyphProps) {
   return (
     <Paper color="#217346" {...props}>
@@ -53,7 +55,7 @@ export function SheetFileGlyph(props: GlyphProps) {
   )
 }
 
-/** 幻灯片族：橙色纸页 + 白色柱状图 */
+/** Slides family: orange page + white bar chart */
 export function SlidesFileGlyph(props: GlyphProps) {
   return (
     <Paper color="#D24726" {...props}>
@@ -64,7 +66,7 @@ export function SlidesFileGlyph(props: GlyphProps) {
   )
 }
 
-/** 电子书族：紫色纸页 + 白色翻开的书 */
+/** Ebook family: purple page + white open book */
 export function EbookFileGlyph(props: GlyphProps) {
   return (
     <Paper color="#7C3AED" {...props}>
@@ -75,7 +77,7 @@ export function EbookFileGlyph(props: GlyphProps) {
   )
 }
 
-/** 试卷族：琥珀纸页 + 白色题行与勾选 */
+/** Exam family: amber page + white question rows and check mark */
 export function ExamFileGlyph(props: GlyphProps) {
   return (
     <Paper color="#B45309" {...props}>
@@ -85,7 +87,7 @@ export function ExamFileGlyph(props: GlyphProps) {
   )
 }
 
-/** 课堂族：青绿纸页 + 白色播放三角 */
+/** Classroom family: teal page + white play triangle */
 export function ClassroomFileGlyph(props: GlyphProps) {
   return (
     <Paper color="#0F766E" {...props}>
@@ -95,7 +97,7 @@ export function ClassroomFileGlyph(props: GlyphProps) {
   )
 }
 
-/** 超级文档族：靛蓝纸页 + 白色四角星，和普通 HTML 明确分开 */
+/** Superdoc family: indigo page + white four-point star, clearly separated from plain HTML */
 export function SuperdocFileGlyph(props: GlyphProps) {
   return (
     <Paper color="#4F46E5" {...props}>

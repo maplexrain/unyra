@@ -1,10 +1,12 @@
 /**
- * 设置 → 插件：列出 `{root}/plugins/{uuid}/` 里的插件目录、开关与重载。
+ * Settings → Plugins: list plugin directories under `{root}/plugins/{uuid}/`, with toggles and
+ * reload.
  *
- * 列表项可点进PluginDetail；本页同时是 `.uxt` 安装落点——外部插件包拖进
- * 页面松手后由主进程解压、校验并落成新的 uuid 目录（默认不启用）。
- * 插件自己的配置页不在这里画——配置页由插件注册的 React 组件渲染，
- * 入口在顶栏「插件」列表里点开（见 components/plugins/PluginButton）。
+ * A list row opens PluginDetail; this page is also the drop target for `.uxt` installs — after
+ * dropping an external plugin package onto the page, the main process unpacks, validates and
+ * lays it down as a new uuid directory (disabled by default). The plugin's own config page is
+ * not drawn here — it is rendered by the React component the plugin registered, opened from the
+ * plugin list in the top bar (see components/plugins/PluginButton).
  */
 
 import { useEffect, useState, useSyncExternalStore } from 'react'

@@ -1,15 +1,18 @@
 /**
- * PDF 的 OCR 缓存：合并、按路径暂存。
+ * OCR cache for PDFs: merged and staged by path.
  *
- * 为什么单独一层：
- * - 一页识别完成就写回，多页并发时**不能拿各自那份旧快照互相覆盖**；
- * - 文件节点是最终归属，但还没建节点时也得有个暂存处，否则关一次页签就白识别；
- * - 清缓存后，旧的在途识别结果不能再把页面「复活」。
+ * Why a separate layer:
+ * - A page writes back as soon as recognized; with concurrent pages, their old snapshots must
+ *   not overwrite each other;
+ * - The file node is the final home, but there must be a staging place before the node exists,
+ *   otherwise one tab close wastes the recognition;
+ * - After clearing the cache, old in-flight recognition results must not bring a page back to
+ *   life.
  */
 import type { FileOcrCache, FileOcrPage } from '../../../learn/v4/model'
 
 const LOCAL_KEY_PREFIX = 'moji:pdf-ocr:v1:'
-/** 未绑定节点时的暂存上限：只留最近这么多页，避免把 localStorage 撑爆 */
+/** Staging limit when not bound to a node: keep only the most recent pages, to avoid overflowing localStorage */
 const MAX_LOCAL_PAGES = 60
 
 export function emptyOcrCache(): FileOcrCache {
@@ -22,7 +25,7 @@ function pageTime(page: FileOcrPage | undefined): number {
     : 0
 }
 
-/** 单页写入：以当前缓存为基底，只覆盖这一页 */
+/** Single-page write: base on the current cache, overwrite only this page */
 export function withOcrPage(
   base: FileOcrCache | undefined,
   pageNum: number,
@@ -36,10 +39,11 @@ export function withOcrPage(
 }
 
 /**
- * 合并两份缓存：同页以 `createdAt` 更新的为准。
+ * Merge two caches: for the same page, the one with the newer `createdAt` wins.
  *
- * 只增不减——节点回流的快照可能比本地乐观写入旧，不能把本地刚识别出的页冲掉。
- * `ignoreBefore` 用于「清缓存」：早于清除时刻的页一律不再收回来。
+ * Only adds, never removes — a snapshot flowing back from the node may be older than the local
+ * optimistic write, so it must not wipe locally recognized pages. `ignoreBefore` is used for
+ * 'clear cache': pages earlier than the clear time are not taken back.
  */
 export function mergeOcrCaches(
   base: FileOcrCache | undefined,
@@ -64,7 +68,7 @@ export function mergeOcrCaches(
   return changed ? { version: 1, pages } : current
 }
 
-/** 只留最近写入的若干页：key 按页号排，不必精确，够本地暂存用 */
+/** Keep only the most recently written pages: keys sorted by page number, no precision required, enough for local staging */
 function trimLocalCache(cache: FileOcrCache): FileOcrCache {
   const entries = Object.entries(cache.pages)
   if (entries.length <= MAX_LOCAL_PAGES) return cache
@@ -77,7 +81,7 @@ function trimLocalCache(cache: FileOcrCache): FileOcrCache {
 
 const localKeyOf = (path: string): string => LOCAL_KEY_PREFIX + path.replace(/\\/g, '/')
 
-/** 未绑定节点时的暂存：关页签 / 重启后还能把 OCR 结果接回来 */
+/** Staging when not bound to a node: OCR results can be restored after tab close / restart */
 export function loadPdfOcrCache(path: string): FileOcrCache | undefined {
   if (typeof localStorage === 'undefined') return undefined
   try {
@@ -111,7 +115,7 @@ export function savePdfOcrCache(path: string, cache: FileOcrCache): void {
     }
     localStorage.setItem(localKeyOf(path), JSON.stringify(trimmed))
   } catch {
-    // 配额满 / 隐私模式：缓存失败不该打断阅读
+    // Quota full / private mode: a cache failure must not interrupt reading
   }
 }
 
@@ -120,6 +124,6 @@ export function clearPdfOcrCache(path: string): void {
   try {
     localStorage.removeItem(localKeyOf(path))
   } catch {
-    // 忽略
+    // Ignore
   }
 }

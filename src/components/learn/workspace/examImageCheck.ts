@@ -1,11 +1,14 @@
 /*
- * 试卷插图的视觉自检：出卷落库后，把每张 SVG 渲染成位图，交给当前模型的视觉能力
- * 检查一遍「能不能正常渲染、与题干是否相符」；发现坏图再让模型重画一轮，修完写回试卷。
+ * Visual self-check for exam illustrations: after the exam is persisted, render each SVG to a
+ * bitmap and have the current model's vision ability check 'does it render properly and match
+ * the question stem'; on a bad image, have the model redraw one round, then write the fix back
+ * to the exam.
  *
- * 为什么是后台任务而不是 exam.create 的一部分：沙箱一次 execute 只有 15 秒
- * （agent/sandbox/limits），两跳视觉请求轻松超出它——把检查挂在 exam.create 里
- * 等于把整段编排拖死。所以 exam.create 只在回执里说「已启动自检」，这里修完后
- * 打补丁（replaceQuestionImages）并 toast；模型不需要、也无法参与这个过程。
+ * Why a background task rather than part of exam.create: one sandbox execute is only 15 seconds
+ * (agent/sandbox/limits), and two vision requests easily exceed it — hanging the check in
+ * exam.create would stall the whole orchestration. So exam.create only reports 'self-check
+ * started' in the receipt; here, after fixing, patch (replaceQuestionImages) and toast. The
+ * model does not need to, and cannot, take part in this process.
  */
 
 import { chatCompleteWith } from '../../../ai/client'
@@ -16,18 +19,18 @@ import { replaceQuestionImages } from '../../../learn/v4/view'
 import { t } from '../../../i18n'
 import type { ExamToolHost } from './examTools'
 
-/** 交给视觉模型的位图宽度：看得清坐标轴与文字，又不至于把请求撑大 */
+/** Bitmap width handed to the vision model: axes and text legible, without bloating the request */
 const RASTER_WIDTH = 640
-/** 每一跳的时间上限；到点放弃，自检失败不拖累出卷 */
+/** Time limit per hop; give up at the limit, so a self-check failure does not hold up exam generation */
 const STEP_TIMEOUT_MS = 90_000
 
 interface Figure {
-  /** 出题顺序里的下标（发给质检模型的编号） */
+  /** Index in question order (the number sent to the QA model) */
   index: number
   questionId: string
   stem: string
   svg: string
-  /** null = 浏览器就渲染不出来——这本身就是「坏」，不用再问模型 */
+  /** null = the browser could not render it — that itself is 'bad', no need to ask the model */
   png: string | null
 }
 
@@ -36,7 +39,7 @@ type FigureQuestion = ExamQuestion & { image: string }
 export const hasExamFigures = (questions: ExamQuestion[]): boolean =>
   questions.some((q) => typeof q.image === 'string' && !!q.image)
 
-/** 出题回执里给模型的那句话：自检由宿主做，模型不要过问（模型不支持视觉时如实说） */
+/** The sentence given to the model in the exam receipt: the self-check is done by the host; the model should not weigh in (say so honestly when the model lacks vision) */
 export function figureSelfCheckNote(questions: ExamQuestion[]): string {
   const n = questions.filter((q) => typeof q.image === 'string' && !!q.image).length
   if (!n) return ''
@@ -52,7 +55,7 @@ export function figureSelfCheckNote(questions: ExamQuestion[]): string {
   )
 }
 
-/** 把 SVG 源码画成 PNG data URL；画不出（源码坏、引用外部资源）返回 null */
+/** Render SVG source to a PNG data URL; return null if it cannot be drawn (bad source, external resource referenced) */
 export function svgToPngDataUrl(svg: string, width = RASTER_WIDTH): Promise<string | null> {
   return new Promise((resolve) => {
     let url: string
@@ -81,7 +84,7 @@ export function svgToPngDataUrl(svg: string, width = RASTER_WIDTH): Promise<stri
           done(null)
           return
         }
-        // 白底：模型的图常是深色线条，透明底在深色主题里会被读成「黑块」
+        // White background: model images often have dark lines; a transparent background reads as a 'black block' in dark theme
         ctx.fillStyle = '#ffffff'
         ctx.fillRect(0, 0, canvas.width, canvas.height)
         ctx.drawImage(img, 0, 0, canvas.width, canvas.height)
@@ -95,7 +98,7 @@ export function svgToPngDataUrl(svg: string, width = RASTER_WIDTH): Promise<stri
   })
 }
 
-/** 模型的回复经常裹着说明文字或 ``` 围栏——抠第一段 {…} 出来当 JSON */
+/** Model replies often wrap prose or ``` fences — extract the first {…} block as JSON */
 function extractJson(raw: string): Record<string, unknown> | null {
   const start = raw.indexOf('{')
   const end = raw.lastIndexOf('}')
@@ -111,11 +114,11 @@ function extractJson(raw: string): Record<string, unknown> | null {
 const dataUrlPart = (png: string): ChatContentPart => ({
   type: 'image',
   mime: 'image/png',
-  // chatCompleteWith 的协议层要的是裸 base64（data: 前缀由 toXxx 拼）
+  // The chatCompleteWith protocol layer expects bare base64 (the data: prefix is assembled by toXxx)
   data: png.replace(/^data:image\/png;base64,/, ''),
 })
 
-/** 第一跳：全部图 + 题干交给质检模型，回 JSON 结论 */
+/** First hop: hand all images + question stems to the QA model, which returns a JSON verdict */
 function buildCheckMessages(figures: Figure[]): ChatMessage[] {
   const parts: ChatContentPart[] = [
     {
@@ -135,7 +138,7 @@ function buildCheckMessages(figures: Figure[]): ChatMessage[] {
   return [{ role: 'user', content: parts }]
 }
 
-/** 第二跳：把坏图的原 SVG 与坏因交回去，让模型重画 */
+/** Second hop: send back the bad images' original SVG and reasons, and have the model redraw */
 function buildFixMessages(broken: Array<Figure & { reason: string }>): ChatMessage[] {
   const parts: ChatContentPart[] = [
     {
@@ -153,8 +156,9 @@ function buildFixMessages(broken: Array<Figure & { reason: string }>): ChatMessa
 }
 
 /**
- * 对一份刚出的卷子跑插图自检（fire-and-forget，exam.create 里 void 调用）。
- * 结局一律 toast：全过、修了几张、或没查成——用户不必翻对话也知道图的情况。
+ * Run the illustration self-check on a freshly generated exam (fire-and-forget; a void call in
+ * exam.create). Every outcome is toasted: all passed, a few fixed, or could not be checked —
+ * the user knows the image situation without scrolling the conversation.
  */
 export async function selfCheckExamFigures(
   host: Pick<ExamToolHost, 'getLatest' | 'set' | 'onToast'>,
@@ -170,7 +174,7 @@ export async function selfCheckExamFigures(
     provider = g.provider
     model = g.model
   } catch {
-    return // 没配提供商：出题回执里已说明，这里静默
+    return // No provider configured: already noted in the exam receipt; stay silent here
   }
 
   try {
@@ -200,7 +204,7 @@ export async function selfCheckExamFigures(
         if (r.ok === false) verdicts.set(i, typeof r.reason === 'string' && r.reason ? r.reason : '质检说渲染有问题')
       }
     }
-    // 浏览器都渲染不出来的图，模型根本没看到位图——不管质检怎么说都算坏
+    // An image the browser cannot render: the model never saw a bitmap — count it as bad regardless of the QA verdict
     const broken: Array<Figure & { reason: string }> = figures.map((f) => ({
       ...f,
       reason: f.png ? (verdicts.get(f.index) ?? '') : '浏览器渲染失败：源码不是合法 SVG 或引用了外部资源',
@@ -211,7 +215,7 @@ export async function selfCheckExamFigures(
       return
     }
 
-    // 第二跳只送坏图：好图不陪跑，请求体和等待时间都省下来
+    // Second hop sends only bad images: good images do not come along, saving request body and wait time
     const fixed: Record<string, string> = {}
     try {
       const fixRaw = await chatCompleteWith(provider, model, {
@@ -231,7 +235,7 @@ export async function selfCheckExamFigures(
         }
       }
     } catch (err) {
-      // 修复跳失败不影响结论的呈现：带着失败原因走「没修成」的分支
+      // A repair-hop failure does not affect verdict presentation: follow the 'could not fix' branch with the failure reason
       console.warn('[exam-image] fix round failed', err)
     }
 

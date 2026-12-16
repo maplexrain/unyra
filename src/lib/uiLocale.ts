@@ -1,19 +1,21 @@
 /**
- * 界面语言（全局设置）：渲染层这一侧的入口。
+ * UI language (global setting): the renderer-side entry point.
  *
- * 语言跟机器走，不跟用户走——存 appdata 的 global.yaml，与关窗行为同一套范式
- * （见 electron/storage/settings）。语言状态的拥有者仍是渲染层的 i18n 模块：
- * 每次语言变化经 App 挂的桥（setUiLocale）推给主进程，那边换自己的 t()、
- * 重建菜单并写进 global.yaml；这里只负责启动时读一次存档，
- * 以及给设置界面与登录页一个不牵扯外观设置的改名入口。
+ * Language follows the machine, not the user — stored in appdata's global.yaml, same
+ * pattern as close behavior (see electron/storage/settings). The renderer's i18n module
+ * still owns the language state: each change is pushed to the main process through the
+ * bridge mounted by App (setUiLocale), which swaps its own t(), rebuilds the menu, and
+ * writes global.yaml; this file only reads the saved setting once at startup and exposes
+ * a rename entry for the settings screen and login page that doesn't touch appearance
+ * settings.
  */
 import { setLocale, loadCustomLocalesFromDisk, type Locale } from '../i18n'
 
 export type { Locale }
 
-/** 启动时加载外部自定义语言包，并读取一次全局语言配置应用；读不到就保持 i18n 按系统语言的猜测 */
+/** At startup, load external custom locale packs and apply the global language config once; if unreadable, keep i18n's system-language guess */
 export async function loadUiLocale(): Promise<void> {
-  // 先把 locales/ 目录下的自定义语言加载进来
+  // First load the custom locales under locales/
   try {
     await loadCustomLocalesFromDisk()
   } catch {
@@ -25,11 +27,11 @@ export async function loadUiLocale(): Promise<void> {
     const l = await api?.getUiLocale?.()
     if (typeof l === 'string' && l.trim()) setLocale(l.trim())
   } catch {
-    // 读不到就按系统语言猜：这不是值得打断启动的错误
+    // If unreadable, guess by system language: this isn't an error worth interrupting startup for
   }
 }
 
-/** 切换界面语言：本地立即生效；落盘与主进程的菜单重建由 App 挂的桥顺路完成 */
+/** Switch UI language: applied locally immediately; persisting and the main-process menu rebuild are done along the App-mounted bridge */
 export function changeUiLocale(l: Locale): void {
   setLocale(l)
 }

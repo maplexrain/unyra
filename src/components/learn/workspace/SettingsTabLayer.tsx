@@ -1,9 +1,10 @@
 /**
- * 设置页的宿主层。
+ * Host layer for the settings page.
  *
- * 只挂当前显示的设置页：隐藏时直接卸载，不再让 SettingsPanel / 外观设置
- * 在 display:none 里跟着学习区每次 store 更新重渲染。设置分页、草稿都落盘/
- * 存在 localStorage，重新打开会按保存的状态恢复；滚动位置不保留是这个取舍的代价。
+ * Mounts only the settings page currently shown: it unmounts when hidden, instead of letting
+ * SettingsPanel / appearance settings re-render on every store update inside display:none.
+ * Settings pages and drafts persist to localStorage, and reopening restores the saved state;
+ * not preserving scroll position is the trade-off.
  */
 import type { LearnTab } from '../../../learn/types'
 import type { GroupBodyCtx } from './GroupBodyCtx'

@@ -1,10 +1,14 @@
 /**
- * `chat.send.suggest` 的统一清洗：建议是**用户下一步可以说什么**，不是 agent 的回复。
+ * Normalization for `chat.send.suggest`: a suggestion is **what the user might say next**, not
+ * an agent reply.
  *
- * 形状钉在这里，三处共用：沙箱入口、通道落盘、读盘归一化。规则：
- * - 最多 4 条，每条压成单行、去掉多余空白；
- * - 超过 60 字截断（点击后会直接发出去，太长不像一句用户会说的话）；
- * - 去重，空串丢弃；没有有效项时返回 undefined（不写这个字段）。
+ * The shape is fixed here and shared by three places: the sandbox entry, channel persistence,
+ * and read-back normalization. Rules:
+ * - at most 4 items, each flattened to one line with extra whitespace stripped;
+ * - truncate over 60 characters (on click it is sent as-is; too long does not read like a line
+ *   a user would say);
+ * - dedupe, drop empty strings; when there are no valid items return undefined (do not write
+ *   the field).
  */
 
 export const SUGGEST_MAX_ITEMS = 4

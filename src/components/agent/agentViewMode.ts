@@ -1,9 +1,10 @@
 /**
- * 智能体页的「对话 / 思维」视图状态（全局共用）。
+ * The agent page's 'chat / thinking' view state (shared globally).
  *
- * 以前它放在每个 AgentPanel 的局部 state 里：切到另一个 agent 就会换回默认的对话层，
- * 用户得每只 agent 各切一次。这里做成模块级单例，所有面板订阅同一份值；
- * 同一次会话里切 agent 保持当前层，刷新后也记得上次停在哪一层。
+ * It used to live in each AgentPanel's local state: switching to another agent would fall back
+ * to the default chat layer, and the user had to switch each agent again. Here it is a
+ * module-level singleton; every panel subscribes to the same value. Within one session,
+ * switching agents keeps the current layer, and after refresh it remembers the last layer.
  */
 import { useSyncExternalStore } from 'react'
 
@@ -37,12 +38,12 @@ export function setAgentViewMode(mode: AgentViewMode): void {
   try {
     localStorage.setItem(STORAGE_KEY, mode)
   } catch {
-    // 隐身模式 / 存储禁用：内存态仍然生效
+    // Stealth mode / storage disabled: the in-memory state still applies
   }
   for (const listener of listeners) listener()
 }
 
-/** AgentPanel 订阅全局视图状态；切换任意 agent 共享同一层 */
+/** AgentPanel subscribes to the global view state; every agent shares the same layer */
 export function useAgentViewMode(): AgentViewMode {
   return useSyncExternalStore(subscribeAgentViewMode, getAgentViewMode, getAgentViewMode)
 }

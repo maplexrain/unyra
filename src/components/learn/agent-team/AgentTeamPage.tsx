@@ -1,8 +1,8 @@
 /**
- * 智能体团队页签（AgentPanel 的 Tab 页宿主）
+ * Agent team tab page (the Tab-page host for AgentPanel)
  *
- * 直接承载原版 AgentSlot（页签条 + 保活 AgentTabPane），
- * 所有工作流、快速提问与单导师对话统一收口于此。
+ * Directly hosts the original AgentSlot (tab strip + kept-alive AgentTabPane); all
+ * workflows, quick questions and single-mentor conversations converge here.
  */
 
 import { memo, useEffect } from 'react'
@@ -12,20 +12,21 @@ export interface AgentTeamPageProps {
   active?: boolean
   focused?: boolean
   goalId?: string
-  /** 这一页所在的文档区分组格；交付项开副栏时认这一格 */
+  /** The document-area group slot this page belongs to; item delivery opens the side pane in this slot */
   groupId?: string
-  /** 是否持久化左侧列表/右侧历史栏的折叠状态；嵌入临时宿主时传 false，避免串扰原页签 */
+  /** Whether to persist the collapsed state of the left list / right history pane; pass false when embedded in a temporary host to avoid disturbing the original tabs */
   persistLayout?: boolean
   agentSlotDeps: AgentSlotDeps
 }
 
 /**
- * 隐藏的智能体页不需要跟着学习区 store 重渲染。
+ * Hidden agent pages do not need to re-render with the learning-area store.
  *
- * Parent（GroupBody）每次切页签都会重建 agentSlotDeps；不比较这个对象的身份，
- * 藏在 display:none 里的 AgentSlot / GroupChatPanel / AgentRosterSidebar
- * 会被整棵带着重渲染。active === false 时直接跳过，等它真的重新显示
- * （active 变 true）再拿最新 deps 渲一次。
+ * Parent (GroupBody) rebuilds agentSlotDeps on every tab switch; without comparing this
+ * object's identity, the hidden AgentSlot / GroupChatPanel / AgentRosterSidebar inside
+ * display:none would be dragged along and re-rendered wholesale. When active === false,
+ * skip directly; wait until it really shows again (active becomes true) and render once
+ * with the latest deps.
  */
 function sameAgentTeamPage(prev: AgentTeamPageProps, next: AgentTeamPageProps): boolean {
   if (
@@ -37,7 +38,7 @@ function sameAgentTeamPage(prev: AgentTeamPageProps, next: AgentTeamPageProps): 
   ) {
     return false
   }
-  // embedded 宿主（active 未传）语义不明，不做冻结
+  // embedded host (active not passed) has unclear semantics; do not freeze
   if (next.active === false) return true
   return prev.agentSlotDeps === next.agentSlotDeps
 }
@@ -52,7 +53,7 @@ function AgentTeamPage({
 }: AgentTeamPageProps) {
   const isFocused = focused ?? active ?? true
 
-  // 清除任何可能残留的 Browse Vim 虚拟平滑光标与拖尾
+  // Clear any leftover Browse Vim virtual smooth cursor and trail
   useEffect(() => {
     if (!isFocused) return
     const clearVimCursors = () => {

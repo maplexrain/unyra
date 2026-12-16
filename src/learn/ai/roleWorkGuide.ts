@@ -1,11 +1,14 @@
 /**
- * role 层专属的基座段：说话方式、对外协作、通道纪律与长会话压缩规程。
+ * Base segment exclusive to the role layer: speaking style, external collaboration, channel
+ * discipline, and long-session compaction protocol.
  *
- * 2026-12-02 二次定稿后的拆法（用户给的三份模板）：
- * - 说话方式从 `<agent_common>` 抽出，单独成段 `<speaking_style>`——只有 role 对外说话，
- *   work 不开口，把它写在公共基座里等于让 work 也去「像同事那样说话」；
- * - 协作、通道、压缩三段仍然逐字节一致（所有 role 同一份），所以一起放进 SHARED_AGENT_PREFIX
- *   （见 agentSharedPrefix）：越静态越靠前，缓存前缀才命中。
+ * Split after the 2026-12-02 second pass (per the three templates the user provided):
+ * - Speaking style was pulled out of `<agent_common>` into its own `<speaking_style>` segment:
+ *   only role speaks externally; work does not open its mouth, so putting it in the common
+ *   base would make work also "talk like a colleague";
+ * - Collaboration, channel, and compaction stay byte-identical (one copy shared by all
+ *   roles), so they live together in SHARED_AGENT_PREFIX (see agentSharedPrefix): the more
+ *   static, the further up front, so the cache prefix hits.
  */
 export const ROLE_SPEAKING_STYLE = [
   '### 说话方式（对外统一口吻）',

@@ -5,50 +5,55 @@ import { AVATAR_FILE_PREFIX, migrateDataUrlAvatar } from './avatar'
 import { listDir, readYaml, removePath, userRel, writeYaml } from '../lib/storage'
 
 /**
- * 用户数据的持久化与「数据作用域」。
+ * Persistence of user data and the 'data scope'.
  *
- * 落盘结构（root 见 electron/storage.ts，默认为 appdata 里的应用数据目录）：
+ * On-disk layout (root see electron/storage.ts, defaulting to the app data directory in
+ * appdata):
  *
- *   {root}/users/{uid}/user.yaml        用户信息（这个文件）
- *   {root}/users/{uid}/setting.yaml     用户配置（外观 + AI，见 lib/userSettings）
- *   {root}/users/{uid}/state.json       学习区界面状态
- *   {root}/users/{uid}/assets/…         静态资源（头像等，见 user/assets）
- *   {root}/users/{uid}/docs/…           教学文档（见 learn/files）
+ *   {root}/users/{uid}/user.yaml        user info (this file)
+ *   {root}/users/{uid}/setting.yaml     user config (appearance + AI, see lib/userSettings)
+ *   {root}/users/{uid}/state.json        learn-area UI state
+ *   {root}/users/{uid}/assets/…         static resources (avatar etc., see user/assets)
+ *   {root}/users/{uid}/docs/…            lesson docs (see learn/files)
  *
- * `assets/` 里放的是**真实文件**（头像就是一张 png），user.yaml 里只记一个
- * `asset:文件名` 的短地址。从前头像是把 base64 直接写进 user.yaml 的，那份文件因此
- * 动辄几百 KB、每次启动都要整份解析——这一版改掉了（见 user/types 的 avatar 字段）。
- * 目录**按需出现**：没有静态资源的用户在磁盘上就没有这个目录。
+ * `assets/` holds **real files** (an avatar is a png); user.yaml records only a short
+ * `asset:file-name` address. Previously avatars wrote base64 straight into user.yaml, making
+ * that file often hundreds of KB and parsed in full on every launch — this revision fixes
+ * that (see the avatar field in user/types). The directory appears **on demand**: a user with
+ * no static resources has no such directory on disk.
  *
- * **用户列表就是 users/ 下的目录列表**：不再有一份单独的索引文件——目录即索引，
- * 少一份需要保持同步的数据。目录名即 uid，也是 user.yaml 里的 id 的权威来源。
+ * **The user list is the list of directories under users/**: there is no separate index file —
+ * the directory is the index, one fewer piece of data to keep in sync. The directory name is
+ * the uid, and also the authoritative source for the id in user.yaml.
  *
- * 作用域是用户级隔离的机制：存储层（learn/store、ai/settings、lib/appearance）
- * 读取时同步取当前 uid，不必层层传参。只有「当前用户」这一个模块级变量，
- * 启动顺序由 lib/boot.ts 保证：先 bootstrapUsers() 与 restoreSession()，
- * 再载入该用户的配置与教学文档。
+ * Scope is the per-user isolation mechanism: storage layers (learn/store, ai/settings,
+ * lib/appearance) read the current uid synchronously, no parameter passing through layers.
+ * There is only this one module-level 'current user' variable; startup order is guaranteed by
+ * lib/boot.ts: bootstrapUsers() and restoreSession() first, then load that user's config and
+ * lesson docs.
  */
 
-/** 用户列表的内存缓存；bootstrapUsers 填充，增删改同步维护 */
+/** In-memory cache of the user list; filled by bootstrapUsers, kept in sync on add/remove/update */
 let users: User[] = []
 
 let currentUserId: string | null = null
 
-/* ---------- 作用域 ---------- */
+/* ---------- Scope ---------- */
 
 export function activeUserId(): string | null {
   return currentUserId
 }
 
 /**
- * 切换当前用户作用域。
- * 只改内存：谁是「当前用户」由会话决定（见 session.ts），这里不落盘。
+ * Switch the current user scope.
+ * Only memory is changed: who the 'current user' is decided by the session (see session.ts);
+ * nothing is persisted here.
  */
 export function setActiveUserScope(userId: string | null): void {
   currentUserId = userId
 }
 
-/* ---------- 读写 ---------- */
+/* ---------- Read / write ---------- */
 
 function normalizeUser(raw: unknown, fallbackId: string): User | null {
   const r = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>
@@ -62,15 +67,15 @@ function normalizeUser(raw: unknown, fallbackId: string): User | null {
 }
 
 /**
- * 把老数据里那段 base64 头像迁成 assets/ 下的真实文件（见 user/avatar 的
- * migrateDataUrlAvatar）。
+ * Migrate the legacy base64 avatar into a real file under assets/ (see
+ * migrateDataUrlAvatar in user/avatar).
  *
- * **必须在 normalizeProfile 之前动手**：normalizeAvatar 现在会把 `data:` 一律丢掉，
- * 先归一就等于当场把用户的头像删了——迁移就再也看不到它。所以在**原始** yaml 上改，
- * 改完再归一。
+ * **Must run before normalizeProfile**: normalizeAvatar now drops all `data:`, so normalizing
+ * first means deleting the user's avatar on the spot — migration would never see it again.
+ * So edit on the **raw** yaml, then normalize afterward.
  *
- * 迁移失败（写盘失败、data URL 形状不认）时原样返回，用户至少还留着那段 base64；
- * 下一次启动会再试一遍。
+ * On migration failure (write failure, unrecognized data URL shape) the original is returned;
+ * the user at least keeps that base64; it is retried on the next launch.
  */
 async function migrateAvatarIfNeeded(uid: string, raw: unknown): Promise<unknown> {
   if (!raw || typeof raw !== 'object') return raw
@@ -84,12 +89,12 @@ async function migrateAvatarIfNeeded(uid: string, raw: unknown): Promise<unknown
   const next = await migrateDataUrlAvatar(uid, avatar)
   if (next === avatar) return raw
   const migrated = { ...r, profile: { ...p, avatar: next } }
-  // 迁移后的 yaml 立刻写回：下一次启动读到的就是新形态，不会反复迁
+  // Write the migrated yaml back immediately: the next launch reads the new form, no repeated migration
   await writeYaml(userRelOf(uid), migrated)
   return migrated
 }
 
-/** user.yaml 的内容。id 与目录名同值：图个可读，读回时以目录名为准 */
+/** Contents of user.yaml. id matches the directory name: kept for readability; the directory name wins on read-back */
 function userDoc(user: User): Record<string, unknown> {
   return {
     version: 1,
@@ -101,15 +106,17 @@ function userDoc(user: User): Record<string, unknown> {
 }
 
 /**
- * 清扫某个用户 `assets/` 里不再被引用的头像文件。
+ * Sweep avatar files no longer referenced under a user's `assets/`.
  *
- * 「不再被引用」只有两种来路：换头像时留下的旧文件，以及在对话框里上传之后
- * **没保存就关掉**的那一张。两种都不该让 assets/ 一直攒下去；而它们的名字都带
- * `avatar-` 前缀，所以按「前缀 + 不等于当前在用的那一个」来清就够精确了——
- * 用户自己往 assets/ 里放的别的东西（这个目录本来就不只是给头像用的）不会被碰。
+ * 'No longer referenced' has only two sources: the old file left when switching avatars, and
+ * the one uploaded in the dialog but **closed without saving**. Neither should let assets/
+ * accumulate; both names carry the `avatar-` prefix, so sweeping by 'prefix + not the one in
+ * current use' is precise enough — other things the user placed in assets/ (this directory is
+ * not avatar-only) are not touched.
  *
- * 这里一律用**相对数据根**的路径（`listDir` / `removePath` + `userRel(uid, …)`），
- * 不走 `*User*` 那一组：bootstrap 时当前用户还没定，那一组会静默地什么都不做。
+ * Paths here are all **relative to the data root** (`listDir` / `removePath` + `userRel(uid, …)`),
+ * not the `*User*` group: at bootstrap the current user is not yet decided, and that group does
+ * nothing silently.
  */
 async function pruneAvatarAssets(uid: string, keep: string): Promise<void> {
   const entries = await listDir(userRel(uid, ASSETS_DIR))
@@ -127,9 +134,11 @@ async function writeUser(user: User): Promise<void> {
 }
 
 /**
- * 启动时调用一次：列出 users/ 下的用户；一个都没有（首次运行）就建一个默认用户。
+ * Called once at startup: list users under users/; if there are none (first run), create a
+ * default user.
  *
- * 返回的列表已按创建时间排序——目录列表的顺序由文件系统决定，不稳定。
+ * The returned list is sorted by creation time — directory listing order is decided by the
+ * filesystem and is unstable.
  */
 export async function bootstrapUsers(): Promise<User[]> {
   const entries = await listDir('users')
@@ -139,13 +148,14 @@ export async function bootstrapUsers(): Promise<User[]> {
   for (const uid of dirs) {
     const raw = await readYaml<Record<string, unknown>>(userRelOf(uid))
     /*
-     * 先迁头像、再归一（顺序不能反，见 migrateAvatarIfNeeded 的说明）。
-     * 顺手把 assets/ 里不再被引用的旧头像清掉：换过几次头像的用户，或者上传之后
-     * 没保存就关掉的那一次，都会在那里留下文件——启动是唯一「一定会经过」的时点。
+     * Migrate the avatar first, then normalize (order cannot be reversed, see the note in
+     * migrateAvatarIfNeeded). Also sweep old avatars no longer referenced under assets/: users who
+     * switched avatars a few times, or the upload closed without saving, leave files there — startup
+     * is the one moment that always passes through.
      */
     const migrated = await migrateAvatarIfNeeded(uid, raw)
-    // 目录在、user.yaml 读不出来（被手工删了、损坏了）：当作空画像的用户收下，
-    // 至少不让人凭空消失，之后保存时会把这个文件补回来
+    // Directory exists but user.yaml cannot be read (hand-deleted, corrupted): accept as a user with an empty profile,
+    // at least do not make the person vanish; the file is written back on the next save
     const user = normalizeUser(migrated, uid)
     if (user) {
       await pruneAvatarAssets(uid, user.profile.avatar)
@@ -165,7 +175,7 @@ export async function bootstrapUsers(): Promise<User[]> {
   return users
 }
 
-/* ---------- 查询 ---------- */
+/* ---------- Lookup ---------- */
 
 export function listUsers(): User[] {
   return users
@@ -179,22 +189,22 @@ export function userCount(): number {
   return users.length
 }
 
-/** 当前用户的完整记录 */
+/** Full record of the current user */
 export function activeUser(): User | null {
   return currentUserId ? getUser(currentUserId) : null
 }
 
 /**
- * 当前用户的画像。AI 调用在发起时现取，保证用的是最新画像，
- * 也避免把 profile 一路透传到每个组件（与 loadAiSettings 的用法一致）。
+ * Current user's profile. AI calls fetch it at issue time, guaranteeing the latest profile and
+ * avoiding passing profile through every component (same usage as loadAiSettings).
  */
 export function activeProfile(): UserProfile | null {
   return activeUser()?.profile ?? null
 }
 
-/* ---------- 增删改（供 UserRepo 本地实现调用） ---------- */
+/* ---------- Add / remove / update (called by the local UserRepo implementation) ---------- */
 
-/** 新建用户：写 user.yaml，并把当前作用域切到新用户（新建即使用） */
+/** Create a user: write user.yaml and switch the current scope to the new user (create and use immediately) */
 export async function createUser(profile?: Partial<UserProfile>): Promise<User> {
   const user = makeUser(profile)
   await writeUser(user)
@@ -208,13 +218,13 @@ export async function updateUser(id: string, patch: Partial<UserProfile>): Promi
   if (!existing) return null
   const merged: User = {
     ...existing,
-    // 逐字段归一，避免把非法值（超长头像地址、越界年龄）写进存储
+    // Normalize field by field, to keep invalid values (over-long avatar address, out-of-range age) out of storage
     profile: { ...emptyProfile(), ...normalizeProfile({ ...existing.profile, ...patch }) },
     updatedAt: Date.now(),
   }
   users = users.map((u) => (u.id === id ? merged : u))
   await writeUser(merged)
-  // 头像换过之后，旧的那个文件就没人引用了（清掉；同名/外链一律不受影响）
+  // After an avatar switch, the old file is unreferenced (remove it; same-name / external links are unaffected)
   await pruneAvatarAssets(id, merged.profile.avatar)
   return merged
 }
@@ -225,11 +235,11 @@ export interface RemoveUserResult {
 }
 
 /**
- * 删除用户：整个 `users/{uid}/` 目录一并删掉——user.yaml、setting.yaml、教学文档
- * 都在里面，一次 rm 就干净了。
+ * Delete a user: remove the whole `users/{uid}/` directory — user.yaml, setting.yaml, lesson
+ * docs are all inside, one rm cleans it up.
  *
- * 至少要留一个：删到最后一个时返回 null（界面也应禁用）。
- * 删的是当前用户时，作用域自动切到剩下的第一个。
+ * At least one remains: returns null when deleting the last one (the UI should disable it too).
+ * If the current user is deleted, the scope switches to the first remaining one automatically.
  */
 export async function removeUser(id: string): Promise<RemoveUserResult | null> {
   if (!users.some((u) => u.id === id)) return null

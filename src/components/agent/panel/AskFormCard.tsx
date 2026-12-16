@@ -1,8 +1,9 @@
 /**
- * 结构化表单（api.ask）：导师问、用户答，答完交回去。
+ * Structured form (api.ask): the mentor asks, the user answers, and it goes back.
  *
- * 单独一个文件是因为它自带一整套作答状态（草稿、翻到第几题、翻页方向）——
- * 与对话列表、输入框都不相干，放在 AgentPanel 里只会把那两千行撑得更长。
+ * Its own file because it carries a whole answer state (draft, which question, flip
+ * direction) — unrelated to the message list or composer; putting it in AgentPanel would
+ * only stretch those two thousand lines further.
  */
 
 import { useEffect, useRef, useState } from 'react'
@@ -12,9 +13,9 @@ import { renderInline } from '../../../lib/markdown'
 import { NO_AUTOFILL } from '../../../lib/autofill'
 import { t } from '../../../i18n'
 
-/* ---------- 结构化表单（api.ask） ---------- */
+/* ---------- Structured form (api.ask) ---------- */
 
-/** 一道题的本地作答 */
+/** Local answer to one question */
 interface AskDraft {
   picked: string[]
   other: string
@@ -39,7 +40,7 @@ function initDraft(q: AskQuestion): AskDraft {
   }
 }
 
-/** 已提交答案 → 表单草稿：只读回看时把当时选中的项、填的字、滑杆值原样摆回去。 */
+/** Submitted answer → form draft: when viewing read-only, put the selected item, entered text and slider value back as they were. */
 function draftFromAnswer(q: AskQuestion, answer?: AskAnswer): AskDraft {
   const base = initDraft(q)
   if (!answer) return base
@@ -73,8 +74,9 @@ function readFileAsDataUrl(file: File): Promise<string> {
 }
 
 /**
- * api.ask 弹出的表单卡：单选 / 多选（都自动带一个「其他」，选了就能补充）、简答、
- * 单滑块、双滑块（范围滑块）与文件上传附件。
+ * Form card opened by api.ask: single / multiple choice (both auto-add an 'other' that
+ * can be filled in), short answer, single slider, dual slider (range) and file upload
+ * attachment.
  */
 export function AskFormCard({
   form,
@@ -88,25 +90,25 @@ export function AskFormCard({
   form: AskFormPayload
   onSubmit: (answers: AskAnswers) => void
   onCancel: () => void
-  /** 气泡外层已经有标题时，卡里不再重复一遍 */
+  /** If the bubble outer layer already has a title, do not repeat it in the card */
   hideTitle?: boolean
-  /** 已提交后的只读回看：控件不可改，只保留翻题与已填内容 */
+  /** Read-only review after submission: controls are non-editable, only question flip and filled content remain */
   readOnly?: boolean
-  /** 已过期：整层灰度，除上一题 / 下一题外一律不可操作 */
+  /** Expired: the whole layer grays out; everything except previous / next question is inoperable */
   expired?: boolean
-  /** 提交时的答案快照；只读模式用它回填 */
+  /** Answer snapshot at submission; read-only mode backfills from it */
   submittedAnswers?: AskAnswers
 }) {
   const answerById = new Map((submittedAnswers ?? []).map((a) => [a.id, a]))
   const [drafts, setDrafts] = useState<Record<string, AskDraft>>(() =>
     Object.fromEntries(form.questions.map((q) => [q.id, draftFromAnswer(q, answerById.get(q.id))])),
   )
-  /** 现在翻到第几题（**可见题目**里的下标）；dir 记录翻的方向，滑入动画跟着它走 */
+  /** Which question is showing now (index among **visible questions**); dir records the flip direction, the slide-in animation follows it */
   const [step, setStep] = useState(0)
   const [dir, setDir] = useState<1 | -1>(1)
   const [isDragging, setIsDragging] = useState(false)
   const fileInputRef = useRef<HTMLInputElement>(null)
-  /** 单选题选中后自动翻下一题的那颗定时器：再点别的选项、或卸载时要能收掉 */
+  /** The timer that auto-flips to the next question after a single-choice pick: must be cleared on another pick or on unmount */
   const advanceTimer = useRef<number | null>(null)
   useEffect(
     () => () => {
@@ -119,7 +121,7 @@ export function AskFormCard({
   const patch = (id: string, next: Partial<AskDraft>) =>
     setDrafts((prev) => ({ ...prev, [id]: { ...(prev[id] ?? initDraft(form.questions.find((x) => x.id === id) ?? { id, type: 'short', prompt: '', options: [] })), ...next } }))
 
-  /** 当前答案下，一道题该不该显示 */
+  /** Whether a question should show under the current answers */
   const visibleOf = (q: AskQuestion): boolean => {
     if (!q.when) return true
     const ref = form.questions.find((x) => x.id === q.when!.id)
@@ -146,7 +148,7 @@ export function AskFormCard({
     }
   }
 
-  // 条件题的出现/消失会让 visible 变短：step 一律夹在合法范围里
+  // Conditional questions appearing / disappearing can shrink visible: step is always clamped into the valid range.
   const idx = Math.min(step, Math.max(0, visible.length - 1))
   const q = visible[idx] ?? null
   const last = visible.length > 0 && idx === visible.length - 1
@@ -157,7 +159,7 @@ export function AskFormCard({
     setStep(next)
   }
 
-  /** 单选题：选中就自动翻下一题（留一拍让人看见选中态）；最后一题停住等提交 */
+  /** Single choice: auto-flip to the next question on pick (hold one beat so the selected state shows); the last question stays and waits for submission */
   const scheduleAdvance = () => {
     if (readOnly || expired) return
     if (advanceTimer.current !== null) window.clearTimeout(advanceTimer.current)
@@ -260,7 +262,7 @@ export function AskFormCard({
           </span>
         )}
       </div>
-      {/* 答题进度：一条 2px 的细线，翻一题长一段——余光里就知道还剩多少 */}
+      {/* Answer progress: a 2px thin line, growing one segment per question flip — the corner of your eye knows how much remains */}
       {visible.length > 0 && (
         <div className="h-0.5 bg-line/60">
           <div
@@ -271,8 +273,9 @@ export function AskFormCard({
       )}
 
       {/*
-        题目本体：一次只有一道。key 带上题目 id 与方向——同一个题从另一个方向翻回来
-        也要重放动画，人才能读出「这是往回翻」。
+        Question body: only one at a time. The key carries question id and direction — flipping
+        back to the same question from the other direction replays the animation, so the reader
+        can tell it was flipped back.
       */}
       {q ? (
         <div
@@ -281,18 +284,20 @@ export function AskFormCard({
         >
           <div>
             <div className="flex items-baseline gap-1.5">
-              {/* 题干与选项都可能带 $…$ 公式（模型写题时最常见的就是行内公式）。
-                  走 renderInline 而不是纯文本：它把单个段落的 <p> 外壳去掉、又过了 DOMPurify，
-                  与试卷窗口里选项的渲染完全同一套（见 components/exam/ExamWindow）。
-                  回执给模型的仍是原文 o.label / q.prompt，这里只改「怎么显示」。 */}
+              {/* Question stems and options may carry $…$ formulas (inline formulas are the
+                  most common when the model writes questions). Go through renderInline rather
+                  than plain text: it strips the single-paragraph <p> wrapper and runs DOMPurify,
+                  exactly the same rendering as options in the exam window (see components/exam/ExamWindow).
+                  The original o.label / q.prompt is what goes back to the model; only the display changes here. */}
               <span
                 className="text-[12px] font-medium leading-relaxed text-ink"
                 dangerouslySetInnerHTML={{ __html: renderInline(q.prompt) }}
               />
               {/*
-                标了 userInfo 的题：答案在提交时会**直接写进用户资料**（见 learn/useAgent 的
-                applyAskToProfile）。这件事必须当场说——用户有权知道哪一句回答会被存下来，
-                而不是等他在设置里翻到资料变了才发现。
+                Questions marked userInfo: the answer is written directly into the user profile
+                on submission (see applyAskToProfile in learn/useAgent). This must be said on the
+                spot — the user has the right to know which answer gets saved, instead of finding
+                the profile changed later in settings.
               */}
               {q.userInfo && (
                 <span
@@ -308,9 +313,10 @@ export function AskFormCard({
                 {q.options.map((o) => {
                   const checked = draftOf(q.id).picked.includes(o.id)
                   /*
-                    最后一题若是单选：选中的那一项**自己变成提交按钮**——再点它一下就带着
-                    全部答案交卷。对错、二选一这类一秒能答完的题，省掉再瞄一眼右下角
-                    「提交」的那一步；想换答案就点别的选项，选中态会跟着过去。
+                    On the last single-choice question, the selected option itself becomes the submit
+                    button: tapping it once more submits every answer. For quick yes/no or either-or
+                    questions this saves the extra glance at the 'submit' button in the corner; pick
+                    another option to change the answer, and the checked state follows.
                   */
                   const quickSubmit = !readOnly && last && q.type === 'single' && checked && o.id !== OTHER_ID
                   if (quickSubmit) {
@@ -346,7 +352,7 @@ export function AskFormCard({
                         disabled={readOnly}
                         onChange={() => {
                           toggle(q, o.id)
-                          // 单选选完就往下走（见 scheduleAdvance）；取消选中不翻
+                          // Advance after a single choice is picked (see scheduleAdvance); unchecking does not advance
                           if (q.type === 'single' && !checked) scheduleAdvance()
                         }}
                         className="accent-[var(--color-seal)]"
@@ -356,7 +362,7 @@ export function AskFormCard({
                     </label>
                   )
                 })}
-                {/* 「其他」：选了就亮出补充输入框 */}
+                {/* 'Other': selecting it reveals the extra input */}
                 <label
                   className={
                     'flex items-center gap-2 rounded-lg border px-2.5 py-1.5 text-[12px] transition ' +
@@ -371,8 +377,8 @@ export function AskFormCard({
                     checked={draftOf(q.id).picked.includes(OTHER_ID)}
                     disabled={readOnly}
                     onChange={() => {
-                      // 选中「其他」**不**自动翻题：用户还要在补充框里打字，
-                      // 刚点上就被翻走是最气的交互；其余选项才走自动翻页
+                      // Selecting 'Other' does NOT auto-advance: the user still types in the extra box;
+                      // moving away right after tap would be the worst interaction; only other options auto-advance
                       toggle(q, OTHER_ID)
                     }}
                     className="accent-[var(--color-seal)]"

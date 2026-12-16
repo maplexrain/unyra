@@ -1,8 +1,9 @@
 /**
- * 浏览器页签自动整页翻译的开关。
+ * Toggle for automatic whole-page translation in browser tabs.
  *
- * 默认开启、默认先走 AI；AI 失败（未配置 Key、网络错误等）时由调用方回落极速翻译。
- * 这只是界面偏好，放 localStorage；手动翻译仍然随时可用。
+ * On by default, going through AI first; when AI fails (no key configured, network error,
+ * etc.), the caller falls back to instant translation. This is just a UI preference, kept
+ * in localStorage; manual translation stays available any time.
  */
 import { useSyncExternalStore } from 'react'
 
@@ -37,7 +38,7 @@ export function setWebTranslatePrefs(patch: Partial<WebTranslatePrefs>): WebTran
   try {
     if (typeof localStorage !== 'undefined') localStorage.setItem(STORAGE_KEY, JSON.stringify(next))
   } catch {
-    // 记住偏好不是关键路径
+    // Remembering the preference isn't on the critical path
   }
   for (const listener of [...listeners]) listener()
   return next

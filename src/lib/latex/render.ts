@@ -1,26 +1,28 @@
 /**
- * LaTeX 源码渲染：把一份 `.tex` 读成能读的排版，而不是一屏反斜杠。
+ * Render LaTeX source: turn a `.tex` into readable typeset output instead of a screenful of
+ * backslashes.
  *
- * 不是编译器，也不打算是——没有 TeX 引擎、不生成 PDF。它只做「本地阅读」这一件事：
- * 标题层级与编号、列表、定理 / 证明、图表、参考文献、脚注，公式全部交给 KaTeX。
- * 判断标准很朴素：**作者在 LaTeX 里写下的结构，读的时候应当看得出来**；
- * 看不出来的（TikZ、自定义宏、`\input` 的子文件）留一句安静的说明，绝不假装渲染过。
+ * It is not a compiler and never intends to be — no TeX engine, no PDF generation. It only does
+ * 'local reading': heading levels and numbering, lists, theorem / proof, figures, references,
+ * footnotes; all formulas go to KaTeX. The bar is plain: **the structure the author wrote in LaTeX
+ * should remain visible when reading**; what cannot be shown (TikZ, custom macros, `\input`
+ * sub-files) gets a quiet note instead of a fake render.
  *
- * 与 `lib/typst/render.ts` 同一路数：纯函数进、HTML 出，样式用 Tailwind 工具类直接
- * 写在标签上（`@tailwindcss/vite` 扫 `src/**`，这些类名构建期就能生成），
- * 因此不需要额外的样式表，也不用担心与笔记正文的样式互相污染。
+ * Same approach as `lib/typst/render.ts`: pure function in, HTML out, styles written directly on
+ * tags with Tailwind utility classes (`@tailwindcss/vite` scans `src/**`, so these class names are
+ * generated at build time); no extra stylesheet, and no risk of polluting note-body styles.
  *
- * 渲染顺序是固定的，顺序本身就是正确性的一部分：
- * 1. 保护 verbatim / `\verb`（代码里的 `%`、`\`、`{}` 都是字面量）；
- * 2. 去注释；
- * 3. 切出 `document` 环境（前言只用来取标题 / 作者 / 日期）；
- * 4. 抽出公式（公式里的 `\\` 是换行，不能被当成表格换行或段落切分）；
- * 5. 块级解析 → 行内转换 → 最后统一回填公式 / 引用 / 目录 / 脚注占位符。
+ * Render order is fixed, and the order itself is part of correctness:
+ * 1. Protect verbatim / `\verb` (`%`, `\`, `{}` in code are all literals);
+ * 2. Strip comments;
+ * 3. Cut out the `document` environment (preamble only yields title / author / date);
+ * 4. Extract formulas (`\\` inside a formula is a line break, not a table or paragraph split);
+ * 5. Block parse → inline conversion → finally fill in formula / reference / TOC / footnote placeholders.
  *
- * 这个文件只留**编排**：前四步、收尾回填与对外入口。具体排版在
- * `blocks.ts`（段落 / 章节 / 列表 / 定理 / 图表 / 参考文献）、
- * `table.ts`（tabular）、`inline.ts`（一段话内部）、`math.ts`（KaTeX）、
- * `scanner.ts`（括号与命令的字符级工具）、`context.ts`（共享状态）。
+ * This file keeps only **orchestration**: the first four steps, closing fill-in, and the public entry.
+ * Concrete typesetting lives in `blocks.ts` (paragraphs / sections / lists / theorems / figures /
+ * references), `table.ts` (tabular), `inline.ts` (inside a passage), `math.ts` (KaTeX),
+ * `scanner.ts` (character-level tools for braces and commands), `context.ts` (shared state).
  */
 import { sanitizeHtml } from '../sanitize'
 import { renderBlocks } from './blocks'
@@ -38,14 +40,15 @@ import {
 
 const VERBATIM_ENVS = new Set(['verbatim', 'verbatim*', 'Verbatim', 'lstlisting', 'minted', 'alltt'])
 
-/* ---------- 入口 ---------- */
+/* ---------- Entry ---------- */
 
 /**
- * 渲染结果缓存：同一份正文只排一次。
+ * Render result cache: the same body is typeset once.
  *
- * 打开一个 `.tex` 时，阅读视图与分栏预览是**两个组件、同一份正文**，各自都会来要一次；
- * 切走再切回来也会重挂。没有缓存就是同一份几 MB 的 HTML 排两遍——那正是「打开就卡一下」
- * 的一半来源。键就是原文本身（Map 的字符串键按值比较），只留最近几份。
+ * When opening a `.tex`, the reading view and the column preview are **two components, one body**,
+ * each requesting once; switching away and back remounts too. Without a cache, the same several-MB
+ * HTML is laid out twice — half the source of that 'opens with a hitch'. The key is the source itself
+ * (Map string keys compare by value); only the most recent few are kept.
  */
 const CACHE_LIMIT = 6
 const renderCache = new Map<string, string>()
@@ -79,13 +82,13 @@ function renderLatexUncached(source: string): string {
     const html = `<div class="latex-document moji-latex-paper font-sans text-ink selection:bg-seal/20">${inner}${renderFootnotes(ctx)}</div>`
     return sanitizeHtml(fillTokens(html, ctx))
   } catch (err) {
-    // 渲染器自己出问题不该让整份文件读不了：退回源码块，至少内容还在
+    // A renderer fault must not make the whole file unreadable: fall back to a source block so the content is still there
     console.warn('[latex] 渲染失败，退回源码', err)
     return `<pre class="latex-fallback overflow-x-auto rounded-lg bg-line/25 px-4 py-3 font-mono text-[12.5px] leading-relaxed text-ink-soft">${escapeHtml(raw)}</pre>`
   }
 }
 
-/* ---------- 第一步：保护 verbatim ---------- */
+/* ---------- Step 1: protect verbatim ---------- */
 
 function protectVerbatim(text: string, ctx: Ctx): string {
   let out = ''
@@ -143,7 +146,7 @@ function protectVerbatim(text: string, ctx: Ctx): string {
   return out
 }
 
-/* ---------- 第二 / 三步：切 document、读前言 ---------- */
+/* ---------- Steps 2 / 3: cut document, read preamble ---------- */
 
 function splitDocument(text: string): { preamble: string; body: string } {
   const beginTag = '\\begin{document}'
@@ -169,7 +172,7 @@ function readMeta(src: string): Meta {
   return { title: grab('title'), author: grab('author'), date: grab('date') }
 }
 
-/* ---------- 第四步：抽公式 ---------- */
+/* ---------- Step 4: extract formulas ---------- */
 
 function findUnescaped(src: string, needle: string, from: number): number {
   let i = src.indexOf(needle, from)
@@ -188,7 +191,7 @@ function findInlineDollar(src: string, from: number): number {
       continue
     }
     if (c === '\n') {
-      // 公式不跨空行：没闭合的 `$` 十有八九是正文里的字面美元，不能一路吞下去
+      // Formulas do not cross blank lines: an unclosed `$` is most likely a literal dollar in body text; it must not swallow onward
       let j = i + 1
       while (j < src.length && (src[j] === ' ' || src[j] === '\t' || src[j] === '\r')) j++
       if (src[j] === '\n') return -1
@@ -200,12 +203,14 @@ function findInlineDollar(src: string, from: number): number {
 }
 
 /**
- * 公式先排成**占位符**，KaTeX 留到 DOM 落地后再补（见 hydrate.ts）。
+ * Formulas are rendered as **placeholders** first; KaTeX fills them in after the DOM lands (see
+ * hydrate.ts).
  *
- * 为什么不在这一步直接算：KaTeX 一条公式吐出的 MathML + HTML 通常有好几 KB，
- * 一篇讲义的几百条公式合起来是几 MB 的字符串与几万个 DOM 节点——排版要几秒、
- * 滚动也跟着卡。占位符只留原文，首屏之后按视野补算，读起来一样，代价小一个数量级。
- * `data-latex` 是原文（已转义），`data-latex-display` 说明是行内还是独占一行。
+ * Why not compute now: the MathML + HTML KaTeX emits for one formula is often several KB; a lecture
+ * with hundreds of formulas totals several MB of string and tens of thousands of DOM nodes — layout
+ * takes seconds and scrolling lags too. The placeholder keeps the source only; after first paint it
+ * is computed by viewport, reads the same, at an order of magnitude less cost. `data-latex` holds the
+ * escaped source; `data-latex-display` says whether it is inline or display block.
  */
 function mathPlaceholder(tex: string, display: boolean): string {
   const attr = escapeHtml(tex)

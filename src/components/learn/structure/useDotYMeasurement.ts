@@ -1,11 +1,13 @@
 /**
- * 归纳卡成员行的实测位置：连线起点的唯一真值。
+ * Measured positions of summary-card member rows: the single source of truth for the edge origin.
  *
- * 从 StructureCanvas 抽出（那份文件已经顶到 1000 行上限）。两条纪律写在这里：
- * 1. **不把 0 当成量到**。卡片首帧还没布局（或挂在 0×0 的容器里）时 rect 全是 0，
- *    写进 dotY 会让所有连线从卡片顶上一个点射出去；宁可留空，让 groupAnchorY 兜底。
- * 2. 屏幕→世界的比例用「卡片实测宽度 / 卡片应有宽度」，不用相机 zoom。首屏打开时
- *    相机可能还在 300ms 的 transform 过渡里，cameraRef 已是终点、DOM 还是起点。
+ * Split out of StructureCanvas (that file already hits the 1000-line limit). Two rules here:
+ * 1. **Do not treat 0 as measured.** When the card's first frame has not laid out yet (or sits in a
+ *    0×0 container) the rect is all 0; writing that into dotY would make every edge fire from one
+ *    point on the card top. Leave it empty instead and let groupAnchorY fall back.
+ * 2. The screen→world ratio uses 'measured card width / expected card width', not camera zoom. On
+ *    first open the camera may still be in its 300ms transform transition: cameraRef already shows
+ *    the endpoint while the DOM still shows the start.
  */
 import { useCallback, useLayoutEffect, useMemo, useRef } from 'react'
 import type { Dispatch, RefObject, SetStateAction } from 'react'
@@ -14,9 +16,10 @@ import type { NodeKind } from '../../../learn/v4/types'
 import type { CardView } from './structureView'
 
 /**
- * 从 DOM 读出每个归纳卡成员行接入点相对卡片顶部的世界坐标偏移。
- * 任何一张卡/接入点这一帧没有真实尺寸（rect 全 0）就跳过它；一个都没量到返回 null，
- * 由调用方保留空表、让 groupAnchorY 兜底——绝不把 0 当成「接入点在卡片顶上」。
+ * Read each summary-card member row's attachment point offset from the card top, in world coords,
+ * from the DOM. Skip any card / point whose real size this frame is missing (rect all 0); if none
+ * measured, return null, and the caller keeps an empty table and lets groupAnchorY fall back —
+ * never treat 0 as 'attachment point at the card top'.
  */
 export function measureDotOffsets(
   root: HTMLElement,
@@ -54,16 +57,18 @@ export function useDotYMeasurement({
   displayCards: readonly CardView[]
   cameraRef: RefObject<{ zoom: number }>
   setDotY: Dispatch<SetStateAction<Record<string, number>>>
-  /** 卡片高度等会改变行位置的附加依赖（节点清单变化已由 cardsKey 覆盖） */
+  /** Additional deps that change row position, such as card height (node-list changes are already covered by cardsKey). */
   revision: unknown
 }) {
   /*
-   * 卡片数组可能是每次渲染新造的（布局派生不会原地改卡片），不能拿数组引用当
-   * effect 依赖——否则每次 setDotY 触发的重渲染都会再量一次，量到动画中的抖动
-   * 就会形成 setState → 重渲染 → 再 setState 的嵌套循环。
+   * The card array may be rebuilt each render (layout derivation does not mutate cards in place);
+   * its array reference cannot be an effect dep — otherwise every setDotY-triggered re-measure
+   * would re-measure, and jitter mid-animation would form a setState → re-render → setState nested
+   * loop.
    *
-   * 这里把最新卡片放进 ref，只为「会影响圆点位置的字段」算一个稳定签名；effect
-   * 只跟签名走。量到的值也先和上一轮比，真的变了才写 state。
+   * The latest cards go into a ref here; a stable signature is computed only from fields that affect
+   * the dot position, and the effect follows the signature. Measured values are also compared
+   * against the previous round first; state is written only when they actually changed.
    */
   const displayCardsRef = useRef(displayCards)
   displayCardsRef.current = displayCards
@@ -77,7 +82,7 @@ export function useDotYMeasurement({
     const next = measureDotOffsets(root, kindByUuid, cameraRef.current.zoom)
     const prev = lastDotYRef.current
     if (!next) {
-      // 之前若量到过一组坏值（全 0 / 负值），这里要清掉；清空后 anchorOf 会走静态行高兜底。
+      // If a bad set was measured before (all 0 / negative), clear it here; after clearing, anchorOf falls back to the static row height.
       if (Object.keys(prev).some((k) => !(prev[k] > 0))) {
         lastDotYRef.current = {}
         setDotY({})
@@ -92,7 +97,7 @@ export function useDotYMeasurement({
     setDotY(next)
   }, [cameraRef, planeRef, setDotY])
 
-  /** 只取会影响圆点纵向位置的内容；卡片 x/y、拖拽草稿和注解数组变化不触发重量。 */
+  /** Take only content that affects the dot's vertical position; card x/y, drag draft and annotation array changes do not trigger re-measurement. */
   const cardsKey = useMemo(
     () =>
       displayCards
@@ -108,8 +113,9 @@ export function useDotYMeasurement({
   useLayoutEffect(() => {
     measure()
     /*
-     * 首屏可能先挂在一个 0×0 / 还在过渡的容器里：布局效果跑完时 rect 仍是 0。
-     * 下一帧、过渡结束、350ms 后各补量一次，量到真值就覆盖；不会在缩放/平移时反复跑。
+     * First frame may mount in a 0×0 / still-transitioning container: rect is still 0 when the layout
+     * effect finishes. Re-measure once on the next frame, once when the transition ends, once 350ms
+     * later; the real value overwrites once measured. It does not re-run repeatedly during zoom / pan.
      */
     const raf = typeof requestAnimationFrame === 'function' ? requestAnimationFrame(measure) : null
     const timer = window.setTimeout(measure, 350)

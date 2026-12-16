@@ -1,13 +1,14 @@
 /**
- * 课堂预置组件与动效全景目录 (builtinCatalog.ts)
- * 包含 31 种墨韵编辑级教学组件与 29 种精雕 Anime.js 课堂动效的完整定义与示例
+ * Full catalog of classroom built-in components and effects (builtinCatalog.ts)
+ * Complete definitions and samples for 31 editing-grade teaching components and 29 finely
+ * crafted Anime.js classroom effects
  */
 
 import type { ClassroomComponentDef, ClassroomAnimationDef } from './registry'
 
-/** 31 种内置教学语义组件清单 */
+/** List of the 31 built-in teaching semantic components */
 export const BUILTIN_COMPONENTS: ClassroomComponentDef[] = [
-  /* ---------- 布局与叙事容器 (layout) ---------- */
+  /* ---------- Layout and narrative containers (layout) ---------- */
   {
     tag: 'ui-banner',
     name: '章节序幕横幅',
@@ -110,7 +111,7 @@ export const BUILTIN_COMPONENTS: ClassroomComponentDef[] = [
     example: '<ui-node step="02" title="注意力加权" tone="seal" badge="焦点" icon="zap">根据相似度权重聚合上下文向量</ui-node>',
   },
 
-  /* ---------- 核心教学内容 (content) ---------- */
+  /* ---------- Core teaching content (content) ---------- */
   {
     tag: 'ui-concept',
     name: '核心概念提炼卡',
@@ -195,7 +196,7 @@ export const BUILTIN_COMPONENTS: ClassroomComponentDef[] = [
     example: '<ui-accordion-item title="为什么需要 ε-δ 语言？" tag="本质" open="true">因为自然语言中的“无限接近”无法支撑严格逻辑证明。</ui-accordion-item>',
   },
 
-  /* ---------- 数据与视觉图景 (visual) ---------- */
+  /* ---------- Data and visual diagrams (visual) ---------- */
   {
     tag: 'ui-diagram',
     name: '蓝图插画视窗框',
@@ -261,7 +262,7 @@ export const BUILTIN_COMPONENTS: ClassroomComponentDef[] = [
     example: '<ui-highlight color="seal">必要非充分条件</ui-highlight>',
   },
 
-  /* ---------- 互动探究与思辨 (interactive) ---------- */
+  /* ---------- Interactive exploration and reflection (interactive) ---------- */
   {
     tag: 'ui-quiz',
     name: '随堂思辨提问卡',
@@ -298,9 +299,9 @@ export const BUILTIN_COMPONENTS: ClassroomComponentDef[] = [
   },
 ]
 
-/** 29 种精雕内置动效清单 */
+/** List of the 29 finely crafted built-in effects */
 export const BUILTIN_ANIMATIONS: ClassroomAnimationDef[] = [
-  /* ---------- 1. 优雅入场编排 (entrance) ---------- */
+  /* ---------- 1. Elegant entrance choreography (entrance) ---------- */
   {
     verb: 'riseIn',
     name: '晨雾浮升入场',
@@ -423,7 +424,7 @@ export const BUILTIN_ANIMATIONS: ClassroomAnimationDef[] = [
     example: '<ui-callout data-anim="slideInBottom" title="小结"></ui-callout>',
   },
 
-  /* ---------- 2. 聚光与高光强调 (focus) ---------- */
+  /* ---------- 2. Spotlight and highlight emphasis (focus) ---------- */
   {
     verb: 'spotlight',
     name: '舞台追光抬升',
@@ -491,7 +492,7 @@ export const BUILTIN_ANIMATIONS: ClassroomAnimationDef[] = [
     example: '<ui-card data-anim="heartbeat" title="关键命题"></ui-card>',
   },
 
-  /* ---------- 3. 物理动能与情绪表达 (motion) ---------- */
+  /* ---------- 3. Physical momentum and emotion (motion) ---------- */
   {
     verb: 'float',
     name: '云端失重轻浮',
@@ -602,7 +603,7 @@ export const BUILTIN_ANIMATIONS: ClassroomAnimationDef[] = [
     example: '<span data-anim="rotate">⚙️</span>',
   },
 
-  /* ---------- 4. 数据与文本演进 (data) ---------- */
+  /* ---------- 4. Data and text evolution (data) ---------- */
   {
     verb: 'countUp',
     name: '数字步进滚动',

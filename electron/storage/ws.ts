@@ -1,40 +1,46 @@
 /**
- * 工作区目录的**外部变化**监听（给资源管理器：项目 / 子目录行在应用外被增删改名时自动重列）。
+ * Watcher for **external changes** to workspace directories (for the file explorer: project /
+ * subdirectory rows are re-listed automatically when added, deleted, or renamed outside the app).
  *
- * 渲染层把「此刻展开着的工作区目录」清单推过来（绝对路径，见 ws:watch），这里按目录挂
- * 非递归 fs.watch——一层目录的 watcher 只报它的**直接子项**，正好对齐「每层行只列自己
- * 一层」的展示语义。事件做一次抖动合并后广播 `ws:changed`（不带参数），渲染层收到就摇
- * 一次 wsChanges 的铃，各层行各自重列。
+ * The renderer pushes the list of "workspace directories expanded right now" (absolute paths; see
+ * ws:watch); here a non-recursive fs.watch is attached per directory — a watcher on one directory
+ * reports only its **direct children**, matching the display semantics where each row lists only its
+ * own level. Events are debounced once, then `ws:changed` is broadcast (no arguments); on receipt the
+ * renderer rings wsChanges once, and each level re-lists itself.
  *
- * 与 local.ts 那套（打开着的外部文件）的两点差异，都是有意的：
- * - 不按文件名过滤、也不记「自写窗口」：重列是**幂等**的（只重新列目录刷列表，不重挂
- *   编辑器），应用自己写引起的回声最坏就是多列一次目录——不值得为它维护一张自写表；
- * - 事件不带具体路径：与 wsChanges 的广播语义一致（「工作区变过」），各层各自对账。
+ * Two deliberate differences from the local.ts set (open external files):
+ * - No file-name filtering, and no "self-written window" tracking: re-listing is **idempotent** (only
+ *   the directory list is refreshed, editors are not re-attached); an echo from the app's own writes
+ *   costs at most one extra listing — not worth maintaining a self-write table for it.
+ * - Events carry no concrete path: consistent with wsChanges' broadcast semantics ("workspace
+ *   changed"); each level reconciles itself.
  *
- * 为什么按「展开的目录」挂而不是对 docs 整个挂递归：递归 fs.watch 在 Linux 上不支持、
- * 事件量也大；只盯眼前展开的那几层，语义与开销都刚好。watcher 一律 persistent: false，
- * 不挡进程退出；目录被删 / 改名时 error 自拆，等渲染层下一次推清单时重建。
+ * Why watch "expanded directories" rather than a recursive watch over all of docs: recursive
+ * fs.watch is unsupported on Linux and produces heavy event volume; watching only the currently
+ * expanded levels matches the semantics and the overhead. Watchers are always persistent: false, so
+ * they do not block process exit; on directory deletion / rename the watcher self-destructs on
+ * error, and rebuilds when the renderer pushes the next list.
  */
 import fs from 'node:fs'
 import path from 'node:path'
 
-/** 正在盯的目录（绝对路径）→ watcher；一个目录一个，退出即拆 */
+/** Watched directories (absolute paths) → watcher; one per directory, torn down on exit */
 const watchers = new Map<string, fs.FSWatcher>()
 
-/** 外部事件监听器（供 Web 服务端 WebSocket 广播） */
+/** External event listeners (for Web server WebSocket broadcasts) */
 const changeListeners = new Set<() => void>()
 
-/** 订阅工作区文件变更事件（供 Web 服务端 WebSocket 广播使用） */
+/** Subscribe to workspace file-change events (for Web server WebSocket broadcasts) */
 export function onWsChange(fn: () => void): () => void {
   changeListeners.add(fn)
   return () => changeListeners.delete(fn)
 }
 
-/** 抖动合并窗口：一次外部操作常触发好几条事件（Windows 上删一棵目录还带连拍） */
+/** Debounce window: one external operation often fires several events (deleting a directory tree on Windows comes in a burst) */
 const DEBOUNCE_MS = 180
 let pending: ReturnType<typeof setTimeout> | null = null
 
-/** 广播「工作区变过」：所有窗口与 Web 客户端都收 */
+/** Broadcast "workspace changed": every window and Web client receives it */
 function broadcastWsChanged(): void {
   try {
     // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -51,7 +57,7 @@ function broadcastWsChanged(): void {
     try {
       listener()
     } catch {
-      // 忽略单个监听器错误
+      // Ignore a single listener error
     }
   }
 }
@@ -70,10 +76,10 @@ function watchDir(dir: string): void {
   try {
     watcher = fs.watch(dir, { persistent: false }, () => onDirEvent())
   } catch {
-    // 目录读不到（还没建 / 刚被删）：不挂就是了，等下一次清单同步或父层的 watcher 把它带回来
+    // Directory unreadable (not created yet / just deleted): skip watching; wait for the next list sync or the parent watcher to surface it
     return
   }
-  // watcher 出错（目录被删、权限变化）就整个拆掉：下次清单同步会重建
+  // On watcher error (directory deleted, permissions changed), tear it all down; the next list sync rebuilds it
   watcher.on('error', () => {
     watcher.close()
     watchers.delete(dir)
@@ -89,8 +95,9 @@ function unwatchDir(dir: string): void {
 }
 
 /**
- * 渲染层推来的「此刻要盯的工作区目录」清单：与正在盯的做差量，多了挂上、少了拆掉。
- * 空清单 = 全部拆掉（侧栏收起 / 切换用户时渲染层会推——它重挂时先清后立）。
+ * The list of "workspace directories to watch right now" pushed by the renderer: diff against what
+ * is watched, attach new ones and tear down dropped ones. An empty list means tear down all (the
+ * renderer pushes this when the sidebar collapses / user switches — it clears before re-attaching).
  */
 export function setWsWatchList(raw: unknown): { ok: boolean } {
   const list = Array.isArray(raw) ? raw.filter((x): x is string => typeof x === 'string') : []

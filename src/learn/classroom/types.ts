@@ -1,8 +1,8 @@
 /**
- * AI 驱动课堂引擎核心数据类型与 DSL 协议规范
+ * Core data types and DSL protocol spec for the AI-driven classroom engine
  */
 
-/** 完整课堂数据结构 */
+/** Full classroom data structure */
 export interface LessonCourse {
   courseId: string
   title: string
@@ -10,139 +10,140 @@ export interface LessonCourse {
   scenes: LessonScene[]
 }
 
-/** 单个画面（状态隔离与快照基准） */
+/** One scene (state isolation and snapshot baseline) */
 export interface LessonScene {
   id: string
-  /** 画面标题，用于时间轴分段与导航 */
+  /** Scene title, used for timeline segments and navigation */
   title: string
   /**
-   * 基于 1920x1080 逻辑坐标系的 H5 片段（支持内联 SVG 与预置舞台类名）
-   * 约束：所有受控 DOM 元素必须有唯一的 id 属性
-   * 初始隐藏元素统一声明 data-hidden 属性
+   * H5 fragment based on the 1920x1080 logical coordinate system (inline SVG and preset stage class
+   * names supported)
+   * Constraint: every controlled DOM element must have a unique id attribute
+   * Initially hidden elements declare the data-hidden attribute uniformly
    */
   html: string
-  /** 进幕时的可选转场音效名（见 api.classroom.sounds()，如 'whoosh' / 'swell'；'none' 静音） */
+  /** Optional transition sound name on scene entry (see api.classroom.sounds(), e.g. 'whoosh' / 'swell'; 'none' mutes) */
   sfx?: string
-  /** 线性动作指令序列 */
+  /** Linear action instruction sequence */
   actions: LessonAction[]
 }
 
 export type LessonAction = SpeakAction | VisualAction | WaitAction | CheckpointAction
 
-/** 1. 核心讲解动作（默认阻塞） */
+/** 1. Core narration action (blocking by default) */
 export interface SpeakAction {
   type: 'speak'
-  /** 传给 TTS 语音合成器的纯口语文本（剔除 Markdown 符号与非朗读杂音） */
+  /** Plain spoken text handed to the TTS synthesizer (Markdown symbols and non-read noise stripped) */
   text: string
-  /** 屏幕底部字幕展示文本（缺省复用 text；支持 LaTeX 公式或高亮强调） */
+  /** Bottom-screen subtitle display text (defaults to text; supports LaTeX formulas or highlight emphasis) */
   subtitle?: string
-  /** 是否阻塞时间轴推进，缺省为 true */
+  /** Whether to block timeline progression; defaults to true */
   blocking?: boolean
 }
 
-/** 2. 语义化 DOM 视觉动作（默认非阻塞） */
+/** 2. Semantic DOM visual action (non-blocking by default) */
 export interface VisualAction {
   type: 'visual'
-  /** 预设受控视觉动词 */
+  /** Preset controlled visual verb */
   verb: VisualVerb
-  /** 目标元素 id（不带 '#' 前缀） */
+  /** Target element id (without the '#' prefix) */
   target: string
-  /** 动词动作参数 */
+  /** Verb action params */
   params?: VisualParams
-  /** 是否阻塞时间轴推进，缺省为 false */
+  /** Whether to block timeline progression; defaults to false */
   blocking?: boolean
 }
 
 export interface VisualParams {
-  /** 动画持续时间（毫秒），默认 450ms */
+  /** Animation duration (ms), default 450ms */
   duration?: number
-  /** 相对 X 轴位移（1920 像素系） */
+  /** Relative X-axis offset (1920 pixel system) */
   x?: number
-  /** 相对 Y 轴位移（1080 像素系） */
+  /** Relative Y-axis offset (1080 pixel system) */
   y?: number
-  /** 目标缩放倍率 */
+  /** Target zoom ratio */
   scale?: number
-  /** 强调颜色（Hex 或 CSS 变量，用于 highlight / glow / shimmer / ripple） */
+  /** Emphasis color (Hex or CSS variable, for highlight / glow / shimmer / ripple) */
   color?: string
-  /** 替换文本内容（用于 updateText / typewriter） */
+  /** Replacement text content (for updateText / typewriter) */
   text?: string
-  /** anime.js 动画预设名（用于 animate 动词） */
+  /** anime.js animation preset name (for the animate verb) */
   animation?: string
-  /** countUp 动画目标数值 */
+  /** countUp animation target value */
   end?: number
-  /** countUp 动画起始数值（默认 0） */
+  /** countUp animation start value (default 0) */
   start?: number
-  /** countUp 动画前缀（如 "¥", "+"） */
+  /** countUp animation prefix (e.g. "¥", "+") */
   prefix?: string
-  /** countUp 动画后缀（如 "%", "ms"） */
+  /** countUp animation suffix (e.g. "%", "ms") */
   suffix?: string
-  /** 伴随此动作触发的音效名（见 api.classroom.sounds()；传 'none' 可覆盖关闭自带音效） */
+  /** Sound name triggered alongside this action (see api.classroom.sounds(); pass 'none' to override and turn off the built-in sound) */
   sfx?: string
 }
 
-/** 3. 显式等待动作（用于讲解气口留白） */
+/** 3. Explicit wait action (for narration breathing-room pauses) */
 export interface WaitAction {
   type: 'wait'
-  /** 停顿时长（毫秒） */
+  /** Pause duration (ms) */
   duration: number
   blocking: true
 }
 
-/** @deprecated 课堂已改为连续播放；旧课件里的 checkpoint 会被运行时跳过，新课件不要生成 */
+/** @deprecated The classroom now plays continuously; checkpoints in legacy courseware are skipped by the runtime, do not generate them in new courseware */
 export interface CheckpointAction {
   type: 'checkpoint'
-  /** 思考提示文案 */
+  /** Thinking prompt copy */
   title?: string
-  /** 检查点弹出音效（默认 'bell'；传 'none' 静音） */
+  /** Checkpoint popup sound (default 'bell'; pass 'none' to mute) */
   sfx?: string
   blocking: true
 }
 
-/** 受控视觉动词枚举 */
+/** Controlled visual verb enum */
 export type VisualVerb =
-  | 'appear' // [状态型] 移除 data-hidden，淡入并轻微上浮
-  | 'disappear' // [状态型] 淡出并设置 data-hidden
-  | 'highlight' // [状态型] 添加高亮发光类
-  | 'unhighlight' // [状态型] 移除高亮发光类
-  | 'dimOthers' // [状态型] 聚焦 target，同级兄弟元素降低透明度并柔化景深
-  | 'resetFocus' // [状态型] 恢复同级兄弟元素透明度与清晰度
-  | 'move' // [状态型] 相对当前位置平滑位移 (x, y)
-  | 'scale' // [状态型] 平滑缩放至指定倍率
-  | 'drawSvg' // [状态型] SVG 描边绘制动画
-  | 'updateText' // [状态型] 平滑更新目标元素文本
-  | 'pulse' // [瞬态型] 原地轻微缩放脉冲一次，结束后恢复原状
-  // anime.js 内置动画动词
-  | 'animate' // [动画] 通用动画动词，由 params.animation 指定预设名
-  | 'bounce' // [动画] 弹性弹跳动效
-  | 'shake' // [动画] 左右震颤警示动效
-  | 'wobble' // [动画] 摆动趣味动效
-  | 'float' // [动画] 轻柔上浮动效
-  | 'flip' // [动画] 3D 翻转动效
-  | 'popIn' // [动画] 弹性缩放进入动效
-  | 'zoomIn' // [动画] 聚焦放大动效
-  | 'riseIn' // [动画] 晨雾浮升入场动效
-  | 'unfold' // [动画] 书卷纵展开场动效
-  | 'stamp' // [动画] 朱印落定入场动效
-  | 'blurIn' // [动画] 光晕景深聚焦入场动效
-  | 'rotate' // [动画] 顺时针旋转动效
-  | 'glow' // [动画] 呼吸光晕动效
-  | 'shimmer' // [动画] 流光斜扫掠影动效
-  | 'ripple' // [动画] 涟漪扩圈聚焦动效
-  | 'spotlight' // [动画] 舞台追光抬升动效
-  | 'heartbeat' // [动画] 双拍心跳律动动效
-  | 'jello' // [动画] 软体果冻弹性动效
-  | 'swing' // [动画] 顶支点钟摆摇曳动效
-  | 'rubberBand' // [动画] 橡皮筋张力拉伸动效
-  | 'flash' // [动画] 双闪警示动效
-  | 'tada' // [动画] 礼花欢庆绽放动效
-  | 'countUp' // [动画] 数字滚动递增动效
-  | 'typewriter' // [动画] 打字机字符逐字显现动效
-  | 'slideInLeft' // [动画] 自左滑入
-  | 'slideInRight' // [动画] 自右滑入
-  | 'slideInTop' // [动画] 自上降落
-  | 'slideInBottom' // [动画] 自下浮现
+  | 'appear' // [State] Remove data-hidden, fade in and float up slightly
+  | 'disappear' // [State] Fade out and set data-hidden
+  | 'highlight' // [State] Add highlight glow class
+  | 'unhighlight' // [State] Remove highlight glow class
+  | 'dimOthers' // [State] Focus target, dim sibling elements and soften depth of field
+  | 'resetFocus' // [State] Restore sibling elements' opacity and sharpness
+  | 'move' // [State] Smoothly shift (x, y) relative to the current position
+  | 'scale' // [State] Smoothly zoom to the given ratio
+  | 'drawSvg' // [State] SVG stroke drawing animation
+  | 'updateText' // [State] Smoothly update the target element's text
+  | 'pulse' // [Transient] Pulse a slight in-place zoom once, then restore
+  // anime.js built-in animation verbs
+  | 'animate' // [Animation] Generic animation verb; preset name given by params.animation
+  | 'bounce' // [Animation] Bounce spring effect
+  | 'shake' // [Animation] Shake left-right warning effect
+  | 'wobble' // [Animation] Swing playful effect
+  | 'float' // [Animation] Gentle float-up effect
+  | 'flip' // [Animation] 3D flip effect
+  | 'popIn' // [Animation] Elastic zoom-in entrance
+  | 'zoomIn' // [Animation] Focus-zoom effect
+  | 'riseIn' // [Animation] Morning-mist rise entrance
+  | 'unfold' // [Animation] Book-page vertical unfold entrance
+  | 'stamp' // [Animation] Seal-stamp landing entrance
+  | 'blurIn' // [Animation] Halo depth-of-field focus entrance
+  | 'rotate' // [Animation] Clockwise rotation effect
+  | 'glow' // [Animation] Breathing halo effect
+  | 'shimmer' // [Animation] Light streak diagonal sweep effect
+  | 'ripple' // [Animation] Ripple expanding-ring focus effect
+  | 'spotlight' // [Animation] Stage spotlight lift effect
+  | 'heartbeat' // [Animation] Double-beat heartbeat rhythm effect
+  | 'jello' // [Animation] Soft jelly elastic effect
+  | 'swing' // [Animation] Pendulum sway effect
+  | 'rubberBand' // [Animation] Rubber-band tension stretch effect
+  | 'flash' // [Animation] Double-flash warning effect
+  | 'tada' // [Animation] Fireworks celebration burst effect
+  | 'countUp' // [Animation] Number count-up animation
+  | 'typewriter' // [Animation] Typewriter character-by-character reveal
+  | 'slideInLeft' // [Animation] Slide in from the left
+  | 'slideInRight' // [Animation] Slide in from the right
+  | 'slideInTop' // [Animation] Drop in from above
+  | 'slideInBottom' // [Animation] Emerge from below
 
-/** 运行时任务控制句柄 */
+/** Runtime task control handle */
 export interface RunningTask {
   pause: () => void
   resume: () => void
@@ -151,7 +152,7 @@ export interface RunningTask {
   finished: Promise<void>
 }
 
-/** 外部统一 TTS 适配器契约 */
+/** External unified TTS adapter contract */
 export interface ITTSAdapter {
   speak: (text: string, rate?: number) => TTSPlaybackHandle
   preload?: (text: string, rate?: number) => Promise<void>
@@ -162,21 +163,21 @@ export interface TTSPlaybackHandle {
   resume: () => void
   stop: () => void
   finished: Promise<void>
-  /** 当底层音频真正就绪并开始发声时 resolve（用于音画精准对齐） */
+  /** Resolve when the underlying audio is truly ready and starts sounding (for precise audio-visual alignment) */
   ready?: Promise<void>
 }
 
-/** 字幕外观样式配置 */
+/** Subtitle appearance style config */
 export interface SubtitleStyleConfig {
-  /** 字号（px），默认 22 */
+  /** Font size (px), default 22 */
   fontSize: number
-  /** 文字颜色（Hex 或 CSS 颜色值），默认 #ffffff */
+  /** Text color (Hex or CSS color value), default #ffffff */
   color: string
-  /** 描边颜色，默认 #000000 */
+  /** Stroke color, default #000000 */
   strokeColor: string
-  /** 描边粗细（px），默认 1.5 */
+  /** Stroke width (px), default 1.5 */
   strokeWidth: number
-  /** 背景模式：无背景纯描边 / 半透明轻晕 / 实色黑底 */
+  /** Background mode: no-background pure stroke / semi-transparent light halo / solid black background */
   bgMode: 'none' | 'translucent' | 'solid'
 }
 
@@ -196,22 +197,22 @@ export const DEFAULT_SUBTITLE_SETTINGS: SubtitleSettings = {
   },
 }
 
-/** 节拍时间轴标记节点 */
+/** Beat timeline marker node */
 export interface TimelineBeat {
   beatId: string
   sceneIndex: number
   sceneTitle: string
-  /** 该节拍起始动作索引 */
+  /** Start action index of this beat */
   startActionIndex: number
-  /** 该节拍结束动作索引 */
+  /** End action index of this beat */
   endActionIndex: number
-  /** 节拍摘要标签 */
+  /** Beat summary label */
   label: string
-  /** 节拍详情概要预览（供 Hover Tooltip 展示） */
+  /** Beat detail outline preview (for Hover Tooltip display) */
   snippet?: string
-  /** 该节拍所含视觉动作数 */
+  /** Number of visual actions in this beat */
   visualActionCount: number
-  /** 该节拍所含视觉动作概要文字列表（如“高亮 #card”、“淡入 #feat”） */
+  /** Outline text list of visual actions in this beat (e.g. "highlight #card", "fade in #feat") */
   visualDetails?: string[]
 }
 
@@ -226,7 +227,7 @@ export interface SchedulerSnapshot {
   playbackRate: number
 }
 
-/** 课堂节点持久化实体结构 */
+/** Classroom node persisted entity structure */
 export interface ClassroomEntity {
   id: string
   title: string
@@ -235,6 +236,6 @@ export interface ClassroomEntity {
   createdAt: number
   updatedAt: number
   course: LessonCourse
-  /** 关联子节点 ID 列表（笔记 / 考试 / 超级文档 / 文件） */
+  /** Associated child node id list (note / exam / superdoc / file) */
   childNodeIds?: string[]
 }

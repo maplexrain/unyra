@@ -1,12 +1,14 @@
 /**
- * 思考档位调节器（Codex 风格能量流体微粒滑块）：
- * 沿圆角胶囊能量管以 5 档推理强度（无 / 低 / 中 / 高 / 最大）切换。
- * 内部是**从右往左**流的能量气泡：右端（白钮那侧）生成、向左飘散并渐渐冷掉，
- * 档位越高流得越快、气泡越多。
+ * Effort level adjuster (Codex-style energy fluid particle slider):
+ * switches across 5 reasoning levels along a rounded capsule energy tube (none / low /
+ * medium / high / max). Inside, energy bubbles flow **right to left**: spawn at the right end
+ * (the white knob side), drift left and cool down; the higher the level, the faster the flow
+ * and the more bubbles.
  *
- * 色彩是一条**连续色阶**：灰 → 绿 → 蓝 → 紫 → 红。每一档取相邻两段，
- * 右端是本档的能量色（更亮一档），左端是上一档的主色——所以往上拨一档，
- * 看到的是「色带整体往热的方向挪了一格」，而不是五个互不相干的主题色。
+ * Color is one **continuous ramp**: gray → green → blue → purple → red. Each level takes two
+ * adjacent segments: the right end is that level's energy color (one shade brighter), the left
+ * end is the previous level's main color — so stepping up one level reads as 'the whole band
+ * shifted one notch toward the warm side', not five unrelated theme colors.
  */
 import { useEffect, useRef } from 'react'
 import {
@@ -18,26 +20,27 @@ import {
 import { t } from '../../i18n'
 
 interface EffortVisual {
-  /** 档位主色：名称高亮、白钮光晕 */
+  /** Level main color: name highlight, white knob halo */
   color: string
-  /** 渐变的右端（能量端）：气泡从这里生成，最亮 */
+  /** Gradient right end (energy end): bubbles spawn here, brightest */
   energy: string
-  /** 渐变的左端：上一档的主色，形成连续色阶 */
+  /** Gradient left end: previous level's main color, forming a continuous ramp */
   from: string
   glow: string
   gradient: string
   particleGlow: string
-  /** 气泡流速（像素/秒，帧率无关）：档位越高越快 */
+  /** Bubble speed (px/s, frame-rate independent): higher level → faster */
   speed: number
-  /** 同屏气泡数：档位越高越密，「高能」不只是快 */
+  /** Bubbles on screen: higher level → denser; 'high energy' is not just fast */
   count: number
 }
 
 /**
- * 五档的视觉参数。
+ * Visual parameters for the five levels.
  *
- * 色阶是刻意接上的：low 的左端 = none 的主色，medium 的左端 = low 的主色……
- * 这样拖动时相邻两档之间没有色相断裂，能量管的「温度」是一条连续的轴。
+ * The ramp is deliberately joined: low's left end = none's main color, medium's left end =
+ * low's main color… so dragging between adjacent levels has no hue break; the tube's
+ * 'temperature' is one continuous axis.
  */
 const EFFORT_VISUALS: Record<ReasoningEffort, EffortVisual> = {
   none: {
@@ -103,31 +106,33 @@ interface FlowParticle {
   wavePhase: number
 }
 
-/** 造一颗气泡；x 不给就从右端外沿出发（见 spawnX） */
+/** Spawn a bubble; without x it starts from the right end edge (see spawnX) */
 function makeParticle(x: number): FlowParticle {
   return {
     x,
     baseYRatio: 0.22 + Math.random() * 0.56,
     /*
-      尺寸与亮度是按「在彩色液面上真的看得见」定的。
-      关键教训：气泡**不能**用同一套渐变色去填——那样它和背景同色系，只剩 alpha 差，
-      叠上去就是一层看不见的雾（实测 canvas 里确实画了 1384 个像素，人眼却什么也看不出）。
-      气泡本身永远是白的（「气泡」的物理直觉就是亮的、透的），彩色留给光晕：
-      低档是绿光、高档是红光——渐变由液面承担，层次由明度承担。
-    */
-    radius: 0.95 + Math.random() * 0.85, // 直径 1.9 ~ 3.6px
+     * Size and brightness are set to 'actually visible on the colored liquid surface'.
+     * Key lesson: bubbles **must not** be filled with the same gradient — then they share the
+     * background hue family and differ only in alpha, overlaying as an invisible haze (the canvas
+     * really painted 1384 pixels, but the eye saw nothing). The bubbles themselves are always white
+     * (the physical intuition of a 'bubble' is bright and translucent); color is left to the halo:
+     * low level green light, high level red light — gradient carries the hue, lightness carries
+     * the layering.
+     */
+    radius: 0.95 + Math.random() * 0.85, // Diameter 1.9 ~ 3.6px
     speedMult: 0.85 + Math.random() * 0.3,
-    baseAlpha: 0.5 + Math.random() * 0.32, // 0.5 ~ 0.82：白点压在半透明液面上要够亮
-    waveAmp: 0.5 + Math.random() * 0.8, // 柔和起伏幅度
-    waveFreq: 0.0008 + Math.random() * 0.001, // 慢速呼吸微波周期
+    baseAlpha: 0.5 + Math.random() * 0.32, // 0.5 ~ 0.82: the white dot on a translucent surface must be bright enough
+    waveAmp: 0.5 + Math.random() * 0.8, // Soft wave amplitude
+    waveFreq: 0.0008 + Math.random() * 0.001, // Slow breathing micro-wave period
     wavePhase: Math.random() * Math.PI * 2,
   }
 }
 
 /**
- * 气泡出生点分布：铺满**当前液面**（不是整条轨道）。
- * 铺整条轨道会让低档的气泡大半落在液面右边——它们得飘十几秒才进得来，
- * 那十几秒里看起来就是「根本没有动画」。
+ * Spawn point distribution: cover the **current surface** (not the whole track).
+ * Covering the whole track puts most low-level bubbles to the right of the surface — they take
+ * over ten seconds to drift in, and during that time it looks like 'no animation at all'.
  */
 function createInitialParticles(count: number, span: number): FlowParticle[] {
   return Array.from({ length: count }, (_, i) =>
@@ -138,7 +143,7 @@ function createInitialParticles(count: number, span: number): FlowParticle[] {
 interface Props {
   value: ReasoningEffort
   onChange: (e: ReasoningEffort) => void
-  /** 紧凑态：菜单浮层里用 */
+  /** Compact state: used inside menu popovers */
   compact?: boolean
   className?: string
 }
@@ -147,24 +152,24 @@ export default function EffortSlider({ value, onChange, compact = false, classNa
   const ref = useRef<HTMLDivElement | null>(null)
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
   const particlesRef = useRef<FlowParticle[]>([])
-  /** 上一档的液面像素宽度：换档缩窄时按比例把气泡压回来（见 effect 里的说明） */
+  /** Previous surface pixel width: on narrowing after a level switch, press bubbles back proportionally (see the note in the effect) */
   const liquidSpanRef = useRef(0)
   const levels = REASONING_EFFORTS
   const n = levels.length
   const index = Math.max(0, levels.indexOf(value))
   const visual = EFFORT_VISUALS[value]
 
-  // 当前进度百分比 0 ~ 100%
+  // Current progress percentage 0 ~ 100%
   const pct = (index / (n - 1)) * 100
 
-  // 滑块圆钮直径（像素）：根据紧凑态适配
+  // Slider knob diameter (px): adapted for compact state
   const thumbSize = compact ? 18 : 22
-  // 滑块圆钮左侧位移（确保 0% 靠齐最左端、100% 靠齐最右端，无任何溢出或挤压）
+  // Knob left offset (ensure 0% aligns to the left end, 100% to the right end, no overflow or squeeze)
   const thumbLeft = `calc(${pct}% - ${(pct / 100) * thumbSize}px)`
-  // 填充条宽度（与滑块右边界完全契合连接）
+  // Fill bar width (fits the knob's right edge exactly)
   const fillWidth = `calc(${pct}% + ${(1 - pct / 100) * thumbSize}px)`
 
-  /** 指针拖拽或点击：按百分比吸附到最接近的刻度档位 */
+  /** Pointer drag or click: snap to the nearest tick level by percentage */
   const pickAt = (clientX: number) => {
     const el = ref.current
     if (!el) return
@@ -182,13 +187,15 @@ export default function EffortSlider({ value, onChange, compact = false, classNa
   }
 
   /*
-    能量气泡：右端（白钮那一侧）生成，向左飘散并渐渐冷掉。
-    —— 与填充条的增长方向相反，视觉上是一股顶着液面前沿走的逆流；
-       档位越高流速越快、气泡越密，「高能」不只是快，还有挤。
-
-    方向反过来之后有两处必须跟着反：气泡的淡入在右端、淡出在左端；
-    回收条件从「越过右边界」变成「越过左边界」。
-  */
+   * Energy bubbles: spawn at the right end (white-knob side), drift left and cool down.
+   * — opposite to the fill bar's growth direction; visually it is a countercurrent pressing
+   *   against the liquid's leading edge; higher level → faster flow, denser bubbles; 'high
+   *   energy' is not just fast, but crowded too.
+   *
+   * With the direction reversed, two things must reverse with it: fade-in at the right end,
+   * fade-out at the left end; the recycle condition changes from 'past the right edge' to
+   * 'past the left edge'.
+   */
   useEffect(() => {
     const canvas = canvasRef.current
     const track = ref.current
@@ -198,10 +205,10 @@ export default function EffortSlider({ value, onChange, compact = false, classNa
 
     const v = EFFORT_VISUALS[value]
     const particles = particlesRef.current
-    /** 当前档位下能量液的像素宽度：与 JSX 的 fillWidth 同一个式子，气泡只在这段里活着 */
+    /** Surface pixel width at the current level: same formula as the JSX fillWidth; bubbles live only inside this segment */
     const liquidWidth = (w: number): number =>
       Math.max(thumbSize, (pct / 100) * (w - thumbSize) + thumbSize)
-    /** 画布尺寸 = 轨道尺寸（不是填充宽度）：气泡的 x 与 fillPx 得是同一套像素 */
+    /** Canvas size = track size (not fill width): bubble x and fillPx must share one pixel grid */
     let width = 0
     let height = 0
     let rafId = 0
@@ -217,20 +224,20 @@ export default function EffortSlider({ value, onChange, compact = false, classNa
     const updateSize = () => {
       const rect = track.getBoundingClientRect()
       /*
-        尺寸拿不到时按轨道宽 260 / 档位高度兜底，而不是直接 return：
-        浮层展开的第一帧、或者组件刚从 display:none 里出来时 rect 会是 0，
-        那时若跳过设置，width 一直是 0，render 每帧都早退——表现就是「一条死轨道」。
-        真正的尺寸随后由 ResizeObserver 补上。
-      */
+       * When size cannot be read, fall back to track width 260 / level height instead of returning
+       * early: on the popover's first frame, or right after the component comes out of display:none,
+       * rect is 0; skipping setup then leaves width at 0, and every render early-exits — showing as
+       * 'a dead track'. The real size is filled in later by ResizeObserver.
+       */
       width = rect.width || track.clientWidth || 260
-      // 兜底高度直接用 thumbSize（紧凑态 18 / 常规 22，与轨道 h-[18px]/h-[22px] 同一档）
+      // Fallback height uses thumbSize directly (compact 18 / regular 22, same tier as track h-[18px]/h-[22px])
       height = rect.height || track.clientHeight || thumbSize
-      // dpr 下限取 1：有些环境（缩放比 <100% 的虚拟显示）会给出 0.6 之类的小数，
-      // 那会让位图比 CSS 尺寸还小，粒子被压成不到一个像素，再被浏览器拉大显示
+      // dpr floor at 1: some environments (virtual display with scale <100%) give decimals like 0.6,
+      // which makes the bitmap smaller than the CSS size, particles squeezed under one pixel, then scaled up by the browser
       const dpr = Math.max(1, window.devicePixelRatio || 1)
       const pw = Math.round(width * dpr)
       const ph = Math.round(height * dpr)
-      // 只在真的变了才赋：赋值会清空画布并重置上下文状态
+      // Assign only when truly changed: assignment clears the canvas and resets context state
       if (canvas.width !== pw) canvas.width = pw
       if (canvas.height !== ph) canvas.height = ph
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
@@ -239,18 +246,19 @@ export default function EffortSlider({ value, onChange, compact = false, classNa
     updateSize()
 
     /*
-      换档时把气泡一起压回液面里。
-      缩窄（max → low）之后，原先铺在整条轨道上的气泡有一大半落到新液面之外——
-      它们得飘十几秒才进得来，那段时间看起来就是「没有动画」。按比例压缩比逐个
-      重投更连续：气泡之间的相对位置还在，拨回高档时也不会挤成一团。
-    */
+     * On level switch press bubbles back into the surface too.
+     * After narrowing (max → low), most bubbles spread over the whole track fall outside the new
+     * surface — they take over ten seconds to drift in, looking like 'no animation' meanwhile.
+     * Proportional compression is more continuous than re-spawning one by one: relative positions
+     * between bubbles stay, and stepping back up does not crowd them into a clump.
+     */
     const span = liquidWidth(width || track.clientWidth || 260)
     const prevSpan = liquidSpanRef.current
     if (prevSpan > 0 && span !== prevSpan) {
       const k = span / prevSpan
       for (const p of particles) p.x *= k
     }
-    // 兜底：任何情况下都不许有气泡停在液面右边（初始按轨道宽铺的那批就靠这一行收回来）
+    // Fallback: under no circumstances may a bubble stay right of the surface (the initial batch spread by track width is reeled in by this line)
     for (const p of particles) if (p.x > span) p.x = Math.random() * span
     liquidSpanRef.current = span
 
@@ -261,7 +269,7 @@ export default function EffortSlider({ value, onChange, compact = false, classNa
       if (!running) return
 
       if (lastTime === null) lastTime = time
-      // 帧间隔秒数（dt），封顶 80ms 防止切后台恢复后瞬移
+      // Frame interval in seconds (dt), capped at 80ms to prevent teleport after background-tab resume
       const dt = Math.min((time - lastTime) / 1000, 0.08)
       lastTime = time
 
@@ -274,7 +282,7 @@ export default function EffortSlider({ value, onChange, compact = false, classNa
 
       ctx.clearRect(0, 0, w, h)
 
-      // 能量液的实际右边界（px）：与 JSX 里的 fillWidth 同一个式子
+      // Surface's actual right edge (px): same formula as fillWidth in the JSX
       const fillPx = (pct / 100) * (w - thumbSize) + thumbSize
 
       if (fillPx <= 0 || v.speed <= 0 || v.count <= 0) {
@@ -282,35 +290,35 @@ export default function EffortSlider({ value, onChange, compact = false, classNa
         return
       }
 
-      // 气泡数跟着档位走：新增的随机铺进轨道，不排队从右端进场（否则拨高一档会看见「一股脑涌出来」）
+      // Bubble count follows the level: new ones spread randomly into the track, not queued entering from the right end (otherwise stepping up shows 'a gush all at once')
       while (particles.length < v.count) particles.push(makeParticle(Math.random() * fillPx))
       if (particles.length > v.count) particles.length = v.count
 
       for (let i = 0; i < particles.length; i++) {
         const p = particles[i]
-        // 从右往左（像素/秒 × dt，帧率无关）
+        // Right to left (px/s × dt, frame-rate independent)
         p.x -= v.speed * p.speedMult * dt
 
-        // 飘出左端就回收，从右端外侧重新进场
+        // Recycle once past the left edge, re-enter from outside the right end
         if (p.x < -p.radius * 2 - 4) {
           p.x = fillPx + p.radius * 2 + Math.random() * 16
           p.baseYRatio = 0.2 + Math.random() * 0.6
         }
 
-        // 右端淡入、左端淡出，各留 16~18px 的过渡
+        // Fade in at right, fade out at left, 16~18px transition on each side
         const fadeIn = Math.max(0, Math.min(1, (fillPx - p.x) / 16))
         const fadeOut = Math.max(0, Math.min(1, (p.x + p.radius * 2) / 18))
         const alpha = p.baseAlpha * fadeIn * fadeOut
         if (alpha <= 0.02) continue
 
-        // 慢速微波上下浮动
+        // Slow micro-wave up/down drift
         const y = p.baseYRatio * h + Math.sin(time * p.waveFreq + p.wavePhase) * p.waveAmp
-        // 光晕跟着「热度」一起收：快熄灭的气泡还拖一圈光只会显脏
+        // Halo shrinks with 'heat': a dying bubble trailing a ring of light only looks dirty
         const heat = Math.min(1, alpha / Math.max(0.001, p.baseAlpha))
 
-        // 不再逐个 save/restore：每个粒子都显式设了 alpha / 填充 / 阴影，末尾一次性复位
+        // No per-particle save/restore anymore: each particle sets alpha / fill / shadow explicitly, reset once at the end
         ctx.globalAlpha = alpha
-        // 白芯 + 彩色光晕：明度负责「看得见」，色相负责「这一档是什么温度」
+        // White core + colored halo: lightness carries 'visible', hue carries 'what temperature this level is'
         ctx.fillStyle = '#ffffff'
         ctx.shadowColor = v.particleGlow
         ctx.shadowBlur = (p.radius > 1.2 ? 4 : 2.5) * heat
@@ -319,7 +327,7 @@ export default function EffortSlider({ value, onChange, compact = false, classNa
         ctx.fill()
       }
 
-      // 全局状态复位：留着会渗到下一帧（阴影尤其明显）
+      // Reset global state: leaving it leaks into the next frame (shadow especially)
       ctx.globalAlpha = 1
       ctx.shadowBlur = 0
 
@@ -328,7 +336,7 @@ export default function EffortSlider({ value, onChange, compact = false, classNa
 
     rafId = requestAnimationFrame(render)
 
-    // 页面切到后台时暂停动画节省电量
+    // Pause animation when the page goes to background, saving battery
     const onVisChange = () => {
       if (document.hidden) {
         cancelAnimationFrame(rafId)
@@ -349,7 +357,7 @@ export default function EffortSlider({ value, onChange, compact = false, classNa
 
   return (
     <div className={`flex flex-col ${compact ? 'gap-1.5' : 'gap-2'} select-none ${className}`}>
-      {/* 能量胶囊滑动轨道 */}
+      {/* Energy capsule slide track */}
       <div
         ref={ref}
         role="slider"
@@ -381,12 +389,7 @@ export default function EffortSlider({ value, onChange, compact = false, classNa
           compact ? 'h-[18px]' : 'h-[22px]'
         }`}
       >
-        {/*
-          能量液层：宽度随档位展开（不用 clip-path，见下）。
-          渐变定义在**这一层**上，不是整条轨道上——否则低档只露出左边四分之一，
-          看到的永远是色带的冷端（灰），「右绿左灰」根本看不见。
-          宽度用 calc 过渡，渐变跟着这一层缩放，拨档时像色带被推开一样。
-        */}
+        {/*  * Liquid layer: width expands with the level (no clip-path, see below).  * The gradient is defined on **this layer**, not the whole track — otherwise a low level shows  * only the left quarter, and the cold end (gray) of the band is always what you see; 'green  * right, gray left' never reads. Width transitions with calc; the gradient scales with this  * layer, so stepping a level slides the band aside.  */}
         <div
           className="absolute inset-y-0 left-0 rounded-full transition-all duration-300 ease-out overflow-hidden"
           style={{
@@ -411,14 +414,10 @@ export default function EffortSlider({ value, onChange, compact = false, classNa
           })}
         </div>
 
-        {/*
-          气泡画布铺满**整条轨道**（不是填充层）：填充层宽度随档位变，画在上面的话
-          每换一档画布尺寸就变一次，粒子的坐标系跟着跳。铺满轨道后宽度只随窗口变。
-          粒子自身只活在 [0, fillPx] 内，透明像素不遮挡下面的内阴影与渐变。
-        */}
+        {/*  * Bubble canvas covers the **whole track** (not the fill layer): the fill layer width changes  * with level; drawing on it resizes the canvas every level, and the particle coordinate system  * jumps along. Once the track is covered, width changes only with the window. Particles  * themselves live only in [0, fillPx]; transparent pixels do not cover the inset shadow and  * gradient below.  */}
         <canvas ref={canvasRef} className="pointer-events-none absolute inset-0 h-full w-full" />
 
-        {/* 纯白滑块圆钮 Thumb（微宝石质感纯白圆球，带立体阴影与档位光晕，随档位平滑过渡） */}
+        {/* Pure-white slider knob Thumb (micro-gem matte white sphere, dimensional shadow and level halo, smooth transition with level) */}
         <div
           className="pointer-events-none absolute top-1/2 -translate-y-1/2 rounded-full bg-white ring-1 ring-black/10 transition-all duration-300 ease-out z-10"
           style={{
@@ -430,7 +429,7 @@ export default function EffortSlider({ value, onChange, compact = false, classNa
         />
       </div>
 
-      {/* 刻度下方档位名称列表 */}
+      {/* Level name list under the ticks */}
       <div className="relative flex w-full justify-between items-center px-0.5">
         {levels.map((e) => {
           const isSelected = e === value

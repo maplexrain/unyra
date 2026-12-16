@@ -1,4 +1,4 @@
-/** 这个文件负责：工作区级不可变更新的地基——按 id 找组、打补丁、每次收尾的 settle 与 setSizes（各模块都从这里取） */
+/** This file owns: the base of workspace-level immutable updates — find a group by id, apply a patch, and the per-op settle and setSizes (every module reads from here) */
 
 import { FIRST_GROUP, attachMissing, emptyDocs, groupIdsOf, mapSplit, normalizeSizes, removeLeaf } from './layout'
 import type { DocGroup, DocLayout, DocWorkspace } from './types'
@@ -8,9 +8,9 @@ export function groupOf(docs: DocWorkspace, id: string): DocGroup | undefined {
   return docs.groups.find((g) => g.id === id)
 }
 
-/* ---------- 写：基础 ---------- */
+/* ---------- Write: base ---------- */
 
-/** 换掉 groups / focus / layout 里的某一项：顺手把焦点兜回一个真的存在的组 */
+/** Replace one item among groups / focus / layout: also pull focus back to a group that really exists */
 export function withDocs(docs: DocWorkspace, patch: Partial<DocWorkspace>): DocWorkspace {
   const next = { ...docs, ...patch }
   return { ...next, focus: groupOf(next, next.focus) ? next.focus : (next.groups[0]?.id ?? FIRST_GROUP) }
@@ -21,26 +21,31 @@ export function withGroup(docs: DocWorkspace, id: string, fn: (g: DocGroup) => D
 }
 
 /**
- * 把工作区**收拾干净**：每个操作的最后一步都走这里。
+ * **Tidy up** the workspace: the last step of every operation goes through here.
  *
- * 两件事，都是「无论怎么点都不该出现」的状态：
+ * Two things, both states that 'should never appear no matter how one clicks':
  *
- * 1. **空格子**：多于一格时它只是一块空白（页签栏空着、正文写着「没有打开的文档」），
- *    而用户在那一格里什么也做不了——收掉它，兄弟那一格自然铺满。
- *    只剩一格时若所有页签都关了，自动创建一枚空白页签作为保底（不再有无页签状态）。
- * 2. **有页签却没选中**（active 为 null）：那一格会显示空态，而它的页签栏明明有东西——
- *    看起来就像「文档丢了」。把最后一个页签当落点（关页签用的是更讲究的落点规则，
- *    见 closeTabs；这里只是兜底，正常路径不会走到）。
+ * 1. **Empty pane**: with more than one pane it is just a blank block (tab bar empty,
+ *    body saying 'no open document'), and the user can do nothing in that pane — close
+ *    it, and the sibling pane naturally fills out. When only one pane remains and all
+ *    its tabs are closed, a blank tab is auto-created as a fallback (no more no-tab
+ *    state).
+ * 2. **Has tabs but nothing selected** (active null): the pane shows an empty state while
+ *    its tab bar clearly has something — looks like 'the document is lost'. Take the last
+ *    tab as the landing point (closing a tab uses a more deliberate landing rule, see
+ *    closeTabs; this is only the fallback, the normal path never reaches it).
  *
- * 因为所有操作都过这一道，「页签还在、格子却空了」这种状态在数据层就构造不出来。
+ * Because every operation passes through this gate, states like 'tab still there but
+ * pane empty' cannot be constructed at the data layer.
  */
 export function settle(docs: DocWorkspace): DocWorkspace {
   return settleInner(docs)
 }
 
 /**
- * 设置页是全局常驻页签：不参与目标页签组的生命周期。
- * 读盘 / 应用启动完成后调用一次，补回焦点格（不抢当前选中的页签）。
+ * The settings page is a globally pinned tab: it does not participate in the goal tab
+ * group lifecycle. Called once after read-back / app startup to restore the focus pane
+ * (without preempting the currently selected tab).
  */
 export function ensureSettingsTab(docs: DocWorkspace): DocWorkspace {
   const id = tabKey({ kind: 'settings' })
@@ -57,11 +62,13 @@ export function ensureSettingsTab(docs: DocWorkspace): DocWorkspace {
 function settleInner(docs: DocWorkspace): DocWorkspace {
   if (!docs.groups.length) return emptyDocs()
   /*
-   * 「一个页签栏有且只有一枚新页签」——在 settle 这一道拦下来，数据层就构造不出
-   * 「一格两枚新页签」的状态。主路（用户点「新页签」）已经在 openInGroup 里处理好了
-   * （已有的直接激活，见那里），但空白占位还会从别处冒出来：关闭时的落点要补一枚
-   * （见 tabs 的 closeTabs），以后还会有别的新入口。保留**第一枚**（用户先看到的那个），
-   * 多余的丢掉；被丢掉的那枚正好是 active 时，下面的 active 兜底会把它指回格子里的最后一个。
+   * 'A tab bar has at most one new tab' — caught at this settle gate, so the data layer
+   * cannot construct a pane with two new tabs. The main path (user clicks 'new tab') is
+   * already handled in openInGroup (existing one activated directly, see there), but
+   * blank placeholders still pop up elsewhere: the closing landing point adds one (see
+   * tabs' closeTabs), and there will be other new entry points later. Keep the **first**
+   * one (what the user sees first), drop the extras; when the dropped one happens to be
+   * active, the active fallback below points it back to the last tab in the pane.
    */
   const deduped = docs.groups.some((g) => g.tabs.filter(isBlankTab).length > 1)
     ? {
@@ -79,9 +86,11 @@ function settleInner(docs: DocWorkspace): DocWorkspace {
       }
     : docs
   /*
-   * 「结构页」已经不是用户能看到的页面：outline 页签只作为目标组的内部锚留在数据里。
-   * 因此任何一格的 active 都不能落在一枚 outline 上——否则页签栏不画它，正文却会
-   * 渲染结构页。优先落到智能体，其次任意非 outline 页签；整格只有锚时补一枚空白。
+   * The 'structure page' is no longer a page the user can see: the outline tab stays in
+   * the data only as the internal anchor of the goal group. So no pane's active may land
+   * on an outline — otherwise the tab bar does not draw it, but the body renders the
+   * structure page. Prefer landing on the agent, then any non-outline tab; when the whole
+   * pane holds only the anchor, add a blank one.
    */
   const needsActiveRepair = deduped.groups.some((g) => {
     if (!g.tabs.length) return false
@@ -97,14 +106,15 @@ function settleInner(docs: DocWorkspace): DocWorkspace {
           const pick =
             g.tabs.find((t) => t.ref.kind === 'agentTeam') ??
             g.tabs.find((t) => t.ref.kind !== 'outline')
-          // 只有锚、还没有别的页签时先保持原样：打开文档的中间态会紧接着落一枚真实页签
+          // Only the anchor, with no other tab yet: keep it as-is for now — the intermediate state of opening a document will land a real tab right after
           return pick ? { ...g, active: pick.id } : g
         }),
       }
     : deduped
   /*
-   * 布局树里没提到的组：补到最右边。树与组脱节时宁可在界面上多出一格，
-   * 也不能让那一格的页签凭空消失（它们是用户开着的文档）。
+   * Groups not mentioned in the layout tree: append to the far right. When tree and
+   * groups drift apart, better to have an extra pane in the UI than let that pane's tabs
+   * vanish out of thin air (they are documents the user has open).
    */
   const inTree = new Set(groupIdsOf(repaired.layout))
   const grounded = repaired.groups.every((g) => inTree.has(g.id))
@@ -122,8 +132,9 @@ function settleInner(docs: DocWorkspace): DocWorkspace {
   }
   const alive = grounded.groups.filter((g) => g.tabs.length > 0)
   /*
-   * 全空了（agent 一次删掉了一整棵子树、或「全部关闭」）：留**焦点那一格**，
-   * 自动创建空白页签作为保底，其余连同布局一起收掉。
+   * All empty (the agent deleted a whole subtree at once, or 'close all'): keep the
+   * **focus pane**, auto-create a blank tab as fallback, and collect the rest along with
+   * the layout.
    */
   if (!alive.length) {
     const keep = groupOf(grounded, grounded.focus) ?? grounded.groups[0]
@@ -140,7 +151,7 @@ function settleInner(docs: DocWorkspace): DocWorkspace {
   return withDocs(grounded, { groups: alive, layout: layout ?? { kind: 'group', group: alive[0].id } })
 }
 
-/** 拖动分割线之后的新占比（按 id 找那一层分割） */
+/** New proportions after dragging a splitter (find that split layer by id) */
 export function setSizes(docs: DocWorkspace, splitId: string, sizes: number[]): DocWorkspace {
   return settle(withDocs(docs, { layout: mapSplit(docs.layout, splitId, (s) => ({ ...s, sizes: normalizeSizes(sizes) })) }))
 }

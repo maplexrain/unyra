@@ -1,10 +1,12 @@
 /**
- * 一次真实运行里的出题入参（原样保留，别再手工改成规范写法）。
+ * Exam input from one real run (kept verbatim; do not hand-edit into the canonical form).
  *
- * 来历：模型为「区块链是什么」出 10 道随堂小测，题目内容全对，但写法是它自己猜的——
- * type:'judge'、题干写在 question 里、options 是字符串数组、answer 写成 "B" 与 "A,B,C,D"，
- * 最后一道简答题没有 answer。旧校验器一律回「题目格式不合法」，它据此枚举了 55 种写法也没成功。
- * 这份文件就是那次的原文（从 chat.json 的工具调用参数里抠出来的），用来钉住「这种写法必须能过」。
+ * Origin: the model produced 10 in-lesson quizzes for 'what is blockchain'. The questions were all
+ * correct in content, but written in its own guessed shape: type:'judge', stem in question, options
+ * as a string array, answer as "B" and "A,B,C,D", and the last short-answer question with no answer.
+ * The old validator rejected every one as 'invalid question format'; enumerating 55 spellings did
+ * not help. This file is the original text (extracted from the tool-call arguments in chat.json), to
+ * pin down that this shape must pass.
  */
 export const REAL_EXAM_QUESTIONS: unknown[] = [
   {

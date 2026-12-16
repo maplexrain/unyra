@@ -1,12 +1,14 @@
 /**
- * PDF 文档查找条（页面右上角浮层）。
+ * PDF document find bar (floating panel at the top-right of the page).
  *
- * 三个细节：
- * - 扫的过程中就显示进度（「12 处 · 扫描 340/800」）：1000 页的讲义要几秒，
- *   没有进度条的话用户会以为查找没反应，然后连按几次 Enter；
- * - Enter 下一处 / Shift+Enter 上一处，Esc 只是收起查找条、**不清空关键词**期，
- *   重新 Ctrl+F 还能从上次的词继续；
- * - 输入框自己拿焦点，但点击画布不会丢词——浮层不拦截页面上的选择与滚动。
+ * Three details:
+ * - Show progress while scanning ('12 hits · scanning 340/800'): a 1000-page handout takes a
+ *   few seconds; without a progress indicator users think the search is unresponsive and
+ *   press Enter repeatedly.
+ * - Enter goes to the next match, Shift+Enter to the previous; Esc only collapses the bar and
+ *   does **not** clear the keyword — pressing Ctrl+F again resumes from the last term.
+ * - The input holds focus, but clicking the canvas does not lose the term: the overlay does
+ *   not intercept selection or scrolling on the page.
  */
 import { memo, useEffect, useRef } from 'react'
 import { ChevronDown, ChevronUp, Search, X } from 'lucide-react'

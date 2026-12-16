@@ -1,13 +1,13 @@
 /**
- * 「模型能力」TTS 适配器：接入方式由「设置 → 模型 → 能力接入」决定——
- * DeepSeek 官方（/v1/tools/tts，stella / tide 两个音色）或用户自架的
- * OpenAI 兼容本地服务（/audio/speech）。合成请求经主进程发起
- * （native().caps.tts），结果按「文本 + 音色 + 引擎」指纹落盘缓存：
- * 同一段话再听一遍不再花钱、也不再等网络。
+ * The 'model capabilities' TTS adapter: the integration mode is chosen by 'Settings → Model →
+ * Capability integration' — DeepSeek official (/v1/tools/tts, stella / tide voices) or a user-hosted
+ * OpenAI-compatible local service (/audio/speech). Synthesis requests go through the main process
+ * (native().caps.tts), and results are cached on disk by 'text + voice + engine' fingerprint:
+ * replaying the same passage costs nothing and avoids waiting on the network again.
  *
- * 播放骨架沿用了旧离线适配器的方案（分句 → 预取下一句 → 顺序无缝播放），
- * 那套结构当年是为端侧推理的吞吐写的，对按量计费的云端一样成立——
- * 只是「预取」现在还兼着「缓存命中」的便宜。
+ * The playback skeleton reuses the old offline adapter's approach (split sentences → prefetch the
+ * next → seamless sequential playback), which was written for on-device inference throughput and
+ * holds equally for metered cloud services — 'prefetch' now also rides on cache hits for free.
  */
 
 import { cleanTextForSpeech } from '../cleanText'
@@ -19,7 +19,7 @@ import { DEEPSEEK_TTS_VOICES } from '../../../ai/capabilitySettings'
 import { capsCacheGet, capsCacheSet, capsHashKey } from '../../capsCache'
 import { loadCapabilities, ttsEngineOf } from '../../capabilities'
 
-/** 单条合成结果的缓存形态（音频字节 + MIME，还原成 data URL 交给播放器） */
+/** Cache shape for a single synthesis result (audio bytes + MIME; restored to a data URL for the player) */
 interface CachedAudio {
   audioBase64: string
   mime: string
@@ -68,8 +68,8 @@ export class ModelCapsTTSAdapter implements TTSAdapter {
     const cleaned = cleanTextForSpeech(text)
     if (!cleaned) return
 
-    // 分句：长文本拆成 ~70 字的短句逐段合成，第 N 句播放时后台预合成第 N+1 句，
-    // 首响时间与缓存粒度都受益（同句重听直接命中缓存）
+    // Sentence splitting: long text is broken into ~70-char segments synthesized one by one; while sentence N plays, sentence N+1 is prefetched in the background,
+    // benefiting both first-response time and cache granularity (replaying the same sentence hits the cache directly)
     const chunks = splitTextIntoSpeechChunks(cleaned, 70)
     if (!chunks.length) return
 
@@ -101,7 +101,7 @@ export class ModelCapsTTSAdapter implements TTSAdapter {
       return `data:${value.mime};base64,${value.audioBase64}`
     }
 
-    // 提前启动第 0 句与第 1 句
+    // Start sentence 0 and 1 ahead of time
     void fetchChunk(0)
     if (chunks.length > 1) void fetchChunk(1)
 
@@ -148,8 +148,8 @@ export class ModelCapsTTSAdapter implements TTSAdapter {
             if (options?.volume !== undefined) {
               audio.volume = Math.max(0, Math.min(1, options.volume))
             }
-            // DeepSeek /audio/speech 这条契约没有语速参数（只有音色与格式），
-            // 语速在播放层调：playbackRate + preservesPitch，快慢不变形
+            // The DeepSeek /audio/speech contract has no speed parameter (only voice and format),
+            // speed is adjusted at the playback layer: playbackRate + preservesPitch, so tempo changes do not distort
             if (speed !== 1.0) {
               try {
                 audio.playbackRate = speed

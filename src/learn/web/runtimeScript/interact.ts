@@ -1,12 +1,17 @@
 /**
- * 运行时脚本·受控交互段（原 browserRuntimeScript.ts 第 558–1049 行原样搬运）。
+ * Runtime script: controlled-interaction slice (ported verbatim from lines 558-1049 of
+ * the former browserRuntimeScript.ts).
  *
- * 职责：__agentClick 真实用户级点击；__agentFill 受控填入（写入后自检比对防假阳性）；
- * __agentType 逐字符按键仿真与 IME 模拟输入；__agentPress 按键仿真；
- * __agentScroll 页面/容器滚动；__agentText 分页取文；__agentInspect 节点详情检查。
+ * Responsibilities: __agentClick a real user-level click; __agentFill controlled entry
+ * (self-check comparison after write to avoid false positives); __agentType
+ * per-character keystroke simulation and IME input simulation; __agentPress keypress
+ * simulation; __agentScroll page/container scrolling; __agentText paginated text
+ * extraction; __agentInspect node detail inspection.
  *
- * 纯搬运约定：片段内容与原文件对应行逐字节一致（含全部中文注释），由门面
- * src/learn/web/browserRuntimeScript.ts 按原拼接顺序组装，最终脚本不变。
+ * Pure-port contract: the slice content is byte-identical to the corresponding lines of
+ * the original file (including all Chinese comments); the facade
+ * src/learn/web/browserRuntimeScript.ts assembles it in the original order, so the
+ * final script is unchanged.
  */
 
 export const RUNTIME_INTERACT = `

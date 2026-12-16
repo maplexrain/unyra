@@ -1,16 +1,18 @@
 /**
- * PDF 顶部的「OCR 未接入」横幅（纯展示）。
+ * The 'OCR not connected' banner at the top of the PDF (display only).
  *
- * 显隐逻辑归父级（PdfDocView）：扫描件挂不出文字层时 onRequireOcr 会把 dismissed
- * 复位（横幅再请出来），所以 dismissed 状态留在父级——这里只管长相与跳转。
- * 「接入 OCR」走 moji:open-caps 直开「设置 → 模型 → 能力接入」（见 SettingsPanel）。
+ * Show/hide logic belongs to the parent (PdfDocView): when a scanned document cannot
+ * produce a text layer, onRequireOcr resets dismissed (bringing the banner back), so the
+ * dismissed state stays in the parent — this component only handles appearance and
+ * navigation. 'Connect OCR' opens 'Settings → Models → Capabilities' directly via
+ * moji:open-caps (see SettingsPanel).
  */
 
 import { Sparkles, X } from 'lucide-react'
 import { t } from '../../../i18n'
 
 interface Props {
-  /** OCR 已接入（能力配置里 mode !== 'off' 且参数齐全） */
+  /** OCR is connected (mode !== 'off' in the capability config and parameters are complete) */
   enabled: boolean
   dismissed: boolean
   onDismiss: () => void
@@ -48,7 +50,7 @@ export function PdfOcrBanner({ enabled, dismissed, onDismiss }: Props) {
   )
 }
 
-/** 打开设置并直开「模型 → 能力接入」（SettingsPanel 监听 moji:open-caps） */
+/** Open settings and jump straight to 'Model → Capability access' (SettingsPanel listens for moji:open-caps) */
 function handleOpenOcrConfig(): void {
   try {
     localStorage.setItem('moji:settings:tab', 'ai')

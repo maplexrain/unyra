@@ -1,8 +1,10 @@
 /**
- * 结构画布的纯逻辑入口：`deriveCanvas(store, goalId, saved)` → 能直接画的图。
+ * Pure-logic entry for the structure canvas: `deriveCanvas(store, goalId, saved)` → a directly
+ * drawable graph.
  *
- * Phase 3A 起整条派生走 V4 引擎：卡片 / 连线来自 `storeToV4Slice(store)`（按 store
- * 引用缓存），卡面文案与高度来自 `getKindSpec(kind).canvas`，本文件只做编排。
+ * Since Phase 3A the whole derivation runs on the V4 engine: cards / edges come from
+ * `storeToV4Slice(store)` (cached by store reference), card copy and height from
+ * `getKindSpec(kind).canvas`; this file only orchestrates.
  */
 
 import type { LearnStore } from '../../../../learn/types'
@@ -12,8 +14,8 @@ import { buildCardGraph } from './deriveCards'
 import { layoutCards } from './deriveLayout'
 
 /**
- * 从 store 派生一张能画的图。`saved` 只是「用户拖过的坐标」；
- * 没有目标时回空图（调用方据此不做适应画布）。
+ * Derive a drawable graph from the store. `saved` is just the coordinates the user dragged;
+ * without a target it falls back to an empty graph (callers skip fitting the canvas accordingly).
  */
 export function deriveCanvas(
   store: LearnStore,

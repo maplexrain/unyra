@@ -1,6 +1,7 @@
 /**
- * 思维列表里的 DeepSeek 联网工具卡片：用户能看到 AI 搜了什么、打开了哪些页面、
- * 结果里有哪些来源。折叠态只占一行，展开后才铺来源，避免每轮搜索都把消息流刷长。
+ * DeepSeek web tool card in the mind list: the user sees what the AI searched, which pages it
+ * opened, and which sources the results came from. The collapsed state takes one line;
+ * sources expand only after opening, so every search does not stretch the message stream.
  */
 import { useState } from 'react'
 import {
@@ -53,7 +54,7 @@ function hostOf(url?: string): string {
   }
 }
 
-/** 搜索结果是外部数据：只放行 http(s)，`javascript:` 之类的协议不变成可点链接。 */
+/** Search results are external data: only http(s) is allowed; protocols like `javascript:` do not become clickable links. */
 function safeHttpUrl(url?: string): string | undefined {
   if (!url) return undefined
   try {

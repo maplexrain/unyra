@@ -1,55 +1,62 @@
 /**
- * 这个文件负责什么：滚动容器两端的渐隐——什么时候该淡、以及那段 mask 怎么写。
+ * What this file owns: the fade at both ends of the scroll container — when to fade, and how to
+ * write that mask.
  *
- * 为什么两端要**分开**判，而不是无脑「上下都淡」：
- * 渐隐是拿可见内容换的。静止在顶部时第一行的上沿被啃掉一截、静止在底部时最后一行
- * 同理，而「滚到头」恰恰是最该看清的地方。所以规则是：只有那一端确实还压着内容
- * （没到头）时才淡，到头即摘。
+ * Why the two ends are judged **separately** rather than mindlessly 'fade top and bottom': a fade
+ * trades away visible content. Resting at the top, the first line's upper edge is nibbled back; same
+ * at the bottom for the last line — and 'scrolled to the end' is exactly where it should stay legible.
+ * So the rule: fade only the end that still has content beneath it (not at the edge); drop the fade at
+ * the edge.
  *
- * 为什么「摘掉」这件事本身也重要：带 alpha 的 mask 会把滚动的整层拉进合成，
- * 正文字形会从次像素抗锯齿掉到灰度抗锯齿、看着略虚。停在顶部读第一段时不该付这个
- * 代价——上面那条规则顺带也解决了它。反过来，判据一定要稳（阈值 2px、一帧最多算一次），
- * 否则在端点附近来回抖，字形会一眼可见地闪。
+ * Why 'dropping it' itself matters: an alpha mask pulls the whole scrolling layer into compositing, and
+ * body glyphs drop from subpixel antialiasing to grayscale and look slightly soft. Reading the first
+ * paragraph resting at the top should not pay this price — the rule above handles it too. Conversely,
+ * the judgment must stay stable (2px threshold, at most once per frame), otherwise it flickers near
+ * the edge and glyphs visibly flash.
  *
- * 为什么用 mask 而不是渐变幕布（原先聊天列表顶部那块 agent-msg-fade-curtain）：
- * 幕布只能「画一个已知的底色」，一旦底下是壁纸或半透明面板，它就和真实底色对不上，
- * 边缘会浮出一条色带——theme.css 里那条「有壁纸就 display:none」正是被这一点逼出来的。
- * mask 只动 alpha，底下是什么都不用管，壁纸下也照常成立。
+ * Why a mask rather than a gradient curtain (the old agent-msg-fade-curtain block atop the chat list):
+ * a curtain can only 'paint a known background color'; once the surface below is a wallpaper or
+ * translucent panel, it no longer matches the real background and a color band emerges at the edge —
+ * the 'display:none when wallpaper' rule in theme.css was forced by this very point. The mask touches
+ * only alpha, so whatever is underneath works, and it holds under wallpapers too.
  */
 import { useEffect, useRef, useState, type RefObject } from 'react'
 
 /**
- * 离端点多少像素以内算「到头了」。
- * 亚像素抖动（缩放、HiDPI 换行）会让 scrollTop 停在 0.5 这种值上，判据太紧就会闪。
+ * How many pixels from the edge count as 'at the end'.
+ * Subpixel jitter (zoom, HiDPI wrapping) leaves scrollTop at values like 0.5; too tight a threshold
+ * flickers.
  */
 const EDGE_EPS = 2
 
-/** 渐隐带的高度（px）：与原先顶部幕布的 h-12 同值，观感不用重新调 */
+/** Fade band height (px): same value as the old top curtain's h-12, so the look needs no retuning */
 export const FADE_PX = 48
 
 export interface ScrollEdges {
-  /** 已经顶到头：上面没有内容压着，不需要上端渐隐 */
+  /** Already at the top: no content above, no top fade needed */
   atTop: boolean
-  /** 已经到底：下面没有内容压着，不需要下端渐隐 */
+  /** Already at the bottom: no content below, no bottom fade needed */
   atBottom: boolean
 }
 
 /**
- * 盯着一个滚动容器的两端：滚到端点时对应那一端就不再渐隐。
+ * Watch both ends of one scroll container: the end at the edge stops fading.
  *
- * 独立挂在 `scroll` 上，而不是去复用 useScrollFollow 的 `pinned`：那个状态说的是
- * 「要不要跟着最新消息走」（阈值 32px，还是用户意图），渐隐要的是**几何事实**
- * （下面还剩几个像素）。两者在 32px 内会给出不同答案，混用会让边框亮灭早一步。
+ * Hung independently on `scroll`, rather than reusing useScrollFollow's `pinned`: that state says
+ * 'whether to follow the latest message' (32px threshold, still user intent), while the fade wants the
+ * **geometric fact** (how many pixels remain below). The two give different answers within 32px;
+ * mixing them makes the border light up one step early.
  */
 export function useScrollEdges<T extends HTMLElement>(ref: RefObject<T | null>): ScrollEdges {
   const [edges, setEdges] = useState<ScrollEdges>({ atTop: true, atBottom: true })
   /**
-   * 正在盯哪个节点。要记是因为容器**可能晚一拍才挂上**：LocalDoc / DocBody 在加载态
-   * 走的是早返回，那一刻 ref 还是 null；只挂一次的话，正文出来之后永远接不上。
+   * Which node is being watched. It must be remembered because the container **may mount one beat
+   * late**: LocalDoc / DocBody take an early return in the loading state, when the ref is still null;
+   * a one-time hook would never connect after the body arrives.
    */
   const watched = useRef<{ el: T; stop: () => void } | null>(null)
 
-  // 每轮渲染对一次身份：换了节点才重挂，同一个节点直接返回（一次引用比较，可以忽略）
+  // Re-check identity every render: resubscribe only on node change, same node returns directly (one reference compare, negligible)
   useEffect(() => {
     const el = ref.current
     if (watched.current?.el === el) return
@@ -62,20 +69,20 @@ export function useScrollEdges<T extends HTMLElement>(ref: RefObject<T | null>):
       frame = 0
       const atTop = el.scrollTop <= EDGE_EPS
       const atBottom = el.scrollHeight - el.scrollTop - el.clientHeight <= EDGE_EPS
-      // 同一个值时返回旧对象：React 会跳过这次渲染，滚动过程中不会每帧重渲一次
+      // Return the old object when the value is unchanged: React skips this render, so no per-frame re-render while scrolling
       setEdges((prev) => (prev.atTop === atTop && prev.atBottom === atBottom ? prev : { atTop, atBottom }))
     }
-    // 一帧最多读一次：scroll 一秒能发几十次，而这里只关心「过没过端点」
+    // Read at most once per frame: scroll fires dozens of times a second, but only 'past the edge or not' matters here
     const schedule = () => {
       if (!frame) frame = window.requestAnimationFrame(read)
     }
 
     el.addEventListener('scroll', schedule, { passive: true })
     /*
-      内容长高不一定会触发 scroll（贴底时 scrollTop 可能没动），却在改变
-      「下面还压不压着东西」：流式吐字、图片解码完、公式渲染完、工具卡展开都算。
-      容器本身量一遍，内容那一层再量一遍。
-    */
+     * Content growing taller may not fire scroll (scrollTop can stay put when pinned to the bottom), yet
+     * it changes 'whether anything remains below': streaming text, image decode, formula render, tool
+     * card expansion all count. Measure the container once and the content layer once again.
+     */
     const ro = new ResizeObserver(schedule)
     ro.observe(el)
     if (el.firstElementChild) ro.observe(el.firstElementChild)
@@ -89,15 +96,15 @@ export function useScrollEdges<T extends HTMLElement>(ref: RefObject<T | null>):
         if (frame) window.cancelAnimationFrame(frame)
       },
     }
-    // 不给依赖数组：这个 effect 只做「节点身份变没变」的判断，每轮跑一次才接得住晚挂上的容器
+    // No dependency array: this effect only judges 'node identity changed or not'; running every render catches the late-mounted container
     // eslint-disable-next-line react-hooks/exhaustive-deps
   })
 
   /*
-    卸载时收尾（上面那个 effect 不返回 cleanup，它每轮都会跑）。
-    这里必须把 watched 清空：StrictMode 会把 effect 挂载跑两遍，不清的话第二遍
-    一眼看到「还是同一个节点」，就直接返回了——监听再也接不回来。
-  */
+   * Cleanup on unmount (the effect above returns no cleanup; it runs every render).
+   * watched must be cleared here: StrictMode mounts the effect twice; without clearing, the second pass
+   * sees 'still the same node' at a glance and returns — the listener can never reconnect.
+   */
   useEffect(
     () => () => {
       watched.current?.stop()
@@ -110,11 +117,11 @@ export function useScrollEdges<T extends HTMLElement>(ref: RefObject<T | null>):
 }
 
 /**
- * 按两端的开关拼出 mask-image。**两端都到头时返回 undefined**（即完全不挂 mask）：
- * 这一层不进合成，字形保持清晰。
+ * Assemble mask-image from the two-end toggles. **Returns undefined when both ends are at the edge**
+ * (i.e. no mask at all): this layer does not enter compositing, glyphs stay crisp.
  *
- * 渐变里那个 #000 是随便挑的：mask 用的是它的 alpha 通道（`mask-mode` 默认 alpha），
- * 颜色本身不参与计算。
+ * The #000 in the gradient is arbitrary: the mask uses its alpha channel (`mask-mode` defaults to
+ * alpha), the color itself does not participate.
  */
 export function fadeMask(edges: ScrollEdges, size: number = FADE_PX): string | undefined {
   if (edges.atTop && edges.atBottom) return undefined
@@ -128,17 +135,17 @@ export function fadeMask(edges: ScrollEdges, size: number = FADE_PX): string | u
 }
 
 export interface HorizontalScrollEdges {
-  /** 已经顶到左头：左边没有内容压着，不需要左端渐隐 */
+  /** Already at the left edge: no content to the left, no left fade needed */
   atLeft: boolean
-  /** 已经到右头：右边没有内容压着，不需要右端渐隐 */
+  /** Already at the right edge: no content to the right, no right fade needed */
   atRight: boolean
 }
 
-/** 水平渐隐带的宽度（px） */
+/** Horizontal fade band width (px) */
 export const HORIZONTAL_FADE_PX = 28
 
 /**
- * 盯着一个横向滚动容器的两端：滚到端点时对应那一端就不再渐隐。
+ * Watch both ends of a horizontal scroll container: the end at the edge stops fading.
  */
 export function useHorizontalScrollEdges<T extends HTMLElement>(ref: RefObject<T | null>): HorizontalScrollEdges {
   const [edges, setEdges] = useState<HorizontalScrollEdges>({ atLeft: true, atRight: true })
@@ -190,7 +197,7 @@ export function useHorizontalScrollEdges<T extends HTMLElement>(ref: RefObject<T
 }
 
 /**
- * 按横向两端的开关拼出 mask-image（用于 TabBar 等横向溢出提醒）。
+ * Assemble mask-image from the two horizontal-end toggles (used by TabBar and other horizontal overflow hints).
  */
 export function horizontalFadeMask(edges: HorizontalScrollEdges, size: number = HORIZONTAL_FADE_PX): string | undefined {
   if (edges.atLeft && edges.atRight) return undefined

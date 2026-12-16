@@ -7,25 +7,28 @@ import { useEscapeKey } from '../../lib/useEscape'
 import { t } from '../../i18n'
 
 /**
- * 顶栏的更新入口。
+ * The update entry in the top bar.
  *
- * 它**只在下载完成之后才出现**（phase === 'ready'）：发现新版本就开始下载，
- * 下载期间界面上什么都不显示。这样用户看到这颗按钮时，包已经躺在本地了——
- * 点下去是「确认安装」，不是「开始等几分钟」。
+ * It appears **only after the download finishes** (phase === 'ready'): once a newer version is
+ * found it starts downloading, and nothing shows on screen during the download. So when the user
+ * sees this button, the package is already local — clicking is 'confirm install', not 'start
+ * waiting a few minutes'.
  *
- * 悬停展开更新说明（鼠标经过即开，移开就收，与账号菜单同一套手感）；
- * 点击才打开确认弹窗。不弹窗、不抢焦点、不打断手上的事。
+ * Hovering expands the update note (opens on pointer enter, closes on leave, same feel as the
+ * account menu); the confirmation dialog opens only on click. No dialog, no focus steal, no
+ * interruption of what the user is doing.
  */
 
-/** 指针离开后延后这么久再收：按钮与面板之间有一道 pt-1 的缝 */
+/** Delay this long after the pointer leaves before closing: there is a pt-1 gap between button and panel */
 const HOVER_CLOSE_MS = 90
-/** 退场时长，与 index.css 的 .moji-wipe-corner-out 对齐（略长一点，动画播完才卸载） */
+/** Exit duration, aligned with .moji-wipe-corner-out in index.css (slightly longer; unmount after the animation finishes) */
 const PANEL_EXIT_MS = 160
 
 interface Props {
   /**
-   * 打开确认弹窗。弹窗由 App 渲染而不是在这里：顶栏带 backdrop-blur，
-   * 那会让 fixed 定位的后代以顶栏为参照，弹窗会缩在一条 56px 高的带子里。
+   * Open the confirmation dialog. The dialog is rendered by App, not here: the top bar carries
+   * backdrop-blur, which makes fixed-position descendants reference the top bar, so the dialog
+   * would shrink into a 56px-high strip.
    */
   onOpenUpdate: () => void
 }
@@ -60,10 +63,10 @@ export default function UpdateButton({ onOpenUpdate }: Props) {
     [],
   )
 
-  // 按 Escape 收起面板（点外面不用管：移开指针本来就收）
+  // Collapse the panel on Escape (clicking outside needs no handling: pointer leave already closes it)
   useEscapeKey(() => setOpen(false))
 
-  // 还没下好就什么都不显示——包括「正在下载」也不显示，这是刻意的
+  // Show nothing until the download is done — including not showing 'downloading', this is deliberate
   if (!state || state.phase !== 'ready') return null
 
   return (
@@ -100,7 +103,7 @@ export default function UpdateButton({ onOpenUpdate }: Props) {
               closing ? 'moji-wipe-corner-out pointer-events-none' : 'moji-wipe-corner-in'
             }`}
           >
-            {/* 顶部标题栏 */}
+            {/* Top title bar */}
             <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-line/40">
               <div className="flex items-center gap-2">
                 <span className="flex h-7 w-7 items-center justify-center rounded-md bg-seal/15 text-seal shadow-2xs">
@@ -124,7 +127,7 @@ export default function UpdateButton({ onOpenUpdate }: Props) {
               </span>
             </div>
 
-            {/* 更新说明正文 */}
+            {/* Release notes body */}
             <div className="mt-2.5 max-h-[38vh] overflow-y-auto rounded-xl border border-line/40 bg-paper/50 p-2.5 moji-scroll-none dark:bg-paper/20">
               {html ? (
                 <div className="moji-agent-md text-[12px]" dangerouslySetInnerHTML={{ __html: html }} />
@@ -133,7 +136,7 @@ export default function UpdateButton({ onOpenUpdate }: Props) {
               )}
             </div>
 
-            {/* 安装包信息 */}
+            {/* Installer package info */}
             {state.fileName && (
               <div className="mt-2 flex items-center justify-between px-1 text-[10px] text-ink-faint">
                 <span className="truncate max-w-[200px]" title={state.fileName}>
@@ -143,7 +146,7 @@ export default function UpdateButton({ onOpenUpdate }: Props) {
               </div>
             )}
 
-            {/* 立即安装操作按钮 */}
+            {/* Install-now action button */}
             <button
               type="button"
               onClick={() => {
@@ -156,7 +159,7 @@ export default function UpdateButton({ onOpenUpdate }: Props) {
               <span>{t('立即安装并重启')}</span>
             </button>
 
-            {/* 底部附注与发布页链接 */}
+            {/* Bottom footnote and release-page link */}
             <div className="mt-2 flex items-center justify-between border-t border-line/30 pt-2 text-[10.5px] text-ink-faint">
               <span>{t('当前会话与笔记已实时就绪')}</span>
               {state.releaseUrl && (

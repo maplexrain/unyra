@@ -4,27 +4,34 @@ import { t } from '../../../i18n'
 import { clampDocReaderWidth, DOC_READER_DEFAULT_WIDTH, docReaderWidthLimits } from './docReaderWidth'
 
 /**
- * 正文直接容器（.doc-measure）内部的可拖拽虚线边框：纯净阅读与非纯净模式都可用。
+ * Draggable dashed border inside the document direct container (.doc-measure), available in both
+ * clean-reading and non-clean modes.
  *
- * 位于满宽溢出滚动容器（overflow-y-auto）内部，边框跟随正文列自适应延伸；
- * 左右两边均可拖拽并镜像对称调整正文列宽度。
- * 宽度上限是**容器宽的 100% - 400px**：两侧各留约 200px，给文档外那列竖排划词菜单落脚，
- * 否则菜单会压到正文上。宽度下限固定 **800px**，且最小宽度压过最大宽度：容器不够宽时
- * 保 800 并让滚动容器横向滚动，不把正文压缩到 800 以下。
+ * Sits inside the full-width overflow-scroll container (overflow-y-auto); the border follows the
+ * body column and extends with it. Both sides drag and mirror-adjust the body-column width. The
+ * width cap is **100% of container width − 400px**: about 200px each side leaves room for the
+ * vertical selection menu outside the document, otherwise the menu would cover the body. The
+ * width floor is fixed at **800px**, and the floor overrides the cap: if the container is not wide
+ * enough, keep 800 and let the scroll container scroll horizontally, never compressing the body
+ * below 800.
  *
- * ## 宽度写在哪里（性能上的要害）
+ * ## Where the width is written (the performance crux)
  *
- * 只写**这一列自己的行内 `width` / `max-width`**，不写 `<html>`，也不走自定义属性。
+ * Write only **this column's own inline `width` / `max-width`**; not on `<html>`, and not via a
+ * custom property.
  *
- * 早先的写法是在 `document.documentElement` 上设 `--zen-width` 并挂 `data-doc-resized`：
- * 自定义属性默认继承，根上一改，整棵文档树（大文档八万个节点）都要重算样式——
- * 性能记录里每次 `UpdateLayoutTree` 约 300ms、拖动时一帧一次，就是那次「拖边框卡成幻灯片」。
- * 后来改成 `@property inherits: false` + 只写在正文列自己身上，实测仍然会让正文子树
- * 重算样式（合成文档 1.4 万节点也要 39ms/帧）；换成行内 `width` 后，样式重算只剩这一列自己
- * （个位数元素、亚毫秒），拖动时每帧只剩列宽变化必然带来的排版。
+ * The earlier approach set `--zen-width` on `document.documentElement` with `data-doc-resized`:
+ * custom properties inherit by default, so changing the root forces the whole document tree
+ * (80k nodes in a large doc) to restyle — the trace showed ~300ms per UpdateLayoutTree, one frame
+ * per drag, which is the 'dragging the border turned into a slideshow' case. Later `@property
+ * inherits: false` plus writing only on the body column still restyled the body subtree (39ms/frame
+ * on a 14k-node synthetic doc); switching to inline `width` leaves only this column to restyle
+ * (single-digit elements, sub-millisecond), and per drag frame only the layout forced by the
+ * column-width change.
  *
- * 宽度仍然是一份全局偏好：落盘在 localStorage，松手时用一条 window 事件通知其它已挂载的
- * 文档列（被 keepalive 的页签）各自写自己的行内宽度；新挂载的列在 mount 时读回来。
+ * The width is still one global preference: persisted to localStorage; on release a window event
+ * notifies other mounted document columns (kept-alive tabs) to write their own inline width; a
+ * newly mounted column reads it back on mount.
  */
 const ZEN_WIDTH_KEY = 'moji:zen-width'
 const ZEN_WIDTH_EVENT = 'moji:zen-width'
@@ -41,12 +48,13 @@ function readSavedWidth(): number | null {
 }
 
 /**
- * 宽度写成这一列自己的行内 width / max-width。
+ * Width written to this column's own inline width / max-width.
  *
- * 为什么不写自定义属性：即便是注册过 `inherits: false` 的 `--zen-width`，Blink 改它时
- * 仍会把整棵正文子树标脏（实测 1.4 万节点 39ms/帧、真实文档 300ms/帧）；行内 `width`
- * 只把这一列标脏，样式重算降到个位数元素。上限 `calc(100% - 400px)` 与 `.doc-measure`
- * 的默认规则一致；容器窄于 1020 时由 @container 的 `!important` 压回满宽。
+ * Why not a custom property: even a registered `inherits: false` `--zen-width` still marks the
+ * whole body subtree dirty in Blink (measured 39ms/frame on 14k nodes, 300ms/frame on a real doc);
+ * inline `width` marks only this column dirty, dropping restyle to single-digit elements. The
+ * cap `calc(100% - 400px)` matches `.doc-measure`'s default rule; below 1020 the @container
+ * `!important` pulls it back to full width.
  */
 function applyZenWidth(measure: HTMLElement | null, width: number): void {
   if (!measure) return
@@ -54,7 +62,7 @@ function applyZenWidth(measure: HTMLElement | null, width: number): void {
   measure.style.setProperty('max-width', 'calc(100% - 400px)')
 }
 
-/** 从手柄往上找它所属的正文列（手柄是正文列的直接子元素） */
+/** Walk up from the handle to the body column it belongs to (the handle is a direct child of the column). */
 function measureOf(handle: HTMLElement | null): HTMLElement | null {
   return handle?.parentElement?.closest<HTMLElement>('.doc-measure.doc-reader') ?? null
 }
@@ -63,7 +71,7 @@ export default function ZenResizeHandles() {
   const [dragging, setDragging] = useState(false)
   const [hudWidth, setHudWidth] = useState(DOC_READER_DEFAULT_WIDTH)
   const hudRef = useRef<HTMLSpanElement | null>(null)
-  /** 左手柄：只用来定位「我属于哪一列」 */
+  /** Left handle: used only to locate 'which column I belong to'. */
   const leftHandleRef = useRef<HTMLDivElement | null>(null)
   const measureRef = useRef<HTMLElement | null>(null)
   const dragRef = useRef<{
@@ -76,8 +84,8 @@ export default function ZenResizeHandles() {
   } | null>(null)
 
   /*
-   * 挂载时把上次拖出来的宽度贴回这一列（此前只在拖动过程中写，重启后其实没有恢复过），
-   * 并订阅其它文档列的宽度变化。
+   * On mount, restore the last dragged width to this column (previously it was only written mid-drag,
+   * so it never came back after restart), and subscribe to other columns' width changes.
    */
   useEffect(() => {
     measureRef.current = measureOf(leftHandleRef.current)
@@ -85,7 +93,7 @@ export default function ZenResizeHandles() {
     if (saved !== null) {
       const measure = measureRef.current
       if (measure) {
-        // 首帧直接落位，不要从 100% 滑到保存宽度
+        // Land directly on the first frame; do not slide from 100% to the saved width.
         measure.style.setProperty('transition', 'none', 'important')
         applyZenWidth(measure, saved)
         requestAnimationFrame(() => measure.style.removeProperty('transition'))
@@ -108,11 +116,11 @@ export default function ZenResizeHandles() {
     const container = measure?.parentElement
     if (!measure || !container) return
 
-    // 以正文列的实际渲染宽度为起点：它可能被容器上限压窄，而不是上次存下的宽度。
+    // Start from the column's actual rendered width: it may be narrowed by the container cap, not the last stored width.
     const startWidth = Math.round(measure.getBoundingClientRect().width)
     const limits = docReaderWidthLimits(container.clientWidth)
     measureRef.current = measure
-    // 拖动期间不要过渡：宽度跟手，松手后把过渡还给 CSS（见下面的 onPointerUp）
+    // No transition during drag: width follows the pointer; on release the transition is handed back to CSS (see onPointerUp below).
     measure.style.setProperty('transition', 'none', 'important')
 
     dragRef.current = {
@@ -150,12 +158,12 @@ export default function ZenResizeHandles() {
       )
       state.currentWidth = pendingWidth
 
-      // HUD 实时更新文本，无需等待
+      // Update the HUD text live, no waiting.
       if (hudRef.current) {
         hudRef.current.textContent = `${pendingWidth}px`
       }
 
-      // 将 DOM 样式更新合并到下一帧 requestAnimationFrame，避免高采样率鼠标事件泛滥导致排版抖动
+      // Merge DOM style updates into the next requestAnimationFrame, avoiding layout jitter from high-rate mouse events.
       if (!rafId) {
         rafId = window.requestAnimationFrame(() => {
           rafId = 0
@@ -173,12 +181,12 @@ export default function ZenResizeHandles() {
       const state = dragRef.current
       const measure = measureRef.current
       if (state) {
-        // 确保最终宽度精确落盘并更新至样式
+        // Make sure the final width is persisted exactly and applied to the style.
         applyZenWidth(measure, state.currentWidth)
         try {
           localStorage.setItem(ZEN_WIDTH_KEY, String(state.currentWidth))
         } catch {}
-        // 其它还挂着的文档列（keepalive 的页签）各写各的行内宽度：一次事件，不碰根节点
+        // Other still-mounted document columns (kept-alive tabs) each write their own inline width: one event, no touching the root node.
         window.dispatchEvent(new CustomEvent(ZEN_WIDTH_EVENT, { detail: state.currentWidth }))
       }
       measure?.style.removeProperty('transition')
@@ -204,7 +212,7 @@ export default function ZenResizeHandles() {
 
   return (
     <>
-      {/* 左侧可拖拽虚线手柄 */}
+      {/* Left draggable dashed handle */}
       <div
         ref={leftHandleRef}
         onPointerDown={(e) => onPointerDown(e, 'left')}
@@ -218,7 +226,7 @@ export default function ZenResizeHandles() {
         />
       </div>
 
-      {/* 右侧可拖拽虚线手柄 */}
+      {/* Right draggable dashed handle */}
       <div
         onPointerDown={(e) => onPointerDown(e, 'right')}
         className="zen-resize-handle group/zen-r absolute -right-3 top-0 bottom-0 z-20 w-6 cursor-ew-resize select-none flex items-center justify-center"
@@ -231,7 +239,7 @@ export default function ZenResizeHandles() {
         />
       </div>
 
-      {/* 拖拽时的全屏遮罩与 HUD 指示器 */}
+      {/* Full-screen mask and HUD indicator while dragging */}
       {dragging &&
         createPortal(
           <>

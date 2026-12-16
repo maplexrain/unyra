@@ -1,13 +1,16 @@
 /**
- * 课堂 action.verb 白名单的唯一运行时事实源。
+ * Single runtime source of truth for the classroom action.verb whitelist.
  *
- * VisualVerb（types.ts）是编译期类型；校验（audit.ts）、自愈（sanitizer.ts）、
- * 沙箱 verbs()、ActionCompiler 的路由都从这里取——四方永远同一张表，不再各写一份。
+ * VisualVerb (types.ts) is the compile-time type; validation (audit.ts), self-healing
+ * (sanitizer.ts), sandbox verbs(), and ActionCompiler routing all take it from here — the four
+ * sides always share one table, instead of each writing its own copy.
  *
- * 两套体系严格分开：
- * - 这里是 **action.verb**：时间轴逐条调度（LessonScheduler），分状态动词与动画动词两类；
- * - data-anim（registry.ts 的 BUILTIN_ANIMATIONS）：换幕挂载时播一次，不受时间轴控制。
- *   registry 的名字同时是动画动词的来源之一（pulse 例外，见 ANIME_ACTION_VERBS 注释）。
+ * The two systems stay strictly separate:
+ * - This is **action.verb**: scheduled item by item on the timeline (LessonScheduler), split
+ *   into state verbs and animation verbs;
+ * - data-anim (BUILTIN_ANIMATIONS in registry.ts): plays once on scene-switch mount, not
+ *   timeline-controlled. Registry names are also one source of animation verbs (pulse is the
+ *   exception, see the ANIME_ACTION_VERBS comment).
  */
 import { BUILTIN_ANIMATIONS } from './registry'
 import { listPluginClassroomActions } from './pluginRegistry'
@@ -17,7 +20,7 @@ export interface VerbInfo {
   desc: string
 }
 
-/** 状态动词：由 ActionCompiler.applyFinalState 落终态（seek 可重现） */
+/** State verbs: ActionCompiler.applyFinalState applies the final state (replayable via seek) */
 export const STATE_VERBS: VerbInfo[] = [
   { verb: 'appear', desc: '移除 data-hidden，淡入并轻微浮升——唤醒初始隐藏元素的稳健标配' },
   { verb: 'disappear', desc: '淡出并标记 data-hidden' },
@@ -32,7 +35,7 @@ export const STATE_VERBS: VerbInfo[] = [
   { verb: 'pulse', desc: '原地轻微缩放脉冲一次，结束后恢复原状' },
 ]
 
-/** 动画动词的一句话说明（键对齐 registry 的 BUILTIN_ANIMATIONS + 'animate'） */
+/** One-line description per animation verb (keys aligned with registry's BUILTIN_ANIMATIONS + 'animate') */
 const ANIME_VERB_DESC: Record<string, string> = {
   animate: '通用动画动词，由 params.animation 指定预设名',
   riseIn: '晨雾浮升入场（沉稳高级的首选揭晓）',
@@ -66,7 +69,8 @@ const ANIME_VERB_DESC: Record<string, string> = {
 }
 
 /**
- * 能唤醒 data-hidden 隐藏元素的动词集合（唯一事实源：audit.ts 与 sanitizer.ts 共用）
+ * Set of verbs that can wake elements hidden by data-hidden (single source: shared by audit.ts
+ * and sanitizer.ts)
  */
 export const WAKING_VERBS: ReadonlySet<string> = new Set([
   'appear',
@@ -88,22 +92,23 @@ export const WAKING_VERBS: ReadonlySet<string> = new Set([
 ])
 
 /**
- * 走 anime.js 通道的 action.verb：'animate' + registry 里的一次性入场动效。
- * pulse 例外——它是状态动词（单次脉冲走 applyFinalState）；registry 里的 pulse
- * 只是 data-anim 的循环形态，不当 action.verb 路由。
+ * action.verb going through the anime.js channel: 'animate' + one-shot entrance effects from
+ * the registry. pulse is the exception — it is a state verb (single pulse goes through
+ * applyFinalState); the registry's pulse is only the looping form of data-anim, not routed as
+ * an action.verb.
  */
 export const ANIME_ACTION_VERBS: ReadonlySet<string> = new Set([
   'animate',
   ...BUILTIN_ANIMATIONS.map((d) => d.verb).filter((v) => v !== 'pulse'),
 ])
 
-/** action.verb 完整白名单（状态 ∪ 动画 ∪ 插件动作）——校验与 verbs() 共用 */
+/** Full action.verb whitelist (state ∪ animation ∪ plugin actions) — shared by validation and verbs() */
 export const VISUAL_VERB_WHITELIST: Set<string> = new Set([
   ...STATE_VERBS.map((v) => v.verb),
   ...ANIME_ACTION_VERBS,
 ])
 
-/** 插件注册的自定义动作动词；卸载时从这里撤掉，audit 立即恢复原白名单。 */
+/** Custom action verbs registered by plugins; removed from here on unmount, and audit immediately restores the original whitelist. */
 export function addPluginActionVerb(verb: string): void {
   const clean = verb.trim()
   if (clean) VISUAL_VERB_WHITELIST.add(clean)
@@ -114,7 +119,7 @@ export function removePluginActionVerb(verb: string): void {
   if (clean) VISUAL_VERB_WHITELIST.delete(clean)
 }
 
-/** verbs() 回执：两张表各带一行用途 */
+/** verbs() reply: two tables, each with a one-line purpose */
 export function verbCatalog(): { state: VerbInfo[]; anime: VerbInfo[] } {
   return {
     state: STATE_VERBS,

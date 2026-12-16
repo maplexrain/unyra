@@ -1,14 +1,16 @@
 /**
- * 抓取网页（主进程）。
+ * Web page capture (main process).
  *
- * 为什么必须在主进程：渲染进程的 fetch 受同源策略约束，抓任意站点一律被 CORS 挡下；
- * 而「关掉 webSecurity」这种事不能做（那等于把整个渲染层敞开）。所以抓取放在这里，
- * 走 Node 的 fetch，渲染层通过 web:fetch 这一个频道拿结果。
+ * Why it must be in the main process: the renderer's fetch is bound by same-origin policy, and
+ * capturing arbitrary sites is always blocked by CORS; and "turning off webSecurity" cannot be done
+ * (that would open the whole renderer). So capture lives here, going through Node's fetch, and the
+ * renderer gets results over the single web:fetch channel.
  *
- * 三条自我约束（都不与用户商量，因为 agent 是模型写的代码）：
- * 1. **只读**：只发 GET，不带 cookie、不带任何本机凭据；
- * 2. **有上限**：体积与时间都有硬上限，超了就截断/中止，不把主进程拖住；
- * 3. **不碰内网**：地址先过 web-core 的判定（本机、私网段一律拒绝）。
+ * Three self-constraints (none negotiable with the user, because the agent is model-written code):
+ * 1. **Read-only**: GET only; no cookie, no local credentials;
+ * 2. **Capped**: hard size and time caps; truncate/abort beyond them, do not hang the main process;
+ * 3. **No intranet**: the address first passes web-core's check (localhost and private ranges all
+ *    rejected).
  */
 
 import { ipcMain } from 'electron'
@@ -27,32 +29,34 @@ import {
 
 export interface WebFetchOk {
   ok: true
-  /** 请求的地址（规范化之后） */
+  /** Requested URL (after normalization) */
   url: string
-  /** 重定向之后真正读到的地址 */
+  /** URL actually read after redirects */
   finalUrl: string
   status: number
   contentType: string
   kind: WebKind
-  /** 正文文本（html 就是整页 HTML，交给渲染层提取） */
+  /** Body text (html is the whole-page HTML, handed to the renderer for extraction) */
   text: string
   bytes: number
-  /** 超过体积上限被截断了 */
+  /** Truncated because the size cap was exceeded */
   truncated: boolean
 }
 
 export type WebFetchResult = WebFetchOk | { ok: false; error: string }
 
 /**
- * 两组「正常浏览器」的请求指纹。
+ * Two sets of "normal browser" request fingerprints.
  *
- * 为什么不用 Electron 的默认 UA：不少站点（尤其文档站与博客、以及搜索引擎）会按 UA
- * 直接回 403/406，而这里读的是公开页面、与用户手动打开它没有分别——伪装成浏览器
- * 是让「读得到」而不是「绕过什么」。
+ * Why not Electron's default UA: many sites (especially docs sites, blogs, and search engines)
+ * reply 403/406 outright based on UA; here we read public pages no different from the user opening
+ * them manually — posing as a browser makes it "readable", not "bypassing anything".
  *
- * 为什么有两套：仅换 UA 已经不够了——很多防护看的是整组指纹（sec-ch-ua / sec-fetch-*
- * 的组合是否自洽）。第一套按当前 Chrome 补全；站点仍回 403/429 时换 Firefox 指纹
- * （它不发 sec-ch-ua，头组合自然不同）再试一次，同一套 20 秒总时限内完成。
+ * Why two sets: changing only the UA is no longer enough — many protections inspect the whole
+ * fingerprint set (whether the sec-ch-ua / sec-fetch-* combination is self-consistent). The first
+ * set mirrors current Chrome; if the site still returns 403/429, retry once with the Firefox
+ * fingerprint (it sends no sec-ch-ua, so the header combination differs naturally), all within the
+ * same 20-second overall limit.
  */
 const UA_CHROME =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36'
@@ -86,7 +90,7 @@ async function fetchPage(raw: unknown): Promise<WebFetchResult> {
   const blocked = webUrlBlockReason(url)
   if (blocked) return { ok: false, error: blocked }
 
-  // 总时限只有一份：403 重试与第一次共享同一个 20 秒窗口，不会把一轮对话吊成 40 秒
+  // One overall deadline only: the 403 retry shares the same 20s window as the first attempt, so a turn is not stretched to 40s
   const ac = new AbortController()
   const timer = setTimeout(() => ac.abort(), WEB_TIMEOUT_MS)
   try {
@@ -121,7 +125,7 @@ async function fetchPage(raw: unknown): Promise<WebFetchResult> {
   }
 }
 
-/** 边读边数：超过上限就当场停下（不先读完再判断——那正是要避免的） */
+/** Count while reading: stop on the spot when over the cap (do not finish reading then judge — that is exactly what to avoid) */
 async function readCapped(res: Response): Promise<{ body: Uint8Array; bytes: number; truncated: boolean }> {
   const reader = res.body?.getReader()
   if (!reader) {
@@ -157,8 +161,8 @@ async function readCapped(res: Response): Promise<{ body: Uint8Array; bytes: num
 }
 
 /**
- * 解码：先看响应头，没有就嗅探 HTML 头部的 <meta charset>。
- * 中文站里这两条都不带的情况依然存在（那就是 utf-8）。
+ * Decode: check the response header first, then sniff <meta charset> in the HTML head. Some Chinese
+ * sites still send neither (in which case it is utf-8).
  */
 function decodeBody(body: Uint8Array, contentType: string, kind: WebKind): string {
   const header = charsetOf(contentType)
@@ -179,12 +183,12 @@ export function registerWebIpc(): void {
 
 export { fetchPage }
 
-/* ---------- 二进制抓取（web:fetchBinary，api.see 的取图 / 取 PDF 通道） ---------- */
+/* ---------- Binary capture (web:fetchBinary, image / PDF channel for api.see) ---------- */
 
-/** 一次抓取的上限：与资源库单文件上限同口径（PDF 会比图片大，取 32MB） */
+/** Per-capture cap: same basis as the resource library's per-file cap (PDFs are larger than images; 32MB) */
 const BINARY_MAX_BYTES = 32 * 1024 * 1024
 
-/** 常见二进制格式的魔数：响应头没给 content-type 时用来**报告** mime（校验由调用方做） */
+/** Magic numbers of common binary formats: used to **report** mime when the response header omits content-type (validation is the caller's job) */
 function sniffMime(head: Uint8Array): string | null {
   if (head.length >= 8 && head[0] === 0x89 && head[1] === 0x50 && head[2] === 0x4e && head[3] === 0x47) return 'image/png'
   if (head.length >= 3 && head[0] === 0xff && head[1] === 0xd8 && head[2] === 0xff) return 'image/jpeg'
@@ -196,11 +200,12 @@ function sniffMime(head: Uint8Array): string | null {
 }
 
 /**
- * 抓一个网络二进制（图片 / PDF），回 base64 data URL。
+ * Capture a network binary (image / PDF), return a base64 data URL.
  *
- * 与 fetchPage 共用同一套纪律（webUrlBlockReason 拦内网、浏览器指纹、20 秒总时限）。
- * **这里不做内容类型校验**——图片还是 PDF 由调用方（learn/see）按魔数判定，
- * 通道只负责「把字节安全地拿回来」：上限 32MB、边读边数、超了当场停。
+ * Shares the same rules as fetchPage (webUrlBlockReason blocks intranet, browser fingerprint, 20s
+ * overall limit). **No content-type validation here** — whether it is an image or PDF is decided by
+ * the caller (learn/see) from magic numbers; the channel only "brings the bytes back safely": 32MB
+ * cap, count while reading, stop on the spot when over.
  */
 async function fetchBinary(raw: unknown): Promise<WebBinaryFetchResult> {
   const url = typeof raw === 'string' ? raw.trim() : ''
@@ -216,7 +221,7 @@ async function fetchBinary(raw: unknown): Promise<WebBinaryFetchResult> {
     }
     if (!res.ok) return { ok: false, error: t('这个地址回了 {0}（{1}）', res.status, res.statusText) }
 
-    // 边读边数：超过上限当场停——32MB 是资源库单文件的口径，更大的东西不该进这条通道
+    // Count while reading, stop on the spot over the cap — 32MB matches the resource library per-file basis; anything larger should not enter this channel
     const reader = res.body?.getReader()
     const chunks: Uint8Array[] = []
     let bytes = 0

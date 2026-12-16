@@ -1,8 +1,9 @@
 /**
- * 「+」菜单的状态机：展开 / 退场、点别处与 Esc 的收起。
+ * State machine for the '+' menu: open / exit, close on outside click and Esc.
  *
- * 菜单只剩一项「文件」——对话历史、压缩、超级导师设置等旧入口都已摘除；
- * 图片仍走粘贴 / 拖拽，不在菜单里单列。
+ * The menu has one item left — 'file' — old entries like conversation history, compress and
+ * super-mentor settings were removed; images still go through paste / drag, not listed in the
+ * menu separately.
  */
 
 import { useEffect, useRef } from 'react'
@@ -12,24 +13,24 @@ export interface PlusMenuArgs {
   menuMounted: boolean
   menuClosing: boolean
   setMenuOpen: (next: boolean) => void
-  /** 那颗「+」按钮自己（点在它上面不算「点别处」） */
+  /** The '+' button itself (clicking it is not 'outside click') */
   buttonMount: (el: HTMLButtonElement | null) => void
-  /** 弹出来的那一块自己：同上 */
+  /** The popped-up block itself: same as above */
   panelMount: (el: HTMLDivElement | null) => void
 }
 
 export interface PlusMenuApi {
-  /** 逻辑上的展开状态（那颗「+」的 aria-expanded 与高亮都看它） */
+  /** Logical open state (the '+' aria-expanded and highlight both read this) */
   menuOpen: boolean
-  /** 要不要渲染：收起后先播退场动画，播完才由 usePresence 置 false */
+  /** Whether to render: after collapse the exit animation plays first, and only afterward does usePresence set false */
   menuMounted: boolean
-  /** 正在播退场动画（那时断掉指针事件） */
+  /** Exit animation playing (pointer events cut then) */
   menuClosing: boolean
   buttonMount: (el: HTMLButtonElement | null) => void
   panelMount: (el: HTMLDivElement | null) => void
-  /** 打开 / 收起：收起走 usePresence（先播退场再卸载） */
+  /** Open / close: close goes through usePresence (exit animation then unmount) */
   toggle: () => void
-  /** 那颗「+」按钮上的高亮类 */
+  /** Highlight class on the '+' button */
   plusButtonClass: string
 }
 
@@ -45,9 +46,10 @@ export function usePlusMenu({
   const panelEl = useRef<HTMLDivElement | null>(null)
 
   /**
-   * 点别处 / 按 Esc 都收起「+」菜单。判据是**整个菜单组件**（那颗按钮 + 弹出来的那一块），
-   * 而不是只看按钮——点在菜单项上时，mousedown 先到 document，菜单不能被当场卸载，
-   * 否则紧接着的 click 会落在不存在的节点上。
+   * Outside click / Esc both close the '+' menu. The criterion is the **whole menu component**
+   * (the button + popped-up block), not the button alone — on a menu item, mousedown reaches the
+   * document first; the menu cannot be unmounted on the spot, otherwise the following click would
+   * land on a node that no longer exists.
    */
   useEffect(() => {
     if (!menuOpen) return

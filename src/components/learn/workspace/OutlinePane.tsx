@@ -1,11 +1,13 @@
 /*
- * 这个文件负责：**一片常驻的结构页（无限画布节点图）**。
+ * This file owns a **persistent structure pane (infinite-canvas node graph)**.
  *
- * 为什么要常驻：画布里有相机（平移 / 缩放）、节点卡片与连线，切页签时销毁重建会让
- * 「我刚刚看到哪一块」丢掉。切走只藏不卸，切回时零延迟复原。
+ * Why persistent: the canvas holds a camera (pan / zoom), node cards, and edges; destroying
+ * and rebuilding on tab switch would lose 'which block I was just looking at'. Switching away
+ * only hides it; switching back restores it with zero delay.
  *
- * 为什么要 memo + sameOutlinePane 冻结：未激活时彻底冻结，不跟随父级 LearnWorkspace
- * 的频繁 store/state 变化重新排版；当 active 变为 true 时才解除冻结并渲染最新状态。
+ * Why memo + sameOutlinePane freeze: when inactive it freezes completely and does not
+ * re-layout on the parent LearnWorkspace's frequent store/state changes; the freeze lifts and
+ * the latest state renders only when active becomes true.
  */
 
 import { memo } from 'react'
@@ -26,22 +28,22 @@ export interface OutlinePaneProps {
   onToast?: (msg: string) => void
   focusTarget?: { nodeId: string; nonce: number } | null
   onFocusHandled?: () => void
-  /** 统一通道：节点的建 / 删 / 连 / 改名（与 agent 的 api.node 同一条路） */
+  /** Unified channel: node create / delete / connect / rename (same path as the agent's api.node) */
   channel: CanvasChannelProps
 }
 
 function sameOutlinePane(prev: OutlinePaneProps, next: OutlinePaneProps): boolean {
   if (prev.goalId !== next.goalId) return false
-  // 激活状态变化（显示/隐藏切换）：必须重渲染以切换 className 和 hidden 属性
+  // Active-state change (show / hide toggle): must re-render to switch className and hidden attribute
   if (prev.active !== next.active || prev.tabId !== next.tabId) return false
 
-  // 隐藏状态下：彻底冻结！不跟随任何 store/node 改动重算图与连线
+  // Hidden state: freeze completely! Do not recompute graph and edges on any store/node change
   if (!next.active) {
     if (next.focusTarget && next.focusTarget !== prev.focusTarget) return false
     return true
   }
 
-  // 激活状态下：仅当外部关注节点、结构图或节点数据有变时才重渲染
+  // Active state: re-render only when externally focused nodes, the graph, or node data change
   if (prev.focusTarget !== next.focusTarget) return false
   if (prev.node !== next.node) return false
   if (prev.channel !== next.channel) return false

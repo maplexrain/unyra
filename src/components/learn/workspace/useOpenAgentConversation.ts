@@ -1,8 +1,10 @@
 /**
- * 未读入口点某位 agent 后，把目标对应的 AgentSlot 从群聊/其他视图切到那段私聊。
+ * After a reader clicks an agent from an unread entry, switch the target's AgentSlot from the
+ * group chat / other view to that private conversation.
  *
- * 页签打开由 GroupBody 负责；这里只处理「页签已经落到本目标」之后的选中，
- * pending 是模块级的，新挂载的 AgentSlot 也要消费一次。
+ * Opening the tab is GroupBody's job; here we only handle selection once the tab has landed
+ * on this target. pending is module-level, so a newly mounted AgentSlot also consumes it
+ * once.
  */
 import { useEffect, useRef } from 'react'
 import {

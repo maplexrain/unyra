@@ -1,8 +1,9 @@
 /**
- * 上下文压缩的分界线（含可展开的摘要）。
+ * Divider for context compaction (with an expandable summary).
  *
- * 单独一个文件：它插在消息列表的顶部，但它讲的是一段完全不同的东西——
- * 「线以上已经不进上下文了」，读的人需要一眼看出这条线不是一条普通消息。
+ * Its own file: it sits at the top of the message list, but it marks something entirely
+ * different — 'what is above the line no longer enters the context' — so the reader must
+ * see at a glance that this line is not an ordinary message.
  */
 
 import { Archive } from 'lucide-react'
@@ -13,11 +14,12 @@ import { renderNote } from '../../../lib/markdown'
 import { t } from '../../../i18n'
 
 /**
- * 上下文压缩的分界线。
+ * Divider for context compaction.
  *
- * 它落在**摘要与原文之间**：线上面那些消息已经不再进上下文（显示得淡一些），
- * 线下面的是照原样发出去的。摘要本身默认收起——它是给模型看的东西，
- * 平时占了位置只会挡着对话；想核对「它到底记住了什么」时再展开。
+ * It sits between the summary and the original messages: messages above the line no longer
+ * enter the context (shown fainter), messages below are sent as-is. The summary itself is
+ * collapsed by default — it is for the model; taking up space only blocks the conversation;
+ * expand it when checking what it actually remembered.
  */
 export function CompactionDivider({
   summary,

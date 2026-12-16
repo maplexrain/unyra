@@ -1,37 +1,41 @@
 /**
- * 这个文件负责：explorer 各模块共用的形状与判定——节点下文档的动作、考试那一侧的动作、
- * 学习状态那块 tip 要的东西、右键菜单作用在哪一行（MenuTarget / MenuState）、菜单自己的 props，
- * 以及「一份试卷还等着收尾吗」这条判定。行、菜单、外壳三个文件都要用它们；
- * 放在任何一边都会变成「组件文件导出非组件」，触到 oxlint 的 react/only-export-components，故单独一个文件。
+ * Shared shapes and predicates for explorer modules: actions for documents under a node, actions on
+ * the exam side, what the learning-status tip needs, which row a context menu targets (MenuTarget /
+ * MenuState), the menu's own props, and the 'is this paper still waiting to be wrapped up' predicate.
+ * Rows, menu and shell all use them; putting them in any side would make a component file export
+ * non-components, tripping oxlint's react/only-export-components, so this file stands alone.
  */
 import type { Exam, ExamAttempt } from '../../../learn/exam'
 import type { KnowledgeNode, LocalFile } from '../../../learn/types'
 import type { TabRef } from '../../../learn/types'
 
 /**
- * 节点下那些文档的动作。收成一个对象往下传，而不是一堆 props：
- * 从侧栏到每一行要穿三层（Section → NodeRow → 子 NodeRow），散着传迟早会漏一个。
+ * Actions for those documents under a node. Collected into one object passed down rather than a
+ * pile of props: from sidebar to each row it passes three layers (Section → NodeRow → child NodeRow),
+ * and scattered props would eventually leak one.
  */
 export interface NodeDocActions {
-  /** 打开某个节点的学习文档（学习文档行的点击；与「切到这个节点」是同一件事） */
+  /** Open a node's learning document (click on the learning-doc row; same as 'switch to this node'). */
   onOpenTeach: (nodeId: string) => void
-  /** 打开某个目标的大纲页（交互页，见 OutlineView；与教学文档是两份东西） */
+  /** Open a goal's outline page (interactive page, see OutlineView; a separate thing from the teaching doc). */
   onOpenOutline: (nodeId: string) => void
-  /** 让导师规划 / 重排某个目标的大纲（内置工作流「生成大纲」） */
+  /** Let the tutor plan / rearrange a goal's outline (built-in workflow 'generate outline'). */
   onReplanOutline: (nodeId: string) => void
-  /** 新建一份笔记并当场打开（名字由 learn/notes 分配，默认「笔记」，撞名加序号） */
+  /** Create a note and open it immediately (name assigned by learn/notes, default 'note', disambiguated by a sequence number on collision). */
   onNewNote: (nodeId: string) => void
   /**
-   * 新建一个**项目**：在节点的工作区目录下开一层目录（真实落盘，落完进就地改名）。
-   * 项目挂载在目标节点下（资源管理器里展开目标就能看到），里面的文件都是内部文件。
+   * Create a **project**: open a directory layer under the node's workspace directory (real on-disk,
+   * inline rename follows on completion). The project mounts under the target node (visible when
+   * expanding the goal in the explorer); its files are all internal files.
    */
   onNewProject: (nodeId: string) => void
-  /** 新增一份试卷：跑内置工作流「出卷」，导师会先问类型与难度 */
+  /** Add a paper: run the built-in workflow 'compose paper'; the tutor first asks type and difficulty. */
   onNewExam: (nodeId: string) => void
   /**
-   * 新建一份超级文档：跑内置工作流「超级实验室」。shellName 是画布上那份额外
-   * 超级文档实体的名字（实体先行：拖出即建壳）——给了它，工作流就写进这份壳，
-   * 不另起名字；从右键菜单等入口发起时没有壳，名字由导师问用户后自定。
+   * Create a super doc: run the built-in workflow 'super lab'. shellName is the name of the extra
+   * super-doc entity on the canvas (entity first: drag out creates the shell) — when given, the
+   * workflow writes into this shell, no new name; from entries like the context menu there is no
+   * shell, and the tutor asks the user for a name.
    */
   onNewSuperDoc: (nodeId: string, shellName?: string) => void
   onOpenNote: (nodeId: string, name: string) => void
@@ -39,60 +43,66 @@ export interface NodeDocActions {
   onDeleteNote: (nodeId: string, name: string) => void
   onOpenSuperDoc: (nodeId: string, name: string) => void
   onDeleteSuperDoc: (nodeId: string, name: string) => void
-  /** 打开某一次考试的只读副本（试卷 + 作答 + 判分 + 错题讲解） */
+  /** Open a read-only copy of one attempt (paper + answers + grading + wrong-answer walkthrough). */
   onOpenAttempt: (nodeId: string, examId: string, attemptId: string) => void
   /**
-   * 在系统文件管理器里定位：笔记给**那一份 .md**（它是独立文件），试卷与超级文档给
-   * **这个节点的文档文件**——那两样存在节点数据里，没有自己的文件。
+   * Locate in the system file manager: a note gives **that .md** (it is a standalone file); paper
+   * and super doc give **this node's document file** — those two live in node data, with no own file.
    */
   onReveal: (nodeId: string, what: { kind: 'note' | 'node'; note?: string }) => void
   /**
-   * 导出某一份文档（原先挂在文档区悬浮组那颗按钮上，那颗已删）。
+   * Export one document (formerly attached to the floating-group button in the document area; that
+   * button is gone).
    *
-   * 收的是**页签身份**（TabRef）而不是 nodeId：导出的对象是「焦点格显示的那一份」
-   * （弹窗与导出件都按它算，见 LearnWorkspace 的 exportMeta），因此上层会先把这一份
-   * 开出来并激活，再打开导出弹窗。
+   * It takes the **tab identity** (TabRef), not the nodeId: the exported object is 'the one shown in
+   * the focused slot' (dialog and export file are both computed from it, see exportMeta in
+   * LearnWorkspace), so the upper layer opens and activates this one first, then opens the export
+   * dialog.
    */
   onExport: (ref: TabRef) => void
-  /** 导出总目标为二进制分享包 (.unr) */
+  /** Export the whole goal as a binary share package (.unr). */
   onExportGoal?: (goalId: string) => void
 }
 
 /**
- * 考试那一侧的动作。
+ * Actions on the exam side.
  *
- * 原先它们住在文档区右上角那块「试卷」tip 里，那颗按钮删掉之后搬到这里：
- * **开考是只有用户能做的动作**（导师没有开考试窗口的 api），不能跟着按钮一起消失。
+ * They used to live in the 'paper' tip at the top right of the document area; after that button was
+ * deleted they moved here: **starting an exam is an action only the user can do** (the tutor has no
+ * api to open an exam window), so it must not disappear along with the button.
  */
 export interface ExamActions {
-  /** 开考：开一个独立的考试窗口（正在考另一份时由上层提示） */
+  /** Start an exam: open a standalone exam window (if another is in progress, the upper layer warns). */
   onStart: (nodeId: string, examId: string) => void
-  /** 手动重跑「判分 + 讲解」：导师中途断了、或当时没配 Key，都靠它补；examId 钉住阅卷对象（右键的是哪份判哪份） */
+  /** Manually rerun 'grading + walkthrough': for when the tutor broke off mid-way, or no Key was configured then; examId pins the object being graded (right-clicked whichever paper grades that one). */
   onGrade: (nodeId: string, examId?: string) => void
-  /** 删除一份试卷（两档确认由上层弹） */
+  /** Delete a paper (two-tier confirmation popped by the upper layer). */
   onDelete: (exam: Exam) => void
-  /** 打开一次作答的只读副本页签（卷子 + 作答 + 判分 + 错题讲解） */
+  /** Open a read-only copy tab of one attempt (paper + answers + grading + wrong-answer walkthrough). */
   onOpenRecord: (nodeId: string, examId: string, attemptId: string) => void
-  /** 正在考的那一份试卷 id：那一行只显示「回到考试」 */
+  /** Id of the paper currently being attempted: that row shows only 'back to exam'. */
   liveExamId: string | null
-  /** 导师正在判分 / 讲解：那颗按钮显示进度并禁用 */
+  /** Tutor is grading / walking through: that button shows progress and is disabled. */
   grading: boolean
 }
 
 /**
- * 右键菜单作用在哪一行上。菜单只有**一个**（贴指针、夹到视口里），
- * 但行有九种——每一行给出那一类东西能做的事。
+ * Which row the context menu acts on. There is **one** menu (pinned to the pointer, clamped into the
+ * viewport), but there are nine row kinds — each row gives what that kind of thing can do.
  *
- * 'teach' 是**学习文档行**、'outline' 是**大纲行**（大纲在学习文档之上，各自一行）：
- * 两个都跟节点强制绑定（见 NodeRow），菜单上没有「删除文档」——学习文档删了就是删节点本身，
- * 大纲则是节点的另一份本体文件。
- * 'folder' 是**文档目录行**（笔记 / 试卷 / 超级文档三合一的收纳层），菜单上给三种「新建」。
+ * 'teach' is the **learning-doc row**, 'outline' is the **outline row** (outline sits above the
+ * learning doc, each its own row): both are forced-bound to the node (see NodeRow); the menu has no
+ * 'delete document' — deleting the learning doc deletes the node itself, and the outline is the
+ * node's other body file.
+ * 'folder' is the **document directory row** (the combined holding layer of note / paper / super
+ * doc); the menu offers three kinds of 'new'.
  */
 export type MenuTarget =
   /**
-   * 节点行。root = 它是**目标节点**（根节点）：目标行的菜单只有「打开大纲 / 新建项目 /
-   * 在资源管理器中打开 / 删除」——教学文档、导出、三样新建与学习状态都是**节点级**的动作，
-   * 目标级的东西由大纲页统一管（用户定的：目标节点菜单删掉那六项）。
+   * Node row. root = it is the **goal node** (root node): the goal row's menu has only 'open outline /
+   * new project / open in explorer / delete' — teaching doc, export, the three 'new' items and
+   * learning status are all **node-level** actions; goal-level things are managed centrally by the
+   * outline page (user decision: those six items were removed from the goal node menu).
    */
   | { kind: 'node'; node: KnowledgeNode; root?: boolean }
   | { kind: 'teach'; node: KnowledgeNode }
@@ -104,58 +114,60 @@ export type MenuTarget =
   | { kind: 'attempt'; node: KnowledgeNode; exam: Exam; attempt: ExamAttempt }
   | { kind: 'local'; file: LocalFile }
   /**
-   * 工作区目录里的真实文件 / 子目录：rel 相对当前用户（docs/…/workspace/…，见 learn/workspace）。
-   * dir 区分目录与文件（菜单上只有目录给「新建」）；root 只画在「工作区」根行——
-   * 那一行不给改名（名字跟着节点标题走，磁盘上改了也会被下一次搬家改回来）。
+   * Real files / subdirectories in the workspace directory: rel relative to the current user
+   * (docs/…/workspace/…, see learn/workspace). dir distinguishes directory from file (only directories
+   * get 'new' in the menu); root draws only on the 'workspace' root row — that row has no rename
+   * (the name follows the node title; changing it on disk gets reverted on the next move).
    */
   | { kind: 'ws'; node: KnowledgeNode; rel: string; dir: boolean; root?: boolean }
 
-/** 右键菜单的状态：位置是视口坐标，target 是它作用的那一行 */
+/** Context-menu state: position is viewport coordinates, target is the row it acts on. */
 export interface MenuState {
   x: number
   y: number
   target: MenuTarget
 }
 
-/** 一份试卷还等着收尾吗（待判分，或判完还缺讲解）——与 learn/exam 的 examNeedingWork 同一口径 */
+/** Is this paper still waiting to be wrapped up (pending grading, or graded but missing walkthrough) — same criterion as examNeedingWork in learn/exam. */
 /*
- * 它和上面那些类型一样被两个组件文件共用（RowMenu 决定显不显示「让导师判分」，
- * DocRow 的试卷行画那颗「待判分」角标），所以与类型住在一起。
+ * Shared by two component files like the types above (RowMenu decides whether to show 'have the
+ * tutor grade'; the DocRow paper row draws that 'pending grading' badge), so it lives with the types.
  */
 export function examNeedsWork(exam: Exam): boolean {
   return exam.attempts.some((a) => a.status === 'submitted' || (a.status === 'graded' && !a.explanation))
 }
 
 /**
- * 工作区那一簇动作（真实文件 / 目录的新建与改名，磁盘 IO 在宿主那一头，见 LearnWorkspace 的 wsActions）。
- * 树里只管画与转交：改的、建的都**真实地**落在节点目录的 workspace/ 上。
+ * The cluster of workspace actions (create/rename real files / directories; disk IO is on the host
+ * side, see wsActions in LearnWorkspace). The tree only draws and relays: what is changed / created
+ * really lands on the node directory's workspace/.
  */
 export interface WsActions {
-  /** 正在就地改名的那条路径（null = 没有在改名） */
+  /** The path currently being inline-renamed (null = not renaming). */
   renaming: string | null
-  /** 结束就地改名（取消或提交后都调它） */
+  /** End inline rename (called after cancel or commit). */
   endRename: () => void
-  /** 进入就地改名（菜单上的「重命名」） */
+  /** Enter inline rename ('rename' in the menu). */
   startRename: (rel: string) => void
-  /** 在某个目录下新建子目录 / 文件（真实落盘；建完自动进入就地改名） */
+  /** Create a subdirectory / file under a directory (real on disk; auto-enters inline rename after creation). */
   create: (dirRel: string, kind: 'dir' | 'file') => void
-  /** 真实改名（move，绝不覆盖已有目标；名字不合法 / 撞名由宿主用 toast 说清） */
+  /** Real rename (move; never overwrite an existing target; illegal name / collision is explained by the host via toast). */
   rename: (fromRel: string, toRel: string) => void
-  /** 拖拽移动 / 复制到某个目录（Ctrl = 复制；撞名自动避开，目录进自己由宿主拒绝） */
+  /** Drag-move / copy to a directory (Ctrl = copy; collision auto-avoided; moving a directory into itself is rejected by the host). */
   transfer: (fromRel: string, toDirRel: string, copy: boolean) => void
 }
 
-/** 行的右键菜单要的东西（见 RowMenu）：菜单当前的位置与目标行 + 它作用的那一类行能做的事 */
+/** What the row's context menu needs (see RowMenu): the menu's current position and target row + what that row kind can do. */
 export interface RowMenuProps {
   menu: MenuState
   onClose: () => void
   onRevealNode: (nodeId: string) => void
-  /** 定位工作区目录里的真实文件 / 子目录（docs/…/workspace/…，见 learn/workspace） */
+  /** Locate a real file / subdirectory in the workspace directory (docs/…/workspace/…, see learn/workspace). */
   onRevealWs: (rel: string) => void
-  /** 工作区的新建与改名（真实文件 / 目录） */
+  /** Workspace create and rename (real files / directories). */
   ws: WsActions
   onDeleteNode: (nodeId: string) => void
-  /** 显式删除整个学习目标（目标行菜单；与删一个文档节点彻底分开） */
+  /** Explicitly delete an entire learning goal (goal row menu; kept fully separate from deleting one document node). */
   onDeleteGoal: (goalId: string) => void
   onRemoveLocal: (path: string) => void
   onRevealLocal: (path: string) => void

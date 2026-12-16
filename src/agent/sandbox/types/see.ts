@@ -1,16 +1,19 @@
 /**
- * 这个文件负责什么：沙箱类型契约的**see（看图）**组——顶层 api see 的入参（见 learn/see）。
- * 原先与其它组同写在 src/agent/sandbox/types.ts，按 API 能力组拆到这里；形状逐字未动，
- * 对外一律经门面 src/agent/sandbox/types.ts 原样转出，调用方 import 路径不变。
+ * What this file owns: the sandbox type contract's **see (view image)** group — the input for
+ * the top-level see api (see learn/see).
+ * It was split out of src/agent/sandbox/types.ts by API capability group. Shapes are unchanged
+ * and everything is re-exported verbatim through the src/agent/sandbox/types.ts facade, so
+ * callers keep their import paths.
  */
 
 /**
- * see 的入参（顶层 api，见 SandboxOptions.see 与 learn/see）。
+ * see input (top-level api, see SandboxOptions.see and learn/see).
  *
- * raw 是字符串写法：http(s) 图片地址、`data:image/...;base64,…`、或裸 base64；
- * 对象写法把字段拆开，还能补 mime（裸 base64 没有前缀时靠它，或靠魔数嗅探）与 name。
- * pdf 分支看一份 PDF 的页面：pdf 收 http(s) 地址 / moji:static/<uuid> / 用户相对路径，
- * page 从 1 起（单个或数组，一次最多 4 页），只渲染成图、不提取文字层。
+ * raw is the string form: an http(s) image URL, `data:image/...;base64,…`, or bare base64; the
+ * object form splits the fields apart and can add mime (used when bare base64 has no prefix, or
+ * via magic-number sniffing) and name. The pdf branch views a page of a PDF: pdf accepts an
+ * http(s) URL / moji:static/<uuid> / user-relative path; page starts at 1 (single or array, at
+ * most 4 pages at once), rendered to an image only, no text-layer extraction.
  */
 export interface SeeRequest {
   raw?: string
@@ -20,9 +23,9 @@ export interface SeeRequest {
   name?: string
   pdf?: string
   page?: number | number[]
-  /** 图片说明或题注（如 '图 3 整体架构'），直接写入静态资源库元数据 */
+  /** Image description or caption (e.g. 'Figure 3 overall architecture'), written straight into static-asset metadata */
   caption?: string
-  /** 排序序号（如 1, 2, 3），直接写入静态资源库元数据 */
+  /** Sort index (e.g. 1, 2, 3), written straight into static-asset metadata */
   order?: number
 }
 

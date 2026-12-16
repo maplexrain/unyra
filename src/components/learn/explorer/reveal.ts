@@ -1,42 +1,48 @@
 /**
- * 这个文件负责：「当前页签 → 资源管理器里那一行」的定位。
+ * This file owns locating 'current tab → that row in the explorer'.
  *
- * 切页签时，树里对应的那一行要自己亮出来——父级目录没展开的展开、分区收着的打开，
- * 最后滚过去闪一下。难处在于**目标行的开合状态散在各自手里**（节点的文档目录、
- * 试卷的历次考试、收藏的分组、工作区的逐层目录都是本地 state），外壳够不着它们；
- * 而工作区的子目录还要等 IPC 列完才挂载，晚生的行听不见已经播完的广播。
+ * On tab switch, the corresponding row in the tree should light up on its own: collapse parent
+ * directories expand, collapsed sections open, and finally it scrolls over and flashes. The hard
+ * part is that **each row's open/closed state is held by its own owner** (a node's document dir,
+ * a test paper's past attempts, favorite groups, the workspace's per-level directories are all
+ * local state), which the shell cannot reach; and workspace subdirectories mount only after the IPC
+ * lists them, so late-born rows cannot hear the broadcast that already finished.
  *
- * 所以是三段式：
- * 1. `revealOfTab` 纯算——页签换算成目标行的键、要展开的节点链 / 文档目录 / 试卷 / 分组；
- * 2. `publishReveal` 广播——树里各层订阅着，轮到自己的就展开；晚挂载的行用 `peekReveal`
- *    补看当前这条（工作区逐层展开靠它接力），广播几秒后作废，过时的展开指令不再生效；
- * 3. `revealRow` 兜底——按 data-reveal 属性找那一行，找到了滚动 + 闪光；没找到就等几拍
- *    重试（展开动画与逐层列目录都需要时间），超过就算了。
+ * So it is three stages:
+ * 1. `revealOfTab` pure computation — turn the tab into the target row's keys, and the node chain /
+ *    document dir / paper / group to expand;
+ * 2. `publishReveal` broadcast — each layer in the tree subscribes and expands when its turn comes;
+ *    late-mounted rows use `peekReveal` to catch up on the current request (workspace per-level
+ *    expansion relies on this relay); the broadcast expires after a few seconds, and stale expand
+ *    instructions no longer apply;
+ * 3. `revealRow` fallback — find the row by its data-reveal attribute; if found, scroll + flash;
+ *    if not, retry after a few beats (expand animation and per-level directory listing take time),
+ *    and give up past the limit.
  */
 import type { LearnStore, TabRef } from '../../../learn/types'
 import { ancestors } from '../../../learn/v4/view'
 import { getNode, getParent } from '../../../learn/v4/selectors'
 import { wsRelOfTab, wsRevealOfAbs } from '../../../learn/workspace'
 
-/** 一次定位请求：目标行 + 沿路要展开的东西（全是「打开」，绝不顺手收起） */
+/** One locate request: target row + things to expand along the way (all 'open', never collapse along the way). */
 export interface RevealRequest {
-  /** 目标行的候选键（行上的 data-reveal 属性值，按优先级排） */
+  /** Candidate keys for the target row (the row's data-reveal attribute value, by priority). */
   keys: string[]
-  /** 要展开的节点链（含目标节点自己；工作区 / 文档行都活在节点底下） */
+  /** Node chain to expand (including the target node itself; workspace / document rows live under a node). */
   nodes: string[]
-  /** 要展开「文档」目录的节点（笔记 / 超级文档 / 试卷副本都收在里面，默认收着） */
+  /** Nodes whose 'document' directory to expand (notes / super docs / paper copies are in there, collapsed by default). */
   docs: string[]
-  /** 要展开历次考试的那份试卷（nodeId + examId；一次只开一份的规矩由行自己管） */
+  /** The paper whose past attempts to expand (nodeId + examId; the one-paper-at-a-time rule is the row's own business). */
   exams: { nodeId: string; examId: string }[]
-  /** 要展开的收藏分组（null = 顶层收藏，或不适用） */
+  /** Favorite group to expand (null = top-level favorites, or not applicable). */
   favGroup: string | null
-  /** 目标行所在的分区（收着的先打开；null = 不属于哪个分区） */
+  /** Section holding the target row (collapsed ones open first; null = not in a section). */
   section: 'nodes' | 'favorites' | 'local' | 'reports' | null
-  /** 广播的轮次：行用它认「这条广播是不是新来的」 */
+  /** Broadcast round: rows use it to tell whether this broadcast is new. */
   nonce: number
 }
 
-/* ---------- 广播：发布 / 订阅 / 补看 ---------- */
+/* ---------- Broadcast: publish / subscribe / peek ---------- */
 
 let seq = 0
 let current: RevealRequest | null = null
@@ -44,8 +50,9 @@ let clearTimer: number | undefined
 const listeners = new Set<(req: RevealRequest) => void>()
 
 /*
- * 重新定位同一枚页签时只需要唤醒资源管理器，不需要让 LearnWorkspace 整棵树重渲染。
- * 这是一个独立的小信号：ExplorerSidebar 自己订阅，宿主动作只负责递增它。
+ * Re-locating the same tab only needs to wake the explorer; the LearnWorkspace tree does not need
+ * a full re-render. This is an independent small signal: ExplorerSidebar subscribes itself; the
+ * host action only increments it.
  */
 let requestVersion = 0
 const requestListeners = new Set<() => void>()
@@ -65,8 +72,10 @@ export function revealRequestVersion(): number {
 }
 
 /**
- * 广播一条定位请求：订阅者当场各就各位。current 留几秒再清——工作区的子目录要等
- * 父目录列完盘才挂载，晚生的行靠 peekReveal 补看；过期的展开指令不该永远有效。
+ * Broadcast one locate request: subscribers get into place on the spot. current stays a few seconds
+ * before clearing — workspace subdirectories mount only after their parent directory lists disk,
+ * and late-born rows catch up via peekReveal; stale expand instructions should not stay valid
+ * forever.
  */
 export function publishReveal(req: Omit<RevealRequest, 'nonce'>): void {
   seq += 1
@@ -78,12 +87,12 @@ export function publishReveal(req: Omit<RevealRequest, 'nonce'>): void {
   }, 4000)
 }
 
-/** 当前这条广播（可能已作废为 null）；晚挂载的行挂载时补看一眼用 */
+/** The current broadcast (may have expired to null); late-mounted rows peek once on mount. */
 export function peekReveal(): RevealRequest | null {
   return current
 }
 
-/** 订阅定位广播，退订函数照旧 */
+/** Subscribe to the locate broadcast; unsubscribe function as usual. */
 export function subscribeReveal(fn: (req: RevealRequest) => void): () => void {
   listeners.add(fn)
   return () => {
@@ -91,11 +100,12 @@ export function subscribeReveal(fn: (req: RevealRequest) => void): () => void {
   }
 }
 
-/* ---------- 页签 → 定位请求（纯算） ---------- */
+/* ---------- Tab → locate request (pure computation) ---------- */
 
 /**
- * 一枚页签的定位签名：同一枚页签反复激活只定位一次。网页页签每次主框架导航都会
- * 换 url（对象跟着变），但 key 不变——签名跟着 key 走，导航途中不闪收藏夹。
+ * Locate signature for one tab: repeatedly activating the same tab locates once. A web tab's url
+ * changes on every main-frame navigation (the object follows), but the key does not — the
+ * signature follows the key, so the favorites do not flash mid-navigation.
  */
 export function revealSigOf(tab: TabRef): string {
   if (tab.kind === 'web') return 'web:' + tab.key
@@ -103,21 +113,22 @@ export function revealSigOf(tab: TabRef): string {
 }
 
 /**
- * 页签换算成定位请求；侧栏里没有对应行的（没收藏过的网页、来路不明的本地文件）回 null，
- * 不定位。同一份东西可能同时活在两处（收藏过的本地文件）：树 > 收藏 > 本地文件列表，
- * 认最「正」的那一处。
+ * Turn the tab into a locate request; return null when there is no corresponding row in the
+ * sidebar (unfavorited web page, unknown local file) — no locate. The same thing may live in two
+ * places at once (a favorited local file): tree > favorites > local file list; recognize the most
+ * 'proper' one.
  */
 export function revealOfTab(
   tab: TabRef,
   store: LearnStore,
   userPrefix: string | null,
 ): Omit<RevealRequest, 'nonce'> | null {
-  /** 节点链：从根到它自己（展开父级才谈得上看见孩子） */
+  /** Node chain: root to itself (you must expand the parent before the child is visible). */
   const chain = (nodeId: string): string[] => [...ancestors(store, nodeId), nodeId]
   const favs = store.favorites ?? []
 
   switch (tab.kind) {
-    // 视频页签（实验）、赞助名单与系统页不进侧栏：没有对应行，不定位
+    // Video tabs (experiment), sponsor list and system pages do not enter the sidebar: no corresponding row, no locate.
     case 'video':
     case 'sponsors':
     case 'vim':
@@ -181,7 +192,7 @@ export function revealOfTab(
       }
     }
     case 'web': {
-      // 起始页（还没有网址）没有可定位的东西；收藏过的网页按分组展开
+      // The start page (no url yet) has nothing to locate; favorited web pages expand by group.
       if (!tab.url) return null
       const fav = favs.find((f) => f.kind === 'web' && f.url === tab.url)
       if (!fav) return null
@@ -195,7 +206,7 @@ export function revealOfTab(
       }
     }
     case 'local': {
-      // 工作区文件（local 页签、绝对路径落在某个节点工作区里）：树里逐层展开
+      // Workspace files (local tab, absolute path inside some node's workspace): expand level by level in the tree.
       const ws = wsRevealOfAbs(store, tab.path, userPrefix)
       if (ws) {
         return {
@@ -231,7 +242,7 @@ export function revealOfTab(
       return null
     }
     case 'ws': {
-      // 工作区内部文件：与「落进工作区的外部文件」同一条定位键（row:ws:rel），逐层展开到那一行
+      // Workspace internal files: same locate key as 'external file dropped into a workspace' (row:ws:rel), expand level by level to that row.
       const rel = wsRelOfTab(store, tab)
       if (!rel) return null
       return {
@@ -249,27 +260,29 @@ export function revealOfTab(
     case 'usage':
     case 'schedule':
     case 'mind':
-    // 单智能体设置页：入口在名册头像上，侧栏里没有对应的一行
+    // Per-agent settings page: the entry is on the roster avatar; there is no corresponding row in the sidebar.
     case 'agentProfile':
     case 'prompt':
     case 'agentTeam':
     case 'blank':
     case 'draft':
     case 'classroom':
-      // 设置页、用量页与新建目标是文档区的页签，但侧栏里没有它们的行（入口在顶栏或菜单），不定位；
-      // 新建文件页签同样没有——它还没有落点，侧栏里不可能有一行指向它（保存之后它才变成 local）
+      // Settings page, usage page and new goal are document-area tabs, but the sidebar has no rows for them (entry in top bar or menu), so no locate;
+      // likewise the new-file tab: it has no landing spot yet, so no sidebar row can point to it (it becomes local only after save).
       return null
   }
 }
 
-/* ---------- 滚动与闪光 ---------- */
+/* ---------- Scroll and flash ---------- */
 
 /**
- * 把目标行滚进视口并闪一下。行此刻可能还**不可见但已在 DOM 里**——Collapse 收起时
- * 子树仍然挂着（裁成 0 高、整棵 inert），querySelector 一样找得到它；所以认行的条件是
- * 「没有 inert 祖先」，收着的目录要等广播把它展开、inert 摘掉才认数。展开是 200ms 的
- * 高度动画，滚动于是再来一拍补到位。闪光类什么时候摘由这里的定时器说了算
- * （reduced-motion 下没有 animationend 可等）。
+ * Scroll the target row into view and flash it. The row may be **not visible yet but already in the
+ * DOM** — when Collapse collapses, the subtree stays mounted (clipped to 0 height, whole inert),
+ * and querySelector still finds it; so the row-recognition condition is 'no inert ancestor'. A
+ * collapsed directory counts only after the broadcast expands it and strips inert. Expansion is a
+ * 200ms height animation, so the scroll comes one beat later to land properly. When the flash
+ * class is removed is decided by the timer here (under reduced-motion there is no animationend to
+ * wait for).
  */
 export function revealRow(root: HTMLElement | null, keys: readonly string[]): void {
   const query = keys.map((k) => `[data-reveal="${CSS.escape(k)}"]`).join(',')
@@ -285,7 +298,7 @@ export function revealRow(root: HTMLElement | null, keys: readonly string[]): vo
         }
       }
       el.classList.remove('moji-reveal-flash')
-      // 使用 requestAnimationFrame 消除 void el.offsetWidth 引发的强制同步重排（Layout Thrashing）
+      // Use requestAnimationFrame to eliminate the forced synchronous reflow (Layout Thrashing) caused by reading el.offsetWidth.
       requestAnimationFrame(() => {
         el.classList.add('moji-reveal-flash')
         show()
@@ -294,7 +307,7 @@ export function revealRow(root: HTMLElement | null, keys: readonly string[]): vo
       window.setTimeout(() => el.classList.remove('moji-reveal-flash'), 1500)
       return
     }
-    // 约 1.8s 的窗口：展开动画 200ms 一拍、工作区逐层列目录一层一次 IPC
+    // Window of about 1.8s: expansion animation one 200ms beat, workspace per-level directory listing one IPC layer at a time.
     if (++tries < 30) window.setTimeout(tick, 60)
   }
   tick()

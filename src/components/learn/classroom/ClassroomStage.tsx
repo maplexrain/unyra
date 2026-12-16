@@ -12,11 +12,11 @@ export interface ClassroomStageProps {
   subtitleStyle?: SubtitleStyleConfig
 }
 
-/** 渲染带 LaTeX 公式支持的字幕文本（严禁包含句号） */
+/** Renders subtitle text with LaTeX formula support (must not contain a period) */
 function renderSubtitleHtml(text: string): string {
-  // 严禁包含句号，一律清洗
+  // Must not contain a period; strip them all
   const clean = text.replace(/[。.]/g, '')
-  // 转换 $...$
+  // Convert $...$
   const html = clean.replace(/(^|[^\\])\$([^\$\n]+?)\$/g, (_, prefix, tex) => {
     try {
       const rendered = katex.renderToString(tex.trim(), { displayMode: false, throwOnError: false })
@@ -25,7 +25,7 @@ function renderSubtitleHtml(text: string): string {
       return `${prefix}$${tex}$`
     }
   })
-  // 强制处理为单行，并去除多余空白
+  // Force a single line and remove extra whitespace
   return html.replace(/\s+/g, ' ').trim()
 }
 
@@ -56,10 +56,10 @@ export default function ClassroomStage({
 
   return (
     <div className="relative flex-1 w-full h-full min-h-0 bg-paper-deep overflow-hidden select-none flex items-center justify-center">
-      {/* 16:9 画布宿主容器 */}
+      {/* 16:9 canvas host container */}
       <div ref={containerRef} className="w-full h-full" />
 
-      {/* 底部动态字幕（可配置开关与白字黑色描边样式，z-10 避免遮挡控制台弹窗与交互浮层） */}
+      {/* Bottom dynamic subtitle (toggleable, white text with black outline; z-10 to avoid covering console dialogs and interaction overlays) */}
       {showSubtitle && subtitle && status !== 'ended' && (
         <div
           className="absolute bottom-10 left-0 right-0 z-10 flex justify-center pointer-events-none px-6"

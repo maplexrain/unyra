@@ -1,10 +1,11 @@
 /*
- * 这个文件负责：**一枚常驻的导师页签面板**（memo 化的 Agent 面板宿主容器）。
+ * This file owns **one persistent tutor tab panel** (the memoized Agent panel host container).
  *
- * 为什么要 memo 化：文档区切换页签时会更新顶层 store，若不隔离，
- * 所有处于后台隐藏状态（hidden）以及当前未发生对话变动的 AgentPanel
- * 都会被迫触发全量重渲染（重新解析消息 Markdown、KaTeX 公式与定位条测量）。
- * 通过自定义 sameAgentTabPane 对比，将导师栏重渲染彻底与文档区页签切换隔离。
+ * Why memoized: switching tabs in the document area updates the top-level store; without isolation,
+ * every AgentPanel hidden in the background and every one with no chat change would be forced into a
+ * full re-render (re-parsing message Markdown, KaTeX formulas and the locate-bar measurement).
+ * A custom sameAgentTabPane comparison isolates the tutor bar re-render from document-area tab
+ * switching entirely.
  */
 
 import { memo, type ComponentProps } from 'react'
@@ -17,10 +18,10 @@ export interface AgentTabPaneProps extends AgentPanelProps {
 }
 
 function sameAgentTabPane(prev: AgentTabPaneProps, next: AgentTabPaneProps): boolean {
-  // 1. 激活状态或页签 key 改变时必须重渲染
+  // 1. Re-render when active state or tab key changes.
   if (prev.active !== next.active || prev.tabKey !== next.tabKey) return false
 
-  // 2. 隐藏（!next.active）的页签：只在影响后台运行的核心状态变动时才重绘
+  // 2. Hidden (!next.active) tabs: redraw only on changes to core state that affect background running.
   if (!next.active) {
     return (
       prev.running === next.running &&
@@ -29,8 +30,8 @@ function sameAgentTabPane(prev: AgentTabPaneProps, next: AgentTabPaneProps): boo
     )
   }
 
-  // 3. 处于激活状态（next.active）的页签：
-  // 当且仅当其核心数据或配置发生变化时才重渲染，避免文档区 Tab 切换等无关顶层重渲染传导进来
+  // 3. The active tab (next.active):
+  // re-render only when its core data or config actually changes, so unrelated top-level re-renders such as document-area tab switching do not propagate in.
   return (
     prev.conversation === next.conversation &&
     prev.streaming === next.streaming &&
@@ -41,10 +42,10 @@ function sameAgentTabPane(prev: AgentTabPaneProps, next: AgentTabPaneProps): boo
     prev.vision === next.vision &&
     prev.tps === next.tps &&
     prev.liveUsage === next.liveUsage &&
-    // 等待队列（输入框上方那一块）：排进一条、撤回、被派发都要当场画出来。
-    // 队列按会话存、没动过的会话数组还是同一个引用，所以这一条不会误伤别的页签
+    // Waiting queue (the block above the input box): an entry enqueued, withdrawn, or dispatched must be drawn on the spot.
+    // The queue is stored per session; an untouched session's array keeps the same reference, so this does not misfire on other tabs.
     prev.queue === next.queue &&
-    // work 会话（输入框上方那一块）：会话、实时流与当前 view 变化都要当场画出来
+    // work session (the block above the input box): session, live stream and current view changes must be drawn on the spot.
     prev.work === next.work &&
     prev.ask === next.ask &&
     prev.viewWorkId === next.viewWorkId

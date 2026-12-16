@@ -1,13 +1,14 @@
 /**
- * PDF OCR 进度（文档级外部 store，2026-12-07）。
+ * PDF OCR progress (document-level external store, 2026-12-07).
  *
- * 为什么不在 PdfDocView 里放一个 state：OCR 生命周期在 PdfPageItem 内部，父组件
- * 只拿得到 onRequireOcr 回调；如果把每页状态提升到 PdfDocView，任何一页从排队变
- * 识别中都会让整个虚拟列表重渲染。这里用 useSyncExternalStore 的文档级快照：
- * 页面只写自己那一格，侧栏订阅版本号，滚动列表的 memo 依赖不受影响。
+ * Why not a state inside PdfDocView: the OCR lifecycle lives inside PdfPageItem, and the parent only
+ * gets the onRequireOcr callback; lifting per-page state to PdfDocView would re-render the whole
+ * virtual list whenever any page moves from queued to recognizing. Here a document-level snapshot via
+ * useSyncExternalStore: pages write their own cell only, the sidebar subscribes to the version
+ * number, and the scrolling list's memo dependencies are unaffected.
  *
- * 状态粒度是「页面级」：一次 OCR 请求是非流式的，没有 token 百分比；但排队、
- * 开始、结束、失败、纯文本无坐标都能实时看到。
+ * State granularity is per page: one OCR request is non-streaming, with no token percentage; but
+ * queued, started, finished, failed, and plain text without coordinates are all visible in real time.
  */
 
 export type OcrPagePhase =
@@ -23,22 +24,22 @@ export type OcrPagePhase =
 
 export interface OcrPageState {
   phase: OcrPagePhase
-  /** 进入队列的时间（排队耗时从这时算） */
+  /** Time it entered the queue (queue wait measured from here) */
   queuedAt?: number
-  /** 真正开始请求的时间 */
+  /** Time the request actually started */
   startedAt?: number
-  /** 结束时间 */
+  /** End time */
   endedAt?: number
-  /** 本次识别耗时（开始到结束；缓存命中为 0） */
+  /** Duration of this recognition (start to end; 0 on cache hit) */
   ms?: number
-  /** 失败原因 / 诊断备注 */
+  /** Failure reason / diagnostic note */
   note?: string
 }
 
 export interface OcrDocProgress {
   numPages: number
   pages: Map<number, OcrPageState>
-  /** 每次写入 +1；useSyncExternalStore 的快照就是它 */
+  /** +1 on every write; the useSyncExternalStore snapshot is this */
   version: number
 }
 
@@ -53,9 +54,9 @@ export interface OcrProgressSummary {
   empty: number
   error: number
   off: number
-  /** 有文字层可用（原生或 OCR 挂贴） */
+  /** Text layer available (native or OCR-attached) */
   ready: number
-  /** 已出结果（含失败/无文字），不含 idle/queued/running */
+  /** Result available (including failure / no text); excludes idle/queued/running */
   settled: number
   active: number
 }
@@ -72,7 +73,7 @@ export function subscribeOcrProgress(listener: () => void): () => void {
   return () => LISTENERS.delete(listener)
 }
 
-/** 初始化/复用一份文档的进度表；页数没变就不重置，避免重渲染时把已有状态清空 */
+/** Initialize/reuse one document's progress table; do not reset if page count is unchanged, to avoid clearing existing state on re-render */
 export function initOcrProgress(docPath: string, numPages: number): void {
   const existing = DOCS.get(docPath)
   if (existing && existing.numPages === numPages) return
@@ -103,7 +104,7 @@ const TERMINAL: ReadonlySet<OcrPagePhase> = new Set([
   'off',
 ])
 
-/** 页面写自己的状态；文档已被卸载（换文件）时静默丢弃，别把旧文档复活 */
+/** A page writes its own state; silently dropped if the document was unloaded (file switched) — do not revive the old document */
 export function setPageOcrState(
   docPath: string,
   pageNum: number,
@@ -133,7 +134,7 @@ export function setPageOcrState(
     next.endedAt = undefined
     next.ms = undefined
   } else if (TERMINAL.has(phase)) {
-    // 缓存命中可能根本没有 queued/running 阶段：耗时给 0，别显示成空
+    // A cache hit may skip queued/running entirely: duration is 0, do not show it as empty
     next.endedAt = now
     next.ms = next.startedAt ? now - next.startedAt : next.queuedAt ? now - next.queuedAt : 0
   }

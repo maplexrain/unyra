@@ -1,18 +1,19 @@
 /**
- * 画布的呈现常量与两个纯函数：节点色调类（toneOf / badgeOf）、目标项强调色、
- * 连线锚（EDGE_ANCHOR_Y）、以及「事件目标是不是文本输入位」。
+ * Canvas presentation constants and two pure functions: node tone classes (toneOf / badgeOf),
+ * goal-item accent color, edge anchor (EDGE_ANCHOR_Y), and whether an event target is a text input.
  *
- * 色板本身不在这里：每种节点只给一个 `--tone`，真正的颜色写在 styles/topology.css
- * （固有色 × 主题印章色的混合，深色族另有一组提亮值）。以前这里是十张写死的
- * Tailwind 色表，主题一换（比如樱花粉 / 清新绿）节点色就和界面各说各话。
+ * The palette itself is not here: each node gets one `--tone`; real colors live in
+ * styles/topology.css (fixed color × theme seal-color blend, with a lighter set for the dark
+ * family). This used to be ten hard-coded Tailwind color tables, so on a theme switch (e.g.
+ * sakura pink / fresh green) node colors and the UI no longer spoke the same language.
  */
 
 import type { NodeKind } from '../../../../learn/v4/types'
 import { OUTLINE_HEAD, SLOT_ROW } from './cardMetrics'
 
-/* ---------- 色板（七种节点 + 后加的几种） ---------- */
+/* ---------- Palette (seven node kinds + the few added later) ---------- */
 
-/** 已经在 topology.css 里给了专属 --tone 的类型；其余走 .topo-tone 兜底（印章色） */
+/** Kinds already given a dedicated --tone in topology.css; the rest fall back to .topo-tone (seal color). */
 const TONED_KINDS = new Set<NodeKind>([
   'doc',
   'exam',
@@ -26,28 +27,29 @@ const TONED_KINDS = new Set<NodeKind>([
 ])
 
 /**
- * 节点色调类：卡片根、徽章、节点列表项都挂它，颜色由 CSS 变量 `--tone` 决定。
- * 新节点类型没单独配色也不会崩——兜底是印章色，不必为了加一种 kind 去改这张表。
+ * Node tone class: card root, badge, and node-list item all carry it; the color is decided by the
+ * CSS variable `--tone`. A new kind without its own color does not break — the fallback is the seal
+ * color, so this table does not need editing per new kind.
  */
 export function toneOf(kind: NodeKind): string {
   return TONED_KINDS.has(kind) ? `topo-tone-${kind}` : 'topo-tone'
 }
 
-/** 徽章与色调同一个类：徽章自己读 `--tone` 上色（见 .topo-badge） */
+/** Badge shares the tone class: the badge reads `--tone` itself (see .topo-badge). */
 export function badgeOf(kind: NodeKind): string {
   return toneOf(kind)
 }
 
-/* ---------- 类型派生色：类型字符 / 文件后缀 → 稳定色相 → 与主题印章色混合 ---------- */
+/* ---------- Kind-derived color: kind char / file extension → stable hue → blended with theme seal color ---------- */
 
-/** 只取计算色调需要的字段，避免 palette 反向依赖整份 CardView */
+/** Take only the fields the computed tone needs, to avoid palette depending on the whole CardView in reverse. */
 export interface ToneSourceCard {
   kind: NodeKind
   title: string
   file?: { fileKind?: string; url?: string; viewer?: string }
 }
 
-/** 从文件名或地址里取后缀；查询串 / 锚点 / 目录路径都不算 */
+/** Take the extension from the filename or URL; query string / anchor / directory paths do not count. */
 export function fileExtensionOf(raw: string): string {
   const clean = raw.split(/[?#]/, 1)[0]
   const name = clean.split(/[\\/]/).pop() ?? ''
@@ -56,10 +58,11 @@ export function fileExtensionOf(raw: string): string {
 }
 
 /**
- * 色调的语义键：
- * - 文件节点优先用文件后缀（pdf / tex / docx…），让「同类文件」在图上同色；
- * - 没有后缀再退回 local / web；
- * - 其余节点用节点类型字符。
+ * Semantic key for the tone:
+ * - file nodes prefer the file extension (pdf / tex / docx…), so 'same-kind files' share a color on
+ *   the graph;
+ * - no extension falls back to local / web;
+ * - other nodes use the node kind char.
  */
 export function toneKeyOf(card: ToneSourceCard): string {
   if (card.kind !== 'file') return card.kind
@@ -68,7 +71,7 @@ export function toneKeyOf(card: ToneSourceCard): string {
   return `file.${card.file?.fileKind === 'web' ? 'web' : 'local'}`
 }
 
-/** FNV-1a 32 位：同一串类型字符永远得到同一个色相，不随加载顺序变化 */
+/** FNV-1a 32-bit: the same kind char always yields the same hue, independent of load order. */
 export function hashToneKey(key: string): number {
   let hash = 2166136261
   for (let i = 0; i < key.length; i++) {
@@ -79,11 +82,12 @@ export function hashToneKey(key: string): number {
 }
 
 /**
- * 常见类型的色相**显式拉开**。
+ * Common types are **explicitly spread apart** in hue.
  *
- * 只用哈希会出现 pdf=319°、tex=324° 这种「算出来不同、眼睛看一样」的撞色。
- * 这里给常见后缀/节点类型固定色相，保证 PDF（红）与 LaTeX（蓝）这类一眼可分；
- * 未收录的新后缀再退回黄金角散列，仍然稳定且不会挤在一起。
+ * Hashing alone gives collisions like pdf=319°, tex=324° — 'different on paper, identical to the
+ * eye'. Common extensions / node kinds get fixed hues here so PDF (red) and LaTeX (blue) stay
+ * distinguishable at a glance; unlisted new extensions fall back to the golden-angle hash, still
+ * stable and spread out.
  */
 const NODE_HUES: Partial<Record<NodeKind, number>> = {
   doc: 218,
@@ -130,7 +134,7 @@ const FILE_HUES: Record<string, number> = {
   'file.web': 262,
 }
 
-/** 黄金角散列：未知后缀也能得到稳定、分布较开的色相 */
+/** Golden-angle hash: unknown extensions still get a stable, well-spread hue. */
 const GOLDEN_ANGLE = 137.508
 
 export function toneHueOf(key: string): number {
@@ -140,8 +144,9 @@ export function toneHueOf(key: string): number {
 }
 
 /**
- * 类型色：oklch 固定明度/彩度，只让色相由类型字符决定；再按 72/28 与主题印章色
- * 混合。类型色占大头保证区分度，主题色仍参与，换肤时所有节点一起换调。
+ * Kind color: oklch with fixed lightness / chroma, only the hue decided by the kind char; then
+ * blended 72/28 with the theme seal color. The kind color takes the lead for contrast, while the
+ * theme color still participates, so all nodes shift together on skin switch.
  */
 export function toneCssOf(key: string): string {
   const hue = toneHueOf(key)
@@ -152,7 +157,7 @@ export function toneStyleOf(card: ToneSourceCard): Record<'--tone', string> {
   return { '--tone': toneCssOf(toneKeyOf(card)) }
 }
 
-/** 文件卡徽章显示真实后缀（PDF / TEX / DOCX），试卷 / 课堂按第二后缀区分 */
+/** File-card badge shows the real extension (PDF / TEX / DOCX); test papers / classroom are told apart by the second extension. */
 export function fileTypeLabelOf(card: ToneSourceCard): string {
   if (card.kind !== 'file') return ''
   const viewer = card.file?.viewer
@@ -167,23 +172,25 @@ export function fileTypeLabelOf(card: ToneSourceCard): string {
   return card.file?.fileKind === 'web' ? 'WEB' : 'FILE'
 }
 
-/** 目标项圆点与它的连线只用这一个颜色：颜色在图上只承载一个含义「来自某条目标项」 */
+/** A goal-item dot and its edge use only this one color: on the graph a color carries one meaning, 'from a certain goal item'. */
 export const SLOT_ACCENT = 'var(--color-seal, #a8432f)'
 
-/** 连线从卡片**顶部往下多少**出线（固定值：线落在一条齐平的横带上） */
+/** How far from the card **top** the edge exits (fixed value: lines land on one flush horizontal band). */
 export const EDGE_ANCHOR_Y = 34
 
 /**
- * 归纳卡成员行的中心 y：列表顶部有 2px 内边距、行间有 1px gap
- * （见 styles/topology.css 的 .topo-group-list）。实测 dotY 优先，这里只做首帧兜底。
+ * Center y of a summary-card member row: 2px padding at the list top, 1px gap between rows (see
+ * .topo-group-list in styles/topology.css). Measured dotY wins; this is only the first-frame
+ * fallback.
  */
 export function groupAnchorY(index: number): number {
   return OUTLINE_HEAD + 2 + index * (SLOT_ROW + 1) + SLOT_ROW / 2
 }
 
 /**
- * 事件目标是不是文本输入位（输入框 / 多行框 / 可编辑区）。
- * 画布把 Delete、Ctrl+Z 这类键接在容器上，不先认出「正在打字」，注释里按个退格就会删掉节点。
+ * Whether the event target is a text input (input / textarea / editable region). The canvas
+ * attaches Delete, Ctrl+Z and similar keys to the container; without first recognizing 'typing
+ * in progress', pressing backspace in an annotation would delete the node.
  */
 export function isTextEntryTarget(target: EventTarget | null): boolean {
   const el = target as HTMLElement | null

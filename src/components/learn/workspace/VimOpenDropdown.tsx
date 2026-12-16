@@ -1,7 +1,8 @@
 /**
- * Vim :open / :o 下拉候选列表组件：
- * 展示可打开的目标项（教学文档、笔记、考试记录、超级文档、视频、文件、项目中的文件、设置页签、用量页签、考试窗口），
- * 呈现专属图标、标题、副标题与类型徽章，支持拼音匹配高亮与键盘/鼠标选取。
+ * Vim :open / :o dropdown candidate list:
+ * shows openable targets (study docs, notes, exam records, super docs, videos, files, files in
+ * the project, settings tab, usage tab, exam window), each with its own icon, title, subtitle
+ * and type badge; supports pinyin match highlighting and keyboard/mouse selection.
  */
 
 import { useEffect, useRef } from 'react'

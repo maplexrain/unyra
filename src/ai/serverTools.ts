@@ -1,10 +1,11 @@
 /**
- * DeepSeek 服务端联网工具的线协议：声明、事件归一化、历史回传。
+ * Wire protocol for DeepSeek's server-side web tools: declarations, event normalization,
+ * and history replay.
  *
- * 从 ai/client 抽出来单独成文件（文件体积门禁），但语义仍是一件事：
- * 把 API 文档里的 `server_tool_event` / `server_tool_calls` / `annotations`
- * 翻译成本项目统一的 ServerToolCall / ServerToolStep / ServerToolStreamEvent。
- * 这里不碰网络、不碰 UI，纯解析，方便单测直接钉住文档字段。
+ * Split out of ai/client into its own file (file-size gate), but it remains one concern:
+ * translate the API doc's `server_tool_event` / `server_tool_calls` / `annotations` into this
+ * project's unified ServerToolCall / ServerToolStep / ServerToolStreamEvent. No network, no
+ * UI here — pure parsing, so unit tests can pin the documented fields directly.
  */
 import type {
   ServerToolCall,
@@ -14,13 +15,13 @@ import type {
   WebSearchSource,
 } from './types'
 
-/** 声明只需要看这两项；不导入 client 的 ResolvedProvider，避免运行期循环。 */
+/** Only these two fields are needed for the declaration; do not import the client's ResolvedProvider, to avoid a runtime cycle. */
 type ServerToolProvider = {
   protocol?: string
   serverTools?: { webSearch: boolean; readUrl: boolean } | null
 }
 
-/** 按 provider 的服务端工具开关生成 tools 数组的声明条目（非 OpenAI / 非 flash 一律不声明） */
+/** Build the declaration entries of the tools array from the provider's server-side tool toggle (non-OpenAI / non-flash declares nothing) */
 export function serverToolDeclarations(
   p: ServerToolProvider,
   model: string,
@@ -34,8 +35,9 @@ export function serverToolDeclarations(
 }
 
 /**
- * 历史回传的线格式。`sources` 是界面展示用，服务端不会把它留在上下文里，
- * 回传时省掉可以少带一大段 JSON；真正决定「之前读过的页还在不在」的是 `signature`。
+ * Wire format for history replay. `sources` is for display; the server does not keep it in
+ * context, so dropping it on replay saves a large JSON chunk. What actually decides whether a
+ * previously read page is still present is `signature`.
  */
 export function wireServerToolCalls(steps: ServerToolStep[]): Array<Record<string, unknown>> {
   return steps.map((s) => ({

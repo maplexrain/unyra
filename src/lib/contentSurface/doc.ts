@@ -1,9 +1,10 @@
 /**
- * 文档类 surface（Markdown / TeX / Typst 渲染出来的正文）的选区读取。
+ * Selection reading for document surfaces (body rendered from Markdown / TeX / Typst).
  *
- * 原先埋在选区菜单 hook 的 mouseup 处理里：那段逻辑本来就是「渲染态选区 →
- * 一份可持久化的 Annotation」，与菜单怎么摆、点下去开哪个面板无关。收进 surface 层之后，
- * 分栏预览、本地文件预览与节点文档页走的是同一套坐标口径。
+ * It used to be buried in the selection menu hook's mouseup handler: that logic was already
+ * 'rendered selection → a persistable Annotation', independent of how the menu is laid out or
+ * which panel opens on click. Moving it into the surface layer gives split-pane preview, local
+ * file preview and the node document page the same coordinate rules.
  */
 import { annotationTargetsAtRange, occurrenceAt, selectionTerm } from '../annotation'
 import { mapRangeToSource } from '../sourceMap'
@@ -12,14 +13,14 @@ import type { AnnotationAnchor } from '../../learn/types'
 import { selectionSpan } from './bind'
 import type { SurfaceSelection } from './types'
 
-/** 选区文字的归一化口径：连续空白折一个空格、去掉首尾（与菜单标题、AI 提示一致） */
+/** Normalized selection text: runs of whitespace folded to one space, trimmed at both ends (same as menu titles and AI prompts) */
 export function normalizeSelectionText(raw: string): string {
   return raw.replace(/\s+/g, ' ').trim()
 }
 
 /**
- * 取选段在源文里的一小段前后文（±450 字），交给「了解」当页签上下文。
- * 位置只用于摘录，不要求与渲染后的偏移完全一致。
+ * Take a short context excerpt around the selection in the source (±450 chars) for the
+ * 'explain' tab as context. The position is for excerpting only; it need not match the rendered offset.
  */
 export function excerptAround(content: string, term: string, occurrence = 0, span = 450): string {
   const src = content ?? ''
@@ -39,7 +40,7 @@ export function excerptAround(content: string, term: string, occurrence = 0, spa
   return `${start > 0 ? '…' : ''}${src.slice(start, end)}${end < src.length ? '…' : ''}`
 }
 
-/** 当前 window 选区，且必须落在 root 里面；没选区/在别处就返回 null */
+/** Current window selection, and it must fall inside root; null if there is none or it is elsewhere */
 export function readWindowSelection(
   root: HTMLElement,
   event?: { clientX: number; clientY: number },
@@ -59,10 +60,11 @@ export function readWindowSelection(
 }
 
 /**
- * 文档类选区 → SurfaceSelection。
+ * Document selection → SurfaceSelection.
  *
- * `source` 是这份正文的源文（Markdown 源码 / TeX 源码），区间先走 surface 的绑定索引，
- * 还没绑定（例如渲染器没接 surface）才退回 lib/sourceMap 的顺序匹配。
+ * `source` is this body's source (Markdown source / TeX source); the range first goes through the
+ * surface binding index, and falls back to sequential matching in lib/sourceMap only when not bound
+ * yet (e.g. the renderer has no surface attached).
  */
 export function docSelection(
   root: HTMLElement,
@@ -72,8 +74,8 @@ export function docSelection(
 ): SurfaceSelection | null {
   const text = normalizeSelectionText(range.toString())
   if (!text) return null
-  // 词条可能取不到（整段公式/只选了图形）：菜单照旧弹出，「了解」用的是 text，
-  // 只有注解类动作会在 canAnnotate 那一步被挡住——这与改造前是同一个口径。
+  // The entry may be unavailable (whole formula / only a graphic selected): the menu still pops up; 'explain' uses text,
+  // only annotation actions are blocked at the canAnnotate step — same rule as before the refactor.
   const term = selectionTerm(range)
 
   const loc = selectionSpan(root, range) ?? mapRangeToSource(root, range, source)

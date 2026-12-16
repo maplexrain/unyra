@@ -1,13 +1,16 @@
 /**
- * 「注解统计」的悬浮 tip：鼠标经过工具栏上那枚按钮就弹出，移开（或点进别处）收起。
+ * Floating tip for 'annotation stats': pops up on hovering the toolbar button, closes
+ * on leaving (or clicking elsewhere).
  *
- * 它**不是**一整列面板：只是挨着按钮的一张卡片，列出这一份文档 / 这一页上的
- * 全部标注（色条、词条、两行摘要），点条目定位、笔修改、垃圾桶删除；
- * 列表按类型分 tab，一次只显示一种，行尾不再重复类型徽章。
- * 文档页与网页页签共用（区别只在按钮跟着哪条工具条长，见 variant）。
+ * It is **not** a full-column panel: just a card next to the button, listing all marks
+ * on this document / this page (color bar, term, two-line summary); click an entry to
+ * locate, pen to edit, trash to delete. The list splits into tabs by type, showing one
+ * kind at a time, no repeated type badge at row end. Shared by document page and web tab
+ * (the difference is only which toolbar the button follows, see variant).
  *
- * 质感全部在 styles/annotation.css 的 .annot-* 里：三种标注各一个 `--k`，
- * 底色与文字色都由它 color-mix 出来，跟着主题走，这里只挂类名。
+ * All styling lives in styles/annotation.css's .annot-*: each of the three marks has a
+ * `--k`, background and text color are color-mixed from it, following the theme; here we
+ * only attach class names.
  */
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import type { Annotation } from '../../learn/types'
@@ -15,7 +18,7 @@ import { annotationDomKey } from '../../learn/annotationModel'
 import { t } from '../../i18n'
 import { renderInline } from '../../lib/markdown'
 
-/** 鼠标离开按钮与卡片之后再等这么久才算真离开（两段之间的空隙不该让 tip 闪没） */
+/** Wait this long after the mouse leaves button and card before counting it as truly gone (the gap between the two must not make the tip flicker away) */
 const LEAVE_GRACE_MS = 480
 
 export function AnnotStatsIcon({ size = 16 }: { size?: number }): ReactNode {
@@ -56,7 +59,7 @@ function IconTrash(): ReactNode {
 
 type AnnotKind = 'mark' | 'note' | 'understand'
 
-/** 三种标注一个颜色（与网页 DOM 标注、文档页高亮同一套色感） */
+/** One color for all three annotation kinds (same palette as web DOM marks and doc-page highlights) */
 function kindOf(a: Annotation): AnnotKind {
   if (a.kind === 'understand') return 'understand'
   return (a.body ?? '').trim() ? 'note' : 'mark'
@@ -65,22 +68,24 @@ function kindOf(a: Annotation): AnnotKind {
 const KINDS: AnnotKind[] = ['mark', 'note', 'understand']
 const KIND_LABEL: Record<AnnotKind, string> = { mark: '标记', note: '注解', understand: '了解' }
 
-/** 拓扑卡上那枚按钮的弹出锚点（单位：平面内部像素，已经除掉相机缩放） */
+/** Anchor for the topology-card button's popup (units: plane-local pixels, already divided by the camera zoom) */
 interface CardAnchor {
   side: 'right' | 'left'
-  /** 从按钮外沿到卡片外沿的距离 + 一段空隙：躲过伸出去的出线把手 */
+  /** Distance from the button edge to the card edge plus a gap: clears the protruding wire handle */
   offset: number
-  /** 卡片顶边相对按钮顶边的偏移：让面板顶边与卡片顶边齐平 */
+  /** Offset of the card top relative to the button top: aligns the panel top with the card top */
   top: number
 }
 
-/** 面板与卡片之间的空隙：卡片右缘往外留这么多，面板才压不到出线把手 */
+/** Gap between panel and card: space kept from the card right edge so the panel does not cover the wire handle */
 const CARD_GAP = 16
 
 /**
- * 拓扑卡上的统计面板锚在**卡片右上角**，不是按钮右沿：
- * 按钮贴着卡片右缘，从它右沿弹出去会正好压在卡片边框与出线把手上，顶边也和卡片对不齐。
- * 这里量一次真实几何（getBoundingClientRect 给的是屏幕像素，除以相机缩放换回平面内部坐标）。
+ * The stats panel on the topology card anchors at the **card's top-right corner**, not the
+ * button's right edge: the button sits against the card right edge, so popping from that edge
+ * would land on the card border and wire handle, and the top edge would not line up either.
+ * Real geometry is measured here (getBoundingClientRect returns screen pixels; divide by the
+ * camera zoom to get back plane-local coordinates).
  */
 function measureCardAnchor(button: HTMLButtonElement): CardAnchor | null {
   const wrap = button.parentElement
@@ -100,24 +105,24 @@ function measureCardAnchor(button: HTMLButtonElement): CardAnchor | null {
 export interface AnnotStatsTipProps {
   annotations: Annotation[]
   onLocate: (a: Annotation) => void
-  /** 修改这一条：文档 / 网页页签里直接开编辑框；拓扑卡会先开页再由页面消费 */
+  /** Edit this entry: in document / web tabs the editor box opens directly; topology cards open the tab first and the page consumes it */
   onEdit?: (a: Annotation) => void
-  /** 不给就只读：拓扑卡上的统计列表不直接改原文数据 */
+  /** Omit for read-only: the stats list on a topology card does not edit source data directly */
   onDelete?: (a: Annotation) => void
-  /** 卡片在画布右侧时向左弹，避免列表被视口裁掉 */
+  /** Card pops left when on the right side of the canvas, so the list is not clipped by the viewport */
   side?: 'right' | 'left'
-  /** 挂在哪种工具条上：文档页那条是直角的，卡片跟着收一点圆角 */
+  /** Which toolbar it hangs on: the document page one has square corners, and the card follows with slightly rounded corners */
   variant?: 'doc' | 'rail' | 'card'
-  /** fixed 定位的调用方可以覆盖整张卡片的定位类名 */
+  /** Caller with fixed positioning can override the whole card's positioning class name */
   className?: string
-  /** 覆盖定位（拓扑卡那枚按钮用实测坐标把它贴到卡片右上角，见 AnnotStatsButton） */
+  /** Override positioning (the topology card button uses measured coordinates to pin it to the card's top-right, see AnnotStatsButton) */
   style?: CSSProperties
-  /** 鼠标进入 / 离开 tip：按钮外层用它把「从按钮挪到卡片」这段路接上 */
+  /** Mouse enter / leave tip: the button wrapper uses it to bridge the path 'from button to card' */
   onHoverStart?: () => void
   onHoverEnd?: () => void
 }
 
-/** 卡片本体（文档 / 网页 300，拓扑卡 288；高度封顶后自己滚） */
+/** Card body (document / web 300, topology card 288; scrolls itself once height caps) */
 export function AnnotStatsTip({
   annotations,
   onLocate,
@@ -143,7 +148,7 @@ export function AnnotStatsTip({
 
   const renderRow = (a: Annotation, i: number): ReactNode => {
     const kind = kindOf(a)
-    // 只有真正的「注解」有正文可改；标记和「了解」是另一种语义，不提供改写入口
+    // Only true 'annotations' have editable body; marks and 'understood' are a different semantics, no rewrite entry
     const canEdit = !!onEdit && kind === 'note'
     const rowHasActions = canEdit || !!onDelete
     return (
@@ -262,22 +267,22 @@ export function AnnotStatsTip({
 export interface AnnotStatsButtonProps {
   annotations: Annotation[]
   onLocate: (a: Annotation) => void
-  /** 修改这一条：文档 / 网页页签里直接开编辑框；拓扑卡会先开页再让页面消费 */
+  /** Edit this one: doc / web tabs open the edit box directly; the topology card opens the page first and lets the page consume it */
   onEdit?: (a: Annotation) => void
-  /** 不给就只读（拓扑卡） */
+  /** Omitted means read-only (topology card) */
   onDelete?: (a: Annotation) => void
-  /** doc＝文档页那条直角竖工具条；rail＝网页页签那条 40px 栏；card＝拓扑卡标题行的小圆角入口 */
+  /** doc = the square vertical toolbar on the doc page; rail = the 40px rail on the web tab; card = the small rounded entry on the topology card title row */
   variant: 'doc' | 'rail' | 'card'
 }
 
 /**
- * 工具栏上的那一枚：悬停出 tip。文档 / 网页工具栏不显示条数；拓扑卡入口显示条数，
- * 并在靠近右边界时把列表向左弹。
+ * The toolbar entry: a tip appears on hover. Doc / web toolbars hide the count; the topology-card
+ * entry shows it, and flips the list to the left when near the right edge.
  */
 export function AnnotStatsButton({ annotations, onLocate, onEdit, onDelete, variant }: AnnotStatsButtonProps) {
   const [open, setOpen] = useState(false)
   const [side, setSide] = useState<'right' | 'left'>('right')
-  /** 拓扑卡上的锚点：贴着**卡片**右上角（而不是按钮右沿），见 measureCardAnchor */
+  /** Topology-card anchor: hugs the **card's** top-right corner (not the button edge), see measureCardAnchor */
   const [cardAnchor, setCardAnchor] = useState<CardAnchor | null>(null)
   const buttonRef = useRef<HTMLButtonElement | null>(null)
   const leaveTimer = useRef<number | undefined>(undefined)
@@ -306,7 +311,7 @@ export function AnnotStatsButton({ annotations, onLocate, onEdit, onDelete, vari
     setOpen(true)
   }
 
-  /** 真要离开才收：从按钮挪到卡片上时不能断 */
+  /** Only close on a real leave: moving from the button onto the card must not dismiss it */
   const closeSoon = () => {
     if (leaveTimer.current !== undefined) return
     leaveTimer.current = window.setTimeout(() => {
@@ -315,7 +320,7 @@ export function AnnotStatsButton({ annotations, onLocate, onEdit, onDelete, vari
     }, LEAVE_GRACE_MS)
   }
 
-  /** 修改后把 tip 收起，避免输入框和统计卡同时压在原文上 */
+  /** Close the tip after editing so the input box and stats card do not both cover the original text */
   const editAndClose = onEdit
     ? (a: Annotation) => {
         setOpen(false)

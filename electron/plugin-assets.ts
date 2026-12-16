@@ -1,9 +1,10 @@
 /**
- * `unyra-plugin://{uuid}/assets/...` 只读资源协议。
+ * Read-only resource protocol for `unyra-plugin://{uuid}/assets/...`.
  *
- * 插件配置页要用自己的封面、图标、音频样例时，写 `unyra.asset('logo.png')`
- * 拿到这个地址。协议只暴露该插件目录下 `assets/` 里的文件：
- * 目录名必须是 uuid，路径里不准出现 `..`，别的插件目录一律碰不到。
+ * When the plugin config page needs its own cover, icon, or audio sample, call
+ * `unyra.asset('logo.png')` to get this URL. The protocol exposes only files under that plugin's
+ * `assets/` directory: the directory name must be a uuid, `..` must not appear in the path, and
+ * other plugins' directories are unreachable.
  */
 import { protocol } from 'electron'
 import { createReadStream } from 'node:fs'
@@ -64,7 +65,7 @@ async function serve(request: Request): Promise<Response> {
   try {
     const stat = await fsp.stat(full)
     if (!stat.isFile()) return missing()
-    // 流式返回：assets/ 里可能放音视频样例，不整份读进内存
+    // Stream the response: assets/ may hold audio/video samples; do not read the whole file into memory
     const body = Readable.toWeb(createReadStream(full)) as unknown as ReadableStream
     return new Response(body, {
       headers: {

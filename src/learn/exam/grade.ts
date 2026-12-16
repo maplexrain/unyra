@@ -1,8 +1,8 @@
-/** 本文件负责：客观题判分与卷面合计——哪些题本地能判、判成什么、卷面满分多少（主观题一律留给 Agent）。 */
+/** This file owns: objective-question grading and paper totals — which questions the system can grade locally, what they are graded as, and the paper's full score (subjective questions are always left to the Agent). */
 
 import type { Exam, ExamAnswer, ExamAttempt, ExamQuestion, ExamResultItem } from './types'
 
-/** 某题答没答（留空与「答了但答错」是两回事） */
+/** Whether a question was answered (blank and 'answered but wrong' are two different things) */
 export function hasAnswerValue(answer: ExamAnswer | undefined): boolean {
   if (!answer) return false
   return (
@@ -16,13 +16,13 @@ export function unansweredCount(exam: Exam, attempt: ExamAttempt): number {
   return exam.questions.filter((q) => !hasAnswerValue(attempt.answers.find((x) => x.questionId === q.id))).length
 }
 
-/** 除简答/无答案填空外，客观题是否全部答对——用于给 Agent 的客观分参考 */
+/** Whether all objective questions are answered correctly except short-answer/blank-with-no-answer — used as the objective-score reference for the Agent */
 export function objectiveSummary(results: ExamResultItem[] | undefined): { correct: number; total: number } {
   const items = (results ?? []).filter((r) => r.by === 'system')
   return { correct: items.filter((r) => r.correct === true).length, total: items.length }
 }
 
-/** 该题是否能由系统严格判分 */
+/** Whether this question can be strictly graded by the system */
 export function isAutoGradable(q: ExamQuestion): boolean {
   if (q.type === 'single' || q.type === 'multiple' || q.type === 'truefalse') return true
   if (q.type === 'fill') return Array.isArray(q.answer) && q.answer.length > 0
@@ -32,9 +32,9 @@ export function isAutoGradable(q: ExamQuestion): boolean {
 const norm = (s: string) => s.trim().replace(/\s+/g, ' ').toLowerCase()
 
 /**
- * 选项标识/内容归一化（容错）：
- * 支持标准选项 ID（如 "A"）、带选项文本的前缀（如 "A. 介词"、"A、介词"、"A: 介词"）、以及选项文本全文（如 "介词"），
- * 对错题支持布尔值或常见是非表达（"true" / "对" / "正确" 等）。
+ * Option identifier/content normalization (fault-tolerant):
+ * supports standard option ids (e.g. "A"), prefixes with option text (e.g. "A. preposition", "A、preposition", "A: preposition"), and the full option text (e.g. "preposition");
+ * true/false questions accept a boolean or common yes/no expressions ("true" / "yes" / "correct", etc.).
  */
 export function normalizeOptionToken(token: string, q: ExamQuestion): string {
   const trimmed = token.trim()
@@ -46,22 +46,22 @@ export function normalizeOptionToken(token: string, q: ExamQuestion): string {
     return trimmed
   }
   const options = q.options ?? []
-  // 1. 精确匹配选项 id（如 "A"）
+  // 1. Exact match on option id (e.g. "A")
   const byId = options.find((o) => o.id.toLowerCase() === trimmed.toLowerCase())
   if (byId) return byId.id
-  // 2. 匹配带标点/空格前缀（如 "A. 介词"、"A、介词"、"A: 介词"、"A 介词"）
+  // 2. Match a punctuation/space prefix (e.g. "A. preposition", "A、preposition", "A: preposition", "A preposition")
   const m = trimmed.match(/^\s*([A-Za-z0-9]+)\s*[.、)）:：\s]/)
   if (m) {
     const byPrefix = options.find((o) => o.id.toLowerCase() === m[1].toLowerCase())
     if (byPrefix) return byPrefix.id
   }
-  // 3. 匹配选项文本全文（如 "介词"）
+  // 3. Match full option text (e.g. "preposition")
   const byText = options.find((o) => norm(o.text) === norm(trimmed))
   if (byText) return byText.id
   return trimmed
 }
 
-/** 单题客观判分；不可自动判分时返回 null */
+/** Objective grading of one question; returns null when it cannot be auto-graded */
 export function gradeObjective(q: ExamQuestion, a: ExamAnswer | undefined): boolean | null {
   if (!isAutoGradable(q)) return null
   const given = a?.value ?? []
@@ -89,7 +89,7 @@ export function gradeObjective(q: ExamQuestion, a: ExamAnswer | undefined): bool
   }
 }
 
-/** 对一次考试的客观题判分，主观题留待 Agent（correct: null, score: 0） */
+/** Grade the objective questions of one exam; subjective questions are left to the Agent (correct: null, score: 0) */
 export function gradeObjectiveAll(exam: Exam, answers: ExamAnswer[]): ExamResultItem[] {
   return exam.questions.map((q) => {
     const a = answers.find((x) => x.questionId === q.id)
@@ -104,7 +104,7 @@ export function gradeObjectiveAll(exam: Exam, answers: ExamAnswer[]): ExamResult
   })
 }
 
-/** 卷面满分（题目在卷子上，历次考试共用） */
+/** Paper full score (questions live on the paper, shared across past sittings) */
 export function examTotalPoints(exam: Exam): number {
   return exam.questions.reduce((s, q) => s + q.points, 0)
 }

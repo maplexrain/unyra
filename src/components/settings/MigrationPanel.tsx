@@ -24,7 +24,7 @@ interface Props {
   onToast: (msg: string) => void
 }
 
-/** 格式化时间戳 */
+/** Format a timestamp */
 const fmtTime = (ts: number): string =>
   new Date(ts).toLocaleString([], {
     year: 'numeric',
@@ -35,7 +35,7 @@ const fmtTime = (ts: number): string =>
     second: '2-digit',
   })
 
-/** 旧历史记录只有版本区间，新记录有序号 */
+/** Old history records only carry version ranges; new records carry a serial number */
 const historyLabel = (h: { step?: number; fromVersion?: string; toVersion?: string }): string =>
   typeof h.step === 'number'
     ? t('第 {0} 次', String(h.step))
@@ -46,12 +46,12 @@ const historyLabel = (h: { step?: number; fromVersion?: string; toVersion?: stri
 export function MigrationPanel({ onToast }: Props) {
   const uid = activeUserId() || 'default'
 
-  // 当前数据状态（序号，不是版本号）
+  // Current data state (serial, not version)
   const [currentStep, setCurrentStep] = useState<number>(LATEST_SCHEMA_STEP)
   const [meta, setMeta] = useState<SchemaMeta | undefined>()
   const [loading, setLoading] = useState<boolean>(true)
 
-  // 运行状态
+  // Run state
   const [running, setRunning] = useState<boolean>(false)
   const [activeStepId, setActiveStepId] = useState<string | null>(null)
   const [logs, setLogs] = useState<string[]>([])
@@ -61,7 +61,7 @@ export function MigrationPanel({ onToast }: Props) {
     setLogs((prev) => [...prev, msg])
   }, [])
 
-  // 探测当前数据序号
+  // Probe the current data serial
   const refreshStatus = useCallback(async () => {
     setLoading(true)
     try {
@@ -77,10 +77,10 @@ export function MigrationPanel({ onToast }: Props) {
     void refreshStatus()
   }, [refreshStatus])
 
-  // 规划链式迁移
+  // Plan chained migration
   const chainPlan = planChain(currentStep, LATEST_SCHEMA_STEP)
 
-  // 切换启动期自动迁移
+  // Toggle startup auto-migration
   const toggleAutoMigrate = async (enabled: boolean) => {
     if (!meta) return
     const nextMeta: SchemaMeta = {
@@ -93,7 +93,7 @@ export function MigrationPanel({ onToast }: Props) {
     onToast(enabled ? t('已开启启动期自动数据迁移') : t('已关闭自动迁移（升级后需手动进入此页面执行）'))
   }
 
-  // 执行单步迁移
+  // Run a single-step migration
   const handleRunSingle = async (script: MigrationScript) => {
     if (running) return
     setRunning(true)
@@ -114,7 +114,7 @@ export function MigrationPanel({ onToast }: Props) {
     }
   }
 
-  // 执行完整链式迁移
+  // Run the full chain migration
   const handleRunChain = async () => {
     if (running) return
     if (chainPlan.scripts.length === 0) {
@@ -148,7 +148,7 @@ export function MigrationPanel({ onToast }: Props) {
     }
   }
 
-  // 复制日志
+  // Copy logs
   const handleCopyLogs = () => {
     if (!logs.length) return
     navigator.clipboard.writeText(logs.join('\n')).catch(() => {})
@@ -161,7 +161,7 @@ export function MigrationPanel({ onToast }: Props) {
 
   return (
     <div className={pane(4, true)}>
-      {/* 头部简介卡片 */}
+      {/* Header intro card */}
       <div className="shrink-0 flex flex-col gap-2 border-b border-line pb-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <div className="flex items-center gap-2">
@@ -187,7 +187,7 @@ export function MigrationPanel({ onToast }: Props) {
         </div>
       </div>
 
-      {/* 1. 当前数据序号与标识 */}
+      {/* 1. Current data step and marker */}
       <section className="shrink-0 rounded-xl border border-line bg-card/60 p-4 shadow-2xs">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
@@ -231,7 +231,7 @@ export function MigrationPanel({ onToast }: Props) {
           </div>
         </div>
 
-        {/* 详细指标行 */}
+        {/* Detailed metrics row */}
         <div className="mt-3 grid grid-cols-1 md:grid-cols-3 gap-2.5 pt-3 border-t border-line/60">
           <div className="rounded-lg border border-line bg-paper-deep/50 p-2.5">
             <span className="text-[10.5px] text-ink-faint">{t('当前数据序号')}</span>
@@ -255,7 +255,7 @@ export function MigrationPanel({ onToast }: Props) {
           </div>
         </div>
 
-        {/* 启动期自动迁移策略开关 */}
+        {/* Startup auto-migration policy toggle */}
         <div className="mt-3.5 pt-3 border-t border-line/60">
           <Switch
             on={meta?.autoMigrate !== false}
@@ -266,7 +266,7 @@ export function MigrationPanel({ onToast }: Props) {
         </div>
       </section>
 
-      {/* 2. 数据迁移脚本列表 */}
+      {/* 2. Data migration script list */}
       <section className="shrink-0 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
@@ -379,7 +379,7 @@ export function MigrationPanel({ onToast }: Props) {
         )}
       </section>
 
-      {/* 3. 历史迁移履历 */}
+      {/* 3. Migration history */}
       <section className="shrink-0 rounded-xl border border-line bg-card/60 p-4 shadow-2xs">
         <div className="flex items-center gap-2 mb-2">
           <History size={14} className="text-seal" />
@@ -405,7 +405,7 @@ export function MigrationPanel({ onToast }: Props) {
         )}
       </section>
 
-      {/* 4. 迁移运行日志 (Console) */}
+      {/* 4. Migration run log (Console) */}
       {logs.length > 0 && (
         <section className="shrink-0 rounded-xl border border-line bg-sunken p-3.5 shadow-sm">
           <div className="flex items-center justify-between pb-2 border-b border-line/60">

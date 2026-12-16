@@ -20,7 +20,7 @@ import { sortConversationsByTimeDesc } from '../agent-team/conversationList'
 import { ensureRoleConversation, roleConversationsOfGoal } from '../../../learn/roleWork/roles'
 import { t } from '../../../i18n'
 
-/** agent 栏模式/会话动作需要的宿主能力与派生值 */
+/** Host capabilities and derived values needed by agent-bar mode / session actions. */
 export interface AgentTabActionsDeps {
   getLatest: () => LearnStore
   set: (s: LearnStore) => void
@@ -30,10 +30,13 @@ export interface AgentTabActionsDeps {
 }
 
 /**
- * 删会话 / 清空会话之后收拾 agent 页签（纯函数，便于单测）：
- * - 已死目标 / 已死子代理会话的页签丢掉；
- * - 指向被删会话的目标级页签重映射到同目标按时间降序的最新一段；
- * - 若删的正是激活中的目标会话或其子代理，激活权留在同目标降序回落会话上，不跳去别家目标。
+ * Clean up the agent tab after deleting a session / clearing a conversation (pure function, for
+ * unit tests):
+ * - drop tabs of dead targets / dead sub-agent sessions;
+ * - remap target-level tabs pointing to a deleted session to the latest segment of the same target,
+ *   newest first;
+ * - if the deleted one is the active target session or its sub-agent, active stays on the target's
+ *   fallback session (newest-first order), not jumping to another target.
  */
 export function repairAgentTabsAfterDelete(
   s: LearnStore,
@@ -99,7 +102,7 @@ export function repairAgentTabsAfterDelete(
   return withAgentTabs(s, fixed, active)
 }
 
-/* ---------- 智能体模式切换与会话 CRUD（供 AgentSlot / LearnWorkspace 消费） ---------- */
+/* ---------- Agent mode switch and session CRUD (consumed by AgentSlot / LearnWorkspace) ---------- */
 export function useAgentTabActions({
   getLatest,
   set,
@@ -107,7 +110,7 @@ export function useAgentTabActions({
   setSidebarOpen,
   runningByConversation,
 }: AgentTabActionsDeps) {
-  /** 开（或更新）一枚内部 agent 运行时条目（含子代理独立上下文） */
+  /** Open (or update) an internal agent runtime entry (including the sub-agent's independent context). */
   const openAgentTab = useCallback(
     (ref: AgentTabRef, activate = true) => {
       const s = getLatest()
@@ -117,7 +120,7 @@ export function useAgentTabActions({
     [getLatest, set],
   )
 
-  /** 激活指定 key（'ga:...' / 'sa:...'） */
+  /** Activate the given key ('ga:...' / 'sa:...'). */
   const activateAgentTab = useCallback(
     (key: string) => {
       const s = getLatest()
@@ -156,13 +159,13 @@ export function useAgentTabActions({
     [getLatest, set],
   )
 
-  /** 切换到指定学习目标的导师视图（role 层单会话：复用已有，没有才落一段） */
+  /** Switch to the tutor view of the given learning goal (role-layer single session: reuse if present, otherwise persist one segment). */
   const selectTutorGoal = useCallback(
     (goalId: string) => {
       const s = getLatest()
       const goal = s.goals.find((g) => g.id === goalId)
       if (!goal) return
-      // **只认导师会话**：声部会话与导师会话共用 goalId，不过滤会点导师却打开别人的对话
+      // **Only tutor sessions**: voice sessions and tutor sessions share goalId; without filtering, clicking the tutor could open someone else's chat.
       const tutorConvs = roleConversationsOfGoal(s, goalId, 'tutor')
       const activeInGoal =
         s.activeConversationId && tutorConvs.some((c) => c.id === s.activeConversationId)
@@ -203,7 +206,7 @@ export function useAgentTabActions({
     [getLatest, set],
   )
 
-  /** 在指定目标（或 work 所属目标）下切换展示的会话 */
+  /** Switch the displayed session under the given target (or the work's target). */
   const selectConversationIn = useCallback(
     (tab: AgentTabRef, conversationId: string) => {
       const s = getLatest()
@@ -234,7 +237,7 @@ export function useAgentTabActions({
     [getLatest, set, setSidebarOpen],
   )
 
-  /** 在指定（或当前激活）目标下新增一段对话并置前激活 */
+  /** Add a new conversation segment under the given (or current active) target and activate it up front. */
   const handleNewGoalConversation = useCallback(
     (targetGoalId?: string) => {
       const s = getLatest()
@@ -258,7 +261,7 @@ export function useAgentTabActions({
     [getLatest, set],
   )
 
-  /** 在目标或子代理对应的目标下新建一段对话 */
+  /** Create a new conversation segment under the target or sub-agent's target. */
   const newConversationIn = useCallback(
     (tab: AgentTabRef) => {
       const s = getLatest()
@@ -273,12 +276,12 @@ export function useAgentTabActions({
     [getLatest, handleNewGoalConversation],
   )
 
-  /** 删对话 / 删消息之后清理不再被引用的磁盘图片 */
+  /** Clean up disk images no longer referenced after deleting a conversation / message. */
   const pruneImagesOf = useCallback((s: LearnStore) => {
     if (s.activeGoalId) void pruneImages(s, s.activeGoalId)
   }, [])
 
-  /** 删除或清空指定目标对话（运行中拦截，删当前激活段时顺滑落回时间最新段） */
+  /** Delete or clear the given target's conversation (intercepted while running; deleting the active segment falls back smoothly to the newest one). */
   const removeConversation = useCallback(
     (conversationId: string) => {
       if (runningByConversation[conversationId]) {

@@ -1,42 +1,49 @@
 /**
- * 系统提示词里的 **execute api 速查的固定组 / 非固定组** 渲染（从 apiRegistry 投影，不手抄名单）。
+ * Rendering of the fixed / non-fixed groups for the **execute api quick reference** in the
+ * system prompt (projected from apiRegistry, no hand-copied list).
  *
- * 为什么要拆两段：
- * 1. **固定组**是所有挂目标 role 逐位都有的执行基座（role 层 help + see / ask / fetch / compact + tmp / web / work / chat / agent / delivery；work 层没有 compact），
- *    内容与 role 无关，逐字节一致——放在共同基础前缀之后，跨 role 的缓存前缀能从 P0 一路
- *    命中到固定组末尾；设置页也把它单列为「固定组」。
- * 2. **非固定组**是各 role 按架构分工拿到的域（node / exam / classroom / browser …），
- *    只渲染实际持有的组；没持有的组连索引都不出现（提示词与运行时 apiAllow 同一口径）。
+ * Why split two segments:
+ * 1. **Fixed groups** are the execution base every mounted goal role has bit for bit
+ *    (role-layer help + see / ask / fetch / compact + tmp / web / work / chat / agent /
+ *    delivery; work layer has no compact). The content is role-independent and byte-identical
+ *    — placed after the shared base prefix, the cross-role cache prefix can hit from P0 all
+ *    the way to the end of the fixed group; the settings page also lists it separately as
+ *    "fixed group".
+ * 2. **Non-fixed groups** are domains each role gets by architecture division (node / exam /
+ *    classroom / browser …); only actually held groups are rendered, and an unheld group does
+ *    not even appear in the index (same criterion as the runtime apiAllow in the prompt).
  *
- * 固定组只列「签名 + 一句话作用」，组 usage、trap、索引都交给共同前缀与 __help()，
- * 避免和 ROLE_WORK_GUIDE / ROLE_CHANNEL_GUIDE 重复；非固定组默认也走同一档
- * （调用方传 `variableConcise` 时），需要完整边界就查 `__help()`，不再把组介绍
- * 和组块各渲染一遍。
+ * The fixed group lists only "signature + one-line purpose"; group usage, trap, and index
+ * are left to the shared prefix and __help(), avoiding duplication with ROLE_WORK_GUIDE /
+ * ROLE_CHANNEL_GUIDE. The non-fixed group defaults to the same tier (when the caller passes
+ * `variableConcise`); a full boundary is looked up in `__help()`, rather than rendering the
+ * group intro and group block twice each.
  */
 
 import { exposedGroups, renderCompactApiHeader, type ApiGroupDoc } from './apiRegistry'
 
-/** 固定能力面的切分口径（来自 agent/agentProfile 的 FIXED_API_PLANE） */
+/** Split criterion for the fixed capability plane (from FIXED_API_PLANE in agent/agentProfile) */
 export interface ApiPlaneSplit {
-  /** 全员共同持有的组 key（如 tmp / team） */
+  /** Group keys held by everyone (e.g. tmp / team) */
   groups: readonly string[]
-  /** 全员共同持有的 core 顶层函数名（如 wait；compact 只在 role）；help 恒在场，不需要列 */
+  /** core top-level function names held by everyone (e.g. wait; compact is role-only); help is always present and need not be listed */
   topLevel: readonly string[]
 }
 
 export interface SplitApiDoc {
-  /** 固定组：所有 role 共用，逐字节一致 */
+  /** Fixed group: shared by all roles, byte-identical */
   fixed: string
-  /** 非固定组：本 role 专属；没有专属面时是空串 */
+  /** Non-fixed group: specific to this role; empty string when there is no specific plane */
   variable: string
 }
 
-/** core 组恒在场的顶层函数（查帮助不该被任何裁剪拦掉） */
+/** Top-level functions always present in the core group (a help lookup must not be blocked by any trimming) */
 const ALWAYS_CORE = 'help'
 
 /**
- * 把一位声部的速查切成固定组 / 非固定组两段。
- * allow 是 apiDocKeysFor(voice) 的口径：持有的组 key + core 顶层函数名 + 'core'。
+ * Split one voice's quick reference into fixed / non-fixed two segments.
+ * allow is the criterion from apiDocKeysFor(voice): held group keys + core top-level function
+ * names + 'core'.
  */
 export function renderSplitApiDocumentation(
   allow: ReadonlySet<string>,
@@ -46,8 +53,8 @@ export function renderSplitApiDocumentation(
   const groups = exposedGroups()
   const core = groups.find((g) => g.key === 'core')
 
-  /* ---------- 固定组 ---------- */
-  // 交集成员理论上全员都有；仍按 allow 过一道，避免以后能力面改动时渲染出「没给却被宣传」的组
+  /* ---------- fixed group ---------- */
+  // Intersection members theoretically everyone has; still pass them through allow, to avoid rendering a group "promised but not given" if the capability plane changes later
   const fixedTop = new Set<string>(
     [ALWAYS_CORE, ...split.topLevel].filter((name) => name === ALWAYS_CORE || allow.has(name)),
   )
@@ -60,8 +67,8 @@ export function renderSplitApiDocumentation(
     .filter(Boolean)
     .join('\n\n')
 
-  /* ---------- 非固定组 ---------- */
-  // allow 里混着组名与顶层函数名：只有 core 组成员才算「非固定顶层」，且要排除固定成员与 help
+  /* ---------- non-fixed group ---------- */
+  // allow mixes group names and top-level function names: only core group members count as "non-fixed top-level", and fixed members and help are excluded
   const coreNames = new Set((core?.apis ?? []).map((api) => api.name))
   const variableTop = new Set(
     [...allow].filter((name) => coreNames.has(name) && !fixedTop.has(name)),
@@ -93,7 +100,7 @@ export function renderSplitApiDocumentation(
   return { fixed, variable }
 }
 
-/** 与 apiRegistry.renderCompactApiGroupBlocks 同格式；members 给定时只渲染其中的成员 */
+/** Same format as apiRegistry.renderCompactApiGroupBlocks; when members is given, only those members are rendered */
 function renderGroupBlock(group: ApiGroupDoc, members?: ReadonlySet<string>, concise = false): string {
   const apis = members ? group.apis.filter((api) => members.has(api.name)) : group.apis
   if (!apis.length) return ''
@@ -109,7 +116,7 @@ function renderGroupBlock(group: ApiGroupDoc, members?: ReadonlySet<string>, con
   return lines.join('\n')
 }
 
-/** 固定组只留一句话作用：切到第一个句号/分号，过长再截断 */
+/** The fixed group keeps only a one-line purpose: cut at the first period/semicolon, truncate further if too long */
 function promptSummary(summary: string): string {
   const short = summary.split(/[；。]/)[0]?.trim() || summary.trim()
   return short.length > 120 ? short.slice(0, 120).trimEnd() + '…' : short

@@ -1,7 +1,9 @@
 /**
- * role-work 三组 api 的装配：role 的 work.* / chat.*，work 的 host.*。
- * 具体实现由宿主注入（learn/ops/work、learn/ops/chat、learn/ops/host）；
- * 这一层只做参数清洗与把错误收成普通回执，避免把栈甩给模型。
+ * Assembly of the three role-work api groups: the role's work.* / chat.*, and the work's
+ * host.*.
+ * The concrete implementation is injected by the host (learn/ops/work, learn/ops/chat,
+ * learn/ops/host); this layer only cleans parameters and collects errors into ordinary
+ * receipts, avoiding handing a stack to the model.
  */
 import { asRecord, asText } from '../refs'
 import { wrapApi } from '../wrap'
@@ -26,7 +28,7 @@ function cleanAttachments(raw: unknown): ChatAttachmentInput[] | undefined {
   if (!Array.isArray(raw)) return undefined
   const out: ChatAttachmentInput[] = []
   for (const item of raw.slice(0, 4)) {
-    // 模型经常直接给字符串数组：["https://…/a.jpg"]。旧逻辑只认对象，整条附件被静默丢掉。
+    // The model often passes a plain string array directly: ["https://…/a.jpg"]. The old logic only accepted objects, so the whole attachment was silently dropped.
     if (typeof item === 'string') {
       const value = item.trim()
       if (!value) continue
@@ -103,8 +105,10 @@ export function installRoleWork(api: Record<string, unknown>, opts: SandboxOptio
       const text = asText(a.text).trim()
       const messageId = asText(a.messageId).trim()
       /*
-       * 原话透传的入参：`refMessageIds` 支持数组，也容忍单个字符串（模型常这么写）。
-       * 这里只做形态清洗，不改内容——原文由宿主按 id 现取，role 无法在协议上改写。
+       * Verbatim-passthrough input: `refMessageIds` accepts an array and also tolerates a single
+       * string (the model often writes it that way). Here only the shape is cleaned, not the
+       * content — the original text is fetched by id on demand by the host; the role cannot rewrite
+       * it on the protocol.
        */
       const refMessageIds = Array.isArray(a.refMessageIds)
         ? a.refMessageIds.map((item) => asText(item).trim()).filter(Boolean)
@@ -120,7 +124,7 @@ export function installRoleWork(api: Record<string, unknown>, opts: SandboxOptio
       }
       const workflow = workflowId ? { id: workflowId, ...(Object.keys(workflowParams).length ? { params: workflowParams } : {}) } : undefined
       if (!id) return { ok: false, error: 'work.send 需要 id（用 work.list() 取，不要用显示名）' }
-      // workflow 本身就是任务声明：允许不带 text / refMessageIds，由 work 自动建 task
+      // The workflow itself is the task declaration: text / refMessageIds may be omitted; work creates the task automatically
       if (!text && !refMessageIds.length && !messageId && !workflow) {
         return {
           ok: false,
@@ -151,7 +155,7 @@ export function installRoleWork(api: Record<string, unknown>, opts: SandboxOptio
       const channel = asText(a.channel).trim()
       const rawText = asText(a.text)
       const trimmedText = rawText.trim()
-      // 群聊 @ 的分隔符就是名字后的空格：末尾的这一个空格不能被 trim 掉。
+      // The group-chat @ separator is the space after the name: that trailing space must not be trimmed off.
       const text = trimmedText && /[ \u3000]$/.test(rawText) ? trimmedText + ' ' : trimmedText
       const to = asText(a.to).trim()
       const messageId = asText(a.messageId).trim()
@@ -162,7 +166,7 @@ export function installRoleWork(api: Record<string, unknown>, opts: SandboxOptio
       const mention = asText(a.mention).trim()
       const silent = a.silent === true
       const final = a.final === true
-      // 协作模式：只接受两个字面值，别的写法一律当 user_facing（不因拼错而把消息漏给用户）
+      // Collaboration mode: accepts only these two literals; any other spelling counts as user_facing (do not drop the message on the user over a typo)
       const replyMode = a.replyMode === 'internal_assist' ? ('internal_assist' as const) : undefined
       if (channel !== 'user' && channel !== 'agent' && channel !== 'work' && channel !== 'group') {
         return { ok: false, error: 'chat.send 的 channel 只能是 user / agent / work / group' }
@@ -209,8 +213,10 @@ export function installRoleWork(api: Record<string, unknown>, opts: SandboxOptio
       const messageId = asText(a.messageId).trim()
       const delivery = a.delivery && typeof a.delivery === 'object' ? a.delivery : undefined
       /*
-       * 回包性质与内部笔记：这是 role 后续被追问「为什么这么改」时唯一的依据。
-       * kind 只认三个字面值，别的写法按 delivery（宁可按交付，也不要让答复丢掉）。
+       * Reply nature and internal note: this is the only basis when the role is later asked "why
+       * did you change it this way".
+       * kind accepts only these three literals; any other spelling counts as delivery (prefer to
+       * count as delivery rather than drop the answer).
        */
       const kind =
         a.kind === 'discuss' ? ('discuss' as const) : a.kind === 'handoff' ? ('handoff' as const) : undefined
@@ -227,7 +233,7 @@ export function installRoleWork(api: Record<string, unknown>, opts: SandboxOptio
           }
         : undefined
       if (!text) return { ok: false, code: 'WORK_SEND_EMPTY' as const, error: 'host.send 需要 text（交付全文）' }
-      // handoff 必须有最小事实：缺哪项能力。这是 semantics，不是格式洁癖——role 靠它决定去补什么
+      // handoff must carry the minimal facts: which capability is missing. This is semantics, not format fussiness — the role relies on it to decide what to supplement
       if (kind === 'handoff' && !handoff) {
         return {
           ok: false,

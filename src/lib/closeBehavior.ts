@@ -1,11 +1,14 @@
 /**
- * 关窗行为（全局设置）：渲染层这一侧的入口。
+ * Close behavior (global setting): renderer-side entry.
  *
- * 策略本身由主进程持有（appdata 里的 global.yaml，见 electron/storage.ts）——
- * 真正拦下关窗的是主进程，渲染层再存一份迟早会不一致。这里做三件事：
- * 1. 缓存一份，界面要显示当前策略时同步读得到（不必每次 await）；
- * 2. 改动与「弹窗里记住的选择」都回写主进程，并通知订阅者；
- * 3. 把关窗询问、托盘操作包成几个函数，供 App 与设置面板调用。
+ * The policy itself lives in the main process (global.yaml in appdata, see
+ * electron/storage.ts) — the main process is what actually blocks closing, and a second copy
+ * on the renderer side would drift sooner or later. This layer does three things:
+ * 1. Caches one copy so the current policy reads synchronously when the UI shows it (no await
+ *    each time);
+ * 2. Writes changes and 'remembered choices from the dialog' back to the main process and
+ *    notifies subscribers;
+ * 3. Wraps close prompt and tray operations into functions for App and the settings panel.
  */
 
 import { isElectron, native } from './native'
@@ -25,10 +28,10 @@ export const CLOSE_BEHAVIOR_HINT: Record<CloseBehavior, string> = {
   tray: '点关闭不退出：窗口收进托盘，程序留在后台继续跑，点托盘图标就能重新打开。',
 }
 
-/** 顺序即界面上的排列顺序 */
+/** The order here is the order shown in the UI */
 export const CLOSE_BEHAVIORS: readonly CloseBehavior[] = ['ask', 'close', 'tray']
 
-/** 默认「询问」：与主进程的默认值一致，不替用户预设 */
+/** Default 'ask': matches the main process default; do not preset for the user */
 let cached: CloseBehavior = 'ask'
 const listeners = new Set<(value: CloseBehavior) => void>()
 
@@ -39,7 +42,7 @@ function publish(value: CloseBehavior): void {
   for (const cb of listeners) cb(value)
 }
 
-/** 订阅策略变化（比如刚在关窗弹窗里勾了「不再询问」）；返回取消订阅函数 */
+/** Subscribe to policy changes (e.g. after checking 'do not ask again' in the close dialog); returns the unsubscribe function */
 export function onCloseBehaviorChange(cb: (value: CloseBehavior) => void): () => void {
   listeners.add(cb)
   return () => {
@@ -47,45 +50,45 @@ export function onCloseBehaviorChange(cb: (value: CloseBehavior) => void): () =>
   }
 }
 
-/** 从主进程读一次当前策略（打开设置面板时用） */
+/** Read the current policy once from the main process (used when opening the settings panel) */
 export async function loadCloseBehavior(): Promise<CloseBehavior> {
   if (!isElectron()) return cached
   try {
     publish(await native().shell.getCloseBehavior())
   } catch {
-    // 读不到就沿用缓存里的值：这不是值得打断界面的错误
+    // If it cannot be read, keep the cached value: this is not an error worth interrupting the UI for
   }
   return cached
 }
 
-/** 改策略：以主进程存盘后返回的值为准 */
+/** Change the policy: the value returned after the main process persists it wins */
 export async function setCloseBehavior(value: CloseBehavior): Promise<CloseBehavior> {
   if (!isElectron()) return cached
   try {
     publish(await native().shell.setCloseBehavior(value))
   } catch {
-    // 存不下来就保持原值，界面不会显示一个其实没生效的选项
+    // If it cannot be persisted, keep the old value; the UI must not show an option that did not actually take effect
   }
   return cached
 }
 
-/** 回答关窗询问；remember 为真时把这次的选择存成策略，下次不再问 */
+/** Answer the close prompt; when remember is true, save this choice as the policy so it is not asked again */
 export async function decideClose(action: CloseAction, remember: boolean): Promise<void> {
   if (!isElectron()) return
   try {
     publish((await native().shell.decideClose(action, remember)).behavior)
   } catch {
-    // 主进程已经在退出：没什么可做的
+    // The main process is already exiting: nothing to do
   }
 }
 
-/** 立刻收进托盘（设置面板里的按钮） */
+/** Dock to tray immediately (the button in the settings panel) */
 export function hideToTray(): void {
   if (!isElectron()) return
   native().shell.hideToTray()
 }
 
-/** 订阅主进程的关窗询问（策略为「询问」时才会来）；返回取消订阅函数 */
+/** Subscribe to the main process's close prompt (only arrives when the policy is 'ask'); returns the unsubscribe function */
 export function onCloseRequested(cb: () => void): () => void {
   if (!isElectron()) return () => {}
   return native().shell.onCloseRequested(cb)

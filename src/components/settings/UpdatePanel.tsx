@@ -1,5 +1,5 @@
 /**
- * 设置 → 更新：开关、手动检查、安装包与下载进度。
+ * Settings → Update: toggle, manual check, installer and download progress.
  */
 
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
@@ -64,9 +64,10 @@ export function UpdatePanel() {
   }
 
   /**
-   * 切策略：先改本地的选中态（点下去立刻有反馈），再以主进程存盘后的值为准。
-   * 主进程那边还会顺手清掉旧策略查到的新版本、按新策略重新认定一次（见 electron/update.ts），
-   * 所以这里不必也不能自己动更新状态。
+   * Switch policy: change the local selected state first (immediate feedback on click), then the
+   * main process's persisted value wins. The main process also clears the newer version found
+   * under the old policy and re-evaluates once under the new policy (see electron/update.ts), so
+   * this page must not — and cannot — touch update state itself.
    */
   const pickChannel = (next: UpdateChannel) => {
     if (next === channel) return
@@ -133,7 +134,7 @@ export function UpdatePanel() {
 
   return (
     <div className={pane(5, true)}>
-      {/* 头部简介与当前版本徽标 */}
+      {/* Header intro and current-version badge */}
       <div className="flex flex-col gap-2 border-b border-line pb-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <div className="flex items-center gap-2">
@@ -158,7 +159,7 @@ export function UpdatePanel() {
         </div>
       </div>
 
-      {/* 主状态卡片 */}
+      {/* Main status card */}
       <section className="rounded-xl border border-line bg-card/60 p-4">
         <div className="flex items-start gap-3">
           <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-line bg-card shadow-2xs">
@@ -167,7 +168,7 @@ export function UpdatePanel() {
           <div className="min-w-0 flex-1">
             <div className="text-[13px] leading-snug">{statusText}</div>
 
-            {/* 下载进度条与指标 */}
+            {/* Download progress bar and metrics */}
             {phase === 'downloading' && (
               <div className="mt-3">
                 <div className="h-1.5 w-full overflow-hidden rounded-full bg-line">
@@ -189,7 +190,7 @@ export function UpdatePanel() {
               </div>
             )}
 
-            {/* 准备就绪提示 */}
+            {/* Ready notice */}
             {phase === 'ready' && (
               <p className="mt-1 text-[11px] leading-relaxed text-ink-faint">
                 {t('安装包校验通过。点击下方按钮后，应用将关闭并静默安装，升级完毕自动唤醒。')}
@@ -198,7 +199,7 @@ export function UpdatePanel() {
           </div>
         </div>
 
-        {/* 主操作按钮组 */}
+        {/* Main action button group */}
         <div className="mt-3.5 flex flex-wrap items-center gap-2 border-t border-line/70 pt-3">
           {phase === 'ready' ? (
             <button
@@ -261,7 +262,7 @@ export function UpdatePanel() {
         </div>
       </section>
 
-      {/* 更新策略选择卡片：正式版 / 尝鲜版 */}
+      {/* Update channel choice card: stable / preview */}
       <section className="rounded-xl border border-line bg-card/60 p-3.5">
         <div className="text-[13px] font-medium text-ink-strong">{t('更新策略')}</div>
         <p className="mt-1 text-[11px] leading-relaxed text-ink-soft">
@@ -309,7 +310,7 @@ export function UpdatePanel() {
         </div>
       </section>
 
-      {/* 自动下载开关卡片 */}
+      {/* Auto-download toggle card */}
       <section className="rounded-xl border border-line bg-card/60 p-3.5">
         <div className="flex items-start justify-between gap-4">
           <div>
@@ -337,7 +338,7 @@ export function UpdatePanel() {
         </div>
       </section>
 
-      {/* 更新说明展开区 */}
+      {/* Release notes expandable area */}
       {showPackage && html && (
         <section className="rounded-xl border border-line bg-card/60 p-3.5">
           <div className="mb-2 text-[12.5px] font-medium text-ink-strong">
@@ -349,7 +350,7 @@ export function UpdatePanel() {
         </section>
       )}
 
-      {/* 数据安全保护声明 */}
+      {/* Data safety notice */}
       <div className="rounded-xl border border-line bg-card/60 p-3.5 text-[11px] leading-relaxed text-ink-soft">
         <div className="flex items-center gap-1.5 font-medium text-ink-strong">
           <ShieldCheck size={14} className="text-seal" />

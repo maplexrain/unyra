@@ -1,15 +1,18 @@
 /**
- * 智能体浏览器页签：作用域、活动页签与 guest → 页签的对应。
+ * Agent browser tabs: scope, active tab, and guest → tab mapping.
  *
- * 这批页签就是普通 web 页签（同一个 TabRef、同一个 WebTabLayer），只在 ref 上多两条：
- * `owner: 'agent'` 与 `agentId`。**作用域只认 agentId**：同一只 agent 无论在哪段对话、
- * 哪个目标里开出来，都共用一份浏览器作用域（webview 分区见 shared/agentWebScope）；
- * 换一只 agent 就是另一批页签、另一个持久化分区。browser.* 的所有解析都从这里过滤，
- * 绝不回落到用户的普通网页页签。
+ * These tabs are ordinary web tabs (same TabRef, same WebTabLayer), with two extra ref
+ * fields: `owner: 'agent'` and `agentId`. **Scope is recognized by agentId only**: the
+ * same agent shares one browser scope no matter which conversation or goal it opened
+ * from (webview partition see shared/agentWebScope); switching to another agent means
+ * another batch of tabs and another persistence partition. Every browser.* resolution
+ * filters from here and never falls back to the user's plain web tabs.
  *
- * 活动页签：副栏里点亮哪一枚由 agentPane 管，而 browser.* 的“缺省目标”需要一条
- * 不依赖 React 的线索。这里记一份 agentId → tabId 的会话内索引：agent 每次 open /
- * activate 都写它，解析时先验证页签还活着，失效就退回该作用域里最新的一枚。
+ * Active tab: which one lights up in the side panel is managed by agentPane, but
+ * browser.*'s "default target" needs a React-independent lead. Here a session-local
+ * agentId → tabId index is recorded: agent writes it on every open / activate; on
+ * resolution the tab is first verified alive, and on failure falls back to the newest
+ * tab in that scope.
  */
 import type { LearnStore, LearnTab, TabRef } from '../types'
 import { webviewOf } from './webviewRegistry'
@@ -18,10 +21,11 @@ import { isSafeAgentBrowserScope } from '../../../shared/agentWebScope'
 export type AgentWebTabRef = Extract<TabRef, { kind: 'web' }>
 
 /**
- * 一次 role / work 轮次里的智能体浏览器身份。
+ * Agent browser identity for one role / work turn.
  *
- * `agentId` 是作用域的唯一判据（也是 webview 分区名）；goal / roleName / conversation
- * 只用于日志与 tabs() 的展示，不参与隔离——同一只 agent 在两段对话里仍是同一份浏览器。
+ * `agentId` is the sole scope criterion (also the webview partition name); goal /
+ * roleName / conversation are for logs and tabs() display only, not isolation — the
+ * same agent in two conversations is still the same browser.
  */
 export interface AgentBrowserOwner {
   agentId: string
@@ -40,12 +44,12 @@ export interface AgentWebTabLocated {
 
 const activeByAgent = new Map<string, string>()
 
-/** 这枚 web 页签是不是指定 agent 作用域里的 */
+/** Is this web tab within the given agent's scope */
 export function isAgentWebTabOf(ref: TabRef, agentId: string): ref is AgentWebTabRef {
   return ref.kind === 'web' && ref.owner === 'agent' && ref.agentId === agentId
 }
 
-/** 全 store 里属于这个 agent 的浏览器页签（跨组，保持组的原始顺序） */
+/** All browser tabs in the whole store belonging to this agent (cross-group, keeping the groups' original order) */
 export function listAgentWebTabs(store: LearnStore, agentId: string): AgentWebTabLocated[] {
   const out: AgentWebTabLocated[] = []
   for (const group of store.docArea.groups) {
@@ -56,7 +60,7 @@ export function listAgentWebTabs(store: LearnStore, agentId: string): AgentWebTa
   return out
 }
 
-/** 记下 agent 当前在用的页签（open / activate 时写） */
+/** Record the tab the agent is currently using (written on open / activate) */
 export function noteAgentWebTab(agentId: string, tabId: string): void {
   activeByAgent.set(agentId, tabId)
 }
@@ -70,12 +74,14 @@ export function activeAgentWebTabId(agentId: string): string | null {
 }
 
 /**
- * 等一枚 agent 浏览器页签真正挂上 guest 并结束首轮加载。
+ * Wait until an agent browser tab actually attaches its guest and finishes its first
+ * load.
  *
- * open 之后 React 还要渲染一拍、webview 才登记进 registry；browser.* 紧接着的
- * index / text 如果立刻 executeJavaScript，会撞上「网页页签尚未挂载」。这里按 50ms
- * 轮询到 registry 里有元素且 isLoading() 为 false；超时不报错（后台慢站仍然可继续
- * 用 waitFor 等元素），由调用方决定下一步。
+ * After open, React renders one beat more before the webview registers into the registry;
+ * if the immediately following browser.* index / text calls executeJavaScript, it hits
+ * "web tab not mounted yet". Here we poll every 50ms until the registry has an element
+ * and isLoading() is false; timeout does not error (slow background sites can still
+ * waitFor elements), the caller decides the next step.
  */
 export async function waitForAgentWebTabReady(tabId: string, timeoutMs = 12000): Promise<boolean> {
   const deadline = Date.now() + timeoutMs
@@ -85,7 +91,7 @@ export async function waitForAgentWebTabReady(tabId: string, timeoutMs = 12000):
       try {
         if (typeof wv.isLoading !== 'function' || !wv.isLoading()) return true
       } catch {
-        // 还没 attach 完：再等一拍
+        // Not attached yet: wait one more beat
       }
     }
     await new Promise<void>((resolve) => setTimeout(resolve, 50))
@@ -94,10 +100,11 @@ export async function waitForAgentWebTabReady(tabId: string, timeoutMs = 12000):
 }
 
 /**
- * browser.* 省略 tabId 时的缺省目标。
+ * Default target when browser.* omits tabId.
  *
- * 顺序：会话内记下的活动页签（还活着才算）→ 焦点格里正在看的那枚（若属于本作用域）
- * → 本作用域最新开的一枚。一枚都没有返回 null。
+ * Order: the active tab recorded in session (counts only if alive) → the one currently
+ * viewed in the focus slot (if it belongs to this scope) → the newest opened in this
+ * scope. null if none.
  */
 export function preferredAgentWebTab(store: LearnStore, agentId: string): AgentWebTabLocated | null {
   const all = listAgentWebTabs(store, agentId)
@@ -114,7 +121,7 @@ export function preferredAgentWebTab(store: LearnStore, agentId: string): AgentW
   return all.reduce((latest, item) => (item.tab.createdAt > latest.tab.createdAt ? item : latest), all[0])
 }
 
-/* ---------- guest WebContents → 页签（主进程推 target=_blank 时用） ---------- */
+/* ---------- guest WebContents → tab (used when the main process pushes target=_blank) ---------- */
 
 export interface AgentWebGuest {
   agentId: string
@@ -139,10 +146,12 @@ export function agentWebGuestOf(wcId: number | undefined): AgentWebGuest | null 
 }
 
 /**
- * 兜底反查：did-attach 万一晚于 target=_blank 到达，注册表里还没有这条 wcId，
- * 就按已挂载的 agent 页签逐个比对 webContents id。命中后补登记，后续照走注册表。
- * 这一步只在这只 guest 确实挂在某枚 agent 页签上时才成立——比对不到就返回 null，
- * 由调用方走用户页签，绝不把 agent 的请求猜成用户的。
+ * Reverse lookup fallback: if did-attach arrives after target=_blank, the registry has
+ * no this wcId yet, so compare webContents id against mounted agent tabs one by one. On
+ * hit, register it afterward; the registry takes over from then on. This step only
+ * holds when this guest is indeed attached to some agent tab — no match returns null,
+ * and the caller goes through user tabs; an agent request must never be guessed as the
+ * user's.
  */
 export function locateAgentWebGuest(store: LearnStore, wcId: number | undefined): AgentWebGuest | null {
   const known = agentWebGuestOf(wcId)
@@ -159,7 +168,7 @@ export function locateAgentWebGuest(store: LearnStore, wcId: number | undefined)
         registerAgentWebGuest(wcId, guest)
         return guest
       } catch {
-        // 还没附着：下一枚
+        // Not attached yet: next one
       }
     }
   }

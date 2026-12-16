@@ -1,7 +1,8 @@
 /**
- * Typst 语法渲染器：
- * 将 Typst 标记语言（函数块、布局命令、标题、行内格式、列表、数学公式等）编译渲染为结构化 HTML，
- * 并结合 KaTeX 输出高质量出版级学术公式与讲义排版。
+ * Typst syntax renderer:
+ * compile Typst markup (function blocks, layout commands, headings, inline formatting,
+ * lists, math formulas, etc.) into structured HTML, and combine with KaTeX to output
+ * high-quality publication-grade academic formulas and handout layout.
  */
 
 import { sanitizeHtml } from '../sanitize'
@@ -15,11 +16,11 @@ interface HeadingConfig {
   numbering: boolean
 }
 
-/** 渲染 Typst 行内样式 */
+/** Render Typst inline styles */
 export function renderInlineTypst(text: string): string {
   let s = text
 
-  // #raw("...") or #raw[...] (兼容原始引号与转义后的 &quot; / &#39;)
+  // #raw("...") or #raw[...] (compatible with raw quotes and escaped &quot; / &#39;)
   s = s.replace(
     /#raw\(\s*(?:"|'|&quot;|&#39;)(.*?)(?:"|'|&quot;|&#39;)\s*\)/g,
     '<code class="typst-code font-mono text-[0.88em] px-1.5 py-0.5 rounded bg-line/50 text-seal font-semibold">$1</code>',
@@ -29,19 +30,19 @@ export function renderInlineTypst(text: string): string {
     '<code class="typst-code font-mono text-[0.88em] px-1.5 py-0.5 rounded bg-line/50 text-seal font-semibold">$1</code>',
   )
 
-  // 行内代码 `code`
+  // Inline code `code`
   s = s.replace(
     /`([^`\n]+)`/g,
     '<code class="typst-code font-mono text-[0.88em] px-1.5 py-0.5 rounded bg-line/50 text-seal font-semibold">$1</code>',
   )
 
-  // 粗体 *bold*
+  // Bold *bold*
   s = s.replace(/\*([^*\n]+?)\*/g, '<strong class="typst-bold font-bold text-ink-strong">$1</strong>')
 
-  // 斜体 _italic_
+  // Italic _italic_
   s = s.replace(/(^|[^a-zA-Z0-9_])_([^_]+?)_(?=$|[^a-zA-Z0-9_])/g, '$1<em class="typst-italic italic">$2</em>')
 
-  // 删除线 ~strike~
+  // Strikethrough ~strike~
   s = s.replace(
     /(^|[^a-zA-Z0-9_])~([^~\n]+?)~(?=$|[^a-zA-Z0-9_])/g,
     '$1<del class="line-through text-ink-faint">$2</del>',
@@ -50,10 +51,10 @@ export function renderInlineTypst(text: string): string {
   // #underline[...]
   s = s.replace(/#underline\[(.*?)\]/g, '<span class="underline underline-offset-4 decoration-line-strong">$1</span>')
 
-  // 双破折号转 em-dash
+  // Double dash → em-dash
   s = s.replace(/--/g, '—')
 
-  // 超链接
+  // Hyperlink
   s = s.replace(
     /\bhttps?:\/\/[^\s<>()]+/g,
     (url) =>
@@ -63,7 +64,7 @@ export function renderInlineTypst(text: string): string {
   return s
 }
 
-/** 主渲染入口：将 Typst 源文本转化为出版级排版 HTML */
+/** Main render entry: convert Typst source text to publication-grade layout HTML */
 export function renderTypst(source: string): string {
   if (!source || !source.trim()) {
     return '<div class="typst-empty text-ink-faint text-[12px] italic p-4 text-center">空文档</div>'
@@ -76,7 +77,7 @@ export function renderTypst(source: string): string {
 
   let text = source
 
-  // 1. 占位保护多行代码块 ```lang ... ```
+  // 1. Placeholder-protect multi-line code blocks ```lang ... ```
   text = text.replace(/```([a-zA-Z0-9_-]*)\n([\s\S]*?)```/g, (_, lang, code) => {
     const slotIdx = codeSlots.length
     const slotKey = `@@@TYPST_CODE_SLOT_${slotIdx}@@@`
@@ -92,8 +93,8 @@ export function renderTypst(source: string): string {
     return slotKey
   })
 
-  // 2. 占位保护数学公式
-  // 独立多行块级数学公式 $ \n math \n $
+  // 2. Placeholder-protect math formulas
+  // Standalone multi-line block math $ \n math \n $
   text = text.replace(/(^|\n)\$\s*\n([\s\S]*?)\n\s*\$(?=\n|$)/g, (_, prefix, math) => {
     const slotIdx = mathSlots.length
     const slotKey = `@@@TYPST_MATH_SLOT_${slotIdx}@@@`
@@ -106,7 +107,7 @@ export function renderTypst(source: string): string {
     return prefix + slotKey
   })
 
-  // 独立单行块级数学公式 $ math $（两端留有空格）
+  // Standalone single-line block math $ math $ (with spaces on both sides)
   text = text.replace(/(^|\n)\s*\$\s+([^\n$]+?)\s+\$(?=\n|$)/g, (_, prefix, math) => {
     const slotIdx = mathSlots.length
     const slotKey = `@@@TYPST_MATH_SLOT_${slotIdx}@@@`
@@ -116,7 +117,7 @@ export function renderTypst(source: string): string {
     return prefix + slotKey
   })
 
-  // 行内数学公式 $math$ 或 $ math $
+  // Inline math $math$ or $ math $
   text = text.replace(/(?<!\\)\$([^\n$]+?)(?<!\\)\$/g, (_, math) => {
     const slotIdx = mathSlots.length
     const slotKey = `@@@TYPST_MATH_SLOT_${slotIdx}@@@`
@@ -124,7 +125,7 @@ export function renderTypst(source: string): string {
     return slotKey
   })
 
-  // 3. 扫描处理 Typst 函数调用（#align, #block, #table, #text 等）与 #set 指令
+  // 3. Scan and process Typst function calls (#align, #block, #table, #text, etc.) and #set directives
   const headingConfig: HeadingConfig = { numbering: false }
   let i = 0
   let processed = ''
@@ -142,7 +143,7 @@ export function renderTypst(source: string): string {
         const fnName = idMatch[0]
         let cursor = i + 1 + fnName.length
 
-        // #set / #show 指令解析（如 #set heading(numbering: "1.")）
+        // #set / #show directive parsing (e.g. #set heading(numbering: "1."))
         if (fnName === 'set' || fnName === 'show') {
           const subRest = text.slice(cursor).trimStart()
           const subMatch = subRest.match(/^[a-zA-Z0-9_.-]+/)
@@ -163,7 +164,7 @@ export function renderTypst(source: string): string {
           }
         }
 
-        // 参数匹配
+        // Parameter matching
         let args: string | null = null
         if (text[cursor] === '(') {
           const matchP = findMatchingBracket(text, cursor, '(', ')')
@@ -178,7 +179,7 @@ export function renderTypst(source: string): string {
           spaceCursor++
         }
 
-        // 内容块匹配
+        // Content block matching
         let body: string | null = null
         if (text[spaceCursor] === '[') {
           const matchB = findMatchingBracket(text, spaceCursor, '[', ']')
@@ -214,7 +215,7 @@ export function renderTypst(source: string): string {
     i++
   }
 
-  // 4. 逐行解析块级元素（标题、列表、引用、段落）
+  // 4. Parse block elements line by line (headings, lists, quotes, paragraphs)
   const lines = processed.split(/\r?\n/)
   const out: string[] = []
   let inUl = false
@@ -246,7 +247,7 @@ export function renderTypst(source: string): string {
       continue
     }
 
-    // 标题：= / == / === / ====
+    // Heading: = / == / === / ====
     const hMatch = line.match(/^(=+)\s+(.+)$/)
     if (hMatch) {
       closeLists()
@@ -270,7 +271,7 @@ export function renderTypst(source: string): string {
       continue
     }
 
-    // 有序列表：+ item
+    // Ordered list: + item
     const olMatch = line.match(/^\s*\+\s+(.+)$/)
     if (olMatch) {
       if (!inOl) {
@@ -282,7 +283,7 @@ export function renderTypst(source: string): string {
       continue
     }
 
-    // 无序列表：- item
+    // Unordered list: - item
     const ulMatch = line.match(/^\s*-\s+(.+)$/)
     if (ulMatch) {
       if (!inUl) {
@@ -294,7 +295,7 @@ export function renderTypst(source: string): string {
       continue
     }
 
-    // 术语定义列表：/ Term: Description
+    // Term definition list: / Term: Description
     const defMatch = line.match(/^\s*\/\s*([^:]+):\s*(.+)$/)
     if (defMatch) {
       closeLists()
@@ -306,7 +307,7 @@ export function renderTypst(source: string): string {
       continue
     }
 
-    // 引用块：> quote
+    // Quote block: > quote
     const quoteMatch = line.match(/^\s*>\s*(.+)$/)
     if (quoteMatch) {
       closeLists()
@@ -318,7 +319,7 @@ export function renderTypst(source: string): string {
       continue
     }
 
-    // 普通段落
+    // Ordinary paragraph
     closeLists()
     out.push(
       `<p class="typst-p my-2 text-[13px] leading-[1.8] text-ink">${renderInlineTypst(escapeHtml(trimmed))}</p>`,
@@ -326,19 +327,19 @@ export function renderTypst(source: string): string {
   }
   closeLists()
 
-  // 5. 还原全部插槽
+  // 5. Restore all slots
   let finalHtml = out.join('\n')
   finalHtml = finalHtml.replace(/@@@TYPST_BLOCK_SLOT_(\d+)@@@/g, (_, id) => blockSlots[Number(id)] || '')
   finalHtml = finalHtml.replace(/@@@TYPST_INLINE_SLOT_(\d+)@@@/g, (_, id) => inlineSlots[Number(id)] || '')
   finalHtml = finalHtml.replace(/@@@TYPST_CODE_SLOT_(\d+)@@@/g, (_, id) => codeSlots[Number(id)] || '')
   finalHtml = finalHtml.replace(/@@@TYPST_MATH_SLOT_(\d+)@@@/g, (_, id) => mathSlots[Number(id)] || '')
 
-  // 6. 安全过滤并包装 Typst 学术排版容器
+  // 6. Safely filter and wrap the Typst academic layout container
   const fullHtml = `<div class="typst-document moji-typst-paper font-sans text-ink selection:bg-seal/20">${finalHtml}</div>`
   return sanitizeHtml(fullHtml)
 }
 
-/** 渲染嵌套在函数内容块内的局部片段 */
+/** Render a local fragment nested inside a function content block */
 function renderTypstFragment(fragment: string, headingConfig: HeadingConfig): string {
   let text = fragment
   const renderContext = {

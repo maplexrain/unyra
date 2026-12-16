@@ -1,6 +1,7 @@
 /**
- * preload 里「插件网页能力」的三条桥：选区变化、标注卡片按钮、划词菜单项。
- * 单独一个文件是为了让 electron/preload.ts 不继续长（体积门禁 1000 行）。
+ * Three bridges for plugin web capabilities in preload: selection change, annotation card buttons,
+ * and text-selection menu items. Kept in its own file so electron/preload.ts does not keep growing
+ * (size limit: 1000 lines).
  */
 import type { IpcRenderer } from 'electron'
 import type {
@@ -11,7 +12,7 @@ import type {
 } from '../shared/webMarks'
 
 export interface WebExtraBridge {
-  /** 四条都是 `browser` 上的订阅/发送：内置划词动作 + 插件三件 */
+  /** All four are subscribe/send calls on `browser`: built-in selection actions plus the three plugin bridges */
   readonly browserHooks: {
     onWebSelection(cb: (p: WebSelectionPayload) => void): () => void
     onSelectionChange(cb: (p: PageSelectionPayload) => void): () => void

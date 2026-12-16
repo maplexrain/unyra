@@ -1,24 +1,29 @@
 // @ts-nocheck
 /**
- * 本文件负责什么：**一个节点的落盘形状**——把原来散在七处的文件（正文 .md、大纲 .outline.json、
- * meta.json、notes/*.md、superdocs/*.html、exams/*.json）合并成**一个** `{节点}.node.json`。
+ * What this file owns: **the on-disk shape of one node** — merging the seven previously scattered
+ * files (body .md, outline .outline.json, meta.json, notes/*.md, superdocs/*.html, exams/*.json)
+ * into **one** `{node}.node.json`.
  *
- * ## 为什么合并
+ * ## Why merge
  *
- * 旧布局里「一种内容一个落点」，每加一种挂件就要多设计一套目录/命名/撞名/搬迁规则，
- * 而且试卷与超级文档是**双写**的（独立文件 + meta.json 里一整份），读回还要按 id 去重。
- * 合并之后：一个节点一个文件，文件数不再随挂件类型增长，加一种挂件只是 `parts` 里多一条。
+ * In the old layout 'one content type per landing spot'; each new widget type meant another set of
+ * directory/naming/name-collision/migration rules, and exams plus superdocs were **dual-written**
+ * (separate file + a full copy in meta.json), with read-back dedup by id. After the merge: one node,
+ * one file; file count no longer grows with widget types, and adding a widget is just one more entry
+ * in `parts`.
  *
- * ## 文件名的取舍
+ * ## Why the file name choice
  *
- * 用 `{目录名}.node.json` 而不是 `{目录名}.json`：目标目录里已经有 `chat.json` /
- * `reading.json` / `structure.json` 这些账本文件，一个叫「chat」的目标会与 `chat.json` 撞车。
- * `.node.json` 后缀把节点文件与目标级账本彻底分开，同时也让"这是节点"一眼可辨。
+ * `{dir}.node.json` rather than `{dir}.json`: the target directory already holds ledger files such
+ * as `chat.json` / `reading.json` / `structure.json`, and a target named 'chat' would collide with
+ * `chat.json`. The `.node.json` suffix separates node files from target-level ledgers outright, and
+ * makes 'this is a node' obvious at a glance.
  *
- * ## parts 为什么是数组
+ * ## Why parts is an array
  *
- * 名字里可能有 `:`、`/`、空格，做成对象的 key 要转义；数组无冲突、**顺序即列表顺序**
- * （笔记的排列顺序因此不用再单独记一份名字清单），条数是个位数，线性查找无所谓。
+ * Names may contain `:`, `/`, spaces; object keys would need escaping. An array has no collision,
+ * and **order is list order** (note ordering no longer needs a separate name list); count is single
+ * digits, so linear search does not matter.
  */
 
 import type { Exam } from '../exam'
@@ -29,34 +34,35 @@ import { at, jsonText } from './meta'
 
 export const NODE_FILE_VERSION = 3
 
-/** 节点文件的扩展名（含前导点） */
+/** Node file extension (with leading dot) */
 export const NODE_FILE_SUFFIX = '.node.json'
 
 export type PartKind = 'teaching' | 'outline' | 'note' | 'exam' | 'superdoc'
 
-/** 节点里的一段内容 */
+/** One content segment in a node */
 export interface NodePart {
   kind: PartKind
-  /** 笔记名 / 超级文档名 / 试卷 id；teaching 与 outline 没有名字（每节点一份） */
+  /** Note name / superdoc name / exam id; teaching and outline have no name (one per node) */
   name?: string
   /**
-   * 笔记 / 超级文档的持久 uuid（= 节点宇宙里它们的节点身份）。读回时缺了就现场补一个——
-   * 补上的 id 随下一次落盘持久，之后一直稳定。
+   * Persistent uuid of the note / superdoc (= their node identity in the node universe). Filled in on
+   * the spot when missing at read-back; the supplied id persists on the next write and stays stable
+   * afterward.
    */
   id?: string
   format: 'markdown' | 'json' | 'html' | 'text' | 'typst'
   body: unknown
-  /** 笔记总结（≤200 字，节点宇宙的笔记卡展示用）；没生成过就没有 */
+  /** Note summary (≤200 chars, shown on the note card in the node universe); absent if never generated */
   summary?: string
   createdAt?: number
   updatedAt?: number
 }
 
-/** 一个节点在磁盘上的全部内容 */
+/** Everything one node holds on disk */
 export interface NodeFile {
   version: number
   id: string
-  /** 数据节点的类型；目前只有 doc（知识节点），登记表见 learn/nodeKinds */
+  /** Data node kind; currently only doc (knowledge node), registry in learn/nodeKinds */
   type: 'doc'
   title: string
   key: string
@@ -66,26 +72,27 @@ export interface NodeFile {
   createdAt: number
   updatedAt: number
   annotations: unknown
-  /** 随文便签（Notepad）集合；每个元素插在正文指定 blockIndex 处，数据完全独立于正文原文 */
+  /** Inline note (Notepad) collection; each item is inserted at the body's blockIndex, data fully independent of the body source */
   notepads?: DocNotepadItem[]
-  /** AIQA 问答考察块会话（按块 id 索引），不存正文，独立持久化在节点上 */
+  /** AIQA assessment block sessions (indexed by block id); stores no body, persisted independently on the node */
   aiqaChats?: Record<string, AiqaChatSession>
-  /** 依赖边（我是 from，这些是 to）——与旧 meta.json 的口径一致，边仍写在节点自己文件里 */
+  /** Dependency edges (I am from, these are to) — same convention as the old meta.json; edges still live in the node's own file */
   dependencies: Array<{ to: string; createdAt: number; portKey?: string; toOutline?: true }>
   parts: NodePart[]
-  /** 学习状态：没评估过就不写这一项（理由同旧 meta.json） */
+  /** Study state: not written when never assessed (same reason as the old meta.json) */
   learning?: unknown
-  /** 思维导图底色（见 types 的 tint） */
+  /** Mind-map background tint (see types' tint) */
   tint?: unknown
-  /** 目标信息只写在根节点文件里：一个目标一份文档，根节点就是那份文档 */
+  /** Goal info lives only in the root node file: one goal per document, the root node is that document */
   goal?: { id: string; question: string; createdAt: number; updatedAt: number }
 }
 
 /**
- * 节点 → parts。
+ * Node → parts.
  *
- * 教学文档**永远写一条**（哪怕是空串）：它是节点的主体，别的工具与"生成文档"按钮都按它认路。
- * 大纲只在真有的时候写。笔记/超级文档/试卷按原顺序一条一个。
+ * The teaching document is **always written once** (even an empty string): it is the node's body,
+ * and other tools and the 'generate document' button navigate by it. Outline is written only when it
+ * really exists. Notes / superdocs / exams go one entry each in original order.
  */
 export function partsOfNode(node: KnowledgeNode, exams: readonly Exam[]): NodePart[] {
   const parts: NodePart[] = [
@@ -121,7 +128,7 @@ export function partsOfNode(node: KnowledgeNode, exams: readonly Exam[]): NodePa
   return parts
 }
 
-/** 从一个节点文件里拆出来的内容（parse 侧用） */
+/** Content split out of one node file (parse side) */
 export interface NodeContent {
   teaching: string
   outline?: OutlineDoc
@@ -131,10 +138,11 @@ export interface NodeContent {
 }
 
 /**
- * parts → 内容。
+ * parts → content.
  *
- * 容错口径与旧读盘一致：认不出来的 kind 丢掉、缺名字的笔记/超管丢掉、重复名字只留第一份。
- * 时间戳缺失时退回节点自己的 createdAt/updatedAt（手改过的文件不该让排序变成 NaN）。
+ * Fault tolerance matches the old read-back: unrecognized kinds are dropped, notes/superdocs
+ * missing names are dropped, duplicate names keep only the first. On missing timestamps fall back to
+ * the node's own createdAt/updatedAt (a hand-edited file must not turn sorting into NaN).
  */
 export function contentOfParts(parts: readonly NodePart[], base: { createdAt: number; updatedAt: number }): NodeContent {
   let teaching = ''
@@ -209,7 +217,7 @@ export function contentOfParts(parts: readonly NodePart[], base: { createdAt: nu
   }
 }
 
-/** 节点文件的文本（与 jsonText 同一套缩进，方便人排查） */
+/** Node file text (same indentation as jsonText, for human inspection) */
 export function nodeFileText(file: NodeFile): string {
   return jsonText(file)
 }

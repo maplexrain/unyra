@@ -1,10 +1,14 @@
 /**
- * 大文件流式下载的公共底座：模型权重和 llama.cpp 运行时共用。
+ * Shared base for streaming large-file downloads: used by both model weights and the llama.cpp
+ * runtime.
  *
- * 关键约束只有三条：
- * 1. 先写 `.part`，收到完整字节数后再原子改名；半截文件不会被下一层当成成品。
- * 2. 服务端支持 Range 时从 `.part` 当前长度续传；不支持时回 200，自动从头写。
- * 3. 进度只按块回调，调用方决定怎么发 IPC；这里不碰 BrowserWindow。
+ * Only three key constraints:
+ * 1. Write to `.part` first; rename atomically only after the full byte count arrives. A partial
+ *    file is never treated as a finished artifact by the layer above.
+ * 2. Resume from the current `.part` length with Range when the server supports it; if it returns
+ *    200, restart writing from the beginning.
+ * 3. Progress is reported per chunk only; the caller decides how to send IPC. This layer does not
+ *    touch BrowserWindow.
  */
 
 import fsp from 'node:fs/promises'
@@ -42,13 +46,14 @@ export interface StreamToFileOpts {
   destPath: string
   expected: number
   signal: AbortSignal
-  /** 已写入总字节数（包含续传前的 .part） */
+  /** Total bytes written (including the pre-existing .part before resume) */
   onProgress?: (received: number) => void
 }
 
 /**
- * 下载到 destPath。目标已完整时直接返回；`.part` 存在则按 Range 续传。
- * 返回实际写入字节数；不足 expected 会抛错，不会把半截文件改名。
+ * Download to destPath. Return immediately if the target is already complete; resume via Range if
+ * a `.part` exists. Returns the actual bytes written; throws if short of expected, and never renames
+ * a partial file.
  */
 export async function streamToFile(opts: StreamToFileOpts): Promise<number> {
   const { url, destPath, expected, signal, onProgress } = opts
@@ -75,7 +80,7 @@ export async function streamToFile(opts: StreamToFileOpts): Promise<number> {
   })
   if (!res.ok || !res.body) throw new Error(`HTTP ${res.status}`)
 
-  // 服务端不认 Range 时会回 200：从头写，不能把整份响应追加到旧 .part 后面。
+  // A server that does not support Range returns 200: write from the start; do not append the whole response to the old .part.
   const append = start > 0 && res.status === 206
   if (!append) start = 0
 

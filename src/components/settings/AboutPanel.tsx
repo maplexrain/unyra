@@ -1,5 +1,5 @@
 /**
- * 设置 → 关于：版本号、核心理念与本地数据说明。
+ * Settings → About: version number, core principles and local-data note.
  */
 
 import { BookOpen, Copy, Cpu, Info, ShieldCheck } from 'lucide-react'
@@ -17,9 +17,9 @@ export function AboutPanel({ onToast }: { onToast: (msg: string) => void }) {
 
   return (
     <div className={pane(5, true)}>
-      {/* 品牌 Hero 卡片 */}
+      {/* Brand hero card */}
       <section className="flex flex-col items-center justify-center rounded-2xl border border-line bg-card/70 p-6 text-center shadow-xs">
-        {/* 标志是横长的字标：底板锁高度、宽度放开（宽 = 高 × 440/270） */}
+        {/* The mark is a wide horizontal wordmark: the baseplate fixes its height, width is free (width = height × 440/270) */}
         <div className="flex h-16 items-center justify-center rounded-2xl border border-line-strong/40 bg-paper-deep px-3 shadow-xs">
           <Logo size={38} />
         </div>
@@ -28,7 +28,7 @@ export function AboutPanel({ onToast }: { onToast: (msg: string) => void }) {
           {t('归一 Unyra · 探索式学习')}
         </h1>
 
-        {/* 版本号复制条 */}
+        {/* Version copy strip */}
         <div className="mt-4 flex items-center gap-2 rounded-full border border-line-strong/60 bg-paper px-3 py-1 text-[11.5px]">
           <span className="text-ink-faint">{t('当前版本')}</span>
           <code className="font-mono font-semibold text-ink-strong">v{__APP_VERSION__}</code>
@@ -44,7 +44,7 @@ export function AboutPanel({ onToast }: { onToast: (msg: string) => void }) {
         </div>
       </section>
 
-      {/* 核心特性与架构理念微卡片 */}
+      {/* Core features and architecture principles mini cards */}
       <section className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
         <div className="flex flex-col justify-between rounded-xl border border-line bg-card/60 p-3.5">
           <div className="flex items-center gap-2 text-seal">
@@ -77,7 +77,7 @@ export function AboutPanel({ onToast }: { onToast: (msg: string) => void }) {
         </div>
       </section>
 
-      {/* 反馈与升级提示 */}
+      {/* Feedback and upgrade notice */}
       <div className="rounded-xl border border-line bg-card/60 p-3.5 text-[11px] leading-relaxed text-ink-soft">
         <div className="flex items-center gap-1.5 font-medium text-ink-strong">
           <Info size={13} className="text-seal" />

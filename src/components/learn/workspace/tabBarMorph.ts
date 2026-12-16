@@ -1,19 +1,23 @@
 /**
- * 顶栏 ⇄ 副栏时**同一条页签栏**的跨容器位移。
+ * Cross-container movement of **the same tab bar** when toggling top bar ⇄ secondary bar.
  *
- * 页签栏靠 portal 换落点：切形态时旧的那棵在旧容器里卸掉、新的那棵在新容器里挂上。
- * 两条容器之间没有共同的坐标系，所以不能只靠 CSS transition 把父级挪过去；这里用
- * 一次 FLIP：切形态前先量旧栏的屏幕矩形（`beginTabBarMorph`），新栏挂上后在
- * `useLayoutEffect` 里把它的首帧 transform 反推回旧位置，再放回 0
- * （`playTabBarMorph`）。眼睛看到的就是栏本身从原容器里脱开、平移到新落点。
+ * The tab bar changes landing point via portal: on toggle the old tree unmounts in the
+ * old container and the new tree mounts in the new one. The two containers share no
+ * coordinate system, so CSS transition alone cannot move the parent over. Here we use one
+ * FLIP: before the toggle measure the old bar's screen rect (`beginTabBarMorph`); after
+ * the new bar mounts, use a `useLayoutEffect` to push its first-frame transform back to
+ * the old position, then release to 0 (`playTabBarMorph`). What the eye sees is the bar
+ * itself detaching from the old container and sliding to the new landing point.
  *
- * 只做位移，不缩放：栏高固定 40px，宽度随落点变化；宽度若一起补间，页签文字会在
- * 0.26s 里被横向压扁，反而像另一条栏。位移结束后宽度已是目标落点的真实宽度。
+ * Movement only, no scaling: bar height is fixed at 40px and width changes with the
+ * landing point; if width were also tweened, tab text would squash horizontally over
+ * 0.26s, looking like a different bar. When movement ends the width is already the real
+ * width at the new point.
  */
 
 const TAB_BAR_SELECTOR = '[data-tab-bar-root]'
 
-/** 切形态前量到的旧栏位置；只活到新栏挂上的那一帧 */
+/** Old bar position measured before the toggle; lives only until the frame where the new bar mounts */
 let pendingFrom: DOMRect | null = null
 
 export function beginTabBarMorph(): void {
@@ -32,8 +36,9 @@ export function takeTabBarMorph(): DOMRect | null {
 }
 
 /**
- * 从旧矩形平移到当前（新容器）矩形。返回动画句柄，调用方负责收尾时清掉临时层级。
- * 系统开了「减弱动态效果」就什么都不做，让栏一帧到位。
+ * Slide from the old rect to the current (new container) rect. Returns an animation
+ * handle; the caller is responsible for clearing the temporary layer on teardown. If the
+ * system has 'reduce motion' enabled, do nothing and let the bar land in one frame.
  */
 export function playTabBarMorph(root: HTMLElement, from: DOMRect): Animation | null {
   if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return null

@@ -1,24 +1,27 @@
 /**
- * 浏览历史：记「按页签实际看过的顺序」，供 Ctrl+B 连续回退。
+ * Browse history: records the "order actually viewed by tab", for repeated Ctrl+B back.
  *
- * 它**不是** resident.recent：后者是「哪些页签该常驻 DOM」的最近使用表，去重、
- * 只留最近 8 条，来回切两次就只剩 A/B 两片；拿它当「上一页」会变成两页之间来回跳。
- * 这里保留完整的访问栈与游标，回退一次游标退一格，再回退还能继续往前。
+ * It is **not** resident.recent: that one is a most-recently-used table of "which tabs
+ * should stay resident in the DOM" — deduplicated, only the latest 8 kept; switching
+ * back and forth twice leaves only A/B. Using it as "previous page" bounces between two
+ * pages. Here the full visit stack and cursor are kept: one back step moves the cursor one
+ * slot, and another back can keep going forward.
  *
- * 规则与浏览器后退一致：
- * - 当前页重复登记（切回来、宿主重渲染）不产生新记录；
- * - 从历史中间打开了新页签，原来的前进分支被截断；
- * - 回退跨过已关闭的页签，直接落到仍打开的上一个；
- * - 容量有上限，最旧的记录先丢。
+ * Rules match browser back:
+ * - Re-registering the current page (switching back, host re-render) creates no new record;
+ * - Opening a new tab from the middle of history truncates the old forward branch;
+ * - Backing past a closed tab lands on the previous one still open;
+ * - Capacity is capped; oldest records drop first.
  *
- * 纯函数在前（可单测），模块底部那一小份外部状态只给工作区用。
+ * Pure functions come first (unit-testable); the small external state at the module bottom
+ * is workspace-only.
  */
 
 export const NAV_HISTORY_MAX = 50
 
 export interface NavHistoryState {
   entries: readonly string[]
-  /** 当前停在 entries 的哪一项；空栈为 -1 */
+  /** Which entry of entries the cursor is on; -1 for an empty stack */
   cursor: number
 }
 
@@ -27,7 +30,8 @@ export function createNavHistory(): NavHistoryState {
 }
 
 /**
- * 登记一次可见页签。返回新状态；值没变时原样返回，避免无意义的通知。
+ * Register a visible tab once. Returns the new state; returns the original when the value
+ * did not change, to avoid pointless notifications.
  */
 export function recordNavVisit(
   state: NavHistoryState,
@@ -36,7 +40,7 @@ export function recordNavVisit(
 ): NavHistoryState {
   if (!id || cap <= 0) return cap <= 0 ? createNavHistory() : state
   if (state.entries[state.cursor] === id) return state
-  // 正好是历史里的下一项：这是「前进」，不截断后面的分支。
+  // Exactly the next entry in history: this is "forward", do not truncate the later branch.
   if (state.entries[state.cursor + 1] === id) {
     return { ...state, cursor: state.cursor + 1 }
   }
@@ -47,8 +51,9 @@ export function recordNavVisit(
 }
 
 /**
- * 找当前页之前最近、且仍打开的页签；找不到返回 null（调用方什么都不做）。
- * 找到时一并返回游标已经退到目标的新状态，紧接的下一次回退才能继续往前。
+ * Find the most recent tab before the current page that is still open; null if none
+ * (caller does nothing). When found, also return the new state with the cursor moved to
+ * the target, so the next back step can keep going forward.
  */
 export function navBackTarget(
   state: NavHistoryState,
@@ -57,7 +62,7 @@ export function navBackTarget(
 ): { id: string; state: NavHistoryState } | null {
   if (!currentId || !state.entries.length) return null
   const found = state.entries.lastIndexOf(currentId)
-  // 当前页可能还没登记（effect 慢一拍）：从栈顶往前找，而不是从游标前一项开始漏掉它。
+  // The current page may not be registered yet (effect one beat late): search from the stack top, not from the entry before the cursor, so it is not missed.
   const cursor = found >= 0 ? found : state.entries.length
   for (let i = cursor - 1; i >= 0; i--) {
     const id = state.entries[i]
@@ -68,7 +73,7 @@ export function navBackTarget(
   return null
 }
 
-/* ---------- 工作区里的那一份 ---------- */
+/* ---------- The workspace copy ---------- */
 
 let current: NavHistoryState = createNavHistory()
 
@@ -76,7 +81,7 @@ export function recordTabVisit(id: string): void {
   current = recordNavVisit(current, id)
 }
 
-/** 回退并返回目标页签 id；没有可回退的页签时返回 null。 */
+/** Back up and return the target tab id; null when no tab can be backed to. */
 export function previousTabVisit(
   activeId: string | null,
   isOpen: (id: string) => boolean,
@@ -91,7 +96,7 @@ export function readNavHistory(): NavHistoryState {
   return current
 }
 
-/** 测试用：清空浏览历史。 */
+/** Test helper: clear browse history. */
 export function __resetNavHistory(): void {
   current = createNavHistory()
 }

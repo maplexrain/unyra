@@ -1,8 +1,10 @@
 /*
- * EPUB 页签的加载层：先把压缩包按二进制读进来，再懒加载 ePub.js 阅读器。
+ * EPUB tab's loading layer: read the archive as binary first, then lazily load the ePub.js
+ * reader.
  *
- * 不做“按扩展名判定然后进 LocalDoc 的文本读取”——EPUB 是 ZIP，按 utf-8 读出来
- * 只会是一堆乱码；读字节这件事必须走 readLocalFileBytes。
+ * We do not 'decide by extension and go through LocalDoc's text reading' — an EPUB is a
+ * ZIP; reading it as utf-8 yields only garbled bytes; reading bytes must go through
+ * readLocalFileBytes.
  */
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { FileWarning, Loader2, RefreshCw } from 'lucide-react'
@@ -14,12 +16,12 @@ const LazyEpubReader = lazy(() => import('./EpubReaderRuntime'))
 
 export interface EpubDocViewProps {
   path: string
-  /** 在眼前吗。第一次激活之后才真正解压 EPUB，避免后台页签白读整本书 */
+  /** In view? Only unpack the EPUB after the first activation, to avoid background tabs reading a whole book for nothing */
   active: boolean
-  /** 外部改动通知版本号：变了就重新解包 */
+  /** External-change notification version: repack when it changes */
   tick?: number
   onToast: (message: string) => void
-  /** 文件被移走 / 删掉：与文本本地文件同一套收场 */
+  /** File moved away / deleted: same teardown as text local files */
   onMissing: () => void
 }
 
@@ -42,7 +44,7 @@ export default function EpubDocView({ path, active, tick = 0, onToast, onMissing
   }, [onMissing])
 
   useEffect(() => {
-    // 只在可见时读；loaded 有值后切回来不重读，阅读位置不会被重置
+    // Read only while visible; once loaded has a value, switching back does not re-read, so the reading position is not reset
     if (!active || loaded) return
     let cancelled = false
     const request = ++requestRef.current

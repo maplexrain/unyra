@@ -40,7 +40,7 @@ export default memo(function AiqaCard({ id, question, system, nodeId }: AiqaCard
   const textareaRef = useRef<HTMLTextAreaElement | null>(null)
   const resetIconRef = useRef<SVGSVGElement | null>(null)
 
-  // 监听宿主变化，同步最新节点会话
+  // Listen to host changes and sync the latest node session
   useEffect(() => {
     const sync = () => {
       const host = aiqaBlockHost()
@@ -54,7 +54,7 @@ export default memo(function AiqaCard({ id, question, system, nodeId }: AiqaCard
     return subscribeAiqaBlockHost(sync)
   }, [id, nodeId])
 
-  // 滚动至底部
+  // Scroll to the bottom
   const scrollToBottom = useCallback((smooth = true) => {
     const el = scrollAreaRef.current
     if (!el) return
@@ -81,7 +81,7 @@ export default memo(function AiqaCard({ id, question, system, nodeId }: AiqaCard
     [id, nodeId],
   )
 
-  // 终止在途流式输出
+  // Terminate the in-flight streaming output
   const abortStream = useCallback(() => {
     if (abortControllerRef.current) {
       abortControllerRef.current.abort()
@@ -91,7 +91,7 @@ export default memo(function AiqaCard({ id, question, system, nodeId }: AiqaCard
     setStreamText('')
   }, [])
 
-  // 重新回答：清空上下文并重置到回答前状态
+  // Re-answer: clear the context and reset to the pre-answer state
   const handleReset = useCallback(() => {
     spinIcon(resetIconRef.current)
     abortStream()
@@ -101,7 +101,7 @@ export default memo(function AiqaCard({ id, question, system, nodeId }: AiqaCard
     saveToHost(null)
   }, [abortStream, saveToHost])
 
-  // 语音输入落字器（参考 Agent 栏）
+  // Voice input dictation (see the Agent panel)
   const makeVoiceSink = useCallback((): VoiceSink => {
     baseTextRef.current = inputRef.current
     return {
@@ -122,7 +122,7 @@ export default memo(function AiqaCard({ id, question, system, nodeId }: AiqaCard
     }
   }, [])
 
-  // 发送回答与流式调用独立 Agent
+  // Send answer and stream-call the independent agent
   const sendAnswer = useCallback(
     async (answerText: string) => {
       const trimmed = answerText.trim()
@@ -131,7 +131,7 @@ export default memo(function AiqaCard({ id, question, system, nodeId }: AiqaCard
       setError(null)
       setInput('')
 
-      // 提取既有消息或初始化
+      // Extract existing messages or initialize
       const currentMessages: AiqaChatMessage[] =
         session?.messages && session.messages.length > 0
           ? session.messages
@@ -207,7 +207,7 @@ export default memo(function AiqaCard({ id, question, system, nodeId }: AiqaCard
 
   const isActivated = (session?.messages && session.messages.length > 0) || isStreaming
 
-  // 默认未激活状态：单层直角卡片，第一行开场白，下方内嵌发送与语音按钮的文本域
+  // Default inactive state: single-layer square-cornered card, opening line on top, textarea with inline send and voice buttons below
   if (!isActivated) {
     return (
       <div className="moji-aiqa-card rounded-none border border-line bg-surface/90 shadow-2xs font-sans transition-all duration-300 ease-in-out p-3.5 select-text">
@@ -219,7 +219,7 @@ export default memo(function AiqaCard({ id, question, system, nodeId }: AiqaCard
           {question}
         </div>
 
-        {/* 内嵌操作按钮的文本域 */}
+        {/* Textarea with inline action buttons */}
         <div className="rounded-none border border-line bg-paper/60 dark:bg-card/60 focus-within:border-seal focus-within:ring-1 focus-within:ring-seal/30 transition-all flex flex-col">
           <textarea
             ref={textareaRef}
@@ -261,10 +261,10 @@ export default memo(function AiqaCard({ id, question, system, nodeId }: AiqaCard
     )
   }
 
-  // 激活状态：单层直角卡片动画平滑展开，固定高度滚动聊天区
+  // Active state: single-layer square-cornered card expands smoothly, fixed-height scroll chat area
   return (
     <div className="moji-aiqa-card h-[500px] flex flex-col rounded-none border border-line bg-surface/90 shadow-2xs font-sans transition-all duration-300 ease-in-out select-text">
-      {/* 顶部标题与重新回答按钮 */}
+      {/* Header title and re-answer button */}
       <div className="flex items-center justify-between px-3.5 py-2 border-b border-line/60 bg-surface select-none shrink-0">
         <div className="flex items-center gap-1.5 text-xs font-semibold text-seal">
           <MessageSquare className="w-3.5 h-3.5" />
@@ -281,7 +281,7 @@ export default memo(function AiqaCard({ id, question, system, nodeId }: AiqaCard
         </button>
       </div>
 
-      {/* 消息气泡滚动区 */}
+      {/* Message bubble scroll area */}
       <div ref={scrollAreaRef} className="flex-1 overflow-y-auto p-3.5 space-y-3.5 select-text">
         {session?.messages?.map((msg, idx) => {
           const isUser = msg.role === 'user'
@@ -307,7 +307,7 @@ export default memo(function AiqaCard({ id, question, system, nodeId }: AiqaCard
           )
         })}
 
-        {/* 流式回复中的气泡 */}
+        {/* Bubble for the streaming reply */}
         {isStreaming && (
           <div className="flex justify-start">
             <div className="max-w-[85%] rounded-none border border-line bg-paper/95 dark:bg-card/95 px-3.5 py-2.5 text-xs text-ink leading-relaxed shadow-2xs">
@@ -328,7 +328,7 @@ export default memo(function AiqaCard({ id, question, system, nodeId }: AiqaCard
         )}
       </div>
 
-      {/* 底部报错栏（如有） */}
+      {/* Bottom error bar (if any) */}
       {error && (
         <div className="px-3 py-1.5 border-t border-warn/30 bg-warn/10 text-warn flex items-center justify-between text-xs shrink-0 select-none">
           <div className="flex items-center gap-1.5 truncate">
@@ -345,7 +345,7 @@ export default memo(function AiqaCard({ id, question, system, nodeId }: AiqaCard
         </div>
       )}
 
-      {/* 底部内嵌操作栏的文本域 */}
+      {/* Bottom textarea with inline action bar */}
       <div className="p-2.5 border-t border-line/60 bg-surface shrink-0">
         <div className="rounded-none border border-line bg-paper/60 dark:bg-card/60 focus-within:border-seal focus-within:ring-1 focus-within:ring-seal/30 transition-all flex flex-col">
           <textarea

@@ -1,8 +1,9 @@
 /**
- * 课堂文件节点（`.lesson.xml`）→ 节点摘要的同步器。
+ * Synchronizer for the classroom file node (`.lesson.xml`) → node summary.
  *
- * 和试卷一样，XML 是事实源：agent 写完文件后如果只更新了文件、没写
- * `viewerMeta.scenes`，画布会一直把课堂当空壳。这里在启动 / 打开卡面时补一次。
+ * Like the paper, XML is the source of truth: after the agent writes the file, if only the file
+ * was updated without writing `viewerMeta.scenes`, the canvas keeps treating the classroom as an
+ * empty shell. This fills that gap once at startup / card open.
  */
 
 import type { LearnStore } from '../types'
@@ -32,7 +33,7 @@ export interface LessonFileSyncOk {
   store: LearnStore
   changed: boolean
   sceneCount: number
-  /** 同步后的权威 url（改名了就已是新路径）；回执直接给 agent，不必再猜 */
+  /** Authoritative url after sync (a rename means it is already the new path); handed back to the agent in the receipt, no guessing needed */
   url?: string
   renamed?: boolean
   warnings?: string[]
@@ -91,7 +92,7 @@ export async function syncLessonFileNode(
       renamedUrl = r.url
       if (r.warnings?.length) warnings.push(...r.warnings)
     } else {
-      // 改名失败不能当作「已同步」：节点还指着旧名，下次打开就是路径找不到
+      // A rename failure must not be counted as "synced": the node still points at the old name, so the next open fails to find the path
       warnings.push(`课堂内容已写入，但改名没成功：${r.error}`)
     }
   }

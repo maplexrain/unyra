@@ -4,13 +4,14 @@ import type { UserProfile } from '../user/types'
 import { profileForModel } from '../user/fields'
 
 /**
- * 学习者画像信息消息（属于客观信息，不属于提示词）。
+ * Learner profile info message (objective information, not part of the prompt).
  *
- * 排序与注入纪律：
- * 1. 用户画像属于信息，不属于提示词；
- * 2. 在首轮进行注入；
- * 3. 严格排在导师人格（Persona）和文档格式（DocFormat）之后；
- * 4. 采用 inject: 'prompt' 与 hidden: true，在界面过程中可折叠展开查看，不抢占主对话焦点。
+ * Ordering and injection discipline:
+ * 1. The user profile is information, not prompt;
+ * 2. Injected on the first round;
+ * 3. Strictly ordered after the tutor persona (Persona) and document format (DocFormat);
+ * 4. Uses inject: 'prompt' and hidden: true; in the UI it can be collapsed and expanded to
+ *    inspect, without taking over the main conversation focus.
  */
 export function userInfoMessage(
   profile: UserProfile | null | undefined,
@@ -49,8 +50,9 @@ export function userInfoMessage(
 }
 
 /**
- * 这一段对话里，学习者画像交代过了没有（首轮注入判据）。
- * 只认活着的消息；压缩后或新会话时为 false。
+ * Whether the learner profile has already been stated in this conversation (first-round
+ * injection criterion).
+ * Counts only live messages; false after compaction or in a new session.
  */
 export function needsUserInfoAnnounce(messages: ConversationMessage[]): boolean {
   return !messages.some((m) => !m.retired && m.userInfo)

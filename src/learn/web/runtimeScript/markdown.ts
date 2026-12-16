@@ -1,11 +1,15 @@
 /**
- * 运行时脚本·Markdown 转换段（原 browserRuntimeScript.ts 第 1290–1566 行原样搬运）。
+ * Runtime script · Markdown conversion segment (moved verbatim from browserRuntimeScript.ts lines
+ * 1290–1566).
  *
- * 职责：__agentToMarkdown 将 DOM（含 shadow 与 iframe 内容）转换为 Markdown：
- * 图片懒加载提升、KaTeX/MathJax 公式、代码块、表格、列表、引用与行内样式映射。
+ * Responsibilities: __agentToMarkdown converts the DOM (including shadow and iframe content) to
+ * Markdown: lazy-image upgrading, KaTeX/MathJax formulas, code blocks, tables, lists, quotes, and
+ * inline style mapping.
  *
- * 纯搬运约定：片段内容与原文件对应行逐字节一致（含全部中文注释），由门面
- * src/learn/web/browserRuntimeScript.ts 按原拼接顺序组装，最终脚本不变。
+ * Verbatim-move convention: the fragment matches the corresponding original lines byte for byte
+ * (including all internal Chinese comments). The facade
+ * src/learn/web/browserRuntimeScript.ts assembles fragments in original order, so the final script
+ * is unchanged.
  */
 
 export const RUNTIME_MARKDOWN = `

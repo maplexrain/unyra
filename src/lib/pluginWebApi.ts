@@ -1,8 +1,10 @@
 /**
- * 把「页面 / 插槽 / 朗读」三组能力包成插件拿到的对象（`unyra.page` / `unyra.ui.surface` / `unyra.speech`）。
+ * Wrap the three capability groups — page / surface / speech — into the object plugins receive
+ * (`unyra.page` / `unyra.ui.surface` / `unyra.speech`).
  *
- * 权限在这里判：没在 manifest.permissions 里声明 page / speech 就直接抛，
- * 抛在插件调用那一刻（而不是加载那一刻），加载不会因为少声明而整插件失败。
+ * Permissions are checked here: page / speech not declared in manifest.permissions throws
+ * immediately, at the moment the plugin calls (not at load time), so loading does not fail the whole
+ * plugin for a missing declaration.
  */
 import type {
   PluginMarkDef,
@@ -29,11 +31,11 @@ import { createPluginSpeech } from './pluginSpeech'
 
 export interface PluginWebApiOptions {
   pluginId: string
-  /** 由 plugins.ts 提供：命中 page/speech 权限 */
+  /** Provided by plugins.ts: whether page/speech permission is granted */
   requirePermission: (permission: 'page' | 'speech') => void
 }
 
-/** 插件标注的层名：内置是 'builtin'，其余都带 plugin: 前缀，主进程只放行这个前缀 */
+/** Layer name marked by the plugin: built-ins are 'builtin'; the rest carry a plugin: prefix, and the main process only allows this prefix */
 export function markOwnerOf(pluginId: string): string {
   return `plugin:${pluginId}`
 }
@@ -145,7 +147,7 @@ export function createPluginSpeechApi(opts: PluginWebApiOptions): PluginSpeech {
   }
 }
 
-/** 一次建出插件拿到的三件：page / ui.surface / speech（权限各自延迟判） */
+/** Build the three things a plugin receives at once: page / ui.surface / speech (each permission checked lazily) */
 export function createPluginWebApi(opts: PluginWebApiOptions): {
   page: PluginPage
   surface: PluginSurface

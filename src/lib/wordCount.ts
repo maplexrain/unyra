@@ -1,19 +1,20 @@
 /**
- * 本模块负责：文档字数统计逻辑。
+ * This module owns: document word/character counting logic.
  *
- * 区分两种统计模式：
- * 1. 编辑模式（源码视图）：统计源码字符数（排除纯空白字符）；
- * 2. 预览模式（渲染视图）：只统计用户实际看到的「可视文字」（过滤 Markdown 语法标记、
- *    HTML 标签、KaTeX 内部 MathML、代码运行按钮与输出等杂项）。
+ * Two counting modes:
+ * 1. Edit mode (source view): count source characters (excluding pure whitespace);
+ * 2. Preview mode (rendered view): count only the 'visible text' the user actually sees
+ *    (filtering Markdown syntax marks, HTML tags, KaTeX internal MathML, code run buttons
+ *    and output, and other misc items).
  */
 
-/** 统计源码字符数（排除空白字符） */
+/** Count source characters (excluding whitespace) */
 export function countSourceWords(source: string): number {
   if (!source) return 0
   return source.replace(/\s/g, '').length
 }
 
-/** 待剔除的非正文/不可见/交互组件选择器 */
+/** Selectors for non-body / invisible / interactive components to remove */
 const EXCLUDE_SELECTORS = [
   'script',
   'style',
@@ -24,7 +25,7 @@ const EXCLUDE_SELECTORS = [
   '.no-print',
 ]
 
-/** 降级环境（如 Node 环境无 DOMParser 时）使用的块剔除正则 */
+/** Block-removal regex for fallback environments (e.g. Node without DOMParser) */
 const BLOCK_CLEANERS = [
   /<script\b[^<]*(?:(?!<\/script>)<[^<]*)*<\/script>/gi,
   /<style\b[^<]*(?:(?!<\/style>)<[^<]*)*<\/style>/gi,
@@ -35,7 +36,7 @@ const BLOCK_CLEANERS = [
 const htmlWordCountCache = new Map<string, number>()
 const HTML_WORD_CACHE_MAX = 64
 
-/** 从渲染后的 HTML 字符串中提取可视文字字符数 */
+/** Extract visible text character count from a rendered HTML string */
 export function countVisibleWordsFromHtml(html: string): number {
   if (!html || typeof html !== 'string') return 0
   const cached = htmlWordCountCache.get(html)
@@ -51,12 +52,12 @@ export function countVisibleWordsFromHtml(html: string): number {
       const text = doc.body.textContent || ''
       count = text.replace(/\s/g, '').length
     } catch {
-      // 降级到正则清洗
+      // Fall back to regex cleaning
     }
   }
 
   if (count === 0 && html.trim()) {
-    // 降级正则清洗
+    // Fallback regex cleaning
     let cleaned = html
     for (const re of BLOCK_CLEANERS) {
       cleaned = cleaned.replace(re, '')
@@ -73,7 +74,7 @@ export function countVisibleWordsFromHtml(html: string): number {
   return count
 }
 
-/** 从渲染容器 DOM 节点中提取实际可视文字字符数 */
+/** Extract actual visible text character count from a rendered container DOM node */
 export function countVisibleWords(container: HTMLElement | null, fallbackHtml?: string): number {
   if (fallbackHtml) {
     return countVisibleWordsFromHtml(fallbackHtml)

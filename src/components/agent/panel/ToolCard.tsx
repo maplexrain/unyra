@@ -1,12 +1,15 @@
 /**
- * 工具调用气泡：一步工具调用（现在只剩 execute，外加历史会话里的老工具名）。
+ * Tool-call bubble: one tool call (now only execute, plus old tool names from historical
+ * sessions).
  *
- * **无壳**：没有边框与底色，与思考气泡同一套素面规矩——折叠着显示标题与状态，
- * 展开看代码与结果；高度过渡走 moji-fold，内容的挂载时机见 useFold，底部给一个
- * 「收起」。它要么是消息组（MessageBubble 的 ProcessGroup）里的嵌套件，要么
- * 落单独立成条。工具顺带看过的图不进折叠区——「它到底看了哪张图」是这一步
- * 最该让人看见的事。
- * 参数与旁白的排版在 toolArgsView.tsx，标题翻译在 toolLabel.ts，图片组件在 Images.tsx。
+ * **Shell-less**: no border or background, same plain rules as the thinking bubble — collapsed
+ * it shows title and status, expanded it shows code and result; height transition goes through
+ * moji-fold, content mount timing is in useFold, and a 'collapse' sits at the bottom. It is
+ * either a nested item in a message group (MessageBubble's ProcessGroup) or stands alone as its
+ * own row. Images the tool glanced at along the way do not go into the folded area — 'which
+ * image it actually looked at' is what this step most needs to show.
+ * Argument and narration layout is in toolArgsView.tsx, title translation in toolLabel.ts, the
+ * image component in Images.tsx.
  */
 
 import { useMemo, useState } from 'react'
@@ -26,9 +29,10 @@ export function ToolCard({ part }: { part: Extract<AgentPart, { type: 'tool' }> 
   const running = part.status === 'running'
   const failed = part.status === 'error'
   /**
-   * 调用级失败：代码跑完了，但其中某几次 api 调用没有生效（见 agent/types 的 soft）。
-   * 它不是「这一步没跑成」——状态仍是完成，只是用警示色的点与摘要行点出来，
-   * 展开能看到没生效的那几条。
+   * Call-level failure: the code ran through, but some api calls inside did not take effect (see
+   * soft in agent/types).
+   * It is not 'this step failed' — status is still complete; a warning-colored dot and summary
+   * row point it out, and expanding shows which ones did not take effect.
    */
   const soft = !running && !failed && !!part.soft
   const param = useMemo(() => paramOf(part), [part])
@@ -63,10 +67,7 @@ export function ToolCard({ part }: { part: Extract<AgentPart, { type: 'tool' }> 
           {running ? t('执行中') : failed ? t('失败') : t('完成')}
         </span>
       </button>
-      {/*
-        工具附带回的图片（Agent 用看图 / 截图 api 附带了一张图）。折叠着也显示：
-        「它到底看了哪张图」是这一步最该让人看见的事，藏进展开区等于没显示。
-      */}
+      {/* Images attached by the tool (the Agent attached an image via the image-reading / screenshot api). Shown even while collapsed: 'which image it actually looked at' is what this step most needs to show; hiding it in the expanded area means it is not shown at all. */}
       {!!part.images?.length && (
         <div className="flex flex-wrap gap-1.5 py-1.5">
           {part.images.map((img) => (
@@ -89,7 +90,7 @@ export function ToolCard({ part }: { part: Extract<AgentPart, { type: 'tool' }> 
               {!running && result && (
                 <div className="py-1.5">
                   <div className="mb-1 text-[11.5px] uppercase tracking-wider text-ink-faint">{t('结果')}</div>
-                  {/* 没生效的那几条：头行染警示色带八角叉，不再框黄底（旁注不抢正文的戏） */}
+                  {/* The ones that did not take effect: the head line is tinted warning with an octagon cross, no longer framed with a yellow background (the side note does not steal focus from the body) */}
                   {result.lead &&
                     (soft ? (
                       <SoftLead text={result.lead} />

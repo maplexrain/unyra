@@ -1,48 +1,50 @@
 /**
- * 这个文件负责什么：沙箱类型契约的**ui（界面操作）**组——toast / point / scroll /
- * screenshot / superdoc 的请求与宿主实现。
- * 原先与其它组同写在 src/agent/sandbox/types.ts，按 API 能力组拆到这里；形状逐字未动，
- * 对外一律经门面 src/agent/sandbox/types.ts 原样转出，调用方 import 路径不变。
+ * What this file owns: the sandbox type contract's **ui (interface operations)** group —
+ * requests and host implementation for toast / point / scroll / screenshot / superdoc.
+ * It was split out of src/agent/sandbox/types.ts by API capability group. Shapes are unchanged
+ * and everything is re-exported verbatim through the src/agent/sandbox/types.ts facade, so
+ * callers keep their import paths.
  */
 import type { MessageImage } from '../../types'
 import type { SandboxDocKind } from '../refs'
 
-/* ---------- ui：界面操作 ---------- */
+/* ---------- ui: interface operations ---------- */
 
-/** ui.point 的定位请求：path 已解析成节点 + 文档，needle 是要在渲染结果里找的文字 */
+/** ui.point locate request: path already resolved to node + document; needle is the text to find in the render result */
 export interface UiPointRequest {
   nodeId: string
   kind: SandboxDocKind
-  /** 笔记名；kind 为 'note' 但省略时由界面取该节点第一份笔记 */
+  /** Note name; when kind is 'note' but omitted, the UI takes the node's first note */
   note?: string
-  /** 要定位/选中的文字（源文里按 line 或 regex 算出来的那一段，已折叠空白） */
+  /** Text to locate / select (the segment computed by line or regex in the source, whitespace folded) */
   needle?: string
-  /** 找不到 needle 时的兜底：按比例滚到文档的这个位置（0~1） */
+  /** Fallback when needle is not found: scroll to this ratio position in the document (0~1) */
   fallbackRatio?: number
 }
 
-/** ui.scroll 的请求：滚到顶/底，或按像素滚动 */
+/** ui.scroll request: scroll to top / bottom, or by pixels */
 export interface UiScrollRequest {
   to?: 'top' | 'bottom'
   by?: number
 }
 
-/** ui.screenshot 的返回：截图已存进资源库，图片挂在 images 上由运行时送进下一跳 */
+/** ui.screenshot return: the screenshot is already stored in the asset library; the image is attached to images and sent into the next hop by the runtime */
 export type UiCaptureResult =
   | { ok: true; note?: string; images: MessageImage[] }
   | { ok: false; error: string }
 
 export interface UiOps {
   toast?: (message: string) => void
-  /** 打开/切换到某节点的文档页签并定位；located 说明定位是否成功 */
+  /** Open / switch to a node's document tab and locate; located says whether the locate succeeded */
   point?: (req: UiPointRequest) => Promise<{ located: boolean }> | { located: boolean }
   scroll?: (req: UiScrollRequest) => void
   capture?: () => Promise<UiCaptureResult>
-  /** ui.dom 的根：文档区元素；没有打开的文档时返回 null（会话建立会失败） */
+  /** Root of ui.dom: the document-area element; null when no document is open (session creation fails) */
   domRoot?: () => Element | null
   /**
-   * 打开/切到一个节点的某份超级文档页签（ui.superdoc）。
-   * opened 说明那份超级文档还在不在——删掉的打不开，别静默开一个空页签。
+   * Open / switch to one super-document tab of a node (ui.superdoc).
+   * opened says whether that super-document still exists — a deleted one cannot open; do not
+   * silently open an empty tab.
    */
   openSuper?: (req: { nodeId: string; name: string }) => Promise<{ opened: boolean }> | { opened: boolean }
 }

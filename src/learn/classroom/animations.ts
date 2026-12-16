@@ -1,6 +1,7 @@
 /**
- * anime.js 课堂内置动画引擎 (animations.ts)
- * 29 种精雕教学动效，注重物理弹簧质感、光学景深、流光与清理隔离。
+ * anime.js built-in classroom animation engine (animations.ts).
+ * 29 finely crafted teaching effects, focused on physical spring feel, optical depth,
+ * flowing light, and cleanup isolation.
  */
 import { animate } from 'animejs'
 import type { RunningTask } from './types'
@@ -66,7 +67,7 @@ function formatNumeric(val: number, decimals: number): string {
   return decimals > 0 ? val.toFixed(decimals) : String(Math.round(val))
 }
 
-/** 执行单次由 anime.js 驱动的内置动画 */
+/** Run a single built-in animation driven by anime.js */
 export function runAnimeAnimation(
   el: HTMLElement,
   name: string,
@@ -77,7 +78,7 @@ export function runAnimeAnimation(
     return createNoopTask()
   }
 
-  // 播放前确保元素脱离隐藏态
+  // Before playback, make sure the element is out of its hidden state
   if (el.hasAttribute('data-hidden')) {
     el.removeAttribute('data-hidden')
     el.style.opacity = '1'
@@ -97,7 +98,7 @@ export function runAnimeAnimation(
     }
   }
 
-  // 终态回落保底逻辑
+  // Final-state fallback settle logic
   const applyFinalState = () => {
     runCleanups()
     switch (name) {
@@ -536,7 +537,7 @@ export function runAnimeAnimation(
           animInstance = animate(el, animOptions) as unknown as AnimeAnimationInstance
           break
         }
-        // 未知动画名平滑回落
+        // Unknown animation name: fall back smoothly
         animInstance = animate(el, {
           scale: [0.96, 1],
           opacity: [0.4, 1],
@@ -580,8 +581,9 @@ export function runAnimeAnimation(
 }
 
 /**
- * 扫描当前画面中挂载了 data-anim 的所有可见组件，启动初始动画或持续循环动效。
- * 带 data-hidden 的元素等待时间轴 action.verb 唤醒，不在这里提前揭晓。
+ * Scan every visible component mounted with data-anim in the current frame; start its
+ * initial animation or ongoing loop. Elements with data-hidden wait for the timeline
+ * action.verb to wake them; they are not revealed early here.
  */
 export function mountComponentAnimations(rootEl: HTMLElement): () => void {
   if (typeof window === 'undefined' || !rootEl) return () => {}
@@ -665,7 +667,7 @@ export function mountComponentAnimations(rootEl: HTMLElement): () => void {
   }
 }
 
-/** 获取当前所有可用动效的动词清单（包含内置与外部注册） */
+/** List the verbs of all currently available effects (built-in and externally registered) */
 export function getAvailableAnimationVerbs(): string[] {
   return listClassroomAnimations().map((a) => a.verb)
 }

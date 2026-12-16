@@ -1,25 +1,31 @@
 /**
- * 链式数据迁移系统契约定义。
+ * Contract for the chained data migration system.
  *
- * ## 为什么用「序号」而不是「版本号」
+ * ## Why a 'sequence number' instead of a 'version'
  *
- * 早先每个迁移脚本写的是 `fromVersion → toVersion`，于是**每加一次迁移就得涨一次版本号**
- * ——数据格式改三回，发版号就被推到 0.8、0.9，而线上其实才 0.6.7。版本号一旦被迁移绑架，
- * 就再也没法用它表达「这次发版改了什么」，而且发版前想合并几次迁移还得重排版本区间。
+ * Earlier each migration script wrote `fromVersion → toVersion`, so **every new migration had
+ * to bump the version** — data format changed three times and the release number was pushed to
+ * 0.8 / 0.9 while production was still 0.6.7. Once the version number is held hostage by
+ * migrations, it can no longer express 'what this release changed', and merging a few
+ * migrations before release means rearranging version ranges.
  *
- * 现在改成**纯序号**：
- * - `step` 从 1 起、单调递增，只表示「第几次迁移」，与发版号完全解耦；
- * - 数据里记的是 `schemaStep`（已应用到第几次），不是版本字符串；
- * - 上线前要合并几次迁移，只要把 `step > RELEASED_SCHEMA_STEP` 的脚本合成一个、
- *   保留最小的那个序号即可（规则见 `scripts.ts` 顶部）。
+ * Now it is a **plain sequence number**:
+ * - `step` starts at 1, monotonically increasing; it only means 'which migration', fully
+ *   decoupled from release numbers;
+ * - the data records `schemaStep` (which step has been applied), not a version string;
+ * - to merge migrations before release, combine scripts with `step > RELEASED_SCHEMA_STEP` and
+ *   keep the smallest number among them (rules at the top of `scripts.ts`).
  *
- * 版本号从此只属于「应用发版」，数据只认序号。
+ * From now on version numbers belong to app releases only; data recognizes sequence numbers.
  *
- * ## 三条不变量
+ * ## Three invariants
  *
- * 1. **序号唯一且递增**：同一序号只能有一个脚本，执行顺序就是序号顺序。
- * 2. **已发布的脚本不许改**：用户数据里已经有它的执行记录，改了就是两套行为。
- * 3. **每个脚本自己保证幂等**：重跑一次不该把用户摆好的东西冲掉。
+ * 1. **Numbers are unique and increasing**: only one script per number; execution order follows
+ *    number order.
+ * 2. **Released scripts must not change**: user data already holds their execution record;
+ *    changing them means two sets of behavior.
+ * 3. **Each script is idempotent on its own**: rerunning must not wipe what the user has
+ *    arranged.
  */
 
 import type { StorageEntry } from '../native'
@@ -44,7 +50,7 @@ export interface MigrationContext {
 
 export interface MigrationStepResult {
   ok: boolean
-  /** 这一步的序号（与 `MigrationScript.step` 一致） */
+  /** This step's number (matches `MigrationScript.step`) */
   step: number
   modifiedFiles: string[]
   details?: string
@@ -53,25 +59,26 @@ export interface MigrationStepResult {
 
 export interface MigrationScript {
   /**
-   * 序号：从 1 起、单调递增，决定执行顺序。
+   * Sequence number: starts at 1, monotonically increasing, decides execution order.
    *
-   * **它不跟发版号走**：加一次迁移才 +1，发版不涨。上线前合并迁移时保留最小的那个序号。
+   * **It does not follow release numbers**: +1 per migration, not per release. When merging
+   * migrations before release, keep the smallest number.
    */
   step: number
-  /** 稳定标识：只用于历史记录与日志，不再编码版本区间 */
+  /** Stable identifier: history and logs only; it no longer encodes a version range */
   id: string
   title: string
   summary: string
   changes: string[]
-  /** 迁移执行逻辑 */
+  /** Migration execution logic */
   migrate: (ctx: MigrationContext) => Promise<MigrationStepResult>
 }
 
 export interface MigrationHistoryItem {
-  /** 新记录一定有序号；0.7.1 及更早写的旧记录没有，只有下面的 fromVersion/toVersion */
+  /** New records always have a sequence number; old records written by 0.7.1 and earlier do not, only the fromVersion/toVersion below */
   step?: number
   scriptId: string
-  /** 旧字段，只为把老历史记录读出来显示 */
+  /** Legacy field, only kept to read old history records for display */
   fromVersion?: string
   toVersion?: string
   migratedAt: number
@@ -82,17 +89,18 @@ export interface MigrationHistoryItem {
 }
 
 export interface SchemaMeta {
-  /** 已应用到第几次迁移；0 = 一次都没跑过 */
+  /** Which migration has been applied; 0 = none run yet */
   schemaStep: number
   updatedAt: number
-  /** 是否开启应用启动时自动检测并执行数据迁移（默认开启） */
+  /** Whether data migration is detected and run automatically on app launch (on by default) */
   autoMigrate?: boolean
   history: MigrationHistoryItem[]
   /**
-   * 旧字段：0.7.1 及更早写的是版本号。
+   * Legacy field: 0.7.1 and earlier wrote version numbers here.
    *
-   * **只读**：用来把老数据折算成 `schemaStep`（见 `version.ts` 的 `stepOfLegacyVersion`），
-   * 折算完就按新形状写回，不再产出这个字段。
+   * **Read-only**: used to convert old data to `schemaStep` (see `stepOfLegacyVersion` in
+   * `version.ts`); after conversion it is written back in the new shape and this field is no
+   * longer produced.
    */
   schemaVersion?: string
 }
@@ -103,11 +111,12 @@ export interface ChainPlan {
   scripts: MigrationScript[]
   isUpToDate: boolean
   /**
-   * 数据序号比当前代码还新（`currentStep > targetStep`）。
+   * Data sequence number is newer than the current code (`currentStep > targetStep`).
    *
-   * 两种来路：① 用户装回了旧版本应用；② 开发机上跑过某个还没发布的序号，
-   * 之后在上线前把它合并进了前一次迁移。两种情况下都**不该静默当作"已是最新"**——
-   * 数据形状可能是代码不认识的，得让人看见。
+   * Two sources: ① the user reinstalled an older app version; ② a dev machine ran an
+   * unreleased step, which was later merged into an earlier migration before release. In both
+   * cases it must **not be silently treated as 'already up to date'** — the data shape may be
+   * unknown to the code, and it must be visible.
    */
   dataAhead: boolean
 }

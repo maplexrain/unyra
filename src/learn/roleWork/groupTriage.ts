@@ -1,17 +1,21 @@
 /**
- * 群消息调度 agent（幕后，无独立 UI）。
+ * Group message dispatch agent (behind the scenes, no separate UI).
  *
- * 用户在一级群聊 / 评论串里发消息、但正文没有点名任何 agent 时，宿主把这条消息
- * 交给这里做一次**极窄的一次性分类**：只判断「该由群里的哪位 agent 接手」，
- * 不执行任务、不回复用户、不进入 role 会话。分类结果由调用方解析成
- * `GroupTriageResult`，再走群通道投给目标 role 并激活它。
+ * When the user posts in the level-1 group chat / comment thread without naming any agent in the
+ * body, the host hands the message here for one **narrow one-shot classification**: only judge
+ * 'which agent in the group should take it', no task execution, no reply to the user, no entry
+ * into the role session. The caller parses the classification result into a
+ * `GroupTriageResult`, then routes it through the group channel to the target role and activates
+ * it.
  *
- * 为什么不复用普通 role loop：
- * - 它只需要看「职责表 + 最近 10 条群聊 + 当前消息」，一次补全就够；
- * - 必须固定 `reasoningEffort: 'none'`，否则每次无 @ 发言都要先思考一遍；
- * - 输出是严格的 JSON 数据，不是聊天正文，方便系统直接消费。
+ * Why not reuse the ordinary role loop:
+ * - It only needs to see 'duty roster + latest 10 group messages + current message'; one
+ *   completion fills enough;
+ * - It must pin `reasoningEffort: 'none'`, otherwise every non-@ post would think first;
+ * - Output is strict JSON data, not chat body, so the system can consume it directly.
  *
- * 提示词顺序按产品口径固定：职责 → 当前群成员（名称 / id / 职责）→ 最近群聊 → 输出契约。
+ * Prompt order fixed per product spec: duties -> current group members (name / id / duty) ->
+ * recent group chat -> output contract.
  */
 
 import { AiRequestError, chatCompleteWith } from '../../ai/client'
@@ -19,14 +23,14 @@ import { activeLabel, hasApiKey, loadAiSettings, resolveGlobal } from '../../ai/
 import type { AgentProfileId } from '../../agent/agentProfile'
 import type { ChannelMessage } from '../../agent/types'
 
-/** 群调度 agent 能看到的成员信息；名称来自用户对 role 的改名，职责来自运行时名册。 */
+/** Member info visible to the dispatch agent; names come from the user's role renames, duties from the runtime roster. */
 export interface GroupTriageAgent {
   id: AgentProfileId
   name: string
   duty: string
 }
 
-/** 分类结果：系统只认 agentId，reason / confidence 只用于日志与调试。 */
+/** Classification result: the system recognizes only agentId; reason / confidence are for logs and debugging only. */
 export interface GroupTriageResult {
   agentId: AgentProfileId
   reason: string
@@ -34,25 +38,25 @@ export interface GroupTriageResult {
 }
 
 export interface GroupTriageInput {
-  /** 用户当前这条群消息（原文，不含宿主生成的元信息） */
+  /** The user's current group message (original text, no host-generated metadata) */
   text: string
-  /** 当前群里的全部 agent */
+  /** All agents currently in the group */
   agents: GroupTriageAgent[]
-  /** 当前消息之前的最近群聊，最多取末尾 10 条 */
+  /** Recent group chat before the current message, at most the last 10 */
   recent: ChannelMessage[]
   signal?: AbortSignal
 }
 
-/** 测试或宿主替换分类器；null = 回到真实的模型调用。 */
+/** Test or host-replaced classifier; null = fall back to the real model call. */
 export type GroupTriageRunner = (input: GroupTriageInput) => Promise<GroupTriageResult>
 
 const MAX_RECENT = 10
 const MAX_HISTORY_CHARS = 280
 const MAX_AGENT_DUTY_CHARS = 80
-/** 分类失败后的重试次数（首次调用之外，最多再试 3 次）。 */
+/** Retry count after classification failure (besides the first call, up to 3 more). */
 export const GROUP_TRIAGE_RETRY_LIMIT = 3
 
-/** 分类器只输出这个结构；字段名固定，系统不再做二次猜测。 */
+/** The classifier outputs only this structure; field names are fixed, the system does not guess a second time. */
 export const GROUP_TRIAGE_OUTPUT_SHAPE = '{"agentId":"<成员 id>","reason":"一句话理由","confidence":0.0}'
 
 function clip(text: string, max: number): string {
@@ -60,7 +64,7 @@ function clip(text: string, max: number): string {
   return oneLine.length > max ? `${oneLine.slice(0, max)}…` : oneLine
 }
 
-/** 把一条群消息压成调度 agent 可读的一行；没有正文的卡片只留类型。 */
+/** Compress one group message into one line readable by the dispatch agent; a card with no body keeps only its type. */
 function historyLine(message: ChannelMessage): string {
   const who =
     message.from.kind === 'user'
@@ -75,10 +79,11 @@ function historyLine(message: ChannelMessage): string {
 }
 
 /**
- * 生成调度 agent 的系统提示词。
+ * Build the dispatch agent's system prompt.
  *
- * 职责段很短，真正的判断依据只有三块：成员职责、最近群聊、用户当前消息。
- * 「最近最多 10 条」在函数里强制截断，调用方传多少都不会把上下文撑爆。
+ * The duty section is short; the real basis has only three parts: member duties, recent group
+ * chat, the user's current message. 'Latest 10' is force-truncated in the function; however much
+ * the caller passes, the context cannot blow up.
  */
 export function buildGroupTriagePrompt(opts: {
   text: string
@@ -121,7 +126,7 @@ export function buildGroupTriagePrompt(opts: {
   return { system, user: opts.text.trim() }
 }
 
-/** 从模型输出里抽出 JSON；兼容 ```json 围栏与前后废话。 */
+/** Extract JSON from the model output; tolerant of ```json fences and surrounding filler. */
 function extractJsonObject(raw: string): Record<string, unknown> | null {
   const text = raw.trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '')
   const start = text.indexOf('{')
@@ -136,8 +141,9 @@ function extractJsonObject(raw: string): Record<string, unknown> | null {
 }
 
 /**
- * 严格解析分类结果；agentId 不在允许集合里就返回 null，让宿主不要误投。
- * 这是「系统拿到结构化内容解析成数据」的唯一入口，模型输出再花也越不过这里。
+ * Strictly parse the classification result; if agentId is not in the allowed set, return null so
+ * the host does not misroute. This is the single entry where 'structured content from the model
+ * is parsed into data'; however flowery the model output, it cannot get past here.
  */
 export function parseGroupTriageOutput(raw: string, allowedIds: readonly AgentProfileId[]): GroupTriageResult | null {
   const obj = extractJsonObject(raw)
@@ -151,10 +157,11 @@ export function parseGroupTriageOutput(raw: string, allowedIds: readonly AgentPr
 }
 
 /**
- * 真实分类器：一次 `chatCompleteWith`，不启用思考。
+ * Real classifier: one `chatCompleteWith`, no thinking enabled.
  *
- * 没有 API Key / 模型输出无效时抛 `AiRequestError`；调用方（群聊桥）负责吞掉失败，
- * 不把内部错误变成一条群消息。失败时这条消息仍留在群聊里，用户可以补 @ 再投。
+ * Throws `AiRequestError` when there is no API Key / the model output is invalid; the caller
+ * (group chat bridge) swallows the failure and does not turn an internal error into a group
+ * message. On failure the message stays in the group chat; the user can @ again and resend.
  */
 async function runGroupTriageWithModel(input: GroupTriageInput): Promise<GroupTriageResult> {
   const settings = loadAiSettings()
@@ -168,7 +175,7 @@ async function runGroupTriageWithModel(input: GroupTriageInput): Promise<GroupTr
       { role: 'system', content: system },
       { role: 'user', content: user },
     ],
-    // 分类是极短任务：不思考、低随机、低输出预算；json 让支持的端点直接回 JSON。
+    // Classification is a very short task: no thinking, low randomness, low output budget; json lets supporting endpoints return JSON directly.
     reasoningEffort: 'none',
     temperature: 0.1,
     maxTokens: 300,
@@ -184,22 +191,23 @@ async function runGroupTriageWithModel(input: GroupTriageInput): Promise<GroupTr
 
 let triageRunner: GroupTriageRunner = runGroupTriageWithModel
 
-/** 宿主 / 测试替换分类器；传 null 恢复真实模型。 */
+/** Host / test-replaced classifier; pass null to restore the real model. */
 export function setGroupTriageRunner(next: GroupTriageRunner | null): void {
   triageRunner = next ?? runGroupTriageWithModel
 }
 
-/** 调用当前分类器。 */
+/** Call the current classifier. */
 export function triageGroupMessage(input: GroupTriageInput): Promise<GroupTriageResult> {
   return triageRunner(input)
 }
 
 /**
- * 带重试的分类入口。
+ * Classification entry with retry.
  *
- * 分类失败不是业务结果（不是「用户这条消息没人接」），而是模型 / 网络 / JSON 解析
- * 的一次技术故障。宿主给三次重试机会；三次都失败后抛最后一次错误，由群聊桥弹窗
- * 让用户显式指定接手人，绝不伪造一条 agent 回复。
+ * A classification failure is not a business result (not 'nobody took the user's message'), but
+ * a technical failure of model / network / JSON parsing. The host gives three retries; after
+ * all three fail it throws the last error, and the group chat bridge pops a dialog for the user
+ * to pick the handler explicitly, never fabricating an agent reply.
  */
 export async function triageGroupMessageWithRetry(
   input: GroupTriageInput,

@@ -1,17 +1,21 @@
 /**
- * TextMate 语法的**按需加载与缓存**（vscode-textmate + vscode-oniguruma）。
+ * **On-demand loading and caching** of TextMate grammars (vscode-textmate + vscode-oniguruma).
  *
- * 这是整套高亮里唯一碰 IO 的地方，三件事都在这里：
- * 1. **引擎**：vscode-oniguruma 的 wasm（约 500 KB）+ vscode-textmate 的 Registry。
- *    wasm 只在**第一次真的要高亮**时才 fetch，文档里没有代码块就一分钱不花。
- * 2. **按需加载**：语言 → 动态 import 那份语法。40 门语言各自是一个独立分包，
- *    谁被用到才下载谁；同一个语言第二次直接命中缓存（Map<languageId, Promise<IGrammar>>）。
- * 3. **依赖解析**：一份语法常 include 别的语法（HTML 里嵌 CSS/JS、LaTeX 里嵌 TeX）。
- *    这些「顺带的」语法由 @shikijs/langs 的模块一并带出来，我们按 scopeName 全部登记，
- *    所以 vscode-textmate 回头来要 `source.css` 时能直接给——不必自己写依赖表。
+ * This is the only place in the whole highlighter that touches IO; three things live here:
+ * 1. **Engine**: vscode-oniguruma's wasm (~500 KB) + vscode-textmate's Registry. The wasm is
+ *    fetched only on the **first real highlight**; a document with no code blocks costs nothing.
+ * 2. **On-demand loading**: language → dynamic import of that grammar. Each of the 40 languages
+ *    is its own chunk; only what is used is downloaded, and a repeat hit for the same language
+ *    goes straight to cache (Map<languageId, Promise<IGrammar>>).
+ * 3. **Dependency resolution**: one grammar often includes others (CSS/JS embedded in HTML, TeX
+ *    embedded in LaTeX). These 'incidental' grammars are pulled in together by the
+ *    @shikijs/langs modules, and we register them all by scopeName, so when vscode-textmate comes
+ *    back asking for `source.css` it can be handed over directly — no hand-written dependency
+ *    table needed.
  *
- * 与上层的关系：SyntaxHighlighter 只依赖下面那个 GrammarRegistry 接口（一个 load 方法），
- * 因此用例可以塞一个假引擎进来，在 node 里把整条链路跑通，不必碰 wasm。
+ * Relation to the upper layer: SyntaxHighlighter depends only on the GrammarRegistry interface
+ * below (one load method), so tests can plug in a fake engine and run the whole chain in node
+ * without touching the wasm.
  */
 import * as oniguruma from 'vscode-oniguruma'
 import * as vsctm from 'vscode-textmate'
@@ -20,25 +24,27 @@ import onigWasmUrl from 'vscode-oniguruma/release/onig.wasm?url'
 import { LANGUAGES, languageIdForScope } from './LanguageAliases'
 
 /**
- * 一段语法原始定义。我们只关心 scopeName（其余字段原样交给 vscode-textmate 消费），
- * 因此这里只声明它——@shikijs/langs 的 LanguageRegistration 结构比这大得多。
+ * Raw definition of one grammar. We only care about scopeName (the rest is handed to
+ * vscode-textmate as-is), so only that is declared here — the LanguageRegistration structure from
+ * @shikijs/langs is much larger.
  */
 export interface RawGrammarLike {
   name?: string
   scopeName: string
 }
 
-/** 语法模块：默认导出是**一个数组**——主语法 + 它依赖的那些语法 */
+/** Grammar module: the default export is **one array** — the main grammar plus the grammars it depends on */
 export interface GrammarModule {
   default: RawGrammarLike[]
 }
 
 /**
- * 语言 → 语法模块的加载函数。
+ * Loader function mapping language → grammar module.
  *
- * 写成静态的 `import('@shikijs/langs/xxx')`（而不是拼字符串）：打包器据此给每门语言
- * 切一个分包，用到才下载。语法本体来自 @shikijs/langs —— 就是 VS Code 生态里那份
- * TextMate 语法，**这里一行高亮正则都不写**。
+ * Written as a static `import('@shikijs/langs/xxx')` (not a concatenated string): the bundler
+ * then splits each language into its own chunk, downloaded only when used. The grammar itself
+ * comes from @shikijs/langs — the same TextMate grammars from the VS Code ecosystem; **not a
+ * single highlight regex is written here**.
  */
 export const GRAMMAR_LOADERS: Record<string, () => Promise<GrammarModule>> = {
   javascript: () => import('@shikijs/langs/javascript'),
@@ -83,39 +89,40 @@ export const GRAMMAR_LOADERS: Record<string, () => Promise<GrammarModule>> = {
   graphql: () => import('@shikijs/langs/graphql'),
 }
 
-/** vscode-textmate 的 IToken 在宿主侧的最小形状（行内偏移，不是全局偏移） */
+/** Minimal host-side shape of vscode-textmate's IToken (offset within the line, not a global offset) */
 export interface RawToken {
   startIndex: number
   endIndex: number
   scopes: string[]
 }
 
-/** 一份可以逐行喂的语法。vscode-textmate 的 IGrammar 正好是这个形状 */
+/** A grammar that can be fed line by line. vscode-textmate's IGrammar has exactly this shape */
 export interface GrammarLike {
   tokenizeLine(line: string, prev: unknown, timeLimit?: number): { tokens: RawToken[]; ruleStack: unknown }
 }
 
-/** 语法仓库：上层只要这一个方法 */
+/** Grammar registry: the upper layer needs only this one method */
 export interface GrammarRegistry {
   load(languageId: string): Promise<GrammarLike | null>
 }
 
-/* ---------- 引擎（oniguruma wasm + textmate registry） ---------- */
+/* ---------- Engine (oniguruma wasm + textmate registry) ---------- */
 
 let onigLibPromise: Promise<vsctm.IOnigLib> | null = null
 
 /**
- * 取 oniguruma 的 wasm 并初始化。
+ * Fetch the oniguruma wasm and initialize it.
  *
- * 地址要相对**页面**解析（同 lib/voice/whisper/runtime.ts 的处理）：打包后资源在
- * assets/ 下，dev 与 file:// 两种情形都靠 document.baseURI 兜住。
- * 失败不缓存（onigLibPromise 置回 null），下次再试——开发时依赖重新预打包会让
- * 旧地址短暂失效，缓存住失败就再也起不来了。
+ * The address is resolved relative to the **page** (same treatment as
+ * lib/voice/whisper/runtime.ts): after bundling assets live under assets/, and both the dev and
+ * file:// cases are covered by document.baseURI. Failures are not cached (onigLibPromise is set
+ * back to null) and retried next time — during development a dependency re-prepackage can make
+ * the old address briefly invalid; caching a failure would leave it unable to start again.
  */
 function loadOniguruma(): Promise<vsctm.IOnigLib> {
   if (!onigLibPromise) {
     if (typeof process !== 'undefined' && process.env?.VITEST) {
-      // Vitest 测试环境：不经网络请求 wasm，返回空 scanner 避免 HappyDOM 产生未捕获的 fetch rejection
+      // Vitest test environment: do not fetch the wasm over the network; return an empty scanner to avoid an uncaught fetch rejection in HappyDOM
       onigLibPromise = Promise.resolve({
         createOnigScanner: () => ({
           findNextMatchSync: () => null,
@@ -147,13 +154,14 @@ function loadOniguruma(): Promise<vsctm.IOnigLib> {
 }
 
 /**
- * 造一个 TextMate 语法仓库。
+ * Build a TextMate grammar registry.
  *
- * 缓存分两层，各管一段：
- * - `rawByScope`：语法**原文**，按 scopeName 存。一份模块带出来的依赖也进这里，
- *   于是 embedded 语法（HTML 里的 CSS/JS）不必再单独安排加载；
- * - `pending`：`languageId → Promise<IGrammar>`。同一个语言被两个代码块同时要，
- *   只会加载一次（这正是「第一次出现 javascript 才加载，之后直接用缓存」那件事）。
+ * Caching has two layers, each covering a segment:
+ * - `rawByScope`: the grammar **source**, stored by scopeName. Dependencies brought out by one
+ *   module go here too, so embedded grammars (CSS/JS in HTML) do not need a separate load plan;
+ * - `pending`: `languageId → Promise<IGrammar>`. If two code blocks ask for the same language
+ *   at once, it loads only once (this is the 'load javascript on first appearance, reuse the
+ *   cache afterward' behavior).
  */
 export function createTextMateRegistry(): GrammarRegistry {
   const rawByScope = new Map<string, RawGrammarLike>()
@@ -185,12 +193,12 @@ export function createTextMateRegistry(): GrammarRegistry {
     const def = LANGUAGES.find((l) => l.id === languageId)
     if (!def) return Promise.resolve(null)
     const task = (async () => {
-      // 先自己把模块载进来（避免只靠 loadGrammar 回调那条路，顺序更直白）
+      // Load the module ourselves first (avoid relying only on the loadGrammar callback path; the order is more straightforward)
       await loadRaw(languageId)
       const grammar = await registry.loadGrammar(def.scope)
       return (grammar as unknown as GrammarLike) ?? null
     })().catch((err: unknown) => {
-      // 失败不留缓存：可能是开发期依赖重新预打包导致的短暂失效，下次重试即可
+      // Do not keep a cache entry on failure: it may be a brief invalidation from a dev-time dependency re-prepackage; retry next time
       pending.delete(languageId)
       console.warn(`[syntax] ${languageId} 的语法加载失败`, err)
       return null
@@ -204,7 +212,7 @@ export function createTextMateRegistry(): GrammarRegistry {
 
 let shared: GrammarRegistry | null = null
 
-/** 全应用共用的那一份（语法与其 tokenize 状态都贵，别每个代码块造一个） */
+/** The one shared across the whole app (grammars and their tokenize state are both expensive; do not build one per code block) */
 export function defaultGrammarRegistry(): GrammarRegistry {
   if (!shared) shared = createTextMateRegistry()
   return shared

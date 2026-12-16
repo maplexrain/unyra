@@ -1,8 +1,10 @@
 /**
- * 这个文件负责考试窗口（第二个 BrowserWindow）的全部：开窗、状态转发、关窗拦截与它的 IPC。
+ * Owns everything about the exam window (second BrowserWindow): open window, state forwarding, close
+ * interception, and its IPC.
  *
- * 四个模块级状态（examWindow / examAllowClose / examCloseReason / examInitialState）刻意与
- * 读写它们的函数待在同一份里：它们是单例语义，拆到两个模块就成了两份。
+ * The four module-level states (examWindow / examAllowClose / examCloseReason / examInitialState)
+ * deliberately stay in this file with the functions reading/writing them: they are singleton semantics;
+ * splitting them into two modules would make two copies.
  */
 import { BrowserWindow, ipcMain } from 'electron'
 import path from 'node:path'
@@ -19,33 +21,37 @@ import {
   type CropBoxInput,
 } from '../exam/imageCrop'
 
-/* ---------- 考试窗口 ---------- */
+/* ---------- Exam window ---------- */
 
-/** 考试窗口关掉的原因：主窗口据此决定收尾的分寸（要不要保住那一轮作答） */
+/** Why the exam window closed: the main window uses this to decide how much cleanup to do (whether to keep that round of answers) */
 export type ExamCloseReason = 'host' | 'quit' | 'closed'
 
 /**
- * 考试窗口：与主窗口**同一份渲染产物**的第二个 BrowserWindow，靠查询参数
- * `?examWindow=1` 分支（渲染层自己认这个参数，主进程不管它渲染成什么）。
+ * Exam window: a second BrowserWindow with the **same render bundle** as the main window, branched by
+ * query param `?examWindow=1` (the renderer recognizes this param itself; the main process does not
+ * care what it renders as).
  *
- * 这一节只做三件事——开窗、转发、关窗，**不解释考试数据**：载荷一律 unknown 原样中转。
- * 数据所有权也是刻意的：主窗口是唯一写盘方，考试窗口只发事件、收状态。
- * 「谁是权威」不靠约定靠结构——两个窗口各写一半才是真会丢数据的那种设计。
+ * This section does only three things — open, forward, close — and **does not interpret exam data**:
+ * payloads pass through verbatim as unknown. Data ownership is deliberate too: the main window is the
+ * only writer to disk; the exam window only sends events and receives state. "Who is authoritative"
+ * relies on structure, not convention — two windows each writing half is the design that really loses
+ * data.
  */
 let examWindow: BrowserWindow | null = null
-/** 这一轮关闭是否已经放行（确认放弃 / 已交卷 / 主窗口要求 / 应用退出） */
+/** Whether this close has been released already (confirm abandon / submitted / main window requested / app exit) */
 let examAllowClose = false
-/** 窗口真的关掉时该报给主窗口的原因 */
+/** Reason to report to the main window when the window really closes */
 let examCloseReason: ExamCloseReason = 'closed'
-/** 开窗时主窗口递来的那份状态：页面加载完补发一次（不保证送达，见 openExamWindow） */
+/** State handed over by the main window when opening: resent once after the page loads (delivery not guaranteed; see openExamWindow) */
 let examInitialState: unknown
 
 /**
- * 主窗口：考试窗口之外的那一个。
+ * Main window: the one other than the exam window.
  *
- * 不能沿用下面 mainWindow() 的「取第一个」：考试窗口也是窗口，主窗口一旦先关掉，
- * `getAllWindows()[0]` 就成了考试窗口，事件会被发回它自己（表现是主窗口永远收不到
- * 「考试窗口关了」，状态一直挂在「考试中」）。
+ * Cannot reuse mainWindow()'s "take the first" below: the exam window is a window too; once the main
+ * window closes first, `getAllWindows()[0]` becomes the exam window and events would be sent back to
+ * itself (symptom: the main window never receives "exam window closed" and the state stays stuck in
+ * "exam in progress").
  */
 function hostWindow(): BrowserWindow | null {
   const win = mainWindow()
@@ -53,14 +59,14 @@ function hostWindow(): BrowserWindow | null {
   return win ?? null
 }
 
-/** 发给主窗口。主窗口已经不在了就静默丢掉——此刻考试窗口是孤儿，等它自己关掉 */
+/** Send to the main window. Drop silently if the main window is gone — the exam window is an orphan now; wait for it to close itself */
 function sendToHost(channel: string, payload: unknown): void {
   const win = hostWindow()
   if (!win || win.webContents.isDestroyed()) return
   win.webContents.send(channel, payload)
 }
 
-/** 发给考试窗口。没开、或正在销毁就丢掉（关窗过程中消息还可能在路上） */
+/** Send to the exam window. Drop if not open or being destroyed (messages may still be in flight during close) */
 function sendToExam(channel: string, payload?: unknown): void {
   if (!examWindow || examWindow.isDestroyed()) return
   if (examWindow.webContents.isDestroyed()) return
@@ -68,8 +74,9 @@ function sendToExam(channel: string, payload?: unknown): void {
 }
 
 /**
- * 开考试窗口。已经开着就把那一个叫到前面来（`reused: true`），绝不另开第二个——
- * 两个窗口对着同一份试卷各记一份答题时间与切屏记录，事后谁都说不清哪份算数。
+ * Open the exam window. If already open, bring that one to the front (`reused: true`); never open a
+ * second — two windows against the same paper each record their own answer times and screen-switch
+ * logs, and afterward neither can say which counts.
  */
 export async function openExamWindow(payload: unknown): Promise<{ ok: boolean; reused?: boolean; error?: string }> {
   examInitialState = payload
@@ -90,7 +97,7 @@ export async function openExamWindow(payload: unknown): Promise<{ ok: boolean; r
     height: 820,
     minWidth: 860,
     minHeight: 600,
-    // 与主窗口同一个理由：第一帧之前就铺好底色，深色主题下开窗不再白闪
+    // Same reason as the main window: lay down the background before the first frame, so dark themes no longer flash white on open
     backgroundColor: startupBackground(),
     title: t('归一 Unyra · 考试'),
     icon: appTaskbarIcon(),
@@ -104,7 +111,7 @@ export async function openExamWindow(payload: unknown): Promise<{ ok: boolean; r
           frame: false,
         }),
     webPreferences: {
-      // 与主窗口同一个 preload：渲染层靠 ?examWindow=1 分辨自己是哪一侧
+      // Same preload as the main window: the renderer tells which side it is via ?examWindow=1
       preload: path.join(__dirname, 'preload.cjs'),
       nodeIntegration: false,
       contextIsolation: true,
@@ -115,17 +122,17 @@ export async function openExamWindow(payload: unknown): Promise<{ ok: boolean; r
 
   win.once('ready-to-show', () => win.show())
   attachConsoleForwarding(win)
-  // 考试窗口里也有链接（题干、讲解）：同样的规矩，一律交给系统浏览器
+  // The exam window also has links (questions, explanations): same rule, all handed to the system browser
   hardenLinks(win.webContents)
 
   /**
-   * 关闭拦截：考试中途关窗必须由考试界面自己决定（弹「确认放弃 / 已交卷」），
-   * 所以先把默认行为挡住，再让它去问。
+   * Close interception: closing mid-exam must be decided by the exam UI itself (prompt "confirm abandon
+   * / submitted"), so block the default behavior first, then let it ask.
    *
-   * 放行的判据只有一个 examAllowClose——它只在两条路上变真：考试界面调
-   * examGuest.allowClose()，或主窗口调 examHost.close()（含应用退出那一趟）。
-   * 别在这里加「已经交卷就放行」之类的判断：主进程不解释考试数据，
-   * 它无从知道那一轮到底交没交。
+   * The only release criterion is examAllowClose — it becomes true on just two paths: the exam UI calls
+   * examGuest.allowClose(), or the main window calls examHost.close() (including the app-exit run). Do
+   * not add "submitted already, allow" judgments here: the main process does not interpret exam data and
+   * cannot know whether that round was actually submitted.
    */
   win.on('close', (event) => {
     if (examAllowClose) return
@@ -142,11 +149,12 @@ export async function openExamWindow(payload: unknown): Promise<{ ok: boolean; r
   })
 
   /**
-   * 主窗口没了就把考试窗口一起收掉：否则最后一个窗口是它，应用既不退出
-   * （window-all-closed 不触发），也没有任何人能再给它推状态——一个点不动的空窗口。
+   * When the main window is gone, close the exam window too: otherwise it is the last window, and the app
+   * neither exits (window-all-closed does not fire) nor has anyone who can push state to it — a dead
+   * empty window.
    *
-   * 监听器在考试窗口关掉时摘掉：主窗口可能被重新创建（托盘 / activate），
-   * 而每开一次考试就挂一个监听的话，第二次就挂了两份。
+   * The listener is detached when the exam window closes: the main window may be recreated (tray /
+   * activate); attaching one listener per exam would leave two copies on the second run.
    */
   const host = hostWindow()
   const onHostGone = (): void => closeExamWindow('quit')
@@ -154,12 +162,13 @@ export async function openExamWindow(payload: unknown): Promise<{ ok: boolean; r
   win.once('closed', () => host?.removeListener('closed', onHostGone))
 
   /**
-   * 页面加载完，把开窗时递来的那份状态补发一次。
+   * After the page loads, resend the state handed over at open.
    *
-   * 说清楚它不保证送达：渲染层的 onState 监听通常挂在 React 的 effect 里，比
-   * did-finish-load 还晚，这一发可能落在监听挂上之前——send 是没有回执的。
-   * **可靠的那条路是「考试界面挂好监听后自己 emit 一个准备好了，主窗口收到再 push 一次」**，
-   * 这里只是顺手带一脚，省掉最常见情况下的一次往返。
+   * Be clear this is not guaranteed to arrive: the renderer's onState listener usually lives in a React
+   * effect, later than did-finish-load, so this send may land before the listener attaches — send has no
+   * receipt. **The reliable path is "the exam UI emits a ready signal after attaching its listener; the
+   * main window pushes once more on receipt"**; this just kicks it along to save one round trip in the
+   * common case.
    */
   win.webContents.once('did-finish-load', () => {
     if (examInitialState !== undefined) sendToExam('exam:state', examInitialState)
@@ -172,18 +181,18 @@ export async function openExamWindow(payload: unknown): Promise<{ ok: boolean; r
       await win.loadFile(path.join(__dirname, '..', 'dist', 'index.html'), { query: { examWindow: '1' } })
     }
     /**
-     * 开发环境下自动打开 DevTools（与主窗口同一套规矩，见 windows.ts）：
-     * dev 运行一律打开，方便调考试窗口自己的分支；打包运行用
-     * MOJI_DEVTOOLS=1 显式打开。detach 模式：独立窗口，不挤占考试卷面。
+     * Open DevTools automatically in development (same rule as the main window; see windows.ts):
+     * always open in dev to debug the exam window's own branch; in packaged builds open explicitly with
+     * MOJI_DEVTOOLS=1. Detached mode: separate window, not crowding the exam paper.
      */
     if (isDev || process.env.MOJI_DEVTOOLS === '1') {
       win.webContents.openDevTools({ mode: 'detach' })
     }
     return { ok: true }
   } catch (err) {
-    // 加载失败（dev 服务器半死不活、产物缺失）：把半成品收掉再说失败。
-    // 不 destroy 的话 examWindow 会一直「开着」，之后每次 open 都走进 reused 那条路，
-    // 用户点「考试」什么都不会发生，还找不到原因
+    // Load failure (dev server half-dead, build artifact missing): tear down the half-built window before reporting failure.
+    // Without destroy, examWindow stays "open"; every later open takes the reused path,
+    // and clicking "exam" does nothing, with no way to find the cause.
     if (!win.isDestroyed()) win.destroy()
     examWindow = null
     return { ok: false, error: err instanceof Error ? err.message : t('考试窗口打不开') }
@@ -191,11 +200,12 @@ export async function openExamWindow(payload: unknown): Promise<{ ok: boolean; r
 }
 
 /**
- * 把主窗口叫回前台。
+ * Bring the main window back to the front.
  *
- * 交卷 / 放弃之后考试窗口就关了，而它刚才一直占着全屏——用户面对的是一个被黑遮罩盖住的
- * 主窗口（遮罩要等主窗口把状态落盘才会撤），从全屏退出来时那扇窗还很容易留在后面。
- * 所以关考试窗口这一趟顺手把主窗口叫到最前面：这是一次「接下来该看这里了」的交接。
+ * After submit / abandon the exam window closes, and it held fullscreen until then — the user faces a
+ * main window covered by a black mask (the mask lifts only after the main window persists state), and
+ * when exiting fullscreen that window easily stays behind. So closing the exam window also brings the
+ * main window to the front: a handover saying "this is where to look next".
  */
 function focusHostWindow(): void {
   const win = hostWindow()
@@ -206,59 +216,60 @@ function focusHostWindow(): void {
   win.moveTop()
 }
 
-/** 关掉考试窗口（先放行这一次关闭）。reason 会随 exam:windowClosed 报给主窗口 */
+/** Close the exam window (release this close first). reason is reported to the main window with exam:windowClosed */
 export function closeExamWindow(reason: ExamCloseReason): void {
   const win = examWindow
   if (!win || win.isDestroyed()) return
   examAllowClose = true
   examCloseReason = reason
   win.close()
-  // 只有「这一场收尾了」才把主窗口叫回来（quit 那一趟主窗口自己也要关了）
+  // Bring the main window back only when "this session is over" (on the quit run the main window closes itself too)
   if (reason !== 'quit') focusHostWindow()
 }
 
 /**
- * 考试窗口的 IPC。它自己那侧（window.mojiNative.examGuest）只能发事件、收状态、
- * 要求全屏——**没有任何一条通道能把考试数据写进磁盘**：写盘永远发生在主窗口那侧。
+ * Exam window IPC. Its own side (window.mojiNative.examGuest) can only send events, receive state, and
+ * request fullscreen — **no channel writes exam data to disk**: writing always happens on the main
+ * window side.
  *
- * 每一条都要防两种「已经没了」：窗口被销毁、webContents 已销毁。关窗那一瞬间
- * 这些消息还在路上是常态，不该在主进程里炸出异常。
+ * Every entry must guard against two "already gone" states: window destroyed, webContents destroyed.
+ * Messages still in flight at the close instant are normal; they must not throw in the main process.
  */
 export function registerExamIpc(): void {
-  /** 这条通道的语义是「考试窗口 → 主窗口」，别的窗口发来的一律不认 */
+  /** This channel's semantics are "exam window → main window"; anything sent by another window is rejected */
   const fromExam = (sender: unknown): boolean => !!examWindow && !examWindow.isDestroyed() && sender === examWindow.webContents
 
-  // 主窗口：开考试窗口（已经开着就聚焦并回 reused）
+  // Main window: open the exam window (focus and return reused if already open)
   ipcMain.handle('exam:open', (_e, payload: unknown) => openExamWindow(payload))
-  // 考试窗口主动获取初始状态（同步读取，避免冷启动时序竞态造成空白）
+  // Exam window actively fetches initial state (sync read, avoiding blank screens from cold-start timing races)
   ipcMain.handle('exam:getInitialState', () => examInitialState)
 
-  // 主窗口 → 考试窗口：状态推送
+  // Main window → exam window: state push
   ipcMain.on('exam:push', (_e, payload: unknown) => sendToExam('exam:state', payload))
 
-  // 主窗口要求关掉考试窗口：已经确认过了，不再弹确认
+  // Main window asks to close the exam window: already confirmed, no prompt again
   ipcMain.on('exam:close', () => closeExamWindow('host'))
 
-  // 考试窗口 → 主窗口：事件（开始考试、作答、交卷…主进程一个字段都不看）
+  // Exam window → main window: events (start exam, answer, submit… the main process reads no field)
   ipcMain.on('exam:emit', (event, payload: unknown) => {
     if (!fromExam(event.sender)) return
     sendToHost('exam:windowEvent', payload)
   })
 
-  // 考试界面确认「可以关了」（放弃 / 已交卷）：放行之后由它自己调 window.close()
+  // Exam UI confirms "can close" (abandon / submitted): after release it calls window.close() itself
   ipcMain.on('exam:allowClose', (event) => {
     if (!fromExam(event.sender)) return
     examAllowClose = true
   })
 
-  // 开始考试后全屏（退出全屏传 false）
+  // Fullscreen after exam start (pass false to exit fullscreen)
   ipcMain.on('exam:fullscreen', (event, on: unknown) => {
     if (!fromExam(event.sender)) return
     if (!examWindow || examWindow.isDestroyed()) return
     examWindow.setFullScreen(on === true)
   })
 
-  // 裁切手写答案图片
+  // Crop handwritten answer image
   ipcMain.handle(
     'exam:cropImage',
     async (
@@ -274,7 +285,7 @@ export function registerExamIpc(): void {
     },
   )
 
-  // 裁切预检红框标绘
+  // Crop pre-check red-box annotation
   ipcMain.handle(
     'exam:previewCrop',
     async (
@@ -291,7 +302,7 @@ export function registerExamIpc(): void {
     },
   )
 
-  // 顺时针旋转整张答卷
+  // Rotate the whole answer sheet clockwise
   ipcMain.handle(
     'exam:rotateSheet',
     async (_event, payload: { imagePath: string; degrees: number }) => {

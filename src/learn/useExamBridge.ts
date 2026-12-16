@@ -1,19 +1,25 @@
 /**
- * 考试窗口与主窗口之间的桥（**主窗口这一侧**）。
+ * Bridge between the exam window and the main window (**main-window side**).
  *
- * 分工写在最前面，因为它是这一块唯一的架构决定：
- * - **主窗口是数据拥有者**：开考、作答、单题耗时、切屏、交卷、放弃，全都回这里落盘
- *   （它才持有 store，落盘是它的事）；
- * - **考试窗口只发事件、收状态**：它连 store 都读不到，全屏、倒计时、计时区都在它自己那边，
- *   但一笔数据都不写。
+ * Division is written up front because it is the only architecture decision in this
+ * block:
+ * - **The main window owns the data**: opening the exam, answering, per-question
+ *   time, screen switches, submitting, giving up all persist back here (it holds the
+ *   store; persistence is its job);
+ * - **The exam window only sends events and receives state**: it cannot even read the
+ *   store; fullscreen, countdown, and timing area are all on its own side, but it
+ *   writes no data.
  *
- * 两个后果值得说明：
- * 1. 考试窗口崩了/被强杀，主窗口这边还留着一次 ongoing 的考试——所以有 onClosed 兜底
- *    与启动时的清理（见 reapStale），否则主窗口会一直盖着黑遮罩出不来；
- *    （单题耗时也在这边算：考试窗口只报「哪一题落定了什么」，时间由 learn/examRecords 按
- *    相邻两次落定的时间戳推——界面那侧因此不需要任何计时配合。）
- * 2. 交卷之后由**这里**触发判分+讲解那套工作流：判分要读刚交上来的卷子，
- *    而「什么时候算交卷」只有这里知道。
+ * Two consequences are worth noting:
+ * 1. If the exam window crashes / is killed hard, the main window still holds one
+ *    ongoing exam — so there is an onClosed fallback and startup cleanup (see
+ *    reapStale); otherwise the main window stays stuck behind a black mask. (Per
+ *    -question time is also computed here: the exam window only reports "what landed
+ *    on which question"; time is derived by learn/examRecords from the timestamps of
+ *    two adjacent landings — so the UI side needs no timing cooperation.)
+ * 2. After submission, the "scoring + explanation" workflow is triggered **here**:
+ *    scoring must read the just-submitted paper, and only here knows "when the
+ *    submission counts".
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { native } from '../lib/native'
@@ -31,37 +37,37 @@ import { examByIdInStore } from './v4/examOps'
 import type { LearnStore } from './types'
 import { t } from '../i18n'
 
-/** 推给考试窗口的状态。主进程只转发，形状由两侧自己约定 */
+/** State pushed to the exam window. The main process only forwards; the shape is agreed by both sides */
 export interface ExamWindowState {
-  /** intro：还没开考（开始 / 退出）；running：正在考；settled：已收尾（交卷或放弃） */
+  /** intro: exam not started (start / exit); running: in progress; settled: wrapped up (submitted or given up) */
   phase: 'intro' | 'running' | 'settled'
   examId: string
   nodeId: string
   title: string
   kind: ExamKind
   level: ExamLevel
-  /** 0 = 不限时 */
+  /** 0 = untimed */
   minutes: number
   totalPoints: number
   questions: ExamQuestion[]
-  /** running 时有；考试窗口据此恢复作答（重开窗口也不丢） */
+  /** Present when running; the exam window restores answering from it (kept even if the window reopens) */
   attempt?: { id: string; startedAt: number; forceSubmit: boolean; answers: ExamAnswer[]; handwrittenImages?: string[] }
-  /** settled 时那句提示 */
+  /** The message shown when settled */
   notice?: string
 }
 
-/** 考试窗口发来的事件 */
+/** Event sent from the exam window */
 export type ExamWindowEvent =
-  /** 界面挂好了：请把当前状态推过来（open 的载荷不保证送达，见 lib/native 的说明） */
+  /** UI mounted: please push the current state over (the open payload is not guaranteed to arrive, see the note in lib/native) */
   | { type: 'ready' }
   | { type: 'start'; at: number; forceSubmit: boolean }
   | { type: 'input'; questionId: string; value: string[]; text?: string; image?: string; rawImage?: string; at: number }
   | { type: 'blurStart'; at: number }
   | { type: 'blurEnd'; at: number }
   | { type: 'setHandwritten'; images: string[] }
-  /** 交卷（含「到点强制交卷」那一次） */
+  /** Submit (including the forced submit at the deadline) */
   | { type: 'submit'; at: number }
-  /** 放弃：判 0 分，不判分、不讲解 */
+  /** Give up: score 0, no scoring, no explanation */
   | { type: 'abandon'; at: number }
 
 export interface ExamLive {
@@ -70,17 +76,17 @@ export interface ExamLive {
   nodeId: string
 }
 
-/** 正在考的那一次（有它就盖黑遮罩）；列表里据此禁用「考试」按钮 */
+/** The in-progress attempt (it shows the black mask when present); the list disables the "exam" button from it */
 export interface ExamBridgeApi {
-  /** 打开考试窗口（没开考的那一份给 intro）；live 非空时改为聚焦已有窗口 */
+  /** Open the exam window (the not-started copy gets intro); when live is non-empty, focus the existing window instead */
   openExam: (examId: string) => void
-  /** 把考试窗口叫回前台（黑遮罩上那颗按钮） */
+  /** Bring the exam window back to the front (the button on the black mask) */
   reveal: () => void
-  /** 正在考的这一次；null = 没在考 */
+  /** The in-progress attempt; null = not taking an exam */
   live: ExamLive | null
 }
 
-/** 启动时清理上一次留下的「正在考」——应用被强杀时它就是脏数据 */
+/** Clean up the last leftover "in progress" at startup — it is dirty data when the app was killed hard */
 let reaped = false
 
 function shapeState(exam: Exam, attempt: ExamAttempt | undefined, notice?: string): ExamWindowState {
@@ -112,21 +118,22 @@ function shapeState(exam: Exam, attempt: ExamAttempt | undefined, notice?: strin
 export function useExamBridge(opts: {
   getLatest: () => LearnStore
   set: (next: LearnStore) => void
-  /** 交卷之后跑「判分 + 讲解」那套工作流 */
+  /** Run the "scoring + explanation" workflow after submission */
   onSubmitted: (examId: string, attemptId: string) => void
 }): ExamBridgeApi {
   const [live, setLive] = useState<ExamLive | null>(null)
   /**
-   * live 的镜像：IPC 的事件回调是**注册一次**的，读不到最新的 state，
-   * 所以每次都要有一份 ref 跟着。用 effect 同步而不是渲染期赋值——
-   * 渲染期改 ref 是 React 的禁忌（编译器会跳过整个组件的优化），
-   * 而回调真正被触发时它早就同步好了。
+   * Mirror of live: the IPC event callback is **registered once** and cannot read the
+   * latest state, so a ref copy follows along each time. Synced with an effect rather
+   * than assigned during render — changing ref during render is a React taboo (the
+   * compiler skips the component's whole optimization), and by the time the callback
+   * actually fires it is already synced.
    */
   const liveRef = useRef<ExamLive | null>(null)
   useEffect(() => {
     liveRef.current = live
   })
-  /** 刚点开、还没收到 ready 的那一份；ready 到达时用它决定推什么状态 */
+  /** The copy just opened, whose ready has not arrived yet; used to decide what state to push when ready arrives */
   const pendingRef = useRef<string | null>(null)
   const optsRef = useRef(opts)
   useEffect(() => {
@@ -137,11 +144,11 @@ export function useExamBridge(opts: {
     try {
       native().examHost.push(state)
     } catch {
-      // 没有考试窗口桥（浏览器里跑测试）：静默跳过，这条通道本来就是「尽力而为」
+      // No exam-window bridge (running tests in browser): skip silently; this channel is "best effort" by nature
     }
   }, [])
 
-  /* 启动时把上一次留下的 ongoing 清掉：应用被强杀、或考试窗口没走完退出流程 */
+  /* Clear the ongoing left over from last time at startup: app killed hard, or exam window exited without finishing the flow */
   useEffect(() => {
     if (reaped) return
     reaped = true
@@ -246,7 +253,7 @@ export function useExamBridge(opts: {
           liveRef.current = null
           setLive(null)
           push({ ...shapeState(exam, undefined), phase: 'settled', notice: t('已交卷，导师正在判分与讲解…') })
-          // 让界面先把那句话显示出来，再关窗
+          // Let the UI show that message first, then close the window
           window.setTimeout(() => host.close(), 900)
           onSubmitted(examId, attemptId)
           return
@@ -267,7 +274,7 @@ export function useExamBridge(opts: {
 
     const offEvent = host.onEvent(handle)
     const offClosed = host.onClosed(() => {
-      // 兜底：窗口关掉了但这一场还挂着（强杀、崩溃、主进程收窗口）
+      // Fallback: window closed but this session still hangs (killed hard, crash, main process collected the window)
       const current = liveRef.current
       liveRef.current = null
       setLive(null)
@@ -289,7 +296,7 @@ export function useExamBridge(opts: {
     (examId: string) => {
       const store = optsRef.current.getLatest()
       const running = ongoingAttemptInStore(store)
-      // 已经有一场在考：只把窗口叫回前台，不再开第二次（单例窗口）
+      // A session is already in progress: only bring the window forward, do not open a second time (single-instance window)
       if (running) {
         pendingRef.current = running.exam.id
         liveRef.current = { examId: running.exam.id, attemptId: running.attempt.id, nodeId: running.exam.nodeId }
@@ -297,7 +304,7 @@ export function useExamBridge(opts: {
         try {
           void native().examHost.open(shapeState(running.exam, running.attempt))
         } catch {
-          // 没有桥就算了：这种情况下也不会真的有一场在考
+          // No bridge, then skip: in this case there is no real in-progress session either
         }
         return
       }
@@ -323,7 +330,7 @@ export function useExamBridge(opts: {
       const state = exam ? shapeState(exam, running) : { examId: current.examId, nodeId: current.nodeId }
       native().examHost.open(state)
     } catch {
-      // 同上：没有桥时无事可做
+      // Same as above: nothing to do without a bridge
     }
   }, [])
 

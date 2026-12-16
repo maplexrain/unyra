@@ -1,28 +1,30 @@
 /**
- * 节点文档的取值小工具（纯搬运自 learn/types.ts，对外仍由 learn/types 门面原名转发）：
- * 带兜底的读取器——notesOf / docOf / superDocsOf。
- * 只 `import type` 依赖 types/node 的类型，没有值级依赖。
+ * Small value helpers for node documents (ported verbatim from learn/types.ts, still
+ * re-exported by name through the learn/types facade): readers with fallbacks — notesOf /
+ * docOf / superDocsOf. Depends only on types/node types via `import type`; no value-level
+ * dependency.
  */
 
 import type { DocKind, NodeDocs, NoteFile, SuperDocFile } from './node'
 
-/** 一个节点的全部超级文档；老节点没有这一项时按空数组处理 */
+/** All superdocs of a node; treated as an empty array on old nodes without this field */
 export function superDocsOf(node: { superdocs?: SuperDocFile[] }): SuperDocFile[] {
   return node.superdocs ?? []
 }
 
-/** 一个节点的全部笔记；老数据没有这一项时按空数组处理 */
+/** All notes of a node; treated as an empty array on old data without this field */
 export function notesOf(node: { notes?: NoteFile[] }): NoteFile[] {
   return node.notes ?? []
 }
 
 /**
- * 取某个节点的某份文档正文。
+ * Take the body of a given document of a node.
  *
- * 'note' 取的是**第一份笔记**：这个函数是给「只关心有没有内容 / 拿一段上下文」的调用方
- * 用的（Agent 的默认笔记、选段提问的上下文等）。要指名某一份笔记，走 learn/notes 的
- * findNote 或 paths 的「笔记/名称」寻址——别在这里加第二个参数，那会让「哪一份」这件事
- * 散到每个调用点上。
+ * 'note' takes the **first note**: this function is for callers that only care "is there
+ * content / take a passage of context" (the agent's default note, context for segment
+ * questions, etc.). To name a specific note, go through learn/notes findNote or the
+ * "note / name" addressing in paths — do not add a second parameter here, which would
+ * scatter "which one" to every call site.
  */
 export function docOf(node: { docs: NodeDocs; notes?: NoteFile[] }, kind: DocKind): string {
   if (kind === 'note') return node.notes?.[0]?.content ?? ''

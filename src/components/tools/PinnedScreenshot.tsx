@@ -115,7 +115,7 @@ export default function PinnedScreenshot({ item, onClose, onToast }: PinnedScree
           className="block max-h-[80vh] max-w-[80vw] object-contain pointer-events-none"
         />
 
-        {/* 顶部悬浮操作栏 */}
+        {/* Floating action bar at the top */}
         <div className="absolute right-1.5 top-1.5 flex items-center gap-1 rounded-md bg-black/70 p-1 opacity-0 backdrop-blur-sm transition-opacity group-hover:opacity-100">
           <button
             type="button"

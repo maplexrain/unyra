@@ -1,4 +1,4 @@
-/** 字符偏移 → 行/列（均从 1 开始） */
+/** Character offset -> line/column (both 1-based) */
 export function offsetToLineCol(source: string, offset: number): { line: number; col: number } {
   const before = source.slice(0, offset)
   const line = before.split('\n').length
@@ -6,7 +6,7 @@ export function offsetToLineCol(source: string, offset: number): { line: number;
   return { line, col }
 }
 
-/** 把 Markdown / LaTeX 压成适合单行展示的纯文本片段 */
+/** Compress Markdown / LaTeX into a plain-text fragment suitable for single-line display */
 export function plainSnippet(md: string, max = 140): string {
   const s = md
     .replace(/\$\$[\s\S]*?\$\$/g, ' ')

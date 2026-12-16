@@ -1,9 +1,11 @@
 /**
- * `api.node` 这一组的**签名与用法**——从 `learn/v4/registry` 实时拼装。
+ * The **signature and usage** for the `api.node` group — assembled live from
+ * `learn/v4/registry`.
  *
- * 为什么单独一个文件：注册表里不再手写 200 多字的业务规则（那正是代码与文档漂移的来源）。
- * 加一种节点类型 = 在 registry 里加一条，这里的 9 条 api 说明与类型清单跟着变；
- * apiRegistry 只负责把这一组塞进展示顺序里。
+ * Why a separate file: the registry no longer hand-writes 200-plus characters of business
+ * rules (that is exactly where code and docs drift). Adding a node type means adding one
+ * entry in the registry; the 9 api descriptions and the type list here follow along.
+ * apiRegistry only places this group in the display order.
  */
 
 import { ALL_NODE_KINDS, NODE_KIND_REGISTRY } from '../../learn/v4/registry'
@@ -25,7 +27,7 @@ function kindLine(kind: NodeKind): string {
   return `  - ${kind}（${spec.label}）：create 给 ${spec.agentDoc.createFields}；update 能改 ${spec.agentDoc.updateFields}`
 }
 
-/** 9 行类型清单：一次列全，省掉模型逐个试错 */
+/** 9-line type list: list them all at once, so the model need not trial-and-error each one */
 export function nodeKindTable(): string {
   return ALL_NODE_KINDS.map(kindLine).join('\n')
 }

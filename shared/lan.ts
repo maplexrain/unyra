@@ -1,6 +1,6 @@
 /**
- * 局域网互联与文件传输服务契约。
- * 共享于渲染层、主进程与移动端 H5 之间。
+ * Contract for the LAN interconnect and file transfer service.
+ * Shared by the renderer, the main process and the mobile H5 client.
  */
 
 export interface LanDeviceInfo {
@@ -36,15 +36,15 @@ export interface LanServerStatus {
 }
 
 export interface LanRequestFileOptions {
-  /** 提示语（如：请拍摄或选择错题照片） */
+  /** Prompt text (e.g. 'take or pick a photo of the wrong answer') */
   prompt?: string
-  /** 允许接收的 MIME 类型或文件扩展名，如 'image/*', '.pdf' */
+  /** Accepted MIME types or file extensions, e.g. 'image/*', '.pdf' */
   accept?: string
-  /** 指定请求发送给哪台设备（如果不指定则向所有当前已连接设备广播） */
+  /** Which device the request goes to (broadcast to all currently connected devices when omitted) */
   deviceId?: string
-  /** 超时毫秒数，默认 180000 (3分钟) */
+  /** Timeout in ms, default 180000 (3 minutes) */
   timeoutMs?: number
-  /** 若当前没有设备连接，是否先保留请求待设备连接后自动发出，默认 false */
+  /** Whether to park the request until a device connects when none is connected now; default false */
   waitForDevice?: boolean
 }
 
@@ -54,13 +54,13 @@ export interface LanRequestFileResult {
   error?: string
 }
 
-/** 移动端向服务器发送的 WebSocket 信令消息 */
+/** WebSocket signalling messages the mobile client sends to the server */
 export type LanWsClientMessage =
   | { type: 'device_join'; deviceId: string; deviceName: string; userAgent?: string }
   | { type: 'pong' }
   | { type: 'intent_rejected'; requestId: string; reason?: string }
 
-/** 服务器向移动端推送的 WebSocket 信令消息 */
+/** WebSocket signalling messages the server pushes to the mobile client */
 export type LanWsServerMessage =
   | { type: 'device_welcome'; serverName: string; deviceId: string }
   | { type: 'ping' }

@@ -1,16 +1,19 @@
 /*
- * 这个文件负责：**新建文件**那一页的编辑视图——还没有落点、也没有类型的那一份正文。
+ * This file owns the edit view of the **new file** page: the body that has no landing spot or
+ * type yet.
  *
- * 它为什么单独一个组件、而不是复用 LocalDoc：LocalDoc 的一切都建立在「磁盘上有一个
- * 真实文件」之上——打开时读一次、保存写回原文件、外部改动监听、媒体预览、相对图片解析。
- * 新建文件页签恰恰相反：**磁盘上什么都没有**，正文只活在暂存区里（learn/drafts，
- * 基准是空文档），「存到哪儿」要到保存那一刻才由用户回答。硬塞进 LocalDoc 会让它
- * 到处长 if；而这里真正需要的只有一件东西——一个编辑区。
+ * Why it is its own component rather than reusing LocalDoc: everything in LocalDoc rests on
+ * 'there is a real file on disk' — read once on open, write back to that file on save, external
+ * change listener, media preview, relative image resolution. The new-file tab is the opposite:
+ * **nothing on disk**, the body lives only in the draft store (learn/drafts, baseline empty doc),
+ * and 'where to save' is answered by the user only at save time. Forcing it into LocalDoc would
+ * sprout ifs everywhere; here only one thing is truly needed — an editing area.
  *
- * 「未保存」这件事在这一页有两种表现，看起来不一致，其实是**故意的**：
- * - 编辑区左下角一直写「未保存」：这一份确实还没有落到任何文件上；
- * - 页签上那颗圆点只在**用户真的写了字**之后才出现——它跟着暂存区走（见 learn/drafts），
- *   而空白的、一个字都没写的草稿没有「要丢的东西」可言，关它不该弹确认框。
+ * 'Unsaved' shows two ways on this page that look inconsistent but are **intentional**:
+ * - the editor's lower-left always says 'unsaved': this body really has not landed on any file;
+ * - the tab dot appears only after the **user actually typed** — it follows the draft store (see
+ *   learn/drafts), and a blank draft with zero characters has nothing to lose, so closing it
+ *   should not prompt for confirmation.
  */
 
 import { FilePlus } from 'lucide-react'
@@ -18,32 +21,33 @@ import SourceEditor, { type SaveState } from './SourceEditor'
 import { t } from '../../i18n'
 
 interface Props {
-  /** 暂存区里这一份的正文（一个字都没写过就是 undefined） */
+  /** This body in the draft store (undefined if not a single character was typed). */
   draft?: string
-  /** 页签 ID（用于编辑器撤销栈历史持久化） */
+  /** Tab id (used to persist the editor's undo-stack history). */
   tabId?: string
-  /** 正文字号系数（与其它文档共用同一个设置） */
+  /** Body font-size coefficient (shared with other documents via the same setting). */
   scale: number
-  /** 改动写进暂存区；传空串表示「又改回没写过」，那一条暂存自己消失 */
+  /** Write the change into the draft store; an empty string means 'back to unwritten', and that draft disappears on its own. */
   onDraft: (text: string) => void
   saving: boolean
   saveError?: string
-  /** 保存：这一步才选路径、文件名与后缀（见 useDocSaveFlow 的 draft 分支） */
+  /** Save: this step chooses the path, filename and extension (see the draft branch of useDocSaveFlow). */
   onSave: () => void
 }
 
 export default function DraftDoc({ draft, tabId, scale, onDraft, saving, saveError, onSave }: Props) {
   const text = draft ?? ''
   /*
-   * 状态只有三种：保存中 / 保存失败 / 未保存。
-   * 没有「已保存」这一档——这一页存在的前提就是「还没有文件」，一旦存成，它当场
-   * 换成指向那个文件的本地文件页签（见 useDocSaveFlow），这个组件也就不在了。
+   * Only three states: saving / save failed / unsaved.
+   * There is no 'saved' tier — this page exists only because there is no file yet; once saved, it
+   * swaps on the spot into a local-file tab pointing at that file (see useDocSaveFlow), and this
+   * component is gone.
    */
   const state: SaveState = saving ? 'saving' : saveError ? 'error' : 'dirty'
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      {/* 页头那一句是这一页唯一的说明：它替用户回答「为什么保存还要问我文件名」 */}
+      {/* The header sentence is the only explanation on this page: it answers 'why ask me for a filename when saving'. */}
       <div className="flex shrink-0 items-center gap-2 border-b border-line bg-paper/70 px-3 py-1.5 text-[11.5px] text-ink-soft">
         <FilePlus size={13} className="shrink-0 text-seal" />
         <span className="min-w-0 flex-1 truncate">
@@ -66,7 +70,7 @@ export default function DraftDoc({ draft, tabId, scale, onDraft, saving, saveErr
         label={t('未命名')}
         historyKey={tabId ? 'draft:' + tabId : undefined}
         scale={scale}
-        // 还没有后缀可认，就是纯文本（保存之后才由文件名决定高亮哪门语言）
+        // No recognizable suffix yet: plain text (which language gets highlighted is decided by the file name only after save)
         ext=""
         placeholder={t('在这里写点什么…')}
       />

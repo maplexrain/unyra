@@ -1,10 +1,14 @@
 /**
- * 这个文件负责什么：**旧的大纲树 → 结构图**那两次历史迁移的占位（全图化重构，2026-10-24）。
+ * This file owns the placeholders for the two historical migrations from **old outline tree →
+ * structure diagram** (full-canvas refactor, 2026-10-24).
  *
- * 结构图 v2 的画布自有状态只剩**坐标表**，而坐标没存过的卡片由 deriveCanvas 按关系
- * 自动铺排（入口在最左、树按深度落列）——于是「从旧大纲树铺一张初图」这件事不再需要
- * 迁移脚本：老库升级后第一次打开结构页，画布自己就摆好了。两个历史迁移因此退役成
- * 占位（注册表还要它们在场，重跑什么都不做）。
+ * Structure diagram v2 keeps only the coordinate table in its canvas state, and cards with no
+ * stored coordinates are laid out automatically by deriveCanvas from relationships (entry on
+ * the left, tree drops into columns by depth) — so 'lay out an initial diagram from the old
+ * outline tree' no longer needs a migration script: the first time the structure page opens
+ * after a legacy library upgrade, the canvas arranges itself. The two historical migrations are
+ * therefore retired to placeholders (the registry still requires them to be present; rerunning
+ * them does nothing).
  */
 
 import type { MigrationContext, MigrationScript, MigrationStepResult } from './types'

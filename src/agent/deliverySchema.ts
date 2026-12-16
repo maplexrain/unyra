@@ -1,17 +1,22 @@
 /**
- * 交付账的**入参强校验**：把「模型应该怎么写」从提示词搬到沙箱拦截层。
+ * Strong validation of delivery ledger inputs: move "what the model should write" from the
+ * prompt into the sandbox interception layer.
  *
- * 从前提示词用大段文字描述 files / sources 的形状，模型写错时界面拿到的是被静默丢弃的
- * 半截账（normalizeDelivery 宽容失败），模型还以为自己交付成功——这是最典型的
- * 「提示词里写了、但没人执行」的规则。现在在调用口当场校验并回结构化错误码，
- * 模型 rexecute 一次就能改对；写对了才落账。
+ * Previously the prompt described the shape of files / sources in long prose; when the model
+ * got it wrong, the UI received a silently dropped half-ledger (normalizeDelivery fails
+ * leniently), while the model still believed it had delivered — the most typical "stated in
+ * the prompt but nobody enforces it" rule. Now we validate at the call site and return
+ * structured error codes; the model can fix it in one rexecute, and the ledger is written only
+ * when valid.
  *
- * 校验口径（2026-12-02 执行书 2.2）：
- * - files 项：必须有非空 `path`，`action` 必须是 created / updated / deleted 三者之一；
- * - sources 项：必须有 `title` 与 http(s) `url`；
- * - **空数组是合法的**：纯本地创作没有来源，`sources: []` 必须通过，否则模型会为了
- *   「过校验」编一个 URL；
- * - 不认识的键直接报错并列出允许的键，避免模型以为写了字段就会生效。
+ * Validation rules (2026-12-02 execution book 2.2):
+ * - files entry: must have a non-empty `path`, and `action` must be one of created / updated /
+ *   deleted;
+ * - sources entry: must have `title` and an http(s) `url`;
+ * - **an empty array is valid**: pure local work has no sources, `sources: []` must pass —
+ *   otherwise the model invents a URL just to "pass validation";
+ * - unknown keys error out directly and list the allowed keys, so the model does not assume a
+ *   written field takes effect.
  */
 import { normalizeDelivery, type DeliveryRecord } from './delivery'
 
@@ -19,14 +24,14 @@ export type DeliveryIssueCode = 'DELIVERY_SCHEMA_INVALID'
 
 export interface DeliveryValidationOk {
   ok: true
-  /** 归一化后的账；空数组时为 undefined（界面不渲染交付块） */
+  /** The normalized ledger; undefined when arrays are empty (the UI does not render the delivery block) */
   value: DeliveryRecord | undefined
 }
 
 export interface DeliveryValidationFail {
   ok: false
   code: DeliveryIssueCode
-  /** 给模型看的修正指引：一次说清，别让它试第三遍 */
+  /** Correction guidance shown to the model: say it all once, do not make it try a third time */
   error: string
 }
 
@@ -46,7 +51,8 @@ function extraKeys(object: Record<string, unknown>, allowed: readonly string[]):
 }
 
 /**
- * 校验一次 delivery 提交。返回 ok 时 `value` 已归一化（去重、截断、过滤非法 URL）。
+ * Validate one delivery submission. When ok, `value` is already normalized (deduped, truncated,
+ * invalid URLs filtered out).
  */
 export function validateDeliverySubmission(raw: unknown): DeliveryValidation {
   if (raw === undefined || raw === null) return { ok: true, value: undefined }
@@ -126,6 +132,6 @@ export function validateDeliverySubmission(raw: unknown): DeliveryValidation {
     }
   }
 
-  // 归一化在这里统一做：校验已过，只可能是长度/去重问题
+  // Normalization happens here in one place: validation already passed, so only length / dedupe issues remain
   return { ok: true, value: normalizeDelivery(record) }
 }

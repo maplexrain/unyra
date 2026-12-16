@@ -1,5 +1,5 @@
 /**
- * 设置 → 存储：用户数据存放位置（展示、切换与恢复默认）。
+ * Settings → Storage: where user data lives (display, switch, and restore default).
  */
 
 import { useEffect, useState } from 'react'
@@ -80,7 +80,7 @@ export function StoragePanel({ onRootChanged, onToast }: Props) {
 
   return (
     <div className={pane(5, true)}>
-      {/* 头部简介 */}
+      {/* Header intro */}
       <div className="flex flex-col gap-2 border-b border-line pb-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <div className="flex items-center gap-2">
@@ -97,7 +97,7 @@ export function StoragePanel({ onRootChanged, onToast }: Props) {
         </div>
       </div>
 
-      {/* 当前存储根目录卡片 */}
+      {/* Current storage root directory card */}
       <section className="rounded-xl border border-line bg-card/60 p-4">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">

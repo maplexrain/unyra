@@ -1,9 +1,9 @@
 /**
- * 组件里读界面语言：语言切换时组件跟着重渲染。
+ * Read the UI language in components: the component re-renders when the language changes.
  *
- * 只有 App 根部与两个 memo 组件（MessageRow / DocPane）需要显式订阅——
- * 其余组件在语言切换时由父级重渲染带着走。memo 挡住了 props 浅比较相等的那一支，
- * 所以 memo 组件必须自己订阅。
+ * Only the App root and two memoized components (MessageRow / DocPane) need to subscribe
+ * explicitly — everything else follows the parent's re-render on language switch. memo blocks
+ * the props shallow-equal branch, so memoized components must subscribe on their own.
  */
 import { useSyncExternalStore } from 'react'
 import { getLocale, subscribeLocale, type Locale } from './index'

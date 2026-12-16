@@ -1,7 +1,8 @@
 /**
- * 目标级持久化函数（method.*）这一组 ops 的宿主实现（见 learn/methods）。
+ * Host implementation for the goal-level persistence function group (method.*) ops (see
+ * learn/methods).
  *
- * 从 learn/agentOps 拆出来（见 docs/refactor-plan.md 3.5），只负责 method.* 一组。
+ * Split out of learn/agentOps (see docs/refactor-plan.md 3.5); owns only the method.* group.
  */
 
 import type { MethodOps } from '../../agent/tools'
@@ -9,11 +10,13 @@ import type { AgentOpsDeps } from './deps'
 import { findMethod, listMethods, methodSignature, removeMethod, upsertMethod } from '../methods'
 
 /**
- * 目标级持久化函数（method.*）的宿主实现（见 learn/methods）。
+ * Host implementation for the goal-level persistence functions (method.*) (see
+ * learn/methods).
  *
- * find 只回源码、不执行：执行发生在 agent/tools 的 method.call 里——
- * 只有那里拿得到「当前这次编排的 api」注入给函数。超级文档的桥走
- * runMethodEntry + 常驻 api（buildStandaloneApi），语义相同。
+ * find returns source only, does not execute: execution happens in agent/tools's
+ * method.call — only there can it obtain the "api for this orchestration" injected into
+ * the function. The superdoc bridge goes through runMethodEntry + the resident api
+ * (buildStandaloneApi); semantics are the same.
  */
 export function createMethodOps(deps: AgentOpsDeps): MethodOps {
   const store0 = () => deps.getLatest()

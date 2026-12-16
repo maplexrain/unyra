@@ -15,134 +15,167 @@ import { playTabBarMorph, takeTabBarMorph } from './workspace/tabBarMorph'
 import { t } from '../../i18n'
 
 /*
- * 门面（facade）：本文件只留 Props 与 TabBar 本体的组装，成块机制拆在 ./tabbar/ 下——
- * tabRelation（知识图谱关系）/ StackedChevron（折角图标）/ TabIcons（页签小图标）/
- * barGeometry（常量与拖拽几何）/ useTabBarDnd（栏内拖拽排序）/
- * TabStrip（页签条渲染）/ TabBarMenu（两张右键菜单）。
- * 对外导出一律从这里原路径转发——tests 与上层（GroupBody 等）怎么引用都不用改。
+ * Facade: this file keeps only the Props and the TabBar body assembly; block
+ * mechanisms are split under ./tabbar/ — tabRelation (knowledge-graph relation) /
+ * StackedChevron (folded-corner icon) / TabIcons (tab small icons) / barGeometry
+ * (constants and drag geometry) / useTabBarDnd (in-bar drag reorder) / TabStrip
+ * (tab strip rendering) / TabBarMenu (the two context menus).
+ * Everything exported is forwarded from here on the original path — tests and upper
+ * layers (GroupBody etc.) need no change to their references.
  */
 export { directedDistance, isTeachDocTab, buildDirectedDistanceMaps, computeTabRelationWithMaps, computeTabRelation } from './tabbar/tabRelation'
 export type { TabRelationKind, TabRelation } from './tabbar/tabRelation'
 export { StackedChevron } from './tabbar/StackedChevron'
 
 /**
- * 文档区的页签栏：像 vscode 那样自由开关文件。**一格一条**（分割出来的每一格都有自己的）。
+ * Document-area tab bar: open files freely like vscode. **One per slot** (every
+ * split slot has its own).
  *
- * 各种页签平级地排在同一条栏上（节点的教学文档 / 某一份笔记 / 本地文件 / 试卷副本），
- * 所以这里只认 TabRef，不认「它是从哪来的」——再加一种来源也只需补下面那两张小表的取值。
+ * Various tabs sit level on the same bar (node teaching document / a note / local
+ * file / exam copy), so this only recognizes TabRef, not 'where it came from' —
+ * adding another source only needs values filled into the two small tables below.
  *
- * 栏上**只有页签**：原先右侧那一组「源码 / 预览 / 导出」搬进了文档区右上角的悬浮组
- * （见 components/learn/DocFloat）——它们是「对这份文档做的事」，与「开着哪些文档」不是一类；
- * 挤在页签栏里既占地方，又让一条本该只回答「有哪些文档」的栏变得要读两遍。
+ * The bar holds **tabs only**: the former right-side 'source / preview / export'
+ * group moved into the document area's top-right floating group (see
+ * components/learn/DocFloat) — those are 'things done to this document', a different
+ * kind from 'which documents are open'. Crowding them into the tab bar both takes
+ * space and makes a bar that should only answer 'which documents' require reading
+ * twice.
  *
- * 拖动只有**栏内排序**：分屏（拖到别格边上分割）已彻底下线。
- * 页签还能被**真正拖出来**：出了这条栏，一枚一模一样的影子跟着指针满窗口走，
- * 落在对话输入框上就变成一枚文档引用（见 lib/docChip），落在文档区之外则取消回原位。
+ * Dragging is **in-bar reorder** only: split (drag to another slot's edge to
+ * split) is fully retired. Tabs can still be **really dragged out**: past this bar,
+ * an identical shadow follows the pointer across the window; dropped on the chat
+ * input it becomes a document reference (see lib/docChip), dropped outside the
+ * document area it cancels back to place.
  */
 
 interface Props {
   tabs: LearnTab[]
   /**
-   * 这一格的**物理**页签总数（含被目标过滤藏起来的，见 groups/goals 的 visibleTabs）。
-   * 「全部关闭」的口径是整格，计数与提示要按它说——只按栏上画的数，菜单会一边报 3、
-   * 一边把别的目标藏着的页签一起关掉。不给就按 tabs.length 算（不分目标的场景两者相等）。
+   * This slot's **physical** tab total (including those hidden by goal filter, see
+   * groups/goals's visibleTabs). 'Close all' is scoped to the whole slot; count and
+   * hint must follow it — counting only what is drawn on the bar makes the menu report
+   * 3 while closing tabs hidden under another goal too. Omit to compute by tabs.length
+   * (equal in scenarios without goal split).
    */
   paneTotal?: number
   activeId: string | null
-  /** 页签标题：教学文档显示节点名（不再是「教学文档」四个字，见 learn/tabs 的 tabTitle） */
+  /** Tab title: teaching documents show the node name (no longer the four words 'teaching document', see learn/tabs's tabTitle) */
   titleOf: (ref: TabRef) => string
   /**
-   * 同名页签的路径后缀（只在真有重名时给，见 LearnWorkspace 的 tabTrails）。
-   * 没有它就是普通的页签：标题居中，不带前缀。
+   * Path suffix for same-name tabs (only given when there really are duplicates, see
+   * LearnWorkspace's tabTrails). Without it this is an ordinary tab: title centered,
+   * no prefix.
    */
   trailOf?: (ref: TabRef) => string
   onActivate: (id: string) => void
-  /** 双击活动页签（或其标题）：转为普通页签。不给就只靠文档内交互转正 */
+  /** Double-click the active tab (or its title): turn into a normal tab. Omit and promotion relies on in-document interaction only */
   onPromoteActivity?: (id: string) => void
   onClose: (id: string, mode: TabCloseMode, opts?: { closingIds?: string[] }) => void
-  /** 拖动结束后给出的新顺序（页签 id 列表，只在栏内排序时用得上） */
+  /** New order given after drag ends (tab id list, used only for in-bar reorder) */
   onReorder: (ids: string[]) => void
-  /** 有未保存改动的页签 id（暂存区里有它的正文，见 learn/drafts）：关闭键画成一颗圆点 */
+  /** Ids of tabs with unsaved changes (its body is in the draft, see learn/drafts): close button draws as a dot */
   unsaved: ReadonlySet<string>
   /**
-   * 页签拖进对话输入框时交给它的那份信息（显示名 + 路径信息，见 lib/docChip）。
-   * 在上层算——它认得 store 与考试名；不给这条，页签就拖不进输入框。
+   * The information handed over when a tab is dragged into the chat input (display
+   * name + path info, see lib/docChip). Computed in the upper layer — it knows the
+   * store and exam names; omit this and the tab cannot be dragged into the input box.
    */
   docPayloadOf?: (ref: TabRef) => ChipPayload | null
   /**
-   * 资源管理器 / 外部拖进来的引用落在这一格的页签栏上：还原成页签开在这一格里。
-   * 上层解析不出 TabRef（比如试卷原件）就忽略——那不是一份能开页签的文档。
+   * References dragged in from the explorer / outside land on this slot's tab bar:
+   * restore to a tab opened in this slot. If the upper layer cannot resolve a
+   * TabRef (e.g. an exam original), ignore — that is not a document that can open a
+   * tab.
    */
   onDropChip?: (p: ChipPayload) => void
   /**
-   * web 页签的活信息（真标题 / 站点图标 / 加载态，见 WebTabMeta）：有就盖过 titleOf——
-   * 页面的真标题要等加载完才有，tabTitle 只能兜底出域名（见 learn/tabs）。
+   * Live meta for web tabs (real title / site icon / loading state, see WebTabMeta):
+   * when present it overrides titleOf — the page's real title only exists after
+   * loading, and tabTitle can only fall back to the domain (see learn/tabs).
    */
   webMetaOf?: (tab: LearnTab) => WebTabMeta | undefined
   /**
-   * 这一格是不是焦点格。
+   * Whether this slot is the focus slot.
    *
-   * 棱形只在焦点格的栏上跟着右键走（见 lib/tabMark）：分割成好几格之后，每格都有自己的
-   * 栏，让「最后挂上的那条」说了算是不行的。
+   * The diamond marker follows the right-click only on the focus slot's bar (see
+   * lib/tabMark): after splitting into several slots each has its own bar, so
+   * letting 'the last attached one' decide is wrong.
    */
   focused?: boolean
   /**
-   * 这一格的页签右键菜单要的收藏两件事：它收藏了没有（决定显示「收藏」还是「取消收藏」）、
-   * 以及切换它——传**整枚页签**：网页收藏要顺手记下这一页的活标题与站点图标（见 learn/favorites），
-   * 只给 ref 就查不到它们。不给这两条，菜单里就没有收藏这一项。
+   * The two favorite things this slot's tab context menu needs: whether it is
+   * favorited (decides showing 'Favorite' vs 'Unfavorite'), and toggling it — pass
+   * the **whole tab**: web favorites record this page's live title and site icon
+   * along the way (see learn/favorites); a ref alone cannot look them up. Omit
+   * these two and there is no favorite item in the menu.
    */
   favoriteOf?: (ref: TabRef) => boolean
   onToggleFavorite?: (tab: LearnTab) => void
-  /** 固定/取消固定页签 */
+  /** Pin / unpin tab */
   onTogglePin?: (tab: LearnTab) => void
   /**
-   * 右键菜单的「生成节点」：把右键的这枚网页页签放进节点宇宙（建卡 + 缓存 + 聚焦）。
-   * 不给就没有这一项；非网页项本来也不显示（见 tabbar/TabBarMenu）。
+   * The context menu's 'generate node': put this right-clicked web tab into the node
+   * universe (create card + cache + focus). Omit and the item is absent; non-web
+   * items are not shown anyway (see tabbar/TabBarMenu).
    */
   onMakeNode?: (tab: LearnTab) => void
   /**
-   * 右键菜单的「在资源管理器中打开」：只有 local / ws 这类背后有真实独立文件的
-   * 页签会出现（见 tabbar/tabReveal）；不给就没有这一项。
+   * The context menu's 'open in explorer': appears only for tabs backed by a real
+   * standalone file such as local / ws (see tabbar/tabReveal); omit and the item is
+   * absent.
    */
   onReveal?: (tab: LearnTab) => void
   /**
-   * 右键点在**栏上空白处**（不是任何一枚页签）时的菜单要的两件事：
-   * 开一个新的浏览器页签，以及把这一格的页签全部关掉。不给就没有这张菜单。
+   * The two things the menu needs when right-clicking **empty bar space** (not any
+   * tab): open a new browser tab, and close all tabs in this slot. Omit and there is
+   * no this menu.
    */
   onOpenWebTab?: () => void
   /**
-   * 「新页签」那颗按钮（排在最后一枚页签后面）。
+   * The 'new tab' button (after the last tab).
    *
-   * 原先它长在顶栏右侧，与「保存状态 / 账号 / 窗口控制」挤在一起——可它做的事是
-   * **这一格文档区的事**，跟顶栏那些全局入口不是一类。搬到这里之后，
-   * 加一个页签的位置正好是「页签会长出来的地方」，找它不用再往右上角跑。
-   * 不给这条就不画那颗按钮（比如某些只读场景）。
+   * It used to live on the top bar right, squeezed together with 'save state /
+   * account / window controls' — but what it does is **this slot's document-area
+   * business**, not the same kind as those top-bar global entries. After moving
+   * here, the place to add a tab is exactly 'where tabs grow'; no need to run to the
+   * top-right for it. Omit this and the button is not drawn (e.g. some read-only
+   * scenarios).
    */
   onNewTab?: () => void
-  /** 全局 store：用于计算标签页之间的父级/子级/同概念关联 */
+  /** Global store: used to compute parent / child / same-concept relations between tabs */
   store?: LearnStore
   /**
-   * 左边缘贴齐（副栏顶部那条用，见 TabStrip 的同名说明）：
-   * 顶栏形态留 8px 纸色内边距，副栏形态贴边——否则页签圆角 + 那条内边距看起来像缺了一角。
+   * Left-edge alignment (used by the strip at the side pane top, see TabStrip's
+   * same-name note): top-bar mode keeps an 8px paper-color padding, side-pane mode
+   * hugs the edge — otherwise the tab corners + that padding look like a missing
+   * corner.
    */
   flush?: boolean
   /**
-   * 这条栏现在落在哪：顶栏还是副栏。
-   * 它不参与布局，只给「形态切换时从旧容器平移到新容器」的 FLIP 动画一个可靠的触发点
-   * （见 workspace/tabBarMorph）：portal 换容器时组件可能被复用，单靠 mount effect
-   * 不一定跑得到；形态值一变，layout effect 就能在提交后的第一帧量到新落点。
+   * Where this bar lands now: top bar or side pane.
+   * It does not participate in layout; it only gives the FLIP animation a reliable
+   * trigger point for 'translate from old container to new container on mode switch'
+   * (see workspace/tabBarMorph): when the portal switches containers the component
+   * may be reused, and the mount effect alone may not run; on mode value change, the
+   * layout effect can measure the new landing point in the first frame after
+   * commit.
    */
   layout?: 'top' | 'pane'
   /**
-   * 栏首那颗「切形态」按钮（见 workspace/PaneToggle）：顶栏 / 副栏两态都常驻；
-   * 非智能体页也保留，点下去会先切到当前目标的智能体页再拉开副栏。
-   * 它不跟着页签横向滚动，固定贴在栏的最左边。
+   * The bar-head 'switch mode' button (see workspace/PaneToggle): resident in both
+   * top-bar / side-pane states; kept on non-agents pages too — clicking it first
+   * switches to the current goal's agents page, then opens the side pane. It does
+   * not scroll horizontally with the tabs, fixed at the bar's far left.
    */
   leading?: ReactNode
   /**
-   * 栏首第二枚按钮：**收起副栏**（只有副栏形态给，见 workspace/PaneToggle 的 renderPaneClose）。
-   * 紧跟在形态切换按钮右边、同一组里——两者职责不同（一个收栏并跳到页签，一个收栏后
-   * 仍停在智能体页），但同属「这条栏放哪儿」，排在一起才好认（用户 2026-12-04）。
+   * The second bar-head button: **collapse side pane** (given only in side-pane
+   * mode, see workspace/PaneToggle's renderPaneClose). Right after the mode-switch
+   * button, same group — the two have different duties (one collapses the bar and
+   * jumps to the tab, the other stays on the agents page after collapse) but both
+   * belong to 'where this bar sits', so they read better side by side (user
+   * 2026-12-04).
    */
   afterLeading?: ReactNode
 }
@@ -180,12 +213,13 @@ export default function TabBar({
     [activeId, tabs],
   )
   /**
-   * 页签的进出场（见 lib/tabPresence）：关掉的那枚要**被按住一会儿**才放走，
-   * 否则 React 一卸载节点，退场动画根本没机会跑。栏上画的是这一份（含正在退场的），
-   * 别的逻辑（菜单、拖动落点）仍旧只认活的 `tabs`。
+   * Tab enter/exit (see lib/tabPresence): the closed tab must be **held a moment**
+   * before release, otherwise once React unmounts the node the exit animation never
+   * gets a chance to run. What the bar draws is this copy (including exiting ones);
+   * other logic (menu, drag landing) still recognizes only the live `tabs`.
    */
   const presence = useTabPresence(tabs, tabIdOf, TAB_EXIT_MS, sameLearnTab)
-  /** 固定区（含设置）：设置页按系统顺序排在智能体左边，两者都在左侧常驻 */
+  /** Pinned region (including settings): settings page sorts left of agents in system order; both resident on the left */
   const pinnedPresence = useMemo(
     () => orderSystemPinnedTabs(presence.filter((p) => isTabPinned(p.item)), (p) => p.item.ref.kind),
     [presence],
@@ -215,11 +249,14 @@ export default function TabBar({
   const rootRef = useRef<HTMLDivElement | null>(null)
   const stripRef = useRef<HTMLDivElement | null>(null)
   /**
-   * 顶栏 ⇄ 副栏：新落点挂上的第一帧，把栏从旧矩形平移到它现在的位置。
+   * Top bar ⇄ side pane: in the first frame the new landing mounts, translate the
+   * bar from the old rect to its current position.
    *
-   * 必须在 layout effect 里做：此时新的 `.topbar-tabs` / 副栏容器已经排好版，
-   * `getBoundingClientRect()` 量到的是真实目标位置；放到普通 effect 会先闪一帧目标态。
-   * `layout` 是依赖：跨 portal 换容器时组件可能复用，mount effect 不一定触发。
+   * Must run in the layout effect: by then the new `.topbar-tabs` / side-pane
+   * container is laid out, and `getBoundingClientRect()` measures the real target
+   * position; doing it in a plain effect flashes the target state for a frame
+   * first. `layout` is the dependency: across a portal container switch the
+   * component may be reused, and the mount effect may not fire.
    */
   useLayoutEffect(() => {
     const el = rootRef.current
@@ -236,10 +273,11 @@ export default function TabBar({
     }
     animation.finished.then(clear, clear)
   }, [layout])
-  /** 整条栏共用一条底部高亮，跟着当前页签滑动并补间宽度；动画只跑 transform（见 tabbar/useActiveTabGlider） */
+  /** The whole bar shares one bottom highlight, sliding with the current tab and tweening width; the animation runs transform only (see tabbar/useActiveTabGlider) */
   const gliderRef = useActiveTabGlider(rootRef, activeId, presence)
   /**
-   * 把滚动那条页签条的元素登记进来：本栏的滚动 effect 要用。
+   * Register the element of the scrolling tab strip here: this bar's scroll effect
+   * needs it.
    */
   const registerStrip = (el: HTMLDivElement | null) => {
     stripRef.current = el
@@ -247,13 +285,13 @@ export default function TabBar({
   const tabEdges = useHorizontalScrollEdges(stripRef)
   const tabMask = horizontalFadeMask(tabEdges, 28)
   const [menu, setMenu] = useState<{ x: number; y: number; id: string } | null>(null)
-  /** 右键点在栏上空白处的菜单（不是某一枚页签）：开新网页页签 / 全部关闭 */
+  /** Menu on right-clicking empty bar space (not a tab): open new web tab / close all */
   const [barMenu, setBarMenu] = useState<{ x: number; y: number } | null>(null)
-  /** 右键菜单抬头那一行要说的话：这一项叫什么（找不到就不用说了，它已经被关掉了） */
+  /** What the context menu header line says: what this item is called (if not found, say nothing — it is already closed) */
   const menuTab = menu ? tabs.find((tab) => tab.id === menu.id) : undefined
   const menuLabel = menuTab ? titleOf(menuTab.ref) : ''
 
-  /* ---------- 拖动排序 ---------- */
+  /* ---------- Drag reorder ---------- */
 
   const { drag, settle, snap, justDragged, onTabDown, onTabMove, endDrag } = useTabBarDnd({
     tabs,
@@ -268,22 +306,27 @@ export default function TabBar({
   })
 
   /**
-   * 激活的页签要**尽量落在正中间**：页签多了必然横向溢出，从大纲链接跳过来、
-   * 或按住右键横向拖着换页签时，新激活的那个可能只露出半个，甚至还在可视区之外。
+   * The active tab should land **as close to center as possible**: with many tabs
+   * overflow is inevitable; jumping from an outline link, or switching tabs by
+   * right-dragging horizontally, the newly activated one may show only half, or
+   * even still be outside the visible area.
    *
-   * 没有用 scrollIntoView：它只保证「露出来」，而这里要的是「在中间」。
-   * 而且它会连祖先容器一起滚——那几层本来就在该在的位置上，不该被这一下拽动。
-   * 两端够不着时下面这一算自然就停在尽头（clamp 到 0 与最大滚动量）。
+   * scrollIntoView is not used: it only guarantees 'visible', while here we want
+   * 'in the middle'. And it scrolls ancestor containers along — those layers are
+   * already where they should be and should not be dragged by this. When either end
+   * is out of reach, the calculation below naturally stops at the limit (clamped to
+   * 0 and max scroll).
    */
   useEffect(() => {
     if (!activeId) return
 
     /*
-     * 不要在这一轮 effect 里量 scrollWidth / offsetLeft。
+     * Do not measure scrollWidth / offsetLeft in this effect round.
      *
-     * 切页签时正文刚从 display:none 翻出来，整份文档的排版是脏的；此时任何几何读取
-     * 都会把「整页排版」拉进同步路径（与 tabbar/useActiveTabGlider 同一个坑）。
-     * 等这一帧画完再量：页签先亮起来，下一帧再滑到中间。
+     * On tab switch the body just came out of display:none and the whole document
+     * layout is dirty; any geometry read here pulls 'whole-page layout' onto the
+     * synchronous path (same pit as tabbar/useActiveTabGlider). Measure after this
+     * frame paints: tabs light up first, slide to center next frame.
      */
     let raf = 0
     let raf2 = 0
@@ -291,10 +334,12 @@ export default function TabBar({
       const strip = stripRef.current
       if (!strip) return
       /*
-       * 逐个比 data-tab，而不是拼一个属性选择器：本地文件页签的 id 就是一条 Windows 路径，
-       * 而反斜杠在 CSS 字符串里是**转义符**——[data-tab="l:C:\a\b.md"] 会被当成
-       * 「l:C:ab.md」去找，永远选不中，从本地文件列表点开的页签于是从来不往中间滚。
-       * 用 dataset 比字符串就没有这回事（拖动那一段本来也是这么找的）。
+       * Compare data-tab one by one rather than composing an attribute selector: a
+       * local file tab's id is a Windows path, and backslash is an **escape char** in
+       * a CSS string — [data-tab="l:C:\a\b.md"] would be looked up as
+       * 'l:C:ab.md', never matching, so tabs opened from the local file list never
+       * scroll to center. Comparing the dataset string has no such issue (the drag
+       * segment already does it this way).
        */
       const el = [...strip.querySelectorAll<HTMLElement>('[data-tab]')].find(
         (n) => n.dataset.tab === activeId,
@@ -305,9 +350,10 @@ export default function TabBar({
       const clampedTarget = Math.max(0, Math.min(max, target))
       if (Math.abs(strip.scrollLeft - clampedTarget) < 4) return
       /*
-       * 缓动滚过去，不瞬移（与 agent 栏页签同一条口径，见 AgentTabStrip 的同名 effect）：
-       * 从大纲链接跳过来、或拖动换页签时，用户看得见那枚页签是从哪一侧滑进中间的。
-       * 系统开了「减弱动态效果」就退回瞬移。
+       * Ease-scroll over, no instant jump (same convention as the agent bar tabs, see
+       * AgentTabStrip's same-name effect): jumping from an outline link, or switching
+       * tabs by drag, the user sees which side the tab slid in from. Falls back to
+       * instant jump when the system has 'reduce motion' on.
        */
       const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches
       strip.scrollTo({
@@ -323,9 +369,11 @@ export default function TabBar({
       })
     })
     /*
-     * presence 也在依赖里：**新开的那一枚比 props 晚一帧才进栏**（见 tabPresence 的手法）。
-     * 少了这一项，「打开一份新文档 → 它的页签滚到中间」会悄悄不生效——
-     * activeId 变了的那一帧，DOM 里还没有那一枚，找不着就直接返回了。
+     * presence is in the dependencies too: the **newly opened tab** enters the bar
+     * one frame later than props (see tabPresence's technique). Without this entry,
+     * 'open a new document → its tab scrolls to center' silently stops working: in
+     * the frame activeId changed, that tab is not in the DOM yet, so not finding it
+     * returns right away.
      */
     return () => {
       if (raf) cancelAnimationFrame(raf)
@@ -334,9 +382,11 @@ export default function TabBar({
   }, [activeId, presence])
 
   /*
-   * 滚轮横滚：鼠标的纵向滚轮也滚这条栏（触摸板的横向手势本来就能滚，注释见上方
-   * workspace.css 的 moji-tab-strip）。React 的 onWheel 是被动监听，preventDefault
-   * 会被浏览器拒——与 agent 栏页签同一条路：原生监听、passive: false。
+   * Wheel horizontal scroll: the mouse's vertical wheel also scrolls this bar
+   * (trackpad horizontal gestures already scroll; note above at
+   * workspace.css's moji-tab-strip). React's onWheel is a passive listener;
+   * preventDefault gets refused by the browser — same path as the agent bar tabs:
+   * native listener, passive: false.
    */
   useEffect(() => {
     const el = stripRef.current
@@ -357,25 +407,25 @@ export default function TabBar({
       data-tab-bar-root=""
       data-tab-bar-layout={layout}
       className={
-        // 不能在顶栏里 shrink-0：页签一多会把整条撑出中段，压到右侧插件 / 工具按钮下面。
-        // 让它在可用宽度内收缩，内部 TabStrip 自己横向滚动。
+        // Cannot shrink-0 in the top bar: with many tabs it pushes the whole bar out of the middle, under the right plugins / tool buttons.
+        // Let it shrink within available width; the inner TabStrip scrolls horizontally itself.
         'no-print relative flex h-full min-w-0 max-w-full shrink items-stretch gap-2 py-0 ' +
         (snap ? ' moji-tab-snap' : '')
       }
     >
-      {/* 当前页签的顶部高亮：外层窗口负责裁剪，内层线只跑 transform 动画 */}
+      {/* The active tab's top highlight: the outer window handles clipping, the inner strip runs transform animation only */}
       <span className="moji-tab-glider-window" aria-hidden="true">
         <span ref={gliderRef} className="moji-tab-glider" />
       </span>
-      {/* 栏首按钮组：「形态切换」+（副栏形态才有的）「收起副栏」，定在栏的最左边，
-          不跟着页签横向滚动。两颗并进一个 gap-1 的组里，与页签条之间仍留 gap-2 */}
+      {/* Leading button group: the layout toggle + (sidebar mode only) 'collapse sidebar', pinned to the
+          bar's left edge so it does not scroll with the tabs. The two sit in one gap-1 group, keeping gap-2 from the tab strip */}
       {(leading || afterLeading) && (
         <div className="flex shrink-0 items-center gap-1">
           {leading}
           {afterLeading}
         </div>
       )}
-      {/* 固定页签区 + 轻质分隔线 + 横向滚动的页签条（见 tabbar/TabStrip） */}
+      {/* Pinned tab region + thin divider + horizontally scrolling tab strip (see tabbar/TabStrip) */}
       <TabStrip
         pinnedPresence={pinnedPresence}
         normalPresence={normalPresence}
@@ -408,7 +458,7 @@ export default function TabBar({
         onEndDrag={endDrag}
       />
 
-      {/* 标签过多时的健康提示胶囊 */}
+      {/* Health warning capsule when there are too many tabs */}
       {tabs.length >= 25 && (
         <div
           className="flex items-center gap-1.5 px-2 py-0.5 mr-2 rounded-full text-[10.5px] font-medium bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20 select-none shrink-0"
@@ -419,7 +469,7 @@ export default function TabBar({
         </div>
       )}
 
-      {/* 栏底不再画分隔线：顶栏里这条栏是悬空的，任何底边都会变成一条亮线 */}
+      {/* No bottom divider on the bar: in the top bar this strip floats, so any bottom edge would read as a bright line */}
       {barMenu && onOpenWebTab && typeof document !== 'undefined' &&
         createPortal(
           <BarMenu

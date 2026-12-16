@@ -1,22 +1,27 @@
 /**
- * 数据落盘：全局设置与本机文件读写。
+ * Persistence: global settings and local file read/write.
  *
- * 渲染进程以 contextIsolation + sandbox 运行，碰不到 fs，全部文件操作经由这里的
- * IPC 通道完成（见 preload.ts 的 window.mojiNative.storage）。
+ * The renderer runs with contextIsolation + sandbox and cannot touch fs directly; all file
+ * operations go through the IPC channels here (see window.mojiNative.storage in preload.ts).
  *
- * 分两层：
- * - **全局设置**：用户数据存储根目录与关窗行为，落在 appdata（app.getPath('userData')、
- *   即 global.yaml）。它们跟这台机器绑定，不属于任何用户，因此不进数据目录。
- * - **用户数据**：全部在 `{root}/users/{uid}/` 之下，由渲染层组织具体结构
- *   （user.yaml / setting.yaml / docs/…），主进程只保证路径不越界。
+ * Two layers:
+ * - **Global settings**: the user data root and close behavior, stored under appdata
+ *   (app.getPath('userData'), i.e. global.yaml). They are tied to this machine and belong to no
+ *   user, so they do not live in the data directory.
+ * - **User data**: everything under `{root}/users/{uid}/`; the renderer organizes the concrete
+ *   structure (user.yaml / setting.yaml / docs/…), and the main process only guards path bounds.
  *
- * 越界防护：渲染层传进来的一律是相对路径，这里逐段校验后 resolve 到 root 之内，
- * 任何绝对路径、盘符、`..` 都会被拒。渲染层是本应用自己的代码，但数据目录里
- * 还放着用户自己的文件，值得多这一道。
+ * Boundary guard: what the renderer passes in is always a relative path, validated segment by
+ * segment and resolved inside root; any absolute path, drive letter, or `..` is rejected. The
+ * renderer is this app's own code, but the data directory also holds the user's own files, so this
+ * extra check is worth it.
  *
- * 实现按职责拆在 electron/storage/ 下，这一份只做转出——从原路径 import 到的符号与从前一模一样：
- *   settings.ts 全局设置与依赖图最底层的小工具 / files.ts 文本与路径 / binary.ts 二进制
- *   flush.ts    关窗前的同步落盘 / local.ts 外部文件与监听 / attach.ts 附件 / ipc.ts 通道注册
+ * The implementation is split by responsibility under electron/storage/; this file only re-exports —
+ * symbols imported from the original paths are unchanged:
+ *   settings.ts global settings and the lowest-level helpers of the dependency graph / files.ts text
+ *   and paths / binary.ts binary
+ *   flush.ts synchronous flush before close / local.ts external files and watchers / attach.ts
+ *   attachments / ipc.ts channel registration
  */
 
 export type { CloseBehavior, GlobalSettings, RootRisk } from './storage/settings'

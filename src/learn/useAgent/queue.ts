@@ -1,10 +1,13 @@
 /**
- * useAgent 的**等待队列机制**（从 useAgent.ts 原样搬出）：导师正在跑时用户发出去的消息
- * 按会话排在这儿（键 = conversationId，队列本体见 learn/agentQueue），当前这一轮一收口
- * 就由 drainQueueRef 往下发一条。排队 / 撤回 / 立即发送三条路都在这里，它们只认 convId，
- * 不认「眼前是哪一枚页签」——keepalive 之后后台页签的队列也该是它自己那一段对话的。
+ * useAgent's **wait queue mechanism** (moved verbatim from useAgent.ts): messages the user sends
+ * while the tutor is running are queued here per session (key = conversationId; queue body in
+ * learn/agentQueue); once the current turn closes out, drainQueueRef sends the next one. The
+ * three paths — enqueue / withdraw / send now — all live here, and they recognize only convId,
+ * not 'which tab is in front': after keepalive, the background tab's queue should still be its
+ * own conversation's.
  *
- * 收口点 drainQueueRef 仍由 hook 本体早在 runTurn 之前声明（runTurn 的 finally 要调它），这里只在 effect 里给它装上派发逻辑。
+ * The close-out point drainQueueRef is still declared by the hook body before runTurn (runTurn's
+ * finally calls it); this file only attaches the dispatch logic to it in an effect.
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react'
@@ -23,14 +26,15 @@ import {
 } from '../agentQueue'
 
 /**
- * 等待队列的 state、ref 与全部派发动作。runTurn / stop 由 hook 本体传入
- * （声明顺序在那边已经排好）；其余的判据与纪律见各条目的注释。
+ * The wait queue's state, ref, and all dispatch actions. runTurn / stop are passed in by the
+ * hook body (declaration order settled there); other criteria and discipline are in each entry's
+ * comment.
  */
 export function useAgentQueue(deps: {
-  /** 同一会话的轮次链（见 hook 的 runTurn）：drain 的「还有没有轮次」判据与「立即发送」的停轮都看它 */
+  /** Per-session turn chain (see hook's runTurn): the drain's 'any turns left' check and the 'send now' stop both look at it */
   turnChainRef: { current: Map<string, Promise<void>> }
   onNeedKeyRef: { current: () => void }
-  /** 收口点（见 hook 的说明）：一轮收口时把队首发出去的那个 ref */
+  /** Close-out point (see the hook's note): the ref that sends the queue head when a turn closes out */
   drainQueueRef: { current: (convId: string) => void }
   runTurn: (
     target: AgentRunTarget,
@@ -50,24 +54,27 @@ export function useAgentQueue(deps: {
 }) {
   const { turnChainRef, onNeedKeyRef, drainQueueRef, runTurn, stop } = deps
   /**
-   * 等待队列（键 = conversationId，见 learn/agentQueue）：导师正在跑时用户发出去的消息
-   * 排在这里，当前这一轮一收口就往下发一条。
+   * Wait queue (key = conversationId, see learn/agentQueue): messages the user sends while the
+   * tutor is running queue here; once the current turn closes out, the next one is sent.
    *
-   * 为什么队列住在这里、而不是住在输入区那枚面板里：它是**对话的属性**，不是面板的。
-   * 页签关掉再打开、切到别的节点又切回来，面板会重挂，而排队等着的那几条不该跟着消失
-   * （用户已经把它们发出去了）。另外「什么时候往下发」也只能在这里看准：一轮的收口点
-   * 就在这个文件里（runTurn 的 finally），宿主那侧看得见的是「running 变没变」，
-   * 而它比真实收口晚一拍、也没看见工作流排队这类内部接力。
+   * Why the queue lives here rather than in the input panel: it is a **conversation property**, not
+   * the panel's. Close and reopen the tab, switch to another node and back; the panel remounts,
+   * but the queued messages should not vanish with it (the user already sent them). Besides,
+   * 'when to send the next' can only be seen accurately here: a turn's close-out point is in this
+   * file (runTurn's finally), while the host side sees only 'running changed or not', which lags
+   * the real close-out by a beat and misses internal handoffs like workflow queueing.
    *
-   * 状态与 ref 各一份：渲染读 state，派发路径（收口回调、立即发送）读 ref——
-   * setState 是异步的，收口那一刻读到的会是旧队列。两份永远同进同出（见 writeQueue）。
+   * State and ref each have a copy: rendering reads state, dispatch paths (close-out callback,
+   * send now) read ref — setState is async, and at close-out moment the read would be the old
+   * queue. The two copies always move together (see writeQueue).
    */
   const [queues, setQueues] = useState<Queues>({})
   const queuesRef = useRef<Queues>({})
   /**
-   * 队列往前走一步（把队首发出去）。挂在 ref 上是因为它要被**收口点**调用，而那两个
-   * 收口点（runTurn 的 finally）定义在它前面、又在依赖上追不到它——
-   * 每次渲染刷新一份（与 autoCompactRef 同一个套路）。
+   * Advance the queue one step (send the queue head). It hangs on the ref because it is called by
+   * the **close-out point**, and those two close-out points (runTurn's finally) are defined before
+   * it yet unreachable in dependencies — refreshed once per render (same pattern as
+   * autoCompactRef).
    */
   const writeQueue = useCallback((convId: string, update: (cur: QueuedMessage[]) => QueuedMessage[]) => {
     const next = update(queuesRef.current[convId] ?? [])
@@ -79,11 +86,12 @@ export function useAgentQueue(deps: {
   }, [])
 
   /**
-   * 把一条排队消息真正发出去：走 runTurn（带着排进队列时记下的目标——那一刻他在
-   * 哪个目标/节点下，就发到哪个目标/节点）。
+   * Actually send one queued message: go through runTurn, carrying the goal recorded when it was
+   * enqueued — whichever goal / node he was under at that moment, send to that goal / node.
    *
-   * 附件在此刻**交棒**：这一轮转存读的是 File 原件，预览地址随即可放（与「直接发送」
-   * 那条路的时机一致）；不放就是每发一条图漏一份内存。
+   * Attachments **hand off** at this moment: this turn's transfer reads the File originals, and
+   * preview URLs can be placed right away (same timing as the 'send directly' path); not placing
+   * one leaks a memory per image sent.
    */
   const dispatchQueued = useCallback(
     (m: QueuedMessage) => {
@@ -95,21 +103,24 @@ export function useAgentQueue(deps: {
   )
 
   /**
-   * 队列往前走一步：把队首发出去。
+   * Advance the queue one step: send the queue head.
    *
-   * 这是**唯一的派发入口**，三处会来敲它：一轮收口时（runTurn 的 finally）、
-   * 用户刚排进一条时（若这一轮其实已经收口了，不必干等下一次收口）、以及「立即发送」。
-   * 判据只有一条「链上还有没有轮次」——有就什么都不做，那一轮会走到自己的 finally。
+   * This is the **only dispatch entry**; three callers knock on it: at a turn close-out
+   * (runTurn's finally), when the user just enqueued one (if this turn has actually closed out
+   * already, no need to wait for the next close-out), and on 'send now'. The only criterion is
+   * 'any turns left on the chain' — if so, do nothing; that turn will reach its own finally.
    */
   useEffect(() => {
     drainQueueRef.current = (convId: string) => {
-      // 还有轮次在跑（或在链上排着）：它收口时会再敲一次，这里不抢
+      // A turn is still running (or queued on the chain): it knocks again on close-out; do not race here
       if (turnChainRef.current.has(convId)) return
       const head = queueOf(queuesRef.current, convId)[0]
       if (!head) return
       /*
-       * 没配 Key 就先不动它：发出去也只会换来一次「请先填 Key」，而这条消息会从队列里
-       * 消失——用户写的字不该被这样吞掉。留在队里，等他配好 Key 之后下一次收口再走。
+       * Without a Key configured, leave it alone for now: sending would only yield a 'please fill in
+       * the Key first', and this message would disappear from the queue — the text the user wrote
+       * must not be swallowed like that. It stays in the queue and goes through on the next close-out
+       * after they configure the Key.
        */
       if (!hasApiKey(loadAiSettings())) {
         onNeedKeyRef.current()
@@ -121,9 +132,11 @@ export function useAgentQueue(deps: {
   })
 
   /**
-   * 把一条消息排进队尾（宿主在「导师正在跑、或队列里还排着人」时调它，见 learn/agentQueue
-   * 的 shouldEnqueue）。排完立刻试走一步：用户刚点完停止又发了一条，那会儿链上已经空了，
-   * 没有这一步就要干等到下一轮收口——而下一轮可能永远不会来。
+   * Enqueue one message at the tail (the host calls it when 'the tutor is running, or there are
+   * still people queued', see shouldEnqueue in learn/agentQueue). Right after enqueue, try
+   * advancing one step: the user just clicked stop and sent another; the chain is already empty
+   * then, and without this step you wait dryly until the next turn close-out — which may never
+   * come.
    */
   const enqueueMessage = useCallback(
     (item: Omit<QueuedMessage, 'id' | 'at'>) => {
@@ -131,11 +144,11 @@ export function useAgentQueue(deps: {
       writeQueue(m.conversationId, (cur) => enqueueQueued(cur, m))
       drainQueueRef.current(m.conversationId)
     },
-    // drainQueueRef 是跨渲染稳定的 ref（hook 本体里的 useRef）：列进依赖不改变记忆化行为
+    // drainQueueRef is a cross-render stable ref (useRef in the hook body): listing it in dependencies does not change memoization
     [writeQueue, drainQueueRef],
   )
 
-  /** 撤回一条：它还没跑起来，摘掉就是摘掉——附件也一并放掉（那张图再也用不到了） */
+  /** Withdraw one: it has not started running, so removing it is clean — attachments are released too (that image is never needed again) */
   const dropQueuedMessage = useCallback(
     (convId: string, id: string) => {
       const item = queueOf(queuesRef.current, convId).find((m) => m.id === id)
@@ -147,12 +160,14 @@ export function useAgentQueue(deps: {
   )
 
   /**
-   * 立即发送一条：不等了，就它先来。
+   * Send one now: no waiting, this one goes first.
    *
-   * 当前这一轮若还在跑，**先把它停掉**——用户点的就是「现在」，而一轮 Agent 是一次
-   * 完整的模型循环，半路挤一条进去会让这一轮实发的上下文自相矛盾。
-   * 停掉之后那条消息接在链上：它并不与刚中止的那一轮并行，而是等它真的收口（几毫秒的事，
-   * 中止是立刻生效的），所以上下文仍然干净。其余排队的原样留在队里，这条之后继续走。
+   * If the current turn is still running, **stop it first** — the user clicked 'now', and one Agent
+   * turn is a full model loop; squeezing one in mid-way makes that turn's actually sent context
+   * self-contradictory. After stopping, the message joins the chain: it does not run parallel with
+   * the just-aborted turn, but waits for it to really close out (a matter of milliseconds;
+   * abort takes effect immediately), so the context stays clean. The rest of the queue stays as-is
+   * and continues after this one.
    */
   const sendQueuedNow = useCallback(
     (convId: string, id: string) => {
@@ -162,7 +177,7 @@ export function useAgentQueue(deps: {
       if (turnChainRef.current.has(convId)) stop(convId)
       dispatchQueued(item)
     },
-    // turnChainRef 是跨渲染稳定的 ref：列进依赖不改变记忆化行为
+    // turnChainRef is a cross-render stable ref: listing it in dependencies does not change memoization
     [writeQueue, stop, dispatchQueued, turnChainRef],
   )
 

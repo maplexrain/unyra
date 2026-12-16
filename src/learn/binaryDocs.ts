@@ -1,13 +1,14 @@
 /**
- * 二进制文档（目前是 DOCX）的脏标记与保存桥。
+ * Dirty flag and save bridge for binary documents (currently DOCX).
  *
- * 为什么需要它：文本文件有 `drafts` 暂存区，关页签时 useDocSaveFlow 能据此拦住
- * 「还没保存」。DOCX 的编辑状态在 @docx-editor.dev 的实例里，没法塞进 string 暂存区；
- * 这里用一个模块级小表把「页签 id → 是否脏 + 怎么保存」交给关闭流程，
- * 让 DOCX 也能走同一套「保存并关 / 放弃改动 / 取消」的确认。
+ * Why it exists: text files have the `drafts` staging area, so useDocSaveFlow can block an
+ * unsaved close when a tab closes. DOCX edit state lives inside the @docx-editor.dev instance
+ * and cannot be stuffed into a string staging area; this module-level small table hands 'tab id
+ * -> dirty or not + how to save' to the close flow, so DOCX goes through the same
+ * 'save and close / discard changes / cancel' confirmation.
  *
- * 这张表只在渲染层内存里，不落盘：未保存的 DOCX 改动本来就不能跨重启恢复，
- * 落盘反而会造出「看起来保存了」的假象。
+ * The table lives only in renderer memory, never on disk: unsaved DOCX changes cannot survive a
+ * restart anyway; persisting it would only create the illusion that something was saved.
  */
 type SaveHandler = () => Promise<boolean>
 
@@ -28,7 +29,7 @@ export function subscribeBinaryDirty(listener: () => void): () => void {
   return () => listeners.delete(listener)
 }
 
-/** useSyncExternalStore 的快照：必须返回稳定引用，不能每次调用现拼数组 */
+/** useSyncExternalStore snapshot: must return a stable reference, not reassemble an array on every call */
 export function binaryDirtySnapshot(): string[] {
   return snapshot
 }
@@ -41,7 +42,7 @@ export function listDirtyBinaryTabs(): string[] {
   return [...dirty]
 }
 
-/** DOCX 编辑器挂载时登记自己的保存函数；页签关闭 / 组件卸载时注销 */
+/** The DOCX editor registers its own save function on mount; unregisters on tab close / component unmount */
 export function registerBinaryDoc(tabId: string, save: SaveHandler): void {
   handlers.set(tabId, save)
 }
@@ -65,7 +66,7 @@ export function isBinaryDocDirty(tabId: string): boolean {
   return dirty.has(tabId)
 }
 
-/** 关闭流程里「保存并关」用：没有登记保存函数就视为失败，不能默默丢掉改动 */
+/** Used by the close flow's 'save and close' path: with no registered save function it counts as a failure; changes must not be silently dropped */
 export async function saveBinaryDoc(tabId: string): Promise<boolean> {
   const save = handlers.get(tabId)
   if (!save) return false

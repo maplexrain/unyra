@@ -1,15 +1,19 @@
 /**
- * 视频总结（内容总结 + 语义分段，**一个动作一次生成**）：把一份 STT 转录稿交给
- * **内部的一次性补全**，让它同时产出「这个视频讲了什么的一段话」与「按话题切开的
- * 分段表」——分段点钉在播放器进度条上，总结落在底部「总结」页签里。
+ * Video summary (content summary + semantic chaptering, **one action, one generation**): hand
+ * one STT transcript to an **internal one-shot completion**, so it produces both 'one paragraph
+ * on what this video is about' and 'a chapter table split by topic' — chapter points are pinned
+ * on the player progress bar, and the summary lands in the bottom 'Summary' tab.
  *
- * 刻意不用导师 agent（用户定的）：这件事没有工具、没有上下文、没有多轮——
- * 一次请求就答得完。所以这里是一个**极窄的内部通道**：
- * - 系统提示词只有几行（输出 JSON 对象的形状约定：{ summary, chapters }）；
- * - 思考档位 `none`（总结不需要推理，省钱也省等待）；
- * - 输入先按 ~20 秒聚桶（一小时的视频从上千行字幕压到一两百行，模型照样认得出话题转折）。
+ * Deliberately not the tutor agent (user-defined): this has no tools, no context, no multi-turn
+ * — one request answers it. So this is a **very narrow internal channel**:
+ * - The system prompt is a few lines only (shape convention for the output JSON object:
+ *   { summary, chapters });
+ * - Effort level `none` (summary needs no reasoning; saves money and wait);
+ * - Input is first bucketed by ~20 seconds (a one-hour video compresses from a thousand subtitle
+ *   lines to one or two hundred; the model still recognizes topic turns).
  *
- * 与 learn/title 的对话命名是同一种做法（少提示词的一次性补全），失败抛给调用方显示。
+ * Same approach as learn/title's dialogue naming (low-prompt one-shot completion); failures
+ * are thrown to the caller for display.
  */
 import { AiRequestError, chatCompleteWith } from '../../ai/client'
 import { hasApiKey, loadAiSettings, resolveGlobal, activeLabel } from '../../ai/settings'
@@ -17,13 +21,13 @@ import { formatClock } from '../../video/transcript'
 import type { Transcript, TranscriptSegment } from '../../video/types'
 import type { VideoChapter, VideoRecap } from '../types'
 
-/** 送进模型的转录行数硬上限（聚桶之后）：再长的课也截到这里，尾部信息损失可接受 */
+/** Hard cap on transcript lines sent to the model (after bucketing): however long the lesson, it is cut here; tail information loss is acceptable */
 const MAX_LINES = 600
-/** 单段概述的长度上限（超出截断；提示词里也要求了短句） */
+/** Length cap on one chapter overview (truncate past it; short sentences also requested in the prompt) */
 const SUMMARY_MAX_CHARS = 60
-/** 内容总结的硬上限（超出截断；提示词要求 80~150 字，这里只兜模型的跑题） */
+/** Hard cap on the content summary (truncate past it; prompt asks for 80~150 chars, this only catches the model going off-topic) */
 const SUMMARY_TEXT_MAX_CHARS = 600
-/** 分段数上限（提示词要求 3~12 段，这里再兜一刀防刷屏） */
+/** Chapter count cap (prompt asks for 3~12; this adds another stop against flooding) */
 const MAX_CHAPTERS = 24
 
 const RECAP_SYSTEM = [
@@ -36,8 +40,9 @@ const RECAP_SYSTEM = [
 ].join('\n')
 
 /**
- * 转录聚桶：把逐句的 segments 按 ~20 秒并成一行（`[分:秒] 这段时间里说了什么`）。
- * 时间轴信息保留在行首——分段点只能落在这些时间戳上，模型抄最近的即可。
+ * Transcript bucketing: merge per-sentence segments into one line per ~20 seconds
+ * (`[mm:ss] what was said in this span`). Timeline info stays at the line head — chapter
+ * points can only land on these timestamps, and the model copies the nearest one.
  */
 export function transcriptLines(segments: readonly TranscriptSegment[], bucketMs = 20_000): string[] {
   const lines: string[] = []
@@ -59,8 +64,9 @@ export function transcriptLines(segments: readonly TranscriptSegment[], bucketMs
 }
 
 /**
- * 把模型吐出来的总结收拾成一段话：剥代码围栏、砍掉 Markdown 标题记号、
- * 逐行 trim 后拼成一段。空结果返回空串（调用方当失败处理）。
+ * Tidy the summary the model emits into one paragraph: strip code fences, cut Markdown heading
+ * marks, trim line by line and join into one paragraph. Empty result returns an empty string
+ * (the caller treats it as failure).
  */
 export function cleanSummaryText(raw: string): string {
   const text = raw
@@ -87,7 +93,7 @@ function clampChars(text: string, max: number): string {
   return out.trim()
 }
 
-/** 分段项的逐条校验：startMs 非负整数、summary 非空，排序、同点去重、掐上限 */
+/** Per-item validation of chapter entries: startMs non-negative integer, summary non-empty; sort, dedup by same point, apply cap */
 function chapterItems(items: unknown[]): VideoChapter[] {
   const stamps = new Set<number>()
   const out: VideoChapter[] = []
@@ -105,8 +111,9 @@ function chapterItems(items: unknown[]): VideoChapter[] {
 }
 
 /**
- * 把模型吐出来的东西收拾成分段表：剥围栏、抓第一个 JSON 数组、逐项校验。
- * 模型偶尔不听话（多说话、给秒数不给毫秒），这里兜住而不是让整次总结作废。
+ * Tidy what the model emits into a chapter table: strip fence, grab the first JSON array,
+ * validate item by item. The model occasionally misbehaves (extra words, seconds without ms);
+ * this catches it instead of voiding the whole summary.
  */
 export function parseChapters(raw: string): VideoChapter[] {
   const text = raw.replace(/```(?:json)?/gi, '').trim()
@@ -122,8 +129,9 @@ export function parseChapters(raw: string): VideoChapter[] {
 }
 
 /**
- * 把模型的输出收拾成一份总结：剥围栏、抓第一个 JSON 对象，summary 与 chapters
- * 都有效才算成功（**合在同一个动作**——产出要么两样都有、要么算失败）。
+ * Tidy the model output into one summary: strip fence, grab the first JSON object; success only
+ * when both summary and chapters are valid (**combined in one action** — either both are
+ * produced, or it counts as failure).
  */
 export function parseRecap(raw: string): VideoRecap | null {
   const text = raw.replace(/```(?:json)?/gi, '').trim()
@@ -145,8 +153,9 @@ export function parseRecap(raw: string): VideoRecap | null {
 }
 
 /**
- * 跑一次视频总结（内容总结 + 语义分段，一次生成）。转录为空直接抛（调用侧就不该
- * 放行）；失败原话上抛，由页签显示——总结失败不打断播放。
+ * Run one video summary (content summary + semantic chaptering, one generation). Empty
+ * transcript throws directly (the call side should not have allowed it); failure is rethrown
+ * verbatim for the tab to display — summary failure does not interrupt playback.
  */
 
 const CHAPTERS_SYSTEM = [
@@ -159,7 +168,7 @@ const CHAPTERS_SYSTEM = [
 ].join('\n')
 
 /**
- * 跑一次视频语义分段：仅输出章节列表，不再生成视频总结。
+ * Run one video semantic chaptering: chapter list only, no video summary generated.
  */
 export async function summarizeVideoChapters(opts: {
   title: string
@@ -205,11 +214,11 @@ export async function summarizeVideoRecap(opts: {
       { role: 'system', content: RECAP_SYSTEM },
       { role: 'user', content: `视频标题：${opts.title}\n转录（[分:秒] 文本，约每 20 秒一行）：\n${lines.join('\n')}` },
     ],
-    // 总结不需要想：思考档位钉死 none（思考 token 与正文同池，还白占等待时间）
+    // Summary needs no thinking: effort pinned to none (thinking tokens share the body pool and waste wait time for nothing)
     reasoningEffort: 'none',
-    // 输出预算给足：一段总结 + 12 段章节 + 偶发的格式啰嗦，2k 绰绰有余
+    // Generous output budget: one summary + 12 chapters + occasional format verbosity, 2k is ample
     maxTokens: 2048,
-    // 同 title 的教训：不传 temperature，省一种网关 400
+    // Lesson from title: do not pass temperature, avoiding one gateway 400
     signal: opts.signal,
     purpose: 'other',
   })

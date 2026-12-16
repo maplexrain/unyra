@@ -1,32 +1,36 @@
 /**
- * 用于 TTS 语音合成的长文本智能分句工具。
+ * Smart sentence chunking for long text used in TTS speech synthesis.
  *
- * 为什么需要分句：
- * 1. 端侧神经网络（如 VITS / MeloTTS / AISHELL-3）的设计舒适区间为 20~80 字符的自然单句；
- *    一次性塞入成百上千字会导致注意力矩阵过大、运算耗时呈非线性剧增，甚至超出底层 ONNX 上限崩溃卡死。
- * 2. 分句后支持边播边合成（Pipeline Streaming）：先合成第一句立刻开播，首字延迟从几十秒降至 300ms，
- *    在播放第一句时预合成后续句子，实现无缝衔接。
+ * Why chunking is needed:
+ * 1. On-device neural models (e.g. VITS / MeloTTS / AISHELL-3) have a comfortable design
+ *    range of natural single sentences of 20~80 characters; stuffing hundreds of
+ *    characters at once makes the attention matrix too large, sends compute time up
+ *    non-linearly, and may even crash or stall past the underlying ONNX limit.
+ * 2. Chunking enables synthesize-while-playing (Pipeline Streaming): synthesize the
+ *    first sentence and start it immediately, cutting first-char latency from tens of
+ *    seconds to 300ms; subsequent sentences are pre-synthesized while the first plays,
+ *    for a seamless handoff.
  */
 
 const DEFAULT_MAX_CHARS = 80
 const MIN_SPLIT_CHARS = 15
 
-/** 优先在句末主标点处切断（标点保留在句末） */
+/** Prefer cutting at a primary sentence-ending punctuation (the punctuation stays at the sentence end) */
 const PRIMARY_PUNCTUATION = /([。！？；…\n]+|[.!?;\n]+)/g
 
-/** 句子过长时在次级停顿标点处切断 */
+/** When a sentence is too long, cut at a secondary pause punctuation */
 const SECONDARY_PUNCTUATION = /([，,：:、—]+)/g
 
 export function splitTextIntoSpeechChunks(text: string, maxChars = DEFAULT_MAX_CHARS): string[] {
   const trimmed = text.trim()
   if (!trimmed) return []
 
-  // 若文本本身较短，直接作为单句返回
+  // If the text itself is short, return it as a single sentence
   if (trimmed.length <= maxChars) {
     return [trimmed]
   }
 
-  // 1. 先按主标点拆分
+  // 1. Split on primary punctuation first
   const rawSegments: string[] = []
   let lastIndex = 0
 
@@ -43,12 +47,12 @@ export function splitTextIntoSpeechChunks(text: string, maxChars = DEFAULT_MAX_C
     if (tail) rawSegments.push(tail)
   }
 
-  // 2. 针对过长的句子做次级拆分或按最大字符截断
+  // 2. Secondary split or max-character truncation for sentences that are still too long
   const result: string[] = []
 
   for (const seg of rawSegments) {
     if (seg.length <= maxChars) {
-      // 合并过短的碎片（如只有一两个字的短语气词），避免发音过于破碎
+      // Merge overly short fragments (e.g. one- or two-character interjections) to avoid choppy pronunciation
       const prev = result[result.length - 1]
       if (prev && prev.length + seg.length <= maxChars && prev.length < MIN_SPLIT_CHARS) {
         result[result.length - 1] = prev + ' ' + seg
@@ -58,7 +62,7 @@ export function splitTextIntoSpeechChunks(text: string, maxChars = DEFAULT_MAX_C
       continue
     }
 
-    // 次级标点拆分
+    // Secondary punctuation split
     let subLast = 0
     let hasSub = false
     seg.replace(SECONDARY_PUNCTUATION, (m, _p, offset) => {
@@ -69,7 +73,7 @@ export function splitTextIntoSpeechChunks(text: string, maxChars = DEFAULT_MAX_C
         if (sub.length <= maxChars) {
           result.push(sub)
         } else {
-          // 极长无标点段：按 maxChars 强行平分
+          // Very long punctuation-free segment: split evenly by maxChars
           sliceHard(sub, maxChars, result)
         }
       }
@@ -99,7 +103,7 @@ export function splitTextIntoSpeechChunks(text: string, maxChars = DEFAULT_MAX_C
 function sliceHard(str: string, max: number, out: string[]): void {
   let cur = str.trim()
   while (cur.length > max) {
-    // 尽量在空格处切断
+    // Prefer cutting at a space
     const spaceIdx = cur.lastIndexOf(' ', max)
     const cutPos = spaceIdx > max / 2 ? spaceIdx + 1 : max
     const piece = cur.slice(0, cutPos).trim()

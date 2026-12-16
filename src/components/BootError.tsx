@@ -1,9 +1,9 @@
 /**
- * 启动失败时的兜底页面。
+ * Fallback page shown when startup fails.
  *
- * 最常见的一种是「在浏览器里打开了 dist/index.html」——渲染层拿不到原生桥，
- * 所有文件读写都无从谈起（见 src/lib/native.ts）。这时给一句能照着做的提示，
- * 比白屏强。
+ * The most common case is opening dist/index.html in a browser: the renderer cannot
+ * reach the native bridge, so no file read/write is possible (see src/lib/native.ts).
+ * An actionable hint is better than a blank white screen.
  */
 import { t } from '../i18n'
 

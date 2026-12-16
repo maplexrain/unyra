@@ -1,10 +1,13 @@
 /**
- * PDF 左侧 40px 工具栏（2026-12-07）：与网页页签的 AnnotRail 同一口径，不占正文一列。
+ * 40px left toolbar for PDFs (2026-12-07): same scheme as the web tab's AnnotRail, taking no
+ * body column.
  *
- * 第一枚是注解统计，与文档 / 网页页签的入口顺序一致；
- * 第二枚是 OCR 进度：按钮上画一圈已处理比例，鼠标停上去在右侧 tip 里展开分页状态、
- * 计数与跳页入口——原来那一整列 228px 侧栏收进这里，阅读区不再为进度让宽度。
- * 第三枚是「查看本页识别详情」，与右键菜单同一个诊断入口。
+ * The first button is annotation stats, in the same entry order as document / web tabs; the
+ * second is OCR progress: a ring on the button shows the processed ratio, and hovering
+ * expands per-page status, counts, and jump-to-page entries in the right-side tip — the old
+ * 228px sidebar collapsed into here, so the reading area no longer gives up width for
+ * progress. The third button is 'view recognition details for this page', the same diagnostic
+ * entry as the context menu.
  */
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { AlertTriangle, Check, FileText, Loader2, ScanSearch } from 'lucide-react'
@@ -81,7 +84,7 @@ interface Props {
   currentPage: number
   onSelectPage: (pageNum: number) => void
   onInspectOcr: (pageNum: number) => void
-  /** 这份 PDF 的划词标注：左栏的注解统计按钮与网页页签同一套（按页码定位） */
+  /** Highlight annotations for this PDF: the same set as the left-rail annotation stats button and web tabs (located by page number) */
   annotations: Annotation[]
   onLocateAnnotation: (a: Annotation) => void
   onEditAnnotation?: (a: Annotation) => void
@@ -154,7 +157,7 @@ export function PdfOcrRail({
 
   return (
     <SideRail variant="overlay" width={PDF_RAIL_W} attrs={{ 'data-pdf-ocr-rail': '' }}>
-      {/* 注解统计：工具栏第一枚，与文档 / 网页页签的入口顺序一致；点条目按 pageNum 跳页 */}
+      {/* Annotation stats: first toolbar button, same entry order as document / web tabs; clicking an entry jumps by pageNum */}
       <AnnotStatsButton
         variant="rail"
         annotations={annotations}

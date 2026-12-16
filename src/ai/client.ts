@@ -1,13 +1,14 @@
 /**
- * 统一的 Chat 客户端：所有提供商共用一套请求、错误翻译与取消语义。
+ * Unified Chat client: one shared request, error translation, and cancellation semantic for
+ * every provider.
  *
- * 协议按 OpenAI 兼容格式实现：
- * - POST {baseUrl}/chat/completions（stream: true 走 SSE）
+ * Protocol implemented on the OpenAI-compatible shape:
+ * - POST {baseUrl}/chat/completions (stream: true goes over SSE)
  * - GET  {baseUrl}/models
  * - Authorization: Bearer <apiKey>
  *
- * 每家服务的差异收敛到 ResolvedProvider 的 quirks 里（见 ai/providers），
- * 因此这里没有一句 if (provider === 'xxx')。新增提供商只改 providers.ts。
+ * Per-service differences converge into ResolvedProvider's quirks (see ai/providers), so there
+ * is not a single `if (provider === 'xxx')` here. Adding a provider changes only providers.ts.
  */
 
 import { endpoint, isGoPlanModel } from './providers'
@@ -57,43 +58,45 @@ export type {
   StreamFn,
 } from './types'
 
-/** 一次调用所需的全部提供商信息（已解析、可直接发请求） */
+/** All provider info needed for one call (already resolved, ready to send) */
 export interface ResolvedProvider {
   id: string
-  /** 显示名，仅用于错误提示的措辞 */
+  /** Display name, used only for the wording of error messages */
   label: string
-  /** API 根地址（不含具体端点路径） */
+  /** API root address (without the concrete endpoint path) */
   baseUrl: string
   apiKey: string
-  /** 额外请求头（部分网关要求 App 标识、版本号等） */
+  /** Extra request headers (some gateways require an App identifier, version, etc.) */
   extraHeaders?: Record<string, string>
   quirks?: ProviderQuirks
   /**
-   * 中立思考档 → 线值（见 EffortMap）。已按「模型 → 提供商 → 预设」合成完毕
-   * （见 ai/settings 的 resolveProvider），缺档回落各协议模块里的默认映射。
+   * Neutral thinking tier → wire value (see EffortMap). Already composed by
+   * model → provider → preset (see resolveProvider in ai/settings); a missing tier falls back
+   * to the default mapping in each protocol module.
    */
   effortMap?: EffortMap
-  /** 线上协议；省略按 'openai' 处理 */
+  /** Online protocol; omitted is treated as 'openai' */
   protocol?: ProviderProtocol
-  /** 模型目录端点路径；省略按 '/models' 处理 */
+  /** Model catalog endpoint path; omitted defaults to '/models' */
   modelsPath?: string
-  /** 该提供商的单轮输出上限；省略用调用方的默认值 */
+  /** This provider's per-turn output cap; omitted uses the caller's default */
   maxTokens?: number
-  /** 拉取目录时是否按 Command Code Go 套餐筛选 */
+  /** Whether to filter the catalog by the Command Code Go plan when pulling it */
   goPlanOnly?: boolean
-  /** 用户填的 API 版本（预设声明了该字段时才有值） */
+  /** API version filled by the user (only has a value when the preset declares that field) */
   apiVersion?: string
   /**
-   * 服务端工具开关（联网搜索 / 阅读链接，DeepSeek 服务端执行）。
-   * 已按「用户显式设置 → 预设默认」合成（见 ai/settings 的 resolveProvider）；
-   * 注入发生在 bodyFor——只有 OpenAI 兼容协议会声明这两个工具。
+   * Server-side tool toggles (web search / read URL, executed on the DeepSeek server).
+   * Already composed by explicit user setting → preset default (see resolveProvider in
+   * ai/settings); injection happens in bodyFor — only the OpenAI-compatible protocol declares
+   * these two tools.
    */
   serverTools?: ServerToolConfig
-  /** Files API 开关（云端文件能力；能力接入页的文件管理按它显隐） */
+  /** Files API toggle (cloud file capability; the file management on the capability page shows/hides by it) */
   files?: FilesApiConfig
 }
 
-/** 把 HTTP 状态码与响应体翻译成用户能看懂的提示，其余原样抛出 */
+/** Translate the HTTP status code and body into a user-readable prompt; anything else is thrown as-is */
 function toMessage(label: string, status: number, body: string): string {
   if (status === 401 || status === 403) return t('API Key 无效或没有访问权限')
   if (status === 402) return t('账户余额不足')
@@ -107,28 +110,29 @@ function toMessage(label: string, status: number, body: string): string {
     const msg = (JSON.parse(body) as { error?: { message?: string } }).error?.message
     if (msg) return t('请求失败：{0}', msg)
   } catch {
-    // 非 JSON 响应体，走默认提示
+    // Non-JSON body, fall back to the default prompt
   }
   return t('请求失败（HTTP {0}）', status)
 }
 
 /**
- * 把 OpenAI 兼容的 usage 帧翻译成统一的 ChatUsage。
+ * Translate an OpenAI-compatible usage frame into the unified ChatUsage.
  *
- * 命中缓存的字段各家写法不同，这里一次收齐：
- * - OpenAI / 多数中转：prompt_tokens_details.cached_tokens
- * - DeepSeek：prompt_cache_hit_tokens
- * - 另有个别网关自己起名，取不到就按 0（显示成没命中，不影响输入输出总数）。
+ * The cache-hit field is written differently by each vendor; collect it all here:
+ * - OpenAI / most relays: prompt_tokens_details.cached_tokens
+ * - DeepSeek: prompt_cache_hit_tokens
+ * - A few gateways coin their own name; when unavailable treat it as 0 (shown as no hit, does
+ *   not affect input/output totals).
  */
 function translateUsage(raw: Record<string, unknown>): ChatUsage {
   const details = (raw.prompt_tokens_details ?? {}) as Record<string, unknown>
   return {
     input: num(raw.prompt_tokens) || num(raw.input_tokens),
     output: num(raw.completion_tokens) || num(raw.output_tokens),
-    // 命中缓存的字段各家写法不同，这里一次收齐：
-    // - OpenAI / 多数中转：prompt_tokens_details.cached_tokens
-    // - DeepSeek：prompt_cache_hit_tokens
-    // - Anthropic 线格式的字段出现在 OpenAI 兼容端点上（个别网关混着报）：cache_read_input_tokens
+    // The cache-hit field is written differently by each vendor; collect it all here:
+    // - OpenAI / most relays: prompt_tokens_details.cached_tokens
+    // - DeepSeek: prompt_cache_hit_tokens
+    // - Anthropic wire-format field appearing on an OpenAI-compatible endpoint (some gateways mix it in): cache_read_input_tokens
     cacheRead:
       num(details.cached_tokens) ||
       num(raw.prompt_cache_hit_tokens) ||
@@ -137,7 +141,7 @@ function translateUsage(raw: Record<string, unknown>): ChatUsage {
   }
 }
 
-/** 请求头：鉴权 + 额外头；Key 为空时不发 Authorization（本地模型常常不需要） */
+/** Request headers: auth + extras; Authorization is omitted when the key is empty (local models often need none) */
 function headersFor(p: ResolvedProvider): Record<string, string> {
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
@@ -156,15 +160,15 @@ function headersFor(p: ResolvedProvider): Record<string, string> {
 }
 
 /**
- * 把用户的 baseUrl 规范化成根地址。
- * 允许用户直接粘贴完整的 …/chat/completions（很常见），这里去掉该后缀，
- * 避免拼成 …/chat/completions/chat/completions。
+ * Normalize the user's baseUrl into a root address.
+ * Users often paste a full …/chat/completions; strip that suffix here to avoid assembling
+ * …/chat/completions/chat/completions.
  */
 function rootOf(baseUrl: string): string {
   return baseUrl.trim().replace(/\/+$/, '').replace(/\/chat\/completions$/, '')
 }
 
-/** 组装请求体：把 quirks 翻译成对应字段，未声明的差异一律按标准字段处理 */
+/** Assemble the request body: translate quirks into the corresponding fields; undeclared differences use standard fields */
 export function bodyFor(
   p: ResolvedProvider,
   opts: {
@@ -176,15 +180,15 @@ export function bodyFor(
     maxTokens?: number
     reasoningEffort?: ReasoningEffort
     json?: boolean
-    /** 只有 work 层会打开：允许服务端联网工具与本地 execute 同时声明 */
+    /** Opened only by the work layer: allows server-side web tools to be declared alongside local execute */
     enableServerTools?: boolean
   },
 ): Record<string, unknown> {
   const isNone = opts.reasoningEffort === 'none'
   let targetModel = opts.model
   if (isNone && targetModel.toLowerCase() === 'deepseek-reasoner') {
-    // DeepSeek 官方 API 的 deepseek-reasoner 端点强制开启推理，不可关闭思考；
-    // 非思考模式下自动对齐到官方非思考模型 deepseek-chat，以实现极速直接回答。
+    // The DeepSeek official deepseek-reasoner endpoint forces reasoning on; thinking cannot be turned off;
+    // in non-thinking mode it aligns automatically to the official non-thinking model deepseek-chat for fast direct answers.
     targetModel = 'deepseek-chat'
   }
 
@@ -205,7 +209,7 @@ export function bodyFor(
     baseLower.includes('ollama')
   let useOpenRouter = idLower === 'openrouter' || baseLower.includes('openrouter.ai')
 
-  // 未显式配置 quirks 时的智能推断兜底（防御用户自建提供商或未带 quirks 的历史配置）
+  // Smart inference fallback when quirks are not explicitly configured (defensive against a user-built provider or legacy config without quirks)
   if (!style && !useThinkingType && !useEnableThinking && !useThinkingConfig && !useOllamaThink && !useOpenRouter) {
     if (idLower === 'deepseek' || baseLower.includes('deepseek') || modelLower.includes('deepseek')) {
       useThinkingType = true
@@ -249,9 +253,10 @@ export function bodyFor(
   const body: Record<string, unknown> = {
     model: targetModel,
     /**
-     * 内容在这里翻译成 OpenAI 的线格式：纯文本仍是字符串（兼容性最好），
-     * 只有带图的消息才变成 [text, image_url] 数组（见 ai/content）。
-     * 中立形态只存在于历史里——换提供商不必改写历史，前缀缓存因此不受影响。
+     * Content is translated into the OpenAI wire format here: plain text stays a string (best
+     * compatibility); only messages with an image become a [text, image_url] array (see
+     * ai/content). The neutral shape exists in history only — switching providers need not rewrite
+     * history, so the prefix cache is unaffected.
      */
     messages: opts.messages.map((m) => {
       const msg: Record<string, unknown> = {
@@ -260,10 +265,10 @@ export function bodyFor(
       }
       if (m.role === 'assistant') {
         if (isThinkingModelOrActive) {
-          // DeepSeek 等思考模型协议规范：
-          // 在思考模式下，所有 assistant 消息回传必须携带 reasoning_content 字段；
-          // 哪怕本跳没有产生思考（或为注入/人格/格式声明等合成消息），也必须回传空字符串 ""，
-          // 缺了该字段直接引发 HTTP 400（The 'reasoning_content' in the thinking mode must be passed back to the API）。
+          // Per DeepSeek and other thinking-model protocol specs:
+          // in thinking mode, every assistant message that comes back must carry the reasoning_content field;
+          // even when this hop produced no reasoning (or it is a synthetic message such as injection / persona / format declaration), an empty string "" must still be sent back,
+          // missing the field raises HTTP 400 outright (The 'reasoning_content' in the thinking mode must be passed back to the API).
           msg.reasoning_content = m.reasoning_content ?? ''
         } else if (!isStrictOpenAi && m.reasoning_content !== undefined) {
           msg.reasoning_content = m.reasoning_content
@@ -276,20 +281,20 @@ export function bodyFor(
     }),
     stream: opts.stream,
   }
-  // 不传 maxTokens 就不发该字段：把单轮输出长度交给服务端默认值。
-  // 之前固定发 128K，反而容易被我们这边的上限先截断。
+  // Omit maxTokens when not passed: leave the per-turn output length to the server default.
+  // Previously it always sent 128K, which was more likely to be truncated by our own cap first.
   if (opts.maxTokens !== undefined) body[tokenParam] = opts.maxTokens
   if (opts.temperature !== undefined && !shouldOmitTemperature(targetModel, p.quirks?.omitTemperature)) {
     body.temperature = opts.temperature
   }
-  // 思考等级处理：各家平台线格式各异（DeepSeek thinking.type / 阿里百炼 enable_thinking /
-  // 硅基流动 / Gemini thinking_config / Ollama think / OpenAI reasoning_effort / OpenRouter reasoning）。
-  // 优先遵循已配置的 quirks；若未显式指定，根据 baseUrl、提供商 id 与模型名做智能自适应推断。
+  // Thinking-tier handling: each platform's wire format differs (DeepSeek thinking.type / Alibaba Bailian enable_thinking /
+  // SiliconFlow / Gemini thinking_config / Ollama think / OpenAI reasoning_effort / OpenRouter reasoning).
+  // Prefer the configured quirks; when not explicitly set, do smart adaptive inference from baseUrl, provider id, and model name.
   if (opts.reasoningEffort !== undefined) {
 
-    // 1. DeepSeek 官方风格：thinking: { type: 'disabled' | 'enabled' }
-    // 官方规范：禁用思考时只发 thinking.type='disabled'，严禁同时发 reasoning_effort（否则 400）；
-    // 开启思考时发送 thinking.type='enabled'，并可由 reasoning_effort 携带 low/high/max。
+    // 1. DeepSeek official style: thinking: { type: 'disabled' | 'enabled' }
+    // Official spec: when thinking is disabled send only thinking.type='disabled'; never send reasoning_effort alongside (otherwise 400);
+    // when thinking is enabled send thinking.type='enabled', and reasoning_effort may carry low/high/max.
     if (useThinkingType) {
       body.thinking = { type: isNone ? 'disabled' : 'enabled' }
       if (!isNone && !p.quirks?.omitReasoningEffort) {
@@ -302,22 +307,22 @@ export function bodyFor(
       }
     }
 
-    // 2. 阿里云百炼 / 硅基流动 / 火山方舟风格：enable_thinking: false | true
+    // 2. Alibaba Bailian / SiliconFlow / Volcano Ark style: enable_thinking: false | true
     if (useEnableThinking) {
       body.enable_thinking = !isNone
     }
 
-    // 3. Google Gemini 风格：thinking_config.thinking_budget = 0
+    // 3. Google Gemini style: thinking_config.thinking_budget = 0
     if (useThinkingConfig && isNone) {
       body.thinking_config = { thinking_budget: 0 }
     }
 
-    // 4. Ollama 风格：think: false | true
+    // 4. Ollama style: think: false | true
     if (useOllamaThink) {
       body.think = !isNone
     }
 
-    // 5. OpenRouter 风格：reasoning: { effort: 'none', enabled: false }
+    // 5. OpenRouter style: reasoning: { effort: 'none', enabled: false }
     if (useOpenRouter) {
       if (isNone) {
         body.reasoning = { effort: 'none', enabled: false }
@@ -332,7 +337,7 @@ export function bodyFor(
       }
     }
 
-    // 6. OpenAI 标准 reasoning_effort（当没有使用上述专有参数时）
+    // 6. OpenAI standard reasoning_effort (when none of the above proprietary params is used)
     if (
       !p.quirks?.omitReasoningEffort &&
       !useThinkingType &&
@@ -356,25 +361,30 @@ export function bodyFor(
     }
   }
   /**
-   * 要用量数据就得显式声明 include_usage（OpenAI 兼容协议的约定）：
-   * 不声明的话流里不会有 usage 帧，界面上的 token 与命中率就只能靠估算。
-   * 少数兼容实现不认这个字段，为此留了 omitStreamUsage 的开关。
+   * Usage data requires explicitly declaring include_usage (OpenAI-compatible convention):
+   * without it the stream carries no usage frame, and the UI token and hit rate can only be
+   * estimated. A few compatible implementations do not recognize this field, hence the
+   * omitStreamUsage switch.
    */
   if (opts.stream && !p.quirks?.omitStreamUsage) {
     body.stream_options = { include_usage: true }
   }
   if (opts.json) body.response_format = { type: 'json_object' }
   /**
-   * 工具注入：DeepSeek 服务端联网工具（deepseek_web_search / deepseek_read_url）只在 work
-   * 层显式开启时声明，**可以与本地 execute 共存**——服务端跑完搜索，响应里带
-   * server_tool_calls / signature；运行时会把这份完整清单写回 assistant 历史，下一跳
-   * 不会因为缺失回传而 400。role / 自由对话不传 `enableServerTools`，联网仍只走 work。
+   * Tool injection: DeepSeek server-side web tools (deepseek_web_search / deepseek_read_url) are
+   * declared only when explicitly enabled by the work layer, and **can coexist with local
+   * execute** — after the server runs the search, the response carries server_tool_calls /
+   * signature; the runtime writes this full list back into assistant history, so the next hop
+   * does not 400 for a missing return. role / free chat do not pass `enableServerTools`; web
+   * access still stays inside work.
    *
-   * 服务端工具只支持 deepseek-flash；其它模型即使提供商开关打开也不声明，避免 400。
-   * tool_choice 保持 auto：官方约定服务端工具不可强制指定。
+   * Server-side tools support deepseek-flash only; other models are not declared even when the
+   * provider toggle is on, to avoid 400. tool_choice stays auto: per the official convention
+   * server-side tools cannot be force-selected.
    *
-   * json 模式必须排除服务端工具：DeepSeek 只允许 `text` 与这些工具同时使用，
-   * 带上 response_format 会直接 400（群消息调度、标题生成都踩过）。
+   * json mode must exclude server-side tools: DeepSeek allows these tools alongside `text`
+   * only; bringing response_format along raises 400 outright (group-message scheduling and
+   * title generation have both hit this).
    */
   const serverToolDecls = opts.enableServerTools ? serverToolDeclarations(p, opts.model) : []
   if (opts.tools?.length) {
@@ -388,11 +398,12 @@ export function bodyFor(
 }
 
 /**
- * 一次请求的用量摘要，打到控制台（开发时核对缓存命中率用）。
+ * Usage summary of one request, logged to the console (for checking cache hit rate during
+ * development).
  *
- * 命中率的口径与界面上的一致（见 cacheHitRate）：cacheRead / input。
- * 服务端没回报 usage（或只有本地估算）时打不出命中率，就明说，不假装是 0%——
- * 「没数据」与「全没命中」是两回事。
+ * The hit-rate basis matches the UI (see cacheHitRate): cacheRead / input. When the server
+ * reported no usage (or only a local estimate), the hit rate cannot be computed; say so
+ * plainly rather than faking 0% — 'no data' and 'nothing hit' are two different things.
  */
 function logUsageLine(
   provider: ResolvedProvider,
@@ -417,8 +428,9 @@ function logUsageLine(
 }
 
 /**
- * 把一次完成的请求记进用量台账（见 ai/usageLog）：设置里的「用量」页就吃这份账。
- * 服务端没回报用量时记本地估算（带 estimated 标记）——请求数与耗时仍然是真的。
+ * Record the completed request into the usage ledger (see ai/usageLog): the 'Usage' page in
+ * settings reads this ledger. When the server reports no usage, record the local estimate
+ * (marked estimated) — request count and elapsed time are still real.
  */
 function recordRequest(
   provider: ResolvedProvider,
@@ -442,10 +454,11 @@ function recordRequest(
 }
 
 /**
- * 官方 OpenAI 的推理模型在 /chat/completions 上不接受
- * 「Function Tools + reasoning_effort」同时出现（服务端会直接要求改走 /responses）。
- * 这里只对官方地址、推理模型、带工具且思考开启的请求自动切协议；
- * 其它组合仍按用户配置的协议走，避免把不支持 Responses 的中转站带偏。
+ * Official OpenAI reasoning models on /chat/completions reject 'Function Tools +
+ * reasoning_effort' appearing together (the server asks to switch to /responses outright).
+ * Here only requests that hit the official address, a reasoning model, carry tools, and have
+ * thinking on are switched protocol automatically; other combinations keep the user-configured
+ * protocol, to avoid steering relays that do not support Responses the wrong way.
  */
 function prefersResponsesForReasoningTools(
   provider: ResolvedProvider,
@@ -463,15 +476,18 @@ function prefersResponsesForReasoningTools(
 }
 
 /**
- * 流式 Chat 补全，支持 function calling，供 AI Agent 使用。
- * 通过 onDelta 增量抛出正文与思维链，返回累积后的完整结果。
+ * Streaming Chat completion, with function calling, for the AI Agent.
+ * Body and reasoning chain are emitted incrementally via onDelta; the accumulated full result
+ * is returned.
  *
- * 按协议分派：OpenAI 兼容走 SSE，Command Code 走私有网关的 NDJSON。
- * 两者的实现互不干扰，调用方只看到统一的返回值。
+ * Dispatched by protocol: OpenAI-compatible goes over SSE, Command Code over its private
+ * gateway's NDJSON. The two implementations do not interfere; the caller sees only the unified
+ * return value.
  *
- * 每次请求成功返回后做两件事：把缓存命中率打到控制台（见 logUsageLine），并把
- * 这一条请求记进用量台账（见 recordRequest）——前缀缓存是否真的生效，只能拿
- * 逐请求的数字对着看；长期花销则看台账。
+ * After each successful request, two things are done: log the cache hit rate to the console
+ * (see logUsageLine) and record this request into the usage ledger (see recordRequest) —
+ * whether the prefix cache actually takes effect can only be checked against per-request
+ * numbers; long-term spend lives in the ledger.
  */
 export async function streamChatWith(
   provider: ResolvedProvider,
@@ -496,7 +512,7 @@ export async function streamChatWith(
   const result = await dispatch()
   const ms = Date.now() - startedAt
   logUsageLine(provider, model, result.usage, ms)
-  // 服务端没回报用量就按字符估算（界面上同一条路）：请求数与耗时不能因此缺账
+  // When the server reports no usage, estimate by characters (same path as the UI): request count and elapsed time must not go unaccounted for
   recordRequest(provider, model, opts.purpose, result.usage ?? estimateUsage(opts.messages, opts.tools, result.content), ms)
   return result
 }
@@ -509,7 +525,7 @@ async function openAiStream(
   const url = endpoint(rootOf(provider.baseUrl), '/chat/completions')
   let res: Response
   try {
-    // 经主进程转发（llm-proxy://），绕开浏览器跨域限制
+    // Routed through the main process (llm-proxy://), bypassing browser cross-origin limits
     res = await httpFetch(url, {
       method: 'POST',
       headers: { ...headersFor(provider), Accept: 'text/event-stream' },
@@ -526,9 +542,9 @@ async function openAiStream(
   }
   if (!res.body) throw new AiRequestError(t('服务未返回数据流'))
 
-  // SSE 空闲超时：连接中途断开时 reader.read() 可能一直挂着不返回，
-  // 而不是抛错；旧代码会因此永远卡在「思考中」。这里给每个数据块设上限，
-  // 超时就取消并报错，把「异常终止」变成用户能看到的明确失败。
+  // SSE idle timeout: when the connection drops mid-way, reader.read() may hang without returning,
+  // instead of throwing; old code would stay stuck on 'thinking' forever. Here each data chunk gets a cap,
+  // and on timeout the request is cancelled and an error raised, turning an 'abnormal termination' into a clear failure the user can see.
   const IDLE_TIMEOUT_MS = 90_000
   const reader = res.body.getReader()
   const decoder = new TextDecoder()
@@ -540,10 +556,10 @@ async function openAiStream(
   let tagBuffer = ''
   let finishReason: string | null = null
   const toolCalls = new Map<number, ChatToolCall>()
-  /** 服务端联网工具最终完整清单；只有声明了 enableServerTools 的 work 请求会收到 */
+  /** Full final list of server-side web tools; only work requests that declared enableServerTools receive it */
   let serverToolSteps: ServerToolStep[] | undefined
   let annotations: UrlCitation[] | undefined
-  /** 用量的原始帧：字段名各家不一，收完再统一翻译 */
+  /** Raw usage frame: field names vary by vendor; collect first, translate uniformly afterward */
   let usageFrame: Record<string, unknown> | null = null
   const onAbort = () => void reader.cancel().catch(() => {})
   opts.signal?.addEventListener('abort', onAbort, { once: true })
@@ -621,25 +637,25 @@ async function openAiStream(
       choices?: Array<{
         delta?: {
           content?: string
-          /** DeepSeek / 硅基流动 / 智谱等 */
+          /** DeepSeek / SiliconFlow / Zhipu and alike */
           reasoning_content?: string
-          /** OpenRouter 等网关 */
+          /** Gateways such as OpenRouter */
           reasoning?: string
           tool_calls?: Array<{
             index?: number
             id?: string
             function?: { name?: string; arguments?: string }
           }>
-          /** 服务端联网工具在结束 chunk 里一次性下发完整步骤 */
+          /** Server-side web tools deliver the full steps in one go in the ending chunk */
           server_tool_calls?: unknown
-          /** 最终回答的网页引用锚点 */
+          /** Web citation anchor in the final answer */
           annotations?: unknown
         }
-        /** 服务端联网工具的流式阶段事件 */
+        /** Streaming stage events of the server-side web tool */
         server_tool_event?: unknown
         finish_reason?: string | null
       }>
-      /** include_usage 声明的用量帧（另有一家把它塞在 choices 里） */
+      /** Usage frame declared by include_usage (one vendor stuffs it inside choices) */
       usage?: Record<string, unknown>
     }
     try {
@@ -661,8 +677,8 @@ async function openAiStream(
       const citations = normalizeAnnotations(delta.annotations)
       if (citations.length) annotations = citations
     }
-    // 思维链字段各家命名不一（reasoning_content / reasoning）；
-    // 严格尊重用户思考等级：当明确为 none（非思考模式）时，绝不抛出 reasoning 事件
+    // Reasoning-chain field naming varies by vendor (reasoning_content / reasoning);
+    // Strictly honor the user's thinking tier: when it is explicitly none (non-thinking mode), never emit a reasoning event
     const thinking = delta.reasoning_content ?? delta.reasoning
     if (thinking) {
       if (opts.reasoningEffort !== 'none') {
@@ -706,7 +722,7 @@ async function openAiStream(
       for (const line of lines) handleLine(line)
     }
   } catch (err) {
-    // 用户主动取消：向上抛原错误，由调用方按取消语义吞掉
+    // User cancelled actively: throw the original error upward; the caller swallows it by cancellation semantics
     if (opts.signal?.aborted) throw err
     if (err instanceof AiRequestError)
       throw new AiRequestError(
@@ -728,7 +744,7 @@ async function openAiStream(
     tagBuffer = ''
   }
 
-  // 兜底保障：非思考模式下，若服务端异常地把答复全塞在 reasoning 字段且 content 为空，回退作为 content
+  // Fallback guard: in non-thinking mode, if the server abnormally put the whole reply in the reasoning field with empty content, fall back to treating it as content
   if (opts.reasoningEffort === 'none' && !content.trim() && fallbackContent.trim()) {
     content = fallbackContent
     opts.onDelta?.({ content: fallbackContent })
@@ -746,12 +762,14 @@ async function openAiStream(
 }
 
 /**
- * 一次性 Chat 补全（stream: false），供生成描述、短释义等场景使用。
- * 与流式补全共用同一套鉴权、错误翻译与取消语义；完成后同样记进用量台账
- * （opts.purpose 声明这次请求是干什么的）。
+ * One-shot Chat completion (stream: false), for scenarios such as generating descriptions and
+ * short glosses. It shares the same auth, error translation, and cancellation semantics as the
+ * streaming completion; afterward it is likewise recorded into the usage ledger
+ * (opts.purpose declares what this request is for).
  *
- * Command Code 网关只有流式（`stream: true` 是信封里的固定字段），
- * 因此那里退化成「跑一次流式、只取正文」——对调用方完全无感。
+ * The Command Code gateway supports streaming only (`stream: true` is a fixed field in the
+ * envelope), so there it degrades to 'run one stream and take the body only' — fully invisible
+ * to the caller.
  */
 export async function chatCompleteWith(
   provider: ResolvedProvider,
@@ -760,15 +778,16 @@ export async function chatCompleteWith(
     messages: ChatMessage[]
     maxTokens?: number
     temperature?: number
-    /** 思考等级；不传就不发该字段 */
+    /** Thinking tier; the field is omitted when not passed */
     reasoningEffort?: ReasoningEffort
     /**
-     * 要求返回严格 JSON（response_format: json_object）；网关不支持时忽略。
-     * 与服务端工具互斥，二者同时声明时优先保 JSON、不注入服务端工具。
+     * Require strict JSON in return (response_format: json_object); ignored when the gateway
+     * does not support it. Mutually exclusive with server-side tools; when both are declared,
+     * JSON wins and server-side tools are not injected.
      */
     json?: boolean
     signal?: AbortSignal
-    /** 这次请求的用途（只进用量台账，不发到服务端） */
+    /** Purpose of this request (goes only into the usage ledger, not sent to the server) */
     purpose?: UsagePurpose
   },
 ): Promise<string> {
@@ -798,7 +817,7 @@ export async function chatCompleteWith(
       signal: opts.signal,
     })
   } catch (err) {
-    if (opts.signal?.aborted) throw err // 正常取消，交由调用方吞掉
+    if (opts.signal?.aborted) throw err // Normal cancellation, handed to the caller to swallow
     throw new AiRequestError(t('网络请求失败，请检查网络连接'))
   }
   if (!res.ok) {
@@ -813,18 +832,21 @@ export async function chatCompleteWith(
   if (opts.reasoningEffort === 'none') {
     content = content.replace(/<think>[\s\S]*?<\/think>/gi, '').trim()
   }
-  // 非流式响应的 usage 就在信封里（OpenAI 兼容协议的约定）；没有就退回估算
+  // The non-streaming response's usage is in the envelope (OpenAI-compatible convention); fall back to an estimate when absent
   recordRequest(provider, model, opts.purpose, data.usage ? translateUsage(data.usage) : estimateUsage(opts.messages, undefined, content), Date.now() - startedAt)
   return content
 }
 
 /**
- * 拉取账户可用的模型列表，返回模型 id 数组。
- * 少数服务不实现该端点（返回 404），此时由调用方提示用户手填模型名。
+ * Pull the model list available on the account; return an array of model ids.
+ * A few services do not implement this endpoint (404); in that case the caller prompts the
+ * user to type the model name manually.
  *
- * 两处按提供商走不同路径：
- * - 端点路径可取 modelsPath（Command Code 的目录在免鉴权的 /provider/v1/models）；
- * - goPlanOnly 时按 Go 套餐筛选——目录会给全部模型，而套餐外的选了会被网关拒绝。
+ * Two spots take a provider-specific path:
+ * - the endpoint path may use modelsPath (Command Code's catalog lives on the auth-free
+ *   /provider/v1/models);
+ * - when goPlanOnly, filter by the Go plan — the catalog lists all models, and picking one
+ *   outside the plan is rejected by the gateway.
  */
 export async function listModelsWith(provider: ResolvedProvider): Promise<string[]> {
   const defaultPath = provider.protocol === 'anthropic' ? '/v1/models' : '/models'
@@ -834,16 +856,16 @@ export async function listModelsWith(provider: ResolvedProvider): Promise<string
     res = await httpFetch(primaryUrl, {
       headers: headersFor(provider),
     })
-    // 兼容回退：如果默认端点报 404 且未指定自定义 modelsPath，尝试备选路径
+    // Compatibility fallback: if the default endpoint returns 404 and no custom modelsPath was given, try the alternate path
     if (res.status === 404 && !provider.modelsPath) {
-      // 1. 如果原先是 /models，尝试 /v1/models；反之亦然
+      // 1. If the original was /models, try /v1/models; and vice versa
       const altPath = primaryUrl.endsWith('/models') ? '/v1/models' : '/models'
       const altUrl = endpoint(rootOf(provider.baseUrl), altPath)
       const altRes = await httpFetch(altUrl, { headers: headersFor(provider) }).catch(() => null)
       if (altRes && altRes.ok) {
         res = altRes
       } else {
-        // 2. 尝试 Ollama 专有标签端点 /api/tags
+        // 2. Try the Ollama proprietary tags endpoint /api/tags
         const ollamaUrl = endpoint(rootOf(provider.baseUrl), '/api/tags')
         const ollamaRes = await httpFetch(ollamaUrl, { headers: headersFor(provider) }).catch(() => null)
         if (ollamaRes && ollamaRes.ok) {

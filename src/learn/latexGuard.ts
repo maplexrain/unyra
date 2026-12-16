@@ -1,40 +1,46 @@
 /**
- * 这个文件负责什么：教学正文落盘前的「公式损坏」校验（issue #198）。
+ * What this file owns: 'formula corruption' validation before teaching body is persisted
+ * (issue #198).
  *
- * 为什么需要它：Agent 在 execute 脚本里常用普通模板字符串装整篇正文。LaTeX 只写单反斜杠时，
- * JavaScript 会先按转义表吃一遍：\t → 制表符、\f → 换页符、\b → 退格、\r → 回车，
- * 其余不认识的转义（\a、\m、\approx）直接丢掉反斜杠。等 editContent 收到字符串时公式已经坏了。
- * 更麻烦的是 KaTeX 对裸命令不报错——approx 会被当成 a·p·p·r·o·x 静默渲染，
- * 学习者看到的是 Fapprox1170 而不是一条错误，坏数据就这样悄悄落盘。
+ * Why it exists: Agents often wrap a whole body in a plain template string inside an execute
+ * script. When LaTeX writes a single backslash, JavaScript eats it through the escape table first:
+ * \t -> tab, \f -> form feed, \b -> backspace, \r -> carriage return; other unrecognized escapes
+ * (\a, \m, \approx) drop the backslash outright. By the time editContent receives the string the
+ * formula is already broken. Worse, KaTeX does not error on bare commands — approx renders
+ * silently as a·p·p·r·o·x, and the learner sees Fapprox1170 instead of an error; bad data
+ * persists quietly like that.
  *
- * 这里在提交 store 之前按「高置信度指纹」拦一道：命中就返回人话错误、正文原样不动，
- * 让 Agent 当场重写。判断刻意保守——宁可漏报，也不能误伤正常正文、代码块和 \text{…} 里的散文。
+ * Here a 'high-confidence fingerprint' gate runs before committing to the store: on a hit it
+ * returns a human-readable error, the body stays untouched, and the Agent rewrites on the spot.
+ * The judgment is deliberately conservative — better to miss than to false-positive on normal
+ * body, code blocks, and prose inside \text{…}.
  */
 
-/** 除 \t、\n、\r 之外的 C0 控制字符与 DEL：正常教学正文里不该出现 */
+/** C0 control chars and DEL other than \t, \n, \r: should not appear in normal teaching body */
 // eslint-disable-next-line no-control-regex -- 控制字符正是要挡掉的东西，这里的匹配是有意的
 const HARD_CONTROL = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g
 
-/** 孤立回车：\r\n 是正常换行，单独一个 \r 多半是 \rho 被吃掉了反斜杠 */
+/** Stray carriage return: \r\n is a normal newline; a lone \r is mostly \rho with its backslash eaten */
 const BARE_CR = /\r(?!\n)/g
 
 /**
- * 公式里裸出现就几乎只能是「反斜杠被 JS 吃掉」的命令。
- * 刻意不收 text / times / left / right / begin / end 这类英文常用词——它们会出现在 \text{…} 的散文里，
- * 收进来就会误伤；其中 \text 与 \times 的损坏形态是制表符，由下面的 TAB 检查兜住。
+ * Barely appearing in a formula can almost only be a command whose backslash was eaten by JS.
+ * Common English words such as text / times / left / right / begin / end are deliberately not
+ * included — they appear in prose inside \text{…}, and including them would false-positive; the
+ * corrupted forms of \text and \times are tabs, caught by the TAB check below.
  */
 const NAKED_COMMANDS = [
-  // 结构
+  // Structure
   'frac', 'dfrac', 'tfrac', 'sqrt',
-  // 字体
+  // Font
   'mathbf', 'mathrm', 'mathbb', 'mathcal', 'mathit', 'mathsf', 'mathtt',
   'textbf', 'textit', 'textrm', 'textsf', 'texttt',
-  // 关系与符号
+  // Relations and symbols
   'approx', 'neq', 'leq', 'geq', 'cdot', 'cdots', 'infty', 'nabla',
   'overline', 'underline', 'widehat', 'widetilde', 'overrightarrow',
   'rightarrow', 'leftarrow', 'Rightarrow', 'Leftarrow', 'leftrightarrow',
   'mapsto', 'emptyset', 'varnothing', 'propto', 'perp', 'parallel',
-  // 排版
+  // Typesetting
   'displaystyle', 'qquad', 'hspace', 'vspace', 'binom', 'pmod', 'bmod',
   'operatorname', 'overset', 'underset', 'stackrel', 'boxed',
 ] as const
@@ -44,22 +50,22 @@ const NAKED_COMMAND_RE = new RegExp(
   'g',
 )
 
-/** 公式里这些命令的参数是散文（自然语言），里面的英文单词不参与「裸命令」判断 */
+/** These commands' arguments are prose (natural language); English words inside them do not participate in the 'bare command' check */
 const TEXT_GROUP_OPEN = /\\(?:text|textbf|textit|textrm|textsf|texttt|operatorname)\{/y
 
-/** 一条疑似损坏：行/列 + 可分开核对的事实与推测 + 附近原文（控制字符已可视化） */
+/** One suspected corruption: line/column + facts and inference separable to verify + nearby original text (control chars visualized) */
 export interface LatexFinding {
   line: number
-  /** 1-based 列号，按原文字符计 */
+  /** 1-based column, counted in original-text characters */
   column: number
-  /** 观察到的损坏事实，例如「出现换页符 [FF]（U+000C）」 */
+  /** Observed corruption fact, e.g. 'form feed [FF] (U+000C) present' */
   fact: string
-  /** 成因推测，单独标注；没有把握时为空 */
+  /** Cause inference, marked separately; empty when unsure */
   guess?: string
-  /** 兼容字段：事实 + 推测的合并文本 */
+  /** Compatibility field: merged text of fact + inference */
   reason: string
   snippet: string
-  /** 控制字符的码位；裸命令没有 */
+  /** Code point of the control char; absent for a bare command */
   codePoint?: number
 }
 
@@ -122,13 +128,13 @@ function lineOf(text: string, index: number): number {
   return line
 }
 
-/** 1-based 列号：只回行号时，长行里仍要模型自己数，等于没定位 */
+/** 1-based column: returning the line number alone leaves the model to count in a long line, which is no localization at all */
 function columnOf(text: string, index: number): number {
   const lineStart = text.lastIndexOf('\n', index - 1) + 1
   return index - lineStart + 1
 }
 
-/** 取命中点附近的原文，把换行与控制字符换成可读标记——错误信息要能让 Agent 一眼定位 */
+/** Take original text around the hit, replacing newlines and control chars with readable marks — the error message must let the Agent locate at a glance */
 function snippetAt(text: string, index: number, radius = 24): string {
   const from = Math.max(0, index - radius)
   const to = Math.min(text.length, index + radius)
@@ -141,8 +147,9 @@ function snippetAt(text: string, index: number, radius = 24): string {
 }
 
 /**
- * 把围栏代码块与行内代码替换成等长空白：代码里的 $、\t、approx 是代码，不是公式。
- * 等长替换保证下标仍能换算回原文行号。
+ * Replace fenced code blocks and inline code with equal-length whitespace: $, \t, approx in code
+ * are code, not formulas. Equal-length replacement keeps offsets convertible back to original line
+ * numbers.
  */
 function maskCode(text: string): string {
   let fence: { ch: string; len: number } | null = null
@@ -165,12 +172,12 @@ function maskCode(text: string): string {
 }
 
 interface MathSpan {
-  /** 公式正文在原文里的起止（不含定界符） */
+  /** Start/end of formula body in the original text (delimiters excluded) */
   start: number
   end: number
 }
 
-/** 找 $$…$$、$…$、\(…\)、\[…\] 四种定界符围出来的公式正文 */
+/** Find formula bodies wrapped by the four delimiter kinds: $$…$$, $…$, \(…\), \[…\] */
 function findMathSpans(src: string): MathSpan[] {
   const spans: MathSpan[] = []
   let i = 0
@@ -208,7 +215,7 @@ function findMathSpans(src: string): MathSpan[] {
       i = end + 2
       continue
     }
-    // 行内公式不跨行；闭合符不能是被转义的 \$
+    // Inline formulas do not cross lines; the closing delimiter cannot be an escaped \$
     const nl = src.indexOf('\n', i + 1)
     let end = src.indexOf('$', i + 1)
     while (end !== -1 && src[end - 1] === '\\') end = src.indexOf('$', end + 1)
@@ -222,7 +229,7 @@ function findMathSpans(src: string): MathSpan[] {
   return spans
 }
 
-/** 把 \text{…} / \operatorname{…} 等散文参数抹成等长空白，保留下标 */
+/** Blank out prose arguments such as \text{…} / \operatorname{…} to equal-length whitespace, keeping offsets */
 function stripTextGroups(body: string): string {
   const out = body.split('')
   let i = 0
@@ -251,10 +258,10 @@ function stripTextGroups(body: string): string {
   return out.join('')
 }
 
-/** 一条坏公式往往同时命中多个指纹；留一点余量就够说明问题，也避免病态正文把扫描拖成 O(n²) */
+/** A bad formula usually hits several fingerprints at once; a little margin is enough to explain the issue, and avoids pathological body turning the scan into O(n²) */
 const MAX_FINDINGS = 20
 
-/** 扫出全部疑似损坏；空数组表示没看出问题 */
+/** Scan all suspected corruptions; empty array means no problem found */
 export function findLatexDamage(teaching: string): LatexFinding[] {
   const findings: LatexFinding[] = []
   const add = (index: number, fact: string, guess?: string, codePoint?: number) => {
@@ -305,7 +312,8 @@ export function findLatexDamage(teaching: string): LatexFinding[] {
 }
 
 /**
- * 给 api.node.update 闸门用的错误文案：没问题返回 null，有问题返回可直接展示给 Agent 的整段说明。
+ * Error copy for the api.node.update gate: null when fine, otherwise a full explanation ready to
+ * show the Agent directly.
  */
 export function latexDamageError(teaching: string): string | null {
   const findings = findLatexDamage(teaching)

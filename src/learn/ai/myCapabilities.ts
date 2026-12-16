@@ -1,20 +1,23 @@
 /**
- * `<my_capabilities>`：role 的**能力自述**，由运行时按真实能力面生成并置顶。
+ * `<my_capabilities>`: the role's **self-description of capabilities**, generated from the
+ * real capability surface at runtime and placed at the top.
  *
- * 为什么要有这一段（2026-12-02 执行书第三章）：
- * 从前 role 的能力是「散落三处」的：tool_capabilities 列 api 名、delegated_capabilities
- * 只说「work 有这些领域你调不到」、role 分工里再分散提一句。结果是 role 被问「你能做
- * 什么」时先调 api.help() 现查，或者干脆答「我只是调度，具体能力看 work」——用户感到
- * 的不是「一个助手」，而是「客服 + 外包」。
+ * Why this segment exists (execution book chapter 3, 2026-12-02): previously the role's
+ * capabilities were "scattered across three places": tool_capabilities listed API names,
+ * delegated_capabilities only said "work has these domains you cannot call", and role
+ * division mentioned one offhand. Result: when asked "what can you do", the role first
+ * called api.help() to look it up, or just answered "I only dispatch; see work for
+ * specifics" — the user felt not "one assistant" but "a support desk + subcontractor".
  *
- * 现在的口径：**这张表就是 role 的自我介绍**。它由 AGENT_API_PLANES / WORK_API_PLANES
- * 派生，能力面一变提示词自动跟着变（不靠人手抄），并且第一人称、不需要任何工具调用
- * 就能正面回答「你能做什么」。
+ * Current line: **this table is the role's self-introduction**. It derives from
+ * AGENT_API_PLANES / WORK_API_PLANES; when the capability surface changes, the prompt
+ * follows automatically (no manual copying), and it answers "what can you do" in first
+ * person, with no tool call required.
  */
 import { AGENT_API_PLANES, WORK_API_PLANES, type AgentProfileId } from '../../agent/agentProfile'
 import { SANDBOX_API_CATALOG } from '../../agent/apiCatalog'
 
-/** role 直接持有、需要用人话解释的组（其余组名按目录 label 直接列） */
+/** Groups the role holds directly and needs plain-language explanation of (other group names are listed by their directory label) */
 const ROLE_GROUP_HUMAN: Record<string, string> = {
   node: '看结构、读节点与正文（只读）',
   memory: '我的记忆（工作记忆 / 长期记忆，需要时主动查）',
@@ -41,7 +44,7 @@ const ROLE_GROUP_HUMAN: Record<string, string> = {
   agentAdmin: '外部智能体的创建与修改',
 }
 
-/** role 顶层函数的白话解释 */
+/** Plain-language explanation of a role top-level function */
 const ROLE_TOP_HUMAN: Record<string, string> = {
   see: '看图 / 看 PDF 指定页（图会附到我下一跳）',
   fetch: '抓一个网页转 Markdown',
@@ -56,10 +59,12 @@ function labelOf(group: string): string {
 }
 
 /**
- * 生成一位 role 的能力自述（`<my_capabilities>` 的正文，不含外层标签）。
+ * Generate a role's capability self-description (body of `<my_capabilities>`, outer tags
+ * excluded).
  *
- * @param role  内置 role id（外部智能体没有分工面，调用方不该走这里）
- * @param name  显示名（「我是谁」那句用，缺省用 id）
+ * @param role  built-in role id (external agents have no division surface; callers should
+ *              not go through here)
+ * @param name  display name (used in the "who am I" line; id by default)
  */
 export function myCapabilitiesSectionFor(role: AgentProfileId, name?: string): string {
   const plane = AGENT_API_PLANES[role]
@@ -72,9 +77,9 @@ export function myCapabilitiesSectionFor(role: AgentProfileId, name?: string): s
     .filter((key) => key !== 'ask' && key !== 'wait' && key !== 'tiktok')
     .map((key) => '- ' + (ROLE_TOP_HUMAN[key] ?? '`api.' + key + '`'))
 
-  /* work 的领域面：role 只该「知道」，不该调。派生口径与 WORK_API_PLANES 同源 */
+  /* The role's domain surface: role should only "know" about it, not call it. Derivation shares a source with WORK_API_PLANES */
   const workGroups = workPlane.groups
-    // chat / work 是 role 侧的协作面，work 自己不用它们，别写成「work 会发通道消息」
+    // chat / work are the role-side collaboration surface; work itself does not use them — do not write "work sends channel messages"
     .filter((group) => group !== 'chat' && group !== 'work')
     .map((group) => labelOf(group) + '（`' + group + '` 组）')
   const workTops = workPlane.topLevel

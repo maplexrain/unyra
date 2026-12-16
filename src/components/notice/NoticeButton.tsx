@@ -1,17 +1,21 @@
 /**
- * 顶栏的公告入口。
+ * The announcement entry in the top bar.
  *
- * 与 UpdateButton 同一套路：**自己订阅公告状态**（useNotice），而不是让顶栏把
- * 「有几条未读」当 props 传下来。顶栏（workspace/chrome）那一片是纯展示组件
- * （见该文件顶部「数据与回调全部由 props 传入」），把一份会随轮询变化的派生值
- * 塞进去，等于让整条 props 链跟着每 5 分钟重渲染一次。
+ * Same pattern as UpdateButton: **subscribes to notice state itself** (useNotice) instead of
+ * having the top bar pass 'how many unread' down as props. The top-bar area (workspace/chrome)
+ * is a pure presentational component (see 'all data and callbacks come via props' at the top of
+ * that file); shoving a derived value that changes on every poll in means the whole props chain
+ * re-renders once every 5 minutes.
  *
- * **红点**表示「还有没读过的公告」：
- * - 启动时取到的、以及**轮询期间新到的**，都算未读（后者正是轮询的意义）；
- * - 公告在弹窗里显示出来、或用户关掉弹窗之后，就记成已读，红点随之熄灭。
+ * The **red dot** means 'there are still unread announcements':
+ * - What was fetched at startup and what **arrived during polling** both count as unread (the
+ *   latter is the whole point of polling);
+ * - Once the announcement is shown in the dialog or the user closes the dialog, it is marked
+ *   read and the dot goes out.
  *
- * 红点只在**有未读**时出现，不做数字角标：公告不是消息流，条数本身没有意义，
- * 用户要的只是「有新东西」这一个信号。
+ * The dot appears only when **there are unread** items; there is no numeric badge: notices are
+ * not a message stream, the count itself means nothing, and all the user wants is the single
+ * signal 'something new'.
  */
 
 import { Megaphone } from 'lucide-react'
@@ -19,7 +23,7 @@ import { unreadNotices, useNotice } from '../../lib/notice'
 import { t } from '../../i18n'
 
 interface Props {
-  /** 打开公告弹窗（弹窗由 App 渲染，理由见 components/notice/NoticeDialog） */
+  /** Open the notice dialog (the dialog is rendered by App; rationale in components/notice/NoticeDialog) */
   onOpen: () => void
 }
 
@@ -36,7 +40,7 @@ export default function NoticeButton({ onOpen }: Props) {
     >
       <Megaphone size={15} />
       {unread > 0 && (
-        // 红点：右上角一颗小圆点。带一圈与顶栏同色的描边，压在图标上也不糊
+        // Red dot: a small circle at top-right. Ringed with the bar's same color so it does not blur when pressed on the icon
         <span className="pointer-events-none absolute right-1 top-1 flex h-2 w-2">
           <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-seal opacity-60" />
           <span className="relative inline-flex h-2 w-2 rounded-full bg-seal ring-2 ring-card" />

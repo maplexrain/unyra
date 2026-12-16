@@ -1,20 +1,22 @@
 /**
- * 统一插件管理器。
+ * Unified plugin manager.
  *
- * 2026-12 起插件是 `{数据根}/plugins/{uuid}/` 下的一个目录，入口是
- * main.{js|jsx|ts|tsx}。宿主用 Sucrase 把它编译成 CJS，再把 `unyra` 模块
- * 注入到 `import * as unyra from 'unyra'`：插件能做的全部事情都在
- * lib/pluginApi 的 `UnyraApi` 里。
+ * Since 2026-12 a plugin is a directory under `{dataRoot}/plugins/{uuid}/`, with entry
+ * main.{js|jsx|ts|tsx}. The host compiles it to CJS with Sucrase, then injects the `unyra`
+ * module into `import * as unyra from 'unyra'`: everything a plugin can do lives in
+ * lib/pluginApi's `UnyraApi`.
  *
- * 启用状态在数据目录（`{root}/plugins/enabled.json`），跟着数据目录走。
- * 插件默认关：本地插件与应用同权，得由用户点一次。
+ * Enabled status lives in the data directory (`{root}/plugins/enabled.json`), following it.
+ * Plugins are off by default: a local plugin has the same privileges as the app, so the user
+ * has to opt in once.
  *
- * 插件入口的副作用就是注册：
- *   unyra.registerPage({ id, title, component })      可多页
- *   unyra.registerMediaSource({ kinds, provides, ... }) 最多一个
- *   unyra.commands.register({ id, title, run })       可多条
- * 注册结果挂在插件记录上，由设置页、顶栏菜单与视频页签按需取用；卸载 /
- * 重新加载会先执行插件登记的 onDispose，避免定时器、订阅与 WebView 泄漏。
+ * The entry's side effect is registration:
+ *   unyra.registerPage({ id, title, component })      multiple pages allowed
+ *   unyra.registerMediaSource({ kinds, provides, ... })  at most one
+ *   unyra.commands.register({ id, title, run })       multiple commands
+ * Registration results hang on the plugin record, consumed on demand by the settings page,
+ * top-bar menu, and video tab; unload / reload first runs the plugin's registered onDispose,
+ * avoiding timers, subscriptions, and WebView leaks.
  */
 import * as React from 'react'
 import * as JSXRuntime from 'react/jsx-runtime'
@@ -70,19 +72,19 @@ export type {
   UnyraApi,
 } from './pluginApi'
 
-/** 插件状态行：磁盘条目 + 本次运行是否装载成功。 */
+/** Plugin status row: on-disk entry + whether it loaded successfully this run. */
 export interface PluginStatus extends PluginEntry {
-  /** 本次运行里真的编译登记进来了 */
+  /** Actually compiled and registered this run */
   active: boolean
-  /** 插件注册的第一页；保留给旧调用方，等价于 pages[0] */
+  /** The plugin's first registered page; kept for legacy callers, equivalent to pages[0] */
   page?: PluginSettingsPage
-  /** 插件注册的全部页面 */
+  /** All pages registered by the plugin */
   pages?: PluginSettingsPage[]
-  /** 插件注册的命令（顶栏插件菜单用） */
+  /** Commands registered by the plugin (used by the top-bar plugin menu) */
   commands?: PluginCommand[]
-  /** 插件注册的音视频来源（没有就是 undefined） */
+  /** Audio/video source registered by the plugin (undefined if none) */
   media?: PluginMediaSource
-  /** 设置页里的一行摘要 */
+  /** One summary row for the settings page */
   summary: string[]
 }
 
@@ -130,7 +132,7 @@ export const pluginStatuses = (): PluginStatus[] => statuses
 export const pluginListError = (): string => listError
 export const pluginDir = (): string => pluginsDirPath
 
-/** 已启用的插件（顶栏悬停列表与配置页入口都按这个口径） */
+/** Enabled plugins (both the top-bar hover list and the config page entry use this view) */
 export function enabledPlugins(): PluginStatus[] {
   return statuses.filter((p) => p.enabled)
 }
@@ -153,14 +155,14 @@ export function pluginPageTitle(pluginId: string, pageId?: string): string {
   return plugin?.name ?? t('插件配置')
 }
 
-/** 所有已装载插件注册的命令；顶栏插件菜单按这个口径渲染。 */
+/** All commands registered by loaded plugins; the top-bar plugin menu renders from this. */
 export function pluginCommands(): PluginCommand[] {
   return [...registry.values()].flatMap((loaded) => loaded.commands)
 }
 
 /**
- * 执行一条插件命令。命令抛错不吞：返回错误原话，由调用方 toast / 记录。
- * 成功返回 null。
+ * Run one plugin command. Errors are not swallowed: the original error message is returned for the
+ * caller to toast / log. Returns null on success.
  */
 export async function runPluginCommand(pluginId: string, commandId: string): Promise<string | null> {
   const loaded = registry.get(pluginId)
@@ -174,12 +176,12 @@ export async function runPluginCommand(pluginId: string, commandId: string): Pro
   }
 }
 
-/** 视频来源插件：所有登记了 registerMediaSource 的已装载插件 */
+/** Video source plugins: all loaded plugins that registered registerMediaSource */
 export function pluginMediaSources(): PluginMediaSource[] {
   return [...registry.values()].flatMap((p) => (p.media ? [p.media] : []))
 }
 
-/** 给某个插件取运行时 API；音视频 resolve 可带本次视频字段。 */
+/** Take the runtime API for a plugin; the audio/video resolve may carry the current video fields. */
 export function pluginApiOf(pluginId: string, fields?: Record<string, string | number | boolean>): UnyraApi {
   const loadedPlugin = registry.get(pluginId)
   if (!loadedPlugin) throw new Error(t('插件「{0}」没有装载上下文（检查插件是否启用）', pluginId))
@@ -187,9 +189,9 @@ export function pluginApiOf(pluginId: string, fields?: Record<string, string | n
   return makePluginApi(loadedPlugin.entry, loadedPlugin.api, fields)
 }
 
-/* ---------- 编译 ---------- */
+/* ---------- Compile ---------- */
 
-/** 只给插件入口的白名单 require；未知依赖直接报错。 */
+/** Whitelisted require for the plugin entry only; unknown dependencies error outright. */
 function pluginRequire(id: string, api: UnyraApi): unknown {
   if (id === 'unyra') return api
   if (id === 'react') return React
@@ -373,8 +375,8 @@ function makePluginApi(
     host,
     requirePermission: (permission) => requirePermission(entry, permission),
   })
-  // 四组泛化能力里属于「宿主页面」的三组：页面上下文/装饰、界面插槽、朗读。
-  // 权限在调用时判（缺声明只让那一次调用抛错，不阻断插件加载）。
+  // Of the four generalized capability groups, the three that belong to 'host page': page context/decoration, UI slots, speech.
+  // Permissions checked at call time (a missing declaration only makes that one call throw, not block plugin load).
   const webApi = createPluginWebApi({
     pluginId,
     requirePermission: (permission) => requirePermission(entry, permission),
@@ -428,8 +430,8 @@ function makePluginApi(
       },
       async notify(payload) {
         requirePermission(entry, 'notifications')
-        // 带按钮的系统通知无法在 Windows / Linux / macOS 统一回传点击，
-        // 所以 action 走应用内 toast，语义是“可点但只在应用可见时有效”。
+        // System notifications with buttons cannot report a click uniformly on Windows / Linux / macOS,
+        // so action goes through an in-app toast, meaning 'clickable but effective only while the app is visible'.
         if (payload.action) {
           pluginToast(payload.body ? `${payload.title}\n${payload.body}` : payload.title, payload.action)
           return { ok: true as const }
@@ -610,7 +612,7 @@ function compilePluginBundle(
       requireExternal: (id) => pluginRequire(id, api),
     })
   } catch (err) {
-    // 装载中途失败时，已经登记过的清理函数也要跑：插件可能已经开了定时器 / 订阅。
+    // On mid-load failure, already-registered cleanup functions must still run: the plugin may already have opened timers / subscriptions.
     runDisposers(disposers)
     throw err
   }
@@ -625,8 +627,8 @@ function compilePluginBundle(
 
 async function loadEntry(entry: PluginEntry): Promise<LoadedPlugin> {
   if (!entry.enabled) throw new Error(t('插件没有启用'))
-  // 不看 entry.error：它可能只是上一次编译留下的旧结论（statuses 里混合了运行时错误），
-  // 重新加载要重新读源码，结构问题会由 readPluginSource 当场给出。
+  // Do not read entry.error: it may just be a stale conclusion from the last compile (statuses mixes runtime errors),
+  // reload must re-read the source; structural problems are reported on the spot by readPluginSource.
   if (!entry.main) throw new Error(entry.error ?? t('插件缺少入口'))
   const required = Number.parseInt(entry.manifest.apiVersion ?? entry.apiVersion ?? '0', 10)
   const hostVersion = Number.parseInt(PLUGIN_API_VERSION, 10)
@@ -652,8 +654,8 @@ async function loadEntry(entry: PluginEntry): Promise<LoadedPlugin> {
   registry.set(entry.id, loaded)
   compileErrors.delete(entry.id)
   emitPluginEvent('plugin:enable', { pluginId: entry.id })
-  // 插件刚装载完，宿主内存里的标记层是空的（应用重启 / 插件重载都会清）。
-  // 给当前网页补一次 page:ready，插件才有机会按自己的持久化词表回填。
+  // Right after a plugin loads, the marker layer in host memory is empty (cleared on app restart / plugin reload).
+  // Replay a page:ready for the current page, so the plugin gets a chance to backfill by its own persisted vocabulary.
   emitPageReady()
   return loaded
 }
@@ -663,11 +665,11 @@ function unloadPlugin(id: string): boolean {
   if (!loaded) return false
   registry.delete(id)
   runDisposers(loaded.disposers)
-  // 插件自己注册的文档组件 / 课堂 view / 自定义 verb 不在 disposers 里，
-  // 统一由这里清掉，避免卸载后旧 tag 还能被渲染。
+  // Doc components / classroom views / custom verbs the plugin registered itself are not in disposers,
+  // cleared uniformly here, so old tags cannot still render after unload.
   clearPluginContentRegistrations(id)
-  // 插件投放的界面插槽与页面标记也不进 disposers（它们可能由面板内部懒注册），
-  // 卸载时按 pluginId 全撤，避免禁用插件后按钮/高亮还留在页面上。
+  // UI slots and page markers placed by the plugin also do not enter disposers (they may be lazily registered inside panels),
+  // withdrawn wholesale by pluginId on unload, so buttons/highlights do not stay on the page after disabling the plugin.
   clearPluginSurfaces(id)
   clearPluginPageState(`plugin:${id}`)
   emitPluginEvent('plugin:disable', { pluginId: id })
@@ -693,8 +695,8 @@ function summaryOf(loaded: LoadedPlugin): string[] {
 }
 
 function rowOf(entry: PluginEntry): PluginStatus {
-  // entry 可能是一行旧的 PluginStatus（reload 时从 statuses 里取），
-  // active/page/pages/commands/media/summary 都是运行时派生字段，不能跟着 spread 又带回来。
+  // entry may be a stale PluginStatus row (taken from statuses on reload),
+  // active/page/pages/commands/media/summary are runtime-derived fields and must not be spread back in.
   const {
     active: _active,
     page: _page,
@@ -718,7 +720,7 @@ function rowOf(entry: PluginEntry): PluginStatus {
   }
 }
 
-/** 重新列一遍插件目录（设置页与启动都走它）。 */
+/** Re-list the plugin directory (used by both the settings page and startup). */
 export async function refreshPlugins(): Promise<PluginStatus[]> {
   let entries: PluginEntry[] = []
   try {
@@ -745,7 +747,7 @@ export async function refreshPlugins(): Promise<PluginStatus[]> {
   for (const entry of entries) {
     if (!entry.enabled) {
       unloadPlugin(entry.id)
-      // 关掉的插件不该继续挂着一句编译错误——修好源码后还要能重新打开
+      // A disabled plugin should not keep hanging on a compile error — after fixing the source it must be reopenable
       compileErrors.delete(entry.id)
     }
   }
@@ -755,7 +757,7 @@ export async function refreshPlugins(): Promise<PluginStatus[]> {
   return statuses
 }
 
-/** 编译并登记一个已启用的插件；失败只记在自己那一行。 */
+/** Compile and register one enabled plugin; failure is recorded only on its own row. */
 async function loadOne(entry: PluginEntry): Promise<string | null> {
   try {
     await loadEntry(entry)
@@ -768,7 +770,7 @@ async function loadOne(entry: PluginEntry): Promise<string | null> {
   }
 }
 
-/** 启动时装载：列出目录 → 把启用的那些编译登记。 */
+/** Load at startup: list the directory → compile and register the enabled ones. */
 export async function loadPlugins(): Promise<void> {
   await refreshPlugins()
   if (loaded) return
@@ -785,8 +787,8 @@ export async function loadPlugins(): Promise<void> {
 }
 
 /**
- * 热重载一个插件。目录结构是文件，改 main 后不用重启。
- * 失败时插件处于「没装载」并把原因记到状态行。
+ * Hot-reload one plugin. The directory structure is files; changing main needs no restart.
+ * On failure the plugin is 'not loaded' and the reason is recorded on the status row.
  */
 export async function reloadUserPlugin(id: string): Promise<string | null> {
   const entry = statuses.find((s) => s.id === id)
@@ -798,7 +800,7 @@ export async function reloadUserPlugin(id: string): Promise<string | null> {
   return error
 }
 
-/** 开关插件；编译失败不改变磁盘上的启用状态（调用方回滚）。 */
+/** Toggle a plugin; a compile failure does not change the on-disk enabled state (the caller rolls back). */
 export async function setPluginEnabled(id: string, enabled: boolean): Promise<string | null> {
   try {
     const res = await native().plugins.setEnabled(id, enabled)
@@ -828,7 +830,7 @@ export async function setPluginEnabled(id: string, enabled: boolean): Promise<st
   return null
 }
 
-/** 在系统文件管理器里打开用户插件目录；成功给 null */
+/** Open the user plugin directory in the system file explorer; null on success */
 export async function revealPluginDir(id?: string): Promise<string | null> {
   try {
     const res = await native().plugins.reveal(id)
@@ -838,7 +840,7 @@ export async function revealPluginDir(id?: string): Promise<string | null> {
   }
 }
 
-/** 插件详情页环境探测：node / npm / package.json scripts */
+/** Plugin detail-page environment probe: node / npm / package.json scripts */
 export async function pluginEnvironment(id: string): Promise<PluginEnvironmentResult> {
   try {
     return await native().plugins.detail(id)
@@ -847,7 +849,7 @@ export async function pluginEnvironment(id: string): Promise<PluginEnvironmentRe
   }
 }
 
-/** 一键执行插件 package.json 里的 npm script */
+/** Run an npm script from the plugin's package.json in one click */
 export async function runPluginScript(id: string, name: string): Promise<PluginScriptRunResult> {
   try {
     return await native().plugins.runScript(id, name)
@@ -856,7 +858,7 @@ export async function runPluginScript(id: string, name: string): Promise<PluginS
   }
 }
 
-/** 详情页「安装依赖」：npm install */
+/** Detail-page 'install dependencies': npm install */
 export async function installPluginDeps(id: string): Promise<PluginScriptRunResult> {
   try {
     return await native().plugins.installDeps(id)
@@ -865,7 +867,7 @@ export async function installPluginDeps(id: string): Promise<PluginScriptRunResu
   }
 }
 
-/** 导入外部 .uxt 包；默认安装但不启用 */
+/** Import an external .uxt package; installed by default but not enabled */
 export async function installUxtPlugin(filePath: string): Promise<PluginInstallResult> {
   try {
     return await native().plugins.installUxt(filePath)
@@ -874,7 +876,7 @@ export async function installUxtPlugin(filePath: string): Promise<PluginInstallR
   }
 }
 
-/** 删除插件目录 */
+/** Delete the plugin directory */
 export async function deletePlugin(id: string): Promise<PluginDeleteResult> {
   try {
     return await native().plugins.delete(id)
@@ -883,7 +885,7 @@ export async function deletePlugin(id: string): Promise<PluginDeleteResult> {
   }
 }
 
-/** 一键创建插件模板目录；失败给错误原话 */
+/** Create the plugin template directory in one click; original error message on failure */
 export async function createPluginTemplate(name?: string): Promise<{ id?: string; error?: string }> {
   try {
     const res = await native().plugins.create(name)
@@ -895,7 +897,7 @@ export async function createPluginTemplate(name?: string): Promise<{ id?: string
   }
 }
 
-/** 把内置的 unyra.d.ts 模板写到插件目录；成功给 null */
+/** Write the built-in unyra.d.ts template into the plugin directory; null on success */
 export async function writePluginTypes(id: string): Promise<string | null> {
   try {
     const res = await native().plugins.writeTypes(id)
@@ -905,7 +907,7 @@ export async function writePluginTypes(id: string): Promise<string | null> {
   }
 }
 
-/** 插件 manifest 的只读快照（设置页显示）。 */
+/** Read-only snapshot of the plugin manifest (shown on the settings page). */
 export function pluginManifestOf(id: string): PluginManifest | undefined {
   return statuses.find((s) => s.id === id)?.manifest
 }

@@ -1,6 +1,7 @@
 /**
- * 真实文件系统操作实现 (base.files.*)。
- * 支持在放行白名单范围内的任意文件类型读写、编辑、属性查询与目录管理。
+ * Real filesystem operation implementation (base.files.*).
+ * Supports read/write, editing, attribute queries, and directory management for any file type within
+ * the approved allowlist scope.
  */
 import fsp from 'node:fs/promises'
 import fs from 'node:fs'
@@ -8,8 +9,9 @@ import path from 'node:path'
 import { currentRoot } from '../storage'
 
 /**
- * 路径归一（权限面已整体拆掉：用户 2026-12-02 要求文件读写彻底放开）。
- * 绝对路径原样解析；相对路径按当前用户根解析——不再有任何白名单 / 越界拒绝。
+ * Path normalization (the permission surface was removed entirely: on 2026-12-02 the user required
+ * file read/write to be fully opened up). Absolute paths resolve as-is; relative paths resolve against
+ * the current user root — there is no allowlist or out-of-bounds rejection anymore.
  */
 function resolveAnyPath(rawPath: unknown): string {
   const raw = String(rawPath ?? '').trim()
@@ -27,7 +29,8 @@ import type {
 const errText = (err: unknown): string => (err instanceof Error ? err.message : String(err))
 
 /**
- * base.files.read: 读取真实路径的文件，支持各类文件格式（文本或二进制 base64），支持分片读取
+ * base.files.read: read a file at a real path; supports various formats (text or binary base64), and
+ * partial reads.
  */
 export async function baseFileRead(
   rawPath: unknown,
@@ -75,7 +78,7 @@ export async function baseFileRead(
       }
     }
 
-    // 默认尝试文本读取；遇到无法解析的二进制可优雅回退
+    // Try text read by default; fall back gracefully on unparseable binary
     try {
       const fullText = await fsp.readFile(perm.normalized, 'utf-8')
       const text = hasSlice ? fullText.slice(offset, offset + sliceLimit) : fullText
@@ -106,7 +109,8 @@ export async function baseFileRead(
 }
 
 /**
- * base.files.write: 写入某个真实路径文件，不存在则自动递归创建父目录与文件
+ * base.files.write: write a file at a real path; parent directories and the file are created
+ * recursively if missing.
  */
 export async function baseFileWrite(
   rawPath: unknown,
@@ -147,7 +151,8 @@ export async function baseFileWrite(
 }
 
 /**
- * base.files.edit: 修改已存在的文件，支持字符串替换、多项编辑、追加/插入或全篇替换
+ * base.files.edit: modify an existing file; supports string replacement, multiple edits, append /
+ * insert, or whole-file replacement.
  */
 export async function baseFileEdit(
   rawPath: unknown,
@@ -269,7 +274,7 @@ export async function baseFileEdit(
 }
 
 /**
- * base.files.list: 列出某个路径下的所有文件/目录及其基本元数据
+ * base.files.list: list all files/directories under a path with basic metadata.
  */
 export async function baseFileList(rawPath: unknown, opts?: { trusted?: boolean }): Promise<BaseFileListResult & { items?: unknown[] }> {
   let normalized = ''
@@ -292,7 +297,7 @@ export async function baseFileList(rawPath: unknown, opts?: { trusted?: boolean 
           size = s.size
           mtimeMs = s.mtimeMs
         } catch {
-          // 忽略单个权限或丢失状态
+          // Ignore a single permission or missing-entry failure
         }
         return {
           name: d.name,
@@ -311,7 +316,7 @@ export async function baseFileList(rawPath: unknown, opts?: { trusted?: boolean 
 }
 
 /**
- * base.files.stat: 查看某个文件的详细信息（是否存在、大小、修改时间等）
+ * base.files.stat: detailed info about a file (existence, size, mtime, etc.).
  */
 export async function baseFileStat(rawPath: unknown, opts?: { trusted?: boolean }): Promise<BaseFileStatResult> {
   let normalized = ''
@@ -356,9 +361,7 @@ export async function baseFileStat(rawPath: unknown, opts?: { trusted?: boolean 
   }
 }
 
-/**
- * base.files.mkdir: 创建目录
- */
+/** base.files.mkdir: create a directory */
 export async function baseFileMkdir(rawPath: unknown): Promise<BaseFileOpResult> {
   const perm = { normalized: resolveAnyPath(rawPath) }
 
@@ -370,9 +373,7 @@ export async function baseFileMkdir(rawPath: unknown): Promise<BaseFileOpResult>
   }
 }
 
-/**
- * base.files.copy: 复制文件或目录
- */
+/** base.files.copy: copy a file or directory */
 export async function baseFileCopy(
   rawFrom: unknown,
   rawTo: unknown,
@@ -394,9 +395,7 @@ export async function baseFileCopy(
   }
 }
 
-/**
- * base.files.move: 移动或重命名文件或目录
- */
+/** base.files.move: move or rename a file or directory */
 export async function baseFileMove(rawFrom: unknown, rawTo: unknown): Promise<BaseFileOpResult> {
   const pFrom = { normalized: resolveAnyPath(rawFrom) }
 
@@ -411,9 +410,7 @@ export async function baseFileMove(rawFrom: unknown, rawTo: unknown): Promise<Ba
   }
 }
 
-/**
- * base.files.delete: 删除文件或目录
- */
+/** base.files.delete: delete a file or directory */
 export async function baseFileDelete(rawPath: unknown): Promise<BaseFileOpResult> {
   const perm = { normalized: resolveAnyPath(rawPath) }
 

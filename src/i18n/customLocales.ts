@@ -1,7 +1,8 @@
 /**
- * 用户自定义国际化语言包管理模块：
- * 允许用户在指定的 locales/ 目录下放入 json 文件进行语言扩展。
- * 支持生成目标语言为空的模板 json 文件，方便用户填写后放回。
+ * User-defined i18n language pack management:
+ * lets the user place JSON files under the designated locales/ directory to extend languages.
+ * Supports generating template JSON files with empty target-language strings, ready for the
+ * user to fill in and put back.
  */
 
 import { en } from './en'
@@ -12,13 +13,13 @@ export interface CustomLocaleData {
   translations: Record<string, string>
 }
 
-/** 语言包在存储目录中的相对路径 */
+/** Relative path of the language pack within the storage directory */
 export const LOCALES_DIR_REL = 'locales'
 
-/** 内存中已加载的自定义语言字典：code -> CustomLocaleData */
+/** In-memory loaded custom language dictionaries: code -> CustomLocaleData */
 const customLocalesMap = new Map<string, CustomLocaleData>()
 
-/** 自定义语言变动监听器 */
+/** Listener for custom-language changes */
 const changeListeners = new Set<() => void>()
 
 function getStorage() {
@@ -51,35 +52,35 @@ function notifyCustomLocalesChanged(): void {
     try {
       fn()
     } catch {
-      // 忽略单个监听器异常
+      // Ignore exceptions from an individual listener
     }
   }
 }
 
-/** 获取所有已加载的自定义语言列表 */
+/** Get the list of all loaded custom languages */
 export function getLoadedCustomLocales(): CustomLocaleData[] {
   return Array.from(customLocalesMap.values())
 }
 
-/** 获取指定语言代码的翻译字典 */
+/** Get the translation dictionary for the given language code */
 export function getCustomLocaleTranslations(code: string): Record<string, string> | null {
   return customLocalesMap.get(code)?.translations || null
 }
 
 /**
- * 解析用户提供的 JSON 文件内容为标准的 CustomLocaleData：
- * 兼容多种常见 JSON 组织结构：
- * 1. 结构化对象：{ "name": "日本語", "code": "ja", "translations": { ... } }
- * 2. 扁平对象：{ "__name__": "日本語", "中文原文": "译文" }
- * 3. 语言映射包：{ "ja": { "name": "日本語", "translations": { ... } } }
- * 4. 纯键值对：{ "中文原文": "译文" }（语言代码由文件名补全）
+ * Parse user-supplied JSON file content into a standard CustomLocaleData:
+ * compatible with several common JSON shapes:
+ * 1. Structured object: { "name": "日本語", "code": "ja", "translations": { ... } }
+ * 2. Flat object: { "__name__": "日本語", "中文原文": "译文" }
+ * 3. Language map package: { "ja": { "name": "日本語", "translations": { ... } } }
+ * 4. Plain key-value pairs: { "中文原文": "译文" } (the language code is filled in from the file name)
  */
 export function parseLocaleJson(content: string, fallbackCode: string): CustomLocaleData[] {
   try {
     const parsed = JSON.parse(content) as unknown
     if (!parsed || typeof parsed !== 'object') return []
 
-    // 格式 3：根对象为多个语言代码的映射
+    // Shape 3: the root object maps multiple language codes
     const firstVal = Object.values(parsed as Record<string, unknown>)[0]
     if (
       firstVal &&
@@ -104,7 +105,7 @@ export function parseLocaleJson(content: string, fallbackCode: string): CustomLo
 
     const obj = parsed as Record<string, unknown>
 
-    // 格式 1：含有 translations 字段
+    // Shape 1: has a translations field
     if (typeof obj.translations === 'object' && obj.translations !== null) {
       const code = typeof obj.code === 'string' && obj.code.trim() ? obj.code.trim() : fallbackCode
       const name = typeof obj.name === 'string' && obj.name.trim() ? obj.name.trim() : code
@@ -117,7 +118,7 @@ export function parseLocaleJson(content: string, fallbackCode: string): CustomLo
       ]
     }
 
-    // 格式 2 或 4：扁平键值对
+    // Shape 2 or 4: flat key-value pairs
     const translations: Record<string, string> = {}
     let name = fallbackCode
     let code = fallbackCode
@@ -139,14 +140,14 @@ export function parseLocaleJson(content: string, fallbackCode: string): CustomLo
 }
 
 /**
- * 扫描并加载 locales/ 目录下的全部语言包 JSON 文件
+ * Scan and load all language pack JSON files under the locales/ directory.
  */
 export async function loadCustomLocalesFromDisk(): Promise<CustomLocaleData[]> {
   customLocalesMap.clear()
 
   const storage = getStorage()
   if (!storage) {
-    // 纯网页环境兜底：尝试从 localStorage 读取
+    // Fallback for pure web environments: try reading from localStorage
     try {
       const saved = typeof localStorage !== 'undefined' ? localStorage.getItem('__moji_custom_locales__') : null
       if (saved) {
@@ -165,7 +166,7 @@ export async function loadCustomLocalesFromDisk(): Promise<CustomLocaleData[]> {
   }
 
   try {
-    // 确保 locales 目录存在
+    // Ensure the locales directory exists
     await storage.mkdir(LOCALES_DIR_REL).catch(() => {})
 
     const res = await storage.list(LOCALES_DIR_REL)
@@ -175,7 +176,7 @@ export async function loadCustomLocalesFromDisk(): Promise<CustomLocaleData[]> {
     }
 
     for (const item of res.entries) {
-      // 只读 .json 且排除 template.json
+      // Read only .json, excluding template.json
       if (!item.name.endsWith('.json') || item.name.toLowerCase() === 'template.json') {
         continue
       }
@@ -192,7 +193,7 @@ export async function loadCustomLocalesFromDisk(): Promise<CustomLocaleData[]> {
       }
     }
   } catch {
-    // 静默容错
+    // Silent tolerance
   }
 
   notifyCustomLocalesChanged()
@@ -200,15 +201,16 @@ export async function loadCustomLocalesFromDisk(): Promise<CustomLocaleData[]> {
 }
 
 /**
- * 生成包含全部中文键、目标语言译文为空的 JSON 模板文件
- * @param targetCode 预期的语言代码（如 'ja', 'es'，默认 'template'）
- * @param targetName 预期的语言显示名称（如 '日本語'）
+ * Generate a JSON template file containing all Chinese keys with empty target-language
+ * translations.
+ * @param targetCode the expected language code (e.g. 'ja', 'es'; default 'template')
+ * @param targetName the expected language display name (e.g. '日本語')
  */
 export async function createEmptyLocaleTemplate(
   targetCode = 'template',
   targetName = '目标语言名称（如：日本語）',
 ): Promise<{ ok: boolean; path?: string; error?: string }> {
-  // 汇总全部可翻译的中文原文键（按首字母排序便于对比阅读）
+  // Collect all translatable Chinese source keys (sorted by letter for side-by-side reading)
   const allKeys = Object.keys(en).sort((a, b) => a.localeCompare(b, 'zh'))
 
   const emptyTranslations: Record<string, string> = {}
@@ -235,14 +237,14 @@ export async function createEmptyLocaleTemplate(
       if (!res.ok) {
         return { ok: false, error: res.error || '写入模板文件失败' }
       }
-      // 尝试在系统文件管理器中定位该文件
+      // Try to locate the file in the system file manager
       await storage.reveal(fileRel).catch(() => {})
       return { ok: true, path: fileRel }
     } catch (err) {
       return { ok: false, error: err instanceof Error ? err.message : String(err) }
     }
   } else {
-    // 浏览器环境触发下载
+    // Trigger a download in the browser environment
     try {
       if (typeof document !== 'undefined' && typeof Blob !== 'undefined') {
         const blob = new Blob([jsonStr], { type: 'application/json' })
@@ -260,7 +262,7 @@ export async function createEmptyLocaleTemplate(
   }
 }
 
-/** 打开语言包目录 */
+/** Open the language pack directory */
 export async function openLocalesDir(): Promise<void> {
   const storage = getStorage()
   if (storage) {

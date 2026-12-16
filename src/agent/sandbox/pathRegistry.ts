@@ -1,29 +1,32 @@
 /**
- * 应用路径名册（`api.pathlist()` 的事实来源）。
+ * Application path roster (the source of truth for `api.pathlist()`).
  *
- * 一张静态名册 + 一堆**惰性**取值函数：注册的是「名称 + 一个返回路径的函数」，函数在
- * **调用 pathlist 的那一刻**才算，所以切目标、换会话、换 agent 之后拿到的永远是新的。
- * 每个 resolver 只从 `PathListContext` 里取料——上下文由宿主每轮现填（用户根、当前目标 id、
- * 当前 agent id），名册这边不 import 任何 store，保持纯计算。
+ * One static roster + a set of **lazy** value functions: what is registered is "name + a
+ * function returning a path"; the function is evaluated **at the moment pathlist is called**, so
+ * after switching goal / session / agent what is returned is always fresh. Each resolver takes
+ * material only from `PathListContext` — the context is filled by the host each round (user root,
+ * current goal id, current agent id); the roster imports no store, staying pure computation.
  *
- * 返回值是**一整段文本**（不是结构化数组）：首行写一次公共前缀，其余一行一条，
- * 缩进即父子目录，子行只写父行之后的余段——比 JSON 数组省一大截 token，模型拿到即用。
+ * The return value is **one whole text block** (not a structured array): the common prefix once on
+ * the first line, then one entry per line, indentation = parent-child directory, a child line
+ * writes only the remainder after the parent line — far fewer tokens than a JSON array, usable
+ * straight away by the model.
  */
 
 import { agentDirOf, agentMcpConfigPathOf } from '../agentPaths'
 import { goalDir, goalFilesDir, nodeWorkspaceDir } from '../../learn/v4/paths'
 
-/** 名册取值的全部料：由宿主按当前轮现算填进来（没有的填 null） */
+/** All material for roster values: computed and filled by the host for the current round (null when absent) */
 export interface PathListContext {
-  /** 用户数据目录的绝对路径（`users/{uid}`），cartesian 拼装都在它下面 */
+  /** Absolute path of the user data directory (`users/{uid}`); cartesian assembly all lives under it */
   userRoot: string | null
-  /** unyra 数据根（`storageRoot()`），跨用户看盘用 */
+  /** unyra data root (`storageRoot()`), for cross-user inspection */
   storageRoot: string | null
-  /** 当前目标 id */
+  /** Current goal id */
   goalId: string | null
-  /** 当前 agent 实体 id（内置角色 = 角色 id，外部 / 自由对话 = 实体 id） */
+  /** Current agent entity id (built-in role = role id; external / free chat = entity id) */
   agentId: string | null
-  /** 当前轮所服务的节点（`@workspace` 锚到它自己的工作区） */
+  /** Node served by the current round (`@workspace` anchors to its own workspace) */
   nodeId?: string | null
 }
 
@@ -31,13 +34,13 @@ export type PathResolver = (ctx: PathListContext) => string | null
 
 export interface PathEntry {
   name: string
-  /** 惰性取值：调用时才现算，注册之后不会冻结 */
+  /** Lazy value: computed on call, not frozen after registration */
   at: PathResolver
-  /** 一行说明「这地方是干什么的」：光给路径名，模型不知道能往哪写、该读什么 */
+  /** One line explaining what this place is for: a bare path name leaves the model unsure where it can write / what to read */
   desc: string
 }
 
-/** 一条待渲染的路径：名称 + 说明 + 相对公共前缀的段序列 */
+/** One path entry to render: name + description + segment sequence relative to the common prefix */
 interface PathRow {
   name: string
   desc: string
@@ -46,7 +49,7 @@ interface PathRow {
 
 const entries: PathEntry[] = []
 
-/** 拼绝对路径：'/' 分隔、吃掉多余斜杠；任一段为空则原样返回。 */
+/** Join an absolute path: '/' separator, extra slashes eaten; returns verbatim if any segment is empty. */
 function joinAbs(...parts: Array<string | null | undefined>): string | null {
   const segs = parts.map((p) => (p ?? '').trim()).filter(Boolean)
   if (!segs.length) return null
@@ -58,9 +61,11 @@ function joinAbs(...parts: Array<string | null | undefined>): string | null {
 }
 
 /**
- * 注册（或按名替换）一条路径项。名册是**幂等**的：同名重复注册只更新取值函数与说明，
- * 顺序保持首次注册的位次——宿主模块重复加载不会把清单越堆越长。
- * `desc` 必填：清单里只给路径名，模型不知道那地方该读什么、能往哪写。
+ * Register (or replace by name) one path entry. The roster is **idempotent**: repeated
+ * registration under the same name only updates the value function and description, the order
+ * keeps the first registration's position — host modules reloading do not grow the list longer.
+ * `desc` is required: with only the path name, the model does not know what to read there / where
+ * it can write.
  */
 export function registerPath(name: string, at: PathResolver, desc: string): void {
   const trimmed = name.trim()
@@ -74,12 +79,12 @@ export function registerPath(name: string, at: PathResolver, desc: string): void
   entries.push({ name: trimmed, at, desc: desc.trim() })
 }
 
-/** 名册快照（只读，调试与测试用） */
+/** Roster snapshot (read-only, for debugging and tests) */
 export function registeredPaths(): Array<{ name: string; at: PathResolver; desc: string }> {
   return entries.map((e) => ({ name: e.name, at: e.at, desc: e.desc }))
 }
 
-/** 段序列的字典序：严格祖先一定排在子孙前面，且同一子树连续——栈式缩进才有意义 */
+/** Lexicographic order of segment sequences: a strict ancestor always precedes its descendants, and one subtree is contiguous — stack indentation then makes sense */
 function compareSegs(a: string[], b: string[]): number {
   const n = Math.min(a.length, b.length)
   for (let i = 0; i < n; i += 1) {
@@ -88,10 +93,10 @@ function compareSegs(a: string[], b: string[]): number {
   return a.length - b.length
 }
 
-/** 缩进一级两个空格：够看清层级，又不会被空格本身吃掉 token */
+/** Two spaces per indent level: enough to read hierarchy, without the spaces themselves eating tokens */
 const INDENT = '  '
 
-/** `parent` 是不是 `child` 的严格祖先段序列（子行才谈得上「挂在父行下面」） */
+/** Whether `parent` is the strict ancestor segment sequence of `child` (a child line can only be said to "hang under the parent line") */
 function isStrictPrefix(parent: string[], child: string[]): boolean {
   if (parent.length === 0 || parent.length >= child.length) return false
   for (let i = 0; i < parent.length; i += 1) if (parent[i] !== child[i]) return false
@@ -99,11 +104,13 @@ function isStrictPrefix(parent: string[], child: string[]): boolean {
 }
 
 /**
- * 把名册算成**一整段文本**：一行一条，缩进即父子目录。
+ * Compute the roster into **one whole text block**: one entry per line, indentation =
+ * parent-child directory.
  *
- * 两级省 token：公共前缀只在首行写一次（`prefix: ...`）；子行只写「父行之后的余段」，
- * 不重复父行已经交代过的段。所以 `goal` 那一行只写目标 id，`workspace` 只写 `workspaces`。
- * 不做结构化数组，模型拿到就能直接当路径用。
+ * Two-level token saving: the common prefix is written once on the first line (`prefix: ...`);
+ * child lines write only the "remainder after the parent line", not repeating segments the parent
+ * already stated. So the `goal` line writes only the goal id, `workspace` only `workspaces`. No
+ * structured array; the model can use it straight as a path.
  */
 export function pathListOf(ctx: PathListContext): string {
   const abs: Array<{ name: string; at: string; desc: string }> = []
@@ -124,7 +131,7 @@ export function pathListOf(ctx: PathListContext): string {
     desc: x.desc,
     segs: x.at.replace(/\\/g, '/').split('/').filter(Boolean),
   }))
-  // 公共前缀：逐条收敛到共同段序列（盘符 `C:` 也是段，全同就整条吃掉）
+  // Common prefix: converge entry by entry to the shared segment sequence (the drive letter `C:` is also a segment; fully identical eats the whole entry)
   const first = split[0].segs
   let common = first.length
   for (const item of split.slice(1)) {
@@ -134,47 +141,47 @@ export function pathListOf(ctx: PathListContext): string {
   }
   const prefix = first.slice(0, common).join('/')
 
-  // 排序决定「谁挂在谁下面」：按段字典序（祖先必在子孙前，子树连续），栈式缩进才对得上
+  // Order decides "who hangs under whom": by segment lexicographic order (ancestor before descendant, subtree contiguous), so stack indentation lines up
   const rows: PathRow[] = split
     .map((x) => ({ name: x.name, desc: x.desc, segs: x.segs.slice(common) }))
     .sort((a, b) => compareSegs(a.segs, b.segs))
 
   const lines: string[] = [`prefix: ${prefix}`]
-  // 栈里只压**真祖先**行：余段为空的那条（就是 prefix 本身）不压栈，免得全体白缩一级
+  // The stack pushes only **true ancestor** lines: the entry with an empty remainder (the prefix itself) is not pushed, lest everything indent one level for nothing
   const stack: PathRow[] = []
   for (const row of rows) {
     while (stack.length && !isStrictPrefix(stack[stack.length - 1].segs, row.segs)) stack.pop()
     const parent = stack.length ? stack[stack.length - 1] : null
     const tail = parent ? row.segs.slice(parent.segs.length) : row.segs
     const indent = INDENT.repeat(stack.length)
-    // 说明跟在路径后面：省一次「这个目录能干什么」的来回猜测，又不额外占行
+    // Description follows the path: saves a round-trip of guessing "what can this directory do", without taking an extra line
     lines.push(`${indent}${row.name}: ${tail.length ? tail.join('/') : '.'}${row.desc ? `  # ${row.desc}` : ''}`)
     if (row.segs.length) stack.push(row)
   }
   return lines.join('\n')
 }
 
-/* ---------- 内置名册：应用固有路径，全部惰性 ---------- */
+/* ---------- built-in roster: app-inherent paths, all lazy ---------- */
 
-// 用户目录：一切相对路径的根
+// User directory: the root of every relative path
 registerPath('user', (c) => c.userRoot, '当前用户的数据目录，goals / agents 都在它下面')
-// 数据根（跨用户看盘；一般是用户目录往上两级）
+// Data root (cross-user inspection; usually two levels up from the user directory)
 registerPath('root', (c) => c.storageRoot, 'unyra 数据根（users 的父目录），跨用户看盘用')
-// 目标目录：所有目标（含其节点与工作区）的父目录
+// Goal directory: parent directory of all goals (including their nodes and workspaces)
 registerPath('goals', (c) => (c.userRoot ? joinAbs(c.userRoot, 'goals') : null), '全部目标的父目录，一个目标一个子目录')
-// 当前目标目录
+// Current goal directory
 registerPath(
   'goal',
   (c) => (c.goalId ? joinAbs(c.userRoot, goalDir(c.goalId)) : null),
   '当前目标目录：节点、文档、workspaces 都在这下面',
 )
-// 当前目标的文件区（节点本地文件副本统一落在这里）
+// Current goal's file area (node local file copies all land here)
 registerPath(
   'files',
   (c) => (c.goalId ? joinAbs(c.userRoot, goalFilesDir(c.goalId)) : null),
   '当前目标的文件区：文件节点引用 @files/{名} 时，副本实际落在这里',
 )
-// 当前节点的工作区（agent 本轮服务的节点；没有节点时退回工作区父目录）
+// Current node's workspace (the node this agent serves this round; falls back to the workspace parent directory when there is no node)
 registerPath(
   'workspace',
   (c) =>
@@ -185,21 +192,22 @@ registerPath(
       : null,
   '当前节点的工作区：@workspace/{路径} 的相对根；没有当前节点时这里是所有节点工作区的父目录',
 )
-// 所有节点工作区的父目录（需要跨节点看盘时用）
+// Parent directory of all node workspaces (used when inspecting across nodes)
 registerPath(
   'workspaces',
   (c) => (c.goalId ? joinAbs(c.userRoot, goalDir(c.goalId), 'workspaces') : null),
   '当前目标下所有节点工作区的父目录，一个节点一个 workspaces/{nodeId}/ 子目录',
 )
-// 当前 agent 目录（agent.json / prompts / assets / skills / mcp.json 都在它下面）
+// Current agent directory (agent.json / prompts / assets / skills / mcp.json all live under it)
 registerPath(
   'agent',
   (c) => (c.agentId ? joinAbs(c.userRoot, agentDirOf(c.agentId)) : null),
   '当前 agent 目录：agent.json、prompts、assets、skills、mcp.json 都在这下面',
 )
 /*
- * 当前 agent **自己目录下**的 skills（用户 2026-12-03 的纠正）：不是任何全局技能目录。
- * 外部 skill 一个子目录一份 SKILL.md；work 里要读正文就顺着这条路径往下走。
+ * Skills under the current agent's **own directory** (user's 2026-12-03 correction): not any
+ * global skill directory. Each external skill is one subdirectory with its own SKILL.md; when
+ * work needs to read the body, follow this path downward.
  */
 registerPath(
   'skills',
@@ -207,8 +215,9 @@ registerPath(
   '当前 agent 目录下的 skills：一个 skill 一个子目录（内含 SKILL.md 与 references / scripts）',
 )
 /*
- * MCP 服务器清单文件：`agents/{id}/mcp.json`。
- * 让模型/用户都能顺着一条路径找到它，改完文件下一轮 work 就按新清单连服务器。
+ * MCP server list file: `agents/{id}/mcp.json`.
+ * Lets the model / user find it along one path; after the file changes, next round's work
+ * connects servers per the new list.
  */
 registerPath(
   'mcp',

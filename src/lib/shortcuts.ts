@@ -1,23 +1,24 @@
 /**
- * 快捷键模块：注册、改键、重置、冲突检测。
+ * Shortcut key module: register, rebind, reset, conflict detection.
  *
- * 组合键本身的解析与显示在 lib/keyCombo（纯函数、不依赖 React）；
- * 这一层管的是「谁登记了哪个组合、按下时该叫醒谁」。三条设计取舍：
+ * Parsing and display of the combo itself live in lib/keyCombo (pure functions, no React dependency);
+ * this layer manages 'who registered which combo, and whom to wake on press'. Three design choices:
  *
- * 1. **只有一个全局监听**。模块自己挂一对 document 上的 keydown / keyup，
- *    各功能通过 subscribeShortcut 登记回调——而不是每个功能各自 addEventListener。
- *    这样「谁占了这个组合」只有一个地方说得清，冲突检测才有意义；
- *    监听是懒挂的：一个订阅都没有的时候不装监听器。
+ * 1. **Only one global listener.** The module itself attaches a pair of keydown / keyup on document;
+ *    features register callbacks via subscribeShortcut — rather than each feature adding its own
+ *    addEventListener. This way 'who occupies this combo' has one place to state it, making conflict
+ *    detection meaningful; the listener is lazily attached: none when there are no subscriptions.
  *
- * 2. **组合键用字符串存**（`Ctrl+Shift+K`），不是对象。setting.yaml 是给人看的，
- *    字符串最直白；解析/格式化都收在 lib/keyCombo 里，外部只见字符串。
+ * 2. **Combos are stored as strings** (`Ctrl+Shift+K`), not objects. setting.yaml is for humans;
+ *    the string is the most direct; parsing / formatting are all kept in lib/keyCombo, outsiders see only
+ *    the string.
  *
- * 3. **按住型与点按型共用一套**。回调分成 down / up 两个，点按型只用 down 就行
- *    （up 传不传随意）。自动重复（长按一个键时的连续 keydown）一律忽略，
- *    否则「按住」类功能会不停重启。
+ * 3. **Hold-down and press-and-release share one set.** Callbacks split into down / up two; press-type
+ *    uses down only (up optional). Auto-repeat (continuous keydown when a key is held) is ignored
+ *    throughout, otherwise hold-type features would restart constantly.
  *
- * 还有一条规矩写在 shouldFire：**焦点在输入框里时，不带修饰键的组合不触发**。
- * 否则把某个功能绑到「K」上之后，聊天框里就打不出这个字母了。
+ * One more rule lives in shouldFire: **with focus in an input, combos without modifier keys do not
+ * fire**. Otherwise after binding a feature to 'K', that letter cannot be typed in the chat box.
  */
 
 import { t } from '../i18n'
@@ -33,8 +34,8 @@ import {
 } from './keyCombo'
 
 /*
- * 组合键那几个纯函数从这里转出去：调用方（设置面板）只认 lib/shortcuts 这一个门，
- * 不必知道它们其实住在 keyCombo 里。
+ * The combo pure functions are forwarded from here: callers (settings panel) recognize only the
+ * lib/shortcuts door, and need not know they actually live in keyCombo.
  */
 export {
   canonicalCombo,
@@ -49,17 +50,17 @@ export type { KeyCombo } from './keyCombo'
 
 export interface ShortcutDef {
   id: string
-  /** 设置面板里显示的名字 */
+  /** Name shown in the settings panel */
   label: string
-  /** 一句话说明它是干什么的 */
+  /** One-line description of what it does */
   hint: string
-  /** 默认组合（规范写法，见 formatCombo） */
+  /** Default combo (canonical spelling, see formatCombo) */
   def: string
 }
 
 /**
- * 全部可注册的快捷键。**加功能就在这里加一条**，设置面板与运行时都读它。
- * id 是存储用的键，一旦发布就别改（改了等于把用户的改键丢掉）。
+ * Every registerable shortcut. **Add a feature here**, both settings panel and runtime read it.
+ * id is the storage key; do not change it once published (changing it drops the user's rebinds).
  */
 export const SHORTCUT_DEFS: ShortcutDef[] = [
 
@@ -138,8 +139,8 @@ export const SHORTCUT_DEFS: ShortcutDef[] = [
 ]
 
 /**
- * 占用的组合：系统或应用本来就要用的，不许绑。
- * 不拦的话用户会把复制绑掉，然后以为是程序坏了。
+ * Occupied combos: ones the system or app already uses, cannot be bound.
+ * Without blocking this, the user would bind away copy and then think the program is broken.
  */
 const RESERVED: Array<{ combo: string; why: string }> = [
   { combo: 'Ctrl+C', why: '复制' },
@@ -160,9 +161,9 @@ const RESERVED: Array<{ combo: string; why: string }> = [
   { combo: 'Escape', why: '关闭当前弹窗' },
 ]
 
-/* ---------- 状态（内存 + setting.yaml） ---------- */
+/* ---------- State (memory + setting.yaml) ---------- */
 
-/** id → 组合串；缺省用 def。载入时归一一次，坏值直接丢掉 */
+/** id → combo string; def when omitted. Normalized once on load; bad values dropped outright */
 let bindings: Record<string, string> = {}
 
 function normalizeBindings(raw: unknown): Record<string, string> {
@@ -178,9 +179,10 @@ function normalizeBindings(raw: unknown): Record<string, string> {
 }
 
 /**
- * 截图热键还有一层系统级实现：screenHelper 的低级键盘钩子脱离页面焦点工作。
- * 改键/启动载入后必须把新组合同步过去，否则旧 F1 仍会在任意应用里唤起截图。
- * Node 探针没有 window/native 桥，这里静默跳过。
+ * The screenshot hotkey has an extra system-level implementation: screenHelper's low-level keyboard
+ * hook works outside page focus. After rebind / startup load the new combo must be synced over,
+ * otherwise the old F1 still summons screenshots in any app. The Node probe has no window/native
+ * bridge; silently skipped here.
  */
 function syncGlobalScreenshotShortcut(): void {
   if (typeof window === 'undefined') return
@@ -193,13 +195,13 @@ function syncGlobalScreenshotShortcut(): void {
   try {
     void tools.setScreenshotShortcut(bindingOf('tools.screenshot')).catch(() => {})
   } catch {
-    // 桥不可用时截图仍可用页面内快捷键，不影响主流程
+    // When the bridge is unavailable, screenshots still work via the in-page shortcut; the main flow is unaffected
   }
 }
 
 const bindingListeners = new Set<() => void>()
 
-/** 改键 / 重置 / 切换用户后通知展示层（如工具菜单里的快捷键徽标）刷新 */
+/** Notify the display layer (e.g. the shortcut badge in the tool menu) to refresh after rebind / reset / user switch */
 export function subscribeShortcutBindings(listener: () => void): () => void {
   bindingListeners.add(listener)
   return () => bindingListeners.delete(listener)
@@ -210,19 +212,19 @@ function notifyBindingsChanged(): void {
     try {
       listener()
     } catch {
-      // 展示层订阅失败不影响快捷键本身
+      // A display-layer subscription failure does not affect the shortcut itself
     }
   }
 }
 
-/** 启动 / 切换用户时调用（见 lib/boot）；未登录时回到全默认 */
+/** Called on startup / user switch (see lib/boot); back to all defaults when logged out */
 export function refreshShortcuts(): void {
   bindings = normalizeBindings(readUserSettings('shortcuts'))
   notifyBindingsChanged()
   syncGlobalScreenshotShortcut()
 }
 
-/** 当前的组合串：没改过就是默认值 */
+/** Current combo string: default when not changed */
 export function bindingOf(id: string): string {
   const def = SHORTCUT_DEFS.find((d) => d.id === id)
   if (!def) return ''
@@ -235,7 +237,7 @@ function commit(): void {
   syncGlobalScreenshotShortcut()
 }
 
-/** 占了同一个组合的另一条（返回 id 与名字） */
+/** The other entry occupying the same combo (returns id and name) */
 function conflictWith(id: string, combo: string): { id: string; label: string } | null {
   for (const def of SHORTCUT_DEFS) {
     if (def.id === id) continue
@@ -251,9 +253,9 @@ function reservedWith(combo: string): string | null {
 
 export interface ShortcutRow extends ShortcutDef {
   combo: string
-  /** 改过没有（设置面板据此显示「重置」） */
+  /** Whether changed (settings panel shows 'reset' based on this) */
   custom: boolean
-  /** 与谁撞了（正常情况下是空——设值时就会拦住；这里兜手工改坏的设置文件） */
+  /** Whom it collided with (normally empty — blocked at set time; this catches a hand-edited broken settings file) */
   conflict: string | null
 }
 
@@ -267,7 +269,7 @@ export function shortcutRows(): ShortcutRow[] {
 
 export type SetShortcutResult = { ok: true } | { ok: false; error: string }
 
-/** 改键。冲突与占用一律当场拒绝——让用户换一个，而不是先存下再说 */
+/** Rebind. Conflicts and occupied combos are rejected on the spot — let the user pick another, rather than saving first and sorting later */
 export function setShortcut(id: string, raw: string): SetShortcutResult {
   const def = SHORTCUT_DEFS.find((d) => d.id === id)
   if (!def) return { ok: false, error: t('没有这个快捷键') }
@@ -280,10 +282,12 @@ export function setShortcut(id: string, raw: string): SetShortcutResult {
     return { ok: false, error: t('请带上 Ctrl / Alt / Win，或改用 F1~F12——单独一个字母会和打字冲突') }
   }
   /*
-   * 被占用的组合不许绑——**除非那就是它自己的默认值**：
-   * 「文档内查找」默认就是 Ctrl+F，而 Ctrl+F 又在占用表里（占用表拦的是「别人来抢」）。
-   * 不多这一句的话，用户改走再想改回来会被自己拦下，提示还写着「Ctrl+F 是查找用的」。
-   * 报错在这里拼好（显示侧拿到的就是成品），占用原因与冲突名也各自过一遍 t()。
+   * An occupied combo cannot be bound — **unless it is its own default**:
+   * 'Find in document' defaults to Ctrl+F, and Ctrl+F is also in the occupied table (the table blocks
+   * 'others grabbing it'). Without this one line, after the user rebinds away and tries to come back
+   * they are blocked by themselves, with a message still saying 'Ctrl+F is for find'.
+   * The error is assembled here (the display side receives the finished product); occupation reason
+   * and conflict name each go through t() as well.
    */
   const why = reservedWith(combo)
   if (why && def.def !== combo)
@@ -295,7 +299,7 @@ export function setShortcut(id: string, raw: string): SetShortcutResult {
   return { ok: true }
 }
 
-/** 重置一条 */
+/** Reset one entry */
 export function resetShortcut(id: string): void {
   const def = SHORTCUT_DEFS.find((d) => d.id === id)
   if (!def || !(id in bindings)) return
@@ -305,33 +309,34 @@ export function resetShortcut(id: string): void {
   commit()
 }
 
-/** 全部重置 */
+/** Reset all */
 export function resetAllShortcuts(): void {
   bindings = {}
   commit()
 }
 
-/* ---------- 运行时 ---------- */
+/* ---------- Runtime ---------- */
 
 export interface ShortcutHandlers {
-  /** 按下。自动重复不会重复调用 */
+  /** Press. Auto-repeat does not call repeatedly. */
   down?: (e: KeyboardEvent) => void
-  /** 松开（按住型用；点按型可以不传） */
+  /** Release (hold-type; press-type may omit) */
   up?: (e: KeyboardEvent) => void
   /**
-   * 这次事件该不该由这条快捷键认领。返回 false 时不 preventDefault、不登记按住状态，
-   * 键会照常落到下层（例如源码编辑器的 Vim Ctrl+B 翻页）。
+   * Whether this event should be claimed by this shortcut. On false: no preventDefault, no held state
+   * registered, and the key falls through to the lower layer as usual (e.g. the source editor's Vim
+   * Ctrl+B page turn).
    */
   when?: (e: KeyboardEvent) => boolean
 }
 
 const handlers = new Map<string, ShortcutHandlers>()
-/** 正按着的：id → 当时的组合。keyup 时靠它决定该结束谁 */
+/** Currently held: id → the combo at that time. On keyup it decides whom to finish */
 const active = new Map<string, KeyCombo>()
 let listening = false
 
 /**
- * 编程式主动触发已登记的快捷键动作（供 Vim 冒号命令模式或外部调用）
+ * Programmatically trigger a registered shortcut action (for Vim colon-command mode or external call)
  */
 export function triggerShortcutAction(id: string): boolean {
   const h = handlers.get(id)
@@ -347,7 +352,7 @@ export function triggerShortcutAction(id: string): boolean {
   return false
 }
 
-/** 焦点在能打字的地方吗（输入框、文本域、可编辑区域） */
+/** Is focus in a typeable place (input, textarea, editable region) */
 function typingTarget(): boolean {
   const el = document.activeElement as HTMLElement | null
   if (!el) return false
@@ -356,13 +361,15 @@ function typingTarget(): boolean {
 }
 
 /**
- * 这次事件该不该触发。
- * 唯一的例外写在上面：正在打字时，不带 Ctrl/Alt/Win 的组合一律放过（让键照常进输入框）。
+ * Whether this event should fire.
+ * The only exception is written above: while typing, combos without Ctrl/Alt/Win are all passed through
+ * (the key enters the input as usual).
  *
- * **F1~F12 是第二条例外**：功能键不会往输入框里落字，而它们绑的多半是「整个界面的事」
- * （开发者工具这类）。光标恰好在源码编辑器或对话输入框里时按不动 F11，
- * 用户只会以为这个快捷键坏了。这与 setShortcut 放行单独绑 F 键是同一条口径
- * （见那里「或改用 F1~F12」那句）。
+ * **F1~F12 are the second exception**: function keys do not land characters in the input, and what they
+ * bind is mostly 'a whole-interface matter' (developer tools and similar). Pressing F11 while the
+ * cursor happens to be in the source editor or chat input would do nothing, and the user would just
+ * think the shortcut is broken. This is the same rule as setShortcut allowing a standalone F-key
+ * binding (see the 'or use F1~F12' line there).
  */
 function shouldFire(combo: KeyCombo): boolean {
   if (!typingTarget()) return true
@@ -371,8 +378,9 @@ function shouldFire(combo: KeyCombo): boolean {
 }
 
 /**
- * macOS 上把绑定里的 Ctrl 当 Cmd 使：Windows 上的习惯写法是 Ctrl+S，Mac 上按的是 Cmd+S，
- * 两边都该响。只换主修饰键，Shift/Alt 不动（Cmd+Shift+I 与 Ctrl+Shift+I 是两回事）。
+ * On macOS treat Ctrl in the binding as Cmd: the Windows habit is Ctrl+S, on Mac the pressed key is
+ * Cmd+S, and both should respond. Only the main modifier is swapped; Shift/Alt untouched (Cmd+Shift+I
+ * and Ctrl+Shift+I are different things).
  */
 const IS_MAC = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.userAgent)
 
@@ -390,7 +398,7 @@ function releaseAll(e?: KeyboardEvent): void {
   }
 }
 
-/** 设置面板的「按一下新组合」正在录键：这期间一律不触发、也不拦事件 */
+/** The settings panel's 'press a new combo' is recording keys: during this time nothing fires and no event is blocked */
 let recording = false
 
 export function setShortcutRecording(on: boolean): void {
@@ -403,7 +411,7 @@ function onKeyDown(e: KeyboardEvent): void {
   if (!combo || !shouldFire(combo)) return
   const ids = idsFor(combo).filter((id) => handlers.get(id)?.when?.(e) !== false)
   if (ids.length) {
-    // 认领这次事件：不 preventDefault 的话，Ctrl+S 之类会被浏览器/外壳顺手做掉
+    // Claim this event: without preventDefault, Ctrl+S and the like get done away with by the browser / shell
     e.preventDefault()
     e.stopPropagation()
     for (const id of ids) {
@@ -419,7 +427,7 @@ function onKeyUp(e: KeyboardEvent): void {
   const released = normalizeKeyName(e.key)
   const modsUp = !e.ctrlKey && !e.altKey && !e.shiftKey && !e.metaKey
   for (const [id, combo] of [...active]) {
-    // 松开主键，或者修饰键先松（四个都松了）——都算这次「按住」结束
+    // Main key released, or a modifier released first (all four released) — either counts as this 'hold' ending
     if (released === combo.key || (modsUp && released === null)) {
       active.delete(id)
       handlers.get(id)?.up?.(e)
@@ -428,23 +436,24 @@ function onKeyUp(e: KeyboardEvent): void {
 }
 
 function onBlur(): void {
-  // 切走窗口时 keyup 收不到：不收尾的话「按住说话」会一直录下去
+  // keyup is missed when switching away from the window: without closing out, 'hold to talk' would keep recording
   releaseAll()
 }
 
 /**
- * 直接按组合触发一次（**不经过 DOM 事件**）。
+ * Fire once directly by combo (**no DOM event**).
  *
- * 为什么需要这个口子：焦点在内置浏览器的 <webview> 里时，按键根本到不了宿主文档——
- * 那枚键由 guest 进程吃掉，宿主连 keydown 都收不到。主进程把组合转回来之后，如果还在
- * 宿主文档上合成一枚 KeyboardEvent 再指望它一路冒泡到 window 的捕获监听，任何一环
- * （合成事件的 target、冒泡路径、别的监听器 stopPropagation）出问题都会静默失败，
- * 而这类失败没有任何错误可看。所以转发回来的键走这里：按组合直接查登记表、直接调用，
- * 少掉整整一层「事件能不能传到」的不确定性。
+ * Why this hole is needed: when focus is inside the built-in browser's <webview>, key presses never
+ * reach the host document — the key is eaten by the guest process and the host does not even receive
+ * keydown. After the main process relays the combo back, if it still synthesizes a KeyboardEvent on
+ * the host document and expects it to bubble all the way to the window capture listener, any link
+ * failure (synthesized event target, bubble path, another listener's stopPropagation) fails silently,
+ * and such failure has no error to see. So relayed keys go through here: look up the registry by combo
+ * and call directly, removing a whole layer of 'can the event get through' uncertainty.
  *
- * 语义与 onKeyDown 一致：录制改键时不触发；焦点在输入框里时只认带修饰键（或 F 键）的组合；
- * 同一个 id 在 keyup 之前不重复触发（按住不会连发）。
- * 返回「有没有被宿主认领」，供日志与调用方判断。
+ * Semantics match onKeyDown: does not fire while recording a rebind; with focus in an input only
+ * combos carrying a modifier (or F keys) count; the same id does not re-fire before keyup (no hold
+ * repeat). Returns 'whether claimed by the host', for logs and callers to judge.
  */
 export function fireShortcut(combo: KeyCombo, e?: KeyboardEvent): boolean {
   if (recording) return false
@@ -462,7 +471,7 @@ export function fireShortcut(combo: KeyCombo, e?: KeyboardEvent): boolean {
   return true
 }
 
-/** 与 fireShortcut 配对的松手：把这次按下的 id 收尾（按住型功能的 up 在这里回调） */
+/** Release paired with fireShortcut: close out this pressed id (hold-type features' up callback here) */
 export function releaseShortcut(combo: KeyCombo, e?: KeyboardEvent): void {
   const ids = idsFor(combo)
   if (!ids.length) return
@@ -474,11 +483,11 @@ export function releaseShortcut(combo: KeyCombo, e?: KeyboardEvent): void {
 }
 
 /**
- * 把所有「按住中」的组合一次性收尾。
+ * Close out every 'held' combo at once.
  *
- * 用于「松手事件永远不会来了」的场合：网页页签被关掉 / 页面跳走时，
- * 里面按着的键再也发不出 keyup，宿主这边那枚组合就会一直停在按住状态，
- * 而这个状态是**去重**用的——从此那个快捷键按不动，且没有任何报错。
+ * For cases where 'the release event will never come': when a web page tab is closed / the page
+ * navigates away, the held keys inside can never send keyup again, and the host side's combo stays in
+ * held state — a state used for **dedup** — so that shortcut stops responding and no error appears.
  */
 export function releaseAllShortcuts(): void {
   releaseAll()
@@ -500,11 +509,11 @@ function maybeStopListening(): void {
   window.removeEventListener('blur', onBlur)
 }
 
-/** 登记一个快捷键；返回取消登记的函数。同一个 id 可以登记多份（都收得到） */
+/** Register a shortcut; returns the unregister function. The same id may register multiple copies (all receive) */
 export function subscribeShortcut(id: string, h: ShortcutHandlers): () => void {
   handlers.set(id, h)
   ensureListening()
-  // 登记面变了，转发集也跟着变（见 components/learn/workspace/guestKeyBridge）
+  // The registration surface changed, so the relay set changes with it (see components/learn/workspace/guestKeyBridge)
   notifyBindingsChanged()
   return () => {
     handlers.delete(id)
@@ -515,12 +524,12 @@ export function subscribeShortcut(id: string, h: ShortcutHandlers): () => void {
 }
 
 /**
- * 焦点在网页页签里时**值得转发**的组合（规范串）。
+ * Combos **worth relaying** when focus is in a web page tab (canonical strings).
  *
- * 只算「真有登记」的绑定：没挂监听的组合转发过去也没人接，反而白拦网页的按键。
- * 主进程拿这张表比对 `before-input-event`（经 web:forward-keys 推过去），
- * 所以它必须与改键同步——`subscribeShortcutBindings` 会在改键与登记面变化时通知，
- * 见 guestKeyBridge。
+ * Count only bindings that are 'actually registered': relaying a combo with no listener attached goes
+ * nowhere, and only blocks the web page's keys for nothing. The main process compares this table
+ * against `before-input-event` (relayed over web:forward-keys), so it must stay in sync with rebinds
+ * — `subscribeShortcutBindings` notifies on rebind and registration-surface changes, see guestKeyBridge.
  */
 export function forwardableCombos(): string[] {
   const out = new Set<string>()
@@ -533,12 +542,12 @@ export function forwardableCombos(): string[] {
 }
 
 /*
- * 这里没有 useShortcut：React 那个包装在 lib/useShortcut 里。
- * 分开是为了让本文件保持「不依赖 React」——Node 探针（scripts/agent-ops.test.ts）
- * 要 import 注册表与纯函数，把 React 拖进去它就跑不起来了。
+ * There is no useShortcut here: that React wrapper lives in lib/useShortcut.
+ * The split keeps this file 'React-free' — the Node probe (scripts/agent-ops.test.ts) imports the
+ * registry and pure functions; dragging React in makes it unable to run.
  */
 
-/** 测试用：清掉运行时状态（设置面板的「全部重置」走的是 resetAllShortcuts） */
+/** For tests: clear runtime state (the settings panel's 'reset all' goes through resetAllShortcuts) */
 export function __resetRuntime(): void {
   releaseAll()
   handlers.clear()

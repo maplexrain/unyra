@@ -1,12 +1,15 @@
 /**
- * PDF 文档内查找的驱动 hook（PdfDocView 专用）。
+ * Driver hook for in-document PDF search (PdfDocView only).
  *
- * 三件事：
- * 1. **按页顺序扫**：`page.getTextContent()` 逐页取，纯函数 `findInPage` 算命中与矩形，
- *    每 8 页（或扫完）才把结果推给界面——1000 页的文档不会把 React 拖成幻灯片。
- * 2. **可中断**：query 一变就换 token，旧那一轮在下一页处自己退出，不做「清空再重来」的竞态。
- * 3. **定位与计数分开**：扫的过程中就能看到「已找到 N 处 · 扫描 x/y」，按 Enter 才跳，
- *    不替用户跳走——搜索是顺手的事，不该把正在读的那页拽跑。
+ * Three jobs:
+ * 1. **Scan in page order**: `page.getTextContent()` per page; the pure `findInPage` computes
+ *    hits and rects, and results are pushed to the UI only every 8 pages (or when scan ends) — a
+ *    1000-page document does not drag React into a slideshow.
+ * 2. **Interruptible**: a new query swaps the token, and the old round exits by itself at the next
+ *    page, with no 'clear then restart' race.
+ * 3. **Location and count are separate**: during scan you already see 'N found · scanning x/y';
+ *    Enter jumps only then, it does not jump ahead for the user — search is a side action, and it
+ *    should not drag the page you are reading away.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { PDFDocumentProxy } from 'pdfjs-dist'
@@ -20,11 +23,11 @@ export interface PdfFindPage {
 
 export interface PdfFindHit {
   page: number
-  /** 该页内的第几个命中（0 起） */
+  /** The nth hit within that page (0-based). */
   index: number
 }
 
-/** 输入停顿多久才真的开扫：逐字扫整份文档等于每敲一个字跑一趟全文 */
+/** How long the input pauses before actually scanning: scanning the whole document per keystroke means a full pass per character typed. */
 const TYPE_DEBOUNCE_MS = 260
 
 export function usePdfFind({
@@ -70,7 +73,7 @@ export function usePdfFind({
               })
               if (res) collected.push({ page: pageNum, count: res.count, quads: res.quads })
             } catch {
-              // 单页取不到（损坏 / 加密）就跳过，不打断整份的查找
+              // Skip a page that cannot be read (corrupted / encrypted); do not interrupt the whole-document search.
             }
             if (token !== tokenRef.current) return
             setScanned(pageNum)
@@ -78,7 +81,7 @@ export function usePdfFind({
               lastPushed = collected.length
               setPages([...collected])
             }
-            // 每 16 页让一次主线程：滚动与输入不该被查找挡住
+            // Yield the main thread every 16 pages: scrolling and input must not be blocked by search.
             if (pageNum % 16 === 0) await new Promise((r) => setTimeout(r, 0))
           }
         } finally {
@@ -94,7 +97,7 @@ export function usePdfFind({
 
   const total = useMemo(() => pages.reduce((sum, p) => sum + p.count, 0), [pages])
 
-  /** 命中在「全文档顺序」里的下标：定位与上一处 / 下一处都用它 */
+  /** This hit's index in the whole-document order; used both for location and for previous / next. */
   const flatIndex = useMemo(() => {
     if (!hit) return -1
     let n = 0
@@ -129,7 +132,7 @@ export function usePdfFind({
     if (target) setHit(target)
   }, [flatIndex, locate, total])
 
-  /** 某一页要画的高亮（含「当前这一处」的下标，供高亮层加深） */
+  /** Highlights to draw on one page (including the current hit's index, so the highlight layer can deepen it). */
   const quadsOf = useCallback(
     (pageNum: number): { quads: PdfQuad[]; activeIndex: number } | null => {
       const found = pages.find((p) => p.page === pageNum)
@@ -146,7 +149,7 @@ export function usePdfFind({
     setHit(null)
   }, [])
 
-  /** 命中变化时把这一页的矩形交给外层滚动定位（PdfDocView 的 effect 用） */
+  /** On hit change, hand this page's rects to the outer layer for scroll positioning (used by PdfDocView's effect). */
   const activeQuad = useMemo(() => {
     if (!hit) return null
     const found = pages.find((p) => p.page === hit.page)
@@ -165,7 +168,7 @@ export function usePdfFind({
     scanned,
     running,
     hit,
-    /** 当前是第几处（1 起，0 = 还没定位） */
+    /** Which hit it is now (1-based; 0 = not located yet). */
     index: flatIndex + 1,
     next,
     prev,

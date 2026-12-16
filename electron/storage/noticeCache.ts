@@ -1,15 +1,18 @@
 /**
- * 公告配图磁盘缓存（主进程侧）。
+ * Disk cache for announcement images (main-process side).
  *
- * 为什么要缓存公告图片：
- * 公告里的图片来自外部图床或 GitHub Pages（如 https://maplexrain.github.io/unyra-notice/images/...），
- * 国内或弱网环境下直接通过网络每次加载极易发生超时、裂图甚至长期加载不出来。
+ * Why cache announcement images:
+ * Images in announcements come from external image hosts or GitHub Pages (e.g.
+ * https://maplexrain.github.io/unyra-notice/images/...); over a domestic or weak network, loading
+ * them over the network every time easily times out, breaks, or fails to load at all.
  *
- * 缓存策略：
- * 1. 落在用户数据目录的 notice-image-cache/ 子目录中（与 global.yaml 同源，跟机器走，跨用户共享）；
- * 2. 文件名为 URL 的 SHA-256 哈希值；
- * 3. 存储内容为 JSON { url, dataUrl, at }；
- * 4. 自动保留最近的 60 个缓存条目，超出时按最近修改时间修剪，保证磁盘开销可控。
+ * Cache policy:
+ * 1. Stored in the notice-image-cache/ subdirectory of the user data directory (same source as
+ *    global.yaml; machine-bound, shared across users).
+ * 2. File name is the SHA-256 hash of the URL.
+ * 3. Stored content is JSON { url, dataUrl, at }.
+ * 4. Keep the most recent 60 entries; evict by last-modified time beyond that, to keep disk usage
+ *    bounded.
  */
 import fsp from 'node:fs/promises'
 import path from 'node:path'
@@ -39,7 +42,7 @@ export async function getCachedNoticeImage(rawUrl: unknown): Promise<string | nu
       return parsed.dataUrl
     }
   } catch {
-    // 文件不存在或已损坏
+    // File missing or corrupted
   }
   return null
 }
@@ -94,6 +97,6 @@ async function pruneNoticeCacheDir(dir: string): Promise<void> {
       await fsp.unlink(item.full).catch(() => {})
     }
   } catch {
-    // 忽略清理故障
+    // Ignore cleanup failures
   }
 }

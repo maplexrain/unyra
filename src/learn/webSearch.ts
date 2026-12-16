@@ -1,23 +1,24 @@
 /**
- * DeepSeek 官方网络搜索与网页抓取服务。
- * 
- * 官方文档规范: https://api-docs.deepseek.com/zh-cn/guides/search
- * 
- * 包含两个核心 API：
+ * DeepSeek official web search and page fetch service.
+ *
+ * Official doc: https://api-docs.deepseek.com/zh-cn/guides/search
+ *
+ * Two core APIs:
  * 1. Search API: POST https://api.deepseek.com/v1/tools/search
- *    - query: string (1~128 字符，必填；支持 q / keyword 别名)
- *    - count?: number (1~50，默认 5；支持 maxResults / limit / pageSize 别名)
- *    - ori_question?: string (用户原始问题；支持 oriQuestion 别名)
- *    - localization?: string (IP 定位)
- *    - need_content?: boolean (是否返回正文，默认 false；支持 needContent 别名)
- *    - contentMode?: 'snippet' | 'full'（面向 agent 的语义别名：snippet 默认只留摘要，full 等价 need_content:true）
- *    返回 { ok: true, results: [{ title, url, snippet, summary, rerank_score, authority?, content? }] }
- *    失败返回 { ok: false, results: [], error: string }
- * 
+ *    - query: string (1~128 chars, required; q / keyword aliases supported)
+ *    - count?: number (1~50, default 5; maxResults / limit / pageSize aliases supported)
+ *    - ori_question?: string (user's original question; oriQuestion alias supported)
+ *    - localization?: string (IP geolocation)
+ *    - need_content?: boolean (whether to return body, default false; needContent alias supported)
+ *    - contentMode?: 'snippet' | 'full' (agent-facing semantic alias: snippet keeps summaries
+ *      only by default, full equals need_content:true)
+ *    Returns { ok: true, results: [{ title, url, snippet, summary, rerank_score, authority?, content? }] }
+ *    On failure returns { ok: false, results: [], error: string }
+ *
  * 2. Fetch API: POST https://api.deepseek.com/v1/tools/fetch
- *    - url: string (必填，合法的 http/https 链接；支持 link / href 别名)
- *    返回 { ok: true, title, content } (Markdown 格式正文)
- *    失败返回 { ok: false, title: '', content: '', error: string }
+ *    - url: string (required, valid http/https link; link / href aliases supported)
+ *    Returns { ok: true, title, content } (Markdown body)
+ *    On failure returns { ok: false, title: '', content: '', error: string }
  */
 
 import { httpFetch } from '../ai/http'
@@ -27,10 +28,11 @@ export const DEEPSEEK_SEARCH_ENDPOINT = 'https://api.deepseek.com/v1/tools/searc
 export const DEEPSEEK_FETCH_ENDPOINT = 'https://api.deepseek.com/v1/tools/fetch'
 
 /**
- * 默认搜索返回条数。
- * 实测每条结果约 1.5k~2.1k 字符；若使用默认 10 条，单次结果约 21k 字符，
- * 极易触碰沙箱 3.2 万字符上限导致后续查询被截断丢弃。
- * 默认设为 5 条（约 10k 字符），既保证足够的信息量与权威度，又留足上下文空间。
+ * Default search result count.
+ * Measured each result at ~1.5k~2.1k chars; with the default 10, one result set is ~21k chars,
+ * easily hitting the sandbox's 32k char cap and causing later queries to be truncated and
+ * dropped. Default 5 (~10k chars) keeps enough information and authority while leaving ample
+ * context space.
  */
 export const DEFAULT_SEARCH_COUNT = 5
 
@@ -40,9 +42,9 @@ export interface DeepSeekSearchParams {
   ori_question?: string
   localization?: string
   need_content?: boolean
-  /** snippet：只要摘要（默认搜索行为）；full：带正文。与 need_content 二选一。 */
+  /** snippet: summary only (default search behavior); full: with body. Mutually exclusive with need_content. */
   contentMode?: 'snippet' | 'full'
-  // 兼容别名
+  // Compatibility aliases
   maxResults?: number
   max_results?: number
   limit?: number
@@ -103,8 +105,9 @@ export interface DeepSeekFetchFailure {
 export type DeepSeekFetchResponse = DeepSeekFetchSuccess | DeepSeekFetchFailure
 
 /**
- * 参数归一化：支持 count / maxResults / limit / pageSize 别名与字符串数字解析，
- * 并默认将 count 设为 5（防止单次搜索体积过大撑爆 execute 32k 上限）。
+ * Parameter normalization: supports count / maxResults / limit / pageSize aliases and string
+ * number parsing, and defaults count to 5 (prevents one search blowing past the execute 32k
+ * cap).
  */
 export function normalizeSearchParams(
   queryOrParams: unknown,
@@ -158,7 +161,7 @@ export function normalizeSearchParams(
     }
   }
 
-  // 解析条数：默认 5 条
+  // Parse count: default 5
   let count = DEFAULT_SEARCH_COUNT
   if (typeof rawCount === 'number' && Number.isFinite(rawCount)) {
     count = Math.min(50, Math.max(1, Math.floor(rawCount)))
@@ -206,7 +209,7 @@ export function normalizeSearchParams(
 }
 
 /**
- * URL 归一化：支持 url / link / href 等别名
+ * URL normalization: supports url / link / href aliases
  */
 export function normalizeFetchUrl(urlOrParams: unknown): string {
   if (typeof urlOrParams === 'string') {
@@ -220,8 +223,8 @@ export function normalizeFetchUrl(urlOrParams: unknown): string {
 }
 
 /**
- * 直接调用 DeepSeek 官方搜索 API。
- * 保证始终返回统一的 { ok, results, error? } 结构，results 恒定为数组。
+ * Call the DeepSeek official search API directly.
+ * Always returns the unified { ok, results, error? } shape; results is always an array.
  */
 export async function callDeepSeekSearch(
   params: DeepSeekSearchParams,
@@ -301,9 +304,9 @@ export async function callDeepSeekSearch(
 }
 
 /**
- * 直接调用 DeepSeek 官方 Fetch 抓取 API。
- * 保证始终返回统一的 { ok, title, content, error? } 结构，
- * title 与 content 恒定为字符串（失败时为空字符串），防止 agent 访问 content.slice 崩溃。
+ * Call the DeepSeek official Fetch API directly.
+ * Always returns the unified { ok, title, content, error? } shape; title and content are always
+ * strings (empty string on failure), preventing agent access to content.slice from crashing.
  */
 export interface FetchDiagnostics {
   images: number
@@ -380,15 +383,18 @@ export async function callDeepSeekFetch(
 
   const controller = new AbortController()
   /*
-    8 秒硬超时。抓正文是调研链路上最容易卡住的一环：站点慢、反爬、超时重试都会把一轮
-    对话拖进几十秒的干等。窗口期缩短之后失败要快——agent 拿到 ok:false 就换来源或降级
-    用摘要，而不是原地等。8 秒是实测的折中：DeepSeek 要现场抓取并转 Markdown，5 秒对
-    慢站失败率偏高，再长又失去「快速失败」的意义。
-
-    为什么还要再 race 一层：abort 只是「请求侧取消」，经自定义协议转发出去时不一定
-    立刻兑现（取消信号在代理那一端未必透传）。race 保证时间一到这个函数就返回，
-    不会让调用方卡在等正文上。
-  */
+   * 8-second hard timeout. Fetching the body is the easiest part of the research chain to stall:
+   * slow sites, anti-scraping, and retry timeouts can drag a conversation into tens of seconds of
+   * idle waiting. After the window shrank, fail fast — on ok:false the agent switches source or
+   * downgrades to summary instead of waiting in place. 8 seconds is the measured compromise:
+   * DeepSeek fetches live and converts to Markdown; 5 seconds has a high failure rate on slow
+   * sites, and longer loses the 'fast failure' point.
+   *
+   * Why race another layer: abort is only 'request-side cancel'; forwarded through the custom
+   * protocol it may not take effect immediately (the cancel signal may not propagate at the proxy
+   * end). The race guarantees the function returns when the time is up, so the caller is not
+   * stuck waiting for the body.
+   */
   const TIMEOUT_MS = 8000
   let timer: ReturnType<typeof setTimeout> | null = null
   const stopTimer = () => {
@@ -416,7 +422,7 @@ export async function callDeepSeekFetch(
       }),
       timeout,
     ])
-    // 正文也落在同一个 8 秒窗口里：头回来了、body 卡住同样等于没抓到
+    // The body is also within the same 8-second window: headers back but body stalled still counts as not fetched
     const json = (await Promise.race([res.json().catch(() => null), timeout])) as Record<
       string,
       unknown
@@ -430,7 +436,7 @@ export async function callDeepSeekFetch(
       return { ok: false, title: '', content: '', error: `DeepSeek 抓取服务调用失败：${msg}` }
     }
 
-    // DeepSeek 抓取服务在抓取特定外部站点失败时可能返回 200 伴随 { error: "failed to fetch URL" }
+    // The DeepSeek fetch service may return 200 with { error: "failed to fetch URL" } when fetching certain external sites fails
     if (json && typeof json.error === 'string') {
       return {
         ok: false,
@@ -453,7 +459,7 @@ export async function callDeepSeekFetch(
   } catch (err) {
     stopTimer()
     const msg = err instanceof Error ? err.message : String(err)
-    // 超时单独说清楚：让 agent 直接换来源，而不是当成网络故障去重试同一页
+    // State the timeout separately: let the agent switch source directly, instead of retrying the same page as a network fault
     if ((err as { cause?: unknown } | null)?.cause === 'timeout' || msg.includes('抓取超过')) {
       return {
         ok: false,
@@ -473,8 +479,9 @@ export async function callDeepSeekFetch(
 }
 
 /**
- * execute 沙箱中的 api.web.search 入口。
- * 支持别名（count, maxResults, limit）与默认 count=5，返回结构保证 results 为数组。
+ * api.web.search entry in the execute sandbox.
+ * Supports aliases (count, maxResults, limit) and default count=5; the return shape guarantees
+ * results is an array.
  */
 export async function searchForAgent(queryOrParams: unknown, opts?: unknown): Promise<unknown> {
   const normalized = normalizeSearchParams(queryOrParams, opts)
@@ -488,7 +495,7 @@ export async function searchForAgent(queryOrParams: unknown, opts?: unknown): Pr
   }
 
   const res = await callDeepSeekSearch(normalized)
-  // snippet 模式只留标题 / 链接 / 摘要：正文动辄上千字，搜索阶段看它纯属烧上下文。
+  // snippet mode keeps title / link / summary only: body runs thousands of chars, and reading it at search stage is pure context burn.
   if (normalized.contentMode === 'snippet' && res.ok) {
     return {
       ...res,
@@ -503,8 +510,9 @@ export async function searchForAgent(queryOrParams: unknown, opts?: unknown): Pr
 }
 
 /**
- * execute 沙箱中的 api.fetch 入口。
- * 支持 url / link / href 等别名，保证返回 { ok, title, content, error? } 且 content 恒为字符串。
+ * api.fetch entry in the execute sandbox.
+ * Supports url / link / href aliases; guarantees { ok, title, content, error? } and content is
+ * always a string.
  */
 export async function fetchForAgent(urlOrParams: unknown): Promise<unknown> {
   const url = normalizeFetchUrl(urlOrParams)

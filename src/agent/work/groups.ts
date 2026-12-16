@@ -1,8 +1,9 @@
 /**
- * work 的 api 清单与 execute 参数说明。
+ * The work api list and execute parameter docs.
  *
- * work 的 api 面由 role 的能力面派生（见 agent/agentProfile 的 WORK_API_PLANES），
- * 不再由 role 在 create 时手写；这里只负责把组清单渲染成 execute 参数说明。
+ * The work api plane is derived from the role's capability plane (see WORK_API_PLANES in
+ * agent/agentProfile), rather than hand-written by the role at create time; this file only
+ * renders the group list into execute parameter docs.
  */
 import { SANDBOX_API_CATALOG } from '../apiCatalog'
 

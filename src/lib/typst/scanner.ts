@@ -1,8 +1,8 @@
 /**
- * Typst 语法括号匹配与样式参数解析器
+ * Typst bracket matching and style-parameter parser.
  */
 
-/** 匹配配对括号（处理字符串与引号嵌套） */
+/** Match paired brackets (handling strings and quoted nesting) */
 export function findMatchingBracket(
   str: string,
   start: number,
@@ -34,7 +34,7 @@ export function findMatchingBracket(
   return -1
 }
 
-/** 按未嵌套的顶层逗号切割参数列表 */
+/** Split the parameter list on top-level, non-nested commas */
 export function splitTopLevel(str: string, sep: string = ','): string[] {
   const parts: string[] = []
   let depthP = 0
@@ -71,7 +71,7 @@ export function splitTopLevel(str: string, sep: string = ','): string[] {
   return parts
 }
 
-/** 提取 Typst 颜色表示（如 rgb("#666") 或纯色名） */
+/** Extract a Typst color representation (e.g. rgb("#666") or a plain color name) */
 export function parseColor(val: string): string {
   if (!val) return ''
   const rgbMatch = val.match(/rgb\(\s*["']?([^"')]+)["']?\s*\)/)
@@ -79,7 +79,7 @@ export function parseColor(val: string): string {
   return val.replace(/["']/g, '').trim()
 }
 
-/** 解析 Typst 命名参数并转化为内联 CSS 样式声明 */
+/** Parse Typst named parameters and convert them to inline CSS style declarations */
 export function parseStyleArgs(argsStr: string | null): string {
   if (!argsStr) return ''
   const styles: string[] = []
@@ -99,7 +99,7 @@ export function parseStyleArgs(argsStr: string | null): string {
       const c = parseColor(val)
       if (c) styles.push(`color: ${c}`)
     } else if (key === 'stroke') {
-      // stroke: 0.5pt + rgb("#999") 或 stroke: (left: 2pt + rgb("#a8432f"))
+      // stroke: 0.5pt + rgb("#999") or stroke: (left: 2pt + rgb("#a8432f"))
       if (val.startsWith('(') && val.endsWith(')')) {
         const inner = val.slice(1, -1)
         const subParts = splitTopLevel(inner)
@@ -121,7 +121,7 @@ export function parseStyleArgs(argsStr: string | null): string {
         styles.push(`border: ${width} solid ${color}`)
       }
     } else if (key === 'inset') {
-      // inset: 8pt 或 inset: (left: 8pt, y: 6pt)
+      // inset: 8pt or inset: (left: 8pt, y: 6pt)
       if (val.startsWith('(') && val.endsWith(')')) {
         const inner = val.slice(1, -1)
         const subParts = splitTopLevel(inner)

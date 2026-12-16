@@ -1,10 +1,11 @@
 /**
- * role-work 的载入归一化与旧数据迁移。
+ * Load normalization and legacy-data migration for role-work.
  *
- * - channels：只留最近 200 条，字段不合法整条丢弃；
- * - works：校验 name/id/status/messages；running 重启后复位为 interrupted；
- * - 旧 Conversation.subagents.sessions → works（名称取 def.name，system 取 def.system，
- *   消息/状态/轮次保留），旧的委托会话（dv:）在会话层过滤，不进 works。
+ * - channels: keep only the latest 200; a whole entry is dropped when its fields are invalid;
+ * - works: validate name/id/status/messages; running resets to interrupted after a restart;
+ * - legacy Conversation.subagents.sessions → works (name from def.name, system from
+ *   def.system, messages/status/rounds kept); legacy delegated sessions (dv:) are filtered at
+ *   the session layer and do not enter works.
  */
 import type { AgentProfileId } from '../agentProfile'
 import type {
@@ -23,7 +24,7 @@ import { normalizeWorkTask } from '../work/task'
 import { normalizeSuggest } from './suggest'
 import { splitChatText } from '../../lib/chatText'
 
-/** 旧 subagent 数据（只在迁移时读，旧结构已从类型面移除） */
+/** Legacy subagent data (read only during migration; the old shape was removed from the type surface) */
 interface LegacySubSession {
   id: string
   defKey: string
@@ -45,7 +46,7 @@ const CHANNEL_CAP = 200
 const ASK_STATUSES = ['pending', 'answered', 'cancelled', 'expired'] as const
 const CHANNEL_KINDS: readonly ChannelLink['channel'][] = ['user', 'agent', 'group', 'work']
 
-/** 通道强关联的落盘形状；通道名不认识就当没有（老数据一律按「哪都能显示」） */
+/** Persistence shape strongly tied to the channel; an unrecognized channel name counts as absent (legacy data defaults to "visible everywhere") */
 export function normalizeChannelLink(raw: unknown): ChannelLink | undefined {
   if (!raw || typeof raw !== 'object') return undefined
   const l = raw as Partial<ChannelLink>
@@ -60,9 +61,10 @@ export function normalizeChannelLink(raw: unknown): ChannelLink | undefined {
 }
 
 /**
- * ask 气泡的落盘形状校验：表单本身要能过 normalizeAskForm，否则只留正文。
- * 这是「刷新后 ask 气泡还在」的载入入口——早期 normalizeChannels 漏了 ask 字段，
- * 历史里的表单会在重启后凭空消失。
+ * Validation of the ask bubble's persisted shape: the form itself must pass normalizeAskForm,
+ * otherwise only the body is kept. This is the load entry for "the ask bubble survives a
+ * refresh" — early normalizeChannels missed the ask field, so historical forms vanished for
+ * no reason after a restart.
  */
 function normalizeChannelAsk(raw: unknown): ChannelAsk | undefined {
   if (!raw || typeof raw !== 'object') return undefined
@@ -92,8 +94,8 @@ export function normalizeChannels(raw: unknown): ChannelMessage[] | undefined {
     if (m.kind !== 'user' && m.kind !== 'agent' && m.kind !== 'work' && m.kind !== 'group') continue
     if (m.direction !== 'in' && m.direction !== 'out') continue
     if (!m.from || !m.to || typeof m.text !== 'string') continue
-    // 旧数据兼容：历史消息曾用独立 detail 字段存详细版；载入时折进 text 的分隔语法，
-    // 之后类型与持久化都只保留 text，避免再维护第二个正文通道。
+    // Legacy compatibility: historical messages once stored the detailed version in a separate detail field; on load, fold it into the text separator syntax,
+    // afterward both the type and persistence keep only text, avoiding maintaining a second body channel.
     const legacyDetail =
       typeof (m as { detail?: unknown }).detail === 'string' ? (m as { detail: string }).detail.trim() : ''
     const text =
@@ -107,7 +109,7 @@ export function normalizeChannels(raw: unknown): ChannelMessage[] | undefined {
       m.mention && typeof m.mention === 'object' && typeof m.mention.id === 'string' && typeof m.mention.kind === 'string'
         ? m.mention
         : undefined
-    // 旧数据迁移：2026-11 之前群聊抄送字段叫 mentions；读到就并进 cc，之后只写 cc。
+    // Legacy migration: before 2026-11 the group-chat copy field was named mentions; on read it is merged into cc, and only cc is written afterward.
     const legacyMentions = (m as { mentions?: unknown }).mentions
     const cc: ChannelPeer[] = Array.isArray(m.cc) && m.cc.length
       ? m.cc
@@ -192,7 +194,7 @@ export function normalizeWorks(raw: unknown, roleId: AgentProfileId, conversatio
   for (const w of sessions) {
     const normalized = normalizeWork(w, roleId, conversationId)
     if (!normalized) continue
-    // 名字在一个 role 内唯一：盘上被改坏出现重名时，后来的那条丢掉（先出现的继续可用）
+    // The name is unique within a role: when a corrupted on-disk duplicate appears, the later one is dropped (the earlier stays usable)
     if (out.some((x) => x.name === normalized.name)) continue
     out.push(normalized)
   }
@@ -200,8 +202,9 @@ export function normalizeWorks(raw: unknown, roleId: AgentProfileId, conversatio
 }
 
 /**
- * 旧 subagent 会话 → work。只迁会话，不迁 defs；旧定义里的 system 直接成为 work 的固化了提示词，
- * 名称优先用 def.name，找不到就用旧 key。迁移后 `subagents` 字段由调用方删除。
+ * Legacy subagent session → work. Only sessions migrate, not defs; the system in the old def
+ * becomes the work's fixed prompt. The name prefers def.name, falling back to the old key if
+ * absent. After migration the `subagents` field is removed by the caller.
  */
 export function migrateLegacySubagents(
   bucket: LegacySubBucket | undefined,
@@ -236,7 +239,7 @@ export function migrateLegacySubagents(
   return out.length ? out : undefined
 }
 
-/** 会话层迁移：works 优先；没有就用旧 subagents 迁一份 */
+/** Session-layer migration: works take priority; otherwise migrate one from the old subagents */
 export function withRoleWorks(conv: Conversation): Conversation {
   if (conv.works) return conv
   const works = migrateLegacySubagents((conv as Conversation & { subagents?: LegacySubBucket }).subagents, (conv.voice ?? 'tutor') as AgentProfileId, conv.id)

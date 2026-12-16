@@ -1,22 +1,24 @@
 /**
- * 高亮的**纯逻辑**：一段代码 + languageId → Tokens（带 TextMate scopes）。
+ * The highlighter's **pure logic**: code + languageId → Tokens (with TextMate scopes).
  *
- * 这里不碰 DOM、不碰颜色、不碰 React——想换渲染方式（DOM / canvas / 原生控件），
- * 或者想换主题，都不必动这个文件。反过来，这个文件也不认识「代码块」长什么样。
+ * No DOM, no colors, no React here — swapping the rendering approach (DOM / canvas / native
+ * widget) or the theme does not require touching this file. Conversely, this file does not know
+ * what a 'code block' looks like.
  *
- * 对外就一个函数：
+ * One public function:
  *
  *     highlight(code, 'js') → { languageId: 'javascript', lines: [[…token…]], plain: false }
  *
- * 语言标识先过 LanguageAliases（js → javascript），再交给 GrammarRegistry 拿语法
- * （按需加载 + 缓存），最后逐行喂给 vscode-textmate。行与行之间要传 ruleStack，
- * 语法才能记住「上一行开了一个多行注释/字符串」——这也是为什么必须整块一起 tokenize，
- * 而不是每行单独来一次。
+ * The language tag passes through LanguageAliases first (js → javascript), then GrammarRegistry
+ * for the grammar (on-demand load + cache), and is finally fed line by line to vscode-textmate.
+ * The ruleStack is carried between lines so the grammar can remember 'a multi-line comment /
+ * string opened on the previous line' — this is also why the whole block must be tokenized
+ * together rather than once per line.
  */
 import type { GrammarRegistry } from './GrammarRegistry'
 import { resolveLanguageId } from './LanguageAliases'
 
-/** 一段文字与它的 scopes。startIndex 是**行内**偏移 */
+/** A span of text with its scopes. startIndex is an **in-line** offset */
 export interface HighlightToken {
   text: string
   scopes: string[]
@@ -24,27 +26,28 @@ export interface HighlightToken {
 }
 
 export interface HighlightedCode {
-  /** 源文原样带着：渲染纯文本、或者将来做复制按钮时都要用 */
+  /** The source text kept verbatim: needed for plain-text rendering and for a future copy button */
   code: string
-  /** 归一后的 languageId；null = 没认出语言（纯文本） */
+  /** Normalized languageId; null = language unrecognized (plain text) */
   languageId: string | null
-  /** 一行一个数组，顺序与源码一致 */
+  /** One array per line, in source order */
   lines: HighlightToken[][]
-  /** true = 没有高亮（不认识的语言 / 太大 / 引擎失败），调用方按纯文本渲染 */
+  /** true = not highlighted (unrecognized language / too large / engine failure); the caller renders as plain text */
   plain: boolean
 }
 
 /**
- * 太大的代码块不高亮。
+ * Do not highlight oversized code blocks.
  *
- * 不设这道闸的后果不是「慢一点」，而是**卡住**：tokenize 是同步 CPU 活，
- * 一份几千行的日志文件会让主线程停住好几百毫秒。阈值按行数与字符数双封顶，
- * 超了就保持纯文本——正文照样看得见，只是没有颜色。
+ * Without this gate the result is not 'a bit slower' but a **freeze**: tokenization is
+ * synchronous CPU work, and a thousands-line log file stalls the main thread for hundreds of
+ * milliseconds. The threshold caps both line count and character count; past it the block stays
+ * plain text — the body is still visible, just without color.
  */
 const MAX_LINES = 3000
 const MAX_CHARS = 150_000
 
-/** 缓存 tokenization 结果：同一段代码（AI 消息反复重渲染、切页签切回来）不重复解析 */
+/** Cache tokenization results: the same snippet (AI message re-rendered repeatedly, tab switched away and back) is not re-parsed */
 const CACHE_MAX_ENTRIES = 128
 const CACHE_MAX_CHARS = 4 * 1024 * 1024
 
@@ -56,7 +59,7 @@ const cacheKey = (languageId: string, code: string): string => languageId + '\u0
 function cacheGet(key: string): HighlightedCode | undefined {
   const hit = cache.get(key)
   if (hit === undefined) return undefined
-  // 命中后重新插入：Map 的插入顺序当 LRU，队首即最久未用
+  // Re-insert on hit: Map insertion order acts as the LRU; the head is the least recently used
   cache.delete(key)
   cache.set(key, hit)
   return hit
@@ -73,7 +76,7 @@ function cacheSet(key: string, value: HighlightedCode, weight: number): void {
   }
 }
 
-/** 清空缓存（用例用；正常运行时不需要） */
+/** Clear the cache (for tests; not needed in normal operation) */
 export function clearHighlightCache(): void {
   cache.clear()
   cacheChars = 0
@@ -87,10 +90,11 @@ const plainResult = (code: string, languageId: string | null): HighlightedCode =
 })
 
 /**
- * 把代码切成带 scopes 的令牌。
+ * Cut the code into scoped tokens.
  *
- * registry 可以注入（用例里塞一个假语法，node 下就能跑完整条链路）；
- * 不注入时用应用共用的那一份，而那一份会按需加载语法与 wasm。
+ * The registry can be injected (tests plug in a fake grammar so the whole chain runs under
+ * node); when not injected, the app's shared registry is used, which loads grammars and wasm on
+ * demand.
  */
 export async function highlight(
   code: string,
@@ -123,24 +127,24 @@ export async function highlight(
     cacheSet(key, result, code.length)
     return result
   } catch (err) {
-    // 语法自己炸了（极端输入）：退回纯文本，不要连累整篇文档
+    // The grammar itself blew up (extreme input): fall back to plain text; do not take the whole document down with it
     console.warn('[syntax] tokenize 失败', err)
     return plainResult(code, id)
   }
 }
 
-/** 数行数：不 split，避免为一门大代码块先造一个数组 */
+/** Count lines: no split, to avoid allocating an array just for one large block */
 function countLines(code: string): number {
   let n = 1
   for (let i = 0; i < code.length; i++) if (code.charCodeAt(i) === 10) n++
   return n
 }
 
-/** 逐行 tokenize：ruleStack 串起上下文（多行注释、多行字符串靠它） */
+/** Tokenize line by line: the ruleStack threads the context (multi-line comments and strings depend on it) */
 function tokenizeLines(grammar: { tokenizeLine(line: string, prev: unknown, timeLimit?: number): { tokens: Array<{ startIndex: number; endIndex: number; scopes: string[] }>; ruleStack: unknown } }, code: string): HighlightToken[][] {
   const out: HighlightToken[][] = []
   let ruleStack: unknown = null
-  // 末尾那个换行不该多切出一空行（代码块本身不带换行的语义）
+  // The trailing newline must not produce an extra empty line (the code block itself carries no newline semantics)
   const text = code.endsWith('\n') ? code.slice(0, -1) : code
   for (const line of text.split('\n')) {
     const { tokens, ruleStack: next } = grammar.tokenizeLine(line, ruleStack)

@@ -1,12 +1,15 @@
 /**
- * 单 Agent 设置 → Execute API。
+ * Single-Agent settings → Execute API.
  *
- * 这一页只回答「这位 Agent 在 role / work 两层到底拿得到哪些 api」：
- * - 顶层用 tab 切 role 层 / work 层；
- * - 每个 api 对象（api.work、api.node…）可展开方法清单，api 名称始终在行首；
- * - 每个方法可再展开签名、说明、参数 / 返回与示例，签名走与正文一致语法高亮。
+ * This page only answers 'which APIs this Agent actually gets on the role / work layers':
+ * - Top level uses tabs to switch role layer / work layer;
+ * - Each api object (api.work, api.node…) can expand its method list; the api name
+ *   always stays at line start;
+ * - Each method can further expand signature, description, params / return and examples;
+ *   the signature uses the same syntax highlighting as the body.
  *
- * 数据全部从 apiRegistry / agentProfile 的能力面派生，不在页面里手写第二份清单。
+ * All data is derived from the apiRegistry / agentProfile capability surfaces; no second
+ * list is hand-written in the page.
  */
 import { useEffect, useRef, useState } from 'react'
 import { ChevronDown, ChevronRight, Code2, Layers, Plus, TerminalSquare, Trash2 } from 'lucide-react'
@@ -32,9 +35,9 @@ type Layer = 'role' | 'work'
 
 interface MethodEntry {
   key: string
-  /** 方法名（行首显示）：api.work.status */
+  /** Method name (shown at line start): api.work.status */
   name: string
-  /** 完整签名：api.work.status(id) */
+  /** Full signature: api.work.status(id) */
   signature: string
   summary: string
   doc: ApiDoc
@@ -42,11 +45,11 @@ interface MethodEntry {
 
 interface ApiEntry {
   key: string
-  /** api 名称（行首显示）：api.work / api */
+  /** api name (shown at line start): api.work / api */
   name: string
   label: string
   summary: string
-  /** 不在该层固有面上、由用户追加的组 */
+  /** Groups not on this layer's built-in surface, appended by the user */
   extra?: boolean
   methods: MethodEntry[]
 }
@@ -88,7 +91,7 @@ function topLevelEntry(names: readonly string[]): ApiEntry {
   }
 }
 
-/** 角色面：固定组 + 非固定组 + 实体追加组；node 只放 list/get */
+/** Role surface: fixed groups + non-fixed groups + entity-appended groups; node only holds list/get */
 function roleEntries(agentId: AgentProfileId, additions: readonly string[], sharedOnly: boolean): ApiEntry[] {
   const groups = FIXED_API_PLANE.groups
   const topLevel = FIXED_API_PLANE.topLevel
@@ -106,7 +109,7 @@ function roleEntries(agentId: AgentProfileId, additions: readonly string[], shar
   return entries
 }
 
-/** work 面：work 固定组 + 按 role 派生的领域组 + 实体追加组；外部 Agent 只保留固有面 */
+/** Work surface: work fixed groups + role-derived domain groups + entity-appended groups; external Agents keep only the built-in surface */
 function workEntries(agentId: AgentProfileId, additions: readonly string[], sharedOnly: boolean): ApiEntry[] {
   const variable = sharedOnly ? [] : variableWorkGroupsOf(agentId)
   const baseGroups = [...WORK_FIXED_PLANE.groups, ...variable]
@@ -122,7 +125,7 @@ function workEntries(agentId: AgentProfileId, additions: readonly string[], shar
   return entries
 }
 
-/** 签名 / 示例的语法高亮：复用正文的异步高亮管线 */
+/** Syntax highlighting for signature / examples: reuse the body's async highlight pipeline */
 function CodeSnippet({ code, label }: { code: string; label: string }) {
   const ref = useRef<HTMLPreElement>(null)
   useEffect(() => {
@@ -190,8 +193,8 @@ export function ExecuteApiTab({
 }: {
   agentId: AgentProfileId
   /**
-   * 内置 Agent 的能力面按自身 role 取；外部 Agent 只保留 role / work 的固有 API，
-   * 其余能力全部来自 profile 的外部配置。
+   * Built-in agents take their capability surface by role; external agents keep only the inherent
+   * role / work APIs, and all other capabilities come from the profile's external configuration.
    */
   builtinAgent?: AgentProfileId
   external?: boolean

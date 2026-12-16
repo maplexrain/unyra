@@ -1,18 +1,22 @@
 /**
- * 排队等执行的用户消息。
+ * User messages queued for execution.
  *
- * 导师正在回答时用户照样可以发消息——那条消息不是「被拒了」，也不是「插进了正在跑的
- * 那一轮」，而是排在这里等：当前这一轮一收口，队列里的下一条自己就发出去。排队是
- * **已经发出去了**的消息在等它那一轮，不是草稿：所以 撤回 是「在它跑起来之前收回来」，
- * 立即发送 是「不等了，就它先来」。
+ * The user can still send a message while the mentor is answering — that message is
+ * neither "rejected" nor "slipped into the running turn"; it waits here: once the
+ * current turn closes, the next in the queue goes out on its own. The queue holds
+ * messages that **have already been sent**, waiting for their turn, not drafts: so
+ * recall is "take it back before it runs", and send-now is "stop waiting, this one
+ * goes first".
  *
- * 为什么不让消息直接挤进正在跑的那一轮：一轮 Agent 是一次完整的模型循环，用户消息是
- * 它的输入之一，半路改输入会让这一轮实发的结构（system / messages / tools 的前缀）
- * 整段作废——前缀缓存建在「一轮之内上下文不变」这条规矩上。
- * 排到下一轮再进上下文，两边的账都干净。
+ * Why not push the message straight into the running turn: one agent turn is a complete
+ * model loop, and the user message is one of its inputs; changing the input midway
+ * invalidates the whole structure actually sent this turn (system / messages / tools
+ * prefix) — the prefix cache is built on the rule "context does not change within a
+ * turn". Queuing to the next turn keeps both books clean.
  *
- * 队列**只在内存里**：条目里带着没落盘的附件（File 原件），关掉应用就没有了——
- * 这与输入框草稿的待遇一致（草稿也不落盘）。真要落盘，落下的也只是半条消息。
+ * The queue lives **in memory only**: entries carry not-yet-persisted attachments (File
+ * originals); closing the app loses them — same treatment as input-box drafts (drafts
+ * do not persist either). Even if persisted, what would land is only half a message.
  */
 
 import type { ChannelStamp, PendingFile, PendingImage } from '../agent/types'
@@ -20,64 +24,70 @@ import type { AgentRunTarget } from './agent/sandboxOps'
 
 export interface QueuedMessage {
   id: string
-  /** 这一段对话（也是它在队列表里的键）：派发时按它找目标/节点 */
+  /** This conversation (also its key in the queue table): the target / node is looked up by it on dispatch */
   conversationId: string
-  /** 发出去的那一刻作为 user 消息进上下文（与直接发送逐字相同） */
+  /** Enters context as a user message at the moment it goes out (verbatim identical to a direct send) */
   text: string
-  /** 还没转存的图片附件；附件生命周期随条目走（见 releaseQueued） */
+  /** Image attachments not yet saved; attachment lifecycle follows the entry (see releaseQueued) */
   images: PendingImage[]
   files: PendingFile[]
-  /** 落到哪个目标上（导师轮） */
+  /** Which goal it lands on (mentor turn) */
   target?: AgentRunTarget
-  /** 这条消息的来源通道（排进队列时先记下来，派发时还原成 user 消息的来源戳） */
+  /** Source channel of this message (recorded when queued, restored as the user message's source stamp on dispatch) */
   channel?: ChannelStamp
-  /** 排进来的时刻（列表按它排序就是按发出来的先后，同时也是排查用的时间戳） */
+  /** Time it was queued (list sorted by it = send order; also a timestamp for debugging) */
   at: number
 }
 
 /**
- * 一条用户消息的两种下落。
+ * Two fates of one user message.
  *
- * 它是**附件所有权的交接凭据**：`sent` = 已经直接发出去了，输入区可以立刻放掉预览地址；
- * `queued` = 排进了等待队列，附件随条目一起被队列收着，等它真正跑起来才轮到放
- * （见 useComposer 的 submit 与 useAgent 的 enqueue/dropQueued）。
+ * It is the **handover receipt for attachment ownership**: `sent` = already sent
+ * directly, the input area can release the preview address at once; `queued` = in the
+ * waiting queue, the attachment is held by the queue along with the entry, released
+ * only when it actually runs (see submit in useComposer and enqueue/dropQueued in
+ * useAgent).
  */
 export type SendOutcome = 'sent' | 'queued'
 
-/** 队列集合：键 = conversationId。空队列不留键（与 store 里其它可选字段同一条规矩） */
+/** Queue collection: key = conversationId. Empty queues keep no key (same rule as other optional fields in the store) */
 export type Queues = Record<string, QueuedMessage[]>
 
 /**
- * 空队列的**同一个**数组。
+ * The **same** array for an empty queue.
  *
- * 不能在图里写 `?? []`：每次渲染都是一个新数组，而下游是 memo 过的页签面板
- * （见 AgentTabPane 的 sameAgentTabPane），身份一变就等于把它的记忆整个打掉——
- * 没排队的会话会跟着每一次顶层重渲染一起重渲染。返回同一个空数组，比较就落得回「相等」。
+ * Cannot write `?? []` in the graph: every render makes a new array, and the downstream
+ * is a memoized tab panel (see sameAgentTabPane in AgentTabPane); a changed identity
+ * wipes its whole memory — sessions with nothing queued would re-render with every
+ * top-level re-render. Return the same empty array so comparison falls back to
+ * "equal".
  */
 const NO_QUEUE: QueuedMessage[] = []
 
-/** 某个会话的队列；没有就是空数组（调用方少一层判空） */
+/** Queue for a session; empty array if none (one fewer null check for the caller) */
 export function queueOf(queues: Queues | undefined, convId: string | null): QueuedMessage[] {
   if (!queues || !convId) return NO_QUEUE
   return queues[convId] ?? NO_QUEUE
 }
 
-/** 排进队尾。顺序就是用户按下发送的先后，不重排——他等着的是「按我说的顺序来」 */
+/** Append to the queue tail. Order is the send-button press order, no reordering — what he waits for is "in the order I said" */
 export function enqueueQueued(list: QueuedMessage[], item: QueuedMessage): QueuedMessage[] {
   return [...list, item]
 }
 
-/** 撤回一条：它还没跑起来，摘掉就是摘掉 */
+/** Recall one: it has not run yet, so removing it is just removing it */
 export function dropQueued(list: QueuedMessage[], id: string): QueuedMessage[] {
   const next = list.filter((m) => m.id !== id)
   return next.length === list.length ? list : next
 }
 
 /**
- * 取出指定的一条（立即发送走它）：返回摘掉之后剩下的队列 + 取到的那条。
+ * Take out a given entry (send-now goes through it): return the queue left after
+ * removal plus the taken entry.
  *
- * 与 dropQueued 分开是因为**「撤回」与「立刻发」对附件要做的后续不同**：
- * 撤回要放掉预览地址（那张图再也没人要了），立即发送则要把附件原样交给这一轮。
+ * Separated from dropQueued because **"recall" and "send now" need different
+ * attachment follow-up**: recall releases the preview address (no one wants that
+ * image anymore), while send-now hands the attachment to this turn as-is.
  */
 export function takeQueued(list: QueuedMessage[], id: string): { item: QueuedMessage | null; rest: QueuedMessage[] } {
   const item = list.find((m) => m.id === id) ?? null
@@ -86,15 +96,20 @@ export function takeQueued(list: QueuedMessage[], id: string): { item: QueuedMes
 }
 
 /**
- * 该不该把这条消息排进队列（而不是直接发）。
+ * Whether this message should be queued (instead of sent directly).
  *
- * 三条判据任一成立就得排队，它们对应三种「现在发不得」：
- * - busy：这一轮还在跑（或已有轮次在链上等着跑）——直接发会挤到它前面；
- * - pending：队列里还排着别人——先来后到，新的一条该站在队尾；
- * - 两者都不成立时直接发：空闲且无人排队，排队只会让它白等一瞬。
+ * Queue when any of three criteria holds; they correspond to three "cannot send
+ * now":
+ * - busy: this turn is still running (or a turn waits in the chain) — sending directly
+ *   would cut ahead of it;
+ * - pending: someone else is already in the queue — first in first served, the new one
+ *   stands at the tail;
+ * - when neither holds, send directly: idle and nobody queued, queuing only makes it
+ *   wait a beat for nothing.
  *
- * 抽成纯函数是为了把这条顺序规则钉在单测里：它是整个队列语义的核心，而
- * 「什么时候该排」在以后的重构里最容易被顺手改坏（比如只判 running）。
+ * Extracted as a pure function to pin this ordering rule in a unit test: it is the core
+ * of the whole queue semantics, and "when to queue" is the easiest thing to break by
+ * the way in future refactors (e.g. checking running only).
  */
 export function shouldEnqueue(pending: number, busy: boolean): boolean {
   return busy || pending > 0

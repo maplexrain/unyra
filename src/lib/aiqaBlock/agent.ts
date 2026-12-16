@@ -11,7 +11,8 @@ export interface StreamAiqaAnswerOptions {
 }
 
 /**
- * 独立的 AI 考察 Agent：不复用导师 Agent 上下文，直接调用配置好的全局模型进行问答考察。
+ * Standalone AI assessment agent: it does not reuse the tutor agent context; it calls the configured
+ * global model directly for Q&A assessment.
  */
 export async function streamAiqaAnswer(opts: StreamAiqaAnswerOptions): Promise<string> {
   const settings = loadAiSettings()

@@ -1,18 +1,23 @@
 /**
- * 第 7 次迁移：**删除笔记节点，把正文搬到 files 下；项目节点更名为目录节点**。
+ * Migration 7: **drop note nodes, move the body under files; rename project nodes to
+ * directory nodes**.
  *
- * 笔记节点（`kind = 'note'`）在 V4 拓扑里和文档一样是一张卡，但它没有独立文件，
- * 正文只存在节点 data 里；现在统一改成真实文件节点：
+ * Note nodes (`kind = 'note'`) are cards in the V4 topology like documents, but have no
+ * standalone file; the body lives only in node data. They're unified into real file
+ * nodes now:
  *
- * 1. 每个笔记的正文写成 `goals/{goalId}/files/notes/{安全标题}.{ext}`；
- * 2. 原节点 **保留 id**，只把 kind 改成 `file`，data 换成文件绑定（`@files/notes/…`）；
- *    `data.memberIds` 里的引用、画布位置、边、页签引用因此都不用改；
- * 3. `format` 决定扩展名（markdown→.md、text→.txt、html→.html、typst→.typ）；
- * 4. `kind = 'project'` 的旧节点原地改为 `directory`（数据形状不变，只改名）；
- * 5. 同名文件自动加 `-2`、`-3`，不覆盖任何已有文件。
+ * 1. Each note's body is written to `goals/{goalId}/files/notes/{safe title}.{ext}`;
+ * 2. The original node **keeps its id**, only kind changes to `file`, and data becomes the
+ *    file binding (`@files/notes/…`); references in `data.memberIds`, canvas position,
+ *    edges, and tab references therefore need no changes;
+ * 3. `format` decides the extension (markdown→.md, text→.txt, html→.html, typst→.typ);
+ * 4. Legacy `kind = 'project'` nodes become `directory` in place (data shape unchanged,
+ *    only renamed);
+ * 5. Same-name files get `-2`, `-3` automatically; no existing file is overwritten.
  *
- * 幂等：没有 note / project 节点时直接跳过；文件写成功后才写图，
- * 重跑不会覆盖已存在的文件（只补齐缺失的）。
+ * Idempotent: skip outright when there are no note / project nodes; the graph is written
+ * only after the files succeed. Re-running doesn't overwrite existing files (only fills
+ * in what's missing).
  */
 
 import type { MigrationContext, MigrationScript, MigrationStepResult } from './types'
@@ -45,9 +50,9 @@ export interface NoteToFilePlan {
 export interface NotesToFilesResult {
   state: V4GraphSlice
   files: NoteToFilePlan[]
-  /** 被改成 file 的笔记节点数 */
+  /** Number of note nodes converted to file */
   notes: number
-  /** 被改成 directory 的项目节点数 */
+  /** Number of project nodes converted to directory */
   projects: number
 }
 
@@ -62,7 +67,7 @@ function extOfNote(format: string | undefined): string {
   return NOTE_EXT[(format ?? 'markdown').toLowerCase()] ?? '.md'
 }
 
-/** Windows / macOS / Linux 都不接受的文件名字符，统一换成下划线 */
+/** Filename characters rejected by Windows / macOS / Linux, replaced uniformly with underscores */
 function safeStem(raw: string): string {
   const cleaned = raw
     .replace(/[\\/:*?"<>|\u0000-\u001f]/g, '_')
@@ -87,7 +92,7 @@ function fileNameOfNote(node: LegacyNoteNode, ext: string, used: Set<string>): s
   return name
 }
 
-/** 收集目标里已经占用的文件名（比较 basename，避免覆盖别的目录里的同名文件） */
+/** Collect filenames already taken in the target (compare basename, to avoid overwriting same-named files in other directories) */
 function usedNamesOf(state: V4GraphSlice, goalId: string): Set<string> {
   const used = new Set<string>()
   for (const node of Object.values(state.nodes)) {
@@ -101,9 +106,11 @@ function usedNamesOf(state: V4GraphSlice, goalId: string): Set<string> {
 }
 
 /**
- * 纯函数：把 note → file、project → directory 后的图与待写文件算出来。
+ * Pure function: compute the graph and files to write after note → file, project →
+ * directory.
  *
- * 不碰磁盘，方便单测断言；迁移脚本只负责按 `files` 写正文再持久化图。
+ * Doesn't touch disk, for easy unit-test assertions; the migration script only writes
+ * bodies per `files` then persists the graph.
  */
 export function migrateNotesToFiles(state: V4GraphSlice): NotesToFilesResult {
   const nodes: Record<string, NodeRecord> = { ...state.nodes }
@@ -189,7 +196,7 @@ export const notesToFilesMigration: MigrationScript = {
       return { ok: true, step: 7, modifiedFiles, details: '没有笔记 / 项目节点，跳过（幂等）' }
     }
 
-    // 先写正文：文件写失败时图保持原样，下一次启动还能重试。
+    // Write the body first: if the file write fails, the graph stays as-is and the next launch can retry.
     for (const file of result.files) {
       const ok = await ctx.storage.writeText(`${ctx.userDir}/${file.rel}`, file.content)
       if (!ok) {
@@ -198,8 +205,8 @@ export const notesToFilesMigration: MigrationScript = {
       modifiedFiles.push(file.rel)
     }
 
-    // 同时登记进目标 files/manifest.json：以后新建同名文件会看到这些名字并自动让路，
-    // 不会把迁移出来的笔记正文覆盖掉。
+    // Also register in the target files/manifest.json: later new same-name files will see these names and yield automatically,
+    // so migrated note bodies aren't overwritten.
     const byGoal = new Map<string, NoteToFilePlan[]>()
     for (const file of result.files) {
       const list = byGoal.get(file.goalId) ?? []

@@ -1,10 +1,12 @@
 /**
- * 文件节点的后台内容摘要同步：首次见到一份 `.exam.xml` / `.lesson.xml` / 超级文档
- * `.html` 就用真实文件回填 `data.exam` / `viewerMeta`，修掉「卡面有题、考试 0 题」
- * 「课堂明明有画面却还是空壳」的历史脏缓存。
+ * Background summary sync for file nodes: the first time a `.exam.xml` / `.lesson.xml` / super-doc
+ * `.html` is seen, refill `data.exam` / `viewerMeta` from the real file, fixing historical dirty
+ * cache such as 'card shows a question but exam lists 0' and 'classroom clearly has visuals but
+ * still an empty shell'.
  *
- * 不在每次渲染都读盘：每个节点用 `updatedAt + url + 摘要` 做签名，读过一次就跳过；
- * 同步本身没有变化时不会 set，避免 effect → set → effect 的死循环。
+ * It does not read disk on every render: each node is signed by `updatedAt + url + summary`, and
+ * once read it is skipped; if the sync itself changed nothing it does not set, avoiding an
+ * effect → set → effect loop.
  */
 import { useEffect, useRef } from 'react'
 import type { LearnStore } from '../../../learn/types'
@@ -91,15 +93,17 @@ export function useFileContentHydration({
         running.current.add(queued.id)
         try {
           /*
-           * 每次从 latest 取当前 store：读盘期间用户可能已经改了别的节点，
-           * 用旧快照回写会把那些改动覆盖掉。节点被删了就跳过。
+           * Take the current store from latest each time: during the read the user may have edited
+           * other nodes, and writing back an old snapshot would overwrite those changes. Skip if the
+           * node was deleted.
            */
           const current = latest.current
           if (!current.nodes[queued.id]) continue
           let result = await syncJob(queued, current)
           /*
-           * 读盘是异步的：期间用户 / agent 可能已经改了别的节点。若快照已过期，
-           * 不把旧 store 直接写回去（会覆盖那笔改动），而是在最新 store 上再做一次。
+           * Reading is async: meanwhile the user / agent may have edited other nodes. If the snapshot
+           * is stale, do not write the old store back (it would overwrite that edit); redo the sync
+           * on the latest store.
            */
           if (result.ok && latest.current !== current) {
             const fresh = latest.current
@@ -107,8 +111,9 @@ export function useFileContentHydration({
             result = await syncJob(queued, fresh)
           }
           /*
-           * 只有真读到文件才记账。读失败（文件还没落盘 / native 尚未就绪）不写 seen，
-           * 下一次 store 变化还会重试，不能因为一次瞬时失败把节点永久判成「已同步」。
+           * Only record after a file was actually read. A failed read (file not persisted yet / native
+           * not ready) does not write seen, so the next store change retries; a transient failure
+           * must not permanently mark the node 'synced'.
            */
           if (result.ok) {
             const fresh = latest.current.nodes[queued.id]
@@ -117,7 +122,7 @@ export function useFileContentHydration({
             if (alive.current && result.changed) set(result.store)
           }
         } catch {
-          // 读不到 / XML 坏掉不让后台效果打断画布；开始考试前还有一次显式同步。
+          // If the file cannot be read / the XML is broken, do not let the background effect interrupt the canvas; there is an explicit sync before starting an exam.
         } finally {
           running.current.delete(queued.id)
         }

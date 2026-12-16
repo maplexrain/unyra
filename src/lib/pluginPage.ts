@@ -1,14 +1,17 @@
 /**
- * 宿主「内置浏览器页签」的登记表 —— 插件 API `unyra.page` 的渲染层实现。
+ * Registry for the host's 'built-in browser tabs' — the renderer implementation of the plugin
+ * API `unyra.page`.
  *
- * 网页页签的正文活在 `<webview>` 的 guest 进程里，插件（同渲染进程）碰不到它；
- * 能碰的只有 WebPage 手里那枚 webview 元素。所以这里只做三件事：
- * 1. 记住「哪个页签 = 哪个 webContents + 什么地址」；
- * 2. 记住每个页签上**各方**画的标注（内置是 builtin，插件是 plugin:<uuid>），
- *    重画时按层分别注入，谁也不会擦掉谁（见 shared/webMarks 的 owner）；
- * 3. 把主进程回来的选区 / 卡片按钮，转成插件能订阅的事实。
+ * Web tab body lives in the `<webview>` guest process, which the plugin (same renderer process)
+ * cannot touch; only the webview element held by WebPage is reachable. So three things here:
+ * 1. Remember 'which tab = which webContents + what address';
+ * 2. Remember the marks drawn by **each side** on each tab (builtin, or plugin:<uuid>); on
+ *    redraw, layers are injected separately so nobody wipes anyone else's (see owner in
+ *    shared/webMarks);
+ * 3. Convert selections / card buttons coming back from the main process into facts plugins
+ *    can subscribe to.
  *
- * 本模块不 import React，也不 import WebPage：WebPage 反向把「怎么画」注册进来。
+ * This module imports neither React nor WebPage: WebPage registers 'how to draw' back into it.
  */
 import { native } from './native'
 import { emitPluginEvent } from './pluginEvents'
@@ -29,7 +32,7 @@ export interface PluginSelectionSnapshot extends WebPageInfo {
 interface TabEntry extends WebPageInfo {
   wcId: number
   active: boolean
-  /** 往这只 guest 注入某一层的标注（WebPage 提供） */
+  /** Inject one mark layer into this guest (provided by WebPage) */
   paint: (owner: string, specs: WebAnnotSpec[]) => void
 }
 
@@ -37,9 +40,9 @@ const tabs = new Map<string, TabEntry>()
 let activeTabId: string | null = null
 let lastSelection: (PluginSelectionSnapshot & { at: number }) | null = null
 
-/** 每个页签每层（owner）的标注：Map<tabId, Map<owner, Map<markId, spec>>> */
+/** Per-tab, per-layer (owner) marks: Map<tabId, Map<owner, Map<markId, spec>>> */
 const markLayers = new Map<string, Map<string, Map<string, WebAnnotSpec>>>()
-/** 插件注册的「卡片按钮被点」回调：Map<owner, Set<cb>> */
+/** Plugin-registered 'card button clicked' callbacks: Map<owner, Set<cb>> */
 const actionListeners = new Map<string, Set<(markId: string, actionId: string) => void>>()
 
 let markSeq = 0
@@ -64,9 +67,10 @@ export function updateWebTab(tabId: string, patch: Partial<Pick<TabEntry, 'wcId'
   tabs.set(tabId, next)
   if (next.url !== cur.url) {
     /*
-     * 地址变了：旧标记的锚点在新文档里没有意义，先整层丢掉。
-     * 不丢的话，下一次 dom-ready 会拿旧 spec 去重画，插件又因为「已经有一层」
-     * 而不再回填，最后变成新页面上一条标记都没有。
+     * URL changed: the old marks' anchors mean nothing in the new document, drop the whole layer
+     * first.
+     * Otherwise the next dom-ready would redraw with old specs, and the plugin would not refill
+     * because 'a layer already exists', leaving the new page with no marks at all.
      */
     markLayers.delete(tabId)
     emitPluginEvent('page:navigate', { tabId, url: next.url, title: next.title })
@@ -88,7 +92,7 @@ export function setActiveWebTab(tabId: string | null): void {
   if (tabId) emitPageReady(tabId)
 }
 
-/** 这枚页签被切走：只有当它还是「当前」时才清，避免抢掉刚切进来的那一枚 */
+/** This tab was switched away: clear only when it was still the current one, so the newly entered tab is not cleared by mistake */
 export function deactivateWebTab(tabId: string): void {
   if (activeTabId !== tabId) return
   activeTabId = null
@@ -108,11 +112,12 @@ export function activePage(): WebPageInfo | null {
 }
 
 /**
- * 告诉插件「这枚页签的 DOM 可以画了」。
+ * Tell plugins 'this tab's DOM is ready to draw on'.
  *
- * 标记层是宿主内存里的东西：应用重启、插件重新加载都会清空，而插件自己的
- * 词表还在磁盘上。没有这个事件，插件启动时根本没有时机把已有词条画回去。
- * tabId 省略时用当前页签；页签还没登记就静默跳过，等 WebPage 的 dom-ready。
+ * The mark layer lives in host memory: app restart and plugin reload both clear it, while the
+ * plugin's own term list stays on disk. Without this event, plugins have no moment to draw
+ * back existing terms on startup. When tabId is omitted, use the current tab; skip silently
+ * if the tab is not registered yet, waiting for WebPage's dom-ready.
  */
 export function emitPageReady(tabId?: string): void {
   const id = tabId ?? activeTabId
@@ -121,7 +126,7 @@ export function emitPageReady(tabId?: string): void {
   emitPluginEvent('page:ready', { tabId: t.tabId, url: t.url, title: t.title })
 }
 
-/** 这个页签上最近一次选区（插件 page.selection 的返回值） */
+/** Latest selection on this tab (the return value of plugin page.selection) */
 export function selectionOf(tabId?: string): PluginSelectionSnapshot | null {
   const id = tabId ?? activeTabId
   if (!id || !lastSelection || lastSelection.tabId !== id) return null
@@ -129,7 +134,7 @@ export function selectionOf(tabId?: string): PluginSelectionSnapshot | null {
   return { tabId: tid, url, title, text, term, occurrence }
 }
 
-/* ---------- 标注分层 ---------- */
+/* ---------- Mark layers ---------- */
 
 function layerFor(tabId: string, owner: string): Map<string, WebAnnotSpec> {
   let byOwner = markLayers.get(tabId)
@@ -152,11 +157,11 @@ export function paintLayer(tabId: string, owner: string): void {
   try {
     tab.paint(owner, specs)
   } catch {
-    // 页面还没附着 / 已经销毁：等下一次 dom-ready 的重画
+    // Page not attached / already destroyed: wait for the next dom-ready redraw
   }
 }
 
-/** 页面（重新）加载完：所有层都补一遍（内置标注由 useWebMarks 自己画，这里覆盖插件层） */
+/** Page (re)loaded: refill all layers (built-in marks are drawn by useWebMarks itself; this covers the plugin layer) */
 export function repaintPlugins(tabId: string): void {
   const byOwner = markLayers.get(tabId)
   if (!byOwner) return
@@ -193,8 +198,9 @@ export function removeMark(owner: string, markId: string): void {
 }
 
 /**
- * 按 id 找标记：先看当前页，再扫其他页签。
- * id 在同一插件内唯一，所以浮窗里改「已学」时即使那一页在后台也能改到、并重画那一页。
+ * Find a mark by id: check the current tab first, then scan other tabs.
+ * id is unique within a plugin, so editing 'learned' in the popover works even when the page
+ * is in the background, and that page is redrawn.
  */
 function findMark(
   owner: string,
@@ -237,13 +243,13 @@ export function onMarkAction(owner: string, cb: (markId: string, actionId: strin
   }
 }
 
-/** 插件卸载：标注、回调都清掉（不然重载后会画出两套） */
+/** Plugin unload: clear marks and callbacks (otherwise two sets would draw after reload) */
 export function clearPluginPageState(owner: string): void {
   clearMarks(owner)
   actionListeners.delete(owner)
 }
 
-/* ---------- 主进程回执 ---------- */
+/* ---------- Main-process receipts ---------- */
 
 function ensureBridge(): void {
   if (bridged) return
@@ -283,12 +289,12 @@ function ensureBridge(): void {
   })
 }
 
-/** WebPage 用：把「往这只 guest 注入某层标注」的脚本拼好 */
+/** Used by WebPage: assemble the script that injects one mark layer into this guest */
 export function paintScriptFor(owner: string, specs: WebAnnotSpec[], dark: boolean): string {
   return buildPaintScript(specs, { owner, dark })
 }
 
-/** 测试用：清空登记表（生产代码不调用） */
+/** Test-only: clear the registry (production code does not call it) */
 export function __resetPluginPageState(): void {
   tabs.clear()
   markLayers.clear()

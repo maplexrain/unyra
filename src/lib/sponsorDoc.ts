@@ -1,16 +1,17 @@
 /**
- * 「赞助者名单」页签打开器与动态名单数据拉取。
+ * Opener for the 'sponsors list' tab, plus dynamic list data fetching.
  *
- * 核心目标：
- * 1. 供顶栏赞助按钮、设置页等处在应用内直接打开致谢名单页签。
- * 2. 动态拉取项目仓库 docs/sponsors.md 最新内容，更新名单无需重新打包客户端；
- * 3. 包含本地缓存与内置兜底，断网或无网络环境下依然秒开。
+ * Core goals:
+ * 1. Open the acknowledgements list tab in-app from the top-bar sponsor button, settings page, etc.
+ * 2. Dynamically fetch the latest docs/sponsors.md from the project repo, so the list updates without
+ *    repackaging the client;
+ * 3. Include a local cache and built-in fallback, opening instantly offline or with no network.
  */
 
 import defaultSponsorsMarkdown from '../../docs/sponsors.md?raw'
 import { native } from './native'
 
-/** 远程仓库中赞助者名单的权威抓取地址（主地址 + 镜像源） */
+/** Authoritative fetch locations for the sponsors list in the remote repo (primary + mirror) */
 export const SPONSORS_REPO_URLS = [
   'https://raw.githubusercontent.com/maplexrain/unyra/main/docs/sponsors.md',
   'https://ghproxy.net/https://raw.githubusercontent.com/maplexrain/unyra/main/docs/sponsors.md',
@@ -25,12 +26,12 @@ export function setSponsorsOpener(fn: (() => void) | null): void {
   opener = fn
 }
 
-/** 打开赞助者名单页签（若未挂载则静默） */
+/** Open the sponsors list tab (silent if not mounted) */
 export function openSponsorsTab(): void {
   opener?.()
 }
 
-/** 校验是否为合法的赞助者名单 Markdown 文本 */
+/** Validate whether the text is a legal sponsors-list Markdown document */
 export function isValidSponsorMarkdown(text: unknown): boolean {
   if (typeof text !== 'string') return false
   const trimmed = text.trim()
@@ -40,7 +41,7 @@ export function isValidSponsorMarkdown(text: unknown): boolean {
   )
 }
 
-/** 获取初始渲染用的 Markdown（优先本地缓存，若无则使用内置构建兜底） */
+/** Get the Markdown for initial render (local cache first; otherwise the built-in bundled fallback) */
 export function getInitialSponsorsMarkdown(): string {
   try {
     if (typeof localStorage !== 'undefined') {
@@ -53,12 +54,12 @@ export function getInitialSponsorsMarkdown(): string {
   return defaultSponsorsMarkdown
 }
 
-/** 尝试通过指定单一 URL 拉取名单（含超时熔断） */
+/** Try fetching the list from one given URL (with timeout circuit breaker) */
 async function fetchOneUrl(url: string, timeoutMs = 4000): Promise<string | null> {
   const cacheBuster = `${url.includes('?') ? '&' : '?'}_t=${Date.now()}`
   const targetUrl = `${url}${cacheBuster}`
 
-  // 1. 优先通过主进程 web.fetch（在 Electron 桌面端原生绕过 CORS 并附带浏览器 UA）
+  // 1. Prefer main-process web.fetch (natively bypasses CORS on Electron desktop and attaches a browser UA)
   try {
     const res = await Promise.race([
       native().web.fetch(targetUrl),
@@ -69,7 +70,7 @@ async function fetchOneUrl(url: string, timeoutMs = 4000): Promise<string | null
     }
   } catch {}
 
-  // 2. 兜底通过环境原生的 fetch（Web 浏览器模式或单元测试环境）
+  // 2. Fall back to the environment's native fetch (web browser mode or unit test environment)
   try {
     if (typeof fetch === 'function') {
       const controller = typeof AbortController !== 'undefined' ? new AbortController() : null
@@ -102,8 +103,8 @@ export interface FetchSponsorsResult {
 }
 
 /**
- * 从远程项目仓库拉取最新的 docs/sponsors.md。
- * 成功拉取后会自动持久化至本地 localStorage 缓存。
+ * Fetch the latest docs/sponsors.md from the remote project repo.
+ * On success it is persisted automatically to the local localStorage cache.
  */
 export async function fetchLatestSponsorsMarkdown(customUrls?: string[]): Promise<FetchSponsorsResult> {
   const urls = customUrls || SPONSORS_REPO_URLS
@@ -122,7 +123,7 @@ export async function fetchLatestSponsorsMarkdown(customUrls?: string[]): Promis
     } catch {}
   }
 
-  // 远程拉取全部失败，回退到本地缓存或内置包
+  // All remote fetches failed; fall back to the local cache or the bundled package
   const fallback = getInitialSponsorsMarkdown()
   return {
     ok: false,
@@ -139,8 +140,8 @@ export interface SponsorItem {
 }
 
 /**
- * 解析 docs/sponsors.md 中的赞助者表格行，返回结构化列表。
- * 自适应识别表头列名，并对 Markdown 格式（如 **加粗**、链接）做清洗。
+ * Parse sponsor table rows from docs/sponsors.md, returning a structured list.
+ * Adaptively recognizes header column names, and cleans Markdown formatting (e.g. **bold**, links).
  */
 export function parseSponsorsMarkdown(md: string): SponsorItem[] {
   if (typeof md !== 'string') return []
@@ -155,7 +156,7 @@ export function parseSponsorsMarkdown(md: string): SponsorItem[] {
     const trimmed = line.trim()
     if (!trimmed) continue
 
-    // 遇到下一个章节标题时结束表格扫描
+    // End the table scan at the next section heading
     if (tableStarted && trimmed.startsWith('#')) {
       tableStarted = false
       continue
@@ -164,7 +165,7 @@ export function parseSponsorsMarkdown(md: string): SponsorItem[] {
     if (trimmed.includes('|')) {
       const rawCells = trimmed.replace(/^\||\|$/g, '').split('|').map((c) => c.trim())
       if (rawCells.length >= 2) {
-        // 检查是否为表头
+        // Check whether this is the header row
         if (rawCells.some((c) => c.includes('赞助') || c.includes('特别致谢') || c.includes('姓名'))) {
           tableStarted = true
           const idxName = rawCells.findIndex((c) => c.includes('赞助') || c.includes('名') || c.includes('称呼'))
@@ -175,12 +176,12 @@ export function parseSponsorsMarkdown(md: string): SponsorItem[] {
           if (idxDate !== -1) dateCol = idxDate
           continue
         }
-        // 分割线 | :--- | :--- |
+        // Separator row | :--- | :--- |
         if (rawCells.every((c) => /^:?-+:?$/.test(c))) {
           tableStarted = true
           continue
         }
-        // 数据行
+        // Data row
         if (tableStarted) {
           const clean = (val: string | undefined) =>
             (val || '').replace(/^\*+|\*+$/g, '').replace(/\[(.*?)\]\(.*?\)/g, '$1').trim()

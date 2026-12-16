@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react'
 import { getExternalAgents, subscribeExternalAgents } from '../../../agent/externalAgentStore'
 
-/** 当前用户的外部智能体名册（文件即真相，订阅 externalAgentStore 的变更） */
+/** The current user's external agent roster (file as source of truth; subscribes to changes in externalAgentStore) */
 export function useExternalAgentRoster() {
   return useSyncExternalStore(subscribeExternalAgents, getExternalAgents, getExternalAgents)
 }

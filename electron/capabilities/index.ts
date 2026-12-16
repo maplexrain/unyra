@@ -1,15 +1,18 @@
 /**
- * 模型能力的 IPC 通道（window.mojiNative.caps，见 electron/preload.ts 同名段）。
+ * IPC channels for model capabilities (window.mojiNative.caps; see the same section in
+ * electron/preload.ts).
  *
- * 三个能力（OCR / TTS / STT）的**网络调用都在这里发生**：渲染层读好配置、拼好
- * 引擎描述（DeepSeek 或本地适配器）与缓存键，主进程只做三件事——
- *   1. 按引擎分流到 deepseek.ts / local.ts；
- *   2. STT 的 PCM 采样先编成 WAV（两者都只收 WAV）；
- *   3. Files API 的四个端点原样转发（可选能力，提供商高级配置开关）。
+ * The **network calls for all three capabilities** (OCR / TTS / STT) happen here: the renderer
+ * reads config and assembles the engine description (DeepSeek or local adapter) and cache key; the
+ * main process does only three things:
+ *   1. Dispatch by engine to deepseek.ts / local.ts;
+ *   2. Encode STT PCM samples to WAV first (both accept WAV only);
+ *   3. Forward the four Files API endpoints verbatim (optional capability, provider advanced-config
+ *      switch).
  *
- * 结果缓存不在这一层：渲染层自己查/写 caps.cacheGet / cacheSet（键由调用方拼），
- * 主进程的缓存就是「目录 + JSON」的 KV（见 cache.ts）——它不知道里面装的是什么，
- * 也就不需要为每个能力各写一份缓存策略。
+ * Result caching is not this layer's concern: the renderer reads/writes caps.cacheGet / cacheSet
+ * itself (key assembled by the caller). The main-process cache is a "directory + JSON" KV (see
+ * cache.ts) — it does not know what is stored, so no per-capability cache policy is needed.
  */
 
 import { ipcMain } from 'electron'
@@ -48,8 +51,8 @@ import { cacheGet, cacheSet } from './cache'
 import { encodeWavFromFloat32 } from './wav'
 
 export function registerCapabilitiesIpc(): void {
-  // 缓存根：userData 下的 caps-cache/（与旧插件时代的 ocr-cache/ 不通——键口径换了，
-  // 旧缓存不迁移，重新识别一次即可；旧 ocr-models / voice-models 目录留在原处不再读写）
+  // Cache root: caps-cache/ under userData (not compatible with the old plugin-era ocr-cache/ — the key scheme changed,
+  // old cache is not migrated; re-run recognition once. The old ocr-models / voice-models directories stay in place and are no longer read or written)
   const root = path.join(getUserDataDir(), 'caps-cache')
 
   ipcMain.handle('caps:ocr', async (_e, req: CapsOcrRequest): Promise<CapsOcrResult> => {
@@ -75,7 +78,7 @@ export function registerCapabilitiesIpc(): void {
     }
   })
 
-  /* ---------- PaddleOCR-VL 本地模型：选择目录 / 状态 / 一键安装 / 启停服务 ---------- */
+  /* ---------- PaddleOCR-VL local model: choose directory / status / one-click install / start-stop service ---------- */
 
   ipcMain.handle('caps:paddle:pickDir', async () => pickPaddleModelDir())
   ipcMain.handle('caps:paddle:status', async (_e, dir: unknown) => paddleModelStatus(dir))
@@ -113,7 +116,7 @@ export function registerCapabilitiesIpc(): void {
     }
   })
 
-  /* ---------- 结果缓存（KV） ---------- */
+  /* ---------- Result cache (KV) ---------- */
 
   ipcMain.handle('caps:cacheGet', async (_e, key: unknown): Promise<CapsCacheGetResult> => {
     if (typeof key !== 'string' || !/^[0-9a-f]{64}$/.test(key)) return { ok: true, value: null }
@@ -127,7 +130,7 @@ export function registerCapabilitiesIpc(): void {
     return { ok: true }
   })
 
-  /* ---------- Files API（可选能力；四端点只暴露有 UI 消费的三条 + 单条检索） ---------- */
+  /* ---------- Files API (optional capability; of the four endpoints only the three consumed by the UI plus single-item lookup are exposed) ---------- */
 
   ipcMain.handle('caps:files:list', async (_e, req: CapsFilesListRequest): Promise<CapsFilesListResult> => {
     try {
@@ -182,7 +185,7 @@ export function registerCapabilitiesIpc(): void {
   })
 }
 
-/** 供 WebUI 服务端路由复用的转发入口（server/routes/capabilities.ts）：与 IPC 同一套分流 */
+/** Forwarding entry reused by the WebUI server route (server/routes/capabilities.ts): same dispatch as the IPC path */
 export async function dispatchCapsOcr(req: CapsOcrRequest): Promise<CapsOcrResult> {
   if (req.engine.kind === 'system') {
     const r = await systemOcr(req.imageDataUrl)

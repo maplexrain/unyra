@@ -1,12 +1,16 @@
 /**
- * 连线路由的惰性缓存。
+ * Lazy cache for edge routing.
  *
- * 以前 StructureCanvas 会在每次图变化时把**所有边**都算一遍（折线绕行还是 A*，
- * 每条都要扫一遍卡片）。节点一多，拖动一张卡就会把所有边重算一次。
+ * Previously StructureCanvas recomputed **all edges** on every graph change (polyline
+ * detour or A*, each scanning the cards). With many nodes, dragging one card
+ * recomputed every edge.
  *
- * 现在只算「这一帧真的会被画/被点」的边，并按端点几何缓存：
- * - 拖 A 卡时，只有 A 相关的边签名变了，其余边直接命中；
- * - 松手后整张图落盘，`layoutKey` 变化清空缓存，保证绕行关系按最终位置重算。
+ * Now only the edges 'really drawn / hit this frame' are computed, cached by endpoint
+ * geometry:
+ * - While dragging card A, only A-related edge signatures change; other edges hit cache
+ *   directly;
+ * - On release the whole graph settles; `layoutKey` change clears the cache, so detour
+ *   relations recompute at final positions.
  */
 
 import { useCallback, useMemo, useRef } from 'react'
@@ -22,11 +26,11 @@ import {
 import type { EdgeStyle } from '../../../learn/structure'
 
 export interface EdgeRouteDeps {
-  /** 基础卡片（不含拖动草稿）：只用来判断整图何时重排 */
+  /** Base cards (excluding drag draft): only used to tell when the whole graph re-lays out */
   cards: readonly CardView[]
-  /** 实际画的位置（拖动中的卡用草稿坐标） */
+  /** Actual drawn position (the dragged card uses draft coordinates) */
   displayCards: readonly CardView[]
-  /** 当前所有边：同源多边要一起分配扇出车道 */
+  /** All current edges: same-source multi-edges get fan-out lanes assigned together */
   edges: readonly CanvasEdge[]
   byId: ReadonlyMap<string, CardView>
   height: HeightOf
@@ -40,7 +44,7 @@ interface RouteCache {
   map: Map<string, Point[]>
 }
 
-/** 一条边在缓存/车道表里的稳定标识：同一对端点可能有不同 `via` */
+/** Stable identity of an edge in the cache / lane table: the same endpoint pair may have different `via` */
 function edgeKeyOf(edge: CanvasEdge): string {
   return `${edge.from}\u0000${edge.to}\u0000${edge.via ?? ''}`
 }
@@ -54,12 +58,14 @@ interface LaneCandidate {
 }
 
 /**
- * 同源扇出车道。
+ * Same-source fan-out lanes.
  *
- * 从同一张卡出发的一串曲线如果都从中点拐弯，会各自找一条不同的中线，
- * 叠在一起就是一团麻。这里按「目标离源点的远近」排序，最远的走最内侧
- * 车道、最近的走最外侧：竖直段彼此嵌套，不会交叉，读起来像一束线。
- * 只有目标明显在右侧、且同源至少两条时才启用；单条边仍走原来的贝塞尔。
+ * A string of curves leaving the same card all bending at midpoint each find a
+ * different center line; stacked together they become a tangle. Here we sort by
+ * 'target distance from source': the farthest takes the innermost lane, the nearest
+ * the outermost; vertical segments nest inside each other without crossing, reading
+ * as a bundle of lines. Only enabled when targets are clearly to the right and there
+ * are at least two same-source edges; a single edge still uses the original bezier.
  */
 function buildLanes(
   edges: readonly CanvasEdge[],
@@ -76,7 +82,7 @@ function buildLanes(
     if (!from || !to) continue
     const fromRect = rectOf(from, height)
     const toRect = rectOf(to, height)
-    // 竖向堆叠、或目标就在右边贴着的短边，不参与横向扇出
+    // Vertically stacked, or short edges where the target sits flush right, do not join the horizontal fan-out
     if (toRect.x <= fromRect.x + fromRect.width + 80) continue
     const anchor = anchorOf(edge)
     const startY = fromRect.y + (anchor?.from ?? EDGE_ANCHOR_Y)
@@ -92,7 +98,7 @@ function buildLanes(
 
   for (const group of groups.values()) {
     if (group.items.length < 2) continue
-    // 最远的目标先分到最靠内的车道：后面的近目标从外侧折回，不会穿过内侧竖线
+    // Farthest target gets the innermost lane first: later nearer targets fold back from the outside without crossing the inner vertical lines
     const sorted = group.items.slice().sort((a, b) => {
       const da = Math.abs(a.endY - a.startY)
       const db = Math.abs(b.endY - b.startY)
@@ -102,7 +108,7 @@ function buildLanes(
     })
     const count = sorted.length
     const base = group.sourceRight + 24
-    // 车道只铺在源卡右侧一小段，不一路铺到目标列；线束在源头收紧，末端再散开
+    // Lanes are laid only for a short stretch right of the source card, not all the way to the target column; the bundle tightens at the source and spreads again at the ends
     const span = Math.min(220, count * 18)
     for (let i = 0; i < count; i += 1) {
       const item = sorted[i]
@@ -165,9 +171,10 @@ export function useEdgeRoutes(deps: EdgeRouteDeps): (edge: CanvasEdge) => Point[
     if (hit) return hit
 
     /*
-     * 曲线仍是四点贝塞尔（贴着卡片直穿，视觉上跟手、稳定）；同源多边时
-     * 只把两个控制点移到同一条扇出车道上，不引入 A* 的折角。
-     * 折线才走避障路由。
+     * Curves are still four-point beziers (running straight against the cards; visually
+     * follows the hand, stable); for same-source multi-edges only the two control points
+     * move onto the same fan-out lane, introducing no A* corners. Polylines are the ones
+     * that go through obstacle-avoidance routing.
      */
     const points =
       edgeStyle === 'curved'
@@ -175,7 +182,7 @@ export function useEdgeRoutes(deps: EdgeRouteDeps): (edge: CanvasEdge) => Point[
         : edgeRoute(from, to, displayCards, height, anchor, laneX)
     cache.map.set(key, points)
 
-    /* 拖得很久会产生一批旧签名的路由；按 FIFO 丢最早的那批，避免缓存无限长 */
+    /* Long dragging leaves a batch of old-signature routes; drop the earliest batch FIFO-style, so the cache does not grow unbounded */
     const max = Math.max(256, edgeCount * 4)
     while (cache.map.size > max) {
       const first = cache.map.keys().next().value

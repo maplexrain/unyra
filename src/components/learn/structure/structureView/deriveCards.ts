@@ -1,8 +1,9 @@
 /**
- * 卡片与连线的组装：切片进、待铺排的卡片图出（不含坐标）。
+ * Assemble cards and edges: slice in, a layout-ready card graph out (coordinates excluded).
  *
- * 与 V3 的差别：不再分别读 8 个分池、不再手写 9 个 kind 分支——所有卡面文案与高度
- * 都来自 `getKindSpec(kind).canvas`，拓扑全部来自切片里的 nodes / edges。
+ * Difference from V3: no longer read 8 separate pools or hand-write 9 kind branches — all card
+ * copy and height come from `getKindSpec(kind).canvas`, and topology comes entirely from the
+ * slice's nodes / edges.
  */
 
 import type { LearnStore } from '../../../../learn/types'
@@ -17,7 +18,7 @@ import { annotationsFromIndex, knowledgeAnnotationIndex } from '../../../../lear
 import type { CanvasCtx, NodeKind, V4GraphSlice } from '../../../../learn/v4/types'
 import type { CardView } from './viewModel'
 
-/** 铺排阶段还要用的卡片节点（坐标未定，父子关系已连） */
+/** Card nodes still needed by the layout phase (coordinates unset, parent-child already connected). */
 export interface CardNode {
   card: Omit<CardView, 'x' | 'y'>
   depth: number
@@ -30,19 +31,19 @@ export interface CardNode {
 
 export interface CardGraph {
   goalRootId: string | null
-  /** 布局根：始终是目标的根节点 */
+  /** Layout root: always the goal's root node. */
   layoutRootId: string | null
   cards: CardNode[]
   byUuid: Map<string, CardNode>
-  /** `via` 是归纳卡中转时的真实起点；普通边不填 */
+  /** `via` is the real origin when routing through a summary card; ordinary edges leave it unset. */
   edges: Array<{ from: string; to: string; via?: string }>
   heightOf: (c: { uuid: string; kind: NodeKind }) => number
 }
 
-/** 画布呈现用的上下文：切片 + 少量 V3 侧辅助（视频资源、项目根） */
+/** Context for the canvas presentation: slice + a few V3-side helpers (video resource, project root). */
 function makeCtx(store: LearnStore, slice: V4GraphSlice): CanvasCtx {
   const node = (id: string) => slice.nodes[id]
-  /* 同一轮派生里，卡高与卡面都要这份判断；按节点缓存，正文再长也只扫一遍 */
+  /* Within one derivation round, card height and card face both need this judgment; cached per node, so even a long body is scanned once. */
   const learnCache = new Map<string, LearnLinkEntry[]>()
   const learnOf = (id: string): LearnLinkEntry[] => {
     const cached = learnCache.get(id)
@@ -76,8 +77,8 @@ function makeCtx(store: LearnStore, slice: V4GraphSlice): CanvasCtx {
       return { fileKind, url: rec.data.url }
     },
     createdAtOf: (id) => node(id)?.createdAt,
-    /* 归纳行悬停 tip：复用各类卡面自己的 subtitle（已经按 kind 提炼过），
-       不在这里另写一套字段读取，免得新节点类型又要补一遍。 */
+    /* Summary-row hover tip: reuse each card's own subtitle (already distilled by kind);
+           no separate field readout here, so new node types do not need another pass. */
     summaryOf: (id) => {
       const rec = node(id)
       if (!rec) return undefined
@@ -94,7 +95,7 @@ function makeCtx(store: LearnStore, slice: V4GraphSlice): CanvasCtx {
 }
 
 /**
- * 从 store 组装卡片图（坐标在 deriveLayout 里补）。
+ * Assemble the card graph from the store (coordinates are filled in deriveLayout).
  */
 export function buildCardGraph(store: LearnStore, goalId: string): CardGraph | null {
   const slice = getV4Graph(store)
@@ -105,9 +106,10 @@ export function buildCardGraph(store: LearnStore, goalId: string): CardGraph | n
   const ids = Object.values(slice.nodes).filter((n) => n.goalId === goalId).map((n) => n.id)
 
   /*
-   * 归纳节点 → 被内嵌节点：只在**渲染层**生效。被引用节点不单独出卡，
-   * 但它们的出边会被改挂到归纳卡对应行的接入点上（见下方 edges 的 `via`）。
-   * 同一节点被多张归纳卡引用时只认第一张，旧数据也不会画出重影。
+   * Summary node → embedded node: applies in the **render layer** only. Referenced nodes do not
+   * get their own card, but their outgoing edges are re-attached to the attachment point on the
+   * matching row of the summary card (see `via` on edges below). When one node is referenced by
+   * several summary cards, only the first counts; legacy data does not draw ghosts.
    */
   const groupOfMember = new Map<string, string>()
   for (const id of ids) {
@@ -128,10 +130,10 @@ export function buildCardGraph(store: LearnStore, goalId: string): CardGraph | n
   for (const id of ids) {
     const node = slice.nodes[id]
     if (!node) continue
-    // 被归纳的节点不单独出卡：它已经在归纳卡的行里。
+    // The summarized node gets no own card: it already sits in the summary card's row.
     if (groupOfMember.has(id)) continue
     const presented = getKindSpec(node.kind).canvas.present(node, ctx)
-    // 注解完整数据在目标知识库；节点只带索引，卡面只做统计与回跳
+    // Full annotation data lives in the goal knowledge base; the node carries only an index, and the card shows stats and jumps back.
     const rawIds = (node.data as { annotationIds?: string[] }).annotationIds
     const annotations = annotationsFromIndex(annotationIndex, rawIds ?? [])
     const card: Omit<CardView, 'x' | 'y'> = {
@@ -157,16 +159,16 @@ export function buildCardGraph(store: LearnStore, goalId: string): CardGraph | n
     byUuid.set(id, { card, depth: 1, anchorY: 0, next: [], parent: null })
   }
 
-  /* 连线：切片里的边（已在 bridge 侧把「文档 → 树成员」翻译成「父节点 → 子级」） */
+  /* Edges: edges from the slice (the bridge side already translated 'doc → tree member' into 'parent → child'). */
   const edges: Array<{ from: string; to: string; via?: string }> = []
   const seen = new Set<string>()
   for (const e of slice.edges) {
     const fromGroup = groupOfMember.get(e.from)
     const toGroup = groupOfMember.get(e.to)
-    // 指向被内嵌节点的入边不在画布上单画：归纳卡与它共享父级，父边已经落在归纳卡上。
+    // Incoming edges pointing at an embedded node are not drawn on the canvas alone: the summary card shares its parent, and the parent edge already lands on the summary card.
     if (toGroup) continue
     if (fromGroup) {
-      // 被内嵌节点的出边改从归纳卡画：`via` 记住真实起点，锚点用它对应的那一行。
+      // The embedded node's outgoing edges are drawn from the summary card: `via` records the real origin, and the anchor uses its matching row.
       const from = byUuid.get(fromGroup)
       const to = byUuid.get(e.to)
       if (!from || !to || fromGroup === e.to) continue

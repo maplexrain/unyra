@@ -1,19 +1,20 @@
 /**
- * 本地适配器：用户自架的 **OpenAI 兼容服务**（见 CapsLocalEngine 的契约注释）。
+ * Local adapter: a self-hosted **OpenAI-compatible service** (contract comments in CapsLocalEngine).
  *
- * 应用不内置模型下载器与端侧推理栈——本地接入的全部含义是：
- * 用户自己跑一个 OpenAI 兼容服务（vLLM / llama.cpp server / whisper.cpp server /
- * 任何封装了 qwen-vl、faster-whisper、cosyvoice 之类的网关），把 baseUrl 填进来。
- * PaddleOCR-VL-1.8 也走这条链：模型由设置页下载到用户目录，推理仍交给本机
- * llama.cpp / vLLM 服务；PDF 挂贴用 PaddleOCR-VL 的 `Spotting:` 任务（文字 + 8 个
- * 位置 token），普通纯文本仍可用 `OCR:`。
- * 三个端点、形状与 OpenAI 官方完全一致：
- * - TTS：`POST {baseUrl}/audio/speech` → 音频二进制（要求 response_format: 'wav'）
- * - STT：`POST {baseUrl}/audio/transcriptions`（multipart：file + model? + language?）→ `{ text }`
- * - OCR：`POST {baseUrl}/chat/completions`（视觉对话，image_url 传 data URL）→ `choices[0].message.content`
+ * The app ships no model downloader or on-device inference stack — "local" means only this: the user
+ * runs an OpenAI-compatible service themselves (vLLM / llama.cpp server / whisper.cpp server / any
+ * gateway wrapping qwen-vl, faster-whisper, cosyvoice, etc.) and fills in the baseUrl.
+ * PaddleOCR-VL-1.8 also goes through this chain: the settings page downloads the model to the user
+ * directory, but inference still runs on the local llama.cpp / vLLM service. PDF anchoring uses the
+ * PaddleOCR-VL `Spotting:` task (text + 8 location tokens); plain text can still use `OCR:`.
+ * The three endpoints and shapes match the official OpenAI API exactly:
+ * - TTS: `POST {baseUrl}/audio/speech` → audio binary (requires response_format: 'wav')
+ * - STT: `POST {baseUrl}/audio/transcriptions` (multipart: file + model? + language?) → `{ text }`
+ * - OCR: `POST {baseUrl}/chat/completions` (vision chat; image_url carries a data URL) → `choices[0].message.content`
  *
- * baseUrl 约定**以 /v1 结尾**（OpenAI SDK 的惯例），三个端点都直接拼在它后面；
- * 服务需不需要鉴权由服务自己决定，apiKey 有就带 Bearer。
+ * baseUrl is expected to **end in /v1** (OpenAI SDK convention); the three endpoints are appended
+ * directly to it. Whether the service needs auth is up to the service; if an apiKey exists, send it
+ * as Bearer.
  */
 
 import type {
@@ -92,13 +93,14 @@ export async function localStt(req: CapsSttRequest, wav: Buffer): Promise<CapsSt
   return { ok: true, text: parsed?.text ?? '' }
 }
 
-/* ---------- OCR（视觉对话） ---------- */
+/* ---------- OCR (vision chat) ---------- */
 
 const OCR_PROMPT = '提取图片中的全部文字，按原始阅读顺序与换行输出纯文本，不要翻译、不要添加任何说明。'
 /**
- * PaddleOCR-VL 的 **Grounded OCR / Text Spotting** 提示词：每行文字后面跟 8 个
- * `<|LOC_n|>` 位置 token（TL x/y、TR x/y、BR x/y、BL x/y，按 1000 归一化）。
- * 用 `OCR:` 只会返回纯文本，无法挂贴到 PDF 原文，所以 PDF 场景必须走这个任务。
+ * PaddleOCR-VL **Grounded OCR / Text Spotting** prompt: each text line is followed by 8
+ * `<|LOC_n|>` location tokens (TL x/y, TR x/y, BR x/y, BL x/y, normalized to 1000).
+ * `OCR:` returns plain text only and cannot anchor to the PDF source, so the PDF case must use this
+ * task.
  */
 const PADDLE_OCR_PROMPT = 'Spotting:'
 
@@ -108,10 +110,10 @@ type ChatLogprobItem = {
   bytes?: number[]
 }
 
-/** llama.cpp 把 `<|LOC_n|>` 当特殊 token：content 里会被吞掉，只有 logprobs 里留 id */
+/** llama.cpp treats `<|LOC_n|>` as a special token: it is swallowed from content, leaving only the id in logprobs */
 const LOC_BASE_CACHE = new Map<string, Promise<number | null>>()
 
-/** 问本地 tokenizer `<|LOC_0|>` 的 token id；llama.cpp 的 /tokenize 在 /v1 的上一级 */
+/** Ask the local tokenizer for the token id of `<|LOC_0|>`; llama.cpp's /tokenize sits one level above /v1 */
 function resolvePaddleLocBase(engine: CapsPaddleEngine): Promise<number | null> {
   const root = rootOf(engine.baseUrl).replace(/\/v1$/i, '')
   const key = root
@@ -140,10 +142,12 @@ function resolvePaddleLocBase(engine: CapsPaddleEngine): Promise<number | null> 
 }
 
 /**
- * 把 logprobs 序列还原成「文字 + `<|LOC_n|>` 标记」：
- * - 位置 token 的 bytes 为空、token 为空，只能靠 id 与 `<|LOC_0|>` 的基址差还原；
- * - 其余 token 用 bytes 拼回原文（BPE 可能把一个汉字拆成多个字节 token，必须按字节
- *   累积后再 UTF-8 解码，逐 token 解码会出现替换字符）。
+ * Rebuild the logprobs sequence into "text + `<|LOC_n|>` markers":
+ * - Location tokens have empty bytes and empty token text, so they can only be reconstructed from the
+ *   id offset against the `<|LOC_0|>` base;
+ * - other tokens are reassembled from bytes (BPE may split one Chinese character into multiple byte
+ *   tokens; accumulate by byte before UTF-8 decoding — decoding token by token produces replacement
+ *   characters).
  */
 export function assemblePaddleGroundedText(items: ChatLogprobItem[], locBase: number | null): string {
   const out: string[] = []
@@ -166,7 +170,7 @@ export function assemblePaddleGroundedText(items: ChatLogprobItem[], locBase: nu
       out.push(`<|LOC_${item.id - locBase}|>`)
       continue
     }
-    // EOS / 其它控制 token 不属于正文
+    // EOS and other control tokens are not part of the body text
     if (token === '</s>' || token === '<|endoftext|>' || token === '<|end_of_text|>') continue
     if (Array.isArray(item.bytes) && item.bytes.length > 0) {
       pending.push(...item.bytes)
@@ -197,7 +201,7 @@ async function visionOcr(
       body: JSON.stringify({
         ...(engine.model ? { model: engine.model } : {}),
         temperature: 0,
-        // grounded 模式要 logprobs：位置 token 不会出现在 content 里
+        // Grounded mode needs logprobs: location tokens do not appear in content
         ...(grounded ? { logprobs: true, top_logprobs: 1, max_tokens: 4096 } : {}),
         messages: [
           {
@@ -224,7 +228,7 @@ async function visionOcr(
     }>
   } | null
   const content = parsed?.choices?.[0]?.message?.content
-  // content 既可能是纯文本，也可能是 OpenAI 视觉消息的分段数组——两种都接
+  // content may be plain text or a segmented OpenAI vision-message array; accept both
   const fallback =
     typeof content === 'string'
       ? content

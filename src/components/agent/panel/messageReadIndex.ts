@@ -1,13 +1,16 @@
 /**
- * 消息浏览记录：按「通道」记住用户最后读到哪一条（channel → message id / ts）。
+ * Message browse record: remember which message the user last read, per channel
+ * (channel → message id / ts).
  *
- * 用途只有一个：列表脱离底部（用户往上翻）时，右下角那颗「回到最新」要能回答
- * 「底下还有几条没看过」。它不是会话未读数（那套是顶栏通知的红点，见 lib/notice），
- * 而是列表自己的浏览进度——同一条通道重新打开时，用户已经读过的位置不该再被算成新消息。
+ * The sole use: when the list leaves the bottom (the user scrolls up), the bottom-right 'back
+ * to latest' can answer 'how many below are unread'. It is not the session unread count (that
+ * is the top-bar notification dot, see lib/notice), but the list's own browse progress — when
+ * reopening the same channel, what the user already read should not count as new.
  *
- * 存在 localStorage：这是纯界面的小状态，不进 state.json（换设备不同步、也不该污染学习数据）。
- * 通道名由调用方拼：群聊 `group:{goalId}`、评论串 `group:{goalId}:thread:{rootId}`、
- * 私聊 `role:{conversationId}`。
+ * Stored in localStorage: this is pure interface small state, not state.json (not synced across
+ * devices, and it must not pollute learning data). Channel names are composed by the caller:
+ * group `group:{goalId}`, comment thread `group:{goalId}:thread:{rootId}`, private chat
+ * `role:{conversationId}`.
  */
 import { useEffect, useSyncExternalStore } from 'react'
 
@@ -17,23 +20,23 @@ export interface ChatMessageLike {
 }
 
 export interface ChatReadMark {
-  /** 最后读到的那条消息 id（正常历史里找得到它，就能精确数出后面还有几条） */
+  /** Last-read message id (if it can be found in normal history, the count below is precise) */
   id: string
-  /** 那条消息的时间：历史被裁掉、id 找不到时的兜底判据 */
+  /** That message's timestamp: fallback criterion when history was trimmed and the id is missing */
   ts: number
-  /** 记下时这条通道共有多少条：只用于「历史被压缩 / 换了一份」时辨认，不参与计数 */
+  /** How many messages this channel had when recorded: only used to recognize 'history compacted / swapped', not in counting */
   total: number
 }
 
 const STORE_KEY = 'moji.chat-read-index.v1'
-/** 通道上限：群聊 + 评论串 + 私聊，正常用不到这么多；只防 localStorage 无限长 */
+/** Channel cap: group + thread + private chat; normal use never reaches this many, it only guards against an unbounded localStorage */
 const MAX_CHANNELS = 64
 
 let cache: Record<string, ChatReadMark> | null = null
 const readListeners = new Set<() => void>()
 let readRevision = 0
 
-/** 已读位置变化后重算名册未读红点：这是 localStorage 里的外部状态，React 不会自动知道 */
+/** Recompute roster unread dots after the read position changes: this is external state in localStorage, React does not know automatically */
 function emitReadChange(): void {
   readRevision += 1
   for (const listener of readListeners) listener()
@@ -85,7 +88,7 @@ function persist(all: Record<string, ChatReadMark>): void {
   cache = all
   try {
     if (typeof localStorage === 'undefined') return
-    // 超上限先按 ts 淘汰最旧的通道（评论串会不断产生新 key）
+    // Over the cap, evict the oldest channel by ts first (threads keep producing new keys)
     const entries = Object.entries(all)
     if (entries.length > MAX_CHANNELS) {
       entries.sort((a, b) => a[1].ts - b[1].ts)
@@ -96,20 +99,21 @@ function persist(all: Record<string, ChatReadMark>): void {
     }
     localStorage.setItem(STORE_KEY, JSON.stringify(all))
   } catch {
-    // 隐私模式 / 配额满：读进度丢了不影响聊天，只是新消息数会退回 0
+    // Privacy mode / quota full: losing read progress does not affect chat, only the new-message count falls back to 0
   }
   emitReadChange()
 }
 
-/** 某条通道最后读到的那条；没记录返回 null */
+/** Last-read message for a channel; null when no record */
 export function chatReadMark(channel: string): ChatReadMark | null {
   if (!channel) return null
   return readAll()[channel] ?? null
 }
 
 /**
- * 把某条通道的浏览位置推进到 `last`。返回是否真的写了（id 没变就不重复落盘）。
- * 调用方只在「贴着底部」时调——人正往上翻的时候，底下那些消息本来就没看过。
+ * Advance a channel's browse position to `last`. Returns whether it was actually written (if
+ * the id is unchanged, no repeated persist). The caller only calls when 'pinned to bottom' —
+ * while the person scrolls up, the messages below were not read anyway.
  */
 export function markChatRead(channel: string, last: ChatMessageLike | undefined, total: number): boolean {
   if (!channel || !last?.id) return false
@@ -121,9 +125,10 @@ export function markChatRead(channel: string, last: ChatMessageLike | undefined,
 }
 
 /**
- * `mark` 之后还有几条。优先按 id 定位（历史完整时最准）；
- * id 已被裁掉 / 通道换了一份历史时，退回「比 mark.ts 新的都算」。
- * 没有浏览记录时算 0：第一次打开通道不算欠着一屏未读。
+ * How many are after `mark`. Prefer id-based location (most precise when history is intact);
+ * when the id was trimmed / the channel swapped history, fall back to 'anything newer than
+ * mark.ts counts'. No browse record counts as 0: first opening a channel is not an unread
+ * backlog.
  */
 export function unreadAfter(messages: readonly ChatMessageLike[], mark: ChatReadMark | null): number {
   if (!mark || !messages.length) return 0
@@ -135,8 +140,9 @@ export function unreadAfter(messages: readonly ChatMessageLike[], mark: ChatRead
 }
 
 /**
- * 名册上的「agent 未读」：只数 agent 发出的消息（direction=out），
- * 用户自己的发言不算欠读。没有浏览记录时整段私聊都算未读——对方从没被打开过。
+ * Roster 'agent unread': count only messages sent by the agent (direction=out); the user's own
+ * messages are not counted. With no browse record, the whole private chat counts as unread —
+ * the other side has never been opened.
  */
 export function unreadAgentRepliesAfter(
   messages: readonly (ChatMessageLike & { direction?: 'in' | 'out' })[],
@@ -147,18 +153,19 @@ export function unreadAgentRepliesAfter(
   return unreadAfter(replies, mark)
 }
 
-/** 测试用：清掉模块缓存（localStorage 由测试自己清） */
+/** Test-only: clear the module cache (tests clear localStorage themselves) */
 export function resetChatReadIndexCache(): void {
   cache = null
 }
 
 /**
- * 列表侧接线：返回「底下还有几条没看过」。
+ * List-side wiring: return 'how many below are unread'.
  *
- * @param channel 通道名（见文件头）
- * @param messages 当前通道按时间顺序的全部消息（不是只挂载的那一窗）
- * @param pinned 是否贴着底部（useScrollFollow 的 pinned）
- * @param active 该通道面板当前是否真的在用户眼前；keepalive 的隐藏页签不能替用户已读
+ * @param channel channel name (see file header)
+ * @param messages all messages of the current channel in time order (not just the mounted window)
+ * @param pinned whether pinned to bottom (useScrollFollow's pinned)
+ * @param active whether this channel's panel is actually in front of the user; a keepalive hidden
+ *   tab must not count as read for the user
  */
 export function useChatReadIndex(
   channel: string,
@@ -175,8 +182,8 @@ export function useChatReadIndex(
     markChatRead(channel, { id: lastId, ts: lastTs }, messages.length)
   }, [active, channel, pinned, lastId, lastTs, messages.length])
 
-  // 贴着底部时没有「底下」可言；不贴底才按浏览记录数。直接读模块缓存（localStorage
-  // 的解析只在首次发生），不在 effect 里 setState——贴底时按钮根本不渲染，无须触发重绘。
+  // Pinned to bottom means no 'below' to speak of; count by browse record only when not pinned. Read the module cache directly (localStorage
+  // parsing happens only on first access), no setState in the effect — when pinned the button does not render at all, so no repaint is needed.
   if (pinned) return 0
   return unreadAfter(messages, chatReadMark(channel))
 }

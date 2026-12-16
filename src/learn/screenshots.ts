@@ -1,9 +1,12 @@
 /**
- * 文档区截图（api.ui.screenshot）的落盘：把主进程截回来的一张 PNG 存进目标资源库。
+ * Persistence for document-area screenshots (api.ui.screenshot): store the PNG captured by
+ * the main process into the target resource library.
  *
- * 截图走的是**资源库**而不是 images/：它和「用户贴进来的图」是同一类东西——
- * 进了上下文、可能被文档引用（`![说明](moji:static/uuid)`），就该有 uuid、
- * 能被 res.list 看见。区别只在来源：这张的字节来自 capturePage 而不是 File。
+ * Screenshots go through the **resource library**, not images/: they are the same kind of
+ * thing as "images the user pasted in" — once they enter context and may be referenced by
+ * documents (`![caption](moji:static/uuid)`), they should have a uuid and be visible to
+ * res.list. The only difference is the source: these bytes come from capturePage, not a
+ * File.
  */
 import { writeUserBinary } from '../lib/storage'
 import type { MessageImage } from '../agent/types'
@@ -14,7 +17,7 @@ export type SaveScreenshotResult =
   | { ok: true; image: MessageImage }
   | { ok: false; error: string }
 
-/** data URL → 字节；截图只会是 image/png（capturePage 的输出） */
+/** data URL → bytes; a screenshot is always image/png (capturePage output) */
 function dataUrlBytes(dataUrl: string): Uint8Array | null {
   const comma = dataUrl.indexOf(',')
   if (!dataUrl.startsWith('data:image/') || comma < 0) return null
@@ -28,7 +31,7 @@ function dataUrlBytes(dataUrl: string): Uint8Array | null {
   }
 }
 
-/** 空白文档截出来只有几 KB：少于这个数八成是白图，提醒比存图有用 */
+/** A blank document yields only a few KB: below this it is most likely a white image, and warning beats saving it */
 const MIN_PNG_BYTES = 1200
 
 export async function saveScreenshot(
@@ -49,10 +52,12 @@ export async function saveScreenshot(
   const resource = makeResource({ name, ext: 'png', bytes: bytes.length, hash })
   const rel = rel0 + '/' + resource.uuid + '.png'
   /**
-   * 必须走 *User* 那一组：rel 是「相对当前用户」的路径（docs/{目标}/static/…），
-   * 直接调 native().storage.* 会把它当「相对数据根」解析，文件落进 {root}/docs/…
-   * 而清单（走 buildDocs 的 userRel）在 users/{uid}/docs/… 下——清单有、文件没有，
-   * res.read 就会报「图片读不到」。这正是资源与清单分家那桩旧案的同款坑。
+   * Must go through the *User* group: rel is a path "relative to the current user"
+   * (docs/{goal}/static/…); calling native().storage.* directly resolves it "relative to the
+   * data root", so the file lands in {root}/docs/… while the manifest (userRel via
+   * buildDocs) lives under users/{uid}/docs/… — manifest has it, file does not, and res.read
+   * reports "image unreadable". Same trap as the old case where resources and manifest
+   * diverged.
    */
   if (!(await writeUserBinary(rel, dataUrl))) {
     return { ok: false, error: '截图写入失败：磁盘写入未成功（清单没有改动）' }

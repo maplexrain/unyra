@@ -1,9 +1,11 @@
 /**
- * 群聊无 @ 时的「派给谁」静默询问条。
+ * Silent 'who to dispatch to' tip bar in the group chat when no @ is given.
  *
- * 消息已经落在群里（不挡发送、不开弹窗），只在输入框上方浮一条轻提示：
- * 选人回车即可投给他；不理会就等倒计时走完，交给群消息调度 agent 自动派发。
- * 从 GroupChatPanel 抽成独立组件，主文件不再膨胀（文件体积门禁）。
+ * The message already landed in the group (it does not block sending or open a dialog);
+ * only a light hint floats above the composer: pick someone and press Enter to send to
+ * them; ignore it and after the countdown it is handed to the group message dispatch agent
+ * automatically. Split out of GroupChatPanel into its own component to keep the main file
+ * from growing (file size gate).
  */
 import { useEffect, useState } from 'react'
 import { CornerDownLeft, MessageSquare, Sparkles } from 'lucide-react'
@@ -21,16 +23,16 @@ export function GroupDispatchTip({
   onAuto,
 }: {
   agents: GroupChatAgent[]
-  /** 键盘高亮的那一行（面板控制 ↑↓） */
+  /** Keyboard-highlighted row (panel controls ↑↓) */
   pickIndex: number
-  /** 倒计时总时长：走完就自动派发 */
+  /** Total countdown: when it elapses, dispatch automatically */
   waitMs: number
   onPick: (agent: GroupChatAgent) => void
-  /** 用户主动交回 AI：跳过剩余等待 */
+  /** User hands control back to the AI: skip the remaining wait */
   onAuto: () => void
 }) {
   const [left, setLeft] = useState(() => Math.ceil(waitMs / 1000))
-  // 只负责每秒递减：换一条待派发消息时由父级 key 重新挂载，倒计时自然从头开始。
+  // Only decrement once per second: on a new pending message the parent remounts via key, so the countdown starts over naturally.
   useEffect(() => {
     const id = window.setInterval(() => {
       setLeft((n) => (n > 1 ? n - 1 : n))
@@ -58,7 +60,7 @@ export function GroupDispatchTip({
               key={agent.id}
               type="button"
               data-dispatch-agent={agent.id}
-              // 保持输入框焦点：鼠标点选不该先触发 blur 把提示收掉
+              // Keep the composer focused: picking a row must not blur first and dismiss the tip
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => onPick(agent)}
               className={

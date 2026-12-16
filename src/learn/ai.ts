@@ -1,25 +1,31 @@
 /**
- * 学习场景的两处提示词：
- * 1. buildTeacherSystem —— 教学 Agent 的系统提示词。**只描述目标，不含当前节点**：
- *    上下文是目标级的；节点背景不再随消息注入，模型需要时自己 api.node.list 现查。
- * 2. generateShortAnnotation —— 旧的「了解」一次性释义；现在「了解」已改走
- *    understand Agent（带释义读写工具），这条导出仅为兼容保留。
+ * The two prompt entry points for the learning flow:
+ * 1. buildTeacherSystem — the teaching Agent's system prompt. Describes the goal only, not the
+ *    current node: the context is goal-level; node background is no longer injected with messages,
+ *    and the model calls api.node.list on demand when it needs it.
+ * 2. generateShortAnnotation — the old one-shot 'learn' gloss. 'learn' now goes through the understand
+ *    Agent (with gloss read/write tools); this export is kept for compatibility only.
  *
- * 节点的标题与描述不再由这里代劳：新建节点时不再先发一次「生成描述」的模型请求，
- * 而是把这件事写进 Agent 的隐藏指令（见 learn/workflows 的「开讲」内置工作流）。
- * 用户点一下就立刻建出节点，不必先盯着空文档等一次模型往返。
+ * Node titles and descriptions are no longer produced here: on node creation a 'generate description'
+ * model request is not sent first; that work is written into the Agent's hidden instructions (see the
+ * 'start lecture' built-in workflow in learn/workflows). The node appears instantly on one click, without
+ * waiting on a model round trip over an empty document.
  *
- * **画像不进系统提示词**（2026-09 改）：用户改一次资料，这段前缀就整段作废，而多数轮次
- * 根本用不到画像里的任何一项。现在改成导师主动取——api.userInfo.get()（见下面
- * EXECUTE_GUIDE 的「学习者画像」一节），提示词只与学习目标相关，前缀才稳得住。
- * 旧的一次性释义也靠调用方递画像，但那条路已经没有调用方。
+ * The persona is not part of the system prompt (changed 2026-09): any profile edit would invalidate the
+ * whole prefix, while most turns never use a single persona field. The tutor now fetches it proactively
+ * via api.userInfo.get() (see the 'learner persona' section in EXECUTE_GUIDE below), so the prompt only
+ * relates to the learning goal and the prefix stays stable. The old one-shot gloss also relied on the
+ * caller passing the persona, but that path has no callers left.
  *
- * 这个文件负责什么：learn 这一层与「AI 生成」有关的两个入口（对外 barrel）——实现按职责放在
- * learn/ai/ 下，这里只把原来的两个导出原样转出去，调用方（learn/useAgent、tests/persona）零改动。
- * - ai/executeGuide.ts  execute 工具的用法说明（提示词里最长的一节）
- * - ai/guides.ts        其余几段写作指南（富内容、结构规划、两种链接语法、学习状态）
- * - ai/teacherSystem.ts 教学 Agent 的系统提示词
- * - ai/annotation.ts    旧的「了解」一次性释义（兼容保留）与 PDF 框选解释
+ * What this file owns: the two learn-layer entry points tied to AI generation (external barrel). The
+ * implementations live under learn/ai/ by responsibility; this file only re-exports the original two
+ * exports verbatim, so callers (learn/useAgent, tests/persona) need no changes.
+ * - ai/executeGuide.ts  usage guide for the execute tool (the longest prompt section)
+ * - ai/guides.ts        the remaining writing guides (rich content, structure planning, two link
+ *   syntaxes, study state)
+ * - ai/teacherSystem.ts teaching Agent system prompt
+ * - ai/annotation.ts    old one-shot 'learn' gloss (kept for compatibility) and PDF selection
+ *   explanation
  */
 
 export { generateShortAnnotation } from './ai/annotation'

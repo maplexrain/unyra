@@ -1,13 +1,16 @@
 /**
- * PaddleOCR-VL-1.8 本地模型下载器（主进程）。
+ * PaddleOCR-VL-1.8 local model downloader (main process).
  *
- * 为什么放在能力模块里而不是渲染层：1.7 GB 的流式下载、断点续传和目录写入只有主进程
- * 做得稳；渲染层 CSP 够不着外网，也不该把大文件读进内存。模型的“安装位置”由用户在
- * 系统目录选择器里指定，应用只负责往那里写文件，不把模型塞进安装包。
+ * Why it lives in the capability module rather than the renderer: a 1.7 GB streaming download,
+ * resume, and directory writes are only reliable from the main process; the renderer's CSP cannot
+ * reach the public network, and large files must not be read into renderer memory. The model's
+ * "install location" is picked by the user in a system directory picker; the app only writes files
+ * there and does not bundle the model into the installer.
  *
- * 模型跑在哪：应用把 llama.cpp 运行时也下载到同一目录，并由主进程拉起
- * llama-server 提供 OpenAI 兼容服务。设置页只让用户选一个目录，下载、解压、
- * 启动、健康检查都自动完成；OCR 请求仍走同一条本地适配器调用链。
+ * Where the model runs: the app also downloads the llama.cpp runtime into the same directory, and
+ * the main process launches llama-server to serve an OpenAI-compatible endpoint. The settings page
+ * only asks the user to pick a directory; download, extraction, launch, and health checks run
+ * automatically. OCR requests still go through the same local adapter call chain.
  */
 
 import { BrowserWindow, dialog, type OpenDialogOptions } from 'electron'
@@ -96,12 +99,12 @@ interface Inflight {
 }
 
 let inflight: Inflight | null = null
-/** 后台任务失败后组件可能已经不在了；留一份错误给重新打开的设置页看。 */
+/** After a background task fails the component may be gone; keep an error for the settings page reopened later. */
 let lastDownloadError: { dir: string; error: string } | null = null
 
 function emitProgress(payload: CapsPaddleProgress): void {
-  // 进度同时喂给全局 inflight 快照与所有窗口：发起下载的设置页可能已经卸载，
-  // 重新挂载 / 另一个窗口打开设置时要靠 status().download 和这条广播接上。
+  // Feed progress to both the global inflight snapshot and every window: the settings page that started the download may have unmounted,
+  // and on remount / settings opened in another window, status().download and this broadcast are how it reconnects.
   if (inflight) inflight.progress = payload
   for (const win of BrowserWindow.getAllWindows()) {
     if (!win.isDestroyed()) win.webContents.send('caps:paddle:progress', payload)
@@ -143,7 +146,7 @@ export async function downloadPaddleModel(
         doneBytes += spec.bytes
         continue
       }
-      // 旧文件不完整时清掉，避免把半截文件当成可续传的 .part。
+      // Remove incomplete old files so a partial file is not mistaken for a resumable .part.
       if ((await fileSize(finalPath)) > 0) await fsp.rm(finalPath, { force: true })
 
       let downloaded = false
@@ -224,7 +227,7 @@ export async function downloadPaddleModel(
     const started = await ensurePaddleServer(dir)
     const status = await paddleModelStatus(dir)
 
-    // 一份落盘说明，方便用户知道这个目录里是什么版本、运行环境装在哪。
+    // A note written to disk, so the user can tell which version is in this directory and where the runtime is installed.
     await fsp
       .writeFile(
         path.join(dir, 'paddleocr-vl-1.8.json'),

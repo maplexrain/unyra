@@ -1,11 +1,12 @@
 /**
- * 这个文件负责什么：IPC 契约的**屏幕截图与录屏**通道组——截图/录屏结果与图片
- * 保存/复制（见 electron 侧的截图录屏工具）。
- * 原先与其它组同写在 shared/ipc.ts，按通道组拆到这里；形状逐字未动，
- * 对外一律经门面 shared/ipc.ts 原样转出，调用方 import 路径不变。
+ * This file owns the IPC contract for the **screenshot and screen recording** channel group:
+ * capture/recording results plus image save/copy (see the screenshot tooling on the Electron side).
+ *
+ * It was split out of shared/ipc.ts by channel group. Shapes are unchanged and everything is
+ * re-exported verbatim through the shared/ipc.ts facade, so callers keep their import paths.
  */
 
-/* ---------- 屏幕截图与录屏工具 ---------- */
+/* ---------- Screenshot and screen recording tools ---------- */
 
 export type ScreenCaptureResult =
   | { ok: true; dataUrl: string }

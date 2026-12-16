@@ -1,19 +1,23 @@
 /**
- * agent 栏的页签（纯逻辑）。
+ * Tabs of the agent bar (pure logic).
  *
- * 导师对话栏从「单面板」改成「页签栏 + 每页签一份运行时」（见 components/agent/AgentTabStrip）：
- * - 一个**目标**一枚页签（上下文按目标隔离，见 graph/conversations）——打开某个目标下的
- *   文档时它的导师页签自动开好并置前；页签标题就是目标的标题；
- * - 一个 **work 会话**一枚页签——work 允许在后台跑，页签随时可关（关页签不停任务）。
+ * The mentor conversation bar changed from "single panel" to "tab strip + one runtime
+ * per tab" (see components/agent/AgentTabStrip):
+ * - One tab per **goal** (context isolated by goal, see graph/conversations) — opening
+ *   a document under a goal opens its mentor tab automatically and brings it forward;
+ *   the tab title is the goal's title;
+ * - One tab per **work session** — work may run in the background; the tab can be
+ *   closed anytime (closing the tab does not stop the task).
  *
- * 这里只放数据形状与纯函数：增删、激活、关闭守卫、读盘归一。界面的守卫数据
- * （目标有没有开着文档页签、导师在不在跑）由调用方算好传进来。
+ * Only data shapes and pure functions live here: add / remove, activate, close guards,
+ * read-back normalization. UI guard data (whether the goal has a document tab open,
+ * whether the mentor is running) is computed and passed in by the caller.
  */
 
 import type { AgentTabRef } from './types'
 import type { TabCloseMode } from './tabs'
 
-/** 页签 id：目标级 `ga:<goalId>:<conversationId>`、work `wa:<workId>`。一个目标可收容多个会话页签 */
+/** Tab id: goal-level `ga:<goalId>:<conversationId>`, work `wa:<workId>`. One goal may hold several conversation tabs */
 export function agentTabKey(ref: AgentTabRef): string {
   if (ref.kind === 'goal') {
     return ref.conversationId ? `ga:${ref.goalId}:${ref.conversationId}` : `ga:${ref.goalId}`
@@ -21,11 +25,11 @@ export function agentTabKey(ref: AgentTabRef): string {
   return 'wa:' + ref.workId
 }
 
-/** 关一枚 agent 页签被什么拦着：'none' 随便关；'docs' 文档区还开着该目标的页签；'running' 导师正在跑 */
+/** What blocks closing an agent tab: 'none' close freely; 'docs' the document area still has this goal's tab; 'running' the mentor is running */
 export type AgentTabCloseBlock = 'none' | 'docs' | 'running'
 
 /**
- * 一枚 agent 页签属于哪个目标。
+ * Which goal an agent tab belongs to.
  */
 export function agentTabOwner(
   ref: AgentTabRef,
@@ -36,13 +40,15 @@ export function agentTabOwner(
 }
 
 /**
- * agent 栏当前该画哪几枚页签：**只画当前目标名下的**。
+ * Which tabs the agent bar should draw right now: **only those under the current goal**.
  *
- * 为什么也要按目标过滤：文档区早就是「一个目标一套页签」（见 groups/goals），
- * 而导师是**按目标分身**的——栏上同时摆着三四个目标的导师，点错的代价是
- * 把这句话说给了另一个目标听。跟着目标走之后，切目标 = 切导师，两者永远一致。
+ * Why filter by goal too: the document area has long been "one set of tabs per goal"
+ * (see groups/goals), and the mentor **splits by goal** — three or four goals' mentors
+ * sitting on the bar at once, the cost of a misclick is saying this line to another
+ * goal. Following the goal keeps switching goal = switching mentor, always consistent.
  *
- * 没有当前目标时一枚都不留（那时空态由界面自己说「打开一份文档，导师就来了」）。
+ * When there is no current goal, none are kept (the empty state then says in the UI
+ * itself "open a document, and the mentor arrives").
  */
 export function visibleAgentTabs(
   tabs: readonly AgentTabRef[],
@@ -54,9 +60,11 @@ export function visibleAgentTabs(
 }
 
 /**
- * 关闭守卫。目标级页签：文档区还有它的页签时不能关（导师还在辅导看得见的东西）；
- * 这一轮还没跑完时也不能关（运行时页签禁止关闭——停了才许走）。两条同时命中时
- * 报 'docs'：先关文档是更靠前的因果。work 页签**永远不拦**：work 在后台继续跑。
+ * Close guard. Goal-level tabs: cannot close while the document area still has its tab
+ * (the mentor is still tutoring something visible); also cannot close before this turn
+ * finishes (runtime tabs are closed only after stopping). When both hit, report 'docs':
+ * closing the document is the earlier cause. Work tabs **are never blocked**: work
+ * keeps running in the background.
  */
 export function agentTabCloseBlock(
   ref: AgentTabRef,
@@ -67,7 +75,7 @@ export function agentTabCloseBlock(
   return 'none'
 }
 
-/** 页签引用的字段相等判断：避免每次 retarget 都替换一枚语义未变的对象。 */
+/** Equality check for a tab's referenced fields: avoid replacing a semantically unchanged object on every retarget. */
 function sameAgentTabRef(a: AgentTabRef, b: AgentTabRef): boolean {
   if (a.kind !== b.kind) return false
   if (a.kind === 'goal' && b.kind === 'goal') {
@@ -77,12 +85,14 @@ function sameAgentTabRef(a: AgentTabRef, b: AgentTabRef): boolean {
 }
 
 /**
- * 开（或更新）一枚页签。已存在时**原位替换**（目标级页签的 conversationId 会随
- * 文档区的落点刷新），并按 activate 决定是否置前；新页签在没有任何激活项时
- * 即使不要求激活也会成为激活项——一枚孤零零的页签不该配一个空面板。
+ * Open (or update) a tab. When already present, **replace in place** (the goal-level
+ * tab's conversationId refreshes with the document-area landing), and bring forward
+ * per activate; a new tab with no active item at all becomes the active one even if
+ * activation is not requested — a lone tab should not pair with an empty panel.
  *
- * 当页签和激活项都没有语义变化时，保留原数组引用；这条路径会被 retargetNode
- * 高频调用，不能因为一次重复定位就牵连整棵工作区。
+ * When neither the tab nor the active item changes semantically, keep the original
+ * array reference; this path is called at high frequency by retargetNode, and a
+ * repeated landing must not drag the whole workspace.
  */
 export function upsertAgentTab(
   tabs: AgentTabRef[],
@@ -112,8 +122,8 @@ export function upsertAgentTab(
 }
 
 /**
- * 关一枚页签。关的正是激活项时，激活权交给它**原来的邻居**（右边的优先，没有就左边）——
- * 与文档区页签同一条落点规矩。
+ * Close one tab. When closing the active one, activation passes to its **original
+ * neighbor** (right first, left if none) — same landing rule as document-area tabs.
  */
 export function removeAgentTab(
   tabs: AgentTabRef[],
@@ -129,10 +139,11 @@ export function removeAgentTab(
 }
 
 /**
- * 删除已经没有文档的目标级 Agent 页签。
+ * Delete goal-level Agent tabs whose documents are gone.
  *
- * work 页签刻意不在这里处理：work 任务允许脱离文档和父页签继续后台运行；固定聊天
- * 页签也不落在 `tabs` 里。批量文档关闭只应该影响对应目标页签。
+ * Work tabs are deliberately not handled here: work tasks may keep running in the
+ * background detached from documents and parent tabs; fixed chat tabs do not live in
+ * `tabs` either. A batch document close should only affect the corresponding goal tab.
  */
 export function removeAgentTabsOfGoals(
   tabs: AgentTabRef[],
@@ -148,7 +159,7 @@ export function removeAgentTabsOfGoals(
   return next
 }
 
-/** 读盘归一化时对会话的最小视图：只用到 id、归属与 work 会话名单 */
+/** Minimal conversation view used in read-back normalization: only id, ownership, and work session list */
 export interface AgentTabConvView {
   id: string
   goalId: string
@@ -156,10 +167,12 @@ export interface AgentTabConvView {
 }
 
 /**
- * 读盘归一：只留还活得着的页签。目标没了的目标级页签、会话或 work 会话没了的
- * work 页签当场丢掉；目标级页签里存着的会话若已不在（被删过会话），回落到该目标
- * 最近的一段——页签本身不该因此丢（它的身份是目标，不是某一段对话）。
- * 激活项必须是留下的页签之一，否则回落到第一枚。
+ * Read-back normalization: keep only surviving tabs. Goal-level tabs whose goal is
+ * gone, and work tabs whose session or work session is gone, drop on the spot; if the
+ * conversation stored in a goal-level tab is gone (deleted conversation), fall back to
+ * that goal's most recent one — the tab itself must not be lost (its identity is the
+ * goal, not a conversation). The active item must be one of the kept tabs, otherwise
+ * fall back to the first.
  */
 export function normalizeAgentTabs(
   rawTabs: unknown,
@@ -179,7 +192,7 @@ export function normalizeAgentTabs(
       if (r.kind === 'goal') {
         const goalId = typeof r.goalId === 'string' ? r.goalId : ''
         if (!goalId || !ctx.goals.has(goalId)) continue
-        // 存着的会话必须还活着且属于这个目标；丢了就回落到该目标最近的一段（可能也没有 → null）
+        // The stored conversation must still be alive and belong to this goal; if lost, fall back to the goal's most recent one (possibly none → null)
         const convId = typeof r.conversationId === 'string' ? r.conversationId : ''
         const conv = convId ? convOf(convId) : undefined
         const valid = conv && conv.goalId === goalId ? convId : (latestConvOf(goalId)?.id ?? null)
@@ -211,8 +224,10 @@ export function normalizeAgentTabs(
 }
 
 /**
- * 把归一/删除后的页签状态写回 store（纯函数版）：agentTabs / agentActiveTab 都没变时
- * 返回原 store 对象——retargetNode 这类「经常被调、多数时候无事发生」的路径不因它多出一轮变更。
+ * Write the normalized / deleted tab state back to store (pure-function version):
+ * when agentTabs / agentActiveTab are unchanged, return the original store object — a
+ * path like retargetNode that "is called often and usually does nothing" should not
+ * gain a change round from it.
  */
 export function withAgentTabs<S extends { agentTabs?: AgentTabRef[]; agentActiveTab?: string | null }>(
   store: S,
@@ -226,9 +241,11 @@ export function withAgentTabs<S extends { agentTabs?: AgentTabRef[]; agentActive
 }
 
 /**
- * 拖拽排序：按页签 key 的新顺序重排。只动顺序、不动激活态——拖动是「把这一项挪个位置」，
- * 不是「切到这一项」。keys 没覆盖到的页签（并发改动）按原顺序接在后面；对不上总数时
- * 原样返回（拖动快照过时了，这一下不作数）。
+ * Drag sorting: reorder by the new tab-key order. Only order moves, not activation —
+ * dragging is "move this item to another position", not "switch to this item". Tabs
+ * not covered by keys (concurrent change) append after in original order; when the
+ * count does not match, return as-is (the drag snapshot is stale, this one does not
+ * count).
  */
 export function reorderAgentTabs(tabs: AgentTabRef[], keys: string[]): AgentTabRef[] {
   if (keys.length !== tabs.length) return tabs
@@ -243,9 +260,11 @@ export function reorderAgentTabs(tabs: AgentTabRef[], keys: string[]): AgentTabR
 }
 
 /**
- * 右键菜单「按位置关一批」要关的页签 key（与文档区 closeTabs 同一套位置语义，
- * 见 learn/tabs 的 TabCloseMode）。**只算名单、不动状态**：名单里的每一枚还要过
- * 关闭守卫（文档区还开着 / 正在跑的拦下），拦与关都在调用方做。
+ * Tab keys for the right-click "close a batch by position" menu (same position
+ * semantics as document-area closeTabs, see TabCloseMode in learn/tabs). **Compute the
+ * list only, do not touch state**: each listed tab still passes the close guard (open
+ * document area / running ones are blocked); block and close both happen in the
+ * caller.
  */
 export function agentTabCloseSet(tabs: AgentTabRef[], key: string, mode: TabCloseMode): string[] {
   const keys = tabs.map(agentTabKey)
@@ -259,10 +278,12 @@ export function agentTabCloseSet(tabs: AgentTabRef[], key: string, mode: TabClos
 }
 
 /**
- * 为重名的页签标题追加序号：
- * - 若原标题带有 "(task)" 标识，序号放置在 "(task)" 之前（如 "计算机网络 (task)" -> "计算机网络 1 (task)"）；
- * - 若原标题以数字结尾，为避免数字粘连混淆（如 "目标 2" -> "目标 2 (1)"），追加 "(序号)"；
- * - 其余情况直接追加 " 序号"（如 "计算机网络" -> "计算机网络 1"）。
+ * Append a sequence number to duplicated tab titles:
+ * - If the original title carries a "(task)" marker, the number goes before
+ *   "(task)" (e.g. "Computer Networks (task)" → "Computer Networks 1 (task)");
+ * - If the original title ends in a digit, append "(n)" to avoid glued-digit
+ *   confusion (e.g. "Goal 2" → "Goal 2 (1)");
+ * - Otherwise append " n" directly (e.g. "Computer Networks" → "Computer Networks 1").
  */
 export function formatDisambiguatedTitle(raw: string, index: number): string {
   const trimmed = raw.trim()
@@ -281,11 +302,12 @@ export function formatDisambiguatedTitle(raw: string, index: number): string {
 }
 
 /**
- * 页签标题去重与自动标序号：
- * 遍历可见页签列表，统计各基础标题出现次数。
- * - 仅出现 1 次的标题保持原样（不加序号）；
- * - 出现多次（重名）的标题，从左到右按出现顺序标序号：1, 2, ...
- * 返回 key -> 最终展示标题 的 Map。
+ * Tab title dedup and auto-numbering:
+ * walk the visible tab list, count occurrences of each base title.
+ * - A title appearing once stays as-is (no number);
+ * - Repeated titles (duplicates) are numbered left to right in occurrence order: 1,
+ *   2, ...
+ * Returns a Map of key → final display title.
  */
 export function disambiguateTabTitles<T>(
   tabs: readonly T[],

@@ -1,12 +1,17 @@
 /*
- * 这个文件负责：删除操作的撤回（Ctrl+Z），资源管理器与节点宇宙画布共用这一张栈。
+ * This file owns: undo (Ctrl+Z) for delete operations; the explorer and node-universe
+ * canvas share this one stack.
  *
- * 分工：删除前「捕获什么」是数据层的事（learn/undo，与各删除函数的级联逐项对账）；
- * 这里只持有那张栈、注册 Ctrl+Z、把恢复落回 store。删除类动作在动手前调 pushUndo
- * （传**删除前**的 store——捕获靠的就是旧引用），Ctrl+Z 弹出栈顶原样接回。
+ * Split: 'what to capture before deletion' is the data layer's job (learn/undo, checked
+ * item by item against each delete function's cascade); here we only hold that stack,
+ * register Ctrl+Z, and write the restore back into the store. Delete-type actions call
+ * pushUndo before acting (passing the store **before** deletion — capture relies on the
+ * old reference); Ctrl+Z pops the top of the stack and restores it as-is.
  *
- * 只覆盖界面上的删除（确认框走完 / 画布垃圾桶那几条）：agent 经 api.node.delete 删的
- * 东西不在**这张**栈里——那一侧的误删由对话上下文与确认链路兜着。
+ * It only covers deletes in the UI (after the confirm dialog / the few canvas trash-can
+ * actions): things the agent deletes via api.node.delete are not on **this** stack — that
+ * side's accidental deletes are covered by conversation context and the confirmation
+ * chain.
  */
 
 import { useCallback, useEffect, useRef } from 'react'
@@ -19,13 +24,13 @@ export interface ExplorerUndoDeps {
   onToast: (msg: string) => void
 }
 
-/** 撤回栈的深度：资源管理器的删除不是高频操作，25 步绰绰有余 */
+/** Undo stack depth: explorer deletes are not high-frequency, 25 steps is more than enough */
 const UNDO_LIMIT = 25
 
 export function useExplorerUndo({ getLatest, set, onToast }: ExplorerUndoDeps) {
   const stack = useRef<ExplorerUndo[]>([])
 
-  /** 删除类动作在动手**之前**调它（entry 由 learn/undo 的 capture* 从当时的 store 捕获） */
+  /** Delete-type actions call this **before** acting (the entry is captured from the store at that moment by learn/undo's capture*) */
   const pushUndo = useCallback((entry: ExplorerUndo) => {
     stack.current.push(entry)
     if (stack.current.length > UNDO_LIMIT) stack.current.shift()
@@ -40,12 +45,14 @@ export function useExplorerUndo({ getLatest, set, onToast }: ExplorerUndoDeps) {
   }, [getLatest, set, onToast])
 
   /*
-   * Ctrl+Z：window 上的**冒泡**监听 + 目标守卫。
+   * Ctrl+Z: a **bubbling** listener on window plus a target guard.
    *
-   * 不走 lib/shortcuts 的注册表：那边是捕获阶段的全局拦截，命中即 preventDefault——
-   * 源码编辑器 textarea 的原生 undo 会当场被掐死。这里让事件先冒泡，只有
-   * 「目标不是输入框 / 可编辑元素、栈里也真有东西」时才拦下来自己处理；
-   * 超级文档跑在 iframe 里，键盘事件根本到不了这个 window，两边的 undo 互不相干。
+   * We do not use lib/shortcuts's registry: that one intercepts at the capture phase and
+   * preventDefaults on hit — the source editor textarea's native undo would be killed on
+   * the spot. Here the event bubbles first; we only take it over when 'the target is not an
+   * input / editable element and the stack actually has something'. The super document runs
+   * in an iframe; keyboard events never reach this window, so the two sides' undo are
+   * independent.
    */
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {

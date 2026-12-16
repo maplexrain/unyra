@@ -1,9 +1,12 @@
 /**
- * 输入框底下的状态行（AgentPanel）：轮数 / 输出速度 / 累计 token / 上下文占用。
+ * The status row under the composer (AgentPanel): turns / output speed / cumulative tokens /
+ * context usage.
  *
- * 数据由 AgentPanel 现推（它才知道消息与实时账），这里只负责怎么摆。
- * 上下文圆环原本挂在输入框右下角那颗「提供商 · 模型」旁边，2026-11 搬到这儿：
- * 它与左边这几个数是一路货（都是「这个对话的账」），而右下角那颗按钮那一排要留给动作。
+ * Data is derived by AgentPanel (only it knows messages and the live tally); this component
+ * only owns layout. The context ring used to hang next to the 'provider · model' chip at the
+ * composer's bottom-right; in 2026-11 it moved here: it is the same kind of thing as the numbers
+ * on the left (all 'this conversation's tally'), while that bottom-right button row must be
+ * kept for actions.
  */
 
 import { MessagesSquare, Sigma, Zap } from 'lucide-react'
@@ -13,11 +16,13 @@ import ContextRing from '../ContextRing'
 import { t } from '../../../i18n'
 
 /**
- * 状态行右侧的三个数：轮数 / 输出速度 / 累计 token。
+ * The three numbers on the right of the status row: turns / output speed / cumulative tokens.
  *
- * 一行 12px 的灰字，各项占自己的自然宽度、从左往右排（速度与总账没数据就不占位）；
- * 只有在还没有任何回复时整段隐藏。每项都有 title：悬停能看到口径。
- * 它住在 AgentPanel 的状态行里（与「正在辅导」同一行），行距由那一行统一管。
+ * One row of 12px gray text; each item takes its natural width, laid left to right (speed and
+ * total take no space when there is no data); the whole block is hidden until the first reply
+ * exists. Each item has a title: hover shows its definition.
+ * It lives in AgentPanel's status row (same row as 'tutoring now'); row spacing is managed by
+ * that row uniformly.
  */
 export function PaceStrip({
   turns,
@@ -28,7 +33,7 @@ export function PaceStrip({
   turns: number
   tps: number | null
   tokens: number
-  /** 每一轮的用量：圆环按它算上下文占用（见 ContextRing） */
+  /** Per-turn usage: the ring computes context usage from it (see ContextRing) */
   usages: MessageUsage[]
 }) {
   if (turns <= 0) return null
@@ -50,7 +55,7 @@ export function PaceStrip({
           {formatTokens(tokens)}
         </span>
       )}
-      {/* 上下文占用：紧跟在累计 token 之后——「花了多少」与「还剩多少地方」是同一件事的两面 */}
+      {/* Context usage: right after the cumulative token — 'how much spent' and 'how much room left' are two sides of the same thing */}
       <ContextRing usages={usages} />
     </div>
   )

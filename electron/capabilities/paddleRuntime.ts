@@ -1,9 +1,10 @@
 /**
- * PaddleOCR-VL 的 llama.cpp 运行时与本地服务管理（主进程）。
+ * llama.cpp runtime and local-service management for PaddleOCR-VL (main process).
  *
- * 普通用户不应该知道 llama.cpp、GGUF、端口这些东西：模型和运行时都下载到同一个
- * 用户目录，主进程拉起 llama-server 并做健康检查；OCR 调用仍然只看见一个
- * OpenAI 兼容地址。这个文件只负责“装运行时 + 起停服务”，不碰 OCR 请求。
+ * Ordinary users should not need to know llama.cpp, GGUF, or ports: model and runtime both download
+ * into the same user directory, the main process launches llama-server and health-checks it; OCR calls
+ * still see only one OpenAI-compatible address. This file handles only "install runtime + start/stop
+ * service", not OCR requests.
  */
 
 import { app } from 'electron'
@@ -67,7 +68,7 @@ function runtimePaths(modelDir: string, kind: PaddleRuntimeKind): PaddleRuntimeP
 
 async function runtimeInstalled(modelDir: string, kind: PaddleRuntimeKind): Promise<boolean> {
   const p = runtimePaths(modelDir, kind)
-  // 发布包是 launcher + impl DLL；只检查 exe 会在解压不完整时误判。
+  // The release package is launcher + impl DLL; checking only the exe misjudges an incomplete extraction.
   return (
     (await exists(p.server)) &&
     (await exists(path.join(p.root, 'llama-server-impl.dll'))) &&
@@ -166,7 +167,7 @@ async function extractRuntimeZip(
   await fsp.rm(tmp, { recursive: true, force: true })
   await fsp.mkdir(tmp, { recursive: true })
   try {
-    // Windows 自带的 bsdtar 能解 zip；比引入一个只在 Windows 用的 zip 依赖干净。
+    // The bundled Windows bsdtar can extract zip; cleaner than pulling a Windows-only zip dependency.
     await execFileAsync('tar.exe', ['-xf', zipPath, '-C', tmp], { windowsHide: true })
     await fsp.rm(target, { recursive: true, force: true })
     await fsp.rename(tmp, target)
@@ -179,8 +180,9 @@ async function extractRuntimeZip(
 }
 
 /**
- * 装齐 Vulkan 和 CPU 两个运行时。Vulkan 先跑，失败时自动回落到 CPU；
- * 两个包合起来约 64 MB，相比 1.7 GB 的模型可以接受，换来“没有显卡也能用”。
+ * Install both the Vulkan and CPU runtimes. Vulkan runs first and falls back to CPU automatically on
+ * failure; the two packages total ~64 MB, acceptable against the 1.7 GB model, in exchange for
+ * "works without a GPU".
  */
 export async function installPaddleRuntime(
   rawDir: unknown,
@@ -219,7 +221,7 @@ export async function installPaddleRuntime(
   return paddleRuntimeStatus(dir)
 }
 
-/* ---------- llama-server 进程 ---------- */
+/* ---------- llama-server process ---------- */
 
 interface RunningServer {
   child: ChildProcess
@@ -308,14 +310,14 @@ async function stopRunning(): Promise<void> {
   try {
     child.kill()
   } catch {
-    // 已经退出
+    // Already exited
   }
   await new Promise((resolve) => setTimeout(resolve, 300))
   if (child.exitCode === null) {
     try {
       await execFileAsync('taskkill', ['/PID', String(child.pid), '/T', '/F'], { windowsHide: true })
     } catch {
-      // 已经退出
+      // Already exited
     }
   }
 }
@@ -417,8 +419,8 @@ async function paddleStatusFor(dir: string): Promise<CapsPaddleModelStatus> {
 }
 
 /**
- * 确保服务在跑：已有进程且健康直接返回；端口被别的程序占用则报错；
- * 优先 Vulkan，启动失败自动用 CPU 运行时再试一次。
+ * Ensure the service is running: return directly if an existing process is healthy; error if the port
+ * is taken by another program; prefer Vulkan, and retry once with the CPU runtime if startup fails.
  */
 export async function ensurePaddleServer(rawDir: unknown): Promise<CapsPaddleServiceResult> {
   let dir: string
@@ -431,15 +433,15 @@ export async function ensurePaddleServer(rawDir: unknown): Promise<CapsPaddleSer
   if (running && running.dir === dir && (await healthOk(running.baseUrl))) {
     return { ok: true, status: await paddleStatusFor(dir) }
   }
-  // 用户换了模型目录：旧进程还占着端口，先收掉再起新的。
+  // User changed the model directory: the old process still holds the port; tear it down before starting a new one.
   if (running && running.dir !== dir) await stopRunning()
-  // 同目录但健康检查失败：多半是进程已僵死，收掉后走重新拉起。
+  // Same directory but health check failed: the process is likely hung; tear it down and relaunch.
   if (running && running.dir === dir) await stopRunning()
 
   const baseUrl = serviceBaseUrl()
   const model = PADDLE_OCR_SERVED_MODEL
   if (await healthOk(baseUrl)) {
-    // 端口上已有兼容服务：不抢进程，直接把它当作可用的本地服务。
+    // A compatible service already listens on the port: do not take over the process; treat it directly as a usable local service.
     return { ok: true, status: await paddleStatusFor(dir) }
   }
   if (await portOpen(PADDLE_OCR_PORT)) {
@@ -488,13 +490,13 @@ export async function stopPaddleServer(): Promise<CapsPaddleServiceResult> {
   return { ok: true }
 }
 
-/* 应用退出时不让 llama-server 留在后台。before-quit 不能 await，kill 是同步的。 */
+/* Do not leave llama-server in the background when the app quits. before-quit cannot await; kill is synchronous. */
 app.on('before-quit', () => {
   if (running?.child.pid) {
     try {
       running.child.kill()
     } catch {
-      // 已经退出
+      // Already exited
     }
   }
 })

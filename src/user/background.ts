@@ -1,50 +1,53 @@
 /**
- * 本文件负责：全局背景图的**落盘、取用与老数据迁移**——与 user/avatar 是一对，
- * 差别只在图片的用途（头像 vs 全屏壁纸），所以规矩完全一样：
+ * This file owns global background-image **persistence, retrieval, and legacy-data migration**
+ * — a pair with user/avatar, differing only in the image's purpose (avatar vs full-screen
+ * wallpaper), so the rules are identical:
  *
- * - 用户挑的图写进 `{user}/assets/`，配置里只留一个 `asset:` 地址；
- * - 配置里绝不出现图片字节（需求原文：「全局背景图也要改成放在assets目录，
- *   原字段只能持有url引用」）。
+ * - the picked image is written into `{user}/assets/`; the config keeps only an `asset:` address;
+ * - image bytes never appear in the config (original requirement: 'the global background image
+ *   should also move into the assets directory; the original field may hold only a URL reference').
  *
- * 两条路只有**大小口味**不同：头像显示到 64px，压到 256 就够；壁纸要铺满一屏，
- * 压小了当场糊。所以这里的策略是——本身就不大的图**原样落盘**（不重编码，少一代损失），
- * 太大的才缩到 2560px 再编码。
+ * The two paths differ only in **size preference**: an avatar displays at 64px, so compressing
+ * to 256 suffices; a wallpaper must fill a screen, and shrinking it makes it blurry on the spot.
+ * So the strategy here is: images already small are **persisted as-is** (no re-encoding, one
+ * less generation of loss); only oversized ones are scaled to 2560px before encoding.
  */
 import { ASSET_IMAGE_EXT, ASSETS_DIR, assetRelOf, assetUrl } from './assets'
 import { getAppearance, setAppearance } from '../lib/appearance'
 import { presetSrcOf, type CustomBackgroundConfig } from '../lib/customBackground'
 import { listUserDir, readUserImage, removeUserPath, writeUserImage } from '../lib/storage'
 
-/** 生成的文件名的前缀：清扫孤儿文件时按它认（见 reconcileBackgroundAssets） */
+/** Prefix of generated file names; used to recognize them when sweeping orphan files (see reconcileBackgroundAssets) */
 export const BG_FILE_PREFIX = 'bg-'
 
 /**
- * 「原样落盘」的体积上限。
+ * Size cap for 'persist as-is'.
  *
- * 比它小的图直接写原始字节：重编码一次就少一次画质，而壁纸是要铺满屏幕的，
- * 放大看的时候糊不糊是看得出来的。比它大的（手机原图、单反出片动辄十几 MB）
- * 才走缩放。
+ * Images smaller than this write their original bytes directly: each re-encoding loses a
+ * generation of quality, and a wallpaper fills the screen, so blur on zoom is visible. Only
+ * larger ones (phone originals, DSLR shots often tens of MB) go through scaling.
  */
 const DIRECT_MAX_BYTES = 4 * 1024 * 1024
 
-/** 缩放后的最长边：4K 屏也够铺，再大只是白白占盘 */
+/** Longest edge after scaling: enough to cover a 4K screen; larger only wastes disk */
 const MAX_EDGE = 2560
 
-/** 缩放后的 JPEG 质量阶梯，逐级下降直到落进 DIRECT_MAX_BYTES */
+/** Descending JPEG quality ladder after scaling, until within DIRECT_MAX_BYTES */
 const QUALITY_LADDER = [0.9, 0.8, 0.7, 0.55]
 
 const DATA_URL_RE = /^data:([\w.+-]+\/[\w.+-]+);base64,([A-Za-z0-9+/=]+)$/
 
 /**
- * 同一个毫秒里写第几张图。
+ * Which image number within the same millisecond.
  *
- * 文件名靠时间戳区分新旧（换一张就是换一个地址，`<img>` 的缓存、以及「刚换完看着还是
- * 旧的」这一类问题都跟着名字走），可迁移那一步是**在一个循环里连着写好几张**的——
- * 只靠 Date.now() 会让它们撞在同一个名字上，后一张把前一张覆盖掉。
+ * File names distinguish old/new by timestamp (a switch means a new address, and `<img>`
+ * caching plus the 'still looks old right after switching' class of problems follow the name),
+ * but the migration step writes **several images back to back in one loop** — relying on
+ * Date.now() alone makes them collide on the same name, the later overwriting the earlier.
  */
 let seq = 0
 
-/** 文件 → data URL（只在内存里过一道，不落盘成 base64） */
+/** File → data URL (passed through in memory only; not persisted as base64) */
 function readAsDataUrl(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader()
@@ -67,7 +70,7 @@ async function loadImage(dataUrl: string): Promise<HTMLImageElement> {
   return img
 }
 
-/** 缩到 MAX_EDGE 以内再编码成 JPEG，逐级降质直到体积达标 */
+/** Scale within MAX_EDGE then encode as JPEG, descending quality until the size meets the target */
 async function shrinkToFit(dataUrl: string): Promise<string> {
   const img = await loadImage(dataUrl)
   const scale = Math.min(1, MAX_EDGE / Math.max(img.naturalWidth, img.naturalHeight))
@@ -90,10 +93,10 @@ async function shrinkToFit(dataUrl: string): Promise<string> {
   throw new Error('图片过大，请换一张更小的图片')
 }
 
-/** 把一段图片字节收进 assets/，回它的 `asset:` 地址；写不进去返回 null */
+/** Land a chunk of image bytes under assets/, return its `asset:` address; null if it cannot be written */
 async function storeImage(dataUrl: string): Promise<string | null> {
   const rawMime = DATA_URL_RE.exec(dataUrl)?.[1] ?? ''
-  // 本身就小、而且是我们认得的类型：原始字节直接落盘，不过 canvas
+  // Already small and a recognized type: persist original bytes directly, skip canvas
   const direct = dataUrl.length <= DIRECT_MAX_BYTES * 1.4 && ASSET_IMAGE_EXT[rawMime]
 
   let data = dataUrl
@@ -109,7 +112,8 @@ async function storeImage(dataUrl: string): Promise<string | null> {
 }
 
 /**
- * 把用户挑的一张图收进 assets/，回它的 `asset:` 地址。失败抛 Error（调用方提示用户）。
+ * Land the user-picked image under assets/, return its `asset:` address. Throws Error on
+ * failure (the caller prompts the user).
  */
 export async function saveBackgroundImage(file: File): Promise<string> {
   if (!file.type.startsWith('image/')) throw new Error('请选择图片格式文件')
@@ -119,34 +123,36 @@ export async function saveBackgroundImage(file: File): Promise<string> {
 }
 
 /**
- * 把配置里的地址解析成 CSS / `<img>` 能直接用的值。
+ * Resolve the address in the config into a value CSS / `<img>` can use directly.
  *
- * - `preset:xxx` → 内置壁纸的 data URL（常量就在代码里，同步可得）
- * - `asset:xxx`  → 现读成 data URL（文件不在 / 读不出来 → null，调用方按「这张没了」处理）
- * - `http(s):`   → 原样交给浏览器
- * - `data:`      → 原样放行：**只为老数据留的一扇门**，等 reconcileBackgroundAssets
- *                  把它们迁进 assets/ 之后就再也不会走到这里（界面本身只产出前三种）
+ * - `preset:xxx` → built-in wallpaper data URL (the constant lives in code, available sync)
+ * - `asset:xxx`  → read into a data URL now (file missing / unreadable → null; the caller
+ *   treats it as 'this one is gone')
+ * - `http(s):`   → handed to the browser as-is
+ * - `data:`      → passed through as-is: **a door kept only for legacy data**; once
+ *   reconcileBackgroundAssets migrates them into assets/ this path is never hit again
+ *   (the UI itself only produces the first three)
  */
 export async function resolveBackgroundSrc(url: string): Promise<string | null> {
   if (!url) return null
   const preset = presetSrcOf(url)
   if (preset) return preset
   if (url.startsWith('http://') || url.startsWith('https://')) return url
-  // 老数据里那段还没迁走的 base64：先让它显示出来，下一次启动就没了
+  // The legacy base64 not yet migrated: let it display first; it will be gone after the next launch
   if (url.startsWith('data:')) return url
   const rel = assetRelOf(url)
   if (!rel) return null
   return readUserImage(rel)
 }
 
-/** 一个地址是不是指向 assets/ 里的**背景图**（迁移与清扫都只认这一类） */
+/** Whether an address points at a **background image** under assets/ (migration and sweep recognize only this class) */
 function backgroundRelOf(url: string): string | null {
   const rel = assetRelOf(url)
   if (!rel) return null
   return rel.slice(ASSETS_DIR.length + 1).startsWith(BG_FILE_PREFIX) ? rel : null
 }
 
-/** 配置里所有图片的地址（去重） */
+/** Addresses of all images in the config (deduped) */
 function collectRefs(cfg: CustomBackgroundConfig): string[] {
   const out = new Set<string>()
   if (cfg.singleImageUrl) out.add(cfg.singleImageUrl)
@@ -155,26 +161,29 @@ function collectRefs(cfg: CustomBackgroundConfig): string[] {
 }
 
 /**
- * 启动时对一次账：**把老数据里那段 base64 迁进 assets/，再把没人引用的旧文件清掉**。
+ * Reconcile once at startup: **migrate the legacy base64 into assets/, then remove orphaned old
+ * files no one references**.
  *
- * 两件事放在一起做，是因为它们都要「配置里现在引用了哪些图」这一份答案；
- * 而这一刻在启动里是唯一的（设置刚读进来、用户作用域已经设好，见 lib/boot 的
- * enterUserScope）——那时才既有完整的配置、又能往当前用户目录里写。
+ * The two are done together because both need the same answer — 'which images are referenced
+ * in the config now' — and this moment is unique in startup (settings just read in, user scope
+ * already set, see enterUserScope in lib/boot): only then is the config complete and writes to
+ * the current user directory possible.
  *
- * 迁移是**逐张来**的，并且只在真的换掉了地址时才写回设置：写盘失败的那一张保持原样
- * （下次启动再试），绝不能因为一张图写不进去就把整份配置弄丢。
+ * Migration is **per image**, and the config is written back only when an address actually
+ * changed: a failed write keeps that image as-is (retried next launch); the whole config must
+ * never be lost over one image failing to write.
  */
 export async function reconcileBackgroundAssets(): Promise<void> {
   const cfg = getAppearance().customBg
   if (!cfg) return
 
-  /** 一个地址迁完之后的形态（没变就返回原值） */
+  /** The form of an address after migration (original value returned if unchanged) */
   const migrate = async (url: string): Promise<string> => {
     if (!url.startsWith('data:')) return url
     try {
       return (await storeImage(url)) ?? url
     } catch {
-      // 压不下去 / 写不进去：留着那段 base64，至少图还在
+      // Cannot shrink / cannot write: keep that base64, at least the image survives
       return url
     }
   }
@@ -198,8 +207,9 @@ export async function reconcileBackgroundAssets(): Promise<void> {
   if (changed) setAppearance({ ...getAppearance(), customBg: resolved })
 
   /*
-   * 清扫：配置里现在到底引用了哪几个 assets/ 背景图。判据用的是**迁移之后**的那份配置——
-   * 拿迁移前的算，刚落地的新文件会因为「还没人引用」被当场删掉。
+   * Sweep: which assets/ background images the config actually references now. The criterion uses
+   * the **post-migration** config — using the pre-migration one would delete freshly landed
+   * files on the spot for 'not yet referenced'.
    */
   const keep = new Set(
     collectRefs(resolved)

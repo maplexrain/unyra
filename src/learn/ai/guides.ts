@@ -1,10 +1,12 @@
 /**
- * 这个文件负责什么：系统提示词里除 execute 用法之外的几段指南——正文排版规范、引用与交付登记、
- * 学习目标结构、「点击学习」与节点跳转两种链接语法（拼装见 ai/teacherSystem.ts）。
+ * What this file owns: the guide sections in the system prompt other than execute usage — body
+ * typography spec, citation and delivery registration, study goal structure, the two link
+ * syntaxes ('click to learn' and node jump). Assembly lives in ai/teacherSystem.ts.
  */
 
 /**
- * 正文排版指南：教学文档长什么样、Markdown 与 HTML 各占什么位置。
+ * Body typography guide: what teaching documents look like, and where Markdown vs HTML each
+ * belong.
  */
 export const RICH_CONTENT_GUIDE = `正文排版规范（重要）：教学文档**以标准 Markdown 为主**——Markdown 能表达的一律用 Markdown（标题、列表、强调、表格、引用、代码块）；HTML + Tailwind 只作补充，用在交互（按钮、折叠）与复杂结构（两栏对照、提示框、时间轴、图表容器）。
 - 用 HTML 时带上字号与墨色：正文段落如 \`<p class="text-[0.9em] leading-[1.85] text-ink">\`；小节标题使用带间距的语义标签。
@@ -14,10 +16,10 @@ export const RICH_CONTENT_GUIDE = `正文排版规范（重要）：教学文档
 - 完整排版配方（两栏对照、提示框、时间轴、公式解剖卡等）见下方「文档排版与视觉呈现」规范。`
 
 /**
- * 交付登记的权威口径（SSOT）。
+ * Canonical source (SSOT) for delivery registration.
  *
- * 按声部暴露（与 api 面对账）：只有持有 api.delivery 的声部（导师 / 出卷师 / 调研员）渲染，
- * 维修员不给。
+ * Exposed per voice (reconciled with the api face): only voices holding api.delivery (tutor /
+ * examiner / researcher) render it; the maintainer does not.
  */
 export const DELIVERY_LEDGER_GUIDE = `- **交付账 = \`files\` + \`sources\` 两份清单**：新增 / 修改 / 删除的文件逐条进 \`files\`；正文里**真正引用过**的外部来源逐条进 \`sources\`（\`title\` + \`http(s)\` URL）。**没有外部来源就传 \`sources: []\`**——纯本地创作只登文件不算「缺来源」；反过来也不许为了凑数编 URL（沙箱会拒）。没有交付物就不要调。界面在消息底部一行一条展示，\`text\` 不必复述。
 - **\`files[].path\` 只认四种写法**（界面按写法分别打开文档 / 文件 / 试卷）：
@@ -28,9 +30,7 @@ export const DELIVERY_LEDGER_GUIDE = `- **交付账 = \`files\` + \`sources\` �
   **路径写错、目标已删、磁盘文件不在时，这一行会降级成不可点的纯文本**——宁可少登一条，也不要猜路径。
 - **账的粒度**：role 账按当前一轮；work 每次 \`host.send({ delivery })\` 的消息只挂**本次新增 / 变化的 diff**，work 会话内部另累计去重。转发 \`deliveryFrom\` 拿到的是那条消息的增量，不会把历史文件再报一次「新增」。`
 
-/**
- * 学习目标（根节点）的笔记规格：系统性学习。
- */
+/** Note spec for the study goal (root node): systematic learning. */
 export const GOAL_OUTLINE_GUIDE = `**学习目标（根节点）教学文档规范**：
 - 根节点文档应作为总目标的系统性学习路径，而非单一知识点讲解。
 - 必须包含：目标与边界、知识地图（依赖关系与分层概念）、阶段学习路径、以及 1~3 个首推的起点前置概念。
@@ -38,18 +38,14 @@ export const GOAL_OUTLINE_GUIDE = `**学习目标（根节点）教学文档规�
 - **只为路线写这一篇文档，不预建章节子文档（铁律）**：章节是正文里的 \`[概念名](unyra:learn "说明")\` 入口，不是先建出来的空 doc；只有学习者点击、且该概念尚不存在时，系统才创建同名子文档并生成正文。**禁止**在同一轮用 api.node.create({ kind: 'doc', parentId: 本文档uuid }) 批量建章节，也不要留下空文档占位。
 - **同级顺序不是边**：路线正文里的链接顺序就是学习顺序；不要为了排序建节点，也不要用 api.node.link 把同级章节首尾串联（第0章 → 第1章 → …），只有跨分支的真实前置依赖才允许额外连边。`
 
-/**
- * 「点击学习」链接的语法说明。
- */
+/** Syntax for 'click to learn' links. */
 export const LEARN_LINK_SYNTAX = `交互式学习入口（点击学习）：
 - 指出下一步学习路径时，使用点击学习链接：\`[概念名](unyra:learn "定位说明或理由")\`（一篇路线建议 3~8 个）。
 - 学习者点击后：**已有同名节点就直接跳转过去；没有才创建一篇同名子文档、打开并自动开讲**。所以写路线时**不要预建这些子文档**，也不要为链接建空占位。
 - 落点按三级定：① 写了 at → 挂到 at 那一篇；② 没写 at，但**上一层的路线里已经用 learn 入口声明过这个词** → 挂回那篇路线（章节文档里的「下一站」通常就是这种，不必重复写 at）；③ 都没命中 → 挂点击时正打开的文档。所以上层路线里已有的章节名要照原词写，不要另起同义词。要挂到别的分支、或上层没声明过的文档下，必须用 at：\`[概念名](unyra:learn?at=宿主文档标题 "定位说明")\`——at 填「这篇子文档应挂在哪份父文档下」的标题；标题里有空格写成 %20。
 - 同一概念全目标只有一个家：链接文字必须和已有节点标题完全一致；已建过的概念再点只是跳转，不会挂到第二份文档下，所以 at 要一开始就写对。`
 
-/**
- * 节点跳转语法：链接只认节点 id，把「节点」与「它下面哪份文档槽位」解耦。
- */
+/** Node jump syntax: links reference only the node id, decoupling the 'node' from 'which document slot under it'. */
 export const NODE_LINK_SYNTAX = `节点跳转语法：
 - 跳到任意节点：\`[标题](unyra:nodes/节点id)\`，打开该节点对应的页签（文档节点开教学文档、文件节点开文件页签……）。节点 id 从 api.node.list 的回执里拿。
 - 可选定位：\`[看这一步](unyra:nodes/节点id#L12@切线斜率)\`，打开文档后滚到第 12 行并选中原句；也支持 \`#L12-L20\`。

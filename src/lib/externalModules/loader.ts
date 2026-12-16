@@ -1,12 +1,14 @@
 /**
- * 外部组件文件加载器。
+ * External component file loader.
  *
- * 这一层只负责「目录里的 .tsx → 可用的模块对象」：扫描 `doc-design/`、按源码编译、
- * 记录错误、热更新通知。具体“文档组件 / 课堂组件 / 动效 / 音效”的语义由各自的
- * registry 解释，避免循环依赖。
+ * This layer only handles '.tsx files in the directory → usable module objects': scan `doc-design/`,
+ * compile from source, record errors, notify hot updates. The specific semantics of 'document
+ * components / classroom components / effects / sound effects' are interpreted by their own
+ * registries, avoiding circular dependencies.
  *
- * 安全边界：文件是用户自己放在本地用户目录里的代码，按本地优先应用的约定执行；
- * 编译只提供 React 与 jsx-runtime，不注入应用内部对象。组件渲染函数只拿到标签内 HTML。
+ * Security boundary: the files are code the user placed in the local user dir; it follows the
+ * local-first app convention. The compile provides only React and jsx-runtime, no internal app
+ * objects are injected. A component's render function only receives the HTML inside its tags.
  */
 import { ensureUserDir, listUserDir, onUserTextWritten, readUserText, removeUserPath, userAbsPath, userPath, writeUserText } from '../storage'
 import { onLocalFileWritten } from '../localFiles'
@@ -192,7 +194,7 @@ async function readAllModules(): Promise<{
   return { next, nextErrors, nextSources, changed }
 }
 
-/** 重新读目录。并发调用会排队，避免注册后立即刷新覆盖下一次刷新。 */
+/** Re-read the directory. Concurrent calls queue up, so an immediate refresh after registration does not overwrite the next refresh. */
 export function refreshExternalModules(force = false): Promise<boolean> {
   const run = refreshChain.then(async () => {
     if (!userPath(EXTERNAL_MODULES_DIR)) {
@@ -216,7 +218,7 @@ export function refreshExternalModules(force = false): Promise<boolean> {
   return run
 }
 
-/** 开始轮询热更新；只有 hydrate 后调用。测试里可 stop。 */
+/** Start polling for hot updates; only called after hydrate. Tests can stop it. */
 export function startExternalModulesPolling(intervalMs = 2200): void {
   if (typeof window === 'undefined') return
   if (pollTimer) window.clearInterval(pollTimer)
@@ -230,7 +232,7 @@ export function stopExternalModulesPolling(): void {
   pollTimer = null
 }
 
-/** 进入用户作用域后调用：确保目录存在、首次扫描并开启热更新轮询。 */
+/** Called after entering the user scope: ensure the directory exists, run the first scan, and start hot-update polling. */
 export async function hydrateExternalModules(): Promise<void> {
   if (!userPath(EXTERNAL_MODULES_DIR)) {
     modules = []
@@ -247,7 +249,7 @@ export async function hydrateExternalModules(): Promise<void> {
   startExternalModulesPolling()
 }
 
-/** 清空当前用户的模块缓存（退出登录 / 切换用户）。 */
+/** Clear the current user's module cache (on logout / user switch). */
 export function clearExternalModules(): void {
   stopExternalModulesPolling()
   hydrated = false
@@ -257,7 +259,7 @@ export function clearExternalModules(): void {
   emit()
 }
 
-/** 写一个外部模块文件并立即热更新；fileName 由 templates.externalModuleFileName 生成。 */
+/** Write an external module file and hot-update immediately; fileName comes from templates.externalModuleFileName. */
 export async function writeExternalModuleFile(
   fileName: string,
   source: string,
@@ -272,7 +274,7 @@ export async function writeExternalModuleFile(
   return { ok: true, file: `${EXTERNAL_MODULES_DIR}/${safe}` }
 }
 
-/** 删除外部模块文件并刷新缓存。 */
+/** Delete an external module file and refresh the cache. */
 export async function deleteExternalModuleFile(fileName: string): Promise<{ ok: boolean; error?: string }> {
   const safe = fileName.replace(/[\\/]/g, '_').trim()
   const ok = await removeUserPath(`${EXTERNAL_MODULES_DIR}/${safe}`)
@@ -281,14 +283,15 @@ export async function deleteExternalModuleFile(fileName: string): Promise<{ ok: 
   return { ok: true }
 }
 
-/** 当前目录在磁盘上的绝对路径（设置页给用户「打开文件夹」用） */
+/** Absolute path of the current directory on disk (used by the settings page's 'open folder') */
 export function externalModulesAbsDir(): string | null {
   return userAbsPath(EXTERNAL_MODULES_DIR)
 }
 
 /**
- * 应用内保存与外部编辑器保存都触发刷新：storage 写只认相对路径，local 写只认绝对路径，
- * 两边都订阅一次，避免“在应用里改完不生效、在 VSCode 里改完也不生效”。
+ * Both in-app saves and external-editor saves trigger a refresh: storage writes recognize only
+ * relative paths, local writes only absolute paths, and both are subscribed once, avoiding 'changes
+ * made in the app do not take effect, nor do changes made in VSCode'.
  */
 onUserTextWritten((rel) => {
   if (rel.startsWith(`${EXTERNAL_MODULES_DIR}/`) && rel.toLowerCase().endsWith('.tsx')) {

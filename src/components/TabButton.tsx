@@ -1,15 +1,15 @@
 /**
- * 页签按钮：设置弹窗与超级导师设置弹窗左侧导航里的那一颗。
+ * Tab button: the one in the left navigation of the settings dialog and the super-mentor settings dialog.
  */
 import type { LucideIcon } from 'lucide-react'
 
 interface Props {
   icon: LucideIcon
   label: string
-  /** 选中态：底色与字重一起变，图标也跟着换色 */
+  /** Selected state: background and weight change together, the icon recolors as well */
   active: boolean
   onClick: () => void
-  /** 右侧辅助徽标（如数字、状态标签） */
+  /** Right auxiliary badge (e.g. number, status label) */
   badge?: React.ReactNode
 }
 

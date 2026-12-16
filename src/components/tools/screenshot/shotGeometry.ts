@@ -1,12 +1,13 @@
 /**
- * shotGeometry.ts — 截图编辑器纯几何 / 取色 / 光标 / 定位辅助
- * 职责：色彩格式转换（HEX/RGB/HSL）、缩放手柄光标样式、选区与标注对象命中检测、
- * 动态光标计算、工具条与放大镜定位。全部为无状态纯函数，不持有 React 状态。
- * （自 ScreenshotEditor.tsx 原样搬出，仅把原先的组件闭包读取改为显式入参。）
+ * shotGeometry.ts — screenshot editor pure geometry / color pick / cursor / positioning helpers.
+ * Responsibilities: color format conversion (HEX/RGB/HSL), resize-handle cursor styles,
+ * selection and annotation object hit detection, dynamic cursor computation, toolbar and
+ * magnifier positioning. All stateless pure functions; no React state held.
+ * (Moved out of ScreenshotEditor.tsx as-is; the old component-closure reads became explicit params.)
  */
 import type { AnnotationObject, ColorMode, Rect, ToolType } from './types'
 
-// 色彩转换
+// Color conversion
 const rgbToHsl = (r: number, g: number, b: number): string => {
   const rNorm = r / 255
   const gNorm = g / 255
@@ -38,7 +39,7 @@ export const formatColor = (r: number, g: number, b: number, mode: ColorMode): s
   return rgbToHsl(r, g, b)
 }
 
-// 辅助：获取缩放手柄对应的鼠标指针样式（提醒用户可调整尺寸）
+// Helper: the mouse pointer style for the resize handle (tells the user the size can be adjusted)
 export const getResizeCursor = (handle: string): string => {
   switch (handle) {
     case 'nw':
@@ -58,7 +59,7 @@ export const getResizeCursor = (handle: string): string => {
   }
 }
 
-// 检测是否命中选区四周边框缩放手柄
+// Detect a hit on the four-border resize handles of the selection
 export const getHitSelectionHandle = (cx: number, cy: number, sel: Rect): string | null => {
   const handleHitDist = 8
   const { x, y, width: w, height: h } = sel
@@ -73,7 +74,7 @@ export const getHitSelectionHandle = (cx: number, cy: number, sel: Rect): string
   return null
 }
 
-// 点到线段距离辅助计算
+// Point-to-segment distance helper
 export function distToSegment(p: { x: number; y: number }, v: { x: number; y: number }, w: { x: number; y: number }) {
   const l2 = (v.x - w.x) ** 2 + (v.y - w.y) ** 2
   if (l2 === 0) return Math.hypot(p.x - v.x, p.y - v.y)
@@ -82,7 +83,7 @@ export function distToSegment(p: { x: number; y: number }, v: { x: number; y: nu
   return Math.hypot(p.x - (v.x + tVal * (w.x - v.x)), p.y - (v.y + tVal * (w.y - v.y)))
 }
 
-// 对象拖动/改变大小交互的起始快照（原 useState 内联类型）
+// Snapshot at the start of object drag/resize interaction (original inline type from useState)
 export interface ShotObjectDragStart {
   x: number
   y: number
@@ -90,20 +91,20 @@ export interface ShotObjectDragStart {
   origObj: AnnotationObject
 }
 
-// 对象命中检测（支持线框、圆框、带字箭头、马赛克、文字）
+// Object hit detection (rect, ellipse, arrow with text, mosaic, text)
 export const hitTestObject = (
   objects: AnnotationObject[],
   selectedObjectId: string | null,
   clientX: number,
   clientY: number,
 ): { obj: AnnotationObject; handle?: string } | null => {
-  // 逆序检查，优先选中最上层对象
+  // Check in reverse order, preferring the topmost object
   for (let i = objects.length - 1; i >= 0; i--) {
     const obj = objects[i]
 
     if (obj.type === 'rect' || obj.type === 'circle' || obj.type === 'mosaic') {
       const { x, y, width: w, height: h } = obj
-      // 检查四周 8 个缩放手柄（拉尺寸）
+      // Check the 8 resize handles around the border (size)
       const handles: Array<[string, number, number]> = [
         ['nw', x, y], ['n', x + w / 2, y], ['ne', x + w, y],
         ['e', x + w, y + h / 2], ['se', x + w, y + h],
@@ -116,17 +117,17 @@ export const hitTestObject = (
           }
         }
       }
-      // 检查矩形/圆形框内部或边框区域（拖拽移动）
+      // Check inside or on the border of a rect/ellipse (drag to move)
       if (clientX >= x - 4 && clientX <= x + w + 4 && clientY >= y - 4 && clientY <= y + h + 4) {
         return { obj }
       }
     } else if (obj.type === 'arrow') {
-      // 检查箭头起点手柄（非箭头端）与终点手柄（箭头端）
+      // Check the arrow start handle (non-arrow end) and end handle (arrow end)
       if (selectedObjectId === obj.id) {
         if (Math.hypot(clientX - obj.x1, clientY - obj.y1) <= 10) return { obj, handle: 'p1' }
         if (Math.hypot(clientX - obj.x2, clientY - obj.y2) <= 10) return { obj, handle: 'p2' }
       }
-      // 检查非箭头端的连接文本框区域（改文字）
+      // Check the connected text-box area at the non-arrow end (edit text)
       if (obj.text) {
         const textW = Math.max(60, obj.text.length * 14 + 16)
         const textH = 26
@@ -136,14 +137,14 @@ export const hitTestObject = (
           return { obj, handle: 'tailText' }
         }
       }
-      // 检查点到箭头线段的距离（拖拽移动）
+      // Check point-to-arrow-segment distance (drag to move)
       const dist = distToSegment({ x: clientX, y: clientY }, { x: obj.x1, y: obj.y1 }, { x: obj.x2, y: obj.y2 })
       if (dist <= 8) return { obj }
     } else if (obj.type === 'text') {
       const textW = Math.max(30, obj.text.length * (obj.fontSize * 0.75) + 16)
       const textH = Math.max(20, obj.fontSize * 1.25)
 
-      // 1. 选中时右下角缩放手柄（拉尺寸）
+      // 1. The bottom-right resize handle when selected (size)
       if (selectedObjectId === obj.id) {
         const hx = obj.x + textW + 4
         const hy = obj.y + textH + 4
@@ -152,7 +153,7 @@ export const hitTestObject = (
         }
       }
 
-      // 2. 检查文字整体区域（拖拽移动或双击编辑）
+      // 2. Check the text's whole area (drag to move or double-click to edit)
       if (clientX >= obj.x - 6 && clientX <= obj.x + textW + 6 && clientY >= obj.y - 6 && clientY <= obj.y + textH + 6) {
         return { obj, handle: 'textBody' }
       }
@@ -161,11 +162,11 @@ export const hitTestObject = (
   return null
 }
 
-// 动态计算当前光标样式，提醒用户操作意图（可拖拽、可拉伸、可改文字等）
+// Dynamically compute the current cursor style, signaling the intended action (draggable, resizable, editable text, etc.)
 export interface ShotCursorContext {
   clientX: number
   clientY: number
-  /** 是否正在自由拉选框（原为 isSelectingRef.current） */
+  /** Whether free selection dragging is in progress (originally isSelectingRef.current) */
   isSelecting: boolean
   isMovingSelection: boolean
   selectionResizeHandle: string | null
@@ -193,13 +194,13 @@ export const computeCursor = (ctx: ShotCursorContext): string => {
     selectedObjectId,
     hoveredWindowRect,
   } = ctx
-  // 正在拉选框中
+  // Selecting a box
   if (isSelecting) return 'crosshair'
-  // 正在整体移动选区
+  // Moving the selection as a whole
   if (isMovingSelection) return 'move'
-  // 正在缩放微调选区边框
+  // Fine-tuning the selection border
   if (selectionResizeHandle) return getResizeCursor(selectionResizeHandle)
-  // 正在拖拽或缩放标注对象
+  // Dragging or resizing an annotation object
   if (isDraggingObject && objectDragStart) {
     if (objectDragStart.handle === 'tailText') return 'text'
     if (objectDragStart.handle === 'se') return 'nwse-resize'
@@ -208,48 +209,48 @@ export const computeCursor = (ctx: ShotCursorContext): string => {
     return 'move'
   }
 
-  // 已确立选区时
+  // When a selection is established
   if (selection) {
-    // 1. 检查是否在选区缩放手柄上（拉尺寸）
+    // 1. Check whether over a selection resize handle (size)
     if (tool === 'none') {
       const selHandle = getHitSelectionHandle(clientX, clientY, selection)
       if (selHandle) return getResizeCursor(selHandle)
     }
 
-    // 2. 检查是否悬停在已存在的标注对象及其手柄上
+    // 2. Check whether hovering an existing annotation object or its handles
     const hit = hitTestObject(objects, selectedObjectId, clientX, clientY)
     if (hit) {
-      if (hit.handle === 'tailText') return 'text' // 箭头文字：改文字
-      if (hit.handle === 'se') return 'nwse-resize' // 文字缩放手柄：拉尺寸
-      if (hit.handle === 'p1' || hit.handle === 'p2') return 'crosshair' // 箭头端点
-      if (hit.handle && hit.handle !== 'textBody') return getResizeCursor(hit.handle) // 几何对象 8 向缩放手柄：拉尺寸
+      if (hit.handle === 'tailText') return 'text' // Arrow text: edit text
+      if (hit.handle === 'se') return 'nwse-resize' // Text resize handle: size
+      if (hit.handle === 'p1' || hit.handle === 'p2') return 'crosshair' // Arrow endpoint
+      if (hit.handle && hit.handle !== 'textBody') return getResizeCursor(hit.handle) // Geometric object 8-way resize handle: size
       if (hit.obj.type === 'text') {
-        return tool === 'text' ? 'text' : 'move' // 文字对象：工具为文字时为 text，普通模式下为 move（可拖拽）
+        return tool === 'text' ? 'text' : 'move' // Text object: text when the tool is text, move (draggable) in normal mode
       }
-      if (tool === 'none') return 'move' // 几何对象/箭头：可拖拽移动
+      if (tool === 'none') return 'move' // Geometric object/arrow: draggable to move
     }
 
-    // 3. 选区内部
+    // 3. Inside the selection
     const inside =
       clientX >= selection.x &&
       clientX <= selection.x + selection.width &&
       clientY >= selection.y &&
       clientY <= selection.y + selection.height
     if (inside) {
-      if (tool === 'none') return 'move' // 拖拽移动整个选框
-      if (tool === 'text') return 'text' // 点击输入文字
-      return 'crosshair' // 绘制工具准星
+      if (tool === 'none') return 'move' // Drag the whole selection box
+      if (tool === 'text') return 'text' // Click to type text
+      return 'crosshair' // Drawing-tool crosshair
     }
 
     return 'crosshair'
   }
 
-  // 尚未拉选区时：若悬停在检测出的候选窗口上，提示可单击选取窗口
+  // Before a selection is drawn: if hovering a detected candidate window, hint that a click selects it
   if (hoveredWindowRect) return 'pointer'
   return 'crosshair'
 }
 
-// 动态定位工具条
+// Dynamically position the toolbar
 export const getToolbarStyle = (selection: Rect | null): React.CSSProperties => {
   if (!selection) return { display: 'none' }
   const toolbarWidth = 370
@@ -264,7 +265,7 @@ export const getToolbarStyle = (selection: Rect | null): React.CSSProperties => 
   return { left: `${left}px`, top: `${top}px` }
 }
 
-// 动态定位放大镜
+// Dynamically position the magnifier
 export const getLoupeStyle = (mousePos: { x: number; y: number }): React.CSSProperties => {
   const loupeWidth = 115
   const loupeHeight = 160

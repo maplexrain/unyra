@@ -1,17 +1,20 @@
 /**
- * 一条消息长什么样：引文、气泡里的附件、操作按钮、编辑框，以及正文里的
- * 思考 / 工具调用 / 注入的提示词模块与文本块、提示块，外加列表右下角那颗「回到最新」。
+ * What one message looks like: quote, attachments in the bubble, action buttons, edit box, and
+ * in the body the thinking / tool-call / injected prompt modules and text blocks, notice blocks,
+ * plus the 'back to latest' at the list's bottom-right.
  *
- * 层级与用色的规矩：**chat 层只有用户消息保留气泡本尊**（同色系、深一档的底色圆角）；
- * 其余一律无壳；mind 层连用户气泡也去掉。导师的正文、思考气泡、工具调用气泡
- * 都不带边框与底色，分层靠排版与缩进。思考、工具与提示词注入**逐项平铺**，
- * 不再先套一层「思考与工具 · N 步」的组容器。
+ * Layering and color rules: **in the chat layer only the user message keeps its bubble proper**
+ * (same-hue, one-darker tinted rounded background); everything else is shell-less; the mind
+ * layer drops even the user bubble. The mentor's body, thinking bubbles and tool-call bubbles
+ * carry no border or background; layering is by layout and indent. Thinking, tool and prompt
+ * injections lay out **item by item**, no longer wrapped first in a 'thinking & tools · N steps'
+ * group container.
  *
- * 全是纯展示组件——它们只认 props，不改任何状态；消息数据、编辑与删除
- * 都由 AgentPanel 通过 MessageList 传下来。
+ * All pure presentational components — they only read props and change no state; message data,
+ * edit and delete are passed down by AgentPanel through MessageList.
  *
- * 单条消息那一层（MessageRow）是 memo 过的：流式写作时每个 chunk 都让父组件重渲染一次，
- * 没变过的历史消息不该跟着把整棵子树重新 reconcile 一遍。
+ * The single-message layer (MessageRow) is memoized: on every streaming chunk the parent
+ * re-renders once; unchanged history messages should not trigger a whole subtree reconcile again.
  */
 
 import { memo, useEffect, useMemo, useRef, useState } from 'react'
@@ -47,45 +50,49 @@ import { splitParagraphs } from './paragraphBuffer'
 import { t, useLocale } from '../../../i18n'
 
 /**
- * 一条消息在列表里的全部输入。
+ * All inputs for one message in the list.
  *
- * 只传**这一条自己的**东西：整份 messages、整个 editing、confirmDel 都不下来——
- * 它们一变就换身份，memo 等于没加。faded / flash / confirming / editingText 都是
- * 父组件按这一条算好的值（算法与拆分前逐字相同）。
+ * Pass only **this message's own** things: the full messages array, the whole editing state and
+ * confirmDel do not come down — their identity changes on any change, which defeats memo.
+ * faded / flash / confirming / editingText are values the parent computed for this message
+ * (algorithm identical to before the split).
  */
 export interface MessageRowProps {
   m: ConversationMessage
-  /** 这一条在失活分界线之前：已经被折进摘要，只作显示（淡一档） */
+  /** This one is before the inactivation boundary: already folded into the summary, display only (one shade lighter) */
   faded: boolean
-  /** 刚从定位条跳过来的那一条：闪一下 */
+  /** The one just jumped to from the locate rail: flash once */
   flash: boolean
   /**
-   * 这一轮开始前注入的那几条提示词（人格 / 文档格式 / 技能库 / 提示词模块，
-   * 见 agent/messageKind）。它们排在回复的最前面逐条平铺，与思考、工具调用
-   * 同一层，而不是在对话流里单独画一条分界条。
-   * 由 useMessageList 从隐藏消息合成，身份只在 messages 变了之后才换。
+   * The prompt injections made before this turn (persona / document format / skill library /
+   * prompt module, see agent/messageKind). They lay out item by item at the very front of the
+   * reply, on the same layer as thinking and tool calls, instead of drawing a separate divider
+   * bar in the conversation stream.
+   * Synthesized by useMessageList from hidden messages; identity changes only after messages
+   * change.
    */
   prelude?: InjectItem[]
-  /** 每条消息的 DOM：定位条与缩放都要用（MindMessageRow 会把内层这一份登记进来） */
+  /** Each message's DOM: needed by the locate rail and scaling (MindMessageRow registers this inner copy) */
   msgRefs?: React.RefObject<Map<string, HTMLDivElement>>
-  /** 点中断说明旁的「继续」：恢复被中断的一轮（见 AgentPanel；只挂在正文的 NoticeBlock 上） */
+  /** 'Continue' next to the interruption note: resume an interrupted turn (see AgentPanel; mounted only on the body's NoticeBlock) */
   onResumeNotice?: () => void
   setBubblePreview: React.Dispatch<React.SetStateAction<MessageImage | null>>
-  /** 点击文件/图片附件时在标签页中打开 */
+  /** Open the file / image attachment in a tab on click */
   onOpenFile?: (pathOrRel: string, title?: string) => void
-  /** 目标 id：用于交付组件定位节点文档，避免多目标同名节点指针混淆 */
+  /** Target id: used by the delivery component to locate node documents, avoiding pointer confusion between same-named nodes across targets */
   goalId?: string
-  /** 思维层：去掉聊天气泡与聊天操作，消息行头部另由 MindMessageRow 提供 */
+  /** Mind layer: drop the chat bubble and chat actions; the message-row header is provided separately by MindMessageRow */
   mind?: boolean
-  /** 思维层里铺满整行（外部 agent / work 消息不再受 450px 气泡宽度限制） */
+  /** In the mind layer it fills the whole row (external agent / work messages are no longer limited to the 450px bubble width) */
   fill?: boolean
-  /** 正在流式生成：只影响正文里的光标的排版，不改消息结构 */
+  /** Streaming in progress: affects only the body caret layout, not the message structure */
   streaming?: boolean
 }
 
 /**
- * 单条消息：用户气泡 / 导师回复 / 导师动作的分界条。原来写在 useMessageList 的 map 里，
- * 挪出来只为了能 memo——DOM 结构与类名一字未改（Fragment 换成组件，不多一层节点）。
+ * One message: the divider between user bubble / mentor reply / mentor action. Originally
+ * written inside useMessageList's map; moved out only so it can be memoized — DOM structure and
+ * class names are unchanged (Fragment swapped for a component, no extra node).
  */
 export const MessageRow = memo(function MessageRow({
   m,
@@ -139,11 +146,11 @@ export const MessageRow = memo(function MessageRow({
               }
             >
               <Parts parts={m.parts} prelude={prelude} onResumeNotice={onResumeNotice} />
-              {/* 图片 / 视频嵌在气泡内侧底部，与群聊、私聊相同一套宫格 */}
+              {/* Images / videos embedded at the bubble's inner bottom, same grid as group chat and private chat */}
               <MessageMediaGrid images={m.images} files={m.files} />
             </div>
           ) : null}
-          {/* 非图片 / 视频文件挂在气泡外底侧 */}
+          {/* Non-image / video files attach below the bubble's outer bottom side */}
           {(m.files ?? []).some((f) => !isVideoFile(f)) && (
             <div className={'mt-1 flex flex-wrap gap-1.5 ' + (mind ? 'justify-start' : 'justify-end')}>
               {(m.files ?? [])
@@ -165,7 +172,7 @@ export const MessageRow = memo(function MessageRow({
     )
   }
 
-  // 导师回复
+  // Mentor reply
   return (
     <div
       ref={(el) => {
@@ -191,14 +198,15 @@ export const MessageRow = memo(function MessageRow({
   )
 })
 /**
- * 「询问」引文：显示在用户气泡上方，点击回到左侧文档把对应文字闪一下。
- * 用户看到的是引用内容本身，而不是一段看不懂的坐标。
+ * 'Ask' citation: shown above the user's bubble; clicking returns to the left document and
+ * flashes the matching text. What the user sees is the cited content itself, not an opaque
+ * coordinate.
  */
 function QuoteChip({ quote }: { quote: MessageQuote }) {
   const [missed, setMissed] = useState(false)
   const excerpt = quote.text.length > 80 ? `${quote.text.slice(0, 80)}…` : quote.text
   const jump = () => {
-    // 位置一并带上（start/end）：同一个词出现好几回时，只有坐标分得清用户划的是哪一处
+    // The position travels along (start/end): when the same word appears several times, only the coordinates tell which spot the user selected
     if (focusQuote({ text: quote.text, start: quote.start, end: quote.end })) setMissed(false)
     else setMissed(true)
   }
@@ -266,12 +274,13 @@ function MessageActions({ text }: { text: string }) {
   )
 }
 /**
- * 把一条消息的部件序列摊成一条条：提示词注入排在最前，思考、工具调用、提示词模块
- * 与正文、运行时提示各占一项，按原顺序平铺。归组规则在 panel/partGroups 里
- * （有单元用例钉着）——这里只管「怎么画」。
+ * Flatten one message's component sequence into rows: prompt injections first, then thinking,
+ * tool calls, prompt modules and body, runtime notices each as its own item, in original order.
+ * Grouping rules live in panel/partGroups (pinned by unit tests) — this layer only handles
+ * 'how to draw'.
  *
- * 不再有组壳：每一项自己折叠、自己带一条细分隔线，用户不必先点开一层
- * 「思考与工具 · N 步」再看里面。
+ * No more group shell: each item folds on its own with its own thin divider; the user no longer
+ * has to open a 'Thinking & tools · N steps' layer first to see inside.
  */
 function Parts({
   parts,
@@ -285,8 +294,9 @@ function Parts({
   streaming?: boolean
 }) {
   /**
-   * 过程件不再归组：思考、工具调用、提示词模块与轮开始时的提示词注入
-   * 都按原顺序直接平铺。每项仍是自己的折叠块，但用户不必先点开一层组壳。
+   * Process items are no longer grouped: thinking, tool calls, prompt modules and the prompt
+   * injection at turn start all lay out directly in original order. Each item is still its own
+   * folded block, but the user need not open a group shell first.
    */
   const items = flattenParts(parts, prelude)
   return (
@@ -322,29 +332,33 @@ function SinglePart({
 }
 
 /**
- * 思考过程气泡（消息流的嵌套件，也可能落单独立成条）。**无壳**：没有边框与
- * 底色，展开区与收起行之间只靠缩进与一截淡淡的间距分开。收起时露一行预览：
- * **内容的最后一行**，不换行，一直往右滚到最新处。
+ * Thinking-process bubble (a nested item in the message stream, sometimes standalone).
+ * **Shell-less**: no border or background; the expanded area and collapsed row are separated
+ * only by indent and a faint gap. When collapsed it shows one preview line: **the last line of
+ * the content**, not wrapping, scrolling right toward the latest text.
  *
- * 为什么不是「思考中…」那样的静态字样：模型思考可能安静十几秒，静态字样与卡死长得一模一样。
- * 一行不断往左滚的字，一眼就能看出「它还在写」——这正是这个气泡存在的意义。
- * 展开就是完整正文，预览随之收起（那时整段话都看得见了）；高度过渡见 moji-fold，
- * 内容的挂载时机见 useFold，底部给一个「收起」，读完就地收起。
+ * Why not a static 'Thinking…' style label: model thinking can be quiet for ten-plus seconds; a
+ * static label looks identical to a dead hang. A line of text continuously scrolling left makes
+ * it obvious at a glance that 'it is still writing' — that is the whole point of this bubble.
+ * Expanding shows the full body, and the preview collapses along with it (by then the whole
+ * passage is visible); height transition see moji-fold, content mount timing see useFold, and a
+ * 'Collapse' at the bottom folds it back in place once read.
  *
- * **展开后的正文限高**（用户定的）：一段思考可以是几千字，全摊开会把下面的正文
- * 顶出好几屏——那一块本来只是「它怎么想的」的旁注。超过上限就在框内滚动，
- * 滚动条细一档（moji-scroll-thin）：用户得看得见「下面还有」，而不是以为到此为止。
- * 流式期间还在写的时候，只要读者本来就停在底部就继续跟着贴底（往上翻过就不抢，
- * 与消息列表同一条礼貌）。
+ * **Expanded body height cap** (user-set): a thinking passage can run to thousands of words;
+ * laying it all out pushes the body below several screens — that block is at most a side note
+ * for 'what it was thinking'. Past the cap it scrolls inside the frame, with a slimmer scrollbar
+ * (moji-scroll-thin): the user must see 'there is more below', not assume this is the end. While
+ * still writing during streaming, if the reader was already pinned to the bottom, keep following
+ * (once scrolled up, do not snatch back — the same courtesy as the message list).
  */
 function ThinkingBlock({ text }: { text?: string }) {
   const { open, shown, toggle } = useFold()
   const safeText = typeof text === 'string' ? text : ''
   const tail = useMemo(() => lastLineOf(safeText), [safeText])
   const bodyRef = useRef<HTMLDivElement | null>(null)
-  /** 读者此刻是不是停在正文底部：流式续写时据此决定要不要跟着滚 */
+  /** Whether the reader is currently parked at the body bottom: on streaming continuation it decides whether to follow the scroll */
   const atBottomRef = useRef(true)
-  /** 上一次渲染的正文：只有它**变长了**才谈得上跟着滚（展开历史思考不该跳到末尾） */
+  /** Last rendered body: only when it **grew** does following make sense (expanding a historical thought must not jump to its end) */
   const prevText = useRef(safeText)
 
   useEffect(() => {
@@ -400,7 +414,7 @@ function ThinkingBlock({ text }: { text?: string }) {
   )
 }
 
-/** 运行时提示：输出被截断、步数用尽、正在重试等——让「异常终止」可见 */
+/** Runtime notice: output truncated, steps exhausted, retrying, etc. — makes an 'abnormal stop' visible */
 function NoticeBlock({
   level,
   text,
@@ -408,7 +422,7 @@ function NoticeBlock({
 }: {
   level: 'warn' | 'info'
   text: string
-  /** 提供时且这条是「应用退出被中断」的说明：末尾给一颗「继续」，一键恢复没跑完的 loop */
+  /** Provided and this one is the 'application exit interrupted' notice: a 'Resume' button at the restarts the unfinished loop in one click */
   onResume?: () => void
 }) {
   const resumable = !!onResume && isInterruptedNotice(text)
@@ -419,8 +433,9 @@ function NoticeBlock({
       }`}
     >
       {/*
-        mt-[4px]：图标与文字的**第一行**居中对齐——12.5px 的 leading-relaxed 行高约 20px，
-        12px 的图标上下各补 4px 才落在同一水平线上。
+        mt-[4px]: aligns the icon with the **first line** of text — 12.5px leading-relaxed
+        line height about 20px; the 12px icon needs 4px added top and bottom to sit on the
+        same horizontal line.
       */}
       <AlertTriangle size={12} className="mt-[4px] shrink-0" />
       <span className="min-w-0 flex-1">{text}</span>
@@ -439,28 +454,32 @@ function NoticeBlock({
 }
 
 /**
- * 「新建对话」的图标（NewChatIcon）搬去了 components/icons.tsx：侧栏的新建学习目标、
- * 打开本地文件与它是同一批手画图标，放在一起才好对齐视觉语言。
+ * The 'new conversation' icon (NewChatIcon) moved to components/icons.tsx: the sidebar's new
+ * learning goal and opening a local file are the same batch of hand-drawn icons, kept together
+ * so the visual language lines up.
  */
 
 /**
- * 工作流指令的分界条（开讲 / 出卷 / 阅卷 / 压缩…）。不显示指令原文（那是内部
- * 提示词，不是给用户看的话），只标出「这里发生了什么」；定位条按它做锚点，
- * 点一下能跳回来。
+ * Workflow-instruction divider strip (lecture opening / exam writing / grading / compaction…).
+ * The instruction body is not shown (that is an internal prompt, not something for the user);
+ * only 'what happened here' is marked. The locate rail anchors on it, clicking jumps back.
  *
- * **只有工作流指令才画这一条**（判据见 agent/messageKind）：人格、文档格式、技能库、
- * 提示词模块这些「提示词注入」逐项排在回复里，不再挤到这里来——从前它们混在
- * 一起，几条连着注入时这一行字会被挤出边界（用户报的那个 bug）。
+ * **Only workflow instructions draw this strip** (criterion see agent/messageKind): persona,
+ * document format, skill library and prompt modules — those 'prompt injections' lay out one
+ * by one in the reply and no longer crowd here. Previously they mixed together, and with several
+ * injections in a row this line was squeezed out of bounds (the bug the user reported).
  *
- * **相邻的分界条融成一条**：工作流常连着触发（出卷 → 阅卷），各画各的就是
- * 两条紧贴的横线，中间只隔一行字高的空——空间上重复表达「这里有一次导师动作」。
- * 融合后一条横线串起全部动作名，动作之间用一截细竖线分开（不用「·」：动作名
- * 本身可能带「·」，如「导师人格 · 标准导师」）。每条消息仍各自往 msgRefs 里
- * 注册自己的 DOM（就是这同一条分界条）：定位条的锚点一个不少。
+ * **Adjacent divider strips merge into one**: workflows often fire back to back (exam writing →
+ * grading); drawing each separately gives two tight horizontal lines separated by a gap one
+ * text line high — repeating 'a mentor action happened here' in space. After merging, one line
+ * strings together all action names, actions split by a thin vertical bar (not '·': action names
+ * themselves may carry '·', e.g. 'mentor persona · standard mentor'). Each message still
+ * registers its own DOM in msgRefs (this very divider strip): the rail's anchors are none lost.
  *
- * 排版是**可折行**的：动作名一多（或名字本身很长）就换行，而不是把整条挤出容器。
- * 单个名字还给了上限并截断（title 里留着全文）——一个名字就能占满一整行时，
- * 让它独占一行比让它把两边的横线顶没更好看。
+ * Layout **wraps**: when there are many actions (or a name is long), it wraps rather than
+ * pushing the whole strip out of the container. A single name also has a cap and truncates
+ * (full text kept in title) — when one name could fill a whole row, letting it own the row looks
+ * better than squeezing the lines out on both sides.
  */
 export function HiddenDivider({
   msgs,
@@ -473,7 +492,7 @@ export function HiddenDivider({
   flash: boolean
   msgRefs: React.RefObject<Map<string, HTMLDivElement>>
 }) {
-  /** 展开的是哪一条工作流指令（相邻分界条融成一条，展开按消息各自记） */
+  /** Which workflow instruction is expanded (adjacent strips merged into one; expansion recorded per message) */
   const [openId, setOpenId] = useState<string | null>(null)
   const openMsg = msgs.find((m) => m.id === openId) ?? null
   return (
@@ -489,7 +508,7 @@ export function HiddenDivider({
         (flash ? ' moji-msg-flash' : '')}
     >
       <div className="flex items-start gap-2">
-        {/* mt-[7px]：让那截横线落在这一行文字的**垂直中线**上（11px 字、行高约 16px） */}
+        {/* mt-[7px]: puts that horizontal line on the **vertical center** of this text row (11px font, line height about 16px) */}
         <span aria-hidden="true" className="mt-[7px] h-px min-w-4 flex-1 bg-line" />
         <span className="flex min-w-0 flex-wrap items-center justify-center gap-x-2 gap-y-1">
           {msgs.map((m, i) => {
@@ -520,9 +539,11 @@ export function HiddenDivider({
 }
 
 /**
- * 展开的「参数行 + 完整指令」：第一行列出这次工作流的启动实参（key = value 的小片），
- * 第二行是指令全文——指令里与实参对应的文字高亮，参数从哪来、落到了指令的哪句话上
- * 一眼对上。没有实参的工作流只有指令行。
+ * Expanded 'argument line + full instruction': the first line lists this workflow's startup
+ * arguments (a small key = value snippet), the second line is the full instruction — text in
+ * the instruction matching an argument is highlighted, so where the argument came from and
+ * which sentence it landed in line up at a glance. A workflow with no arguments shows the
+ * instruction line only.
  */
 function WorkflowDetail({ msg }: { msg: ConversationMessage }) {
   const instruction = msg.parts
@@ -558,7 +579,7 @@ function WorkflowDetail({ msg }: { msg: ConversationMessage }) {
   )
 }
 
-/** 把指令里与参数值相同的片段标出来；值太短（一两个字符）不高亮——到处都是误伤 */
+/** Highlight fragments in the instruction matching the argument value; too short a value (one or two characters) is not highlighted — otherwise it misfires everywhere */
 function highlightParams(text: string, params: Array<[string, string | number]>): Array<{ text: string; hit: boolean }> {
   const values = params
     .map(([, v]) => String(v))
@@ -584,14 +605,18 @@ function highlightParams(text: string, params: Array<[string, string | number]>)
 }
 
 /**
- * 动态注入的提示词模块（见 learn/ai/promptModules）在回复**内部**的折叠块。
+ * Folded block for a dynamically injected prompt module (see learn/ai/promptModules), inside
+ * the reply.
  *
- * 它与思考、工具调用是同一层——轮次进行中的一个片段，**不分割轮次**，也在 Parts 里
- * 逐项平铺：折叠时一行「提示词模块 · 界面操作 · 已注入上下文」
- * （与思考 / 工具同一套 chevron 词汇），展开看注入的全文。透明化是这套机制的立身之本：
- * 上下文里被注入了什么，用户随时点开就能看到。
+ * It sits at the same layer as thinking and tool calls — a segment within the ongoing turn,
+ * **does not split the turn**, and also lays out item by item in Parts: when folded one line
+ * 'prompt module · interface operation · injected into context' (same chevron vocabulary as
+ * thinking / tools), expanding shows the injected full text. Transparency is the foundation
+ * of this mechanism: whatever was injected into the context, the user can open it and see at
+ * any time.
  *
- * 自己**不画**下边框：整段过程已经逐项平铺，行与行之间只靠 Parts 的间距分开。
+ * It **does not** draw its own bottom border: the whole process already lays out item by item,
+ * rows separate only by the Parts spacing.
  */
 function PromptModuleBlock({ part }: { part: Extract<AgentPart, { type: 'prompt-module' }> }) {
   const [open, setOpen] = useState(false)
@@ -610,8 +635,9 @@ function PromptModuleBlock({ part }: { part: Extract<AgentPart, { type: 'prompt-
       </button>
       {open && (
         /*
-          展开体按 Markdown 渲染：注入的模块全文本来就是按 Markdown 写的（围栏、列表、
-          表格都有），裸 <pre> 只会把源码摆出来——渲染后才是它在上下文里的真实形态。
+          The expanded body renders as Markdown: the injected module full text is itself written
+          in Markdown (fences, lists, tables all present); a bare <pre> would only show the
+          source — rendered is its true form in the context.
         */
         <div className="moji-in-soft moji-scroll-thin mt-1.5 max-h-80 overflow-auto rounded border border-line bg-card/70 p-2.5 text-left text-[11.5px] leading-relaxed text-ink-soft">
           <MarkdownView html={renderNote(part.text)} className="moji-agent-md moji-md-soft" />
@@ -622,9 +648,10 @@ function PromptModuleBlock({ part }: { part: Extract<AgentPart, { type: 'prompt-
 }
 
 /**
- * 一条**通道消息**（Work / Agent 通道的跳边界注入，见 learn/roleWork）的折叠块。
- * 与 PromptModuleBlock 同一副样子：折叠时一行「通道消息 · id · 已注入上下文」，
- * 展开看全文（通道消息本来就是写给角色读的正文）。
+ * Folded block for a **channel message** (boundary-jumping injection in the Work / Agent
+ * channel, see learn/roleWork). Same look as PromptModuleBlock: when folded one line
+ * 'channel message · id · injected into context', expanding shows the full text (a channel
+ * message is body written for the role to read).
  */
 function ChannelMessageBlock({ part }: { part: Extract<AgentPart, { type: 'channel-message' }> }) {
   const [open, setOpen] = useState(false)
@@ -650,15 +677,20 @@ function ChannelMessageBlock({ part }: { part: Extract<AgentPart, { type: 'chann
 }
 
 /**
- * 一条**提示词注入**（人格 / 文档格式 / 技能库 / 提示词模块）的折叠块。
+ * Folded block for one **prompt injection** (persona / document format / skill library /
+ * prompt module).
  *
- * 与 PromptModuleBlock 是同一副样子、同一个道理：折叠时一行「导师人格 · ADHD 导师 ·
- * 已注入上下文」，展开看注入的全文。区别只在标题来源——模块块查模块表拿标题，
- * 这里直接用隐藏消息自己的 mark（那本来就是给人看的那句话）。
+ * Same look and same reasoning as PromptModuleBlock: when folded one line
+ * 'mentor persona · ADHD mentor · injected into context', expanding shows the injected full
+ * text. The only difference is the title source — the module block looks up the module table
+ * for its title, here the hidden message's own mark is used directly (that sentence was meant
+ * for people to read).
  *
- * 它取代的是从前那条分界条：一条分界条只说「导师动作」，而这几条根本不是动作，
- * 它们是**这一轮被补进上下文的提示词**——与思考、工具调用同一层。
- * 透明化不变：上下文里被注入了什么，用户随时点开就能看到。
+ * It replaces the old divider strip: a divider said only 'mentor action', but these are not
+ * actions at all — they are **prompts added to the context this turn**, same layer as thinking
+ * and tool calls.
+ * Transparency unchanged: whatever was injected into the context, the user can open and see
+ * it anytime.
  */
 export function InjectBlock({ item }: { item: InjectItem }) {
   const [open, setOpen] = useState(false)
@@ -686,14 +718,16 @@ export function InjectBlock({ item }: { item: InjectItem }) {
 }
 
 /**
- * 「回到最新」：脱离自动滚动后浮在列表右下角，点一下平滑滚到底并恢复跟随。
+ * 'Back to latest': after detaching from auto-scroll it floats at the list's bottom-right;
+ * clicking smoothly scrolls to the bottom and restores follow.
  *
- * 深色圆钮 + 向下箭头：它是一个「往下走」的动作，箭头比回旋镖更直白。
- * `unread > 0` 时上方顶一枚数字角标——人往上翻的时候，底下新到了几条要看得见；
- * 贴着底部（pinned）时调用方不渲染它，所以角标只在真正离开底部时出现。
+ * Dark round button + down arrow: it is a 'move down' action; an arrow reads clearer than a
+ * boomerang. When `unread > 0` a number badge sits on top — while scrolling up, the new
+ * arrivals below must be visible. When pinned to the bottom the caller does not render it, so
+ * the badge appears only when truly away from the bottom.
  *
- * 位置由调用方给（`className`）：私聊要避开最右边的消息定位条（right-8），
- * 群聊没有定位条，贴右边即可（right-4）。
+ * Position comes from the caller (`className`): private chat must avoid the rightmost message
+ * locate rail (right-8); group chat has no rail, hugging the right edge (right-4) is fine.
  */
 export function FollowLatestButton({
   onClick,
@@ -701,9 +735,9 @@ export function FollowLatestButton({
   className = '',
 }: {
   onClick: () => void
-  /** 底下还没看过的消息条数；0 = 不显角标 */
+  /** Count of messages below not yet read; 0 = no badge */
   unread?: number
-  /** 定位与间距（absolute / bottom / right 由调用方组合） */
+  /** Locate and spacing (absolute / bottom / right composed by the caller) */
   className?: string
 }) {
   const badge = unread > 99 ? '99+' : String(unread)
@@ -747,8 +781,9 @@ export function FollowLatestButton({
 }
 
 /**
- * 一枚引用 chip（React 侧，用户消息的分词产物）：#[{…}] 语法的文本在这里渲染成
- * 可点击的引用，点击打开它指向的文档 / 试卷（opener 由 LearnWorkspace 登记，见 lib/docChip）。
+ * One citation chip (React side, the user message's tokenized product): the text of the #[{…}]
+ * syntax renders here as a clickable citation; clicking opens the document / exam it points to
+ * (the opener is registered by LearnWorkspace, see lib/docChip).
  */
 function ChipView({ payload }: { payload: ChipPayload }) {
   return (
@@ -767,7 +802,7 @@ function ChipView({ payload }: { payload: ChipPayload }) {
   )
 }
 
-/** 消息文本 → 文字与 chip 交替：解析得开的 #[{…}] 成为一枚引用，其余照旧是文字 */
+/** Message text → alternating text and chips: a parseable #[{…}] becomes one citation, the rest stays plain text */
 function ChipText({ text }: { text: string }) {
   const segments = useMemo(() => splitChips(text), [text])
   return (
@@ -780,11 +815,12 @@ function ChipText({ text }: { text: string }) {
 }
 
 /**
- * 单个独立段落：memo 包装。
+ * One standalone paragraph: memo-wrapped.
  *
- * 为什么独立 memo：
- * 分段缓冲输出时，每多输出一段，历史已经渲染好的段落不会重新 reconcile 或重跑 marked.parse。
- * 新段落独立挂载并带有 moji-paragraph-in 渐进动画。
+ * Why a standalone memo:
+ * During buffered segmented output, each additional segment does not re-reconcile or rerun
+ * marked.parse on the already-rendered history paragraphs. The new paragraph mounts
+ * independently with the moji-paragraph-in progressive animation.
  */
 const ParagraphBlock = memo(function ParagraphBlock({
   rawText,
@@ -794,8 +830,8 @@ const ParagraphBlock = memo(function ParagraphBlock({
   animate?: boolean
 }) {
   const html = useMemo(() => {
-    // 裸网址会被 GFM 自动链接包成 <a>，把 token 拆碎在相邻文本节点里、hydrate 凑不齐
-    //（引用里带链接必踩）：渲染前把 token 掩蔽成哨兵，渲染后复原
+    // A bare URL gets wrapped into <a> by GFM, splitting the token across adjacent text nodes and leaving hydration unable to piece it together
+    // (a link inside a citation hits this for sure): mask the token into a sentinel before render, restore after
     const { masked, tokens } = maskChipTokens(rawText)
     return restoreChipTokens(renderNote(masked), tokens)
   }, [rawText])
@@ -808,10 +844,11 @@ const ParagraphBlock = memo(function ParagraphBlock({
 })
 
 /**
- * 导师正文分段缓冲渲染：
- * 按照换行符（\n / \n\n）与 Markdown 块级语法切分为独立段落。流式输出时每累加一段即渲染一段，
- * 各段落通过 ParagraphBlock 独立 memo，追加新段落时已渲染的历史段落绝对不重渲染，
- * 每个段落初次挂载时带有渐进动画（moji-paragraph-in）。
+ * Mentor body buffered segmented rendering:
+ * split into independent paragraphs on line breaks (\n / \n\n) and Markdown block syntax. On
+ * streaming output each accumulated segment renders one; paragraphs are independently memoed
+ * through ParagraphBlock, appended new paragraphs never re-render already-rendered history, and
+ * each paragraph carries the progressive animation (moji-paragraph-in) on first mount.
  */
 function TextBlock({ text, streaming = false }: { text: string; streaming?: boolean }) {
   const segments = useMemo(() => splitParagraphs(text, { streaming }), [text, streaming])

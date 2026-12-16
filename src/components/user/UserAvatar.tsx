@@ -6,21 +6,23 @@ import { t } from '../../i18n'
 
 interface Props {
   profile: UserProfile
-  /** 边长（像素） */
+  /** Side length (pixels) */
   size?: number
-  /** 颜色派生用的稳定种子（通常传用户 id），保证同一用户颜色一致 */
+  /** Stable seed for color derivation (usually the user id), so the same user always gets the same color */
   seed?: string
   className?: string
 }
 
 /**
- * 用户头像：有图片显示图片，否则用昵称/姓名首字生成文字头像。
- * 底色由 seed 派生，同一用户始终同色。
+ * User avatar: show the image if present, otherwise generate a text avatar from the first
+ * character of the nickname / name. Background color derives from seed; the same user always
+ * keeps the same color.
  *
- * 画像里的头像现在是一个 **URL**，不是图片本身（见 user/types 的 avatar 字段）。
- * 外链直接交给 `<img>`；内置的 `asset:…` 指向 `{user}/assets/` 里的文件，得**现读**
- * 成 data URL 才能给 `<img>` 用——异步那一下要有个状态，读不到（文件被删了、
- * 数据目录搬走了）就退回文字头像，而不是留一个破图。
+ * The avatar in the profile is now a **URL**, not the image itself (see the avatar field in
+ * user/types). External links go straight to `<img>`; the built-in `asset:…` points to a file
+ * under `{user}/assets/`, which must be **read** into a data URL before `<img>` can use it — the
+ * async read needs a state; if it cannot be read (file deleted, data directory moved), fall back
+ * to the text avatar rather than leaving a broken image.
  */
 export default function UserAvatar({ profile, size = 28, seed, className = '' }: Props) {
   const px = `${size}px`
@@ -28,11 +30,12 @@ export default function UserAvatar({ profile, size = 28, seed, className = '' }:
   const url = profile.avatar
 
   /**
-   * 解析结果连同**它是哪个地址解析出来的**一起存。
+   * Store the resolution result together with **which address it was resolved from**.
    *
-   * 这样「换了头像要立刻丢掉上一张的脸」就是一条纯判断（`resolved.url === url`），
-   * 不必在 effect 里先同步 setState 清一次——同步 setState 会多触发一轮渲染，
-   * 而且那种写法很难说清「清空」与「读回来」谁后到。
+   * That way 'discard the previous face right away when the avatar changes' is a pure check
+   * (`resolved.url === url`), instead of first clearing with a synchronous setState in the
+   * effect — a synchronous setState triggers an extra render round, and that style makes it hard
+   * to tell whether 'clear' or 'read back' arrives last.
    */
   const [resolved, setResolved] = useState<{ url: string; src: string | null } | null>(null)
 
@@ -47,7 +50,7 @@ export default function UserAvatar({ profile, size = 28, seed, className = '' }:
     }
   }, [url])
 
-  // 只认当前这个地址的那一份结果；旧的、还没读回来的，一律当作没有
+  // Only accept the result for this current address; older results and ones not read back yet are all treated as absent
   const src = resolved && resolved.url === url ? resolved.src : null
 
   if (src) {

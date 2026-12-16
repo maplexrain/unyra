@@ -1,29 +1,35 @@
 /**
- * 第 4 次迁移：**目标节点同级平铺存储（解耦拓扑层级）**。
+ * Migration 4: **flatten goal nodes to sibling storage (decouple topology hierarchy)**.
  *
- * ## 为什么要把嵌套目录展平成同级目录
+ * ## Why flatten nested directories into sibling directories
  *
- * 旧存储结构里，子节点的物理目录嵌套在父节点目录下（例如 docs/{目标}/{父节点}/{子节点}/...）。
- * 这种分层存储导致磁盘物理路径与拓扑连线强耦合：一旦拓扑图中解开父子关系、重新连线或挂到另一父级，
- * 物理磁盘路径深度随之改变甚至冲突。
+ * In the old storage structure, a child node's physical directory was nested under the parent's
+ * (e.g. docs/{goal}/{parent}/{child}/...). This layered storage tightly coupled the on-disk path
+ * to topology edges: once parent-child relations are undone, re-linked, or moved under another
+ * parent in the topology graph, the physical disk path depth changes or even conflicts.
  *
- * 新结构（平级存储）：
- * 目标下的所有非根节点全部平铺在目标目录下的一级子目录中（docs/{目标}/{节点}/）。
- * 拓扑图的父子连线随时解耦变更，节点物理目录永远不动。
+ * New structure (flat storage):
+ * All non-root nodes under a goal are flattened into one level of subdirectories under the goal
+ * directory (docs/{goal}/{node}/). The topology's parent-child edges can be decoupled and changed at
+ * any time; the node's physical directory never moves.
  *
- * ## 搬法
+ * ## How it moves
  *
- * 1. 扫描 docs/ 下所有节点文件，若不存在深度 > 4 的旧嵌套节点（形如 docs/{目标}/{父级}/{子级}/...），说明已平铺，直接跳过。
- * 2. 复用 parseDocsV3（读盘天然向下兼容多层路径）读取为完整内存 store。
- * 3. 用新平级 nodeLayout 配合 buildDocs 生成目标状态 desired。
- * 4. 对于物理路径发生变化的深层节点（如 oldDir !== newDir）：
- *    若存在 workspace/ 目录，安全迁移其工作区文件到新目录的 workspace/ 下。
- * 5. 覆盖写出所有新平级文件，并清理已被展平废弃的旧嵌套文件与空目录。
- * 6. 自查：读回数据并验证节点数不丢。
+ * 1. Scan every node file under docs/; if no old nested node of depth > 4 exists (shape
+ *    docs/{goal}/{parent}/{child}/...), it is already flat — skip directly.
+ * 2. Reuse parseDocsV3 (reading natively down-compatible with multi-level paths) to read into a full
+ *    in-memory store.
+ * 3. Use the new flat nodeLayout together with buildDocs to generate the target state desired.
+ * 4. For deep nodes whose physical path changed (oldDir !== newDir):
+ *    if a workspace/ directory exists, migrate its workspace files safely to the new directory's
+ *    workspace/;
+ * 5. Overwrite-write all new flat files, and clean up old nested files and empty directories the
+ *    flattening discarded.
+ * 6. Self-check: read the data back and verify no node is lost.
  *
- * ## 幂等
+ * ## Idempotency
  *
- * 没有深层嵌套节点的目录直接跳过，重跑安全无副作用。
+ * Directories with no deep nested nodes are skipped directly; rerunning is safe with no side effects.
  */
 
 import type { MigrationContext, MigrationScript, MigrationStepResult } from './types'
@@ -63,7 +69,7 @@ export async function migrateFlattenGoalNodes(ctx: MigrationContext): Promise<Mi
     return { ok: true, step: 4, modifiedFiles: [], details: '没有可迁移的数据' }
   }
 
-  // 检查是否存在深度大于 4 的节点文件（docs/{目标}/{父级}/{子级}/{子级}.node.json 深度为 5）
+  // Check for node files deeper than 4 (docs/{goal}/{parent}/{child}/{child}.node.json has depth 5)
   const files = new Map<string, string>()
   let hasNestedNodes = false
 
@@ -91,7 +97,7 @@ export async function migrateFlattenGoalNodes(ctx: MigrationContext): Promise<Mi
     return { ok: true, step: 4, modifiedFiles: [], details: '没有有效的学习目标数据' }
   }
 
-  // 建立旧节点目录映射：nodeId -> oldDir (如 docs/微积分/极限/导数)
+  // Build the old node directory map: nodeId -> oldDir (e.g. docs/{goal}/{parent}/{child})
   const oldNodeDirs = new Map<string, string>()
   for (const [userRel, text] of files) {
     if (!userRel.endsWith('.node.json')) continue
@@ -105,11 +111,11 @@ export async function migrateFlattenGoalNodes(ctx: MigrationContext): Promise<Mi
     }
   }
 
-  // 计算平级新布局与文件
+  // Compute the flat new layout and files
   const desired = buildDocs(store)
   const layout = nodeLayout(store)
 
-  // 1. 迁移节点工作区（workspace/）：如果有节点目录改变且旧目录有工作区文件
+  // 1. Migrate node workspace (workspace/): if the node directory changed and the old dir had workspace files
   for (const node of store.nodes) {
     const oldDir = oldNodeDirs.get(node.id)
     const loc = layout.get(node.id)
@@ -147,7 +153,7 @@ export async function migrateFlattenGoalNodes(ctx: MigrationContext): Promise<Mi
     }
   }
 
-  // 2. 写出新平级布局文件
+  // 2. Write the new flat layout files
   const modifiedFiles: string[] = []
   for (const [rel, text] of desired) {
     const ok = await ctx.storage.writeText(`${prefix}${rel}`, text)
@@ -156,7 +162,7 @@ export async function migrateFlattenGoalNodes(ctx: MigrationContext): Promise<Mi
   }
   ctx.log(`写出 ${modifiedFiles.length} 个平级布局文件`)
 
-  // 3. 删除旧多层嵌套文件（新布局不再产出的旧路径）
+  // 3. Delete old multi-level nested files (old paths the new layout no longer produces)
   const keep = [...desired.keys()]
   const stale = [...files.keys()].filter((rel) => !desired.has(rel))
   for (const rel of stale) {
@@ -165,7 +171,7 @@ export async function migrateFlattenGoalNodes(ctx: MigrationContext): Promise<Mi
   }
   ctx.log(`清理了 ${stale.length} 个旧多层嵌套文件`)
 
-  // 4. 清理已被展平的旧嵌套空目录（只删新布局里不再有文件的深层目录，不碰目标目录）
+  // 4. Clean up empty old nested directories already flattened (only deep dirs with no files in the new layout; do not touch the goal directory)
   const oldParentDirs = new Set<string>()
   for (const rel of stale) {
     const parts = rel.split('/')
@@ -179,7 +185,7 @@ export async function migrateFlattenGoalNodes(ctx: MigrationContext): Promise<Mi
     await ctx.storage.removePath(`${prefix}${d}`)
   }
 
-  // 5. 自查：新布局必须能被读回，且节点数逐一吻合
+  // 5. Self-check: the new layout must be readable back, and the node count matches one by one.
   const written = new Map<string, string>()
   for (const rel of modifiedFiles) written.set(rel, desired.get(rel) ?? '')
   const reread = parseDocsV3(written, state)

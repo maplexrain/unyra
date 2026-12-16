@@ -1,23 +1,25 @@
 /**
- * 自定义视频播放器组件 (VideoPlayer)
+ * Custom video player component (VideoPlayer).
  *
- * 功能特性：
- * 1. 基础播放控制：播放/暂停、进度跳转、缓冲进度、时间展示 (当前/总长)；
- * 2. 倍速调节：最低 0.25x，最高 3.0x，支持预设项选择与微调，记忆设置；
- * 3. 音量调节：静音切换、平滑滑动调节，记忆音量设置；
- * 4. 全屏与快捷键：全屏切换、双击全屏、空格播放暂停、方向键快进快退与音量；
- * 5. 外挂字幕：支持导入 .srt, .vtt, .json 字幕，内置/外挂切换，时间轴微调 (-1s ~ +1s)，屏幕字幕渲染；
- * 6. 进度条悬停预览：实时计算悬停时间戳，离屏绘制 16:9 视频帧缩略图预览；
- * 7. 画面截图：全分辨率当前帧截图，自动下载并写入剪贴板，带快门闪光反馈；
- * 8. 画面镜像：水平翻转画面（舞蹈/教学/手势学习必备），不影响字幕与 UI 控件；
- * 9. 界面美化：磨砂暗色渐变、控制栏无操作 2.5 秒平滑自动隐藏、大尺寸中心播放指示器、Toast 交互提示。
+ * Features:
+ * 1. Basic playback control: play/pause, seek, buffered progress, time display (current/total);
+ * 2. Playback speed: 0.25x minimum, 3.0x maximum, preset selection and fine adjustment, settings persisted;
+ * 3. Volume: mute toggle, smooth slider, volume persisted;
+ * 4. Fullscreen and shortcuts: fullscreen toggle, double-click fullscreen, space play/pause, arrow keys seek and volume;
+ * 5. External subtitles: import .srt, .vtt, .json subtitles, built-in/external switch, timeline trim (-1s ~ +1s), on-screen subtitle rendering;
+ * 6. Progress-bar hover preview: real-time timestamp, offscreen 16:9 thumbnail frame preview;
+ * 7. Frame capture: full-resolution current frame, auto-download and write to clipboard, shutter flash feedback;
+ * 8. Mirror: horizontally flip the frame (essential for dance/teaching/gesture learning), subtitles and UI controls unaffected;
+ * 9. UI polish: frosted dark gradient, control bar auto-hides after 2.5s idle, large center play indicator, Toast hints.
  *
- * 拆分结构（原样搬运，中文理由注释随代码走）：播放控制逻辑 → useVideoPlayback.ts；
- * 字幕系统 → useVideoSubtitles.ts；总结分段的时刻匹配 → useVideoChapters.ts；
- * 进度条交互区（分段点 onMouseDown stopPropagation 敏感区在组件内原样保留）→
- * VideoProgressBar.tsx；底部控制条按钮行 → VideoControlBar.tsx；常量与本地存储读取 →
- * videoPlayerShared.ts。本文件是对外门面：props/handle 接口、换集幕布与 JSX 编排，
- * 既有导出（含 default）全部不变。
+ * Split structure (carried over as-is; rationale comments follow the code): playback control
+ * logic → useVideoPlayback.ts; subtitle system → useVideoSubtitles.ts; summary segment
+ * timestamp matching → useVideoChapters.ts; progress-bar interaction area (the segment-point
+ * onMouseDown stopPropagation sensitive zone is kept as-is inside the component) →
+ * VideoProgressBar.tsx; bottom control bar button row → VideoControlBar.tsx; constants and
+ * local storage reads → videoPlayerShared.ts. This file is the external facade: props/handle
+ * interface, episode-switch curtain and JSX orchestration; existing exports (including default)
+ * are unchanged.
  */
 
 import React, {
@@ -45,7 +47,7 @@ import { useVideoSubtitles } from './useVideoSubtitles'
 export interface VideoPlayerProps {
   src: string
   title?: string
-  /** 顶部标题的副行：当前选集 / 分 P（可空） */
+  /** Sub-line under the top title: current episode / part P (may be empty) */
   subLabel?: string
   durationMs?: number
   transcript?: Transcript | null
@@ -53,25 +55,28 @@ export interface VideoPlayerProps {
   onSeeked?: (currentMs: number) => void
   onExternalSubtitleLoaded?: (transcript: Transcript) => void
   /**
-   * 右侧悬浮面板（合集 / 选集列表）。挂在**播放器根容器里**——全屏时也能打开，
-   * 这是它不进外层布局的原因（全屏只显示 containerRef 的子树）。
+   * Right floating panel (collection / episode list). Mounted inside the player root
+   * container — it opens even in fullscreen, which is why it is not in the outer layout
+   * (fullscreen shows only the containerRef subtree).
    */
   sidePanel?: React.ReactNode
   /**
-   * 切换选集时的「冻结帧」幕布：token 变化即显示 src（上一集的最后一帧），
-   * 新流首帧就绪（loadeddata）后淡出。只影响视觉，不参与播放逻辑。
+   * "Freeze frame" curtain while switching episodes: shown with the src on token change
+   * (the last frame of the previous episode), faded out once the new stream's first frame is
+   * ready (loadeddata). Visual only, no part of playback logic.
    */
   transitionStill?: { token: string; src: string } | null
-  /** 底部控件栏的「选集 / 合集列表」开关（没有列表时不传，按钮不画） */
+  /** Bottom control bar's collection/episode list toggle (omitted when there is no list; button not drawn) */
   onToggleSidePanel?: () => void
-  /** 列表此刻是否展开（决定按钮高亮与提示语） */
+  /** Whether the list is expanded right now (drives button highlight and hint text) */
   sidePanelOpen?: boolean
-  /** 页签此刻是否激活：视频页签 keepalive 只藏不卸，藏起来的时候必须停播 */
+  /** Whether the tab is active: the video tab keepalive hides without unmounting; playback must stop while hidden */
   active?: boolean
   /**
-   * 当前来源的 AI 语义分段（「视频分段」，见 learn/video/summarize）：
-   * 进度条上的分段点——点一下跳到那段开头，悬停给这一段的内容概述；
-   * 悬停预览落进某一段之内时，预览下方显示那段标题。
+   * Current source's AI semantic segments ("video segments", see learn/video/summarize):
+   * segment points on the progress bar — click to jump to the segment start, hover to see
+   * its summary; when the hover preview falls inside a segment, that segment's title shows
+   * below the preview.
    */
   chapters?: VideoChapter[] | null
   className?: string
@@ -86,14 +91,14 @@ export interface VideoPlayerProps {
 
 export interface VideoPlayerHandle {
   seekMs: (ms: number) => void
-  /** 抓当前画面为 dataURL：切换选集前冻结上一帧，盖住新流首帧到来前的黑屏 */
+  /** Grab the current frame as dataURL: freeze the last frame before switching episodes, covering the black screen before the new stream's first frame arrives */
   captureFrame: () => string | null
   play: () => Promise<void>
   pause: () => void
   getVideoElement: () => HTMLVideoElement | null
-  /** 读静音态（页签条快捷按钮用；与播放器按钮、持久化是同一份状态） */
+  /** Read muted state (used by the tab-bar quick button; same state as the player button and persistence) */
   getMuted: () => boolean
-  /** 写静音态：进状态机，元素属性由同步 effect 落下去 */
+  /** Write muted state: into the state machine; the element attribute is applied by the sync effect */
   setMuted: (muted: boolean) => void
 }
 
@@ -132,8 +137,8 @@ export const VideoPlayer = forwardRef<VideoPlayerHandle, VideoPlayerProps>(
     const progressBarRef = useRef<HTMLDivElement | null>(null)
     const fileInputRef = useRef<HTMLInputElement | null>(null)
 
-    // 播放控制（播放/进度/缓冲、音量/倍速、全屏/镜像、菜单弹层、反馈提示与全部控制回调）：
-    // 状态与逻辑收进 useVideoPlayback；门面 JSX 也要挂的同几块 ref 由门面创建后递进来（仓库惯例）
+    // Playback control (play/progress/buffered, volume/speed, fullscreen/mirror, menu popups, feedback hints and all control callbacks):
+    // State and logic live in useVideoPlayback; the same refs the facade JSX needs are created here and passed in (repo convention)
     const {
       isPlaying,
       setIsPlaying,
@@ -200,7 +205,7 @@ export const VideoPlayer = forwardRef<VideoPlayerHandle, VideoPlayerProps>(
       previewCanvasRef,
     })
 
-    // 字幕系统（轨道 / 外挂 / 时间轴偏移 / 字号缩放）：状态与导入逻辑收进 hook，showToast 递进去
+    // Subtitle system (tracks/external/timeline offset/font scaling): state and import logic live in the hook, showToast passed in
     const {
       subtitleTrack,
       setSubtitleTrack,
@@ -214,13 +219,13 @@ export const VideoPlayer = forwardRef<VideoPlayerHandle, VideoPlayerProps>(
       clearExternalSubtitles,
     } = useVideoSubtitles({ showToast, onExternalSubtitleLoaded })
 
-    /** 换集幕布（冻结上一帧）：token 变了才换图；新流首帧到了再淡出 */
+    /** Episode-switch curtain (freeze last frame): swap the image only when the token changes; fade out when the new stream's first frame arrives */
     const [still, setStill] = useState<{ token: string; src: string } | null>(null)
     const [stillFading, setStillFading] = useState(false)
     const stillRef = useRef<{ token: string; src: string } | null>(null)
     const stillTokenRef = useRef('')
 
-    // 暴露给父组件的引用方法
+    // Reference methods exposed to the parent component
     useImperativeHandle(
       ref,
       () => ({
@@ -243,20 +248,21 @@ export const VideoPlayer = forwardRef<VideoPlayerHandle, VideoPlayerProps>(
         getMuted: () => isMutedRef.current,
         setMuted: applyMuted,
       }),
-      // setCurrentTime（useState setter）/ isMutedRef（ref）都是稳定引用，补进依赖只为过 lint，行为不变
+      // setCurrentTime (useState setter) / isMutedRef (ref) are stable references; adding them to deps is only to pass lint, behavior unchanged
       [captureFrame, applyMuted, setCurrentTime, isMutedRef],
     )
 
     /**
-     * 父组件传来幕布：**只排队，不立刻显示**。点击下一集时旧画面还在播，
-     * 提前盖上就成了「画面冻住 1~2 秒」；等 src 真正切换那一刻（见下）再亮出来。
+     * Parent passes in the curtain: queue only, do not show immediately. On clicking next
+     * episode the old frame is still playing; covering it early would make it look "frozen
+     * for 1–2 seconds"; reveal it when the src actually switches (see below).
      */
     const pendingStillRef = useRef<{ token: string; src: string } | null>(null)
     useEffect(() => {
       if (transitionStill) pendingStillRef.current = transitionStill
     }, [transitionStill])
 
-    /** 新流首帧就绪后淡出幕布；重复调用无害 */
+    /** Fade out the curtain after the new stream's first frame is ready; repeated calls are harmless */
     const releaseStill = useCallback(() => {
       if (!stillRef.current) return
       stillRef.current = null
@@ -267,7 +273,7 @@ export const VideoPlayer = forwardRef<VideoPlayerHandle, VideoPlayerProps>(
       }, 220)
     }, [])
 
-    /** 兜底：流卡住时别让幕布永久盖着画面（8 秒） */
+    /** Fallback: if the stream stalls, do not let the curtain cover the frame forever (8s) */
     useEffect(() => {
       if (!still) return
       const timer = window.setTimeout(() => releaseStill(), 8000)
@@ -275,9 +281,10 @@ export const VideoPlayer = forwardRef<VideoPlayerHandle, VideoPlayerProps>(
     }, [still, releaseStill])
 
     /**
-     * 换流（切换选集 / 换来源）：**在同一只 <video> 上重载**，不重建组件——
-     * 全屏状态挂在容器上，容器一重建浏览器就退出全屏。这里手动 load + 起播，
-     * 补上原先靠 autoPlay 起播的那一份行为。
+     * Switching streams (change episode / source): reload on the same <video>, no component
+     * rebuild — fullscreen state hangs on the container; rebuilding it exits fullscreen in the
+     * browser. Here we load + start playback manually, making up for the behavior that
+     * autoPlay used to provide.
      */
     const prevSrcRef = useRef(src)
     useEffect(() => {
@@ -285,7 +292,7 @@ export const VideoPlayer = forwardRef<VideoPlayerHandle, VideoPlayerProps>(
       prevSrcRef.current = src
       const video = videoRef.current
       if (!video) return
-      // 幕布就在这一刻亮出来：新 src 已挂上、首帧还没到，正是不该看见黑屏的窗口
+      // The curtain reveals at exactly this moment: new src mounted, first frame not yet arrived — the window where black screen must not be visible
       const pending = pendingStillRef.current
       if (pending && pending.token !== stillTokenRef.current) {
         stillTokenRef.current = pending.token
@@ -296,16 +303,16 @@ export const VideoPlayer = forwardRef<VideoPlayerHandle, VideoPlayerProps>(
       setCurrentTime(0)
       setBuffered(0)
       setCenterIndicator(null)
-      // 外挂字幕属于上一集：换流时清掉，免得把别人的字幕挂在新集上（见 useVideoSubtitles.clearExternalSubtitles）
+      // External subtitles belong to the previous episode: clear them on stream switch, so someone else's subtitles are not left on the new episode (see useVideoSubtitles.clearExternalSubtitles)
       clearExternalSubtitles()
       video.load()
       void video.play().catch(() => {
-        // 浏览器可能拦自动播放：留着暂停态，用户点一下即可
+        // The browser may block autoplay: keep paused; one click from the user starts it
       })
-      // setCurrentTime / setBuffered / setCenterIndicator（useState setter）与 clearExternalSubtitles（useCallback []）都是稳定引用，补进依赖只为过 lint，行为不变
+      // setCurrentTime / setBuffered / setCenterIndicator (useState setters) and clearExternalSubtitles (useCallback []) are stable references; added to deps only to pass lint, behavior unchanged
     }, [src, setCurrentTime, setBuffered, setCenterIndicator, clearExternalSubtitles])
 
-    // 计算当前应当显示的字幕
+    // Compute the subtitle that should display right now
     const activeSegments: TranscriptSegment[] =
       subtitleTrack === 'external'
         ? externalSegments
@@ -318,17 +325,17 @@ export const VideoPlayer = forwardRef<VideoPlayerHandle, VideoPlayerProps>(
         ? findActiveSubtitle(activeSegments, currentMs, subtitleOffsetMs)
         : null
 
-    // 进度条百分比
+    // Progress bar percentage
     const currentPercent = effectiveDuration > 0 ? (currentTime / effectiveDuration) * 100 : 0
     const bufferedPercent = effectiveDuration > 0 ? (buffered / effectiveDuration) * 100 : 0
 
     /*
-     * 悬停时刻落在哪个分段之内（progress bar 预览下方的分段标题）：
-     * startMs <= 悬停时刻 < 下一段的 startMs（最后一段到片尾）。
+     * Which segment the hover timestamp falls in (segment title below the progress-bar preview):
+     * startMs <= hover time < next segment's startMs (last segment runs to the end).
      */
     const hoverChapter = findHoverChapter(chapters, hoverTime)
 
-    // 根据播放器自身尺寸（宽、高与视频画面比例）精确计算字幕字号与定位
+    // Precisely compute subtitle font size and positioning from the player's own size (width, height and video frame ratio)
     const subtitleLayout = calculateSubtitleLayout(
       playerDimensions.width,
       playerDimensions.height,
@@ -347,7 +354,7 @@ export const VideoPlayer = forwardRef<VideoPlayerHandle, VideoPlayerProps>(
           isFullscreen && !isControlsVisible ? 'cursor-none' : ''
         } ${fsAnimating ? 'moji-fs-in' : ''} ${className}`}
       >
-        {/* 快门闪光层 */}
+        {/* Shutter flash layer */}
         <div
           className={`pointer-events-none absolute inset-0 z-40 bg-white transition-opacity duration-200 ${
             flashActive ? 'opacity-70' : 'opacity-0'

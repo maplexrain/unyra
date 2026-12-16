@@ -1,22 +1,30 @@
 /**
- * 一次语音输入的会话：**按一下开始录 → 边说边把文字写进输入框 → 再按一下（或敲空格）结束**。
+ * One voice-input session: **tap to start recording → speak while text is written into the
+ * input box → tap again (or press space) to end**.
  *
- * 文字怎么做到「实时」：把这一段音频一直攒着（不切片），说话途中每约 1.2 秒把
- * **整段**送去识别一次，拿回来的全文**整段替换**输入框里这一段已经写下的字。
- * 于是用户看到的是文字越写越完整，而不是等停顿才冒出来；模型每次都有完整上下文，
- * 也不会像 1 秒切片那样被拦腰截断、对着噪声编词。
+ * How the text feels 'real-time': keep this segment's whole audio (no slicing), and about
+ * every 1.2 s while speaking send the **whole segment** for recognition once; the returned
+ * full text **replaces** what this segment has already written in the box. So the user sees
+ * the text grow more complete rather than appearing only after a pause; the model always
+ * has full context and is not, like 1-second slices, cut in half and forced to invent words
+ * against noise.
  *
- * 什么时候定稿（之后另起一段）：识别结果以句末标点收尾、并且已经静下来一小会儿，
- * 或者这一段攒到 12 秒（防止单次推理无上限变慢），或者用户按了结束。
+ * When to finalize (then start a new segment): the result ends with sentence-ending
+ * punctuation and has been quiet for a little while, or the segment reaches 12 s (keeps a
+ * single inference from slowing without limit), or the user pressed end.
  *
- * **静音不送识别**：每一拍取一次话筒的峰值电平，只看**最近两秒的起伏**判断有没有人声
- * （稳态噪声是平的，再响也不算）；一直没有人声就把缓存丢掉，绝不把纯静音送给模型。
- * 送识别前还会裁掉段首段尾的静音，模型少看见静音就少「编」。
+ * **Silence is not sent for recognition**: sample the mic peak level every beat and judge
+ * voice only by the **recent two seconds' variation** (steady noise is flat, however loud);
+ * with no human voice the cache is discarded, and pure silence is never sent to the model.
+ * Leading and trailing silence is trimmed before recognition, so the model sees less
+ * silence and invents less.
  *
- * 文字怎么落地：这一层不认识输入框，只把「这一段最新的全文」交给**登记的接收方**
- * （见 setVoiceSink 的 update / commit）。输入框那一侧负责记住落点、整段替换。
+ * How the text lands: this layer does not know the input box; it only hands the segment's
+ * **latest full text** to the **registered sink** (see update / commit in setVoiceSink).
+ * The input-box side keeps the landing point and replaces the segment wholesale.
  *
- * 音频不出内存：录到的 PCM 只在这一次识别里存在，解完就丢，不写盘、不留存。
+ * Audio stays in memory: the recorded PCM exists only for this recognition, dropped after
+ * decoding; no disk write, no persistence.
  */
 
 import { t } from '../../i18n'
@@ -29,62 +37,66 @@ export type VoicePhase = 'idle' | 'recording' | 'working' | 'error'
 
 export interface VoiceState {
   phase: VoicePhase
-  /** 已经录了多少秒（录音时给界面报数） */
+  /** How many seconds have been recorded (reported to the UI while recording) */
   seconds: number
-  /** 话筒电平（0..1）：录音中那颗红点跟着它放大，用户能看出「它听得见」 */
+  /** Mic level (0..1): the red recording dot scales with it, so the user can see 'it can hear me' */
   level: number
-  /** 出错时的一句话；空串表示没有话说 */
+  /** One-line message on error; empty string means nothing to say */
   message: string
 }
 
 /**
- * 输入框那一侧的落字接口：
- * - update：这一段的**全文**（不是增量）——替换上一次写进去的同段文字；
- * - commit：这一段定稿，下一段文字另起。
+ * The input-box side's landing interface:
+ * - update: this segment's **full text** (not an increment) — replaces the same segment's
+ *   text written last time;
+ * - commit: this segment is finalized, the next segment starts over.
  */
 export interface VoiceSink {
   update(text: string): void
   commit(): void
 }
 
-/** 取话筒数据的节拍：100ms 一拍，够快，也不至于每帧都去碰音频 */
+/** Mic sampling beat: 100 ms per beat — fast enough, without touching audio every frame */
 const TICK_MS = 100
 /**
- * 一次最多录多久。到点自动收尾（与手动结束同一条路）：
- * 忘了按结束的人不该把麦克风一直占着。
+ * Max recording length per session. Wrap up automatically when the limit hits (same path
+ * as manual end): someone who forgot to press end should not hold the mic forever.
  */
 const MAX_SECONDS = 120
-/** 比这还短的录音直接丢掉：多半是误触，解出来只会是幻觉 */
+/** Recordings shorter than this are dropped outright: mostly an accidental touch, and decoding would only yield hallucination */
 const MIN_SECONDS = 0.4
-/** 说话途中每隔这么久把整段重解一次（送的是整段，不是切片） */
+/** While speaking, re-decode the whole segment at this interval (the whole segment is sent, not slices) */
 const ATTEMPT_MS = 1200
-/** 第一次至少攒这么久再解：太短的音频既切不出话，也容易让模型瞎猜 */
+/** First wait at least this long before decoding: audio too short yields no words and easily prompts the model to guess */
 const FIRST_ATTEMPT_SECONDS = 1.5
-/** 一段话最长攒多久就定稿：不是固定切片，只是一句特别长的话的上限 */
+/** How long one utterance may accumulate before finalizing: not a fixed slice, just the ceiling for an unusually long sentence */
 const MAX_SEGMENT_SECONDS = 12
-/** 静下来这么久算这一句说完：把已经写下的文字定稿，下一句另起 */
+/** Quiet for this long means the sentence is done: finalize the text already written, start the next sentence */
 const COMMIT_PAUSE_MS = 1200
-/** 连续这么久没检测到人声：缓存丢掉，**不送识别**（送进去只会得到编出来的字） */
+/** No voice detected for this long in a row: discard the cache, **do not send for recognition** (sending would only yield invented words) */
 const SILENCE_DROP_MS = 3000
 /**
- * 判断「这一段到底有没有人声」不能只看绝对电平：话筒增益差别太大，安静的人说话
- * 可能是 0.003，而吵的屋子底噪就有 0.004；风扇再响也是平的。所以看**最近两秒的起伏**。
+ * Judging whether this segment has any human voice cannot rely on absolute level alone: mic
+ * gain varies hugely — a quiet person may speak at 0.003, while a noisy room's floor noise
+ * is already 0.004; a fan however loud stays flat. So look at the **recent two seconds'
+ * variation**.
  *
- * 门限随「降噪强度」（设置 → 插件 → 语音输入）缩放：0 = 几乎不降噪（最灵敏），
- * 100 = 只对明显、持续的人声反应。三个数一起动：
- * - 起伏倍数：1 → 3.5；
- * - 最低峰值：0.0002 → 0.003；
- * - 持续块数：1 → 2（约 250ms）。
+ * The gate scales with the 'denoise strength' (Settings → Plugins → Voice input): 0 =
+ * almost no denoise (most sensitive), 100 = reacts only to clear, sustained voice. Three
+ * numbers move together:
+ * - variation multiplier: 1 → 3.5;
+ * - minimum peak: 0.0002 → 0.003;
+ * - sustained blocks: 1 → 2 (about 250 ms).
  */
 const GATE_RATIO_LOW = 1
 const GATE_RATIO_HIGH = 3.5
 const GATE_PEAK_LOW = 0.0002
 const GATE_PEAK_HIGH = 0.003
 
-/** 结束时兜底的「确实有音频」底线：不随滑杆抬高（宁可多解一次，也别把话吞掉） */
+/** Floor-level 'there really is audio' backstop at end: not raised by the slider (rather decode once more than swallow speech) */
 const HARD_AUDIBLE_PEAK = 0.0006
 
-/** 把 0–100 的降噪强度换算成三条人声门限 */
+/** Convert the 0–100 denoise strength into the three voice gates */
 function noiseGateOf(): { ratio: number; minPeak: number; chunks: number } {
   const s = Math.min(100, Math.max(0, loadVoiceSettings().noiseGate)) / 100
   return {
@@ -94,73 +106,77 @@ function noiseGateOf(): { ratio: number; minPeak: number; chunks: number } {
   }
 }
 
-/** 人声判据只看最近这么久：一声「咔哒」最多影响两秒，之后必须让位给新的判断 */
+/** The voice criterion looks back only this far: a 'click' affects at most two seconds, then must yield to a fresh judgment */
 const LEVEL_WINDOW_MS = 2000
-/** 「刚才还在说话」的相对门限：低于最近两秒最响的四分之一，就算停顿 */
+/** Relative 'still speaking' gate: below a quarter of the loudest of the recent two seconds, count as a pause */
 const VOICE_RATIO = 0.25
-/** 句末标点：识别结果以它收尾、且已经静下来，就把这一段定稿 */
+/** Sentence-ending punctuation: finalize this segment when the result ends with it and has gone quiet */
 const TERMINAL = /[。！？.!?…]$/
 /**
- * 只有标点 / 空白的结果：模型对着静音经常吐一个「。」。它不算文字，
- * 一律当没听见——否则噪声每一次触发识别都会在输入框里落一个句号。
+ * Result of punctuation / whitespace only: the model often emits a '。' against silence.
+ * It is not text; treat all as unheard — otherwise every noise-triggered recognition would
+ * land a period in the input box.
  */
 const PUNCT_ONLY = /^[\s。．.，,、；;：:！？!?…·~～\-—_'"“”‘’()（）[\]【】]*$/
-/** 识别前从段首 / 段尾各留一点余量裁掉无人声的部分：静音少了，模型就不容易「编」 */
+/** Before recognition, trim leading / trailing silent parts with a little margin each side: less silence, less model invention */
 const TRIM_HEAD_MS = 200
 const TRIM_TAIL_MS = 350
 
 let state: VoiceState = { phase: 'idle', seconds: 0, level: 0, message: '' }
 const listeners = new Set<() => void>()
-/** 这一段最新的全文交给谁（见 setVoiceSink） */
+/** Who receives this segment's latest full text (see setVoiceSink) */
 let sink: VoiceSink | null = null
 /**
- * 接收方的登记序号：页签是 keepalive 的（每枚都挂着一个输入框），后登记的会顶掉先登记的；
- * 注销时只有「自己还是最新的那一个」才清空，否则切页签时旧面板的清理会把新面板顶掉。
+ * Sink registration sequence: tabs are keepalive (each holds an input box), so a later
+ * registration displaces an earlier one; on unregister, only the side that is still the
+ * latest one clears itself — otherwise switching tabs lets the old panel's cleanup displace
+ * the new panel.
  */
 let sinkSeq = 0
 let mic: MicSession | null = null
 let timer: number | null = null
-/** 递增令牌：取消 / 重新开始之后，旧的那一趟回来时认得出自己已经过期 */
+/** Monotonic token: after cancel / restart, a returning old run can tell it is expired */
 let token = 0
 
 /**
- * 这一段的音频（自上一次定稿 / 丢弃以来攒的）。
- * 它按**自然停顿**切段，不是按固定时长——这是不把一句话拦腰截断的关键。
+ * This segment's audio (accumulated since the last finalize / discard).
+ * It is split by **natural pauses**, not fixed duration — this is the key to not cutting a
+ * sentence in half.
  */
 let seg: Float32Array[] = []
 let segSamples = 0
-/** 这一段里最大的电平：结束兜底与裁静音都以它为参照 */
+/** Peak level in this segment: end backstop and silence trim both reference it */
 let segPeak = 0
-/** 最近两秒每块的电平（时间 + 峰值）：人声判据看窗口，一声「咔哒」会随时间退场 */
+/** Per-block levels of the recent two seconds (time + peak): the voice criterion watches the window; a 'click' exits over time */
 let levels: Array<{ at: number; peak: number }> = []
-/** 第一块 / 最后一块像人声的采样位置：送识别前据此裁掉首尾静音 */
+/** Sample positions of the first / last voice-like block: leading / trailing silence is trimmed by these before recognition */
 let voiceFrom = -1
 let voiceTo = 0
-/** 最后一次检测到「还在说话」的时刻：停顿判据以它为起点 */
+/** Last moment 'still speaking' was detected: the pause criterion starts from it */
 let lastVoiceAt = 0
-/** 这一段已经写进输入框的全文（含与上一段之间的空格） */
+/** This segment's full text already written into the input box (including the space after the previous segment) */
 let segText = ''
-/** 这一段开头的分隔符（中英交界处补的那个空格） */
+/** Separator at this segment's start (the space added at a CJK/Latin boundary) */
 let segPrefix = ''
-/** 上一次送去识别时，这一段有多少采样：只有新到了音频才值得再解一次 */
+/** Sample count of this segment at the last recognition: another decode is worth it only when new audio has arrived */
 let attemptedSamples = 0
-/** 上一次送识别的时间：控制说话途中的重解节奏 */
+/** Last recognition time: controls the re-decode rhythm while speaking */
 let lastAttemptAt = 0
 
-/** 这一趟有没有落过字（决定结束时「没听清」要不要说出口） */
+/** Whether this run has landed any text (decides whether to say 'could not hear clearly' at end) */
 let sessionText = false
-/** 识别桥报回来的错：先记着，结束时一起交给用户，不在录音途中弹红条 */
+/** Error reported back by the recognition bridge: held first, handed to the user together at end; no red banner mid-recording */
 let streamError = ''
-/** 上一段认出来的尾巴：中文直接接上，英文段之间补一个空格（见 needSeparator） */
+/** Tail recognized from the previous segment: Chinese joins directly, a space between English segments (see needSeparator) */
 let lastChunk = ''
-/** 没有接收方时先攒着的文字：等到结束再一起说 */
+/** Text held when there is no sink yet: said together at the end */
 let orphanText = ''
-/** 正在解的那一段：同一时刻只跑一路识别（两路挤在一起只会更慢） */
+/** The segment being decoded: only one recognition run at a time (two squeezed together only go slower) */
 let inFlight: Promise<void> | null = null
 
 export const voiceState = (): VoiceState => state
 export const isVoiceRecording = (): boolean => state.phase === 'recording'
-/** 正在录或正在解：两种都表示「这一趟还没结束」 */
+/** Recording or decoding: both mean 'this run has not ended' */
 export const voiceBusy = (): boolean => state.phase === 'recording' || state.phase === 'working'
 
 export function subscribeVoice(cb: () => void): () => void {
@@ -183,8 +199,9 @@ function clearTimer(): void {
 }
 
 /**
- * 记下「这一段最新的全文交给谁」。
- * 返回注销函数：只有仍是**最后一次**登记的那一方才能把它清掉（见 sinkSeq）。
+ * Record 'who receives this segment's latest full text'.
+ * Returns an unregister function: only the side that registered **last** may clear it (see
+ * sinkSeq).
  */
 export function setVoiceSink(next: VoiceSink): () => void {
   sink = next
@@ -196,24 +213,25 @@ export function setVoiceSink(next: VoiceSink): () => void {
   }
 }
 
-/** 最近两秒里最响的一块（只看窗口：旧的「咔哒」不该一直抬着门槛） */
+/** Loudest block in the recent two seconds (window only: an old 'click' must not keep the threshold high) */
 function recentPeak(now: number): number {
   let max = 0
   for (const p of levels) if (now - p.at <= LEVEL_WINDOW_MS && p.peak > max) max = p.peak
   return max
 }
 
-/** 两段之间要不要补空格：中文（以及标点）直接接上，英文/数字之间补一个 */
+/** Whether to add a space between two segments: Chinese (and punctuation) joins directly; one between English / digits */
 function needSeparator(text: string): boolean {
   return /[A-Za-z0-9]$/.test(lastChunk) && /^[A-Za-z0-9]/.test(text)
 }
 
-/** 把一截新到的音频接进当前段，并按峰值电平累计「有声时长」 */
+/** Append a new chunk of audio to the current segment, accumulating 'voiced duration' by peak level */
 function absorb(chunk: MicChunk): void {
   /*
-   * 兼容旧形状（drain 曾经直接返回 Float32Array）：热更新或旧构建里，
-   * mic 与 session 两个模块可能一新一旧，读不到 `.samples` 时按「整块都是声音」处理，
-   * 免得整趟录音一个字都出不来（真正修好它需要完整重启一次应用）。
+   * Compat with the old shape (drain once returned a Float32Array directly): under hot
+   * reload or an old build, mic and session may be one new, one old; when `.samples` cannot
+   * be read, treat the whole block as sound, so a recording run does not come out with zero
+   * words (a real fix needs a full app restart).
    */
   const legacy = ArrayBuffer.isView(chunk) ? (chunk as unknown as Float32Array) : null
   const samples = legacy ?? chunk.samples
@@ -228,19 +246,20 @@ function absorb(chunk: MicChunk): void {
   levels.push({ at: now, peak })
   while (levels.length && now - levels[0].at > LEVEL_WINDOW_MS) levels.shift()
   const gate = noiseGateOf()
-  // 送识别时只保留「有真实音频」的那一段（首尾的数字静音裁掉）
+  // Keep only the part with real audio when sending for recognition (trim leading / trailing digital silence)
   if (peak >= gate.minPeak) {
     if (voiceFrom < 0) voiceFrom = at
     voiceTo = at + samples.length
   }
-  // 「刚才还在说话」：接近最近两秒最响的时候才算，掉到四分之一以下就是停顿
+  // 'Still speaking': count only when close to the loudest of the recent two seconds; below a quarter it is a pause
   if (peak > Math.max(gate.minPeak, recentPeak(now) * VOICE_RATIO)) lastVoiceAt = now
 }
 
 /**
- * 这一段有没有人声（见文件头那两条判据）。
- * 只看**最近两秒**：一声「咔哒」也会让峰值跳起来，但它撑不过 200 多毫秒，
- * 两秒之后就从窗口里退场了，不会把一整段录音永久判成「有人声」。
+ * Whether this segment has voice (see the two criteria in the file header).
+ * Window the **recent two seconds** only: a 'click' also jumps the peak, but it cannot
+ * last 200-some ms and exits the window after two seconds; it must not permanently label a
+ * whole recording as 'has voice'.
  */
 function hasVoiceNow(): boolean {
   const now = Date.now()
@@ -258,17 +277,17 @@ function hasVoiceNow(): boolean {
   const voicedAt = Math.max(gate.minPeak, max * 0.35)
   for (const p of recent) if (p.peak >= voicedAt) voiced++
   if (voiced < gate.chunks) return false
-  // 只有「起伏」才是人声：稳态的风扇、空调、电流声都是平的，再响也不算
+  // Only 'variation' is voice: steady fan, AC, mains hum are all flat — however loud, they do not count
   return min > 0 && max >= min * gate.ratio
 }
 
-/** 识别结果里只有标点（模型对着静音常吐一个「。」）：当没听见 */
+/** Recognition result with punctuation only (the model often emits a '。' against silence): treat as unheard */
 function cleanText(text: string): string {
   const t = text.trim()
   return PUNCT_ONLY.test(t) ? '' : t
 }
 
-/** 送识别的那一段：把段首段尾的静音裁掉，只留人声附近 */
+/** The segment sent for recognition: trim leading / trailing silence, keep near the voice only */
 function speechSlice(all: Float32Array): Float32Array {
   if (voiceFrom < 0 || !all.length) return all
   const from = Math.max(0, voiceFrom - Math.round((SAMPLE_RATE * TRIM_HEAD_MS) / 1000))
@@ -276,7 +295,7 @@ function speechSlice(all: Float32Array): Float32Array {
   return to > from ? all.subarray(from, to) : all
 }
 
-/** 把这一段音频拼成一整段 */
+/** Concatenate this segment's audio into one whole */
 function concatSeg(): Float32Array {
   const out = new Float32Array(segSamples)
   let at = 0
@@ -301,7 +320,7 @@ function resetSeg(): void {
   lastAttemptAt = 0
 }
 
-/** 从缓存头部吃掉 n 个采样（只清已经变成文字的那一截） */
+/** Consume n samples from the cache head (only the part already turned into text) */
 function consumeFront(n: number): void {
   let left = n
   while (left > 0 && seg.length) {
@@ -315,7 +334,7 @@ function consumeFront(n: number): void {
     }
   }
   segSamples = Math.max(0, segSamples - n)
-  // 人声区间也跟着往前挪；整个区间都被吃掉就重置
+  // The voiced interval shifts forward too; reset once the whole interval is consumed
   if (voiceFrom >= 0) {
     voiceFrom = Math.max(0, voiceFrom - n)
     voiceTo = Math.max(0, voiceTo - n)
@@ -327,8 +346,8 @@ function consumeFront(n: number): void {
 }
 
 /**
- * 这一段定稿：把已经写下的文字封口，并清掉已经变成文字的那一段音频。
- * 快照之后新到的音频留着（那是下一段的开头）。
+ * Finalize this segment: seal the text already written and clear the audio that has become
+ * text. Audio arriving after the snapshot is kept (that is the next segment's start).
  */
 function commitSegment(consumed: number): void {
   if (sink) sink.commit()
@@ -353,26 +372,27 @@ function dropSeg(): void {
 }
 
 /**
- * 把当前段整段送去识别一次，拿回来的全文交给接收方（整段替换）。
- * **不阻塞**录音的那条定时器（录音继续、文字异步跟上），同一时刻只允许一趟。
+ * Send the current segment for recognition once, hand the returned full text to the sink
+ * (wholesale replace). **Does not block** the recording timer (recording continues, text
+ * follows async); only one run allowed at a time.
  *
- * `cut` = 这一段已经太长了：解完就定稿，下一段另起。
+ * `cut` = this segment has grown too long: finalize after decoding, start the next segment.
  */
 function attempt(id: number, cut = false): Promise<void> {
   if (inFlight) return inFlight
   if (!segSamples) return Promise.resolve()
   const snapshot = segSamples
   const all = concatSeg()
-  // 只送人声附近那一段：两头静音裁掉，模型少看见静音就少「编」
+  // Send only the near-voice part: trim silence at both ends, so the model sees less silence and invents less
   const samples = speechSlice(all)
-  // 说话途中：裁完不足 0.35 秒的不值得解（多半是噪声的边角）；结束时照解不误
+  // While speaking: what remains under 0.35 s after trimming is not worth decoding (mostly noise edges); still decode at end
   if (!cut && samples.length < SAMPLE_RATE * 0.35) return Promise.resolve()
   attemptedSamples = snapshot
   lastAttemptAt = Date.now()
   const run = (async () => {
     try {
-      // 识别走「设置 → 模型 → 能力接入」配置的引擎（DeepSeek ASR 或本地适配器）。
-      // 段落不落缓存：录音段是一次性的（每段音频只出现一次），缓存命中不了还多一遍哈希。
+      // Recognition goes through the engine configured under Settings → Models → Capability access (DeepSeek ASR or a local adapter).
+      // Segments do not enter the cache: a recording segment is one-shot (each audio appears once); a cache hit is impossible and adds a hashing pass.
       const sttCfg = sttEngineOf()
       if (!sttCfg) {
         streamError = t('语音识别未接入：到「设置 → 模型 → 能力接入」里启用')
@@ -386,7 +406,7 @@ function attempt(id: number, cut = false): Promise<void> {
       })
       if (id !== token) return
       if (!res.ok) {
-        // 桥那头出错了：这一段先别反复重试，把话留到结束时说（录音本身继续）
+        // Bridge-side error: do not retry this segment repeatedly; hold the words to say at end (recording itself continues)
         streamError = res.error ?? t('识别失败')
         return
       }
@@ -407,13 +427,13 @@ function attempt(id: number, cut = false): Promise<void> {
       const settled = segSamples === snapshot
       const quiet = Date.now() - lastVoiceAt
       if (cut && (text || segText)) {
-        // 这一段已经够长了：不管后面还在不在说，先把解过的这一截定稿（剩下的留作下一段）
+        // This segment is long enough: finalize the decoded part first, whether or not speech continues (the rest becomes the next segment)
         commitSegment(snapshot)
       } else if (settled && text && (TERMINAL.test(text) || quiet >= COMMIT_PAUSE_MS)) {
         commitSegment(snapshot)
       }
     } catch {
-      // 这一段解失败不打断录音：下一段照常攒、照常解
+      // A decode failure does not interrupt recording: the next segment accumulates and decodes as usual
     } finally {
       inFlight = null
     }
@@ -423,10 +443,11 @@ function attempt(id: number, cut = false): Promise<void> {
 }
 
 /**
- * 开始录。已经在下一次了就什么也不做（连按两下不该开出两路麦克风）。
+ * Start recording. If already on the next run, do nothing (two quick taps must not open two
+ * mics).
  *
- * 先检查模型：没下模型时**当场说清**，而不是让用户对着一个转圈的按钮等，
- * 最后收到一句「识别失败」。
+ * Check the model first: say so **on the spot** when none is downloaded, rather than letting
+ * the user wait at a spinning button and end up with a 'recognition failed' message.
  */
 export async function startRecording(): Promise<void> {
   if (voiceBusy()) return
@@ -437,7 +458,7 @@ export async function startRecording(): Promise<void> {
     emit({ phase: 'error', message: t('语音识别未接入：到「设置 → 模型 → 能力接入」里启用（DeepSeek 或本地服务）') })
     return
   }
-  // 上一趟可能还有一段在解：等它收尾再开新的一路，别让两路推理叠在一起
+  // The previous run may still be decoding a segment: wait for it to finish before opening a new run, so two inferences do not stack
   if (inFlight) await inFlight.catch(() => undefined)
   if (id !== token) return
   try {
@@ -473,12 +494,12 @@ export async function startRecording(): Promise<void> {
     const hasVoice = hasVoiceNow()
     const newAudio = segSamples > attemptedSamples
 
-    // 这一句已经很长了：解一次并定稿，别让单次推理无限变慢
+    // This sentence is already long: decode once and finalize, so a single inference does not slow down without limit
     if (hasVoice && segSamples >= SAMPLE_RATE * MAX_SEGMENT_SECONDS) {
       void attempt(id, true)
       return
     }
-    // 还在说（或刚停下不到定稿门槛）：有新音频就整段重解，文字实时跟上
+    // Still speaking (or just stopped below the finalize threshold): with new audio, re-decode the whole segment and text follows in real time
     if (
       hasVoice &&
       newAudio &&
@@ -489,7 +510,7 @@ export async function startRecording(): Promise<void> {
       void attempt(id)
       return
     }
-    // 静下来了：已经写过字就把这一句定稿；一个字都没有就是纯静音，到点丢掉
+    // Gone quiet: if any text was written, finalize this sentence; zero words means pure silence, discard when the limit hits
     if (hasVoice && quiet >= COMMIT_PAUSE_MS) {
       if (segText) {
         commitSegment(segSamples)
@@ -500,14 +521,14 @@ export async function startRecording(): Promise<void> {
       }
       return
     }
-    // 整段都没听见人声：三秒一到就丢，**绝不送识别**
+    // No voice heard in the whole segment: drop at three seconds, **never send for recognition**
     if (!hasVoice && segSamples >= (SAMPLE_RATE * SILENCE_DROP_MS) / 1000) {
       dropSeg()
     }
   }, TICK_MS)
 }
 
-/** 结束录音并接着识别（点按钮、敲空格、录满上限，走的都是这一条） */
+/** End recording and continue recognition (button click, space key, or hitting the length limit all take this path) */
 export async function stopRecording(): Promise<void> {
   if (state.phase !== 'recording' || !mic) return
   const id = token
@@ -516,22 +537,23 @@ export async function stopRecording(): Promise<void> {
   mic = null
   const seconds = session.seconds()
   session.stop()
-  // 话筒关掉之后把最后这一截也收进来（前面每 100ms 取过一次，剩下的最多一拍）
+  // After the mic closes, take in this last remainder too (sampled every 100 ms before; at most one beat is left)
   absorb(session.drain())
 
   emit({ phase: 'working', seconds, level: 0, message: t('识别中…') })
-  // 先把正在跑的那一段等回来：它属于这一趟，结果照常落字
+  // First await the in-flight run: it belongs to this run, its result lands as usual
   if (inFlight) await inFlight.catch(() => undefined)
   if (id !== token) return
 
   const hasVoice = hasVoiceNow()
   const gate = noiseGateOf()
   /*
-   * 兜底：门限可能因为底噪估计偏高而漏掉安静的麦克风，但只要这一段确实有真实音频，
-   * 结束时就一定解一次（判据比门限更低，见 noiseGateOf 的下限）。
+   * Backstop: the gate may miss a quiet mic because the floor-noise estimate ran high, but as
+   * long as this segment really has audio, decode once for sure at end (the criterion is
+   * lower than the gate, see the floor in noiseGateOf).
    */
   const audible = hasVoice || segPeak >= Math.min(gate.minPeak, HARD_AUDIBLE_PEAK)
-  // 一行诊断：出问题时（尤其「一个字都没有」）这几个数比任何猜测都有用
+  // One diagnostic line: when something goes wrong (especially 'zero words'), these numbers beat any guess
   console.info(
     '[voice] 录音 %s 秒 · 峰值 %s · 判定 %s',
     seconds.toFixed(1),
@@ -540,15 +562,16 @@ export async function stopRecording(): Promise<void> {
   )
 
   if (seconds < MIN_SECONDS || !segSamples) {
-    // 误触：什么都不说，安静地回到空闲
+    // Accidental touch: say nothing, return to idle quietly
     dropSeg()
     emit({ phase: 'idle', seconds: 0, level: 0, message: '' })
     return
   }
   if (!audible) {
     /*
-     * 这一趟连真实音频都没有：不送识别（否则模型会对着数字静音编字）。
-     * 已经落过字就安静收尾；一个字都没有才说一句「没听清」。
+     * This run has no real audio either: do not send for recognition (otherwise the model
+     * invents words against digital silence). If text already landed, wrap up quietly; say
+     * 'could not hear clearly' only when there are zero words.
      */
     dropSeg()
     emit({ phase: 'idle', seconds: 0, level: 0, message: '' })
@@ -561,7 +584,7 @@ export async function stopRecording(): Promise<void> {
     return
   }
 
-  // 最后一遍：把剩下的音频整段解出来并定稿
+  // Last pass: decode the remaining audio wholesale and finalize
   await attempt(id, true)
   if (id !== token) return
   if (segText) {
@@ -576,7 +599,7 @@ export async function stopRecording(): Promise<void> {
   }
 }
 
-/** 丢掉这一段：不识别，也不留文字（Esc / 组件卸载时用） */
+/** Discard this segment: no recognition, no text kept (used on Esc / component unmount) */
 export function cancelRecording(): void {
   token++
   clearTimer()
@@ -586,7 +609,7 @@ export function cancelRecording(): void {
   emit({ phase: 'idle', seconds: 0, level: 0, message: '' })
 }
 
-/** 把错误那一行收掉（用户看到了、或者又按了一次开始） */
+/** Clear the error line (the user has seen it, or pressed start again) */
 export function clearVoiceMessage(): void {
   if (state.phase === 'error') emit({ phase: 'idle', seconds: 0, level: 0, message: '' })
 }

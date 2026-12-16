@@ -1,26 +1,28 @@
 /**
- * 渲染层与主进程共用的 IPC 契约类型——同一个契约只留这一份。
+ * IPC contract types shared by the renderer and the main process — one copy, not two.
  *
- * 这些形状原先在 `electron/preload.ts`（主进程暴露出去的形状）与 `src/lib/native.ts`
- * （渲染层看到的 preload 形状）里各写一份、逐字重复，另外在 electron/runner.ts、
- * electron/plugins.ts、electron/storage/**
- * 里还有同名同体的副本。漏改一侧不会编译报错，只会在运行时炸——所以只在这里留一份，
- * 其余各文件从这里 `import type` 之后按原样再转出去（调用方的 import 路径不变）。
+ * These shapes used to be written twice, verbatim: once in `electron/preload.ts` (the shapes the
+ * main process exposes) and once in `src/lib/native.ts` (the preload shapes the renderer sees),
+ * with further copies in electron/runner.ts, electron/plugins.ts and electron/storage/**.
+ * Changing one side did not fail the build; it failed at runtime. So the single copy lives here and
+ * every other file `import type`s from here and re-exports it unchanged (callers keep their import
+ * paths).
  *
- * 三条约定：
- * - 这里**只有类型与接口**，一个运行时值都不许放：本文件会被渲染层与主进程同时引入，
- *   放值就会把一侧的实现拖进另一侧的包里。
- * - 通道名字符串（`'storage:read'` 之类）留在各自的实现里——它们是实现细节，不是契约形状。
- * - 每个类型上面那句「谁在用」写的是它跨进程的两端，改字段之前先看那两端。
+ * Three rules:
+ * - **Types and interfaces only**, no runtime values: the renderer and the main process both import
+ *   this file, so a value would drag one side's implementation into the other's bundle.
+ * - Channel-name strings (`'storage:read'` and the like) stay in their implementations — they are
+ *   implementation detail, not contract shape.
+ * - The 'who uses it' line above each type names both cross-process ends; read both before
+ *   changing a field.
  *
- * 契约本体已按通道组拆到 ./ipc/ 子目录（browser / browserLogs / storage / plugins /
- * codeArtifact / voice / ocr / nativeExport / fetch / update / exam / fs / process /
- * mcp / notice / video / screen），本文件只做**原样转发**（类型 `export type { ... } from`，
- * 局域网一段保持 `export * from './lan'` 原样）——调用方从 shared/ipc 引用名字的写法
- * 一行都不用改。
+ * The contract bodies are split by channel group into ./ipc/ (browser / browserLogs / storage /
+ * plugins / capabilities / nativeExport / fetch / update / exam / fs / process / mcp / notice /
+ * video / screen). This file only **re-exports them verbatim** (`export type { ... } from`, and the
+ * LAN section stays `export * from './lan'`) — not one line of caller code has to change.
  */
 
-/* ---------- 内置浏览器（webview 网页页签） ---------- */
+/* ---------- Built-in browser (webview page tabs) ---------- */
 export type {
   WebSnapshotElement,
   WebSnapshotResult,
@@ -34,7 +36,7 @@ export type {
   WebCaptureResult,
 } from './ipc/browser'
 
-/* ---------- 页签日志与直发请求（browser.logs / logDetail / fetch / record，见 shared/webLogs） ---------- */
+/* ---------- Tab logs and direct requests (browser.logs / logDetail / fetch / record, see shared/webLogs) ---------- */
 export type {
   WebLogsOpts,
   WebLogsResult,
@@ -50,7 +52,7 @@ export type {
   WebRecordResult,
 } from './ipc/browserLogs'
 
-/* ---------- 窗口外壳 / 数据落盘（含落盘通用结果） ---------- */
+/* ---------- Window shell / persistence (including the shared write results) ---------- */
 export type {
   CloseBehavior,
   CloseAction,
@@ -63,7 +65,7 @@ export type {
   StorageRootResult,
 } from './ipc/storage'
 
-/* ---------- 插件目录（{root}/plugins/） ---------- */
+/* ---------- Plugin directory ({root}/plugins/) ---------- */
 export type {
   PluginCreateResult,
   PluginDataResult,
@@ -97,10 +99,10 @@ export type {
   PluginFileHandleStatResult,
 } from './ipc/plugins'
 
-/* ---------- 模型能力（TTS / STT / OCR / Files API，见 electron/capabilities） ----------
- * 旧插件时代的 voice / tts 模型下载契约随本地推理栈退役；
- * PaddleOCR-VL-1.8 的模型目录/下载契约单列在 capabilities 里。
- * OCR 文字层的挂贴数据形状（OcrLineItem 等）并入 capabilities 一份。
+/* ---------- Model capabilities (TTS / STT / OCR / Files API, see electron/capabilities) ----------
+ * The voice / TTS model-download contracts of the old plugin era retired with the local inference
+ * stack; PaddleOCR-VL-1.8's model directory and download contracts live in capabilities.
+ * The OCR text-layer shapes (OcrLineItem and friends) are merged into capabilities as one copy.
  */
 export type {
   OcrBBox,
@@ -142,7 +144,7 @@ export type {
   CapsFilesRetrieveResult,
 } from './ipc/capabilities'
 
-/* ---------- 原生导入导出 ---------- */
+/* ---------- Native import / export ---------- */
 export type {
   SaveFilter,
   SaveBinaryPayload,
@@ -151,10 +153,10 @@ export type {
   ExportPdfResult,
 } from './ipc/nativeExport'
 
-/* ---------- 附件 / 抓网页 ---------- */
+/* ---------- Attachments / page fetching ---------- */
 export type { AttachReadResult, WebFetchResult, WebBinaryFetchResult } from './ipc/fetch'
 
-/* ---------- 基础文件系统与 project:fs ---------- */
+/* ---------- Base filesystem and project:fs ---------- */
 export type {
   BaseFileEntry,
   BaseFileStat,
@@ -170,7 +172,7 @@ export type {
   ProjectFsResult,
 } from './ipc/fs'
 
-/* ---------- MCP（Model Context Protocol 客户端） ---------- */
+/* ---------- MCP (Model Context Protocol client) ---------- */
 export type {
   McpTransportKind,
   McpServerConfig,
@@ -182,7 +184,7 @@ export type {
   McpCallResult,
 } from './ipc/mcp'
 
-/* ---------- base.process（进程管理） ---------- */export type {
+/* ---------- base.process (process management) ---------- */export type {
   BaseProcessCreateOpts,
   BaseProcessInfo,
   BaseProcessCreateResult,
@@ -199,13 +201,13 @@ export type {
   BaseProcessRunResult,
 } from './ipc/process'
 
-/* ---------- 公告（远程公告的本地状态） ---------- */
+/* ---------- Announcements (local state of remote notices) ---------- */
 export type { NoticeSettings } from './ipc/notice'
 
-/* ---------- 视频学习（实验） ---------- */
+/* ---------- Video learning (experimental) ---------- */
 export type { VideoApiFetchResult, VideoStreamOpenResult } from './ipc/video'
 
-/* ---------- 考试窗口 ---------- */
+/* ---------- Exam window ---------- */
 export type {
   ExamOpenResult,
   ExamCloseReason,
@@ -215,7 +217,7 @@ export type {
   RotateImageResult,
 } from './ipc/exam'
 
-/* ---------- 自动更新 ---------- */
+/* ---------- Auto update ---------- */
 export type {
   UpdateChannel,
   UpdatePhase,
@@ -223,7 +225,7 @@ export type {
   UpdateState,
 } from './ipc/update'
 
-/* ---------- 开发者控制台（主进程 + 主窗口渲染进程日志） ---------- */
+/* ---------- Developer console (main process + main-window renderer logs) ---------- */
 export type {
   DevLogSource,
   DevLogLevel,
@@ -231,13 +233,13 @@ export type {
   DevConsoleOpenResult,
 } from './ipc/devConsole'
 
-/* ---------- 设计预览内置 HTTP 服务 ---------- */
+/* ---------- Design preview built-in HTTP server ---------- */
 export type { DesignPreviewStatus } from './ipc/designPreview'
 
-/* ---------- 局域网互联与文件传输服务 ---------- */
+/* ---------- LAN interconnect and file transfer service ---------- */
 export * from './lan'
 
-/* ---------- 屏幕截图与录屏工具 ---------- */
+/* ---------- Screenshot and screen recording tools ---------- */
 export type {
   ScreenCaptureResult,
   ScreenRecordResult,

@@ -1,8 +1,10 @@
 /**
- * 增量持久化：一个节点一个文件，目标级的东西（边 / 坐标 / 知识库 / 根锚）进 manifest。
+ * Incremental persistence: one node one file; goal-level things (edges / coordinates /
+ * knowledge base / root anchor) go into the manifest.
  *
- * 脏集**只按引用比对**算：`prev.nodes[id] !== next.nodes[id]` 就是「这个节点变了」。
- * 因此「改 1 个节点」只会产生 1 条 `nodes/{id}.json` 写；改标题不会产生任何 removes。
+ * The dirty set is computed **by reference comparison only**: `prev.nodes[id] !==
+ * next.nodes[id]` means 'this node changed'. So 'changing 1 node' produces only one
+ * `nodes/{id}.json` write; changing the title produces no removes at all.
  */
 
 import type { KnowledgeItem, NodeEdge, NodeRecord, V4GraphSlice } from './types'
@@ -13,13 +15,13 @@ import type { StorageEntry } from '../../lib/native'
 
 export const V4_MANIFEST_VERSION = 4
 
-/** 目标级清单：目标元数据 + 这个目标的边 / 坐标 / 知识库 */
+/** Goal-level manifest: goal metadata + this goal's edges / coordinates / knowledge base */
 export interface GoalManifest {
   version: number
   goal: V4GraphSlice['goals'][number]
   edges: NodeEdge[]
   positions: Record<string, { x: number; y: number }>
-  /** 画布排列方式；省略 = 分层折叠 */
+  /** Canvas layout mode; omitted = layered collapse */
   layoutMode?: LayoutMode
   knowledge: KnowledgeItem[]
   legacyIdMap?: Record<string, string>
@@ -54,7 +56,7 @@ export function manifestOf(state: V4GraphSlice, goalId: string): GoalManifest {
   }
 }
 
-/** 目标级内容是否变了（边 / 坐标 / 知识库 / 迁移留痕 / 目标元数据本身的引用） */
+/** Whether goal-level content changed (edges / coordinates / knowledge base / migration trail / reference to goal metadata itself) */
 function goalTouched(prev: V4GraphSlice | null, next: V4GraphSlice, goalId: string): boolean {
   if (!prev) return true
   if (prev.goals !== next.goals) {
@@ -94,17 +96,18 @@ export function diffPersistOps(prev: V4GraphSlice | null, next: V4GraphSlice): P
   return { writes, removes }
 }
 
-/** 读盘只需要这两个能力（迁移上下文与测试替身都满足它） */
+/** Read-back needs only these two capabilities (migration context and test doubles both satisfy it) */
 export interface V4Storage {
   listDir: (rel: string) => Promise<StorageEntry[]>
   readJson: <T>(rel: string) => Promise<T | null>
 }
 
 /**
- * 从 `goals/` 读回整张图。
+ * Read the whole graph back from `goals/`.
  *
- * 读不出来的节点文件直接跳过（一次手改或半截写入不该让整门课打不开）；
- * 边与坐标以 manifest 为准，节点文件只装节点自己。
+ * Unreadable node files are skipped outright (a hand edit or half-written file must
+ * not make a whole course unopenable); edges and coordinates follow the manifest, and
+ * node files hold only the node itself.
  */
 export async function hydrateV4Goals(storage: V4Storage): Promise<V4GraphSlice> {
   const dirs = await storage.listDir(GOALS_DIR)

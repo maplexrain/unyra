@@ -1,12 +1,14 @@
 /**
- * 卡片两端的圆把手：右 = 出线（可以拖出去连别人），左 = 进线（只是接线的落点）。
+ * Round handles at both ends of a card: right = outgoing (drag out to connect to others),
+ * left = incoming (just the landing point for a wire).
  *
- * 归纳卡只做视觉收纳，卡自身的「出线」没有意义（它的成员行各自有出线把手），
- * 因此不再渲染右边的出线口；左侧入线口保留，别的节点仍可连到归纳卡并同步成员父级。
- * 其余节点类型都能出线，下游数量不限；左口只表示「这里可以接入」，
- * 是否已有上游由引擎统一判（每个节点最多 1 个）。
- * 圆心压在 1px 边框的**中线**上、离卡片顶部 EDGE_ANCHOR_Y——与连线的锚点同一个值，
- * 线才会正好从把手中心穿出去。
+ * A summary card only groups visually; its own outgoing has no meaning (its member rows each
+ * carry outgoing handles), so the right outlet is not rendered. The left inlet stays, so other
+ * nodes can still connect to the summary card and sync its members' parent. Every other node
+ * type can emit edges, with any number of downstreams. The left port only means 'something may
+ * attach here'; whether an upstream exists is enforced by the engine (at most one per node).
+ * The circle center sits on the 1px border's **centerline**, EDGE_ANCHOR_Y from the card top —
+ * the same value as the connection anchor, so the wire exits exactly through the handle center.
  */
 
 import { memo } from 'react'

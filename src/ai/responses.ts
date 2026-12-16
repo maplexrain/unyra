@@ -1,17 +1,17 @@
 /**
- * OpenAI Responses 兼容协议。
+ * OpenAI Responses-compatible protocol.
  *
- * 与 Chat Completions 的差异：
- * | 维度 | Chat Completions | Responses |
+ * Differences from Chat Completions:
+ * | Dimension | Chat Completions | Responses |
  * | --- | --- | --- |
- * | 端点 | POST /chat/completions | POST /responses |
- * | 输入 | `messages` | `input` 项数组（message / function_call / function_call_output）|
- * | 系统提示词 | messages 里的一条 | 顶层 `instructions` |
- * | 工具声明 | `function.parameters` | `name` + `parameters`（去掉 function 包装）|
- * | 工具调用 | assistant.tool_calls | 独立的 `function_call` 项 |
- * | 工具结果 | role:'tool' | 独立的 `function_call_output` 项 |
- * | 流式 | `data:` 帧 + chat 事件 | 命名事件（response.output_text.delta / …）|
- * | 终态 | finish_reason | `response.completed` 的 status |
+ * | Endpoint | POST /chat/completions | POST /responses |
+ * | Input | `messages` | `input` item array (message / function_call / function_call_output) |
+ * | System prompt | one entry in messages | top-level `instructions` |
+ * | Tool declaration | `function.parameters` | `name` + `parameters` (function wrapper removed) |
+ * | Tool call | assistant.tool_calls | standalone `function_call` item |
+ * | Tool result | role:'tool' | standalone `function_call_output` item |
+ * | Streaming | `data:` frames + chat events | named events (response.output_text.delta / …) |
+ * | Terminal state | finish_reason | status of `response.completed` |
  */
 
 import { endpoint } from './providers'
@@ -33,17 +33,17 @@ import type {
   StreamChatResult,
 } from './types'
 
-/** Responses 的输入项。user 的内容可能是「文本 + 图片」的块数组 */
+/** Responses input item. A user's content may be a text + images block array */
 type ResponseItem =
   | { role: 'user' | 'assistant'; content: string | ResponsesContentBlock[] }
   | { type: 'function_call'; call_id: string; name: string; arguments: string }
   | { type: 'function_call_output'; call_id: string; output: string }
 
 /**
- * 把公共契约的消息翻译成 Responses 的 `input` + `instructions`。
+ * Translate the shared contract's messages into Responses `input` + `instructions`.
  *
- * 关键差异：工具调用与结果不再是消息上的字段，而是**独立的输入项**，
- * 且必须成对出现——孤儿 function_call 会被服务端拒绝。
+ * Key difference: tool calls and results are no longer fields on a message but **standalone
+ * input items**, and must come in pairs — an orphan function_call is rejected by the server.
  */
 export function buildResponsesBody(opts: {
   messages: ChatMessage[]
@@ -51,16 +51,16 @@ export function buildResponsesBody(opts: {
   model: string
   maxTokens?: number
   temperature?: number
-  /** 提供商级 quirk：推理端点只接受默认温度时，整个字段不发 */
+  /** Provider-level quirk: when the reasoning endpoint accepts only the default temperature, omit the field entirely */
   omitTemperature?: boolean
   reasoningEffort?: ReasoningEffort
-  /** 中立档 → 线值（见 EffortMap）；由 responsesStream 从 ResolvedProvider 带进来 */
+  /** Neutral tier → wire value (see EffortMap); passed in by responsesStream from ResolvedProvider */
   effortMap?: EffortMap
 }): Record<string, unknown> {
   const systems: string[] = []
   const input: ResponseItem[] = []
 
-  // 先收集全部工具结果 id，用于剔除孤儿调用
+  // Collect all tool result ids first, to filter out orphan calls
   const resultIds = new Set<string>()
   for (const m of opts.messages) {
     if (m.role === 'tool' && m.tool_call_id) resultIds.add(m.tool_call_id)
@@ -76,7 +76,7 @@ export function buildResponsesBody(opts: {
       const text = plainText(m.content)
       if (text) input.push({ role: 'assistant', content: text })
       for (const call of m.tool_calls ?? []) {
-        // 没有对应结果的调用直接丢掉，否则服务端报 missing function_call_output
+        // Drop calls with no matching result outright, otherwise the server reports missing function_call_output
         if (!resultIds.has(call.id)) continue
         input.push({
           type: 'function_call',
@@ -95,7 +95,7 @@ export function buildResponsesBody(opts: {
       })
       continue
     }
-    // user：可能带图，交给 content.ts 翻译成 input_text / input_image
+    // user: may carry an image; hand it to content.ts to translate into input_text / input_image
     input.push({ role: 'user', content: toResponsesContent(m.content) })
   }
 
@@ -111,13 +111,13 @@ export function buildResponsesBody(opts: {
       type: 'function',
       name: t.function.name,
       description: t.function.description,
-      // Responses 把参数 schema 直接放在顶层，没有 function 包装
+      // Responses puts the parameter schema at the top level directly, no function wrapper
       parameters: t.function.parameters,
     }))
   }
-  // Responses 用 reasoning.effort，且只认 minimal/low/medium/high；
-  // 我们的 max 封顶到 high，避免发一个服务端不认的值。effortMap 的映射优先
-  // （'omit' = 这档不发，字段整个不出现在请求里）。
+  // Responses uses reasoning.effort and accepts only minimal/low/medium/high;
+  // Our max is capped at high to avoid sending a value the server does not recognize; the effortMap mapping takes priority
+  // ('omit' = do not send for this tier; the field does not appear in the request at all).
   if (opts.reasoningEffort) {
     const wired = opts.effortMap?.[opts.reasoningEffort]
     if (wired !== 'omit') {
@@ -126,15 +126,15 @@ export function buildResponsesBody(opts: {
       }
     }
   }
-  // 注意：Responses 不接受 max_tokens（用 max_output_tokens），
-  // 这里刻意只在显式传入时才发，默认交给服务端
+  // Note: Responses does not accept max_tokens (use max_output_tokens),
+  // here it is deliberately sent only when explicitly passed; otherwise left to the server
   if (opts.maxTokens !== undefined) body.max_output_tokens = opts.maxTokens
   return body
 }
 
 /**
- * Responses 的用量翻译。命中缓存的部分同样藏在 details 里
- * （input_tokens_details.cached_tokens），取不到就是 0。
+ * Responses usage translation. The cached portion is likewise hidden in details
+ * (input_tokens_details.cached_tokens); treated as 0 when unavailable.
  */
 function translateResponsesUsage(raw: Record<string, unknown>): ChatUsage {
   const details = (raw.input_tokens_details ?? {}) as Record<string, unknown>
@@ -155,19 +155,19 @@ export function responsesHeaders(apiKey: string, extra?: Record<string, string>)
   }
 }
 
-/** status / incomplete_details → OpenAI 词汇 */
+/** status / incomplete_details → OpenAI vocabulary */
 function mapStatus(status: unknown, reason: unknown): string {
   if (status === 'incomplete') {
-    // 上下文或长度耗尽都算截断
+    // Both context and length exhaustion count as truncation
     return reason === 'max_output_tokens' ? 'length' : 'length'
   }
   return 'stop'
 }
 
 /**
- * 流式调用 Responses 端点。
- * 工具调用的 arguments 在 Responses 里是**整体到达**的（response.output_item.done），
- * 因此不需要像 chat completions 那样拼接分片。
+ * Stream-call the Responses endpoint.
+ * A tool call's arguments arrive **whole** in Responses (response.output_item.done), so there
+ * is no need to stitch fragments as in chat completions.
  */
 export async function responsesStream(
   cfg: {
@@ -218,7 +218,7 @@ export async function responsesStream(
   let reasoning = ''
   let finishReason: string | null = null
   const toolCalls: ChatToolCall[] = []
-  /** 用量在 response.completed 的 response.usage 上 */
+  /** Usage lives on response.usage of response.completed */
   let usageFrame: Record<string, unknown> | null = null
   const onAbort = () => void reader.cancel().catch(() => {})
   opts.signal?.addEventListener('abort', onAbort, { once: true })
@@ -236,7 +236,7 @@ export async function responsesStream(
         }
         break
       }
-      // 推理摘要：Responses 把思维链作为 summary 增量推出来
+      // Reasoning summary: Responses pushes the chain of thought as summary deltas
       case 'response.reasoning_summary_text.delta':
       case 'response.reasoning_text.delta': {
         const delta = typeof ev.delta === 'string' ? ev.delta : ''
@@ -246,7 +246,7 @@ export async function responsesStream(
         }
         break
       }
-      // 工具调用的完整项：arguments 一次性给全
+      // Complete tool-call item: arguments given all at once
       case 'response.output_item.done': {
         const item = isRecord(ev.item) ? ev.item : {}
         if (item.type === 'function_call') {
@@ -282,7 +282,7 @@ export async function responsesStream(
     }
   }
 
-  /** 命名事件同样是 SSE：`event: xxx` + `data: {...}`，按空行切块 */
+  /** Named events are SSE too: `event: xxx` + `data: {...}`, chunked on blank lines */
   const handleChunk = (text: string): void => {
     buffer += text
     let sep = buffer.indexOf('\n\n')
@@ -333,7 +333,7 @@ export async function responsesStream(
     opts.signal?.removeEventListener('abort', onAbort)
   }
 
-  // 有工具调用时，即使没收到 completed 也按 tool_calls 收场
+  // With tool calls, close out as tool_calls even if completed was not received
   if (!finishReason) finishReason = toolCalls.length ? 'tool_calls' : 'stop'
   return {
     content,
@@ -354,7 +354,7 @@ export function describeResponsesError(status: number, raw: string): string {
       detail = parsed.message
     }
   } catch {
-    // 非 JSON，忽略
+    // Non-JSON, ignored
   }
   const tail = detail ? `：${detail}` : ''
   if (status === 401 || status === 403) return `API Key 无效或没有访问权限${tail}`

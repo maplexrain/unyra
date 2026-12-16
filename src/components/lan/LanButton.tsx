@@ -1,6 +1,7 @@
 /**
- * 顶栏局域网互联传输入口按钮。
- * 自己订阅 useLanServer() 状态，展示服务运行与手机设备连接情况。
+ * Top-bar entry button for LAN networking.
+ * It subscribes to useLanServer() state itself and shows whether the service is running and
+ * which phone devices are connected.
  */
 
 import { Smartphone } from 'lucide-react'
@@ -30,7 +31,7 @@ export default function LanButton({ onOpen }: Props) {
     >
       <Smartphone size={15} className={status.running && onlineCount > 0 ? 'text-sky-500' : ''} />
 
-      {/* 在线指示点 */}
+      {/* Online indicator dot */}
       {status.running && (
         <span className="pointer-events-none absolute right-1.5 top-1.5 flex h-2 w-2">
           {onlineCount > 0 && (

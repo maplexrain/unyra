@@ -1,15 +1,19 @@
 /**
- * 这个文件负责什么：界面语言（zh / en / 用户自定义语言包）与文案函数 t()。
+ * What this file owns: UI language (zh / en / user-defined language pack) and the copy
+ * function t().
  *
- * 方案是「**中文原文即键**」：源码里写的中文就是键。zh 档下 t() 原样返回——
- * 零查询、零字典，现有界面一个字都不用动；en 档查 en 字典，查不到也原样返回。
- * 自定义语言查 locales/ 目录下用户放入的 JSON 字典，查不到则回落英文/中文原文。
- * 「查不到原样返回」是刻意设计：用户数据（节点名、工作流登记名、AI 写的内容）
- * 从显示层经过 t() 时天然透传，「界面文案」与「数据」因此不需要在类型上区分，
- * 显示层可以放心把任何字符串包进 t()。
+ * The scheme is '**Chinese source string as key**': the Chinese written in source is the key.
+ * Under the zh locale t() returns it verbatim — zero lookup, zero dictionary, and existing UI
+ * needs no change; under en it looks up the en dictionary, returning the source verbatim on a
+ * miss. A custom language looks up a JSON dictionary the user placed under locales/, falling
+ * back to English then the Chinese source on a miss. 'Return verbatim on miss' is deliberate:
+ * user data (node names, workflow registry names, AI-written content) passes through t() at the
+ * display layer naturally, so 'UI copy' and 'data' do not need to be distinguished in the type
+ * system, and the display layer can wrap any string in t() without worry.
  *
- * 插值用 {0} {1} 数字占位（`已保存到 {0}` + 参数按顺序填入），不用命名占位——
- * 调用点都是模板字符串改过来的， positional 最省事也最不容易写错。
+ * Interpolation uses numbered placeholders {0} {1} (e.g. the `Saved to {0}` key, args filled in
+ * order), not named placeholders — call sites were converted from template strings, and
+ * positional is the simplest and least error-prone option.
  */
 import { en } from './en'
 import {
@@ -22,14 +26,14 @@ import {
   type CustomLocaleData,
 } from './customLocales'
 
-/** 界面语言类型：内置 'zh' | 'en'，或任意自定义扩展语言代码 */
+/** UI language type: built-in 'zh' | 'en', or any custom extension language code */
 export type Locale = 'zh' | 'en' | (string & {})
 
 export const BUILTIN_LOCALES: readonly string[] = ['zh', 'en']
 
 export let LOCALES: string[] = ['zh', 'en']
 
-/** 语言选择器上显示的名字：各语言用自己的文字写自己的名字，不互相翻译 */
+/** Name shown in the language picker: each language writes its own name in its own script; names are not translated across languages */
 export let LOCALE_LABEL: Record<string, string> = { zh: '中文', en: 'English' }
 
 function updateLocalesList(): void {
@@ -42,7 +46,7 @@ function updateLocalesList(): void {
   LOCALE_LABEL = nextLabels
 }
 
-// 订阅自定义语言变更
+// Subscribe to custom-language changes
 subscribeCustomLocales(() => {
   updateLocalesList()
   for (const fn of [...listeners]) {
@@ -57,7 +61,7 @@ subscribeCustomLocales(() => {
 let current: Locale = 'zh'
 const listeners = new Set<() => void>()
 
-/** 没有存过偏好时按系统语言猜：英文系统给英文，其余（含中文）一律中文 */
+/** Guess from system language when no preference was saved: English systems get English; everything else (including Chinese) defaults to Chinese */
 export function defaultLocale(): Locale {
   if (typeof navigator === 'undefined') return 'zh'
   return /^en\b/i.test(navigator.language || '') ? 'en' : 'zh'
@@ -75,9 +79,10 @@ export function subscribeLocale(fn: () => void): () => void {
 }
 
 /**
- * 主进程桥（见 electron/i18n）：菜单与原生对话框说不了 React 的语言，
- * 渲染层把语言变化推过去（App 挂载时经 setLocaleBridge 接上）。桥断了就断：
- * 换语言不该因为主进程没应答而失败。
+ * Main-process bridge (see electron/i18n): the menu and native dialogs cannot speak React's
+ * language, so the renderer pushes language changes over (wired up via setLocaleBridge when
+ * App mounts). If the bridge breaks, it breaks: switching language must not fail because the
+ * main process did not answer.
  */
 let bridge: ((l: Locale) => void) | null = null
 
@@ -94,17 +99,18 @@ export function setLocale(l: Locale): void {
   try {
     bridge?.(l)
   } catch {
-    // 桥断了不该连累界面换语言
+    // A broken bridge must not block the UI from switching language
   }
   for (const fn of [...listeners]) fn()
 }
 
 /**
- * 文案函数：中文原文即键。
+ * Copy function: Chinese source string as key.
  *
- * 只能在函数体 / 渲染体 / 事件处理器里调用——模块顶层常量在 import 时求值一次，
- * 语言之后切换也不会再算，会把旧语言冻结进去。模块顶层的中文常量保留中文原文，
- * 在使用处再包 t()。
+ * May only be called inside a function body / render body / event handler — module-level
+ * constants are evaluated once at import time and never recomputed when the language switches
+ * later, which would freeze in the old language. Keep Chinese constants at module level in
+ * Chinese source and wrap t() at the use site instead.
  */
 export function t(s: string, ...params: Array<string | number>): string {
   let raw = s
@@ -115,7 +121,7 @@ export function t(s: string, ...params: Array<string | number>): string {
   } else {
     const customDict = getCustomLocaleTranslations(current)
     const trans = customDict ? customDict[s] : undefined
-    // 若自定义语言提供了非空译文则采用，否则优雅回退到英文，再回退到中文原文
+    // Use the non-empty translation if the custom language provides one; otherwise gracefully fall back to English, then to the Chinese source
     raw = typeof trans === 'string' && trans.trim() ? trans : (en[s] ?? s)
   }
 
@@ -126,7 +132,7 @@ export function t(s: string, ...params: Array<string | number>): string {
   })
 }
 
-/** 组件里订阅界面语言用（见 useLocale.ts）；从本模块统一转出，接入方只记一个 import 点 */
+/** Components use this to subscribe to the UI language (see useLocale.ts); re-exported from this module so integrators remember a single import point */
 export { useLocale } from './useLocale'
 
 export {

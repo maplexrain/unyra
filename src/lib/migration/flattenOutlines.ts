@@ -1,22 +1,29 @@
 /**
- * 第 6 次迁移：**抹平大纲节点这一层**。
+ * Migration 6: **flatten away the outline node layer**.
  *
- * 大纲节点原本是「父文档 → 大纲 → 章节文档」的中转层：章节文档通过
- * `edge.slot` 认领大纲里的目标项。现在拓扑不再需要这层中转，迁移把每个
- * 大纲的子节点直接挂到它的大纲父节点下，并删除大纲节点本身。
+ * Outline nodes used to be the relay layer of 'parent doc → outline → section doc':
+ * section docs claimed target items in the outline via `edge.slot`. The topology no
+ * longer needs this relay; the migration attaches each outline's child nodes directly
+ * under its outline parent and deletes the outline node itself.
  *
- * ## 规则
- * 1. 顶层大纲（父节点不是大纲）的父节点 = 新父节点；嵌套大纲递归上浮，
- *    所有真实子节点都挂到这个顶层父节点；
- * 2. 没有父节点的大纲，只删除大纲本身，子节点保持游离，不凭空造父边；
- * 3. 子节点顺序按 `outline.data.children` 的顺序重放，没登记的边排后面；
- * 4. 顺带收敛「一个节点最多一个上游」：旧数据里有多条入边的节点，保留
- *    迁移刚挂上的那条（没有则保留边表里的第一条），其余删除；
- * 5. 被删除的大纲节点原文另存到 `goals/{goalId}/legacy-outlines.json`，
- *    目标项标题 / 摘要 / guide 不静默丢失，需要时还能人工找回。
+ * ## Rules
+ * 1. Top-level outlines (parent isn't an outline): parent = the new parent; nested
+ *    outlines float up recursively, and all real children attach to this top-level
+ *    parent;
+ * 2. An outline with no parent: delete only the outline itself, keep children free
+ *    standing, don't invent a parent edge;
+ * 3. Child order replays in `outline.data.children` order; unregistered edges go
+ *    after;
+ * 4. Also tighten 'one node has at most one upstream': for nodes in old data with
+ *    multiple incoming edges, keep the one just attached by the migration (or the
+ *    first in the edge table if none), delete the rest;
+ * 5. Deleted outline node originals are saved to `goals/{goalId}/legacy-outlines.json`,
+ *    so target titles / summaries / guides aren't silently lost and can be manually
+ *    recovered when needed.
  *
- * ## 幂等
- * 没有 `kind === 'outline'` 的节点就直接跳过，重跑不会改动任何文件。
+ * ## Idempotent
+ * Skip outright when there are no `kind === 'outline'` nodes; re-running changes no
+ * file.
  */
 
 import type { MigrationContext, MigrationScript, MigrationStepResult } from './types'
@@ -24,7 +31,7 @@ import type { GoalRecord, NodeEdge, NodeRecord, V4GraphSlice } from '../../learn
 import { diffPersistOps, hydrateV4Goals } from '../../learn/v4/persist'
 import { goalDir } from '../../learn/v4/paths'
 
-/** 旧数据里的大纲节点（类型已从 NodeKind 移除，迁移期用局部形状读取）。 */
+/** Outline node from old data (the type was removed from NodeKind; read with a local shape during migration). */
 interface LegacyOutlineItem {
   key: string
   title: string
@@ -44,14 +51,14 @@ type LegacyOutlineNode = Omit<NodeRecord, 'kind' | 'data'> & {
 
 export interface FlattenOutlinesResult {
   state: V4GraphSlice
-  /** 被删除的大纲节点（按原节点对象保存，供迁移写备份） */
+  /** Deleted outline node (saved by original node object, for the migration to write its backup) */
   removedOutlines: LegacyOutlineNode[]
   removedOutlineIds: string[]
-  /** 真实子节点里，成功挂到父节点的边数 */
+  /** Among real children, the number of edges successfully attached to a parent */
   attached: number
-  /** 没有父节点可挂、只能保持游离的真实子节点数 */
+  /** Number of real children with no parent to attach to, left free-standing */
   orphaned: number
-  /** 因「单上游」被收敛掉的入边数 */
+  /** Number of incoming edges removed by the 'single upstream' tightening */
   droppedParentEdges: number
 }
 
@@ -60,9 +67,10 @@ function isOutline(node: NodeRecord | undefined): boolean {
 }
 
 /**
- * 纯函数：输入一张 V4 图，输出抹平大纲后的图。
+ * Pure function: input a V4 graph, output the graph after outline flattening.
  *
- * 不读写磁盘，方便单测直接断言边与节点；迁移脚本只负责 hydrate / persist。
+ * Doesn't read/write disk, for direct unit-test assertions on edges and nodes; the
+ * migration script only handles hydrate / persist.
  */
 export function flattenOutlines(state: V4GraphSlice): FlattenOutlinesResult {
   const nodes = { ...state.nodes }
@@ -103,7 +111,7 @@ export function flattenOutlines(state: V4GraphSlice): FlattenOutlinesResult {
 
   const firstParent = (id: string): NodeEdge | undefined => incoming.get(id)?.[0]
 
-  /** 不含大纲的顶层父节点；沿着大纲父链一直向上找。 */
+  /** Top-level parent without an outline; walk the outline parent chain up as far as it goes. */
   const topParentOf = (outlineId: string): string | null => {
     const seen = new Set<string>([outlineId])
     let cur = outlineId
@@ -129,9 +137,10 @@ export function flattenOutlines(state: V4GraphSlice): FlattenOutlinesResult {
   }
 
   /**
-   * 一个顶层大纲重放出的全部替换边。
+   * All replacement edges replayed by one top-level outline.
    *
-   * 嵌套大纲不产生自己的边，直接把它内部的真实节点递归上浮到 `targetParent`。
+   * Nested outlines produce no edges of their own; their internal real nodes float up
+   * recursively to `targetParent`.
    */
   const orderedChildEdges = (outline: LegacyOutlineNode): NodeEdge[] => {
     const outs = outgoing.get(outline.id) ?? []
@@ -179,7 +188,7 @@ export function flattenOutlines(state: V4GraphSlice): FlattenOutlinesResult {
     return out
   }
 
-  // 只从「没有大纲祖先」的顶层大纲开始重放；嵌套大纲由递归覆盖。
+  // Replay only from top-level outlines with no outline ancestor; nested outlines are covered by recursion.
   const replacements = new Map<string, NodeEdge[]>()
   for (const outline of removedOutlines) {
     if (hasOutlineAncestor(outline.id)) continue
@@ -200,12 +209,12 @@ export function flattenOutlines(state: V4GraphSlice): FlattenOutlinesResult {
       continue
     }
     if (outlineIds.has(edge.to)) continue
-    // 大纲层已经不存在，历史 slot 字段一并清掉；新连线不再有槽位。
+    // The outline layer no longer exists; clear the historical slot field too; new connections carry no slot.
     nextEdges.push({ from: edge.from, to: edge.to, createdAt: edge.createdAt })
   }
   for (const outlineId of replacements.keys()) pushReplacement(outlineId)
 
-  // 同一对 from/to 只留一条；替换边优先于旧边（先出现，所以先保留）。
+  // Keep only one edge per from/to pair; replacement edges take priority over old edges (first to appear, so kept first).
   const byPair = new Set<string>()
   const deduped: NodeEdge[] = []
   for (const edge of nextEdges) {
@@ -215,7 +224,7 @@ export function flattenOutlines(state: V4GraphSlice): FlattenOutlinesResult {
     deduped.push(edge)
   }
 
-  // 记录「迁移刚挂上的父边」，多上游收敛时优先保留它。
+  // Record the 'parent edge just attached by the migration'; keep it first when tightening multiple upstreams.
   const forcedParent = new Map<string, string>()
   for (const list of replacements.values()) {
     for (const edge of list) if (!forcedParent.has(edge.to)) forcedParent.set(edge.to, edge.from)
@@ -246,7 +255,7 @@ export function flattenOutlines(state: V4GraphSlice): FlattenOutlinesResult {
   const positions = { ...state.positions }
   for (const id of removedOutlineIds) delete positions[id]
 
-  // 极端情况下根文档本身是大纲：改指向第一个真实子节点；没有就置空。
+  // Extreme case: the root doc itself is an outline — redirect to the first real child; null if none.
   const goals: GoalRecord[] = state.goals.map((goal) => {
     if (!goal.rootNodeId || !outlineIds.has(goal.rootNodeId)) return goal
     const fallback = finalEdges.find((e) => e.from === goal.rootNodeId)?.to ?? null
@@ -308,7 +317,7 @@ export const flattenOutlineLayer: MigrationScript = {
       return { ok: true, step: 6, modifiedFiles, details: '没有大纲节点，跳过（幂等）' }
     }
 
-    // 先备份大纲原文，再改图：即使后续写盘失败，目标项摘要也还在。
+    // Back up the outline original before changing the graph: even if the later disk write fails, target summaries are still there.
     const byGoal = new Map<string, LegacyOutlineNode[]>()
     for (const outline of result.removedOutlines) {
       const list = byGoal.get(outline.goalId) ?? []

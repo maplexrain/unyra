@@ -1,8 +1,9 @@
 /**
- * 内容声部（导师 / 出卷 / 设计）共用的排版与视觉指南。
+ * Shared typography and visual guide for the content voices (tutor / exam author / designer).
  *
- * 这是替换后的单一排版规范：介质分工、component 围栏与动态 API、纸墨风设计令牌、
- * 四条视觉审美纪律。外层由 workSystem 用 `<content_layout>` 包住，常量本身不再带标签。
+ * This is the single replacement typography spec: medium split, component fences and dynamic APIs,
+ * paper-and-ink design tokens, four visual discipline rules. The outer layer wraps it in
+ * `<content_layout>` via workSystem; the constant itself carries no tags.
  */
 export const SHARED_TYPOGRAPHY_GUIDE = [
   '### 1. 排版层级与基础规范',

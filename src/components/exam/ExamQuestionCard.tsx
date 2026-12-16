@@ -1,10 +1,12 @@
 /*
- * 本文件负责：考试窗口的**题目卡片**（QuestionBlock）——单道题的排版与作答控件
- * （填空 / 简答 / 判断 / 单选 / 多选）。纯展示组件：逐项 props + 内联回调，
- * 自己不持有作答状态，答案的变化通过 onChange 抛给宿主（ExamWindow.tsx 门面）。
+ * This file owns the exam window's question cards (QuestionBlock): layout and answer
+ * controls for a single question (fill-in / short answer / true-false / single choice /
+ * multiple choice). Pure presentational component: props per item + inline callbacks, holds
+ * no answer state itself; answer changes are thrown up to the host through onChange
+ * (ExamWindow.tsx facade).
  *
- * 原样搬自 ExamWindow.tsx（注释一并带走）。别处引用这里的渲染口径时注意：
- * 选项渲染与 agent 面板的 AskFormCard 是同一套（见那边注释）。
+ * Moved verbatim from ExamWindow.tsx (comments carried along). Note: option rendering shares
+ * the same implementation as AskFormCard in the agent panel (see its comment there).
  */
 import { useMemo } from 'react'
 import { Check, X } from 'lucide-react'
@@ -23,7 +25,7 @@ const TYPE_THEMES: Record<string, { cls: string }> = {
   short: { cls: 'border-rose-500/30 bg-rose-500/10 text-rose-700 dark:text-rose-300' },
 }
 
-/** 紧凑题目卡片：排版舒适，杜绝臃肿卡牌 */
+/** Compact question card: comfortable layout, no bloated card */
 export function QuestionBlock({
   index,
   question,
@@ -72,7 +74,7 @@ export function QuestionBlock({
           : 'border-line/70 bg-card/90 hover:border-line-strong')
       }
     >
-      {/* 题头栏：题号、题型、分值、作答状态 */}
+      {/* Header bar: question number, type, score, answer status */}
       <div className="flex items-center justify-between gap-2 border-b border-line/40 pb-2">
         <div className="flex items-center gap-1.5">
           <span
@@ -106,14 +108,14 @@ export function QuestionBlock({
         </div>
       </div>
 
-      {/* 题干 */}
+      {/* Stem */}
       <div className="mt-2.5 text-[13px] leading-[1.75] text-ink-strong" dangerouslySetInnerHTML={{ __html: stemHtml }} />
 
       {question.image && (
         <div className="my-2.5 flex justify-center rounded border border-line/60 bg-paper/30 p-2.5 moji-exam-figure" dangerouslySetInnerHTML={{ __html: question.image }} />
       )}
 
-      {/* 作答区 */}
+      {/* Answer area */}
       {question.type === 'fill' ? (
         <div className="mt-3">
           <input

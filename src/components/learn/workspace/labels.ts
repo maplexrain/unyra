@@ -1,9 +1,9 @@
 /*
- * 这个文件负责：拼接**给用户看的字符串**——
- * 删除试卷前那张「会连带删掉什么」的清单，以及一份文档「已经保存」的正文。
+ * This file owns assembling **user-facing strings**: the 'what will be deleted along with it' list
+ * before deleting a test paper, and the 'already saved' body for a document.
  *
- * 两者的共同点是「读数据算出一段文字」，不碰 DOM、不碰 React，
- * 因此能单独被测试，也能被弹窗与保存流程各自调用。
+ * Both share 'read data and compute a string': no DOM, no React, so they can be tested standalone
+ * and called by both the dialog and the save flow.
  */
 
 import type { Exam } from '../../../learn/exam'
@@ -15,11 +15,13 @@ import { nodeById } from '../../../learn/v4/view'
 import { t } from '../../../i18n'
 
 /**
- * 删除一份**考过**的试卷之前，把会连带删掉的东西逐条列出来（第一档确认的正文）。
+ * Before deleting a **taken** test paper, list everything that goes with it one by one (body of
+ * the first confirmation).
  *
- * 为什么要写全：试过一次的记录不是一个数字，而是作答、输入顺序、单题耗时、切屏明细、
- * 判分与导师写的错题讲解——用户点「删除」时心里该有个数。数出来的东西跟着数据走，
- * 不写死（「3 份错题讲解」是算出来的，不是一句套话）。
+ * Why spell it out: a past attempt is not one number — it is the answers, input order, per-question
+ * time, screen-switch details, grading and the tutor's written error explanations; when the user
+ * clicks 'delete' they should know what that means. What is counted follows the data, not hard-coded
+ * ('3 error explanations' is computed, not a stock phrase).
  */
 export function examDeleteWarn(exam: Exam): string {
   const attempts = exam.attempts.length
@@ -40,17 +42,19 @@ export function examDeleteWarn(exam: Exam): string {
 }
 
 /**
- * 一份文档**已经保存**的正文（节点文档 / 笔记），用来判断暂存区里那一份是不是真的改了。
+ * The 'already saved' body of a document (node docs / notes), used to judge whether the draft in
+ * the store actually changed.
  *
- * 本地文件不在 store 里（内容不进数据目录），返回空串——那条路的比较基准是刚从磁盘
- * 读回来的内容，由 LocalDoc 自己拿着（见它的 edit）。
- * 新建文件页签同样返回空串：它还没有落点，磁盘上什么都没有，基准就是**空文档**
- * （改回空串 = 又回到没写过，那条暂存自己消失）。
+ * Local files are not in the store (content does not enter the data directory): return an empty
+ * string — the comparison baseline for that path is the content just read back from disk, held by
+ * LocalDoc itself (see its edit). A new-file tab also returns an empty string: it has no landing
+ * spot yet, nothing on disk, so the baseline is an **empty document** (changing back to empty means
+ * it is back to unwritten, and that draft disappears on its own).
  */
 export function savedTextOf(store: LearnStore, ref: TabRef): string {
-  // 网页页签没有暂存正文（没有编辑器），与本地文件同路；工作区内部文件与本地文件同路
-  //（基准由 LocalDoc 自己拿着）；守卫上下文、专注报告与系统页（设置/用量/记忆/导师设置/新建目标）
-  // 同样没有暂存；新建文件页签的基准是空文档（见上）
+  // Web tabs have no draft body (no editor); same path as local files; workspace internal files and local files share the same path.
+  // (baseline held by LocalDoc itself); guard context, focus report and system pages (settings / usage / memory / tutor settings / new goal)
+  // likewise have no draft; a new-file tab's baseline is an empty document (see above).
   if (
     ref.kind === 'local' ||
     ref.kind === 'ws' ||

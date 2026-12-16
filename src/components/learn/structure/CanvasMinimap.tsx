@@ -1,9 +1,11 @@
 /**
- * 结构画布的全景缩略图：一张 canvas 画出按类型着色的微缩卡片 + 半透明视口框，
- * 点/拖哪里镜头就把哪里居中。性能核心：静态底图（卡片 + 连线）只在节点增删、
- * 移动、样式或主题变化时绘制一次到离屏 canvas（renderMiniBg），镜头缩放/平移时
- * 只复用底图补一条视口框（drawMini）。相机与视口状态由宿主（useCanvasCamera）
- * 持有，经 props 传入；wheel 与指针拖拽都走宿主的相机调度。
+ * Full-overview minimap of the structure canvas: one canvas draws type-colored miniature
+ * cards + a translucent viewport box; clicking / dragging somewhere centers the camera
+ * there. Performance core: the static background (cards + edges) is drawn once to an
+ * offscreen canvas (renderMiniBg) only when nodes are added/removed, moved, or style/theme
+ * changes; on camera zoom/pan it only reuses the background and adds a viewport box
+ * (drawMini). Camera and viewport state are held by the host (useCanvasCamera) and passed via
+ * props; wheel and pointer drags go through the host's camera dispatch.
  */
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
@@ -21,12 +23,12 @@ import {
   type Point,
 } from './structureView'
 
-/** 全景缩略图的窗口大小（屏幕像素） */
+/** Minimap window size (screen px) */
 const MINI_W = 248
 const MINI_H = 160
 
 export interface CanvasMinimapProps {
-  /** 节点总包围盒（null = 画布上还没有卡） */
+  /** Total node bounding box (null = no cards on the canvas yet) */
   bounds: { x: number; y: number; width: number; height: number } | null
   displayCards: CardView[]
   edges: CanvasEdge[]
@@ -39,14 +41,14 @@ export interface CanvasMinimapProps {
   view: { width: number; height: number }
   setCameraSync: (next: { x: number; y: number; zoom: number }) => void
   setAnimating: Dispatch<SetStateAction<boolean>>
-  /** 镜头过渡的计时器（wheel 打断过渡要清掉它），宿主 useCanvasCamera 持有 */
+  /** Camera transition timer (cleared when wheel breaks the transition), held by host useCanvasCamera */
   animTimer: RefObject<number | null>
   planeRef: RefObject<HTMLDivElement | null>
-  /** 相机/视口的同步 ref（宿主 useCanvasCamera 持有，渲染期写入发生在那边） */
+  /** Camera/viewport sync ref (held by host useCanvasCamera; render-time writes happen there) */
   boundsRef: RefObject<{ x: number; y: number; width: number; height: number } | null>
   viewRef: RefObject<{ width: number; height: number }>
   scheduleCameraUpdate: (next: { x: number; y: number; zoom: number }) => void
-  /** 正在拖缩略图视口 = 正在拖镜头：宿主据此收起左侧节点菜单 */
+  /** Dragging the minimap viewport = dragging the camera: the host collapses the left node menu accordingly */
   onPanningChange?: (panning: boolean) => void
 }
 
@@ -71,14 +73,16 @@ export function CanvasMinimap({
   onPanningChange,
 }: CanvasMinimapProps) {
 
-  /* ---------- 全景缩略图 ---------- */
+  /* ---------- Full-overview minimap ---------- */
 
   /**
-   * 缩略图的世界包络：节点总包围盒外扩一圈留白，再按缩放下限的口径以中心整体
-   * 放大 1/STRUCT_MIN_ZOOM_FACTOR——节点只占画面的这份比例，四周是真实的画布空地。
-   * 之后按**统一等比**缩放装进固定窗口，短的那一轴向外扩世界补齐窗口比例：
-   * 占满容器靠的是「拍到更多画面」，绝不是把图拉变形；扩出来的那圈正是镜头
-   * 缩到下限后本来就看得到的那片空白。
+   * Minimap world envelope: expand the total node bounding box by a margin, then scale the
+   * whole thing up by 1/STRUCT_MIN_ZOOM_FACTOR around the center per the minimum-zoom
+   * basis — nodes take only this share of the picture, with real canvas empty space around
+   * them. Then fit into the fixed window by **uniform scale**, expanding the shorter axis in
+   * world space to match the window ratio: filling the container relies on 'capturing more
+   * of the scene', never on stretching the image; the expanded ring is exactly the blank
+   * area visible once the camera zooms to the minimum.
    */
   const mini = useMemo(() => {
     if (!bounds) return null
@@ -98,9 +102,9 @@ export function CanvasMinimap({
   const sealColorRef = useRef<string>('#a8432f')
   const toneProbeRef = useRef<HTMLSpanElement | null>(null)
   /**
-   * 主题解析缓存：小地图是 canvas，读不到 CSS 变量。这里只在挂载/换肤后
-   * 解析一次设计变量与「色调键 → 实际 rgb」，绝不能在每次绘制里反复
-   * getComputedStyle（那会强制样式重算）。
+   * Theme resolution cache: the minimap is a canvas and cannot read CSS variables. Design
+   * variables and 'tone key → actual rgb' are resolved once after mount / theme switch;
+   * never call getComputedStyle repeatedly on every draw (that forces style recalculation).
    */
   const themeCacheRef = useRef<{
     seal: string
@@ -110,7 +114,7 @@ export function CanvasMinimap({
   const minimapContainerRef = useRef<HTMLDivElement | null>(null)
   const minimapDragRef = useRef(false)
 
-  /** 在缩略地图上滚动滚轮：以视口中心缩放相机（RAF 调度防卡顿） */
+  /** Wheel over the minimap: zoom the camera around the viewport center (RAF-scheduled to prevent lag) */
   useEffect(() => {
     const el = minimapContainerRef.current
     if (!el) return
@@ -141,7 +145,7 @@ export function CanvasMinimap({
     return () => el.removeEventListener('wheel', onMinimapWheel)
   }, [scheduleCameraUpdate, viewRef, boundsRef, planeRef, cameraRef, setAnimating, animTimer])
 
-  /** 把缩略图上的一点变成镜头中心（屏幕坐标 → 窗口占比 → 世界坐标 → 相机平移） */
+  /** Turn a point on the minimap into the camera center (screen coord → window ratio → world coord → camera pan) */
   const jumpByMinimap = useCallback(
     (clientX: number, clientY: number) => {
       const el = miniRef.current
@@ -150,9 +154,10 @@ export function CanvasMinimap({
       const rect = el.getBoundingClientRect()
       const cam = cameraRef.current
       /*
-        视口框不许拖出包络：把「镜头中心」夹在「包络缩掉半个视口」的范围内。
-        视口比包络还大（图很小）时夹不出区间，就钉在包络中心。
-      */
+              The viewport box must not be dragged out of the envelope: clamp the 'camera center'
+              to the range 'envelope shrunk by half a viewport'. When the viewport is larger than
+              the envelope (tiny image), no range can be clamped, so pin to the envelope center.
+            */
       const halfW = view.width / cam.zoom / 2
       const halfH = view.height / cam.zoom / 2
       let wx = m.bounds.x + ((clientX - rect.left) / rect.width) * m.bounds.width
@@ -171,7 +176,7 @@ export function CanvasMinimap({
     [mini, view, setCameraSync, cameraRef, setAnimating],
   )
   const onMinimapPointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    e.stopPropagation() // 别让画布把它当成「空地点击」清选择
+    e.stopPropagation() // Keep the canvas from treating this as an 'empty-space click' and clearing the selection
     e.currentTarget.setPointerCapture(e.pointerId)
     minimapDragRef.current = true
     onPanningChange?.(true)
@@ -188,7 +193,7 @@ export function CanvasMinimap({
     if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId)
   }
 
-  /** 缩略图连线：几何只跟卡片坐标有关，与相机无关——相机每帧动时不该重跑一遍绕行路由 */
+  /** Minimap edges: geometry depends only on card coordinates, not the camera — the detour route should not rerun every frame the camera moves */
   const miniEdges = useMemo(
     () =>
       edges.flatMap((edge) => {
@@ -202,7 +207,7 @@ export function CanvasMinimap({
     [edges, byId, routeOf],
   )
 
-  /** 有入边的卡（缩略图判「游离」用）：每帧对每张卡扫一遍 edges 是 O(卡×边)，先收成一次 */
+  /** Cards with incoming edges (used by the minimap to judge 'orphan'): scanning edges per card per frame is O(cards×edges), so collect once first */
   const hasIncoming = useMemo(() => {
     const s = new Set<string>()
     for (const e of edges) s.add(e.to)
@@ -210,10 +215,12 @@ export function CanvasMinimap({
   }, [edges])
 
   /**
-   * 绘制缩略图的静态底图（卡片和连线）到离屏 Canvas。
+   * Draw the minimap's static background (cards and edges) to an offscreen Canvas.
    *
-   * 性能核心优化：底图只在节点增删、移动、样式或主题变化时绘制一次；
-   * 镜头缩放或平移时，只需复用该底图并绘制一条视口框，从几十毫秒降至 0.02ms，彻底解决缩放卡顿。
+   * Core performance optimization: the background is drawn once only when nodes are
+   * added/removed, moved, or style/theme changes; on camera zoom/pan it reuses the
+   * background and draws one viewport box, dropping from tens of ms to 0.02ms and resolving
+   * zoom lag altogether.
    */
   const renderMiniBg = useCallback(() => {
     const m = mini
@@ -253,9 +260,10 @@ export function CanvasMinimap({
     const seal = resolvedTheme.seal
     const inkFaint = resolvedTheme.inkFaint
     /*
-     * 卡片色调按「类型字符 / 文件后缀」派生（与主画布的 toneStyleOf 同一套），
-     * canvas 只认具体色值：借探针把 color-mix 解析成 rgb。
-     * 同一后缀只解析一次——文件再多，色键也只有 pdf / tex / docx 这几种。
+     * Card tone derives from 'type character / file extension' (same scheme as the main
+     * canvas's toneStyleOf); the canvas only accepts concrete color values, so a probe
+     * resolves color-mix to rgb. Each extension is resolved once — however many files, there
+     * are only pdf / tex / docx color keys.
      */
     const probe = toneProbeRef.current ?? (toneProbeRef.current = document.createElement('span'))
     if (!probe.isConnected) {
@@ -274,7 +282,7 @@ export function CanvasMinimap({
       return rgb
     }
 
-    // --- 连线：照抄主画布的路径点（curved 是四点三次贝塞尔，其余是折线） ---
+    // --- Edges: copy the main canvas's path points (curved is a four-point cubic bezier, the rest polylines) ---
     ctx.lineWidth = 0.8
     for (const e of miniEdges) {
       const p = e.path
@@ -291,7 +299,7 @@ export function CanvasMinimap({
       ctx.stroke()
     }
 
-    // --- 卡片：底、顶部徽章条、目标项行、文档摘要行 ---
+    // --- Cards: base, top badge bar, target-item row, document summary row ---
     for (const c of displayCards) {
       const fill = fillOf(c)
       const x = px(c.x)
@@ -313,14 +321,14 @@ export function CanvasMinimap({
       ctx.stroke()
       ctx.setLineDash([])
 
-      // 头部条：卡片顶部那行类型徽章位，深一档才有「卡」的层次
+      // Header bar: the type-badge row atop the card; one shade deeper gives the 'card' layering
       ctx.beginPath()
       ctx.roundRect(x, y, w, OUTLINE_HEAD * sy, Math.min(radius, (OUTLINE_HEAD * sy) / 2))
       ctx.fillStyle = fill
       ctx.globalAlpha = 0.45
       ctx.fill()
 
-      // 文档摘要行：两条示意横线（缩多小都还看得出「这是一张文档卡」）
+      // Document summary row: two schematic horizontal lines (still recognizable as 'a document card' however small)
       if (c.kind === 'doc' && c.excerpt) {
         const l1 = c.y + OUTLINE_HEAD + DOC_LINE_H * 0.6
         const l2 = c.y + OUTLINE_HEAD + DOC_LINE_H * 1.6
@@ -338,8 +346,8 @@ export function CanvasMinimap({
   }, [mini, miniEdges, displayCards, edgeStyle, height, hasIncoming])
 
   /**
-   * 画全景缩略图：把缓存的静态底图 blit 上来，再画当前视口框。
-   * 相机平移 / 缩放时只走这里，不再重算节点与连线的几何。
+   * Draw the minimap: blit the cached static background, then draw the current viewport
+   * box. On camera pan/zoom only this path runs; node and edge geometry is not recomputed.
    */
   const drawMini = useCallback(() => {
     const canvas = miniRef.current
@@ -348,7 +356,7 @@ export function CanvasMinimap({
     const dpr = Math.min(window.devicePixelRatio || 1, 2)
     const pixelW = Math.round(MINI_W * dpr)
     const pixelH = Math.round(MINI_H * dpr)
-    // 位图尺寸只在 dpr / 窗口大小变时重设：赋值会清空画布并重置全部上下文状态
+    // Bitmap size is reset only when dpr / window size changes: assigning clears the canvas and resets all context state
     if (canvas.width !== pixelW) canvas.width = pixelW
     if (canvas.height !== pixelH) canvas.height = pixelH
     const ctx = canvas.getContext('2d')
@@ -367,7 +375,7 @@ export function CanvasMinimap({
     const px = (x: number): number => (x - m.bounds.x) * sx
     const py = (y: number): number => (y - m.bounds.y) * sy
 
-    // --- 当前视口框 ---
+    // --- Current viewport box ---
     const vx = px(-camera.x / camera.zoom)
     const vy = py(-camera.y / camera.zoom)
     const vw = (view.width / camera.zoom) * sx
@@ -383,12 +391,12 @@ export function CanvasMinimap({
     ctx.globalAlpha = 1
   }, [mini, camera.x, camera.y, camera.zoom, view.width, view.height, renderMiniBg])
 
-  // 静态底图只在节点/布局/主题/尺寸变化时重画一次。
+  // The static background repaints once only on node/layout/theme/size changes.
   useLayoutEffect(() => {
     renderMiniBg()
   }, [renderMiniBg])
 
-  // 相机平移/缩放只重画「底图 + 视口框」，不重画底图本身。
+  // Camera pan/zoom repaints only 'background + viewport box', not the background itself.
   useLayoutEffect(() => {
     drawMini()
   }, [drawMini])
@@ -404,10 +412,10 @@ export function CanvasMinimap({
     }
   })
 
-  /** 换肤后重绘底图与视口：canvas 不像 SVG 那样跟着 CSS 变量自己变 */
+  /** Redraw background and viewport after theme switch: a canvas does not follow CSS variables on its own like SVG */
   useLayoutEffect(() => {
     const watch = new MutationObserver(() => {
-      // 主题变量换了：上次解析出来的 seal / ink / 色调全部作废，重画时再读一次。
+      // Theme variables changed: the previously resolved seal / ink / tones are all invalidated; read again on repaint.
       themeCacheRef.current = null
       refreshMiniRef.current()
     })
@@ -417,14 +425,8 @@ export function CanvasMinimap({
 
   return (
     <>
-      {/*
-        全景缩略图：节点按类型着色的微缩卡片（带描边与圆角）+ 半透明的当前视口框。
-        点/拖哪里，镜头就把哪里居中——大图上找路比滚轮翻得快。
-      */}
-      {/*
-        全景缩略图：节点按类型着色的微缩卡片（带描边与圆角）+ 半透明的当前视口框。
-        点/拖哪里，镜头就把哪里居中——大图上找路比滚轮翻得快。
-      */}
+      {/*         Minimap: type-colored miniature cards (with stroke and rounded corners) + a         translucent current viewport box. Click/drag somewhere and the camera centers         there — navigating a large graph this is faster than the wheel.       */}
+      {/*         Minimap: type-colored miniature cards (with stroke and rounded corners) + a         translucent current viewport box. Click/drag somewhere and the camera centers         there — navigating a large graph this is faster than the wheel.       */}
       {mini && (
         <div
           ref={minimapContainerRef}
@@ -432,15 +434,7 @@ export function CanvasMinimap({
           className="topo-panel topo-minimap absolute top-4 left-4 z-20 flex items-center justify-center p-1.5"
           style={{ width: MINI_W + 12, height: MINI_H + 12 }}
         >
-          {/*
-            画的是一张 canvas（绘制见 drawMini）：缩略图天生适合它——纯几何、没有文本、
-            没有交互（只有点击定位），不必为它付「自己实现排版与命中测试」的代价。
-            原先这里是**全量 SVG**：每张卡两个 rect、每个目标项一条 line、每条边一个
-            path，两百节点就是近千个常驻元素；而相机动一下（视口框要跟着走）React 就得
-            把整棵 SVG 子树重新协调一遍。
-            注意：**不要在这里写 width/height 属性**——那会让 React 每次渲染把画布重置
-            回 1× 尺寸，把 drawMini 设好的 dpr 位图覆盖掉，画面立刻变糊。
-          */}
+          {/*             Drawn on a canvas (see drawMini): a minimap suits it natively — pure geometry,             no text, no interaction (only click-to-locate), so there is no cost of             implementing layout and hit testing ourselves. This used to be a **full SVG**: two             rects per card, one line per target item, one path per edge; two hundred nodes             meant nearly a thousand persistent elements, and any camera move (the viewport box             follows) made React re-reconcile the whole SVG subtree.             Note: **do not write width/height attributes here** — that makes React reset the             canvas to 1× size on every render, overwriting the dpr bitmap set by drawMini             and blurring the picture immediately.           */}
           <canvas
             ref={miniRef}
             style={{ width: MINI_W, height: MINI_H }}

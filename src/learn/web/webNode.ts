@@ -1,30 +1,35 @@
 /**
- * 「把这一页生成节点」：一枚网页页签 → 拓扑图里的一张**网页卡**（纯函数）。
+ * 'Turn this page into a node': one web tab -> a **web card** in the topology graph
+ * (pure function).
  *
- * 页签右键菜单里那一项，真正落库的就这一步：建一张 `kind:'web'` 的卡
- * （url 是此刻这一页的地址，绑定后不可改），并把这枚页签接到卡上（`ref.cacheNodeId`）。
+ * The menu item on the tab's right-click menu; this step is all that really lands in
+ * storage: create a `kind:'web'` card (url is this page's address right now,
+ * immutable after binding), and attach this tab to the card (`ref.cacheNodeId`).
  *
- * 为什么是 `cacheNodeId` 而不是 `fileNodeId`：见 learn/types 的 web 分支。一句话——
- * `fileNodeId` 会改掉页签身份（tabKey 从 `w:<key>` 变成 `w:fn:<id>`），等于把用户正看着的
- * 这枚页签换成另一枚：webMeta、保活名额、agent 侧的登记全对不上号。这里要的只是
- * 「顺手把内容也写进这张卡」，所以另开一个不进身份的字段。
+ * Why `cacheNodeId` and not `fileNodeId`: see the web branch of learn/types. In
+ * short — `fileNodeId` changes the tab identity (tabKey from `w:<key>` to
+ * `w:fn:<id>`), effectively swapping the tab the user is viewing for another:
+ * webMeta, keep-alive slot, and the agent-side registration all mismatch. What is
+ * wanted here is only 'write the content into this card along the way', so a separate
+ * field that does not enter identity is opened.
  *
- * 已经是节点的那一页（`fileNodeId` 或 `cacheNodeId` 指着的卡还在）就不再建第二张：
- * 同一次右键点两下，不该在拓扑图里长出两张一样的卡。
+ * If the page is already a node (the card pointed to by `fileNodeId` or `cacheNodeId`
+ * still exists), do not create a second one: double-clicking the same right-click action
+ * must not grow two identical cards in the topology.
  */
 import type { LearnStore, LearnTab } from '../types'
 import { patchTab } from '../groups'
 import { createNodeInStore } from '../v4/storeOps'
 
-/** 网页页签的 ref（本文件只认这一支） */
+/** ref of a web tab (this file recognizes only this branch) */
 type WebTabRef = Extract<LearnTab['ref'], { kind: 'web' }>
 
 export interface WebNodeRequest {
-  /** 右键点的那枚页签 */
+  /** The tab clicked via right-click */
   tab: { id: string; ref: WebTabRef }
-  /** 卡的名字（页面真标题优先，取不到才用域名，由调用方算好） */
+  /** Card name (prefer the page's real title; domain only when unavailable; computed by the caller) */
   title: string
-  /** 建卡时刻（测试可注入） */
+  /** Creation time (injectable in tests) */
   now?: number
 }
 
@@ -32,17 +37,18 @@ export type WebNodeResult =
   | { ok: true; store: LearnStore; nodeId: string; goalId: string; created: boolean }
   | { ok: false; error: string }
 
-/** 网页页签能不能落成节点：要有地址、要有归属的目标 */
+/** Whether the web tab can become a node: needs an address and an owning goal */
 export function makeWebNode(store: LearnStore, { tab, title, now }: WebNodeRequest): WebNodeResult {
   /*
-   * 用 store 里**此刻**的那份 ref，而不是调用方手里的快照：连点两次（或菜单还开着时
-   * store 已经更新）那次快照里没有 cacheNodeId，照着它判会再建一张一模一样的卡。
+   * Use the ref in the store **right now**, not the snapshot held by the caller: on a
+   * second click (or while the menu is still open the store has already updated), that
+   * snapshot has no cacheNodeId; judging by it would create another identical card.
    */
   const stored = store.docArea.groups.flatMap((g) => g.tabs).find((t) => t.id === tab.id)
   const ref = stored?.ref.kind === 'web' ? stored.ref : tab.ref
   if (!ref.url.trim()) return { ok: false, error: '这个页签还没有打开网页' }
 
-  // 已经有卡了：直接复用（顺手把页签接上去，以后加载成功就会刷新这张卡的缓存）
+  // A card already exists: reuse it directly (attach the tab; later, once loading succeeds, this card's cache refreshes)
   const boundId = ref.fileNodeId ?? ref.cacheNodeId
   const bound = boundId ? store.nodes[boundId] : undefined
   if (bound && bound.kind === 'web' && boundId) {
@@ -64,15 +70,17 @@ export function makeWebNode(store: LearnStore, { tab, title, now }: WebNodeReque
     kind: 'web' as const,
     goalId,
     title: title.trim() || ref.url,
-    // 挂在目标根节点下：新卡因此有树上的位置，画布的自动排列能给它找一块空地
+    // Attach under the goal root node: the new card thereby has a place in the tree, and canvas auto-layout can find it an empty spot
     ...(goal.rootNodeId ? { parentId: goal.rootNodeId } : {}),
     ...(now ? { createdAt: now, updatedAt: now } : {}),
     data: { url: ref.url.trim() },
   }
   /*
-   * 挂不上根节点就退一步建张游离卡：根节点可能不是文档（顶不住 web 这个子类）。
-   * 游离卡照样画在拓扑图上（见 structureView 的「没连进树的」补铺），只是没有上下位关系——
-   * 总比「右键了却没反应」好，用户要连线随时能自己拖。
+   * If it cannot attach to the root node, fall back to a free-floating card: the root
+   * node may not be a document (cannot host the web subtype).
+   * The free-floating card still draws in the topology (see structureView's 'not
+   * connected into the tree' supplement), just with no parent-child relation — better
+   * than 'right-click with no response'; the user can drag a connection anytime.
    */
   let made = createNodeInStore(store, input)
   if (!made.ok && input.parentId) {

@@ -16,20 +16,20 @@ import {
 } from '../../../learn/favorites'
 import { nodeById } from '../../../learn/v4/view'
 
-/** 收藏域需要的宿主能力与数据 */
+/** Host capabilities and data the favorites domain needs */
 export interface FavoritesDeps {
   store: LearnStore
   getLatest: () => LearnStore
   set: (s: LearnStore) => void
-  /** 网页页签的活标题与站点图标（toggleTabFavorite 收藏那一刻取用） */
+  /** Live title and site icon of the web tab (taken at the moment toggleTabFavorite favorites it) */
   webMeta: Record<string, WebTabMeta>
   examTabTitle: (examId: string, attemptId: string) => string | undefined
   openTab: (ref: TabRef, preferredView?: DocView) => void
 }
 
-/* ---------- 收藏（页签右键菜单 / 地址栏星标 / 侧栏收藏区，见 learn/favorites） ---------- */
+/* ---------- Favorites (tab context menu / address bar star / sidebar favorites area, see learn/favorites) ---------- */
 export function useFavorites({ store, getLatest, set, webMeta, examTabTitle, openTab }: FavoritesDeps) {
-  /** 已收藏的身份集合：三个入口的「收藏了没有」都查它 */
+  /** Set of favorited identities: all three entries' 'is it favorited' check it */
   const favoriteKeys = useMemo(
     () => new Set((store.favorites ?? []).map((f) => favoriteKey(f))),
     [store.favorites],
@@ -43,16 +43,20 @@ export function useFavorites({ store, getLatest, set, webMeta, examTabTitle, ope
     [favoriteKeys],
   )
 
-  /** 地址栏星标的那一问：这一页（网址）收藏了没有 */
+  /** The address-bar star's one query: is this page (url) favorited */
   const isUrlFavorite = useCallback(
     (url: string) => !!url && favoriteKeys.has(favoriteKey({ kind: 'web', url })),
     [favoriteKeys],
   )
 
-  /** 收藏 / 取消收藏（页签右键菜单）：起始页没有网址，无从收藏，不动。
-   *  网页要顺手把「这一页」的活标题与站点图标记进收藏——收藏夹里显示的是它们，
-   *  不是裸网址（标题没有活数据源可查，只能收藏那一刻存下来，见 learn/favorites）；
-   *  extra 由地址栏星标直接给，页签右键则从 webMeta 里现查。 */
+  /**
+   * Favorite / unfavorite (tab context menu): the start page has no url, cannot be
+   * favored, leave it alone. For web, also record this page's live title and site icon
+   * into the favorite — the favorites list shows them, not the bare url (title has no
+   * live data source to look up, so it is stored at favorite time, see learn/favorites);
+   * extra is given directly by the address-bar star, while the tab context menu looks it
+   * up fresh from webMeta.
+   */
   const toggleTabFavorite = useCallback(
     (tab: Pick<LearnTab, 'id' | 'ref'>, extra?: { title?: string; icon?: string }) => {
       const fav = favoriteRefOfTab(tab.ref)
@@ -70,17 +74,17 @@ export function useFavorites({ store, getLatest, set, webMeta, examTabTitle, ope
     [getLatest, set, webMeta],
   )
 
-  /** 地址栏星标：收藏的是当前网址（与页签右键同一条路），这一页的标题与图标一并记下 */
+  /** Address-bar star: favorites the current url (same path as the tab context menu); this page's title and icon are recorded along */
   const toggleUrlFavorite = useCallback(
     (url: string, extra?: { title?: string; icon?: string }) =>
       toggleTabFavorite({ id: '', ref: { kind: 'web', url, key: '' } }, extra),
     [toggleTabFavorite],
   )
 
-  /** 点收藏区的一行：现场换算成页签（网页开新签）走与别处**同一个** openTab */
+  /** Click a row in the favorites area: convert to a tab on the spot (web opens a new tab) and go through the **same** openTab as elsewhere */
   const openFavorite = useCallback((ref: FavoriteRef) => openTab(tabRefOfFavorite(ref)), [openTab])
 
-  /** 把一行摘出收藏夹（侧栏收藏区的移除键；收藏的 × 不动文档本身） */
+  /** Remove a row from the favorites list (the sidebar favorites area's remove key; the favorite's × does not touch the document itself) */
   const dropFavorite = useCallback(
     (ref: FavoriteRef) => {
       const s = getLatest()
@@ -90,9 +94,11 @@ export function useFavorites({ store, getLatest, set, webMeta, examTabTitle, ope
   )
 
   /*
-   * 收藏的分组与改名（见 learn/favorites 的分组段）。组名登记在 favGroups、同时长在
-   * 成员身上：移入一个没登记过的组名时顺手登记（拖进来的「新建分组」也走这条路），
-   * 删组 = 登记表摘掉 + 成员的 group 摘掉（收藏一条不丢）。
+   * Favorite grouping and renaming (see learn/favorites's group section). Group names
+   * are registered in favGroups and also grown on the members: moving into a group
+   * name not yet registered registers it along the way (the dragged 'new group' goes
+   * through this path too); deleting a group = remove from the registry + remove the
+   * member's group (no favorite is lost).
    */
   const setFavGroup = useCallback(
     (ref: FavoriteRef, group: string | null) => {
@@ -121,7 +127,7 @@ export function useFavorites({ store, getLatest, set, webMeta, examTabTitle, ope
       set({
         ...s,
         favGroups: (s.favGroups ?? []).map((g) => (g === from ? next : g)),
-        // 组名同时也是成员身上的标记：成员一起换
+        // The group name is also the marker on the member: members change together
         favorites: renameFavoriteGroup(s.favorites ?? [], from, next),
       })
     },
@@ -146,7 +152,7 @@ export function useFavorites({ store, getLatest, set, webMeta, examTabTitle, ope
     [getLatest, set],
   )
 
-  /** 收藏行的标题：节点名与考试名都是活查的（改名之后收藏跟着新名字走） */
+  /** Favorite row title: node name and exam name are both looked up live (renaming carries the favorite to the new name) */
   const favoriteTitleOf = useCallback(
     (ref: FavoriteRef) => favoriteTitle(ref, (id) => nodeById(store, id)?.title, examTabTitle),
     [store, examTabTitle],

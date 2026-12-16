@@ -1,29 +1,36 @@
 /**
- * 考试过程的记录逻辑：输入流水、单题耗时、切屏、超时结算。
+ * Recording logic for the exam process: input stream, per-question time, screen switches, timeout
+ * settlement.
  *
- * **单题耗时按「答案顺序」推**：每题的时间 = 这次落定答案的时间戳 − 上一次落定答案的时间戳
- * （第一次则从开考算起），中间切出去的时长扣掉。原先靠屏幕上一条「计时区」滚动定位，
- * 那套既要用户配合、又只在他把题滚进区里时才走表；按答案顺序推则完全不需要界面配合，
- * 而且与「他在哪一题上耗了多久」这个真正要问的问题更贴。
+ * **Per-question time is derived by answer order**: each question's time = the timestamp of this
+ * answer settling minus the timestamp of the last answer settling (the first counts from exam
+ * start); time spent switched out in between is deducted. The old approach relied on scrolling a
+ * 'timer area' on screen, which needed user cooperation and only ran the clock when the question
+ * was scrolled into that area. Deriving by answer order needs no UI cooperation at all, and
+ * matches the real question 'how long he spent on which question' more closely.
  *
- * 全是纯函数（不碰 store、也不读时钟——时间都从参数进来），因为这一层是**给 AI 看的证据**：
- * 「他先答哪题、哪题改过、在哪题上耗了多久、切出去几次、哪些答案是超时答的」。
- * 这些结论全错在毫秒与顺序上，肉眼审不出来，只能靠单测一条条钉住（tests/examRecords.test.ts）。
+ * All pure functions (no store access, no clock reads — time comes in as parameters), because this
+ * layer is **evidence for the AI**: 'which question he answered first, which ones changed, how
+ * long on each, how many times he switched out, which answers were given after timeout'. These
+ * conclusions are all wrong on milliseconds and order; the eye cannot audit them, so only unit
+ * tests can pin each one down (tests/examRecords.test.ts).
  *
- * 两条设计约束：
- * 1. **只有一条记录通道**。作答本身既是「答案」也是「输入顺序」——写一次同时维护
- *    answers 与 inputs，两者不会走散（曾经考虑过另存一份「答案变动记录」，
- *    它和输入流水说的是同一件事，两份数据迟早对不上）。
- * 2. **合并发生在写入时**。同一题 5 秒内的连续输入合并成一条（一直在敲就是一次输入），
- *    超过 5 秒算一次「更改」，追加一条。这样流水既短，又保住了「哪题改过」。
+ * Two design constraints:
+ * 1. **One record channel only.** The answer itself is both 'the answer' and 'input order' — one
+ *    write maintains answers and inputs together, so the two cannot drift apart (a separate
+ *    'answer change record' was once considered; it says the same thing as the input stream, and
+ *    the two copies would eventually disagree).
+ * 2. **Merge happens on write.** Consecutive inputs on the same question within 5 seconds merge
+ *    into one (still typing = one input); past 5 seconds counts as a 'change', appended as a new
+ *    entry. The stream stays short while keeping 'which question changed'.
  */
 import type { Exam, ExamAnswer, ExamAttempt, ExamInput } from './exam'
 import { attemptOvertimeMs } from './exam'
 
-/** 同一题的连续输入在这个窗口内合并成一条；超过它就算一次「更改」，追加一条 */
+/** Consecutive inputs on the same question within this window merge into one; past it counts as a 'change', appended as a new entry */
 export const INPUT_MERGE_MS = 5000
 
-/** 开考：新建一次考试的空记录 */
+/** Exam start: create the empty record for one exam attempt */
 export function newAttempt(id: string, startedAt: number, forceSubmit: boolean): ExamAttempt {
   return {
     id,
@@ -37,22 +44,22 @@ export function newAttempt(id: string, startedAt: number, forceSubmit: boolean):
   }
 }
 
-/** 界面送上来的一个答案（考试窗口里每次落定都会送一次） */
+/** One answer sent up by the UI (sent each time it settles in the exam window) */
 export interface InputEvent {
   questionId: string
-  /** 选项 id 列表；填空 / 简答也允许顺手带一份 */
+  /** Option id list; fill-in / short answer may also carry one along */
   value: string[]
-  /** 填空 / 简答的文本 */
+  /** Fill-in / short answer text */
   text?: string
-  /** 手机拍照上传或由 Agent 裁切出的手写答案图片（绝对路径或 dataURL） */
+  /** Handwritten answer image uploaded by phone photo or cropped by the Agent (absolute path or dataURL) */
   image?: string
-  /** 原始整页拍照图片的路径 */
+  /** Path of the original full-page photo image */
   rawImage?: string
-  /** 发生的时刻（毫秒）；由调用方注入，保持这里是纯函数 */
+  /** Moment it occurred (ms); injected by the caller, keeping this a pure function */
   at: number
 }
 
-/** 一次考试里，某题当前的答案 */
+/** Current answer for one question in an exam attempt */
 export function answerOf(attempt: ExamAttempt, questionId: string): ExamAnswer | undefined {
   return attempt.answers.find((a) => a.questionId === questionId)
 }
@@ -63,14 +70,15 @@ function overtimeAt(exam: Exam, attempt: ExamAttempt, at: number): boolean {
 }
 
 /**
- * 记一次输入。
+ * Record one input.
  *
- * 合并判据有两半，缺一不可：**同一题**、且那一条正好是流水**最后一条**、
- * 距它最后一次更新不超过 INPUT_MERGE_MS。
- * 「中间去答了别的题再回来改」不算连续输入，所以是两条——那正是我们要看到的「更改」。
+ * The merge criterion has two halves, both required: **same question**, and that entry is exactly
+ * the **last** one in the stream, last updated within INPUT_MERGE_MS. 'Answering another
+ * question in between then coming back to change' does not count as consecutive input, so it is
+ * two entries — that is exactly the 'change' we want to see.
  *
- * 超时标记在写入时定：时限之后落的每一笔都带上 overtime，
- * 「哪些答案是超时作答的」于是不必等交卷再回头推断。
+ * The timeout mark is set on write: every entry settled after the time limit carries overtime,
+ * so 'which answers were given after timeout' need not be inferred later on submission.
  */
 export function recordInput(attempt: ExamAttempt, exam: Exam, ev: InputEvent): ExamAttempt {
   const value = Array.isArray(ev.value) ? ev.value.filter((x): x is string => typeof x === 'string') : []
@@ -84,8 +92,9 @@ export function recordInput(attempt: ExamAttempt, exam: Exam, ev: InputEvent): E
   const merge = !!tail && tail.questionId === ev.questionId && ev.at - (tail.updatedAt ?? tail.at) <= INPUT_MERGE_MS
 
   /*
-   * 单题耗时：这次落定距**上一次落定**有多久（第一次从开考算）。
-   * 合并的那条（同一题 5 秒内接着敲）不参与——那不是「换了一题」，也没必要把时间切碎。
+   * Per-question time: how long since the **last settle** (the first counts from exam start).
+   * A merged entry (continuing to type on the same question within 5 seconds) does not count —
+   * that is not 'switching to another question', and there is no need to fragment the time.
    */
   const previousAt = tail ? (tail.updatedAt ?? tail.at) : attempt.startedAt
   const dwell =
@@ -103,7 +112,7 @@ export function recordInput(attempt: ExamAttempt, exam: Exam, ev: InputEvent): E
     inputs.push({ questionId: ev.questionId, value, ...(text === undefined ? {} : { text }), ...(image === undefined ? {} : { image }), ...(rawImage === undefined ? {} : { rawImage }), at: ev.at, ...(overtime ? { overtime: true } : {}) })
   }
 
-  // answers 与 inputs 同源：题目的先后也照第一次输入的顺序排，判分与展示都按它读
+  // answers and inputs share a source: question order follows the first input order, and both grading and display read it that way
   const answers = attempt.answers.slice()
   const idx = answers.findIndex((a) => a.questionId === ev.questionId)
   const next: ExamAnswer = { questionId: ev.questionId, value, ...(text === undefined ? {} : { text }), ...(image === undefined ? {} : { image }), ...(rawImage === undefined ? {} : { rawImage }) }
@@ -121,10 +130,13 @@ export function recordInput(attempt: ExamAttempt, exam: Exam, ev: InputEvent): E
 }
 
 /**
- * 一段时间里「人其实在考试窗口里」的毫秒数：总时长扣掉切出去的那部分。
+ * Milliseconds 'the person was actually in the exam window' during a span: total duration minus
+ * the switched-out portion.
  *
- * 切屏时长本身也是记录（见 blurs），但把它算进单题耗时会让「切出去查资料五分钟」
- * 变成「这题想了五分钟」——两个结论差得远。未闭合的切屏按「一直到 to」算。
+ * Screen-switch duration is recorded too (see blurs), but counting it into per-question time
+ * would turn 'switched out to look up material for five minutes' into 'thought on this question
+ * for five minutes' — two very different conclusions. An unclosed switch counts as lasting until
+ * to.
  */
 export function activeMsBetween(attempt: ExamAttempt, from: number, to: number): number {
   if (!(to > from)) return 0
@@ -137,23 +149,23 @@ export function activeMsBetween(attempt: ExamAttempt, from: number, to: number):
   return Math.max(0, to - from - Math.min(away, to - from))
 }
 
-/** 把一段时长记到某题头上（耗时按答案顺序推出来的那一份） */
+/** Attribute a span of time to a question head (the time derived by answer order) */
 function addDwell(attempt: ExamAttempt, questionId: string, ms: number): Record<string, number> {
   if (!questionId || !Number.isFinite(ms) || ms <= 0) return attempt.dwell
   return { ...attempt.dwell, [questionId]: Math.round((attempt.dwell[questionId] ?? 0) + ms) }
 }
 
-/** 离开考试窗口（切屏）：开一条记录，回来时由 recordBlurEnd 补上时长 */
+/** Leave the exam window (switch out): open a record; recordBlurEnd fills in the duration on return */
 export function recordBlurStart(attempt: ExamAttempt, at: number): ExamAttempt {
   const blurs = attempt.blurs.slice()
   const tail = blurs[blurs.length - 1]
-  // 已经有一条没闭合的（重复触发 blur）：不再开新的，否则时长会被算两次
+  // One already unclosed (repeated blur trigger): do not open a new one, otherwise the duration would be counted twice
   if (tail && tail.ms === 0) return attempt
   blurs.push({ start: at, ms: 0 })
   return { ...attempt, blurs }
 }
 
-/** 回到考试窗口：闭合最后那条切屏记录 */
+/** Back in the exam window: close the last switch-out record */
 export function recordBlurEnd(attempt: ExamAttempt, at: number): ExamAttempt {
   const blurs = attempt.blurs.slice()
   const tail = blurs[blurs.length - 1]
@@ -162,23 +174,24 @@ export function recordBlurEnd(attempt: ExamAttempt, at: number): ExamAttempt {
   return { ...attempt, blurs }
 }
 
-/** 到目前为止切屏总时长（含还没闭合的那一次），列表里要显示它 */
+/** Total switch-out duration so far (including the unclosed one), shown in the list */
 export function blurMsOf(attempt: ExamAttempt, now: number): number {
   return attempt.blurs.reduce((s, b) => s + (b.ms > 0 ? b.ms : Math.max(0, now - b.start)), 0)
 }
 
-/** 还没闭合的切屏（交卷 / 放弃时要按结束时刻补上） */
+/** Switch-outs not yet closed (filled in by end moment on submit / abandon) */
 export function hasOpenBlur(attempt: ExamAttempt): boolean {
   const tail = attempt.blurs[attempt.blurs.length - 1]
   return !!tail && tail.ms === 0
 }
 
 /**
- * 结束一次考试：交卷（submitted）或放弃（abandoned）。
+ * End an exam attempt: submitted or abandoned.
  *
- * 只结算「时间」这一层：结束时刻、未闭合的切屏、超时多久。
- * 判分不在这里做（objective 判分在 store 里、主观题归 Agent）——
- * **放弃的考试根本不判分**，这是用户明确要的：判 0 分、不讲解。
+ * Only the 'time' layer is settled: end moment, unclosed switch-outs, how long past timeout.
+ * Grading is not done here (objective grading in the store, subjective questions to the Agent) —
+ * **abandoned exams are never graded**, which the user explicitly required: score 0, no
+ * explanation.
  */
 export function settleAttempt(
   attempt: ExamAttempt,
@@ -194,7 +207,7 @@ export function settleAttempt(
   }
 }
 
-/** 输入流水里最后一次更新某题的时刻；没答过回 null */
+/** Last moment one question was updated in the input stream; null if never answered */
 export function lastInputAt(attempt: ExamAttempt, questionId: string): number | null {
   for (let i = attempt.inputs.length - 1; i >= 0; i--) {
     if (attempt.inputs[i].questionId === questionId) return attempt.inputs[i].updatedAt ?? attempt.inputs[i].at
@@ -202,12 +215,12 @@ export function lastInputAt(attempt: ExamAttempt, questionId: string): number | 
   return null
 }
 
-/** 某题的输入条数（> 1 就是改过）——列表与讲解里「犹豫」的信号 */
+/** Input entry count for one question (>1 means changed) — the 'hesitation' signal in lists and explanations */
 export function inputCountOf(attempt: ExamAttempt, questionId: string): number {
   return attempt.inputs.filter((x) => x.questionId === questionId).length
 }
 
-/** 输入流水摘要：给界面与模型看的一行行「第几笔、哪题、什么时候」 */
+/** Input stream summary: per-line 'which entry, which question, when' for the UI and model */
 export function inputTimeline(attempt: ExamAttempt, labelOf: (questionId: string) => string): string[] {
   return attempt.inputs.map((x: ExamInput, i) => {
     const when = new Date(x.updatedAt ?? x.at)

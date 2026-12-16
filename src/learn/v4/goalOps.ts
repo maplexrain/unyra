@@ -1,8 +1,9 @@
 /**
- * 目标级算子：新建 / 改名 / 删除目标。
+ * Goal-level operators: create / rename / delete a goal.
  *
- * 节点层完全走 V4 切片；页签、会话、记忆等目标级附属状态仍在当前 LearnStore 外层，
- * 但这里只按 `goalId` 与节点 id 处理，不接触任何旧分池字段。
+ * The node layer goes fully through the V4 slice; goal-level attached state such as
+ * tabs, sessions, and memory still lives in the outer LearnStore, but here only
+ * `goalId` and node ids are touched — no legacy sub-pool fields are read.
  */
 import type { LearnStore } from '../types'
 import { agentTabKey, removeAgentTabsOfGoals } from '../agentTabs'
@@ -18,8 +19,9 @@ export type GoalWriteResult<T extends object = object> =
   | { ok: false; error: string }
 
 /**
- * 新建目标 = 新建一个空工作区。**不建根文档**：目标不再绑定首页，
- * 进去就是空白大纲/拓扑，文档由用户或 agent 后续创建。
+ * Creating a goal = creating an empty workspace. **No root document is created**: a
+ * goal no longer binds a home page; you enter an empty outline/topology, and the
+ * document is created later by the user or the agent.
  */
 export function createGoalInStore(
   store: LearnStore,
@@ -57,7 +59,7 @@ export function renameGoalInStore(store: LearnStore, goalId: string, title: stri
   return { ok: true, store: next, goal: nextGoal }
 }
 
-/** 删目标：整目标节点、边、会话、记忆、页签、画布坐标一起清；其余目标保留。 */
+/** Delete goal: clear the goal node, edges, sessions, memory, tabs, and canvas coordinates together; other goals are kept. */
 export function deleteGoalInStore(store: LearnStore, goalId: string): LearnStore {
   const slice = graphOf(store)
   if (!slice.goals.some((g) => g.id === goalId)) return store
@@ -135,8 +137,10 @@ export function deleteGoalInStore(store: LearnStore, goalId: string): LearnStore
 }
 
 /**
- * 目标进度：按 **goalId** 统计目标内的全部文档，不再从某个根节点沿边遍历。
- * 没有根的森林与多个入口都一致；total 只数教学文档（树/大纲本身不算进度）。
+ * Goal progress: count all documents in the goal by **goalId**, no longer traversing
+ * edges from some root node. Consistent for rootless forests and multiple entries alike;
+ * total counts teaching documents only (the tree/outline itself does not count toward
+ * progress).
  */
 export function goalProgressInStore(store: LearnStore, goalId: string): { total: number; mastered: number; learning: number } {
   const docs = getNodesByGoal(store, goalId).filter((n): n is NodeRecord<'doc'> => n.kind === 'doc')
@@ -145,7 +149,7 @@ export function goalProgressInStore(store: LearnStore, goalId: string): { total:
   return { total: docs.length, mastered, learning: docs.length - mastered }
 }
 
-/** 给撤销用的「删目标要备多少节点」名单。 */
+/** Undo roster: how many nodes to back up when deleting a goal. */
 export function goalNodeIds(store: LearnStore, goalId: string): string[] {
   return getNodesByGoal(store, goalId).map((n) => n.id)
 }

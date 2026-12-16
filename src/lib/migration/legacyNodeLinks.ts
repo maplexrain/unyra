@@ -1,20 +1,22 @@
 /**
- * 历史数据迁移：早期落盘的文档里，节点跳转写作 `moji:doc/#<节点id>/teaching`
- * 或 `moji:node/<节点id>`。新协议只认 `unyra:nodes/<节点id>`（见 lib/nodeLink），
- * 点击解析不再兼容旧写法——这里在**读盘时**把旧链接一次性改写掉。
+ * Legacy data migration: in early persisted docs, node jumps were written as
+ * `moji:doc/#<nodeid>/teaching` or `moji:node/<nodeid>`. The new protocol only accepts
+ * `unyra:nodes/<nodeid>` (see lib/nodeLink), and click parsing no longer supports the old form —
+ * here the old links are rewritten in one pass **at read time**.
  *
- * 只改文本，不参与点击解析：旧语法仍然打不开，避免新文档继续长成旧格式。
- * 只迁移能一一对应的语义（教学文档 → 节点）；`moji:doc/#<id>/note` 指的是
- * 「某个节点下的笔记」，新协议没有等价的「节点 id」，不在这里硬猜。
+ * Only text is changed; this does not participate in click parsing: the old syntax still cannot
+ * open, so new docs keep growing in the old format is prevented. Only one-to-one mappable semantics
+ * are migrated (teaching doc → node); `moji:doc/#<id>/note` refers to 'a note under some node',
+ * which the new protocol has no equivalent node id for, so it is not guessed here.
  */
 import type { LearnStore } from '../../learn/types'
 import type { NodeRecord } from '../../learn/v4/types'
 
-/** 旧节点链接：`moji:node/<id>` / `unyra:node/<id>`；旧教学文档链接：`moji:doc/#<id>/teaching` */
+/** Legacy node links: `moji:node/<id>` / `unyra:node/<id>`; legacy teaching-doc links: `moji:doc/#<id>/teaching` */
 const LEGACY_LINK =
   /(?:moji|unyra):node\/([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})|(?:moji|unyra):doc\/(?:#)?([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})(?:\/teaching)?(?![0-9A-Za-z/])/g
 
-/** 把一段正文里的旧节点链接改成 `unyra:nodes/<节点id>`；没有旧链接时原样返回 */
+/** Rewrite legacy node links in a passage to `unyra:nodes/<nodeid>`; returns the passage as-is when there are none */
 export function migrateLegacyNodeLinksText(text: string): string {
   return text.replace(LEGACY_LINK, (_whole, nodeId: string | undefined, docId: string | undefined) =>
     `unyra:nodes/${nodeId ?? docId}`,
@@ -22,9 +24,10 @@ export function migrateLegacyNodeLinksText(text: string): string {
 }
 
 /**
- * 遍历节点 data 里的字符串。只克隆真正改过的分支，没改的节点保持原引用。
- * 用泛型递归而不是逐个字段判断：教学文档、笔记、大纲导读、超级文档正文都可能是
- * 旧链接的落点，漏掉一个就还会在界面上留一条打不开的链接。
+ * Walk strings in node data. Only branches that actually changed are cloned; untouched nodes keep
+ * their original reference. Generic recursion rather than per-field checks: teaching docs, notes,
+ * outline guides, and super-doc body can all carry old links; missing one leaves a still-broken
+ * link in the UI.
  */
 function rewriteStrings(value: unknown): unknown {
   if (typeof value === 'string') return migrateLegacyNodeLinksText(value)
@@ -51,7 +54,7 @@ function rewriteStrings(value: unknown): unknown {
   return value
 }
 
-/** 读盘后迁移整份 store 里的旧节点链接；没有任何旧链接时返回原 store */
+/** Migrate legacy node links across the whole store after read; returns the original store when there are none */
 export function migrateLegacyNodeLinksInStore(store: LearnStore): LearnStore {
   let nodes: LearnStore['nodes'] | null = null
   for (const [id, node] of Object.entries(store.nodes)) {

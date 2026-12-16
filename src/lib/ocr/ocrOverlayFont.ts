@@ -1,23 +1,28 @@
 /**
- * 挂贴文字层的字号与字距计算（从 pdfTextLayer 拆出，避免单文件继续膨胀）。
+ * Font size and letter-spacing calculation for the overlay text layer (split out of pdfTextLayer
+ * to keep that file from growing further).
  *
- * 两个约束：
- * 1. 高度：吸附到墨迹的行按「墨迹高 ÷ 0.88」反推字号；模型原盒按盒高/宽自适应；
- * 2. 宽度：用真实字体 measureText，把排版宽度与盒宽的差值均摊成字距。
+ * Two constraints:
+ * 1. Height: lines snapped to ink reverse-compute font size from 'ink height ÷ 0.88'; model
+ *    boxes fit by box height/width;
+ * 2. Width: measureText with the real font, then distribute the gap between laid-out width and
+ *    box width as letter spacing.
  */
 
 import { fitInkFontSize } from './ocrInkSnap'
 
 /**
- * 挂贴字体：PDF 扫描页的原文字多是宋体/明朝体，UI 默认无衬线字体的字面更宽，
- * 调试态一眼就能看出「蓝字比黑字胖」。用宋体栈贴近原文；真正保证不溢出的是
- * 实际测量 + 字距微调，字体只负责字形相近。
+ * Overlay font: source text on scanned PDF pages is usually Song/Mincho style, while the UI's
+ * default sans-serif has a wider face, so in debug mode 'blue text looks fatter than black
+ * text' is obvious at a glance. A Song stack approximates the original face; what truly
+ * prevents overflow is real measurement plus letter-spacing tuning — the font only handles
+ * glyph similarity.
  */
 export const OCR_FONT_FAMILY = '"SimSun", "宋体", "Songti SC", "Noto Serif CJK SC", serif'
 
 let measureCtx: CanvasRenderingContext2D | null | undefined
 
-/** 用真实字体量一行文字的排版宽度；拿不到 canvas 时返回 0（调用方退回字距 0） */
+/** Measure one line's laid-out width with the real font; returns 0 when no canvas is available (caller falls back to letter spacing 0) */
 function measureTextWidth(text: string, fontSize: number): number {
   if (measureCtx === undefined) {
     measureCtx = typeof document !== 'undefined' ? document.createElement('canvas').getContext('2d') : null
@@ -27,7 +32,7 @@ function measureTextWidth(text: string, fontSize: number): number {
   return measureCtx.measureText(text).width
 }
 
-/** 字符宽度权重：CJK/全角记 1，其余记 0.55；与 ocrInkSnap 的墨迹宽度口径一致 */
+/** Character width weights: CJK/full-width count as 1, others 0.55; matches ocrInkSnap's ink width convention */
 function charWeight(text: string): number {
   let weight = 0
   for (const ch of text) {
@@ -37,14 +42,17 @@ function charWeight(text: string): number {
 }
 
 /**
- * 挂贴字号：按「盒高 ÷ 宽度约束字号（ratio）」分两支。
+ * Overlay font size: two branches based on 'box height ÷ width-constrained size (ratio)'.
  *
- * - **ratio ≤ 2.6**（det 盒框住文字本身的常态：盒高 = 字号 × 1.1~2 的行距）：
- *   字号 = min(盒宽 ÷ 权重, 盒高)。宽度约束保证单行 nowrap 的透明文本不溢出盒子
- *   （溢出会被容器裁掉 → 复制缺字，真案：标题复制只出前半句）；
- * - **ratio > 2.6**（盒高远超单行行盒——服务端把画布的多行合成了一行长句，det 盒
- *   覆盖 k 行）：宽度约束会把字号压到一半以下。改按**面积 + 典型行距**反推：
- *   f = sqrt(盒宽 × 盒高 ÷ (1.9 × 权重))。
+ * - **ratio ≤ 2.6** (det box frames the text itself, the common case: box height = font size ×
+ *   1.1–2 line height): size = min(box width ÷ weight, box height). The width constraint keeps
+ *   the single-line nowrap transparent text from overflowing the box (overflow is clipped by
+ *   the container → copied characters go missing; real case: a heading copied only its first
+ *   half).
+ * - **ratio > 2.6** (box far taller than a single line — the server merged multi-line canvas
+ *   into one long sentence, and the det box covers k lines): the width constraint would shrink
+ *   the size to under half. Instead reverse-compute from **area + typical line height**:
+ *   f = sqrt(box width × box height ÷ (1.9 × weight)).
  */
 export function fitFontSize(text: string, boxWidthPx: number, boxHeightPx: number): number {
   const weight = charWeight(text)
@@ -58,9 +66,10 @@ export function fitFontSize(text: string, boxWidthPx: number, boxHeightPx: numbe
 }
 
 /**
- * 挂贴字号 + 字距：字号负责高度，字距负责把实际排版宽度收到盒子宽度。
- * 只按字符权重估宽度会在标点/西文/字体回退上差几个百分点，行尾就会比原文
- * 长出一截；这里直接 measureText，差值均摊到字距。
+ * Overlay font size + letter spacing: size handles height, letter spacing pulls the actual laid-
+ * out width down to the box width. Estimating width from character weights alone misses a few
+ * percentage points on punctuation / Latin / font fallback, leaving the line end longer than
+ * the source; here measureText is used directly and the gap is spread onto letter spacing.
  */
 export function fitOverlayText(
   text: string,
@@ -72,7 +81,7 @@ export function fitOverlayText(
   const natural = measureTextWidth(text, fontSize)
   const count = [...text].length
   if (!natural || count === 0 || boxW <= 0) return { fontSize, letterSpacing: 0 }
-  // 限幅 ±0.12em：测量失败/字体未加载时别把字距拉成负重叠
+  // Clamp to ±0.12em: do not let letter spacing collapse into negative overlap when measurement fails / the font is not loaded
   const spacing = Math.max(-fontSize * 0.12, Math.min(fontSize * 0.12, (boxW - natural) / count))
   return { fontSize, letterSpacing: Number(spacing.toFixed(3)) }
 }

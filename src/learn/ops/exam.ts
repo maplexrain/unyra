@@ -1,23 +1,26 @@
 /**
- * 考试（exam.*）这一组：把工作区给的考试能力装配成沙箱要的那一组（SandboxOptions 的 exam）。
+ * The exam.* group: assembles the exam capabilities given by the workspace into the set the
+ * sandbox needs (SandboxOptions.exam).
  *
- * 从 learn/agentOps 拆出来（见 docs/refactor-plan.md 3.5）：拆开之后，「读永远成功、写才看阶段」
- * 这条口径与它周围的说明仍然贴在同一处。
+ * Split out of learn/agentOps (see docs/refactor-plan.md 3.5): after the split, the rule
+ * 'reads always succeed, writes check the phase' and its surrounding explanation stay together.
  */
 
 import { EXAM_ACTIONS, type ExamToolDeps, type SandboxOptions } from '../../agent/tools'
 
 /**
- * 把工作区给的考试能力装配成沙箱要的那一组（SandboxOptions 的 exam）。
+ * Assemble the workspace's exam capabilities into the set the sandbox needs (SandboxOptions.exam).
  *
- * 抽出来是为了能被 Node 探针钉住——这一层只做「允不允许 + 把返回值翻成 ok/content」的翻译，
- * 但它正是「读被当成写拦掉」那个事故的现场：exam.read 原先要过阶段检查，
- * 没有待阅卷的试卷时回一句 {ok:false}，于是「看看有没有卷子」被判成一次调用失败。
- * 现在口径写死在这里：**读永远成功，写才看阶段**。
+ * Extracted so it can be pinned by Node probes: this layer only translates 'allowed or not +
+ * turn the return value into ok/content', but it was the site of the 'read blocked as a write'
+ * incident: exam.read used to go through a phase check, and with no paper pending grading it
+ * returned {ok:false}, so 'checking whether a paper exists' was judged a failed call. The rule
+ * is now fixed here: **reads always succeed; only writes check the phase**.
  *
- * 阶段在装配那一刻取一次（与原来一致）：一轮对话里阶段不会变——要变也得等这一轮结束、
- * 学习者交卷之后。**判分与错题讲解同属 grading 阶段**：它们是同一套工作流的两步，
- * 第二步紧随第一步，中间不该被自己拦下来。
+ * The phase is read once at assembly time (same as before): it cannot change within one turn —
+ * any change waits until the turn ends and the learner submits. **Grading and wrong-answer
+ * explanation are both in the grading phase**: they are two steps of one workflow, the second
+ * right after the first, and must not be blocked by themselves in between.
  */
 export function makeExamTool(deps: ExamToolDeps): NonNullable<SandboxOptions['exam']> {
   const allow = EXAM_ACTIONS[deps.stage()]
@@ -40,7 +43,7 @@ export function makeExamTool(deps: ExamToolDeps): NonNullable<SandboxOptions['ex
       })
       return { ok: r.ok, content: r.message }
     },
-    // 读不看阶段：没有卷子是一种答案，不是一次失败（见上面那段说明）
+    // Reads do not check the phase: no paper is an answer, not a failure (see the explanation above)
     read: (query) => ({ ok: true, content: deps.readExam(query) }),
     grade: (payload) => {
       if (!allow.includes('grade')) {

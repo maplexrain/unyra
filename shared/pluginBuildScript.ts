@@ -1,9 +1,10 @@
 /**
- * 脚手架生成的「插件自带构建脚本」。
+ * The 'plugin-owned build script' the scaffold generates.
  *
- * 这个文件是模板字符串，创建插件时原样写到 `{插件目录}/scripts/build.mjs`；
- * 插件作者在插件目录执行 `npm install && npm run build` 即可，不依赖应用仓库。
- * 依赖只有 esbuild（写在生成的 package.json 的 devDependencies 里）。
+ * This file is a template string written verbatim to `{plugin dir}/scripts/build.mjs` when a plugin
+ * is created; `npm install && npm run build` inside the plugin directory is then all the author
+ * needs, with no dependency on the app repository. The only dependency is esbuild (declared in the
+ * generated package.json's devDependencies).
  */
 export const PLUGIN_BUILD_SCRIPT = `#!/usr/bin/env node
 /**

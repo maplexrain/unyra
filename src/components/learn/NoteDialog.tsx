@@ -7,28 +7,29 @@ import { useEscapeKey } from '../../lib/useEscape'
 import { t } from '../../i18n'
 
 interface Props {
-  /** 被注解的词，显示在标题里 */
+  /** The annotated word, shown in the title. */
   term: string
-  /** 已有内容（修改时传入；新建为空串） */
+  /** Existing content (passed on edit; empty string for new). */
   initial: string
-  /** 旧注解可能带样式：保留原样，不在输入框里提供设置入口 */
+  /** Old annotations may carry styling: keep it as-is, no styling entry in the input box. */
   initialStyle?: AnnotationStyle
-  /** 是否处于修改模式（决定标题与按钮文案） */
+  /** Whether in edit mode (decides title and button copy). */
   editing: boolean
-  /** 返回 false 表示没存成（父组件会拦下，例如词条已不在正文里）：输入区留在原地 */
+  /** Return false means not saved (the parent intercepts, e.g. the term is no longer in the body): the input area stays put. */
   onSubmit: (body: string, style: AnnotationStyle | undefined) => boolean | void
   onCancel: () => void
-  /** 修改模式下可直接删除该注解 */
+  /** In edit mode, the annotation can be deleted directly. */
   onDelete?: () => void
-  /** 选区松开时的光标落点（视口坐标）；弹窗从这里右下角弹出并做边缘避让 */
+  /** Caret point on selection release (viewport coords); the popup opens at its lower-right with edge avoidance. */
   anchor?: { x: number; y: number }
 }
 
 const EXIT_MS = 180
 
 /**
- * 注解输入框：只留标题、正文和保存动作。
- * 文字效果菜单已移除；旧注解已有的样式会原样带回，不在窗口里改。
+ * Annotation input box: title, body and save only.
+ * The text-effect menu is removed; styling already on old annotations comes back as-is and is not
+ * edited in the window.
  */
 export default function NoteDialog({
   term,
@@ -43,17 +44,20 @@ export default function NoteDialog({
   const { leaving, close, leaveThen } = useLeaving(onCancel, EXIT_MS)
   const [value, setValue] = useState(initial)
   /*
-   * 样式只作为旧数据透传：没有设置菜单，就不该在保存时把用户原来的样式洗掉。
-   * 这里没有 setStyle，注释窗口本身不再产生新的样式。
+   * Styling is passed through as legacy data only: without a settings menu, saving must not wash
+   * off the user's original style. There is no setStyle here; the annotation window itself no
+   * longer produces new styling.
    */
   const style = initialStyle ?? {}
   const areaRef = useRef<HTMLTextAreaElement | null>(null)
   const popRef = useRef<HTMLDivElement | null>(null)
 
   /*
-   * 弹窗贴着落点右下角出现；右边/下边放不下就整体往左/往上推，保证不裁切、
-   * 不被视口边缘压变形。没有落点（如悬浮注解的「修改」、Vim 命令打开）时
-   * 退回视口右下角，仍然是「从右下角弹出」而不是从文档底部顶出来。
+   * The popup appears at the lower-right of the point; if it does not fit on the right / bottom,
+   * push the whole thing left / up so it is never clipped or squeezed out of shape by the viewport
+   * edge. Without a point (e.g. editing a floating annotation, opened via Vim command) fall back
+   * to the viewport lower-right — still 'opens from lower-right', not pushed up from the document
+   * bottom.
    */
   useLayoutEffect(() => {
     const el = popRef.current
@@ -74,7 +78,7 @@ export default function NoteDialog({
     el.style.top = `${top}px`
   }, [anchor?.x, anchor?.y])
 
-  // 聚焦输入框并将光标置于末尾
+  // Focus the input box and place the caret at the end.
   useEffect(() => {
     const el = areaRef.current
     if (!el) return

@@ -1,9 +1,10 @@
 /**
- * 插件只读事件通道。
+ * Plugin read-only event channel.
  *
- * 插件不能 emit，只能订阅宿主已经发生的事实；这样事件不会变成插件之间的
- * 隐式通信总线。`app:ready` 在宿主挂载后只发一次，晚订阅的插件会立即收到，
- * 避免「装载慢半拍就永远等不到 ready」。
+ * Plugins cannot emit, only subscribe to facts that already happened in the host; this keeps
+ * events from becoming an implicit communication bus between plugins. `app:ready` fires once
+ * after the host mounts; late-subscribing plugins receive it immediately, so 'slow to load
+ * means ready never arrives' does not happen.
  */
 export type PluginEventName =
   | 'app:ready'
@@ -24,16 +25,17 @@ export interface PluginEventPayloads {
   'tab:close': { tabId: string; kind: string }
   'plugin:enable': { pluginId: string }
   'plugin:disable': { pluginId: string }
-  /** 用户在内置浏览器里划词（term 已归一化，occurrence 是该页第几次出现） */
+  /** User selects text in the built-in browser (term is normalized; occurrence is which time this term appears on the page) */
   'page:selection': { tabId: string; url: string; title: string; text: string; term: string; occurrence: number }
-  /** 网页页签换了地址 / 加载完新文档 */
+  /** Web tab navigated to a new address / loaded a new document */
   'page:navigate': { tabId: string; url: string; title: string }
   /**
-   * 页面 DOM 已就绪，或这枚页签刚被激活。
-   * 插件在这里按自己的持久化数据回填标记——宿主内存里的标记层不跨进程重启。
+   * The page DOM is ready, or this tab was just activated.
+   * Plugins reapply markers here from their own persisted data — the marker layer in host memory
+   * does not survive a process restart.
    */
   'page:ready': { tabId: string; url: string; title: string }
-  /** 网页页签被关掉 */
+  /** Web tab closed */
   'page:closed': { tabId: string; url: string }
 }
 
@@ -43,7 +45,7 @@ const listeners = new Map<string, Set<Listener>>()
 let appReady = false
 let appReadyAt = 0
 
-/** 宿主挂载完成；只发一次，重复调用不再触发。 */
+/** Host mounted; fires once, repeated calls do not trigger it again. */
 export function markPluginAppReady(): void {
   if (appReady) return
   appReady = true
@@ -51,7 +53,7 @@ export function markPluginAppReady(): void {
   emitPluginEvent('app:ready', { at: appReadyAt })
 }
 
-/** 宿主 / 管理器广播事件；未知名字直接忽略，避免打字错误静默堆积。 */
+/** Host / manager broadcast an event; unknown names are ignored outright, so typos do not accumulate silently. */
 export function emitPluginEvent<K extends PluginEventName>(name: K, payload: PluginEventPayloads[K]): void {
   const set = listeners.get(name)
   if (!set) return
@@ -64,7 +66,7 @@ export function emitPluginEvent<K extends PluginEventName>(name: K, payload: Plu
   }
 }
 
-/** 订阅只读事件；返回取消函数。 */
+/** Subscribe to a read-only event; returns the unsubscribe function. */
 export function onPluginEvent(name: string, fn: Listener): () => void {
   const key = name.trim()
   if (!key) throw new Error('事件名不能为空')
@@ -91,7 +93,7 @@ export function onPluginEvent(name: string, fn: Listener): () => void {
   }
 }
 
-/** 按插件归属的订阅清理；插件可能在命令里晚订阅，不经过 onDispose。 */
+/** Clean up subscriptions by plugin ownership; a plugin may subscribe late from a command, outside onDispose. */
 const byPlugin = new Map<string, Set<() => void>>()
 
 export function onPluginEventFor(pluginId: string, name: string, fn: Listener): () => void {
@@ -112,7 +114,7 @@ export function clearPluginEventListeners(pluginId: string): void {
   byPlugin.delete(pluginId)
 }
 
-/** 供插件在 UI 里展示的事件名清单（也是文档与类型声明的同一份口径）。 */
+/** Event name list for plugins to show in the UI (the same source of truth as docs and type declarations). */
 export const PLUGIN_EVENT_NAMES: PluginEventName[] = [
   'app:ready',
   'theme:change',

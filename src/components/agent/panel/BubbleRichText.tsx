@@ -1,13 +1,17 @@
 /**
- * 聊天气泡里的富文本：Markdown、@角色与 URL。
+ * Rich text in chat bubbles: Markdown, @roles and URLs.
  *
- * 消息正文来自用户或 agent，不能直接当纯文本画；这里统一：
- * - 走应用既有的 renderNote（marked + KaTeX + DOMPurify），保留 **粗体 / 斜体 / 代码 /
- *   列表 / 链接** 等常见语法；
- * - `@名字` 转成可点击的 mention 链接（点击只做定位提示，不触发导航）；
- * - 裸 URL 和 Markdown 链接都走系统浏览器打开，避免聊天窗把整个应用导航走。
+ * Message body comes from the user or the agent; it cannot be rendered as plain text. Here
+ * it goes through one path:
+ * - The app's existing renderNote (marked + KaTeX + DOMPurify), keeping common syntax such
+ *   as **bold / italic / code / lists / links**;
+ * - `@name` turns into a clickable mention link (click only highlights for location, no
+ *   navigation);
+ * - Bare URLs and Markdown links open in the system browser, so the chat window does not
+ *   navigate the whole app away.
  *
- * 单独成组件，让 RoleChatView 与 GroupChatPanel 用同一套气泡排版，避免两处解析漂移。
+ * Its own component lets RoleChatView and GroupChatPanel share one bubble layout, avoiding
+ * parse drift between the two.
  */
 import { useMemo } from 'react'
 import type { MouseEvent } from 'react'
@@ -15,7 +19,7 @@ import { isExternalHref, openWebLink } from '../../../lib/externalLink'
 import { bubbleMarkdownSource, MENTION_SCHEME } from '../../../lib/bubbleMarkdown'
 import { renderNote } from '../../../lib/markdown'
 
-/** 气泡正文的富文本渲染 */
+/** Rich text rendering of the bubble body */
 export function BubbleRichText({
   text,
   names = [],
@@ -24,13 +28,13 @@ export function BubbleRichText({
   onMention,
 }: {
   text: string
-  /** 可被 @ 的角色名（profile 名 + 默认名） */
+  /** Role names that can be @-mentioned (profile name + default name) */
   names?: string[]
-  /** 显示名映射：例如 `{ 用户: 真实昵称 }`，链接目标仍解析原名 */
+  /** Display-name map, e.g. `{ user: real nickname }`; the link target still resolves to the original name */
   labels?: Record<string, string>
-  /** 用户气泡与 agent 气泡都用亮底，但用户更亮；链接/代码只做轻微色差，保证可读 */
+  /** Both user and agent bubbles use light backgrounds, but the user's is lighter; links/code get only a slight color difference to stay readable */
   tone?: 'user' | 'agent'
-  /** 点击 @ 角色时的回调；不传则只阻止导航 */
+  /** Callback when an @ role is clicked; omitted means navigation is only prevented */
   onMention?: (name: string) => void
 }) {
   const html = useMemo(() => renderNote(bubbleMarkdownSource(text, names, labels)), [text, names, labels])

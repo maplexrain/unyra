@@ -1,14 +1,15 @@
 /**
- * ScreenshotEditor.tsx — 截图编辑器门面组件
- * 职责：组装截图编辑器的各拆分模块（对外导出保持不变：ScreenshotEditorProps + default）：
- * - useShotAssets   原图预加载与离屏画布资源
- * - useShotHistory  标注对象与撤销
- * - useShotSelection 选区与窗口自动吸附状态
- * - useShotLoupe    取色放大镜
- * - useShotExport   最终裁切画布与下载 / 置顶 / 复制动作
- * - useShotCanvas   画布交互机制（鼠标 / 键盘 / 光标 / 文字编辑）
- * - useShotRender   主画布渲染
- * - ShotToolbar     工具条展示组件
+ * ScreenshotEditor.tsx — screenshot editor facade component.
+ * Owns: assembling the editor's split modules (external exports unchanged: ScreenshotEditorProps
+ * + default):
+ * - useShotAssets   original-image preload and offscreen canvas resources
+ * - useShotHistory  annotation objects and undo
+ * - useShotSelection  selection rect and window auto-snap state
+ * - useShotLoupe    color-picking loupe
+ * - useShotExport   final cropped canvas and download / pin / copy actions
+ * - useShotCanvas   canvas interaction mechanism (mouse / keyboard / cursor / text editing)
+ * - useShotRender   main canvas rendering
+ * - ShotToolbar    toolbar presentational component
  */
 import { useRef } from 'react'
 import { t } from '../../../i18n'
@@ -40,15 +41,15 @@ export default function ScreenshotEditor({
 }: ScreenshotEditorProps) {
   const containerRef = useRef<HTMLDivElement>(null)
 
-  // 编辑历史（标注对象与撤销）
+  // Edit history (annotation objects and undo)
   const history = useShotHistory()
-  // 画布与离屏资源（原图预加载 / 首帧就绪 / 晚绑定渲染挂点）
+  // Canvas and offscreen resources (original-image preload / first-frame ready / late-bound render mount point)
   const assets = useShotAssets({ imageSrc, onReady })
-  // 选区与窗口自动吸附
+  // Selection rect and window auto-snap
   const sel = useShotSelection()
-  // 放大镜与颜色拾取
+  // Loupe and color picking
   const loupe = useShotLoupe({ offscreenCanvasRef: assets.offscreenCanvasRef, onToast })
-  // 结果产出（下载保存 / 置顶贴图 / 复制到剪贴板）
+  // Result output (download save / pin sticky image / copy to clipboard)
   const exporter = useShotExport({
     selection: sel.selection,
     objects: history.objects,
@@ -58,7 +59,7 @@ export default function ScreenshotEditor({
     onPin,
     onToast,
   })
-  // 画布交互机制（选区 / 标注对象 / 文字编辑 / 快捷键 / 光标）
+  // Canvas interaction mechanism (selection / annotation objects / text editing / shortcuts / cursor)
   const canvas = useShotCanvas({
     sel,
     history,
@@ -67,7 +68,7 @@ export default function ScreenshotEditor({
     onClose,
     onConfirm: exporter.handleConfirm,
   })
-  // 主画布渲染（选区遮罩 / 候选窗口高亮 / 标注对象）
+  // Main canvas rendering (selection mask / candidate-window highlight / annotation objects)
   const render = useShotRender({
     selection: sel.selection,
     hoveredWindowRect: sel.hoveredWindowRect,
@@ -108,7 +109,7 @@ export default function ScreenshotEditor({
   const { mousePos, colorMode, currentColor, copiedNotice, loupeCanvasRef } = loupe
   const { canvasRef } = render
 
-  // 属性子工具条显隐（原条件：绘制工具激活或存在选中对象）
+  // Attribute sub-toolbar visibility (original condition: a draw tool is active or a selected object exists)
   const showSubToolbar = tool === 'rect' || tool === 'circle' || tool === 'arrow' || tool === 'text' || history.selectedObjectId !== null
 
   return (
@@ -122,7 +123,7 @@ export default function ScreenshotEditor({
       style={{ cursor: currentCursor }}
       className="fixed inset-0 z-[9999] select-none overflow-hidden"
     >
-      {/* 底层硬件加速原图：100% 确保任何情况下屏幕画面绝无黑屏 */}
+      {/* Underlying hardware-accelerated original image: 100% ensures no black screen under any circumstances */}
       <img
         src={imageSrc}
         alt="captured desktop"
@@ -131,7 +132,7 @@ export default function ScreenshotEditor({
       />
       <canvas ref={canvasRef} className="block w-full h-full" />
 
-      {/* 尚未选取时的操作指引 */}
+      {/* Operation guidance before anything is selected */}
       {!selection && assets.isLoaded && (
         <div className="pointer-events-none absolute top-6 left-1/2 -translate-x-1/2 z-20 flex items-center gap-2 rounded-full border border-white/20 bg-black/85 px-4 py-1.5 text-xs text-white/95 shadow-2xl backdrop-blur-md">
           <span>{t('单击选取窗口 · 拖拽自由框选 · 双击复制 · 右键退出')}</span>
@@ -140,7 +141,7 @@ export default function ScreenshotEditor({
         </div>
       )}
 
-      {/* 自动捕捉候选窗口的实时尺寸展示在左上角 */}
+      {/* Live size of the auto-captured candidate window shown top-left */}
       {!selection && hoveredWindowRect && (
         <div
           style={{
@@ -153,7 +154,7 @@ export default function ScreenshotEditor({
         </div>
       )}
 
-      {/* 实时选框尺寸展示在左上角 */}
+      {/* Live selection-box size shown top-left */}
       {selection && (selection.width > 2 || selection.height > 2) && (
         <div
           style={{
@@ -166,7 +167,7 @@ export default function ScreenshotEditor({
         </div>
       )}
 
-      {/* 箭头连接文本框或独立文字编辑浮层 */}
+      {/* Arrow connecting a text box or standalone text-edit popover */}
       {editingTarget && (
         <div
           style={{
@@ -182,7 +183,7 @@ export default function ScreenshotEditor({
             value={editingTarget.text}
             onChange={(e) => setEditingTarget({ ...editingTarget, text: e.target.value })}
             onKeyDown={(e) => {
-              // 中文输入法组合敲回车选字时放行
+              // Let an IME composition commit its candidate with Enter through
               if (e.nativeEvent.isComposing || e.key === 'Process') return
               if (e.key === 'Enter') {
                 e.preventDefault()
@@ -203,7 +204,7 @@ export default function ScreenshotEditor({
         </div>
       )}
 
-      {/* 像素级取色放大镜（尺度舒适，微调友好，选取时跟随光标） */}
+      {/* Pixel-level color-picker magnifier (comfortable scale, fine-tune friendly, follows cursor while selecting) */}
       {mousePos.x > 0 && (!selection || isSelecting) && !editingTarget && !selectionResizeHandle && (
         <div
           style={getLoupeStyle(mousePos)}
@@ -239,7 +240,7 @@ export default function ScreenshotEditor({
         </div>
       )}
 
-      {/* 截图工具条 */}
+      {/* Screenshot toolbar */}
       {selection && selection.width > 15 && selection.height > 15 && (
         <ShotToolbar
           style={getToolbarStyle(selection)}

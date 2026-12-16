@@ -1,33 +1,45 @@
 /**
- * 文档区的**分组与分割**（vscode 的编辑器组那一套）。
+ * **Grouping and splitting** of the document area (the vscode editor-group model).
  *
- * 从前文档区只有「一排页签 + 一片正文」：一个页签栏、一个激活项，全写在 store 的
- * tabs / activeTab 两个字段里。要能像 vscode 那样拖开、左右上下分屏，这两个字段就不够了——
- * 每一格都得有自己的页签栏、自己的激活项，而格子之间怎么摆又是另一件事。于是拆成两半：
+ * Previously the document area had only 'one row of tabs + one body': a single tab bar and
+ * a single active item, stored in the store's tabs / activeTab fields. To drag apart and
+ * split left/right or top/bottom like vscode, those two fields were not enough — every
+ * pane needs its own tab bar and active item, and how panes are arranged is a separate
+ * concern. So it was split in two:
  *
- * - **组**（DocGroup）管「这一格里开着哪些页签、现在看的是哪一个」；
- * - **布局树**（DocLayout）管「这些格子怎么摆」——叶子是一组，内部节点是一次分割，
- *   可以一直往深里分（左半边再上下分，右半边再左右分……），「尽量自由」说的就是它。
+ * - **Group** (DocGroup) manages 'which tabs are open in this pane and which one is
+ *   viewed';
+ * - **Layout tree** (DocLayout) manages 'how these panes are arranged' — leaves are
+ *   groups, internal nodes are a split, and it can split arbitrarily deep (split the left
+ *   half top and bottom again, split the right half left and right again …); 'as free as
+ *   possible' means exactly this.
  *
- * 布局树里只记组的 id，页签本身住在 groups 里，两边靠 id 对齐；
- * 因此「把已经不存在的组收拾掉」这种动作只要过一遍树就够了（见 closeIds）。
+ * The layout tree stores only group ids; the tabs themselves live in groups, aligned by id
+ * on both sides. So cleanup actions such as 'discard groups that no longer exist' only need
+ * a single pass over the tree (see closeIds).
  *
- * 全是纯函数：分割、跨格移动页签、关掉一组之后谁接管焦点，这些算错了在界面上是
- * 「页签跑丢了 / 那一格再也点不动」，而那种错一眼看不出来——所以它们都能被单元测试
- * 钉住（见 tests/groups.test.ts）。
+ * All pure functions: splitting, moving a tab across panes, and who takes focus after
+ * closing a group. Getting these wrong shows up in the UI as 'a tab went missing / that
+ * pane becomes unclickable' — the kind of bug that is not obvious at a glance, so they are
+ * pinned down by unit tests (see tests/groups.test.ts).
  */
 
 /**
- * 本文件是 barrel：实现按职责拆在 learn/groups/ 下，这里只把原来的导出原样转出去，
- * 调用方的 import 一行都不用改。
+ * This file is a barrel: implementation is split by responsibility under learn/groups/;
+ * this file only re-exports the original exports verbatim, so callers' imports need no
+ * change.
  *
- * - groups/types.ts     布局树 / 每格的页签 / 焦点 / 拖动落点的形状（只有类型）
- * - groups/layout.ts    布局树本身：id、空工作区、查找、拆分与合并、占比与落点怎么拆
- * - groups/core.ts      工作区级更新地基：groupOf / withDocs / settle / setSizes
- * - groups/focus.ts     焦点格与「这一格在看哪一份」
- * - groups/tabs.ts      每格的页签列：开关、激活、顺序、常驻名额、跨格拖动
- * - groups/drop.ts      拖动落点的几何（zoneAtPoint）
- * - groups/normalize.ts 读盘：把 state.json 里的那一份认回来
+ * - groups/types.ts      Layout tree / per-pane tabs / focus / drop-target shapes (types
+ *   only)
+ * - groups/layout.ts     The layout tree itself: ids, empty workspace, lookup, split and
+ *   merge, proportions and how drop targets split
+ * - groups/core.ts      Workspace-level update base: groupOf / withDocs / settle /
+ *   setSizes
+ * - groups/focus.ts     Focus pane and 'which document this pane is viewing'
+ * - groups/tabs.ts      Per-pane tab list: open/close, activate, order, pinned slots,
+ *   cross-pane drag
+ * - groups/drop.ts      Drop-target geometry (zoneAtPoint)
+ * - groups/normalize.ts Read-back: recognize the state.json copy
  */
 
 export type {
@@ -114,7 +126,7 @@ export type { TabOwners } from './groups/goals'
 
 export { closeGoalTabGroupStore } from './groups/goalTabGroupOps'
 
-/** 「当前目标」的唯一值：写入口统一收敛（见 groups/currentGoal 的由来） */
+/** The single value for the 'current goal': write entry converged centrally (see why groups/currentGoal exists) */
 export { reconcileCurrentGoal } from './groups/currentGoal'
 
 export { ensureGoalAgentTeamTab, goalAgentTeamRef, outlineGroupForGoal, syncGoalAgentTeamTabs } from './groups/goalAgentTeam'

@@ -1,10 +1,13 @@
 /**
- * 视频页签的 **keepalive 常驻层**：这一格开着的每张视频页签都挂在 DOM 里，
- * 切去别的页签只藏不卸（用户定的：视频页要 keepalive）。
+ * The video tab **keepalive resident layer**: every video tab open in this cell stays mounted in
+ * the DOM; switching to another tab only hides it, does not unmount (the user decided: video
+ * pages must keepalive).
  *
- * 两种页签都归这层管：
- * - 绑定态（ref.videoId 有值或 videoNode 已关联 videoId）：资源在 store 里，页面自动解析；
- * - 创建/待确认态（无 videoId 或 videoNode 尚未确认）：输入/认领 → 确定为视频资源（回调交工作区）。
+ * Both tab kinds live in this layer:
+ * - Bound state (ref.videoId set or videoNode already associated with a videoId): the resource
+ *   is in the store and the page resolves automatically;
+ * - Creation / pending-confirm state (no videoId or videoNode not confirmed yet): input /
+ *   claim → confirm as a video resource (callback handed to the workspace).
  */
 import { useState, useEffect } from 'react'
 import { MonitorPlay } from 'lucide-react'
@@ -16,27 +19,27 @@ import VideoStudyTab, { type VideoCreateDraft } from './VideoStudyTab'
 export type VideoTab = LearnTab & { ref: Extract<TabRef, { kind: 'video' }> }
 
 interface Props {
-  /** 这一格挂着的全部视频页签（含创建态那一张） */
+  /** All video tabs mounted in this cell (including the one in creation state) */
   tabs: VideoTab[]
-  /** 此刻激活的视频页签 id；不是视频页签时传 null（整层仍然挂着，只是都藏着） */
+  /** The currently active video tab id; pass null when not a video tab (the whole layer stays mounted, just hidden) */
   activeId: string | null
-  /** 整个目标的 store */
+  /** The whole target's store */
   store?: LearnStore
-  /** 提交 store 修改 */
+  /** Commit store changes */
   onCommitStore?: (next: LearnStore) => void
-  /** 视频资源表（store.videos） */
+  /** Video resource table (store.videos) */
   videos?: VideoResource[]
-  /** 视频节点表 */
+  /** Video node table */
   videoNodes?: NodeRecord<'video'>[]
-  /** 创建/确定：由工作区落库、开绑定页签、关掉创建页签 */
+  /** Create / confirm: the workspace persists it, opens the bound tab, closes the creation tab */
   onCreate: (tabId: string, draft: VideoCreateDraft, videoNodeId?: string) => void
-  /** 解析成功回写标题 */
+  /** Write back the title on resolution success */
   onResolved: (videoId: string, title: string, videoNodeId?: string) => void
-  /** 播放进度（毫秒，已节流）：工作区写进视频资源，下次打开跳回；source 是那一项的输入 */
+  /** Playback position (ms, throttled): the workspace writes it into the video resource; next open returns to it; source is that item's input */
   onProgress: (videoId: string, positionMs: number, source: string) => void
-  /** 选集切换：把「停在的那一项」写进资源（重开页签回到同一集） */
+  /** Episode switch: write the 'stationed item' into the resource (reopening the tab returns to the same episode) */
   onSelection: (videoId: string, source: string, title: string) => void
-  /** AI 视频总结完成（总结 + 分段一次生成）：按来源写进资源；生成过没有再次入口 */
+  /** AI video summary done (summary + chapters generated together): written into the resource by source; once generated there is no repeat entry */
   onSaveRecap: (videoId: string, source: string, recap: VideoRecap) => void
 }
 
@@ -53,7 +56,7 @@ export default function VideoTabLayer({
   onSelection,
   onSaveRecap,
 }: Props) {
-  // 冷页签虚拟化：只挂载当前激活或最近播放的至多 2 个视频页签，后台页签不常驻视频解码与播放器
+  // Cold-tab virtualization: mount at most the currently active or recently played 2 video tabs; background tabs do not keep video decoding and the player resident
   const [mountedIds, setMountedIds] = useState<string[]>(() => (activeId ? [activeId] : []))
 
   useEffect(() => {

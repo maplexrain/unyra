@@ -1,16 +1,19 @@
 /**
- * 结构画布的**纯逻辑**门面（facade）。
+ * The **pure logic** facade for the structure canvas.
  *
- * 实现拆在同目录的 structureView/ 下（纯搬运重构，原文件级说明随 deriveCanvas
- * 搬进了 structureView/derive.ts 的文件头）：
- * - cardMetrics.ts：卡片尺寸常量与「内容算高度」的高度公式；
- * - viewModel.ts：CardView 等视图模型类型；
- * - palette.ts：七种节点色板、目标项/连线锚与文本输入位判断；
- * - derive.ts：deriveCanvas——从 store 派生一张能画的图（v2 的心脏）；
- * - geometry.ts：连线几何与点选（hitTest / edgeCurve / 直角路由 A* / edgeAt 等）。
+ * Implementation is split under structureView/ in the same directory (a pure move refactor;
+ * the original file-level note was carried into structureView/derive.ts's header along with
+ * deriveCanvas):
+ * - cardMetrics.ts: card size constants and the height formula that derives height from
+ *   content;
+ * - viewModel.ts: view-model types such as CardView;
+ * - palette.ts: the seven-node palette, target / edge-anchor and text-input-slot detection;
+ * - derive.ts: deriveCanvas — derive a drawable graph from the store (the heart of v2);
+ * - geometry.ts: edge geometry and hit testing (hitTest / edgeCurve / orthogonal A* routing
+ *   / edgeAt, etc.).
  *
- * 全部导出在这里**原名转发**，调用方（组件与 tests/structureView.test.ts 等）
- * 一律从本文件导入，不直接进子模块。
+ * Everything here is re-exported **under its original name**; callers (components and
+ * tests/structureView.test.ts, etc.) all import from this file, never from the submodules.
  */
 
 export {

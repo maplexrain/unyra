@@ -1,25 +1,28 @@
 /**
- * 这个文件负责什么：IPC 契约的**考试窗口**通道组——考试窗口开关回执、关窗原因与
- * 手写答卷裁切/旋转结果（见 electron/app/examWindow.ts）。
- * 原先与其它组同写在 shared/ipc.ts，按通道组拆到这里；形状逐字未动，
- * 对外一律经门面 shared/ipc.ts 原样转出，调用方 import 路径不变。
+ * This file owns the IPC contract for the **exam window** channel group: open/close receipts for the
+ * exam window, the close reason, and handwritten-answer crop/rotate results
+ * (see electron/app/examWindow.ts).
+ *
+ * It was split out of shared/ipc.ts by channel group. Shapes are unchanged and everything is
+ * re-exported verbatim through the shared/ipc.ts facade, so callers keep their import paths.
  */
 
-/* ---------- 考试窗口 ---------- */
+/* ---------- Exam window ---------- */
 
-/** 开考试窗口的结果。`reused` 为真表示**没有新开**，只是把已经开着的那个叫到了前面：
- *  全局只允许一个考试窗口（见 electron/app/examWindow.ts 的 exam:open）。
- *  谁在用：preload 的 examHost.open、主进程 electron/app/examWindow.ts，
- *  渲染层 src/learn/useExamBridge.ts。 */
+/** Result of opening the exam window. `reused` means **no new window** was created — the one already
+ *  open was brought to the front: only one exam window may exist per process
+ *  (see exam:open in electron/app/examWindow.ts).
+ *  Used by: preload's examHost.open, electron/app/examWindow.ts, and src/learn/useExamBridge.ts. */
 export interface ExamOpenResult {
   ok: boolean
   reused?: boolean
   error?: string
 }
 
-/** 考试窗口关掉的原因：host = 主窗口要求关；quit = 应用退出 / 主窗口没了；closed = 考试界面自己放行。
- *  谁在用：主进程 electron/app/examWindow.ts 的 exam:windowClosed、
- *  preload 的 examHost.onClosed，渲染层 src/learn/useExamBridge.ts。 */
+/** Why the exam window closed: host = the main window asked it to close; quit = the app is exiting or
+ *  the main window is gone; closed = the exam UI closed itself.
+ *  Used by: exam:windowClosed in electron/app/examWindow.ts, preload's examHost.onClosed, and
+ *  src/learn/useExamBridge.ts. */
 export type ExamCloseReason = 'host' | 'quit' | 'closed'
 
 export type CropBoxInput =

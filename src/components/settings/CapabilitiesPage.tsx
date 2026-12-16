@@ -1,11 +1,13 @@
 /**
- * 设置 → 模型 → 能力接入：TTS（文字转语音）/ STT（语音转文字）/ OCR（文字识别）
- * 三项能力的接入方式配置，以及 DeepSeek Files API 的文件管理。
+ * Settings → Models → Capability integration: configures how TTS (text-to-speech) / STT
+ * (speech-to-text) / OCR (text recognition) are integrated, plus file management for the
+ * DeepSeek Files API.
  *
- * 紧凑高效设计：
- * - 采用头部右侧分段器（Segmented Switch），消除大面积笨重卡片，空间利用率大幅提升；
- * - 动态显示子配置，保持视觉清爽克制；
- * - 结果本地缓存（见 lib/capsCache）。
+ * Compact, efficient design:
+ * - A segmented switch at the top right removes large heavy cards and greatly improves
+ *   space use;
+ * - Sub-configs show dynamically, keeping the visual clean and restrained;
+ * - Results are cached locally (see lib/capsCache).
  */
 
 import { useRef, useState, useSyncExternalStore } from 'react'
@@ -56,7 +58,7 @@ import { PaddleOcrPanel } from './PaddleOcrPanel'
 
 const subscribeCaps = (cb: () => void) => subscribeCapabilities(cb)
 
-/* ---------- 紧凑现代控件 ---------- */
+/* ---------- Compact modern controls ---------- */
 
 function SegmentedSwitch<T extends string>({
   options,
@@ -193,7 +195,7 @@ export function CapabilitiesPage({ onToast }: CapsPageProps) {
 
   return (
     <div className="flex flex-col gap-3.5 overflow-y-auto p-4">
-      {/* 状态横幅：DeepSeek Key 复用状态 */}
+      {/* Status banner: DeepSeek Key reuse status */}
       <div
         className={`flex items-center justify-between rounded-xl border px-3 py-2 text-[11.5px] transition ${
           dsKeyMissing
@@ -214,7 +216,7 @@ export function CapabilitiesPage({ onToast }: CapsPageProps) {
         </span>
       </div>
 
-      {/* 1. 文字转语音 (TTS) */}
+      {/* 1. Text-to-speech (TTS) */}
       <section className="rounded-xl border border-line bg-card/70 p-3.5 shadow-2xs">
         <div className="flex flex-wrap items-center justify-between gap-2.5">
           <div className="flex items-center gap-2">
@@ -296,7 +298,7 @@ export function CapabilitiesPage({ onToast }: CapsPageProps) {
         )}
       </section>
 
-      {/* 2. 语音转文字 (STT) */}
+      {/* 2. Speech-to-text (STT) */}
       <section className="rounded-xl border border-line bg-card/70 p-3.5 shadow-2xs">
         <div className="flex flex-wrap items-center justify-between gap-2.5">
           <div className="flex items-center gap-2">
@@ -389,7 +391,7 @@ export function CapabilitiesPage({ onToast }: CapsPageProps) {
         )}
       </section>
 
-      {/* 3. 文字识别 (OCR) */}
+      {/* 3. Text recognition (OCR) */}
       <section className="rounded-xl border border-line bg-card/70 p-3.5 shadow-2xs">
         <div className="flex flex-wrap items-center justify-between gap-2.5">
           <div className="flex items-center gap-2">

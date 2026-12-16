@@ -1,13 +1,14 @@
 /**
- * 设计预览内置 HTTP 服务。
+ * Built-in HTTP server for design preview.
  *
- * 只在主进程里起一个绑定 127.0.0.1 的小服务，供浏览器（或内置浏览器）打开：
- *   /                 选择已注册外部文件 + iframe 预览画布
- *   /api/files        当前 doc-design 目录里的 .tsx 清单（前端轮询实现热更新）
- *   /preview/<file>   动态编译该 TSX，并用 React 服务端渲染成 HTML
+ * A small server bound to 127.0.0.1 in the main process, opened by a browser (or the built-in browser):
+ *   /                 pick registered external files + iframe preview canvas
+ *   /api/files        list of .tsx files in the current doc-design directory (frontend polls for hot reload)
+ *   /preview/<file>   compile the TSX dynamically and React server-render it to HTML
  *
- * 为什么不复用局域网传输服务：那个服务绑定 0.0.0.0、面向手机传文件，和这里
- * “只给本机开发者看组件”不是同一件事。这里独立端口、独立页面、只读扫描。
+ * Why the LAN transfer server is not reused: that one binds 0.0.0.0 and targets phone file transfer;
+ * "show components to local developers only" is a different concern. This one has its own port, its
+ * own pages, and read-only scanning.
  */
 import fs from 'node:fs'
 import fsp from 'node:fs/promises'
@@ -66,7 +67,7 @@ function currentUserId(): string {
       return path.basename(raw.userId.trim())
     }
   } catch {
-    // 未登录 / 会话文件还没写：页面显示空列表即可
+    // Not logged in / session files not written yet: the page shows an empty list
   }
   return ''
 }
@@ -77,13 +78,13 @@ function designDir(): string {
   return path.join(currentRoot(), 'users', uid, DESIGN_DIR)
 }
 
-/** 预览组件需要和主应用共用主题与组件样式；从构建产物里找最新的应用 CSS。 */
+/** Preview components must share the theme and component styles with the main app; find the newest app CSS in the build output. */
 async function findAppCss(): Promise<string | null> {
   const candidates: string[] = []
   try {
     candidates.push(path.join(electronApp.getAppPath(), 'dist', 'assets'))
   } catch {
-    // 测试或非 Electron 环境没有 app 对象
+    // Tests or non-Electron environments have no app object
   }
   candidates.push(path.join(process.cwd(), 'dist', 'assets'))
   for (const dir of candidates) {
@@ -92,7 +93,7 @@ async function findAppCss(): Promise<string | null> {
       const css = entries.filter((name) => name.endsWith('.css')).sort().pop()
       if (css) return path.join(dir, css)
     } catch {
-      // 尝试下一个候选目录
+      // Try the next candidate directory
     }
   }
   return null
@@ -128,7 +129,7 @@ async function listFiles(): Promise<PreviewFile[]> {
           size: stat.size,
         })
       } catch {
-        // 文件刚好被删除：跳过
+        // File just deleted: skip
       }
     }
     files.sort((a, b) => a.kind.localeCompare(b.kind) || b.updatedAt - a.updatedAt)
@@ -373,7 +374,7 @@ async function handle(req: http.IncomingMessage, res: http.ServerResponse): Prom
   if (pathname === '/app.css') {
     const cssFile = await findAppCss()
     if (!cssFile) {
-      // 路由本身可用；开发/测试环境尚未构建客户端时也不应把样式请求打成 404。
+      // The route itself works; in dev/test where the client is not built yet, style requests must not 404 either.
       serve(res, 200, 'text/css', '/* 尚未构建客户端样式 */')
       return
     }
@@ -425,7 +426,7 @@ async function listen(port: number): Promise<http.Server> {
   return server
 }
 
-/** 启动服务；如果端口被占用，向后顺延。重复调用返回当前状态。 */
+/** Start the server; if the port is taken, move to the next one. Repeated calls return the current status. */
 export async function startDesignPreview(): Promise<DesignPreviewStatus> {
   if (state.status.running && state.server) return getDesignPreviewStatus()
   let lastError = ''

@@ -1,21 +1,22 @@
 /**
- * work 的服务端联网前置检索。
+ * Server-side web pre-retrieval for work.
  *
- * 为什么要有这一层：DeepSeek Chat Completions 同时声明本地 function 工具和
- * `deepseek_web_search` 时，实测模型会优先走本地 `execute`，不会调用服务端搜索
- * （即使 system prompt 明确要求）。所以联网任务先发送一轮「只有服务端工具」的
- * 请求，把真实来源拿回来，再让主 work 用本地工具写交付。
+ * Why this layer exists: when DeepSeek Chat Completions declares both a local function tool and
+ * `deepseek_web_search`, testing shows the model prefers the local `execute` and does not call
+ * the server-side search (even when the system prompt explicitly asks). So web tasks first send
+ * a round with "server-side tools only" to bring back real sources, then let the main work
+ * write the delivery with local tools.
  */
 
 import type { AgentPart } from '../types'
 
-/** 任务里出现这些词，就认为需要在主 work 之前先做一轮真实服务端检索。 */
+/** When these words appear in the task, assume a real server-side retrieval round is needed before the main work. */
 const WEB_INTENT =
  /(联网|服务端搜索|搜索|检索|查一下|查一查|查下|查找|最新|今天|今日|当前|实时|新闻|股价|行情|官网|网页|网址|来源|出处|核实|事实|资料|调研|是谁|多少|价格|发布)/
 
 const WEB_OPT_OUT = /(不用联网|不要联网|无需联网|不用搜索|不要搜索|无需搜索|不查资料)/
 
-/** 只看最后一条 user 任务，避免上一轮「查资料」把普通写作也拖去检索。 */
+/** Only look at the latest user task, so the previous "look things up" round does not drag ordinary writing into retrieval too. */
 export function taskNeedsServerWeb(text: string): boolean {
   const s = text.trim()
   if (!s || WEB_OPT_OUT.test(s)) return false
@@ -23,8 +24,8 @@ export function taskNeedsServerWeb(text: string): boolean {
 }
 
 /**
- * 前置检索的 system prompt：只让它搜，不让它写交付。
- * 这一轮没有本地 execute，模型能用的只有服务端搜索/阅读工具。
+ * System prompt for the pre-retrieval: let it search only, not write the delivery.
+ * This round has no local execute; the only tools the model has are server-side search / reading.
  */
 export const SERVER_WEB_PREFLIGHT_SYSTEM = [
   '你是 work 的服务端联网检索前置步骤，不是最终执行 work。',
@@ -36,7 +37,7 @@ export const SERVER_WEB_PREFLIGHT_SYSTEM = [
   '4. 不要写代码、不要调用本地 execute、不要写文件、不要输出最终交付口吻。',
 ].join('\n')
 
-/** 外部标题/摘要进 system 前压成一行，避免换行伪造新的系统段落。 */
+/** Collapse external titles / summaries to one line before they enter the system, so new system paragraphs cannot be forged by line breaks. */
 function oneLine(s: string, max = 160): string {
   return s.replace(/\s+/g, ' ').replace(/<\/?web_preflight>/gi, '').trim().slice(0, max)
 }
@@ -50,7 +51,7 @@ function httpUrl(url: string): string | undefined {
   }
 }
 
-/** 只保留主 work 需要看到的来源摘要，避免把前置检索的整段思考塞进上下文。 */
+/** Keep only the source summary the main work needs to see, so the pre-retrieval's whole reasoning is not stuffed into context. */
 export function webPreflightContext(parts: AgentPart[], answer: string | null): string {
   const sources: Array<{ title: string; url: string }> = []
   const seen = new Set<string>()

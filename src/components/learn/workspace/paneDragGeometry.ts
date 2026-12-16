@@ -1,26 +1,33 @@
 /**
- * 拖宽的**几何写入**：把左列宽直接写到每一个吃 `--moji-pane-left` 的元素上。
+ * **Geometry writing** for width dragging: write the left-column width directly onto
+ * every element that consumes `--moji-pane-left`.
  *
- * 为什么不用那个 CSS 变量（2026-12-04 第二份 trace 的结论）：`--moji-pane-left` 是
- * **继承属性**，拖宽时每帧改一次，Blink 就把整棵子树标记成「继承变了要重算样式」——
- * 实测每帧 `UpdateLayoutTree` **35ms 左右**（9215 个节点全量重算），而 `Layout` 只有
- * 0.2ms。也就是说卡在样式重算，不在排版。一帧 35ms = 不到 30fps，手带着拖就是「卡顿」。
+ * Why not that CSS variable (conclusion of the second trace on 2026-12-04):
+ * `--moji-pane-left` is an **inherited property**; changed once per frame during
+ * drag, Blink marks the whole subtree 'inheritance changed, restyle' — measured
+ * **~35ms UpdateLayoutTree per frame** (9215 nodes full recalc), while `Layout`
+ * is only 0.2ms. So the stall is in style recalc, not layout. 35ms per frame =
+ * under 30fps, and dragging feels 'stuttery'.
  *
- * 改成直接写 inline 几何：一次只动这几个元素的样式（它们的子树各自很小），
- * 不触碰继承链，重算范围从「整棵树」收敛到「这几十个节点」。
+ * Switch to writing inline geometry directly: touch only these few elements'
+ * styles per action (their subtrees are each small), leave the inheritance chain
+ * alone; recalc scope narrows from 'whole tree' to 'these few dozen nodes'.
  *
- * 注意 inline 必须带 `important`：`workspace.css` 里那几条几何规则本身就是 `!important`
- * （用来压过组件上的 Tailwind 定位类），普通 inline 压不过它们。
+ * Note inline must carry `important`: the geometry rules in workspace.css are
+ * themselves `!important` (to outweigh Tailwind positioning classes on components);
+ * plain inline cannot beat them.
  *
- * **收尾必须「还原」，不能「删除」**（2026-12-04 踩坑）：页签条与抓取条的 `left` 是
- * React 自己写在 style prop 上的（`var(--moji-pane-left)` / `calc(var(--moji-pane-left) - 0.1875rem)`）。
- * React 对 style 有 diff 记忆：把它 removeProperty 掉之后，React 认为「还是我设的那个值、
- * 没变化」，不会再补回来——于是页签条只剩 className 里的 `right-0`，整条贴到窗口最右边；
- * 抓取条丢了自己的位置，宽度就再也改不动了。所以这里按下时先把手写值（含 priority）
- * 原样存一份，收尾时原样写回去。
+ * **Teardown must 'restore', not 'delete'** (2026-12-04 pitfall): the tab strip
+ * and grab bar's `left` are written by React itself on the style prop
+ * (`var(--moji-pane-left)` / `calc(var(--moji-pane-left) - 0.1875rem)`). React
+ * keeps a diff memory of style: after removeProperty, React thinks 'still the value
+ * I set, no change' and does not write it back — so the tab strip is left with only
+ * the className's `right-0`, pinned to the window's far right; the grab bar loses
+ * its position and width can never be changed again. So on press we save the
+ * handwritten value (including priority) as-is, and teardown writes it back as-is.
  */
 
-/** 按下时存下的手写值，收尾时照原样还回去（React 的那几条 style prop 也靠它复原） */
+/** Handwritten values saved on press, restored as-is at teardown (React's own style props are restored through it too) */
 interface SavedInline {
   el: HTMLElement
   prop: string
@@ -28,23 +35,23 @@ interface SavedInline {
   priority: string
 }
 
-/** 拖宽时要跟着动的几处几何（按下时收集一次；拖动途中不会挂新节点） */
+/** The geometry spots that move along during width drag (collected once on press; no new nodes attach mid-drag) */
 export interface PaneGeometry {
-  /** 副栏顶部那条页签条 */
+  /** The tab strip at the side pane top */
   strip: HTMLElement
-  /** 两列之间的抓取条 */
+  /** The grab bar between the two columns */
   grab: HTMLElement
-  /** 常驻层（网页 / 视频 / 终端）：让开左列 */
+  /** Resident layer (web / video / terminal): make room for the left column */
   right: HTMLElement[]
-  /** 正文盒（flex 子项）：用外边距让开左列 */
+  /** Body box (flex child): make room for the left column with margin */
   flex: HTMLElement[]
-  /** 入场扫描线（只在开栏那一下存在） */
+  /** Entry scan line (exists only for the moment the bar opens) */
   sweep: HTMLElement[]
-  /** 右列里的悬浮工具条 */
+  /** Floating toolbar in the right column */
   float: HTMLElement[]
-  /** 左列聊天保活层 */
+  /** Left-column chat keepalive layer */
   left: HTMLElement[]
-  /** 按下前这些元素手上的手写几何（收尾还原用） */
+  /** Handwritten geometry these elements held before press (for teardown restore) */
   saved: SavedInline[]
 }
 
@@ -65,7 +72,7 @@ export function collectPaneGeometry(
     left: all('[data-doc-left]'),
     saved: [],
   }
-  // 与 workspace.css 那几条 `!important` 几何规则一一对应
+  // One-to-one with the `!important` geometry rules in workspace.css
   const take = (el: HTMLElement, prop: string): void => {
     geom.saved.push({
       el,
@@ -88,7 +95,7 @@ function put(el: HTMLElement, prop: string, value: string): void {
   el.style.setProperty(prop, value, 'important')
 }
 
-/** 左列宽（`"54%"` 这种）一次写到所有消费点 */
+/** Left-column width (e.g. `"54%"`) written to all consumption points at once */
 export function paintPaneGeometry(geom: PaneGeometry, leftPct: string): void {
   put(geom.strip, 'left', leftPct)
   put(geom.grab, 'left', `calc(${leftPct} - 0.1875rem)`)
@@ -99,15 +106,16 @@ export function paintPaneGeometry(geom: PaneGeometry, leftPct: string): void {
   for (const el of geom.left) put(el, 'right', `calc(100% - ${leftPct})`)
 }
 
-/** 还没还原完的那一次拖宽（按容器记）：下一次按下前必须先结清，否则会把临时值当原值存下来 */
+/** The previous width drag not yet restored (per container): must settle before the next press, otherwise the temporary value gets stored as the original */
 const pendingHandBack = new WeakMap<HTMLElement, () => void>()
 
 /**
- * 立刻结清上一次拖宽的挂账。
+ * Settle the previous width drag's pending account right away.
  *
- * 场景：松手后提交排在空闲队列、还原排在 rAF 里，这中间用户又按下了抓取条。
- * 此时元素上还是上一次的临时百分比，若直接当成「原值」存下来，收尾就会把那个
- * 中间宽度永久写死。所以按下时先结清它。
+ * Scenario: after release the commit is queued to idle, restore to rAF, and in
+ * between the user presses the grab bar again. The elements still hold the previous
+ * temporary percentage; if stored directly as the 'original value', teardown
+ * permanently pins that intermediate width. So settle it on press first.
  */
 export function flushPendingPaneGeometry(box: HTMLElement): void {
   const pending = pendingHandBack.get(box)
@@ -117,12 +125,15 @@ export function flushPendingPaneGeometry(box: HTMLElement): void {
 }
 
 /**
- * 松手后把几何权**交还**给 `--moji-pane-left`。
+ * After release, **hand geometry control back** to `--moji-pane-left`.
  *
- * 不能写死等两帧：提交是排到空闲时做的，React 什么时候把它渲染进变量不保证。
- * 顺序反了（先还原、变量还是旧值）就会看到整列跳回旧宽度再弹回来。
- * 所以盯着容器自己的 inline 变量（React 就是往那儿写，读它不触发任何样式重算），
- * 等它追上新值再还原；最多等 30 帧，等不到也还原（NaN / 已收栏时立刻还原）。
+ * Cannot hard-wait two frames: the commit runs when queued to idle, and React
+ * renders it into the variable on no guarantee. If order is reversed (restore
+ * first, variable still old), the whole column jumps back to the old width then
+ * springs forward again. So watch the container's own inline variable (React writes
+ * there; reading it triggers no style recalc), restore once it catches up to the new
+ * value; wait at most 30 frames, restore anyway if it does not catch up (restore
+ * immediately on NaN / already-closed bar).
  */
 export function handBackPaneGeometry(
   box: HTMLElement,
@@ -150,7 +161,7 @@ export function handBackPaneGeometry(
   raf = window.requestAnimationFrame(tick)
 }
 
-/** 把手写几何**还原**成按下前的样子（不是删掉：页签条 / 抓取条的 left 归 React 管） */
+/** **Restore** handwritten geometry to the pre-press state (not delete: the tab strip / grab bar's left belongs to React) */
 export function clearPaneGeometry(geom: PaneGeometry): void {
   for (const { el, prop, value, priority } of geom.saved) {
     if (!el.isConnected) continue

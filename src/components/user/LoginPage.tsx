@@ -22,22 +22,23 @@ import LoginBackgroundAnimation from './LoginBackgroundAnimation'
 
 interface Props {
   users: User[]
-  /** 用某个已有用户登录 */
+  /** Sign in with an existing user */
   onSignIn: (userId: string) => void
-  /** 新建用户并登录（首次使用走这条）；apiKey 可选，配了才能让超级导师工作 */
+  /** Create a new user and sign in (first use goes this way); apiKey is optional, only configured to let the super mentor work */
   onCreate: (profile?: Partial<UserProfile>, apiKey?: string) => void | Promise<unknown>
-  /** 提示信息（如登录失败） */
+  /** Hint message (e.g. sign-in failure) */
   hint?: string
 }
 
 /**
- * 登录页：未登录时唯一的可达页面。
+ * Login page: the only reachable page when not signed in.
  *
- * 重构优化后的现代设计：
- * - 柔和的环境光晕与微磨砂玻璃卡片（Backdrop Blur & Ambient Glow）
- * - 兼顾多用户快速选择与全新探索者创建的平滑分段切换（Segmented Switcher）
- * - 极具质感的输入框、API Key 保护与安全提示
- * - 严格遵循「本地优先」原则，清晰的数据隐私与多语言快切
+ * Modern post-refactor design:
+ * - Soft ambient glow and frosted-glass card (Backdrop Blur & Ambient Glow)
+ * - Smooth segmented switcher balancing quick multi-user selection and new-explorer
+ *   creation
+ * - Textured input field, API Key protection and safety hints
+ * - Strictly local-first, clear data privacy and quick language switching
  */
 export default function LoginPage({ users, onSignIn, onCreate, hint }: Props) {
   const [creating, setCreating] = useState(users.length === 0)
@@ -60,23 +61,23 @@ export default function LoginPage({ users, onSignIn, onCreate, hint }: Props) {
 
   return (
     <div className="relative flex h-full min-h-0 flex-col items-center justify-center overflow-y-auto bg-paper-deep px-4 py-8 sm:px-6">
-      {/* 炫酷浑天星盘与知识星络动态背景 */}
+      {/* Cool swirling star map and knowledge-network animated background */}
       <LoginBackgroundAnimation />
 
-      {/* 背景柔和氛围光晕：单独一层裁掉溢出。负偏移的光晕直接挂在滚动容器里，
-          会把可滚动区域撑出 128px，出现假滚动条、页面看着比窗口大 */}
+      {/* Soft ambient background glow: a separate layer crops the overflow. A negatively offset
+          glow hung directly in the scroll container would stretch the scrollable area by 128px, showing a fake scrollbar and making the page look larger than the window */}
       <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
         <div className="absolute -top-32 -left-32 h-96 w-96 rounded-full bg-seal/10 blur-[90px]" />
         <div className="absolute -bottom-32 -right-32 h-96 w-96 rounded-full bg-seal-deep/10 blur-[100px]" />
       </div>
 
       <div className="relative z-10 w-full max-w-[440px]">
-        {/* 核心卡片容器 */}
+        {/* Core card container */}
         <div className="rounded-3xl border border-line-strong/60 bg-card/85 p-6 shadow-2xl backdrop-blur-2xl transition-all sm:p-8">
-          {/* 顶栏：品牌标识与语言切换 */}
+          {/* Header: brand mark and language switch */}
           <div className="flex items-center justify-between gap-3">
             <div className="flex items-center gap-3">
-              {/* 标志是横长的字标：底板只锁高度、宽度放开（宽 = 高 × 440/270） */}
+              {/* The logo is a wide wordmark: the base fixes only the height, width stays open (width = height × 440/270) */}
               <div className="flex h-11 shrink-0 items-center justify-center rounded-2xl border border-line bg-paper/60 px-2 shadow-xs">
                 <Logo size={26} />
               </div>
@@ -90,7 +91,7 @@ export default function LoginPage({ users, onSignIn, onCreate, hint }: Props) {
               </div>
             </div>
 
-            {/* 多语言切换 */}
+            {/* Language switch */}
             <div className="flex items-center rounded-full border border-line/70 bg-paper/60 p-0.5 shadow-xs">
               {LOCALES.map((l) => {
                 const active = locale === l
@@ -112,7 +113,7 @@ export default function LoginPage({ users, onSignIn, onCreate, hint }: Props) {
             </div>
           </div>
 
-          {/* 理念描述 */}
+          {/* Tagline description */}
           <div className="mt-5 rounded-2xl border border-line/60 bg-paper/40 p-3 text-[12.5px] leading-relaxed text-ink-soft">
             <div className="flex items-start gap-2">
               <Bullseye size={14} className="mt-0.5 shrink-0 text-seal" />
@@ -122,14 +123,14 @@ export default function LoginPage({ users, onSignIn, onCreate, hint }: Props) {
             </div>
           </div>
 
-          {/* 提示/错误条 */}
+          {/* Hint / error bar */}
           {hint && (
             <div className="mt-4 rounded-xl border border-warn/40 bg-warn/10 px-3.5 py-2.5 text-[12px] font-medium text-warn-deep shadow-xs">
               {hint}
             </div>
           )}
 
-          {/* 分段模式切换（当已有本地用户时显示） */}
+          {/* Segment mode switch (shown when local users exist) */}
           {users.length > 0 && (
             <div className="mt-6 flex rounded-xl border border-line bg-paper/60 p-1">
               <button
@@ -161,7 +162,7 @@ export default function LoginPage({ users, onSignIn, onCreate, hint }: Props) {
             </div>
           )}
 
-          {/* 用户列表区 */}
+          {/* User list area */}
           {!creating && users.length > 0 && (
             <div className="mt-4">
               <div className="mb-2 text-[11.5px] font-medium tracking-wide text-ink-faint">
@@ -212,7 +213,7 @@ export default function LoginPage({ users, onSignIn, onCreate, hint }: Props) {
             </div>
           )}
 
-          {/* 新建用户表单 */}
+          {/* New-user form */}
           {(creating || users.length === 0) && (
             <div className="mt-5">
               <div className="mb-4 flex items-center gap-1.5 text-[13px] font-medium text-ink-strong">
@@ -310,7 +311,7 @@ export default function LoginPage({ users, onSignIn, onCreate, hint }: Props) {
             </div>
           )}
 
-          {/* 底部本地优先与隐私保障声明 */}
+          {/* Bottom local-first and privacy notice */}
           <div className="mt-6 flex items-center justify-center gap-1.5 border-t border-line/60 pt-4 text-[11px] text-ink-faint">
             <ShieldCheck size={13} className="shrink-0 text-seal/80" />
             <span>{t('目前是本地账号：用户与数据都只保存在这台浏览器里，不会上传。')}</span>

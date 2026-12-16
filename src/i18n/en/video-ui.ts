@@ -1,10 +1,11 @@
 /**
- * 视频学习（实验）的英文分片：键 = 界面里的中文原文（见 src/i18n 的中文键方案）。
- * 覆盖三处：页签组件（components/video）、页签名（learn/tabs）、
- * 转录校验与插件错误（src/video）。
+ * English slice for video learning (experimental): keys are the Chinese source strings
+ * (see the Chinese-key scheme in src/i18n). Covers three places: the tab component
+ * (components/video), the tab name (learn/tabs), and transcript validation / plugin errors
+ * (src/video).
  */
 const dict: Record<string, string> = {
-  /* ---------- 页签与入口 ---------- */
+  /* ---------- Tab and entry ---------- */
   '视频学习': 'Video study',
   '视频学习（实验）': 'Video study (experimental)',
   '实验': 'Exp',
@@ -15,7 +16,7 @@ const dict: Record<string, string> = {
     'The media stream is relayed by a local channel in the main process (the hotlink headers cannot be set by <video>); that channel does not exist in browser mode.',
   '还没有可解析的内容': 'Nothing to resolve yet',
 
-  /* ---------- 解析工具条 ---------- */
+  /* ---------- Resolution toolbar ---------- */
   '粘贴 B 站视频链接或 BV 号，回车解析': 'Paste a Bilibili link or BV id, press Enter to resolve',
   '解析': 'Resolve',
   '正在解析…': 'Resolving…',
@@ -40,7 +41,7 @@ const dict: Record<string, string> = {
   '这个页签绑定的视频资源已经不在了（可能被删除）：关掉页签即可。':
     'The video this tab was bound to no longer exists (it may have been deleted). Close the tab.',
 
-  /* ---------- 登录设置（SESSDATA） ---------- */
+  /* ---------- Login settings (SESSDATA) ---------- */
   '登录设置（SESSDATA，可选）': 'Login (SESSDATA, optional)',
   'B 站登录态（SESSDATA，可选）': 'Bilibili login (SESSDATA, optional)',
   'AI 字幕通常要登录后才拿得到。值只存本机（浏览器存储），随请求发给 B 站。':
@@ -56,7 +57,7 @@ const dict: Record<string, string> = {
     'Paste the value only (a "SESSDATA=" prefix is stripped automatically)',
   '已保存': 'Saved',
 
-  /* ---------- 播放器 UI 控件与外挂字幕 ---------- */
+  /* ---------- Player UI controls and external subtitles ---------- */
   '播放倍速：{0}x': 'Playback rate: {0}x',
   '已静音': 'Muted',
   '已取消静音': 'Unmuted',
@@ -103,7 +104,7 @@ const dict: Record<string, string> = {
   '退出全屏 (F)': 'Exit fullscreen (F)',
   '全屏 (F)': 'Fullscreen (F)',
 
-  /* ---------- 视频总结（AI 一次性补全：总结+分段一个动作，见 learn/video/summarize） ---------- */
+  /* ---------- Video summary (one-shot AI completion: summary + segments in one action, see learn/video/summarize) ---------- */
   '总结': 'Recap',
   '视频分段': 'Chapters',
   '重新分段': 'Re-segment',
@@ -131,7 +132,7 @@ const dict: Record<string, string> = {
   '已生成总结': 'Recap generated',
   '这份转录是空的，没有可总结的内容': 'The transcript is empty — nothing to summarize',
 
-  /* ---------- 转录段面板 ---------- */
+  /* ---------- Transcript segment panel ---------- */
   '字幕': 'Subtitles',
   '语音识别': 'Speech-to-text',
   'AI 中文字幕': 'AI Chinese',
@@ -150,7 +151,7 @@ const dict: Record<string, string> = {
   '导出于 {0}': 'exported on {0}',
   '字幕缺失：{0}': 'Subtitles missing: {0}',
 
-  /* ---------- 转录校验（src/video/transcript） ---------- */
+  /* ---------- Transcript validation (src/video/transcript) ---------- */
   '转录稿不是合法对象': 'Transcript is not a valid object',
   '转录稿版本不支持：{0}': 'Unsupported transcript version: {0}',
   '转录稿来源未知：{0}': 'Unknown transcript origin: {0}',
@@ -162,7 +163,7 @@ const dict: Record<string, string> = {
     'Segments overlap ({0} and {1}): the plugin must merge them or pick a primary language',
   '转录段时间不是合法毫秒数：{0}': 'Segment time is not a valid millisecond value: {0}',
 
-  /* ---------- B 站插件与注册表（src/video） ---------- */
+  /* ---------- Bilibili plugin and registry (src/video) ---------- */
   '没有插件支持这个输入：{0}': 'No plugin handles this input: {0}',
   '这个来源没有可播放的流': 'This source has no playable stream',
   '这条来源没有可用字幕': 'This source has no usable subtitles',
@@ -184,7 +185,7 @@ const dict: Record<string, string> = {
   '播放接口没有给出可用流': 'The play API returned no usable stream',
   '这个视频返回了 {0} 段流，实验通道暂不支持': 'This video returned {0} stream parts; the experimental channel does not support that yet',
 
-  /* ---------- 侧栏视频区（删除守卫） ---------- */
+  /* ---------- Sidebar video area (delete guard) ---------- */
   '这个视频正被「{0}」绑着：先解绑（画布上的视频卡）再删':
     'This video is bound to "{0}": unbind it first (the video card on the canvas), then delete',
   '这个视频正被 {0} 等 {1} 个目标绑着：先解绑（画布上的视频卡）再删':

@@ -1,6 +1,7 @@
 /**
- * 这个文件负责主窗口尺寸与位置的记忆：状态文件的路径与形状、读回来、以及把变化写回去。
- * 写盘的节流与「关闭时同步落盘」的取舍见下面各自函数的说明。
+ * Persist main-window size and position: the state file's path and shape, reading it back, and
+ * writing changes back out. Throttled writes and the "synchronous flush on close" trade-off are
+ * described in the respective functions below.
  */
 import { app, BrowserWindow } from 'electron'
 import fs from 'node:fs'
@@ -31,19 +32,19 @@ export async function loadWindowState(): Promise<WindowState> {
       isMaximized: Boolean(raw.isMaximized),
     }
   } catch {
-    // 文件不存在或损坏：用默认值，不算错误
+    // File missing or corrupted: fall back to defaults; not an error
     return { ...DEFAULT_STATE }
   }
 }
 
-/** 记住窗口尺寸与位置（节流写盘，避免拖动时频繁 IO） */
+/** Remember window size and position (throttled writes to avoid frequent IO while dragging) */
 export function attachWindowStatePersistence(win: BrowserWindow): void {
   let normalBounds = win.getBounds()
   let timer: ReturnType<typeof setTimeout> | null = null
 
   const snapshot = (): WindowState => {
     const isMaximized = win.isMaximized()
-    // 最大化时 getBounds 给的是屏幕尺寸，要保留最大化前的普通尺寸
+    // When maximized, getBounds returns the screen size; preserve the normal size from before maximizing
     if (!isMaximized) normalBounds = win.getBounds()
     return { ...normalBounds, isMaximized }
   }
@@ -59,13 +60,13 @@ export function attachWindowStatePersistence(win: BrowserWindow): void {
   win.on('move', save)
   win.on('maximize', save)
   win.on('unmaximize', save)
-  // 关闭时同步落盘，避免节流窗口内的最后一次改动丢失
+  // Flush synchronously on close so the last change inside the throttle window is not lost
   win.on('close', () => {
     if (timer) clearTimeout(timer)
     try {
       fs.writeFileSync(STATE_FILE(), JSON.stringify(snapshot(), null, 2), 'utf-8')
     } catch {
-      // 写不进去就放弃记忆，不影响退出
+      // If it cannot be written, drop the memory; do not block quit
     }
   })
 }

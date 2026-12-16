@@ -44,7 +44,7 @@ class LanTransferServer {
   private pendingRequests = new Map<string, PendingRequest>()
   private pingInterval: NodeJS.Timeout | null = null
 
-  /** 状态与事件监听器（通知 IPC / 桌面端） */
+  /** State and event listeners (notify IPC / desktop) */
   private statusListeners = new Set<(status: LanServerStatus) => void>()
   private fileListeners = new Set<(file: LanUploadedFile) => void>()
   private deviceListeners = new Set<(devices: LanDeviceInfo[]) => void>()
@@ -85,7 +85,7 @@ class LanTransferServer {
     this.notifyStatus()
   }
 
-  /** 获取落盘目录 */
+  /** Get the persistence directory */
   public getStorageDir(): string {
     const baseDir = getUserDataDir()
     const target = path.join(baseDir, 'lan-transfers')
@@ -95,13 +95,13 @@ class LanTransferServer {
     return target
   }
 
-  /** 获取当前连接 URL */
+  /** Get the current connection URL */
   public getConnectUrl(ip?: string): string {
     const host = ip || this.selectedIp || getLanIpList().defaultIp
     return `http://${host}:${this.port}`
   }
 
-  /** 生成二维码 Base64 DataURL */
+  /** Generate the QR-code Base64 DataURL */
   public async getQrDataUrl(ip?: string): Promise<string> {
     const url = this.getConnectUrl(ip)
     try {
@@ -118,7 +118,7 @@ class LanTransferServer {
     }
   }
 
-  /** 获取当前服务快照状态 */
+  /** Get the current service snapshot state */
   public getStatus(): LanServerStatus {
     const { defaultIp, allIps } = getLanIpList()
     const currentIp = this.selectedIp || defaultIp
@@ -133,14 +133,14 @@ class LanTransferServer {
     }
   }
 
-  /** 切换选中的局域网 IP（用于多网卡展示二维码） */
+  /** Switch the selected LAN IP (for showing the QR code on multi-NIC machines) */
   public setSelectedIp(ip: string): LanServerStatus {
     this.selectedIp = ip
     this.notifyStatus()
     return this.getStatus()
   }
 
-  /** 寻找可用端口并启动 HTTP + WebSocket 服务 */
+  /** Find an available port and start the HTTP + WebSocket service */
   public async start(desiredPort = DEFAULT_PORT): Promise<LanServerStatus> {
     if (this.running && this.server) {
       return this.getStatus()
@@ -173,12 +173,12 @@ class LanTransferServer {
       })
     })
 
-    // 心跳保活
+    // Heartbeat keep-alive
     this.pingInterval = setInterval(() => {
       const now = Date.now()
       for (const [id, client] of this.devices.entries()) {
         if (now - client.info.lastSeenAt > 60000) {
-          // 超过 60 秒无心跳，清理
+          // Clean up after 60 s with no heartbeat
           try { client.ws.terminate() } catch {}
           this.devices.delete(id)
         } else if (client.ws.readyState === WebSocket.OPEN) {
@@ -194,21 +194,21 @@ class LanTransferServer {
     return this.getStatus()
   }
 
-  /** 停止服务 */
+  /** Stop the service */
   public async stop(): Promise<boolean> {
     if (this.pingInterval) {
       clearInterval(this.pingInterval)
       this.pingInterval = null
     }
 
-    // 清理所有等待中的意图请求
+    // Clear all pending intent requests
     for (const [, pending] of this.pendingRequests.entries()) {
       clearTimeout(pending.timer)
       pending.resolve({ ok: false, error: '服务已停止' })
     }
     this.pendingRequests.clear()
 
-    // 关闭全部 WS
+    // Close all WS
     if (this.wss) {
       for (const client of this.devices.values()) {
         try { client.ws.close() } catch {}
@@ -230,7 +230,7 @@ class LanTransferServer {
     return true
   }
 
-  /** 自动向新连接的设备发出之前保留的意图请求 */
+  /** Automatically replay retained intent requests to newly connected devices */
   private dispatchRetainedRequests(deviceId: string): void {
     const client = this.devices.get(deviceId)
     if (!client || client.ws.readyState !== WebSocket.OPEN) return
@@ -253,7 +253,7 @@ class LanTransferServer {
     }
   }
 
-  /** 取消所有保留/等待中的意图请求 */
+  /** Cancel all retained / pending intent requests */
   public cancelPendingRequests(reason = '用户已取消请求'): void {
     for (const [, pending] of this.pendingRequests.entries()) {
       clearTimeout(pending.timer)
@@ -262,9 +262,9 @@ class LanTransferServer {
     this.pendingRequests.clear()
   }
 
-  /** 核心 API：向连接的设备发布获取文件的意图 */
+  /** Core API: publish an intent to fetch a file to connected devices */
   public async requestDeviceFile(options: LanRequestFileOptions = {}): Promise<LanRequestFileResult> {
-    // 确保服务在运行
+    // Ensure the service is running
     if (!this.running) {
       await this.start()
     }
@@ -290,7 +290,7 @@ class LanTransferServer {
         options,
       })
 
-      // 向目标设备或所有在线设备发送意图消息
+      // Send the intent message to the target device or all online devices
       const msg: LanWsServerMessage = {
         type: 'request_file',
         requestId,
@@ -317,9 +317,9 @@ class LanTransferServer {
     })
   }
 
-  /** 处理 HTTP 请求 */
+  /** Handle HTTP requests */
   private async handleHttpRequest(req: http.IncomingMessage, res: http.ServerResponse): Promise<void> {
-    // 设置 CORS
+    // Set CORS
     res.setHeader('Access-Control-Allow-Origin', '*')
     res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS')
     res.setHeader('Access-Control-Allow-Headers', '*')
@@ -371,7 +371,7 @@ class LanTransferServer {
     res.end('Not Found')
   }
 
-  /** 处理文件上传 */
+  /** Handle file upload */
   private async handleFileUpload(
     req: http.IncomingMessage,
     res: http.ServerResponse,
@@ -383,7 +383,7 @@ class LanTransferServer {
       const deviceId = url.searchParams.get('deviceId') || undefined
       const deviceName = url.searchParams.get('deviceName') || undefined
 
-      // 安全过滤文件名
+      // Sanitize the filename
       const sanitizedFilename = path.basename(decodeURIComponent(rawFilename)).replace(/[\\/:\*\?"<>\|]/g, '_')
       const ext = path.extname(sanitizedFilename)
       const base = path.basename(sanitizedFilename, ext)
@@ -423,7 +423,7 @@ class LanTransferServer {
         this.files.pop()
       }
 
-      // 如果有挂起的意图请求与此关联，立即唤醒 Promise
+      // If a pending intent request is associated, wake the Promise immediately
       if (requestId && this.pendingRequests.has(requestId)) {
         const pending = this.pendingRequests.get(requestId)!
         clearTimeout(pending.timer)
@@ -431,11 +431,11 @@ class LanTransferServer {
         pending.resolve({ ok: true, file: uploadedFile })
       }
 
-      // 桌面端通知
+      // Desktop notification
       this.notifyFile(uploadedFile)
       this.notifyStatus()
 
-      // 向设备发送确认消息
+      // Send a confirmation message to the device
       if (deviceId && this.devices.has(deviceId)) {
         const client = this.devices.get(deviceId)!
         if (client.ws.readyState === WebSocket.OPEN) {
@@ -458,7 +458,7 @@ class LanTransferServer {
     }
   }
 
-  /** WebSocket 连接管理 */
+  /** WebSocket connection management */
   private setupWebSocketServer(wss: WebSocketServer): void {
     wss.on('connection', (ws, req) => {
       const clientIp = req.socket.remoteAddress || ''
@@ -472,7 +472,7 @@ class LanTransferServer {
             const devInfo: LanDeviceInfo = {
               id: msg.deviceId,
               name: msg.deviceName || '移动设备',
-              ip: clientIp.replace(/^.*:/, ''), // 去掉 IPv6 前缀
+              ip: clientIp.replace(/^.*:/, ''), // Strip the IPv6 prefix
               userAgent: msg.userAgent || '',
               joinedAt: Date.now(),
               lastSeenAt: Date.now(),
@@ -487,7 +487,7 @@ class LanTransferServer {
             }
             ws.send(JSON.stringify(welcome))
 
-            // 自动向新连接的设备发出之前保留的意图请求
+            // Automatically replay retained intent requests to newly connected devices
             this.dispatchRetainedRequests(msg.deviceId)
           } else if (msg.type === 'pong') {
             if (currentDeviceId && this.devices.has(currentDeviceId)) {
@@ -522,7 +522,7 @@ class LanTransferServer {
     })
   }
 
-  /** 端口探测 */
+  /** Port probing */
   private async findAvailablePort(startPort: number): Promise<number> {
     let port = startPort
     while (port < startPort + 100) {

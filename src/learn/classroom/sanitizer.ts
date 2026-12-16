@@ -1,24 +1,24 @@
 /**
- * 课堂编译器级校验、容错与自愈层
+ * Classroom compiler-level validation, tolerance, and self-healing layer.
  */
 import type { LessonAction, LessonCourse, LessonScene, VisualAction } from './types'
 import { expandClassroomComponents } from './components'
 import { WAKING_VERBS } from './verbs'
 
-/** 纯净口语文本清洗（剔除 Markdown 格式符、LaTeX $ 标记、动作提示及禁止的句号等） */
+/** Clean plain spoken text (strip Markdown markers, LaTeX $ marks, action prompts, forbidden periods, etc.) */
 export function sanitizeTtsText(text: string): string {
   return text
-    .replace(/\$([^$]+)\$/g, '$1') // 提取公式内容作为纯文本发音
-    .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1') // Markdown 链接只保留标题
-    .replace(/\[([^\]]+)\]/g, '') // 纯中括号指令剔除
-    .replace(/[*#_`~]/g, '') // 剔除 Markdown 格式符
-    .replace(/（[^）]*）|\([^)]*\)/g, '') // 剔除中文/英文括号动作提示
-    .replace(/[。.]/g, '') // 严禁句号
+    .replace(/\$([^$]+)\$/g, '$1') // Take formula content as plain text for pronunciation
+    .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1') // Markdown link: keep title only
+    .replace(/\[([^\]]+)\]/g, '') // Strip bare bracket directives
+    .replace(/[*#_`~]/g, '') // Strip Markdown format characters
+    .replace(/（[^）]*）|\([^)]*\)/g, '') // Strip Chinese/English parenthesized action prompts
+    .replace(/[。.]/g, '') // Periods are forbidden
     .replace(/\s+/g, ' ')
     .trim()
 }
 
-/** 清洗并自愈单个画面 */
+/** Clean and self-heal a single scene */
 export function sanitizeScene(scene: LessonScene): LessonScene {
   if (typeof DOMParser === 'undefined') {
     return scene
@@ -32,7 +32,7 @@ export function sanitizeScene(scene: LessonScene): LessonScene {
     return scene
   }
 
-  // 1. 安全过滤：剥离所有 <script> 标签与 on* 内联事件属性
+  // 1. Safe filter: strip all <script> tags and on* inline event attributes
   root.querySelectorAll('script').forEach((s) => s.remove())
   root.querySelectorAll('*').forEach((el) => {
     Array.from(el.attributes).forEach((attr) => {
@@ -42,20 +42,20 @@ export function sanitizeScene(scene: LessonScene): LessonScene {
     })
   })
 
-  // 2. 收集所有合法 DOM ID
+  // 2. Collect all legal DOM ids
   const validIds = new Set<string>()
   root.querySelectorAll('[id]').forEach((el) => {
     if (el.id) validIds.add(el.id)
   })
 
-  // 3. 动作清洗：过滤悬空目标，清洗 TTS 口语纯净度
+  // 3. Action cleaning: filter dangling targets, clean TTS spoken purity
   const appearedIds = new Set<string>()
   const cleanActions: LessonAction[] = []
 
   for (const action of scene.actions) {
     if (action.type === 'visual') {
       const cleanTarget = action.target.replace(/^#/, '')
-      // 目标元素必须存在于当前画面 DOM 树
+      // Target element must exist in the current scene's DOM tree
       if (!validIds.has(cleanTarget)) {
         continue
       }
@@ -81,7 +81,7 @@ export function sanitizeScene(scene: LessonScene): LessonScene {
     }
   }
 
-  // 4. 死元素自愈：若元素声明了 data-hidden 但全剧从未被 appear/drawSvg 唤醒，自动移除隐藏标，避免死锁隐藏
+  // 4. Dead-element self-healing: if an element declares data-hidden but is never woken by appear/drawSvg in the whole course, remove the hidden flag automatically, avoiding a deadlocked hidden state
   root.querySelectorAll('[data-hidden]').forEach((el) => {
     if (!el.id || !appearedIds.has(el.id)) {
       el.removeAttribute('data-hidden')
@@ -95,7 +95,7 @@ export function sanitizeScene(scene: LessonScene): LessonScene {
   }
 }
 
-/** 清洗完整课堂配置 */
+/** Clean a full classroom config */
 export function sanitizeCourse(course: LessonCourse): LessonCourse {
   return {
     ...course,

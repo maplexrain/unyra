@@ -5,24 +5,25 @@ import type { TabCloseMode } from '../../../learn/tabs'
 import type { VideoCreateDraft } from '../../video/VideoStudyTab'
 import { t } from '../../../i18n'
 
-/** 视频页签桥需要的宿主能力（renderGroup 是普通函数，这里用工厂而不是 hook） */
+/** Host capabilities needed by the video tab bridge (renderGroup is a plain function; a factory is used here instead of a hook). */
 export interface VideoTabBridgeDeps {
   getLatest: () => LearnStore
   set: (s: LearnStore) => void
   openTab: (ref: TabRef, preferredView?: DocView) => void
   activeGoalId: string | null
   onToast: (msg: string) => void
-  /** 关掉「就地创建」的那枚草稿页签（renderGroup 所在格） */
+  /** Close the draft tab created in place (the slot holding renderGroup). */
   closeTab: (groupId: string, tabId: string, mode: TabCloseMode) => void
   groupId: string
 }
 
 /**
- * VideoTabLayer 的五个写库回调（创建 / 标题落定 / 进度 / 选集 / 总结）。
+ * The five write-store callbacks of VideoTabLayer (create / title settle / progress / episode /
+ * summary).
  *
- * renderGroup 是**普通函数**（不能在里面调 hook），而 onCreate 还要关掉当前格的
- * 草稿页签——依赖格 id，所以做成按格现造的工厂：每次渲染各格造一份，
- * 与原先内联在 JSX 里的闭包同一身份语义。
+ * renderGroup is a **plain function** (hooks cannot be called inside), and onCreate must also close
+ * the current slot's draft tab — it depends on the slot id, so this is a factory built per slot:
+ * each render builds one per slot, same identity semantics as the closure originally inlined in JSX.
  */
 export function createVideoTabBridge({ getLatest, set, openTab, activeGoalId, onToast, closeTab, groupId }: VideoTabBridgeDeps) {
   return {
@@ -101,7 +102,7 @@ export function createVideoTabBridge({ getLatest, set, openTab, activeGoalId, on
             ? {
                 ...v,
                 selection: { source, ...(title ? { title } : {}) },
-                // 换集就把进度归零到新那一项：旧进度不能续到别的集上
+                // Switching episodes resets progress to the new item: old progress must not carry over to another episode.
                 progress: { source, positionMs: 0, updatedAt: Date.now() },
               }
             : v,
@@ -109,7 +110,7 @@ export function createVideoTabBridge({ getLatest, set, openTab, activeGoalId, on
       })
     },
     onSaveRecap: (videoId: string, source: string, recap: VideoRecap) => {
-      // 视频总结（总结+分段**一次生成**）按来源落库；生成过就不再生成（空态才给入口）
+      // Video summary (summary + sections **generated in one pass**) is persisted by source; once generated it is not regenerated (entry shows only in empty state).
       if (!recap.summary && !recap.chapters?.length) return
       const latest = getLatest()
       const list = latest.videos ?? []

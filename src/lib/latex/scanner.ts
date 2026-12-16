@@ -1,24 +1,27 @@
 /**
- * LaTeX 源码的**低层扫描**：括号配对、命令名、环境范围、注释。
+ * Low-level scanning of LaTeX source: bracket pairing, command names, environment
+ * ranges, comments.
  *
- * 单独一层，是因为三件事都要在同一份「转义字符也算数」的规则下做：
- * 找参数（`{...}` / `[...]`）、找环境（`\begin{x}` 到配对的 `\end{x}`）、
- * 去注释（`%` 到行尾，但 `\%` 是正文里的百分号）。三处各写一遍，
- * 迟早出现「`\{` 被当成真的左括号」这种把整段吞掉的问题。
+ * It's a separate layer because all three must run under the same 'escaped chars still
+ * count' rule: find arguments (`{...}` / `[...]`), find environments (`\begin{x}` to the
+ * matching `\end{x}`), and strip comments (`%` to end of line, but `\%` is a literal
+ * percent). Writing each once would sooner or later swallow a whole segment on issues
+ * like 'treating `\{` as a real opening bracket'.
  *
- * 这一层不认识排版，只返回位置与原文；怎么渲染由 render.ts 决定。
+ * This layer knows nothing about layout; it returns positions and source only. How to
+ * render is decided by render.ts.
  */
 
 export interface GroupResult {
-  /** 括号里面的原文（不含括号本身） */
+  /** Source inside the brackets (brackets themselves excluded) */
   value: string
-  /** 配对闭括号之后的位置 */
+  /** Position after the matching closing bracket */
   end: number
 }
 
 /**
- * 从 `open` 处的左括号找到与它配对的那一个，返回其下标；找不到给 -1。
- * `\{`、`\}` 这类转义一律跳过——它们不是结构括号。
+ * From the opening bracket at `open`, find its match and return its index; -1 if none.
+ * Escapes like `\{`, `\}` are skipped — they aren't structural brackets.
  */
 export function findMatchingBracket(src: string, open: number): number {
   const pair: Record<string, string> = { '{': '}', '[': ']', '(': ')' }
@@ -41,7 +44,7 @@ export function findMatchingBracket(src: string, open: number): number {
   return -1
 }
 
-/** 读一个必选参数 `{...}`；`index` 不在 `{` 上时返回 null（调用方自己决定要不要跳空白） */
+/** Read a required `{...}` argument; null if `index` isn't on a `{` (caller decides whether to skip whitespace) */
 export function readGroup(src: string, index: number): GroupResult | null {
   if (src[index] !== '{') return null
   const close = findMatchingBracket(src, index)
@@ -49,7 +52,7 @@ export function readGroup(src: string, index: number): GroupResult | null {
   return { value: src.slice(index + 1, close), end: close + 1 }
 }
 
-/** 读一个可选参数 `[...]`；没有就是 null */
+/** Read an optional `[...]` argument; null if absent */
 export function readOptionalGroup(src: string, index: number): GroupResult | null {
   if (src[index] !== '[') return null
   const close = findMatchingBracket(src, index)
@@ -57,7 +60,7 @@ export function readOptionalGroup(src: string, index: number): GroupResult | nul
   return { value: src.slice(index + 1, close), end: close + 1 }
 }
 
-/** `\name` 的命令名：字母串（`textbf`），或单个非字母（`\\`、`\%`、`\'`） */
+/** Command name of `\name`: a letter string (`textbf`), or a single non-letter (`\\`, `\%`, `\'`) */
 export function readCommandName(src: string, index: number): { name: string; end: number } | null {
   if (src[index] !== '\\') return null
   let i = index + 1
@@ -69,7 +72,7 @@ export function readCommandName(src: string, index: number): { name: string; end
   return { name: src[i], end: i + 1 }
 }
 
-/** 跳空白（含换行） */
+/** Skip whitespace (including line breaks) */
 export function skipWhitespace(src: string, index: number): number {
   let i = index
   while (i < src.length && /\s/.test(src[i])) i++
@@ -77,9 +80,11 @@ export function skipWhitespace(src: string, index: number): number {
 }
 
 /**
- * 连续跳过 `count` 组参数（可选 `[...]` 与必选 `{...}` 都算），返回停下的位置。
- * 用来整条吞掉「只影响真实排版」的声明（`\usepackage`、`\setlength`…）：
- * 参数读不全时**退回原位**，宁可把这几个字排进正文，也不要吞掉后面的正文。
+ * Skip `count` argument groups in a row (optional `[...]` and required `{...}` both
+ * count), returning the stop position. Used to swallow whole declarations that only
+ * affect real layout (`\usepackage`, `\setlength`, …): when arguments can't be read
+ * fully, **back out to the original position** — better to let those few characters
+ * render as body text than to swallow the body that follows.
  */
 export function skipGroups(src: string, from: number, count: number): number {
   let i = from
@@ -93,8 +98,9 @@ export function skipGroups(src: string, from: number, count: number): number {
 }
 
 /**
- * `\begin{name}` 之后找配对的 `\end{name}`：同名环境可以嵌套，按层数配对。
- * 找不到（源码写坏了）返回 -1，调用方按普通段落兜底。
+ * After `\begin{name}`, find the matching `\end{name}`: same-name environments may nest,
+ * paired by depth. -1 when none (broken source); the caller falls back to a plain
+ * paragraph.
  */
 export function findEnvEnd(src: string, name: string, from: number): number {
   const openTag = '\\begin{' + name + '}'
@@ -118,10 +124,12 @@ export function findEnvEnd(src: string, name: string, from: number): number {
 }
 
 /**
- * 去掉 `%` 注释。`\%` 是正文里的百分号，`\\%` 是「换行 + 注释」，两种都按 LaTeX 的
- * 语义处理：反斜杠后面的那个字符永远不开始注释。
+ * Strip `%` comments. `\%` is a literal percent in the body; `\\%` is 'line break +
+ * comment' — both follow LaTeX semantics: the character after a backslash never starts
+ * a comment.
  *
- * 必须在 verbatim 已经换成占位符之后调用——代码块里的 `%` 是字面量。
+ * Must be called after verbatim has been replaced with placeholders — `%` inside code
+ * blocks is literal.
  */
 export function stripComments(src: string): string {
   let out = ''
@@ -143,7 +151,7 @@ export function stripComments(src: string): string {
   return out
 }
 
-/** 正文转义：渲染管线里所有作者原文都必须先过这一道 */
+/** Body escaping: every author original text in the render pipeline must pass through this first */
 export function escapeHtml(text: string): string {
   return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
 }

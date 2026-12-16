@@ -33,39 +33,43 @@ import { planDocChunks, totalEstimatedHeight, type DocChunk } from '../lib/docCh
 import { DOC_CONTENT_MOUNTED } from '../lib/docRenderEvents'
 
 interface Props {
-  /** renderNote / renderInline 产出的 HTML */
+  /** HTML produced by renderNote / renderInline */
   html: string
-  /** 所属知识节点 ID，用于在挂载时将组件（如 AIQA）绑定到具体节点 */
+  /** The owning knowledge node ID, used to bind components (e.g. AIQA) to a specific node on mount */
   nodeId?: string
-  /** 「了解」/「注解」：渲染后在 DOM 上把术语包成虚线样式（不改动源文） */
+  /** "Look up" / "annotate": after rendering, wrap terms in a dashed style on the DOM (source text untouched) */
   annotations?: Annotation[]
   /**
-   * 这份 HTML 对应的 Markdown 源文。文档页传了它，doc anchor 才能用源文区间
-   * 精确还原；对话气泡、试卷等没有源文的渲染方不传，旧数据走 term fallback。
+   * The Markdown source this HTML corresponds to. The document page passes it so doc anchors
+   * can be restored precisely from source ranges; renderers without source (chat bubbles,
+   * exam papers, etc.) do not pass it, and old data falls back to the term fallback.
    */
   annotationSource?: string
   /**
-   * 当前目标内已存在节点的归一化 key 集合。
-   * `moji:learn` 链接据此分「已创建（点击跳转）」与「未创建（点击新建）」两种外观。
+   * Normalized key set of nodes already existing in the current target.
+   * `moji:learn` links look different accordingly: "created" (click to jump) vs "not
+   * created" (click to create).
    */
   knownConceptKeys?: Set<string>
-  /** 用户注解的浮层里「修改/删除」按钮的回调（了解浮层不需要） */
+  /** Callback for the "edit/delete" buttons in the user-note overlay (not needed for the look-up overlay) */
   annotationActions?: AnnotationActions
   className?: string
   /**
-   * 这片正文此刻是否在眼前。隐藏的常驻页签不建整篇 DOM，也不在 display:none
-   * 里排一遍；切回来时只先挂第一片，其余在空闲时补。
+   * Whether this piece of body is in view right now. Hidden resident tabs do not build the whole
+   * DOM, nor lay it out under display:none; on switch-back, only the first piece mounts first,
+   * the rest are filled in when idle.
    */
   active?: boolean
   /**
-   * 是否按分片挂载正文（教学文档页签用）。默认 false：对话气泡、打印预览、
-   * 试卷解析这些地方仍然一次性挂完，语义与以前完全一致。
+   * Whether to mount the body in shards (teaching doc tab). Default false: chat bubbles, print
+   * preview, exam analysis still mount everything at once, semantics exactly as before.
    */
   progressive?: boolean
   /**
-   * 就地图片的解析器（见 lib/docImages）：文档里相对路径 / file:/// 的 <img>（图片放在
-   * 文档自己的目录旁边）据此读字节贴成 data URL。不传就不管这类引用——对话气泡、
-   * 试卷这些没有「文档目录」概念的渲染方不传。
+   * Local image resolver (see lib/docImages): relative-path / file:/// <img> in docs (images
+   * sit beside the doc's own directory) are read into bytes and pasted as data URLs. Omit this
+   * to leave such references alone — renderers with no "document directory" concept (chat
+   * bubbles, exam papers) do not pass it.
    */
   resolveLocalImage?: LocalImageResolver
 }
@@ -112,7 +116,7 @@ function areMarkdownPropsEqual(prev: Props, next: Props): boolean {
   if (prev.resolveLocalImage !== next.resolveLocalImage) return false
   if (!sameAnnotations(prev.annotations, next.annotations)) return false
   if (!sameConceptKeys(prev.knownConceptKeys, next.knownConceptKeys)) return false
-  // 浮层回调更新：只换全局引用，正文 DOM 无需重跑 layout effect
+  // Overlay callback update: only swap the global reference; the body DOM need not rerun the layout effect
   if (prev.annotationActions !== next.annotationActions && next.annotationActions) {
     setAnnotationActions(next.annotationActions)
   }
@@ -128,7 +132,7 @@ interface DocBuild {
   cleanups: Array<() => void>
 }
 
-/** 首片挂完后通知大纲/便签：它们不能只依赖 React 的 html 变化 */
+/** After the first piece mounts, notify outline/notes: they cannot rely on React's html change alone */
 function notifyDocContent(el: HTMLDivElement): void {
   el.dispatchEvent(new CustomEvent(DOC_CONTENT_MOUNTED, { bubbles: true }))
 }
@@ -147,16 +151,17 @@ const MarkdownView = memo(function MarkdownView({
 }: Props) {
   const ref = useRef<HTMLDivElement | null>(null)
   /**
-   * 上一轮真正落到 DOM 上的注解：补丁的比较基准。
+   * The annotations actually landed on the DOM last round: the comparison baseline for patches.
    *
-   * 重建正文/补齐分片时都会重新 hydrate；分片未挂完之前注解不走增量补丁，
-   * 免得在只有半篇的 DOM 上把 span 标到错误的位置。
+   * Hydrate reruns whenever the body is rebuilt or shards are filled; annotations do not go
+   * through incremental patches before shards finish mounting, so spans are not marked at wrong
+   * positions on a half-written DOM.
    */
   const appliedRef = useRef<Annotation[]>([])
   const hydratedRef = useRef(false)
   const buildRef = useRef<DocBuild | null>(null)
 
-  // 异步补片、异步 hydrate 都要拿最新值，不能闭包在开始挂载的那一帧
+  // Async shard fill and async hydrate both read the latest value; cannot close over the frame mounting started
   const annotationsRef = useRef(annotations)
   annotationsRef.current = annotations
   const sourceRef = useRef(annotationSource)
@@ -166,9 +171,9 @@ const MarkdownView = memo(function MarkdownView({
   const resolverRef = useRef(resolveLocalImage)
   resolverRef.current = resolveLocalImage
 
-  // 按内容比较，避免父组件每次渲染都重挂图像。
-  // 必须带上 kind 与 style：只改样式时也要重挂，否则标注不会更新。
-  // occurrence（第几次出现）同样要带上：它变了说明标注要挪到另一处，必须重挂。
+  // Compare by content, so the parent's re-renders do not remount images each time.
+  // kind and style must be included: a style-only change must remount too, otherwise the mark does not update.
+  // occurrence (which occurrence) must be included too: if it changed, the mark must move elsewhere, remount required.
   const annoKey = useMemo(
     () =>
       annotations?.length
@@ -186,7 +191,7 @@ const MarkdownView = memo(function MarkdownView({
         : '',
     [annotations],
   )
-  // 已知概念集合的签名：内容变化时重新标注链接外观（不再重建正文）
+  // Known-concept set signature: relabel link appearance when content changes (body not rebuilt anymore)
   const learnSig = useMemo(
     () => (knownConceptKeys?.size ? [...knownConceptKeys].sort().join('\u0001') : ''),
     [knownConceptKeys],
@@ -195,11 +200,12 @@ const MarkdownView = memo(function MarkdownView({
   learnSigRef.current = learnSig
 
   /**
-   * 浮层回调每次渲染都刷一遍。
+   * Overlay callbacks are refreshed every render.
    *
-   * 回调是父组件每次渲染新造的闭包，不能进补丁的比较（那会让每次渲染都白算一遍 DOM），
-   * 也不能只在重建时取一次（会用到过期的 store）。只认「有回调」的实例：
-   * 试卷面板里的 MarkdownView 不传回调，别把注解这边的回调清掉。
+   * The callback is a new closure on each parent render, so it cannot enter the patch comparison
+   * (that would waste a DOM pass every render), and it cannot be captured once at rebuild time
+   * (that would use a stale store). Only instances "with a callback" count: the MarkdownView in
+   * the exam panel passes no callback, so do not clear the annotation-side callback here.
    */
   useLayoutEffect(() => {
     if (annotationActions) setAnnotationActions(annotationActions)
@@ -228,8 +234,9 @@ const MarkdownView = memo(function MarkdownView({
   }
 
   /**
-   * 分片先在一个游离容器里 hydrate：此时没有布局、没有宽度，绘图/图表会自己等到
-   * 挂进文档后再量；节点连同监听器一起搬进正文，事件不会丢。
+   * Shards hydrate in a detached container first: no layout, no width yet; diagrams/charts wait
+   * until mounted into the document to measure. Nodes move into the body along with their
+   * listeners, so no event is lost.
    */
   const hydrateChunk = (build: DocBuild, temp: HTMLElement) => {
     hydrateDocTailwind(temp)
@@ -268,24 +275,25 @@ const MarkdownView = memo(function MarkdownView({
     const add = (fn: (() => void) | void) => {
       if (typeof fn === 'function') build.cleanups.push(fn)
     }
-    // 注解必须等整篇 DOM 到位再套：doc anchor 的源文区间与同一词条的 occurrence
-    // 都依赖完整正文。其余围栏/公式在分片挂载时已经处理过。
+    // Annotations must be applied only after the whole DOM is in place: the doc anchor's source range and the occurrence of the same term
+    // both depend on the complete body. Other fences/formulas were already handled when shards mounted.
     add(mountExtras(el, parsed, actionsRef.current, sourceRef.current ?? undefined))
     markLearnLinks(el, knownFrom(learnSigRef.current))
     add(hydrateStaticFiles(el))
     add(hydrateChipTokens(el))
     hydrateDocTailwind(el)
     el.style.removeProperty('min-height')
-    // 内容渲染显示层：整篇 DOM 齐了才绑区间（doc anchor 与 occurrence 都依赖完整正文，
-    // 注解也在这一步之后挂上去，绑出来的元素既包括正文也包括注解的包裹 span）
+    // Content render layer: bind ranges only when the whole DOM is ready (doc anchor and occurrence both depend on the complete body,
+    // and annotations are mounted after this step, so the bound elements include both the body and the annotation wrapper spans)
     if (sourceRef.current) bindSurface(el, sourceRef.current)
     hydratedRef.current = true
     notifyDocContent(el)
   }
 
   /**
-   * 非分片路径：与改造前完全相同的「一次 innerHTML + 全套 hydrate」。
-   * 对话气泡、试卷、打印预览都走这里，不能因为教学文档的性能优化改变语义。
+   * Non-shard path: the same "one innerHTML + full hydrate" as before the refactor. Chat
+   * bubbles, exam papers, print preview all go through here; semantics must not change because
+   * of the teaching-doc performance optimization.
    */
   const hydrateFull = (el: HTMLDivElement): (() => void) => {
     const cleanups: Array<() => void> = []
@@ -317,11 +325,13 @@ const MarkdownView = memo(function MarkdownView({
   }
 
   /**
-   * 正文重建：只同步挂第一片。
+   * Body rebuild: mount only the first piece synchronously.
    *
-   * 以前这里是 el.innerHTML = html，一次性把整篇塞进 DOM；页签从 display:none
-   * 切回来时，浏览器要为一个已有上万个布局对象的子树做首次 Layout（trace 里
-   * 单次 1.84s）。现在第一片很小，剩下的在空闲时补，滚动条先由估算高度撑住。
+   * Previously this was el.innerHTML = html, stuffing the whole article into the DOM at once;
+   * when a tab switched back from display:none, the browser had to do a first Layout for a
+   * subtree already holding tens of thousands of layout objects (1.84s single pass in the trace).
+   * Now the first piece is small, the rest are filled in when idle, and the scrollbar is held by
+   * an estimated height meanwhile.
    */
   useLayoutEffect(() => {
     const el = ref.current
@@ -347,7 +357,7 @@ const MarkdownView = memo(function MarkdownView({
     }
     buildRef.current = build
     el.replaceChildren()
-    // 估算总高只负责「分片加载期间滚动条别从整篇缩成一小截」；挂完就撤掉
+    // The estimated total height only keeps the scrollbar from collapsing from a full article to a stub during shard loading; removed once mounted
     el.style.minHeight = `${totalEstimatedHeight(chunks)}px`
     mountNextChunk(build)
     if (build.next >= chunks.length) finishBuild(build)
@@ -356,15 +366,15 @@ const MarkdownView = memo(function MarkdownView({
     return () => {
       destroyBuild()
     }
-    // active 不进依赖：切页签不能重建正文，只影响下面那个补片 effect
+    // active is not in deps: switching tabs must not rebuild the body, it only affects the shard-fill effect below
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [html, progressive])
 
   /**
-   * 当前页签可见时才补剩余分片。
+   * Fill remaining shards only when the current tab is visible.
    *
-   * 不在 display:none 时继续往 DOM 里加东西：加了也没有布局，等切回来时
-   * 又变成一次全量排版，等于白做。
+   * Do not keep adding to the DOM under display:none: no layout anyway, and switching back
+   * becomes a full re-layout, all for nothing.
    */
   useLayoutEffect(() => {
     const build = buildRef.current
@@ -414,24 +424,26 @@ const MarkdownView = memo(function MarkdownView({
   }, [active, html, progressive])
 
   /**
-   * ② 注解路径：正文没变，只把变了的那几处补上去（新增/改样式/改文案/删除/挪位置）。
+   * ② Annotation path: the body is unchanged, only the changed spots are patched on (added /
+   * restyled / reworded / deleted / moved).
    */
   useLayoutEffect(() => {
     const el = ref.current
     if (!el || !hydratedRef.current) return
     const next = annotations ?? []
-    // 预览会话先收尾：正文不再重建，预览期临时包出来的 span 与写进内联样式的预览值
-    // 会留在文档里，必须先还原，再让补丁写进「保存后的真实样式」。
+    // Preview session closes out first: the body is not rebuilt; spans temporarily wrapped during preview and preview values written into inline styles
+    // stay in the document and must be restored before the patch writes in the "real saved styles".
     endAnnotationPreview()
     patchExtras(el, appliedRef.current, next, annotationSource)
-    // 补丁在正文里插了新的包裹 span：区间重绑一遍，新元素才带得上源文索引
+    // The patch inserted new wrapper spans into the body: rebind ranges once so new elements carry the source index
     if (annotationSource) bindSurface(el, annotationSource)
     appliedRef.current = next
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [annoKey])
 
   /**
-   * ③ 学习集变化：只重标 `moji:learn` 链接的已创建/未创建外观，正文一个字都不动。
+   * ③ Learning-set change: only relabel the created/not-created appearance of `moji:learn`
+   * links; not a single character of the body is touched.
    */
   useLayoutEffect(() => {
     const el = ref.current
@@ -440,10 +452,12 @@ const MarkdownView = memo(function MarkdownView({
   }, [learnSig])
 
   /**
-   * ④ 就地图片：文档旁边（相对路径，或数据树内的 file:///）的 <img> 读字节贴成 data URL
-   * （见 lib/docImages 的说明——生产 CSP 不放行 file:，这是「文档资源加载不出来」的修复）。
-   * 分片挂载时已经各自 hydrate 过；这里保留一次整根扫描，处理 resolver 身份变化与
-   * 已挂分片里的遗漏。函数按元素记进度，重复调用是幂等空转。
+   * ④ Local images: <img> beside the document (relative path, or file:/// inside the data tree)
+   * are read into bytes and pasted as data URL (see the note in lib/docImages — the production
+   * CSP does not allow file:, this is the fix for "document resources fail to load"). Shards
+   * were already hydrated when mounted; one full-root scan is kept here to handle resolver
+   * identity changes and omissions in mounted shards. The function tracks progress per element,
+   * repeated calls are idempotent no-ops.
    */
   useEffect(() => {
     const el = ref.current
@@ -456,18 +470,20 @@ const MarkdownView = memo(function MarkdownView({
       ref={ref}
       data-node-id={nodeId}
       /*
-       * 作用域类：文档里的 Tailwind 工具类只在这棵子树里生效（见 lib/docTailwind）。
-       * 它跟着每一个渲染正文的地方走，因此对话气泡里引用的组件样式也一并对上。
+       * Scope class: Tailwind utility classes in the document apply only within this subtree
+       * (see lib/docTailwind). It follows every place the body renders, so components referenced
+       * inside chat bubbles get their styles matched too.
        */
       className={className ? className + ' ' + DOC_TW_CLASS : DOC_TW_CLASS}
       onClick={(e) => {
         /*
-         * 锚点链接（`[文字](#某标题)`）：滚到正文里对应的标题。
+         * Anchor links (`[text](#heading)`): scroll to the corresponding heading in the body.
          *
-         * 为什么不靠浏览器默认行为：marked 不给标题生成 id，正文 DOM 又会被注解层
-         * 整体重写，写在标题上的 id 活不长。这里拿 href 现场和每个标题的 slug 比对
-         * （见 lib/outline 的 headingSlug），对上了就平滑滚过去；标题里手写了
-         * `id="…"` 的先按 id 找，写得动的都认。
+         * Why not rely on the browser default: marked generates no id for headings, and the body
+         * DOM gets rewritten wholesale by the annotation layer, so ids written on headings do not
+         * survive. Here the href is compared live against each heading's slug (see headingSlug
+         * in lib/outline); on match, smooth-scroll there; headings with a hand-written
+         * `id="…"` are found by id first, anything writeable counts.
          */
         const anchorEl = e.target instanceof Element ? e.target.closest('a[href^="#"]') : null
         if (anchorEl) {
@@ -475,15 +491,16 @@ const MarkdownView = memo(function MarkdownView({
           jumpToAnchor(ref.current, decodeAnchorHref(anchorEl.getAttribute('href') ?? ''))
           return
         }
-        // 四类链接都阻止默认（自定义协议本身无意义），命中哪个执行哪个：
-        // unyra:learn 建/跳下级节点、unyra:nodes 开节点页签、unyra:super 跳某份超级文档、unyra:video 开视频
+        // All four link types prevent default (the custom protocol itself means nothing); execute whichever matches:
+        // unyra:learn create/jump to child node, unyra:nodes open node tab, unyra:super jump to a super doc, unyra:video open video
         if (tryVideoLinkFromEvent(e) || trySuperLinkFromEvent(e) || tryLearnLinkFromEvent(e) || tryNodeLinkFromEvent(e)) {
           e.preventDefault()
           return
         }
         /*
-         * 指向另一份 markdown 的相对链接（`[docs/README.md](docs/README.md)`）：
-         * 拦下来转成「打开对应的标签页」，内/外部文件的分工见 useLinkHandlers。
+         * Relative links to another markdown (`[docs/README.md](docs/README.md)`): intercepted
+         * and turned into "open the corresponding tab"; internal/external file split in
+         * useLinkHandlers.
          */
         const pathAnchor = e.target instanceof Element ? e.target.closest('a[href]') : null
         if (pathAnchor && markdownPathFromHref(pathAnchor.getAttribute('href'))) {
@@ -492,8 +509,9 @@ const MarkdownView = memo(function MarkdownView({
           return
         }
         /*
-         * 外链（http/https/mailto）：按用户规范，优先在应用内通过浏览器页签打开；
-         * 仅特殊协议（如 mailto:）或未注册处理器时交给外部系统浏览器。
+         * External links (http/https/mailto): per user settings, open in an in-app browser tab
+         * when possible; only special protocols (e.g. mailto:) or unregistered handlers fall
+         * back to the external system browser.
          */
         const target = e.target instanceof Element ? e.target.closest('a[href]') : null
         const href = target?.getAttribute('href') ?? ''
@@ -509,14 +527,15 @@ const MarkdownView = memo(function MarkdownView({
 export default MarkdownView
 
 /**
- * 「该词条是否已有节点」的判定函数：从签名还原集合，effect 只依赖签名这单一来源
+ * Predicate for "does this term already have a node": restore the set from the signature;
+ * the effect depends only on the signature, its single source
  */
 function knownFrom(learnSig: string): (term: string) => boolean {
   const known = learnSig ? new Set(learnSig.split('\u0001')) : null
   return (term) => (known ? known.has(normalizeKey(term)) : false)
 }
 
-/** href 的 `#` 后面那一段；写没写百分号编码都认 */
+/** The part after the `#` in an href; percent-encoded or not, both are accepted */
 function decodeAnchorHref(raw: string): string {
   const value = raw.replace(/^#/, '')
   try {
@@ -526,10 +545,10 @@ function decodeAnchorHref(raw: string): string {
   }
 }
 
-/** 目标标题落点离容器顶的间距：与大纲跳转（useDocView 的 JUMP_GAP）同一个数 */
+/** Gap from the target heading to the container top on landing: same number as outline jump (JUMP_GAP in useDocView) */
 const ANCHOR_GAP = 16
 
-/** 离目标标题最近的纵向滚动容器：锚点要滚的是它（正文自己不滚，滚的是外层那一格） */
+/** The nearest vertical scroll container around the target heading: the anchor scrolls that one (the body itself does not scroll; the outer pane does) */
 function scrollParentOf(el: HTMLElement): HTMLElement | null {
   let node: HTMLElement | null = el.parentElement
   while (node) {
@@ -541,10 +560,11 @@ function scrollParentOf(el: HTMLElement): HTMLElement | null {
 }
 
 /**
- * 滚到正文里 slug（或手写 id）对得上的那个标题，到位后把标题高亮一下——
- * 与标题大纲的跳转（useDocView 的 jumpTo）同一套手感：缓动滚动 + flashHeading。
- * 先按 id 找（作者手写 `<h2 id="…">` 的场合），找不到再按标题文字的 slug 比对；
- * 都没有就安静作罢——一个写错的锚点不值得打断阅读。
+ * Scroll to the heading in the body whose slug (or hand-written id) matches, and flash the
+ * heading once in place — same feel as outline jump (jumpTo in useDocView): eased scroll +
+ * flashHeading. Find by id first (hand-written `<h2 id="…">`), then compare slug against the
+ * heading text; if neither matches, stay quiet silently — a wrong anchor is not worth
+ * interrupting reading for.
  */
 function jumpToAnchor(container: HTMLElement | null, id: string): void {
   if (!container || !id) return
@@ -565,7 +585,7 @@ function jumpToAnchor(container: HTMLElement | null, id: string): void {
   if (!target) return
   const box = scrollParentOf(target)
   if (!box) {
-    // 没有可滚的祖先（预览直接铺在页面上）：退回浏览器自带的平滑滚动
+    // No scrollable ancestor (preview laid out directly on the page): fall back to the browser's own smooth scroll
     target.scrollIntoView({ behavior: 'smooth', block: 'start' })
     flashHeading(target)
     return

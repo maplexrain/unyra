@@ -1,8 +1,10 @@
 /**
- * 这个文件负责什么：IPC 契约的**base.process（进程管理）**通道组——进程创建参数、
- * 信息与创建/启动/状态/输出/停止/删除/清单/详情结果（见 electron/base/process.ts）。
- * 原先与其它组同写在 shared/ipc.ts，按通道组拆到这里；形状逐字未动，
- * 对外一律经门面 shared/ipc.ts 原样转出，调用方 import 路径不变。
+ * This file owns the IPC contract for the **base.process (process management)** channel group:
+ * creation parameters, process info, and create/start/status/output/stop/delete/list/detail results
+ * (see electron/base/process.ts).
+ *
+ * It was split out of shared/ipc.ts by channel group. Shapes are unchanged and everything is
+ * re-exported verbatim through the shared/ipc.ts facade, so callers keep their import paths.
  */
 
 export interface BaseProcessCreateOpts {
@@ -60,9 +62,9 @@ export type BaseProcessGetResult =
   | { ok: false; error: string }
 
 export interface BaseProcessWaitOpts {
-  /** 最大等待毫秒数，默认 60000ms（小于等于 0 表示无限制） */
+  /** Maximum wait in ms, default 60000 (<= 0 means unlimited) */
   timeoutMs?: number
-  /** 就绪匹配文本（针对常驻后台服务，stdout/stderr 一旦包含此文本立即返回，且保持进程在后台运行） */
+  /** Readiness text (for long-running services): return as soon as stdout/stderr contains it, leaving the process running */
   matchText?: string
 }
 
@@ -86,9 +88,9 @@ export interface BaseProcessRunOpts {
   args?: string[]
   cwd?: string
   env?: Record<string, string>
-  /** 最大执行毫秒数，默认 60000ms */
+  /** Maximum run time in ms, default 60000 */
   timeoutMs?: number
-  /** 执行完成后是否自动删除/清理任务记录，默认 true */
+  /** Whether to delete/clean the task record after it finishes, default true */
   cleanup?: boolean
   trusted?: boolean
 }

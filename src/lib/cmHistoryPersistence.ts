@@ -2,13 +2,16 @@ import { historyField } from '@codemirror/commands'
 import { EditorState, type Extension } from '@codemirror/state'
 
 /**
- * CodeMirror 6 编辑器撤销栈持久化与防抖存储模块
+ * CodeMirror 6 editor undo-stack persistence and debounced save module.
  *
- * 核心设计：
- * 1. 深度持久化：使用 CodeMirror 官方规范的 historyField 序列化与反序列化，保留完整的 undo / redo 步数；
- * 2. 毫秒级防抖（Debounced Save）：在用户连续打字输入时重置防抖计时器，输入停顿 400ms 后静默落盘；
- * 3. 即时刷新（Flush）：在组件卸载或失焦时立即刷新未决数据，确保零丢步；
- * 4. 容错与容量保护：限制最多保留 150 步历史，并设有 LRU 自动淘汰机制，防止 localStorage 膨胀。
+ * Core design:
+ * 1. Deep persistence: serialize and deserialize with CodeMirror's official historyField,
+ *    keeping the full undo / redo step count;
+ * 2. Millisecond-level debounced save: the debounce timer resets while the user types,
+ *    persisting silently after a 400ms pause;
+ * 3. Immediate flush: flush pending data on unmount or blur to ensure zero lost steps;
+ * 4. Fault tolerance and capacity guard: keep at most 150 history steps, with LRU eviction
+ *    to prevent localStorage bloat.
  */
 
 const STORAGE_PREFIX = 'unyra:cm-hist:'
@@ -34,12 +37,12 @@ function safeGetLocalStorage(): Storage | null {
       return (globalThis as any).localStorage
     }
   } catch {
-    // 忽略安全沙箱或无权限环境
+    // Ignore safe sandbox or environments without permission
   }
   return null
 }
 
-/** 更新 LRU 索引键 */
+/** Update the LRU index key */
 function updateLruIndex(key: string) {
   const storage = safeGetLocalStorage()
   if (!storage) return
@@ -56,12 +59,12 @@ function updateLruIndex(key: string) {
     }
     storage.setItem(LRU_KEY, JSON.stringify(list))
   } catch {
-    // 忽略异常
+    // Ignore exceptions
   }
 }
 
 /**
- * 直接保存编辑器的撤销栈状态
+ * Save the editor's undo stack state directly.
  */
 export function saveEditorHistory(key: string, state: EditorState): void {
   if (!key) return
@@ -73,7 +76,7 @@ export function saveEditorHistory(key: string, state: EditorState): void {
     if (!serialized || !serialized.history) return
 
     const hist = serialized.history
-    // 容量保护：截断过多的历史记录，仅保留最近 MAX_HISTORY_ITEMS 步
+    // Capacity guard: truncate excessive history, keeping only the most recent MAX_HISTORY_ITEMS steps
     if (Array.isArray(hist.done) && hist.done.length > MAX_HISTORY_ITEMS) {
       hist.done = hist.done.slice(hist.done.length - MAX_HISTORY_ITEMS)
     }
@@ -91,12 +94,13 @@ export function saveEditorHistory(key: string, state: EditorState): void {
     storage.setItem(STORAGE_PREFIX + key, JSON.stringify(payload))
     updateLruIndex(key)
   } catch {
-    // 容错忽略（如超出 Quota 时）
+    // Ignore defensively (e.g. quota exceeded)
   }
 }
 
 /**
- * 依据持久化历史恢复并创建 EditorState（若无有效历史则标准降级创建）
+ * Restore and create an EditorState from persisted history; standard fallback if there is no
+ * valid history.
  */
 export function createRestoredEditorState(
   doc: string,
@@ -117,14 +121,14 @@ export function createRestoredEditorState(
         { history: historyField },
       )
     } catch {
-      // 容错降级
+      // Defensive fallback
     }
   }
   return EditorState.create({ doc, extensions })
 }
 
 /**
- * 防抖保存撤销状态（默认 400ms）
+ * Debounced save of undo state (default 400ms).
  */
 export function debouncedSaveEditorHistory(key: string, state: EditorState, delayMs = 400): void {
   if (!key) return
@@ -142,7 +146,7 @@ export function debouncedSaveEditorHistory(key: string, state: EditorState, dela
 }
 
 /**
- * 立即刷新并落盘指定的（或全部）待写入撤销状态
+ * Flush and persist the given (or all) pending undo states immediately.
  */
 export function flushEditorHistory(key?: string): void {
   if (key) {
@@ -162,7 +166,7 @@ export function flushEditorHistory(key?: string): void {
 }
 
 /**
- * 读取已持久化的撤销栈历史数据
+ * Read the persisted undo stack history.
  */
 export function loadEditorHistory(key: string): SerializedHistoryPayload | null {
   if (!key) return null
@@ -177,13 +181,13 @@ export function loadEditorHistory(key: string): SerializedHistoryPayload | null 
       return payload
     }
   } catch {
-    // 损坏数据容错
+    // Corrupted-data tolerance
   }
   return null
 }
 
 /**
- * 清除指定文件的撤销栈缓存
+ * Clear the undo-stack cache for the given file.
  */
 export function clearEditorHistory(key: string): void {
   if (!key) return

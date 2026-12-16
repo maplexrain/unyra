@@ -1,69 +1,77 @@
 /**
- * 「能力接入」配置：TTS（文字转语音）/ STT（语音转文字）/ OCR（文字识别）
- * 三个能力各自怎么接（见设置 → 模型 → 能力接入）。
+ * 'Capability integration' config: how each of TTS (text-to-speech) / STT (speech-to-text) /
+ * OCR (text recognition) is connected (see Settings → Model → Capabilities).
  *
- * 由来：这三个能力原先由内置插件提供（本地模型下载 + sherpa/ONNX 端侧推理），
- * 2026-11-14 迁进模型体系——接入方式收成：
- * - **DeepSeek 官方**（`deepseek`）：复用 DeepSeek 提供商的 API Key（与网络搜索同源，
- *   见 settings.ts 的 findReferencedDeepSeekKey），端点固定 api.deepseek.com；
- * - **本地适配器**（`local`）：用户自己架 OpenAI 兼容服务（契约见 shared/ipc/capabilities
- *   的 CapsLocalEngine 注释），应用不再内置任何模型下载器与推理栈；
- * - **PaddleOCR-VL-1.8**（`paddle`）：模型不随安装包走，用户选目录后由主进程下载，
- *   OCR 仍交给本机 OpenAI 兼容服务加载（见 shared/paddleOcr.ts 与 electron/capabilities/paddle.ts）。
+ * Origin: these three capabilities were previously provided by built-in plugins (local model
+ * download + sherpa/ONNX on-device inference); on 2026-11-14 they were moved into the model
+ * system. Integration forms are narrowed to:
+ * - **DeepSeek official** (`deepseek`): reuse the DeepSeek provider's API key (same source as
+ *   web search, see findReferencedDeepSeekKey in settings.ts); endpoint fixed at
+ *   api.deepseek.com;
+ * - **Local adapter** (`local`): the user runs their own OpenAI-compatible service (contract in
+ *   the CapsLocalEngine comment of shared/ipc/capabilities); the app no longer bundles any model
+ *   downloader or inference stack;
+ * - **PaddleOCR-VL-1.8** (`paddle`): the model does not ship with the installer; after the user
+ *   picks a directory the main process downloads it, and OCR is still loaded by the local
+ *   OpenAI-compatible service (see shared/paddleOcr.ts and electron/capabilities/paddle.ts).
  *
- * 为什么跟 AI 设置同仓（setting.yaml 的 ai 片）而不另开一片：能力配置与提供商配置
- * 互相引用（DeepSeek 模式要用提供商的 Key）、订阅机制共用 subscribeAiSettings，
- * 拆开就得做两次持久化与两次通知，一处改动两处读——不值。
+ * Why it lives with AI settings (the ai slice of setting.yaml) rather than its own slice:
+ * capability config and provider config reference each other (DeepSeek mode uses the provider's
+ * key), and the subscription mechanism shares subscribeAiSettings; splitting would mean two
+ * persistence paths and two notification paths, with one change read in two places — not
+ * worth it.
  *
- * 这份文件只放类型、默认值与清洗；挂在 AiSettings.capabilities 上
- * （读写管线复用 settings.ts 的 load/save，见那边 normalizeAiSettings 的 capabilities 段）。
+ * This file holds types, defaults, and cleaning only; it hangs off AiSettings.capabilities
+ * (the read/write pipeline reuses settings.ts load/save, see the capabilities section of
+ * normalizeAiSettings there).
  */
 
 import { t } from '../i18n'
 import { PADDLE_OCR_DEFAULT_BASE_URL, PADDLE_OCR_SERVED_MODEL } from '../../shared/paddleOcr'
 
-/** 三个能力的接入方式。TTS 多一档 `system`（浏览器 Web Speech），OCR 多一档 `system`（Windows 内置 OCR，离线免费） */
+/** Integration form for the three capabilities. TTS adds a `system` tier (browser Web Speech); OCR adds a `system` tier (Windows built-in OCR, free offline) */
 export type CapabilityMode = 'off' | 'deepseek' | 'local'
 export type TtsMode = 'system' | CapabilityMode
 export type OcrMode = CapabilityMode | 'system' | 'paddle'
 
-/** OCR 的识别档位（DeepSeek /v1/tools/ocr 的 purpose 参数） */
+/** OCR recognition tier (the purpose parameter of DeepSeek /v1/tools/ocr) */
 export const CAPS_OCR_PURPOSES = ['text_recognition', 'rich_layout_recognition'] as const
 export type CapsOcrPurposeSetting = (typeof CAPS_OCR_PURPOSES)[number]
 
-/** 本地适配器：用户自架的 OpenAI 兼容服务（三端点契约见 shared/ipc/capabilities） */
+/** Local adapter: a user-hosted OpenAI-compatible service (three-endpoint contract in shared/ipc/capabilities) */
 export interface LocalServiceConfig {
   baseUrl: string
   apiKey?: string
   model?: string
-  /** 本地 TTS 的音色（透传给 /audio/speech 的 voice 字段） */
+  /** Local TTS voice (passed through to the voice field of /audio/speech) */
   voice?: string
 }
 
 export interface TtsCapabilityConfig {
   mode: TtsMode
-  /** DeepSeek 音色：stella（女声）/ tide（男声）；system/local 模式不用它 */
+  /** DeepSeek voice: stella (female) / tide (male); not used in system/local modes */
   voiceId?: string
   local?: LocalServiceConfig
 }
 
 export interface SttCapabilityConfig {
   mode: CapabilityMode
-  /** 识别语言提示：auto / zh / en / ja / ko / yue（本地适配器透传 language；DeepSeek 无此参数） */
+  /** Recognition language hint: auto / zh / en / ja / ko / yue (the local adapter passes language through; DeepSeek has no such parameter) */
   language?: string
   local?: LocalServiceConfig
 }
 
-/** PaddleOCR-VL-1.8 的本地模型配置：目录由用户选择，服务地址由应用下载后自动填好 */
+/** Local model config for PaddleOCR-VL-1.8: the directory is picked by the user; the service address is filled in automatically after the app downloads it */
 export interface PaddleOcrConfig {
-  /** 用户选定的模型目录；未选择时只算“准备中”，不算已启用 */
+  /** User-selected model directory; when not chosen it counts only as 'preparing', not enabled */
   modelDir?: string
   /**
-   * 正在下载 / 上次没下完的目录。仅用于设置页恢复后台任务：
-   * 它不参与能力就绪判断，下载成功后由 modelDir 接管并清掉。
+   * Directory currently downloading / left unfinished last time. Used only by the settings page
+   * to restore the background task: it does not participate in capability-readiness checks;
+   * modelDir takes over and clears it after a successful download.
    */
   downloadDir?: string
-  /** OpenAI 兼容服务根地址（以 /v1 结尾） */
+  /** Root address of the OpenAI-compatible service (ending in /v1) */
   baseUrl: string
   apiKey?: string
   model?: string
@@ -82,13 +90,13 @@ export interface AiCapabilities {
   ocr: OcrCapabilityConfig
 }
 
-/** DeepSeek TTS 的内置音色（官方文档：可选值只有这两个） */
+/** Built-in DeepSeek TTS voices (official docs: only these two values are allowed) */
 export const DEEPSEEK_TTS_VOICES: Array<{ id: string; label: string }> = [
   { id: 'stella', label: t('Stella（女声）') },
   { id: 'tide', label: t('Tide（男声）') },
 ]
 
-/** STT 识别语言（沿用旧 SenseVoice 的语言清单口径） */
+/** STT recognition language (follows the old SenseVoice language list) */
 export const CAPS_STT_LANGUAGES = ['auto', 'zh', 'en', 'ja', 'ko', 'yue'] as const
 
 export const CAPS_OCR_PURPOSE_LABEL: Record<CapsOcrPurposeSetting, string> = {
@@ -96,7 +104,7 @@ export const CAPS_OCR_PURPOSE_LABEL: Record<CapsOcrPurposeSetting, string> = {
   rich_layout_recognition: t('版面识别（带定位坐标，可选区复制）'),
 }
 
-/** 静态兜底（非 Windows、无 DeepSeek 的最保守形态） */
+/** Static fallback (most conservative form: non-Windows, no DeepSeek) */
 export const DEFAULT_CAPABILITIES: AiCapabilities = {
   tts: { mode: 'system' },
   stt: { mode: 'off', language: 'auto' },
@@ -104,10 +112,12 @@ export const DEFAULT_CAPABILITIES: AiCapabilities = {
 }
 
 /**
- * 首次升级（旧数据没有 capabilities 段）时的默认值，按环境生成：
- * - OCR：Windows 桌面端默认「系统自带」（离线免费零下载）；其余平台默认关闭；
- * - TTS/STT：默认 DeepSeek 官方——**前提是已配置了 DeepSeek 提供商**（有 Key 可复用），
- *   没配就 TTS 回落系统原生、STT 保持关闭。落盘固化后就是用户显式配置，不再动态漂移。
+ * Defaults generated per environment on first upgrade (legacy data has no capabilities slice):
+ * - OCR: Windows desktop defaults to 'system built-in' (offline, free, zero download); other
+ *   platforms default to off;
+ * - TTS/STT: default to DeepSeek official — **provided a DeepSeek provider is configured**
+ *   (a key is reusable); otherwise TTS falls back to the system native and STT stays off. Once
+ *   persisted this is the user's explicit config and no longer drifts dynamically.
  */
 export function defaultCapabilities(opts: { isWin?: boolean; hasDeepseek?: boolean } = {}): AiCapabilities {
   const isWin = opts.isWin ?? false
@@ -119,7 +129,7 @@ export function defaultCapabilities(opts: { isWin?: boolean; hasDeepseek?: boole
   }
 }
 
-/** Windows 桌面端判定（主进程/Web 服务端没有 navigator，按非 Windows 处理） */
+/** Windows desktop detection (the main process / web server has no navigator, treated as non-Windows) */
 export function isWinPlatform(): boolean {
   return typeof navigator !== 'undefined' && /Windows/i.test(navigator.userAgent)
 }
@@ -130,7 +140,7 @@ const OCR_MODES: ReadonlySet<string> = new Set(['off', 'deepseek', 'local', 'sys
 
 const str = (v: unknown): string => (typeof v === 'string' ? v.trim() : '')
 
-/** 本地适配器配置的清洗：baseUrl 必须像 URL，其余字段留空就丢 */
+/** Cleaning the local adapter config: baseUrl must look like a URL; other fields are dropped when empty */
 function cleanLocal(raw: unknown): LocalServiceConfig | undefined {
   if (!raw || typeof raw !== 'object') return undefined
   const r = raw as Record<string, unknown>
@@ -148,8 +158,9 @@ function cleanLocal(raw: unknown): LocalServiceConfig | undefined {
 }
 
 /**
- * PaddleOCR-VL 配置清洗：模型目录是本地绝对路径，服务地址必须像 URL。
- * baseUrl 缺省时填默认的 8111 端口；model 缺省时填服务端模型名，下载完成后直接可用。
+ * Cleaning the PaddleOCR-VL config: the model directory is a local absolute path, and the
+ * service address must look like a URL. When baseUrl is missing the default 8111 port is
+ * filled in; when model is missing the server-side model name is filled in, ready after download.
  */
 function cleanPaddle(raw: unknown): PaddleOcrConfig | undefined {
   if (!raw || typeof raw !== 'object') return undefined
@@ -168,7 +179,7 @@ function cleanPaddle(raw: unknown): PaddleOcrConfig | undefined {
   }
 }
 
-/** 引擎指纹（进缓存 key）：换引擎或换参数后旧缓存自动作废，不会拿旧结果冒充新识别 */
+/** Engine fingerprint (goes into the cache key): after changing engine or parameters, the old cache invalidates automatically, and old results are not passed off as new recognition */
 export function engineFingerprint(
   mode: string,
   purpose?: string,
@@ -220,7 +231,7 @@ function cleanOcr(raw: unknown): OcrCapabilityConfig {
   }
 }
 
-/** 把任意来源的数据规范成一份合法的能力配置（每项缺省都回落默认值） */
+/** Normalize data from any source into a valid capability config (every missing field falls back to its default) */
 export function normalizeCapabilities(raw: unknown): AiCapabilities {
   const r = (raw ?? {}) as Record<string, unknown>
   return {
@@ -230,20 +241,20 @@ export function normalizeCapabilities(raw: unknown): AiCapabilities {
   }
 }
 
-/** 服务端工具开关（模型基础配置，见 ai/providers 的 DeepSeek 预设与 ai/client 的注入） */
+/** Server-side tool toggles (base model config; see the DeepSeek preset in ai/providers and the injection in ai/client) */
 export interface ServerToolConfig {
-  /** 联网搜索（deepseek_web_search） */
+  /** Web search (deepseek_web_search) */
   webSearch: boolean
-  /** 阅读链接（deepseek_read_url） */
+  /** Read URL (deepseek_read_url) */
   readUrl: boolean
 }
 
-/** Files API 配置（提供商高级配置；可选能力，默认关，DeepSeek 预设兜底为开） */
+/** Files API config (provider advanced config; optional capability, off by default, the DeepSeek preset falls back to on) */
 export interface FilesApiConfig {
   enabled: boolean
 }
 
-/** 服务端工具开关的清洗：两个键都要是 boolean 才收 */
+/** Cleaning the server-side tool toggles: both keys are accepted only when boolean */
 export function cleanServerTools(raw: unknown): ServerToolConfig | undefined {
   if (!raw || typeof raw !== 'object') return undefined
   const r = raw as Record<string, unknown>
@@ -251,7 +262,7 @@ export function cleanServerTools(raw: unknown): ServerToolConfig | undefined {
   return { webSearch: r.webSearch, readUrl: r.readUrl }
 }
 
-/** Files API 开关的清洗 */
+/** Cleaning the Files API toggle */
 export function cleanFilesApi(raw: unknown): FilesApiConfig | undefined {
   if (!raw || typeof raw !== 'object') return undefined
   const r = raw as Record<string, unknown>

@@ -1,11 +1,11 @@
 /**
- * vimSelectionPreserve: 在唤起全局 Vim 命令行或模态浮层时保持正文选区视觉高亮。
+ * vimSelectionPreserve: keep the body selection visually highlighted when the global Vim
+ * command line or modal overlay is invoked.
  *
- * 解决浏览器核心问题：
- * 当焦点进入全局命令行输入框后，原生 window.getSelection() / ::selection 样式
- * 会因容器失焦而被浏览器隐藏或折叠；
- * 配合 CSS Custom Highlight API 与 DOM 矩形叠加层，确保在整个命令输入期间
- * 选中文本的高亮样式 100% 保持可见。
+ * Solves a browser-core issue: after focus enters the global command-line input, the native
+ * window.getSelection() / ::selection style is hidden or collapsed by the browser once the
+ * container loses focus. Combined with the CSS Custom Highlight API and a DOM rectangle overlay,
+ * the selected text's highlight stays 100% visible throughout command entry.
  */
 
 let overlayContainer: HTMLElement | null = null
@@ -22,7 +22,7 @@ export function preserveCurrentSelection(): void {
 
   const range = sel.getRangeAt(0)
 
-  // 1. 现代化方案：使用 CSS Custom Highlight API
+  // 1. Modern approach: CSS Custom Highlight API
   try {
     const cssGlobal = window.CSS as unknown as { highlights?: Map<string, any> }
     const HighlightConstructor = (window as unknown as { Highlight?: new (...args: any[]) => any }).Highlight
@@ -31,7 +31,7 @@ export function preserveCurrentSelection(): void {
     }
   } catch {}
 
-  // 2. 视觉叠加层（保障在所有平台与容器失焦时均具备荧光背景）
+  // 2. Visual overlay (keeps the highlight background on all platforms and when the container loses focus)
   try {
     const rects = Array.from(range.getClientRects())
     if (rects.length > 0) {

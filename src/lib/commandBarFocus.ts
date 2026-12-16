@@ -1,50 +1,56 @@
 /**
- * 全局命令输入栏（GlobalVimCommandBar）的**唤起通道**，以及编辑器 Vim 命令行的**接管桥**。
+ * The **invocation channel** for the global command input bar (GlobalVimCommandBar), and
+ * the **takeover bridge** for the editor Vim command line.
  *
- * 为什么要有这一层：命令输入框现在**只有一份**（挂在 App 上的 GlobalVimCommandBar）——
- * 编辑页面里按 `:`、非编辑页面按 Shift+:，唤出的都是它。但命令栏是 React 组件，
- * `:` 的唤起方却有两处（窗口键盘监听、编辑器里的 vim 扩展），组件状态够不着——
- * 于是走 agentFocus / explorerFocus 同一根模块级的线。
+ * Why this layer exists: there is now only one command input (the GlobalVimCommandBar
+ * mounted on App) — pressing `:` in an edit page or Shift+: in a non-edit page summons
+ * it. But the command bar is a React component while `:` has two summoners (the window
+ * keyboard listener and the vim extension in the editor), which can't reach component
+ * state — so this goes over the same module-level line as agentFocus / explorerFocus.
  *
- * 编辑器那半边（installVimPromptBridge）：@replit/codemirror-vim 收到 `:` 后经
- * showPrompt 调 `cm.openDialog(template, callback, options)` 打开它自己的 `.cm-vim-panel`。
- * 这里在 view 上**覆写实例方法**接管这一步（'/' 搜索提示照旧回落原生面板）：
- * - Enter：把文本交回 vim 的 callback → processCommand → 我们注册的那批 Ex 命令执行
- *   （执行与收尾自清，命令栏不重复执行）；
- * - 取消（Esc / 空输入回格）：借 vim 自己传下来的 onKeyDown 走它的 Esc 分支
- *   （pushInput + clearInputState + 关面板 + 焦点回编辑器），不留卡死的命令行状态。
+ * The editor half (installVimPromptBridge): after @replit/codemirror-vim receives `:`,
+ * its showPrompt calls `cm.openDialog(template, callback, options)` to open its own
+ * `.cm-vim-panel`. Here we **override the instance method on the view** to take over
+ * this step (the `/` search prompt still falls back to the native panel):
+ * - Enter: hand the text back to vim's callback → processCommand → the Ex commands we
+ *   registered run (execution and cleanup are self-contained; the command bar doesn't
+ *   run them twice);
+ * - Cancel (Esc / backspace on empty input): reuse vim's own onKeyDown to go through its
+ *   Esc branch (pushInput + clearInputState + close panel + focus back to editor),
+ *   leaving no stuck command-line state.
  */
 import type { EditorView } from '@codemirror/view'
 import { findSearchMatches } from './browseVimSearch'
 
-/** 唤起命令栏时带的参数 */
+/** Parameters carried when summoning the command bar */
 export interface CommandBarOpenOpts {
-  /** 模式标识：':' 为命令模式，'/' 为正向搜索，'?' 为反向搜索 */
+  /** Mode marker: ':' command mode, '/' forward search, '?' reverse search */
   mode?: ':' | '/' | '?'
-  /** 预填的命令文本（vim 提示符带值时用：可视模式的 '<,'>、重复前缀） */
+  /** Prefilled command text (used when the vim prompt carries a value: visual mode's '<,'>, repeat prefix) */
   prefill?: string
   /**
-   * 有它 = 编辑器 Vim 命令行正等着输入（命令栏处于「提示符模式」）：
-   * Enter 时命令栏**不自己执行**，把最终文本交回给它（input: string = 执行，undefined = 取消）。
+   * Present = the editor Vim command line is waiting for input (the command bar is in
+   * 'prompt mode'): on Enter the command bar **doesn't run it itself**; the final text
+   * goes back to it (input: string = run, undefined = cancel).
    */
   onFinish?: (input?: string) => void
-  /** 实时输入同步回调：用于增量搜索 (incsearch) 在按键时实时高亮与滚动定位 */
+  /** Live input sync callback: real-time highlight and scroll positioning for incremental search (incsearch) on each keypress */
   onQueryChange?: (input: string) => void
 }
 
 let opener: ((opts?: CommandBarOpenOpts) => void) | null = null
 
-/** 登记唤起实现（由 GlobalVimCommandBar 注入）；传 null 注销 */
+/** Register the summon implementation (injected by GlobalVimCommandBar); pass null to unregister */
 export function setGlobalCommandBarOpener(fn: ((opts?: CommandBarOpenOpts) => void) | null): void {
   opener = fn
 }
 
-/** 唤起全局命令栏；没人接（理论上有 App 常驻就有人接）时静默跳过 */
+/** Summon the global command bar; skip silently if nobody listens (in theory App's resident presence guarantees one) */
 export function openGlobalCommandBar(opts?: CommandBarOpenOpts): void {
   opener?.(opts)
 }
 
-/** 检测模板是冒号命令行还是搜索提示符 */
+/** Detect whether the template is a colon command line or a search prompt */
 function getPromptMode(template: unknown): ':' | '/' | '?' | null {
   const text =
     typeof (template as { textContent?: string } | null | undefined)?.textContent === 'string'
@@ -56,13 +62,13 @@ function getPromptMode(template: unknown): ':' | '/' | '?' | null {
   return null
 }
 
-/** 足以被 vimKeyFromEvent 认成 Esc 的最小事件（e_stop 只摸 preventDefault / stopPropagation） */
+/** Minimal event vimKeyFromEvent recognizes as Esc (e_stop only touches preventDefault / stopPropagation) */
 function fakeEscapeEvent(): KeyboardEvent {
   const e = { key: 'Escape', preventDefault() {}, stopPropagation() {} }
   return e as unknown as KeyboardEvent
 }
 
-/** 搜索模式兼容拼音匹配：提取文档中拼音匹配到的汉字，组合成扩展正则 */
+/** Search mode pinyin matching: extract the hanzi matched by pinyin in the document and combine them into an extended regex */
 function expandPinyinForSearch(docText: string, input: string): string {
   const query = input.trim()
   if (!query) return input
@@ -80,14 +86,15 @@ function expandPinyinForSearch(docText: string, input: string): string {
       return '(?:' + [query, ...escaped].join('|') + ')'
     }
   } catch {
-    // 降级回退原始输入
+    // Fall back to the original input
   }
   return input
 }
 
 /**
- * 给编辑器的 view 装上命令行接管桥。装过就跳过（幂等）；
- * view 上没有 vim 适配实例（没挂 vim() 扩展）也安静退出。
+ * Install the command-line takeover bridge on the editor's view. Skip if already
+ * installed (idempotent); exit quietly too when the view has no vim adapter instance
+ * (no vim() extension mounted).
  */
 export function installVimPromptBridge(view: EditorView): void {
   const cm = (view as unknown as { cm?: Record<string, unknown> }).cm
@@ -102,7 +109,7 @@ export function installVimPromptBridge(view: EditorView): void {
   slot.__mojiPromptBridge = true
   slot.openDialog = (template: unknown, callback?: (input?: string) => void, options?: VimDialogOptions): unknown => {
     const promptMode = getPromptMode(template)
-    // 非 Vim 命令或搜索提示（如某些特定确认框）走原生面板
+    // Non-Vim command or search prompts (e.g. certain confirmation dialogs) go through the native panel
     if (!promptMode) {
       return nativeOpenDialog(template, callback, options)
     }
@@ -117,33 +124,33 @@ export function installVimPromptBridge(view: EditorView): void {
           finalInput = expandPinyinForSearch(docText, input)
         }
 
-        // 交回 vim：processCommand 执行我们注册的 Ex 命令或搜索
+        // Hand back to vim: processCommand runs our registered Ex commands or the search
         try {
           callback(finalInput)
         } catch {
-          // vim 内部对坏输入自己兜底，这里不吞上下文
+          // vim itself falls back on bad input; we don't swallow the context here
         }
         try {
           view.focus()
         } catch {
-          // 焦点回不去就算了
+          // If focus can't go back, let it go
         }
         return
       }
-      // 取消：借 vim 自己的 onKeyDown 走 Esc 分支（清命令行状态、关面板），再把焦点还编辑器
+      // Cancel: reuse vim's own onKeyDown through the Esc branch (clear command-line state, close panel), then return focus to the editor
       try {
         options?.onKeyDown?.(fakeEscapeEvent(), '', () => {})
       } catch {
-        // 同上，取消路径不抛
+        // Same as above: the cancel path doesn't throw
       }
       try {
         view.focus()
       } catch {
-        // 同上
+        // Same as above
       }
     }
 
-    // 实时增量搜索回调：在用户输入改变时即时通知 Vim 高亮与滚动
+    // Live incremental search callback: notify Vim to highlight and scroll as the user input changes
     const onQueryChange = (input: string): void => {
       if (promptMode === '/' || promptMode === '?') {
         const docText = view.state.doc.toString()
@@ -152,7 +159,7 @@ export function installVimPromptBridge(view: EditorView): void {
           const fakeEvt = { key: 'a', preventDefault() {}, stopPropagation() {} } as unknown as KeyboardEvent
           options?.onKeyUp?.(fakeEvt, expanded, () => {})
         } catch {
-          // 增量同步容错
+          // Tolerance for incremental sync
         }
       }
     }
@@ -163,12 +170,12 @@ export function installVimPromptBridge(view: EditorView): void {
       onFinish: finish,
       onQueryChange,
     })
-    // 原生面板的 close 返回值在 vim 里无人使用
+    // The native panel's close return value is unused inside vim
     return () => {}
   }
 }
 
-/** vim 的 showPrompt 传给 openDialog 的 options（本桥用到的字段） */
+/** Options vim's showPrompt passes to openDialog (the fields this bridge uses) */
 interface VimDialogOptions {
   value?: string
   onKeyDown?: (e: KeyboardEvent, input: string, close: (newVal?: string) => void) => boolean | void

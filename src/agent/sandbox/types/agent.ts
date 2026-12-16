@@ -1,10 +1,11 @@
 /**
- * agent 组（role 共用）：只读的智能体名录。
- * 这里的 ops 只暴露查询，不提供改名 / 建删——身份归设置页，不归沙箱。
+ * agent group (shared by roles): read-only agent directory.
+ * The ops here expose queries only, no rename / create / delete — identity belongs to the
+ * settings page, not the sandbox.
  */
 import type { AgentDirectoryEntry } from '../../agentListing'
 
 export interface AgentListOps {
-  /** 已注册 agent 的 id / 名称 / 简介 */
+  /** Registered agent id / name / bio */
   list: () => AgentDirectoryEntry[]
 }

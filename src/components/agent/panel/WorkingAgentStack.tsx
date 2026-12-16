@@ -1,9 +1,11 @@
 /**
- * 群聊顶部栏右侧的「正在工作」头像组。
+ * 'Working' avatar group on the right of the group chat top bar.
  *
- * 只露头像，不写名字：它是一枚状态标识，不是第二份成员名单。多个 agent 同时跑时
- * 头像按卡牌叠放（后一枚压住前一枚的一半），鼠标移进来才整体展开；移开恢复叠放。
- * 无边框、无阴影，和顶部栏里原本的成员头像同一层，不再像一枚浮在输入框上的按钮。
+ * Avatars only, no names: it is a status marker, not a second member list. When several agents
+ * run at once, avatars stack card-wise (each one covering half the previous); on hover the
+ * whole stack expands, and collapses back on leave. No border, no shadow; it sits at the same
+ * level as the existing member avatars in the top bar, not like a button floating over the
+ * composer.
  */
 import type { AgentTeamMode } from '../../learn/agent-team/conversationList'
 import { t } from '../../../i18n'

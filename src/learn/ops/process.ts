@@ -1,18 +1,19 @@
 /**
- * 学习过程那一组 ops 的宿主实现：上下文压缩。
+ * Host implementation for the learning-process op group: context compaction.
  *
- * 从 learn/agentOps 拆出来（见 docs/refactor-plan.md 3.5）：它们是「读事实 / 写账本」的
- * 纯 store 逻辑，与文档、资源那几组没有耦合，所以合成一处。
+ * Split out of learn/agentOps (see docs/refactor-plan.md 3.5): these are pure store logic for
+ * "read facts / write the ledger", decoupled from the document and resource groups, so
+ * they were gathered in one place.
  */
 
 import type { CompactOps } from '../../agent/tools'
 import type { AgentOpsDeps } from './deps'
 import { buildSummary } from '../compact'
 
-/** 回给模型的时间：ISO 前 16 位够读，也不用它解析毫秒 */
+/** Time given back to the model: the first 16 chars of ISO are enough to read, and it need not parse milliseconds */
 const stampOf = (ts: number): string => new Date(ts).toISOString().slice(0, 16).replace('T', ' ')
 
-/** compact.*：写一份摘要（见 learn/compact），边界见函数内的说明。 */
+/** compact.*: write a summary (see learn/compact); boundaries are documented inside the function. */
 export function createCompactOps(deps: AgentOpsDeps): CompactOps {
   return {
     write: (input) => {

@@ -1,8 +1,8 @@
 /**
- * VimCalcDropdown: :calc / :calculator 命令参数下拉候选组件。
+ * VimCalcDropdown: dropdown candidate component for the :calc / :calculator command argument.
  *
- * 当用户在命令行输入 `:calc ` 时弹出，展示可选的计算器类型列表（标准、科学、程序员），
- * 支持上下键聚焦轮转与 Enter 键确认打开。
+ * Pops up when the user types `:calc ` on the command line, showing the available calculator
+ * types (standard, scientific, programmer); supports up/down focus cycling and Enter to open.
  */
 
 import { Calculator, Binary, Atom } from 'lucide-react'

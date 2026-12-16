@@ -1,19 +1,21 @@
 /**
- * api.ask 取消回执的形状。
+ * Shape of the api.ask cancellation receipt.
  *
- * 用户取消表单时，模型只收到「取消了」是没用的：刚弹出就被关掉，和看了几分钟、
- * 展开过又决定不答，它接下来该说的话完全不同。这里把宿主测到的打开时长、
- * 是否展开过、问了几道题一起补进回执；纯函数，方便单测。
+ * When the user cancels the form, the model getting only "cancelled" is not enough: popped up
+ * and immediately closed versus read for a few minutes, expanded then decided not to answer —
+ * the next thing it should say differs completely. Here the host-measured open duration,
+ * whether it was expanded, and how many questions were asked are all added to the receipt.
+ * Pure function for easy unit testing.
  */
 
 export interface CancelledAskMeta {
-  /** 表单挂出的时间（毫秒时间戳） */
+  /** Time the form was shown (ms timestamp) */
   openedAt: number
-  /** 用户取消 / 中止的时间 */
+  /** Time the user cancelled / aborted */
   settledAt: number
-  /** 用户悬停 / 展开 / 操作过表单 */
+  /** Whether the user hovered / expanded / interacted with the form */
   expanded: boolean
-  /** 表单里的题目（题干），用于告诉模型它问过什么 */
+  /** The questions (prompts) in the form, used to tell the model what it asked */
   questions: string[]
 }
 

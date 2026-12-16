@@ -1,13 +1,14 @@
 /**
- * 视频超链接协议与解析系统：
- * - 协议：`moji:video` 或 `moji:video/<videoId>?p=<page>&t=<time>`
- * - 用于在文档、笔记或交互组件中点击直接跳转到视频的特定选集（分 P）与时间坐标。
+ * Video hyperlink protocol and parsing:
+ * - Protocol: `moji:video` or `moji:video/<videoId>?p=<page>&t=<time>`
+ * - Used to jump directly to a specific selection (part) and time coordinate of a video when clicked
+ *   in docs, notes, or interactive components.
  *
- * 语法支持格式：
- * 1. `moji:video?p=2&t=01:23`（当前视频第 2 选集，01:23 时间点）
- * 2. `moji:video?t=01:23`（当前视频 01:23 时间点）
- * 3. `moji:video/<videoId>?p=2&t=01:23`（指定视频资源第 2 选集，01:23 时间点）
- * 4. 时间格式支持：`01:23`（分:秒）、`01:23:45`（时:分:秒）、`83` 或 `83s`（秒数）、`83000ms`（毫秒数）。
+ * Supported syntax:
+ * 1. `moji:video?p=2&t=01:23` (selection 2 of the current video, 01:23 point)
+ * 2. `moji:video?t=01:23` (01:23 point of the current video)
+ * 3. `moji:video/<videoId>?p=2&t=01:23` (selection 2 of the given video resource, 01:23 point)
+ * 4. Time formats: `01:23` (min:sec), `01:23:45` (hr:min:sec), `83` or `83s` (seconds), `83000ms` (milliseconds).
  */
 
 import { formatClock } from '../video/transcript'
@@ -15,20 +16,20 @@ import { formatClock } from '../video/transcript'
 export const VIDEO_LINK_SCHEME = 'unyra:video'
 
 export interface VideoJumpTarget {
-  /** 视频资源 id 或 视频节点 id（可选，缺省表示当前视频） */
+  /** Video resource id or video node id (optional; omitted means the current video) */
   videoId?: string
-  /** 视频节点 id（可选） */
+  /** Video node id (optional) */
   videoNodeId?: string
-  /** 选集编号（1-based 序号，例如 1 表示 P1，2 表示 P2） */
+  /** Selection number (1-based; e.g. 1 = P1, 2 = P2) */
   page?: number
-  /** 时间坐标（毫秒数） */
+  /** Time coordinate (milliseconds) */
   timeMs?: number
-  /** 原始时间字符串（如 "01:23"） */
+  /** Original time string (e.g. "01:23") */
   rawTime?: string
 }
 
 /**
- * 将时间字符串解析为毫秒数
+ * Parse a time string to milliseconds
  * - "01:23" -> 83000
  * - "01:23:45" -> 5025000
  * - "83" / "83s" -> 83000
@@ -38,19 +39,19 @@ export function parseTimeStringToMs(raw: string): number | null {
   const str = raw.trim().toLowerCase()
   if (!str) return null
 
-  // 1. 毫秒格式：83000ms
+  // 1. Millisecond format: 83000ms
   if (str.endsWith('ms')) {
     const num = Number(str.slice(0, -2))
     return Number.isFinite(num) && num >= 0 ? Math.round(num) : null
   }
 
-  // 2. 秒格式：83s
+  // 2. Seconds format: 83s
   if (str.endsWith('s')) {
     const num = Number(str.slice(0, -1))
     return Number.isFinite(num) && num >= 0 ? Math.round(num * 1000) : null
   }
 
-  // 3. 时钟冒号格式：MM:SS 或 HH:MM:SS
+  // 3. Clock colon format: MM:SS or HH:MM:SS
   if (str.includes(':')) {
     const parts = str.split(':').map((p) => Number(p.trim()))
     if (parts.some((p) => !Number.isFinite(p) || p < 0)) return null
@@ -65,7 +66,7 @@ export function parseTimeStringToMs(raw: string): number | null {
     return null
   }
 
-  // 4. 纯数字（若小于 10000 默认为秒，否则直接作为毫秒）
+  // 4. Plain number (if under 10000 defaults to seconds, otherwise taken as milliseconds)
   const num = Number(str)
   if (Number.isFinite(num) && num >= 0) {
     return num < 10000 ? Math.round(num * 1000) : Math.round(num)
@@ -75,7 +76,7 @@ export function parseTimeStringToMs(raw: string): number | null {
 }
 
 /**
- * 判断 href 是否是 moji:video 协议链接
+ * Whether the href is an moji:video protocol link
  */
 export function isVideoHref(href: string | null | undefined): boolean {
   if (!href) return false
@@ -93,7 +94,7 @@ export function isVideoHref(href: string | null | undefined): boolean {
 }
 
 /**
- * 解析 unyra:video / moji:video 协议的 href
+ * Parse an href in the unyra:video / moji:video protocol
  */
 export function parseVideoHref(href: string | null | undefined): VideoJumpTarget | null {
   if (!isVideoHref(href)) return null
@@ -106,7 +107,7 @@ export function parseVideoHref(href: string | null | undefined): VideoJumpTarget
   let queryPart = ''
   let hashPart = ''
 
-  // 提取 hash 与 query
+  // Extract hash and query
   const hashIdx = pathAndQuery.indexOf('#')
   let beforeHash = pathAndQuery
   if (hashIdx >= 0) {
@@ -122,12 +123,12 @@ export function parseVideoHref(href: string | null | undefined): VideoJumpTarget
     pathPart = beforeHash
   }
 
-  // 清洗 pathPart：例如 /v123 或 /p2
+  // Clean the path part: e.g. /v123 or /p2
   pathPart = pathPart.replace(/^\/+/, '').trim()
 
   const target: VideoJumpTarget = {}
 
-  // 1. 从 path 中分析 videoId / videoNodeId 或 p<N>
+  // 1. Derive videoId / videoNodeId or p<N> from the path
   if (pathPart) {
     const pMatch = pathPart.match(/^p(\d+)$/i)
     if (pMatch) {
@@ -137,7 +138,7 @@ export function parseVideoHref(href: string | null | undefined): VideoJumpTarget
     }
   }
 
-  // 2. 从 query 参数中提取 p, page, t, time
+  // 2. Extract p, page, t, time from query params
   if (queryPart) {
     try {
       const params = new URLSearchParams(queryPart)
@@ -161,7 +162,7 @@ export function parseVideoHref(href: string | null | undefined): VideoJumpTarget
     } catch {}
   }
 
-  // 3. 从 hash 中补充时间或选集（例如 #01:23 或 #t=01:23 或 #p2）
+  // 3. Fill in time or selection from the hash (e.g. #01:23 or #t=01:23 or #p2)
   if (hashPart) {
     const cleanHash = decodeURIComponent(hashPart).trim()
     const pMatch = cleanHash.match(/^p(\d+)$/i)
@@ -181,7 +182,7 @@ export function parseVideoHref(href: string | null | undefined): VideoJumpTarget
 }
 
 /**
- * 构造标准 moji:video 协议 href
+ * Build a standard moji:video protocol href
  */
 export function videoLinkHref(opts: {
   videoId?: string
@@ -208,8 +209,8 @@ export function videoLinkHref(opts: {
 }
 
 /**
- * 构造用于插入 Markdown 笔记的超链接文本
- * 例如：`[P2 01:23](moji:video?p=2&t=01:23)` 或 `[01:23](moji:video?t=01:23)`
+ * Build the hyperlink text for inserting into a Markdown note
+ * e.g. `[P2 01:23](moji:video?p=2&t=01:23)` or `[01:23](moji:video?t=01:23)`
  */
 export function videoLinkMarkdown(opts: {
   label?: string
@@ -230,7 +231,7 @@ export function videoLinkMarkdown(opts: {
   return `[${text}](${href})`
 }
 
-/** 视频链接点击跳转处理注册表 */
+/** Registry for video-link click jump handling */
 let videoHandler: ((target: VideoJumpTarget) => void) | null = null
 
 export function setVideoLinkHandler(fn: ((target: VideoJumpTarget) => void) | null): () => void {
@@ -255,7 +256,7 @@ export function handleVideoLink(input: VideoJumpTarget | string): boolean {
   return true
 }
 
-/** 从一次点击事件里解析 unyra:video / moji:video 链接并触发跳转；返回是否命中 */
+/** Parse an unyra:video / moji:video link from a click event and trigger the jump; returns whether it matched */
 export function tryVideoLinkFromEvent(event: { target: EventTarget | null }): boolean {
   const target = event.target
   if (!(target instanceof Element)) return false

@@ -1,18 +1,20 @@
 /**
- * 后台网页抓图（web:capture）：给「没有显示在屏幕上」的 guest 截图。
+ * Background web capture (web:capture): screenshot a guest that is "not on screen".
  *
- * 问题：agent 浏览器页签与普通网页页签同住文档区；副栏收起 / 顶栏形态下整层
- * 用 `visibility:hidden` 藏着。Chromium 对这种页面不产帧，渲染层的
- * `webview.capturePage()` 只会回一张空图，于是 `api.browser.screenshot` 在
- * 非可视页签上等于失效。
+ * Problem: agent browser tabs and ordinary web tabs share the document area; with the side panel
+ * collapsed / in top-bar mode the whole layer is hidden via `visibility:hidden`. Chromium produces
+ * no frames for such a page, and the renderer's `webview.capturePage()` returns only an empty image,
+ * so `api.browser.screenshot` is effectively broken on non-visible tabs.
  *
- * 做法：主进程走 CDP 的 `Page.captureScreenshot`（fromSurface:true，会强制
- * 渲染一帧，不依赖元素在不在可视区），整视口抓回来之后按矩形自己裁——
- * 不用 CDP 的 clip 是因为它的坐标系（页面坐标 / 视口坐标）在不同版本上口径不一，
- * 主进程裁更好控制。CDP 通道不可用（比如这个页签开着开发者工具）时，
- * 退回 `capturePage`：那是前台页面的正常路径。
+ * Approach: the main process uses CDP `Page.captureScreenshot` (fromSurface:true, which forces a
+ * frame regardless of whether elements are in the visible area), captures the whole viewport, and
+ * crops to the rectangle itself. CDP's clip is not used because its coordinate system (page vs
+ * viewport coordinates) varies across versions; cropping in the main process is easier to control.
+ * When the CDP channel is unavailable (e.g. devtools open on this tab), fall back to `capturePage`,
+ * the normal path for foreground pages.
  *
- * 与 sessionCdp 的分工：调试通道的挂载、超时、占用让位都在那里，这里只管截图。
+ * Split with sessionCdp: debug-channel attach, timeout, and occupancy yielding live there; this file
+ * only handles the screenshot.
  */
 import { ipcMain, nativeImage, type NativeImage, type WebContents } from 'electron'
 import type { WebCaptureRect, WebCaptureResult } from '../../../shared/ipc'
@@ -33,15 +35,16 @@ function isRect(v: unknown): v is WebCaptureRect {
 }
 
 /**
- * 整视口截一张，再按 CSS 像素矩形裁；返回 null 表示这一路拿不到图。
+ * Capture the whole viewport, then crop to a CSS-pixel rectangle; null means this path could not get
+ * an image.
  *
- * 缩放系数：CDP 给的是**设备像素**，传入的矩形是 CSS 像素（与
- * getBoundingClientRect 同标度）。视口宽度从 Page.getLayoutMetrics 取，
- * 图宽 / 视口宽就是系数；取不到就按 1 处理（隐藏页面通常是 1）。
+ * Scale factor: CDP returns **device pixels**, while the passed rectangle is in CSS pixels (same
+ * scale as getBoundingClientRect). Viewport width comes from Page.getLayoutMetrics; image width /
+ * viewport width is the factor. If unavailable, treat it as 1 (hidden pages are usually 1).
  */
 async function captureViaCdp(wc: WebContents, rect?: WebCaptureRect): Promise<NativeImage | null> {
   const dbg = ensureDebugger(wc)
-  // Page 域没开会话也能拍，但显式 enable 一次能避免首帧拿到空白
+  // The Page domain can capture without an open session, but an explicit enable once avoids a blank first frame
   await cdp(dbg, 'Page.enable').catch(() => {})
   const shot = await cdp<{ data?: string }>(dbg, 'Page.captureScreenshot', {
     format: 'png',
@@ -70,7 +73,7 @@ async function captureViaCdp(wc: WebContents, rect?: WebCaptureRect): Promise<Na
     width: Math.max(1, Math.round(rect.width * scale)),
     height: Math.max(1, Math.round(rect.height * scale)),
   }
-  // 越界会让 crop 抛错：先夹进图里
+  // Out-of-bounds would make crop throw: clamp into the image first
   crop.width = Math.min(crop.width, Math.max(1, size.width - crop.x))
   crop.height = Math.min(crop.height, Math.max(1, size.height - crop.y))
   try {
@@ -94,19 +97,19 @@ export function registerCaptureIpc(): void {
     if (!wc) return { ok: false, error: '这一页签的网页已经不在了' }
     const r = isRect(rect) ? rect : undefined
 
-    // 先走 CDP：后台页面只有这一条能保证有帧
+    // CDP first: it is the only path that guarantees a frame for background pages
     try {
       const img = await captureViaCdp(wc, r)
       if (img && !img.isEmpty()) return okResult(img)
     } catch {
-      /* 调试通道被占（开着开发者工具）或页面没响应：交给下面的可见态兜底 */
+      /* Debug channel occupied (devtools open) or page unresponsive: hand off to the visible-state fallback below */
     }
 
     try {
       const img = await wc.capturePage(r)
       if (!img.isEmpty()) return okResult(img)
     } catch {
-      /* 页面已销毁：落到统一的失败文案 */
+      /* Page destroyed: fall through to the shared failure message */
     }
 
     return {

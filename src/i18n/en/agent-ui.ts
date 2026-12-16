@@ -1,7 +1,8 @@
 /**
- * 英文字典：导师对话区（components/agent 全部 + AgentSettingsPanel）。
+ * English dictionary: the tutor chat area (all of components/agent + AgentSettingsPanel).
  *
- * 键 = 界面里的中文原文，逐字节一致（含全角标点）；插值用 {0} {1}。
+ * Keys are the Chinese source strings byte-exact (including full-width punctuation);
+ * interpolation uses {0} {1}.
 
   '委托进行中': 'Delegations in progress',
   '处理中': 'Running',
@@ -10,16 +11,16 @@
   '跳转到它的委托会话': 'Open the delegation conversation',
   '委托': 'Delegated',
   '委托会话：只承接这位委托者的委托，不接受直接输入': 'A delegation chat: it only takes instructions from its delegator and accepts no direct input',
- * 本文件只由「导师对话区」分片的接入者维护。
+ * This file is maintained only by the tutor-chat-area slice integrator.
  */
 const dict: Record<string, string> = {
-  /* ---------- AgentPanel：标题、状态行、字号提示 ---------- */
+  /* ---------- AgentPanel: title, status line, font-size hint ---------- */
   '超级导师': 'Super Tutor',
   '思考中…': 'Thinking…',
   '导师正在准备': 'Your tutor is preparing',
   '正在{0}…': '{0}…',
 
-  /* ---------- StrategyPicker / 单 Agent 策略页 ---------- */
+  /* ---------- StrategyPicker / single-agent strategy page ---------- */
   '导师人格': 'Tutor persona',
   '文档格式': 'Document format',
   '默认': 'Default',
@@ -59,7 +60,7 @@ const dict: Record<string, string> = {
   '删除策略类「{0}」及其下所有策略？': 'Delete strategy class “{0}” and all its strategies?',
   '删除策略「{0}」？': 'Delete strategy “{0}”?',
 
-  /* ---------- EffortSlider（REASONING_HINT 五档） ---------- */
+  /* ---------- EffortSlider (five REASONING_HINT tiers) ---------- */
   '思考等级': 'Reasoning effort',
   '思考等级：{0}（{1}）': 'Reasoning effort: {0} ({1})',
   '非思考模式，极速直接回答': 'No reasoning — fastest direct responses',
@@ -247,7 +248,7 @@ const dict: Record<string, string> = {
   '当前输出速度：最近几秒的实时吞吐（请求结束后换成该跳的精确平均）': 'Current output speed: live throughput of the last few seconds (replaced by the exact average of that hop once the request ends)',
   '这个对话累计消耗的 token（输入 + 输出）': 'Tokens spent in this conversation so far (input + output)',
 
-  /* ---------- 「+」菜单（PlusMenu / usePlusMenu） ---------- */
+  /* ---------- '+' menu (PlusMenu / usePlusMenu) ---------- */
   '更多': 'More',
   '工作流': 'Workflow',
   '对话历史': 'Conversation history',
@@ -274,7 +275,7 @@ const dict: Record<string, string> = {
   '正在回答…这条发出去会排进等待队列，等它答完自动发送': 'Replying… sending now puts this in the queue; it goes out once the reply finishes',
   '导师正在回答…这条发出去会排进等待队列，等它答完自动发送': 'The tutor is replying… sending now puts this in the queue; it goes out once the reply finishes',
   '排进等待队列（当前回答结束后自动发送）': 'Add to the waiting queue (sent automatically after the current reply)',
-  /* ---------- 等待队列（agent 正在跑时发出去的那些，见 panel/QueuedMessages） ---------- */
+  /* ---------- Pending queue (messages sent while the agent is running, see panel/QueuedMessages) ---------- */
   '等待执行': 'Waiting to run',
   '{0} 条': '{0} queued',
   '当前回答结束后自动按顺序发送': 'Sent in order once the current reply finishes',
@@ -318,7 +319,7 @@ const dict: Record<string, string> = {
   '消息操作': 'Message actions',
   '已复制消息': 'Message copied',
 
-  /* ---------- 空状态（useMessageList） ---------- */
+  /* ---------- Empty state (useMessageList) ---------- */
   '超级导师已就绪': 'Super Tutor is ready',
   '针对当前知识点随思提问、拆解推导或生成笔记': 'Ask questions, unpack concepts, or take notes for the current topic',
   '自由对话已就绪': 'Free Chat is ready',
@@ -341,7 +342,7 @@ const dict: Record<string, string> = {
   '已截断 · 约 {0} 字节': 'Truncated · about {0} bytes',
   '点击任意处关闭': 'Click anywhere to close',
 
-  /* ---------- AskFormCard（结构化表单） ---------- */
+  /* ---------- AskFormCard (structured form) ---------- */
   '导师想先确认几件事': 'The tutor wants to confirm a few things first',
   '再点一下就提交全部答案': 'Click again to submit all answers',
   '第 {0} / {1} 题': 'Question {0} / {1}',
@@ -368,7 +369,7 @@ const dict: Record<string, string> = {
   '已添加附件 ({0})': 'Attached files ({0})',
   '移除附件': 'Remove attachment',
 
-  /* ---------- useComposer：附件闸门的提示 ---------- */
+  /* ---------- useComposer: attachment gate hint ---------- */
   '当前模型不支持图片输入：可在设置里给这个模型勾上「图像」': 'The current model does not accept image input — enable "Image" for it in Settings',
   '一条消息最多 {0} 张图': 'At most {0} images per message',
   '最多 {0} 张图，多出来的没有添加': 'At most {0} images — the extras were not added',
@@ -379,22 +380,22 @@ const dict: Record<string, string> = {
   '最多 {0} 个文件附件，多出来的没有添加': 'At most {0} file attachments — the extras were not added',
   '「{0}」{1}': '"{0}" {1}',
 
-  /* ---------- preview（定位条预览） ---------- */
+  /* ---------- preview (scroll-position preview) ---------- */
   '［图］': '[image]',
   '［图片］': '[image]',
   '（空消息）': '(empty message)',
   '导师动作': 'Tutor action',
 
-  /* ---------- 提示词模块分界条（动态注入，见 learn/ai/promptModules） ---------- */
+  /* ---------- Prompt module divider (dynamically injected, see learn/ai/promptModules) ---------- */
   '提示词模块': 'Prompt module',
   '提示词模块 · {0}': 'Prompt module · {0}',
   '已注入上下文': 'injected into context',
   '点开查看注入的完整提示词': 'Click to view the full injected prompt',
   '收起模块全文': 'Collapse module text',
-  /* 提示词注入（人格 / 格式 / 技能库 / 模块）并进过程组，不再是分界条 */
+  /* Prompt injection (persona / format / skill library / modules) merges into the process group; no longer a divider */
   '提示词注入': 'Prompt injection',
 
-  /* ---------- toolLabel 的旧工具名标签 ---------- */
+  /* ---------- Legacy tool-name label for toolLabel ---------- */
   '执行代码': 'Execute code',
   '正则替换重试': 'Retry with regex replace',
   '替换规则': 'Replace rule',
@@ -416,7 +417,7 @@ const dict: Record<string, string> = {
   '改动立即生效': 'Changes take effect immediately',
   '未配置 API Key': 'API Key not configured',
 
-  /* ---------- AgentSettingsPanel：工作流分页 ---------- */
+  /* ---------- AgentSettingsPanel: workflow section ---------- */
   '全局': 'Global',
   '目标级': 'Goal-level',
   '随应用提供，触发入口在对话与文档区里，不可删除': 'Ships with the app; triggered from the conversation and document areas; cannot be deleted',
@@ -436,7 +437,7 @@ const dict: Record<string, string> = {
   '删除工作流「{0}」？': 'Delete workflow "{0}"?',
   '删除后这个触发入口就没了，指令文本也无法恢复；需要时可以让超级导师重新登记一份。': 'Deleting removes this trigger for good and the instruction text cannot be recovered; you can always ask the Super Tutor to register a new one.',
 
-  /* ---------- 子代理（SubAgentMenu / AgentPanel 子会话视图 / Composer 子会话模式） ---------- */
+  /* ---------- Sub-agent (SubAgentMenu / AgentPanel sub-session view / Composer sub-session mode) ---------- */
   '子代理会话': 'Sub-agent sessions',
   '返回导师对话': 'Back to the tutor conversation',
   '自定义': 'Custom',
@@ -452,7 +453,7 @@ const dict: Record<string, string> = {
   '子会话只接受导师的调度——回到导师对话给它派任务。': 'Sub-sessions only take orders from the tutor — go back to the tutor conversation to dispatch tasks.',
   '子代理正在准备': 'Sub-agent is preparing',
 
-  /* ---------- agent 栏页签（AgentTabStrip / AgentPanel 状态行） ---------- */
+  /* ---------- Agent bar tabs (AgentTabStrip / AgentPanel status line) ---------- */
   '关闭页签': 'Close tab',
   '目标': 'Goal',
   '子代理': 'Sub-agent',
@@ -461,13 +462,13 @@ const dict: Record<string, string> = {
   '打开一份目标下的文档，它的导师会在这里出现。': 'Open a document under a goal and its tutor will appear here.',
   '{0} 枚页签被拦下（文档区还开着，或导师正在跑）': '{0} tab(s) were blocked (document tabs still open, or a tutor is running)',
 
-  /* ---------- 固定聊天（agent 栏最左侧的常驻页签，纯聊天） ---------- */
+  /* ---------- Pinned chat (the resident tab at the far left of the agent bar, plain chat) ---------- */
   '聊天': 'Chat',
   '自由聊天暂不支持图片，图片已去掉': 'Free chat does not support images yet — images were dropped',
   '这一轮没有跑完：{0}': 'This turn did not finish: {0}',
   '这一段正在运行，先停止再删除': 'This conversation is running — stop it before deleting',
 
-  /* ---------- 记忆管理（文档区 kind 'mind' 页签 / 超级导师设置 → 记忆管理） ---------- */
+  /* ---------- Memory management (document area kind 'mind' tab / Super Tutor settings → Memory management) ---------- */
   '记忆': 'Memory',
   '查看与编辑本目标的导师记忆': 'View and edit the tutor memory of this goal',
   '工作记忆（本目标）与长期记忆（跨目标）': 'Working memory (this goal) and long-term memory (all goals)',
@@ -486,7 +487,7 @@ const dict: Record<string, string> = {
   '记忆已更新': 'Memory updated',
   '记忆已删除': 'Memory deleted',
   '记忆已清空': 'Memory cleared',
-  /* 两类记忆 + 新管理器 */
+  /* Two memory kinds + the new manager */
   '长期记忆': 'Long-term memory',
   '工作记忆': 'Working memory',
   '长期': 'Long-term',
@@ -536,7 +537,7 @@ const dict: Record<string, string> = {
   '导师记忆管理 (Memory)': 'Tutor memory (Memory)',
   '工作记忆跟着目标走、长期记忆跨目标共享；两者都不会自动进上下文': 'Working memory follows the goal, long-term memory is shared across goals; neither enters the context automatically',
 
-  /* ---------- 智能体团队三栏（左侧 Agent 列表 + 右侧对话历史侧栏） ---------- */
+  /* ---------- Agent team three-pane layout (left Agent list + right conversation history sidebar) ---------- */
   '智能体列表': 'Agents',
   '展开智能体列表': 'Expand agent list',
   '收起智能体列表': 'Collapse agent list',

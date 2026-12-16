@@ -1,10 +1,10 @@
-/** 这个文件负责什么：界面状态（state.json）的形状与写出——「上次看到哪儿」、页签、暂存区与本地文件那一份。 */
+/** This file owns: the shape and write-out of UI state (state.json) — 'where last seen', tabs, draft area, and the local-files copy. */
 
 import type { Drafts } from '../drafts'
 import { DEFAULT_SCHEDULE_SOUND } from '../schedule'
 import type { DocKind, DocScroll, FavoriteItem, LearnStore, LearnTab, LocalFile, MemoryItem, WorkflowEntry } from '../types'
 
-/** state.json 只存各 Agent 实体的长期记忆；工作记忆按目标进 mind.json */
+/** state.json stores only each Agent entity's long-term memory; working memory goes per goal into mind.json */
 function memoryForState(store: LearnStore): Record<string, unknown> | null {
   const m = store.memory
   if (!m) return null
@@ -17,65 +17,74 @@ function memoryForState(store: LearnStore): Record<string, unknown> | null {
 }
 
 /**
- * 界面状态（相对用户目录的 state.json）。
+ * UI state (state.json relative to the user directory).
  *
- * 它装的是「上次看到哪儿」：当前目标 / 节点 / 对话，以及**打开着哪些页签**、
- * 拖进来过哪些本地文件。与教学文档分开存：这些不是学习数据，丢了不影响学过的东西，
- * 但不该每次启动都从头来一遍——重开应用，上次开着的几个文档还在，这是页签的意义。
+ * It holds 'where last seen': current goal / node / conversation, **which tabs are
+ * open**, which local files were dragged in. Stored separately from teaching docs:
+ * these are not learning data; losing them does not affect what was learned, but it
+ * should not start over every launch — reopen the app, the documents you had open are
+ * still there; that is the point of tabs.
  *
- * 存进来的一律是原始值，校验交给 store 的 normalizeLearnStore：手改过的 state.json
- * 指向一个已经删掉的节点，是必须有兜底的（否则启动就白屏）。
+ * What is stored is always raw values; validation is delegated to the store's
+ * normalizeLearnStore: a hand-edited state.json pointing at a deleted node must have
+ * a fallback (otherwise the launch goes white-screen).
  */
 export interface LearnState {
   activeGoalId: string | null
   activeNodeId: string | null
   activeConversationId: string | null
-  /** 文档区：分组 + 分割（见 learn/groups 的 DocWorkspace） */
+  /** Document area: groups + splits (see learn/groups's DocWorkspace) */
   docArea?: unknown
-  /** 旧字段：文档区只有一排页签时的平铺列表。保留只为读回旧文件（写出时不写） */
+  /** Legacy field: flat list when the document area had one row of tabs. Kept only to read back legacy files (not written out) */
   tabs?: LearnTab[]
-  /** 旧字段：那一排页签里激活的一个。理由同上 */
+  /** Legacy field: the one active tab in that row. Same reason as above */
   activeTab?: string | null
-  /** 暂存区：改了还没保存的正文，键是页签 id（见 learn/drafts） */
+  /** Draft area: body changed but unsaved, keyed by tab id (see learn/drafts) */
   drafts?: Drafts
-  /** 每一份文档读到哪儿了（键 = 页签 id；见 learn/types 的 DocScroll） */
+  /** Where each document was read to (key = tab id; see learn/types's DocScroll) */
   docScroll?: DocScroll
-  /** 最近打开过的本地文件 */
+  /** Recently opened local files */
   localFiles?: LocalFile[]
-  /** 收藏夹：文档与网页（见 learn/favorites） */
+  /** Favorites: documents and web pages (see learn/favorites) */
   favorites?: FavoriteItem[]
-  /** 收藏分组的登记表（空组也要能存在；见 learn/favorites 的分组段） */
+  /** Registry of favorite groups (empty groups must be able to exist; see learn/favorites's group section) */
   favGroups?: string[]
   /**
-   * 全局工作流（跨目标、跟着用户走；目标级的在各自目录的 workflow.json）。
-   * 曾经还存过每条工作流的思考档位（efforts），2026-10-25 删除：档位全应用只有
-   * 全局滑条一份。旧文件里的 efforts 键读回时直接忽略（见 parseDocs）。
+   * Global workflows (cross-goal, travel with the user; goal-level ones live in each
+   * directory's workflow.json). It once also stored each workflow's reasoning tier
+   * (efforts), removed 2026-10-25: the whole app has only the global slider for the
+   * tier. The efforts key in legacy files is ignored on read-back (see parseDocs).
    */
   workflows?: { global?: WorkflowEntry[] }
   /**
-   * 记忆库里的**长期**那一半（见 learn/memory），按 Agent 实体分开存。
+   * The **long-term** half of the memory store (see learn/memory), stored separately
+   * per Agent entity.
    *
-   * 长期记忆跨目标、跟着用户走，不属于任何一个目标的目录，所以和全局工作流一样存在这里；
-   * 工作记忆按目标落在各自目录的 mind.json（见 buildDocs）。旧文件的顶层 `long` 仍会被
-   * normalizeMemoryStore 并进 tutor 的长期记忆。
+   * Long-term memory crosses goals and travels with the user, not belonging to any
+   * goal's directory, so like global workflows it lives here; working memory goes per
+   * goal into each directory's mind.json (see buildDocs). A legacy file's top-level
+   * `long` is still merged into the tutor's long-term memory by
+   * normalizeMemoryStore.
    */
   memory?: { personal?: Record<string, { long?: MemoryItem[] }>; long?: MemoryItem[] }
   /**
-   * 视频资源（见 learn/types 的 VideoResource）：用户级，整块存在这里。
-   * 新字段进 state.json 要同时改三处：buildState（写）/ parseDocs（搬）/ normalize（读），
-   * 少任何一处都是「写下去了、读不回来」——videos 就是在中间这层漏过。
+   * Video resources (see learn/types's VideoResource): user-level, stored as a whole
+   * here. Adding a field to state.json means changing three places at once: buildState
+   * (write) / parseDocs (carry over) / normalize (read); missing any one is 'written
+   * but cannot be read back' — videos leaked through the middle layer.
    */
   videos?: unknown
   /**
-   * 日程（见 learn/schedule）：提醒清单 + 铃声设置。同样**整块**存在这里——
-   * 它是用户级数据（不挂目标），漏一个字段就等于「写下去了、读不回来」。
+   * Schedule (see learn/schedule): reminder list + ringtone setting. Likewise stored
+   * **as a whole** here — it is user-level data (not goal-bound); missing one field is
+   * the same 'written but cannot be read back'.
    */
   schedule?: unknown
-  /** 旧字段：页签之前，「文档区在看教学文档还是笔记」。保留只为读回旧文件 */
+  /** Legacy field: before tabs, 'whether the document area viewed a teaching doc or a note'. Kept only to read back legacy files */
   activeDoc?: DocKind
-  /** agent 栏的页签（见 learn/agentTabs）。原样落盘，校验交给 normalizeLearnStore */
+  /** Agent-bar tabs (see learn/agentTabs). Persisted verbatim; validation delegated to normalizeLearnStore */
   agentTabs?: unknown
-  /** agent 栏当前激活的页签（agentTabKey 的结果） */
+  /** Currently active agent-bar tab (result of agentTabKey) */
   agentActiveTab?: unknown
 }
 
@@ -85,47 +94,54 @@ export function buildState(store: LearnStore): Record<string, unknown> {
     activeGoalId: store.activeGoalId,
     activeNodeId: store.activeNodeId,
     activeConversationId: store.activeConversationId,
-    // 文档区（分组 + 分割，见 learn/groups）。旧版这里是平铺的 tabs / activeTab，
-    // 写出的一律是新结构；旧文件由 groups 的 normalizeDocs 在读回来的路上折成单组
+    // Document area (groups + splits, see learn/groups). The legacy version here was flat tabs / activeTab,
+    // writes are always the new structure; legacy files are folded into a single group on the read-back path by groups's normalizeDocs
     docArea: store.docArea,
     drafts: store.drafts,
-    // 读到哪儿了：空表不写（与专注同一条纪律——空字段只会让读代码的人以为这里存过东西）
+    // Where read to: empty table not written (same discipline as focus — an empty field only makes readers think something was stored here)
     ...(Object.keys(store.docScroll ?? {}).length ? { docScroll: store.docScroll } : {}),
     localFiles: store.localFiles,
-    // 收藏夹只在真有东西时写：空清单只会让人以为收藏过什么（与 workflows 同一条纪律）
+    // Favorites written only when there is really something: an empty list only makes people think something was favorited (same discipline as workflows)
     ...(store.favorites?.length ? { favorites: store.favorites } : {}),
-    // 分组登记表只在真有组时写（与 favorites 同一条纪律）
+    // Group registry written only when there are really groups (same discipline as favorites)
     ...(store.favGroups?.length ? { favGroups: store.favGroups } : {}),
-    // 全局工作流没有就不写：空清单只会让人以为登记过东西（与 mind.json / method.json 同一条纪律）。
+    // Global workflows omitted when empty: an empty list only makes people think something was registered (same discipline as mind.json / method.json).
     ...(store.workflows?.global?.length ? { workflows: { global: store.workflows.global } } : {}),
     /*
-     * 长期记忆：只在真有条目时写（与 workflows 同一条纪律——空清单只会让人以为存过什么）。
-     * 工作记忆不在这里：它按目标写在各自目录的 mind.json（见 buildDocs）。
+     * Long-term memory: written only when there are really entries (same discipline
+     * as workflows — an empty list only makes people think something was stored).
+     * Working memory is not here: it is written per goal into each directory's
+     * mind.json (see buildDocs).
      */
     ...(memoryForState(store) ? { memory: memoryForState(store) } : {}),
-    // 日程：有条目、或铃声被改过才写（默认铃声不值得占字段；改过就得记住）
+    // Schedule: written when there are entries, or the ringtone was changed (the default ringtone is not worth a field; once changed it must be remembered)
     ...(hasSchedule(store.schedule) ? { schedule: store.schedule } : {}),
     /*
-     * 视频资源（见 learn/types 的 VideoResource）：与日程同一条纪律——有才写。
-     * **这一行曾经漏过**：资源只在内存里，一落盘就没了（用户报「选集和进度不生效」）。
-     * 新字段进 LearnStore 时记得同时补到这里，归一那头在 normalize/index。
+     * Video resources (see learn/types's VideoResource): same discipline as schedule
+     * — write only when present. **This row once leaked**: resources were in memory
+     * only and gone on persistence (user reported 'selections and progress do not
+     * take effect'). When adding a field to LearnStore remember to add it here too;
+     * the normalize side is in normalize/index.
      */
     ...(store.videos?.length ? { videos: store.videos } : {}),
     /*
-     * agent 栏的页签：只在真有页签时写（与 favorites 同一条纪律）。
-     * 激活项跟着页签走——没有页签时的 null 是默认值，不值得占一个字段。
+     * Agent-bar tabs: written only when there really are tabs (same discipline as
+     * favorites). The active entry follows the tabs — the null with no tabs is the
+     * default, not worth a field.
      */
     ...(store.agentTabs?.length ? { agentTabs: store.agentTabs } : {}),
     ...(store.agentActiveTab ? { agentActiveTab: store.agentActiveTab } : {}),
-    // 随笔窗口的位置与大小：拖过一次才写（没拖过就是默认值，不占字段）
+    // Note window position and size: written only after dragged once (never dragged = default, no field)
   }
 }
 
 /**
- * 日程要不要写进 state.json：有条目，或者铃声不是默认那一档。
+ * Whether to write the schedule into state.json: there are entries, or the ringtone
+ * is not the default tier.
  *
- * 与上面同一条纪律（空结构不写），但多认一个条件：日程表可以是空的，
- * 而「我把铃声换成了钟声」这件事必须记住——它只活在这份文件里。
+ * Same discipline as above (no empty structure written), but one more condition
+ * recognized: the schedule table may be empty, while 'I changed the ringtone to the
+ * bell' must be remembered — it lives only in this file.
  */
 const hasSchedule = (s?: { items: unknown[]; sound?: { preset?: string; volume?: number } }): boolean =>
   !!s &&

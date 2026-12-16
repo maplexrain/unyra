@@ -1,10 +1,12 @@
 /**
- * 智能体团队（Tab 页版 AgentPanel）宿主协调器。
+ * Host coordinator for the agent team (the tabbed AgentPanel).
  *
- * 职责：
- * 1. 管理智能体团队单例页签（kind: 'agentTeam'）的打开、聚焦与 Ctrl+Q 往返切换；
- * 2. 只在**用户主动打开**、Ctrl+Q 或新 ask 表单到来时切换页签；
- *    agent 被激活 / 工作流启动**绝不自动跟踪跳页**，用户停在原页面。
+ * Responsibilities:
+ * 1. Manage open / focus / Ctrl+Q round-trip switching of the singleton agent-team tab
+ *    (kind: 'agentTeam');
+ * 2. Switch tabs only on **user-initiated open**, Ctrl+Q, or a new ask form; when an agent is
+ *    activated / a workflow starts, it **never auto-follows by jumping tabs** — the user stays
+ *    on the original page.
  */
 
 import { useCallback, useEffect, useRef } from 'react'
@@ -26,7 +28,7 @@ function resolveTeamTabRef(store: LearnStore, convId?: string): TabRef {
   return store.activeGoalId ? { kind: 'agentTeam', goalId: store.activeGoalId } : { kind: 'agentTeam' }
 }
 
-/** 任意分屏组中当前激活的页签是否为智能体团队页签（传 goalId 时校验所属目标） */
+/** Whether the currently active tab in any split group is the agent-team tab (validates the owning goal when goalId is passed) */
 export function isAgentTeamVisible(store: LearnStore, goalId?: string | null): boolean {
   return store.docArea.groups.some(
     (g) =>
@@ -43,8 +45,9 @@ export function isAgentTeamVisible(store: LearnStore, goalId?: string | null): b
 }
 
 /**
- * 将 agentActiveTab 同步到指定会话：目标会话会补齐并激活对应 goal 页签；
- * 找不到会话时不动页签，也不再回落到已删除的自由对话。
+ * Sync agentActiveTab to the given conversation: the target conversation fills in and activates
+ * the corresponding goal tab; if the conversation cannot be found, tabs are untouched and
+ * there is no fallback to a deleted free chat.
  */
 export function syncAgentTabForConversation(store: LearnStore, convId: string): LearnStore {
   const conv = conversationById(store, convId)
@@ -81,7 +84,7 @@ export function useAgentTeamHost({
   const focusTimerRef = useRef<number | null>(null)
   const prevAskIdsRef = useRef<Set<string>>(new Set())
 
-  // 持续记住最近一次在焦点格打开的非智能体团队页签，供 Ctrl+Q 切回
+  // Keep remembering the last non-agent-team tab opened in the focused pane, for Ctrl+Q to switch back
   useEffect(() => {
     const focused = focusedTab(getLatest().docArea)
     if (focused && focused.ref.kind !== 'agentTeam') {
@@ -158,7 +161,7 @@ export function useAgentTeamHost({
     openAgentTeam({ focusInput: true })
   }, [openAgentTeam])
 
-  // 监听 api.ask 结构化表单：有新提问到来时对齐会话并确保页签可见
+  // Listen to the api.ask structured form: align the conversation and make sure the tab is visible when a new question arrives
   useEffect(() => {
     const currentEntries = Object.entries(agent.pendingAskByConv).filter(([, ask]) => Boolean(ask))
     const currentIds = new Set(currentEntries.map(([, ask]) => ask.id))

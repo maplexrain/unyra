@@ -18,7 +18,7 @@ const scopeGutterMarker = new (class extends GutterMarker {
   override elementClass = 'cm-scope-gutter'
 })()
 
-/** 最大向上回溯查找可折叠代码块的行数，保障超大文档下的毫秒级性能 */
+/** Max lines to walk upward looking for a foldable block; keeps millisecond-level performance on huge documents */
 const MAX_LOOKBACK_LINES = 160
 
 export interface ScopeRange {
@@ -27,7 +27,7 @@ export interface ScopeRange {
 }
 
 /**
- * 探测包含当前光标位置的最内层代码块作用域
+ * Detect the innermost code block scope containing the current cursor position
  */
 export function findEnclosingScope(
   state: EditorView['state'],
@@ -43,7 +43,7 @@ export function findEnclosingScope(
     const fold = foldable(state, line.from, line.to)
     if (fold) {
       const endLine = state.doc.lineAt(fold.to)
-      // 必须是跨行代码块（行数 >= 2），且当前光标行位于 [l, endLine.number] 闭区间内
+      // Must be a multi-line block (line count >= 2), and the cursor line lies within the closed interval [l, endLine.number]
       if (endLine.number > l && curLine.number <= endLine.number) {
         return { start: l, end: endLine.number }
       }
@@ -64,9 +64,10 @@ function buildScopeDecorations(state: EditorView['state'], scope: ScopeRange | n
 }
 
 /**
- * 代码块（当前作用域）样式突出插件：
- * 根据光标所在位置，自动侦测并高亮当前最内层包含代码块（函数、类、对象、HTML标签、Markdown 代码块等），
- * 提供与当前光标行协调的层次化背景突显。
+ * Active-block scope highlight plugin:
+ * based on the cursor position, detect and highlight the innermost enclosing block (function,
+ * class, object, HTML tag, Markdown code block, etc.), with a layered background highlight matching
+ * the cursor line.
  */
 export const scopeHighlightPlugin = ViewPlugin.fromClass(
   class {
@@ -101,8 +102,8 @@ export const scopeHighlightPlugin = ViewPlugin.fromClass(
 )
 
 /**
- * 作用域行号突出插件：
- * 基于 gutterLineClass 为处于当前作用域代码块范围内的行号添加 .cm-scope-gutter 标记
+ * Scope gutter line plugin:
+ * adds the .cm-scope-gutter marker via gutterLineClass to line numbers within the active block scope
  */
 export const scopeGutterHighlighter = gutterLineClass.compute(['selection', 'doc'], (state) => {
   const scope = findEnclosingScope(state, state.selection.main.head)

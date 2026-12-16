@@ -1,22 +1,22 @@
 /**
- * 连线几何与点选：命中测试（hitTest）、贝塞尔曲线控制点（edgeCurve）、
- * 直角路由（edgeElbow / edgeRoute，穿卡时 A* 绕行）、路径 d（edgePathD）、
- * 线上取点（edgePointAt）、连线的点选（edgeAt）。
- * 两端小圆点已经去掉（用户 2026-12-12：快速跳转改由 hover 线时 A/B 完成），
- * 所以不再有 edgeDots / edgeDotAt。
- * 从 structureView.ts 拆出（纯搬运，逻辑与注释原样）。
+ * Edge geometry and hit testing: hitTest, Bezier control points (edgeCurve), orthogonal routing
+ * (edgeElbow / edgeRoute, A* detour around cards), path d (edgePathD), point on edge (edgePointAt),
+ * edge picking (edgeAt).
+ * The end dots are gone (user 2026-12-12: quick jump now happens via A/B on hover edge), so there
+ * is no edgeDots / edgeDotAt anymore. Split out of structureView.ts (pure move; logic and comments
+ * unchanged).
  */
 
 import { defaultHeight, rectOf, type EdgeStyle, type HeightOf } from '../../../../learn/structure'
 import { EDGE_ANCHOR_Y } from './palette'
 import type { CanvasEdge, CardView } from './viewModel'
 
-/* ---------- 命中测试与连线几何（与 v1 同一套，卡片形状换成 CardView） ---------- */
+/* ---------- Hit testing and edge geometry (same as v1; card shape swapped to CardView) ---------- */
 
 /**
- * 指针路径上的卡片索引缓存：edgeAt 每次 pointermove 都会跑，
- * 不能在里面重新 `new Map(cards.map(...))`。cards 数组在两次 pointermove 之间
- * 是同一个引用，WeakMap 命中即可。
+ * Per-pointer-move card-index cache on the pointer path: edgeAt runs on every pointermove, so it
+ * must not re-`new Map(cards.map(...))` inside. The cards array is the same reference between two
+ * pointermove events; a WeakMap hit suffices.
  */
 const cardMapCache = new WeakMap<readonly CardView[], Map<string, CardView>>()
 
@@ -29,7 +29,7 @@ function cardMapOf(cards: readonly CardView[]): Map<string, CardView> {
   return map
 }
 
-/** 点到折线/贝塞尔采样点的包围盒粗筛：不在附近的边连逐点距离都不用算 */
+/** Coarse filter on the bounding box around the polyline/Bezier sample point: edges not nearby skip the per-point distance entirely. */
 function pointsNear(
   points: readonly Point[],
   x: number,
@@ -50,7 +50,7 @@ function pointsNear(
   return x >= minX - pad && x <= maxX + pad && y >= minY - pad && y <= maxY + pad
 }
 
-/** 世界坐标落在哪张卡上（拖动连线时指针被容器捕获，只有几何判断可靠） */
+/** Which card a world coordinate lands on (while dragging an edge the pointer is captured by the container; only geometry judgment is reliable). */
 export function hitTest(cards: readonly CardView[], x: number, y: number, height: HeightOf = defaultHeight): CardView | null {
   for (let i = cards.length - 1; i >= 0; i--) {
     const rect = rectOf(cards[i], height)
@@ -64,7 +64,7 @@ export interface Point {
   y: number
 }
 
-/** 父卡在上、子卡在下的同列堆叠：走竖向锚点，别画成「右出再折回左进」 */
+/** Parent card above, child below in the same column: go through the vertical anchor; do not draw as 'exit right, fold back to left inlet'. */
 function isVerticalEdge(from: RectLike, to: RectLike, anchor?: { from?: number; to?: number }): boolean {
   if (anchor?.from != null || anchor?.to != null) return false
   const overlap =
@@ -72,7 +72,7 @@ function isVerticalEdge(from: RectLike, to: RectLike, anchor?: { from?: number; 
   return to.y >= from.y + from.height + 8 && overlap >= Math.min(from.width, to.width) * 0.5
 }
 
-/** 一条连线的三次贝塞尔控制点：横向从左卡右沿出、进右卡左沿；纵向从下沿出、进上沿 */
+/** Cubic Bezier control points for one edge: horizontally exit the left card's right edge and enter the right card's left edge; vertically exit the bottom edge and enter the top edge. */
 export function edgeCurve(
   from: CardView,
   to: CardView,
@@ -91,9 +91,10 @@ export function edgeCurve(
   const p0 = { x: fromRect.x + fromRect.width, y: fromRect.y + (anchor?.from ?? EDGE_ANCHOR_Y) }
   const p3 = { x: toRect.x, y: toRect.y + (anchor?.to ?? EDGE_ANCHOR_Y) }
   /*
-   * 同源多边时，宿主会传入一条扇出车道。把两个控制点都放到车道上，
-   * 曲线就变成「水平出 → 沿车道竖走 → 水平进」的平滑 S 形；不同边用不同
-   * 车道，竖段彼此嵌套，不再各自找中线交叉成一团。
+   * When same-source fans out, the host passes a fan-out lane. Put both control points on the lane;
+   * the curve becomes a smooth S: 'horizontal out → vertical along the lane → horizontal in'.
+   * Different edges use different lanes; the vertical segments nest within each other instead of
+   * crossing the centerline into a tangle.
    */
   const lane = laneX != null && Number.isFinite(laneX)
     ? Math.min(Math.max(laneX, p0.x + 8), p3.x - 8)
@@ -105,7 +106,7 @@ export function edgeCurve(
   return [p0, { x: p0.x + bend, y: p0.y }, { x: p3.x - bend, y: p3.y }, p3]
 }
 
-/* ---------- 直角路由：绕开卡片 ---------- */
+/* ---------- Orthogonal routing: go around cards ---------- */
 
 export const EDGE_CLEARANCE = 16
 export const EDGE_STUB = 20
@@ -140,14 +141,14 @@ function intersectsRect(a: RectLike, b: RectLike): boolean {
   return a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height
 }
 
-/** 老画法：右出 → 竖直 → 右进；没有卡片挡路就用它（一张图一种线型） */
+/** Old drawing: exit right → vertical → enter right; use it when no card blocks (one line style per graph). */
 export function edgeElbow(start: Point, end: Point): Point[] {
   if (Math.abs(start.y - end.y) < 0.5) return [start, end]
   const midX = end.x > start.x + 48 ? (start.x + end.x) / 2 : start.x + 40
   return [start, { x: midX, y: start.y }, { x: midX, y: end.y }, end]
 }
 
-/** 竖向堆叠的折线：同列直落；横向错位时在两张卡之间折一次 */
+/** Vertical-stack polyline: drop straight down in the same column; fold once between two cards when offset horizontally. */
 function edgeVertical(start: Point, end: Point): Point[] {
   if (Math.abs(start.x - end.x) < 0.5) return [start, end]
   const midY = start.y + Math.max(24, (end.y - start.y) * 0.5)
@@ -185,7 +186,7 @@ function manhattan(a: Point, b: Point): number {
   return Math.abs(a.x - b.x) + Math.abs(a.y - b.y)
 }
 
-/** A* 的开集：二叉堆。拖节点时每条边都要重算，别用「每次扫一遍找最小」 */
+/** A* open set: binary heap. Every edge recomputes while dragging a node; do not 'scan for the minimum each time'. */
 class OpenSet {
   private ids: number[] = []
   private keys: number[] = []
@@ -245,7 +246,7 @@ const STEPS: ReadonlyArray<readonly [number, number, number]> = [
   [0, -1, 2],
 ]
 
-/** 在障碍之间找一条横平竖直的路（A*，代价 = 长度 + 拐弯；网格取端点 + 障碍边这些线） */
+/** Find a horizontal/vertical path between obstacles (A*; cost = length + turns; grid takes endpoint + obstacle-edge lines). */
 function orthogonalRoute(start: Point, end: Point, solids: readonly RectLike[]): Point[] | null {
   const xs = axisLines(
     [start.x, end.x],
@@ -326,8 +327,9 @@ function orthogonalRoute(start: Point, end: Point, solids: readonly RectLike[]):
 }
 
 /**
- * 一条边画在哪：直角折线，遇到卡片绕着走。先试老画法（不穿卡就用），
- * 穿不过去才 A* 绕行；接入位置固定（源右沿出、目标左沿进）。
+ * Where one edge draws: orthogonal polyline, routed around cards. Try the old drawing first (use
+ * it if it does not cross a card); A* detour only when it cannot pass through. Attachment positions
+ * are fixed (exit source right edge, enter target left edge).
  */
 export function edgeRoute(
   from: CardView,
@@ -394,7 +396,7 @@ function distanceToSegment(x: number, y: number, a: Point, b: Point): number {
   return Math.hypot(x - (a.x + dx * t), y - (a.y + dy * t))
 }
 
-/** 路径的 d：折线直接连，曲线要四个贝塞尔控制点 */
+/** Path d: polyline connects directly; a curve needs four Bezier control points. */
 export function edgePathD(points: readonly Point[], style: EdgeStyle = 'straight'): string {
   if (style === 'curved' && points.length === 4) {
     const [p0, p1, p2, p3] = points
@@ -422,7 +424,7 @@ function polylineAt(points: readonly Point[], t: number): Point {
   return points[points.length - 1]
 }
 
-/** 线上参数 t 处的点：折线按累计长度取，曲线是三次贝塞尔 */
+/** Point at parameter t on the edge: polyline by cumulative length, curve is cubic Bezier. */
 export function edgePointAt(points: readonly Point[], t: number, style: EdgeStyle = 'straight'): Point {
   if (style === 'curved' && points.length === 4) {
     const [p0, p1, p2, p3] = points
@@ -451,22 +453,22 @@ function edgePointsOf(
   return style === 'curved' ? edgeCurve(from, to, height, anchor) : edgeRoute(from, to, cards, height, anchor)
 }
 
-/** 点在哪条连线上（阈值内取最近） */
+/** Which edge the point is on (nearest within threshold). */
 export interface EdgeProjection {
-  /** 线上离点最近的位置 */
+  /** Nearest position on the edge to the point. */
   x: number
   y: number
-  /** 最近点在整条路径上的参数 0..1 */
+  /** Nearest point's parameter on the whole path, 0..1. */
   t: number
-  /** 最近点距起点的弧长 */
+  /** Arc length from the nearest point to the start. */
   along: number
-  /** 整条路径的弧长 */
+  /** Arc length of the whole path. */
   length: number
-  /** 点到线的距离 */
+  /** Distance from point to line. */
   distance: number
 }
 
-/** 把指针投影到一条路径上：沿线标签用它决定「鼠标左右各能放多少字」 */
+/** Project the pointer onto a path: the in-line label uses it to decide how many letters fit on each side of the mouse. */
 export function edgeProjection(
   points: readonly Point[],
   x: number,

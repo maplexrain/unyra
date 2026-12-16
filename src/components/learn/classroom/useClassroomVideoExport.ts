@@ -6,7 +6,7 @@ import { beginSfxCapture } from '../../../learn/classroom/sfx/sfxEngine'
 import type { LessonScheduler } from '../../../learn/classroom/LessonScheduler'
 import type { PlaybackStatus } from '../../../learn/classroom/types'
 
-/** 导出画布固定 16:9；课堂画布本身也是 16:9，截图只做等比缩放与留边 */
+/** Exported canvas is fixed at 16:9; the classroom canvas itself is 16:9, so screenshots only scale proportionally and pad */
 const OUT_W = 1280
 const OUT_H = 720
 const FRAME_INTERVAL_MS = 1000 / 20
@@ -22,7 +22,7 @@ const MIME_CANDIDATES = [
   'video/webm',
 ]
 
-/** 挑选当前 Chromium 支持的录制格式；MP4 优先，实在不支持时退回 WebM */
+/** Pick the recording format supported by current Chromium; MP4 first, fall back to WebM if unsupported */
 export function pickClassroomVideoMime(
   isSupported: (mime: string) => boolean = (mime) =>
     typeof MediaRecorder !== 'undefined' && MediaRecorder.isTypeSupported(mime),
@@ -39,7 +39,7 @@ function safeFileName(title: string): string {
   return cleaned || '课堂视频'
 }
 
-/** 把 TTS 与音效两条音频流混成一条；只有一条时直接用，不额外建 AudioContext */
+/** Mix the TTS and sound-effect audio streams into one; use a single stream directly, without creating an extra AudioContext */
 function mixAudioStreams(streams: MediaStream[]): {
   stream: MediaStream
   ctx: AudioContext | null
@@ -72,8 +72,9 @@ export interface ClassroomVideoExportOptions {
 }
 
 /**
- * 把当前课堂按真实播放录成视频：画面来自窗口截图的连续帧，声音来自课堂 TTS 的 WebAudio 捕获。
- * 不引入 FFmpeg：Chromium 支持 H.264/AAC 时直接出 MP4，不支持时明确退回 WebM。
+ * Record the current classroom as a video played for real: visuals come from consecutive window
+ * screenshot frames, audio from the classroom TTS WebAudio capture. No FFmpeg: output MP4
+ * directly when Chromium supports H.264/AAC, and fall back explicitly to WebM otherwise.
  */
 export function useClassroomVideoExport({
   status,
@@ -135,7 +136,7 @@ export function useClassroomVideoExport({
       const dh = rect.height * scale
       ctx.drawImage(img, (OUT_W - dw) / 2, (OUT_H - dh) / 2, dw, dh)
     } catch {
-      // 单帧抓取失败不打断整段录制；下一拍继续
+      // A single frame grab failure does not interrupt the whole recording; continue on the next beat
     } finally {
       frameBusyRef.current = false
     }
@@ -249,7 +250,7 @@ export function useClassroomVideoExport({
     playbackSeenRef.current = false
     chunksRef.current = []
 
-    // 先抓一帧，避免视频开头是一张空白画布
+    // Grab one frame first, so the video does not open on a blank canvas
     await drawFrame()
 
     const ttsAudio = defaultClassroomTTS.beginAudioCapture()
@@ -334,8 +335,8 @@ export function useClassroomVideoExport({
     scheduler.seekTo(0, 0)
   }, [drawFrame, getScheduler, reset, saveBlob, setExportState, stopFrameLoop])
 
-  // 播放自然结束：留 400ms 收尾，确保最后一句字幕与画面进入视频。
-  // 必须先见过 playing，避免从「已演播完毕」的课堂点导出时被旧状态立刻收掉。
+  // Natural playback end: keep 400ms for the tail, so the last subtitle and frame make it into the video.
+  // Must have seen playing first, so exporting from a classroom that already finished playing is not cut off immediately by stale state.
   useEffect(() => {
     if (status === 'playing') playbackSeenRef.current = true
     if (stateRef.current !== 'recording' || status !== 'ended' || !playbackSeenRef.current) return

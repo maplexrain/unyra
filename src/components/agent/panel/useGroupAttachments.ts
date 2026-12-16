@@ -1,9 +1,11 @@
 /**
- * 群聊输入区的待发送附件：图片走 PendingImage（字节 + 预览地址），
- * 其余文件走 PendingFile（文本 / 二进制），发送时由群聊桥转存进目标资源库。
+ * Pending attachments for the group composer: images go through PendingImage (bytes + preview
+ * URL), other files through PendingFile (text / binary); on send the group bridge re-stores
+ * them into the target resource library.
  *
- * 与私聊 useComposer 的附件段同一条纪律：**只在内存里**，发出去的那一刻才落盘。
- * 这里单独成文件，是因为群聊输入区不是 Composer（没有会话历史、模型菜单那套状态）。
+ * Same discipline as the private-chat useComposer attachment segment: **in memory only**, written
+ * to disk at the moment they are sent. Its own file because the group composer is not a Composer
+ * (no conversation history or model-menu state).
  */
 import { useEffect, useRef, useState } from 'react'
 import type { PendingFile, PendingImage } from '../../../agent/types'
@@ -15,15 +17,15 @@ import { t } from '../../../i18n'
 export interface GroupAttachmentsApi {
   images: PendingImage[]
   files: PendingFile[]
-  /** 从剪贴板粘进来的图（只当附件，不往输入框里塞文件名） */
+  /** Image pasted from the clipboard (attachment only; the file name is not stuffed into the composer) */
   pasteImages: (e: React.ClipboardEvent) => void
-  /** 从外面拖进来的一批文件 */
+  /** A batch of files dragged in from outside */
   addDropped: (list: File[]) => Promise<void>
-  /** 走系统对话框挑文件（图片 / 文本 / 二进制都由 readAttach 判） */
+  /** Pick files via the system dialog (image / text / binary all decided by readAttach) */
   pickAttachment: () => Promise<void>
   removeImage: (id: string) => void
   removeFile: (id: string) => void
-  /** 清空待发送附件，放掉预览 object URL */
+  /** Clear pending attachments and release preview object URLs */
   clearAttachments: () => void
   hasAttachments: boolean
 }
@@ -56,7 +58,7 @@ export function useGroupAttachments({
     if (added.length) setImages((prev) => [...prev, ...added])
   }
 
-  /** 收纳一批刚进来的文件：图片并入图片通道，其余进文件列表 */
+  /** Take in a batch of newly arrived files: images merge into the image channel, the rest into the file list */
   const addPendingFiles = (list: PendingFile[]): void => {
     if (!list.length) return
     const pics = list.filter((p) => p.image).map((p) => p.image as File)

@@ -9,41 +9,46 @@ import {
 import { isAssetUrl } from './assets'
 
 /**
- * 用户画像的纯函数：解析、展示用派生值、以及一段写给模型看的画像说明。
+ * Pure functions for the user profile: parsing, display-derived values, and a profile blurb
+ * written for the model to read.
  *
- * 这里不碰存储也不碰 React，便于单测——尤其是 profilePromptBlock 的边界
- * （空画像不污染提示词、未填写的字段不出现、语言单独强调）。
+ * No storage and no React here, so unit tests are easy — especially the boundary cases of
+ * profilePromptBlock (empty profile does not pollute the prompt, unfilled fields are omitted,
+ * language is emphasized separately).
  *
- * 注意 profilePromptBlock **不再是导师主提示词的一部分**（2026-09 改）：导师改成主动取
- * （api.userInfo.get，见 user/fields 的 profileForModel）。这条路现在只服务「了解」那种
- * 没有工具的一次性释义（它取不到画像，而它唯一要画像的地方就是语言）。
+ * Note: profilePromptBlock is **no longer part of the mentor's main prompt** (changed 2026-09):
+ * the mentor now fetches it proactively (api.userInfo.get, see profileForModel in user/fields).
+ * This path now serves only the one-off 'explain' interpretation, which has no tool (it cannot
+ * fetch the profile, and the only profile thing it needs is language).
  */
 
 const str = (v: unknown): string => (typeof v === 'string' ? v.trim() : '')
 
 /**
- * 头像只接受 **URL**：内置资源（`asset:头像文件.png`，图片落在 `{user}/assets/`）或外链
- * （http / https）。其余一律当没填。
+ * The avatar accepts a **URL** only: a built-in resource (`asset:avatar-file.png`, image under
+ * `{user}/assets/`) or an external link (http / https). Anything else counts as unfilled.
  *
- * 两道闸都是为了同一件事——**别让字节混进画像字段**：
+ * Both gates serve the same purpose — **keep bytes out of the profile field**:
  *
- * - `data:` 直接拒（需求原文：「不再使用base64，因为太过庞大」，还特意点了
- *   「避免其他手段传入base64」）。从前这里反过来，只认 data:image/，于是画像被
- *   一段三百多 KB 的 base64 撑满，每次启动都要整份解析。现在它是最先被挡掉的那种；
- * - 长度卡在 AVATAR_MAX_URL：就算将来有什么形态绕过了前缀判断，255 字符也放不下
- *   一张图——从**体积**上再堵一次。
+ * - `data:` is rejected outright (original requirement: 'no longer use base64, because it is
+ *   too large', also explicitly 'avoid base64 coming through other means'). Previously this was
+ *   reversed: only data:image/ was accepted, so the profile was filled with a 300+ KB base64
+ *   blob and parsed in full on every launch. Now it is the first kind blocked;
+ * - length is capped at AVATAR_MAX_URL: even if some future form slipped past the prefix check,
+ *   255 characters cannot hold an image — a second block at the **size** level.
  *
- * 不合法一律返回空串（退回昵称首字的文字头像），与 normalizeProfile 里其余字段
- * 「任何非法输入都退回空值，绝不抛异常」的纪律一致。
+ * Invalid values return an empty string (falling back to the nickname's first-letter text
+ * avatar), consistent with normalizeProfile's discipline for other fields: any invalid input
+ * falls back to empty, never throws.
  */
 export function normalizeAvatar(v: unknown): string {
   const s = typeof v === 'string' ? v.trim() : ''
   if (!s || s.length > AVATAR_MAX_URL) return ''
-  // base64 / 任何 data URI：明确拒绝，这也是这一版改动的由头
+  // base64 / any data URI: rejected outright; this is also what drove this revision
   if (/^data:/i.test(s)) return ''
-  // 内置资源：形状由 user/assets 说了算（一个纯文件名，不可能指到 assets/ 之外）
+  // Built-in resource: shape is decided by user/assets (a plain file name, impossible to point outside assets/)
   if (isAssetUrl(s)) return s
-  // 外链：只要 http(s)。javascript: 、file: 、协议相对地址之类一律不放行
+  // External link: http(s) only. javascript:, file:, protocol-relative URLs and the like are all rejected
   if (/^https?:\/\/[^\s]+$/i.test(s)) return s
   return ''
 }
@@ -56,7 +61,7 @@ function normalizeAge(v: unknown): number | null {
   return i
 }
 
-/** 逐字段校验：任何非法输入都退回空值，绝不抛异常 */
+/** Validate field by field: any invalid input falls back to empty, never throws */
 export function normalizeProfile(raw: unknown): UserProfile {
   if (!raw || typeof raw !== 'object') return emptyProfile()
   const r = raw as Record<string, unknown>
@@ -74,12 +79,12 @@ export function normalizeProfile(raw: unknown): UserProfile {
   }
 }
 
-/** 界面上的称呼：昵称 → 兜底 */
+/** Display name: nickname → fallback */
 export function displayName(profile: UserProfile, fallback = '未命名用户'): string {
   return profile.nickname || fallback
 }
 
-/** 文字头像用的首字（中文取第一个字，英文取首字母大写） */
+/** First character for the text avatar (first Chinese character; uppercase first letter for English) */
 export function initials(profile: UserProfile): string {
   const s = displayName(profile, '')
   if (!s) return '？'
@@ -87,7 +92,7 @@ export function initials(profile: UserProfile): string {
   return /[a-z]/i.test(ch) ? ch.toUpperCase() : ch
 }
 
-/** 从稳定的字符串派生一个头像底色（同一用户每次颜色一致） */
+/** Derive an avatar background color from a stable string (same color every time for the same user) */
 const AVATAR_COLORS = ['#a8432f', '#2f6f4f', '#3a5a8c', '#8c6b2f', '#6b3a8c', '#2f7f8c']
 export function avatarColor(seed: string): string {
   let h = 0
@@ -96,8 +101,8 @@ export function avatarColor(seed: string): string {
 }
 
 /**
- * 画像里是否有任何会进入提示词的信息。
- * 头像是纯展示的图片，不计入。
+ * Whether the profile holds any information that enters the prompt.
+ * The avatar is a display-only image and is not counted.
  */
 export function hasTeachingProfile(profile: UserProfile): boolean {
   return !!(
@@ -114,11 +119,13 @@ export function hasTeachingProfile(profile: UserProfile): boolean {
 }
 
 /**
- * 组装一段写给模型看的画像说明（现在只服务「了解」那一次一次性请求）。
+ * Assemble a profile blurb for the model to read (now serving only the one-off 'explain'
+ * request).
  *
- * 除头像外的每一项信息都会进来（昵称也在内）——画像的用途就是让讲解贴合本人。
- * 空画像返回 ''（调用方据此跳过），未填写的字段不列出，
- * 不要用「（未填写）」占位，那只会浪费上下文并干扰模型。
+ * Every piece of information except the avatar is included (nickname too) — the profile's
+ * purpose is to make explanations match the person. An empty profile returns '' (the caller
+ * skips on that); unfilled fields are omitted, and do not use '(unfilled)' placeholders, which
+ * only waste context and distract the model.
  */
 export function profilePromptBlock(profile: UserProfile | undefined | null, fallbackName = ''): string {
   if (!profile) return ''

@@ -1,15 +1,18 @@
 /**
- * PDF 文档内查找：把一页的 `getTextContent()` 结果拼成可检索的字符串，
- * 再把命中区间换回页面上的归一化矩形（0~1），交给高亮层画。
+ * In-document search for PDFs: assemble one page's `getTextContent()` result into a searchable
+ * string, then convert hit ranges back to normalized rects on the page (0~1) for the highlight
+ * layer to draw.
  *
- * 为什么不在 TextLayer 上直接扫 DOM：高亮要能在**没挂载**的页上也定位（翻到那页再画），
- * 而页面是虚拟滚动的，DOM 只有当前窗口那几页。文本内容本来就按页取得到，
- * 所以索引建在文本上、定位落在页上，两者解耦。
+ * Why not scan the DOM directly on the TextLayer: highlights must locate on pages **not mounted**
+ * yet (draw when the page is reached), and pages are virtualized, so the DOM holds only the
+ * current window's few pages. Text content is already available per page, so the index is built
+ * on text and location lands on the page; the two are decoupled.
  *
- * 全部是纯函数（矩阵自己算，不依赖 pdf.js），单测直接喂 items。
+ * All pure functions (matrix computed here, no pdf.js dependency); unit tests feed items
+ * directly.
  */
 
-/** pdf.js TextItem 里真正用得到的字段 */
+/** Fields actually used in a pdf.js TextItem */
 export interface PdfFindItem {
   str?: string
   transform?: number[]
@@ -18,7 +21,7 @@ export interface PdfFindItem {
   hasEOL?: boolean
 }
 
-/** 归一化矩形：相对页面宽高的比例，与 zoom 无关 */
+/** Normalized rect: proportions of page width/height, independent of zoom */
 export interface PdfQuad {
   x: number
   y: number
@@ -26,15 +29,15 @@ export interface PdfQuad {
   height: number
 }
 
-/** 页面基准尺寸（scale = 1 的视口宽高） */
+/** Page base size (viewport width/height at scale = 1) */
 export interface PdfPageSize2D {
   width: number
   height: number
 }
 
 /**
- * 2×3 仿射矩阵相乘（先 base 后 m），与 pdf.js `Util.transform` 同序。
- * base 是「PDF 用户坐标 → 视口坐标」的翻转矩阵：viewport.transform。
+ * 2×3 affine matrix multiply (base first, then m), same order as pdf.js `Util.transform`.
+ * base is the flip matrix 'PDF user coordinates -> viewport coordinates': viewport.transform.
  */
 export function concatTransform(base: number[], m: number[]): number[] {
   return [
@@ -47,7 +50,7 @@ export function concatTransform(base: number[], m: number[]): number[] {
   ]
 }
 
-/** 一页的拼接文本 + 每一项在文本里的区间（项之间不插分隔符，CJK 才不会断词） */
+/** One page's joined text + each item's range in the text (no separator inserted between items, so CJK words are not broken) */
 export interface PdfPageText {
   text: string
   spans: Array<{ start: number; end: number; item: PdfFindItem }>
@@ -58,18 +61,18 @@ export function buildPageText(items: PdfFindItem[]): PdfPageText {
   const spans: PdfPageText['spans'] = []
   for (const item of items) {
     const str = item.str ?? ''
-    // 没有矩阵的项定位不出来（损坏文档里的残项），进索引只会让计数虚高
+    // Items with no matrix cannot be located (residual items in a damaged document); adding them to the index only inflates counts
     if (!str || !item.transform) continue
     const start = text.length
     text += str
     spans.push({ start, end: text.length, item })
-    // 行尾补一个空格：跨行的词组（"图 3"）才搜得到；行内不加，免得把中文词劈开
+    // Append a space at line end: cross-line phrases ("Fig. 3") become searchable; none inline, to avoid splitting Chinese words
     if (item.hasEOL) text += ' '
   }
   return { text, spans }
 }
 
-/** 单项内某段字符的比例矩形：字形宽度按字符数分摊（等宽近似，够画高亮） */
+/** Proportion rect for a character range within one item: glyph width spread by character count (monospace approximation, enough to draw a highlight) */
 function quadOfRange(
   item: PdfFindItem,
   size: PdfPageSize2D,
@@ -98,15 +101,15 @@ function quadOfRange(
 }
 
 export interface PdfPageFindResult {
-  /** 命中次数（跨项的一次命中算一次） */
+  /** Hit count (one hit spanning items counts once) */
   count: number
-  /** 命中覆盖的矩形（可能比 count 多：一次命中跨了两项） */
+  /** Rects covered by hits (may exceed count: one hit spans two items) */
   quads: PdfQuad[]
 }
 
 /**
- * 在一页里找 query（大小写不敏感的字面子串）。
- * 空 query 与空页都回 null，调用方据此跳过，不产生空结果对象。
+ * Find query in one page (case-insensitive literal substring). Empty query and empty page both
+ * return null; the caller skips on that, producing no empty result object.
  */
 export function findInPage(
   items: PdfFindItem[],
@@ -134,7 +137,7 @@ export function findInPage(
       const quad = quadOfRange(span.item, size, s - span.start, e - span.start)
       if (quad) quads.push(quad)
     }
-    // 允许重叠命中（逐字符推进），与浏览器查找的体感一致
+    // Allow overlapping hits (advance per character), matching browser search feel
     from = at + 1
   }
   return count > 0 ? { count, quads } : null

@@ -1,7 +1,7 @@
 /**
- * 独立的系统级置顶贴图窗口（Pin Window）管理器：
- * 支持固定多个截图，每个固定截图均为完全独立的无边框置顶原生窗口。
- * 不附属于主窗口，独立拖拽、缩放、复制、保存和关闭。
+ * Manager for standalone system-level pinned sticker windows:
+ * supports pinning multiple screenshots, each a fully independent frameless, always-on-top native
+ * window. Not attached to the main window; drag, resize, copy, save, and close independently.
  */
 import { BrowserWindow, ipcMain, dialog } from 'electron'
 import fsp from 'node:fs/promises'
@@ -40,9 +40,9 @@ export async function openPinWindow(item: PinnedItemPayload): Promise<{ ok: bool
       alwaysOnTop: true,
       skipTaskbar: false,
       resizable: true,
-      thickFrame: false, // 禁用系统开窗缩放动画
+      thickFrame: false, // Disable the system window open/zoom animation
       hasShadow: true,
-      show: false, // 首帧图片解码就绪后再显示，消除空窗闪烁
+      show: false, // Show only after the first frame image is decoded, to avoid empty-window flicker
       backgroundColor: '#00000000',
       webPreferences: {
         preload: path.join(__dirname, 'preload.cjs'),
@@ -56,7 +56,7 @@ export async function openPinWindow(item: PinnedItemPayload): Promise<{ ok: bool
 
     pinnedWindows.set(item.id, { id: item.id, win, data: item })
 
-    // 超时兜底显示
+    // Fallback show on timeout
     let hasShown = false
     const showTimeout = setTimeout(() => {
       if (!hasShown && win && !win.isDestroyed()) {
@@ -110,25 +110,25 @@ export function closeAllPinWindows(): void {
 }
 
 export function registerPinIpc(): void {
-  // 获取指定贴图窗口的数据
+  // Get data for a given sticker window
   ipcMain.handle('pin:getData', (_e, id: string) => {
     const record = pinnedWindows.get(id)
     return record?.data ?? null
   })
 
-  // 关闭贴图窗口
+  // Close the sticker window
   ipcMain.on('pin:close', (_e, id: string) => {
     closePinWindow(id)
   })
 
-  // 复制贴图图像到剪贴板
+  // Copy the sticker image to the clipboard
   ipcMain.handle('pin:copy', async (_e, id: string) => {
     const record = pinnedWindows.get(id)
     if (!record) return { ok: false, error: t('贴图不存在') }
     return copyDataUrlToClipboard(record.data.dataUrl)
   })
 
-  // 保存贴图到文件
+  // Save the sticker to a file
   ipcMain.handle('pin:save', async (_e, id: string) => {
     const record = pinnedWindows.get(id)
     if (!record) return { ok: false, error: t('贴图不存在') }
@@ -148,7 +148,7 @@ export function registerPinIpc(): void {
     }
   })
 
-  // 贴图窗口首帧图片渲染就绪
+  // First frame image of the sticker window rendered
   ipcMain.on('pin:ready', (_e, id: string) => {
     const record = pinnedWindows.get(id)
     if (record && !record.win.isDestroyed()) {
@@ -157,7 +157,7 @@ export function registerPinIpc(): void {
     }
   })
 
-  // 鼠标拖拽平移贴图窗口
+  // Mouse drag pans the sticker window
   ipcMain.on('pin:move', (_e, payload: { id: string; dx: number; dy: number }) => {
     const record = pinnedWindows.get(payload.id)
     if (!record || record.win.isDestroyed()) return
@@ -170,7 +170,7 @@ export function registerPinIpc(): void {
     })
   })
 
-  // 鼠标滚轮缩放贴图窗口
+  // Mouse wheel zooms the sticker window
   ipcMain.on('pin:zoom', (_e, payload: { id: string; zoomFactor: number }) => {
     const record = pinnedWindows.get(payload.id)
     if (!record || record.win.isDestroyed()) return

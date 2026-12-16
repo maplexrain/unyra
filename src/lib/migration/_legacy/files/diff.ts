@@ -1,23 +1,24 @@
 // @ts-nocheck
-/** 这个文件负责什么：上一次快照与新状态的差异——该写哪些、该删哪些（diffDocs），以及改名后资源目录要跟着搬的配对（assetMoves）。 */
+/** What this file owns: diff between the last snapshot and the new state — what to write, what to delete (diffDocs), plus the pairs of resource directories to move after a rename (assetMoves). */
 
-/* ---------- 差异 ---------- */
+/* ---------- Diff ---------- */
 
 import { parseJson } from './meta'
 import { NODE_FILE_SUFFIX } from './nodeFile'
 
 export interface DocsDiff {
-  /** 需要写（新增或内容变了）的路径 */
+  /** Paths that need writing (new or content changed) */
   writes: string[]
-  /** 需要删除的路径：整个目录没了就给目录，只少了单个文件就给文件 */
+  /** Paths to delete: give the whole directory when it is gone, the file when only one file is missing */
   removes: string[]
 }
 
 /**
- * 上一次快照与新状态比对。
+ * Compare the last snapshot with the new state.
  *
- * 删除收敛到目录一级：改标题、删节点都会让一整个目录作废，
- * 逐个删文件会在磁盘上留下一堆空目录。
+ * Deletions converge to the directory level: renaming a heading or deleting a node
+ * invalidates a whole directory; deleting files one by one leaves a pile of empty directories
+ * on disk.
  */
 export function diffDocs(prev: Map<string, string>, next: Map<string, string>): DocsDiff {
   const writes: string[] = []
@@ -32,10 +33,10 @@ export function diffDocs(prev: Map<string, string>, next: Map<string, string>): 
     const parts = rel.split('/')
     for (let i = 1; i < parts.length; i++) dirs.add(parts.slice(0, i).join('/'))
   }
-  // 「目录里已经没有要留的文件」才是可删的目录
+  // Only a directory with no files worth keeping left is deletable
   const emptyDirs = new Set([...dirs].filter((d) => !keep.some((k) => k.startsWith(`${d}/`))))
   const parentOf = (d: string): string => d.slice(0, d.lastIndexOf('/'))
-  // 只留最外层：父目录也在可删之列的话，删父目录就够了
+  // Keep only the outermost: if a parent directory is also deletable, deleting the parent suffices
   const doomed = [...emptyDirs]
     .filter((d) => !emptyDirs.has(parentOf(d)))
     .sort()
@@ -48,12 +49,15 @@ export function diffDocs(prev: Map<string, string>, next: Map<string, string>): 
 }
 
 /**
- * 「节点 id → 它所在的目录」：从整张文件表里挑出 `{base}.node.json` 逐份解析。
+ * 'Node id → its directory': pick `{base}.node.json` files from the whole file table and parse
+ * each one.
  *
- * 结果按文件表缓存。为什么值得缓存：`prev` 就是上一次保存写出去的快照，同一个对象会被
- * 反复传进来（快照只在一次提交成功之后才换），而它没变时这份索引自然也没变。
+ * Results are cached per file table. Why it is worth caching: `prev` is the snapshot written
+ * on the last save, and the same object passes in repeatedly (the snapshot only swaps after a
+ * commit succeeds); when it is unchanged, this index is unchanged too.
  *
- * 前提是调用方**不原地改**传进来的表——整个落盘链都是「换新 Map」，不是「改旧 Map」。
+ * Premise: callers must not mutate the passed table in place — the whole persistence chain
+ * replaces the Map, it does not edit the old one.
  */
 const dirsCache = new WeakMap<Map<string, string>, Map<string, string>>()
 
@@ -73,15 +77,17 @@ function dirsOf(files: Map<string, string>): Map<string, string> {
 }
 
 /**
- * 目录改名后，哪些资源目录要跟着搬。
+ * Which resource directories move after a directory rename.
  *
- * 为什么必须单独算：diffDocs 只看得见文本文件。改名时它给出的是「旧目录整个删掉」，
- * 而主进程的删除是递归的——`static/`（以及旧的 `images/`）里的二进制不在 diff 的
- * 视野里，会跟着一起消失。而**改名是常态**：新建目标的第一次编排就是把根节点从
- * 占位标题改成正式标题（见 learn/workflows 的「学习大纲」内置工作流）。
+ * Why it must be computed separately: diffDocs only sees text files. On rename it reports
+ * 'delete the whole old directory', and the main process deletion is recursive — binaries in
+ * `static/` (and old `images/`) are outside the diff's view and disappear with it.
+ * **Rename is the normal case**: a new target's first orchestration changes the root node
+ * from a placeholder title to the real one (see the 'study outline' built-in workflow in
+ * learn/workflows).
  *
- * 配对的依据是 meta 里的节点 id：同一个 id 的目录从 from 挪到了 to。
- * 只处理目录改名，不动节点之间的层级关系。
+ * Matching is based on the node id in meta: a directory with the same id moved from from to
+ * to. Only directory renames are handled; node hierarchy is untouched.
  */
 export function assetMoves(
   prev: Map<string, string>,

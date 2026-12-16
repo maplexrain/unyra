@@ -1,20 +1,22 @@
 ﻿/**
- * 英文字典：lib 层的用户可见文案（菜单、浮层、导出、语音等）。
+ * English dictionary: user-visible copy for the lib layer (menus, overlays, export, voice,
+ * etc.).
  *
- * 键 = 界面里的中文原文，逐字节一致（含全角标点）；插值用 {0} {1}。
- * 本文件只由「lib 层」分片的接入者维护。
- * 某个键已在别的分片登记过的不在这里重复（如 shortcut 静态键名、update 静态文案、
- * 「复制 / 删除 / 收起 / 保存失败 / 下载失败 / 未命名文档 / '{0} 月 {1} 日'」等）。
+ * Keys are the Chinese source strings byte-exact (including full-width punctuation);
+ * interpolation uses {0} {1}. This file is maintained only by the 'lib layer' slice integrator.
+ * Keys already registered in another slice are not repeated here (e.g. shortcut static key
+ * names, update static copy, 'copy / delete / collapse / save failed / download failed /
+ * untitled document / '{0} 月 {1} 日'').
  */
 const dict: Record<string, string> = {
-  /* ---------- lib/time.ts：相对时间（显示于最近打开列表） ---------- */
+  /* ---------- lib/time.ts: relative time (shown in the recent list) ---------- */
   '刚刚': 'Just now',
   '{0} 分钟前': '{0} min ago',
   '{0} 小时前': '{0} h ago',
   '昨天': 'Yesterday',
   '{0} 年 {1} 月 {2} 日': '{0}/{1}/{2}',
 
-  /* ---------- lib/shortcuts.ts：改键报错（占用原因与冲突名等键在 shell 分片） ---------- */
+  /* ---------- lib/shortcuts.ts: rebinding errors (occupancy reason and conflict-name keys live in the shell slice) ---------- */
   '{0} 是「{1}」用的，换一个': '{0} is reserved for "{1}"; pick another',
   '和「{0}」撞了，换一个': 'Clashes with "{0}"; pick another',
   '粘贴': 'Paste',
@@ -27,10 +29,10 @@ const dict: Record<string, string> = {
   '重新加载窗口': 'Reload the window',
   '关闭当前弹窗': 'Close the current dialog',
 
-  /* ---------- lib/update.ts：http 失败分支与默认分支 ---------- */
+  /* ---------- lib/update.ts: http failure branch and default branch ---------- */
   '下载服务器返回了错误：{0}。下次启动会自动再试。': 'The download server returned an error: {0}. It will retry on next launch.',
   '下载服务器返回了错误。下次启动会自动再试。': 'The download server returned an error. It will retry on next launch.',
-  // 「这次检查更新没有成功。…」已在 shell 分片登记，这里不再重复
+  // 'Checking for updates failed this time.…' is already registered in the shell slice; not repeated here
 
   /* ---------- lib/outline.ts ---------- */
   '未命名标题': 'Untitled heading',
@@ -46,7 +48,7 @@ const dict: Record<string, string> = {
   '读不到这个文件：应用没有跑在 Electron 里': 'Cannot read this file: the app is not running inside Electron',
   '保存失败：应用没有跑在 Electron 里': 'Save failed: the app is not running inside Electron',
 
-  /* ---------- lib/plugins.ts：装载与开关插件时给设置页看的错误 ---------- */
+  /* ---------- lib/plugins.ts: errors shown on the settings page when loading or toggling plugins ---------- */
   '未知的插件类别：{0}': 'Unknown plugin category: {0}',
   '视频 / 音频来源': 'Video / audio sources',
   '给「视频学习」页签提供流与字幕，或把音频交给语音识别。':
@@ -78,12 +80,12 @@ const dict: Record<string, string> = {
   '插件 id「{0}」已被「{1}」占用': 'Plugin id "{0}" is already taken by "{1}"',
   '列不出插件目录：应用没有跑在 Electron 里': 'Cannot list the plugin folder: the app is not running inside Electron',
   '插件没有交出对象（需要调用 register({…})）': 'The plugin did not hand over an object (call register({…}))',
-  // 「读不到插件文件：…」「没能保存」「打不开插件目录」已在 shell 分片登记，这里不再重复
+  // 'Cannot read plugin file:…', 'Could not save', 'Cannot open plugin directory' are already registered in the shell slice; not repeated here
   '应用没有跑在 Electron 里': 'The app is not running inside Electron',
 
-  /* ---------- 文档围栏（lib/documentFences.ts）：形状校验已随插件体系删除 ---------- */
+  /* ---------- Document fences (lib/documentFences.ts): shape validation was removed with the plugin system ---------- */
 
-  /* ---------- lib/staticView.ts：资源占位与缺失 ---------- */
+  /* ---------- lib/staticView.ts: resource placeholders and missing state ---------- */
   '正在读取…': 'Reading...',
   '图片读取失败': 'Image failed to load',
   '文件缺失': 'File missing',
@@ -93,7 +95,7 @@ const dict: Record<string, string> = {
   '资源不存在：{0}（清单里没有这条引用）': 'Resource not found: {0} (the manifest has no such reference)',
   '资源不存在（清单里没有这条引用）': 'Resource not found (the manifest has no such reference)',
 
-  /* ---------- lib/exportDoc.ts：导出件与建议文件名 ---------- */
+  /* ---------- lib/exportDoc.ts: exported files and suggested file names ---------- */
   '文档-{0}': 'Document-{0}',
   '归一 UNYRA · 学习文档': 'Unyra · Study document',
   '由 归一 Unyra 导出': 'Exported by Unyra',
@@ -101,37 +103,37 @@ const dict: Record<string, string> = {
   '［图片不在：{0}］': '[Image missing: {0}]',
   '［图片不在］': '[Image missing]',
 
-  /* ---------- lib/plot.ts：函数图像的错误占位 ---------- */
+  /* ---------- lib/plot.ts: error placeholder for function plots ---------- */
   '函数图像组件的导出形态异常': 'The plot library has an unexpected export shape',
   '函数图像格式不正确（需要一段含 data 的 JSON）': 'The plot is malformed (a JSON object with data is required)',
   '函数图像组件加载失败：{0}': 'Failed to load the plot library: {0}',
   '函数图像组件加载失败': 'Failed to load the plot library',
   '函数图像绘制失败：{0}': 'Plotting failed: {0}',
-  /* ---------- plot 错误卡片上的「让导师修复」 ---------- */
+  /* ---------- 'Ask the tutor to fix it' on the plot error card ---------- */
   '让导师修复': 'Ask the tutor to fix it',
   '已把报错发给导师': 'Sent to the tutor',
   '已把报错发给导师，请看对话栏': 'Sent to the tutor — see the chat panel',
   '这一页没有对应的导师会话，无法自动发送': 'This page has no matching tutor conversation, so it cannot be sent automatically',
   '函数图像没有画出可见曲线：表达式在绘图区间内没有取值（定义域外、分母为零，或变量名不是 x）。请检查表达式与 xAxis / yAxis 的区间': 'The plot drew no visible curve: the expression has no value over the plotted range (outside its domain, division by zero, or the variable is not x). Check the expression and the xAxis / yAxis range',
 
-  /* ---------- lib/plot.ts 与文档围栏：plot 占位与回退 ---------- */
+  /* ---------- lib/plot.ts and document fences: plot placeholders and fallback ---------- */
   '函数图像内容为空': 'The plot is empty',
   '函数图像表达式含有不被允许的内容': 'The plot expression contains disallowed content',
   '正在绘制函数图像…': 'Drawing the plot...',
 
-  /* ---------- lib/mermaid.ts：超高图表的折叠 ---------- */
+  /* ---------- lib/mermaid.ts: collapsing overly tall charts ---------- */
   '展开图表': 'Expand chart',
   '收起图表': 'Collapse chart',
 
-  /* ---------- lib/annotation/popup.ts：浮层上的「修改 / 删除」 ---------- */
+  /* ---------- lib/annotation/popup.ts: 'edit / delete' on the overlay ---------- */
   '修改这条笔记': 'Edit this note',
   '修改': 'Edit',
   '删除这条笔记': 'Delete this note',
 
-  /* ---------- lib/voice/session.ts：一次录音的提示与错误 ---------- */
+  /* ---------- lib/voice/session.ts: prompts and errors for one recording session ---------- */
   '识别失败': 'Recognition failed',
   '这一段没有听清（{0} 秒），再说一次试试': 'Nothing was recognised in those {0} seconds — try again',
-  /* ---------- lib/voice/mic.ts：话筒错误与设备描述 ---------- */
+  /* ---------- lib/voice/mic.ts: microphone errors and device descriptions ---------- */
   '没有音轨': 'No audio track',
   '未知设备': 'Unknown device',
   '{0} 声道': '{0} channels',
@@ -142,7 +144,7 @@ const dict: Record<string, string> = {
   '这个运行环境拿不到麦克风（navigator.mediaDevices 不可用）': 'The microphone is unavailable in this environment (navigator.mediaDevices is missing)',
   '音频子系统没有启动（AudioContext 处于 {0}）：换个输入设备或重启应用再试': 'The audio subsystem did not start (AudioContext is {0}); try another input device or restart the app',
 
-  /* ---------- lib/audio/loopback.ts：系统音频回环与顶栏波浪 ---------- */
+  /* ---------- lib/audio/loopback.ts: system audio loopback and top-bar waveform ---------- */
   '这个运行环境拿不到音频（navigator.mediaDevices 不可用）': 'Audio is unavailable in this environment (navigator.mediaDevices is missing)',
   '系统音频未激活或设备无声音输出': 'System audio is inactive or device has no sound output',
   '音频子系统没有启动（AudioContext 处于 {0}）': 'The audio subsystem did not start (AudioContext is {0})',
@@ -150,14 +152,14 @@ const dict: Record<string, string> = {
   '输出设备变了，重新接系统音频': 'Output device changed, reconnecting to system audio',
   '系统音频拿不到：{0}': 'System audio is unavailable: {0}',
 
-  /* ---------- lib/voice/plugin.ts 与函数性插件的守卫 ---------- */
+  /* ---------- lib/voice/plugin.ts and guards for functional plugins ---------- */
   '语音输入': 'Voice input',
   '暂时判断不了能不能启用（应用没跑在 Electron 里？）': 'Cannot tell right now whether this can be enabled (is the app running outside Electron?)',
   '功能性插件': 'Functional plugins',
   '可配置': 'configurable',
   '开箱即用': 'works out of the box',
   '配置': 'Configure',
-  /* ---------- 语音输入的配置页（settings/PluginVoicePage） ---------- */
+  /* ---------- Voice input settings page (settings/PluginVoicePage) ---------- */
   '模型': 'Model',
   '识别': 'Recognition',
   '识别语言': 'Language',
@@ -166,7 +168,7 @@ const dict: Record<string, string> = {
   '粤语': 'Cantonese',
   '开': 'on',
   '关': 'off',
-  /* ---------- 能力接入（设置 → 模型 → 能力接入，见 settings/CapabilitiesPage） ---------- */
+  /* ---------- Capability integration (Settings → Model → Capabilities, see settings/CapabilitiesPage) ---------- */
 '尚未配置 DeepSeek 提供商。选择「DeepSeek 官方」接入的能力会复用它的 API Key——请先到「提供商与模型」创建。': 'No DeepSeek provider is configured yet. Capabilities set to "DeepSeek official" reuse its API key — create one under Providers & Models first.',
 '「DeepSeek 官方」接入自动复用提供商（{0}）的 API Key，与网络搜索同源，无需重复填写。': 'Capabilities set to "DeepSeek official" reuse the API key of provider {0} — the same key as web search; no need to fill it again.',
 '文字转语音 (TTS)': 'Text to speech (TTS)',
@@ -231,7 +233,7 @@ const dict: Record<string, string> = {
 '管理 Markdown 语法增强与视频来源插件。': 'Manage Markdown syntax extensions and video-source plugins.',
 '用户放置在数据目录下的本地插件具备与应用同等的运行权限（可读取笔记内容与访问本地磁盘）。请仅安装来源可靠、内容清晰的脚本插件。（语音与识别类能力已迁至「设置 → 模型 → 能力接入」，不再作为插件提供。）': 'Local plugins placed in the data folder run with the same rights as the app (they can read your notes and reach the disk). Only install scripts you can read and trust. (Speech and recognition capabilities have moved to Settings → Model → Capabilities and are no longer plugins.)',
 
-/* ---------- PDF 浏览界面的右键菜单（learn/pdf/PdfContextMenu） ---------- */
+/* ---------- PDF viewer context menu (learn/pdf/PdfContextMenu) ---------- */
 '清除本文档 OCR 缓存': 'Clear the OCR cache of this document',
 '查看本页 OCR 识别详情': 'Inspect OCR result of this page',
 'OCR 识别详情 · 第 {0} 页': 'OCR details - page {0}',
@@ -257,7 +259,7 @@ const dict: Record<string, string> = {
 '系统自带': 'System built-in',
 'Windows 内置 OCR，完全离线免费，词级定位': 'Windows built-in OCR - fully offline, free, word-level positioning',
 
-/* ---------- 输入框上的麦克风按钮（agent/panel/MicButton） ---------- */
+/* ---------- Mic button on the composer (agent/panel/MicButton) ---------- */
   '语音输入：点一下开始，边说边写进输入框':
     'Voice input: click to start — words land in the box as you speak',
   '完成（空格 / 回车）': 'Done (Space / Enter)',
@@ -266,7 +268,7 @@ const dict: Record<string, string> = {
   '空格结束': 'Space to stop',
   '空格': 'Space',
 
-  /* ---------- lib/notice.ts：远程公告取不到时的说法（显示在公告弹窗里） ---------- */
+  /* ---------- lib/notice.ts: wording when the remote announcement cannot be fetched (shown in the announcement dialog) ---------- */
   '公告功能需要在桌面应用里使用。': 'Announcements are only available in the desktop app.',
   '还没有配置公告地址（见 src/lib/noticeConfig.ts）。':
     'No announcement URL is configured yet (see src/lib/noticeConfig.ts).',

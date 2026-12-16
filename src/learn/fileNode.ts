@@ -1,12 +1,17 @@
 /**
- * 「把这份外部文件生成节点」：页面上的本地文件页签 → 拓扑图里的一张**文件卡**。
+ * 'Turn this external file into a node': a local-file tab on the page -> a **file
+ * card** in the topology graph.
  *
- * 节点引用的是**目标 files 目录下的副本**，不是用户磁盘上的原文件：
- * - `data.url` 形如 `@files/{文件名}`（与文件节点的既有口径一致）；
- * - `data.sourcePath` 记原文件路径，只用于「同一份文件连点两次不建两张卡」；
- * - 节点上带着 PDF 阅览产生的 annotations / ocrCache，删掉原文件也不丢。
+ * The node references the **copy in the goal's files directory**, not the original
+ * file on the user's disk:
+ * - `data.url` looks like `@files/{filename}` (same convention as existing file nodes);
+ * - `data.sourcePath` records the original file path, used only for 'clicking the same
+ *   file twice does not make two cards';
+ * - the node carries PDF-reading annotations / ocrCache, not lost when the original
+ *   file is deleted.
  *
- * 复制发生在调用方（useFileNodeFromTab）：纯函数不碰磁盘。
+ * Copying happens on the caller side (useFileNodeFromTab): the pure function does not
+ * touch disk.
  */
 import type { Annotation, LearnStore } from './types'
 import type { FileOcrCache } from './v4/model'
@@ -17,18 +22,18 @@ import { canonicalFileUrl } from './pathAliases'
 import { replaceNodeAnnotations } from './knowledgeAnnotations'
 
 export interface FileNodeRequest {
-  /** 原文件路径（绝对路径或用户目录相对路径）：只用于去重与兜底标题 */
+  /** Original file path (absolute or relative to the user directory): used only for de-dup and fallback title */
   path: string
-  /** 已复制进目标文件区的节点内地址（`@files/{文件名}`） */
+  /** In-node address already copied into the goal file area (`@files/{filename}`) */
   storedUrl: string
-  /** 卡名；缺省用文件名 */
+  /** Card name; falls back to the filename */
   title?: string
-  /** 归属目标（缺省用 activeGoalId）；复制期间用户切了目标也不该把卡挂错 */
+  /** Owning goal (falls back to activeGoalId); if the user switches goals during copying, the card must not be attached to the wrong one */
   goalId?: string
-  /** 建卡时把未绑定期间攒下的 PDF 标注 / OCR 缓存一并迁进节点 */
+  /** On card creation, migrate the PDF annotations / OCR cache accumulated while unbound into the node */
   annotations?: Annotation[]
   ocrCache?: FileOcrCache
-  /** 建卡时刻（测试可注入） */
+  /** Creation time (injectable in tests) */
   now?: number
 }
 
@@ -79,7 +84,7 @@ export function makeFileNodeFromPath(
     },
   }
 
-  // 根节点不是文件/文档时挂不上去：退一步建游离卡，至少拓扑图里看得见
+  // A non-file/non-doc root node cannot host it: fall back to a free-floating card, at least visible in the topology
   let made = createNodeInStore(store, input)
   if (!made.ok && input.parentId) {
     const { parentId: _drop, ...detached } = input

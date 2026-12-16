@@ -1,4 +1,4 @@
-/** 构造与合并：目标 / 会话，以及导入备份时的两份 V4 图合并。 */
+/** Constructors and merges: goals / sessions, plus merging two V4 graphs on backup import. */
 import type { Conversation, LearnStore, MasteryStatus } from '../types'
 import type { StaticResource } from '../static'
 import { emptyDocs } from '../groups'

@@ -1,17 +1,22 @@
 /**
- * pdf.js **官方文字层**（TextLayer）的 React 薄壳。
+ * A thin React wrapper over pdf.js's **official text layer** (TextLayer).
  *
- * 换掉自研挂贴的理由：自研那套是按行 bbox + 估算字号贴透明 span，能选中、能复制，
- * 但字号与基线都是估的——混排、上下标、细字距的文档，选到的框和画布对不齐。
- * 官方 TextLayer 用的是 pdf.js 自己算的字形变换，框就是字形本身。
+ * Why replace the custom overlay: that approach placed transparent spans by line bbox +
+ * estimated font size — selectable and copyable, but size and baseline were estimated;
+ * in mixed layout, subscripts/superscripts or tight-kerning documents, selected boxes did
+ * not line up with the canvas. The official TextLayer uses the glyph transforms pdf.js
+ * itself computes, so the box is the glyph itself.
  *
- * 只负责「矢量文本」这一类页面；扫描件没有矢量文本，仍走 lib/ocr 的 OCR 挂贴。
+ * It only handles the 'vector text' page kind; scanned documents have no vector text and
+ * still use lib/ocr's OCR overlay.
  *
- * 两个必须照 pdf.js 的规矩来：
- * - 容器要带 `--total-scale-factor`（页面 CSS 缩放系数），span 的 `--font-height`
- *   是 scale=1 时的高度，字号由 CSS 相乘得出；
- * - 缩放时要么 update 要么重建，这里选重建（一页的文字层重建是毫秒级，
- *   比在 React 里维护 update 的时序简单得多），旧的一层当场 cancel。
+ * Two rules that must follow pdf.js's conventions:
+ * - The container needs `--total-scale-factor` (page CSS scale factor); the span's
+ *   `--font-height` is the height at scale=1, and font size comes out by CSS
+ *   multiplication;
+ * - On zoom, either update or rebuild; here we rebuild (rebuilding one page's text layer
+ *   is millisecond-scale, far simpler than maintaining update timing in React), and the
+ *   old layer is cancelled right away.
  */
 import { memo, useEffect, useRef } from 'react'
 import type { PDFDocumentProxy } from 'pdfjs-dist'
@@ -25,7 +30,7 @@ export const PdfTextLayer = memo(function PdfTextLayer({
 }: {
   pdfDoc: PDFDocumentProxy
   pageNum: number
-  /** 页面 CSS 缩放（与画布同一档），文字层按它乘字号 */
+  /** Page CSS scale (same step as the canvas); the text layer multiplies font size by it */
   zoom: number
 }) {
   const hostRef = useRef<HTMLDivElement | null>(null)
@@ -44,16 +49,17 @@ export const PdfTextLayer = memo(function PdfTextLayer({
         const viewport = page.getViewport({ scale: zoom })
         const textContent = await page.getTextContent()
         if (cancelled) return
-        // 重建前先清干净：pdf.js 只会 append，旧 span 留着会和新的叠字
+        // Clear before rebuilding: pdf.js only appends; leaving old spans would double-render on top of the new ones
         host.replaceChildren()
         const textLayer = new pdfjs.TextLayer({ textContentSource: textContent, container: host, viewport })
         layer = textLayer
         await textLayer.render()
         if (cancelled) return
         /*
-         * 内容渲染显示层的 PDF 适配：把这一页的文字流绑到每个 span 上（见 lib/contentSurface/pdf）。
-         * 绑定只是给 span 写 data-src-start/end 与内部索引，不改字、不改样式；
-         * 扫描件没有矢量文字时 items 为空，绑不上也不影响任何现有行为。
+         * PDF adaptation for the content-surface display layer: bind this page's text stream onto
+         * each span (see lib/contentSurface/pdf). Binding only writes data-src-start/end and an
+         * internal index onto the span; it does not change glyphs or styles. When a scan has no
+         * vector text, items is empty; failing to bind does not affect any existing behavior.
          */
         bindPdfPage(
           host,
@@ -63,7 +69,7 @@ export const PdfTextLayer = memo(function PdfTextLayer({
           })),
         )
       } catch {
-        // 取消（RenderingCancelledException）与单页取不到都不该炸掉整页
+        // Cancellation (RenderingCancelledException) and per-page fetch failure should not blow up the whole page
       }
     })()
     return () => {

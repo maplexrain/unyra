@@ -1,9 +1,10 @@
 /**
- * 归纳卡的卡面：一行一个**被内嵌节点**。
+ * Body of a summary card: one **embedded node** per row.
  *
- * 这不是独立节点卡：没有目标项占位、没有「加一行」、没有认领槽位。每行只是一条
- * 指向真实节点的引用，右侧菱形是**那个节点自己的下游接入点**——从这里拉线，
- * 数据上就是从被内嵌节点出发，归纳卡不记录、也不接管这条连接。
+ * This is not a standalone node card: no target-item placeholder, no 'add row', no claim
+ * slot. Each row is only a reference to a real node; the diamond on the right is **that node's
+ * own downstream attachment point** — a line pulled from here originates at the embedded
+ * node; the summary card neither records nor takes over this connection.
  */
 
 import { useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
@@ -17,7 +18,7 @@ import { kindLabel } from '../../../../learn/v4/registry'
 import { CARD_W } from '../../../../learn/v4/canvasMetrics'
 import { t } from '../../../../i18n'
 
-/** 归纳行的创建时间：tip 里只到日，老数据的异常值直接留空 */
+/** Creation time of the summary row: the tip shows only the date; invalid values in legacy data are left blank */
 function createdAtText(value?: number | string): string {
   if (value === undefined || value === null || value === '') return ''
   const raw = typeof value === 'string' && /^\d+$/.test(value) ? Number(value) : value
@@ -148,11 +149,11 @@ export function GroupBody({
             className={`topo-slot-dot topo-group-dot ${member.childCount > 0 ? 'is-filled' : ''}`}
             title="从这里拉线：接的是这个被归纳节点自己的下游"
           />
-          {/* 悬停 tip：从行左缘弹出，三角指回这一行；只读展示，不接指针 */}
+          {/* Hover tip: pops from the row's left edge, triangle pointing back to the row; read-only display, no pointer capture */}
           <div
             className="topo-group-tip"
             role="tooltip"
-            // 默认宽度 = 文档节点卡宽的 4/5（CARD_W * 0.8）；长标题与标签仍按此宽度换行。
+            // Default width = 4/5 of the document node card width (CARD_W * 0.8); long titles and tags still wrap at this width.
             style={{ width: Math.round(CARD_W * 0.8) }}
           >
             <div className="topo-group-tip-head">

@@ -1,10 +1,14 @@
 /**
- * 终止 work 的确认框：把「强制终止」与「带声明终止」拆成两条明确的路。
+ * Stop-work confirmation dialog: splits 'force stop' and 'stop with statement' into two
+ * explicit paths.
  *
- * - 终止声明非空：关闭当前 loop 后，把声明作为 Work 通道消息发给 role，并激活 role；
- * - 终止声明为空：只允许强制终止，静默关闭 loop，不打扰 role。
+ * - Statement non-empty: after closing the current loop, send the statement as a Work channel
+ *   message to the role and activate the role.
+ * - Statement empty: only force stop is allowed; close the loop silently, without disturbing
+ *   the role.
  *
- * 删除是另一条链路（ConfirmDialog），不在这个框里把「删上下文」和「停一轮」混在一起。
+ * Deletion is a separate flow (ConfirmDialog); this dialog must not mix 'delete context' with
+ * 'stop a round'.
  */
 import { useState } from 'react'
 import { AlertTriangle, X } from 'lucide-react'

@@ -1,76 +1,83 @@
-/** 这个文件负责：文档区的**形状**——布局树、每格的页签、焦点与拖动落点；只有类型，没有一行逻辑 */
+/** What this file owns: the document area **shape** — layout tree, per-slot tabs, focus, and drag drop points; types only, no line of logic */
 
 import type { LearnTab } from '../types'
 import type { TabOwners } from './goals'
 
-/** 一组页签：自己一条页签栏、自己一个激活项 */
+/** A tab group: its own tab bar, its own active item */
 export interface DocGroup {
   id: string
-  /** 这一组开着的页签，顺序就是页签栏上的顺序 */
+  /** Tabs open in this group, in the order on the tab bar */
   tabs: LearnTab[]
-  /** 这一组当前激活的那一个；null = 这一组里没有页签（刚拆出来的空格子） */
+  /** The currently active one in this group; null = no tabs in this group (a freshly split empty slot) */
   active: string | null
 }
 
 /**
- * 分割方向。
+ * Split direction.
  *
- * 取的是 flex-direction 的名字，不是「横着分 / 竖着分」：后者在中文里天然有两种读法
- * （横着切一刀，得到的是上下两半），而 'row' / 'col' 与最终那条 CSS 一一对应，不会歧义。
- * 'row' = 左右并排（分割线是竖的），'col' = 上下叠放（分割线是横的）。
+ * It takes the flex-direction name, not 'horizontal split / vertical split': the latter
+ * naturally reads two ways in Chinese (one horizontal cut yields top and bottom halves), while
+ * 'row' / 'col' map one-to-one with the final CSS, no ambiguity. 'row' = side-by-side (vertical
+ * dividing line), 'col' = stacked (horizontal dividing line).
  */
 export type SplitDir = 'row' | 'col'
 
-/** 一次分割（布局树的内部节点）；拖动那条线改的就是它的 sizes */
+/** One split (internal node of the layout tree); dragging that line changes its sizes */
 export type DocSplit = Extract<DocLayout, { kind: 'split' }>
 
-/** 布局树：叶子是一组页签，内部节点是一次分割 */
+/** Layout tree: leaves are tab groups, internal nodes are splits */
 export type DocLayout =
   | { kind: 'group'; group: string }
   | {
       kind: 'split'
       id: string
       dir: SplitDir
-      /** 至少两个孩子；同方向的插入会摊平成兄弟，见 insertBeside */
+      /** At least two children; same-direction inserts flatten to siblings, see insertBeside */
       children: DocLayout[]
-      /** 与 children 一一对应的占比（和为 1）；拖动分割线改的就是它 */
+      /** Ratios one-to-one with children (sum to 1); dragging the dividing line changes this */
       sizes: number[]
     }
 
 /**
- * 文档区的全部界面状态：布局 + 各组页签 + 焦点。
+ * All UI state of the document area: layout + each group's tabs + focus.
  *
- * 为什么焦点组要单独记：拖页签分割之后，新拆出来的那一格自动拿到焦点（用户接下来一定是
- * 想在那一格里开点什么），而「焦点在哪」还会被下一页签落在哪、关页签关掉谁、大纲跳转
- * 落到哪一格读到——它不能靠「最后渲染的是谁」推出来。
+ * Why the focus group is recorded separately: after splitting tabs, the freshly split slot
+ * automatically gets focus (the user next surely wants to open something in that slot), while
+ * 'where the focus is' also depends on where the next tab lands, which tab closing removes, and
+ * where an outline jump lands — it cannot be derived from 'who rendered last'.
  */
 export interface DocWorkspace {
   layout: DocLayout
   groups: DocGroup[]
   focus: string
   /**
-   * **目标页签归属**：哪些页签属于哪个目标（键见 groups/goals 的 PUBLIC_OWNER）。
+   * **Goal tab ownership**: which tabs belong to which goal (key in PUBLIC_OWNER of
+   * groups/goals).
    *
-   * 页签组（DocGroup）管的是排版，这一张管的是「这份文档在为哪个目标服务」——
-   * 两者会交叉（一个目标的文档可以被拖到任何一格），所以分开记（见 groups/goals）。
-   * **可选字段**：旧 state.json 里没有它，读回来由 reconcileOwners 按页签现算补上。
+   * The tab group (DocGroup) manages layout; this table manages 'which goal this document serves'
+   * — the two cross (a goal's document can be dragged to any slot), so they are recorded
+   * separately (see groups/goals). **Optional field**: absent from legacy state.json; on read-back
+   * reconcileOwners computes it per tab and fills it in.
    */
   tabOwners?: TabOwners
 }
 
 /**
- * 拖页签的落点：哪一格 + 哪一条边。
+ * Tab drag drop point: which slot + which edge.
  *
- * 'center' = 放进这一格（只挪不拆），四条边 = 在那一侧拆出新的一格。
- * 它单独活在 groups 里（而不是长在组件的坐标计算里）是因为这套判定**纯得可以单测**：
- * 「拖到右边变成并排、拖到下边变成叠放」错了，用户看到的是「我想分屏，它把文档挪走了」。
+ * 'center' = drop into this slot (move only, no split); the four edges = split a new slot on
+ * that side. It lives separately in groups (rather than inside the component's coordinate math)
+ * because this judgment is **pure enough to unit-test**: when 'drop right becomes side-by-side,
+ * drop bottom becomes stacked' is wrong, the user sees 'I wanted to split the screen, it moved
+ * my document away'.
  */
 export interface DropZone {
   group: string
   zone: DropZoneKind
   /**
-   * 落到那一格的**第几个位置**（只在 zone 为 'center' 时有意义；null = 末尾）。
-   * 拖到别的页签栏上时要按指针落在哪两个页签之间插进去，而不是一律排到最后。
+   * **Which position within that slot** it lands (only meaningful when zone is 'center'; null =
+   * end). When dropped on another tab bar, insert between the two tabs where the pointer lands,
+   * instead of always appending to the end.
    */
   index?: number | null
 }

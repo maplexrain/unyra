@@ -1,20 +1,20 @@
 /**
- * 外挂字幕解析与管理工具。
+ * External subtitle parsing and management utilities.
  *
- * 支持格式：
- * 1. SRT (.srt): 标准三段式 (序号 / 时间戳 `00:00:00,000 --> 00:00:00,000` / 文本)
- * 2. WebVTT (.vtt): 标准 WebVTT 格式，含带 settings 的 cue 与简写时间戳 `00:00.000`
- * 3. JSON 字幕: 支持 B 站标准 CC 字幕 `{ body: [{ from, to, content }] }` 及数组格式
+ * Supported formats:
+ * 1. SRT (.srt): standard three-part layout (index / timestamp `00:00:00,000 --> 00:00:00,000` / text)
+ * 2. WebVTT (.vtt): standard WebVTT, including cues with settings and shorthand timestamps `00:00.000`
+ * 3. JSON subtitles: Bilibili-standard CC subtitles `{ body: [{ from, to, content }] }` and array format
  *
- * 容错处理：
- * - 剥离 HTML 标签（`<b>`, `<i>`, `<font>`, `<c>` 等）与特殊转义；
- * - 自动归一化毫秒时间戳并按升序排列；
- * - 修正时间倒挂与重叠。
+ * Tolerance handling:
+ * - strip HTML tags (`<b>`, `<i>`, `<font>`, `<c>`, etc.) and special escapes;
+ * - normalize millisecond timestamps automatically and sort ascending;
+ * - fix inverted times and overlaps.
  */
 
 import type { Transcript, TranscriptSegment } from './types'
 
-/** 毫秒解析：解析 `hh:mm:ss,mmm` 或 `mm:ss.mmm` */
+/** Millisecond parsing: parse `hh:mm:ss,mmm` or `mm:ss.mmm` */
 export function parseTimestamp(timeStr: string): number {
   const clean = timeStr.trim().replace(',', '.')
   const parts = clean.split(':')
@@ -33,11 +33,11 @@ export function parseTimestamp(timeStr: string): number {
   return Math.round(seconds * 1000)
 }
 
-/** 剥离字幕样式标签与 HTML 实体 */
+/** Strip subtitle style tags and HTML entities */
 export function cleanSubtitleText(raw: string): string {
   return raw
-    .replace(/<[^>]+>/g, '') // 剥离 HTML/WebVTT 标签如 <i>, <b>, <c.color>, <v Speaker>
-    .replace(/\{[^}]+\}/g, '') // 剥离 ASS/SSA 风格特效指令如 {\an8\fs24}
+    .replace(/<[^>]+>/g, '') // Strip HTML/WebVTT tags such as <i>, <b>, <c.color>, <v Speaker>
+    .replace(/\{[^}]+\}/g, '') // Strip ASS/SSA style effect directives such as {\an8\fs24}
     .replace(/&nbsp;/gi, ' ')
     .replace(/&amp;/gi, '&')
     .replace(/&lt;/gi, '<')
@@ -49,10 +49,10 @@ export function cleanSubtitleText(raw: string): string {
     .trim()
 }
 
-/** 匹配字幕时间轴行：`00:01:23,456 --> 00:01:25,789` */
+/** Match a subtitle timeline line: `00:01:23,456 --> 00:01:25,789` */
 const TIMESTAMP_LINE_RE = /((?:\d{1,2}:)?\d{1,2}:\d{2}(?:[.,]\d{1,3})?)\s*-->\s*((?:\d{1,2}:)?\d{1,2}:\d{2}(?:[.,]\d{1,3})?)/
 
-/** 解析 SRT 文本内容 */
+/** Parse SRT text content */
 export function parseSrt(content: string): TranscriptSegment[] {
   const normalized = content.replace(/\r\n/g, '\n').replace(/\r/g, '\n').trim()
   const blocks = normalized.split(/\n\s*\n/)
@@ -62,7 +62,7 @@ export function parseSrt(content: string): TranscriptSegment[] {
     const lines = block.split('\n').map((l) => l.trim()).filter(Boolean)
     if (lines.length < 2) continue
 
-    // 寻找包含 --> 的时间行
+    // Find the time line containing -->
     let timeLineIdx = -1
     let match: RegExpMatchArray | null = null
     for (let i = 0; i < lines.length; i++) {
@@ -91,7 +91,7 @@ export function parseSrt(content: string): TranscriptSegment[] {
   return segments
 }
 
-/** 解析 WebVTT 文本内容 */
+/** Parse WebVTT text content */
 export function parseVtt(content: string): TranscriptSegment[] {
   const normalized = content.replace(/\r\n/g, '\n').replace(/\r/g, '\n').trim()
   const lines = normalized.split('\n')
@@ -101,10 +101,10 @@ export function parseVtt(content: string): TranscriptSegment[] {
   while (i < lines.length) {
     const line = lines[i].trim()
 
-    // 跳过 WEBVTT 头、NOTE、STYLE、REGION 块
+    // Skip WEBVTT header, NOTE, STYLE, REGION blocks
     if (!line || line.startsWith('WEBVTT') || line.startsWith('NOTE') || line.startsWith('STYLE') || line.startsWith('REGION')) {
       if (line.startsWith('NOTE') || line.startsWith('STYLE') || line.startsWith('REGION')) {
-        // 跳过整个多行块直到空行
+        // Skip the whole multi-line block until a blank line
         while (i < lines.length && lines[i].trim() !== '') i++
       }
       i++
@@ -139,7 +139,7 @@ export function parseVtt(content: string): TranscriptSegment[] {
   return segments
 }
 
-/** 解析 JSON 格式字幕 (支持 B 站标准 CC 字幕) */
+/** Parse JSON-format subtitles (Bilibili-standard CC subtitles supported) */
 export function parseJsonSubtitles(content: string): TranscriptSegment[] {
   try {
     const data = JSON.parse(content)
@@ -185,11 +185,11 @@ export function parseJsonSubtitles(content: string): TranscriptSegment[] {
   }
 }
 
-/** 整理并归一化外挂字幕：排序、修正重叠、过滤无效项 */
+/** Tidy and normalize external subtitles: sort, fix overlaps, filter invalid entries */
 export function sanitizeSubtitleSegments(segments: TranscriptSegment[]): TranscriptSegment[] {
   if (!segments.length) return []
 
-  // 按时间升序排序
+  // Sort ascending by time
   const sorted = [...segments].sort((a, b) => a.startMs - b.startMs)
   const result: TranscriptSegment[] = []
 
@@ -197,7 +197,7 @@ export function sanitizeSubtitleSegments(segments: TranscriptSegment[]): Transcr
     const cur = { ...sorted[i] }
     if (!cur.text || cur.endMs <= cur.startMs) continue
 
-    // 处理轻微时间重叠：如果前一个条目的结束时间大于当前条目的开始时间，截断前一个的结束时间
+    // Handle slight time overlap: if the previous entry's end time is later than the current one's start, truncate the previous end time
     if (result.length > 0) {
       const prev = result[result.length - 1]
       if (prev.endMs > cur.startMs) {
@@ -212,7 +212,7 @@ export function sanitizeSubtitleSegments(segments: TranscriptSegment[]): Transcr
 }
 
 /**
- * 统一字幕解析入口：根据后缀名或内容自动选择解析器
+ * Unified subtitle parsing entry: pick the parser automatically by extension or content
  */
 export function parseSubtitleFile(content: string, filename?: string): TranscriptSegment[] {
   const trimmed = content.trim()
@@ -236,13 +236,13 @@ export function parseSubtitleFile(content: string, filename?: string): Transcrip
   const srtParsed = parseSrt(trimmed)
   if (srtParsed.length) return sanitizeSubtitleSegments(srtParsed)
 
-  // 4. 容错尝试 VTT
+  // 4. Fallback: try VTT
   const vttFallback = parseVtt(trimmed)
   return sanitizeSubtitleSegments(vttFallback)
 }
 
 /**
- * 将解析出的字幕段构造成标准的 Transcript 对象
+ * Build the parsed subtitle segments into a standard Transcript object
  */
 export function toTranscript(segments: TranscriptSegment[], filename?: string): Transcript {
   return {
@@ -254,7 +254,8 @@ export function toTranscript(segments: TranscriptSegment[], filename?: string): 
 }
 
 /**
- * 查找指定时间（毫秒）对应的字幕文本。支持偏移量 offsetMs（正数为字幕延后显示，负数为提前）。
+ * Find the subtitle text at the given time (ms). Supports an offsetMs (positive delays the
+ * subtitle, negative shows it early).
  */
 export function findActiveSubtitle(
   segments: TranscriptSegment[],
@@ -265,7 +266,7 @@ export function findActiveSubtitle(
   const effectiveMs = currentMs - offsetMs
   if (effectiveMs < 0) return null
 
-  // 二分查找
+  // Binary search
   let lo = 0
   let hi = segments.length - 1
   while (lo <= hi) {
@@ -284,19 +285,20 @@ export function findActiveSubtitle(
 }
 
 /**
- * 生成全向均匀实心硬描边（0 扩散度，确保纯黑实心硬边缘，无模糊与发散）。
- * 采用 16 个主方向 + 8 个次方向，半径随字体大小比例 (em) 自适应缩放。
+ * Generate an all-direction uniform solid hard outline (0 spread, ensuring a pure-black solid
+ * hard edge with no blur or diffusion). Uses 16 primary directions + 8 secondary directions;
+ * radius scales proportionally with font size (em).
  */
 export function generateHardTextShadow(radiusEm = 0.065, color = '#000'): string {
   const shadows: string[] = []
-  // 外圈 16 方向
+  // Outer ring: 16 directions
   for (let i = 0; i < 16; i++) {
     const angle = (i * 2 * Math.PI) / 16
     const x = (Math.cos(angle) * radiusEm).toFixed(4)
     const y = (Math.sin(angle) * radiusEm).toFixed(4)
     shadows.push(`${x}em ${y}em 0 ${color}`)
   }
-  // 内圈 8 方向密实填充
+  // Inner ring: 8 directions, dense fill
   for (let i = 0; i < 8; i++) {
     const angle = (i * 2 * Math.PI) / 8
     const x = (Math.cos(angle) * (radiusEm * 0.55)).toFixed(4)
@@ -306,7 +308,7 @@ export function generateHardTextShadow(radiusEm = 0.065, color = '#000'): string
   return shadows.join(', ')
 }
 
-/** 默认实心硬描边 text-shadow 样式 */
+/** Default solid hard-outline text-shadow style */
 export const SUBTITLE_HARD_TEXT_SHADOW = generateHardTextShadow(0.065, '#000')
 
 export interface SubtitleLayoutStyle {
@@ -316,12 +318,17 @@ export interface SubtitleLayoutStyle {
 }
 
 /**
- * 根据播放器组件自身的实际宽高（非整个屏幕）计算字幕的最佳字号与定位：
- * - 考虑视频按 object-contain 等比缩放后的有效渲染画面区域；
- * - 字号取有效画面高度的约 5.8%（主流播放器如 B 站/YouTube 全屏舒适阅读比例），不设低上限（支持 4K/2K 高清屏放量）；
- * - 支持可选的 fontScale 字号倍率（偏小 0.8x / 标准 1.0x / 偏大 1.25x / 特大 1.5x）；
- * - 底部边距随有效画面位置及控制栏显隐平滑调整，避开黑边与控件；
- * - 确保纯基于播放器尺寸变化，与屏幕/窗口尺寸完全解耦。
+ * Compute the best subtitle font size and position from the player component's own actual
+ * size (not the whole screen):
+ * - account for the effective rendered area after the video scales with object-contain;
+ * - font size ~5.8% of the effective frame height (comfortable fullscreen reading ratio on
+ *   mainstream players such as Bilibili/YouTube), with no low cap (supports 4K/2K high-DPI
+ *   scaling);
+ * - supports an optional fontScale multiplier (small 0.8x / standard 1.0x / large 1.25x /
+ *   extra-large 1.5x);
+ * - bottom margin smooth-adjusts with the effective frame position and control-bar visibility,
+ *   avoiding black bars and controls;
+ * - stays purely based on player size, fully decoupled from screen/window size.
  */
 export function calculateSubtitleLayout(
   playerWidth: number,
@@ -347,23 +354,23 @@ export function calculateSubtitleLayout(
   let renderedHeight = playerHeight
 
   if (containerAspect > safeAspect) {
-    // 左右黑边（Pillarbox）：实际画面高度撑满播放器
+    // Left/right black bars (pillarbox): actual frame height fills the player
     renderedHeight = playerHeight
     renderedWidth = playerHeight * safeAspect
   } else {
-    // 上下黑边（Letterbox）：实际画面宽度撑满播放器
+    // Top/bottom black bars (letterbox): actual frame width fills the player
     renderedWidth = playerWidth
     renderedHeight = playerWidth / safeAspect
   }
 
-  // 有效画面高度的 5.8%，下限 14px，上限放宽到 140px（满足 4K/2K 全屏清晰大字需求）
+  // 5.8% of the effective frame height, floor 14px, ceiling relaxed to 140px (clear large text on 4K/2K fullscreen)
   const rawSize = renderedHeight * 0.058 * safeScale
   const fontSizePx = Math.round(Math.max(14, Math.min(140, rawSize)))
 
-  // 上下黑边高度
+  // Top/bottom black bar height
   const letterboxBottom = Math.max(0, (playerHeight - renderedHeight) / 2)
 
-  // 底部边距：控制栏显隐时平滑避让
+  // Bottom margin: smooth avoidance when the control bar shows/hides
   const normalBottom = letterboxBottom + Math.round(renderedHeight * 0.04)
   const bottomPx = isControlsVisible
     ? Math.max(68, normalBottom + 24)

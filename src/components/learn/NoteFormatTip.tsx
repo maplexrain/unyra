@@ -15,9 +15,9 @@ interface Props {
 }
 
 /**
- * 笔记源码类型浮层：
- * - 切换当前笔记的格式（普通文本 / Markdown / HTML / Typst）
- * - 允许选择其中一个作为默认格式（之后新建笔记都使用默认格式）
+ * Note source-type overlay:
+ * - switch the current note's format (plain text / Markdown / HTML / Typst)
+ * - pick one as the default format (later new notes use it)
  */
 export default function NoteFormatTip({ currentFormat, onSelectFormat }: Props) {
   const [defaultFormat, setDefaultFmt] = useState<NoteFormat>(getDefaultNoteFormat)
@@ -33,7 +33,7 @@ export default function NoteFormatTip({ currentFormat, onSelectFormat }: Props) 
       role="tooltip"
       className="absolute left-full top-0 ml-2 z-30 w-72 rounded-none border border-line-strong/80 bg-card/95 p-3 shadow-xl backdrop-blur select-none animate-in fade-in zoom-in-95 duration-150"
     >
-      {/* 头部：标题与图标 */}
+      {/* Header: title and icon */}
       <div className="flex items-center justify-between pb-2 mb-2 border-b border-line/60">
         <div className="flex items-center gap-1.5">
           <FileCode size={15} className="text-seal" />
@@ -46,7 +46,7 @@ export default function NoteFormatTip({ currentFormat, onSelectFormat }: Props) 
         </span>
       </div>
 
-      {/* 4 种类型列表 */}
+      {/* List of the 4 types */}
       <div className="flex flex-col gap-1">
         {NOTE_FORMATS.map((fmt) => {
           const meta = NOTE_FORMAT_META[fmt]
@@ -93,7 +93,7 @@ export default function NoteFormatTip({ currentFormat, onSelectFormat }: Props) 
                 </div>
               </div>
 
-              {/* 设为默认操作 */}
+              {/* Set-as-default action */}
               <div className="shrink-0 ml-2">
                 {isDefault ? (
                   <span
@@ -119,7 +119,7 @@ export default function NoteFormatTip({ currentFormat, onSelectFormat }: Props) 
         })}
       </div>
 
-      {/* 底部提示 */}
+      {/* Bottom hint */}
       <div className="mt-2.5 pt-2 border-t border-line/40 text-[10.5px] text-ink-faint flex items-center justify-between">
         <span>{t('新建笔记将采用当前设置的默认格式')}</span>
       </div>

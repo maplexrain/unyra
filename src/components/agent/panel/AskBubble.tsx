@@ -1,12 +1,15 @@
 /**
- * 通道里的 ask 气泡：把结构化表单从「输入框上方」搬进消息流。
+ * The ask bubble in the channel: moves the structured form from 'above the composer' into the
+ * message stream.
  *
- * 关键是它**有时效性**：底部一条进度条按 expiresAt 倒计时，时间一到表单失效；
- * 气泡本身仍留在聊天记录里，用户能看到「已失效 / 已提交 / 已取消」的状态。
- * work 发起的 ask 也走这里——身份用所属 role，界面不需要知道是 work 在问。
+ * The key point is that it **expires**: a progress bar at the bottom counts down by expiresAt,
+ * and when time runs out the form is invalid; the bubble itself stays in the chat history, so
+ * the user sees the 'expired / submitted / cancelled' state. Work-initiated asks go through
+ * here too — identity uses the owning role, the UI does not need to know it is work asking.
  *
- * 鼠标停在气泡上时**冻结本地倒计时，并通知宿主暂停到期定时器**：
- * 用户已经在填表，不能因为读题 / 打字让表单在手下到期。
+ * On hover the bubble **freezes the local countdown and tells the host to pause the expiry
+ * timer**: the user is already filling the form; it must not expire under their hand while they
+ * read the question or type.
  */
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Clock3, HelpCircle, XCircle } from 'lucide-react'
@@ -29,22 +32,22 @@ export function AskBubble({
   onSubmit?: (answers: AskAnswers) => void
   onCancel?: () => void
   onExpire?: () => void
-  /** 悬停 / 移出：宿主据此暂停或恢复 ask 的到期定时器 */
+  /** Hover / leave: the host pauses or resumes the ask expiry timer accordingly */
   onHover?: (hovering: boolean) => void
 }) {
   const [now, setNow] = useState(() => Date.now())
-  /** 本地的有效截止时间：悬停期间会冻结，移出时按剩余时长重新起算 */
+  /** Local effective deadline: frozen while hovering; on leave it restarts from the remaining time */
   const [deadline, setDeadline] = useState(ask.expiresAt)
-  /** 进度条的总时长：宿主一律按 ASK_BUBBLE_TTL_MS 挂出；悬停延长 expiresAt 不能把比例重新拉满 */
+  /** Progress bar total duration: the host always mounts it by ASK_BUBBLE_TTL_MS; extending expiresAt on hover must not refill the ratio */
   const totalRef = useRef(Math.max(1, ASK_BUBBLE_TTL_MS))
   const [hovering, setHovering] = useState(false)
-  /** 悬停开始那一刻剩下的时间；悬停期间倒计时读数与进度条都用它 */
+  /** Time remaining when hover starts; both the countdown readout and the progress bar use it while hovering */
   const [heldRemaining, setHeldRemaining] = useState<number | null>(null)
   const expiredRef = useRef(false)
   const hoveringRef = useRef(false)
   const onHoverRef = useRef(onHover)
   const cardRef = useRef<HTMLDivElement>(null)
-  /** 外层量出来的真实高度：内容切换时从旧高度过渡到新高度，而不是瞬间跳变 */
+  /** Real height measured from the outside: on content switch it transitions from the old height to the new one instead of jumping instantly */
   const [cardHeight, setCardHeight] = useState<number | undefined>(undefined)
 
   useLayoutEffect(() => {
@@ -62,7 +65,7 @@ export function AskBubble({
     onHoverRef.current = onHover
   }, [onHover])
 
-  /** 切走 / 关闭时气泡会卸载：不能把宿主定时器永久留在暂停态。 */
+  /** On switch-away / close the bubble unmounts: the host timer must not be left permanently paused. */
   useEffect(() => {
     return () => {
       if (hoveringRef.current) {

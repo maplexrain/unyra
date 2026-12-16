@@ -1,8 +1,9 @@
 /**
- * 群聊输入框上方的待发送附件列：图片缩略图 + 文件 chip。
+ * The pending-attachment row above the group composer: image thumbnails + file chips.
  *
- * 与私聊 Composer 的附件列同观感（同一套 ImageThumb / FileChip），
- * 只是状态在 useGroupAttachments 里——群聊没有私聊那套草稿与会话历史。
+ * Same look as the private chat composer's attachment row (same ImageThumb / FileChip
+ * components); state lives in useGroupAttachments instead — group chats have no private-chat
+ * draft or conversation history.
  */
 import type { PendingFile, PendingImage } from '../../../agent/types'
 import { FileChip, ImageThumb } from './Images'

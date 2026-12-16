@@ -3,18 +3,19 @@ import { animate } from 'animejs'
 import { EASE_NATURAL } from './springPresets'
 
 export interface TabGliderOptions {
-  /** 激活状态元素的选择器，如 `[data-active="true"]` 或 `.is-active` */
+  /** Selector for the active element, e.g. `[data-active="true"]` or `.is-active` */
   activeSelector?: string
-  /** 动画时长 (ms)，默认 240 */
+  /** Animation duration (ms), default 240 */
   duration?: number
-  /** 自定义缓动/弹簧 */
+  /** Custom easing / spring */
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   ease?: any
 }
 
 /**
- * 磁吸滑动页签指示器 Hook（Tab Glider）。
- * 跟踪容器内当前激活的页签位置与宽度，驱动底衬胶囊或下划线流畅滑入。
+ * Magnetic sliding tab indicator hook (Tab Glider).
+ * Tracks the position and width of the active tab in the container and drives the background
+ * pill or underline to glide into place.
  */
 export function useTabGlider(
   containerRef: React.RefObject<HTMLElement | null>,
@@ -29,7 +30,7 @@ export function useTabGlider(
     const glider = gliderRef.current
     if (!container || !glider) return
 
-    // 寻找当前激活的页签项
+    // Find the currently active tab item
     const selector = options.activeSelector ?? '[data-active="true"]'
     const activeEl = container.querySelector<HTMLElement>(selector)
 
@@ -40,7 +41,7 @@ export function useTabGlider(
 
     const activeRect = activeEl.getBoundingClientRect()
 
-    // 相对容器内部滚动的真实偏移
+    // True offset relative to the container's inner scroll
     const left = activeEl.offsetLeft
     const top = activeEl.offsetTop
     const width = activeRect.width

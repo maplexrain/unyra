@@ -1,14 +1,17 @@
 /**
- * `api.node.*` —— V4 的**扁平节点通道**：12 个无状态、值返回的函数。
+ * `api.node.*` — the V4 **flat node channel**: 12 stateless, value-returning functions.
  *
- * 与旧 v2 通道的区别（这正是本阶段要消灭的东西）：
- * - 没有节点对象、没有 `invoke` 代调用、没有 `brief` / `finish` 这类一次性仪式；
- * - 没有 `object: true` 的 manifest，也没有「宿主门面 + Worker 门面」两份手写实现——
- *   回执是纯 JSON，结构化克隆即可穿过 Worker 边界；
- * - 目标 = 工作区，不再有“根文档/首页”：新建 doc 不自动抢根，\`isRoot\` 仅作旧数据兼容展示，业务一律按 goalId。
+ * Difference from the old v2 channel (this stage exists to eliminate the latter):
+ * - No node object, no `invoke` proxy call, no one-off ceremony like `brief` / `finish`;
+ * - No `object: true` manifest, and no two hand-written implementations ("host facade +
+ *   Worker facade") — the receipt is pure JSON, structurally clonable across the Worker
+ *   boundary;
+ * - Target = workspace, no more "root document/home page": a new doc does not auto-grab
+ *   root, `isRoot` is only a legacy-data compatibility display, business code keys off
+ *   goalId.
  *
- * 一切读写都落在 `learn/v4/{ops,graph,registry}` 上（经 `V4NodeHost` 注入），
- * 所以「画布 / Agent / 未来的 UI」走的是**同一套算子**。
+ * All read/write lands on `learn/v4/{ops,graph,registry}` (injected via `V4NodeHost`), so
+ * "canvas / Agent / future UI" go through the **same set of operators**.
  */
 
 import { childrenOf, inEdgesOf, isDetached, outEdgesOf, parentsOf } from '../../../learn/v4/graph'
@@ -16,7 +19,7 @@ import { ALL_NODE_KINDS, NODE_KIND_REGISTRY, getKindSpec, kindLabel } from '../.
 import { addGroupMember, createNode, deleteNode, linkNodes, removeGroupMember, unlinkNodes, updateNode } from '../../../learn/v4/ops'
 import { normalizeTags } from '../../../learn/v4/tags'
 import { matchNodeFields } from '../nodeSearch'
-// 无宿主时整组不注册（registerV4NodeApi 首行 return），故不引用占位文案
+// With no host the whole group is not registered (registerV4NodeApi returns on its first line), so no placeholder copy is referenced
 import type { NodeKind, NodeRecord, V4GraphSlice } from '../../../learn/v4/types'
 import type { V4NodeHost } from '../../../learn/v4/nodeHost'
 import { asRecord, asText } from '../refs'
@@ -31,22 +34,22 @@ function isRootOf(state: V4GraphSlice, node: NodeRecord): boolean {
   return state.goals.find((g) => g.id === node.goalId)?.rootNodeId === node.id
 }
 
-/** 列表项：只给「找节点 / 看拓扑」需要的字段 */
+/** List entry: only the fields needed to "find a node / see topology" */
 interface NodeLite {
   id: string
   kind: NodeKind
   title: string
-  /** 语义标签列表：node.search 可搜，node.list / node.get 会带出 */
+  /** Semantic tag list: searchable by node.search, carried out by node.list / node.get */
   tags?: string[]
   goalId: string
-  /** 兼容字段：等价于 isGoalRoot，保留给旧调用；不要拿它当「当前目标根」 */
+  /** Compatibility field: equivalent to isGoalRoot, kept for old callers; do not treat it as "current goal root" */
   isRoot: boolean
-  /** true = 这个节点是它自己 goalId 对应目标的根节点，不是「当前正在做的目标根」 */
+  /** true = this node is the root node of its own goalId's target, not "the currently active goal root" */
   isGoalRoot: boolean
   detached: boolean
   parentIds: string[]
   childIds: string[]
-  /** 文档专有摘要：让 list 也能判断正文是不是空的，不必再逐个 get */
+  /** Document-specific summary: lets list judge whether the body is empty without a per-entry get */
   teachingLength?: number
   hasTeaching?: boolean
 }
@@ -70,13 +73,13 @@ function liteOf(state: V4GraphSlice, node: NodeRecord): NodeLite {
   }
 }
 
-/** 关系项：只保留 id / 类型 / 标题 */
+/** Relation entry: keep only id / type / title */
 function relationOf(state: V4GraphSlice, id: string) {
   const n = state.nodes[id]
   return n ? { id, kind: n.kind, title: n.title } : { id, kind: 'doc' as NodeKind, title: id }
 }
 
-/** 从目标根到本节点的标题路径；用于交付账里写「目标 / 章节 / 文档」 */
+/** Title path from the goal root to this node; used to write "goal / chapter / document" in the delivery ledger */
 function pathOf(state: V4GraphSlice, node: NodeRecord): string[] {
   const titles: string[] = [node.title]
   const seen = new Set<string>([node.id])
@@ -99,7 +102,7 @@ type ApplyTeachingResult =
   | { ok: true; teaching: string; replaced: number }
   | { ok: false; error: string }
 
-/** node.edit 的局部替换：只动指定片段，不再整篇 read-modify-write */
+/** node.edit partial replacement: touch only the specified segment, no longer whole-document read-modify-write */
 function applyTeachingEdit(current: string, input: Record<string, unknown>): ApplyTeachingResult {
   const shapes =
     'replace: { find, with, all? }（find 是旧串、with 是新串）；edits: [{ find, with, all? }]（最多 20 项）；' +
@@ -209,7 +212,7 @@ function helpText(kind: NodeKind): Record<string, unknown> {
   }
 }
 
-/** 注册 12 条 `api.node.*`（顺序即注册顺序，与注册表里的展示顺序一致） */
+/** Register the 12 `api.node.*` entries (order is registration order, matching the registry's display order) */
 export function registerV4NodeApi(api: Record<string, unknown>, host: V4NodeHost | undefined, log: SandboxCall[]): void {
   if (!host) return
   const state = (): V4GraphSlice => host.slice()
@@ -222,7 +225,7 @@ export function registerV4NodeApi(api: Record<string, unknown>, host: V4NodeHost
     const wantDetached = typeof f.detached === 'boolean' ? f.detached : undefined
     const s = state()
     const goal = goalId ? s.goals.find((g) => g.id === goalId) : undefined
-    // 显式给了 goalId 却查不到时，不能回一个空数组让调用方猜「目标为空」还是「id 写错」
+    // When a goalId is explicitly given but not found, cannot return an empty array and leave the caller to guess "goal empty" vs "id misspelled"
     if (explicitGoal && !goal) {
       return { ok: false, error: `目标 ${explicitGoal} 不存在；先 api.node.list() 不带 goalId 看当前目标` }
     }
@@ -258,7 +261,7 @@ export function registerV4NodeApi(api: Record<string, unknown>, host: V4NodeHost
       return { ok: false, error: 'node.search 要给正则表达式：node.search(\'极限|导数\', { kind: \'doc\' })' }
     }
     const rawFlags = first instanceof RegExp ? first.flags : (typeof f.flags === 'string' ? f.flags : 'i')
-    // g / y 会带 lastIndex 状态，搜索只做「是否命中」，统一剥掉，避免同一批节点结果飘。
+    // g / y carry lastIndex state; the search only checks "whether it matches", so strip them uniformly to keep this batch of node results from drifting.
     const flags = [...new Set(rawFlags.replace(/[gy]/g, '').split(''))].join('')
     let re: RegExp
     try {
@@ -446,7 +449,7 @@ export function registerV4NodeApi(api: Record<string, unknown>, host: V4NodeHost
     const res = deleteNode(s, id)
     if (!res.ok) return { ok: false, error: res.error }
     host.commit(res.state)
-    // 图删干净后再清真实文件；同一 URL 还被别的文件卡引用时 purgeFile 自己会拒绝
+    // Purge real files only after the graph is cleaned up; purgeFile rejects itself when the same URL is still referenced by another file
     if (node.kind === 'file') host.purgeFile(node as NodeRecord<'file'>)
     const detachedChildIds = kids.filter((kid) => isDetached(res.state, kid))
     return { ok: true, deletedId: id, detachedChildIds }

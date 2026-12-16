@@ -1,7 +1,8 @@
 /**
- * 单个提供商的配置表单：
- * 分为「基础配置」与「高级配置」，对 Agent 新手友好，减少信息干扰。
- * 具备自动探测并获取模型列表能力，支持官方 Logo 标识，零显式保存（自动保存）。
+ * Config form for one provider:
+ * split into 'basic config' and 'advanced config', friendly to agent newcomers and
+ * reducing information noise. Can auto-detect and fetch the model list, supports official
+ * Logo marks, and needs no explicit save (auto-save).
  */
 
 import { useState } from 'react'
@@ -57,7 +58,7 @@ export function ConfigBody({
   onDelete,
 }: {
   cfg: ProviderConfig
-  /** 已被别的提供商占用的 id：用来拦住「切到已存在的预设」 */
+  /** Id already taken by another provider: used to block switching to an existing preset */
   takenIds: string[]
   status: StatusState
   setStatus: (s: StatusState) => void
@@ -80,7 +81,7 @@ export function ConfigBody({
   const key = cfg.apiKey.trim()
   const protocol = protocolOf(cfg)
   const meta = COMPAT_META[protocol]
-  /** 自定义可自由选；内置只有预设显式允许多协议时才给切换（OpenAI 官方：chat / responses） */
+  /** Custom is freely selectable; built-ins only offer the switch when the preset explicitly allows multiple protocols (OpenAI official: chat / responses) */
   const protocolOptions: ProviderProtocol[] = custom ? COMPAT_PROTOCOLS : (preset?.protocols ?? [])
   const canSwitchProtocol = protocolOptions.length > 1
   const effectiveBaseUrl = baseUrlOf(cfg)
@@ -89,10 +90,10 @@ export function ConfigBody({
     preset && (preset.protocol ?? 'openai') === protocol ? preset.chatPath : meta.chatPath,
   )
 
-  /* ---- 预设 / 兼容格式切换 ---- */
+  /* ---- Preset / compatibility format switch ---- */
 
   const switchPreset = (p: ProviderPreset) => {
-    // 已经处于该预设且非自定义时，无需重复切换
+    // Already on this preset and non-custom: no need to switch again
     if (!custom && p.id === cfg.id) return
     if (takenIds.includes(p.id)) {
       setStatus({ kind: 'fail', msg: t('已经有一条「{0}」配置了，不能再切过来', p.label) })
@@ -115,7 +116,7 @@ export function ConfigBody({
     if (custom) return
     setStatus({ kind: 'idle' })
     const newId = isCustomId(cfg.id) ? cfg.id : `${CUSTOM_PREFIX}${crypto.randomUUID()}`
-    // 保留当前协议：OpenAI 官方切到 Responses 后再转自定义，不该悄悄退回 chat
+    // Keep the current protocol: after OpenAI official switches to Responses and then to custom, it must not silently fall back to chat
     const keepProtocol = protocol
     replaceConfig(cfg.id, {
       id: newId,
@@ -142,13 +143,13 @@ export function ConfigBody({
           : cfg.baseUrl
       patchProvider(cfg.id, { compat: c, baseUrl: nextBaseUrl })
     } else {
-      // 内置预设地址由预设决定，只记协议选择
+      // Built-in preset address is decided by the preset; only the protocol choice is recorded
       patchProvider(cfg.id, { compat: c })
     }
     setStatus({ kind: 'ok', msg: t('已切换协议为 {0}', compatLabel(c)) })
   }
 
-  /* ---- 模型管理 ---- */
+  /* ---- Model management ---- */
 
   const addModel = (modelIdToAdd?: string) => {
     const id = (modelIdToAdd ?? manualModelId).trim()
@@ -190,7 +191,7 @@ export function ConfigBody({
     })
   }
 
-  /* ---- 获取模型列表并自动生成配置 ---- */
+  /* ---- Fetch model list and auto-generate config ---- */
 
   const runFetchModels = async (silent = false) => {
     if (fetchingModels) return
@@ -213,9 +214,9 @@ export function ConfigBody({
         return
       }
 
-      // 如果当前尚未配置任何模型，自动为用户生成模型配置
+      // If no model is configured yet, auto-generate model config for the user
       if (cfg.models.length === 0) {
-        // 取前 8 个常用/可用模型自动生成，避免一次塞入上百个非对话模型
+        // Take the first 8 common/available models to auto-generate, avoiding a flood of hundreds of non-chat models at once
         const autoModels = ids.slice(0, 8).map((mid) => withKnownModelMeta(cfg, makeModelEntry(mid)))
         patchProvider(cfg.id, { models: autoModels })
         setStatus({
@@ -240,7 +241,7 @@ export function ConfigBody({
     }
   }
 
-  /* ---- 连通性测试 ---- */
+  /* ---- Connectivity test ---- */
 
   const runTest = async () => {
     if (!key || busy) return
@@ -270,7 +271,7 @@ export function ConfigBody({
 
   return (
     <div className="flex flex-col gap-4">
-      {/* 头部 Hero 区域：官方 Logo、提供商名称、协议徽标与快捷操作 */}
+      {/* Header hero area: official Logo, provider name, protocol badge and quick actions */}
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-line bg-card/70 p-4 shadow-2xs">
         <div className="flex items-center gap-3.5">
           <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-line/80 bg-paper shadow-2xs">
@@ -314,7 +315,7 @@ export function ConfigBody({
         </div>
       </div>
 
-      {/* 状态提示 */}
+      {/* Status message */}
       {status.kind === 'ok' && (
         <div className="flex items-start gap-2 rounded-xl border border-ok-text/25 bg-ok-text/5 px-3.5 py-2 text-[12px] leading-relaxed text-ok-text">
           <CheckCircle2 size={14} className="mt-0.5 shrink-0" />
@@ -328,7 +329,7 @@ export function ConfigBody({
         </div>
       )}
 
-      {/* 分栏 Tab：基础配置（新手友好） vs 高级配置 */}
+      {/* Split tabs: basic config (beginner-friendly) vs advanced config */}
       <div className="flex border-b border-line">
         <button
           type="button"
@@ -356,10 +357,10 @@ export function ConfigBody({
         </button>
       </div>
 
-      {/* ==================== 1. 基础配置 ==================== */}
+      {/* ==================== 1. Basic config ==================== */}
       {activeTab === 'basic' && (
         <div className="flex flex-col gap-4">
-          {/* ① API Key & 接口地址 */}
+          {/* ① API Key & base URL */}
           <div className="rounded-xl border border-line bg-card/50 p-4">
             <div className="grid grid-cols-1 gap-3.5">
               <div>
@@ -381,7 +382,7 @@ export function ConfigBody({
                     setStatus({ kind: 'idle' })
                   }}
                   onBlur={() => {
-                    // 当填入 Key 且当前未配置模型时，自动探测拉取模型列表
+                    // Once a key is filled and no model is configured yet, probe and fetch the model list automatically
                     if (cfg.apiKey.trim() && cfg.models.length === 0) {
                       void runFetchModels(true)
                     }
@@ -392,7 +393,7 @@ export function ConfigBody({
                 </p>
               </div>
 
-              {/* 接口地址 */}
+              {/* Base URL */}
               <div>
                 <div className="mb-1.5 flex items-center justify-between">
                   <label htmlFor="moji-field-baseUrl" className="text-[12px] font-medium text-ink-strong">
@@ -420,10 +421,10 @@ export function ConfigBody({
             </div>
           </div>
 
-          {/* ①′ 服务端工具（联网搜索 / 阅读链接）：只有声明支持的预设（DeepSeek）才展示开关 */}
+          {/* ①′ Server-side tools (web search / read links): only shown for presets that declare support (DeepSeek) */}
           <ServerToolsFields cfg={cfg} preset={preset} patchProvider={patchProvider} />
 
-          {/* ② 模型列表配置（自动获取 + 简易选择） */}
+          {/* ② Model list config (auto-fetch + simple selection) */}
           <div className="rounded-xl border border-line bg-card/50 p-4">
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
               <div>
@@ -444,7 +445,7 @@ export function ConfigBody({
               </button>
             </div>
 
-            {/* 远端拉取到的可用模型快速添加条 */}
+            {/* Quick-add bar for models fetched from the remote */}
             {fetched.length > 0 && (
               <div className="mb-3.5 flex flex-wrap items-center gap-2 rounded-lg border border-seal/30 bg-seal/[0.03] p-2.5 text-[11.5px]">
                 <span className="text-seal-deep font-medium">
@@ -480,7 +481,7 @@ export function ConfigBody({
               </div>
             )}
 
-            {/* 已配置的模型列表 */}
+            {/* Configured model list */}
             {entries.length === 0 ? (
               <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-line bg-card/30 px-4 py-8 text-center">
                 <p className="text-[12px] text-ink-soft">
@@ -540,7 +541,7 @@ export function ConfigBody({
               </ul>
             )}
 
-            {/* 手动添加模型输入框（极简） */}
+            {/* Manual add-model input (minimal) */}
             <div className="mt-3 flex items-center gap-2">
               <input
                 value={manualModelId}
@@ -570,10 +571,10 @@ export function ConfigBody({
         </div>
       )}
 
-      {/* ==================== 2. 高级配置 ==================== */}
+      {/* ==================== 2. Advanced config ==================== */}
       {activeTab === 'advanced' && (
         <div className="flex flex-col gap-4">
-          {/* ① 切换预设或自定义 */}
+          {/* ① Switch preset or custom */}
           <div className="rounded-xl border border-line bg-card/50 p-4">
             <div className="mb-2 flex items-center justify-between">
               <h4 className="text-[12px] font-medium text-ink-strong">{t('预设与协议')}</h4>
@@ -602,7 +603,7 @@ export function ConfigBody({
                 )
               })}
 
-              {/* 与预设同级的「无预设自定义」选项 */}
+              {/* No-preset custom option, same level as the presets */}
               <button
                 type="button"
                 onClick={() => !custom && switchToCustom()}
@@ -617,7 +618,7 @@ export function ConfigBody({
               </button>
             </div>
 
-            {/* 协议部分：自定义与「预设允许多协议」给切换，其余只展示徽标 */}
+            {/* Protocol: custom and presets that allow multiple protocols can switch; others show only a badge */}
             {canSwitchProtocol ? (
               <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-line/70 pt-2.5">
                 <span className="text-[11.5px] font-medium text-ink-strong">{t('协议格式：')}</span>
@@ -657,7 +658,7 @@ export function ConfigBody({
             )}
           </div>
 
-          {/* ② 自定义显示名称 & 单轮 Token 限制 */}
+          {/* ② Custom display name & per-turn token limit */}
           <div className="rounded-xl border border-line bg-card/50 p-4">
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div>
@@ -695,7 +696,7 @@ export function ConfigBody({
             </div>
           </div>
 
-          {/* ③ 额外请求头 */}
+          {/* ③ Extra request headers */}
           <div className="rounded-xl border border-line bg-card/50 p-4">
             <label htmlFor="moji-field-extraHeaders" className="mb-1.5 block text-[12px] font-medium text-ink-strong">
               {extraHeaderField?.label ? t(extraHeaderField.label) : t('自定义额外请求头 (JSON)')}
@@ -723,10 +724,10 @@ export function ConfigBody({
             </div>
           </div>
 
-          {/* ③′ Files API（可选能力，所有提供商都可开关；DeepSeek 预设兜底为开） */}
+          {/* ③′ Files API (optional, toggleable per provider; the DeepSeek preset defaults on) */}
           <FilesApiFields cfg={cfg} preset={preset} patchProvider={patchProvider} />
 
-          {/* ④ 思考与推理参数控制 */}
+          {/* ④ Thinking & reasoning parameter controls */}
           <div className="rounded-xl border border-line bg-card/50 p-4">
             <h4 className="mb-1 text-[12px] font-medium text-ink-strong">{t('思考与推理参数控制')}</h4>
             <p className="mb-3 text-[11px] text-ink-faint">
@@ -825,7 +826,7 @@ export function ConfigBody({
             </div>
           </div>
 
-          {/* ⑤ 模型的高级能力微调（上下文与多模态） */}
+          {/* ⑤ Advanced model capability tweaks (context & multimodal) */}
           {entries.length > 0 && (
             <div className="rounded-xl border border-line bg-card/50 p-4">
               <h4 className="mb-2 text-[12px] font-medium text-ink-strong">{t('模型属性微调')}</h4>
@@ -886,7 +887,7 @@ export function ConfigBody({
             </div>
           )}
 
-          {/* ⑤ 危险操作区域 */}
+          {/* ⑤ Danger zone */}
           <div className="flex items-center justify-between rounded-xl border border-seal/20 bg-seal/[0.02] p-4">
             <div>
               <div className="text-[12px] font-medium text-seal-deep">{t('删除此提供商')}</div>

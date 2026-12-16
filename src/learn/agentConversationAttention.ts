@@ -1,14 +1,16 @@
 /**
- * 「打开某位 agent 的某段对话」的跨层信号。
+ * Cross-layer signal for "opening a given conversation of a given agent".
  *
- * 顶栏未读入口在 GroupBody 里，真正把群聊页关掉、切到私聊的是 AgentSlot；
- * 两者不在同一棵子树，而且点开时智能体页可能还没挂载。用一次 pending + 订阅
- * 把「落到页签」和「页签里选中哪段对话」分开，避免新挂载的 AgentSlot 又默认回到群聊。
+ * The top-bar unread entry lives in GroupBody, but closing the group chat page and switching
+ * to private chat is done by AgentSlot; the two are not in the same subtree, and the agent
+ * page may not be mounted yet when clicked. A pending request + subscription separates
+ * "land on the tab" from "which conversation is selected inside the tab", so a freshly
+ * mounted AgentSlot does not default back to group chat.
  */
 export interface AgentConversationOpenRequest {
   goalId: string
   conversationId: string
-  /** 同一段对话连续点两次也要能重新触发 */
+  /** Re-triggerable even when the same conversation is clicked twice in a row */
   nonce: number
 }
 
@@ -31,8 +33,9 @@ export function subscribeOpenAgentConversation(
 }
 
 /**
- * 目标页签挂载 / 已经挂载时取走一次待打开请求。
- * 只有目标匹配才取走，避免另一个目标的常驻 AgentSlot 把请求吞掉。
+ * Pick up a pending open request once the target tab mounts (or is already mounted).
+ * Only pick it up when the target matches, so a resident AgentSlot for another target does
+ * not swallow the request.
  */
 export function consumeOpenAgentConversation(
   goalId: string | null,

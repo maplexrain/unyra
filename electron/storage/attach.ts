@@ -1,29 +1,32 @@
 /**
- * 这个文件负责「要发给超级导师的附件」这条通道：不设扩展名白名单，只管限体积、判断文本还是
- * 二进制，再把内容原样交回去（见下面那段说明）。
+ * Channel for "attachments to send to the super tutor": no extension allowlist; only size limits,
+ * text-vs-binary detection, and handing the content back verbatim (see the note below).
  */
 import { BrowserWindow, dialog } from 'electron'
 import fsp from 'node:fs/promises'
 import path from 'node:path'
 import { t } from '../i18n'
 
-/* ---------- 附件（要发给超级导师的文件） ---------- */
+/* ---------- Attachments (files to send to the super tutor) ---------- */
 
 /**
- * 附件通道：**任意扩展名**，与上面的 local:* 分开。
+ * Attachment channel: **any extension**, separate from the local:* channels above.
  *
- * 上面那条是「拖进来看一眼、顺手改两句」——只收归一自己能打开的文本（md / txt / html），
- * 这一条是「把这份文件发给导师看看」：源码、csv、json、日志、图片都该能发，
- * 所以扩展名不设白名单。放开的是**读**，而且读的是用户在系统对话框里亲手选中的那一个，
- * 因此这里只管三件事：限体积、判断是文本还是二进制、把内容原样交回去。
- * 「读任意路径」没有暴露给沙箱里运行的模型——渲染层只是把结果递给它。
+ * The above channels are for "drag in to take a look and tweak a line or two" — they only accept
+ * text the model itself can open (md / txt / html). This one is "send this file to the tutor":
+ * source, csv, json, logs, images should all be sendable, so there is no extension allowlist. What is
+ * opened up is **read** access, and only to the file the user hand-picked in the system dialog; so
+ * this file only does three things: size limit, text/binary detection, and returning the content
+ * verbatim. "Read any path" is not exposed to the model running in the sandbox — the renderer only
+ * hands the result to it.
  */
 const ATTACH_MAX_BYTES = 32 * 1024 * 1024
 /**
- * 文本附件最多读这么多字节。
+ * Maximum bytes read for a text attachment.
  *
- * 2MB 已经远远超过任何模型的上下文（约百万字），再往上读只是让 IPC 白搬一趟；
- * 超出就截断，并在结果里带一句 truncated——界面会如实说「只附上了开头一部分」。
+ * 2 MB already far exceeds any model's context (~a million characters); reading further only makes
+ * IPC carry bytes for nothing. Beyond this it is truncated, and the result carries a truncated note —
+ * the UI states honestly that only the opening part was attached.
  */
 const ATTACH_TEXT_MAX_BYTES = 2 * 1024 * 1024
 const ATTACH_IMAGE_EXTS = new Set(['.png', '.jpg', '.jpeg', '.gif', '.webp', '.bmp', '.heic'])
@@ -37,7 +40,7 @@ const ATTACH_IMAGE_MIME: Record<string, string> = {
   '.heic': 'image/heic',
 }
 
-/** 看着像二进制吗：前 4KB 里出现 NUL 就当二进制（文本文件几乎不会含 NUL） */
+/** Looks binary: a NUL in the first 4 KB means binary (text files almost never contain NUL) */
 function looksBinary(buf: Buffer): boolean {
   const n = Math.min(buf.length, 4096)
   for (let i = 0; i < n; i++) if (buf[i] === 0) return true
@@ -106,7 +109,7 @@ export async function readAttach(raw: unknown): Promise<AttachRead> {
   }
 }
 
-/** 挑要发的附件：**不设扩展名过滤**（见上面那段），可以多选 */
+/** Pick attachments to send: **no extension filter** (see above); multi-select allowed */
 export async function pickAttach(): Promise<{ ok: boolean; canceled?: boolean; paths?: string[] }> {
   const win = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0] ?? undefined
   const { canceled, filePaths } = await dialog.showOpenDialog(win!, {

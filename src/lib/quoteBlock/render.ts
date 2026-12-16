@@ -1,10 +1,10 @@
 /**
- * quote 块渲染。
+ * Quote block rendering.
  *
- * 职责：从路径嗅探高亮语言（detectLanguageFromPath）、
- * 将标记规则与语法高亮 token 应用到行（applyRulesToLine / renderQuotedLines），
- * 以及生成 quote 块的占位容器 HTML（quoteBlock：文件头徽章、复制/打开按钮与加载态，
- * 实际内容由 hydrate 模块异步填充）。
+ * Responsibilities: sniff the highlight language from the path (detectLanguageFromPath), apply
+ * markup rules and syntax-highlight tokens to lines (applyRulesToLine / renderQuotedLines), and
+ * generate the placeholder container HTML for the quote block (quoteBlock: header badge, copy/open
+ * buttons, and loading state; the actual content is filled asynchronously by the hydrate module).
  */
 import { t } from '../../i18n'
 import type { FenceRenderContext } from '../fenceContext'
@@ -14,7 +14,7 @@ import { tokenTypeOf, type TokenType } from '../../syntax/Theme'
 import { parseQuoteBlock } from './parse'
 import { escapeHtml, formatSectionsBadge, type QuoteMappingRule, type QuoteSection } from './types'
 
-/** 从路径中嗅探适用的代码高亮语言 */
+/** Sniff the applicable code-highlight language from the path */
 export function detectLanguageFromPath(filePath: string): string | null {
   const clean = filePath.split('?')[0].split('#')[0].trim()
   const lastDot = clean.lastIndexOf('.')
@@ -28,7 +28,7 @@ export function detectLanguageFromPath(filePath: string): string | null {
 }
 
 /**
- * 将标记规则与语法高亮 token 应用到指定行
+ * Apply markup rules and syntax-highlight tokens to the given line
  */
 export function applyRulesToLine(
   lineText: string,
@@ -48,7 +48,7 @@ export function applyRulesToLine(
     return ''
   }
 
-  // 1. 收集适用于当前行的所有规则区间 (1-based cols -> 0-based index)
+  // 1. Collect all rule ranges applicable to the current line (1-based cols -> 0-based index)
   interface ActiveRule {
     start: number // 0-based inclusive
     end: number   // 0-based exclusive
@@ -85,7 +85,7 @@ export function applyRulesToLine(
     }
   }
 
-  // 2. 准备 tokens 切片
+  // 2. Prepare the token slices
   interface NormalizedToken {
     start: number
     end: number
@@ -128,7 +128,7 @@ export function applyRulesToLine(
     })
   }
 
-  // 3. 收集所有关键点（切割边界）
+  // 3. Collect all key points (cut boundaries)
   const cutPoints = new Set<number>([0, lineLen])
   for (const t of normTokens) {
     cutPoints.add(t.start)
@@ -141,7 +141,7 @@ export function applyRulesToLine(
 
   const sortedPoints = Array.from(cutPoints).filter((p) => p >= 0 && p <= lineLen).sort((a, b) => a - b)
 
-  // 4. 对每个微段确定 tokenType 和 ruleTemplate
+  // 4. Determine tokenType and ruleTemplate for each micro-segment
   interface Segment {
     start: number
     end: number
@@ -165,7 +165,7 @@ export function applyRulesToLine(
     segments.push({ start: p1, end: p2, text, type, template })
   }
 
-  // 5. 按连续相同 template 分组渲染，保证 HTML 标签嵌套完全正确
+  // 5. Group and render by consecutive identical template, so HTML tag nesting stays fully correct
   let result = ''
   let currentGroupTemplate: string | null = null
   let groupBufferHtml = ''
@@ -222,7 +222,7 @@ export function applyRulesToLine(
 }
 
 /**
- * 对全部行应用规则与语法高亮，产出每行的行号与 HTML
+ * Apply rules and syntax highlighting to all lines, producing each line's line number and HTML
  */
 export function renderQuotedLines(
   fullContent: string,
@@ -248,12 +248,12 @@ export function renderQuotedLines(
 }
 
 /**
- * 同步产出占位容器
+ * Produce the placeholder container synchronously
  */
 export function quoteBlock(source: string, ctx: FenceRenderContext): string {
   const parsed = parseQuoteBlock(source)
 
-  // 合并相邻且引用同一文件的条目为一个代码片段组件
+  // Merge adjacent entries quoting the same file into one code-fence component
   type RenderGroup =
     | { type: 'text'; paragraphs: string[] }
     | { type: 'refGroup'; filePath: string; sections: QuoteSection[] }

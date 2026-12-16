@@ -1,29 +1,31 @@
 /**
- * 这个文件负责导出文档这条线上的零件：PDF 请求的形状、保存对话框的扩展名过滤、纸张与页脚，
- * 以及生产模式下给本地页面注入 CSP 的那一步（file:// 页面的 llm-proxy 放行）。
+ * Parts of the document-export path: the PDF request shape, save-dialog extension filters, paper and
+ * footer, plus the step that injects a CSP for local pages in production (allowing llm-proxy on
+ * file:// pages).
  */
 import { session } from 'electron'
 import { t } from '../i18n'
 import { LOCAL_FILE_CSP } from '../csp'
 import { isDev } from './startup'
 
-/* ---------- 导出文档（file:saveText 与 file:exportPdf 的几块零件） ---------- */
+/* ---------- Document export (parts of file:saveText and file:exportPdf) ---------- */
 
-/** PDF 导出请求（形状与 electron/preload.ts、src/lib/native.ts 里那两份各自声明的一致） */
+/** PDF export request (shape matches the two declarations in electron/preload.ts and src/lib/native.ts) */
 export interface ExportPdfPayload {
   suggestedName?: string
-  /** 自带样式的整份 HTML（见 src/lib/exportDoc 的 standaloneHtml） */
+  /** Full self-contained HTML with its own styles (see standaloneHtml in src/lib/exportDoc) */
   html: string
   pageSize?: string
   landscape?: boolean
-  /** 页脚打「第 n / 共 m 页」 */
+  /** Footer shows "page n of m" */
   pageNumbers?: boolean
 }
 
 /**
- * 保存对话框的扩展名过滤。渲染层给什么用什么，但**认不出的项一律丢掉**：
- * 它只是对话框上的一层筛子（用户仍可切到「全部文件」），没必要把没校验过的字符串
- * 直接塞进系统对话框的参数里。
+ * Extension filters for the save dialog. Whatever the renderer provides is used, but **unrecognized
+ * entries are dropped**: it is only a filter layer on the dialog (the user can still switch to
+ * "All files"); there is no reason to push unvalidated strings straight into the system dialog's
+ * parameters.
  */
 export function saveFilters(raw: unknown): Electron.FileFilter[] | null {
   if (!Array.isArray(raw)) return null
@@ -41,17 +43,18 @@ export function saveFilters(raw: unknown): Electron.FileFilter[] | null {
   return out
 }
 
-/** 纸张：认不出的按 A4——宁可给一个正常的默认值，也不要让排版去猜 */
+/** Paper size: fall back to A4 when unrecognized — prefer a sane default over letting layout guess */
 export const pdfPageSize = (raw: unknown): 'A4' | 'A3' | 'Letter' =>
   raw === 'A3' || raw === 'Letter' ? raw : 'A4'
 
 /**
- * PDF 页脚。**只能写内联样式**：页眉页脚由打印管线单独渲染，够不着导出件的样式表
- * （那里面的类一个都取不到）。title / pageNumber / totalPages 是打印管线提供的占位，
- * 会被替换成这份文档的标题与真实页码。
+ * PDF footer. **Inline styles only**: headers and footers are rendered separately by the print
+ * pipeline and cannot reach the exported document's stylesheet (none of its classes are available).
+ * title / pageNumber / totalPages are placeholders provided by the print pipeline, replaced with the
+ * document's title and real page numbers.
  *
- * 是函数而不是常量：页脚里的「第 n / 共 m 页」走 t()，常量会在 import 时把当时的
- * 语言冻结进去——每次导出现取一份，跟着界面语言走。
+ * A function, not a constant: the footer's "page n of m" goes through t(); a constant would freeze
+ * the locale at import time. Fetch a fresh copy on each export, following the UI language.
  */
 export function pdfFooter(): string {
   return (
@@ -66,18 +69,18 @@ export function pdfFooter(): string {
 }
 
 /**
- * 生产模式下页面从 file:// 加载，而 llm-proxy 是自定义协议：
- * 需要让 CSP 的 connect-src 放行它，否则请求会被 CSP 挡掉。
- * 开发模式（http://127.0.0.1:port）不加，避免干扰 Vite 的 HMR。
+ * In production, pages load from file:// and llm-proxy is a custom protocol: the CSP connect-src
+ * must allow it, otherwise requests are blocked by CSP. Not added in dev mode
+ * (http://127.0.0.1:port) to avoid interfering with Vite HMR.
  *
- * 策略本体在 electron/csp.ts：那里写清了为什么必须放行 'unsafe-eval' 与 blob: Worker
- * （沙箱就是靠这两样跑模型写的代码），以及测试怎么把它钉住。
+ * The policy itself lives in electron/csp.ts, which explains why 'unsafe-eval' and the blob: Worker
+ * must be allowed (the sandbox runs model-written code through these two) and how tests pin it.
  */
 export function installLocalFileCsp(): void {
   if (isDev) return
   session.defaultSession.webRequest.onHeadersReceived((details, callback) => {
     const headers = { ...(details.responseHeaders ?? {}) }
-    // 只给本地页面注入，不碰任何远端响应
+    // Inject only for local pages; do not touch any remote response
     if (details.url.startsWith('file://')) {
       headers['Content-Security-Policy'] = [LOCAL_FILE_CSP]
     }

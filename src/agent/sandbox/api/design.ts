@@ -1,14 +1,16 @@
 /**
- * execute 沙箱: design.* api 实现
+ * execute sandbox: design.* api implementation
  *
- * 管理文档排版配方组件：
- * - design.component.list：查询已注册组件（只暴露 id、tag、name 与简短描述以节省 token）
- * - design.component.get：查询组件详细签名（标签、插槽、属性与示例）
- * - design.component.register：注册新的排版配方组件
- * - design.component.update：更新外部注册的排版配方组件
- * - design.component.delete：删除外部注册的排版配方组件
+ * Manages document layout recipe components:
+ * - design.component.list: query registered components (only id, tag, name, and a short
+ *   description are exposed to save tokens)
+ * - design.component.get: query a component's detailed signature (tag, slots, attributes, and
+ *   example)
+ * - design.component.register: register a new layout recipe component
+ * - design.component.update: update an externally registered layout recipe component
+ * - design.component.delete: delete an externally registered layout recipe component
  *
- * 容错别名：同时支持 design.componet.*（兼容错拼）
+ * Tolerant alias: also supports design.componet.* (compatible with the misspelling)
  */
 
 import {
@@ -29,7 +31,7 @@ export function installDesign(
   _opts: SandboxOptions,
   log: SandboxCall[],
 ): void {
-  // 1. 查询已注册组件清单：只暴露 id、tag、name、description
+  // 1. Query the registered component list: only id, tag, name, description exposed
   const handleList = (args: unknown[]) => {
     const o = asRecord(args[0])
     const query = typeof o.query === 'string' ? o.query : undefined
@@ -37,15 +39,16 @@ export function installDesign(
     const all = listDocumentComponents({ query, source })
 
     /*
-     * 选型清单只给「真的能选」的组件：新建模板留下的未命名 external 项
-     * 名字还是占位话术，混进来只会让模型以为有个可用的新组件。
+     * The selection list only offers components that are "actually selectable": unnamed external
+     * items left by new templates still carry placeholder names; mixing them in only makes the
+     * model think there is a usable new component.
      */
     const usable = all.filter((c) => {
       const name = c.name.trim()
       return !(c.source === 'external' && (!name || name.startsWith('未命名')))
     })
 
-    // 严控体积：只暴露组件 id、tag、name 与简短 description
+    // Strict size control: only component id, tag, name, and a short description are exposed
     const components = usable.map((c) => ({
       id: c.id,
       tag: c.tag,
@@ -64,7 +67,7 @@ export function installDesign(
 
   wrapApi(api, 'design.component.list', handleList, log)
 
-  // 2. 查询组件完整签名（包含 slots, attrs, example）
+  // 2. Query the component's full signature (including slots, attrs, example)
   const handleGet = (args: unknown[]) => {
     const first = args[0]
     let target = ''
@@ -83,7 +86,7 @@ export function installDesign(
     if (!component) {
       return { ok: false, error: `未找到组件: ${target}` }
     }
-    // component 是运行时函数，不能跨 Worker/IPC 序列化；外部组件告诉调用方文件位置即可。
+    // The component is a runtime function and cannot be serialized across the Worker/IPC boundary; for external components the caller is just told the file location.
     const doc = { ...component } as Record<string, unknown>
     delete doc.component
     return { ok: true, component: doc }
@@ -91,7 +94,7 @@ export function installDesign(
 
   wrapApi(api, 'design.component.get', handleGet, log)
 
-  // 3. 注册新的配方组件
+  // 3. Register a new recipe component
   const handleRegister = (args: unknown[]) => {
     const o = asRecord(args[0])
     const tag = asText(o.tag)
@@ -124,7 +127,7 @@ export function installDesign(
 
   wrapApi(api, 'design.component.register', handleRegister, log)
 
-  // 4. 更新外部注册的配方组件
+  // 4. Update an externally registered recipe component
   const handleUpdate = (args: unknown[]) => {
     const o = asRecord(args[0])
     const id = asText(o.id)
@@ -149,7 +152,7 @@ export function installDesign(
 
   wrapApi(api, 'design.component.update', handleUpdate, log)
 
-  // 5. 删除外部注册的配方组件
+  // 5. Delete an externally registered recipe component
   const handleDelete = (args: unknown[]) => {
     const first = args[0]
     let id = ''
@@ -169,7 +172,7 @@ export function installDesign(
 
   wrapApi(api, 'design.component.delete', handleDelete, log)
 
-  // 容错别名：同时支持 api.design.componet.*（兼容错拼）
+  // Tolerant alias: also supports api.design.componet.* (compatible with the misspelling)
   const designObj = api.design as Record<string, unknown> | undefined
   if (designObj && designObj.component) {
     designObj.componet = designObj.component

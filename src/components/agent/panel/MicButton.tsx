@@ -1,11 +1,14 @@
 /**
- * 输入框里的麦克风按钮与录音中的小计时器。
+ * Microphone button in the composer and the small timer while recording.
  *
- * 交互与视觉规范：
- * 1. 点一下话筒开始录音；识别出来的文字**分块直接写进输入框**（没有预览浮窗、没有缓存区）；
- * 2. 录音时按钮左边亮出一颗红点与计时，点它、敲空格 / 回车都结束这一段；Esc 丢弃；
- * 3. 识别与音频缓存的节制在 lib/voice/session（分块、静音 3 秒丢缓存），这里只管画；
- * 4. 错误提示可自关闭，贴在按钮上方，不遮挡输入区。
+ * Interaction and visual spec:
+ * 1. Tap the mic to start recording; recognized text is written into the composer in
+ *    chunks directly (no preview popup, no buffer);
+ * 2. While recording, a red dot and timer light up on the left of the button; tapping
+ *    it, pressing space / Enter all end this segment; Esc discards;
+ * 3. Recognition and audio buffering restraint live in lib/voice/session (chunking, 3s
+ *    silence drops the buffer); this file only draws;
+ * 4. Error notices auto-dismiss, sit above the button, and do not cover the input area.
  */
 
 import { useEffect, useSyncExternalStore } from 'react'
@@ -24,7 +27,7 @@ import { capsSttOn, subscribeCapabilities } from '../../../lib/capabilities'
 import { t } from '../../../i18n'
 import { spawnInkRipple } from '../../../lib/motion'
 
-/** 话筒：一个圆角矩形的话筒头 + 一道托架弧 + 一根立杆。24 的网格里画，按 size 缩 */
+/** Mic: a rounded-rect head + a bracket arc + a stem. Drawn on a 24 grid, scaled by size */
 function MicGlyph({ size, filled }: { size: number; filled: boolean }) {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true">
@@ -54,27 +57,29 @@ const subscribe = (cb: () => void) => subscribeVoice(cb)
 
 interface Props {
   /**
-   * 这一份输入框是不是眼前的那一份。
-   * 页签是 keepalive 的：每枚面板都挂着一个麦克风，只有可见的那一枚能登记接收方——
-   * 否则转录出来的字会落进别的那一页的输入框（落点是模块级单槽）。
-   */
+     * Is this the composer in front of us.
+     * Tabs are keepalive: every panel mounts a mic; only the visible one can register its
+     * receiver — otherwise transcribed text would land in another page's composer (the
+     * landing slot is a module-level single slot).
+     */
   active?: boolean
   /**
-   * 造一个「实时落字器」：输入框那一侧负责两件事——
-   * 用这一段的全文替换上一次写进去的同段文字；这一段定稿时收口。
-   */
+     * Create a 'live writer': the composer side owns two things —
+     * replace the previously written same-segment text with this segment's full text; close
+     * up when this segment is finalized.
+     */
   makeSink: () => VoiceSink | null
 }
 
 export default function MicButton({ makeSink, active = true }: Props) {
   const state = useSyncExternalStore(subscribe, voiceState)
-  // 语音识别接没接入（能力配置响应式读：设置页里改完，麦克风按钮立刻出现/消失）
+  // Whether voice recognition is connected (capability config read reactively: after changing the settings page, the mic button appears / disappears immediately)
   const sttOn = useSyncExternalStore(subscribeCapabilities, capsSttOn)
   const recording = state.phase === 'recording'
   const working = state.phase === 'working'
   const hasError = state.phase === 'error' && !!state.message
 
-  // 把落字器登记给会话；切到后台 / 卸载时注销（注销只对「最后一次登记」生效）
+  // Register the writer with the session; unregister on background / unmount (unregister only applies to the last registration)
   useEffect(() => {
     if (!active) return
     const next = makeSink()
@@ -83,9 +88,10 @@ export default function MicButton({ makeSink, active = true }: Props) {
   }, [makeSink, active])
 
   /**
-   * 录音期间快捷键：空格或回车结束、Esc 取消。
-   * 用捕获阶段并阻止默认：防止击键打进编辑器引发冲突。
-   */
+     * Shortcuts while recording: space or Enter ends, Esc cancels.
+     * Use capture phase and prevent default: keep keystrokes from entering the editor and
+     * causing conflicts.
+     */
   useEffect(() => {
     if (!recording) return
     const onKey = (e: KeyboardEvent) => {
@@ -113,7 +119,7 @@ export default function MicButton({ makeSink, active = true }: Props) {
 
   return (
     <div className="relative flex items-center gap-1">
-      {/* 报错小弹条 */}
+      {/* Small error toast bar */}
       {hasError && (
         <div className="absolute bottom-full right-0 mb-2 z-50 flex w-[280px] items-start gap-2 rounded-xl border border-warn/40 bg-card/95 p-2.5 text-[11px] leading-snug text-ink shadow-[0_8px_24px_rgba(0,0,0,0.18)] backdrop-blur-md">
           <span className="flex-1 text-warn">{state.message}</span>
@@ -129,8 +135,8 @@ export default function MicButton({ makeSink, active = true }: Props) {
       )}
 
       {/*
-        录音中的小计时器：一颗红点 + 秒数。它同时也是一条「结束」按钮——
-        文字已经在输入框里了，这里只管「什么时候收工」，不再占一块预览区。
+        Recording timer: a red dot + seconds. It also doubles as an "end" button —
+        the text is already in the composer; this only decides when to wrap up, no separate preview area.
       */}
       {recording && (
         <button
@@ -141,7 +147,7 @@ export default function MicButton({ makeSink, active = true }: Props) {
         >
           <span className="relative flex h-1.5 w-1.5">
             <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-seal opacity-70" />
-            {/* 声音越大点越大：没有预览浮窗之后，这一点放大就是「它在听」的反馈 */}
+            {/* The bigger the sound, the larger it grows: after dropping the preview popup, this enlargement is the 'it is listening' feedback */}
             <span
               className="relative inline-flex h-1.5 w-1.5 rounded-full bg-seal transition-transform duration-100"
               style={{ transform: 'scale(' + (1 + Math.min(0.8, state.level * 6)).toFixed(2) + ')' }}
@@ -151,7 +157,7 @@ export default function MicButton({ makeSink, active = true }: Props) {
         </button>
       )}
 
-      {/* 话筒主按钮 */}
+      {/* Main microphone button */}
       <button
         type="button"
         title={title}

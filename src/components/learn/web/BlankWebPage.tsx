@@ -21,7 +21,7 @@ export interface SearchEngine {
   icon: ReactNode
 }
 
-/** 8 大主流搜索引擎与学术/代码专业检索入口 */
+/** Eight major search engines plus academic / code research entry points */
 export const SEARCH_ENGINES: SearchEngine[] = [
   {
     id: 'google',
@@ -180,7 +180,7 @@ export default function BlankWebPage({
     [selectedEngineId],
   )
 
-  // 最近访问历史（提取前 4 条）
+  // Recent visit history (first 4 entries)
   const recentHistories: WebHistoryEntry[] = useMemo(() => {
     try {
       const all = loadWebHistory()
@@ -195,37 +195,37 @@ export default function BlankWebPage({
     const engine = overrideEngine ?? currentEngine
     if (!raw) return
 
-    // 如果输入的是完整或典型网址格式，直接打开该网址
+    // If the input looks like a full or typical URL, open it directly
     if (/^https?:\/\//i.test(raw) || /^file:\/\//i.test(raw) || /^localhost/i.test(raw)) {
       onOpenUrl(raw)
       return
     }
-    // 类似于 github.com, bing.com, arxiv.org 等典型域名无协议格式
+    // Bare protocol-less domains like github.com, bing.com, arxiv.org
     if (/^[a-z\d-]+(\.[a-z\d-]+)+(:\d+)?([/?#].*)?$/i.test(raw) && !raw.includes(' ')) {
       onOpenUrl(normalizeWebInput(raw))
       return
     }
 
-    // 否则直接发起对应引擎的检索
+    // Otherwise run a search with the current engine
     onOpenUrl(engine.searchUrl(raw))
   }
 
   const handleDialClick = (engine: SearchEngine) => {
     const raw = query.trim()
     if (raw) {
-      // 搜索框中有文字：直接使用该引擎搜索
+      // Text in the box: search with this engine directly
       handleSubmit(engine)
     } else {
-      // 搜索框为空：打开该引擎官方主页
+      // Box empty: open the engine's home page
       onOpenUrl(engine.homeUrl)
     }
   }
 
   return (
     <div className="relative flex min-h-full w-full flex-col items-center justify-center px-6 py-12 select-none">
-      {/* 居中主视觉区 */}
+      {/* Centered hero area */}
       <div className="flex w-full max-w-[660px] flex-col items-center animate-in fade-in zoom-in-95 duration-200">
-        {/* 顶部轻质微徽标 */}
+        {/* Top lightweight badge */}
         <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-seal/10 text-seal shadow-xs">
           <Compass size={28} className="animate-spin-slow" />
         </div>
@@ -237,10 +237,10 @@ export default function BlankWebPage({
           {t('输入网址直接直达，或点击快捷入口快速开启学术与知识探索')}
         </p>
 
-        {/* 核心搜索输入框 */}
+        {/* Main search input */}
         <div className="relative mt-7 w-full">
           <div className="relative flex items-center rounded-2xl border border-line bg-card/90 shadow-sm transition-all focus-within:border-seal/60 focus-within:ring-2 focus-within:ring-seal/15 focus-within:shadow-md">
-            {/* 引擎切换器 */}
+            {/* Engine switcher */}
             <div className="relative">
               <button
                 type="button"
@@ -255,7 +255,7 @@ export default function BlankWebPage({
                 <ChevronDown size={12} className="text-ink-faint shrink-0" />
               </button>
 
-              {/* 引擎切换下拉菜单 */}
+              {/* Engine dropdown menu */}
               {engineMenuOpen && (
                 <div
                   onMouseLeave={() => setEngineMenuOpen(false)}
@@ -287,7 +287,7 @@ export default function BlankWebPage({
               )}
             </div>
 
-            {/* 输入文本框 */}
+            {/* Text input box */}
             <div className="relative flex flex-1 items-center px-2">
               <Search size={15} className="text-ink-faint shrink-0 ml-1" />
               <input
@@ -306,7 +306,7 @@ export default function BlankWebPage({
               />
             </div>
 
-            {/* 搜索按钮 */}
+            {/* Search button */}
             <div className="pr-1.5">
               <button
                 type="button"
@@ -321,7 +321,7 @@ export default function BlankWebPage({
           </div>
         </div>
 
-        {/* 搜索引擎与学术/代码快速跳转矩阵 */}
+        {/* Quick-jump matrix for search engines and academic/code sources */}
         <div className="mt-8 w-full">
           <div className="flex items-center justify-between px-1 text-[11px] font-medium text-ink-faint">
             <span>{t('快捷入口 & 常用检索')}</span>
@@ -359,7 +359,7 @@ export default function BlankWebPage({
           </div>
         </div>
 
-        {/* 最近访问记录 (如果有) */}
+        {/* Recent visits (if any) */}
         {recentHistories.length > 0 && (
           <div className="mt-7 w-full border-t border-line/60 pt-5">
             <div className="flex items-center gap-1.5 px-1 text-[11px] font-medium text-ink-faint">
@@ -396,7 +396,7 @@ export default function BlankWebPage({
           </div>
         )}
 
-        {/* 底部快捷按键小贴士 */}
+        {/* Bottom shortcut hints */}
         <div className="mt-9 flex items-center justify-center gap-5 text-[11px] text-ink-faint">
           <span>{t('Ctrl + L 聚焦顶部地址栏')}</span>
           <span className="text-line-strong">·</span>

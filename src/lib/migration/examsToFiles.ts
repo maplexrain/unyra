@@ -1,12 +1,13 @@
 /**
- * 第 9 次迁移：**试卷从 exam 节点搬到 files 里的 .exam.xml**。
+ * Migration 9: **exams move from exam nodes to .exam.xml files under files**.
  *
- * 旧模型：`kind:'exam'` + `data.questions/attempts` 全在节点里。
- * 新模型：`kind:'file'` + `data.viewer:'exam'`，卷面写进 `goals/{goalId}/files/`，
- * 节点保留 `data.exam` 作为同步缓存（attempts 只留在这里，不写进 XML）。
+ * Old model: `kind:'exam'` + `data.questions/attempts` all on the node.
+ * New model: `kind:'file'` + `data.viewer:'exam'`, the paper written to `goals/{goalId}/files/`;
+ * the node keeps `data.exam` as a sync cache (attempts live only there, not written to XML).
  *
- * 与 m8 同一套口径：原节点保留 id / 画布坐标 / 边 / 归纳引用 / 页签引用，
- * 文件先写成功才改图；重跑幂等，只补缺失文件。
+ * Same convention as m8: the original node keeps id / canvas position / edges / outline refs / tab
+ * refs; the graph is updated only after the file writes successfully. Re-runs are idempotent and
+ * only fill in missing files.
  */
 
 import type { MigrationContext, MigrationScript, MigrationStepResult } from './types'
@@ -70,7 +71,7 @@ function fileNameOf(title: string, id: string, used: Set<string>): string {
   return name
 }
 
-/** 纯函数：算出迁移后的图与待写文件。 */
+/** Pure function: compute the migrated graph and the files to write. */
 export function migrateExamsToFiles(state: V4GraphSlice): ExamsToFilesResult {
   const nodes: Record<string, NodeRecord> = { ...state.nodes }
   const files: ExamFilePlan[] = []
@@ -83,7 +84,7 @@ export function migrateExamsToFiles(state: V4GraphSlice): ExamsToFilesResult {
     const used = usedByGoal.get(node.goalId) ?? usedNamesOf(state, node.goalId)
     usedByGoal.set(node.goalId, used)
     const fileName = fileNameOf(node.title, node.id, used)
-    // 旧数据可能来自更早的版本：缺 questions / attempts 时按空卷处理，绝不让迁移崩在数组长度上
+    // Legacy data may come from an earlier version: missing questions / attempts are treated as an empty paper; never let the migration crash on array length
     const questions = Array.isArray(legacy.data.questions) ? legacy.data.questions : []
     const attempts = Array.isArray(legacy.data.attempts) ? legacy.data.attempts : []
     const examKind = legacy.data.examKind ?? 'quiz'

@@ -1,9 +1,11 @@
 /**
- * 定位条浮层的消息预览，以及「思考过程」收起时那一行尾巴。
+ * Message preview in the scrollbar overlay, and the tail line when the 'thinking process' is
+ * collapsed.
  *
- * 两支都是纯函数：一个把消息折成一行字，一个从长正文里取最后一行。
- * 从 AgentPanel 搬出来时原样保留——尤其 lastLineOf 里的取舍（为什么不用
- * split、为什么要限窗口），那些「为什么」比代码本身重要。
+ * Both are pure functions: one folds a message into one line, one takes the last line from a
+ * long body. Kept verbatim when moved out of AgentPanel — especially the trade-offs in
+ * lastLineOf (why no split, why the window is capped); those 'why' matter more than the
+ * code.
  */
 
 import type { ConversationMessage } from '../../../agent/types'
@@ -12,8 +14,9 @@ import { t } from '../../../i18n'
 export { lastLineOf } from '../../../lib/lastLine'
 
 /**
- * 定位条浮层里的那行预览：取消息的文字部分，折叠空白、掐到 70 字，够认出是哪一句就行。
- * 只发了图的消息文字是空的，另外标一下，免得浮层里是一片空白。
+ * The preview line in the scrollbar overlay: take the message's text part, collapse
+ * whitespace, truncate to 70 chars — enough to recognize which sentence it is. A message
+ * with only an image has empty text; mark it separately so the overlay is not blank.
  */
 export function messagePreview(m: ConversationMessage): string {
   const text = m.parts
@@ -28,9 +31,10 @@ export function messagePreview(m: ConversationMessage): string {
 }
 
 /**
- * 现在几点。
+ * Current time.
  *
- * 抽成一个函数只为绕开 react(purity) 那条规则：它一看见 Date.now 就当作
- * 「渲染期调用了不纯的函数」，而下面那两处其实都在事件回调里（滚动与滚轮）。
+ * Extracted into a function only to dodge the react(purity) rule: it treats Date.now as
+ * calling an impure function during render, while the two call sites below are actually in
+ * event callbacks (scroll and wheel).
  */
 export const nowMs = (): number => Date.now()

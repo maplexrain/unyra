@@ -1,8 +1,9 @@
 /**
- * 极速翻译（免费公用）：网络分发器与翻译核心。
- * 分发器优先解析系统/会话代理，未解析时回退系统环境变量代理；核心先直连
- * Google Translate 公共 RPC，超时或不可达时无缝降级 MyMemory 免费服务。
- * 纯文字翻译，零 Token 消耗、无需用户配置 Key。
+ * Fast translation (free public services): network dispatcher and translation core.
+ * The dispatcher resolves system/session proxies first, falling back to system environment-variable
+ * proxies; the core first connects directly to the Google Translate public RPC, and degrades
+ * seamlessly to the free MyMemory service on timeout or unreachable.
+ * Text-only translation, zero token cost, no user-configured key needed.
  */
 import { session } from 'electron'
 import { ProxyAgent } from 'undici'
@@ -14,8 +15,10 @@ let cachedProxyUrl = ''
 let cachedProxyAgent: ProxyAgent | undefined
 
 /**
- * 获取翻译网络请求的分发器：优先解析系统/会话代理，未解析时回退至系统环境变量代理。
- * Node.js 原生 fetch 默认不穿透 HTTP_PROXY/HTTPS_PROXY，在此补全以支持海外直连公共翻译 RPC。
+ * Get the dispatcher for translation network requests: resolve system/session proxies first, fall
+ * back to system environment-variable proxies when unresolved.
+ * Node's native fetch does not honor HTTP_PROXY/HTTPS_PROXY by default; this fills that gap so
+ * public translation RPCs can be reached directly overseas.
  */
 export async function getTranslationDispatcher(targetUrl: string): Promise<ProxyAgent | undefined> {
   let proxy = ''
@@ -31,7 +34,7 @@ export async function getTranslationDispatcher(targetUrl: string): Promise<Proxy
       }
     }
   } catch {
-    // 忽略 resolveProxy 异常
+    // Ignore resolveProxy errors
   }
 
   if (!proxy) {
@@ -67,14 +70,16 @@ export async function getTranslationDispatcher(targetUrl: string): Promise<Proxy
 }
 
 /**
- * 极速双语/文本翻译核心：优先直连 Google Translate 公共接口，超时或不可达时无缝降级至 MyMemory 免费服务。
- * 纯文字翻译，零 Token 消耗、无需用户配置 Key。支持网络代理调度与防止同文回写/超额警告污染。
+ * Fast bilingual/text translation core: direct Google Translate public endpoint first, seamless
+ * degradation to the free MyMemory service on timeout or unreachable.
+ * Text-only, zero token cost, no user-configured key. Supports proxy routing and guards against
+ * same-text write-back / quota-warning pollution.
  */
 export async function fastTranslateCore(text: string, targetLang = 'zh-CN'): Promise<WebFastTranslateResult> {
   const clean = text.trim()
   if (!clean) return { ok: true, text: '' }
 
-  // 1. 尝试 Google Translate 公开 RPC (先 translate.googleapis.com，次选 translate.google.com)
+  // 1. Try the Google Translate public RPC (translate.googleapis.com first, translate.google.com as fallback)
   const googleHosts = ['translate.googleapis.com', 'translate.google.com']
   for (const host of googleHosts) {
     const googleUrl =
@@ -102,12 +107,12 @@ export async function fastTranslateCore(text: string, targetLang = 'zh-CN'): Pro
         }
       }
     } catch {
-      // 超时或不可达，尝试下一主机或平滑降级
+      // Timeout or unreachable: try the next host or degrade smoothly
     }
   }
 
-  // 2. 降级走 MyMemory 免费公共翻译接口（国内免代理直连）
-  // 注意：MyMemory 不支持 'auto' 源语言代码，必须显式传递识别到的语种代码，且需过滤错误提示
+  // 2. Fall back to the free MyMemory public translation endpoint (direct, no proxy needed domestically)
+  // Note: MyMemory does not support the 'auto' source-language code; pass the detected language code explicitly, and filter error messages
   try {
     const detectedSrc = detectSourceLanguage(clean, targetLang)
     const normSrc = normalizeLangForMyMemory(detectedSrc)

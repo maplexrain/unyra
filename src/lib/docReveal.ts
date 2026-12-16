@@ -1,33 +1,37 @@
 /**
- * 「定位源码」的一次性请求：预览里右键选中的那段文字，切到源码视图之后要**选中**它。
+ * One-time request for 'locate source': the selected text in the preview must be **selected** after
+ * switching to source view.
  *
- * 为什么要过一个模块级的槽：切视图是**换组件**——预览（NodeNote / LocalDoc）被卸载，
- * SourceEditor 挂载，两者之间没有一条父子链可以把「选哪一段」递过去；而请求又是
- * 「先放下、后取走」的时序（先 setTabView，编辑器才会挂载）。于是：
- * 切之前 `requestSourceReveal(key, …)` 放下，编辑器挂载时凭同一个 key `takeSourceReveal`。
+ * Why it goes through a module-level slot: switching views is **swapping components** — the preview
+ * (NodeNote / LocalDoc) unmounts and SourceEditor mounts; there is no parent-child chain between them
+ * to hand over 'which segment to select', and the request follows a 'put down first, take away later'
+ * timing (setTabView first, then the editor mounts). So: call `requestSourceReveal(key, …)` before
+ * switching, and on editor mount take it with the same key via `takeSourceReveal`.
  *
- * key 是**这份文档的身份**（节点 + 文档类型 + 笔记名，或本地文件的绝对路径），不是页签 id：
- * 同一份文档可能在两格、两个页签里各开着一份，谁先挂上谁取走，落点都是同一段源文。
+ * The key is the **document's identity** (node + document type + note name, or the absolute path of a
+ * local file), not the tab id: the same document may be open in two cells or two tabs; whichever mounts
+ * first takes it, and the landing point is the same source segment either way.
  *
- * 带时间戳是因为槽是全局的：取走之前用户可能自己点了「源码」按钮——那次切换与这次请求
- * 毫无关系，不该突然跳去选中一段几分钟前选过的文字。过了保质期就当没有。
+ * A timestamp is attached because the slot is global: before taking it away the user may have clicked
+ * the 'source' button themselves — that switch has nothing to do with this request, and it should not
+ * suddenly jump to select text chosen minutes ago. Once past its expiry it counts as absent.
  */
 
-/** 一次定位请求：源文里的字符区间 */
+/** One locate request: a character range in the source */
 export interface SourceReveal {
   start: number
   end: number
-  /** 放下的时刻（见文件头「带时间戳」那段） */
+  /** Moment the request was put down (see the 'timestamp' section at the file head) */
   at: number
 }
 
-/** 请求的保质期：从右键到编辑器挂载通常只有一帧，给足余量但不至于留到下一次手动切换 */
+/** Request expiry: right-click to editor mount is usually one frame; give ample margin but not enough to survive the next manual switch */
 const REVEAL_TTL_MS = 4000
 
 let pending: { key: string; reveal: SourceReveal } | null = null
 const revealListeners = new Set<(key: string, reveal: SourceReveal) => void>()
 
-/** 订阅定位请求广播（用于已挂载的 SourceEditor 或 LocalDoc 实时跳转） */
+/** Subscribe to locate-request broadcasts (for a mounted SourceEditor or LocalDoc to jump in real time) */
 export function subscribeSourceReveal(cb: (key: string, reveal: SourceReveal) => void): () => void {
   revealListeners.add(cb)
   return () => {
@@ -35,17 +39,17 @@ export function subscribeSourceReveal(cb: (key: string, reveal: SourceReveal) =>
   }
 }
 
-/** 节点文档的身份键（教学文档与每一份笔记各算一份） */
+/** Identity key for a node document (teaching doc and each note count separately) */
 export function nodeRevealKey(nodeId: string, kind: string, note?: string): string {
   return 'node:' + nodeId + ':' + kind + ':' + (note ?? '')
 }
 
-/** 本地文件的身份键 */
+/** Identity key for a local file */
 export function localRevealKey(path: string): string {
   return 'local:' + path
 }
 
-/** 放下一次请求（切视图之前或实时定位调用） */
+/** Put down one request (before switching views, or for a real-time locate call) */
 export function requestSourceReveal(key: string, start: number, end: number): void {
   const reveal = { start, end, at: Date.now() }
   pending = { key, reveal }
@@ -59,7 +63,7 @@ export function requestSourceReveal(key: string, start: number, end: number): vo
 }
 
 /**
- * 将 1-based 的行号范围转为在源文本中的字符偏移 [start, end]
+ * Convert a 1-based line-number range to character offsets [start, end] in the source text.
  */
 export function lineRangeToOffsets(
   content: string,
@@ -95,8 +99,8 @@ export function lineRangeToOffsets(
 }
 
 /**
- * 取走这次请求（SourceEditor 挂载时调用）。key 对不上、或已经过期，都返回 null——
- * 后者顺带把槽清掉，免得一条过期请求一直躺在那里等下一次切换。
+ * Take away this request (called when SourceEditor mounts). Key mismatch or expiry both return null —
+ * the latter also clears the slot, so an expired request does not linger waiting for the next switch.
  */
 export function takeSourceReveal(key: string): SourceReveal | null {
   if (!pending || pending.key !== key) return null

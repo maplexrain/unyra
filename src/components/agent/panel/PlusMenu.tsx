@@ -1,8 +1,9 @@
 /**
- * 输入框左下角那颗「+」以及它弹出来的单层菜单。
+ * The '+' at the bottom-left of the composer and the single-level menu it pops up.
  *
- * 这里只负责画；展开 / 退场、点别处与 Esc 的收起在 usePlusMenu.tsx。
- * 菜单两项：文件、压缩上下文。图片走粘贴 / 拖拽，其余旧入口已清理。
+ * This component only draws it; open / exit and close-on-outside-click / Esc live in
+ * usePlusMenu.ts. Two menu items: file, compress context. Images go through paste / drag; other
+ * old entries were cleaned up.
  */
 
 import { Archive, Paperclip, Plus } from 'lucide-react'
@@ -21,25 +22,25 @@ export function PlusMenu({
   compactDisabled = false,
   compacting = false,
 }: {
-  /** 要不要渲染：收起后先播退场动画，播完才由 usePresence 置 false */
+  /** Whether to render: after collapse the exit animation plays first, and only afterward does usePresence set false */
   menuMounted: boolean
-  /** 正在播退场动画（那时断掉指针事件） */
+  /** Exit animation playing (pointer events cut then) */
   menuClosing: boolean
-  /** 逻辑上的展开状态（那颗「+」的 aria-expanded 与高亮都看它） */
+  /** Logical open state (the '+' aria-expanded and highlight both read this) */
   menuOpen: boolean
   panelMount: (el: HTMLDivElement | null) => void
   buttonMount: (el: HTMLButtonElement | null) => void
-  /** 那颗「+」：开了就收起，没开就打开 */
+  /** The '+': closes if open, opens if closed */
   toggle: () => void
-  /** 那颗「+」按钮上的高亮类 */
+  /** Highlight class on the '+' button */
   plusButtonClass: string
-  /** 文件入口：走系统对话框挑附件（由 useComposer 提供） */
+  /** File entry: pick attachment via the system dialog (provided by useComposer) */
   onAttach: () => void
-  /** 「压缩」：把当前对话压成一份任务状态快照（agent 空闲时才可用） */
+  /** 'Compress': turn the current conversation into a task-state snapshot (available only when the agent is idle) */
   onCompact: () => void
-  /** agent 正在回答 / 有 work 在跑，压缩入口置灰 */
+  /** Agent answering / work running: the compress entry is greyed out */
   compactDisabled?: boolean
-  /** 正在压缩：文案换成「压缩中…」 */
+  /** Compressing: label changes to 'Compressing…' */
   compacting?: boolean
 }) {
   return (
@@ -50,7 +51,7 @@ export function PlusMenu({
           role="menu"
           className={
             'absolute bottom-full left-0 z-30 mb-2 w-[220px] overflow-hidden rounded-2xl border border-line-strong bg-card/95 backdrop-blur-xl shadow-[0_16px_48px_rgba(0,0,0,0.18)] ' +
-            // 收起时断掉指针事件：免得点到一颗正在消失的菜单项
+            // Cut pointer events on collapse: avoid clicking a menu item that is disappearing
             (menuClosing ? 'moji-bloom-up-out pointer-events-none' : 'moji-bloom-up-in')
           }
         >
@@ -67,7 +68,7 @@ export function PlusMenu({
               role="menuitem"
               title={t('把文件发给导师看（也可以直接拖进来）')}
               onClick={() => {
-                // 先关菜单再开系统对话框：对话框是原生模态，菜单不该压在上面
+                // Close the menu before opening the system dialog: the dialog is a native modal, the menu should not sit on top of it
                 toggle()
                 onAttach()
               }}
@@ -113,7 +114,7 @@ export function PlusMenu({
       )}
 
       {/*
-        左下角那颗「+」：点开在输入框**上方**弹出一块菜单（绝对定位，不占位）。
+        The '+' at the bottom-left: clicking pops a menu **above** the composer (absolute positioning, no space taken).
       */}
       <button
         type="button"

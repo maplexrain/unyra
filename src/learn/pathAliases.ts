@@ -1,18 +1,21 @@
 /**
- * 节点路径的别名口径（唯一一份）。
+ * Node path alias convention (single source).
  *
- * 2026-12 起，节点上声明的相对路径一律用 `@alias/…`，不再直接写 `files/…`、
- * `workspace/…` 或电脑绝对路径（网页节点的 URL 不在此列）。这样同一张拓扑图
- * 在更换数据根 / 换机器 / 交给别的 agent 时不会因为盘符变化而失效。
+ * Since 2026-12, relative paths declared on a node always use `@alias/…`, never a
+ * direct `files/…`, `workspace/…`, or computer absolute path (web node URLs are
+ * excluded). This keeps the same topology valid when the data root changes, the machine
+ * is swapped, or it is handed to another agent, unaffected by drive-letter changes.
  *
- * 内置别名：
- * - `@files/…`     当前目标的文件区（所有文件节点的公共副本目录）
- * - `@workspace/…` 当前节点自己的工作区（`goals/{goal}/workspaces/{nodeId}/`）
- * - `@goal/…`      当前目标根目录（项目节点指向目标内其他目录时用）
- * - `@workspaces/…` 当前目标全部节点工作区的父目录（兜底，少用）
+ * Built-in aliases:
+ * - `@files/…`     Current goal's file area (common copy directory for all file nodes)
+ * - `@workspace/…` This node's own workspace (`goals/{goal}/workspaces/{nodeId}/`)
+ * - `@goal/…`      Current goal root directory (used when a project node points to
+ *   another directory in the goal)
+ * - `@workspaces/…` Parent directory of all current-goal node workspaces (fallback,
+ *   rarely used)
  *
- * 老数据的 `files/…` / `workspace/…` 仍然能解析；读出来展示时由本模块归一成
- * `@files/…` / `@workspace/…`，新写入只落别名形。
+ * Legacy `files/…` / `workspace/…` still resolve; when read back for display this module
+ * normalizes them to `@files/…` / `@workspace/…`, and new writes only take alias form.
  */
 
 import { goalDir, goalFilesDir, nodeWorkspaceDir, WORKSPACES_DIR } from './v4/paths'
@@ -22,7 +25,7 @@ export type PathAlias = (typeof PATH_ALIASES)[number]
 
 export interface AliasScope {
   goalId: string | null | undefined
-  /** 当前节点 / 声明这条路径的节点：`@workspace` 用它定根 */
+  /** Current node / the node declaring this path: `@workspace` anchors its root with it */
   nodeId?: string | null
 }
 
@@ -32,7 +35,7 @@ export type PathRef =
 
 const ABS_PATH = /^[a-zA-Z]:[\\/]|^\\\\|^\//
 
-/** Windows 盘符、UNC 与 POSIX 根：这些不是相对声明 */
+/** Windows drive letter, UNC, and POSIX root: these are not relative declarations */
 export function isAbsolutePath(raw: string): boolean {
   return ABS_PATH.test(raw.trim().replace(/\\/g, '/'))
 }
@@ -41,7 +44,7 @@ function normalizeSlashes(raw: string): string {
   return raw.trim().replace(/\\/g, '/').replace(/^\.\/+/, '')
 }
 
-/** 解析 `@alias/…`；不是别名返回 null。别名大小写不敏感，输出统一小写。 */
+/** Resolve `@alias/…`; returns null when not an alias. Aliases are case-insensitive; output is uniformly lowercased. */
 export function parseAlias(raw: string): { alias: PathAlias; rest: string } | null {
   const p = normalizeSlashes(raw)
   if (!p.startsWith('@')) return null
@@ -53,7 +56,7 @@ export function parseAlias(raw: string): { alias: PathAlias; rest: string } | nu
   return { alias: alias as PathAlias, rest }
 }
 
-/** 把 `@alias/…` 归一成小写；未知别名原样保留（交给上层报错）。 */
+/** Normalize `@alias/…` to lowercase; unknown aliases are kept verbatim (handed up to error). */
 export function canonicalAliasPath(raw: string): string {
   const parsed = parseAlias(raw)
   if (!parsed) return normalizeSlashes(raw)
@@ -61,11 +64,11 @@ export function canonicalAliasPath(raw: string): string {
 }
 
 /**
- * 文件节点 `data.url` 的展示 / 写入形：
- * - 绝对路径保持（旧文件节点兼容）；
- * - `files/x`、裸文件名 → `@files/x`；
- * - `workspace/x` → `@workspace/x`；
- * - 已是别名只做小写归一。
+ * Display / write form of a file node's `data.url`:
+ * - absolute path kept (legacy file-node compat);
+ * - `files/x`, bare filename -> `@files/x`;
+ * - `workspace/x` -> `@workspace/x`;
+ * - already an alias: only lowercase normalization.
  */
 export function canonicalFileUrl(raw: string): string {
   const p = normalizeSlashes(raw)
@@ -74,17 +77,18 @@ export function canonicalFileUrl(raw: string): string {
   if (parseAlias(p)) return canonicalAliasPath(p)
   if (/^files\//i.test(p)) return '@files/' + p.replace(/^files\//i, '')
   if (/^workspace\//i.test(p)) return '@workspace/' + p.replace(/^workspace\//i, '')
-  // 旧口径允许只写文件名（落点就是目标 files）
+  // Legacy convention allowed a bare filename (landing dir is the goal files)
   if (!p.includes('/')) return '@files/' + p
   return p
 }
 
 /**
- * 项目节点 `data.path` 的展示 / 写入形：
- * - 绝对路径保持；
- * - 旧 `files/` / `workspace/` 归一成别名；
- * - 已是别名归一；
- * - 其余裸相对路径保留原样（旧项目仍指向旧的 docs 布局，不能贸然改根）。
+ * Display / write form of a project node's `data.path`:
+ * - absolute path kept;
+ * - legacy `files/` / `workspace/` normalized to aliases;
+ * - already an alias: normalized;
+ * - other bare relative paths kept verbatim (legacy projects still point at the old
+ *   docs layout; the root must not be changed rashly).
  */
 export function canonicalProjectPath(raw: string): string {
   const p = normalizeSlashes(raw)
@@ -96,7 +100,7 @@ export function canonicalProjectPath(raw: string): string {
   return p
 }
 
-/** 别名 → 「相对当前用户」的路径；不是别名或上下文缺失时返回 null。 */
+/** Alias -> path relative to the current user; returns null when not an alias or context is missing. */
 export function resolveAliasUserRel(raw: string, scope: AliasScope): string | null {
   const parsed = parseAlias(raw)
   if (!parsed) return null
@@ -109,14 +113,15 @@ export function resolveAliasUserRel(raw: string, scope: AliasScope): string | nu
     const base = `${goalDir(goalId)}/${WORKSPACES_DIR}`
     return rest ? `${base}/${rest}` : base
   }
-  // workspace：必须锚在某个节点；没有 nodeId 时不猜
+  // workspace: must anchor to some node; no guessing without a nodeId
   return scope.nodeId ? `${nodeWorkspaceDir(goalId, scope.nodeId)}${rest ? '/' + rest : ''}` : null
 }
 
 /**
- * 一条文件 URL → 磁盘定位。别名解析成 userRel，其它相对写法走旧口径：
- * 绝对路径直接给；旧 `files/x` 由 `canonicalFileUrl` 转别名；其它相对路径
- * 视为相对当前用户（与旧 `files.read` 口径一致）。
+ * A file URL -> disk location. The alias resolves to userRel; other relative forms
+ * follow the old convention: absolute path given directly; legacy `files/x` converted
+ * to alias by `canonicalFileUrl`; other relative paths are treated as relative to the
+ * current user (same convention as legacy `files.read`).
  */
 export function resolveFileUrlRef(raw: string, scope: AliasScope): PathRef | null {
   const url = canonicalFileUrl(raw)
@@ -129,8 +134,9 @@ export function resolveFileUrlRef(raw: string, scope: AliasScope): PathRef | nul
 }
 
 /**
- * 项目路径 → 磁盘定位。绝对路径直接给；`@` 别名解析成目标内 userRel；
- * 裸相对路径返回 null，交给 projectView 的旧 docs 布局兜底（不在这里改根）。
+ * Project path -> disk location. Absolute path given directly; `@` alias resolves to a
+ * userRel inside the goal; bare relative paths return null and fall back to
+ * projectView's old docs layout (root not changed here).
  */
 export function resolveProjectPathRef(raw: string, scope: AliasScope): PathRef | null {
   const p = canonicalProjectPath(raw)
@@ -141,7 +147,7 @@ export function resolveProjectPathRef(raw: string, scope: AliasScope): PathRef |
   return null
 }
 
-/** 文件节点卡面 / 文件列表里显示的名字（去掉别名前缀，只留最后一段） */
+/** Name shown on a file-node card / file list (strip the alias prefix, keep only the last segment) */
 export function fileNameFromPath(raw: string): string {
   const p = canonicalFileUrl(raw)
   const base = p.replace(/^@[a-z-]+\//i, '').replace(/^files\//i, '').replace(/^workspace\//i, '')

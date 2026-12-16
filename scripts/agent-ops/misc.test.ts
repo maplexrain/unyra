@@ -1,11 +1,13 @@
 /**
- * 探针分组：CSP、代理白名单、快捷键、主题变量（原文件第 7、10 节与 shortcut / themeTokens 两段）。
+ * Probe group: CSP, proxy allowlist, shortcuts, theme variables (sections 7, 10 of the original file
+ * plus the shortcut / themeTokens sections).
  *
- * 这一组只用到 ok()：它们对的是常量与纯函数（LOCAL_FILE_CSP / proxy-core / keyCombo / theme.css）。
+ * This group only uses ok(): it checks constants and pure functions (LOCAL_FILE_CSP / proxy-core /
+ * keyCombo / theme.css).
  */
 import { LOCAL_FILE_CSP } from '../../electron/csp'
 import { forwardTarget, originSet, parseOrigin, toProxyUrl } from '../../electron/proxy-core'
-// 只 import 纯函数那一个文件：它不依赖 React，Node 探针才跑得起来
+// Import only the pure-function file: it has no React dependency, so the Node probe can run
 import { SHORTCUT_DEFS } from '../../src/lib/shortcuts'
 import {
   canonicalCombo,
@@ -20,23 +22,25 @@ import { THEME_VAR_NAMES } from '../../src/lib/themeTokens'
 import themeCss from '../../src/styles/theme.css?raw'
 import { ok } from './harness'
 
-/* ---------- 7. 打包版的 CSP 必须放行沙箱 ---------- */
+/* ---------- 7. The packaged build's CSP must allow the sandbox ---------- */
 
 /**
- * 这一条钉的是一个真实事故：release 版里 execute 工具全废，模型拿到的报错是
- * 「Evaluating a string as JavaScript violates the following Content Security Policy directive
- * because 'unsafe-eval' is not an allowed source of script」——它跟代码写得对不对毫无关系，
- * 而界面上不会当场报错，只在用户说了第一句话、模型第一次调 execute 时才炸。
+ * This one pins a real incident: in the release build every execute tool failed, and the model got
+ * 'Evaluating a string as JavaScript violates the following Content Security Policy directive
+ * because 'unsafe-eval' is not an allowed source of script' — unrelated to whether the code was
+ * written correctly. It didn't fail loudly in the UI; it only blew up on the user's first message,
+ * when the model called execute for the first time.
  *
- * 根因：注入给 file:// 页面的 CSP 里 script-src 没有 'unsafe-eval'，也没放行 blob: Worker，
- * 而宿主侧的 compileBody、沙箱里的 new Function、以及沙箱所在的 blob Worker 正好都要这两样。
- * 实测（打包后连 DevTools 协议，把探针作为页面自己的内联脚本插进去）：worker-src 违规事件两条，
- * blockedURI 分别是 blob 与 data。
+ * Root cause: the CSP injected into the file:// page had no 'unsafe-eval' in script-src and no blob:
+ * Worker allowance, while the host-side compileBody, the sandbox's new Function, and the blob Worker
+ * hosting the sandbox all need both. Measured (after packaging, connected to the DevTools protocol
+ * with the probe injected as the page's own inline script): two worker-src violation events,
+ * blockedURI blob and data respectively.
  */
 export function cspTests() {
   ok(/script-src[^;]*'unsafe-eval'/.test(LOCAL_FILE_CSP), 'CSP 放行 unsafe-eval（compileBody 与沙箱都要 new Function）', LOCAL_FILE_CSP)
   ok(/worker-src[^;]*blob:/.test(LOCAL_FILE_CSP), 'CSP 放行 blob: Worker（沙箱就跑在 blob worker 里）', LOCAL_FILE_CSP)
-  // 文档里的远程图片与视频音频是被动媒体资源（不执行脚本）；本地图片不走 CSP——lib/docImages 读字节贴 data URL
+  // Remote images and videos/audio in the document are passive media (no script execution); local images bypass CSP — lib/docImages reads bytes and attaches a data URL
   ok(/img-src[^;]*https:/.test(LOCAL_FILE_CSP), 'img-src 放行远程图片', LOCAL_FILE_CSP)
   ok(!/img-src[^;]*file:/.test(LOCAL_FILE_CSP), 'img-src 不放行 file:（本地图片走 data URL 水合，不开读任意本地文件的口子）', LOCAL_FILE_CSP)
   ok(/media-src[^;]*media-relay:/.test(LOCAL_FILE_CSP), 'media-src 放行 media-relay: 中转流', LOCAL_FILE_CSP)
@@ -49,13 +53,16 @@ export function cspTests() {
   ok(!/default-src[^;]*[*]/.test(LOCAL_FILE_CSP), 'CSP 没有被放成通配', LOCAL_FILE_CSP)
 }
 
-/* ---------- 10. 代理白名单与转发目标（本地 http 也要能走通） ---------- */
+/* ---------- 10. Proxy allowlist and forward targets (local http must work too) ---------- */
 
 /**
- * 这一段守的是一个**文档写了支持、实际走不通**的组合：本地 Ollama / vLLM 与不少内网网关
- * 都是明文 http，而渲染层改写出来的 `llm-proxy://host/path` 里没有协议，主进程原先一律拼 https
- * ——TLS 握手当场失败，报错还只是一句「转发失败」。
- * 协议现在跟着白名单一起同步过来；判据抽到 electron/proxy-core（不 import electron，Node 里跑得动）。
+ * This section guards a combination the docs claim to support but that never worked: local Ollama /
+ * vLLM and many intranet gateways are plaintext http, while the rewritten `llm-proxy://host/path` in
+ * the renderer has no scheme, and the main process used to prepend https everywhere — the TLS
+ * handshake fails outright, and the error was just a 'forward failed'.
+ *
+ * The scheme now syncs along with the allowlist; the criterion was extracted to electron/proxy-core
+ * (no electron import, runnable in Node).
  */
 export function proxyTests() {
   ok(parseOrigin('api.deepseek.com') === 'https://api.deepseek.com', '白名单项不带协议时按 https 兜底（历史行为）')
@@ -70,11 +77,12 @@ export function proxyTests() {
   ok(allowed.size === 2, '白名单是「目标地址」的集合，同一个 host 两种协议算两条', [...allowed])
 
   /*
-   * 这一段钉的是**端口为什么会丢**：`llm-proxy:` 不是 URL 规范里的 special scheme，
-   * Chromium 把它的 authority 当 opaque host 解析——`llm-proxy://127.0.0.1:8799/x` 进去，
-   * 出来的 href 只剩 `llm-proxy://127.0.0.1/x`，端口在 fetch 那一刻就没了。
-   * 所以目标地址不能放在 authority 里；下面第一条断言守的就是这个形状（Node 的 URL 实现
-   * 与 Chromium 不同——它**保留**端口，因此这条坑在 Node 里复现不出来，只能靠形状来守）。
+   * This section pins down **why the port gets lost**: `llm-proxy:` is not a special scheme in the URL
+   * spec, so Chromium parses its authority as an opaque host — `llm-proxy://127.0.0.1:8799/x` goes in,
+   * and the resulting href keeps only `llm-proxy://127.0.0.1/x`; the port is gone at fetch time.
+   * The target address therefore cannot live in the authority; the first assertion below guards this
+   * shape (Node's URL implementation differs from Chromium — it **keeps** the port, so this trap
+   * cannot be reproduced in Node; it can only be guarded by shape).
    */
   const proxied = toProxyUrl('http://127.0.0.1:8799/v1/chat/completions') ?? ''
   ok(new URL(proxied).host === 'target', '代理地址的 authority 只放占位 host，不放真实目标', proxied)
@@ -104,10 +112,12 @@ export function proxyTests() {
   ok(toProxyUrl('llm-proxy://target/x') === null, '已经是代理地址的不再二次包装')
 }
 /**
- * 快捷键：组合串的解析 / 格式化 / 规范化，以及注册表本身的两条纪律。
+ * Shortcuts: parsing / formatting / normalization of combo strings, plus the two rules of the
+ * registry itself.
  *
- * 这一层错了界面也不会报错——用户按下一个组合什么都不发生，或者改完键存进 setting.yaml
- * 之后读回来变成另一个键。所以把「字符串 ↔ 组合」这条往返钉在这里。
+ * A mistake here doesn't fail loudly either — the user presses a combo and nothing happens, or after
+ * saving a changed key to setting.yaml it reads back as another key. This pins the 'string ↔ combo'
+ * round-trip.
  */
 export function shortcutTests(): void {
   ok(canonicalCombo('ctrl+shift+k') === 'Ctrl+Shift+K', '小写、乱序都归一到规范写法', canonicalCombo('ctrl+shift+k'))
@@ -127,21 +137,24 @@ export function shortcutTests(): void {
   const ids = SHORTCUT_DEFS.map((d) => d.id)
   ok(new Set(ids).size === ids.length, 'id 不重复（重复会让改键改到另一条上）')
   ok(SHORTCUT_DEFS.every((d) => parseCombo(d.def) !== null), '每条默认组合都解析得出来')
-  // 语音输入 2026-11 从「按住 Ctrl+T 说话」改成了输入框上的话筒按钮（录完再识别，空格结束），
-  // 那条绑定随之取消：**它不该再挂在任何组合上**——留着只会让人按下去什么都不发生。
+  // Voice input changed in 2026-11 from 'hold Ctrl+T to talk' to the microphone button on the input box (record then recognize, Space to end),
+  // so that binding was removed: **it must no longer be attached to any combo** — keeping it would only mean pressing it does nothing.
   ok(!ids.includes('voice.input'), '语音输入不再占快捷键（入口是输入框上的话筒）')
   ok(SHORTCUT_DEFS.map((d) => d.def).length === new Set(SHORTCUT_DEFS.map((d) => d.def)).size, '默认组合之间不撞')
 }
 
 /**
- * 超级文档的主题变量名单（lib/themeTokens）与样式表对账。
+ * Reconciliation between the super-doc theme variable list (lib/themeTokens) and the stylesheet.
  *
- * 对的是 src/styles/theme.css 而不是 src/index.css：样式表按功能域拆开之后
- * （见 docs/refactor-plan.md），@theme 那一块住在 theme.css 里，index.css 只剩 @import。
+ * It checks src/styles/theme.css, not src/index.css: after the stylesheet was split by functional
+ * domain (see docs/refactor-plan.md), the @theme block lives in theme.css, and index.css keeps only
+ * @import.
  *
- * 这份名单要手工维护（CSSOM 现数在打包版里会撞跨源限制），漏跟的后果很安静：
- * 主题里新加的变量超级文档拿不到、名单里多余的注入一个空值——都不报错。
- * 逐条比对让两边当场变红：加了变量忘了名单、或删了变量留着名单，都是失败。
+ * This list is maintained by hand (counting live CSSOM would hit cross-origin limits in the packaged
+ * build). Missing variables fail quietly: a newly added theme variable is unavailable to the
+ * super-doc, or an extra listed one gets an injected empty value — no errors either way. Line-by-line
+ * comparison makes both sides go red at once: adding a variable and forgetting the list, or deleting
+ * one and leaving it in the list, are both failures.
  */
 export function themeTokensTests(): void {
   const inCss = new Set([...themeCss.matchAll(/^\s*(--[a-z0-9-]+)\s*:/gm)].map((m) => m[1]))

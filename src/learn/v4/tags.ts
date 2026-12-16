@@ -1,8 +1,9 @@
 /**
- * 节点标签列表的归一化。
+ * Normalization of the node tag list.
  *
- * 节点标签统一叫 `tags`，是一个字符串数组；落盘前后都按这里清洗：
- * 去空、trim、忽略大小写去重。旧数据里的单数 `tag` 由 normalizeNode 兼容读入。
+ * Node tags are uniformly called `tags`, a string array; cleaned here both before
+ * persisting and after loading: drop empties, trim, de-duplicate case-insensitively. The
+ * legacy singular `tag` in old data is read compatibly by normalizeNode.
  */
 
 export function normalizeTags(value: unknown): string[] {

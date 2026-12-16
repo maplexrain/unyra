@@ -1,28 +1,30 @@
 /**
- * 本文件负责：头像图片的**落盘与取用**——把用户挑的图片压到合适大小、写进
- * `{user}/assets/`，回一个 `asset:` URL；以及反过来把那个 URL 读回 data URL 给
- * `<img>` 用。
+ * This file owns avatar image **persistence and retrieval** — compress the picked image to a
+ * suitable size, write it into `{user}/assets/`, and return an `asset:` URL; conversely read
+ * that URL back into a data URL for `<img>`.
  *
- * 与从前最大的不同：**画像字段里不再放图片本身**。原先是把图片压成 data URL 直接写进
- * user.yaml（256KB 上限，base64 膨胀 4/3 之后三十多万字符），于是每次启动都要把这段
- * 巨长的字符串解析一遍，用户表、画像同步、任何一处读 user.yaml 的地方都跟着背这个包袱。
- * 现在字段里只有一个 `asset:头像文件.png`（三十来字符），图片是 assets/ 下的一个真实文件
- * （需求原文：「用户的头像字段不再使用base64，因为太过庞大，用户头像字段只能使用url」）。
+ * The biggest change from before: **the image itself no longer lives in the profile field**.
+ * Previously the image was compressed to a data URL written straight into user.yaml (256KB cap;
+ * after 4/3 base64 inflation that was over 300k characters), so every launch had to parse this
+ * giant string, and the user table, profile sync, and everywhere else that reads user.yaml
+ * carried that burden. Now the field holds only an `asset:avatar-file.png` (~thirty characters),
+ * and the image is a real file under assets/ (original requirement: 'the user avatar field no
+ * longer uses base64, because it is too large; the avatar field may only use a URL').
  *
- * 压缩那一段仍然保留：它限制的是**磁盘上的文件**（头像用不着原图那几 MB），
- * 与字段长度无关。
+ * The compression step is still kept: it limits the **file on disk** (an avatar does not need
+ * the multi-MB original), and is unrelated to field length.
  */
 import { AVATAR_MAX_BYTES } from './types'
 import { ASSET_IMAGE_EXT, ASSETS_DIR, assetRelOf, assetUrl } from './assets'
 import { readUserImage, writeImage, writeUserImage } from '../lib/storage'
 
-/** 压缩后的目标边长；头像最大也就显示到 64px，256 已经留足高倍屏的余量 */
+/** Target edge length after compression; an avatar displays at most 64px, so 256 leaves ample headroom for high-density screens */
 const MAX_EDGE = 256
 
-/** 生成的文件名的前缀：清扫孤儿文件时按它认（见 user/store 的 pruneAvatarAssets） */
+/** Prefix of generated file names; used to recognize them when sweeping orphan files (see pruneAvatarAssets in user/store) */
 export const AVATAR_FILE_PREFIX = 'avatar-'
 
-/** data URL 的 mime → 扩展名（表在 user/assets，与背景图共用一份） */
+/** data URL mime → extension (table in user/assets, shared with background images) */
 const MIME_EXT = ASSET_IMAGE_EXT
 
 const DATA_URL_RE = /^data:([\w.+-]+\/[\w.+-]+);base64,([A-Za-z0-9+/=]+)$/
@@ -43,9 +45,10 @@ async function loadImage(file: File): Promise<HTMLImageElement> {
 }
 
 /**
- * 把一张图片压成 data URL（**只给写盘用，不进画像字段**）。
+ * Compress an image to a data URL (**for persistence only; it never enters the profile field**).
  *
- * 先用 canvas 缩到最长边 256px，再按质量逐级下降编码，直到体积落进 AVATAR_MAX_BYTES。
+ * First scale to a longest edge of 256px with canvas, then encode at descending quality until
+ * the size fits within AVATAR_MAX_BYTES.
  */
 async function compressToDataUrl(file: File): Promise<string> {
   if (!file.type.startsWith('image/')) throw new Error('请选择图片文件')
@@ -60,12 +63,12 @@ async function compressToDataUrl(file: File): Promise<string> {
   canvas.height = h
   const ctx = canvas.getContext('2d')
   if (!ctx) throw new Error('当前浏览器不支持处理图片')
-  // 头像底色透明处用白色填充，避免转 JPEG 后变黑
+  // Fill transparent areas of the avatar background with white, to avoid turning black after JPEG conversion
   ctx.fillStyle = '#ffffff'
   ctx.fillRect(0, 0, w, h)
   ctx.drawImage(img, 0, 0, w, h)
 
-  // 优先 PNG（保真、支持透明）；超限则退到 JPEG 并逐级降质
+  // Prefer PNG (lossless, supports transparency); fall back to JPEG at descending quality if over the limit
   const png = canvas.toDataURL('image/png')
   if (png.length <= AVATAR_MAX_BYTES * 1.4 && png.startsWith('data:image/')) return png
 
@@ -77,10 +80,12 @@ async function compressToDataUrl(file: File): Promise<string> {
 }
 
 /**
- * 存一张新头像：压好写进 `assets/`，回它的 `asset:` URL。失败抛 Error（调用方提示用户）。
+ * Save a new avatar: compress and write into `assets/`, return its `asset:` URL. Throws Error on
+ * failure (the caller prompts the user).
  *
- * 文件名带时间戳而不是固定叫 `avatar.png`：`<img>` 的缓存、以及「刚换完头像看着还是旧的」
- * 这一类问题都跟着名字走，换一次名字就是一次干净的失效。旧文件由 pruneAvatarAssets 收尾。
+ * The file name carries a timestamp instead of a fixed `avatar.png`: `<img>` caching and the
+ * 'avatar looks unchanged right after switching' class of problems follow the name; a name change
+ * is one clean invalidation. Old files are cleaned up by pruneAvatarAssets.
  */
 export async function saveAvatarFile(file: File): Promise<string> {
   const dataUrl = await compressToDataUrl(file)
@@ -93,11 +98,12 @@ export async function saveAvatarFile(file: File): Promise<string> {
 }
 
 /**
- * 把画像字段里的头像地址解析成 `<img src>` 能用的值。
+ * Resolve the avatar address in the profile field into a value usable as `<img src>`.
  *
- * - `asset:` → 现读成 data URL（读不到文件返回 null，调用方退回文字头像）
- * - `http(s):` → 原样返回，交给浏览器
- * - 其余（比如手改进 user.yaml 的怪值）→ null
+ * - `asset:` → read into a data URL now (returns null if the file cannot be read; the caller
+ *   falls back to the text avatar)
+ * - `http(s):` → returned as-is, handed to the browser
+ * - anything else (e.g. a stray value hand-edited into user.yaml) → null
  */
 export async function resolveAvatarSrc(url: string): Promise<string | null> {
   if (!url) return null
@@ -108,11 +114,12 @@ export async function resolveAvatarSrc(url: string): Promise<string | null> {
 }
 
 /**
- * 头像的 `asset:` 地址 → `assets/xxx.png`；不合法（或不是头像）时 null。
+ * Avatar's `asset:` address → `assets/xxx.png`; null when invalid (or not an avatar).
  *
- * 形状先交给 user/assets 判（`asset:` + 一个纯文件名 + 图片扩展名，路径成分在那一步
- * 就被挡掉了），这里再收一道**头像**的口径：只认 `avatar-` 开头的名字。
- * 头像字段是数据，不能让它顺手指到 assets/ 里别人的文件上。
+ * Shape is first judged by user/assets (`asset:` + a plain file name + image extension; path
+ * components are blocked at that step), and here the **avatar** rule is tightened: only names
+ * starting with `avatar-` are accepted. The avatar field is data and must not be allowed to
+ * point at someone else's file under assets/.
  */
 function avatarRelOf(url: string): string | null {
   const rel = assetRelOf(url)
@@ -121,27 +128,31 @@ function avatarRelOf(url: string): string | null {
 }
 
 /**
- * 把老数据里那段 base64 头像落到 assets/ 里的真实文件上（一次性迁移，见 user/store）。
+ * Land the base64 avatar from legacy data onto a real file under assets/ (one-time migration,
+ * see user/store).
  *
- * 迁移失败返回原值——**宁可留着那段 base64 也不能把头像弄丢**：它虽然臃肿，但那是用户的头像。
- * 成功返回新的 `asset:` URL。
+ * On migration failure the original value is returned — **keeping that base64 is better than
+ * losing the avatar**: bloated as it is, it is the user's avatar. Returns the new `asset:` URL
+ * on success.
  */
 export async function migrateDataUrlAvatar(uid: string, dataUrl: string): Promise<string> {
   const matched = DATA_URL_RE.exec(dataUrl.trim())
   if (!matched) return dataUrl
   /*
-   * 只迁**认得出扩展名的位图**（png / jpeg / webp / gif / bmp，与主进程的写入白名单同一组）。
-   * 认不出的一律原样返回、不落盘也不改字段：写一个扩展名与内容不符的文件比一张不显示的头像更糟，
-   * 而这里能做的也就到此为止——那一段留在 user.yaml 里，读盘时按「不是 URL」丢掉。
-   * （实际上不会遇到：上传那条路只会产出 canvas 的 png / jpeg。）
+   * Only migrate **bitmaps with a recognized extension** (png / jpeg / webp / gif / bmp, same
+   * set as the main process's write allowlist). Unrecognized ones are returned as-is: neither
+   * persisted nor field-changed — writing a file whose extension does not match its content is
+   * worse than an avatar that does not display, and this is as far as we can go here: that snippet
+   * stays in user.yaml and is dropped on read as 'not a URL'. (In practice this never happens: the
+   * upload path only produces canvas png / jpeg.)
    */
   const ext = MIME_EXT[matched[1]]
   if (!ext) return dataUrl
   const name = `${AVATAR_FILE_PREFIX}${Date.now()}.${ext}`
   /*
-   * 这里必须用**相对数据根**的 writeImage，不能走 writeUserImage：
-   * 迁移发生在 setUserScope 之前（bootstrapUsers 里），那时「当前用户是谁」还不知道，
-   * writeUserImage 会算出 null 而静默失败——头像就这么没了。
+   * Here writeImage relative to the **data root** must be used, not writeUserImage: migration
+   * happens before setUserScope (in bootstrapUsers), when 'who the current user is' is not yet
+   * known; writeUserImage would compute null and fail silently — and the avatar would be gone.
    */
   const ok = await writeImage(`users/${uid}/${ASSETS_DIR}/${name}`, dataUrl)
   return ok ? assetUrl(name) : dataUrl

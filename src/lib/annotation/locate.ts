@@ -1,14 +1,16 @@
 /**
- * 文档页的「定位到某一处标注」：注解统计栏点条目时用。
+ * 'Locate an annotation spot' in the doc page: used when clicking an entry in the annotation
+ * statistics bar.
  *
- * 正文里的标注是 `.moji-anno[data-anno-term]` 这些 span（见 lib/annotation/dom），
- * 同一个词条被公式 / 内联元素切开时会留下好几个 span，它们**紧挨着**、
- * 中间只隔着空白文字——所以先把 span 按「相邻」归成一处，再用 occurrence 挑第几处。
+ * Annotations in the body are these `.moji-anno[data-anno-term]` spans (see lib/annotation/dom);
+ * when one term is split by formulas / inline elements it leaves several spans, **adjacent** with
+ * only whitespace text between — so first group adjacent spans into one spot, then pick the nth via
+ * occurrence.
  *
- * 找不到（正文被改写、词条已不在）返回 false，由调用方决定要不要提示。
+ * Returns false when not found (body rewritten, term gone); the caller decides whether to prompt.
  */
 
-/** 某一词条在正文里的全部 span（文档顺序） */
+/** All spans of one term in the body (document order) */
 export function annotSpansOf(root: HTMLElement, term: string): HTMLElement[] {
   return Array.from(root.querySelectorAll<HTMLElement>('.moji-anno')).filter((el) => el.dataset.annoTerm === term)
 }
@@ -18,7 +20,7 @@ function adjacent(a: HTMLElement, b: HTMLElement): boolean {
   let n: Node | null = a.nextSibling
   while (n) {
     if (n === b) return true
-    // 中间只允许空白文字（被拍平成多段的词条，段间常有一个空格）
+    // Only whitespace text allowed between (a flattened term often has a space between segments)
     if (n.nodeType === Node.TEXT_NODE && (n.textContent ?? '').trim() === '') {
       n = n.nextSibling
       continue
@@ -28,7 +30,7 @@ function adjacent(a: HTMLElement, b: HTMLElement): boolean {
   return false
 }
 
-/** 把同词条的 span 按「是不是同一处」分组 */
+/** Group spans of the same term by whether they are one and the same spot */
 export function groupAnnotSpans(spans: HTMLElement[]): HTMLElement[][] {
   const groups: HTMLElement[][] = []
   for (const sp of spans) {
@@ -40,7 +42,7 @@ export function groupAnnotSpans(spans: HTMLElement[]): HTMLElement[][] {
   return groups
 }
 
-/** 闪一下（不动底色，只加一圈描边，1.2s 后还原） */
+/** Flash once (no background change; just an outline restored after 1.2s) */
 function flash(spans: HTMLElement[]): void {
   const saved = spans.map((el) => ({
     el,
@@ -64,11 +66,13 @@ function flash(spans: HTMLElement[]): void {
 }
 
 /**
- * 把目标滚到正文滚动区中间。
+ * Scroll the target to the middle of the body scroll area.
  *
- * 不用 `scrollIntoView`：正文常驻层在隐藏时切换页签，`scrollIntoView` 的平滑动画
- * 会被同一次激活里的排版 / 滚动恢复打断，最后停在原地（用户只看到闪一下没滚过去）。
- * 直接量目标与滚动容器的相对位置再写 scrollTop，不受祖先链和动画竞争影响。
+ * scrollIntoView is not used: the persistent body layer switches tabs when hidden, and its smooth
+ * animation gets interrupted by layout / scroll restore in the same activation, ending back in
+ * place (the user only sees a flash with no scroll). Measure the target's relative position to the
+ * scroll container directly and write scrollTop; unaffected by the ancestor chain or animation
+ * races.
  */
 function scrollToCenter(el: HTMLElement): void {
   const box = el.closest<HTMLElement>('.doc-reader-scroll')
@@ -83,8 +87,8 @@ function scrollToCenter(el: HTMLElement): void {
 }
 
 /**
- * 滚到第 occurrence 处并闪一下。occurrence 越界就退到最后那一处，
- * 全部找不到返回 false。
+ * Scroll to the occurrence-th spot and flash it. Out-of-range occurrence falls back to the last one;
+ * returns false if none are found.
  */
 export function revealAnnotation(root: HTMLElement | null, term: string, occurrence = 0): boolean {
   const t = term.trim()
@@ -98,10 +102,10 @@ export function revealAnnotation(root: HTMLElement | null, term: string, occurre
 }
 
 /**
- * 按标注 id 定位并闪一下。
+ * Locate by annotation id and flash once.
  *
- * 同一词条有多处时，term + occurrence 只是旧数据兜底；新数据直接认 span 上的
- * data-anno-id，点哪一条就闪哪一条。
+ * When a term has multiple spots, term + occurrence are only the legacy fallback; new data reads the
+ * data-anno-id on the span directly, flashing whichever entry was clicked.
  */
 export function revealAnnotationById(root: HTMLElement | null, id: string): boolean {
   if (!root || !id) return false

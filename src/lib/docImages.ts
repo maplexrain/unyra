@@ -1,16 +1,19 @@
 /**
- * 文档里「就地图片」的解析与水合：与文档同目录（或其子目录）的图片文件，
- * 用相对路径引用（`![图](hero.png)`、`![](shots/a.png)`），渲染时读字节贴成 data URL。
+ * Parsing and hydration of 'inline images' in docs: image files in the same directory (or a
+ * subdirectory) as the doc, referenced by relative path (`![figure](hero.png)`,
+ * `![](shots/a.png)`), read as bytes and attached as a data URL at render time.
  *
- * 为什么走 data URL 而不是放行 file://：生产页面以 file:// 加载，CSP 的 img-src 'self'
- * 对 file: 来源什么也不匹配——相对路径要么解析到 dist/（应用自己的安装目录，不是文档的）、
- * 要么被 CSP 拦下，「文档里的资源加载不出来」正是这么来的（2026-10-01）。读字节走
- * 既有的存储桥（storage.readImage），与资源库图片（moji:static → data URL）同一条路，
- * CSP 一字不用改。
+ * Why data URL instead of allowing file://: production pages load via file://, and the CSP
+ * img-src 'self' matches nothing for file: sources — a relative path either resolves to dist/
+ * (the app's install directory, not the doc's) or is blocked by CSP; 'document resources
+ * fail to load' comes from exactly this (2026-10-01). Bytes are read through the existing
+ * storage bridge (storage.readImage), the same path as resource-library images
+ * (moji:static → data URL), so CSP needs no change at all.
  *
- * 与 lib/staticView 同一套做法：marked 只产出 <img src>，DOM 提交之后再水合；
- * 水合按「源 src」在元素上记进度，重跑是幂等的空转。本模块不认识 store——
- * 文档在哪、根在哪，由调用方以闭包注入（见两个 resolver 工厂）。
+ * Same approach as lib/staticView: marked emits <img src>, hydration runs after DOM commit;
+ * progress is recorded on the element by source src, and reruns are idempotent no-ops. This
+ * module does not know the store — where the doc and root are is injected by the caller
+ * through a closure (see the two resolver factories).
  */
 import { loadImageByRel } from '../learn/static'
 import { readImage, storageInfo } from './storage'
@@ -19,36 +22,37 @@ import { t } from '../i18n'
 
 export type LocalImageResolver = (src: string) => Promise<string | null>
 
-/* ---------- 纯判断（用例见 tests/docImages.test.ts） ---------- */
+/* ---------- Pure predicates (cases in tests/docImages.test.ts) ---------- */
 
-/** 这张 <img> 的 src 是不是「文档旁边的相对路径」：无协议、不以 / 开头、不是锚点 */
+/** Is this <img>'s src a 'relative path next to the doc': no protocol, not leading /, not an anchor */
 export function isRelativeImageSrc(src: string): boolean {
   const s = src.trim()
   if (!s || s.startsWith('#')) return false
-  // 带任意协议的（data: blob: http: https: moji: file: …）都不算「就地文件」
+  // Anything with a protocol (data: blob: http: https: moji: file: …) is not an 'inline file'
   if (/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(s)) return false
   if (s.startsWith('//') || s.startsWith('/')) return false
   return true
 }
 
 /**
- * 需要「读字节再贴回 src」待遇的图片引用 = 相对路径 + file:/// 两种。
- * 解析期（lib/markdown 的 image 渲染器）据此对这类引用**不发 src**——
- * 浏览器不该自己去请求它（生产里那是 ERR_FILE_NOT_FOUND 的直接来源），
- * 只标 data-moji-local-src，等水合按文档目录读字节。
+ * Image references that need 'read bytes and write back to src' = relative paths + file:/// .
+ * At parse time (lib/markdown's image renderer), these references get **no src** on this
+ * basis — the browser should not request it itself (in production that is the direct source
+ * of ERR_FILE_NOT_FOUND); only data-moji-local-src is marked, waiting for hydration to read
+ * bytes by the doc directory.
  */
 export function isLocalPendingImageSrc(src: string): boolean {
   return isRelativeImageSrc(src) || /^file:\/\//i.test(src.trim())
 }
 
-/** file:/// URL → 本地路径（正斜杠、盘符开头）；不是本地文件路径回 null */
+/** file:/// URL → local path (forward slashes, drive letter first); null if not a local file path */
 export function fileUrlToPath(src: string): string | null {
   if (!/^file:\/\//i.test(src)) return null
   try {
     let p = decodeURIComponent(new URL(src).pathname)
-    // file:///C:/x 的 pathname 是 /C:/x：把多出来的那条斜杠去掉
+    // The pathname of file:///C:/x is /C:/x: drop the extra slash
     if (/^\/[A-Za-z]:\//.test(p)) p = p.slice(1)
-    if (!/^[A-Za-z]:\//.test(p)) return null // 只认盘符路径；UNC 与 POSIX 根不认
+    if (!/^[A-Za-z]:\//.test(p)) return null // Only drive-letter paths; UNC and POSIX roots are not recognized
     return p.replace(/\/+$/, '')
   } catch {
     return null
@@ -56,17 +60,18 @@ export function fileUrlToPath(src: string): string | null {
 }
 
 /**
- * 以目录为基准解析相对路径（posix 风格，与存储层的用户区 rel 同构）。
- * **基准的第一段就是允许的顶**：`..` 只能爬到与基准同级为止，再往上回 null——
- * 调用方想放多宽就传多宽的基准（节点文档传 docs/… 的文档目录，天然封在数据树里；
- * 越界与否的进一步判定由各 resolver 自己的 clamp 负责）。
+ * Resolve a relative path against a directory (posix style, same shape as the storage layer's
+ * user-area rel). **The first segment of the base is the allowed ceiling**: `..` can climb
+ * only up to the base's level, null above that — the caller passes as wide a base as they
+ * allow (node docs pass the docs/… directory, naturally sealed inside the data tree;
+ * further out-of-bounds checks are each resolver's own clamp).
  */
 export function joinUnderDir(dir: string, src: string): string | null {
   const base = dir.replace(/\\/g, '/').replace(/\/+$/, '').split('/').filter(Boolean)
   for (const seg of src.trim().replace(/\\/g, '/').split('/')) {
     if (!seg || seg === '.') continue
     if (seg === '..') {
-      // 顶上只剩基准第一段时不再爬：那是这条通道的边界
+      // Stop climbing when only the base's first segment remains: that is this channel's boundary
       if (base.length <= 1) return null
       base.pop()
       continue
@@ -76,24 +81,25 @@ export function joinUnderDir(dir: string, src: string): string | null {
   return base.length ? base.join('/') : null
 }
 
-/** 本地路径是否落在目录之内（含子目录）；分隔符两种都认，比较不分大小写（Windows） */
+/** Is the local path inside the directory (including subdirectories); both separators accepted, case-insensitive compare (Windows) */
 export function pathInside(dir: string, p: string): boolean {
   const d = dir.replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase()
   const n = p.replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase()
   return n.startsWith(d + '/') && n.length > d.length + 1
 }
 
-/* ---------- 两种文档的 resolver ---------- */
+/* ---------- Resolvers for the two document kinds ---------- */
 
 export interface NodeDocImageDeps {
-  /** 这份文档所在目录（用户区相对路径，如 docs/微积分/极限.notes）；现取——常驻的多片正文各是各的文档 */
+  /** The directory this doc lives in (user-area relative, e.g. docs/notes/limit.notes); taken now — each resident body slice is its own doc */
   dirRel: () => string | null
 }
 
 /**
- * 节点文档（教学文档 / 笔记）的就地图解析。相对路径按文档目录解析，
- * **必须落在 docs/ 数据树里**——这条通道的边界就是学习数据，不是整块磁盘；
- * file:/// 绝对路径只认应用数据根之下的（根从 storageInfo 现取一次并缓存）。
+ * Inline resolution for node docs (teaching docs / notes). Relative paths resolve against the
+ * doc directory and **must land inside the docs/ data tree** — this channel's boundary is
+ * the learning data, not the whole disk; file:/// absolute paths only accept those under the
+ * app data root (the root is read once from storageInfo and cached).
  */
 export function createNodeDocImageResolver(deps: NodeDocImageDeps): LocalImageResolver {
   let root: string | null = null
@@ -110,7 +116,7 @@ export function createNodeDocImageResolver(deps: NodeDocImageDeps): LocalImageRe
       if (!dir) return null
       const rel = joinUnderDir(dir, src)
       if (!rel || !rel.startsWith('docs/')) return null
-      // 与聊天气泡共用同一份图片缓存（learn/images，键是 rel）：同一张图只读一次盘
+      // Share one image cache with chat bubbles (learn/images, key = rel): the same image is read from disk once
       const loaded = await loadImageByRel(rel).catch(() => null)
       return loaded?.url ?? null
     }
@@ -123,10 +129,12 @@ export function createNodeDocImageResolver(deps: NodeDocImageDeps): LocalImageRe
 }
 
 /**
- * 外部本地 md（LocalDoc）的就地图解析：相对路径按它**自己的目录**解析，
- * file:/// 也只认这个目录之内——外部文档的资源就是它旁边那些文件，不多给。
- * 读取走 local:readAttach（任意绝对路径的附件通道，图片扩展名回 data URL）——
- * storage 那组只认数据目录内的路径，外部文件用它会被「路径不合法」拒掉。
+ * Inline resolution for external local md (LocalDoc): relative paths resolve against its
+ * **own directory**, and file:/// only accepts paths inside it — external doc resources are
+ * the files next to it, nothing more. Reads go through local:readAttach (attachment channel
+ * for any absolute path; image extensions return a data URL) — the storage group only
+ * accepts paths inside the data directory, and external files would be rejected as 'invalid
+ * path' there.
  */
 export function createLocalDocImageResolver(filePath: string): LocalImageResolver {
   const dir = filePath.replace(/\\/g, '/').replace(/\/+$/, '').split('/').slice(0, -1).join('/')
@@ -135,10 +143,11 @@ export function createLocalDocImageResolver(filePath: string): LocalImageResolve
       const rel = joinUnderDir(dir, src)
       if (!rel) return null
       /*
-       * 不能再要求 pathInside(dir, rel)：导入的课程仓库常见 markdown/week9.md
-       * 引用 ../images/xxx.png，图片本来就在 markdown 目录的**兄弟目录**。
-       * 旧逻辑把爬出文档目录一律判越界，于是整页图片都渲染成“读取失败”。
-       * joinUnderDir 仍负责把 .. 限制在盘符/根之内，readLocalImage 只放行图片后缀。
+       * We can no longer require pathInside(dir, rel): imported course repos commonly have
+       * markdown/week9.md reference ../images/xxx.png, and the image sits in the markdown
+       * directory's **sibling directory**. The old logic judged any climb out of the doc
+       * directory as out of bounds, so every page image rendered as 'load failed'. joinUnderDir
+       * still keeps `..` within drive/root, and readLocalImage only allows image extensions.
        */
       return readLocalImage(rel)
     }
@@ -148,25 +157,27 @@ export function createLocalDocImageResolver(filePath: string): LocalImageResolve
   }
 }
 
-/* ---------- 水合 ---------- */
+/* ---------- Hydration ---------- */
 
-/** 水合进度记在元素上：done / missing 不再动；pending（正文先重建了）从 data-moji-local-src 再来一遍 */
+/** Hydration progress recorded on the element: done / missing do not change again; pending (body rebuilt first) re-runs from data-moji-local-src */
 const STATE_ATTR = 'data-moji-local-state'
 const ORIG_ATTR = 'data-moji-local-src'
-/** 读不到（文件不在 / 越界被拒）时换成的说明文字：一枚安静的灰字，无边框无底色 */
+/** Placeholder text when unreadable (file missing / out of bounds rejected): a quiet gray word, no border, no background */
 export const LOCAL_IMG_MISSING = 'moji-local-img-missing'
 
 /**
- * 把就地引用的图片读字节贴回 src。
+ * Read inline-referenced image bytes and write them back to src.
  *
- * 两个来源：marked 解析期标好的 `img[data-moji-local-src]`（markdown 相对引用，
- * **从来没有 src**，浏览器不发请求），以及正文里手写的 `<img src="相对/file:">`
- * （在这里当场摘掉 src，晚一拍也比留着它刷 404 强）。三态幂等：正文在水合期间
- * 被重建（agent 改写、切页签回来），重跑水合会接着 pending 的那几张再来一遍。
+ * Two sources: `img[data-moji-local-src]` marked at marked parse time (Markdown relative
+ * references, **never had a src**, so the browser sends no request), and hand-written
+ * `<img src="relative/file:">` in the body (the src is stripped here on the spot; one beat
+ * late beats leaving it to 404). Three-state idempotency: if the body is rebuilt during
+ * hydration (agent rewrite, switching tabs back), rerunning hydration handles the pending
+ * ones again.
  */
 export function hydrateDocImages(root: HTMLElement, resolve: LocalImageResolver): () => void {
   let disposed = false
-  /** 同一份 src 并发只解析一次（一篇文档里引用五次同一张图，读一次盘就够） */
+  /** Parse one src concurrently only once (five references to the same image in one doc = one disk read) */
   const inflight = new Map<string, Promise<string | null>>()
   const once = (src: string): Promise<string | null> => {
     let p = inflight.get(src)
@@ -184,23 +195,24 @@ export function hydrateDocImages(root: HTMLElement, resolve: LocalImageResolver)
     img.setAttribute(STATE_ATTR, 'pending')
     img.setAttribute(ORIG_ATTR, orig)
     /*
-     * 预览栏在阅读态是 display:none 的，但一直挂着。图片在这里被贴成 data URL 时如果
-     * 还带着 marked 给的 loading="lazy"，Chromium 会把「不在视口里」的图一直搁着，
-     * 等切到编辑态时也不一定补一次加载——用户看到的就是分栏预览里一片空白。
-     * 就地图片本来就是内存里的 data URL，没有省流量的必要，直接 eager。
+     * The preview pane is display:none in reading mode but stays mounted. When an image is
+     * attached here as a data URL, if it still carries marked's loading="lazy", Chromium leaves
+     * off-screen images hanging; switching to edit mode may not trigger a reload either — the
+     * user sees a blank slice in the split preview. Inline images are already in-memory data
+     * URLs; there is no bandwidth to save, so eager directly.
      */
     img.loading = 'eager'
     if (img.hasAttribute('src')) img.removeAttribute('src')
     void once(orig).then((url) => {
-      // 分片 hydrate 时 root 是离屏临时容器，节点随后会搬进正文：只要 img 还活着
-      // （已挂到正文，或仍在临时容器里）就继续贴图；分片被销毁后 isConnected 为 false。
+      // In slice hydration, root is an off-screen temp container whose nodes move into the body later: as long as the img is alive
+      // (already attached to the body, or still in the temp container) continue attaching images; after the slice is destroyed, isConnected is false.
       if (disposed || !(img.isConnected || root.contains(img))) return
       if (url) {
         img.setAttribute(STATE_ATTR, 'done')
         img.src = url
       } else {
         img.setAttribute(STATE_ATTR, 'missing')
-        // 不给边框与底色：读不到就换成一枚安静的灰字（alt 是作者写的图注，优先用它）
+        // No border or background: when unreadable, fall back to a quiet gray word (the alt is the author's caption, prefer it)
         const note = img.ownerDocument!.createElement('span')
         note.className = LOCAL_IMG_MISSING
         note.textContent = (img.getAttribute('alt') ?? '').trim() || t('图片读取失败')

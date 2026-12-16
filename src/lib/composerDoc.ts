@@ -1,21 +1,25 @@
 /**
- * 对话输入框（contenteditable）的纯逻辑：`#[{…}]` 的就地展开与「编辑区 → 发送文本」。
+ * Pure logic for the chat input (contenteditable): inline expansion of `#[{…}]` and
+ * 'editor area → send text'.
  *
- * 输入框从 textarea 换成 contenteditable 是为了承载 chip：一枚 chip 是**一个整体**
- * （contenteditable=false，删就整删），而发送给模型的仍是纯文本——chip 按登记的
- * `#[{…}]` token 展开（语法与外观见 lib/chipSyntax）。序列化是纯函数，钉在单测里
- * （tests/composerDoc.test.ts）。
+ * The input moved from textarea to contenteditable to hold chips: a chip is one whole
+ * (contenteditable=false; deleting removes it whole), while what's sent to the model
+ * is still plain text — the chip expands to the registered `#[{…}]` token (syntax and
+ * appearance in lib/chipSyntax). Serialization is a pure function pinned in unit tests
+ * (tests/composerDoc.test.ts).
  */
 
 import { buildChipHtml, splitChips } from './chipSyntax'
 
-/** 页签 chip 的标记属性：serializeEditable 认它，别的元素一律当普通内容递归 */
+/** Marker attribute for tab chips: serializeEditable recognizes it; every other element is recursed as ordinary content */
 const CHIP_ATTR = 'data-moji-doc-chip'
 
 /**
- * 编辑区内容 → 发送文本。文字、换行（<br> 与块级元素）照实收，chip 展开成登记的
- * `#[{…}]` token——模型看到的就是系统提示词里那份引用语法。只认自己插进去的形态
- * （文字、<br>、chip、粘贴拍平出的 div/p），不需要一个通用的 HTML 反解析器。
+ * Editor area content → send text. Text and line breaks (<br> and block elements) are
+ * taken as-is; chips expand to the registered `#[{…}]` token — what the model sees is
+ * the reference syntax in the system prompt. Only shapes this module inserted itself
+ * are recognized (text, <br>, chips, div/p flattened from paste); no generic HTML
+ * re-parser is needed.
  */
 export function serializeEditable(root: Element): string {
   let out = ''
@@ -34,7 +38,7 @@ export function serializeEditable(root: Element): string {
       out += '\n'
       return
     }
-    // 粘贴或拖放可能带进块级壳：换行照实算，内容递归收
+    // Paste or drop may bring block shells: count line breaks as-is, collect content recursively
     if ((el.tagName === 'DIV' || el.tagName === 'P') && out && !out.endsWith('\n')) out += '\n'
     for (const child of Array.from(el.childNodes)) walk(child)
   }
@@ -43,10 +47,13 @@ export function serializeEditable(root: Element): string {
 }
 
 /**
- * 把编辑区里打出来 / 粘进来的完整 `#[{…}]` 就地换成 chip 元素（解析不开的照旧是文字）。
+ * Replace a complete typed / pasted `#[{…}]` in place with a chip element (unparseable
+ * ones stay text).
  *
- * 程序化改 DOM 不会触发 input 事件，调用方（onEdit）改完自己同步镜像即可，不会重入。
- * IME 组合期间不要调：组合串还没定型，扫描替换会打断输入法。
+ * Programmatic DOM changes don't fire input events; the caller (onEdit) syncs the
+ * mirror itself after editing, so no reentrancy. Don't call during IME composition:
+ * the composing string isn't finalized yet, and scanning/replacing would break the
+ * input method.
  */
 export function expandChipTokens(root: HTMLElement): void {
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT)
@@ -72,37 +79,40 @@ export function expandChipTokens(root: HTMLElement): void {
 }
 
 /**
- * 语音输入的「实时落字器」：这一段的文字会随着识别结果不断被**整段替换**。
+ * 'Live writer' for voice input: the text of this segment is repeatedly **replaced
+ * wholesale** as recognition results arrive.
  *
- * 为什么不是每次 append 一段：分段识别每次给的是**这一段到目前为止的全文**，
- * 后面的结果还会修正前面的词（"这个" → "这一句"）。所以记住这一段第一次插在
- * 哪个文本节点、从第几个字符开始、上一次写的是什么，之后只替换这几个字符。
- * 用户手动改过这一段（节点内容对不上）就放弃替换、另起一段——宁可分成两段，
- * 也不覆盖用户自己写的东西。
+ * Why not append a segment each time: segment-wise recognition returns the **full
+ * text of this segment so far** each time, and later results still revise earlier words
+ * ("这个" → "这一句"). So remember which text node this segment first landed in,
+ * the starting character offset, and what was last written; afterward only those
+ * characters are replaced. If the user manually edited the segment (node content no
+ * longer matches), give up replacing and start a new segment — split into two rather
+ * than overwrite what the user wrote.
  */
 export interface VoiceTyping {
-  /** 用这一段的**全文**替换上一次写进去的同段文字 */
+  /** Replace the same segment's previous text with this segment's **full text** */
   update(text: string): void
-  /** 这一段定稿：下一次 update 在光标处另起一段 */
+  /** This segment is finalized: the next update starts a new segment at the cursor */
   commit(): void
 }
 
 export function beginVoiceTyping(el: HTMLElement): VoiceTyping {
-  /** 这一段落在哪个文本节点、从第几个字符开始、上次写进去的全文 */
+  /** Which text node this segment lands in, the starting character offset, and the last full text written */
   let node: Text | null = null
   let from = 0
   let last = ''
 
   const selection = () => window.getSelection()
 
-  /** 第一次：插到光标处（选区不在编辑区里就落到末尾），并记住落点 */
+  /** First time: insert at the cursor (append to the end if the selection isn't in the editor area) and remember the landing point */
   const insert = (text: string): void => {
     el.focus()
     const sel = selection()
     const inside = sel !== null && sel.rangeCount > 0 && el.contains(sel.getRangeAt(0).startContainer)
     const range = inside && sel ? sel.getRangeAt(0) : document.createRange()
     if (!inside) {
-      // 没有选区落在编辑区里：落到**末尾**接着写（不是清空整块！）
+      // No selection in the editor area: append at the **end** to continue writing (not clearing the whole block!)
       range.selectNodeContents(el)
       range.collapse(false)
     }
@@ -121,7 +131,7 @@ export function beginVoiceTyping(el: HTMLElement): VoiceTyping {
     el.dispatchEvent(new Event('input', { bubbles: true }))
   }
 
-  /** 光标本来就在这一段里（collapse 在节点上）时，跟着段尾走 */
+  /** When the cursor is already inside this segment (collapsed on the node), follow the segment end */
   const caretToEnd = (n: Text): void => {
     const sel = selection()
     if (!sel || sel.rangeCount === 0 || !sel.isCollapsed || sel.anchorNode !== n) return
@@ -156,7 +166,7 @@ export function beginVoiceTyping(el: HTMLElement): VoiceTyping {
   }
 }
 
-/** 光标推到编辑区末尾并聚焦：「接着写」的位置——Ctrl+Q 聚焦、拖进页签都落在这里 */
+/** Push the cursor to the editor area end and focus: the 'continue writing' spot — Ctrl+Q focus and drag-into-tab both land here */
 export function placeCaretEnd(el: HTMLElement): void {
   el.focus()
   const range = document.createRange()
@@ -167,7 +177,7 @@ export function placeCaretEnd(el: HTMLElement): void {
   sel?.addRange(range)
 }
 
-/** 光标是否停在整个编辑内容的末尾（幽灵补全只在末尾出现） */
+/** Whether the cursor sits at the very end of the whole edited content (ghost completion appears only at the end) */
 export function caretAtEnd(el: HTMLElement): boolean {
   const sel = window.getSelection()
   const anchor = sel?.anchorNode

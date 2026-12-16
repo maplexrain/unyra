@@ -1,12 +1,16 @@
 /**
- * 双层汇报气泡：`text` 里用单独一行 `---` 分隔简短 / 详细正文。
+ * Two-layer report bubble: `text` separates the short / detailed body with a standalone
+ * `---` line.
  *
- * 默认只显示分隔线前的口语化短汇报；存在详细段时提供「查看详细 / 收起详细」切换。
- * 换段时正文淡入、容器高度补间，避免整块内容突然跳高/闪没。
- * 只负责正文与切换按钮；气泡底色、头像与元信息仍由 GroupChatPanel / RoleChatView 负责。
+ * The default is the conversational short report above the divider; when a detailed section
+ * exists, a 'show details / collapse details' toggle is offered. On section change the body
+ * fades in and the container height tweens, avoiding a sudden jump or flash of the whole
+ * content. The component owns only the body and the toggle button; bubble background, avatar
+ * and meta info stay with GroupChatPanel / RoleChatView.
  *
- * work 状态不再从正文里解析：`[标题](work: id)` 语法已废弃，状态统一由消息列表
- * 下方的 WorkDock 按账本渲染。
+ * Work status is no longer parsed from the body: the `[title](work: id)` syntax is
+ * deprecated, and status is rendered uniformly by the WorkDock below the message list from
+ * the ledger.
  */
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { ChevronDown, ChevronUp } from 'lucide-react'
@@ -36,7 +40,7 @@ export function BubbleBody({
   const bodyRef = useRef<HTMLDivElement | null>(null)
   const lastHeightRef = useRef(0)
 
-  /** 换段时把容器从旧高度补到新高度；尊重“减少动效”偏好。 */
+  /** Tween the container from the old height to the new one on section change; respects the 'reduce motion' preference. */
   useLayoutEffect(() => {
     const el = bodyRef.current
     if (!el) return

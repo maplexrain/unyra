@@ -3,23 +3,27 @@ import { activeLabel, hasApiKey, loadAiSettings, resolveGlobal } from '../ai/set
 import type { Conversation } from '../agent/types'
 
 /**
- * 对话命名：一段对话叫什么，由模型读**第一句话**起一个短标题。
+ * Conversation naming: what a conversation is called — the model reads **the first
+ * message** and makes a short title.
  *
- * 为什么不是用户自己填：绝大多数人不会填，于是对话列表里全是「对话 1、对话 2」——
- * 等于没有列表。而"这段对话在聊什么"这件事，第一句话里已经写着了。
+ * Why not let the user fill it in: most people do not, so the conversation list fills
+ * with 'Conversation 1, Conversation 2' — effectively no list at all. And 'what this
+ * conversation is about' is already stated in the first message.
  *
- * 这个请求刻意做得极窄：**系统提示词 + 第一条 user 消息**，没有工具、没有历史、
- * 没有目标上下文、没有画像。理由有两条：
- * 1. 起名只需要那一句话。把整段上下文递过去，等于为十个字付一整轮的输入钱；
- * 2. 它跑在用户那一轮**之外**（不阻塞回答），上下文越干净越不容易受干扰。
+ * This request is deliberately very narrow: **system prompt + first user message**, no
+ * tools, no history, no goal context, no profile. Two reasons:
+ * 1. Naming only needs that one message. Passing the whole context means paying a full
+ *    turn's input for ten characters;
+ * 2. It runs **outside** the user's turn (does not block the answer); the cleaner the
+ *    context, the less it is disturbed.
  */
 
-/** 对话标题的硬上限（字符数，按 Unicode 码点数） */
+/** Hard cap on conversation title (character count, by Unicode code points) */
 export const TITLE_MAX_CHARS = 30
-/** 目标标题的硬上限：比对话标题宽一点，目标名要能说清“在做什么”，但不能再长 */
+/** Hard cap on goal title: slightly wider than the conversation title — the goal name must say what it is about, but no longer */
 export const GOAL_TITLE_MAX_CHARS = 40
 
-/** 送进去的第一句话最多这么长：起名用不着看完全文，而超长首条（贴了一大段材料）会很贵 */
+/** Max length of the first message sent in: naming need not read the whole body, and an overlong first message (pasted a big chunk of material) would be expensive */
 const SOURCE_MAX_CHARS = 2000
 
 const TITLE_SYSTEM = [
@@ -43,7 +47,7 @@ const GOAL_TITLE_SYSTEM = [
   '- 用与用户那句话相同的语言。',
 ].join('\n')
 
-/** 标题两头要剥掉的东西：引号、书名号、括号、前缀 */
+/** Things to strip from both ends of a title: quotes, book marks, parentheses, prefixes */
 const WRAP_PAIRS: Array<[string, string]> = [
   ['「', '」'],
   ['『', '』'],
@@ -56,18 +60,21 @@ const WRAP_PAIRS: Array<[string, string]> = [
   ['‘', '’'],
   ['[', ']'],
 ]
-/** 标题尾巴上的标点：标题不是句子，句号问号都该去掉 */
+/** Punctuation on the title tail: a title is not a sentence; periods and question marks should be removed */
 const TAIL_PUNCT = /[。．.！!？?；;，,、：:~～\-—\s]+$/
 
 /**
- * 把模型吐出来的东西收拾成一个标题：只留第一行、剥掉引号与结尾标点、掐到 30 字符。
+ * Tidy what the model emits into a title: keep only the first line, strip quotes and
+ * trailing punctuation, cut to 30 characters.
  *
- * 为什么要自己再掐一刀：提示词只是"要求"，模型偶尔会写成一整句（"用户想了解导数的定义"），
- * 或者干脆带上一对引号。**上限是硬要求**，不能指望对方每次都听话。
+ * Why cut again ourselves: the prompt only 'asks'; the model occasionally writes a full
+ * sentence ('the user wants to understand the definition of a derivative') or even
+ * carries a pair of quotes. **The cap is a hard requirement**; we cannot rely on it
+ * obeying every time.
  */
 export function cleanTitle(raw: string, max = TITLE_MAX_CHARS): string {
   let text = (raw.split('\n').find((l) => l.trim()) ?? '').trim()
-  // 「标题：xxx」「Title: xxx」这类前缀
+  // Prefixes such as 'Title: xxx'
   text = text.replace(/^(标题|题目|title)\s*[:：]\s*/i, '').trim()
   let changed = true
   while (changed && text.length > 1) {
@@ -83,7 +90,7 @@ export function cleanTitle(raw: string, max = TITLE_MAX_CHARS): string {
   return clampChars(text, max)
 }
 
-/** 逐字累加到不超过 max 字符为止（for...of 按 Unicode 码点走，emoji 不会被拦腰截断） */
+/** Accumulate verbatim until under max characters (for...of walks Unicode code points, so an emoji is not cut in half) */
 function clampChars(text: string, max: number): string {
   let out = ''
   let n = 0
@@ -95,7 +102,7 @@ function clampChars(text: string, max: number): string {
   return out.replace(TAIL_PUNCT, '').trim()
 }
 
-/** 第一条给用户看的 user 消息正文（跳过工作流指令、自动开讲等隐藏消息） */
+/** Body of the first user-visible user message (skip hidden messages such as workflow instructions, auto-lesson kickoff) */
 export function firstUserMessageText(conv: Conversation): string {
   for (const m of conv.messages) {
     if (m.role !== 'user' || m.hidden) continue
@@ -110,21 +117,26 @@ export function firstUserMessageText(conv: Conversation): string {
 }
 
 /**
- * 拿哪段话去起名：**第一条给用户看的 user 消息**。
+ * Which message to name from: **the first user-visible user message**.
  *
- * 跳过隐藏消息（工作流指令、自动开讲）：那是我们写给模型的内部指令，不是用户说的话，
- * 拿它起名会得到「学习大纲」这种没信息量的标题。一条用户消息都还没有时退回**目标问题**——
- * 新建目标的那一轮就是这种情况（第一条是隐藏的大纲指令），而目标问题本来就是用户的原话。
+ * Skip hidden messages (workflow instructions, auto-lesson kickoff): those are
+ * internal instructions we wrote for the model, not what the user said; naming from
+ * them yields information-free titles like 'learning outline'. When there is not yet
+ * one user message, fall back to the **goal question** — the turn that creates a new
+ * goal is this case (the first is a hidden outline instruction), and the goal question
+ * is the user's own words.
  */
 export function namingSource(conv: Conversation, goalQuestion: string): string {
   return firstUserMessageText(conv) || goalQuestion.trim().slice(0, SOURCE_MAX_CHARS)
 }
 
 /**
- * 起一个标题。**只传系统提示词 + 那一条消息**（见文件头的说明）。
+ * Make a title. **Pass only the system prompt + that one message** (see the file
+ * header note).
  *
- * 失败一律抛出去，由调用方决定怎么办（当前的做法是：安静地失败，界面退回「对话 N」，
- * 下一轮再试一次）——起名失败不该打断任何一次真正的对话。
+ * Any failure is thrown out; the caller decides what to do (current approach: fail
+ * silently, the UI falls back to 'Conversation N', retry next turn) — a naming failure
+ * must not interrupt any real conversation.
  */
 async function generateShortTitle(opts: {
   text: string
@@ -143,16 +155,21 @@ async function generateShortTitle(opts: {
       { role: 'user', content: opts.text },
     ],
     /*
-     * 起名不需要想：低档就够。但输出预算**不能**给得太抠——推理模型的思考 token 与
-     * 正文 token 计在同一个 max_tokens 里，之前只给 40，思考就把预算烧光了，正文一个字
-     * 都剩不下，于是每次起名都「成功返回空串」，标题永远起不出来。给到 512：写 30/40 个字
-     * 绰绰有余，推理模型的思考也有得花（多花的只是无关紧要的几步）。
+     * Naming needs no reasoning: a low tier suffices. But the output budget **must
+     * not** be too tight — a reasoning model's thinking tokens and body tokens count
+     * against the same max_tokens; previously giving only 40 burned the budget on
+     * thinking, leaving no body token at all, so every naming call 'succeeded with an
+     * empty string' and a title could never be produced. 512 is enough: 30/40 words
+     * leaves ample room, and the reasoning model has thinking to spend (the extra steps
+     * are immaterial).
      */
     reasoningEffort: 'low',
     maxTokens: 512,
     /*
-     * 不传 temperature：起名不求创造性，默认温度就好；而不少 OpenAI 兼容网关对带
-     * reasoning 的请求见到 temperature 会直接 400——少一个字段就少一种起名失败。
+     * Do not pass temperature: naming does not seek creativity, the default
+     * temperature is fine; and many OpenAI-compatible gateways respond to a reasoning
+     * request that carries temperature with a direct 400 — one fewer field means one
+     * fewer way naming can fail.
      */
     signal: opts.signal,
     purpose: 'title',
@@ -174,7 +191,7 @@ export async function generateConversationTitle(opts: {
   })
 }
 
-/** 用用户的第一条消息给「当前目标」起一个不超过 40 字符的短标题 */
+/** Use the user's first message to give the 'current goal' a short title under 40 characters */
 export async function generateGoalTitle(opts: {
   text: string
   signal?: AbortSignal

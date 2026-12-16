@@ -1,11 +1,12 @@
 /**
- * 这个文件负责什么：正文那一块——滚动容器、正文本身（MarkdownView 渲染出来的 HTML）、
- * 正文还没来 / 笔记还空着时的两种占位。
+ * This file owns the body block: scroll container, the body itself (HTML rendered by MarkdownView),
+ * and the two placeholders when the body has not arrived / the note is empty.
  *
- * 它不碰任何状态：字号系数、正文 HTML、注解都从上层传进来（见 NodeNote）。
- * 选词菜单是浮在正文上的，但定位与开合都不在这里——它以 overlay 挂在正文区的
- * **遮罩层外面**：它是 fixed + 视口坐标，位置不受 DOM 层级影响；留在里面反而会被
- * 两端渐隐的 mask 一起淡掉（它常常正好贴着正文上沿出现）。
+ * It touches no state: font-size coefficient, body HTML, and annotations all come from the upper
+ * layer (see NodeNote). The selection menu floats over the body, but its placement and open/close
+ * are not here — it hangs on the overlay layer **outside the body's mask layer**: it is fixed +
+ * viewport coords, so its position is unaffected by DOM hierarchy; keeping it inside would fade it
+ * with the two-end gradient mask (it often appears right against the body's top edge).
  */
 import { memo, useMemo, type ReactNode, type RefObject } from 'react'
 import { BookOpen, PenLine, Sparkles } from 'lucide-react'
@@ -26,44 +27,44 @@ import ZenResizeHandles from '../workspace/ZenResizeHandles'
 import { t } from '../../../i18n'
 
 interface Props {
-  /** 正文滚动容器：滚动位置的恢复与上报、标题定位都指着它 */
+  /** Body scroll container: scroll restore and reporting, and title locate all point to it. */
   scrollRef: RefObject<HTMLDivElement | null>
-  /** 正文根节点：选词、注解、引文高亮都在它上面量 */
+  /** Body root node: selection, annotation, and quote highlight all measure on it. */
   bodyRef: RefObject<HTMLDivElement | null>
-  /** 这份文档还在等 Agent 写：为空时显示等待动画，不给用户一片空白 */
+  /** This document is still waiting on the Agent: when empty, show the waiting animation instead of a blank page. */
   pending: boolean
-  /** 当前 Agent 是否正在运行 */
+  /** Whether the current Agent is running. */
   agentRunning?: boolean
-  /** 触发生成教学文档 */
+  /** Trigger study-doc generation. */
   onGenerateDoc?: () => void
-  /** 手动写教学文档（进入源码编辑并填充初始标题） */
+  /** Manually write the study doc (enter source editing and fill the initial title). */
   onManualWrite?: () => void
-  /** 正在看的是哪一类文档：空的笔记与空的正文要说的不是一回事 */
+  /** Which document kind is being viewed: an empty note and an empty body say different things. */
   kind: DocKind
-  /** 这一片正文此刻是否在眼前；隐藏页签不急着把教学文档全部挂进 DOM */
+  /** Whether this body is in view right now; hidden tabs do not rush the study doc into the DOM. */
   active?: boolean
   nodeId?: string
   content: string
-  /** renderNote 产出的 HTML */
+  /** HTML produced by renderNote. */
   html: string
-  /** 「了解」/「注解」：渲染后在 DOM 上把术语包成虚线样式 */
+  /** 'Understand' / 'annotate': after render, wrap terms in a dashed style on the DOM. */
   annotations: Annotation[]
-  /** 当前目标内已存在节点的归一化 key 集合 */
+  /** Normalized key set of nodes already existing in the current goal. */
   knownConceptKeys?: Set<string>
-  /** 注解浮层里「修改/删除」的回调 */
+  /** Callback for 'edit/delete' in the annotation overlay. */
   annotationActions: AnnotationActions
-  /** 就地图片解析器（见 lib/docImages）：文档目录旁的相对路径图片据此显示；上层按文档注入 */
+  /** In-place image resolver (see lib/docImages): relative-path images beside the document directory show through it; injected by the upper layer per document. */
   resolveLocalImage?: LocalImageResolver
-  /** 浮在正文这一层上的东西（选词菜单）：位置与开合由上层管，这里只负责插回原位 */
+  /** Things floating over this body layer (selection menu): placement and open/close are managed above; here only inserted back in place. */
   overlay?: ReactNode
-  /** 点击正文下方的概念索引：沿用正文 learn 链接的跳转/创建入口 */
+  /** Clicking the concept index below the body: reuse the same jump/create entry as body learn links. */
   onLearnConcept?: (term: string, hint?: string, at?: string) => void
   onEditContent?: (next: string) => void
   notepads?: DocNotepadItem[]
   onUpdateNotepad?: (id: string, content: string) => void
   onDeleteNotepad?: (id: string) => void
   onMoveNotepad?: (id: string, targetBlockIndex: number) => void
-  /** 形态 / 浮动侧 / 宽度三件套的补丁（见 note/DocNotepad 的 NotepadPatch） */
+  /** The trio patch for shape / floating side / width (see NotepadPatch in note/DocNotepad). */
   onPatchNotepad?: (id: string, patch: NotepadPatch) => void
 }
 
@@ -144,7 +145,7 @@ export const DocBody = memo(function DocBody({
   onMoveNotepad,
   onPatchNotepad,
 }: Props) {
-  /* 两端渐隐：滚到头就摘掉那一端（判据与代价见 lib/scrollFade） */
+  /* Two-end fade: remove that end when scrolled to the edge (criterion and cost in lib/scrollFade). */
   const scrollEdges = useScrollEdges(scrollRef)
   const mask = fadeMask(scrollEdges)
   const learnEntries = useMemo(
@@ -155,19 +156,20 @@ export const DocBody = memo(function DocBody({
   return (
     <div className="relative flex min-h-0 flex-1 flex-col">
       {/*
-        两端渐隐的 mask 挂在这一层，不是滚动容器本身：两者落在同一层时，滚动合成层
-        与遮罩层套在一起，边缘有抖出一像素缝的先例；分开挂就没有这层顾虑。
-
-        不画色块（旧做法），因为正文背后可能是壁纸：mask 只动 alpha，
-        滚出去的内容淡进「本来就在它背后的那一层」，与底色无关。
+        The two-end fade mask hangs on this layer, not the scroll container itself: when both sit
+        on the same layer, the scroll compositing layer and mask layer nest together, and there is
+        prior precedent of a one-pixel seam flickering out; hanging them separately removes that concern.
+        No color block is drawn (old approach), because the body behind may be a wallpaper: the mask
+        only moves alpha, and scrolled-out content fades into 'the layer already behind it',
+        independent of the base color.
       */}
       <div className="flex min-h-0 flex-1 flex-col" style={{ maskImage: mask, WebkitMaskImage: mask }}>
         <div ref={scrollRef} className="doc-reader-scroll min-h-0 flex-1 overflow-y-auto overflow-x-auto">
-          {/* 左侧留白给得多一点：标题定位栏就在旁边，正文（以及跳转高亮的底色）不贴过去 */}
-          {/* 底部留白：正文末尾与概念索引都要离开视口底边，滚到底时不至于被窗口边缘切掉 */}
+          {/* More left padding: the title locate bar sits beside it, so the body (and jump-highlight background) does not press over. */}
+          {/* Bottom padding: the body end and concept index both leave the viewport bottom, so they are not cut off by the window edge at scroll bottom. */}
           <div className="doc-measure doc-reader relative flex min-h-full flex-col pt-2.5 pb-20 pl-[32px] pr-[22px]">
             <ZenResizeHandles />
-            {/* 教学文档尚未生成或正在生成时的美观静态占位 */}
+            {/* Polished static placeholder while the study doc is not generated yet / is generating. */}
             {kind === 'teaching' && !content.trim() && (
               <EmptyTeachingDoc
                 pending={pending || agentRunning}
@@ -176,14 +178,14 @@ export const DocBody = memo(function DocBody({
               />
             )}
 
-            {/* 空的笔记：说清它可以怎么被填上，而不是留一片白 */}
+            {/* Empty note: explains how it can be filled in, rather than leaving a blank */}
             {!pending && kind === 'note' && !content.trim() && <EmptyNote />}
 
-            {/* --doc-scale 是正文唯一的字号系数，index.css 里所有排版都按它等比缩放 */}
+            {/* --doc-scale is the body's only font-size coefficient; every layout in index.css scales proportionally by it. */}
             {/*
-              复制走源文：在预览里选中一段，进剪贴板的应当是它在 Markdown 里的原文
-              （公式的渲染产物、注解标记、视觉换行都不该跟着走，见 lib/copySource）；
-              映射不出来时它自己放行，默认复制照旧。
+              Copy goes through the source: selecting a segment in preview should put its Markdown
+              original on the clipboard (the formula render output, annotation marks, visual line
+              breaks must not follow — see lib/copySource); on map failure it lets the default copy proceed.
             */}
             <div
               ref={bodyRef}
@@ -221,7 +223,7 @@ export const DocBody = memo(function DocBody({
               </>)}
             </div>
 
-            {/* 正文下方的概念索引：链接散在长文里时按出现顺序汇总，点击仍走 learn 入口 */}
+            {/* Concept index below the body: collects links scattered in the long text in occurrence order; clicks still go through the learn entry */}
             {onLearnConcept && learnEntries.length > 0 && (
               <LearnConceptIndex
                 entries={learnEntries}
@@ -233,17 +235,18 @@ export const DocBody = memo(function DocBody({
         </div>
       </div>
 
-      {/* 选词菜单：挂在遮罩层外面（理由见文件头），fixed + 视口坐标，位置不受这里影响 */}
+      {/* Selection menu: hung outside the overlay layer (rationale in the file header); fixed + viewport coordinates, its position is unaffected here */}
       {overlay}
     </div>
   )
 }, areDocBodyPropsEqual)
 
 /**
- * 空的笔记文档。
+ * Empty note document.
  *
- * 笔记不像教学文档那样「总会有人写」：它多数时候是空的。空着的时候要说清这一份是干什么的、
- * 怎么才会被填上——否则用户点过来只看到一片白，会以为是加载失败。
+ * Unlike study docs, a note does not 'always get written': it is empty most of the time. When
+ * empty it should explain what this one is for and how it gets filled — otherwise the user clicking
+ * in sees only white and assumes a load failure.
  */
 function EmptyNote() {
   return (
@@ -263,9 +266,9 @@ interface EmptyTeachingDocProps {
 }
 
 /**
- * 空的教学文档占位：
- * 采用结构化排版占位与操作引导。
- * 支持由 Agent 根据大纲自动规划生成，亦支持用户手动撰写。
+ * Empty teaching-doc placeholder:
+ * structured layout placeholder plus action guidance.
+ * Supports auto-planned generation by the Agent from the outline, and manual writing by the user.
  */
 function EmptyTeachingDoc({ pending, onGenerate, onManualWrite }: EmptyTeachingDocProps) {
   if (pending) {
@@ -281,7 +284,7 @@ function EmptyTeachingDoc({ pending, onGenerate, onManualWrite }: EmptyTeachingD
         <p className="mt-2 max-w-md text-[12.5px] leading-relaxed text-ink-faint">
           {t('正在结合知识脉络与权威资料为当前节点编写系统化讲义；等待期间可在右侧对话中继续提问。')}
         </p>
-        {/* 美观的静态结构占位元素（无骨架闪烁动画） */}
+        {/* Polished static layout placeholder (no skeleton shimmer animation) */}
         <div
           className="mt-8 flex w-full max-w-md flex-col gap-3 rounded-xl border border-dashed border-line-strong/30 bg-paper/40 p-5 text-left"
           aria-hidden="true"
@@ -311,7 +314,7 @@ function EmptyTeachingDoc({ pending, onGenerate, onManualWrite }: EmptyTeachingD
         {t('当前知识节点暂无教学内容。你可以让超级导师根据知识树脉络与权威资料自动撰写，也可以自由手动编写。')}
       </p>
 
-      {/* 操作按钮选项组：生成教学文档 / 手动写教学文档 */}
+      {/* Action button group: generate teaching doc / write it manually */}
       <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
         {onGenerate && (
           <button
@@ -335,7 +338,7 @@ function EmptyTeachingDoc({ pending, onGenerate, onManualWrite }: EmptyTeachingD
         )}
       </div>
 
-      {/* 美观的静态结构排版占位元素 */}
+      {/* Polished static layout placeholder */}
       <div
         className="mt-8 flex w-full max-w-md flex-col gap-3 rounded-xl border border-dashed border-line-strong/30 bg-paper/40 p-5 text-left"
         aria-hidden="true"

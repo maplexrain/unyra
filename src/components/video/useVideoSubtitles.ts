@@ -1,9 +1,11 @@
 /*
- * 这个文件负责：VideoPlayer 的**字幕系统**——轨道选择（关 / 内置 / 外挂）、
- * 外挂字幕文件导入（.srt / .vtt / .json）、时间轴偏移与字号缩放（记忆设置），
- * 以及换流时清掉上一集外挂字幕的复位动作。
- * 原样搬自 VideoPlayer.tsx 的字幕区块（注释一并带走）；Toast 提示与外挂载入回调
- * 按仓库惯例经 Deps 单对象递进来。activeCue 的逐帧计算留在门面（跟着 currentTime 走）。
+ * This file owns VideoPlayer's **subtitle system** — track selection (off / built-in /
+ * external), external subtitle file import (.srt / .vtt / .json), timeline offset and font-size
+ * scale (remembered settings), and the reset action that clears the previous episode's external
+ * subtitles on stream switch.
+ * Moved over unchanged from the subtitle block in VideoPlayer.tsx (comments came with it);
+ * Toast hints and external-load callbacks are passed in through a Deps single object per repo
+ * convention. The per-frame activeCue computation stays in the facade (it follows currentTime).
  */
 
 import { useCallback, useState } from 'react'
@@ -12,38 +14,39 @@ import { parseSubtitleFile, toTranscript } from '../../video/subtitles'
 import type { Transcript, TranscriptSegment } from '../../video/types'
 import { SUBTITLE_SCALE_STORAGE_KEY, readStoredSubtitleScale } from './videoPlayerShared'
 
-/** 字幕系统需要宿主提供的最小能力 */
+/** Minimal capabilities the subtitle system needs from the host */
 export interface VideoSubtitleDeps {
-  /** 播放器顶部的浮动 Toast 提示（导入成功/失败、字号调整都用它） */
+  /** Floating Toast at the top of the player (used for import success / failure and font-size adjustment) */
   showToast: (msg: string) => void
-  /** 外挂字幕解析成功后交回宿主一份 Transcript（宿主拿去做转录/摘要等） */
+  /** Hand a Transcript back to the host after external subtitle parsing succeeds (the host uses it for transcription / summary) */
   onExternalSubtitleLoaded?: (transcript: Transcript) => void
 }
 
 /**
- * 字幕系统：轨道与外挂字幕状态、导入、时间轴偏移与字号缩放，
- * 以及换流时清掉上一集外挂字幕的复位动作（clearExternalSubtitles）。
+ * Subtitle system: track and external-subtitle state, import, timeline offset and font-size
+ * scale, and the reset action that clears the previous episode's external subtitles on stream
+ * switch (clearExternalSubtitles).
  */
 export function useVideoSubtitles({ showToast, onExternalSubtitleLoaded }: VideoSubtitleDeps) {
-  // 字幕系统
+  // Subtitle system
   const [subtitleTrack, setSubtitleTrack] = useState<'off' | 'builtin' | 'external'>('builtin')
   const [externalSegments, setExternalSegments] = useState<TranscriptSegment[]>([])
   const [externalName, setExternalName] = useState<string>('')
-  const [subtitleOffsetMs, setSubtitleOffsetMs] = useState(0) // 字幕时间偏移
-  const [subtitleScale, setSubtitleScale] = useState(readStoredSubtitleScale) // 字幕字号缩放倍率
+  const [subtitleOffsetMs, setSubtitleOffsetMs] = useState(0) // Subtitle time offset
+  const [subtitleScale, setSubtitleScale] = useState(readStoredSubtitleScale) // Subtitle font-size scale factor
 
-  // 字幕字号缩放微调
+  // Subtitle font-size scale fine adjustment
   const changeSubtitleScale = useCallback((scale: number) => {
     setSubtitleScale(scale)
     try {
       localStorage.setItem(SUBTITLE_SCALE_STORAGE_KEY, String(scale))
     } catch {
-      // 忽略
+      // Ignore the error
     }
     showToast(t('字幕大小：{0}x', String(scale)))
   }, [showToast])
 
-  // 导入外挂字幕文件 (.srt / .vtt / .json)
+  // Import external subtitle file (.srt / .vtt / .json)
   const handleSubtitleFile = useCallback(
     (file: File) => {
       const reader = new FileReader()
@@ -73,8 +76,10 @@ export function useVideoSubtitles({ showToast, onExternalSubtitleLoaded }: Video
   )
 
   /**
-   * 外挂字幕属于上一集：换流时清掉，免得把别人的字幕挂在新集上。
-   * （原 src-change effect 里的四句内联语句，语句原样搬来：轨道退回内置而非硬切 off。）
+   * External subtitles belong to the previous episode: clear them on stream switch, so someone
+   * else's subtitles are not hung on the new episode.
+   * (The four inline statements from the old src-change effect, moved over verbatim: the track
+   * falls back to built-in rather than hard-switching off.)
    */
   const clearExternalSubtitles = useCallback(() => {
     setExternalSegments([])

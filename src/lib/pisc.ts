@@ -1,36 +1,42 @@
 /**
- * 通用参数化可交互教学仿真卡片（```pisc）
+ * Generic parameterized interactive teaching simulation card (```pisc)
  *
- * 语法与渲染设计：
- * - 解析期（renderNote）：同步产出直角占位容器 HTML，记录编码后的 JS 源码与标题；
- *   支持在 ```pisc 同一行附带自定义标题（如 ```pisc 简谐振动受迫共振动态模拟）；
- * - 视觉与交互规范：
- *   1. 纯直角设计（rounded-none）：容器与内部结构一律无圆角；
- *   2. 禁止使用 emoji：全部状态与控制指示采用精致矢量的 SVG 图标绘制；
- *   3. 重置控制：无边框、无背景、纯 SVG 旋转图标按钮；
- * - 挂载期（hydratePisc）：在 DOM 提交后，为每个卡片实例化一个名为 card 的 HTMLCanvasElement，
- *   并置于严格受限的沙盒中执行，只允许在 canvas 上绘图并监听交互事件（pointerdown / pointermove / click 等）；
- * - 沙盒保护机制：
- *   1. 静态标识符拦截（PISC_FORBIDDEN）：阻止 window, document, fetch, localStorage, Worker 等全局对象与网络/存储 API；
- *   2. 作用域形参遮蔽：将高危全局变量遮蔽为 undefined，并注入安全的受限接口；
- *   3. 生命周期与资源追踪：自动追踪与清理 requestAnimationFrame、setTimeout、setInterval 与 card 上的事件监听，
- *      防止内存泄漏与后台无意义消耗。
+ * Syntax and rendering design:
+ * - Parse time (renderNote): synchronously produce a square-cornered placeholder container HTML, record
+ *   the encoded JS source and title; a custom title may accompany the ```pisc line
+ *   (e.g. ```pisc 简谐振动受迫共振动态模拟);
+ * - Visual and interaction rules:
+ *   1. Pure square-cornered design (rounded-none): container and inner structure all no radius;
+ *   2. No emoji: all states and control indicators drawn with refined vector SVG icons;
+ *   3. Reset control: borderless, backgroundless, pure SVG rotation icon button;
+ * - Mount time (hydratePisc): after DOM submission, instantiate a card-named HTMLCanvasElement per
+ *   card instance, run it in a strictly restricted sandbox, allowed to draw on the canvas and listen
+ *   to interaction events (pointerdown / pointermove / click, etc.);
+ * - Sandbox protection:
+ *   1. Static identifier interception (PISC_FORBIDDEN): block window, document, fetch, localStorage,
+ *      Worker and other globals and network / storage APIs;
+ *   2. Scope parameter shadowing: shadow high-risk globals as undefined and inject a safe restricted
+ *      interface;
+ *   3. Lifecycle and resource tracking: automatically track and clean up requestAnimationFrame,
+ *      setTimeout, setInterval and card event listeners, preventing memory leaks and pointless
+ *      background consumption.
  */
 
 import { t } from '../i18n'
 import type { FenceRenderContext } from './fenceContext'
 
-/** 围栏语言标识 */
+/** Fence language id */
 export const PISC_LANG = 'pisc'
 
 /**
- * 仿真代码安全静态拦截规则：
- * 严禁代码中直接访问外部 DOM/BOM 全局对象、网络请求、本地存储及多线程 Worker。
+ * Simulation code safety static interception rules:
+ * no direct access to external DOM/BOM globals, network requests, local storage, or multithreaded
+ * Workers.
  */
 export const PISC_FORBIDDEN =
   /\b(?:window|document|globalThis|parent|top|frames|localStorage|sessionStorage|indexedDB|cookie|fetch|XMLHttpRequest|WebSocket|Worker|SharedWorker|process|require|electron|navigator|location|history|eval|Function)\b/
 
-/** 危险变量形参遮蔽名单（注意：eval 与 arguments 在严格模式下不可作为形参名，由 PISC_FORBIDDEN 静态拦截） */
+/** Dangerous variable parameter-shadowing list (note: eval and arguments cannot be parameter names under strict mode; intercepted statically by PISC_FORBIDDEN) */
 const SHADOW_VARS = [
   'window',
   'document',
@@ -53,19 +59,19 @@ const SHADOW_VARS = [
   'require',
 ]
 
-/** 扩展带便捷交互辅助的 Canvas 元素接口 */
+/** Extended Canvas element interface with convenience interaction helpers */
 export interface PiscCanvasElement extends HTMLCanvasElement {
-  /** 获取指针事件在画布局部坐标系（0..width, 0..height）中的坐标 */
+  /** Get pointer-event coordinates in the canvas local coordinate system (0..width, 0..height) */
   getPointerPos(e: MouseEvent | TouchEvent | PointerEvent): { x: number; y: number }
-  /** 当前宿主是否处于深色模式 */
+  /** Whether the current host is in dark mode */
   readonly isDark: boolean
-  /** 当前仿真卡片的标题 */
+  /** Current simulation card's title */
   readonly cardTitle?: string
-  /** 注册卡片卸载/重置时的销毁回调 */
+  /** Register the teardown callback on card unmount / reset */
   onDestroy?(cleanup: () => void): void
 }
 
-/** 检查当前是否为深色模式 */
+/** Check whether currently in dark mode */
 export function isDarkModeActive(): boolean {
   if (typeof document === 'undefined') return false
   const root = document.documentElement
@@ -88,7 +94,7 @@ export function isDarkModeActive(): boolean {
 }
 
 /**
- * 降级展示错误信息的卡片（严格直角风格）
+ * Error card shown on degradation (strict square-cornered style).
  */
 export function piscFallback(message: string, source: string, ctx: FenceRenderContext): string {
   return (
@@ -100,10 +106,10 @@ export function piscFallback(message: string, source: string, ctx: FenceRenderCo
 }
 
 /**
- * 将 ```pisc [title] 围栏转换为占位 HTML
- * @param source 代码块正文
- * @param ctx 插件上下文
- * @param info 围栏同行的附加标题（如 ```pisc 阻尼简谐振动 中的标题）
+ * Convert a ```pisc [title] fence into placeholder HTML.
+ * @param source code block body
+ * @param ctx plugin context
+ * @param info additional title on the fence line (e.g. the title in ```pisc 阻尼简谐振动)
  */
 export function piscBlock(source: string, ctx: FenceRenderContext, info = ''): string {
   const raw = source.trim()
@@ -148,15 +154,15 @@ export function piscBlock(source: string, ctx: FenceRenderContext, info = ''): s
 }
 
 /**
- * 在受控沙盒中运行仿真代码
- * @returns 销毁与资源清理函数
+ * Run simulation code in a controlled sandbox.
+ * @returns teardown and resource cleanup function
  */
 export function runPiscSandbox(
   card: PiscCanvasElement,
   code: string,
   onError?: (err: Error) => void,
 ): () => void {
-  // 资源与监听器追踪表
+  // Resource and listener tracking table
   const activeRafs = new Set<number>()
   const activeTimeouts = new Set<number>()
   const activeIntervals = new Set<number>()
@@ -168,7 +174,7 @@ export function runPiscSandbox(
 
   let customDestroy: (() => void) | undefined
 
-  // 挂载 helper 方法
+  // Mount helper methods
   card.getPointerPos = (e: MouseEvent | TouchEvent | PointerEvent) => {
     const rect = card.getBoundingClientRect()
     const scaleX = rect.width > 0 ? card.width / rect.width : 1
@@ -200,7 +206,7 @@ export function runPiscSandbox(
     customDestroy = fn
   }
 
-  // 劫持 addEventListener 便于统一注销
+  // Hijack addEventListener for unified removal
   const origAddEventListener = card.addEventListener.bind(card)
   const origRemoveEventListener = card.removeEventListener.bind(card)
 
@@ -213,7 +219,7 @@ export function runPiscSandbox(
     origAddEventListener(type, listener, options)
   }
 
-  // 安全受控的异步/定时调度
+  // Safe, controlled async / timer scheduling
   const safeRAF = (cb: FrameRequestCallback): number => {
     if (typeof window === 'undefined') return 0
     const id = window.requestAnimationFrame((time) => {
@@ -290,7 +296,7 @@ export function runPiscSandbox(
       'performance',
       `"use strict";\n${code}`,
     ]
-    // 构造沙盒执行器：传入 card，将高危全局变量全部绑定为 undefined，注入受控安全 API
+    // Build the sandbox executor: given the card, bind all high-risk globals to undefined, inject controlled safe APIs
     const runner = new Function(...paramNames)
     const undefinedShadows = SHADOW_VARS.map(() => undefined)
 
@@ -312,9 +318,9 @@ export function runPiscSandbox(
     onError?.(errorObj)
   }
 
-  // 资源清理闭包
+  // Resource cleanup closure
   return () => {
-    // 1. 注销画布事件监听
+    // 1. Remove canvas event listeners
     for (const { type, listener, options } of trackedListeners) {
       try {
         origRemoveEventListener(type, listener, options)
@@ -322,7 +328,7 @@ export function runPiscSandbox(
     }
     trackedListeners.length = 0
 
-    // 2. 清理动画与定时器
+    // 2. Clean up animations and timers
     if (typeof window !== 'undefined') {
       for (const id of activeRafs) window.cancelAnimationFrame(id)
       for (const id of activeTimeouts) window.clearTimeout(id)
@@ -332,7 +338,7 @@ export function runPiscSandbox(
     activeTimeouts.clear()
     activeIntervals.clear()
 
-    // 3. 执行用户自定义清理函数
+    // 3. Run the user's custom cleanup function
     if (typeof returnedCleanup === 'function') {
       try {
         returnedCleanup()
@@ -347,7 +353,7 @@ export function runPiscSandbox(
 }
 
 /**
- * 挂载根节点内所有可交互仿真卡片（```pisc）
+ * Mount every interactive simulation card (```pisc) inside the root node.
  */
 export function hydratePisc(root: HTMLElement): () => void {
   const cleanups: Array<() => void> = []
@@ -394,13 +400,13 @@ export function hydratePisc(root: HTMLElement): () => void {
     let instanceCleanup: (() => void) | null = null
 
     const startInstance = () => {
-      // 停止上一实例
+      // Stop the previous instance
       if (instanceCleanup) {
         instanceCleanup()
         instanceCleanup = null
       }
 
-      // 重置状态与画布绘制区
+      // Reset state and canvas drawing area
       if (statusEl) statusEl.innerHTML = ''
       const ctx = canvas.getContext?.('2d')
       if (ctx) {
@@ -444,7 +450,7 @@ export function hydratePisc(root: HTMLElement): () => void {
 }
 
 /**
- * 教学 Agent 的 PISC 语法指引（用于系统提示词与指引）。
+ * PISC syntax guide for the teaching agent (used in the system prompt and guides).
  */
 export const PISC_SYNTAX_GUIDE = `通用参数化可交互教学仿真卡片（PISC）：用三个反引号 + pisc 编写自包含的交互式动态仿真画布，支持在同一行后直接指定卡片标题。
 - 语法格式：

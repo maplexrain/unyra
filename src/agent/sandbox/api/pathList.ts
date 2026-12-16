@@ -1,9 +1,11 @@
 /**
- * 顶层函数 `api.pathlist()`：应用相关路径清单。
+ * Top-level function `api.pathlist()`: list of app-related paths.
  *
- * 本身不持有任何路径：取值一律委托 pathRegistry 的名册（每个 resolver 惰性现算），
- * 上下文 `opts.paths()` 由宿主每轮填（用户根 / 当前目标 / 当前 agent）。
- * 返回**一整段文本**：首行公共前缀，其余一行一条、缩进表示父子目录，一份清单通常只花几十个 token。
+ * It holds no paths itself: every value delegates to the pathRegistry roster (each resolver
+ * recomputed lazily), and the context `opts.paths()` is filled by the host each round (user
+ * root / current target / current agent). Returns **one whole text block**: a common prefix
+ * on the first line, then one path per line with indentation showing parent-child directories;
+ * a list usually costs only a few dozen tokens.
  */
 import { wrapApi } from '../wrap'
 import { pathListOf } from '../pathRegistry'

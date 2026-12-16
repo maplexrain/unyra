@@ -1,8 +1,9 @@
 /**
- * 智能体头像的**目录与解析**（纯数据，组件在 AgentAvatarGlyph.tsx）：
- * agent/agentProfile 的目录只存 id 与展示名，两类头像的可视元素在这里解析——
- * **龟龟图片**（src/assets/agents/ 的 webp，归一智能体的默认形象）与
- * lucide 图标（设置里可换的简约款）。
+ * **Catalog and resolution** for agent avatars (pure data; the component is in
+ * AgentAvatarGlyph.tsx): the agent/agentProfile catalog only stores id and display name,
+ * and the visible elements of the two avatar kinds are resolved here — **turtle images**
+ * (webp under src/assets/agents, the default look of normalized agents) and lucide icons
+ * (the minimal alternative switchable in settings).
  */
 
 import {
@@ -39,7 +40,7 @@ export const AGENT_AVATAR_ICONS: Record<string, LucideIcon> = {
   nvwa: Sparkles,
 }
 
-/** 龟龟头像（图片资产）：id → 打包后的图片地址（Vite import，CSP img-src 'self' 覆盖得到） */
+/** Turtle avatars (image assets): id → bundled image URL (Vite import, covered by CSP img-src 'self') */
 export const AGENT_AVATAR_IMAGES: Record<string, string> = {
   'turtle-dispatcher': turtleDispatcher,
   'turtle-tutor': turtleTutor,
@@ -47,13 +48,13 @@ export const AGENT_AVATAR_IMAGES: Record<string, string> = {
   'turtle-designer': turtleDesigner,
 }
 
-/** 头像 id → 图标；认不出的 id 回落到 fallback（默认声部图标） */
+/** Avatar id → icon; an unrecognized id falls back to fallback (default voice icon) */
 export function agentAvatarIcon(avatarId: string | undefined, fallback: LucideIcon): LucideIcon {
   if (!avatarId) return fallback
   return AGENT_AVATAR_ICONS[avatarId] ?? fallback
 }
 
-/** 头像 id → 龟龟图片地址；不是图片头像返回 undefined */
+/** Avatar id → turtle image URL; returns undefined for non-image avatars */
 export function agentAvatarImage(avatarId: string | undefined): string | undefined {
   return avatarId ? AGENT_AVATAR_IMAGES[avatarId] : undefined
 }

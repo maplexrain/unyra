@@ -1,21 +1,22 @@
 /**
- * 无刻度节拍时间轴计算与聚合算法 (Tickless Beat Timeline)
+ * Tickless beat timeline calculation and aggregation algorithm (Tickless Beat
+ * Timeline)
  */
 import type { LessonCourse, TimelineBeat } from './types'
 
-/** 将课程的动作流聚合成无刻度节拍序列 */
+/** Aggregate a course's action stream into a tickless beat sequence */
 export function buildTimelineBeats(course: LessonCourse): TimelineBeat[] {
   const beats: TimelineBeat[] = []
 
   course.scenes.forEach((scene, sceneIdx) => {
-    // actions 缺失按空处理（读盘层 repairScenes 会自愈，这里只兜内存里拼出来的坏形状）
+    // Missing actions are treated as empty (the read-back layer repairScenes self-heals; here we only catch a malformed shape assembled in memory)
     const actions = scene.actions ?? []
     let batchStart = 0
     let visualCount = 0
     const currentVisuals: string[] = []
 
     actions.forEach((action, actIdx) => {
-      // 旧 checkpoint 已废弃：不参与节拍，也不阻塞播放
+      // Legacy checkpoint is deprecated: it takes no part in beats and does not block playback
       if (action.type === 'checkpoint') return
       const isBlocking = action.blocking ?? (action.type === 'speak')
 
@@ -58,7 +59,7 @@ export function buildTimelineBeats(course: LessonCourse): TimelineBeat[] {
 
       const isLastAction = actIdx === actions.length - 1
 
-      // 遇到阻塞动作，或者处于本画面的最后一个动作，闭合成一个节拍
+      // On hitting a blocking action, or being the last action of this scene, close into one beat
       if (isBlocking || isLastAction) {
         let label = ''
         let snippet = ''
@@ -95,7 +96,7 @@ export function buildTimelineBeats(course: LessonCourse): TimelineBeat[] {
   return beats
 }
 
-/** 查找当前游标处于哪一个节拍节点 */
+/** Find which beat node the current cursor sits in */
 export function findBeatIndex(
   beats: TimelineBeat[],
   sceneIndex: number,
@@ -107,7 +108,7 @@ export function findBeatIndex(
       return i
     }
   }
-  // 未严格落在区间内时，匹配该画面最近的节拍
+  // When not strictly inside an interval, match the nearest beat of this scene
   for (let i = beats.length - 1; i >= 0; i--) {
     if (beats[i].sceneIndex === sceneIndex) {
       return i

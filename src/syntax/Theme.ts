@@ -1,18 +1,20 @@
 /**
- * 主题：把 TextMate 的 scopes 归成「令牌类型」，颜色交给 CSS——**语法只产 scopes，颜色只在这里定**。
+ * Theme: group TextMate scopes into 'token types'; colors are handed to CSS — **grammar produces
+ * only scopes, color is decided only here**.
  *
- * 两条设计，都是为了「换主题不重新解析」：
- * 1. 渲染出来的是 `<span class="tok tok-keyword">`，**不带颜色**；
- * 2. 颜色来自 CSS 变量（`--color-code-keyword` 这一套）。它们在 index.css 里按应用主题
- *    各有一份（浅色一套、深色族一套），所以切换浅色/深色是纯 CSS 的事，一个 token
- *    都不用重算——这比「重新映射 scope → color」还要省一步。
+ * Two design choices, both for 'switching theme without re-parsing':
+ * 1. Rendered output is `<span class="tok tok-keyword">`, **without color**;
+ * 2. Colors come from CSS variables (the `--color-code-keyword` set). Each set lives in
+ *    index.css per app theme (one light, one dark family), so switching light/dark is pure CSS
+ *    and no token has to be recomputed — one step saved versus 'remapping scope → color'.
  *
- * 「自定义主题」= 给一份 CodeTheme（令牌类型 → 颜色）。它被写成**这块代码上的内联
- * CSS 变量**，于是同一份已高亮的 HTML 换个变量表就换了配色，依然不必重新 tokenize。
+ * A 'custom theme' = a CodeTheme (token type → color). It is written as **inline CSS variables
+ * on this code block**, so the same highlighted HTML changes palette by swapping the variable
+ * table, still without re-tokenizing.
  */
 import type { HighlightToken, HighlightedCode } from './SyntaxHighlighter'
 
-/** 令牌类型：scope 归类的落点，也是 CSS 类名（`.tok-<type>`）与变量的后缀 */
+/** Token type: the landing group for scopes, also the CSS class name (`.tok-<type>`) and variable suffix */
 export type TokenType =
   | 'plain'
   | 'comment'
@@ -31,14 +33,15 @@ export type TokenType =
   | 'invalid'
 
 /**
- * scope 前缀 → 令牌类型，**从上到下先匹配上的赢**。
+ * Scope prefix → token type; **the first match from top to bottom wins**.
  *
- * 匹配方式是「拿令牌的 scope 栈从里往外找」（见 tokenTypeOf）：越靠里的 scope 越具体，
- * 所以 `keyword.operator.js` 会先撞上 keyword.operator 这一条，而不是笼统的 keyword。
+ * Matching walks the token's scope stack from inside out (see tokenTypeOf): the inner scope is
+ * the more specific one, so `keyword.operator.js` hits the keyword.operator rule first rather
+ * than the broad keyword.
  */
 const SCOPE_RULES: ReadonlyArray<readonly [string, TokenType]> = [
-  // 定义符要跟着它定义的东西走：`//` 是注释的一部分、引号是字符串的一部分，
-  // 不写这几条的话它们会落到下面笼统的 punctuation 上，颜色就断层了
+  // Delimiters follow what they delimit: `//` is part of the comment, quotes are part of the string,
+  // without these rules they fall to the broad punctuation below and the color breaks up
   ['punctuation.definition.comment', 'comment'],
   ['punctuation.definition.string', 'string'],
   ['punctuation.definition.tag', 'tag'],
@@ -50,8 +53,8 @@ const SCOPE_RULES: ReadonlyArray<readonly [string, TokenType]> = [
   ['constant', 'constant'],
   ['keyword.operator', 'operator'],
   ['keyword.control', 'keyword'],
-  // const/let/function 这类在 TextMate 里是 storage.*：各家主题一律按关键字上色
-  // （VS Code 的 Dark+/Light+ 都是），所以归 keyword 而不是 type。type 留给真正的类型名。
+  // const/let/function etc. are storage.* in TextMate: every vendor theme colors them as keywords
+  // (VS Code's Dark+/Light+ both do), so they map to keyword rather than type. type is reserved for real type names.
   ['storage', 'keyword'],
   ['keyword', 'keyword'],
   ['entity.name.function', 'function'],
@@ -77,7 +80,7 @@ const SCOPE_RULES: ReadonlyArray<readonly [string, TokenType]> = [
   ['meta', 'meta'],
   ['punctuation', 'punctuation'],
   ['invalid', 'invalid'],
-  // Markdown / 其它标记语言
+  // Markdown / other markup languages
   ['markup.heading', 'keyword'],
   ['markup.bold', 'type'],
   ['markup.italic', 'type'],
@@ -87,8 +90,9 @@ const SCOPE_RULES: ReadonlyArray<readonly [string, TokenType]> = [
 ]
 
 /**
- * 拿令牌的 scope 栈定类型：**从最里层往外**找，第一个匹配上的规则说了算。
- * 一条都没有（比如纯文本、或者语法没给 scope）时给 'plain'——渲染时不上色。
+ * Determine the type from the token's scope stack: **searching from the innermost out**, the
+ * first matched rule decides. Give 'plain' when nothing matches (plain text, or the grammar
+ * gave no scope) — rendered without color.
  */
 export function tokenTypeOf(scopes: readonly string[]): TokenType {
   for (let i = scopes.length - 1; i >= 0; i--) {
@@ -101,16 +105,16 @@ export function tokenTypeOf(scopes: readonly string[]): TokenType {
   return 'plain'
 }
 
-/* ---------- 主题 ---------- */
+/* ---------- Theme ---------- */
 
 export interface CodeTheme {
   id: string
   name: string
-  /** 令牌类型 → 颜色。空对象＝交给应用主题的 CSS 变量（默认那一份就是这样） */
+  /** Token type → color. Empty object = defer to the app theme's CSS variables (the default set is like this) */
   colors: Partial<Record<TokenType, string>>
 }
 
-/** 令牌类型 → CSS 变量名。变量在 index.css 里按主题各有一份 */
+/** Token type → CSS variable name. Each theme has its own set of variables in index.css */
 const VAR_OF: Record<TokenType, string> = {
   plain: '',
   comment: '--color-code-comment',
@@ -129,13 +133,13 @@ const VAR_OF: Record<TokenType, string> = {
   invalid: '--color-code-invalid',
 }
 
-/** 默认主题：跟随应用（颜色全部来自 index.css 的变量，浅色/深色自动跟着变） */
+/** Default theme: follows the app (all colors come from index.css variables; light/dark follow automatically) */
 export const AUTO_THEME: CodeTheme = { id: 'auto', name: '跟随应用主题', colors: {} }
 
 /**
- * 两套自带配色（One Light / One Dark 的调子）。它们**不是**默认——
- * 默认跟随应用主题；这两套是「自定义主题」的样板，也能给导出件或将来的
- * 「代码配色」选项直接用。
+ * Two built-in palettes (One Light / One Dark tones). They are **not** the default —
+ * the default follows the app theme; these two are samples for a 'custom theme', and can also
+ * be used directly for exports or a future 'code color' option.
  */
 export const LIGHT_THEME: CodeTheme = {
   id: 'light',
@@ -177,7 +181,7 @@ export const DARK_THEME: CodeTheme = {
 
 export const CODE_THEMES: CodeTheme[] = [AUTO_THEME, LIGHT_THEME, DARK_THEME]
 
-/** 主题 → 该写到代码块上的内联 CSS 变量（默认主题是空的：让它走 index.css） */
+/** Theme → inline CSS variables to write onto the code block (the default theme is empty: let it use index.css) */
 export function themeStyleVars(theme: CodeTheme = AUTO_THEME): Record<string, string> {
   const style: Record<string, string> = {}
   for (const [type, color] of Object.entries(theme.colors) as Array<[TokenType, string]>) {
@@ -190,27 +194,29 @@ export function themeStyleVars(theme: CodeTheme = AUTO_THEME): Record<string, st
 /* ---------- Tokens → HTML ---------- */
 
 export interface RenderedCode {
-  /** 代码本体（已转义、已包 span），放进 <code> 里 */
+  /** Code body (escaped, spans wrapped), placed inside <code> */
   html: string
-  /** 要写到这块代码上的内联变量（自定义主题用；默认主题是空对象） */
+  /** Inline variables to write onto this code block (for custom themes; empty object for the default theme) */
   style: Record<string, string>
 }
 
 const HTML_ESCAPE: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }
 
 /**
- * 文本转义。渲染这一层自己带一份，免得语法层反过来依赖渲染/插件那些模块
- * （另一份在 lib/htmlEscape，导出与插件渲染共用它；两份转的是同样的五个字符）。
+ * Text escaping. This rendering layer carries its own copy, so the grammar layer does not
+ * depend back on rendering/plugin modules (the other copy lives in lib/htmlEscape, shared by
+ * exports and plugin rendering; the two escape the same five characters).
  */
 function escapeHtml(s: string): string {
   return s.replace(/[&<>"']/g, (c) => HTML_ESCAPE[c] as string)
 }
 
 /**
- * Tokens → HTML。**UI 只做这一件事**，tokenization 与颜色都不在这里。
+ * Tokens → HTML. **The UI does only this**; tokenization and color are not here.
  *
- * 相邻且同类型的令牌会合并成一个 span：一份语法正常的代码，这样能少掉大约一半的
- * 节点（`const` 与它后面的空格常被切成两段同类型令牌）。
+ * Adjacent tokens of the same type merge into one span: for normally spelled code this removes
+ * about half the nodes (`const` and the following space are often split into two same-type
+ * tokens).
  */
 export function renderHighlight(code: HighlightedCode, theme: CodeTheme = AUTO_THEME): RenderedCode {
   if (code.plain) return { html: escapeHtml(code.code), style: {} }
@@ -224,7 +230,7 @@ function renderLine(row: HighlightToken[]): string {
   let current: TokenType | null = null
   const flush = () => {
     if (!buffer) return
-    // plain（没归到任何一类）不包 span：包了只会多出一堆没用的节点
+    // plain (unclassified) tokens get no span: wrapping them would only add a pile of useless nodes
     const wrap = current && current !== 'plain'
     html += wrap ? `<span class="tok tok-${current}">${escapeHtml(buffer)}</span>` : escapeHtml(buffer)
     buffer = ''

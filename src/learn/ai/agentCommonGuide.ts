@@ -1,11 +1,14 @@
 /**
- * role 与 work **共用同一份**的公共基座（`<agent_common>`）：执行工具、沙箱纪律、通用纪律。
+ * Shared base for role and work (`<agent_common>`) in one copy: tool execution, sandbox
+ * discipline, general discipline.
  *
- * 2026-12-02 二次定稿后的边界：说话方式（口吻 / `---` 展开）已经抽到 role 侧的
- * `<speaking_style>`——work 不对外说话，写在这里只会让两层措辞互相打架。
+ * Boundary after the 2026-12-02 second pass: speaking style (tone / `---` expansion) was
+ * moved to the role-side `<speaking_style>` — work does not speak externally, so putting
+ * it here only makes the two layers' wording fight each other.
  *
- * 只保留执行机制与「对所有 agent 都为真」的约束：不写身份、不写领域 api、不写通道路由；
- * 因此本段被原样套给外部自定义 agent（见 agentSharedPrefix 的 ALL_AGENTS_COMMON_PREFIX）。
+ * Kept here only: execution mechanics and constraints true for every agent — no identity,
+ * no domain API, no channel routing. This segment is therefore applied verbatim to external
+ * custom agents (see agentSharedPrefix's ALL_AGENTS_COMMON_PREFIX).
  */
 export const AGENT_COMMON_GUIDE = [
   '### 1. 执行工具与沙箱纪律',

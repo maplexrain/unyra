@@ -1,46 +1,52 @@
 /**
- * 记忆（沙箱里的 memory.*）：只属于 Agent 实体。
+ * Memory (memory.* in the sandbox): belongs to the Agent entity only.
  *
- * 两条作用域（需求明确的约束）：
- * - `work`：工作记忆，只属于某个 Agent，并且只在它当前目标里可见；
- * - `long`：长期记忆，只属于某个 Agent，但对这个 Agent 的所有目标可见。
+ * Two scopes (constraints specified in requirements):
+ * - `work`: working memory, belongs to one Agent and visible only within its current
+ *   goal;
+ * - `long`: long-term memory, belongs to one Agent but visible across all that Agent's
+ *   goals.
  *
- * 记忆**绝不**被拼进系统提示词或任何消息。系统提示词一字不变是前缀缓存命中的前提；
- * 更根本的是，记忆该由 agent 自己决定何时取用——它得先想起「我有记忆」这件事。
- * 这里只提供读写，并把「什么时候该看一眼记忆」写进提示词。
+ * Memory is **never** stitched into the system prompt or any message. Keeping the
+ * system prompt byte-unchanged is the precondition for prefix cache hits; more
+ * fundamentally, the agent itself must decide when to reach for memory — it has to
+ * first recall 'I have memory'. This file only provides read/write, and writes 'when
+ * to glance at memory' into the prompt.
  *
- * 记忆按 Agent 实体隔离：role 用 role id（tutor / dispatcher …），每个实体一份。
- * 没有公共记忆，也不再给 work 会话单独发记忆；work 由 role 派发，记忆只在 role 层。
+ * Memory is isolated by Agent entity: roles use the role id (tutor / dispatcher …),
+ * one copy per entity. There is no public memory, and work sessions no longer get
+ * separate memory; work is dispatched by the role, memory lives at the role layer
+ * only.
  */
 import type { LearnStore, MemoryItem, MemoryStore, MemoryType, PersonalMemory } from './types'
 import type { MemoryOps } from '../agent/sandbox/types'
 
-/* ---------- 上限 ---------- */
+/* ---------- Caps ---------- */
 
 export const MEMORY_CONTENT_MAX = 4_000
 export const MEMORY_TITLE_MAX = 120
 export const MEMORY_KEYS_MAX = 12
 export const MEMORY_KEY_MAX = 32
-/** 一个 agent 在一个目标里的工作记忆上限 */
+/** Working-memory cap for one agent in one goal */
 export const MEMORY_WORK_MAX = 200
-/** 一个 Agent 实体的长期记忆上限 */
+/** Long-term memory cap for one Agent entity */
 export const MEMORY_LONG_MAX = 300
 
-/** 旧数据没有 Agent 维度：历史上的工作记忆先归到导师，不丢条目 */
+/** Legacy data has no Agent dimension: historical working memory first falls to the tutor, entries not lost */
 export const LEGACY_MEMORY_AGENT = 'tutor'
-/** 旧公共记忆迁移的归属：并进导师的长期记忆，保持可读 */
+/** Ownership for legacy public-memory migration: merged into the tutor's long-term memory, kept readable */
 export const LEGACY_PUBLIC_MEMORY_AGENT = 'tutor'
-/** UI 新建记忆时的缺省 agent（用户此刻面对的主讲） */
+/** Default agent when the UI creates a memory (the main speaker the user is facing now) */
 export const DEFAULT_MEMORY_AGENT = 'tutor'
 
-/* ---------- 读 ---------- */
+/* ---------- Read ---------- */
 
 export const emptyPersonalMemory = (): PersonalMemory => ({ long: [], work: {} })
 export const emptyMemoryStore = (): MemoryStore => ({ personal: {} })
 
 export const memoryStoreOf = (store: LearnStore): MemoryStore => store.memory ?? emptyMemoryStore()
 
-/** 某个 Agent 实体的记忆；没有就回空壳，不写回 store */
+/** One Agent entity's memory; empty shell when none, not written back to store */
 export const personalMemoryOf = (store: LearnStore, agentId: string): PersonalMemory =>
   memoryStoreOf(store).personal[agentId] ?? emptyPersonalMemory()
 
@@ -53,7 +59,7 @@ export const workMemories = (
   agentId: string = DEFAULT_MEMORY_AGENT,
 ): MemoryItem[] => personalMemoryOf(store, agentId).work[goalId] ?? []
 
-/** 某个作用域的全部条目（列表页与 api.list 共用） */
+/** All entries of one scope (shared by list page and api.list) */
 export function memoriesOf(
   store: LearnStore,
   type: MemoryType,
@@ -64,7 +70,7 @@ export function memoriesOf(
   return goalId ? workMemories(store, goalId, agentId) : []
 }
 
-/** 按 uuid 找一条，连同它的作用域与归属 */
+/** Find one by uuid, along with its scope and ownership */
 export function findMemory(
   store: LearnStore,
   uuid: string,
@@ -81,7 +87,7 @@ export function findMemory(
   return null
 }
 
-/* ---------- 规整 ---------- */
+/* ---------- Normalize ---------- */
 
 export function normalizeKeys(raw: unknown): string[] {
   const list = Array.isArray(raw) ? raw : typeof raw === 'string' ? raw.split(/[,，、;；\n]/) : []
@@ -146,12 +152,14 @@ export function normalizeMemoryList(raw: unknown, fallbackType: MemoryType, limi
 }
 
 /**
- * 整库归一化：目标没了的工作记忆跟着丢。
+ * Whole-store normalization: working memory whose goal is gone goes along with it.
  *
- * 兼容三种旧形状：
- * - `{ long, work }`（更早版本）：long → 导师的长期记忆，work → 导师的工作记忆；
- * - `{ public, personal }`（上一版）：`public` 并进导师的长期记忆（公共记忆已退役）；
- * - 上一版的 `minds`（目标 id → MindEntry[]）→ 导师的工作记忆。
+ * Three legacy shapes are compatible:
+ * - `{ long, work }` (earlier version): long -> tutor's long-term memory, work ->
+ *   tutor's working memory;
+ * - `{ public, personal }` (previous version): `public` merged into the tutor's
+ *   long-term memory (public memory retired);
+ * - previous version's `minds` (goal id -> MindEntry[]) -> tutor's working memory.
  */
 export function normalizeMemoryStore(
   raw: unknown,
@@ -161,7 +169,7 @@ export function normalizeMemoryStore(
   const out: MemoryStore = emptyMemoryStore()
   const src = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>
 
-  // 公共记忆退役：旧条目不能丢，全部并进导师的长期记忆。
+  // Public memory retired: legacy entries must not be lost; all merged into the tutor's long-term memory.
   const legacyPublic = normalizeMemoryList(src.public, 'long', MEMORY_LONG_MAX)
   if (!legacyPublic.length && Array.isArray(src.long)) {
     legacyPublic.push(...normalizeMemoryList(src.long, 'long', MEMORY_LONG_MAX))
@@ -182,7 +190,7 @@ export function normalizeMemoryStore(
     if (personal.long.length || Object.keys(personal.work).length) out.personal[agentId] = personal
   }
 
-  // 旧形状：work（目标 → 条目）归到导师名下
+  // Legacy shape: work (goal -> entries) assigned under the tutor
   const legacyWork = (src.work && typeof src.work === 'object' ? src.work : {}) as Record<string, unknown>
   const legacy = (legacyMinds && typeof legacyMinds === 'object' ? legacyMinds : {}) as Record<string, unknown>
   const tutor = out.personal[LEGACY_MEMORY_AGENT] ?? emptyPersonalMemory()
@@ -205,13 +213,13 @@ export function normalizeMemoryStore(
   return out
 }
 
-/* ---------- 写 ---------- */
+/* ---------- Write ---------- */
 
 export interface MemoryInput {
   type: MemoryType
-  /** 记忆归属的 Agent 实体 id */
+  /** Agent entity id the memory belongs to */
   agentId?: string | null
-  /** 工作记忆的归属目标；长期记忆忽略 */
+  /** Owning goal of working memory; ignored for long-term memory */
   goalId?: string | null
   title?: string
   keys?: unknown
@@ -220,9 +228,9 @@ export interface MemoryInput {
 
 export interface MemoryPatch {
   type?: MemoryType
-  /** 改成另一条记忆时的归属 Agent；不写保留原归属 */
+  /** Owning Agent when changing to another memory; omit to keep original ownership */
   agentId?: string | null
-  /** 改成工作记忆时的归属目标 */
+  /** Owning goal when changing to working memory */
   goalId?: string | null
   title?: string
   keys?: unknown
@@ -309,7 +317,7 @@ export function deleteMemory(store: LearnStore, uuid: string): LearnStore {
   return withoutItem(store, uuid)
 }
 
-/** 清空一个目标的工作记忆；给 agentId 只清那一个 agent，不给清所有 agent */
+/** Clear one goal's working memory; pass agentId to clear only that agent, omit to clear all agents */
 export function clearWorkMemories(store: LearnStore, goalId: string, agentId?: string): LearnStore {
   const m = memoryStoreOf(store)
   const personal: Record<string, PersonalMemory> = {}
@@ -331,7 +339,7 @@ export function clearWorkMemories(store: LearnStore, goalId: string, agentId?: s
   return changed ? { ...store, memory: { ...m, personal } } : store
 }
 
-/* ---------- 给模型看的形状 ---------- */
+/* ---------- Shape shown to the model ---------- */
 
 const stamp = (ts: number): string => new Date(ts).toISOString().slice(0, 16).replace('T', ' ')
 const EXCERPT = 120
@@ -351,14 +359,14 @@ export function memoryView(m: MemoryItem, full: boolean): Record<string, unknown
   }
 }
 
-/* ---------- 沙箱那一组 ---------- */
+/* ---------- The sandbox group ---------- */
 
 export interface MemoryDeps {
   getLatest: () => LearnStore
   set: (store: LearnStore) => void
-  /** 这一轮会话的目标：工作记忆的读写都按它划界 */
+  /** This turn's conversation goal: working-memory read/write is bounded by it */
   goalId: () => string
-  /** 当前 Agent 实体 id：记忆只属于它 */
+  /** Current Agent entity id: memory belongs to it only */
   agentId: () => string
 }
 

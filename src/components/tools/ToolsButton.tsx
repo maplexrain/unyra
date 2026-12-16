@@ -10,17 +10,17 @@ import {
 import { t } from '../../i18n'
 import { bindingOf, subscribeShortcutBindings } from '../../lib/shortcuts'
 
-/** 指针离开后延后这么久再收：按钮与面板之间有一道 pt-1 的缝（与日程/专注一致） */
+/** Delay this long after the pointer leaves before closing: there is a pt-1 gap between button and panel (same as schedule / focus) */
 const HOVER_CLOSE_MS = 90
-/** 退场时长，与 index.css 的 .moji-wipe-corner-out 对齐 */
+/** Exit duration, aligned with .moji-wipe-corner-out in index.css */
 const PANEL_EXIT_MS = 160
 
 export interface ToolsButtonProps {
-  /** 触发截图 */
+  /** Trigger screenshot */
   onScreenshot: () => void
-  /** 提示消息（可选） */
+  /** Tip message (optional) */
   onToast?: (msg: string) => void
-  /** 日程接线：今天日程、正在响日程与操作 */
+  /** Schedule wiring: today's schedule, the ringing schedule and actions */
   schedule?: {
     today: ScheduleItem[]
     now: number
@@ -75,7 +75,7 @@ export default function ToolsButton({ onScreenshot, schedule }: ToolsButtonProps
                 : 'text-ink-faint group-hover:text-ink'
             }
           />
-          {/* 未完成日程小徽标或正在响铃脉冲 */}
+          {/* Pending-schedule small badge or ringing pulse */}
           {!ringing && pendingCount > 0 && (
             <span className="absolute -top-1.5 -right-2 flex h-3.5 min-w-3.5 items-center justify-center rounded-full bg-seal px-0.5 text-[8.5px] font-semibold leading-none text-white">
               {pendingCount > 9 ? '9+' : pendingCount}
@@ -91,7 +91,7 @@ export default function ToolsButton({ onScreenshot, schedule }: ToolsButtonProps
         <span className="shrink-0 text-[12px]">{t('工具')}</span>
       </button>
 
-      {/* 悬停下拉 Tip：实用工具列表（已缩小边框圆角至 rounded-lg） */}
+      {/* Hover dropdown tip: utility tools list (border radius shrunk to rounded-lg) */}
       {mounted && !ringing && (
         <div className="absolute right-0 top-full z-30 pt-1.5">
           <div
@@ -102,7 +102,7 @@ export default function ToolsButton({ onScreenshot, schedule }: ToolsButtonProps
             </div>
 
             <div className="flex flex-col gap-1">
-              {/* 1. 截图选项（当前全局快捷键唤出） */}
+              {/* 1. Screenshot option (invoked by the global shortcut) */}
               <button
                 type="button"
                 onClick={() => {
@@ -128,7 +128,7 @@ export default function ToolsButton({ onScreenshot, schedule }: ToolsButtonProps
                 </div>
               </button>
 
-              {/* 2. 日程安排选项（收进工具菜单） */}
+              {/* 2. Schedule option (folded into the tools menu) */}
               {schedule && (
                 <button
                   type="button"
@@ -158,7 +158,7 @@ export default function ToolsButton({ onScreenshot, schedule }: ToolsButtonProps
                 </button>
               )}
 
-              {/* 3. 计算器选项（悬浮窗口） */}
+              {/* 3. Calculator option (floating window) */}
               <button
                 type="button"
                 onClick={() => {
@@ -188,7 +188,7 @@ export default function ToolsButton({ onScreenshot, schedule }: ToolsButtonProps
         </div>
       )}
 
-      {/* 日程到点提醒弹层：不受悬停控制，正在响就常驻（已缩小边框圆角至 rounded-lg） */}
+      {/* Schedule due reminder popover: not hover-controlled, stays mounted while ringing (border radius shrunk to rounded-lg) */}
       {ringing && schedule && (
         <div className="absolute right-0 top-full z-40 pt-1.5">
           <div className="moji-in-down w-[344px] rounded-lg border border-seal/45 bg-card/97 p-3.5 shadow-[0_16px_44px_rgba(31,27,23,0.28)] backdrop-blur-md">

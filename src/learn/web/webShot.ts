@@ -1,21 +1,25 @@
 /**
- * 网页卡的两张「活的图」：页面截图与站点 logo。
+ * The two "live images" of a web card: page screenshot and site logo.
  *
- * 都走同一条路——问主进程要（`native().web.capture` / `web.fetchBinary`），到这里再压小，
- * 最后变成 data URL 写进节点数据。压小是必须的：这两张图跟着 state.json 落盘、跟着
- * 分享包走，原尺寸 PNG 一张就是几百 KB，几十张卡就能把存档撑爆。
+ * Both go the same route — fetched from the main process (`native().web.capture` /
+ * `web.fetchBinary`), shrunk here, and finally written into node data as a data URL.
+ * Shrinking is required: these two images persist with state.json and travel with the
+ * share package; an original-size PNG alone is hundreds of KB, and a few dozen cards
+ * would bloat the archive.
  *
- * 画质口径（产品原话「画质不需要太高」）：截图长边 420、JPEG 0.55；logo 缩到 32 见方。
+ * Image-quality line (product's own words: "quality does not need to be high"):
+ * screenshot long edge 420, JPEG 0.55; logo scaled to 32 square.
  *
- * 纯浏览器能力（Image + canvas），因此放在渲染层；拿不到画布（测试环境）时返回 undefined，
- * 调用方当作「这一轮没截到」，不影响其它字段。
+ * Pure browser capability (Image + canvas), so it lives in the renderer layer; when no
+ * canvas is available (test env) it returns undefined, and the caller treats it as
+ * "not captured this turn" without affecting other fields.
  */
 
-/** 截图最长边（卡面宽 208，两倍像素密度够了） */
+/** Screenshot long edge (card face 208; 2× pixel density is enough) */
 const SHOT_MAX_W = 420
-/** 截图 JPEG 质量：低画质，够看出是哪一页 */
+/** Screenshot JPEG quality: low quality, enough to tell which page it is */
 const SHOT_QUALITY = 0.55
-/** logo 边长的上限 */
+/** Logo side-length cap */
 const ICON_MAX = 32
 
 function canDraw(): boolean {
@@ -31,7 +35,7 @@ function loadImage(src: string): Promise<HTMLImageElement> {
   })
 }
 
-/** 等比缩到 maxW 以内，输出 JPEG data URL；已经够小就原样返回（避免二次损失） */
+/** Scale proportionally within maxW, output JPEG data URL; return as-is if already small enough (avoid a second lossy pass) */
 export async function shrinkToJpeg(dataUrl: string, maxW = SHOT_MAX_W, quality = SHOT_QUALITY): Promise<string | undefined> {
   if (!canDraw() || !dataUrl) return undefined
   try {
@@ -53,7 +57,7 @@ export async function shrinkToJpeg(dataUrl: string, maxW = SHOT_MAX_W, quality =
   }
 }
 
-/** 等比缩到 maxPx 的方框内，输出 PNG data URL（logo 常常是透明底，别转 JPEG） */
+/** Scale proportionally within a maxPx box, output PNG data URL (logos are often transparent; do not convert to JPEG) */
 export async function shrinkIcon(dataUrl: string, maxPx = ICON_MAX): Promise<string | undefined> {
   if (!canDraw() || !dataUrl) return undefined
   try {
@@ -75,13 +79,13 @@ export async function shrinkIcon(dataUrl: string, maxPx = ICON_MAX): Promise<str
   }
 }
 
-/** 页面截图：压小后的 data URL + 原图高宽比（卡面按这个比例完整展开） */
+/** Page screenshot: shrunk data URL + original aspect ratio (the card face expands fully by this ratio) */
 export interface PageShot {
   dataUrl: string
   aspect: number
 }
 
-/** 这一页整视口截一张（后台页签也能截，见 electron/app/webSession/sessionCapture），再压小 */
+/** Capture the whole viewport (background tabs can be captured too, see electron/app/webSession/sessionCapture), then shrink */
 export async function grabPageShot(capture: () => Promise<{ ok: true; dataUrl: string; width: number; height: number } | { ok: false; error: string }>): Promise<PageShot | undefined> {
   try {
     const r = await capture()
@@ -95,7 +99,7 @@ export async function grabPageShot(capture: () => Promise<{ ok: true; dataUrl: s
   }
 }
 
-/** 抓一个 favicon 地址的字节并缩成小图；站点没给 / 抓不到就返回 undefined */
+/** Fetch the bytes of a favicon address and scale into a small image; undefined if the site gives none / it cannot be fetched */
 export async function grabIcon(
   url: string,
   fetchBinary: (url: string) => Promise<{ ok: true; dataUrl: string } | { ok: false; error: string }>,

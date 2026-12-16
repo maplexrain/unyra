@@ -1,12 +1,16 @@
 /**
- * 靶心：应用里「学习目标」的记号（顶栏、目标创建页、登录页都用它）。
+ * Bullseye: the mark for 'learning goal' in the app (used by the top bar, goal creation page,
+ * login page).
  *
- * 不用图标库的 Target，自己画一遍，为的是三点：
- * 1. 圆环用当前描边色、中心实心——缩到 14px 时仍能看出「靶」而不是一个点；
- * 2. 四向外侧短刻度，明确指向「对准某个目标」，不依赖外圈独自表意；
- * 3. 描边粗细与全站线条一致（1.6），跟旁边的文字、边框放在一起不突兀。
+ * Rather than use the icon library's Target, it is drawn here for three reasons:
+ * 1. The ring uses the current stroke color with a solid center — shrunk to 14px it still reads
+ *    as a 'target', not a dot;
+ * 2. Four outward ticks clearly point at 'aiming at a goal', not relying on the outer ring
+ *    alone to convey it;
+ * 3. Stroke width matches the site-wide line weight (1.6), so it sits naturally next to
+ *    adjacent text and borders.
  *
- * 尺寸由 size 控制，颜色由父级文字色（currentColor）控制。
+ * Size is controlled by `size`; color by the parent text color (currentColor).
  */
 export default function Bullseye({ size = 16, className = '' }: { size?: number; className?: string }) {
   return (
@@ -21,13 +25,13 @@ export default function Bullseye({ size = 16, className = '' }: { size?: number;
       className={`shrink-0 ${className}`}
       aria-hidden="true"
     >
-      {/* 外环：靶面 */}
+      {/* Outer ring: target face */}
       <circle cx="12" cy="12" r="8.6" />
-      {/* 中环：稍细稍淡，形成「同心」的层次 */}
+      {/* Middle ring: slightly thinner and lighter, forming the 'concentric' layers */}
       <circle cx="12" cy="12" r="5.1" opacity="0.72" />
-      {/* 靶心：实心点，全尺寸下最醒目的那一处 */}
+      {/* Bullseye: solid dot, the most prominent spot at every size */}
       <circle cx="12" cy="12" r="1.9" fill="currentColor" stroke="none" />
-      {/* 四向刻度：落在环外，不与圆环相交 */}
+      {/* Four ticks: outside the ring, not intersecting it */}
       <path d="M12 1.3v1.3M12 21.4v1.3M1.3 12h1.3M21.4 12h1.3" opacity="0.85" />
     </svg>
   )

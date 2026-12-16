@@ -1,10 +1,10 @@
-/** 这个文件负责什么：资源清单的纯函数读写——增删改查一律返回新 store（store 不可变这条约定靠它维持）。 */
+/** This file owns: pure-function read/write of the asset list — every add/delete/update/lookup returns a new store (this upholds the immutable-store convention). */
 
 import type { LearnStore } from '../types'
 import { typeOfExt } from './ext'
 import type { ResourceType, StaticResource } from './types'
 
-/* ---------- store 读写（纯函数） ---------- */
+/* ---------- store read/write (pure functions) ---------- */
 
 export function resourcesOf(store: LearnStore, goalId: string): StaticResource[] {
   return store.resources?.[goalId] ?? []
@@ -14,7 +14,7 @@ export function findResource(store: LearnStore, goalId: string, uuid: string): S
   return resourcesOf(store, goalId).find((r) => r.uuid === uuid) ?? null
 }
 
-/** 覆盖某个目标的资源清单；空清单不占位（与 tmp 的写法一致） */
+/** Overwrite one goal's asset list; an empty list takes no slot (same convention as tmp) */
 export function withResources(
   store: LearnStore,
   goalId: string,
@@ -45,7 +45,7 @@ export function patchResource(
 export const dropResource = (store: LearnStore, goalId: string, uuid: string): LearnStore =>
   withResources(store, goalId, resourcesOf(store, goalId).filter((r) => r.uuid !== uuid))
 
-/** 新资源条目：调用方负责把文件写到 resourceRel 上 */
+/** New asset entry: the caller is responsible for writing the file to resourceRel */
 export function makeResource(input: {
   uuid?: string
   name: string

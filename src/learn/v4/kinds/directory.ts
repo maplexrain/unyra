@@ -1,9 +1,10 @@
 /**
- * directory（目录节点）——一条真实磁盘路径的授权声明。
+ * directory (directory node) — an authorization statement for one real disk path.
  *
- * 目录节点自身只是路径声明；拓扑上和其他节点一样可连上游与下游（每个节点最多一个上游）。
- * `pathKind` 由路径推断（与 V3 的 `projects.inferPathKind` 同口径；这里复制一份，
- * 是因为 V3 那个模块间接 import 了渲染层的 storage 门面，V4 不能反向依赖）。
+ * The directory node itself is only a path declaration; topologically it can connect upstream
+ * and downstream like any other node (at most one upstream per node). `pathKind` is inferred
+ * from the path (same rule as V3's `projects.inferPathKind`; a copy lives here because that V3
+ * module indirectly imports the renderer storage facade, and V4 must not depend the other way).
  */
 
 import type { NodeKindSpec, ProjectData } from '../types'
@@ -12,7 +13,7 @@ import { clip } from '../canvasText'
 import { isRecord } from './shared'
 import { canonicalProjectPath, parseAlias, PATH_ALIASES } from '../../pathAliases'
 
-/** 绝对路径判定：Windows 盘符 / UNC / POSIX 根 */
+/** Absolute path check: Windows drive letter / UNC / POSIX root */
 export function inferPathKind(raw: string): ProjectData['pathKind'] {
   const p = raw.trim()
   if (/^[a-zA-Z]:[\\/]/.test(p)) return 'absolute'
@@ -34,7 +35,7 @@ function toData(raw: unknown, prev: ProjectData | null): ProjectData {
         : manualPath
           ? prev?.pathBound === true
           : !!path
-  // pathKind 永远由路径推，不接受入参覆盖（同一路径不可能既是相对又是绝对）
+  // pathKind is always inferred from the path; no parameter override is accepted (the same path cannot be both relative and absolute)
   return {
     path,
     pathKind: inferPathKind(path),
@@ -50,7 +51,7 @@ export const directoryKind: NodeKindSpec<'directory'> = {
   createData(input) {
     const src = isRecord(input) ? input : {}
     const data = toData(input, null)
-    // 没提交 path = 空白目录卡；显式提交了才要求非空
+    // No submitted path = blank directory card; non-empty is required only when explicitly submitted
     if (src.path === undefined) return { ok: true, data }
     if (typeof src.path !== 'string' || !data.path) {
       return { ok: false, error: '目录节点需要 path（@files/…、@workspace/…、@goal/… 或电脑绝对路径）' }

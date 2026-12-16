@@ -1,18 +1,20 @@
 /**
- * 「系统自带」OCR：Windows 10/11 内置的 Windows.Media.Ocr（WinRT）。
+ * "Built-in system" OCR: the Windows.Media.Ocr (WinRT) engine bundled with Windows 10/11.
  *
- * 调用路径：主进程把识别图写临时 PNG → 启动 PowerShell 跑**内联的 WinRT 脚本**
- * （BitmapDecoder 解码 → OcrEngine.RecognizeAsync → 行/词包围盒 JSON 到 stdout）→
- * 主进程归一化成 OcrLineItem。
+ * Call path: the main process writes the image to a temp PNG → launches PowerShell to run the
+ * **inline WinRT script** (BitmapDecoder decode → OcrEngine.RecognizeAsync → line/word bounding-box
+ * JSON to stdout) → the main process normalizes it into OcrLineItem.
  *
- * 为什么脚本是**内联字符串**而不是 assets 文件：旧插件时代的 win_ocr_runner.ps1
- * 放在 electron/assets/ 里，但打包流程从不复制该目录——安装包里根本没有这个文件，
- * 属于「开发态能跑、装出来就坏」的暗雷。内联进 TS 随 esbuild 走，运行时写到
- * userData 一次性落地，彻底绕开资源路径问题。
+ * Why the script is an **inline string** rather than an assets file: in the old plugin days
+ * win_ocr_runner.ps1 lived under electron/assets/, but the packaging pipeline never copies that
+ * directory — the file was simply absent from the installer, a "works in dev, breaks when packaged"
+ * landmine. Inlined into TS and carried through esbuild, it is written to userData once at runtime,
+ * fully sidestepping resource-path issues.
  *
- * 特性：完全离线、零下载、零费用；精度依赖系统语言包（设置 → 时间和语言 → 语言）；
- * 引擎输出**视觉行**（不合并段落）且带**词级包围盒**——比 DeepSeek 的行级 det 盒更细。
- * 仅 Windows 可用；非 Windows 调用返回明确错误。
+ * Traits: fully offline, zero download, zero cost; accuracy depends on system language packs
+ * (Settings → Time & Language → Language); the engine outputs **visual lines** (paragraphs are not
+ * merged) with **word-level bounding boxes** — finer than DeepSeek's line-level det boxes.
+ * Windows only; calls on other platforms return an explicit error.
  */
 
 import { spawn } from 'node:child_process'
@@ -22,7 +24,7 @@ import os from 'node:os'
 import path from 'node:path'
 import type { OcrLineItem, OcrPageResult } from '../../shared/ipc/capabilities'
 
-/** WinRT 脚本（内联）：参数 -ImagePath -Lang；stdout 输出一行 JSON */
+/** WinRT script (inline): args -ImagePath -Lang; stdout emits one JSON line */
 const PS_SCRIPT = String.raw`
 param([string]$ImagePath, [string]$Lang)
 Add-Type -AssemblyName System.Runtime.WindowsRuntime
@@ -118,11 +120,11 @@ try {
 }
 `
 
-/** PowerShell 的 JSON 输出 → 共享契约行结构（词级 bbox 一并归一化） */
+/** PowerShell JSON output → shared contract line structure (word-level bbox normalized as well) */
 export function psLinesToOcrLines(parsed: {
   lines?: unknown
 }): OcrLineItem[] {
-  // PowerShell 5.1 的 ConvertTo-Json 对单元素数组偶尔降级成对象：两种形态都接
+  // PowerShell 5.1's ConvertTo-Json occasionally degrades a single-element array to an object: accept both shapes
   const rawLines = parsed.lines as
     | Array<{ t?: string; x?: number; y?: number; w?: number; h?: number; words?: unknown }>
     | { t?: string; x?: number; y?: number; w?: number; h?: number; words?: unknown }
@@ -150,7 +152,7 @@ export function psLinesToOcrLines(parsed: {
 
 const OCR_TIMEOUT_MS = 15_000
 
-/** 跑一次 Windows OCR：imageDataUrl → 行级结果（bbox 已归一化） */
+/** Run one Windows OCR pass: imageDataUrl → line-level results (bbox normalized) */
 export async function systemOcr(imageDataUrl: string, lang?: string): Promise<OcrPageResult> {
   if (process.platform !== 'win32') {
     return { page: 0, lines: [], fullText: '', modelId: 'system-ocr', createdAt: 0, rawOcrText: '仅 Windows 支持系统自带 OCR' }
@@ -159,7 +161,7 @@ export async function systemOcr(imageDataUrl: string, lang?: string): Promise<Oc
     return { page: 0, lines: [], fullText: '', modelId: 'system-ocr', createdAt: 0, rawOcrText: 'OCR 请求缺少图像' }
   }
 
-  // 脚本常驻 userData（首次写入，之后复用）
+  // The script stays in userData (written on first run, reused afterward)
   const scriptDir = path.join(os.homedir(), '.unyra')
   const scriptPath = path.join(scriptDir, 'win-ocr-runner.ps1')
   await fsp.mkdir(scriptDir, { recursive: true })

@@ -1,5 +1,6 @@
 /**
- * 双栏实时预览：光标位置对应预览元素的高亮与滚动跟随
+ * Two-pane live preview: highlight the preview element corresponding to the cursor position and
+ * follow it on scroll.
  */
 
 export interface SourceLineInfo {
@@ -10,26 +11,27 @@ export interface SourceLineInfo {
 
 const ACTIVE_CLASS = 'split-preview-active-element'
 
-/** 清洗源文行中的 Markdown 与 Typst 标记字符，提取纯文本用于精确匹配 */
+/** Strip Markdown and Typst markup characters from a source line, extracting plain text for exact matching */
 export function cleanSourceLine(text: string): string {
   return text
-    // 剔除 Typst 宏调用如 #text(...)[...]、#align(...)、#table(...) 等
+    // Remove Typst macro calls such as #text(...)[...], #align(...), #table(...), etc.
     .replace(/#\w+(?:\([^)]*\))?\[?/g, '')
-    // 剔除 Markdown 链接与图片 [alt](url) -> alt
+    // Remove Markdown links and images [alt](url) -> alt
     .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
-    // 剔除 Markdown 粗体/斜体/删除线/行内代码符号
+    // Remove Markdown bold / italic / strikethrough / inline-code symbols
     .replace(/[*_~`]{1,3}/g, '')
-    // 剔除行首的列表符号、标题、引用、任务框、序号
+    // Remove leading list markers, headings, quotes, task boxes, and ordinals
     .replace(/^[\s>#*+-]+(?:\d+\.)?\s*(?:\[[ xX]\]\s*)?/, '')
-    // 剔除 HTML 标签
+    // Remove HTML tags
     .replace(/<[^>]+>/g, '')
-    // 剔除尾部可能多余的闭合符号与标点
+    // Remove trailing possibly redundant closing symbols and punctuation
     .replace(/[\]})#\s]+$/, '')
     .trim()
 }
 
 /**
- * 在预览容器内匹配并突出高亮与光标当前行对应的预览 DOM 元素
+ * Match inside the preview container and highlight the preview DOM element corresponding to
+ * the cursor's current line.
  */
 export function highlightPreviewElement(
   container: HTMLElement | null,
@@ -38,19 +40,19 @@ export function highlightPreviewElement(
 ): HTMLElement | null {
   if (!container) return null
 
-  // 1. 查找所有可能的块级内容元素
+  // 1. Find all possible block-level content elements
   const rawCandidates = Array.from(
     container.querySelectorAll<HTMLElement>(
       '.note-preview p, .note-preview h1, .note-preview h2, .note-preview h3, .note-preview h4, .note-preview h5, .note-preview h6, .note-preview li, .note-preview pre, .note-preview table, .note-preview tr, .note-preview > *',
     ),
   ).filter((el) => {
-    // 过滤掉不可见或过小的包装节点
+    // Filter out invisible or too-small wrapper nodes
     return el.offsetHeight > 0 && (el.textContent?.trim().length ?? 0) > 0
   })
 
   if (rawCandidates.length === 0) return null
 
-  // 关键：剔除非叶子父容器（如包含 li 的 ul/ol、包含 p 的 blockquote/div），优先定位到具体段落/项目
+  // Key: remove non-leaf parent containers (e.g. ul/ol wrapping li, blockquote/div wrapping p), preferring to locate the specific paragraph / item
   const candidates = rawCandidates.filter((el) => {
     const isBigContainer = ['UL', 'OL', 'BLOCKQUOTE', 'DIV', 'SECTION'].includes(el.tagName)
     if (isBigContainer) {
@@ -66,12 +68,12 @@ export function highlightPreviewElement(
   const lineText = lineInfo?.lineText?.trim() ?? ''
   const cleanText = cleanSourceLine(lineText)
 
-  // 2. 若当前行有实质文本内容，优先通过文本匹配
+  // 2. If the current line has real text content, prefer text matching
   if (cleanText.length >= 2) {
     const isHeading = /^#{1,6}\s|^\s*={1,6}\s/.test(lineText)
     const isList = /^[*+-]|\d+\.\s/.test(lineText)
     const isQuote = /^>\s/.test(lineText)
-    // 截取前 28 个字符作为搜索核心特征（避免因行尾标点或排版差异导致不匹配）
+    // Take the first 28 characters as the core search feature (to avoid mismatch from trailing punctuation or layout differences)
     const searchSnippet = cleanText.length > 28 ? cleanText.slice(0, 28) : cleanText
 
     if (isHeading) {
@@ -96,12 +98,12 @@ export function highlightPreviewElement(
     }
 
     if (!matched) {
-      // 在所有候选元素中搜寻包含该段文本的元素
+      // Search all candidate elements for the one containing this text
       const textMatches = candidates.filter((el) => el.textContent?.includes(searchSnippet))
       if (textMatches.length === 1) {
         matched = textMatches[0]
       } else if (textMatches.length > 1) {
-        // 多处命中时按纵向相对位置选取最接近光标比例的那项
+        // On multiple hits, pick the one closest to the cursor's ratio by vertical relative position
         const scrollH = container.scrollHeight || 1
         matched = textMatches.reduce((closest, cur) => {
           const curDiff = Math.abs(cur.offsetTop / scrollH - ratio)
@@ -112,13 +114,13 @@ export function highlightPreviewElement(
     }
   }
 
-  // 3. 若文本未直接命中（如空行、公式、复合代码），按段落索引与高度比例定位最接近的段落元素
+  // 3. If text does not match directly (e.g. blank line, formula, compound code), locate the nearest paragraph element by paragraph index and height ratio
   if (!matched) {
     const expectedIdx = Math.max(0, Math.min(candidates.length - 1, Math.round(ratio * (candidates.length - 1))))
     matched = candidates[expectedIdx] ?? candidates[0]
   }
 
-  // 4. 更新高亮 class
+  // 4. Update the highlight class
   const prevActive = container.querySelectorAll(`.${ACTIVE_CLASS}`)
   if (matched && matched.classList.contains(ACTIVE_CLASS) && prevActive.length === 1) {
     return matched
@@ -129,7 +131,7 @@ export function highlightPreviewElement(
   if (matched) {
     matched.classList.add(ACTIVE_CLASS)
 
-    // 平滑可视区域保护：确保被高亮的元素处于可视区中
+    // Smooth viewport guard: make sure the highlighted element is inside the visible area
     const cRect = container.getBoundingClientRect()
     const mRect = matched.getBoundingClientRect()
     const PADDING = 36

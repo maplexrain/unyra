@@ -1,8 +1,10 @@
 /**
- * 生成提供给移动端浏览器访问的单页 H5。
- * 无需外网连接，全部样式与脚本内联，支持离线局域网快速加载。
+ * Generate the single-page H5 served to mobile browsers.
+ * No external network connection: all styles and scripts are inlined, so it loads quickly offline
+ * over the LAN.
  *
- * 页头那枚标志的标记住在 ./brandMark（几何与桌面端 Logo 同一份），这里只负责拼版。
+ * The header mark lives in ./brandMark (same geometry as the desktop Logo); this file only handles
+ * layout assembly.
  */
 import { BRAND_MARK_SVG } from './brandMark'
 
@@ -64,7 +66,7 @@ export function getMobileHtml(serverName = '归一 Unyra'): string {
       align-items: center;
       justify-content: center;
     }
-    /* 标志：几何与桌面端同一枚，颜色跟着这个页面的强调色（svg 里全用 currentColor） */
+    /* Logo: same geometry as the desktop app; color follows this page's accent (svg all use currentColor) */
     .logo-icon svg {
       width: 100%;
       height: 100%;
@@ -113,7 +115,7 @@ export function getMobileHtml(serverName = '归一 Unyra'): string {
       transition: all 0.3s ease;
     }
 
-    /* 默认等待状态：暂未收到服务端资源请求 */
+    /* Default idle state: no resource request from the server yet */
     .idle-view {
       display: flex;
       flex-direction: column;
@@ -177,7 +179,7 @@ export function getMobileHtml(serverName = '归一 Unyra'): string {
       max-width: 290px;
     }
 
-    /* 服务端发来意图请求时的上传卡片 */
+    /* Upload card shown when the server sends an intent request */
     .request-view {
       display: none;
       animation: fadeIn 0.3s ease;
@@ -261,7 +263,7 @@ export function getMobileHtml(serverName = '归一 Unyra'): string {
       background: rgba(248, 113, 113, 0.1);
     }
 
-    /* 上传进度 */
+    /* Upload progress */
     .progress-box {
       margin-top: 16px;
       padding: 14px;
@@ -293,7 +295,7 @@ export function getMobileHtml(serverName = '归一 Unyra'): string {
       transition: width 0.15s ease;
     }
 
-    /* 历史记录卡片（有记录时才展示，无记录时默认隐藏以消除视觉噪声） */
+    /* History card (shown only when there are records; hidden by default otherwise to reduce visual noise) */
     .history-card {
       display: none;
       background: var(--card-bg);
@@ -618,7 +620,7 @@ export function getMobileHtml(serverName = '归一 Unyra'): string {
           if (index >= files.length) {
             setTimeout(function() {
               progressBox.classList.remove('show');
-              // 上传完毕后切回默认等待状态
+              // Switch back to the default idle state after upload completes
               showIdle();
             }, 1200);
             return;

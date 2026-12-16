@@ -1,11 +1,12 @@
 /**
- * ask 气泡的宿主侧到期定时器登记表。
+ * Host-side expiry timer registry for ask bubbles.
  *
- * 气泡在聊天层渲染，真正挂住沙箱的是 toolRig 里的 setTimeout；鼠标悬停时
- * 界面只能冻结自己的进度条，不能拦住宿主的定时器。这里让渲染层通过 ask id
- * 找到那个定时器，暂停 / 恢复同一份剩余时间，避免「用户正在填表，宿主已经到期」。
+ * The bubble renders in the chat layer, but what actually holds the sandbox is the setTimeout
+ * in toolRig; on hover the UI can only freeze its own progress bar, not stop the host timer.
+ * Here the renderer can find that timer by ask id, pause / resume the same remaining time,
+ * avoiding 'the user is still filling the form while the host has already expired'.
  *
- * 纯登记表，不持有 React 状态；ask settle 时由 toolRig 注销。
+ * Pure registry, holds no React state; toolRig unregisters when the ask settles.
  */
 export interface AskTimerControl {
   pause: () => void
@@ -14,7 +15,7 @@ export interface AskTimerControl {
 
 const controls = new Map<string, AskTimerControl>()
 
-/** 登记一枚 ask；返回注销函数，settle 时必须调用。 */
+/** Register an ask; returns an unregister function that must be called on settle. */
 export function registerAskTimer(askId: string, control: AskTimerControl): () => void {
   controls.set(askId, control)
   return () => {
@@ -22,12 +23,12 @@ export function registerAskTimer(askId: string, control: AskTimerControl): () =>
   }
 }
 
-/** 鼠标进入气泡：暂停宿主到期计时（重复调用无副作用）。 */
+/** Mouse enters the bubble: pause the host expiry timer (repeat calls have no side effect). */
 export function pauseAskTimer(askId: string): void {
   controls.get(askId)?.pause()
 }
 
-/** 鼠标离开气泡：按暂停时剩余的时长恢复宿主到期计时。 */
+/** Mouse leaves the bubble: resume the host expiry timer with the remaining time from when it paused. */
 export function resumeAskTimer(askId: string): void {
   controls.get(askId)?.resume()
 }

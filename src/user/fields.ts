@@ -2,18 +2,20 @@ import { GENDER_LABEL, GENDER_OPTIONS, type Gender, type UserProfile } from './t
 import { normalizeProfile } from './profile'
 
 /**
- * 画像字段的清单、取值归一，以及「表单回答 → 画像」的那一步映射。
+ * Profile field list, value normalization, and the step that maps 'form answers → profile'.
  *
- * 为什么单独成模块：画像现在有**两个写入口**——设置里用户自己改，以及导师代写
- * （api.userInfo.update，或 api.ask 里题目上标了 userInfo 的那种，提交即落库）。
- * 两个口必须落在同一份「哪些字段可写、每个字段收什么样的值」上，否则
- * 「大三」到底进 education 还是 role 就只能靠运气。
+ * Why its own module: the profile now has **two write entries** — the user editing it in
+ * settings, and the mentor writing on their behalf (api.userInfo.update, or the kind in api.ask
+ * whose question carries userInfo, persisted on submit). The two entries must land on the same
+ * 'which fields are writable, what value each field accepts', otherwise whether 'junior' goes
+ * into education or role is left to luck.
  *
- * 这里不碰存储、不碰 React：coerceProfileValue 与 patchFromAnswers 都是纯函数，
- * 越界年龄、认不出的性别、超长文本、留空答案这些边界由 tests/userFields.test.ts 钉住。
+ * No storage, no React here: coerceProfileValue and patchFromAnswers are pure functions, and
+ * boundary cases (out-of-range age, unrecognized gender, over-long text, empty answers) are
+ * pinned by tests/userFields.test.ts.
  */
 
-/** 画像里可读写的字段：头像是纯展示的图片，不进这条通道 */
+/** Read/writable fields in the profile: the avatar is a display-only image and does not go through this channel */
 export type ProfileField = Exclude<keyof UserProfile, 'avatar'>
 
 export const PROFILE_FIELDS: ProfileField[] = [
@@ -41,8 +43,9 @@ export const PROFILE_FIELD_LABEL: Record<ProfileField, string> = {
 }
 
 /**
- * 每个字段「拿来干什么」。这段话是写给导师看的（api.userInfo.get 的回执里带上）：
- * 只给字段名，模型会把画像当成一份要填满的表；说清用途，它才知道讲解该怎么用。
+ * What each field is 'for'. This blurb is for the mentor (carried in the api.userInfo.get
+ * response): giving only field names makes the model treat the profile as a table to fill in;
+ * stating the purpose lets it know how to use the explanation.
  */
 export const PROFILE_FIELD_USE: Record<ProfileField, string> = {
   nickname: '称呼他时用',
@@ -60,22 +63,23 @@ export function isProfileField(v: unknown): v is ProfileField {
   return typeof v === 'string' && (PROFILE_FIELDS as string[]).includes(v)
 }
 
-/** 供报错用：可写字段的「字段名（中文名）」清单 */
+/** For error messages: list of writable fields' 'field name (Chinese label)' */
 export function profileFieldList(): string {
   return PROFILE_FIELDS.map((f) => f + '（' + PROFILE_FIELD_LABEL[f] + '）').join('、')
 }
 
 /**
- * 交给模型的那份画像。
+ * The profile handed to the model.
  *
- * **头像是绝不出去的**：它是一段 data URL，上限 256KB——进了回执就是几十万字符的
- * 上下文灾难，而模型看图也不该看头像。其余字段原样给出，未填的保持空串 / null
- * （不要拿「（未填写）」占位，那只会浪费上下文）。
+ * **The avatar never goes out**: it is a data URL capped at 256KB — into a response it is a
+ * context disaster of hundreds of thousands of characters, and the model should not see an
+ * avatar. Other fields are given as-is; unfilled ones stay empty string / null (do not use an
+ * '(unfilled)' placeholder, which only wastes context).
  */
 export interface ProfileForModel {
   nickname: string
   age: number | null
-  /** 中文标签（写入时 male 与「男」两种写法都收，见 coerceProfileValue） */
+  /** Chinese label (on write, both male and '男' spellings are accepted, see coerceProfileValue) */
   gender: string
   language: string
   education: string
@@ -83,11 +87,11 @@ export interface ProfileForModel {
   role: string
   experience: string
   skills: string
-  /** 已经有值的字段名 */
+  /** Field names that already have a value */
   filled: ProfileField[]
-  /** 还没填的字段名——想补全就照它问，题目上写 userInfo: '<字段名>' */
+  /** Field names not yet filled — ask along these to complete; the question carries userInfo: '<field name>' */
   missing: ProfileField[]
-  /** 字段名 → 用途（与 EXECUTE_GUIDE 的那一节能对上） */
+  /** Field name → purpose (matches the section in EXECUTE_GUIDE) */
   usage: Record<ProfileField, string>
   note: string
 }
@@ -122,12 +126,12 @@ export function profileForModel(profile: UserProfile | null | undefined): Profil
   }
 }
 
-/** 单字段归一的结果：写不进去就把原因说清楚，让模型能改（而不是悄悄丢掉） */
+/** Result of normalizing one field: when it cannot be written, state the reason clearly so the model can fix it (rather than silently dropping) */
 export type CoerceResult =
   | { ok: true; value: string | number; note?: string }
   | { ok: false; reason: string }
 
-/** 性别的各种写法 → 内部值。中文标签、英文键、常见简写都收 */
+/** Various gender spellings → internal value. Chinese labels, English keys, and common abbreviations are all accepted */
 const GENDER_ALIAS: Record<string, Gender> = {
   male: 'male',
   man: 'male',
@@ -148,10 +152,11 @@ const GENDER_ALIAS: Record<string, Gender> = {
 }
 
 /**
- * 把一个外来值折成画像里能存的东西。
+ * Fold an incoming value into something storable in the profile.
  *
- * 文本字段的长度上限**不在这里另写一份**：绕一圈 normalizeProfile 拿它切过的结果，
- * 存储层改了上限这里自动跟上（少一处会对不齐的常量）。切过了会在 note 里说明。
+ * The text field length cap is **not duplicated here**: it goes around through normalizeProfile
+ * and takes its trimmed result, so a storage-layer cap change follows automatically here
+ * (one fewer constant that can drift out of sync). Trimming is noted in the note.
  */
 export function coerceProfileValue(field: ProfileField, raw: unknown): CoerceResult {
   const label = PROFILE_FIELD_LABEL[field]
@@ -180,7 +185,7 @@ export function coerceProfileValue(field: ProfileField, raw: unknown): CoerceRes
     return { ok: true, value: g }
   }
 
-  // 文本字段：长度上限交给存储层那一份（normalizeProfile 里逐字段 slice）
+  // Text fields: the length cap is left to the storage-layer copy (per-field slice in normalizeProfile)
   const capped = String(normalizeProfile({ [field]: text } as Partial<UserProfile>)[field] ?? '')
   if (!capped) return { ok: false, reason: label + '没能归一成一个可存的值' }
   return capped === text
@@ -188,38 +193,39 @@ export function coerceProfileValue(field: ProfileField, raw: unknown): CoerceRes
     : { ok: true, value: capped, note: label + '原文 ' + text.length + ' 字，超过上限，只存了前 ' + capped.length + ' 字' }
 }
 
-/* ---------- 表单回答 → 画像 ---------- */
+/* ---------- Form answers → profile ---------- */
 
 /**
- * 这里只声明「用得到的那几个字段」，而不是 import agent/tools 的 AskQuestion：
- * 一来 user/ 不必反向依赖 agent/，二来这两条形状本来就是结构化兼容的
- * （ask 归一化后的题目与回答一定含这里的字段）。
+ * Only the 'few fields actually used' are declared here, rather than importing agent/tools's
+ * AskQuestion: for one, user/ need not depend back on agent/; for two, the two shapes are
+ * structurally compatible anyway (normalized ask questions and answers always carry these
+ * fields).
  */
 export interface AskFieldQuestion {
   id: string
-  /** 这道题的答案要写进画像的哪个字段；没写就是普通问题，只是聊聊天 */
+  /** Which profile field this question's answer writes into; absent = an ordinary question, just chatting */
   userInfo?: string
 }
 
 export interface AskFieldAnswer {
   id: string
   type?: string
-  /** 选中项的文字 */
+  /** Selected option's text */
   picked?: string[]
-  /** 选了「其他」时用户补的原文 */
+  /** Original text the user appended when 'other' was selected */
   other?: string
-  /** 简答题的正文 */
+  /** Free-text answer body */
   text?: string
 }
 
 export interface AnswerPatch {
-  /** 直接可以交给 updateUser 的增量补丁 */
+  /** Incremental patch that can be handed straight to updateUser */
   patch: Partial<UserProfile>
   applied: Array<{ field: ProfileField; label: string; value: string | number }>
   skipped: Array<{ field: ProfileField; label: string; reason: string }>
 }
 
-/** 一道题的答案原文：简答取正文；选择题把选中项与「其他」的补充连起来 */
+/** Original answer to one question: free-text takes the body; choice questions join the selected option and the 'other' supplement */
 export function answerTextOf(a: AskFieldAnswer): string {
   if (a.type === 'short') return (a.text ?? '').trim()
   const parts = [...(a.picked ?? [])].map((x) => String(x).trim()).filter(Boolean)
@@ -229,10 +235,12 @@ export function answerTextOf(a: AskFieldAnswer): string {
 }
 
 /**
- * 把一次 ask 的答案里「标了 userInfo 的那些题」折成画像补丁。
+ * Fold the 'questions marked userInfo' in one ask's answers into a profile patch.
  *
- * 留空不是错误（表单里从来没有必答题）：跳过并在 skipped 里说明，模型自己决定要不要再问。
- * 认不出的字段、写不进去的值同样进 skipped——**绝不因为一个字段不合法就把整张表单丢掉**。
+ * Leaving blank is not an error (the form never has required questions): skip it and note the
+ * reason in skipped; the model decides whether to ask again. Unrecognized fields and
+ * unwritable values likewise go into skipped — **never drop the whole form over one invalid
+ * field**.
  */
 export function patchFromAnswers(questions: AskFieldQuestion[], answers: AskFieldAnswer[]): AnswerPatch {
   const out: AnswerPatch = { patch: {}, applied: [], skipped: [] }

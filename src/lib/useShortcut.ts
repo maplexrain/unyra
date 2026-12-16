@@ -1,18 +1,20 @@
 /**
- * 在组件里登记快捷键的那一层。
+ * The layer that registers shortcuts inside components.
  *
- * 单独一个文件：lib/shortcuts 要能被 Node 探针 import（它不依赖 React），
- * 而 React 的那点包装只在这一个地方需要。
+ * It lives in its own file: lib/shortcuts must be importable by the Node probe (it has no React
+ * dependency), while the thin React wrapper is only needed here.
  */
 
 import { useEffect, useRef } from 'react'
 import { subscribeShortcut, type ShortcutHandlers } from './shortcuts'
 
 /**
- * 组件里用这个。handlers 每次渲染都是新对象，所以拿 ref 兜住再订阅一次——
- * 否则每渲染一次都要重挂键监听，按住说话会在中途被打断。
+ * Use this in components. `handlers` is a fresh object each render, so hold it in a ref and
+ * subscribe once — otherwise the key listener would be re-attached on every render, and a
+ * press-and-hold voice session could be interrupted midway.
  *
- * enabled 为 false 时连登记都不做：那时候按下去应当什么都不发生（见语音输入的开关）。
+ * When `enabled` is false, do not register at all: pressing should do nothing then (see the
+ * voice input toggle).
  */
 export function useShortcut(
   id: string,

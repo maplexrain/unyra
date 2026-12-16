@@ -1,26 +1,29 @@
 /**
- * 提供商（Provider）注册表 —— 只放**内置提供商**。
+ * Provider registry — built-in providers only.
  *
- * 两层概念，别混：
- * 1. **内置 / 自定义**（谁提供这份配置）
- *    - 内置：本文件里的 PRESET，开箱即在列表里，用户只需填 Key、勾模型；
- *    - 自定义：用户点「创建」新建，必须选一种**兼容格式**并自己填地址。
- * 2. **兼容格式 / 协议**（线上怎么说）
- *    - openai / anthropic / responses 三种，自定义提供商从中选一个；
- *    - commandcode 是内置 Command Code Go 专用的私有网关，不对用户开放选择。
+ * Two layers of concept, do not mix:
+ * 1. **Built-in / custom** (who provides this config)
+ *    - built-in: the PRESET in this file, present in the list out of the box; the user only
+ *      fills the key and checks models;
+ *    - custom: the user clicks 'create' to make one, must pick a **compatibility format** and
+ *      fill the address themselves.
+ * 2. **Compatibility format / protocol** (how it speaks online)
+ *    - openai / anthropic / responses, three of them; custom providers pick one;
+ *    - commandcode is the private gateway dedicated to the built-in Command Code Go, not
+ *      selectable by users.
  *
- * 内置提供商里绝大多数是 openai 兼容，只有 Command Code Go 走私有协议。
- * 新增一家内置提供商＝往 PRESETS 加一条；新增一种协议＝加一个协议模块并让
- * client 的分派认它。两件事互不影响。
+ * Most built-in providers are openai-compatible; only Command Code Go speaks the private
+ * protocol. Adding a built-in provider = add one entry to PRESETS; adding a protocol = add a
+ * protocol module and make client's dispatch recognize it. The two are independent.
  */
 
 import type { EffortMap, ProviderProtocol } from './types'
 import type { FilesApiConfig, ServerToolConfig } from './capabilitySettings'
 
-/** 输入模态。定义在这里而不是 settings，是为了让依赖保持单向（settings → providers） */
+/** Input modality. Defined here rather than settings so the dependency stays one-way (settings → providers) */
 export type InputModality = 'text' | 'image' | 'audio'
 
-/** 全部可声明的模态；text 是所有模型都有的基础能力 */
+/** All declarable modalities; text is the base capability every model has */
 export const ALL_MODALITIES: InputModality[] = ['text', 'image', 'audio']
 
 export const MODALITY_LABEL: Record<InputModality, string> = {
@@ -30,70 +33,72 @@ export const MODALITY_LABEL: Record<InputModality, string> = {
 }
 
 /**
- * 请求体参数差异。大多数服务接受标准 OpenAI 字段，少数有硬性要求：
- * - tokenParam：新版 OpenAI 推理模型只认 max_completion_tokens，
- *   传 max_tokens 会直接 400。
- * - omitTemperature：个别模型只接受 temperature=1（或干脆不接受该字段），
- *   传了别的值会报错，此时索性不传、让服务端用默认值。
- * - omitReasoningEffort：该家完全不认 reasoning_effort 时打开。
- * - omitStreamUsage：默认会发 stream_options.include_usage 以拿到 token 用量，
- *   个别兼容实现遇到这个字段直接 400，此时关掉——代价是拿不到真实用量，
- *   界面会退化成估算值。
+ * Body parameter differences. Most services accept standard OpenAI fields; a few have hard
+ * requirements:
+ * - tokenParam: newer OpenAI reasoning models accept only max_completion_tokens;
+ *   sending max_tokens raises 400 outright.
+ * - omitTemperature: some models accept only temperature=1 (or reject the field altogether);
+ *   sending another value errors, so omit it and let the server use the default.
+ * - omitReasoningEffort: on when this vendor does not recognize reasoning_effort at all.
+ * - omitStreamUsage: stream_options.include_usage is sent by default to obtain token usage;
+ *   a few compatible implementations raise 400 on this field, so turn it off then — the cost
+ *   is losing real usage, and the UI degrades to estimates.
  */
 export type ThinkingControlStyle =
-  | 'thinking_type'      // DeepSeek 官方标准: thinking: { type: 'disabled' | 'enabled' }
-  | 'enable_thinking'    // 阿里云百炼 / 硅基流动 / 火山方舟: enable_thinking: false | true
+  | 'thinking_type'      // DeepSeek official standard: thinking: { type: 'disabled' | 'enabled' }
+  | 'enable_thinking'    // Alibaba Bailian / SiliconFlow / Volcano Ark: enable_thinking: false | true
   | 'thinking_config'    // Google Gemini: thinking_config: { thinking_budget: 0 }
-  | 'think'              // Ollama 本地模型: think: false | true
-  | 'reasoning_effort'   // OpenAI 官方标准: reasoning_effort: 'none' | 'low' | ...
+  | 'think'              // Ollama local model: think: false | true
+  | 'reasoning_effort'   // OpenAI official standard: reasoning_effort: 'none' | 'low' | ...
 
 export interface ProviderQuirks {
   tokenParam?: 'max_tokens' | 'max_completion_tokens'
   omitTemperature?: boolean
   omitReasoningEffort?: boolean
   omitStreamUsage?: boolean
-  /** 思考控制风格：定义该提供商使用何种线格式控制思考/非思考模式 */
+  /** Thinking-control style: declares which wire format this provider uses to control thinking / non-thinking mode */
   thinkingStyle?: ThinkingControlStyle
   /**
-   * 是否使用 thinking.type 控制思考（DeepSeek 官方等）
-   * 当思考档位为 'none' 时发送 thinking: { type: 'disabled' }，开启思考时发送 thinking: { type: 'enabled' }
+   * Whether thinking is controlled via thinking.type (DeepSeek official and alike)
+   * When the tier is 'none' send thinking: { type: 'disabled' }; when thinking is on send thinking: { type: 'enabled' }
    */
   thinkingTypeParam?: boolean
   /**
-   * 是否使用 enable_thinking 参数控制思考（阿里云百炼、硅基流动、火山方舟等）
-   * 当思考档位为 'none' 时发送 enable_thinking: false，开启思考时发送 enable_thinking: true
+   * Whether thinking is controlled via the enable_thinking parameter (Alibaba Bailian, SiliconFlow, Volcano Ark, etc.)
+   * When the tier is 'none' send enable_thinking: false; when thinking is on send enable_thinking: true
    */
   enableThinkingParam?: boolean
   /**
-   * 是否使用 thinking_config 参数控制思考（Google Gemini 等）
-   * 当思考档位为 'none' 时发送 thinking_config: { thinking_budget: 0 }
+   * Whether thinking is controlled via the thinking_config parameter (Google Gemini, etc.)
+   * When the tier is 'none' send thinking_config: { thinking_budget: 0 }
    */
   thinkingConfigParam?: boolean
   /**
-   * 是否使用 think 参数控制思考（Ollama 本地模型）
-   * 当思考档位为 'none' 时发送 think: false，开启思考时发送 think: true
+   * Whether thinking is controlled via the think parameter (Ollama local model)
+   * When the tier is 'none' send think: false; when thinking is on send think: true
    */
   thinkParam?: boolean
 }
 
 /**
- * 表单字段：预设用声明的方式告诉界面「我要填哪些东西」。
+ * Form fields: a preset tells the UI declaratively 'what I need filled in'.
  *
- * 这是「预设」这个概念的核心——不同提供商、不同兼容格式需要的配置并不一样，
- * 差异就体现在这里声明的字段上，表单照着渲染，而不是写死一套再靠 if 打补丁。
+ * This is the core of the 'preset' concept — different providers and compatibility formats
+ * need different config, and the difference shows up in the fields declared here; the form
+ * renders accordingly, instead of hardcoding one set and patching it with ifs.
  */
 export type PresetFieldKind = 'text' | 'password' | 'textarea' | 'number'
 
 export interface PresetField {
-  /** 写回 ProviderConfig 的哪个键 */
+  /** Which ProviderConfig key to write back to */
   key: PresetFieldKey
   label: string
   kind: PresetFieldKind
-  /** 占位符；不写则用预设里的默认值 */
+  /** Placeholder; omitted falls back to the default value in the preset */
   placeholder?: string
-  /** 字段下方的说明 */
+  /** Description below the field */
   hint?: string
-  /** 字段上方的警示条（如自定义地址的安全提醒） */
+  /** Warning bar above the field (e.g. the security reminder for a custom address) */
   warning?: string
   optional?: boolean
 }
@@ -101,105 +106,112 @@ export interface PresetField {
 export type PresetFieldKey = 'apiKey' | 'baseUrl' | 'apiVersion' | 'extraHeaders' | 'maxTokens'
 
 /**
- * 一条提供商预设。
+ * One provider preset.
  *
- * 预设只是**创建提供商时的模板**：它提供地址、端点、鉴权方式与表单字段。
- * 用户从预设创建出提供商之后，那条配置就完全归用户所有——
- * 改 Key、加删模型都不再受预设影响。
+ * A preset is only the **template when creating a provider**: it supplies address, endpoint,
+ * auth method, and form fields. After the user creates a provider from the preset, that
+ * config belongs entirely to the user — changing the key or adding/removing models is no longer
+ * affected by the preset.
  *
- * 模型迭代迅速，不预设死固定的模型列表，配置后自动拉取提供商模型目录或由用户输入。
+ * Models iterate fast, so a fixed model list is not preset; after config the provider model
+ * catalog is pulled automatically, or the user enters models manually.
  */
 /**
- * 预设里「已知模型」的元信息。
+ * Metadata for 'known models' in a preset.
  *
- * 既作为从预设创建提供商时的初始推荐模型，也在手动输入或远端拉取模型 ID 时，
- * 自动补全对应的显示名、官方上下文长度（如 1M / 128K）、模态（多模态/视觉能力）与思考档位映射。
+ * Serves both as the initial recommended model when creating a provider from the preset, and,
+ * when entering or pulling a remote model id manually, to auto-complete the matching display
+ * name, official context length (e.g. 1M / 128K), modality (multimodal/vision capability),
+ * and thinking-tier mapping.
  */
 export interface KnownModel {
   id: string
-  /** 界面友好显示名 */
+  /** UI-friendly display name */
   name?: string
-  /** 上下文窗口大小（token 数量） */
+  /** Context window size (token count) */
   contextWindow: number
-  /** 支持的输入模态 */
+  /** Supported input modalities */
   inputModalities: InputModality[]
-  /** 针对该模型的思考档位映射（可选） */
+  /** Thinking-tier mapping for this model (optional) */
   effortMap?: EffortMap
 }
 
 export interface ProviderPreset {
   id: string
-  /** 界面显示名 */
+  /** Display name in the UI */
   label: string
-  /** 一句话说明 */
+  /** One-line description */
   note: string
   /**
-   * API 根地址。预设已内置，因此选预设时**不需要**渲染地址输入框。
-   * 只有自定义提供商才要用户自己填。
+   * API root address. Built into the preset, so selecting a preset **does not** render an
+   * address input box. Only custom providers ask the user to fill it.
    */
   baseUrl: string
-  /** 已知推荐模型列表与元信息 */
+  /** Known recommended model list with metadata */
   knownModels?: KnownModel[]
-  /** 是否支持工具调用（超级导师读写笔记、出题、阅卷都依赖它） */
+  /** Whether tool calls are supported (the super tutor reads/writes notes, sets exams, and grades, all depend on it) */
   toolCalls: boolean
-  /** 申请 Key 的控制台地址；没有就省略 */
+  /** Console address where a key is obtained; omitted when absent */
   consoleUrl?: string
   quirks?: ProviderQuirks
   /**
-   * 内置预设的思考档位映射（见 EffortMap）。给「官方档位制与协议默认对不上」
-   * 的家兜底：DeepSeek / GLM 只有 low / high / max 没有 medium，官方又把 high
-   * 定为平衡默认档，medium 就落到它。用户配置与模型级的同名键会覆盖这里
-   * （级联合成在 ai/settings 的 resolveProvider）。
+   * Built-in preset thinking-tier mapping (see EffortMap). A fallback for vendors whose
+   * official tier scheme does not line up with the protocol default: DeepSeek / GLM have only
+   * low / high / max, no medium, and the official default high is set as the balanced tier,
+   * so medium lands on it. Same-named keys in user config and at model level override here
+   * (cascade composition in resolveProvider in ai/settings).
    */
   effortMap?: EffortMap
-  /** 线上协议；省略即 'openai' */
+  /** Online protocol; omitted means 'openai' */
   protocol?: ProviderProtocol
   /**
-   * 该预设允许用户改用的协议列表（第一个为默认）。
-   * 目前只有 OpenAI 官方声明：Chat Completions 与 Responses 都支持，
-   * 但「推理模型 + Function Tools」在 Chat Completions 上会被服务端拒绝，
-   * 需要能就地切到 Responses。未声明的预设不允许切换。
+   * Protocol list this preset allows the user to switch to (first is the default).
+   * Currently declared only for official OpenAI: both Chat Completions and Responses are
+   * supported, but 'reasoning model + Function Tools' is rejected on Chat Completions by the
+   * server, and Responses must be switchable to on the spot. Undeclared presets cannot switch.
    */
   protocols?: ProviderProtocol[]
-  /** 模型目录端点路径，省略即 '/models' */
+  /** Model catalog endpoint path; omitted means '/models' */
   modelsPath?: string
-  /** 单轮输出上限，省略即用运行时默认值 */
+  /** Per-turn output cap; omitted uses the runtime default */
   maxTokens?: number
-  /** API 版本默认值（预设声明了 apiVersion 字段时才有意义） */
+  /** API version default value (meaningful only when the preset declares an apiVersion field) */
   apiVersion?: string
-  /** 额外的接入说明，展示在 Key 输入框下方 */
+  /** Extra setup note, shown below the key input box */
   setupHint?: string
-  /** 鉴权方式的一句话说明，显示在 API Key 字段下方 */
+  /** One-line auth-method description, shown below the API Key field */
   authHint?: string
   /**
-   * 服务端工具的**内置默认**（DeepSeek：联网搜索 + 阅读链接全开）。
-   * 字段存在 = 这家预设支持服务端工具，设置页才渲染两个开关组件；
-   * 用户在基础配置里的显式设置（ProviderConfig.serverTools）覆盖这里。
+   * **Built-in default** for server-side tools (DeepSeek: web search + read URL both on).
+   * Field present = this preset supports server-side tools, and the settings page renders the
+   * two toggle components; the user's explicit setting in base config
+   * (ProviderConfig.serverTools) overrides this.
    */
   serverTools?: ServerToolConfig
   /**
-   * Files API 的**内置默认**（DeepSeek：开箱即用）。
-   * 其余预设不声明——高级配置里仍可手动开关，默认值为关。
+   * **Built-in default** for the Files API (DeepSeek: works out of the box). Other presets do
+   * not declare it — it can still be toggled manually in advanced config, off by default.
    */
   files?: FilesApiConfig
-  /** 端点路径（用于展示「实际请求」） */
+  /** Endpoint path (for showing the 'actual request') */
   chatPath: string
   /**
-   * 这个预设的表单字段。
-   * 预设已内置地址，因此 form 里**不包含 baseUrl**——选了预设就不用填地址。
+   * This preset's form fields.
+   * The preset already bundles the address, so form **does not include baseUrl** — picking a
+   * preset means no address to fill.
    */
   form: PresetField[]
 }
 
 /**
- * Command Code Go 网关地址。Go 套餐没有 Provider API 权限，
- * 调标准 OpenAI 兼容端点会返回 403 upgrade_required，只能走这个私有网关。
+ * Command Code Go gateway address. The Go plan has no Provider API access; calling the standard
+ * OpenAI-compatible endpoint returns 403 upgrade_required, and only this private gateway works.
  */
 export const COMMANDCODE_BASE_URL = 'https://api.commandcode.ai'
 
-/* ---------- 表单字段的组装助手 ---------- */
+/* ---------- Form-field assembly helpers ---------- */
 
-/** API Key 字段（各家措辞与提示不同，所以由调用方给出） */
+/** API Key field (wording and hint differ per vendor, so the caller supplies them) */
 const keyField = (patch: Partial<PresetField> = {}): PresetField => ({
   key: 'apiKey',
   label: 'API Key',
@@ -209,15 +221,15 @@ const keyField = (patch: Partial<PresetField> = {}): PresetField => ({
 })
 
 /**
- * 预设提供商的表单：**只有 API Key**。
- * 地址与端点都由预设决定，选预设就不用填地址。
+ * Preset provider form: **API Key only**.
+ * Address and endpoint are decided by the preset; picking a preset means no address to fill.
  */
 const presetForm = (opts: { keyHint?: string; extra?: PresetField[] } = {}): PresetField[] => [
   keyField({ hint: opts.keyHint ?? '仅保存在本机，请求由主进程直发该服务。' }),
   ...(opts.extra ?? []),
 ]
 
-/** 自定义提供商共用的「额外请求头」字段 */
+/** Shared 'extra request headers' field for custom providers */
 const extraHeadersField = (): PresetField => ({
   key: 'extraHeaders',
   label: '额外请求头',
@@ -228,18 +240,20 @@ const extraHeadersField = (): PresetField => ({
 })
 
 /**
- * Go 套餐目录入口（免鉴权，Go Key 在标准端点上本来也会被拒）。
- * 列表只给 id / name / context_length，因此套餐归属要在客户端自行筛选。
+ * Go plan catalog entry (auth-free; on the standard endpoint the Go key would be rejected
+ * anyway). The list gives only id / name / context_length, so plan membership must be filtered
+ * on the client side.
  */
 export const COMMANDCODE_MODELS_PATH = '/provider/v1/models'
 
 /**
- * Go 套餐包含哪些模型（镜像官方 plans/go 页与官方 CLI 的判定）。
+ * Which models the Go plan includes (mirrors the official plans/go page and the official CLI's
+ * determination).
  *
- * 规则：开源模型全含（deepseek、moonshotai、zai-org、MiniMaxAI、xiaomi、
- * Qwen、stepfun、tencent、nvidia、thinkingmachines、poolside），
- * 外加少数 premium 例外；其余 premium（Claude、其它 GPT、Gemini、
- * 部分 Grok / Muse Spark / Fugu）不在套餐内，选了会被网关拒绝。
+ * Rule: all open-source models are included (deepseek, moonshotai, zai-org, MiniMaxAI, xiaomi,
+ * Qwen, stepfun, tencent, nvidia, thinkingmachines, poolside), plus a few premium exceptions;
+ * the rest of premium (Claude, other GPT, Gemini, some Grok / Muse Spark / Fugu) is not in the
+ * plan, and picking one is rejected by the gateway.
  */
 const GO_PREMIUM_EXCEPTIONS = new Set([
   'gpt-5.6-luna',
@@ -247,13 +261,13 @@ const GO_PREMIUM_EXCEPTIONS = new Set([
   'meta/muse-spark-1.2-contributor',
 ])
 
-/** 整条产品线都是 premium 的前缀，Go 套餐一律不含 */
+/** Prefix for an entire premium product line; the Go plan never includes it */
 const GO_PREMIUM_ONLY_PREFIXES = ['google/', 'sakana/', 'anthropic/']
 
-/** 短名（斜杠之后）以这些品牌开头的模型同样视为 premium，防御上游目录变动 */
+/** Models whose short name (after the slash) starts with these brands are likewise treated as premium, guarding against upstream catalog changes */
 const GO_PREMIUM_BRANDS = ['claude-', 'gpt-', 'gemini-', 'grok-', 'fugu-', 'muse-spark-']
 
-/** 该模型 id 是否属于 Go 套餐（false 时即使网关列出也用不了） */
+/** Whether this model id belongs to the Go plan (when false it cannot be used even if listed by the gateway) */
 export function isGoPlanModel(id: string): boolean {
   if (GO_PREMIUM_EXCEPTIONS.has(id)) return true
   if (GO_PREMIUM_ONLY_PREFIXES.some((p) => id.startsWith(p))) return false
@@ -263,12 +277,14 @@ export function isGoPlanModel(id: string): boolean {
 }
 
 /**
- * 内置提供商预设（仅作为「创建提供商」时的模板）。
+ * Built-in provider presets (template for 'create provider' only).
  *
- * 每条预设提供地址、端点、鉴权方式，并用 `form` 声明要填哪些字段。
- * 模型迭代迅速，不再内置硬编码的模型预设，填入 API 地址与 Key 后自动向提供商获取可用模型列表。
+ * Each preset supplies address, endpoint, and auth method, and declares which fields to fill
+ * with `form`. Models iterate fast, so no hardcoded model presets are bundled; after the API
+ * address and key are entered, the available model list is fetched from the provider
+ * automatically.
  */
-/** 已知模型构造助手 */
+/** Known-model construction helper */
 const known = (
   id: string,
   contextWindow: number,
@@ -297,8 +313,8 @@ export const PROVIDERS: ProviderPreset[] = [
     toolCalls: true,
     quirks: { thinkingStyle: 'thinking_type', thinkingTypeParam: true },
     effortMap: { none: 'omit', medium: 'high' },
-    // DeepSeek 开放的服务端工具与云端文件：预设内置默认值，配置页开箱即用（用户可关）。
-    // 服务端工具声明存在 = 设置页才渲染那两个开关；其它预设没有这个字段、不展示。
+    // Server-side tools and cloud files opened by DeepSeek: the preset bundles defaults, usable out of the box on the config page (the user can turn off).
+    // The server-side tool declaration being present = the settings page renders those two toggles; other presets have no such field and do not show them.
     serverTools: { webSearch: true, readUrl: true },
     files: { enabled: true },
     consoleUrl: 'https://platform.deepseek.com/api_keys',
@@ -579,32 +595,34 @@ export const PROVIDERS: ProviderPreset[] = [
   },
 ]
 
-/** 默认提供商：DeepSeek 官方（新用户建号时可选填它的 Key） */
+/** Default provider: DeepSeek official (new users may fill in its key on account creation) */
 export const DEFAULT_PROVIDER_ID = 'deepseek'
 
-/** 预设的 id 集合：用于「这个 id 是否来自预设」的判断 */
+/** Set of preset ids: used for the 'does this id come from a preset' check */
 export const BUILTIN_IDS: ReadonlySet<string> = new Set(PROVIDERS.map((p) => p.id))
 
-/** 按 id 取预设 */
+/** Get a preset by id */
 export const getPreset = (id: string): ProviderPreset | undefined =>
   PROVIDERS.find((p) => p.id === id)
 
 /**
- * 取预设；自定义提供商没有预设，返回 undefined。
- * 不要在这里「造一个假的预设」——自定义的地址与协议会被悄悄覆盖掉。
+ * Get the preset; a custom provider has none and returns undefined.
+ * Do not 'fabricate a fake preset' here — the custom address and protocol would be silently
+ * overwritten.
  */
 export const presetOf = getPreset
 
 /**
- * 按模型 ID 查预设里的已知元信息（显示名、上下文长度与模态），用于填模型时自动补全。
- * 查不到返回 undefined，调用方按「未知」处理。
+ * Look up known metadata in a preset by model id (display name, context length, and modality),
+ * for auto-completion when filling a model. Returns undefined when not found; the caller treats
+ * it as unknown.
  */
 export function knownModelOf(presetId: string, modelId: string): KnownModel | undefined {
   const clean = modelId.trim()
   if (!clean) return undefined
   const cleanLower = clean.toLowerCase()
 
-  // 1. 优先查当前预设
+  // 1. Look up the current preset first
   const targetPreset = getPreset(presetId)
   if (targetPreset?.knownModels) {
     const found = targetPreset.knownModels.find(
@@ -615,7 +633,7 @@ export function knownModelOf(presetId: string, modelId: string): KnownModel | un
     if (found) return found
   }
 
-  // 2. 查全部预设（支持自定义中转或带 vendor 前缀的聚合模型）
+  // 2. Look up all presets (supports custom relays or aggregated models with a vendor prefix)
   for (const preset of PROVIDERS) {
     if (!preset.knownModels) continue
     const found = preset.knownModels.find(
@@ -632,33 +650,36 @@ export function knownModelOf(presetId: string, modelId: string): KnownModel | un
 
 export const isBuiltinId = (id: string): boolean => BUILTIN_IDS.has(id)
 
-/** 该预设的第一个已知模型 ID；没有已知模型时返回空串 */
+/** First known model id of this preset; returns an empty string when there are no known models */
 export const firstKnownModelId = (preset: ProviderPreset | undefined): string =>
   preset?.knownModels?.[0]?.id ?? ''
 
 /**
- * 拼接端点地址：
- * 1. baseUrl 末尾的 `/` 去掉，再补上路径；
- * 2. 如果 baseUrl 已经包含了该目标路径（用户误填完整端点），直接返回，避免重复拼接；
- * 3. 智能消除 `/v1` 重叠：如果 baseUrl 已以 `/v1` 结尾，而 path 以 `/v1/` 开头（如 Anthropic 的 /v1/messages），
- *    自动消除重复的 `/v1`，避免中转站统一使用 .../v1 时拼成 .../v1/v1/messages；
- * 4. 同样如果 baseUrl 已经以 `/messages` 结尾而 path 是 `/v1/messages`，避免重复拼接。
+ * Assemble the endpoint address:
+ * 1. Strip the trailing `/` from baseUrl, then append the path;
+ * 2. If baseUrl already contains the target path (user mistyped a full endpoint), return it
+ *    directly to avoid double assembly;
+ * 3. Smart removal of the `/v1` overlap: if baseUrl already ends in `/v1` while path starts with
+ *    `/v1/` (e.g. Anthropic's /v1/messages), drop the duplicate `/v1` automatically, so a relay
+ *    using .../v1 uniformly does not assemble .../v1/v1/messages;
+ * 4. Likewise, if baseUrl already ends in `/messages` while path is `/v1/messages`, avoid the
+ *    duplicate assembly.
  */
 export function endpoint(baseUrl: string, path: string): string {
   const base = baseUrl.trim().replace(/\/+$/, '')
   const normPath = path.startsWith('/') ? path : `/${path}`
 
-  // 如果 base 已经以该完整路径结尾，直接返回，避免重复拼接
+  // If base already ends in this full path, return it directly to avoid double assembly
   if (base.endsWith(normPath)) {
     return base
   }
 
-  // 消除 baseUrl 与 path 之间的 /v1 重叠（例如 base 为 'https://proxy.com/v1' 且 path 为 '/v1/messages'）
+  // Remove the /v1 overlap between baseUrl and path (e.g. base 'https://proxy.com/v1' and path '/v1/messages')
   if (base.endsWith('/v1') && normPath.startsWith('/v1/')) {
     return `${base}${normPath.slice(3)}`
   }
 
-  // 避免用户填入完整 /messages 后缀时与 /v1/messages 重叠
+  // Avoid overlap when the user filled a full /messages suffix with /v1/messages
   if (normPath.startsWith('/v1/') && base.endsWith(normPath.slice(3))) {
     return base
   }

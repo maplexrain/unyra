@@ -1,9 +1,11 @@
 /**
- * 超级导师设置 →「记忆管理」分页。
+ * Super-mentor settings → 'Memory management' tab.
  *
- * 界面本身在 components/agent/MemoryManager：文档区那枚记忆页签用的是同一份实现
- * （从前这里是两份，一份按目标平铺、一份只看单个目标，同一件事要看两个地方）。
- * 这里只负责「设置页里的分页长什么样」——外面套 pane 的滚动容器，外壳交给管理器自己。
+ * The UI itself lives in components/agent/MemoryManager: the memory tab in the document area
+ * uses the same implementation (previously there were two copies — one flat by goal, one
+ * viewing a single goal; the same thing had to be checked in two places). This file only owns
+ * what the settings-page tab looks like: the pane scroll container wraps it outside; the shell
+ * is left to the manager itself.
  */
 import MemoryManager from '../agent/MemoryManager'
 import type { LearningGoal, MemoryStore } from '../../learn/types'
@@ -12,7 +14,7 @@ import type { MemoryInput, MemoryPatch } from '../../learn/memory'
 interface MemoryTabProps {
   goals: LearningGoal[]
   memory: MemoryStore
-  /** 当前目标：新建工作记忆时的默认归属 */
+  /** Current goal: default owner when creating a new working memory */
   activeGoalId: string | null
   onCreate: (input: MemoryInput) => void
   onUpdate: (uuid: string, patch: MemoryPatch) => void

@@ -1,10 +1,12 @@
 /**
- * 连续同一位 agent 的消息：实体牌堆。
+ * Consecutive messages from the same agent: the physical card deck.
  *
- * 当前卡按原尺寸摊在最上面；整叠不倾斜，左边框与上边框对齐。后面的卡仍是
- * 完整消息卡（不缩成卡头、不缩放），只靠自身高度差、纵深、高斯模糊与压暗区分层级。
- * 切换由 useCardDeckSpring 的
- * 阻尼弹簧驱动：前卡先挥出、越过轮廓后落回后层，其余卡再级联跟上。
+ * The current card lays at its original size on top; the whole deck is not tilted — left and top
+ * borders align. Cards behind are still full message cards (not shrunk to a card head, not
+ * scaled); hierarchy is distinguished only by their own height difference, depth, Gaussian
+ * blur and darkening. Switching is driven by the useCardDeckSpring damping spring: the front
+ * card sweeps out first, falls back to the rear layer after clearing the outline, then the rest
+ * cascade after.
  */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
@@ -29,7 +31,7 @@ function ordinal(index: number): string {
   return String(index + 1).padStart(2, '0')
 }
 
-/** 卡壳：把注册回调钉在每张卡自己身上，父组件重渲染不会重置弹簧状态 */
+/** Card shell: pins the registered callback onto each card itself, so a parent re-render does not reset spring state */
 function CardShell({
   id,
   depth,
@@ -80,8 +82,8 @@ function CardShell({
       style={{
         transformOrigin: '50% 14%',
         ...(inDeck ? { top: `${topOffset}px` } : {}),
-        // 后卡的虚化 / 压暗强度交给 CSS（见 card-stack.css 的 back 规则）：
-        // 卡面的 filter 必须跟着“角色”走，不能钉在 inline style 上。
+        // Rear-card blur / darkening intensity is handed to CSS (see the back rule in card-stack.css):
+        // the card face's filter must follow the 'role', it cannot be pinned on inline style.
         ...(inDeck && depth > 0
           ? ({
               '--moji-card-back-blur': `${Math.min(2.2, 0.8 + depth * 0.4)}px`,
@@ -104,25 +106,25 @@ export function MessageCardStack({
   onCardRef,
 }: {
   items: MessageCardItem[]
-  /** 引用跳转 / 深链目标：落在这组里时自动把那张摊开 */
+  /** Citation jump / deep-link target: when landing in this group, auto-expand that card */
   focusId?: string | null
-  /** 牌堆左侧的身份头像；卡牌本身只装消息，不再套整行 */
+  /** Identity avatar at the deck's left; the card itself holds only the message, no longer a whole-row wrapper */
   leading?: ReactNode
-  /** 牌堆上方的身份行（agent 名 / 状态 / 时间范围） */
+  /** Identity row above the deck (agent name / status / time range) */
   heading?: ReactNode
-  /** 牌堆下方的挂件（如 work 面板）：与气泡左缘、宽度对齐 */
+  /** Affix below the deck (e.g. work panel): aligned with the bubble's left edge and width */
   footer?: ReactNode
-  /** 每张卡的外壳登记：滚动定位与深链跳转用 */
+  /** Each card's shell registration: used by scroll locate and deep-link jump */
   onCardRef?: (id: string, el: HTMLDivElement | null) => void
 }) {
-  /** null = 跟最新；用户点过卡后锁定到他选的那张 */
+  /** null = follow latest; after the user clicks a card, lock to the one they chose */
   const [selected, setSelected] = useState<number | null>(null)
   const [expanded, setExpanded] = useState(false)
-  /** 旧顶卡这次走哪种切换：上一条让新卡滑入，下一条抽走旧卡 */
+  /** Which transition the old top card takes this time: previous item slides the new card in, next item pulls the old card away */
   const [exitDir, setExitDir] = useState<1 | -1>(1)
   const rootRef = useRef<HTMLDivElement | null>(null)
   const viewRef = useRef<HTMLDivElement | null>(null)
-  /** 上一次视图里每张卡的位置；展开和收起共用，用来做 FLIP 平移 */
+  /** Each card's position in the previous view; shared by expand and collapse, used for the FLIP translation */
   const flipRects = useRef<Map<string, DOMRect> | null>(null)
   const flipHeight = useRef<number | null>(null)
   const itemOrderRef = useRef(items)
@@ -138,8 +140,9 @@ export function MessageCardStack({
       ? 0
       : Math.min(items.length - 1, selected ?? (focusIndex >= 0 ? focusIndex : lastIndex))
 
-  /** 牌堆顺序：当前卡 → 下一张 → 再下一张；到末尾后环回 01。
-   *  例如 01 在最上面时，下面必须是 02、再下面 03，不能跳成 01 → 03 → 02。
+  /**
+   * Deck order: current card → next → next-after; wrap back to 01 at the end.
+   * e.g. when 01 is on top, below it must be 02, then 03 — never 01 → 03 → 02.
    */
   const deckOrder = items.length
     ? Array.from({ length: items.length }, (_, depth) => (activeIndex + depth) % items.length)
@@ -155,7 +158,7 @@ export function MessageCardStack({
     motion,
   })
 
-  /** 展开 / 收起：卡片从上一视图位置平移到当前视图槽位，按消息顺序接力 */
+  /** Expand / collapse: cards translate from their previous-view position to the current-view slot, handed off in message order */
   useLayoutEffect(() => {
     const oldRects = flipRects.current
     flipRects.current = null
@@ -180,7 +183,7 @@ export function MessageCardStack({
       if (Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5) return
       el.style.transition = 'none'
       el.style.translate = `${dx}px ${dy}px`
-      // 只在真的平移时提示合成层，落定就撤（常驻会让卡长期留在图层上、正文发软）
+      // Only hint the compositor during an actual translation; remove it once settled (keeping it resident leaves the card on its layer long-term, blurring the body)
       el.style.willChange = 'transform'
       if (expanded) el.style.zIndex = String(slots.length - moving.size)
       moving.add(el)
@@ -194,7 +197,7 @@ export function MessageCardStack({
       view.style.transition = 'none'
       view.style.height = `${oldHeight}px`
     }
-    // 先让浏览器吃到“旧位置”，下一帧再开始平移，避免首帧直接出现在终点的闪现
+    // Let the browser take in the 'old position' first; start the pan next frame, avoiding a flash where the first frame appears at the endpoint
     void root.offsetWidth
 
     let raf = 0
@@ -203,10 +206,10 @@ export function MessageCardStack({
       moving.forEach((el) => {
         el.style.transition = 'none'
         el.style.removeProperty('translate')
-        // 只清 FLIP 自己写上去的临时层级（只有展开方向会写）。
-        // 收起方向的内联 z-index 属于牌堆弹簧（30 - depth），这时弹簧的帧循环
-        // 早就落定停跑了，删掉就再没人写回来——层序退回 DOM 顺序，
-        // 后渲染的后卡会盖住前卡，看起来就是"后卡糊在前卡上面"。
+        // Clear only the temporary layers FLIP wrote itself (only the expand direction writes them).
+        // The collapse-direction inline z-index belongs to the deck spring (30 - depth); by then the spring's frame loop
+        // has long settled and stopped running, so deleting it means nobody writes it back — layer order falls back to DOM order,
+        // the later-rendered rear card covers the front one, reading as 'rear card smeared over the front card'.
         if (expanded) el.style.removeProperty('z-index')
         el.style.removeProperty('will-change')
         el.style.removeProperty('transition')
@@ -326,7 +329,7 @@ export function MessageCardStack({
       id={item.id}
       depth={depth}
       inDeck={inDeck}
-      // 卡片序号 index（1 起，顶层=1）：top = (num - index) * 10
+      // Card sequence index (1-based, top = 1): top = (num - index) * 10
       topOffset={(items.length - 1 - depth) * CARD_STACK_LAYER_OFFSET}
       onCardRef={onCardRef}
       registerCard={registerCard}
@@ -383,7 +386,7 @@ export function MessageCardStack({
               className="moji-expanded-stack flex flex-col gap-2"
               style={{ height: 'auto' }}
             >
-              {/* 展开后按消息原本的时间顺序 01 → 02 → 03 铺开，不再按牌堆环顺序 */}
+              {/* After expand, lay out in the messages' original time order 01 → 02 → 03, no longer the deck ring order */}
               {items.map((item, index) => card(item, index, 0, false))}
             </div>
           ) : (

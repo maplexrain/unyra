@@ -1,33 +1,38 @@
 /**
- * 函数表达式里的分数次幂改写。
+ * Rewrite fractional powers in function expressions.
  *
- * 为什么要有这个模块：
- * 文档里的 ```plot 默认走 function-plot 的**区间采样器**（interval-arithmetic-eval），
- * 它对 `x^(1/3)` 这类分数次幂无能为力——最后落到 interval-arithmetic 的 pow 里，
- * 那里只接受整数指数，遇到 1/3 就 console.warn 一句
- * "power is not an integer, you should use nth-root instead" 并返回**空集**。
+ * Why this module exists: ```plot in docs defaults to function-plot's **interval sampler**
+ * (interval-arithmetic-eval), which cannot handle fractional powers like `x^(1/3)`. It ends
+ * up in interval-arithmetic's pow, which only accepts integer exponents; on 1/3 it
+ * console.warns "power is not an integer, you should use nth-root instead" and returns the
+ * **empty set**.
  *
- * 危害不只是刷屏（一次绘制 = 每个采样区间警告一次，宽度 640 的图约 1280 条）：
- * 空集在采样器里的含义是「这一段函数没定义」，于是**整条曲线一个点都不画**。
- * 用户文档里 `1.25-x+x^(1/3)` 那张图因此是全空的。
+ * The harm is more than log spam (one draw warns once per sampled interval; a 640-wide chart
+ * is about 1280 lines): in the sampler the empty set means 'this segment of the function is
+ * undefined', so **the whole curve draws no point at all**. The `1.25-x+x^(1/3)` chart in the
+ * user's doc was therefore empty.
  *
- * 库自己在警告里给了答案（use nth-root），这里就照做：
+ * The library itself gives the answer in the warning (use nth-root), and that is what we do:
  *   x^(1/3)  → nthRoot(x,3)
  *   x^(2/3)  → nthRoot(x,3)^(2)
  *   x^(-1/3) → nthRoot(x,3)^(-1)
- * nthRoot 在两条采样路径（区间库与 built-in-math-eval）里都实现了，而且奇数次方根
- * 支持负数，所以改完比原写法**更准**：负半轴的曲线也画得出来。
+ * nthRoot is implemented in both sampling paths (interval library and built-in-math-eval),
+ * and odd roots support negatives, so the rewrite is **more accurate** than the original:
+ * the negative half-axis curve can draw too.
  *
- * 以下情形不改写（宁可留个警告，也不能把意思改错）：
- * - 整数指数：库自己算得了（含 x^(4/2) 这种）；
- * - 分母超过 MAX_ROOT：多半不是人写的分数，改出来又慢又没意义；
- * - 小数指数找不到足够接近的分数（例如 x^0.333，谁也不知道他想写的是不是 1/3）；
- * - 乘方链（两侧还有 ^）：^ 是右结合，改写一处会改掉整串的意思，例如 x^(1/3)^2。
+ * The following are not rewritten (a warning beats changing the meaning):
+ * - integer exponent: the library computes it (including cases like x^(4/2));
+ * - denominator over MAX_ROOT: probably not a human-written fraction; rewriting is slow and
+ *   pointless;
+ * - decimal exponent with no close enough fraction (e.g. x^0.333; nobody knows whether they
+ *   meant 1/3);
+ * - power chains (another `^` on either side): `^` is right-associative; rewriting one spot
+ *   changes the meaning of the whole chain, e.g. x^(1/3)^2.
  */
 
-/** 分母上限：超过它说明指数不是「人写的分数」，不改写 */
+/** Denominator cap: beyond it the exponent is not a 'human-written fraction', do not rewrite */
 const MAX_ROOT = 64
-/** 小数指数与所取分数的允许误差（相对值） */
+/** Allowed tolerance between a decimal exponent and the matched fraction (relative) */
 const RATIO_EPS = 1e-6
 
 type Fraction = { p: number; q: number }
@@ -35,12 +40,13 @@ type Exponent = Fraction & { end: number }
 
 const NUMBER_RE = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/
 const RATIONAL_RE = /^([+-]?(?:\d+(?:\.\d*)?|\.\d+))\s*\/\s*([+-]?(?:\d+(?:\.\d*)?|\.\d+))$/
-/** 名字/数字字符：往前找底时用得上 */
+/** Name/digit characters: used when searching backward for the base */
 const WORD_RE = /[A-Za-z0-9_.]/
 
 /**
- * 把 index 上的表达式字段里所有能安全改写的分数次幂换成 nthRoot 形式。
- * 是纯函数：同一份文档每次渲染得到同样的结果，也方便单测。
+ * Replace every safely rewritable fractional power in the expression fields at index with
+ * nthRoot form. Pure function: the same document renders the same result each time, and unit
+ * tests stay easy.
  */
 export function rewritePowers(expr: string): string {
   if (!expr.includes('^')) return expr
@@ -59,7 +65,7 @@ export function rewritePowers(expr: string): string {
       i += 1
       continue
     }
-    // 乘方链：x^(1/3)^2 里那个 1/3 其实是 x 的指数之底，改写会改掉结合顺序
+    // Power chain: the 1/3 in x^(1/3)^2 is actually the exponent of x's base; rewriting it changes the associativity
     if (nonSpaceAt(expr, exp.end) === '^' || nonSpaceBefore(expr, base.start - 1) === '^') {
       i = exp.end
       continue
@@ -74,8 +80,9 @@ export function rewritePowers(expr: string): string {
 }
 
 /**
- * 归一化 data 里的表达式字段（fn/x/y/r 与 derivative.fn）。
- * 只返回改了表达式的**新对象**，其余字段按原样带过去，输入不被改动。
+ * Normalize expression fields in data (fn/x/y/r and derivative.fn).
+ * Returns a **new object** with only the expression changed; other fields pass through
+ * as-is, and the input is not mutated.
  */
 export function normalizePlotData<T>(data: T): T {
   if (!Array.isArray(data)) return data
@@ -96,13 +103,13 @@ export function normalizePlotData<T>(data: T): T {
   return out as unknown as T
 }
 
-/** nthRoot(base,q)^p 的写法；|p|<=1 时省掉多余的乘方 */
+/** nthRoot(base,q)^p notation; drop the extra power when |p|<=1 */
 function rootText(base: string, exp: Exponent): string {
   const root = `nthRoot(${base},${exp.q})`
   return exp.p === 1 ? root : `${root}^(${exp.p})`
 }
 
-/** 读 ^ 右边那段指数文字；是整数、或认不出分数时返回 null（交给库自己处理） */
+/** Read the exponent text to the right of ^; return null when it is an integer or the fraction is unrecognizable (leave to the library) */
 function readExponent(src: string, from: number): Exponent | null {
   const i = skipSpace(src, from)
   let text: string
@@ -122,7 +129,7 @@ function readExponent(src: string, from: number): Exponent | null {
   return frac ? { ...frac, end } : null
 }
 
-/** 指数文字化成既约分数；整数（含 x^(4/2)）与认不出的都返回 null */
+/** Reduce exponent text to a fraction; return null for integers (including x^(4/2)) and unrecognizable cases */
 function toFraction(text: string): Fraction | null {
   const t = text.trim()
   const m = RATIONAL_RE.exec(t)
@@ -140,11 +147,11 @@ function toFraction(text: string): Fraction | null {
   return approximate(value)
 }
 
-/** 用连分数找一个分母不超过 MAX_ROOT 的分数逼近 value；找不到返回 null */
+/** Use continued fractions to find a fraction with denominator ≤ MAX_ROOT approximating value; null if none */
 function approximate(value: number): Fraction | null {
   const sign = value < 0 ? -1 : 1
   const v = Math.abs(value)
-  // 收敛项的分子分母递推：h/k = a*h1+h2 / a*k1+k2
+  // Continued fraction numerator/denominator recurrence: h/k = (a*h1+h2)/(a*k1+k2)
   let hm2 = 0
   let hm1 = 1
   let km2 = 1
@@ -168,8 +175,8 @@ function approximate(value: number): Fraction | null {
 }
 
 /**
- * 找 ^ 左边那个「底」的范围：变量名、数字、函数调用 sin(x)、括号组 (1+x)。
- * 找不到（例如 `*` 直接挨着 ^）返回 null。
+ * Find the range of the 'base' to the left of ^: variable name, number, function call
+ * sin(x), parenthesized group (1+x). Return null when not found (e.g. `*` right next to ^).
  */
 function readBase(src: string, caret: number): { start: number; end: number } | null {
   let end = caret
@@ -184,13 +191,13 @@ function readBase(src: string, caret: number): { start: number; end: number } | 
     if (!WORD_RE.test(src[end - 1])) return null
     start = end - 1
   }
-  // 括号组前面可能是函数名（sin(...)），一起算进底里
+  // A function name may precede the parenthesized group (sin(...)); count it into the base as well
   let j = start
   while (j > 0 && WORD_RE.test(src[j - 1])) j -= 1
   return { start: j, end }
 }
 
-/** 从 open 处的 '(' 往后找配对的 ')'，返回其下标；没配上返回 -1 */
+/** Find the matching ')' after '(' at open; return its index, or -1 if unmatched */
 function matchParen(src: string, open: number): number {
   let depth = 0
   for (let i = open; i < src.length; i += 1) {
@@ -203,7 +210,7 @@ function matchParen(src: string, open: number): number {
   return -1
 }
 
-/** 从 close 处的 ')' 往前找配对的 '('，返回其下标；没配上返回 -1 */
+/** Find the matching '(' before ')' at close; return its index, or -1 if unmatched */
 function matchParenBack(src: string, close: number): number {
   let depth = 0
   for (let i = close; i >= 0; i -= 1) {
@@ -222,13 +229,13 @@ function skipSpace(src: string, from: number): number {
   return i
 }
 
-/** from 起第一个非空白字符；到头返回空串 */
+/** First non-whitespace character from from; empty string at end of range */
 function nonSpaceAt(src: string, from: number): string {
   const i = skipSpace(src, from)
   return i < src.length ? src[i] : ''
 }
 
-/** index 起往前第一个非空白字符；到头返回空串 */
+/** First non-whitespace character before index; empty string at start of range */
 function nonSpaceBefore(src: string, index: number): string {
   let i = index
   while (i >= 0 && isSpace(src[i])) i -= 1

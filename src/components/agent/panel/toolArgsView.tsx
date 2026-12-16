@@ -1,12 +1,15 @@
 /**
- * 工具卡片里「参数长什么样」与「旁白怎么排」这两件纯展示逻辑。
+ * The two pure presentation concerns in a tool card: 'what the arguments look like' and 'how
+ * the narration lays out'.
  *
- * 从 ToolCard.tsx 搬出来（那边只留组件）：两者都与折叠状态无关——paramOf 是纯函数，
- * MetaLines 是它那行旁白的排法，拆开只会多一个没人读的文件。
+ * Moved out of ToolCard.tsx (component stays there): both are independent of collapse state —
+ * paramOf is a pure function, MetaLines is the layout of its narration line; splitting them
+ * would only add a file nobody reads.
  *
- * eslint-disable-next-line react/only-export-components -- 这一条 fast-refresh 警告说的正是
- * 上面这件事：本文件同时导出一个纯函数与一个小展示件。两者的调用方都只有 ToolCard，
- * 为绕开这条规则再拆一个文件属于「为了拆而拆」（见 docs/refactor-plan.md 第 2 节第 3 条）。
+ * eslint-disable-next-line react/only-export-components -- this fast-refresh warning is exactly
+ * about the above: this file exports one pure function and one small presentational piece
+ * together. Their only caller is ToolCard; splitting another file just to dodge this rule is
+ * 'splitting for the sake of splitting' (see docs/refactor-plan.md section 2 item 3).
  */
 
 import { useMemo } from 'react'
@@ -16,10 +19,12 @@ import MarkdownView from '../../MarkdownView'
 import { renderNote } from '../../../lib/markdown'
 
 /**
- * 工具卡片的参数：execute 显示那段 JS 源码，其余（改造前留下的老工具名）仍是参数 JSON。
+ * Tool-card arguments: execute shows that JS source; the rest (old tool names left over from
+ * before the refactor) still show the argument JSON.
  *
- * execute 的参数是 { description, body } 两件：description 已经当标题了，正文里再摆一遍
- * 就是同一句话说两次；真正要看的是 body 那段代码——所以这里只给它，并且排好版、上好色。
+ * execute's arguments are { description, body }: description already serves as the title;
+ * repeating it in the body says the same sentence twice. What you actually want to see is the
+ * body code — so only that is given here, laid out and colored.
  */
 // eslint-disable-next-line react/only-export-components
 export function paramOf(part: Extract<AgentPart, { type: 'tool' }>): { text: string; lang: string } | null {
@@ -44,7 +49,7 @@ export function paramOf(part: Extract<AgentPart, { type: 'tool' }>): { text: str
         return { text: JSON.stringify(parsed, null, 2), lang: 'json' }
       }
     } catch {
-      // 参数非法时原样展示
+      // Show as-is when arguments are invalid
     }
   }
   try {
@@ -54,16 +59,18 @@ export function paramOf(part: Extract<AgentPart, { type: 'tool' }>): { text: str
       return { text: JSON.stringify(parsed, null, 2), lang: 'json' }
     }
   } catch {
-    // 参数非法时原样展示
+    // Show as-is when arguments are invalid
   }
   return part.args ? { text: part.args, lang: 'text' } : null
 }
 
 /**
- * 结果里那些"关于这次调用"的说明（调了哪些 api、日志、哪几次没生效等）。
+ * The notes in the result 'about this call' (which apis were called, logs, which calls did not
+ * take effect, etc.).
  *
- * 采用 Markdown 解析渲染，不再使用双斜杠模仿注释，支持加粗、列表等格式优雅呈现。
- * 展开体走 moji-md-soft：与折叠行同一档的小字暗色——它是旁注，不是正文。
+ * Rendered through Markdown parsing instead of mimicking comments with double slashes; bold,
+ * lists and other formats render gracefully. The expanded body uses moji-md-soft: the same
+ * small dimmed text as the collapsed row — it is a side note, not the body.
  */
 export function MetaLines({
   text,
@@ -72,7 +79,7 @@ export function MetaLines({
 }: {
   text: string
   className?: string
-  /** 换 markdown 根类的变体（moji-md-plain = 颜色听外层的，给要染色的头行用） */
+  /** Swap the markdown root class variant (moji-md-plain = color follows the outer layer, for tinted head lines) */
   mdClassName?: string
 }) {
   const html = useMemo(() => renderNote(text), [text])
@@ -83,7 +90,7 @@ export function MetaLines({
   )
 }
 
-/** 八角叉（octagon-x）的笔画：24×24、描边同 lucide 语言——「哪几次没生效」的标记 */
+/** Octagon-x stroke: 24×24, stroke in the lucide language — marker for 'which calls did not take effect' */
 function OctagonX({ size = 13 }: { size?: number }) {
   return (
     <svg
@@ -104,7 +111,7 @@ function OctagonX({ size = 13 }: { size?: number }) {
   )
 }
 
-/** 扳手：与折叠标题的 Wrench 同一个图形语言，标记「这是关于这次调用的账」 */
+/** Wrench: same visual language as the collapse-title Wrench, marks 'this is the account of this call' */
 function WrenchGlyph({ size = 13 }: { size?: number }) {
   return (
     <svg
@@ -124,9 +131,11 @@ function WrenchGlyph({ size = 13 }: { size?: number }) {
 }
 
 /**
- * 调用级失败的清单头（原文见 sandbox/execute 的 failureHeader）。原文以 ⛔ 开头——
- * 那是写给模型的锚点，界面上换成 SVG 八角叉，行文染警示色加重。
- * 黄底黄框退役：旁注不该比正文更抢眼，「没生效」这件事交给字色与字重说。
+ * Header for the call-level failure list (original text in sandbox/execute's failureHeader).
+ * It starts with ⛔ — that is the anchor for the model; in the UI it is swapped for an SVG
+ * octagon cross, and the text is tinted in warning color and weight.
+ * Yellow background and frame retired: a side note should not outshine the body; 'did not
+ * take effect' is conveyed by text color and weight.
  */
 export function SoftLead({ text }: { text: string }) {
   const nl = text.indexOf('\n')
@@ -145,13 +154,15 @@ export function SoftLead({ text }: { text: string }) {
   )
 }
 
-/** 尾部统计行的口径（sandbox/execute 的 whatHappened）：调了什么、共几次、几次没生效 */
+/** Tail summary line's format (whatHappened in sandbox/execute): what was called, how many times, how many did not take effect */
 const CALL_SUMMARY = /^本次调用：(.+?)（共 (\d+) 次(?:，其中 (\d+) 次没有生效)?）$/
 
 /**
- * 尾部的调用统计：「调了什么、共几次、几次没生效」是这一步最该被看见的账——
- * 单独解析成一行摘要，api 名与总次数加重，没生效的次数染警示色；
- * 其余尾巴（日志、附图说明）照旧走 MetaLines。解析不动（口径变了）就整体退回普通渲染。
+ * The trailing call tally: 'what was called, how many times, how many did not take effect' is
+ * the tally this step most needs visible — parsed separately into one summary line, api names
+ * and total count emphasized, ineffective count tinted warning; the remaining tail (logs,
+ * attached-image notes) goes through MetaLines as before. If parsing fails (definition changed),
+ * fall back wholesale to ordinary rendering.
  */
 export function CallSummary({ text }: { text: string }) {
   const line = text.split('\n').find((l) => l.trim().startsWith('本次调用：'))
@@ -164,7 +175,7 @@ export function CallSummary({ text }: { text: string }) {
     .trim()
   return (
     <div className="mt-1.5">
-      {/* 这一行是模型可见回执的原话（whatHappened 的产出），照文重排，不过翻译 */}
+      {/* This line is the model-visible receipt's original wording (whatHappened output); rearrange as-is, do not translate */}
       <div className="flex items-center gap-1.5 text-[11.5px] leading-relaxed text-ink">
         <span className="shrink-0 text-ink-faint">
           <WrenchGlyph />

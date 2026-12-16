@@ -1,7 +1,8 @@
 /**
- * 截图全局热键的跨进程描述：渲染层只负责把组合串（`Ctrl+Shift+S` / `F1`）
- * 规范好，主进程把它翻成 Windows 虚拟键码 + 修饰位，再交给 screenHelper
- * 的低级键盘钩子。放成纯函数，避免主进程/原生助手各自再解释一遍组合语法。
+ * Cross-process description of the screenshot global hotkey: the renderer only normalizes the combo
+ * string (`Ctrl+Shift+S` / `F1`); the main process translates it into a Windows virtual key code +
+ * modifier bits and hands it to screenHelper's low-level keyboard hook. Kept as a pure function so
+ * the main process and native helper do not each re-interpret the combo syntax.
  */
 
 export const HOTKEY_MOD_CTRL = 1
@@ -10,9 +11,9 @@ export const HOTKEY_MOD_ALT = 4
 export const HOTKEY_MOD_WIN = 8
 
 export interface ScreenshotHotkey {
-  /** Windows 虚拟键码（VK_*） */
+  /** Windows virtual key code (VK_*) */
   vk: number
-  /** 修饰键位掩码：1 Ctrl / 2 Shift / 4 Alt / 8 Win */
+  /** Modifier bitmask: 1 Ctrl / 2 Shift / 4 Alt / 8 Win */
   mods: number
 }
 
@@ -38,7 +39,7 @@ const VK: Record<string, number> = {
   PrintScreen: 0x2c,
 }
 
-/** 这些字符需要 Shift 才能从同一位 VK 打出来 */
+/** These characters need Shift to be typed from the same VK position */
 const SYMBOL_VK: Record<string, { vk: number; shift: boolean }> = {
   '-': { vk: 0xbd, shift: false },
   _: { vk: 0xbd, shift: true },
@@ -85,14 +86,14 @@ function keyVk(key: string): { vk: number; shift: boolean } | null {
 }
 
 /**
- * 解析规范组合串。解析失败返回 null——主进程会拒绝这次下发，
- * 保留上一条已经生效的热键，而不是悄悄退回 F1。
+ * Parse the normalized combo string. Return null on parse failure — the main process rejects this
+ * dispatch and keeps the previously active hotkey, instead of silently falling back to F1.
  */
 export function parseScreenshotHotkey(combo: string): ScreenshotHotkey | null {
   if (typeof combo !== 'string' || !combo.trim()) return null
   const raw = combo.trim()
-  // 主键本身是 `+` 时 formatCombo 会写成 `Ctrl++`；先把它从末尾摘出来，
-  // 再按普通 `+` 分隔修饰键，避免 split 出空 token 后误判。
+  // When the main key itself is `+`, formatCombo writes `Ctrl++`; peel it off the end first,
+  // then split modifiers on the plain `+`, avoiding an empty token that would be misread.
   const literalPlus = raw.endsWith('++')
   const head = literalPlus ? raw.slice(0, -2) : raw
   const tokens = head.split('+').map((t) => t.trim()).filter(Boolean)

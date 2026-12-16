@@ -1,14 +1,16 @@
 /**
- * LaTeX 的**块级解析**：段落、章节、列表、定理、图表、参考文献。
+ * LaTeX **block-level parsing**: paragraphs, sections, lists, theorems, figures, references.
  *
- * 做法是一遍线性扫描，不是一个完整的语法分析器——但「块从哪里开始」这件事必须判对：
- * - `\begin{...}` 按同名嵌套配对（`findEnvEnd`），里面的内容递归回本函数；
- * - `\section` / `\chapter` 这类行首命令各自成块，编号与 `\label` 在同一个地方推进，
- *   免得「第几节」被算两遍（真出过这种错：每一节都编成 2、3、4……）；
- * - 剩下的连续行按 LaTeX 的语义合成一段：单个换行是空格，空行才是分段。
+ * It is a single linear scan, not a full parser — but 'where a block starts' must be judged right:
+ * - `\begin{...}` pairs by same-name nesting (findEnvEnd); its content recurses back into this function;
+ * - `\section` / `\chapter` and similar line-start commands each form a block, and numbering and
+ *   `\label` advance in the same place, so 'which section' is not counted twice (this bug really
+ *   happened: every section was numbered 2, 3, 4…);
+ * - remaining consecutive lines compose one paragraph by LaTeX semantics: a single newline is a
+ *   space, a blank line ends the paragraph.
  *
- * 不认识的容器环境**只取里面的内容**：多包一层空壳（`samepage`、自定义环境）
- * 只会把版心推进去，读起来比不渲染更糟。
+ * Unrecognized container environments take **only their inner content**: wrapping another empty shell
+ * (samepage, custom environments) only pushes the text block forward, reading worse than not rendering.
  */
 import type { Ctx } from './context'
 import { renderInline } from './inline'
@@ -23,10 +25,10 @@ import {
 } from './scanner'
 import { renderTable } from './table'
 
-/** 章节命令，下标即层级（part 最粗，subparagraph 最细） */
+/** Section commands; the subscript is the level (part coarsest, subparagraph finest) */
 const HEADING_NAMES = ['part', 'chapter', 'section', 'subsection', 'subsubsection', 'paragraph', 'subparagraph'] as const
 
-/** 定理类环境 → 中文名。没列出的环境按普通容器处理，不硬套一个名字 */
+/** Theorem-like environment → Chinese name. Unlisted environments are treated as ordinary containers, not forced to a name */
 const THEOREM_LABELS: Record<string, string> = {
   theorem: '定理',
   thm: '定理',
@@ -48,14 +50,14 @@ const THEOREM_LABELS: Record<string, string> = {
   axiom: '公理',
 }
 
-/** 带编号的定理类环境（proof 之类不编号） */
+/** Numbered theorem-like environments (proof and similar are unnumbered) */
 const NUMBERED_THEOREMS = new Set([
   'theorem', 'thm', 'lemma', 'proposition', 'corollary', 'definition', 'defn',
   'example', 'exercise', 'problem', 'remark', 'note', 'claim', 'assumption',
   'conclusion', 'conjecture', 'axiom',
 ])
 
-/** 前言里的声明：读正文时整条跳过（连同参数），它们只影响真实排版，不影响阅读 */
+/** Preamble declarations: skipped whole (with arguments) when reading the body; they affect real layout, not reading */
 const PREAMBLE_COMMANDS: Record<string, number> = {
   documentclass: 1,
   usepackage: 1,
@@ -92,7 +94,7 @@ const PREAMBLE_COMMANDS: Record<string, number> = {
   fussy: 0,
 }
 
-/** 这些行首命令会把当前段落打断（用于判断段落在哪里结束） */
+/** These line-start commands break the current paragraph (used to judge where the paragraph ends) */
 const BLOCK_BREAKERS = new Set([
   ...HEADING_NAMES,
   'begin', 'end', 'maketitle', 'tableofcontents', 'appendix', 'caption',
@@ -100,7 +102,7 @@ const BLOCK_BREAKERS = new Set([
   'bibliography', 'bibliographystyle', 'item', 'par',
 ])
 
-/** 只跳空格与换行，但遇到空行就停：给「标题后面找 \label」用，别跨到下一段去 */
+/** Skip only spaces and newlines, but stop at a blank line: for 'find the \label after a heading', do not cross into the next paragraph */
 function skipSpaceWithinParagraph(src: string, index: number): number {
   let i = index
   while (i < src.length && /\s/.test(src[i])) {
@@ -138,7 +140,7 @@ function paragraphEnd(src: string, from: number): number {
   return src.length
 }
 
-/** 公式 / 代码块的占位符：块级扫描每走一步都要认一次，粘性匹配避免每次切一份剩余全文 */
+/** Formula / code block placeholders: the block scan recognizes one on every step; sticky matching avoids slicing the remaining full text each time */
 const BLOCK_TOKEN = /@@LATEX_(?:DSP|CODE)_\d+@@/y
 
 export function renderBlocks(src: string, ctx: Ctx): string {
@@ -198,7 +200,7 @@ export function renderBlocks(src: string, ctx: Ctx): string {
   return out.join('')
 }
 
-/** 行首的单条命令；不认识的返回 null，交给段落处理（那里的兜底是「只丢命令本身」） */
+/** A single command at line start; null for unrecognized ones, handed to paragraph handling (its fallback is 'drop the command itself only') */
 function renderBlockCommand(name: string, src: string, from: number, ctx: Ctx): { html: string; end: number } | null {
   if ((HEADING_NAMES as readonly string[]).includes(name)) {
     let p = from
@@ -209,7 +211,7 @@ function renderBlockCommand(name: string, src: string, from: number, ctx: Ctx): 
     if (short) p = skipWhitespace(src, short.end)
     const title = readGroup(src, p)
     if (!title) return null
-    // 编号只推进一次：\label 与标题正文共用这个值
+    // Numbering advances once only: \label and the heading body share this value
     const number = star ? '' : pendingHeadingNumber(name, ctx)
     let end = title.end
     const labelAt = skipSpaceWithinParagraph(src, end)
@@ -300,7 +302,7 @@ function letterOf(n: number): string {
   return String.fromCharCode(64 + Math.max(1, Math.min(26, n)))
 }
 
-/** 先算出这一级标题的编号（同时推进计数器），\label 与标题正文共用同一个值 */
+/** First compute this level's heading number (and advance the counter); \label and the heading body share the same value */
 function pendingHeadingNumber(name: string, ctx: Ctx): string {
   const level = headingLevel(name)
   ctx.counters[level]++
@@ -329,8 +331,8 @@ const HEADING_STYLES: Record<number, string> = {
 
 function renderHeading(name: string, title: string, number: string, ctx: Ctx): string {
   const level = headingLevel(name)
-  // 带章的书：part 是 h1，章 h2，节 h3……；单篇文章没有章，节直接占 h2，
-  // 否则大纲里会平白多出两级缩进
+  // Book with chapters: part is h1, chapter h2, section h3…; a standalone article has no chapter, so the section takes h2 directly,
+  // otherwise the outline would gain two extra indent levels for no reason
   const tagLevel = ctx.hasChapter
     ? Math.min(6, level + 1)
     : Math.min(6, level === 0 ? 1 : level)
@@ -371,7 +373,7 @@ function renderParagraph(raw: string, ctx: Ctx): string {
   return out.join('')
 }
 
-/* ---------- 环境 ---------- */
+/* ---------- Environments ---------- */
 
 function renderEnvironment(name: string, option: string, inner: string, ctx: Ctx): string {
   switch (name) {
@@ -414,7 +416,7 @@ function renderEnvironment(name: string, option: string, inner: string, ctx: Ctx
       return ''
     default:
       if (THEOREM_LABELS[name]) return renderTheorem(name, option, inner, ctx, THEOREM_LABELS[name])
-      // 不认识的容器（`samepage`、`minipage`、自定义环境……）只取里面的内容
+      // Unrecognized containers (samepage, minipage, custom environments…) take only their inner content
       return renderBlocks(inner, ctx)
   }
 }
@@ -488,7 +490,7 @@ function renderList(kind: string, inner: string, ctx: Ctx): string {
   return `<${tag} class="${listClass}">${rows}</${tag}>`
 }
 
-/* ---------- 图表 / 定理 / 参考文献 ---------- */
+/* ---------- Figures / theorems / references ---------- */
 
 function renderFloat(kind: 'figure' | 'table', inner: string, ctx: Ctx): string {
   const captionAt = inner.indexOf('\\caption')

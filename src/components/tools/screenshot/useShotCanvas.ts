@@ -1,7 +1,9 @@
 /**
- * useShotCanvas.ts — 截图画布交互机制（选区 / 标注对象 / 文字编辑 / 快捷键 / 光标）
- * 职责：处理画布上的鼠标交互（拉框选区、选区移动缩放、标注对象绘制拖拽缩放、
- * 文字编辑）、键盘快捷键、动态光标与右键退出。状态依赖经单一 deps 对象注入。
+ * useShotCanvas.ts — screenshot canvas interaction mechanism (selection / annotation objects /
+ * text editing / shortcuts / cursor). Responsibilities: handle canvas mouse interaction (drag
+ * box selection, selection move/resize, annotation object draw/drag/resize, text editing),
+ * keyboard shortcuts, dynamic cursor and right-click exit. State deps are injected through a
+ * single deps object.
  */
 import { useEffect, useRef, useState } from 'react'
 import type { MouseEvent as ReactMouseEvent } from 'react'
@@ -13,7 +15,7 @@ import type { ShotHistoryState } from './useShotHistory'
 import type { ShotSelectionState } from './useShotSelection'
 import type { ShotLoupeState } from './useShotLoupe'
 
-// 正在编辑文字或箭头的尾部文本（原 useState 内联类型）
+// Currently editing text or an arrow's tail text (original inline type from useState)
 export interface ShotEditingTarget {
   id: string
   type: 'text' | 'arrowTail'
@@ -22,20 +24,20 @@ export interface ShotEditingTarget {
   text: string
 }
 
-/** 确认动作签名（与 useShotExport 的 handleConfirm 一致） */
+/** Confirm action signature (matches handleConfirm in useShotExport) */
 export type ShotConfirmFn = (targetRect?: Rect | null | ReactMouseEvent) => Promise<void> | void
 
 export interface ShotCanvasDeps {
-  /** 选区与窗口自动吸附状态（useShotSelection） */
+  /** Selection and window auto-snap state (useShotSelection) */
   sel: ShotSelectionState
-  /** 标注对象编辑历史（useShotHistory） */
+  /** Annotation object edit history (useShotHistory) */
   history: ShotHistoryState
-  /** 取色放大镜状态（useShotLoupe） */
+  /** Color-picker loupe state (useShotLoupe) */
   loupe: ShotLoupeState
-  /** 离屏原图画布：窗口吸附检测的像素来源（useShotAssets） */
+  /** Offscreen original canvas: pixel source for window snap detection (useShotAssets) */
   offscreenCanvasRef: React.RefObject<HTMLCanvasElement | null>
   onClose: () => void
-  /** 确定（复制到剪贴板）动作，由 useShotExport 提供；键盘 Enter 经挂点晚绑定调用 */
+  /** Confirm (copy to clipboard) action, provided by useShotExport; the keyboard Enter calls via a late-binding mount point */
   onConfirm: ShotConfirmFn
 }
 
@@ -49,29 +51,29 @@ export function useShotCanvas(deps: ShotCanvasDeps) {
   const { objects, setObjects, selectedObjectId, setSelectedObjectId } = history
   const { setMousePos, updateLoupe, copyCurrentColor, cycleColorMode } = loupe
 
-  // 工具条与标注对象系统
+  // Tool bar and annotation object system
   const [tool, setTool] = useState<ToolType>('none')
   const [activeColor, setActiveColor] = useState<string>('#ef4444')
   const [strokeWidth, setStrokeWidth] = useState<number>(3)
 
   const [draftObject, setDraftObject] = useState<AnnotationObject | null>(null)
 
-  // 正在编辑文字或箭头的尾部文本
+  // Currently editing text or an arrow's tail text
   const [editingTarget, setEditingTarget] = useState<ShotEditingTarget | null>(null)
 
-  // 对象拖动/改变大小交互
+  // Object drag/resize interaction
   const [isDraggingObject, setIsDraggingObject] = useState(false)
   const [objectDragStart, setObjectDragStart] = useState<ShotObjectDragStart | null>(null)
 
-  // 动态计算的当前光标样式
+  // Dynamically computed current cursor style
   const [currentCursor, setCurrentCursor] = useState<string>('crosshair')
   const textInputRef = useRef<HTMLInputElement>(null)
 
-  // 晚绑定挂点：确定动作（键盘 Enter 触发时取最新实现，与原闭包行为一致）
+  // Late-binding mount point: confirm action (latest implementation read when keyboard Enter fires, same as the original closure behavior)
   const onConfirmRef = useRef(deps.onConfirm)
   onConfirmRef.current = onConfirm
 
-  // 当调出文字输入框时，自动聚焦并选中文字
+  // When the text input box opens, auto-focus and select the text
   useEffect(() => {
     if (editingTarget) {
       requestAnimationFrame(() => {
@@ -81,7 +83,7 @@ export function useShotCanvas(deps: ShotCanvasDeps) {
     }
   }, [editingTarget])
 
-  // 键盘快捷键监听（方向键微调光标、Shift 换格式、Ctrl+C 复制颜色、Delete 删除对象、Ctrl+Z 撤销、Esc 退出）
+  // Keyboard shortcut listener (arrow keys fine nudge, Shift switches format, Ctrl+C copies color, Delete deletes object, Ctrl+Z undo, Esc exits)
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (editingTarget) {
@@ -89,7 +91,7 @@ export function useShotCanvas(deps: ShotCanvasDeps) {
         return
       }
 
-      // 方向键 1 像素精确微调光标与选区位置
+      // Arrow keys fine-nudge cursor and selection by 1 pixel
       if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key)) {
         e.preventDefault()
         const step = e.shiftKey ? 10 : 1
@@ -156,17 +158,17 @@ export function useShotCanvas(deps: ShotCanvasDeps) {
 
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
-    // deps：setMousePos / setObjects / setSelectedObjectId / setSelection 均为稳定的 setState 函数，列入仅为满足 exhaustive-deps（行为不变）
+    // deps: setMousePos / setObjects / setSelectedObjectId / setSelection are stable setState functions; listed only to satisfy exhaustive-deps (behavior unchanged)
   }, [editingTarget, selectedObjectId, selection, setMousePos, setObjects, setSelectedObjectId, setSelection, copyCurrentColor, cycleColorMode, onClose, updateLoupe])
 
-  // 鼠标移动
+  // Mouse move
   const handleMouseMove = (e: React.MouseEvent) => {
     const clientX = e.clientX
     const clientY = e.clientY
     setMousePos({ x: clientX, y: clientY })
     updateLoupe(clientX, clientY)
 
-    // 实时计算当前光标样式（明确提醒用户操作意图：拖拽、拉伸手柄、改文字）
+    // Recompute the current cursor style live (clearly signaling the intended action: drag, resize handle, edit text)
     const cursor = computeCursor({
       clientX,
       clientY,
@@ -183,7 +185,7 @@ export function useShotCanvas(deps: ShotCanvasDeps) {
     })
     setCurrentCursor(cursor)
 
-    // 1. 正在自由拖拽拉框中 (高优先级：连续帧刷新选区尺寸)
+    // 1. Free drag-box in progress (high priority: refresh selection size on consecutive frames)
     if (isSelectingRef.current && dragStart) {
       const x = Math.min(dragStart.x, clientX)
       const y = Math.min(dragStart.y, clientY)
@@ -193,7 +195,7 @@ export function useShotCanvas(deps: ShotCanvasDeps) {
       return
     }
 
-    // 2. 检查按下后拖动是否超过 4px 阈值，进入拉选框状态
+    // 2. Check whether the drag after press passed the 4px threshold, entering selection-box state
     if (dragStart && !selectionResizeHandle && !isMovingSelection && !isDraggingObject && !draftObject && tool === 'none') {
       const dist = Math.hypot(clientX - dragStart.x, clientY - dragStart.y)
       if (dist >= 4) {
@@ -209,7 +211,7 @@ export function useShotCanvas(deps: ShotCanvasDeps) {
       }
     }
 
-    // 3. 未确立选区且未按住光标：实时根据当前光标位置精准吸附最优候选窗口
+    // 3. No selection established and cursor not held: snap to the best candidate window in real time from the current cursor position
     if (!selection && !dragStart) {
       const detected = detectWindowUnderCursor(
         clientX,
@@ -223,7 +225,7 @@ export function useShotCanvas(deps: ShotCanvasDeps) {
       return
     }
 
-    // 4. 正在微调选区边框手柄中
+    // 4. Fine-tuning the selection border handles
     if (selectionResizeHandle && selection && dragStart) {
       const dx = clientX - dragStart.x
       const dy = clientY - dragStart.y
@@ -239,7 +241,7 @@ export function useShotCanvas(deps: ShotCanvasDeps) {
       return
     }
 
-    // 5. 正在整体移动选区中
+    // 5. Moving the selection as a whole
     if (isMovingSelection && selectionMoveStart) {
       const dx = clientX - selectionMoveStart.x
       const dy = clientY - selectionMoveStart.y
@@ -249,7 +251,7 @@ export function useShotCanvas(deps: ShotCanvasDeps) {
       return
     }
 
-    // 6. 正在拖动/缩放已有对象中
+    // 6. Dragging / resizing an existing object
     if (isDraggingObject && objectDragStart) {
       const dx = clientX - objectDragStart.x
       const dy = clientY - objectDragStart.y
@@ -302,7 +304,7 @@ export function useShotCanvas(deps: ShotCanvasDeps) {
       return
     }
 
-    // 7. 正在绘制新标注草稿中
+    // 7. Drawing a new annotation draft
     if (tool !== 'none' && draftObject && selection) {
       const cx = Math.max(selection.x, Math.min(selection.x + selection.width, clientX))
       const cy = Math.max(selection.y, Math.min(selection.y + selection.height, clientY))
@@ -319,7 +321,7 @@ export function useShotCanvas(deps: ShotCanvasDeps) {
     }
   }
 
-  // 鼠标按下
+  // Mouse press
   const handleMouseDown = (e: React.MouseEvent) => {
     if (e.button !== 0) return
     const clientX = e.clientX
@@ -329,19 +331,19 @@ export function useShotCanvas(deps: ShotCanvasDeps) {
       return
     }
 
-    // 正在编辑文字时点击外部：先提交当前文字，避免误触发重新框选或新建
+    // Clicking outside while editing text: commit the current text first, to avoid accidentally triggering a re-box or new object
     if (editingTarget) {
       handleCommitEditing()
       return
     }
 
-    // 1. 如果已有选区，优先检查是否点中已存在的标注对象进行交互
+    // 1. If a selection exists, first check whether an existing annotation object was hit to interact with
     if (selection) {
       const hit = hitTestObject(objects, selectedObjectId, clientX, clientY)
       if (hit) {
         setSelectedObjectId(hit.obj.id)
         if (hit.handle === 'tailText' && hit.obj.type === 'arrow') {
-          // 双击或点击箭头尾部文本编辑
+          // Double-click or click the arrow's tail text to edit
           setEditingTarget({
             id: hit.obj.id,
             type: 'arrowTail',
@@ -352,7 +354,7 @@ export function useShotCanvas(deps: ShotCanvasDeps) {
           return
         }
         if (tool === 'text' && hit.obj.type === 'text') {
-          // 当前处于文字工具模式时点击已有文字：进入编辑改文字
+          // Clicking existing text while in text tool mode: enter text editing
           setEditingTarget({
             id: hit.obj.id,
             type: 'text',
@@ -362,7 +364,7 @@ export function useShotCanvas(deps: ShotCanvasDeps) {
           })
           return
         }
-        // 允许直接拖拽对象（包括文字对象）或缩放其手柄（拉尺寸）
+        // Allow dragging objects (including text objects) directly or resizing their handles (size)
         setIsDraggingObject(true)
         setObjectDragStart({
           x: clientX,
@@ -373,7 +375,7 @@ export function useShotCanvas(deps: ShotCanvasDeps) {
         return
       }
 
-      // 2. 检查是否点中了选区手柄
+      // 2. Check whether a selection handle was hit
       const selHandle = getHitSelectionHandle(clientX, clientY, selection)
       if (selHandle) {
         setSelectionResizeHandle(selHandle)
@@ -381,7 +383,7 @@ export function useShotCanvas(deps: ShotCanvasDeps) {
         return
       }
 
-      // 3. 在选区内根据当前工具创建新对象
+      // 3. Inside the selection, create a new object by the current tool
       const inside =
         clientX >= selection.x &&
         clientX <= selection.x + selection.width &&
@@ -447,7 +449,7 @@ export function useShotCanvas(deps: ShotCanvasDeps) {
           return
         }
 
-        // 无绘制工具时，选区内拖拽触发整体位移
+        // With no drawing tool, a drag inside the selection triggers whole-movement
         if (tool === 'none') {
           setSelectedObjectId(null)
           setIsMovingSelection(true)
@@ -457,7 +459,7 @@ export function useShotCanvas(deps: ShotCanvasDeps) {
       }
     }
 
-    // 4. 点击选区外，进入准备框选/窗口选取状态
+    // 4. Clicking outside the selection enters box-select / window-pick preparation state
     setSelectedObjectId(null)
     setDragStart({ x: clientX, y: clientY })
     isSelectingRef.current = false
@@ -470,12 +472,12 @@ export function useShotCanvas(deps: ShotCanvasDeps) {
     }
   }
 
-  // 鼠标松开
+  // Mouse release
   const handleMouseUp = (e: React.MouseEvent) => {
     const clientX = e.clientX
     const clientY = e.clientY
 
-    // 1. 处于自由拉选框状态中：松开鼠标确立选区
+    // 1. In free drag-box state: release the mouse to establish the selection
     if (isSelectingRef.current || isSelecting) {
       isSelectingRef.current = false
       setIsSelecting(false)
@@ -486,7 +488,7 @@ export function useShotCanvas(deps: ShotCanvasDeps) {
       return
     }
 
-    // 2. 单击自动吸附选定窗口：未拖动（位移 < 4px）且命中候选窗口
+    // 2. Single click snaps to the selected window: no drag (displacement < 4px) and a candidate window hit
     if (!selection && dragStart) {
       const dist = Math.hypot(clientX - dragStart.x, clientY - dragStart.y)
       if (dist < 4 && hoveredWindowRect) {
@@ -515,14 +517,14 @@ export function useShotCanvas(deps: ShotCanvasDeps) {
       setObjectDragStart(null)
     }
 
-    // 确认新绘制的草稿对象
+    // Confirm the newly drawn draft object
     if (draftObject) {
       if (draftObject.type === 'arrow') {
         const len = Math.hypot(draftObject.x2 - draftObject.x1, draftObject.y2 - draftObject.y1)
         if (len > 12) {
           setObjects((prev) => [...prev, draftObject])
           setSelectedObjectId(draftObject.id)
-          // 重点满足：箭头创建后在非箭头一端（起点 x1, y1）自动弹出连接的文本框并自动聚焦
+          // Main requirement: after an arrow is created, the connected text box pops up automatically at the non-arrow end (start x1, y1) and auto-focuses
           setEditingTarget({
             id: draftObject.id,
             type: 'arrowTail',
@@ -543,14 +545,14 @@ export function useShotCanvas(deps: ShotCanvasDeps) {
     }
   }
 
-  // 双击事件：快速复制截图到粘贴板并退出（未选取时复制窗口/全屏，已选取时复制选区）
+  // Double-click event: quickly copy the screenshot to the clipboard and exit (copy window/fullscreen when nothing selected, copy the selection when selected)
   const handleDoubleClick = (e: React.MouseEvent) => {
     if (editingTarget) return
 
     const clientX = e.clientX
     const clientY = e.clientY
 
-    // 1. 截图选取后：在选区内部双击快速复制截图到粘贴板并退出
+    // 1. After a selection is drawn: double-click inside the selection to quickly copy the screenshot to the clipboard and exit
     if (selection) {
       const inside =
         clientX >= selection.x &&
@@ -564,7 +566,7 @@ export function useShotCanvas(deps: ShotCanvasDeps) {
       return
     }
 
-    // 2. 截图后未选取：双击快速复制截图（光标悬停候选窗口或全屏画面）到粘贴板并退出
+    // 2. No selection after screenshot: double-click to quickly copy the screenshot (hovered candidate window or fullscreen frame) to the clipboard and exit
     const target = hoveredWindowRect || {
       x: 0,
       y: 0,
@@ -574,7 +576,7 @@ export function useShotCanvas(deps: ShotCanvasDeps) {
     void onConfirm(target)
   }
 
-  // 提交文字编辑
+  // Commit the text edit
   const handleCommitEditing = () => {
     if (!editingTarget) return
     const text = editingTarget.text.trim()
@@ -609,10 +611,10 @@ export function useShotCanvas(deps: ShotCanvasDeps) {
       }
     }
     setEditingTarget(null)
-    setTool('none') // 提交后自动切回常规选择模式，便于后续移动、改尺寸或切换颜色
+    setTool('none') // After commit, switch back to regular selection mode automatically, so later move, resize or color switch is easy
   }
 
-  // 当选择调色板颜色或粗细时，联动应用给当前选中的对象
+  // When a palette color or thickness is picked, apply it jointly to the currently selected object
   const handleColorChange = (c: string) => {
     setActiveColor(c)
     if (selectedObjectId) {
@@ -631,24 +633,24 @@ export function useShotCanvas(deps: ShotCanvasDeps) {
     }
   }
 
-  // 右键快捷退出或取消选区
+  // Right-click quick exit or cancel selection
   const handleContextMenu = (e: React.MouseEvent) => {
     e.preventDefault()
     e.stopPropagation()
 
-    // 1. 若当前正在编辑文字，右键取消本次文字编辑
+    // 1. If editing text, right-click cancels this text edit
     if (editingTarget) {
       setEditingTarget(null)
       return
     }
 
-    // 2. 若选中了对象，右键取消选中
+    // 2. If an object is selected, right-click deselects it
     if (selectedObjectId) {
       setSelectedObjectId(null)
       return
     }
 
-    // 3. 若当前已确立选区：如果在选区外部右键，直接秒关退出截图；如果在选区内部，取消选区
+    // 3. If a selection is established: right-click outside the selection exits the screenshot instantly; right-click inside cancels the selection
     if (selection) {
       const inside =
         e.clientX >= selection.x &&
@@ -665,12 +667,12 @@ export function useShotCanvas(deps: ShotCanvasDeps) {
       return
     }
 
-    // 4. 无选区状态下，右键直接秒退截屏
+    // 4. No selection: right-click exits the screenshot instantly
     onClose()
   }
 
   return {
-    // 工具条与标注状态
+    // Tool bar and annotation state
     tool,
     setTool,
     activeColor,
@@ -678,12 +680,12 @@ export function useShotCanvas(deps: ShotCanvasDeps) {
     handleColorChange,
     handleStrokeWidthChange,
     draftObject,
-    // 文字编辑
+    // Text editing
     editingTarget,
     setEditingTarget,
     handleCommitEditing,
     textInputRef,
-    // 光标与画布鼠标事件
+    // Cursor and canvas mouse events
     currentCursor,
     handleMouseMove,
     handleMouseDown,

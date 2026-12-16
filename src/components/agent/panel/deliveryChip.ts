@@ -1,8 +1,9 @@
 /**
- * 交付账 → chip payload 的映射。
+ * Mapping from delivery tally to chip payload.
  *
- * 单独成文件：交付组件只负责画 UI，映射本身要能被副栏与测试直接复用；
- * 放在组件文件里会触发 Fast Refresh 的「组件文件不要导纯函数」规则。
+ * Its own file: the delivery component only draws the UI; the mapping itself must be reusable
+ * directly by the side pane and tests. Putting it in the component file would trigger the Fast
+ * Refresh rule 'component files must not export plain functions'.
  */
 import type { DeliveryFile } from '../../../agent/delivery'
 import type { ChipPayload } from '../../../lib/chipSyntax'
@@ -22,10 +23,11 @@ const DOC_KIND_SUFFIX = /\/(教学|讲义|笔记|大纲|试卷|考试|试卷记�
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 /**
- * 超级文档的两种形态都认：老节点 `kind:'superdoc'`，以及新形态——
- * files 里的 `.html` 文件节点（`kind:'file'` + `data.viewer === 'superdoc'`）。
- * 只认老形态时，交付里写着自己的 uuid 的超级文档会一路落到「普通节点文档」，
- * 点开是一张空白教学文档——「明明交付了，却打不开」。
+ * Both superdoc shapes are recognized: the old node `kind:'superdoc'`, and the new shape — the
+ * `.html` file node in files (`kind:'file'` + `data.viewer === 'superdoc'`).
+ * Recognizing only the old shape, a superdoc whose delivery writes its own uuid would fall all
+ * the way to 'plain node document', opening to a blank teaching doc — 'delivered but cannot
+ * open'.
  */
 function superDocOf(path: string): NodeRecord | null {
   const p = path.replace(/\\/g, '/').trim()
@@ -40,8 +42,9 @@ function superDocOf(path: string): NodeRecord | null {
 }
 
 /**
- * 超级文档 → chip payload。nodeId 给**宿主**（历史写法，宿主 + 名字还能按名字找）；
- * 宿主找不到时给超级文档自己——打开侧认节点自身的形态（learn/nodeTab），照样打得开。
+ * Superdoc → chip payload. nodeId goes to the **host** (older convention; host + name can still
+ * be found by name); if the host is not found, to the superdoc itself — the opener recognizes
+ * the node's own shape (learn/nodeTab), still opens.
  */
 function superChipOf(rec: NodeRecord, goalId?: string): ChipPayload {
   const store = liveLearnStore()
@@ -55,10 +58,11 @@ function superChipOf(rec: NodeRecord, goalId?: string): ChipPayload {
 }
 
 /**
- * 一条绝对路径落在哪张超级文档文件卡上（没有就是普通文件）。
+ * Which superdoc file card an absolute path lands on (plain file if none).
  *
- * 相对 `@files/名字.html` 在没有目标限定时会指向不同副本，所以先认交付账带的 goalId；
- * 只在唯一命中时才跨目标猜。
+ * A relative `@files/name.html` can point to different copies without a target limit, so the
+ * goalId carried in the delivery tally is recognized first; cross-goal guessing only on a
+ * unique hit.
  */
 function superFileNodeAtPath(
   store: LearnStore,
@@ -80,11 +84,12 @@ function normPath(path: string): string {
 }
 
 /**
- * 交付账里的「数据树路径」→ 真实节点。
+ * 'Data tree path' in the delivery tally → real node.
  *
- * 交付账不保证带 nodeId，path 通常是 `nodePathOf` 产出的标题链（如「目标/节点/大纲」）。
- * 先按完整标题路径精确匹配，再走类型后缀兜底；不能一上来就砍掉 `/大纲`——节点本身
- * 就可能叫「大纲」，砍掉会把大纲错开成上级文档。
+ * The tally does not guarantee a nodeId; the path is usually a title chain produced by
+ * nodePathOf (e.g. 'goal/node/outline'). Match the full title path exactly first, then fall
+ * back by type suffix; `/outline` must not be chopped off right away — the node itself may be
+ * called 'outline', and chopping would shift the outline to the parent document.
  */
 function nodeByTitlePath(store: LearnStore, path: string, goalId?: string): NodeRecord | null {
   const want = normPath(path)
@@ -98,7 +103,7 @@ function nodeByTitlePath(store: LearnStore, path: string, goalId?: string): Node
     if (!node.goalId) continue
     const full = normPath(nodePathOf(store, node.goalId, node.id))
     if (full === want) return node
-    // 交付账可能省略目标根与中间层（如「大纲/第0阶段/…」）；按标题路径后缀兜底
+    // The tally may omit the goal root and middle layers (e.g. 'outline/stage 0/…'); fall back by title-path suffix
     if (full.endsWith('/' + want) && (!suffixMatch || full.length < suffixMatch.full.length)) {
       suffixMatch = { node, full }
     }
@@ -107,27 +112,28 @@ function nodeByTitlePath(store: LearnStore, path: string, goalId?: string): Node
 }
 
 /**
- * 把一条交付账还原成可打开的 chip payload。
+ * Restore one delivery tally into an openable chip payload.
  *
- * 副栏与页签两条路共用这一份映射：有聊天副栏时点开进副栏，没有副栏宿主
- * （例如独立文档工作区）仍按原来的页签 / 本地文件打开器走。
+ * The side pane and tab paths share this one mapping: with a chat side pane, open into it;
+ * without a side-pane host (e.g. standalone document workspace), still go through the original
+ * tab / local file opener.
  */
 export function deliveryChipOf(file: DeliveryFile, fallbackGoalId?: string): ChipPayload | null {
   const p = file.path.replace(/\\/g, '/').trim()
   if (!p) return null
   const goalId = file.goalId || fallbackGoalId
 
-  // 超级文档：交付账里存的是它的 uuid，按 uuid 反查（两种形态都认）
+  // Superdoc: the tally stores its uuid, look it up by uuid (both shapes recognized)
   const superDoc = superDocOf(p)
   if (superDoc) return superChipOf(superDoc, goalId)
 
-  // 1. 磁盘绝对路径：副栏读文件；没有副栏时仍交本地文件打开器
+  // 1. Absolute disk path: the side pane reads the file; without a side pane it still goes to the local file opener
   const isAbs = /^[a-zA-Z]:[/\\]|^[/\\]{2}|^\//.test(p)
   if (isAbs) {
     return { type: 'local', path: p, title: file.note || p.split('/').pop() }
   }
 
-  // 1b. 相对别名：@files/… 是目标文件区的真实文件；@workspace/… 挂到交付节点自己的工作区
+  // 1b. Relative alias: @files/… is a real file in the goal file area; @workspace/… attaches to the delivery node's own workspace
   if (p.startsWith('@')) {
     const rel = resolveAliasUserRel(p, { goalId, nodeId: file.nodeId ?? null })
     if (rel) {
@@ -136,10 +142,11 @@ export function deliveryChipOf(file: DeliveryFile, fallbackGoalId?: string): Chi
         const abs = userAbsPath(rel)
         if (abs) {
           /*
-            交付里写的可能是超级文档的**源文件**（`@files/x.html`），而不是它的 uuid：
-            这条路径能认出是哪张文件卡时，开查看器——把可交互 HTML 摊在文本编辑器里，
-            用户看到的就是一堆源码，「打不开」的观感和开错页签一样糟。
-          */
+           * The delivery may write the superdoc's **source file** (`@files/x.html`) rather than its uuid:
+           * if this path recognizes which file card it is, open the viewer — laying an interactive HTML
+           * out in the text editor shows the user a pile of source code, and 'cannot open' feels as bad
+           * as opening the wrong tab.
+           */
           const store = liveLearnStore()
           const owner = store ? superFileNodeAtPath(store, abs, goalId) : undefined
           if (owner) return superChipOf(owner, goalId)
@@ -150,8 +157,8 @@ export function deliveryChipOf(file: DeliveryFile, fallbackGoalId?: string): Chi
     }
   }
 
-  // 2. 数据树节点：交付账里常只记标题链（不带 nodeId），先按真实节点解析，
-  //    这样同名节点不会被当成类型后缀砍掉，超级文档也能找到宿主。
+  // 2. Data tree node: the tally often records only the title chain (no nodeId); resolve by the real node first,
+  //    so a same-named node is not chopped as a type suffix, and the superdoc can still find its host.
   const store = liveLearnStore()
   const node = store ? nodeByTitlePath(store, p, goalId) : null
   if (node) {
@@ -162,13 +169,13 @@ export function deliveryChipOf(file: DeliveryFile, fallbackGoalId?: string): Chi
     if (node.kind === 'exam') return { type: 'attempt', path: p, goalId: node.goalId || goalId }
   }
 
-  // 3. 试卷/考试记录
+  // 3. Paper / exam record
   const isExam = /\/(试卷|考试|试卷记录|作答记录)$/.test(p)
   if (isExam) {
     return { type: 'attempt', path: p.replace(DOC_KIND_SUFFIX, ''), goalId }
   }
 
-  // 4. 工作区文件（代码工程、资源、配置文件等）
+  // 4. Workspace file (code project, resources, config files, etc.)
   const last = p.split('/').pop() ?? ''
   const extMatch = last.match(/\.([a-z0-9]{1,8})$/i)
   const ext = extMatch ? extMatch[1].toLowerCase() : ''
@@ -184,7 +191,7 @@ export function deliveryChipOf(file: DeliveryFile, fallbackGoalId?: string): Chi
     }
   }
 
-  // 5. 普通节点文档：剥除可能由模型附加的 .md 后缀或 /教学 等类型词
+  // 5. Plain node document: strip a `.md` suffix or /teaching type word the model may have appended
   if (file.nodeId) {
     return { type: 'doc', nodeId: file.nodeId, path: p, goalId }
   }
@@ -194,26 +201,29 @@ export function deliveryChipOf(file: DeliveryFile, fallbackGoalId?: string): Chi
 }
 
 /**
- * 一条交付**能不能点开**的判定结果。
+ * Judgment result for whether a delivery **can be opened**.
  *
- * 组件不再「先画成按钮、点不动再说」：渲染前先定位一次，定位不到／目标已删的
- * 直接降级成裸文本（见 DeliveryBlock）。这里同时给出磁盘落点（local / ws），
- * 让组件再补一道**存在性复核**——节点索引还在、磁盘文件已被删的情况只有那一道能发现。
+ * The component no longer 'draws a button first and finds it unclickable later': locate once
+ * before render; if not found / target deleted, degrade straight to plain text (see
+ * DeliveryBlock). This also gives the disk landing point (local / ws), so the component can add
+ * one more **existence recheck** — a node index still present while the disk file was deleted
+ * is detectable only by that check.
  */
 export interface DeliveryTarget {
   payload: ChipPayload | null
-  /** 打不开的原因；null 表示可点 */
+  /** Reason it cannot open; null means clickable */
   problem: string | null
-  /** 磁盘落点（local / ws 才有）：组件拿它做一次 files.stat */
+  /** Disk landing point (local / ws only): the component runs one files.stat on it */
   absPath: string | null
 }
 
 /**
- * 交付行 → 可交互性判定。
+ * Delivery row → interactability judgment.
  *
- * `problem` 与 `chipResolveProblem`（chip.build / chip.check 用的同一份规则）同源：
- * 那里说能定位，点击时的 opener 就能开。定位不到就返回一句人话给 tooltip，
- * 组件据此把按钮换成纯文本——不再出现「点一下毫无反应」的交付行。
+ * `problem` shares source with `chipResolveProblem` (the same rules chip.build / chip.check
+ * use): if that side says it can be located, the opener on click can open it. If not located,
+ * return a human-readable line for the tooltip; the component swaps the button for plain text
+ * accordingly — no more delivery rows that 'click and nothing happens'.
  */
 export function deliveryTargetOf(file: DeliveryFile, fallbackGoalId?: string): DeliveryTarget {
   const payload = deliveryChipOf(file, fallbackGoalId)
@@ -222,7 +232,7 @@ export function deliveryTargetOf(file: DeliveryFile, fallbackGoalId?: string): D
   const store = liveLearnStore()
   const problem = store ? chipResolveProblem(store, payload) : null
 
-  // 磁盘落点：本地文件直接用绝对路径；工作区文件先换算成「相对当前用户」再拼绝对路径
+  // Disk landing point: local files use the absolute path directly; workspace files first convert to 'relative to current user', then compose the absolute path
   let absPath: string | null = null
   if (payload.type === 'local') {
     absPath = payload.path ?? null
@@ -235,16 +245,20 @@ export function deliveryTargetOf(file: DeliveryFile, fallbackGoalId?: string): D
 }
 
 /**
- * 一条工作区交付在磁盘上**可能落进的几个地方**（相对当前用户，按优先级）。
+ * The several places on disk a workspace delivery **may land in** (relative to current user, by
+ * priority).
  *
- * 为什么不止一个：`workspace/文件.ext` 这种写法没有唯一解释——
- * ① 交付账的合约口径是「目标根节点的工作区」`goals/{goal}/workspaces/{根节点}/…`；
- * ② 可 agent 真正写盘走的是 `files.*` 与 `browser.saveTo`，它们把相对路径直译成
- *    `users/{uid}/…`，于是同一个 `workspace/x.md` 落在 `users/{uid}/workspace/x.md`；
- * ③ 还有照 `api.pathlist` 的 `workspace` 行拼出来的目标级扁平目录
- *    `goals/{goal}/workspaces/x.md`。
- * 三处都真实存在过（2026-12-04 的四份 browser 实测产物全在 ②）。这里不做取舍，
- * 一律列出来交给磁盘复核挑——写侧口径以后怎么收敛，这一层都不会再错。
+ * Why more than one: a `workspace/file.ext` writing has no unique interpretation —
+ * ① the tally contract definition is 'the goal root node's workspace'
+ *    `goals/{goal}/workspaces/{root node}/…`;
+ * ② but what the agent actually writes through goes via `files.*` and `browser.saveTo`, which
+ *    translate the relative path straight to `users/{uid}/…`, so the same `workspace/x.md`
+ *    lands at `users/{uid}/workspace/x.md`;
+ * ③ there is also the goal-level flat directory composed from the `workspace` row of
+ *    `api.pathlist`, `goals/{goal}/workspaces/x.md`.
+ * All three have really existed (the four browser test artifacts on 2026-12-04 were all ②).
+ * No choice is made here: list all and let the disk recheck pick — however the write-side
+ * definition converges later, this layer will not get it wrong again.
  */
 function workspaceRels(store: LearnStore | null, raw: string, goalId?: string, nodeId?: string): string[] {
   const p = normPath(raw)
@@ -254,11 +268,11 @@ function workspaceRels(store: LearnStore | null, raw: string, goalId?: string, n
     const v = normPath(rel)
     if (v && !out.includes(v)) out.push(v)
   }
-  // ① 合约口径（目标根 / 所指节点的工作区）
+  // ① Contract definition (goal root / referred node's workspace)
   if (store) push(wsChipUserRel(store, p, goalId, nodeId))
-  // ② 写侧真实落点：相对当前用户直译
+  // ② Real write-side landing: translated straight relative to current user
   push(p)
-  // ③ 目标级 workspaces 扁平目录
+  // ③ Goal-level workspaces flat directory
   if (goalId) {
     const rest = p.replace(/^workspace\//i, '')
     if (rest !== p) push(`${goalDir(goalId)}/workspaces/${rest}`)
@@ -267,11 +281,13 @@ function workspaceRels(store: LearnStore | null, raw: string, goalId?: string, n
 }
 
 /**
- * 交付行 → **有序候选**（第一条是合约口径，其后是兜底落点）。
+ * Delivery row → **ordered candidates** (first is the contract definition, the rest are
+ * fallback landing points).
  *
- * 组件按顺序问磁盘，第一个真存在的就是用户点开的那份；非工作区交付（节点文档、
- * 超级文档、外部绝对路径、试卷）天然只有一条，原样返回。这样「指针对不对」不再靠
- * 猜：磁盘说了算。
+ * The component asks the disk in order; the first that really exists is what the user opens.
+ * Non-workspace deliveries (node document, superdoc, external absolute path, paper) naturally
+ * have one entry, returned verbatim. So 'whether the pointer is right' no longer relies on
+ * guessing: the disk decides.
  */
 export function deliveryTargetsOf(file: DeliveryFile, fallbackGoalId?: string): DeliveryTarget[] {
   const single = deliveryTargetOf(file, fallbackGoalId)
@@ -285,8 +301,8 @@ export function deliveryTargetsOf(file: DeliveryFile, fallbackGoalId?: string): 
 
   return workspaceRels(store, raw, goalId, file.nodeId).map((rel, i): DeliveryTarget => {
     const absPath = userAbsPath(rel)
-    // 第一条是合约口径：路径原样交回去（wsChipUserRel 是确定性的，重算必然回到这条 rel），
-    // 这样点开走的是 ws 页签，落点在资源管理器的工作区树里。
+    // The first is the contract definition: the path goes back verbatim (wsChipUserRel is deterministic, recomputation always returns to this rel),
+    // so opening goes through the ws tab, landing in the workspace tree of the explorer.
     if (i === 0 && store) {
       const payload: ChipPayload = {
         type: 'ws',
@@ -297,7 +313,7 @@ export function deliveryTargetsOf(file: DeliveryFile, fallbackGoalId?: string): 
       }
       return { payload, problem: chipResolveProblem(store, payload), absPath }
     }
-    // 兜底落点：只有真落在某个节点工作区里才配 ws 页签，其余一律当本地文件开
+    // Fallback landing point: only if it really lands in some node's workspace does it get the ws tab; everything else opens as a local file
     const insideNode = store ? wsRefOfRel(store, rel) : null
     if (store && insideNode) {
       const payload: ChipPayload = { type: 'ws', path: rel, ...(goalId ? { goalId } : {}), title }

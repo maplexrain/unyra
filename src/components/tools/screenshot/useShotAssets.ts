@@ -1,7 +1,9 @@
 /**
- * useShotAssets.ts — 截图画布离屏资源与原图预加载
- * 职责：预加载原始截图到 <img> 与离屏 canvas（取色放大镜 / 马赛克取样 / 最终导出的像素源），
- * 维护 isLoaded 首帧就绪标记与 drawMainRef 晚绑定挂点（主画布渲染器由 useShotRender 回填）。
+ * useShotAssets.ts — offscreen screenshot canvas resources and original-image preload.
+ * Preloads the original screenshot into an <img> and offscreen canvas (color picker loupe
+ * / mosaic sampling / final export pixel source), maintains the isLoaded first-frame ready
+ * flag and the drawMainRef late-binding hook (the main canvas renderer is backfilled by
+ * useShotRender).
  */
 import { useEffect, useRef, useState } from 'react'
 
@@ -11,12 +13,12 @@ export interface ShotAssetsDeps {
 }
 
 export interface ShotAssetsState {
-  // 画布与离屏资源
-  /** 离屏原图画布：放大镜取样、马赛克取样与最终导出的像素来源 */
+  // Canvas and offscreen resources
+  /** Offscreen original-image canvas: pixel source for loupe sampling, mosaic sampling and final export */
   offscreenCanvasRef: React.RefObject<HTMLCanvasElement | null>
   imageElementRef: React.RefObject<HTMLImageElement | null>
   isLoaded: boolean
-  /** 晚绑定挂点：主画布渲染函数由 useShotRender 回填，首帧就绪后在这里调用 */
+  /** Late-binding hook: the main canvas render function is backfilled by useShotRender and called here once the first frame is ready */
   drawMainRef: React.RefObject<() => void>
 }
 
@@ -27,7 +29,7 @@ export function useShotAssets(deps: ShotAssetsDeps): ShotAssetsState {
   const drawMainRef = useRef<() => void>(() => {})
   const [isLoaded, setIsLoaded] = useState(false)
 
-  // 预加载原图，确保画面瞬时呈现绝不黑闪
+  // Preload the original image so the frame appears instantly, never a black flash.
   useEffect(() => {
     let active = true
     const img = new Image()
@@ -42,7 +44,7 @@ export function useShotAssets(deps: ShotAssetsDeps): ShotAssetsState {
       if (ctx) ctx.drawImage(img, 0, 0)
       offscreenCanvasRef.current = offscreen
       setIsLoaded(true)
-      // 首帧双缓冲绘制，确保就绪后再显示窗口
+      // First-frame double-buffered drawing, so the window shows only once ready.
       requestAnimationFrame(() => {
         drawMainRef.current?.()
         onReady?.()

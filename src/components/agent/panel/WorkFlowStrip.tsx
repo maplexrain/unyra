@@ -1,9 +1,10 @@
 /**
- * work 页签顶部的**工作流程条**：把 work 实际跑过的 execute 步骤按时间铺开。
+ * The **workflow strip** at the top of the work tab: the execute steps this work actually ran,
+ * laid out in time order.
  *
- * 它回答的是「这个 work 现在做到哪了」——不是最终交付，也不是聊天。
- * work 的详情仍然在下面的 mind 列表里（每条思考 / 工具调用可展开）；
- * 这一条只是让用户不必先点开每一步，就能看到整条执行链路。
+ * It answers 'where is this work now' — not the final deliverable and not chat. Work details
+ * still live in the mind list below (each thought / tool call can expand); this strip only lets
+ * users see the whole execution chain without first opening every step.
  */
 import { useState } from 'react'
 import { ChevronRight, Loader2, Square } from 'lucide-react'

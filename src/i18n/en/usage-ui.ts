@@ -1,22 +1,23 @@
 /**
- * 「用量统计」分片的英文字典（设置面板的用量页，见 settings/UsagePanel）。
- * 键 = 界面里的中文原文；已有分片认过的键（试卷 / 全部 / 其他…）不在这里重复。
+ * English dictionary for the 'usage statistics' slice (usage page in the settings panel, see
+ * settings/UsagePanel). Keys are the Chinese source strings; keys already adopted by other
+ * slices (exam / all / other ...) are not repeated here.
  */
 
 export default {
-  /* ---------- 设置页签本体 ---------- */
+  /* ---------- Settings tab itself ---------- */
   设置: 'Settings',
   用量统计: 'Usage',
   放弃改动: 'Discard changes',
 
-  /* ---------- 用途 ---------- */
+  /* ---------- Purpose ---------- */
   导师对话: 'Tutor chat',
   专注守卫: 'Focus guard',
   会话标题: 'Conversation titles',
   注解释义: 'Annotations & glosses',
   连接测试: 'Connection tests',
 
-  /* ---------- 过滤条 ---------- */
+  /* ---------- Filter bar ---------- */
   今天: 'Today',
   '近 7 天': 'Last 7 days',
   '近 30 天': 'Last 30 days',
@@ -27,7 +28,7 @@ export default {
   再点一次确认清空: 'Click again to confirm',
   这个过滤条件下没有请求: 'No requests match these filters',
 
-  /* ---------- 总量卡 ---------- */
+  /* ---------- Total cards ---------- */
   请求数: 'Requests',
   '{0} 条为估算': '{0} estimated',
   '总 token': 'Total tokens',
@@ -37,7 +38,7 @@ export default {
   总耗时: 'Total time',
   '平均 {0}': 'avg. {0}',
 
-  /* ---------- 图表 ---------- */
+  /* ---------- Chart ---------- */
   每日用量: 'Daily usage',
   缓存命中: 'Cache hit',
   新算输入: 'Fresh input',
@@ -45,14 +46,14 @@ export default {
   按模型: 'By model',
   按用途: 'By purpose',
 
-  /* ---------- 模型明细表 ---------- */
+  /* ---------- Model detail table ---------- */
   模型明细: 'Model breakdown',
   模型: 'Model',
   总计: 'Total',
   命中率: 'Hit rate',
   平均耗时: 'Avg. time',
 
-  /* ---------- 最近请求 ---------- */
+  /* ---------- Recent requests ---------- */
   最近请求: 'Recent requests',
   '共 {0} 条': '{0} in total',
   '（每页 {0} 条，新的在前）': '({0} per page, newest first)',

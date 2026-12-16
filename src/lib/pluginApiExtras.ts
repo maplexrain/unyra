@@ -1,8 +1,10 @@
 /**
- * unyra API 第三批能力（文件 / 文档 / 剪贴板 / 事件 / 文档组件 / 课堂扩展）。
+ * Third batch of unyra API capabilities (file / document / clipboard / events / doc components /
+ * classroom extensions).
  *
- * 独立于 plugins.ts：那里负责编译、装载与页面/命令，已经接近体积红线。
- * 这里只拿 entry + 权限检查 + 少量宿主桥，构造 `UnyraApi` 的一段。
+ * Separate from plugins.ts: that file handles compilation, loading, and pages/commands, and is
+ * already near the size limit. Here only entry + permission check + a small host bridge construct
+ * a slice of `UnyraApi`.
  */
 import { native } from './native'
 import { t } from '../i18n'
@@ -37,7 +39,7 @@ import type { PluginEntry } from '../../shared/ipc'
 
 type Extras = UnyraApiExtras
 
-/** 这些是 `UnyraApi` 的子集；并回主对象时字段类型自动对齐。 */
+/** These are a subset of `UnyraApi`; field types align automatically when merged back into the main object. */
 export interface UnyraApiExtras {
   files: PluginFiles
   clipboard: PluginClipboard
@@ -158,7 +160,7 @@ function createEvents(deps: PluginExtrasDeps): PluginEvents {
   return {
     on(name, listener) {
       if (typeof listener !== 'function') throw new Error(t('events.on 需要一个函数'))
-      // 页面类事件带选区文本与地址，按 page 权限放行（与 unyra.page 同一道门）
+      // Page-type events carry selection text and address; allowed by the page permission (same gate as unyra.page)
       if (name.startsWith('page:')) deps.requirePermission('page')
       const off = onPluginEventFor(deps.entry.id, name, listener)
       const dispose = () => off()
@@ -199,8 +201,8 @@ function createClassroom(deps: PluginExtrasDeps): PluginClassroom {
       if (!def || typeof def !== 'object') throw new Error(t('classroom.registerAction 需要一个对象'))
       const verb = String(def.verb ?? '').trim()
       if (!verb) throw new Error(t('课堂动作缺少 verb'))
-      // 动词在编译期按小写查找，白名单却保留大小写；必须按小写比对，
-      // 否则插件注册 `fadein` 会悄悄顶掉内置的 `fadeIn`。
+      // Verbs are looked up lowercase at compile time, but the whitelist keeps its case; comparison must be lowercase,
+      // otherwise a plugin registering `fadein` silently overrides the built-in `fadeIn`.
       const lower = verb.toLowerCase()
       const taken = [...VISUAL_VERB_WHITELIST].some((item) => item.toLowerCase() === lower)
       if (taken || getPluginClassroomAction(verb)) {
@@ -238,7 +240,7 @@ export function createPluginExtrasApi(deps: PluginExtrasDeps): Extras {
   }
 }
 
-/** 插件卸载时清掉它注册的文档组件 / 课堂扩展（不依赖插件自己调用 onDispose）。 */
+/** On plugin unload, clear its registered doc components / classroom extensions (without relying on the plugin calling onDispose itself). */
 export function clearPluginContentRegistrations(pluginId: string): void {
   clearPluginEventListeners(pluginId)
   clearPluginDocumentComponents(pluginId)

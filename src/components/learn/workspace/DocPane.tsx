@@ -1,13 +1,16 @@
 /*
- * 这个文件负责：**一片常驻的正文**（memo 化的单格文档视图，含滚动位置）。
+ * This file owns **one resident body** (the memoized single-slot document view, including scroll
+ * position).
  *
- * 为什么要常驻：切页签时贵的是**重建 DOM**——把 markdown 产出的那几千个元素重新塞进页面、
- * 四类 hydrate 再扫一遍、几处强制排版再量一遍（解析本身有缓存，切回来是 0.00 ms，
- * 读数见 tests/markdownPerf.test.ts）。DOM 留着，这些活儿就只剩「切一下显示」。
+ * Why resident: on tab switch the expensive part is **rebuilding the DOM** — shoving the
+ * thousands of markdown-produced elements back into the page, re-running the four hydrations,
+ * re-measuring the forced layout bits (parsing itself is cached, switching back is 0.00ms; see
+ * tests/markdownPerf.test.ts). Keep the DOM and only 'switch visibility'.
  *
- * 隐藏用 hidden 属性（display:none）：它不参与样式重算、排版与绘制，留着几乎不花每帧的钱。
- * 相邻的几处「对着眼前这份文档做的事」也一并按显示的那一片收了口：
- * 查找、滚动定位、ui.dom、导出抓图，见 lib/docDom 的 visibleDocBody。
+ * Hidden uses the hidden attribute (display:none): it does not participate in style recalc, layout
+ * or paint, so keeping it costs almost nothing per frame. The adjacent 'actions against the current
+ * document' also go through the visible pane: find, scroll locate, ui.dom, export capture — see
+ * visibleDocBody in lib/docDom.
  */
 
 import { memo, useEffect, type ComponentProps } from 'react'
@@ -20,26 +23,26 @@ import { useLocale } from '../../../i18n'
 
 export interface DocPaneProps {
   tabId: string
-  /** 在眼前吗。注意不等于「当前页签」：源码视图下当前页签也不显示预览那一份 */
+  /** Is it in view. Note: not equal to 'current tab' — under source view the current tab does not show the preview either. */
   active: boolean
   node: KnowledgeNode
   source: DocSource
   pending: boolean
-  /** 当前 Agent 是否正在运行 */
+  /** Whether the current Agent is running. */
   agentRunning?: boolean
-  /** 触发生成教学文档。带 node 参数是为了让上层能传一份**身份稳定**的回调（见 LearnWorkspace） */
+  /** Trigger study-doc generation. The node param exists so the upper layer can pass an **identity-stable** callback (see LearnWorkspace). */
   onGenerateDoc?: (node: KnowledgeNode) => void
-  /** 手动写教学文档（进入源码编辑或填充初始标题） */
+  /** Manually write the study doc (enter source editing or fill the initial title). */
   onManualWrite?: () => void
   knownConceptKeys?: Set<string>
-  /** 目标级知识库（整门目标全局共享并在全文引用） */
+  /** Goal-level knowledge base (shared across the whole goal and referenced throughout). */
   goalKnowledge?: GoalKnowledgeItem[]
-  /** 大纲句柄槽（见 lib/outline 的 OutlineHandle）：悬浮大纲按钮据此取「眼前这份」的大纲 */
+  /** Outline handle slot (see OutlineHandle in lib/outline): the floating outline button reads the current doc's outline through it. */
   outlineSlot: { current: OutlineHandle | null }
-  /** 上一次读到哪儿 / 报到哪儿（见 lib/docScroll）；比较时**不参与**：它只影响恢复 */
+  /** Where it last read / reported to (see lib/docScroll); **excluded** from comparison: it only affects restore. */
   scrollTop?: number
   onScrollTop?: (top: number) => void
-  /** 已绑到本片页签节点上的回调（父组件按节点现造） */
+  /** Callbacks already bound to this pane's tab node (the parent builds them per node). */
   note: Omit<
     ComponentProps<typeof NodeNote>,
     'node' | 'doc' | 'pending' | 'knownConceptKeys' | 'active' | 'onManualWrite'
@@ -47,15 +50,18 @@ export interface DocPaneProps {
 }
 
 /**
- * 隐藏的那几片要不要跟着 store 重渲染。
+ * Whether hidden panes re-render with the store.
  *
- * React 不认识 display:none：不冻住的话，学习区每次 store 变化（发消息、agent 逐字写、
- * 存注解、时钟 tick）都要把 N 片正文一起重渲染一遍——那是把「切换卡」换成「平时卡」，
- * 比原来更糟。所以：
- * - 在眼前的那一片**永远**重渲染（待写提示、注解、链接外观都可能刚变）；
- * - 隐藏的那几片只在「换了一片页签」或「正文真的被改了」时才重渲染。
- *   动作回调的身份不参与比较：它们是父组件每次渲染现造的闭包，且一律走 getLatest()
- *   读最新数据（见 useLearnStore），冻住一份旧闭包不会读到过期数据。
+ * React does not know display:none: without freezing, every store change in the study area
+ * (message sent, agent writing character by character, annotation saved, clock tick) would
+ * re-render all N bodies together — that trades 'switch card' for 'always card', worse than the
+ * original. So:
+ * - the visible pane **always** re-renders (pending hint, annotations, link appearance may just
+ *   have changed);
+ * - hidden panes re-render only on 'the tab pane changed' or 'the body actually changed'. Action
+ *   callback identity is excluded: they are closures rebuilt by the parent each render, and they
+ *   always read latest data via getLatest() (see useLearnStore); freezing an old closure does not
+ *   read stale data.
  */
 function samePane(prev: DocPaneProps, next: DocPaneProps): boolean {
   if (prev.active !== next.active || prev.tabId !== next.tabId) return false
@@ -83,10 +89,10 @@ export const DocPane = memo(function DocPane({
   onScrollTop,
   note,
 }: DocPaneProps) {
-  // memo（samePane）挡住了无关重渲染：界面语言变化要自己订阅才跟得上
+  // memo (samePane) blocks unrelated re-renders: the UI language change must be subscribed to separately to follow.
   useLocale()
-  // 登记「这一片在用」：常驻名额按它排（见 learn/resident）。
-  // 写在 effect 里是因为它是外部状态，不是渲染结果；只有真的显示出来时才记。
+  // Register 'this pane is in use': resident slots are arranged by it (see learn/resident).
+  // It goes in an effect because it is external state, not a render result; it is only recorded when actually shown.
   useEffect(() => {
     if (active) {
       touchRecent(tabId)
@@ -95,11 +101,12 @@ export const DocPane = memo(function DocPane({
 
   return (
     /*
-      隐藏不用 display:none，改用 content-visibility:hidden：
-      两者都不参与当前绘制，但后者保留已经排过的布局/样式状态，切回时不必把整篇
-      教学文档从零再排一遍（trace 里这次重排就是 1.84s）。隐藏片仍占 absolute
-      的一层，pointer-events 关掉，不改变 flex 里正在显示的那一片。
-    */
+          Hidden does not use display:none but content-visibility:hidden:
+          both skip the current paint, but the latter keeps the already laid-out layout/style state, so
+          switching back does not re-layout the whole study doc from scratch (the trace showed this
+          re-layout at 1.84s). Hidden panes still occupy an absolute layer, pointer-events off, and do
+          not change the visible pane in the flex.
+        */
     <div
       data-doc-pane={active ? 'active' : 'idle'}
       className={
@@ -109,8 +116,8 @@ export const DocPane = memo(function DocPane({
       }
     >
       <NodeNote
-        // key 绑「节点 + 文档」：两者任一变化都卸载重挂，注解窗口、选中菜单等
-        // 浮层状态自然清空——换了一份文档之后，原来那个选区已经不在眼前了
+        // Key binds 'node + document': either change unmounts and remounts, so annotation windows, selection menus and other
+        // overlay state clear naturally — after switching to another document, the old selection is no longer in view.
         key={tabId + ':' + source.kind + ':' + (source.note ?? '')}
         active={active}
         annotScope={tabId}

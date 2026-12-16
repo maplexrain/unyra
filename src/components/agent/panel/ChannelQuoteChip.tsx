@@ -1,8 +1,10 @@
 /**
- * 消息引用条：`chat.send` 带 `messageId` 时显示在被引用消息上方。
+ * Message quote chip: shown above the referenced message when `chat.send` carries a
+ * `messageId`.
  *
- * 引用条本身可点：先把目标消息滚进视野，再闪一下，让用户知道「引的是哪一句」。
- * 目标不在当前已加载窗口时仍显示占位，点击交给宿主的定位逻辑处理。
+ * The chip itself is clickable: first scroll the target message into view, then flash it, so
+ * the user knows 'which line was quoted'. If the target is outside the loaded window, a
+ * placeholder still renders; the click is handed to the host's locate logic.
  */
 import { CornerDownRight, Quote } from 'lucide-react'
 import { t } from '../../../i18n'
@@ -31,9 +33,11 @@ export function quoteInfoOf(m: {
 }
 
 /**
- * 内部通道（agent / group / work）的正文会在末尾拼一段 `【引用 …】` 给接收方看；
- * 用户界面已经有引用条，气泡正文里这一段必须剪掉，否则会像截图那样出现两份引用。
- * 只剪末尾那一块，正文中间恰好写了「引用」两个字的句子不动。
+ * Internal channels (agent / group / work) append a `【引用 …】` block to the message body for
+ * the recipient to read; the UI already has a quote chip, so that block must be stripped from
+ * the bubble body, otherwise two quotes appear like in the screenshot.
+ * Only the trailing block is cut; a sentence that happens to contain the characters '引用' in
+ * the middle of the body is left alone.
  */
 export function stripChannelQuoteBlock(text: string): string {
   const match = text.match(/(?:\n\n|^)【引用 [^\n]*】\n[\s\S]*$/)

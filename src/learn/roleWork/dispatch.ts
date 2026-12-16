@@ -1,9 +1,11 @@
 /**
- * role-work 的通道派发器。
+ * role-work channel dispatcher.
  *
- * 与旧 team 注册表的区别：这里没有「委托、排队、承接、complete」——只有**通道消息**
- * 和「目标空闲就起一轮 / 运行中就在跳边界注入」。启动一轮永远是宿主（useAgent）的事，
- * 本模块只负责落账、排队与唤醒，经 getter 取最新宿主闭包。
+ * Difference from the old team registry: there is no 'delegate, queue, accept,
+ * complete' here — only **channel messages** and 'start a turn when the target is
+ * idle / inject at the boundary while running'. Starting a turn is always the host's
+ * (useAgent) job; this module only handles ledger, queueing, and wake-up, fetching
+ * the latest host closure via getter.
  */
 import type { AgentProfileId } from '../../agent/agentProfile'
 import type { ChannelMessage, ChannelStamp, ConversationMessage } from '../../agent/types'
@@ -14,31 +16,33 @@ export interface RoleTurnRequest {
   conversationId: string
   role: AgentProfileId
   goalId?: string
-  /** 入站正文（纯文本；模型历史里会补来源戳） */
+  /** Inbound body (plain text; the source stamp is added in the model history) */
   text: string
   stamp: ChannelStamp
-  /** 通道流水 id（注入片段与历史镜像用） */
+  /** Channel entry id (used for injection fragment and history mirror) */
   envelopeId: string
   hidden?: boolean
   mark?: string
   images?: ConversationMessage['images']
   files?: ConversationMessage['files']
-  /** Work / role 转发带来的交付账；随入站消息落到 mind 消息里 */
+  /** Delivery ledger brought by a work / role forward; lands in the mind message with the inbound message */
   delivery?: ChannelMessage['delivery']
 }
 
 export interface RoleWorkDispatcher {
   isConversationRunning: (conversationId: string) => boolean
-  /** 目标 role 在当前目标下的会话；没有就 null（不自动建，交给宿主决定） */
+  /** The target role's conversation under the current goal; null when none (not auto-created; left to the host) */
   resolveRoleConversation: (role: AgentProfileId, goalId?: string | null) => string | null
-  /** 起一轮；宿主负责按 role 走 runTurn */
+  /** Start a turn; the host runs runTurn per role */
   startRoleTurn: (req: RoleTurnRequest) => void
-  /** 只追加通道流水，不起轮（chat.send 的出站消息） */
+  /** Only append a channel entry, no turn (outbound message of chat.send) */
   appendChannel: (conversationId: string, envelope: ChannelMessage) => void
   /**
-   * 静默入站：把消息只追加到目标会话的上下文，不启动一轮、不进排队。
-   * 通道流水由 deliverInbound 先落；没有实现时退化为「只落通道流水」——老宿主不会因此崩，
-   * 但上下文里看不到。
+   * Silent inbound: append the message only to the target conversation's context, no
+   * turn started, nothing queued.
+   * The channel entry is persisted first by deliverInbound; without an implementation
+   * it degrades to 'persist channel entry only' — a legacy host does not crash because
+   * of this, but the context cannot see it.
    */
   appendSilentInbound?: (req: RoleTurnRequest, envelope: ChannelMessage) => void
 }
@@ -49,7 +53,7 @@ export function setRoleWorkDispatcher(next: (() => RoleWorkDispatcher | null) | 
   dispatcherGetter = next
 }
 
-/** 宿主是否已注册 */
+/** Whether the host has registered */
 export function hasRoleWorkDispatcher(): boolean {
   return dispatcherGetter?.() != null
 }
@@ -58,10 +62,10 @@ function dispatcherOf(): RoleWorkDispatcher | null {
   return dispatcherGetter?.() ?? null
 }
 
-/** 等跳边界注入的通道消息（键 = role 会话） */
+/** Channel messages waiting for boundary injection (key = role conversation) */
 const pending = new Map<string, Array<{ req: RoleTurnRequest; stamp: ChannelStamp }>>()
 
-/** 静默汇报：目标正在跑时先挂起，等这一轮收口后只写上下文，不起新轮 */
+/** Silent report: when the target is running, hold first; after this turn closes, write only into context, no new turn */
 const silentPending = new Map<string, Array<{ req: RoleTurnRequest; envelope: ChannelMessage }>>()
 
 export function resetChannelRegistry(): void {
@@ -76,7 +80,7 @@ export function enqueueInjection(req: RoleTurnRequest): number {
   return list.length
 }
 
-/** 取走一条待注入消息；返回给 runtime 的 user 正文已经带来源戳 */
+/** Take one pending-injection message; the user body returned to runtime already carries the source stamp */
 export function takeChannelInjection(conversationId: string): { envelopeId: string; text: string } | null {
   const list = pending.get(conversationId)
   const first = list?.shift()
@@ -90,9 +94,11 @@ export function hasChannelInjection(conversationId: string): boolean {
 }
 
 /**
- * 投递一条入站消息：先落通道流水，再按目标忙闲决定起轮或排队。
- * silent = true 时只落流水 + 写进目标上下文，既不排队也不起轮。
- * 返回 true = 已起轮，false = 排队 / 静默 / 无宿主。
+ * Deliver one inbound message: persist the channel entry first, then decide by
+ * target busy/idle whether to start a turn or queue.
+ * silent = true: persist entry + write into target context only, neither queued nor a
+ * turn.
+ * Returns true = turn started, false = queued / silent / no host.
  */
 export function deliverInbound(
   req: RoleTurnRequest,
@@ -102,7 +108,7 @@ export function deliverInbound(
   const host = dispatcherOf()
   if (!host) return false
   host.appendChannel(req.conversationId, envelope)
-  // 双层正文：界面默认只显示分隔线前的短句，但模型需要看到详细段，否则上下文是残缺的。
+  // Two-layer body: the UI by default shows only the short line before the divider, but the model needs the detailed section, otherwise context is incomplete.
   const envelopeParts = splitChatText(envelope.text)
   const reqParts = splitChatText(req.text)
   const turnReq: RoleTurnRequest = envelopeParts.detail
@@ -111,8 +117,8 @@ export function deliverInbound(
       : { ...req, text: `${req.text}\n\n【详细汇报】\n${envelopeParts.detail}` }
     : req
   if (opts?.silent) {
-    // 目标正在跑：先挂起，等这一轮收口后由 flushChannelInbox 只写上下文，绝不插队起轮。
-    // 空闲时直接写进 messages；下一轮组历史时自然带上 channel stamp。
+    // Target is running: hold first; after this turn closes, flushChannelInbox writes context only, never cuts in to start a turn.
+    // When idle, write into messages directly; the channel stamp naturally comes along when the group history is built next turn.
     if (host.isConversationRunning(req.conversationId)) {
       const list = silentPending.get(req.conversationId) ?? []
       list.push({ req: turnReq, envelope })
@@ -130,11 +136,11 @@ export function deliverInbound(
   return true
 }
 
-/** 一轮收口：若还有没消费的通道消息且会话空闲，接续下一轮（不丢消息） */
+/** Turn close: if there are still unconsumed channel messages and the conversation is idle, continue into the next turn (no message lost) */
 export function flushChannelInbox(conversationId: string): void {
   const host = dispatcherOf()
   if (!host || host.isConversationRunning(conversationId)) return
-  // 先把挂起的静默汇报写进上下文；它们只入历史，不改变「下面要不要起下一轮」。
+  // Write held silent reports into context first; they enter history only and do not change 'whether to start the next turn below'.
   const silent = silentPending.get(conversationId)
   if (silent?.length) {
     silentPending.delete(conversationId)

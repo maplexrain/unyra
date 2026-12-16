@@ -2,14 +2,16 @@ import type { LearnStore, LearnTab } from '../../../learn/types'
 import { wsRelOfTab } from '../../../learn/workspace'
 
 /**
- * 页签右键「在资源管理器中打开」的落点。
+ * Target for the tab context menu 'Open in explorer'.
  *
- * 只有**背后真有一份独立文件**的页签才有落点：
- * - `local`：拖进窗口 / 从系统里打开的绝对路径文件；
- * - `ws`：工作区里的文件，路径要现推（节点目录改名后也跟着变）。
+ * Only tabs that **back a real standalone file** have a target:
+ * - `local`: an absolute-path file dragged into the window or opened from the system;
+ * - `ws`: a file in the workspace, whose path is computed on the fly (and follows node
+ *   directory renames).
  *
- * 教学文档、课堂、笔记、试卷、网页、设置这些页签是应用里的派生页面，磁盘上
- * 没有「这一枚页签对应的那一份文件」，所以一律返回 null——菜单项也就不出现。
+ * Teaching docs, classroom, notes, exams, web pages, and settings are derived pages inside the
+ * app; there is no on-disk file corresponding to such a tab, so they all return null — and the
+ * menu item does not appear.
  */
 export type TabRevealTarget =
   | { kind: 'local'; path: string }

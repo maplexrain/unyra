@@ -1,9 +1,9 @@
 /**
- * 一条回复末尾的 token 账：↑输入 ↓输出 · 缓存命中率。
+ * Token tally at the end of a reply: ↑ input, ↓ output · cache hit rate.
  *
- * 输入用的是这一轮**最后一跳**的量——它等于「此刻上下文占了多少」，
- * 也就是下一句话要送进去的规模；输出是这一轮各跳合计。
- * 老会话没有 usage 字段，这里直接什么都不显示，不占位置。
+ * Input uses the **last hop** of this turn — it equals how much context is held right now,
+ * i.e. the size the next message will send; output is the sum of every hop this turn.
+ * Older sessions have no usage field, so nothing is rendered here at all and no space is taken.
  */
 import type { MessageUsage } from '../../agent/types'
 import { formatPercent, formatTokens, hitRateOf } from '../../lib/usage'

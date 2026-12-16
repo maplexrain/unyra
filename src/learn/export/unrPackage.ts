@@ -1,14 +1,17 @@
 /**
- * 本文件负责：归一总目标导出与导入（.unr 格式）。
+ * This file owns: normalized whole-goal export and import (.unr format).
  *
- * ## 契约规范
- * - 导出文件为二进制文件，魔数前缀为 `UNR1` (4 字节 ASCII: 0x55, 0x4E, 0x52, 0x31)；
- * - 第 5 字节为格式版本号 (当前为 0x01)；
- * - 后续负载为经过标准 Gzip 压缩的 UTF-8 JSON 文本流；
- * - 扩展名为 `.unr`；
- * - 隐私安全保证：导出的数据严格排除会话历史 (conversations/messages)、个人作答记录 (attempts)、
- *   用户习惯与记忆 (memory)、临时变量 (tmp)、未保存草稿 (drafts)、本地绝对路径 (projects/localFiles)、
- *   个人排程 (schedule) 以及阅读打卡足迹 (lastStudiedAt)。
+ * ## Contract spec
+ * - The export file is binary, with magic prefix `UNR1` (4-byte ASCII: 0x55, 0x4E,
+ *   0x52, 0x31);
+ * - Byte 5 is the format version (currently 0x01);
+ * - The following payload is a standard Gzip-compressed UTF-8 JSON text stream;
+ * - Extension `.unr`;
+ * - Privacy guarantee: exported data strictly excludes conversation history
+ *   (conversations/messages), personal answer records (attempts), user habits and
+ *   memory (memory), temp variables (tmp), unsaved drafts (drafts), local absolute
+ *   paths (projects/localFiles), personal schedule, and reading check-in footprint
+ *   (lastStudiedAt).
  */
 
 import type { NodeEdge, NodeRecord } from '../v4/types'
@@ -28,12 +31,12 @@ import { nodesOf } from '../v4/view'
 import { getNode, getNodesByKind, getParent } from '../v4/selectors'
 import { toExam } from '../v4/examOps'
 
-/** .unr 二进制文件魔数头：ASCII "UNR1" */
+/** .unr binary file magic header: ASCII "UNR1" */
 export const UNR_MAGIC = new Uint8Array([0x55, 0x4e, 0x52, 0x31])
-/** 当前目标包格式版本号 */
+/** Current goal package format version */
 export const UNR_VERSION = 1
 
-/** 归一目标包 JSON 结构体 */
+/** Normalized goal package JSON structure */
 export interface UnrGoalPackage {
   format: 'unyra-goal'
   version: 1
@@ -49,7 +52,7 @@ export interface UnrGoalPackage {
   methods?: MethodEntry[]
 }
 
-/** Gzip 压缩：优先使用 Web 标准 CompressionStream，回退到 Node.js zlib */
+/** Gzip compress: Web-standard CompressionStream preferred, Node.js zlib fallback */
 export async function gzipCompress(bytes: Uint8Array): Promise<Uint8Array> {
   if (typeof CompressionStream !== 'undefined') {
     const stream = new Blob([bytes as unknown as BlobPart]).stream().pipeThrough(new CompressionStream('gzip'))
@@ -60,7 +63,7 @@ export async function gzipCompress(bytes: Uint8Array): Promise<Uint8Array> {
   return new Uint8Array(zlib.gzipSync(bytes))
 }
 
-/** Gzip 解压：优先使用 Web 标准 DecompressionStream，回退到 Node.js zlib */
+/** Gzip decompress: Web-standard DecompressionStream preferred, Node.js zlib fallback */
 export async function gzipDecompress(bytes: Uint8Array): Promise<Uint8Array> {
   if (typeof DecompressionStream !== 'undefined') {
     const stream = new Blob([bytes as unknown as BlobPart]).stream().pipeThrough(new DecompressionStream('gzip'))
@@ -72,8 +75,9 @@ export async function gzipDecompress(bytes: Uint8Array): Promise<Uint8Array> {
 }
 
 /**
- * 将总目标及其关联的教学内容脱敏净化为分享包数据结构。
- * 绝不包含任何对话记录、考试作答历史或个人隐私数据。
+ * Sanitize and purify the whole goal and its attached teaching content into a
+ * share-package data structure. Never includes any conversation record, exam answer
+ * history, or personal private data.
  */
 export function sanitizeGoalForExport(store: LearnStore, goalId: string): UnrGoalPackage {
   const goal = store.goals.find((g) => g.id === goalId)
@@ -81,7 +85,7 @@ export function sanitizeGoalForExport(store: LearnStore, goalId: string): UnrGoa
     throw new Error(`目标不存在: ${goalId}`)
   }
 
-  // 1. 净化该目标下的所有知识节点
+  // 1. Purify all knowledge nodes under this goal
   const nodes = nodesOf(store).filter((n) => n.goalId === goalId && getNode(store, n.id)?.kind === 'doc')
   const sanitizedNodes: KnowledgeNode[] = nodes.map((n) => ({
     id: n.id,
@@ -111,7 +115,7 @@ export function sanitizeGoalForExport(store: LearnStore, goalId: string): UnrGoa
       occurrence: a.occurrence,
     })),
     tint: n.tint,
-    // 状态重置为待学习，新学习者从头开始；清除打卡时间与足迹
+    // Reset state to "to learn", a new learner starts from scratch; clear check-in time and footprint
     status: 'learning',
     lastStudiedAt: undefined,
     origin: n.origin ?? 'ai',
@@ -120,7 +124,7 @@ export function sanitizeGoalForExport(store: LearnStore, goalId: string): UnrGoa
     updatedAt: n.updatedAt,
   }))
 
-  // 2. 依赖边（旧包语义：文档之间直连）
+  // 2. Dependency edges (legacy package semantics: documents connect directly)
   const docAncestorOf = (id: string): string | null => {
     let cur = getParent(store, id)
     while (cur) {
@@ -140,7 +144,7 @@ export function sanitizeGoalForExport(store: LearnStore, goalId: string): UnrGoa
     }))
   const edges = nodeEdges.filter((e) => !!e.from)
 
-  // 3. 试卷：保留题目、考查范围与时限，但强制剔除 attempts 作答记录以保护隐私
+  // 3. Exam papers: keep questions, scope, and time limit, but forcibly strip attempts records to protect privacy
   const exams = getNodesByKind(store, 'exam')
     .map((r) => toExam(store, r))
     .filter((e) => e.goalId === goalId || nodes.some((n) => n.id === e.nodeId))
@@ -163,10 +167,10 @@ export function sanitizeGoalForExport(store: LearnStore, goalId: string): UnrGoa
         points: q.points,
       })),
       createdAt: e.createdAt,
-      attempts: [], // 隐私安全：作答记录一律清空
+      attempts: [], // Privacy: answer records are always cleared
     }))
 
-  // 5. 结构图（坐标）
+  // 5. Structure diagram (coordinates)
   const rawStructure = store.structure?.[goalId]
   let structure: StructureMap | undefined
   if (rawStructure) {
@@ -187,12 +191,12 @@ export function sanitizeGoalForExport(store: LearnStore, goalId: string): UnrGoa
     }
   }
 
-  // 6. 游离挂件池（无宿主的超级文档）。笔记节点已删除，旧字段只保留空数组兼容包格式。
+  // 6. Detached widget pool (superdocs without a host). Note nodes are deleted; the legacy field keeps an empty array for package-format compatibility.
   const freeSupers = getNodesByKind(store, 'superdoc')
     .filter((n) => n.goalId === goalId && !getParent(store, n.id))
     .map((n) => ({ id: n.id, name: n.title, html: n.data.html, createdAt: n.createdAt, updatedAt: n.updatedAt }))
   const detached = freeSupers.length ? { notes: [], superdocs: freeSupers } : undefined
-  // 7. 目标级持久化方法
+  // 7. Goal-level persisted methods
   const methods = store.methods?.[goalId]
 
   return {
@@ -217,7 +221,7 @@ export function sanitizeGoalForExport(store: LearnStore, goalId: string): UnrGoa
   }
 }
 
-/** 将脱敏后的目标包打包为二进制 .unr 字节流 */
+/** Pack the sanitized goal package into a binary .unr byte stream */
 export async function packUnrPackage(pkg: UnrGoalPackage): Promise<Uint8Array> {
   const jsonStr = JSON.stringify(pkg)
   const jsonBytes = new TextEncoder().encode(jsonStr)
@@ -230,13 +234,13 @@ export async function packUnrPackage(pkg: UnrGoalPackage): Promise<Uint8Array> {
   return out
 }
 
-/** 将总目标导出为二进制 .unr 文件字节 */
+/** Export the whole goal as binary .unr file bytes */
 export async function exportGoalToUnr(store: LearnStore, goalId: string): Promise<Uint8Array> {
   const pkg = sanitizeGoalForExport(store, goalId)
   return packUnrPackage(pkg)
 }
 
-/** 解析并解压 .unr 二进制文件字节，严格校验头部魔数与版本 */
+/** Parse and decompress .unr binary file bytes; strictly validate the header magic and version */
 export async function parseUnrPackage(bytes: Uint8Array): Promise<UnrGoalPackage> {
   if (bytes.length < 5) {
     throw new Error('不是有效的归一目标包 (.unr) 文件：文件损坏或过短')
@@ -263,7 +267,7 @@ export async function parseUnrPackage(bytes: Uint8Array): Promise<UnrGoalPackage
     throw new Error('目标包损坏：节点或边数据不是合法列表')
   }
 
-  // 严格确保导入的试卷作答记录为空，避免外部构造非法数据
+  // Strictly ensure imported exam answer records are empty, avoiding externally constructed illegal data
   if (Array.isArray(data.exams)) {
     for (const ex of data.exams) {
       ex.attempts = []
@@ -273,7 +277,7 @@ export async function parseUnrPackage(bytes: Uint8Array): Promise<UnrGoalPackage
   return data
 }
 
-/** 生成唯一不重名的目标标题 */
+/** Generate a unique non-colliding goal title */
 export function uniqueGoalTitle(store: LearnStore, base: string): string {
   const trimmed = base.trim() || '学习目标'
   const existing = new Set(store.goals.map((g) => g.title?.trim()).filter(Boolean))
@@ -288,9 +292,10 @@ export function uniqueGoalTitle(store: LearnStore, base: string): string {
 }
 
 /**
- * 将解析出的目标包合并导入进当前 LearnStore。
- * 当检测到任何 ID 冲突时，自动为目标及其子实体分配全局全新 UUID，
- * 并同步映射关系边、试卷与结构图画布坐标，确保完全隔离且不破坏现有数据。
+ * Merge and import the parsed goal package into the current LearnStore.
+ * On any ID collision, auto-assign brand-new global UUIDs to the goal and its child
+ * entities, and sync the mapping relation edges, exam papers, and diagram canvas
+ * coordinates, ensuring full isolation without breaking existing data.
  */
 export function importGoalFromPackage(
   store: LearnStore,
@@ -317,7 +322,7 @@ export function importGoalFromPackage(
     for (const note of n.notes ?? []) newId(note.id)
     for (const s of n.superdocs ?? []) newId(s.id)
   }
-  // 旧包可能带 outlines；保留 id 映射仅为消化旧边，导入时不创建任何大纲节点。
+  // Legacy packages may carry outlines; the id mapping is kept only to digest old edges, no outline nodes are created on import.
   for (const o of pkg.outlines ?? []) newId(o.id)
   for (const e of pkg.exams ?? []) newId(e.id)
   for (const note of pkg.detached?.notes ?? []) newId(note.id)
@@ -335,8 +340,9 @@ export function importGoalFromPackage(
 
   const nodes: NodeRecord[] = []
   /**
-   * 旧包里的 note 一律落成 file 节点：正文写进 goals/{goalId}/files/notes/{id}.md，
-   * 节点仍用旧 note 的 id（经 newId 映射），所以原来的边与归类关系都能接上。
+   * Legacy notes in the package all land as file nodes: body written to
+   * goals/{goalId}/files/notes/{id}.md; the node still uses the old note's id (mapped via
+   * newId), so original edges and grouping relations connect up.
    */
   const importLegacyNote = (note: { id: string; name: string; content?: string; format?: string }) => {
     const id = newId(note.id)
@@ -427,7 +433,7 @@ export function importGoalFromPackage(
   }
   return { store: nextStore, goal: newGoal }
 }
-/** 保存 .unr 文件：在 Electron 桌面端弹出原生对话框，在 Web 环境下自动触发二进制下载 */
+/** Save the .unr file: pop the native dialog on Electron desktop, trigger a binary download automatically in the Web env */
 export async function saveUnrFile(
   bytes: Uint8Array,
   suggestedName: string,
@@ -447,7 +453,7 @@ export async function saveUnrFile(
     }
   }
 
-  // Web 或回退环境
+  // Web or fallback environment
   try {
     const blob = new Blob([bytes as unknown as BlobPart], { type: 'application/octet-stream' })
     const url = URL.createObjectURL(blob)
@@ -464,7 +470,7 @@ export async function saveUnrFile(
   }
 }
 
-/** 调起原生文件选择器挑选 .unr 文件 */
+/** Bring up the native file picker to choose a .unr file */
 export function pickUnrFile(): Promise<File | null> {
   return new Promise((resolve) => {
     const input = document.createElement('input')

@@ -1,9 +1,12 @@
 /*
- * 这个文件负责：底部控制条的**按钮行**——播放/暂停与时间显示、左侧选集/字幕/分段
- * 与右侧笔记的抽屉开关、音量组（静音切换+悬停滑块）、字幕菜单（轨道切换 / 外挂导入 /
- * 时间轴微调 / 字号倍率）、倍速菜单（预设档位与 ±0.1 微调）、截图、水平镜像、全屏。
- * 原样搬自 VideoPlayer.tsx 控制条按钮行区块（样式与注释一行未动）；展示组件按
- * 仓库惯例逐项收 props、内联回调。
+ * This file owns the bottom control bar's **button row**: play/pause and time display,
+ * left selection/subtitle/segment and right-notes drawer toggles, volume group (mute
+ * toggle + hover slider), subtitle menu (track switch / external import / timeline
+ * nudge / font size ratio), speed menu (preset tiers and ±0.1 nudge), screenshot,
+ * horizontal mirror, fullscreen.
+ * Moved verbatim from the control-bar button row block in VideoPlayer.tsx (styles and
+ * comments untouched); the presentational component takes props per item and inline
+ * callbacks per repo convention.
  */
 
 import { useEffect, useRef, type Dispatch, type RefObject, type SetStateAction } from 'react'
@@ -32,27 +35,27 @@ import { SPEED_PRESETS } from './videoPlayerShared'
 
 export interface VideoControlBarProps {
   isPlaying: boolean
-  /** 播放/暂停切换 */
+  /** Play/pause toggle */
   togglePlay: () => void
   currentTime: number
   effectiveDuration: number
-  /** 左侧选集/字幕/分段抽屉开关（没有列表时不传，按钮不画） */
+  /** Left selection/subtitle/segment drawer toggle (omitted when no list; button not drawn) */
   onToggleLeftOverlay?: () => void
   leftOverlayOpen: boolean
-  /** 右侧笔记栏开关 */
+  /** Right notes panel toggle */
   onToggleRightOverlay?: () => void
   rightOverlayOpen: boolean
-  /** 音量控制组 */
+  /** Volume control group */
   isMuted: boolean
   volume: number
   volumeHovered: boolean
   setVolumeHovered: (v: boolean) => void
   toggleMute: () => void
   changeVolume: (val: number) => void
-  /** 字幕菜单 */
+  /** Subtitle menu */
   subtitleMenuOpen: boolean
   setSubtitleMenuOpen: (v: boolean) => void
-  /** 字幕菜单展开时要收起倍速菜单（两个菜单互斥） */
+  /** When the subtitle menu opens, close the speed menu (the two are mutually exclusive) */
   setSpeedMenuOpen: (v: boolean) => void
   subtitleTrack: 'off' | 'builtin' | 'external'
   setSubtitleTrack: (track: 'off' | 'builtin' | 'external') => void
@@ -63,13 +66,13 @@ export interface VideoControlBarProps {
   setSubtitleOffsetMs: Dispatch<SetStateAction<number>>
   subtitleScale: number
   changeSubtitleScale: (scale: number) => void
-  /** 隐藏的字幕导入 input 挂点（input 本体留在门面） */
+  /** Hidden subtitle import input hook (the input itself stays in the facade) */
   fileInputRef: RefObject<HTMLInputElement | null>
-  /** 倍速菜单 */
+  /** Speed menu */
   speedMenuOpen: boolean
   playbackRate: number
   changePlaybackRate: (rate: number) => void
-  /** 右侧功能按钮 */
+  /** Right-side function buttons */
   takeScreenshot: () => void
   isMirrored: boolean
   toggleMirror: () => void
@@ -116,7 +119,7 @@ export function VideoControlBar({
 }: VideoControlBarProps) {
   const speedMenuRef = useRef<HTMLDivElement>(null)
 
-  // 点击空白处或按 Escape 键关闭倍速面板
+  // Click blank space or press Escape to close the speed panel.
   useEffect(() => {
     if (!speedMenuOpen) return
     const handlePointerDown = (e: MouseEvent | TouchEvent) => {
@@ -139,7 +142,7 @@ export function VideoControlBar({
 
   return (
     <div className="mt-1 flex items-center justify-between text-white/90">
-      {/* 左侧：播放/暂停与时间显示 */}
+      {/* Left: play/pause and time display */}
       <div className="flex items-center gap-2">
         <button
           type="button"
@@ -157,9 +160,9 @@ export function VideoControlBar({
         </div>
       </div>
 
-      {/* 右侧功能控制集合 */}
+      {/* Right-side control group */}
       <div className="flex items-center gap-1.5">
-        {/* 左侧选集/字幕/分段抽屉开关 */}
+        {/* Left drawer toggle: episodes / subtitles / segments */}
         {onToggleLeftOverlay && (
           <button
             type="button"
@@ -177,7 +180,7 @@ export function VideoControlBar({
           </button>
         )}
 
-        {/* 右侧笔记栏开关 */}
+        {/* Right notes panel toggle */}
         {onToggleRightOverlay && (
           <button
             type="button"
@@ -195,7 +198,7 @@ export function VideoControlBar({
           </button>
         )}
 
-        {/* 音量控制组 */}
+        {/* Volume control group */}
         <div
           onMouseEnter={() => setVolumeHovered(true)}
           onMouseLeave={() => setVolumeHovered(false)}
@@ -216,7 +219,7 @@ export function VideoControlBar({
             )}
           </button>
 
-          {/* 音量滑块（悬停展开） */}
+          {/* Volume slider (expands on hover) */}
           <div
             className={`flex items-center overflow-hidden transition-all duration-200 ${
               volumeHovered ? 'w-20 opacity-100 mr-2' : 'w-0 opacity-0'
@@ -235,7 +238,7 @@ export function VideoControlBar({
           </div>
         </div>
 
-        {/* 外挂字幕控制：鼠标经过即展开（用户定的，不再要求点击） */}
+        {/* External subtitle control: expands on hover (per user decision; no click required anymore) */}
         <div
           className="relative"
           onMouseEnter={() => {
@@ -255,7 +258,7 @@ export function VideoControlBar({
             <span>{subtitleTrack === 'off' ? t('字幕') : t('字幕开')}</span>
           </button>
 
-          {/* 字幕菜单面板 */}
+          {/* Subtitle menu panel */}
           {subtitleMenuOpen && (
             <div className="absolute right-0 bottom-full mb-2 w-52 rounded-xl border border-white/15 bg-card/95 p-2 text-ink shadow-2xl backdrop-blur-md animate-in fade-in zoom-in-95">
               <div className="px-2 py-1 text-[11px] font-semibold text-ink-faint">
@@ -309,7 +312,7 @@ export function VideoControlBar({
 
               <div className="my-1 border-t border-line/60" />
 
-              {/* 导入本地外挂字幕按钮 */}
+              {/* Import local external subtitles button */}
               <button
                 type="button"
                 onClick={() => fileInputRef.current?.click()}
@@ -319,7 +322,7 @@ export function VideoControlBar({
                 <span>{t('导入外挂字幕 (.srt/.vtt)')}</span>
               </button>
 
-              {/* 时间轴同步微调 */}
+              {/* Timeline sync offset */}
               {subtitleTrack !== 'off' && (
                 <div className="mt-1 pt-1 border-t border-line/60">
                   <div className="flex items-center justify-between px-2 text-[10.5px] text-ink-faint">
@@ -362,7 +365,7 @@ export function VideoControlBar({
                 </div>
               )}
 
-              {/* 字幕字号倍率调节 */}
+              {/* Subtitle font-size scale */}
               {subtitleTrack !== 'off' && (
                 <div className="mt-1 pt-1 border-t border-line/60">
                   <div className="flex items-center justify-between px-2 text-[10.5px] text-ink-faint">
@@ -396,7 +399,7 @@ export function VideoControlBar({
           )}
         </div>
 
-        {/* 倍速控制菜单：点击固定打开，高层级，选择倍速后或点击空白处关闭 */}
+        {/* Speed menu: pinned open on click, high z-index; closes after picking a rate or clicking away */}
         <div ref={speedMenuRef} className="relative z-50">
           <button
             type="button"
@@ -416,7 +419,7 @@ export function VideoControlBar({
             <span>{playbackRate === 1.0 ? t('倍速') : `${playbackRate}x`}</span>
           </button>
 
-          {/* 倍速选择面板 */}
+          {/* Speed selection panel */}
           {speedMenuOpen && (
             <div className="absolute right-0 bottom-full mb-3 w-48 rounded-2xl border border-line/80 dark:border-white/15 bg-card/95 text-ink shadow-2xl backdrop-blur-xl ring-1 ring-black/5 dark:ring-white/10 p-2.5 z-50 animate-in fade-in zoom-in-95 duration-150 select-none">
               <div className="flex items-center justify-between px-1 pb-2 border-b border-line/60">
@@ -488,7 +491,7 @@ export function VideoControlBar({
           )}
         </div>
 
-        {/* 截图当前画面 */}
+        {/* Screenshot current frame */}
         <button
           type="button"
           onClick={takeScreenshot}
@@ -498,7 +501,7 @@ export function VideoControlBar({
           <Camera size={16} />
         </button>
 
-        {/* 水平镜像翻转 */}
+        {/* Horizontal mirror flip */}
         <button
           type="button"
           onClick={toggleMirror}
@@ -510,7 +513,7 @@ export function VideoControlBar({
           <FlipHorizontal size={16} />
         </button>
 
-        {/* 全屏切换 */}
+        {/* Fullscreen toggle */}
         <button
           type="button"
           onClick={toggleFullscreen}

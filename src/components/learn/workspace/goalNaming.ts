@@ -1,6 +1,9 @@
 /**
- * 新建学习目标的默认名：用户不再输入标题，编号在现有「新目标 [n]」里递增。
- * 兼容旧格式（圆括号 / 全角括号），取现有最大编号 +1。
+ * Default name for a new learning goal: the user does not type a title; the number increments
+ * among existing 'New Goal [n]' entries.
+ *
+ * Compatible with the old formats (half-width / full-width brackets); take the existing max
+ * number + 1.
  */
 
 export function nextDefaultGoalTitle(goals: readonly { title?: string }[]): string {

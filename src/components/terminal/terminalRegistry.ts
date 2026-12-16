@@ -1,7 +1,8 @@
 /**
- * terminalRegistry: 全局终端会话状态与生命周期登记表。
- * 追踪终端实例的实时状态（运行 PID、当前执行的命令、Shell 类型、序列号），
- * 支持 TabBar 页签标题动态展示正在运行的命令或序号，并驱动运行状态加载指示。
+ * terminalRegistry: global terminal session state and lifecycle registry.
+ * Tracks the live state of terminal instances (running PID, current command, shell type,
+ * serial number); the TabBar tab titles show the running command or serial dynamically and it
+ * drives the running-state loading indicator.
  */
 
 import type { LearnTab, ShellKind } from '../../learn/types/tabs'
@@ -45,7 +46,7 @@ export function subscribeTerminalMeta(fn: (termId: string) => void): () => void 
   }
 }
 
-/** 计算下一个未被占用的终端序号（1, 2, 3...） */
+/** Compute the next free terminal serial number (1, 2, 3...) */
 export function getNextTerminalSeq(tabs: LearnTab[] = []): string {
   const used = new Set<number>()
   for (const t of tabs) {

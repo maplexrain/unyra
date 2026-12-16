@@ -1,27 +1,32 @@
 /**
- * 本文件负责：把一组背景图地址解析成能直接用的 src（见 user/background 的说明）。
+ * This file resolves a set of background image URLs into directly usable srcs (see the note
+ * in user/background).
  *
- * 为什么是一个 hook 而不是各自在组件里写一遍：`asset:` 要读盘、`preset:` 是查常量、
- * 外链是原样——三种形态的收口在 resolveBackgroundSrc 一处，而「读回来之前先不显示」
- * 这件事两个组件都要做（GlobalBackground 铺满全屏、AppearancePanel 画缩略图）。
+ * Why a hook instead of writing it per component: `asset:` reads from disk, `preset:`
+ * looks up a constant, external links pass through as-is — the three shapes converge in
+ * resolveBackgroundSrc, and 'do not show until loaded' is something both components need
+ * (GlobalBackground fills the screen, AppearancePanel draws the thumbnail).
  *
- * 两处刻意的写法：
- * - 依赖用一个**拼起来的字符串**而不是数组：数组每次渲染都是新身份，直接放进依赖
- *   会让这个 effect 每帧重跑一遍（读盘读疯了）；
- * - 结果连同「它是哪一组地址算出来的」一起存（与 UserAvatar 同一套）：这样「换了图
- *   就先用不出旧的」是一条纯判断，不必在 effect 里同步 setState 清空一次。
+ * Two deliberate choices:
+ * - The dependency is one joined string, not an array: an array gets a new identity every
+ *   render; putting it in the dependency directly would rerun this effect every frame
+ *   (reading the disk like crazy);
+ * - The result is stored together with 'which URL set it was computed from' (same scheme
+ *   as UserAvatar): this makes 'on image change, do not show the stale one' a pure check,
+ *   no need to clear once via a synchronous setState in the effect.
  */
 import { useEffect, useState } from 'react'
 import { resolveBackgroundSrc } from '../../user/background'
 
-/** 分隔符取一个正常地址里不会出现的控制字符，免得两个地址被拼成一个 */
+/** The separator is a control character that does not appear in a normal URL, so two URLs are not glued into one */
 const SEP = '\u0001'
 
 const EMPTY: Record<string, string> = {}
 
 /**
- * 传入一组地址，回一张「地址 → 可直接用的 src」的表。
- * 解析不出来的（文件被删了、地址不合法）不出现在结果里——调用方据此跳过这张。
+ * Take a set of URLs and return a 'URL → directly usable src' map.
+ * Ones that cannot be resolved (file deleted, invalid URL) are absent from the result — the
+ * caller skips that entry accordingly.
  */
 export function useBackgroundSrcs(urls: string[]): Record<string, string> {
   const key = urls.filter(Boolean).join(SEP)
@@ -47,11 +52,11 @@ export function useBackgroundSrcs(urls: string[]): Record<string, string> {
     }
   }, [key])
 
-  // 只认当前这一组地址算出来的那份；还没读回来时按「还没有」处理
+  // Only keep the value computed from the current URL set; while not loaded yet, treat as 'none yet'.
   return resolved.key === key ? resolved.map : EMPTY
 }
 
-/** 只要一个地址时用它（少包一层数组） */
+/** Use when only one URL is needed (one fewer array wrapper) */
 export function useBackgroundSrc(url: string): string | null {
   const map = useBackgroundSrcs([url])
   return url ? (map[url] ?? null) : null

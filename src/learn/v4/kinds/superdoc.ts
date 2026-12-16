@@ -1,8 +1,9 @@
 /**
- * superdoc（超级文档节点）——一份可交互 HTML。
+ * superdoc (super-doc node) — an interactive HTML.
  *
- * V3 里它是「文档的字段 + 按名字寻址的 `moji:super/{name}` 链接」，V4 起名字只是标题，
- * 链接按 uuid 找节点；上限、非空这些校验原样保留。
+ * In V3 it was "a document field plus a `moji:super/{name}` link addressed by name"; from V4 on,
+ * the name is just a title, and links find the node by uuid. The limit, non-empty, and other
+ * validations are kept as-is.
  */
 
 export const SUPERDOC_MAX_CHARS = 120_000
@@ -22,7 +23,7 @@ export const superdocKind: NodeKindSpec<'superdoc'> = {
   createData(input) {
     const src = isRecord(input) ? input : {}
     const data = toData(input, null)
-    // 没提交 html = 空白壳；显式提交了才校验类型 / 非空 / 上限
+    // No committed html = blank shell; type / non-empty / limit are checked only when html is explicitly committed
     if (src.html === undefined) return { ok: true, data }
     if (typeof src.html !== 'string') return { ok: false, error: 'superdoc 的 html 必须是字符串' }
     if (!trimmed(data.html)) return { ok: false, error: '超级文档的 html 不能为空' }

@@ -1,13 +1,17 @@
 /**
- * 群聊的会话账本。
+ * Group chat session ledger.
  *
- * 群聊不是某个 role 的私聊：它是**一条独立的群通道会话**，用户与多位 role 都在里面说话。
- * 群聊消息住在 `users/{uid}/group-chat.json`，与各 role 的 role 会话（mind）分开：
- * - 群聊层（界面）读这份 `messages`；
- * - 被 @ 的 role 会同时收到一条 `channel:'group'` 的入站流水，进它自己的**同一段 mind**；
- * - 群里发起的任务，后续跨 role 委派也必须走群通道并 @ 目标（见 role 提示词）。
+ * A group chat is not one role's private chat: it is **one independent group channel session**,
+ * where the user and multiple roles all speak. Group messages live in
+ * `users/{uid}/group-chat.json`, separate from each role's role session (mind):
+ * - The group chat layer (UI) reads this `messages`;
+ * - The @-mentioned role also receives a `channel:'group'` inbound stream entry, entering its
+ *   own **same mind**;
+ * - Tasks started in the group, and later cross-role delegation, must also go through the group
+ *   channel and @ the target (see the role prompt).
  *
- * 本地存储范式：整份读写、尾随防抖、useSyncExternalStore 订阅。
+ * Local persistence pattern: whole-file read/write, trailing debounce, useSyncExternalStore
+ * subscription.
  */
 import { readJson, userRel, writeJson } from '../lib/storage'
 import { settingsUid } from '../lib/userSettings'
@@ -18,26 +22,27 @@ const FILE = 'group-chat.json'
 const CAP = 400
 
 /**
- * 群聊通道 id：一个学习目标一条群通道。评论串索引严格为 `通道id>消息id`，
- * 所以这里把通道 id 收敛成 `group:<goalId>`，避免界面/宿主各拼一套。
+ * Group channel id: one group channel per study goal. Comment thread index is strictly
+ * `channelid>messageid`, so the channel id is converged to `group:<goalId>`, avoiding the UI and
+ * host building their own variants.
  */
 export function groupChannelIdOf(goalId: string): string {
   return 'group:' + goalId
 }
 
-/** 一条群消息的评论串索引：`group:<goalId>><根消息 id>` */
+/** Comment thread index for one group message: `group:<goalId>><root message id>` */
 export function groupThreadIdOf(goalId: string, rootMessageId: string): string {
   return groupChannelIdOf(goalId) + '>' + rootMessageId
 }
 
-/** 从评论串索引里取回根消息 id；格式不对返回 null */
+/** Take the root message id back out of the thread index; null if the format is wrong */
 export function threadRootIdOf(threadId: string): string | null {
   const at = threadId.indexOf('>')
   if (at <= 0 || at >= threadId.length - 1) return null
   return threadId.slice(at + 1)
 }
 
-/** 这条群消息是不是评论区里的回复（一级主楼不填 threadRootId） */
+/** Whether this group message is a reply in the comment section (level-1 main post leaves threadRootId empty) */
 export function isThreadComment(message: ChannelMessage): boolean {
   return Boolean(message.threadRootId)
 }
@@ -45,7 +50,7 @@ export function isThreadComment(message: ChannelMessage): boolean {
 interface GroupChatFile {
   version: 1
   messages: ChannelMessage[]
-  /** 每个学习目标自己的群名；缺省显示「群聊」 */
+  /** Each study goal's own group name; default shown as 'Group chat' */
   groupNames?: Record<string, string>
 }
 
@@ -62,7 +67,7 @@ export function subscribeGroupChat(fn: () => void): () => void {
   }
 }
 
-/** 全部群聊消息（按时间从旧到新；界面自行按 goal 过滤） */
+/** All group chat messages (oldest to newest; the UI filters by goal itself) */
 export function getGroupChatMessages(): ChannelMessage[] {
   return messages
 }
@@ -97,12 +102,12 @@ function commit(next: ChannelMessage[]): void {
   emit()
 }
 
-/** 追加一条群聊流水（用户发言 / role 发言都走它） */
+/** Append one group chat stream entry (both user posts and role posts go through it) */
 export function appendGroupMessage(message: ChannelMessage): void {
   commit([...messages, message])
 }
 
-/** 原位更新一条群聊流水（ask 状态、展开状态等）；找不到就静默忽略。 */
+/** In-place update of one group chat stream entry (ask state, expanded state, etc.); silently ignored if not found. */
 export function patchGroupMessage(id: string, patch: Partial<ChannelMessage>): void {
   let touched = false
   const next = messages.map((m) => {
@@ -113,12 +118,12 @@ export function patchGroupMessage(id: string, patch: Partial<ChannelMessage>): v
   if (touched) commit(next)
 }
 
-/** 当前目标群聊名；没改过就回落「群聊」 */
+/** Current goal's group name; falls back to 'Group chat' if never changed */
 export function getGroupName(goalId: string): string {
   return groupNames[goalId]?.trim() || '群聊'
 }
 
-/** 改群名；空名等于恢复默认。改完即时广播，名册与群聊抬头一起更新。 */
+/** Rename the group; empty name restores the default. Broadcast immediately after, roster and group header update together. */
 export function setGroupName(goalId: string, name: string): void {
   const next = { ...groupNames }
   const trimmed = name.trim()
@@ -129,7 +134,7 @@ export function setGroupName(goalId: string, name: string): void {
   emit()
 }
 
-/** 换用户：先把旧用户的尾巴落掉，再读新用户的群聊 */
+/** Switch user: first flush the old user's tail, then read the new user's group chat */
 export async function hydrateGroupChat(uid: string | null): Promise<void> {
   if (saveTimer) {
     clearTimeout(saveTimer)

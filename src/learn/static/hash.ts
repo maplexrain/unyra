@@ -1,31 +1,32 @@
-/** 这个文件负责什么：内容指纹——优先 SHA-256（crypto.subtle）、取不到时退回 FNV-1a；同一份内容只存一遍靠它。 */
+/** This file owns: content fingerprint — SHA-256 preferred (crypto.subtle), FNV-1a fallback; same content stored once relies on it. */
 
 import type { LearnStore } from '../types'
 import { resourcesOf } from './ops'
 import type { StaticResource } from './types'
 
-/* ---------- 内容指纹 ---------- */
+/* ---------- Content fingerprint ---------- */
 
 const toHex = (bytes: Uint8Array): string =>
   [...bytes].map((b) => b.toString(16).padStart(2, '0')).join('')
 
 /**
- * 算一份内容的指纹。
+ * Compute the fingerprint of some content.
  *
- * 优先 SHA-256（crypto.subtle）：它是浏览器自带、够快也够稳的。取不到时
- * （非安全上下文、老环境）退回 FNV-1a——去重只要求「同样的字节给出同样的值」，
- * 32 位对「几百份资源里撞一次」来说够用，而且它完全是同步的、不依赖任何 API。
+ * SHA-256 preferred (crypto.subtle): built into the browser, fast and stable. When
+ * unavailable (non-secure context, old env) fall back to FNV-1a — dedup only requires
+ * "same bytes give the same value"; 32 bits is enough for "one collision among a few
+ * hundred resources", and it is fully synchronous, depending on no API.
  */
 export async function hashBytes(data: Uint8Array): Promise<string> {
   const subtle = globalThis.crypto?.subtle
   if (subtle) {
     try {
-      // slice() 复制到一段新的 ArrayBuffer 上：subtle 要的是 BufferSource，
-      // 而传进来的 view 可能坐在 SharedArrayBuffer 上（类型上不允许，运行时也没必要）
+      // slice() copies onto a fresh ArrayBuffer: subtle expects a BufferSource,
+      // and the passed-in view may sit on a SharedArrayBuffer (not allowed by type, and unnecessary at runtime)
       const digest = await subtle.digest('SHA-256', data.slice().buffer)
       return toHex(new Uint8Array(digest))
     } catch {
-      // 落到下面的兜底
+      // Fall through to the fallback below
     }
   }
   let h = 0x811c9dc5
@@ -38,10 +39,10 @@ export async function hashBytes(data: Uint8Array): Promise<string> {
 
 export const hashOfText = (text: string): Promise<string> => hashBytes(new TextEncoder().encode(text))
 
-/** 列表里只显示指纹的前 12 位：够认出「这两条一样」，又不占地方 */
+/** Show only the first 12 fingerprint chars in the list: enough to tell "these two match", without taking space */
 export const shortHash = (hash: string): string => (hash ? hash.slice(0, 12) : '')
 
-/** 目标里已有一份同样内容的资源？有就返回它（去重的唯一入口） */
+/** Is there already a resource with the same content in the target? Return it if so (the only dedup entry) */
 export function findByHash(store: LearnStore, goalId: string, hash: string): StaticResource | null {
   if (!hash) return null
   return resourcesOf(store, goalId).find((r) => r.hash && r.hash === hash) ?? null

@@ -1,8 +1,9 @@
 /**
- * 插件详情页的「运行日志」。
+ * Runtime logs on the plugin details page.
  *
- * 数据源是 lib/pluginLogs 的内存环形缓冲：插件每次 unyra.log 都会推一条，
- * 这里订阅变化、倒序显示最近 200 条。刷新页面 / 重启应用即清空，不落盘。
+ * The data source is the in-memory ring buffer from lib/pluginLogs: every unyra.log push
+ * appends one entry; here we subscribe and show the latest 200 in reverse order. Cleared on
+ * page refresh / app restart; not persisted.
  */
 import { useCallback, useSyncExternalStore } from 'react'
 import { Eraser, ScrollText } from 'lucide-react'

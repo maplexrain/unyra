@@ -1,13 +1,13 @@
 /**
- * 插件运行时注册的课堂视图与动作。
+ * Classroom views and actions registered by plugin runtime.
  *
- * 课堂的预置组件/动效来自 `registry.ts` 的外部 TSX；插件没有文件系统，
- * 因此单独存一份内存注册表：
- * - `registerView`：一个可在课堂 HTML 里使用的 `<ui-*>` / `<x-*>` 组件；
- * - `registerAction`：一个能在时间轴 `visual` 动作里调用的自定义动词。
+ * The classroom's built-in components/effects come from the external TSX in
+ * `registry.ts`; plugins have no filesystem, so an in-memory registry is kept separately:
+ * - `registerView`: a `<ui-*>` / `<x-*>` component usable in classroom HTML;
+ * - `registerAction`: a custom verb callable in a timeline `visual` action.
  *
- * 插件卸载时由 manager 调 `clearPluginClassroom` 清空，避免旧插件留下的 tag
- * 继续被课程引用。
+ * On plugin unload the manager calls `clearPluginClassroom` to clear it, so a tag left by
+ * an old plugin is no longer referenced by the course.
  */
 import type { ClassroomComponentDef } from './registry'
 
@@ -25,7 +25,7 @@ export interface PluginClassroomActionDef {
   verb: string
   name: string
   description?: string
-  /** 动作默认时长（毫秒），可被 params.duration 覆盖 */
+  /** Default action duration (ms), overridable via params.duration */
   duration?: number
   run(target: HTMLElement, params?: Record<string, unknown>): void | Promise<void>
 }

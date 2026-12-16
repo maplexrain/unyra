@@ -1,33 +1,36 @@
 /**
- * 自动更新里**不依赖 Electron** 的那部分：失败原因归类、更新说明整理、发布页地址。
+ * The Electron-independent part of auto-update: failure-reason classification, release notes
+ * assembly, release-page URL.
  *
- * 为什么单独一个文件：scripts/update.test.ts
- * 要能在普通 Node 里直接跑它。真正必须在主进程里做的事——联网、下载、状态、IPC——
- * 都在 update.ts 里。
+ * Why a separate file: scripts/update.test.ts must be able to run it directly in plain Node. What
+ * genuinely must happen in the main process — networking, download, state, IPC — lives in update.ts.
  *
- * 这里还有一条**跨文件的一致性**要守：发布仓库的地址同时出现在两个地方——
- * 本文件的 RELEASE_REPO（界面上「查看更新说明」指向它）与 electron-builder.yml 的
- * publish 配置（安装包真的去那里取更新）。两边写岔了不会报任何错，只会表现为
- * 「检查更新永远说已是最新」或「详情链接 404」，所以测试里有一条专门比对这两处。
+ * One cross-file consistency must be kept here too: the release repository address appears in two
+ * places at once — RELEASE_REPO in this file (the UI "view release notes" link points there) and the
+ * publish config in electron-builder.yml (where the installer actually fetches updates). A mismatch
+ * reports no error; it only shows up as "checking for updates always says up to date" or "details link
+ * 404", so the test has a dedicated comparison of these two.
  */
 
-// 只引类型，编译时会被抹掉：这一份仍要能被纯 Node 直接跑（见文件头）
+// Type-only imports, erased at compile time: this file must still run directly in plain Node (see header)
 import type { UpdateChannel } from '../shared/ipc'
 
-/** 发布仓库（开源，就是本仓库）。安装包与版本元数据都在它的 Releases 里 */
+/** Release repository (open source, this very repo). Installers and version metadata live in its Releases. */
 export const RELEASE_REPO = 'maplexrain/unyra'
 
-/* ---------- 更新策略（正式版 / 尝鲜版） ---------- */
+/* ---------- Update channel (stable / beta) ---------- */
 
 /**
- * 更新策略：这个客户端按哪一档接收新版本。落在全局设置（global.yaml，跟机器走）。
+ * Update channel: which tier this client receives new versions at. Stored in global settings
+ * (global.yaml, machine-bound).
  *
- * - stable 正式版：只收正式发行版（vX.Y.Z），更新周期长、更稳；
- * - beta 尝鲜版：正式版与尝鲜版（vX.Y.Z-beta.N）都收，更新频繁、可能不稳。
+ * - stable: only formal releases (vX.Y.Z); longer update cycle, more stable;
+ * - beta: both formal and beta releases (vX.Y.Z-beta.N); frequent updates, may be unstable.
  *
- * 类型本体在 shared/ipc.ts（它要过 preload 桥）；这里放的是与更新判定有关的纯逻辑：
- * 校验、版本分档、以及「这条策略收不收这个版本」。真正让库按档取版本的开关是
- * update.ts 里的 allowPrerelease——它的语义在那边写清，这里只保证口径一致。
+ * The type itself lives in shared/ipc.ts (it crosses the preload bridge); here is the pure logic tied
+ * to update decisions: validation, version tiering, and "does this channel accept this version". The
+ * actual switch that makes the updater fetch by tier is allowPrerelease in update.ts — its semantics
+ * are spelled out there; this file only keeps the criteria consistent.
  */
 export const UPDATE_CHANNELS: readonly UpdateChannel[] = ['stable', 'beta']
 
@@ -35,41 +38,42 @@ export const isUpdateChannel = (v: unknown): v is UpdateChannel =>
   typeof v === 'string' && (UPDATE_CHANNELS as readonly string[]).includes(v)
 
 /**
- * 一个版本号属于哪一档：有没有预发布后缀。
+ * Which tier a version number belongs to: whether it has a prerelease suffix.
  *
- * 判据就是这个 `-`，与发布流程完全同源（scripts/release.mjs 同样按它把版本标成
- * GitHub prerelease、不占 Latest），也和 electron-updater 的语义化版本判断一致。
- * 不引 semver 解析器：这里只需要「是不是预发布」这一个事实，
- * 而这个文件要能在纯 Node 里跑（见文件头）。
+ * The criterion is that `-`, fully shared with the release flow (scripts/release.mjs marks the version
+ * as GitHub prerelease and keeps it off Latest by the same rule), and consistent with electron-updater's
+ * semver judgment. No semver parser is imported: only the single fact "is it a prerelease" is needed
+ * here, and this file must run in plain Node (see header).
  */
 export function channelOfVersion(version: string): UpdateChannel {
   return version.includes('-') ? 'beta' : 'stable'
 }
 
 /**
- * 这条策略收不收这个版本。
+ * Whether this channel accepts the version.
  *
- * stable 只收正式版，并且**这是一道独立的本地防线**：正式策略问的是 GitHub 的
- * `/releases/latest`（Latest 由发布时有没有标 prerelease 决定），万一发布端标错，
- * 这里也把预发布挡在下载之外——正式用户永远拿不到尝鲜版。
- * beta 全收：「尝鲜策略静默下载所有更新」。
+ * stable accepts formal releases only, and **this is an independent local backstop**: the stable policy
+ * queries GitHub's `/releases/latest` (Latest is decided by whether prerelease was marked at publish);
+ * if the publish side mislabels, this still blocks prereleases from download — stable users never get a
+ * beta build. beta accepts everything: "beta channel silently downloads all updates".
  */
 export function channelAllowsVersion(channel: UpdateChannel, version: string): boolean {
   return channel === 'beta' ? true : channelOfVersion(version) === 'stable'
 }
 
 /**
- * 更新状态机的相位。放在这里而不是 update.ts：它是**纯描述**，
- * 渲染层、preload、主进程三处都要它，而 update.ts 一旦被 import 就会把 electron 拖进来。
+ * Phases of the update state machine. Placed here rather than update.ts: it is **pure description**
+ * needed by renderer, preload, and main process alike, while importing update.ts would pull electron
+ * in.
  *
- *   disabled     这个构建不参与自动更新（开发运行、非 Windows）
- *   idle         还没查过，或已是最新
- *   checking     正在问更新源
- *   available    查到了新版本，但还没开始下（只有「不自动下载」时才会停在这一档）
- *   downloading  后台下载中
- *   ready        下载完成、校验通过，等用户点安装
- *   installing   正在拉起安装程序
- *   error        出错了（只影响这次更新，当前版本照常用）
+ *   disabled     this build does not participate in auto-update (dev run, non-Windows)
+ *   idle         not checked yet, or already up to date
+ *   checking     querying the update source
+ *   available    a new version found, download not started yet (stops here only when "no auto download")
+ *   downloading  downloading in the background
+ *   ready        download complete, verified, waiting for the user to install
+ *   installing   launching the installer
+ *   error        something went wrong (affects this update only; current version keeps working)
  */
 export type UpdatePhase =
   | 'disabled'
@@ -81,29 +85,30 @@ export type UpdatePhase =
   | 'installing'
   | 'error'
 
-/** 启动后多久开始查。给窗口让路：首屏与数据载入都在这几秒里发生 */
+/** How long after launch before the first check. Yields to the window: first paint and data load happen within these seconds. */
 export const FIRST_CHECK_DELAY_MS = 3000
 
 /**
- * 之后每 5 分钟再问一次。
+ * Then re-check every 5 minutes.
  *
- * 为什么要有轮询：只在启动时查一次的话，「开着应用挂一整天」的人永远等不到新版本——
- * 而这个应用恰恰会被长期开着（关窗行为还能收进托盘，进程一直活着）。
- * 一次检查就是几个 HTTP 请求，代价可以忽略。
+ * Why polling: checking once at launch means people who leave the app open all day never get a new
+ * version — and this app is precisely one that stays open long-term (close behavior can minimize to
+ * tray, process stays alive). One check is a few HTTP requests; the cost is negligible.
  */
 export const POLL_INTERVAL_MS = 5 * 60 * 1000
 
-/** 这次检查是谁要求的 */
+/** Who requested this check */
 export type CheckReason = 'auto' | 'manual'
 
 /**
- * 这次该不该真的去问一次。
+ * Whether this check should actually run.
  *
- * - auto（启动时那次 + 每 5 分钟的轮询）：用户关掉了「自动检查更新」就不问，
- *   「不打扰」必须包括不产生网络请求；
- * - manual（设置里点「检查最新版本」）：任何时候都问——那正是用户明确要求的一次；
- * - 正在忙（检查中 / 下载中 / 安装中）不重复问；已经下好了也不问，
- *   否则每 5 分钟都会把同一个版本再报一遍，界面上像是出了什么问题。
+ * - auto (the launch check + 5-minute polling): skip if the user turned off "automatic update check";
+ *   "do not disturb" must include making no network request;
+ * - manual ("check for latest version" in settings): check anytime — that is an explicit user request;
+ * - busy (checking / downloading / installing): do not repeat; do not check when already downloaded,
+ *   otherwise the same version would be reported again every 5 minutes, looking like something broke in
+ *   the UI.
  */
 export function shouldCheck(phase: UpdatePhase, reason: CheckReason, autoUpdate: boolean): boolean {
   if (phase === 'disabled') return false
@@ -112,30 +117,31 @@ export function shouldCheck(phase: UpdatePhase, reason: CheckReason, autoUpdate:
 }
 
 /**
- * 更新失败的原因。
+ * Update failure reasons.
  *
- * 分这么细是因为它们对应**完全不同的下一步**：「连不上 GitHub」让人去查网络，
- * 「仓库里还没有正式发布」是作者那边的事，而「校验对不上」是要认真对待的一条
- * （下载被换了，或者发布时两个文件不同步）。糊成一句「更新失败」，用户只能来问。
+ * This granularity exists because they map to **completely different next steps**: "cannot reach
+ * GitHub" sends the user to check the network; "no formal release in the repo" is the author's side;
+ * "hash mismatch" must be taken seriously (download swapped, or the two files were out of sync at
+ * publish). Mashing them into one "update failed" leaves the user no choice but to ask.
  */
 export type UpdateFail =
-  /** DNS / 连接 / 超时：多半是没有外网，或者这个时段 GitHub 不通 */
+  /** DNS / connection / timeout: usually no external network, or GitHub unreachable at this time */
   | 'network'
-  /** 发布仓库里一个正式发行版都没有（还没发过，或者全存成了草稿） */
+  /** No formal release in the repository yet (never published, or all saved as drafts) */
   | 'no-release'
-  /** 有发行版，但里面缺更新元数据（latest.yml 没传上去） */
+  /** There is a release, but update metadata is missing from it (latest.yml not uploaded) */
   | 'not-found'
-  /** 下回来的包和发布时登记的哈希对不上 */
+  /** The downloaded package does not match the hash recorded at publish */
   | 'checksum'
-  /** 下载或写盘失败：磁盘满了、被杀软锁住之类 */
+  /** Download or write to disk failed: disk full, locked by antivirus, etc. */
   | 'download'
-  /** 包下好了，但安装程序拉不起来 */
+  /** Package downloaded, but the installer cannot be launched */
   | 'install'
-  /** 别的 HTTP 错误（5xx 等） */
+  /** Other HTTP errors (5xx, etc.) */
   | 'http'
   | 'unknown'
 
-/** 把 electron-updater 抛出来的东西归到上面那几类里 */
+/** Map what electron-updater throws into the categories above */
 export function failReasonOf(err: unknown): UpdateFail {
   const code = codeOf(err)
   if (code === 'ERR_UPDATER_LATEST_VERSION_NOT_FOUND') return 'no-release'
@@ -153,14 +159,16 @@ export function failReasonOf(err: unknown): UpdateFail {
   if (code === 'ENOSPC' || code === 'EACCES' || code === 'EPERM' || code === 'EBUSY') return 'download'
 
   /*
-   * 还有一种**没有 code** 的失败：发布仓库刚建好、一个正式版本都还没发过的时候，
-   * electron-updater 会抛一个裸 Error（它的 XmlElement.element 在「找不到 entry
-   * 且给了提示语」时直接 throw new Error(...)），只有一句话，没有 code。
-   * 这条路是作者第一次发布之前每次启动都会走的，绝不能落进「认不出来」。
+   * There is also a failure with **no code**: when the release repo was just created and no formal
+   * version has been published yet, electron-updater throws a bare Error (its XmlElement.element does
+   * `throw new Error(...)` directly when "entry not found and a message was given"), one sentence only,
+   * no code. This path is taken on every launch before the author's first release, so it must not fall
+   * into "unrecognized".
    *
-   * 判据只能取整句文案——它是那个库里的固定字符串。真变了也只是退回 unknown，
-   * 不会误报成别的类。这条是拿真实的空发布仓库试出来的
-   * （见 docs/packaging-and-release.md「怎么验证更新链路」）。
+   * The criterion can only be the full message text — a fixed string in that library. If it really
+   * changes, this just falls back to unknown rather than misreporting another class. This was worked out
+   * against a real empty release repo (see docs/packaging-and-release.md, "how to verify the update
+   * chain").
    */
   if (messageOf(err) === 'No published versions on GitHub') return 'no-release'
 
@@ -174,7 +182,7 @@ function messageOf(err: unknown): string {
   return err instanceof Error ? err.message : ''
 }
 
-/** 归类之外，把原始那句话留给日志与「关于」页——排查时它比归类有用得多 */
+/** Beyond classification, keep the original message for logs and the About page — far more useful than the category when diagnosing */
 export function failDetailOf(err: unknown): string {
   if (err instanceof Error) return err.message
   if (typeof err === 'string') return err
@@ -214,15 +222,14 @@ function statusOf(err: unknown): number {
 }
 
 /**
- * 更新说明整理成一段 HTML。
+ * Assemble release notes into one HTML block.
  *
- * 来源是 GitHub Release 的正文：electron-updater 走的是仓库的 atom feed，
- * 里面的 content 就是 GitHub 渲染好的 HTML（不是 Markdown 原文）。
- * fullChangelog 关着，所以正常只会拿到一个字符串；数组那种形状（跨版本变更日志）
- * 也一并接住——取回来是什么样不该由调用方猜。
+ * Source is the GitHub Release body: electron-updater reads the repo's atom feed, whose content is
+ * GitHub-rendered HTML (not raw Markdown). fullChangelog is off, so normally only one string arrives;
+ * the array shape (cross-version changelog) is accepted too — the caller must not guess what came back.
  *
- * **这里不做消毒**：消毒是渲染层的事（那边有 DOMPurify，见 lib/markdown.ts），
- * 主进程不该为了显示一段说明去解析 HTML。
+ * **No sanitization here**: sanitization is the renderer's job (DOMPurify there; see lib/markdown.ts);
+ * the main process should not parse HTML just to display a note.
  */
 export function notesText(raw: unknown): string | undefined {
   if (typeof raw === 'string') return raw.trim() || undefined
@@ -241,10 +248,11 @@ export function notesText(raw: unknown): string | undefined {
 }
 
 /**
- * 这次更新对应的发布页地址。
+ * Release-page URL for this update.
  *
- * tag 用 electron-updater 从 atom feed 里读到的那个（GitHub 的 tag 未必正好是
- * v + version，比如手工打过 v1.0.0-beta.1）；拿不到就按本仓库的约定拼一个。
+ * The tag is the one electron-updater read from the atom feed (the GitHub tag need not be exactly
+ * v + version, e.g. a hand-created v1.0.0-beta.1); if unavailable, compose one by this repo's
+ * convention.
  */
 export function releasePageUrl(info: { version: string; tag?: unknown }, repo = RELEASE_REPO): string {
   const tag = typeof info.tag === 'string' && info.tag.trim() ? info.tag.trim() : 'v' + info.version

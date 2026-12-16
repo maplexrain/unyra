@@ -1,7 +1,8 @@
 /**
- * ShotToolbar.tsx — 截图工具条（展示组件）
- * 职责：渲染主工具条（绘制工具切换、撤销、下载、置顶贴图、取消、确定复制）
- * 与属性子工具条（调色板、线宽）。纯展示：逐项 props + 内联回调，不持有任何状态。
+ * ShotToolbar.tsx — screenshot toolbar (presentational component).
+ * Responsibilities: render the main toolbar (draw tool switch, undo, download, pin
+ * sticker, cancel, confirm copy) and the property sub-toolbar (palette, line width). Pure
+ * presentational: props per item + inline callbacks, holds no state.
  */
 import type { CSSProperties } from 'react'
 import {
@@ -20,14 +21,14 @@ import { t } from '../../../i18n'
 import type { ToolType } from './types'
 
 const COLOR_PALETTE = [
-  '#ef4444', // 红
-  '#f97316', // 橙
-  '#eab308', // 黄
-  '#22c55e', // 绿
-  '#3b82f6', // 蓝
-  '#a855f7', // 紫
-  '#ffffff', // 白
-  '#000000', // 黑
+  '#ef4444', // red
+  '#f97316', // orange
+  '#eab308', // yellow
+  '#22c55e', // green
+  '#3b82f6', // blue
+  '#a855f7', // purple
+  '#ffffff', // white
+  '#000000', // black
 ]
 
 const STROKE_WIDTHS = [2, 4, 6]
@@ -37,9 +38,9 @@ export interface ShotToolbarProps {
   tool: ToolType
   activeColor: string
   strokeWidth: number
-  /** 当前标注对象数量（为 0 时撤销按钮禁用） */
+  /** Current annotation object count (undo button disabled at 0) */
   objectsCount: number
-  /** 是否显示属性子工具条（绘制工具激活或存在选中对象） */
+  /** Whether to show the property sub-toolbar (a draw tool active or a selected object exists) */
   showSubToolbar: boolean
   onToolToggle: (tool: ToolType) => void
   onUndo: () => void
@@ -73,9 +74,9 @@ export default function ShotToolbar({
       className="screenshot-toolbar absolute z-30 flex flex-col gap-1.5"
       onClick={(e) => e.stopPropagation()}
     >
-      {/* 主工具条 */}
+      {/* Main toolbar */}
       <div className="flex items-center gap-1 rounded-xl border border-line-strong/80 bg-card/95 p-1 shadow-2xl backdrop-blur-md text-ink">
-        {/* 1. 线框 */}
+        {/* 1. Rect */}
         <button
           type="button"
           title={t('线框 (矩形)')}
@@ -87,7 +88,7 @@ export default function ShotToolbar({
           <Square size={15} />
         </button>
 
-        {/* 2. 圆框 */}
+        {/* 2. Ellipse */}
         <button
           type="button"
           title={t('圆框 (椭圆)')}
@@ -99,7 +100,7 @@ export default function ShotToolbar({
           <Circle size={15} />
         </button>
 
-        {/* 3. 箭头（附带尾部说明文本框） */}
+        {/* 3. Arrow (with trailing note text box) */}
         <button
           type="button"
           title={t('箭头标注（附带说明框）')}
@@ -111,7 +112,7 @@ export default function ShotToolbar({
           <ArrowUpRight size={17} />
         </button>
 
-        {/* 4. 马赛克 */}
+        {/* 4. Mosaic */}
         <button
           type="button"
           title={t('马赛克框选')}
@@ -123,7 +124,7 @@ export default function ShotToolbar({
           <Grid size={15} />
         </button>
 
-        {/* 5. 文字 */}
+        {/* 5. Text */}
         <button
           type="button"
           title={t('文字批注')}
@@ -135,7 +136,7 @@ export default function ShotToolbar({
           <Type size={16} />
         </button>
 
-        {/* 撤销 */}
+        {/* Undo */}
         <button
           type="button"
           title={t('撤销 (Ctrl+Z)')}
@@ -148,7 +149,7 @@ export default function ShotToolbar({
 
         <div className="mx-0.5 h-4 w-px bg-line/60" />
 
-        {/* 6. 下载 */}
+        {/* 6. Download */}
         <button
           type="button"
           title={t('下载 / 保存')}
@@ -158,7 +159,7 @@ export default function ShotToolbar({
           <Download size={15} />
         </button>
 
-        {/* 7. 指定 / 置顶贴图 */}
+        {/* 7. Pin / stick-on sticker */}
         <button
           type="button"
           title={t('指定 / 置顶贴图')}
@@ -168,7 +169,7 @@ export default function ShotToolbar({
           <Pin size={15} />
         </button>
 
-        {/* 取消 / 关闭 */}
+        {/* Cancel / close */}
         <button
           type="button"
           title={t('取消 (Esc)')}
@@ -178,7 +179,7 @@ export default function ShotToolbar({
           <X size={16} />
         </button>
 
-        {/* 8. 确定（复制到剪贴板） */}
+        {/* 8. Confirm (copy to clipboard) */}
         <button
           type="button"
           title={t('确定 (复制到剪贴板并退出)')}
@@ -190,7 +191,7 @@ export default function ShotToolbar({
         </button>
       </div>
 
-      {/* 属性子工具条（联动编辑当前选中对象或新建属性） */}
+      {/* Property sub-toolbar (jointly edits the current selected object or new object properties) */}
       {showSubToolbar && (
         <div className="flex items-center justify-between rounded-xl border border-line-strong/80 bg-card/95 px-2.5 py-1.5 shadow-xl backdrop-blur-md">
           <div className="flex items-center gap-1.5">

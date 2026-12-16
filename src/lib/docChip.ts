@@ -1,15 +1,16 @@
 /**
- * 引用 chip 的**接线层**：谁要打开一份 chip 引用、输入框在哪、消息列表怎么挂 hydrate，
- * 都在这里对齐——chipSyntax 只管语法与外观，这一层管「谁在谁登记」。
+ * The **wiring layer** for chip references: who opens a chip reference, where the input box is, how
+ * the message list attaches hydrate — all aligned here. chipSyntax owns only syntax and appearance;
+ * this layer owns 'who registers where'.
  *
- * 三个登记表：
- * - **opener**（LearnWorkspace 挂载时登记）：点击 chip → 打开对应页签 / 弹考试窗口。
- *   消息列表、输入框、正文的 hydrate 都只认它，不认识 store。
- * - **落点 target**（输入框挂载时登记）：页签/资源管理器的条目拖到输入卡片上变成一枚 chip。
- *   指针拖拽（页签自己那套）与 HTML5 拖放（资源管理器那套）殊途同归：
- *   前者经 docChipDrop 命中，后者经 docChipReceive 转交。
- * - **hydrate**（消息列表正文）：把 markdown 渲染出来的 `#[{…}]` 文本换成 chip 元素，
- *   点击走 opener（一次委托挂在正文根上）。
+ * Three registries:
+ * - **opener** (registered when LearnWorkspace mounts): click a chip → open the corresponding tab /
+ *   exam window. The message list, input box, and body hydrate only know this, not the store.
+ * - **drop target** (registered when the input box mounts): a tab/explorer item dropped onto the input
+ *   card becomes a chip. Pointer drag (the tab's own path) and HTML5 drop (the explorer's path)
+ *   converge here: the former hits via docChipDrop, the latter forwards via docChipReceive.
+ * - **hydrate** (message-list body): swap the `#[{…}]` text rendered from Markdown for chip
+ *   elements; clicks go through the opener (one delegation hung on the body root).
  */
 
 import {
@@ -22,46 +23,46 @@ import {
 
 export type { ChipPayload } from './chipSyntax'
 
-/* ---------- opener：点击打开 ---------- */
+/* ---------- opener: open on click ---------- */
 
 let opener: ((p: ChipPayload) => void) | null = null
 
-/** 宿主（LearnWorkspace）挂载时登记；传 null 注销 */
+/** Registered when the host (LearnWorkspace) mounts; pass null to unregister */
 export function setChipOpener(fn: ((p: ChipPayload) => void) | null): void {
   opener = fn
 }
 
-/** 打开一份 chip 引用（页签 / 考试窗口）；没人登记或打不开就静默 */
+/** Open a chip reference (tab / exam window); silent if nothing is registered or it cannot open */
 export function openChipRef(p: ChipPayload): void {
   opener?.(p)
 }
 
-/* ---------- 落点：拖进输入框 ---------- */
+/* ---------- Drop target: drop into the input box ---------- */
 
 interface DocChipTarget {
-  /** 命中判定用的元素（输入卡片） */
+  /** Element used for hit testing (input card) */
   el: HTMLElement
-  /** 悬停高亮开关（值不变时调用方的 setState 自然 bail，指针压着也不会每帧重渲染） */
+  /** Hover highlight toggle (when the value is unchanged the caller's setState naturally bails; pointer held down does not re-render every frame) */
   hover: (on: boolean) => void
-  /** 松手收下：把这份东西变成输入框里的一枚 chip */
+  /** Drop accepted: turn this item into a chip in the input box */
   receive: (p: ChipPayload) => void
 }
 
 let target: DocChipTarget | null = null
 
-/** 输入框挂载时登记；传 null 注销（子会话模式下不登记——那里的输入框只读） */
+/** Registered when the input box mounts; pass null to unregister (not registered in sub-session mode — its input box is read-only) */
 export function registerDocChipTarget(t: DocChipTarget | null): void {
   if (target && target !== t) target.hover(false)
   target = t
 }
 
-/** 拖动中：指针压没压在输入框上（顺带维护悬停高亮）。x<0 表示强制熄灭 */
+/** While dragging: whether the pointer is over the input box (also maintains hover highlight). x<0 forces it off */
 export function docChipHover(x: number, y: number): void {
   if (!target) return
   target.hover(x >= 0 && hits(x, y))
 }
 
-/** 松手（指针拖拽那一路）：落点在输入框上就交给它，返回是否接住了 */
+/** Drop (pointer-drag path): if the target is the input box, hand it over; returns whether it was accepted */
 export function docChipDrop(x: number, y: number, p: ChipPayload): boolean {
   if (!target || !hits(x, y)) return false
   target.hover(false)
@@ -69,7 +70,7 @@ export function docChipDrop(x: number, y: number, p: ChipPayload): boolean {
   return true
 }
 
-/** HTML5 拖放那一路（资源管理器/外部拖进来，drop 事件里调）：有人接返回 true */
+/** HTML5 drop path (explorer/external drop, called in the drop event): returns true if someone accepted it */
 export function docChipReceive(p: ChipPayload): boolean {
   if (!target) return false
   target.hover(false)
@@ -82,14 +83,15 @@ function hits(x: number, y: number): boolean {
   return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom
 }
 
-/* ---------- hydrate：消息正文里的 #[{…}] → chip ---------- */
+/* ---------- hydrate: #[{…}] in message body → chip ---------- */
 
 /**
- * 扫 root 下的文本节点，把解析得开的 `#[{…}]` 换成 chip 元素；返回撤销函数。
+ * Scan text nodes under root, swap parseable `#[{…}]` for chip elements; returns an undo function.
  *
- * 点击用**委托**挂在 root 上：chip 是现造的元素，逐个挂监听会在每次 hydrate 时漏，
- * 挂根上一次就够（与 staticView 的 data-static-ref 同一条纪律）。
- * React 重写正文（html 变了）之后整个子树是新的，重新扫一遍即可，旧元素自然随子树消失。
+ * Clicks use **delegation** on root: chips are freshly created elements; hanging a listener on each
+ * would be missed on every hydrate, so one listener on the root suffices (same discipline as
+ * staticView's data-static-ref). After React rewrites the body (html changed) the whole subtree is
+ * new; rescan, and old elements disappear with the subtree naturally.
  */
 export function hydrateChipTokens(root: HTMLElement): () => void {
   const onClick = (e: Event): void => {
@@ -128,10 +130,10 @@ export function hydrateChipTokens(root: HTMLElement): () => void {
   return () => root.removeEventListener('click', onClick)
 }
 
-/** data-chip 属性 → payload（点击处理共用这一条解析路） */
+/** data-chip attribute → payload (click handling shares this one parsing path) */
 export function payloadOfChipAttr(raw: string | null): ChipPayload | null {
   return raw ? parseChipJson(raw) : null
 }
 
-/** 给 dataTransfer / 日志用的稳定 JSON（chipJson 的转出） */
+/** Stable JSON for dataTransfer / logs (the outbound form of chipJson) */
 export { chipJson }

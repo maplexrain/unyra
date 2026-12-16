@@ -1,25 +1,29 @@
 /**
- * 这个文件负责什么：工作区目录——每个节点目录里那个**真实存在**的
- * `workspace/` 子目录（`users/{uid}/docs/{目标}/{节点}/workspace/…`；目标根节点就是
- * `docs/{目标}/workspace/`）与知识树的对应关系（纯路径计算；磁盘 IO 在界面层与 ops 里）。
+ * What this file owns: the workspace directory — the **real** `workspace/` subdirectory in each
+ * node directory (`users/{uid}/docs/{goal}/{node}/workspace/…`; for the goal root node,
+ * `docs/{goal}/workspace/`) and its correspondence to the knowledge tree (pure path math; disk
+ * IO lives in the UI layer and ops).
  *
- * 为什么要有它：资源管理器里的笔记 / 试卷 / 超级文档是应用自己管的账（store 序列化出来的），
- * 而「工作区」是用户与导师都能直接碰的**真实文件**——在系统资源管理器里看得见、
- * 可以自己放任何东西进去。目录跟着节点走（nodeLayout 的同名分段，最后一段固定是
- * `workspace/`），于是「这个节点的工作区在哪」不用存任何字段，永远从布局现推。
+ * Why it exists: notes / papers / super docs in the file explorer are ledgers the app manages
+ * itself (serialized from the store), while the 'workspace' is **real files** both the user and
+ * tutor can touch directly — visible in the system file explorer, and anything can be placed in
+ * it. The directory follows the node (the same-name segment of nodeLayout; the last segment is
+ * fixed `workspace/`), so 'where this node's workspace is' needs no stored field; it is always
+ * derived fresh from the layout.
  *
- * 工作区在 docs 树**里面**，靠 ASSET_DIRS 那套规矩自保（见 learn/layout）：
- * 启动时不进文档解析（isAssetBinary 跳过）、节点目录改名时跟着搬（assetMoves）、
- * 子节点不能再占「workspace」这个名字（nodeLayout 的 used 集）。
- * 删除节点会连工作区一起删——右键菜单那句「含它的全部文件」说的就是它。
- * 老版本（未发布）放在 users/{uid}/workspace/ 下的文件不在保护范围，留着不动。
+ * The workspace lives **inside** the docs tree, protected by the ASSET_DIRS rules (see
+ * learn/layout): it skips document parsing at startup (isAssetBinary skips), moves along when
+ * the node directory is renamed (assetMoves), and child nodes cannot reuse the 'workspace' name
+ * (nodeLayout's used set). Deleting a node deletes its workspace too — the right-click menu's
+ * 'including all its files' refers to it. Files in legacy (unreleased) versions under
+ * users/{uid}/workspace/ are outside the protection scope and left untouched.
  */
 
 import type { LearnStore } from './types'
 import { nodeWorkspaceDir } from './v4/paths'
 import { getNode, getAllNodes } from './v4/selectors'
 
-/** 一个节点的工作区目录（相对当前用户，如 goals/{goalId}/workspaces/{nodeId}）；节点不在任何目标时 null */
+/** A node's workspace directory (relative to the current user, e.g. goals/{goalId}/workspaces/{nodeId}); null when the node is not in any goal */
 export function wsRelOf(store: LearnStore, nodeId: string): string | null {
   const node = getNode(store, nodeId)
   if (!node || !store.goals.some((g) => g.id === node.goalId)) return null
@@ -27,9 +31,10 @@ export function wsRelOf(store: LearnStore, nodeId: string): string | null {
 }
 
 /**
- * 工作区内部文件（页签的 ws 身份 {nodeId, seg}）的**相对当前用户**路径：
- * `工作区目录 + seg` 现推——节点目录改名之后这条路径跟着变，页签照样指得准。
- * 推不出（节点已删）返回 null。
+ * **Relative-to-current-user** path for an internal workspace file (the tab's ws identity
+ * {nodeId, seg}): derived fresh as `workspace dir + seg` — after the node directory is renamed
+ * this path follows it, and the tab still points accurately. Returns null when it cannot be
+ * derived (node deleted).
  */
 export function wsRelOfTab(store: LearnStore, ref: { nodeId: string; seg: string }): string | null {
   const base = wsRelOf(store, ref.nodeId)
@@ -37,12 +42,13 @@ export function wsRelOfTab(store: LearnStore, ref: { nodeId: string; seg: string
 }
 
 /**
- * 反查（wsRelOfTab 的反方向）：一份工作区文件（相对当前用户的路径）落进**哪个节点
- * 的工作区**，换算成页签身份 {nodeId, seg}——打开工作区文件、解析 ws chip 走的都是它。
- * 不落进任何节点工作区时返回 null。
+ * Reverse lookup (the other direction of wsRelOfTab): which node's workspace a workspace file
+ * (relative-to-current-user path) falls into, converted to the tab identity {nodeId, seg} —
+ * opening a workspace file and resolving a ws chip both go through it. Returns null when it
+ * falls into no node workspace.
  *
- * 口径与 wsRevealOfAbs 同源（一次布局现推、整表对着比）；这边收的是「相对当前用户」
- * 的路径，所以不必再剥用户前缀。
+ * Same source as wsRevealOfAbs (one layout derived fresh, whole table compared against); this
+ * side takes the 'relative to current user' path, so no user prefix needs stripping.
  */
 export function wsRefOfRel(
   store: LearnStore,
@@ -59,10 +65,11 @@ export function wsRefOfRel(
 }
 
 /**
- * 反查：磁盘上的一份文件落在**哪个节点的工作区里**（资源管理器的页签定位用）。
- * userPrefix 是用户目录的公共前缀（{root}/users/{uid}，见 lib/storage 的 userAbsPath）——
- * 剥掉它剩下的才与 docs 布局同一种「相对当前用户」的口径；不落进任何节点工作区时 null。
- * 一次布局现推、整表对着比，不逐节点重算 nodeLayout（那会摊成平方）。
+ * Reverse lookup: which node's workspace a file on disk falls into (for explorer tab location).
+ * userPrefix is the shared prefix of the user directory ({root}/users/{uid}, see userAbsPath in
+ * lib/storage) — strip it, and the remainder matches the docs layout's same 'relative to current
+ * user' rule; null when it falls into no node workspace. One layout derived fresh, whole table
+ * compared, node by node nodeLayout is not recomputed (that would be quadratic).
  */
 export function wsRevealOfAbs(
   store: LearnStore,
@@ -71,9 +78,10 @@ export function wsRevealOfAbs(
 ): { nodeId: string; rel: string } | null {
   if (!userPrefix) return null
   /*
-   * 两边都归一成斜杠再比：数据根在 Windows 上是反斜杠路径（C:\…\unyra），
-   * userAbsPath 拼出来的绝对路径是「反斜杠的根 + 斜杠的后半段」的混血——
-   * 不归一的话 startsWith 永远对不上，工作区文件的定位整个哑掉。
+   * Normalize both sides to slashes before comparing: on Windows the data root is a backslash path
+   * (C:\…\unyra), and the absolute path userAbsPath builds is a mix of 'backslash root +
+   * slash second half' — without normalization startsWith never matches, and workspace file
+   * location goes completely dark.
    */
   const prefix = userPrefix.replace(/\\/g, '/')
   const norm = abs.replace(/\\/g, '/')
@@ -88,9 +96,10 @@ export function wsRevealOfAbs(
 }
 
 /**
- * 在节点的工作区目录下拼一个子路径（文件或子目录）。
- * 逐段挡掉空的、「.」「..」与带斜杠/反斜杠的段——主进程的 resolveInside 还会再挡一道，
- * 这里先挡是为了把错误说成人话，而不是让一句「路径不合法」飘回去。
+ * Compose a subpath (file or subdirectory) under the node's workspace directory.
+ * Empty, '.', '..', and segments carrying slash / backslash are blocked piece by piece — the
+ * main process's resolveInside blocks a second line here; blocking first lets the error be
+ * phrased human-readably instead of letting a 'path invalid' message float back.
  */
 export function wsJoin(base: string, segments: readonly string[]): string | null {
   for (const raw of segments) {
@@ -100,15 +109,16 @@ export function wsJoin(base: string, segments: readonly string[]): string | null
   return [base, ...segments.map((s) => s.trim())].join('/')
 }
 
-/** 一个文件 / 目录名能不能落在磁盘上（不能是空的、点、两点，不能带斜杠或反斜杠） */
+/** Whether a file / directory name can land on disk (not empty, dot, or double dot; no slash or backslash) */
 export function wsNameOk(name: string): boolean {
   const s = name.trim()
   return !!s && s !== '.' && s !== '..' && !s.includes('/') && !s.includes('\\')
 }
 
 /**
- * 在 taken（同目录下已有的名字）里避开撞名：无后缀直接加序号，有后缀的插在后缀前
- * （新建文件 2.md）。与 Windows 资源管理器同一套习惯，新建连点几次也不会互相覆盖。
+ * Avoid name collisions in taken (names already present in the same directory): add a number to
+ * a name with no extension; insert it before the extension when there is one (new file 2.md).
+ * Same convention as Windows Explorer, so repeated new-file clicks do not overwrite each other.
  */
 export function wsAllocateName(want: string, taken: ReadonlySet<string>): string {
   if (!taken.has(want)) return want
@@ -123,10 +133,11 @@ export function wsAllocateName(want: string, taken: ReadonlySet<string>): string
 }
 
 /**
- * 工作区**内部**移动 / 复制的拖拽 MIME（payload 是 JSON：{rel, dir}）。
+ * Drag-and-drop MIME for workspace **internal** move / copy (payload is JSON: {rel, dir}).
  *
- * 与 CHIP_MIME 故意分开：同一枚文件拖出去带两份数据——落在文档区 / 输入框上是
- * 「打开 / 引用」（消费 CHIP_MIME），落在工作区目录行上是「移动 / Ctrl=复制」
- * （消费这一份）。两类落点各自只认自己的 MIME，互不误触。
+ * Deliberately separate from CHIP_MIME: the same file dragged out carries two copies of data —
+ * dropped on the document area / input box it is 'open / reference' (consumes CHIP_MIME),
+ * dropped on a workspace directory row it is 'move / Ctrl=copy' (consumes this copy). Each kind
+ * of drop point recognizes only its own MIME, no false triggers.
  */
 export const WS_MOVE_MIME = 'application/x-moji-ws-move'

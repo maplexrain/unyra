@@ -1,7 +1,8 @@
 /**
- * 课堂预置语义组件库 (components.ts)
- * 将 31 种高阶教学语义标签 (<ui-card>, <ui-concept>, <ui-pipeline>, <ui-diagram> 等)
- * 展开为精细雕琢的舞台 DOM 结构，自动透传 id / data-hidden / data-anim / data-sfx。
+ * Classroom built-in semantic component library (components.ts)
+ * Expands 31 high-level teaching semantic tags (<ui-card>, <ui-concept>, <ui-pipeline>,
+ * <ui-diagram>, etc.) into finely crafted stage DOM structures, transparently passing through
+ * id / data-hidden / data-anim / data-sfx.
  */
 
 import { getClassroomComponent, listClassroomComponents } from './registry'
@@ -25,7 +26,7 @@ function toneBadgeColor(tone: string, fallback: string): string {
   return fallback
 }
 
-/** 展开单一自定义组件节点 */
+/** Expand a single custom component node */
 function transformCustomElement(el: Element): Element {
   const tagName = el.tagName.toLowerCase()
 

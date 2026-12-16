@@ -1,31 +1,37 @@
 /**
- * 应用图标（窗口 / 任务栏 / Alt-Tab / 托盘）的运行时换色：把设计源 logo.svg 的默认印章红
- * 换成当前主题的强调色，画成位图交给主进程 `setAppIcon`。
+ * Runtime recoloring of the app icon (window / taskbar / Alt-Tab / tray): swap the design source
+ * logo.svg's default seal red for the current theme's accent color, rasterize it, and hand it to the
+ * main process `setAppIcon`.
  *
- * 任务栏 / 托盘那一版要在标志下面垫一层圆角底板（深色任务栏上透明底容易糊成一块），
- * 底板色跟当前主题纸色走；几何与 scripts/make-icons.cjs 生成的 logo-badge.png 一致，
- * 启动静态图与换色后的运行时图不会跳。macOS 的菜单栏托盘是 template image、dock 也
- * 保持品牌原图，故不垫底板。
+ * The taskbar / tray version needs a rounded backing plate under the mark (on a dark taskbar a
+ * transparent background blurs into a blob); the plate follows the current theme's paper color. The
+ * geometry matches scripts/make-icons.cjs' logo-badge.png, so the startup static image and the
+ * recolored runtime image do not jump. The macOS menu-bar tray is a template image and the dock keeps
+ * the brand original, so no backing plate there.
  *
- * 为什么绕这一圈：主进程没有 DOM，nativeImage 也解不了 SVG，而壳上的图标要跟着主题走。
- * 分工是——SVG 原文由主进程从 dist（开发时 public）读回来，**把 #A23A24 替换成强调色**，
- * 在这里画进 canvas 导出 PNG data URL 交回去（data: URL 不污染画布，toDataURL 不会被拒）。
- * 设计源仍只有 public/logo.svg 一份（npm run icons 也从它生成品牌图、底板托盘图与安装包图标）。
+ * Why this detour: the main process has no DOM, and nativeImage cannot parse SVG, yet the shell icon
+ * must follow the theme. The split is — the main process reads the SVG original back from dist (public
+ * in dev), **replaces #A23A24 with the accent color**, here it is drawn into a canvas and exported as
+ * a PNG data URL back (data: URLs do not pollute the canvas, toDataURL is not rejected). The design
+ * source stays a single public/logo.svg (npm run icons also generates brand images, plated tray
+ * images and installer icons from it).
  *
- * 换一处就够：标志里所有渐变都以 currentColor 为墨、靠 color-mix 调深浅，而 currentColor
- * 来自根节点那一处 `color="#A23A24"`——字符串替换命中它，整枚（含四个渐变）就一起换色了。
- * 所以设计源里那个默认值必须逐字写成 #A23A24，改成别的等于把这条链路掐断。
+ * One swap is enough: every gradient in the mark uses currentColor as ink, tuned by color-mix, and
+ * currentColor comes from the root node's single `color="#A23A24"` — the string replacement hits it,
+ * and the whole mark (all four gradients) recolors together. So the default value in the design source
+ * must be written verbatim as #A23A24; changing it breaks this chain.
  *
- * 尽力而为：任何一步失败（SVG 读不到、画布不可用、主进程不可用）都静默放弃，
- * 任务栏停留在启动时那张 `logo-badge.png`（印章红 + 默认纸色底板）——图标颜色是锦上添花，
- * 不值得为它打断任何人。同一强调色的结果按 color 缓存，主题来回切换不重画。
+ * Best effort: if any step fails (SVG unreadable, canvas unavailable, main process unavailable), it
+ * silently gives up and the taskbar stays on the startup `logo-badge.png` (seal red + default paper
+ * plate) — icon color is a nice-to-have, not worth interrupting anyone for. Results for the same
+ * accent color are cached by color; theme toggling back and forth does not redraw.
  */
 import { isElectron, native } from './native'
 
 let logoSource: Promise<string> | null = null
 const tinted = new Map<string, Promise<string>>()
 
-/** 当前主题画好的正常托盘图标；未读红点版在它上面叠加，主题换了也能重画 */
+/** Normal tray icon painted for the current theme; the unread red dot overlays on top, and it can be repainted on theme change */
 let normalIconDataUrl: string | null = null
 let trayUnread: TrayUnreadState | null = null
 
@@ -35,19 +41,19 @@ export interface TrayUnreadState {
 }
 
 /**
- * 染色画布的边长。
+ * Side length of the recoloring canvas.
  *
- * 64 而不是 256：这张图只喂给任务栏（16/32px）与托盘（16px，见主进程的 resize），
- * 多出来的像素一个都用不上。导出 PNG 的代价随面积走，256² 是 64² 的 16 倍——
- * 而这一段是**启动路径**上的同步工作（画在渲染层、经主进程 setIcon），
- * 实测从 256 降到 64 后这一步从 ~76 ms 掉到 ~10 ms。
+ * 64 rather than 256: this image only feeds the taskbar (16/32px) and tray (16px, see the main
+ * process resize); the extra pixels are unused. PNG export cost scales with area, and 256² is 16×
+ * 64² — and this is synchronous work on the **startup path** (drawn in the renderer, via main
+ * process setIcon); measured, dropping from 256 to 64 took this step from ~76 ms to ~10 ms.
  */
 const ICON_PX = 64
 
-/** 与 scripts/make-icons.cjs 的 logo-badge.png 同一口径：圆角 18%，标志铺满后按墨迹居中。 */
+/** Same rule as scripts/make-icons.cjs' logo-badge.png: 18% corner radius, mark centered by ink after filling the canvas. */
 const PLATE_RADIUS = Math.round(ICON_PX * 0.18)
 const LOGO_SCALE = 1
-/** 启动时静态 badge 的底板色：默认浅色主题的纸色，运行时再按当前主题覆盖。 */
+/** Backing-plate color of the static badge at startup: paper color of the default light theme, overwritten at runtime by the current theme. */
 const DEFAULT_PLATE = '#f5f2eb'
 
 function tintedIcon(color: string, plate: string): Promise<string> {
@@ -65,12 +71,14 @@ function tintedIcon(color: string, plate: string): Promise<string> {
     const ctx = canvas.getContext('2d')
     if (!ctx) throw new Error('canvas 不可用')
     /*
-     * 任务栏 / 托盘要带圆角底板：底板色跟当前主题的纸色走（不是固定白），
-     * 深色主题下才不会在任务栏里闪一块白。标志按画布铺满后，再按**可见墨迹**
-     * 的包围盒居中——SVG 画布本身在竖直方向留白不对称，直接画会偏下。
+     * The taskbar / tray carries a rounded backing plate: the plate follows the current theme's paper
+     * color (not a fixed white), so it does not flash a white block in the taskbar under a dark theme.
+     * After the mark fills the canvas, it is centered by the bounding box of the **visible ink** — the
+     * SVG canvas itself is asymmetrically padded vertically, so drawing it directly would sit low.
      *
-     * macOS 不走底板：状态栏的托盘图是 template image，底板会变成不随系统
-     * 明暗反色的色块；dock 也保持品牌原图（主进程 applyIcon 在 darwin 只碰 dock）。
+     * macOS skips the plate: the status-bar tray icon is a template image, and a plate would become a
+     * color block that does not invert with system light/dark; the dock also keeps the brand original
+     * (main process applyIcon only touches the dock on darwin).
      */
     if (native().platform !== 'darwin') {
       ctx.beginPath()
@@ -79,7 +87,7 @@ function tintedIcon(color: string, plate: string): Promise<string> {
       ctx.fill()
       const side = ICON_PX * LOGO_SCALE
       const off = (ICON_PX - side) / 2
-      // 先画到临时画布量 alpha，再按墨迹包围盒把整块（含透明边）平移居中
+      // First draw to a temp canvas to measure alpha, then translate the whole block (including transparent edges) to center by the ink bounding box
       const art = document.createElement('canvas')
       art.width = art.height = ICON_PX
       const actx = art.getContext('2d')
@@ -106,7 +114,7 @@ function tintedIcon(color: string, plate: string): Promise<string> {
             ctx.drawImage(image, off, off, side, side)
           }
         } catch {
-          // 读不了像素（极少见）就退回原始位置，底板至少还在
+          // If pixels cannot be read (very rare), fall back to the original position; at least the plate remains
           ctx.drawImage(image, off, off, side, side)
         }
       } else {
@@ -114,22 +122,24 @@ function tintedIcon(color: string, plate: string): Promise<string> {
       }
     } else {
       /*
-       * 目标矩形必须给全。设计源是**正方形**画布（512×512），只写 (0, 0) 时浏览器按
-       * **固有尺寸**往画布上画，64×64 的画布只留下左上角那一块——托盘上于是顶着
-       * 一小片残图（任务栏同理）。给全四个参数就与 SVG 自己多大无关了：画布多大
-       * 就铺多大，以后改 ICON_PX 也不会再错。
+       * The target rectangle must be given in full. The design source is a **square** canvas
+       * (512×512); when only (0, 0) is written, the browser draws onto the canvas at the **intrinsic
+       * size**, leaving only the top-left piece of the 64×64 canvas — so the tray shows a small
+       * fragment (same for the taskbar). Supplying all four parameters makes it independent of the
+       * SVG's own size: fill the canvas however big it is, and changing ICON_PX later cannot go wrong
+       * again.
        */
       ctx.drawImage(image, 0, 0, ICON_PX, ICON_PX)
     }
     return canvas.toDataURL('image/png')
   })()
-  // 失败的染色不缓存：可能是启动太早（SVG 还读不到），下次再试
+  // A failed recolor is not cached: it may be that startup was too early (SVG not yet readable), so retry next time
   job.catch(() => tinted.delete(cacheKey))
   tinted.set(cacheKey, job)
   return job
 }
 
-/** 在已画好的托盘图上叠一颗红点；失败就退回原图（宁可不显示红点，不能丢图标） */
+/** Overlay a red dot on the painted tray icon; on failure fall back to the original (prefer no red dot over losing the icon) */
 async function withUnreadDot(dataUrl: string): Promise<string> {
   try {
     const image = new Image()
@@ -140,7 +150,7 @@ async function withUnreadDot(dataUrl: string): Promise<string> {
     const ctx = canvas.getContext('2d')
     if (!ctx) return dataUrl
     ctx.drawImage(image, 0, 0, ICON_PX, ICON_PX)
-    // 右上角、白描边红点：16px 托盘上大约 4px 的点，仍能看出是「有消息」
+    // Top-right, white-outlined red dot: on a 16px tray a ~4px dot, still readable as 'has messages'
     const cx = ICON_PX - 13
     const cy = 13
     const r = 9
@@ -159,7 +169,7 @@ async function withUnreadDot(dataUrl: string): Promise<string> {
 
 async function applyTrayUnread(state: TrayUnreadState | null): Promise<void> {
   if (!normalIconDataUrl) return
-  // macOS 状态栏托盘是 template image，彩色红点会被系统单色化；保持原图，不叠点。
+  // The macOS status-bar tray is a template image; a colored red dot would be monochrome by the system. Keep the original, no dot.
   if (native().platform === 'darwin') return
   if (!state || state.count <= 0) {
     await native().window.setTrayUnread({ icon: normalIconDataUrl, count: 0, entries: [] })
@@ -173,8 +183,9 @@ async function applyTrayUnread(state: TrayUnreadState | null): Promise<void> {
 }
 
 /**
- * 托盘未读标记：只有存在未读时才画红点，清空后回到普通托盘图。
- * 状态留在模块里，主题换色时 syncAppIcon 会按新图重画红点，不会把未读标记冲掉。
+ * Tray unread marker: the red dot is drawn only when there are unread items, and after clearing it
+ * returns to the normal tray icon. The state stays in the module; on theme recolor syncAppIcon
+ * repaints the red dot from the new image, and does not wipe the unread marker.
  */
 export async function syncTrayUnread(state: TrayUnreadState | null): Promise<void> {
   trayUnread = state && state.count > 0 ? state : null
@@ -182,11 +193,11 @@ export async function syncTrayUnread(state: TrayUnreadState | null): Promise<voi
   try {
     await applyTrayUnread(trayUnread)
   } catch {
-    // 尽力而为
+    // Best effort
   }
 }
 
-/** 把当前强调色与主题纸色应用到窗口与托盘图标；非 Electron 环境（单测等）直接跳过 */
+/** Apply the current accent color and theme paper color to the window and tray icons; skip directly in a non-Electron environment (unit tests, etc.) */
 export async function syncAppIcon(color: string, plate = DEFAULT_PLATE): Promise<void> {
   if (!isElectron()) return
   try {
@@ -195,6 +206,6 @@ export async function syncAppIcon(color: string, plate = DEFAULT_PLATE): Promise
     await native().window.setAppIcon(dataUrl)
     if (trayUnread) await applyTrayUnread(trayUnread)
   } catch {
-    // 尽力而为（见上）
+    // Best effort (see above)
   }
 }

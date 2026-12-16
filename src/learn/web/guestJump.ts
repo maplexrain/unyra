@@ -1,5 +1,6 @@
 /**
- * 平滑滚动至指定选择器对应的 DOM 元素，并附加醒目的轮廓高亮动效。
+ * Smooth-scroll to the DOM element matching the given selector, and attach a prominent
+ * outline highlight animation.
  */
 export function buildJumpToElementScript(selector: string): string {
   return `(() => {

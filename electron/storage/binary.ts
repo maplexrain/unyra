@@ -1,27 +1,27 @@
 /**
- * 这个文件负责两条二进制通道：聊天气泡用的图片（扩展名白名单）与资源库用的任意文件
- * （扩展名只是推 mime 的线索）。两者都用 base64 data URL 在 IPC 上过一道。
+ * Two binary channels: images for chat bubbles (extension allowlist) and arbitrary files for the
+ * resource library (extension only hints the mime). Both cross IPC via base64 data URL.
  */
 import fsp from 'node:fs/promises'
 import path from 'node:path'
-// 文案函数在这份里叫 tr：下面 const t = target(rel) 会把它遮住
+// The message function here is called tr; the const t = target(rel) below would shadow it
 import { t as tr } from '../i18n'
 import { target } from './files'
 import { errText, isMissing, type Result } from './settings'
 
-/* ---------- 图片（二进制） ---------- */
+/* ---------- Images (binary) ---------- */
 
 /**
- * 图片一律以**真实二进制**落盘，读写用 base64 data URL 在 IPC 上过一道。
+ * Images are always persisted as **real binary**, crossing IPC as a base64 data URL on read/write.
  *
- * 为什么不把 base64 当文本存：图片是用户自己的素材，写进数据目录就该是能直接
- * 双击打开的 png，而不是一段 base64 文本；顺带每次读写也少 33% 的体积。
- * 为什么不直接传 Buffer：渲染进程与主进程之间只能过结构化克隆，
- * data URL 是最省事的形态（浏览器自己也是这么给 canvas 结果的）。
+ * Why not store base64 as text: images are the user's own material; once in the data directory they
+ * should be a png that opens on double-click, not a base64 text blob; reads/writes also save ~33%
+ * volume. Why not pass a Buffer directly: only structured cloning crosses renderer/main process, and
+ * the data URL is the simplest shape (this is how the browser itself exposes canvas results).
  */
 const MAX_IMAGE_BYTES = 16 * 1024 * 1024
 
-/** 只认这几种图片扩展名：这条通道不允许写别的二进制 */
+/** Only these image extensions are accepted: no other binary may be written through this channel */
 const IMAGE_MIME: Record<string, string> = {
   '.png': 'image/png',
   '.jpg': 'image/jpeg',
@@ -33,7 +33,7 @@ const IMAGE_MIME: Record<string, string> = {
 
 const DATA_URL_RE = /^data:([\w.+-]+\/[\w.+-]+);base64,([A-Za-z0-9+/=]*)$/
 
-/** 写一张图；rel 必须以图片扩展名结尾，内容必须是 base64 data URL */
+/** Write an image; rel must end in an image extension and the content must be a base64 data URL */
 export async function writeImage(rel: unknown, dataUrl: unknown): Promise<Result> {
   const t = target(rel)
   if ('error' in t) return { ok: false, error: t.error }
@@ -53,7 +53,7 @@ export async function writeImage(rel: unknown, dataUrl: unknown): Promise<Result
   }
 }
 
-/** 读一张图，回一个 data URL；文件不存在时 dataUrl 为 null（不算错误） */
+/** Read an image, return a data URL; dataUrl is null when the file is missing (not an error) */
 export async function readImage(
   rel: unknown,
 ): Promise<{ ok: true; dataUrl: string | null } | { ok: false; error: string }> {
@@ -70,32 +70,35 @@ export async function readImage(
   }
 }
 
-/* ---------- 通用二进制（资源库） ---------- */
+/* ---------- Generic binary (resource library) ---------- */
 
 /**
- * 资源库通道：任意类型的文件，读写同样用 base64 data URL 在 IPC 上过一道
- * （为什么用 data URL 而不是 Buffer，见上面图片通道的说明——两者同源）。
+ * Resource-library channel: files of any type, crossing IPC as a base64 data URL on read/write alike
+ * (why data URL rather than Buffer: see the image channel note above — same reason).
  *
- * 与图片通道分开，是因为两者的**语义**不同而不是内容不同：图片通道服务聊天气泡，
- * 扩展名白名单就是它的功能（挡掉「往头像路径写一个 exe」）；资源库是用户自己
- * 放素材的地方，pdf / zip / mp3 都该进得来，因此扩展名不设限，认不出来的一律
- * 按 octet-stream 走——存得下、取得回，打开的事交给系统。
+ * Separate from the image channel because the **semantics** differ, not the content: the image channel
+ * serves chat bubbles, and the extension allowlist is its feature (blocking "writing an exe to the
+ * avatar path"). The resource library is where the user places their own material; pdf / zip / mp3
+ * should all fit in, so there is no extension limit and unrecognized types go as octet-stream — store
+ * and retrieve, opening is left to the system.
  *
- * 上限比图片大一倍：图片是要送进模型上下文的，资源库里的文件只躺在磁盘上等人打开。
+ * The cap is twice the image cap: images go into model context, while resource-library files just sit
+ * on disk until opened.
  */
 const MAX_BINARY_BYTES = 32 * 1024 * 1024
 
 /**
- * 扩展名 → mime。只列真用得上的那些：这张表的作用是让预览与下载拿到像样的类型，
- * 穷举所有已知类型没有意义；表里没有的一律 octet-stream，而浏览器与系统对
- * octet-stream 的处理是「下载」，这正好是未知类型的合理归宿。
+ * Extension → mime. Only list what is actually used: the table's job is to give previews and
+ * downloads a decent type; enumerating every known type is pointless. Anything absent goes
+ * octet-stream, and browsers/systems treat octet-stream as "download", which is the right home for
+ * unknown types.
  *
- * 故意不复用上面的 IMAGE_MIME：那张表是**白名单**（不在表里就拒绝写入），
- * 这张是**查表**（不在表里照样写，只是读回来是 octet-stream）。语义不同，
- * 合成一张会让「为什么 svg 能进资源库却写不进头像」变得看不出来。
+ * Deliberately not reusing IMAGE_MIME above: that table is an **allowlist** (absent means write
+ * rejected); this one is a **lookup** (absent still writes, just reads back as octet-stream). The
+ * semantics differ; merging them would obscure "why svg can enter the library but not the avatar".
  */
 const BINARY_MIME: Record<string, string> = {
-  // 图片
+  // Images
   '.png': 'image/png',
   '.jpg': 'image/jpeg',
   '.jpeg': 'image/jpeg',
@@ -103,7 +106,7 @@ const BINARY_MIME: Record<string, string> = {
   '.gif': 'image/gif',
   '.bmp': 'image/bmp',
   '.svg': 'image/svg+xml',
-  // 文档
+  // Documents
   '.pdf': 'application/pdf',
   '.txt': 'text/plain',
   '.md': 'text/markdown',
@@ -113,9 +116,9 @@ const BINARY_MIME: Record<string, string> = {
   '.yml': 'application/yaml',
   '.xml': 'application/xml',
   '.html': 'text/html',
-  // 压缩包
+  // Archives
   '.zip': 'application/zip',
-  // 音视频
+  // Audio / video
   '.mp3': 'audio/mpeg',
   '.wav': 'audio/wav',
   '.mp4': 'video/mp4',
@@ -123,12 +126,13 @@ const BINARY_MIME: Record<string, string> = {
 }
 
 /**
- * 表外但**确定是纯文本**的扩展名，读回来回落成 text/plain。
+ * Extensions outside the table but **confirmed plain text** fall back to text/plain on read.
  *
- * 与下面的 octet-stream 分开，是因为两者的下游行为完全不同：text/plain 会被
- * 当文本预览，octet-stream 的归宿是「下载」。.log / .ini / .ts 这类文件落进
- * 后者，用户点开只会得到一个下载框，而它明明是可以直接看的文本。
- * 表列到「够用」为止：真正的判据是内容而不是扩展名，这里只是给常见几种兜个底。
+ * Separate from octet-stream below because downstream behavior differs completely: text/plain is
+ * previewed as text, while octet-stream's home is "download". Files like .log / .ini / .ts falling
+ * into the latter give the user only a download prompt even though they are plain readable text. The
+ * table stops at "enough": the real criterion is content, not extension; this only backs up common
+ * ones.
  */
 const TEXT_EXT = new Set([
   '.log',
@@ -162,15 +166,16 @@ const TEXT_EXT = new Set([
   '.vtt',
 ])
 
-/** 既不认识、也不像文本时的回落类型；单独提出来是为了让读路径一眼看出「这里没有白名单」 */
+/** Fallback type when neither recognized nor text-like; singled out so the read path shows at a glance "there is no allowlist here" */
 const FALLBACK_MIME = 'application/octet-stream'
 
 /**
- * 写任意扩展名的二进制；rel 不限扩展名，内容必须是 base64 data URL。
+ * Write binary of any extension; rel has no extension limit, content must be a base64 data URL.
  *
- * 不校验 data URL 里声明的 mime：同一份字节可以有多种说得通的说法，
- * 落盘只留字节，**扩展名才是唯一的事实来源**（读的时候按它推 mime）。
- * 两处都推、还要求它们一致，迟早会在某个用户手改过扩展名的文件上卡住。
+ * The mime declared in the data URL is not validated: the same bytes can have several defensible
+ * readings; persistence keeps only bytes, and **the extension is the single source of truth** (mime is
+ * inferred from it on read). Inferring on both sides and requiring agreement would eventually stall on
+ * some file whose extension the user edited by hand.
  */
 export async function writeBinary(rel: unknown, dataUrl: unknown): Promise<Result> {
   const t = target(rel)
@@ -179,8 +184,8 @@ export async function writeBinary(rel: unknown, dataUrl: unknown): Promise<Resul
   const matched = DATA_URL_RE.exec(dataUrl.trim())
   if (!matched) return { ok: false, error: tr('内容不是 base64 data URL') }
   const buf = Buffer.from(matched[2], 'base64')
-  // 空内容是合法的：新建 Markdown / txt / tex 时本来就是一个 0 字节文件。
-  // 这里不替用户判断「空文件有没有意义」，否则空白文件节点永远创建不出来。
+  // Empty content is valid: a newly created Markdown / txt / tex is a 0-byte file to begin with.
+  // This layer does not judge whether an empty file makes sense; otherwise blank-file nodes could never be created.
   if (buf.length > MAX_BINARY_BYTES) return { ok: false, error: tr('文件超过 32MB') }
   try {
     await fsp.mkdir(path.dirname(t.full), { recursive: true })
@@ -191,7 +196,7 @@ export async function writeBinary(rel: unknown, dataUrl: unknown): Promise<Resul
   }
 }
 
-/** 读任意扩展名的二进制，回 data URL；mime 由扩展名推，文件不存在时 dataUrl 为 null（不算错误） */
+/** Read binary of any extension, return a data URL; mime inferred from the extension; dataUrl is null when the file is missing (not an error) */
 export async function readBinary(
   rel: unknown,
 ): Promise<{ ok: true; dataUrl: string | null } | { ok: false; error: string }> {

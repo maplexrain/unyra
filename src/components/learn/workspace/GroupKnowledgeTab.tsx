@@ -10,7 +10,7 @@ type Props = Pick<
   'store' | 'getLatest' | 'set' | 'openTab' | 'onToast' | 'canvasChannel'
 > & { goalId: string | null }
 
-/** 知识库页签：条目删除与「打开来源并定位」都要同时照顾知识库与原文标记。 */
+/** Knowledge tab: entry deletion and 'open source and locate' must cover both the knowledge base and the original document marks. */
 export function GroupKnowledgeTab({
   store,
   goalId,

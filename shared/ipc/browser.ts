@@ -1,46 +1,49 @@
 /**
- * 这个文件负责什么：IPC 契约的**内置浏览器（webview 网页页签）**通道组——页面快照、
- * 定位、DOM 操作回执、整页 HTML、翻译指令与极速翻译结果。
- * 原先与其它组同写在 shared/ipc.ts，按通道组拆到这里；形状逐字未动，
- * 对外一律经门面 shared/ipc.ts 原样转出，调用方 import 路径不变。
+ * This file owns the IPC contract for the **embedded browser (webview tabs)** channel group:
+ * page snapshots, element targeting, DOM action receipts, full-page HTML, translate commands
+ * and fast-translate results.
+ *
+ * It was split out of shared/ipc.ts by channel group. Shapes are unchanged and every symbol is
+ * re-exported verbatim through the shared/ipc.ts facade, so callers keep their import paths.
  */
 
-/* ---------- 内置浏览器（webview 网页页签） ---------- */
+/* ---------- Embedded browser (webview tabs) ---------- */
 
-/** 页面快照里的一枚可交互元素（browser.snapshot 清单的项）。
- *  谁在用：主进程 electron/app/webSession.ts（Accessibility 树转换，见 shared/axTree.ts），
- *  preload 的 browser.snapshot，渲染层 src/learn/web/browserOps 的 api.browser.snapshot。 */
+/** One interactive element in a page snapshot (an item of the browser.snapshot list).
+ *  Used by: electron/app/webSession.ts (accessibility tree conversion, see shared/axTree.ts),
+ *  preload's browser.snapshot, and src/learn/web/browserOps in the renderer. */
 export interface WebSnapshotElement {
-  /** 编号（每次快照从 1 重新数）；click / type 的目标可写成 { ref } 按号指名 */
+  /** Index, restarted at 1 on every snapshot; click / type targets can name it as { ref } */
   ref: number
-  /** 无障碍角色：button / link / textbox / heading … */
+  /** Accessibility role: button / link / textbox / heading … */
   role: string
-  /** 无障碍名称（按钮文字、链接文字、输入框的标签…） */
+  /** Accessible name (button label, link text, input label …) */
   name: string
-  /** 输入框的当前值（只有文本框类才有） */
+  /** Current value of an input (text fields only) */
   value?: string
 }
 
-/** browser.snapshot 的返回：元素清单，或一句人话错误。谁在用：同上。 */
+/** browser.snapshot result: the element list, or a plain-language error. Used by: see above. */
 export type WebSnapshotResult =
   | { elements: WebSnapshotElement[]; truncated?: boolean }
   | { error: string }
 
-/** browser.point 的返回：页面已滚到目标并高亮，或一句人话错误。谁在用：同上。 */
+/** browser.point result: the page scrolled to the target and highlighted it, or a plain-language error. Used by: see above. */
 export type WebPointResult = { ok: true } | { error: string }
 
-/** browser.dom 的返回：受控 DOM 操作的执行回执（result 是操作自己的小结果），或一句人话错误。
- *  谁在用：同上。 */
+/** browser.dom result: receipt of a controlled DOM action (result is that action's own payload),
+ *  or a plain-language error. Used by: see above. */
 export type WebDomOpResult = { ok: true; result?: unknown } | { error: string }
 
-/** browser.read 的第一步：主进程从 live DOM 取回的整页 HTML（渲染层走 webFetch 同一条
- *  markdown 管线转换）。谁在用：主进程 electron/app/webSession.ts 的 web:readHtml，
- *  渲染层 src/learn/web/browserOps 与 src/learn/webDocs 的 livePageForAgent。 */
+/** First step of browser.read: the full-page HTML the main process pulled from the live DOM
+ *  (the renderer converts it through the same markdown pipeline as webFetch).
+ *  Used by: web:readHtml in electron/app/webSession.ts; src/learn/web/browserOps and
+ *  src/learn/webDocs (livePageForAgent) in the renderer. */
 export type WebReadHtmlResult = { html: string; url: string; title: string } | { error: string }
 
 export type TranslationEngine = 'fast' | 'ai'
 
-/** 内置浏览器翻译指令载荷。谁在用：主进程 electron/app/webSession.ts ↔ 渲染层 WebTabLayer */
+/** Payload of an embedded-browser translate command. Used by: electron/app/webSession.ts ↔ WebTabLayer in the renderer */
 export interface WebTranslatePayload {
   wcId: number
   mode: 'selection' | 'page' | 'toggle' | 'clear'
@@ -50,17 +53,17 @@ export interface WebTranslatePayload {
   y?: number
 }
 
-/** 极速翻译单条或批量请求结果 */
+/** Result of a single or batched fast-translate request */
 export type WebFastTranslateResult =
   | { ok: true; text: string; source?: string }
   | { ok: false; error: string }
 
 
-/* ---------- 后台抓图（主进程 CDP 截图） ---------- */
+/* ---------- Background capture (CDP screenshot in the main process) ---------- */
 
 /**
- * 抓图矩形：相对**页面视口**的 CSS 像素（与 getBoundingClientRect 同标度）。
- * 谁在用：src/learn/web/browserOps.ts 的截图兜底与 electron/app/webSession/sessionCapture。
+ * Capture rectangle: CSS pixels relative to the **page viewport** (same scale as getBoundingClientRect).
+ * Used by: the screenshot fallback in src/learn/web/browserOps.ts and electron/app/webSession/sessionCapture.
  */
 export interface WebCaptureRect {
   x: number
@@ -70,14 +73,15 @@ export interface WebCaptureRect {
 }
 
 /**
- * 按 webContents id 抓一张网页图（web:capture）。
+ * Capture a page image by webContents id (web:capture).
  *
- * 为什么需要它：`<webview>` 被 CSS 隐藏或移出可视区时，Chromium 不给它产帧，
- * `webview.capturePage()` 会回一张空图——agent 页签收在副栏背后时也截不了。
- * 主进程改用 CDP 的 Page.captureScreenshot（强制出一帧），再把矩形自己裁出来。
+ * Why it exists: when a `<webview>` is hidden by CSS or moved out of the viewport, Chromium emits
+ * no frames for it and `webview.capturePage()` returns an empty image — an agent tab parked behind
+ * the side panel cannot be captured either. The main process instead uses CDP's
+ * Page.captureScreenshot (which forces a frame) and crops the rectangle itself.
  *
- * 谁在用：主进程 electron/app/webSession/sessionCapture.ts ↔ 渲染层
- * src/learn/web/browserOps.ts 的 captureTarget 兜底。
+ * Used by: electron/app/webSession/sessionCapture.ts ↔ the captureTarget fallback in
+ * src/learn/web/browserOps.ts.
  */
 export type WebCaptureResult =
   | { ok: true; dataUrl: string; width: number; height: number }

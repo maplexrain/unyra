@@ -1,18 +1,20 @@
 /**
- * LaTeX 公式 → KaTeX。只做「一层翻译」，不做排版：
+ * LaTeX formulas → KaTeX. Only a 'one-layer translation', no layout:
  *
- * 1. KaTeX 认的是 LaTeX 数学模式的**子集**，顶层环境里它只认 `aligned` / `gathered` /
- *    `alignedat` / `split`，不认 `align` / `gather` / `multline` / `eqnarray`——
- *    论文里的多行公式几乎全用后者，所以先把环境名换掉，再交给 KaTeX。
- * 2. 编号、引用键（`\label` / `\tag` / `\nonumber`）不是公式的一部分，KaTeX 见到就报错，
- *    进 KaTeX 之前摘掉；编号由 render.ts 自己记。
- * 3. 出错不抛：throwOnError 关掉，真渲染不出来就退成源码，绝不让整篇文档跟着白屏。
+ * 1. KaTeX recognizes a **subset** of LaTeX math mode; in top-level environments it only knows
+ *    `aligned` / `gathered` / `alignedat` / `split`, not `align` / `gather` / `multline` /
+ *    `eqnarray` — multi-line formulas in papers almost all use the latter, so swap environment names
+ *    first, then hand to KaTeX.
+ * 2. Numbering and reference keys (`\label` / `\tag` / `\nonumber`) are not part of the formula;
+ *    KaTeX errors on them, so strip them before KaTeX; numbering is recorded by render.ts itself.
+ * 3. Errors do not throw: throwOnError is off; what truly cannot render falls back to source, never
+ *    taking the whole document down with a white screen.
  */
 import katex from 'katex'
 import { KATEX_CHAR_MACROS, markKatexSource } from '../markdown'
 import { escapeHtml } from './scanner'
 
-/** 独占一行的公式环境（内容进 KaTeX，外面再包一层居中方块） */
+/** Formula environment that occupies its own line (content goes to KaTeX, wrapped in a centered block outside) */
 export const DISPLAY_MATH_ENVS = new Set([
   'equation',
   'equation*',
@@ -31,7 +33,7 @@ export const DISPLAY_MATH_ENVS = new Set([
   'displaymath',
 ])
 
-/** 带编号的公式环境（星号版不编号） */
+/** Numbered formula environment (the starred variant is unnumbered) */
 export const NUMBERED_MATH_ENVS = new Set([
   'equation',
   'align',
@@ -42,7 +44,7 @@ export const NUMBERED_MATH_ENVS = new Set([
   'eqnarray',
 ])
 
-/** LaTeX 环境名 → KaTeX 顶层环境名。没列出的原样交给 KaTeX（matrix / cases 它自己认） */
+/** LaTeX environment name → KaTeX top-level environment name. Unlisted ones go to KaTeX verbatim (it knows matrix / cases itself) */
 const MATH_ENV_ALIASES: Record<string, string> = {
   align: 'aligned',
   'align*': 'aligned',
@@ -58,7 +60,7 @@ const MATH_ENV_ALIASES: Record<string, string> = {
   'multline*': 'gathered',
 }
 
-/** 常用但 KaTeX 不认的宏，换成等价写法 */
+/** Common macros KaTeX does not know; replaced with equivalent spellings */
 const MATH_MACROS: Record<string, string> = {
   ...KATEX_CHAR_MACROS,
   '\\bm': '\\boldsymbol{#1}',
@@ -73,8 +75,8 @@ export function normalizeMathEnv(tex: string): string {
 }
 
 /**
- * 摘掉编号相关的命令。`\label` 在进来之前已经由调用方登记过（不然引用拿不到号），
- * 这里只管「别让 KaTeX 看到」。
+ * Strip numbering-related commands. `\label` has already been registered by the caller before
+ * arriving (otherwise references get no number); here it only matters that KaTeX does not see them.
  */
 export function cleanMathSource(tex: string): string {
   return tex
@@ -85,13 +87,13 @@ export function cleanMathSource(tex: string): string {
     .replace(/\\hfill/g, '')
 }
 
-/** `\tag{...}` 里的编号：有就用它当公式号，没有返回 null */
+/** The number inside `\tag{...}`: use it as the formula number if present, otherwise null */
 export function takeMathTag(tex: string): { body: string; tag: string | null } {
   const m = /\\tag\*?\s*\{([^{}]*)\}/.exec(tex)
   return { body: m ? tex.replace(m[0], '') : tex, tag: m ? m[1].trim() : null }
 }
 
-/** 一段数学源码 → KaTeX HTML（inline / display 两种） */
+/** One piece of math source → KaTeX HTML (inline / display two variants) */
 export function renderLatexMath(tex: string, displayMode: boolean): string {
   const clean = normalizeMathEnv(cleanMathSource(tex))
   try {
@@ -99,11 +101,11 @@ export function renderLatexMath(tex: string, displayMode: boolean): string {
       katex.renderToString(clean, {
         displayMode,
         throwOnError: false,
-        // 与笔记正文里的公式同一套：strict 关掉（公式里有中文 / emoji 很正常），
-        // 字符宏同一份，写坏的公式退成红色源码而不是抛异常
+        // Same set as formulas in the note body: strict off (Chinese / emoji inside formulas is normal),
+        // same character macros; a broken formula falls back to red source instead of throwing
         strict: 'ignore',
         macros: { ...MATH_MACROS },
-        // 应用内只产 HTML；MathML 只在导出/超级文档离开应用时按 data-tex 补
+        // The app only produces HTML; MathML is added only on export / super-doc leaving the app, by data-tex.
         output: 'html',
       }),
       clean,

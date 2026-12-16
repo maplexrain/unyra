@@ -1,9 +1,9 @@
 /**
- * CDP 调试通道的地基与采集环形缓冲：webSession 的公共底层。
- * guestOf / ensureDebugger / cdp 是快照（sessionSnapshot）与日志（sessionLogs）
- * 共用的页签定位与调试命令口子；采集部分在 webview 创建即挂 Runtime/Log/Network，
- * 事件流进环形缓冲（页签日志采集，browser.logs / logDetail / record / fetch 的地基，
- * 见 shared/webLogs）。
+ * Foundation for the CDP debug channel and the capture ring buffer: the shared webSession base.
+ * guestOf / ensureDebugger / cdp are the shared tab-location and debug-command seams used by both
+ * snapshot (sessionSnapshot) and logs (sessionLogs). Capture attaches Runtime/Log/Network as soon
+ * as the webview is created; events flow into the ring buffer (tab log capture, the base of
+ * browser.logs / logDetail / record / fetch; see shared/webLogs).
  */
 import { webContents, type Debugger, type WebContents } from 'electron'
 import {
@@ -24,8 +24,9 @@ export function guestOf(wcId: number): WebContents | null {
   return wc && !wc.isDestroyed() ? wc : null
 }
 
-/** 按需挂调试通道（Accessibility / DOM 两个域共用）；被占用多半是这页签开着 DevTools。
- *  attach 成功返回即已挂载（同步状态翻转），后续 sendCommand 的失败各自兜底。 */
+/** Attach the debug channel on demand (shared by the Accessibility and DOM domains); if occupied,
+ *  this tab most likely has DevTools open. A successful attach return means it is mounted (sync state
+ * flipped); later sendCommand failures are handled separately. */
 export function ensureDebugger(wc: WebContents): Debugger {
   const dbg = wc.debugger
   if (dbg.isAttached()) return dbg
@@ -37,7 +38,7 @@ export function ensureDebugger(wc: WebContents): Debugger {
   return dbg
 }
 
-/** 单条 CDP 命令的兜底超时：页面卡死不该把 IPC 调用无限吊着 */
+/** Fallback timeout for a single CDP command: a hung page must not hang the IPC call indefinitely */
 export function cdp<T>(dbg: Debugger, method: string, params?: object, ms = 12_000): Promise<T> {
   return new Promise<T>((resolve, reject) => {
     const t = setTimeout(() => reject(new Error(method + ' 超时（页面可能没有响应）')), ms)
@@ -56,12 +57,12 @@ export function cdp<T>(dbg: Debugger, method: string, params?: object, ms = 12_0
   })
 }
 
-/* ---------- 页签日志采集（browser.logs / logDetail / record / fetch 的地基，见 shared/webLogs） ---------- */
+/* ---------- Tab log capture (base of browser.logs / logDetail / record / fetch; see shared/webLogs) ---------- */
 
 export const logBuffers = new Map<number, WebLogBuffer>()
-/** 录制水位（browser.record(start) 钉下、stop 取走并清掉） */
+/** Recording level (set by browser.record(start), taken and cleared by stop) */
 export const recMarks = new Map<number, number>()
-/** cdp requestId → 网络条目：响应/加载完成回填用（重定向换条目，map 跟着改指） */
+/** CDP requestId → network entry: backfilled when response/load completes (redirects switch entries; the map follows the new target) */
 export const netInflight = new Map<number, Map<string, WebNetLogEntry>>()
 
 function bufferOf(wcId: number): WebLogBuffer {
@@ -73,9 +74,10 @@ function bufferOf(wcId: number): WebLogBuffer {
   return buf
 }
 
-/** webview 一挂上就开采集：Runtime/Log/Network 的事件流进环形缓冲。
- *  加载期的错误与请求（chunk 挂了、启动异常、首屏 API 失败）是诊断金矿，
- *  等第一次查询才挂通道就全漏了。DevTools（检查元素）要独占调试插槽：让它，关掉再收回。 */
+/** Start capture as soon as the webview attaches: Runtime/Log/Network events flow into the ring
+ *  buffer. Errors and requests during load (chunk failed, startup exception, first-screen API
+ *  failure) are diagnostic gold; attaching the channel only on first query would miss all of it.
+ *  DevTools (inspect element) needs the debug slot exclusively: yield to it, reclaim after close. */
 export function startCapture(contents: WebContents): void {
   const wcId = contents.id
   bufferOf(wcId)
@@ -83,7 +85,7 @@ export function startCapture(contents: WebContents): void {
   try {
     dbg.attach('1.3')
   } catch {
-    return // 槽位被占（创建时理论上不会）：采集缺席，查询回空，操作型 api 走 ensureDebugger 自己的报错
+    return // Slot occupied (theoretically impossible at creation): capture absent, queries return empty, operation APIs report their own ensureDebugger error
   }
   const inflight = new Map<string, WebNetLogEntry>()
   netInflight.set(wcId, inflight)
@@ -128,7 +130,7 @@ export function startCapture(contents: WebContents): void {
       const req = (p.request ?? {}) as { url?: string; method?: string; headers?: unknown; postData?: string }
       const redirect = p.redirectResponse as Record<string, unknown> | undefined
       if (redirect) {
-        // 重定向：同一 requestId 的上一跳落定，续跳开新条目
+        // Redirect: the previous hop of the same requestId settles; the next hop opens a new entry
         const prev = inflight.get(String(p.requestId))
         if (prev) {
           prev.status = Number(redirect.status) || null
@@ -161,8 +163,8 @@ export function startCapture(contents: WebContents): void {
       if (!entry) return
       entry.size = typeof p.encodedDataLength === 'number' ? Math.round(p.encodedDataLength) : entry.size
       entry.ms = at - entry.at
-      inflight.delete(String(p.requestId)) // 挂起台账：完了就出列（waitFor 的 networkIdle 数它）
-      // API 响应体现采一份（XHR/Fetch、文本类）：详情与「分析网页发了什么」都靠它
+      inflight.delete(String(p.requestId)) // Pending ledger: leaves when done (waitFor's networkIdle counts it)
+      // Capture one copy of the API response body (XHR/Fetch, text kinds): details and "analyze what the page sent" rely on it
       if (
         entry.cdpRequestId &&
         (entry.type === 'XHR' || entry.type === 'Fetch') &&
@@ -197,18 +199,18 @@ export function startCapture(contents: WebContents): void {
       dbg.removeListener('message', onMessage)
       if (dbg.isAttached()) dbg.detach()
     } catch {
-      /* 页签都没了，收尾失败无所谓 */
+      /* The tab is gone already; teardown failure does not matter */
     }
     logBuffers.delete(wcId)
     recMarks.delete(wcId)
     netInflight.delete(wcId)
   })
-  // 检查元素/用户 DevTools 要占调试插槽：让位（这页签的采集中断），关掉再收回
+  // Inspect element / user DevTools wants the debug slot: yield (this tab's capture interrupts), reclaim after close
   contents.on('devtools-opened', () => {
     try {
       if (dbg.isAttached()) dbg.detach()
     } catch {
-      /* 同上 */
+      /* Same as above */
     }
     inflight.clear()
   })
@@ -219,12 +221,12 @@ export function startCapture(contents: WebContents): void {
         enable()
       }
     } catch {
-      /* 另一路（snapshot 等）先挂上了就归它 */
+      /* If another path (snapshot etc.) attached first, it keeps the slot */
     }
   })
 }
 
-/** 检查元素前先给 DevTools 让出调试插槽（否则开不出/打不开面板） */
+/** Yield the debug slot to DevTools before inspecting (otherwise the panel cannot open) */
 export function yieldDebuggerToDevtools(contents: WebContents): void {
   try {
     const dbg = contents.debugger
@@ -233,6 +235,6 @@ export function yieldDebuggerToDevtools(contents: WebContents): void {
       netInflight.get(contents.id)?.clear()
     }
   } catch {
-    /* 让位失败就让它去报「调试通道被占用」 */
+    /* If yielding fails, let it report "debug channel occupied" */
   }
 }

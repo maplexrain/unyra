@@ -1,9 +1,9 @@
 /**
- * 编辑器里的“格式化源码”动作。
+ * The 'format source' action in the editor.
  *
- * 单独拆出来是为了让 SourceEditor 只负责编辑器装配：按后缀选 Prettier parser、
- * 处理格式化中/成功/失败的临时提示、以及 Prettier 首次加载期间用户又改正文时
- * 放弃覆盖，都在这里收口。
+ * Split out so SourceEditor only handles editor assembly: choosing the Prettier parser by
+ * extension, handling the temporary in-progress / success / failure notices, and giving up
+ * the overwrite if the user edits the body during Prettier's first load all converge here.
  */
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
 import type { EditorView } from '@codemirror/view'
@@ -11,11 +11,11 @@ import { extOfPath, formatSourceText, isSourceFormattable } from '../../lib/form
 
 interface UseSourceFormatArgs {
   viewRef: RefObject<EditorView | null>
-  /** 当前文件的扩展名；没有时从 label 推断 */
+  /** Extension of the current file; inferred from label when absent */
   ext?: string
   label: string
   readOnly: boolean
-  /** 编辑器挂载时闭包里的“最新值”引用，避免快捷键/按钮拿到旧 props */
+  /** Closure ref to the latest value at editor mount, so shortcuts / buttons do not get stale props */
   extRef: RefObject<string | undefined>
   labelRef: RefObject<string>
   readOnlyRef: RefObject<boolean>
@@ -65,8 +65,8 @@ export function useSourceFormat({
         showFormatNote(result.error || '格式化失败', 'warn')
         return
       }
-      // Prettier 首次加载对应 parser 可能要一两秒；期间用户又改了正文的话，
-      // 不能拿旧快照整段覆盖新输入。
+      // Prettier's first parser load may take a second or two; if the user edits the body during that time,
+      // do not overwrite the new input wholesale with the old snapshot.
       if (view.state.doc.toString() !== source) {
         showFormatNote('格式化期间内容有变化，已取消', 'warn')
         return

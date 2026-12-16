@@ -1,24 +1,29 @@
 /**
- * 结构画布的共享类型与常量：各拆分模块（指针 hook、镜头 hook、渲染件）都要认的公共口径。
- * 这里只放「跨模块共享」的类型（手势、右键菜单、统一通道回执）与指针/镜头/连线粗筛用的
- * 常量；渲染件自用的常量（图标笔画、缩略图窗口尺寸）跟着渲染件走。
+ * Shared types and constants for the structure canvas: the common conventions every split
+ * module (pointer hook, camera hook, renderers) must recognize. Only cross-module shared
+ * types (gesture, context menu, unified-channel receipt) and constants for
+ * pointer/camera/edge coarse filtering live here; renderer-private constants (icon strokes,
+ * thumbnail window size) travel with their renderer.
  */
 
 import type { NodeKind } from '../../../learn/v4/types'
 
-/** 统一通道的回执形状（与 NodeResult 同构；拒绝必须带一句人话） */
+/** Receipt shape of the unified channel (isomorphic to NodeResult; rejection must carry a human-readable message) */
 export type ChannelResult = { ok: true; note?: string } | { error: string }
 
-/** 需要碰磁盘的通道动作（文件改名）返回 Promise；纯 store 动作仍同步返回。 */
+/** Channel actions that touch disk (file rename) return a Promise; pure store actions still return synchronously. */
 export type ChannelReply = ChannelResult | Promise<ChannelResult>
 
 /**
- * 左侧悬浮节点列表（palette）：一级项按实体大类分组，文件组展开后给出具体承载。
- * 实体先行：拖到空白处就走统一通道建真实空实体，卡从落位那刻起就由 store 派生。
+ * Left floating node list (palette): top-level items grouped by entity class; the file group
+ * expands to concrete carriers. Entity-first: dropping onto empty space creates a real empty
+ * entity via the unified channel, and the card derives from the store the moment it lands.
  *
- * 文档 / 视频已升为一级项（文档排第一）；文件组只放真实文件入口：拖到画布上会先在
- * 目标 `files/` 下创建对应文件（Markdown / TXT / Tex / Word / 超级文档 HTML / 课堂 XML /
- * 试卷 XML），再把节点接到那个 URL 上；超级文档 / 课堂 / 试卷通过 `data.viewer` 落到文件查看器。
+ * Docs / videos are now top-level items (docs first); the file group holds only real file
+ * entries: dropping on the canvas first creates the corresponding file under the goal
+ * `files/` (Markdown / TXT / Tex / Word / super-doc HTML / classroom XML / exam XML), then
+ * attaches the node to that URL; super docs / classroom / exams land in the file viewer via
+ * `data.viewer`.
  */
 export type PalettePreset = 'superdoc' | 'classroom' | 'exam' | 'markdown' | 'txt' | 'tex' | 'word'
 
@@ -26,9 +31,9 @@ export interface PaletteTopItem {
   key: string
   label: string
   kind: NodeKind
-  /** 悬停 tip 里的一句话：这个节点拿来干什么（鼠标经过列表项时在右侧弹出） */
+  /** One line in the hover tip: what this node is for (pops on the right when the pointer passes the list item) */
   hint: string
-  /** 带二级项：行本身仍可拖出普通节点，箭头负责开合 */
+  /** Has sub-items: the row itself still drags out a plain node; the arrow toggles open/close */
   expandable?: boolean
 }
 
@@ -37,7 +42,7 @@ export interface PaletteFileItem {
   label: string
   kind: NodeKind
   preset?: PalettePreset
-  /** 悬停 tip 里的一句话：这种文件拿来干什么 */
+  /** One line in the hover tip: what this file type is for */
   hint: string
 }
 
@@ -133,22 +138,24 @@ export const PALETTE_FILE_ITEMS: PaletteFileItem[] = [
   },
 ]
 
-/** 允许从列表拖出的节点种类（文件组里的二级项归一后也都落在这里） */
+/** Kinds of nodes allowed to drag out of the list (sub-items in the file group normalize to these too) */
 export const PALETTE: NodeKind[] = ['doc', 'exam', 'video', 'directory', 'file', 'web', 'group']
 
-/** 网格背景的点距（世界坐标 px）：平移/缩放时按相机换算，见画布根的 backgroundImage */
+/** Grid background dot spacing (world px): converted by the camera on pan/zoom, see the canvas root's backgroundImage */
 export const GRID_PX = 28
 
-/** 双击节点聚焦的落点与缩放：节点停在屏幕高的 40% 处、水平居中，放大到 140% */
+/** Double-click focus target and zoom: the node rests at 40% of screen height, horizontally centered, zoomed to 140% */
 export const FOCUS_ZOOM = 1.4
 export const FOCUS_VERTICAL = 0.4
 
 /**
- * 连线粗筛的外扩余量（世界坐标 px）。
+ * Expansion margin for edge coarse filtering (world px).
  *
- * 粗筛用的是「两端卡片矩形的并集」，而实际走线是贝塞尔/折线，可能鼓到矩形外面去。
- * 这个余量要盖住那一段弧度：太小会在大图上看到线在视口边缘凭空断掉，太大就白裁。
- * 120 对现在的绕行半径（见 structureView 的 routeOf）是够的。
+ * Coarse filtering uses the union of the two endpoint card rectangles, while the actual route
+ * is a bezier / polyline that may bulge outside the rectangle. This margin must cover that
+ * arc: too small and lines appear to break off at the viewport edge on large graphs; too
+ * large and filtering is wasted. 120 is enough for the current detour radius (see routeOf in
+ * structureView).
  */
 export const EDGE_CULL_PAD = 120
 
@@ -162,33 +169,33 @@ export type Gesture =
       origX: number
       origY: number
       moved: boolean
-      /** 按下的是标题：没拖动的话松手就打开它 */
+      /** Pressed on the title: if not dragged, open it on release */
       openTitle: boolean
-      /** 归纳卡的行：按下的是这一行，松手要打开它指向的真实节点 */
+      /** Summary-card row: pressed on this row; release opens the real node it points to */
       openMember?: string
-      /** 多选整组拖：这批卡按下时的原位置（含按下的这张）；单选拖没有它 */
+      /** Multi-select group drag: original positions of this batch when pressed (including the pressed card); absent for single-select drag */
       group?: Array<{ id: string; x: number; y: number }>
     }
   | { mode: 'link'; from: string; fromKind: NodeKind; moved?: boolean }
   | {
       mode: 'palette'
       kind: NodeKind
-      /** 按下时的客户端坐标：区分单击开合与拖拽（几像素抖动不算拖） */
+      /** Client coordinates at press: distinguish click toggle from drag (a few pixels of jitter is not a drag) */
       startX: number
       startY: number
-      /** 文件组二级项的预设：决定标题 / 后缀提示 / viewer，不改变节点种类 */
+      /** Preset for file-group sub-items: decides title / suffix hint / viewer, without changing the node kind */
       preset?: PalettePreset
-      /** 指针是否离开过列表：没离开过就松手 = 把它放回去了，不建节点 */
+      /** Whether the pointer left the list: releasing without leaving = put it back, no node created */
       leftList?: boolean
-      /** 指针是否在列表上移动过：原地单击才开合分组 */
+      /** Whether the pointer moved over the list: a stationary click toggles the group */
       moved?: boolean
-      /** 点击一级分组行（没拖动）时，松手后点一下它的展开按钮 */
+      /** When clicking a top-level group row (not dragged), tap its expand button on release */
       groupToggle?: string
     }
   | { mode: 'marquee'; startX: number; startY: number }
   | null
 
-/** 工具组图标的公共笔画：24×24、描边 2、圆角端点——与 KindIcon 同一套笔画语言 */
+/** Common stroke for tool-group icons: 24×24, stroke 2, rounded caps — the same stroke language as KindIcon */
 export const ICON_STROKE = {
   width: 14,
   height: 14,
@@ -201,12 +208,12 @@ export const ICON_STROKE = {
   'aria-hidden': true,
 } as const
 
-/** 右键菜单：贴指针弹出，作用在某个节点上 */
+/** Context menu: pops near the pointer, acting on a node */
 export interface MenuState {
-  /** 画布容器内部坐标（不是 clientX/clientY：菜单是容器里的 absolute） */
+  /** Canvas container internal coordinates (not clientX/clientY: the menu is absolute inside the container) */
   x: number
   y: number
-  /** 弹菜单时容器的内部尺寸：用来把菜单收回容器、算还剩多少高度 */
+  /** Container internal size at menu open: used to keep the menu inside the container and compute remaining height */
   w?: number
   h?: number
   uuid: string

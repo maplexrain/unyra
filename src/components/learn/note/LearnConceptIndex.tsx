@@ -1,12 +1,16 @@
 /**
- * 正文下方的概念索引：把本文里的 `unyra:learn` 入口按出现顺序列出来。
+ * Concept index below the body: lists the `unyra:learn` entries in this document in order
+ * of appearance.
  *
- * 它只负责展示与转发点击——「已有就定位、没有就建了再定位」仍归 useConceptActions 的
- * openConcept（见 workspace/useConceptActions）。链接散落在长文里时，用户不必
- * 回头找；索引给出的顺序也就是 AI 写这份路线时安排的学习顺序。
+ * It only displays and forwards clicks — 'locate if it exists, otherwise create then
+ * locate' still belongs to useConceptActions's openConcept (see
+ * workspace/useConceptActions). When links are scattered through a long text, users do not
+ * have to look back; the index order is also the learning order the AI arranged when
+ * writing this outline.
  *
- * 图标是准星不是箭头：点它**不换页签**，只是把节点宇宙的镜头对准这张卡
- * （见 openConcept 的说明），箭头会让人以为要跳走。
+ * The icon is a crosshair, not an arrow: clicking it **does not switch tabs** — it only
+ * aims the node-universe camera at this card (see openConcept's note); an arrow would
+ * imply navigation away.
  */
 import { Crosshair, ListTree } from 'lucide-react'
 import type { LearnLinkEntry } from '../../../lib/nodeLink'
@@ -22,10 +26,10 @@ import { t } from '../../../i18n'
 
 interface Props {
   entries: LearnLinkEntry[]
-  /** 当前目标内已存在节点的 key 集合；判定口径与正文链接一致 */
+  /** Key set of nodes already existing in the current goal; same detection convention as body links */
   knownConceptKeys?: Set<string>
   onOpen: (entry: LearnLinkEntry) => void
-  /** doc = 正文下方的完整索引；topo = 拓扑卡里的紧凑列表 */
+  /** doc = the full index below the body; topo = the compact list in the topology card */
   variant?: 'doc' | 'topo'
 }
 

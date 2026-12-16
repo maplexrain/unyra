@@ -1,9 +1,10 @@
 /**
- * 消息定位条的全部逻辑：量出每条用户消息的位置、算命中区、判断这条条还显不显示。
+ * All logic for the message locate rail: measure each user message's position, compute hit
+ * areas, decide whether the rail still shows.
  *
- * 从 AgentPanel 那个大函数里整段搬出来。这里量的是 DOM 的实时几何，注释解释的
- * 就是「为什么必须这么量、什么时候不许量」——搬走时一字未改。
- * 画出来的是 MsgRail.tsx，滚动跟随便在 useScrollFollow.ts。
+ * Moved out whole from AgentPanel's big function. What is measured here is live DOM geometry;
+ * the comment explains 'why it must be measured this way, and when measuring is not allowed' —
+ * unchanged when moved. What draws it is MsgRail.tsx; scroll-following lives in useScrollFollow.ts.
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react'
@@ -16,33 +17,37 @@ import { messagePreview } from './preview'
 import { t } from '../../../i18n'
 
 export interface MsgRail {
-  /** 定位条上的点，随消息、尺寸与字号重算 */
+  /** Points on the rail, recomputed on message / size / font change */
   anchors: MsgAnchor[]
-  /** 鼠标停在哪一个点上（浮层跟着它） */
+  /** Which point the pointer is over (popover follows it) */
   railHover: string | null
   setRailHover: (next: string | null | ((prev: string | null) => string | null)) => void
-  /** 现在读到哪一个（高亮那一个） */
+  /** Which one is currently read (the highlighted one) */
   railActive: string | null
   setRailActive: (next: string | null) => void
-  /** 导师栏够不够宽：不够就不显示定位条（判据见 RAIL_MIN_WIDTH） */
+  /** Whether the mentor bar is wide enough: not wide enough, the rail stays hidden (criterion in RAIL_MIN_WIDTH) */
   railWide: boolean
-  /** 浮层正在显示的那一条（没有悬停就是 null） */
+  /** The one the popover currently shows (null when no hover) */
   hoverAnchor: MsgAnchor | null
   /**
-   * 重新量一遍定位条：调用方在「消息 / 流式内容 / 字号」变了时挂一个 useLayoutEffect 调它
-   * （同一帧里的重复请求会被合并成最后一次：量出来的结果不变，省掉中间的强制排版，见 scheduleMeasure）
+   * Re-measure the rail: the caller mounts a useLayoutEffect that calls it on 'message / streaming
+   * content / font' change (duplicate requests in the same frame merge into the last one: the
+   * measured result is unchanged, avoiding intermediate forced layouts, see scheduleMeasure)
    */
   measureAnchors: () => void
 }
 
 /**
- * @param messages 当前显示的消息，锚点只从其中的用户消息与导师动作（带 mark）里取
- * @param refs 与 useScrollFollow 共用的那一批 DOM：滚动容器（量出的 top 与它的
- *   scrollTop 同一套像素）、整块面板（定位条挂在它上面，量的是面板坐标）、
- *   每条消息的 DOM、以及量完写回去的点位（onScroll 从那里读）
+ * @param messages currently displayed messages; anchors are taken only from their user
+ *   messages and mentor actions (with mark)
+ * @param refs the DOM batch shared with useScrollFollow: scroll container (measured top uses
+ *   the same pixels as its scrollTop), whole panel (the rail mounts on it, measured in panel
+ *   coordinates), each message's DOM, and the points written back after measuring (onScroll
+ *   reads from there)
  *
- * 「消息 / 流式内容一变就重新量一遍」那个 useLayoutEffect 留在调用方（AgentPanel）：
- * 它要挂在这个 hook **后面**，才能与拆分前一样排在「贴底」那个 effect 之后。
+ * The useLayoutEffect that 're-measures on every message / streaming-content change' stays in
+ * the caller (AgentPanel): it must mount **after** this hook to stay ordered after the
+ * 'pinned to bottom' effect as before the split.
  */
 export function useMsgRail(
   messages: ConversationMessage[],
@@ -54,33 +59,35 @@ export function useMsgRail(
   },
 ): MsgRail {
   const { scrollRef, rootRef, msgRefs, railAnchorsRef } = refs
-  /** 定位条上的点，随消息、尺寸与字号重算 */
+  /** Points on the rail, recomputed on message / size / font change */
   const [anchors, setAnchors] = useState<MsgAnchor[]>([])
   /**
-   * 定位条此刻是不是真的显示着。
+   * Whether the rail is really displayed right now.
    *
-   * 为什么要单独一个 ref：量锚点要逐个消息 getBoundingClientRect，那是**强制整页排版**，
-   * 几十条消息的历史会话在启动时为此要多花几十毫秒，而定位条窄到放不下时根本不显示
-   * （见下面的 RAIL_MIN_WIDTH），量了也白量。用 ref 而不是 state：measureAnchors 的身份
-   * 一变，挂着它的那几个 effect 都会重来一遍，没必要为此重建。
+   * Why a separate ref: measuring anchors requires getBoundingClientRect per message, a
+   * **forced whole-page layout**; a history session with dozens of messages spends tens of extra
+   * milliseconds on startup for this, and the rail is hidden when the bar is too narrow (see
+   * RAIL_MIN_WIDTH below), so measuring is wasted. Ref rather than state: when measureAnchors
+   * identity changes, the effects hanging on it all rerun; no need to rebuild for that.
    */
   const railLiveRef = useRef(false)
-  /** 鼠标停在哪一个点上（浮层跟着它），以及现在读到哪一个（高亮那一个） */
+  /** Which point the pointer is over (popover follows it), and which one is currently read (highlighted) */
   const [railHover, setRailHover] = useState<string | null>(null)
   const [railActive, setRailActive] = useState<string | null>(null)
-  /** 导师栏够不够宽：不够就不显示定位条（判据见 RAIL_MIN_WIDTH） */
+  /** Whether the mentor bar is wide enough: not wide enough, the rail stays hidden (criterion in RAIL_MIN_WIDTH) */
   const [railWide, setRailWide] = useState(false)
 
   /**
-   * 重新量一遍定位条。
+   * Re-measure the rail.
    *
-   * 消息顶端一律走 getBoundingClientRect 相减（而不是 offsetTop）：列表内容带着 zoom，
-   * 只有视口坐标才和滚动容器的 scrollTop 处在同一套像素里。
+   * Message tops always go through getBoundingClientRect subtraction (not offsetTop): list
+   * content carries zoom; only viewport coordinates live in the same pixel system as the scroll
+   * container's scrollTop.
    */
   const measureAnchors = useCallback(() => {
-    // 条不显示就没有锚点这回事（见 railLiveRef）：不为看不见的东西强制排版
+    // If the rail is hidden there is no such thing as an anchor (see railLiveRef): no forced layout for something invisible
     if (!railLiveRef.current) return
-    // 下面这几处读的都是 identity 稳定的 ref（react(refs) 分不清这里在回调体里）
+    // The following spots read identity-stable refs (react(refs) cannot tell they are inside the callback body)
     // eslint-disable-next-line react/refs
     const box = scrollRef.current
     // eslint-disable-next-line react/refs
@@ -90,20 +97,22 @@ export function useMsgRail(
     const rows: Array<{ id: string; text: string; top: number }> = []
     for (let i = 0; i < messages.length; i++) {
       const m = messages[i]
-      // 锚点 = 用户说过的话 + 导师自己发起的那些**工作流指令**（分界条）
+      // Anchors = things the user said + the workflow instructions the mentor itself initiated (divider bar)
       if (m.role !== 'user') continue
       /*
-        提示词注入（人格 / 格式 / 技能库 / 模块）不画分界条——它并进那一轮的过程组
-        （见 agent/messageKind），也就没有自己的横线可以指，自然不该占一个锚点。
-      */
+       * Prompt injections (persona / format / skill library / module) draw no divider bar — they
+       * merge into that turn's process group (see agent/messageKind), so they have no own line to
+       * point at and naturally do not take an anchor.
+       */
       if (m.hidden && !isInstructionMark(m)) continue
       /*
-        相邻的导师动作在消息列表里已经融成**同一条**分界线（见 HiddenDivider），
-        定位条也只落一个锚点：一簇里的第一条。要是每条 hidden 消息各占一个点，
-        视觉上就是好几个锚点指着同一条横线。
-        判据认「前一条是不是**指令**」而不是「前一条是不是隐藏消息」：提示词注入夹在
-        两条指令之间时并不分割那条分界条，后一条指令仍是同一簇里的第二项。
-      */
+       * Adjacent mentor actions already merge into **one** divider line in the message list (see
+       * HiddenDivider), so the rail puts one anchor per cluster: the first message in it. If each
+       * hidden message took a point, visually several anchors would point at the same line.
+       * The criterion recognizes 'is the previous one an **instruction**', not 'is the previous one a
+       * hidden message': a prompt injection wedged between two instructions does not split that
+       * divider; the next instruction is still the second item in the same cluster.
+       */
       if (m.hidden && messages[i - 1] && isInstructionMark(messages[i - 1])) continue
       // eslint-disable-next-line react/refs
       const el = msgRefs.current.get(m.id)
@@ -115,52 +124,56 @@ export function useMsgRail(
       })
     }
     /*
-      点在条上按「第几条」等距排，不按它在对话里的位置排。
-      按位置排看着直觉，用起来不是：两条消息一个在开头一个在结尾时，中间空出一大片，
-      读的人对不上号（哪一点是刚才那句？）；几十条时又会挤成一条线。
-      等距则永远「从上到下 = 第一条到最后一条」，点与点之间留 RAIL_PITCH；
-      消息多到一屏放不下时再按整条轨等分（span / (n-1)），两头都不会溢出。
-    */
+     * Points on the rail are spaced evenly by 'which number message', not by its position in the
+     * conversation.
+     * Position-based spacing feels intuitive but does not work: with two messages at the start and
+     * end, a big gap opens in the middle, and the reader cannot match up (which point was that
+     * line?); with dozens they crowd into one line.
+     * Even spacing always means 'top to bottom = first to last', RAIL_PITCH between points; when
+     * there are more messages than one screen, the whole track splits evenly (span / (n-1)), no
+     * overflow at either end.
+     */
     const span = Math.max(0, box.clientHeight - RAIL_PAD * 2)
     const pitch = rows.length > 1 ? Math.min(RAIL_PITCH, span / (rows.length - 1)) : 0
-    // 排得下就整簇居中；排满时这个式子自然落回上下各留 RAIL_PAD
+    // If the cluster fits, center it; when full, this formula naturally falls back to RAIL_PAD at top and bottom
     const start = (box.clientHeight - pitch * (rows.length - 1)) / 2
-    // 定位条挂在整块面板上（贴着面板右边），所以还要加上列表距面板顶部的那一段（表头）
+    // The rail mounts on the whole panel (against its right edge), so add the list's offset from the panel top (header)
     const listTop = boxTop - panel.getBoundingClientRect().top
     const next: MsgAnchor[] = rows.map((r, i) => ({
       ...r,
       y: listTop + start + i * pitch,
-      // 命中区就取这个间距：相邻两项正好首尾相接。挤到间距小于 4px 时给个下限，
-      // 否则那些点会缩成看不见的一条缝
+      // The hit area takes this spacing: adjacent items meet head to tail. When the spacing crowds below 4px, apply a floor,
+      // otherwise those points shrink to an invisible seam
       h: Math.max(4, pitch),
     }))
-    // onScroll 判「现在读到哪一条」时读它，因此量完先写 ref（那是事件回调，不参与渲染）
+    // onScroll reads it when judging 'which line is read now', so after measuring write the ref first (that is an event callback, not part of render)
     // eslint-disable-next-line react/refs
     railAnchorsRef.current = next
-    // 值没变就不写回：ResizeObserver 每次回调都写会白白重渲染一遍。
-    // 高度也要比：间距随条数变，h 跟着变时这几个点得重排
+    // Do not write back when the value is unchanged: writing on every ResizeObserver callback causes a needless re-render
+    // Height must compare too: spacing changes with count, and when h changes these points must re-space
     const same = (p: MsgAnchor, i: number): boolean => {
       const q = next[i]
       return p.id === q.id && p.y === q.y && p.top === q.top && p.h === q.h
     }
     setAnchors((prev) => (prev.length === next.length && prev.every(same) ? prev : next))
-    // scrollRef / rootRef / msgRefs / railAnchorsRef 都是 identity 稳定的 ref
+    // scrollRef / rootRef / msgRefs / railAnchorsRef are all identity-stable refs
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [messages])
 
-  /** 这一帧里已经排进队列的那次测量（0 = 没排）：同一帧里再来多少个请求都只跑它一次 */
+  /** The measurement already queued this frame (0 = none): however many requests arrive in the same frame it runs once */
   const frameRef = useRef(0)
 
   /**
-   * 请求重新量一遍：合并到**每帧最多一次**。
+   * Request a re-measure: merge to **at most once per frame**.
    *
-   * 为什么可以这么省：上面量的是**当下**的 DOM 几何，而同一帧里排在前面的那几次读到的
-   * 是同一份还没变的排版——中间那几次的读数根本没机会被画出来，只有这一帧末尾的那一次
-   * 才有意义。于是合并之后量出来的结果与「每来一个请求就当场量一遍」逐字相同，
-   * 省掉的只是中间那些白算的强制整页排版。
+   * Why this economy is possible: what is measured above is the **current** DOM geometry, and the
+   * earlier reads in the same frame see the same unchanged layout — those intermediate reads never
+   * get a chance to be drawn; only the one at frame end matters. So after merging, the measured
+   * result is byte-identical to 'measure immediately on every request'; what is saved is only
+   * the intermediate forced whole-page layouts computed for nothing.
    *
-   * 流式写作时调用方（AgentPanel 的 useLayoutEffect）每来一个 chunk 都要调一次，
-   * 几十条历史消息时那正是逐 token 的主要开销。
+   * While streaming, the caller (AgentPanel's useLayoutEffect) calls once per chunk; with dozens of
+   * history messages that is the main per-token cost.
    */
   const scheduleMeasure = useCallback(() => {
     if (frameRef.current) return
@@ -168,11 +181,11 @@ export function useMsgRail(
       frameRef.current = 0
       measureAnchors()
     })
-    // measureAnchors 是「这一份 messages 的量法」，它变这个包装也跟着变（与合并前同一个节奏）
+    // measureAnchors is 'the measuring method for this messages batch'; when it changes, this wrapper changes too (same cadence as before the merge)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [measureAnchors])
 
-  /** 卸载时把还没跑的那一帧取消：那时组件已经不在，量出来也没人看 */
+  /** On unmount cancel the frame not yet run: the component is gone by then, nobody reads the result */
   useEffect(
     () => () => {
       if (frameRef.current) cancelAnimationFrame(frameRef.current)
@@ -181,8 +194,9 @@ export function useMsgRail(
   )
 
   /**
-   * 尺寸一变就重量：容器高矮决定点在条上怎么排，栏宽决定这条条还显不显示，
-   * 所以面板本身与滚动容器都要观察。
+   * Re-measure on size change: container height decides how points space on the rail, bar width
+   * decides whether the rail shows at all, so both the panel itself and the scroll container are
+   * observed.
    */
   useEffect(() => {
     // eslint-disable-next-line react/refs
@@ -196,19 +210,20 @@ export function useMsgRail(
       setRailWide(wide)
     }
     /*
-     * 这里量的是锚点，量一次要挨个 getBoundingClientRect（强制整页排版），
-     * 所以只在这一趟真的需要时量：sync 先把「条够不够宽」定下来，
-     * 窄了 measureAnchors 自己会早退（见 railLiveRef）。
+     * What is measured here is anchors; one measure needs getBoundingClientRect per item (forced
+     * whole-page layout), so measure only when this pass really needs it: sync settles 'is the bar
+     * wide enough' first; when narrow, measureAnchors exits early on its own (see railLiveRef).
      *
-     * 注意别把这句挪进 rAF：实测那样反而更慢。启动时这一段 subscribe 是**首帧画完之后**
-     * 才跑的（React 把被动 effect 排在绘制之后），此刻量一次不影响窗口什么时候出来；
-     * 排进 rAF 却会落到下一帧的绘制之前，等于把整页排版硬塞回首帧路径上，
-     * 窗口显示从 506 ms 掉到 705 ms。
+     * Note: do not move this call into rAF — measured slower that way. On startup this subscribe
+     * segment runs only **after the first frame paints** (React schedules passive effects after
+     * paint); measuring once now does not affect when the window appears. Scheduling it into rAF
+     * would land before the next frame's paint, shoving whole-page layout back onto the first-frame
+     * path; window display dropped from 506 ms to 705 ms.
      */
     const remeasure = () => {
       sync()
-      // 拖动分割线那会儿门是挂着的：几何每帧都在变，量了也白量，还白付一趟全页排版
-      // （门是谁挂的、松手时怎么补量，见 lib/layoutHold）
+      // While dragging the divider the gate is held: geometry changes every frame, measuring is wasted and costs a whole-page layout for nothing
+      // (who holds the gate, and how the missed measure is made up on release, see lib/layoutHold)
       if (layoutHeld()) return
       measureAnchors()
     }
@@ -217,9 +232,10 @@ export function useMsgRail(
     ro.observe(panel)
     ro.observe(box)
     /*
-     * 拖动结束那一刻补一次测量：最后一帧的 RO 可能被门拦下了，而松手后的尺寸
-     * 恰好不再变化（RO 不再响），不补这一趟定位条就是旧几何。排进下一帧：
-     * 那时松手引起的那次排版已经落定，量到的是最终值。
+     * Make up one measurement at the drag-release moment: the last frame's RO may have been held
+     * by the gate, and the post-release size happens not to change anymore (RO goes quiet); without
+     * this pass the rail keeps old geometry. Schedule into the next frame: by then the layout from
+     * release has settled, and the measured value is final.
      */
     const offRelease = onLayoutRelease(() => {
       if (frameRef.current) return
@@ -233,11 +249,11 @@ export function useMsgRail(
       ro.disconnect()
       offRelease()
     }
-    // 上面读的是 identity 稳定的 ref，依赖只有量锚点这一件事
+    // Above reads identity-stable refs; the only dependency is measuring anchors
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [measureAnchors])
 
-  /** 定位条浮层正在显示的那一条（没有悬停就是 null） */
+  /** The rail popover's currently shown one (null when no hover) */
   const hoverAnchor = railHover ? (anchors.find((a) => a.id === railHover) ?? null) : null
 
   return {
@@ -248,7 +264,7 @@ export function useMsgRail(
     setRailActive,
     railWide,
     hoverAnchor,
-    // 对外仍旧只叫「重新量一遍」：合并每帧重复请求这件事不外露，调用方一行都不用改
+    // Exposed as just 're-measure' still: the per-frame merge of duplicate requests is not leaked out; callers change no line
     measureAnchors: scheduleMeasure,
   }
 }

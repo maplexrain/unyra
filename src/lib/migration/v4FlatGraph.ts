@@ -1,17 +1,23 @@
 /**
- * 第 5 步迁移：V3（标题树 + 分账本 + 单文件节点）→ V4（UUID 扁平全图）。
+ * Migration step 5: V3 (title tree + sub-ledgers + single-file nodes) → V4 (UUID flat
+ * whole graph).
  *
- * ## 边界
- * - **只读旧数据、只写新目录**：`docs/` 一个字节都不动，随时可以回退到 V3；
- * - **幂等**：`goals/` 下已有 version 4 的 manifest 就整步跳过（不合并、不覆盖）；
- * - **注册**：Phase 3B-1 起进 `scripts.ts` 清单（step 5），启动时自动跑。
+ * ## Boundaries
+ * - **Read old data, write only the new directory**: `docs/` isn't touched a byte; it's
+ *   always possible to fall back to V3;
+ * - **Idempotent**: if a version 4 manifest already exists under `goals/`, skip the
+ *   whole step (no merge, no overwrite);
+ * - **Registered**: from Phase 3B-1 it's in the `scripts.ts` list (step 5) and runs
+ *   automatically at launch.
  *
- * ## 迁移了什么
- * 1. 节点：`docs/{目标}/{节点}/{节点}.node.json` → `goals/{goalId}/nodes/{uuid}.json`；
- * 2. 关系：`dependencies` / 分账本里的 edges / `notes[]` / `superdocs[]` / `exam.nodeId` /
- *    附身 `outline` → 统一 `NodeEdge`（含大纲槽位 `slot`）；
- * 3. 坐标：`structure.json.positions` 按 id 映射搬进 manifest；
- * 4. 二进制：`static` / `images` / `files` / 各节点 `workspace` 搬到 UUID 目录下。
+ * ## What migrates
+ * 1. Nodes: `docs/{target}/{node}/{node}.node.json` →
+ *    `goals/{goalId}/nodes/{uuid}.json`;
+ * 2. Relations: `dependencies` / edges in sub-ledgers / `notes[]` / `superdocs[]` /
+ *    `exam.nodeId` / attached `outline` → unified `NodeEdge` (with outline slot `slot`);
+ * 3. Coordinates: `structure.json.positions` mapped by id into the manifest;
+ * 4. Binaries: `static` / `images` / `files` / per-node `workspace` move under the UUID
+ *    directory.
  */
 
 import type { MigrationContext, MigrationScript, MigrationStepResult } from './types'
@@ -25,7 +31,7 @@ import type { V3Snapshot } from './v3Source'
 
 const SIDECARS = ['chat.json', 'mind.json', 'method.json', 'workflow.json'] as const
 
-/** 目标级附属文件原样搬到 goals/{goalId}/（chat 里的 docs/{旧目录} 引用同时改写） */
+/** Target-level auxiliary files moved verbatim to goals/{goalId}/ (docs/{old dir} references in chat are rewritten at the same time) */
 async function copyGoalSidecars(
   ctx: MigrationContext,
   snapshot: V3Snapshot,
@@ -39,7 +45,7 @@ async function copyGoalSidecars(
       const raw = await ctx.storage.readText(`${ctx.userDir}/${goal.dir}/${name}`)
       if (!raw) continue
       let text = name === 'chat.json' ? raw.split(`${goal.dir}/`).join(`${goalDir(goal.id)}/`) : raw
-      // 上一版 mind.json 是 { minds }（MindEntry 形状），折成 V4 的 { work }
+      // The previous mind.json was { minds } (MindEntry shape), folded into V4's { work }
       if (name === 'mind.json') {
         try {
           const parsed = JSON.parse(raw) as { work?: unknown; minds?: unknown }
@@ -59,7 +65,7 @@ async function copyGoalSidecars(
         modified.push(rel)
       }
     }
-    // 静态资源清单：目录搬走后源文件已不在，搬之前先复制一份到 UUID 目标
+    // Static asset manifest: after the directory moves the source files are gone, so copy one to the UUID target before moving
     const manifest = await ctx.storage.readText(`${ctx.userDir}/${goal.dir}/static/manifest.json`)
     if (manifest) {
       const rel = goalStaticManifestPath(goal.id)
@@ -68,7 +74,7 @@ async function copyGoalSidecars(
         modified.push(rel)
       }
     }
-    // 临时变量：V3 一个节点一份，V4 收成目标一份、按节点 id 分组
+    // Temp variable: one per node in V3; in V4 it collapses to one per target, grouped by node id
     const nodes: Record<string, unknown> = {}
     for (const doc of snapshot.docs.filter((d) => d.goalId === goal.id)) {
       const tmp = await ctx.storage.readJson<{ entries?: Record<string, unknown> }>(
@@ -90,7 +96,7 @@ async function copyGoalSidecars(
   return copied
 }
 
-/** 目标目录里是否已经有 V4 数据（有且版本对得上才算） */
+/** Whether V4 data already exists in the target directory (counts only if present and the version matches) */
 async function hasV4Data(ctx: MigrationContext): Promise<boolean> {
   const dirs = await safeList(ctx, GOALS_DIR)
   for (const entry of dirs) {
@@ -155,7 +161,7 @@ export const v4FlatGraph: MigrationScript = {
     const { slice, moves } = convertV3(snapshot)
     ctx.log(`转换完成：${slice.goals.length} 个目标、${Object.keys(slice.nodes).length} 个节点、${slice.edges.length} 条边`)
 
-    // 一个节点一个文件；目标级的东西进 manifest。prev = null：整张图都是新的。
+    // One node per file; target-level things go into the manifest. prev = null: the whole graph is new.
     const plan = diffPersistOps(null, slice)
     let failed = 0
     for (const op of plan.writes) {
@@ -170,7 +176,7 @@ export const v4FlatGraph: MigrationScript = {
       return { ok: false, step: 5, modifiedFiles, error: `${failed} 个文件写入失败（磁盘只读或被占用？）` }
     }
 
-    // 二进制目录：按 UUID 搬（搬不动就留着旧目录，不影响 V4 读盘）
+    // Binary directories: move by UUID (if unmovable, keep the old directory; it doesn't affect V4 disk reads)
     let moved = 0
     let skipped = 0
     for (const m of moves) {
@@ -187,14 +193,14 @@ export const v4FlatGraph: MigrationScript = {
       }
     }
 
-    // 目标级附属文件（对话 / 记忆 / 函数 / 工作流 / tmp / 静态清单）
+    // Target-level auxiliary files (chat / memory / functions / workflows / tmp / static manifest)
     const sidecars = await copyGoalSidecars(ctx, snapshot, slice.legacyIdMap ?? {}, modifiedFiles)
 
-    // 界面态（页签 / 收藏 / 草稿 / 滚动）一次性改写成纯 nodeId 形状
+    // UI state (tabs / favorites / drafts / scroll) rewritten in one pass into the plain nodeId shape
     const uiFiles = await rewriteUiState(ctx, snapshot, slice.legacyIdMap ?? {})
     modifiedFiles.push(...uiFiles)
 
-    // 自检：每个目标都要有 manifest 与自己的 nodes 目录；节点文件数对得上就是完整迁移
+    // Self-check: every target must have a manifest and its own nodes directory; node file count matching means a complete migration
     const missing: string[] = []
     for (const goal of slice.goals) {
       const manifest = await safeReadJson<{ version?: number }>(ctx, goalManifestPath(goal.id))

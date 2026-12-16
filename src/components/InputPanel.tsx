@@ -1,8 +1,8 @@
 /**
- * 设置 → 输入：快捷键设置与按键映射。
+ * Settings → Input: shortcut settings and key bindings.
  *
- * 表格化展示：名称 / 描述 / 快捷键（含改键、重置按钮）三列，
- * 行之间只用细分隔线，不再为每一条快捷键画一张卡片。
+ * Shown as a table: name / description / shortcut (with rebind and reset buttons) columns; rows
+ * are separated by thin dividers only, no card per shortcut.
  */
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
@@ -27,7 +27,7 @@ interface Props {
 
 type FilterCategory = 'all' | 'doc' | 'view'
 
-/** 拟真物理键帽微组件 */
+/** Realistic physical keycap micro-component */
 function KeyCap({
   children,
   isPending = false,
@@ -48,7 +48,7 @@ function KeyCap({
   )
 }
 
-/** 组合键展示组件：按键帽风格分割显示 */
+/** Key-combo display component: split displayed in key-cap style */
 function KeyComboDisplay({ comboText }: { comboText: string }) {
   const parts = comboText
     .split(' + ')
@@ -78,7 +78,7 @@ export default function InputPanel({ onToast }: Props) {
 
   const refresh = useCallback(() => setRows(shortcutRows()), [])
 
-  // 录键模式监听：按下新组合时实时录制
+  // Recording-mode listener: record live when a new combo is pressed
   useEffect(() => {
     if (!recordingId) return
     setShortcutRecording(true)
@@ -95,7 +95,7 @@ export default function InputPanel({ onToast }: Props) {
 
       const combo = comboFromEvent(e)
       if (!combo) {
-        // 仅按下了修饰键（Ctrl / Alt / Shift / Win）：先收集并渲染，等待主键
+        // Only a modifier key pressed (Ctrl / Alt / Shift / Win): collect and render first, wait for the main key
         const mods: string[] = []
         if (e.ctrlKey) mods.push('Ctrl')
         if (e.altKey) mods.push('Alt')
@@ -115,7 +115,7 @@ export default function InputPanel({ onToast }: Props) {
         return
       }
 
-      // 组合冲突或已被系统占用：保持在录键态并显示警告提示
+      // Combo conflict or already taken by the system: stay in key-recording mode and show a warning hint
       setError(res.error)
       setPending(text)
     }
@@ -139,11 +139,11 @@ export default function InputPanel({ onToast }: Props) {
     setPending('')
   }
 
-  // 分类与关键词过滤
+  // Category and keyword filter
   const filteredRows = useMemo(() => {
     const q = search.trim().toLowerCase()
     return rows.filter((row) => {
-      // 分类筛选
+      // Category filter
       if (category === 'doc' && !row.id.startsWith('doc.') && row.id !== 'learn.save') return false
       if (
         category === 'view' &&
@@ -154,7 +154,7 @@ export default function InputPanel({ onToast }: Props) {
       )
         return false
 
-      // 关键词筛选
+      // Keyword filter
       if (!q) return true
       const labelMatch = t(row.label).toLowerCase().includes(q)
       const hintMatch = t(row.hint).toLowerCase().includes(q)
@@ -167,7 +167,7 @@ export default function InputPanel({ onToast }: Props) {
 
   return (
     <div className={pane(5, true)}>
-      {/* 工具栏：分类、搜索与重置 */}
+      {/* Toolbar: category, search and reset */}
       <div className="flex flex-col gap-2.5 border-b border-line pb-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex flex-wrap items-center gap-2">
           <div className="flex items-center gap-1">
@@ -240,7 +240,7 @@ export default function InputPanel({ onToast }: Props) {
         </div>
       </div>
 
-      {/* 快捷键表：名称 / 描述 / 快捷键与改键 */}
+      {/* Shortcut table: name / description / shortcut and rebinding */}
       {filteredRows.length === 0 ? (
         <div className="flex flex-col items-center justify-center py-10 text-center text-ink-faint">
           <Keyboard size={24} className="mb-1.5 opacity-40" />

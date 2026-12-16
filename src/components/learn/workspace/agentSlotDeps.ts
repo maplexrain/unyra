@@ -1,8 +1,9 @@
 /**
- * AgentSlot 的宿主依赖形状。
+ * Host dependency shape for AgentSlot.
  *
- * 从 AgentSlot 拆出来（文件体积门禁）：这个组件已经是「名册 + 对话 + 设置 + 群聊」的
- * 装配层，依赖多到足以单独成文件；类型留在这里，AgentSlot 只保留渲染与交互。
+ * Split out of AgentSlot (file size gate): this component is already the assembly layer for
+ * 'roster + chat + settings + group chat', with enough deps to stand alone as a file. Types live
+ * here; AgentSlot keeps only render and interaction.
  */
 import type { Dispatch, SetStateAction } from 'react'
 import type { AgentTabRef, DocView, LearnStore, TabRef } from '../../../learn/types'
@@ -16,7 +17,8 @@ type StartersApi = ReturnType<typeof useWorkflowStarters>
 type AgentSettings = ReturnType<typeof loadAgentSettings>
 
 /**
- * agent 栏（左侧 Agent 列表——上块声部名册 + 下块当前声部对话历史 + 中间 keepalive 面板）需要的宿主能力与派生值。
+ * Host capabilities and derived values needed by the agent bar (the left Agent list: upper roster
+ * block + lower current-voice chat history + the keepalive panel between).
  */
 export interface AgentSlotDeps {
   store: LearnStore
@@ -32,7 +34,7 @@ export interface AgentSlotDeps {
   vision: boolean
   agentSettings: AgentSettings
   setSettingsEpoch: Dispatch<SetStateAction<number>>
-  /** 常挂面板的列表 = 全部页签 */
+  /** List of kept-alive panels = all tabs. */
   agentPanes: AgentTabRef[]
   activeAgentTab: AgentTabRef | null
   activeAgentTabId: string | null
@@ -47,12 +49,12 @@ export interface AgentSlotDeps {
   startSuperLab: StartersApi['startSuperLab']
   newExam: StartersApi['newExam']
   shouldWaitInLine: (convId: string) => boolean
-  /** 宿主 Tab 页签是否当前可见（agentTeam 页签后台保活时降为 false，切回再激活） */
+  /** Whether the host's Tab is currently visible (drops to false when the agentTeam tab stays alive in background, reactivates on switch back). */
   tabActive?: boolean
-  /** 若由目标专属智能体团队页签挂载，则固定绑定到该目标（仅聊天仍跨目标共享） */
+  /** When mounted by the goal-specific agent-team tab, pin to that goal (only chat still shares across goals). */
   tabGoalId?: string
-  /** 宿主所在的分组格：交付项开进副栏时要认「哪一格的聊天页」；省略时用当前焦点格 */
+  /** The host's group slot: when deliverables open into the side pane it must recognize 'which slot's chat page'; omitted = current focused slot. */
   groupId?: string
-  /** 是否将左右侧栏折叠状态持久化到 localStorage（传送窗格中置为 false，避免影响原页签） */
+  /** Whether to persist the side-bar collapse state to localStorage (set false inside the transmission pane, to avoid affecting the original tab). */
   persistLayout?: boolean
 }

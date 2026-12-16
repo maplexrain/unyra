@@ -1,14 +1,17 @@
 /**
- * 音视频来源插件 —— 插件管理器里通过 `unyra.registerMediaSource` 登记的一路来源。
+ * Audio/video source plugin — a source registered in the plugin manager via
+ * `unyra.registerMediaSource`.
  *
- * 应用本体零平台知识：视频学习页签只认契约（流 + 转录），具体平台
- * （B 站、播客站……）全部在 `{数据根}/plugins/{uuid}/main.tsx` 里。
+ * The app itself has zero platform knowledge: the video study page only knows the contract (stream +
+ * transcript); every concrete platform (Bilibili, podcast sites, ...) lives in
+ * `{dataRoot}/plugins/{uuid}/main.tsx`.
  *
- * 派发顺序：match → resolve → 宿主统一归一（normalizeTranscript）与**时长对账**。
- * 插件只交「大致对」的东西，语义一致性由宿主集中收口。
+ * Dispatch order: match → resolve → host-side unified normalization (normalizeTranscript) and
+ * **duration reconciliation**. Plugins only deliver 'roughly right' output; semantic consistency is
+ * closed centrally by the host.
  *
- * 插件拿到的唯一外部触手是 `UnyraApi`（见 lib/pluginApi）：网络走主进程通道，
- * 配置与私有数据在各插件自己的目录里。
+ * The only external touchpoint plugins get is `UnyraApi` (see lib/pluginApi): network goes through
+ * main-process channels, config and private data live in each plugin's own directory.
  */
 import { t } from '../i18n'
 import { pluginApiOf, pluginMediaSources } from './plugins'
@@ -19,12 +22,12 @@ import type { Transcript, VideoSource } from '../video/types'
 export type VideoPlugin = PluginMediaSource
 export type VideoPluginCtx = UnyraApi
 
-/** 已装载的音视频来源 */
+/** Loaded audio/video sources */
 export function videoSourcePlugins(): VideoPlugin[] {
   return pluginMediaSources()
 }
 
-/** 组装来源上下文：全局 API + 本次视频的 createFields 值。 */
+/** Assemble the source context: global API + the current video's createFields values. */
 function ctxOf(plugin: VideoPlugin, extra?: Record<string, string | number | boolean>): VideoPluginCtx {
   return pluginApiOf(plugin.pluginId, extra)
 }
@@ -33,9 +36,10 @@ const NO_PLUGIN_HINT = () =>
   t('没有插件支持这个输入：{0}。音视频来源插件在「设置 → 插件」里安装并配置。')
 
 /**
- * 字幕与视频的**时长对账**：字幕末段超出视频时长明显（余量 5 秒之外还超 10%）时
- * 判为平台侧错配，拒之门外。实测确实存在——B 站 AI 字幕给过一条 13:20 的转写，
- * 配的却是 7:39 的视频。脏字幕不进面板，transcriptError 带上两边的时长当证据。
+ * Transcript/video **duration reconciliation**: when the transcript tail exceeds the video duration
+ * markedly (beyond a 5s margin and another 10%), it is judged a platform-side mismatch and rejected.
+ * This exists in the wild — Bilibili's AI subtitles once gave a 13:20 transcript for a 7:39 video.
+ * Bad subtitles do not enter the panel; transcriptError carries both durations as evidence.
  */
 function vetTranscript(source: VideoSource): VideoSource {
   if (!source.transcript || !source.durationMs) return source
@@ -55,7 +59,7 @@ function vetTranscript(source: VideoSource): VideoSource {
   return source
 }
 
-/** 找出认领这个输入的来源；插件自己抛错只当不匹配（错误不外溢） */
+/** Find the source that claims this input; a plugin erroring itself counts only as a non-match (errors do not escape) */
 export function matchVideoPlugin(input: string): { plugin: VideoPlugin; matched: { input: string } } | null {
   for (const plugin of videoSourcePlugins()) {
     try {
@@ -68,7 +72,7 @@ export function matchVideoPlugin(input: string): { plugin: VideoPlugin; matched:
   return null
 }
 
-/** 解析一次：match → resolve → 归一校验 + 时长对账。错误原话原样上抛 */
+/** Resolve once: match → resolve → normalize/validate + duration reconciliation. The original error message is rethrown verbatim */
 export async function resolveVideoSource(
   input: string,
   fields?: Record<string, string | number | boolean>,
@@ -82,7 +86,7 @@ export async function resolveVideoSource(
   return vetTranscript(normalized)
 }
 
-/** 只取一份转录（合集批量导出用）：插件有专用路径走专用，没有就完整解析后挑 transcript */
+/** Take one transcript only (used by batch collection export): if the plugin has a dedicated path use it, otherwise pick transcript after full resolution */
 export async function resolveVideoTranscript(
   input: string,
   fields?: Record<string, string | number | boolean>,

@@ -1,15 +1,16 @@
 /**
- * 这个文件负责什么：IPC 契约的**原生导入导出**通道组——保存对话框扩展名过滤、
- * 二进制保存与导出 PDF 的请求/结果（见 electron/app/exportPdf.ts）。
- * 原先与其它组同写在 shared/ipc.ts，按通道组拆到这里；形状逐字未动，
- * 对外一律经门面 shared/ipc.ts 原样转出，调用方 import 路径不变。
+ * This file owns the IPC contract for the **native import/export** channel group: save-dialog
+ * extension filters, binary save, and export-to-PDF request/result (see electron/app/exportPdf.ts).
+ *
+ * It was split out of shared/ipc.ts by channel group. Shapes are unchanged and everything is
+ * re-exported verbatim through the shared/ipc.ts facade, so callers keep their import paths.
  */
 
-/* ---------- 原生导入导出 ---------- */
+/* ---------- Native import / export ---------- */
 
-/** 保存对话框的扩展名过滤：导出文档时给 md / html，不给就按 JSON 走。
- *  谁在用：preload 的 saveText 的 payload.filters、主进程 electron/app/ipc.ts 的 file:saveText，
- *  渲染层 src/lib/exportDoc.ts 与 src/components/learn/workspace/useDocExport.ts。 */
+/** Extension filters for the save dialog: md / html for exported docs, JSON when none is given.
+ *  Used by: payload.filters of preload's saveText, file:saveText in electron/app/ipc.ts,
+ *  src/lib/exportDoc.ts and src/components/learn/workspace/useDocExport.ts. */
 export interface SaveFilter {
   name: string
   extensions: string[]
@@ -26,21 +27,22 @@ export type SaveBinaryResult =
   | { ok: true; path: string }
   | { ok: false; canceled?: boolean; error?: string }
 
-/** 导出 PDF 的请求：渲染层给一份自带样式的整份 HTML，排版在主进程的隐藏窗口里做。
- *  谁在用：preload 的 exportPdf（通道 file:exportPdf，排版见 electron/app/exportPdf.ts），
- *  渲染层 src/lib/exportDoc.ts 与 src/components/learn/workspace/useDocExport.ts。 */
+/** Export-to-PDF request: the renderer supplies one styled HTML document; pagination happens in a
+ *  hidden window in the main process.
+ *  Used by: preload's exportPdf (channel file:exportPdf, layout in electron/app/exportPdf.ts),
+ *  src/lib/exportDoc.ts and src/components/learn/workspace/useDocExport.ts. */
 export interface ExportPdfPayload {
   suggestedName?: string
   html: string
   pageSize?: 'A4' | 'A3' | 'Letter'
   landscape?: boolean
-  /** 页脚打「第 n / 共 m 页」 */
+  /** Stamp 'page n of m' in the footer */
   pageNumbers?: boolean
 }
 
-/** 导出 PDF 的结果：bytes 只为了让界面能说一句「导出了多大」，不参与任何判断。
- *  谁在用：preload 的 exportPdf、主进程 electron/app/exportPdf.ts，
- *  渲染层 src/components/learn/workspace/useDocExport.ts。 */
+/** Export-to-PDF result: bytes exist only so the UI can say how large the file was; nothing branches on them.
+ *  Used by: preload's exportPdf, electron/app/exportPdf.ts, and
+ *  src/components/learn/workspace/useDocExport.ts. */
 export type ExportPdfResult =
   | { ok: true; path: string; bytes: number }
   | { ok: false; canceled?: boolean; error?: string }

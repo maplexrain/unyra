@@ -2,16 +2,17 @@ import { animate, stagger } from 'animejs'
 import { EASE_NATURAL } from './springPresets'
 
 export interface StaggerOptions {
-  /** 相邻元素间隔延迟 (ms)，默认 35 */
+  /** Delay between adjacent elements (ms), default 35 */
   delayStep?: number
-  /** 单个元素持续时长 (ms)，默认 280 */
+  /** Per-element duration (ms), default 280 */
   duration?: number
-  /** 上浮位移距离 (px)，默认 8 */
+  /** Upward offset distance (px), default 8 */
   yOffset?: number
 }
 
 /**
- * 为容器内匹配的一组子元素播放错峰上浮进场动效（Stagger Entrance）。
+ * Play a staggered upward entrance animation for a matched group of children in the container
+ * (Stagger Entrance).
  */
 export function animateStagger(
   container: HTMLElement | null,
@@ -35,6 +36,6 @@ export function animateStagger(
       ease: EASE_NATURAL,
     })
   } catch {
-    // 降级兜底
+    // Degradation fallback
   }
 }

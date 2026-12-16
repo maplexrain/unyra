@@ -1,17 +1,21 @@
 /**
- * PDF 页面文字图层与 OCR 隐形挂贴组件（自研实现，2026-11-14 定稿）。
+ * PDF page text layer and OCR invisible overlay component (in-house implementation, finalized 2026-11-14).
  *
- * 核心原理：
- * 1. 优先提取 PDF 自身矢量文本坐标；扫描件且「能力接入」配了 OCR 时，调用识别并把
- *    行级 bbox 挂贴为全透明 span（字号按**矩形容器宽度自适应**——见 fitFontSize）；
- * 2. DeepSeek 版面识别返回 grounding 标记（实测格式：ref=类别、正文在 box 后带 ＞
- *    前缀；官方文档形态 ref=文字本身，双形态兼容）；PaddleOCR-VL 走 `Spotting:`
- *    任务返回「文字 + 8 个 `<|LOC_n|>` 四点坐标」，由 parseSpottingLines 接管；
- *    Spotting 的模型框会再按画布墨迹吸附（ocrInkSnap），去掉上下留白再挂贴；
- * 3. 支持原生般的鼠标拖拽框选、双击选词、右键复制与 Ctrl+C 拷贝。
+ * Core principle:
+ * 1. Prefer extracting the PDF's own vector text coordinates; for scans with OCR configured in
+ *    capability integration, run recognition and overlay row-level bboxes as fully transparent spans
+ *    (font size adapts to the rectangle width — see fitFontSize);
+ * 2. DeepSeek layout recognition returns grounding markers (observed format: ref=category, body after
+ *    the box with a ＞ prefix; official docs show ref=the text itself; both forms supported);
+ *    PaddleOCR-VL returns 'text + 8 `<|LOC_n|>` four-point coordinates' via the `Spotting:` task,
+ *    handled by parseSpottingLines; Spotting model boxes are further snapped to canvas ink
+ *    (ocrInkSnap), stripping top/bottom padding before overlay;
+ * 3. Supports native-feeling mouse drag selection, double-click word selection, right-click copy and
+ *    Ctrl+C copy.
  *
- * 滚动性能纪律：画布→JPEG 用 toBlob+FileReader；OCR 全局串行队列；结果一律落盘缓存
- * （识别按量计费，同一页绝不识别第二次）；OCR 只对接近视口的页放行。
+ * Scroll performance discipline: canvas → JPEG via toBlob+FileReader; OCR global serial queue; results
+ * always persisted to disk (recognition is billed per use; the same page is never recognized twice);
+ * OCR is released only for pages near the viewport.
  */
 
 import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react'
@@ -34,11 +38,11 @@ export interface PageTextExtractionResult {
   lines: OcrLineItem[]
   isScanned: boolean
   fromCache: boolean
-  /** OCR 服务的原样返回（含 grounding 标记）：诊断挂贴用；矢量路径没有 */
+  /** OCR service raw return (including grounding markers): for diagnosis overlay; vector paths have none */
   rawOcrText?: string
 }
 
-/* ---------- OCR 全局串行队列 ---------- */
+/* ---------- OCR global serial queue ---------- */
 
 let ocrChain: Promise<unknown> = Promise.resolve()
 function runOcrSerially<T>(job: () => Promise<T>): Promise<T> {
@@ -47,7 +51,7 @@ function runOcrSerially<T>(job: () => Promise<T>): Promise<T> {
   return next
 }
 
-/** 画布 → JPEG dataURL：编码在线程池（toBlob），失败返回 null（调用方跳过本页） */
+/** Canvas → JPEG dataURL: encoding on the thread pool (toBlob); null on failure (caller skips this page) */
 async function canvasToJpegDataUrl(canvas: HTMLCanvasElement): Promise<string | null> {
   try {
     const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.85))
@@ -63,7 +67,7 @@ async function canvasToJpegDataUrl(canvas: HTMLCanvasElement): Promise<string | 
   }
 }
 
-/* ---------- 文本清洗 ---------- */
+/* ---------- Text cleanup ---------- */
 
 export function cleanOcrText(str: string): string {
   if (!str) return ''
@@ -80,10 +84,11 @@ export function cleanOcrText(str: string): string {
 }
 
 /**
- * 页面是否存在真正可用的原生文字。
+ * Whether the page has genuinely usable native text.
  *
- * 只看非空文本项：纯空白/空串不算，避免把只有隐藏空 span 的扫描页误判成
- * 文字页而跳过 OCR；一旦有文字，就应该走 pdf.js TextLayer 直接选中复制。
+ * Only non-empty text items count: pure whitespace / empty strings do not, so a scan page with only
+ * hidden empty spans is not misjudged as a text page and skipped from OCR; once there is text, the
+ * pdf.js TextLayer should be used for direct selection and copy.
  */
 export function hasSelectablePdfText(
   textContent: { items?: ReadonlyArray<unknown> } | null | undefined,
@@ -97,26 +102,29 @@ export function hasSelectablePdfText(
   )
 }
 
-/* ---------- DeepSeek OCR 的 grounding 标记解析 ---------- */
+/* ---------- DeepSeek OCR grounding marker parsing ---------- */
 
 /**
- * **真实输出格式**（2026-11-14 用户实测返回为准，官方文档示例有歧义）：
+ * **Real output format** (per observed 2026-11-14 user returns; official doc examples are ambiguous):
  *
- *   `<|ref|>类别<|/ref|><|box|>[[x1,y1,x2,y2]]<|/box|>＞ 该区域的文字`
+ *   `<|ref|>category<|/ref|><|box|>[[x1,y1,x2,y2]]<|/box|>＞ text of the region`
  *
- * - ref 对里是**类别名**（header / title / text / image / footer / page_number…）；
- * - **正文在 box 对之后**，每块以 `＞`（全角 U+FF1E，兼容半角 >）开头；
- * - box 坐标按页面宽高归一化到 0–1000、左上原点；标记用全角竖线 ｜（兼容半角 |）；
- * - image 等纯图形类别跳过；正文为空的块自然也挂不上；
- * - 快速识别档输出纯文本无标记——**不挂贴**（位置必歪的估算挂贴比没有更糟）。
+ * - Inside the ref pair is the **category name** (header / title / text / image / footer / page_number…);
+ * - **Body comes after the box pair**, each block prefixed with `＞` (fullwidth U+FF1E, halfwidth >
+ *   accepted);
+ * - Box coordinates normalized to 0–1000 by page width/height, top-left origin; markers use fullwidth
+ *   vertical bar ｜ (halfwidth | accepted);
+ * - Pure graphic categories like image are skipped; blocks with empty body cannot overlay either;
+ * - Fast recognition tier outputs plain text with no markers — **not overlaid** (an estimated overlay
+ *   with sure-wrong position is worse than none).
  */
 const GROUNDING_BLOCK_RE = /<\|ref\|>([^<]*)<\|\/ref\|>\s*<\|box\|>([^<]*)<\|\/box\|>/g
-/** 纯图形类别：区域里没有可复制的文字，挂贴无意义 */
+/** Pure graphic category: no copyable text in the region, overlaying is meaningless */
 const NON_TEXT_REF_RE = /^(image|figure|picture|photo|chart|logo|seal|stamp)\s*$/i
-/** 每块正文的行首前缀：全角 ＞ 或半角 >（后跟可选空格） */
+/** Line-start prefix of each block's body: fullwidth ＞ or halfwidth > (optional space after) */
 const BODY_PREFIX_RE = /^\s*[＞>]\s?/
 
-/** 字符宽度权重（块内断行与字号公式共用）：CJK/全角记 1，其余记 0.55 */
+/** Char width weight (shared by in-block line breaking and font-size formula): CJK/fullwidth count 1, others 0.55 */
 function charWeight(text: string): number {
   let w = 0
   for (const ch of text) {
@@ -137,9 +145,11 @@ function rowsIntoBbox(rows: string[], x1: number, y1: number, x2: number, y2: nu
 }
 
 /**
- * 块内重断行：服务端把画布的**多行**合成一行长句时（块 ratio > 2.6），挂贴若保持
- * 一行就会横向溢出页面。按面积法估字号 → 反推出画布实际行数 k → 按字符权重贪心
- * 分成 k 段（断点优先取空格/行界，中文无空格则硬断）——行位置与画布换行对齐。
+ * Re-break lines within a block: when the server merges the canvas's **multiple lines** into one long
+ * sentence (block ratio > 2.6), keeping it one row would horizontally overflow the page. Estimate font
+ * size by area → back out the canvas's actual line count k → greedily split into k segments by char
+ * weight (break points prefer spaces / line boundaries; hard break for Chinese without spaces) — line
+ * positions align with canvas line breaks.
  */
 function reflowBlockRows(rows: string[], boxW: number, boxH: number): string[] {
   const total = rows.reduce((sum, r) => sum + charWeight(r), 0)
@@ -159,7 +169,7 @@ function reflowBlockRows(rows: string[], boxW: number, boxH: number): string[] {
     const ch = flat[i]
     acc += ch === '\n' ? 0 : charWeight(ch)
     if (seg < k && acc >= quota) {
-      // 断点回退到最近的空格/行界（别把英文单词劈开）；找不到就在当前位置硬断
+      // Break point falls back to the nearest space / line boundary (do not split an English word); hard break at the current position if none found
       let cut = i
       for (let j = i; j > segStart && i - j < 12; j--) {
         const c = flat[j]
@@ -198,7 +208,7 @@ export function parseGroundingLines(raw: string): OcrLineItem[] | null {
     const x2 = Math.max(0, Math.min(1, nums[2] / 1000))
     const y2 = Math.max(0, Math.min(1, nums[3] / 1000))
     if (x2 - x1 < 0.004 || y2 - y1 < 0.004) continue
-    // 正文在 box 对之后，直到下一个 ref 对开始（或文末）；剥掉行首 ＞ 前缀
+    // Body after the box pair, until the next ref pair starts (or end of text); strip the leading ＞ prefix
     const bodyStart = (m.index ?? 0) + m[0].length
     const bodyEnd = i + 1 < blocks.length ? (blocks[i + 1].index ?? text.length) : text.length
     const rawRows = text
@@ -208,11 +218,11 @@ export function parseGroundingLines(raw: string): OcrLineItem[] | null {
       .filter(Boolean)
     let rows: string[]
     if (rawRows.length > 0) {
-      // 实测形态：正文在 box 对之后。多行合并块重断行（判据在 reflowBlockRows 内）
+      // Observed form: body after the box pair. Multi-line merged blocks are re-broken (criterion inside reflowBlockRows)
       rows = reflowBlockRows(rawRows, x2 - x1, y2 - y1)
     } else if (!/^[a-z_-]+$/i.test(category)) {
-      // 官方文档形态的兼容：ref 内是**被引用的文字本身**（示例 `<|ref|>标题<|/ref|>`），
-      // box 后没有正文——此时把 ref 内容当正文。仅当它不像英文类别词时回落
+      // Official-doc form compatibility: inside ref is the **referenced text itself** (example `<|ref|>title<|/ref|>`),
+      // no body after the box — then the ref content counts as body. Fall back only when it does not look like an English category word
       rows = [category]
     } else {
       continue
@@ -222,20 +232,21 @@ export function parseGroundingLines(raw: string): OcrLineItem[] | null {
   return out.length > 0 ? out : null
 }
 
-/* ---------- PaddleOCR-VL 的 Spotting 标记解析 ---------- */
+/* ---------- PaddleOCR-VL Spotting marker parsing ---------- */
 
 /**
- * PaddleOCR-VL 的 `Spotting:` 输出（llama.cpp 实测，2026-12）：
+ * PaddleOCR-VL `Spotting:` output (llama.cpp observed, 2026-12):
  *
- *   `第一行文字<|LOC_63|><|LOC_85|><|LOC_871|><|LOC_85|>...<|LOC_127|>\n第二行…`
+ *   `First line<|LOC_63|><|LOC_85|><|LOC_871|><|LOC_85|>...<|LOC_127|>\nSecond line…`
  *
- * - 每行文字后固定 8 个位置 token，顺序是 TL x/y、TR x/y、BR x/y、BL x/y；
- * - 数值是 0–1000 的页面归一化坐标（左上原点）；
- * - llama.cpp 的 `content` 会把 `<|LOC_n|>` 当特殊 token 吞掉，主进程已用
- *   logprobs + `/tokenize` 基址把它们还原成标记文本（见 electron/capabilities/local.ts）。
+ * - Each line's text is followed by 8 position tokens, order TL x/y, TR x/y, BR x/y, BL x/y;
+ * - Values are 0–1000 page-normalized coordinates (top-left origin);
+ * - llama.cpp's `content` swallows `<|LOC_n|>` as special tokens; the main process has already restored
+ *   them to marker text via logprobs + `/tokenize` base (see electron/capabilities/local.ts).
  *
- * 这里把四点四边形收成轴对齐 bbox：挂贴只要求可复制的行盒，四边形用于贴合
- * 旋转文字的精确外接框；PV 原文对齐时 bbox 已足够，且不会把行盒画歪。
+ * Here the four-point quadrilateral is reduced to an axis-aligned bbox: overlay only needs a copyable
+ * row box; the quadrilateral is for the precise outer box fitting rotated text; for PV original
+ * alignment the bbox suffices and does not skew the row box.
  */
 const SPOTTING_LOC_RE = /<\|LOC_(\d+)\|>/g
 
@@ -249,7 +260,7 @@ export function parseSpottingLines(raw: string): OcrLineItem[] | null {
   for (let i = 0; i + 7 < matches.length; i += 8) {
     const group = matches.slice(i, i + 8)
     const groupEnd = (group[7].index ?? 0) + group[7][0].length
-    // 8 个位置 token 必须紧挨着（中间只允许空白）；否则是上一行残缺/串行，跳过
+    // The 8 position tokens must be adjacent (whitespace only between); otherwise it is a fragment / cross-line of the previous row — skip
     let consecutive = true
     for (let j = 1; j < group.length; j++) {
       const between = raw.slice((group[j - 1].index ?? 0) + group[j - 1][0].length, group[j].index)
@@ -281,12 +292,13 @@ export function parseSpottingLines(raw: string): OcrLineItem[] | null {
   return out.length > 0 ? out : null
 }
 
-/* ---------- 画布行带检测：换行边界不问模型，问像素 ---------- */
+/* ---------- Canvas row-band detection: line-break boundaries come from pixels, not the model ---------- */
 
 /**
- * 把一行文字按行带容量切成 k 段：每段的字符权重配额 ∝ 行带高度。
- * 与 reflowBlockRows 同思路，但配额来自**像素实测的行带**（画布真实的换行），
- * 且断点优先回退空格。返回 k 段（不足的段给空串，由调用方对齐）。
+ * Split one text line into k segments by row-band capacity: each segment's char-weight quota ∝ row-band
+ * height. Same idea as reflowBlockRows, but quota comes from **pixel-measured row bands** (the canvas's
+ * real line breaks), and break points fall back to spaces first. Returns k segments (short ones get
+ * empty strings, aligned by the caller).
  */
 export function splitTextByBands(text: string, bandHeights: number[]): string[] {
   const total = charWeight(text)
@@ -302,7 +314,7 @@ export function splitTextByBands(text: string, bandHeights: number[]): string[] 
     acc += charWeight(flat[i])
     const quota = (total * bandHeights.slice(0, seg).reduce((a, b) => a + b, 0)) / sum
     if (seg < k && acc >= quota) {
-      // 当前字符计入本段；断点回退到最近的空格（英文别劈词），中文硬断
+      // Count the current char toward this segment; break point falls back to nearest space (do not split English words), hard break for Chinese
       let cut = Math.min(flat.length, i + 1)
       for (let j = cut; j > segStart && cut - j < 12; j--) {
         if (flat[j - 1] === ' ') {
@@ -323,9 +335,10 @@ export function splitTextByBands(text: string, bandHeights: number[]): string[] 
 }
 
 /**
- * 用画布像素精化 OCR 行：对每个行级 bbox 做**水平投影**，检测盒内的真实行带。
- * 服务端把画布多行合成一行时（一行 bbox 里检测出 ≥2 个行带），把文字按行带重新
- * 拆分——每行的 y/高度直接取行带边界（像素级对齐画布），不再是估算。
+ * Refine OCR rows with canvas pixels: run **horizontal projection** on each row-level bbox to detect the
+ * real row bands inside the box. When the server merged canvas multiple lines into one (≥2 row bands
+ * detected in one row bbox), re-split the text by row band — each row's y/height takes the band boundary
+ * directly (pixel-aligned to canvas), no longer estimated.
  */
 export function refineLinesByImage(canvas: HTMLCanvasElement, lines: OcrLineItem[]): OcrLineItem[] {
   const ctx = canvas.getContext('2d')
@@ -340,7 +353,7 @@ export function refineLinesByImage(canvas: HTMLCanvasElement, lines: OcrLineItem
       out.push(line)
       continue
     }
-    // 多行合并块：文字按行带容量切分，行 y/高度直接取行带边界
+    // Multi-line merged block: text split by row-band capacity; row y/height takes the band boundary directly
     const bandHs = bands.map((b) => b.y2 - b.y1)
     const parts = splitTextByBands(cleanOcrText(line.text), bandHs)
     for (let i = 0; i < bands.length; i++) {
@@ -355,7 +368,7 @@ export function refineLinesByImage(canvas: HTMLCanvasElement, lines: OcrLineItem
   return out
 }
 
-/** 对单个 bbox 区域取像素、算暗像素行计数、找行带（返回归一化 y 区间） */
+/** Take pixels in one bbox region, count dark-pixel rows, find row bands (returns normalized y range) */
 function detectRowBandsInBox(
   ctx: CanvasRenderingContext2D,
   cw: number,
@@ -375,7 +388,7 @@ function detectRowBandsInBox(
     return []
   }
   const data = img.data
-  // 逐行统计暗像素（白底黑字；彩色标题亮度也低于阈值，浅色水印不算）
+  // Count dark pixels row by row (white background black text; colored titles are also below threshold, light watermarks do not count)
   const darkY: number[] = new Array(h).fill(0)
   for (let py = 0; py < h; py++) {
     let count = 0
@@ -390,15 +403,16 @@ function detectRowBandsInBox(
   return bands.map((b) => ({ y1: (y0 + b.start) / ch, y2: (y0 + b.end) / ch }))
 }
 
-/* ---------- 挂贴字号：矩形容器宽度自适应（实现见 ocrOverlayFont.ts） ---------- */
+/* ---------- Overlay font size: adapt to rectangle container width (implementation in ocrOverlayFont.ts) ---------- */
 
-/* ---------- 主入口：一页的文字层（行级 bbox，透明 span 挂贴） ---------- */
+/* ---------- Main entry: one page's text layer (row-level bbox, transparent span overlay) ---------- */
 
 /**
- * 抽取或识别指定 PDF 页面的文本排版结构。
+ * Extract or recognize the text layout structure of a given PDF page.
  *
- * @param allowOcr 矢量提取失败（扫描件）时是否真的调用 OCR——昂贵路径只对
- *   接近视口的页放行（PdfPageItem 的 300px 观察器），纯预取页传 false
+ * @param allowOcr whether to actually call OCR when vector extraction fails (scan) — the expensive
+ *   path is released only for pages near the viewport (PdfPageItem's 300px observer); pass false for
+ *   pure prefetch pages
  */
 export async function extractOrOcrPageText(
   pdfDoc: PDFDocumentProxy,
@@ -406,13 +420,13 @@ export async function extractOrOcrPageText(
   docPath: string,
   canvas: HTMLCanvasElement | null,
   allowOcr: boolean,
-  /** OCR 真正离开全局串行队列、开始请求时回调（进度侧栏的「排队 → 识别中」） */
+  /** Callback when OCR truly leaves the global serial queue and starts requesting (progress sidebar's 'queued → recognizing') */
   onOcrStart?: () => void,
 ): Promise<PageTextExtractionResult> {
   const normPath = docPath.replace(/\\/g, '/').toLowerCase()
   const engineCfg = ocrEngineOf()
-  // 两把缓存键：矢量键（矢量提取免费且准，不带纪元——清 OCR 缓存不影响它）；
-  // OCR 键带引擎档位与**文档纪元**——右键「清除本文档缓存」就是 bump 纪元
+  // Two cache keys: the vector key (vector extraction is free and accurate, carries no epoch — clearing the OCR cache does not affect it);
+  // the OCR key carries the engine tier and **document epoch** — right-click 'clear this document's cache' bumps the epoch
   const vectorKey = await capsHashKey('vec', normPath, pageNum)
   const ocrKey = await capsHashKey(
     'ocr',
@@ -422,7 +436,7 @@ export async function extractOrOcrPageText(
     engineCfg ? docOcrEpoch(docPath) : 0,
   )
 
-  // 1. 矢量缓存（识别是按量计费的，同一页同一档绝不识别第二次）
+  // 1. Vector cache (recognition is billed per use; the same page at the same tier is never recognized twice)
   const cachedVec = await capsCacheGet<OcrPageResult>(vectorKey)
   if (cachedVec && cachedVec.lines.length > 0) {
     return { lines: cachedVec.lines, isScanned: false, fromCache: true }
@@ -432,9 +446,9 @@ export async function extractOrOcrPageText(
   const page: PDFPageProxy = await pdfDoc.getPage(pageNum)
   const baseVp = page.getViewport({ scale: 1.0 })
 
-  // 2. **先判断页面有没有原生文字，再决定要不要碰 OCR**：
-  //    PDF 自带文本时直接用 pdf.js TextLayer 让文字可选中、可复制；即使磁盘里
-  //    还留着旧版本生成的 OCR 缓存，也绝不让 OCR 结果盖掉原生文字。
+  // 2. **First judge whether the page has native text, then decide whether to touch OCR**:
+  //    When the PDF ships with text, use pdf.js TextLayer directly so text is selectable / copyable; even if
+  //    an older OCR cache generated by a previous version remains on disk, OCR results must never overwrite native text.
   try {
     const textContent = await page.getTextContent()
     if (hasSelectablePdfText(textContent)) {
@@ -446,12 +460,12 @@ export async function extractOrOcrPageText(
         const text = cleanOcrText(item.str)
         if (!text) continue
 
-        // 将 PDF 局部矩阵与视口矩阵结合，得出视口像素坐标
+        // Combine the PDF local matrix with the viewport matrix to derive viewport pixel coordinates
         const tx = pdfjs.Util.transform(baseVp.transform, item.transform)
         const fontH = Math.max(8, Math.hypot(tx[2], tx[3]))
         const w = Math.max(4, (item.width || 0) * baseVp.scale)
         const x = tx[4]
-        const y = tx[5] - fontH // PDF 基线转视口顶端
+        const y = tx[5] - fontH // PDF baseline to viewport top
 
         const normX = Math.max(0, Math.min(1, x / baseVp.width))
         const normY = Math.max(0, Math.min(1, y / baseVp.height))
@@ -480,11 +494,11 @@ export async function extractOrOcrPageText(
     console.warn(`[pdf-text] 提取第 ${pageNum} 页原生文本异常:`, err)
   }
 
-  // 3. 确认没有原生文字后，才允许复用 OCR 缓存
+  // 3. Only after confirming no native text may the OCR cache be reused
   const cachedOcr = await capsCacheGet<OcrPageResult>(ocrKey)
   if (cachedOcr && cachedOcr.lines.length > 0) {
-    // 旧缓存里的 Paddle 行盒还是模型原盒（带上下留白、可能整体偏低几像素）：
-    // 这里就地吸到画布墨迹，用户升级后无需清缓存重识别；吸附过（inkBox）直接跳过。
+    // Old cached Paddle row boxes are still model original boxes (with top/bottom padding, possibly a few px low overall):
+    // here they are snapped to canvas ink in place, so users need not clear the cache and re-recognize after upgrading; already snapped (inkBox) skipped directly.
     const cachedLines =
       cachedOcr.modelId === 'paddle-ocr' ? snapLinesToInk(canvas, cachedOcr.lines) : cachedOcr.lines
     return {
@@ -495,7 +509,7 @@ export async function extractOrOcrPageText(
     }
   }
 
-  // 4. 矢量文本为空：判定为扫描件或纯图片 PDF，按需调用 OCR（串行队列 + 分级放行）
+  // 4. Vector text empty: judged scan or pure-image PDF, call OCR on demand (serial queue + tiered release)
   if (allowOcr && canvas && engineCfg) {
     const dataUrl = await canvasToJpegDataUrl(canvas)
     if (dataUrl) {
@@ -509,7 +523,7 @@ export async function extractOrOcrPageText(
           })
         })
 
-        // 系统自带：主进程直接产出行级结构（视觉行 + 词级 bbox）——不解析、不精化
+        // System built-in: the main process produces the row-level structure directly (visual rows + word-level bbox) — no parsing, no refinement
         if (res.ok && engineCfg.engine.kind === 'system') {
           const lines = res.lines ?? []
           if (lines.length > 0) {
@@ -526,8 +540,8 @@ export async function extractOrOcrPageText(
           return { lines: [], isScanned: true, fromCache: false, rawOcrText: res.error ?? '系统 OCR 未识别出文字' }
         }
         if (res.ok && res.text) {
-          // Paddle 的 Spotting 是行级四点框：先吸到画布墨迹再挂贴（模型框的上下留白
-          // 会把字号撑大、整行压低）；DeepSeek 的 grounding 是块级 box，仍走 refine。
+          // Paddle Spotting is a row-level four-point box: snap to canvas ink before overlay (the model box's top/bottom
+          // padding would inflate the font size and drop the whole row); DeepSeek grounding is a block-level box, still goes through refine.
           const spotting = parseSpottingLines(res.text)
           const lines = spotting
             ? snapLinesToInk(canvas, spotting)
@@ -539,7 +553,7 @@ export async function extractOrOcrPageText(
               fullText: lines.map((l) => l.text).join('\n'),
               modelId: `${engineCfg.engine.kind}-ocr`,
               createdAt: Date.now(),
-              // 原样保存识别服务的返回（含 grounding 标记）：诊断挂贴用
+              // Save the recognition service return verbatim (including grounding markers): for diagnosis overlay
               rawOcrText: res.text,
             }
             await capsCacheSet(ocrKey, pageResult)
@@ -550,7 +564,7 @@ export async function extractOrOcrPageText(
               rawOcrText: res.text,
             }
           }
-          // 无标记（快速识别档）：不缓存、不挂贴，但把原始返回带出去给诊断层
+          // No markers (fast recognition tier): not cached, not overlaid, but the raw return is carried out to the diagnosis layer
           return { lines: [], isScanned: true, fromCache: false, rawOcrText: res.text }
         }
       } catch (err) {
@@ -566,21 +580,21 @@ export async function extractOrOcrPageText(
   }
 }
 
-/* ---------- 隐形文字层组件 ---------- */
+/* ---------- Invisible text layer component ---------- */
 
 interface TextOverlayProps {
   lines: OcrLineItem[]
   pageHeight: number
-  /** 页面显示宽（px）：字号按「盒宽 ÷ 字符权重」自适应时要用，防止透明文本溢出盒子被容器裁掉 */
+  /** Page display width (px): used when font size adapts by 'box width ÷ char weight', preventing transparent text from overflowing the box and being clipped by the container */
   pageWidth: number
-  /** 调试态：挂贴文字显示出来，与画布原文对照对齐（右键「显示挂贴文字」切换） */
+  /** Debug mode: overlay text shown, aligned against the canvas original (toggled via right-click 'show overlay text') */
   debugVisible?: boolean
 }
 
 /**
- * 隐形全透明文字层：挂贴在 Canvas 画布上层，专供框选与复制。
- * 每行一个 span（字号按矩形容器宽度自适应，见 fitFontSize），透明化与选区高亮的
- * 规则在全局 styles/ocr.css（全局一份，不逐页内联）。
+ * Invisible fully transparent text layer: overlaid above the Canvas, for selection and copy only.
+ * One span per row (font size adapts to rectangle width, see fitFontSize); transparency and selection
+ * highlight rules live in global styles/ocr.css (one global copy, not inlined per page).
  */
 export const OcrTextOverlay = memo(function OcrTextOverlay({
   lines,
@@ -589,8 +603,8 @@ export const OcrTextOverlay = memo(function OcrTextOverlay({
   debugVisible = false,
 }: TextOverlayProps) {
   const hostRef = useRef<HTMLDivElement>(null)
-  // 容器可能被 maxWidth:100% 压窄：字号必须按**实际**像素宽算，不能按页面理论宽算，
-  // 否则蓝字会比原文整行宽出几个百分点。
+  // The container may be narrowed by maxWidth:100%: font size must be computed from the **actual** pixel width, not the theoretical page width,
+  // otherwise the blue text would be a few percent wider than the original whole row.
   const [hostSize, setHostSize] = useState({ width: pageWidth, height: pageHeight })
   useLayoutEffect(() => {
     const el = hostRef.current
@@ -608,10 +622,11 @@ export const OcrTextOverlay = memo(function OcrTextOverlay({
   }, [pageWidth, pageHeight])
 
   /*
-   * 内容渲染显示层的 OCR 适配：每行一个 span、文字透明，但它是这一页**可选中文字**的全部。
-   * 按行文字拼出页文字流并绑区间（见 lib/contentSurface/bind）：选区因此也能落到
-   * 「这一页的第几个字」，与矢量文字层走同一条路。绑的是 cleanOcrText 之后的字，
-   * 与 span 里画出来的完全一致。
+   * OCR adapter for the content rendering layer: one span per row, text transparent, but it is all of
+   * this page's **selectable text**. The page text flow is assembled by row text and bound to ranges
+   * (see lib/contentSurface/bind): selections can thus land on 'which char of this page', following
+   * the same path as the vector text layer. Bound text is after cleanOcrText, exactly matching what
+   * is drawn in the spans.
    */
   useEffect(() => {
     const el = hostRef.current
@@ -634,8 +649,8 @@ export const OcrTextOverlay = memo(function OcrTextOverlay({
         const text = cleanOcrText(line.text)
         const boxW = line.bbox.width * hostSize.width
         const boxH = line.bbox.height * hostSize.height
-        // 吸附到墨迹的行：盒高就是笔画高度，字号按「墨迹高 ÷ 0.88」反推；
-        // 模型原盒（DeepSeek 块级盒）仍按原来的宽高自适应。字距再按实测宽度收紧。
+        // Rows snapped to ink: box height is the stroke height, font size back-derived as 'ink height ÷ 0.88';
+        // model original boxes (DeepSeek block-level box) still adapt by the original width/height. Letter-spacing tightened further by measured width.
         const fit = fitOverlayText(text, boxW, boxH, Boolean(line.inkBox))
         return (
           <span

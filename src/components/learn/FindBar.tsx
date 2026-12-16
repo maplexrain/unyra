@@ -5,52 +5,58 @@ import { visibleDocBody } from '../../lib/docDom'
 import { t } from '../../i18n'
 
 /**
- * 文档区里的查找 / 替换条（Ctrl+F 查找，Ctrl+H 替换）。
+ * Find / replace bar in the document area (Ctrl+F find, Ctrl+H replace).
  *
- * 两种视图两套机制，因为可编辑性完全不同：
+ * Two views use two mechanisms because their editability differs completely:
  *
- * - **源码视图**：正文是一个 textarea。命中位置靠扫字符串算（见 lib/findText），
- *   当前那一条用 `setSelectionRange` 选中——textarea 内部画不了高亮，这是它的硬限制，
- *   所以这里只报数、不逐条描边，不装一个假的高亮层。
- * - **预览视图**：正文是渲染好的 DOM。命中用 **CSS Custom Highlight API** 给 Range 上色：
- *   **一个 DOM 节点都不改**——往正文里插 <mark> 会打乱渲染期的注解（了解 / 注解）与
- *   React 的 reconciliation，下一次重渲染还会把插入的节点抹掉。预览是只读的，
- *   因此这里不给替换（要替换去源码视图，那里改的是源文，有撤销的余地）。
+ * - **Source view**: the body is a textarea. Hit positions are computed by scanning the
+ *   string (see lib/findText); the current hit is selected with `setSelectionRange` — a
+ *   textarea cannot draw highlight internally, a hard limit, so here it only reports counts,
+ *   does not outline each hit, and does not install a fake highlight layer.
+ * - **Preview view**: the body is rendered DOM. Hits are colored on Ranges via the **CSS
+ *   Custom Highlight API**: **not one DOM node is changed** — inserting <mark> into the body
+ *   would disturb render-time annotations (learn / notes) and React reconciliation, and the
+ *   next re-render would wipe the inserted nodes. Preview is read-only, so no replace is
+ *   offered here (to replace, go to source view, which edits the source and leaves room to
+ *   undo).
  *
- * 命中结果放在 state 里、只在**事件与观察者**里重算（输入、切换大小写、正文被改动、
- * 点上下一个）：效果里只做「画」这件事。这样既避开了「渲染期读 ref」，
- * 也避开了「effect 里同步 setState 引起级联渲染」。
+ * Hit results live in state and are recomputed only in **events and observers** (input, case
+ * toggle, body changed, next/previous); effects only do the 'drawing' part. This avoids both
+ * 'reading a ref during render' and 'synchronous setState in an effect causing cascading
+ * renders'.
  */
 
 interface Props {
-  /** 查找作用的那一格（文档内容容器）：里面是预览正文，或源码视图的 textarea */
+  /** The pane the find acts on (document content container): preview body, or the source view textarea */
   boxRef: RefObject<HTMLDivElement | null>
-  /** 现在是不是源码视图（决定扫 textarea 还是扫 DOM） */
+  /** Whether currently in source view (decides whether to scan the textarea or the DOM) */
   source: boolean
   /**
-   * 查找 / 替换两态由**上层**持有（不在这里自己存一份）：
-   * Ctrl+F 与 Ctrl+H 是随时可能按下的，条子已经开着时再按 Ctrl+H 也要能展开替换行——
-   * 内部再存一份状态就会出现「父组件说替换、条子还停在查找」的不一致。
+   * The find / replace states are held by the **upper layer** (not duplicated here): Ctrl+F and
+   * Ctrl+H can be pressed at any time, and pressing Ctrl+H while the bar is open must still
+   * expand the replace row — storing a second copy internally would cause 'the parent says
+   * replace but the bar stays on find' inconsistency.
    */
   mode: 'find' | 'replace'
   onModeChange: (mode: 'find' | 'replace') => void
-  /** 每次按快捷键都 +1：条子已经开着时再按一次 Ctrl+F，焦点要回到查找框 */
+  /** Increment on each shortcut press: pressing Ctrl+F again while the bar is open must move focus back to the find box */
   focusTick: number
   /**
-   * 源码视图里把改好的全文写回去。本地文件没有这个回调（它的正文不归学习数据管），
-   * 那时只做只读查找——按钮置灰并说明原因，而不是点了没反应。
+   * Write the edited full text back in source view. Local files have no such callback (their
+   * body is not owned by study data); then it is read-only find only — the button is disabled
+   * with a reason, rather than clicking with no response.
    */
   onReplace?: (next: string) => void
   onClose: () => void
 }
 
-/** 预览里的两类高亮：全部命中一种颜色，当前那一条另一种 */
+/** Two highlight kinds in preview: all hits one color, the current hit another */
 const HL_ALL = 'moji-find'
 const HL_ACTIVE = 'moji-find-active'
 
 type HighlightCtor = new (...ranges: Range[]) => unknown
 
-/** 这个环境支持 CSS Custom Highlight 吗（老引擎降级为「只报数、不描边」） */
+/** Whether this environment supports CSS Custom Highlight (old engines degrade to 'count only, no outline') */
 function highlightApi(): { set: (name: string, hl: unknown) => void; del: (name: string) => void } | null {
   const css = CSS as unknown as { highlights?: { set(k: string, v: unknown): void; delete(k: string): void } }
   const H = (globalThis as unknown as { Highlight?: HighlightCtor }).Highlight
@@ -61,7 +67,7 @@ function highlightApi(): { set: (name: string, hl: unknown) => void; del: (name:
   }
 }
 
-/** 预览正文里的命中：按文本节点逐个找（跨节点的命中不处理——Markdown 里极少见） */
+/** Hits in the preview body: found one text node at a time (cross-node hits are not handled — rare in Markdown) */
 function rangesIn(root: HTMLElement, query: string, caseSensitive: boolean): Range[] {
   const out: Range[] = []
   if (!query) return out
@@ -69,7 +75,7 @@ function rangesIn(root: HTMLElement, query: string, caseSensitive: boolean): Ran
     acceptNode(node) {
       const el = node.parentElement
       if (!el) return NodeFilter.FILTER_REJECT
-      // 大纲是正文的副本（同一个标题出现两次会让人以为找错了），浮层与控件也不该被搜
+      // The outline is a copy of the body (the same title twice would look like a wrong find); overlays and controls should not be searched either
       if (el.closest('aside, .moji-anno-pop, textarea, input, script, style')) return NodeFilter.FILTER_REJECT
       return (node.nodeValue ?? '').trim() ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT
     },
@@ -93,7 +99,7 @@ export default function FindBar({ boxRef, source, mode, onModeChange, focusTick,
   const [draft, setDraft] = useState('')
   const [caseSensitive, setCaseSensitive] = useState(false)
   const [index, setIndex] = useState(0)
-  /** 命中总数 + 预览视图里的 Range 列表（源码视图只用总数） */
+  /** Total hit count + Range list in preview view (source view uses only the count) */
   const [hits, setHits] = useState<{ total: number; ranges: Range[] }>({ total: 0, ranges: [] })
   const inputRef = useRef<HTMLInputElement | null>(null)
 
@@ -102,7 +108,7 @@ export default function FindBar({ boxRef, source, mode, onModeChange, focusTick,
     [boxRef],
   )
 
-  /** 重扫一遍。入参给了就用入参的查询词（刚敲下的那个字还没进 state 时要用它） */
+  /** Re-scan. Use the passed query term when provided (needed when the just-typed character is not yet in state) */
   const scan = useCallback(
     (nextQuery = query, nextCase = caseSensitive) => {
       const root = boxRef.current
@@ -113,7 +119,7 @@ export default function FindBar({ boxRef, source, mode, onModeChange, focusTick,
         setHits({ total, ranges: [] })
         return
       }
-      // 页签常驻之后文档区里躺着好几片正文，只扫显示着的那一片（见 lib/docDom）
+      // After tabs became persistent, the document area holds several bodies; scan only the visible one (see lib/docDom)
       const ranges = rangesIn(visibleDocBody() ?? root, nextQuery, nextCase)
       setHits({ total: ranges.length, ranges })
     },
@@ -121,8 +127,8 @@ export default function FindBar({ boxRef, source, mode, onModeChange, focusTick,
   )
 
   /**
-   * 正文被改动（导师正在写、流式输出、别处改了源文）就重扫。
-   * 300ms 防抖：流式输出时每一帧都会触发一次 MutationObserver。
+   * Re-scan when the body changes (mentor writing, streaming output, source edited elsewhere).
+   * 300ms debounce: streaming output triggers the MutationObserver every frame.
    */
   useEffect(() => {
     const root = boxRef.current
@@ -139,7 +145,7 @@ export default function FindBar({ boxRef, source, mode, onModeChange, focusTick,
     }
   }, [boxRef, scan])
 
-  /* ---------- 画：只做副作用，不 setState ---------- */
+  /* ---------- Draw: side effects only, no setState ---------- */
   useEffect(() => {
     const api = highlightApi()
     if (!api) return
@@ -155,7 +161,7 @@ export default function FindBar({ boxRef, source, mode, onModeChange, focusTick,
     else api.del(HL_ACTIVE)
   }, [query, source, hits, index])
 
-  // 关掉时把高亮清干净：它挂在全局注册表（CSS.highlights）上，不清理会跟着整份文档留着
+  // Clear highlights on close: they hang on the global registry (CSS.highlights); without cleanup they linger with the whole document
   useEffect(
     () => () => {
       const api = highlightApi()
@@ -165,7 +171,7 @@ export default function FindBar({ boxRef, source, mode, onModeChange, focusTick,
     [],
   )
 
-  /** 当前那一条：源码视图选中它，预览视图把它滚到眼前 */
+  /** Current hit: select it in source view, scroll it into view in preview view */
   const reveal = useCallback(
     (at: number, nextQuery = query, nextCase = caseSensitive) => {
       if (!nextQuery) return
@@ -174,10 +180,10 @@ export default function FindBar({ boxRef, source, mode, onModeChange, focusTick,
         const list = scanMatches(el.value, nextQuery, nextCase)
         const hit = list[Math.min(at, list.length - 1)]
         if (!hit) return
-        // 先让 textarea 拿到焦点再设选区：失焦状态下设的选区在界面上看不见
+        // Focus the textarea before setting the selection: a selection set while blurred is invisible on screen
         el.focus()
         el.setSelectionRange(hit[0], hit[1])
-        // 手动把它滚进可见区：setSelectionRange 不保证滚动，光标可能在视野之外
+        // Manually scroll it into the visible area: setSelectionRange does not guarantee scrolling, the cursor may be out of view
         const line = el.value.slice(0, hit[0]).split('\n').length - 1
         const lineHeight = Number.parseFloat(getComputedStyle(el).lineHeight) || 20
         const y = line * lineHeight
@@ -192,7 +198,7 @@ export default function FindBar({ boxRef, source, mode, onModeChange, focusTick,
     [textareaOf, query, caseSensitive, hits],
   )
 
-  // 打开时（以及每次按快捷键）把焦点放进查找框，并选中已有内容——连续按 Ctrl+F 可以直接改词
+  // On open (and each shortcut press), focus the find box and select existing content — pressing Ctrl+F repeatedly lets you edit the term directly
   useEffect(() => {
     inputRef.current?.focus()
     inputRef.current?.select()
@@ -212,7 +218,7 @@ export default function FindBar({ boxRef, source, mode, onModeChange, focusTick,
     reveal(at)
   }
 
-  /** 替换当前这一条：改完重扫一遍（命中数会变），停在同一个下标上 */
+  /** Replace the current hit: re-scan after editing (count changes), stay on the same index */
   const replaceOne = () => {
     const el = textareaOf()
     if (!el || !onReplace || !query) return
@@ -220,7 +226,7 @@ export default function FindBar({ boxRef, source, mode, onModeChange, focusTick,
     const hit = list[Math.min(index, list.length - 1)]
     if (!hit) return
     onReplace(el.value.slice(0, hit[0]) + draft + el.value.slice(hit[1]))
-    // 等 React 把新正文写回 textarea 之后再扫：此刻读到的还是旧值
+    // Wait until React writes the new body back to the textarea before scanning: what is read right now is still the old value
     window.requestAnimationFrame(() => {
       scan()
       reveal(index)
@@ -242,10 +248,11 @@ export default function FindBar({ boxRef, source, mode, onModeChange, focusTick,
   return (
     <div
       /*
-        top-14 而不是 top-2：正文右上角那一格被文档悬浮组占着（见 components/learn/DocFloat），
-        查找条排在它下面，两者不叠在一起。窄文档列时悬浮组自己不出现，
-        这时上面留出的那点空白无关紧要——它只在按 Ctrl+F 时出现一会儿。
-      */
+              top-14 rather than top-2: the upper-right body slot is taken by the document float
+              group (see components/learn/DocFloat); the find bar sits below it, so the two do not
+              overlap. In a narrow document column the float group itself does not appear, and the
+              little space above does not matter — it shows only for a moment when Ctrl+F is pressed.
+            */
       className="no-print moji-in-soft absolute right-3 top-14 z-30 w-[380px] rounded-xl border border-line-strong bg-card/95 p-1.5 shadow-[0_12px_36px_rgba(31,27,23,0.22)] backdrop-blur"
       onKeyDown={(e) => {
         if (e.key === 'Escape') {
@@ -313,7 +320,7 @@ export default function FindBar({ boxRef, source, mode, onModeChange, focusTick,
           disabled={!canReplace}
           onClick={() => {
             onModeChange(mode === 'replace' ? 'find' : 'replace')
-            // 展开替换行会挤压正文高度，命中位置不变，但可视区变了
+            // Expanding the replace row squeezes the body height; the hit position stays the same but the visible area changes
             window.requestAnimationFrame(() => reveal(index))
           }}
           className={

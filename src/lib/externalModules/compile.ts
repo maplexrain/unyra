@@ -1,10 +1,11 @@
 /**
- * 外部 TSX 模块的动态编译。
+ * Dynamic compilation of external TSX modules.
  *
- * 渲染层与“设计预览”内置服务共用这一份：Sucrase 只剥离 TypeScript、把 JSX 转成
- * React 调用、把 import 转成 require；不做类型检查，也不参与 Vite 打包。
- * 允许外部文件 import react / react/jsx-runtime；其余包不注入，避免把应用内部
- * 模块或任意 Node 能力暴露给用户文件。
+ * Shared by the renderer and the built-in 'design preview' service: Sucrase strips TypeScript,
+ * turns JSX into React calls, and converts imports to require; it does no type checking and
+ * is not part of the Vite bundle. External files may import react / react/jsx-runtime; no other
+ * packages are injected, so internal app modules or arbitrary Node capabilities are not
+ * exposed to user files.
  */
 import { transform } from 'sucrase'
 import * as React from 'react'
@@ -16,7 +17,7 @@ export interface CompiledExternalModule {
   error?: string
 }
 
-/** 只给外部文件的白名单 require；未知依赖返回 undefined 而不是去探 Node 模块。 */
+/** Whitelist require for external files only; unknown dependencies return undefined instead of probing Node modules. */
 function externalRequire(id: string): unknown {
   if (id === 'react') return React
   if (id === 'react/jsx-runtime') return JSXRuntime
@@ -25,8 +26,9 @@ function externalRequire(id: string): unknown {
 }
 
 /**
- * 编译并执行一份 TSX。返回的 def 是源文件 `export default` 的对象。
- * 文件名只用于错误信息与 sourceURL，不参与路径拼接。
+ * Compile and execute one TSX. The returned def is the object from the source file's
+ * `export default`. The filename is used only for error messages and sourceURL, not for path
+ * resolution.
  */
 export function compileExternalTsx(source: string, fileName: string): CompiledExternalModule {
   let code: string

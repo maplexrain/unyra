@@ -3,8 +3,9 @@ import { t } from '../../../i18n'
 import { openExternalLink } from '../../../lib/externalLink'
 
 /**
- * WebUI 模式下网页页签的占位：内置浏览器不可用，引导用户去当前浏览器打开。
- * 从 GroupBody 拆出，避免正文渲染函数继续变长。
+ * Placeholder for web tabs in WebUI mode: the built-in browser is unavailable, so it guides the
+ * user to open in the current browser.
+ * Split out of GroupBody to keep the body render function from growing further.
  */
 export function WebUnsupportedPane({ url }: { url: string }) {
   return (

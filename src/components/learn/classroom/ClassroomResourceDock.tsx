@@ -26,13 +26,13 @@ export default function ClassroomResourceDock({
   onClose,
   onOpenTab,
 }: ClassroomResourceDockProps) {
-  // 解析下游子节点实体
+  // Resolve downstream child node entities
   const childItems = useMemo(() => {
     return childNodeIds.map((id) => {
       const node = getNode(store, id)
       if (node?.kind === 'exam') return { id, title: node.title || '随堂考试', kind: 'exam' as const, desc: '随堂测验' }
       if (node?.kind === 'file') return { id, title: node.title || '课件附件', kind: 'file' as const, desc: '配套文件' }
-      // 文档 / 笔记 / 其它挂件都按标题显示
+      // Documents / notes / other widgets display by title
       if (node) return { id, title: node.title, kind: 'doc' as const, desc: '关联文档' }
       return { id, title: id, kind: 'unknown' as const, desc: '关联节点' }
     })
@@ -40,7 +40,7 @@ export default function ClassroomResourceDock({
 
   return (
     <div className="w-80 h-full border-l border-line/60 bg-card/95 flex flex-col select-none shrink-0 animate-in slide-in-from-right duration-150">
-      {/* 头部 */}
+      {/* Header */}
       <div className="flex items-center justify-between px-4 py-3 border-b border-line/40">
         <div className="flex items-center gap-2">
           <span className="text-[13px] font-bold text-ink-strong">{t('课堂关联资源')}</span>
@@ -58,7 +58,7 @@ export default function ClassroomResourceDock({
         </button>
       </div>
 
-      {/* 列表区 */}
+      {/* List area */}
       <div className="flex-1 overflow-y-auto p-3 space-y-2">
         {childItems.length === 0 ? (
           <div className="flex flex-col items-center justify-center p-8 text-center text-ink-faint space-y-2">
@@ -100,7 +100,7 @@ export default function ClassroomResourceDock({
         )}
       </div>
 
-      {/* 底部快捷操作 */}
+      {/* Bottom quick actions */}
       <div className="p-3 border-t border-line/40 bg-paper/30">
         <div className="text-[11px] text-ink-faint text-center">
           {t('支持子级挂载：笔记 · 考试 · 超级文档 · 文件')}

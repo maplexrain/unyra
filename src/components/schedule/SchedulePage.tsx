@@ -1,17 +1,22 @@
 /**
- * 日程安排页（文档区的一枚页签，TabRef kind 'schedule'，见 learn/types）。
+ * Schedule page (a document-area tab, TabRef kind 'schedule', see learn/types).
  *
- * 这一页回答四件事：**哪天**（日期导航）、**几点做什么**（按开始时间排的清单）、
- * **怎么改**（就地展开的编辑卡片，不弹窗）、**怎么提醒**（底部那条铃声设置）。
+ * This page answers four things: **which day** (date navigation), **what and when**
+ * (list sorted by start time), **how to edit** (inline expandable edit card, no dialog),
+ * **how to remind** (the sound setting at the bottom).
  *
- * 它是纯展示 + 本地编辑态：数据来自 props.store（唯一真相是 state.json 的 schedule），
- * 写操作全部经 props.actions 交回工作区（见 workspace/useScheduleFlow）。
- * 页面自己不落盘、不碰音频——试听在 ScheduleSoundSettings 里，响铃在顶栏那一条。
+ * Pure presentational + local edit state: data comes from props.store (single source of
+ * truth is the schedule in state.json); all writes go back to the workspace via
+ * props.actions (see workspace/useScheduleFlow). The page does not persist itself or
+ * touch audio — preview is in ScheduleSoundSettings, the ringing in the top-bar bar.
  *
- * 三个刻意的选择：
- * - **编辑不弹窗**：改一条日程是「顺手调一下」，弹窗会把清单遮住，改完还得再找回来；
- * - **删除要二次确认**：删除不可逆，而这一页的按钮密度不低，误触一次就没了；
- * - **已完成的行不隐藏**：一天里「做完了什么」与「还剩什么」一样是日程表要说的。
+ * Three deliberate choices:
+ * - **Editing no dialog**: changing a schedule item is a quick tweak; a dialog covers the
+ *   list and has to be found again after;
+ * - **Delete needs second confirmation**: deletion is irreversible, and this page's
+ *   button density is not low — one mis-touch and it is gone;
+ * - **Completed rows are not hidden**: what got done and what remains are both what the
+ *   schedule says.
  */
 
 import { useMemo, useState } from 'react'
@@ -46,10 +51,10 @@ import { useClock } from '../../lib/clock'
 import { t } from '../../i18n'
 import { ScheduleSoundSettings } from './ScheduleSoundSettings'
 
-/** 时长档位（分钟）：0 = 不设结束时间，只显示开始 */
+/** Duration tier (minutes): 0 = no end time, show start only */
 const DURATION_CHOICES = [0, 15, 30, 45, 60, 90, 120]
 
-/** 星期名（0 = 周日） */
+/** Weekday name (0 = Sunday) */
 const WEEKDAY = ['周日', '周一', '周二', '周三', '周四', '周五', '周六']
 
 export interface ScheduleActions {
@@ -61,19 +66,19 @@ export interface ScheduleActions {
 }
 
 interface Draft {
-  /** null = 新建 */
+  /** null = new */
   id: string | null
   title: string
   day: string
   time: string
-  /** 时长（分钟）；0 = 不设 */
+  /** Duration (minutes); 0 = unset */
   minutes: number
-  /** 提前多少分钟提醒 */
+  /** Remind how many minutes early */
   remindBefore: number
   note: string
 }
 
-/** 默认的新建时间：下一个整点（已经 23 点就落到明天 09:00） */
+/** Default new time: next whole hour (if already 23:00, lands tomorrow 09:00) */
 function defaultStart(now: number): { day: string; time: string } {
   const d = new Date(now)
   const nextHour = d.getHours() + 1
@@ -104,22 +109,23 @@ export function SchedulePage({
   store: LearnStore
   actions: ScheduleActions
   onToast: (msg: string) => void
-  /** 此刻正在响的那一条（由顶栏那套提醒引擎算好传进来；只用来高亮一行） */
+  /** The item ringing right now (computed and passed in by the top-bar reminder engine; used only to highlight one row) */
   ringingId?: string | null
 }) {
   const now = useClock(30_000)
   const today = dayKeyOf(now)
   const [day, setDay] = useState(today)
   const [draft, setDraft] = useState<Draft | null>(null)
-  /** 正在等二次确认的那一条（点删除先变成「确认删除」） */
+  /** The item waiting for second confirmation (delete first turns into 'confirm delete') */
   const [confirmId, setConfirmId] = useState<string | null>(null)
 
   const items = useMemo(() => itemsOnDay(store, day), [store, day])
   const pending = items.filter((it) => !it.doneAt)
   const done = items.length - pending.length
   /*
-   * 「下一项」只认**还没开始**的那一条。今天所有待办都过了点时不硬凑一个（把 14:00
-   * 叫成「下一项」是错的），改说一句「还有几项没完成」——过没过点，行上的徽标已经说了。
+   * 'Next item' recognizes only the **not-yet-started** one. When all today's todos are
+   * past their time, do not force one (calling 14:00 the 'next item' is wrong); instead
+   * say 'N items remain incomplete' — whether past the time, the row badge already shows.
    */
   const next = pending.find((it) => it.startAt >= now) ?? null
   const overdue = pending.filter((it) => it.startAt < now).length
@@ -157,10 +163,12 @@ export function SchedulePage({
     }
     const endAt = draft.minutes > 0 ? startAt + draft.minutes * 60_000 : null
     /*
-     * 提醒时刻的两种夹取：
-     * - 开始时间还在未来、而提前量比「离开始还有多久」还大 → 夹到此刻（立刻提醒），
-     *   否则会算出「55 分钟前该提醒」，一条还没开始的日程当场变成「已错过」；
-     * - 开始时间已经过去（补记）→ 就按开始时间，交给「晚到 grace」那一套判。
+     * Two clamps for the remind time:
+     * - Start time is still in the future, but the lead is larger than 'time to start' →
+     *   clamp to now (remind immediately); otherwise it would compute 'should have
+     *   reminded 55 minutes ago', and a not-yet-started item turns 'missed' on the spot;
+     * - Start time already past (backfilled) → keep the start time, leave it to the
+     *   late grace judgment.
      */
     const nowAt = Date.now()
     const remindAt = startAt > nowAt ? Math.max(nowAt, startAt - draft.remindBefore * 60_000) : startAt
@@ -190,7 +198,7 @@ export function SchedulePage({
   return (
     <div className="relative min-h-0 min-w-0 flex-1 bg-paper/30">
       <div className="absolute inset-0 flex flex-col overflow-hidden">
-        {/* ---------- 顶部：日期导航 + 新建 ---------- */}
+        {/* ---------- Top: date navigation + new ---------- */}
         <header className="flex shrink-0 flex-wrap items-center gap-2.5 border-b border-line/80 bg-card/75 px-5 py-2.5 shadow-2xs backdrop-blur-md">
           <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-seal/10 text-seal">
             <CalendarClock size={15} />
@@ -249,7 +257,7 @@ export function SchedulePage({
           </div>
         </header>
 
-        {/* ---------- 清单 ---------- */}
+        {/* ---------- List ---------- */}
         <div className="min-h-0 flex-1 overflow-y-auto">
           <div className="mx-auto w-full max-w-[820px] px-5 py-4">
             {next ? (
@@ -320,7 +328,7 @@ export function SchedulePage({
               </ul>
             )}
 
-            {/* ---------- 提醒铃声（紧凑版，完整版在设置 → 提醒） ---------- */}
+            {/* ---------- Reminder sound (compact; full version in Settings → Reminders) ---------- */}
             <section className="mt-6 rounded-xl border border-line/70 bg-card/50 px-3.5 py-3">
               <ScheduleSoundSettings
                 variant="inline"
@@ -339,7 +347,7 @@ export function SchedulePage({
   )
 }
 
-/* ---------- 一条日程 ---------- */
+/* ---------- One schedule item ---------- */
 
 function ItemRow({
   item,
@@ -378,7 +386,7 @@ function ItemRow({
             : 'border-line/70 bg-card/60 hover:border-line-strong hover:bg-card')
       }
     >
-      {/* 时间列 */}
+      {/* Time column */}
       <div className={'w-14 shrink-0 pt-0.5 text-right ' + (done ? 'opacity-50' : '')}>
         <div className="text-[13px] font-semibold tabular-nums leading-tight text-ink">{timeTextOf(item.startAt)}</div>
         {item.endAt ? (
@@ -386,7 +394,7 @@ function ItemRow({
         ) : null}
       </div>
 
-      {/* 正文 */}
+      {/* Body */}
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-1.5">
           <span
@@ -431,7 +439,7 @@ function ItemRow({
         </div>
       </div>
 
-      {/* 操作 */}
+      {/* Actions */}
       <div className="flex shrink-0 items-center gap-0.5 pt-0.5">
         {confirm ? (
           <>
@@ -486,7 +494,7 @@ function ItemRow({
   )
 }
 
-/* ---------- 编辑卡片 ---------- */
+/* ---------- Edit card ---------- */
 
 function DraftCard({
   draft,

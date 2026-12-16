@@ -1,15 +1,19 @@
 /**
- * 英文字典：主进程的用户可见文案（应用菜单、托盘、原生对话框、错误弹回渲染层的 error 串）。
+ * English dictionary: user-visible copy for the main process (app menu, tray, native dialogs, error
+ * strings sent back to the renderer).
  *
- * 键是「中文原文」——与源码里写的字符串逐字相同（含全角标点），渲染层（src/i18n/en）
- * 是同一方案的另一份字典，两份各自独立：主进程与渲染层负责的文案不重叠。
- * 一条一行；键含任何非纯汉字字符一律加引号；值里不出现中文（品牌词用 Unyra）。
+ * Keys are the "Chinese source text" — verbatim identical to the string written in source (including
+ * full-width punctuation). The renderer (src/i18n/en) is another dictionary of the same scheme; the
+ * two are independent: copy owned by the main process and by the renderer does not overlap.
+ * One entry per line; keys containing any non-pure-Han character are quoted; no Chinese appears in
+ * values (brand term is Unyra).
  *
- * 注意：模块顶层的中文常量（如 voice.ts 的 MODEL_SOURCES.name）不在这里翻译，
- * 在使用处再包 t()——顶层求值一次会把语言冻结进去。
+ * Note: Chinese constants at module top level (e.g. MODEL_SOURCES.name in voice.ts) are not
+ * translated here; wrap them in t() at the use site — top-level evaluation once would freeze the
+ * locale.
  */
 const dict: Record<string, string> = {
-  /* ---------- app/icon.ts：应用菜单 ---------- */
+  /* ---------- app/icon.ts: app menu ---------- */
   '编辑': 'Edit',
   '撤销': 'Undo',
   '重做': 'Redo',
@@ -26,10 +30,10 @@ const dict: Record<string, string> = {
   '缩小': 'Zoom out',
   '全屏': 'Full screen',
 
-  /* ---------- app/webSession/guestMenu.ts：网页右键菜单（注入页面自绘） ---------- */
+  /* ---------- app/webSession/guestMenu.ts: web context menu (injected, drawn by the page) ---------- */
   '生成节点': 'Create node',
 
-  /* ---------- app/tray.ts：托盘菜单与气泡 ---------- */
+  /* ---------- app/tray.ts: tray menu and bubbles ---------- */
   '显示主窗口': 'Show main window',
   '收进托盘': 'Hide to tray',
   '退出': 'Quit',
@@ -45,7 +49,7 @@ const dict: Record<string, string> = {
   '开发者控制台窗口打不开': "Couldn't open the developer console window",
   '只能在主窗口打开开发者控制台': 'The developer console can only be opened from the main window',
 
-  /* ---------- app/ipc.ts：截图与导出 ---------- */
+  /* ---------- app/ipc.ts: screenshot and export ---------- */
   '没有可用的窗口': 'No available window',
   '截出来是空的': 'The screenshot came out empty',
   '截图失败': 'Screenshot failed',
@@ -57,7 +61,7 @@ const dict: Record<string, string> = {
   'PDF 文档': 'PDF document',
   '导出 PDF 失败': 'PDF export failed',
 
-  /* ---------- pluginExtras.ts：KV 与通用 HTTP ---------- */
+  /* ---------- pluginExtras.ts: KV and generic HTTP ---------- */
   'KV 键不能为空': 'KV key cannot be empty',
   'KV 键太长（最多 {0} 个字符）': 'KV key is too long (max {0} characters)',
   'KV 键名不合法：{0}': 'Invalid KV key: {0}',
@@ -78,7 +82,7 @@ const dict: Record<string, string> = {
   '文件内容必须是字符串': 'File content must be a string',
   '剪贴板内容必须是字符串': 'Clipboard content must be a string',
 
-  /* ---------- 其余 ---------- */
+  /* ---------- Misc ---------- */
   '文件': 'File',
   '第 <span class="pageNumber"></span> / 共 <span class="totalPages"></span> 页': 'Page <span class="pageNumber"></span> of <span class="totalPages"></span>',
 
@@ -121,14 +125,14 @@ const dict: Record<string, string> = {
   '脚本执行超时（10 分钟）': 'The script timed out (10 minutes)',
   '脚本退出码：{0}': 'Script exit code: {0}',
 
-  /* ---------- proxy.ts：llm-proxy 协议的错误（弹回渲染层显示） ---------- */
+  /* ---------- proxy.ts: llm-proxy protocol errors (sent back to the renderer for display) ---------- */
   '请求地址不合法': 'Invalid request URL',
   '不支持的协议：{0}': 'Unsupported protocol: {0}',
   '(没写)': '(missing)',
   '代理目标不在白名单内：{0}。请在设置里保存一次该提供商的配置。': 'The proxy target is not on the allowlist: {0}. Save the provider settings once to allow it.',
   '转发到 {0} 失败：{1}': 'Forwarding to {0} failed: {1}',
 
-  /* ---------- runner.ts：代码产物与联网出口 ---------- */
+  /* ---------- runner.ts: code output and network egress ---------- */
   '键不合法': 'Invalid key',
   '无输出标记不合法（缺 code）': 'Invalid silent mark (missing code)',
   '产物键不合法': 'Invalid artifact key',
@@ -139,7 +143,7 @@ const dict: Record<string, string> = {
   '请求失败：{0}': 'Request failed: {0}',
   '产物写不进去：{0}': "Couldn't write the artifact cache: {0}",
 
-  /* ---------- web-core.ts / web.ts：抓网页 ---------- */
+  /* ---------- web-core.ts / web.ts: web capture ---------- */
   '这个地址读不出来——要写成 https://example.com/page 这样的完整地址': "Couldn't parse this URL — use a complete address like https://example.com/page",
   '只支持 http / https 地址': 'Only http / https URLs are supported',
   '地址里没有主机名': 'The URL has no host name',
@@ -148,7 +152,7 @@ const dict: Record<string, string> = {
   '这不是能读的网页（{0}）：只读 HTML 与纯文本': "This isn't a readable web page ({0}): only HTML and plain text",
   '抓取超时（超过 {0} 秒）：这个站点太慢或连不上': 'Fetching timed out (over {0} s): the site is too slow or unreachable',
   '抓取失败：{0}': 'Fetching failed: {0}',
-  /* web.ts fetchBinary（api.see 的取字节通道：图片 / PDF） */
+  /* web.ts fetchBinary (byte-fetch channel for api.see: images / PDFs) */
   '抓取的内容超过 {0}MB 上限': 'The fetched content is over the {0} MB limit',
   '内容字节编码失败': 'Failed to encode the fetched bytes',
 
@@ -208,7 +212,7 @@ const dict: Record<string, string> = {
   '目录不可写：{0}': "The directory isn't writable: {0}",
   '设置未能保存：{0}': "The settings couldn't be saved: {0}",
 
-  /* ---------- voice.ts：语音模型（SenseVoiceSmall）与识别 ---------- */
+  /* ---------- voice.ts: speech model (SenseVoiceSmall) and recognition ---------- */
   'HuggingFace 官方': 'HuggingFace (official)',
   'hf-mirror 镜像': 'hf-mirror (mirror)',
   '备用源': 'a fallback source',
@@ -229,7 +233,7 @@ const dict: Record<string, string> = {
   '还没下载语音模型': 'The speech model has not been downloaded yet',
   '这段录音是空的': 'That recording is empty',
   '识别失败：{0}': 'Recognition failed: {0}',
-  /* ---------- video-net.ts：视频学习（实验） ---------- */
+  /* ---------- video-net.ts: video learning (experimental) ---------- */
   '数据目录不能放在软件安装目录里：更新软件时安装目录会被整个清空，数据会一并删除。请选择安装目录之外的位置。':
     'The data directory cannot be inside the installation folder: updates wipe that folder and your data with it. Pick a location outside it.',
   '数据目录不能包含软件安装目录：更新时安装目录会被整个清空，数据同样危在旦夕。请把两者分开存放。':

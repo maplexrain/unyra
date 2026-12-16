@@ -1,8 +1,8 @@
 /**
- * 响应式文件实体 React Hook (useFileEntity)。
+ * React Hook for a reactive file entity (useFileEntity).
  *
- * 业务组件无需了解底层的 IPC 或文件 IO 逻辑，直接像操作普通 React State 一样
- * 声明式读取和更新文件实体。
+ * Business components do not need to know the underlying IPC or file IO; they read and update
+ * the file entity declaratively, just like ordinary React state.
  */
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { vfsBus } from './bus'
@@ -29,7 +29,7 @@ export function useFileEntity<T = unknown, S = T>(
   const selectorRef = useRef(selector)
   selectorRef.current = selector
 
-  // 读取初始值（优先读内存缓存，无缓存使用实体默认值）
+  // Read the initial value (prefer the in-memory cache; fall back to the entity default)
   const getInitialValue = (): T => {
     if (!resolvedPath) return entityDef ? entityDef.defaultValue() : (null as unknown as T)
     const cached = vfsBus.getCached<T>(resolvedPath)
@@ -39,11 +39,11 @@ export function useFileEntity<T = unknown, S = T>(
 
   const [rawState, setRawState] = useState<T>(getInitialValue)
 
-  // 监听 VFS 变动
+  // Subscribe to VFS changes
   useEffect(() => {
     if (!resolvedPath) return
 
-    // 重新挂载或切换路径时，先同步一次最新缓存
+    // On remount or path switch, sync the latest cache once first
     const current = vfsBus.getCached<T>(resolvedPath)
     if (current !== undefined) {
       setRawState(current)
@@ -60,7 +60,7 @@ export function useFileEntity<T = unknown, S = T>(
     return unsubscribe
   }, [resolvedPath, entityDef])
 
-  // 计算 Selector 导出值
+  // Compute the selector's exported value
   const selectedValue = useMemo(() => {
     if (typeof selectorRef.current === 'function') {
       try {
@@ -72,7 +72,7 @@ export function useFileEntity<T = unknown, S = T>(
     return rawState as unknown as S
   }, [rawState])
 
-  // 更新函数
+  // Update function
   const updateEntity = async (updater: T | ((prev: T) => T)) => {
     if (!resolvedPath) return
     const nextVal = typeof updater === 'function' ? (updater as (prev: T) => T)(rawState) : updater

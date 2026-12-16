@@ -1,28 +1,31 @@
 /**
- * quote 围栏：解析文档中的 ```quote 代码块为原文引用组件。
+ * quote fence: parse ```quote code blocks in the document into source-reference components.
  *
- * 语法格式示例：
+ * Syntax example:
  * ```quote
- * 这是一段普通文本
+ * This is plain text
  * @E:/demo/index.html(10-34){
  *   mark(15:5, 16:7)
  * }
- * 以上代码片段来自xxx
+ * The code snippet above comes from xxx
  * ```
  *
- * 语法说明：
- * - 块内普通文本：正常作为说明文字展示；
- * - 以 @ 开头的行：原文引用指令 `@<filePath>(<startLine>-<endLine>)[{ <markRules> }]`；
- * - 行号从 1 开始（闭区间，支持 10-34、10~34、10至34、10到34、或单个数字 10）；
- * - { ... } 内支持多条标记规则：`mark(line1:col1, line2:col2)`；
- *   将指定行列范围进行样式标记高亮（背景高亮色跟随主题），同时与源文件语法高亮结合；
- * - 样式规范：组件及内部所有元素严格采用直角风格（rounded-none），自适应主题色。
+ * Syntax notes:
+ * - Plain text inside the block: shown as normal descriptive text;
+ * - Lines starting with @: source-reference directive `@<filePath>(<startLine>-<endLine>)[{ <markRules> }]`;
+ * - Line numbers start at 1 (closed interval; supports 10-34, 10~34, 10至34, 10到34, or a single number 10);
+ * - Multiple mark rules inside { ... }: `mark(line1:col1, line2:col2)`;
+ *   highlights the given row/column range (background highlight follows the theme), combined with
+ *   source-file syntax highlighting;
+ * - Style spec: the component and all its inner elements are strictly square-cornered (rounded-none),
+ *   adapting to the theme color.
  *
- * 实现已按职责拆分至 ./quoteBlock/ 目录（types / host / guide / parse / render / hydrate），
- * 本文件仅作为门面转发原有导出（原名原序），调用方无需改动。
+ * The implementation is split by responsibility into ./quoteBlock/ (types / host / guide / parse /
+ * render / hydrate); this file only forwards the original exports through the facade (original
+ * names and order), callers need no change.
  */
 
-// 共享类型、常量与基础小工具
+// Shared types, constants and basic helpers
 export {
   DEFAULT_MARK_TEMPLATE,
   formatSectionsBadge,
@@ -38,21 +41,21 @@ export type {
   QuoteBlockHost,
 } from './quoteBlock/types'
 
-// 宿主（QuoteBlockHost）全局状态
+// Host (QuoteBlockHost) global state
 export {
   setQuoteBlockHost,
   quoteBlockHost,
   subscribeQuoteBlockHost,
 } from './quoteBlock/host'
 
-// 源码解析：模板净化 / 坐标与规则 / 围栏解析
+// Source parsing: template sanitization / coordinates and rules / fence parsing
 export {
   sanitizeTemplate,
   parseMappingRule,
   parseQuoteBlock,
 } from './quoteBlock/parse'
 
-// 渲染：语言嗅探 / 行规则与高亮 / 占位容器 HTML
+// Rendering: language sniffing / line rules and highlight / placeholder container HTML
 export {
   detectLanguageFromPath,
   applyRulesToLine,
@@ -60,8 +63,8 @@ export {
   quoteBlock,
 } from './quoteBlock/render'
 
-// DOM 挂载与交互
+// DOM mounting and interaction
 export { hydrateQuotes } from './quoteBlock/hydrate'
 
-// 教学 Agent 语法指引
+// Teaching agent syntax guide
 export { QUOTE_SYNTAX_GUIDE } from './quoteBlock/guide'

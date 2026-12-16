@@ -3,12 +3,12 @@ import { native } from '../../../lib/native'
 import { useShortcut } from '../../../lib/useShortcut'
 import { t } from '../../../i18n'
 
-/** 截图工具需要的宿主能力 */
+/** Host capabilities required by the screenshot tool */
 export interface ScreenshotToolDeps {
   onToast: (msg: string) => void
 }
 
-/* ---------- 实用工具箱：屏幕截图 ---------- */
+/* ---------- Utility toolbox: screen capture ---------- */
 export function useScreenshotTool({ onToast }: ScreenshotToolDeps) {
   const [screenshotImage, setScreenshotImage] = useState<string | null>(null)
   const [isCapturing, setIsCapturing] = useState(false)
@@ -18,7 +18,7 @@ export function useScreenshotTool({ onToast }: ScreenshotToolDeps) {
     setIsCapturing(true)
     try {
       const bridge = native()
-      // 1. Electron 桌面端优先调起系统层级全屏截图窗口
+      // 1. Electron desktop: prefer raising the system-level full-screen capture window
       if (bridge.tools?.openScreenshot) {
         const res = await bridge.tools.openScreenshot()
         if (!res.ok) {
@@ -27,7 +27,7 @@ export function useScreenshotTool({ onToast }: ScreenshotToolDeps) {
         return
       }
 
-      // 2. WebUI 模式通过服务端/浏览器捕获并在工作区唤起全屏编辑
+      // 2. WebUI mode: capture via server / browser and raise a full-screen editor in the workspace
       if (bridge.tools?.captureScreen) {
         const res = await bridge.tools.captureScreen()
         if (res.ok) {
@@ -45,7 +45,7 @@ export function useScreenshotTool({ onToast }: ScreenshotToolDeps) {
     }
   }, [isCapturing, onToast])
 
-  // 截图工具快捷键按用户绑定唤出（默认 F1；系统级热键同步见 lib/shortcuts）
+  // The screenshot tool shortcut opens per the user binding (default F1; system-level hotkey sync, see lib/shortcuts)
   useShortcut('tools.screenshot', { down: handleStartScreenshot })
 
   return { screenshotImage, setScreenshotImage, isCapturing, handleStartScreenshot }

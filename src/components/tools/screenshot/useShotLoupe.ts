@@ -1,7 +1,8 @@
 /**
- * useShotLoupe.ts — 像素取色放大镜与颜色复制
- * 职责：跟随光标的放大镜取样渲染（17x17 取样网格）、当前颜色 / 颜色格式状态、
- * 剪贴板复制颜色与 Shift 循环切换格式。
+ * useShotLoupe.ts — pixel color-picker loupe and color copy.
+ * Responsibilities: loupe sampling render following the cursor (17×17 sampling grid),
+ * current color / color format state, clipboard color copy, and Shift cycle format
+ * switching.
  */
 import { useCallback, useRef, useState } from 'react'
 import { t } from '../../../i18n'
@@ -9,13 +10,13 @@ import type { ColorMode } from './types'
 import { formatColor } from './shotGeometry'
 
 export interface ShotLoupeDeps {
-  /** 离屏原图画布：放大镜取样像素来源（来自 useShotAssets） */
+  /** Offscreen original-image canvas: pixel source for loupe sampling (from useShotAssets) */
   offscreenCanvasRef: React.RefObject<HTMLCanvasElement | null>
   onToast: (msg: string) => void
 }
 
 export interface ShotLoupeState {
-  // 放大镜与颜色拾取
+  // Loupe and color picker
   mousePos: { x: number; y: number }
   setMousePos: React.Dispatch<React.SetStateAction<{ x: number; y: number }>>
   colorMode: ColorMode
@@ -25,13 +26,13 @@ export interface ShotLoupeState {
   loupeCanvasRef: React.RefObject<HTMLCanvasElement | null>
   updateLoupe: (clientX: number, clientY: number) => void
   copyCurrentColor: (overrideColor?: string) => void
-  /** Shift 键循环切换 HEX → RGB → HSL，并同步当前颜色显示 */
+  /** Shift cycles HEX → RGB → HSL and syncs the current color display */
   cycleColorMode: () => void
 }
 
 export function useShotLoupe(deps: ShotLoupeDeps): ShotLoupeState {
   const { offscreenCanvasRef, onToast } = deps
-  // 放大镜与颜色拾取
+  // Loupe and color picker
   const [mousePos, setMousePos] = useState<{ x: number; y: number }>({ x: -1000, y: -1000 })
   const [colorMode, setColorMode] = useState<ColorMode>('HEX')
   const [currentColor, setCurrentColor] = useState<string>('#000000')
@@ -39,7 +40,7 @@ export function useShotLoupe(deps: ShotLoupeDeps): ShotLoupeState {
   const [copiedNotice, setCopiedNotice] = useState(false)
   const loupeCanvasRef = useRef<HTMLCanvasElement>(null)
 
-  // 放大镜取样（缩放尺度调小，取样 17x17，单元格 5px，视野更广更舒适）
+  // Loupe sampling (smaller scale, 17×17 sample, 5px cell, wider and more comfortable view)
   const updateLoupe = useCallback((clientX: number, clientY: number) => {
     const loupeCanvas = loupeCanvasRef.current
     const offCanvas = offscreenCanvasRef.current
@@ -76,7 +77,7 @@ export function useShotLoupe(deps: ShotLoupeDeps): ShotLoupeState {
 
     lCtx.drawImage(offCanvas, sx, sy, gridSize, gridSize, 0, 0, gridSize * cellSize, gridSize * cellSize)
 
-    // 细致网格线
+    // Fine grid lines
     lCtx.strokeStyle = 'rgba(255, 255, 255, 0.16)'
     lCtx.lineWidth = 0.5
     for (let i = 0; i <= gridSize; i++) {
@@ -90,14 +91,14 @@ export function useShotLoupe(deps: ShotLoupeDeps): ShotLoupeState {
       lCtx.stroke()
     }
 
-    // 中心像素准星
+    // Center pixel crosshair
     lCtx.strokeStyle = '#38bdf8'
     lCtx.lineWidth = 1.2
     lCtx.strokeRect(half * cellSize, half * cellSize, cellSize, cellSize)
-    // deps：offscreenCanvasRef 为稳定 ref 对象，列入仅为满足 exhaustive-deps（行为不变）
+    // deps: offscreenCanvasRef is a stable ref object; listed only to satisfy exhaustive-deps (behavior unchanged)
   }, [colorMode, offscreenCanvasRef])
 
-  // 复制当前光标颜色
+  // Copy the current cursor color
   const copyCurrentColor = useCallback((overrideColor?: string) => {
     const val = overrideColor || currentColor
     void navigator.clipboard.writeText(val).then(() => {
@@ -109,7 +110,7 @@ export function useShotLoupe(deps: ShotLoupeDeps): ShotLoupeState {
     })
   }, [currentColor, onToast])
 
-  // Shift 换格式（原键盘 Shift 分支逻辑原样收拢：循环 HEX → RGB → HSL）
+  // Shift switches format (the old keyboard Shift branch logic folded in as-is: cycles HEX → RGB → HSL)
   const cycleColorMode = useCallback(() => {
     setColorMode((prev) => {
       const next = prev === 'HEX' ? 'RGB' : prev === 'RGB' ? 'HSL' : 'HEX'

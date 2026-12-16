@@ -1,9 +1,9 @@
 /**
- * 输入区：整张卡片（附件列 + textarea + 底部工具条），以及卡片上方那几块
- * 结构化表单与未配置 Key 的提示。
+ * Input area: the whole card (attachment column + textarea + bottom tool bar), plus the
+ * structured forms and unconfigured-Key notices above the card.
  *
- * 状态在 useComposer.ts（草稿与附件）、菜单在 usePlusMenu.tsx / PlusMenu.tsx，
- * 接线在 useComposerUi.tsx；这里只负责画和接。
+ * State lives in useComposer.ts (draft and attachments), menu in usePlusMenu.tsx / PlusMenu.tsx,
+ * wiring in useComposerUi.ts; this file only draws and connects.
  */
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
@@ -25,11 +25,12 @@ import { t } from '../../../i18n'
 
 export interface ComposerProps {
   composer: ComposerApi
-  /** 锁住输入区（不可交流声部的工作会话）：编辑与发送都关掉，只留停止 */
+  /** Lock the input area (non-communicative voice work session): editing and sending both off, only stop remains */
   locked?: boolean
   /**
-   * 「+」菜单：状态机在 usePlusMenu 里，这里只把它画出来。
-   * 拆成一个个 prop（而不是整个对象传下来）是为了绕开 react(refs) 的误报，见下面那段注释。
+   * The "+" menu: state machine in usePlusMenu, drawn here only.
+   * Split into individual props (rather than passing the whole object down) to dodge the react
+   * (refs) false positive, see the note below.
    */
   menuMounted: boolean
   menuClosing: boolean
@@ -38,54 +39,57 @@ export interface ComposerProps {
   buttonMount: (el: HTMLButtonElement | null) => void
   toggle: () => void
   plusButtonClass: string
-  /** 「+」菜单：文件入口（由 useComposer 提供） */
+  /** "+" menu: file entry (provided by useComposer) */
   onAttach: () => void
-  /** 「+」菜单：压缩当前对话（agent 空闲时可用） */
+  /** "+" menu: compact the current conversation (available when agent is idle) */
   onCompact: () => void
-  /** agent / work 忙，压缩入口置灰 */
+  /** agent / work busy, compact entry grayed out */
   compactDisabled?: boolean
-  /** 正在压缩 */
+  /** Compacting in progress */
   compacting?: boolean
   running: boolean
   hasKey: boolean
-  /** 当前提供商的显示名，仅用于「未配置」提示 */
+  /** Current provider's display name, used only for the "not configured" hint */
   providerLabel: string
   /**
-   * 待回答的结构化表单（api.ask 发起的）：显示在输入框上方，提交前沙箱一直阻塞着。
-   * id 是这一次表单的身份（重开一张表单时 key 换掉，旧答案不会串）。
+   * Structured form waiting to answer (started by api.ask): shown above the input box, the
+   * sandbox stays blocked until submission. The id identifies this form instance (key changes
+   * on reopening a form, old answers do not mix).
    */
   ask: { id: string; form: AskFormPayload } | null
   onAskSubmit: (answers: AskAnswers) => void
   onAskCancel: () => void
-  /** 模型选择器换过：宿主据此重算 token 圆环 */
+  /** Model selector changed: the host recomputes the token ring from this */
   onModelChanged: () => void
   onStop: () => void
-  /** 点开输入框里的缩略图看大图 */
+  /** Open the thumbnail in the input box to see the large image */
   onOpenPreview: (image: PendingImage) => void
   /**
-   * 子会话模式：面板正看着一个子代理会话。输入框禁用（子会话只接受导师的调度），
-   * 「+」菜单与模型选择器这些导师域的控件一并隐藏；「停止」保留——停的是整轮，
-   * 会级联中止正在跑的子代理。
+   * Sub-session mode: the panel is viewing a sub-agent session. The input box is disabled (the
+   * sub-session only accepts the mentor's dispatch); mentor-domain controls such as the "+"
+   * menu and model selector are hidden too; "Stop" stays — stopping aborts the whole round and
+   * cascades to abort the running sub-agent.
    */
   workMode?: { name: string; running: boolean }
-  /** 子代理会话入口（按钮 + 弹出列表），插在模型选择器左侧；没有会话时不渲染 */
+  /** Sub-agent session entry (button + popup list), inserted to the left of the model selector; not rendered when there are no sessions */
   workSlot?: ReactNode
-  /** 当前 Agent 的 role / work 策略入口：插在模型选择器右侧，与语音同一排 */
+  /** Current Agent's role / work strategy entry: inserted to the right of the model selector, same row as voice */
   strategySlot?: ReactNode
-  /** 消息列表定位按钮入口：插在「+」菜单右侧 */
+  /** Message list locator button entry: inserted to the right of the "+" menu */
   msgNavSlot?: ReactNode
-  /** 这枚面板是不是眼前的页签（keepalive 常挂时隐藏面板不登记 chip 落点，见 chipHover 的 effect） */
+  /** Whether this panel is the visible tab (with resident keepalive, hidden panels do not register the chip landing, see the chipHover effect) */
   active?: boolean
   /**
-   * 等待队列（agent 正在跑时发出去的那些，见 learn/agentQueue）：画在输入卡片上方。
-   * 队列本身按会话存在宿主里——这里只是画它，以及把两个动作交上去。
+   * Wait queue (the messages sent while the agent was running, see learn/agentQueue): drawn
+   * above the input card. The queue itself lives in the host per session — this only draws it
+   * and reports the two actions upward.
    */
   queue: QueuedMessage[]
-  /** 撤回队列里的一条 */
+  /** Withdraw one entry from the queue */
   onQueueDrop: (id: string) => void
-  /** 立即发送队列里的一条（当前这一轮若还在跑会先被中止） */
+  /** Send one queue entry immediately (if the current round is still running, it is aborted first) */
   onQueueSendNow: (id: string) => void
-  /** 拖拽悬停：高亮输入框，告诉用户「松手就放这里」 */
+  /** Drag hover: highlight the input box, telling the user "drop it here" */
   dragOver: boolean
   onDragOver: (e: React.DragEvent) => void
   onDragLeave: () => void
@@ -94,9 +98,10 @@ export interface ComposerProps {
 
 export function Composer(props: ComposerProps) {
   /*
-   * 全部拆成局部变量再进 JSX：composer 里有一个挂载回调要交给 textarea 的 ref 属性，
-   * 而 react(refs) 规则一旦看见 `composer.xxx` 出现在 ref 位置上，就会把整个 composer
-   * 当成 ref（之后每一次 composer.yyy 都报「渲染期访问 ref」）。拆开之后就没这回事。
+   * All split into local variables before entering JSX: the composer has a mount callback handed
+   * to the textarea's ref attribute, and once the react(refs) rule sees `composer.xxx` in a
+   * ref position, it treats the whole composer as a ref (every later composer.yyy then reports
+   * "ref accessed during render"). Splitting removes that.
    */
   const {
     locked,
@@ -125,7 +130,7 @@ export function Composer(props: ComposerProps) {
     workSlot,
     strategySlot,
     msgNavSlot,
-    /** 这枚面板是不是眼前的页签（keepalive 常挂时隐藏面板不登记 chip 落点，见上面的 effect） */
+    /** Whether this panel is the visible tab (with resident keepalive, hidden panels do not register the chip landing, see the effect above) */
     active = true,
     queue,
     onQueueDrop,
@@ -136,17 +141,19 @@ export function Composer(props: ComposerProps) {
     onDrop,
   } = props
   const { value, images, files, submit, setValue, pasteImages, removeImage, removeFile, clearAttachments } = composer
-  /** 不可交流声部：输入区整体锁死——发送与 Enter 全部拦下（停止键照常） */
+  /** Non-communicative voice: the whole input area locked — send and Enter both intercepted (stop key works as usual) */
   const doSubmit = locked ? () => {} : () => submit()
   /**
-   * 输入框里有东西吗（文字或附件）：发送键画不画、能不能点都看它。
-   * 附件也算——只有一张图、没有字的那条同样发得出去（见 useComposer 的 submit）。
+   * Anything in the input box (text or attachment)? Whether the send button draws and is
+   * clickable depends on it. Attachments count too — a single image with no text still sends
+   * (see useComposer's submit).
    */
   const hasDraft = value.trim() !== '' || images.length > 0 || files.length > 0
 
   /**
-   * 输入框自己的 ref：菜单项点完、Esc 收起后把焦点送回编辑区（点菜单项会把焦点带到
-   * 按钮上，菜单一卸载焦点就落进 body——下次打字得先点一下输入框）。
+   * The input box's own ref: after a menu item is picked or Esc closes, focus returns to the
+   * editing area (picking a menu item moves focus to the button; once the menu unmounts focus
+   * falls into the body — next typing needs a click on the box first).
    */
   const editorRef = useRef<HTMLDivElement | null>(null)
   const cardRef = useRef<HTMLDivElement | null>(null)
@@ -156,9 +163,10 @@ export function Composer(props: ComposerProps) {
   }
 
   /**
-   * 语音输入的落字器：**一份 Composer 只造一个**。
-   * 它记着「这一段文字落在哪个文本节点、从第几个字符开始」；每次渲染换一个新实例，
-   * 下一次 update 就找不到旧落点、会把整段重新插一遍（变成重复文字）。
+   * Voice-input landing locator: **one Composer creates only one**.
+   * It remembers "which text node this segment landed in, from which character"; a new instance
+   * every render means the next update cannot find the old landing spot and re-inserts the whole
+   * segment (duplicated text).
    */
   const voiceTypingRef = useRef<VoiceTyping | null>(null)
   const makeVoiceSink = useCallback((): VoiceTyping | null => {
@@ -168,19 +176,19 @@ export function Composer(props: ComposerProps) {
     return voiceTypingRef.current
   }, [])
 
-  /** IME 组合中不做 chip 展开（会打断输入法）；组合结束那一下会再走一遍 onEdit */
+  /** Do not expand chips during IME composition (it would interrupt the IME); the composition end passes onEdit again */
   const composingRef = useRef(false)
 
-  /** 任何编辑（打字、粘贴、接受补全、拖进页签）之后同步一次镜像：占位符与发送键都读它 */
+  /** After any edit (typing, paste, accepting completion, dragging into the tab), sync the mirror once: placeholder and send button both read it */
   const onEdit = () => {
     const el = editorRef.current
     if (!el) return
-    // 打出来/粘进来的完整 #[{…}] 就地变成一枚 chip（程序化改 DOM 不触发 input，不会重入）
+    // A fully typed/pasted #[{…}] turns into a chip in place (programmatic DOM change does not trigger input, no re-entry)
     if (!composingRef.current) expandChipTokens(el)
     setValue(serializeEditable(el))
   }
 
-  /** 外部清空（发送、Esc）走 setValue('')：镜像归零，这里跟着把编辑区清掉 */
+  /** External clear (send, Esc) goes through setValue(''): mirror resets to zero; the editing area is cleared here too */
   useEffect(() => {
     if (value !== '') return
     const el = editorRef.current
@@ -188,15 +196,17 @@ export function Composer(props: ComposerProps) {
   }, [value])
 
   /**
-   * 登记成页签的落点：文档区的页签真正拖出来之后，落在输入卡片上就变成一枚引用
-   * （发送时按登记的路径信息展开，见 lib/composerDoc）。子会话模式不登记——那里的输入框只读。
-   * 悬停高亮用本地 state：值不变时 setState 自己 bail，指针压着也不会每帧重渲染。
+   * Registered as the tab landing: after a document-area tab is actually dragged out, dropping
+   * on the input card becomes a reference (expanded by the registered path info on send, see
+   * lib/composerDoc). Sub-session mode does not register — the input box there is read-only.
+   * Hover highlight uses local state: setState bails itself when the value is unchanged, no
+   * per-frame re-render while the pointer is pressed.
    */
   const [chipHover, setChipHover] = useState(false)
   useEffect(() => {
-    // 登记的是整张输入卡片（附件列、工具条都算落点），不是只有正文那一块。
-    // keepalive 之后所有页签的面板常挂——**只有可见的那一枚**能登记：
-    // 落点是模块级单槽，谁最后登记谁赢，隐藏面板抢走它，chip 就拖不进眼前的输入框了。
+    // The registered landing is the whole input card (attachment column and tool bar count too), not just the body block.
+    // After keepalive all tabs' panels are resident — **only the visible one** can register:
+    // The landing is a module-level single slot: last registrant wins; if a hidden panel grabs it, the chip cannot be dragged into the visible input box.
     const el = cardRef.current
     if (!el || workMode || !active) return
     registerDocChipTarget({
@@ -213,7 +223,7 @@ export function Composer(props: ComposerProps) {
     return () => registerDocChipTarget(null)
   }, [workMode, active])
 
-  /** 粘贴：图片走附件那条路；文本拍平插进来，其中完整的 #[{…}] 直接落成 chip */
+  /** Paste: images go the attachment route; text is flattened in, and complete #[{…}] among it land directly as chips */
   const onPaste = (e: React.ClipboardEvent<HTMLDivElement>) => {
     const data = e.clipboardData
     if (!data) return
@@ -233,9 +243,10 @@ export function Composer(props: ComposerProps) {
   }
 
   /**
-   * 复制 / 剪切：选区里含 chip 时接管——chip 只被带出显示名的话，引用就断了。
-   * 按 serialize 的规矩把 chip 展开成 #[{…}] 再放进剪贴板，粘回输入框（或发出去）
-   * 都还是完整的引用。纯文字选区走浏览器默认，不拦。
+   * Copy / cut: take over when the selection contains a chip — if only the display name is
+   * carried out, the reference breaks. Per serialize's rules, expand the chip to #[{…}] before
+   * placing it on the clipboard; pasting back into the box (or sending) still keeps a complete
+   * reference. Plain-text selection goes through the browser default, not intercepted.
    */
   const onCopyCut = (e: React.ClipboardEvent<HTMLDivElement>, cut: boolean) => {
     const sel = window.getSelection()
@@ -248,7 +259,7 @@ export function Composer(props: ComposerProps) {
     if (cut) document.execCommand('delete')
   }
 
-  /** 点输入框里的一枚 chip：打开它引用的文档（chip 是「一个整体」，点它 = 看它） */
+  /** Click a chip in the input box: open the document it references (the chip is "one whole"; clicking it = looking at it) */
   const onEditorClick = (e: React.MouseEvent<HTMLDivElement>) => {
     const target = e.target
     if (!(target instanceof Element)) return
@@ -267,7 +278,7 @@ export function Composer(props: ComposerProps) {
     }
     if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
       e.preventDefault()
-      // contenteditable 的默认 Enter 会插进一个 div 壳，序列化还得另算一层——两键都拦下自己插
+      // contenteditable's default Enter inserts a div wrapper, and serialization would need another layer of accounting — both keys are intercepted and inserted ourselves
       if (e.shiftKey) document.execCommand('insertLineBreak')
       else doSubmit()
     }
@@ -275,7 +286,7 @@ export function Composer(props: ComposerProps) {
 
   return (
     <>
-      {/* 结构化表单（api.ask）：压在输入框上方，提交之前沙箱一直等着 */}
+      {/* Structured form (api.ask): stacked above the input box, the sandbox waits until submission */}
       {ask && (
         <AskFormCard key={ask.id} form={ask.form} onSubmit={onAskSubmit} onCancel={onAskCancel} />
       )}
@@ -287,18 +298,18 @@ export function Composer(props: ComposerProps) {
       )}
 
       {/*
-        输入区与目标创建页保持同一套观感：
-        整张卡片 = 加高的输入框 + 底部一条工具条（无分割线）。
-        右下角依次是模型选择器与圆形发送键。
+        Same look as the target-creation page:
+        the whole card = a taller input box + a bottom toolbar (no divider).
+        Bottom right: model selector then the round send button.
 
-        外面这一层 relative 是两块地皮共同的定位参照：上边的等待队列（流内、占位）
-        与卡片本身。「+」菜单按 bottom-full 往这一整块的上方长——队列在流内，
-        浮层因此不会压在它身上。
+        This outer relative layer is the common positioning anchor for both: the waiting
+        queue above (in-flow, placeholder) and the card itself. The '+' menu grows above the
+        whole block with bottom-full; the queue is in-flow, so the overlay never presses on it.
       */}
       <div className="relative">
       {/*
-        等待队列：agent 正在跑时发出去的消息排在这里，就在输入卡片的上沿之上——
-        「我接着要说的话」（输入框）与「我已经说了、还没轮到的话」（队列）挨着放。
+        Waiting queue: messages sent while the agent is running land here, just above the
+        input card — what I'm about to say (input) next to what I've said but haven't reached yet (queue).
       */}
       <QueuedMessages items={queue} onDrop={onQueueDrop} onSendNow={onQueueSendNow} />
       <div
@@ -314,12 +325,13 @@ export function Composer(props: ComposerProps) {
         }`}
       >
         {/*
-          附件列在**文字输入区的上方**：横向一条，输入框整体因此向上撑开，
-          文字区的位置不因为贴了附件而跳动。横向滚动条隐藏（moji-scroll-x），
-          滚轮或触控板横划都能翻。
+          Attachments sit **above the text input**, in a horizontal strip, so the input box
+          opens upward as a whole; the text area does not jump once attachments are pinned.
+          The horizontal scrollbar is hidden (moji-scroll-x); scroll wheel or trackpad
+          swipe turns the strip.
 
-          图片与文件排在同一条上：对用户来说它们都是「要一起发出去的东西」，
-          分成两行只会把输入框顶得更高。区别体现在外观上——图是缩略图，文件是名字。
+          Images and files share one strip: to the user both are things to send together;
+          two rows only make the input box taller. They differ in looks — image thumbnails, file names.
         */}
         {(images.length > 0 || files.length > 0) && (
           <div className="flex items-center gap-2 border-b border-line/60 px-2.5 py-2">
@@ -348,13 +360,13 @@ export function Composer(props: ComposerProps) {
         )}
 
         {/*
-          输入框是一块 contenteditable：页签拖进来要落成一枚**元素**（可整体删、不可拆开
-          编辑），textarea 装不下第二形态。它是非受控的——真正的正文住在 DOM 里，
-          composer.value 只是每次编辑后同步过来的「序列化镜像」（占位符与发送键读它；
-          发送时页签已经展开成路径信息，见 lib/composerDoc 的 serializeEditable）。
+          The input is a contenteditable: a dropped tab must land as an **element** (deletable as a
+          whole, not split apart for editing); a textarea can't hold the second shape. It is uncontrolled
+          — the real body lives in the DOM; composer.value is just the serialized mirror synced after each
+          edit (placeholder and send button read it; on send tabs have expanded to path info, see serializeEditable in lib/composerDoc).
         */}
         <div className="relative">
-          {/* 删空之后 Chromium 会留一根 <br> 当光标锚，所以占位按 trim 判，不能按「空串」判 */}
+          {/* After clearing, Chromium leaves a <br> as the cursor anchor, so the placeholder checks trim, not the empty string */}
           {value.trim() === '' && (
             <span
               aria-hidden="true"
@@ -363,7 +375,7 @@ export function Composer(props: ComposerProps) {
               {workMode
                 ? t('工作层只接受所属 role 的派单——回到 role 对话给它派任务。')
                 : running
-                  ? // 正在跑：说清「现在发出去会发生什么」——排队，不是等用户自己按住
+                  ? // Running: explain what sending now does — it queues, the user isn't holding a key
                     t('导师正在回答…这条发出去会排进等待队列，等它答完自动发送')
                   : locked
                     ? t('工作会话：由工作流与 role 派单驱动，不直接对话')
@@ -399,13 +411,13 @@ export function Composer(props: ComposerProps) {
 
         <div className="flex items-center gap-2 rounded-b-2xl px-2.5 py-2">
           {/*
-            左下角那颗「+」：点开在输入框**上方**弹出一块与它等宽的菜单。
-            菜单是绝对定位的（不占位），因此它弹出时输入框不会跳动。
+            The '+' at the lower left: opening it pops an equal-width menu **above** the input box.
+            The menu is absolutely positioned (no layout), so the input does not jump when it opens.
 
-            它**必须画在这一行里**（PlusMenu 渲染的是「面板 + 按钮」两件事，按钮在流内）：
-            面板靠上面那层 relative 定位，按钮则是这一行 flex 的第一个孩子——放到卡片外面去，
-            按钮就会掉到卡片上方（2026-09 拆 panel/ 时就是这么错位的）。
-            子会话模式下不画：那些动作都是导师域的。
+            It **must render in this row** (PlusMenu renders panel + button; the button is in-flow): the
+            panel anchors to the outer relative layer, while the button is the flex row's first child —
+            outside the card the button falls above it (that was the 2026-09 panel/ split misplacement).
+            Hidden in sub-session mode: those actions belong to the tutor domain.
           */}
           <div className="flex shrink-0 items-center gap-0.5">
             {!workMode && (
@@ -440,17 +452,19 @@ export function Composer(props: ComposerProps) {
               <MicButton active={active} makeSink={makeVoiceSink} />
             )}
             {/*
-              发送键那两个分支的规矩：
+              Rules for the two send-button branches:
 
-              - **空闲**：一颗实心键（主行动就是这个）；
-              - **正在跑**：停键照旧，但输入框里**有东西**时再多一颗「排队发送」键——
-                用户在导师回答时写的字照样发得出去，它不是被拦下的，是排到下一轮
-                （见 learn/agentQueue）。输入框空着就不画它：空按一下什么都不会发生。
+              - **Idle**: one solid button (that's the primary action);
+              - **Running**: the stop button stays, but when the input has content, an extra
+                'queue send' button appears — what the user writes while the tutor answers still
+                goes out; it isn't blocked, it's queued for the next round (see learn/agentQueue).
+                Don't render it when the input is empty: an empty press does nothing.
 
-              排队发送键**刻意长得不一样**（描边 + 虚边 + seal 淡底，与实心那颗和旁边
-              那颗中性的停键都不同）：它发出去的结果不是「立刻开始」，而是「排进队列」，
-              同一颗实心按钮会让人以为点下去导师马上就听。停键排在它右边——
-              最靠角的那颗是「停下来」，这是这颗面板里最需要闭着眼也点得准的动作。
+              The queue-send button is **deliberately styled differently** (outline + dashed edge +
+              faint seal background, distinct from the solid button and the neutral stop button beside
+              it): what it sends doesn't start right away but joins the queue. A solid same-looking
+              button would read as "the tutor listens the moment you click". The stop button sits
+              to its right — the corner-most one is "stop", the action this panel must be hit blind.
             */}
             {running && !workMode && hasDraft && !locked && (
               <button

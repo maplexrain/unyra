@@ -1,51 +1,52 @@
 /**
- * 角色阵容左栏的**role 注册表**（纯展示数据）：各 role 的角色标签、默认职责副标题、
- * 兜底图标与配色。运行时口径（名字 / 头像的 profile 覆盖、api 与工作流面）都在
- * agent/agentProfile；这里只管「左栏怎么画」。
+ * **Role registry** for the role roster left column (pure display data): each role's label,
+ * default duty subtitle, fallback icon, and colors. Runtime conventions (profile overrides
+ * for name / avatar, api and workflow surfaces) live in agent/agentProfile; this only owns
+ * 'how the left column renders'.
  */
 
 import { GraduationCap, NotebookPen, Palette, Route, Sparkles, type LucideIcon } from 'lucide-react'
 import type { AgentTeamMode } from './conversationList'
 
-/** 名册副标题上的最近动态：思维 / work / 私聊消息三者按时间取最新 */
+/** Latest activity for the roster subtitle: take the most recent by time among thinking / work / private chat messages */
 export interface AgentVoiceActivity {
   kind: 'mind' | 'work' | 'channel'
   text: string
   at: number
 }
 
-/** 一位 role 的近况统计（AgentSlot 按目标作用域算好带来，roster 联系人卡片消费） */
+/** Recent activity stats for one role (computed by AgentSlot per goal scope, consumed by roster contact cards) */
 export interface AgentVoiceStats {
   running: boolean
   hasAsk: boolean
   preview?: string
-  /** 最近的实时动态；有它时优先于 preview 与「正在执行…」 */
+  /** Latest live activity; when present it takes priority over preview and 'running…' */
   activity?: AgentVoiceActivity
   lastTime?: number
   count?: number
-  /** 该 role 私聊里还没读的 agent 消息数（0 不画红点） */
+  /** Unread agent messages in this role's private chat (0 hides the red dot) */
   unread?: number
 }
 
-/** 各 role 近况的缺省（没有统计时用） */
+/** Default recent-activity text for each role (used when there are no stats) */
 export const EMPTY_VOICE_STATS: AgentVoiceStats = { running: false, hasAsk: false }
 
 export interface AgentRosterMeta {
-  /** 没有对话时的兜底副标题（与 agentProfile 的 AGENT_ROLE_BLURB 同口径） */
+  /** Fallback subtitle when there is no conversation (same convention as AGENT_ROLE_BLURB in agentProfile) */
   blurb: string
-  /** 会话列表空态的文案（跟随 role 名称与功能） */
+  /** Empty-state copy for the conversation list (follows the role name and function) */
   emptyHint: string
-  /** profile 没配头像时的兜底图标 */
+  /** Fallback icon when the profile has no avatar configured */
   fallbackIcon: LucideIcon
-  /** 头像底色（激活态） */
+  /** Avatar background color (active state) */
   avatarClass: string
-  /** 角色徽标配色（激活态） */
+  /** Role badge color (active state) */
   ringClass: string
-  /** 角色名称的统一文字色：不再按 role 分色，聊天 / 群聊 / 思维抬头一致 */
+  /** Unified text color for role names: no longer colored per role; chat / group chat / thinking headers match */
   nameClass: string
 }
 
-/** 左栏顺序：调度员（任务入口） / 导师 / 四位承接 role（展示顺序，与运行时名单顺序无关） */
+/** Left column order: dispatcher (task entry) / mentor / four handler roles (display order, unrelated to the runtime roster order) */
 export const AGENT_ROSTER_META: Record<AgentTeamMode, AgentRosterMeta> = {
   tutor: {
     blurb: '主讲与协调 · 调研与修复',
@@ -90,12 +91,15 @@ export const AGENT_ROSTER_META: Record<AgentTeamMode, AgentRosterMeta> = {
 }
 
 /**
- * 左栏的展示顺序（导师 / 调度员 / 三位承接 role；自由对话不在团队名册）。
+ * Display order in the left column (mentor / dispatcher / three handler roles; free chat is
+ * not in the team roster).
  *
- * 2026-12-04：调研龟与维修龟并入导师（用户指令），名册只剩四位现役 role。
- * 女娲龟（`nvwa`）**暂时从名册注册里摘掉**（用户 2026-12-03：项目近期上线，造物面先不露头）。
- * 她的能力面 / 提示词 / agentAdmin 都还在，只是不在左栏、群聊成员与排序里出现；
- * 后续完善后把 `'nvwa'` 加回这一行即可，不用改任何调用点。
+ * 2026-12-04: research turtle and repair turtle merged into mentor (user instruction); the
+ * roster keeps four active roles. Nvwa turtle (`nvwa`) is **temporarily removed from the
+ * roster registry** (user 2026-12-03: the project launches soon, so the creation surface
+ * stays hidden for now). Her capability surface / prompts / agentAdmin all remain; she only
+ * does not appear in the left column, group chat members, or ordering. After finishing up,
+ * add `'nvwa'` back to this line; no call sites need changing.
  */
 export const AGENT_ROSTER_ORDER: readonly AgentTeamMode[] = [
   'tutor',

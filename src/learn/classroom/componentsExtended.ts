@@ -1,6 +1,7 @@
 /**
- * 课堂扩展语义组件展开器 (componentsExtended.ts)
- * 负责 banner / pipeline / diagram / breakdown / timeline / progress / dialogue / table / keyboard / highlight / accordion。
+ * Classroom extended semantic component expander (componentsExtended.ts)
+ * Handles banner / pipeline / diagram / breakdown / timeline / progress / dialogue / table /
+ * keyboard / highlight / accordion.
  */
 import { CLASSROOM_ICONS, escapeAttr, getCommonAttributes, htmlToElement } from './componentIcons'
 

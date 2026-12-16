@@ -1,7 +1,8 @@
 /**
- * 「赞助者名单与特别鸣谢」页签：
- * 动态加载并渲染项目仓库 docs/sponsors.md 的 Markdown 原文。
- * 具有本地秒开、远程动态同步、离线兜底、手动刷新与导出能力。
+ * 'Sponsor list and special thanks' tab:
+ * loads and renders the Markdown original of docs/sponsors.md from the project repo.
+ * Opens locally in seconds, syncs remotely dynamically, falls back offline, and supports
+ * manual refresh and export.
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -19,13 +20,13 @@ export default function SponsorsDoc() {
   const scrollRef = useRef<HTMLDivElement | null>(null)
   const edges = useScrollEdges(scrollRef)
 
-  // 优先从本地缓存或内置包秒级展示，无白屏与网络等待感知
+  // First show from local cache or bundled package in seconds, no white screen or network wait.
   const [content, setContent] = useState<string>(() => getInitialSponsorsMarkdown())
   const [refreshing, setRefreshing] = useState(false)
   const [saving, setSaving] = useState(false)
   const [note, setNote] = useState<string | null>(null)
 
-  // 挂载后静默从远程项目仓库拉取最新名单，有新内容即无缝刷新
+  // After mount, silently pull the latest list from the remote project repo; refresh seamlessly when there is new content.
   useEffect(() => {
     let active = true
     void fetchLatestSponsorsMarkdown().then((res) => {
@@ -38,7 +39,7 @@ export default function SponsorsDoc() {
     }
   }, [])
 
-  // 手动点击刷新
+  // Manual refresh on click.
   const handleRefresh = useCallback(() => {
     if (refreshing) return
     setRefreshing(true)
@@ -55,7 +56,7 @@ export default function SponsorsDoc() {
     })
   }, [refreshing])
 
-  // 导出 Markdown 文件
+  // Export the Markdown file.
   const exportDoc = useCallback(() => {
     if (saving) return
     setSaving(true)
@@ -77,7 +78,7 @@ export default function SponsorsDoc() {
 
   return (
     <div className="flex h-full min-h-0 w-full flex-col bg-paper">
-      {/* 页头 */}
+      {/* Page header */}
       <div className="flex shrink-0 items-center gap-2 border-b border-line bg-card/60 px-4 py-2">
         <Heart size={15} className="shrink-0 text-rose-500 fill-rose-500" />
         <span className="min-w-0 flex-1 truncate text-[13px] font-semibold text-ink-strong">
@@ -85,7 +86,7 @@ export default function SponsorsDoc() {
         </span>
         {note && <span className="shrink-0 text-[11px] text-ink-faint transition-opacity">{note}</span>}
 
-        {/* 刷新按钮 */}
+        {/* Refresh button */}
         <button
           type="button"
           onClick={handleRefresh}
@@ -97,7 +98,7 @@ export default function SponsorsDoc() {
           <span>{t('刷新')}</span>
         </button>
 
-        {/* 导出按钮 */}
+        {/* Export button */}
         <button
           type="button"
           onClick={exportDoc}
@@ -110,7 +111,7 @@ export default function SponsorsDoc() {
         </button>
       </div>
 
-      {/* 正文：渲染 markdown */}
+      {/* Body: renders markdown */}
       <div
         ref={scrollRef}
         style={{ maskImage: fadeMask(edges, 16), WebkitMaskImage: fadeMask(edges, 16) }}

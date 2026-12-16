@@ -1,13 +1,17 @@
 /**
- * Agent 实体：role 层读写身份、模型、记忆、工作流的唯一对象。
+ * Agent entity: the single object the role layer reads and writes identity, model, memory, and
+ * workflows through.
  *
- * 持久化仍分两处（setting.yaml 的 profiles / LearnStore 的 memory），但运行期
- * 不再让调用方各自拼 `profileOf(...)`、`personalMemoryOf(...)`、
- * `workflowsOfAgent(...)`：一律先构造 `AgentEntity`，再读实体上的字段。
+ * Persistence still lives in two places (profiles in setting.yaml / memory in LearnStore), but
+ * at runtime callers no longer piece together `profileOf(...)`, `personalMemoryOf(...)`,
+ * `workflowsOfAgent(...)` themselves: construct the `AgentEntity` first, then read fields off
+ * the entity.
  *
- * - `profile` 是用户覆盖层，缺省字段回落到默认名 / 全局模型；
- * - `memory` 是这个实体的长期 + 工作记忆，不再有公共记忆；
- * - `workflows` 是这个实体自己持有的定义（内置规程面 + profile.workflowDefs）。
+ * - `profile` is the user override layer; missing fields fall back to the default name /
+ *   global model;
+ * - `memory` is this entity's long-term + working memory; there is no shared memory anymore;
+ * - `workflows` are the definitions this entity holds itself (built-in procedure plane +
+ *   profile.workflowDefs).
  */
 import {
   DEFAULT_AGENT_AVATAR,
@@ -59,16 +63,16 @@ export class AgentEntity {
     if (this.profile.avatar?.trim()) {
       const value = this.profile.avatar.trim()
       if (isBuiltinAgentId(this.id)) return value
-      // 外部智能体也可以选内置图标款：图标 id 不能当成 assets 相对路径
+      // External agents can also pick a built-in icon style; the icon id must not be treated as an assets relative path
       if (AGENT_AVATARS.some((avatar) => avatar.id === value)) return value
-      // 外部智能体：允许存 `assets/a.png`（相对 agent 目录）或完整的 `agents/<id>/assets/a.png`
+      // External agent: may store `assets/a.png` (relative to the agent directory) or a full `agents/<id>/assets/a.png`
       if (value.startsWith('agents/')) return value
       return `agents/${this.id}/${value.replace(/^\/+/, '')}`
     }
     return isBuiltinAgentId(this.id) ? agentAvatarIdOf(this.profile, this.id) || DEFAULT_AGENT_AVATAR[this.id] : 'bot'
   }
 
-  /** 能力面 / 提示词 / 内置工作流复用的基座 role */
+  /** Base role reused by the capability plane / prompt / built-in workflow */
   get baseVoice() {
     return baseVoiceOfAgent(this.id, this.profile)
   }
@@ -77,12 +81,12 @@ export class AgentEntity {
     return this.workflows.map((w) => w.id)
   }
 
-  /** 挂在实体上的专属提示词（不是提示词文件） */
+  /** Dedicated prompts attached to the entity (not prompt files) */
   get prompts(): AgentPrompt[] {
     return Array.isArray(this.profile.prompts) ? this.profile.prompts : []
   }
 
-  /** 记忆读写后的下一份实体：同一身份与工作流，只换记忆 */
+  /** The next entity after memory read/write: same identity and workflows, only the memory changes */
   withMemory(memory: PersonalMemory): AgentEntity {
     return new AgentEntity(this.id, this.profile, memory, this.workflows)
   }
@@ -90,7 +94,7 @@ export class AgentEntity {
 
 export type AgentEntitySettings = WorkflowSettingsLike
 
-/** 从设置与记忆快照构造实体；不写回任何 store */
+/** Construct the entity from settings and a memory snapshot; does not write back to any store */
 export function agentEntityOf(
   settings: AgentEntitySettings,
   id: string,
@@ -99,7 +103,7 @@ export function agentEntityOf(
   return new AgentEntity(id, (settings.profiles?.[id] ?? {}) as AgentProfile, memory, workflowsOfAgent(settings, id))
 }
 
-/** 名册顺序：内置 role 逐个构造，供 UI / 群聊遍历 */
+/** Roster order: built-in roles constructed one by one, for UI / group chat traversal */
 export function agentEntitiesOf(settings: AgentEntitySettings, memoryOf: (id: string) => PersonalMemory): AgentEntity[] {
   return Object.keys(settings.profiles ?? {}).map((id) => agentEntityOf(settings, id, memoryOf(id)))
 }

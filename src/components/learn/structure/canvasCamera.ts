@@ -1,8 +1,9 @@
 /**
- * 结构画布的镜头 hook：视口测量（ResizeObserver）、相机状态（x/y/zoom）与 RAF 批量
- * 调度（滚轮高频更新合并到每一帧）、动画跳转（300ms transition 滑过去）、适应画布、
- * 聚焦卡片、双击阅读位、focusTarget 路由、滚轮缩放/平移、屏幕↔世界坐标换算。
- * 相机是**固定的**正交投影（不开 perspective），指针换算只是乘法。
+ * Camera hook for the structure canvas: viewport measurement (ResizeObserver), camera state
+ * (x/y/zoom) and RAF batching (high-frequency wheel updates merged per frame), animated jump
+ * (300ms transition glide), fit-to-canvas, focus card, double-click reading position, focusTarget
+ * routing, wheel zoom/pan, and screen↔world coordinate conversion. The camera is a **fixed**
+ * orthographic projection (no perspective), so pointer conversion is just multiplication.
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react'
@@ -13,26 +14,26 @@ import { FOCUS_VERTICAL, FOCUS_ZOOM } from './canvasTypes'
 import { clientToLocal } from './canvasCoords'
 import type { CardView } from './structureView'
 
-/** 镜头跳转的过渡：和平面上的 transition-transform 保持一致 */
+/** Camera jump transition: kept in step with the plane's transition-transform. */
 const CAMERA_TRANSITION = 'transform 300ms cubic-bezier(0.16, 1, 0.3, 1)'
 
-/** 镜头 hook 需要的宿主能力与共享状态 */
+/** Host capabilities and shared state needed by the camera hook. */
 export interface CanvasCameraDeps {
   containerRef: RefObject<HTMLDivElement | null>
   planeRef: RefObject<HTMLDivElement | null>
   goalId: string
   cards: CardView[]
   height: HeightOf
-  /** 节点总包围盒（null = 画布上还没有卡） */
+  /** Overall node bounding box (null = no cards on the canvas yet). */
   bounds: { x: number; y: number; width: number; height: number } | null
-  /** 外部指定的聚焦目标（chip 路由）：把镜头挪到 uuid 对得上的那张卡 */
+  /** Externally specified focus target (chip route): move the camera to the card whose uuid matches. */
   focusTarget?: { nodeId: string; nonce: number } | null
   onFocusHandled?: () => void
-  /** 跳转后闪一下的那张卡（900ms 后清掉），状态在宿主 */
+  /** The card that flashes after the jump (cleared after 900ms); state lives in the host. */
   setFlashId: Dispatch<SetStateAction<string | null>>
   setSelectedId: Dispatch<SetStateAction<string | null>>
   setMultiIds: Dispatch<SetStateAction<Set<string> | null>>
-  /** 下一次 cards 变了之后要不要自动对镜头（自动排列之后用），宿主写入 */
+  /** Whether to auto-fit the lens after the next cards change (used after auto-layout), written by the host. */
   fitNextRef: RefObject<boolean>
 }
 
@@ -61,9 +62,9 @@ export function useCanvasCamera({
   const pendingCameraRef = useRef<{ x: number; y: number; zoom: number } | null>(null)
   const wheelRafRef = useRef<number | null>(null)
   /**
-   * RAF 批量合并相机更新（滚轮缩放/平移防卡顿）：
-   * 高频滚轮/手势事件累积到 pendingCameraRef 中，每一帧 VSync 最多触发一次 React 渲染，
-   * 彻底避免一帧内几十次 React 重排导致的掉帧卡顿。
+   * RAF batching of camera updates (prevents jank on wheel zoom/pan): high-frequency wheel/gesture
+   * events accumulate into pendingCameraRef; at most one React render per VSync frame, eliminating
+   * the frame drops from dozens of React re-renders inside a single frame.
    */
   const scheduleCameraUpdate = useCallback((nextCam: { x: number; y: number; zoom: number }) => {
     pendingCameraRef.current = nextCam
@@ -85,7 +86,7 @@ export function useCanvasCamera({
       cancelAnimationFrame(wheelRafRef.current)
       wheelRafRef.current = null
     }
-    // 手动拖动 / 滚轮接管之前，先把上一段跳转的 transition 摘掉
+    // Before manual drag / wheel takes over, remove the previous jump's transition first.
     if (planeRef.current) planeRef.current.style.transition = 'none'
     if (pendingCameraRef.current) {
       const next = pendingCameraRef.current
@@ -101,7 +102,7 @@ export function useCanvasCamera({
       }
     }
   }, [])
-  /** 镜头正在做过渡（这段时间平面带 transition，跳转才是「滑过去」而不是瞬移） */
+  /** The camera is animating (the plane carries a transition during this window, so the jump glides instead of teleporting). */
   const [animating, setAnimating] = useState(false)
   const animTimer = useRef<number | null>(null)
   const flashTimer = useRef<number | null>(null)
@@ -112,7 +113,7 @@ export function useCanvasCamera({
   viewRef.current = view
   const heightRef = useRef(height)
   heightRef.current = height
-  /* ---------- 视口尺寸（缩放的下限要靠它算） ---------- */
+  /* ---------- Viewport size (the zoom floor is computed from it) ---------- */
 
   useEffect(() => {
     const el = containerRef.current
@@ -126,15 +127,16 @@ export function useCanvasCamera({
     ro.observe(el)
     return () => ro.disconnect()
   }, [containerRef])
-  /* ---------- 镜头 ---------- */
+  /* ---------- Camera ---------- */
 
   /**
-   * 镜头跳转：**滑过去**而不是瞬移。
+   * Camera jump: **glide over**, not teleport.
    *
-   * 不能只在同一帧里 setAnimating + setCamera：transition 属性和最终 transform
-   * 一起提交时，浏览器可能按「原本没有 transition」处理，结果直接闪过去。
-   * 先在平面上落 transition、强制一次样式 flush，再写目标 transform，最后让
-   * React 的 camera 状态跟上——这样无论从点击、effect 还是初始 fit 进来都稳定。
+   * You cannot setAnimating + setCamera in the same frame: when the transition property and final
+   * transform are submitted together, the browser may treat it as 'no transition originally', and
+   * it flashes over directly. First lay the transition on the plane, force a style flush, then
+   * write the target transform, and finally let React's camera state catch up — stable whether the
+   * entry comes from click, effect, or initial fit.
    */
   const animateCamera = useCallback((next: { x: number; y: number; zoom: number }) => {
     cameraRef.current = next
@@ -146,7 +148,7 @@ export function useCanvasCamera({
     const plane = planeRef.current
     if (plane) {
       plane.style.transition = CAMERA_TRANSITION
-      // 强制浏览器先认下这个 transition，避免 transition + transform 同帧提交
+      // Force the browser to register this transition first, avoiding transition + transform submitted in one frame.
       void plane.offsetWidth
       plane.style.transform = `translate(${next.x}px, ${next.y}px) scale(${next.zoom})`
     }
@@ -168,9 +170,9 @@ export function useCanvasCamera({
   }, [cards, height, view, animateCamera])
 
   /**
-   * 把世界坐标里的一点带到视口中心，并给一个能看清定位标的尺寸。
-   * 默认用双击节点同一档 140%——全图缩到 0.8 时一面小旗只有几十像素，
-   * 跳过去等于没跳。
+   * Bring a world-coordinate point to the viewport center, at a size that shows the locator
+   * clearly. Defaults to the same 140% tier as double-click: when the whole graph is at 0.8 a
+   * small flag is only tens of pixels; jumping there equals no jump.
    */
   const focusPoint = useCallback(
     (x: number, y: number, zoom = FOCUS_ZOOM) => {
@@ -197,7 +199,7 @@ export function useCanvasCamera({
     fit()
   }, [view.width, bounds, fit, fitNextRef])
 
-  /** 闪一下边框：跳转之后告诉用户「你被带到这儿了」 */
+  /** Flash the border: tell the user 'you were brought here' after the jump. */
   const flash = useCallback((id: string) => {
     if (flashTimer.current !== null) window.clearTimeout(flashTimer.current)
     setFlashId(id)
@@ -235,8 +237,9 @@ export function useCanvasCamera({
   )
 
   /**
-   * 双击节点：把它带到一个**固定**的阅读位——垂直 40%、水平居中、放大 140%。
-   * 走 animateCamera 的过渡（300ms ease-out），是滑过去不是闪过去。
+   * Double-click a node: bring it to a **fixed** reading position — 40% vertical, horizontally
+   * centered, 140% zoom. It goes through animateCamera's transition (300ms ease-out), gliding over
+   * rather than flashing.
    */
   const focusCard = useCallback(
     (card: CardView) => {
@@ -257,10 +260,11 @@ export function useCanvasCamera({
   useEffect(() => {
     if (!focusTarget || focusTarget.nonce === lastFocusNonce.current) return
     /*
-     * 画布还没量到尺寸（浮层刚挂上 / 刚切成可见，view 还是 0×0）就先不记账：
-     * 这时候算出来的镜头是错的原点，而且**一旦记了 nonce 就再也不会重算**——
-     * 「生成节点」当场弹出浮层时那一帧正是这个状态。view 一变本 effect 会再跑，
-     * 那时才真的把镜头挪过去（结果同为一次跳转，只是晚一帧）。
+     * Do not record yet when the canvas has not been measured (overlay just mounted / just became
+     * visible, view still 0×0): the computed camera origin would be wrong, and **once a nonce is
+     * recorded it never recomputes** — the frame where the overlay pops on 'generate node' is
+     * exactly this state. This effect reruns when view changes; that is when the camera really
+     * moves (the result is still one jump, just one frame late).
      */
     if (!view.width) return
     lastFocusNonce.current = focusTarget.nonce
@@ -274,7 +278,7 @@ export function useCanvasCamera({
     onFocusHandled?.()
   }, [focusTarget, cards, view, height, onFocusHandled, flash, animateCamera, setSelectedId])
 
-  /* ---------- 滚轮：平移为主，Ctrl/⌘ + 滚轮缩放（RAF 批量调度防卡顿，连续平滑缩放） ---------- */
+  /* ---------- Wheel: pan first, Ctrl/⌘ + wheel zoom (RAF batched to avoid jank, continuous smooth zoom) ---------- */
 
   useEffect(() => {
     const el = containerRef.current
@@ -304,7 +308,7 @@ export function useCanvasCamera({
         scheduleCameraUpdate({ x: px - (px - cam.x) * k, y: py - (py - cam.y) * k, zoom: next })
         return
       }
-      // Shift + 滚轮：横向滚动（触控板横滑本来就给 deltaX，两种都给上）
+      // Shift + wheel: horizontal scroll (trackpad horizontal swipe already gives deltaX; support both).
       const rawDx = e.shiftKey ? e.deltaY : e.deltaX
       const rawDy = e.shiftKey ? 0 : e.deltaY
       if (rawDx === 0 && rawDy === 0) return
@@ -314,12 +318,12 @@ export function useCanvasCamera({
     return () => el.removeEventListener('wheel', onWheel)
   }, [scheduleCameraUpdate, containerRef, planeRef])
 
-  /* ---------- 坐标换算（正交投影：y 除以 cos 就把倾斜还原了） ---------- */
+  /* ---------- Coordinate conversion (orthographic projection: y ÷ cos restores the tilt) ---------- */
 
   const toWorld = useCallback((clientX: number, clientY: number) => {
     const el = containerRef.current
     const cam = cameraRef.current
-    // 先还原「视口 → 容器内部」（含祖先缩放），再减相机
+    // First restore 'viewport → inside container' (including ancestor zoom), then subtract the camera.
     const p = el ? clientToLocal(el, clientX, clientY) : { x: clientX, y: clientY }
     return {
       x: (p.x - cam.x) / cam.zoom,
