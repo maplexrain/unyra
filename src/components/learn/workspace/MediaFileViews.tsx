@@ -113,7 +113,9 @@ export function SuperdocTabView({
         onMethodCall={onMethodCall}
         onSuperLink={onSuperLink}
         annotations={annotations}
-        onSelectionPick={bridge.handleSelection}
+        onBrowseSelection={bridge.handleBrowseSelection}
+        onGuestAction={bridge.handleGuestAction}
+        menuActive={bridge.menuActive}
         onMarkAction={bridge.handleMarkAction}
         onMarkHover={bridge.handleMarkHover}
         onMarkLeave={bridge.handleMarkLeave}

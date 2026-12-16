@@ -178,6 +178,22 @@ export interface PageMarkLeavePayload {
   markId: string
 }
 
+/** Guest selection snapshot for host-rendered browse-layer menus (rect in guest viewport coordinates) */
+export interface WebBrowseSelection {
+  text: string
+  term: string
+  occurrence: number
+  start?: number
+  end?: number
+  rect: { left: number; top: number; width: number; height: number }
+}
+
+/** Main process → render layer: guest selection appeared / changed / cleared */
+export interface PageBrowseSelectionPayload {
+  wcId: number
+  selection: WebBrowseSelection | null
+}
+
 /** One selected text + its position in the page text */
 export interface WebSelection {
   text: string

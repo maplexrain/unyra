@@ -17,27 +17,20 @@
  * 4. Drawing follows the web's nature: no span inserted into the page DOM; a separate overlay layer
  *    is mounted (see shared/webMarks).
  */
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { WebviewTag } from 'electron'
 import { native } from '../../../lib/native'
 import { buildPaintScript, buildRevealScript, type WebAnnotSpec, type WebMarkTheme, type WebTextAnchor } from '../../../../shared/webMarks'
-import type { Annotation, AnnotationAnchor, Gloss } from '../../../learn/types'
+import type { Annotation, AnnotationAnchor } from '../../../learn/types'
 import {
   annotationAnchorKey,
   annotationAnchorOf,
   annotationDomKey,
   followUpCountOfGloss,
-  newAnnotationId,
   primaryGlossOf,
-  textAnchorsOverlap,
-  withGloss,
-  withPrimaryGloss,
-  withoutGloss,
-  glossesOf,
 } from '../../../learn/annotationModel'
+import type { UnderstandTabContext } from '../../../learn/ai/understand'
 import AnnotRail from '../AnnotRail'
-import { GlossPanel } from '../note/GlossPanel'
-import UnderstandChatPanel from '../understand/UnderstandChatPanel'
 import ConfirmDialog from '../../ConfirmDialog'
 import type { BoundWebNode } from './WebPage'
 import { webAnnotProvider } from './webAnnotProvider'
@@ -45,12 +38,14 @@ import type { WebTranslateRail } from './webTranslateProgress'
 import { currentAnnotationJump, finishAnnotationJump, subscribeAnnotationJump } from '../annotationJump'
 import { t } from '../../../i18n'
 import { FOLLOW_UP_COUNT_TEXT } from '../../../../shared/understandFollowUp'
-import type { GlossOpenMode } from '../../../lib/annotation'
 import {
   GLOSS_EMPTY_HINT,
-  planSelectionAction,
   type SelectionMenuActionKey,
 } from '../selection/selectionActions'
+import { useGuestBrowseSurface, type GuestBrowseRect } from '../browse/useGuestBrowseSurface'
+import type { SurfaceAnnotationStore } from '../surface/useSurfaceSelection'
+import type { SelectionMenuItem } from '../selection/SelectionMenuCard'
+import { pluginSelectionMenuEntries, usePluginSurface } from '../../../lib/pluginSurface'
 
 /** Only web cards can hold annotations (the file card's field shape has no such entry, see nodeAutoCache) */
 export type WebCardNode = Extract<BoundWebNode, { kind: 'web' }>
@@ -129,31 +124,6 @@ function webAnchorOf(a: Annotation): WebTextAnchor | undefined {
   return undefined
 }
 
-/** Convert start/end from the web selection receipt into a web anchor; return undefined when there is no valid range */
-function anchorFromPayload(term: string, start?: number, end?: number): WebTextAnchor | undefined {
-  if (typeof start !== 'number' || typeof end !== 'number') return undefined
-  if (!Number.isFinite(start) || !Number.isFinite(end) || start < 0 || end <= start) return undefined
-  return { type: 'web', start, end, quote: term }
-}
-
-/** Find the one on the current page by anchor; fall back to term + occurrence only for old data without an anchor */
-function findAtAnchor(
-  list: Annotation[],
-  term: string,
-  occurrence: number,
-  anchor?: AnnotationAnchor,
-): Annotation | undefined {
-  const usable =
-    anchor &&
-    (anchor.type === 'web' || anchor.type === 'term' || (anchor.type === 'browse' && anchor.locator?.type === 'web'))
-  if (usable) {
-    const exact = list.find((a) => textAnchorsOverlap(annotationAnchorOf(a), anchor))
-    if (exact) return exact
-  }
-  // Old data has no anchor: fall back to term + occurrence only on this one compatibility path;
-  // new data always goes through the interval intersection above, and never mis-identifies other spots of the same term.
-  return list.find((a) => !a.anchor && a.term === term && (a.occurrence ?? 0) === occurrence)
-}
 
 export function paintMarks(wv: WebviewTag | null | undefined, annotations: Annotation[] | undefined): void {
   if (!wv || typeof wv.executeJavaScript !== 'function') return
@@ -204,50 +174,141 @@ export function useWebMarks(deps: WebMarksDeps): ReactNode {
     ref.current = deps
   })
 
-  /** Gloss panel: which marker it opens on, the action it came in with, and tab context (shared by AI gloss / follow-up) */
-  const [gloss, setGloss] = useState<{
-    id: string
-    term: string
-    mode: GlossOpenMode
-    initialLevel?: 1 | 2 | 3
-    at?: { x: number; y: number }
-    markerRect?: { left: number; top: number; width: number; height: number }
-    hover?: boolean
-    pinned?: boolean
-  } | null>(null)
-  const glossRef = useRef(gloss)
-  useEffect(() => {
-    glossRef.current = gloss
-  })
-  const hideTimerRef = useRef<number>(0)
-  const clearGlossTimer = useCallback(() => {
-    if (hideTimerRef.current) {
-      window.clearTimeout(hideTimerRef.current)
-      hideTimerRef.current = 0
-    }
-  }, [])
-  useEffect(() => () => clearGlossTimer(), [clearGlossTimer])
-  const scheduleGlossHide = useCallback(
-    (id: string) => {
-      clearGlossTimer()
-      hideTimerRef.current = window.setTimeout(() => {
-        setGloss((cur) => (cur && cur.id === id && cur.hover && !cur.pinned ? null : cur))
-        hideTimerRef.current = 0
-      }, 220)
-    },
-    [clearGlossTimer],
-  )
-  /** Follow-up window: it follows one specific gloss */
-  const [chat, setChat] = useState<{ id: string; glossId: string; term: string } | null>(null)
-  /** When tapping "mark" with no bound node: first ask whether to create a node for this web page */
+  const currentNode = deps.node()
+  const annots = currentNode && currentNode.kind === 'web' ? currentNode.annotations : undefined
+
+  /** Unbound web page gate: hold the would-be marker until the user confirms node creation */
   const [pendingMark, setPendingMark] = useState<{
     id: string
     term: string
     occurrence: number
     anchor: AnnotationAnchor
     action: SelectionMenuActionKey
+    rect?: GuestBrowseRect
   } | null>(null)
   const [creatingNode, setCreatingNode] = useState(false)
+
+  // Subscribe to plugin selection menu contributions so the host menu updates as plugins load/unload
+  usePluginSurface()
+
+  const tabContext = useCallback((_term: string, _occurrence?: number): UnderstandTabContext => {
+    const n = ref.current.node()
+    return {
+      kind: 'web',
+      title: n?.title ?? '',
+      detail: n && n.kind === 'web' ? n.data.url : '',
+    }
+  }, [])
+
+  const store = useMemo<SurfaceAnnotationStore>(
+    () => ({
+      annotations: annots ?? [],
+      save: (input) => {
+        const node = ref.current.node()
+        const p = webAnnotProvider()
+        if (!node || node.kind !== 'web' || !p) return
+        p.save(node.id, {
+          term: input.term,
+          body: input.body,
+          occurrence: input.occurrence,
+          anchor: input.anchor,
+          ...(input.id ? { id: input.id } : {}),
+          ...(input.existingId ? { existingId: input.existingId } : {}),
+        })
+      },
+      update: (annotation) => {
+        const node = ref.current.node()
+        if (node && node.kind === 'web') webAnnotProvider()?.update(node.id, annotation)
+      },
+      remove: (id) => {
+        const node = ref.current.node()
+        if (node && node.kind === 'web') webAnnotProvider()?.remove(node.id, id)
+      },
+    }),
+    [annots],
+  )
+
+  const saveMark = useCallback(
+    (input: {
+      id: string
+      term: string
+      occurrence: number
+      anchor: AnnotationAnchor
+      action: SelectionMenuActionKey
+      rect: GuestBrowseRect
+    }): boolean => {
+      const node = ref.current.node()
+      const p = webAnnotProvider()
+      if (!node || node.kind !== 'web') {
+        // A marker must land on a node: ask in place first whether to create one; cancelling writes nothing
+        setPendingMark({
+          id: input.id,
+          term: input.term,
+          occurrence: input.occurrence,
+          anchor: input.anchor,
+          action: input.action,
+          rect: input.rect,
+        })
+        return false
+      }
+      if (!p) return false
+      p.save(node.id, {
+        id: input.id,
+        term: input.term,
+        body: '',
+        occurrence: input.occurrence,
+        anchor: input.anchor,
+      })
+      return true
+    },
+    [],
+  )
+
+  /** Tell the guest whether the host selection menu is open, so its 1..n hotkeys only intercept while open */
+  const setGuestMenuActive = useCallback((active: boolean) => {
+    const wv = ref.current.webview()
+    if (!wv || typeof wv.executeJavaScript !== 'function') return
+    try {
+      if (typeof wv.getWebContentsId === 'function' && !wv.getWebContentsId()) return
+      const run = wv.executeJavaScript(
+        '(() => { try { if (window.__unyraSetBrowseMenuActive) window.__unyraSetBrowseMenuActive(' +
+          (active ? 'true' : 'false') +
+          '); } catch (e) {} })()',
+      ) as Promise<unknown> | undefined
+      if (run && typeof run.catch === 'function') void run.catch(() => {})
+    } catch {
+      // Webview not attached yet / navigated: the next dom-ready watcher starts closed
+    }
+  }, [])
+
+  const buildExtraItems = (selection: { text: string; term: string; occurrence: number }): SelectionMenuItem[] => {
+    const shortConcept = selection.text.length <= 40 && !/[\n。！？；]/.test(selection.text)
+    return pluginSelectionMenuEntries()
+      .filter((entry) => !entry.shortOnly || shortConcept)
+      .map((entry) => ({
+        key: entry.action,
+        label: entry.label,
+        ...(entry.icon
+          ? { icon: <span className="inline-flex [&_svg]:h-[13px] [&_svg]:w-[13px]" dangerouslySetInnerHTML={{ __html: entry.icon }} /> }
+          : { icon: null }),
+        onClick: () =>
+          entry.onPick({ text: selection.text, term: selection.term, occurrence: selection.occurrence }),
+      }))
+  }
+
+  const surface = useGuestBrowseSurface({
+    scope: 'web',
+    webLocator: true,
+    annotations: annots ?? [],
+    store,
+    tabContext,
+    chatLabel: (tab) => `${tab.title} · 网页`,
+    saveMark,
+    onToast: (msg) => webAnnotProvider()?.warn(msg),
+    onMenuActiveChange: setGuestMenuActive,
+    extraItems: buildExtraItems,
+  })
+  const { handleSelection, handleGuestAction, handleMarkHover, handleMarkLeave, openTip, openChatForMark, overlay, tipPanel, chatPanel } = surface
 
   const marksOf = useCallback((): Annotation[] | undefined => {
     const n = ref.current.node()
@@ -286,18 +347,49 @@ export function useWebMarks(deps: WebMarksDeps): ReactNode {
       const existing =
         node.annotations?.find((a) => annotationDomKey(a) === annotationDomKey(jump.annotation)) ??
         jump.annotation
-      setGloss({ id: existing.id ?? annotationDomKey(existing), term: existing.term, mode: 'browse' })
+      openTip(existing.id ?? annotationDomKey(existing), { mode: 'browse' })
       finishAnnotationJump(jump)
       return
     }
     void revealWebAnnotation(jump.annotation).then((ok) => {
       if (ok) finishAnnotationJump(jump)
     })
-  }, [revealWebAnnotation])
+  }, [revealWebAnnotation, openTip])
 
   useEffect(() => subscribeAnnotationJump(() => { void tryPendingJump() }), [tryPendingJump])
 
-  // Pushed from the main process: "some menu item was tapped" — only recognize our own guest
+  /** Browse-layer selection snapshots relayed from the guest: host renders the same menu as every other tab */
+  useEffect(() => {
+    return native().browser.onBrowseSelection((p) => {
+      const wv = ref.current.webview()
+      if (!wv) return
+      let wcId = 0
+      try {
+        wcId = typeof wv.getWebContentsId === 'function' ? wv.getWebContentsId() : 0
+      } catch {
+        wcId = 0
+      }
+      if (!wcId || wcId !== p.wcId) return
+      if (!p.selection) {
+        handleSelection(null)
+        return
+      }
+      const rect = p.selection.rect
+      const el = wv as unknown as { getBoundingClientRect?: () => DOMRect }
+      const fr = typeof el.getBoundingClientRect === 'function' ? el.getBoundingClientRect() : null
+      handleSelection({
+        ...p.selection,
+        rect: {
+          left: (fr?.left ?? 0) + rect.left,
+          top: (fr?.top ?? 0) + rect.top,
+          width: rect.width,
+          height: rect.height,
+        },
+      })
+    })
+  }, [handleSelection])
+
+  /** Guest numeric hotkey receipt (focus stayed inside the webview): same action semantics as a host menu click */
   useEffect(() => {
     const off = native().browser.onWebSelection((payload) => {
       const wv = ref.current.webview()
@@ -309,105 +401,14 @@ export function useWebMarks(deps: WebMarksDeps): ReactNode {
         wcId = 0
       }
       if (!wcId || wcId !== payload.wcId) return
-      // Plugin items (plugin:<uuid>:<id>) are consumed by the pluginSurface bridge; this must not fall through to
-      // the default "annotation" branch, otherwise tapping "add to wordbook" would also pop the annotation editor.
+      // Plugin items are consumed by the pluginSurface bridge; built-ins run through the host browse layer
       if (payload.action.startsWith('plugin:')) return
-      const node = ref.current.node()
-      const p = webAnnotProvider()
-      const term = payload.term.trim() || payload.text.trim()
-      if (!term) return
-      const occurrence = Math.max(0, payload.occurrence)
-      const legacyAnchor = anchorFromPayload(term, payload.start, payload.end)
-      // New marks use the same canonical browse anchor as document pages; the guest's text-flow
-      // offsets are kept in locator so the existing in-page overlay can still paint them.
-      const anchor: AnnotationAnchor = legacyAnchor
-        ? {
-            type: 'browse',
-            scope: 'web',
-            start: legacyAnchor.start,
-            end: legacyAnchor.end,
-            quote: term,
-            locator: { type: 'web', start: legacyAnchor.start, end: legacyAnchor.end },
-          }
-        : { type: 'term', term, occurrence }
-      const action =
-        payload.action === 'understand' || payload.action === 'note' || payload.action === 'mark'
-          ? payload.action
-          : null
-      if (!action) return
-      if (!node || node.kind !== 'web') {
-        // A marker must land on a node: ask in place first whether to create one; cancelling writes nothing
-        setPendingMark({ id: newAnnotationId(), term, occurrence, anchor, action })
-        return
-      }
-      if (!p) return
-
-      const list = node.annotations ?? []
-      const existing =
-        findAtAnchor(list, term, occurrence, anchor) ??
-        (legacyAnchor ? findAtAnchor(list, term, occurrence, legacyAnchor) : undefined)
-
-      // Legacy guest script: "note" used to carry an inline textarea body. Still accept it, but the
-      // normal path now goes through the shared action semantics below.
-      if (action === 'note' && payload.body?.trim()) {
-        p.save(node.id, {
-          term,
-          body: payload.body.trim(),
-          occurrence,
-          anchor,
-          ...(existing ? { existingId: annotationDomKey(existing) } : {}),
-        })
-        return
-      }
-
-      const plan = planSelectionAction({
-        key: action,
-        term,
-        ...(existing ? { existingId: annotationDomKey(existing) } : {}),
-      })
-      if (!plan) return
-      if (plan.type === 'open') {
-        clearGlossTimer()
-        setGloss({
-          id: plan.id,
-          term: existing?.term || term,
-          mode: plan.ai ? 'ai' : 'browse',
-          ...(plan.level === 2 && !plan.ai ? { initialLevel: 2 } : {}),
-          pinned: true,
-          ...(action === 'mark'
-            ? { at: { x: window.innerWidth - 40, y: window.innerHeight / 3 } }
-            : {}),
-        })
-        return
-      }
-      const id = newAnnotationId()
-      p.save(node.id, {
-        id,
-        term,
-        body: '',
-        occurrence,
-        anchor,
-      })
-      if (plan.toast) {
-        p.warn(t(plan.toast))
-        return
-      }
-      p.warn(plan.ai ? t('已标记，正在让 AI 写释义') : t('已标记，稍后可在释义面板里写释义'))
-      clearGlossTimer()
-      setGloss({
-        id,
-        term,
-        mode: plan.ai ? 'ai' : 'browse',
-        ...(plan.level === 2 && !plan.ai ? { initialLevel: 2 } : {}),
-        pinned: true,
-      })
+      handleGuestAction(payload.action)
     })
     return off
-  }, [])
+  }, [handleGuestAction])
 
   // Repaint when annotations change (add / delete / gloss edited); the key only reflects whether "what was painted" changed
-  const currentNode = deps.node()
-  const annots = currentNode && currentNode.kind === 'web' ? currentNode.annotations : undefined
   const key = (annots ?? [])
     .map((a) => {
       const primary = primaryGlossOf(a)
@@ -478,13 +479,10 @@ export function useWebMarks(deps: WebMarksDeps): ReactNode {
         ? t('已标记，正在让 AI 写释义')
         : t('已标记，稍后可在释义面板里写释义'),
     )
-    clearGlossTimer()
-    setGloss({
-      id: target.id,
-      term: target.term,
+    openTip(target.id, {
       mode: target.action === 'understand' ? 'ai' : 'browse',
       ...(target.action === 'note' ? { initialLevel: 2 } : {}),
-      pinned: true,
+      ...(target.rect ? { markerRect: target.rect } : {}),
     })
   }
 
@@ -504,14 +502,7 @@ export function useWebMarks(deps: WebMarksDeps): ReactNode {
     // Use the latest body in the node; fall back to this entry taken from the toolbar when the node is not backfilled yet
     const existing =
       node.annotations?.find((x) => annotationDomKey(x) === annotationDomKey(a)) ?? a
-    clearGlossTimer()
-    setGloss({
-      id: existing.id ?? annotationDomKey(existing),
-      term: existing.term,
-      mode: 'browse',
-      initialLevel: 2,
-      pinned: true,
-    })
+    openTip(existing.id ?? annotationDomKey(existing), { mode: 'browse', initialLevel: 2 })
   }
 
   /** "Delete" in the annotation rail */
@@ -519,41 +510,6 @@ export function useWebMarks(deps: WebMarksDeps): ReactNode {
     const node = ref.current.node()
     if (!node || node.kind !== 'web') return
     webAnnotProvider()?.remove(node.id, annotationDomKey(a))
-  }
-
-  /** Open the follow-up window: tab context uses the page title + current URL; look up that marker's primary gloss by id */
-  const openUnderstandChat = (id: string): void => {
-    const node = ref.current.node()
-    if (!node || node.kind !== 'web') return
-    const a = node.annotations?.find((x) => annotationDomKey(x) === id)
-    if (!a) return
-    const primary = primaryGlossOf(a)
-    if (!primary) {
-      clearGlossTimer()
-      setGloss({ id: annotationDomKey(a), term: a.term, mode: 'browse', initialLevel: 2, pinned: true })
-      return
-    }
-    setGloss(null)
-    setChat({ id: annotationDomKey(a), glossId: primary.id, term: a.term })
-  }
-
-  /** Panel write-back: gloss add/delete/edit all land on the node through the page-registered update */
-  const updateAnno = (next: Annotation): void => {
-    const node = ref.current.node()
-    if (!node || node.kind !== 'web') return
-    webAnnotProvider()?.update(node.id, next)
-  }
-
-  /** Follow-up window write-back: change only this gloss; other occurrences of the same term stay untouched */
-  const persistUnderstand = (id: string, glossId: string, patch: Partial<Gloss>): void => {
-    const node = ref.current.node()
-    if (!node || node.kind !== 'web') return
-    const a = node.annotations?.find((x) => annotationDomKey(x) === id)
-    if (!a) return
-    const list = glossesOf(a)
-    const at = list.findIndex((g) => g.id === glossId)
-    if (at < 0) return
-    updateAnno(withGloss(a, { ...list[at]!, ...patch }))
   }
 
   /**
@@ -574,33 +530,16 @@ export function useWebMarks(deps: WebMarksDeps): ReactNode {
         return
       }
       if (!wcId || p.wcId !== wcId) return
-      const node = ref.current.node()
-      if (!node || node.kind !== 'web') return
-      const a = node.annotations?.find(
-        (x) =>
-          annotationDomKey(x) === p.markId ||
-          // Cards already drawn on the old pages still carry term#occurrence; kept only as a compatibility entry
-          `${x.term}#${x.occurrence ?? 0}` === p.markId,
-      )
-      if (!a) return
       if (p.actionId === 'followup') {
-        openUnderstandChat(annotationDomKey(a))
+        openChatForMark(p.markId)
         return
       }
-      clearGlossTimer()
-      setGloss({ id: annotationDomKey(a), term: a.term, mode: 'browse', initialLevel: 2, pinned: true })
+      openTip(p.markId, { mode: 'browse', initialLevel: 2 })
     })
-  }, [clearGlossTimer])
+  }, [openChatForMark, openTip])
 
   /** Host-rendered GlossPanel hover relay: guest reports marker id + viewport rect; host adds the webview offset */
   useEffect(() => {
-    const findAnno = (markId: string): Annotation | undefined => {
-      const node = ref.current.node()
-      if (!node || node.kind !== 'web') return undefined
-      return node.annotations?.find(
-        (x) => annotationDomKey(x) === markId || `${x.term}#${x.occurrence ?? 0}` === markId,
-      )
-    }
     const wcIdOf = (): number => {
       const wv = ref.current.webview()
       if (!wv || typeof wv.getWebContentsId !== 'function') return 0
@@ -614,58 +553,26 @@ export function useWebMarks(deps: WebMarksDeps): ReactNode {
       if (p.owner !== 'builtin') return
       const wcId = wcIdOf()
       if (!wcId || p.wcId !== wcId) return
-      const a = findAnno(p.markId)
-      if (!a) return
-      const id = annotationDomKey(a)
       const wv = ref.current.webview() as unknown as { getBoundingClientRect?: () => DOMRect }
       const fr = typeof wv?.getBoundingClientRect === 'function' ? wv.getBoundingClientRect() : null
-      const left = (fr?.left ?? 0) + p.rect.left
-      const top = (fr?.top ?? 0) + p.rect.top
-      const width = p.rect.width
-      const height = p.rect.height
-      setGloss((prev) => {
-        if (prev?.pinned) return prev
-        const old = prev?.markerRect
-        if (
-          prev &&
-          prev.id === id &&
-          prev.hover &&
-          old &&
-          Math.abs(old.left - left) < 0.5 &&
-          Math.abs(old.top - top) < 0.5 &&
-          Math.abs(old.width - width) < 0.5 &&
-          Math.abs(old.height - height) < 0.5
-        ) {
-          return prev
-        }
-        return {
-          id,
-          term: a.term,
-          mode: 'browse',
-          markerRect: { left, top, width, height },
-          hover: true,
-          pinned: false,
-        }
+      handleMarkHover(p.markId, {
+        left: (fr?.left ?? 0) + p.rect.left,
+        top: (fr?.top ?? 0) + p.rect.top,
+        width: p.rect.width,
+        height: p.rect.height,
       })
     })
     const offLeave = native().browser.onMarkLeave((p) => {
       if (p.owner !== 'builtin') return
       const wcId = wcIdOf()
       if (!wcId || p.wcId !== wcId) return
-      const cur = glossRef.current
-      if (!cur || !cur.hover || cur.pinned) return
-      if (cur.id !== p.markId) return
-      scheduleGlossHide(cur.id)
+      handleMarkLeave(p.markId)
     })
     return () => {
       offHover()
       offLeave()
     }
-  }, [scheduleGlossHide])
-
-  const glossTarget = gloss ? (annots ?? []).find((a) => annotationDomKey(a) === gloss.id) : undefined
-  const chatAnno = chat ? (annots ?? []).find((a) => annotationDomKey(a) === chat.id) : undefined
-  const chatGloss = chatAnno ? glossesOf(chatAnno).find((g) => g.id === chat?.glossId) : undefined
+  }, [handleMarkHover, handleMarkLeave])
 
   return (
     <>
@@ -694,81 +601,9 @@ export function useWebMarks(deps: WebMarksDeps): ReactNode {
         onDelete={deleteMark}
         translation={deps.translation}
       />
-      {glossTarget && gloss && (
-        <GlossPanel
-          term={gloss.term}
-          glosses={glossesOf(glossTarget)}
-          {...(glossTarget.primaryGlossId ? { primaryGlossId: glossTarget.primaryGlossId } : {})}
-          global={glossTarget.global === true}
-          globalSupported={false}
-          mode={gloss.mode}
-          {...(gloss.initialLevel ? { initialLevel: gloss.initialLevel } : {})}
-          {...(gloss.markerRect ? { markerRect: gloss.markerRect } : {})}
-          {...(gloss.at ? { anchor: gloss.at } : {})}
-          tab={{
-            kind: 'web',
-            title: currentNode?.title ?? '',
-            detail: currentNode && currentNode.kind === 'web' ? currentNode.data.url : '',
-          }}
-          onMouseEnter={clearGlossTimer}
-          onMouseLeave={() => {
-            if (gloss.hover && !gloss.pinned) scheduleGlossHide(gloss.id)
-          }}
-          onInteract={() => {
-            clearGlossTimer()
-            setGloss((cur) => (cur ? { ...cur, pinned: true, hover: false } : cur))
-          }}
-          onSaveGloss={(next) => {
-            let updated = withGloss(glossTarget, next)
-            if (glossTarget.global !== true) updated = withPrimaryGloss(updated, next.id)
-            updateAnno(updated)
-          }}
-          onDeleteGloss={(glossId) => updateAnno(withoutGloss(glossTarget, glossId))}
-          onSetPrimary={(glossId) => updateAnno(withPrimaryGloss(glossTarget, glossId))}
-          onToggleGlobal={(next) => {
-            const updated: Annotation = { ...glossTarget }
-            if (next) updated.global = true
-            else delete updated.global
-            updateAnno(updated)
-          }}
-          onUnmark={() => {
-            const node = ref.current.node()
-            clearGlossTimer()
-            setGloss(null)
-            if (!node || node.kind !== 'web') return
-            webAnnotProvider()?.remove(node.id, annotationDomKey(glossTarget))
-          }}
-          onFollowUp={(g) => {
-            clearGlossTimer()
-            setChat({ id: annotationDomKey(glossTarget), glossId: g.id, term: gloss.term })
-            setGloss(null)
-          }}
-          onClose={() => {
-            clearGlossTimer()
-            setGloss(null)
-          }}
-        />
-      )}
-      {chatGloss && chat && (
-        <UnderstandChatPanel
-          key={`${chat.id}:${chat.glossId}`}
-          term={chat.term}
-          tabLabel={`${currentNode?.title ?? ''} · 网页`}
-          request={{
-            term: chat.term,
-            tab: {
-              kind: 'web',
-              title: currentNode?.title ?? '',
-              detail: currentNode && currentNode.kind === 'web' ? currentNode.data.url : '',
-            },
-          }}
-          explanation={chatGloss.body}
-          {...(chatGloss.thread ? { initialThread: chatGloss.thread } : {})}
-          onPersist={(patch) => persistUnderstand(chat.id, chat.glossId, patch)}
-          onClose={() => setChat(null)}
-        />
-      )}
+      {overlay}
+      {tipPanel}
+      {chatPanel}
     </>
   )
 }
-

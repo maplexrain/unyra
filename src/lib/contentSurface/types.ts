@@ -30,7 +30,8 @@ export interface SurfaceTarget {
 }
 
 export interface SurfaceSelection {
-  kind: 'doc' | 'pdf'
+  /** 'web' is a guest-rendered browse surface whose canonical selection is relayed to the host */
+  kind: 'doc' | 'pdf' | 'web'
   /** Selection text (rendered state, whitespace folded) */
   text: string
   /** Annotation entry (re-read from DOM; see selectionTerm in lib/annotation) */

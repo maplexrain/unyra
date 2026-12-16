@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { themeCssBlock } from '../../lib/themeTokens'
 import { isDarkTheme, useAppearance, type ThemeMode } from '../../lib/appearance'
 import type { Annotation } from '../../learn/types'
-import type { GuestSelectionPayload } from './browse/useGuestSelectionBridge'
+import type { GuestBrowseSelection } from './browse/useGuestBrowseSurface'
 import { guestMarkSpecs } from './surface/guestMarkSpecs'
 import { buildPaintScript } from '../../../shared/webMarks'
 import { buildSelectionWatcherScript } from '../../../shared/webSelectionMenu'
@@ -60,8 +60,12 @@ interface Props {
   onSuperLink: (href: string) => void
   /** Annotations to paint as marks inside the guest document */
   annotations?: Annotation[]
-  /** Guest selection menu action (understand / note / mark) */
-  onSelectionPick?: (payload: GuestSelectionPayload) => void
+  /** Guest selection snapshot / clear relayed to the host browse layer; rect already converted to host viewport coordinates */
+  onBrowseSelection?: (selection: GuestBrowseSelection | null) => void
+  /** Guest numeric hotkey relay while the host selection menu is open */
+  onGuestAction?: (action: string) => void
+  /** Whether the host selection menu is open (forwarded into the guest to gate numeric hotkeys) */
+  menuActive?: boolean
   /** Guest mark action (legacy in-guest HUD; retained for protocol compatibility) */
   onMarkAction?: (id: string, actionId: string) => void
   /** Marker entered/hovered in the guest: rect is converted to host viewport coordinates */
@@ -104,6 +108,10 @@ const BRIDGE = `<script>(function(){
     }
     if (d.type === 'exec' && typeof d.code === 'string') {
       try { (0, eval)(d.code) } catch (e) {}
+      return
+    }
+    if (d.type === 'menu-active') {
+      try { if (typeof window.__unyraSetBrowseMenuActive === 'function') window.__unyraSetBrowseMenuActive(!!d.active) } catch (e) {}
       return
     }
     if (d.type !== 'reply') return
@@ -154,6 +162,9 @@ const BRIDGE = `<script>(function(){
   }
   window.__unyraMarkLeave = function (owner, markId) {
     parent.postMessage({ __mojiSuper: true, type: 'mark-leave', owner: owner, id: markId }, '*')
+  }
+  window.__unyraReportBrowseSelection = function (sel) {
+    parent.postMessage({ __mojiSuper: true, type: 'browse-selection', selection: sel }, '*')
   }
   parent.postMessage({ __mojiSuper: true, type: 'ready' }, '*')
 })()</script>`
@@ -236,7 +247,9 @@ export default function SuperDocView({
   onMethodCall,
   onSuperLink,
   annotations,
-  onSelectionPick,
+  onBrowseSelection,
+  onGuestAction,
+  menuActive,
   onMarkAction,
   onMarkHover,
   onMarkLeave,
@@ -247,7 +260,7 @@ export default function SuperDocView({
     () =>
       buildSelectionWatcherScript(
         { understand: t('了解'), note: t('注解'), mark: t('标记'), markMarked: t('取消标记') },
-        { dark: isDarkTheme((document.documentElement.dataset.theme ?? 'light') as ThemeMode) },
+        { dark: isDarkTheme((document.documentElement.dataset.theme ?? 'light') as ThemeMode), hostMenu: true },
       ),
     [],
   )
@@ -257,14 +270,16 @@ export default function SuperDocView({
   /** The host-side functions the bridge runs are held on a ref: the listener mounts once, not rebuilt per callback identity */
   const callRef = useRef(onMethodCall)
   const superLinkRef = useRef(onSuperLink)
-  const selectionPickRef = useRef(onSelectionPick)
+  const browseSelectionRef = useRef(onBrowseSelection)
+  const guestActionRef = useRef(onGuestAction)
   const markActionRef = useRef(onMarkAction)
   const markHoverRef = useRef(onMarkHover)
   const markLeaveRef = useRef(onMarkLeave)
   useEffect(() => {
     callRef.current = onMethodCall
     superLinkRef.current = onSuperLink
-    selectionPickRef.current = onSelectionPick
+    browseSelectionRef.current = onBrowseSelection
+    guestActionRef.current = onGuestAction
     markActionRef.current = onMarkAction
     markHoverRef.current = onMarkHover
     markLeaveRef.current = onMarkLeave
@@ -272,6 +287,13 @@ export default function SuperDocView({
   useEffect(() => {
     setReady(false)
   }, [srcDoc])
+  // Host menu open/close → sandbox: gate its numeric hotkey interception while the React menu is visible
+  useEffect(() => {
+    if (!ready) return
+    const win = iframeRef.current?.contentWindow
+    if (!win) return
+    win.postMessage({ __mojiSuper: true, type: 'menu-active', active: menuActive === true }, '*')
+  }, [menuActive, ready])
 
   // Paint marks from the annotation list (initial ready handshake + every change)
   useEffect(() => {
@@ -301,7 +323,7 @@ export default function SuperDocView({
         args?: unknown
         href?: unknown
         action?: unknown
-        sel?: GuestSelectionPayload
+        selection?: unknown
         code?: unknown
         owner?: unknown
         rect?: unknown
@@ -316,10 +338,38 @@ export default function SuperDocView({
       }
       if (d.type === 'selection') {
         if (!fromOwnFrame) return
-        const sel = d.sel && typeof d.sel === 'object' ? d.sel : {}
-        selectionPickRef.current?.({
-          ...sel,
-          action: typeof d.action === 'string' ? d.action : sel.action,
+        if (typeof d.action === 'string' && d.action) guestActionRef.current?.(d.action)
+        return
+      }
+      if (d.type === 'browse-selection') {
+        if (!fromOwnFrame) return
+        if (d.selection === null || d.selection === undefined) {
+          browseSelectionRef.current?.(null)
+          return
+        }
+        const s = d.selection && typeof d.selection === 'object' ? (d.selection as Record<string, unknown>) : null
+        const frame = iframeRef.current
+        if (!s || !frame) return
+        const text = typeof s.text === 'string' ? s.text : ''
+        if (!text.trim()) return
+        const term = typeof s.term === 'string' && s.term.trim() ? s.term : text
+        const occurrence = typeof s.occurrence === 'number' && Number.isFinite(s.occurrence) && s.occurrence >= 0 ? Math.floor(s.occurrence) : 0
+        const r = s.rect && typeof s.rect === 'object' ? (s.rect as Record<string, unknown>) : null
+        if (!r) return
+        const left = Number(r.left)
+        const top = Number(r.top)
+        const width = Number(r.width)
+        const height = Number(r.height)
+        if (![left, top, width, height].every(Number.isFinite)) return
+        const fr = frame.getBoundingClientRect()
+        const start = typeof s.start === 'number' && Number.isFinite(s.start) && s.start >= 0 ? Math.floor(s.start) : undefined
+        const end = typeof s.end === 'number' && Number.isFinite(s.end) && start !== undefined && s.end > start ? Math.floor(s.end) : undefined
+        browseSelectionRef.current?.({
+          text,
+          term,
+          occurrence,
+          ...(start !== undefined && end !== undefined ? { start, end } : {}),
+          rect: { left: fr.left + left, top: fr.top + top, width, height },
         })
         return
       }

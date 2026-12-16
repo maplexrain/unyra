@@ -97,10 +97,10 @@ export function openGuestMenu(contents: WebContents, ctx: GuestMenuContext): voi
 }
 
 /**
- * Selection menu: injected once per guest (after dom-ready), then driven by the page itself —
- * selected text floats above the selection, dismissed by Esc / clicking elsewhere / scrolling
- * (see the watcher script in shared/webMarks). The click receipt goes through the same
- * `__unyraMenuPick` channel; selection info is cached in the page as `window.__unyraPickSel`.
+ * Selection watcher: injected once per guest (after dom-ready). The guest watcher only measures
+ * the selection and reports it through preload; the React browse layer renders the one shared
+ * selection menu on the host (same component as document / PDF / local files). The guest still
+ * owns selection-change reports and number-key relaying while the host menu is active.
  */
 export function injectSelectionWatcher(contents: WebContents): void {
   const l = labels()
@@ -108,7 +108,7 @@ export function injectSelectionWatcher(contents: WebContents): void {
     .executeJavaScript(
       buildSelectionWatcherScript(
         { mark: l.mark, note: l.note, understand: l.learn },
-        { dark: currentThemeIsDark(), extra: pluginSelectionItems },
+        { dark: currentThemeIsDark(), extra: pluginSelectionItems, hostMenu: true },
       ),
       true,
     )

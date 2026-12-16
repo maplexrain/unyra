@@ -270,6 +270,36 @@ const markLeave = (owner: unknown, markId: unknown): void => {
   ipcRenderer.send('web:mark-leave', { owner, markId })
 }
 
+/** Host-rendered browse-layer selection snapshot relay */
+const reportBrowseSelection = (raw: unknown): void => {
+  if (raw === null) {
+    ipcRenderer.send('web:browse-selection', null)
+    return
+  }
+  if (!raw || typeof raw !== 'object') return
+  const p = raw as Record<string, unknown>
+  const text = typeof p.text === 'string' ? p.text : ''
+  if (!text.trim()) return
+  const term = typeof p.term === 'string' && p.term.trim() ? p.term : text
+  const occurrence = typeof p.occurrence === 'number' && p.occurrence >= 0 ? p.occurrence : 0
+  const start = typeof p.start === 'number' && Number.isFinite(p.start) && p.start >= 0 ? Math.floor(p.start) : undefined
+  const end = typeof p.end === 'number' && Number.isFinite(p.end) && start !== undefined && p.end > start ? Math.floor(p.end) : undefined
+  const r = p.rect && typeof p.rect === 'object' ? (p.rect as Record<string, unknown>) : null
+  if (!r) return
+  const left = Number(r.left)
+  const top = Number(r.top)
+  const width = Number(r.width)
+  const height = Number(r.height)
+  if (![left, top, width, height].every(Number.isFinite)) return
+  ipcRenderer.send('web:browse-selection', {
+    text,
+    term,
+    occurrence,
+    ...(start !== undefined && end !== undefined ? { start, end } : {}),
+    rect: { left, top, width, height },
+  })
+}
+
 try {
   contextBridge.exposeInMainWorld('__unyraMenuPick', pick)
   contextBridge.exposeInMainWorld('__unyraPointer', readPointer)
@@ -277,6 +307,7 @@ try {
   contextBridge.exposeInMainWorld('__unyraMarkAction', markAction)
   contextBridge.exposeInMainWorld('__unyraMarkHover', markHover)
   contextBridge.exposeInMainWorld('__unyraMarkLeave', markLeave)
+  contextBridge.exposeInMainWorld('__unyraReportBrowseSelection', reportBrowseSelection)
 } catch {
   // When contextIsolation is off, contextBridge is unavailable: the page world and this world are the same, so attach directly
   const w = window as unknown as {
@@ -286,6 +317,7 @@ try {
     __unyraMarkAction?: typeof markAction
     __unyraMarkHover?: typeof markHover
     __unyraMarkLeave?: typeof markLeave
+    __unyraReportBrowseSelection?: typeof reportBrowseSelection
   }
   w.__unyraMenuPick = pick
   w.__unyraPointer = readPointer
@@ -293,4 +325,5 @@ try {
   w.__unyraMarkAction = markAction
   w.__unyraMarkHover = markHover
   w.__unyraMarkLeave = markLeave
+  w.__unyraReportBrowseSelection = reportBrowseSelection
 }

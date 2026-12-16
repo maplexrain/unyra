@@ -175,6 +175,32 @@ export function registerGuestInputIpc(): void {
       rect: { left, top, width, height },
     })
   })
+  ipcMain.on('web:browse-selection', (e, raw: unknown) => {
+    let selection: unknown = null
+    if (raw !== null && raw !== undefined) {
+      if (typeof raw !== 'object') return
+      const p = raw as Record<string, unknown>
+      const text = typeof p.text === 'string' ? p.text : ''
+      if (!text.trim()) return
+      const term = typeof p.term === 'string' && p.term.trim() ? p.term : text
+      const occurrence = typeof p.occurrence === 'number' && Number.isFinite(p.occurrence) && p.occurrence >= 0 ? Math.floor(p.occurrence) : 0
+      const r = p.rect && typeof p.rect === 'object' ? (p.rect as Record<string, unknown>) : null
+      if (!r) return
+      const num = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) ? v : 0)
+      selection = {
+        text,
+        term,
+        occurrence,
+        ...(typeof p.start === 'number' && Number.isFinite(p.start) && p.start >= 0 ? { start: Math.floor(p.start) } : {}),
+        ...(typeof p.end === 'number' && Number.isFinite(p.end) ? { end: Math.floor(p.end) } : {}),
+        rect: { left: num(r.left), top: num(r.top), width: num(r.width), height: num(r.height) },
+      }
+    }
+    const win = mainWindow()
+    if (!win) return
+    win.webContents.send('web:browse-selection', { wcId: e.sender.id, selection })
+  })
+
   ipcMain.on('web:mark-leave', (e, raw: unknown) => {
     const p = raw as Partial<Record<'owner' | 'markId', unknown>> | null
     if (!p || typeof p !== 'object') return

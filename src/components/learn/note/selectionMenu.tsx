@@ -40,6 +40,8 @@ interface Props {
   runAction: (key: MenuAction['key']) => void
   /** Close the menu */
   onClose: () => void
+  /** Extra host-contributed items after the built-ins (e.g. plugin selection actions on web tabs) */
+  extraItems?: SelectionMenuItem[]
 }
 
 /** The native title holds a summary only: stuffing the whole 1000-char segment into title would become a long, hard-to-read bar */
@@ -49,7 +51,7 @@ function titlePreview(text: string): string {
 }
 
 /** The selection menu itself: a fixed-position overlay, positioned by the upper layer into style */
-export function SelectionMenuPopup({ menu, menuRef, menuClosing, runAction, onClose }: Props) {
+export function SelectionMenuPopup({ menu, menuRef, menuClosing, runAction, onClose, extraItems }: Props) {
   /* ---------- Menu items: shared by rendering and number keys ---------- */
 
   // No selection means no menu (menu still exists on the exit-animation frame, so it renders as usual)
@@ -72,6 +74,7 @@ export function SelectionMenuPopup({ menu, menuRef, menuClosing, runAction, onCl
     hotkey: def.hotkey,
     onClick: () => runAction(def.key),
   }))
+  if (extraItems && extraItems.length) items.push(...extraItems)
 
   return (
     <div
