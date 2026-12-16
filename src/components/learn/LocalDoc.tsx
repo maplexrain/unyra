@@ -25,6 +25,7 @@ import { toggleEditorPreview } from './editor/previewBus'
 import { DocContextMenu } from './note/docContextMenu'
 import { useDocContextMenu, type SourceSpan } from './note/useDocContextMenu'
 import { useSurfaceSelection, type SurfaceAnnotationStore } from './surface/useSurfaceSelection'
+import { sanitizeSandboxHtml } from '../../lib/sanitizeSandboxHtml'
 import { useLocalDocAnnotations } from './localDocAnnotations'
 import { setAnnotHost, type AnnotHost } from './annotStatsHost'
 import { annotationDomKey, annotationAnchorOf } from '../../learn/annotationModel'
@@ -702,12 +703,7 @@ export default function LocalDoc({
     )
   }
 
-  const safeHtml = isHtml
-    ? // HTML preview uses an iframe + empty sandbox: strip scripts and modulepreload links, avoiding script-execution blocks or CORS errors in the sandbox iframe
-      text
-        .replace(/<script\b[^<]*(?:(?!<\/script>)<[^<]*)*<\/script>/gi, '')
-        .replace(/<link\b[^>]*\brel=["']?(?:modulepreload|preload)["']?[^>]*>/gi, '')
-    : ''
+  const safeHtml = isHtml ? sanitizeSandboxHtml(text) : ''
 
   return (
     <>

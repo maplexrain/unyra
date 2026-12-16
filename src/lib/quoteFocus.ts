@@ -135,13 +135,14 @@ function reveal(root: HTMLElement, range: Range): boolean {
   if (!visible) range.startContainer.parentElement?.scrollIntoView({ block: 'center' })
 
   // scrollIntoView (non-smooth) completes synchronously; the next frame's rect is already the scrolled position
-  const draw = () => drawFlash(root.ownerDocument, win, range)
-  if (typeof win.requestAnimationFrame === 'function') win.requestAnimationFrame(draw)
-  else win.setTimeout(draw, 16)
+  // Host-realm frame/scheduler: frame-window timers are blocked inside sandboxed iframes
+  const draw = () => drawFlash(root.ownerDocument, range)
+  if (typeof window.requestAnimationFrame === 'function') window.requestAnimationFrame(draw)
+  else window.setTimeout(draw, 16)
   return true
 }
 
-function drawFlash(doc: Document, win: Window, range: Range): void {
+function drawFlash(doc: Document, range: Range): void {
   const raw = typeof range.getClientRects === 'function' ? Array.from(range.getClientRects()) : []
   const rects = raw.filter((r) => r.width > 0 && r.height > 0)
   if (!rects.length) {
@@ -159,5 +160,6 @@ function drawFlash(doc: Document, win: Window, range: Range): void {
     return el
   })
   if (!layers.length) return
-  win.setTimeout(() => layers.forEach((el) => el.remove()), FLASH_MS)
+  // Host timer: see reveal
+  window.setTimeout(() => layers.forEach((el) => el.remove()), FLASH_MS)
 }

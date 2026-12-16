@@ -88,11 +88,13 @@ export function useBrowseSurface({
     let raf = 0
     let applying = false
 
-    const doc = root.ownerDocument
-    const win = doc.defaultView
-    const MO: typeof MutationObserver | undefined = win?.MutationObserver ?? (typeof MutationObserver !== 'undefined' ? MutationObserver : undefined)
-    const rafFn = win?.requestAnimationFrame?.bind(win) ?? requestAnimationFrame
-    const cafFn = win?.cancelAnimationFrame?.bind(win) ?? cancelAnimationFrame
+    // Host-realm observer/timers: iframe `contentWindow` MutationObserver/requestAnimationFrame
+    // callbacks are scheduled under the frame's sandbox policy, which blocks script execution for
+    // `sandbox="allow-same-origin"` frames (no allow-scripts). They still observe/bind the frame DOM.
+    const MO: typeof MutationObserver | undefined =
+      typeof MutationObserver !== 'undefined' ? MutationObserver : undefined
+    const rafFn = (cb: FrameRequestCallback) => window.requestAnimationFrame(cb)
+    const cafFn = (id: number) => window.cancelAnimationFrame(id)
 
     const applyFull = () => {
       if (disposed) return

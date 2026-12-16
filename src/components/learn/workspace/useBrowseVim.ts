@@ -113,6 +113,9 @@ function scrollSelectionIntoView(sel: Selection): void {
 
 /** Check whether the caret sits on annotated text: show the tip popup if so, hide it otherwise */
 function checkAnnotationAtCursor(sel: Selection | null): void {
+  // Focus moving into the shared marker tip (manual gloss textarea, buttons, follow-up dialog)
+  // changes document selection; that is not "the caret left the mark" and must not close the tip.
+  if (isEditableTarget(document.activeElement)) return
   if (!sel || sel.rangeCount === 0) {
     hideAnnotationPopup()
     return

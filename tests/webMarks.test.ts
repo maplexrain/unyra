@@ -128,6 +128,26 @@ describe('画标注：直接包进网页 DOM', () => {
     expect(got.map((el) => el.textContent).join('')).toContain('有一句')
   })
 
+  it('外部宿主 tip：hover 上报普通对象而非 DOMRect（contextBridge 序列化不会丢字段）', () => {
+    const seen: unknown[] = []
+    ;(window as any).__unyraMarkHover = (...args: unknown[]) => seen.push(args)
+    try {
+      new Function(buildPaintScript([mark('这里有一句要记的话。')], { externalHover: true, owner: 'test' }))()
+      const span = marks('mark')[0]
+      span.getBoundingClientRect = () =>
+        ({ left: 10, top: 20, width: 120, height: 16, right: 130, bottom: 36, x: 10, y: 20, toJSON() {} }) as DOMRect
+      span.dispatchEvent(new Event('mouseenter'))
+      expect(seen).toHaveLength(1)
+      const [, markId, rect] = seen[0] as [string, string, Record<string, number>]
+      expect(markId).toBe('这里有一句要记的话。')
+      // A DOMRect instance loses its accessors across contextBridge; a plain rect survives structured clone.
+      expect(Object.keys(rect).sort()).toEqual(['height', 'left', 'top', 'width'])
+      expect(JSON.parse(JSON.stringify(rect))).toEqual({ left: 10, top: 20, width: 120, height: 16 })
+    } finally {
+      delete (window as any).__unyraMarkHover
+    }
+  })
+
   it('注解不占网页的指针事件（悬停才出卡片，不吃点击）', () => {
     paint([{ term: '这里有一句要记的话。', body: '这条要复习', kind: 'note', occurrence: 0 }])
     const got = marks('note')

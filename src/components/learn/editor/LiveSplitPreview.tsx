@@ -21,6 +21,7 @@ import { createPreviewSelectionLink, PreviewSelectionLinkContext, type PreviewSe
 
 import { highlightPreviewElement, type SourceLineInfo } from './previewHighlight'
 import { useDebouncedValue } from '../../../lib/useDebouncedValue'
+import { sanitizeSandboxHtml } from '../../../lib/sanitizeSandboxHtml'
 
 /**
  * Edit-pane cursor sync context: as the edit-pane cursor moves, drive the preview to follow
@@ -352,11 +353,8 @@ export default function LiveSplitPreview({
 
     const isHtml = ext === '.html' || ext === '.htm'
     if (isHtml) {
-      // Strip external links and scripts, render safely (incremental replacement, see HtmlPreviewFrame)
-      const safeHtml = value
-        .replace(/<script\b[^<]*(?:(?!<\/script>)<[^<]*)*<\/script>/gi, '')
-        .replace(/<link\b[^>]*\brel=["']?(?:modulepreload|preload)["']?[^>]*>/gi, '')
-      return <HtmlPreviewFrame html={safeHtml} />
+      // Strip executable surfaces before the sandboxed preview iframe (see sanitizeSandboxHtml)
+      return <HtmlPreviewFrame html={sanitizeSandboxHtml(value)} />
     }
 
     const isTypst = ext === '.typ' || ext === '.typst'

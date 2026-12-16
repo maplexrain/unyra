@@ -204,6 +204,18 @@ export function useSurfaceSelection({
    * or clobber each other's actions.
    */
   const [tip, setTip] = useState<TipState | null>(null)
+  /**
+   * Track the actual root element identity in state: callers can mount the content root after
+   * an async load / tab transition while this hook stayed mounted with a null ref, and effect
+   * deps on `html/content` may not change at that moment. Without this, hover/click marker
+   * listeners silently never attach.
+   */
+  const [rootEl, setRootEl] = useState<HTMLElement | null>(null)
+  useLayoutEffect(() => {
+    const current = rootRef.current
+    if (current !== rootEl) setRootEl(current)
+    // Run after every render: refs attach after commit and do not trigger a render by themselves
+  })
   const tipRef = useRef<TipState | null>(null)
   tipRef.current = tip
   const tipTokenRef = useRef(0)
@@ -263,9 +275,11 @@ export function useSurfaceSelection({
       // Right-click has its own menu (copy / paste / locate source); the two would stack if both popped at once
       if (e.button !== 0) return
       const rootNow = rootRef.current
-      const docNow = rootNow?.ownerDocument ?? initialDoc
-      const winNow = docNow.defaultView ?? window
-      winNow.setTimeout(() => {
+      if (!rootNow) return
+      // Always schedule on the host window. A timer queued through a sandboxed iframe's
+      // contentWindow.setTimeout runs inside that frame's policy and Chromium rejects it with
+      // "Blocked script execution in 'about:srcdoc' because ... 'allow-scripts' is not set".
+      window.setTimeout(() => {
         const root = rootRef.current
         if (!root) return
         const sel = (root.ownerDocument.defaultView ?? window).getSelection()
@@ -381,8 +395,8 @@ export function useSurfaceSelection({
 
   const scheduleTipHide = () => {
     clearTipHide()
-    const win = rootRef.current?.ownerDocument.defaultView ?? window
-    tipHideTimerRef.current = win.setTimeout(() => {
+    // Host timer: iframe contentWindow timers are blocked by the sandbox (no allow-scripts)
+    tipHideTimerRef.current = window.setTimeout(() => {
       tipHideTimerRef.current = null
       const cur = tipRef.current
       if (cur && cur.hover && !cur.pinned) setTip(null)
@@ -481,19 +495,18 @@ export function useSurfaceSelection({
   // Hover / click / imperative-open on rendered markers. Listens on the surface root (host DOM
   // or iframe body), so the surface's own GlossPanel state is the only tip controller.
   useEffect(() => {
-    const root = rootRef.current
+    const root = rootEl
     if (!root) return
-    const doc = root.ownerDocument
-    const win = doc.defaultView ?? window
     const clearHide = () => {
       if (tipHideTimerRef.current != null) {
-        win.clearTimeout(tipHideTimerRef.current)
+        window.clearTimeout(tipHideTimerRef.current)
         tipHideTimerRef.current = null
       }
     }
     const scheduleHide = () => {
       clearHide()
-      tipHideTimerRef.current = win.setTimeout(() => {
+      // Host timer; see scheduleTipHide
+      tipHideTimerRef.current = window.setTimeout(() => {
         tipHideTimerRef.current = null
         const cur = tipRef.current
         if (cur && cur.hover && !cur.pinned) setTip(null)
@@ -536,7 +549,7 @@ export function useSurfaceSelection({
       root.removeEventListener(MARKER_TIP_OPEN_EVENT, onTipOpen)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [html, content, rebindKey])
+  }, [html, content, rebindKey, rootEl])
 
   const tipActive = tip !== null
   // Keep the hover tip hugging its mark while scrolling; hide it if the mark scrolls out of view.
@@ -545,11 +558,11 @@ export function useSurfaceSelection({
     const root = rootRef.current
     if (!root) return
     const doc = root.ownerDocument
-    const win = doc.defaultView ?? window
     let raf = 0
     const follow = () => {
       if (raf) return
-      raf = win.requestAnimationFrame(() => {
+      // Host rAF; scheduling through a sandboxed iframe's window is blocked
+      raf = window.requestAnimationFrame(() => {
         raf = 0
         const cur = tipRef.current
         const rootNow = rootRef.current
@@ -576,11 +589,12 @@ export function useSurfaceSelection({
       follow()
     }
     const docs = new Set<Document>([document, doc])
-    const wins = new Set<Window>([window, win])
+    const wins = new Set<Window>([window])
+    if (doc.defaultView) wins.add(doc.defaultView)
     for (const d of docs) d.addEventListener('scroll', onScroll, true)
     for (const w of wins) w.addEventListener('scroll', onScroll, true)
     return () => {
-      if (raf) win.cancelAnimationFrame(raf)
+      if (raf) window.cancelAnimationFrame(raf)
       for (const d of docs) d.removeEventListener('scroll', onScroll, true)
       for (const w of wins) w.removeEventListener('scroll', onScroll, true)
     }
