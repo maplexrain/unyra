@@ -114,18 +114,18 @@ const fail = (reason: string): ConnectCheck => ({ ok: false, reason })
 export function canConnect(state: V4GraphCore, from: string, to: string): ConnectCheck {
   const fromNode = state.nodes[from]
   const toNode = state.nodes[to]
-  if (!fromNode) return fail(`上游节点 ${from} 不存在`)
-  if (!toNode) return fail(`下游节点 ${to} 不存在`)
-  if (from === to) return fail('节点不能连自己')
-  if (fromNode.goalId !== toNode.goalId) return fail('跨目标不能连线')
-  if (fromNode.kind === 'group') return fail('归纳节点只能被上级挂载，不能再向下游连线')
+  if (!fromNode) return fail(`Upstream node ${from} does not exist`)
+  if (!toNode) return fail(`Downstream node ${to} does not exist`)
+  if (from === to) return fail('A node cannot connect to itself')
+  if (fromNode.goalId !== toNode.goalId) return fail('Cannot connect across goals')
+  if (fromNode.kind === 'group') return fail('A group node can only be attached upstream, not connected downstream')
   if ((indexOf(state.edges).out.get(from) ?? []).some((e) => e.to === to)) {
-    return fail('这条连线已经存在')
+    return fail('This edge already exists')
   }
   if (parentsOf(state, to).length > 0) {
-    return fail(`「${toNode.title}」已经有上级了：每个节点只能有一个上游`)
+    return fail(`"${toNode.title}" already has a parent: each node can have only one upstream`)
   }
-  if (wouldCreateCycle(state, from, to)) return fail('这条连线会成环')
+  if (wouldCreateCycle(state, from, to)) return fail('This edge would create a cycle')
   return { ok: true }
 }
 

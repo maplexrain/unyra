@@ -53,7 +53,7 @@ export function workApiDocKeysFor(role: AgentProfileId): ReadonlySet<string> {
 
 /** Node path addressing view (rendered only for voices holding the api.node group, appended after the P1 cheat sheet) */
 export const NODE_PATH_NOTE =
-  "- path 寻址：'' = 当前节点；'极限' = 本目标标题；'极限/资料.md' = 文件节点；'#id' = 直接给节点 id。找不到时回执会列候选，照着改一次就对。"
+  "- path addressing: '' = current node; 'Calculus/Limits' = a title path in this goal; 'Calculus/Limits/Notes.md' = a file node; '#id' = a raw node id. If not found, the receipt lists candidates — fix it once from there."
 
 /**
  * Universal shared prefix (P0-A): the absolute starting block of every agent's system

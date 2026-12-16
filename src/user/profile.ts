@@ -1,12 +1,14 @@
 import {
   AVATAR_MAX_URL,
-  GENDER_LABEL,
   GENDER_OPTIONS,
+  EDUCATION_OPTIONS,
+  ROLE_OPTIONS,
   emptyProfile,
   type Gender,
   type UserProfile,
 } from './types'
 import { isAssetUrl } from './assets'
+import { t } from '../i18n'
 
 /**
  * Pure functions for the user profile: parsing, display-derived values, and a profile blurb
@@ -79,16 +81,39 @@ export function normalizeProfile(raw: unknown): UserProfile {
   }
 }
 
+const PROFILE_OPTION_VALUES = [...ROLE_OPTIONS, ...EDUCATION_OPTIONS]
+
+/**
+ * Display label for preset role / education values. Stored profile values stay canonical
+ * (Chinese) so existing user.yaml data and model-facing text remain stable; the UI renders
+ * them in the current interface language.
+ */
+export function localizeProfileOption(value: string): string {
+  const v = value.trim()
+  if (!v) return ''
+  return PROFILE_OPTION_VALUES.includes(v) ? t(v) : v
+}
+
+/** Map a localized preset label back to its canonical stored value; free-form stays as typed. */
+export function canonicalProfileOption(value: string): string {
+  const v = value.trim()
+  if (!v) return ''
+  for (const option of PROFILE_OPTION_VALUES) {
+    if (option === v || t(option) === v) return option
+  }
+  return v
+}
+
 /** Display name: nickname → fallback */
-export function displayName(profile: UserProfile, fallback = '未命名用户'): string {
+export function displayName(profile: UserProfile, fallback = 'Unnamed user'): string {
   return profile.nickname || fallback
 }
 
 /** First character for the text avatar (first Chinese character; uppercase first letter for English) */
 export function initials(profile: UserProfile): string {
   const s = displayName(profile, '')
-  if (!s) return '？'
-  const ch = Array.from(s)[0] ?? '？'
+  if (!s) return '?'
+  const ch = Array.from(s)[0] ?? '?'
   return /[a-z]/i.test(ch) ? ch.toUpperCase() : ch
 }
 
@@ -131,29 +156,29 @@ export function profilePromptBlock(profile: UserProfile | undefined | null, fall
   if (!profile) return ''
   const rows: string[] = []
   const who = profile.nickname || fallbackName
-  if (who) rows.push(`- 称呼：${who}`)
-  if (profile.age !== null) rows.push(`- 年龄：${profile.age}`)
-  if (profile.gender !== 'undisclosed') rows.push(`- 性别：${GENDER_LABEL[profile.gender]}`)
-  if (profile.education) rows.push(`- 教育程度：${profile.education}`)
-  if (profile.major) rows.push(`- 专业背景：${profile.major}`)
-  if (profile.role) rows.push(`- 当前身份：${profile.role}`)
-  if (profile.experience) rows.push(`- 工作经验：${profile.experience}`)
-  if (profile.skills) rows.push(`- 已掌握技能：${profile.skills}`)
+  if (who) rows.push(`- Name: ${who}`)
+  if (profile.age !== null) rows.push(`- Age: ${profile.age}`)
+  if (profile.gender !== 'undisclosed') rows.push(`- Gender: ${profile.gender}`)
+  if (profile.education) rows.push(`- Education: ${profile.education}`)
+  if (profile.major) rows.push(`- Major background: ${profile.major}`)
+  if (profile.role) rows.push(`- Current role: ${profile.role}`)
+  if (profile.experience) rows.push(`- Work experience: ${profile.experience}`)
+  if (profile.skills) rows.push(`- Skills: ${profile.skills}`)
 
   if (!rows.length && !profile.language) return ''
 
-  const parts = ['学习者画像（据此定制讲解，不要生硬复述，也不要臆断未填写的信息）：']
+  const parts = ['Learner profile (tailor explanations to it; do not recite it stiffly or assume unfilled fields):']
   if (profile.language) {
-    parts.push(`- 讲解语言：${profile.language}。**请用${profile.language}撰写全部讲解与回复。**`)
+    parts.push(`- Explanation language: ${profile.language}. **Write all explanations and replies in ${profile.language}.**`)
   }
   parts.push(...rows)
   parts.push(
     '',
-    '据此调整：',
-    '- 讲解深度、术语密度与节奏要匹配其教育程度与专业背景；基础薄弱处先补前置知识，',
-    '  有相关基础的地方不必从零讲起。',
-    '- 优先用贴近其专业背景、当前身份与工作经验的例子和场景。',
-    '- 不要根据年龄、性别等预设立场或限制其学习范围。',
+    'Adjust accordingly:',
+    '- Match explanation depth, terminology density, and pace to their education and major background; fill prerequisites first where foundations are weak,',
+    '  and do not start from zero where relevant background exists.',
+    '- Prefer examples and scenarios close to their major background, current role, and work experience.',
+    '- Do not make assumptions or limit their learning scope based on age, gender, etc.',
   )
   return parts.join('\n')
 }

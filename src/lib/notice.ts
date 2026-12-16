@@ -35,7 +35,9 @@ import { useSyncExternalStore } from 'react'
 import { native, type NoticeSettings, type WebFetchResult } from './native'
 import { NOTICE_TIMEOUT_MS, noticeUrlForRequest } from './noticeConfig'
 import { precacheNoticeImages } from './noticeImageCache'
-import { t } from '../i18n'
+import { localizeNotices, normalizeNoticeTranslations } from './noticeTranslate'
+import { resolveTargetLang } from '../learn/web/translator'
+import { subscribeLocale, t } from '../i18n'
 
 /* ---------- Data shape ---------- */
 
@@ -83,7 +85,7 @@ export interface NoticeFeed {
 export type NoticeStore = NoticeSettings
 
 /** Defaults: pop every open, never popped, none read */
-export const DEFAULT_NOTICE_STORE: NoticeStore = { autoShow: true, shownVersion: '', readIds: [] }
+export const DEFAULT_NOTICE_STORE: NoticeStore = { autoShow: true, shownVersion: '', readIds: [], translations: {} }
 
 /* ---------- Validation (pure functions) ---------- */
 
@@ -379,6 +381,9 @@ export interface NoticeSnapshot {
 
 let store: NoticeStore = { ...DEFAULT_NOTICE_STORE }
 let notices: RemoteNotice[] = []
+let rawNotices: RemoteNotice[] = []
+let localizeSeq = 0
+let localeWired = false
 let loading = false
 let fail: NoticeFailReason | null = null
 let failDetail: string | undefined
@@ -412,6 +417,7 @@ export function noticeSnapshot(): NoticeSnapshot {
 
 /** Read local state once and load it into the snapshot. **Idempotent**: one call in the startup flow is enough */
 export async function loadNoticeStore(): Promise<NoticeStore> {
+  ensureLocaleWatch()
   try {
     store = normalizeStore(await native().notice.get())
   } catch (err) {
@@ -421,6 +427,38 @@ export async function loadNoticeStore(): Promise<NoticeStore> {
   return store
 }
 
+function ensureLocaleWatch(): void {
+  if (localeWired) return
+  localeWired = true
+  subscribeLocale(() => {
+    localizeSeq += 1
+    if (rawNotices.length) void applyLocalizedNotices(rawNotices)
+  })
+}
+
+async function applyLocalizedNotices(raw: RemoteNotice[]): Promise<void> {
+  const seq = ++localizeSeq
+  try {
+    let localized = await localizeNotices(raw, store.translations)
+    while (seq === localizeSeq && localized.lang !== resolveTargetLang()) {
+      localized = await localizeNotices(raw, localized.translations)
+    }
+    if (seq !== localizeSeq) return
+    notices = localized.notices
+    if (localized.changed) {
+      await persistStore({ translations: localized.translations })
+    } else {
+      publish()
+    }
+    void precacheNoticeImages(notices)
+  } catch (err) {
+    if (seq !== localizeSeq) return
+    notices = raw
+    publish()
+    console.warn('[notice] 公告本地化失败，回退原文：', err)
+  }
+}
+
 /** Converge the shape read from the main process once more: things across the process boundary can't be trusted directly */
 function normalizeStore(raw: NoticeStore | null | undefined): NoticeStore {
   if (!raw || typeof raw !== 'object') return { ...DEFAULT_NOTICE_STORE }
@@ -428,6 +466,7 @@ function normalizeStore(raw: NoticeStore | null | undefined): NoticeStore {
     autoShow: typeof raw.autoShow === 'boolean' ? raw.autoShow : true,
     shownVersion: typeof raw.shownVersion === 'string' ? raw.shownVersion : '',
     readIds: Array.isArray(raw.readIds) ? raw.readIds.filter((id): id is string => typeof id === 'string') : [],
+    translations: normalizeNoticeTranslations(raw.translations),
   }
 }
 
@@ -522,19 +561,20 @@ async function runRefresh(): Promise<NoticeFetchResult> {
   } catch (err) {
     result = { ok: false, reason: 'network', detail: err instanceof Error ? err.message : String(err) }
   }
+  ensureLocaleWatch()
+  const wasLoading = loading
   loading = false
   if (result.ok) {
-    notices = result.notices
+    rawNotices = result.notices
     fail = null
     failDetail = undefined
-    // Pre-warm/cache all images appearing in the notice, avoiding images failing to load now and then due to network
-    void precacheNoticeImages(notices)
+    await applyLocalizedNotices(rawNotices)
   } else {
     fail = result.reason
     failDetail = result.detail
     // If it can't be fetched, keep using the previous notices (the manual entry still shows those), but record the failure reason as-is
+    if (wasLoading) publish()
   }
-  publish()
   return result
 }
 

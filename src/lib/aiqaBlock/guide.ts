@@ -1,14 +1,14 @@
 /**
  * AIQA syntax guide for the teaching Agent (used in system prompts and onboarding guidance).
  */
-export const AIQA_SYNTAX_GUIDE = `AI 随文问答考察块：用三个反引号 + aiqa 在教学文档中插入随文互动考察组件（类似于随堂口试、理解力摸底或阶段性检验）。
-- 语法格式：
+export const AIQA_SYNTAX_GUIDE = `AI inline Q&A check block: use three backticks + aiqa to insert an inline interactive check component into a teaching document (like an oral quiz, comprehension check, or stage assessment).
+- Syntax:
 \`\`\`aiqa
-- system: 你是一个经验丰富的计算机体系结构老师，你需要在这里考察学生对于虚拟内存和分页机制的理解，可以依次询问虚拟地址转换、TLB 命中率与缺页中断，考察范围仅限内存管理核心概念。
-- question: 请你简单叙述一下从虚拟地址到物理地址的转换过程是怎样的？
+- system: You are an experienced computer architecture teacher. Here assess the student's understanding of virtual memory and paging; you may ask in sequence about virtual address translation, TLB hit rate, and page faults, limited to core memory-management concepts.
+- question: Briefly describe how a virtual address is translated to a physical address.
 \`\`\`
-- 语法说明：
-  · system：AI 考官的系统提示词，明确设定 AI 的提问角色、考察目标、知识范围与循序渐进的引导策略；
-  · question：AI 的固定开场白问题，直接展示在文档卡片首行，引导学习者作答。
-- 交互表现：文档中默认渲染为直角卡片（无圆角），包含问题开场白与下方输入框；学习者提交回答后自动激活独立的 AI 考官展开聊天区，采用气泡进行多轮针对性问答考察，支持随时「重新回答」重置上下文。
-- 适用场景：在讲解完关键核心概念、易错难点或阶段性推导后，积极主动插入该组件，检验学习者的掌握程度与认知盲点。`
+- Syntax notes:
+  · system: the AI examiner's system prompt, defining the questioning role, assessment goal, knowledge scope, and step-by-step guidance strategy;
+  · question: the AI's fixed opening question, displayed directly on the first line of the document card to prompt the learner to answer.
+- Interaction: rendered by default as a square-cornered card (no rounded corners) with the opening question and an input box below; after the learner submits, an independent AI examiner chat area activates with bubbles for multi-turn targeted Q&A, and "Answer again" can reset the context at any time.
+- When to use: proactively insert this component after explaining key core concepts, common pitfalls, or stage derivations to check the learner's mastery and blind spots.`

@@ -7,6 +7,12 @@
  * inconsistent keys.
  */
 import agentUi from './agent-ui'
+import agentNames from './agent-names'
+import coverage from './coverage'
+import coverageMore from './coverage-more'
+import coveragePages from './coverage-pages'
+import coverageCatalog from './coverage-catalog'
+import coverageExtra from './coverage-extra'
 import learnShell from './learn-shell'
 import learnViews from './learn-views'
 import libUi from './lib-ui'
@@ -21,6 +27,7 @@ import webUi from './web-ui'
 
 export const en: Record<string, string> = {
   ...agentUi,
+  ...agentNames,
   ...learnShell,
   ...learnViews,
   ...libUi,
@@ -32,4 +39,9 @@ export const en: Record<string, string> = {
   ...usageUi,
   ...videoUi,
   ...webUi,
+  ...coverage,
+  ...coverageMore,
+  ...coveragePages,
+  ...coverageCatalog,
+  ...coverageExtra,
 }

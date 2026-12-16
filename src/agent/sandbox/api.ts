@@ -40,11 +40,11 @@ export function clip(text: string, limit = MAX_RESULT_CHARS): string {
   if (text.length <= limit) return text
   return (
     text.slice(0, limit) +
-    '\n…（结果过长已截断：共 ' +
+    '\n…(result too long, truncated: ' +
     text.length +
-    ' 字符，单次上限 ' +
+    ' chars total, per-call limit ' +
     limit +
-    '；未落盘，请缩小查询或分片读取）'
+    '; not persisted — narrow your query or read in chunks)'
   )
 }
 

@@ -87,7 +87,7 @@ export function installMcp(api: Record<string, unknown>, opts: SandboxOptions, l
     const list = servers()
     if (!list.length) {
       return {
-        fail: fail('这个 agent 没有配置 MCP 服务器（去「智能体设置 → MCP」里加一台，或直接编辑 mcp.json）', {
+        fail: fail('This agent has no MCP servers configured (add one in "Agent settings → MCP", or edit mcp.json directly)', {
           code: 'MCP_NONE',
         }),
       }
@@ -96,7 +96,7 @@ export function installMcp(api: Record<string, unknown>, opts: SandboxOptions, l
     if (raw === undefined || raw === null || (typeof raw === 'string' && !raw.trim())) {
       if (list.length === 1) return { cfg: list[0] }
       return {
-        fail: fail('配了多台 MCP 服务器，必须用 server 指定：' + ids, {
+        fail: fail('Multiple MCP servers configured; specify one with server: ' + ids, {
           code: 'MCP_SERVER_REQUIRED',
           servers: list.map((s) => s.id),
         }),
@@ -104,7 +104,7 @@ export function installMcp(api: Record<string, unknown>, opts: SandboxOptions, l
     }
     if (typeof raw !== 'string') {
       return {
-        fail: fail(`server 参数要是字符串（收到 ${gotOf(raw)}）；现有：${ids}`, {
+        fail: fail(`server must be a string (got ${gotOf(raw)}); existing: ${ids}`, {
           code: 'MCP_SERVER_TYPE',
           servers: list.map((s) => s.id),
         }),
@@ -115,7 +115,7 @@ export function installMcp(api: Record<string, unknown>, opts: SandboxOptions, l
     return hit
       ? { cfg: hit }
       : {
-          fail: fail(`没有这台 MCP 服务器：${id}；现有：${ids}`, {
+          fail: fail(`No such MCP server: ${id}; existing: ${ids}`, {
             code: 'MCP_SERVER_NOT_FOUND',
             server: id,
             servers: list.map((s) => s.id),
@@ -130,7 +130,7 @@ export function installMcp(api: Record<string, unknown>, opts: SandboxOptions, l
     params?: unknown,
   ): Promise<McpCallResult> => {
     const native = getNativeMcp()
-    if (!native) return { ok: false, error: '当前宿主没有接上 MCP 客户端（需要桌面端主进程）' }
+    if (!native) return { ok: false, error: 'Host has no MCP client connected (requires the desktop main process)' }
     try {
       return await native.call({ config: cfg, method, params })
     } catch (err) {
@@ -141,7 +141,7 @@ export function installMcp(api: Record<string, unknown>, opts: SandboxOptions, l
   /** List-call receipt: flatten some array field from the main-process reply into items */
   const listOf = async (cfg: McpServerConfig, method: McpMethod, field: string): Promise<Rec> => {
     const r = await bridge(cfg, method)
-    if (!r.ok) return fail(r.error ?? '列取失败', { server: cfg.id })
+    if (!r.ok) return fail(r.error ?? 'List failed', { server: cfg.id })
     const result = isRec(r.result) ? r.result : {}
     const items = Array.isArray(result[field]) ? (result[field] as unknown[]) : []
     return { ok: true, server: cfg.id, items }
@@ -157,7 +157,7 @@ export function installMcp(api: Record<string, unknown>, opts: SandboxOptions, l
       .map((t) => textOf(t.name))
       .filter(Boolean)
     if (!names.length) return ''
-    return '可用工具：' + names.slice(0, 12).join(' / ') + (names.length > 12 ? ' …' : '')
+    return 'Available tools: ' + names.slice(0, 12).join(' / ') + (names.length > 12 ? ' …' : '')
   }
 
   wrapApi(
@@ -166,7 +166,7 @@ export function installMcp(api: Record<string, unknown>, opts: SandboxOptions, l
     () => {
       const list = servers()
       if (!list.length) {
-        return fail('这个 agent 没有配置 MCP 服务器（去「智能体设置 → MCP」里加一台，或直接编辑 mcp.json）', {
+        return fail('This agent has no MCP servers configured (add one in "Agent settings → MCP", or edit mcp.json directly)', {
           code: 'MCP_NONE',
         })
       }
@@ -185,7 +185,7 @@ export function installMcp(api: Record<string, unknown>, opts: SandboxOptions, l
     async (args) => {
       const raw = isRec(args[0]) ? args[0].server ?? args[0].id : args[0]
       const { cfg, fail: why } = pick(raw)
-      if (!cfg) return why ?? fail('选服务器失败')
+      if (!cfg) return why ?? fail('Server selection failed')
       return await listOf(cfg, 'tools', 'tools')
     },
     log,
@@ -207,18 +207,18 @@ export function installMcp(api: Record<string, unknown>, opts: SandboxOptions, l
       const rawInput = obj ? obj.arguments ?? obj.args : args[2]
 
       const { cfg, fail: why } = pick(rawServer)
-      if (!cfg) return why ?? fail('选服务器失败')
+      if (!cfg) return why ?? fail('Server selection failed')
 
       const name = textOf(rawTool)
       if (!name) {
-        return fail('mcp.call 没取到工具名（收到参数：' + gotOf(rawServer, rawTool, rawInput) + '）', {
+        return fail('mcp.call got no tool name (received args: ' + gotOf(rawServer, rawTool, rawInput) + ')', {
           code: 'MCP_TOOL_MISSING',
           got: { server: textOf(rawServer) || null, tool: rawTool ?? null },
-          hint: '两种写法：mcp.call(server, tool, args) 或 mcp.call({ server, tool, arguments })',
+          hint: 'Two forms: mcp.call(server, tool, args) or mcp.call({ server, tool, arguments })',
         })
       }
       if (rawInput !== undefined && rawInput !== null && !isRec(rawInput)) {
-        return fail(`mcp.call 的 arguments 要是对象（收到 ${gotOf(rawInput)}）`, {
+        return fail(`mcp.call arguments must be an object (got ${gotOf(rawInput)})`, {
           code: 'MCP_ARGS_TYPE',
           server: cfg.id,
           tool: name,
@@ -228,13 +228,13 @@ export function installMcp(api: Record<string, unknown>, opts: SandboxOptions, l
       const r = await bridge(cfg, 'callTool', { name, arguments: isRec(rawInput) ? rawInput : {} })
       if (!r.ok) {
         const hint = await toolsHintOf(cfg)
-        return fail(r.error ?? '工具调用失败', { server: cfg.id, tool: name, ...(hint ? { hint } : {}) })
+        return fail(r.error ?? 'Tool call failed', { server: cfg.id, tool: name, ...(hint ? { hint } : {}) })
       }
       const result = isRec(r.result) ? r.result : {}
       // The tool errors itself out (isError in the MCP spec): this is a failure, but keep the raw reply for the model to see
       if (result.isError === true) {
         const hint = await toolsHintOf(cfg)
-        return fail(contentTextOf(result.content) || '工具返回 isError（没有文本内容）', {
+        return fail(contentTextOf(result.content) || 'Tool returned isError (no text content)', {
           server: cfg.id,
           tool: name,
           result,
@@ -252,7 +252,7 @@ export function installMcp(api: Record<string, unknown>, opts: SandboxOptions, l
     async (args) => {
       const raw = isRec(args[0]) ? args[0].server ?? args[0].id : args[0]
       const { cfg, fail: why } = pick(raw)
-      if (!cfg) return why ?? fail('选服务器失败')
+      if (!cfg) return why ?? fail('Server selection failed')
       return await listOf(cfg, 'resources', 'resources')
     },
     log,
@@ -266,17 +266,17 @@ export function installMcp(api: Record<string, unknown>, opts: SandboxOptions, l
       const rawServer = obj ? obj.server ?? obj.id : args[0]
       const rawUri = obj ? obj.uri : args[1]
       const { cfg, fail: why } = pick(rawServer)
-      if (!cfg) return why ?? fail('选服务器失败')
+      if (!cfg) return why ?? fail('Server selection failed')
       const uri = textOf(rawUri)
       if (!uri) {
-        return fail('mcp.readResource 没取到 uri（收到参数：' + gotOf(rawServer, rawUri) + '）', {
+        return fail('mcp.readResource got no uri (received args: ' + gotOf(rawServer, rawUri) + ')', {
           code: 'MCP_URI_MISSING',
           got: { server: textOf(rawServer) || null, uri: rawUri ?? null },
-          hint: '两种写法：mcp.readResource(server, uri) 或 mcp.readResource({ server, uri })',
+          hint: 'Two forms: mcp.readResource(server, uri) or mcp.readResource({ server, uri })',
         })
       }
       const r = await bridge(cfg, 'readResource', { uri })
-      if (!r.ok) return fail(r.error ?? '读资源失败', { server: cfg.id, uri })
+      if (!r.ok) return fail(r.error ?? 'Read resource failed', { server: cfg.id, uri })
       return { ok: true, server: cfg.id, result: r.result ?? {} }
     },
     log,
@@ -288,7 +288,7 @@ export function installMcp(api: Record<string, unknown>, opts: SandboxOptions, l
     async (args) => {
       const raw = isRec(args[0]) ? args[0].server ?? args[0].id : args[0]
       const { cfg, fail: why } = pick(raw)
-      if (!cfg) return why ?? fail('选服务器失败')
+      if (!cfg) return why ?? fail('Server selection failed')
       return await listOf(cfg, 'prompts', 'prompts')
     },
     log,
@@ -303,20 +303,20 @@ export function installMcp(api: Record<string, unknown>, opts: SandboxOptions, l
       const rawName = obj ? obj.prompt ?? obj.name : args[1]
       const rawInput = obj ? obj.arguments ?? obj.args : args[2]
       const { cfg, fail: why } = pick(rawServer)
-      if (!cfg) return why ?? fail('选服务器失败')
+      if (!cfg) return why ?? fail('Server selection failed')
       const name = textOf(rawName)
       if (!name) {
-        return fail('mcp.prompt 没取到模板名（收到参数：' + gotOf(rawServer, rawName, rawInput) + '）', {
+        return fail('mcp.prompt got no template name (received args: ' + gotOf(rawServer, rawName, rawInput) + ')', {
           code: 'MCP_PROMPT_MISSING',
           got: { server: textOf(rawServer) || null, name: rawName ?? null },
-          hint: '两种写法：mcp.prompt(server, name, args) 或 mcp.prompt({ server, name, arguments })',
+          hint: 'Two forms: mcp.prompt(server, name, args) or mcp.prompt({ server, name, arguments })',
         })
       }
       const r = await bridge(cfg, 'getPrompt', {
         name,
         arguments: isRec(rawInput) ? rawInput : {},
       })
-      if (!r.ok) return fail(r.error ?? '取提示词失败', { server: cfg.id, name })
+      if (!r.ok) return fail(r.error ?? 'Get prompt failed', { server: cfg.id, name })
       return { ok: true, server: cfg.id, result: r.result ?? {} }
     },
     log,
@@ -328,9 +328,9 @@ export function installMcp(api: Record<string, unknown>, opts: SandboxOptions, l
     async (args) => {
       const raw = isRec(args[0]) ? args[0].server ?? args[0].id : args[0]
       const { cfg, fail: why } = pick(raw)
-      if (!cfg) return why ?? fail('选服务器失败')
+      if (!cfg) return why ?? fail('Server selection failed')
       const r = await bridge(cfg, 'ping')
-      if (!r.ok) return fail(r.error ?? '探活失败', { server: cfg.id })
+      if (!r.ok) return fail(r.error ?? 'Ping failed', { server: cfg.id })
       return { ok: true, server: cfg.id, result: r.result ?? {} }
     },
     log,
@@ -342,9 +342,9 @@ export function installMcp(api: Record<string, unknown>, opts: SandboxOptions, l
     async (args) => {
       const raw = isRec(args[0]) ? args[0].server ?? args[0].id : args[0]
       const { cfg, fail: why } = pick(raw)
-      if (!cfg) return why ?? fail('选服务器失败')
+      if (!cfg) return why ?? fail('Server selection failed')
       const r = await bridge(cfg, 'close')
-      if (!r.ok) return fail(r.error ?? '关闭连接失败', { server: cfg.id })
+      if (!r.ok) return fail(r.error ?? 'Close connection failed', { server: cfg.id })
       return { ok: true, server: cfg.id, result: r.result ?? {} }
     },
     log,
@@ -365,22 +365,22 @@ export function installMcp(api: Record<string, unknown>, opts: SandboxOptions, l
       const rawMethod = obj ? obj.method : args[1]
       const rawParams = obj ? obj.params : args[2]
       const { cfg, fail: why } = pick(rawServer)
-      if (!cfg) return why ?? fail('选服务器失败')
+      if (!cfg) return why ?? fail('Server selection failed')
       const method = textOf(rawMethod)
       if (!method) {
-        return fail('mcp.raw 没取到 method（收到参数：' + gotOf(rawServer, rawMethod, rawParams) + '）', {
+        return fail('mcp.raw got no method (received args: ' + gotOf(rawServer, rawMethod, rawParams) + ')', {
           code: 'MCP_RAW_METHOD_MISSING',
-          hint: '写法：mcp.raw(server, "tools/list", {}) 或 mcp.raw({ server, method, params })',
+          hint: 'Form: mcp.raw(server, "tools/list", {}) or mcp.raw({ server, method, params })',
         })
       }
       if (method === 'initialize' || method.startsWith('notifications/')) {
-        return fail('mcp.raw 不能用 ' + method + '：握手与通知会破坏连接状态', {
+        return fail('mcp.raw cannot use ' + method + ': handshakes and notifications break connection state', {
           code: 'MCP_RAW_FORBIDDEN',
           server: cfg.id,
         })
       }
       const r = await bridge(cfg, 'raw', { method, params: isRec(rawParams) ? rawParams : {} })
-      if (!r.ok) return fail(r.error ?? 'raw 调用失败', { server: cfg.id, method })
+      if (!r.ok) return fail(r.error ?? 'Raw call failed', { server: cfg.id, method })
       return { ok: true, server: cfg.id, result: r.result ?? {} }
     },
     log,

@@ -135,7 +135,7 @@ export function AgentRosterSidebar({
   onOpenGroup,
   onDeletedAgent,
 }: AgentRosterSidebarProps) {
-  useLocale()
+  const locale = useLocale()
   const externalAgents = useSyncExternalStore(subscribeExternalAgents, getExternalAgents, getExternalAgents)
   const [collapsed, setCollapsed] = useState<boolean>(() => (persistCollapsed ? readCollapsed() : false))
   const [pinnedAgents, setPinnedAgents] = useState<Set<AgentTeamMode>>(() => loadPinnedAgents())
@@ -265,7 +265,7 @@ export function AgentRosterSidebar({
       })
     }
     return sortAgentsByPinAndOrder(raw, pinnedAgents)
-  }, [activeGoalTitle, agentAvatars, agentNames, agentBios, pinnedAgents, statsOf, externalAgents])
+  }, [activeGoalTitle, agentAvatars, agentNames, agentBios, pinnedAgents, statsOf, externalAgents, locale])
 
   /**
    * In top-bar variant no goal switch is shown; the sidebar bottom keeps a compact

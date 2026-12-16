@@ -19,7 +19,7 @@
  *    belong to work, assembled by `workSystem`.
  */
 
-import { AGENT_VOICES, DEFAULT_AGENT_NAME, type AgentVoice } from '../../agent/agentProfile'
+import { AGENT_VOICES, type AgentVoice } from '../../agent/agentProfile'
 import { AGENT_COMMON_GUIDE } from './agentCommonGuide'
 import { ALL_AGENTS_COMMON_PREFIX, SHARED_AGENT_PREFIX } from './agentSharedPrefix'
 import { ROLE_TOOL_CAPABILITIES_GUIDE } from './apiPromptSections'
@@ -130,7 +130,7 @@ function roleSections(voice: AgentVoice): PromptSection[] {
       color: 'teal',
       isCommon: false,
       pinned: true,
-      content: promptBlock('my_capabilities', myCapabilitiesSectionFor(voice, DEFAULT_AGENT_NAME[voice])),
+      content: promptBlock('my_capabilities', myCapabilitiesSectionFor(voice)),
     },
     {
       id: `${voice}-role`,

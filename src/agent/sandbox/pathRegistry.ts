@@ -124,7 +124,7 @@ export function pathListOf(ctx: PathListContext): string {
     const v = (raw ?? '').trim()
     if (v) abs.push({ name: e.name, at: v, desc: e.desc })
   }
-  if (!abs.length) return 'error: 当前还没有可用的应用路径（宿主没填上下文）'
+  if (!abs.length) return 'error: no app paths available yet (host did not pass context)'
 
   const split = abs.map((x) => ({
     name: x.name,
@@ -164,22 +164,22 @@ export function pathListOf(ctx: PathListContext): string {
 /* ---------- built-in roster: app-inherent paths, all lazy ---------- */
 
 // User directory: the root of every relative path
-registerPath('user', (c) => c.userRoot, '当前用户的数据目录，goals / agents 都在它下面')
+registerPath('user', (c) => c.userRoot, 'Current user data directory; goals / agents live under it')
 // Data root (cross-user inspection; usually two levels up from the user directory)
-registerPath('root', (c) => c.storageRoot, 'unyra 数据根（users 的父目录），跨用户看盘用')
+registerPath('root', (c) => c.storageRoot, 'unyra data root (parent of users), for cross-user inspection')
 // Goal directory: parent directory of all goals (including their nodes and workspaces)
-registerPath('goals', (c) => (c.userRoot ? joinAbs(c.userRoot, 'goals') : null), '全部目标的父目录，一个目标一个子目录')
+registerPath('goals', (c) => (c.userRoot ? joinAbs(c.userRoot, 'goals') : null), 'Parent of all goals; one directory per goal')
 // Current goal directory
 registerPath(
   'goal',
   (c) => (c.goalId ? joinAbs(c.userRoot, goalDir(c.goalId)) : null),
-  '当前目标目录：节点、文档、workspaces 都在这下面',
+  'Current goal directory: nodes, documents, workspaces live under it',
 )
 // Current goal's file area (node local file copies all land here)
 registerPath(
   'files',
   (c) => (c.goalId ? joinAbs(c.userRoot, goalFilesDir(c.goalId)) : null),
-  '当前目标的文件区：文件节点引用 @files/{名} 时，副本实际落在这里',
+  'Current goal file area: copies referenced by file nodes as @files/{name} actually live here',
 )
 // Current node's workspace (the node this agent serves this round; falls back to the workspace parent directory when there is no node)
 registerPath(
@@ -190,19 +190,19 @@ registerPath(
         ? joinAbs(c.userRoot, nodeWorkspaceDir(c.goalId, c.nodeId))
         : joinAbs(c.userRoot, goalDir(c.goalId), 'workspaces')
       : null,
-  '当前节点的工作区：@workspace/{路径} 的相对根；没有当前节点时这里是所有节点工作区的父目录',
+  'Current node workspace: relative root for @workspace/{path}; without a current node, parent of all node workspaces',
 )
 // Parent directory of all node workspaces (used when inspecting across nodes)
 registerPath(
   'workspaces',
   (c) => (c.goalId ? joinAbs(c.userRoot, goalDir(c.goalId), 'workspaces') : null),
-  '当前目标下所有节点工作区的父目录，一个节点一个 workspaces/{nodeId}/ 子目录',
+  'Parent of all node workspaces under the current goal; one workspaces/{nodeId}/ subdir per node',
 )
 // Current agent directory (agent.json / prompts / assets / skills / mcp.json all live under it)
 registerPath(
   'agent',
   (c) => (c.agentId ? joinAbs(c.userRoot, agentDirOf(c.agentId)) : null),
-  '当前 agent 目录：agent.json、prompts、assets、skills、mcp.json 都在这下面',
+  'Current agent directory: agent.json, prompts, assets, skills, mcp.json live under it',
 )
 /*
  * Skills under the current agent's **own directory** (user's 2026-12-03 correction): not any
@@ -212,7 +212,7 @@ registerPath(
 registerPath(
   'skills',
   (c) => (c.agentId ? joinAbs(c.userRoot, agentDirOf(c.agentId), 'skills') : null),
-  '当前 agent 目录下的 skills：一个 skill 一个子目录（内含 SKILL.md 与 references / scripts）',
+  'skills under the current agent directory: one subdir per skill (with SKILL.md and references / scripts)',
 )
 /*
  * MCP server list file: `agents/{id}/mcp.json`.
@@ -222,5 +222,5 @@ registerPath(
 registerPath(
   'mcp',
   (c) => (c.agentId ? joinAbs(c.userRoot, agentMcpConfigPathOf(c.agentId)) : null),
-  '当前 agent 的 MCP 服务器清单（json 文件）：servers[] 里每台一条，改完下一轮 work 生效',
+  'MCP server list for the current agent (json file): one entry per server in servers[]; takes effect next work round after editing',
 )

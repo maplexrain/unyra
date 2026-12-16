@@ -147,6 +147,8 @@ const dict: Record<string, string> = {
   '评论 {0}': 'Comments {0}',
   '这条评论串里还没有可回复的 agent': 'No agent to reply to in this comment thread yet',
   '当前群聊里没有可调度的 agent': 'No agent is available to route this message in the current group',
+  '没有匹配的 agent': 'No matching agent',
+  '向上滚动加载更早的消息…': 'Scroll up to load earlier messages…',
   '群消息调度失败，请手动指定接手人': 'Group message routing failed — choose who should take over',
   '系统已自动重试三次仍未成功。这条消息还在群里，选一位 agent 接手即可继续；也可以稍后补 @ 重发。':
     'Automatic retries failed three times. The message is still in the group; pick an agent to continue, or send it again later with an @.',

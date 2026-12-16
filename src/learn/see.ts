@@ -250,13 +250,13 @@ async function seeImage(
       if (!res) {
         return {
           ok: false,
-          error: `资源库中找不到引用「${raw || url}」对应的图片。可在资源库界面上确认现有静态资源。`,
+          error: `Image not found in library for reference "${raw || url}". Check existing static resources in the resource library UI.`,
         }
       }
       const rel = resourceRel(store, gid, res)
-      if (!rel) return { ok: false, error: `资源「${res.name}」的文件读不到（清单里有、磁盘上没有）。` }
+      if (!rel) return { ok: false, error: `Cannot read file for resource "${res.name}" (in manifest, missing on disk).` }
       const dataUrl = await readUserBinary(rel)
-      if (!dataUrl) return { ok: false, error: `资源「${res.name}」的文件读不到（磁盘上无数据）。` }
+      if (!dataUrl) return { ok: false, error: `Cannot read file for resource "${res.name}" (no data on disk).` }
       const comma = dataUrl.indexOf(',')
       bytes = comma >= 0 ? base64ToBytes(dataUrl.slice(comma + 1)) : null
       if (!bytes) return { ok: false, error: t('图片字节解码失败') }
@@ -290,7 +290,7 @@ async function seeImage(
         mime: img.mime,
         bytes: img.bytes,
         note:
-          `图片已从资源库挂载到你的下一步里（${img.name}），你会直接看到它。要在文档里引用它写 ![说明](moji:static/${res.uuid})。`,
+          `Image mounted from library into your next step (${img.name}); you will see it directly. To reference it in a document write ![desc](moji:static/${res.uuid}).`,
         images: [img],
       }
     } else if (raw || b64) {
@@ -309,7 +309,7 @@ async function seeImage(
         const comma = diskDataUrl.indexOf(',')
         bytes = comma >= 0 ? base64ToBytes(diskDataUrl.slice(comma + 1)) : null
         if (!bytes) return { ok: false, error: t('图片字节解码失败') }
-        if (!label) label = candidatePath.split('/').pop() || '本地图片'
+        if (!label) label = candidatePath.split('/').pop() || 'Local image'
       } else {
         // Bare base64: block size first (avoid decoding tens of millions of chars only to find the limit exceeded)
         const payload = b64 || raw.slice(raw.indexOf(',') + 1)
@@ -324,8 +324,8 @@ async function seeImage(
       return {
         ok: false,
         error:
-          'see 需要一张图或一份 PDF：api.see(\'https://…/图.png\')、api.see(\'moji:static/<uuid>\')、api.see({ pdf: \'https://…/论文.pdf\', page: 3 })、' +
-          "api.see({ base64: '…', mime: 'image/png', name: '叫什么' })。",
+          'see requires an image or a PDF: api.see(\'https://…/image.png\'), api.see(\'moji:static/<uuid>\'), api.see({ pdf: \'https://…/paper.pdf\', page: 3 }), ' +
+          "api.see({ base64: '…', mime: 'image/png', name: 'name' }).",
       }
     }
   } catch (err) {
@@ -338,7 +338,7 @@ async function seeImage(
   if (bytes.byteLength > MAX_SOURCE_BYTES) {
     return { ok: false, error: t('图片超过 12MB，先换一张小一点的或压缩后再试') }
   }
-  if (!label) label = 'Base64 图片'
+  if (!label) label = 'Base64 image'
 
   /* ---------- 2. Persist and attach to the next hop ---------- */
   const saved = await saveSeenImage(deps, { bytes, mime, name: label, caption: input.caption, order: input.order })
@@ -352,9 +352,9 @@ async function seeImage(
     mime: img.mime,
     bytes: img.bytes,
     note:
-      '图片已存进资源库（' + img.name + '，' + Math.round(img.bytes / 1024) + ' KB）' +
-      (saved.reused ? '（与库里已有资源内容相同，复用了它）' : '') +
-      '并附在你的下一步里，你会直接看到它。要在文档里引用它写 ![说明](moji:static/' + img.id + ')。',
+      'Image saved to library (' + img.name + ', ' + Math.round(img.bytes / 1024) + ' KB)' +
+      (saved.reused ? ' (identical to an existing resource; reused it)' : '') +
+      ' and attached to your next step; you will see it directly. To reference it in a document write ![desc](moji:static/' + img.id + ').',
     images: [img],
   }
 }
@@ -374,11 +374,11 @@ async function seePdf(
   const pages = [...new Set(list.map((n) => Math.floor(Number(n)))) ]
     .filter((n) => Number.isFinite(n) && n >= 1)
     .sort((a, b) => a - b)
-  if (!pages.length) return { ok: false, error: 'page 要是 1 起的页码（单个或数组），例如 page: 3 或 page: [1, 2]。' }
+  if (!pages.length) return { ok: false, error: 'page must be 1-based page number(s) (single or array), e.g. page: 3 or page: [1, 2].' }
   if (pages.length > MAX_PDF_PAGES) {
     return {
       ok: false,
-      error: '一次最多看 ' + MAX_PDF_PAGES + ' 页（附图有上限）。把 page 拆成几次调用，先看你最需要的那几页。',
+      error: 'At most ' + MAX_PDF_PAGES + ' pages per call (attachment limit). Split page into multiple calls, viewing the most needed pages first.',
     }
   }
 
@@ -398,9 +398,9 @@ async function seePdf(
       const res = findResource(deps.getLatest(), deps.goalId(), uuid)
       if (res) {
         const rel = resourceRel(deps.getLatest(), deps.goalId(), res)
-        if (!rel) return { ok: false, error: '资源「' + res.name + '」的文件读不到（清单里有、磁盘上没有）。' }
+        if (!rel) return { ok: false, error: 'Cannot read file for resource "' + res.name + '" (in manifest, missing on disk).' }
         const dataUrl = await readUserBinary(rel)
-        if (!dataUrl) return { ok: false, error: '资源「' + res.name + '」的文件读不到（清单里有、磁盘上没有）。' }
+        if (!dataUrl) return { ok: false, error: 'Cannot read file for resource "' + res.name + '" (in manifest, missing on disk).' }
         bytes = base64ToBytes(dataUrl.slice(dataUrl.indexOf(',') + 1))
         if (!label) label = res.name
       } else {
@@ -409,8 +409,8 @@ async function seePdf(
           return {
             ok: false,
             error:
-              '找不到这份 PDF：' + pdfRef + '。pdf 可以给 http(s) 地址、资源库引用 moji:static/<uuid>' +
-              '（先 res.list() 看）、或相对用户的文件路径（node.paths() 里有 workspaceDir）。',
+              'PDF not found: ' + pdfRef + '. pdf accepts an http(s) URL, a library reference moji:static/<uuid>' +
+              ' (check with res.list() first), or a user-relative file path (workspaceDir is in node.paths()).',
           }
         }
         bytes = base64ToBytes(dataUrl.slice(dataUrl.indexOf(',') + 1))
@@ -419,7 +419,7 @@ async function seePdf(
   } catch (err) {
     return { ok: false, error: t('取图失败：{0}', err instanceof Error ? err.message : String(err)) }
   }
-  if (!bytes || !bytes.byteLength) return { ok: false, error: 'PDF 数据是空的' }
+  if (!bytes || !bytes.byteLength) return { ok: false, error: 'PDF data is empty' }
   if (!isPdfBytes(bytes)) {
     return { ok: false, error: t('这不是一份 PDF（{0}）', '文件头不是 %PDF-') }
   }
@@ -432,12 +432,12 @@ async function seePdf(
   const images: MessageImage[] = []
   const uuids: string[] = []
   for (const p of rendered.pages) {
-    const saved = await saveSeenImage(deps, { bytes: p.bytes, mime: 'image/png', name: label + '-第' + p.page + '页', caption, order: order !== undefined ? order + p.page - 1 : undefined })
+    const saved = await saveSeenImage(deps, { bytes: p.bytes, mime: 'image/png', name: label + '-page-' + p.page, caption, order: order !== undefined ? order + p.page - 1 : undefined })
     if (!saved.ok) {
       return {
         ok: false,
-        error: '第 ' + p.page + ' 页存库失败：' + saved.error +
-          (uuids.length ? '（前面的页已存进资源库：' + uuids.join('、') + '）' : ''),
+        error: 'Failed to save page ' + p.page + ' to library: ' + saved.error +
+          (uuids.length ? ' (earlier pages saved: ' + uuids.join(', ') + ')' : ''),
       }
     }
     images.push(saved.image)
@@ -445,7 +445,7 @@ async function seePdf(
   }
 
   const first = images[0]
-  const refHint = images.map((img) => img.name + ' → ![说明](moji:static/' + img.id + ')').join('；')
+  const refHint = images.map((img) => img.name + ' → ![desc](moji:static/' + img.id + ')').join('; ')
   return {
     ok: true,
     uuid: first.id,
@@ -456,10 +456,10 @@ async function seePdf(
     mime: first.mime,
     bytes: first.bytes,
     note:
-      '这份 PDF 共 ' + rendered.total + ' 页，已把第 ' + rendered.pages.map((p) => p.page).join('、') +
-      ' 页渲染成图片附在你的下一步里（' + images.length + ' 张）。' +
-      '它只渲染页面，**不提供文字层**——要逐字引用正文请让用户把原文贴出来或放进工作区再读。' +
-      '要在文档里引用页面截图：' + refHint + '。',
+      'This PDF has ' + rendered.total + ' pages; rendered page ' + rendered.pages.map((p) => p.page).join(', ') +
+      ' as images and attached them to your next step (' + images.length + ' image(s)). ' +
+      'It only renders pages and **provides no text layer** — to quote text verbatim, ask the user to paste it or put the file in the workspace. ' +
+      'To reference page screenshots in a document: ' + refHint + '.',
     images,
   }
 }

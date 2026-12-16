@@ -20,16 +20,16 @@ export type QuestionsParse = { ok: true; questions: ExamQuestion[] } | { ok: fal
  * input' section of scripts/agent-ops.test.ts).
  */
 export const EXAM_SHAPE_HINT =
-  '{ title:"试卷标题", kind:"quiz"|"test"|"exam", level:"easy"|"medium"|"hard"|"extreme", ' +
-  'questions:[{ type:"single"|"multiple"|"truefalse"|"fill"|"short", stem:"题干", ' +
-  'image:"<svg>…</svg>", options:[{ id:"A", text:"选项文字" }, { id:"B", text:"…" }], answer:["A"], rubric:"解析", points:2 }] }' +
-  '　—— 对错题不用给 options（选项固定是「正确 / 错误」），answer 写 ["true"] 或 ["false"]；' +
-  '填空 / 简答把参考答案写在 answer 里，可以不给 options；' +
-  'stem / options 里的数学公式一律写 LaTeX（行内 $…$、独立公式 $$…$$），不要用 Unicode 上下标或纯文本近似；' +
-  '需要配图的题给 image 字段：值是**完整的 SVG 源码**（以 <svg 开头、</svg> 结尾，含 viewBox），' +
-  '不要用 canvas（存不下来）或图片链接。'
+  '{ title:"Exam title", kind:"quiz"|"test"|"exam", level:"easy"|"medium"|"hard"|"extreme", ' +
+  'questions:[{ type:"single"|"multiple"|"truefalse"|"fill"|"short", stem:"question stem", ' +
+  'image:"<svg>…</svg>", options:[{ id:"A", text:"option text" }, { id:"B", text:"…" }], answer:["A"], rubric:"analysis", points:2 }] }' +
+  ' — true/false questions do not need options (fixed as True / False); answer is ["true"] or ["false"]; ' +
+  'for fill / short, put the reference answer in answer (options optional); ' +
+  'always write math in stem / options as LaTeX (inline $…$, display $$…$$), not Unicode scripts or plain-text approximations; ' +
+  'for questions needing a figure, provide image: the value must be **complete SVG source** (starting with <svg, ending with </svg>, including viewBox); ' +
+  'do not use canvas (cannot be saved) or image links.'
 
-const TYPE_LIST = 'single（单选）/ multiple（多选）/ truefalse（对错）/ fill（填空）/ short（简答）'
+const TYPE_LIST = 'single / multiple / truefalse / fill / short'
 
 /** Question-type synonyms: the model sees no schema and writes 'English common sense + literal Chinese'; accept when the intent is unambiguous */
 const TYPE_ALIASES: Record<string, ExamQuestionType> = {
@@ -77,11 +77,11 @@ const aliasKey = (s: string) => s.toLowerCase().replace(/[\s_\-·]/g, '')
 
 /** The error message must echo 'what you gave' — the model cannot see its own input; only this sentence helps it locate */
 function describeValue(v: unknown): string {
-  if (v === undefined) return '没给'
+  if (v === undefined) return 'missing'
   if (v === null) return 'null'
-  if (Array.isArray(v)) return '数组（' + v.length + ' 项）'
-  if (typeof v === 'string') return '字符串 ' + JSON.stringify(v.length > 20 ? v.slice(0, 20) + '…' : v)
-  if (typeof v === 'object') return '对象'
+  if (Array.isArray(v)) return 'array (' + v.length + ' items)'
+  if (typeof v === 'string') return 'string ' + JSON.stringify(v.length > 20 ? v.slice(0, 20) + '…' : v)
+  if (typeof v === 'object') return 'object'
   return typeof v + ' ' + String(v)
 }
 
@@ -113,9 +113,9 @@ function parseOptions(
       .split('\n')
       .map((s) => s.trim())
       .filter(Boolean)
-    if (items.length < 2) return { ok: false, message: 'options 写成了整段字符串，请改成一个选项一项的数组' }
+    if (items.length < 2) return { ok: false, message: 'options was written as one string paragraph; use an array with one item per option' }
   } else {
-    return { ok: false, message: 'options 应是数组，收到 ' + describeValue(raw) }
+    return { ok: false, message: 'options must be an array, got ' + describeValue(raw) }
   }
 
   const options: ExamOption[] = []
@@ -140,14 +140,14 @@ function parseOptions(
       continue
     }
     if (!item || typeof item !== 'object') {
-      return { ok: false, message: '选项里有 ' + describeValue(item) + '，只认字符串或 { id, text } 对象' }
+      return { ok: false, message: 'Option item is ' + describeValue(item) + '; only strings or { id, text } objects are accepted' }
     }
     const o = item as Record<string, unknown>
     const id = pickString(o, ['id', 'key', 'letter', 'name'])
     const text = pickString(o, ['text', 'value', 'content'])
     const label = pickString(o, ['label'])
     const body = text || label
-    if (!body) return { ok: false, message: '有个选项没有文字：要写 { id:"A", text:"…" }，或直接写字符串' }
+    if (!body) return { ok: false, message: 'An option has no text: write { id:"A", text:"…" } or a plain string' }
     // In {label:'A', text:'opt'} label is the id; in {label:'opt'} label is the text
     const finalId = push(text ? id || label : id, body)
     if (o.correct === true || o.isCorrect === true || o.answer === true) correct.push(finalId)
@@ -186,7 +186,7 @@ function parseAnswer(
   for (const item of items) {
     if (item === undefined || item === null) continue
     if (typeof item === 'boolean') {
-      if (type !== 'truefalse') return { ok: false, message: 'answer 是布尔值，只有对错题能这么写' }
+      if (type !== 'truefalse') return { ok: false, message: 'answer is a boolean; only true/false questions can use that' }
       tokens.push(item ? 'true' : 'false')
       continue
     }
@@ -194,12 +194,12 @@ function parseAnswer(
       return {
         ok: false,
         message:
-          'answer 里有数字 ' + item + '：0 起算还是 1 起算分不清，请写选项 id，例如 answer:["' +
+          'answer contains number ' + item + ': cannot tell 0-based from 1-based; write option ids, e.g. answer:["' +
           (options[0]?.id ?? 'A') + '"]',
       }
     }
     if (typeof item !== 'string') {
-      return { ok: false, message: 'answer 里有 ' + describeValue(item) + '，只认字符串' }
+      return { ok: false, message: 'answer contains ' + describeValue(item) + '; only strings are accepted' }
     }
     if (type === 'fill' || type === 'short') {
       // Fill-in and short-answer answers are a paragraph; comma and period may be part of the answer, take the whole paragraph, do not split.
@@ -221,14 +221,14 @@ function parseAnswer(
         ok: false,
         message:
           type === 'truefalse'
-            ? 'answer 是 ' +
+            ? 'answer is ' +
               JSON.stringify(token) +
-              '：对错题只认 true / false（写「正确」「错误」也认）。**对错题不用给 options**——' +
-              '它的两个选项固定是「正确」「错误」，界面上照这个显示。一句完整的对错题长这样：' +
-              '\n    { type: ' + JSON.stringify('truefalse') + ', stem: ' + JSON.stringify('极限存在则唯一') +
-              ', answer: [' + JSON.stringify('true') + '], rubric: ' + JSON.stringify('解析') + ', points: 1 }'
-            : 'answer 里的 ' + JSON.stringify(token) + ' 对不上任何选项。这道题的选项 id 是 [' +
-              options.map((o) => o.id).join(', ') + ']，请写 id，例如 answer:["' +
+              ': true/false questions only accept true / false. **Do not supply options for true/false questions** — ' +
+              'their two options are fixed as True / False and shown that way in the UI. A complete true/false question looks like:' +
+              '\n    { type: ' + JSON.stringify('truefalse') + ', stem: ' + JSON.stringify('A limit, if it exists, is unique') +
+              ', answer: [' + JSON.stringify('true') + '], rubric: ' + JSON.stringify('analysis') + ', points: 1 }'
+            : 'answer item ' + JSON.stringify(token) + ' matches no option. This question\'s option ids are [' +
+              options.map((o) => o.id).join(', ') + ']; write the id, e.g. answer:["' +
               (options[0]?.id ?? 'A') + '"]',
       }
     }
@@ -250,7 +250,7 @@ function parseOneQuestion(
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
     return {
       ok: false,
-      message: '不是题目对象（收到 ' + describeValue(raw) + '）：每道题都要写成 { type, stem, … }',
+      message: 'Not a question object (got ' + describeValue(raw) + '): each question must be { type, stem, … }',
     }
   }
   const r = raw as Record<string, unknown>
@@ -261,14 +261,14 @@ function parseOneQuestion(
   if (explicit) {
     type = TYPE_ALIASES[aliasKey(rawType as string)]
     if (!type) {
-      return { ok: false, message: 'type 是 ' + JSON.stringify(rawType) + '，不是合法题型。可用：' + TYPE_LIST }
+      return { ok: false, message: 'type is ' + JSON.stringify(rawType) + ', not a valid question type. Available: ' + TYPE_LIST }
     }
   } else if (rawType !== undefined && rawType !== null && rawType !== '') {
-    return { ok: false, message: 'type 是 ' + describeValue(rawType) + '，应为字符串。可用：' + TYPE_LIST }
+    return { ok: false, message: 'type is ' + describeValue(rawType) + ', expected a string. Available: ' + TYPE_LIST }
   }
 
   const stem = pickString(r, ['stem', 'question', 'content', 'title', 'text', 'prompt', 'q'])
-  if (!stem) return { ok: false, message: '没有题干：要写 stem（question / content / title 也认）' }
+  if (!stem) return { ok: false, message: 'Missing stem: write stem (question / content / title also accepted)' }
 
   // Illustration (image / svg / figure all recognized): must be able to extract an <svg>…</svg>; sanitized before ingest (see ./svg).
   // Do not force-swallow what cannot be recognized — the error message goes back to the model, it fixes it in one pass (same principle as type/answer fault tolerance).
@@ -280,8 +280,8 @@ function parseOneQuestion(
       return {
         ok: false,
         message:
-          'image 里没有可用的 <svg>…</svg>：配图要给**完整的 SVG 源码**（以 <svg 开头、</svg> 结尾，含 viewBox；' +
-          '收到的是 ' + describeValue(rawImage) + '）。canvas 保存不了——把同样的图用 SVG 画出来。',
+          'image has no usable <svg>…</svg>: provide **complete SVG source** (starting with <svg, ending with </svg>, including viewBox; ' +
+          'got ' + describeValue(rawImage) + '). canvas cannot be saved — draw the same figure in SVG.',
       }
     }
     image = cleaned
@@ -312,11 +312,11 @@ function parseOneQuestion(
   if ((type === 'single' || type === 'multiple') && !options?.length) {
     return {
       ok: false,
-      message: '是单选/多选但没有 options：要写 options:["选项文字", …]，或 options:[{ id:"A", text:"…" }]',
+      message: 'single/multiple question has no options: write options:["option text", …], or options:[{ id:"A", text:"…" }]',
     }
   }
   if ((type === 'single' || type === 'multiple') && options && options.length < 2) {
-    return { ok: false, message: '只有 ' + options.length + ' 个选项：单选/多选至少要 2 个' }
+    return { ok: false, message: 'Only ' + options.length + ' option(s): single/multiple questions need at least 2' }
   }
 
   const rawAnswer = r.answer ?? r.answers ?? r.reference ?? r.referenceAnswer ?? r.correctAnswer
@@ -332,18 +332,18 @@ function parseOneQuestion(
     return {
       ok: false,
       message:
-        '缺少 answer：单选/多选/对错必须给答案，否则系统判不了分。写选项 id 数组，例如 answer:["' +
+        'Missing answer: single/multiple/truefalse questions must provide an answer or the system cannot grade. Provide an array of option ids, e.g. answer:["' +
         (options?.[0]?.id ?? 'A') + '"]',
     }
   }
   if (type === 'single' && answer.length !== 1) {
     return {
       ok: false,
-      message: 'answer 给了 ' + answer.length + ' 个（' + answer.join('/') + '）：单选题只能有一个答案',
+      message: 'answer gave ' + answer.length + ' items (' + answer.join('/') + '): single-choice questions accept only one answer',
     }
   }
   if (type === 'truefalse' && answer.length !== 1) {
-    return { ok: false, message: 'answer 要给一个真值（true 或 false，「正确」「错误」也认）' }
+    return { ok: false, message: 'answer must give one boolean value (true or false)' }
   }
 
   const points = typeof r.points === 'number' && r.points > 0 ? Math.round(r.points) : 1
@@ -365,7 +365,7 @@ function parseOneQuestion(
 /** Containers questions recognizes: array, JSON.stringify'd array, {questions|items:[]}, a single question object */
 function collectQuestions(raw: unknown): { ok: true; items: unknown[] } | { ok: false; message: string } {
   if (Array.isArray(raw)) {
-    if (!raw.length) return { ok: false, message: 'questions 是空数组：一份试卷至少要有一道题' }
+    if (!raw.length) return { ok: false, message: 'questions is an empty array: an exam needs at least one question' }
     return { ok: true, items: raw }
   }
   if (typeof raw === 'string') {
@@ -375,7 +375,7 @@ function collectQuestions(raw: unknown): { ok: true; items: unknown[] } | { ok: 
     } catch {
       // Not JSON: fall through to the unified error below
     }
-    return { ok: false, message: 'questions 是字符串：它必须是题目对象数组，不能是 JSON 文本或整段题目文字' }
+    return { ok: false, message: 'questions is a string: it must be an array of question objects, not JSON text or a block of question text' }
   }
   if (raw && typeof raw === 'object') {
     const wrap = raw as Record<string, unknown>
@@ -387,10 +387,10 @@ function collectQuestions(raw: unknown): { ok: true; items: unknown[] } | { ok: 
     }
     return {
       ok: false,
-      message: 'questions 是对象但不是题目：应当是数组，例如 questions:[{ type:"single", stem:"…" }]',
+      message: 'questions is an object but not a question: it should be an array, e.g. questions:[{ type:"single", stem:"…" }]',
     }
   }
-  return { ok: false, message: 'questions 缺失或类型不对（收到 ' + describeValue(raw) + '）' }
+  return { ok: false, message: 'questions is missing or has wrong type (got ' + describeValue(raw) + ')' }
 }
 
 /**
@@ -413,12 +413,12 @@ function collectQuestions(raw: unknown): { ok: true; items: unknown[] } | { ok: 
  */
 export function parseQuestions(raw: unknown): QuestionsParse {
   const list = collectQuestions(raw)
-  if (!list.ok) return { ok: false, message: list.message + '\n正确写法：' + EXAM_SHAPE_HINT }
+  if (!list.ok) return { ok: false, message: list.message + '\nCorrect form: ' + EXAM_SHAPE_HINT }
   const questions: ExamQuestion[] = []
   for (let i = 0; i < list.items.length; i++) {
     const parsed = parseOneQuestion(list.items[i], i + 1)
     if (!parsed.ok) {
-      return { ok: false, message: '第 ' + (i + 1) + ' 题：' + parsed.message + '\n正确写法：' + EXAM_SHAPE_HINT }
+      return { ok: false, message: 'Question ' + (i + 1) + ': ' + parsed.message + '\nCorrect form: ' + EXAM_SHAPE_HINT }
     }
     questions.push(parsed.question)
   }

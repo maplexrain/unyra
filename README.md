@@ -1,11 +1,11 @@
 <div align="center">
-  <img src="docs/assets/logo.png" alt="归一 Unyra Logo" width="130">
+  <img src="docs/assets/logo.png" alt="Unyra Logo" width="130">
 
-  # 归一 Unyra
+  # Unyra
 
-  **本地优先的 AI 探索式学习桌面应用**
+  **A local-first AI desktop app for exploratory learning**
 
-  *把一个想弄懂的问题变成目标，用大纲拆成知识节点，让一支智能体团队持续写讲义、出练习、做课堂。*
+  *Turn a question you want to understand into a goal, break it into knowledge nodes with an outline, and let a team of agents write lessons, create exercises, and build classes.*
 
   <p align="center">
     <a href="https://github.com/maplexrain/unyra/releases"><img src="https://img.shields.io/badge/Release-v0.9.0-crimson?style=flat-square&logo=github" alt="Release"></a>
@@ -16,196 +16,179 @@
     <a href="https://vite.dev/"><img src="https://img.shields.io/badge/Vite-8-646CFF?style=flat-square&logo=vite&logoColor=white" alt="Vite"></a>
     <a href="https://tailwindcss.com/"><img src="https://img.shields.io/badge/TailwindCSS-4-38B2AC?style=flat-square&logo=tailwindcss&logoColor=white" alt="TailwindCSS"></a>
     <a href="https://nodejs.org/"><img src="https://img.shields.io/badge/Node-24-339933?style=flat-square&logo=nodedotjs&logoColor=white" alt="Node"></a>
-    <a href="docs/README.md"><img src="https://img.shields.io/badge/Docs-Architecture%20%26%20Guides-emerald?style=flat-square" alt="Documentation"></a>
   </p>
 
-  [📥 下载安装包](https://github.com/maplexrain/unyra/releases) · [📖 项目文档](docs/README.md) · [💬 问题反馈](https://github.com/maplexrain/unyra/issues)
+  [📥 Download](https://github.com/maplexrain/unyra/releases) · [💬 Issues](https://github.com/maplexrain/unyra/issues) · [简体中文](README.zh-CN.md)
 </div>
 
 <br />
 
 <p align="center">
-  <img src="docs/assets/readme/team-chat.png" alt="归一 Unyra 智能体团队：导师龟、助理龟、做题龟、设计龟围绕同一目标协作" width="1100">
+  <img src="docs/assets/readme/team-chat.png" alt="Unyra agent team: Tutor Turtle, Assistant Turtle, Quiz Turtle and Design Turtle collaborating on one goal" width="1100">
 </p>
 
 <p align="center">
-  <sub>智能体团队：四个角色在同一个目标下分派 work、交付讲义与试卷；左侧是群聊、状态和长期分工。</sub>
+  <sub>An agent team: four roles dispatch work and deliver lessons and exams under the same goal, with group chat, status, and long-term roles on the left.</sub>
 </p>
 
 ---
 
-## 它是什么
+## What it is
 
-普通的 AI 聊天把知识留在对话记录里。Unyra 把学习过程落成一套能反复打开、继续生长的本地资料：
+Ordinary AI chat leaves knowledge in a conversation log. Unyra turns studying into a set of local materials you can reopen and keep growing:
 
-- **目标 → 大纲 → 节点 → 文档**。一个目标一份大纲；节点是独立知识点，依赖关系成图，同一概念可以被多个节点复用。
-- **AI 直接动笔**。智能体通过唯一的 `execute` 工具，在 Worker 沙箱里调用文档、节点、考试、网页等 API；讲解写进教学文档，而不是只停在聊天气泡。
-- **不只读文字**。讲义支持公式、图表、交互组件；还有可播放课堂、视频学习、PDF/网页精读和全屏考试。
-- **本地优先**。用户、目标、文档、对话与附件都在本机；模型请求只发给你配置的提供商。
+- **Goal → outline → nodes → documents**. One outline per goal; nodes are independent knowledge units whose dependencies form a graph, so one concept can be reused by multiple nodes.
+- **AI writes directly**. Agents use the single `execute` tool to call document, node, exam, web, and other APIs inside a Worker sandbox; explanations land in teaching documents instead of stopping at chat bubbles.
+- **More than text**. Lessons support formulas, charts, and interactive components; there are also playable classrooms, video learning, close reading of PDFs and web pages, and fullscreen exams.
+- **Local-first**. Users, goals, documents, conversations, and attachments live on your machine; model requests go only to the provider you configure.
 
-它既能支撑长期系统学习，也能处理“读完这个代码库 / 弄懂这份报错”的一次性任务。
+It works both for long-term systematic study and for one-off tasks such as “read this codebase” or “explain this error.”
 
-## 从问题到掌握
+## From question to mastery
 
-1. **建目标**。输入想弄懂的问题，导师会起标题、写描述，并判断任务形态：有长期学习意图就长出大纲树；只是读一份材料或查一个报错，就只建根节点导读，不硬造空节点。
-2. **长出大纲**。目标大纲是一张可缩放的拓扑图。点节点标题直接打开教学文档；节点底栏管理笔记、试卷和超级文档，也可以请导师继续展开这一支。
-3. **读讲义**。每个节点有一份教学文档和任意多份笔记。正文支持 Markdown 与 HTML 混合，公式、图表、函数图像和交互组件都能落在同一页里。
-4. **继续深入**。在讲义里选中陌生概念，会弹出三键菜单：
-   - `1` **了解**：让导师在正文上写两三句行内释义。
-   - `2` **注解**：写下自己的 Markdown 批注。
-   - `3` **标记**：把这段文字高亮，再点一次取消。
+1. **Create a goal**. Enter the question you want to understand. The tutor titles and describes it and picks the right shape: long-term learning intent grows an outline tree, while reading one material or fixing an error gets a root-node guide without empty filler nodes.
+2. **Grow the outline**. The goal outline is a zoomable topology map. Click a node title to open its teaching document; the node footer manages notes, exams, and super documents, or you can ask the tutor to expand that branch.
+3. **Read the lesson**. Every node has one teaching document and any number of notes. Markdown and HTML mix in one document, with formulas, charts, function plots, and interactive components on the same page.
+4. **Go deeper**. Select an unfamiliar term in a lesson to open a three-key menu:
+   - `1` **Understand**: have the tutor write a two- or three-sentence inline explanation on the text.
+   - `2` **Annotate**: add your own Markdown annotation.
+   - `3` **Mark**: highlight the passage; click again to clear.
+   Click an AI-placed “Learn this” link in the text to create a new node.
+5. **Test yourself**. Start an exam in a separate fullscreen window. Objective questions are graded locally on submission, and the tutor writes mistake explanations; the same exam can be retaken, with attempts and mistakes naturally grouped.
 
-   想新开一个节点，点正文里 AI 布好的「点击学习」链接。
+![Goal outline: documents, web pages, videos, classrooms, exams, and super documents on one map](docs/assets/readme/outline-canvas.png)
 
-5. **检验**。出卷后在独立全屏窗口作答，交卷后本地判分，导师再写错题讲解；同一份试卷可以反复考，历次成绩与错题天然成组。
+## The agent team
 
-![目标大纲：文档、网页、视频、课堂、试卷和超级文档挂在同一张图上](docs/assets/readme/outline-canvas.png)
+Only the **role layer** talks to you; the **work layer** has no persona, receives only a task, executes in its own context, and returns a delivery. Long tasks can keep running in the background; closing a work tab does not stop them.
 
-## 智能体团队
-
-对外只有**角色层（role）**说话；**工作层（work）**没有人格，只拿任务、在独立上下文里执行、把交付回传。长任务可以在后台继续跑，关掉 work 页签不会中止。
-
-| 角色 | 负责什么 |
+| Role | Responsibility |
 | --- | --- |
-| 导师龟 | 主讲与协调：学习目标、讲义、分诊需求，并承担联网调研、浏览器实操与函数图像修复 |
-| 助理龟 | 接需求、分派、盯进度、如实汇报，日程提醒也由它派 work 落地 |
-| 做题龟 | 出卷、阅卷与错题讲解，按掌握度和错误历史安排练习 |
-| 设计龟 | 视频课堂与超级文档（超级实验室），把知识做成可播放、可交互的课件 |
+| Tutor Turtle | Lead instructor and coordinator: learning goals, lessons, request triage, plus web research, browser operation, and function-plot repair |
+| Assistant Turtle | Takes requests, dispatches, tracks progress, and reports truthfully; schedule reminders are dispatched as work too |
+| Quiz Turtle | Exam authoring, grading, and mistake explanations; schedules practice based on mastery and error history |
+| Design Turtle | Video classrooms and super documents (super labs), turning knowledge into playable and interactive courseware |
 
-- **一个目标一份上下文**：同一目标下切节点不换对话，系统提示词也稳定在目标一级，长对话不会因换节点而失去连贯性。
-- **群聊与私聊**：可以点名角色，也可以让调度自动分派；群聊、私聊、work 执行过程和交付记录都能在智能体团队里查看。
-- **每个智能体独立配置**：模型、策略、提示词、API 面、工作流、MCP 服务器与 skills 都可以按角色设置。
-- **上下文压缩**：长对话按真实用量自动生成交接摘要，未完成事项单独保留；也可以手动压缩。
-- **用户画像与记忆**：画像记录当前身份、教育程度、专业方向、实践经历与已掌握技能；长期记忆跨目标，工作记忆跟着当前目标；导师据此调整讲解深度和类比方式。
-- **内置工作流**：开讲、生成大纲、出卷、阅卷、了解、超级实验室等由任务触发，不常驻在系统提示词里。
+- **One context per goal**: switching nodes under one goal does not switch conversations, and the system prompt stays stable at goal level so long conversations remain coherent.
+- **Group chat and private chat**: mention a role or let the dispatcher route automatically; group chats, private chats, work runs, and delivery records are all visible in the agent team view.
+- **Independent configuration per agent**: model, strategy, prompts, API surface, workflows, MCP servers, and skills can be configured per role.
+- **Context compaction**: long conversations automatically produce a handoff summary by real usage while open items are kept separately; manual compaction is also available.
+- **User profile and memory**: the profile records current role, education, field, experience, and existing skills; long-term memory spans goals while working memory follows the current goal, helping the tutor tune depth and analogies.
+- **Built-in workflows**: teaching, outlining, exam authoring, grading, explanation, super lab, and more are triggered by tasks instead of sitting permanently in the system prompt.
 
-![学习画像：身份、教育程度、专业方向、实践经历与已掌握技能会进入导师的讲解上下文](docs/assets/readme/profile.png)
+![Learning profile: role, education, field, experience, and existing skills feed the tutor's explanation context](docs/assets/readme/profile.png)
 
-## 文档与学习材料
+## Documents and learning materials
 
-### 文档工作台
+### Document workspace
 
-- **页签按目标归属**。切目标只切换可见页签，切回来时上次开着的文档原样还在；公共页签一直留在栏上。支持自由页签、分屏、源码/预览、暂存区、查找替换、导出和纯净阅读。
-- **本地格式**。Markdown / TXT / HTML 直接编辑，DOCX 用内置 Word 版式编辑器打开并写回，EPUB 用内置浏览器看目录、翻页与调字号。
-- **讲义渲染**。Markdown、KaTeX 公式、Mermaid 图表、FunctionPlot 函数图像；HTML 工具类由运行时 Tailwind 编译并跟随主题。内置 7 类内容块（函数图、流程图、视频、引用、AI 问答、仿真、组件）和 15 个文档组件，旧的围栏写法继续兼容。
-- **代码块**。40 门语言的 TextMate 高亮按需加载；代码块可转译并在隔离沙箱中运行，输出直接挂在代码块下方。
-- **导出与分享**。单篇文档可导出 Markdown、单文件 HTML 或 PDF；整个目标可打包为 `.unr`，拖入应用即可导入。
+- **Tabs belong to goals**. Switching goals only switches visible tabs, and switching back restores the documents that were open; shared tabs stay on the bar. Supports free tabs, split view, source/preview, staging area, find/replace, export, and clean reading.
+- **Local formats**. Edit Markdown / TXT / HTML directly, open DOCX in the built-in Word-layout editor and write it back, and read EPUB in the built-in browser with table of contents, page turns, and font sizing.
+- **Lesson rendering**. Markdown, KaTeX formulas, Mermaid charts, and FunctionPlot graphs; Tailwind utility classes in HTML are compiled by the runtime and follow the theme. Seven built-in content blocks (function plots, flowcharts, videos, quotes, AI Q&A, simulations, components) and 15 document components, with legacy fence syntax still supported.
+- **Code blocks**. TextMate highlighting for 40 languages loads on demand; code blocks can be transpiled and run in an isolated sandbox with output shown below the block.
+- **Export and share**. Export one document as Markdown, single-file HTML, or PDF; package a whole goal as `.unr` and drag it back into the app to import.
 
-![讲义：引用块、概念卡、步骤编号和重点标记都能在同一页里排版](docs/assets/readme/teaching-doc.png)
+![Lesson page: quote blocks, concept cards, numbered steps, and highlights typeset together](docs/assets/readme/teaching-doc.png)
 
-### 讲义之外
+### Beyond documents
 
-| 材料 | 能做什么 |
+| Material | What it does |
 | --- | --- |
-| 超级文档 | 自包含的可交互 HTML，在沙箱化 iframe 里运行；适合实验、模拟和可视化 |
-| 课堂 | 可生成的连续播放课件，带讲解、字幕、动画、音效与关联资料 |
-| 视频 | 选集、字幕轨道与外挂字幕、语义分段、内容总结、随堂笔记；视频来源由插件接入 |
-| PDF / 网页 | PDF 矢量阅读、扫描页 OCR、划词标注与解释；内置浏览器多页签、纯净阅读、网页标注、缓存快照与右键生成节点 |
+| Super document | Self-contained interactive HTML running in a sandboxed iframe; suited to experiments, simulations, and visualizations |
+| Classroom | Generated, continuously playable courseware with narration, subtitles, animations, sound effects, and related materials |
+| Video | Playlists, subtitle tracks and external subtitles, semantic segmentation, summaries, notes; video sources are supplied by plugins |
+| PDF / Web | Vector PDF reading, OCR for scanned pages, word selection annotations and explanations; built-in browser with multiple tabs, clean reading, page annotations, cached snapshots, and right-click node creation |
 
-![课堂：一页页推进的讲解、字幕、时间轴、音效与关联资料](docs/assets/readme/classroom.png)
+![Classroom: page-by-page narration, subtitles, timeline, sound effects, and related materials](docs/assets/readme/classroom.png)
 
-### 工作区与工具
+### Workspace and tools
 
-- **项目节点**可以声明一个真实文件夹的授权；授权后智能体才能读写其中文件。工作区里的项目文件也能作为页签打开。
-- **终端页签**接入真实系统 shell（Windows 上是 PowerShell / cmd，其他平台是 bash），支持 Tab 补全、`Ctrl+C` 中断、工作目录跟随和中文编码保护。
-- **局域网传文件**：手机扫码直连电脑，把图片和资料送进当前目标，不经过云端。
+- **Project nodes** can request access to a real folder; once granted, agents can read and write files there, and project files can open as tabs in the workspace.
+- **Terminal tab** connects to the real system shell (PowerShell / cmd on Windows, bash on other platforms) with tab completion, `Ctrl+C`, working-directory tracking, and Chinese encoding protection.
+- **LAN file transfer**: scan a QR code on your phone to send images and materials directly to the current goal without the cloud.
 
-**外观与语言**。15 套主题（含跟随系统）；主题配色、全局壁纸、消息卡片、字体与描边、界面语言都可以分开调。快捷键可改，另有可选的 Vim 编辑模式与全局 `:` 命令栏。
+**Appearance and language**. Fifteen themes (including follow system); theme colors, global wallpaper, message cards, fonts and borders, and interface language are adjustable separately. Shortcuts are remappable, with an optional Vim editing mode and a global `:` command bar.
 
-![外观：15 套主题，从暖纸、夜航蓝到 Cyber](docs/assets/readme/appearance.png)
+![Appearance: 15 themes from warm paper and night blue to Cyber](docs/assets/readme/appearance.png)
 
-**日程与用量**。日程页与提醒；按请求数、token、缓存命中率和总耗时统计模型用量，可按模型、用途和时间筛选。
+**Schedule and usage**. Schedule pages and reminders; model usage by request count, tokens, cache hit rate, and total elapsed time, filterable by model, purpose, and time.
 
-![用量统计：请求数、token、缓存命中率与按模型/用途分解](docs/assets/readme/usage.png)
+![Usage statistics: requests, tokens, cache hit rate, and breakdown by model/purpose](docs/assets/readme/usage.png)
 
-## 考试闭环
+## Exam loop
 
-一份试卷可以有多次考试：题目不复制，历次成绩、作答记录和错题讲解各自保存。
+One exam can have multiple attempts: questions are not copied, while attempts, answers, and mistake explanations are stored separately.
 
-- 开考后进入独立全屏窗口，主窗口被遮罩挡住，防止翻文档；切屏、超时、单题耗时都会被记录。
-- 卷面支持单选、多选和判断题；可以在电脑上直接作答，也可以手机扫码或本地上传手写答卷，交卷后一起批阅。
-- 交卷时客观题本地严格判分，主观题由导师批阅；随后导师结合历史错题写讲解，并自动打开那一次的试卷副本。
-- 放弃考试和删除有历史的试卷都有明确确认，关窗也会先拦下问一句，不会悄悄丢掉已有记录。
+- Starting an exam opens a separate fullscreen window while the main window is masked to prevent looking at documents; tab switches, overtime, and per-question time are recorded.
+- Questions include single choice, multiple choice, and true/false; answer on the computer or upload a handwritten answer sheet via QR code or local upload for grading together.
+- Objective questions are strictly graded locally on submission, while subjective questions are graded by the tutor; the tutor then writes explanations using past mistakes and opens that attempt's copy automatically.
+- Abandoning an exam or deleting one with history requires explicit confirmation, and closing the window asks first so records are never silently lost.
 
-![考试窗口：剩余时间、答题进度、手写答卷上传与多种题型](docs/assets/readme/exam.png)
+![Exam window: remaining time, answer progress, handwritten sheet upload, and question types](docs/assets/readme/exam.png)
 
-## 模型、能力与扩展
+## Models, capabilities, and extensions
 
-- **模型**：默认 DeepSeek 官方；内置 DeepSeek、Kimi、智谱 GLM、阿里云百炼、火山方舟、硅基流动、OpenRouter、OpenAI、Gemini、xAI、Command Code 等十余家。自定义提供商支持 OpenAI / Anthropic / Responses 三种兼容格式，也能接本地 Ollama、vLLM 或内网网关。每个智能体可单独选模型，对话里也能切提供商、模型和思考档位。
-- **能力接入**：TTS、STT、OCR 都支持 DeepSeek 官方或本地 OpenAI 兼容服务；TTS 另有系统声音，OCR 另有 Windows 原生识别与 PaddleOCR-VL。PaddleOCR-VL 支持一键安装（约 1.8 GB），识别文字带坐标，可挂回 PDF 原文；语音输入使用配置的 STT，指向本机服务时音频不出本机。
-- **插件**：本地插件放在数据目录的 `plugins/{uuid}/`，默认关闭；启用后可注册页面、命令和视频来源（播放流与字幕）。插件是本地代码，只应安装可信来源。
-- **智能体扩展**：每位智能体可以配置 MCP 服务器与 skills；skills 按 `SKILL.md` 组织，正文按需读取，不常驻上下文。
-- **扩展入口**：新增 AI 提供商、兼容协议、代码语言、文档组件或沙箱 API 的步骤，集中记录在 [架构文档的「扩展方式」](docs/architecture.md#扩展方式)。
+- **Models**: DeepSeek is the default; built-in providers include DeepSeek, Kimi, Zhipu GLM, Alibaba Cloud Bailian, Volcano Ark, SiliconFlow, OpenRouter, OpenAI, Gemini, xAI, Command Code, and more. Custom providers support OpenAI / Anthropic / Responses compatible formats and local Ollama, vLLM, or intranet gateways. Each agent can pick its own model, and chats can switch provider, model, and reasoning level on the fly.
+- **Capabilities**: TTS, STT, and OCR support DeepSeek official or local OpenAI-compatible services; TTS also supports system voices, and OCR also supports Windows native recognition and PaddleOCR-VL. PaddleOCR-VL installs in one click (about 1.8 GB) and returns text with coordinates that map back to the PDF; speech input uses the configured STT and stays on-device when pointed at a local service.
+- **Plugins**: local plugins live in `plugins/{uuid}/` under the data directory and are off by default; when enabled they can register pages, commands, and video sources (streams and subtitles). Plugins are local code—install only from trusted sources.
+- **Agent extensions**: every agent can configure MCP servers and skills; skills are organized as `SKILL.md` and loaded on demand instead of occupying context permanently.
+- **Extension points**: new AI providers, compatible protocols, code languages, document components, and sandbox APIs follow the module conventions and comments in the source tree.
 
-![插件与扩展：页面、命令和视频来源插件都可以在本地启用或停用](docs/assets/readme/plugins.png)
+![Plugins and extensions: page, command, and video-source plugins can be enabled or disabled locally](docs/assets/readme/plugins.png)
 
-## 本地优先与隐私
+## Local-first and privacy
 
-- Windows 下数据根默认在 `%APPDATA%\unyra`，按用户隔离；设置 → 存储可以换到任意目录。换目录等于换一整套数据，原目录不会被移动或删除。
-- 目录名就是标题，节点、对话与配置落成本地 YAML / JSON 文件，节点工作区里则是真实文件；需要干净正文时用导出，而不是去数据目录里拼 Markdown。
-- 离开本机的请求只有三类：发给你配置的提供商的模型/能力请求、匿名的 GitHub 更新检查、智能体抓取模型给出的网页地址。API Key 只存在本机。
-- 模型请求由主进程转发，只放行“内置预设地址 ∪ 你实际配置过的地址”，白名单外一律 403；它不是开放代理。
+- On Windows the data root defaults to `%APPDATA%\unyra`, isolated per user; Settings → Storage can move it to any directory. Changing directories switches the whole dataset; the old directory is not moved or deleted.
+- Directory names are titles; nodes, conversations, and configuration are stored as local YAML / JSON files, and node workspaces hold real files. Use export when you need clean content rather than assembling Markdown from the data directory.
+- Only three kinds of requests leave the machine: model/capability requests to your configured providers, anonymous GitHub update checks, and web fetches for URLs produced by the model. API keys stay on the machine.
+- Model requests are proxied by the main process and allow only the built-in preset addresses plus addresses you actually configured; everything else gets 403. It is not an open proxy.
 
-## 安装
+## Installation
 
-1. 从 [Releases](https://github.com/maplexrain/unyra/releases) 下载 `Unyra-<版本>-Setup.exe`。当前正式安装包面向 Windows 10/11 x64。
-2. 安装并启动，新建或选择一个本机用户。
-3. 打开 设置 → 模型 → 提供商与模型，填入所选提供商的 API Key（默认 DeepSeek）；需要语音、朗读或 OCR 时，再到「能力接入」配置。
-4. 点「新建目标」，输入想学的问题。
+1. Download `Unyra-<version>-Setup.exe` from [Releases](https://github.com/maplexrain/unyra/releases). Current installers target Windows 10/11 x64.
+2. Install and launch, then create or pick a local user.
+3. Open Settings → Models → Providers & Models and enter an API key for your provider (DeepSeek by default); configure speech, TTS, or OCR under Capabilities if needed.
+4. Click “New Goal” and enter the question you want to learn.
 
-> 安装包未签名，Windows SmartScreen 可能提示“未知发布者”。仓库也保留了 macOS / Linux 打包脚本，但自动更新目前只在 Windows 启用。
+> Installers are unsigned, so Windows SmartScreen may warn about an unknown publisher. Packaging scripts for macOS / Linux are kept in the repo, but auto-update is currently Windows-only.
 
-## 本地开发
+## Local development
 
-需要 Node.js 24 及以上。桌面端基于 Electron 45、React 19、TypeScript 7、Vite 8 与 Tailwind CSS 4；编辑器与排版使用 CodeMirror 6、KaTeX、Mermaid 和 PDF.js。
+Requires Node.js 24 or newer. The desktop app uses Electron 45, React 19, TypeScript 7, Vite 8, and Tailwind CSS 4; editing and typesetting use CodeMirror 6, KaTeX, Mermaid, and PDF.js.
 
 ```bash
 npm install
-node node_modules/electron/install.js   # Electron 二进制不随 npm install 下载
-npm run dev                             # Vite + Electron，渲染层 HMR，主进程改动自动重启
-npm run test                            # 单元测试 + agent / 更新链路探针
+node node_modules/electron/install.js   # Electron binaries are not downloaded by npm install
+npm run dev                             # Vite + Electron with renderer HMR and main-process restart
+npm run test                            # unit tests + agent / update pipeline probes
 npm run lint
 npm run build
-npm run release:win                     # Windows 安装包
+npm run release:win                     # Windows installer
 ```
 
-国内网络卡在 GitHub 时，可先设置 `ELECTRON_MIRROR`：
+If GitHub is slow, set `ELECTRON_MIRROR` first:
 
 ```powershell
 $env:ELECTRON_MIRROR="https://cdn.npmmirror.com/binaries/electron/"
 ```
 
-## 代码地图
+## Code map
 
-| 路径 | 作用 |
+| Path | Purpose |
 | --- | --- |
-| `src/` | 渲染层：学习状态、智能体界面、文档工作台、AI 客户端、插件运行时 |
-| `electron/` | 主进程：窗口与原生能力、AI 代理、存储、更新、考试窗口、局域网服务 |
-| `shared/` | 渲染层与主进程共用的 IPC 契约与类型 |
-| `server/` | 可选的本地 WebUI 微服务入口（实验性，功能尚未与桌面端对齐） |
-| `scripts/` | 开发、构建、发布、测试探针与假模型 |
-| `tests/` | Vitest 单元用例 |
-| `docs/` | 设计文档、取舍记录与踩坑说明 |
+| `src/` | Renderer: learning state, agent UI, document workspace, AI client, plugin runtime |
+| `electron/` | Main process: windows and native capabilities, AI proxy, storage, updates, exam window, LAN service |
+| `shared/` | IPC contracts and types shared by renderer and main process |
+| `server/` | Optional local WebUI microservice entry (experimental, not yet at desktop parity) |
+| `scripts/` | Development, build, release, test probes, and fake model |
+| `tests/` | Vitest unit tests |
+| `docs/` | README assets, plugin example, and notice-repo template |
 
-## 文档导航
+## Feedback and contributing
 
-| 想了解 | 读 |
-| --- | --- |
-| 学习结构：目标、节点、大纲、选词与标注 | [learning.md](docs/learning.md) |
-| 导师人格、上下文压缩、画像与记忆 | [agent.md](docs/agent.md) |
-| role / work 双层协作、群聊与交付 | [role-work-architecture.md](docs/role-work-architecture.md) |
-| 智能体唯一那只手：`execute` 与全部 API | [sandbox-api.md](docs/sandbox-api.md) |
-| 文档区：页签、分屏、导出、暂存 | [workspace.md](docs/workspace.md) |
-| 文档围栏、组件、代码高亮 | [rendering.md](docs/rendering.md) |
-| 考试、语音、插件、代码运行 | [exam.md](docs/exam.md) · [shortcuts-and-voice.md](docs/shortcuts-and-voice.md) · [plugins.md](docs/plugins.md) · [code-run.md](docs/code-run.md) |
-| 数据位置与隐私边界 | [data-and-privacy.md](docs/data-and-privacy.md) |
-| 架构、模型接入、开发、发布 | [architecture.md](docs/architecture.md) · [ai-providers.md](docs/ai-providers.md) · [development.md](docs/development.md) · [packaging-and-release.md](docs/packaging-and-release.md) |
+- Bugs and feature requests: [GitHub Issues](https://github.com/maplexrain/unyra/issues)
+- Before contributing code or docs, read [CONTRIBUTING.md](CONTRIBUTING.md)
+- For security issues, do not open a public issue; use the private channel in [SECURITY.md](SECURITY.md)
+- Community group: `851412626`; author on Bilibili: [@岚中古桥](https://space.bilibili.com/234503788)
 
-## 反馈与参与
-
-- Bug、功能建议：[GitHub Issues](https://github.com/maplexrain/unyra/issues)
-- 贡献代码或文档前，请先读 [CONTRIBUTING.md](CONTRIBUTING.md)
-- 安全问题不要开公开 Issue，走 [SECURITY.md](SECURITY.md) 里的私密报告通道
-- 交流群：`851412626`；作者 B 站：[@岚中古桥](https://space.bilibili.com/234503788)
-
-赞助与致谢名单见 [docs/sponsors.md](docs/sponsors.md)。项目使用 [MIT License](LICENSE)。
+Sponsors and acknowledgements are listed in [docs/sponsors.md](docs/sponsors.md). This project is under the [MIT License](LICENSE).

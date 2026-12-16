@@ -36,12 +36,12 @@ export function cancelledAskReceipt(value: unknown, meta: CancelledAskMeta): unk
     questions: meta.questions,
     note:
       (typeof rec.note === 'string' && rec.note ? rec.note + ' ' : '') +
-      '表单从挂出到取消共 ' +
+      'The form was open for ' +
       seconds +
-      ' 秒（' +
-      (meta.expanded ? '用户展开 / 操作过表单' : '用户没有展开表单') +
-      '）；一共 ' +
+      ' seconds from display to cancellation (' +
+      (meta.expanded ? 'the user expanded / interacted with the form' : 'the user did not expand the form') +
+      '); ' +
       questionCount +
-      ' 道题，没有任何答案。',
+      ' question(s) total, no answers.',
   }
 }

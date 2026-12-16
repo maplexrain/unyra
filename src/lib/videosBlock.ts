@@ -346,11 +346,11 @@ export function hydrateVideos(root: HTMLElement): () => void {
 /**
  * videos syntax guide for the teaching agent (used in the system prompt and guides).
  */
-export const VIDEOS_SYNTAX_GUIDE = `视频选集链路：用三个反引号 + videos 插入绑定视频节点的选集导航组件。
-语法格式：
+export const VIDEOS_SYNTAX_GUIDE = `Video episode playlist: use three backticks + videos to insert an episode navigation component bound to a video node.
+Syntax:
 \`\`\`videos
 {{videoNodeUUID}}
 {{ range }}
 \`\`\`
-- 第一行必须是视频节点的 UUID（直接写目标视频节点实际的 uuid 字符串，即 target 参数）。
-- 第二行是展示视频的选集范围，例如：1-20, 23, 29-30 或 all（单集写数字，区间用横杠连接，多个区间用逗号隔开）。`;
+- The first line must be the video node's UUID (write the target video node's actual uuid string, i.e. the target parameter).
+- The second line is the episode range to display, e.g. 1-20, 23, 29-30 or all (single episode as a number, ranges joined by hyphens, multiple ranges separated by commas).`;

@@ -97,7 +97,7 @@ export function RoleChatView({
     for (const id of AGENT_ROLE_IDS) {
       const custom = agentNames?.[id]?.trim()
       if (custom) names.push(custom)
-      names.push(DEFAULT_AGENT_NAME[id])
+      names.push(t(DEFAULT_AGENT_NAME[id]), DEFAULT_AGENT_NAME[id])
     }
     return [...new Set(names.filter(Boolean))]
   }, [agentName, agentNames, userName])
@@ -271,7 +271,7 @@ export function RoleChatView({
         <BubbleBody
           text={m.delivery ? stripDeliveryManifest(m.quoteMessageId ? stripChannelQuoteBlock(m.text) : m.text) : m.quoteMessageId ? stripChannelQuoteBlock(m.text) : m.text}
           names={mentionNames}
-          labels={{ 用户: userName }}
+          labels={{ 用户: userName, [t('用户')]: userName }}
           tone={mine ? 'user' : 'agent'}
         />
         <MessageMediaGrid images={m.attachments?.images} files={m.attachments?.files} />

@@ -26,6 +26,7 @@ vi.mock('../src/components/learn/SourceEditor', async () => {
   }
 })
 
+import { countPromptWords } from '../src/lib/promptWordCount'
 import { PromptFileView } from '../src/components/learn/agent-team/PromptFileView'
 import { listPromptFiles } from '../src/learn/ai/promptFiles'
 import { DEFAULT_AGENT_SETTINGS } from '../src/agent/settings'
@@ -64,12 +65,12 @@ function cleanup(host: HTMLElement, root: ReturnType<typeof createRoot>) {
 }
 
 describe('PromptFileView', () => {
-  it('顶部显示字符数，正文可选，返回按钮右对齐且可关闭', () => {
+  it('顶部显示词数，正文可选，返回按钮右对齐且可关闭', () => {
     const onBack = vi.fn()
     const { host, root, file } = renderView(onBack)
 
-    expect(host.querySelector('[data-prompt-char-count]')?.textContent).toBe(
-      `${file.content.length} 字符`,
+    expect(host.querySelector('[data-prompt-word-count]')?.textContent).toBe(
+      `${countPromptWords(file.content)} 词`,
     )
     expect(host.querySelector('[data-prompt-preview-body]')?.className).toContain(
       'moji-selectable',

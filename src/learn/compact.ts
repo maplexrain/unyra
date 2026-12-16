@@ -42,31 +42,31 @@ import { t } from '../i18n'
  */
 export const CONTEXT_COMPRESSION_COMMAND = [
   '[SYSTEM COMMAND: CONTEXT COMPRESSION]',
-  '请将以上所有对话历史压缩为一份高密度的“任务状态快照”，用于替换当前历史并无缝继续后续工作。',
+  'Compress all conversation history above into a dense "task state snapshot" that replaces the current history and allows seamless continuation.',
   '',
-  '### 严格约束',
-  '1. **输出方式**：直接将快照作为**纯正文内容**输出。严禁调用任何工具，严禁在最外层包裹代码块（如 ```markdown），严禁输出任何开场白、结束语、解释或思考过程。',
-  '2. **长度上限**：严格控制在 1500～2000 tokens 以内，使用极简要点，禁止流水账。',
-  '3. **只留指针，不抄原文**：禁止粘贴大段代码、完整工具日志或长文本；只保留文件路径、行号、函数/类名、关键配置项或数据 ID。',
-  '4. **事实零失真**：所有路径、命令、报错码、用户硬性要求必须原样保留，严禁脑补或模糊概括。',
+  '### Strict constraints',
+  '1. **Output form**: output the snapshot directly as **plain body text**. Do not call any tools, do not wrap in an outer code block (such as ```markdown), and do not output any preamble, closing remarks, explanation, or thinking process.',
+  '2. **Length limit**: keep strictly within 1500-2000 tokens, using terse bullet points; no play-by-play narrative.',
+  '3. **Pointers only, no verbatim copying**: do not paste large code blocks, full tool logs, or long text; keep only file paths, line numbers, function/class names, key config keys, or data IDs.',
+  '4. **Zero factual distortion**: all paths, commands, error codes, and hard user requirements must be preserved verbatim; never invent or blur them.',
   '',
-  '### 输出格式（严格按以下 5 节直接输出正文，无内容写“无”）',
+  '### Output format (output the body directly in the following 5 sections; write "None" when empty)',
   '',
-  '## 1. 核心目标与硬性约束',
-  '- 最终目标：',
-  '- 用户明确要求/禁止事项：',
+  '## 1. Core goal and hard constraints',
+  '- Final goal:',
+  '- Explicit user requirements / prohibitions:',
   '',
-  '## 2. 已完成且已验证的进展',
-  '- [产出物/修改点] -> [验证结果]（例：`src/auth.ts:45` 修复了 token 过期判断，单测通过）',
+  '## 2. Completed and verified progress',
+  '- [artifact/change] -> [verification result] (e.g. `src/auth.ts:45` fixed token expiry check, unit tests pass)',
   '',
-  '### 3. 失败尝试与避坑记录（防死循环）',
-  '- [尝试方案] -> [失败原因/关键报错]',
+  '### 3. Failed attempts and pitfalls (avoid loops)',
+  '- [attempted approach] -> [failure reason / key error]',
   '',
-  '## 4. 关键上下文索引（Active Pointers）',
-  '- 后续仍需引用的核心文件、关键符号、环境变量或数据 ID，附 1 句作用说明。',
+  '## 4. Key context index (Active Pointers)',
+  '- Core files, key symbols, environment variables, or data IDs still needed later, each with one sentence on its role.',
   '',
-  '## 5. 当前断点与下一步动作',
-  '- 压缩完成后立刻要执行的具体操作（明确到工具、文件或步骤）。',
+  '## 5. Current breakpoint and next actions',
+  '- Concrete actions to take immediately after compaction (name the tool, file, or step).',
 ].join('\n')
 
 /**
@@ -163,13 +163,13 @@ export function buildSummary(
 ): { ok: true; summary: ContextSummary } | { ok: false; error: string } {
   const text = typeof input.summary === 'string' ? input.summary.trim() : ''
   if (!text) {
-    return { ok: false, error: 'compact 需要 summary（交接摘要正文，Markdown）；未完成的事请放进 tasks' }
+    return { ok: false, error: 'compact requires summary (handoff summary body, Markdown); put unfinished items in tasks' }
   }
   if (text.length < MIN_SUMMARY_CHARS) {
     return {
       ok: false,
-      error: '摘要太短了（只有 ' + text.length + ' 字，至少 ' + MIN_SUMMARY_CHARS + ' 字）：压缩之后原始消息全部失活，摘要就是唯一的上下文。' +
-        '请按「学习目标与背景 / 已经讲清的内容 / 学习者的状态 / 约定与术语」把这一段重写一遍。',
+      error: 'Summary is too short (' + text.length + ' chars, minimum ' + MIN_SUMMARY_CHARS + '): after compaction all original messages become inactive and the summary is the only context. ' +
+        'Rewrite it covering "learning goal and background / what has been explained / learner state / conventions and terms".',
     }
   }
   const tasks = (Array.isArray(input.tasks) ? input.tasks : [])
@@ -177,7 +177,7 @@ export function buildSummary(
     .filter(Boolean)
     .slice(0, MAX_TASKS)
     .map((t) => (t.length > MAX_TASK_CHARS ? t.slice(0, MAX_TASK_CHARS) + '…' : t))
-  const clipped = text.length > MAX_SUMMARY_CHARS ? text.slice(0, MAX_SUMMARY_CHARS) + '\n…（摘要过长，已截断）' : text
+  const clipped = text.length > MAX_SUMMARY_CHARS ? text.slice(0, MAX_SUMMARY_CHARS) + '\n… (summary too long, truncated)' : text
   return { ok: true, summary: { at: now, text: clipped, tasks, messages: 0, chars: 0, pending: true } }
 }
 
@@ -216,11 +216,11 @@ export function applyCompaction(conv: Conversation): { conv: Conversation; label
  */
 export function summaryBlock(s: ContextSummary): string {
   const head =
-    '【先前对话的压缩摘要】\n' +
-    '下面这段是本段对话早先内容的摘要。那些原始消息**已不再随本次请求提供**，' +
-    '但它们的内容与结论以下面的摘要为准，请当作你已经知道：'
+    '[Compressed summary of earlier conversation]\n' +
+    'The text below summarizes earlier content of this conversation. Those original messages **are no longer provided with this request**, ' +
+    'but their content and conclusions follow the summary below; treat them as known:'
   const tasks = s.tasks.length
-    ? '\n\n## 还没做完的事（按原样接着做，不要重新开始）\n' + s.tasks.map((t) => '- ' + t).join('\n')
+    ? '\n\n## Unfinished work (continue as-is, do not restart)\n' + s.tasks.map((t) => '- ' + t).join('\n')
     : ''
   return head + tasks + '\n\n' + s.text.trim()
 }

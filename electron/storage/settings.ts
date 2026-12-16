@@ -16,7 +16,7 @@ import { isUpdateChannel } from '../update-core'
 import { getLocale, t } from '../i18n'
 import { getUserDataDir } from './userData'
 
-import type { CloseBehavior, NoticeSettings, UpdateChannel } from '../../shared/ipc'
+import type { CloseBehavior, NoticeSettings, NoticeTranslationEntry, UpdateChannel } from '../../shared/ipc'
 
 // CloseBehavior used to be written here too (verbatim duplicate of electron/preload.ts and src/lib/native.ts):
 // now unified in shared/ipc.ts and re-exported as-is (electron/storage.ts still re-exports it).
@@ -62,7 +62,7 @@ export interface GlobalSettings {
 }
 
 /** Default announcement state: pop on every open (autoShow=true), never popped yet (version empty) */
-export const DEFAULT_NOTICE: NoticeSettings = { autoShow: true, shownVersion: '', readIds: [] }
+export const DEFAULT_NOTICE: NoticeSettings = { autoShow: true, shownVersion: '', readIds: [], translations: {} }
 
 /** Global settings filename (inside appdata) */
 const GLOBAL_FILE = 'global.yaml'
@@ -230,13 +230,42 @@ export function loadGlobal(): GlobalSettings {
  * announcement module a strange shape — it crosses IPC and feeds renderer decisions, so field types must
  * be pinned.
  */
+function normalizeNoticeTranslations(raw: unknown): Record<string, NoticeTranslationEntry> {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {}
+  const out: Record<string, NoticeTranslationEntry> = {}
+  const entries = Object.entries(raw as Record<string, unknown>)
+  for (const [key, value] of entries) {
+    if (!key || !value || typeof value !== 'object' || Array.isArray(value)) continue
+    const v = value as Partial<NoticeTranslationEntry>
+    if (
+      typeof v.lang !== 'string' ||
+      !v.lang.trim() ||
+      typeof v.sourceHash !== 'string' ||
+      !v.sourceHash ||
+      typeof v.title !== 'string' ||
+      typeof v.content !== 'string'
+    ) {
+      continue
+    }
+    out[key] = {
+      lang: v.lang.trim(),
+      sourceHash: v.sourceHash,
+      title: v.title,
+      content: v.content,
+      updatedAt: typeof v.updatedAt === 'number' && Number.isFinite(v.updatedAt) ? v.updatedAt : 0,
+    }
+  }
+  return out
+}
+
 function normalizeNotice(raw: Partial<NoticeSettings> | null | undefined): NoticeSettings {
   const autoShow = typeof raw?.autoShow === 'boolean' ? raw.autoShow : DEFAULT_NOTICE.autoShow
   const shownVersion = typeof raw?.shownVersion === 'string' ? raw.shownVersion.trim() : ''
   const readIds = Array.isArray(raw?.readIds)
     ? raw.readIds.filter((id): id is string => typeof id === 'string' && !!id.trim())
     : []
-  return { autoShow, shownVersion, readIds }
+  const translations = normalizeNoticeTranslations(raw?.translations)
+  return { autoShow, shownVersion, readIds, translations }
 }
 
 function persistGlobal(): void {
@@ -475,7 +504,7 @@ export function setUpdateChannel(value: unknown): UpdateChannel {
 /** Currently active announcement state (a copy; caller edits do not affect the cache) */
 export function noticeSettings(): NoticeSettings {
   const n = loadGlobal().notice
-  return { ...n, readIds: [...n.readIds] }
+  return { ...n, readIds: [...n.readIds], translations: { ...(n.translations ?? {}) } }
 }
 
 /**
@@ -492,6 +521,7 @@ export function setNoticeSettings(patch: Partial<NoticeSettings>): NoticeSetting
     autoShow: typeof patch.autoShow === 'boolean' ? patch.autoShow : cur.autoShow,
     shownVersion: typeof patch.shownVersion === 'string' ? patch.shownVersion : cur.shownVersion,
     readIds: Array.isArray(patch.readIds) ? patch.readIds : cur.readIds,
+    translations: patch.translations !== undefined ? patch.translations : cur.translations,
   })
   globalCache = { ...loadGlobal(), notice: next }
   try {
@@ -499,7 +529,7 @@ export function setNoticeSettings(patch: Partial<NoticeSettings>): NoticeSetting
   } catch {
     // Persist failed: this run still uses the new value
   }
-  return { ...next, readIds: [...next.readIds] }
+  return { ...next, readIds: [...next.readIds], translations: { ...(next.translations ?? {}) } }
 }
 
 /* ---------- Directory picker ---------- */

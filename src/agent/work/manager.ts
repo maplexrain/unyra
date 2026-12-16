@@ -26,6 +26,7 @@ import { apiBriefForGroups } from './groups'
 import { workRuntimeApiAllow } from '../agentProfile'
 import { runWorkTask, type WorkRunOutcome } from './runner'
 import { createTaskOps, taskBriefOf, taskFromWorkflow, taskIsOpen, taskWakeReminder } from './task'
+import { currentWorkflowDefaultContext } from './workflowDefaults'
 import type { WorkflowDefinition } from '../workflow/types'
 import { loadImagesFor } from '../../learn/images'
 import { loadAttachTexts } from '../../learn/agent/transfer'
@@ -189,9 +190,9 @@ export function createWorkManager(deps: WorkManagerDeps): WorkManager {
   const hostApi = (workId: string): NonNullable<Parameters<typeof createExecuteTools>[0]['host']> => ({
     send: (input: HostSendInput) => {
       const work = deps.getWorks().find((w) => w.id === workId)
-      if (!work) return { ok: false, code: 'WORK_NOT_FOUND', error: '这个 work 已经被删除了' }
+      if (!work) return { ok: false, code: 'WORK_NOT_FOUND', error: 'This work has been deleted' }
       const text = input.text.trim()
-      if (!text) return { ok: false, code: 'WORK_SEND_EMPTY', error: 'host.send 需要 text' }
+      if (!text) return { ok: false, code: 'WORK_SEND_EMPTY', error: 'host.send requires text' }
 
       /*
        * Reply kind decides whether it counts as a "delivery": discuss (discuss / rebut / ask) and
@@ -203,7 +204,7 @@ export function createWorkManager(deps: WorkManagerDeps): WorkManager {
         return {
           ok: false,
           code: 'WORK_SEND_EMPTY',
-          error: 'kind: "handoff" 必须带 handoff.missingCapability：说清缺哪项能力，role 才知道去补什么。',
+          error: 'kind: "handoff" must include handoff.missingCapability: state which capability is missing so role knows what to fill in.',
         }
       }
 
@@ -259,7 +260,7 @@ export function createWorkManager(deps: WorkManagerDeps): WorkManager {
         ...(kind === 'delivery' && !merged
           ? {
               warnings: [
-                '这次没有 delivery 账：role 只收到正文，文件清单是空的。本轮若写过文件，请在 delivery.files 里补上路径再发一次交付说明。',
+                'No delivery ledger this time: role only receives the body and the file list is empty. If you wrote files this round, add their paths in delivery.files and send the delivery message again.',
               ],
             }
           : {}),
@@ -303,7 +304,7 @@ export function createWorkManager(deps: WorkManagerDeps): WorkManager {
       new Promise<void>((resolve, reject) => {
         const signal = running.get(work.id)?.ctrl.signal
         if (signal?.aborted) {
-          reject(new Error('等待被用户中止'))
+          reject(new Error('Wait aborted by user'))
           return
         }
         const timer = setTimeout(() => {
@@ -312,7 +313,7 @@ export function createWorkManager(deps: WorkManagerDeps): WorkManager {
         }, ms)
         const onAbort = () => {
           cleanup()
-          reject(new Error('等待被用户中止'))
+          reject(new Error('Wait aborted by user'))
         }
         const cleanup = () => {
           clearTimeout(timer)
@@ -335,17 +336,17 @@ export function createWorkManager(deps: WorkManagerDeps): WorkManager {
   const reportAbnormal = (work: WorkSession, issue: string, kind: 'error' | 'interrupted' | 'incomplete' | 'unavailable'): void => {
     const label =
       kind === 'error'
-        ? '出错'
+        ? 'failed with an error'
         : kind === 'interrupted'
-          ? '被中断'
+          ? 'was interrupted'
           : kind === 'incomplete'
-            ? '异常结束（输出不完整）'
-            : '无法启动'
+            ? 'ended abnormally (incomplete output)'
+            : 'could not start'
     const text = [
-      `【work 异常终止】work「${work.name}」本轮${label}。`,
-      kind === 'incomplete' ? '已交付的部分可能不完整，请先核对再决定是否沿用。' : '本轮没有正常交付。',
-      `原因：${issue}`,
-      '上下文与已完成的进度仍然保留。请据此判断：续派同一个 work、改用其它 work，或先向用户说明当前结果。',
+      `[Work terminated abnormally] Work "${work.name}" ${label} this round.`,
+      kind === 'incomplete' ? 'The delivered part may be incomplete; verify before relying on it.' : 'No normal delivery this round.',
+      `Cause: ${issue}`,
+      'Context and completed progress are preserved. Decide accordingly: continue with the same work, switch to another work, or explain the current state to the user first.',
     ].join('\n')
     const latest = deps.getWorks().find((w) => w.id === work.id) ?? work
     deps.deliverToRole(latest, text, {
@@ -357,8 +358,8 @@ export function createWorkManager(deps: WorkManagerDeps): WorkManager {
   const startLoop = (work: WorkSession): void => {
     const cfg = turn
     if (!cfg) {
-      patch(work.id, (w) => ({ ...w, status: 'error', lastIssue: '没有可用的轮次配置（模型/沙箱未就绪）' }))
-      reportAbnormal(work, '没有可用的轮次配置（模型/沙箱未就绪）', 'unavailable')
+      patch(work.id, (w) => ({ ...w, status: 'error', lastIssue: 'No usable turn configuration (model/sandbox not ready)' }))
+      reportAbnormal(work, 'No usable turn configuration (model/sandbox not ready)', 'unavailable')
       return
     }
     const handle: RunHandle = {
@@ -430,9 +431,9 @@ export function createWorkManager(deps: WorkManagerDeps): WorkManager {
       outcome = {
         status: 'error',
         delivery: null,
-        parts: [{ type: 'notice', level: 'warn', text: err instanceof Error ? err.message : 'work 执行失败' }],
+        parts: [{ type: 'notice', level: 'warn', text: err instanceof Error ? err.message : 'Work execution failed' }],
         usage: null,
-        error: err instanceof Error ? err.message : 'work 执行失败',
+        error: err instanceof Error ? err.message : 'Work execution failed',
       }
     }
     finishRun(work, handle, outcome)
@@ -448,15 +449,15 @@ export function createWorkManager(deps: WorkManagerDeps): WorkManager {
     const issue =
       outcome.error ??
       (handle.pauseRequested
-        ? '已暂停，等待再次启动'
+        ? 'Paused, waiting to be started again'
         : handle.stopRequested
           ? handle.stopStatement
-            ? '用户终止：' + handle.stopStatement
-            : '被 role 强制停止'
+            ? 'Stopped by user: ' + handle.stopStatement
+            : 'Force-stopped by role'
           : outcome.status === 'interrupted'
-            ? '任务被中止，没有交付'
+            ? 'Task aborted with no delivery'
             : outcome.status === 'incomplete'
-              ? '输出提前结束，交付可能不完整'
+              ? 'Output ended early; delivery may be incomplete'
               : undefined)
     const status: WorkStatus = handle.pauseRequested
       ? 'paused'
@@ -517,9 +518,9 @@ export function createWorkManager(deps: WorkManagerDeps): WorkManager {
       patch(work.id, (w) => ({
         ...w,
         status: 'error',
-        lastIssue: 'task 连续 ' + MAX_TASK_FORCE_WAKES + ' 次强制唤醒仍未提交',
+        lastIssue: 'Task still unsubmitted after ' + MAX_TASK_FORCE_WAKES + ' forced wake-ups',
       }))
-      reportAbnormal(latestAfterRun, 'task 连续 ' + MAX_TASK_FORCE_WAKES + ' 次强制唤醒仍未提交', 'incomplete')
+      reportAbnormal(latestAfterRun, 'Task still unsubmitted after ' + MAX_TASK_FORCE_WAKES + ' forced wake-ups', 'incomplete')
       return
     }
 
@@ -546,7 +547,7 @@ export function createWorkManager(deps: WorkManagerDeps): WorkManager {
       const latest = deps.getWorks().find((w) => w.id === work.id) ?? work
       reportAbnormal(
         latest,
-        issue ?? (outcome.status === 'error' ? 'work 执行失败' : '任务被中止，没有交付'),
+        issue ?? (outcome.status === 'error' ? 'Work execution failed' : 'Task aborted with no delivery'),
         outcome.status,
       )
     }
@@ -556,11 +557,11 @@ export function createWorkManager(deps: WorkManagerDeps): WorkManager {
   const createWork = (input?: WorkCreateInput): WorkCallResult => {
     const raw = input?.name?.trim()
     if (raw && !NAME_PATTERN.test(raw)) {
-      return { ok: false, error: 'work 名不合法：1–32 字，不能含 / \\ : * ? " < > |' }
+      return { ok: false, error: 'Invalid work name: 1-32 chars, must not contain / \\ : * ? " < > |' }
     }
     const name = raw || defaultWorkName(deps.getWorks())
     if (deps.getWorks().some((w) => w.name === name)) {
-      return { ok: false, error: '已经有一个叫「' + name + '」的 work；换一个名字。' }
+      return { ok: false, error: 'A work named "' + name + '" already exists; choose another name.' }
     }
     const now = Date.now()
     const link = deps.link?.()
@@ -590,7 +591,7 @@ export function createWorkManager(deps: WorkManagerDeps): WorkManager {
       return {
         ok: false,
         code: 'WORK_CREATE_FAILED',
-        error: 'work 没有落进当前会话账本（work.create 未生效）；先确认 role 会话仍在 store 里，再重试。',
+        error: 'Work was not persisted to the current session ledger (work.create had no effect); confirm the role session is still in the store, then retry.',
       }
     }
     return { ok: true, id: work.id, name: work.name }
@@ -616,7 +617,7 @@ export function createWorkManager(deps: WorkManagerDeps): WorkManager {
 
     status: (id: string): WorkStatusResult | { error: string } => {
       const w = find(id)
-      if (!w) return { error: '没有 id 为「' + id + '」的 work；先 work.list() 看 id 与显示名。' }
+      if (!w) return { error: 'No work with id "' + id + '"; call work.list() to see ids and display names.' }
       const contextTokens = workContextTokens(w)
       return {
         id: w.id,
@@ -638,9 +639,9 @@ export function createWorkManager(deps: WorkManagerDeps): WorkManager {
 
     stop: (id: string): WorkCallResult => {
       const w = find(id)
-      if (!w) return { ok: false, error: '没有 id 为「' + id + '」的 work' }
+      if (!w) return { ok: false, error: 'No work with id "' + id + '"' }
       const handle = running.get(w.id)
-      if (!handle) return { ok: false, error: '「' + w.name + '」当前没有在跑' }
+      if (!handle) return { ok: false, error: '"' + w.name + '" is not running right now' }
       handle.stopRequested = true
       handle.ctrl.abort()
       return { ok: true, id: w.id, name: w.name, status: 'stopped' }
@@ -650,15 +651,15 @@ export function createWorkManager(deps: WorkManagerDeps): WorkManager {
 
     kill: (id: string): WorkCallResult => {
       const w = find(id)
-      if (!w) return { ok: false, error: '没有 id 为「' + id + '」的 work' }
+      if (!w) return { ok: false, error: 'No work with id "' + id + '"' }
       // Deletion drops in-flight turn output and unsubmitted tasks: reject first; delete only after close or explicit stop
       if (running.has(w.id)) {
-        return { ok: false, error: 'work「' + w.name + '」正在运行；先等它收口或 stop，再删除。' }
+        return { ok: false, error: 'Work "' + w.name + '" is running; wait for it to finish or stop it before deleting.' }
       }
       if (taskIsOpen(w.task)) {
         return {
           ok: false,
-          error: 'work「' + w.name + '」还有未提交的 task「' + w.task!.title + '」；先完成并 task.submit，再删除。',
+          error: 'Work "' + w.name + '" still has an unsubmitted task "' + w.task!.title + '"; complete it and task.submit first, then delete.',
         }
       }
       deps.setWorks((prev) => prev.filter((x) => x.id !== w.id))
@@ -672,13 +673,13 @@ export function createWorkManager(deps: WorkManagerDeps): WorkManager {
         const key = String(input.id ?? '').trim()
         const named = key ? deps.getWorks().filter((x) => x.name === key) : []
         if (named.length === 1) w = named[0]
-        else if (named.length > 1) return { ok: false, code: 'WORK_NOT_FOUND', error: '有 ' + named.length + ' 个 work 都叫「' + key + '」，不能按名字猜；用 work.list() 里的 id。' }
+        else if (named.length > 1) return { ok: false, code: 'WORK_NOT_FOUND', error: named.length + ' works are named "' + key + '"; cannot guess by name — use the id from work.list().' }
       }
       if (!w) {
         return {
           ok: false,
           code: 'WORK_NOT_FOUND',
-          error: '没有 id 为「' + input.id + '」的 work；先 work.list() 看 id 与显示名。',
+          error: 'No work with id "' + input.id + '"; call work.list() to see ids and display names.',
         }
       }
       const text = (input.text ?? '').trim()
@@ -710,7 +711,7 @@ export function createWorkManager(deps: WorkManagerDeps): WorkManager {
         const message = deps.roleMessage(id)
         if (!message) {
           /* A missing quoted message is not an empty dispatch: the old WORK_SEND_EMPTY code would make role add a body and retry, still failing */
-          return { ok: false, code: 'WORK_REF_NOT_FOUND', error: '当前 role 会话里找不到消息「' + id + '」；refMessageIds 只能引用本会话的消息 id，不确定就把用户原话写进 text 再派单。' }
+          return { ok: false, code: 'WORK_REF_NOT_FOUND', error: 'Message "' + id + '" not found in the current role session; refMessageIds can only reference message ids in this session. If unsure, write the user\'s original words into text and dispatch.' }
         }
         quoted.push(message)
       }
@@ -735,27 +736,27 @@ export function createWorkManager(deps: WorkManagerDeps): WorkManager {
         return {
           ok: false,
           code: 'WORK_SEND_EMPTY',
-          error: 'work.send 需要 text、refMessageIds/messageId 或 workflow 之一（只转原话也要给 refMessageIds）。',
+          error: 'work.send requires one of text, refMessageIds/messageId, or workflow (forwarding only the original still needs refMessageIds).',
         }
       }
 
       let workflowTask: WorkSession['task']
       if (input.workflow) {
         const workflowId = input.workflow.id.trim()
-        if (!workflowId) return { ok: false, error: 'work.send 的 workflow 需要 id' }
+        if (!workflowId) return { ok: false, error: 'work.send workflow requires id' }
         if (workflowId === 'compact') {
-          return { ok: false, error: 'work 不承接压缩上下文；压缩只属于 role 会话。' }
+          return { ok: false, error: 'Work does not handle context compaction; compaction belongs only to the role session.' }
         }
         if (taskIsOpen(w.task)) {
           return {
             ok: false,
             code: 'WORK_HAS_UNSUBMITTED_TASK',
-            error: 'work「' + w.name + '」还有未提交的 task「' + w.task!.title + '」；先完成并 task.submit，再派新工作流。',
+            error: 'Work "' + w.name + '" still has an unsubmitted task "' + w.task!.title + '"; complete it and task.submit first, then dispatch a new workflow.',
           }
         }
         const def = deps.resolveWorkflow?.(workflowId) ?? null
-        if (!def) return { ok: false, error: '当前 Agent 没有引用工作流「' + workflowId + '」' }
-        const built = taskFromWorkflow(def, input.workflow.params, crypto.randomUUID())
+        if (!def) return { ok: false, error: 'Current agent does not reference workflow "' + workflowId + '"' }
+        const built = taskFromWorkflow(def, input.workflow.params, crypto.randomUUID(), Date.now(), currentWorkflowDefaultContext())
         if (!built.ok) return { ok: false, error: built.error }
         workflowTask = built.task
       }
@@ -773,7 +774,7 @@ export function createWorkManager(deps: WorkManagerDeps): WorkManager {
             ok: false,
             code: 'WORK_FULL_IN_PROGRESS',
             error:
-              'work「' + w.name + '」上下文已到 100k 且正在运行；为避免丢进度，先等它收口或 stop，再派新任务。',
+              'Work "' + w.name + '" context reached 100k and is still running; to avoid losing progress, wait for it to finish or stop it before dispatching a new task.',
           }
         }
         if (taskIsOpen(w.task)) {
@@ -781,7 +782,7 @@ export function createWorkManager(deps: WorkManagerDeps): WorkManager {
             ok: false,
             code: 'WORK_HAS_UNSUBMITTED_TASK',
             error:
-              'work「' + w.name + '」上下文已到 100k 且还有未提交的 task「' + w.task!.title + '」；先完成并 task.submit，系统才能安全换新 work。',
+              'Work "' + w.name + '" context reached 100k and still has an unsubmitted task "' + w.task!.title + '"; complete it and task.submit so the system can safely recycle the work.',
           }
         }
         const old = w
@@ -792,7 +793,7 @@ export function createWorkManager(deps: WorkManagerDeps): WorkManager {
         })
         if (!created.ok) return created
         const fresh = find(created.id!)
-        if (!fresh) return { ok: false, code: 'WORK_DISPATCH_FAILED', error: '换新 work 失败，请重试' }
+        if (!fresh) return { ok: false, code: 'WORK_DISPATCH_FAILED', error: 'Failed to recycle work; please retry' }
         recycledFrom = old.id
         w = fresh
       }
@@ -821,9 +822,9 @@ export function createWorkManager(deps: WorkManagerDeps): WorkManager {
       const roleName = deps.roleName?.trim() || deps.roleId
       const taskNote = workflowTask ? taskBriefOf(workflowTask) : ''
       const workflowHint = workflowTask
-        ? '【本任务的 task 已由工作流「' +
+        ? '[This task\'s todo list was already created by workflow "' +
           workflowTask.title +
-          '」落好，上面的清单就是唯一任务；这段正文只是补充，不要再 task.create 另建一条。】\n'
+          '"; the list above is the only task — the text below is supplementary, do not call task.create again.]\n'
         : ''
       /*
        * Two-block body (see roleWork/inboundBody): user original first (rendered as-is by host, role cannot
@@ -832,7 +833,7 @@ export function createWorkManager(deps: WorkManagerDeps): WorkManager {
       const body = buildWorkInboundBody({
         roleText:
           workflowHint +
-          (text || (workflowTask && !quoted.length ? '执行工作流「' + workflowTask.title + '」。' : '')),
+          (text || (workflowTask && !quoted.length ? 'Execute workflow "' + workflowTask.title + '".' : '')),
         roleName,
         referenced: quoted,
         taskNote,
@@ -893,9 +894,9 @@ export function createWorkManager(deps: WorkManagerDeps): WorkManager {
 
     pause: (id: string): WorkCallResult => {
       const w = find(id)
-      if (!w) return { ok: false, error: '没有 id 为「' + id + '」的 work' }
+      if (!w) return { ok: false, error: 'No work with id "' + id + '"' }
       const handle = running.get(w.id)
-      if (!handle) return { ok: false, error: '「' + w.name + '」当前没有在跑' }
+      if (!handle) return { ok: false, error: '"' + w.name + '" is not running right now' }
       handle.pauseRequested = true
       handle.stopRequested = true
       handle.ctrl.abort()
@@ -904,11 +905,11 @@ export function createWorkManager(deps: WorkManagerDeps): WorkManager {
 
     start: (id: string, text?: string): WorkCallResult => {
       const w = find(id)
-      if (!w) return { ok: false, error: '没有 id 为「' + id + '」的 work' }
-      if (running.has(w.id)) return { ok: false, error: '「' + w.name + '」正在运行，不需要再次启动' }
+      if (!w) return { ok: false, error: 'No work with id "' + id + '"' }
+      if (running.has(w.id)) return { ok: false, error: '"' + w.name + '" is already running; no need to start again' }
       const body =
         text?.trim() ||
-        '继续上一轮未完成的部分。先 api.task.list() 查看未提交的 todo，按原目标接着做；完成后照常回传交付。'
+        'Continue the unfinished part from the previous round. First call api.task.list() to check unsubmitted todos, keep going toward the original goal, and report the delivery as usual when done.'
       const task: ConversationMessage = {
         id: crypto.randomUUID(),
         role: 'user',
@@ -923,9 +924,9 @@ export function createWorkManager(deps: WorkManagerDeps): WorkManager {
 
     stopWithStatement: (id: string, statement: string): WorkCallResult => {
       const w = find(id)
-      if (!w) return { ok: false, error: '没有 id 为「' + id + '」的 work' }
+      if (!w) return { ok: false, error: 'No work with id "' + id + '"' }
       const text = statement.trim()
-      if (!text) return { ok: false, error: '终止声明不能为空；不写声明只能强制终止' }
+      if (!text) return { ok: false, error: 'Stop statement cannot be empty; without a statement use a forced stop' }
       const handle = running.get(w.id)
       if (handle) {
         handle.stopStatement = text
@@ -937,17 +938,17 @@ export function createWorkManager(deps: WorkManagerDeps): WorkManager {
           status: 'stopped',
           runningSince: undefined,
           lastActiveAt: Date.now(),
-          lastIssue: '用户终止：' + text,
+          lastIssue: 'Stopped by user: ' + text,
         }))
       }
       const latest = deps.getWorks().find((x) => x.id === w.id) ?? w
       deps.deliverToRole(
         latest,
         [
-          '【用户终止 work】',
-          'work「' + w.name + '」' + (handle ? '的当前 loop 已关闭。' : '已被终止（当前没有在跑的 loop）。'),
-          '终止声明：' + text,
-          '已有上下文仍然保留；请根据这条声明决定后续安排，必要时给用户一句收口说明。',
+          '[User stopped work]',
+          'Work "' + w.name + '"' + (handle ? '\'s current loop has been closed.' : ' has been stopped (no loop was running).'),
+          'Stop statement: ' + text,
+          'Existing context is preserved; decide next steps from this statement and give the user a brief closing note if needed.',
         ].join('\n'),
         {},
       )

@@ -160,7 +160,7 @@ export async function runWorkTask(opts: WorkRunOptions): Promise<WorkRunOutcome>
       if (block) mainSystem = block + '\n\n' + opts.system
       else
         mainSystem =
-          `<web_preflight_failed>服务端联网前置检索没有返回来源${preflightError ? `（${preflightError}）` : ''}。不要用 curl/api.process 冒充服务端搜索；需要外部事实时说明工具未返回结果。</web_preflight_failed>` +
+          `<web_preflight_failed>Server-side web preflight search returned no sources${preflightError ? ` (${preflightError})` : ''}. Do not use curl/api.process to impersonate server-side search; when external facts are needed, state that the tool returned no results.</web_preflight_failed>` +
           '\n\n' +
           opts.system
     } catch (err) {
@@ -168,7 +168,7 @@ export async function runWorkTask(opts: WorkRunOptions): Promise<WorkRunOutcome>
       // A preflight failure must not fail the whole work: the main work can continue on
       // local capabilities, but the model is told it got no server source this time.
       mainSystem =
-        '<web_preflight_failed>服务端联网前置检索失败或未返回来源。不要用 curl/api.process 冒充服务端搜索；需要外部事实时说明工具未返回结果。</web_preflight_failed>' +
+        '<web_preflight_failed>Server-side web preflight search failed or returned no sources. Do not use curl/api.process to impersonate server-side search; when external facts are needed, state that the tool returned no results.</web_preflight_failed>' +
         '\n\n' +
         opts.system
     }

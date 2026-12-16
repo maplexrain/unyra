@@ -47,7 +47,7 @@ function fromBase64(base64: string): Uint8Array {
 }
 
 const LEGACY_NOTE_HINT =
-  '「笔记/…」「notes/…」快捷路径已退役：笔记已迁移为文件节点，请用 api.node.search 找到对应 file 节点，或直接读写 @files/… 文件'
+  'Legacy "笔记/…" / "notes/…" shortcut paths are retired: notes are now file nodes; use api.node.search to find the file node, or read/write @files/… directly'
 
 /** Real filesystem domain: files.read/write/edit/list/stat/mkdir/copy/move/delete (+ files.download in the workspace group) */
 export function installFiles(api: Record<string, unknown>, opts: SandboxOptions, log: SandboxCall[]): void {
@@ -142,7 +142,7 @@ export function installFiles(api: Record<string, unknown>, opts: SandboxOptions,
         const title = curDoc.ref.title
         return { ok: true, path: resolveSandboxedPath(`docs/${label}/${title}.md`) }
       }
-      return { ok: false, error: '未指定文件路径且当前无激活的教学节点，请显式提供目标文件路径（例如 "docs/..." 或用 api.workspace.list() 查）' }
+      return { ok: false, error: 'No file path given and no active teaching node; pass an explicit file path (e.g. "docs/..." or check via api.workspace.list())' }
     }
     return { ok: true, path: resolveSandboxedPath(trimmed) }
   }
@@ -182,22 +182,22 @@ export function installFiles(api: Record<string, unknown>, opts: SandboxOptions,
        * node url is handed out directly, so the agent need not node.get to guess again.
        */
       const where = sync.url
-        ? `节点当前 data.url 就是「${sync.url}」${sync.renamed ? '（本次已按文件里的标题改名，旧路径已失效）' : ''}；执行 fileSpec.validate / 交付都用它，不要再用写入时的 path。`
-        : '节点 url 没变，可以继续用你写入的 path。'
+        ? `The node's current data.url is "${sync.url}"${sync.renamed ? ' (renamed from the title in the file; the old path is now invalid)' : ''}; use it for fileSpec.validate / delivery, not the write-time path.`
+        : 'The node url is unchanged; you can keep using the path you wrote.'
       const said =
         sync.kind === 'exam'
-          ? '卷面已同步：exam.read / node.get 现在能看到题数和作答缓存。'
+          ? 'Exam paper synced: exam.read / node.get can now see question count and attempt cache.'
           : sync.kind === 'classroom'
-            ? '课堂已同步：classroom.check / node.get 现在能看到幕数。'
-            : '超级文档已同步：viewerMeta.chars 是可见正文字符数（不是 HTML 长度），已由系统写入，不要再手写。'
-      const warning = sync.warnings?.length ? ' 注意：' + sync.warnings.join('；') : ''
-      const next = said + where + warning
+            ? 'Classroom synced: classroom.check / node.get can now see scene count.'
+            : 'Super document synced: viewerMeta.chars is the visible body character count (not HTML length), already written by the system — do not write it by hand.'
+      const warning = sync.warnings?.length ? ' Note: ' + sync.warnings.join('; ') : ''
+      const next = said + ' ' + where + warning
       return { ...res, ...(sync.url ? { url: sync.url } : {}), sync, next }
     } catch (err) {
       return {
         ...res,
         sync: { error: err instanceof Error ? err.message : String(err) },
-        next: '文件已落盘，但节点摘要同步失败；先 node.get 回读，再决定是否重试。',
+        next: 'File written to disk, but node summary sync failed; read back with node.get before deciding whether to retry.',
       }
     }
   }
@@ -209,11 +209,11 @@ export function installFiles(api: Record<string, unknown>, opts: SandboxOptions,
     if (!resolved.ok) return { ok: false, error: resolved.error }
     const p = resolved.path
     if (isProtectedChatFile(p)) {
-      return { ok: false, error: 'chat.json 属于系统核心会话状态，禁止由脚本直接写入或修改' }
+      return { ok: false, error: 'chat.json is core system session state; scripts cannot write or modify it directly' }
     }
     const rawContent = args[1]
     if (rawContent === undefined || rawContent === null) {
-      return { ok: false, error: 'files.write 的 content 参数不能为空 (undefined/null)' }
+      return { ok: false, error: 'files.write content argument cannot be empty (undefined/null)' }
     }
     const content =
       typeof rawContent === 'string'
@@ -247,7 +247,7 @@ export function installFiles(api: Record<string, unknown>, opts: SandboxOptions,
         return {
           ...synced,
           warnings: [
-            '这个文件会按内容里的标题自动改名：本回执的 path 只是写入时的路径。继续操作先 api.node.get(node) 回读 data.url，或直接 api.fileSpec.validate({ id, node })；不要拿本 path 直接校验。',
+            'This file may auto-rename from its content title: the path in this receipt is only the write-time path. Before continuing, read data.url back with api.node.get(node), or call api.fileSpec.validate({ id, node }); do not validate directly with this path.',
           ],
         }
       }
@@ -263,7 +263,7 @@ export function installFiles(api: Record<string, unknown>, opts: SandboxOptions,
     if (!resolved.ok) return { ok: false, error: resolved.error }
     const p = resolved.path
     if (isProtectedChatFile(p)) {
-      return { ok: false, error: 'chat.json 属于系统核心会话状态，禁止由脚本直接修改' }
+      return { ok: false, error: 'chat.json is core system session state; scripts cannot modify it directly' }
     }
     const opt = asRecord(args[1])
     const nf = getNativeFiles()
@@ -272,7 +272,7 @@ export function installFiles(api: Record<string, unknown>, opts: SandboxOptions,
       return {
         ok: false,
         error:
-          'files.edit 的 replace 必须是对象 { target, replacement }（旧串放 target，新串放 replacement），不能把旧串直接放 replace、新串放 content。多项修改用 edits: [{ target, replacement }]。',
+          'files.edit replace must be an object { target, replacement } (old string in target, new string in replacement); do not put the old string directly in replace and the new one in content. For multiple edits use edits: [{ target, replacement }].',
       }
     }
     const replaceObj = opt.replace ? asRecord(opt.replace) : undefined
@@ -378,17 +378,17 @@ export function installFiles(api: Record<string, unknown>, opts: SandboxOptions,
    */
   wrapApi(api, 'files.download', async (args) => {
     const rawUrl = asText(args[0]).trim()
-    if (!rawUrl) return { ok: false, error: 'files.download 需要一个 url' }
+    if (!rawUrl) return { ok: false, error: 'files.download needs a url' }
     const fallback = rawUrl.split('/').pop()?.split('?')[0] || 'download.bin'
     const p = resolveSandboxedPath(asText(args[1]).trim() || fallback)
     if (isProtectedChatFile(p)) {
-      return { ok: false, error: 'chat.json 属于系统核心会话状态，不允许被下载覆盖' }
+      return { ok: false, error: 'chat.json is core system session state; cannot be overwritten by download' }
     }
     const nf = getNativeFiles()
-    if (!nf) return { ok: false, error: '当前没有原生文件通道，下载无处落盘' }
+    if (!nf) return { ok: false, error: 'No native file channel available; download has nowhere to save' }
     try {
       const res = await fetch(rawUrl)
-      if (!res.ok) return { ok: false, error: '下载失败：HTTP ' + res.status }
+      if (!res.ok) return { ok: false, error: 'Download failed: HTTP ' + res.status }
       const buf = new Uint8Array(await res.arrayBuffer())
       const write = await nf.write(p, toBase64(buf), { encoding: 'base64', overwrite: true })
       return { ...write, bytes: buf.length, url: rawUrl }
@@ -420,19 +420,19 @@ export function installFiles(api: Record<string, unknown>, opts: SandboxOptions,
             : []
     const images = rawImages.map(asText).map((p) => p.trim()).filter(Boolean)
     if (!images.length) {
-      return { ok: false, error: 'files.imagesToPdf 至少需要一张图片：images 传路径数组或换行分隔的路径' }
+      return { ok: false, error: 'files.imagesToPdf needs at least one image: images as a path array or newline-separated paths' }
     }
-    if (images.length > 200) return { ok: false, error: '一次最多合成 200 张图片，请按文章拆分' }
+    if (images.length > 200) return { ok: false, error: 'At most 200 images per PDF; split by article' }
     const outputRaw = asText(spec.output ?? args[1]).trim()
-    if (!outputRaw) return { ok: false, error: 'files.imagesToPdf 需要 output：合成后的 PDF 路径' }
-    if (!/\.pdf$/i.test(outputRaw)) return { ok: false, error: 'output 必须是 .pdf 路径' }
+    if (!outputRaw) return { ok: false, error: 'files.imagesToPdf needs output: path of the composed PDF' }
+    if (!/\.pdf$/i.test(outputRaw)) return { ok: false, error: 'output must be a .pdf path' }
     const opts = asRecord(args[2])
     const title = asText(spec.title ?? opts.title).trim() || undefined
     const marginRaw = spec.margin ?? opts.margin
     const margin = typeof marginRaw === 'number' && Number.isFinite(marginRaw) ? marginRaw : undefined
 
     const nf = getNativeFiles()
-    if (!nf) return { ok: false, error: '当前没有原生文件通道，无法读取图片或落盘 PDF' }
+    if (!nf) return { ok: false, error: 'No native file channel available; cannot read images or write PDF' }
 
     const pages: Array<{ name: string; bytes: Uint8Array }> = []
     for (let i = 0; i < images.length; i++) {
@@ -440,13 +440,13 @@ export function installFiles(api: Record<string, unknown>, opts: SandboxOptions,
       const path = resolveSandboxedPath(raw)
       const read = await nf.read(path, { encoding: 'base64' })
       if (!read.ok) {
-        return { ok: false, error: `第 ${i + 1} 张图片读不到「${raw}」：${read.error}` }
+        return { ok: false, error: `Image ${i + 1} could not be read "${raw}": ${read.error}` }
       }
       if (typeof read.content !== 'string') {
-        return { ok: false, error: `第 ${i + 1} 张图片读不到「${raw}」：读取结果不是 base64` }
+        return { ok: false, error: `Image ${i + 1} could not be read "${raw}": result is not base64` }
       }
       const bytes = fromBase64(read.content)
-      if (!bytes.length) return { ok: false, error: `第 ${i + 1} 张图片是空文件：「${raw}」` }
+      if (!bytes.length) return { ok: false, error: `Image ${i + 1} is an empty file: "${raw}"` }
       pages.push({ name: raw.split(/[\\/]/).pop() || raw, bytes })
     }
 
@@ -475,7 +475,7 @@ export function installFiles(api: Record<string, unknown>, opts: SandboxOptions,
     const rawP = asText(args[0])
     const p = resolveSandboxedPath(rawP)
     if (isProtectedChatFile(p)) {
-      return { ok: false, error: 'chat.json 属于系统核心会话状态，禁止由脚本删除' }
+      return { ok: false, error: 'chat.json is core system session state; scripts cannot delete it' }
     }
     const nf = getNativeFiles()
     if (!nf) return { ok: true }

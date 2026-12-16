@@ -31,12 +31,12 @@ const SUMMARY_TEXT_MAX_CHARS = 600
 const MAX_CHAPTERS = 24
 
 const RECAP_SYSTEM = [
-  '你给一段带时间戳的视频转录稿做两件事：写一份内容总结，并按话题把内容分成几段。',
+  'You do two things with a timestamped video transcript: write a content summary, and split the content into chapters by topic.',
   '',
-  '只输出一个 JSON 对象，不要输出其它任何文字：',
-  '{"summary": "<80~150字的一段连贯的话：这个视频讲了什么、大致按什么顺序展开>", "chapters": [{"startMs": <这一段开始的毫秒数，取该段第一行的时间戳>, "summary": "<不超过20字的内容概述>"}]}',
+  'Output only one JSON object, with no other text:',
+  '{"summary": "<80–150 words / characters in one coherent paragraph: what this video covers and roughly in what order>", "chapters": [{"startMs": <milliseconds where this chapter starts, taken from the first line timestamp of that chapter>, "summary": "<chapter overview of no more than 20 characters / words>"}]}',
   '',
-  '要求：都用与转录相同的语言；summary 不要分点、不要前缀；chapters 按 startMs 升序、段数在 3~12 之间、startMs 必须取转录中出现过的某个时间戳。',
+  'Requirements: use the same language as the transcript; summary must have no bullet points or prefixes; chapters sorted by startMs ascending, 3–12 chapters, and every startMs must be one of the timestamps appearing in the transcript.',
 ].join('\n')
 
 /**
@@ -159,12 +159,12 @@ export function parseRecap(raw: string): VideoRecap | null {
  */
 
 const CHAPTERS_SYSTEM = [
-  '你给一段带时间戳的视频转录稿做语义分段，按话题把内容分成几段。',
+  'You semantically segment a timestamped video transcript, splitting the content into chapters by topic.',
   '',
-  '只输出一个 JSON 数组，不要输出其它任何文字：',
-  '[{"startMs": <这一段开始的毫秒数，取该段第一行的时间戳>, "summary": "<不超过20字的内容概述>"}]',
+  'Output only one JSON array, with no other text:',
+  '[{"startMs": <milliseconds where this chapter starts, taken from the first line timestamp of that chapter>, "summary": "<chapter overview of no more than 20 characters / words>"}]',
   '',
-  '要求：都用与转录相同的语言；chapters 按 startMs 升序、段数在 3~12 之间、startMs 必须取转录中出现过的某个时间戳。',
+  'Requirements: use the same language as the transcript; chapters sorted by startMs ascending, 3–12 chapters, and every startMs must be one of the timestamps appearing in the transcript.',
 ].join('\n')
 
 /**
@@ -185,7 +185,7 @@ export async function summarizeVideoChapters(opts: {
   const raw = await chatCompleteWith(provider, model, {
     messages: [
       { role: 'system', content: CHAPTERS_SYSTEM },
-      { role: 'user', content: `视频标题：${opts.title}\n转录（[分:秒] 文本，约每 20 秒一行）：\n${lines.join('\n')}` },
+      { role: 'user', content: `Video title: ${opts.title}\nTranscript ([mm:ss] text, about one line per 20 seconds):\n${lines.join('\n')}` },
     ],
     reasoningEffort: 'none',
     maxTokens: 2048,
@@ -212,7 +212,7 @@ export async function summarizeVideoRecap(opts: {
   const raw = await chatCompleteWith(provider, model, {
     messages: [
       { role: 'system', content: RECAP_SYSTEM },
-      { role: 'user', content: `视频标题：${opts.title}\n转录（[分:秒] 文本，约每 20 秒一行）：\n${lines.join('\n')}` },
+      { role: 'user', content: `Video title: ${opts.title}\nTranscript ([mm:ss] text, about one line per 20 seconds):\n${lines.join('\n')}` },
     ],
     // Summary needs no thinking: effort pinned to none (thinking tokens share the body pool and waste wait time for nothing)
     reasoningEffort: 'none',

@@ -43,8 +43,8 @@ const SOURCE_KEYS = ['title', 'url'] as const
 const ACTIONS = ['created', 'updated', 'deleted'] as const
 
 const SHAPE_HINT =
-  '合法形态：{ files: [{ path: "节点/文档", action: "updated", note?: "改了什么" }], sources: [{ title: "标题", url: "https://..." }] }；' +
-  '没有来源就传 sources: []，没有改动文件就传 files: []，两样都没有就不传 delivery。'
+  'Valid shape: { files: [{ path: "node/doc", action: "updated", note?: "what changed" }], sources: [{ title: "Title", url: "https://..." }] }; ' +
+  'pass sources: [] when there are no sources, files: [] when no files changed, and omit delivery when neither applies.'
 
 function extraKeys(object: Record<string, unknown>, allowed: readonly string[]): string[] {
   return Object.keys(object).filter((key) => !allowed.includes(key))
@@ -57,7 +57,7 @@ function extraKeys(object: Record<string, unknown>, allowed: readonly string[]):
 export function validateDeliverySubmission(raw: unknown): DeliveryValidation {
   if (raw === undefined || raw === null) return { ok: true, value: undefined }
   if (typeof raw !== 'object' || Array.isArray(raw)) {
-    return { ok: false, code: 'DELIVERY_SCHEMA_INVALID', error: 'delivery 必须是对象，不是字符串或数组。' + SHAPE_HINT }
+    return { ok: false, code: 'DELIVERY_SCHEMA_INVALID', error: 'delivery must be an object, not a string or array.' + SHAPE_HINT }
   }
   const record = raw as Record<string, unknown>
   const unknown = extraKeys(record, DELIVERY_KEYS)
@@ -65,19 +65,19 @@ export function validateDeliverySubmission(raw: unknown): DeliveryValidation {
     return {
       ok: false,
       code: 'DELIVERY_SCHEMA_INVALID',
-      error: 'delivery 里有不生效的字段：' + unknown.join('、') + '。只认 files 与 sources。' + SHAPE_HINT,
+      error: 'delivery has unsupported fields: ' + unknown.join(', ') + '. Only files and sources are recognized.' + SHAPE_HINT,
     }
   }
   if (record.files !== undefined && !Array.isArray(record.files)) {
-    return { ok: false, code: 'DELIVERY_SCHEMA_INVALID', error: 'delivery.files 必须是数组（没有就传 []）。' + SHAPE_HINT }
+    return { ok: false, code: 'DELIVERY_SCHEMA_INVALID', error: 'delivery.files must be an array (pass [] when empty).' + SHAPE_HINT }
   }
   if (record.sources !== undefined && !Array.isArray(record.sources)) {
-    return { ok: false, code: 'DELIVERY_SCHEMA_INVALID', error: 'delivery.sources 必须是数组（没有就传 []）。' + SHAPE_HINT }
+    return { ok: false, code: 'DELIVERY_SCHEMA_INVALID', error: 'delivery.sources must be an array (pass [] when empty).' + SHAPE_HINT }
   }
 
   for (const [index, item] of ((record.files as unknown[]) ?? []).entries()) {
     if (!item || typeof item !== 'object' || Array.isArray(item)) {
-      return { ok: false, code: 'DELIVERY_SCHEMA_INVALID', error: `delivery.files[${index}] 必须是对象。` + SHAPE_HINT }
+      return { ok: false, code: 'DELIVERY_SCHEMA_INVALID', error: `delivery.files[${index}] must be an object.` + SHAPE_HINT }
     }
     const file = item as Record<string, unknown>
     const badKeys = extraKeys(file, FILE_KEYS)
@@ -85,7 +85,7 @@ export function validateDeliverySubmission(raw: unknown): DeliveryValidation {
       return {
         ok: false,
         code: 'DELIVERY_SCHEMA_INVALID',
-        error: `delivery.files[${index}] 有无效字段：${badKeys.join('、')}。本项只认 path / action / note / goalId / nodeId（title / deliveryPath / docPath 是旧数据兼容字段，新账请统一用 path）。`,
+        error: `delivery.files[${index}] has unsupported fields: ${badKeys.join(', ')}. Only path / action / note / goalId / nodeId are recognized (title / deliveryPath / docPath are legacy compatibility fields; use path for new records).`,
       }
     }
     const path = typeof file.path === 'string' ? file.path.trim() : ''
@@ -93,21 +93,21 @@ export function validateDeliverySubmission(raw: unknown): DeliveryValidation {
       return {
         ok: false,
         code: 'DELIVERY_SCHEMA_INVALID',
-        error: `delivery.files[${index}] 缺 path：写面向用户的路径（数据树路径或工作区相对路径），不要用 nodeId 顶替。`,
+        error: `delivery.files[${index}] is missing path: use the user-facing path (data tree path or workspace-relative path), not nodeId.`,
       }
     }
     if (!ACTIONS.includes(file.action as (typeof ACTIONS)[number])) {
       return {
         ok: false,
         code: 'DELIVERY_SCHEMA_INVALID',
-        error: `delivery.files[${index}].action 必须是 ${ACTIONS.join(' / ')} 之一（实际：${String(file.action ?? '缺省')}）。`,
+        error: `delivery.files[${index}].action must be one of ${ACTIONS.join(' / ')} (got: ${String(file.action ?? '(missing)')}).`,
       }
     }
   }
 
   for (const [index, item] of ((record.sources as unknown[]) ?? []).entries()) {
     if (!item || typeof item !== 'object' || Array.isArray(item)) {
-      return { ok: false, code: 'DELIVERY_SCHEMA_INVALID', error: `delivery.sources[${index}] 必须是对象。` + SHAPE_HINT }
+      return { ok: false, code: 'DELIVERY_SCHEMA_INVALID', error: `delivery.sources[${index}] must be an object.` + SHAPE_HINT }
     }
     const source = item as Record<string, unknown>
     const badKeys = extraKeys(source, SOURCE_KEYS)
@@ -115,19 +115,19 @@ export function validateDeliverySubmission(raw: unknown): DeliveryValidation {
       return {
         ok: false,
         code: 'DELIVERY_SCHEMA_INVALID',
-        error: `delivery.sources[${index}] 有无效字段：${badKeys.join('、')}。本项只认 title 与 url。`,
+        error: `delivery.sources[${index}] has unsupported fields: ${badKeys.join(', ')}. Only title and url are recognized.`,
       }
     }
     const title = typeof source.title === 'string' ? source.title.trim() : ''
     const url = typeof source.url === 'string' ? source.url.trim() : ''
     if (!title) {
-      return { ok: false, code: 'DELIVERY_SCHEMA_INVALID', error: `delivery.sources[${index}] 缺 title：写这条来源的标题。` }
+      return { ok: false, code: 'DELIVERY_SCHEMA_INVALID', error: `delivery.sources[${index}] is missing title: provide the source title.` }
     }
     if (!/^https?:\/\//i.test(url)) {
       return {
         ok: false,
         code: 'DELIVERY_SCHEMA_INVALID',
-        error: `delivery.sources[${index}].url 必须是 http(s) 链接（实际：${url || '缺省'}）。只登记本轮真正读过的网页，不要编造。`,
+        error: `delivery.sources[${index}].url must be an http(s) link (got: ${url || '(missing)'}). Only record pages actually read this round; do not fabricate.`,
       }
     }
   }

@@ -29,17 +29,17 @@ function quoteWarnings(teaching: string): string[] {
       const file = m[1].trim()
       const range = m[2].trim()
       if (!file) {
-        bad.push(`${line.trim()}（文件路径为空）`)
+        bad.push(`${line.trim()} (empty file path)`)
         continue
       }
       const r = range.match(/^(\d+)(?:\s*(?:-|~|至|到)\s*(\d+))?$/)
       if (!r) {
-        bad.push(`${line.trim()}（行号格式不合法「${range}」）`)
+        bad.push(`${line.trim()} (invalid line range "${range}")`)
         continue
       }
       const start = Number(r[1])
       const end = r[2] ? Number(r[2]) : start
-      if (start < 1 || end < start) bad.push(`${line.trim()}（行号区间矛盾）`)
+      if (start < 1 || end < start) bad.push(`${line.trim()} (contradictory line range)`)
     }
   }
   return bad
@@ -81,7 +81,7 @@ export const docKind: NodeKindSpec<'doc'> = {
 
   validateUpdate(prev, patch, state, ctx): ValidateResult<'doc'> {
     if (patch.data === undefined) return { ok: true }
-    if (!isRecord(patch.data)) return { ok: false, error: 'doc 的 data 必须是对象' }
+    if (!isRecord(patch.data)) return { ok: false, error: 'doc data must be an object' }
     const next = toData(patch.data, prev.data)
     const teachingProvided = typeof patch.data.teaching === 'string'
     if (teachingProvided) {
@@ -90,12 +90,12 @@ export const docKind: NodeKindSpec<'doc'> = {
     }
     const diagnostics: string[] = []
     if (typeof patch.data.description === 'string' && next.description.length > 600) {
-      diagnostics.push('description 超过 600 字，建议收敛到 150~300 字')
+      diagnostics.push('description exceeds 600 chars; consider keeping it to 150-300 chars')
     }
     if (teachingProvided) {
       diagnostics.push(...teachingWarnings(next.teaching))
       const bad = quoteWarnings(next.teaching)
-      if (bad.length) diagnostics.push(`${bad.length} 处 quote 引用格式异常：${bad.join('；')}`)
+      if (bad.length) diagnostics.push(`${bad.length} malformed quote citation(s): ${bad.join('; ')}`)
       const refs = [...new Set([...next.teaching.matchAll(/moji:static\/([a-zA-Z0-9_-]+)/g)].map((m) => m[1]))]
       if (refs.length) {
         const known = ctx?.knownResourceIds
@@ -103,10 +103,10 @@ export const docKind: NodeKindSpec<'doc'> = {
           // The host gave the resource manifest: the absent entries are a **real problem** (the graph points at a resource that does not exist)
           const missing = refs.filter((id) => !known.has(id))
           if (missing.length) {
-            diagnostics.push(`正文引用了 ${missing.length} 个资源库里不存在的资源：${missing.join(', ')}（api.res 里查清单，或换成现有 uuid）`)
+            diagnostics.push(`Body references ${missing.length} resource(s) not in the library: ${missing.join(', ')} (check api.res list, or switch to an existing uuid)`)
           }
         } else {
-          diagnostics.push(`正文引用 ${refs.length} 个静态资源（${refs.join(', ')}）；本轮宿主未提供资源库清单，只做了格式校验`)
+          diagnostics.push(`Body references ${refs.length} static resource(s) (${refs.join(', ')}); this host provided no library manifest, so only format was checked`)
         }
       }
     }
@@ -115,8 +115,8 @@ export const docKind: NodeKindSpec<'doc'> = {
   },
 
   agentDoc: {
-    summary: '文档节点——知识树的讲义页，也是挂件的宿主。node.get 的正文在 res.data.teaching（不是 res.node.data.teaching），局部改正文用 node.edit，整篇写用 node.update({ data })。',
-    createFields: 'title（必填）、data.teaching（正文初始内容）、data.description（150~300 字概念简述）',
+    summary: 'Document node — a lecture page in the knowledge tree and a host for widgets. node.get body is in res.data.teaching (not res.node.data.teaching); use node.edit for partial edits and node.update({ data }) for full rewrites.',
+    createFields: 'title (required), data.teaching (initial body), data.description (150-300 char concept summary)',
     updateFields: 'title、data.teaching、data.description、data.status（learning|mastered）、data.notepads',
   },
 

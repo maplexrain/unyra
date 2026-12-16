@@ -32,7 +32,7 @@ export function foldNodes(v: unknown, seen: Set<unknown> = new Set(), isRoot: bo
     if (typeof v === 'string' && !isRoot && v.length > MAX_NESTED_STRING_CHARS && !v.startsWith('data:image/')) {
       return (
         v.slice(0, FOLD_HEAD_CHARS) +
-        `\n... [折叠: 字段内容共 ${v.length} 字符；只保留前 ${FOLD_HEAD_CHARS} / 后 ${FOLD_TAIL_CHARS}，未落盘。需要全文请分片读取或缩小查询] ...\n` +
+        `\n... [folded: field content ${v.length} chars total; kept first ${FOLD_HEAD_CHARS} / last ${FOLD_TAIL_CHARS}, not persisted. Read in chunks or narrow the query for full text] ...\n` +
         v.slice(-FOLD_TAIL_CHARS)
       )
     }
@@ -43,7 +43,7 @@ export function foldNodes(v: unknown, seen: Set<unknown> = new Set(), isRoot: bo
     const n = v as { uuid?: unknown; kind?: unknown; title?: unknown; relations?: unknown }
     return { __node: true, uuid: n.uuid, kind: n.kind, title: n.title, relations: n.relations }
   }
-  if (seen.has(v)) return '［循环引用］'
+  if (seen.has(v)) return '[circular reference]'
   seen.add(v)
   // seen records the "current path", not "everything ever seen": the same object appearing twice is a duplicate, not a cycle
   if (Array.isArray(v)) {

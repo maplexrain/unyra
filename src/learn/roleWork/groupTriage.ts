@@ -57,7 +57,7 @@ const MAX_AGENT_DUTY_CHARS = 80
 export const GROUP_TRIAGE_RETRY_LIMIT = 3
 
 /** The classifier outputs only this structure; field names are fixed, the system does not guess a second time. */
-export const GROUP_TRIAGE_OUTPUT_SHAPE = '{"agentId":"<成员 id>","reason":"一句话理由","confidence":0.0}'
+export const GROUP_TRIAGE_OUTPUT_SHAPE = '{"agentId":"<member id>","reason":"one-sentence reason","confidence":0.0}'
 
 function clip(text: string, max: number): string {
   const oneLine = text.replace(/\s+/g, ' ').trim()
@@ -68,12 +68,12 @@ function clip(text: string, max: number): string {
 function historyLine(message: ChannelMessage): string {
   const who =
     message.from.kind === 'user'
-      ? '用户'
+      ? 'User'
       : message.from.kind === 'group'
-        ? '群聊'
+        ? 'Group'
         : message.from.name?.trim() || message.from.id
-  const text = clip(message.text || (message.ask ? '（ask 表单）' : ''), MAX_HISTORY_CHARS)
-  const thread = message.threadRootId ? ' [评论串]' : ''
+  const text = clip(message.text || (message.ask ? '(ask form)' : ''), MAX_HISTORY_CHARS)
+  const thread = message.threadRootId ? ' [thread]' : ''
   const stamp = new Date(message.ts).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })
   return `- ${stamp}${thread} ${who}: ${text}`
 }
@@ -91,36 +91,36 @@ export function buildGroupTriagePrompt(opts: {
   recent: ChannelMessage[]
 }): { system: string; user: string } {
   const agents = opts.agents
-    .map((agent) => `- ${agent.name}（id: ${agent.id}）：${clip(agent.duty, MAX_AGENT_DUTY_CHARS)}`)
+    .map((agent) => `- ${agent.name} (id: ${agent.id}): ${clip(agent.duty, MAX_AGENT_DUTY_CHARS)}`)
     .join('\n')
   const recent = opts.recent.slice(-MAX_RECENT)
-  const history = recent.length ? recent.map(historyLine).join('\n') : '（暂无更早的群聊记录）'
+  const history = recent.length ? recent.map(historyLine).join('\n') : '(no earlier group messages)'
   const system = [
-    '## 职责',
+    '## Role',
     '',
-    '你是群消息调度 agent：只判断用户这条群消息最该由群里的哪一位 agent 接手。',
-    '你不执行任务，不回复用户，不调用工具，也不参与群聊；只输出一条结构化结果给系统。',
+    'You are the group-message dispatcher agent: decide only which agent in the group should take this user group message.',
+    'You do not execute tasks, reply to the user, call tools, or join the group chat; output only one structured result for the system.',
     '',
-    '## 当前群成员',
+    '## Current group members',
     '',
-    agents || '（当前群里没有可调度的成员）',
+    agents || '(no dispatchable members in this group)',
     '',
-    '## 最近群聊',
+    '## Recent group chat',
     '',
     history,
     '',
-    '## 输出',
+    '## Output',
     '',
-    '只输出一个 JSON 对象，不要 Markdown、不要解释、不要思考过程：',
+    'Output only one JSON object — no Markdown, no explanation, no reasoning trace:',
     GROUP_TRIAGE_OUTPUT_SHAPE,
     '',
-    '规则：',
-    '- agentId 必须是上面列出的成员 id 之一，不能编造。',
-    '- 按职责匹配：先看成员职责描述，再看最近群聊上下文；自定义 Agent 也按它自己的职责参与，不要只按内置 role 名硬套。',
-    '- 教学 / 答疑 / 大纲 / 联网调研 / 浏览器操作 / 函数图修复 → tutor；多角色协作与任务分派 → dispatcher；出卷 / 判分 → examiner；课堂 / 实验 → designer。',
-    '- 结合最近群聊判断当前上下文：如果正在某个任务串里，优先接续该任务的负责人。',
-    '- 用户只是闲聊、问身份或没有明确任务时，选最适合接住这句话的成员，不要为了「显得合理」硬派一个领域任务。',
-    '- 拿不准时选 tutor（教学主线协调者），不要默认丢给 dispatcher。',
+    'Rules:',
+    '- agentId must be one of the member ids listed above; never fabricate.',
+    '- Match by duties: read the member duty descriptions first, then the recent group chat context; custom agents also participate by their own duties — do not force built-in role names only.',
+    '- Teaching / Q&A / outlines / web research / browser operations / function-plot fixes → tutor; multi-role collaboration and task dispatch → dispatcher; exam creation / grading → examiner; classroom / experiments → designer.',
+    '- Use recent group chat to judge the current context: if inside a task thread, prefer the owner of that task.',
+    '- If the user is just chatting, asking identity, or has no clear task, pick the member best suited to catch the message — do not force a domain task just to look reasonable.',
+    '- When unsure, pick tutor (the teaching mainline coordinator), not dispatcher by default.',
   ].join('\n')
 
   return { system, user: opts.text.trim() }

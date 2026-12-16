@@ -351,7 +351,7 @@ export default function BlankWebPage({
                     {engine.name}
                   </div>
                   <div className="truncate text-[10px] text-ink-faint">
-                    {engine.desc}
+                    {t(engine.desc)}
                   </div>
                 </div>
               </button>

@@ -49,7 +49,7 @@ export function installBrowser(api: Record<string, unknown>, opts: SandboxOption
       if (typeof rec.target === 'number' || typeof rec.target === 'string') return targetOf(rec.target)
       if (typeof rec.id === 'number' || typeof rec.id === 'string') return targetOf(rec.id)
       if (typeof rec.ref === 'number' || typeof rec.ref === 'string') return targetOf(rec.ref)
-      throw new Error('目标需要给出节点编号数字（如 12）或 CSS 选择器字符串')
+      throw new Error('target must be a numeric node index (e.g. 12) or a CSS selector string')
     }
 
     wrapApi(api, 'browser.open', (args) => browser.open(asText(args[0]).trim()), log)
@@ -248,7 +248,7 @@ export function installBrowser(api: Record<string, unknown>, opts: SandboxOption
       const saveRes = await saveToDisk(optsObj.saveTo, rawText, opts)
 
       if (saveRes && saveRes.error) {
-        return { ok: false, error: '落盘保存失败：' + saveRes.error }
+        return { ok: false, error: 'Failed to save to disk: ' + saveRes.error }
       }
 
       const lines = rawText.split(/\r?\n/).length
@@ -259,7 +259,7 @@ export function installBrowser(api: Record<string, unknown>, opts: SandboxOption
         chars: rawText.length,
         lines,
         diagnostics: res.diagnostics,
-        note: `DOM 元素已成功转换为 Markdown 并落盘至文件「${saveRes?.path ?? optsObj.saveTo}」（共 ${rawText.length} 字符，${lines} 行），避免占用上下文。可使用 api.files.grep 检索或在文档中以 quote 原文引用。`,
+        note: `DOM element successfully converted to Markdown and saved to "${saveRes?.path ?? optsObj.saveTo}" (${rawText.length} chars, ${lines} lines) to avoid context bloat. Use api.files.grep to search, or cite the original text as quote in documents.`,
       }
     }, log)
 
@@ -298,7 +298,7 @@ export function installBrowser(api: Record<string, unknown>, opts: SandboxOption
       const saveRes = await saveToDisk(evalOpts.saveTo, rawText, opts)
 
       if (saveRes && saveRes.error) {
-        return { ok: false, error: '落盘保存失败：' + saveRes.error }
+        return { ok: false, error: 'Failed to save to disk: ' + saveRes.error }
       }
 
       const lines = rawText.split(/\r?\n/).length
@@ -308,7 +308,7 @@ export function installBrowser(api: Record<string, unknown>, opts: SandboxOption
         path: saveRes?.path ?? evalOpts.saveTo,
         chars: rawText.length,
         lines,
-        note: `执行结果已成功写入工作区文件「${saveRes?.path ?? evalOpts.saveTo}」（共 ${rawText.length} 字符，${lines} 行），避免占用上下文。可用 api.files.grep 定向检索行号，或在文档中以引用使用。`,
+        note: `Result successfully written to workspace file "${saveRes?.path ?? evalOpts.saveTo}" (${rawText.length} chars, ${lines} lines) to avoid context bloat. Use api.files.grep to locate line numbers, or cite in documents.`,
       }
     }, log)
   }
@@ -326,16 +326,16 @@ export function installBrowser(api: Record<string, unknown>, opts: SandboxOption
  */
 async function saveToDisk(raw: string, content: string, opts: SandboxOptions): Promise<{ path?: string; error?: string }> {
   const nf = getNativeFiles()
-  if (!nf) return { error: '当前没有原生文件通道，saveTo 无处落盘' }
+  if (!nf) return { error: 'No native file channel available; saveTo cannot write to disk' }
   const trimmed = raw.trim().replace(/\\/g, '/')
-  if (!trimmed) return { error: 'saveTo 需要一个文件路径' }
+  if (!trimmed) return { error: 'saveTo needs a file path' }
   let abs: string
   if (/^[A-Za-z]:\//.test(trimmed) || trimmed.startsWith('/')) {
     abs = trimmed
   } else if (trimmed.startsWith('@')) {
     const paths = opts.paths?.()
     const rel = resolveAliasUserRel(trimmed, { goalId: paths?.goalId ?? null, nodeId: paths?.nodeId ?? null })
-    if (!rel) return { error: `路径别名解析不出：${trimmed}（@workspace 需要当前节点）` }
+    if (!rel) return { error: `Cannot resolve path alias: ${trimmed} (@workspace needs a current node)` }
     abs = (userAbsPath(rel) ?? rel).replace(/\\/g, '/')
   } else {
     abs = (userAbsPath(trimmed) ?? trimmed).replace(/\\/g, '/')
@@ -344,7 +344,7 @@ async function saveToDisk(raw: string, content: string, opts: SandboxOptions): P
     const slash = abs.lastIndexOf('/')
     if (slash > 0) await nf.mkdir(abs.slice(0, slash))
     const res = await nf.write(abs, content)
-    if (!res?.ok) return { error: String(res?.error ?? '写入失败') }
+    if (!res?.ok) return { error: String(res?.error ?? 'Write failed') }
     return { path: String(res.path ?? abs) }
   } catch (e) {
     return { error: e instanceof Error ? e.message : String(e) }

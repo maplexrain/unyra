@@ -290,14 +290,14 @@ function locateSyntaxError(src: string): string {
     const to = Math.min(text.length, column + 30)
     const excerpt = text.slice(from, to)
     const caret = ' '.repeat(Math.max(0, column - 1 - from)) + '^'
-    return `\n位置：原 body 第 ${line} 行第 ${column} 列（不是沙箱包装代码）\n  ${excerpt}\n  ${caret}`
+    return `\nLocation: line ${line}, column ${column} of the original body (not sandbox wrapper code)\n  ${excerpt}\n  ${caret}`
   }
 }
 
 /** Compile check for the pure-JS path (all of the original compileBody logic) */
 function compileJsBody(raw: string): CompileBodyResult {
   const text = raw.trim()
-  if (!text) return { ok: false, content: 'body 为空：请给出形如 ((api)=>{ ... }) 的代码' }
+  if (!text) return { ok: false, content: 'body is empty: provide code like ((api)=>{ ... })' }
   /*
    * Statement-body fallback: the model sometimes writes a plain statement (starting with `const r
    * = …`, returning itself), while the candidate shapes above all require "evaluate to a function".
@@ -314,7 +314,7 @@ function compileJsBody(raw: string): CompileBodyResult {
     try {
       const fn = new Function('api', 'return (' + body + ')')()
       if (typeof fn === 'function') return { ok: true, body }
-      if (!problem) problem = '它求值出来不是一个函数'
+      if (!problem) problem = 'it does not evaluate to a function'
     } catch (err) {
       if (!problem) problem = err instanceof Error ? err.message : String(err)
     }
@@ -325,10 +325,10 @@ function compileJsBody(raw: string): CompileBodyResult {
    * each in real runs).
    */
   const hint = /await is only valid/i.test(problem)
-    ? '\n这个问题出在写法上：await 落在了一个非 async 的内层函数里（例如没写 async 的箭头函数）。把它挪到最外层，或给那个内层函数加 async。'
+    ? '\nThis is a syntax issue: await is inside a non-async inner function (e.g. an arrow function missing async). Move it to the top level, or add async to that inner function.'
     : /content security policy|unsafe-eval/i.test(problem)
-      ? '\n这不是你代码的问题：当前运行环境的 CSP 不允许执行动态代码，而 execute 本身就是靠 new Function ' +
-        '把这段代码编译成函数的。换写法不会有不同结果，请把这句话原样告诉用户（问题在应用侧，见 electron/csp.ts）。'
+      ? '\nThis is not your code\'s fault: the current runtime CSP does not allow dynamic code execution, and execute compiles this code with new Function ' +
+        'itself. Rewriting will not change the result; report this verbatim to the user (an app-side issue, see electron/csp.ts).'
       : ''
   const syntaxLike =
     /Unexpected|SyntaxError|Invalid or unexpected|Unterminated|missing \)|missing \}/i.test(problem)
@@ -336,8 +336,8 @@ function compileJsBody(raw: string): CompileBodyResult {
   return {
     ok: false,
     content:
-      'body 不能用' + (problem ? '（' + problem + '）' : '') + location + hint +
-      '\n请写成形如 ((api)=>{ ... return 结果 }) 的匿名函数：参数就是 api，函数体里可以直接用 await。',
+      'body is invalid' + (problem ? ' (' + problem + ')' : '') + location + hint +
+      '\nWrite an anonymous function like ((api)=>{ ... return result }): the parameter is api, and you can use await directly in the body.',
   }
 }
 

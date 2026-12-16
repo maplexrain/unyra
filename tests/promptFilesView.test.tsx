@@ -5,6 +5,7 @@
 import { createElement, act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { describe, expect, it, vi } from 'vitest'
+import { countPromptWords } from '../src/lib/promptWordCount'
 import { PromptFilesView } from '../src/components/learn/agent-team/PromptFilesView'
 import { buildPromptFileSystem, listPromptFiles } from '../src/learn/ai/promptFiles'
 import { DEFAULT_PROMPT_FILE_SETTINGS } from '../src/agent/promptFiles'
@@ -36,7 +37,7 @@ describe('PromptFilesView', () => {
     host.remove()
   })
 
-  it('每一份文件都显示自己的字符数', () => {
+  it('每一份文件都显示自己的词数', () => {
     const host = document.createElement('div')
     document.body.appendChild(host)
     const root = createRoot(host)
@@ -50,11 +51,11 @@ describe('PromptFilesView', () => {
       )
     })
     const files = listPromptFiles('tutor', 'role', DEFAULT_PROMPT_FILE_SETTINGS)
-    const counts = Array.from(host.querySelectorAll('[data-prompt-file-chars]')).map(
+    const counts = Array.from(host.querySelectorAll('[data-prompt-file-words]')).map(
       (node) => node.textContent?.trim() ?? '',
     )
     expect(counts).toHaveLength(files.length)
-    expect(counts[0]).toBe(`${files[0].content.length} 字符`)
+    expect(counts[0]).toBe(`${countPromptWords(files[0].content)} 词`)
     act(() => {
       root.unmount()
     })

@@ -15,7 +15,7 @@
  */
 import { useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { ArrowLeft, Check, Copy, FileText, ListTree, Lock } from 'lucide-react'
-import { DEFAULT_AGENT_NAME } from '../../../agent/agentProfile'
+import { defaultAgentNameOf } from '../../../agent/agentProfile'
 import { loadAgentSettings, subscribeAgentSettings } from '../../../agent/settings'
 import { listPromptFiles } from '../../../learn/ai/promptFiles'
 import MarkdownView from '../../MarkdownView'
@@ -23,6 +23,7 @@ import SourceEditor from '../SourceEditor'
 import { parsePromptXml } from '../../../lib/promptXml'
 import { renderNote } from '../../../lib/markdown'
 import { t } from '../../../i18n'
+import { countPromptWords } from '../../../lib/promptWordCount'
 import type { PromptFileLayer } from '../../../agent/promptFiles'
 import type { AgentProfileId } from '../../../agent/agentProfile'
 
@@ -62,11 +63,8 @@ export function PromptFileView({
     )
   }
 
-  const agentName =
-    settings.profiles?.[agentId]?.name?.trim() ||
-    (DEFAULT_AGENT_NAME as Record<string, string>)[agentId] ||
-    agentId
-  const charCount = file.content.length
+  const agentName = settings.profiles?.[agentId]?.name?.trim() || defaultAgentNameOf(agentId)
+  const wordCount = countPromptWords(file.content)
   const active = Math.min(activeBlock, Math.max(0, blocks.length - 1))
 
   const jumpTo = (index: number) => {
@@ -100,11 +98,11 @@ export function PromptFileView({
           {t('内置 · 只读')}
         </span>
         <span
-          data-prompt-char-count
+          data-prompt-word-count
           className="shrink-0 whitespace-nowrap text-[10.5px] tabular-nums text-ink-faint"
-          title={t('这份文件的字符数')}
+          title={t('这份提示词的词数')}
         >
-          {t('{0} 字符', charCount)}
+          {t('{0} 词', wordCount)}
         </span>
         <span className="hidden shrink-0 text-[11px] text-ink-faint lg:inline">
           {agentName} · {layer === 'role' ? t('role 层') : t('work 层')}

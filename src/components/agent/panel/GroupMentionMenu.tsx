@@ -65,7 +65,7 @@ export function MentionPicker({
       ) : (
         <div className="flex flex-col items-center gap-1 px-2 py-3 text-center text-[11.5px] text-ink-faint">
           <Search size={13} />
-          没有匹配的 agent
+          {t('没有匹配的 agent')}
         </div>
       )}
     </div>

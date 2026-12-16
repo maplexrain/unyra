@@ -73,7 +73,7 @@ export function installLearn(api: Record<string, unknown>, opts: SandboxOptions,
         if (content) parts.push('## ' + title + '\n' + content)
       }
       let text = parts.join('\n\n')
-      if (text.length > maxChars) text = text.slice(0, maxChars) + '\n…（已截断，全文用 memory.get(uuid) 取）'
+      if (text.length > maxChars) text = text.slice(0, maxChars) + '\n…(truncated; use memory.get(uuid) for full text)'
       return { ok: true, scope, count: parts.length, text }
     }, log)
   }
@@ -99,11 +99,11 @@ export function installLearn(api: Record<string, unknown>, opts: SandboxOptions,
       const entry = m.find(name)
       if (!entry) {
         const names = m.list() as { items?: Array<{ name: string }> }
-        const have = names.items?.map((x) => x.name).join('、') ?? ''
+        const have = names.items?.map((x) => x.name).join(', ') ?? ''
         return {
           error:
-            '没有叫「' + name + '」的函数。' +
-            (have ? '现有的：' + have + '。' : '这个目标还一个函数都没有（method.create 先建一个）。'),
+            'No function named "' + name + '". ' +
+            (have ? 'Existing: ' + have + '.' : 'This goal has no functions yet (create one with method.create first).'),
         }
       }
       /**
@@ -115,7 +115,7 @@ export function installLearn(api: Record<string, unknown>, opts: SandboxOptions,
       try {
         return await runMethodEntry(entry, api, args.slice(1))
       } catch (err) {
-        return { error: '「' + entry.name + '」执行失败：' + (err instanceof Error ? err.message : String(err)) }
+        return { error: '"' + entry.name + '" failed: ' + (err instanceof Error ? err.message : String(err)) }
       }
     }, log)
   }
@@ -125,9 +125,9 @@ export function installLearn(api: Record<string, unknown>, opts: SandboxOptions,
     wrapApi(api, 'workflow.list', () => ({ ok: true, workflows: wf.list() }), log)
     wrapApi(api, 'workflow.get', (args) => {
       const id = asText(args[0]).trim()
-      if (!id) return { ok: false, error: 'workflow.get 需要工作流 id，例如 workflow.get("learning-path")' }
+      if (!id) return { ok: false, error: 'workflow.get needs a workflow id, e.g. workflow.get("learning-path")' }
       const def = wf.get(id)
-      return def ? { ok: true, workflow: def } : { ok: false, error: '没有注册工作流「' + id + '」' }
+      return def ? { ok: true, workflow: def } : { ok: false, error: 'No registered workflow "' + id + '"' }
     }, log)
   }
 

@@ -7,9 +7,11 @@
  * Index starts at 0 and is resequenced automatically after deletion.
  */
 import type { TodoItem, WorkTask, WorkTaskStatus } from '../types'
+import { getLocale } from '../../i18n'
 import {
   normalizeWorkflowParams,
   renderWorkflowTemplate,
+  type WorkflowDefaultContext,
   type WorkflowDefinition,
   type WorkflowParams,
   type WorkflowParamSource,
@@ -158,8 +160,12 @@ export function taskFromWorkflow(
   rawParams: WorkflowParams | undefined,
   id: string,
   now = Date.now(),
+  defaultCtx?: WorkflowDefaultContext,
 ): { ok: true; task: WorkTask } | { ok: false; error: string } {
-  const checked = normalizeWorkflowParams(def, rawParams)
+  const fallbackCtx: WorkflowDefaultContext = defaultCtx ?? {
+    profileLanguage: getLocale() === 'zh' ? 'Chinese (zh-CN)' : 'English',
+  }
+  const checked = normalizeWorkflowParams(def, rawParams, fallbackCtx)
   if (!checked.ok) return checked
   const paramSources: Record<string, WorkflowParamSource> = {}
   for (const param of def.params) {
@@ -243,7 +249,7 @@ export function normalizeWorkTask(raw: unknown): WorkTask | undefined {
   }
   return {
     id: r.id,
-    title: typeof r.title === 'string' && r.title.trim() ? r.title.trim() : '任务',
+    title: typeof r.title === 'string' && r.title.trim() ? r.title.trim() : 'Task',
     description: typeof r.description === 'string' ? r.description : '',
     status: r.status,
     todos,
@@ -270,14 +276,14 @@ export function createTaskOps(
 
   const noOpen = (): TaskMutationResult => ({
     ok: false,
-    error: '当前没有未提交的 task；先 task.create 建一个，或等新任务下发。',
+    error: 'No open task right now; call task.create first, or wait for a new task to be assigned.',
   })
 
   return {
     create: (input) => {
       const existing = getTask()
       if (existing && existing.status === 'open') {
-        return { ok: false, error: '当前还有未提交的 task「' + existing.title + '」；先 task.submit 提交它。' }
+        return { ok: false, error: 'There is still an unsubmitted task "' + existing.title + '"; call task.submit first.' }
       }
       const body = input ?? {}
       const rawTodos = body.todos ?? body.todoList ?? []
@@ -289,7 +295,7 @@ export function createTaskOps(
       }
       const task: WorkTask = {
         id: makeId(),
-        title: textOf(body.title) || '任务',
+        title: textOf(body.title) || 'Task',
         description: textOf(body.description),
         status: 'open',
         todos,
@@ -324,7 +330,7 @@ export function createTaskOps(
       const task = open()
       if (!task) return noOpen()
       const parsed = todoInput(input)
-      if (!parsed) return { ok: false, error: 'task.add 需要 title 非空的 todo' }
+      if (!parsed) return { ok: false, error: 'task.add needs a todo with a non-empty title' }
       const todo = toTodo(parsed, task.todos.length)
       const next = { ...task, todos: [...task.todos, todo] }
       setTask(next)
@@ -335,7 +341,7 @@ export function createTaskOps(
       const task = open()
       if (!task) return noOpen()
       if (!Number.isInteger(index) || index < 0 || index >= task.todos.length) {
-        return { ok: false, error: 'task.delete 的 index 越界：' + String(index) }
+        return { ok: false, error: 'task.delete index out of range: ' + String(index) }
       }
       const next = { ...task, todos: reindex(task.todos.filter((_, i) => i !== index)) }
       setTask(next)
@@ -347,7 +353,7 @@ export function createTaskOps(
       if (!task) return noOpen()
       const index = input.index
       if (!Number.isInteger(index) || index < 0 || index >= task.todos.length) {
-        return { ok: false, error: 'task.update 的 index 越界：' + String(index) }
+        return { ok: false, error: 'task.update index out of range: ' + String(index) }
       }
       const current = task.todos[index]!
       const nextTitle =
@@ -379,7 +385,7 @@ export function createTaskOps(
 
     submit: (input) => {
       const task = getTask()
-      if (!task) return { ok: false, error: '当前没有 task 可提交。' }
+      if (!task) return { ok: false, error: 'No task to submit.' }
       if (task.status === 'submitted') {
         return {
           ok: true,
@@ -393,7 +399,7 @@ export function createTaskOps(
       if (pending.length && input?.force !== true) {
         return {
           ok: false,
-          error: '还有 ' + pending.length + ' 个 todo 未完成；完成它们，或 task.submit({ force: true }) 强制提交。',
+          error: pending.length + ' todo(s) are not complete; finish them, or call task.submit({ force: true }) to force submit.',
           progress: progressOf(task),
           pending,
         }
@@ -419,9 +425,9 @@ export function createTaskOps(
 /** Snapshot of the list attached to the user message on workflow-task dispatch (the model sees it on the first hop, no guess-then-list needed). */
 export function taskBriefOf(task: WorkTask): string {
   const lines = [
-    '【当前 task】' + task.title + (task.description ? '：' + task.description : ''),
+    '[Current task] ' + task.title + (task.description ? ': ' + task.description : ''),
     ...task.todos.map((todo) => '#' + todo.index + (todo.flag ? ' [x] ' : ' [ ] ') + todo.title),
-    '全部 todo 完成后调用 api.task.submit()。',
+    'Call api.task.submit() after all todos are complete.',
   ]
   return lines.join('\n')
 }
@@ -430,11 +436,11 @@ export function taskBriefOf(task: WorkTask): string {
 export function taskWakeReminder(task: WorkTask, attempt: number, max: number): string {
   const pending = task.todos.filter((todo) => !todo.flag)
   return [
-    '【系统提醒】当前 task「' + task.title + '」还没有提交（强制唤醒 ' + attempt + '/' + max + '）。',
+    '[System reminder] Task "' + task.title + '" is not submitted yet (forced wake-up ' + attempt + '/' + max + ').',
     pending.length
-      ? '未完成 todo：' + pending.map((todo) => '#' + todo.index + ' ' + todo.title).join('；')
-      : 'todo 已全部完成，请立即调用 api.task.submit()。',
-    '不要把未提交的 task 当作已交付；继续处理，完成全部 todo 后提交。',
+      ? 'Incomplete todos: ' + pending.map((todo) => '#' + todo.index + ' ' + todo.title).join('; ')
+      : 'All todos are complete; call api.task.submit() now.',
+    'Do not treat an unsubmitted task as delivered; keep working and submit after all todos are complete.',
   ].join('\n')
 }
 

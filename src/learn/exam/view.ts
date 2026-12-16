@@ -36,9 +36,9 @@ export function resolveExamMinutes(
     return {
       ok: false,
       message:
-        '这份试卷要有时限：minutes 写整数分钟。下限是**题目数 × ' + EXAM_MINUTES_PER_QUESTION + '** = ' +
-        floor + ' 分钟（' + questionCount + ' 题）——那只是地板，请按题量与难度认真估一个' +
-        '（要写过程、要计算的题都要多留时间）。随堂小测（kind: "quiz"）不用给：它不限时。',
+        'This exam needs a time limit: minutes must be an integer number of minutes. The minimum is **question count × ' + EXAM_MINUTES_PER_QUESTION + '** = ' +
+        floor + ' minutes (' + questionCount + ' questions) — that is only the floor; estimate carefully by question count and difficulty ' +
+        '(allow extra time for questions requiring work or calculation). Quizzes (kind: "quiz") do not need minutes: they are untimed.',
     }
   }
   const minutes = Math.round(n)
@@ -46,8 +46,8 @@ export function resolveExamMinutes(
     return {
       ok: false,
       message:
-        'minutes ' + minutes + ' 太短：' + questionCount + ' 题的下限是 ' + floor + ' 分钟（每题至少 ' +
-        EXAM_MINUTES_PER_QUESTION + ' 分钟）。重新估一个，例如 ' + Math.ceil(floor * 1.3) + ' 分钟。',
+        'minutes ' + minutes + ' is too short: ' + questionCount + ' questions need at least ' + floor + ' minutes (' +
+        EXAM_MINUTES_PER_QUESTION + ' minutes per question). Re-estimate, e.g. ' + Math.ceil(floor * 1.3) + ' minutes.',
     }
   }
   return { ok: true, minutes }
@@ -134,10 +134,10 @@ export function examAttempted(exam: Exam): boolean {
  */
 export function examDeleteBlock(exam: Exam): string | null {
   if (!exam.attempts.length) return null
-  if (exam.attempts.some((a) => a.status === 'ongoing')) return '这一次考试正在考'
+  if (exam.attempts.some((a) => a.status === 'ongoing')) return 'An attempt for this exam is in progress'
   return (
-    '这份卷子已经有 ' + exam.attempts.length + ' 次考试记录（作答、判分与错题讲解都在里面）。' +
-    '要删就让用户在试卷列表里删——那里会列清楚连带删掉什么，并让他二次确认'
+    'This paper already has ' + exam.attempts.length + ' attempt record(s) (answers, grading, and mistake explanations are inside). ' +
+    'If it must be deleted, ask the user to delete it in the exam list — that lists what else will be deleted and asks for confirmation'
   )
 }
 
@@ -290,11 +290,11 @@ export function examReadPayload(input: {
     return JSON.stringify({
       status: 'none',
       note:
-        '这个知识点还没有任何试卷。要出题就两步：api.node.create({ kind: \'exam\', title, parentId: 节点uuid }) 拿到 uuid，' +
-        '再 await api.node.update(uuid, { data: { examKind, level, minutes, questions } })（题目格式先 api.node.help(\'exam\') 看）。' +
-        'examKind 认 quiz（随堂小测，不限时）/ test（小考）/ exam（大考）；minutes 是时限（分钟），' +
-        '不得低于**题目数 × ' + EXAM_MINUTES_PER_QUESTION + '**，小测不用给。' +
-        '还不知道用户想要哪种、什么难度，就先 api.ask 问一次（见系统提示词的出卷一节），别替他决定。',
+        'This knowledge point has no exams yet. To create one: api.node.create({ kind: \'exam\', title, parentId: nodeUuid }) to get a uuid, ' +
+        'then await api.node.update(uuid, { data: { examKind, level, minutes, questions } }) (see api.node.help(\'exam\') for question format). ' +
+        'examKind accepts quiz (untimed) / test / exam; minutes is the limit (minutes), ' +
+        'must be at least **question count × ' + EXAM_MINUTES_PER_QUESTION + '**; omit it for quizzes. ' +
+        'If you do not know the user\'s preferred kind or difficulty yet, ask once with api.ask instead of deciding for them.',
     })
   }
 
@@ -395,15 +395,15 @@ export function examReadPayload(input: {
               node: `att-${attempt.id.replace(/[^0-9a-zA-Z-]+/g, '-')}`,
               kind: 'html',
               note:
-                '这一次作答的完整记录是**试卷节点下面的一枚 HTML 节点**，不是试卷数据：卷面（题目/分值）在试卷上，' +
-                '作答、判分、讲解都在这份记录上。读它用 api.exam.read，写它用 api.exam.grade / api.exam.explain，' +
-                '写完 HTML 会重新生成，不要手写数据文件。',
+                'The full record of this attempt is **an HTML node under the exam node**, not exam data: the paper (questions/points) is on the exam, ' +
+                'while answers, grading, and explanations live in this record. Read with api.exam.read, write with api.exam.grade / api.exam.explain; ' +
+                'the HTML is regenerated after writes — do not hand-write data files.',
               paths: {
                 status: `#${attempt.id}.status`,
                 score: `#${attempt.id}.score`,
                 summary: `#${attempt.id}.summary`,
                 explanation: `#${attempt.id}.explanation`,
-                question: `#${attempt.id}.q<序号>.result.{score|correct|comment}`,
+                question: `#${attempt.id}.q<index>.result.{score|correct|comment}`,
               },
             },
           }
@@ -420,8 +420,8 @@ export function examReadPayload(input: {
           ? {}
           : {
               note:
-                '本次只回了第 ' + (offset + 1) + '–' + (offset + questions.length) + ' 题。判分要逐题，' +
-                '继续 api.exam.read({ attemptId, offset: ' + nextOffset + ', limit: ' + limit + ' }) 读完再交 results。',
+                'Returned only questions ' + (offset + 1) + '–' + (offset + questions.length) + ' this time. Grade question by question; ' +
+                'continue api.exam.read({ attemptId, offset: ' + nextOffset + ', limit: ' + limit + ' }) to read the rest before submitting results.',
             }),
       },
       questions,
@@ -430,39 +430,39 @@ export function examReadPayload(input: {
       ...(status === 'unattempted'
         ? {
             note:
-              '这份卷子出好了、还没考过。**你不要替学习者开考**——他在界面上点「试卷 → 考试」进考试窗口。' +
-              '若这份是废稿，用 api.exam.delete({ id: "' + paper.id + '" }) 删掉。',
+              'This exam is ready and has not been attempted. **Do not start the exam for the learner** — they click "Exam → Take exam" in the UI. ' +
+              'If this is a discarded draft, delete it with api.exam.delete({ id: "' + paper.id + '" }).',
           }
         : {}),
       ...(status === 'ongoing'
-        ? { note: '这一次考试**正在进行**（开考于上面的 attempt.startedAt）。不要判分、不要讲解，等交卷。' }
+        ? { note: 'This attempt is **in progress** (started at attempt.startedAt above). Do not grade or explain yet; wait for submission.' }
         : {}),
       ...(status === 'submitted'
         ? {
             gradingNote:
               (attempt?.handwrittenImages?.length || paper.questions.some((q) => attempt?.answers.some((x) => x.questionId === q.id && x.image))
-                ? '📷 学习者提交了手机拍摄的手写答案图片（共 ' + (attempt?.handwrittenImages?.length ?? 1) + ' 份，见 handwrittenImages）。' +
-                  '请完成阅卷：\n' +
-                  '① 方向转正与裁切贴题：\n' +
-                  '   - 若拍照方向横置或颠倒，先调 api.exam.rotateSheet({ sheetIndex: 0, degrees: 90 }) 顺时针转正，转正后你将在下一跳直接收到正向图片；\n' +
-                  '   - 裁切前调用 api.exam.previewCrop({ questionId, box: [ymin, xmin, ymax, xmax], sourceImage: 0 }) 审查红框，确认文字未被截断、未多截邻题；若有偏差微调坐标再次 previewCrop；\n' +
-                  '   - 确认无误后调用 api.exam.cropAnswer({ questionId, box, sourceImage: 0 }) 正式裁切并贴在试卷副本对应题目上。\n' +
-                  '② 逐题判分：api.exam.grade({ attemptId: "' + (attempt?.id ?? '') + '", passed, summary, results: [{ questionId, correct, score, comment, userAnswer }] })。全部题目（含单选/多选/对错/填空/简答）由你根据手写内容亲自审阅判分，识别到的手写答案填入 userAnswer。\n' +
-                  '③ 错题讲解：api.exam.explain({ content: "…markdown…", attemptId: "' + (attempt?.id ?? '') + '" })。\n\n'
-                : '学习者已交卷，请**两步走完这一次**：\n' +
-                  '① 逐题判分：api.exam.grade({ attemptId: "' + (attempt?.id ?? '') + '", passed, summary, results: [{ questionId, correct, score, comment }] })。' +
-                  '每一道答错的题都要给 comment（单选/多选/对错/填空也一样，不能只讲简答题），系统已判好的客观题也请补上讲解。\n' +
-                  '② 写错题讲解：先看上面 history 里的 **weak**（历次考错的题）与 attempt 里的记录' +
-                  '（overtimeMin 超时、blurCount 切屏、dwell 单题耗时——反复改答案、在某题上耗很久、超时作答都是信号），' +
-                  '判断他的薄弱项，针对性讲解，然后 api.exam.explain({ content: "…markdown…", attemptId: "' + (attempt?.id ?? '') + '" }) 写上。\n' +
-                  '讲解要落到「他为什么错、下次怎么想」，别把参考答案抄一遍；历史里反复出现的同一个错法要正面点出来。'),
+                ? '📷 The learner submitted photos of handwritten answers (total ' + (attempt?.handwrittenImages?.length ?? 1) + ', see handwrittenImages). ' +
+                  'Please grade:\n' +
+                  '① Straighten and crop to questions:\n' +
+                  '   - If a photo is sideways or upside down, call api.exam.rotateSheet({ sheetIndex: 0, degrees: 90 }) to rotate clockwise; you will receive the upright image on the next hop;\n' +
+                  '   - Before cropping, call api.exam.previewCrop({ questionId, box: [ymin, xmin, ymax, xmax], sourceImage: 0 }) to inspect the red box and confirm text is not cut off and neighboring questions are not included; adjust coordinates and previewCrop again if needed;\n' +
+                  '   - Once correct, call api.exam.cropAnswer({ questionId, box, sourceImage: 0 }) to crop and attach to the matching question on the exam copy.\n' +
+                  '② Grade each question: api.exam.grade({ attemptId: "' + (attempt?.id ?? '') + '", passed, summary, results: [{ questionId, correct, score, comment, userAnswer }] }). Review and grade every question (single/multiple/truefalse/fill/short) yourself from the handwriting, and put the recognized handwritten answer in userAnswer.\n' +
+                  '③ Mistake explanation: api.exam.explain({ content: "…markdown…", attemptId: "' + (attempt?.id ?? '') + '" }).\n\n'
+                : 'The learner has submitted; complete this attempt in **two steps**:\n' +
+                  '① Grade each question: api.exam.grade({ attemptId: "' + (attempt?.id ?? '') + '", passed, summary, results: [{ questionId, correct, score, comment }] }). ' +
+                  'Give a comment for every wrong answer (including single/multiple/truefalse/fill, not only short-answer); add explanations for objective questions the system already graded.\n' +
+                  '② Write the mistake explanation: first inspect **weak** in history above (questions repeatedly missed) and the attempt records ' +
+                  '(overtimeMin, blurCount, dwell — repeated answer changes, long time on one question, overtime are all signals), ' +
+                  'identify weak areas, explain specifically, then write via api.exam.explain({ content: "…markdown…", attemptId: "' + (attempt?.id ?? '') + '" }).\n' +
+                  'Explain "why it is wrong and how to think next time", not a copy of the reference answer; call out repeated mistakes from history directly.'),
           }
         : {}),
       ...(status === 'graded'
         ? {
             note: attempt?.explanation
-              ? '这一次已经判过分、也写过错题讲解了。'
-              : '这一次已经判过分了，但还缺错题讲解：看 history 的 weak 找反复错的点，用 api.exam.explain 补上。',
+              ? 'This attempt has been graded and has a mistake explanation.'
+              : 'This attempt has been graded but still lacks a mistake explanation: check weak in history for repeated mistakes and add it via api.exam.explain.',
             score: got + '/' + examTotalPoints(paper),
             summary: attempt?.summary ?? '',
             passed: attempt?.passed === true,
@@ -471,8 +471,8 @@ export function examReadPayload(input: {
       ...(status === 'abandoned'
         ? {
             note:
-              '这一次考试**被放弃了**（记 0 分，没有判分也没有错题讲解——这是用户的选择，不要补）。' +
-              '想再考一次由用户在试卷列表里点「考试」，你不要替他开考。',
+              'This attempt **was abandoned** (scored 0, no grading or explanation — this is the user\'s choice; do not fill them in). ' +
+              'To retake, the user clicks "Exam" in the exam list; do not start it for them.',
             score: '0/' + examTotalPoints(paper),
           }
         : {}),

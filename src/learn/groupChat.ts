@@ -118,9 +118,9 @@ export function patchGroupMessage(id: string, patch: Partial<ChannelMessage>): v
   if (touched) commit(next)
 }
 
-/** Current goal's group name; falls back to 'Group chat' if never changed */
+/** Current goal's custom group name; empty when never renamed (the UI supplies the localized default label) */
 export function getGroupName(goalId: string): string {
-  return groupNames[goalId]?.trim() || '群聊'
+  return groupNames[goalId]?.trim() || ''
 }
 
 /** Rename the group; empty name restores the default. Broadcast immediately after, roster and group header update together. */

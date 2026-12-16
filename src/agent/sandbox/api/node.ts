@@ -105,18 +105,18 @@ type ApplyTeachingResult =
 /** node.edit partial replacement: touch only the specified segment, no longer whole-document read-modify-write */
 function applyTeachingEdit(current: string, input: Record<string, unknown>): ApplyTeachingResult {
   const shapes =
-    'replace: { find, with, all? }（find 是旧串、with 是新串）；edits: [{ find, with, all? }]（最多 20 项）；' +
-    'range: { start, end, text }（end 不含）；append / prepend: 字符串'
-  const example = 'await api.node.edit(id, { replace: { find: "旧结论", with: "新结论" } })'
+    'replace: { find, with, all? } (find is the old string, with is the new string); edits: [{ find, with, all? }] (max 20 items); ' +
+    'range: { start, end, text } (end exclusive); append / prepend: string'
+  const example = 'await api.node.edit(id, { replace: { find: "old conclusion", with: "new conclusion" } })'
   const modes = ['replace', 'edits', 'range', 'append', 'prepend'].filter((k) => input[k] !== undefined)
   if (modes.length === 0) {
     return {
       ok: false,
-      error: 'node.edit 要给 replace / edits / range / append / prepend 之一。正确形状：' + shapes + '。例：' + example,
+      error: 'node.edit needs one of replace / edits / range / append / prepend. Correct shape: ' + shapes + '. Example: ' + example,
     }
   }
   if (modes.length > 1) {
-    return { ok: false, error: 'node.edit 一次只能用一种编辑方式：' + modes.join(' / ') }
+    return { ok: false, error: 'node.edit accepts only one edit mode at a time: ' + modes.join(' / ') }
   }
 
   const applyOne = (teaching: string, raw: unknown, label: string): ApplyTeachingResult => {
@@ -127,8 +127,8 @@ function applyTeachingEdit(current: string, input: Record<string, unknown>): App
         ok: false,
         error:
           label +
-          ' 要给非空的 find（旧串）。' +
-          (label === 'replace' || label.startsWith('edits[') ? '形状：{ find, with, all? }；例：' + example : ''),
+          ' needs a non-empty find (old string).' +
+          (label === 'replace' || label.startsWith('edits[') ? 'Shape: { find, with, all? }; example: ' + example : ''),
       }
     }
     const withText = typeof spec.with === 'string' ? spec.with : typeof spec.to === 'string' ? spec.to : null
@@ -137,13 +137,13 @@ function applyTeachingEdit(current: string, input: Record<string, unknown>): App
         ok: false,
         error:
           label +
-          ' 要给 with（替换成什么；可为空字符串）。replace / edits 的形状是 { find, with, all? }，不是 content / replacement 字段。',
+          ' needs with (replacement text; may be an empty string). replace / edits use { find, with, all? }, not content / replacement fields.',
       }
     }
     const count = teaching.split(find).length - 1
-    if (count === 0) return { ok: false, error: `${label} 没找到要替换的片段：${find.slice(0, 80)}` }
+    if (count === 0) return { ok: false, error: `${label} could not find the segment to replace: ${find.slice(0, 80)}` }
     if (count > 1 && spec.all !== true) {
-      return { ok: false, error: `${label} 命中 ${count} 处，未写入；确认要全改就加 all: true，否则把 find 写得更精确` }
+      return { ok: false, error: `${label} matched ${count} places, not written; add all: true to replace all, or make find more specific` }
     }
     return { ok: true, teaching: teaching.split(find).join(withText), replaced: spec.all === true ? count : 1 }
   }
@@ -152,9 +152,9 @@ function applyTeachingEdit(current: string, input: Record<string, unknown>): App
 
   if (input.edits !== undefined) {
     if (!Array.isArray(input.edits) || input.edits.length === 0) {
-      return { ok: false, error: 'edits 要给非空数组，每项 { find, with, all? }' }
+      return { ok: false, error: 'edits needs a non-empty array of { find, with, all? }' }
     }
-    if (input.edits.length > 20) return { ok: false, error: 'edits 一次最多 20 项' }
+    if (input.edits.length > 20) return { ok: false, error: 'edits allows at most 20 items per call' }
     let teaching = current
     let replaced = 0
     for (let i = 0; i < input.edits.length; i++) {
@@ -171,18 +171,18 @@ function applyTeachingEdit(current: string, input: Record<string, unknown>): App
     const start = typeof spec.start === 'number' ? spec.start : NaN
     const end = typeof spec.end === 'number' ? spec.end : NaN
     if (!Number.isInteger(start) || !Number.isInteger(end) || start < 0 || end < start || end > current.length) {
-      return { ok: false, error: `range 的 start / end 不合法：start=${String(spec.start)} end=${String(spec.end)}，正文长度 ${current.length}` }
+      return { ok: false, error: `Invalid range start / end: start=${String(spec.start)} end=${String(spec.end)}, body length ${current.length}` }
     }
     const text = typeof spec.text === 'string' ? spec.text : ''
     return { ok: true, teaching: current.slice(0, start) + text + current.slice(end), replaced: 1 }
   }
 
   if (input.append !== undefined) {
-    if (typeof input.append !== 'string') return { ok: false, error: 'append 要给字符串' }
+    if (typeof input.append !== 'string') return { ok: false, error: 'append must be a string' }
     return { ok: true, teaching: current + input.append, replaced: 1 }
   }
 
-  if (typeof input.prepend !== 'string') return { ok: false, error: 'prepend 要给字符串' }
+  if (typeof input.prepend !== 'string') return { ok: false, error: 'prepend must be a string' }
   return { ok: true, teaching: input.prepend + current, replaced: 1 }
 }
 
@@ -192,23 +192,23 @@ function helpText(kind: NodeKind): Record<string, unknown> {
     kind,
     label: spec.label,
     summary: spec.agentDoc.summary,
-    topology: '万能互联：任何类型都能互连；每个节点最多 1 个上游，下游不限。',
-    get: 'node.get(id) 回扁平对象：{ ok, id, kind, goalId, title, tags?, isRoot, isGoalRoot, detached, data, parents, children, path, updatedAt }。doc 正文在 res.data.teaching，不是 res.node.data.teaching；path 是标题路径数组。',
+    topology: 'Universal linking: any type can link to any type; each node has at most 1 upstream, unlimited downstream.',
+    get: 'node.get(id) returns a flat object: { ok, id, kind, goalId, title, tags?, isRoot, isGoalRoot, detached, data, parents, children, path, updatedAt }. doc body is in res.data.teaching, not res.node.data.teaching; path is the title path array.',
     getExample:
-      'const n = await api.node.get(id)\nconst teaching = n.data.teaching // ✅ doc 正文\nconst where = n.path.join(" / ") // 目标 / 章节 / 文档\n// ❌ n.node.data.teaching 是 undefined',
+      'const n = await api.node.get(id)\nconst teaching = n.data.teaching // ✅ doc body\nconst where = n.path.join(" / ") // goal / chapter / doc\n// ❌ n.node.data.teaching is undefined',
     rootMeaning:
-      'isRoot / isGoalRoot 只表示「这个节点是不是它自己 goalId 对应目标的根节点」，不是「当前正在做的目标根」。**新目标没有入口文档，rootNodeId 为 null 是正常状态**；parentIds:[] 只表示它是目标下的顶层节点，不代表“已经挂到根”。node.list 的 rootPolicy 会说明这一点；不要为了挂根另建根文档。',
+      'isRoot / isGoalRoot only means "whether this node is the root of the goal matching its own goalId", not "the root of the goal currently being worked on". **New goals have no entry document; rootNodeId null is normal**; parentIds:[] just means a top-level node under the goal, not attached to a root. node.list\'s rootPolicy explains this; do not create a root doc just to attach a root.',
     listShape:
-      'node.list() 回 { ok, goalId, goalTitle, rootNodeId, rootPolicy, count, nodes }；doc 节点带 teachingLength / hasTeaching，空正文不用再 get。rootNodeId 为 null 时按目标顶层节点处理，不是错误。',
+      'node.list() returns { ok, goalId, goalTitle, rootNodeId, rootPolicy, count, nodes }; doc nodes carry teachingLength / hasTeaching, no need to get to check empty body. rootNodeId null is handled as a top-level goal node, not an error.',
     createFields: spec.agentDoc.createFields,
     updateFields: spec.agentDoc.updateFields,
     ...(kind === 'file'
       ? {
           viewerMeta:
-            'file 节点的 data.viewerMeta 只有：chars（超级文档可见正文字符数，**不是 HTML 长度**）、scenes（课堂幕数）、questions / attempts（试卷题数与作答数）、examKind / level / minutes。没有 sources 字段；写了也会被忽略。files.write 写完 .exam.xml / .lesson.xml / 超级文档 HTML 后系统会自动同步这些值，不要手写。',
+            'file node data.viewerMeta only has: chars (superdoc visible body char count, **not HTML length**), scenes (classroom scene count), questions / attempts (exam question count and attempt count), examKind / level / minutes. No sources field; it is ignored if written. After files.write writes .exam.xml / .lesson.xml / superdoc HTML the system syncs these values automatically — do not write them by hand.',
         }
       : {}),
-    tags: '所有类型通用：可选字符串数组。node.create / node.update({ tags }) 可写；node.update({ tags: [] }) 清除；node.search 可按 tags 搜索。',
+    tags: 'Shared by all types: optional string array. Writable via node.create / node.update({ tags }); node.update({ tags: [] }) clears; node.search searches tags.',
   }
 }
 
@@ -227,7 +227,7 @@ export function registerV4NodeApi(api: Record<string, unknown>, host: V4NodeHost
     const goal = goalId ? s.goals.find((g) => g.id === goalId) : undefined
     // When a goalId is explicitly given but not found, cannot return an empty array and leave the caller to guess "goal empty" vs "id misspelled"
     if (explicitGoal && !goal) {
-      return { ok: false, error: `目标 ${explicitGoal} 不存在；先 api.node.list() 不带 goalId 看当前目标` }
+      return { ok: false, error: `Goal ${explicitGoal} does not exist; call api.node.list() without goalId to see the current goal` }
     }
     const nodes = Object.values(s.nodes)
       .filter((n) => (goalId ? n.goalId === goalId : true))
@@ -258,7 +258,7 @@ export function registerV4NodeApi(api: Record<string, unknown>, host: V4NodeHost
           ? first
           : asText(f.pattern ?? f.regex ?? f.query).trim()
     if (!pattern) {
-      return { ok: false, error: 'node.search 要给正则表达式：node.search(\'极限|导数\', { kind: \'doc\' })' }
+      return { ok: false, error: 'node.search needs a regex: node.search(\'limit|derivative\', { kind: \'doc\' })' }
     }
     const rawFlags = first instanceof RegExp ? first.flags : (typeof f.flags === 'string' ? f.flags : 'i')
     // g / y carry lastIndex state; the search only checks "whether it matches", so strip them uniformly to keep this batch of node results from drifting.
@@ -267,12 +267,12 @@ export function registerV4NodeApi(api: Record<string, unknown>, host: V4NodeHost
     try {
       re = new RegExp(pattern, flags)
     } catch (e) {
-      return { ok: false, error: '正则表达式无效：' + (e instanceof Error ? e.message : String(e)) }
+      return { ok: false, error: 'Invalid regex: ' + (e instanceof Error ? e.message : String(e)) }
     }
     const kindRaw = typeof f.kind === 'string' ? f.kind.trim() : ''
     const kind = kindRaw ? kindOf(kindRaw) : null
     if (kindRaw && !kind) {
-      return { ok: false, error: 'kind 必须是：' + ALL_NODE_KINDS.join(' / ') }
+      return { ok: false, error: 'kind must be one of: ' + ALL_NODE_KINDS.join(' / ') }
     }
     const goalId = typeof f.goalId === 'string' && f.goalId.trim() ? f.goalId.trim() : host.goalId()
     const wantDetached = typeof f.detached === 'boolean' ? f.detached : undefined
@@ -294,10 +294,10 @@ export function registerV4NodeApi(api: Record<string, unknown>, host: V4NodeHost
 
   wrapApi(api, 'node.get', (args) => {
     const id = asText(args[0]).trim()
-    if (!id) return { ok: false, error: 'node.get 要给节点 id（api.node.list() 里查）' }
+    if (!id) return { ok: false, error: 'node.get needs a node id (look it up in api.node.list())' }
     const s = state()
     const node = s.nodes[id]
-    if (!node) return { ok: false, error: '没有 id 为「' + id + '」的节点；先 api.node.list() 查清楚' }
+    if (!node) return { ok: false, error: 'No node with id "' + id + '"; check with api.node.list() first' }
     const spec = getKindSpec(node.kind)
     const parents = inEdgesOf(s, id).map((e) => relationOf(s, e.from))
     const children = outEdgesOf(s, id).map((e) => relationOf(s, e.to))
@@ -323,28 +323,28 @@ export function registerV4NodeApi(api: Record<string, unknown>, host: V4NodeHost
   wrapApi(api, 'node.create', (args) => {
     const input = asRecord(args[0])
     const kind = typeof input.kind === 'string' ? kindOf(input.kind) : null
-    if (!kind) return { ok: false, error: 'kind 必须是：' + ALL_NODE_KINDS.join(' / ') }
+    if (!kind) return { ok: false, error: 'kind must be one of: ' + ALL_NODE_KINDS.join(' / ') }
     if (kind === 'superdoc' || kind === 'classroom') {
       return {
         ok: false,
         error:
           kind === 'superdoc'
-            ? '超级文档已改为 files 里的 .html + file 节点。先 api.files.write 写 HTML（含 <meta name="unyra-viewer" content="superdoc">），再 node.create({ kind:"file", data:{ fileKind:"local", url:"@files/superdocs/…", viewer:"superdoc" } })'
-            : '课堂已改为 files 里的 .lesson.xml + file 节点。先 api.classroom.xml(course) 拿 XML，api.files.write 落盘，再 node.create({ kind:"file", data:{ fileKind:"local", url:"@files/classrooms/….lesson.xml", viewer:"classroom" } })',
+            ? 'Super documents are now .html + file nodes under files. First api.files.write the HTML (including <meta name="unyra-viewer" content="superdoc">), then node.create({ kind:"file", data:{ fileKind:"local", url:"@files/superdocs/…", viewer:"superdoc" } })'
+            : 'Classrooms are now .lesson.xml + file nodes under files. First api.classroom.xml(course) for XML, api.files.write to disk, then node.create({ kind:"file", data:{ fileKind:"local", url:"@files/classrooms/….lesson.xml", viewer:"classroom" } })',
       }
     }
     if (kind === 'exam') {
       return {
         ok: false,
         error:
-          '试卷已改为 files 里的 .exam.xml + file 节点。直接 api.exam.create({ title, kind, level, minutes, questions }) 一次落卷；它会把 XML 写在目标 files 下并复用画布上的空试卷壳。',
+          'Exams are now .exam.xml + file nodes under files. Call api.exam.create({ title, kind, level, minutes, questions }) directly; it writes the XML under the goal files and reuses an empty exam shell on the canvas.',
       }
     }
     const title = asText(input.title).trim()
     const reason = host.guard?.('create', kind, input)
     if (reason) return { ok: false, error: reason }
     const goalId = typeof input.goalId === 'string' && input.goalId.trim() ? input.goalId.trim() : host.goalId()
-    if (!goalId) return { ok: false, error: '还没有学习目标，无法建节点' }
+    if (!goalId) return { ok: false, error: 'No learning goal yet; cannot create a node' }
     const tags = normalizeTags(input.tags)
     const payload = input as { data?: unknown; parentId?: string }
     const res = createNode(state(), {
@@ -378,10 +378,10 @@ export function registerV4NodeApi(api: Record<string, unknown>, host: V4NodeHost
 
   wrapApi(api, 'node.update', (args) => {
     const id = asText(args[0]).trim()
-    if (!id) return { ok: false, error: 'node.update 要给节点 id' }
+    if (!id) return { ok: false, error: 'node.update needs a node id' }
     const s = state()
     const node = s.nodes[id]
-    if (!node) return { ok: false, error: '没有 id 为「' + id + '」的节点（可能刚被删除）' }
+    if (!node) return { ok: false, error: 'No node with id "' + id + '" (it may have just been deleted)' }
     const patch = asRecord(args[1])
     const reason = host.guard?.('update', node.kind, patch)
     if (reason) return { ok: false, error: reason }
@@ -410,11 +410,11 @@ export function registerV4NodeApi(api: Record<string, unknown>, host: V4NodeHost
 
   wrapApi(api, 'node.edit', (args) => {
     const id = asText(args[0]).trim()
-    if (!id) return { ok: false, error: 'node.edit 要给文档节点 id' }
+    if (!id) return { ok: false, error: 'node.edit needs a doc node id' }
     const s = state()
     const node = s.nodes[id]
-    if (!node) return { ok: false, error: '没有 id 为「' + id + '」的节点（可能刚被删除）' }
-    if (node.kind !== 'doc') return { ok: false, error: 'node.edit 只支持 doc 文档节点；其他类型请用 node.update' }
+    if (!node) return { ok: false, error: 'No node with id "' + id + '" (it may have just been deleted)' }
+    if (node.kind !== 'doc') return { ok: false, error: 'node.edit only supports doc nodes; use node.update for other types' }
     const input = asRecord(args[1])
     const current = (node.data as { teaching?: unknown }).teaching
     const teaching = typeof current === 'string' ? current : ''
@@ -439,10 +439,10 @@ export function registerV4NodeApi(api: Record<string, unknown>, host: V4NodeHost
 
   wrapApi(api, 'node.delete', (args) => {
     const id = asText(args[0]).trim()
-    if (!id) return { ok: false, error: 'node.delete 要给节点 id' }
+    if (!id) return { ok: false, error: 'node.delete needs a node id' }
     const s = state()
     const node = s.nodes[id]
-    if (!node) return { ok: false, error: '没有 id 为「' + id + '」的节点' }
+    if (!node) return { ok: false, error: 'No node with id "' + id + '"' }
     const reason = host.guard?.('delete', node.kind, null)
     if (reason) return { ok: false, error: reason }
     const kids = childrenOf(s, id)
@@ -458,7 +458,7 @@ export function registerV4NodeApi(api: Record<string, unknown>, host: V4NodeHost
   wrapApi(api, 'node.link', (args) => {
     const fromId = asText(args[0]).trim()
     const toId = asText(args[1]).trim()
-    if (!fromId || !toId) return { ok: false, error: 'node.link 要给两个节点 id：node.link(上游id, 下游id)' }
+    if (!fromId || !toId) return { ok: false, error: 'node.link needs two node ids: node.link(upstreamId, downstreamId)' }
     const s = state()
     const reason = host.guard?.('update', s.nodes[fromId]?.kind ?? 'doc', { fromId, toId })
     if (reason) return { ok: false, error: reason }
@@ -471,7 +471,7 @@ export function registerV4NodeApi(api: Record<string, unknown>, host: V4NodeHost
   wrapApi(api, 'node.unlink', (args) => {
     const fromId = asText(args[0]).trim()
     const toId = asText(args[1]).trim()
-    if (!fromId || !toId) return { ok: false, error: 'node.unlink 要给两个节点 id：node.unlink(上游id, 下游id)' }
+    if (!fromId || !toId) return { ok: false, error: 'node.unlink needs two node ids: node.unlink(upstreamId, downstreamId)' }
     host.commit(unlinkNodes(state(), fromId, toId))
     return { ok: true }
   }, log)
@@ -479,7 +479,7 @@ export function registerV4NodeApi(api: Record<string, unknown>, host: V4NodeHost
   wrapApi(api, 'node.groupAdd', (args) => {
     const groupId = asText(args[0]).trim()
     const memberId = asText(args[1]).trim()
-    if (!groupId || !memberId) return { ok: false, error: 'node.groupAdd 要给两个节点 id：node.groupAdd(归纳节点id, 兄弟节点id)' }
+    if (!groupId || !memberId) return { ok: false, error: 'node.groupAdd needs two node ids: node.groupAdd(groupId, siblingId)' }
     const s = state()
     const group = s.nodes[groupId]
     const reason = group ? host.guard?.('update', group.kind, { memberId }) : null
@@ -493,7 +493,7 @@ export function registerV4NodeApi(api: Record<string, unknown>, host: V4NodeHost
   wrapApi(api, 'node.groupRemove', (args) => {
     const groupId = asText(args[0]).trim()
     const memberId = asText(args[1]).trim()
-    if (!groupId || !memberId) return { ok: false, error: 'node.groupRemove 要给两个节点 id：node.groupRemove(归纳节点id, 兄弟节点id)' }
+    if (!groupId || !memberId) return { ok: false, error: 'node.groupRemove needs two node ids: node.groupRemove(groupId, siblingId)' }
     const s = state()
     const group = s.nodes[groupId]
     const reason = group ? host.guard?.('update', group.kind, { memberId }) : null
@@ -510,11 +510,11 @@ export function registerV4NodeApi(api: Record<string, unknown>, host: V4NodeHost
       return {
         ok: true,
         kinds: ALL_NODE_KINDS.map((k) => ({ kind: k, label: kindLabel(k), summary: NODE_KIND_REGISTRY[k].agentDoc.summary })),
-        usage: 'node.help(kind) 看某一种类型的字段与通用拓扑规则；api.node.list({ kind }) 只列这一种；api.node.search(pattern) 按正则搜标题 / 正文 / tags。',
+        usage: 'node.help(kind) shows fields and generic topology rules for one type; api.node.list({ kind }) lists only that type; api.node.search(pattern) regex-searches title / body / tags.',
       }
     }
     const kind = kindOf(raw)
-    if (!kind) return { ok: false, error: '没有「' + raw + '」这种类型。可用：' + ALL_NODE_KINDS.join(' / ') }
+    if (!kind) return { ok: false, error: 'No type "' + raw + '". Available: ' + ALL_NODE_KINDS.join(' / ') }
     return { ok: true, ...helpText(kind) }
   }, log)
 }

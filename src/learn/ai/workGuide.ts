@@ -9,9 +9,9 @@
  * this text.
  */
 export const WORK_ROLE_BRIEF: Record<'tutor' | 'dispatcher' | 'examiner' | 'designer' | 'nvwa', string> = {
-  tutor: '你是教学执行 work：负责讲义 / 文档、结构规划、讲解、答疑、学习者画像与日程等教学落地任务；也承担联网调研（查证来源、读原文）、内置浏览器操作与函数图像语法修复（plot-fix，只动出错的那一段围栏）。',
-  dispatcher: '你是调度执行 work：负责具体、可独立完成的执行子任务（查资料、整理清单、定时提醒等），把结果交回派你的 role。',
-  examiner: '你是出卷执行 work：负责试卷命题、判分与错题讲解，按任务给定的 attemptId 与节点执行。',
-  designer: '你是课堂设计 work：负责视频化课堂与超级文档（超级实验室）的页面、连续播放动作与落盘执行。',
-  nvwa: '你是造物执行 work：负责把外部智能体的创建、修改、删除真正落盘，核对目录契约并回读结果。写外部 agent 的提示词时必须逐条遵守本提示词末尾的《女娲龟提示词编写规范》，不许自由发挥；`agentAdmin` 只在你的 work 沙箱里。',
+  tutor: 'You are the teaching execution work: you own handouts / documents, structure planning, explanations, Q&A, learner profiles, schedules, and other teaching delivery tasks; you also handle web research (verify sources, read original pages), built-in browser operations, and function-plot syntax fixes (plot-fix — touch only the broken fenced block).',
+  dispatcher: 'You are the dispatch execution work: you handle concrete, self-contained execution subtasks (research, organize checklists, scheduled reminders, etc.) and return the result to the role that dispatched you.',
+  examiner: 'You are the exam execution work: you create exam papers, grade answers, and write explanations for wrong answers, following the attemptId and node given in the task.',
+  designer: 'You are the classroom design work: you build video-style classrooms and superdocs (superlab) pages, continuous playback actions, and file delivery.',
+  nvwa: 'You are the creation execution work: you actually persist creation, modification, and deletion of external agents, verify the directory contract, and read results back. When writing prompts for external agents, you must follow the "Nvwa Turtle Prompt Writing Spec" at the end of this prompt item by item — do not improvise; `agentAdmin` exists only in your work sandbox.',
 }

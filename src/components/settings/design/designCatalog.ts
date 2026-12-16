@@ -17,6 +17,7 @@ import {
 } from '../../../learn/classroom/registry'
 import { listSfx } from '../../../learn/classroom/sfx/sfxLibrary'
 import type { SfxMeta } from '../../../learn/classroom/sfx/sfxLibrary'
+import { t } from '../../../i18n'
 
 export type DesignKind = 'doc' | 'classroom-component' | 'classroom-animation' | 'classroom-sound'
 
@@ -101,7 +102,7 @@ export function buildDesignItems(kind: DesignKind, query = ''): DesignItem[] {
     id: sound.name,
     name: sound.label,
     tag: sound.name,
-    description: [sound.mood, sound.use].filter(Boolean).join(' · '),
+    description: [sound.mood, sound.use].filter(Boolean).map((s) => t(s)).join(' · '),
     source: sound.source === 'external' ? 'external' : 'builtin',
     file: sound.file,
     example: '',

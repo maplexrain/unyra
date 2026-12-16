@@ -26,7 +26,7 @@ import {
   type User,
   type UserProfile,
 } from '../../user/types'
-import { displayName } from '../../user/profile'
+import { canonicalProfileOption, displayName, localizeProfileOption } from '../../user/profile'
 import { saveAvatarFile } from '../../user/avatar'
 import { NO_AUTOFILL, NO_AUTOFILL_SECRET } from '../../lib/autofill'
 import { t } from '../../i18n'
@@ -228,7 +228,7 @@ export default function UserTabPane({
                   <Copy size={11} />
                   <span>ID: {editing?.id.slice(0, 12)}...</span>
                 </button>
-                {draft.role && <span className="rounded bg-line/50 px-2 py-0.5 text-[11.5px] text-ink-soft">{draft.role}</span>}
+                {draft.role && <span className="rounded bg-line/50 px-2 py-0.5 text-[11.5px] text-ink-soft">{localizeProfileOption(draft.role)}</span>}
                 {draft.major && <span className="rounded bg-line/50 px-2 py-0.5 text-[11.5px] text-ink-soft">{draft.major}</span>}
               </div>
             </div>
@@ -379,7 +379,7 @@ export default function UserTabPane({
                         )}
                       </div>
                       <div className="truncate text-[11px] text-ink-faint">
-                        {[u.profile.role, u.profile.major].filter(Boolean).join(' · ') || t('未设置角色')}
+                        {[localizeProfileOption(u.profile.role), u.profile.major].filter(Boolean).join(' · ') || t('未设置角色')}
                       </div>
                     </div>
 
@@ -510,17 +510,15 @@ export default function UserTabPane({
                 <Field icon={<IconRole className="h-3.5 w-3.5 text-seal" />} label={t('当前角色 / 身份')}>
                   <input
                     list="user-tab-roles"
-                    value={draft.role}
-                    onChange={(e) => setField('role', e.target.value)}
+                    value={localizeProfileOption(draft.role)}
+                    onChange={(e) => setField('role', canonicalProfileOption(e.target.value))}
                     placeholder={t('如：全栈工程师 / 高中生 / 研究员')}
                     className={INPUT_CLASS}
                     {...NO_AUTOFILL}
                   />
                   <datalist id="user-tab-roles">
                     {ROLE_OPTIONS.map((o) => (
-                      <option key={o} value={o}>
-                        {t(o)}
-                      </option>
+                      <option key={o} value={t(o)} />
                     ))}
                   </datalist>
                 </Field>
@@ -528,17 +526,15 @@ export default function UserTabPane({
                 <Field icon={<IconEducation className="h-3.5 w-3.5 text-seal" />} label={t('教育程度')}>
                   <input
                     list="user-tab-educations"
-                    value={draft.education}
-                    onChange={(e) => setField('education', e.target.value)}
+                    value={localizeProfileOption(draft.education)}
+                    onChange={(e) => setField('education', canonicalProfileOption(e.target.value))}
                     placeholder={t('如：本科 / 硕士')}
                     className={INPUT_CLASS}
                     {...NO_AUTOFILL}
                   />
                   <datalist id="user-tab-educations">
                     {EDUCATION_OPTIONS.map((o) => (
-                      <option key={o} value={o}>
-                        {t(o)}
-                      </option>
+                      <option key={o} value={t(o)} />
                     ))}
                   </datalist>
                 </Field>

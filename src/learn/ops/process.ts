@@ -19,7 +19,7 @@ export function createCompactOps(deps: AgentOpsDeps): CompactOps {
     write: (input) => {
       const store = deps.getLatest()
       const conv = store.conversations.find((c) => c.goalId === deps.goalId())
-      if (!conv) return { error: '这一段对话还没落盘（没有会话可压）' }
+      if (!conv) return { error: 'This conversation is not persisted yet (no session to compact)' }
       const out = buildSummary(input)
       if (!out.ok) return { error: out.error }
       const next = { ...conv, summary: out.summary, updatedAt: Date.now() }
@@ -30,8 +30,8 @@ export function createCompactOps(deps: AgentOpsDeps): CompactOps {
         tasks: out.summary.tasks.length,
         chars: out.summary.text.length,
         note:
-          '摘要已记下。**本轮结束后**才生效：到那时这段对话里之前的消息全部失活，' +
-          '只有这份摘要（与之后的新消息）继续进上下文。不要重复调用 compact，也不要把摘要复述给用户。',
+          'Summary recorded. It takes effect **after this round ends**: at that point earlier messages in this conversation become inactive, ' +
+          'and only this summary (plus new messages after it) continues into context. Do not call compact again, and do not repeat the summary to the user.',
       }
     },
   }

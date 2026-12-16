@@ -68,7 +68,7 @@ function onTimeout() {
   self.postMessage({
     kind: 'done',
     ok: false,
-    error: '沙箱超时：这段代码疑似死循环或太慢，请拆小重试',
+    error: 'Sandbox timeout: this code looks like an infinite loop or is too slow; split it up and retry',
   })
 }
 
@@ -83,12 +83,12 @@ function onTimeout() {
  */
 function foldArg(v, seen) {
   if (!v || typeof v !== 'object') {
-    if (typeof v === 'function') return '［函数不能作为参数：把要传的值先算出来］'
+    if (typeof v === 'function') return '[function cannot be passed as an argument: compute the value first]'
     return v
   }
   if (v.__node === true) return v.uuid
-  if (typeof v.then === 'function') return '［这是个没 await 的 Promise：先 await 拿到值再传］'
-  if (seen.has(v)) return '［循环引用］'
+  if (typeof v.then === 'function') return '[this is an un-awaited Promise: await it first, then pass the value]'
+  if (seen.has(v)) return '[circular reference]'
   seen.add(v)
   if (Array.isArray(v)) {
     const out = v.map((x) => foldArg(x, seen))
@@ -129,7 +129,7 @@ function call(name, args) {
     self.postMessage(wire)
   } catch (err) {
     // Still some non-clonable values slip through: name which call and how to fix it.
-    const message = '参数里有发不出去的值（' + (err && err.message ? err.message : '不可克隆') + '）：调用 ' + name + ' 的参数里出现了函数 / Promise / 节点对象。节点只传 uuid 字符串；Promise 先 await；要传内容就取它的纯数据字段。'
+    const message = 'Argument contains a value that cannot be sent (' + (err && err.message ? err.message : 'not cloneable') + '): the args of call ' + name + ' include a function / Promise / node object. Pass only node uuid strings; await Promises first; to pass content take its plain data fields.'
     pending.delete(id)
     completeCall({ ok: false, error: message })
     rejectCall(new Error(message))
@@ -144,16 +144,16 @@ async function drainPendingCalls() {
   const failedAt = results.findIndex((result) => !result.ok)
   if (failedAt >= 0) {
     const slot = outstanding[failedAt]
-    throw new Error('未等待的 api.' + slot.name + ' 调用失败：' + results[failedAt].error)
+    throw new Error('Un-awaited api.' + slot.name + ' call failed: ' + results[failedAt].error)
   }
 }
 
 function groupHelp(key) {
-  return API_HELP.groups[key] || '没有 api.' + key + ' 这一组。先 await api.__help() 看有哪些组。'
+  return API_HELP.groups[key] || 'No api.' + key + ' group. Call await api.__help() first to see available groups.'
 }
 
 function apiHelp(full) {
-  return API_HELP.apis[full] || '没有登记 api.' + full + '。先 await api.<组>.__help() 看这一组有哪些 api。'
+  return API_HELP.apis[full] || 'No registered api.' + full + '. Call await api.<group>.__help() first to see apis in that group.'
 }
 
 function attachGroupHelp(obj, key) {
@@ -182,7 +182,7 @@ function guardTmpGet(fn) {
           configurable: true,
           get() {
             throw new Error(
-              'api.tmp.get 返回 Promise：请写 const { found, value } = await api.tmp.get(key)，不要在未 await 的返回值上直接取 .value。',
+              'api.tmp.get returns a Promise: write const { found, value } = await api.tmp.get(key); do not read .value on an un-awaited return value.',
             )
           },
         })
@@ -247,7 +247,7 @@ function makeApi(names, rootHelp) {
  */
     api.ui.dom = attachApiHelp(async (fn) => {
       if (typeof fn !== 'function') {
-        throw new Error('api.ui.dom 需要传入一个回调函数：await api.ui.dom(async (root) => { ... })')
+        throw new Error('api.ui.dom needs a callback function: await api.ui.dom(async (root) => { ... })')
       }
       const session = await call('ui.dom.session', [])
       const op = (name, args) => call('ui.dom.op', [session, name, args])
@@ -288,16 +288,16 @@ function makeApi(names, rootHelp) {
  * is a real api and must never appear in this table).
  */
 const DEPRECATED_HINTS = {
-  docs: '没有 api.docs 这一组：读正文用 api.node.get(uuid) 的 data.teaching，写用 api.node.update(uuid, { data: { teaching } })。',
-  description: 'api.description 已退役：改描述用 api.node.update(uuid, { data: { description } })。',
-  review: '没有 api.review：复习安排写进 api.task.*，掌握状态与错法用 api.state.*。',
-  retrieval: '没有 api.retrieval：联网检索请用 api.web.search。',
-  note: '没有 api.note 这一组：笔记是节点——api.node.list({ kind: \'note\' }) 查 id，api.node.create / update 读写 content。',
-  stats: 'api.stats 不存在：阅读事实用 api.reading.*，注意力用 api.attention.get。',
-  mind: 'api.mind 不存在：知识结构用 api.node.list() / api.node.get(id)，记忆用 api.memory.*。',
-  checkin: 'api.checkin 不存在：没有打卡数据这一组。',
-  plot: 'api.plot 不存在：图像请写进教学文档（```plot 围栏），静态素材用 api.res.*。',
-  methods: 'api.methods 不存在：方法调用请用 api.method.call(name, ...args)。',
+  docs: 'No api.docs group: read the body from data.teaching of api.node.get(uuid); write with api.node.update(uuid, { data: { teaching } }).',
+  description: 'api.description is retired: change descriptions with api.node.update(uuid, { data: { description } }).',
+  review: 'No api.review: write review schedules via api.task.*; mastery state and mistakes use api.state.*.',
+  retrieval: 'No api.retrieval: use api.web.search for web search.',
+  note: 'No api.note group: notes are nodes — find ids with api.node.list({ kind: \'note\' }), read/write content with api.node.create / update.',
+  stats: 'api.stats does not exist: reading facts use api.reading.*, attention uses api.attention.get.',
+  mind: 'api.mind does not exist: knowledge structure uses api.node.list() / api.node.get(id), memory uses api.memory.*.',
+  checkin: 'api.checkin does not exist: there is no check-in data group.',
+  plot: 'api.plot does not exist: put plots in teaching documents (```plot fence); static assets use api.res.*.',
+  methods: 'api.methods does not exist: call methods with api.method.call(name, ...args).',
 }
 
 async function run(body, timeoutMs, apiNames, rootHelp) {
@@ -353,7 +353,7 @@ async function run(body, timeoutMs, apiNames, rootHelp) {
         if (typeof v === 'string' && !isRoot && v.length > MAX_NESTED_STRING_CHARS && !v.startsWith('data:image/')) {
           return (
             v.slice(0, FOLD_HEAD_CHARS) +
-            '\n... [折叠: 字段内容共 ' + v.length + ' 字符；只保留前 ' + FOLD_HEAD_CHARS + ' / 后 ' + FOLD_TAIL_CHARS + '，未落盘。需要全文请分片读取或缩小查询] ...\n' +
+            '\n... [folded: field content ' + v.length + ' chars total; kept first ' + FOLD_HEAD_CHARS + ' / last ' + FOLD_TAIL_CHARS + ', not persisted. Read in chunks or narrow the query for full text] ...\n' +
             v.slice(-FOLD_TAIL_CHARS)
           )
         }
@@ -363,7 +363,7 @@ async function run(body, timeoutMs, apiNames, rootHelp) {
       if (v.__node === true) {
         return { __node: true, uuid: v.uuid, kind: v.kind, title: v.title, relations: v.relations }
       }
-      if (seen.has(v)) return '［循环引用］'
+      if (seen.has(v)) return '[circular reference]'
       seen.add(v)
       // seen records the "current path", not "everything seen": the same object twice is a repeat, not a cycle.
       if (Array.isArray(v)) {
@@ -382,7 +382,7 @@ async function run(body, timeoutMs, apiNames, rootHelp) {
       structuredClone(folded)
       value = folded
     } catch {
-      value = typeof raw === 'function' ? '[函数] ' + String(raw).slice(0, 200) : String(raw)
+      value = typeof raw === 'function' ? '[function] ' + String(raw).slice(0, 200) : String(raw)
     }
     self.postMessage({ kind: 'done', ok: true, value, ms: Date.now() - started })
   } catch (err) {
@@ -396,10 +396,10 @@ async function run(body, timeoutMs, apiNames, rootHelp) {
     for (const [key, hint] of Object.entries(DEPRECATED_HINTS)) {
       const reg = new RegExp(`\\bapi\\.${key}\\b`)
       if (reg.test(body) || message.includes(`'${key}'`) || message.includes(`"${key}"`)) {
-        message += `\n［提示：${hint}］`
+        message += `\n[hint: ${hint}]`
         break
       }
     }
-    self.postMessage({ kind: 'done', ok: false, error: message + (where ? '［' + where + '］' : '') })
+    self.postMessage({ kind: 'done', ok: false, error: message + (where ? ' [' + where + ']' : '') })
   }
 }

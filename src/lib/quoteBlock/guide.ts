@@ -10,19 +10,19 @@
 /**
  * Syntax guide for the teaching Agent's quote block (used in system prompts and onboarding guidance).
  */
-export const QUOTE_SYNTAX_GUIDE = `原文引用块：用三个反引号 + quote 精准引用源文件内容与高亮关键代码，按文件后缀自适应语法高亮。
-语法格式：
+export const QUOTE_SYNTAX_GUIDE = `Source quote block: use three backticks + quote to quote source-file content precisely and highlight key code, with syntax highlighting adapted to the file extension.
+Syntax:
 \`\`\`quote
-这是一段前置说明普通文本
-@文件路径(起始行-结束行){
-  mark(起始行:起始列, 结束行:结束列)
-  comment(起始行:起始列, 结束行:结束列, 注解说明内容)
+This is ordinary leading text
+@file/path(startLine-endLine){
+  mark(startLine:startCol, endLine:endCol)
+  comment(startLine:startCol, endLine:endCol, annotation text)
 }
-以上代码片段来自xxx
+The excerpt above comes from xxx
 \`\`\`
-- 块内普通文本：非 @ 开头的行作为普通文本展示，用于解释说明、段落过渡或背景交待。
-- 原文引用行：以 @ 开头，格式为 \`@<文件路径>(<起始行>-<结束行>)\`，可选 \`{ ... }\` 包裹标记规则。
-  · 文件路径：绝对路径（如 \`E:/demo/index.html\`）或工作区 / 项目相对路径（如 \`src/index.ts\`）；按扩展名自动语法高亮。
-  · 行号范围：1 起始闭区间，支持 \`(10-34)\`、\`(10~34)\`、\`(10至34)\`、单行 \`(10)\`。
-  · 标记规则（在 \`{ ... }\` 内）：\`mark(起始行:起始列, 结束行:结束列)\` 给指定文字加背景高亮（支持单行 \`mark(行:起始列, 结束列)\` 与全行 \`mark(行号)\`）；\`comment(起始行:起始列, 结束行:结束列, 注解内容)\` 加悬停批注（支持全行 \`comment(行号, 注解内容)\`）。
-- 同一个 quote 块内可含多段普通文本与多个 @ 引用，形成图文对照的精读笔记；相邻的同文件不同行引用自动合并为一个带行号的文件片段组件，点行号直接跳转源文件。`
+- Ordinary text in the block: lines not starting with @ are shown as plain text for explanation, transitions, or context.
+- Source quote lines: start with @, in the form \`@<file path>(<start line>-<end line>)\`, optionally followed by \`{ ... }\` wrapping mark rules.
+  · File path: an absolute path (e.g. \`E:/demo/index.html\`) or a workspace / project relative path (e.g. \`src/index.ts\`); syntax highlighting follows the extension.
+  · Line range: 1-based closed interval; supports \`(10-34)\`, \`(10~34)\`, \`(10-34)\` style separators and single line \`(10)\`.
+  · Mark rules (inside \`{ ... }\`): \`mark(startLine:startCol, endLine:endCol)\` highlights the specified text (supports single line \`mark(line:startCol, endCol)\` and whole line \`mark(line)\`); \`comment(startLine:startCol, endLine:endCol, annotation)\` adds a hover annotation (supports whole line \`comment(line, annotation)\`).
+- One quote block may contain multiple ordinary text paragraphs and multiple @ quotes, forming an annotated close-reading note; adjacent quotes from the same file are automatically merged into one line-numbered file snippet component, and clicking a line number jumps to the source file.`

@@ -326,7 +326,7 @@ export function MigrationPanel({ onToast }: Props) {
                       <span className="rounded-md bg-paper-deep px-2 py-0.5 font-mono text-[11px] font-bold text-ink-strong">
                         {t('第 {0} 次', String(script.step))}
                       </span>
-                      <h5 className="text-[12.5px] font-bold text-ink-strong">{script.title}</h5>
+                      <h5 className="text-[12.5px] font-bold text-ink-strong">{t(script.title)}</h5>
                       {isDraft && (
                         <span
                           className="rounded-full bg-sky-500/15 px-1.5 py-0.5 text-[10px] font-medium text-sky-700"
@@ -363,11 +363,11 @@ export function MigrationPanel({ onToast }: Props) {
                   </div>
 
                   <div className="mt-2.5">
-                    <p className="text-[11.5px] leading-relaxed text-ink-soft">{script.summary}</p>
+                    <p className="text-[11.5px] leading-relaxed text-ink-soft">{t(script.summary)}</p>
                     {script.changes.length > 0 && (
                       <ul className="mt-1.5 space-y-0.5 pl-4 text-[11px] text-ink-faint list-disc">
                         {script.changes.map((c, i) => (
-                          <li key={i}>{c}</li>
+                          <li key={i}>{t(c)}</li>
                         ))}
                       </ul>
                     )}
@@ -392,7 +392,7 @@ export function MigrationPanel({ onToast }: Props) {
               <li key={idx} className="flex items-center justify-between py-2 text-ink-soft">
                 <div className="flex items-center gap-2">
                   <span className="font-mono text-ink-strong">{historyLabel(h)}</span>
-                  <span className="text-ink-faint">{h.details || t('迁移完成')}</span>
+                  <span className="text-ink-faint">{h.details ? t(h.details) : t('迁移完成')}</span>
                 </div>
                 <span className="font-mono text-[10.5px] text-ink-faint">{fmtTime(h.migratedAt)}</span>
               </li>

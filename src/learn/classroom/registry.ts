@@ -99,7 +99,7 @@ function externalComponents(): ClassroomComponentDef[] {
     return {
       tag: String(raw.tag ?? record.id),
       name: String(raw.name ?? raw.tag ?? record.id),
-      description: String(raw.description ?? '外部注册组件'),
+      description: String(raw.description ?? 'Externally registered component'),
       category: (raw.category ?? 'custom') as ClassroomComponentDef['category'],
       source: 'external' as const,
       defaultProps: raw.defaultProps,
@@ -117,7 +117,7 @@ function externalAnimations(): ClassroomAnimationDef[] {
     return {
       verb: String(raw.verb ?? record.id),
       name: String(raw.name ?? raw.verb ?? record.id),
-      description: String(raw.description ?? '外部注册动效'),
+      description: String(raw.description ?? 'Externally registered animation'),
       recommendedSfx: raw.recommendedSfx || undefined,
       source: 'external' as const,
       keyframes: raw.keyframes,
@@ -139,8 +139,8 @@ function externalSounds(): ClassroomSoundDef[] {
       category: (['transition', 'accent', 'rhythm', 'feedback'].includes(String(raw.category))
         ? raw.category
         : 'feedback') as ClassroomSoundDef['category'],
-      mood: String(raw.mood ?? '自定义'),
-      use: String(raw.use ?? '自定义用法'),
+      mood: String(raw.mood ?? 'Custom'),
+      use: String(raw.use ?? 'Custom usage'),
       description: String(raw.description ?? ''),
       recommended: Boolean(raw.recommended),
       defaultDuration: raw.defaultDuration,
@@ -250,10 +250,10 @@ export async function registerClassroomComponent(def: {
 }): Promise<{ ok: boolean; message?: string; file?: string }> {
   const cleanTag = def.tag.trim().toLowerCase()
   if (!cleanTag.startsWith('ui-') && !cleanTag.startsWith('x-')) {
-    return { ok: false, message: '组件标签必须以 ui- 或 x- 开头，例如 ui-experiment' }
+    return { ok: false, message: 'Component tag must start with ui- or x-, e.g. ui-experiment' }
   }
   if (BUILTIN_COMPONENTS.some((c) => c.tag.toLowerCase() === cleanTag)) {
-    return { ok: false, message: `无法覆盖内置组件: <${cleanTag}>` }
+    return { ok: false, message: `Cannot override built-in component: <${cleanTag}>` }
   }
 
   const source =
@@ -261,14 +261,14 @@ export async function registerClassroomComponent(def: {
     classroomComponentTemplate({
       tag: cleanTag,
       name: def.name.trim() || cleanTag,
-      description: def.description.trim() || '外部注册组件',
+      description: def.description.trim() || 'Externally registered component',
       category: def.category === 'custom' ? 'visual' : def.category,
       defaultProps: def.defaultProps,
       example: def.example,
     })
   const written = await writeExternalModuleFile(externalModuleFileName('classroom-component', cleanTag), source)
   if (!written.ok) return { ok: false, message: written.error, file: written.file }
-  return { ok: true, message: `成功注册组件 <${cleanTag}>（${written.file}）`, file: written.file }
+  return { ok: true, message: `Registered component <${cleanTag}> (${written.file})`, file: written.file }
 }
 
 /** Register an external custom animation (write doc-design/classroom-animation--<verb>.tsx) */
@@ -285,10 +285,10 @@ export async function registerClassroomAnimation(def: {
 }): Promise<{ ok: boolean; message?: string; file?: string }> {
   const cleanVerb = def.verb.trim()
   if (!cleanVerb) {
-    return { ok: false, message: '动效名称 (verb) 不能为空' }
+    return { ok: false, message: 'Animation verb name cannot be empty' }
   }
   if (BUILTIN_ANIMATIONS.some((a) => a.verb.toLowerCase() === cleanVerb.toLowerCase())) {
-    return { ok: false, message: `无法覆盖内置动效: ${cleanVerb}` }
+    return { ok: false, message: `Cannot override built-in animation: ${cleanVerb}` }
   }
 
   const source =
@@ -296,7 +296,7 @@ export async function registerClassroomAnimation(def: {
     classroomAnimationTemplate({
       verb: cleanVerb,
       name: def.name.trim() || cleanVerb,
-      description: def.description.trim() || '外部注册动效',
+      description: def.description.trim() || 'Externally registered animation',
       keyframes: def.keyframes,
       duration: def.duration,
       easing: def.easing,
@@ -305,7 +305,7 @@ export async function registerClassroomAnimation(def: {
     })
   const written = await writeExternalModuleFile(externalModuleFileName('classroom-animation', cleanVerb), source)
   if (!written.ok) return { ok: false, message: written.error, file: written.file }
-  return { ok: true, message: `成功注册动效 ${cleanVerb}（${written.file}）`, file: written.file }
+  return { ok: true, message: `Registered animation ${cleanVerb} (${written.file})`, file: written.file }
 }
 
 /** Register an external custom sound (write doc-design/classroom-sound--<name>.tsx) */
@@ -321,12 +321,12 @@ export async function registerClassroomSound(def: {
   source?: string
 }): Promise<{ ok: boolean; message?: string; file?: string }> {
   const cleanName = def.name.trim()
-  if (!cleanName) return { ok: false, message: '音效名称 (name) 不能为空' }
+  if (!cleanName) return { ok: false, message: 'Sound name cannot be empty' }
   if (!/^[a-zA-Z0-9_-]+$/.test(cleanName)) {
-    return { ok: false, message: '音效名称只能包含字母、数字、下划线与短横线' }
+    return { ok: false, message: 'Sound name may contain only letters, digits, underscores, and hyphens' }
   }
   if (getExternalClassroomSound(cleanName)) {
-    return { ok: false, message: `音效已存在: ${cleanName}` }
+    return { ok: false, message: `Sound already exists: ${cleanName}` }
   }
 
   const source =
@@ -334,7 +334,7 @@ export async function registerClassroomSound(def: {
     classroomSoundTemplate({
       name: cleanName,
       label: def.label.trim() || cleanName,
-      description: def.description.trim() || '外部注册音效',
+      description: def.description.trim() || 'Externally registered sound',
       category: def.category,
       mood: def.mood,
       use: def.use,
@@ -343,7 +343,7 @@ export async function registerClassroomSound(def: {
     })
   const written = await writeExternalModuleFile(externalModuleFileName('classroom-sound', cleanName), source)
   if (!written.ok) return { ok: false, message: written.error, file: written.file }
-  return { ok: true, message: `成功注册音效 ${cleanName}（${written.file}）`, file: written.file }
+  return { ok: true, message: `Registered sound ${cleanName} (${written.file})`, file: written.file }
 }
 
 /** Create a classroom component template file directly (unique tag + runnable template); the caller opens the source to edit. */

@@ -34,26 +34,26 @@ function isAutoRenameExt(p: string): boolean {
 }
 
 const MISSING_HINT =
-  '如果这个文件刚写过，它可能已经按内容里的标题自动改名：改用 api.node.get 回读 data.url，或直接传 node 让校验器读节点当前路径。'
+  'If this file was just written, it may have been auto-renamed from its content title: read data.url back via api.node.get, or pass node directly so the validator reads the node\'s current path.'
 
 export function installFileSpec(api: Record<string, unknown>, opts: SandboxOptions, log: SandboxCall[]): void {
   wrapApi(api, 'fileSpec.list', () => ({
     ok: true,
     specs: listFileContentSpecs(),
-    hint: '清单只给类型 / 扩展名 / 建议承接的 agent；写文件前用 api.fileSpec.get(id) 取完整 schema、工作流原文与写法，写完用 api.fileSpec.validate 自检（work 层可用）。',
+    hint: 'The list gives only type / extensions / suggested agent; before writing call api.fileSpec.get(id) for full schema, workflow text, and writing guide; after writing self-check with api.fileSpec.validate (work layer).',
   }), log)
 
   wrapApi(api, 'fileSpec.get', (args) => {
     const raw = args[0]
     const id = (typeof raw === 'string' ? raw : asText(asRecord(raw).id)).trim()
     if (!id.trim()) {
-      return { ok: false, error: '缺少 id；先 api.fileSpec.list() 看可用类型' }
+      return { ok: false, error: 'Missing id; call api.fileSpec.list() first to see available types' }
     }
     const spec = getFileContentSpec(id)
     if (!spec) {
       return {
         ok: false,
-        error: `没有「${id}」的内容生成说明`,
+        error: `No content-generation spec for "${id}"`,
         available: listFileContentSpecs().map((s) => s.id),
       }
     }
@@ -63,10 +63,10 @@ export function installFileSpec(api: Record<string, unknown>, opts: SandboxOptio
   wrapApi(api, 'fileSpec.validate', async (args) => {
     const o = asRecord(args[0])
     const id = asText(o.id ?? o.spec).trim().toLowerCase()
-    if (!id) return { ok: false, error: '缺少 id；传 list 里的 superdoc / classroom / exam' }
+    if (!id) return { ok: false, error: 'Missing id; pass superdoc / classroom / exam from list' }
     const spec = getFileContentSpec(id)
     if (!spec) {
-      return { ok: false, error: `没有「${id}」的内容生成说明`, available: listFileContentSpecs().map((s) => s.id) }
+      return { ok: false, error: `No content-generation spec for "${id}"`, available: listFileContentSpecs().map((s) => s.id) }
     }
 
     const inline = typeof o.content === 'string' ? o.content : null
@@ -84,24 +84,24 @@ export function installFileSpec(api: Record<string, unknown>, opts: SandboxOptio
       const node = opts.nodes?.getNode(resolved.ref.id) as { data?: { url?: unknown } } | undefined
       const nodeUrl = String(node?.data?.url ?? '').trim()
       if (!nodeUrl) {
-        return { ok: false, error: `节点「${rawNode}」没有绑定本地文件路径；改用 url 传一个具体文件` }
+        return { ok: false, error: `Node "${rawNode}" has no bound local file path; pass a concrete file via url instead` }
       }
       rawUrl = nodeUrl
       urlFromNode = true
     }
     if (!inline && !rawUrl) {
-      return { ok: false, error: '缺少 content、url 或 node；生成完成后应传节点当前 url（或直接传 node），让校验器读真实文件' }
+      return { ok: false, error: 'Missing content, url, or node; after generation pass the node\'s current url (or node directly) so the validator reads the real file' }
     }
 
     let content = inline
     if (content === null) {
       const abs = pathOf(rawUrl, opts)
-      if (!abs) return { ok: false, error: `无法解析文件路径：${rawUrl}` }
+      if (!abs) return { ok: false, error: `Cannot resolve file path: ${rawUrl}` }
       const nf = getNativeFiles()
-      if (!nf) return { ok: false, error: '当前环境没有原生文件通道，无法读取待校验文件' }
+      if (!nf) return { ok: false, error: 'No native file channel in this environment; cannot read the file to validate' }
       const read = await nf.read(abs, { encoding: 'utf8', maxBytes: 8 * 1024 * 1024 })
       if (!read?.ok) {
-        return { ok: false, error: `${read?.error || '读取文件失败'}：${rawUrl}${isAutoRenameExt(abs) ? '。' + MISSING_HINT : ''}` }
+        return { ok: false, error: `${read?.error || 'Failed to read file'}: ${rawUrl}${isAutoRenameExt(abs) ? '. ' + MISSING_HINT : ''}` }
       }
       content = asText(read.content)
     }

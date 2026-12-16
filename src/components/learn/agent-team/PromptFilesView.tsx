@@ -26,6 +26,7 @@ import {
 } from '../../../agent/promptFileStore'
 import { buildPromptFileSystem, listPromptFiles, type PromptFileItem } from '../../../learn/ai/promptFiles'
 import { t } from '../../../i18n'
+import { countPromptWords } from '../../../lib/promptWordCount'
 import { AgentPromptsSection } from './agentSettings/AgentPromptsSection'
 
 function withLayerOrder(
@@ -339,11 +340,11 @@ export function PromptFilesView({
               {file.pinned ? t('基座 · 置顶') : file.builtin ? t('内置') : scopeBadge(file.scope)}
             </span>
             <span
-              data-prompt-file-chars
+              data-prompt-file-words
               className="shrink-0 whitespace-nowrap text-[10.5px] tabular-nums text-ink-faint"
-              title={t('这份文件的字符数')}
+              title={t('这份提示词的词数')}
             >
-              {t('{0} 字符', file.content.length)}
+              {t('{0} 词', countPromptWords(file.content))}
             </span>
             {!file.pinned && (
               <>
@@ -424,7 +425,7 @@ export function PromptFilesView({
           <FileText size={12} className="shrink-0 text-seal/75" />
           <span className="text-[11.5px] font-medium text-ink-strong">{t('拼接后的提示词预览')}</span>
           <span className="ml-auto shrink-0 text-[10.5px] tabular-nums text-ink-faint">
-            {t('{0} 字符', preview.trim().length)}
+            {t('{0} 词', countPromptWords(preview))}
           </span>
         </div>
         <pre className="mt-2 max-h-[420px] overflow-auto whitespace-pre-wrap break-words rounded-md bg-paper px-3 py-2.5 font-mono text-[11px] leading-relaxed text-ink-soft">

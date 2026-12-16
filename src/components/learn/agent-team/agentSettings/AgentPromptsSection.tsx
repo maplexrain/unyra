@@ -10,6 +10,7 @@ import { useState } from 'react'
 import { Check, FileText, PenLine, Plus, Trash2, X } from 'lucide-react'
 import type { AgentPrompt } from '../../../../agent/agentProfile'
 import { t } from '../../../../i18n'
+import { countPromptWords } from '../../../../lib/promptWordCount'
 
 export function AgentPromptsSection({
   layer,
@@ -97,7 +98,7 @@ export function AgentPromptsSection({
                 {t('专属')}
               </span>
               <span className="shrink-0 whitespace-nowrap text-[10.5px] tabular-nums text-ink-faint">
-                {t('{0} 字符', prompt.content.length)}
+                {t('{0} 词', countPromptWords(prompt.content))}
               </span>
               <button
                 type="button"

@@ -86,7 +86,7 @@ export function renderSplitApiDocumentation(
   const fixed = [
     renderCompactApiHeader(),
     '',
-    '### 固定组（全员共用）',
+    '### Fixed groups (shared by all roles)',
     '',
     fixedBlocks,
   ]
@@ -94,7 +94,7 @@ export function renderSplitApiDocumentation(
     .join('\n\n')
 
   const variable = variableBlocks
-    ? ['### 非固定组（本 role 专属）', variableBlocks].join('\n\n')
+    ? ['### Non-fixed groups (specific to this role)', variableBlocks].join('\n\n')
     : ''
 
   return { fixed, variable }
@@ -105,20 +105,20 @@ function renderGroupBlock(group: ApiGroupDoc, members?: ReadonlySet<string>, con
   const apis = members ? group.apis.filter((api) => members.has(api.name)) : group.apis
   if (!apis.length) return ''
   const lines = [
-    (group.key === 'core' ? '#### 顶层函数（api.<name>）' : '#### api.' + group.key) + ' — ' + group.label,
+    (group.key === 'core' ? '#### Top-level functions (api.<name>)' : '#### api.' + group.key) + ' — ' + group.label,
   ]
   if (!concise && group.usage.trim()) lines.push(group.usage.trim())
   for (const api of apis) {
     const summary = concise ? promptSummary(api.summary) : api.summary
     const signature = group.key === 'core' ? api.signature : `api.${api.signature}`
-    lines.push('- `' + signature + '` — ' + summary + (!concise && api.trap ? '。' + api.trap : ''))
+    lines.push('- `' + signature + '` — ' + summary + (!concise && api.trap ? '. ' + api.trap : ''))
   }
   return lines.join('\n')
 }
 
 /** The fixed group keeps only a one-line purpose: cut at the first period/semicolon, truncate further if too long */
 function promptSummary(summary: string): string {
-  const short = summary.split(/[；。]/)[0]?.trim() || summary.trim()
+  const short = summary.split(/[;.]/)[0]?.trim() || summary.trim()
   return short.length > 120 ? short.slice(0, 120).trimEnd() + '…' : short
 }
 

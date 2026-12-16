@@ -137,7 +137,7 @@ export default function ClassroomSubtitleMenu({
                       : 'border-line/50 text-ink-soft hover:bg-line/40'
                   }`}
                 >
-                  {opt.label}
+                  {t(opt.label)}
                 </button>
               ))}
             </div>
@@ -158,7 +158,7 @@ export default function ClassroomSubtitleMenu({
                       : 'border-line/50 text-ink-soft hover:bg-line/40'
                   }`}
                 >
-                  {opt.label}
+                  {t(opt.label)}
                 </button>
               ))}
             </div>
@@ -179,7 +179,7 @@ export default function ClassroomSubtitleMenu({
                       : 'border-line/50 text-ink-soft hover:bg-line/40'
                   }`}
                 >
-                  {opt.label}
+                  {t(opt.label)}
                 </button>
               ))}
             </div>
@@ -204,7 +204,7 @@ export default function ClassroomSubtitleMenu({
                     className="w-3 h-3 rounded-full border border-black/30 shrink-0"
                     style={{ backgroundColor: opt.value }}
                   />
-                  <span>{opt.label}</span>
+                  <span>{t(opt.label)}</span>
                   {subtitleStyle.color === opt.value && <Check size={11} className="ml-0.5" />}
                 </button>
               ))}

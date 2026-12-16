@@ -27,24 +27,24 @@ export const GOAL_TITLE_MAX_CHARS = 40
 const SOURCE_MAX_CHARS = 2000
 
 const TITLE_SYSTEM = [
-  '你给一段对话起标题，供用户在对话列表里认出它。',
+  'You title a conversation so the user can recognize it in the conversation list.',
   '',
-  '只输出标题本身：',
-  '- 不要引号、书名号、句号，不要「标题：」这类前缀，不要解释。',
-  '- 全文不超过 30 个字符（中文 30 个字以内，英文 30 个字母以内、约 6 个词）。',
-  '- 写成名词短语，点明「在聊什么」，不要写成一句话或一句问候。',
-  '- 用与用户那句话相同的语言。',
+  'Output only the title itself:',
+  '- No quotes, book-title marks, or periods; no prefix like "Title:"; no explanation.',
+  '- No more than 30 characters in total (30 Chinese characters, or 30 English letters / about 6 words).',
+  '- Write a noun phrase naming "what is being discussed" — not a sentence or greeting.',
+  '- Use the same language as the user\'s message.',
 ].join('\n')
 
 const GOAL_TITLE_SYSTEM = [
-  '你给一个学习 / 工作目标起标题，供用户在目标列表里认出它。',
+  'You title a learning / work goal so the user can recognize it in the goal list.',
   '',
-  '只输出标题本身：',
-  '- 不要引号、书名号、句号，不要「标题：」这类前缀，不要解释。',
-  '- 全文不超过 40 个字符（中文 40 个字以内，英文 40 个字母以内、约 8 个词）。',
-  '- 尽量短：优先 6–16 个字，写成名词短语，点明「要做什么 / 在学什么」。',
-  '- 不要照抄整句指令，不要带「帮我」「请」「想要」这类口头前缀。',
-  '- 用与用户那句话相同的语言。',
+  'Output only the title itself:',
+  '- No quotes, book-title marks, or periods; no prefix like "Title:"; no explanation.',
+  '- No more than 40 characters in total (40 Chinese characters, or 40 English letters / about 8 words).',
+  '- Keep it as short as possible: prefer 6–16 characters, written as a noun phrase naming "what to do / what is being studied".',
+  '- Do not copy a whole instruction sentence; no spoken prefixes like "help me", "please", or "I want to".',
+  '- Use the same language as the user\'s message.',
 ].join('\n')
 
 /** Things to strip from both ends of a title: quotes, book marks, parentheses, prefixes */

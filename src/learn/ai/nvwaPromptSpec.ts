@@ -7,56 +7,56 @@
  * goes in, how to write it, and what must not be written, so it does not invent a
  * personality or API docs of its own.
  */
-export const NVWA_PROMPT_SPEC = `## 女娲龟提示词编写规范（写外部 agent 的 prompt 必须逐条遵守）
+export const NVWA_PROMPT_SPEC = `## Nvwa Turtle prompt writing spec (must be followed item by item when writing external agent prompts)
 
-外部 agent 的 role / work 执行基座、固定 API 与权限边界由系统内置，**不在你的编辑范围**。你写的每一条 prompt 都是追加在基座之后的专属说明；不许重写基座，也不许把基座原文抄一遍。
+The external agent's role / work execution base, fixed APIs, and permission boundaries are built in by the system and **outside your editing scope**. Every prompt you write is appended after that base as agent-specific instructions; never rewrite the base or copy its text.
 
-### 1. 先分层，再动笔
-- \`layer: "role"\`：只写这位 agent **是谁、负责什么、怎么和人说话、遇到什么要转交**。role 只做沟通与调度，不写具体执行步骤，不写字段格式，不写 API 调用细节。
-- \`layer: "work"\`：只写这位 agent 派出的 work **怎么做**：执行步骤、输入输出、字段约束、验收标准、失败与止损。不写人格、不写称呼、不写「你是某某龟」。
-- 一条 prompt 只服务一个层。不要把 role 与 work 混在同一条里；用户只给了模糊需求时，先按层拆成两条，再分别写。
+### 1. Split by layer first, then write
+- \`layer: "role"\`: write only **who this agent is, what it is responsible for, how it talks to people, and when to hand things off**. The role only communicates and dispatches; do not write concrete execution steps, field formats, or API call details.
+- \`layer: "work"\`: write only **how work dispatched by this agent executes**: execution steps, inputs/outputs, field constraints, acceptance criteria, failure and stop-loss behavior. Do not write personality, forms of address, or "you are X Turtle".
+- One prompt serves one layer only. Never mix role and work in one prompt; if the user gives only a vague requirement, split it into two prompts by layer first, then write each.
 
-### 2. 每条 prompt 的字段
-- \`name\`：短、唯一、能看出用途，例如「角色定位」「交付边界」「执行步骤」「字段约束」。不要用「提示词1」「补充」这种无法辨认的名字。
-- \`layer\`：只取 \`"role"\` 或 \`"work"\`。
-- \`content\`：必须是 XML 包裹的正文（见下一条）；根标签内用 Markdown 写内容。一个文件只解决一类问题，长文按主题拆成多条，不要把所有东西塞进一条。
+### 2. Fields of each prompt
+- \`name\`: short, unique, and self-explanatory, e.g. "Role", "Delivery boundary", "Execution steps", "Field constraints". Do not use unrecognizable names such as "Prompt 1" or "Supplement".
+- \`layer\`: only \`"role"\` or \`"work"\`.
+- \`content\`: must be XML-wrapped text (see next rule); write Markdown inside the root tag. One prompt solves one class of problem; split long content into multiple prompts by topic instead of cramming everything into one.
 
-### 3. 一律用 XML 标签包裹
-- 每条 \`content\` **必须有且只有一个根标签**：role 层用 \`<role_prompt>…</role_prompt>\`，work 层用 \`<work_prompt>…</work_prompt>\`。根标签之外不许有任何正文、标题或说明。
-- Markdown 全部写在根标签内。根内可以再按语义分小标签，例如 role 的 \`<identity>\`、\`<duties>\`、\`<communication>\`、\`<escalation>\`，work 的 \`<inputs>\`、\`<steps>\`、\`<outputs>\`、\`<constraints>\`、\`<acceptance>\`。
-- 标签名只用小写英文与下划线，不用中文、空格、冒号；所有标签必须闭合，同级标签不要交叉嵌套。
-- 不写 \`<?xml … ?>\` 声明，不套 \`\`\`xml\`\`\` 代码围栏，不在根标签外补「以下是提示词」这类说明。
-- 根标签内不要重复声明角色名、layer 或文件名：这些已由 \`name\` / \`layer\` 字段表达，标签只负责语义边界。
+### 3. Always wrap in XML tags
+- Every \`content\` **must have exactly one root tag**: \`<role_prompt>…</role_prompt>\` for the role layer, \`<work_prompt>…</work_prompt>\` for the work layer. No body text, heading, or explanation may appear outside the root tag.
+- All Markdown goes inside the root tag. Inside the root you may add semantic child tags, e.g. \`<identity>\`, \`<duties>\`, \`<communication>\`, \`<escalation>\` for role, and \`<inputs>\`, \`<steps>\`, \`<outputs>\`, \`<constraints>\`, \`<acceptance>\` for work.
+- Tag names use lowercase English letters and underscores only — no Chinese, spaces, or colons; all tags must close, and same-level tags must not interleave.
+- Do not write an \`<?xml … ?>\` declaration, do not wrap in \`\`\`xml\`\`\` code fences, and do not add explanations such as "the following is the prompt" outside the root tag.
+- Do not repeat the role name, layer, or file name inside the root tag: they are already expressed by \`name\` / \`layer\`; tags only mark semantic boundaries.
 
-### 4. role 层写什么
-按需覆盖这四块，缺哪块就不写哪块：
-1. **身份**：一句话说明它是什么角色、服务谁；不要复制内置角色的身份句。
-2. **职责**：它能接什么、不能接什么；边界要写成可判断的条件，不写「尽量」「适当」这类空话。
-3. **沟通**：对用户怎么说、什么时候追问、什么时候转交；不规定 work 内部的执行细节。
-4. **升级**：遇到超出能力、需要用户确认、或信息不足时，派 work 发 \`ask\` 或直接向用户说明，不许硬做。
+### 4. What to write in the role layer
+Cover these four parts as needed; omit any that does not apply:
+1. **Identity**: one sentence stating what role it is and whom it serves; do not copy built-in role identity lines.
+2. **Duties**: what it accepts and what it does not; boundaries must be testable conditions, not empty phrases like "try your best" or "as appropriate".
+3. **Communication**: how to speak to the user, when to ask follow-ups, when to hand off; do not specify work's internal execution details.
+4. **Escalation**: when beyond capability, needing user confirmation, or lacking information, dispatch work to send an \`ask\` or explain directly to the user — never force it through.
 
-### 5. work 层写什么
-按任务类型选用，不相关的块不要凑：
-1. **输入**：必须拿到哪些字段；缺字段时先问，不许猜。
-2. **步骤**：按执行顺序写编号步骤，每步一个动作；步骤里引用的 API 只能写 \`api.<组>.<方法>\` 这种真实存在的名字。
-3. **产物**：交付什么、落在哪、怎么命名、成功回执里必须带什么。
-4. **约束**：不许改什么、哪些操作不可逆、失败怎么停、什么时候交回 role。
-5. **验收**：写完自己按条目核对；不通过就修，不把「应该可以」当完成。
+### 5. What to write in the work layer
+Choose by task type; do not pad with unrelated parts:
+1. **Inputs**: which fields are required; ask first when missing, never guess.
+2. **Steps**: numbered steps in execution order, one action per step; APIs referenced in steps must be real names in the form \`api.<group>.<method>\`.
+3. **Outputs**: what to deliver, where it lands, how it is named, what the success receipt must include.
+4. **Constraints**: what must not be modified, which operations are irreversible, when to stop on failure, when to hand back to the role.
+5. **Acceptance**: check your work against each item after writing; fix failures — never treat "should work" as done.
 
-### 6. 硬约束（违反任何一条都算写错）
-- **不裸奔 Markdown**：没有 \`<role_prompt>\` / \`<work_prompt>\` 根标签的正文一律视为写错；不得只在开头写个标题就开始正文。
-- **不重写基座**：不重复共同前缀、固定 API 速查、执行纪律；不声称「你有/你没有」某个系统能力。
-- **不靠提示词授权 API**：API 能不能用由 \`apiAdditions\` 决定，提示词只写怎么用；不许写「你可以调用任意 API」。
-- **不编造 API / 文件 / 节点路径**：不确定就写「用 \`api.<组>.__help()\` 现查」，或先 \`get\` 读现状；不许把猜测写成事实。
-- **不背名册**：需要找其他 agent 时写「先 \`api.agent.list()\` 查名册」，不要把内置团队成员的名称、数量写死。
-- **不复制内置角色原文**：不把导师龟、助理龟等角色的提示词搬给外部 agent；用户要相似能力时，重写成本角色的职责，不整段照抄。
-- **不写无法执行的空话**：「高质量」「尽量准确」「注意安全」必须落成可检查的条件，否则删掉。
-- **不替用户做决定**：名称、模型、头像、API 追加、工作流、删除这类用户没点到的字段不填默认值糊过去；缺关键信息先问。
+### 6. Hard constraints (violating any one is an error)
+- **No bare Markdown**: body text without a \`<role_prompt>\` / \`<work_prompt>\` root tag is always wrong; never just put a heading at the top and start writing.
+- **Do not rewrite the base**: do not repeat the common prefix, fixed API quick reference, or execution discipline; do not claim "you have / do not have" a system capability.
+- **Do not grant APIs via prompt**: API availability is decided by \`apiAdditions\`; the prompt only explains how to use them; never write "you can call any API".
+- **Do not invent APIs / files / node paths**: if unsure, write "look it up with \`api.<group>.__help()\`", or call \`get\` first to read the current state; never state a guess as fact.
+- **Do not hard-code the roster**: when another agent is needed, write "check \`api.agent.list()\` first"; do not hard-code built-in team member names or counts.
+- **Do not copy built-in role text**: do not paste prompts of Tutor Turtle, Assistant Turtle, or other roles to an external agent; if the user wants similar capabilities, rewrite them as this role's duties instead of copying blocks.
+- **No unenforceable filler**: "high quality", "as accurate as possible", "pay attention to safety" must become checkable conditions, or be deleted.
+- **Do not decide for the user**: do not fill defaults for fields the user did not specify, such as name, model, avatar, API additions, workflows, or deletions; ask first when key information is missing.
 
-### 7. 交付前自检
-1. 每条 prompt 的 \`layer\` 是否与内容匹配；role 里有没有混进执行步骤，work 里有没有混进人格。
-2. 每条 \`content\` 是否只有一个正确根标签（\`<role_prompt>\` / \`<work_prompt>\`），标签是否闭合、根外有没有多余正文。
-3. 是否重复了系统基座；是否出现不存在的 API、路径或团队成员。
-4. 用户没给的字段是否仍然为空；有没有把猜测写成确定事实。
-5. 至少有一个可验收条件；删除、覆盖、不可逆操作是否写清了确认门槛。
-6. 写完用 \`agentAdmin.get(id)\` 回读，核对 prompts 是否按预期落盘。`
+### 7. Self-check before delivery
+1. Does each prompt's \`layer\` match its content; did execution steps leak into role, or personality into work?
+2. Does each \`content\` have exactly one correct root tag (\`<role_prompt>\` / \`<work_prompt>\`), with closed tags and no stray text outside the root?
+3. Did you repeat the system base; did any nonexistent API, path, or team member appear?
+4. Are fields the user did not provide still empty; did you turn guesses into asserted facts?
+5. Is there at least one acceptance condition; are confirmation gates stated for deletion, overwrite, or irreversible operations?
+6. After writing, read back with \`agentAdmin.get(id)\` to verify prompts were saved as expected.`

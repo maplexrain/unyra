@@ -180,10 +180,10 @@ export async function hydrateAgentSkills(uid: string | null): Promise<void> {
 }
 
 const SKILL_RULES = [
-  '### 可用技能（YAML frontmatter 已由系统注入，正文没有注入）',
-  '下面每条的 `frontmatter` 就是它 SKILL.md 的 YAML 头，够你判断「这活该不该用它」。',
-  '要用某个技能时：先 `api.pathlist()` 看 `skills` 目录的绝对路径 → `api.files.read` 读 `<skills>/<dir>/SKILL.md` 正文 → 按正文指引用 `api.files.read` 读 references/、用 `api.process.run` 跑 scripts/ 里的脚本。',
-  '不要假设正文内容，也不要凭 frontmatter 猜用法；读完正文再动手。',
+  '### Available skills (YAML frontmatter already injected; body not injected)',
+  'The `frontmatter` under each entry is the YAML header of its SKILL.md, enough to decide whether to use it for this job.',
+  'To use a skill: call `api.pathlist()` to see the absolute path of the `skills` directory → `api.files.read` the `<skills>/<dir>/SKILL.md` body → follow it with `api.files.read` for references/ and `api.process.run` for scripts/.',
+  'Do not assume the body content or guess usage from frontmatter; read the body before acting.',
 ].join('\n')
 
 /**
@@ -198,7 +198,7 @@ export function skillFrontmatterSection(agentId: string): string {
   const list = skillsOfAgent(agentId)
   if (!list.length) return ''
   const blocks = list.map((skill) => {
-    const front = skill.frontmatter || '（这个技能没有 YAML frontmatter：' + skill.relDir + '/SKILL.md）'
+    const front = skill.frontmatter || '(This skill has no YAML frontmatter: ' + skill.relDir + '/SKILL.md)'
     return [
       '<skill dir="' + (skill.absDir ?? skill.relDir) + '">',
       front,
@@ -226,18 +226,18 @@ export function skillIndexBlock(list: AgentSkillEntry[]): string {
   if (!list.length) return ''
   const lines = list.map((skill) => {
     const desc = (skill.description ?? '').replace(/\s+/g, ' ').trim().slice(0, 180)
-    const aliases = skill.aliases?.length ? '｜别名：' + skill.aliases.join(' / ') : ''
-    return '- `' + skill.dirName + '`｜' + skill.name + aliases + (desc ? '｜' + desc : '')
+    const aliases = skill.aliases?.length ? ' | aliases: ' + skill.aliases.join(' / ') : ''
+    return '- `' + skill.dirName + '` | ' + skill.name + aliases + (desc ? ' | ' + desc : '')
   })
   return [
     '<role_skill_index>',
-    '**可用技能索引（只读，仅用于判断与派发）**',
+    '**Available skill index (read-only, for judging and dispatching only)**',
     ...lines,
     '',
-    '规则：',
-    '- 这些 Skill 对 role 是**只读**的：默认能力面没有 files / pathlist，不要尝试读正文、写入、修改、重命名或删除；需要正文就交给 work。',
-    '- role **不执行 Skill**，也不要把 Skill 正文当 role 提示词；你只根据上面的索引判断是否需要这项能力。',
-    '- 需要时把 `skill=<id>` 与任务一起交给 work；只点能力名，不要展开技能正文、references、步骤或参数。work 会读取自己的 Skill 索引、SKILL.md 正文、references/ 与 scripts/ 并真正执行。派单时写清 id，不要让 work 猜。',
+    'Rules:',
+    '- These Skills are **read-only** for role: the default capability surface has no files / pathlist. Do not try to read bodies, write, modify, rename, or delete; hand body reading to work.',
+    '- role **does not execute Skills**, and must not treat Skill bodies as role prompts; use only the index above to decide whether the capability is needed.',
+    '- When needed, pass `skill=<id>` with the task to work; mention only the capability name — do not expand the skill body, references, steps, or parameters. work reads its own Skill index, SKILL.md bodies, references/, and scripts/ and executes them. State the id clearly when dispatching so work does not guess.',
     '</role_skill_index>',
   ].join('\n')
 }

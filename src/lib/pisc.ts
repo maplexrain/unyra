@@ -452,23 +452,23 @@ export function hydratePisc(root: HTMLElement): () => void {
 /**
  * PISC syntax guide for the teaching agent (used in the system prompt and guides).
  */
-export const PISC_SYNTAX_GUIDE = `通用参数化可交互教学仿真卡片（PISC）：用三个反引号 + pisc 编写自包含的交互式动态仿真画布，支持在同一行后直接指定卡片标题。
-- 语法格式：
-\`\`\`pisc [自定义卡片标题，可选]
-// card 为传入的 HTMLCanvasElement 实例，默认尺寸 640x360
+export const PISC_SYNTAX_GUIDE = `Generic parameterized interactive teaching simulation card (PISC): use three backticks + pisc to write a self-contained interactive dynamic simulation canvas; an optional card title may follow directly on the fence line.
+- Syntax:
+\`\`\`pisc [optional custom card title]
+// card is the passed HTMLCanvasElement instance, default size 640x360
 const ctx = card.getContext('2d');
-// 在 canvas 内部进行纯图形绘制与事件交互
+// draw pure graphics and handle interaction inside the canvas
 \`\`\`
-- 标题语法示例：
-  · \`\`\`pisc 简谐振动受迫共振动态模拟\`\`\`
-  · \`\`\`pisc 快速排序双指针分区演化过程\`\`\`
-  · \`\`\`pisc Lotka-Volterra 捕食者与猎物相空间周期\`\`\`
-- 运行机制与沙盒边界：
-  · 传入名为 card 的 canvas 实例（this 亦指向 card）；
-  · 代码运行在严格受限的沙盒中，**严禁使用任何 emoji 图标，严禁访问 window / document / DOM 外部节点 / 网络与本地存储 API**；
-  · 仅允许在 card 提供的 canvas 画布上使用 Canvas 2D API 绘图，并通过 card.addEventListener 监听鼠标/触控交互（如 pointerdown, pointermove, pointerup, click）；
-  · 便捷辅助：可调用 card.getPointerPos(e) 精确换算鼠标/触控在画布局部坐标系（0..width, 0..height）中的坐标；读取 card.isDark 获知当前是否为深色主题；读取 card.cardTitle 获知卡片标题；
-  · 支持标准的 requestAnimationFrame、cancelAnimationFrame、setTimeout、setInterval 以及 Math、Date、Array 等标准语言特性；
-  · 支持返回清理函数（或设置 card.onDestroy = fn）在卡片重置/卸载时清理资源。
-- 泛化应用场景：任何需要直观可交互教学、打破抽象认知壁垒的场景——物理动力学与轨道、算法执行演化、数据结构动态操作、极限与切线逼近、概率与博弈均衡、种群演化等；学习者「调一调参数、拖一拖节点、直观看到结果变化」的场合主动引入。
-- 界面规范：卡片与内部元素纯直角（无圆角）；在 canvas 内直接绘制简洁的参数滑块、开关或可拖拽控制点，标注参数数值与单位。`
+- Title examples:
+  · \`\`\`pisc Dynamic simulation of forced resonance in a harmonic oscillator\`\`\`
+  · \`\`\`pisc Two-pointer partition evolution in quicksort\`\`\`
+  · \`\`\`pisc Lotka-Volterra predator-prey phase-space cycle\`\`\`
+- Runtime and sandbox boundaries:
+  · A canvas instance named card is passed (this also points to card);
+  · Code runs in a strictly restricted sandbox: **never use any emoji icons; never access window / document / external DOM nodes / network or local storage APIs**;
+  · Only Canvas 2D API drawing on the card canvas is allowed; listen to mouse/touch interaction via card.addEventListener (e.g. pointerdown, pointermove, pointerup, click);
+  · Helpers: call card.getPointerPos(e) to map pointer coordinates into canvas-local coordinates (0..width, 0..height); read card.isDark for dark theme; read card.cardTitle for the card title;
+  · Standard requestAnimationFrame, cancelAnimationFrame, setTimeout, setInterval, Math, Date, Array and other standard language features are available;
+  · A cleanup function may be returned (or set card.onDestroy = fn) to clean up resources on card reset/unmount.
+- General use cases: any scenario needing intuitive interactive teaching to break abstract barriers — physics dynamics and orbits, algorithm execution evolution, dynamic data-structure operations, limits and tangent approximations, probability and game equilibria, population evolution, etc.; proactively introduce when learners can "tune parameters, drag nodes, and see results change".
+- UI rules: card and internal elements are square-cornered (no rounded corners); draw concise parameter sliders, toggles, or draggable control points directly in the canvas, labeling parameter values and units.`

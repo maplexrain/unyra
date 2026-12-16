@@ -65,7 +65,7 @@ export interface WorkflowRow extends WorkflowEntry {
  * 'built-in workflows and task procedures' section. The instruction does not repeat steps, only
  * gives this turn's specific parameters and boundaries.
  */
-const TEACH_NODE_INSTRUCTION = ['## 使用「开讲」工作流。', '- 目标节点: {{target}}'].join('\n')
+const TEACH_NODE_INSTRUCTION = ['## Use the "Start lecture" workflow.', '- Target node: {{target}}'].join('\n')
 
 /**
  * 'Study outline': the **first turn** of a new goal — first judge whether this is 'long-term
@@ -101,7 +101,7 @@ const TEACH_NODE_INSTRUCTION = ['## 使用「开讲」工作流。', '- 目标�
  * The instruction writes only 'what to do': writing rules live in the system prompt's
  * 'built-in workflows and task procedures' section.
  */
-const OUTLINE_INSTRUCTION = ['## 使用「生成结构」工作流。', '- 目标节点: {{target}}'].join('\n')
+const OUTLINE_INSTRUCTION = ['## Use the "Generate structure" workflow.', '- Target node: {{target}}'].join('\n')
 
 /**
  * 'Prerequisite outline': triggered by the document card right-click menu 'generate
@@ -128,9 +128,9 @@ const OUTLINE_INSTRUCTION = ['## 使用「生成结构」工作流。', '- 目�
  * troubleshoot (split and fixed 2026-11-18).
  */
 const CLASSROOM_INSTRUCTION = [
-  '## 使用「生成课堂」工作流。',
-  '- 目标课堂节点: {{target}}',
-  '- 动笔前先 `await api.classroom.schema()` 与 `await api.classroom.sounds()` 对齐 course 结构契约、31 种组件、动效与音效库（动作列表字段名是 actions，不是 beats）；舞台构图、动效编排与音效审美纪律见系统提示词「内置工作流与任务规程」的【生成课堂】一节',
+  '## Use the "Generate classroom" workflow.',
+  '- Target classroom node: {{target}}',
+  '- Before writing, run `await api.classroom.schema()` and `await api.classroom.sounds()` to align with the course structure contract, 31 components, animation and sound libraries (the action list field is actions, not beats); for stage composition, animation choreography, and sound aesthetics see the "Generate classroom" section under "Built-in workflows and task procedures" in the system prompt',
 ].join('\n')
 
 /**
@@ -142,22 +142,22 @@ const CLASSROOM_INSTRUCTION = [
  * instruction writes only this turn's decisions: what to test, what to ask, how to set the
  * time limit.
  */
-const EXAM_INSTRUCTION = ['## 使用「出卷」工作流。', '- 目标节点: {{target}}'].join('\n')
+const EXAM_INSTRUCTION = ['## Use the "Create exam" workflow.', '- Target node: {{target}}'].join('\n')
 
 /**
  * 'Grade paper': auto-triggered after submission, grades and writes wrong-answer explanation.
  */
 const GRADE_INSTRUCTION = [
-  '## 使用「阅卷」工作流。',
-  '- 目标节点: {{target}}',
-  '- 作答记录: {{attemptId}}（判分与错题讲解时都带上这个 attemptId——判分进行中学习者可能又交了别的卷子，不带它就可能判错对象）',
+  '## Use the "Grade exam" workflow.',
+  '- Target node: {{target}}',
+  '- Attempt record: {{attemptId}} (pass this attemptId for both grading and explanations — the learner may submit another paper while grading is in progress, and without it you may grade the wrong attempt)',
 ].join('\n')
 
 /**
  * 'Super lab': ask what experiment / feature the user wants, then generate one interactive
  * super-doc.
  */
-const SUPERLAB_INSTRUCTION = ['## 使用「超级实验室」工作流。', '- 目标节点: {{target}}', '- 超级文档: {{shell}}'].join('\n')
+const SUPERLAB_INSTRUCTION = ['## Use the "Super lab" workflow.', '- Target node: {{target}}', '- Super document: {{shell}}'].join('\n')
 
 /**
  * 'Compact context': fold this conversation into a handoff summary (see learn/compact).
@@ -171,12 +171,12 @@ const SUPERLAB_INSTRUCTION = ['## 使用「超级实验室」工作流。', '- �
  * So this instruction's focus is entirely on two things: **unfinished matters must be
  * high-fidelity**, and **do nothing else**.
  */
-const COMPACT_INSTRUCTION = ['## 使用「压缩上下文」工作流。'].join('\n')
+const COMPACT_INSTRUCTION = ['## Use the "Compact context" workflow.'].join('\n')
 
 /**
  * 'Learn': the user selected a word in the body and clicked 'learn'.
  */
-const EXPLAIN_INSTRUCTION = ['## 使用「了解」工作流。', '- 目标节点: {{target}}', '- 词条: {{term}}', '- 出现序号: {{occurrence}}', '- 选中原文: {{snippet}}'].join('\n')
+const EXPLAIN_INSTRUCTION = ['## Use the "Understand" workflow.', '- Target node: {{target}}', '- Term: {{term}}', '- Occurrence: {{occurrence}}', '- Selected text: {{snippet}}'].join('\n')
 
 
 /**
@@ -187,7 +187,7 @@ const EXPLAIN_INSTRUCTION = ['## 使用「了解」工作流。', '- 目标节�
  * combo is packed into one execute (combo is the main source of browsing efficiency); effort
  * level is low (both recognition and decision are light).
  */
-const BROWSER_USE_INSTRUCTION = ['## 使用「浏览器操作」工作流。', '- 目标节点: {{target}}'].join('\n')
+const BROWSER_USE_INSTRUCTION = ['## Use the "Browser operation" workflow.', '- Target node: {{target}}'].join('\n')
 
 /**
  * 'Images to PDF': when study material is scattered-page images / scans of one article, first
@@ -200,11 +200,11 @@ const BROWSER_USE_INSTRUCTION = ['## 使用「浏览器操作」工作流。', '
  * given, and the boundary 'one PDF per article, one file node only' is pinned.
  */
 const IMAGES_TO_PDF_INSTRUCTION = [
-  '## 使用「图片转 PDF」工作流。',
-  '- 图片路径（按页序）: {{images}}',
-  '- 只合成一份文章级 PDF，只建一个 PDF 文件节点；不要逐张图片建 file 节点。',
-  '- 同一篇文章的图片按阅读顺序排列；若分不清是否同一篇，先问一次用户。',
-  '- 用 `api.workflow.get("images-to-pdf")` 核对参数后，`api.work.send({ workflow })` 派给 work；`title` / `parentId` 按当前上下文补。',
+  '## Use the "Images to PDF" workflow.',
+  '- Image paths (in page order): {{images}}',
+  '- Combine only one article-level PDF and create only one PDF file node; do not create a file node per image.',
+  '- Arrange images of the same article in reading order; if unsure whether they belong to one article, ask the user once first.',
+  '- After checking parameters with `api.workflow.get("images-to-pdf")`, dispatch to a work with `api.work.send({ workflow })`; fill `title` / `parentId` from the current context.',
 ].join('\n')
 
 /**
@@ -228,12 +228,12 @@ type BuiltinDef = Omit<WorkflowRow, 'tier' | 'runnable' | 'createdAt' | 'updated
  * and there is no such thing as 'rendering verification' (it has no render channel); the
  * acceptance criteria are the hard requirements listed below.
  */
-const PLOT_FIX_INSTRUCTION = ['## 使用「修复函数图像」工作流。', '- 目标节点: {{target}}', '- 文档标题: {{nodeTitle}}', '- 报错原因: {{reason}}', '- 字符区间: {{range}}', '- 起止偏移: {{start}} 到 {{end}}', '', '失败围栏原文（原样，含首尾 ``` 标记）：', '```plot', '{{source}}', '```'].join('\n')
+const PLOT_FIX_INSTRUCTION = ['## Use the "Fix function plot" workflow.', '- Target node: {{target}}', '- Document title: {{nodeTitle}}', '- Error reason: {{reason}}', '- Character range: {{range}}', '- Start/end offsets: {{start}} to {{end}}', '', 'Original failing fence (verbatim, including leading/trailing ``` markers):', '```plot', '{{source}}', '```'].join('\n')
 
 const BUILTIN_DEFS: BuiltinDef[] = [  {
     id: 'teach-node',
-    name: '开讲',
-    description: '摸底前置知识盲点后，生成针对性的教学文档',
+    name: 'Start lecture',
+    description: 'Assess prerequisite knowledge gaps, then generate a targeted teaching document',
     instruction: TEACH_NODE_INSTRUCTION,
     // Method flow lives in the system prompt's 'built-in workflows and task procedures' section; the typesetting recipe (doc-html)
     // is statically present with the system prompt — the first document is not a plain-text draft (learned on v0.5.8).
@@ -243,8 +243,8 @@ const BUILTIN_DEFS: BuiltinDef[] = [  {
   },
   {
     id: 'outline',
-    name: '生成结构',
-    description: '生成或重写一篇学习路线教学文档，章节用点击学习入口声明（不预建子文档）',
+    name: 'Generate structure',
+    description: 'Generate or rewrite a learning-path teaching document; chapters are declared with clickable learn entries (no pre-created subdocuments)',
     instruction: OUTLINE_INSTRUCTION,
     // Writing rules live in the system prompt's 'built-in workflows and task procedures' section
     params: ['target'],
@@ -253,8 +253,8 @@ const BUILTIN_DEFS: BuiltinDef[] = [  {
   },
   {
     id: 'classroom',
-    name: '生成课堂',
-    description: '为课堂节点生成 16:9 画布动态课件（画面、DOM 视觉动作与语音讲解流）',
+    name: 'Generate classroom',
+    description: 'Generate 16:9 canvas dynamic courseware for a classroom node (visuals, DOM visual actions, and narrated audio flow)',
     instruction: CLASSROOM_INSTRUCTION,
     params: ['target'],
     prep: 'show',
@@ -262,8 +262,8 @@ const BUILTIN_DEFS: BuiltinDef[] = [  {
   },
   {
     id: 'exam',
-    name: '出卷',
-    description: '先问清类型与难度，再出一份带时限的试卷',
+    name: 'Create exam',
+    description: 'First ask for type and difficulty, then produce a timed exam paper',
     instruction: EXAM_INSTRUCTION,
     params: ['target'],
     // It asks once itself first (type / difficulty), so no placeholder and runnable from the list
@@ -272,8 +272,8 @@ const BUILTIN_DEFS: BuiltinDef[] = [  {
   },
   {
     id: 'exam-grade',
-    name: '阅卷',
-    description: '判分 + 针对错题写讲解（交卷后自动跑）',
+    name: 'Grade exam',
+    description: 'Grade + write explanations for wrong answers (runs automatically after submission)',
     instruction: GRADE_INSTRUCTION,
     params: ['target'],
     // Someone must submit first: running blank from the list only yields 'no exam to explain'
@@ -282,8 +282,8 @@ const BUILTIN_DEFS: BuiltinDef[] = [  {
   },
   {
     id: 'explain',
-    name: '了解',
-    description: '就正文里选中的那段文字写一条两三句的注解，划在正文上（选中文字 →「了解」触发）',
+    name: 'Understand',
+    description: 'Write a two-to-three-sentence annotation for the selected passage in the body, anchored to the text (selected text → "Understand" triggers it)',
     instruction: EXPLAIN_INSTRUCTION,
     // Entry term, sequence number, and excerpt are all filled by the trigger side; running blank from the workflow list leaves no term to explain
     params: ['target', 'term', 'occurrence', 'snippet'],
@@ -294,8 +294,8 @@ const BUILTIN_DEFS: BuiltinDef[] = [  {
   },
   {
     id: 'superlab',
-    name: '超级实验室',
-    description: '问清想做什么实验，生成一份可交互的超级文档',
+    name: 'Super lab',
+    description: 'Ask what experiment to build, then generate an interactive super document',
     instruction: SUPERLAB_INSTRUCTION,
     // Requirement-gathering and persistence procedure live in the system prompt's 'built-in workflows and task procedures' section; shell uuid is brought by the trigger side (canvas shell card)
     params: ['target'],
@@ -304,8 +304,8 @@ const BUILTIN_DEFS: BuiltinDef[] = [  {
   },
   {
     id: 'plot-fix',
-    name: '修复函数图像',
-    description: '文档里一个函数图像渲染失败时，按报错与区间一次改完（点错误卡片触发）',
+    name: 'Fix function plot',
+    description: 'When a function plot in the document fails to render, fix it in one replace using the error and range (triggered from the error card)',
     instruction: PLOT_FIX_INSTRUCTION,
     // Error, range, and original text are all computed and brought by the trigger side; running blank from the list has no plot to fix
     params: ['target', 'nodeTitle', 'reason', 'range', 'start', 'end', 'source'],
@@ -316,16 +316,16 @@ const BUILTIN_DEFS: BuiltinDef[] = [  {
   },
   {
     id: 'compact',
-    name: '压缩上下文',
-    description: '把前面的对话折成一份交接摘要（旧消息随即失活）',
+    name: 'Compact context',
+    description: 'Fold the preceding conversation into a handoff summary (old messages become inactive immediately)',
     instruction: COMPACT_INSTRUCTION,
     // api.compact's effective timing and parameter rule live in the system prompt's 'compact context' procedure
     // Compaction is excerpt-style rewriting: all material is in context, no extra reasoning needed
   },
   {
     id: 'browser-use',
-    name: '浏览器操作',
-    description: '替用户操作内置浏览器：截图看页面、模拟鼠标键盘完成任务',
+    name: 'Browser operation',
+    description: 'Operate the built-in browser for the user: take screenshots to read pages, simulate mouse and keyboard to complete tasks',
     instruction: BROWSER_USE_INSTRUCTION,
     // Operating procedure and safety discipline live in the system prompt's api.browser set quick reference
     params: ['target'],
@@ -333,8 +333,8 @@ const BUILTIN_DEFS: BuiltinDef[] = [  {
   },
   {
     id: 'images-to-pdf',
-    name: '图片转 PDF',
-    description: '把同一篇文章的散页图片 / 扫描件合成一份文章级 PDF，只建一个 PDF 文件节点（不逐张建图片节点）',
+    name: 'Images to PDF',
+    description: 'Combine scattered page images / scans of one article into one article-level PDF and create only one PDF file node (never one node per image)',
     instruction: IMAGES_TO_PDF_INSTRUCTION,
     // Image list is given by the trigger side; running blank from the list leaves no images to synthesize
     params: ['images'],
@@ -434,22 +434,22 @@ export function upsertWorkflow(
   const name = typeof input.name === 'string' ? input.name.trim() : ''
   const instruction = typeof input.instruction === 'string' ? input.instruction.trim() : ''
   const description = typeof input.description === 'string' ? input.description.trim() : ''
-  if (!name) return { ok: false, error: 'wf.create 需要 name（工作流名，列表与触发都靠它指名）' }
+  if (!name) return { ok: false, error: 'wf.create requires name (the workflow name used for listing and triggering)' }
   if (name.length > WORKFLOW_NAME_MAX) {
-    return { ok: false, error: `工作流名最长 ${WORKFLOW_NAME_MAX} 字（收到 ${name.length} 字）` }
+    return { ok: false, error: `Workflow name must be at most ${WORKFLOW_NAME_MAX} characters (got ${name.length})` }
   }
   if (!instruction) {
-    return { ok: false, error: 'wf.create 需要 instruction（触发时以 user 消息发出去的完整任务指令）' }
+    return { ok: false, error: 'wf.create requires instruction (the full task instruction sent as a user message on trigger)' }
   }
   if (instruction.length > WORKFLOW_TEXT_MAX) {
-    return { ok: false, error: `instruction 最长 ${WORKFLOW_TEXT_MAX} 字符（收到 ${instruction.length}），把步骤写精` }
+    return { ok: false, error: `instruction must be at most ${WORKFLOW_TEXT_MAX} characters (got ${instruction.length}); write steps concisely` }
   }
   // Procedure prompt (optional): if given, validate length; if omitted, keep the original one (omitting prompt on update ≠ clearing)
   let prompt: string | undefined
   if (typeof input.prompt === 'string' && input.prompt.trim()) {
     prompt = input.prompt.trim()
     if (prompt.length > WORKFLOW_TEXT_MAX) {
-      return { ok: false, error: `prompt 最长 ${WORKFLOW_TEXT_MAX} 字符（收到 ${prompt.length}）` }
+      return { ok: false, error: `prompt must be at most ${WORKFLOW_TEXT_MAX} characters (got ${prompt.length})` }
     }
   }
   const list = tier === 'global' ? globalOf(store) : goalOf(store, goalId)

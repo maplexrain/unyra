@@ -51,18 +51,18 @@ function legacyAnnotationsOf(data: unknown): Annotation[] | undefined {
 /** Create node: run the type's own createData first, then (optionally) create one edge */
 export function createNode(state: V4GraphSlice, input: CreateNodeInput): CreateResult {
   const goal = state.goals.find((g) => g.id === input.goalId)
-  if (!goal) return { ok: false, error: `目标 ${input.goalId} 不存在` }
+  if (!goal) return { ok: false, error: `Goal ${input.goalId} does not exist` }
   const title = input.title.trim()
   if (!title) return { ok: false, error: '节点标题不能为空' }
   const legacyAnnotations = legacyAnnotationsOf(input.data)
   const spec = getKindSpec(input.kind)
   const created = spec.createData(input.data ?? {})
-  if (!created.ok || created.data === undefined) return { ok: false, error: created.error ?? '数据不合法' }
+  if (!created.ok || created.data === undefined) return { ok: false, error: created.error ?? 'Invalid data' }
   const id = input.id ?? crypto.randomUUID()
   // The id becomes nodes/{id}.json directly: colons, slashes, backslashes on Windows are either treated as drive letters
   // or path separators, or are NTFS illegal characters, so explicit ids accept only plain alphanumerics and hyphen.
-  if (!isBareId(id)) return { ok: false, error: `节点 id「${id}」不是合法路径段` }
-  if (state.nodes[id]) return { ok: false, error: `节点 id ${id} 已被占用` }
+  if (!isBareId(id)) return { ok: false, error: `Node id "${id}" is not a valid path segment` }
+  if (state.nodes[id]) return { ok: false, error: `Node id ${id} is already taken` }
   const now = input.updatedAt ?? input.createdAt ?? Date.now()
   const tags = normalizeTags(input.tags)
   const node: NodeRecord = {
@@ -97,12 +97,12 @@ export function createNode(state: V4GraphSlice, input: CreateNodeInput): CreateR
 /** Update node: type's own validation → swap title/data → type's own cleanup (e.g. annotations deriving the knowledge base) */
 export function updateNode(state: V4GraphSlice, id: string, patch: NodePatch, ctx?: ValidateCtx): UpdateResult {
   const node = state.nodes[id]
-  if (!node) return { ok: false, error: `节点 ${id} 不存在` }
-  if (patch.title !== undefined && !patch.title.trim()) return { ok: false, error: '节点标题不能为空' }
+  if (!node) return { ok: false, error: `Node ${id} does not exist` }
+  if (patch.title !== undefined && !patch.title.trim()) return { ok: false, error: 'Node title cannot be empty' }
   const legacyAnnotations = legacyAnnotationsOf(patch.data)
   const spec = getKindSpec(node.kind)
   const checked = spec.validateUpdate?.(node, patch, state, ctx)
-  if (checked && !checked.ok) return { ok: false, error: checked.error ?? '更新被拒绝' }
+  if (checked && !checked.ok) return { ok: false, error: checked.error ?? 'Update rejected' }
   const now = Date.now()
   const nextTags = patch.tags === undefined ? node.tags : normalizeTags(patch.tags)
   const withoutTags: NodeRecord = { ...node }
@@ -158,7 +158,7 @@ export function linkNodes(
       const member = state.nodes[memberId]
       if (!member || member.kind === 'group') continue
       if (memberId === from) {
-        return { ok: false, error: `归纳节点「${group.title}」里包含上游节点自己，不能这样连线` }
+        return { ok: false, error: `Group "${group.title}" contains the upstream node itself; cannot connect this way` }
       }
       const withoutOldParent: V4GraphSlice = {
         ...next,
@@ -168,7 +168,7 @@ export function linkNodes(
       if (!memberCheck.ok) {
         return {
           ok: false,
-          error: `归纳成员「${member.title}」不能挂到「${state.nodes[from]?.title ?? from}」下：${memberCheck.reason}`,
+          error: `Group member "${member.title}" cannot attach under "${state.nodes[from]?.title ?? from}": ${memberCheck.reason}`,
         }
       }
       next = pushEdge(withoutOldParent, { from, to: memberId, createdAt })
@@ -218,7 +218,7 @@ export function addGroupMember(state: V4GraphSlice, groupId: string, memberId: s
   if (member.kind === 'group') return { ok: false, error: '归纳节点不能嵌套另一个归纳节点' }
   if (groupId === memberId) return { ok: false, error: '归纳节点不能归纳自己' }
   if (state.goals.some((g) => g.rootNodeId === memberId)) {
-    return { ok: false, error: '目标根节点不能收进归纳节点' }
+    return { ok: false, error: 'Goal root node cannot be added to a group' }
   }
   const data = group.data as GroupData
   if (data.memberIds.includes(memberId)) return { ok: true, state }
@@ -226,7 +226,7 @@ export function addGroupMember(state: V4GraphSlice, groupId: string, memberId: s
   // One node belongs to one group card: if it is found in another group card first, reject, to avoid referencing two copies.
   for (const n of Object.values(state.nodes)) {
     if (n.kind === 'group' && n.id !== groupId && (n.data as GroupData).memberIds.includes(memberId)) {
-      return { ok: false, error: `「${member.title}」已经在另一张归纳卡里了` }
+      return { ok: false, error: `"${member.title}" is already in another group card` }
     }
   }
 
@@ -235,10 +235,10 @@ export function addGroupMember(state: V4GraphSlice, groupId: string, memberId: s
   if (groupParents.length > 1) return { ok: false, error: '归纳节点有多个上级，先理顺层级再归纳' }
   if (memberParents.length > 1) return { ok: false, error: '这个节点有多个上级，先理顺层级再归纳' }
   if (groupParents.length && memberParents.length && groupParents[0] !== memberParents[0]) {
-    return { ok: false, error: '这个节点和归纳节点的父级不同：归纳只收同父级或没有父级的节点' }
+    return { ok: false, error: 'This node and the group node have different parents: grouping only collects siblings or parentless nodes' }
   }
   if (groupParents[0] === memberId) {
-    return { ok: false, error: '不能把归纳节点的上级收进它自己里面' }
+    return { ok: false, error: 'Cannot add the group node\'s own parent into it' }
   }
 
   let next = state
@@ -299,7 +299,7 @@ export function reorderGroupMember(
   const groupNode = group as NodeRecord<'group'>
   const data = groupNode.data
   const from = data.memberIds.indexOf(memberId)
-  if (from < 0) return { ok: false, error: '这个节点不在这张归纳卡里' }
+  if (from < 0) return { ok: false, error: 'This node is not in this group card' }
   const next = data.memberIds.slice()
   next.splice(from, 1)
   const at = Math.max(0, Math.min(next.length, Math.round(toIndex)))

@@ -7,6 +7,8 @@
  * `work.send({ workflow })`, and the work side then assembles the template into a concrete
  * todo with parameters, forming a task.
  */
+export type WorkflowParamDefaultFrom = 'profile.language'
+
 export interface WorkflowParam {
   name: string
   description: string
@@ -16,6 +18,11 @@ export interface WorkflowParam {
    * supplied in full.
    */
   default?: string | number | null
+  /**
+   * Optional dynamic default source: resolved from the current user profile at dispatch time.
+   * Takes precedence over `default` when available.
+   */
+  defaultFrom?: WorkflowParamDefaultFrom
   /**
    * Optional parameter: when there is no default and the role passes nothing, it falls to `null`,
    * rather than stuffing a Chinese explanation into params.
@@ -38,6 +45,11 @@ export interface WorkflowDefinition {
 
 export type WorkflowParams = Record<string, string | number | null>
 export type WorkflowParamSource = 'explicit' | 'default'
+
+/** Runtime context used to resolve dynamic parameter defaults (e.g. from the active user profile) */
+export interface WorkflowDefaultContext {
+  profileLanguage?: string
+}
 
 /** Role-layer read-only workflow surface (workflow.list / workflow.get). */
 export interface WorkflowReadOps {
@@ -73,10 +85,12 @@ export function normalizeWorkflowDefinition(raw: unknown): WorkflowDefinition | 
               ? null
               : undefined
       const optional = p.optional === true
+      const defaultFrom = p.defaultFrom === 'profile.language' ? p.defaultFrom : undefined
       params.push({
         name: pname,
         description: typeof p.description === 'string' ? p.description.trim() : '',
         ...(fallback !== undefined ? { default: fallback } : {}),
+        ...(defaultFrom ? { defaultFrom } : {}),
         ...(optional ? { optional: true } : {}),
       })
     }
@@ -116,26 +130,38 @@ export function renderWorkflowTemplate(
     }
     return value === null ? 'null' : String(value)
   })
-  if (missing.size) return { ok: false, error: '工作流缺少参数：' + [...missing].join('、') }
+  if (missing.size) return { ok: false, error: 'Workflow is missing parameters: ' + [...missing].join(', ') }
   return { ok: true, text: text.trim() }
+}
+
+export function resolveWorkflowParamDefault(
+  param: WorkflowParam,
+  ctx?: WorkflowDefaultContext,
+): string | number | null | undefined {
+  if (param.defaultFrom === 'profile.language') {
+    const lang = ctx?.profileLanguage?.trim()
+    if (lang) return lang
+  }
+  return param.default
 }
 
 /** Validate call parameters: a missing item with a default is filled in automatically; only one with neither an argument nor a default errors out. */
 export function normalizeWorkflowParams(
   def: WorkflowDefinition,
   raw: WorkflowParams | undefined,
+  ctx?: WorkflowDefaultContext,
 ): { ok: true; params: WorkflowParams } | { ok: false; error: string } {
   const params: WorkflowParams = {}
   for (const param of def.params) {
     const given = raw?.[param.name]
     const hasGiven = given !== undefined && given !== null && String(given).trim() !== ''
-    const value = hasGiven ? given : param.default
+    const value = hasGiven ? given : resolveWorkflowParamDefault(param, ctx)
     if (value === undefined || value === null || String(value).trim() === '') {
       if (param.optional) {
         params[param.name] = null
         continue
       }
-      return { ok: false, error: '工作流「' + def.name + '」缺少参数：' + param.name }
+      return { ok: false, error: 'Workflow "' + def.name + '" is missing parameter: ' + param.name }
     }
     params[param.name] = value
   }

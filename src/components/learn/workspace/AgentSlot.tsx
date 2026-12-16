@@ -19,6 +19,7 @@ import { wsChipUserRel } from '../../../learn/chipRef'
 import { wsRefOfRel } from '../../../learn/workspace'
 import { AgentTabPane } from './AgentTabPane'
 import { useGroupDefaultOpen } from './useGroupDefaultOpen'
+import { useLocale } from '../../../i18n/useLocale'
 import { useExternalAgentRoster } from './useExternalAgentRoster'
 import { useAgentRosterDisplay } from './agentRosterDisplay'
 import { goalConvByGoal, goalFocusByGoal } from './goalFocus'
@@ -428,9 +429,10 @@ export function AgentSlot({ deps }: { deps: AgentSlotDeps }) {
 
   const { agentNames, agentAvatarIds, agentBios } = useAgentRosterDisplay(agentSettings, externalAgents)
   /** Group chat members: all registered built-in roles + external agents, synced automatically with the agent directory */
+  const locale = useLocale()
   const groupAgents = useMemo(
     () => groupAgentsOf({ agentNames, agentAvatarIds, agentBios, externalAgents, voiceStats }),
-    [agentAvatarIds, agentBios, agentNames, externalAgents, voiceStats],
+    [agentAvatarIds, agentBios, agentNames, externalAgents, voiceStats, locale],
   )
 
   /**
@@ -470,7 +472,7 @@ export function AgentSlot({ deps }: { deps: AgentSlotDeps }) {
     set,
   })
   const groupMessagesForGoal = groupBridge.messages
-  const groupPreview = useMemo(() => groupPreviewOf(groupMessagesForGoal), [groupMessagesForGoal])
+  const groupPreview = useMemo(() => groupPreviewOf(groupMessagesForGoal, groupAgents), [groupMessagesForGoal, groupAgents])
   const handleRenameGroup = (name: string) => {
     if (tutorGoalId) setGroupName(tutorGoalId, name)
   }

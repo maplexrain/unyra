@@ -56,8 +56,8 @@ export function installProcess(api: Record<string, unknown>, log: SandboxCall[])
         return {
           ...r,
           ok: false,
-          error: (r as { error?: string }).error ?? '命令超时，进程已被终止',
-          hint: '长任务不要用 process.run 硬等：先 process.create({ command, args, cwd }) 拿 process_id，再 process.start(process_id)，用 process.wait / process.output 分段取；这样不会占满一次 execute 的 15s。',
+          error: (r as { error?: string }).error ?? 'Command timed out; process terminated',
+          hint: 'Do not block on long tasks with process.run: first process.create({ command, args, cwd }) to get process_id, then process.start(process_id), then use process.wait / process.output in chunks; this avoids filling execute\'s 15s budget.',
         }
       }
       return r
@@ -66,8 +66,8 @@ export function installProcess(api: Record<string, unknown>, log: SandboxCall[])
       return {
         ok: false,
         error: message,
-        hint: /超时|timeout/i.test(message)
-          ? '这条命令超过了 process.run 的等待上限。改用 process.create + process.start，再用 process.wait / process.output 分段取输出。'
+        hint: /timeout|超时/i.test(message)
+          ? 'This command exceeded process.run\'s wait limit. Use process.create + process.start, then fetch output in chunks with process.wait / process.output.'
           : undefined,
       }
     }

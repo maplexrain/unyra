@@ -17,29 +17,29 @@ export interface StagePresetClass {
 
 /** Stage layout constants (prompt-facing; the real values live in stage-kit.css / StageViewport.ts) */
 export const CLASSROOM_LAYOUT = {
-  canvas: '1920×1080 逻辑画布（渲染时整体等比缩放，直接写这个坐标系里的值）',
-  padding: '56px 80px 120px——底部 120px 是字幕安全避让区，重要内容绝不贴底',
-  usable: '约 1760×904',
-  baseFontSize: '28px（舞台继承字号，行高 1.5）',
+  canvas: '1920x1080 logical canvas (scaled uniformly at render time; write values directly in this coordinate space)',
+  padding: '56px 80px 120px — the bottom 120px is the subtitle safe area; never place important content at the very bottom',
+  usable: 'about 1760x904',
+  baseFontSize: '28px (stage-inherited font size, line-height 1.5)',
   presetClasses: [
-    { name: 'stage-header', desc: 'flex 两端对齐的页眉行（带底分隔线）' },
-    { name: 'stage-title', desc: '44px/800 大标题' },
-    { name: 'stage-eyebrow', desc: '14px 全大写 tracked 眉标小字' },
-    { name: 'stage-center', desc: '整屏居中容器（纵排，gap 28px）' },
-    { name: 'stage-top-title', desc: 'grid「标题一行 + 内容一行」布局' },
-    { name: 'stage-split', desc: '左右双栏（默认 1fr 1fr，推荐用 <ui-split ratio="3:2"> 做主次分区）' },
-    { name: 'stage-split-3', desc: '三等分栏（gap 32px）' },
-    { name: 'stage-grid-2x2', desc: '2×2 网格（gap 32px）' },
-    { name: 'card-glass', desc: '墨韵建筑表面卡片（可配 card-tone-{seal|sky|ok|warn|purple|sunken}）' },
-    { name: 'badge-pill + badge-{seal|sky|ok|warn|purple}', desc: '行内胶囊小标与五色变体' },
-    { name: 'fx-highlight', desc: 'highlight 动词激活时的发光聚焦框（调度器自动挂，别手写）' },
+    { name: 'stage-header', desc: 'flex space-between header row (with bottom divider)' },
+    { name: 'stage-title', desc: '44px/800 large title' },
+    { name: 'stage-eyebrow', desc: '14px uppercase tracked eyebrow' },
+    { name: 'stage-center', desc: 'full-screen centered container (column, gap 28px)' },
+    { name: 'stage-top-title', desc: 'grid layout "title row + content row"' },
+    { name: 'stage-split', desc: 'left/right two columns (default 1fr 1fr; prefer <ui-split ratio="3:2"> for primary/secondary split)' },
+    { name: 'stage-split-3', desc: 'three equal columns (gap 32px)' },
+    { name: 'stage-grid-2x2', desc: '2x2 grid (gap 32px)' },
+    { name: 'card-glass', desc: 'ink-style architectural surface card (supports card-tone-{seal|sky|ok|warn|purple|sunken})' },
+    { name: 'badge-pill + badge-{seal|sky|ok|warn|purple}', desc: 'inline pill badge and five color variants' },
+    { name: 'fx-highlight', desc: 'glowing focus box activated by highlight verb (attached automatically by scheduler; do not hand-write)' },
     {
-      name: 'ui-* 组件标签',
-      desc: '优先使用 31 种 <ui-*> 组件（新增 <ui-pipeline>/<ui-node> 因果链、<ui-diagram> 蓝图插画框、<ui-breakdown> 比例条等），属性与子节点约定逐条见 api.classroom.components({ query })（选中后再用 { tag } 取 example）',
+      name: 'ui-* component tags',
+      desc: 'Prefer the 31 <ui-*> components (including <ui-pipeline>/<ui-node> causal chains, <ui-diagram> blueprint illustration frames, <ui-breakdown> ratio bars, etc.); see api.classroom.components({ query }) for attributes and child rules (then { tag } for example)',
     },
   ] as StagePresetClass[],
   visualNote:
-    '课堂画布视觉自成一系（stage-kit）：基于纸墨主题令牌自动适配浅色与深色，严禁硬编码死白/死黑文字色；文档区「容器严禁圆角」等排版律不适用于课堂内 html',
+    'Classroom canvas visuals are their own system (stage-kit): automatically adapt light/dark via paper-ink theme tokens; never hardcode pure white/pure black text colors; document-area typography rules such as "no rounded corners" do not apply to classroom html',
 }
 
 /** Minimal complete course sample: intro first, picture before speech, explicit ending; unique id / data-hidden / three action kinds / sfx punctuation */
@@ -89,31 +89,31 @@ export const CLASSROOM_COURSE_EXAMPLE = {
 export function classroomSchemaPayload(): Record<string, unknown> {
   return {
     course: {
-      courseId: 'string，可省（回落课堂节点 uuid）',
-      title: 'string，课件标题',
-      description: 'string，可选',
-      scenes: 'LessonScene[]，画面序列',
+      courseId: 'string, optional (falls back to classroom node uuid)',
+      title: 'string, course title',
+      description: 'string, optional',
+      scenes: 'LessonScene[], scene sequence',
     },
     scene: {
-      id: 'string，画面唯一 id',
-      title: 'string，画面名（时间轴分段导航用）',
-      sfx: 'string，可选——进幕转场音效（如 whoosh / swell / paper，清单 api.classroom.sounds()；none 静音）',
-      html: 'string，H5 片段——受控元素必须有唯一 id；初始隐藏的声明 data-hidden；可用预置舞台类与 31 种 <ui-*> 组件（先用 api.classroom.components({ query }) 选型）',
-      actions: 'LessonAction[]——动作列表字段名就是 actions，不是 beats；课堂连续播放，只有 speak / visual / wait 三类',
+      id: 'string, unique scene id',
+      title: 'string, scene name (for timeline segment navigation)',
+      sfx: 'string, optional — scene transition sound effect (e.g. whoosh / swell / paper; list via api.classroom.sounds(); none for silent)',
+      html: 'string, H5 fragment — controlled elements must have a unique id; initially hidden elements declare data-hidden; can use preset stage classes and 31 <ui-*> components (choose via api.classroom.components({ query }) first)',
+      actions: 'LessonAction[] — the action list field is actions, not beats; classroom plays continuously and has only speak / visual / wait',
     },
     actions: {
-      speak: '{ type:"speak", text, subtitle?, blocking? }——text 是朗读与字幕唯一源，严禁句号，每句 8-16 字（上限 20）；blocking 缺省 true',
+      speak: '{ type:"speak", text, subtitle?, blocking? } — text is the single source for speech and subtitles, never use periods, 8-16 chars per line (max 20); blocking defaults true',
       visual:
-        '{ type:"visual", verb, target, params?, blocking? }——verb 白名单 api.classroom.verbs()；target 是本画面 html 里的元素 id（不带 #）；params.sfx 可挂同步音效（见 api.classroom.sounds()，传 none 关闭自带音）；blocking 缺省 false',
-      wait: '{ type:"wait", duration, blocking: true }——气口留白，duration 毫秒；也用于「先让画面落定，再开口」',
+        '{ type:"visual", verb, target, params?, blocking? } — verb whitelist from api.classroom.verbs(); target is an element id in this scene html (without #); params.sfx attaches synchronized sound (see api.classroom.sounds(); pass none to disable built-in sound); blocking defaults false',
+      wait: '{ type:"wait", duration, blocking: true } — a pause, duration in ms; also used to let the picture settle before speaking',
     },
     verbs:
-      '两套动效表严格分开：action.verb（时间轴调度：riseIn/unfold/stamp/shimmer/spotlight/ripple/dimOthers 等）→ api.classroom.verbs()；data-anim="名"（换幕挂载播一次，不受时间轴控制）→ api.classroom.animations()。动效名想当然填进 verb 会静默不生效。课堂是连续类视频播放：没有 checkpoint、没有答题、没有需要点击才继续的互动；每句 speak 之前先把要讲的内容用 visual 摆出来（必要时 blocking:true 或 wait），再开口',
+      'Keep the two effect tables strictly separate: action.verb (timeline-scheduled: riseIn/unfold/stamp/shimmer/spotlight/ripple/dimOthers, etc.) → api.classroom.verbs(); data-anim="name" (plays once on scene mount, not timeline-controlled) → api.classroom.animations(). Putting an animation name into verb silently does nothing. The classroom is continuous video-like playback: no checkpoint, no quizzes, no click-to-continue interaction; before each speak, set up the content with visual (blocking:true or wait if needed), then speak',
     sounds:
-      '内置 22 个 WebAudio 实时合成音效（零资源依赖）→ api.classroom.sounds()。原则：一幕只给 1~3 个戏剧节点配音（标点而非背景墙），countUp/typewriter/stamp/tada 已自带贴合音效，快进（seek）会自动保持静音',
+      '22 built-in WebAudio real-time synthesized sounds (zero asset dependency) → api.classroom.sounds(). Principle: give only 1-3 dramatic punctuation points per scene (punctuation, not wallpaper); countUp/typewriter/stamp/tada already include matching sounds; seeking auto-mutes',
     layout: CLASSROOM_LAYOUT,
     components:
-      'ui-* 组件的属性与子节点约定（含 <ui-step> / <ui-option> / <ui-node> / <ui-timeline-item> 子项）逐条见 api.classroom.components({ query }) 选中后的 description 与 example——课堂 html 手写样式前先查它',
+      'See api.classroom.components({ query }) description and example for ui-* component attributes and child rules (including <ui-step> / <ui-option> / <ui-node> / <ui-timeline-item>) before handwriting classroom html styles',
     example: CLASSROOM_COURSE_EXAMPLE,
   }
 }

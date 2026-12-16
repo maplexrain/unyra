@@ -23,6 +23,7 @@ import type { ResolvedProvider } from '../ai/client'
 import type { AgentStrategySet } from './strategy'
 import type { WorkflowDefinition } from './workflow/types'
 import { loadAgentSettings, saveAgentSettings, type AgentSettings } from './settings'
+import { t } from '../i18n'
 
 /**
  * Role id (built-in team roles; AgentTeamMode in the interface is still the historical name):
@@ -179,11 +180,11 @@ export const DEFAULT_AGENT_AVATAR: Record<AgentProfileId, string> = {
 
 /** Built-in agent bio (shared by the read-only settings page, roster subtitle, and api.agent.list) */
 export const DEFAULT_AGENT_BIO: Record<AgentProfileId, string> = {
-  tutor: '教学主线的主讲与协调者：带学习目标、讲知识、分诊需求，再派给合适的 work；联网调研、浏览器实操与函数图像修复也归你。',
-  dispatcher: '助理龟：接需求、分派、盯进度、如实汇报，并负责把日程提醒安排给派出的 work；不生产内容，外部工作流按认领关系直接派给承接 Agent。',
-  examiner: '出卷、阅卷与错题讲解：按目标进度安排练习，盯住薄弱点反复练。',
-  designer: '视频课堂与超级文档（超级实验室）：把抽象知识做成可连续播放、可观察的课件与实验。',
-  nvwa: '造物与改命：按用户指令创建、修改、删除外部智能体，管理它们的身份、提示词、API 与工作流；只碰外部 agent，不动内置团队。',
+  tutor: 'Lead instructor and coordinator of the learning thread: carries the learning goal, teaches, triages requests, then dispatches to the right work; web research, browser operation, and function plot repair are yours too.',
+  dispatcher: 'Assistant turtle: takes requests, dispatches, tracks progress, reports truthfully, and arranges schedule reminders for dispatched work; does not produce content. External workflows go directly to the claiming agent.',
+  examiner: 'Exam writing, grading, and wrong-answer explanations: schedules practice by goal progress and targets weak points with repeated practice.',
+  designer: 'Video classrooms and super documents (super labs): turns abstract knowledge into continuously playable, observable courseware and experiments.',
+  nvwa: 'Creation and transformation: creates, modifies, and deletes external agents per user instructions; manages their identity, prompts, API, and workflows. Touches only external agents, never the built-in team.',
 }
 
 /** One built-in agent's effective bio: the legacy data's bio wins, otherwise the default bio */
@@ -598,5 +599,5 @@ export function apiAdditionsOf(profile: AgentProfile | undefined, layer: 'role' 
 
 /** Default-name fallback: an external agent has no built-in default name, use the id directly */
 export function defaultAgentNameOf(id: string): string {
-  return isBuiltinAgentId(id) ? DEFAULT_AGENT_NAME[id] : id
+  return isBuiltinAgentId(id) ? t(DEFAULT_AGENT_NAME[id]) : id
 }

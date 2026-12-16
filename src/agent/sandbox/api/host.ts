@@ -26,16 +26,16 @@ export function installHost(api: Record<string, unknown>, opts: SandboxOptions, 
       if (typeof first === 'object' && first !== null) {
         const obj = first as Record<string, unknown>
         if (typeof obj.seconds === 'number') {
-          if (obj.seconds < 0) return { ok: false, error: 'wait 时间不能为负数' }
+          if (obj.seconds < 0) return { ok: false, error: 'wait time cannot be negative' }
           ms = Math.round(obj.seconds * 1000)
         } else if (typeof obj.ms === 'number') {
-          if (obj.ms < 0) return { ok: false, error: 'wait 时间不能为负数' }
+          if (obj.ms < 0) return { ok: false, error: 'wait time cannot be negative' }
           ms = Math.round(obj.ms)
         }
       } else {
         const raw = typeof first === 'number' ? first : Number(first)
         if (Number.isFinite(raw)) {
-          if (raw < 0) return { ok: false, error: 'wait 时间不能为负数' }
+          if (raw < 0) return { ok: false, error: 'wait time cannot be negative' }
           ms = Math.round(raw)
         }
       }
@@ -65,6 +65,6 @@ export function installHost(api: Record<string, unknown>, opts: SandboxOptions, 
 
   if (opts.tiktok) {
     const tiktok = opts.tiktok
-    wrapApi(api, 'tiktok', () => Promise.resolve(tiktok()).then(() => ({ ok: true, note: '已响铃' })), log)
+    wrapApi(api, 'tiktok', () => Promise.resolve(tiktok()).then(() => ({ ok: true, note: 'Bell rung' })), log)
   }
 }

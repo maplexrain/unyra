@@ -50,10 +50,10 @@ export interface FileContentSpec extends FileContentSpecSummary {
 /** One-liner checklist for the content validator: describes check items only, to avoid repeating the whole flow on every get */
 const VALIDATOR_HINTS: Record<FileContentSpecId, string> = {
   superdoc:
-    '扩展名 .sdoc.html；完整 html / head / body；unyra-viewer=superdoc 标记；非空 title；正文可见字符 > 0',
+    'Extension .sdoc.html; complete html / head / body; unyra-viewer=superdoc marker; non-empty title; body visible chars > 0',
   classroom:
-    'XML 可解析；auditCourse 无 errors；scene 数 > 0；句号 / 超长句 / 未知音效 / data-hidden 死锁 / 废弃 checkpoint 以 warnings 列出',
-  exam: 'XML 可解析；题目数 > 0；选项 / 答案合法',
+    'XML parseable; auditCourse has no errors; scene count > 0; periods / overlong sentences / unknown sounds / data-hidden deadlocks / deprecated checkpoint listed as warnings',
+  exam: 'XML parseable; question count > 0; options / answers valid',
 }
 
 type SpecDraft = Omit<FileContentSpec, 'agent' | 'validator'>
@@ -61,26 +61,26 @@ type SpecDraft = Omit<FileContentSpec, 'agent' | 'validator'>
 const SPECS: Record<FileContentSpecId, SpecDraft> = {
   superdoc: {
     id: 'superdoc',
-    label: '超级文档',
+    label: 'Super document',
     extensions: ['.sdoc.html'],
     summary:
-      '超级文档（.sdoc.html）：单文件可交互 HTML，脚本可调 agent 的 execute API（权限高）；与普通 .html 是两类东西。',
-    schema: `文件名必须是 <名字>.sdoc.html（普通网页是 .html，两者不可混用）。
-内容必须是完整 HTML 文档，并在 <head> 里声明：
+      'Super document (.sdoc.html): single-file interactive HTML whose script can call the agent execute API (high privilege); different from ordinary .html.',
+    schema: `File name must be <name>.sdoc.html (ordinary web pages are .html; the two are not interchangeable).
+Content must be a complete HTML document and declare in <head>:
 <meta name="unyra-viewer" content="superdoc">
 
-其余结构自由，但必须满足超级实验室的落地契约：
-- <style> 内联样式；html / body / 主容器背景使用 var(--color-bg) / var(--color-sunken) / var(--color-surface)，禁止写死 #fff / white / 浅灰
-- <script> 内联脚本；不要依赖外部 CDN、file:// 或本机绝对路径，离线也要能看
-- 交互元素用普通 DOM + addEventListener，复杂计算函数先 api.method.create 再 api.method.call
-- 画面按 16:9 或自适应容器设计，避免固定 1920px；中文正文
-- 公式用静态 HTML / 预渲染文本，不依赖外网 KaTeX`,
+Otherwise the structure is free, but it must satisfy the super lab landing contract:
+- <style> inline styles; html / body / main container background uses var(--color-bg) / var(--color-sunken) / var(--color-surface); never hard-code #fff / white / light gray
+- <script> inline script; do not depend on external CDNs, file:// or local absolute paths; must work offline
+- Interactive elements use plain DOM + addEventListener; complex calculation functions: api.method.create first, then api.method.call
+- Design visuals for 16:9 or adaptive containers; avoid fixed 1920px; Chinese body text
+- Formulas use static HTML / pre-rendered text; do not depend on external KaTeX`,
     guide: [
       workflowSectionFor('superlab'),
-      '- 超级文档是单文件交互实验：样式、脚本、数据全部内联，离线打开也要能玩。',
-      '- **权限边界**：超级文档的脚本与 agent 共用 execute 通道（api.node / api.files / api.process 等都能调），写入、改别的节点、跑进程都做得到。因此：只实现用户明确要求的能力；不得静默改写其它节点或文件；涉及删除、覆盖、跑外部命令这类不可逆动作，先在页面里让用户确认。',
-      '- 普通 .html 没有这条通道，也没有 unyra-viewer 标记；要交互就建超级文档，不要往 .html 里塞脚本再假装它是超级文档。',
-      '- 公式与图示优先用静态 HTML / 内联 SVG，不依赖外部 CDN。',
+      '- A super document is a single-file interactive experiment: styles, scripts, and data all inline; it must be playable when opened offline.',
+      '- **Permission boundary**: super document scripts share the execute channel with the agent (api.node / api.files / api.process etc. all callable), so writing, modifying other nodes, and running processes are all possible. Therefore: implement only what the user explicitly asks for; never silently rewrite other nodes or files; for irreversible actions such as deletion, overwriting, or running external commands, first ask the user to confirm in the page.',
+      '- Ordinary .html has no such channel and no unyra-viewer marker; if you need interactivity create a super document — do not stuff scripts into .html and pretend it is a super document.',
+      '- Prefer static HTML / inline SVG for formulas and diagrams; do not depend on external CDNs.',
     ].join('\n\n'),
     example: `<!doctype html>
 <html lang="zh-CN">
@@ -112,38 +112,38 @@ const SPECS: Record<FileContentSpecId, SpecDraft> = {
 
   classroom: {
     id: 'classroom',
-    label: '课堂',
+    label: 'Classroom',
     extensions: ['.lesson.xml'],
-    summary: '课堂课件 XML：lesson → scene → board + actions，按时间轴连续播放。',
-    schema: `文件外形是 .lesson.xml，但完整契约必须现查 api.classroom.schema()：
-<lesson version="1" id="course_xxx" title="课堂标题">
-  <scene id="s1" title="开场" sfx="whoosh">
-    <board><![CDATA[<div id="stage">舞台 HTML</div>]]></board>
+    summary: 'Classroom courseware XML: lesson → scene → board + actions, played continuously on a timeline.',
+    schema: `The file shape is .lesson.xml, but the full contract must be fetched live via api.classroom.schema():
+<lesson version="1" id="course_xxx" title="Classroom title">
+  <scene id="s1" title="Opening" sfx="whoosh">
+    <board><![CDATA[<div id="stage">Stage HTML</div>]]></board>
     <actions>
       <visual verb="appear" target="stage"/>
       <wait duration="600"/>
-      <speak>讲解词</speak>
+      <speak>Narration line</speak>
     </actions>
   </scene>
 </lesson>
 
-硬约束（与课堂工作流同一口径）：
-- 动作列表标签是 actions，不是 beats；动作只允许 speak / visual / wait，旧 checkpoint 已废弃
-- 先画后声：先用 visual 显现、展开或高亮这一句要讲的内容，再用 wait / blocking 等画面落定，最后才排 speak；严禁先 speak 再弹出正在讲的内容
-- visual 的 verb 必须来自 api.classroom.verbs()；受控元素每个都要有唯一 id；初始隐藏用 data-hidden，并用唤醒动词现身
-- 舞台写在 board 的 CDATA 里；HTML 不要包含 </board> 字样
-- 1920×1080 逻辑画布，底部 120px 字幕安全区（padding 56px 80px 120px），基础字号 28px
-- 禁止硬编码死白 / 死黑文字颜色，使用课堂纸墨 stage 令牌，浅纸与深墨主题都要可读
-- 数学公式只进 ui-formula 的 latex 属性（值里不要写 $ / $$ 定界符）；board 的其余文本不要写裸公式，口播把公式读成中文
-- speak.text 是字幕与朗读的唯一源，不另写 subtitle；严禁句号（。和 .），每句 8-16 字（上限 20）`,
+Hard constraints (same standard as the classroom workflow):
+- The action list tag is actions, not beats; actions may only be speak / visual / wait; old checkpoint is deprecated
+- Draw before speaking: first use visual to reveal, expand, or highlight what this line explains, then use wait / blocking to let the visual settle, and only then schedule speak; never speak first and then pop up the content being explained
+- visual verb must come from api.classroom.verbs(); every controlled element needs a unique id; initial hiding uses data-hidden and is revealed by a wake verb
+- Stage is written inside board CDATA; HTML must not contain </board>
+- 1920×1080 logical canvas, bottom 120px subtitle safe area (padding 56px 80px 120px), base font size 28px
+- Never hard-code pure white / pure black text colors; use the classroom paper-ink stage tokens so both light paper and dark ink themes stay readable
+- Math formulas go only in ui-formula's latex attribute (no $ / $$ delimiters in the value); do not write bare formulas in other board text; narration reads formulas in Chinese
+- speak.text is the single source for subtitles and read-aloud; do not write a separate subtitle; never use periods (。 or .); each line 8–16 characters (max 20)`,
     guide: [
       workflowSectionFor('classroom'),
-      '- 课堂是二次创作：先读来源教学文档（指令里的 `doc=`，或沿 parentId 找到的最近 doc 且 data.teaching 非空），按它的知识骨架排幕；找不到正文就 ask 主题与范围，不要凭空另立一门课。',
-      '- 文件名由 XML 的 course.title 决定。已有课堂文件节点时写节点当前 data.url，不按 @files/classrooms/... 另建；新建课堂才走规范路径。写后画布可能按 course.title 改名并同步节点 url/title，交付前必须 node.get 回读，用结算后的实际 url 与标题。',
-      '- 来源文档的必背清单 / 公式表 / 定义清单必须逐项进课堂，一项不删；版面挤就拆幕、两列、缩小字号或分段揭晓，不能降级成口播或 callout。',
-      '- 零 data-anim 完全合法：只用 action.verb 的时间轴动作也能成片；不要为了「有动效」把 data-anim 名塞进 action.verb。',
-      '- 用 api.classroom.xml(course) 序列化，再写回同一个 .lesson.xml；不要手拼不稳定的小写标签。',
-      '- 画面先画后声；字幕句不写句号，每句 8-16 字（上限 20）。',
+      '- A classroom is a reinterpretation: first read the source teaching document (`doc=` in the instruction, or the nearest doc found via parentId with non-empty data.teaching), and arrange scenes along its knowledge skeleton; if no body is found, ask for topic and scope — do not invent a separate course out of thin air.',
+      '- The file name is determined by the XML course.title. When a classroom file node already exists, write to the node\'s current data.url, not a separate @files/classrooms/... path; only a new classroom uses the canonical path. After writing, the canvas may rename by course.title and sync node url/title — before delivery you must node.get read back and use the settled actual url and title.',
+      '- The source document\'s must-memorize list / formula table / definition list must enter the classroom item by item, deleting none; if the layout is crowded, split scenes, use two columns, shrink font size, or reveal in stages — do not downgrade to narration or callout.',
+      '- Zero data-anim is completely legal: a finished lesson can use only action.verb timeline actions; do not stuff data-anim names into action.verb just to "have animation".',
+      '- Use api.classroom.xml(course) to serialize, then write back to the same .lesson.xml; do not hand-assemble unstable lowercase tags.',
+      '- Draw before speaking; subtitle sentences have no periods, each 8–16 characters (max 20).',
     ].join('\n\n'),
     example: `<lesson version="1" id="course_demo" title="极限的定义">
   <scene id="s1" title="开场">
@@ -174,36 +174,36 @@ const SPECS: Record<FileContentSpecId, SpecDraft> = {
 
   exam: {
     id: 'exam',
-    label: '试卷',
+    label: 'Exam paper',
     extensions: ['.exam.xml'],
-    summary: '试卷 XML：exam → question → stem / option / answer / rubric。',
-    schema: `<exam version="1" kind="test" level="medium" minutes="60" title="卷面标题（可选，建议写）">
+    summary: 'Exam paper XML: exam → question → stem / option / answer / rubric.',
+    schema: `<exam version="1" kind="test" level="medium" minutes="60" title="Paper title (optional, recommended)">
   <question id="q1" type="single" points="5">
-    <stem><![CDATA[题干，可含 $LaTeX$]]></stem>
-    <option id="A"><![CDATA[选项 A]]></option>
-    <option id="B"><![CDATA[选项 B]]></option>
+    <stem><![CDATA[Question stem, may include $LaTeX$]]></stem>
+    <option id="A"><![CDATA[Option A]]></option>
+    <option id="B"><![CDATA[Option B]]></option>
     <answer>A</answer>
-    <rubric><![CDATA[评分点 / 解析]]></rubric>
+    <rubric><![CDATA[Scoring points / explanation]]></rubric>
   </question>
 </exam>
 
-约定：
-- 根标签 exam（也接受 unyra-exam / paper）
-- 根属性：kind = quiz|test|exam；level = easy|medium|hard|extreme；minutes 为整数；
-  title 是卷面标题（可选；写了之后画布会把「未命名试卷」按它改名）
-- 题目可以放在根下，也可以包在 questions / sections / part 里；解析器会剥掉包装层
-- question 的 type 只认单字面量：single | multiple | truefalse | fill | short
-  （中文别名「单选 / 多选 / 判断 / 填空 / 简答」也能解析；不要写 listening / reading / choice / 主观题 这类解析器不认的值）。
-  缺省按 single 处理；points 可选；题干在 stem（别名 title/text）
-- 选项写 option，可直接放 question 下或包在 options 里；id 缺省按 A/B/C… 补
-- 答案写一个或多个 answer；判断题写 true / false
-- 解析写 rubric（别名 explanation / analysis）
-- 配图写 <image><![CDATA[<svg …>…</svg>]]></image>
-- 题干 / 选项 / 解析里的 Markdown、LaTeX、SVG 一律放 CDATA，避免转义`,
+Conventions:
+- Root tag exam (also accepts unyra-exam / paper)
+- Root attributes: kind = quiz|test|exam; level = easy|medium|hard|extreme; minutes is an integer;
+  title is the paper title (optional; when present the canvas renames "Untitled paper" to it)
+- Questions may sit directly under root or be wrapped in questions / sections / part; the parser strips wrappers
+- question type accepts only single literals: single | multiple | truefalse | fill | short
+  (Chinese aliases "单选 / 多选 / 判断 / 填空 / 简答" also parse; do not use values the parser does not recognize such as listening / reading / choice / 主观题).
+  Defaults to single when omitted; points optional; stem goes in stem (aliases title/text)
+- Options use option, directly under question or wrapped in options; missing ids are filled as A/B/C…
+- Answers use one or more answer tags; true/false questions write true / false
+- Explanations use rubric (aliases explanation / analysis)
+- Images use <image><![CDATA[<svg …>…</svg>]]></image>
+- Markdown, LaTeX, and SVG inside stems / options / explanations all go in CDATA to avoid escaping`,
     guide: [
       workflowSectionFor('exam'),
-      '- 不要把作答记录写进 XML——作答记录是独立的 HTML 节点（.html），挂在试卷节点下。',
-      '- 选择题 options 至少 2 项且 id 唯一；单选的 answer 只能一个；每题给 rubric。',
+      '- Do not write attempt records into XML — attempt records are independent HTML nodes (.html) attached under the exam node.',
+      '- Multiple-choice options need at least 2 items with unique ids; single-choice answer includes only one; give a rubric for every question.',
     ].join('\n\n'),
     example: `<exam version="1" kind="quiz" level="medium" minutes="10" title="重要极限小测">
   <question id="q1" type="single" points="1">
@@ -264,7 +264,7 @@ export function fileContentTaskText(
   sourceDocId?: string,
 ): string {
   const doc = sourceDocId?.trim()
-  return `【内容生成】spec=${specId} node=${nodeId} url=${url}${doc ? ` doc=${doc}` : ''}`
+  return `[Content generation] spec=${specId} node=${nodeId} url=${url}${doc ? ` doc=${doc}` : ''}`
 }
 
 function normalizedExtOf(raw: string): string {

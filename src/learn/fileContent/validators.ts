@@ -36,7 +36,7 @@ function result(
     ? warnings.length
       ? `格式检查通过，有 ${warnings.length} 条提醒`
       : '格式检查通过'
-    : `格式检查失败：${errors.length} 个错误`
+    : `Format check failed: ${errors.length} error(s)`
   return { specId, ok, errors, warnings, stats, summary }
 }
 
@@ -58,21 +58,21 @@ function validateSuperdoc(content: string): FileContentValidation {
   const source = content.trim()
 
   if (!source) {
-    errors.push('文件内容为空')
+    errors.push('File content is empty')
     return result(specId, errors, warnings, stats)
   }
   if (!/<!doctype\s+html/i.test(source)) warnings.push('缺少 <!doctype html>，浏览器可能按怪异模式渲染')
-  if (!/<html\b/i.test(source) || !/<\/html\s*>/i.test(source)) errors.push('HTML 文档不完整：缺少 <html> 或 </html>')
-  if (!/<head\b/i.test(source) || !/<\/head\s*>/i.test(source)) errors.push('HTML 文档不完整：缺少 <head> 或 </head>')
-  if (!/<body\b/i.test(source) || !/<\/body\s*>/i.test(source)) errors.push('HTML 文档不完整：缺少 <body> 或 </body>')
+  if (!/<html\b/i.test(source) || !/<\/html\s*>/i.test(source)) errors.push('Incomplete HTML document: missing <html> or </html>')
+  if (!/<head\b/i.test(source) || !/<\/head\s*>/i.test(source)) errors.push('Incomplete HTML document: missing <head> or </head>')
+  if (!/<body\b/i.test(source) || !/<\/body\s*>/i.test(source)) errors.push('Incomplete HTML document: missing <body> or </body>')
 
   const title = /<title\b[^>]*>([\s\S]*?)<\/title>/i.exec(source)?.[1]?.trim() ?? ''
-  if (!title) errors.push('缺少非空的 <title>')
+  if (!title) errors.push('Missing non-empty <title>')
   const body = /<body\b[^>]*>([\s\S]*)<\/body\s*>/i.exec(source)?.[1] ?? ''
   stats.chars = visibleText(body).length
-  if (stats.chars === 0) errors.push('正文可见字符为 0')
+  if (stats.chars === 0) errors.push('Visible body text is 0 chars')
 
-  if (!isSuperdocHtml(source)) errors.push('缺少 <meta name="unyra-viewer" content="superdoc"> 标记')
+  if (!isSuperdocHtml(source)) errors.push('Missing <meta name="unyra-viewer" content="superdoc"> marker')
   if (/\b(?:src|href)\s*=\s*["'](?:https?:)?\/\//i.test(source)) {
     warnings.push('引用了外部 http(s) 资源；超级文档应离线自包含')
   }
@@ -90,7 +90,7 @@ function validateExam(content: string): FileContentValidation {
     errors.push(parsed.error)
   } else {
     stats.questions = parsed.paper.questions.length
-    if (stats.questions === 0) errors.push('没有解析到任何题目；空骨架不能算生成完成')
+    if (stats.questions === 0) errors.push('No questions parsed; an empty skeleton does not count as generated')
     if (stats.questions > 0) stats.points = parsed.paper.questions.reduce((sum, q) => sum + (q.points || 0), 0)
   }
   return result('exam', errors, warnings, stats)

@@ -6,6 +6,7 @@
  */
 import type { ChannelMessage } from '../../../agent/types'
 import { DEFAULT_AGENT_NAME, LEGACY_VOICE_ALIAS } from '../../../agent/agentProfile'
+import { t } from '../../../i18n'
 
 export interface NamedAgent {
   id: string
@@ -29,5 +30,5 @@ export function peerNameOf(
   const current = agents.find((agent) => agent.id === id)?.name?.trim()
   if (current) return current
   const fallback = DEFAULT_AGENT_NAME[id as keyof typeof DEFAULT_AGENT_NAME]
-  return fallback || from.name?.trim() || id
+  return fallback ? t(fallback) : from.name?.trim() || id
 }
