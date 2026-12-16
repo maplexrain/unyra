@@ -1,28 +1,33 @@
 /**
- * 开发运行：起 Vite dev server → 编译主进程/preload → 拉起 Electron 指向该地址。
+ * Dev run: start the Vite dev server → compile the main process/preload → launch Electron pointed at it.
  *
- * 钉在 127.0.0.1 而不是 localhost：localhost 在部分环境解析为 ::1，
- * 会出现「Vite 只绑 IPv6、Electron 按 IPv4 连」→ ERR_CONNECTION_REFUSED → 白屏。
- * 两侧用同一个字面地址就不会分歧。
+ * Pinned to 127.0.0.1 instead of localhost: on some environments localhost resolves to ::1,
+ * leading to "Vite binds IPv6 only, Electron connects over IPv4" → ERR_CONNECTION_REFUSED →
+ * blank screen. The same literal address on both sides avoids the mismatch.
  *
- * 主进程/watch 改动后自动重启：监听 electron/ 目录，**先重建、成功了再重启**。
- * 这样写坏一个语法时，当前窗口照旧能用，只在终端上看到编译错误。
+ * Main-process/watch changes restart automatically: the electron/ directory is watched,
+ * "rebuild first, restart only on success". With this, a syntax error leaves the current window
+ * usable and only shows the compile error in the terminal.
  *
- * 重启的坑（都踩过）：
- * 1. 旧进程是异步退出的，「杀掉」不等于「已退出」。不等它退出就拉起新进程，
- *    新进程会因为拿不到单实例锁而立刻自杀（见 electron/main.ts 的
- *    requestSingleInstanceLock），dev 脚本又会把这次自杀当成「用户关了窗口」→
- *    关掉 dev server 整个退出。所以必须 await 旧进程的 exit 事件。
- * 2. 旧进程的 close 回调是延迟触发的，用共享的布尔标志去忽略它一定会撞上竞态。
- *    这里改成给每次启动编号，close 回调只认自己那一代。
- * 3. 文件监听出错（编辑器原子保存留下的临时目录会引发 EBUSY）会把整个 dev 进程
- *    带走，见下面的 uncaughtException 兜底与 vite.config.ts 的 server.watch.ignored。
- * 4. 强杀会让 Chromium 带病收摊：Windows 上 child.kill()/taskkill /F 是硬终止，
- *    before-quit 与磁盘缓存落盘都没机会跑，下一次**首次启动**就刷 net\disk_cache
- *    的 Critical error / No file for …（脏索引，看起来像「运行环境第一次起不来」）。
- *    所以停机先走 IPC 哨兵（child.send('dev:quit')，主进程 app.quit()，见
- *    electron/app/devQuit.ts——Electron 主进程的 stdin 开流即 EOF，收不到东西），
- *    脚本死了通道断开主进程也会跟着退，3 秒没退才强杀兜底。
+ * Restart pitfalls (all hit):
+ * 1. The old process exits asynchronously; "killed" does not mean "exited". Launching a new
+ *    process before it exits makes it kill itself immediately for lack of the single-instance lock
+ *    (see requestSingleInstanceLock in electron/main.ts), and the dev script then treats this
+ *    suicide as "user closed the window" → closes the dev server and exits entirely. So the old
+ *    process exit event must be awaited.
+ * 2. The old process close callback fires late; using a shared boolean flag to ignore it
+ *    inevitably races. Here each launch gets a number, and the close callback only recognizes
+ *    its own generation.
+ * 3. Watch errors (the temp directory left by an editor atomic save triggers EBUSY) can take the
+ *    whole dev process down; see the uncaughtException fallback below and server.watch.ignored
+ *    in vite.config.ts.
+ * 4. A hard kill leaves Chromium in a dirty state: on Windows child.kill()/taskkill /F is a hard
+ *    termination, before-quit and disk-cache flushing never run, and the next first start flashes
+ *    net\disk_cache Critical error / No file for … (dirty index, looks like "the runtime cannot
+ *    start the first time"). So shutdown goes through the IPC sentinel first
+ *    (child.send(dev:quit), main process app.quit(), see electron/app/devQuit.ts — the Electron
+ *    main process stdin hits EOF on open, so nothing can be received there); if the script dies
+ *    the channel breaks and the main process exits too, with a 3-second hard-kill fallback.
  */
 
 import { spawn } from 'node:child_process'
@@ -37,16 +42,18 @@ const ROOT = fileURLToPath(new URL('..', import.meta.url))
 
 const HOST = '127.0.0.1'
 
-/* ---------- 兜底：文件监听错误不带走开发进程 ---------- */
+/* ---------- Fallback: file watch errors must not take the dev process down ---------- */
 
 /**
- * 编辑器原子保存时会在源码旁边短暂建出 `.settings.ts.19720.<uuid>.tmpdir/settings.ts.tmp`
- * 这类临时目录再改名替换。目录只存在几毫秒，chokidar 若正好在这时去 watch，
- * Windows 会返回 EBUSY；Vite 把它抛成 FSWatcher 的 'error' 事件，没人接就是一次
- * uncaughtException——整个 dev 进程连同 Vite 一起没了，而这跟「运行」毫无关系。
+ * An editor atomic save briefly creates a temp dir like `.settings.ts.19720.<uuid>.tmpdir/settings.ts.tmp`
+ * beside the source, then renames it into place. The dir lives for a few milliseconds; if chokidar
+ * watches at that moment, Windows returns EBUSY. Vite surfaces it as the FSWatcher error event;
+ * with no listener it becomes an uncaughtException — the whole dev process and Vite vanish together,
+ * unrelated to "the run".
  *
- * 这类错误只意味着「某个文件这一次没看上」，忽略掉并说一声就好；其余异常照旧
- * 报错退出，不掩盖真问题。（源头另有忽略规则，见 vite.config.ts 的 server.watch.ignored）
+ * Such an error only means "one file was not watched this time": ignore it with a note; other
+ * exceptions still exit with the error and do not mask real problems. (There are ignore rules at the
+ * source too; see server.watch.ignored in vite.config.ts.)
  */
 const WATCH_ERROR_CODES = new Set(['EBUSY', 'EPERM', 'ENOENT', 'EACCES', 'EINVAL', 'UNKNOWN'])
 
@@ -64,15 +71,15 @@ process.on('uncaughtException', (err) => {
 
 let server = null
 let electronProcess = null
-/** 每次启动递增；close 回调据此判断自己是不是「已被取代的那一代」 */
+/** Increments per launch; the close callback uses it to tell whether its own generation was superseded. */
 let generation = 0
-/** 串行化重启：连续保存时不让两次重启交叉执行 */
+/** Serialized restarts: two restarts must not cross during consecutive saves. */
 let queue = Promise.resolve()
 let debounce = null
 let quitting = false
 
 async function startElectron(devServerUrl) {
-  // 二进制没装好时给出可操作的提示，而不是一个难懂的 require 报错
+  // Give an actionable hint when the binary is missing, not an opaque require error.
   let electronPath
   try {
     electronPath = require('electron')
@@ -89,19 +96,19 @@ async function startElectron(devServerUrl) {
   const gen = ++generation
   const child = spawn(electronPath, ['.'], {
     cwd: ROOT,
-    // 第 4 路 'ipc' 是优雅停机通道：child.send('dev:quit') 递进主进程（Electron
-    // 主进程的 stdin 开流即 EOF，走不了 stdin，见 electron/app/devQuit.ts）
+    // The 4th stdio channel 'ipc' is the graceful shutdown path: child.send('dev:quit') reaches the main process
+    // (the main process stdin hits EOF on open, so stdin cannot be used; see electron/app/devQuit.ts)
     stdio: ['ignore', 'inherit', 'inherit', 'ipc'],
-    // Windows 上脱离父进程的控制台：终端的 Ctrl+C 只落进本脚本（由它走优雅停机），
-    // 不再把 Ctrl+C 事件同时灌给 Electron 硬终止。GUI 子系统进程不因此多出控制台窗口；
-    // macOS/Linux 保持同组即可，那边的信号路径本来就是可讲的
+    // On Windows, detached from the parent process console: the terminal Ctrl+C only lands in this script
+    // (which does the graceful shutdown), instead of being fed to Electron as a hard kill too. GUI subsystem processes
+    // get no extra console window this way; on macOS/Linux staying in the same group is enough, their signal path works.
     detached: process.platform === 'win32',
     env: { ...process.env, VITE_DEV_SERVER_URL: devServerUrl, ELECTRON_DISABLE_SECURITY_WARNINGS: '1' },
   })
   electronProcess = child
 
   child.on('close', (code) => {
-    // 这一代已经被下一次启动取代：它的退出是重启的一部分，不是「运行中断」
+    // This generation was superseded by the next launch: its exit is part of the restart, not a "run interruption".
     if (gen !== generation || quitting) return
     console.log(`[dev] Electron 退出（code ${code}），关闭开发服务器`)
     void server?.close().then(() => process.exit(code ?? 0))
@@ -111,16 +118,18 @@ async function startElectron(devServerUrl) {
 }
 
 /**
- * 停掉当前 Electron 并**等它真的退出**：单实例锁是在进程退出那一刻才放开的。
+ * Stop the current Electron and wait until it really exits: the single-instance lock is released
+ * only at process exit.
  *
- * 顺序：先发优雅停机哨兵（IPC 通道 child.send('dev:quit')，主进程 app.quit()
- * 正常收摊，见 electron/app/devQuit.ts——硬终止会让磁盘缓存带脏页落盘，下一次
- * 首启报 disk_cache 错）；3 秒还没退才整棵进程树强杀兜底。
+ * Order: send the graceful shutdown sentinel first (IPC channel child.send(dev:quit), main
+ * process app.quit() exits cleanly, see electron/app/devQuit.ts — a hard kill flushes the disk
+ * cache with dirty pages and the next first start reports disk_cache errors); after 3 seconds
+ * without exit, hard-kill the whole process tree as fallback.
  */
 async function stopElectron() {
   const child = electronProcess
   electronProcess = null
-  // 先作废这一代，它的 close 回调才不会把「我们主动杀掉」当成用户关了窗口
+  // Mark this generation obsolete first, so its close callback does not treat "we killed it" as the user closing the window.
   generation++
   if (!child || child.exitCode !== null || child.signalCode !== null) return
 
@@ -130,8 +139,8 @@ async function stopElectron() {
       if (timer) clearTimeout(timer)
       resolve()
     }
-    // 兜底：优雅通道没走通（主进程赖着不走/哨兵没送到）就整棵进程树强杀
-    //（Windows 上 Electron 还有一堆子进程，要 /T）
+    // Fallback: if the graceful path fails (main process hangs / sentinel not delivered), hard-kill the whole process tree.
+    // (On Windows Electron has a bunch of child processes; /T is required.)
     timer = setTimeout(() => {
       if (process.platform === 'win32') {
         spawn('taskkill', ['/PID', String(child.pid), '/T', '/F'], { stdio: 'ignore' }).on('close', done)
@@ -139,7 +148,7 @@ async function stopElectron() {
         try {
           child.kill('SIGKILL')
         } catch {
-          // 已经退出了
+          // Already exited.
         }
         done()
       }
@@ -148,7 +157,7 @@ async function stopElectron() {
     try {
       child.send('dev:quit')
     } catch {
-      // 通道已断（子进程刚死之类）：等 exit 事件或超时强杀
+      // Channel already broken (child just died etc.): wait for the exit event or hard-kill on timeout.
     }
   })
 }
@@ -157,7 +166,7 @@ async function restartElectron(devServerUrl) {
   try {
     await buildElectron()
   } catch (err) {
-    // 编译失败就保持现状：让还在跑的窗口继续可用，只把错误留在终端
+    // On compile failure keep the current state: the running window stays usable, errors stay in the terminal.
     console.error('[dev] 主进程编译失败，保留当前实例：', err?.message ?? err)
     return
   }
@@ -180,7 +189,7 @@ async function main() {
 
   await startElectron(devServerUrl)
 
-  // 主进程/preload 改动即重建重启；渲染层由 Vite HMR 负责，不需要动 Electron
+  // Rebuild and restart on main-process/preload changes; the renderer is handled by Vite HMR, Electron is untouched.
   watch(new URL('../electron', import.meta.url), { recursive: true }, () => {
     if (debounce) clearTimeout(debounce)
     debounce = setTimeout(() => {
@@ -191,7 +200,7 @@ async function main() {
   })
   console.log('[dev] 监听 electron/ 变更（改动主进程会自动重启）')
 
-  // Ctrl+C 时把 Electron 一并带走，否则窗口会留在那儿连着一个已经没了的 Vite
+  // Take Electron down with Ctrl+C; otherwise the window stays there connected to a Vite that is already gone.
   const shutdown = () => {
     if (quitting) return
     quitting = true

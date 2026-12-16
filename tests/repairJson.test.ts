@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { salvageJsonObject } from '../shared/repairJson'
 
-/** 回归：旧版并发写在 kv.json 末尾留下了半截字节，前面那份对象仍然可用。 */
+/** Regression: legacy concurrent writes left half-byte garbage at the end of kv.json; the preceding object is still usable. */
 describe('salvageJsonObject', () => {
   it('完整对象之后有垃圾时，救回前面的对象', () => {
     const text = '{"words":[{"term":"tool"}]}0afc-ede9-4779-b834-6049aba77165"}]}'

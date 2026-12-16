@@ -1,14 +1,17 @@
 /**
- * electron-builder afterPack：NSIS 打包之前，从 win-unpacked 里移除用不到的大件。
+ * electron-builder afterPack: remove unused large files from win-unpacked before the NSIS
+ * packaging step.
  *
- * - dxcompiler.dll（25MB）/ dxil.dll（2MB）/ vk_swiftshader.dll（6MB）：
- *   WebGPU 的 DirectX 编译器与软件 Vulkan 回退——应用无 navigator.gpu 引用，
- *   Chromium 只在真正初始化 WebGPU 时才按需加载它们，普通渲染（ANGLE/D3D）不经过。
- * - LICENSES.chromium.html（20MB）：Chromium 第三方许可聚合，分发物的替代获取
- *   途径（发布页/仓库）由发布流程提供，包内不再占 20MB。
+ * - dxcompiler.dll (25MB) / dxil.dll (2MB) / vk_swiftshader.dll (6MB): the WebGPU DirectX
+ *   compiler and software Vulkan fallback. The app has no navigator.gpu reference; Chromium
+ *   loads them on demand only when WebGPU is actually initialized, and ordinary rendering
+ *   (ANGLE/D3D) never touches them.
+ * - LICENSES.chromium.html (20MB): aggregated Chromium third-party licenses; an alternative
+ *   way to obtain it (release page / repo) is provided by the release flow, so the package
+ *   no longer carries these 20MB.
  *
- * 代价与恢复：删项都在 afterPack 阶段按文件名移除，将来需要 WebGPU 时
- * 从本脚本移除对应行重打即可。
+ * Cost and rollback: removals happen by filename in the afterPack stage; if WebGPU is ever
+ * needed, delete the corresponding line from this script and rebuild.
  */
 
 const fs = require('node:fs')

@@ -1,13 +1,14 @@
 /**
- * 「关掉指向死处的超级文档页签」这条清理的回归用例。
+ * Regression case for the cleanup that closes superdoc tabs pointing to dead targets.
  *
- * 真实事故（用户：点了超级文档节点，页签打开一下又关掉了）：
- * 清理逻辑原本只认 `kind:'superdoc'` 的老节点形态，而现在的超级文档是
- * `kind:'file'` + `data.viewer:'superdoc'` 的文件卡——于是**刚开出来的页签**
- * 被自己人当成「文档已删」立刻关掉，落点还退到了左边那个页签上。
+ * Real incident (user clicked a superdoc node, the tab opened then immediately closed):
+ * the cleanup only recognized the old `kind:'superdoc'` node shape, while superdocs
+ * are now file cards of `kind:'file'` + `data.viewer:'superdoc'` — so a freshly opened
+ * tab was treated by its own code as "document deleted" and closed right away, with
+ * focus falling back to the tab on the left.
  *
- * 判据必须与「打开」用同一份权威（learn/nodeTab 的 tabRefForNode）：
- * 节点还在、而且它还开得出 super 页签，就不许关。
+ * The rule must share the same authority as opening (tabRefForNode in learn/nodeTab):
+ * as long as the node still exists and can open a super tab, it must not be closed.
  */
 // @vitest-environment happy-dom
 import { describe, expect, it } from 'vitest'

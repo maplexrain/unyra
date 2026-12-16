@@ -1,14 +1,14 @@
 #!/usr/bin/env node
 /**
- * 插件生产构建：编译 → 构建 → 打包。
+ * Plugin production build: compile → bundle → package.
  *
- *   npm run plugin:build -- <插件目录>
+ *   npm run plugin:build -- <plugin dir>
  *
- * 1. 编译：把 .ts/.tsx/.jsx 用 Sucrase 转成 CJS .js（和宿主加载器同一套 transform）
- * 2. 构建：用 esbuild 从编译后的入口把所有模块合并成一个 main.js
- * 3. 打包：main.js + assets/ + cover.* + manifest.json 写进 dist/<name>-<version>.uxt
+ * 1. Compile: transpile .ts/.tsx/.jsx to CJS .js with Sucrase (same transform as the host loader)
+ * 2. Bundle: merge all modules into one main.js with esbuild from the compiled entry
+ * 3. Package: write main.js + assets/ + cover.* + manifest.json into dist/<name>-<version>.uxt
  *
- * 宿主模块（unyra / react / react jsx runtime）保持 external，不重复打进 main.js。
+ * Host modules (unyra / react / react jsx runtime) stay external and are not bundled into main.js.
  */
 import { existsSync, readFileSync, readdirSync, mkdirSync, rmSync, statSync, writeFileSync, cpSync } from 'node:fs'
 import { join, relative, resolve, dirname, basename, extname } from 'node:path'
@@ -41,7 +41,7 @@ function walk(dir, out = []) {
   return out
 }
 
-/** 打包阶段要连 assets/ 一起列，不能复用源码遍历的跳过规则。 */
+/** The packaging stage must list assets/ too; it cannot reuse the source-walk skip rules. */
 function walkAll(dir, out = []) {
   for (const name of readdirSync(dir)) {
     const path = join(dir, name)
@@ -52,7 +52,7 @@ function walkAll(dir, out = []) {
   return out
 }
 
-/** 编译阶段：只转语法，不解析依赖；显式 .ts/.tsx/.jsx 引用改成 .js */
+/** Compile stage: syntax-only transform, no dependency resolution; explicit .ts/.tsx/.jsx references become .js. */
 function compileOne(code, file) {
   const ext = extname(file).toLowerCase()
   const transforms = ext === '.js' || ext === '.mjs' || ext === '.cjs'
@@ -111,7 +111,7 @@ mkdirSync(packageDir, { recursive: true })
 console.log(`[plugin:build] 插件：${manifest.name ?? basename(pluginRoot)} ${manifest.version ?? ''}`)
 console.log(`[plugin:build] 目录：${pluginRoot}`)
 
-// ---------- 1. 编译 ----------
+// ---------- 1. Compile ----------
 let compiledCount = 0
 for (const file of sourceFiles) {
   const rel = relative(pluginRoot, file).replace(/\\/g, '/')
@@ -131,7 +131,7 @@ console.log(`[plugin:build] 编译完成：${compiledCount} 个源码文件 → 
 const compiledEntry = join(compiledDir, compiledName(relative(pluginRoot, entrySource).replace(/\\/g, '/')))
 if (!existsSync(compiledEntry)) fail(`编译后的入口不存在：${compiledEntry}`)
 
-// ---------- 2. 构建 ----------
+// ---------- 2. Bundle ----------
 const mainOut = join(packageDir, 'main.js')
 try {
   await build({
@@ -152,7 +152,7 @@ try {
 }
 console.log(`[plugin:build] 构建完成：main.js ${(statSync(mainOut).size / 1024).toFixed(1)} KB`)
 
-// ---------- 3. 打包 ----------
+// ---------- 3. Package ----------
 const outManifest = { ...manifest, main: 'main.js' }
 writeFileSync(join(packageDir, 'manifest.json'), `${JSON.stringify(outManifest, null, 2)}\n`)
 

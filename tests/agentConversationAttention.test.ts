@@ -14,7 +14,7 @@ describe('agent conversation attention', () => {
       goalId: 'g1',
       conversationId: 'c1',
     })
-    // 取走一次后不能重复消费
+    // Once consumed, it cannot be consumed again
     expect(consumeOpenAgentConversation('g1')).toBeNull()
   })
 

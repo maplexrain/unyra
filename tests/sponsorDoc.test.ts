@@ -44,7 +44,7 @@ describe('SponsorDoc 动态致谢名单与数据拉取', () => {
     const remoteContent =
       '# 归一 (unyra) · 特别致谢与赞助者名单\n\n| 赞助者 | 渠道 |\n| 远程新赞助者 | 微信 |'
 
-    // 模拟原生 web.fetch 返回成功
+    // Simulate the native web.fetch returning success
     const nativeSpy = vi.spyOn(nativeModule, 'native').mockReturnValue({
       web: {
         fetch: vi.fn().mockResolvedValue({
@@ -84,35 +84,35 @@ describe('SponsorDoc 动态致谢名单与数据拉取', () => {
 
     await act(async () => {
       root.render(React.createElement(SponsorsDoc))
-      // 允许 useEffect 内部微任务执行完毕
+      // Let the microtasks inside useEffect finish
       await new Promise((r) => setTimeout(r, 20))
     })
 
-    // 1. 验证标题与渲染的 Markdown HTML 内容包含拉取到的赞助者
+    // 1. Verify the title and rendered Markdown HTML contain the fetched sponsors
     expect(container.textContent).toContain('赞助者名单与特别鸣谢')
     expect(container.textContent).toContain('用户小明')
 
-    // 2. 找到刷新按钮与导出按钮
+    // 2. Find the refresh and export buttons
     const buttons = Array.from(container.querySelectorAll('button'))
     const refreshBtn = buttons.find((b) => b.textContent?.includes('刷新'))
     const exportBtn = buttons.find((b) => b.textContent?.includes('导出 Markdown'))
     expect(refreshBtn).toBeTruthy()
     expect(exportBtn).toBeTruthy()
 
-    // 3. 模拟点击刷新按钮
+    // 3. Simulate clicking the refresh button
     await act(async () => {
       refreshBtn?.click()
       await new Promise((r) => setTimeout(r, 20))
     })
     expect(container.textContent).toContain('已同步最新名单')
 
-    // 4. 模拟点击导出按钮
+    // 4. Simulate clicking the export button
     await act(async () => {
       exportBtn?.click()
       await new Promise((r) => setTimeout(r, 20))
     })
 
-    // 清理
+    // Cleanup
     act(() => {
       root.unmount()
     })

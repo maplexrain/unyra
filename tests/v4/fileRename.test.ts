@@ -1,5 +1,6 @@
 /**
- * 文件节点改名：标题 / 真实文件 / 其他引用卡 / 已开页签 四处同步。
+ * File node rename: four places stay in sync — title / real file / other reference cards / open
+ * tabs.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 

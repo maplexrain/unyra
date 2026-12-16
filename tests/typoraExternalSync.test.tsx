@@ -1,7 +1,8 @@
 // @vitest-environment happy-dom
 /**
- * 笔记的 Typora 实时编辑器也走 CodeMirror：外部 content 同步必须与用户输入分开。
- * 否则撤销暂存 / 外部写入推一份正文下来，就会被记成一条新的未保存草稿。
+ * The note's Typora live editor also uses CodeMirror: external content sync must stay separate from
+ * user input. Otherwise undoing a draft / an external write pushing a body down gets recorded as a
+ * new unsaved draft.
  */
 import { act, createElement } from 'react'
 import { createRoot } from 'react-dom/client'

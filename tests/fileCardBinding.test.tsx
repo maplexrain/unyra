@@ -1,7 +1,7 @@
 /**
- * 文件卡路径绑定态：已绑定隐藏输入框；手动拖出的卡在未绑定前保留输入框。
+ * File card path binding state: bound cards hide the input box; manually dragged cards keep the input box until bound.
  *
- * 是否失效需要原生 stat，测试环境拿不到真实桥，因此这里只验「初始绑定态」与「手动卡显式未绑定」。
+ * Whether a card is stale requires a native stat, which the test environment cannot reach via the real bridge, so this verifies only "initial binding state" and "manual card explicitly unbound".
  */
 // @vitest-environment happy-dom
 import { act, type ReactElement } from 'react'
@@ -82,9 +82,10 @@ describe('FileCardRow 路径绑定态', () => {
     expect(host!.querySelector('input')).toBeTruthy()
   })
 
-  it('只有骨架没有内容：已绑定卡显示「内容生成」，点击派回节点 uuid', () => {
+  it('只有骨架没有内容：已登记说明库的卡显示「内容生成」，点击派回节点 uuid', () => {
     const emptyShell = card({ pathBound: true })
-    emptyShell.file = { ...emptyShell.file!, empty: true }
+    // The spec comes from the card model: only types registered in the guide library have "content generation"
+    emptyShell.file = { ...emptyShell.file!, empty: true, spec: 'markdown' }
     const onGenerate = vi.fn()
     mount(
       <FileCardRow

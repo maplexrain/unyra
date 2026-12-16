@@ -56,9 +56,9 @@ describe('customBackground', () => {
 })
 
 /**
- * 配置里**只放地址，不放图片字节**（用户定的纪律，与头像同一条）。
+ * The config holds **references only, never image bytes** (a user-set rule, the same one as for avatars).
  *
- * 这一组盯的就是这件事：内置壁纸也要按引用记，配置里不许出现它的整段 SVG。
+ * This group pins that down: preset wallpapers must also be stored by reference; the whole SVG must not appear in the config.
  */
 describe('背景图引用 (preset:)', () => {
   const isInlineData = (v: string) => v.startsWith('data:')
@@ -66,7 +66,7 @@ describe('背景图引用 (preset:)', () => {
   it('内置壁纸的地址是 preset: 引用，不是那段 SVG', () => {
     expect(presetRef('preset-xuan')).toBe('preset:preset-xuan')
     expect(presetIdOf('preset:preset-xuan')).toBe('preset-xuan')
-    // 认不出来的：没有这张壁纸、前缀不对、空串
+    // Unrecognized: no such wallpaper, wrong prefix, empty string
     expect(presetIdOf('preset:不存在的壁纸')).toBeNull()
     expect(presetIdOf('https://example.com/a.png')).toBeNull()
     expect(presetIdOf('asset:bg-1.png')).toBeNull()
@@ -107,9 +107,9 @@ describe('背景图引用 (preset:)', () => {
         },
       ],
     })
-    // 单张那张：整段 SVG → 引用
+    // The single image: whole SVG → reference
     expect(legacy.singleImageUrl).toBe(presetRef(PRESET_IMAGES[0].id))
-    // 图组里两张同理，并且 isPreset 由地址推出来（老配置里那个标记可能是空的）
+    // Same for the two group images, and isPreset is inferred from the address (the flag may be empty in legacy configs)
     const group = legacy.groups.find((g) => g.id === 'g-legacy')
     const urls = group?.images.map((i) => i.url) ?? []
     expect(urls).toEqual([presetRef('preset-xuan'), presetRef('preset-ink')])
@@ -117,7 +117,7 @@ describe('背景图引用 (preset:)', () => {
   })
 
   it('用户上传的老图（data:）先原样留着——它要靠启动时的对账迁进 assets/', () => {
-    // 这里是**纯函数**，读盘写盘都不是它的事；丢掉才是错的（那等于把用户的图删了）
+    // This is a **pure function**: reading/writing disk is none of its business; dropping it would be wrong (that would mean deleting the user's image)
     const legacy = normalizeCustomBackground({
       singleImageUrl: 'data:image/png;base64,iVBORw0KGgo=',
     })
@@ -132,7 +132,7 @@ describe('背景图引用 (preset:)', () => {
     })
     expect(cfg.singleImageUrl).toBe(refs[0])
     expect(cfg.groups.find((g) => g.id === 'g1')?.images[0]?.url).toBe(refs[1])
-    // 外链与 asset 都不是内置壁纸
+    // External links and asset: are neither preset wallpapers
     expect(cfg.groups.find((g) => g.id === 'g1')?.images[0]?.isPreset).toBe(false)
   })
 })

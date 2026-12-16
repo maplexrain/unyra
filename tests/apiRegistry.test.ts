@@ -1,8 +1,11 @@
 /**
- * api 注册表的单元用例：唯一入口、登记完整性、`__help()` 渲染。
+ * Unit cases for the api registry: single entry point, registration completeness, and
+ * `__help()` rendering.
  *
- * 它的错误形态是「实现里有一条 api，注册表里没有」——`wrapApi` 会当场炸（探针先红）；
- * 或者反过来「注册表里有、帮助里却没有示例」——模型查了 help 还是不知道怎么写。
+ * The failure mode is "an api exists in the implementation but not in the registry" —
+ * `wrapApi` throws on the spot (the probe goes red first); or the reverse, "present in the
+ * registry but missing an example in help" — the model checks help and still does not know
+ * how to write it.
  */
 import { describe, expect, it } from 'vitest'
 
@@ -60,9 +63,9 @@ describe('注册表形状', () => {
       'userInfo.get', 'tmp.set',
       'workflow.list', 'workflow.get',
       'task.create', 'task.list', 'task.add', 'task.delete', 'task.update', 'task.submit',
-      // 记忆：五条全进名单（工作 / 长期两类都靠它读写）
+      // Memory: all five are in the list (both working and long-term kinds read/write through it)
       'memory.list', 'memory.get', 'memory.create', 'memory.update', 'memory.delete',
-      // 日程：agent 能排、能改、能标完成（响铃与确认在宿主，见 learn/schedule）
+      // Schedule: the agent can create, edit, and mark complete (ringing and confirmation live in the host, see learn/schedule)
       'schedule.list', 'schedule.create', 'schedule.update', 'schedule.complete', 'schedule.remove',
     ]) {
       expect(names, name).toContain(name)
@@ -78,17 +81,17 @@ describe('注册表形状', () => {
     expect(names.some((n) => n.startsWith('sdoc.'))).toBe(false)
     expect(names).toContain('exam.create')
     expect(names).toContain('exam.delete')
-    // 旧 wf 执行面整组退役；只保留新的只读 workflow + work task
+    // The old wf execution surface is retired as a group; only the new read-only workflow + work task remain
     expect(names.some((n) => n.startsWith('wf.'))).toBe(false)
   })
 
   it('退役的组整组移除：description / mind 都不在了', () => {
     const names = exposedApiNames()
-    // description.* 被 graph.update 取代；它不是「隐藏」而是**整组删掉**了
+    // description.* is replaced by graph.update; it is not "hidden" but **deleted as a whole group**
     expect(names).not.toContain('description.read')
     expect(apiDocOf('description.read')).toBeNull()
     expect(apiDocOf('description.update')).toBeNull()
-    // mind.* 被 memory.* 取代：不留兼容层——它从来没进过名单，也没有对话会真的调它
+    // mind.* is replaced by memory.*: no compatibility layer left — it never entered the list, and no conversation really calls it
     expect(names.some((n) => n.startsWith('mind.'))).toBe(false)
     expect(apiDocOf('mind.list')).toBeNull()
   })
@@ -109,7 +112,7 @@ describe('__help() 渲染', () => {
     }
     expect(text).toContain('api.<组>.__help()')
     expect(text).toContain('api.<组>.<api>.__help()')
-    // 旧写法组仍可调用（老对话的历史里还有它），但不再被推荐
+    // Old-form groups remain callable (older conversation history still has them), but are no longer recommended
     expect(text).not.toContain('api.doc —')
     expect(text).not.toContain('api.outline —')
     expect(text).not.toContain('api.sdoc —')

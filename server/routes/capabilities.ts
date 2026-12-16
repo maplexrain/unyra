@@ -1,10 +1,10 @@
 /**
- * WebUI 模式的模型能力路由（桌面端走 IPC，见 electron/capabilities/index.ts）。
+ * Model capability routes for WebUI mode (the desktop side goes over IPC; see electron/capabilities/index.ts).
  *
- * 与桌面端共用同一套分流实现（electron/capabilities 的 deepseek/local/cache）：
- * 服务端只做「HTTP 请求 → 分流调用 → JSON 回包」的转发，引擎配置由浏览器端
- * 读好随请求体带来（跟桌面端渲染层传 engine 字段是同一约定）。
- * 结果缓存落在服务端的数据目录（userData/caps-cache），同一份 WebUI 的用户共享。
+ * Shares the same dispatch implementation as the desktop side (deepseek/local/cache in electron/capabilities):
+ * the server only forwards "HTTP request → dispatch call → JSON response"; the engine config is read on the
+ * browser side and sent in the request body (same convention as the desktop renderer passing the engine field).
+ * Result cache lives in the server data directory (userData/caps-cache), shared by users of the same WebUI.
  */
 
 import { Hono } from 'hono'
@@ -41,12 +41,12 @@ capsRouter.post('/tts', async (c) => {
 capsRouter.post('/stt', async (c) => {
   const body = (await c.req.json().catch(() => null)) as CapsSttRequest | null
   if (!body?.engine) return c.json({ ok: false, error: '缺少引擎配置' })
-  // JSON 过线的 samples 是普通数组：还原成 Float32Array 交给 WAV 编码器
+  // Samples crossing JSON arrive as a plain array: restore them to Float32Array before handing them to the WAV encoder
   if (Array.isArray(body.samples)) body.samples = new Float32Array(body.samples)
   return c.json(await dispatchCapsStt(body))
 })
 
-/* ---------- 结果缓存（与桌面端同一个 KV 目录口径） ---------- */
+/* ---------- Result cache (same KV directory scheme as the desktop side) ---------- */
 
 capsRouter.get('/cache/:key', async (c) => {
   const key = c.req.param('key')

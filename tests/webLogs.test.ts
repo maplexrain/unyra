@@ -26,7 +26,7 @@ describe('webLogs：缓冲与容量', () => {
     }
     expect(buf.console).toHaveLength(WEB_LOG_CONSOLE_CAP)
     expect(buf.network).toHaveLength(WEB_LOG_NET_CAP)
-    // 最旧被挤掉，seq 仍然单调
+    // The oldest are evicted; seq stays monotonic
     expect(buf.console[0].seq).toBe(11)
     expect(buf.network[0].seq).toBe(WEB_LOG_CONSOLE_CAP + 10 + 11)
     expect(buf.nextSeq).toBe(WEB_LOG_CONSOLE_CAP + WEB_LOG_NET_CAP + 21)
@@ -38,7 +38,7 @@ describe('webLogs：清单折叠与过滤', () => {
     const buf = newWebLogBuffer()
     pushConsoleLog(buf, 1, { level: 'error', text: 'TypeError: x is undefined' })
     pushConsoleLog(buf, 2, { level: 'warn', text: 'deprecated api' })
-    pushConsoleLog(buf, 3, { level: 'error', text: 'TypeError: x is undefined' }) // 与 seq1 同文本 → ×2
+    pushConsoleLog(buf, 3, { level: 'error', text: 'TypeError: x is undefined' }) // Same text as seq1 → ×2
     pushNetLog(buf, 4, { method: 'GET', url: 'https://api.x.com/feed?cursor=2&limit=20', status: 200, type: 'XHR', size: 84_000 })
     pushNetLog(buf, 5, { method: 'GET', url: 'https://api.x.com/feed?cursor=3&limit=20', status: 200, type: 'XHR', size: 84_500 })
     pushNetLog(buf, 6, { method: 'POST', url: 'https://api.x.com/like', status: 429, type: 'XHR' })
@@ -82,7 +82,7 @@ describe('webLogs：清单折叠与过滤', () => {
     const one = queryWebLogs(buf, { kind: 'network', limit: 1 })
     expect(one.shown).toBe(1)
     expect(one.truncated).toBe(true)
-    // 重复查询一致（没有 drain 语义）
+    // Repeated query is consistent (no drain semantics)
     expect(queryWebLogs(buf, {})).toEqual(queryWebLogs(buf, {}))
   })
 
@@ -104,18 +104,18 @@ describe('webLogs：清单折叠与过滤', () => {
     pushNetLog(buf, 1, { method: 'GET', url: 'https://abs.twimg.com/bundle.Conversation.95a1.js', status: 200, type: 'Other', size: 0 })
     pushNetLog(buf, 2, { method: 'GET', url: 'https://api.x.com/SearchTimeline?query=AI', status: 200, type: 'XHR', size: 65_536 })
     pushNetLog(buf, 3, { method: 'POST', url: 'https://api.x.com/like', status: 429, type: 'XHR' })
-    // type=Other 但扩展名是 .js → 静态桶
+    // type=Other but extension .js → static bucket
     expect(queryWebLogs(buf, { kind: 'network' }).lines).toEqual([
       '[n2] GET https://api.x.com/SearchTimeline?query=AI → 200 · 64KB',
       '[n3] POST https://api.x.com/like → 429',
       '[static] 静态资源 ×1（已折叠，不看）',
     ])
-    // only:'api' 只按类型收窄（XHR/Fetch，含其中的失败——429 也是 API 调用）
+    // only:'api' narrows by type only (XHR/Fetch, including their failures — a 429 is still an API call)
     expect(queryWebLogs(buf, { kind: 'network', only: 'api' }).lines).toEqual([
       '[n2] GET https://api.x.com/SearchTimeline?query=AI → 200 · 64KB',
       '[n3] POST https://api.x.com/like → 429',
     ])
-    // only:'fail' 专看失败
+    // only:'fail' shows failures only
     expect(queryWebLogs(buf, { kind: 'network', only: 'fail' }).lines).toEqual([
       '[n3] POST https://api.x.com/like → 429',
     ])

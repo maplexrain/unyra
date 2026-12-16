@@ -1,8 +1,9 @@
 /**
- * 外链判定（见 electron/link-core）。
+ * External link judgment (see electron/link-core).
  *
- * 钉的是那条用户看得见的边界：**外链一律在系统浏览器里打开，绝不在应用内打开**。
- * 它同时是条安全边界：file:、data:、blob: 这些不该被网页导航带走。
+ * Pins the user-visible boundary: **external links always open in the system browser, never
+ * inside the app**. It is also a security boundary: file:, data:, blob: must not be carried
+ * off by web navigation.
  */
 import { describe, expect, it } from 'vitest'
 

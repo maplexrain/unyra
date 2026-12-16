@@ -1,25 +1,30 @@
 
 /**
- * 沙箱执行器（E5）：默认走 Worker + blob URL，api 调用原样转回宿主。
+ * Sandbox executor (E5): defaults to Worker + blob URL, api calls are forwarded back to the host verbatim.
  *
- * 三种通道共用同一份 `sandboxRuntime` 源码：真 Worker（这里）、进程内直调（execute 的
- * 兜底分支）、独立脚本（standalone）。`ui.dom` 的宿主门面也在这份文件里——
- * 方法表只有一套，别在别处再抄一份。
+ * The three channels share one `sandboxRuntime` source: real Worker (here), in-process direct
+ * call (execute's fallback branch), and standalone script. The `ui.dom` host facade lives in this
+ * file too — there is one method table only; do not copy another elsewhere.
  */
 import { domOp } from '../../lib/docDom'
 import { SANDBOX_SOURCE } from '../sandboxWorker'
 import type { SandboxReply, SandboxRequest } from './types'
 
-/* ---------- 真正跑沙箱 ---------- */
+/* ---------- Run the sandbox for real ---------- */
 
-/** 默认执行器：起一个 Worker，把 api 调用转发回宿主 */
+/** Default executor: spawn a Worker and forward api calls back to the host */
 export function runInWorker(req: SandboxRequest): Promise<SandboxReply> {
   return new Promise((resolve) => {
+    if (req.signal?.aborted) {
+      resolve({ ok: false, error: '沙箱执行已中止' })
+      return
+    }
     let worker: Worker
     /*
-     * blob URL 要在收尾时撤销：它把整份沙箱源码钉在文档的 URL 表里，不撤就是每次
-     * 执行漏一份（每次几 KB，重度使用一小时上百次）。撤销放在 terminate 之后——
-     * Worker 已经起来了，这时再撤不影响它。
+     * The blob URL must be revoked on close: it pins the whole sandbox source into the document's
+     * URL table; leaving it leaks one copy per run (a few KB each, hundreds of runs an hour under
+     * heavy use). Revoke after terminate — the Worker is already up, so revoking then does not
+     * affect it.
      */
     let url = ''
     try {
@@ -31,34 +36,44 @@ export function runInWorker(req: SandboxRequest): Promise<SandboxReply> {
       return
     }
     let settled = false
-    let timer: ReturnType<typeof setTimeout>
+    let timer: ReturnType<typeof setTimeout> | null = null
     let keepAlive: ReturnType<typeof setInterval> | null = null
     let pendingOps = 0
+    let abortHandler: (() => void) | null = null
     const finish = (reply: SandboxReply) => {
       if (settled) return
       settled = true
-      clearTimeout(timer)
+      if (timer !== null) clearTimeout(timer)
       if (keepAlive) clearInterval(keepAlive)
+      if (abortHandler) req.signal?.removeEventListener('abort', abortHandler)
       worker.terminate()
       URL.revokeObjectURL(url)
       resolve(reply)
     }
+    abortHandler = () => finish({ ok: false, error: '沙箱执行已中止' })
+    req.signal?.addEventListener('abort', abortHandler, { once: true })
+    if (req.signal?.aborted) {
+      abortHandler()
+      return
+    }
     /**
-     * 超时的语义是「**连续这么久没有 api 活动**」，不是「总共跑这么久」：
-     * 宿主每次收到调用或回完结果都续一次命，Worker 侧靠心跳同步（见 sandboxRuntime）。
-     * 原先按总时长掐，一次十几跳的合法编排（每跳都是毫秒级的 doc 读写）也会被杀；
-     * 而 ask / wait 这类「等用户」的调用更是必须无限期等下去——有调用悬着就持续心跳，
-     * 真正卡死的纯计算（一次都不调 api）依然会到点被 terminate。
+     * Timeout means '**no api activity for this long continuously**', not 'total runtime this
+     * long': the host renews the life each time it receives a call or returns a result; the Worker
+     * side stays in sync via heartbeat (see sandboxRuntime). The old total-duration cutoff killed
+     * a legal multi-hop run of a dozen hops (each a millisecond-level doc read/write); and
+     * ask / wait calls that 'wait for the user' must wait indefinitely — while a call is pending,
+     * heartbeat continues; a truly stuck pure computation (no api call at all) still gets terminated
+     * at the deadline.
      */
     const arm = () => {
-      clearTimeout(timer)
+      if (timer !== null) clearTimeout(timer)
       timer = setTimeout(
         () => finish({ ok: false, error: '沙箱超时（' + req.timeoutMs + ' ms 没有进展），已中断执行' }),
         req.timeoutMs + 1500,
       )
     }
     arm()
-    // 有调用悬着期间，每 3 秒给 Worker 发一次心跳（让它把自家的超时也续上），并给自己续命
+    // While a call is pending, send a heartbeat to the Worker every 3s (so it renews its own timeout) and renew our own life
     keepAlive = setInterval(() => {
       if (pendingOps > 0) {
         worker.postMessage({ kind: 'heartbeat' })
@@ -67,6 +82,7 @@ export function runInWorker(req: SandboxRequest): Promise<SandboxReply> {
     }, 3000)
     worker.onerror = (ev) => finish({ ok: false, error: '沙箱出错：' + (ev.message || '未知错误') })
     worker.onmessage = (ev: MessageEvent) => {
+      if (settled) return
       const msg = ev.data as {
         kind?: string
         id?: number
@@ -83,11 +99,13 @@ export function runInWorker(req: SandboxRequest): Promise<SandboxReply> {
           .callApi(msg.name ?? '', msg.args ?? [])
           .then((value) => {
             pendingOps--
+            if (settled) return
             arm()
             worker.postMessage({ kind: 'reply', id: msg.id, ok: true, value })
           })
           .catch((err: unknown) => {
             pendingOps--
+            if (settled) return
             arm()
             worker.postMessage({
               kind: 'reply',
@@ -113,8 +131,8 @@ export function runInWorker(req: SandboxRequest): Promise<SandboxReply> {
 }
 
 /**
- * ui.dom 的宿主门面：root 上的每个方法都翻成一次 domOp。
- * Worker 通道（session/op 两步）与进程内直调通道共用这一份方法表。
+ * Host facade for ui.dom: every method on root becomes one domOp call.
+ * The Worker channel (two-step session/op) and the in-process direct channel share this method table.
  */
 export function makeDomFacade(root: Element): Record<string, (...args: unknown[]) => unknown> {
   const call = (op: string) => (...args: unknown[]) => domOp(root, op, args)
@@ -123,7 +141,7 @@ export function makeDomFacade(root: Element): Record<string, (...args: unknown[]
     count: call('count'),
     query: call('query'),
     text: call('text'),
-    // attr 的第三个参数是属性名：签名是 attr(sel, name, i?)，与 domOp 的 (sel, i, name) 对齐
+    // attr's third argument is the property name: signature is attr(sel, name, i?), aligned with domOp's (sel, i, name)
     attr: (sel: unknown, name: unknown, i?: unknown) => domOp(root, 'attr', [sel, i ?? 0, name]),
     html: call('html'),
     rect: call('rect'),

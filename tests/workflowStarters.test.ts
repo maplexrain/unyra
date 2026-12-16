@@ -54,17 +54,17 @@ describe('useWorkflowStarters: startOutline', () => {
       }),
     )
 
-    // 调用目标节点的「生成结构」
+    // Invoke the target node's "generate outline"
     starters.startOutline('n1')
 
-    // 验证 runWorkflow 被成功调用
+    // Verify runWorkflow was called successfully
     expect(runWorkflow).toHaveBeenCalledTimes(1)
     const [wfId, opts] = runWorkflow.mock.calls[0]
     expect(wfId).toBe('outline')
     expect(opts.params.target).toBe('n1')
     expect(opts.nodeId).toBe('n1')
 
-    // 验证给出了 Toast 提示
+    // Verify a Toast message was shown
     expect(onToast).toHaveBeenCalledWith(expect.stringContaining('高等数学导论'))
   })
 

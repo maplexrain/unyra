@@ -38,12 +38,12 @@ describe('空白页签（Blank Tab）与保底机制', () => {
   it('当仅剩一枚页签被关闭时，settle 自动创建一枚空白页签作为保底', () => {
     let docs = emptyDocs()
     const teachRef: TabRef = { kind: 'teach', nodeId: 'n1' }
-    // 打开普通文档，就地替换单张空白页签
+    // Open a normal document, replacing the single blank tab in place
     docs = openInGroup(docs, FIRST_GROUP, teachRef, Date.now())
     expect(docs.groups[0].tabs).toHaveLength(1)
     expect(docs.groups[0].tabs[0].ref.kind).toBe('teach')
 
-    // 关闭这枚唯一的普通页签
+    // Close this one and only normal tab
     docs = closeIn(docs, FIRST_GROUP, docs.groups[0].tabs[0].id, 'self')
     expect(docs.groups[0].tabs).toHaveLength(1)
     expect(docs.groups[0].tabs[0].ref.kind).toBe('blank')
@@ -56,7 +56,7 @@ describe('空白页签（Blank Tab）与保底机制', () => {
     docs = closeIn(docs, FIRST_GROUP, blankId, 'self')
     expect(docs.groups[0].tabs).toHaveLength(1)
     expect(docs.groups[0].tabs[0].ref.kind).toBe('blank')
-    // 新生成的空白页签拥有新的 id
+    // The newly generated blank tab gets a new id
     expect(docs.groups[0].tabs[0].id).not.toBe(blankId)
   })
 
@@ -72,9 +72,10 @@ describe('空白页签（Blank Tab）与保底机制', () => {
   })
 
   /*
-   * 下面两条是「栏上只剩新标签页时，从其他地方打开新 tab，占位必须消失」的加固
-   * （需求原文；见 groups/tabs 的 blankYieldsTo）：判据按**栏上看得见什么**算，
-   * 不是按格子里物理躺着什么——切目标之后，格子里还睡着别目标的一排页签。
+   * The next two are a hardening for "when only a new-tab placeholder remains on the strip, opening
+   * a new tab from elsewhere must make the placeholder disappear" (requirement original text; see
+   * blankYieldsTo in groups/tabs): the criterion counts "what is visible on the strip", not what
+   * physically rests in the pane — after switching goals, a row of another goal's tabs still sleeps there.
    */
   it('栏上只剩空白占位、格子里还躺着别目标的页签时，新开页签照样让占位消失', () => {
     const goalOf = (id: string): string | null => (id.startsWith('a') ? 'gA' : 'gB')
@@ -82,11 +83,11 @@ describe('空白页签（Blank Tab）与保底机制', () => {
     const teachA: TabRef = { kind: 'teach', nodeId: 'a1' }
     docs = openInGroup(docs, FIRST_GROUP, teachA, 1, undefined, goalOf)
     docs = withOwners(docs, claimTab(docs.tabOwners, 'gA', tabKey(teachA)))
-    // 用户开了一枚空白占位（此刻 A 的页签还看得见，不顶替）
+    // The user opened a blank placeholder (at this point A's tab is still visible; it does not take over)
     const blankRef: TabRef = { kind: 'blank', key: 'bk1' }
     docs = openInGroup(docs, FIRST_GROUP, blankRef, 2, undefined, goalOf)
     expect(docs.groups[0].tabs).toHaveLength(2)
-    // 「切到 gB」：上层换的是 activeGoalId 的过滤（A 的页签自此不显示），这里由 goalOf 表达
+    // "Switch to gB": what the upper layer swaps is the activeGoalId filter (A's tab stops showing from here); goalOf expresses that
     const teachB: TabRef = { kind: 'teach', nodeId: 'b1' }
     docs = openInGroup(docs, FIRST_GROUP, teachB, 3, undefined, goalOf)
     expect(docs.groups[0].tabs.map((t) => t.ref.kind)).toEqual(['teach', 'teach'])
@@ -94,7 +95,7 @@ describe('空白页签（Blank Tab）与保底机制', () => {
   })
 
   it('栏上不是只剩空白（有看得见的别的页签）时，空白占位留下', () => {
-    // 没登记归属的页签按「看得见」兜底（见 groups/goals 的 visibleTabs）
+    // Tabs with no registered owner fall back to "visible" (see visibleTabs in groups/goals)
     const noGoal = (): string | null => null
     let docs = emptyDocs()
     const teachA: TabRef = { kind: 'teach', nodeId: 'a1' }
@@ -133,12 +134,13 @@ describe('空白页签（Blank Tab）与保底机制', () => {
 })
 
 /*
- * 「一个页签栏有且只有一枚新页签」——需求原文。
+ * "A tab strip has exactly one new tab" — requirement original text.
  *
- * 三条路都要挡住：开页签那条主路（openInGroup 直接切到已有的那枚）、关闭时的落点
- * （closeTabs 要补空白占位，别补第二枚）、以及任何别的路径（settle 这一道不变量兜底）。
- * 前两条是「行为正确」，第三条是「数据层构造不出坏状态」——少哪一条，
- * 用户都会在某次关闭之后看到两枚「新页签」并排躺在栏上。
+ * All three paths must be blocked: the main open-tab path (openInGroup switches to the existing one
+ * directly), the landing point on close (closeTabs must top up a blank placeholder, not a second
+ * one), and any other path (settle is the invariant backstop).
+ * The first two are "correct behavior"; the third is "the data layer cannot construct a bad state" —
+ * miss any one and the user ends up seeing two "new tabs" side by side on the strip after some close.
  */
 describe('一个页签栏有且只有一枚新页签', () => {
   it('这一格已经有新页签时再开一枚：切到已有那枚，不追加第二枚', () => {
@@ -159,7 +161,7 @@ describe('一个页签栏有且只有一枚新页签', () => {
     docs = openInGroup(docs, FIRST_GROUP, { kind: 'blank', key: newBlankKey() }, 2)
     expect(docs.groups[0].tabs).toHaveLength(2)
 
-    // 再点一次「新页签」：不该冒出第三枚
+    // Click "new tab" once more: no third one should appear
     docs = openInGroup(docs, FIRST_GROUP, { kind: 'blank', key: newBlankKey() }, 3)
     expect(docs.groups[0].tabs).toHaveLength(2)
     expect(docs.groups[0].tabs.filter((t) => t.ref.kind === 'blank')).toHaveLength(1)
@@ -174,7 +176,7 @@ describe('一个页签栏有且只有一枚新页签', () => {
 
   it('关闭时的落点要补空白占位：这一格已经有新页签就用它，不补第二枚', () => {
     const blank = makeBlankTab()
-    // 一枚空白 + 两枚别的目标藏着的页签：关掉其中一枚时，可见候选耗尽，落点走「补空白」那条路
+    // One blank + two tabs hidden from another goal: closing one exhausts visible candidates, so the landing takes the "top up blank" path
     const hiddenA = { id: 't:h1', ref: { kind: 'teach', nodeId: 'h1' } as TabRef, createdAt: 1 }
     const hiddenB = { id: 't:h2', ref: { kind: 'teach', nodeId: 'h2' } as TabRef, createdAt: 2 }
     const r = closeTabs([blank, hiddenA, hiddenB], hiddenA.id, 'self', hiddenA.id, undefined, () => false)
@@ -186,7 +188,7 @@ describe('一个页签栏有且只有一枚新页签', () => {
     const first = makeBlankTab()
     const second = makeBlankTab()
     let docs = emptyDocs()
-    // 绕过所有入口直接造出坏状态：withGroup 不收拾，settle 才收拾
+    // Bypass every entry point to construct the bad state directly: withGroup does not clean up, only settle does
     docs = withGroup(docs, FIRST_GROUP, (g) => ({ ...g, tabs: [first, second], active: second.id }))
 
     docs = settle(docs)

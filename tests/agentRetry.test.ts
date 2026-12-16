@@ -1,13 +1,16 @@
 /**
- * 请求失败后的重试（agent/retry 的判据 + agent/runtime 的重发循环）。
+ * Retry after a failed request (agent/retry predicates + agent/runtime resend loop).
  *
- * 这两块各自都要钉住，理由不同：
- * - 判据（哪类错值得重发）：判错一边是让用户干等五轮，另一边是把一次网络抖动
- *   当成永久失败——而它的输入只是一个错误对象，最好测；
- * - 循环（重发几次、吐出去的半截正文怎么撤）：这是「界面上出现两段拼接的回答」
- *   那种只在真机上才看得见的问题，用假流在测试里跑一遍更省事。
+ * Both are pinned here, for different reasons:
+ * - The predicate (which errors deserve resending): getting it wrong either makes the
+ *   user wait through five rounds, or treats a transient network blip as a permanent
+ *   failure — and its input is just one error object, easiest to test;
+ * - The loop (how many resends, how the half-spilled body is withdrawn): this is the
+ *   "two concatenated answers show up on screen" kind of problem that only shows on a
+ *   real device; running it through a fake stream in tests is easier.
  *
- * 测试环境是 node（见 vitest.config，不引 jsdom），所以这里全是纯逻辑 + 假流。
+ * The test environment is node (see vitest.config, no jsdom), so this is all pure logic
+ * plus a fake stream.
  */
 import { describe, expect, it } from 'vitest'
 import { runAgent } from '../src/agent/runtime'
@@ -27,12 +30,13 @@ const executeTool: AgentTool = {
   run: async () => ({ ok: true, content: '（工具回执）' }),
 }
 
-/** 没有状态码的失败：网络断了、流读到一半断了都长这样 */
+/** Failures without a status code: a dropped network, a stream cut mid-read all look like this */
 const netError = () => new AiRequestError('网络请求失败，请检查网络连接')
 
 /**
- * 一跳的剧本：`error` 表示这一趟失败（`chunks` 是断掉之前已经吐出去的字）。
- * 失败也算一次调用，因此重试的趟数与剧本里的条目一一对应。
+ * Script for one hop: `error` means this leg failed (`chunks` are the characters already
+ * spilled before the cut). A failure counts as one call, so retry legs map one-to-one to
+ * the script entries.
  */
 type Step = { content: string; toolCalls?: Array<{ id: string; name: string; arguments: string }> } | { chunks?: string[]; error: Error }
 
@@ -44,7 +48,7 @@ function fakeStream(script: Step[]) {
     const step = script[i++]
     if (!step) throw new Error('剧本不够长：第 ' + (i + 1) + ' 趟没有台词')
     if ('error' in step) {
-      // 与真实客户端一致：正文是经 onDelta 一点点吐出来的，断掉时已经吐出去的收不回
+      // Consistent with the real client: the body spills out bit by bit via onDelta; what already spilled when it cuts cannot be taken back
       for (const c of step.chunks ?? []) opts.onDelta?.({ content: c })
       throw step.error
     }
@@ -59,7 +63,7 @@ function fakeStream(script: Step[]) {
   return { requests, stream }
 }
 
-/** 按 useAgent 的方式跑一轮：事件既记流水，也累加进 parts */
+/** Run one round the way useAgent does: events are both logged and accumulated into parts */
 async function runTurn(script: Step[], extra: Partial<Parameters<typeof runAgent>[0]> = {}) {
   const { requests, stream } = fakeStream(script)
   const parts: AgentPart[] = []
@@ -72,7 +76,7 @@ async function runTurn(script: Step[], extra: Partial<Parameters<typeof runAgent
     tools: [],
     ctx: { nodeId: null, goalId: 'g1' },
     stream,
-    // 测试里不退避：真等那几档只会拖慢用例
+    // No backoff in tests: really waiting those slots only slows the cases
     sleep: async () => {},
     onEvent: (e) => {
       events.push(e)
@@ -95,7 +99,7 @@ describe('哪类错值得重发 (isRetryable)', () => {
     expect(isRetryable(new AiRequestError('网络请求失败，请检查网络连接'))).toBe(true)
     expect(isRetryable(new AiRequestError('响应超时，连接可能已中断'))).toBe(true)
     expect(isRetryable(new AiRequestError('服务未返回数据流'))).toBe(true)
-    // 连不是 AiRequestError 的异常也算瞬时故障（默认放行）
+    // Even exceptions that are not AiRequestError count as transient failures (allowed by default)
     expect(isRetryable(new Error('别的什么错'))).toBe(true)
   })
 
@@ -121,7 +125,7 @@ describe('退避的节奏 (retryDelayMs / sleepMs)', () => {
     expect(retryDelayMs(4)).toBe(4000)
     expect(retryDelayMs(5)).toBe(4000)
     expect(retryDelayMs(50)).toBe(4000)
-    // 越靠后等得越久，但不会无限涨
+    // Later waits grow longer, but do not rise without bound
     expect(retryDelayMs(1)).toBeLessThanOrEqual(retryDelayMs(2))
     expect(retryDelayMs(9)).toBe(retryDelayMs(5))
   })
@@ -157,7 +161,7 @@ describe('运行时的重发循环', () => {
     expect(r.retries).toHaveLength(2)
     expect(r.errors).toHaveLength(0)
     expect(r.text).toBe('讲完了。')
-    // 用户该看见「正在重试（第 n/5 次）」，而不是一声不吭地卡住
+    // The user should see "retrying (n/5)" instead of a silent hang
     expect(r.notices).toHaveLength(2)
     expect(r.events[r.events.length - 1].type).toBe('done')
   })
@@ -182,7 +186,7 @@ describe('运行时的重发循环', () => {
     expect(r.requests).toHaveLength(1)
     expect(r.retries).toHaveLength(0)
     expect(r.errors).toHaveLength(1)
-    // 没重试过就不必提「已重试 N 次」
+    // If there was no retry, there is no need to mention "retried N times"
     expect(r.errors[0]).toMatchObject({ message: 'API Key 无效或没有访问权限' })
   })
 
@@ -195,7 +199,7 @@ describe('运行时的重发循环', () => {
       { error: netError() },
       { error: netError() },
     ])
-    // 1 次首次 + 5 次重试
+    // 1 first call + 5 retries
     expect(r.requests).toHaveLength(MAX_REQUEST_RETRIES + 1)
     expect(r.retries).toHaveLength(MAX_REQUEST_RETRIES)
     expect(r.errors).toHaveLength(1)
@@ -223,7 +227,7 @@ describe('运行时的重发循环', () => {
     const waits: number[] = []
     const r = await runTurn([{ error: netError() }, { error: netError() }], {
       signal: ac.signal,
-      // 第一档退避就把停止按下：后面那趟不该再发出去
+      // Stop pressed during the first backoff slot: the later leg must not be sent
       sleep: async (ms) => {
         waits.push(ms)
         ac.abort()
@@ -236,8 +240,9 @@ describe('运行时的重发循环', () => {
   })
 
   /**
-   * 预算是**每跳**的，不是每轮的：一轮可能跑几十跳，按轮算的话前几跳就把额度花光，
-   * 后面同样一次抖动却直接报错。
+   * The budget is **per hop**, not per round: a round may run dozens of hops; counting
+   * per round would spend the allowance on the first few hops, and a later equal blip
+   * would error out directly.
    */
   it('重试预算每一跳各自重新计数（第一跳用满也不影响第二跳）', async () => {
     const r = await runTurn(
@@ -257,7 +262,7 @@ describe('运行时的重发循环', () => {
       ],
       { tools: [executeTool] },
     )
-    // 第一跳 6 趟（含 5 次重试）+ 第二跳 3 趟（含 2 次重试）
+    // First hop 6 legs (5 retries) + second hop 3 legs (2 retries)
     expect(r.requests).toHaveLength(9)
     expect(r.retries).toHaveLength(7)
     expect(r.errors).toHaveLength(0)
@@ -267,9 +272,10 @@ describe('运行时的重发循环', () => {
 })
 
 /**
- * 流式片段是 React state updater 里的输入：StrictMode 会把 updater 重复跑一遍。
- * 如果 applyEvent 原地改片段对象，第二次仍从同一份 prev 出发，就会把同一个 delta
- * 叠两遍——这正是 work 实时行出现「参考参考、说明说明」重复的根因。
+ * Streamed parts are the input inside a React state updater: StrictMode runs the updater
+ * twice. If applyEvent mutates the part object in place, the second run still starts from
+ * the same prev and stacks the same delta twice — this is the root cause of the
+ * "reference reference, note note" duplication in live work rows.
  */
 describe('applyEvent 不得原地改写共享的片段对象', () => {
   const replay = (prev: AgentPart[], e: AgentEvent): AgentPart[] => {

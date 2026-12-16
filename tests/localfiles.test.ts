@@ -1,9 +1,9 @@
 /**
- * 本地文件列表的单元用例。
+ * Unit cases for the local file list.
  *
- * 钉的是「哪些文件收、收进来之后列表怎么动」。列表是**最近打开**而不是收藏夹，
- * 所以顺序与去重是它唯一的语义；一个只收文本文件的白名单则决定了拖进来的东西
- * 会不会变成一堆乱码。
+ * Pinned down are "which files are collected" and "how the list moves after collection". The list is **recently opened**, not a favorites folder,
+ * so order and dedup are its only semantics; a whitelist that accepts only text files decides whether dragged-in items
+ * turn into a pile of garbled text.
  */
 import { describe, expect, it } from 'vitest'
 

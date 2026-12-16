@@ -111,7 +111,7 @@ describe('Agent Feedback Round 2 Optimizations', () => {
       expect(script).toContain('click')
       expect(script).toContain('Escape')
       expect(script).toContain('computeBestSelector')
-      // 保证使用原生 SVG 图标，杜绝 emoji 字符
+      // Ensure native SVG icons are used, no emoji characters
       expect(script).toContain('<svg')
       expect(/[\uD800-\uDBFF][\uDC00-\uDFFF]/.test(script)).toBe(false)
     })

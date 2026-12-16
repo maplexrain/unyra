@@ -1,6 +1,7 @@
 /**
- * 试卷文件节点的 XML → 节点缓存同步：
- * 卡面摘要（viewerMeta）已经有题、data.exam 却是空的旧数据，必须在开始考试前补齐。
+ * XML → node cache sync for exam file nodes:
+ * legacy data whose card summary (viewerMeta) already lists questions but whose data.exam is
+ * empty must be filled in before the exam starts.
  */
 import { describe, expect, it, vi } from 'vitest'
 

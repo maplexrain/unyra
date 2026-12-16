@@ -1,6 +1,7 @@
 /**
- * 删除文件节点时同步删除真实路径上的文件：
- * 只碰目标 files 区、且没有别的文件节点引用同一路径；工作区 / 外部绝对路径不碰。
+ * Deleting a file node also deletes the file on the real path: touches only the target files area,
+ * and only when no other file node references the same path; workspace / external absolute paths
+ * are untouched.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 

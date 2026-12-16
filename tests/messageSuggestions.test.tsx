@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 /**
- * 建议气泡的最小交互：用户口吻的条目画在气泡下方，点一条就把原文交给宿主
- * （宿主负责填输入框 + 按当前通道自动发送）。
+ * Minimal suggestion-bubble interaction: user-tone entries render below the bubble; clicking one hands the original text to the host
+ * (the host fills the input box and auto-sends on the current channel).
  */
 import { act, createElement } from 'react'
 import { createRoot } from 'react-dom/client'

@@ -1,9 +1,9 @@
 /**
- * 函数表达式里分数次幂改写的单元用例。
+ * Unit cases for rewriting fractional powers in function expressions.
  *
- * 钉的是「哪些写法会被改成 nthRoot、哪些必须原样留着」。改写错了界面不会报错：
- * 轻则曲线画不出来（这正是要修的那个 bug），重则把 `x^(1/3)^2` 这种右结合的意思改掉，
- * 图看着正常但讲的是另一回事。
+ * Pinned down: which forms get rewritten to nthRoot, and which must be left as-is. A wrong rewrite
+ * raises no error in the UI: at best the curve fails to draw (the very bug being fixed), at worst
+ * right-associative meaning like `x^(1/3)^2` gets changed — the graph looks fine but says something else.
  */
 import { describe, expect, it } from 'vitest'
 
@@ -11,26 +11,26 @@ import { normalizePlotData, rewritePowers } from '../src/lib/plotExpr'
 
 describe('分数次幂改写成 nthRoot', () => {
   const cases: Array<[string, string]> = [
-    // 用户文档里出问题的那两处
+    // The two cases that failed in the user's document
     ['x^(1/3)-x', 'nthRoot(x,3)-x'],
     ['1.25-x+x^(1/3)', '1.25-x+nthRoot(x,3)'],
-    // 指数带分子与负号
+    // Exponent with numerator and negative sign
     ['x^(2/3)', 'nthRoot(x,3)^(2)'],
     ['x^(-1/3)', 'nthRoot(x,3)^(-1)'],
     ['x^(3/2)', 'nthRoot(x,2)^(3)'],
-    // 小数指数：常见的 0.5 要认出来
+    // Decimal exponent: the common 0.5 must be recognized
     ['x^0.5', 'nthRoot(x,2)'],
     ['x^1.5', 'nthRoot(x,2)^(3)'],
     ['x^0.25', 'nthRoot(x,4)'],
-    // 底的各种形态
+    // Various base forms
     ['(1+x)^(1/3)', 'nthRoot((1+x),3)'],
     ['sin(x)^(1/3)', 'nthRoot(sin(x),3)'],
     ['2^(1/3)', 'nthRoot(2,3)'],
     ['2*x^(1/3)/(1+x)', '2*nthRoot(x,3)/(1+x)'],
     ['x^(1/3)*y^(1/3)', 'nthRoot(x,3)*nthRoot(y,3)'],
-    // 空白
+    // Whitespace
     ['x ^ ( 1 / 3 )', 'nthRoot(x,3)'],
-    // 分母到上限为止
+    // Denominator up to the upper limit
     ['x^(1/64)', 'nthRoot(x,64)'],
   ]
 
@@ -55,12 +55,12 @@ describe('分数次幂改写成 nthRoot', () => {
 
   it('认不出「就是要那个分数」时不动：宁可变不出来也不改错', () => {
     for (const expr of [
-      'x^0.333', // 3.3e-4 的误差，谁也不知道他想写的是不是 1/3
-      'x^(1/100)', // 分母超过上限
-      'x^y', // 指数是变量
+      'x^0.333', // A 3.3e-4 margin: there is no telling whether 1/3 was intended
+      'x^(1/100)', // Denominator exceeds the upper limit
+      'x^y', // Exponent is a variable
       'x^(1/n)',
-      'x^(1/3)^2', // 乘方链：右结合，改写会改掉意思
-      'x^2^(1/3)', // 同上：这个 1/3 是 2 的指数之底
+      'x^(1/3)^2', // Power chain: right-associative; rewriting changes the meaning
+      'x^2^(1/3)', // Same as above: here 1/3 is the base of 2's exponent
     ]) {
       expect(rewritePowers(expr)).toBe(expr)
     }

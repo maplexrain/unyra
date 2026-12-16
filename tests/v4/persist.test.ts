@@ -1,5 +1,6 @@
 /**
- * 增量落盘：脏集只按引用算；改标题 0 搬家；读回来一模一样。
+ * Incremental persistence: the dirty set is computed by reference only; a title change moves
+ * nothing; reading back returns the exact same data.
  */
 
 import { describe, expect, it } from 'vitest'

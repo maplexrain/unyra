@@ -1,13 +1,14 @@
 /**
- * 目标知识库中的「注解账本」。
+ * The 'annotation ledger' in the goal knowledge base.
  *
- * 所有了解 / 注解 / 标记的完整数据都写在 `store.knowledge[goalId]` 的条目的
- * `annotation` 字段里；节点只保存 `data.annotationIds` 这一组 id。
- * 这样删节点只会清掉 sourceNodeId，知识本身仍在（见 v4/ops.deleteNode）。
+ * The full data of every understand / note / mark lives in the `annotation` field of entries in
+ * `store.knowledge[goalId]`; a node stores only the `data.annotationIds` id list. Deleting a node
+ * then only clears sourceNodeId, while the knowledge itself remains (see v4/ops.deleteNode).
  *
- * 本模块是唯一允许「节点注解 ↔ 知识库」互相转换的地方：
- * - 读：按节点索引回填 Annotation[]；
- * - 写：整批替换知识条目，并同步节点索引。
+ * This module is the only place allowed to convert between 'node annotations' and the knowledge
+ * base:
+ * - Read: backfill Annotation[] from the node index;
+ * - Write: replace knowledge entries wholesale and sync the node index.
  */
 
 import type {
@@ -15,11 +16,12 @@ import type {
   AnnotationAnchor,
   AnnotationStyle,
   AnnotationTurn,
+  Gloss,
   GoalKnowledgeItem,
   LearnStore,
 } from './types'
 import type { NodeRecord } from './v4/types'
-import { newAnnotationId } from './annotationModel'
+import { glossBodyOf, newAnnotationId } from './annotationModel'
 
 const MAX_ANNOTATIONS_PER_NODE = 600
 
@@ -50,6 +52,19 @@ function cleanAnchor(v: unknown): AnnotationAnchor | undefined {
     }
     return anchor
   }
+  if (anchor.type === 'browse') {
+    if (
+      typeof anchor.start !== 'number' ||
+      typeof anchor.end !== 'number' ||
+      !Number.isFinite(anchor.start) ||
+      !Number.isFinite(anchor.end) ||
+      anchor.end <= anchor.start ||
+      typeof anchor.quote !== 'string'
+    ) {
+      return undefined
+    }
+    return anchor
+  }
   if (anchor.type === 'pdf') {
     if (typeof anchor.pageNum !== 'number' || !Array.isArray(anchor.rects)) return undefined
     return anchor
@@ -60,7 +75,7 @@ function cleanAnchor(v: unknown): AnnotationAnchor | undefined {
   return undefined
 }
 
-/** 来自磁盘 / 旧节点 / agent 的注解都从这里过一遍；坏条目丢弃，不拖垮整张图 */
+/** Annotations from disk / legacy nodes / the agent all pass through here; bad entries are dropped so the graph does not break */
 export function sanitizeAnnotationList(raw: unknown): Annotation[] {
   if (!Array.isArray(raw)) return []
   const out: Annotation[] = []
@@ -77,6 +92,9 @@ export function sanitizeAnnotationList(raw: unknown): Annotation[] {
     const style = isRecord(item.style) ? (item.style as unknown as AnnotationStyle) : undefined
     const thread = Array.isArray(item.thread) ? (item.thread as AnnotationTurn[]) : undefined
     const rects = Array.isArray(item.rects) ? (item.rects as unknown as Annotation['rects']) : undefined
+    const glosses = cleanGlosses(item.glosses)
+    const primaryGlossId = text(item.primaryGlossId).trim()
+    const firstGlossId = text(item.firstGlossId).trim()
     out.push({
       ...(id ? { id } : {}),
       term,
@@ -88,9 +106,38 @@ export function sanitizeAnnotationList(raw: unknown): Annotation[] {
       ...(rects ? { rects } : {}),
       ...(style ? { style } : {}),
       ...(thread ? { thread } : {}),
+      ...(glosses.length ? { glosses } : {}),
+      ...(primaryGlossId ? { primaryGlossId } : {}),
+      ...(firstGlossId ? { firstGlossId } : {}),
+      ...(item.global === true ? { global: true } : {}),
+      ...(cleanAnchor(item.localAnchor) ? { localAnchor: cleanAnchor(item.localAnchor) } : {}),
       ...(createdAt !== undefined ? { createdAt } : {}),
     })
     if (out.length >= MAX_ANNOTATIONS_PER_NODE) break
+  }
+  return out
+}
+
+/** Clean the gloss list: entries with empty body are dropped; word/sentence and ai/manual take legal values */
+function cleanGlosses(raw: unknown): Gloss[] {
+  if (!Array.isArray(raw)) return []
+  const out: Gloss[] = []
+  for (const item of raw) {
+    if (!isRecord(item)) continue
+    const body = text(item.body)
+    if (!body.trim()) continue
+    const id = text(item.id).trim()
+    const thread = Array.isArray(item.thread) ? (item.thread as AnnotationTurn[]) : undefined
+    const createdAt = num(item.createdAt)
+    out.push({
+      ...(id ? { id } : {}),
+      body,
+      kind: item.kind === 'sentence' ? 'sentence' : 'word',
+      source: item.source === 'manual' ? 'manual' : 'ai',
+      ...(thread ? { thread } : {}),
+      ...(createdAt !== undefined ? { createdAt } : {}),
+    } as Gloss)
+    if (out.length >= 40) break
   }
   return out
 }
@@ -102,18 +149,18 @@ function annotationIdsOf(rec: { data: unknown } | undefined): string[] {
     : []
 }
 
-/** 知识库里带完整注解的条目（不含旧词条） */
+/** Knowledge-base entries carrying a full annotation (excluding legacy terms) */
 export function knowledgeAnnotationItems(store: LearnStore, goalId: string): GoalKnowledgeItem[] {
   return (store.knowledge?.[goalId] ?? []).filter((item) => !!item.annotation)
 }
 
-/** 一条知识条目 → 渲染用的 Annotation（id 是节点索引的键） */
+/** One knowledge entry → render-ready Annotation (id is the node-index key) */
 export function annotationOfKnowledgeItem(item: GoalKnowledgeItem): Annotation | undefined {
   if (!item.annotation) return undefined
   return { ...item.annotation, id: item.id }
 }
 
-/** 知识条目按 id 建一次索引，供整张拓扑图的所有节点复用（别每张卡扫一遍全库） */
+/** Index knowledge entries by id once, reused by every node in the topology graph (do not scan the whole library per card) */
 export function knowledgeAnnotationIndex(
   items: readonly GoalKnowledgeItem[] | undefined,
 ): Map<string, GoalKnowledgeItem> {
@@ -122,7 +169,7 @@ export function knowledgeAnnotationIndex(
   return byId
 }
 
-/** 用已建好的知识索引回填一个节点的注解 */
+/** Backfill a node's annotations using the prebuilt knowledge index */
 export function annotationsFromIndex(
   byId: ReadonlyMap<string, GoalKnowledgeItem>,
   ids: readonly string[],
@@ -138,7 +185,7 @@ export function annotationsFromIndex(
   return out
 }
 
-/** 从知识条目数组里按 id 回填（图算子只有 slice，不拿整份 LearnStore） */
+/** Backfill by id from a knowledge entry array (graph operators hold a slice only, not the whole LearnStore) */
 export function annotationsFromKnowledge(
   items: readonly GoalKnowledgeItem[] | undefined,
   ids: readonly string[],
@@ -147,25 +194,25 @@ export function annotationsFromKnowledge(
   return annotationsFromIndex(knowledgeAnnotationIndex(items), ids)
 }
 
-/** 单个节点的注解，按节点索引顺序回填 */
+/** One node's annotations, backfilled in node-index order */
 export function annotationsOfNode(store: LearnStore, nodeId: string): Annotation[] {
   const rec = store.nodes[nodeId]
   if (!rec) return []
   return annotationsFromKnowledge(store.knowledge?.[rec.goalId], annotationIdsOf(rec))
 }
 
-/** 能承载注解账本的最小状态：整份 LearnStore 与 V4 图切片都满足 */
+/** Minimal state that can hold the annotation ledger: both a full LearnStore and a V4 graph slice satisfy it */
 interface AnnotationGraph {
   nodes: Record<string, NodeRecord>
   knowledge?: Record<string, GoalKnowledgeItem[]>
 }
 
 /**
- * 整批替换一个节点的注解索引与知识条目。
+ * Replace a node's annotation index and knowledge entries wholesale.
  *
- * - 旧条目中属于这个节点的「注解条目」全部撤掉，再按 next 重建；
- * - 无 annotation 的旧共享词条不动；
- * - 节点删除后 sourceNodeId 会为空，知识条目仍保留，不会被这里误删。
+ * - Legacy 'annotation entries' belonging to this node are all removed and rebuilt from next;
+ * - Legacy shared terms without annotation are left alone;
+ * - After a node is deleted sourceNodeId is empty, but the knowledge entry is kept and must not be deleted here.
  */
 export function replaceNodeAnnotations<T extends AnnotationGraph>(
   store: T,
@@ -190,10 +237,8 @@ export function replaceNodeAnnotations<T extends AnnotationGraph>(
     created.push({
       id,
       term: annotation.term,
-      summary:
-        annotation.kind === 'note'
-          ? annotation.body.trim() || '标记'
-          : annotation.body,
+      // Gloss-library summary uses the gloss actually displayed here (global → primary gloss, local → current gloss)
+      summary: glossBodyOf(annotation).trim() || '标记',
       sourceNodeId: rec.id,
       sourceTitle: rec.title,
       createdAt: prev?.createdAt ?? annotation.createdAt ?? now,
@@ -203,11 +248,11 @@ export function replaceNodeAnnotations<T extends AnnotationGraph>(
   }
 
   const kept = bucket.filter((item) => {
-    // 这个节点自己的注解条目（含迁移前按 node:term 派生的词条）整体换新
+    // This node's own annotation entries (including terms derived by node:term before migration) are replaced wholesale
     if (item.sourceNodeId === rec.id && (item.annotation || item.id.startsWith(`${rec.id}:`))) {
       return false
     }
-    // 同一 id 的旧条目（可能是节点删除后留下的孤儿）用新条目覆盖
+    // Legacy entries with the same id (possibly orphans left after node deletion) are overwritten by the new entry
     return !ids.includes(item.id)
   })
   const nextBucket = [...kept, ...created]
@@ -229,7 +274,7 @@ export function replaceNodeAnnotations<T extends AnnotationGraph>(
   } as T
 }
 
-/** 新增或按 id 更新一条注解，返回新 store */
+/** Add one annotation or update it by id; returns the new store */
 export function upsertNodeAnnotation(
   store: LearnStore,
   nodeId: string,
@@ -261,8 +306,9 @@ export function removeNodeAnnotation(store: LearnStore, nodeId: string, annotati
 }
 
 /**
- * 从知识库直接删除一条注解：知识条目消失，源节点上的 annotationIds 同步摘掉，
- * 原文的标记 / 注解样式随之消失。来源节点已被删除时只清知识条目。
+ * Delete one annotation directly from the knowledge base: the knowledge entry disappears, the
+ * annotationIds on the source node are removed in sync, and the mark / note style in the original
+ * text goes away with it. If the source node was already deleted, only the knowledge entry is cleared.
  */
 export function removeKnowledgeAnnotation<T extends AnnotationGraph>(
   store: T,

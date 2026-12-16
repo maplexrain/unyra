@@ -1,9 +1,11 @@
 /**
- * 历史还原与 runtime 实发的**逐跳镜像**测试（前缀缓存能否命中的唯一判据）。
+ * Per-hop mirror test between history reconstruction and what the runtime actually sent
+ * (the sole criterion for a prefix-cache hit).
  *
- * 用假流驱动 runAgent 跑完一轮（含工具跳），按 useAgent 的方式累加 parts，
- * 再用 toChatHistory 还原成下一轮的历史——断言「上一轮实发的最后一跳」是
- * 「下一轮请求」的逐字节前缀。任何一处结构对不上，这条测试都会红。
+ * Drives runAgent through one turn with a fake stream (including tool hops), accumulates parts
+ * the way useAgent does, then reconstructs the next turn's history via toChatHistory — asserting
+ * "the last hop actually sent last turn" is a byte-for-byte prefix of "next turn's request". Any
+ * structural mismatch turns this test red.
  */
 import { describe, expect, it } from 'vitest'
 import { runAgent } from '../src/agent/runtime'
@@ -22,14 +24,14 @@ const executeTool: AgentTool = {
   run: async () => ({ ok: true, content: '（工具回执）' }),
 }
 
-/** 假流：按剧本逐跳返回，并把每一跳实发的 messages 快照记下来 */
+/** Fake stream: returns hop by hop per the script, recording a snapshot of the messages actually sent on each hop */
 function fakeStream(script: Array<{ content: string; reasoning?: string; toolCalls?: Array<{ id: string; name: string; arguments: string }> }>) {
   const requests: ChatMessage[][] = []
   const stream = async (opts: StreamChatOptions): Promise<StreamChatResult> => {
     requests.push(JSON.parse(JSON.stringify(opts.messages)))
     const hop = script[requests.length - 1]
     if (!hop) throw new Error('剧本不够长：第 ' + requests.length + ' 跳没有台词')
-    // 与真实客户端一致：思考/正文经 onDelta 流出（applyEvent 靠它把片段累进 parts）
+    // Same as the real client: reasoning/content flow out via onDelta (applyEvent accumulates fragments into parts through it)
     if (hop.reasoning) opts.onDelta?.({ reasoning: hop.reasoning })
     if (hop.content) opts.onDelta?.({ content: hop.content })
     return { content: hop.content, reasoning: hop.reasoning ?? '', toolCalls: hop.toolCalls ?? [], finishReason: 'stop' }
@@ -37,7 +39,7 @@ function fakeStream(script: Array<{ content: string; reasoning?: string; toolCal
   return { requests, stream }
 }
 
-/** 按 useAgent 的方式把事件累加进 parts（applyEvent 已含 hop 标记的处理） */
+/** Accumulate events into parts the way useAgent does (applyEvent already handles hop markers) */
 async function runTurn(
   script: Parameters<typeof fakeStream>[0],
   userText: string,
@@ -57,7 +59,7 @@ async function runTurn(
   return { requests, parts }
 }
 
-/** 把「实发过的用户消息 + 累加出的回复 parts」还原成下一轮的历史，并拼上系统提示词 */
+/** Rebuild the next turn's history from "user messages actually sent + accumulated reply parts", and prepend the system prompt */
 function nextTurnRequests(userText: string, parts: AgentPart[]): ChatMessage[] {
   const user: ConversationMessage = { id: 'u1', role: 'user', parts: [{ type: 'text', text: userText }], ts: 0 }
   const assistant: ConversationMessage = { id: 'a1', role: 'assistant', parts, ts: 0 }
@@ -79,7 +81,7 @@ describe('toChatHistory 与 runtime 实发的逐跳镜像', () => {
     const lastHop = requests[1]
     expect(next.length).toBeGreaterThan(lastHop.length)
     expect(next.slice(0, lastHop.length)).toEqual(lastHop)
-    // 末尾追加的是最后一跳自己的正文（它当时还没来得及随任何请求发出）
+    // The tail appends the last hop's own content (it had not yet been sent with any request)
     expect(next[lastHop.length]).toEqual({ role: 'assistant', content: '读完了，下面开讲。' })
   })
 
@@ -99,7 +101,7 @@ describe('toChatHistory 与 runtime 实发的逐跳镜像', () => {
       userText,
     )
     const lastHop = requests[1]
-    // 实发结构：一条 assistant 带两条 tool_calls，紧跟两条 tool 返回
+    // Actually sent shape: one assistant with two tool_calls, followed by two tool returns
     expect(lastHop[2]).toMatchObject({ role: 'assistant', tool_calls: [{ id: 'call-a' }, { id: 'call-b' }] })
     expect(lastHop[3]).toMatchObject({ role: 'tool', tool_call_id: 'call-a' })
     expect(lastHop[4]).toMatchObject({ role: 'tool', tool_call_id: 'call-b' })
@@ -152,7 +154,7 @@ describe('toChatHistory 与 runtime 实发的逐跳镜像', () => {
       ],
       userText,
     )
-    // 第二跳的请求里，第一跳的 assistant 消息必须带着思考回传（GLM 缺了直接 400）
+    // In the second hop's request, the first hop's assistant message must carry its reasoning back (GLM returns 400 without it)
     expect(requests[1][2]).toMatchObject({
       role: 'assistant',
       content: '让我先想一下。',
@@ -160,9 +162,9 @@ describe('toChatHistory 与 runtime 实发的逐跳镜像', () => {
     })
     const next = nextTurnRequests(userText, parts)
     expect(next.length).toBeGreaterThan(requests[1].length)
-    // 字节级前缀：JSON.stringify 连键序一起比——前缀门禁与线上缓存认的就是这份字节
+    // Byte-level prefix: JSON.stringify compares key order too — that is exactly the byte string the prefix gate and online cache match on
     expect(JSON.stringify(next.slice(0, requests[1].length))).toBe(JSON.stringify(requests[1]))
-    // 最后一跳的正文（当时还没随任何请求发出）也要带上自己的思考
+    // The last hop's content (not yet sent with any request) must carry its own reasoning too
     expect(next[requests[1].length]).toEqual({
       role: 'assistant',
       content: '读完了，下面开讲。',
@@ -188,27 +190,27 @@ describe('toChatHistory 与 runtime 实发的逐跳镜像', () => {
       ctx: { nodeId: 'n1', goalId: 'g1' },
       stream,
       onEvent: (e: AgentEvent) => applyEvent(parts, e),
-      // 与 useAgent 的回调同一套动作：边界上把模块记成回复的片段，文本交回 runtime；
-      // 只注一次——key 入账后队列就空了（再注会违反去重，这里如实模拟）
+      // Same action set as the useAgent callback: at the boundary the module is recorded as a reply fragment, text goes back to the runtime;
+      // Injected once only — once the key is recorded the queue is empty (a second injection would violate dedup; this mirrors it faithfully)
       injections: async () => {
         if (injected) return null
         injected = true
         parts.push({ type: 'prompt-module', key: 'sdoc', text: MODULE })
-        // 模块是「怎么做」的声明：以 assistant 边进历史（与轮前的模块消息同一分工）
+        // The module is a "how-to" declaration: it enters history as an assistant side (same split of duties as the pre-turn module message)
         return { role: 'assistant' as const, content: MODULE }
       },
     })
     expect(requests.length).toBe(2)
-    // 实发：第二跳里模块消息紧跟在工具结果之后——pushInjection 的降级规则
-    // （assistant 注入的前一条不是 user 时降 user，DeepSeek 序列约束）使它以 user 发出
+    // Actually sent: in the second hop the module message follows the tool result — pushInjection's
+    // downgrade rule (downgrade to user when the message before the assistant injection is not user, DeepSeek sequence constraint) sends it as user
     const lastHop = requests[1]
     expect(lastHop[lastHop.length - 1]).toEqual({ role: 'user', content: MODULE })
-    // 还原：模块片段在原位置变成同一条 user 消息，整份历史以最后一跳为逐字节前缀
+    // Reconstruction: the module fragment becomes the same user message in place; the whole history keeps the last hop as a byte-for-byte prefix
     const next = nextTurnRequests(userText, parts)
     expect(next.slice(0, lastHop.length)).toEqual(lastHop)
     expect(next[lastHop.length]).toMatchObject({ role: 'assistant', content: '做完了。' })
 
-    // 经 bodyFor 发往 DeepSeek 思考模型时，每条 assistant 消息必须满足 reasoning_content 契约（缺了直接报 400）
+    // When sent to the DeepSeek reasoning model via bodyFor, every assistant message must satisfy the reasoning_content contract (missing it returns 400 outright)
     const { bodyFor } = await import('../src/ai/client')
     const dsProvider = { id: 'deepseek', label: 'DeepSeek', baseUrl: 'https://api.deepseek.com', apiKey: 'k' } as ResolvedProvider
     const outgoingBody = bodyFor(dsProvider, {

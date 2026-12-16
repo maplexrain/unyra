@@ -1,5 +1,6 @@
 /**
- * 三通道（user / agent / work）与派发器：来源、时间戳、入站落账、忙时排队与跳边界注入。
+ * The three channels (user / agent / work) and the dispatcher: source, timestamp, inbound
+ * ledger, busy-time queuing, and boundary-injection injection.
  */
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { ChannelMessage, Conversation, ConversationMessage } from '../src/agent/types'
@@ -42,7 +43,7 @@ describe('通道时间戳与正文', () => {
     expect(line).toContain('Agent 通道')
     expect(line).toContain('助理龟')
 
-    // role 上下文里每条 user 侧消息的抬头：time / channel / id / roleId / roleName
+    // Header for each user-side message in the role context: time / channel / id / roleId / roleName
     const meta = channelMetaLineOf(stampOf(envelope))
     expect(meta.startsWith('[{time:')).toBe(true)
     expect(meta).toContain('time:' + formatMetaTs(envelope.ts))
@@ -66,10 +67,10 @@ describe('通道时间戳与正文', () => {
       replyMode: 'internal_assist',
     }
     const meta = channelMetaLineOf({ ...stampOf(envelope), replyMode: envelope.replyMode })
-    // 读的时候也叫 replyMode：模型只需记一个名字，不会「发时 replyMode、读时 reply」
+    // It is also called replyMode when reading: the model remembers one name only, not "replyMode on send, reply on read"
     expect(meta).toContain('replyMode:internal_assist')
     expect(meta).not.toContain('reply:internal_assist')
-    // 缺省不写这个字段（元信息越短越好）
+    // This field is omitted by default (the shorter the metadata, the better)
     expect(channelMetaLineOf(stampOf(envelope))).not.toContain('replyMode')
   })
 
@@ -111,7 +112,7 @@ describe('chat.send 三通道', () => {
       getConversation: (id) => conversations.get(id) ?? null,
       appendChannel: (id, message) => appended.push({ id, message }),
       userPeer: () => ({ kind: 'user', id: 'user', name: '用户' }),
-      resolveRoleConversation: () => null, // agent 通道走 ensure
+      resolveRoleConversation: () => null, // The agent channel goes through ensure
       ensureRoleConversation: (role, goalId) => {
         const id = 'cv:' + role + ':' + goalId
         conversations.set(id, { id, goalId, voice: role as never, messages: [], createdAt: 1, updatedAt: 1 })
@@ -192,7 +193,7 @@ describe('chat.send 三通道', () => {
     expect(appended[0]!.message.delivery).toEqual(local)
 
     await chat.send({ channel: 'user', text: '转一下 work 的交付。', deliveryFrom: 'work-msg' })
-    // 显式转发的是来源消息上的整份快照，不被本轮增量覆盖
+    // The explicit forward carries the whole snapshot from the source message, not overwritten by this round's increment
     expect(appended[1]!.message.delivery).toEqual(forwarded)
   })
 

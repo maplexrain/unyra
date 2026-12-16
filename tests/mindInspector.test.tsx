@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 /**
- * 右侧固定状态面板：role mind 上下文账 + 当前 agent 的 work 状态与各自上下文账。
+ * Right fixed status panel: role mind context account + the current agent's work status and
+ * each context account.
  */
 import { createElement, act } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -101,7 +102,7 @@ describe('MindInspector', () => {
     expect(host.textContent).toContain('读取拓扑图情况&查看文档组件')
     expect(host.textContent).toContain('发起 ask，对用户进行摸底')
     expect(host.textContent).toContain('通过 web search 和 fetch 进行系统性调研')
-    // messages 的旧账 1.2k + 当前 run 的最后一笔 4k：上下文取最后一笔 = 50%
+    // The old messages account 1.2k + the current run's last entry 4k: context takes the last entry = 50%
     expect(host.textContent).toContain('上下文 50%')
     act(() => {
       root.unmount()

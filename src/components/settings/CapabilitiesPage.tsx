@@ -150,7 +150,7 @@ function SelectField({
   )
 }
 
-/* ---------- 主体面板 ---------- */
+/* ---------- Main panel ---------- */
 
 interface CapsPageProps {
   onToast: (msg: string) => void
@@ -254,7 +254,7 @@ export function CapabilitiesPage({ onToast }: CapsPageProps) {
           />
         </div>
 
-        {/* 动态配置项 */}
+        {/* Conditional settings */}
         {caps.tts.mode === 'deepseek' && (
           <div className="mt-3 border-t border-line/50 pt-2.5">
             <div className="max-w-xs">
@@ -333,7 +333,7 @@ export function CapabilitiesPage({ onToast }: CapsPageProps) {
           />
         </div>
 
-        {/* 动态配置项 */}
+        {/* Conditional settings */}
         {caps.stt.mode !== 'off' && (
           <div className="mt-3 border-t border-line/50 pt-2.5 flex flex-col gap-2.5">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 max-w-lg">
@@ -444,7 +444,7 @@ export function CapabilitiesPage({ onToast }: CapsPageProps) {
           />
         </div>
 
-        {/* 动态配置项 */}
+        {/* Conditional settings */}
         {caps.ocr.mode === 'deepseek' && (
           <div className="mt-3 border-t border-line/50 pt-2.5">
             <div className="max-w-xs">
@@ -486,13 +486,13 @@ export function CapabilitiesPage({ onToast }: CapsPageProps) {
         )}
       </section>
 
-      {/* 4. DeepSeek Files API（可选能力） */}
+      {/* 4. DeepSeek Files API (optional capability) */}
       <FilesPanel onToast={onToast} />
     </div>
   )
 }
 
-/* ---------- Files API 文件管理 ---------- */
+/* ---------- Files API file management ---------- */
 
 function FilesPanel({ onToast }: CapsPageProps) {
   const [, forceRender] = useState(0)

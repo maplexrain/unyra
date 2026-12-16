@@ -1,5 +1,6 @@
 /**
- * 内容生成必须走群聊：画布侧发出的任务要同时落进群聊流水，并唤醒被 @ 的 role。
+ * Content generation must go through group chat: tasks sent from the canvas side land
+ * in the group chat flow and wake up the @-mentioned role.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { emptyLearnStore } from '../../src/learn/store/empty'

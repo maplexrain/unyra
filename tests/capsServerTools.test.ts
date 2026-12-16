@@ -1,8 +1,9 @@
 /**
- * 服务端工具注入（ai/client 的 bodyFor）：DeepSeek 的两个服务端工具
- * （deepseek_web_search / deepseek_read_url）只在 work 层显式开启时注入；
- * 可以与本地 execute 沙箱共存，回传由 runtime 的 server_tool_calls 处理。
- * 非 OpenAI 协议、非 flash 模型、未声明支持时一律不注入。
+ * Server-tool injection (ai/client's bodyFor): DeepSeek's two server tools
+ * (deepseek_web_search / deepseek_read_url) are injected only when explicitly
+ * enabled at the work layer; they can coexist with the local execute sandbox,
+ * and callbacks are handled by the runtime's server_tool_calls.
+ * Not injected for non-OpenAI protocols, non-flash models, or unsupported declarations.
  */
 
 import { describe, expect, it } from 'vitest'

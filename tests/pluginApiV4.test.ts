@@ -1,7 +1,7 @@
 /** @vitest-environment happy-dom */
 /**
- * v4 三组能力的权限边界：没在 manifest 声明 page / speech，调用当场抛错；
- * 声明后 page.marks 的操作落到 pluginPage 的 owner 层。
+ * Permission boundaries for the three v4 capability groups: calling page / speech without declaring it in the manifest throws immediately;
+ * after declaration, page.marks operations land on the pluginPage owner layer.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 

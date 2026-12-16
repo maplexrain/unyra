@@ -1,4 +1,4 @@
-/** 本文件负责：试卷的展示口径与读盘负载——标签、时限、阶段、历次成绩摘要，以及 api.exam.read 回给模型的那份 JSON。 */
+/** This file owns: the exam paper's display shape and the read-load — labels, time limit, phase, past score summaries, and the JSON returned to the model by api.exam.read. */
 
 import type {
   AttemptStatus,
@@ -12,7 +12,7 @@ import type {
 import { examTotalPoints, hasAnswerValue, isAutoGradable } from './grade'
 import { t } from '../../i18n'
 
-/** 时限下限：每题至少 2 分钟（仅下限，Agent 该按题量与难度往上给） */
+/** Time-limit floor: at least 2 minutes per question (floor only; the Agent should go higher based on question count and difficulty) */
 export const EXAM_MINUTES_PER_QUESTION = 2
 
 export function examMinutesFloor(questionCount: number): number {
@@ -20,8 +20,9 @@ export function examMinutesFloor(questionCount: number): number {
 }
 
 /**
- * 校验 Agent 给的时限。小测恒为 0（不限时）；其余必须 ≥ 下限。
- * 失败时那句 message 原样回给模型——它看不到自己的入参，只有这句话能帮它改。
+ * Validate the time limit the Agent gave. A quiz is always 0 (untimed); others must be ≥ the floor.
+ * On failure that message is returned to the model verbatim — it cannot see its own arguments,
+ * so only this sentence can help it correct.
  */
 export function resolveExamMinutes(
   raw: unknown,
@@ -52,7 +53,7 @@ export function resolveExamMinutes(
   return { ok: true, minutes }
 }
 
-/** 读盘 / 迁移用的兜底时限：老卷子没有 minutes，按 1.5 倍下限补一个 */
+/** Fallback time limit for loading / migration: old papers have no minutes, backfill 1.5× the floor */
 export function fallbackMinutes(kind: ExamKind, questionCount: number): number {
   if (kind === 'quiz') return 0
   return Math.max(EXAM_MINUTES_PER_QUESTION, Math.ceil(examMinutesFloor(questionCount) * 1.5))
@@ -67,7 +68,7 @@ export const EXAM_KIND_LABEL: Record<ExamKind, string> = {
   exam: '大考',
 }
 
-/** 各类型的题量规模（写进提示词，由 Agent 把握） */
+/** Question-count scale per kind (written into the prompt for the Agent to gauge) */
 export const EXAM_KIND_SIZE: Record<ExamKind, string> = {
   quiz: '10 题左右',
   test: '20~30 题',
@@ -81,13 +82,13 @@ export const EXAM_LEVEL_LABEL: Record<ExamLevel, string> = {
   extreme: '极难',
 }
 
-/** 试卷在列表里那一行：类型 · 难度 · 时限（列表、副本页签、状态条都用它，口径只此一处） */
+/** The paper's row in the list: kind · level · time limit (used by list, copy tab, status bar; the single source of shape) */
 export function examMetaLine(exam: Exam): string {
   const limit = exam.minutes > 0 ? t('{0} 分钟', exam.minutes) : t('不限时')
   return t(EXAM_KIND_LABEL[exam.kind]) + ' · ' + t(EXAM_LEVEL_LABEL[exam.level]) + ' · ' + limit
 }
 
-/** 时长那一行：12 分 30 秒；不足一分钟只写秒 */
+/** Duration row: 12 min 30 s; under a minute only seconds are written */
 export function formatDuration(ms: number): string {
   const total = Math.max(0, Math.round(ms / 1000))
   const min = Math.floor(total / 60)
@@ -95,7 +96,7 @@ export function formatDuration(ms: number): string {
   return min > 0 ? t('{0} 分 {1} 秒', min, sec) : t('{0} 秒', sec)
 }
 
-/** 一份试卷在界面上呈现为什么（由**最新那一次考试**决定） */
+/** What a paper presents as in the UI (decided by the **latest attempt**) */
 export type ExamPhase = 'unattempted' | 'ongoing' | 'submitted' | 'graded' | 'abandoned'
 
 export function examPhase(exam: Exam): ExamPhase {
@@ -111,21 +112,25 @@ export const EXAM_PHASE_LABEL: Record<ExamPhase, string> = {
   abandoned: '已放弃',
 }
 
-/** 考过没有——决定删除时的确认档位（考过的要列清连带删掉什么） */
+/** Whether an attempt exists — decides the confirm tier on delete (an attempted one must list what gets deleted along with it) */
 export function examAttempted(exam: Exam): boolean {
   return exam.attempts.length > 0
 }
 
 /**
- * 这份试卷能不能被 **Agent** 删掉（api.exam.delete 走这条路）。
- * 能删回 null，不能删回「为什么不能」——这句话要原样回给模型，所以是人话。
+ * Whether this paper may be deleted by the **Agent** (api.exam.delete goes through this path).
+ * Deletable returns null; non-deletable returns "why not" — that sentence goes back to the model
+ * verbatim, so it is plain language.
  *
- * 判据放在这里而不是工作区里：这是「不许删用户的东西」那条规矩，
- * 值得被 Node 探针一条条钉住（见 scripts/agent-ops.test.ts 的出题一节）。
+ * The judgment lives here, not in the workspace: this is the "never delete the user's things"
+ * rule, worth pinning down line by line with Node probes (see the exam-authoring section of
+ * scripts/agent-ops.test.ts).
  *
- * **考过的卷子 Agent 删不掉**：那是学习记录（作答、单题耗时、切屏、判分、错题讲解），
- * 该不该连坐由用户决定——他在悬浮组的试卷列表里能看到「会连带删掉什么」并二次确认。
- * 没考过的空卷子（含出错了的废稿）照旧由 Agent 随手清理，不必麻烦用户。
+ * **An attempted paper cannot be deleted by the Agent**: it is a learning record (answers,
+ * per-question time, screen blurs, grading, mistake explanations); whether to sweep it along is
+ * the user's call — in the floating group's paper list they see "what gets deleted along with it"
+ * and confirm a second time. Unattempted blank papers (including botched drafts) are still cleaned
+ * up by the Agent freely, no need to bother the user.
  */
 export function examDeleteBlock(exam: Exam): string | null {
   if (!exam.attempts.length) return null
@@ -138,36 +143,37 @@ export function examDeleteBlock(exam: Exam): string | null {
 
 
 /**
- * api.exam.read() 回给模型的那份负载（字符串化后的 JSON）。
+ * The load api.exam.read() returns to the model (stringified JSON).
  *
- * 抽成纯函数有两个理由：分支不少（没有卷 / 草稿 / 待阅卷 / 已判分各一套话），
- * 而它是模型判断「现在能做什么」的唯一依据；再就是「没有卷子也是一种答案」这条口径
- * 得能被 Node 探针钉住——它原先正是那个被判成「调用失败」的分支。
+ * Two reasons to pull it into a pure function: there are several branches (no paper / draft /
+ * submitted for grading / graded each with its own wording), and it is the model's only basis
+ * for judging "what can be done now"; also the "no paper is itself an answer" shape must be
+ * pin-downable by Node probes — that used to be the branch judged as "call failed".
  *
- * 形状上有一处刻意：题目全文给的是**最新那一份**（字段 `questions`），
- * 另用 `history` 列出这个知识点的全部试卷与它们的 id、状态——
- * api.exam.delete({ id }) 要按 id 指名，只给最新一份的话旧废稿就没法清理了。
+ * One deliberate shape choice: the full questions are given for the **latest attempt** (field
+ * `questions`), while `history` lists every paper for this knowledge point with its id and status —
+ * api.exam.delete({ id }) names by id; giving only the latest would leave old drafts uncleaned.
  */
-/** 交卷 / 放弃时结算超时：时限内结束是 0；不限时的卷子恒为 0 */
+/** Overtime settled on submit / abandon: ending within the limit is 0; an untimed paper is always 0 */
 export function attemptOvertimeMs(exam: Exam, attempt: ExamAttempt, endedAt: number): number {
   if (exam.minutes <= 0) return 0
   return Math.max(0, endedAt - (attempt.startedAt + exam.minutes * 60_000))
 }
 
-/** 时限的绝对时刻；不限时回 null（考试窗口据此决定要不要倒计时） */
+/** Absolute deadline moment; untimed returns null (the exam window decides whether to count down from this) */
 export function attemptDeadline(exam: Exam, attempt: ExamAttempt): number | null {
   return exam.minutes > 0 ? attempt.startedAt + exam.minutes * 60_000 : null
 }
 
-/** 用时（毫秒）；还在考时算到 now */
+/** Time used (ms); while still sitting the exam, count up to now */
 export function attemptDurationMs(attempt: ExamAttempt, now = Date.now()): number {
   return Math.max(0, (attempt.endedAt ?? now) - attempt.startedAt)
 }
 
 /**
- * 及格线：卷面 60%。
- * 这与 Agent 判分写的 attempt.passed（=完全掌握）是两条不同的线：及格是卷面分数的事，
- * 不必等 Agent 回来裁决。
+ * Pass line: 60% of the paper score.
+ * This is a different line from attempt.passed written by Agent grading (= full mastery): passing
+ * is a paper-score matter, no need to wait for the Agent's verdict.
  */
 export const EXAM_PASS_RATIO = 0.6
 
@@ -176,22 +182,22 @@ export function attemptScore(attempt: ExamAttempt | undefined): number {
 }
 
 
-/** 一次考试的梗概：列表与历史 tip 都用它，模型也只看到这一层（题太多时不必全读） */
+/** Summary of one attempt: used by list and history tip; the model sees only this layer (when there are too many questions, not all need reading) */
 export interface AttemptBrief {
   id: string
   status: AttemptStatus
   startedAt: number
   endedAt?: number
-  /** 用时（毫秒）；还在考时算到 now */
+  /** Time used (ms); while still sitting the exam, count up to now */
   durationMs: number
-  /** 交卷/放弃时结算的超时；还在考时是 0 */
+  /** Overtime settled on submit / abandon; 0 while still sitting */
   overtimeMs: number
-  /** 有几条输入发生在时限之后 */
+  /** How many inputs arrived after the time limit */
   overtimeInputs: number
-  /** 切屏次数与总时长 */
+  /** Screen-blur count and total duration */
   blurCount: number
   blurMs: number
-  /** 判分后的得分；没判分是 null */
+  /** Score after grading; null when not graded */
   score: number | null
   total: number
   answered: number
@@ -221,7 +227,7 @@ export function attemptBrief(exam: Exam, attempt: ExamAttempt, now = Date.now())
   }
 }
 
-/** 这一次考错了哪些题（判分之后才有意义）——错题讲解与薄弱项判断的原料 */
+/** Which questions this attempt got wrong (meaningful only after grading) — raw material for mistake explanations and weak-point judgment */
 export function wrongQuestions(
   exam: Exam,
   attempt: ExamAttempt,
@@ -235,7 +241,7 @@ export function wrongQuestions(
   return out
 }
 
-/** 历次考试（新到老），带上那次考错的题——「他反复错在哪」才是薄弱项 */
+/** Past attempts (newest to oldest), with the questions that attempt got wrong — "where he repeatedly slips" is what marks a weak point */
 export function attemptHistory(
   exams: Exam[],
   limit = 20,
@@ -249,29 +255,33 @@ export function attemptHistory(
 const isoDate = (ms: number): string => new Date(ms).toISOString().slice(0, 10)
 
 /**
- * api.exam.read() 回给模型的那份负载（字符串化后的 JSON）。
+ * The load api.exam.read() returns to the model (stringified JSON).
  *
- * 抽成纯函数有两个理由：分支不少（没有卷 / 出好了没考 / 正在考 / 待判分 / 已判分 / 已放弃
- * 各一套话），而它是模型判断「现在能做什么」的唯一依据；再就是「没有卷子也是一种答案」
- * 这条口径得能被 Node 探针钉住——它原先正是那个被判成「调用失败」的分支。
+ * Two reasons to pull it into a pure function: there are several branches (no paper / drafted
+ * but unattempted / ongoing / submitted / graded / abandoned, each with its own wording), and it
+ * is the model's only basis for judging "what can be done now"; also the "no paper is itself an
+ * answer" shape must be pin-downable by Node probes — that used to be the branch judged as "call
+ * failed".
  *
- * 形状上有一处刻意：题目全文只给**要看的那一次考试**（字段 `questions`），
- * 另用 `history` 列出这个知识点的历次考试——判分与错题讲解都要看历史：
- * 「他这次错在哪」和「他反复错在哪」是两句不同的话，后者才是薄弱项。
- * history 每条带 `weak`（那次考错的题），模型据此找模式，不必把每份卷子都读一遍。
+ * One deliberate shape choice: the full questions are given only for the **attempt in view**
+ * (field `questions`), while `history` lists this knowledge point's past attempts — grading and
+ * mistake explanations both read history: "where he slipped this time" and "where he repeatedly
+ * slips" are two different sentences, the latter being the weak point. Each history entry carries
+ * `weak` (the questions that attempt got wrong), so the model finds patterns without reading every
+ * paper.
  */
 export function examReadPayload(input: {
-  /** 这个知识点的全部试卷，按创建时间升序（与 store 里一致）；一份都没有就传空数组 */
+  /** Every paper for this knowledge point, sorted by creation time ascending (same as in the store); pass an empty array if none */
   exams: Exam[]
-  /** 下级知识：组卷时可据此取材 */
+  /** Child knowledge: may draw material from these when composing the paper */
   childNodes: Array<{ title: string; description: string }>
-  /** 要看的那一次考试；省略 = 最新一份试卷的最新一次 */
+  /** The attempt in view; omitted = the latest attempt of the newest paper */
   attemptId?: string
-  /** 现在（毫秒）：正在考的那一次要用它算已用时；注入以便测试 */
+  /** Now (ms): the ongoing attempt counts time used from it; injected for testing */
   now?: number
-  /** 题目分页：从第几题开始（0 基）；省略 = 0 */
+  /** Question pagination: which question to start from (0-based); omitted = 0 */
   offset?: number
-  /** 一次回多少题；省略 = 30。判分要逐题，页尾会告诉你下一页从哪开始 */
+  /** How many questions per page; omitted = 30. Grading goes question by question; the page tail tells where the next page starts */
   limit?: number
 }): string {
   const { exams, childNodes, attemptId } = input
@@ -298,8 +308,9 @@ export function examReadPayload(input: {
 
   const brief = attempt ? attemptBrief(paper, attempt, now) : null
   /*
-   * 分页是默认行为：50 题卷连同选项 / 参考答案 / rubric 一次能顶掉半窗上下文。
-   * 小卷（≤30 题）仍然一次给全；大卷由页尾的 nextOffset 指引逐页读。
+   * Pagination is the default: a 50-question paper with options / reference answers / rubric
+   * could swallow half the context window in one pass. A small paper (≤30 questions) is still
+   * given in full; a large one is read page by page, guided by nextOffset at the page tail.
    */
   const totalQuestions = paper.questions.length
   const limit = Math.max(1, Math.min(Math.round(input.limit ?? 30), totalQuestions || 1))
@@ -375,6 +386,25 @@ export function examReadPayload(input: {
               ...brief,
               startedAt: new Date(brief.startedAt).toISOString().slice(0, 16).replace('T', ' '),
               ...(brief.endedAt ? { endedAt: new Date(brief.endedAt).toISOString().slice(0, 16).replace('T', ' ') } : {}),
+            },
+          }
+        : {}),
+      ...(attempt
+        ? {
+            record: {
+              node: `att-${attempt.id.replace(/[^0-9a-zA-Z-]+/g, '-')}`,
+              kind: 'html',
+              note:
+                '这一次作答的完整记录是**试卷节点下面的一枚 HTML 节点**，不是试卷数据：卷面（题目/分值）在试卷上，' +
+                '作答、判分、讲解都在这份记录上。读它用 api.exam.read，写它用 api.exam.grade / api.exam.explain，' +
+                '写完 HTML 会重新生成，不要手写数据文件。',
+              paths: {
+                status: `#${attempt.id}.status`,
+                score: `#${attempt.id}.score`,
+                summary: `#${attempt.id}.summary`,
+                explanation: `#${attempt.id}.explanation`,
+                question: `#${attempt.id}.q<序号>.result.{score|correct|comment}`,
+              },
             },
           }
         : {}),
@@ -460,9 +490,9 @@ export const QUESTION_TYPE_LABEL: Record<ExamQuestionType, string> = {
 }
 
 /**
- * 题型分布，一句人话（如「单选题 6 / 多选题 2 / 对错题 2」）。
- * 出题回执里带上它：模型写了 judge，回执里会出现「对错题」——
- * 这是它确认「自己写的题型被认成了什么」的唯一机会。
+ * Question-type mix in plain words (e.g. "single 6 / multiple 2 / truefalse 2").
+ * Carried in the authoring receipt: after the model writes judge, the receipt shows the
+ * truefalse type — this is its only chance to confirm "what its written type was recognized as".
  */
 export function questionsMix(questions: ExamQuestion[]): string {
   const count = new Map<ExamQuestionType, number>()
@@ -470,7 +500,7 @@ export function questionsMix(questions: ExamQuestion[]): string {
   return [...count.entries()].map(([t, n]) => QUESTION_TYPE_LABEL[t] + ' ' + n).join(' / ')
 }
 
-/** 归一化试卷类型 / 等级，非法值回落到默认 */
+/** Normalize paper kind / level; invalid values fall back to the default */
 export function normalizeKind(raw: unknown): ExamKind {
   return EXAM_KINDS.includes(raw as ExamKind) ? (raw as ExamKind) : 'quiz'
 }

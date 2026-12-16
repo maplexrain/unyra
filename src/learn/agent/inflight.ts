@@ -1,52 +1,61 @@
 /**
- * 这个文件负责「一轮回复的两端」：轮次进行中的增量落库（upsertAssistantInFlight）与
- * 进程被杀后的载入恢复（recoverInterruptedTurn）。
+ * This file owns "both ends of one reply": in-progress incremental persistence
+ * (upsertAssistantInFlight) and load-time recovery after the process was killed
+ * (recoverInterruptedTurn).
  *
- * 背景：assistant 的回复过去要等整轮 agent loop 跑完才落库，进程被杀（崩溃 / 强杀 / 断电）
- * 就丢掉一整轮——而工具调用的**副作用**（写文档、改节点）早就落库了，记录却没了，
- * 导师下一轮完全不知道自己做到哪一步。现在回复在跑的过程中就分次进会话：
- * 工具卡片（调用/返回）是「导师做过什么」的账，里程碑事件一出现就落；流式正文走节流，
- * 最多丢一个 TURN_FLUSH_MS 的增量。
+ * Background: assistant replies used to persist only after the whole agent loop finished, so a
+ * process kill (crash / forced kill / power loss) lost the entire turn — while the tool-call
+ * **side effects** (writing docs, changing nodes) had already persisted, leaving no record, and
+ * the mentor had no idea where it got to on the next turn. Now the reply enters the session in
+ * slices as it runs: tool cards (call/return) are the ledger of "what the mentor did" and persist
+ * the moment a milestone event appears; streaming body is throttled, losing at most one
+ * TURN_FLUSH_MS increment.
  *
- * 「没收口」的唯一判据是会话上的 **inflight 标记**（agent/types 的 Conversation.inflight）：
- * 轮次开始时写上、收口时清掉。所以恢复只发生在真被杀的轮次上——用户点「停止」的轮次
- * 走正常收口，不会被误标；老数据没有这个标记，也不会被误伤。
+ * The only signal of an "unsettled" turn is the **inflight marker** on the conversation
+ * (Conversation.inflight in agent/types): set at turn start, cleared on settle. So recovery only
+ * applies to turns that were really killed — a turn where the user pressed stop settles normally
+ * and is not mislabeled; old data without this marker is not touched either.
  */
 import type { Conversation, ConversationMessage } from '../../agent/types'
 import { t } from '../../i18n'
 
-/** 流式正文/思考的落库节流间隔；里程碑事件（工具调用/返回、运行时提示）不等它，立刻落 */
+/** Flush interval for persisting streaming body/thinking; milestone events (tool call/return, runtime notice) do not wait for it and persist immediately */
 export const TURN_FLUSH_MS = 2000
 
-/** 中断恢复时给没跑完的执行补的回执文案；导师下一轮读到它才知道自己做到哪一步 */
+/** Receipt text appended to an unfinished execution on interruption recovery; the mentor reads it on the next turn to see where it got to */
 const INTERRUPTED_RESULT = '（这次执行没有完成：应用退出时它还在运行，结果未知）'
 
 /**
- * 中断说明的正文（界面图标由 NoticeBlock 画，文字里不带 ⚠️）。
- * 导出它是为了两处对上：一处是上面这句说明的生成，另一处是消息列表里
- * 「继续」按钮的判据——只有中断说明才配得上那个按钮（见 isInterruptedNotice）。
+ * Body of the interrupted notice (the UI icon is drawn by NoticeBlock; the text carries no ⚠️).
+ * Exported so the two sides match: one is generating this notice above, the other is the "continue"
+ * button's gate in the message list — only an interrupted notice qualifies for that button
+ * (see isInterruptedNotice).
  */
 export const INTERRUPTED_NOTICE = '这一轮回复在应用退出时被中断，以上是中断前保存的进度。'
 
 /**
- * 这条提示是不是「应用退出被中断」的说明。
- * 老版本写入的文案带 ⚠️ 前缀、且可能是英文翻译——按两个语种的关键片段匹配，
- * 不比整句：文案改动一两个字也不至于把按钮弄丢。
+ * Whether this notice is the "interrupted when the app exited" message.
+ * Copy written by older versions carries a ⚠️ prefix and may be an English translation — match
+ * on key fragments of both languages, not the whole sentence: changing a word or two must not
+ * lose the button.
  */
 export function isInterruptedNotice(text: string): boolean {
   return text.includes('应用退出时被中断') || text.includes('interrupted when the app exited')
 }
 
 /**
- * 把正在跑的回复整条替换进会话：第一次是追加，之后按固定 id 替换（msg.id 由轮次开始时定下）。
- * settle=true 表示轮次收口（正常结束或被用户停止）：同时清掉 inflight 标记，载入恢复不再认它。
+ * Replace the running reply wholesale into the conversation: the first time it is appended,
+ * afterwards replaced by fixed id (msg.id is set at turn start).
+ * settle=true means the turn has settled (normal end or stopped by the user): also clear the
+ * inflight marker, so load-time recovery no longer recognizes it.
  */
 export function upsertAssistantInFlight(conv: Conversation, msg: ConversationMessage, settle = false): Conversation {
   const existing = conv.messages.find((m) => m.id === msg.id)
   /*
-   * 轮内增量落库会反复替换同一条 assistant：时间戳只在第一次落库时定，
-   * 后续更新沿用旧值。否则每 flush 一次 ts 就往前跳，消息列表里的时间会
-   * 变成「最后一次写入」而不是「这条回复开始的时间」。
+   * In-turn incremental persistence replaces the same assistant message repeatedly: the timestamp
+   * is set only on first persist, later updates keep the old value. Otherwise every flush would
+   * push ts forward, and the message list time would read "last write" instead of "when this reply
+   * started".
    */
   const next = existing ? { ...msg, ts: existing.ts } : msg
   const exists = Boolean(existing)
@@ -54,12 +63,23 @@ export function upsertAssistantInFlight(conv: Conversation, msg: ConversationMes
   return { ...conv, messages, updatedAt: Date.now(), ...(settle ? { inflight: undefined } : {}) }
 }
 
+/** Clear an empty turn marker without creating an empty assistant message. */
+export function clearInFlightIfOwned(conv: Conversation, messageId: string): Conversation {
+  if (conv.inflight?.messageId !== messageId) return conv
+  return { ...conv, inflight: undefined, updatedAt: Date.now() }
+}
+
 /**
- * 载入时的中断恢复：inflight 标记还在 = 那一轮没跑完进程就没了。
- * - 已有正文/工具片段：还在跑的执行补一条「结果未知」的回执（保持调用/返回成对，
- *   服务端的配对校验不受影响），末尾加一条中断说明——**模型也要读得到**，下一轮才接得上；
- * - 一个片段都没有：整条丢弃，用户消息原地留着（如实反映「发了但没等到回复」）；
- * - 标记清掉：恢复本身要幂等，第二次载入不再补第二条说明。
+ * Interruption recovery at load time: the inflight marker still present = the process died before
+ * that turn finished.
+ * - Body/tool parts already present: append a "result unknown" receipt to the still-running
+ *   execution (keeping call/return paired, so server-side pairing checks are unaffected), and
+ *   one interrupted notice at the end — the **model must read it too**, so the next turn can pick
+ *   up;
+ * - No parts at all: drop the whole message, keep the user message in place (honestly reflecting
+ *   "sent but no reply waited for");
+ * - Clear the marker: recovery itself must be idempotent, so a second load does not add a second
+ *   notice.
  */
 export function recoverInterruptedTurn(conv: Conversation): Conversation {
   const inflight = conv.inflight

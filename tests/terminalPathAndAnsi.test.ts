@@ -90,15 +90,15 @@ describe('terminalPath and ansi utils', () => {
   })
 
   it('appendTerminalOutput merges non-newline chunks and respects max lines', () => {
-    // 初始空行追加
+    // Append an initial empty line
     let lines = appendTerminalOutput([], 'hello ')
     expect(lines).toEqual(['hello '])
 
-    // 无换行连续追加合并到同一行（流式打字与进度条刷新）
+    // Consecutive chunks without newlines merge onto the same line (streaming typing and progress-bar refresh)
     lines = appendTerminalOutput(lines, 'world\n')
     expect(lines).toEqual(['hello world\n'])
 
-    // 有换行后追加开启新一行
+    // A chunk after a newline opens a new line
     lines = appendTerminalOutput(lines, 'line 2\n')
     expect(lines).toEqual(['hello world\n', 'line 2\n'])
   })
@@ -147,7 +147,7 @@ describe('terminalPath and ansi utils', () => {
       expect(mockProcess.create).toHaveBeenCalled()
       expect(mockProcess.start).toHaveBeenCalledWith('proc_123')
 
-      // 模拟主进程推送流式输出
+      // Simulate the main process pushing streaming output
       const dataCb = capturedDataCallback as any
       dataCb?.({
         process_id: 'proc_123',
@@ -162,7 +162,7 @@ describe('terminalPath and ansi utils', () => {
 
       expect(receivedChunks).toEqual(['Running tests...\n', '10 passed\n'])
 
-      // 模拟进程退出
+      // Simulate process exit
       const exitCb = capturedExitCallback as any
       exitCb?.({
         process_id: 'proc_123',

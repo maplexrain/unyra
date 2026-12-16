@@ -39,12 +39,12 @@ describe('computeRelations', () => {
     const store = makeTestStore()
     const rels = computeRelations(store, 'node-b', { kind: 'teach', nodeId: 'node-b' })
 
-    // 上级：node-a 是直接父文档
+    // Parent: node-a is the direct parent document
     expect(rels.parents.map((p) => ({ id: p.id, kind: p.kind, badge: p.badgeLabel }))).toEqual([
       { id: 'node-a', kind: 'doc', badge: '文档' },
     ])
 
-    // 下级：直接子文档 node-d，以及 node-b 的笔记、超级文档、试卷
+    // Children: direct child node-d, plus node-b's notes, superdoc, and exam
     expect(rels.children.map((c) => ({ id: c.id, kind: c.kind, badge: c.badgeLabel }))).toEqual([
       { id: 'node-d', kind: 'doc', badge: '文档' },
       { id: 'note-b1', kind: 'file', badge: '文件' },
@@ -53,7 +53,7 @@ describe('computeRelations', () => {
       { id: 'exam-b1', kind: 'exam', badge: '试卷' },
     ])
 
-    // 同级：应该找到共享 node-a 父级的 node-c (文档)
+    // Siblings: node-c (doc) sharing the node-a parent should be found
     expect(rels.siblings.map((s) => ({ id: s.id, kind: s.kind, badge: s.badgeLabel }))).toEqual([
       { id: 'node-c', kind: 'doc', badge: '文档' },
     ])

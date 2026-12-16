@@ -10,6 +10,7 @@ import { annotationTargetsAtRange, occurrenceAt, selectionTerm } from '../annota
 import { mapRangeToSource } from '../sourceMap'
 import { isUnderstandableSelection } from '../../../shared/readingLimits'
 import type { AnnotationAnchor } from '../../learn/types'
+import { browseSelectionAt } from '../browse/selection'
 import { selectionSpan } from './bind'
 import type { SurfaceSelection } from './types'
 
@@ -79,23 +80,32 @@ export function docSelection(
   const term = selectionTerm(range)
 
   const loc = selectionSpan(root, range) ?? mapRangeToSource(root, range, source)
-  const occurrence = occurrenceAt(root, term, range)
+  const browse = browseSelectionAt(root, range, { caretX: geometry.caretX, caretY: geometry.caretY }, {
+    scope: 'doc',
+    kind: 'doc',
+  })
+  const occurrence = browse?.occurrence ?? occurrenceAt(root, term, range)
   const targets = annotationTargetsAtRange(root, range)
   const hasMark = targets.some((target) => target.mark)
-  const anchor: AnnotationAnchor = loc
+  const anchor: AnnotationAnchor = browse
     ? {
-        type: 'doc',
-        start: loc.start,
-        end: loc.end,
-        quote: term,
-        ...(loc.start > 0
-          ? { prefix: source.slice(Math.max(0, loc.start - 24), loc.start) }
-          : {}),
-        ...(loc.end < source.length
-          ? { suffix: source.slice(loc.end, Math.min(source.length, loc.end + 24)) }
-          : {}),
+        ...browse.anchor,
+        ...(loc ? { locator: { type: 'doc' as const, start: loc.start, end: loc.end } } : {}),
       }
-    : { type: 'term', term, occurrence }
+    : loc
+      ? {
+          type: 'doc',
+          start: loc.start,
+          end: loc.end,
+          quote: term,
+          ...(loc.start > 0
+            ? { prefix: source.slice(Math.max(0, loc.start - 24), loc.start) }
+            : {}),
+          ...(loc.end < source.length
+            ? { suffix: source.slice(loc.end, Math.min(source.length, loc.end + 24)) }
+            : {}),
+        }
+      : { type: 'term', term, occurrence }
 
   const rect = range.getBoundingClientRect()
   return {
@@ -106,6 +116,7 @@ export function docSelection(
     concept: isUnderstandableSelection(text),
     loc,
     anchor,
+    ...(browse ? { browse } : {}),
     targets,
     hasMark,
     anchorTop: rect.top,

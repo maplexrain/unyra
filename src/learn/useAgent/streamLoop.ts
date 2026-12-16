@@ -1,23 +1,26 @@
 /**
- * useAgent 导师轮的**流式循环**（从 useAgent.ts 原样搬出）：一次 runAgent 调用——
- * 「思考 → 工具 → 观察 → 再思考」跑到收口为止。这里负责：
- * - 每跳 usage 进 token 账（tally），实时速度与实时占用写回各自的会话槽；
- * - 流式片段进 parts 并更新 streaming 槽，里程碑事件触发立即落库（scheduleFlush）。
+ * Streaming loop of the useAgent tutor turn (carried over verbatim from useAgent.ts): one
+ * runAgent call — "thought → tool → observation → rethink" — runs until it closes out. Here we:
+ * - add each hop's usage to the token tally, writing live speed and live usage back to their
+ *   respective session slots;
+ * - push stream chunks into parts and update the streaming slot; milestone events trigger an
+ *   immediate persist (scheduleFlush).
  *
- * 收口（落库、清槽、工作流出队、压缩应用）不在这里——那是 turnClose 的事。
+ * Closeout (persist, clear slots, dequeue work, apply compression) is not here — that is turnClose's job.
  */
 
 import type { Dispatch, SetStateAction } from 'react'
 import { runAgent, type AgentInjection } from '../../agent/runtime'
 import type { resolveGlobal } from '../../ai/settings'
-import type { AgentPart, Conversation, MessageUsage } from '../../agent/types'
+import type { AgentEvent, AgentPart, Conversation, MessageUsage } from '../../agent/types'
 import type { AgentRunTarget } from '../agent/sandboxOps'
-import { applyEvent } from '../agent/events'
+import { applyEvent, applyEventBatch } from '../agent/events'
 import { toChatHistory } from '../agent/history'
 import { loadImagesById, loadImagesFor } from '../images'
 import type { StreamingSlot } from './slots'
+import { createStreamingPublisher } from './streamingPublisher'
 
-/** 这一轮的 token 账（导师轮与自由聊天共用同一份 shape）：各跳 usage 的累计与最后一跳的即时速度 */
+/** This turn's token tally (tutor turn and free chat share the same shape): cumulative usage per hop plus the last hop's instant speed */
 export interface AgentTurnTally {
   context: number
   total: number
@@ -30,15 +33,16 @@ export interface AgentTurnTally {
 }
 
 /**
- * 跑一轮导师对话的模型循环（runAgent）。调用方已把历史、工具、槽位初始化好；
- * 这个函数只负责「发请求 → 收事件 → 记账 → 更新流式槽」，直到这一轮自然收口
- * 或被中止（中止以异常的形式抛出，收口落库由调用方的 finally 接手）。
+ * The model loop for one tutor conversation turn (runAgent). The caller has already initialized
+ * history, tools, and slots; this function only handles "send request → collect events → tally
+ * → update streaming slot" until the turn closes naturally or is aborted (abort throws as an
+ * exception; closeout persistence is handled by the caller's finally).
  */
 export async function runTurnLoop(io: {
   global: ReturnType<typeof resolveGlobal>
-  /** 上下文窗口大小：实时占用圆环与收口账都要它 */
+  /** Context window size: both the live usage ring and the closeout tally need it */
   window: number
-  /** 系统提示词（对话里固化的那份，见 assembleTurnEntry） */
+  /** System prompt (the copy frozen into the conversation, see assembleTurnEntry) */
   teacherSystem: string
   history: Conversation
   tools: Parameters<typeof runAgent>[0]['tools']
@@ -53,88 +57,147 @@ export async function runTurnLoop(io: {
   setLiveUsage: Dispatch<SetStateAction<Record<string, MessageUsage>>>
   scheduleFlush: (immediate: boolean) => void
   /**
-   * 跳边界注入（见 agent/runtime 的介入通道）：Work 通道回传走这里——role 正在运行
-   * 时，work 的 host.send 交付／Agent 通道来信在它当前轮的单次 loop 结束后插入、接着
-   * 继续运行（宿主在回调里同步落库镜像片段，见 learn/roleWork/dispatch 与 agent/history）。
+   * Hop-boundary injection (see the intervention channel in agent/runtime): Work channel
+   * replies go through here — while the role is running, a work host.send delivery / an Agent
+   * channel message is inserted after the current turn's single loop finishes, then running
+   * continues (the host persists mirror fragments synchronously in the callback, see
+   * learn/roleWork/dispatch and agent/history).
    */
   injections: () => Promise<AgentInjection | null>
 }) {
-  const { global, window, teacherSystem, history, tools, ctrl, parts, tally, convKey, target, assistantId, setStreaming, setTps, setLiveUsage, scheduleFlush, injections } = io
-  await runAgent({
-    provider: global.provider,
-    model: global.model,
-    // 工作流轮的档位由触发方按三态配置解析好传进来；聊天轮用全局滑条
-    reasoningEffort: global.effort,
-    /**
-     * 系统提示词用**对话里固化的那份**（见上面的固化逻辑）：只描述目标、不含当前
-     * 节点，切节点一字不变（前缀缓存不被整段作废）；节点背景不再随消息注入，
-     * 模型需要时自己 api.node.list / 节点对象 content 现查。固化之后，这段对话
-     * 生命周期内的 system 段逐字节稳定——设置中途改动也不会把进行中的对话前缀打断。
-     */
-    system: teacherSystem,
-    /**
-     * 历史里的图片要先读回内存：落盘的只有一条引用（见 agent/types 的 MessageImage），
-     * 字节在 {目标}/images 下。调用方可能已经滤掉某些消息的 images（role 请求不挂用户附件），
-     * 这里按滤过的列表读，滤掉的那部分不会被重新读回来。
-     */
-    messages: toChatHistory(
-      history.messages,
-      // role 请求不挂用户附件图片的字节：去掉 user 消息里的 images 再加载，
-      // 但工具回传的图（res.read 看过的那张）仍保留，否则 role 会失忆。
-      await loadImagesFor(
-        history.messages.map((m) => (m.role === 'user' && m.images?.length ? { ...m, images: [] } : m)),
-      ),
-      { summary: history.summary, omitUserAttachments: true },
-    ),
-    // 工具附带的图片（res.read 看了张图）也要读成字节才能挂上：与用户消息里的图同一条路
-    loadImages: loadImagesById,
+  const {
+    global,
+    window,
+    teacherSystem,
+    history,
     tools,
-    ctx: { nodeId: target.nodeId, goalId: target.goalId },
-    signal: ctrl.signal,
-    /**
-     * 动态提示词注入已退役（2026-11 全量静态提示词），通道现在只承载**Work 交付 /
-     * Agent 来信**（host.send / chat.send → role 运行中 → 跳边界注入，见 learn/roleWork/dispatch）；
-     * 宿主的回调负责镜像落库。回复里的 prompt-module 片段形态与 toChatHistory 的补发
-     * 逻辑保留——老对话的历史里还有这种片段，还原口径不变（见 agent/history）。
-     */
+    ctrl,
+    parts,
+    tally,
+    convKey,
+    target,
+    assistantId,
+    setStreaming,
+    setTps,
+    setLiveUsage,
+    scheduleFlush,
     injections,
-    onEvent: (e) => {
-      if (e.type === 'usage') {
-        tally.turns++
-        tally.context = e.usage.input
-        tally.total += e.usage.input
-        tally.output += e.usage.output
-        tally.read += e.usage.cacheRead
-        tally.miss += Math.max(0, e.usage.input - e.usage.cacheRead)
-        tally.estimated = tally.estimated || e.usage.estimated === true
-        // 留最后一跳的值：状态条要的是「现在吐字多快」，不是全程平均
-        if (e.usage.tps) {
-          tally.tps = e.usage.tps
-          setTps((prev) => ({ ...prev, [convKey]: e.usage.tps as number }))
-        }
-        // 圆环的实时账：每跳结束就重算一份（与轮末落库的 shape 完全一致）
-        setLiveUsage((prev) => ({
-          ...prev,
-          [convKey]: {
-            contextTokens: tally.context,
-            contextWindow: window,
-            totalTokens: tally.total,
-            outputTokens: tally.output,
-            cacheReadTokens: tally.read,
-            cacheMissTokens: tally.miss,
-            estimated: tally.estimated,
-            ...(tally.tps ? { tps: tally.tps } : {}),
-          },
-        }))
-      } else if (e.type === 'pace') {
-        // 输出中的实时估算：每秒一条，先撑起数字，结束时由精确值替换
-        setTps((prev) => ({ ...prev, [convKey]: e.tps }))
-      }
-      applyEvent(parts, e)
-      // 里程碑立即落库，流式内容节流（见 flushTurn 的说明）
-      if (e.type === 'tool-call' || e.type === 'tool-result' || e.type === 'notice') scheduleFlush(true)
-      else if (e.type === 'text' || e.type === 'thinking') scheduleFlush(false)
-      setStreaming((prev) => ({ ...prev, [convKey]: { conversationId: convKey, messageId: assistantId, parts: [...parts] } }))
-    },
+  } = io
+  const pendingDeltas: AgentEvent[] = []
+  const flushPendingDeltas = () => {
+    if (!pendingDeltas.length) return
+    applyEventBatch(parts, pendingDeltas)
+    pendingDeltas.length = 0
+  }
+  const streamingPublisher = createStreamingPublisher(() => {
+    flushPendingDeltas()
+    setStreaming((prev) => ({
+      ...prev,
+      [convKey]: {
+        conversationId: convKey,
+        messageId: assistantId,
+        parts: [...parts],
+      },
+    }))
   })
+  try {
+    await runAgent({
+      provider: global.provider,
+      model: global.model,
+      // The workflow turn's effort tier is parsed and passed in by the trigger per the tri-state config; chat turns use the global slider
+      reasoningEffort: global.effort,
+      /**
+       * The system prompt uses the copy frozen into the conversation (see the freezing logic
+       * above): it describes only the goal, not the current node, and stays byte-identical when
+       * switching nodes (prefix cache is not invalidated wholesale). Node background is no
+       * longer injected with the message; the model looks it up on demand via api.node.list /
+       * the node object's content. Once frozen, the system segment stays byte-stable for the
+       * lifetime of the conversation — mid-flight setting changes do not break the in-progress
+       * conversation prefix.
+       */
+      system: teacherSystem,
+      /**
+       * Images in history must be read back into memory first: what persists is only a
+       * reference (see MessageImage in agent/types), bytes live under {goal}/images. The
+       * caller may have already filtered some messages' images (role requests don't attach
+       * user attachments); reading follows the filtered list here, so the filtered part is
+       * not read back in.
+       */
+      messages: toChatHistory(
+        history.messages,
+        // Role requests don't attach user attachment image bytes: strip images from user
+        // messages before loading, but keep tool-returned images (the one res.read looked
+        // at), otherwise the role loses memory.
+        await loadImagesFor(
+          history.messages.map((m) => (m.role === 'user' && m.images?.length ? { ...m, images: [] } : m)),
+        ),
+        { summary: history.summary, omitUserAttachments: true },
+      ),
+      // Tool-attached images (res.read viewed an image) must also be read into bytes before attaching: same path as user-message images
+      loadImages: loadImagesById,
+      tools,
+      ctx: { nodeId: target.nodeId, goalId: target.goalId },
+      signal: ctrl.signal,
+      /**
+       * Dynamic prompt injection is retired (fully static prompts since 2026-11); the channel
+       * now carries only **Work deliverables / Agent messages** (host.send / chat.send → role
+       * running → hop-boundary injection, see learn/roleWork/dispatch); the host's callback
+       * handles mirror persistence. The reply's prompt-module fragment shape and the
+       * toChatHistory re-send logic are retained — old conversation history still holds such
+       * fragments, and the restore convention is unchanged (see agent/history).
+       */
+      injections,
+      onEvent: (e) => {
+        if (e.type === 'text' || e.type === 'thinking') {
+          pendingDeltas.push(e)
+          scheduleFlush(false)
+          streamingPublisher.schedule()
+          return
+        }
+        if (e.type === 'usage') {
+          tally.turns++
+          tally.context = e.usage.input
+          tally.total += e.usage.input
+          tally.output += e.usage.output
+          tally.read += e.usage.cacheRead
+          tally.miss += Math.max(0, e.usage.input - e.usage.cacheRead)
+          tally.estimated = tally.estimated || e.usage.estimated === true
+          // Keep the last hop's value: the status bar wants "how fast it is emitting now", not the whole-run average
+          if (e.usage.tps) {
+            tally.tps = e.usage.tps
+            setTps((prev) => ({ ...prev, [convKey]: e.usage.tps as number }))
+          }
+          // Live tally for the ring: recomputed after each hop (exactly the same shape as the turn-end persisted tally)
+          setLiveUsage((prev) => ({
+            ...prev,
+            [convKey]: {
+              contextTokens: tally.context,
+              contextWindow: window,
+              totalTokens: tally.total,
+              outputTokens: tally.output,
+              cacheReadTokens: tally.read,
+              cacheMissTokens: tally.miss,
+              estimated: tally.estimated,
+              ...(tally.tps ? { tps: tally.tps } : {}),
+            },
+          }))
+        } else if (e.type === 'pace') {
+          // Live estimate during output: one per second, fills the number first, replaced by the precise value at the end
+          setTps((prev) => ({ ...prev, [convKey]: e.tps }))
+        }
+        if (e.type !== 'usage' && e.type !== 'pace' && e.type !== 'done') flushPendingDeltas()
+        applyEvent(parts, e)
+        // Milestones persist immediately; stream content is throttled (see the flushTurn note)
+        if (e.type === 'tool-call' || e.type === 'tool-result' || e.type === 'notice') scheduleFlush(true)
+        // Usage / pace have their own slots and done changes no visible part. Avoid a
+        // redundant streaming render for those events. Text is coalesced; milestones stay immediate.
+        if (e.type !== 'usage' && e.type !== 'pace' && e.type !== 'done') {
+          streamingPublisher.schedule(true)
+        }
+      },
+    })
+  } finally {
+    streamingPublisher.flush()
+    streamingPublisher.dispose()
+  }
 }

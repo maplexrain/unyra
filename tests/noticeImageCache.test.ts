@@ -148,14 +148,14 @@ describe('noticeImageCache 缓存与加载逻辑', () => {
         content: `![图2](${SAMPLE_IMG_2})`,
       },
       {
-        enabled: false, // 已停用的公告不应预加载
+        enabled: false, // disabled notices must not be preloaded
         id: 'n3',
         title: '停用公告',
         content: `![图3](https://example.com/disabled.png)`,
       },
     ]
 
-    // 预热内存缓存以验证流程
+    // Warm the in-memory cache to verify the flow
     setNoticeImageMemCache(SAMPLE_IMG_1, MOCK_DATA_URL_1)
 
     await precacheNoticeImages(notices)

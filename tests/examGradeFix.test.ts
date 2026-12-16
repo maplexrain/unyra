@@ -35,10 +35,10 @@ describe('客观题判分容错与归一化 (normalizeOptionToken & gradeObjecti
   })
 
   it('单选题支持容错匹配', () => {
-    // 标准作答
+    // Standard answer
     expect(gradeObjective(singleQ, { questionId: 'q1', value: ['A'] })).toBe(true)
     expect(gradeObjective(singleQ, { questionId: 'q1', value: ['B'] })).toBe(false)
-    // 带有选项内容或前缀的作答
+    // Answer with option content or prefix
     expect(gradeObjective(singleQ, { questionId: 'q1', value: ['A. 介词'] })).toBe(true)
     expect(gradeObjective(singleQ, { questionId: 'q1', value: ['B. 连词'] })).toBe(false)
     expect(gradeObjective(singleQ, { questionId: 'q1', value: ['介词'] })).toBe(true)
@@ -156,7 +156,7 @@ describe('非手写机考时 applyGradeResult 防污染与判分一致性', () =
     }
     store = upsertAttempt(store, onlineExam.id, attempt)
 
-    // Agent 判分时，携带了自然语言描述的 userAnswer
+    // When the agent grades, the userAnswer carries a natural-language description
     const res = applyGradeResult(store, onlineExam.id, 'att_online_1', {
       passed: true,
       summary: '全部正确',
@@ -170,11 +170,11 @@ describe('非手写机考时 applyGradeResult 防污染与判分一致性', () =
     const graded = examByIdInStore(res.store, onlineExam.id)!.attempts[0]
     expect(graded.status).toBe('graded')
 
-    // 核心断言 1：用户的原始作答未被污染覆写
+    // Core assertion 1: the user's original answer is not polluted or overwritten
     expect(graded.answers[0].value).toEqual(['A'])
     expect(graded.answers[1].value).toEqual(['C'])
 
-    // 核心断言 2：客观题判分正确命中，得分为满分 2 分
+    // Core assertion 2: objective questions are graded correctly, full score of 2
     expect(graded.results?.[0].correct).toBe(true)
     expect(graded.results?.[0].score).toBe(1)
     expect(graded.results?.[1].correct).toBe(true)

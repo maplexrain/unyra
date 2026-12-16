@@ -20,10 +20,20 @@ import {
   TriangleAlert as FileWarning,
 } from 'lucide-react'
 import { t } from '../../../i18n'
+import type { Annotation } from '../../../learn/types'
+import type { UnderstandTabContext } from '../../../learn/ai/understand'
+import { excerptAround } from '../../../lib/contentSurface'
+import { useLocalBrowseStore } from '../browse/useLocalBrowseStore'
+import { IframeBrowseSurface } from '../browse/IframeBrowseSurface'
 
 export interface EpubReaderRuntimeProps {
   bytes: Uint8Array
   title: string
+  path: string
+  fileNodeId?: string
+  nodeAnnotations?: Annotation[]
+  onUpdateNode?: (patch: { annotations?: Annotation[] }) => void
+  onToast?: (message: string) => void
 }
 
 interface TocRow {
@@ -40,11 +50,22 @@ function flattenToc(items: NavItem[], depth = 0): TocRow[] {
   return rows
 }
 
-export default function EpubReaderRuntime({ bytes, title }: EpubReaderRuntimeProps) {
+export default function EpubReaderRuntime({
+  bytes,
+  title,
+  path,
+  fileNodeId,
+  nodeAnnotations,
+  onUpdateNode,
+  onToast,
+}: EpubReaderRuntimeProps) {
   const hostRef = useRef<HTMLDivElement | null>(null)
   const renditionRef = useRef<Rendition | null>(null)
   const bookRef = useRef<Book | null>(null)
   const fontSizeRef = useRef(18)
+  const scanFramesRef = useRef<() => void>(() => {})
+  const [frames, setFrames] = useState<Array<{ iframe: HTMLIFrameElement; scope: string }>>([])
+  const { annotations, store } = useLocalBrowseStore({ path, fileNodeId, nodeAnnotations, onUpdateNode })
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [bookTitle, setBookTitle] = useState(title)
@@ -57,6 +78,59 @@ export default function EpubReaderRuntime({ bytes, title }: EpubReaderRuntimePro
   const [sectionTotal, setSectionTotal] = useState(0)
   const [fontSize, setFontSize] = useState(18)
   const [currentHref, setCurrentHref] = useState('')
+
+  /** Every rendered chapter is an iframe; discover them and label each by its spine index so
+   *  annotations from one chapter never try to match another chapter's text stream. */
+  useEffect(() => {
+    const host = hostRef.current
+    if (!host) return
+    let raf = 0
+    const scan = () => {
+      const nextIframes = Array.from(host.querySelectorAll('iframe'))
+      const contentsRaw = renditionRef.current?.getContents?.() as unknown
+      const contents: Array<{ document?: Document; sectionIndex?: number }> = Array.isArray(contentsRaw)
+        ? (contentsRaw as Array<{ document?: Document; sectionIndex?: number }>)
+        : contentsRaw
+          ? [contentsRaw as { document?: Document; sectionIndex?: number }]
+          : []
+      const next = nextIframes.map((iframe) => {
+        let scope = 'epub'
+        try {
+          const doc = iframe.contentDocument
+          const hit = contents.find((c) => c?.document === doc)
+          if (hit && typeof hit.sectionIndex === 'number') scope = `epub:${hit.sectionIndex}`
+        } catch {
+          // Frame not ready yet; load/rescan will relabel it
+        }
+        return { iframe, scope }
+      })
+      setFrames((prev) => {
+        if (
+          prev.length === next.length &&
+          prev.every((p, i) => p.iframe === next[i]!.iframe && p.scope === next[i]!.scope)
+        ) {
+          return prev
+        }
+        return next
+      })
+    }
+    const schedule = () => {
+      if (raf) cancelAnimationFrame(raf)
+      raf = requestAnimationFrame(() => {
+        raf = 0
+        scan()
+      })
+    }
+    scanFramesRef.current = schedule
+    const observer = new MutationObserver(schedule)
+    observer.observe(host, { childList: true, subtree: true })
+    schedule()
+    return () => {
+      if (raf) cancelAnimationFrame(raf)
+      observer.disconnect()
+      scanFramesRef.current = () => {}
+    }
+  }, [])
 
   useEffect(() => {
     const host = hostRef.current
@@ -124,6 +198,10 @@ export default function EpubReaderRuntime({ bytes, title }: EpubReaderRuntimePro
           setAtEnd(Boolean(location?.atEnd))
           setSectionNo(typeof start.index === 'number' ? start.index + 1 : 1)
           setCurrentHref(typeof start.href === 'string' ? start.href : '')
+          setTimeout(() => scanFramesRef.current(), 0)
+        })
+        rendition.on('rendered', () => {
+          if (!disposed) setTimeout(() => scanFramesRef.current(), 0)
         })
 
         rendition.on('keydown', (event: KeyboardEvent) => {
@@ -139,6 +217,7 @@ export default function EpubReaderRuntime({ bytes, title }: EpubReaderRuntimePro
 
         await rendition.display()
         if (disposed) return
+        scanFramesRef.current()
         setSectionTotal((book.spine as unknown as { length?: number }).length ?? 0)
         setLoading(false)
 
@@ -318,6 +397,41 @@ export default function EpubReaderRuntime({ bytes, title }: EpubReaderRuntimePro
 
         <div className="relative min-h-0 min-w-0 flex-1 overflow-hidden">
           <div ref={hostRef} className="h-full w-full" />
+          {frames.map(({ iframe, scope }, index) => {
+            // Global marks spread across chapters; local marks stay with the chapter that owns the anchor
+            const frameAnnotations = annotations.filter((a) => {
+              if (a.global === true) return true
+              const anchor = a.anchor
+              return anchor?.type !== 'browse' || !anchor.scope || anchor.scope === scope
+            })
+            const aiContext = (term: string, occurrence = 0): UnderstandTabContext => {
+              let bodyText = ''
+              try {
+                bodyText = iframe.contentDocument?.body?.textContent ?? ''
+              } catch {
+                bodyText = ''
+              }
+              return {
+                kind: 'doc',
+                title: bookTitle,
+                detail: currentHref || path,
+                surroundings: excerptAround(bodyText, term, occurrence),
+              }
+            }
+            return (
+              <IframeBrowseSurface
+                key={`${index}:${scope}`}
+                iframe={iframe}
+                scope={scope}
+                kind="epub"
+                annotations={frameAnnotations}
+                store={store}
+                aiContext={aiContext}
+                onToast={onToast}
+                active={!loading}
+              />
+            )
+          })}
           {loading && (
             <div className="absolute inset-0 flex items-center justify-center gap-2 bg-card/80 text-[12.5px] text-ink-faint backdrop-blur-sm">
               <Loader2 size={14} className="animate-spin" />

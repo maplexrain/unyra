@@ -1,10 +1,10 @@
 // @vitest-environment node
 /**
- * role / work 两层的提示词暴露面对账（用户定稿）：
- * - role 只拿「对外沟通 + 对内调度 + 固定联网」的固定面（tmp / web / work / chat + compact / fetch），
- *   其他领域组、语法、工作流规程、排版配方全部不下发到 role；
- * - work 拿本 role 的领域面 + 语法 + 工作流 + 纪律，是唯一执行层。
- * 任何能力面或提示词装配改动都跑这里。
+ * Prompt exposure-plane reconciliation for the role / work layers (finalized by the user):
+ * - role gets only the fixed planes of "external communication + internal dispatch + fixed networking" (tmp / web / work / chat + compact / fetch),
+ *   all other domain groups, syntax, workflow rules, and layout recipes are not dispatched to role;
+ * - work gets this role's domain planes + syntax + workflow + discipline; it is the only execution layer.
+ * Run here for any capability-plane or prompt-assembly change.
  */
 import { describe, expect, it } from 'vitest'
 import { buildTeacherSystem } from '../src/learn/ai/teacherSystem'
@@ -19,13 +19,13 @@ const ROLE_SYSTEM: Record<Exclude<AgentVoice, 'nvwa'>, string> = {
   examiner: buildExaminerSystem(),
   designer: buildDesignerSystem(),
 }
-/** 女娲龟暂不在名册露头，提示词不在本文件对账 */
+/** Nvwa is not in the roster yet; its prompt is not reconciled in this file */
 const build = (v: AgentVoice): string => {
   if (v === 'nvwa') throw new Error('nvwa 的提示词不在 promptPlane 的对账面里')
   return ROLE_SYSTEM[v]
 }
 
-/** 现役挂目标的 role（nvwa 暂不在名册露头，提示词不在本文件对账） */
+/** Active goal-bound roles (nvwa is not in the roster yet; its prompt is not reconciled here) */
 const ROSTER_VOICES: readonly AgentProfileId[] = ['tutor', 'dispatcher', 'examiner', 'designer']
 
 const ROLE_DOMAIN_GROUPS = [
@@ -40,16 +40,16 @@ describe('role 层：只暴露沟通与调度面', () => {
       const text = build(voice)
       const held = AGENT_API_PLANES[voice].groups
       expect(held).toEqual(['node', 'memory', 'tmp', 'web', 'work', 'chat', 'agent', 'delivery', 'workflow', 'fileSpec'])
-      // ask 已从 role 面移除（前台层不阻塞等表单，见 2026-12-02 架构优化）
+      // ask has been removed from the role plane (the front layer does not block on a form; see the 2026-12-02 architecture cleanup)
       expect(AGENT_API_PLANES[voice].topLevel).toEqual(['see', 'compact', 'fetch'])
       for (const g of held) expect(text).toContain('api.' + g)
       for (const g of ROLE_DOMAIN_GROUPS) {
         expect(text, voice + ' 不该出现 ' + g).not.toContain('#### api.' + g + ' —')
       }
-      // role 的对外通道与派活面恒在
+      // The role's external channel and dispatch planes are always present
       expect(text).toContain('api.work.list')
       expect(text).toContain('api.chat.send')
-      // 角色 prompt 不再背执行规程、语法与排版配方
+      // The role prompt no longer carries execution rules, syntax, or layout recipes
       expect(text).not.toContain('【开讲】')
       expect(text).not.toContain('【出卷】试卷命题')
       expect(text).not.toContain('【生成课堂】课堂课件生成')
@@ -81,14 +81,14 @@ describe('work 层：领域能力、语法与规程都在这里', () => {
       const text = buildWorkSystem(role)
       expect(text).toContain('你是所属 Agent 的内部工作会话（work）')
       expect(text).toContain('api.host.send')
-      // tutor work 要有 node / workspace；examiner work 要有 exam；designer 要有 classroom
+      // tutor work should include node / workspace; examiner work should include exam; designer should include classroom
       if (role === 'tutor') {
         expect(text).toContain('#### api.node —')
         expect(text).toContain('#### api.files —')
       }
       if (role === 'examiner') expect(text).toContain('#### api.exam —')
       if (role === 'designer') expect(text).toContain('#### api.classroom —')
-      // 浏览器面随调研职能并入导师的 work
+      // the browser surface merges into the tutor's work together with the research role
       if (role === 'tutor') {
         expect(text).toContain('#### api.browser —')
         expect(text).toContain('`fetch(url')
@@ -145,10 +145,10 @@ describe('work 层：领域能力、语法与规程都在这里', () => {
 
 describe('装配顺序与缓存前缀', () => {
   it('共同前缀永远在最前（缓存命中优先），能力自述紧随其后，再是身份定位', () => {
-    // 段边界是 `\n\n`：基座正文里也提到过 `<my_capabilities>`（指路用），不能拿裸 indexOf 判序
+    // segment boundaries are `\n\n`: the base body also mentions `<my_capabilities>` (a pointer), so a bare indexOf must not be used to judge order
     for (const voice of ['tutor', 'dispatcher', 'examiner', 'designer'] as AgentVoice[]) {
       const text = build(voice)
-      // 缓存是前缀匹配：逐字节相同的共同前缀必须第一位，否则每个 role 各起一个新前缀
+      // the cache matches by prefix: the byte-identical shared prefix must come first, otherwise every role starts a new prefix
       expect(text.startsWith(SHARED_AGENT_PREFIX)).toBe(true)
       const fixedAt = text.indexOf('### 沙箱 API 速查')
       const capsAt = text.indexOf('\n\n<my_capabilities>')

@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 /**
- * 统一侧边工具栏外壳：三种摆放（浮层 / 列 / 覆盖）共用一份宽度与直角按钮，
- * 各页自己的 data-* 标记要能透传（拖拽几何、测试锚点都认它）。
+ * Unified side toolbar shell: the three placements (float / column / overlay) share one width and square buttons,
+ * and each page's own data-* markers must pass through (drag geometry and test anchors both recognize them).
  */
 import { act, createElement } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -32,7 +32,7 @@ describe('SideRail', () => {
     expect(rail.getAttribute('data-side-rail')).toBe('float')
     expect(rail.className).toContain('absolute')
     expect(rail.className).toContain('left-3')
-    // 浮层不占宽度：没有写死 width
+    // The float takes no width: no hard-coded width
     expect(rail.style.width).toBe('')
     act(() => root.unmount())
     host.remove()

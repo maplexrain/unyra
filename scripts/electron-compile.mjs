@@ -1,10 +1,10 @@
 /**
- * Electron 侧的 esbuild 编译：主进程与 preload 打包成 CJS，输出到 dist-electron/。
+ * Electron-side esbuild compile: bundle main process and preload to CJS, output to dist-electron/.
  *
- * 为什么用 esbuild 而不是 tsc：主进程代码要跑在 Electron 的 Node 运行时里，
- * 需要打成 CJS 单文件；tsc 只做类型检查（见 npm run typecheck）。
+ * Why esbuild instead of tsc: the main process runs in Electron Node runtime and must be bundled
+ * to a single CJS file; tsc only does type checking (see npm run typecheck).
  *
- * 同时导出 findTsFiles / cleanDist，供 dev.mjs 复用。
+ * Also exports findTsFiles / cleanDist for reuse by dev.mjs.
  */
 
 import { readdirSync, rmSync, copyFileSync, existsSync, statSync } from 'node:fs'
@@ -14,7 +14,7 @@ import { execFileSync } from 'node:child_process'
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url))
 
-/** 递归收集目录下的 .ts 文件 */
+/** Recursively collect .ts files under the directory. */
 export function findTsFiles(dir) {
   const out = []
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -25,37 +25,38 @@ export function findTsFiles(dir) {
   return out
 }
 
-/** 清掉产物目录：防止已删除模块的旧编译结果残留 */
+/** Clear the output dir: prevent stale compiled results from deleted modules lingering. */
 export function cleanDist(dir) {
   if (!existsSync(dir)) return
   try {
     for (const entry of readdirSync(dir, { withFileTypes: true })) {
       const full = join(dir, entry.name)
-      // 跳过原生助手可执行文件与二进制（如运行中的 screenHelper.exe），避免 Windows EPERM 锁定
+      // Skip native helper executables and binaries (e.g. the running screenHelper.exe) to avoid Windows EPERM locks.
       if (entry.name.endsWith('.exe') || entry.name.endsWith('.dll') || entry.name.endsWith('.node')) {
         continue
       }
       try {
         rmSync(full, { recursive: true, force: true })
       } catch {
-        // 单个文件可能被临时读取占用，忽略即可，esbuild 会直接覆盖
+        // A single file may be held open by a transient read; ignore it, esbuild overwrites directly.
       }
     }
   } catch {
-    // 目录清理异常兜底，绝不让清理逻辑中断主构建
+    // Fallback for dir-cleanup errors: cleanup must never interrupt the main build.
   }
 }
 
 /**
- * 发布构建（MOJI_RELEASE=1）：压缩、不带 sourcemap。
+ * Release build (MOJI_RELEASE=1): minified, no sourcemap.
  *
- * 为什么默认不这样：主进程的栈要看得懂（这个仓库把渲染层 console 转发到终端、
- * 注释里写满「为什么」，就是为了出问题能当场查）。只有发给买家的那一份需要
- * 「读起来费劲」，而且它本来也不该带着源码映射满世界跑——见 scripts/build-release.mjs。
+ * Why this is off by default: the main-process stack must be readable (this repo forwards the
+ * renderer console to the terminal and fills comments with "why", so issues can be checked on
+ * the spot). Only the copy shipped to buyers needs to be "hard to read", and it should not carry
+ * sourcemaps around anyway — see scripts/build-release.mjs.
  */
 const isReleaseBuild = () => process.env.MOJI_RELEASE === '1'
 
-/** esbuild 的公共配置：Node 平台、CJS、electron 保持 external */
+/** Shared esbuild options: Node platform, CJS, keep electron external. */
 export function baseBuildOptions(entryPoints, outdir) {
   const release = isReleaseBuild()
   return {
@@ -65,8 +66,8 @@ export function baseBuildOptions(entryPoints, outdir) {
     platform: 'node',
     target: 'node20',
     format: 'cjs',
-    // 产物必须是 .cjs：package.json 里 "type": "module"，
-    // 若输出 .js，Node/Electron 会把它当 ESM 加载，CJS 的 module.exports 直接失效。
+    // The output must be .cjs: package.json sets "type": "module",
+    // if .js were emitted, Node/Electron would load it as ESM and the CJS module.exports would break outright.
     outExtension: { '.js': '.cjs' },
     external: ['electron'],
     minify: release,
@@ -76,12 +77,12 @@ export function baseBuildOptions(entryPoints, outdir) {
 }
 
 /**
- * 编译主进程与 preload 到 dist-electron/。
+ * Compile the main process and preload into dist-electron/.
  *
- * proxy.ts 单独留一个产物：它是 llm-proxy 协议的全部实现，
- * 独立成文件既便于按需引用，也让「协议转发」这件事可以被单独验证。
- * storage.ts 不在这里单列——它只有 main.ts 一个使用者，再列一份会把
- * 依赖（yaml）多打包一遍，白白多出几百 KB 的重复产物。
+ * proxy.ts keeps a separate output: it is the whole implementation of the llm-proxy protocol,
+ * so a standalone file enables on-demand use and lets "protocol forwarding" be verified alone.
+ * storage.ts is not listed here — it has only one consumer, main.ts; listing it again would
+ * bundle the dependency (yaml) once more, wasting a few hundred KB of duplicate output.
  */
 export async function buildElectron(outdir = join(ROOT, 'dist-electron')) {
   const esbuild = await import('esbuild')
@@ -98,7 +99,7 @@ export async function buildElectron(outdir = join(ROOT, 'dist-electron')) {
     ),
   )
 
-  // Windows 平台专属：同步携带原生极速窗口探测与全局快捷键助手产物
+  // Windows-specific: carry the native fast-window probe and global-shortcut helper artifacts along.
   const csSrc = join(ROOT, 'electron/app/screenHelper.cs')
   const exeSrc = join(ROOT, 'electron/app/screenHelper.exe')
   const cscPath = 'C:\\Windows\\Microsoft.NET\\Framework64\\v4.0.30319\\csc.exe'
@@ -107,7 +108,7 @@ export async function buildElectron(outdir = join(ROOT, 'dist-electron')) {
       try {
         execFileSync(cscPath, ['/nologo', '/optimize+', '/target:winexe', '/r:System.Drawing.dll', `/out:${exeSrc}`, csSrc])
       } catch {
-        // 编译失败时忽略
+        // Ignore compile failure.
       }
     }
   }
@@ -119,7 +120,7 @@ export async function buildElectron(outdir = join(ROOT, 'dist-electron')) {
       try {
         copyFileSync(src, dst)
       } catch {
-        // 若目标正被运行中的进程占用且已存在，允许跳过覆盖
+        // If the target is held by a running process and already exists, skipping the overwrite is allowed.
       }
     }
   }

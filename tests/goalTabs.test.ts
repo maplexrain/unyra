@@ -1,9 +1,10 @@
 /**
- * 目标页签归属的单元用例（见 src/learn/groups/goals.ts）。
+ * Unit cases for goal tab ownership (see src/learn/groups/goals.ts).
  *
- * 这一层错了，界面上是「切一个目标，页签集体消失」或者「设置页跟着目标一起不见了」——
- * 都不是报错，而是「东西不见了」。所以凡是「这枚页签归谁」「切目标之后看得见哪些」
- * 这类判断，都在这里钉住。
+ * When this layer is wrong, the UI shows "switching a goal, the tabs all disappear" or
+ * "the settings page vanishes along with the goal" — neither is an error, but "things
+ * are gone". So every judgment like "whose tab is this" and "what is visible after
+ * switching goals" is pinned here.
  */
 import { describe, expect, it } from 'vitest'
 
@@ -38,7 +39,7 @@ import {
 } from '../src/learn/groups/goals'
 import type { TabOwners } from '../src/learn/groups/goals'
 
-/** 造一枚页签（id 就是 tabKey 会给出的那个形状，够用即可） */
+/** Build a tab (id in the shape tabKey produces; enough to be usable) */
 const tab = (ref: TabRef, id?: string): LearnTab => ({
   id: id ?? idOf(ref),
   ref,
@@ -72,14 +73,14 @@ function idOf(ref: TabRef): string {
   }
 }
 
-/* goalA 的树：rootA -> childA；goalB 的树：rootB */
+/* goalA's tree: rootA -> childA; goalB's tree: rootB */
 const goalOfNode = (nodeId: string): string | null => {
   if (nodeId === 'rootA' || nodeId === 'childA' || nodeId === 'e') return 'goalA'
   if (nodeId === 'rootB') return 'goalB'
   return null
 }
 
-/* ---------- 归属判据 ---------- */
+/* ---------- Ownership criteria ---------- */
 
 describe('refOwner', () => {
   it('节点类的页签跟着节点所属的目标走（含任意层级）', () => {
@@ -114,7 +115,7 @@ describe('refOwner', () => {
   })
 })
 
-/* ---------- 过滤 ---------- */
+/* ---------- Filtering ---------- */
 
 describe('visibleTabs', () => {
   const tabs = [
@@ -156,7 +157,7 @@ describe('visibleTabs', () => {
   })
 
   it('没登记过的页签算当前目标的：忘了登记也不会凭空消失，公共里只有设置常驻', () => {
-    // 只登记了设置：其余四枚都没登记，切到 goalA 时四枚未登记的都在；设置恒在栏上
+    // Only settings registered: the other four are unregistered; after switching to goalA all four are still there, and settings stays on the bar
     const half: TabOwners = { [PUBLIC_OWNER]: ['set:settings'] }
     expect(visibleTabs(tabs, half, 'goalA').map((t) => t.id)).toEqual([
       'o:rootA',
@@ -168,9 +169,11 @@ describe('visibleTabs', () => {
   })
 
   /*
-   * 分屏保底：某一格**正在看**的那一片（见 activeIdsOf）不看归属，一律留在栏上。
-   * 左右两半各看一个目标是分屏的常态，而「正文在眼前、它的页签却不在栏上」最难解释——
-   * 用户会以为那份文档丢了，更别提还无从点回去。
+   * Split-screen fallback: whatever a pane **is currently viewing** (see activeIdsOf)
+   * ignores ownership and always stays on the bar. The two halves each viewing a
+   * different goal is the normal split-screen state, and "the body is in front of you
+   * but its tab is not on the bar" is the hardest to explain — users would think the
+   * document is lost, let alone having no way to click back.
    */
   it('别的目标的页签：某一格正在看它时才留在栏上', () => {
     expect(visibleTabs(tabs, owners, 'goalA', new Set(['o:rootB'])).map((t) => t.id)).toEqual([
@@ -193,7 +196,7 @@ describe('visibleTabs', () => {
 
   it('保底救不了的（没登记的、目标已经没了的）照旧按归属算', () => {
     const half: TabOwners = { [PUBLIC_OWNER]: ['set:settings'] }
-    // goalB 这一枚在表里没登记 → 归当前目标 → 保底对它没有影响（本来就在）
+    // This goalB tab is unregistered in the table → belongs to the current goal → the fallback has no effect on it (already present)
     expect(visibleTabs(tabs, half, 'goalA', new Set(['o:rootB'])).map((t) => t.id)).toEqual([
       'o:rootA',
       'set:settings',
@@ -248,7 +251,7 @@ describe('当前tab组激活时打开任意页签视为当前组一部分', () =
   })
 })
 
-/* ---------- 登记与摘除 ---------- */
+/* ---------- Register and remove ---------- */
 
 describe('claimTab / dropTab / dropTabs', () => {
   it('登记后能在该目标名下查到', () => {
@@ -279,7 +282,7 @@ describe('claimTab / dropTab / dropTabs', () => {
   })
 })
 
-/* ---------- 读盘补表 ---------- */
+/* ---------- Rebuild table on disk read ---------- */
 
 describe('reconcileOwners', () => {
   const tabs = [
@@ -311,7 +314,7 @@ describe('reconcileOwners', () => {
 
 })
 
-/* ---------- 组内排序 ---------- */
+/* ---------- In-group ordering ---------- */
 
 describe('focusTabsInGroup', () => {
   const owners: TabOwners = {
@@ -320,7 +323,7 @@ describe('focusTabsInGroup', () => {
   }
 
   it('目标自己的页签顶在前面，公共的跟在后面且保持相对顺序', () => {
-    // 需求原文的顺序：Java入门大纲 设置 超级导师设置 外部文件.txt
+    // Order in the original requirement: Java outline, settings, super-tutor settings, external file.txt
     const tabs = [
       tab({ kind: 'settings' }),
       tab({ kind: 'local', path: 'external.txt' }),
@@ -352,7 +355,7 @@ describe('focusTabsInGroup', () => {
   })
 })
 
-/* ---------- 写回工作区 ---------- */
+/* ---------- Write back to workspace ---------- */
 
 describe('withOwners', () => {
   const docs = { layout: { kind: 'group' as const, group: 'g0' }, groups: [], focus: 'g0' }
@@ -371,7 +374,7 @@ describe('withOwners', () => {
   })
 })
 
-/* ---------- 页签真实换形后归属跟着走（新建文件 → 本地文件） ---------- */
+/* ---------- Ownership follows the tab after a real retarget (new file → local file) ---------- */
 
 describe('换形（retargetTabRef）与归属', () => {
   it('草稿落成本地文件后换的是页签 id，归属跟着搬（不丢）', () => {
@@ -392,7 +395,7 @@ describe('换形（retargetTabRef）与归属', () => {
   })
 })
 
-/* ---------- 关页签的落点跟随判据 ---------- */
+/* ---------- Close-tab landing-follow criterion ---------- */
 
 describe('servesGoal（落点跟随的门禁）', () => {
   it('当前目标自己的页签才跟', () => {
@@ -404,7 +407,7 @@ describe('servesGoal（落点跟随的门禁）', () => {
   it('公共页签与别目标的页签都不跟', () => {
     expect(servesGoal({ kind: 'local', path: 'b.txt' }, goalOfNode, 'goalA')).toBe(false)
     expect(servesGoal({ kind: 'settings' }, goalOfNode, 'goalA')).toBe(false)
-    // 跟过去会把 activeGoalId 翻走，整栏页签当场换成另一套——看起来像「全组被关掉」
+    // Following would flip activeGoalId and swap the whole bar to another set on the spot — looks like "the whole group was closed"
     expect(servesGoal({ kind: 'teach', nodeId: 'rootB' }, goalOfNode, 'goalA')).toBe(false)
     expect(servesGoal({ kind: 'mind', goalId: 'goalB' }, goalOfNode, 'goalA')).toBe(false)
   })
@@ -426,11 +429,12 @@ describe('ownerOfTab（归属表反查）', () => {
   })
 })
 
-/* ---------- 关页签的可见优先落点 ---------- */
+/* ---------- Close-tab visible-preferred landing ---------- */
 
 /**
- * 与 useDocSaveFlow 的 applyClose 同一条判据：栏上画得出来的才算「看得见」
- * （见 groups/goals 的 visibleTabs——登记过的按归属，没登记的按当前目标兜底显示）。
+ * Same criterion as useDocSaveFlow's applyClose: only what can be drawn on the bar counts
+ * as "visible" (see groups/goals visibleTabs — registered ones follow ownership;
+ * unregistered ones fall back to the current goal).
  */
 const preferVisibleOf = (owners: TabOwners, gid: string) => (t: LearnTab): boolean => {
   const known = ownerOfTab(owners, t.id)
@@ -438,7 +442,7 @@ const preferVisibleOf = (owners: TabOwners, gid: string) => (t: LearnTab): boole
 }
 
 describe('closeTabs 的可见优先落点', () => {
-  // goalA 正在看：a1 / a2 是它自己的页签；bh 是 goalB 的（在栏上被藏起来）；f 是公共的本地文件
+  // goalA in view: a1 / a2 are its own tabs; bh is goalB's (hidden on the bar); f is the public local file
   const a1 = tab({ kind: 'teach', nodeId: 'childA' })
   const a2 = tab({ kind: 'note', nodeId: 'childA' })
   const bh = tab({ kind: 'teach', nodeId: 'rootB' })
@@ -448,14 +452,14 @@ describe('closeTabs 的可见优先落点', () => {
   const prefer = preferVisibleOf(owners, 'goalA')
 
   it('右邻是被藏起来的页签时，落到左边看得见的（不把目标翻走）', () => {
-    // 物理顺序 [a1, f, bh]：正在看 f，关掉它，物理右邻 bh 在 goalA 的栏上根本没有这枚
+    // Physical order [a1, f, bh]: f in view, closing it; the physical right neighbor bh does not exist on goalA's bar at all
     const r = closeTabs([a1, f, bh], f.id, 'self', f.id, undefined, prefer)
     expect(r.tabs.map((t) => t.id)).toEqual([a1.id, bh.id])
     expect(r.active).toBe(a1.id)
   })
 
   it('物理最后一枚是被藏起来的页签时，也不落它', () => {
-    // 物理顺序 [a1, bh, f]：关掉 f，物理上最后留着的是 bh——照旧规则会落它
+    // Physical order [a1, bh, f]: close f; the last physical tab left is bh — the old rule would land on it
     const r = closeTabs([a1, bh, f], f.id, 'self', f.id, undefined, prefer)
     expect(r.active).toBe(a1.id)
   })
@@ -466,8 +470,9 @@ describe('closeTabs 的可见优先落点', () => {
   })
 
   it('整格都看不见：补一枚空白页签当落点，藏着的页签保持沉睡', () => {
-    // 这一格只剩 goalB 藏着的页签：不把哪一枚顶到眼前（那是「退到别的 tab 组」，
-    // 用户得一枚一枚关掉，没完没了）——补一枚空白页签；藏着的原样留在格里，切到 goalB 还在
+    // This pane only has goalB's hidden tabs: do not push any one into view (that would
+    // mean "retreating to another tab group", and the user closes them one by one,
+    // endlessly) — add one blank tab; hidden ones stay in the pane as-is after switching
     const r = closeTabs([bh, f, bh2], f.id, 'self', f.id, undefined, prefer)
     expect(r.tabs).toHaveLength(3)
     expect(r.tabs[0].id).toBe(bh.id)
@@ -497,17 +502,19 @@ describe('closeTabs 的可见优先落点', () => {
   })
 
   it('不传 preferVisible 时维持原物理落点（回归锚）', () => {
-    // 旧规则：右边有就落右边——落的正是那枚看不见的 bh，这正是要修掉的行为
+    // Old rule: land on the right when one exists — that lands exactly on the invisible bh; this is the behavior being fixed
     const r = closeTabs([a1, f, bh], f.id, 'self', f.id)
     expect(r.active).toBe(bh.id)
   })
 
   it('归属表没登记的另一目标页签：先按 refOwner 补全，再判可见，不能把它顶到眼前', () => {
     /*
-     * 存档里的归属表只登记了当前目标这一枚；物理右邻那枚其实属于 goalB，
-     * 只是 reconcileOwners 还没把它补进去。渲染层拿到的是补全后的表（它会把
-     * 这枚归到 goalB 并藏起来），落点若拿原表按「没登记 = 看得见」处理，
-     * 关掉当前页签就会当场打开一枚栏上没有的 goalB 文档。
+     * The saved ownership table registers only this one current-goal tab; the physical
+     * right neighbor actually belongs to goalB, only reconcileOwners has not filled it
+     * in yet. The render layer gets the reconciled table (it assigns this tab to goalB
+     * and hides it); if the landing used the raw table and treated "unregistered =
+     * visible", closing the current tab would immediately open a goalB document that is
+     * not on the bar.
      */
     const owners: TabOwners = { goalA: [a1.id] }
     const reconciled = reconcileOwners(owners, [a1, bh], (nodeId) => (nodeId === 'rootB' ? 'goalB' : 'goalA'), 'goalA')
@@ -519,7 +526,7 @@ describe('closeTabs 的可见优先落点', () => {
   })
 })
 
-/* ---------- 大纲页 = 组锚：卸载停靠与归队 ---------- */
+/* ---------- Outline tab = group anchor: unload dock and rejoin ---------- */
 
 describe('goalTabsOf（卸载一组时收拢它名下的页签）', () => {
   it('登记在本目标名下的照表收；公共的与别目标的不收', () => {
@@ -564,12 +571,14 @@ describe('组关闭后不保留页签缓存', () => {
 })
 
 /**
- * 落点停在「别目标的智能体页签」上时，当前目标得跟着切过去。
+ * When the landing lands on "another goal's agent tab", the current goal must follow and
+ * switch over.
  *
- * 事故现场（用户报的状态 bug）：两个目标 a、b，人在 b；点交付打开 a 的一份文档，
- * 关掉后落点正好是 a 的智能体页签。落点逻辑原先只认 nodeId，智能体页签没有 nodeId，
- * 于是 activeGoalId 留在 b：页面按页签绑的 a 聊 a 的会话，资源管理器、顶栏、页签栏
- * 却按 activeGoalId 说 b —— 同一屏两套「当前目标」。
+ * Incident scene (reported state bug): two goals a and b, the user is in b; clicking
+ * delivery opens a document of a, and after closing it the landing is exactly a's agent
+ * tab. The landing logic originally only recognized nodeId; agent tabs have no nodeId,
+ * so activeGoalId stayed in b: the page chats a's session bound to the tab, while explorer,
+ * topbar, and tab bar all report b by activeGoalId — two "current goals" on one screen.
  */
 describe('落点的当前目标跟随（goalToFollow）', () => {
   const teamA: TabRef = { kind: 'agentTeam', goalId: 'goalA' }
@@ -598,15 +607,17 @@ describe('落点的当前目标跟随（goalToFollow）', () => {
     expect(agentPageGoalOf(teamA)).toBe('goalA')
     expect(agentPageGoalOf(mindA)).toBe('goalA')
     expect(agentPageGoalOf(docA)).toBeNull()
-    // 团队页签没绑目标（历史数据）时也返回 null，不去猜
+    // Returns null too when the team tab has no bound goal (legacy data); do not guess
     expect(agentPageGoalOf({ kind: 'agentTeam' } as TabRef)).toBeNull()
   })
 })
 
 /**
- * 资源管理器读的「当前目标」要和智能体页对上号（goalOfAgentPageInView）。
- * 写入口对齐之后这层兜底不该被触发，但它挡的是「存档 / 旧路径把 activeGoalId 写歪」
- * 那种历史状态：只要眼前这屏是某个目标的智能体页，资源管理器就该亮那个目标。
+ * The "current goal" the explorer reads must line up with the agent tab
+ * (goalOfAgentPageInView). After the write entry is aligned this fallback should not
+ * trigger, but it guards against the legacy state where "a save / old path writes
+ * activeGoalId wrong": as long as the visible screen is some goal's agent page, the
+ * explorer should highlight that goal.
  */
 describe('眼前这屏的智能体页绑了谁（goalOfAgentPageInView）', () => {
   const tabOf = (raw: unknown): LearnTab | null => {

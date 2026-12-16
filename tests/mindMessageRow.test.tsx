@@ -1,7 +1,8 @@
 // @vitest-environment happy-dom
 /**
- * 思维层一行：渠道 / 发信人 / 收信人 / 上下文占用始终可见；raw 信封只留在无障碍层；
- * 思考与工具直接平铺，不再先收进一层「思考与工具 · N 步」的组容器。
+ * One row of the mind layer: channel / sender / recipient / context usage always visible; the raw
+ * envelope stays only in the accessibility layer; thoughts and tools lay flat directly, no longer
+ * first wrapped in a "thoughts & tools · N steps" group container.
  */
 import { createElement, act } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -56,7 +57,7 @@ describe('MindMessageRow', () => {
     expect(raw?.textContent).toContain('roleName:Maxwell')
     expect(raw?.getAttribute('class')).toContain('sr-only')
     expect(msgRefs.current.has('m1')).toBe(true)
-    // 思维层去掉气泡：用户正文所在的那层不再有圆角气泡底色
+    // The mind layer drops the bubble: the layer holding the user body no longer has a rounded bubble background
     expect(host.querySelector('[class*="bg-line/60"]')).toBeNull()
 
     act(() => {
@@ -195,7 +196,7 @@ describe('MindMessageRow', () => {
       'tool',
       'text',
     ])
-    // 一条消息只有一个抬头，后面两步不再重复「导师龟 00:00」
+    // One message has a single header; the later two hops no longer repeat "导师龟 00:00"
     expect(host.querySelectorAll('[data-mind-channel]')).toHaveLength(1)
     expect(host.querySelectorAll('[data-mind-message-id="m5"]')).toHaveLength(1)
     for (const row of units) {
@@ -375,7 +376,7 @@ describe('MindMessageRow', () => {
     })
     expect(host.textContent).toContain('↑1.2k')
     expect(host.textContent).toContain('15%')
-    // 没有「思考与工具 · N 步」这一层组壳；思考与工具各自是一行折叠项
+    // There is no "thoughts & tools · N steps" group shell; thoughts and tools are each a collapsible row
     expect(host.textContent).not.toContain('思考与工具')
     expect(host.textContent).toContain('思考过程')
     expect(host.textContent).toContain('读资料')

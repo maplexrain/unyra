@@ -1,12 +1,12 @@
 // @vitest-environment happy-dom
 /**
- * 左侧工具栏的「注解统计」（2026-12-05 需求）与文档页「定位到标注」。
+ * The left toolbar's "annotation count" (2026-12-05 requirement) and the document page's "locate to annotation".
  *
- * 验三件事：
- * 1. 网页页签那条竖工具栏 40px，按钮上**不显示条数**；
- * 2. 鼠标经过按钮弹出 tip（不是满高面板）：列出全部标注，点条目＝定位、点垃圾桶＝删除，
- *    移开有 180ms 宽限才收起；文档页同样从 DocFloat 里那枚按钮悬停出同一张 tip；
- * 3. 文档里的定位能在同一词条出现多处时按 occurrence 挑对那一处，找不到就返回 false。
+ * Three things are checked:
+ * 1. The web-tab vertical rail is 40px; the button **does not show a count**;
+ * 2. Hovering the button opens a tip (not a full-height panel): it lists all annotations; click an item to locate, click the trash to delete,
+ *    leaving has a 180ms grace period before closing; the document page hovers the same tip from the button in DocFloat;
+ * 3. Locating in a document picks the right occurrence by occurrence index when a term appears multiple times, and returns false when not found.
  */
 import { act, createElement } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -49,7 +49,7 @@ function render(ui: React.ReactElement): HTMLElement {
   return host
 }
 
-/** 按钮外面那层 relative 是 hover 的宿主。React 的 onMouseEnter/Leave 由 mouseover/mouseout 合成 */
+/** The relative layer wrapping the button is the hover host. React's onMouseEnter/Leave are synthesized from mouseover/mouseout */
 function hover(host: HTMLElement): HTMLElement {
   const wrap = host.querySelector('button')!.parentElement as HTMLElement
   act(() => wrap.dispatchEvent(new MouseEvent('mouseover', { bubbles: true, relatedTarget: document.body })))
@@ -65,15 +65,15 @@ describe('注解统计：工具栏按钮 + 悬停 tip', () => {
     const host = render(createElement(AnnotRail, { annotations: ANNOTS, onLocate: () => {}, onEdit: () => {}, onDelete: () => {} }))
     const rail = host.firstElementChild as HTMLElement
     expect(rail.style.width).toBe('40px')
-    // 工具栏必须占住自己的一列，不能 absolute 浮在网页正文上
+    // The rail must hold its own column; it must not be absolute over the web body
     expect(rail.className).toContain('shrink-0')
     expect(rail.className).not.toContain('absolute')
     expect(ANNOT_RAIL_W).toBe(40)
     const btn = rail.querySelector('button') as HTMLButtonElement
     expect(btn.title.startsWith('注解统计')).toBe(true)
-    // 用户口径：按钮上不显示条数
+    // Per spec: no count shown on the button
     expect(btn.textContent?.trim()).toBe('')
-    // 没悬停就没有 tip
+    // No tip when not hovered
     expect(host.textContent).not.toContain('这句要复习')
   })
 
@@ -86,12 +86,12 @@ describe('注解统计：工具栏按钮 + 悬停 tip', () => {
     hover(host)
     const tip = host.querySelector('[data-annot-tip]') as HTMLElement
     expect(tip).toBeTruthy()
-    // 悬浮卡片：贴在按钮右边、宽度 300，而不是一条 absolute top-0 bottom-0 的面板
+    // Floating card: attached to the button's right, width 300, not an absolute top-0 bottom-0 panel
     expect(tip.className).toContain('left-full')
     expect(tip.className).toContain('w-[300px]')
     expect(tip.className).not.toContain('bottom-0')
     expect(tip.textContent).toContain('共 3 条')
-    // 按类型分 tab：默认停在第一条有内容的「标记」，不会把三种混在一张列表里
+    // Tabs by type: defaults to the first non-empty "mark"; the three kinds are not mixed in one list
     const tabs = Array.from(tip.querySelectorAll<HTMLButtonElement>('.annot-tab'))
     expect(tabs.map((b) => b.textContent)).toEqual(['标记1', '注解1', '了解1'])
     expect(tip.textContent).toContain('标记词')
@@ -230,7 +230,7 @@ describe('文档页定位到标注', () => {
   it('同一个词被拆成两个相邻 span 算同一处，按 occurrence 挑第二处', () => {
     const root = body()
     const seen: Element[] = []
-    // happy-dom 没有实现 scrollIntoView：就地补一个探针，顺便看它滚到了谁
+    // happy-dom does not implement scrollIntoView: add a probe in place, and watch what it scrolls to
     ;(Element.prototype as unknown as { scrollIntoView: () => void }).scrollIntoView = function (this: Element) {
       seen.push(this)
     }
@@ -238,7 +238,7 @@ describe('文档页定位到标注', () => {
     expect(seen[0].textContent).toBe('技术')
     seen.length = 0
     expect(revealAnnotation(root, '技术', 1)).toBe(true)
-    // 第 2 处是整段被一个 span 包住的那个「技术段」
+    // The second occurrence is the "tech segment" wrapped whole in one span
     expect(seen[0].textContent).toBe('技术段')
   })
 

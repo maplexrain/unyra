@@ -14,7 +14,7 @@ describe('目标结构（大纲）页签唯一性与去重', () => {
     const goalId = 'goal-test-1'
     let docs = emptyDocs()
 
-    // 初始以 goalId 为锚打开大纲
+    // Initially open the outline anchored by goalId
     docs = openAnchorOutline(
       docs,
       docs.focus,
@@ -28,7 +28,7 @@ describe('目标结构（大纲）页签唯一性与去重', () => {
     expect(tabs[0].id).toBe('o:' + goalId)
     expect(tabs[0].ref).toEqual({ kind: 'outline', nodeId: goalId, goalId })
 
-    // 随后该目标有了根文档 root-doc-1
+    // Afterwards the goal gets root document root-doc-1
     const goals = [{ id: goalId, rootNodeId: 'root-doc-1' }]
     docs = syncGoalOutlineTabs(docs, goals)
 
@@ -47,7 +47,7 @@ describe('目标结构（大纲）页签唯一性与去重', () => {
     const rootNodeId = 'root-doc-2'
     let docs = emptyDocs()
 
-    // 目标先以 goalId 开了大纲（模拟刚创建目标时的状态）
+    // The goal first opens an outline by goalId (simulating the state right after goal creation)
     docs = openAnchorOutline(
       docs,
       docs.focus,
@@ -56,7 +56,7 @@ describe('目标结构（大纲）页签唯一性与去重', () => {
       Date.now(),
     )
 
-    // 现在打开该目标的关联教学文档
+    // Now open the goal's associated teaching document
     const goalOfNode = (id: string) => (id === 'teach-1' || id === rootNodeId ? goalId : null)
     docs = openGroupedDoc(
       docs,
@@ -68,11 +68,11 @@ describe('目标结构（大纲）页签唯一性与去重', () => {
 
     const tabs = allTabs(docs)
     const outlineTabs = tabs.filter((t) => t.ref.kind === 'outline')
-    // 必须有且仅有 1 枚结构页签！
+    // There must be exactly one structure tab!
     expect(outlineTabs.length).toBe(1)
     expect(outlineTabs[0].id).toBe('o:' + rootNodeId)
 
-    // 教学文档也正常打开
+    // The teaching document also opens normally
     const teachTab = tabs.find((t) => t.ref.kind === 'teach')
     expect(teachTab).toBeDefined()
     expect(teachTab?.id).toBe('t:teach-1')
@@ -83,7 +83,7 @@ describe('目标结构（大纲）页签唯一性与去重', () => {
     const rootNodeId = 'root-doc-3'
     let docs = emptyDocs()
 
-    // 人工构造出两枚大纲页签（模拟修复前的事故现场：两枚 [结构] 页签）
+    // Hand-build two outline tabs (simulating the pre-fix incident scene: two [structure] tabs)
     const group = docs.groups[0]
     const tab1 = { id: 'o:' + goalId, ref: { kind: 'outline' as const, nodeId: goalId, goalId }, createdAt: 100 }
     const tab2 = { id: 'o:' + rootNodeId, ref: { kind: 'outline' as const, nodeId: rootNodeId, goalId }, createdAt: 200 }
@@ -105,15 +105,15 @@ describe('目标结构（大纲）页签唯一性与去重', () => {
 
     expect(allTabs(docs).filter((t) => t.ref.kind === 'outline').length).toBe(2)
 
-    // 执行同步与去重
+    // Run sync and deduplication
     const synced = syncGoalOutlineTabs(docs, [{ id: goalId, rootNodeId }])
 
     const syncedOutlineTabs = allTabs(synced).filter((t) => t.ref.kind === 'outline')
     expect(syncedOutlineTabs.length).toBe(1)
     expect(syncedOutlineTabs[0].id).toBe('o:' + rootNodeId)
-    // 激活项应当对齐到保留的有效大纲页签
+    // The active item should align to the retained valid outline tab
     expect(synced.groups[0].active).toBe('o:' + rootNodeId)
-    // tabOwners 也完成了去重与对齐
+    // tabOwners also finishes dedup and alignment
     expect(synced.tabOwners?.[goalId]).toEqual(['o:' + rootNodeId, 't:' + rootNodeId])
   })
 

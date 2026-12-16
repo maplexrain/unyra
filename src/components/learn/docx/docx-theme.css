@@ -1,14 +1,16 @@
 /*
- * 内置 DOCX 编辑器的外观适配。
+ * Appearance adaptation for the built-in DOCX editor.
  *
- * 两条边界写死在这里：
- * 1. **纸张不跟主题走**：Word 文档的纸面永远是白纸黑字。编辑器在深色主题下会给
- *    page-content 加 `filter: invert(1) hue-rotate(180deg)`，所以只改 `--doc-page-bg`
- *    不够——必须把页面内容的反色滤镜也摘掉。
- * 2. **纸张以外的 chrome 跟主题走**：标题栏、菜单、工具栏、目录、滚动条都映射到
- *    归一自己的 paper / card / ink / line / seal 令牌，深浅主题与扩展主题都能贴合。
+ * Two boundaries are fixed here:
+ * 1. **The page does not follow the theme**: a Word document stays black on white. In
+ *    dark themes the editor applies `filter: invert(1) hue-rotate(180deg)` to
+ *    page-content, so changing only `--doc-page-bg` is not enough — the content's
+ *    invert filter must be removed too.
+ * 2. **The chrome around the page follows the theme**: title bar, menus, toolbar,
+ *    outline, and scrollbars map to the app's own paper / card / ink / line / seal
+ *    tokens, fitting light, dark, and extended themes alike.
  *
- * 只作用于 `.unyra-docx` 内，不污染编辑器库本身或其它页面。
+ * Scoped to `.unyra-docx` only; it does not touch the editor library itself or other pages.
  */
 
 .unyra-docx {
@@ -17,7 +19,7 @@
 
 .unyra-docx .docx-editor,
 .unyra-docx .docx-editor.dark {
-  /* 固定纸面：不随 light / dark / sepia / 扩展主题变化 */
+  /* Fixed page surface: does not change with light / dark / sepia / extended themes */
   --doc-page-bg: #ffffff !important;
   --doc-page-bg-rendered: #ffffff !important;
   --doc-page-text: #000000 !important;
@@ -26,7 +28,7 @@
   --doc-selection: rgba(168, 67, 47, 0.18) !important;
   --doc-cell-selection: rgba(168, 67, 47, 0.1) !important;
 
-  /* chrome：全部落到应用的纸 / 卡 / 墨 / 线 / 印章色 */
+  /* chrome: all mapped to the app's paper / card / ink / line / seal colors */
   --doc-bg: var(--color-paper-deep);
   --doc-bg-subtle: var(--color-paper);
   --doc-bg-hover: var(--color-paper-deep);
@@ -57,7 +59,7 @@
   --doc-success: var(--color-ok);
   --doc-error: #b4452f;
 
-  /* 阴影按纸面定，不随深色主题变白 */
+  /* Shadows are tuned for the paper surface; they do not turn white in dark themes */
   --doc-shadow: rgba(31, 27, 23, 0.12);
   --doc-shadow-strong: rgba(31, 27, 23, 0.2);
   --doc-shadow-subtle: rgba(31, 27, 23, 0.06);
@@ -68,7 +70,7 @@
   --doc-page-gap: var(--docx-page-gap);
 }
 
-/* 深色主题的页面反色：页面内容 / 页眉页脚 / 批注 / 绘图层全部还原 */
+/* Dark-theme page inversion: revert page content, headers/footers, notes, and drawing layer */
 .unyra-docx .docx-editor.dark :is(
   .docx-page-content,
   .docx-page > .docx-hf > :not([data-no-color-invert]),
@@ -89,17 +91,18 @@
   filter: none !important;
 }
 
-/* 纸张外的 chrome：标题 / 菜单 / 工具栏 / 左侧竖栏跟随主题。
- * 当前库的标题行没有 class，是 header 容器里的第一个只含标题文本的 div；
- * 用 :not(:has(.docx-toolbar)) 避开同一容器里的工具栏。 */
+/* Chrome outside the page: title / menus / toolbar / left rail follow the theme.
+ * The library's title row has no class: it is the first title-only div in the header
+ * container; :not(:has(.docx-toolbar)) avoids the toolbar in the same container. */
 .unyra-docx .docx-editor-shell__title-bar,
 .unyra-docx .docx-editor__menu-bar,
 .unyra-docx .docx-editor > div:first-child > div:first-child:not(:has(.docx-toolbar)) {
   display: none !important;
 }
 
-/* 顶栏不占位：默认透明收起；鼠标在编辑区顶部 70px 内移动时由运行时打开
- * data-topbar-open，再用 opacity + filter blur 做过渡。 */
+/* The top bar takes no layout space: hidden transparent by default; when the cursor
+ * moves within 70px of the editor top, the runtime opens data-topbar-open, and opacity
+ * plus filter blur provide the transition. */
 .unyra-docx .docx-editor > div:first-child {
   position: absolute !important;
   top: 0;
@@ -124,14 +127,15 @@
   pointer-events: auto;
 }
 
-/* 编辑区自己裁掉纵向溢出：DOCX 页面的自然高度可能超过窗口，不能让它把整个
- * 文档区撑高——否则贴着编辑区底部的错误条会被推到窗口外，页签里也会出现
- * 一条不该有的整页滚动条。 */
+/* The editor area clips vertical overflow itself: a DOCX page's natural height may
+ * exceed the window; it must not stretch the whole document area, or the error bar
+ * pinned to the editor bottom gets pushed off-window and an unwanted full-page
+ * scrollbar appears in the tab. */
 .unyra-docx-editor-area {
   overflow: hidden;
 }
 
-/* 左侧竖栏：保存、导航、目录 tip。宽 54px，像浏览器的竖向标签栏 */
+/* Left rail: save, navigation, outline tip. 54px wide, like a browser's vertical tab bar */
 .unyra-docx-rail {
   position: relative;
   z-index: 30;
@@ -200,7 +204,7 @@
   position: relative;
 }
 
-/* 悬停导航按钮时弹出的目录 tip；不给 padding 留缝，指针能从按钮滑进面板 */
+/* Outline popover shown when hovering the nav button; no padding gap, so the pointer can slide from button into panel */
 .unyra-docx-nav-tip {
   position: absolute;
   z-index: 40;
@@ -289,7 +293,7 @@
 }
 
 .unyra-docx .docx-toolbar {
-  /* 库默认是 hsl(var(--muted)) 的胶囊条；换成应用的卡片 + 细边框 */
+  /* The library defaults to an hsl(var(--muted)) pill bar; swap to the app's card plus thin border */
   background: var(--doc-surface);
   border: 1px solid var(--doc-border);
   border-radius: 10px;
@@ -321,7 +325,7 @@
   color: var(--color-warn-deep);
 }
 
-/* 保存失败的常驻提示：在纸面底部浮一条，不挡左侧竖栏与顶栏 */
+/* Persistent save-failure notice: floats along the page bottom, clear of the left rail and top bar */
 .unyra-docx-save-error {
   position: absolute;
   z-index: 25;
@@ -393,12 +397,14 @@
   color: var(--color-ink);
 }
 
-/* DOCX 默认只读；这枚按钮是唯一的编辑入口，不跟正文顶栏抢位置 */
+/* DOCX is read-only by default; this button is the only edit entry and does not fight the body top bar for position */
 .unyra-docx-mode-toggle {
   position: absolute;
   right: 14px;
   top: 12px;
-  z-index: 20;
+  /* Must sit above the editor's own top bar (also in the top-right, z ~20):
+     otherwise the button is visible but unclickable, leaving the tab read-only and stuck */
+  z-index: 60;
   display: inline-flex;
   align-items: center;
   gap: 5px;

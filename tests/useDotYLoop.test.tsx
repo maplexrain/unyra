@@ -25,7 +25,7 @@ function Harness(): React.ReactElement {
   const planeRef = useRef<HTMLDivElement>(null)
   const cameraRef = useRef({ zoom: 1 })
   const [dotY, setDotY] = useState<Record<string, number>>({})
-  // 故意每次 render 都造新数组，模拟 displayCards 引用不稳定
+  // Deliberately create a fresh array on every render to simulate an unstable displayCards reference
   const displayCards = [{ uuid: 'o1', kind: 'group' }] as unknown as CardView[]
   useDotYMeasurement({
     planeRef,
@@ -51,7 +51,7 @@ describe('useDotYMeasurement loop guard', () => {
     HTMLElement.prototype.getBoundingClientRect = function () {
       if (this.dataset?.nodeId) return rect(0, 300, 268)
       if (this.dataset?.groupMemberDot) {
-        // 模拟布局抖动：每次量到的圆点位置都差 2px
+        // Simulate layout jitter: the measured dot position differs by 2px each time
         tick += 1
         return rect(50 + (tick % 2) * 2, 10, 10)
       }

@@ -1,6 +1,11 @@
-import { useEffect, useMemo, useRef } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { themeCssBlock } from '../../lib/themeTokens'
-import { isDarkTheme, type ThemeMode } from '../../lib/appearance'
+import { isDarkTheme, useAppearance, type ThemeMode } from '../../lib/appearance'
+import type { Annotation } from '../../learn/types'
+import type { GuestBrowseSelection } from './browse/useGuestBrowseSurface'
+import { guestMarkSpecs } from './surface/guestMarkSpecs'
+import { buildPaintScript } from '../../../shared/webMarks'
+import { buildSelectionWatcherScript } from '../../../shared/webSelectionMenu'
 import { katexIframeCss, renderEmbeddedMarkdown } from '../../lib/superdocHtml'
 // KaTeX stylesheet source: the formulas rendered in moji-markdown rely entirely on these classes for layout.
 // index.css cannot enter the iframe, so this must be injected too — otherwise the formulas break into a stack of misaligned spans.
@@ -53,6 +58,22 @@ interface Props {
   onMethodCall: (name: string, args: unknown[]) => Promise<unknown>
   /** A moji:super link in the document was clicked (intercepted by BRIDGE then handed back); the host opens the matching tab */
   onSuperLink: (href: string) => void
+  /** Annotations to paint as marks inside the guest document */
+  annotations?: Annotation[]
+  /** Guest selection snapshot / clear relayed to the host browse layer; rect already converted to host viewport coordinates */
+  onBrowseSelection?: (selection: GuestBrowseSelection | null) => void
+  /** Guest numeric hotkey relay while the host selection menu is open */
+  onGuestAction?: (action: string) => void
+  /** Whether the host selection menu is open (forwarded into the guest to gate numeric hotkeys) */
+  menuActive?: boolean
+  /** Guest mark action (legacy in-guest HUD; retained for protocol compatibility) */
+  onMarkAction?: (id: string, actionId: string) => void
+  /** Marker entered/hovered in the guest: rect is converted to host viewport coordinates */
+  onMarkHover?: (id: string, rect: { left: number; top: number; width: number; height: number }) => void
+  /** Pointer left a marker in the guest */
+  onMarkLeave?: (id: string) => void
+  /** Guest blank-area click: dismiss the host-rendered browse-layer tip */
+  onBrowseDismiss?: () => void
 }
 
 /**
@@ -85,6 +106,14 @@ const BRIDGE = `<script>(function(){
     if (!d || d.__mojiSuper !== true) return
     if (d.type === 'theme' && typeof d.css === 'string') {
       ensureTheme().textContent = d.css
+      return
+    }
+    if (d.type === 'exec' && typeof d.code === 'string') {
+      try { (0, eval)(d.code) } catch (e) {}
+      return
+    }
+    if (d.type === 'menu-active') {
+      try { if (typeof window.__unyraSetBrowseMenuActive === 'function') window.__unyraSetBrowseMenuActive(!!d.active) } catch (e) {}
       return
     }
     if (d.type !== 'reply') return
@@ -120,14 +149,43 @@ const BRIDGE = `<script>(function(){
     },
     true,
   )
+  // Selection menu callbacks: the watcher script (injected after this bridge) calls these and the
+  // host handles the actual annotation semantics through the same shared action planner.
+  window.__unyraMenuPick = function (action) {
+    var s = window.__unyraPickSel || {}
+    parent.postMessage({ __mojiSuper: true, type: 'selection', action: action, sel: s }, '*')
+  }
+  window.__unyraMarkAction = function (owner, markId, actionId) {
+    parent.postMessage({ __mojiSuper: true, type: 'mark-action', owner: owner, id: markId, action: actionId }, '*')
+  }
+  window.__unyraMarkHover = function (owner, markId, r) {
+    var rect = r ? { left: r.left, top: r.top, width: r.width, height: r.height } : null
+    parent.postMessage({ __mojiSuper: true, type: 'mark-hover', owner: owner, id: markId, rect: rect }, '*')
+  }
+  window.__unyraMarkLeave = function (owner, markId) {
+    parent.postMessage({ __mojiSuper: true, type: 'mark-leave', owner: owner, id: markId }, '*')
+  }
+  window.__unyraReportBrowseDismiss = function () {
+    parent.postMessage({ __mojiSuper: true, type: 'browse-dismiss' }, '*')
+  }
+  window.__unyraReportBrowseSelection = function (sel) {
+    parent.postMessage({ __mojiSuper: true, type: 'browse-selection', selection: sel }, '*')
+  }
   parent.postMessage({ __mojiSuper: true, type: 'ready' }, '*')
 })()</script>`
 
 /** The two things injected into the document head: theme variables (plus base look) + bridge. Called when the host composes srcDoc */
-function composeDoc(html: string): string {
+function composeDoc(html: string, selectionScript: string): string {
   // Built-in markdown elements render to body first (see lib/superdocHtml): source unchanged, only this render copy changes
   const rendered = renderEmbeddedMarkdown(html)
-  const head = '<style data-moji-theme>' + fullThemeCss() + '</style>' + BRIDGE
+  const head =
+    '<style data-moji-theme>' +
+    fullThemeCss() +
+    '</style>' +
+    BRIDGE +
+    '<script>' +
+    selectionScript +
+    '</script>'
   const headOpen = /<head[^>]*>/i.exec(rendered)
   if (headOpen) {
     const at = headOpen.index + headOpen[0].length
@@ -189,16 +247,72 @@ function fullThemeCss(): string {
   return themeCssBlock() + base + KATEX_IFRAME_CSS + scrollbar + markdown
 }
 
-export default function SuperDocView({ html, onMethodCall, onSuperLink }: Props) {
-  const srcDoc = useMemo(() => composeDoc(html), [html])
+export default function SuperDocView({
+  html,
+  onMethodCall,
+  onSuperLink,
+  annotations,
+  onBrowseSelection,
+  onGuestAction,
+  menuActive,
+  onMarkAction,
+  onMarkHover,
+  onMarkLeave,
+  onBrowseDismiss,
+}: Props) {
+  const { theme: appTheme } = useAppearance()
+  const dark = isDarkTheme(appTheme === 'system' ? ((document.documentElement.dataset.theme ?? 'light') as ThemeMode) : appTheme)
+  const selectionScript = useMemo(
+    () =>
+      buildSelectionWatcherScript(
+        { understand: t('了解'), note: t('注解'), mark: t('标记'), markMarked: t('取消标记') },
+        { dark: isDarkTheme((document.documentElement.dataset.theme ?? 'light') as ThemeMode), hostMenu: true },
+      ),
+    [],
+  )
+  const srcDoc = useMemo(() => composeDoc(html, selectionScript), [html, selectionScript])
   const iframeRef = useRef<HTMLIFrameElement | null>(null)
+  const [ready, setReady] = useState(false)
   /** The host-side functions the bridge runs are held on a ref: the listener mounts once, not rebuilt per callback identity */
   const callRef = useRef(onMethodCall)
   const superLinkRef = useRef(onSuperLink)
+  const browseSelectionRef = useRef(onBrowseSelection)
+  const guestActionRef = useRef(onGuestAction)
+  const markActionRef = useRef(onMarkAction)
+  const markHoverRef = useRef(onMarkHover)
+  const markLeaveRef = useRef(onMarkLeave)
+  const browseDismissRef = useRef(onBrowseDismiss)
   useEffect(() => {
     callRef.current = onMethodCall
     superLinkRef.current = onSuperLink
+    browseSelectionRef.current = onBrowseSelection
+    guestActionRef.current = onGuestAction
+    markActionRef.current = onMarkAction
+    markHoverRef.current = onMarkHover
+    markLeaveRef.current = onMarkLeave
+    browseDismissRef.current = onBrowseDismiss
   })
+  useEffect(() => {
+    setReady(false)
+  }, [srcDoc])
+  // Host menu open/close → sandbox: gate its numeric hotkey interception while the React menu is visible
+  useEffect(() => {
+    if (!ready) return
+    const win = iframeRef.current?.contentWindow
+    if (!win) return
+    win.postMessage({ __mojiSuper: true, type: 'menu-active', active: menuActive === true }, '*')
+  }, [menuActive, ready])
+
+  // Paint marks from the annotation list (initial ready handshake + every change)
+  useEffect(() => {
+    if (!ready) return
+    const win = iframeRef.current?.contentWindow
+    if (!win) return
+    const specs = guestMarkSpecs(annotations)
+    // The host renders the shared GlossPanel tip on marker hover; the guest only relays hover + rect
+    const code = buildPaintScript(specs, { dark, externalHover: true })
+    win.postMessage({ __mojiSuper: true, type: 'exec', code }, '*')
+  }, [annotations, ready, dark])
 
   useEffect(() => {
     /** Theme changed (or document just ready): push the current theme's variables wholesale */
@@ -209,11 +323,94 @@ export default function SuperDocView({ html, onMethodCall, onSuperLink }: Props)
       win.postMessage({ __mojiSuper: true, type: 'theme', css }, '*')
     }
     const onMessage = (ev: MessageEvent) => {
-      const d = ev.data as { __mojiSuper?: boolean; type?: string; id?: number; name?: unknown; args?: unknown; href?: unknown }
+      const d = ev.data as {
+        __mojiSuper?: boolean
+        type?: string
+        id?: number | string
+        name?: unknown
+        args?: unknown
+        href?: unknown
+        action?: unknown
+        selection?: unknown
+        code?: unknown
+        owner?: unknown
+        rect?: unknown
+      }
       if (!d || d.__mojiSuper !== true) return
+      const fromOwnFrame = ev.source === iframeRef.current?.contentWindow
       if (d.type === 'ready') {
         // The theme block in srcDoc is the value at 'composition moment'; this handshake fills the gap when the document loads after the last theme switch
         pushTheme()
+        if (fromOwnFrame) setReady(true)
+        return
+      }
+      if (d.type === 'selection') {
+        if (!fromOwnFrame) return
+        if (typeof d.action === 'string' && d.action) guestActionRef.current?.(d.action)
+        return
+      }
+      if (d.type === 'browse-dismiss') {
+        if (!fromOwnFrame) return
+        browseDismissRef.current?.()
+        return
+      }
+      if (d.type === 'browse-selection') {
+        if (!fromOwnFrame) return
+        if (d.selection === null || d.selection === undefined) {
+          browseSelectionRef.current?.(null)
+          return
+        }
+        const s = d.selection && typeof d.selection === 'object' ? (d.selection as Record<string, unknown>) : null
+        const frame = iframeRef.current
+        if (!s || !frame) return
+        const text = typeof s.text === 'string' ? s.text : ''
+        if (!text.trim()) return
+        const term = typeof s.term === 'string' && s.term.trim() ? s.term : text
+        const occurrence = typeof s.occurrence === 'number' && Number.isFinite(s.occurrence) && s.occurrence >= 0 ? Math.floor(s.occurrence) : 0
+        const r = s.rect && typeof s.rect === 'object' ? (s.rect as Record<string, unknown>) : null
+        if (!r) return
+        const left = Number(r.left)
+        const top = Number(r.top)
+        const width = Number(r.width)
+        const height = Number(r.height)
+        if (![left, top, width, height].every(Number.isFinite)) return
+        const fr = frame.getBoundingClientRect()
+        const start = typeof s.start === 'number' && Number.isFinite(s.start) && s.start >= 0 ? Math.floor(s.start) : undefined
+        const end = typeof s.end === 'number' && Number.isFinite(s.end) && start !== undefined && s.end > start ? Math.floor(s.end) : undefined
+        browseSelectionRef.current?.({
+          text,
+          term,
+          occurrence,
+          ...(start !== undefined && end !== undefined ? { start, end } : {}),
+          rect: { left: fr.left + left, top: fr.top + top, width, height },
+        })
+        return
+      }
+      if (d.type === 'mark-action') {
+        if (!fromOwnFrame) return
+        if (typeof d.id === 'string' && d.id && typeof d.action === 'string') {
+          markActionRef.current?.(d.id, d.action)
+        }
+        return
+      }
+      if (d.type === 'mark-hover') {
+        if (!fromOwnFrame) return
+        const r = d.rect && typeof d.rect === 'object' ? (d.rect as Record<string, unknown>) : null
+        const frame = iframeRef.current
+        if (!r || !frame) return
+        const left = Number(r.left)
+        const top = Number(r.top)
+        const width = Number(r.width)
+        const height = Number(r.height)
+        if (![left, top, width, height].every(Number.isFinite)) return
+        if (typeof d.id !== 'string' || !d.id) return
+        const fr = frame.getBoundingClientRect()
+        markHoverRef.current?.(d.id, { left: fr.left + left, top: fr.top + top, width, height })
+        return
+      }
+      if (d.type === 'mark-leave') {
+        if (!fromOwnFrame) return
+        if (typeof d.id === 'string' && d.id) markLeaveRef.current?.(d.id)
         return
       }
       if (d.type === 'super') {

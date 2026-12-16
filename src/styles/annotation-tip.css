@@ -1,0 +1,494 @@
+/**
+ * Styles for the gloss manager in the mark hover popover: level 1 (read-only gloss +
+ * entry to level 2) and level 2 (add/remove/edit, current gloss, first gloss, follow-up,
+ * global toggle). Popover and actions live in lib/annotation/popup.ts.
+ */
+
+/* The gloss manager handles its own padding; drop the generic padding of the old popover body */
+.moji-anno-pop-interactive .moji-anno-body.moji-anno-body-tip {
+  padding: 0;
+  overflow-x: hidden;
+  /* Level 2 has no height limit; level 1's height is controlled by its inner .moji-tip so the action buttons can pin to the bottom */
+  max-height: none;
+  overflow-y: visible;
+}
+
+.moji-tip {
+  box-sizing: border-box;
+  width: 400px;
+  max-width: 100%;
+  padding: 9px 11px 8px;
+}
+
+/* Gloss panel in PDF / web tabs: shares the body tip layout, only positioned differently */
+.moji-tip-panel {
+  z-index: 70;
+  display: flex;
+  flex-direction: column;
+}
+.moji-tip-panel .moji-anno-body.moji-anno-body-tip {
+  flex: 1 1 auto;
+  min-height: 0;
+  max-height: 100%;
+}
+.moji-tip-panel[data-level='2'] .moji-anno-body.moji-anno-body-tip,
+.moji-tip-panel[data-level='3'] .moji-anno-body.moji-anno-body-tip {
+  overflow-y: auto;
+}
+
+/* Level 1: capped at 250px, body scrolls, "Manage gloss" stays pinned to the bottom */
+.moji-anno-pop[data-level='1'] .moji-tip {
+  display: flex;
+  flex-direction: column;
+  max-height: min(var(--annot-tip-max-h, 250px), 250px);
+}
+.moji-anno-pop[data-level='1'] .moji-tip-content {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+}
+.moji-anno-pop[data-level='1'] .moji-tip-more-row {
+  flex: none;
+}
+.moji-tip-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding-bottom: 6px;
+}
+.moji-tip-back {
+  display: inline-flex;
+  flex: none;
+  width: 18px;
+  height: 18px;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--color-ink-faint);
+  cursor: pointer;
+}
+.moji-tip-back:hover {
+  color: var(--color-ink);
+  background: color-mix(in srgb, var(--annot-mark) 12%, transparent);
+}
+.moji-tip-term {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--color-ink-strong);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+.moji-tip-meta {
+  flex: none;
+  margin-left: auto;
+  color: var(--color-ink-faint);
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+}
+/* Global mark checkbox, placed after the "x / N" counter */
+.moji-tip-head-check {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  margin: 0;
+  cursor: pointer;
+}
+.moji-tip-head-check input {
+  width: 12px;
+  height: 12px;
+  margin: 0;
+  accent-color: var(--color-seal);
+  cursor: pointer;
+}
+
+/* ---------- Level 1: only the gloss in use at this location ---------- */
+.moji-tip-list {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.moji-tip-content {
+  padding: 1px 2px;
+  color: var(--color-ink);
+  font-size: 12.5px;
+  line-height: 1.7;
+  overflow-x: hidden;
+  overflow-wrap: anywhere;
+}
+.moji-tip-content pre {
+  white-space: pre-wrap;
+  word-break: break-word;
+  overflow-x: hidden;
+}
+.moji-tip-content > :first-child {
+  margin-top: 0;
+}
+.moji-tip-content > :last-child {
+  margin-bottom: 0;
+}
+.moji-tip-content p {
+  margin: 0.35em 0;
+}
+.moji-tip-content .katex-display {
+  margin: 0.35em 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+.moji-tip-list-readonly {
+  color: var(--color-ink);
+  font-size: 12px;
+  line-height: 1.55;
+}
+.moji-tip-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.moji-tip-pending {
+  display: flex;
+  align-items: center;
+  min-height: 22px;
+}
+.moji-tip-spinner {
+  display: inline-block;
+  box-sizing: border-box;
+  width: 12px;
+  height: 12px;
+  border: 1.5px solid color-mix(in srgb, var(--annot-mark) 38%, transparent);
+  border-top-color: var(--color-seal-deep);
+  border-radius: 50%;
+  animation: moji-tip-spin 0.72s linear infinite;
+}
+@keyframes moji-tip-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .moji-tip-spinner {
+    animation-duration: 1.6s;
+  }
+}
+.moji-tip-empty {
+  padding: 2px 7px 4px;
+  color: var(--color-ink-faint);
+  font-size: 11.5px;
+  line-height: 1.5;
+}
+/* Level 1 footer: manage gloss on the left, follow-up on the right */
+.moji-tip-more-row {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  margin-top: 7px;
+  padding-top: 7px;
+  border-top: 1px solid var(--color-line);
+}
+.moji-tip-more {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 3px 0;
+  border: none;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--color-ink-soft);
+  font-size: 11px;
+  line-height: 1.4;
+  cursor: pointer;
+}
+.moji-tip-more:hover {
+  color: var(--color-seal-deep);
+  background: color-mix(in srgb, var(--annot-mark) 7%, transparent);
+}
+.moji-tip-more.is-danger,
+.moji-tip-more.is-danger:hover {
+  color: var(--color-seal-deep);
+  font-weight: 600;
+}
+.moji-tip-more svg {
+  width: 12px;
+  height: 12px;
+  opacity: 0.8;
+}
+
+/* ---------- Level 2 footer: AI / manual add-entry buttons ---------- */
+.moji-tip-actions {
+  display: flex;
+  gap: 6px;
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--color-line);
+}
+.moji-tip-action {
+  flex: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  height: 28px;
+  padding: 0 8px;
+  border: 1px solid var(--color-line);
+  border-radius: 5px;
+  background: var(--color-card);
+  color: var(--color-ink-soft);
+  font-size: 11px;
+  line-height: 1;
+  cursor: pointer;
+}
+.moji-tip-action svg {
+  width: 12px;
+  height: 12px;
+  flex: none;
+}
+.moji-tip-action:hover {
+  border-color: color-mix(in srgb, var(--color-seal) 40%, var(--color-line));
+  color: var(--color-seal-deep);
+}
+.moji-tip-action:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+/* ---------- Level 3: editing a single gloss entry ---------- */
+.moji-tip-editor {
+  padding-top: 2px;
+}
+.moji-tip-draft {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 148px;
+  max-height: none;
+  resize: vertical;
+  padding: 8px 9px;
+  border: 1px solid color-mix(in srgb, var(--color-seal) 32%, var(--color-line));
+  border-radius: 6px;
+  background: var(--color-card);
+  color: var(--color-ink);
+  font-size: 12.5px;
+  line-height: 1.65;
+  outline: none;
+}
+.moji-tip-draft:focus {
+  border-color: color-mix(in srgb, var(--color-seal) 58%, var(--color-line));
+}
+.moji-tip-edit-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+  margin-top: 8px;
+}
+.moji-tip-edit-btn {
+  height: 28px;
+  padding: 0 12px;
+  border: 1px solid var(--color-line);
+  border-radius: 5px;
+  background: var(--color-card);
+  color: var(--color-ink-soft);
+  font-size: 11px;
+  line-height: 1;
+  cursor: pointer;
+}
+.moji-tip-edit-btn:hover {
+  color: var(--color-ink);
+}
+.moji-tip-edit-btn.is-primary {
+  border-color: color-mix(in srgb, var(--color-seal) 52%, var(--color-line));
+  background: var(--color-seal);
+  color: #fff;
+}
+.moji-tip-more:hover {
+  color: var(--color-seal-deep);
+}
+.moji-tip-more svg {
+  width: 12px;
+  height: 12px;
+  opacity: 0.8;
+}
+
+/* ---------- Level 2: row plus status/action icons on the right ---------- */
+.moji-tip-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 26px;
+  padding: 1px 2px 1px 7px;
+  border-radius: 5px;
+}
+.moji-tip-row:hover {
+  background: color-mix(in srgb, var(--annot-mark) 12%, transparent);
+}
+.moji-tip-row.is-primary {
+  background: color-mix(in srgb, var(--annot-mark) 9%, transparent);
+  box-shadow: inset 2px 0 0 color-mix(in srgb, var(--annot-mark) 72%, transparent);
+}
+.moji-tip-row.is-primary .moji-tip-text {
+  color: var(--color-ink-strong);
+  font-weight: 600;
+}
+.moji-tip-row-manage .moji-tip-text[data-gloss-pick] {
+  cursor: pointer;
+}
+.moji-tip-btns {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 0;
+  opacity: 0.6;
+}
+.moji-tip-row:hover .moji-tip-btns,
+.moji-tip-row.is-editing .moji-tip-btns,
+.moji-tip-row-manage .moji-tip-btns {
+  opacity: 1;
+}
+.moji-tip-btns button {
+  display: inline-flex;
+  width: 21px;
+  height: 21px;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--color-ink-faint);
+  cursor: pointer;
+}
+.moji-tip-btns button:hover {
+  color: var(--color-seal-deep);
+  background: color-mix(in srgb, var(--color-seal) 12%, transparent);
+}
+.moji-tip-btns button.is-on {
+  color: var(--color-seal-deep);
+  opacity: 0.75;
+  cursor: default;
+}
+.moji-tip-btns button:disabled {
+  pointer-events: none;
+}
+.moji-tip-edit {
+  flex: 1;
+  min-width: 0;
+  width: 100%;
+  min-height: 60px;
+  max-height: 150px;
+  resize: vertical;
+  padding: 5px 7px;
+  border: 1px solid color-mix(in srgb, var(--color-seal) 32%, var(--color-line));
+  border-radius: 5px;
+  background: var(--color-card);
+  color: var(--color-ink);
+  font-size: 12px;
+  line-height: 1.55;
+  outline: none;
+}
+
+/* ---------- Level 2: add gloss (multiline input, not squashed to one line) ---------- */
+.moji-tip-add {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--color-line);
+}
+.moji-tip-input {
+  display: block;
+  width: 100%;
+  min-height: 64px;
+  max-height: 180px;
+  resize: vertical;
+  padding: 6px 8px;
+  border: 1px solid var(--color-line);
+  border-radius: 6px;
+  background: var(--color-card);
+  color: var(--color-ink);
+  font-size: 12px;
+  line-height: 1.55;
+  outline: none;
+}
+.moji-tip-input:focus {
+  border-color: color-mix(in srgb, var(--color-seal) 48%, var(--color-line));
+}
+.moji-tip-add-row {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  margin-top: 6px;
+}
+.moji-tip-add button {
+  flex: none;
+  height: 26px;
+  padding: 0 10px;
+  border: 1px solid var(--color-line);
+  border-radius: 5px;
+  background: var(--color-card);
+  color: var(--color-ink-soft);
+  font-size: 11px;
+  cursor: pointer;
+}
+.moji-tip-add button:hover {
+  border-color: color-mix(in srgb, var(--color-seal) 40%, var(--color-line));
+  color: var(--color-seal-deep);
+}
+.moji-tip-add button.moji-tip-add-btn {
+  border-color: color-mix(in srgb, var(--color-seal) 30%, var(--color-line));
+  background: color-mix(in srgb, var(--color-seal) 8%, transparent);
+  color: var(--color-seal-deep);
+}
+.moji-tip-add button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+/* ---------- Global toggle / read-only note ---------- */
+.moji-tip-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 6px;
+  color: var(--color-ink-faint);
+  font-size: 10.5px;
+}
+.moji-tip-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  cursor: pointer;
+}
+.moji-tip-check input {
+  width: 12px;
+  height: 12px;
+  accent-color: var(--color-seal);
+}
+.moji-tip-note {
+  color: var(--color-ink-faint);
+  line-height: 1.5;
+}
+.moji-tip-unmark {
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--color-ink-faint);
+  font-size: 10.5px;
+  cursor: pointer;
+}
+.moji-tip-unmark:hover {
+  color: var(--color-seal-deep);
+}
+.moji-tip-unmark.is-danger {
+  color: var(--color-seal-deep);
+  font-weight: 600;
+}

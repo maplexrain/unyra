@@ -1,17 +1,17 @@
 /**
- * 「超级文档点不开」的回归用例。
+ * Regression case for "superdoc cannot be opened".
  *
- * 真实事故：导师交付一份可交互 HTML，交付账里写的是**超级文档自己的 uuid**
- * （`files: [{ path: '<sd uuid>', nodeId: '<sd uuid>' }]`）。超级文档现在不是
- * `kind:'superdoc'` 的独立节点，而是 files 里带 `viewer:'superdoc'` 的 `.html`
- * 文件节点——只认老形态的地方就认不出它，一路落到「普通节点文档」，
- * 点开是一张**空白教学文档**：看着像打不开。
+ * Real incident: the tutor delivered an interactive HTML; the delivery record wrote the **superdoc's own uuid**
+ *  (`files: [{ path: '<sd uuid>', nodeId: '<sd uuid>' }]`). The superdoc is no longer
+ * a standalone `kind:'superdoc'` node; it is a `.html` file node in files with `viewer:'superdoc'`
+ * — code that only recognized the old form could not identify it, falling through to "plain node document",
+ * and opening it showed a **blank teaching document**: it looked like it would not open.
  *
- * 钉三件事：
- * 1. 交付账（uuid / 标题路径）认出超级文档，payload 带宿主的 nodeId + 标题；
- * 2. 不管 chip 登记的 type 是 doc 还是 super，**打开什么由节点自己的形态决定**
- *    （learn/nodeTab 一份规则），历史账不迁移也能开；
- * 3. 老 `kind:'superdoc'` 节点继续能开（迁移前的数据不能因为泛化而坏掉）。
+ * Three things are pinned down:
+ * 1. The delivery record (uuid / title path) recognizes the superdoc; the payload carries the host nodeId + title;
+ * 2. Regardless of whether the registered chip type is doc or super, **what opens is decided by the node's own form**
+ *    (one rule in learn/nodeTab); historical records open even without migration;
+ * 3. Legacy `kind:'superdoc'` nodes still open (pre-migration data must not break due to generalization).
  */
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it } from 'vitest'
@@ -54,7 +54,7 @@ function fixtureStore(): LearnStore {
       pathBound: true,
     },
   }
-  // 迁移前的老形态超级文档：没有文件，正文直接挂在节点上
+  // Pre-migration legacy superdoc: no file, body attached directly to the node
   const legacySuper: NodeRecord<'superdoc'> = {
     id: 'legacy-sd',
     title: '老实验',
@@ -107,9 +107,9 @@ describe('超级文档能打开 (superdoc opens)', () => {
   })
 
   it('历史账把超级文档登记成 doc：仍按节点形态开 super，不再开空白教学文档', () => {
-    // 老会话里已经存下的 chip 就是这样（导师只认得节点 id，按文档登记）
+    // Chips already stored in old sessions look like this (the tutor only knew the node id, registered as a doc)
     expect(tabRefFromChip(store, { type: 'doc', nodeId: SD_ID })).toEqual({ kind: 'super', nodeId: SD_ID })
-    // 真正的文档不受影响
+    // Real documents are unaffected
     expect(tabRefFromChip(store, { type: 'doc', nodeId: HOST_ID })).toEqual({ kind: 'teach', nodeId: HOST_ID })
   })
 
@@ -122,7 +122,7 @@ describe('超级文档能打开 (superdoc opens)', () => {
       kind: 'super',
       nodeId: 'legacy-sd',
     })
-    // 名字打错就是真的没有——不开空页签
+    // A wrong name means it genuinely does not exist — no empty tab opens
     expect(tabRefFromChip(store, { type: 'super', nodeId: HOST_ID, name: '不存在的实验' })).toBeNull()
   })
 

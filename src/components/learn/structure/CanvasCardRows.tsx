@@ -1,9 +1,10 @@
 /**
- * 结构画布的卡片内容行与滚轮隔离容器：
- * - WheelStop：滚轮不冒泡到画布相机的隔离容器（项目卡目录树、浮层菜单共用）；
- * - VideoCardRow：视频卡的第二行（视频唯一标识输入框 / 固化后的标题行）；
- * - FileCardRow：文件卡的第二行（响应式地址输入框 + 本地文件上传按钮）。
- * 供 CanvasCards 与 CanvasMenu 复用；与卡片的头部/目标项渲染（CanvasCards）分离。
+ * Card content rows and wheel-isolation containers for the structure canvas:
+ * - WheelStop: an isolation container whose wheel events do not bubble to the canvas camera
+ *   (shared by project-card directory trees and popup menus);
+ * - VideoCardRow: second row of a video card (video-id input / confirmed title row);
+ * - FileCardRow: second row of a file card (responsive address input + local file upload button).
+ * Reused by CanvasCards and CanvasMenu; separate from card header / goal-item rendering (CanvasCards).
  */
 
 import { memo, useEffect, useRef, useState } from 'react'
@@ -26,9 +27,10 @@ import type { ChannelResult } from './canvasTypes'
 import type { CardView } from './structureView'
 
 /**
- * 滚轮隔离容器：内容自己滚动，滚轮事件**不冒泡**到画布（画布的滚轮是容器上的
- * 原生冒泡监听，React 合成事件的 stopPropagation 拦不住它——React 17+ 把委托
- * 挂在更外层的 root 上，事件先到画布容器）。项目卡的目录树与浮层菜单都用它。
+ * Wheel isolation container: content scrolls itself, and wheel events do **not bubble** to the
+ * canvas (the canvas's wheel listener is a native bubbling listener on the container, which
+ * React synthetic stopPropagation cannot block — React 17+ attaches the delegation at an outer
+ * root, so the event reaches the canvas container first). Used by the project-card tree and popup menus.
  */
 export function WheelStop({ className, style, children, ...rest }: HTMLAttributes<HTMLDivElement>) {
   const ref = useRef<HTMLDivElement | null>(null)
@@ -47,9 +49,10 @@ export function WheelStop({ className, style, children, ...rest }: HTMLAttribute
 }
 
 /**
- * 节点宇宙中的文件节点内容行：两行结构中的第二行。
- * 一个响应式地址输入框（自动判断 local/web，无需提交按钮），内部右侧带选择本地文件按钮。
- * 上传先走 goals/{goalId}/files/ 并计算 SHA-256 去重注册，若 title 未手动命名则自动填充文件名。
+ * File-node content row in the node universe: the second row of the two-row layout.
+ * A responsive address input (auto-detects local/web, no submit button) with a local-file picker
+ * button on the inner right. Uploads go through goals/{goalId}/files/ and register with SHA-256
+ * dedup; if the title was not named manually, the file name fills in automatically.
  */
 
 export const VideoCardRow = memo(function VideoCardRow({
@@ -127,7 +130,7 @@ export const VideoCardRow = memo(function VideoCardRow({
 
 type PathCheck = 'unknown' | 'checking' | 'valid' | 'invalid'
 
-/** 文件节点相对路径 → 动态算出的磁盘绝对路径；网页 / 绝对路径 / 解析不了的情况返回 null */
+/** File-node relative path → dynamically resolved on-disk absolute path; returns null for web / absolute / unresolved */
 export function absoluteLocalPathOf(url: string, goalId: string, nodeId: string): string | null {
   const ref = resolveFileUrlRef(url, { goalId, nodeId })
   if (!ref || ref.kind === 'absolute') return null
@@ -135,8 +138,8 @@ export function absoluteLocalPathOf(url: string, goalId: string, nodeId: string)
 }
 
 /**
- * 文件卡**下方**那行绝对路径。挂在卡片外面（与批注同一种画法）：
- * 不撑高卡片，自动排列、点选和连线锚点都不受影响。
+ * The absolute-path row **below** a file card. Hung outside the card (same drawing approach as
+ * annotations): it does not raise the card, and layout, selection and edge anchors are unaffected.
  */
 export function FilePathBar({
   path,
@@ -201,20 +204,20 @@ export const FileCardRow = memo(function FileCardRow({
   const [urlVal, setUrlVal] = useState(storedUrl)
   const timerRef = useRef<number | null>(null)
   const [pathCheck, setPathCheck] = useState<PathCheck>('unknown')
-  /** 空白文件卡：创建菜单 / 从磁盘选择 */
+  /** Blank file card: create menu / pick from disk */
   const [createOpen, setCreateOpen] = useState(false)
   const [customName, setCustomName] = useState('')
   const [creating, setCreating] = useState(false)
-  /** 菜单挂在 body 上：卡片 / 连线各在自己的层叠上下文里，放在卡内一定会被后排节点盖住 */
+  /** Menu is hung on body: cards / edges each sit in their own stacking context; inside the card it would be covered by later nodes */
   const [menuPos, setMenuPos] = useState<{ left: number; top: number } | null>(null)
   const createBtnRef = useRef<HTMLButtonElement | null>(null)
-  /** 「创建文件」菜单的锚点：点菜单外的任何地方都收起，不要求先点一次按钮 */
+  /** Anchor of the 'create file' menu: clicking anywhere outside closes it, no first-button click required */
   const createMenuRef = useRef<HTMLDivElement | null>(null)
 
   const openCreateMenu = () => {
     const rect = createBtnRef.current?.getBoundingClientRect()
     if (rect) {
-      /* 232 宽 + 8 边距；右侧放不下就向左收，底部放不下就翻到按钮上方 */
+      /* 232 width + 8 margin; if it does not fit on the right, shift left; if it does not fit at the bottom, flip above the button */
       const left = Math.max(8, Math.min(rect.left, window.innerWidth - 240))
       const estimated = 300
       const top = rect.bottom + 4 + estimated > window.innerHeight
@@ -237,7 +240,7 @@ export const FileCardRow = memo(function FileCardRow({
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') setCreateOpen(false)
     }
-    // 捕获阶段：卡片自己的 pointerdown 会 stopPropagation，冒泡阶段收不到。
+    // Capture phase: the card's own pointerdown calls stopPropagation, so the bubble phase never receives it.
     document.addEventListener('pointerdown', onPointerDown, true)
     document.addEventListener('keydown', onKeyDown)
     return () => {
@@ -255,10 +258,10 @@ export const FileCardRow = memo(function FileCardRow({
     /^(https?:\/\/|\/\/)/i.test(urlVal.trim()) ||
     urlVal.includes('://')
   const manualPath = fileEntity?.data.manualPath === true
-  // 旧数据没有 pathBound：有 url 就按已绑定处理（兼容），新手动卡显式 false
+  // Legacy data has no pathBound: with a url it counts as bound (compat); new manual cards are explicitly false
   const bound = fileEntity?.data.pathBound === true || (fileEntity?.data.pathBound === undefined && !!storedUrl && !manualPath)
 
-  /* 路径存活校验：绑定态只在失效时露输入框；手动卡始终显示校验结果 */
+  /* Path liveness check: bound cards reveal the input only when invalid; manual cards always show the check result */
   useEffect(() => {
     if (isWeb || !storedUrl) {
       setPathCheck(isWeb && storedUrl ? 'valid' : 'unknown')
@@ -271,7 +274,7 @@ export const FileCardRow = memo(function FileCardRow({
     }
     const abs = ref.kind === 'absolute' ? ref.path : userAbsPath(ref.path)
     if (!abs) {
-      // 数据根还没就绪：不知道是否失效，先别把输入框弹出来
+      // Data root not ready yet: cannot tell whether it is invalid, so do not pop the input yet
       setPathCheck('unknown')
       return
     }
@@ -298,7 +301,7 @@ export const FileCardRow = memo(function FileCardRow({
     const nextUrl = isWebInput ? raw : canonicalFileUrl(raw)
     let nextTitle = fileEntity?.title ?? card.title
 
-    // 若未手动命名，自动从 URL 推导并填充 title
+    // If not named manually, derive and fill the title from the URL
     if (!fileEntity?.data.titleCustomized) {
       if (inferredKind === 'local') {
         const clean = fileNameFromPath(nextUrl)
@@ -325,7 +328,7 @@ export const FileCardRow = memo(function FileCardRow({
     setUrlVal(next)
     const isWebInput = /^(https?:\/\/|\/\/)/i.test(next.trim()) || next.trim().includes('://')
     const inferredKind: FileNodeKind = isWebInput ? 'web' : 'local'
-    // 若类型发生切换，立即提交一次以刷新卡片头部的「文件」/「网页」标识
+    // If the type switches, commit once immediately to refresh the card header's 'file' / 'web' badge
     if (inferredKind !== (fileEntity?.data.fileKind ?? 'local')) {
       if (timerRef.current) clearTimeout(timerRef.current)
       commitUrl(next)
@@ -347,7 +350,7 @@ export const FileCardRow = memo(function FileCardRow({
     return raw.replace(/\.(exam\.xml|lesson\.xml|md|markdown|txt|tex|docx|html?)$/i, '').trim() || '新建文件'
   }
 
-  /** 空文件卡的默认后缀：跟随 viewer / 已有标题；普通文件仍是 .md */
+  /** Default extension for an empty file card: follows viewer / existing title; plain files stay .md */
   const preferredExt = (): string => {
     const viewer = fileEntity?.data.viewer
     if (viewer === 'superdoc') return '.html'
@@ -504,7 +507,7 @@ export const FileCardRow = memo(function FileCardRow({
   const validUnbound = pathCheck === 'valid' && !isBoundView
   const canReveal = !showInput && !isWeb && !!fileEntity && !!storedUrl
 
-  /* 空白文件节点：先给「创建文件」，不强迫用户先想路径 */
+  /* Blank file node: offer 'create file' first, do not force the user to think up a path first */
   if (!storedUrl && !bound) {
     return (
       <div className="px-3 pb-2 select-none" onPointerDown={(e) => e.stopPropagation()}>
@@ -623,7 +626,7 @@ export const FileCardRow = memo(function FileCardRow({
           <span title={storedUrl} className="min-w-0 flex-1 truncate text-[11px] text-ink-soft">
             {storedUrl}
           </span>
-          {card.file?.empty && onGenerateContent && (
+          {card.file?.empty && card.file.spec && onGenerateContent && (
             <button
               type="button"
               onClick={(e) => {

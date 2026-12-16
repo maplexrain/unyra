@@ -220,14 +220,14 @@ describe('互动课堂全面重做：组件、动效、音效库与审美工作�
       const compiler = new ActionCompiler(mockStage, mockTTS)
       const scheduler = new LessonScheduler(course, mockStage, compiler, () => {})
 
-      // mountInitial 绝对静音
+      // mountInitial is fully silent
       scheduler.mountInitial()
       expect(startSpy).not.toHaveBeenCalled()
 
-      // seekTo(0, 2) 重放前置 actions[0] 与 actions[1]：严格静音；仅随后播放从 action[2]（stamp）响
+      // seekTo(0, 2) replays the preceding actions[0] and actions[1]: strictly silent; only the later action[2] (stamp) plays
       scheduler.seekTo(0, 2)
       expect(el1.hasAttribute('data-hidden')).toBe(false)
-      // 没有调用 pop（前置动作），只触发了第 2 步的 stamp
+      // pop was not called (preceding action); only the step-2 stamp fired
       const calledNames = startSpy.mock.calls.map((c) => c[0])
       expect(calledNames).not.toContain('pop')
       expect(calledNames).not.toContain('swell')

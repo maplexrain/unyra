@@ -1,8 +1,9 @@
 /**
- * 跳字的纯逻辑：哪几位该跳。
+ * Pure logic for digit rolling: which slots should roll.
  *
- * 这层逻辑值得钉死的原因很实际——「每秒重跳整串」与「只跳变了的那一位」在代码上
- * 只差一行，在眼睛里的差别却是「安静地走」与「一直在闪」。
+ * Why this layer is worth pinning: "re-roll the whole string every second" and "roll only
+ * the changed slot" differ by one line in code, but visually the difference is "quietly
+ * ticking" vs "flickering all the time".
  */
 import { describe, expect, it } from 'vitest'
 
@@ -20,7 +21,7 @@ describe('哪几位变了', () => {
 
   it('宽度变了也认得出（从右往左对齐）：59:59 → 1:00:00 只多出左边那一位', () => {
     const moved = changedDigits('59:59', '1:00:00')
-    // 右边两位（秒）+ 原来那位 9 分 + 新出来的两位
+    // The last two slots (seconds) + the original 9-minute slot + the two newly appeared slots
     expect(moved).toContain(0)
     expect(moved).toContain(1)
     expect(moved).toContain(6)

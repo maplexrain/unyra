@@ -1,8 +1,8 @@
 // @vitest-environment happy-dom
 /**
- * 外部 txt 打开即「未保存」的回归：磁盘上是 CRLF，编辑器内部会规范成 LF。
- * 这里走完整的 LocalDoc 读取 → SourceEditor 挂载链，确认没有 onDraft 回流，
- * 底部状态是「已保存」。
+ * Regression: an external txt opens as "unsaved" though the disk holds CRLF, while the editor
+ * normalizes to LF internally. This runs the full LocalDoc read → SourceEditor mount chain to
+ * confirm no onDraft backflow, and the bottom status is "saved".
  */
 import { act, createElement } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -70,7 +70,7 @@ describe('LocalDoc 打开 CRLF txt', () => {
     await flush()
 
     expect(onDraft).toHaveBeenCalledWith(null)
-    // 真实父组件会把 null 写回 store，再以 draft=undefined 重渲染
+    // The real parent writes null back to the store, then re-renders with draft=undefined
     renderDoc(root, onDraft)
     await flush()
     expect(host.textContent).toContain('已保存')

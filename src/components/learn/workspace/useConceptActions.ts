@@ -1,16 +1,25 @@
 /*
- * 这个文件负责：正文选区上的全部动作——
- * 「学习」（选中词条或 moji:learn 链接 → 对齐大纲目标项 → port 延伸建文档 → 导师开讲）、
- * 「了解」（词条旁挂一条 AI 注解）、
- * 自己写注解 / 删注解、Vim `:ask` 的就选段提问，以及 AI 写的「点击学习」链接的注册。
+ * This file owns: every action on a body selection —
+ * "learn" (select a term or moji:learn link → align to the outline goal item → port-extend
+ * and create the document → tutor starts lecturing), "understand" (attach an AI annotation to
+ * the term), writing / deleting one's own annotations, Vim `:ask` question about the selection,
+ * and registration of the "click to learn" links written by the AI.
  *
- * 这几件事共用同一条原则：**正文渲染层只报告发生了什么，决定权在这里**——
- * 建不建节点、发哪段上下文、没配 Key 时拦不拦，都是与 Agent、store 打交道的活。
+ * All these share one principle: **the body render layer only reports what happened; the
+ * decision lives here** — whether to create a node, which context to send, and whether to
+ * block when no Key is configured are all jobs that talk to the Agent and the store.
  */
 
 import { useCallback, useEffect, useRef } from 'react'
-import type { AnnotationAnchor, AnnotationStyle, AnnotationTurn, DocKind, LearnStore } from '../../../learn/types'
-import { annotationAnchorKey, annotationAnchorOf, annotationDomKey } from '../../../learn/annotationModel'
+import type { AnnotationAnchor, AnnotationPatch, AnnotationStyle, DocKind, LearnStore } from '../../../learn/types'
+import {
+  annotationAnchorKey,
+  annotationAnchorOf,
+  annotationDomKey,
+  createGloss,
+  withGloss,
+  withPrimaryGloss,
+} from '../../../learn/annotationModel'
 import { docOf } from '../../../learn/types'
 import {
   addAnnotation,
@@ -28,7 +37,7 @@ import type { DocSource } from '../NodeNote'
 import type { useAgent } from '../../../learn/useAgent'
 import { alignLearnToHostDoc, resolveDeclaredHost, resolveLearnHost } from './learnConceptAlign'
 import {
-  generateUnderstandExplanation,
+  generateUnderstandGloss,
   type UnderstandRequest,
   type UnderstandTabContext,
 } from '../../../learn/ai/understand'
@@ -38,61 +47,72 @@ import { t } from '../../../i18n'
 
 type AgentApi = ReturnType<typeof useAgent>
 
-/** toast 只放短标签；完整的段落词条仍原样存进 annotation */
+/** Toast carries only the short label; the full passage term is still stored verbatim in the annotation */
 function termLabel(term: string): string {
   const flat = term.replace(/\s+/g, ' ').trim()
   return flat.length > 24 ? `${flat.slice(0, 24)}…` : flat
 }
 
-/** 选区动作需要的宿主能力与现成的派生值 */
+/** Host capabilities and ready-made derived values the selection actions need */
 export interface ConceptActionsDeps {
   getLatest: () => LearnStore
   set: (s: LearnStore) => void
   onToast: (msg: string) => void
   onOpenSettings: () => void
-  /** useAgent 的那一份：autoTeach / runWorkflow / send 都从这里走 */
+  /** The useAgent copy: autoTeach / runWorkflow / send all go through here */
   agent: AgentApi
   hasKey: boolean
   providerName: string
-  /** 焦点格那份文档的派生值（Vim `:ask` 的 path / 上下文按它算，见 askAboutSelection） */
+  /** Derived values for the focused group's document (the Vim `:ask` path / context are computed from it; see askAboutSelection) */
   docSource: DocSource | null
   setCreating: (v: boolean) => void
   /**
-   * 打开节点宇宙浮层并对准某个节点（useStructOverlay 的 openGoal）。
-   * 概念点击不换页签，落点就是这个浮层——见 openConcept 的说明。
+   * Open the node-canvas overlay and focus a node (openGoal in useStructOverlay).
+   * Clicking a concept does not switch tabs; the landing point is this overlay — see the note
+   * on openConcept.
    */
   openOverlay: (goalId: string, focusNodeId?: string | null) => void
 }
 
-/** 正文选区上的动作。渲染层（NodeNote 的选区菜单）从返回值里拿回调。 */
+/** Actions on the body selection. The render layer (NodeNote's selection menu) takes callbacks from the return value. */
 export function useConceptActions(deps: ConceptActionsDeps) {
   const { getLatest, set, onToast, onOpenSettings, agent, hasKey, providerName, docSource, setCreating, openOverlay } = deps
 
   /**
-   * 「学习」一条概念：**先落进节点宇宙，再把镜头对准它**。选词「学习」、AI 写的
-   * `unyra:learn` 链接、正文下方的概念索引、拓扑卡上的概念列表共用这一条路
-   * （对齐的机械活见 learnConceptAlign）：概念对齐宿主文档下的同名子文档——已有就用它，
-   * 没有就当场建一张章节子文档。
+   * "Learn" one concept: **first land it in the node canvas, then aim the camera at it**.
+   * Selecting "learn" on a term, AI-written `unyra:learn` links, the concept index below the
+   * body, and the concept list on the topology card share this one path (the mechanical
+   * alignment work: see learnConceptAlign): the concept aligns to the same-name child
+   * document under the host document — reuse it if present, otherwise create a chapter child
+   * document on the spot.
    *
-   * **不打开文档页签**：点概念是「想看看它在知识结构里挂在哪」，不是「要把书翻到另一页」。
-   * 旧的 openGroupedDoc + activeNodeId/docArea 那一套会把用户正在读的页签换掉，
-   * 关掉浮层回来还得自己找回去；现在一律留在原地，只弹节点宇宙浮层并聚焦这张卡
-   * （openOverlay → structFocusStore → 画布的 focusCard）。想读正文就在浮层里点卡上的标题，
-   * 走拓扑卡自己的「打开文档」。
+   * **No document tab opens**: clicking a concept means "want to see where it hangs in the
+   * knowledge structure", not "turn the book to another page". The old openGroupedDoc +
+   * activeNodeId/docArea machinery would replace the tab the user is reading, and after closing
+   * the overlay they had to find their way back; now everything stays in place, only the
+   * node-canvas overlay pops up and focuses the card (openOverlay → structFocusStore → the
+   * canvas's focusCard). To read the body, click the card's title in the overlay, going through
+   * the topology card's own "open document".
    *
-   * 宿主按三级定：① `opts.at` 写了的，按标题精确找，找不到回落当前文档并在话术里说明；
-   * ② 没写 at 的，先看**上一层路线有没有声明过这个概念**（见 resolveDeclaredHost）——
-   * 章节正文里提「下一站」通常不写 at，而路线里的那一节才是它的家；
-   * ③ 都没命中才挂当前文档。创建位置因此由结构决定，而不是「点击时恰好开着哪个页签」。
+   * The host is resolved in three levels: ① when `opts.at` is set, match by title exactly;
+   * if not found, fall back to the current document and say so in the wording; ② when at is
+   * unset, first check whether **the parent route declared this concept** (see
+   * resolveDeclaredHost) — a "next stop" mentioned in chapter body usually omits at, and the
+   * route section is its home; ③ otherwise attach to the current document. The creation
+   * location is thus decided by structure, not "whichever tab happened to be open when clicked".
    *
-   * 这里**不再预生成描述**：已有同名文档就直接定位过去；否则节点当场建出来、界面当场有反馈，
-   * Agent 在自己的那一轮里顺手把标题与描述补上（见内置工作流「开讲」，learn/workflows）。
+   * **No description is pre-generated here**: an existing same-name document is located
+   * directly; otherwise the node is created on the spot with immediate UI feedback, and the
+   * Agent fills in the title and description in its own turn (see the built-in workflow
+   * "lecture", learn/workflows).
    *
-   * 学习路线只写 `unyra:learn` 入口，不预建章节节点；点击后才走到这里。
+   * A learning route writes only the `unyra:learn` entry and does not pre-build chapter nodes;
+   * this path is reached only after a click.
    *
-   * rewriteLink：是否把宿主文档里该词条改写成指向落地文档的链接（unyra:nodes/<id>）。
-   * unyra:learn 链接本身已经是入口，改写反而会把 `[名](unyra:learn "说明")`
-   * 替换成 `[名](unyra:nodes/id)`、丢掉说明，因此那种情况传 false。
+   * rewriteLink: whether to rewrite the term in the host document into a link to the landing
+   * document (unyra:nodes/<id>). The unyra:learn link itself is already an entry; rewriting
+   * would replace `[名](unyra:learn "说明")` with `[名](unyra:nodes/id)`, dropping the
+   * description, so pass false in that case.
    */
   const openConcept = (parentId: string, term: string, opts?: { hint?: string; at?: string; rewriteLink?: boolean }) => {
     const latest = getLatest()
@@ -103,9 +123,10 @@ export function useConceptActions(deps: ConceptActionsDeps) {
     const hint = opts?.hint?.trim() || undefined
     const resolved = resolveLearnHost(latest, parentId, opts?.at)
     /*
-     * 没写 at 时的兜底：上一层的路线里声明过这个概念（章节列表里就是这个词），
-     * 那才是它的家——章节正文里的「下一站」常常不重复写 at，若不查这一步，
-     * 「极限」里的「连续」就会在「极限」下面另开一张，而路线里它其实是「高等数学」的章节。
+     * Fallback when at is unset: if the parent route declared this concept (the word itself
+     * appears in the chapter list), that is its home — a "next stop" in chapter body often
+     * omits at; without this check, "continuity" under "limits" would open another card under
+     * "limits", while in the route it is actually a chapter of "calculus".
      */
     const declared = opts?.at?.trim() ? null : resolveDeclaredHost(latest, parentId, trimmed)
     const host = nodeById(latest, declared ?? resolved.hostId) ?? parent
@@ -117,50 +138,54 @@ export function useConceptActions(deps: ConceptActionsDeps) {
     }
 
     let store = r.store
-    // 选词「学习」的词条改写：宿主文档里这个词换成指向落地文档的链接（unyra:nodes/<id>）
+    // Rewrite the selected "learn" term: replace the word in the host document with a link to the landing document (unyra:nodes/<id>)
     if (opts?.rewriteLink !== false) {
       const parentDoc = docOf(parent, 'teaching')
       const linkedContent = replaceTermWithLink(parentDoc, trimmed, r.nodeId)
       if (linkedContent !== parentDoc) store = updateDoc(store, parentId, linkedContent)
     }
     /*
-     * 只写 store，不动 activeNodeId / activeConversationId / docArea：开了浮层就走的这条路，
-     * 页签得留在用户原来读的那份文档上（换掉页签等于替他翻书）。
+     * Write only the store; do not touch activeNodeId / activeConversationId / docArea: on this
+     * overlay path the tab must stay on the document the user was reading (replacing the tab
+     * means turning the book for them).
      */
     if (store !== latest) set(store)
     setCreating(false)
 
-    // at 写了但没找到宿主：流程照走（回落当前文档），话术里说明，AI 下次就会写对
+    // at was set but the host was not found: the flow proceeds (fall back to the current document), the wording says so, and the AI writes it correctly next time
     const fallbackNote = atMissed ? t('；链接指定的宿主「{0}」没找到，已挂在当前文档下', atMissed) : ''
     if (!r.createdDoc) {
-      // 同名节点已在宿主文档下：只定位，不重开讲
+      // A same-name node already exists under the host document: locate only, do not restart the lecture
       onToast(t('已在节点宇宙里定位「{0}」', trimmed) + fallbackNote)
     } else {
       onToast(t('已创建子文档「{0}」，已在节点宇宙里定位', trimmed) + fallbackNote)
     }
     /*
-     * 先落定再对镜头：浮层要按**新 store**算卡的位置，顺序反了会去聚焦一张还没进图的卡。
-     * 浮层已经开着时这里只是换了个聚焦目标（nonce 递增），不会闪一下再关。
+     * Land first, then aim the camera: the overlay computes the card position from the **new
+     * store**; reversed order would focus a card not yet in the graph. When the overlay is
+     * already open, this only swaps the focus target (nonce increments), no flash-then-close.
      */
     openOverlay(host.goalId, r.nodeId)
 
     if (!r.createdDoc) return
     if (!hasKey) return
     /*
-     * 开讲走的是外部触发（viaGroup），真正的会话由 runWorkflow 按认领角色重新 ensure；
-     * 这里的 conversationId 只要求是「这个目标的一份会话」，所以到这一步才备，
-     * 纯定位的点击不会凭空多出一个会话。
+     * The lecture starts from an external trigger (viaGroup); the real conversation is
+     * re-ensured by runWorkflow according to the claimed role. The conversationId here only
+     * needs to be "one conversation of this goal", so it is prepared only at this step; a
+     * pure-locate click does not conjure an extra conversation.
      */
     const ensured = ensureConversation(store, parent.goalId)
     if (ensured.store !== store) set(ensured.store)
-    // 定位说明（若有）作为额外上下文交给 Agent，其余（标题/描述/正文）由它自己安排
+    // The locate hint (if any) goes to the Agent as extra context; the rest (title/description/body) are arranged by it
     agent.autoTeach({ goalId: host.goalId, nodeId: r.nodeId, conversationId: ensured.conversationId }, false, hint)
   }
 
   /**
-   * 稳定的外抛入口：页签级动作缓存（LearnWorkspace 的 noteActionsCache）会长期持有
-   * 首次创建时的那份闭包；openConcept 每次渲染现造，直接缓存会冻住当时的 hasKey/agent。
-   * 走 ref 转发，缓存住的回调仍会落到最新一次渲染的实现上。
+   * Stable exported entry: the tab-level action cache (LearnWorkspace's noteActionsCache)
+   * holds the first-created closure for a long time; openConcept is rebuilt every render, and
+   * caching it directly would freeze the then-current hasKey/agent. Forwarding through a ref
+   * keeps the cached callback landing on the latest render's implementation.
    */
   const openConceptRef = useRef(openConcept)
   openConceptRef.current = openConcept
@@ -170,8 +195,9 @@ export function useConceptActions(deps: ConceptActionsDeps) {
     [],
   )
 
-  // 注册「点击学习」链接：与选词「学习」同一条对齐路径（见 openConcept），at 透传宿主。
-  // 不写依赖数组，每次渲染后重挂一次，回调因此始终闭包到最新的 store/agent 状态。
+  // Register "click to learn" links: the same alignment path as selecting "learn" (see
+  // openConcept); at is passed through to the host. No dependency array: re-attach after every
+  // render so the callback always closes over the latest store/agent state.
   useEffect(() => {
     setLearnLinkHandler((term, hint, at) => {
       const parentId = getLatest().activeNodeId
@@ -181,11 +207,13 @@ export function useConceptActions(deps: ConceptActionsDeps) {
   })
 
   /**
-   * 「了解」：一个带工具的小 Agent 把这个词解释清楚，并把追问入口挂在释义上。
+   * "Understand": a small tool-carrying Agent explains this word clearly and attaches the
+   * follow-up entry to the gloss.
    *
-   * 与旧的一次性请求不同，模型会先 read_selection 取选段与页签上下文，再
-   * write_explanation 落一条释义；页签上下文由 NodeNote 在划词处一并送来。
-   * 重新了解同一个词会清空旧追问（thread: []），避免新旧释义混在同一段对话里。
+   * Unlike the old one-shot request, the model first read_selection to fetch the selection and
+   * tab context, then write_explanation to land one gloss; the tab context is sent along by
+   * NodeNote at the selection. Re-understanding the same word clears old follow-ups (thread:
+   * []), avoiding old and new glosses mixing in one conversation.
    */
   const understandConcept = (
     nodeId: string,
@@ -212,26 +240,29 @@ export function useConceptActions(deps: ConceptActionsDeps) {
         surroundings: snippet ? snippet.slice(0, UNDERSTAND_SELECTION_MAX_CHARS) : '',
       },
     }
-    void generateUnderstandExplanation({
+    void generateUnderstandGloss({
       request,
       onWrite: () => {
-        // 生成期间这一条注解还不存在；正文由下面的 addAnnotation 一次写入
+        // During generation this annotation does not exist yet; it is written once below
       },
     })
-      .then((body) => {
+      .then(({ body, kind }) => {
         if (!nodeById(getLatest(), nodeId)) return
         const anchorOf = anchor ?? { type: 'term' as const, term, occurrence }
         const latest = nodeById(getLatest(), nodeId)
         const existing = latest?.annotations.find(
-          (a) =>
-            annotationAnchorKey(annotationAnchorOf(a)) === annotationAnchorKey(anchorOf) &&
-            (a.kind ?? 'understand') === 'understand',
+          (a) => annotationAnchorKey(annotationAnchorOf(a)) === annotationAnchorKey(anchorOf),
         )
+        const gloss = createGloss({ body, kind, source: 'ai' })
         if (existing) {
+          // Ask the AI to gloss the same spot again: append one gloss and set it primary; the old gloss stays for comparison
+          const merged = withPrimaryGloss(withGloss(existing, gloss), gloss.id)
           set(
             updateAnnotation(getLatest(), nodeId, annotationDomKey(existing), {
-              body,
-              thread: [],
+              glosses: merged.glosses,
+              primaryGlossId: merged.primaryGlossId,
+              body: merged.body,
+              kind: 'note',
             }),
           )
         } else {
@@ -239,20 +270,21 @@ export function useConceptActions(deps: ConceptActionsDeps) {
             addAnnotation(getLatest(), nodeId, {
               term,
               body,
-              kind: 'understand',
+              kind: 'note',
               anchor: anchorOf,
-              thread: [],
+              glosses: [gloss],
+              primaryGlossId: gloss.id,
             }),
           )
         }
-        onToast(t('已了解「{0}」', termLabel(term)))
+        onToast(t('已为「{0}」添加 AI 释义', termLabel(term)))
       })
       .catch((err: unknown) => {
-        onToast(err instanceof Error ? err.message : t('了解失败，请重试'))
+        onToast(err instanceof Error ? err.message : t('释义失败，请重试'))
       })
   }
 
-  /* ---------- 选中文字 → 写自己的注解（支持 Markdown，可改可删） ---------- */
+  /* ---------- Select text → write one's own annotation (Markdown supported, editable and deletable) ---------- */
 
   const saveAnnotation = (
     nodeId: string,
@@ -291,86 +323,35 @@ export function useConceptActions(deps: ConceptActionsDeps) {
     if (!silent) onToast(t('已删除「{0}」的注解', term || t('这一条')))
   }
 
-  /** 追问窗口写回释义 / 追问记录：只动这一条 understand 注解 */
+  /** Follow-up window write-back: touch only this annotation (gloss list / primary gloss / global mark may all change) */
   const updateUnderstand = (
     nodeId: string,
     id: string,
-    patch: { body?: string; thread?: AnnotationTurn[] },
+    patch: AnnotationPatch,
   ) => {
     set(updateAnnotation(getLatest(), nodeId, id, patch))
   }
 
   /**
-   * 目标知识库词条没有本地注解：追问前先落一份同词条的本地 understand 副本，
-   * thread 才有持久化的落点（目标级知识库本身只读）。
-   */
-  const ensureUnderstand = (
-    nodeId: string,
-    term: string,
-    body: string,
-    occurrence?: number,
-    anchor?: AnnotationAnchor,
-    id?: string,
-  ) => {
-    const node = nodeById(getLatest(), nodeId)
-    if (!node) return
-    const anchorOf = anchor ?? { type: 'term' as const, term, occurrence: occurrence ?? 0 }
-    const existing = id
-      ? node.annotations.find((a) => annotationDomKey(a) === id)
-      : node.annotations.find(
-          (a) =>
-            (a.kind ?? 'understand') === 'understand' &&
-            annotationAnchorKey(annotationAnchorOf(a)) === annotationAnchorKey(anchorOf),
-        )
-    if (existing) {
-      // 旧注解正文可能被清空 / 导入失败：补回一份可用释义，否则追问窗口会没有落点
-      if (!existing.body.trim()) set(updateAnnotation(getLatest(), nodeId, annotationDomKey(existing), { body }))
-      return
-    }
-    set(
-      addAnnotation(getLatest(), nodeId, {
-        term,
-        body,
-        kind: 'understand',
-        anchor: anchorOf,
-        thread: [],
-        ...(id ? { id } : {}),
-      }),
-    )
-  }
-
-  /**
-   * 文档区的节点级动作：了解（释义 / 追问 / 本地副本）与正文概念索引的落点。
-   * 打包返回，LearnWorkspace 只摊一行，不再为每个回调各写一条解构。
+   * Node-level actions for the document area: gloss panel write-back and the landing point of
+   * the body concept index. Returned packaged so LearnWorkspace spreads one line instead of
+   * writing one destructuring entry per callback.
    */
   const understandActions = (nodeId: string) => ({
     onLearnConcept: (term: string, hint?: string, at?: string) =>
       void stableOpenConcept(nodeId, term, { hint, at, rewriteLink: false }),
-    onUnderstand: (
-      term: string,
-      occurrence: number,
-      snippet?: string,
-      tab?: UnderstandTabContext,
-      anchor?: AnnotationAnchor,
-    ) => understandConcept(nodeId, term, occurrence, snippet, tab, anchor),
-    onUpdateAnnotation: (id: string, patch: { body?: string; thread?: AnnotationTurn[] }) =>
+    onUpdateAnnotation: (id: string, patch: AnnotationPatch) =>
       updateUnderstand(nodeId, id, patch),
-    onSaveUnderstand: (
-      term: string,
-      body: string,
-      occurrence?: number,
-      anchor?: AnnotationAnchor,
-      id?: string,
-    ) => ensureUnderstand(nodeId, term, body, occurrence, anchor, id),
   })
 
-  /* ---------- 选中一段文字 → 就地向 AI 提问 ---------- */
+  /* ---------- Select a passage → ask the AI in place ---------- */
 
   /**
-   * 「询问」：Vim `:ask` 等入口用。位置由 NodeNote 在渲染 DOM 上
-   * 映射成源文偏移后一并送来（见 lib/sourceMap），这里只负责组装上下文。
-   * 只给位置、不复述选段内容——Agent 用节点对象自取（省 token，且读到的
-   * 一定是文档当前的真实内容）。
+   * "Ask": used by Vim `:ask` and other entries. NodeNote maps the position onto source
+   * offsets on the rendered DOM and sends them along (see lib/sourceMap); this only assembles
+   * the context. Only the position is given, the selection content is not restated — the Agent
+   * fetches it itself via the node object (saves tokens, and what it reads is always the
+   * document's current real content).
    */
   const askAboutSelection = (
     nodeId: string,
@@ -385,10 +366,12 @@ export function useConceptActions(deps: ConceptActionsDeps) {
     const node = nodeById(getLatest(), nodeId)
     if (!node) return
     /**
-     * 选段来自哪一份文档：**由激活的页签决定**（见宿主里的 docSource），不再看节点上那个
-     * 「当前文档」字段——一个节点有多份笔记之后，「当前」只有页签说得清。
-     * 拿不到（本地文件页签等）时按教学文档算。选段落在笔记上时，直接把那份笔记的
-     * 节点 uuid 给模型（笔记是独立的节点对象，不在文档节点的 content 里）。
+     * Which document the selection comes from: **decided by the active tab** (see docSource in
+     * the host), no longer by the node's "current document" field — once a node has multiple
+     * notes, only the tab can say what "current" is. When unavailable (local file tab etc.),
+     * treat it as a teaching document. When the selection lands on a note, hand the model that
+     * note's node uuid directly (a note is an independent node object, not in the document
+     * node's content).
      */
     const kind: DocKind = docSource?.kind ?? 'teaching'
     const noteName = docSource?.note
@@ -396,7 +379,7 @@ export function useConceptActions(deps: ConceptActionsDeps) {
     const docName = kind === 'note' ? (noteName ? '笔记「' + noteName + '」' : '笔记') : '教学文档'
     const targetUuid = kind === 'note' && noteName ? getNoteNodesOfDoc(getLatest(), nodeId).find((x) => x.title === noteName)?.id : nodeId
     const located = typeof start === 'number' && typeof end === 'number' && end > start
-    // quote 存进消息：气泡里作为引文展示，点击可回到文档高亮这段文字
+    // The quote is stored into the message: shown as a citation in the bubble, clickable to return to the document and highlight this passage
     const quote = located ? { text: text.slice(0, 300), start, end } : { text: text.slice(0, 300) }
     let context: string
     if (located && targetUuid) {
@@ -424,12 +407,13 @@ export function useConceptActions(deps: ConceptActionsDeps) {
     onToast(t('已就选段提问，回复见角色阵容页签'))
   }
 
-  /* ---------- 网页页签上的同一套动作（数据落在网页卡的 annotations 上） ---------- */
+  /* ---------- The same actions on the web tab (data lands on the web card's annotations) ---------- */
 
   /**
-   * 网页版的「注解 / 标记」：与文档页同一条写入口（addAnnotation），
-   * body 为空就是标记。词条与出现序号都由页面侧算好传来——网页没有源文可映射，
-   * 只能靠「词 + 第几次出现」（见 shared/webMarks）。
+   * Web "annotation / mark": the same write entry as the document page (addAnnotation); an
+   * empty body is a mark. Term and occurrence index are computed and sent by the page side —
+   * a web page has no source text to map, so only "word + occurrence" works (see
+   * shared/webMarks).
    */
   const saveWebAnnotation = (
     nodeId: string,
@@ -466,13 +450,14 @@ export function useConceptActions(deps: ConceptActionsDeps) {
   }
 
   /*
-   * 网页页签的三项页内标注（标记 / 注解 / 了解）：与文档页同一套动作、同一套数据
-   * （见 components/learn/web/useWebMarks 与 learn/types 的 Annotation）。注册在这里而不是
-   * 工作区里，是因为这些动作与 toast 本来就归它管；页面侧按 nodeId 取用。
+   * The three in-page web tab marks (mark / annotation / understand): the same actions and
+   * data as the document page (see components/learn/web/useWebMarks and Annotation in
+   * learn/types). Registered here rather than in the workspace because these actions and the
+   * toast already belong to this file; the page side looks them up by nodeId.
    */
   useEffect(() => {
     setWebAnnotProvider({
-      // 网页页签也要把「标题 + 网址」注入了解提示词，不然模型只看到一段孤立的词
+      // Web tabs must also inject "title + URL" into the gloss prompt; otherwise the model sees only an isolated word
       understand: (nodeId, term, occurrence, snippet, anchor) => {
         const node = nodeById(getLatest(), nodeId)
         const rec = getNode(getLatest(), nodeId)
@@ -484,6 +469,18 @@ export function useConceptActions(deps: ConceptActionsDeps) {
         }, anchor)
       },
       save: saveWebAnnotation,
+      update: (nodeId, annotation) => {
+        if (!annotation.id) return
+        set(
+          updateAnnotation(getLatest(), nodeId, annotation.id, {
+            glosses: annotation.glosses ?? [],
+            primaryGlossId: annotation.primaryGlossId,
+            firstGlossId: annotation.firstGlossId,
+            body: annotation.body,
+            kind: 'note',
+          }),
+        )
+      },
       remove: (nodeId, id, silent) => deleteAnnotation(nodeId, id, silent),
       warn: onToast,
     })
@@ -495,7 +492,6 @@ export function useConceptActions(deps: ConceptActionsDeps) {
     understandConcept,
     understandActions,
     updateUnderstand,
-    ensureUnderstand,
     saveAnnotation,
     deleteAnnotation,
     askAboutSelection,

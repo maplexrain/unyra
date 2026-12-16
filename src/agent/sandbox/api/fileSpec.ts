@@ -1,11 +1,13 @@
 /**
- * 内容生成说明库的 agent API。
+ * Agent API for the content-generation spec library.
  *
- * role 层只放行 `fileSpec.list`（清单）；work 层才有 `fileSpec.get`（完整 schema / 写法）
- * 与 `fileSpec.validate`（生成完成后自检）。
+ * The role layer only exposes `fileSpec.list` (catalog); the work layer additionally has
+ * `fileSpec.get` (full schema / writing guide) and `fileSpec.validate` (self-check after
+ * generation).
  *
- * 校验器要读真实文件，所以这里需要 SandboxOptions 的 paths() 解析 @files / @workspace；
- * 静态说明本身仍是注册表，不读写 store。
+ * The validator reads real files, so SandboxOptions.paths() is needed here to resolve
+ * @files / @workspace; the static specs themselves remain a registry and do not read or write
+ * the store.
  */
 
 import { getFileContentSpec, listFileContentSpecs } from '../../../learn/fileContent/specs'
@@ -26,7 +28,7 @@ function pathOf(raw: string, opts: SandboxOptions): string | null {
   return ref.kind === 'absolute' ? ref.path : userAbsPath(ref.path)
 }
 
-/** 会被内容标题触发自动改名的文件：拿旧路径校验必然 ENOENT，要给出可行动的下一步 */
+/** Files that are auto-renamed from the content title: validating against the old path will hit ENOENT, so an actionable next step must be given */
 function isAutoRenameExt(p: string): boolean {
   return /\.(?:exam|lesson)\.xml$/i.test(p) || /\.html?$/i.test(p)
 }
@@ -61,7 +63,7 @@ export function installFileSpec(api: Record<string, unknown>, opts: SandboxOptio
   wrapApi(api, 'fileSpec.validate', async (args) => {
     const o = asRecord(args[0])
     const id = asText(o.id ?? o.spec).trim().toLowerCase()
-    if (!id) return { ok: false, error: '缺少 id；传 list 里的 markdown / txt / tex / word / html / superdoc / classroom / exam' }
+    if (!id) return { ok: false, error: '缺少 id；传 list 里的 superdoc / classroom / exam' }
     const spec = getFileContentSpec(id)
     if (!spec) {
       return { ok: false, error: `没有「${id}」的内容生成说明`, available: listFileContentSpecs().map((s) => s.id) }
@@ -69,8 +71,9 @@ export function installFileSpec(api: Record<string, unknown>, opts: SandboxOptio
 
     const inline = typeof o.content === 'string' ? o.content : null
     /*
-     * url 优先，其次 node：节点是路径的事实源。内容里的标题会自动改名，写完拿旧 path
-     * 来校验必然 ENOENT——传 node 就让这里自己去读节点当前 data.url。
+     * url takes priority, then node: the node is the source of truth for the path. The content
+     * title auto-renames the file, so validating against the old path after writing will hit
+     * ENOENT — passing a node lets this code read the node's current data.url itself.
      */
     const rawNode = asText(o.node ?? o.nodeId).trim()
     let rawUrl = asText(o.url ?? o.path).trim()
@@ -90,34 +93,6 @@ export function installFileSpec(api: Record<string, unknown>, opts: SandboxOptio
       return { ok: false, error: '缺少 content、url 或 node；生成完成后应传节点当前 url（或直接传 node），让校验器读真实文件' }
     }
 
-    const specId = spec.id
-    // Word 是 ZIP 二进制，粘文本没有意义：读真实文件看大小。
-    if (specId === 'word') {
-      if (!rawUrl) {
-        return { ok: false, error: 'Word 校验需要 url：请传节点当前 .docx 路径' }
-      }
-      const abs = pathOf(rawUrl, opts)
-      if (!abs) return { ok: false, error: `无法解析文件路径：${rawUrl}` }
-      const nf = getNativeFiles()
-      if (!nf) return { ok: false, error: '当前环境没有原生文件通道，无法检查 DOCX' }
-      const stat = await nf.stat(abs)
-      if (!stat?.ok) return { ok: false, error: stat?.error || `文件不存在：${rawUrl}` }
-      if (stat.exists === false) {
-        return { ok: false, error: `文件不存在：${rawUrl}。${MISSING_HINT}` }
-      }
-      const bytes = typeof stat.stat?.size === 'number' ? stat.stat.size : 0
-      const ok = bytes > 0
-      return {
-        ok,
-        id: specId,
-        valid: ok,
-        errors: ok ? [] : ['DOCX 文件大小为 0'],
-        warnings: [],
-        stats: { bytes },
-        summary: ok ? `格式检查通过：DOCX ${bytes} 字节` : '格式检查失败：DOCX 文件为空',
-      }
-    }
-
     let content = inline
     if (content === null) {
       const abs = pathOf(rawUrl, opts)
@@ -131,10 +106,10 @@ export function installFileSpec(api: Record<string, unknown>, opts: SandboxOptio
       content = asText(read.content)
     }
 
-    const checked = validateFileContent(specId, content)
+    const checked = validateFileContent(spec.id, content)
     return {
       ok: checked.ok,
-      id: specId,
+      id: spec.id,
       valid: checked.ok,
       errors: checked.errors,
       warnings: checked.warnings,

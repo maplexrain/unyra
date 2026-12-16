@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-/** 顶栏拓扑图按钮：有未看过的新节点时在右上角显示 NEW，不再脉冲。 */
+/** Topbar topology button: shows NEW in the top-right when there are unseen new nodes; no pulsing. */
 import { describe, expect, it, vi } from 'vitest'
 import React, { act } from 'react'
 import { createRoot } from 'react-dom/client'

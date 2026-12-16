@@ -1,6 +1,7 @@
 /**
- * DeepSeek 服务端联网工具的线协议：事件解析、最终清单、历史回传。
- * 直接按官方文档的字段形态钉住，避免改字段名时只坏线上、不坏测试。
+ * Wire protocol for DeepSeek server web tools: event parsing, final list, and history
+ * echo. Pinned to the field shapes in the official docs so renaming a field breaks
+ * production rather than slipping past the tests.
  */
 import { describe, expect, it } from 'vitest'
 import {

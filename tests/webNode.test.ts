@@ -1,5 +1,6 @@
-// 网页节点（kind:'web'）的落库口径：见 learn/v4/kinds/web 与 learn/web/webNode
-// —— 建出来的是一张网页卡（url 绑定即定死），页签接到卡上但**身份不变**。
+// Persistence rules for web nodes (kind:'web'): see learn/v4/kinds/web and learn/web/webNode
+// —— what gets built is a web card (url binding is fixed once set); the tab attaches to
+//    the card but its identity stays unchanged.
 import { describe, expect, it } from 'vitest'
 import { emptyDocs } from '../src/learn/groups'
 import { makeWebNode } from '../src/learn/web/webNode'
@@ -19,7 +20,7 @@ function webTab(ref: Partial<WebRef> = {}): LearnTab {
   }
 }
 
-/** 一个目标 + 一份根文档 + 文档区里就这一枚网页页签 */
+/** One goal + one root doc + this single web tab in the doc area */
 function storeWith(tab: LearnTab, opts: { activeGoalId?: string | null } = {}): LearnStore {
   const base = makeV4Store([docNode('root', '根', 'g1')], [goalRecord('g1', '目标', 'root')])
   const docs = emptyDocs()
@@ -47,11 +48,11 @@ describe('网页页签 → 节点', () => {
     expect(node.goalId).toBe('g1')
     expect(node.title).toBe('示例文章')
     expect(node.data).toMatchObject({ url: 'https://example.com/a' })
-    // 有树上的位置：画布的自动排列才有锚
+    // It has a position in the tree, so canvas auto-layout has an anchor
     expect(r.store.edges.some((e) => e.from === 'root' && e.to === r.nodeId)).toBe(true)
 
     const tab = tabOf(r.store)
-    expect(tab?.id).toBe('w:k1') // 没有换成 w:fn:<id>：webMeta / 保活名额都不受影响
+    expect(tab?.id).toBe('w:k1') // Not rewritten to w:fn:<id>: webMeta and the keep-alive slot are unaffected
     expect(tab?.ref.kind === 'web' ? tab.ref.cacheNodeId : undefined).toBe(r.nodeId)
     expect(tab?.ref.kind === 'web' ? tab.ref.fileNodeId : undefined).toBeUndefined()
   })
@@ -68,7 +69,7 @@ describe('网页页签 → 节点', () => {
     expect(again.created).toBe(false)
     expect(again.nodeId).toBe(first.nodeId)
     expect(Object.values(again.store.nodes).filter((n) => n.kind === 'web')).toHaveLength(1)
-    // 已经是节点页签时没有任何要改的，返回原 store（宿主据此跳过无谓落盘）
+    // When the tab is already a node tab, nothing changes; return the original store (the host skips an unnecessary write accordingly)
     expect(again.store).toBe(first.store)
   })
 

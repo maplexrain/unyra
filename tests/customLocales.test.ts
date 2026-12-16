@@ -81,11 +81,11 @@ describe('国际化与自定义语言包扩展机制测试', () => {
       const res = await createEmptyLocaleTemplate('ko', '한국어')
       expect(res.ok).toBe(true)
 
-      // 提取所有系统中的英文翻译键
+      // Collect the English translation keys from all systems
       const allAppKeys = Object.keys(en)
       expect(allAppKeys.length).toBeGreaterThan(100)
 
-      // 模拟生成的 JSON 内容验证
+      // Validate against the simulated generated JSON content
       const emptyTranslations: Record<string, string> = {}
       for (const k of allAppKeys) {
         emptyTranslations[k] = ''
@@ -138,14 +138,14 @@ describe('国际化与自定义语言包扩展机制测试', () => {
         await loadCustomLocalesFromDisk()
         setLocale('ja')
 
-        // 命中自定义翻译
+        // Hit the custom translation
         expect(t('设置')).toBe('設定')
         expect(t('保存')).toBe('保存する')
 
-        // 空白译文优雅回退到英文
+        // Empty translation falls back gracefully to English
         expect(t('关于')).toBe(en['关于'] || 'About')
 
-        // 都不存在的词条回退到原中文
+        // A term absent from both falls back to the original Chinese
         expect(t('这是一个绝对不可能存在的词条xyz')).toBe('这是一个绝对不可能存在的词条xyz')
       } finally {
         ;(globalThis as unknown as { window?: unknown }).window = originalWindow

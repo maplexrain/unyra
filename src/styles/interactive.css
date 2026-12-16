@@ -1,6 +1,6 @@
-/* 本文件负责：全局交互微动效与触感反馈（触感按压、墨韵涟漪、滑动滑块、呼吸光晕） */
+/* Global interaction micro-motion and tactile feedback: tactile press, ink ripple, tab glider, breathing aura */
 
-/* ---------- 1. 物理触感按压（Tactile Micro-Press） ---------- */
+/* ---------- 1. Tactile micro-press ---------- */
 .moji-press {
   transition: transform 0.14s cubic-bezier(0.2, 0.9, 0.3, 1), opacity 0.14s ease;
 }
@@ -8,7 +8,7 @@
   transform: scale(0.96) translateY(0.5px);
 }
 
-/* 稍大的卡片按压 */
+/* Press feedback for larger cards */
 .moji-press-card {
   transition: transform 0.16s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.16s ease;
 }
@@ -16,7 +16,7 @@
   transform: scale(0.985);
 }
 
-/* ---------- 2. 悬停微悬浮（Subtle Hover Lift） ---------- */
+/* ---------- 2. Subtle hover lift ---------- */
 .moji-hover-lift {
   transition: transform 0.18s cubic-bezier(0.2, 0.9, 0.3, 1), box-shadow 0.18s ease;
 }
@@ -32,7 +32,7 @@
   box-shadow: 0 6px 20px -4px rgba(0, 0, 0, 0.08);
 }
 
-/* ---------- 3. 磁吸滑动页签指示底衬（Tab Glider） ---------- */
+/* ---------- 3. Tab glider indicator backdrop ---------- */
 .moji-tab-glider {
   position: absolute;
   pointer-events: none;
@@ -43,7 +43,7 @@
   will-change: transform;
 }
 
-/* ---------- 4. 语音录音呼吸声学光晕（Acoustic Breath Aura） ---------- */
+/* ---------- 4. Breathing aura for voice recording ---------- */
 @keyframes moji-mic-breathe {
   0%, 100% {
     transform: scale(1);
@@ -58,7 +58,7 @@
   animation: moji-mic-breathe 1.8s cubic-bezier(0.4, 0, 0.2, 1) infinite;
 }
 
-/* ---------- 5. 消息气泡自然入场（Message Bubble Slide-In） ---------- */
+/* ---------- 5. Message bubble slide-in ---------- */
 @keyframes moji-bubble-enter {
   from {
     opacity: 0;
@@ -73,7 +73,7 @@
   animation: moji-bubble-enter 0.22s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
-/* ---------- 6. 成功徽章微弹性弹出（Badge Pop） ---------- */
+/* ---------- 6. Badge pop ---------- */
 @keyframes moji-pop {
   0% {
     transform: scale(0.8);
@@ -92,13 +92,13 @@
   animation: moji-pop 0.26s cubic-bezier(0.2, 0.9, 0.3, 1) both;
 }
 
-/* ---------- 7. 墨韵涟漪（Ink Ripple） ---------- */
+/* ---------- 7. Ink ripple ---------- */
 .moji-ink-ripple {
   will-change: width, height, opacity;
   transform: translate(-50%, -50%);
 }
 
-/* ---------- 8. 大纲悬浮窗物理舒展与墨线逐层入场（Outline Float Spring Bloom） ---------- */
+/* ---------- 8. Outline popover spring bloom and layered line-in ---------- */
 @keyframes moji-outline-in {
   0% {
     opacity: 0;
@@ -157,7 +157,7 @@
   will-change: transform, opacity;
 }
 
-/* ---------- 9. 减弱动画偏好支持（Accessibility） ---------- */
+/* ---------- 9. Reduced-motion support ---------- */
 @media (prefers-reduced-motion: reduce) {
   .moji-press,
   .moji-press-card,

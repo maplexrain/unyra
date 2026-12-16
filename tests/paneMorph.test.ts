@@ -1,10 +1,12 @@
 /**
- * 顶栏 ⇄ 副栏的形态切换要有**过渡动画**（用户 2026-12-03 追问「动画在哪」；
- * 2026-12-04 进一步要求「页签栏本体从原容器平移到目标位置」）。
+ * The top-bar ⇄ side-pane shape switch must have a transition animation (the user asked "where
+ * is the animation?" on 2026-12-03; on 2026-12-04 further requested "the tab strip itself pans from
+ * the old container to the target position").
  *
- * 两层的口径：
- * - 两列几何位置沿同一条曲线走完，开栏与收栏两个方向都要；
- * - 页签栏不再整条淡入 / 落下，而是用 FLIP 从旧落点平移到新落点（workspace/tabBarMorph）。
+ * Two layers of scope:
+ * - Both columns' geometric positions follow the same curve, in both open and close directions;
+ * - The tab strip no longer fades in / drops in as a whole, but pans FLIP-style from the old to the
+ *   new landing (workspace/tabBarMorph).
  */
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
@@ -33,7 +35,7 @@ describe('页签栏形态切换的过渡动画', () => {
     expect(block).not.toBeNull()
     expect(block![0]).toContain('margin-left 0.26s')
     expect(block![0]).toContain('left 0.26s')
-    // 不能把这几层自己的 transition 只写在 [data-doc-split] 后代里
+    // These layers' own transitions must not be scoped only to [data-doc-split] descendants
     expect(css).not.toMatch(/\[data-doc-split\]\s*\[data-doc-right-flex\]\s*\{[^}]*transition:/s)
   })
 
@@ -42,11 +44,11 @@ describe('页签栏形态切换的过渡动画', () => {
   })
 
   it('页签栏本体用 FLIP 从旧容器平移到新落点，不再整条淡入', () => {
-    // 旧做法：副栏顶部整条 `moji-pane-strip-in`，先透明再落下。它会把刚飞过来的栏藏掉半拍。
+    // Old approach: a whole-strip `moji-pane-strip-in` at the top of the side pane, transparent then drop. It hides the just-arrived strip for half a beat.
     expect(css).not.toMatch(
       /\[data-doc-split\] \[data-doc-pane-strip\]\s*\{[^}]*animation:/s,
     )
-    // 旧栏位置在切形态前量下，新栏在 layout effect 里消费并反向位移
+    // The old strip position is measured before the shape switch; the new strip consumes it in the layout effect and shifts back inversely
     expect(tabBarMorph).toContain('beginTabBarMorph')
     expect(tabBarMorph).toContain('takeTabBarMorph')
     expect(tabBarMorph).toContain('translate3d')
@@ -55,7 +57,7 @@ describe('页签栏形态切换的过渡动画', () => {
     expect(tabBar).toContain('useLayoutEffect')
     expect(tabBar).toContain('takeTabBarMorph()')
     expect(tabBar).toContain('playTabBarMorph')
-    // portal 换容器时组件可能复用：光靠 mount effect 不一定触发，layout 值必须进依赖
+    // The component may be reused when the portal swaps containers: a mount effect alone may not fire, the layout value must go into deps
     expect(tabBar).toMatch(/\}, \[layout\]\)/)
   })
 
@@ -87,22 +89,22 @@ describe('页签栏形态切换的过渡动画', () => {
   })
 
   it('「收起副栏」搬到栏首、紧跟形态切换，且只收栏不换激活（人还在智能体页）', () => {
-    // 位置：栏首第二枚（TabBar 的 afterLeading 槽，排在 leading 之后、页签条之前）
+    // Position: second item at strip head (TabBar's afterLeading slot, after leading, before the tab row)
     expect(paneToggle).toContain('export function renderPaneClose')
     expect(tabBar).toMatch(/\{leading\}[\s\S]*\{afterLeading\}/)
     expect(tabBarNode).toMatch(
       /afterLeading:\s*split\s*\?\s*renderPaneClose\(\{[^}]*onClose:\s*closePaneStaying/,
     )
-    // GroupBody 只留一行调用（那个文件贴着 1000 行硬上限）
+    // GroupBody keeps only one call line (that file sits at the 1000-line hard limit)
     expect(groupBody).toContain('renderWorkspaceTabBar(ctx,')
     expect(groupBody).not.toContain('renderPaneClose')
-    // 职责：只收副栏，不碰全局激活；页签一枚都不关
+    // Responsibility: close only the side pane, do not touch global activation; close no tab at all
     const staying = paneClose.slice(paneClose.indexOf('export function closePaneStaying'))
     expect(staying).toContain('closeAgentPane()')
     expect(staying).not.toContain('activateTab')
-    // 形态切换那颗仍会把副栏页签设为全局激活，两处不共用同一个收口
+    // The shape-switch button still sets the side pane tab as globally active; the two do not share the same close path
     expect(groupBody).not.toContain('closePaneToTab(')
-    // 右上角那颗已经搬走：PaneStrip 只剩栏本体与拖宽条
+    // The top-right button has moved out: PaneStrip keeps only the strip body and the resize handle
     expect(paneStrip).not.toContain('onClose')
     expect(paneStrip).not.toContain('PanelRightClose')
     expect(paneStrip).not.toContain("t('收起副栏')")

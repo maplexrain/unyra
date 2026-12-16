@@ -39,7 +39,10 @@ import type {
   DevConsoleOpenResult, DevLogEntry, DesignPreviewStatus,
 } from '../../shared/ipc'
 import type {
+  PageBrowseSelectionPayload,
   PageMarkActionPayload,
+  PageMarkHoverPayload,
+  PageMarkLeavePayload,
   PageSelectionPayload,
   SelectionMenuExtra,
   WebSelectionPayload,
@@ -555,6 +558,13 @@ export interface NativeBridge {
     onSelectionChange(cb: (p: PageSelectionPayload) => void): () => void
     /** Button on the annotation card (owner / markId / actionId; the built-in annotation's 'edit' goes here too) */
     onMarkAction(cb: (p: PageMarkActionPayload) => void): () => void
+    /** Guest mark hovered / pointer left: rect in guest viewport coords; render layer places the shared GlossPanel */
+    onMarkHover(cb: (p: PageMarkHoverPayload) => void): () => void
+    onMarkLeave(cb: (p: PageMarkLeavePayload) => void): () => void
+    /** Guest selection snapshot / clear for the host-rendered browse-layer menu */
+    onBrowseSelection(cb: (p: PageBrowseSelectionPayload) => void): () => void
+    /** Guest blank-area click: dismiss the host-rendered browse-layer tip */
+    onBrowseDismiss(cb: (p: { wcId: number }) => void): () => void
     /** Renderer → main process: which items the plugin wants added to the selection menu (the main process reinjects all guests) */
     setPluginSelectionItems(items: SelectionMenuExtra[]): void
     /**

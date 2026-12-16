@@ -1,6 +1,7 @@
 /**
- * 右上角浮窗：未学习 / 已学习两栏 + 手动加词。
- * 组件本身不碰 unyra 之外的全局，所有动作都从 ./actions 走（与划词、标记按钮同一套）。
+ * Floating panel in the top-right: two columns (learning / learned) plus manual add.
+ * The component touches no globals outside unyra; every action goes through ./actions
+ * (same pipeline as the selection and marker buttons).
  */
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import type { ReactNode } from 'react'

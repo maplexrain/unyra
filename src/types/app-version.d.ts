@@ -1,17 +1,17 @@
 /**
- * vite.config.ts 的 define 注入的常量：package.json 里的 version。
+ * Constant injected by vite.config.ts via define: the version from package.json.
  *
- * 为什么走注入而不是 import package.json：把 package.json 打进渲染层会把依赖清单
- * 一起带进产物；而版本号只有 package.json 一处真值，注入既单一又零成本。
- * 界面上显示它的地方：设置 → 关于。
+ * Injected rather than imported so package.json never ends up in the renderer bundle;
+ * the version lives in exactly one place, so injection stays single-source and free.
+ * Shown in the UI at Settings -> About.
  */
 declare const __APP_VERSION__: string
 
 /**
- * vite.config.ts 的 define 注入的常量：构建期的公告地址覆盖值。
+ * Constant injected by vite.config.ts via define: build-time notice URL override.
  *
- * 来源是环境变量 `VITE_NOTICE_URL`（没设就是空串）。空串表示「用
- * src/lib/noticeConfig.ts 里的默认地址」——默认地址只有那一处真值，
- * 这里注入的只是「想不想覆盖」。
+ * Comes from the `VITE_NOTICE_URL` env var (empty string when unset). An empty string
+ * means 'use the default URL in src/lib/noticeConfig.ts' - that default is the single
+ * source of truth; this only decides whether to override it.
  */
 declare const __NOTICE_URL_ENV__: string

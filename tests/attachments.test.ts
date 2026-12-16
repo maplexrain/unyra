@@ -1,10 +1,12 @@
 /**
- * 文件附件的单元用例。
+ * Unit tests for file attachments.
  *
- * 这里最要命的是 fileBlock 的**定界符**：附件正文里本来就可能有 \`\`\` 代码块，
- * 围栏比它短就会提前关掉，后面所有内容跑到围栏外面去——模型看到的是一段
- * 与正文混在一起的残片，而界面上一点异常都看不出来。
- * 另外「二进制只报名字」「截断了要说清楚」这两条也都是给模型看的信息，错了不会报错。
+ * The critical part here is the fileBlock **delimiter**: attachment body text may already
+ * contain ``` code blocks; if the fence is shorter, it closes early and everything after runs
+ * outside the fence — the model sees a fragment mixed with the body, while the UI shows no
+ * anomaly at all. The other two rules, "binary reports name only" and "truncation must be
+ * stated clearly", are also information for the model; getting them wrong does not report an
+ * error.
  */
 import { describe, expect, it } from 'vitest'
 
@@ -37,7 +39,7 @@ describe('附件怎么进上下文', () => {
   it('正文里有代码块时，围栏比最长的那一串反引号还长', () => {
     const inner = '说明\n```js\nlet x = 1\n```\n结束'
     const block = fileBlock([file()], new Map([['u1', inner]]))
-    // 外层围栏是四个反引号：与正文里那组三个不同，不会被提前关掉
+    // The outer fence uses four backticks: distinct from the three-backtick group in the body, so it isn't closed early
     expect(block).toContain('````ts')
     expect(block).toContain(inner)
   })
@@ -121,7 +123,7 @@ describe('transferPendingFiles 附件转存与目录解析', () => {
       expect(res.files[0].name).toBe('guide.md')
       expect(res.files[0].uuid).toBeDefined()
       expect(res.files[0].rel).toContain('goals/g1/static/')
-      // store 中的 resources 也有了这条记录
+      // The store's resources carry this record too
       expect(store.resources?.['g1']?.length).toBe(1)
     } finally {
       setUserScope(null)
@@ -303,9 +305,9 @@ describe('附件与图片在目标改名/重载时的持久化与自愈', () => 
     const normalized = normalizeLearnStore(raw)
     expect(normalized).not.toBeNull()
     const msg = normalized!.conversations[0].messages[0]
-    // 根节点标题是「量子力学」，旧路径「docs/量子力学入门/static/...」被自愈为「docs/量子力学/static/...」
+    // The root node title matches; the old docs/<title>-intro/static/... path heals to docs/<title>/static/...
     expect(msg.images?.[0].rel).toBe('goals/g2/static/diagram.png')
-    // file.path 必须被保留
+    // file.path must be preserved
     expect(msg.files?.[0].path).toBe('C:/Users/test/Desktop/sample.pdf')
   })
 })
@@ -350,7 +352,7 @@ describe('固定聊天（自由会话）附件转存 (transferFreePendingFiles &
       expect(binFile.binary).toBe(true)
       expect(binFile.rel).toBeUndefined()
 
-      // 验证写入盘的内容
+      // Verify the content written to disk
       const { userPath } = await import('../src/lib/storage'); expect(written[userPath(textFile.rel!)!]).toBe('print("hello")')
     } finally {
       setUserScope(null)

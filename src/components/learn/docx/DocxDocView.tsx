@@ -8,7 +8,7 @@
  */
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { FileWarning, Loader2, RefreshCw } from 'lucide-react'
-import type { DocView } from '../../../learn/types'
+import type { Annotation, DocView } from '../../../learn/types'
 import { fileNameOf } from '../../../learn/tabs'
 import { readLocalFileBytes, writeLocalFileBytes } from '../../../lib/localFiles'
 import { t } from '../../../i18n'
@@ -28,6 +28,10 @@ export interface DocxDocViewProps {
   onToast: (message: string) => void
   /** File moved / deleted: same teardown as text local files. */
   onMissing: () => void
+  /** Annotation persistence binding (same as other local/workspace files) */
+  fileNodeId?: string
+  nodeAnnotations?: Annotation[]
+  onUpdateNode?: (patch: { annotations?: Annotation[] }) => void
 }
 
 interface LoadedDocx {
@@ -44,6 +48,9 @@ export default function DocxDocView({
   tick = 0,
   onToast,
   onMissing,
+  fileNodeId,
+  nodeAnnotations,
+  onUpdateNode,
 }: DocxDocViewProps) {
   const name = fileNameOf(path)
   const [loaded, setLoaded] = useState<LoadedDocx | null>(null)
@@ -143,10 +150,14 @@ export default function DocxDocView({
       <LazyDocxEditor
         key={path + ':' + loaded.at}
         tabId={tabId}
+        path={path}
         bytes={loaded.bytes}
         title={name}
         active={active}
         editing={view === 'source'}
+        fileNodeId={fileNodeId}
+        nodeAnnotations={nodeAnnotations}
+        onUpdateNode={onUpdateNode}
         onViewChange={onViewChange}
         onSaveBytes={saveBytes}
         onToast={onToast}

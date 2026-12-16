@@ -58,13 +58,13 @@ describe('网页双语/划词翻译及缓存系统单元测试', () => {
 
       setCachedTranslation('Introduction to React', 'fast', 'React 简介')
       expect(getCachedTranslation('Introduction to React', 'fast')).toBe('React 简介')
-      // AI 模式同文本不受影响
+      // The same text in AI mode is unaffected
       expect(getCachedTranslation('Introduction to React', 'ai')).toBeNull()
 
       setCachedTranslation('Introduction to React', 'ai', '深入浅出 React')
       expect(getCachedTranslation('Introduction to React', 'ai')).toBe('深入浅出 React')
 
-      // 空白字符 trim 后依然能命中
+      // Whitespace still matches after trim
       expect(getCachedTranslation('   Introduction to React  ', 'fast')).toBe('React 简介')
 
       expect(getTranslationCacheCount()).toBe(2)
@@ -82,7 +82,7 @@ describe('网页双语/划词翻译及缓存系统单元测试', () => {
       expect(script).toContain('IGNORED')
       expect(script).toContain('data-unyra-translated')
       expect(script).toContain('candidates')
-      // 验证是闭包结构
+      // Verify the closure structure
       expect(script.startsWith('(() => {')).toBe(true)
       expect(script.endsWith(')()')).toBe(true)
     })
@@ -97,7 +97,7 @@ describe('网页双语/划词翻译及缓存系统单元测试', () => {
       expect(script).toContain('构建本地优先软件')
       expect(script).toContain('unyra-trans-block')
       expect(script).toContain('data-unyra-translated')
-      // 验证克隆原元素以继承排版样式（如标题字号、字重、段落对齐）
+      // Verify the original element is cloned to inherit layout styles (heading size, weight, paragraph alignment)
       expect(script).toContain('cloneNode(false)')
       expect(script).toContain('removeAttribute(\'id\')')
       expect(script).toContain('removeAttribute(\'data-unyra-id\')')
@@ -138,7 +138,7 @@ describe('网页双语/划词翻译及缓存系统单元测试', () => {
 
       expect(script).toContain('unyra-selection-trans-card')
       expect(script).toContain('AI 深度翻译')
-      // HTML 转义校验
+      // HTML escaping check
       expect(script).toContain('&lt;script&gt;')
       expect(script).not.toContain('<script>alert(1)</script>')
       expect(script).toContain('unyra-trans-copy-btn')
@@ -155,27 +155,27 @@ describe('网页双语/划词翻译及缓存系统单元测试', () => {
 
     it('buildExtractBlocksScript 与 buildInsertTranslationsScript 具备交互控件与超链接占位保护及点击透传，且彻底剔除脚本杂质', () => {
       const extractScript = buildExtractBlocksScript('zh-CN')
-      // 包含独立交互控件与容器定义
+      // Includes standalone interactive controls and container definitions
       expect(extractScript).toContain('STANDALONE_INTERACTIVE')
       expect(extractScript).toContain('button')
       expect(extractScript).toContain('nav a')
-      // 包含脚本/样式/模板等噪声剔除及 SML.load 过滤
+      // Includes noise removal for scripts/styles/templates and SML.load filtering
       expect(extractScript).toContain('script, style, noscript')
       expect(extractScript).toContain('SML\\.load')
-      // 包含克隆占位标记提取
+      // Includes extraction of clone placeholder markers
       expect(extractScript).toContain('[a\' + i + \']')
       expect(extractScript).toContain('[b\' + i + \']')
 
       const insertScript = buildInsertTranslationsScript([
         { id: 'ut-10', translation: '请查阅 [a0]快速上手指南[/a0] 或点击 [b0]开始使用[/b0]' },
       ])
-      // 占位符解析正则
+      // Placeholder parsing regex
       expect(insertScript).toContain('markerRegex')
-      // 原生/框架交互透传
+      // Native/framework interaction passthrough
       expect(insertScript).toContain('origLink.click()')
       expect(insertScript).toContain('origBtn.click()')
       expect(insertScript).toContain('el.click()')
-      // 包含容错链接兜底托盘
+      // Includes the fault-tolerant link fallback tray
       expect(insertScript).toContain('unyra-trans-links-tray')
       expect(insertScript).toContain('unyra-trans-link-chip')
     })
@@ -186,11 +186,11 @@ describe('网页双语/划词翻译及缓存系统单元测试', () => {
       expect(detectSourceLanguage('こんにちは世界')).toBe('ja')
       expect(detectSourceLanguage('안녕하세요')).toBe('ko')
       expect(detectSourceLanguage('Привет мир')).toBe('ru')
-      // 目标语言是英文，源文本是中文时，识别为中文
+      // When the target language is English and the source text is Chinese, detect Chinese
       expect(detectSourceLanguage('构建本地优先软件', 'en')).toBe('zh-CN')
-      // 目标语言是中文，源文本中英文混杂或纯英文，识别为英文
+      // When the target language is Chinese and the source text is mixed or pure English, detect English
       expect(detectSourceLanguage('Getting Started with React', 'zh-CN')).toBe('en')
-      // 欧洲重音语言特征
+      // European accented-language features
       expect(detectSourceLanguage('Grüße aus Berlin')).toBe('de')
       expect(detectSourceLanguage('Bonjour, très bien!')).toBe('fr')
       expect(detectSourceLanguage('¿Cómo estás?')).toBe('es')
@@ -270,7 +270,7 @@ describe('网页双语/划词翻译及缓存系统单元测试', () => {
       setLocale('ja')
       expect(resolveTargetLang()).toBe('ja')
 
-      // 显式指定时优先采用显式值
+      // An explicit value takes precedence when supplied
       expect(resolveTargetLang('de')).toBe('de')
     })
 
@@ -309,7 +309,7 @@ describe('网页双语/划词翻译及缓存系统单元测试', () => {
       const receivedChunks: Array<Array<{ id: string; translation: string }>> = []
       const failedBatches: string[][] = []
 
-      // translateBatch 请求一个不存在的文本，且不 mock 网络让其走 fallback/error
+      // translateBatch requests a nonexistent text, with no network mock so it falls back to fallback/error
       await translateBatch(
         [{ id: 'err-1', text: 'Some arbitrary unique text that will not be in cache' }],
         'fast',
@@ -323,7 +323,7 @@ describe('网页双语/划词翻译及缓存系统单元测试', () => {
         },
       )
 
-      // 验证：绝不通过 onChunkReady 挂载原文（防止出现英文翻出英文的滑稽现象）
+      // Verify: the original text is never mounted as translation via onChunkReady (prevents the awkward case of English translated as English)
       for (const batch of receivedChunks) {
         for (const item of batch) {
           expect(item.translation).not.toBe('Some arbitrary unique text that will not be in cache')

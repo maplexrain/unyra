@@ -1,8 +1,9 @@
 /**
- * 单词本的词表 + 订阅。持久化只有一处：`unyra.storage.kv` 的 `words` 键。
+ * Word list + subscription for the wordbook. There is one persistence point: the `words` key
+ * in `unyra.storage.kv`.
  *
- * 为什么不用 data.jsonl：词表是「读-改-写」的小集合，kv 一次读写整份更简单，
- * 也就不会出现同一词条追加两遍。
+ * Why not data.jsonl: the list is a small read-modify-write set; one whole read/write via kv
+ * is simpler, and a term cannot be appended twice.
  */
 import { storage, log } from 'unyra'
 
@@ -16,9 +17,9 @@ export interface WordEntry {
   learned: boolean
   sourceUrl?: string
   sourceTitle?: string
-  /** 加入时是这一页第几次出现；重载后靠它把标记画回同一个位置 */
+  /** Occurrence index on this page when added; used to repaint the mark at the same position after reload */
   occurrence?: number
-  /** 当前页上这条词的高亮 id（换页就失效，只用于本页操作） */
+  /** Highlight id of this term on the current page (invalidated on tab switch; local-page operations only) */
   markId?: string
   markTabId?: string
 }
@@ -26,7 +27,7 @@ export interface WordEntry {
 export interface WordbookState {
   loaded: boolean
   words: WordEntry[]
-  /** 正在查释义的词条 id */
+  /** Ids of entries whose meaning is being looked up */
   looking: string[]
 }
 
@@ -68,9 +69,10 @@ export function ensureLoaded(): Promise<void> {
 }
 
 /**
- * 写入串行化：`patchWord` 是同步函数，连续改标记/释义会同时发起多次整份写入。
- * 主进程已按插件 id 串行，这里再排一次队，保证快照按调用顺序落盘，且旧版宿主
- * 上也不会因为两次写入抢同一个临时文件而互相踩。
+ * Serialize writes: `patchWord` is synchronous, so consecutive mark/meaning edits would fire
+ * several whole-list writes at once. The main process already serializes per plugin id; we
+ * queue once more here so snapshots land on disk in call order, and on older hosts two writes
+ * cannot clash over the same temp file.
  */
 let writing: Promise<void> = Promise.resolve()
 

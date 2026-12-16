@@ -72,9 +72,10 @@ describe('Mermaid 图表渲染与尺寸自适应', () => {
   })
 
   /*
-   * 标签折行宽度：mermaid 12.x 里 flowchart 的 nodeSpacing / rankSpacing / padding
-   * 都被 dagre 布局上的默认值遮蔽了（设 0 到 160 都是同一个结果），真正能把图压矮的
-   * 只有 wrappingWidth——默认 120 会把一行字从中间掰断，节点凭空多一行。
+   * Label wrap width: in mermaid 12.x, flowchart nodeSpacing / rankSpacing / padding are
+   * all overridden by the dagre layout defaults (setting 0 to 160 yields the same result);
+   * the only knob that can make the graph shorter is wrappingWidth — the default 120 breaks a
+   * line of text in the middle, adding an extra row to the node out of thin air.
    */
   describe('标签折行宽度（mermaidWrapWidth）', () => {
     it('按容器宽度减去内边距，夹在 200–320 之间', () => {
@@ -90,9 +91,10 @@ describe('Mermaid 图表渲染与尺寸自适应', () => {
   })
 
   /*
-   * 超高图表先折起：竖链图的高度随节点数线性长，十来节就是一屏多，正文被整段顶走。
-   * 阈值是「窗口的六成，且不超过 460px」——CSS 的 max-height 与这里必须同值
-   * （见 styles/code.css 的 .moji-mermaid-tall）。
+   * Over-tall graphs are folded first: a vertical chain grows linearly with node count, so a
+   * dozen sections already exceed one screen and push the whole body off. The threshold is
+   * "sixty percent of the window, capped at 460px" — the CSS max-height must match this value
+   * (see .moji-mermaid-tall in styles/code.css).
    */
   describe('超高图表折起阈值', () => {
     it('窗口矮时按六成算，窗口高时封顶 460px', () => {

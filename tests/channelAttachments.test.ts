@@ -1,6 +1,7 @@
 /**
- * 私聊页的用户消息只读 channels；附件的资源库引用是转存后才有的，
- * 必须回填到那枚已经落账的 user 信封，否则气泡只有文字。
+ * The private-chat page's user messages only read channels; the attachment library refs
+ * exist only after transfer, so they must be backfilled onto the already-recorded user
+ * envelope, otherwise the bubble shows text only.
  */
 import { describe, expect, it } from 'vitest'
 import type { ChannelMessage, ChannelStamp, Conversation, ConversationMessage } from '../src/agent/types'

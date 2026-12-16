@@ -32,7 +32,7 @@ describe('MessageActions 消息复制功能', () => {
     expect(copyBtn).toBeTruthy()
     expect(copyBtn?.getAttribute('title')).toBe('复制内容')
 
-    // 确认没有历史遗留的编辑与删除按钮（操作栏包含复制与语音朗读）
+    // Confirm no legacy edit and delete buttons remain (the action bar contains copy and TTS read-aloud)
     const allButtons = div.querySelectorAll('button')
     expect(allButtons).toHaveLength(2)
     const titles = Array.from(allButtons).map((b) => b.getAttribute('title'))
@@ -41,7 +41,7 @@ describe('MessageActions 消息复制功能', () => {
     expect(titles).not.toContain('编辑')
     expect(titles).not.toContain('删除')
 
-    // 点击复制
+    // Click copy
     await act(async () => {
       copyBtn?.dispatchEvent(new MouseEvent('click', { bubbles: true }))
     })

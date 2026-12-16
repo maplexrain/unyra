@@ -9,7 +9,7 @@ import type { AnnotationAnchor, AnnotationStyle, DocView, LearnStore, TabRef } f
 import { canTabSwitchToEdit, type TabCloseMode, viewOf } from '../../../learn/tabs'
 import { emptyNote } from './panes'
 import { useBrowseVim } from './useBrowseVim'
-import { openGlobalNoteDialog } from '../note/useAnnotationLayer'
+import { openGlossPanel } from '../note/glossOpener'
 import { captureOrGetDocSelection, setDocSelectionSnapshot } from './docSelectionSnapshot'
 import { getNextTerminalSeq } from '../../terminal/terminalRegistry'
 import { isWindowsPlatform } from '../../terminal/terminalPath'
@@ -37,13 +37,6 @@ interface Params {
   openLocalFile?: (path: string) => void
   activateTab?: (tabId: string) => void
   onToast?: (msg: string) => void
-  onUnderstand?: (
-    nodeId: string,
-    term: string,
-    occurrence: number,
-    snippet: string,
-    anchor?: AnnotationAnchor,
-  ) => void
   onLearnConcept?: (term: string, nodeId: string) => void
   onSaveAnnotation?: (
     nodeId: string,
@@ -59,7 +52,7 @@ interface Params {
 }
 
 /**
- * 为全局 Vim 冒号命令（如 :tabo, :q, :tabnew, :edit, :browser, :fullscreen, :open）注入跨页签与工作区操作能力。
+ * Injects cross-tab and workspace operations into the global Vim colon commands (e.g. :tabo, :q, :tabnew, :edit, :browser, :fullscreen, :open).
  */
 export function useVimGlobalTabOps(params: Params): void {
   const {
@@ -246,15 +239,19 @@ export function useVimGlobalTabOps(params: Params): void {
         const s = getLatest()
         const info = captureOrGetDocSelection(s)
         if (!info) return { success: false, message: '[请先划选文字后再使用 :comment]' }
-        openGlobalNoteDialog(info.term, info.occurrence, undefined, info.anchor)
-        return { success: true, message: `[打开「${info.term}」注解窗口]` }
+        if (!openGlossPanel({ term: info.term, occurrence: info.occurrence, anchor: info.anchor, mode: 'manual' })) {
+          return { success: false, message: '[当前页签没有可写释义的正文]' }
+        }
+        return { success: true, message: `[打开「${info.term}」的释义面板]` }
       },
       knowSelection: () => {
         const s = getLatest()
         const info = captureOrGetDocSelection(s)
         if (!info) return { success: false, message: '[请先划选文字后再使用 :know]' }
-        params.onUnderstand?.(info.nodeId, info.term, info.occurrence, info.text, info.anchor)
-        return { success: true, message: `[已请导师解释「${info.term}」并存入目标释义]` }
+        if (!openGlossPanel({ term: info.term, occurrence: info.occurrence, anchor: info.anchor, mode: 'ai' })) {
+          return { success: false, message: '[当前页签没有可释义的正文]' }
+        }
+        return { success: true, message: `[已请 AI 释义「${info.term}」]` }
       },
       studySelection: () => {
         const s = getLatest()

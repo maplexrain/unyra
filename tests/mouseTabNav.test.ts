@@ -24,23 +24,23 @@ describe('鼠标前进与后退侧键切换标签页算法', () => {
   ]
 
   it('后退 (Back) 向左切换上一个标签页', () => {
-    // 从 tab-2 后退到 tab-1
+    // Back from tab-2 to tab-1
     expect(stepTab(tabs, 'tab-2', 'back')).toBe('tab-1')
-    // 从 tab-3 后退到 tab-2
+    // Back from tab-3 to tab-2
     expect(stepTab(tabs, 'tab-3', 'back')).toBe('tab-2')
   })
 
   it('前进 (Forward) 向右切换下一个标签页', () => {
-    // 从 tab-2 前进到 tab-3
+    // Forward from tab-2 to tab-3
     expect(stepTab(tabs, 'tab-2', 'forward')).toBe('tab-3')
-    // 从 tab-3 前进到 tab-4
+    // Forward from tab-3 to tab-4
     expect(stepTab(tabs, 'tab-3', 'forward')).toBe('tab-4')
   })
 
   it('循环切换边界条件：首位后退循环至末尾，末位前进循环至首位', () => {
-    // 首位 tab-1 后退 -> 循环至 tab-4
+    // First tab-1 back -> wraps to tab-4
     expect(stepTab(tabs, 'tab-1', 'back')).toBe('tab-4')
-    // 末位 tab-4 前进 -> 循环至 tab-1
+    // Last tab-4 forward -> wraps to tab-1
     expect(stepTab(tabs, 'tab-4', 'forward')).toBe('tab-1')
   })
 

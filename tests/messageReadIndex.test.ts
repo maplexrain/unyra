@@ -39,7 +39,7 @@ describe('消息浏览记录（按通道）', () => {
     expect(unreadAfter(list, null)).toBe(0)
     expect(markChatRead('group:g1', list[0], 3)).toBe(true)
     expect(unreadAfter(list, chatReadMark('group:g1'))).toBe(2)
-    // 同一条再记一次不重复写
+    // Recording the same message again does not write a duplicate
     expect(markChatRead('group:g1', list[0], 3)).toBe(false)
   })
 
@@ -65,7 +65,7 @@ describe('消息浏览记录（按通道）', () => {
 
     markChatRead('group:g1:thread:r1', list[0], 2)
     expect(unreadAfter(list, chatReadMark('group:g1:thread:r1'))).toBe(1)
-    // 一级群聊的记录不被评论串的推进覆盖
+    // The top-level group chat's mark is not overwritten by the thread's advancement
     expect(chatReadMark('group:g1')!.id).toBe('b')
     expect(chatReadMark('group:g1:thread:r1')!.id).toBe('a')
   })

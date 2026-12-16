@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 /**
- * 全局浮动资源管理器：尺寸范围、分类夹按数量收起、资源平铺、收起动画与全局开关。
+ * Global floating resource explorer: size ranges, category folders collapsed by count,
+ * resources laid flat, collapse animation, and the global toggle.
  */
 import { createElement, act } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -138,7 +139,7 @@ describe('全局浮动资源管理器', () => {
     })
     expect(onRenameGoal).toHaveBeenCalledWith('g1', '英语语法（重命名）')
 
-    // 菜单关闭后重新右键，这次点删除：只回调宿主，不在这里直接删
+    // Re-right-click after the menu closes, this time Delete: only callback the host; do not delete here directly
     act(() => {
       goalRow()?.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 20, clientY: 30 }))
     })
@@ -206,20 +207,20 @@ describe('全局浮动资源管理器', () => {
     expect(text).toContain('英语语法总纲')
     expect(text).toContain('从句')
     expect(text).toContain('时态笔记')
-    // 只有一项的「笔记」「静态资源」没有分类夹标题
+    // "Note" and "Static resources" folders with a single item have no folder heading
     const folderLabels = [...host.querySelectorAll('button[aria-expanded]')].map((b) => b.textContent ?? '')
     expect(folderLabels.some((x) => x.includes('笔记'))).toBe(false)
     expect(folderLabels.some((x) => x.includes('静态资源'))).toBe(false)
     expect(folderLabels.some((x) => x.includes('试卷'))).toBe(false)
 
-    // 根文档与子文档在分类内同为一级行：不出现因 parent edge 产生的缩进
+    // Root and child docs are both top-level rows in the category: no indentation from the parent edge
     const rows = [...host.querySelectorAll<HTMLButtonElement>('button[title]')]
     for (const title of ['英语语法总纲', '从句']) {
       const row = rows.find((b) => b.textContent?.includes(title))
       expect(row?.style.paddingLeft).toBe('8px')
     }
 
-    // 分类夹的展开 / 收起：内容节点不卸载，靠 grid-template-rows 过渡做高度动画
+    // Folder expand / collapse: content nodes are not unmounted; height animation uses the grid-template-rows transition
     const docFolder = [...host.querySelectorAll<HTMLButtonElement>('button[aria-expanded]')].find((b) =>
       b.textContent?.includes('教学文档'),
     )!
@@ -257,7 +258,7 @@ describe('全局浮动资源管理器', () => {
     act(() => {
       row?.click()
     })
-    // 打开的还是网页页签，且带着节点身份（页签据此回写标题 / favicon / 截图）
+    // What opens is still the web tab, carrying the node identity (the tab writes back title / favicon / screenshot from it)
     expect(onOpenTab).toHaveBeenCalledWith(
       expect.objectContaining({ kind: 'web', url: 'https://help.coinbase.com/x', fileNodeId: 'w1' }),
     )

@@ -66,9 +66,10 @@ const EMPTY_CONVERSATIONS: Conversation[] = []
 const EMPTY_WORK_RUNS: Array<{ conversationId: string; workId: string; runId: string; ts: number; parts: AgentPart[] }> = []
 
 /**
- * 智能体团队两栏工作台：
- * 左栏垂直分两块（高度权重 2:1）——上块声部名册、下块当前选中声部的对话历史
- * （含新建 / 目标切换 / 设置齿轮）+ 中栏（keepalive AgentPanel）。不再有右栏。
+ * Two-pane agent-team workspace:
+ * the left pane splits vertically (height ratio 2:1) — upper block voice roster, lower block the
+ * selected voice's chat history (with new / goal switch / settings gear) + center pane
+ * (keepalive AgentPanel). There is no right pane anymore.
  */
 export function AgentSlot({ deps }: { deps: AgentSlotDeps }) {
   const {
@@ -119,28 +120,31 @@ export function AgentSlot({ deps }: { deps: AgentSlotDeps }) {
   }, [])
 
   const hasMeasuredWidth = containerWidth !== null && containerWidth > 0
-  // 宽度 < 800：左侧竖栏不再是「收起且禁用的 48px 轨」，改为对话区上方的顶部横栏
+  // Width < 800: the left sidebar is no longer a "collapsed, disabled 48px rail", but a top bar above the chat area
   const rosterTopBar = hasMeasuredWidth && containerWidth < 800
   const workRunsAll = agent.workRunsAll ?? EMPTY_WORK_RUNS
   const externalAgents = useExternalAgentRoster()
 
-  // 当工作区尚无激活目标时，允许用户点击「导师」停留并呈现目标选择空态
+  // When the workspace has no active goal yet, allow the user to stay on "tutor" and show the goal-picker empty state
   const [emptyTutorMode, setEmptyTutorMode] = useState(false)
   /**
-   * 选中了**还没有会话**的声部（不可交流声部：会话只能由工作流与委托触发）：中央区
-   * 显示该声部的空白页而不是上一段对话。渲染期派生自证清白——该声部一旦有了会话
-   * （工作流 / 委托落的），空白态自动让位给正常派生，不需要 effect 清理。
+   * A voice **with no conversation yet** is selected (non-chat voice: conversations are only
+   * triggered by workflow and delegation): the center shows that voice's blank page instead of
+   * the previous conversation. Derived during render, self-proving — once the voice has a
+   * conversation (landed by workflow / delegation), the blank state yields to the normal
+   * derivation automatically; no effect cleanup needed.
    */
   const [emptyVoiceMode, setEmptyVoiceMode] = useState<AgentTeamMode | null>(null)
   /**
-   * 群聊页：名册里固定多出来的一张卡；它不是某个 role 的会话，只读群通道流水。
-   * 默认选中群聊（从 work 页签直接挂载时例外），页面打开后外部切换激活页签会自动退出，
-   * 具体纪律见 useGroupDefaultOpen。
+   * Group chat page: a fixed extra card in the roster; it is not any role's conversation, only
+   * reads the group channel stream. Group chat is selected by default (except when mounted
+   * directly from a work tab); once the page opens, externally switching the active tab exits
+   * automatically. See useGroupDefaultOpen for the exact rules.
    */
   const [groupOpen, setGroupOpen] = useGroupDefaultOpen(activeAgentTab, activeAgentTabId)
-  /** 全局 @ 推送带过来的消息 id：群聊页打开后滚到这一条并闪一下 */
+  /** Message id carried over from the global @ push: after the group page opens, scroll to this entry and flash it */
   const [groupFocusMessageId, setGroupFocusMessageId] = useState<string | null>(null)
-  /** 从聊天气泡里点 work 状态块后，要落到哪段会话的哪条 work（mind 列表用） */
+  /** After tapping the work status block in a chat bubble: which conversation and which work to land on (used by the mind list) */
   const [mindFocus, setMindFocus] = useState<{ workId: string; conversationId: string } | null>(null)
 
   const tutorGoalId = useMemo(() => {
@@ -161,8 +165,9 @@ export function AgentSlot({ deps }: { deps: AgentSlotDeps }) {
   const activeGoalTitle = tutorGoalId ? goalTitleOf(tutorGoalId) : null
 
   /**
-   * 会话按目标 × 声部分桶（agent team 分工：store.conversations 里既有导师对话、也有
-   * 承接声部的工作会话——各声部的子列表、激活会话与统计各认各的桶，见 voiceConvs）。
+   * Conversations are bucketed by goal × voice (agent team split: store.conversations holds both
+   * tutor dialogues and the work conversations carried by voices — each voice's sublist, active
+   * conversation, and stats use their own bucket; see voiceConvs).
    */
   const goalConversationsByGoal = useMemo(() => {
     const grouped = new Map<string, Map<AgentTeamMode, Conversation[]>>()
@@ -194,9 +199,7 @@ export function AgentSlot({ deps }: { deps: AgentSlotDeps }) {
     () => (tutorGoalId ? (goalConversationsByGoal.get(tutorGoalId)?.tutor ?? EMPTY_CONVERSATIONS) : EMPTY_CONVERSATIONS),
     [goalConversationsByGoal, tutorGoalId],
   )
-  /**
-   * 左栏只留名册与目标选择器；work 上下文列表已经移到对应 agent 的对话列表底部。
-   */
+  /** The left pane keeps only the roster and goal picker; the work context list has moved to the bottom of the corresponding agent's chat list. */
   const activeTutorConvId = useMemo(() => {
     if (!activeAgentTab) return null
     if (activeAgentTab.kind === 'work') {
@@ -222,12 +225,12 @@ export function AgentSlot({ deps }: { deps: AgentSlotDeps }) {
     return null
   }, [activeAgentTab, store, sortedGoalChats, tabGoalId])
 
-  /** 眼前这段对话属于哪位声部（goal 页签指向的会话本身就是身份）。 */
+  /** Which voice this current dialogue belongs to (the conversation the goal tab points at is itself the identity). */
   const activeVoice: AgentTeamMode = roleOfConversation(
     conversationById(store, activeTutorConvId ?? ''),
   ) as AgentTeamMode
 
-  /** 选中了还没有会话的声部（空白页态）：工作流 / 委托落会话后自动让位。 */
+  /** A voice with no conversation is selected (blank-page state): yields automatically once workflow / delegation lands the conversation. */
   const emptyVoiceActive: AgentTeamMode | null =
     emptyVoiceMode && tutorGoalId && voiceChatsOf(emptyVoiceMode).length === 0 ? emptyVoiceMode : null
 
@@ -236,11 +239,13 @@ export function AgentSlot({ deps }: { deps: AgentSlotDeps }) {
     (activeAgentTab ? activeVoice : 'tutor')
 
   /**
-   * 交付项的打开入口（见 chatSideContext）：点交付卡片先**把页签栏转成副栏形态**，
-   * 再把交付物开进右侧副栏——聊天页留在原地，不再被交付页签顶掉。
+   * Delivery-item open entry (see chatSideContext): tapping a delivery card first **flips the
+   * tab bar into side-pane shape**, then opens the deliverable into the right side pane — the
+   * chat page stays put, no longer kicked out by the delivery tab.
    *
-   * 开法见 openDeliverySide：先照常打开页签并激活，再把全局激活还原回聊天页，
-   * 最后把这枚页签交给副栏自己的激活。找不到聊天页时不硬造副栏，退回普通打开。
+   * See openDeliverySide for how it opens: open and activate the tab as usual, then restore the
+   * global activation to the chat page, finally hand this tab over to the side pane's own
+   * activation. When no chat page is found, do not force a side pane; fall back to a normal open.
    */
   const sideOpeners = useMemo<ChatSideOpeners>(
     () => ({
@@ -270,7 +275,7 @@ export function AgentSlot({ deps }: { deps: AgentSlotDeps }) {
     }
   }, [activeAgentTab, store, tabGoalId])
 
-  /** 各 role 的近况统计：固定目标只看该目标，全局看按 role 过滤后的全部。 */
+  /** Recent stats per role: a fixed goal sees only that goal; global sees everything filtered by role. */
   const readRevision = useChatReadRevision()
   const voiceStats = useMemo(() => {
     const out: Record<string, AgentVoiceStats> = {}
@@ -309,7 +314,7 @@ export function AgentSlot({ deps }: { deps: AgentSlotDeps }) {
       }
     }
     return out
-    // agent.* 的三张表是状态槽（引用随运行变化），一并列进来
+    // The three agent.* tables are state slots (references change as runs go); listed here together
   }, [tabGoalId, store.conversations, agent.runningByConversation, agent.pendingAskByConv, agent.streams, workRunsAll, goalConversationsByGoal, readRevision, externalAgents])
 
   const scheduleFocus = () => {
@@ -317,21 +322,22 @@ export function AgentSlot({ deps }: { deps: AgentSlotDeps }) {
   }
 
   /**
-   * 打开群聊：群聊是名册里的固定入口，不属于任何目标/role 会话。
-   * 打开时清掉设置态与空态，中央区换成群聊面板；没有目标时面板仍在，输入区禁用。
+   * Open group chat: group chat is a fixed roster entry, not part of any goal/role conversation.
+   * On open, clear settings state and empty state, swap the center for the group panel; without a
+   * goal the panel stays, input disabled.
    */
   const handleOpenGroup = (messageId?: string) => {
     setEmptyTutorMode(false)
     setEmptyVoiceMode(null)
-    // 名册按钮的 onClick 会把事件当第一个参数传进来；只有字符串才是「定位某条消息」
+    // The roster button's onClick passes the event as its first argument; only a string means "locate a message"
     setGroupFocusMessageId(typeof messageId === 'string' ? messageId : null)
     setGroupOpen(true)
   }
 
-  // 全局群消息推送：只让「当前目标」的 AgentSlot 接住，消费 pending 后切到群聊并定位那条消息。
+  // Global group message push: only the "current goal" AgentSlot catches it; after consuming pending, switch to group chat and locate that message.
   useGroupMentionOpen(tutorGoalId, handleOpenGroup)
 
-  // 顶栏未读入口点某位 agent：关掉群聊/其他视图，落到它对应的那段私聊。
+  // Top-bar unread entry tapped on an agent: close group chat / other views, land on its private chat.
   useOpenAgentConversation(tutorGoalId, (conversationId) => {
     const conv = conversationById(getLatest(), conversationId)
     if (!conv?.goalId) return
@@ -350,12 +356,12 @@ export function AgentSlot({ deps }: { deps: AgentSlotDeps }) {
     setEmptyVoiceMode(null)
     if (workViewMeta) {
       /*
-       * work 视图里点「同一位 role」= 回到它的角色对话；
-       * 点另一位（含外部智能体）必须照常切过去，不能被 work 视图吞掉。
+       * Tapping "the same role" in the work view = return to its role dialogue;
+       * tapping another one (including external agents) must switch over as usual, not be swallowed by the work view.
        */
       const workRole = roleOfConversation(conversationById(store, workViewMeta.conversationId))
       if (next !== workRole) {
-        // 继续走下面的 role 选择逻辑
+        // Continue into the role-selection logic below
       } else {
         activateAgentTab('ga:' + workViewMeta.goalId + ':' + workViewMeta.conversationId)
         scheduleFocus()
@@ -365,8 +371,8 @@ export function AgentSlot({ deps }: { deps: AgentSlotDeps }) {
     if (tutorGoalId) {
       setEmptyTutorMode(false)
       if (next !== 'tutor') {
-        // 每个 role 都允许直接交流：选中即落到它在该目标下的唯一会话；
-        // 还没有会话就现场建那一段，不再区分「只能由工作流触发」的声部。
+        // Every role may be chatted with directly: selecting lands on its unique conversation under this goal;
+        // if there is no conversation yet, create that one on the spot; no more "workflow-only" voice distinction.
         const ensured = ensureRoleConversation(getLatest(), next as AgentVoice, tutorGoalId)
         if (ensured.store !== getLatest()) set(ensured.store)
         selectConversationIn({ kind: 'goal', goalId: tutorGoalId, conversationId: ensured.conversationId }, ensured.conversationId)
@@ -381,18 +387,31 @@ export function AgentSlot({ deps }: { deps: AgentSlotDeps }) {
   }
 
   /**
-   * 名册头像上那颗设置入口：打开**这位智能体自己的**设置页签（kind = agentProfile，
-   * 与「全局智能体」分页是两份数据、两个页面）。
+   * The settings entry on the roster avatar: opens **this agent's own** settings tab
+   * (kind = agentProfile; a separate page with separate data from the "global agents" tab).
    *
-   * 2026-12-02 用户报过一次：这里原先无视 agentId、一律开全局设置页（设置页的
-   * 「全局智能体」分页），头像点谁都是同一个跨 agent 的页面。现在按 agent 开一枚
-   * 自己的页签，`openTab` 会把同一位置再点第二次收敛到同一枚（tabKey = `ap:` + agentId）。
+   * 2026-12-02 reported once: this used to ignore agentId and always opened the global settings
+   * page (the settings page's "global agents" tab); tapping any avatar landed on the same
+   * cross-agent page. Now it opens a per-agent tab; `openTab` converges a second tap at the same
+   * position onto the same one (tabKey = `ap:` + agentId).
+   *
+   * 2026-12-15 the user set the rule: **single-agent settings can only be browsed in side-pane
+   * shape**. So this no longer calls openTab directly (in top-bar shape it would land in the body,
+   * mismatched with "settings belong to an agent"), but goes through openDeliveryInSidePane:
+   * first flip this cell to side-pane shape, chat page stays in the left column, settings page
+   * lands in the right column.
    */
   const openAgentSettingsFor = (agentId: AgentTeamMode) => {
-    openAgentProfileTab(openTab, agentId)
+    openDeliveryInSidePane(
+      { getLatest, set },
+      {
+        ...(deps.groupId ? { groupId: deps.groupId } : {}),
+        open: () => openAgentProfileTab(openTab, agentId),
+      },
+    )
   }
 
-  /** 聊天气泡里的 work 状态块 → 对应 role 的 mind 列表（只由活动 AgentSlot 接住）。 */
+  /** Work status block in a chat bubble → the corresponding role's mind list (caught only by the active AgentSlot). */
   useOpenWorkMindTarget(tabActive, (target) => {
     const conv = conversationById(store, target.conversationId)
     if (!conv?.goalId) return
@@ -408,15 +427,15 @@ export function AgentSlot({ deps }: { deps: AgentSlotDeps }) {
   })
 
   const { agentNames, agentAvatarIds, agentBios } = useAgentRosterDisplay(agentSettings, externalAgents)
-  /** 群聊成员：所有已注册的内置 role + 外部智能体，随 agent 目录自动同步 */
+  /** Group chat members: all registered built-in roles + external agents, synced automatically with the agent directory */
   const groupAgents = useMemo(
     () => groupAgentsOf({ agentNames, agentAvatarIds, agentBios, externalAgents, voiceStats }),
     [agentAvatarIds, agentBios, agentNames, externalAgents, voiceStats],
   )
 
   /**
-   * 群聊里每个 agent 的 work 面板数据：该 role 在当前目标下的 work 账本与实时轮次。
-   * 一个 role 在目标下只有一个会话，取它有 work 的那一段即可。
+   * Work panel data per agent in group chat: that role's work ledger and live runs under the
+   * current goal. A role has only one conversation under a goal; take whichever one has work.
    */
   const groupWorkDocks = useMemo(() => {
     const out = new Map<string, { source: WorkInlineSource; convId: string }>()
@@ -426,7 +445,7 @@ export function AgentSlot({ deps }: { deps: AgentSlotDeps }) {
     for (const [voice, list] of Object.entries(bucket)) {
       const conv = (list ?? []).find((c) => (c.works?.sessions?.length ?? 0) > 0)
       if (!conv) continue
-      // 群聊面板只显示从**本群**启动的 work（从私聊或别的群起的任务不出现在这里）
+      // The group panel shows only work started from **this group** (tasks started from private chat or another group do not appear here)
       const sessions = (conv.works?.sessions ?? []).filter((w) =>
         linkMatchesChannel(w.link, { channel: 'group', goalId: tutorGoalId }),
       )
@@ -456,12 +475,10 @@ export function AgentSlot({ deps }: { deps: AgentSlotDeps }) {
     if (tutorGoalId) setGroupName(tutorGoalId, name)
   }
 
-  /**
-   * 一枚 agent 运行时条目对应的完整 AgentPanel props。
-   */
+  /** The full AgentPanel props for one agent runtime entry. */
   const agentTabProps = (tab: AgentTabRef) => {
     const isWork = tab.kind === 'work'
-    // work 页签的 conversationId 就是它所属的 role 会话
+    // The work tab's conversationId is the role conversation it belongs to
     const workConv = isWork ? (conversationById(store, tab.conversationId) ?? null) : null
     const goalId = isWork ? (workConv?.goalId ?? null) : tab.goalId
     const convId = isWork
@@ -483,21 +500,24 @@ export function AgentSlot({ deps }: { deps: AgentSlotDeps }) {
         : null
     const works = conv?.works?.sessions ?? []
     /**
-     * 消息列表与右侧状态面板里的 work 只按**目标归属**：本目标的 work 全在这一页。
+     * Work in the message list and the right status panel matches by **goal ownership** only:
+     * all this goal's work is on this page.
      *
-     * 不能用通道类别比：work 的 link 是创建那一轮的入站快照，而 role 的同一段会话会被
-     * 私聊输入 / 群聊 @ / work 回包轮番唤醒，派活多数发生在群聊那一轮，快照落成
-     * `channel: 'group'`；按「私聊只认 user」比，这群 work 就会在角色页上整体消失
-     * （思维时间线没有 work 行、状态面板空，两处都没法打开或停止）。见 roleWork/binding。
-     * 老数据没有 link 仍按「哪都能显示」处理。
+     * Must not match by channel kind: a work's link is the inbound snapshot of the round that
+     * created it, while the role's same conversation gets woken in turn by private input / group
+     * @ / work reply; most delegation happens in the group round, so the snapshot lands as
+     * `channel: 'group'`. Matching by "private chat only recognizes user" would make this group's
+     * work disappear wholesale from the role page (no work row in the thinking timeline, empty
+     * status panel; neither place can open or stop it). See roleWork/binding. Old data without a
+     * link still matches as "show anywhere".
      */
     const dockWorks = works.filter((w) => linkInRolePanel(w.link, goalId))
     const work = isWork ? (works.find((x) => x.id === tab.workId) ?? null) : null
     const stream = convId ? agent.streams[convId] : undefined
-    // 面板的会话列表只列本 role 的（导师对话与 specialists 的工作会话互不串台）
+    // The panel's conversation list shows only this role's (tutor dialogue and specialists' work conversations never cross)
     const convVoice = roleOfConversation(conv) as AgentTeamMode
-    // keepalive 下多个 role 的页签同时挂着：每一枚面板的抬头/兜底头像必须跟它自己的会话 role 走，
-    // 不能使用全局 mode（否则会出现“头像渲染没对上”）
+    // Under keepalive multiple role tabs are mounted at once: each panel's header / fallback avatar must follow its own conversation's role,
+    // not the global mode (otherwise "avatar rendering mismatched" appears)
     const panelVoice = (conv ? convVoice : mode) as AgentTeamMode
     const goalConversations = goalId
       ? (goalConversationsByGoal.get(goalId)?.[convVoice] ?? EMPTY_CONVERSATIONS)
@@ -516,8 +536,8 @@ export function AgentSlot({ deps }: { deps: AgentSlotDeps }) {
       running: !!(convId && agent.runningByConversation[convId]),
       onSend: (text: string, images: PendingImage[], files: PendingFile[]) => {
         if (!target) return 'sent' as const
-        // user 通道入站：对话层只读 channels，用户自己说的话也要有来源与时间戳。
-        // 纯附件消息也要信封（附件引用在转存后由 runTurn 回填），否则私聊页整条都看不见。
+        // user channel inbound: the dialogue layer only reads channels; the user's own words also need a source and timestamp.
+        // A pure-attachment message still needs an envelope (attachment references are backfilled by runTurn after transfer), otherwise the whole entry is invisible on the private page.
         const stored = conversationById(getLatest(), target.conversationId)
         let channel: ChannelStamp | undefined
         if (stored && (text.trim() || images.length || files.length)) {
@@ -643,8 +663,8 @@ export function AgentSlot({ deps }: { deps: AgentSlotDeps }) {
     if (groupOpen) return null
     if (workViewMeta) return workViewMeta.key
     if (tabGoalId) {
-      // 一个学习目标在 agentTabs 里可以并存多个会话页签（ga:<goalId>:<convId>），
-      // 必须按 activeTutorConvId 精确匹配当前激活的那一段对话，否则永远只会命中第一枚。
+      // A learning goal may have multiple conversation tabs side by side in agentTabs (ga:<goalId>:<convId>);
+      // must match the active conversation precisely by activeTutorConvId, otherwise it always hits only the first one.
       const matched =
         (activeTutorConvId
           ? scopedPanes.find(
@@ -667,7 +687,7 @@ export function AgentSlot({ deps }: { deps: AgentSlotDeps }) {
         'flex h-full min-h-0 w-full overflow-hidden ' + (rosterTopBar ? 'flex-col' : 'flex-row')
       }
     >
-      {/* Agent 列表（仅聊天 / 导师）：常规为左侧竖栏；宽度 < 800 时切顶部横栏形态 */}
+      {/* Agent list (chat / tutor only): normally the left sidebar; below width < 800 it switches to top-bar shape */}
       <AgentRosterSidebar
         mode={mode}
         onSelectMode={handleSelectMode}
@@ -703,12 +723,13 @@ export function AgentSlot({ deps }: { deps: AgentSlotDeps }) {
       />
 
       {/*
-        中间对话主工作区：**副栏不在这里**。
-        副栏是文档区的第二种排布（左列聊天、右列竖排页签 + 正文），由文档区那一层
-        自己分两列（见 workspace/agentPane 与 GroupBody 的 data-doc-split）——
-        聊天就是左列本身，所以这一段不再需要 aside 与拖动分隔条。
-        这个 Provider 只负责把「点交付项 = 先把页签栏转成副栏形态，再把交付物开进右列」
-        交给消息里的交付卡片。
+        Center chat main workspace: **the side pane is not here**.
+        The side pane is the document area's second layout (left column chat, right column stacked
+        tabs + body), split into two columns by that document-area layer itself (see
+        workspace/agentPane and GroupBody's data-doc-split) — chat is the left column itself, so
+        this segment no longer needs an aside or draggable divider.
+        This Provider only hands "tapping a delivery item = first flip the tab bar into side-pane
+        shape, then open the deliverable in the right column" to the delivery cards in messages.
       */}
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden bg-paper-deep/40">
         <ChatSideOpenersContext.Provider value={sideOpeners}>
@@ -767,7 +788,7 @@ export function AgentSlot({ deps }: { deps: AgentSlotDeps }) {
           </div>
         ) : null}
 
-        {/* 选中了还没有会话的声部：本声部的空白页（会话由工作流与委托触发后才出现） */}
+        {/* A voice with no conversation is selected: this voice's blank page (the conversation appears only after workflow / delegation triggers it) */}
         {emptyVoiceActive ? (
           <div className="flex h-full flex-col items-center justify-center gap-3 px-8 text-center">
             <span
@@ -861,8 +882,9 @@ export function AgentSlot({ deps }: { deps: AgentSlotDeps }) {
             const on = tabActive && showCenterPane && !groupOpen && key === renderedActivePaneId
             const props = agentTabProps(tab)
             /*
-             * 这一枚聊天页属于哪位智能体（外部智能体用自己的实体 id，内置 role 用 voice）：
-             * 聊天里的设置 / 策略入口要打开的就是**这一位**自己的设置页，而不是全局那份。
+             * Which agent this chat page belongs to (external agents use their own entity id,
+             * built-in roles use voice): the settings / policy entry in chat must open **this
+             * agent's own** settings page, not the global one.
              */
             const paneAgent = (props.conversation?.agentId || props.conversation?.voice || 'tutor') as AgentTeamMode
             return (

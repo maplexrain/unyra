@@ -80,7 +80,7 @@ describe('MarkdownView 教学文档分片', () => {
     expect(body.textContent).toContain('第 0 段')
     expect(body.textContent).not.toContain('第 399 段')
 
-    // 隐藏期间不补：补了也只是 display:none 里的死排版
+    // Don't hydrate while hidden: doing so would only layout dead content inside display:none
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 120))
     })

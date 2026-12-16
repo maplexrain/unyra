@@ -1,6 +1,8 @@
 /**
- * 工作流分发器：旧 instruction id 必须对齐到实体工作流 id，再从实体索引里找到承接 Agent。
- * 这是「所有外部工作流统一经分发器」的核心，不依赖界面调用方自己传 voice。
+ * Workflow dispatcher: legacy instruction ids must be aligned to entity workflow ids,
+ * then the receiving Agent is found from the entity index. This is the core of "all
+ * external workflows go through the dispatcher" and does not rely on the UI caller
+ * passing voice itself.
  */
 import { describe, expect, it } from 'vitest'
 import { normalizeAgentSettings } from '../src/agent/settings'
@@ -15,7 +17,7 @@ describe('workflow dispatcher', () => {
     expect(resolveWorkflowDispatch('exam-grade', settings)?.agentId).toBe('examiner')
     expect(resolveWorkflowDispatch('classroom', settings)?.agentId).toBe('designer')
     expect(resolveWorkflowDispatch('superlab', settings)?.agentId).toBe('designer')
-    // 调研与修复并入导师：浏览器与修图规程现在挂在导师名下
+    // Research and fix merged into the tutor: browser and image-fix procedures now sit under the tutor
     expect(resolveWorkflowDispatch('browser-use', settings)?.agentId).toBe('tutor')
     expect(resolveWorkflowDispatch('plot-fix', settings)?.agentId).toBe('tutor')
     expect(resolveWorkflowDispatch('images-to-pdf', settings)?.agentId).toBe('tutor')

@@ -1,6 +1,6 @@
 /**
- * 「先别量」的门是**计数**的（2026-12-03）：形态切换动画与拖宽可能同时进行，
- * 先放下的那个不该把另一个的门拆掉——只有最后一个持有者放开才通知补测。
+ * The "don't measure yet" gate is **counted** (2026-12-03): shape-switch animation and width drag may run concurrently,
+ * so the first releaser must not tear down the other's gate — only the last holder's release triggers a re-measure notification.
  */
 import { describe, expect, it, vi } from 'vitest'
 import { holdLayout, layoutHeld, onLayoutRelease, releaseLayout } from '../src/lib/layoutHold'
@@ -10,7 +10,7 @@ describe('layoutHold 计数语义', () => {
     const spy = vi.fn()
     const off = onLayoutRelease(spy)
 
-    releaseLayout() // 没挂门：空操作
+    releaseLayout() // Gate not held: no-op
     expect(layoutHeld()).toBe(false)
     expect(spy).not.toHaveBeenCalled()
 
@@ -26,7 +26,7 @@ describe('layoutHold 计数语义', () => {
     expect(layoutHeld()).toBe(false)
     expect(spy).toHaveBeenCalledTimes(1)
 
-    // 再放一次不会重复通知
+    // Releasing again does not notify again
     releaseLayout()
     expect(spy).toHaveBeenCalledTimes(1)
     off()

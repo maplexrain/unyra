@@ -361,7 +361,7 @@ export const VideoPlayer = forwardRef<VideoPlayerHandle, VideoPlayerProps>(
           }`}
         />
 
-        {/* 顶部浮动 Toast 提示 */}
+        {/* Top floating toast */}
         {toastMessage && (
           <div className="pointer-events-none absolute top-4 z-40 flex items-center justify-center transition-all duration-200 animate-in fade-in slide-in-from-top-2">
             <span className="rounded-full border border-white/15 bg-black/75 px-3 py-1 text-[11.5px] font-medium text-white shadow-lg backdrop-blur-md">
@@ -370,7 +370,7 @@ export const VideoPlayer = forwardRef<VideoPlayerHandle, VideoPlayerProps>(
           </div>
         )}
 
-        {/* 主视频元素 */}
+        {/* Main video element */}
         <video
           ref={videoRef}
           src={src}
@@ -423,7 +423,7 @@ export const VideoPlayer = forwardRef<VideoPlayerHandle, VideoPlayerProps>(
           className="h-full w-full object-contain"
         />
 
-        {/* 换集幕布：盖住新流首帧到来前的黑屏（z-10：在视频之上、控件与字幕之下） */}
+        {/* Episode-switch curtain: covers the black gap before the new stream's first frame arrives (z-10: above the video, below controls and subtitles) */}
         {still && (
           <img
             src={still.src}
@@ -436,7 +436,7 @@ export const VideoPlayer = forwardRef<VideoPlayerHandle, VideoPlayerProps>(
           />
         )}
 
-        {/* 隐藏的离屏预览视频（用于进度条悬停帧预览） */}
+        {/* Hidden offscreen preview video (for progress-bar hover frame preview) */}
         <video
           ref={previewVideoRef}
           src={src}
@@ -447,7 +447,7 @@ export const VideoPlayer = forwardRef<VideoPlayerHandle, VideoPlayerProps>(
           className="hidden pointer-events-none"
         />
 
-        {/* 缓冲等待加载指示器 */}
+        {/* Buffering / waiting indicator */}
         {isBuffering && (
           <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center bg-black/20">
             <div className="flex h-12 w-12 items-center justify-center rounded-full bg-black/60 backdrop-blur-xs">
@@ -456,7 +456,7 @@ export const VideoPlayer = forwardRef<VideoPlayerHandle, VideoPlayerProps>(
           </div>
         )}
 
-        {/* 画面中央播放/暂停气泡动画（暂停显示播放图标，起播显示暂停图标） */}
+        {/* Center play/pause bubble animation (play icon when paused, pause icon when playing) */}
         {centerIndicator && (
           <div className="moji-center-pop pointer-events-none absolute z-30 flex items-center justify-center">
             <div className="flex h-16 w-16 items-center justify-center rounded-full bg-black/60 shadow-xl backdrop-blur-sm">
@@ -469,7 +469,7 @@ export const VideoPlayer = forwardRef<VideoPlayerHandle, VideoPlayerProps>(
           </div>
         )}
 
-        {/* 屏幕字幕显示层（不受视频镜像影响）：跟随播放器自身尺寸自适应缩放，无背景色，使用 text-shadow 绘制不扩散的硬描边 */}
+        {/* On-screen subtitle layer (unaffected by video mirroring): scales to the player's own size, no background, hard non-spreading stroke via text-shadow */}
         {activeCue && (
           <div
             style={{
@@ -494,9 +494,9 @@ export const VideoPlayer = forwardRef<VideoPlayerHandle, VideoPlayerProps>(
         )}
 
         {/*
-          顶部标题层：当前视频 + 选集副行。
-          和底部控件栏**同进同退**——鼠标不动 2.5 秒一起收起（见 scheduleHideControls），
-          暂停时保持可见；全屏里同样成立。
+          Top title layer: current video + episode subtitle line.
+          Shows and hides together with the bottom control bar — they both retract after 2.5s
+          of mouse inactivity (see scheduleHideControls), stay visible while paused; same applies in fullscreen.
         */}
         {(title || subLabel) && (
           <div
@@ -505,7 +505,7 @@ export const VideoPlayer = forwardRef<VideoPlayerHandle, VideoPlayerProps>(
             }`}
           >
             <div className="flex min-w-0 items-baseline gap-2 drop-shadow-[0_1px_3px_rgba(0,0,0,0.9)]">
-              {/* 标题限宽（截断）：把右侧位置让给选集名——长标题不许把选集挤没 */}
+              {/* Title width limit (truncate): yield the right side to the episode name — a long title must not squeeze the episode out */}
               <span className="min-w-0 flex-1 truncate text-[13px] font-medium text-white">{title}</span>
               {subLabel && (
                 <span className="max-w-[45%] shrink-0 truncate text-[11px] text-white/75">{subLabel}</span>
@@ -514,7 +514,7 @@ export const VideoPlayer = forwardRef<VideoPlayerHandle, VideoPlayerProps>(
           </div>
         )}
 
-        {/* 底部控制器渐变背景与控制栏（倍速/字幕浮层展开时提升至 z-50） */}
+        {/* Bottom controller gradient background and control bar (raised to z-50 when speed/subtitle overlay opens) */}
         <div
           className={`absolute inset-x-0 bottom-0 ${
             speedMenuOpen || subtitleMenuOpen ? 'z-50' : 'z-30'
@@ -523,7 +523,7 @@ export const VideoPlayer = forwardRef<VideoPlayerHandle, VideoPlayerProps>(
           }`}
           onClick={(e) => e.stopPropagation()}
         >
-          {/* 进度条交互区域（分段点 onMouseDown stopPropagation 敏感区，原样在子组件里） */}
+          {/* Progress bar interaction area (segment point onMouseDown stopPropagation sensitive zone, kept as-is in the child component) */}
           <VideoProgressBar
             progressBarRef={progressBarRef}
             onMouseDown={handleProgressMouseDown}
@@ -546,7 +546,7 @@ export const VideoPlayer = forwardRef<VideoPlayerHandle, VideoPlayerProps>(
             }}
           />
 
-          {/* 控制条按钮行 */}
+          {/* Control bar button row */}
           <VideoControlBar
             isPlaying={isPlaying}
             togglePlay={togglePlay}
@@ -586,13 +586,13 @@ export const VideoPlayer = forwardRef<VideoPlayerHandle, VideoPlayerProps>(
           />
         </div>
 
-        {/* 左侧悬浮面板（选集 + 字幕 + 视频分段）：按 Tab 展开/收起，挂在播放器根容器里 */}
+        {/* Left floating panel (episodes + subtitles + video segments): toggled by Tab, mounted in the player root container */}
         {leftOverlay}
 
-        {/* 右侧悬浮面板（笔记栏）：按 Tab 展开/收起，挂在播放器根容器里 */}
+        {/* Right floating panel (notes column): toggled by Tab, mounted in the player root container */}
         {rightOverlay}
 
-        {/* 隐藏的字幕文件导入 input */}
+        {/* Hidden subtitle-file import input */}
         <input
           ref={fileInputRef}
           type="file"

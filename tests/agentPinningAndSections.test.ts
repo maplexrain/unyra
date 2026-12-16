@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 /**
- * 智能体置顶、固定顺序与系统提示词分段/共同提示词测试
+ * Agent pinning, fixed order, and system-prompt sections / shared prompt tests
  */
 
 import { describe, expect, it, beforeEach } from 'vitest'
@@ -33,11 +33,11 @@ describe('agentPinning 置顶与排序机制', () => {
     expect(isPinLocked('tutor')).toBe(false)
     expect(isPinLocked('examiner')).toBe(false)
 
-    // 初始加载没有任何预设置顶
+    // Nothing pinned by default on initial load
     const initial = loadPinnedAgents()
     expect(initial.has('dispatcher')).toBe(false)
 
-    // 助理龟也可以像其他声部一样被置顶 / 取消
+    // The dispatcher turtle can also be pinned / unpinned like the other voices
     const pinned = toggleAgentPin(initial, 'dispatcher')
     expect(pinned.has('dispatcher')).toBe(true)
     const unpinned = toggleAgentPin(pinned, 'dispatcher')
@@ -48,16 +48,16 @@ describe('agentPinning 置顶与排序机制', () => {
     let pinned = loadPinnedAgents()
     expect(pinned.has('tutor')).toBe(false)
 
-    // 置顶 tutor
+    // Pin tutor
     pinned = toggleAgentPin(pinned, 'tutor')
     expect(pinned.has('tutor')).toBe(true)
 
-    // 模拟重新读取
+    // Simulate a reload
     const reloaded = loadPinnedAgents()
     expect(reloaded.has('tutor')).toBe(true)
     expect(reloaded.has('dispatcher')).toBe(false)
 
-    // 取消置顶 tutor
+    // Unpin tutor
     pinned = toggleAgentPin(pinned, 'tutor')
     expect(pinned.has('tutor')).toBe(false)
 
@@ -75,7 +75,7 @@ describe('agentPinning 置顶与排序机制', () => {
       { id: '新智能体-2' as AgentTeamMode },
     ]
 
-    // 外部「新智能体-2」置顶；外部「新智能体」未置顶
+    // External "new-agent-2" pinned; external "new-agent" unpinned
     const pinnedSet = new Set<AgentTeamMode>(['examiner', '新智能体-2' as AgentTeamMode])
 
     const sorted = sortAgentsByPinAndOrder(list, pinnedSet)
@@ -111,7 +111,7 @@ describe('提示词分段与共同提示词独立性', () => {
   })
 
   it('共同基座不含任何具体身份，可原样套给外部自定义 agent', () => {
-    // 1/2 两段是全员共用；具体身份只能出现在各 role 的「角色分工」段
+    // Sections 1/2 are shared by everyone; specific identity may appear only in each role's "role division" section
     expect(ALL_AGENTS_COMMON_PREFIX).not.toContain('龟门')
     expect(ALL_AGENTS_COMMON_PREFIX).not.toContain('兄弟')
     expect(ALL_AGENTS_COMMON_PREFIX).not.toContain('本龟')
@@ -119,18 +119,19 @@ describe('提示词分段与共同提示词独立性', () => {
     expect(ALL_AGENTS_COMMON_PREFIX).not.toContain('调研员')
     expect(SHARED_AGENT_PREFIX).not.toContain('龟门')
     expect(SHARED_AGENT_PREFIX).not.toContain('导师龟')
-    // 身份段确实被移进了 role 层第三段
+    // The identity section has indeed moved into the role layer's third section
     const roleSection = getAgentPromptSections('tutor').find((s) => s.id === 'tutor-role')
     expect(roleSection?.title).toBe('角色分工')
     expect(roleSection?.content).toContain('归一 Unyra')
     expect(roleSection?.content).toContain('api.agent.list()')
-    // 旧「只说 work 有什么」的委派段已并入置顶的能力自述
+    // The old "state only what work has" delegation section has been merged into the pinned capability self-description
     expect(roleSection?.content).not.toContain('<delegated_capabilities>')
   })
 
   it('能力自述排在共同前缀之后（缓存前缀优先）', () => {
-    // 2026-12-02 架构优化：<my_capabilities> 是 pinned 段；但按 role 生成的内容不能排在
-    // SHARED_AGENT_PREFIX 之前，否则每个 role 各起一个前缀，跨 role 缓存全废
+    // 2026-12-02 architecture optimization: <my_capabilities> is a pinned section; but the
+    // per-role generated content must not come before SHARED_AGENT_PREFIX, otherwise every
+    // role starts its own prefix and the cross-role cache is wasted
     for (const build of [
       buildTeacherSystem,
       buildDispatcherSystem,
@@ -143,7 +144,7 @@ describe('提示词分段与共同提示词独立性', () => {
       expect(text.indexOf('<my_capabilities>')).toBeGreaterThan(text.indexOf(SHARED_AGENT_PREFIX))
     }
 
-    // 四位执行声部都完整包含 SHARED_AGENT_PREFIX（同一份共同前缀，逐字节一致）
+    // All four execution voices fully contain SHARED_AGENT_PREFIX (the same shared prefix, byte-identical)
     expect(SHARED_AGENT_PREFIX.startsWith(ALL_AGENTS_COMMON_PREFIX)).toBe(true)
     expect(buildTeacherSystem()).toContain(SHARED_AGENT_PREFIX)
     expect(buildDispatcherSystem()).toContain(SHARED_AGENT_PREFIX)
@@ -152,7 +153,7 @@ describe('提示词分段与共同提示词独立性', () => {
   })
 
   it('getAgentPromptSections 为所有声部产出结构化的分段，且基座段置顶', () => {
-    // 导师龟：role 层压缩成「执行基座 + 我的能力 + 角色分工」三段
+    // Tutor turtle: the role layer compresses into three sections "execution base + my capabilities + role division"
     const tutorSections = getAgentPromptSections('tutor')
     expect(tutorSections.length).toBeGreaterThanOrEqual(3)
     expect(tutorSections.slice(0, 3).map((s) => s.title)).toEqual(['执行基座', '我的能力', '角色分工'])
@@ -163,13 +164,13 @@ describe('提示词分段与共同提示词独立性', () => {
     expect(tutorSections[1]!.pinned).toBe(true)
     expect(tutorSections[1]!.content).toContain('<my_capabilities>')
 
-    // 做题龟
+    // Examiner turtle
     const examinerSections = getAgentPromptSections('examiner')
     expect(examinerSections[0]!.title).toBe('执行基座')
     expect(examinerSections[0]!.content.startsWith(SHARED_AGENT_PREFIX)).toBe(true)
     expect(examinerSections[0]!.isCommon).toBe(true)
 
-    // 每个分段都应有递增的索引和颜色标识
+    // Each section should have an increasing index and color badge
     for (const s of tutorSections) {
       expect(s.index).toBeGreaterThan(0)
       expect(s.color).toBeTruthy()

@@ -1,8 +1,9 @@
 /**
- * api.agentAdmin：女娲龟专属的外部智能体管理面。
+ * api.agentAdmin: the external agent management surface dedicated to the built-in master assistant.
  *
- * 这里只钉沙箱这一层的参数形状与透传（id 抽取、update 的两种写法、remove 的 confirm），
- * 真正的落盘行为在 tests/externalAgentAdmin.test.ts。
+ * This test pins only the sandbox-layer parameter shapes and passthrough (id extraction,
+ * the two update forms, and remove's confirm); real persistence behavior is covered
+ * in tests/externalAgentAdmin.test.ts.
  */
 import { describe, expect, it, vi } from 'vitest'
 import { buildApi } from '../src/agent/sandbox/api'

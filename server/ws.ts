@@ -6,8 +6,8 @@ let wss: WebSocketServer | null = null
 const clients = new Set<WebSocket>()
 
 /**
- * 挂载 WebSocket 服务端到现有 HTTP 服务。
- * 负责实时推送：工作区目录变化、本地文件变更、终端输出等。
+ * Mount the WebSocket server onto the existing HTTP server.
+ * Handles realtime push: workspace directory changes, local file changes, terminal output, etc.
  */
 export function initWebSocketServer(server: HttpServer): void {
   wss = new WebSocketServer({ server, path: '/ws' })
@@ -26,18 +26,18 @@ export function initWebSocketServer(server: HttpServer): void {
           ws.send(JSON.stringify({ type: 'pong' }))
         }
       } catch {
-        // 忽略非 JSON 帧
+        // Ignore non-JSON frames
       }
     })
   })
 
-  // 监听底层工作区目录变更并主动广播给所有已连接的 Web 客户端
+  // Listen for underlying workspace directory changes and actively broadcast to all connected web clients
   onWsChange(() => {
     broadcast({ type: 'ws:changed' })
   })
 }
 
-/** 向所有在线客户端广播消息 */
+/** Broadcast a message to all connected clients */
 export function broadcast(payload: Record<string, unknown>): void {
   const json = JSON.stringify(payload)
   for (const client of clients) {
@@ -45,7 +45,7 @@ export function broadcast(payload: Record<string, unknown>): void {
       try {
         client.send(json)
       } catch {
-        // 客户端断开由 close 钩子清理
+        // Client disconnects are cleaned up by the close hook
       }
     }
   }

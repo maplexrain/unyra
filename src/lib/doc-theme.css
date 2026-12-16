@@ -1,19 +1,19 @@
 /*
- * 教学文档的 Tailwind 附加主题：**不被应用加载**，由 lib/docTailwind 以 ?raw 读成字符串，
- * 交给它那份运行时编译器（与 lib/export.css 同一种存在方式）。
+ * Additional Tailwind theme for teaching documents: **not loaded by the app**; lib/docTailwind reads it as
+ * a ?raw string and hands it to its runtime compiler (the same way lib/export.css exists).
  *
- * 只放「文档正文里需要、而 Tailwind 默认主题没有」的东西。颜色与字体不在这里——
- * 那些来自 src/styles/theme.css 的 @theme（同一份令牌，深色模式自动跟随），
- * 编译器把两处拼在一起，文档因此能写 bg-paper / text-ink 这些应用自己的类名。
+ * Hold only what the document body needs but the Tailwind default theme lacks. Colors and fonts are not here
+ * — they come from the @theme in src/styles/theme.css (same tokens, dark mode follows automatically); the
+ * compiler joins the two, so the document can write app-owned classes like bg-paper / text-ink.
  *
- * 动画只给四个，都是「讲清一个过程」用的，不做装饰：
- * - doc-fade   淡入：结论、注释浮现
- * - doc-rise   自下浮起：卡片、分栏依次入场（配 [animation-delay:…] 做错峰）
- * - doc-grow   纵向生长：柱状图的柱子（配 origin-bottom）
- * - doc-draw   描线：折线/曲线图（配 pathLength="1" 与 stroke-dasharray="1"）
+ * Only four animations, each to explain a process, not decoration:
+ * - doc-fade   fade in: conclusions, notes surface
+ * - doc-rise   rise from below: cards and columns enter in turn (paired with [animation-delay:…] for stagger)
+ * - doc-grow   grow vertically: bar chart columns (paired with origin-bottom)
+ * - doc-draw   stroke drawing: line/curve charts (paired with pathLength="1" and stroke-dasharray="1")
  *
- * @theme 里的 @keyframes 只在对应动画真被用到时才进产物（Tailwind 自己会裁），
- * 因此这几个名字不会白白占地方。
+ * @keyframes inside @theme enter the artifact only when the corresponding animation is actually used
+ * (Tailwind crops them itself), so these names do not take up space for nothing.
  */
 @theme {
   --animate-doc-fade: doc-fade 0.5s ease-out both;

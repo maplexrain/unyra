@@ -1,14 +1,18 @@
 /**
- * 智能体未读汇总：给顶栏「智能体」入口 / 托盘 / 提示音共用的一份快照。
+ * Agent unread summary: a single snapshot shared by the topbar "Agents" entry / tray / sound
+ * notification.
  *
- * 只数**智能体发给用户**的消息：
- * - 私聊：`channels` 里 kind=user 且 direction=out 的回复；
- * - 群聊：群里 role 发出的消息，且正文真的 @ 了用户（`@用户 ` 或用户显示名）。
+ * Counts only messages **the agent sent to the user**:
+ * - direct chat: replies in `channels` with kind=user and direction=out;
+ * - group chat: messages sent by a role in the group that really @mention the user
+ *   (`@user ` or the user's display name).
  *
- * 已读位置沿用聊天列表自己的 localStorage 浏览记录（见 messageReadIndex），
- * 不另造一套「已读」状态；打开对应聊天并贴到底部时，那边的 markChatRead 会推进。
- * 另外有一次性的启用时间基线：第一次跑这套汇总之前的历史回复不算未读，
- * 避免升级后把几十条旧消息一次性顶成红点。
+ * The read position reuses the chat list's own localStorage browsing record (see
+ * messageReadIndex); no separate "read" state is invented. When the matching chat is opened and
+ * scrolled to the bottom, its markChatRead advances.
+ * There is also a one-time enable-time baseline: historical replies before this summary first
+ * ran are not counted as unread, so an upgrade does not surface dozens of old messages as red dots
+ * at once.
  */
 import { useMemo, useSyncExternalStore } from 'react'
 import type { ChannelMessage, Conversation } from '../../../agent/types'
@@ -29,31 +33,32 @@ export type AgentUnreadTarget =
   | { kind: 'group'; goalId: string; messageId: string }
 
 export interface AgentUnreadEntry {
-  /** 聚合键：按发送者当前显示名合并，同一位 agent 的私聊与群聊不拆成两行 */
+  /** Aggregation key: merged by sender's current display name; direct chat and group chat of the same agent are not split into two rows */
   key: string
   name: string
-  /** 当前头像 id；没有头像时由 UI 回落默认图标 */
+  /** Current avatar id; the UI falls back to a default icon when there is none */
   avatarId?: string
-  /** 最新一条未读的落点：点这一行时打开对应私聊或群聊消息 */
+  /** Landing point of the latest unread: clicking this row opens the matching direct or group message */
   target?: AgentUnreadTarget
   count: number
   lastAt: number
 }
 
 export interface AgentUnreadSummary {
-  /** 条目里的 count 之和 */
+  /** Sum of the entries' counts */
   total: number
-  /** 按最后一条的时间倒序 */
+  /** Sorted by the latest message's time, descending */
   entries: AgentUnreadEntry[]
-  /** 所有未读里最新的一条时间；没有未读时 0 */
+  /** Time of the newest message among all unread; 0 when there are no unread */
   latestAt: number
 }
 
 const EMPTY: AgentUnreadSummary = { total: 0, entries: [], latestAt: 0 }
 
 /**
- * 未读起算时间：第一次启用这套未读汇总时落一个时间点，之前的历史回复不再算未读。
- * 只影响顶栏 / 托盘 / 提示音这一层，不动聊天自己的逐会话已读位置。
+ * Unread cutoff time: a timestamp is set the first time this unread summary is enabled, and
+ * historical replies before it are no longer counted as unread.
+ * It affects only the topbar / tray / sound layer, not the chat's per-conversation read position.
  */
 const SINCE_KEY = 'moji.agent-unread-since.v1'
 let sinceCache: number | null = null
@@ -89,7 +94,7 @@ function afterMark<T extends { id: string; ts: number }>(
   return since > 0 ? after.filter((m) => (m.ts || 0) >= since) : after
 }
 
-/** 纯计算，便于单测；markOf 由界面层注入 localStorage 读取器 */
+/** Pure computation, easy to unit-test; markOf is injected by the UI layer as the localStorage reader */
 export function computeAgentUnread({
   conversations,
   groupMessages,
@@ -100,20 +105,30 @@ export function computeAgentUnread({
   avatarOfAgent,
   userName,
   since = 0,
+  goalId,
 }: {
   conversations: readonly Conversation[]
   groupMessages: readonly ChannelMessage[]
   markOf: (channel: string) => ChatReadMark | null
   nameOfConversation: (conversation: Conversation) => string
-  /** 群里按 role / agent id 解析当前显示名；旧消息里存的 from.name 不再直接信 */
+  /** Resolve the current display name in the group by role / agent id; the from.name stored in old messages is not trusted directly */
   nameOfAgent?: (id: string) => string
   avatarOfConversation?: (conversation: Conversation) => string | undefined
   avatarOfAgent?: (id: string) => string | undefined
   userName?: string
-  /** 早于这个时间的历史回复不算未读；默认 0（单测用） */
+  /** Historical replies earlier than this time are not counted as unread; defaults to 0 (unit tests) */
   since?: number
+  /**
+   * Only count unread for this target. When given, filter **strictly by target**:
+   * direct chat looks at `conversation.goalId`, group messages at `message.goalId`; no message
+   * from another target counts.
+   * Omitted / null = do not filter by target (unit tests and legacy callers).
+   */
+  goalId?: string | null
 }): AgentUnreadSummary {
   const byKey = new Map<string, AgentUnreadEntry>()
+  const scopeGoal = goalId?.trim() || null
+  const inGoal = (goal: string | null | undefined): boolean => !scopeGoal || goal === scopeGoal
 
   const add = (
     key: string,
@@ -140,6 +155,7 @@ export function computeAgentUnread({
   }
 
   for (const conversation of conversations) {
+    if (!inGoal(conversation.goalId)) continue
     const messages = (conversation.channels ?? []).filter(
       (message) => message.kind === 'user' && message.direction === 'out',
     )
@@ -160,8 +176,8 @@ export function computeAgentUnread({
   const groupByChannel = new Map<string, ChannelMessage[]>()
   for (const message of groupMessages) {
     if (message.kind !== 'group' || message.direction !== 'out' || message.from?.kind !== 'role') continue
-    if (!message.goalId || !mentionsUserInGroup(message.text, userName)) continue
-    // 评论区有自己的已读位置（GroupChatPanel 的 channelKey 同口径），不能拿主楼已读吞掉
+    if (!message.goalId || !inGoal(message.goalId) || !mentionsUserInGroup(message.text, userName)) continue
+    // The comment thread has its own read position (same channelKey scheme as GroupChatPanel); the main-room read mark must not swallow it
     const channel = `group:${message.goalId}${message.threadRootId ? `:thread:${message.threadRootId}` : ''}`
     const list = groupByChannel.get(channel) ?? []
     list.push(message)
@@ -172,7 +188,7 @@ export function computeAgentUnread({
     for (const message of unread) {
       const id = message.from.id
       const resolved = nameOfAgent?.(id)?.trim() ?? ''
-      // 旧消息存的是当年的显示名（例如 dispatcher 还叫「经理龟」）；能按 id 解析就用当前名。
+      // Old messages store the display name from back then (e.g. the dispatcher was once called 「经理龟」); when the current name can be resolved by id, use it.
       const historical = message.from.name?.trim() || id
       const name = resolved && resolved !== id ? resolved : historical
       add(`name:${name}`, name, 1, message.ts || 0, avatarOfAgent?.(id), {
@@ -191,13 +207,15 @@ export function computeAgentUnread({
   }
 }
 
-/** 订阅会话、群聊、已读位置与 agent 显示名；任一变化都重算一份稳定快照 */
+/** Subscribes to conversations, group chat, read positions, and agent display names; any change recomputes a stable snapshot */
 export function useAgentUnread(store: LearnStore, userName?: string): AgentUnreadSummary {
   const readRevision = useChatReadRevision()
   const settings = useSyncExternalStore(subscribeAgentSettings, loadAgentSettings, loadAgentSettings)
   const groupMessages = useSyncExternalStore(subscribeGroupChat, getGroupChatMessages, getGroupChatMessages)
 
   return useMemo(() => {
+    // No active target = no message "belonging to the current target": never report unread, and never fall back across targets
+    if (!store.activeGoalId) return EMPTY
     if (!store.conversations.length && !groupMessages.length) return EMPTY
     return computeAgentUnread({
       conversations: store.conversations,
@@ -223,8 +241,9 @@ export function useAgentUnread(store: LearnStore, userName?: string): AgentUnrea
       },
       userName,
       since: agentUnreadSince(),
+      goalId: store.activeGoalId,
     })
-    // readRevision 是 localStorage 的外部修订号，必须进依赖才能跟着已读位置重算
+    // readRevision is an external revision number from localStorage; it must be in the deps to recompute with the read position
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [store.conversations, groupMessages, settings, readRevision, userName])
+  }, [store.conversations, store.activeGoalId, groupMessages, settings, readRevision, userName])
 }

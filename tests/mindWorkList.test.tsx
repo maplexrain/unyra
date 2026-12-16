@@ -1,8 +1,8 @@
 // @vitest-environment happy-dom
 /**
- * mind 的两块界面：
- * 1. 顶部上下文账（当前占用 + 累计输入/输出）；
- * 2. role 消息列表底部的 work 内嵌窗口（默认收起由 AgentPanel 控制）。
+ * Two mind UI surfaces:
+ * 1. the top context ledger (current usage + cumulative input/output);
+ * 2. the work inline window at the bottom of the role message list (collapsed by default, controlled by AgentPanel).
  */
 import { createElement, act } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -163,7 +163,7 @@ describe('mind 上下文账与 work 消息内联', () => {
     const ids = Array.from(r.host.querySelectorAll('[data-mind-message-id]')).map((el) =>
       el.getAttribute('data-mind-message-id'),
     )
-    // 不再按 work 分组修正顺序，也不再让 order 覆盖原始 ts：三条 work 消息按 200 / 250 / 300 平铺。
+    // Order is no longer corrected by work grouping, nor does order override the raw ts: the three work messages are laid out flat at 200 / 250 / 300.
     expect(ids).toEqual(['r1', 'a1', 'b0', 'a0', 'r2'])
     const rows = Array.from(r.host.querySelectorAll('[data-work-message]'))
     expect(rows.map((el) => el.getAttribute('data-work-message'))).toEqual(['wa', 'wb', 'wa'])

@@ -1,12 +1,15 @@
 /**
- * 网页右键菜单的**宿主侧**：记住这一发右键的现场、把菜单注入 guest 页面、接住点击后的动作。
+ * The **host side** of the web context menu: remembers this right-click's scene, injects the
+ * menu into the guest page, and catches the action after the click.
  *
- * 菜单的几何口径（固定 300px、直角）与脚本在 shared/webMenu——那里是纯函数，测试直接跑；
- * 这里只负责 electron 才有的东西：翻译文案（i18n）、executeJavaScript、以及
- * 复制 / 粘贴 / 检查元素 / 翻译派发这些必须作用于 guest WebContents 的动作。
+ * The menu's geometry spec (fixed 300px, square corners) and script live in shared/webMenu —
+ * pure functions there, run directly by tests; here only electron-only matters are handled:
+ * translated labels (i18n), executeJavaScript, and actions like copy / paste / inspect element
+ * / translation dispatch that must act on the guest WebContents.
  *
- * 为什么不弹原生菜单：`Menu.popup` 由系统绘制，宽度与圆角没有可用参数。产品要的是
- * 固定 300px、直角，只能自己画。注入的 HTML 挂在页面自己的层里，压得住网页内容。
+ * Why not pop a native menu: `Menu.popup` is drawn by the system, with no usable parameters
+ * for width or corner radius. The product wants a fixed 300px, square corners, so it must be
+ * drawn itself. The injected HTML hangs on the page's own layer and can hold down the web content.
  */
 import { webContents, type WebContents } from 'electron'
 import { mainWindow } from '../mainWindow'
@@ -22,14 +25,14 @@ import {
 import { yieldDebuggerToDevtools } from './sessionCdp'
 import { buildSelectionWatcherScript, type SelectionMenuExtra, type WebAnnotAction, type WebSelectionPayload } from '../../../shared/webMarks'
 
-/** 一次右键的现场：菜单位置、选中文本、编辑能力；「这个 guest 是谁」由 wcId 记 */
+/** Scene of one right click: menu position, selected text, edit capability; "who this guest is" is recorded by wcId */
 export interface GuestMenuContext {
   x: number
   y: number
   selectionText: string
   canCopy: boolean
   canPaste: boolean
-  /** 开菜单时就地取的选区（点菜单会清掉选区，所以不能等点击再取） */
+  /** Selection taken in place when the menu opens (clicking the menu clears the selection, so it cannot wait until click to take) */
   sel?: { text: string; term: string; occurrence: number } | null
 }
 
@@ -73,12 +76,12 @@ function labels(): GuestMenuLabels {
   }
 }
 
-/** 记住这一次右键的现场（点菜单项时要用坐标与选中文本） */
+/** Remember this right click's scene (coordinates and selected text are used when picking a menu item) */
 export function rememberMenu(wcId: number, ctx: GuestMenuContext): void {
   contexts.set(wcId, ctx)
 }
 
-/** 把菜单画进 guest 页面。页面正在跳转 / 崩掉时注入会失败，静默算了（下次右键还有） */
+/** Draw the menu into the guest page. Injection fails while the page is navigating / crashed; stay silent (the next right click still works) */
 export function openGuestMenu(contents: WebContents, ctx: GuestMenuContext): void {
   rememberMenu(contents.id, ctx)
   const script = buildGuestMenuScript({
@@ -94,17 +97,18 @@ export function openGuestMenu(contents: WebContents, ctx: GuestMenuContext): voi
 }
 
 /**
- * 划词菜单：每只 guest 注入一次（dom-ready 之后），之后由页面自己驱动——
- * 选中文字就浮在选区上方，Esc / 点别处 / 滚动收起（见 shared/webMarks 的 watcher 脚本）。
- * 点击回执走同一条 `__unyraMenuPick` 通道，选区信息在页面里缓存成 `window.__unyraPickSel`。
+ * Selection watcher: injected once per guest (after dom-ready). The guest watcher only measures
+ * the selection and reports it through preload; the React browse layer renders the one shared
+ * selection menu on the host (same component as document / PDF / local files). The guest still
+ * owns selection-change reports and number-key relaying while the host menu is active.
  */
 export function injectSelectionWatcher(contents: WebContents): void {
   const l = labels()
   void contents
     .executeJavaScript(
       buildSelectionWatcherScript(
-        { understand: l.learn, note: l.note, mark: l.mark },
-        { dark: currentThemeIsDark(), extra: pluginSelectionItems },
+        { mark: l.mark, note: l.note, understand: l.learn },
+        { dark: currentThemeIsDark(), extra: pluginSelectionItems, hostMenu: true },
       ),
       true,
     )
@@ -112,14 +116,16 @@ export function injectSelectionWatcher(contents: WebContents): void {
 }
 
 /**
- * 插件贡献的划词菜单项：由渲染层推上来（见 sessionEvents 的 web:plugin-selection-items）。
- * 存在主进程，是因为菜单画在 guest 页面里、由这边注入——渲染层改一次，这里重注入一次。
+ * Selection menu items contributed by plugins: pushed up from the render layer (see
+ * web:plugin-selection-items in sessionEvents). Held in the main process because the menu is
+ * drawn in the guest page and injected from here — each render-layer change triggers a reinjection
+ * here.
  */
 let pluginSelectionItems: SelectionMenuExtra[] = []
 
 export function setPluginSelectionItems(items: SelectionMenuExtra[]): void {
   pluginSelectionItems = items
-  // 已经打开的页面：只更新插件那几项（脚本自己早退，不重装监听）
+  // Already-open pages: update only the plugin items (the script early-returns itself, no listener reinstalled)
   for (const c of webContents.getAllWebContents()) {
     if (c.getType() !== 'webview' || c.isDestroyed()) continue
     injectSelectionWatcher(c)
@@ -136,9 +142,11 @@ function translate(contents: WebContents, ctx: GuestMenuContext, mode: 'selectio
 }
 
 /**
- * 划词菜单的三项 → 页内标注动作。它们**不走右键菜单**（没有 contexts 现场），
- * 所以单独一条路：动作名仍走白名单，选区从页面缓存的 `window.__unyraPickSel` 读回来，
- * 并且只认 5 秒内的那一发（过期就丢）——页面自己伪造也只能伪造刚刚那一下。
+ * The selection menu's three items → in-page annotation actions. They **do not go through the
+ * context menu** (no contexts scene), so they take a separate path: action names still go
+ * through the whitelist, the selection is read back from the page-cached `window.__unyraPickSel`,
+ * and only the one within 5 seconds is accepted (dropped after expiry) — a page faking it can
+ * only fake the just-now moment.
  */
 const SELECTION_ACTIONS: Record<string, WebAnnotAction> = {
   'selection:mark': 'mark',
@@ -155,9 +163,9 @@ function pickSelection(sender: WebContents, action: string): void {
     .then((raw) => {
       const sel = raw as { text?: string; term?: string; occurrence?: number; start?: number; end?: number; body?: string } | null
       if (!sel || typeof sel.text !== 'string') return
-      // 一发一用：读走就清掉，同一次选区不能被重复触发
+      // One shot, one use: cleared once read, the same selection cannot be triggered twice
       void sender.executeJavaScript('window.__unyraPickSel = null', true).catch(() => {})
-      // 插件项的动作名（plugin:<uuid>:<id>）原样带回去；内置三项换成标注动作
+      // Plugin item action names (plugin:<uuid>:<id>) are carried back as-is; the three built-ins are replaced with annotation actions
       const resolved = SELECTION_ACTIONS[action] ?? action
       mainWindow()?.webContents.send('web:selection', {
         wcId: sender.id,
@@ -173,15 +181,16 @@ function pickSelection(sender: WebContents, action: string): void {
 }
 
 /**
- * 页面点了菜单项（electron/guestPreload 的 contextBridge 上报）。
+ * The page picked a menu item (reported by the contextBridge in electron/guestPreload).
  *
- * 右键菜单的动作只认「刚刚在这只 guest 上开过菜单」（contexts 里有现场）；
- * 划词菜单的五项另走 pickSelection（它没有右键现场）。动作名一律走白名单，
- * 且一律作用于**发消息的那个 WebContents**——页面伪造不出对别人生效的动作。
+ * Context-menu actions accept only "the menu was just opened on this guest" (scene in
+ * contexts); the selection menu's five items go through pickSelection separately (it has no
+ * right-click scene). Action names always go through the whitelist, and always act on the
+ * **WebContents that sent the message** — a page cannot forge an action effective on others.
  */
 export function handleGuestMenuPick(sender: WebContents, action: unknown): void {
   if (typeof action !== 'string') return
-  // 插件贡献的项：动作名是 plugin:<uuid>:<id>，白名单管不到具体插件，只认前缀
+  // Plugin-contributed items: action names are plugin:<uuid>:<id>; the whitelist cannot reach specific plugins, only the prefix is recognized
   if (action.startsWith('plugin:')) {
     pickSelection(sender, action)
     return
@@ -230,7 +239,7 @@ export function handleGuestMenuPick(sender: WebContents, action: unknown): void 
       return
 
     case 'makeNode':
-      // 落卡是渲染层的活（只有它知道这枚 guest 是哪个页签、属于哪个目标）
+      // Landing the card is the render layer's job (only it knows which tab this guest is and which goal it belongs to)
       mainWindow()?.webContents.send('web:page-make-node', sender.id)
       return
   }

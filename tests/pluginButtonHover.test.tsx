@@ -1,11 +1,14 @@
 // @vitest-environment happy-dom
 /*
- * 顶栏插件菜单的悬停手感：指针从按钮划到面板的途中，面板不能自己消失。
+ * Hover feel of the topbar plugin menu: while the pointer travels from the button to the
+ * panel, the panel must not disappear on its own.
  *
- * 旧实现是 wrapper 上的「进来就开、离开就立刻关」，而面板进场时带 scale(0.97)，
- * 划过去的那一瞬间指针既不在按钮上、也不在缩小后的面板上——离开事件立刻把面板摘掉。
- * 现在走 useHoverMenu（与工具菜单同一个钩子）：离开后先等 HOVER_CLOSE_MS 再收，
- * 面板与按钮之间还有一道 pt-1.5 的承接区。这组断言盯的就是这两条。
+ * The old implementation was "open on enter, close immediately on leave" on the wrapper,
+ * while the panel enters with scale(0.97); in that instant the pointer is on neither the
+ * button nor the shrunken panel — the leave event immediately removes the panel. Now it
+ * goes through useHoverMenu (the same hook as the tool menu): after leaving it waits
+ * HOVER_CLOSE_MS before closing, and a pt-1.5 bridging gap sits between panel and button.
+ * These assertions pin those two things.
  */
 import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
@@ -15,7 +18,7 @@ import { PluginButton } from '../src/components/plugins/PluginButton'
 let root: Root | null = null
 let host: HTMLDivElement | null = null
 
-// React 18 的 act 要求这个全局开关，否则每次 act 都会打一条「环境未配置」的告警
+// React 18's act requires this global flag; otherwise each act logs an "environment not configured" warning
 ;(globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
 function render(): HTMLDivElement {
@@ -26,7 +29,7 @@ function render(): HTMLDivElement {
   return host
 }
 
-/** wrapper 是顶栏那一格（.no-drag）；面板是它的绝对定位子节点 */
+/** The wrapper is the topbar cell (.no-drag); the panel is its absolutely positioned child */
 function wrapOf(el: HTMLElement): HTMLDivElement {
   return el.querySelector('.no-drag') as HTMLDivElement
 }
@@ -35,7 +38,7 @@ function menuOf(el: HTMLElement): HTMLElement | null {
   return el.querySelector('[role="menu"]')
 }
 
-/** React 的 onMouseEnter/Leave 由 mouseover/mouseout 合成，直接派发 mouseenter 不生效 */
+/** React's onMouseEnter/Leave are synthesized from mouseover/mouseout; dispatching mouseenter directly does not work */
 function enter(el: HTMLElement) {
   act(() => {
     el.dispatchEvent(new MouseEvent('mouseover', { bubbles: true, relatedTarget: document.body }))
@@ -74,11 +77,11 @@ describe('PluginButton 悬停菜单', () => {
     expect(menuOf(el)).not.toBeNull()
 
     leave(wrapOf(el))
-    // 旧实现这里已经把面板摘掉了；新实现还要等 90ms 的收起延迟
+    // The old implementation had already removed the panel here; the new one still waits the 90ms close delay
     act(() => vi.advanceTimersByTime(60))
     expect(menuOf(el)).not.toBeNull()
 
-    // 90ms 收起 + 160ms 退场动画之后才真正卸载
+    // Unmounts for real only after the 90ms close plus the 160ms exit animation
     act(() => vi.advanceTimersByTime(300))
     expect(menuOf(el)).toBeNull()
   })
@@ -98,7 +101,7 @@ describe('PluginButton 悬停菜单', () => {
     act(() => {
       (row as HTMLElement).dispatchEvent(new MouseEvent('click', { bubbles: true }))
     })
-    // 点完先播 160ms 的退场，DOM 还在，但不能再被点到
+    // After click the 160ms exit plays first; the DOM is still there but cannot be clicked again
     expect(menuOf(el)).not.toBeNull()
     expect((menuOf(el) as HTMLElement).className).toContain('pointer-events-none')
     act(() => vi.advanceTimersByTime(200))

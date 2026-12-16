@@ -1,4 +1,4 @@
-/** 思维列表的联网工具卡：搜索查询、来源展开、阅读页面与失败态 */
+/** Web tool cards in the thinking list: search query, expandable sources, read-page, and failure state */
 // @vitest-environment happy-dom
 import { createElement } from 'react'
 import { createRoot } from 'react-dom/client'

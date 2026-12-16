@@ -1,4 +1,4 @@
-/** V4 测试夹具：统一构造单节点表 store，避免每个用例手写 NodeRecord 字段。 */
+/** V4 test fixture: build a single-node-table store uniformly, avoiding hand-writing NodeRecord fields in every case. */
 import { emptyLearnStore } from '../../src/learn/store/empty'
 import type { LearnStore } from '../../src/learn/types'
 import type { GoalRecord, NodeEdge, NodeKind, NodeRecord } from '../../src/learn/v4/types'
@@ -28,7 +28,7 @@ export function fileNode(id: string, title: string, content = '', goalId = 'g1')
   }
 }
 
-/** 兼容旧用例的别名：笔记已删除，统一返回文件节点 */
+/** Alias kept for legacy cases: notes are gone, uniformly returns a file node */
 export const noteNode = fileNode
 
 export function makeV4Store(nodes: NodeRecord[] = [], goals: GoalRecord[] = [], edges: NodeEdge[] = []): LearnStore {

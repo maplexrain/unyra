@@ -1,78 +1,73 @@
-/** 这个文件负责：正文 DOM 上的注解操作——选区取词、文字流里的定位、把命中段包成 span，以及一条注解的套用与拆除。 */
+/** What this file does: annotation operations on the body DOM — selecting a term, locating it in the text stream, wrapping matched segments into spans, and applying/removing one annotation. */
 
-import type { Annotation, AnnotationKind } from '../../learn/types'
-import { annotationAnchorOf, annotationDomKey, resolveDocAnchor, type AnnotationAnchor } from '../../learn/annotationModel'
+import type { Annotation } from '../../learn/types'
+import {
+  annotationAnchorOf,
+  annotationDomKey,
+  followUpCountOfGloss,
+  glossesOf,
+  resolveBrowseAnchor,
+  resolveDocAnchor,
+  shownGlossOf,
+  type AnnotationAnchor,
+} from '../../learn/annotationModel'
 import { mapSourceToRange } from '../sourceMap'
 import { applyAnnotationStyle } from '../annotationStyle'
-import { BLOCK_TAGS, HOLE_SELECTOR, SPACER_SELECTOR } from './selectors'
-import { countFollowUps } from '../../../shared/understandFollowUp'
+import { selectionTerm } from '../browse/text'
+import { HOLE_SELECTOR } from './selectors'
+
+export { selectionTerm }
 
 /**
- * 三种标注沿用网页页签的同一套视觉口径：
- * 标记（note + 空 body）= 黄，注解（note + 有 body）= 蓝，了解（understand）= 绿。
- * 样式本身在 annotation.css；这里只负责给对类名。
+ * There is only one kind of highlight in the body: **marker**.
+ * - A marker with no gloss is plain highlighter shading (moji-anno-mark);
+ * - A marker with a gloss adds a dashed underline (moji-anno-gloss), indicating a gloss is
+ *   visible on hover.
+ * The old understand / note color schemes retired together with "understand / note"; old
+ * data are folded by glossesOf when read.
  */
 function annotationClass(a: Annotation): string {
-  if (a.kind === 'note') {
-    return (a.body ?? '').trim() ? 'moji-anno moji-anno-note' : 'moji-anno moji-anno-mark'
-  }
-  return 'moji-anno moji-anno-understand'
+  return glossesOf(a).length ? 'moji-anno moji-anno-gloss' : 'moji-anno moji-anno-mark'
 }
+
+/** Write an annotation's display info into the span's dataset (shared convention for new / retag) */
+function decorateSpan(span: HTMLElement, a: Annotation): void {
+  const glosses = glossesOf(a)
+  const primary = shownGlossOf(a)
+  span.className = annotationClass(a)
+  span.dataset.anno = primary?.body ?? ''
+  span.dataset.annoTerm = a.term
+  // kind has compat meaning only: uniformly record note (= marker); old readers no longer distinguish three colors
+  span.dataset.annoKind = 'note'
+  // Identity written into the DOM: same term at different positions is distinguished by it in the popup, stats bar, and toggle
+  span.dataset.annoId = annotationDomKey(a)
+  if (typeof a.occurrence === 'number') span.dataset.annoOccurrence = String(a.occurrence)
+  // Gloss metadata: the tip's "term/sentence · AI/manual · N glosses · N threads" reads them directly
+  span.dataset.annoGlossCount = String(glosses.length)
+  span.dataset.annoGlossKind = primary?.kind ?? ''
+  span.dataset.annoGlossSource = primary?.source ?? ''
+  span.dataset.annoThread = String(followUpCountOfGloss(primary))
+  if (a.global) span.dataset.annoGlobal = '1'
+  else delete span.dataset.annoGlobal
+}
+
+/* ---------- Find the term in the body's text stream ---------- */
 
 /**
- * 把一次选区取成「注解词条」：只收渲染后真的是文字的部分，其余用一个空格占位。
+ * The body's "text stream": join annotatable text nodes in document order into one string.
  *
- * 不能直接拿 selection.toString()：跨元素选择时它会把公式的排版字符、以及块与块之间的
- * 换行一并抓进来，而这些字符在正文的文字流里并不存在，词条存下来就再也匹配不上——
- * 「该词已不在正文中，无法注解」正是这么来的。这里改成按 DOM 走一遍选区，
- * 与渲染期匹配共用同一套「什么算文字」的口径，取出来的词条必然匹配得上。
- */
-export function selectionTerm(range: Range): string {
-  // 整个选区都落在公式/图形里：一处正文文字都没有
-  const host =
-    range.commonAncestorContainer.nodeType === 1
-      ? (range.commonAncestorContainer as Element)
-      : range.commonAncestorContainer.parentElement
-  if (host?.closest(SPACER_SELECTOR)) return ''
-  const out: string[] = []
-  collectText(range.cloneContents(), out)
-  return out.join('').replace(/\s+/g, ' ').trim()
-}
-
-function collectText(node: Node, out: string[]): void {
-  for (const child of Array.from(node.childNodes)) {
-    if (child.nodeType === 3) {
-      out.push((child as Text).data)
-      continue
-    }
-    if (child.nodeType !== 1) continue
-    const el = child as Element
-    if (el.matches(SPACER_SELECTOR)) {
-      out.push(' ')
-      continue
-    }
-    const block = BLOCK_TAGS.has(el.tagName)
-    if (block) out.push(' ')
-    collectText(el, out)
-    if (block) out.push(' ')
-  }
-}
-
-/* ---------- 在正文的文字流里找词条 ---------- */
-
-/**
- * 正文的「文字流」：按文档顺序把可注解的文本节点接成一条字符串。
- *
- * 之所以要接成一条：选区是划在渲染后的 DOM 上的，可以横跨任意多个元素——
- * 跨粗体、跨链接、从一段的中间划到另一段的中间。词条在这些情况下跨着好几个文本节点，
- * 逐节点 indexOf 永远找不到；接成一条之后，元素边界不再造成断点，
- * 词条里的空白还能「落空」（跨段落时选区文字里是空格，正文里根本没有对应的字符）。
+ * Why join into one: the selection is drawn on the rendered DOM and can span any number of
+ * elements — across bold, links, from the middle of one paragraph to the middle of another.
+ * In these cases the term spans several text nodes, and per-node indexOf never finds it;
+ * once joined, element boundaries no longer cause breaks, and whitespace in the term can
+ * also "miss" (across paragraphs the selection text has a space with no corresponding
+ * character in the body).
  */
 interface TextStream {
   text: string
-  /** 参与匹配的文本节点，与 starts 一一对应 */
+  /** Text nodes participating in matching, one-to-one with starts */
   nodes: Text[]
-  /** 每个节点在 text 里的起点 */
+  /** Each node's start offset in text */
   starts: number[]
 }
 
@@ -80,8 +75,8 @@ export function buildStream(root: HTMLElement): TextStream {
   const walker = root.ownerDocument.createTreeWalker(root, 4 /* SHOW_TEXT */, {
     acceptNode(node) {
       const text = (node as Text).data
-      // 纯空白节点不算正文的字：段与段之间的换行、缩进都在这里被滤掉，
-      // 于是「跨段落」的词条里那个空格正好可以落空
+      // Pure whitespace nodes don't count as body text: newlines and indentation between
+      // paragraphs are filtered here, so the space in a "cross-paragraph" term can miss.
       if (!text || !text.trim()) return 2 /* FILTER_REJECT */
       const parent = (node as Text).parentElement
       if (!parent || parent.closest(HOLE_SELECTOR)) return 2
@@ -101,14 +96,14 @@ export function buildStream(root: HTMLElement): TextStream {
   return { text, nodes, starts }
 }
 
-/** 一段命中：某个文本节点里的 [start, end) */
+/** One matched piece: [start, end) inside some text node */
 interface Piece {
   node: Text
   start: number
   end: number
 }
 
-/** 依次匹配词条的每一段，段与段之间允许有空白（也可以一段空白都没有） */
+/** Match each part of the term in order; whitespace is allowed between parts (or none at all) */
 function matchAt(text: string, at: number, parts: string[]): number {
   let p = at
   for (let i = 0; i < parts.length; i++) {
@@ -119,7 +114,7 @@ function matchAt(text: string, at: number, parts: string[]): number {
   return p
 }
 
-/** 一次命中：文字流上的 [start, end) 与它摊到各文本节点上的几段 */
+/** One hit: [start, end) on the text stream plus its pieces spread over the text nodes */
 interface Hit {
   start: number
   end: number
@@ -127,10 +122,11 @@ interface Hit {
 }
 
 /**
- * 在文字流里从 from 起定位词条；找不到返回 null。
+ * Locate the term in the text stream starting from from; return null if not found.
  *
- * 返回命中区间（而不只是几段）是为了能接着往后找下一次：同一段话里同一个词出现好几回时，
- * 「用户选的是第几回」只能靠在文字流里数命中次数来定（见 occurrenceAt）。
+ * Returning the hit range (not just pieces) lets the next match be found onward: when the same
+ * word appears several times in one passage, "which occurrence the user selected" can only
+ * be determined by counting hits in the text stream (see occurrenceAt).
  */
 export function findHit(stream: TextStream, term: string, from = 0): Hit | null {
   const parts = term.split(/\s+/).filter(Boolean)
@@ -142,13 +138,13 @@ export function findHit(stream: TextStream, term: string, from = 0): Hit | null 
     if (start < 0) return null
     const end = matchAt(text, start, parts)
     if (end > start) return { start, end, pieces: clip(stream, start, end) }
-    // 这一处起头虽然相同，后面接不上：从下一个字符再试
+    // This prefix matches but the rest doesn't: retry from the next character
     at = start + 1
   }
   return null
 }
 
-/** 第 n 次命中（n 从 0 起）；不够 n+1 次则返回 null */
+/** The nth hit (n starts at 0); return null if there are fewer than n+1 hits */
 export function nthHit(stream: TextStream, term: string, n: number): Hit | null {
   let hit: Hit | null = null
   let from = 0
@@ -160,14 +156,15 @@ export function nthHit(stream: TextStream, term: string, n: number): Hit | null 
   return hit
 }
 
-/** 选区起点在文字流里的偏移；量不出来时返回 0（当作从头数） */
+/** Offset of the selection start in the text stream; 0 if it cannot be measured (count from the start) */
 function streamOffset(stream: TextStream, node: Node, offset: number): number {
   const { nodes, starts } = stream
   for (let i = 0; i < nodes.length; i++) {
     if (nodes[i] === node) return starts[i] + offset
   }
-  // 端点落在元素上（例如整段被选中）或落在没参与匹配的节点里：
-  // 取「站在该位置往后看，第一个参与匹配的文本节点」
+  // The endpoint falls on an element (e.g. a whole paragraph selected) or in a node that
+  // doesn't participate in matching: take "the first matching text node looking forward
+  // from that position".
   const doc = node.ownerDocument
   if (!doc) return 0
   try {
@@ -177,7 +174,7 @@ function streamOffset(stream: TextStream, node: Node, offset: number): number {
       if (probe.comparePoint(nodes[i], 0) >= 0) return starts[i]
     }
   } catch {
-    // 位置在文档里已经失效（正文被重写过）：当从头数
+    // The position is no longer valid in the document (body rewritten): count from the start
     return 0
   }
   const last = nodes[nodes.length - 1]
@@ -185,11 +182,13 @@ function streamOffset(stream: TextStream, node: Node, offset: number): number {
 }
 
 /**
- * 用户这次选中的是词条的第几次出现（从 0 起）。
+ * Which occurrence of the term the user selected this time (starting at 0).
  *
- * 不能只拿 term 去匹配：同一个词在一段话里出现三回，用户在第三回上划词，
- * 标记却落在第一回——这正是「选中的字没被标、标到了上文的同一个字」。
- * 出现序号在正文没改之前一直有效（正文改了，渲染时会回落到第一次出现）。
+ * Cannot match by term alone: when the same word appears three times in a passage and the
+ * user selects the third, the marker lands on the first — exactly "the selected characters
+ * weren't marked, and the same word earlier in the text was marked". The occurrence index
+ * stays valid until the body changes (after a body change, rendering falls back to the first
+ * occurrence).
  */
 export function occurrenceAt(root: HTMLElement, term: string, range: Range): number {
   if (!term) return 0
@@ -206,12 +205,12 @@ export function occurrenceAt(root: HTMLElement, term: string, range: Range): num
   return count
 }
 
-/** 在文字流里定位词条（首次出现）；找不到返回 null */
+/** Locate the term in the text stream (first occurrence); return null if not found */
 function findPieces(stream: TextStream, term: string): Piece[] | null {
   return findHit(stream, term)?.pieces ?? null
 }
 
-/** 把文字流上的区间摊回「哪个节点、节点内哪一段」 */
+/** Spread a range on the text stream back to "which node, which segment within the node" */
 function clip(stream: TextStream, start: number, end: number): Piece[] {
   const out: Piece[] = []
   const { nodes, starts } = stream
@@ -229,33 +228,28 @@ function clip(stream: TextStream, start: number, end: number): Piece[] {
 }
 
 /**
- * 把一个文本区间包成注解 span。
+ * Wrap one text range into an annotation span.
  *
- * 用 splitText 而不是 Range.surroundContents：后者的语义是「命中之后的内容留在原文本节点里」，
- * 跨节点时还依实现而异；splitText 则明确——原节点留下前半段，后半段成为新节点。
- * 于是从后往前逐段处理时，前面几段的节点内偏移始终有效。
+ * Uses splitText rather than Range.surroundContents: the latter's semantics are "content
+ * after the hit stays in the original text node", and it varies by implementation across
+ * nodes; splitText is explicit — the original node keeps the front half, the back half
+ * becomes a new node. So when processing pieces from back to front, the intra-node offsets
+ * of the earlier pieces stay valid.
  */
 export function wrapPiece(doc: Document, p: Piece, anno: Annotation): HTMLElement | null {
   const node = p.node
-  // 兜底：一段命中的几段各在不同文本节点里，正常走不到这里；
-  // 但万一偏移算错，宁可少包一段，也不能让 splitText 抛出去把整篇正文搞没
+  // Fallback: the pieces of one hit live in different text nodes; we normally never reach
+  // here, but if an offset is miscounted, better to wrap one piece short than let splitText
+  // throw and wipe the whole body.
   if (p.start >= node.data.length) return null
   const end = Math.min(p.end, node.data.length)
   node.splitText(end)
   const mid = node.splitText(p.start)
-  const kind: AnnotationKind = anno.kind === 'note' ? 'note' : 'understand'
   const span = doc.createElement('span')
-  span.className = annotationClass(anno)
-  span.dataset.anno = anno.body
-  span.dataset.annoTerm = anno.term
-  span.dataset.annoKind = kind
-  // 身份写进 DOM：同词条不同位置在浮层、统计栏、toggle 里都靠它区分
-  span.dataset.annoId = annotationDomKey(anno)
-  if (typeof anno.occurrence === 'number') span.dataset.annoOccurrence = String(anno.occurrence)
-  // 追问条数：tip 上的「N 条追问」直接读它，不回头翻注解数组
-  span.dataset.annoThread = String(countFollowUps(anno.thread))
-  // 自定义样式（前景/背景/下划线/删除线/粗体/斜体）直接写内联样式。
-  // 内联 background-color 天然覆盖样式表里 .moji-anno 的默认底纹，无需额外类。
+  decorateSpan(span, anno)
+  // Custom styles (foreground/background/underline/strikethrough/bold/italic) are written
+  // inline. Inline background-color naturally overrides the .moji-anno default shading in
+  // the stylesheet; no extra class needed.
   applyAnnotationStyle(span, anno.style)
   mid.replaceWith(span)
   span.appendChild(mid)
@@ -263,17 +257,18 @@ export function wrapPiece(doc: Document, p: Piece, anno: Annotation): HTMLElemen
 }
 
 /**
- * 词条在渲染出的正文里还匹配得上吗。
+ * Whether the term still matches in the rendered body.
  *
- * 注解只在匹配得上时才显示，因此存储层不能只拿源文 includes 判断——
- * 跨元素选择的词条（中间夹着 \*\*、[](…)、公式）在源文里根本不是一段连续文字。
- * 判断得放在渲染出来的 DOM 上做，这里就是那一份判断，供选择菜单与保存前调用。
+ * An annotation shows only when it matches, so the storage layer can't judge by source-text
+ * includes alone: cross-element-selected terms (with \*\*, [](…), formulas in between) are
+ * not continuous text in the source at all. The judgment must be made on the rendered DOM;
+ * this is that judgment, called by the selection menu and before saving.
  */
 export function canAnnotate(root: HTMLElement, term: string): boolean {
   return !!findPieces(buildStream(root), term)
 }
 
-/** 把一个 DOM Range 换成文字流上的命中段；Range 已失效时返回空 */
+/** Convert a DOM Range into hit pieces on the text stream; empty when the Range is invalid */
 function piecesOfRange(root: HTMLElement, range: Range): Piece[] {
   const stream = buildStream(root)
   const start = streamOffset(stream, range.startContainer, range.startOffset)
@@ -282,9 +277,10 @@ function piecesOfRange(root: HTMLElement, range: Range): Piece[] {
   return clip(stream, start, end)
 }
 
-/** term anchor 的老口径：没有 occurrence 的「了解」标全文，其余标第 n 次 */
+/** Old term-anchor convention: global markers (global, and old "understand" with no occurrence) mark the whole text; the rest mark the nth occurrence */
 function applyTermAnchor(root: HTMLElement, a: Annotation, term: string, occurrence?: number): boolean {
-  if (a.kind === 'understand' && (occurrence === undefined || occurrence === null)) {
+  const all = a.global === true || (a.kind === 'understand' && (occurrence === undefined || occurrence === null))
+  if (all) {
     let matchedAny = false
     let maxRounds = 40
     while (maxRounds-- > 0) {
@@ -318,28 +314,70 @@ function applyTermAnchor(root: HTMLElement, a: Annotation, term: string, occurre
 }
 
 /**
- * 在渲染后的 DOM 上套用一条注解。
+ * Apply one annotation on the rendered DOM.
  *
- * 新数据优先走精确 anchor：文档 anchor 用源文区间还原成 DOM Range，再切成
- * 文字流 pieces；网页 anchor 不归这里管。只有旧数据 / 了解全文才退到 term。
- * `source` 是文档源文；没有它时 doc anchor 无法反解，只能走兼容 fallback。
+ * New data prefer the precise anchor: the doc anchor is restored from the source range into a
+ * DOM Range, then cut into text-stream pieces; the web anchor is not handled here. Only old
+ * data / understand-whole-text fall back to term. `source` is the document source; without
+ * it the doc anchor can't be reversed, so only the compat fallback applies.
  */
 export function applyAnnotation(root: HTMLElement, a: Annotation, source?: string): boolean {
+  // Global marker: its originally marked spot still shows by the "current gloss"; other
+  // occurrences get the primary gloss. Draw this spot first, then let the global fallback
+  // skip spans already occupied.
+  if (a.global === true) {
+    let matched = false
+    if (a.localAnchor) {
+      const local: Annotation = { ...a, global: false, anchor: a.localAnchor }
+      matched = applyAnnotation(root, local, source) || matched
+    }
+    return applyTermAnchor(root, a, a.term, undefined) || matched
+  }
+
   const anchor: AnnotationAnchor = annotationAnchorOf(a)
 
-  if (anchor.type === 'doc' && source) {
-    const located = resolveDocAnchor(source, anchor)
-    if (!located) return false
-    const range = mapSourceToRange(root, source, located.start, located.end)
-    if (range) {
-      const pieces = piecesOfRange(root, range)
+  if (anchor.type === 'browse') {
+    const stream = buildStream(root)
+    const located = resolveBrowseAnchor(stream.text, anchor)
+    if (located) {
+      const pieces = clip(stream, located.start, located.end)
       if (pieces.length) {
         for (let i = pieces.length - 1; i >= 0; i--) wrapPiece(root.ownerDocument, pieces[i], a)
         return true
       }
     }
-    // 源文区间还在，但这一段落进了公式/代码等不参与映射的语法：退回 term，
-    // 至少不让整条标注静默消失。
+    if (anchor.locator?.type === 'doc' && source) {
+      const range = mapSourceToRange(root, source, anchor.locator.start, anchor.locator.end)
+      if (range) {
+        const pieces = piecesOfRange(root, range)
+        if (pieces.length) {
+          for (let i = pieces.length - 1; i >= 0; i--) wrapPiece(root.ownerDocument, pieces[i], a)
+          return true
+        }
+      }
+    }
+    return applyTermAnchor(root, a, a.term, a.occurrence)
+  }
+
+  if (anchor.type === 'doc' && source) {
+    const located = resolveDocAnchor(source, anchor)
+    if (located) {
+      const range = mapSourceToRange(root, source, located.start, located.end)
+      if (range) {
+        const pieces = piecesOfRange(root, range)
+        if (pieces.length) {
+          for (let i = pieces.length - 1; i >= 0; i--) wrapPiece(root.ownerDocument, pieces[i], a)
+          return true
+        }
+      }
+    }
+    /*
+     * When the source range doesn't match (body is being edited, not saved yet, offsets have
+     * drifted), we can't give up directly: a marker already written shouldn't vanish from
+     * view just because "the segment can't be found when attaching the style". Fall back to
+     * the term anchor, at least marking the same-word occurrence in the current body.
+     */
+    return applyTermAnchor(root, a, a.term, a.occurrence)
   }
 
   if (anchor.type === 'pdf') return false
@@ -348,34 +386,37 @@ export function applyAnnotation(root: HTMLElement, a: Annotation, source?: strin
     return applyTermAnchor(root, a, anchor.term, anchor.occurrence)
   }
 
-  // doc anchor 没有源文（导出、聊天引用等场景）时仍按 term 兼容。
+  // Without source for a doc anchor (export, chat quote, etc.), still fall back to term compatibly.
   return applyTermAnchor(root, a, a.term, a.occurrence)
 }
 
-/** 某个标注此刻在正文里的全部 span（一条注解可能跨元素，因此是复数） */
+/** All spans of one annotation in the body right now (an annotation may span elements, hence plural) */
 export function spansOfAnnotation(root: HTMLElement, a: Annotation): HTMLElement[] {
   const key = annotationDomKey(a)
   return Array.from(root.querySelectorAll<HTMLElement>('.moji-anno')).filter((el) => {
     if (el.dataset.annoId) return el.dataset.annoId === key
-    // 兼容还没升级 dataset 的旧 span：按词条 + occurrence 兜底
+    // Compat for old spans whose dataset hasn't been upgraded: fall back to term + occurrence
     return el.dataset.annoTerm === a.term && Number(el.dataset.annoOccurrence ?? 0) === (a.occurrence ?? 0)
   })
 }
 
-/** 当前选区命中的一条 DOM 标注；id 是后续删除/修改的唯一凭据 */
+/** The DOM annotation hit by the current selection; id is the sole credential for later delete/modify */
 export interface AnnotSpanTarget {
   id: string
   term: string
   occurrence: number
   mark: boolean
   hasBody: boolean
+  /** This spot is a fallback laid by the global marker, not its originally marked position */
+  globalFallback?: boolean
 }
 
 /**
- * 找出选区真正碰到的标注 span。
+ * Find the annotation spans the selection actually touches.
  *
- * 不按 term 猜：读 span 上的 data-anno-id；没有 id 的旧 span 用
- * legacy:<term>#<occurrence> 兜底。嵌套时返回全部，由调用方按深度选最内层。
+ * No guessing by term: read data-anno-id on the span; old spans without id fall back to
+ * legacy:<term>#<occurrence>. When nested, return all; the caller picks the innermost by
+ * depth.
  */
 export function annotationTargetsAtRange(root: HTMLElement, range: Range): AnnotSpanTarget[] {
   const out: AnnotSpanTarget[] = []
@@ -391,19 +432,36 @@ export function annotationTargetsAtRange(root: HTMLElement, range: Range): Annot
       occurrence,
       mark: span.dataset.annoKind === 'note' && !(span.dataset.anno ?? '').trim(),
       hasBody: !!(span.dataset.anno ?? '').trim(),
+      globalFallback: span.dataset.annoGlobal === '1',
     })
   }
   return out
 }
 
-/** 元素的嵌套深度：拆注解时用来决定先后 */
+/**
+ * Apply order: local markers first, global markers last.
+ *
+ * The global marker is "fallback laid over the whole text" — it must be drawn last to see
+ * which occurrences are already taken by local markers, so only the still-empty spots are
+ * filled. If the global were laid first and locals nested inside afterward, that spot would
+ * still show the outer's primary gloss, and the user's separately written gloss would be
+ * for nothing.
+ */
+export function renderOrder(list: readonly Annotation[]): Annotation[] {
+  const local: Annotation[] = []
+  const global: Annotation[] = []
+  for (const a of list) (a.global === true ? global : local).push(a)
+  return [...local, ...global]
+}
+
+/** Nesting depth of an element: used to decide order when unwrapping annotations */
 function depthOf(el: Element): number {
   let d = 0
   for (let p = el.parentElement; p; p = p.parentElement) d++
   return d
 }
 
-/** 把 span 拆回普通文字（相邻文本节点合并，免得越包越碎） */
+/** Unwrap a span back to plain text (adjacent text nodes merged, so it doesn't fragment further) */
 export function unwrapSpan(span: HTMLElement): void {
   const parent = span.parentNode
   if (!parent) return
@@ -413,11 +471,24 @@ export function unwrapSpan(span: HTMLElement): void {
 }
 
 /**
- * 把某条标注的 span 拆回普通文字。
+ * Strip every rendered annotation span under `root` without touching the HTML structure.
+ * Live browse surfaces (PPTX / DOCX preview / EPUB chapters / iframes) re-apply annotations on
+ * the same DOM, so they need a clean base instead of stacking a second layer of spans.
+ */
+export function clearAnnotationSpans(root: HTMLElement): void {
+  const spans = Array.from(root.querySelectorAll<HTMLElement>('.moji-anno'))
+  spans.sort((a, b) => depthOf(b) - depthOf(a))
+  for (const span of spans) unwrapSpan(span)
+}
+
+/**
+ * Unwrap one annotation's spans back to plain text.
  *
- * also 收的是「原本嵌在它里面的其它标注」的身份：那些 span 拆外层时会被完整保留下来，
- * 但外层一拆一包，嵌套层次就跟全量 hydrate 的结果不一样了。与其解释这种差异，
- * 不如把它们一并标脏重包——重包顺序与全量 hydrate 完全相同，结果自然也相同。
+ * `also` also takes the identities of "other annotations originally nested inside it":
+ * those spans are kept intact when the outer is unwrapped, but once the outer is unwrapped and
+ * rewrapped, the nesting level differs from a full hydrate. Rather than explain this
+ * difference, mark them dirty too and rewrap — the rewrap order is exactly the same as a
+ * full hydrate, so the result matches naturally.
  */
 export function unwrapAnnotation(root: HTMLElement, a: Annotation, also?: Set<string>): void {
   const key = annotationDomKey(a)
@@ -428,17 +499,19 @@ export function unwrapAnnotation(root: HTMLElement, a: Annotation, also?: Set<st
       if (innerKey && innerKey !== key) also?.add(innerKey)
     }
   }
-  // 从深到浅拆：先拆内层，外层 normalize 合并文本时不会把内层结构搅在一起
+  // Unwrap deep to shallow: inner first, so the outer's normalize merge doesn't tangle inner structures
   spans.sort((a, b) => depthOf(b) - depthOf(a))
   for (const span of spans) unwrapSpan(span)
 }
 
 /**
- * 只改样式：位置与结构都不动，原地把内联样式换成新的一套。
+ * Change style only: position and structure untouched, swap the inline style in place for the
+ * new set.
  *
- * 要先整条清掉再套：applyAnnotationStyle 只写不删，「取消加粗 / 取消底色」这类
- * 改动不清旧的就不会消失。span 的 style 只由注解样式写入（见 wrapPiece），
- * 因此整条清掉是安全的。
+ * Must clear the whole thing before applying: applyAnnotationStyle only writes, doesn't
+ * remove; without clearing first, changes like "unbold / un-background" won't disappear.
+ * The span's style is written only by the annotation style (see wrapPiece), so clearing the
+ * whole thing is safe.
  */
 export function restyleAnnotation(root: HTMLElement, a: Annotation): void {
   for (const el of spansOfAnnotation(root, a)) {
@@ -447,13 +520,7 @@ export function restyleAnnotation(root: HTMLElement, a: Annotation): void {
   }
 }
 
-/** 只改释义文本/类型：换掉 dataset 与 class 即可，DOM 结构不动 */
+/** Change gloss text/type only: swap dataset and class; DOM structure untouched */
 export function retagAnnotation(root: HTMLElement, a: Annotation): void {
-  const kind: AnnotationKind = a.kind === 'note' ? 'note' : 'understand'
-  for (const el of spansOfAnnotation(root, a)) {
-    el.dataset.anno = a.body
-    el.dataset.annoKind = kind
-    el.dataset.annoThread = String(countFollowUps(a.thread))
-    el.className = annotationClass(a)
-  }
+  for (const el of spansOfAnnotation(root, a)) decorateSpan(el, a)
 }

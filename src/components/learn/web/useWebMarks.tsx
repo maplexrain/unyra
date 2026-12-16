@@ -1,19 +1,23 @@
 /**
- * 网页页内标注的渲染层接线 —— **照文档页那一套**（NodeNote + useConceptActions + Annotation）。
+ * Render-layer wiring for in-page annotations on web pages — **follows the document page's set**
+ * (NodeNote + useConceptActions + Annotation).
  *
- * 对齐的四件事，每条都能在文档页找到出处：
- * 1. 数据同口径：一条标注就是 `Annotation{term, body, kind:'understand'|'note', occurrence?}`，
- *    「标记」＝`kind:'note'` 且 `body` 为空（见 NodeNote 的 runAction），所以「再次标记」就是
- *    「删掉那一处」，界面上叫「取消标记」。
- * 2. 动作同名同义：了解 → `generateUnderstandExplanation`（useConceptActions.understandConcept）；
- *    注解 → `NoteDialog`（同一个组件，支持 Markdown / 修改 / 删除）；
- *    标记 → 来回切换。
- * 3. 入口同形：文档页是划完词弹出的菜单；网页的选区活在 guest 里，所以菜单画在 guest 页面内
- *    （shared/webMarks 的 watcher：选中就浮在选区上方，Esc 收起），点击仍从同一条回执通道回来。
- *    菜单项 = 三项内置动作 + 「清除样式」（按区间求交清掉划到的那些）。
- * 4. 画法按网页的特性来：不往网页 DOM 里插 span，另挂一层覆盖层（见 shared/webMarks）。
+ * Four aligned things, each traceable to the document page:
+ * 1. Same data shape: one annotation is `Annotation{term, body, kind:'understand'|'note', occurrence?}`;
+ *    a "marker" = `kind:'note'` with empty `body` (see NodeNote's runAction), so "mark again" means
+ *    "delete that spot", shown in the UI as "unmark".
+ * 2. Actions share names and meanings: understand → `generateUnderstandExplanation`
+ *    (useConceptActions.understandConcept); annotation → `NoteDialog` (same component, supports
+ *    Markdown / edit / delete); marker → toggle back and forth.
+ * 3. Same entry shape: the document page pops a menu after selecting text; the web selection lives
+ *    in the guest, so the menu is drawn inside the guest page (shared/webMarks watcher: floats above
+ *    the selection on select, dismisses on Esc); clicks still come back through the same receipt
+ *    channel. Menu items = three built-in actions + "clear formatting" (clear what was marked by
+ *    interval intersection).
+ * 4. Drawing follows the web's nature: no span inserted into the page DOM; a separate overlay layer
+ *    is mounted (see shared/webMarks).
  */
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { WebviewTag } from 'electron'
 import { native } from '../../../lib/native'
 import { buildPaintScript, buildRevealScript, type WebAnnotSpec, type WebMarkTheme, type WebTextAnchor } from '../../../../shared/webMarks'
@@ -22,53 +26,57 @@ import {
   annotationAnchorKey,
   annotationAnchorOf,
   annotationDomKey,
-  isMarkAnnotation,
-  textAnchorsOverlap,
+  followUpCountOfGloss,
+  primaryGlossOf,
 } from '../../../learn/annotationModel'
+import type { UnderstandTabContext } from '../../../learn/ai/understand'
 import AnnotRail from '../AnnotRail'
-import NoteDialog from '../NoteDialog'
-import UnderstandChatPanel from '../understand/UnderstandChatPanel'
 import ConfirmDialog from '../../ConfirmDialog'
 import type { BoundWebNode } from './WebPage'
 import { webAnnotProvider } from './webAnnotProvider'
 import type { WebTranslateRail } from './webTranslateProgress'
 import { currentAnnotationJump, finishAnnotationJump, subscribeAnnotationJump } from '../annotationJump'
 import { t } from '../../../i18n'
+import { FOLLOW_UP_COUNT_TEXT } from '../../../../shared/understandFollowUp'
 import {
-  countFollowUps,
-  FOLLOW_UP_COUNT_TEXT,
-} from '../../../../shared/understandFollowUp'
-import type { UnderstandRequest } from '../../../learn/ai/understand'
+  GLOSS_EMPTY_HINT,
+  type SelectionMenuActionKey,
+} from '../selection/selectionActions'
+import { useGuestBrowseSurface, type GuestBrowseRect } from '../browse/useGuestBrowseSurface'
+import type { SurfaceAnnotationStore } from '../surface/useSurfaceSelection'
+import type { SelectionMenuItem } from '../selection/SelectionMenuCard'
+import { pluginSelectionMenuEntries, usePluginSurface } from '../../../lib/pluginSurface'
 
-/** 只有网页卡能存标注（文件卡的字段口径里没有这一项，见 nodeAutoCache） */
+/** Only web cards can hold annotations (the file card's field shape has no such entry, see nodeAutoCache) */
 export type WebCardNode = Extract<BoundWebNode, { kind: 'web' }>
 
 export interface WebMarksDeps {
-  /** 页签 id：换了页签要重挂 dom-ready 监听（webview 元素也跟着换） */
+  /** Tab id: switching tabs must re-attach the dom-ready listener (the webview element is swapped too) */
   tabId: string
   webview: () => WebviewTag | null | undefined
   node: () => BoundWebNode | undefined
-  /** 标注整批写回节点（走 GroupBody 的 onAutoCache 口径） */
+  /** Write the whole annotation batch back to the node (through GroupBody's onAutoCache shape) */
   patch: (node: WebCardNode, annotations: Annotation[]) => void
   /**
-   * 这枚网页页签还没有节点时，先给它建一张（右键「生成节点」同一条路）。
-   * 标记闸门拿它把「先建节点、再写标记」接在同一动作里；返回 null = 用户放弃 / 建失败。
+   * When this web tab has no node yet, create one first (same path as right-click "generate node").
+   * The marker gate uses this to chain "create node first, then write marker" into one action;
+   * returning null = user gave up / creation failed.
    */
   ensureNode?: () => Promise<{ nodeId: string } | null>
-  /** 左侧工具栏里的整页翻译进度与动作（由 WebPage 从 useWebTranslate 透传） */
+  /** Whole-page translation progress and actions in the left toolbar (passed through by WebPage from useWebTranslate) */
   translation?: WebTranslateRail
 }
 
-/** 画一遍当前节点的标注（加载完 / 标注变了 / 重新注入都走它） */
+/** Paint the current node's annotations once (runs after load / annotations change / reinjection) */
 /**
- * 画一遍当前节点的标注（加载完 / 标注变了 / 重新注入都走它）。
+ * Paint the current node's annotations once (runs after load / annotations change / reinjection).
  *
- * 必须 try/catch：`<webview>` 在**挂到 DOM 且派发 dom-ready 之前**调 executeJavaScript 是
- * **同步抛**（"The WebView must be attached to the DOM..."），不是 reject，`.catch()` 接不住——
- * 那一下会直接把整枚 WebPage 崩掉（React 里就是 Uncaught Error）。此时什么都不画，
- * 等 dom-ready / did-navigate 那条监听再补一次即可。
+ * Must try/catch: calling executeJavaScript on `<webview>` **before it is attached to the DOM and
+ * dispatches dom-ready** throws **synchronously** ("The WebView must be attached to the DOM..."),
+ * not a reject, which `.catch()` cannot catch — that one throws the whole WebPage down (Uncaught
+ * Error in React). Paint nothing then; wait for the dom-ready / did-navigate listener to repaint.
  */
-/** 取主题变量；拿不到就退回浅色默认，绝不让 guest 里的 HUD 变成透明字 */
+/** Read a theme variable; fall back to the light default when unavailable, never let the guest HUD become transparent text */
 function cssColor(name: string, fallback: string): string {
   try {
     return getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback
@@ -77,7 +85,7 @@ function cssColor(name: string, fallback: string): string {
   }
 }
 
-/** 主题色可能是 #rgb / #rrggbb / rgb(...) / rgba(...)，统一转成 HUD 用的 r,g,b */
+/** Theme color may be #rgb / #rrggbb / rgb(...) / rgba(...); normalize to the r,g,b the HUD uses */
 function rgbTriplet(raw: string, fallback: string): string {
   const hex = raw.match(/^#([0-9a-f]{3}|[0-9a-f]{6})$/i)
   if (hex) {
@@ -104,56 +112,44 @@ function webMarkTheme(): WebMarkTheme {
 
 function webAnchorOf(a: Annotation): WebTextAnchor | undefined {
   const anchor = annotationAnchorOf(a)
-  return anchor.type === 'web' ? anchor : undefined
-}
-
-/** 网页选区回执里的 start/end 转成网页 anchor；没有合法区间时返回 undefined */
-function anchorFromPayload(term: string, start?: number, end?: number): WebTextAnchor | undefined {
-  if (typeof start !== 'number' || typeof end !== 'number') return undefined
-  if (!Number.isFinite(start) || !Number.isFinite(end) || start < 0 || end <= start) return undefined
-  return { type: 'web', start, end, quote: term }
-}
-
-/** 按锚点找当前页面上的那一条；旧数据没有 anchor 才退回 term + occurrence */
-function findAtAnchor(
-  list: Annotation[],
-  term: string,
-  occurrence: number,
-  anchor?: AnnotationAnchor,
-): Annotation | undefined {
-  if (anchor && (anchor.type === 'web' || anchor.type === 'term')) {
-    const exact = list.find((a) => textAnchorsOverlap(annotationAnchorOf(a), anchor))
-    if (exact) return exact
+  if (anchor.type === 'web') return anchor
+  if (anchor.type === 'browse' && anchor.locator?.type === 'web') {
+    return {
+      type: 'web',
+      start: anchor.locator.start,
+      end: anchor.locator.end,
+      quote: anchor.quote,
+    }
   }
-  // 旧数据没有 anchor：只在这一条兼容路径上退回 term + occurrence；
-  // 新数据一律走上面的区间相交，不会再把同词条的其它位置认错。
-  return list.find((a) => !a.anchor && a.term === term && (a.occurrence ?? 0) === occurrence)
+  return undefined
 }
+
 
 export function paintMarks(wv: WebviewTag | null | undefined, annotations: Annotation[] | undefined): void {
   if (!wv || typeof wv.executeJavaScript !== 'function') return
   const specs: WebAnnotSpec[] = (annotations ?? []).map((a) => {
-    const kind = a.kind === 'note' ? 'note' : 'understand'
-    const editable = kind === 'note' && !!a.body.trim()
-    const followUps = countFollowUps(a.thread)
+    // The only highlight kind on the page is the "marker": glosses hang on the marker, and the card shows the primary gloss body
+    const primary = primaryGlossOf(a)
+    const body = primary?.body ?? ''
+    const followUps = followUpCountOfGloss(primary)
     const actions: Array<{ id: string; label: string; text?: string }> = []
-    if (editable) actions.push({ id: 'edit', label: t('修改') })
-    if (kind === 'understand' && a.body.trim()) {
+    if (body.trim()) {
       actions.push({
         id: 'followup',
         label: t('追问'),
         ...(followUps ? { text: t(FOLLOW_UP_COUNT_TEXT, followUps) } : {}),
       })
     }
+    actions.push({ id: 'edit', label: t(body.trim() ? '释义' : '写释义') })
     return {
       term: a.term,
-      body: a.body,
-      kind,
+      body,
+      kind: 'note',
       ...(a.occurrence ? { occurrence: a.occurrence } : {}),
       anchor: webAnchorOf(a),
-      // 卡片按钮回传时按 id 找回这一条；同一词条的不同位置绝不混在一起
+      // The card button looks this entry back up by id on callback; different positions of the same term never mix together
       id: annotationDomKey(a),
-      ...(actions.length ? { card: { actions } } : {}),
+      card: { actions },
     }
   })
   try {
@@ -161,51 +157,165 @@ export function paintMarks(wv: WebviewTag | null | undefined, annotations: Annot
       buildPaintScript(specs, {
         dark: document.documentElement.classList.contains('dark'),
         theme: webMarkTheme(),
+        // Host renders the shared GlossPanel tip on marker hover; guest only relays hover + rect
+        externalHover: true,
       }),
     ) as Promise<unknown> | undefined
     if (run && typeof run.catch === 'function') void run.catch(() => {})
   } catch {
-    // 还没附着 / 已销毁：交给 dom-ready、did-navigate 那两个时机
+    // Not attached yet / already destroyed: hand off to the dom-ready and did-navigate timing points
   }
 }
 
 export function useWebMarks(deps: WebMarksDeps): ReactNode {
   const ref = useRef(deps)
-  // 渲染期不写 ref（oxlint 会拦），统一在 effect 里跟
+  // Do not write the ref during render (oxlint flags it); sync it in the effect instead
   useEffect(() => {
     ref.current = deps
   })
 
-  /** 注解输入区（与文档页同一个 NoteDialog） */
-  const [dialog, setDialog] = useState<{
-    term: string
-    occurrence: number
-    editing: boolean
-    initial: string
-    anchor: AnnotationAnchor
-    existingId?: string
-  } | null>(null)
-  /** 「了解」追问窗口：按标注 id 定位，同一词条的多处不会串 */
-  const [understandChat, setUnderstandChat] = useState<{
+  const currentNode = deps.node()
+  const annots = currentNode && currentNode.kind === 'web' ? currentNode.annotations : undefined
+
+  /** Unbound web page gate: hold the would-be marker until the user confirms node creation */
+  const [pendingMark, setPendingMark] = useState<{
     id: string
     term: string
-    explanation: string
-    request: UnderstandRequest
-  } | null>(null)
-  /** 未绑定节点时点「标记」：先问是否给这枚网页建节点 */
-  const [pendingMark, setPendingMark] = useState<{
-    term: string
     occurrence: number
     anchor: AnnotationAnchor
+    action: SelectionMenuActionKey
+    rect?: GuestBrowseRect
   } | null>(null)
   const [creatingNode, setCreatingNode] = useState(false)
+
+  // Subscribe to plugin selection menu contributions so the host menu updates as plugins load/unload
+  usePluginSurface()
+
+  const tabContext = useCallback((_term: string, _occurrence?: number): UnderstandTabContext => {
+    const n = ref.current.node()
+    return {
+      kind: 'web',
+      title: n?.title ?? '',
+      detail: n && n.kind === 'web' ? n.data.url : '',
+    }
+  }, [])
+
+  const store = useMemo<SurfaceAnnotationStore>(
+    () => ({
+      annotations: annots ?? [],
+      save: (input) => {
+        const node = ref.current.node()
+        const p = webAnnotProvider()
+        if (!node || node.kind !== 'web' || !p) return
+        p.save(node.id, {
+          term: input.term,
+          body: input.body,
+          occurrence: input.occurrence,
+          anchor: input.anchor,
+          ...(input.id ? { id: input.id } : {}),
+          ...(input.existingId ? { existingId: input.existingId } : {}),
+        })
+      },
+      update: (annotation) => {
+        const node = ref.current.node()
+        if (node && node.kind === 'web') webAnnotProvider()?.update(node.id, annotation)
+      },
+      remove: (id) => {
+        const node = ref.current.node()
+        if (node && node.kind === 'web') webAnnotProvider()?.remove(node.id, id)
+      },
+    }),
+    [annots],
+  )
+
+  const saveMark = useCallback(
+    (input: {
+      id: string
+      term: string
+      occurrence: number
+      anchor: AnnotationAnchor
+      action: SelectionMenuActionKey
+      rect: GuestBrowseRect
+    }): boolean => {
+      const node = ref.current.node()
+      const p = webAnnotProvider()
+      if (!node || node.kind !== 'web') {
+        // A marker must land on a node: ask in place first whether to create one; cancelling writes nothing
+        setPendingMark({
+          id: input.id,
+          term: input.term,
+          occurrence: input.occurrence,
+          anchor: input.anchor,
+          action: input.action,
+          rect: input.rect,
+        })
+        return false
+      }
+      if (!p) return false
+      p.save(node.id, {
+        id: input.id,
+        term: input.term,
+        body: '',
+        occurrence: input.occurrence,
+        anchor: input.anchor,
+      })
+      return true
+    },
+    [],
+  )
+
+  /** Tell the guest whether the host selection menu is open, so its 1..n hotkeys only intercept while open */
+  const setGuestMenuActive = useCallback((active: boolean) => {
+    const wv = ref.current.webview()
+    if (!wv || typeof wv.executeJavaScript !== 'function') return
+    try {
+      if (typeof wv.getWebContentsId === 'function' && !wv.getWebContentsId()) return
+      const run = wv.executeJavaScript(
+        '(() => { try { if (window.__unyraSetBrowseMenuActive) window.__unyraSetBrowseMenuActive(' +
+          (active ? 'true' : 'false') +
+          '); } catch (e) {} })()',
+      ) as Promise<unknown> | undefined
+      if (run && typeof run.catch === 'function') void run.catch(() => {})
+    } catch {
+      // Webview not attached yet / navigated: the next dom-ready watcher starts closed
+    }
+  }, [])
+
+  const buildExtraItems = (selection: { text: string; term: string; occurrence: number }): SelectionMenuItem[] => {
+    const shortConcept = selection.text.length <= 40 && !/[\n。！？；]/.test(selection.text)
+    return pluginSelectionMenuEntries()
+      .filter((entry) => !entry.shortOnly || shortConcept)
+      .map((entry) => ({
+        key: entry.action,
+        label: entry.label,
+        ...(entry.icon
+          ? { icon: <span className="inline-flex [&_svg]:h-[13px] [&_svg]:w-[13px]" dangerouslySetInnerHTML={{ __html: entry.icon }} /> }
+          : { icon: null }),
+        onClick: () =>
+          entry.onPick({ text: selection.text, term: selection.term, occurrence: selection.occurrence }),
+      }))
+  }
+
+  const surface = useGuestBrowseSurface({
+    scope: 'web',
+    webLocator: true,
+    annotations: annots ?? [],
+    store,
+    tabContext,
+    chatLabel: (tab) => `${tab.title} · 网页`,
+    saveMark,
+    onToast: (msg) => webAnnotProvider()?.warn(msg),
+    onMenuActiveChange: setGuestMenuActive,
+    extraItems: buildExtraItems,
+  })
+  const { handleSelection, handleGuestAction, handleMarkHover, handleMarkLeave, dismissTip, openTip, openChatForMark, overlay, tipPanel, chatPanel } = surface
 
   const marksOf = useCallback((): Annotation[] | undefined => {
     const n = ref.current.node()
     return n && n.kind === 'web' ? n.annotations : undefined
   }, [])
 
-  /** 往 guest 注入定位脚本；页面还没附着时返回 false，交给 dom-ready / 订阅重试 */
+  /** Inject the reveal script into the guest; return false when the page is not attached yet, hand off to dom-ready / subscription retry */
   const revealWebAnnotation = useCallback(async (a: Annotation): Promise<boolean> => {
     const wv = ref.current.webview()
     if (!wv || typeof wv.executeJavaScript !== 'function') return false
@@ -226,36 +336,76 @@ export function useWebMarks(deps: WebMarksDeps): ReactNode {
     }
   }, [])
 
-  /** 拓扑图点注解后留下的待定位 / 待编辑请求：页签与 webview 都准备好才消费 */
+  /** Pending reveal / edit request left after tapping an annotation on the topology graph: consumed only once both tab and webview are ready */
   const tryPendingJump = useCallback((): void => {
     const jump = currentAnnotationJump()
     if (!jump || jump.target !== 'web') return
     const node = ref.current.node()
     if (!node || node.kind !== 'web' || node.id !== jump.nodeId) return
     if (jump.action === 'edit') {
-      // 节点可能刚挂上、annotations 还没回填：至少用请求里自带的那条把输入框开出来
+      // The node may just have been attached and annotations not backfilled yet: at least open the panel with the entry carried in the request itself
       const existing =
         node.annotations?.find((a) => annotationDomKey(a) === annotationDomKey(jump.annotation)) ??
         jump.annotation
-      setDialog({
-        term: existing.term,
-        occurrence: existing.occurrence ?? 0,
-        editing: true,
-        initial: existing.body,
-        anchor: annotationAnchorOf(existing),
-        existingId: existing.id ?? annotationDomKey(existing),
-      })
+      openTip(existing.id ?? annotationDomKey(existing), { mode: 'browse' })
       finishAnnotationJump(jump)
       return
     }
     void revealWebAnnotation(jump.annotation).then((ok) => {
       if (ok) finishAnnotationJump(jump)
     })
-  }, [revealWebAnnotation])
+  }, [revealWebAnnotation, openTip])
 
   useEffect(() => subscribeAnnotationJump(() => { void tryPendingJump() }), [tryPendingJump])
 
-  // 主进程推来的「某个菜单项被点了」：只认自己这只 guest
+  /** Browse-layer selection snapshots relayed from the guest: host renders the same menu as every other tab */
+  useEffect(() => {
+    return native().browser.onBrowseSelection((p) => {
+      const wv = ref.current.webview()
+      if (!wv) return
+      let wcId = 0
+      try {
+        wcId = typeof wv.getWebContentsId === 'function' ? wv.getWebContentsId() : 0
+      } catch {
+        wcId = 0
+      }
+      if (!wcId || wcId !== p.wcId) return
+      if (!p.selection) {
+        handleSelection(null)
+        return
+      }
+      const rect = p.selection.rect
+      const el = wv as unknown as { getBoundingClientRect?: () => DOMRect }
+      const fr = typeof el.getBoundingClientRect === 'function' ? el.getBoundingClientRect() : null
+      handleSelection({
+        ...p.selection,
+        rect: {
+          left: (fr?.left ?? 0) + rect.left,
+          top: (fr?.top ?? 0) + rect.top,
+          width: rect.width,
+          height: rect.height,
+        },
+      })
+    })
+  }, [handleSelection])
+
+  /** Guest blank click (outside marks): dismiss the host-rendered GlossPanel tip */
+  useEffect(() => {
+    return native().browser.onBrowseDismiss((p) => {
+      const wv = ref.current.webview()
+      if (!wv || typeof wv.getWebContentsId !== 'function') return
+      let wcId = 0
+      try {
+        wcId = wv.getWebContentsId()
+      } catch {
+        return
+      }
+      if (!wcId || wcId !== p.wcId) return
+      dismissTip()
+    })
+  }, [dismissTip])
+
+  /** Guest numeric hotkey receipt (focus stayed inside the webview): same action semantics as a host menu click */
   useEffect(() => {
     const off = native().browser.onWebSelection((payload) => {
       const wv = ref.current.webview()
@@ -267,97 +417,28 @@ export function useWebMarks(deps: WebMarksDeps): ReactNode {
         wcId = 0
       }
       if (!wcId || wcId !== payload.wcId) return
-      // 插件项（plugin:<uuid>:<id>）由 pluginSurface 的桥接消费；这里不能继续落到
-      // 默认的「注解」分支，否则点「加入单词本」会顺带弹出注解编辑框。
+      // Plugin items are consumed by the pluginSurface bridge; built-ins run through the host browse layer
       if (payload.action.startsWith('plugin:')) return
-      const node = ref.current.node()
-      const p = webAnnotProvider()
-      const term = payload.term.trim() || payload.text.trim()
-      if (!term) return
-      const occurrence = Math.max(0, payload.occurrence)
-      const anchor: AnnotationAnchor =
-        anchorFromPayload(term, payload.start, payload.end) ?? { type: 'term', term, occurrence }
-      if (!node || node.kind !== 'web') {
-        // 标记必须落在节点上：先在原地问「是否创建节点」，取消就什么都不写
-        if (payload.action === 'mark') {
-          setPendingMark({ term, occurrence, anchor })
-          return
-        }
-        p?.warn('这张网页还没有节点：先右键「生成节点」，标注才有地方存')
-        return
-      }
-      if (!p) return
-
-      const list = node.annotations ?? []
-      const existing = findAtAnchor(list, term, occurrence, anchor)
-
-      if (payload.action === 'mark') {
-        // 与文档页一致：这一处已有标记 → 取消；有正文注解则先提示，绝不误删
-        if (existing && isMarkAnnotation(existing)) {
-          p.remove(node.id, annotationDomKey(existing), true)
-          p.warn('已取消标记')
-          return
-        }
-        if (existing) {
-          p.warn('这里已有注解，请先修改或删除那条注解')
-          return
-        }
-        p.save(node.id, {
-          term,
-          body: '',
-          occurrence,
-          anchor,
-        })
-        p.warn('已标记')
-        return
-      }
-      if (payload.action === 'understand') {
-        p.understand(node.id, term, occurrence, payload.text, anchor)
-        return
-      }
-      // 划词菜单里就地写好的注解：直接落盘，不再另开底部大输入框
-      if (payload.action === 'note' && payload.body?.trim()) {
-        p.save(node.id, {
-          term,
-          body: payload.body.trim(),
-          occurrence,
-          anchor,
-          ...(existing && existing.kind === 'note'
-            ? { existingId: annotationDomKey(existing) }
-            : {}),
-        })
-        return
-      }
-      // 注解：同一位置已有注解时进编辑态并预填；同一词条的其他出现不碰
-      setDialog({
-        term,
-        occurrence: existing?.occurrence ?? occurrence,
-        editing: !!existing && existing.kind === 'note',
-        initial: existing?.kind === 'note' ? existing.body : '',
-        anchor: existing ? annotationAnchorOf(existing) : anchor,
-        ...(existing && existing.kind === 'note' ? { existingId: annotationDomKey(existing) } : {}),
-      })
+      handleGuestAction(payload.action)
     })
     return off
-  }, [])
+  }, [handleGuestAction])
 
-  // 标注变了就重画（新增 / 删除 / 了解回来的释义）；键只反映「画出来的东西」变了没有
-  const currentNode = deps.node()
-  const annots = currentNode && currentNode.kind === 'web' ? currentNode.annotations : undefined
+  // Repaint when annotations change (add / delete / gloss edited); the key only reflects whether "what was painted" changed
   const key = (annots ?? [])
-    .map(
-      (a) =>
-        `${annotationDomKey(a)}#${annotationAnchorKey(annotationAnchorOf(a))}#${a.kind}#${a.body}#${countFollowUps(a.thread)}`,
-    )
+    .map((a) => {
+      const primary = primaryGlossOf(a)
+      return `${annotationDomKey(a)}#${annotationAnchorKey(annotationAnchorOf(a))}#${primary?.body ?? ''}#${followUpCountOfGloss(primary)}`
+    })
     .join('|')
   useEffect(() => {
     paintMarks(ref.current.webview(), annots)
-    // 依赖只认 key：deps 里的取数函数每次渲染都是新箭头，进依赖就等于每渲染重画一遍。
-    // annots 由 key 完全代表（同一个 key = 同一批标注）。
+    // Deps recognize only the key: the fetch functions in deps are fresh arrows every render; putting them in deps would repaint every render.
+    // annots is fully represented by the key (same key = same annotation batch).
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key])
 
-  // 页面（重新）加载完：旧页面的覆盖层随文档一起没了，按节点数据重画
+  // Page (re)loaded: the old page's overlay is gone with the document; repaint from the node data
   useEffect(() => {
     const wv = deps.webview()
     if (!wv) return
@@ -367,12 +448,12 @@ export function useWebMarks(deps: WebMarksDeps): ReactNode {
     }
     wv.addEventListener('dom-ready', onReady)
     wv.addEventListener('did-navigate', onReady)
-    // 已经附着过的（切回这枚页签、重挂组件）dom-ready 早就过去了，这里补画一次；
-    // getWebContentsId 在未附着时同样是**同步抛**，一并接到 try 里
+    // Already attached before (switched back to this tab, component re-mounted): dom-ready already passed, repaint once here;
+    // getWebContentsId also throws **synchronously** when not attached, wrapped in the same try
     try {
       if (typeof wv.getWebContentsId === 'function' && wv.getWebContentsId()) onReady()
     } catch {
-      // 还没附着：等 dom-ready
+      // Not attached yet: wait for dom-ready
     }
     return () => {
       wv.removeEventListener('dom-ready', onReady)
@@ -380,9 +461,7 @@ export function useWebMarks(deps: WebMarksDeps): ReactNode {
     }
   }, [deps.tabId, deps, marksOf, tryPendingJump])
 
-  const closeDialog = (): void => setDialog(null)
-
-  /** 未绑定网页的标记闸门：建完节点再写标记；取消 / 失败就什么都不写 */
+  /** Marker gate for an unbound web page: create the node first, then write the marker; cancel / failure writes nothing */
   const confirmMarkWithNode = async (): Promise<void> => {
     if (!pendingMark || creatingNode) return
     const target = pendingMark
@@ -401,86 +480,58 @@ export function useWebMarks(deps: WebMarksDeps): ReactNode {
       return
     }
     p?.save(nodeId, {
+      id: target.id,
       term: target.term,
       body: '',
       occurrence: target.occurrence,
       anchor: target.anchor,
     })
-    p?.warn('已标记')
+    if (target.action === 'mark') {
+      p?.warn(t(GLOSS_EMPTY_HINT))
+      return
+    }
+    p?.warn(
+      target.action === 'understand'
+        ? t('已标记，正在让 AI 写释义')
+        : t('已标记，稍后可在释义面板里写释义'),
+    )
+    openTip(target.id, {
+      mode: target.action === 'understand' ? 'ai' : 'browse',
+      ...(target.action === 'note' ? { initialLevel: 2 } : {}),
+      ...(target.rect ? { markerRect: target.rect } : {}),
+    })
   }
 
   /**
-   * 注解统计栏的「定位」：往 guest 注入一段脚本，滚到那一处并闪一下
-   * （与文档页 revealAnnotation 同一套手感，只是那边直接在正文 DOM 上找 span）。
+   * "Locate" in the annotation rail: inject a script into the guest to scroll to that spot and
+   * flash it once (same feel as the document page's revealAnnotation; there it finds the span
+   * directly in the body DOM).
    */
   const locateMark = (a: Annotation): void => {
     void revealWebAnnotation(a)
   }
 
-  /** 注解统计栏的「修改」：预填这一条，打开同一个输入框 */
+  /** "Gloss" in the annotation rail: open this marker's gloss panel */
   const editMark = (a: Annotation): void => {
     const node = ref.current.node()
     if (!node || node.kind !== 'web') return
-    // 以节点里的最新正文为准；节点还没回填时退回工具栏拿到的这一条
+    // Use the latest body in the node; fall back to this entry taken from the toolbar when the node is not backfilled yet
     const existing =
       node.annotations?.find((x) => annotationDomKey(x) === annotationDomKey(a)) ?? a
-    setDialog({
-      term: existing.term,
-      occurrence: existing.occurrence ?? 0,
-      editing: true,
-      initial: existing.body,
-      anchor: annotationAnchorOf(existing),
-      existingId: annotationDomKey(existing),
-    })
+    openTip(existing.id ?? annotationDomKey(existing), { mode: 'browse', initialLevel: 2 })
   }
 
-  /** 注解统计栏的「删除」 */
+  /** "Delete" in the annotation rail */
   const deleteMark = (a: Annotation): void => {
     const node = ref.current.node()
     if (!node || node.kind !== 'web') return
     webAnnotProvider()?.remove(node.id, annotationDomKey(a))
   }
 
-  /** 打开「了解」追问窗口：页签上下文用网页标题 + 当前网址，按 id 取那一条 */
-  const openUnderstandChat = (id: string): void => {
-    const node = ref.current.node()
-    if (!node || node.kind !== 'web') return
-    const a = node.annotations?.find((x) => annotationDomKey(x) === id)
-    if (!a) return
-    setUnderstandChat({
-      id: annotationDomKey(a),
-      term: a.term,
-      explanation: a.body,
-      request: {
-        term: a.term,
-        tab: { kind: 'web', title: node.title, detail: node.data.url },
-      },
-    })
-  }
-
-  /** 追问窗口写回：只改这一条标注，同一词条的其他出现保持不动 */
-  const persistUnderstand = (
-    id: string,
-    patch: { body?: string; thread?: Annotation['thread'] },
-  ): void => {
-    const node = ref.current.node()
-    if (!node || node.kind !== 'web') return
-    const list = node.annotations ?? []
-    const next = list.map((a) =>
-      annotationDomKey(a) === id
-        ? {
-            ...a,
-            ...(patch.body !== undefined ? { body: patch.body } : {}),
-            ...(patch.thread !== undefined ? { thread: patch.thread } : {}),
-          }
-        : a,
-    )
-    ref.current.patch(node, next)
-  }
-
   /**
-   * 页内注解卡片上的「修改」：按钮在 guest 的 HUD 里，只能经 preload 回传；
-   * 按 wcId 认出自己这枚页签，再按 markId（现在是稳定 id）找回那条注解。
+   * "Edit" on the in-page annotation card: the button lives in the guest HUD and can only come back
+   * through preload; recognize our own tab by wcId, then look up that annotation by markId
+   * (now a stable id).
    */
   useEffect(() => {
     return native().browser.onMarkAction((p) => {
@@ -495,29 +546,49 @@ export function useWebMarks(deps: WebMarksDeps): ReactNode {
         return
       }
       if (!wcId || p.wcId !== wcId) return
-      const node = ref.current.node()
-      if (!node || node.kind !== 'web') return
-      const a = node.annotations?.find(
-        (x) =>
-          annotationDomKey(x) === p.markId ||
-          // 旧页面里已经画出去的卡片仍带 term#occurrence；只作为兼容入口
-          `${x.term}#${x.occurrence ?? 0}` === p.markId,
-      )
-      if (!a) return
       if (p.actionId === 'followup') {
-        openUnderstandChat(annotationDomKey(a))
+        openChatForMark(p.markId)
         return
       }
-      setDialog({
-        term: a.term,
-        occurrence: a.occurrence ?? 0,
-        editing: true,
-        initial: a.body,
-        anchor: annotationAnchorOf(a),
-        existingId: annotationDomKey(a),
+      openTip(p.markId, { mode: 'browse', initialLevel: 2 })
+    })
+  }, [openChatForMark, openTip])
+
+  /** Host-rendered GlossPanel hover relay: guest reports marker id + viewport rect; host adds the webview offset */
+  useEffect(() => {
+    const wcIdOf = (): number => {
+      const wv = ref.current.webview()
+      if (!wv || typeof wv.getWebContentsId !== 'function') return 0
+      try {
+        return wv.getWebContentsId()
+      } catch {
+        return 0
+      }
+    }
+    const offHover = native().browser.onMarkHover((p) => {
+      if (p.owner !== 'builtin') return
+      const wcId = wcIdOf()
+      if (!wcId || p.wcId !== wcId) return
+      const wv = ref.current.webview() as unknown as { getBoundingClientRect?: () => DOMRect }
+      const fr = typeof wv?.getBoundingClientRect === 'function' ? wv.getBoundingClientRect() : null
+      handleMarkHover(p.markId, {
+        left: (fr?.left ?? 0) + p.rect.left,
+        top: (fr?.top ?? 0) + p.rect.top,
+        width: p.rect.width,
+        height: p.rect.height,
       })
     })
-  }, [])
+    const offLeave = native().browser.onMarkLeave((p) => {
+      if (p.owner !== 'builtin') return
+      const wcId = wcIdOf()
+      if (!wcId || p.wcId !== wcId) return
+      handleMarkLeave(p.markId)
+    })
+    return () => {
+      offHover()
+      offLeave()
+    }
+  }, [handleMarkHover, handleMarkLeave])
 
   return (
     <>
@@ -538,7 +609,7 @@ export function useWebMarks(deps: WebMarksDeps): ReactNode {
           }}
         />
       )}
-      {/* 左侧工具栏 + 注解统计栏：这一页上所有标注统一管理（定位 / 修改 / 删除） */}
+      {/* Left toolbar + annotation rail: all annotations on this page are managed here (locate / edit / delete) */}
       <AnnotRail
         annotations={annots ?? []}
         onLocate={locateMark}
@@ -546,50 +617,9 @@ export function useWebMarks(deps: WebMarksDeps): ReactNode {
         onDelete={deleteMark}
         translation={deps.translation}
       />
-      {dialog && (
-        <NoteDialog
-          term={dialog.term}
-          initial={dialog.initial}
-          editing={dialog.editing}
-          onSubmit={(body, style) => {
-            const node = ref.current.node()
-            setDialog(null)
-            if (!node || node.kind !== 'web') return
-            webAnnotProvider()?.save(node.id, {
-              term: dialog.term,
-              body,
-              occurrence: dialog.occurrence,
-              anchor: dialog.anchor,
-              ...(dialog.existingId ? { existingId: dialog.existingId } : {}),
-            })
-            void style
-          }}
-          onCancel={closeDialog}
-          onDelete={() => {
-            const node = ref.current.node()
-            setDialog(null)
-            if (!node || node.kind !== 'web') return
-            if (dialog.existingId) {
-              webAnnotProvider()?.remove(node.id, dialog.existingId)
-            }
-          }}
-        />
-      )}
-      {understandChat && (
-        <UnderstandChatPanel
-          key={understandChat.id}
-          term={understandChat.term}
-          tabLabel={`${currentNode?.title ?? ''} · 网页`}
-          request={understandChat.request}
-          explanation={understandChat.explanation}
-          initialThread={
-            (annots ?? []).find((a) => annotationDomKey(a) === understandChat.id)?.thread ?? []
-          }
-          onPersist={(patch) => persistUnderstand(understandChat.id, patch)}
-          onClose={() => setUnderstandChat(null)}
-        />
-      )}
+      {overlay}
+      {tipPanel}
+      {chatPanel}
     </>
   )
 }
-

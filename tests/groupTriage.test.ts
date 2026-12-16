@@ -36,7 +36,7 @@ describe('群消息调度 agent', () => {
     expect(prompt.system).toContain('导师龟（id: tutor）：主讲与协调、联网调研与函数图修复')
     expect(prompt.system).toContain('助理龟（id: dispatcher）')
     expect(prompt.system).toContain('设计龟（id: designer）')
-    // 只保留最近 10 条：前 4 条必须被截掉，最后一条必须在
+    // Keep only the last 10: the first 4 must be dropped, the last one must stay
     expect(prompt.system).not.toContain('消息 3')
     expect(prompt.system).toContain('消息 13')
     expect(prompt.system).toContain('"agentId"')

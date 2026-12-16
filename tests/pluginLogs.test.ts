@@ -1,6 +1,7 @@
 /**
- * 插件运行日志（仅内存）：环形缓冲、级别、订阅与清空。
- * 日志是插件详情页的唯一数据源，不能因为容量或循环引用把插件带崩。
+ * Plugin runtime logs (in-memory only): ring buffer, levels, subscription, and clearing.
+ * Logs are the only data source for the plugin detail page; capacity or circular references
+ * must not crash the plugin.
  */
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 import {

@@ -1,9 +1,9 @@
 /**
- * 生产构建的 Electron 侧：把主进程与 preload 编译进 dist-electron/。
+ * Electron side of the production build: compiles the main process and preload into dist-electron/.
  *
- * 顺序由 package.json 的 build 脚本保证：
- *   tsc -b（类型检查）→ vite build（渲染层 → dist/）→ 本脚本（主进程 → dist-electron/）
- * 主进程生产模式加载 dist/index.html，因此两者都必须先就位。
+ * Order is enforced by the build script in package.json:
+ *   tsc -b (type check) → vite build (renderer → dist/) → this script (main process → dist-electron/)
+ * The main process loads dist/index.html in production, so both must be in place first.
  */
 
 import { buildElectron } from './electron-compile.mjs'

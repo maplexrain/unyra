@@ -66,13 +66,13 @@ describe('TTS 模块测试', () => {
     })
 
     it('激活适配器由能力配置派生：TTS 关闭/系统原生时落在 web-speech 槽位', () => {
-      // setActiveAdapter 已退役——适配器选择收敛到「设置 → 模型 → 能力接入」
+      // setActiveAdapter is retired — adapter selection converges to "Settings → Models → Capability integration"
       manager.registerAdapter(mockAdapter)
       expect(manager.getActiveAdapter().id).toBe('web-speech')
     })
 
     it('调用 speak 调度适配器并正确派发生命周期', async () => {
-      // 测试环境的默认能力是 TTS=系统原生：mock 以 web-speech 槽位注册才能被调度
+      // The test environment's default capability is TTS=system-native: the mock must register under the web-speech slot to be scheduled
       manager.registerAdapter({ ...mockAdapter, id: 'web-speech' })
 
       let started = false

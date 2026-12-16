@@ -147,7 +147,7 @@ describe('quoteBlock', () => {
     })
 
     it('parses comment(...) syntax with various coordinate forms and annotations', () => {
-      // 1. 坐标含逗号的形式 comment(15:5, 16:7, 这里是批注)
+      // 1. Form with comma-separated coordinates comment(15:5, 16:7, 这里是批注)
       const r1 = parseMappingRule('comment(15:5, 16:7, 这里是批注)')
       expect(r1).not.toBeNull()
       expect(r1?.startLine).toBe(15)
@@ -159,19 +159,19 @@ describe('quoteBlock', () => {
       expect(r1?.template).toContain('data-comment="这里是批注"')
       expect(r1?.template).toContain('title="这里是批注"')
 
-      // 2. 坐标不含逗号的形式 comment(10-15, 注解内容)
+      // 2. Form without commas comment(10-15, 注解内容)
       const r2 = parseMappingRule('comment(10-15, 注解内容)')
       expect(r2).not.toBeNull()
       expect(r2?.startLine).toBe(10)
       expect(r2?.endLine).toBe(15)
       expect(r2?.comment).toBe('注解内容')
 
-      // 3. 注解文本包含引号和逗号 comment(15:5-16:7, "带引号的注解，含内部逗号")
+      // 3. Annotation text with quotes and a comma comment(15:5-16:7, "带引号的注解，含内部逗号")
       const r3 = parseMappingRule('comment(15:5-16:7, "带引号的注解，含内部逗号")')
       expect(r3).not.toBeNull()
       expect(r3?.comment).toBe('带引号的注解，含内部逗号')
 
-      // 4. 单行列范围 comment(15:5, 20, 单行列范围注解)
+      // 4. Single-line column range comment(15:5, 20, 单行列范围注解)
       const r4 = parseMappingRule('comment(15:5, 20, 单行列范围注解)')
       expect(r4).not.toBeNull()
       expect(r4?.startLine).toBe(15)
@@ -498,7 +498,7 @@ describe('quoteBlock', () => {
       }
       setQuoteBlockHost(mockHost)
 
-      // 同一个 quote 块内相邻引用同一个文件的不同行号（如第 83、85、87、89 行）
+      // Adjacent references in one quote block pointing at different line numbers of the same file (e.g. lines 83, 85, 87, 89)
       const source = [
         '@workspace/article.md(83)',
         '@workspace/article.md(85)',
@@ -510,7 +510,7 @@ describe('quoteBlock', () => {
       container.innerHTML = quoteBlock(source, mockCtx)
       document.body.appendChild(container)
 
-      // 验证在渲染时已被合并成单个 .moji-quote-item
+      // Verify they merge into a single .moji-quote-item at render time
       const items = container.querySelectorAll('.moji-quote-item')
       expect(items.length).toBe(1)
 
@@ -522,7 +522,7 @@ describe('quoteBlock', () => {
         expect(container.querySelector('.moji-quote-code')).not.toBeNull()
       }, { timeout: 4000 })
 
-      // 验证各行号按钮
+      // Verify each line-number button
       const lineBtns = container.querySelectorAll<HTMLButtonElement>('.moji-quote-line-no')
       expect(lineBtns.length).toBe(4)
       expect(lineBtns[0].textContent?.trim()).toBe('83')
@@ -530,11 +530,11 @@ describe('quoteBlock', () => {
       expect(lineBtns[2].textContent?.trim()).toBe('87')
       expect(lineBtns[3].textContent?.trim()).toBe('89')
 
-      // 点击行号 85 直接跳转源文件第 85 行
+      // Click line number 85 to jump straight to source line 85
       lineBtns[1].click()
       expect(mockHost.onOpenFile).toHaveBeenCalledWith('workspace/article.md', 85, 85)
 
-      // 点击行号 89 直接跳转源文件第 89 行
+      // Click line number 89 to jump straight to source line 89
       lineBtns[3].click()
       expect(mockHost.onOpenFile).toHaveBeenCalledWith('workspace/article.md', 89, 89)
 
@@ -564,14 +564,14 @@ describe('quoteBlock', () => {
       expect(commentSpan?.textContent).toBe('special target')
       expect(commentSpan?.dataset.comment).toBe('这里是关键词批注')
 
-      // 触发鼠标移入事件，弹出 tip
+      // Fire mouseenter to show the tip
       commentSpan?.dispatchEvent(new MouseEvent('mouseenter', { bubbles: true }))
 
       const tip = document.querySelector('.moji-quote-tip')
       expect(tip).not.toBeNull()
       expect(tip?.textContent).toBe('这里是关键词批注')
 
-      // 触发鼠标移出事件，清除 tip
+      // Fire mouseleave to clear the tip
       commentSpan?.dispatchEvent(new MouseEvent('mouseleave', { bubbles: true }))
       expect(document.querySelector('.moji-quote-tip')).toBeNull()
 

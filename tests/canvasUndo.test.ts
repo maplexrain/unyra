@@ -1,4 +1,4 @@
-/** 画布删除撤回：V4 单节点表下，节点 / 边 / 坐标 / 根锚点都能完整接回。 */
+/** Canvas delete undo: under the V4 single-node table, nodes / edges / coordinates / root anchors all restore completely. */
 import { describe, expect, it } from 'vitest'
 import type { LearnStore } from '../src/learn/types'
 import type { NodeRecord } from '../src/learn/v4/types'

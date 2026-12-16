@@ -1,28 +1,28 @@
 /**
- * 单词本 —— 插件开发完整案例（unyra API v4）。
+ * Wordbook — a complete plugin development sample (unyra API v4).
  *
- * 它只用了四组泛化能力，没有一条被「单词本」特化的接口：
- *   1. `page.selection` / 事件 `page:selection`：知道用户在网页上划了哪个词；
- *   2. `ui.surface.selectionAction`：把「加入单词本」放进了宿主的划词菜单；
- *   3. `page.marks`：把词条标回正文，悬停卡片里带「朗读 / 标为已学」两个按钮；
- *   4. `ui.surface.toolButton` + `ui.surface.panel({ trigger: 'hover' })`：左侧栏入口，
- *      鼠标经过就贴着按钮弹出词本（与内置「注解统计」同一个手感）；
- *   5. 朗读走系统自带的 `speechSynthesis`（内核/系统音色，不花钱、没有网络往返）。
+ * It uses only four generic capabilities, with no interface specialized for the wordbook itself:
+ *   1. `page.selection` / event `page:selection`: learn which word the user selected on the page;
+ *   2. `ui.surface.selectionAction`: puts "Add to wordbook" into the host's selection menu;
+ *   3. `page.marks`: annotate entries back into the text, with a hover card carrying two buttons, "Read aloud" / "Mark as learned";
+ *   4. `ui.surface.toolButton` + `ui.surface.panel({ trigger: 'hover' })`: a left-bar entry that
+ *      pops the wordbook attached to the button on hover (same feel as the built-in annotation stats);
+ *   5. Speech uses the system-built-in `speechSynthesis` (engine/system voice, free, no network round-trip).
  *
- * 数据落在 storage.kv（词表），释义走有道词典的免费词条接口（中文），
- * 查不到留空、面板可手填；划词时就开始预取，点「加入单词本」通常已经拿到了。
+ * Data lives in storage.kv (the word list); definitions come from the free Youdao dictionary entry API (Chinese),
+ * missing entries are left blank and the panel allows manual fill; prefetch starts on selection, so clicking "Add to wordbook" usually already has the result.
  */
 import { commands, events, onDispose, page, ui } from 'unyra'
 import WordbookPanel from './src/WordbookPanel'
 import { addFromSelection, handleMarkAction, restorePageMarks, upgradeLegacyMeanings } from './src/actions'
 import { prefetch } from './src/dict'
 
-// 词表在磁盘上，标记层在宿主内存里：启动先把当前页的词条画回去
+// The word list lives on disk; the annotation layer lives in the host's memory: redraw the current page's entries on startup
 void restorePageMarks()
-// 旧版存下来的英文释义静默换成中文（只认旧词典那几种词性前缀）
+// Silently replace English meanings saved by the old version with Chinese (only the old dictionary's part-of-speech prefixes are recognized)
 void upgradeLegacyMeanings()
 
-/* 1. 悬停面板：鼠标经过左侧同 id 的工具条按钮时贴着弹出 */
+/* 1. Hover panel: pops attached to the left toolbar button with the same id on mouse hover */
 const panel = ui.surface.panel({
   id: 'wordbook',
   trigger: 'hover',
@@ -30,7 +30,7 @@ const panel = ui.surface.panel({
   component: () => <WordbookPanel onClose={() => panel.close()} />,
 })
 
-/* 2. 左侧 40px 工具条入口：悬停由宿主负责，点击只是把面板留在打开状态 */
+/* 2. Left 40px toolbar entry: hover is handled by the host; click just keeps the panel open */
 const tool = ui.surface.toolButton({
   id: 'wordbook',
   title: '单词本（鼠标停留查看）',
@@ -41,7 +41,7 @@ const tool = ui.surface.toolButton({
   },
 })
 
-/* 3. 划词菜单项：只在短词条上出现（整段话不弹） */
+/* 3. Selection menu item: appears only on short terms (not on whole sentences) */
 const offPick = ui.surface.selectionAction({
   id: 'add',
   title: '加入单词本',
@@ -52,17 +52,17 @@ const offPick = ui.surface.selectionAction({
   },
 })
 
-/* 4. 页内标记卡片上的按钮：朗读 / 标为已学（回传 owner+markId+actionId） */
+/* 4. Buttons on the in-page mark card: read aloud / mark as learned (sends back owner+markId+actionId) */
 const offAction = page.marks.onAction(handleMarkAction)
 
-/* 5. 选中即预查：菜单还开着的时候释义已经在路上，点「加入单词本」通常不用等 */
+/* 5. Pre-lookup on selection: the definition is already on the way while the menu is open, so clicking "Add to wordbook" usually needs no wait */
 const offSelection = events.on('page:selection', (raw) => {
   const p = raw as { term?: unknown; text?: unknown }
   const term = typeof p.term === 'string' ? p.term : typeof p.text === 'string' ? p.text : ''
   if (term.trim()) prefetch(term)
 })
 
-/* 6. 页面 DOM 就绪 / 页签被激活：按词表把这一页的标记补回来 */
+/* 6. Page DOM ready / tab activated: restore this page's marks from the word list */
 const offReady = events.on('page:ready', (raw) => {
   const p = raw as { tabId?: unknown; url?: unknown }
   void restorePageMarks({
@@ -71,7 +71,7 @@ const offReady = events.on('page:ready', (raw) => {
   })
 })
 
-/* 7. 换地址时也一样：旧页签的标记已经被宿主清掉，新页要从词表重建 */
+/* 7. Same on navigation: the old tab's marks are already cleared by the host, the new page must rebuild from the word list */
 const offNavigate = events.on('page:navigate', (raw) => {
   const p = raw as { tabId?: unknown; url?: unknown }
   void restorePageMarks({
@@ -80,7 +80,7 @@ const offNavigate = events.on('page:navigate', (raw) => {
   })
 })
 
-/* 8. 命令面板也能开 */
+/* 8. Openable from the command palette too */
 commands.register({
   id: 'open',
   title: '单词本：打开面板',

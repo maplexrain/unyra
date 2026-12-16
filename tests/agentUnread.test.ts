@@ -132,4 +132,37 @@ describe('computeAgentUnread', () => {
     expect(summary.total).toBe(1)
     expect(summary.entries[0]).toMatchObject({ name: '助理龟', count: 1, lastAt: 20 })
   })
+
+  it('给了 goalId 就只算这个目标：私聊与群消息都不许跨目标', () => {
+    const otherConversation = {
+      id: 'cv:tutor:g2',
+      goalId: 'g2',
+      channels: [userMessage('a9', 30, 'out', '别的目标的回复')],
+    } as unknown as Conversation
+    const otherGroupMessage = { ...groupMessage('g9', 40, '@用户 别的目标群消息'), goalId: 'g2' } as ChannelMessage
+    const summary = computeAgentUnread({
+      conversations: [conversation([userMessage('a1', 10, 'out', '本目标回复')]), otherConversation],
+      groupMessages: [groupMessage('g1', 20, '@用户 本目标群消息'), otherGroupMessage],
+      markOf: () => null,
+      nameOfConversation: () => '导师',
+      nameOfAgent: () => '助理龟',
+      userName: '用户',
+      goalId: 'g1',
+    })
+    expect(summary.total).toBe(2)
+    expect(summary.entries.every((entry) => entry.target?.goalId === 'g1')).toBe(true)
+    expect(summary.latestAt).toBe(20)
+
+    // When a target has no unread at all, it must stay empty; it must not be pushed up by another target
+    const empty = computeAgentUnread({
+      conversations: [otherConversation],
+      groupMessages: [otherGroupMessage],
+      markOf: () => null,
+      nameOfConversation: () => '导师',
+      nameOfAgent: () => '助理龟',
+      userName: '用户',
+      goalId: 'g1',
+    })
+    expect(empty).toEqual({ total: 0, entries: [], latestAt: 0 })
+  })
 })

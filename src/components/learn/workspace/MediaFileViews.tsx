@@ -6,10 +6,14 @@
 
 import { useCallback, useMemo } from 'react'
 import { Loader2, TriangleAlert } from 'lucide-react'
-import type { LearnStore } from '../../../learn/types'
+import type { Annotation, LearnStore } from '../../../learn/types'
 import type { ClassroomEntity } from '../../../learn/classroom/types'
 import type { NodeRecord } from '../../../learn/v4/types'
 import { getNodeOfKind } from '../../../learn/v4/selectors'
+import { annotationsOfNode } from '../../../learn/knowledgeAnnotations'
+import type { UnderstandTabContext } from '../../../learn/ai/understand'
+import { useLocalBrowseStore } from '../browse/useLocalBrowseStore'
+import { useGuestSelectionBridge } from '../browse/useGuestSelectionBridge'
 import { serializeLessonXml } from '../../../learn/classroom/xml'
 import { vfsBus } from '../../../vfs/bus'
 import { t } from '../../../i18n'
@@ -42,6 +46,7 @@ export interface SuperdocTabViewProps {
   onSuperLink: (href: string) => void
   onOpenSource?: () => void
   onToast?: (message: string) => void
+  onPatchFileNode?: (nodeId: string, patch: { annotations?: Annotation[] }) => void
 }
 
 export function SuperdocTabView({
@@ -50,8 +55,39 @@ export function SuperdocTabView({
   onMethodCall,
   onSuperLink,
   onOpenSource,
+  onToast,
+  onPatchFileNode,
 }: SuperdocTabViewProps) {
   const state = useSuperdocFile(store, nodeId)
+  const fileNode = getNodeOfKind(store, nodeId, 'file') as NodeRecord<'file'> | undefined
+  const fileNodeId = fileNode?.id
+  const nodeAnnotations = useMemo(() => annotationsOfNode(store, nodeId), [store, nodeId])
+  const pathKey = state.path ?? `superdoc:${nodeId}`
+  const { annotations, store: annotStore } = useLocalBrowseStore({
+    path: pathKey,
+    fileNodeId,
+    nodeAnnotations,
+    onUpdateNode: onPatchFileNode ? (patch) => onPatchFileNode(nodeId, patch) : undefined,
+  })
+  const title = fileNode?.title || t('超级文档')
+  const tabCtx = useMemo<UnderstandTabContext>(
+    () => ({ kind: 'doc', title, detail: pathKey }),
+    [title, pathKey],
+  )
+  const aiContext = (_term: string, _occurrence = 0): UnderstandTabContext => ({
+    kind: 'doc',
+    title,
+    detail: pathKey,
+    surroundings: '',
+  })
+  const bridge = useGuestSelectionBridge({
+    scope: 'superdoc',
+    annotations,
+    store: annotStore,
+    tab: tabCtx,
+    aiContext,
+    onToast,
+  })
   if (state.loading) return <LoadingPane label={t('正在读取超级文档…')} />
   if (state.error) return <ErrorPane error={state.error} />
   if (!state.html.trim()) {
@@ -72,7 +108,20 @@ export function SuperdocTabView({
   }
   return (
     <div className="relative flex min-h-0 flex-1 flex-col">
-      <SuperDocView html={state.html} onMethodCall={onMethodCall} onSuperLink={onSuperLink} />
+      <SuperDocView
+        html={state.html}
+        onMethodCall={onMethodCall}
+        onSuperLink={onSuperLink}
+        annotations={annotations}
+        onBrowseSelection={bridge.handleBrowseSelection}
+        onGuestAction={bridge.handleGuestAction}
+        menuActive={bridge.menuActive}
+        onMarkAction={bridge.handleMarkAction}
+        onMarkHover={bridge.handleMarkHover}
+        onMarkLeave={bridge.handleMarkLeave}
+        onBrowseDismiss={bridge.dismissTip}
+      />
+      {bridge.overlay}
       {onOpenSource && (
         <button
           type="button"

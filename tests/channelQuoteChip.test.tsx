@@ -1,4 +1,4 @@
-/** 引用条：摘要折叠规则 + 点击回调跳转目标 id */
+/** Quote chip: summary collapse rules + click callback that jumps to the target id */
 // @vitest-environment happy-dom
 import { createElement } from 'react'
 import { createRoot } from 'react-dom/client'

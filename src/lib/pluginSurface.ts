@@ -174,6 +174,25 @@ export function toolButtonsOf(surface: PluginSurfaceId): ToolButton[] {
   return [...toolButtons.values()].filter((b) => b.surface === surface)
 }
 
+export interface PluginSelectionMenuEntry {
+  action: string
+  label: string
+  icon?: string
+  shortOnly: boolean
+  onPick: PluginSelectionActionDef['onPick']
+}
+
+/** Snapshot for the host-rendered selection menu: plugin items are drawn beside the built-ins */
+export function pluginSelectionMenuEntries(): PluginSelectionMenuEntry[] {
+  return [...selectionActions.values()].map((a) => ({
+    action: `plugin:${a.pluginId}:${a.id}`,
+    label: a.title,
+    ...(a.icon ? { icon: cleanIcon(a.icon) } : {}),
+    shortOnly: a.shortOnly === true,
+    onPick: a.onPick,
+  }))
+}
+
 export function panelsOf(surface: PluginSurfaceId): Panel[] {
   return [...panels.values()].filter((p) => p.surface === surface)
 }

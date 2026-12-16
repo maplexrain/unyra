@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-/** 内嵌 work 状态块的最小渲染回归：两行内容、实时步骤与找不到 work 的退路。 */
+/** Minimal render regression for the embedded work status block: two content rows, live steps, and the fallback when the work is not found. */
 import { act, createElement, type ReactElement } from 'react'
 import { createRoot } from 'react-dom/client'
 import { describe, expect, it } from 'vitest'

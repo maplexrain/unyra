@@ -1,16 +1,17 @@
 /**
- * V4 持久化模型：节点、边、目标，以及 9 种节点类型的 data 形状。
+ * V4 persisted model: nodes, edges, goals, and the data shapes of the 9 node kinds.
  *
- * 这里只放磁盘与算子共用的稳定模型；界面账本、切片与注册表契约留在 `types.ts`。
+ * Only the stable model shared by disk and operators lives here; the UI ledger, slices and registry contracts stay in `types.ts`.
  */
 
 import type { ExamAttempt, ExamKind, ExamLevel, ExamQuestion } from '../exam/types'
+import type { AttemptDoc } from '../exam/attemptDoc'
 import type { LessonCourse } from '../classroom/types'
 import type { Annotation, AnnotationAnchor, AnnotationKind, AnnotationTurn } from '../types/node'
 
-/* ---------- 类型身份 ---------- */
+/* ---------- Kind identity ---------- */
 
-/** 9 种节点类型（`note` 已并入文件节点，`project` 已更名为目录节点） */
+/** 9 node kinds (`note` merged into the file node, `project` renamed to the directory node) */
 export type NodeKind =
   | 'doc'
   | 'superdoc'
@@ -22,21 +23,21 @@ export type NodeKind =
   | 'classroom'
   | 'group'
 
-/* ---------- 各类型的独有业务字段 ---------- */
+/* ---------- Kind-specific business fields ---------- */
 
-/** 「了解」注解：渲染期套在正文对应词上，不改正文 */
+/** 'Understand' annotation: wrapped on the matching word in the body at render time, body unchanged */
 export interface DocAnnotation {
-  /** 稳定身份；旧数据可以没有 */
+  /** Stable identity; legacy data may omit it */
   id?: string
   term: string
   body: string
   occurrence?: number
-  /** 精确位置；旧数据按 occurrence/term 推断 */
+  /** Precise position; legacy data infers it from occurrence/term */
   anchor?: AnnotationAnchor
   kind?: AnnotationKind
-  /** 「了解」的追问往来：首次释义仍在 body，这里只存后续问答 */
+  /** Follow-up thread for 'understand': the first gloss stays in body; only later Q&A is stored here */
   thread?: AnnotationTurn[]
-  /** 注解样式：前景/背景/下划线… */
+  /** Annotation style: foreground / background / underline… */
   style?: Annotation['style']
   createdAt?: number
 }
@@ -45,7 +46,7 @@ export interface DocData {
   teaching: string
   description: string
   status: 'learning' | 'mastered'
-  /** 指向目标知识库的注解 id；正文与位置不落节点 */
+  /** Annotation ids pointing to the goal knowledge base; body and position are not stored on the node */
   annotationIds?: string[]
   notepads?: unknown[]
   aiqaChats?: Record<string, unknown>
@@ -76,17 +77,17 @@ export interface VideoData {
 export interface ProjectData {
   path: string
   pathKind: 'relative' | 'absolute'
-  /** 这条路径是否已经“绑定锁死”（文件节点与目录节点共用） */
+  /** Whether this path is already 'bound and locked' (shared by file and directory nodes) */
   pathBound?: boolean
-  /** 路径输入来自拓扑手动创建：未点击标题打开前不自动绑定 */
+  /** The path input came from manual topology creation: not auto-bound until the node title is opened */
   manualPath?: boolean
 }
 
-/** 一页 OCR 文字层缓存：跟着文件节点落盘，换机器 / 清浏览器缓存后仍能复原挂贴 */
+/** One page's OCR text-layer cache: persisted with the file node, the overlay can be restored after a machine change / browser cache clear */
 export interface FileOcrLine {
   text: string
   bbox: { x: number; y: number; width: number; height: number }
-  /** 已吸附到画布墨迹（见 lib/ocr/pdfTextLayer 的 snapLinesToInk） */
+  /** Already snapped to canvas ink (see snapLinesToInk in lib/ocr/pdfTextLayer) */
   inkBox?: boolean
 }
 
@@ -100,19 +101,19 @@ export interface FileOcrPage {
 
 export interface FileOcrCache {
   version: 1
-  /** 页码（1 起）→ 该页文字层；只缓存识别出的页，空页不入表 */
+  /** Page number (1-based) → that page's text layer; only recognized pages are cached, empty pages are not entered */
   pages: Record<string, FileOcrPage>
 }
 
-/** 文件节点可选的专用查看器（超级文档 / 课堂 / 试卷） */
+/** Optional dedicated viewer for a file node (superdoc / classroom / exam) */
 export type FileViewer = 'superdoc' | 'classroom' | 'exam'
 
 export interface FileViewerMeta {
-  /** superdoc：HTML 字符数（画布副标题） */
+  /** superdoc: HTML character count (canvas subtitle) */
   chars?: number
-  /** classroom：画面数 */
+  /** classroom: scene count */
   scenes?: number
-  /** exam：题目数量 / 历史作答数量（画布副标题与删除确认的轻量摘要） */
+  /** exam: question count / past attempt count (lightweight summary for canvas subtitle and delete confirmation) */
   questions?: number
   attempts?: number
   examKind?: 'quiz' | 'test' | 'exam'
@@ -124,37 +125,42 @@ export interface FileData {
   fileKind: 'local' | 'web'
   url: string
   /**
-   * 这份本地文件该用哪个专用查看器打开：
-   * - `superdoc`：可交互 HTML（files 里的 .html，带 unyra-viewer meta）；
-   * - `classroom`：课堂 XML（files 里的 .lesson.xml）；
-   * - `exam`：试卷 XML（files 里的 .exam.xml）。
-   * 缺省 = 普通文件，走 LocalDoc 的文本 / 媒体 / PDF 预览。
+   * Which dedicated viewer opens this local file:
+   * - `superdoc`: interactive HTML (.html in files, with unyra-viewer meta);
+   * - `classroom`: classroom XML (.lesson.xml in files);
+   * - `exam`: exam XML (.exam.xml in files).
+   * Absent = ordinary file, opened via LocalDoc's text / media / PDF preview.
    */
   viewer?: FileViewer
-  /** 查看器需要的轻量摘要（画布副标题 / 迁移回执用，不参与渲染判断） */
+  /** Lightweight summary the viewer needs (canvas subtitle / migration receipt, not used in render decisions) */
   viewerMeta?: FileViewerMeta
   /**
-   * 试卷查看器的卷面与作答缓存。
+   * Paper cache for the exam viewer.
    *
-   * 事实源是 `files/…/*.exam.xml`（卷面）与这里的历史 attempts；XML 负责「文件独立、
-   * 可手改」，节点缓存负责「画布、考试窗口、agent 都能同步读到」。更新卷面时两边
-   * 一起写，attempts 只进节点、不写进 XML。
+   * The source of truth is `files/…/*.exam.xml` (the paper); the attempt is **not** here — an attempt
+   * is a `.html` file node under the exam node (see `attemptOf`/`attemptDoc`); the exam node keeps the paper only.
    */
   exam?: ExamData
+  /** Attempt record node: which exam this attempt belongs to (exam node id) */
+  attemptOf?: string
+  attemptId?: string
+  /** Attempt document tree — read interface source of truth for the attempt record; HTML is its render result */
+  attemptDoc?: AttemptDoc
   /**
-   * 路径是否已绑定：非拓扑手动创建的文件节点为 true（隐藏输入框）；拓扑里拖出来的
-   * 空文件卡为 false，填好路径并点节点标题打开后才置 true。路径失效时界面仍允许改。
+   * Whether the path is bound: true for file nodes not manually created in the topology (input hidden);
+   * false for empty file cards dragged from the topology, set true after the path is filled and the
+   * node title opened. The UI still allows editing when the path is invalid.
    */
   pathBound?: boolean
-  /** 从拓扑顶部列表手动拖出来的空文件卡（决定 pathBound 的初值与自动绑定时机） */
+  /** Empty file card dragged manually from the topology top list (determines pathBound's initial value and auto-binding timing) */
   manualPath?: boolean
-  /** 这份文件从哪来（建节点时复制进目标 files 之前的磁盘路径）：同源去重用 */
+  /** Where this file came from (disk path before copying into the goal's files at node creation): same-source dedup */
   sourcePath?: string
   titleCustomized?: boolean
   /**
-   * 这个文件是「只有骨架、还没有内容」的空壳（普通文本 / Word / HTML）。
-   * 超级文档 / 课堂 / 试卷用 viewerMeta.chars / scenes / questions 判断，不走它。
-   * 用户或 agent 写入内容后置 false；缺省 = 不知道，按非空处理。
+   * Whether this file is an empty shell 'skeleton only, no content yet' (plain text / Word / HTML).
+   * Superdoc / classroom / exam use viewerMeta.chars / scenes / questions instead.
+   * Set false once the user or agent writes content; absent = unknown, treated as non-empty.
    */
   contentEmpty?: boolean
   domFilter?: string
@@ -163,35 +169,35 @@ export interface FileData {
   pureMode?: boolean
   cachedContent?: string
   cachedAt?: number
-  /** 文件阅览产生的标注 / 标记只存索引，完整数据在目标知识库 */
+  /** Annotations / marks from file viewing store only ids; full data lives in the goal knowledge base */
   annotationIds?: string[]
-  /** PDF 文字层缓存：存在节点上，不在 localStorage */
+  /** PDF text-layer cache: stored on the node, not in localStorage */
   ocrCache?: FileOcrCache
 }
 
 /**
- * 网页节点（**不再寄居在 file 里**）：一张网页自己的卡。
+ * Web node (**no longer nested inside a file**): its own card for one web page.
  *
- * `url` 在建成那一刻定死，之后只是只读——网页换了地址就是另一张卡（「07-12 那篇
- * 关于 X 的文章」，而不是一个会漂移的书签）。所以这里没有 fileKind，也没有可改写的
- * 绑定表单；渲染层只认 `url` 里那一页。
+ * `url` is fixed at creation and read-only afterward — a page that moved to another address is a
+ * different card ('that 07-12 article about X', not a drifting bookmark). So there is no fileKind
+ * here and no editable binding form; the render layer only reads the page in `url`.
  *
- * 其余字段都是**网页自己长出来的**、随节点一起落盘的东西（分享拓扑图也带得走）：
- * - `title` / `icon`：加载完成后回写（站点标题、favicon 的 data URL）；
- * - `shot` / `shotAt`：页面快照（低画质 JPEG data URL），首次渲染、切出、关闭前各覆盖一次；
- * - `cachedContent` / `cachedAt`：正文快照，请求失败时兜底显示。
+ * The rest are things the **web page itself produced**, persisted with the node (carried along when the topology graph is shared):
+ * - `title` / `icon`: written back after load (site title, favicon data URL);
+ * - `shot` / `shotAt`: page snapshot (low-quality JPEG data URL), overwritten once on first render, when leaving, and before close;
+ * - `cachedContent` / `cachedAt`: body snapshot, fallback shown on request failure.
  */
 export interface WebData {
   url: string
   titleCustomized?: boolean
   icon?: string
   shot?: string
-  /** 截图高 / 宽：卡面按这个比例完整展开，不再固定裁一条 */
+  /** Screenshot height / width: the card expands fully at this ratio, no fixed crop strip */
   shotAspect?: number
   shotAt?: number
   cachedContent?: string
   cachedAt?: number
-  /** 页内标注 / 标记只存索引，完整数据在目标知识库 */
+  /** In-page annotations / marks store only ids; full data lives in the goal knowledge base */
   annotationIds?: string[]
 }
 
@@ -200,18 +206,19 @@ export interface ClassroomData {
 }
 
 /**
- * 归纳节点：**只存被归纳节点的引用，不存实体**。
+ * Group node: **stores only references to grouped nodes, not entities**.
  *
- * 归纳节点与被归纳节点在图里是同一父级下的兄弟——这里没有 parent 字段，
- * 父子关系仍只由 `edges` 表达；`memberIds` 是纯渲染层面的「把这几张卡收进这张卡里」。
- * 连线、接入点、业务语义都直接落在被归纳节点自己身上，归纳节点不记录接入。
+ * Group and grouped nodes are siblings under the same parent in the graph — there is no parent field
+ * here; hierarchy is still expressed only by `edges`; `memberIds` is a purely render-level 'collect
+ * these cards into this card'. Edges, attachment points and business semantics live on the grouped
+ * nodes themselves; the group node records no attachment.
  */
 export interface GroupData {
-  /** 被内嵌节点的 uuid（顺序即卡面行顺序）；重复 / 失效的引用在派生时滤掉 */
+  /** Uuids of embedded nodes (order = card row order); duplicate / stale references are filtered at derivation */
   memberIds: string[]
 }
 
-/** 类型 → 业务字段的映射；`NodeRecord<K>` 的 `data` 由它取值 */
+/** Kind → business-field map; `NodeRecord<K>`'s `data` is typed by it */
 export interface NodeDataMap {
   doc: DocData
   superdoc: SuperdocData
@@ -224,29 +231,29 @@ export interface NodeDataMap {
   group: GroupData
 }
 
-/* ---------- 唯一的节点 / 边 / 目标 ---------- */
+/* ---------- The single node / edge / goal ---------- */
 
 export interface NodeRecord<K extends NodeKind = NodeKind> {
-  /** 纯 UUID（无前缀）；跨目标唯一，改名不变 */
+  /** Bare UUID (no prefix); unique across goals, unchanged on rename */
   id: string
   goalId: string
   kind: K
   title: string
-  /** 可选的语义标签列表（如 ['数学', '待复习']）：用于 node.search 的 tags 过滤 */
+  /** Optional semantic tag list (e.g. ['math', 'to-review']): used by node.search's tags filter */
   tags?: string[]
   createdAt: number
   updatedAt: number
   /**
-   * 新节点标记：节点创建时置 true，用户在拓扑里选中过之后清掉。
-   * 旧数据没有这个字段，按「不是新节点」处理。
+   * New-node marker: set true at creation, cleared after the user selects it in the topology.
+   * Legacy data lacks this field and is treated as 'not a new node'.
    */
   isNew?: boolean
-  /** 旧数据展示键（迁移期保留）；新节点不写 */
+  /** Legacy display key (kept during migration); new nodes do not write it */
   legacyKey?: string
   data: NodeDataMap[K]
 }
 
-/** 一条边：from 是上层（宿主 / 大纲 / 上游），to 是下层。`slot` = 下游认领了上游的哪条目标项 */
+/** One edge: from is the upper level (host / outline / upstream), to is the lower level. `slot` = which upstream goal item the downstream claimed */
 export interface NodeEdge {
   from: string
   to: string
@@ -259,8 +266,8 @@ export interface GoalRecord {
   title: string
   question: string
   /**
-   * @deprecated 旧数据只读兼容。目标已解耦成工作区，不再有「首页/根文档」；
-   * 新目标固定为 null，新建节点也不再生效，业务一律按 goalId 走。
+   * @deprecated Read-only compat for legacy data. Goals are decoupled into workspaces, with no
+   * 'home / root doc' anymore; new goals are fixed to null and new nodes no longer apply. Business flows go by goalId.
    */
   rootNodeId: string | null
   createdAt: number

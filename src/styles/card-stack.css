@@ -1,9 +1,9 @@
 /*
- * 消息实体牌堆：卡面与动态光影。
+ * Message entity card deck: card faces and dynamic light and shadow.
  *
- * 位移 / 倾角 / 纵深由 useCardDeckSpring 每帧写到 `.moji-card-slot`；
- * 这里只负责卡面本身的静态质感，以及随倾角变化的镜面高光，
- * 避免两套 transform 互相覆盖。
+ * Displacement / tilt / depth are written to `.moji-card-slot` every frame by useCardDeckSpring;
+ * this only handles the static texture of the face itself and the mirror highlight that varies with tilt,
+ * so the two transforms do not overwrite each other.
  */
 
 .moji-card-slot {
@@ -11,22 +11,22 @@
 }
 
 /*
- * 后卡虚化 / 压暗必须由“角色”驱动，而不是由 JS 往卡面塞 inline filter：
- * 卡面元素在展开 / 收起之间会被复用，inline filter 会跟着元素走，
- * 结果就是展开后本该清晰的卡仍然糊着。
- * 强度由 MessageCardStack 按 depth 写进 --moji-card-back-*。
+ * Blur / darkening of back cards must be driven by the "role", not by JS stuffing an inline filter onto
+ * the face: face elements are reused between expand / collapse, and the inline filter travels with the
+ * element, leaving the card that should be sharp still blurred after expand.
+ * Intensity is written into --moji-card-back-* by MessageCardStack according to depth.
  */
 .moji-card-slot[data-message-card='back'] .moji-card-face {
   filter: blur(var(--moji-card-back-blur, 1.2px)) brightness(var(--moji-card-back-dim, 0.94));
 }
 
-/* 展开全部：卡片位置由 MessageCardStack 做 FLIP 平移（will-change 由 FLIP 临时挂）*/
+/* Expand all: card position is FLIP-translated by MessageCardStack (will-change is attached temporarily by FLIP) */
 
 .moji-card-face {
   box-shadow: var(--moji-card-shadow, 0 2px 6px -2px rgba(31, 27, 23, 0.12));
 }
 
-/* 转动时的一层薄高光：静止时透明，翻牌时让卡面有一点纸面反射 */
+/* A thin highlight layer while turning: transparent at rest, giving the face a bit of paper reflection on the flip */
 .moji-card-sheen {
   position: absolute;
   inset: 0;

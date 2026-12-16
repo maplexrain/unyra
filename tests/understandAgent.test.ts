@@ -1,7 +1,8 @@
 /**
- * 「了解」Agent 的工具循环测试：模型必须先读选段、再写释义；
- * 追问把「系统提示词 + 了解指令 + 首次释义 + 历史追问 + 新问题」按序拼成上下文，
- * 且允许在追问中通过 write_explanation 改写释义。
+ * Tool-loop tests for the "understand" agent: the model must read the selection first, then write
+ * the explanation; follow-ups compose the context in order as "system prompt + understand command +
+ * first explanation + follow-up history + new question", and allow rewriting the explanation via
+ * write_explanation in a follow-up.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -43,7 +44,7 @@ function toolCall(id: string, name: string, args: Record<string, unknown>) {
   return { id, name, arguments: JSON.stringify(args) }
 }
 
-/** streamChatWith 的返回形状（测试替身，不关心 usage / reasoning） */
+/** Return shape of streamChatWith (test double, usage / reasoning not cared about) */
 function result(content: string, toolCalls: ReturnType<typeof toolCall>[] = []) {
   return { content, reasoning: '', toolCalls, finishReason: toolCalls.length ? 'tool_calls' : 'stop' }
 }
@@ -80,7 +81,7 @@ describe('了解 Agent：工具循环', () => {
       'read_explanation',
       'write_explanation',
     ])
-    // 工具结果按 tool_call_id 回填，模型才接得上
+    // Tool results are backfilled by tool_call_id so the model can pick them up
     const toolMsg = streamMock.mock.calls[1][2].messages.find(
       (m: { role: string }) => m.role === 'tool',
     )
@@ -141,7 +142,7 @@ describe('了解 Agent：工具循环', () => {
     const resets: number[] = []
     streamMock
       .mockImplementationOnce(async (_p: unknown, _m: unknown, opts: { onDelta?: (d: { content?: string }) => void }) => {
-        // 这一跳只是工具前言，不是最终答案
+        // This hop is only a tool preamble, not the final answer
         opts.onDelta?.({ content: '我先核对原文。' })
         return result('', [toolCall('r1', 'read_selection', {})])
       })
@@ -162,7 +163,7 @@ describe('了解 Agent：工具循环', () => {
     })
 
     expect(deltas).toEqual(['我先核对原文。', '最终', '回答'])
-    // 进入第二跳（真正的回答）前清空工具前言，界面不会闪一段不是答案的字
+    // Clear the tool preamble before entering the second hop (the real answer), so the UI does not flash a stretch of non-answer text
     expect(resets).toHaveLength(1)
     expect(out.reply).toBe('最终回答')
   })

@@ -1,9 +1,11 @@
 /**
- * V4 写入门面（永久模块）。
+ * V4 write facade (permanent module).
  *
- * UI 只从这里改图：入参与返回值都按 V4 终态类型说（NodeRecord / NodeEdge / NodeKind），
- * 内部走 `v4/ops` 的纯算子，再用 `applyV4SliceToStore` 回投到当前 LearnStore。
- * 写路径统一为：纯算子产出 V4GraphSlice → `applyGraph` 回投 LearnStore。
+ * The UI only mutates the graph through here: inputs and return values are spoken in the
+ * final V4 types (NodeRecord / NodeEdge / NodeKind); internally it runs the pure operators in
+ * `v4/ops` and projects the result back onto the current LearnStore via `applyGraph`. The
+ * write path is uniform: pure operator produces a V4GraphSlice → `applyGraph` projects it
+ * back onto the LearnStore.
  */
 
 import type { LearnStore } from '../types'
@@ -15,6 +17,9 @@ import { tabKey, tabNodeId } from '../tabs'
 import { retargetStaticRefs } from '../static/location'
 import { createNode, deleteNode, linkNodes, unlinkNodes, updateNode, type CreateNodeInput } from './ops'
 import type { ExamAttempt } from '../exam/types'
+import type { Exam } from '../exam'
+import { attemptFromAttemptDoc, buildAttemptDoc } from '../exam/attemptDoc'
+import { attemptNodesOf, saveAttemptDocInStore, writeAttemptHtml } from './attemptNodes'
 import type { Annotation } from '../types/node'
 import { replaceNodeAnnotations, sanitizeAnnotationList } from '../knowledgeAnnotations'
 import type { DeleteUndoSnapshot, NodeKind, NodePatch, NodeRecord, ValidateCtx, V4GraphSlice } from './types'
@@ -37,8 +42,9 @@ function isRecord(v: unknown): v is Record<string, unknown> {
 }
 
 /**
- * 兼容旧的 `data.annotations` 写法（agent 工作流 / 外部调用还在用）。
- * 把注解从节点 data 里摘出来，交给知识库；节点只写 annotationIds。
+ * Compatibility for the old `data.annotations` shape (still used by agent workflows /
+ * external callers). Extracts the annotations out of the node data and hands them to the
+ * knowledge base; the node keeps only annotationIds.
  */
 function takeLegacyAnnotations(data: unknown): { data: unknown; annotations?: Annotation[] } {
   if (!isRecord(data) || !Array.isArray(data.annotations)) return { data }
@@ -46,7 +52,7 @@ function takeLegacyAnnotations(data: unknown): { data: unknown; annotations?: An
   return { data: rest, annotations: sanitizeAnnotationList(annotations) }
 }
 
-/** 整图算子（画布通道）产出的切片回投；UI 只经 storeOps 拿到新 store */
+/** Project back the slice produced by the whole-graph operator (canvas channel); the UI only gets the new store through storeOps */
 export function commitGraphInStore(store: LearnStore, slice: V4GraphSlice): LearnStore {
   return commit(store, slice)
 }
@@ -87,9 +93,10 @@ export function updateNodeInStore(
 
 export function deleteNodeInStore(store: LearnStore, id: string): StoreWriteResult<{ snapshot: DeleteUndoSnapshot }> {
   /*
-   * 节点优先：只有「这个 id 在图里不是节点、却是一个目标」时才走删目标。
-   * 历史数据里目标 id 与它的根文档 id 撞过（迁移时曾复用同一串），先判目标会把
-   * 「删这张卡」变成「删整门课」——正是「删一个节点，别的节点跟着没了」的来源。
+   * Nodes first: only delete a goal when "this id is not a node in the graph but a goal".
+   * In legacy data a goal id once collided with its root document id (the same string was
+   * reused during migration); checking the goal first turns "delete this card" into "delete
+   * the whole course" — exactly the source of "delete one node, other nodes disappear too".
    */
   if (!store.nodes[id] && store.goals.some((g) => g.id === id)) {
     const snapshot: DeleteUndoSnapshot = { nodes: [], edges: [], positions: {}, rootFallbacks: [] }
@@ -102,18 +109,22 @@ export function deleteNodeInStore(store: LearnStore, id: string): StoreWriteResu
   if (deletedNode?.kind === 'file') void deleteFileOfNode(store, deletedNode)
 
   /*
-   * 删节点不是「只从图里抠掉一张卡」：页签、activeNodeId 都可能还指着它。
-   * 尤其大纲 / 结构页签挂在这个节点上——节点没了、页签还在，打开就是一块空白画布，
-   * 看起来就像「整张拓扑图炸了」。目标删除已有这套收尾（见 deleteGoalInStore），
-   * 节点删除同样要收：关掉所有引用它的页签（活动页签自动落到同格别的页签），
-   * 活动节点若正是它，就落到目标的根文档（目标删除时已把根锚换到兄弟文档）。
+   * Deleting a node is not just "pick one card out of the graph": tabs and activeNodeId may
+   * still point at it. Outline / structure tabs in particular hang on this node — node gone
+   * but tab still open, and opening it shows an empty canvas, looking like "the whole topology
+   * blew up". Goal deletion already has this cleanup (see deleteGoalInStore); node deletion
+   * must do the same: close every tab referencing it (the active tab falls back to another
+   * tab in the same group), and if the active node is this one, fall back to the goal's root
+   * document (on goal deletion the root anchor has already moved to a sibling document).
    */
   const deletedGoalId = store.nodes[id]?.goalId
 
   /*
-   * 结构 / 大纲页签是**目标级视图**，只借一个节点当锚。锚文档被删时不能把整张结构页关掉：
-   * 还在同一个目标里，就把页签改成 `nodeId = goalId` 的目标锚（目标本身就是视图容器），
-   * 页面继续画剩下的图。板书 / 笔记 / 超级文档等真正属于该节点的页签则关掉。
+   * Structure / outline tabs are **goal-level views** that only borrow one node as an anchor.
+   * When the anchor document is deleted, the whole structure page must not be closed: while
+   * still in the same goal, retarget the tab to the goal anchor with `nodeId = goalId` (the
+   * goal itself is the view container), and the page keeps drawing the remaining graph. Tabs
+   * that truly belong to the node — boards, notes, superdocs — are closed.
    */
   let docArea = next.docArea
   const doomedTabs: string[] = []
@@ -164,7 +175,7 @@ export function unlinkNodesInStore(store: LearnStore, from: string, to: string):
   return next === state ? { ok: true, store } : { ok: true, store: commit(store, next) }
 }
 
-/** 直接替换某个节点的 data（绕过类型校验的专属更新：作答、视频绑定、课堂课件等） */
+/** Directly replace a node's data (a dedicated update that bypasses type validation: attempts, video bindings, classroom decks, etc.) */
 export function patchNodeDataInStore<K extends NodeKind>(
   store: LearnStore,
   id: string,
@@ -192,46 +203,75 @@ export function appendExamAttemptInStore(
 ): StoreWriteResult<{ node: NodeRecord<'exam'> }> {
   const node = sliceOf(store).nodes[examId]
   if (!node) return fail(`试卷 ${examId} 不存在`)
-  if (node.kind === 'exam') {
-    const examNode = node as NodeRecord<'exam'>
-    const attempts = examNode.data.attempts.some((a) => a.id === attempt.id)
-      ? examNode.data.attempts.map((a) => (a.id === attempt.id ? attempt : a))
-      : [...examNode.data.attempts, attempt]
-    return patchNodeDataInStore(store, examId, 'exam', { ...examNode.data, attempts })
+  const examData =
+    node.kind === 'exam'
+      ? (node as NodeRecord<'exam'>).data
+      : node.kind === 'file'
+        ? (node as NodeRecord<'file'>).data.exam
+        : undefined
+  if (!examData) return fail(`试卷 ${examId} 还没有卷面缓存`)
+
+  // One attempt = one HTML node under the exam node; the exam node itself no longer stores attempt content.
+  const paper: Exam = {
+    id: examId,
+    nodeId: '',
+    goalId: node.goalId ?? '',
+    title: node.title,
+    kind: examData.examKind,
+    level: examData.level,
+    minutes: examData.minutes,
+    questions: examData.questions,
+    createdAt: node.createdAt,
+    attempts: [],
   }
-  if (node.kind === 'file') {
-    const fileNode = node as NodeRecord<'file'>
-    if (fileNode.data.viewer !== 'exam') return fail(`试卷 ${examId} 不存在`)
-    const prev = fileNode.data.exam
-    if (!prev) return fail(`试卷 ${examId} 还没有卷面缓存`)
-    const attempts = prev.attempts.some((a) => a.id === attempt.id)
-      ? prev.attempts.map((a) => (a.id === attempt.id ? attempt : a))
-      : [...prev.attempts, attempt]
-    const next = {
-      ...fileNode.data,
-      exam: { ...prev, attempts },
-      viewerMeta: {
-        ...(fileNode.data.viewerMeta ?? {}),
-        questions: prev.questions.length,
-        attempts: attempts.length,
-      },
-    }
-    const r = patchNodeDataInStore(store, examId, 'file', next)
-    if (!r.ok) return fail(r.error)
-    return {
-      ok: true,
-      store: r.store,
-      node: {
-        ...(r.node as unknown as NodeRecord<'exam'>),
-        kind: 'exam',
-        data: next.exam,
-      } as NodeRecord<'exam'>,
-    }
+  const doc = buildAttemptDoc(paper, attempt)
+
+  // In legacy data attempts still hang on the exam node: on one write, migrate them one by one into attempt nodes, after which they are no longer read back
+  let base = store
+  for (const legacy of examData.attempts) {
+    if (legacy.id === attempt.id) continue
+    const migrated = saveAttemptDocInStore(base, buildAttemptDoc(paper, legacy), examId)
+    if (migrated.ok) base = migrated.store
   }
-  return fail(`试卷 ${examId} 不存在`)
+
+  const saved = saveAttemptDocInStore(base, doc, examId)
+  if (!saved.ok) return fail(saved.error)
+
+  const count = attemptNodesOf(saved.store, examId).length
+  const nextStore = saved.store
+  const live = nextStore.nodes[examId]
+  if (!live) return fail(`试卷 ${examId} 不存在`)
+  const r =
+    live.kind === 'exam'
+      ? patchNodeDataInStore(nextStore, examId, 'exam', { ...(live as NodeRecord<'exam'>).data, attempts: [] })
+      : patchNodeDataInStore(nextStore, examId, 'file', {
+          ...(live as NodeRecord<'file'>).data,
+          exam: { ...examData, attempts: [] },
+          viewerMeta: {
+            ...((live as NodeRecord<'file'>).data.viewerMeta ?? {}),
+            questions: examData.questions.length,
+            attempts: count,
+          },
+        })
+  if (!r.ok) return fail(r.error)
+
+  // HTML is the render result of the document tree: node data lands first (readable), the on-disk file refreshes after (failure only warns)
+  void writeAttemptHtml(r.store, saved.node, doc).catch((err) => {
+    console.warn('[exam] 作答记录落盘异常：', err)
+  })
+
+  return {
+    ok: true,
+    store: r.store,
+    node: {
+      ...(r.node as unknown as NodeRecord<'exam'>),
+      kind: 'exam',
+      data: { ...examData, attempts: [attemptFromAttemptDoc(doc)] },
+    } as NodeRecord<'exam'>,
+  }
 }
 
-/** 兼容式包装：写失败时原样返回当前 store（观察不到就不改）。 */
+/** Compatibility wrapper: on write failure returns the current store as-is (no observable change, no modification). */
 export function upsertExamAttemptInStore(store: LearnStore, examId: string, attempt: ExamAttempt): LearnStore {
   const r = appendExamAttemptInStore(store, examId, attempt)
   return r.ok ? r.store : store
@@ -247,7 +287,7 @@ export function setVideoBindingInStore(
   return patchNodeDataInStore(store, videoNodeId, 'video', { ...node.data, videoId })
 }
 
-/** 确认视频来源：资源记录已由调用方创建，这里只落视频节点绑定与展示字段。 */
+/** Confirm the video source: the resource record has already been created by the caller; this only persists the video node binding and display fields. */
 export function confirmVideoNodeInStore(
   store: LearnStore,
   videoNodeId: string,
@@ -267,10 +307,12 @@ export function confirmVideoNodeInStore(
 }
 
 /**
- * `moji:learn` 链接落点：已有同名文档就跳到它；没有才确保宿主文档下有一张同名子文档。
+ * `moji:learn` link landing: jump to an existing same-name document; otherwise ensure a
+ * same-name child document exists under the host document.
  *
- * 路线文档里的章节只是 learn 入口，不预建节点；点击时才在这里补出落地节点，
- * 再交给「开讲」生成正文。目标项 key / 槽位只剩迁移期兼容，不再由这里产生。
+ * Chapters in a roadmap document are only learn entries, nodes are not pre-built; on click the
+ * landing node is filled in here, then "lecture" generates the body. Goal-item key / slot are
+ * kept only for migration-period compatibility and are no longer produced here.
  */
 export function alignConceptInStore(
   store: LearnStore,

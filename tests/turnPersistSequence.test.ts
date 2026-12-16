@@ -1,10 +1,10 @@
 /**
- * 「一轮 agent loop 从跑到收口」的落库时序复现。
+ * Reproduction of the persistence timing for "one agent loop round, from start to closure".
  *
- * 症状驱动：有用户反馈「agent loop 执行完后消息列表里重复渲染消息」。
- * 数据上唯一能造成重复的形状是 conversation.messages 里同一条回复出现两次
- * （两个不同 id 或同 id 两条）。这里用真实模块按 useAgent 的时序跑一遍——
- * 增量落库（里程碑立即、正文节流）+ 收口 settle——钉住「最多只有一份」。
+ * Symptom-driven: a user reported "messages render repeatedly in the list after the agent loop finishes".
+ * The only data shape that can cause duplication is the same reply appearing twice in conversation.messages
+ * (two different ids, or two entries with the same id). This runs the real modules in useAgent's order —
+ * incremental persistence (milestones immediately, body throttled) + closure settle — pinning down "at most one copy".
  */
 import { describe, expect, it } from 'vitest'
 
@@ -45,7 +45,7 @@ describe('一轮 loop 的落库时序：增量 + 收口最多留一份', () => {
     }
     const assistantId = 'a1'
     const parts: AgentPart[] = []
-    // useAgent 的 flushTurn：拿最新会话，按固定 id 整条替换落库
+    // useAgent's flushTurn: take the latest conversation and replace the whole entry by a fixed id, persist it
     const flush = () => {
       expect(conv.messages.length).toBeGreaterThan(0)
       const next = upsertAssistantInFlight(conv, { id: assistantId, role: 'assistant', parts: [...parts], ts: 1 })
@@ -76,7 +76,7 @@ describe('一轮 loop 的落库时序：增量 + 收口最多留一份', () => {
     })
     if (pendingThrottle) clearTimeout(pendingThrottle)
 
-    // 收口（finally）：settle=true 再落一次
+    // Closure (finally): settle=true persists once more
     const settled = upsertAssistantInFlight(
       conv,
       { id: assistantId, role: 'assistant', parts, ts: 2 },
@@ -86,7 +86,7 @@ describe('一轮 loop 的落库时序：增量 + 收口最多留一份', () => {
     expect(assistantEntries).toHaveLength(1)
     expect(settled.messages).toHaveLength(2)
     expect(settled.inflight).toBeUndefined()
-    // 收口后的正文是完整的一份，没有因为「节流那份 + 收口这份」叠出两段
+    // The closed body is one complete copy; the throttled entry plus the settled entry do not stack into two segments
     const texts = assistantEntries[0].parts.filter((p) => p.type === 'text').map((p) => (p as { text: string }).text)
     expect(texts.join('')).toBe('先读笔记。读完，开讲。')
   })

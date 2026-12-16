@@ -1,5 +1,6 @@
 /**
- * 提示词 XML 分块：顶层标签切块、嵌套标签不拆、代码围栏里的标签不误判。
+ * Prompt XML chunking: split on top-level tags, keep nested tags intact, and do not
+ * misjudge tags inside code fences.
  */
 import { describe, expect, it } from 'vitest'
 import { parsePromptXml } from '../src/lib/promptXml'

@@ -1,41 +1,46 @@
-/* 本文件负责：文档正文与预览排版——正文那一列、预览排版、笔洗、加粗、Agent 富文本 */
-/* ---------- 文档区正文那一列 ---------- */
+/* Purpose of this file: document body and preview typography — the body column, preview layout, brush wash, bold, Agent rich text */
+/* ---------- The body column in the document area ---------- */
 
 /*
- * 文档区里**正文那一列**的宽度：排法可以一种视图一样，列宽只有一个数——
- * 预览、源码、本地文件、试卷副本都收在这一列里居中。切视图时正文不会从 1000
- * 跳到满宽再跳回来（源码视图从前没有上限，大屏上就是一条 1800px 的长行）。
+ * Width of the body column in the document area: layout can differ per view, but there is one single
+ * column width — preview, source, local file, and exam copy all sit centered in this column. When
+ * switching views the body does not jump from 1000 to full width and back (source view previously had no
+ * cap, showing an 1800px long line on wide screens).
  *
- * 默认列宽 **1000px**：一行太长，眼睛回行要横扫；太短则频繁换行，读起来碎。
- * 1000 配 15.81px 的正文（见下面 .note-preview 的 --doc-scale）一行约 59 个汉字，
- * 是长文里舒服的一档；再宽就该分双栏了，那是另一件事。800 是**阅读列的最小宽度**：
- * 见 `.doc-measure.doc-reader`，窗口不够宽时宁可横向滚动，也不把正文压到 800 以下。
+ * Default column width **1000px**: a line that is too long makes the eye sweep horizontally to return;
+ * too narrow wraps frequently and reads fragmented. 1000 paired with 15.81px body text (see --doc-scale
+ * on .note-preview below) gives about 59 CJK characters per line, a comfortable tier for long text;
+ * wider than that would call for two columns, which is another matter. 800 is the **minimum reading
+ * column width**: see `.doc-measure.doc-reader`; when the window is too narrow, horizontal scrolling is
+ * preferred over squeezing the body below 800.
  *
- * **这个数是与导师之间的约定**：正文可能内嵌 HTML + Tailwind 工具类（见
- * lib/docTailwind），导师排版时要按「内容宽度 945px」下尺寸——1000 减掉预览的
- * pl-[32px] pr-[22px]（本地文件是 px-7）。改这里就要同步改系统提示词里的那一句
- * （learn/ai/guides 的正文排版规范），否则模型会照着旧数字排宽度，图上就会挤。
+ * **This number is an agreement with the model**: the body may embed HTML + Tailwind utility classes (see
+ * lib/docTailwind), and the model lays out dimensions against a 945px content width — 1000 minus the
+ * preview's pl-[32px] pr-[22px] (px-7 for local files). Changing this means syncing the corresponding line
+ * in the system prompt (the body layout rules under learn/ai/guides); otherwise the model lays out to the
+ * old number and the layout crowds on screen.
  *
- * 只管宽度与居中，左右内边距各视图自便：源码是编辑框（pl-[32px] pr-[22px]，
- * 与预览的正文左右对齐），预览还要避开左边的标题定位栏。窄于 1000 的格子
- * （分割之后）宽度照旧自适应。
+ * Only width and centering are handled here; left/right padding is up to each view: source is an editor
+ * box (pl-[32px] pr-[22px], aligned with the preview body), and the preview must also clear the left
+ * heading position column. A grid narrower than 1000 (after splitting) stays adaptive in width.
  *
- * **这里不能写 display**：调用方身上挂着 Tailwind 的 flex / block，而无层级的
- * 规则盖得住 @layer 里的工具类，写一行 display 就会把它们的排布悄悄改掉。
+ * **display must not be written here**: the caller carries Tailwind flex / block, and an unlayered rule
+ * overrides utilities in @layer; writing one display line would quietly change their layout.
  */
 .doc-measure {
   width: 100%;
   /*
-   * 默认列宽 1000px，同时保证容器两侧**各留 200px**（合计 400px）：
-   * 窄窗口先让出这 400px，宽屏再把正文停回 1000px，而不是无限铺满。
-   * 这 400px 是竖向划词菜单的落脚处，宽度必须真的让出来。
+   * Default column width 1000px, while keeping **200px on each side** (400px total): a narrow window
+   * gives up these 400px first; a wide screen stops the body back at 1000px instead of filling endlessly.
+   * These 400px are where the vertical word-selection menu lands, so the width must really be given up.
    *
-   * 用户拖过之后，宽度是**这一列自己的行内 width / max-width**（由 ZenResizeHandles 写），
-   * 不经过自定义属性：自定义属性一改，Blink 会把整篇正文标脏重算样式——真实文档八万节点
-   * 一次 `UpdateLayoutTree` 约 300ms、拖动时每帧一次，就是「拖边框卡成幻灯片」；
-   * 即便注册成 `@property inherits: false` 也不够（1.4 万节点仍有 39ms/帧）。
-   * 行内值只脏这一列，样式重算降到个位数元素。上限同样是容器 100% - 400px；
-   * 容器窄于 1020 时由下面 @container 的 `!important` 压回满宽。
+   * After the user drags, the width is this column's own inline width / max-width (written by
+   * ZenResizeHandles), not a custom property: changing a custom property makes Blink mark the whole
+   * body dirty and recalculate styles — a real document with 80k nodes runs about 300ms per UpdateLayoutTree,
+   * once per frame while dragging, the 'dragging the border stutters like slides' symptom; even registering
+   * it as `@property inherits: false` is not enough (14k nodes still show 39ms/frame). Inline values dirty
+   * only this column, dropping style recalculation to single-digit elements. The cap is likewise container
+   * 100% − 400px; when the container is narrower than 1020, the @container `!important` below forces back to full width.
    */
   max-width: min(1000px, calc(100% - 400px));
   margin-inline: auto;
@@ -43,12 +48,13 @@
 }
 
 /*
- * 分栏实时预览（LiveSplitPreview）的正文列**满宽**。
+ * The body column of the live split preview (LiveSplitPreview) is **full width**.
  *
- * 预览栏只占文档区的一半，再套 `.doc-measure` 的 `calc(100% - 400px)` 会被压成
- * 一条窄正文，右侧空出大片白。这里把 400px 的横向留白与居中一并撤掉，正文贴着
- * 预览栏的左右内边距排满；顶栏 / 阅读视图不受影响。阅读列的行内宽度
- * 与 `!important` 也要一起压过，免得拖过的宽度把分栏预览又缩回去。
+ * The preview pane takes only half the document area; applying `.doc-measure`'s `calc(100% - 400px)` on
+ * top would squeeze it into a narrow body with a large empty white on the right. Here the 400px side
+ * whitespace and centering are both removed, and the body fills to the preview pane's own left/right
+ * padding; the top bar / reading view are unaffected. The reading column's inline width and the
+ * `!important` must also be overridden, so a dragged width does not shrink the split preview back again.
  */
 .doc-measure.split-preview-measure {
   width: 100% !important;
@@ -57,32 +63,33 @@
 }
 
 /*
- * 教学文档阅读列：最小宽度 800 且压过 max-width。
- * 容器不够 1200 时 max-width 会算出 <800，但 CSS 规范里 min-width 恒赢，
- * 所以正文列仍保 800，由外层滚动容器横向滚动，不再被压窄。
+ * Teaching document reading column: minimum width 800, outranking max-width.
+ * When the container is under 1200, max-width computes to <800, but per CSS spec min-width always wins,
+ * so the body column still keeps 800 and the outer scroll container scrolls horizontally instead of being squeezed narrower.
  */
 .doc-measure.doc-reader {
   min-width: 800px;
 }
 
 /*
- * 教学文档的顶层块按视口跳过排版。
+ * Top-level blocks of teaching documents skip layout by viewport.
  *
- * 整篇正文（尤其夹着上百个 KaTeX 公式的讲义）一次挂进 DOM 时，Blink 会把
- * 屏外的块也一起布局；切页签的 trace 里单次 Layout 1.84s、布局对象 13,191 个，
- * 就是这么来的。给顶层块 content-visibility:auto：屏内的照常排，屏外的先跳过，
- * 滚动回来再补。contain-intrinsic-size 给一个保守占位，避免首次滚动条从整篇
- * 缩成一小截；`auto` 会记住该块上一次的实际高度。
+ * When the whole body (especially a lecture stuffed with hundreds of KaTeX formulas) is mounted into
+ * the DOM at once, Blink lays out off-screen blocks too; a tab-switch trace shows a single Layout 1.84s
+ * with 13,191 layout objects, which is how this happens. Give top-level blocks content-visibility:auto:
+ * on-screen blocks lay out as usual, off-screen blocks skip first and are filled when scrolled back.
+ * contain-intrinsic-size provides a conservative placeholder, so the first scrollbar does not shrink from
+ * the whole document to a thin sliver; `auto` remembers the block's last actual height.
  *
- * 只挂在教学文档阅读列上：对话气泡、试卷、打印预览等非 .doc-reader 的正文
- * 仍按原样全量排版，语义不变。
+ * Applied only to the teaching document reading column: chat bubbles, exam papers, print previews, and
+ * other non-.doc-reader body content still lay out fully as before; semantics are unchanged.
  */
 .doc-measure.doc-reader .note-preview > * {
   content-visibility: auto;
   contain-intrinsic-size: auto 48px;
 }
 
-/* 公式块自带横向滚动，隔离成独立布局/样式边界，局部状态变化不牵动整篇正文 */
+/* Formula blocks bring their own horizontal scroll, isolated into an independent layout/style boundary so local state changes do not tug the whole body */
 .note-preview .katex-display {
   margin: 1.15em 0;
   overflow-x: auto;
@@ -96,7 +103,8 @@
 }
 
 /*
- * 阅读区自己当容器：窄于 1020 时不看窗口，只看这块正文区实际拿到多少宽度。
+ * The reading area acts as its own container: below 1020 it ignores the window and only looks at how
+ * much width this body area actually received.
  */
 .doc-reader-scroll {
   container-type: inline-size;
@@ -104,9 +112,9 @@
 }
 
 /*
- * 阅读容器 < 1020px：文档满宽，取消 800 下限与「容器 100% - 400」上限；
- * 已拖过的行内宽度也一并作废（这里的 !important 压过行内值），并隐藏两侧拖拽手柄
- * ——此时没有可调的宽度。
+ * Reading container < 1020px: document full width, the 800 floor and the 'container 100% − 400' cap are
+ * removed; any dragged inline width is also discarded (the !important here outranks inline values), and the
+ * side drag handles are hidden — there is no adjustable width at this point.
  */
 @container doc-reader (max-width: 1019.98px) {
   .doc-reader-scroll .doc-measure.doc-reader {
@@ -121,8 +129,9 @@
 }
 
 /*
- * 纯文本只读预览（txt / 代码等没有 Markdown 渲染器的文件）：
- * 保持等宽与原始换行，不假装成排版后的文章；要改仍走页签上的编辑按钮。
+ * Plain-text read-only preview (txt / code and other files without a Markdown renderer):
+ * keep monospace and original line breaks, without pretending to be a typeset article; edits still go
+ * through the edit button on the tab.
  */
 .doc-plain-preview {
   min-height: 100%;
@@ -137,17 +146,17 @@
   tab-size: 2;
 }
 
-/* ---------- 预览排版 ---------- */
+/* ---------- Preview layout ---------- */
 
 .note-preview {
   /*
-    正文的字号只有一个系数：--doc-scale（Ctrl + 滚轮调，见 NodeNote）。
-    这里定的是基准值，文档里其余排版尺寸都是 em，跟着一起等比缩放——
-    改一处就能整篇放大缩小，不会出现标题大了正文没大的错位。
+    The body has a single font-size coefficient: --doc-scale (adjusted with Ctrl + scroll wheel, see NodeNote).
+    This defines the base value; all other layout sizes in the document are em and scale proportionally with it —
+    change one place to zoom the whole document, no mismatch where headings grow but body text does not.
   */
   font-size: calc(14.23px * var(--doc-scale, 1));
   line-height: 1.9;
-  /* 正文比界面再松一点，长段落更易读 */
+  /* Body text is slightly looser than the UI for easier reading of long paragraphs */
   letter-spacing: 0.022em;
   color: var(--color-ink);
   overflow-wrap: break-word;
@@ -157,21 +166,21 @@
   margin-top: 0 !important;
 }
 /*
- * LaTeX / Typst 预览（.tex、.typ 文件与编辑器的分栏）的尺寸是渲染器里写死的 px
- * （text-[13px]、text-[24px] 之类），不跟 em 走：只改 --doc-scale 的话，
- * 页面其余部分放大了，排出来的那张纸纹丝不动。
+ * LaTeX / Typst preview (.tex, .typ files and the editor split pane) sizes are hard-coded px in the
+ * renderer (text-[13px], text-[24px], and the like) and do not follow em: changing only --doc-scale
+ * enlarges the rest of the page but leaves the rendered paper motionless.
  *
- * 这里让整张纸按同一系数 zoom：块宽仍是容器满宽（zoom 会把自动宽度换算回
- * 缩放后的坐标），断行与页高一起变，不会横向溢出。font-size 钉在 13px，
- * 是因为外层 .note-preview 的 font-size 已经乘过 --doc-scale，不钉住的话
- * 没有显式字号的那部分文字会被缩放两次。
+ * Here the whole paper zooms by the same coefficient: block width stays container full width (zoom
+ * converts auto width back into scaled coordinates), and line breaks and page height change together with
+ * no horizontal overflow. font-size is pinned to 13px because the outer .note-preview font-size has
+ * already multiplied by --doc-scale; without pinning, text without an explicit size would be scaled twice.
  */
 .note-preview .latex-document,
 .note-preview .typst-document {
   font-size: 13px;
   zoom: var(--doc-scale, 1);
 }
-/* 渲染失败退回源码块时也保持同一倍率 */
+/* Keep the same scale when falling back to a source block after a render failure */
 .note-preview .latex-fallback {
   font-size: 12.5px;
   zoom: var(--doc-scale, 1);
@@ -184,11 +193,12 @@
   }
 }
 /*
- * 标题的层级靠字号与墨色一起说：
- *   h1 一记朱印（印色，章首点题）→ h2 浓墨 → h3 墨里透印 → h4 次墨。
- * 全部走主题变量，明暗与各主题自动适配；文字描边特性跟随 currentColor，同样成立。
- * h3 的混色与加粗（strong，88/12）同一手法、浓度更高——强调色顺着层级渐隐，
- * 而不是每一级各造一个色相。
+ * Heading hierarchy is conveyed by size and ink together:
+ *   h1 one seal-red stroke (seal color, opens the section) → h2 deep ink → h3 ink with a seal tint → h4 secondary ink.
+ * All go through theme variables and adapt automatically to light/dark and each theme; the text-stroke
+ * feature follows currentColor and holds up the same way. h3's color mix and bold (strong, 88/12) use the
+ * same technique at a stronger concentration — the accent fades along the hierarchy instead of inventing a
+ * new hue per level.
  */
 .note-preview h1,
 .note-preview h2,
@@ -224,21 +234,19 @@
 }
 
 /*
-  跳转命中的标题——一次「朱笔落点」，只有两件事，同一个节拍（1.5s，同一条缓动曲线）：
-    1. 印色笔洗由左向右扫过整行，两端淡出——是「划过」，不是套一个底色方块
-    2. 标题轻轻向上一提（6px 内落定），像被摆正
-  底色之外不画任何线条：曾经有过左缘一道朱条和下缘一道朱线，合起来像给这块底
-  描了边框，看着别扭，都去掉了（标题自己那条细线是文档排版，不属于这一段）。
-  左侧留白比右侧给得多，字不贴着底色边缘。
-  缓动滚到位时视口里往往同时有两个标题（上一节的尾巴 + 这一节的开头），
-  只凭滚动停下看不出到的是哪一个——这一笔就是给眼睛的落点。
-  由 lib/headingFlash 加上/摘掉这个类来触发，时长两边要一致（1.5s）。
+  The heading reached by a jump — one 'red-brush landing point', only two actions on the same beat (1.5s, same easing curve):
+    1. The seal-colored brush wash sweeps the whole line left to right, fading out at both ends — a 'stroke across', not a base color box
+    2. The heading lifts gently up (settles within 6px), as if being set straight
+  No lines are drawn beyond the base: there used to be a red bar on the left edge and a red line on the bottom edge, together reading like a border around this block, which looked awkward, so both were removed (the heading's own thin rule is document typography and does not belong here).
+  Left inset is larger than the right, so the text does not hug the base edge.
+  When the easing lands, the viewport often holds two headings at once (tail of the previous section + start of this one); the scroll stop alone cannot tell which one was reached — this stroke is the landing point for the eye.
+  This class is added/removed by lib/headingFlash to trigger; the duration must match on both sides (1.5s).
 */
 .moji-head-hit {
   position: relative;
   animation: moji-head-lift 1.5s cubic-bezier(0.22, 0.9, 0.3, 1) both;
 }
-/* 笔洗：两端淡出，没有硬边；左侧 inset 更大 = 字左边留出气 */
+/* Brush wash: fades out at both ends, no hard edge; larger left inset = breathing room on the left of the glyphs */
 .moji-head-hit::before {
   content: '';
   position: absolute;
@@ -290,7 +298,7 @@
 .note-preview a:hover {
   color: var(--color-seal-deep);
 }
-/* 加粗：浓墨微温，字重加粗并撑开微小字距，与正文自然拉开层次但不过分刺眼 */
+/* Bold: deep ink with a warm touch, weight thickened and tracking slightly opened, separating naturally from the body without being harsh */
 .note-preview strong,
 .note-preview b {
   font-weight: 700;
@@ -299,7 +307,7 @@
   color: color-mix(in srgb, var(--color-ink-strong) 88%, var(--color-seal-deep) 12%);
 }
 
-/* 斜体：倾斜字态配以典雅沉静的文墨色，与正文及粗体温和区分，差距克制不突兀 */
+/* Italic: slanted upright with an elegant, quiet text-ink color, distinguished gently from body and bold; the gap is restrained, not abrupt */
 .note-preview em,
 .note-preview i {
   font-style: italic;
@@ -307,7 +315,7 @@
   color: color-mix(in srgb, var(--color-quote-ink) 72%, var(--color-seal-deep) 28%);
 }
 
-/* 粗斜体双重强调 */
+/* Bold italic: double emphasis */
 .note-preview strong em,
 .note-preview em strong,
 .note-preview b i,
@@ -339,24 +347,27 @@
   margin-left: -1.3em;
 }
 /**
- * 复选框（自查清单）。
+ * Checkboxes (self-check lists).
  *
- * 选择器用**后代**而不是 `li > input`：清单有两种写法，模型两种都用——
- * 1. GFM 任务列表 `- [ ] 文字` → `<li><input>…`;
- * 2. 正文里直接写 HTML（提示词里就是这么建议的）：`<input type="checkbox" id="nt-1">
- *    <label for="nt-1">文字</label>` → 这是**段落里的行内元素，根本没有 li**。
- * 只写 li 那一版时第 2 种完全落空，方框紧贴着正文、还比文字高半头。
+ * The selector uses descendant combinator rather than `li > input`: there are two list styles, and the
+ * model uses both —
+ * 1. GFM task list `- [ ] text` → `<li><input>…`;
+ * 2. Raw HTML written directly in the body (the prompt recommends this): `<input type="checkbox" id="nt-1">
+ *    <label for="nt-1">text</label>` → this is an inline element inside a paragraph, with no li at all.
+ * With only the li version, the second case falls through entirely, the box hugging the body and standing
+ * half a head taller than the text.
  *
- * 三条声明各自解决什么：
- * - `width/height: 1em`：方框跟着字号走，和文字同一个尺度；
- * - `vertical-align: -0.125em`：**对齐汉字的中腰**。实测（Chromium）——汉字「我」的墨迹
- *   在基线上方 0.88em ~ 下方 0.12em，中心在**基线上方 0.375em**；而 `middle` 只把方框中心
- *   抬到 0.25em（那是拉丁小写 x 的高度），所以中文行里方框总是低半头。
- *   vertical-align 定的是方框**底边**的位置：底边落在基线上方 -0.125em 时，
- *   1em 高的方框中心正好在 0.375em 处。表意文字的 em 网格是标准化的，换字体也成立。
- * - `margin-right`：表单控件本来有 UA 默认边距，被 Tailwind 的 preflight 统一清零了，
- *   于是方框和第一个字之间一个像素都不剩——这里自己给回来。
- * 同时覆盖对话区（.moji-agent-md）与正文（.note-preview），两处都有清单。
+ * What each of the three declarations solves:
+ * - `width/height: 1em`: the box follows the font size, on the same scale as the text;
+ * - `vertical-align: -0.125em`: **aligns the middle waist of the CJK glyph**. Measured (Chromium) — the
+ *   ink of the glyph 「我」 sits from 0.88em above baseline to 0.12em below, center at **0.375em above
+ *   baseline**; `middle` only raises the box center to 0.25em (the Latin lowercase x height), so the box
+ *   always sits half a head low in Chinese lines. vertical-align sets the box **bottom edge** position: when
+ *   the bottom edge lands at −0.125em above baseline, the 1em box center lands exactly at 0.375em. The
+ *   ideograph em grid is standardized, so it holds across fonts.
+ * - `margin-right`: form controls carry UA default margins, cleared by Tailwind's preflight, leaving
+ *   zero pixels between the box and the first glyph; this restores it here.
+ * It covers both the chat area (.moji-agent-md) and the body (.note-preview); both hold lists.
  */
 .note-preview input[type='checkbox'],
 .moji-agent-md input[type='checkbox'] {
@@ -411,7 +422,7 @@
 .note-preview td {
   border: 1px solid var(--color-line-strong);
   padding: 0.42em 0.95em;
-  /* 默认居中，与编辑器表格表单一致；分隔行里显式 :--- / ---: 的内联样式会覆盖它 */
+  /* Default center, matching the editor's table form; explicit inline :--- / ---: styles in separator rows override it */
   text-align: center;
 }
 .note-preview th {
@@ -428,15 +439,15 @@
   border-top: 1px solid var(--color-line-strong);
 }
 /*
- * 正文里的图片：宽度不许超过容器，高度按比例走。
+ * Images in the body: width must not exceed the container; height follows proportionally.
  *
- * `display` 这一条是**修 bug**，不是随手加的：Tailwind 的 preflight 把所有
- * `img` 设成了 `display: block`（它认为图片是「一块内容」）。于是 README 顶上那排
- * 徽章——`[![Python](…)](…)` 一行一枚连着写——每一枚都独占一行，在 GitHub 上并排
- * 流开的一排徽章，到了这里竖着摞成一列；句子中间的图也会把整行顶断。
- * 正文里的图是**文字流的一员**，这里显式改回行内；`vertical-align: middle`
- * 顺带消掉行内图片下方那截基线空隙（不然徽章会与相邻文字错开半行）。
- * preflight 由 `@import 'tailwindcss'` 带进来，动不了它，只能在正文这一层改回来。
+ * This `display` rule is a **bug fix**, not an afterthought: Tailwind's preflight sets every
+ * `img` to `display: block` (it treats images as 'a block of content'). So the badge row at the top of
+ * a README — `[![Python](…)](…)` written one per line — each badge took its own row; badges that flow
+ * side by side on GitHub stack vertically into a column here, and an image mid-sentence breaks the whole line.
+ * A body image is **a member of the text flow**; this explicitly sets it back to inline; `vertical-align: middle`
+ * also removes the baseline gap under inline images (otherwise badges sit half a line off adjacent text).
+ * Preflight is pulled in by `@import 'tailwindcss'` and cannot be edited; it can only be set back here on the body layer.
  */
 .note-preview img {
   display: inline-block;
@@ -445,17 +456,18 @@
   border-radius: 4px;
 }
 /*
- * 图片外面包着的链接（`[![图](x)](y)`）：链接跟着图一起留在文字流里，
- * 别把整行占成一块（图本身的行内由上面那条保证，链接若被顶成块，图照样另起一行）。
+ * The link wrapping an image (`[![img](x)](y)`): the link stays in the text flow with the image,
+ * do not occupy the whole line as a block (the image's inline status is guaranteed by the rule above;
+ * if the link is pushed to block, the image still starts a new line).
  */
 .note-preview a:has(> img),
 .moji-agent-md a:has(> img) {
   display: inline;
 }
 
-/* ---------- Agent 富文本：可折叠面板、图注、SVG 图示、活动图 ---------- */
-/* 这些元素由 Agent 直接写在 Markdown 里（含内嵌 <style>/<svg>），这里只给通用外观，
-   具体的动画与配色由 Agent 内嵌的、带唯一前缀的 CSS 负责。 */
+/* ---------- Agent rich text: collapsible panels, captions, SVG diagrams, activity diagrams ---------- */
+/* These elements are written by the Agent directly in Markdown (including embedded <style>/<svg>); here only generic appearance is given,
+   while the specific animation and colors are handled by the Agent's embedded, uniquely prefixed CSS. */
 .note-preview details.md-fold {
   margin: 1em 0;
   border: 1px solid var(--color-line);
@@ -498,7 +510,7 @@
 .note-preview svg {
   max-width: 100%;
 }
-/* 数学公式：与正文墨色及主题印色融合，透明底色，直角利落排版（严禁圆角边框） */
+/* Math formulas: blended with body ink and the theme's seal color, transparent background, square-cornered crisp layout (rounded borders are forbidden) */
 .note-preview .katex {
   font-size: 1.06em;
   color: color-mix(in srgb, var(--color-seal-deep) 65%, var(--color-ink) 35%);
@@ -518,7 +530,7 @@
   border-radius: 0 !important;
 }
 
-/* ---------- 双栏实时对照预览光标所在行元素突出高亮 ---------- */
+/* ---------- Two-column live comparison preview: highlight the element on the cursor's line ---------- */
 .split-preview-active-element {
   background-color: color-mix(in srgb, var(--color-seal, #38bdf8) 12%, transparent) !important;
   outline: 1.5px solid color-mix(in srgb, var(--color-seal, #38bdf8) 35%, transparent) !important;

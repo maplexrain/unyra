@@ -71,17 +71,17 @@ describe('窗口管理与关窗最小化到托盘策略', () => {
       restore: vi.fn(),
     }
 
-    // 辅助窗口（如预热的截图窗口）在 Z-order 最前
+    // Auxiliary window (e.g. the warmed-up screenshot window) sits at the front of the Z-order
     mockWindows.push(screenshotWin, realMainWin)
 
-    // 若未注入主窗口引用，会误命中列表首位（辅助窗口）
+    // Without injecting the main window reference, it wrongly matches the list's first entry (the auxiliary window)
     expect(mainWindow()?.id).toBe('screenshot')
 
-    // 注入真实主窗口引用后
+    // After injecting the real main window reference
     setMainWindow(realMainWin as any)
     expect(mainWindow()?.id).toBe('main')
 
-    // showMainWindow 必须唤醒真实主窗口，而非截图窗口
+    // showMainWindow must wake the real main window, not the screenshot window
     showMainWindow()
     expect(realMainWin.show).toHaveBeenCalled()
     expect(realMainWin.focus).toHaveBeenCalled()
@@ -154,10 +154,10 @@ describe('窗口管理与关窗最小化到托盘策略', () => {
     const event = { preventDefault: vi.fn() }
     closeListeners[0](event)
 
-    // 关窗动作被拦截，同时窗口执行 hide() 收进托盘
+    // The close action is intercepted, and the window runs hide() to go to the tray
     expect(event.preventDefault).toHaveBeenCalled()
     expect(win.hide).toHaveBeenCalled()
-    // 不应触发询问事件
+    // The ask event must not fire
     expect(win.webContents.send).not.toHaveBeenCalled()
   })
 

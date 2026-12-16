@@ -28,7 +28,7 @@ describe('annotation doc anchor', () => {
     const { root, source } = makeRoot()
     const first = mark('first', 0, 2, '甲词')
     const second = mark('second', 6, 8, '甲词')
-    hydrateAnnotations(root, [first, second], undefined, source)
+    hydrateAnnotations(root, [first, second], source)
 
     const spans = Array.from(root.querySelectorAll<HTMLElement>('.moji-anno'))
     expect(spans.map((s) => s.textContent)).toEqual(['甲词', '甲词'])
@@ -39,7 +39,7 @@ describe('annotation doc anchor', () => {
     const { root, source } = makeRoot()
     const first = mark('first', 0, 2, '甲词')
     const second = mark('second', 6, 8, '甲词')
-    hydrateAnnotations(root, [first, second], undefined, source)
+    hydrateAnnotations(root, [first, second], source)
 
     const secondText = Array.from(root.querySelectorAll<HTMLElement>('.moji-anno')).find(
       (s) => s.dataset.annoId === annotationDomKey(second),
@@ -55,7 +55,7 @@ describe('annotation doc anchor', () => {
     const { root, source } = makeRoot()
     const first = mark('first', 0, 2, '甲词')
     const second = mark('second', 6, 8, '甲词')
-    hydrateAnnotations(root, [first, second], undefined, source)
+    hydrateAnnotations(root, [first, second], source)
 
     syncAnnotations(root, [first, second], [second], source)
     const spans = Array.from(root.querySelectorAll<HTMLElement>('.moji-anno'))
@@ -69,7 +69,7 @@ describe('annotation doc anchor', () => {
     const { root, source } = makeRoot()
     const first = mark('first', 0, 2, '甲词')
     const second = mark('second', 6, 8, '甲词')
-    hydrateAnnotations(root, [second], undefined, source)
+    hydrateAnnotations(root, [second], source)
 
     syncAnnotations(root, [second], [first, second], source)
     const spans = Array.from(root.querySelectorAll<HTMLElement>('.moji-anno'))

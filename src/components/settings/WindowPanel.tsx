@@ -127,7 +127,7 @@ export function WindowPanel({ onToast }: { onToast: (msg: string) => void }) {
         </div>
       </section>
 
-      {/* 托盘快捷操作卡片 */}
+      {/* Tray shortcut actions card */}
       <section className="rounded-xl border border-line bg-card/60 p-3.5">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-start gap-2.5">

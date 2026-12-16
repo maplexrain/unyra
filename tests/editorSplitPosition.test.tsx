@@ -1,11 +1,14 @@
 // @vitest-environment happy-dom
 /**
- * 分栏实时预览的**位置口径**（LiveSplitPreview）：
- * - 默认**编辑在左、预览在右**（2026-11-14 改：原先预览在左）；
- * - 对调广播（:preview switch / 双击分割线）互换两列；
- * - 旧持久化记录（无 v 标记）迁移：对调标记一次性回默认——旧默认下没对调过的文件
- *   直接拿新默认；手动对调到「编辑在左」的文件视觉不变。开合与比例原样保留。
- *   （v2 起「对调」的基准换成编辑在左，落盘记录带 v:2 标记区分新旧语义。）
+ * The **position baseline** for split-pane live preview (LiveSplitPreview):
+ * - default **editor left, preview right** (changed 2026-11-14: preview used to be left);
+ * - the swap broadcast (:preview switch / double-click the divider) exchanges the two
+ *   columns;
+ * - legacy persisted records (no v marker) are migrated: the swap flag resets to default once
+ *   — files never swapped under the old default take the new default directly; files manually
+ *   swapped to "editor left" look unchanged. Open/closed state and ratio are preserved.
+ *   (Since v2 the "swap" baseline is editor left, and on-disk records carry the v:2 marker
+ *   to distinguish old and new semantics.)
  */
 import { describe, it, expect, vi } from 'vitest'
 import { readFileSync } from 'node:fs'
@@ -15,7 +18,7 @@ import LiveSplitPreview from '../src/components/learn/editor/LiveSplitPreview'
 import { swapEditorPreview } from '../src/components/learn/editor/previewBus'
 import type { LocalImageResolver } from '../src/lib/docImages'
 
-/** 渲一份开着分栏的 LiveSplitPreview（children 是编辑器桩） */
+/** Render a LiveSplitPreview with split pane open (children is the editor stub) */
 async function renderSplit(
   key: string,
   value = '# 标题',
@@ -39,7 +42,7 @@ async function renderSplit(
   return { host, root }
 }
 
-/** 分栏容器里的两个正文列（跳过中间的分割条），按 DOM 顺序 */
+/** The two body columns in the split container (skip the middle divider), in DOM order */
 function bodyPanes(host: HTMLElement): [HTMLElement, HTMLElement] {
   const container = host.firstElementChild as HTMLElement
   const panes = Array.from(container.children).filter(
@@ -64,7 +67,7 @@ describe('分栏默认位置与对调 (LiveSplitPreview)', () => {
     const { host, root } = await renderSplit('pos-default')
     const [first, second] = bodyPanes(host)
     expect(editorIn(first)).toBe(true)
-    // 预览栏的识别子：Markdown 渲染容器（「实时对照预览」角标已摘除，不再是识别子）
+    // Preview-pane recognizer: the Markdown render container (the "live side-by-side preview" badge was removed, so it is no longer the recognizer)
     expect(second.querySelector('.note-preview')).not.toBeNull()
     await close(host, root)
   })
@@ -88,17 +91,17 @@ describe('分栏默认位置与对调 (LiveSplitPreview)', () => {
   })
 
   it('旧记录（无 v 标记）迁移：对调标记一次性回默认，开合与比例保留——手动对调到编辑在左的文件视觉不变', async () => {
-    // 旧语义 isSwapped=true = 从「预览在左」对调成编辑在左（用户眼前的布局）
+    // Old semantics: isSwapped=true = swapped from "preview left" to editor left (the layout the user sees)
     localStorage.setItem(
       'moji:split-preview:pos-legacy',
       JSON.stringify({ isOpen: true, splitRatio: 62, isSwapped: true }),
     )
     const { host, root } = await renderSplit('pos-legacy')
     const [first] = bodyPanes(host)
-    // 视觉不变：编辑还在左；比例原样保留（源码栏永远 splitRatio%）
+    // Look unchanged: editor still on the left; ratio preserved as-is (source column is always splitRatio%)
     expect(editorIn(first)).toBe(true)
     expect(first.getAttribute('style')).toContain('62%')
-    // 迁移落盘：v2 记录 isSwapped=false（新语义的编辑在左）
+    // Migrated record on disk: v2 record isSwapped=false (new semantics: editor left)
     const saved = JSON.parse(localStorage.getItem('moji:split-preview:pos-legacy') ?? '{}')
     expect(saved.v).toBe(2)
     expect(saved.isSwapped).toBe(false)

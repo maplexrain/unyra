@@ -1,8 +1,9 @@
 /**
- * 注入类别的判据（见 agent/messageKind）。
+ * Criteria for injection category (see agent/messageKind).
  *
- * 它决定两件界面上的事：画不画分界条、并进不并进过程组。判错的形态是「对话流里
- * 多出一条挤满提示词的横线」——不报错、不崩，只有用例说得清什么才算对。
+ * It decides two UI things: whether to draw a divider bar, and whether to fold into the process
+ * group. A wrong judgment shows as "an extra horizontal line packed with prompts in the
+ * conversation flow" — no error, no crash; only the cases say what counts as correct.
  */
 import { describe, expect, it } from 'vitest'
 

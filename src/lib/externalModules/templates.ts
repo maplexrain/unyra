@@ -212,7 +212,7 @@ export default {
 `
 }
 
-/** 课堂音效：play(v, kit) 里用 kit.tone / kit.noise 合成，避免依赖应用内部实现 */
+/** Classroom sound: inside play(v, kit) it synthesizes via kit.tone / kit.noise, avoiding any dependency on internal app implementation */
 export function classroomSoundTemplate(def: {
   name: string
   label: string

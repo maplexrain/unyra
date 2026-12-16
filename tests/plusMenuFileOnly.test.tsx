@@ -1,6 +1,7 @@
 /**
- * 输入框「更多」菜单：文件 + 压缩两项。
- * 对话历史、超级导师设置等更旧的入口不再出现在这一层；压缩是手动压缩入口。
+ * Composer "more" menu: two items, file and compact.
+ * Older entries such as conversation history and super-tutor settings no longer appear in
+ * this layer; compact is the manual compaction entry.
  */
 // @vitest-environment happy-dom
 import { createElement } from 'react'

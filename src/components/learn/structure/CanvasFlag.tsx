@@ -1,15 +1,19 @@
 /* eslint-disable react-refresh/only-export-components */
 /**
- * 拓扑画布上的「Flag」——全局唯一的定位红旗。
+ * The 'Flag' on the topology canvas — the globally unique location marker.
  *
- * 交互分两层：
- * - 右侧居中的圆钮里就是那面旗。没有旗时从圆钮里把旗拖进画布，松手处就是旗杆落点；
- * - 有旗时圆钮里的旗变灰，点圆钮把镜头带到旗的位置，圆钮下方出现「召回」把旗收回。
+ * Interaction has two layers:
+ * - The flag in front of the node list at the lower-left is the entry. With no flag, drag it into
+ *   the canvas; where it is dropped is the pole's landing point.
+ * - When a flag exists, it greys out; clicking pans the camera to its position, and a 'recall'
+ *   appears beside it to pull the flag back.
  *
- * 画布上的旗不经过主画布的指针状态机（否则拖动旗会顺手拖起卡片、拉选框）：
- * 自己捕获指针、自己换算世界坐标，松手才把新坐标交回画布。抓起来时旗面抬高、
- * 地面投影留在落点；松手落回盖住影子。红旗只有一个，新落点直接覆盖旧落点，
- * 是否允许“再来一面”由数据结构本身保证。
+ * The on-canvas flag does not go through the main canvas's pointer state machine (otherwise
+ * dragging the flag would pick up cards or draw a selection box): it captures the pointer itself,
+ * computes world coordinates itself, and hands the new coordinates back to the canvas on release.
+ * While picked up, the flag lifts and its ground projection stays at the landing point; on release
+ * it settles back over the shadow. There is one red flag only; a new landing overwrites the old
+ * one, and whether 'another one' is allowed is guaranteed by the data structure itself.
  */
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
@@ -20,10 +24,10 @@ import { FLAG_ANCHOR, FlagGlyph, FlagProjectionShadow } from './CanvasFlagArt'
 
 export { FlagGlyph } from './CanvasFlagArt'
 
-/** 画布上那面旗的显示尺寸（宽高比 4:5，与 FlagGlyph 的 viewBox 一致） */
+/** Display size of the on-canvas flag (4:5 aspect, matching FlagGlyph's viewBox) */
 const MARKER_WIDTH = 36
 const MARKER_HEIGHT = 45
-/** 拖出圆钮时跟着指针走的那面影子 */
+/** The ghost shadow that follows the pointer while dragging out the handle */
 const GHOST_WIDTH = 40
 const GHOST_HEIGHT = 50
 
@@ -39,8 +43,9 @@ interface FlagButtonProps {
 }
 
 /**
- * 右侧圆钮。拖动只在“还没有旗”时开启；已经有旗时它就是跳转按钮，
- * 再拖只会移动画布上的那面旗（见 CanvasFlagMarker），不会复制出第二面。
+ * The lower-left flag entry (hung at the front of the node list). Dragging is enabled only when
+ * 'there is no flag yet'; once a flag exists it is the jump button, and further dragging only
+ * moves the on-canvas flag (see CanvasFlagMarker) — a second one is never copied.
  */
 export function CanvasFlagButton({ flag, containerRef, toWorld, onPlace, onJump, onClear }: FlagButtonProps) {
   const dragRef = useRef<{
@@ -58,13 +63,13 @@ export function CanvasFlagButton({ flag, containerRef, toWorld, onPlace, onJump,
 
   const onPointerDown = (event: ReactPointerEvent<HTMLButtonElement>) => {
     stop(event)
-    // 已有旗：这一下属于点击跳转，不进入拖放态
+    // Flag already exists: this press is a jump click, do not enter drag state
     if (flag) return
     event.preventDefault()
     try {
       event.currentTarget.setPointerCapture(event.pointerId)
     } catch {
-      // 没有指针捕获也能靠 pointermove；补一个兜底，不阻断交互
+      // Without pointer capture we can still rely on pointermove; a fallback that does not block interaction
     }
     dragRef.current = {
       pointerId: event.pointerId,
@@ -91,12 +96,13 @@ export function CanvasFlagButton({ flag, containerRef, toWorld, onPlace, onJump,
     try {
       event.currentTarget.releasePointerCapture(event.pointerId)
     } catch {
-      // 捕获已经丢了：无需处理
+      // Capture already lost: nothing to handle
     }
     if (canceled || !drag.moved) return
     /*
-     * 拖动结束后浏览器仍会补一个 click；不压掉它，刚放下的旗会立刻被当成“点击跳转”
-     * 跳到它自己身上（看起来像镜头莫名弹了一下）。只压这一下。
+     * After drag ends the browser still fires a click; if not suppressed, the just-dropped flag
+     * would immediately be treated as a 'jump click' and jump to itself (the camera looks like it
+     * bounced for no reason). Suppress this one click only.
      */
     suppressClickRef.current = true
     window.setTimeout(() => {
@@ -123,7 +129,7 @@ export function CanvasFlagButton({ flag, containerRef, toWorld, onPlace, onJump,
   return (
     <div
       data-canvas-flag-control="true"
-      className="absolute right-4 top-1/2 z-20 flex -translate-y-1/2 flex-col items-center gap-2"
+      className="relative flex items-center gap-1.5 self-center"
       onPointerDown={stop}
     >
       <button
@@ -185,8 +191,9 @@ interface FlagMarkerProps {
 }
 
 /**
- * 画布里的那面旗。它和卡片一样活在世界坐标里，所以缩放/平移时跟着走；
- * 拖动时先改本地预览，松手才写结构图——一张干净的操作只进一次撤回栈。
+ * The on-canvas flag. Like cards it lives in world coordinates, so it follows on zoom/pan;
+ * while dragging, the local preview changes first and the structure graph is written on release
+ * — one clean operation enters the undo stack once.
  */
 export function CanvasFlagMarker({ flag, toWorld, onChange }: FlagMarkerProps) {
   const dragRef = useRef<{
@@ -205,7 +212,7 @@ export function CanvasFlagMarker({ flag, toWorld, onChange }: FlagMarkerProps) {
     setPreview(null)
   }, [flag.x, flag.y])
 
-  // 指针在画布外松开、窗口失焦时也要把旗子放下，避免一直停在提起状态
+  // Also drop the flag when the pointer is released outside the canvas or the window blurs, so it does not stay picked up
   useEffect(() => {
     if (!picked) return
     const drop = () => setPicked(false)
@@ -226,7 +233,7 @@ export function CanvasFlagMarker({ flag, toWorld, onChange }: FlagMarkerProps) {
     try {
       event.currentTarget.setPointerCapture(event.pointerId)
     } catch {
-      // 同上：不阻断指针移动
+      // Same as above: do not block pointer movement
     }
     dragRef.current = {
       pointerId: event.pointerId,
@@ -256,7 +263,7 @@ export function CanvasFlagMarker({ flag, toWorld, onChange }: FlagMarkerProps) {
     try {
       event.currentTarget.releasePointerCapture(event.pointerId)
     } catch {
-      // 捕获已经丢了：无需处理
+      // Capture already lost: nothing to handle
     }
     const point = canceled ? null : previewRef.current
     previewRef.current = null

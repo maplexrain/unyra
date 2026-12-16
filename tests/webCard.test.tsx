@@ -1,7 +1,9 @@
 // @vitest-environment happy-dom
 /**
- * 网页卡的卡面（2026-12-05 需求）：不显示 url；标题行带站点 logo；标题下面是页面截图，
- * 没截图时给同高占位。断言锁在「present 吐什么」+「WebCardRow 画什么」两层。
+ * Web card face (2026-12-05 requirement; revised 2026-12-16): no url shown; the title row carries
+ * the site logo; below the title is the page screenshot when present. Without a screenshot the
+ * card stays compact — no placeholder or reserved screenshot area.
+ * Assertions are pinned at two layers: "what present emits" + "what WebCardRow renders".
  */
 import { act, createElement } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -10,10 +12,10 @@ import { setLocale } from '../src/i18n'
 import { webKindSpec } from '../src/learn/v4/kinds/web'
 import {
   CARD_FRAME_H,
+  CARD_H,
   CARD_META_ROW,
   CARD_PAD_B,
   OUTLINE_HEAD,
-  WEB_CARD_H,
   webShotHeight,
 } from '../src/learn/v4/canvasMetrics'
 import type { NodeRecord } from '../src/learn/v4/types'
@@ -61,7 +63,7 @@ describe('网页卡的呈现', () => {
       icon: 'data:image/png;base64,A',
       shot: 'data:image/jpeg;base64,B',
     })
-    // url 不进呈现：卡面上看不到地址
+    // The url does not enter presentation: no address on the card face
     expect(p.subtitle).not.toContain('example.com')
     expect(p.title).not.toContain('example.com')
   })
@@ -82,9 +84,12 @@ describe('网页卡的呈现', () => {
     expect(p.web?.shot).toBeUndefined()
   })
 
-  it('卡高 = 标题框 + 截图区（截图区按比例撑开）', () => {
-    expect(WEB_CARD_H).toBe(CARD_FRAME_H + OUTLINE_HEAD + CARD_META_ROW + webShotHeight() + CARD_PAD_B)
-    expect(webKindSpec.canvas.measureHeight(node({}), {} as never)).toBe(WEB_CARD_H)
+  it('有截图时卡高 = 标题框 + 截图区（按比例撑开）；无截图时保持普通卡高度', () => {
+    expect(webKindSpec.canvas.measureHeight(node({ shot: 'data:image/jpeg;base64,B' }), {} as never)).toBe(
+      CARD_FRAME_H + OUTLINE_HEAD + CARD_META_ROW + webShotHeight() + CARD_PAD_B,
+    )
+    expect(webKindSpec.canvas.measureHeight(node({}), {} as never)).toBe(CARD_H)
+    expect(webKindSpec.canvas.measureHeight(node({ url: '' }), {} as never)).toBe(CARD_H)
   })
 
   it('有截图就完整显示（按截图比例撑高、不可拖拽）', () => {
@@ -100,12 +105,12 @@ describe('网页卡的呈现', () => {
     expect((img as HTMLElement).style.height).toBe(`${webShotHeight(1.25)}px`)
   })
 
-  it('没截图就给同高占位，说清为什么空着', () => {
+  it('没截图时不渲染占位，也不保留截图区域', () => {
     const host = render(createElement(WebCardRow, { card: {} as unknown as CardView }))
     expect(host.querySelector('img')).toBeNull()
-    const box = host.querySelector('[style*="height"]') as HTMLElement
-    expect(box.style.height).toBe(`${webShotHeight()}px`)
-    expect(host.textContent).toContain('打开这一页后会留下截图')
+    expect(host.querySelector('[style*="height"]')).toBeNull()
+    expect(host.firstElementChild).toBeNull()
+    expect(host.textContent).toBe('')
   })
 
   it('待绑定的卡出地址输入框：回车提交，把地址交给宿主绑一次', () => {
@@ -119,7 +124,9 @@ describe('网页卡的呈现', () => {
     const input = host.querySelector('input')
     expect(input).toBeTruthy()
     expect(host.querySelector('img')).toBeNull()
-    // 受控输入：用原生 setter + input 事件把字写进去，React 才认
+    expect(host.textContent).not.toContain('待绑定页面')
+    expect(host.querySelector('[style*="min-height"], [style*="minHeight"]')).toBeNull()
+    // Controlled input: write the text via the native setter + input event so React recognizes it
     const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set
     act(() => {
       setter?.call(input, '  https://example.com/x  ')

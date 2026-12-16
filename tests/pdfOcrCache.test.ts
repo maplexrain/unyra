@@ -43,7 +43,7 @@ describe('PDF OCR 缓存合并', () => {
   })
 
   it('节点回流的旧快照不能冲掉本地新识别的页', () => {
-    // 本地已经有 1、2 页，节点快照还停留在只有第 1 页的时刻
+    // Pages 1 and 2 already exist locally; the node snapshot is still at the moment when only page 1 existed
     const local = cache({ '1': page(10), '2': page(20) })
     const merged = mergeOcrCaches(local, cache({ '1': page(10) }))
     expect(merged).toBe(local)

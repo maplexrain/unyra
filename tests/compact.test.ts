@@ -1,10 +1,11 @@
 /**
- * 上下文压缩的单元用例（见 learn/compact）。
+ * Unit tests for context compaction (see learn/compact).
  *
- * 压缩这一层错了不会报错，只会**悄悄变傻**：摘要没生效（上下文一直涨）、
- * 该失活的没失活（模型同时看到摘要和原文，前后矛盾）、把没做完的事丢了
- * （下一步接着干的时候从零开始）。所以这里钉的是：摘要怎么成形、应用之后剩下什么、
- * 旧结构怎么折算、以及「值不值得压」的判据。
+ * A wrong compaction layer fails silently, only **getting quietly dumber**: the summary
+ * does not take effect (context keeps growing), what should be retired stays live (the model
+ * sees both summary and original, contradicting itself), or unfinished work is dropped (the
+ * next step starts from zero). Pinned here: how the summary forms, what remains after it is
+ * applied, how the old structure is converted, and the "worth compacting" criterion.
  */
 import { describe, expect, it } from 'vitest'
 
@@ -61,7 +62,7 @@ describe('摘要成形（api.compact 的入参）', () => {
     expect(out.summary.text).toBe(LONG.trim())
     expect(out.summary.tasks).toEqual(['把「导数」那一节的第三节补完'])
     expect(out.summary.at).toBe(123)
-    // 还没应用：旧消息还活着，等本轮 loop 结束才失活（见 applyCompaction）
+    // Not applied yet: old messages stay live and are retired only after this loop ends (see applyCompaction)
     expect(out.summary.pending).toBe(true)
   })
 
@@ -165,9 +166,9 @@ describe('手动压缩：快照正文直接成为唯一上下文', () => {
 describe('值不值得压', () => {
   it('到阈值、而且确实有东西可压', () => {
     expect(shouldCompact(MIN_ACTIVE_MESSAGES, 0.8, 0.7)).toBe(true)
-    // 还没到阈值：不压
+    // Below threshold: no compaction
     expect(shouldCompact(20, 0.5, 0.7)).toBe(false)
-    // 消息太少：压了省不下什么，还白起一轮工作流
+    // Too few messages: compaction saves little and only starts a workflow for nothing
     expect(shouldCompact(MIN_ACTIVE_MESSAGES - 1, 0.9, 0.7)).toBe(false)
   })
 })

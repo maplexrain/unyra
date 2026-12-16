@@ -1,9 +1,12 @@
 /**
- * api.mcp 的入参归一化回归（用户 2026-12-03 转来的 agent 实测反馈）。
+ * Regression for api.mcp argument normalization (field feedback from the agent
+ * forwarded by the user on 2026-12-03).
  *
- * 关键教训：`wrapApi` 传给 api 实现的是**一个参数数组**，不是平铺参数。
- * 上一版把回调写成 `(server, tool, args)`，于是 call / readResource / prompt 拿到的是整个数组，
- * 校验永远失败——表现为「明明传了还回『要指定 tool 名』」，且不存在的服务器也静默落到第一台。
+ * Key lesson: `wrapApi` passes the api implementation **one array of arguments**,
+ * not spread arguments. The previous version wrote the callback as `(server, tool, args)`,
+ * so call / readResource / prompt received the whole array and validation always failed —
+ * it reported "tool name must be specified" even though one was passed, and an unknown
+ * server silently fell back to the first one.
  */
 import { beforeEach, describe, expect, it } from 'vitest'
 import { installMcp } from '../src/agent/sandbox/api/mcp'

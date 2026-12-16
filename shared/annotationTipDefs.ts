@@ -1,59 +1,52 @@
 /**
- * 注解悬浮卡（hover tip）的唯一事实来源：尺寸 / 间距 / 字号 / 阴影 / 类名。
+ * Shared geometry / spacing / shadow / class-name definitions for annotation tips.
  *
- * 三个使用方，各自只保留「怎么摆」：
- * - 文档正文：src/lib/annotation/popup.ts（命令式 DOM，浮层是全局单例）
- * - PDF 页：src/components/learn/pdf/PdfExplain.tsx（React，tip 是绝对定位）
- * - 浏览器页：shared/webMarks.ts（注入访客页面的脚本，只能是字符串 + 内联样式）
- *
- * 之所以不能合并成一个组件：网页页签的 tip 跑在**别人的页面**里，拿不到构建期的
- * React 与应用的 CSS token，只能内联样式；文档浮层则是命令式 DOM（它要拼进
- * Typora 渲染出的正文，且是单例）。所以统一在「定义」这一层。
- *
- * 应用内（文档 / PDF）的数值通过 CSS 变量落地（见 annotation.css 与
- * src/lib/annotation/tipVars.ts），避免 CSS 与 TS 各写一份数字。
+ * In-app tabs all render the same React `GlossPanel` (src/components/learn/note/GlossPanel.tsx).
+ * The guest web/super-doc paint script (shared/webMarks.ts) still runs inside someone else's page
+ * and can only use inline styles, so it reads the same numbers from this definition. CSS variables
+ * generated from here keep CSS and TS in sync (see annotation.css and src/lib/annotation/tipVars.ts).
  */
 export type AnnotTipKind = 'note' | 'understand'
 
 export const ANNOT_TIP = {
-  /** 注解（笔记）浮层宽度：内容多，给宽一点 */
-  noteWidth: 340,
-  /** 了解浮层宽度：一两句短释义 */
+  /** Note (annotation) popover width: more content, give it more room */
+  noteWidth: 400,
+  /** Understand popover width: one or two short gloss lines */
   understandWidth: 300,
-  /** 浮层与术语 / 标记之间的间距 */
+  /** Gap between the popover and the term / mark */
   gap: 10,
-  /** 与视口边缘的最小间距 */
+  /** Minimum distance to the viewport edge */
   viewportMargin: 8,
-  /** 箭头边长（正方形旋转 45°） */
+  /** Arrow side length (square rotated 45°) */
   arrowSize: 8,
-  /** 箭头贴边的内缩（-5px 让箭头压住边框） */
+  /** Arrow inset against the edge (-5px lets the arrow sit on the border) */
   arrowInset: 5,
-  /** 箭头水平方向离气泡两端的最小距离 */
+  /** Minimum horizontal distance from the arrow to either bubble end */
   arrowMinInset: 12,
   radius: 10,
   paddingY: 8,
   paddingX: 11,
-  /** 笔记正文区的内边距（内容多，稍宽一点） */
+  /** Note body padding (more content, slightly wider) */
   bodyPaddingY: 9,
   bodyPaddingX: 12,
-  /** 笔记正文区圆角（比外壳小 1px，贴合边框内侧） */
+  /** Note body radius (1px smaller than the shell, hugging the inner border) */
   noteBodyRadius: 9,
   fontSize: 12.5,
   lineHeight: 1.65,
-  /** 长注解正文的最大高度（视口高度的百分比） */
+  /** Max height of a long annotation body, as a percentage of viewport height */
   maxHeightVh: 46,
   shadow: '0 10px 30px rgba(0, 0, 0, 0.22)',
 } as const
 
-/** 类名：文档浮层、PDF tip 共用同一套；网页脚本用同样结构但类名只作标记 */
+/** Class names: the same set is shared by document overlay and PDF tip; the web script uses the same structure but class names act only as markers */
 export const ANNOT_TIP_CLASS = {
   root: 'moji-anno-pop',
-  /** 笔记可交互（停留、点「修改」） */
+  /** Note is interactive (hover, tap "edit") */
   interactive: 'moji-anno-pop-interactive',
   body: 'moji-anno-body',
-  /** 独立定位的箭头（文档浮层，浮层本身 overflow:hidden） */
+  /** Independently positioned arrow (document overlay; the popover itself is overflow:hidden) */
   arrow: 'moji-anno-arrow',
-  /** 贴在气泡内部、随气泡一起定位的箭头（PDF） */
+  /** Arrow attached inside the bubble, positioned with it (PDF) */
   arrowInline: 'moji-anno-arrow-inline',
   acts: 'moji-anno-acts',
 } as const
@@ -63,8 +56,8 @@ export function annotTipWidth(kind: AnnotTipKind): number {
 }
 
 /**
- * 应用内 CSS 变量（annotation.css 只引用变量，不再写死数字）。
- * 由 src/lib/annotation/tipVars.ts 在启动时写入 documentElement。
+ * In-app CSS variables (annotation.css only references variables, no hard-coded numbers).
+ * Written to documentElement at startup by src/lib/annotation/tipVars.ts.
  */
 export function annotTipCssVars(): Record<string, string> {
   const m = ANNOT_TIP

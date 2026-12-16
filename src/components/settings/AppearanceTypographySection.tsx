@@ -230,7 +230,7 @@ export function AppearanceTypographySection({
 
         {textStrokeEnabled && (
           <div className="flex flex-col gap-2.5 rounded-lg border border-line/60 bg-card/40 p-2.5 text-[11.5px]">
-            {/* 描边颜色选择 */}
+            {/* Stroke color picker */}
             <div className="flex flex-wrap items-center gap-3">
               <span className="text-ink-soft shrink-0">{t('描边颜色')}：</span>
               <div className="flex items-center gap-1.5">
@@ -281,7 +281,7 @@ export function AppearanceTypographySection({
               </div>
             </div>
 
-            {/* 描边厚度滑块 (0.0 - 1.0) */}
+            {/* Stroke width slider (0.0 - 1.0) */}
             <div className="flex items-center gap-3 border-t border-line/40 pt-2">
               <span className="text-ink-soft shrink-0">{t('描边厚度')}：</span>
               <div className="flex flex-1 items-center gap-2.5 max-w-xs">
@@ -319,7 +319,7 @@ export function AppearanceTypographySection({
         )}
       </div>
 
-      {/* 字体与描边即时效果预览框 */}
+      {/* Live preview box for font and stroke */}
       <div
         className="rounded-lg border border-line/80 bg-paper/70 p-3 text-center transition select-none"
         style={{

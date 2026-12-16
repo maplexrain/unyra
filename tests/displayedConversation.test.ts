@@ -34,10 +34,10 @@ describe('resolveDisplayedConversation', () => {
       activeConversationId: 'c1',
     })
 
-    // latestConversation 返回创建时间最新的 c2
+    // latestConversation returns c2, the most recently created
     expect(latestConversation(store, 'g1')?.id).toBe('c2')
 
-    // resolveDisplayedConversation 必须返回当前激活显示的 c1
+    // resolveDisplayedConversation must return c1, the currently active displayed one
     expect(resolveDisplayedConversation(store, 'g1')).toBe('c1')
   })
 

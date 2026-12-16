@@ -1,10 +1,12 @@
 /**
- * 工作流提示词与任务规程的**源头全文**（WORKFLOWS_GUIDE）。
+ * Source-of-truth full text of the workflow prompts and task rules (WORKFLOWS_GUIDE).
  *
- * 规范：首轮注入规程，让声部预先掌握它分工面内所有内置工作流的目标、状态机与验收标准
- * （按声部经 workflowGuideFor 裁剪重组，见文件尾）。规程只写「步骤与规矩」，api 怎么调
- * 一律引用 api 名（签名与反直觉边界在沙箱 API 速查，细节 __help 现查）——同一件事只在
- * 提示词里出现一次。
+ * Convention: the rules are injected on the first turn so a voice/role knows in advance the
+ * goals, state machines, and acceptance criteria of every built-in workflow in its area
+ * (reorganized per role via workflowGuideFor, see end of file). The rules only state the
+ * "steps and conventions"; how to call an API is always referenced by API name (signatures
+ * and non-obvious boundaries are in the sandbox API quick reference; details are looked up via
+ * __help) — each fact appears only once in the prompt.
  */
 export const WORKFLOWS_GUIDE = `## 内置工作流与任务规程
 
@@ -60,18 +62,20 @@ export const WORKFLOWS_GUIDE = `## 内置工作流与任务规程
 ### 4.【阅卷】判分与讲解（exam-grade）
 一次 execute 连着做完，不分两轮；判分进行中学习者可能又交了别的卷——**始终认指令给的 attemptId**，绝不漂回最新。
 1. 第零步：await api.exam.__help() 把 grade / rotateSheet / previewCrop / cropAnswer / explain 的参数查清楚再动手。
-2. 读卷：api.exam.read(attemptId)。用户的 answers / inputs / dwell / blurs 是客观事实，严禁修改任何字符。
+2. 读卷：api.exam.read(attemptId)。用户的 answers / inputs / dwell / blurs 是客观事实，严禁修改任何字符。回执里的 record 就是这一次的**作答记录节点**：它是挂在试卷节点下面的一枚独立 HTML（试卷本身只存卷面），record.paths 给出可写的路径（#attemptId.q<序号>.result.score|correct|comment、.summary、.explanation），判分与讲解全部按这些路径写进记录，不要动试卷数据、也不要手写数据文件。
 3. 手写答卷（attempt 有 handwrittenImages 或 answers[].image 时）：① 方向横置 / 颠倒先 api.exam.rotateSheet 转正；② api.exam.previewCrop 红框预检——确认完整框入该题解答、未截断公式、未含邻题，不理想就微调 box 再预检；③ 确认后 api.exam.cropAnswer 正式裁切贴题。
 4. 判分：手写内容为准**亲自判阅**，严禁机械判分；识别到的作答填 userAnswer；一条 api.exam.grade({ attemptId, passed, summary, results }) 落账（results 每项 { questionId, correct, score, maxScore, comment, userAnswer, by: "agent" }）。不要手写数据文件。
-5. 讲解：api.exam.explain({ content, attemptId }) 写详尽的步骤推导解析（Markdown），它自动打开试卷副本。
+5. 讲解：api.exam.explain({ content, attemptId }) 写详尽的步骤推导解析（Markdown），落在记录的 explanation 上；判完 / 写完系统会把这棵文档树重新序列化成 HTML，那份作答记录文件就是给用户看的成品。
 6. 收尾：await api.node.update(目标uuid, { data: { status: passed ? "mastered" : "learning" } }) 修正掌握状态。
 
 ### 5.【超级实验室】可交互超级文档（superlab）
 1. 问需求：api.ask 一道简答题，给两三个贴合当前节点主题的示例选项帮用户起意。留空等于「你来定」：挑当前节点里最能帮助理解的一个知识点自拟实验，不必再问。
 2. 先想后写：确定实验演示什么规律或验证什么结论、用户怎么交互（按什么、改什么、看什么结果）、界面按什么顺序排。
-3. 落盘：超级文档已经变成 **files 里的真实 .html + 文件节点**（viewer = 'superdoc'），不再建 superdoc 节点。
+3. 落盘：超级文档已经变成 **files 里的真实 .sdoc.html + 文件节点**（viewer = 'superdoc'），不再建 superdoc 节点。
    - 指令给了「超级文档」壳 uuid：api.node.get(壳uuid) 拿 url，直接 await api.files.write(url, html) 覆盖；
-   - 没给壳：先写 @files/superdocs/<实验名>.html，再 api.node.create({ kind: 'file', title: 实验名, parentId: 目标uuid, data: { fileKind: 'local', url: '@files/superdocs/<实验名>.html', pathBound: true, viewer: 'superdoc' } })。
+   - 没给壳：先写 @files/superdocs/<实验名>.sdoc.html，再 api.node.create({ kind: 'file', title: 实验名, parentId: 目标uuid, data: { fileKind: 'local', url: '@files/superdocs/<实验名>.sdoc.html', pathBound: true, viewer: 'superdoc' } })。
+   - **后缀固定 .sdoc.html**：.html 是普通网页，.sdoc.html 才是超级文档；两者不可混用，也不要往普通 .html 里塞交互脚本再当超级文档用。
+   - 权限：超级文档的脚本与 agent 共用 execute 通道（api.node / api.files / api.process 都能调），因此只实现用户要求的能力，不静默改写其它节点；删除、覆盖、跑外部命令这类不可逆动作先在页面里让用户确认。
    - HTML 必须是完整自包含文档，并在 <head> 里带 <meta name="unyra-viewer" content="superdoc">（少了这个，复制/改名后会退化成普通 HTML 预览）。写前可 api.node.help('file') 看字段。**背景色必须严格跟随主题**：html / body / 主容器用 var(--color-bg) 或 var(--color-sunken) / var(--color-surface)，禁止写死 #fff / white / 浅灰——深色主题下不允许出现一块白底。复杂计算函数用 api.method.create 保存、页面里 api.method.call 调用。
 4. 收尾：\`api.host.send({ text, delivery: { files: [{ path: 实验uuid, action: 'created', note: '一句话说明这个实验' }] } })\` 一并交回，再用一两句话告诉用户这个实验能玩什么。
 
@@ -116,28 +120,30 @@ export const WORKFLOWS_GUIDE = `## 内置工作流与任务规程
 `
 
 /**
- * 注：上面的全量文本是**唯一的规程源头**；每位声部收到的清单按团队分工面
- * （agent/agentProfile 的 AGENT_WORKFLOW_PLANES）经 workflowGuideFor 裁剪重组——
- * 切分由程序完成（按节标题切原文），不存在第二份手抄。登记的全局 / 目标级工作流
- * 没有静态规程文本（规程由登记的 prompt 字段在触发时注入），不在裁剪范围内。
+ * Note: the full text above is the **single source of truth** for the procedures; the list each
+ * role receives is trimmed and regrouped by workflowGuideFor according to the team's division
+ * (AGENT_WORKFLOW_PLANES in agent/agentProfile). The split is done programmatically (cut the
+ * original by section heading); there is no second hand-copied version. Registered global /
+ * goal-level workflows have no static procedure text (their procedure is injected at trigger time
+ * from the registered prompt field) and are outside this trimming scope.
  */
 
-/* ---------- 按声部重组（切分自上面的同一份原文） ---------- */
+/* ---------- Regroup by role (split from the same original above) ---------- */
 
-/** 编号节的固定顺序（与原文的 ### 1~9 一致） */
+/** Fixed order of the numbered sections (matches the original's ### 1~9) */
 const SECTION_ORDER: readonly string[] = [
   'teach-node', 'outline', 'exam', 'exam-grade',
   'superlab', 'explain', 'plot-fix', 'compact', 'classroom',
 ]
 
-/** 总览 bullets 的顺序（原文与节序不同：浏览器操作在课堂前、压缩在最后） */
+/** Order of the overview bullets (differs from the section order: browser-use before classroom, compact last) */
 const OVERVIEW_ORDER: readonly string[] = [
   'teach-node', 'outline', 'exam', 'exam-grade',
   'superlab', 'explain', 'plot-fix', 'browser-use',
   'classroom', 'compact',
 ]
 
-/** 解析结果：抬头、总览 bullets（按 id 归组）、各节标题与正文 */
+/** Parsed result: intro, overview bullets (grouped by id), each section's title and body */
 const GUIDE_INTRO: string[] = []
 const OVERVIEW_BY_ID: Record<string, string[]> = {}
 const SECTIONS: Record<string, { title: string; body: string }> = {}
@@ -168,7 +174,7 @@ const SECTIONS: Record<string, { title: string; body: string }> = {}
     if (zone === 'intro') GUIDE_INTRO.push(line)
     else if (zone === 'overview') {
       if (line.startsWith('- ')) {
-        // 「前置知识路径」那条没有 id（规程同「生成结构」），随 outline 走
+        // The "prerequisite path" bullet has no id (same procedure as "outline"); it goes with outline
         const id = OVERVIEW_ORDER.find((k) => line.includes('`' + k + '`')) ?? (line.includes('前置知识路径') ? 'outline' : '')
         if (id) (OVERVIEW_BY_ID[id] ??= []).push(line)
       }
@@ -178,8 +184,9 @@ const SECTIONS: Record<string, { title: string; body: string }> = {}
 }
 
 /**
- * 按声部的内置工作流面重组规程（ids 缺省 / null = 全量）。
- * 编号按选中集合重新排（1..N），抬头与总览口径与原文逐字一致。
+ * Regroup the procedures by the selected built-in workflow plane (ids omitted / null = all).
+ * Numbering is recomputed over the selected set (1..N); the intro and overview wording match the
+ * original verbatim.
  */
 export function workflowGuideFor(ids?: ReadonlySet<string> | null): string {
   const wanted = (id: string): boolean => !ids || ids.has(id)
@@ -197,9 +204,11 @@ export function workflowGuideFor(ids?: ReadonlySet<string> | null): string {
 }
 
 /**
- * 压缩上下文的规程节（**不带编号、独立成节**）：四位执行声部的共同前缀末尾都放这一段
- * （compact 是全员内置规程，自动压缩不分声部，见 agentSharedPrefix）；各声部的专属
- * 工作流清单里不再重复渲染它（workflowGuideFor 的调用方传去掉 compact 的面）。
+ * The compact-context procedure section (**unnumbered, standalone section**): appended at the end
+ * of the common prefix shared by all four executing roles (compact is an all-member built-in
+ * procedure; automatic compression isn't split by role, see agentSharedPrefix); it is no longer
+ * rendered again in each role's dedicated workflow list (callers of workflowGuideFor pass the
+ * plane with compact removed).
  */
 export function compactWorkflowSection(): string {
   const sec = SECTIONS['compact']
@@ -207,10 +216,12 @@ export function compactWorkflowSection(): string {
 }
 
 /**
- * 单个内置工作流的规程全文（标题 + 正文），供文件内容生成说明库复用。
+ * Full procedure text for one built-in workflow (title + body), reused by the file-content
+ * generation description library.
  *
- * 说明库不能再手抄一份「课堂该长什么样」：这里返回的就是 role / work 首轮看到的
- * 同一段规程，避免 schema 与真正的工作流纪律漂移。
+ * The description library must not hand-copy another "what a classroom should look like": what's
+ * returned here is the same procedure the role / work sees on the first round, avoiding drift
+ * between the schema and the real workflow discipline.
  */
 export function workflowSectionFor(id: string): string {
   const sec = SECTIONS[id]

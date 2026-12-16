@@ -1,8 +1,10 @@
 /**
- * 超级文档内置语法的单元用例：<moji-markdown> 的缩进剥除与 moji:super 链接的解析。
+ * Unit tests for built-in superdoc syntax: indentation stripping in <moji-markdown> and
+ * parsing of moji:super links.
  *
- * 错误形态都很安静：缩进没剥掉，用户写的 markdown 整段变成代码块；链接解析认不出，
- * 点击就落进「什么都不发生」——比报错更难查。
+ * Failure modes are quiet: if indentation isn't stripped, the user's whole markdown becomes a
+ * code block; if a link can't be parsed, clicking falls into "nothing happens" — harder to
+ * track than an error.
  */
 import { describe, expect, it } from 'vitest'
 
@@ -34,7 +36,7 @@ describe('unyra:super 链接（兼顾兼容 moji:super）', () => {
     const href = superLinkHref('对照组实验')
     expect(href).toBe('unyra:super/' + encodeURIComponent('对照组实验'))
     expect(parseSuperHref(href)).toEqual({ nodeId: null, name: '对照组实验' })
-    // 向后兼容 moji:super
+    // Backward compat with moji:super
     expect(parseSuperHref('moji:super/' + encodeURIComponent('对照组实验'))).toEqual({ nodeId: null, name: '对照组实验' })
   })
 
@@ -66,7 +68,7 @@ describe('超级文档里的公式：不带字体走', () => {
     )
     expect(out).not.toContain('@font-face')
     expect(out).not.toContain('woff2')
-    // 版式规则一个字都不能少
+    // Layout rules must not lose a single character
     expect(out).toContain('.katex{color:red}')
   })
 
@@ -78,7 +80,7 @@ describe('超级文档里的公式：不带字体走', () => {
   })
 
   it('真盘上那份 katex.min.css 过完之后：一条 @font-face、一个 url() 都不剩', () => {
-    // 直接用依赖里那份真文件：手写样例题测不出「正则漏了某种写法」
+    // Use the real file from dependencies directly: hand-written sample cases can't catch "the regex missed a form"
     const raw = readFileSync(new URL('../node_modules/katex/dist/katex.min.css', import.meta.url), 'utf-8')
     expect(raw).toContain('@font-face')
     expect(raw).toMatch(/KaTeX_[A-Za-z-]+\.woff2/)
@@ -86,7 +88,7 @@ describe('超级文档里的公式：不带字体走', () => {
     expect(out).not.toContain('@font-face')
     expect(out).not.toMatch(/KaTeX_[A-Za-z-]+\.(?:woff2?|ttf)/)
     expect(out).not.toMatch(/url\(/)
-    // 公式的版式类还在（不然公式连排都排不出来）
+    // The formula layout classes are still present (otherwise the formula wouldn't even lay out)
     expect(out).toContain('.katex')
     expect(out).toContain('.katex-display')
   })

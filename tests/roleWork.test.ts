@@ -1,8 +1,10 @@
 /**
- * role-work 工作层的端到端测试：假流驱动 work.create → work.send → 后台执行 → 交付回 role。
+ * End-to-end tests for the role-work layer: the fake stream drives work.create → work.send →
+ * background execution → delivery back to the role.
  *
- * 钉住：名称校验与唯一性、send 起轮、自动交付（没 host.send 时）、显式 host.send、
- * status 只回 execute 标题、kill 删除、works 账本与交付通道钩子。
+ * Pinned down: name validation and uniqueness, send starting a turn, auto delivery (when there is no
+ * host.send), explicit host.send, status returning only the execute title, kill deletion, the works
+ * ledger and delivery-channel hooks.
  */
 import { describe, expect, it } from 'vitest'
 import { createWorkManager, WORK_CONTEXT_LIMIT, type WorkManagerDeps } from '../src/agent/work/manager'
@@ -138,7 +140,7 @@ describe('work.create / list / kill', () => {
       roleId: 'tutor',
       roleConversationId: 'missing-conversation',
       getWorks: () => works,
-      // 模拟 persist 找不到会话时的静默 no-op：以前 create 照样回 ok:true
+      // Simulate the silent no-op when persist cannot find the conversation: create still returned ok:true back then
       setWorks: () => {},
       buildSystem: () => 'WORK SYSTEM',
       roleMessage: () => null,
@@ -165,7 +167,7 @@ describe('work.create / list / kill', () => {
     expect(b.ok).toBe(true)
     expect(works()).toHaveLength(2)
     expect(await manager.api.kill('missing')).toMatchObject({ ok: false })
-    // 显示名不再能寻址：status / kill 传 name 一律找不到
+    // Display names are no longer addressable: status / kill passing a name never resolves
     expect(await manager.api.kill('调研-1')).toMatchObject({ ok: false })
     expect(manager.api.status('调研-1')).toMatchObject({ error: expect.stringContaining('没有 id') })
     expect(await manager.api.kill(b.id!)).toMatchObject({ ok: true })
@@ -216,8 +218,8 @@ describe('work.send 与交付', () => {
     await new Promise((r) => setTimeout(r, 80))
     await tick()
     expect(works()[0]!.nodeId).toBe(nodeId)
-    // tutor 的 work 领域面本来就不含 exam；装配了 exam 实例也不能把它塞进门面。
-    // 这正是「help 有、api 没有」的反面：门面只按 apiAllow 建。
+    // The tutor's work capability plane does not include exam by design; even with an exam instance assembled, it must not be pushed into the plane.
+    // This is the flip side of "help has it, api does not": the facade is built only per apiAllow.
     expect(names).not.toContain('exam.read')
     expect(names).toContain('design.component.list')
   })
@@ -276,7 +278,7 @@ describe('work.send 与交付', () => {
     manager.api.send({ id: created.id!, text: '记一下' })
     await new Promise((r) => setTimeout(r, 80))
     await tick()
-    // work 不再注入 memory，任何 agentId 下都不该多出这条
+    // work no longer injects memory; under any agentId this entry must not appear
     expect(workMemories(store, 'g1', created.id!)).toHaveLength(0)
     expect(workMemories(store, 'g1', 'tutor')).toHaveLength(0)
   })
@@ -305,7 +307,7 @@ describe('work.send 与交付', () => {
     expect(r).toMatchObject({ ok: true, mode: 'started' })
     const task = works()[0]!.messages.at(-1)!
     expect(task.images?.map((i) => i.id)).toEqual(['img-1'])
-    // 原话按协议区块原样透传（见 roleWork/inboundBody）：role 的话另起 <from_role>
+    // The original words pass through verbatim as a protocol block (see roleWork/inboundBody); the role's words start a separate <from_role>
     const body = task.parts[0]!.type === 'text' ? task.parts[0]!.text : ''
     expect(body).toContain('<referenced_user_messages>')
     expect(body).toContain('[1] id:m-internal')
@@ -504,7 +506,7 @@ describe('work.send 与交付', () => {
     const { manager, works } = makeManager(stream)
     const created = manager.api.create({ name: '接力' }) as { id?: string }
     expect(manager.api.send({ id: created.id!, text: '第一棒' })).toMatchObject({ ok: true, mode: 'started' })
-    // 第一轮还在 wait：此时补任务只能排队，不能先落进 work.messages 把 assistant 挤到后面
+    // The first turn is still in wait: a supplementary task at this point may only queue, and must not land in work.messages ahead of the assistant
     expect(manager.api.send({ id: created.id!, text: '第二棒' })).toMatchObject({ ok: true, mode: 'queued' })
     await new Promise((r) => setTimeout(r, 80))
     await tick()
@@ -514,7 +516,7 @@ describe('work.send 与交付', () => {
     expect(messages[1]!.parts.some((p) => p.type === 'tool' && p.name === 'execute')).toBe(true)
     expect(messages[2]!.parts.some((p) => p.type === 'text' && p.text.includes('第二棒'))).toBe(true)
     expect(messages[3]!.parts.some((p) => p.type === 'text' && p.text.includes('第二棒收尾'))).toBe(true)
-    // 第二次请求看到的历史必须是 [第一棒, assistant 工具跳, 第二棒]，而不是把任务塞在 assistant 前
+    // The history seen by the second request must be [第一棒, assistant tool hop, 第二棒], not the task inserted ahead of the assistant
     expect(requests[1]!.map((m) => m.role)).toEqual(['system', 'user', 'assistant', 'tool', 'user'])
     expect(requests[1]![2]!.content).toContain('先跑一段')
     expect(typeof requests[1]![4]!.content === 'string' ? requests[1]![4]!.content : '').toContain('第二棒')

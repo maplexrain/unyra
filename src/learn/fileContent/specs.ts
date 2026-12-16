@@ -1,16 +1,23 @@
 /**
- * 文件内容生成说明库（agent 的知识库）。
+ * File-content generation spec library (the agent's knowledge base).
  *
- * 画布上的文件节点只引用真实文件；「内容生成」按钮不自己拼内容，而是把任务派给
- * agent。agent 先来这里查目标类型的结构与写法，再写回**同一个文件**。
+ * File nodes on the canvas only reference real files; the 'generate content' button does not
+ * assemble content itself but dispatches the task to the agent. The agent first checks this
+ * library for the target type's structure and conventions, then writes back to the **same file**.
  *
- * 分层口径：
- * - `listFileContentSpecs()` 只回清单（id / 名称 / 扩展名 / 一句话），role 层可读；
- * - `getFileContentSpec(id)` 回完整 schema / 写法 / 示例，只有 work 层能拿。
+ * Only three kinds of **agent-generated files with a dedicated viewer** are registered:
+ * superdoc (.sdoc.html), classroom (.lesson.xml), exam (.exam.xml). Plain Markdown / text /
+ * TeX / Word / ordinary HTML are not registered — they are the user's raw materials or casual
+ * files, with no 'generate from template' contract; the canvas shows no generate button for them
+ * (see fileContentSpecIdOfNode).
  *
- * 这里的内容是给模型照着写的「格式契约」，不是运行时解析器；写完后统一走
- * `fileContent/validators.ts` 的 `fileSpec.validate`，底层复用 `exam/xml.ts`、
- * `classroom/xml.ts`、`superdocFile.ts` 和现有查看器口径。
+ * Layered basis:
+ * - `listFileContentSpecs()` returns the summary only (id / name / extension / one-liner), readable at the role layer;
+ * - `getFileContentSpec(id)` returns the full schema / guide / example, available only to the work layer.
+ *
+ * The content here is the 'format contract' the model writes from, not a runtime parser; after
+ * writing, validation goes through `fileContent/validators.ts`'s `fileSpec.validate`, reusing the
+ * lower-level `exam/xml.ts`, `classroom/xml.ts`, `superdocFile.ts` and existing viewer conventions.
  */
 
 import type { FileData } from '../v4/model'
@@ -18,44 +25,32 @@ import type { NodeRecord } from '../v4/types'
 import type { AgentProfileId } from '../../agent/agentProfile'
 import { workflowSectionFor } from '../ai/workflowsGuide'
 
-export type FileContentSpecId =
-  | 'markdown'
-  | 'txt'
-  | 'tex'
-  | 'word'
-  | 'html'
-  | 'superdoc'
-  | 'classroom'
-  | 'exam'
+export type FileContentSpecId = 'superdoc' | 'classroom' | 'exam'
 
 export interface FileContentSpecSummary {
   id: FileContentSpecId
   label: string
   extensions: string[]
   summary: string
-  /** 建议承接的 role；role 层清单也能看到，避免群聊里派错人 */
+  /** Suggested owning role; visible in the role-layer list too, to avoid dispatching to the wrong person in groups */
   agent?: AgentProfileId
 }
 
 export interface FileContentSpec extends FileContentSpecSummary {
-  /** 文件的结构骨架（XML / HTML / Markdown 的标签与字段约定） */
+  /** Structural skeleton of the file (tag and field conventions for HTML / XML) */
   schema: string
-  /** 这一类文件自己的写法与边界；通用的取说明 / 写回 / 自检流程在 work 执行基座里 */
+  /** This file type's own conventions and boundaries; the generic read-spec / write-back / self-check flow lives in the work execution base */
   guide: string
-  /** 一段可直接照抄的最小样例 */
+  /** A minimal sample that can be copied verbatim */
   example: string
-  /** 写完后 fileSpec.validate 会检查什么（API 调用口径由执行基座统一给） */
+  /** What fileSpec.validate checks after writing (API call conventions are given by the execution base) */
   validator: string
 }
 
-/** 内容校验器的一句话清单：只描述检查项，避免在每次 get 里重复整段流程 */
+/** One-liner checklist for the content validator: describes check items only, to avoid repeating the whole flow on every get */
 const VALIDATOR_HINTS: Record<FileContentSpecId, string> = {
-  markdown: '正文非空；代码围栏成对',
-  txt: '正文非空；不应出现 HTML 标签',
-  tex: 'document 环境完整；begin / end 成对',
-  word: '目标 DOCX 存在且文件大小 > 0',
-  html: '完整 html / head / body；非空 title；正文可见字符 > 0；不得带 superdoc 标记',
-  superdoc: '完整 html / head / body；unyra-viewer=superdoc 标记；非空 title；正文可见字符 > 0',
+  superdoc:
+    '扩展名 .sdoc.html；完整 html / head / body；unyra-viewer=superdoc 标记；非空 title；正文可见字符 > 0',
   classroom:
     'XML 可解析；auditCourse 无 errors；scene 数 > 0；句号 / 超长句 / 未知音效 / data-hidden 死锁 / 废弃 checkpoint 以 warnings 列出',
   exam: 'XML 可解析；题目数 > 0；选项 / 答案合法',
@@ -64,131 +59,14 @@ const VALIDATOR_HINTS: Record<FileContentSpecId, string> = {
 type SpecDraft = Omit<FileContentSpec, 'agent' | 'validator'>
 
 const SPECS: Record<FileContentSpecId, SpecDraft> = {
-  markdown: {
-    id: 'markdown',
-    label: 'Markdown',
-    extensions: ['.md', '.markdown'],
-    summary: '普通 Markdown 正文：标题、段落、列表、代码块、公式与图片引用。',
-    schema: `不是固定 schema，按 Markdown 写：
-- ATX 标题：# / ## / ###（一篇只用一个 #）
-- 段落之间空一行；列表用 - / 1.
-- 代码围栏 \\\`\\\`\\\`语言
-- 行内公式 $...$，块公式 $$...$$
-- 图片写相对 @files 的路径或标准 Markdown 图片语法
-- 不要写 YAML front matter，除非用户明确要求`,
-    guide: `- 正文要能独立阅读：先给结论/定义，再给推导、例子、易错点。
-- 公式用 LaTeX；中文与公式之间留空格。
-- 结构与正文由你按主题组织，不要求套固定模板。`,
-    example: `# 极限的定义
-
-当 $x$ 无限接近 $a$ 时，$f(x)$ 无限接近 $L$，记作……
-
-## 例子
-
-- $\\lim_{x\\to 0}\\frac{\\sin x}{x}=1$
-`,
-  },
-
-  txt: {
-    id: 'txt',
-    label: '纯文本',
-    extensions: ['.txt'],
-    summary: '无格式纯文本：适合草稿、摘录、命令行输出与逐行笔记。',
-    schema: `纯文本，不解析 Markdown：
-- 一行一条内容，用空行分段
-- 不使用 # / ** / 反引号等标记
-- 需要编号时直接写 1. 2. 3.`,
-    guide: `- 保持用户已有的换行风格。
-- 不要塞入 HTML 或 Markdown 标记。`,
-    example: `极限的定义
-当 x 无限接近 a 时，f(x) 无限接近 L。
-
-例子
-lim(x->0) sin(x)/x = 1
-`,
-  },
-
-  tex: {
-    id: 'tex',
-    label: 'TeX',
-    extensions: ['.tex'],
-    summary: 'LaTeX 源码：完整文档或片段，公式排版为主。',
-    schema: `完整文档骨架：
-\\documentclass{article}
-\\usepackage{ctex}
-\\usepackage{amsmath,amssymb}
-\\begin{document}
-...
-\\end{document}
-
-- 中文用 ctex；不要引入不存在的宏包
-- 公式环境：equation / align / cases
-- 自定义命令先 \\newcommand 再使用`,
-    guide: `- 保证能编译：环境成对、括号成对、宏包只使用常见宏包。
-- 不要把 Markdown 语法混进 TeX。`,
-    example: `\\documentclass{article}
-\\usepackage{ctex}
-\\usepackage{amsmath}
-\\begin{document}
-\\section{极限}
-当 $x\\to 0$ 时，$\\frac{\\sin x}{x}\\to 1$。
-\\end{document}
-`,
-  },
-
-  word: {
-    id: 'word',
-    label: 'Word',
-    extensions: ['.docx'],
-    summary: 'DOCX 二进制文档：正文由段落 / 标题 / 列表组成，不能直接按文本写。',
-    schema: `DOCX 是 ZIP 容器（word/document.xml 等），不是纯文本。
-内容层等价于：
-- 标题层级 H1 / H2 / H3
-- 段落
-- 有序 / 无序列表
-- 表格（可选）
-- 图片（可选，需嵌入 media）`,
-    guide: `- 不要用 api.files.write 直接往 .docx 写字符串——那会生成一个打不开的假 DOCX。
-- 先把内容写成 Markdown 草稿，再用本机 pandoc 转 DOCX：
-  api.process.run({ cmd: 'pandoc', args: ['草稿.md', '-o', '目标.docx'] })
-- 本机没有 pandoc 时，明确说明「Word 自动排版需要 pandoc」，并把 Markdown 草稿写到同目录，不要伪造二进制。`,
-    example: `const md = '# 标题\\n\\n正文……\\n'
-await api.files.write('@files/草稿.md', md)
-const r = await api.process.run({ cmd: 'pandoc', args: ['<绝对路径>/草稿.md', '-o', '<绝对路径>/目标.docx'] })
-return r
-`,
-  },
-
-  html: {
-    id: 'html',
-    label: 'HTML',
-    extensions: ['.html', '.htm'],
-    summary: '普通网页文件：完整 HTML 文档，不走超级文档查看器。',
-    schema: `<!doctype html>
-<html lang="zh-CN">
-<head>
-  <meta charset="utf-8">
-  <title>标题</title>
-</head>
-<body>
-  ...
-</body>
-</html>`,
-    guide: `- 不要加 <meta name="unyra-viewer" content="superdoc">，那是超级文档的标记。
-- 脚本与样式内联即可；不要引用本机绝对路径资源。
-- 普通网页不要求主题变量，但正文必须可读。`,
-    example: `<!doctype html>
-<html lang="zh-CN"><head><meta charset="utf-8"><title>笔记</title></head>
-<body><h1>极限</h1><p>当 x 趋近 0 时……</p></body></html>
-`,
-  },
-
   superdoc: {
     id: 'superdoc',
     label: '超级文档',
-    extensions: ['.html'],
-    summary: '可交互 HTML 文档：完整 HTML + unyra-viewer 标记，可含样式、脚本与交互。',
-    schema: `必须是完整 HTML 文档，并在 <head> 里声明：
+    extensions: ['.sdoc.html'],
+    summary:
+      '超级文档（.sdoc.html）：单文件可交互 HTML，脚本可调 agent 的 execute API（权限高）；与普通 .html 是两类东西。',
+    schema: `文件名必须是 <名字>.sdoc.html（普通网页是 .html，两者不可混用）。
+内容必须是完整 HTML 文档，并在 <head> 里声明：
 <meta name="unyra-viewer" content="superdoc">
 
 其余结构自由，但必须满足超级实验室的落地契约：
@@ -200,6 +78,8 @@ return r
     guide: [
       workflowSectionFor('superlab'),
       '- 超级文档是单文件交互实验：样式、脚本、数据全部内联，离线打开也要能玩。',
+      '- **权限边界**：超级文档的脚本与 agent 共用 execute 通道（api.node / api.files / api.process 等都能调），写入、改别的节点、跑进程都做得到。因此：只实现用户明确要求的能力；不得静默改写其它节点或文件；涉及删除、覆盖、跑外部命令这类不可逆动作，先在页面里让用户确认。',
+      '- 普通 .html 没有这条通道，也没有 unyra-viewer 标记；要交互就建超级文档，不要往 .html 里塞脚本再假装它是超级文档。',
       '- 公式与图示优先用静态 HTML / 内联 SVG，不依赖外部 CDN。',
     ].join('\n\n'),
     example: `<!doctype html>
@@ -322,7 +202,7 @@ return r
 - 题干 / 选项 / 解析里的 Markdown、LaTeX、SVG 一律放 CDATA，避免转义`,
     guide: [
       workflowSectionFor('exam'),
-      '- 不要把 attempts（作答记录）写进 XML——它只存在节点 data.exam.attempts。',
+      '- 不要把作答记录写进 XML——作答记录是独立的 HTML 节点（.html），挂在试卷节点下。',
       '- 选择题 options 至少 2 项且 id 唯一；单选的 answer 只能一个；每题给 rubric。',
     ].join('\n\n'),
     example: `<exam version="1" kind="quiz" level="medium" minutes="10" title="重要极限小测">
@@ -342,15 +222,11 @@ return r
 export const FILE_CONTENT_SPEC_IDS = Object.keys(SPECS) as FileContentSpecId[]
 
 /**
- * 内容生成该交给哪位 role（由它再派 work）。课堂 / 超级文档归设计龟，
- * 试卷归做题龟，其余文本类归导师龟；群聊通道用这张表点名，不靠当前页签猜。
+ * Which role owns content generation (which then dispatches work). Classroom / superdoc go to the
+ * designer, exams to the examiner. The group channel names the receiver from this table instead of
+ * guessing from the current tab.
  */
 const SPEC_AGENT: Record<FileContentSpecId, AgentProfileId> = {
-  markdown: 'tutor',
-  txt: 'tutor',
-  tex: 'tutor',
-  word: 'tutor',
-  html: 'tutor',
   superdoc: 'designer',
   classroom: 'designer',
   exam: 'examiner',
@@ -374,10 +250,12 @@ export function getFileContentSpec(id: string): FileContentSpec | null {
 }
 
 /**
- * 内容生成指令：一条短命令，只带定位参数。
- * 「先查说明 → 读来源文档 → 写回同一个文件 → 调校验器 → 更新摘要 / 标题 → 回读节点」
- * 的处理步骤在 work 执行基座里，不随每条群聊消息重复；类型细节由 api.fileSpec.get(spec) 现查。
- * `doc=` 是来源教学文档（最近的真文档祖先），课堂 / 超级文档据此二次创作，不靠 work 猜。
+ * Content generation command: a short command carrying locator params only.
+ * The processing steps 'read spec → read source document → write back to the same file → call
+ * validator → update summary / title → re-read node' live in the work execution base and are not
+ * repeated per group message; type details are fetched live via api.fileSpec.get(spec).
+ * `doc=` is the source teaching document (nearest real doc ancestor); classroom / superdoc create
+ * from it rather than the work guessing.
  */
 export function fileContentTaskText(
   specId: FileContentSpecId,
@@ -392,26 +270,20 @@ export function fileContentTaskText(
 function normalizedExtOf(raw: string): string {
   const path = raw.split('?')[0].split('#')[0].replace(/\\/g, '/')
   const base = path.split('/').pop() ?? path
-  const m = base.match(/(\.(?:lesson|exam)\.xml|\.[^.]+)$/i)
+  const m = base.match(/(\.(?:lesson|exam)\.xml|\.sdoc\.html|\.[^.]+)$/i)
   return m ? m[1].toLowerCase() : ''
 }
 
-/** 文件节点 → 内容生成说明 id（看 viewer 优先，其次看扩展名） */
+/**
+ * File node → content generation spec id.
+ *
+ * Prefer viewer (the type the viewer itself recognizes is most reliable), then extension.
+ * `.sdoc.html` and `.html` are different things: the former is a superdoc, the latter an ordinary
+ * webpage — ordinary webpages are not in the registry, so a plain .html gets no spec and the
+ * canvas shows no generate button for it.
+ */
 export function fileContentSpecIdOfNode(node: NodeRecord<'file'>): FileContentSpecId | null {
-  const data = node.data
-  if (data.fileKind === 'web' || /^https?:/i.test(data.url ?? '')) return null
-  if (data.viewer === 'exam') return 'exam'
-  if (data.viewer === 'superdoc') return 'superdoc'
-  if (data.viewer === 'classroom') return 'classroom'
-  const ext = normalizedExtOf(data.url)
-  if (ext === '.exam.xml') return 'exam'
-  if (ext === '.lesson.xml') return 'classroom'
-  if (ext === '.md' || ext === '.markdown') return 'markdown'
-  if (ext === '.txt') return 'txt'
-  if (ext === '.tex') return 'tex'
-  if (ext === '.docx') return 'word'
-  if (ext === '.html' || ext === '.htm') return 'html'
-  return null
+  return fileContentSpecIdOfData(node.data, node.title)
 }
 
 export function fileContentSpecIdOfData(data: FileData, title = ''): FileContentSpecId | null {
@@ -422,17 +294,13 @@ export function fileContentSpecIdOfData(data: FileData, title = ''): FileContent
   const ext = normalizedExtOf(data.url || title)
   if (ext === '.exam.xml') return 'exam'
   if (ext === '.lesson.xml') return 'classroom'
-  if (ext === '.md' || ext === '.markdown') return 'markdown'
-  if (ext === '.txt') return 'txt'
-  if (ext === '.tex') return 'tex'
-  if (ext === '.docx') return 'word'
-  if (ext === '.html' || ext === '.htm') return 'html'
+  if (ext === '.sdoc.html') return 'superdoc'
   return null
 }
 
 /**
- * 「只有骨架没有内容」判定。不可判定的文件一律按非空处理，避免给已有内容
- * 的文件挂一个会覆盖它的生成按钮。
+ * 'Skeleton only, no content' check. Files that cannot be determined are treated as non-empty, to
+ * avoid attaching a generate button that would overwrite an already-contentful file.
  */
 export function isFileContentEmpty(node: NodeRecord<'file'>): boolean {
   const data = node.data

@@ -1,10 +1,10 @@
 /**
- * 用户静态资源（assets/）与头像字段的纪律。
+ * Discipline for user static assets (assets/) and the avatar field.
  *
- * 这一组守的是同一件事：**画像字段里不能有字节**。
- * 从前 `avatar` 只认 `data:image/...`，于是一段 256KB 的 base64 直接把 user.yaml 撑成了
- * 一份大文件；现在它只认 URL，并且长度卡在 255。这里把两道闸都钉住——
- * 尤其是「换着法子塞 base64」那几条，它们是这次改动的由头。
+ * This group guards the same thing: **profile fields must not carry bytes**. Previously
+ * `avatar` only accepted `data:image/...`, so a 256KB base64 string bloated user.yaml into a
+ * big file; now it accepts only URLs, capped at 255. Both gates are pinned here — especially
+ * the "workarounds to smuggle base64" cases, which are the reason for this change.
  */
 import { describe, expect, it } from 'vitest'
 import {
@@ -18,7 +18,7 @@ import {
 import { normalizeAvatar } from '../src/user/profile'
 import { AVATAR_MAX_URL } from '../src/user/types'
 
-/** 造一个很像真的头像 data URL（一小段假的 base64，但形状完整） */
+/** Build a data URL that looks like a real avatar (a small fake base64, but complete in shape) */
 const FAKE_DATA_URL = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUg=='
 
 describe('用户静态资源目录 (assets)', () => {
@@ -37,7 +37,7 @@ describe('用户静态资源目录 (assets)', () => {
     for (const ext of ['png', 'jpg', 'jpeg', 'webp', 'gif', 'bmp']) {
       expect(isAssetFile(`avatar-1.${ext}`)).toBe(true)
     }
-    // 别的二进制不许走这条路：头像通道曾经就是靠扩展名白名单挡住「往头像路径写一个 exe」
+    // Other binaries must not go this way: the avatar channel once relied on the extension whitelist to block "writing an exe into the avatar path"
     expect(isAssetFile('avatar-1.exe')).toBe(false)
     expect(isAssetFile('avatar-1.sh')).toBe(false)
     expect(isAssetFile('avatar-1')).toBe(false)
@@ -50,7 +50,7 @@ describe('用户静态资源目录 (assets)', () => {
     expect(isAssetFile('..png')).toBe(false)
     expect(assetRelOf('asset:../secret.png')).toBeNull()
     expect(assetRelOf('asset:sub/secret.png')).toBeNull()
-    // 前缀不对、或压根不是这个协议
+    // Wrong prefix, or not this protocol at all
     expect(isAssetUrl('https://example.com/a.png')).toBe(false)
     expect(isAssetUrl('avatar-1.png')).toBe(false)
     expect(isAssetUrl('asset:')).toBe(false)
@@ -70,8 +70,8 @@ describe('头像字段 (normalizeAvatar)', () => {
 
   it('拒绝 base64 / 任何 data URI——这次改动的由头', () => {
     expect(normalizeAvatar(FAKE_DATA_URL)).toBe('')
-    // 大写、带参数、别种 mime：只要前缀是 data: 就一律不放行，
-    // 「换个写法混进来」正是需求里点名的「其他手段」
+    // Uppercase, with parameters, other mime: anything with a data: prefix is rejected,
+    // "smuggling in via a different spelling" is exactly the "other means" named in the requirements
     expect(normalizeAvatar('DATA:image/png;base64,AAAA')).toBe('')
     expect(normalizeAvatar('data:image/svg+xml;charset=utf-8,<svg/>')).toBe('')
     expect(normalizeAvatar('data:text/html;base64,AAAA')).toBe('')
@@ -79,18 +79,18 @@ describe('头像字段 (normalizeAvatar)', () => {
 
   it('长度卡在 255：就算形态绕过去了，体积也放不下一张图', () => {
     expect(AVATAR_MAX_URL).toBe(255)
-    // 一条**形状合法**但超长的外链：长度这一道闸单独管用
+    // A **shape-valid** but over-long external URL: the length gate works on its own
     const long = 'https://example.com/' + 'a'.repeat(400) + '.png'
     expect(long.length).toBeGreaterThan(AVATAR_MAX_URL)
     expect(normalizeAvatar(long)).toBe('')
-    // 刚好卡在上限之内的放行
+    // One that fits within the cap is accepted
     const fit = 'https://example.com/' + 'a'.repeat(AVATAR_MAX_URL - 'https://example.com/'.length - 4) + '.png'
     expect(fit.length).toBe(AVATAR_MAX_URL)
     expect(normalizeAvatar(fit)).toBe(fit)
   })
 
   it('拒绝其余协议与写不通的值', () => {
-    // 这些是「看着像地址」的东西：javascript: 是脚本、file: 能读盘、相对地址没有基准
+    // These are "address-looking" things: javascript: is a script, file: reads the disk, relative addresses have no base
     expect(normalizeAvatar('javascript:alert(1)')).toBe('')
     expect(normalizeAvatar('file:///C:/secret.png')).toBe('')
     expect(normalizeAvatar('//example.com/a.png')).toBe('')

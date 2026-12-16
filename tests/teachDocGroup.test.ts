@@ -13,12 +13,14 @@ import { tabKey } from '../src/learn/tabs'
 import type { TabRef } from '../src/learn/types'
 
 /**
- * 教学文档打开的**组联动**（需求原文：「如果教学文档不是从大纲打开的，那么打开时需要
- * 查看缓存中的 tab 组是否存在该教学文档对应的大纲：存在就把该 tab 组打开，
- * 不存在就先打开一个大纲创建 tab 组，然后再打开文档」）。
+ * Group linkage when opening a teaching doc (requirement original text: "if the teaching doc was
+ * not opened from the outline, on open the cached tab group must be checked for the outline
+ * corresponding to this teaching doc: if it exists, open that tab group; if not, first open an
+ * outline to create the tab group, then open the doc").
  *
- * 「对应的大纲」= 目标根节点那一份；页签组关闭后不再保留缓存，因此每次打开文档
- * 都从「栏上是否已有这份大纲」现判断（见 groups/tabs 的 openGroupedDoc 文档串）。
+ * "The corresponding outline" = the one under the target root node; once the tab group closes,
+ * no cache is kept, so every doc open re-checks on the spot whether the outline is already on the
+ * strip (see the openGroupedDoc docstring in groups/tabs).
  */
 const goalOf = (id: string): string | null => {
   if (id === 'rootA') return 'gA'
@@ -36,7 +38,7 @@ describe('教学文档打开的组联动（openGroupedDoc）', () => {
     const docs = openGroupedDoc(emptyDocs(), teach('a1'), 'rootA', goalOf, 1)
     expect(docs.groups[0].tabs.map((t) => t.ref.kind)).toEqual(['outline', 'teach'])
     expect(docs.groups[0].active).toBe(tabKey(teach('a1')))
-    // 自动开的锚要当场登记归属：漏登记的话它在归属表里查无此人，切目标时到处飘
+    // The auto-opened anchor must register its owner on the spot: if registration is missed, it has no entry in the owner table and floats around when switching targets
     expect(docs.tabOwners?.gA).toContain(tabKey(outline('rootA')))
   })
 
@@ -49,7 +51,7 @@ describe('教学文档打开的组联动（openGroupedDoc）', () => {
 
   it('大纲开在另一格（分屏）：教学文档也要落进大纲那一格，焦点跟着过去', () => {
     let docs = openGroupedDoc(emptyDocs(), teach('a1'), 'rootA', goalOf, 1)
-    // 把教学文档拖到右边拆出一格：焦点现在落在新格上
+    // Drag the teaching doc to the right to split out a pane: focus is now on the new pane
     docs = splitWith(docs, FIRST_GROUP, 'row', 'after', tabKey(teach('a1')))
     expect(docs.focus).not.toBe(FIRST_GROUP)
     docs = openGroupedDoc(docs, teach('a2'), 'rootA', goalOf, 2)
@@ -71,20 +73,20 @@ describe('教学文档打开的组联动（openGroupedDoc）', () => {
   })
 
   it('栏上只剩空白占位（切到另一个目标后的日常）：打开教学文档时占位消失', () => {
-    // A 目标：大纲 + 教学文档都开着、登记在 gA 名下
+    // Target A: outline + teaching doc both open, registered under gA
     let docs = openGroupedDoc(emptyDocs(), teach('a1'), 'rootA', goalOf, 1)
     let owners = claimTab(docs.tabOwners, 'gA', tabKey(outline('rootA')))
     owners = claimTab(owners, 'gA', tabKey(teach('a1')))
     docs = withOwners(docs, owners)
-    // 用户又开了一枚空白占位（此刻 A 的东西还看得见，不顶替）
+    // The user opens another blank placeholder (at this point A's things are still visible; it does not take over)
     const blankRef: TabRef = { kind: 'blank', key: 'bk' }
     docs = openInGroup(docs, FIRST_GROUP, blankRef, 2, undefined, goalOf)
     docs = withOwners(docs, claimTab(docs.tabOwners, '', tabKey(blankRef)))
-    // 打开 B 目标的教学文档：先开 B 的大纲——这一步里空白占位就该让位——再开文档
+    // Open target B's teaching doc: first open B's outline — the blank placeholder yields in this step — then open the doc
     docs = openGroupedDoc(docs, teach('b1'), 'rootB', goalOf, 3)
     const kinds = docs.groups[0].tabs.map((t) => t.ref.kind)
     expect(kinds).not.toContain('blank')
-    expect(kinds.filter((k) => k === 'outline')).toHaveLength(2) // A 大纲还躺在格子里（切回 A 照旧）
+    expect(kinds.filter((k) => k === 'outline')).toHaveLength(2) // The A outline still lies in the pane (switching back to A is unchanged)
     expect(docs.groups[0].active).toBe(tabKey(teach('b1')))
   })
 })

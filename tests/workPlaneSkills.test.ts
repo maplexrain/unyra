@@ -1,8 +1,10 @@
 /**
- * work 层固定能力面的回归：三个固定「手脚」（files / process / mcp）+ pathlist 顶层。
+ * Regression for the work layer's fixed capability plane: three fixed "hands" (files / process /
+ * mcp) + the pathlist top level.
  *
- * 一条现实教训写在前面：Execute API 页的 work 清单直接读 `WORK_FIXED_PLANE.topLevel`，
- * 所以 pathlist 一旦不在 plan 里，页面上就「看不见」它——用户报的就是这个。
+ * One real lesson up front: the work list on the Execute API page reads `WORK_FIXED_PLANE.topLevel`
+ * directly, so once pathlist is absent from the plan, the page "cannot see" it — that is what the
+ * user reported.
  */
 import { describe, expect, it } from 'vitest'
 import { WORK_FIXED_PLANE, WORK_API_PLANES, workPlaneOfRole, workRuntimeApiAllow } from '../src/agent/agentProfile'

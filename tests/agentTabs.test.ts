@@ -1,9 +1,11 @@
 /**
- * agent 栏页签的单元用例（见 src/learn/agentTabs.ts）。
+ * Unit tests for agent column tabs (see src/learn/agentTabs.ts).
  *
- * 这一层的判断错了，界面上是「导师页签关不掉 / 该留的页签重启后丢了 / 关一位导师
- * 激活权跳到谁身上不对劲」——都不是报错，而是「东西不对劲」，最难查的一类。
- * 凡是关闭守卫、激活权落点、读盘归一的取舍，都在这里钉住。
+ * If this layer's judgments are wrong, the UI shows "the tutor tab won't close / the tab that
+ * should stay is lost after restart / after closing one tutor the active focus jumps to an
+ * odd owner" — none of them report as errors; they are just "something is off", the hardest
+ * class to track down. Close guards, active-focus landing, and read-disk normalization choices
+ * are all pinned here.
  */
 import { describe, expect, it } from 'vitest'
 
@@ -50,12 +52,12 @@ describe('upsertAgentTab', () => {
   it('同一目标不同会话额外开 tab，同一会话重复 upsert 原位更新并置前', () => {
     const first = upsertAgentTab([], null, goal('g1', 'c1'), true)
     expect(first.tabs).toHaveLength(1)
-    // 同一目标不同会话：额外开一个对话页签
+    // Same goal, different conversation: open an extra conversation tab
     const secondConv = upsertAgentTab(first.tabs, first.active, goal('g1', 'c2'), true)
     expect(secondConv.tabs).toHaveLength(2)
     expect(secondConv.active).toBe('ga:g1:c2')
 
-    // 同一会话重复 upsert：原位更新
+    // Same conversation repeated upsert: update in place
     const again = upsertAgentTab(secondConv.tabs, secondConv.active, goal('g1', 'c1'), true)
     expect(again.tabs).toHaveLength(2)
     expect(again.active).toBe('ga:g1:c1')
@@ -189,7 +191,7 @@ describe('normalizeAgentTabs', () => {
   it('页签里记的会话丢了回落到该目标最近的一段；目标一段会话都没有时页签留着（conversationId=null）', () => {
     const { tabs } = normalizeAgentTabs([goal('g2', 'gone'), goal('g1', 'c3')], null, ctx)
     expect(tabs[0]).toEqual(goal('g2', 'c3'))
-    // c3 属于 g2，对 g1 无效：回落到 g1 最近的一段（数组靠后的那一段）
+    // c3 belongs to g2, invalid for g1: fall back to g1's most recent conversation (the last one in the array)
     expect(tabs[1]).toEqual(goal('g1', 'c2'))
     const lonely = normalizeAgentTabs([goal('g1', 'c1')], null, {
       goals: new Set(['g1']),
@@ -203,7 +205,7 @@ describe('normalizeAgentTabs', () => {
     expect(normalizeAgentTabs([goal('g1'), goal('g2', 'c3')], 'ga:g2', ctx).active).toBe('ga:g2:c3')
     expect(normalizeAgentTabs([goal('g1'), goal('g2')], 'ga:gone', ctx).active).toBe('ga:g1:c1')
     expect(normalizeAgentTabs([], null, ctx).active).toBeNull()
-    // 自由对话已移除：旧存档里的 free 激活项不再合法，回落到第一枚
+    // Free conversation removed: the legacy free active entry in old saves is no longer legal, fall back to the first tab
     expect(normalizeAgentTabs([goal('g1')], 'free', ctx).active).toBe('ga:g1:c1')
   })
 
@@ -218,7 +220,7 @@ describe('normalizeAgentTabs', () => {
 })
 
 describe('页签归属与目标绑定', () => {
-  /** 会话 → 它属于哪个目标（子代理的归属按它那段对话算） */
+  /** Conversation → which goal it belongs to (a sub-agent's ownership follows its own conversation) */
   const convGoal: Record<string, string> = { c1: 'g1', c2: 'g2' }
   const goalOfConversation = (id: string): string | null => convGoal[id] ?? null
 
@@ -251,7 +253,7 @@ describe('页签归属与目标绑定', () => {
 
   it('upsertAgentTab 支持激活目标级页签并保持会话指向', () => {
     const tabs = [goal('g1', 'conv-1'), goal('g2', 'conv-2')]
-    // 切换到 g1 的另一个会话 conv-3 并激活
+    // Switch to g1's other conversation conv-3 and activate it
     const updated = upsertAgentTab(tabs, 'ga:g2:conv-2', goal('g1', 'conv-3'), true)
     expect(updated.active).toBe('ga:g1:conv-3')
     expect(updated.tabs.find((t) => t.kind === 'goal' && t.goalId === 'g1' && t.conversationId === 'conv-3')).toEqual(

@@ -1,4 +1,4 @@
-// 通道强关联：从哪启动就关联哪；生命周期到下一轮 loop 开始（覆盖式写入）
+// Strong channel binding: bound to wherever it started; lifetime lasts until the next loop round begins (overwritten on write)
 import { describe, expect, it, beforeEach } from 'vitest'
 import {
   clearConversationLink,
@@ -40,7 +40,7 @@ describe('通道强关联', () => {
     const cur = conversationLink('c1')
     expect(cur?.channel).toBe('group')
     expect(cur?.goalId).toBe('g1')
-    // 收口后仍在（没有「loop 结束清除」这一步）
+    // Still present after closing (there is no "clear on loop end" step)
     expect(conversationLink('c1')).toBe(cur)
   })
 
@@ -59,21 +59,21 @@ describe('通道强关联', () => {
   })
 
   /*
-   * role 面板口径：这一页只按目标归属，不比通道类别。
-   * 真实现场就是这么坏掉的——work 在群聊那一轮派出去（link.channel = group），
-   * 角色页却按 { channel: 'user' } 过滤，于是思维列表没有 work 行、右侧状态面板也空。
+   * Role panel rule: this page matches only by goal ownership, not channel category.
+   * This is how it broke in production: work was dispatched in the group-chat round (link.channel = group),
+   * but the role page filtered by { channel: 'user' }, so the thought list had no work row and the right status panel was empty.
    */
   it('role 面板不比通道类别：群聊里派出去的 work 也归本目标这一页', () => {
     const inGroup: ChannelLink = { channel: 'group', goalId: 'g1', since: 1 }
     expect(linkInRolePanel(inGroup, 'g1')).toBe(true)
     expect(linkInRolePanel(inGroup, null)).toBe(true)
-    // 跨目标仍不串台
+    // Still no cross-goal leakage
     expect(linkInRolePanel(inGroup, 'g2')).toBe(false)
-    // 私聊、agent、work 通道起的 work 同样归本页：面板不会因为它们换通道而消失
+    // Work started from private/agent/work channels also belongs here: the panel does not disappear when they switch channels
     for (const channel of ['user', 'agent', 'work'] as const) {
       expect(linkInRolePanel({ channel, goalId: 'g1', since: 1 }, 'g1')).toBe(true)
     }
-    // 老数据没有 link：哪都能显示
+    // Legacy data with no link: shows everywhere
     expect(linkInRolePanel(undefined, 'g1')).toBe(true)
   })
 })

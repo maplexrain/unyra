@@ -1,8 +1,9 @@
 /**
- * `.uxt` 插件包读取：生产包形状与安全边界。
+ * Reading `.uxt` plugin packages: production-package shape and security boundaries.
  *
- * 构建脚本产出的是 ZIP 容器，这里用最小的 store 模式 ZIP 固件钉住读取器：
- * 允许 manifest/main/cover/assets，拒绝越界路径与包外文件。
+ * The build script produces a ZIP container; here a minimal store-mode ZIP fixture pins the
+ * reader: manifest/main/cover/assets are allowed, out-of-bounds paths and files outside the
+ * package are rejected.
  */
 import { describe, expect, it } from 'vitest'
 import { readUxt } from '../electron/uxt'

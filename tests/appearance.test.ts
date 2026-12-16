@@ -50,7 +50,7 @@ describe('appearance agentLeft default', () => {
     expect(normalized.textStrokeColor).toBe('#ffffff')
     expect(normalized.textStrokeWidth).toBe(0.65)
 
-    // 限制范围在 0.0 - 1.0 之间
+    // Clamp the range between 0.0 and 1.0
     const clampedMax = normalizeAppearance({ textStrokeWidth: 2.5 })
     expect(clampedMax.textStrokeWidth).toBe(1.0)
 
@@ -64,22 +64,22 @@ describe('appearance agentLeft default', () => {
     expect(UI_FONT_SCALE_MIN).toBe(0.8)
     expect(UI_FONT_SCALE_MAX).toBe(1.4)
 
-    // 默认空对象应回落到 1.0
+    // The default empty object falls back to 1.0
     expect(normalizeAppearance({}).uiFontScale).toBe(1.0)
 
-    // 正常系数
+    // Normal coefficient
     const custom = normalizeAppearance({ uiFontScale: 1.15 })
     expect(custom.uiFontScale).toBe(1.15)
 
-    // 超过上限 1.4 应被夹取到 1.4
+    // Above the 1.4 upper bound it is clamped to 1.4
     expect(clampUiFontScale(1.8)).toBe(1.4)
     expect(normalizeAppearance({ uiFontScale: 2.0 }).uiFontScale).toBe(1.4)
 
-    // 低于下限 0.8 应被夹取到 0.8
+    // Below the 0.8 lower bound it is clamped to 0.8
     expect(clampUiFontScale(0.5)).toBe(0.8)
     expect(normalizeAppearance({ uiFontScale: 0.3 }).uiFontScale).toBe(0.8)
 
-    // 非法数字回退默认
+    // Invalid numbers fall back to the default
     expect(clampUiFontScale(NaN)).toBe(1.0)
   })
 

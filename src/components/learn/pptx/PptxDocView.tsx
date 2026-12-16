@@ -19,6 +19,10 @@ export interface PptxDocViewProps {
   tick?: number
   onToast: (message: string) => void
   onMissing: () => void
+  /** Annotation persistence binding (same as other local/workspace files) */
+  fileNodeId?: string
+  nodeAnnotations?: import('../../../learn/types').Annotation[]
+  onUpdateNode?: (patch: { annotations?: import('../../../learn/types').Annotation[] }) => void
 }
 
 interface LoadedPptx {
@@ -30,7 +34,11 @@ export default function PptxDocView({
   path,
   active,
   tick = 0,
+  onToast,
   onMissing,
+  fileNodeId,
+  nodeAnnotations,
+  onUpdateNode,
 }: PptxDocViewProps) {
   const name = fileNameOf(path)
   const [loaded, setLoaded] = useState<LoadedPptx | null>(null)
@@ -120,6 +128,11 @@ export default function PptxDocView({
         key={path + ':' + loaded.at}
         bytes={loaded.bytes}
         title={name}
+        path={path}
+        fileNodeId={fileNodeId}
+        nodeAnnotations={nodeAnnotations}
+        onUpdateNode={onUpdateNode}
+        onToast={onToast}
       />
     </Suspense>
   )

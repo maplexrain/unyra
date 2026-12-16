@@ -1,15 +1,17 @@
 // @vitest-environment happy-dom
 /**
- * 渲染隔离的几条硬口径（2026-12-04 性能优化，来自一次真实 trace 分析）：
+ * Hard rules for render isolation (2026-12-04 perf work, from a real trace analysis):
  *
- * 一次和消息无关的点击曾让整棵树重画——`LearnWorkspace` 64ms 里包着 34 条消息
- * （`MessageCardStack` 单趟 36.9ms），牌堆弹簧的 rAF 在静止时也不停（1.89s 跑了 324 帧），
- * 每次 store 写入还会同步序列化整份存档（单次 10.7ms）。
+ * One click unrelated to a message once repainted the whole tree — `LearnWorkspace`'s
+ * 64ms wrapped 34 messages (`MessageCardStack` one pass 36.9ms), the deck spring's rAF
+ * never stopped at rest (324 frames over 1.89s), and every store write synchronously
+ * serialized the whole save (10.7ms each).
  *
- * 这里只钉三件已经改掉、且不该回退的事：
- * 1. 消息行是 memo 边界，回调打在身份稳定的盒子里（否则 memo 永远失效）；
- * 2. 牌堆弹簧静止就停帧，被谁弄动了再起；
- * 3. 存档落盘等空闲，不插在一帧中间。
+ * Only three already-fixed things that must not regress are pinned here:
+ * 1. Message rows are memo boundaries; callbacks live in an identity-stable box (otherwise
+ *    memo never holds);
+ * 2. The deck spring stops framing at rest and restarts only when something moves it;
+ * 3. The save waits for browser idle instead of interleaving in the middle of a frame.
  */
 import { readFileSync } from 'node:fs'
 import { createElement, act } from 'react'
@@ -19,7 +21,7 @@ import { GroupChatMessageRow } from '../src/components/agent/panel/GroupChatMess
 import { useMessageRowHandlers } from '../src/components/agent/panel/rowHandlers'
 import type { ChannelMessage } from '../src/agent/types'
 
-// 源码断言的换行统一成 LF：本地检出是 CRLF、CI 是 LF，跨行 toContain 会两边结论不一致
+// Normalize source newlines to LF for the source assertions: a local checkout is CRLF, CI is LF; cross-line toContain would disagree between the two
 const src = (p: string): string => readFileSync(p, 'utf8').replace(/\r\n/g, '\n')
 const rowSrc = src('src/components/agent/panel/GroupChatMessageRow.tsx')
 const panelSrc = src('src/components/agent/panel/GroupChatPanel.tsx')
@@ -31,7 +33,7 @@ describe('渲染隔离', () => {
   it('消息行是 memo 边界，回调走身份稳定的盒子', () => {
     expect(GroupChatMessageRow.$$typeof).toBe(Symbol.for('react.memo'))
     expect(rowSrc).toContain('export const GroupChatMessageRow = memo(')
-    // 回调不再逐个当 props 传：那样每次父组件渲染都是新闭包，memo 一定失效
+    // Callbacks are no longer passed one by one as props: that gives a new closure on every parent render, and memo never holds
     expect(rowSrc).toContain('handlers: GroupChatMessageRowHandlers')
     expect(rowSrc).toMatch(
       /export interface GroupChatMessageRowProps \{[\s\S]*?handlers: GroupChatMessageRowHandlers/,
@@ -71,7 +73,7 @@ describe('渲染隔离', () => {
     act(() => {
       root.render(createElement(Probe, { tag: 'b' }))
     })
-    // 盒子身份没变（memo 才 memo 得住），字段里已经是最新闭包
+    // The box identity is unchanged (so memo holds); its fields already carry the latest closure
     expect(sameAcrossRenders).toBe(true)
     expect(box).toBe(firstBox)
     act(() => {
@@ -80,20 +82,20 @@ describe('渲染隔离', () => {
     expect(calls).toEqual(['b:m1'])
     act(() => root.unmount())
     host.remove()
-    // 盒子字段全部是固定函数，不随渲染重建
+    // All box fields are stable functions, not rebuilt on render
     expect(handlersSrc).toContain('useMemo(')
     expect(handlersSrc).toContain('latest.current.onComment')
   })
 
   it('牌堆弹簧静止就停帧，被弄动了才重新起帧', () => {
-    // 唯一一处「无条件续帧」已经变成「有卡在动才续」
+    // The single "unconditional frame continuation" has become "continue only when a card is moving"
     expect(springSrc.match(/requestAnimationFrame\(frame\)/g)?.length).toBe(2)
     expect(springSrc).toContain('if (moving) raf = requestAnimationFrame(frame)')
     expect(springSrc).toContain('if (raf) return')
-    // 收敛判据：相位回 rest，且位移/速度都小到看不见
+    // Settling criterion: phase back to rest, and offset/velocity small enough to be invisible
     expect(springSrc).toContain('const settled = (body: Body, target: CardDeckPose)')
     expect(springSrc).toContain('body.phase !== \'rest\'')
-    // 换顶卡 / 挂新卡时把循环叫起来
+    // Wake the loop when swapping the top card / attaching a new card
     expect(springSrc).toContain('startRef.current?.()')
     expect(springSrc).toContain('startRef.current = start')
   })
@@ -105,5 +107,5 @@ describe('渲染隔离', () => {
   })
 })
 
-/** 类型对齐：消息行 props 里的 m 仍是 ChannelMessage（防止上面的断言被改名悄悄放过） */
+/** Type alignment: m in the message row props is still ChannelMessage (prevents the above assertions being silently bypassed by a rename) */
 export type _RowMessage = ChannelMessage

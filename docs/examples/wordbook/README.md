@@ -33,9 +33,10 @@
 
 ## 说明
 
-- 页内高亮是改 DOM：宿主把锚点词包成 `span[data-unyra-mark][data-unyra-owner="plugin:<uuid>"]`，
-  跟着文字走，滚动不会错位；换页 / 重载后由宿主按页签重画。
-- 插件与内置标注各占一层，互不擦除；同一处也可以嵌套标注。
+- 页内高亮不改 DOM：宿主把锚点词对应的文本 Range 写入 CSS Custom Highlight API
+  （`CSS.highlights` + `::highlight`），跟着文字走，滚动不会错位，也不会影响页面排版；
+  换页 / 重载后由宿主按页签重画。
+- 插件与内置标注各占一层 highlight，互不擦除；同一处也可以叠加标注。
 - 词条找不到锚点（词被页面改了 / 换了页）时不画高亮，词仍在单词本里，tip 里可朗读 / 删除。
 - 释义在划词时就发请求（`events.on('page:selection')` → `prefetch`），点「加入单词本」通常
   不用等；同一次会话内同词只查一次。

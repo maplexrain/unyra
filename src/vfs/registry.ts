@@ -1,13 +1,14 @@
 /**
- * 声明式文件实体注册表（File Entity Registry）。
+ * Declarative file entity registry.
  *
- * 集中声明所有业务数据文件的物理路径模式、文件分类、序列化格式与类型结构。
- * 杜绝在各业务模块打补丁式的路径匹配代码。
+ * Centralizes the physical path patterns, file categories, serialization formats and type
+ * structures for every business data file, so ad-hoc path-matching code does not get patched
+ * into each business module.
  */
 import type { FileEntityDef, EntityMatch } from './types'
 
 export const FILE_ENTITIES: FileEntityDef[] = [
-  // 1. 个人笔记文档（纯 Markdown 文档，放在前面防止被 generic doc 拦截）
+  // 1. Personal note doc (plain Markdown; listed first so it is not swallowed by the generic doc match)
   {
     id: 'node-note',
     pattern: 'docs/:path*/:title.notes/:name.md',
@@ -23,7 +24,7 @@ export const FILE_ENTITIES: FileEntityDef[] = [
     ],
   },
 
-  // 2. 节点元数据与状态文件（结构化 JSON 数据）
+  // 2. Node metadata and state file (structured JSON data)
   {
     id: 'node-meta',
     pattern: 'docs/:path*/:title.meta.json',
@@ -54,7 +55,7 @@ export const FILE_ENTITIES: FileEntityDef[] = [
     }),
   },
 
-  // 3. 教学文档正文（纯 Markdown 文档）
+  // 3. Teaching document body (plain Markdown doc)
   {
     id: 'node-doc',
     pattern: 'docs/:path*/:title.md',
@@ -69,7 +70,7 @@ export const FILE_ENTITIES: FileEntityDef[] = [
     ],
   },
 
-  // 5. 跨轮会话长期记忆（结构化 JSON 数据）
+  // 5. Cross-session long-term memory (structured JSON data)
   {
     id: 'mind-memory',
     pattern: 'mind/:key.json',
@@ -86,7 +87,7 @@ export const FILE_ENTITIES: FileEntityDef[] = [
     defaultValue: () => ({ key: '', text: '', updatedAt: Date.now() }),
   },
 
-  // 6. 学习者用户画像（结构化 JSON 数据）
+  // 6. Learner profile (structured JSON data)
   {
     id: 'user-profile',
     pattern: 'user/profile.json',
@@ -106,7 +107,7 @@ export const FILE_ENTITIES: FileEntityDef[] = [
     defaultValue: () => ({ nickname: '', masteredSkills: [] }),
   },
 
-  // 7. 目标临时变量中继（结构化 JSON 数据）
+  // 7. Goal temp-variable relay (structured JSON data)
   {
     id: 'goal-tmp',
     pattern: 'docs/:goal/tmp.json',
@@ -126,7 +127,7 @@ export const FILE_ENTITIES: FileEntityDef[] = [
     defaultValue: () => ({ version: 1, entries: {} }),
   },
 
-  // 8. 节点试卷与考核定义（结构化 JSON 数据）
+  // 8. Node exam and assessment definition (structured JSON data)
   {
     id: 'node-exam',
     pattern: 'docs/:path*/exams/:examId.json',
@@ -172,7 +173,7 @@ export const FILE_ENTITIES: FileEntityDef[] = [
       { name: 'examId', description: '试卷唯一标识（不要带 .json 后缀）', example: 'ex_limit_1' },
     ],
   },
-  // 8b. 全局独立试卷
+  // 8b. Global standalone exam
   {
     id: 'exam-item',
     pattern: 'exams/:examId.json',
@@ -193,21 +194,21 @@ export const FILE_ENTITIES: FileEntityDef[] = [
     itemShape: 'questions 列表为试题对象；attempts 列表为历次作答记录',
     defaultValue: () => ({ id: '', nodeId: '', title: '', kind: 'quiz', level: 'easy', minutes: 15, questions: [], attempts: [] }),
   },
-  // 9. 超级文档（可交互 HTML 页面）
+  // 9. Superdoc (interactive HTML page)
   {
     id: 'superdoc-item',
     pattern: 'docs/:path*/superdocs/:name.html',
     category: 'document',
     format: 'html',
     title: '节点超级可交互 HTML 文档',
-    description: '绑定知识点的可交互独立页面（HTML/SVG/JS），支持 var(--color-*) 主题变量、<moji-markdown> 标签及 api.method.call 持久化脚本调用。写入后用 api.ui.superdoc(path, name) 在界面展示。',
+    description: '绑定知识点的可交互独立页面（HTML/SVG/JS），支持 var(--color-*) 主题变量、<moji-markdown> 标签及 api.method.call 持久化脚本调用。写入后用 api.ui.superdoc(path, name) 在界面展示。脚本与 agent 共用 execute 通道（能读写节点 / 文件），权限较高。',
     defaultValue: () => '<!DOCTYPE html><html><body></body></html>',
     params: [
       { name: 'path*', description: '所属节点路径，节点路径（api.node.list 回执里有）', example: '高等数学/极限' },
-      { name: 'name', description: '超级文档名称（不要带 .html 后缀）', example: '极限收敛实验' },
+      { name: 'name', description: '超级文档名称，后缀统一写 .sdoc（落成 <name>.sdoc.html；普通网页是 .html，两者不要混用）', example: '极限收敛实验.sdoc' },
     ],
   },
-  // 10. 目标静态素材与多媒体资源
+  // 10. Goal static assets and multimedia resources
   {
     id: 'static-res',
     pattern: 'docs/:goal/static/:filename',
@@ -217,7 +218,7 @@ export const FILE_ENTITIES: FileEntityDef[] = [
     description: '当前学习目标下的图片、音频、PDF 等文件，正文以标准 Markdown 语法直接引用。',
     defaultValue: () => '',
   },
-  // 11. 目标级持久化函数源码
+  // 11. Goal-level persisted function source
   {
     id: 'method-code',
     pattern: 'docs/:goal/methods/:name.js',
@@ -227,7 +228,7 @@ export const FILE_ENTITIES: FileEntityDef[] = [
     description: '跨对话复用的 JS 函数源码，第一个参数为 api，可由 method.call 或超级文档调用。',
     defaultValue: () => '((api, ...args) => {})',
   },
-  // 12. 工作流定义与规程模版
+  // 12. Workflow definitions and procedure templates
   {
     id: 'workflow-def',
     pattern: 'workflows/:name.json',
@@ -245,7 +246,7 @@ export const FILE_ENTITIES: FileEntityDef[] = [
 }`,
     defaultValue: () => ({ id: '', name: '', instruction: '' }),
   },
-  // 13. 有效阅读事实与进展账本
+  // 13. Effective reading facts and progress ledger
   {
     id: 'reading-stats',
     pattern: 'docs/:goal/stats/reading.json',
@@ -255,7 +256,7 @@ export const FILE_ENTITIES: FileEntityDef[] = [
     description: '记录当前目标下各知识点与小节的有效阅读时长、视口到达比例（reach ≥ 0.6）与阅读会话明细。',
     defaultValue: () => ({ sessions: [], sections: {} }),
   },
-  // 14. 正文划词注解清单
+  // 14. Body selection annotation list
   {
     id: 'node-annotations',
     pattern: 'docs/:path*/annotations.json',
@@ -274,7 +275,7 @@ export const FILE_ENTITIES: FileEntityDef[] = [
 ]
 
 /**
- * 将 pattern 编译为正则表达式与参数名称列表
+ * Compile a pattern into a regex and a list of parameter names
  */
 function compilePattern(pattern: string): { regex: RegExp; paramNames: string[] } {
   const paramNames: string[] = []
@@ -308,7 +309,7 @@ function compilePattern(pattern: string): { regex: RegExp; paramNames: string[] 
 }
 
 /**
- * 缓存已编译的正则表达式
+ * Cache compiled regexes
  */
 const compiledCache = new Map<string, { regex: RegExp; paramNames: string[] }>()
 
@@ -322,7 +323,7 @@ function getCompiled(pattern: string) {
 }
 
 /**
- * 将任意路径规范化为无前导与尾随斜杠的正斜杠相对路径
+ * Normalize any path to a slash-joined relative path with no leading/trailing slashes
  */
 export function normalizeRelativePath(rawPath: string): string {
   let p = (rawPath ?? '')
@@ -336,7 +337,7 @@ export function normalizeRelativePath(rawPath: string): string {
 }
 
 /**
- * 尝试匹配路径到实体定义
+ * Try to match a path against an entity definition
  */
 export function matchEntity<T = unknown>(rawPath: string): EntityMatch<T> | null {
   const norm = normalizeRelativePath(rawPath)
@@ -359,7 +360,7 @@ export function matchEntity<T = unknown>(rawPath: string): EntityMatch<T> | null
 }
 
 /**
- * 根据实体 ID 与参数反向生成路径
+ * Reverse-build a path from an entity ID and parameters
  */
 export function resolveEntityPath(entityId: string, params: Record<string, string>): string {
   const entity = FILE_ENTITIES.find((e) => e.id === entityId)
@@ -373,7 +374,7 @@ export function resolveEntityPath(entityId: string, params: Record<string, strin
 }
 
 /**
- * 自动派生生成给 Agent 的 Data Manifest（数据资产与文件契约规范）提示词
+ * Auto-derive the Data Manifest prompt handed to the agent (data asset and file contract spec)
  */
 export function generateDataManifestPrompt(): string {
   const lines: string[] = [

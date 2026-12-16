@@ -51,15 +51,9 @@ build/.icon-toolset/
 .dsh-acl-recovery/
 acl-report/
 
-# 性能实验台的构建产物（npm run perf:lab 生成的单文件 HTML；shell.html 是模板源码，要进库）
-perf-lab/tab-switch-lab*.html
-
 # workbuddy 助手的本机记忆目录（会话产物，与项目无关）
 .workbuddy/
 .workbuddy-ai/
-
-# 公告编辑器的本地草稿（公告正文不该进版本库；工具本身在 tools/notice-studio/）
-tools/notice-studio/draft.json
 
 # 根目录 /plugins/：本地自测用的插件文件，仅开发时手动装，不进版本库也不随包分发
 /plugins/

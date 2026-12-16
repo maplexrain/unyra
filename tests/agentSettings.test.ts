@@ -1,10 +1,12 @@
 /**
- * 超级导师设置的单元用例。
+ * Unit tests for super-tutor settings.
  *
- * 归一化是这个模块唯一的逻辑，也是最容易被绕过的一处：setting.yaml 是人手能改的，
- * 旧版本写进去的值也可能带上来。这里钉两件事：权限白名单的类型收敛，
- * 以及「已经下线的旋钮」（compact 压缩阈值 / dev 调试开关 / mcpServe 对外服务）
- * 不会残留在归一化结果里——它们是旧版本写的，形状不该漏进新形状。
+ * Normalization is the only logic in this module and the easiest place to bypass:
+ * setting.yaml can be hand-edited, and values written by older versions may leak in. Two
+ * things are pinned here: type convergence of the permissions whitelist, and that retired
+ * knobs (compact threshold / dev debug toggle / mcpServe public serving) do not survive in
+ * the normalized result — they were written by old versions and their shape must not leak
+ * into the new shape.
  */
 import { describe, expect, it } from 'vitest'
 
@@ -26,7 +28,7 @@ describe('agent 设置的归一化', () => {
     expect('compact' in s).toBe(false)
     expect('dev' in s).toBe(false)
     expect('mcpServe' in s).toBe(false)
-    // 默认值本身也不再宣称这几个字段
+    // The defaults themselves no longer expose these fields either
     expect('compact' in DEFAULT_AGENT_SETTINGS).toBe(false)
   })
 

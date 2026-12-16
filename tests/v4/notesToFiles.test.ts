@@ -72,14 +72,14 @@ describe('m7：笔记转文件、项目改目录', () => {
     expect(result.notes).toBe(2)
     expect(result.projects).toBe(1)
 
-    // 第一个重名文件让位给已有的 错题本.md
+    // The first duplicate-name file yields to the existing notebook file
     expect(result.files.map((f) => f.rel)).toEqual([
       'goals/g1/files/notes/错题本-2.md',
       'goals/g1/files/notes/错题本-3.md',
     ])
     expect(result.files.map((f) => f.content)).toEqual(['第一题', '第二题'])
 
-    // 节点 id 不变，只换 kind/data；边、坐标、归纳引用全部原样
+    // Node id unchanged; only kind/data change; edges, positions, and group refs stay as-is
     expect(result.state.nodes.n1).toMatchObject({
       id: 'n1',
       kind: 'file',
@@ -90,7 +90,7 @@ describe('m7：笔记转文件、项目改目录', () => {
     expect(result.state.positions).toEqual(state.positions)
     expect(result.state.nodes.g1.data).toEqual({ memberIds: ['n1'] })
 
-    // project → directory，数据形状不变
+    // project → directory, data shape unchanged
     expect(result.state.nodes.p1).toMatchObject({ kind: 'directory', title: '源码', data: { path: 'src', pathKind: 'relative' } })
   })
 

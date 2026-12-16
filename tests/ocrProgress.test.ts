@@ -1,6 +1,7 @@
 /**
- * PDF OCR 进度 store：页面状态、耗时与汇总口径。
- * 侧栏显示的数字都来自 summarizeOcrProgress，这里锁死「已处理」不把排队算进去。
+ * PDF OCR progress store: per-page state, elapsed time, and summary basis.
+ * Every number shown in the sidebar comes from summarizeOcrProgress; here "processed" is locked to
+ * exclude queued items.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import {

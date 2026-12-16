@@ -3,7 +3,7 @@ import { Hono } from 'hono'
 export const toolsRouter = new Hono()
 
 toolsRouter.get('/capture-screen', async (c) => {
-  // 1. 如果在 Electron 混合环境下运行微服务，优先使用 desktopCapturer
+  // 1. If the microservice runs in the Electron hybrid environment, prefer desktopCapturer
   try {
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     const electron = require('electron')
@@ -21,10 +21,10 @@ toolsRouter.get('/capture-screen', async (c) => {
       }
     }
   } catch {
-    // 纯 Node.js 服务环境
+    // Plain Node.js service environment
   }
 
-  // 2. Windows 平台：使用 PowerShell 高清截屏
+  // 2. On Windows: capture a high-resolution screenshot via PowerShell
   if (process.platform === 'win32') {
     try {
       const { execFile } = await import('node:child_process')

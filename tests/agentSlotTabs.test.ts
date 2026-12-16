@@ -1,6 +1,6 @@
 /**
- * 内置提示词只读页的「返回智能体页面并关闭当前页面」：
- * 有已开着的智能体页就激活它；没有就补开一枚；最后关掉提示词页签。
+ * "Return to the agent page and close the current page" for the built-in prompt read-only page:
+ * if an agent page is already open, activate it; otherwise open one; finally close the prompt tab.
  */
 import { describe, expect, it, vi } from 'vitest'
 import { returnToAgentPage } from '../src/components/learn/workspace/agentSlotTabs'

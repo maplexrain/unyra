@@ -1,6 +1,6 @@
 /**
- * 跑 scripts/agent-ops.test.ts：用 esbuild 先打包成一份 ESM（顺带处理 ?raw 导入），
- * 再以 data URL 直接 import——不落临时文件，跑完什么都不留在磁盘上。
+ * Runs scripts/agent-ops.test.ts: bundle to an ESM with esbuild first (handling ?raw imports
+ * along the way), then import directly via data URL — no temp file, nothing left on disk.
  */
 import path from 'node:path'
 import fs from 'node:fs'
@@ -12,9 +12,9 @@ const here = path.dirname(fileURLToPath(import.meta.url))
 const root = path.resolve(here, '..')
 
 /**
- * ?raw 导入：把文件内容当字符串默认导出（与 vite 的行为一致）。
- * 相对路径按 resolveDir 拼接；裸模块名（如 pdfjs-dist/build/pdf.worker.min.mjs?raw）
- * 走 Node 的解析规则找到真实文件。
+ * ?raw import: file contents are exported as a string default (same behavior as vite).
+ * Relative paths resolve against resolveDir; bare module names (e.g.
+ * pdfjs-dist/build/pdf.worker.min.mjs?raw) follow Node resolution to the real file.
  */
 const rawPlugin = {
   name: 'raw',
@@ -35,10 +35,10 @@ const rawPlugin = {
 }
 
 /**
- * ?url 导入：vite 会把它变成「打包后的资源地址」（开发时是 dev server 的 URL，
- * 打包后是 assets/…）。Node 探针里没有资源服务器，也没人真的去 fetch 它——
- * 探针只需要这份代码能**构建**出来，所以给一个空串，顺带避免把 500 KB 的 wasm 打进包里。
- * 目前用它的是 src/syntax/GrammarRegistry.ts（oniguruma 的 wasm）。
+ * ?url import: vite turns it into "the bundled asset URL" (a dev server URL in dev, assets/…
+ * after bundling). The Node probe has no asset server and nobody fetches it — the probe only
+ * needs the code to build, so an empty string is returned, also avoiding bundling the 500 KB wasm.
+ * Currently used by src/syntax/GrammarRegistry.ts (oniguruma wasm).
  */
 const urlPlugin = {
   name: 'asset-url',
@@ -49,9 +49,10 @@ const urlPlugin = {
 }
 
 /**
- * pdfjs-dist 保持 external：探针里 api.see 是桩（名单检查只问「api 在不在」），
- * pdf 分支永远不会真的跑。若打进包里，1.5MB 的 pdf.js 会白白拖慢每次探针启动；
- * 而 data URL 模块里未执行的动态 import 留成外部引用毫无副作用。
+ * Keep pdfjs-dist external: the probe api.see is a stub (the roster check only asks whether
+ * the api exists), so the pdf branch never actually runs. Bundling it would drag the 1.5 MB
+ * pdf.js into every probe startup for nothing; an unresolved dynamic import left external in a
+ * data URL module has no side effect.
  */
 await bundleAndImport(path.join(root, 'scripts/agent-ops.test.ts'), {
   plugins: [rawPlugin, urlPlugin],

@@ -1,14 +1,19 @@
 /*
- * 内置 DOCX 编辑器的**重运行时**：OOXML 解析、分页排版与编辑都在这份懒加载包里。
+ * **Re-runtime** of the built-in DOCX editor: OOXML parsing, pagination/layout and editing all
+ * live in this lazy-loaded package.
  *
- * 为什么单独拆一个文件：@docx-editor.dev/core 的包体不小，只有真的打开 .docx 时
- * 才该下载它；页签加载器（DocxDocView）先读字节、再挂这份组件。
+ * Why split it out: @docx-editor.dev/core is a sizable bundle, downloaded only when a .docx is
+ * actually opened; the tab loader (DocxDocView) reads the bytes first, then mounts this component.
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { DocxEditor, type DocxEditorRef } from '@docx-editor.dev/react'
 import { zhCN } from '@docx-editor.dev/i18n'
 import { AlertCircle, Eye, Pencil, RotateCw, X } from 'lucide-react'
-import type { DocView } from '../../../learn/types'
+import type { Annotation, DocView } from '../../../learn/types'
+import type { UnderstandTabContext } from '../../../learn/ai/understand'
+import { excerptAround } from '../../../lib/contentSurface'
+import { useLocalBrowseStore } from '../browse/useLocalBrowseStore'
+import { useBrowseSurface } from '../browse/useBrowseSurface'
 import {
   goToHeading as jumpToHeading,
   ZOOM_MAX,
@@ -22,37 +27,46 @@ import DocxSidebar, { type DocxOutlineHeading } from './DocxSidebar'
 import { isUserDocxChange } from './docxDirty'
 import './docx-theme.css'
 
-/** 顶栏激活区域：编辑区顶部这 70px 内移动鼠标，就把收起的顶栏淡入 */
+/** Topbar reveal zone: moving the mouse within the 70px above the editing area fades the collapsed topbar in */
 const TOPBAR_REVEAL_HEIGHT = 70
 
 export interface DocxEditorRuntimeProps {
   tabId: string
+  path: string
   bytes: Uint8Array
   title: string
-  /** 在眼前吗：Ctrl+S 只在该页签激活时接管 */
+  /** In focus: Ctrl+S takes over only while this tab is active */
   active: boolean
-  /** false = 只读浏览（默认）；true = 用户手动切到编辑 */
+  /** true = editable (DOCX tabs default to edit mode, see viewOf in learn/tabs); false = read-only browse */
   editing: boolean
+  fileNodeId?: string
+  nodeAnnotations?: Annotation[]
+  onUpdateNode?: (patch: { annotations?: Annotation[] }) => void
   onViewChange: (view: DocView) => void
-  /** 写回原文件；成功返回 null，失败返回一句可直接显示的话 */
+  /** Write back to the original file; return null on success, a ready-to-show message on failure */
   onSaveBytes: (bytes: Uint8Array) => Promise<string | null>
   onToast: (message: string) => void
-  /** 脏标记变化（外层据此决定外部改文件时要不要自动重载） */
+  /** Dirty flag change (the outer layer decides whether to auto-reload on an external file change) */
   onDirtyChange?: (dirty: boolean) => void
 }
 
 /**
- * 保存按钮 / Ctrl+S 共用同一条保存链。
+ * The save button and Ctrl+S share one save chain.
  *
- * 编辑器内部维护撤销栈与选区；这里只从 ref 取当前序列化结果，再走二进制定点写回，
- * 不重建 document，因此保存完不会丢光标。
+ * The editor keeps the undo stack and selection internally; here we only take the current
+ * serialized result from the ref and write it back at a fixed binary slot, without rebuilding the
+ * document, so the cursor isn't lost after saving.
  */
 export default function DocxEditorRuntime({
   tabId,
+  path,
   bytes,
   title,
   active,
   editing,
+  fileNodeId,
+  nodeAnnotations,
+  onUpdateNode,
   onViewChange,
   onSaveBytes,
   onToast,
@@ -60,6 +74,7 @@ export default function DocxEditorRuntime({
 }: DocxEditorRuntimeProps) {
   const editorRef = useRef<DocxEditorRef | null>(null)
   const containerRef = useRef<HTMLDivElement | null>(null)
+  const docxRootRef = useRef<HTMLDivElement | null>(null)
   const [dirty, setDirty] = useState(false)
   const [saving, setSaving] = useState(false)
   const [saveError, setSaveError] = useState<string | null>(null)
@@ -67,7 +82,7 @@ export default function DocxEditorRuntime({
   const [topbarOpen, setTopbarOpen] = useState(false)
   const inFlightRef = useRef<Promise<boolean> | null>(null)
   const { theme: appTheme } = useAppearance()
-  // 编辑器只认 light/dark/system；跟随系统时让它自己监听 OS，显式主题按应用这一套映射。
+  // The editor only knows light/dark/system; follow-system lets it listen to the OS itself, explicit themes map through the app's scheme.
   const colorMode = appTheme === 'system' ? 'system' : isDarkTheme(appTheme) ? 'dark' : 'light'
 
   const markDirty = useCallback(
@@ -80,8 +95,8 @@ export default function DocxEditorRuntime({
   )
 
   const save = useCallback((): Promise<boolean> => {
-    // 保存进行中时复用同一个 promise：用户刚点保存又立刻关页签，关闭流程要等它落盘，
-    // 不能因为 saving=true 就判定失败。
+    // Reuse the same promise while saving is in flight: if the user saves then closes the tab
+    // right away, the close flow waits for it to land; don't call failure just because saving=true.
     if (inFlightRef.current) return inFlightRef.current
     const editor = editorRef.current
     if (!editor) return Promise.resolve(false)
@@ -119,8 +134,8 @@ export default function DocxEditorRuntime({
     return run
   }, [markDirty, onSaveBytes, onToast, title])
 
-  // 保存函数会随 saving 状态重建；登记到关闭流程时用 ref 转一层，
-  // 避免每次 saving 变化都触发“注销 → 清脏 → 重登记”，把未保存标记误清掉。
+  // The save function rebuilds with the saving state; registering it in the close flow goes through
+  // a ref, to avoid "unregister → clear dirty → re-register" on every saving change and wiping the unsaved flag.
   const saveRef = useRef<() => Promise<boolean>>(async () => false)
   useEffect(() => {
     saveRef.current = save
@@ -140,8 +155,8 @@ export default function DocxEditorRuntime({
     if (editor) jumpToHeading(editor, blockId)
   }, [])
 
-  // Ctrl + 滚轮直接缩放视图（触控板捏合也会带 ctrlKey）。捕获阶段截住，
-  // 既阻止 Chromium 自己缩放整个窗口，也不让编辑器的其它滚轮处理抢走这一步。
+  // Ctrl+wheel zooms the view directly (trackpad pinch also carries ctrlKey). Intercept in the
+  // capture phase, both to stop Chromium's own whole-window zoom and to keep the editor's other wheel handlers from taking over.
   useEffect(() => {
     const el = containerRef.current
     if (!el) return
@@ -159,7 +174,7 @@ export default function DocxEditorRuntime({
     return () => el.removeEventListener('wheel', onWheel, true)
   }, [])
 
-  // Ctrl+S：捕获阶段先截住，避免全局“保存当前文档”把它当成普通文本页签。
+  // Ctrl+S: intercept in the capture phase first, so the global "save current document" doesn't treat it as a plain text tab.
   useEffect(() => {
     if (!active) return
     const onKeyDown = (event: KeyboardEvent): void => {
@@ -172,6 +187,25 @@ export default function DocxEditorRuntime({
     window.addEventListener('keydown', onKeyDown, true)
     return () => window.removeEventListener('keydown', onKeyDown, true)
   }, [active, save])
+
+  // Read-only preview DOM is a browse surface; editing modes keep their native editor selection.
+  const { annotations, store } = useLocalBrowseStore({ path, fileNodeId, nodeAnnotations, onUpdateNode })
+  const aiContext = (term: string, occurrence = 0): UnderstandTabContext => ({
+    kind: 'doc',
+    title,
+    detail: path,
+    surroundings: excerptAround(docxRootRef.current?.innerText ?? '', term, occurrence),
+  })
+  const selection = useBrowseSurface({
+    rootRef: docxRootRef,
+    scope: 'docx',
+    kind: 'docx',
+    annotations,
+    store,
+    aiContext,
+    onToast,
+    active: !editing && active,
+  })
 
   return (
     <div ref={containerRef} className="unyra-docx relative flex min-h-0 flex-1 bg-paper-deep">
@@ -194,11 +228,12 @@ export default function DocxEditorRuntime({
         }}
         onMouseLeave={() => setTopbarOpen(false)}
       >
-        <DocxEditor
-          ref={editorRef}
+        <div ref={docxRootRef} className="h-full">
+          <DocxEditor
+            ref={editorRef}
           document={bytes}
-          // 只带宿主能用的字体；文档里声明了本机没有的字时，排版会自行回退。
-          // 字体替换提示只会打断阅读与编辑，这里直接关掉，不把“缺字体”当成用户要处理的事情。
+          // Only fonts the host can use; if the document declares a face missing locally, layout falls back on its own.
+          // The font-replacement notice only interrupts reading and editing, so it's disabled here; a missing font isn't the user's problem.
           fonts={[]}
           fontNotice={false}
           mode={editing ? 'edit' : 'view'}
@@ -216,12 +251,14 @@ export default function DocxEditorRuntime({
             if (isUserDocxChange(change)) markDirty(true)
           }}
           className="h-full"
-        />
+          />
+        </div>
 
         {/*
-          保存是用户按了按钮才有反馈的动作；失败只画成左边栏一枚红图标、再飘一句
-          toast，很容易被当成“没反应”。这里留一条常驻的错误条，把原因和重试放在
-          视线里——尤其是 WPS / Word 正锁着原文件的时候。
+          Saving is an action that only gives feedback when the user presses the button; on failure,
+          a red icon in the sidebar plus a toast can easily read as "no response". Here a persistent
+          error bar keeps the reason and retry in view — especially when WPS / Word has the original
+          file locked.
         */}
         {saveError && (
           <div className="unyra-docx-save-error" role="alert">
@@ -248,7 +285,7 @@ export default function DocxEditorRuntime({
           </div>
         )}
       </div>
-      {/* 默认只读浏览；编辑是显式动作，按钮常驻在左上/右上，不用去翻菜单 */}
+      {/* Read-only browse by default; editing is an explicit action, with buttons fixed top-left/top-right, no menu to dig through */}
       <button
         type="button"
         className="unyra-docx-mode-toggle"
@@ -259,6 +296,9 @@ export default function DocxEditorRuntime({
         {editing ? <Eye size={14} /> : <Pencil size={14} />}
         <span>{editing ? t('预览') : t('编辑')}</span>
       </button>
+      {selection.overlay}
+      {selection.tipPanel}
+      {selection.chatPanel}
     </div>
   )
 }

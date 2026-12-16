@@ -4,6 +4,7 @@
 @import './styles/typography.css';
 @import './styles/code.css';
 @import './styles/annotation.css';
+@import './styles/annotation-tip.css';
 @import './styles/markdown.css';
 @import './styles/chrome.css';
 @import './styles/motion.css';

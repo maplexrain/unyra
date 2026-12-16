@@ -1,10 +1,12 @@
 /**
- * 导师人格的单元用例（见 src/agent/persona.ts）。
+ * Unit tests for the tutor persona (see src/agent/persona.ts).
  *
- * 钉的是两件事：
- * 1. **人格不进系统提示词**——它是要求里写死的：进去一次，用户每换一次人格，
- *    整段前缀缓存就作废（这正是做成「隐藏 user 消息」的原因）；
- * 2. 「什么时候该补这一句」的判据：一段对话里同一个人格只补一次，被压缩掉之后要能补回来。
+ * Pins two things:
+ * 1. **Persona does not enter the system prompt** — it is hard-coded in the requirements:
+ *    once included, every persona swap invalidates the whole prefix cache (this is exactly why
+ *    it is made a "hidden user message");
+ * 2. The criterion for "when this line should be added": the same persona is added once per
+ *    conversation, and after compaction it must be added back.
  */
 import { describe, expect, it } from 'vitest'
 
@@ -46,13 +48,13 @@ describe('三种人格', () => {
   it('每一段指令都是自足的：带人格自己的规矩，也带那份共同底线', () => {
     for (const p of PERSONAS) {
       expect(p.instruction).toContain('共同底线')
-      // 底线七条一条不落（人格切换之后最后生效的那条必须把底线带全）
+      // All seven baseline rules are present (after a persona swap, the last active one must carry the full baseline)
       for (const n of ['1.', '2.', '3.', '4.', '5.', '6.', '7.']) {
         expect(p.instruction).toContain('\n' + n + ' ')
       }
       expect(p.instruction).toContain('【导师人格 · ' + p.short)
     }
-    // 三种人格确实不一样：各自的特征句要在自己那一段里
+    // The three personas really differ: each own signature sentence lives in its own block
     expect(personaOf('concise').instruction).toContain('不寒暄')
     expect(personaOf('standard').instruction).toContain('直观理解')
     expect(personaOf('adhd').instruction).toContain('可以跑题，但不能跑丢')
@@ -68,7 +70,7 @@ describe('什么时候补这一句（needsPersonaAnnounce）', () => {
   it('交代过就不再重复（同一个人格只补一次）', () => {
     const messages = [personaMessage('standard', AT, 'p1'), userMsg('你好')]
     expect(needsPersonaAnnounce(messages, 'standard')).toBe(false)
-    // 换一个人格：那是新的一条，要补
+    // Swap to another persona: that is a new entry, so it must be added
     expect(needsPersonaAnnounce(messages, 'concise')).toBe(true)
   })
 
@@ -117,7 +119,7 @@ describe('旧设置迁移到导师龟的 role 层策略', () => {
     expect(personaOfSettings({})?.selected).toBe('standard')
     expect(personaOfSettings({ persona: 'adhd' })?.selected).toBe('adhd')
     expect(personaOfSettings({ persona: '暴躁导师' })?.selected).toBe('standard')
-    // 别的字段照旧各归各位（新增一项不该动到旧的那些）
+    // Other fields stay in their place (adding one entry must not disturb the old ones)
     expect(normalizeAgentSettings({}).promptFiles).toBeTruthy()
   })
 })

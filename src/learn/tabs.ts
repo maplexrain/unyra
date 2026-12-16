@@ -6,30 +6,34 @@ import { loadAgentSettings } from '../agent/settings'
 import { typeOfExt } from './static/ext'
 
 /**
- * 自由页签的纯逻辑：怎么算一个页签的身份、开关与左右关闭各留下什么、默认用哪种视图。
+ * Pure logic for free tabs: how a tab's identity is computed, what opening and closing
+ * left/right each leave behind, and the default view.
  *
- * 单独成模块（而不是写在 LearnWorkspace 里）有两个理由：
- * 1. 这些判断全是纯函数，可以被单元测试钉住——「关闭右侧」这种操作一旦算错，
- *    用户看到的是「我关的是右边，它把我左边那个也关了」，而界面上一眼看不出来；
- * 2. 后续还有别的入口要开页签（大纲链接、agent、搜索结果），逻辑只该有一份。
+ * Split into its own module (rather than in LearnWorkspace) for two reasons:
+ * 1. These judgments are all pure functions, pinned down by unit tests — once an operation like
+ *    "close right" is computed wrong, the user sees "I closed the right one, it closed the left
+ *    one too", which is hard to spot on the UI;
+ * 2. Other entry points will open tabs later (outline links, agent, search results); the
+ *    logic should exist in only one place.
  */
 
 /**
- * 能渲染出预览的扩展名：markdown、html、typst 与 LaTeX 源码。
- * 别的文本类型只能看源码（见 viewOf）——给纯文本套一个「预览」是骗人的。
+ * Extensions that can render a preview: markdown, html, typst, and LaTeX source. Other text
+ * types can only show source (see viewOf) — putting a "preview" wrapper on plain text is
+ * misleading.
  */
 const PREVIEW_EXTS = ['.md', '.markdown', '.html', '.htm', '.typ', '.typst', '.tex']
 
-/** 内置 DOCX 编辑器页签：Office Open XML 文档不按文本读，走专用编辑器 */
+/** Built-in DOCX editor tab: Office Open XML documents are not read as text; they go through the dedicated editor */
 const DOCX_EXTS = new Set(['.docx'])
 
-/** 内置 EPUB 浏览器页签：电子书是压缩包，按专用阅读器打开 */
+/** Built-in EPUB browser tab: ebooks are archives opened in the dedicated reader */
 const EPUB_EXTS = new Set(['.epub'])
 
-/** 内置 PPTX 浏览页：OOXML 演示文稿按幻灯片只读渲染 */
+/** Built-in PPTX browser: OOXML decks render read-only slide by slide */
 const PPTX_EXTS = new Set(['.pptx'])
 
-/** 本地文件的**媒体预览**扩展名：图片 / 音频 / 视频（看的是内容本身，不是文本） */
+/** **Media preview** extensions for local files: image / audio / video (what is viewed is the content itself, not text) */
 const MEDIA_EXTS = new Set([
   '.png', '.jpg', '.jpeg', '.gif', '.webp', '.svg', '.bmp', '.ico', '.avif',
   '.mp3', '.wav', '.ogg', '.flac', '.m4a', '.aac', '.opus',
@@ -37,59 +41,62 @@ const MEDIA_EXTS = new Set([
   '.pdf',
 ])
 
-/** 路径里的文件名（两种分隔符都认：本地文件来自 Windows，链接里可能是正斜杠） */
+/** File name in a path (both separators recognized: local files come from Windows, links may use forward slashes) */
 export function fileNameOf(p: string): string {
   const i = Math.max(p.lastIndexOf('/'), p.lastIndexOf('\\'))
   return i >= 0 ? p.slice(i + 1) : p
 }
 
-/** 扩展名（含点，小写）；没有扩展名时返回空串。点开头的名字（.gitignore）不算扩展名 */
+/** Extension (with dot, lowercased); empty string when there is none. Dot-leading names (.gitignore) do not count as an extension */
 export function extOf(name: string): string {
   const base = fileNameOf(name)
   const i = base.lastIndexOf('.')
   return i > 0 ? base.slice(i).toLowerCase() : ''
 }
 
-/** 这个文件能不能预览（md / html / typst / tex） */
+/** Whether this file can be previewed (md / html / typst / tex) */
 export function isPreviewable(name: string): boolean {
   return PREVIEW_EXTS.includes(extOf(name))
 }
 
 /**
- * 这是不是一个能按文本读写的文件。
+ * Whether this is a file that can be read and written as text.
  *
- * 不能拿「不是媒体、不是专用文档」来推断：zip / exe 这类二进制也不满足那两个条件，
- * 把它们丢进源码编辑器只会读出乱码，还有被整份覆盖的风险。后缀清单与资源库共用一份
- * （见 learn/static/ext 的 TEXT_EXTS），避免两处认的文件类型渐渐对不上。
+ * Do not infer it from "not media, not a dedicated document": binaries like zip / exe also
+ * fail those two conditions; dropping them into a source editor only reads garbage, with the
+ * risk of overwriting the whole file. The extension list is shared with the resource library
+ * (see TEXT_EXTS in learn/static/ext), so the two sides do not gradually recognize different
+ * file types.
  */
 export function isTextFile(name: string): boolean {
   return typeOfExt(extOf(name).slice(1)) === 'text'
 }
 
-/** 这是不是一个 DOCX 文件：打开时进内置编辑器，而不是源码编辑器 */
+/** Whether this is a DOCX file: opens in the built-in editor rather than the source editor */
 export function isDocxFile(name: string): boolean {
   return DOCX_EXTS.has(extOf(name))
 }
 
-/** 这是不是一个 EPUB 文件：打开时进内置电子书浏览器，而不是源码编辑器 */
+/** Whether this is an EPUB file: opens in the built-in ebook browser rather than the source editor */
 export function isEpubFile(name: string): boolean {
   return EPUB_EXTS.has(extOf(name))
 }
 
-/** 这是不是一个 PPTX 演示文稿：打开时进专用浏览页（只读） */
+/** Whether this is a PPTX deck: opens in the dedicated read-only browser */
 export function isPptxFile(name: string): boolean {
   return PPTX_EXTS.has(extOf(name))
 }
 
 /**
- * 这批文件有**专用视图**（DOCX 编辑器 / EPUB 浏览器 / PPTX 浏览页）。
- * 它们都不该落到源码编辑器，也不该让 DocFloat 画阅读/编辑切换按钮。
+ * This batch of files has a **dedicated view** (DOCX editor / EPUB browser / PPTX browser).
+ * None should land in the source editor, and DocFloat should not draw a read/edit switch for
+ * them.
  */
 export function hasDedicatedFileView(name: string): boolean {
   return isDocxFile(name) || isEpubFile(name) || isPptxFile(name)
 }
 
-/** 这个文件是不是走**媒体预览**的（图片 / 音频 / 视频） */
+/** Whether this file goes through **media preview** (image / audio / video) */
 export function isPdfFile(name: string): boolean {
   return extOf(name) === '.pdf'
 }
@@ -99,20 +106,19 @@ export function isMediaFile(name: string): boolean {
 }
 
 /**
- * 页签的身份。各种来源共用一个命名空间，前缀把它们分开：
- * 节点的教学文档是 `t:`、某一份笔记是 `n:`、某一份超级文档是 `s:`、
- * 某一次考试的只读副本是 `e:`、某个目标的大纲页是 `o:`、本地文件是 `l:`、
- * 网页页签是 `w:`（key 是开签那一刻生成的随机身份，见 newWebKey）、
- * 单智能体设置页是 `ap:`（按 agent 一枚）。
- * 于是「同一个东西只开一次」这件事只要比字符串就够了——笔记改名时替换的也是它
- * （见 replaceTabRef）。
+ * Tab identity. Various sources share one namespace, prefixes separate them: a node's
+ * teaching document is `t:`, a note is `n:`, a superdoc is `s:`, a read-only exam copy is
+ * `e:`, a goal's outline page is `o:`, a local file is `l:`, a web tab is `w:` (the key is
+ * the random identity generated when the tab opens, see newWebKey), and a single-agent
+ * settings page is `ap:` (one per agent). So "open the same thing only once" only needs string
+ * comparison — the same value is replaced on note rename (see replaceTabRef).
  *
- * 试卷副本按**考试**（而不是试卷）开页签：同一份卷子考两次是两份不同的副本，
- * 各带各的作答、判分与错题讲解。
+ * Exam copies open a tab per **attempt** (not per exam): the same exam taken twice is two
+ * different copies, each with its own attempt, grading, and wrong-question explanation.
  */
-/** 全局唯一设置页的页签 id：它在任何目标下都常驻，归属恒为公共 */
+/** Tab id of the global settings page: it stays resident under any goal, always owned by the public pool */
 export const SETTINGS_TAB_ID = 'set:settings'
-/** 全局唯一知识库页的页签 id：当前目标只是它的数据源，页签自身归属公共 */
+/** Tab id of the global knowledge page: the current goal is only its data source, the tab itself is publicly owned */
 export const KNOWLEDGE_TAB_ID = 'kb:knowledge'
 
 export function tabKey(ref: TabRef): string {
@@ -121,51 +127,53 @@ export function tabKey(ref: TabRef): string {
   if (ref.kind === 'super') return 's:' + ref.nodeId
   if (ref.kind === 'exam') return 'e:' + ref.nodeId + ':' + (ref.attemptId ?? '')
   if (ref.kind === 'outline') return 'o:' + ref.nodeId
-  // 工作区内部文件：节点 + 「相对工作区目录」的路径段（目录改名不影响它，见 types 的 ws 分支）
+  // Workspace-internal file: node + the path segment relative to the workspace directory (renaming a directory does not affect it; see the ws branch in types)
   if (ref.kind === 'ws') return 'ws:' + ref.nodeId + ':' + ref.seg
-  // 网页按**开签那一刻生成的 key**（而不是网址）认身份：同一个网址可以开两枚，起始页也不冲突。
-  // agent 浏览器页签把作用域写进 id：同一只 agent 的页签独占一个命名空间，与用户页签不撞。
+  // Web tabs identify by the **key generated when opened** (not the URL): the same URL can
+  // open two tabs, and the start page does not clash. The agent browser tab writes its scope into
+  // the id: one agent's tabs own a namespace and do not collide with user tabs.
   if (ref.kind === 'web') {
     if (ref.fileNodeId) return 'w:fn:' + ref.fileNodeId
     if (ref.owner === 'agent' && ref.agentId) return 'w:a:' + ref.agentId + ':' + ref.key
     return 'w:' + ref.key
   }
-  // 视频学习（实验）同样全局只有一份：顶栏那颗按钮点多少次都是切回同一枚，
-  // 上一次解析到哪个视频还留在页签里
+  // Video learning (experiment) is also global and singular: no matter how many times the top-bar
+  // button is clicked, it switches back to the same tab, and the last resolved video stays in it.
   if (ref.kind === 'video') return ref.nodeId ? 'vn:' + ref.nodeId : ref.videoId ? 'v:' + ref.videoId : 'v:new'
   if (ref.kind === 'sponsors') return 'p:sponsors'
-  // Vim 学习与命令大全全局一份
+  // Vim learning and command reference: one global copy
   if (ref.kind === 'vim') return 'v:vim'
-  // 设置页与用量页同样全局只有一份：从哪个入口打开都是切到它，不会开出第二枚
+  // Settings and usage pages are likewise global and singular: opening from any entry switches to it, no second tab opens
   if (ref.kind === 'settings') return SETTINGS_TAB_ID
-  // 插件配置页：一个插件的一页只有一枚；pageId 参与身份，插件以后扩展多页也够用
+  // Plugin config page: one tab per plugin page; pageId participates in the identity, enough for future multi-page plugin expansion
   if (ref.kind === 'pluginPage') return 'pp:' + ref.pluginId + ':' + (ref.pageId ?? '')
   if (ref.kind === 'user') return 'usr:user'
   if (ref.kind === 'terminal') return ref.termId ? 'term:' + ref.termId : 'term:terminal'
   if (ref.kind === 'classroom') return 'c:' + ref.nodeId
   if (ref.kind === 'usage') return 'u:usage'
-  // 日程表全局只有一份：从顶栏 tip、提醒弹层还是设置里打开，都是切到同一枚页签
+  // Schedule is global and singular: opened from the top-bar tip, the reminder popup, or settings, it switches to the same tab
   if (ref.kind === 'schedule') return 'sc:schedule'
-  // 超级导师设置全局一份；记忆按目标归档，页签也一枚目标一份
+  // Super tutor settings: one global copy; memory is archived per goal, one tab per goal
   if (ref.kind === 'mind') return 'm:' + ref.goalId
-  // **单智能体设置**按 agent 一枚：同一位置开第二次只是切回同一枚（不会开出第二份）
+  // **Single-agent settings**: one per agent; opening the same spot a second time only switches back to the same tab (no second copy)
   if (ref.kind === 'agentProfile') return 'ap:' + ref.agentId
-  // 内置提示词页签：同一 agent、同一层、同一份文件只有一枚（外置是 local 页签，不在此列）
+  // Built-in prompt tab: one per agent, layer, and file (external ones are local tabs and are not counted here)
   if (ref.kind === 'prompt') return `pm:${ref.agentId}:${ref.layer}:${ref.fileId}`
   if (ref.kind === 'agentTeam') return ref.goalId ? 'team:' + ref.goalId : 'team:all'
   if (ref.kind === 'knowledge') return KNOWLEDGE_TAB_ID
   if (ref.kind === 'blank') return 'b:' + ref.key
-  // 新建文件页签：还没有落点，身份只能是开签那一刻的随机后缀
+  // New file tab: has no landing point yet; the identity can only be the random suffix generated at open time
   if (ref.kind === 'draft') return 'd:' + ref.key
-  // 文件节点页签认节点身份（同一张文件卡只有一枚）；普通外部文件浏览页签仍按路径
+  // File node tabs identify by node identity (one tab per file card); ordinary external file browsing tabs still identify by path
   if (ref.kind === 'local' && ref.fileNodeId) return 'l:fn:' + ref.fileNodeId
   return 'l:' + ref.path
 }
 
 /**
- * 结构页签（outline）、智能体团队页签（agentTeam）、知识库页签（knowledge）
- * 与全局设置页（settings）始终处于固定状态，不可取消固定。它们都是应用级页面，
- * 不参与普通文档页签的活动/关闭语义；设置页还跨目标常驻。
+ * Outline tabs (outline), agent team tabs (agentTeam), knowledge tabs (knowledge), and the
+ * global settings page (settings) are always pinned and cannot be unpinned. They are all
+ * application-level pages that do not participate in the active/close semantics of ordinary
+ * document tabs; the settings page also stays resident across goals.
  */
 export function isAlwaysPinnedRef(ref: TabRef): boolean {
   return (
@@ -177,25 +185,25 @@ export function isAlwaysPinnedRef(ref: TabRef): boolean {
 }
 
 /**
- * 系统固定页签的展示顺序：设置 → 智能体团队 → 知识库 → 结构（大纲）。
- * 新开的固定页签按打开顺序追加，这里统一校正一次。
+ * Display order of system-pinned tabs: settings → agent team → knowledge → outline. Newly
+ * opened pinned tabs are appended in open order; this corrects them all once.
  */
 export function orderSystemPinnedTabs<T>(tabs: T[], kindOf: (t: T) => TabRef['kind'] | undefined): T[] {
   let out = [...tabs]
-  // 设置页恒在最左：它是全局常驻页，不属于任何目标
+  // Settings always stays leftmost: it is a global resident page, not part of any goal
   const settingsIdx = out.findIndex((t) => kindOf(t) === 'settings')
   if (settingsIdx > 0) {
     const [settings] = out.splice(settingsIdx, 1)
     if (settings) out.unshift(settings)
   }
-  // 智能体团队排在结构页之前
+  // Agent team goes before the outline page
   const teamIdx = out.findIndex((t) => kindOf(t) === 'agentTeam')
   const outlineIdx = out.findIndex((t) => kindOf(t) === 'outline')
   if (teamIdx >= 0 && outlineIdx >= 0 && teamIdx > outlineIdx) {
     const [team] = out.splice(teamIdx, 1)
     if (team) out.splice(outlineIdx, 0, team)
   }
-  // 知识库也是固定应用页：排在智能体之后、结构页之前
+  // Knowledge is also a pinned app page: after agent team, before outline
   const knowledgeIdx = out.findIndex((t) => kindOf(t) === 'knowledge')
   if (knowledgeIdx >= 0) {
     const [knowledge] = out.splice(knowledgeIdx, 1)
@@ -207,14 +215,14 @@ export function orderSystemPinnedTabs<T>(tabs: T[], kindOf: (t: T) => TabRef['ki
   return out
 }
 
-/** 判断页签是否为固定页签：结构与智能体团队始终固定，其余页签看显式 pinned 标记 */
+/** Whether a tab is pinned: outline and agent team are always pinned; other tabs follow the explicit pinned flag */
 export function isTabPinned(tab: LearnTab): boolean {
   return isAlwaysPinnedRef(tab.ref) || (tab.pinned ?? false)
 }
 
 export function makeTab(ref: TabRef, at: number, view?: DocView): LearnTab {
-  // 视图只住在页签上（LearnTab.view），不进 ref、不进身份：同一份文档永远只有一枚页签，
-  // 阅读/编辑是页面内的两种模式（见 types/tabs 的 view 注释）
+  // The view lives only on the tab (LearnTab.view), not in ref or identity: one document always
+  // has one tab; read/edit are two in-page modes (see the view note in types/tabs)
   const v = view === 'source' || view === 'preview' ? view : undefined
   return {
     id: tabKey(ref),
@@ -224,52 +232,53 @@ export function makeTab(ref: TabRef, at: number, view?: DocView): LearnTab {
   }
 }
 
-/** 空白页签的身份后缀：开签那一刻生成 */
+/** Identity suffix for a blank tab: generated at open time */
 export function newBlankKey(): string {
   return Date.now().toString(36) + Math.random().toString(36).slice(2, 8)
 }
 
-/** 构造一枚空白页签（底页） */
+/** Construct one blank tab (base page) */
 export function makeBlankTab(at = Date.now()): LearnTab {
   return makeTab({ kind: 'blank', key: newBlankKey() }, at)
 }
 
 /**
- * 新建文件页签的身份后缀：开签那一刻生成。
+ * Identity suffix for a new-file tab: generated at open time.
  *
- * 与空白页签同一种随机后缀（两者都不指向任何已有东西，没有别的身份可用），
- * 但前缀不同（`d:` vs `b:`），所以「一个栏只有一枚新页签」那条规矩不会把新建文件页签
- * 也算进去——用户完全可以同时开好几份没保存的草稿。
+ * Same random suffix kind as the blank tab (neither points at anything existing, so no other
+ * identity is available), but a different prefix (`d:` vs `b:`), so the "one new tab per
+ * strip" rule does not count the new-file tab — the user may open several unsaved drafts at
+ * once.
  */
 export function newDraftKey(): string {
   return Date.now().toString(36) + Math.random().toString(36).slice(2, 8)
 }
 
-/** 构造一枚新建文件页签（临时编辑页） */
+/** Construct one new-file tab (temporary edit page) */
 export function makeDraftTab(at = Date.now()): LearnTab {
   return makeTab({ kind: 'draft', key: newDraftKey() }, at)
 }
 
-/** 新建文件的默认文件名后缀：需求口径是 txt */
+/** Default file-name extension for new files: the spec calls for txt */
 export const DRAFT_DEFAULT_EXT = '.txt'
 
-/** 保存新建文件时对话框里的默认文件名（用户改掉就是他的选择） */
+/** Default file name in the save dialog for a new file (if the user changes it, that is their choice) */
 export function draftFileName(ext: string = DRAFT_DEFAULT_EXT): string {
   return t('未命名') + ext
 }
 
-/** 这是不是一枚「新页签」（空白底页）；新建文件页签不算 */
+/** Whether this is a "new tab" (blank base page); new-file tabs do not count */
 export function isBlankTab(tab: LearnTab): boolean {
   return tab.ref.kind === 'blank'
 }
 
-/** 页签挂在哪个节点上；本地文件、网页、守卫、报告、设置与用量页都不属于任何节点（工作区内部文件挂在它的节点上） */
+/** Which node a tab hangs on; local files, web, guards, reports, settings, and usage pages belong to no node (workspace-internal files hang on their node) */
 export function tabNodeId(ref: TabRef): string | null {
-  // 结构页签挂在它的锚节点上
+  // The outline tab hangs on its anchor node
   if (ref.kind === 'outline') return ref.nodeId
-  // 视频节点页签跟着节点走；只带 videoId 的视频库资源不挂节点
+  // The video node tab follows the node; a video-library resource with only a videoId hangs on no node
   if (ref.kind === 'video') return ref.nodeId ?? null
-  // 课堂页签跟着课堂节点走
+  // The classroom tab follows the classroom node
   if (ref.kind === 'classroom') return ref.nodeId
   return ref.kind === 'local' ||
     ref.kind === 'web' ||
@@ -287,21 +296,23 @@ export function tabNodeId(ref: TabRef): string | null {
     ref.kind === 'prompt' ||
     ref.kind === 'agentTeam' ||
     ref.kind === 'blank' ||
-    // 新建文件页签还没有落点：保存那一刻才知道它属于哪儿（见 types 的 draft 分支）
+    // A new-file tab has no landing place yet: where it belongs is only known at save time (see the draft branch in types)
     ref.kind === 'draft'
     ? null
     : ref.nodeId
 }
 
 /**
- * 从页签 id 反解出它挂在哪个节点上（本地文件返回 null）。
+ * Reverse-resolve which node a tab hangs on from its tab id (local files return null).
  *
- * 与 tabKey 是一对，改格式必须一起改（见 learn/drafts 的 normalizeDrafts：
- * 读回来的暂存区要按它判断「这个页签指向的节点还在不在」）。
+ * Paired with tabKey; a format change must touch both (see normalizeDrafts in learn/drafts:
+ * the read-back draft area uses it to judge "whether the node this tab points to still
+ * exists").
  */
 export function tabIdNodeId(id: string): string | null {
-  // e: 开头的试卷副本不带 nodeId（它由 examId 决定归属），所以这里也返回 null——
-  // 暂存区按它判断「这个页签指向的节点还在不在」，而试卷副本本来就没有暂存这回事
+  // An exam copy starting with e: carries no nodeId (ownership is decided by examId), so this
+  // also returns null — the draft area uses it to judge "whether the node this tab points to
+  // still exists", and exam copies have no staging to begin with.
   if (
     !id.startsWith('t:') &&
     !id.startsWith('n:') &&
@@ -316,16 +327,17 @@ export function tabIdNodeId(id: string): string | null {
   return cut < 0 ? rest : rest.slice(0, cut)
 }
 
-/** web 页签的身份后缀：开签那一刻生成、导航不换（见 TabRef 的 web 分支与 tabKey） */
+/** Identity suffix for a web tab: generated at open time, stable across navigation (see the web branch of TabRef and tabKey) */
 export function newWebKey(): string {
   return Date.now().toString(36) + Math.random().toString(36).slice(2, 8)
 }
 
 /**
- * 页签上显示的名字：教学文档用节点名，笔记与超级文档用各自的名字。
+ * Name shown on the tab: teaching documents use the node name; notes and superdocs use their
+ * own names.
  *
- * 试卷副本的名字要查一次数据（「《极限小考》8/12 · 09-20」），所以它由调用方给一个
- * 查表函数——页签这一层不认识 store。
+ * An exam copy's name requires a data lookup ("《Limits Quiz》8/12 · 09-20"), so the caller
+ * supplies a lookup function — the tab layer does not know the store.
  */
 function rawTabTitle(
   ref: TabRef,
@@ -341,12 +353,13 @@ function rawTabTitle(
   if (ref.kind === 'outline') return (nodeTitle(ref.nodeId) ?? goalTitle?.(ref.nodeId) ?? t('已删除的节点')) + t(' · 结构')
   if (ref.kind === 'web') {
     /*
-     * 网页卡点开的那一页（fileNodeId）先认节点名：那张卡的标题就是这一页的标题，
-     * 断网/还没加载完时也说得清自己是谁。其余页签照旧兜底出域名，起始页没有域名。
+     * The page opened from a web card (fileNodeId) identifies by node name first: the card's
+     * title is this page's title, so it can say who it is even offline / before load finishes.
+     * Other tabs still fall back to the domain; the start page has no domain.
      */
     const bound = ref.fileNodeId ? nodeTitle(ref.fileNodeId) : undefined
     if (bound) return bound
-    // 页面的真标题是活信息（见 types 的 WebTabMeta），这里只能兜底出域名；起始页没有域名
+    // The page's real title is live info (see WebTabMeta in types); here only a domain fallback is possible, and the start page has none
     if (!ref.url) return t('新网页页签')
     try {
       return new URL(ref.url).host
@@ -354,7 +367,7 @@ function rawTabTitle(
       return ref.url
     }
   }
-  // 视频学习（实验）页签：解析到的视频标题活在页签内容里，栏上统一叫这一个名字
+  // Video learning (experiment) tab: the resolved video title lives in the tab content, and the strip uses this one name uniformly
   if (ref.kind === 'video') {
     if (ref.nodeId && videoTitle) {
       const tVal = videoTitle(ref.nodeId)
@@ -380,20 +393,23 @@ function rawTabTitle(
   if (ref.kind === 'classroom') return t('课堂')
   if (ref.kind === 'mind') return t('记忆管理')
   /*
-   * 单智能体设置页签的名字里**带上这位智能体的显示名**（「导师龟 · 智能体设置」）：
-   * 同时开两三位时只有「说的是谁」能区分它们；名字来自 profile，改名之后栏上当场跟着变。
-   * 与设置页的「全局智能体」分页（标题是「设置」）因此一眼就能分开——两份数据、两个页面。
+   * The single-agent settings tab's name **carries that agent's display name** ("Tutor Turtle
+   * · Agent Settings"): when two or three are open at once, only "who it is about" tells them
+   * apart. The name comes from the profile, and the strip follows a rename immediately. This
+   * keeps it visually separate from the settings page's "global agents" section (titled
+   * "Settings") — two datasets, two pages.
    */
   if (ref.kind === 'agentProfile')
     return agentNameOf(profileOf(loadAgentSettings(), ref.agentId), ref.agentId) + t(' · 智能体设置')
   if (ref.kind === 'prompt') return ref.title
-  // 页签上就叫「智能体」：目标归属由页签组本身表达（每个目标自己的页签组各有一枚），
-  // 不再把目标名拼进标题（跨组重名时 trail 也不给它后缀，见 tabTrail）
+  // The tab is just called "agent": goal ownership is expressed by the tab group itself (each
+  // goal's own group has one); the goal name is no longer spliced into the title (for cross-group
+  // name collisions, trail gives it no suffix either, see tabTrail).
   if (ref.kind === 'agentTeam') return t('智能体')
   if (ref.kind === 'blank') return t('新页签')
-  // 新建文件页签：还没有文件名，就叫「未命名」——保存之后它变成 local 页签，显示真实文件名
+  // New-file tab: has no file name yet, called "untitled" — after saving it becomes a local tab showing the real file name
   if (ref.kind === 'draft') return t('未命名')
-  // 工作区内部文件：显示文件名（相对段可能带几层目录）
+  // Workspace-internal file: show the file name (the relative segment may carry several directory levels)
   if (ref.kind === 'ws') return fileNameOf(ref.seg)
   return (ref.title ? fileNameOf(ref.title) : '') || fileNameOf(ref.path)
 }
@@ -405,28 +421,31 @@ export function tabTitle(
   videoTitle?: (videoId: string) => string | undefined,
   goalTitle?: (goalId: string) => string | undefined,
 ): string {
-  // 视图后缀没有了：阅读/编辑是同一枚页签里的两种模式（不再是两枚对偶页签），名字无需区分
+  // The view suffix is gone: read/edit are two modes in one tab (no longer two paired tabs), so the name needs no distinction
   return rawTabTitle(ref, nodeTitle, examTitle, videoTitle, goalTitle)
 }
 
 /**
- * 页签的**路径后缀**：同名页签靠它区分（两个节点各有一份「错题本」、两个目录各有一个
- * notes.md）。只在真有重名时上层才会显示它，见 LearnWorkspace 的 tabTrails。
+ * The tab's **path suffix**: same-name tabs are distinguished by it (two nodes each with a
+ * "mistake notebook", two directories each with a notes.md). The upper layer shows it only
+ * on real name collisions; see tabTrails in LearnWorkspace.
  *
- * 说「它住在哪儿」：节点类页签取节点到目标的路径（「极限/夹逼定理」），
- * 本地文件取所在目录，记忆页签取**目标本身**（它不挂节点，goalLabel 由调用方解析）。
- * 试卷副本不参与——它的名字里本来就带着考试时间。
+ * Says "where it lives": node tabs take the node-to-goal path ("limits/squeeze theorem"), local
+ * files take their directory, and memory tabs take **the goal itself** (it hangs on no node;
+ * goalLabel is resolved by the caller). Exam copies do not participate — their name already
+ * carries the exam time.
  */
 export function tabTrail(
   ref: TabRef,
   nodePath: (nodeId: string) => string,
-  /** 记忆页签的后缀解析（目标原话）；不传时记忆页签没有后缀 */
+  /** Suffix resolution for memory tabs (goal wording); without it, memory tabs have no suffix */
   goalLabel?: (goalId: string) => string,
 ): string {
   if (ref.kind === 'exam') return ''
   if (ref.kind === 'web') return ''
-  // 系统页（设置/用量/导师设置/新建目标/空白页签）不挂在节点上，也没有「住在哪儿」可言；
-  // 新建文件页签同样还没有落点——保存之后它换成 local，后缀才会出现
+  // System pages (settings/usage/tutor settings/new goal/blank tab) hang on no node and have no
+  // "where they live"; the new-file tab likewise has no landing point — after saving it switches
+  // to local, and the suffix appears.
   if (
     ref.kind === 'video' ||
     ref.kind === 'sponsors' ||
@@ -439,7 +458,7 @@ export function tabTrail(
     ref.kind === 'usage' ||
     ref.kind === 'schedule' ||
     ref.kind === 'knowledge' ||
-    // 单智能体设置页：名字里已经带着「是谁」，不需要再缀一条路径
+    // Single-agent settings page: the name already carries "who it is"; no extra path segment needs to be appended
     ref.kind === 'agentProfile' ||
     ref.kind === 'prompt' ||
     ref.kind === 'blank' ||
@@ -448,14 +467,16 @@ export function tabTrail(
     return ''
 
   if (ref.kind === 'mind') return goalLabel ? goalLabel(ref.goalId) : ''
-  // 智能体页签不给后缀：它就叫「智能体」，目标归属由所在页签组表达（多个目标各开一枚
-  // 也都叫智能体——栏上只见当前目标的那一套，分屏同看两目标时名字相同是接受的取舍）
+  // Agent tabs get no suffix: they are just called "agent", and goal ownership is expressed by
+  // the tab group (multiple goals each open one, also called agent — the strip shows only the
+  // current goal's set; an identical name when splitting two goals side by side is an accepted
+  // trade-off).
   if (ref.kind === 'agentTeam') return ''
   if (ref.kind === 'local') {
     const i = Math.max(ref.path.lastIndexOf('/'), ref.path.lastIndexOf('\\'))
     return i > 0 ? ref.path.slice(0, i) : ''
   }
-  // 工作区内部文件：后缀是它在工作区里的目录（`项目A/src`）——两个项目各有一个 README.md 时靠它分
+  // Workspace-internal file: the suffix is its directory in the workspace (`projectA/src`) — used to distinguish when two projects each have a README.md
   if (ref.kind === 'ws') {
     const i = ref.seg.lastIndexOf('/')
     return i > 0 ? ref.seg.slice(0, i) : ''
@@ -464,48 +485,58 @@ export function tabTrail(
 }
 
 /**
- * 这份文档页面此刻该用哪种模式（阅读 preview / 编辑 source）。
+ * Which mode this document page should use right now (read preview / edit source).
  *
- * 默认值按文档类型给（用户口径：**同一页面、左侧按钮切模式**）：
- * - 教学文档、笔记与超级文档默认**阅读**；切到编辑模式时自动展开分栏预览；
- * - 本地 / 工作区文件：markdown、html、typst、tex 有真正的阅读视图，默认预览；
- *   DOCX/EPUB/PPTX 走各自专用浏览页；图片 / 音视频 / PDF 进媒体预览；
- *   **其余文本文件（txt / json / py / xml / csv 等）没有可渲染的阅读视图，默认直接进编辑**；
- * - 媒体（图片 / 音视频 / PDF）进媒体预览，没有源码模式。
+ * Defaults follow the document type (user's spec: **one page, mode switched by a left-side
+ * button**):
+ * - teaching documents, notes, and superdocs default to **read**; switching to edit mode
+ *   expands the split-column preview automatically;
+ * - local / workspace files: markdown, html, typst, tex have a real rendered reading view,
+ *   default preview; DOCX/EPUB/PPTX go to their dedicated browsers; image / audio-video /
+ *   PDF enter media preview; **other text files (txt / json / py / xml / csv etc.) default
+ *   to the read-only browse-layer source view too**, so every plain-text file is annotated
+ *   through the same browse selection path (switch to edit to modify the body);
+ * - media (image / audio-video / PDF) enter media preview, with no source mode.
  *
- * empty = 这份正文此刻是空的（见 LearnWorkspace 的 emptyNote）：空笔记的预览是一片空白，
- * 而用户打开它就是要往里写，所以默认落到编辑视图，预览按钮也一并置灰。
- * 用户自己选过模式（tab.view）就听他的——他刚在空笔记里点过阅读，那是他的选择。
+ * empty = this body is empty right now (see emptyNote in LearnWorkspace): an empty note's
+ * preview is blank, and the user opened it to write, so it defaults to the edit view, and the
+ * preview button is grayed out as well. If the user has chosen a mode themselves (tab.view),
+ * respect that — they just clicked read on an empty note, that was their choice.
  */
 export function viewOf(tab: LearnTab, empty = false): DocView {
   if (tab.view) return tab.view
-  // 新建文件页签还没有类型可言：它就是一张用来写的纸，永远进编辑视图
+  // The new-file tab has no type yet: it is just a sheet of paper to write on, always entering the edit view
   if (tab.ref.kind === 'draft') return 'source'
   if (empty) return 'source'
-  // 笔记与教学文档默认阅读：打开是读，要改再手动切编辑（tab.view 会记住手动选择）
+  // Notes and teaching documents default to read: opening is for reading, switch to edit manually when needed (tab.view remembers the manual choice)
   if (tab.ref.kind === 'note') return 'preview'
-  // 本地文件与工作区文件同一套默认：媒体进媒体预览；DOCX/EPUB/PPTX 专用页
-  // 各自由自己的组件做只读浏览；有渲染器的文本进阅读，其余文本直接进编辑。
+  // Local and workspace files share one set of defaults: media enters media preview; the
+  // DOCX/EPUB/PPTX dedicated pages each do read-only browsing in their own component; other
+  // text (including txt/json/py/xml/csv without a renderer) opens the browse-layer source view
+  // so it can be selected and annotated immediately.
   if (tab.ref.kind === 'local' || tab.ref.kind === 'ws') {
     const name = tab.ref.kind === 'local' ? tab.ref.path : tab.ref.seg
     if (isMediaFile(name)) return 'media'
-    // 专用页签（docx/epub/pptx）不归 LocalDoc 管，仍给 preview 让 FileTabLayer 分流。
+    // DOCX opens editable: the user reported 2026-12-15 "it opens read-only, cannot edit".
+    // "read-only first, then click the top-right once to enter edit" neither matches other
+    // document tabs (txt goes straight to edit) in a dedicated editor, and easily collides with
+    // the editor's own top bar (that button sits right under it).
+    if (isDocxFile(name)) return 'source'
+    // Other dedicated tabs (epub / pptx) are not LocalDoc's responsibility; still given preview so FileTabLayer can route them.
     if (hasDedicatedFileView(name)) return 'preview'
-    // md/html/typ/tex 有真正的阅读视图；txt/json/py/xml 这些只能看源码，
-    // 打开时若先给「预览」就是一块没有渲染意义的原文，默认直接进编辑。
-    if (isTextFile(name) && !isPreviewable(name)) return 'source'
+    // Markdown/html/typ/tex render normally; plain text renders verbatim in the browse layer.
     return 'preview'
   }
   return 'preview'
 }
 
-/** 打开一个页签：已经有了就原样返回（由调用方负责激活），不重复开、也不改顺序 */
+/** Open a tab: return as-is if it already exists (the caller handles activation), no duplicate, no order change */
 export function openTab(tabs: LearnTab[], ref: TabRef, at: number): LearnTab[] {
   const id = tabKey(ref)
   return tabs.some((t) => t.id === id) ? tabs : [...tabs, makeTab(ref, at)]
 }
 
-/** 换掉某个页签指向的东西（笔记改名走它），保留视图选择与创建时间 */
+/** Replace what a tab points to (note rename goes through it), keeping the view choice and creation time */
 export function replaceTabRef(tabs: LearnTab[], from: TabRef, to: TabRef): LearnTab[] {
   const fromId = tabKey(from)
   const toId = tabKey(to)
@@ -519,12 +550,12 @@ export function replaceTabRef(tabs: LearnTab[], from: TabRef, to: TabRef): Learn
   return hit ? next : tabs
 }
 
-/** 某个节点全部页签的 id（删节点、关掉一个教学文档时用） */
+/** Ids of all tabs for one node (used when deleting a node or closing a teaching document) */
 export function tabIdsOfNode(tabs: LearnTab[], nodeId: string): string[] {
   return tabs.filter((t) => tabNodeId(t.ref) === nodeId).map((t) => t.id)
 }
 
-/** 判断一个页签是否为真正文档（教学文档、笔记、超级文档、外部文件与工作区内部文件） */
+/** Whether a tab is a real document (teaching document, note, superdoc, external file, and workspace-internal file) */
 export function isDocumentTab(ref: TabRef): boolean {
   return (
     ref.kind === 'teach' ||
@@ -532,15 +563,16 @@ export function isDocumentTab(ref: TabRef): boolean {
     ref.kind === 'super' ||
     ref.kind === 'local' ||
     ref.kind === 'ws' ||
-    // 新建文件页签算文档：它装着用户正在写的东西，「关闭非文档」不该把它一起收掉
+    // A new-file tab counts as a document: it holds what the user is writing, so "close non-documents" should not sweep it away
     ref.kind === 'draft'
   )
 }
 
 /**
- * 判断一个页签是否允许切换为源码编辑模式：
- * 教学文档、笔记、超级文档、新建草稿，以及非媒体、非 PDF 的外部文件和工作区文件允许编辑；
- * 其余系统页（设置、用户中心、用量、日程、导读、思维导图、考试副本、网页、视频、插件文档、赞助者名单等）不可编辑。
+ * Whether a tab may switch to source edit mode: teaching documents, notes, superdocs, new
+ * drafts, and non-media, non-PDF external files and workspace files are editable; other system
+ * pages (settings, user center, usage, schedule, reading guide, mind map, exam copy, web, video,
+ * plugin docs, sponsors list, etc.) are not editable.
  */
 export function canTabSwitchToEdit(tab?: LearnTab | null): boolean {
   if (!tab) return false
@@ -561,7 +593,7 @@ export function canTabSwitchToEdit(tab?: LearnTab | null): boolean {
   return false
 }
 
-/** 右键菜单里的关闭方式 */
+/** Close mode in the context menu */
 export type TabCloseMode =
   | 'self'
   | 'left'
@@ -576,7 +608,7 @@ export type TabCloseMode =
   | 'forceOthers'
 
 /**
- * 右键菜单里的文案。
+ * Context-menu labels.
  */
 export const TAB_CLOSE_LABEL: Record<TabCloseMode, string> = {
   self: '关闭',
@@ -593,18 +625,22 @@ export const TAB_CLOSE_LABEL: Record<TabCloseMode, string> = {
 }
 
 /**
- * 关闭一批页签，并决定关完之后该激活哪一个。
+ * Close a batch of tabs and decide which one to activate afterward.
  *
- * 落点规则与 vscode 一致：先往**右**找最近的一个还留着的页签，右边没有了才往左。
- * 「全部关闭」自然落在 null 上（一个不剩）。被关掉的那一片里不含当前页签时，
- * 当前页签保持不变——关别人不该把我正在看的这个换掉。
+ * Landing rules match vscode: look **right** first for the nearest surviving tab, left only
+ * when nothing remains on the right. "Close all" naturally lands on null (none left). When the
+ * closed batch does not include the current tab, it stays unchanged — closing others must not
+ * swap the one being read.
  *
- * `preferVisible` 是目标页签组带来的修正（见 groups/goals 的 visibleTabs）：页签实体
- * 全住在格子里，栏上却只画「公共 + 当前目标」那一套——物理顺序里因此躺着大量
- * **栏上看不见的页签**。落点若照物理顺序挑，会落到一枚栏上没有的页签上，上层跟着它
- * retarget 就会把当前目标翻走，整栏页签当场换成另一套，看起来像「全组被关掉」。
- * 传了它，落点先在看得见的那批里按同一条右-左规则挑；整格都看不见时**不落任何一枚
- * 藏着的页签**——补一枚空白页签当落点（见下）。不传则维持纯物理行为（程序化关闭等场景）。
+ * `preferVisible` is a correction from the goal's tab group (see visibleTabs in groups/goals):
+ * tab entities all live in the groups, but the strip only draws the "public + current goal"
+ * set — the physical order therefore holds many **tabs invisible on the strip**. If the landing
+ * were picked by physical order, it would land on a tab absent from the strip; the upper layer
+ * retargeting after it would turn the current goal away, and the whole strip's tabs would swap
+ * to another set at once, looking like "the whole group was closed". With it passed, the landing
+ * is first picked among the visible batch by the same right-left rule; when the whole group is
+ * invisible, it **does not land on any hidden tab** — a blank tab is added as the landing point
+ * (see below). Without it, pure physical behavior is kept (programmatic close and similar cases).
  */
 export function closeTabs(
   tabs: LearnTab[],
@@ -632,10 +668,12 @@ export function closeTabs(
   } else {
     for (const t of tabs) if (t.id !== id) closing.add(t.id)
   }
-  // 规矩 1：固定 tab 只能由自身直接关闭（自身关闭按钮/自身右键菜单中的「关闭」），不受非直接关闭方式影响
-  // 规矩 2：关闭其他（:tabo / mode === 'others'）不关闭拓扑图大纲页签（大纲为常驻组锚结构，tabo 对其不生效/不关闭它）
+  // Rule 1: a pinned tab can only be closed directly by itself (its own close button / its own
+  // context-menu "close"); indirect close modes do not affect it.
+  // Rule 2: close others (:tabo / mode === 'others') does not close the topology outline tab
+  // (the outline is the resident group anchor structure; tabo does not act on / close it).
   for (const t of tabs) {
-    // 设置页与知识库是全局常驻应用页：任何关闭方式（自身、force、全部）都不能把它们带走
+    // Settings and knowledge are global resident app pages: no close mode (self, force, all) may take them away
     if (t.ref.kind === 'settings' || t.ref.kind === 'knowledge') {
       closing.delete(t.id)
       continue
@@ -651,20 +689,23 @@ export function closeTabs(
   if (active && keep.some((t) => t.id === active)) return { tabs: keep, active }
   const anchor = mode === 'all' ? 0 : idx
   const rest = tabs.map((t, i) => ({ t, i })).filter((x) => !closing.has(x.t.id))
-  // 落点先在「看得见」的那批里挑：右边的看得见就落右边，右边没有才往左找。
+  // Pick the landing among the "visible" batch first: right if visible there, left only when the right has none.
   let landing: { t: LearnTab; i: number } | undefined
   if (preferVisible) {
     const shown = rest.filter((x) => preferVisible(x.t))
     landing = shown.find((x) => x.i >= anchor) ?? shown.filter((x) => x.i < anchor).pop()
     if (!landing && rest.length > 0) {
       /*
-       * 看不见的保底也不落：这一格还剩的全是别的目标藏起来的页签，把哪一枚顶到眼前
-       * 都是在「退到别的 tab 组」——用户得把它们一枚一枚关掉，没完没了。改补一枚
-       * 空白页签当落点：藏着的保持沉睡（不激活就不进栏），切到它们的目标时原样还在。
-       * 「全部关闭」走不到这里（rest 为空）：落点交给 settle 兜底——单格补空白、多格收格。
+       * The invisible fallback also does not land: whatever remains in this group are tabs
+       * hidden by other goals; bringing any one forward is "stepping back to another tab group"
+       * — the user would have to close them one by one, endlessly. Instead add one blank tab as
+       * the landing point: hidden ones stay asleep (not activated, not entering the strip), and
+       * remain as-is when switching to their goal. "Close all" does not reach here (rest is
+       * empty): the landing falls back to settle — blank added for a single group, group closed
+       * for multiple groups.
        *
-       * 补之前先看这一格里是不是已经有一枚新页签：**一个栏有且只有一枚**（见 openInGroup），
-       * 有就用它当落点，别再补第二枚。
+       * Before adding, check whether this group already has a new tab: **one strip has exactly
+       * one** (see openInGroup); use it as the landing point, do not add a second.
        */
       const existingBlank = keep.find((t) => t.ref.kind === 'blank')
       if (existingBlank) return { tabs: keep, active: existingBlank.id }
@@ -676,7 +717,7 @@ export function closeTabs(
   return { tabs: keep, active: landing ? landing.t.id : null }
 }
 
-/** 按 id 关掉若干个页签（节点被删除时用；删掉的正是当前那个才换落点） */
+/** Close several tabs by id (used when a node is deleted; the landing switches only when the current one was deleted) */
 export function closeTabsByIds(
   tabs: LearnTab[],
   ids: string[],
@@ -692,16 +733,17 @@ export function closeTabsByIds(
   return { tabs: keep, active: landing ? landing.t.id : null }
 }
 
-/* ---------- 页签的拖动与切换 ---------- */
+/* ---------- Tab dragging and switching ---------- */
 
 /**
- * 按给定的 id 顺序重排页签。
+ * Reorder tabs by the given id order.
  *
- * 传进来的 ids 是**拖动之后希望看到的顺序**，允许它与现有列表对不齐：
- * 拖动过程中算出来的那份可能少一个 id（例如同一帧里别处刚开了一个页签），
- * 或者多一个已经不存在的 id（刚被关掉）。因此这里以「现有列表」为准——
- * 认得的按新顺序排在前面，没提到的按原顺序接在后面，认不出的直接忽略。
- * 这样任何一帧的快照都不会让页签凭空消失或重复。
+ * The passed ids are the **order wished for after dragging**, and they may not align with the
+ * current list: the list computed mid-drag may miss an id (e.g. another tab just opened
+ * elsewhere in the same frame) or carry an id that no longer exists (just closed). So the
+ * "current list" is the source of truth — recognized ones go first in the new order, unmentioned
+ * ones follow in the original order, unrecognized ones are ignored outright. This way no
+ * snapshot in any frame makes a tab disappear or duplicate out of thin air.
  */
 export function reorderTabs(tabs: LearnTab[], ids: string[]): LearnTab[] {
   const byId = new Map(tabs.map((t) => [t.id, t]))
@@ -712,45 +754,50 @@ export function reorderTabs(tabs: LearnTab[], ids: string[]): LearnTab[] {
     out.push(t)
   }
   for (const t of tabs) if (!out.includes(t)) out.push(t)
-  // 固定 tab 永远显示在最前面
+  // Pinned tabs always show at the front
   const pinnedAll = out.filter(isTabPinned)
   const unpinned = out.filter((t) => !isTabPinned(t))
-  // 两枚系统固定页签的相对顺序由系统钉死：智能体团队排在结构（大纲）之前；
-  // 其余固定页签（用户 pin 的文档）保持原相对位置不动
+  // The relative order of the two system-pinned tabs is fixed by the system: agent team before
+  // outline; other pinned tabs (user-pinned documents) keep their original relative positions.
   return [...orderSystemPinnedTabs(pinnedAll, (t) => t.ref.kind), ...unpinned]
 }
 
 /**
- * 沿页签栏走一步：delta 为 +1 / -1，到头**绕回**另一端（循环）。
+ * Step one along the tab strip: delta is +1 / -1, and at the end it **wraps around** to the
+ * other side (cyclic).
  *
- * 「按住右键横向拖动」用它：拖动是连续的，走到头若卡住，用户会以为拖动失灵了。
- * 一个页签都没有时返回 null（没有可去的地方）。
+ * Used by "hold right button and drag horizontally": dragging is continuous; if it stuck at
+ * the end, the user would think dragging is broken. Returns null when there are no tabs
+ * (nowhere to go).
  */
 export function stepTab(tabs: LearnTab[], active: string | null, delta: number): string | null {
   if (!tabs.length) return null
   if (delta === 0) return active
   const i = tabs.findIndex((t) => t.id === active)
-  // 当前页签不在列表里（刚被关掉）：从最前/最后重新进场
+  // The current tab is not in the list (just closed): re-enter from the first / last
   if (i < 0) return delta > 0 ? tabs[0].id : tabs[tabs.length - 1].id
   const n = tabs.length
   return tabs[(((i + delta) % n) + n) % n].id
 }
 
-/** 页签在栏上的序号；找不到返回 -1（用来判断切换动画的方向） */
+/** The tab's index on the strip; -1 when not found (used to determine the switch animation direction) */
 export function tabIndex(tabs: LearnTab[], id: string | null): number {
   return id ? tabs.findIndex((t) => t.id === id) : -1
 }
 
 /**
- * 被拖的那一项从 from 挪到 to，它的**落点**相对原位置一共移了多少像素（正数 = 往右）。
+ * The dragged item moves from from to to; how many pixels its **landing point** has shifted
+ * from the original position (positive = right).
  *
- * widths 是按下那一刻量到的每个页签的宽度（顺序就是当时的页签顺序），gap 是页签间距。
- * 为什么是量下来的那一份而不是现量：拖动过程中旁边的页签一直在让位，实时量出来的矩形
- * 一直在动，拿它算会来回抖（见 TabBar 的拖动排序）。
+ * widths is each tab's width measured at press time (order is the then-current tab order),
+ * gap is the tab spacing. Why the measured copy rather than fresh measurement: neighboring
+ * tabs keep yielding space during dragging, and the live-measured rect keeps moving; computing
+ * from it would jitter back and forth (see drag sorting in TabBar).
  *
- * 落点 = 重排之后它左边该在的位置：往右挪是它跨过的那些页签的宽度之和（每个还要算上
- * 一份间距），往左挪是负的这一份。松手那一帧要拿它把「手指底下的位置」换算到新落点上，
- * 差一格就会横着抽一下（见 TabBar 的 settle）。
+ * Landing = where it should sit on the left after reordering: moving right is the sum of the
+ * widths of the tabs it crossed (each plus one spacing), moving left is the negative of that.
+ * On the release frame it converts "the position under the finger" to the new landing; being
+ * off by one slot snaps sideways (see settle in TabBar).
  */
 export function dragSlotDelta(widths: number[], from: number, to: number, gap: number): number {
   if (to === from) return 0

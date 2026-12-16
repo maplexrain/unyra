@@ -1,8 +1,9 @@
 /**
- * `unyra:learn?at=<标题>` 的宿主解析：at 指的是节点标题，不是节点 id。
+ * Host resolution for `unyra:learn?at=<title>`: at refers to the node title, not the node id.
  *
- * 这条链路曾经从 `node.data.key` 读，而 v4 的 key 在 `viewOf` 里由标题生成、位于顶层，
- * 于是所有 at 都静默失效并把新文档挂到当前文档下。这里同时覆盖命中、非 doc、缺失三种情况。
+ * This chain once read from `node.data.key`, while in v4 the key is generated from the
+ * title in `viewOf` and lives at the top level, so every at silently failed and new docs
+ * were attached under the current document. This covers hit, non-doc, and missing cases.
  */
 
 import { describe, expect, it } from 'vitest'
@@ -21,7 +22,7 @@ describe('unyra:learn 的 at 宿主解析', () => {
   it('按顶层 key 命中同目标下的 doc 节点', () => {
     const store = storeWithTargets()
     expect(resolveLearnHost(store, 'd1', '函数与极限')).toEqual({ hostId: 'd2', atMissed: null })
-    // 标题里的空格会被 normalizeKey 抹平，AI 多写空格也能命中
+    // Spaces in the title are flattened by normalizeKey, so extra spaces from the AI still match
     expect(resolveLearnHost(store, 'd1', ' 函数 与 极限 ')).toEqual({ hostId: 'd2', atMissed: null })
   })
 

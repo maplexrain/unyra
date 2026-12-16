@@ -1,28 +1,31 @@
 /**
- * 这个文件负责把 Agent 运行时吐出来的事件流累加进 parts（applyEvent）：
- * 流式片段（thinking / text）就在这里合并成气泡里的正文。
+ * Accumulates the event stream emitted by the Agent runtime into parts (applyEvent); stream
+ * chunks (thinking / text) are merged here into the bubble body.
  *
- * 从 learn/useAgent 拆出（见 docs/refactor-plan.md 3.8）。
+ * Extracted from learn/useAgent (see docs/refactor-plan.md 3.8).
  */
 
 import type { AgentEvent, AgentPart } from '../../agent/types'
 
 /**
- * 把运行时事件累加进 parts。
+ * Accumulate a runtime event into parts.
  *
- * 只增删 / 替换传入数组里的槽位，**不原地修改已有片段对象**：调用方常把上一份 state
- * 浅拷贝后交给 React 的 state updater，而 StrictMode 会把 updater 重放一遍；原地 +=
- * 会让同一个 delta 叠两次（work 实时思考行出现「参考参考、说明说明」的根因）。
+ * Only slots in the passed array are added / removed / replaced; existing part objects are not
+ * mutated in place: callers often hand React's state updater a shallow copy of the previous
+ * state, and StrictMode replays the updater; an in-place += would stack the same delta twice (the
+ * root cause of duplicated words like "参考参考、说明说明" in live work thinking lines).
  */
 export function applyEvent(parts: AgentPart[], e: AgentEvent): void {
   switch (e.type) {
     case 'thinking': {
       const last = parts[parts.length - 1]
       /*
-       * 不原地改 last.text：调用方常把 parts 浅拷贝后再传进来（流式槽位 / work 实时槽位），
-       * 片段对象会和上一份 state 共享。StrictMode 会重复调用 state updater，第二次仍从
-       * 同一份 prev 出发，原地 += 就会把同一个 delta 叠两遍——界面上的思考/正文出现
-       * 「参考参考、说明说明」式的重复。替换成新对象，updater 才是可重放的纯函数。
+       * Do not mutate last.text in place: callers often shallow-copy parts before passing them
+       * in (stream slots / live work slots), so the part object is shared with the previous
+       * state. StrictMode calls the state updater twice; on the second pass it still starts from
+       * the same prev, and an in-place += stacks the same delta twice — duplicated text like
+       * "参考参考、说明说明" appears in the UI thinking/body. Replace with a new object so the
+       * updater stays a replayable pure function.
        */
       if (last && last.type === 'thinking') {
         parts[parts.length - 1] = { type: 'thinking', text: last.text + e.delta }
@@ -44,9 +47,9 @@ export function applyEvent(parts: AgentPart[], e: AgentEvent): void {
       if (at >= 0) {
         const p = parts[at] as Extract<AgentPart, { type: 'tool' }>
         /*
-         * 三档，不是两档：只有「这段代码根本跑不起来」才算失败；「跑完了，但其中某几次
-         * api 调用没有生效」是调用级失败——代码这一层已经交付了，状态仍是完成，
-         * 只是界面上点一枚黄（见 ToolCard）。
+         * Three tiers, not two: only "this code cannot run at all" counts as failure; "it ran,
+         * but some API calls in it had no effect" is a call-level failure — the code layer has
+         * been delivered, status stays done, only a yellow marker shows in the UI (see ToolCard).
          */
         parts[at] = {
           ...p,
@@ -77,9 +80,10 @@ export function applyEvent(parts: AgentPart[], e: AgentEvent): void {
       break
     }
     /**
-     * 整轮结束时的完整清单：补 signature 与每步思考原文；同时兜住流式事件漏掉的
-     * 呼叫（服务端只保证最终 chunk 有完整清单）。已在界面上的同 id 片段原位替换，
-     * 不把整轮搜索挪到回答末尾。
+     * Full list at round end: fills in signatures and each step's original thinking; also
+     * catches calls missed by stream events (the server only guarantees the final chunk has the
+     * complete list). Parts already on screen with the same id are replaced in place; the whole
+     * round's search results are not moved to the end of the answer.
      */
     case 'web-tools-final': {
       for (const step of e.steps) {
@@ -110,11 +114,13 @@ export function applyEvent(parts: AgentPart[], e: AgentEvent): void {
       parts.push({ type: 'notice', level: e.level, text: e.message })
       break
     /**
-     * 请求失败、要重发了：把这一趟吐出去的正文 / 思考（连同上一趟那条「正在重试」）
-     * 一起撤掉——重发是从头再生成一遍，留着就会和新回答叠成两段。
+     * Request failed and will be resent: withdraw the body / thinking emitted this trip
+     * (together with the previous trip's "retrying" notice) — a resend regenerates from the
+     * start, so keeping them would stack two segments against the new answer.
      *
-     * 只从**末尾**往回撤：失败的那趟只能在这条消息的尾部留下东西
-     * （工具卡片与更早的正文都属于前面已经跑通的跳，不能动）。
+     * Only unwind from the **tail**: the failed trip could only leave things at the end of this
+     * message (tool cards and earlier body belong to earlier, already-completed hops and must
+     * not be touched).
      */
     case 'retry': {
       while (parts.length) {
@@ -124,20 +130,46 @@ export function applyEvent(parts: AgentPart[], e: AgentEvent): void {
       }
       break
     }
-    // 跳边界：只记一个标记（见 agent/types 的 hop 说明），toChatHistory 按它分段还原
+    // Hop boundary: only one marker is recorded (see the hop note in agent/types); toChatHistory restores segments by it
     case 'hop':
       parts.push({ type: 'hop' })
       break
-    // 用量与实时速度都不进 parts（那是给界面渲染的正文片段），由调用方单独累计/显示
+    // Usage and live pace do not enter parts (those are body segments rendered by the UI); the caller accumulates/displays them separately
     case 'usage':
       break
     case 'pace':
       break
     case 'error':
-      // 图标由 NoticeBlock 自己画（svg 警示三角），文字里不再拼 ⚠️——两个图标叠在一起
+      // The icon is drawn by NoticeBlock itself (svg warning triangle); no ⚠️ emoji is concatenated into the text — two icons would overlap
       parts.push({ type: 'notice', level: 'warn', text: e.message })
       break
     case 'done':
       break
   }
+}
+
+/** Apply a buffered event burst, joining adjacent stream chunks before extending a part. */
+export function applyEventBatch(parts: AgentPart[], events: readonly AgentEvent[]): void {
+  let deltaType: 'thinking' | 'text' | null = null
+  let delta = ''
+  const flushDelta = () => {
+    if (deltaType === null) return
+    applyEvent(parts, { type: deltaType, delta })
+    deltaType = null
+    delta = ''
+  }
+
+  for (const event of events) {
+    if (event.type === 'thinking' || event.type === 'text') {
+      if (deltaType !== event.type) {
+        flushDelta()
+        deltaType = event.type
+      }
+      delta += event.delta
+      continue
+    }
+    flushDelta()
+    applyEvent(parts, event)
+  }
+  flushDelta()
 }

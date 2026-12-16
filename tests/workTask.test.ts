@@ -1,10 +1,12 @@
 /**
- * task 生命周期与工作流投递的回归测试。
+ * Regression tests for the task lifecycle and workflow dispatch.
  *
- * 这里钉住三件事：
- * 1. task API 的 create/list/add/update/delete/submit 语义（含未完成拒提交、force）；
- * 2. work.send({ workflow }) 用参数拼模板，且未提交 task 时提前阻断；
- * 3. work 带着未提交 task 收口时强制唤醒，最多 5 次。
+ * Three things pinned here:
+ * 1. Semantics of the task API create/list/add/update/delete/submit (including rejection of
+ *    incomplete submissions and force);
+ * 2. work.send({ workflow }) builds the template from parameters, and blocks early when there are
+ *    unsubmitted tasks;
+ * 3. When a work closes with unsubmitted tasks, force wake-up, at most 5 times.
  */
 import { describe, expect, it } from 'vitest'
 import { createWorkManager, type WorkManagerDeps } from '../src/agent/work/manager'
@@ -136,7 +138,7 @@ describe('task API', () => {
     expect(forced).not.toHaveProperty('task')
     expect(current?.status).toBe('submitted')
     expect(current?.forced).toBe(true)
-    // 已提交后允许建新 task
+    // Creating a new task is allowed after submission
     expect(ops.create({ todos: ['新任务'] }).ok).toBe(true)
     expect(current?.todos.map((t) => t.title)).toEqual(['新任务'])
     expect(ops.list()).toMatchObject({ ok: true, progress: '0/1' })
@@ -155,7 +157,7 @@ describe('task API', () => {
     const listed = ops.list()
     expect(listed.todos.map((t) => t.title)).toEqual(['读文档', '写大纲'])
     expect(listed.progress).toBe('0/2')
-    // 同一份清单重复两遍纯属浪费上下文：task 本体不再带 todos
+    // Repeating the same list twice wastes context for nothing: the task body no longer carries todos
     expect(listed.task).not.toBeNull()
     expect(listed.task && 'todos' in listed.task).toBe(false)
   })
@@ -304,7 +306,7 @@ describe('work.send workflow', () => {
       code?: string
       error?: string
     }
-    // 引用失效与「什么都没给」是两回事：旧码 WORK_SEND_EMPTY 会让 role 反复补正文重试
+    // A dangling reference and "nothing given at all" are different things: the old code WORK_SEND_EMPTY made the role retry repeatedly to supply a body
     expect(res.ok).toBe(false)
     expect(res.code).toBe('WORK_REF_NOT_FOUND')
     expect(res.error).toContain('找不到消息')
@@ -333,7 +335,7 @@ describe('未提交 task 强制唤醒', () => {
 describe('角色内置工作流', () => {
   it('导师有单篇教学文档与学习路线，教学文档不展开章节', () => {
     const s = normalizeAgentSettings({})
-    // 调研与修复的实体工作流也挂在导师名下（2026-12-04 合并）
+    // The research-and-fix concrete workflows are also under the tutor (merged 2026-12-04)
     expect(workflowsOfAgent(s, 'tutor').map((w) => w.id)).toEqual([
       'learning-path',
       'teach-doc',
@@ -372,7 +374,7 @@ describe('角色内置工作流', () => {
     expect(todos).toContain('files.imagesToPdf')
     expect(todos).toContain('逻辑资料数')
     expect(todos).toContain('禁止逐张图片建 file 节点')
-    // 参数替换后仍是可直接派活的指令，不留模板占位符
+    // After parameter substitution it is still a directly dispatchable instruction, with no template placeholders left
     const built = taskFromWorkflow(def, { source: 'E:\\资料\\线代' }, 'task-import')
     expect(built.ok).toBe(true)
     if (!built.ok) throw new Error(built.error)

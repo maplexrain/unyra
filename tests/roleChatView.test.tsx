@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 /**
- * chat 层：用户第一人称、名字来自用户模块 / agent profile，不用「我」。
+ * Chat layer: the user is first person; the name comes from the user module / agent profile, no "I".
  */
 import { createElement, act } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -54,12 +54,12 @@ describe('RoleChatView', () => {
     expect(host.textContent).toContain('agent 的回复')
     expect(host.textContent).toContain('导师龟')
     expect(host.textContent).not.toContain('我')
-    // 用户模块没有加载时也走「未命名用户」，而不是历史信封里硬编码的“用户”
+    // When the user module is not loaded it also falls back to "unnamed user", not the hardcoded "user" in legacy envelopes
     expect(host.textContent).toContain('未命名用户')
-    // 气泡上方、时间右侧标明收件人：用户发给导师，agent 回复给用户
+    // Recipient shown above the bubble, right of the timestamp: user to tutor, agent replies to user
     expect(host.textContent).toContain('> 导师龟')
     expect(host.textContent).toContain('> 未命名用户')
-    // 两侧都有头像位（agent 图标 / 用户兜底图标）
+    // Both sides have an avatar slot (agent icon / user fallback icon)
     expect(host.querySelectorAll('svg, img').length).toBeGreaterThanOrEqual(2)
 
     act(() => {
@@ -89,7 +89,7 @@ describe('RoleChatView', () => {
     })
     expect(host.querySelector('[data-agent-status="running"]')?.textContent).toContain('工作中')
     expect(host.textContent).toContain('极限讲义更新了。')
-    // 气泡不再用 whitespace-pre-wrap：那会把 Markdown HTML 末尾的换行渲染成底部空行
+    // The bubble no longer uses whitespace-pre-wrap: that renders the trailing newline of Markdown HTML as an empty bottom line
     const bubble = host.querySelector('[data-role-bubble]')
     expect(bubble?.className).not.toContain('whitespace-pre-wrap')
     expect(host.textContent).not.toContain('补了定义')

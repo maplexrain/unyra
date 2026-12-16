@@ -1,21 +1,22 @@
 /*
- * 拓扑图的外框层：画布底纹、节点列表 / 工具组 / 垃圾桶 / 小地图 / 右键菜单 / 空状态，
- * 以及节点宇宙浮层的遮罩与面板。
+ * The outer frame layer of the topology graph: canvas background, node list / tool group / trash /
+ * minimap / context menu / empty state, plus the mask and panel of the node-universe popup.
  *
- * 节点本身的质感（卡片、目标项、把手、连线）与主题色板在 styles/topology.css。
- * 两份文件共享同一套 --topo-* 色板与关键帧（关键帧是全局的，跨文件引用没问题）。
+ * The node itself (cards, target items, handles, wires) and theme palette live in styles/topology.css.
+ * The two files share the same --topo-* palette and keyframes (keyframes are global; cross-file reference is fine).
  *
- * 一条纪律：这里所有元素都**不许**给祖先加 backdrop-filter——
- * 画布里有 fixed 定位的浮层（右键菜单、拖拽影子），带该属性的祖先会把它们劫持成相对自己定位。
+ * One discipline: none of the elements here may add backdrop-filter to an ancestor — the canvas holds
+ * fixed-position popups (context menu, drag shadow); an ancestor with that property would hijack them to
+ * position relative to itself.
  */
-/* ---------- 画布底 ---------- */
+/* ---------- Canvas background ---------- */
 
-/* 画布根：纸色跟着主题走（旧的 dark: 变体只认系统偏好，显式深色主题下并不生效） */
+/* Canvas root: paper color follows the theme (the old dark: variant only honors system preference and does not apply under an explicit dark theme) */
 .topo-canvas {
   background-color: var(--color-paper);
 }
 
-/* 四周一圈极淡的暗角：把视线收向中间那片节点，也给点阵一个「纸」的边界 */
+/* A faint vignette around all edges: pulls the gaze toward the center cluster of nodes, and gives the dot grid a 'paper' boundary */
 .topo-vignette {
   pointer-events: none;
   position: absolute;
@@ -38,7 +39,7 @@
     );
 }
 
-/* 拉选框 */
+/* Marquee selection box */
 .topo-marquee {
   pointer-events: none;
   position: absolute;
@@ -49,7 +50,7 @@
   box-shadow: 0 0 0 1px color-mix(in srgb, var(--color-seal) 14%, transparent);
 }
 
-/* ---------- 悬浮外框：节点列表 / 工具组 / 缩略图 ---------- */
+/* ---------- Floating frame: node list / tool group / thumbnail ---------- */
 
 .topo-panel {
   border-radius: 16px;
@@ -62,35 +63,39 @@
 }
 
 .topo-palette {
-  width: 176px;
-  max-height: calc(100% - 13.5rem);
-  gap: 2px;
-  padding: 7px;
-  overflow-y: auto;
+  /* Bottom row: laid out rightward from the canvas's lower-left corner; wraps to a new line when it does not fit,
+     and the whole block stays left-aligned. Space is reserved on the right for the lower-right tool group, so it does not spread underneath it */
+  max-width: calc(100% - 10rem);
+  /* Pinned to the bottom: when wrapping, the extra lines grow upward; the first line always stays on the bottom edge (the wrap-reverse cross-axis direction) */
+  flex-wrap: wrap-reverse;
+  align-items: flex-end;
+  gap: 4px 6px;
+  padding: 6px 8px;
   border-radius: 10px;
   /*
-   * 面板本身透明：左侧列表只留每一行自己的底色，不再套一层毛玻璃底板。
-   * 底色 / 描边 / 阴影 / 模糊都从 .topo-panel 上卸掉，panning 收起时只剩行淡出。
+   * The panel itself is transparent: each row keeps its own background only, no frosted-glass base layer.
+   * Background / border / shadow / blur are all stripped from .topo-panel; when panning collapses, only the rows fade out.
    */
   background: transparent;
   border-color: transparent;
   box-shadow: none;
   backdrop-filter: none;
-  transform-origin: left top;
+  transform-origin: left bottom;
   animation: topo-rise 520ms var(--topo-ease) backwards;
   transition:
     opacity 150ms ease,
     translate 180ms var(--topo-ease);
 }
-/* 拖拽镜头期间整块收起；松手后从左边滑回来 */
+/* The whole block collapses while dragging the camera; slides back from below after release */
 .topo-palette.is-hidden {
   opacity: 0;
-  translate: -14px 0;
+  translate: 0 14px;
   pointer-events: none;
 }
 
 .topo-palette-heading {
-  padding: 1px 8px 5px;
+  align-self: center;
+  padding: 0 4px 0 2px;
   font-size: 10px;
   font-weight: 600;
   letter-spacing: 0.08em;
@@ -99,23 +104,25 @@
 
 .topo-palette-group {
   display: flex;
-  flex-direction: column;
+  flex-wrap: wrap;
+  align-items: center;
   gap: 1px;
 }
 
 .topo-palette-item {
   position: relative;
   display: flex;
-  width: 100%;
+  width: auto;
   min-height: 34px;
   align-items: center;
-  gap: 8px;
+  gap: 7px;
   border-radius: 7px;
-  border: 1px solid transparent;
-  /* 面板透明了，每一行自己要有底色，才压得住画布上的点阵 */
-  background: color-mix(in oklab, var(--color-card) 94%, transparent);
+  /* Top-level item: slightly denser card fill + a faint outline, set apart from the second-level band below */
+  border: 1px solid color-mix(in oklab, var(--color-line) 52%, transparent);
+  background: color-mix(in oklab, var(--color-card) 96%, transparent);
   padding: 0 8px;
   text-align: left;
+  white-space: nowrap;
   color: var(--color-ink);
   cursor: grab;
   transition:
@@ -129,6 +136,11 @@
 }
 .topo-palette-item:active {
   cursor: grabbing;
+}
+/* An expanded top-level item: reads as one group with the second-level band below */
+.topo-palette-parent.is-expanded {
+  background: color-mix(in oklab, var(--tone) 13%, var(--color-card));
+  border-color: color-mix(in oklab, var(--tone) 38%, transparent);
 }
 .topo-palette-expand {
   display: flex;
@@ -182,20 +194,55 @@
   rotate: 180deg;
 }
 
+/* ---------- Second level (file-bearing): its own row, same transition for expand and collapse ---------- */
+.topo-palette-subwrap {
+  /* Occupies a full row: under wrap-reverse this row lands above the bottom row, so top-level items always stay pinned to the bottom */
+  flex: 0 0 100%;
+  width: 100%;
+  /*
+   * When collapsed this row has height 0, but the second-level items inside must no longer stretch the
+   * list width: making the container inline-size keeps its content out of the list's max-content
+   * calculation, so list width is decided only by the top-level row below and no extra transparent
+   * section sticks out to the right.
+   */
+  contain: inline-size;
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    grid-template-rows 240ms var(--topo-ease),
+    opacity 160ms ease;
+}
+.topo-palette-subwrap.is-open {
+  grid-template-rows: 1fr;
+  opacity: 1;
+  pointer-events: auto;
+}
+.topo-palette-subinner {
+  min-height: 0;
+  overflow: hidden;
+}
 .topo-palette-sub {
   display: flex;
-  flex-direction: column;
-  gap: 1px;
-  margin: 2px 0 3px 15px;
-  padding-left: 7px;
-  border-left: 1px solid var(--color-line);
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 0 6px;
+  /* A faint line separates the second-level band from the top-level items below: hierarchy is read from this line plus the backgrounds together */
+  border-bottom: 1px solid color-mix(in oklab, var(--color-line) 60%, transparent);
 }
 .topo-palette-subitem {
-  min-height: 29px;
-  gap: 7px;
+  min-height: 27px;
+  gap: 6px;
   padding: 0 7px;
-  /* 二级项比一级项再淡一档：层级靠底色深浅读出来，不靠缩进 */
-  background: color-mix(in oklab, var(--color-card) 86%, transparent);
+  border-color: transparent;
+  /* Second-level items are one notch fainter than top-level items and have no outline: at a glance they read as 'specific carriers attached under a file' */
+  background: color-mix(in oklab, var(--color-card) 74%, transparent);
+}
+.topo-palette-subitem:hover {
+  border-color: color-mix(in oklab, var(--tone) 24%, transparent);
+  background: color-mix(in oklab, var(--tone) 11%, var(--color-card));
 }
 .topo-palette-subitem .topo-palette-icon {
   height: 20px;
@@ -216,20 +263,21 @@
 }
 
 /*
- * 悬停 tip：挂在 body 上（列表自己 overflow-y: auto，绝对定位会被裁）。
- * 坐标由 JS 按行矩形算：left = 行右缘 + 10，top = 行垂直中心（这里 -50% 回正）。
+ * Hover tip: attached to body (the list scrolls horizontally and wraps; absolute positioning would be clipped).
+ * Coordinates are computed from the row rectangle by JS: left = row horizontal center (here -50% recenters),
+ * top = row top edge − 10 (here -100% grows upward). The list sits at the screen bottom, so the tip can only pop upward.
  */
 .topo-palette-tip {
   position: fixed;
-  /* 必须压过 .topo-overlay（StructOverlay 里的 z-[80]）：tip 挂在 body 上，是它的兄弟层，
-     原来写 60 会被整张画布盖住——DOM 在、样式也对，就是看不见 */
+  /* Must outrank .topo-overlay (z-[80] in StructOverlay): the tip is attached to body as its sibling layer;
+     writing 60 originally let the whole canvas cover it — DOM present, styles correct, just invisible */
   z-index: 95;
   width: 248px;
   max-width: calc(100vw - 24px);
-  translate: 0 -50%;
+  translate: -50% -100%;
   padding: 9px 11px 10px;
   border-radius: 10px;
-  /* 描边与底色都掺一点该节点的 tone：纯卡色贴在纸面画布上几乎看不见 */
+  /* Border and background both blend in a bit of the node's tone: a plain card color is nearly invisible against the paper canvas */
   border: 1px solid color-mix(in oklab, var(--tone) 34%, var(--color-line));
   background: color-mix(in oklab, var(--tone) 5%, var(--color-card));
   box-shadow:
@@ -238,17 +286,17 @@
   pointer-events: none;
   animation: topo-tip-in 140ms var(--topo-ease);
 }
-/* 指向被悬停那一行的小尖角（菱形的一半，底色/描边跟着 tip 走） */
+/* Small pointed corner toward the hovered row (half a diamond, background/border follow the tip) — pointing down */
 .topo-palette-tip::before {
   content: '';
   position: absolute;
-  left: -5px;
-  top: 50%;
+  bottom: -5px;
+  left: 50%;
   height: 8px;
   width: 8px;
-  translate: 0 -50%;
+  translate: -50% 0;
   rotate: 45deg;
-  border-left: 1px solid color-mix(in oklab, var(--tone) 34%, var(--color-line));
+  border-right: 1px solid color-mix(in oklab, var(--tone) 34%, var(--color-line));
   border-bottom: 1px solid color-mix(in oklab, var(--tone) 34%, var(--color-line));
   background: inherit;
 }
@@ -267,15 +315,15 @@
 @keyframes topo-tip-in {
   from {
     opacity: 0;
-    translate: -4px -50%;
+    translate: -50% calc(-100% + 4px);
   }
   to {
     opacity: 1;
-    translate: 0 -50%;
+    translate: -50% -100%;
   }
 }
 
-/* 右下角工具组 */
+/* Lower-right tool group */
 .topo-controls {
   animation: topo-rise 620ms var(--topo-ease) backwards;
 }
@@ -306,7 +354,7 @@
   opacity: 0.38;
 }
 
-/* 带当前值宽度的工具按钮（排列方式）：图标 + 方式名 + 展开箭头 */
+/* Tool button showing the current arrangement mode (layout): icon + mode name + expand arrow */
 .topo-ctrl-wide {
   width: auto;
   min-width: 26px;
@@ -358,7 +406,7 @@
   background: var(--color-line);
 }
 
-/* 从节点列表拖出来的那张影子 */
+/* The shadow dragged out from the node list */
 .topo-ghost {
   pointer-events: none;
   display: flex;
@@ -374,61 +422,49 @@
   animation: topo-pop 180ms var(--topo-ease) backwards;
 }
 
-/* ---------- 右侧 Flag 圆钮：一面立体红旗立在圆钮里 ---------- */
+/* ---------- Right-side Flag button: a three-dimensional red flag standing inside the round button ---------- */
 
 /*
- * 旗子本身（底座 / 旗杆 / 飘动的旗面）由 CanvasFlagArt.tsx 画，这里只管圆钮的质感：
- * 一圈红晕的描边、顶上一抹亮、底下托一层影。红色跟着旗子走（写死的正红），
- * 底色与阴影仍走主题 token，所以深浅主题下都立得住。
+ * The flag itself (base / pole / waving cloth) is drawn by CanvasFlagArt.tsx; this only handles the click hit area.
+ * It sits at the very front of the lower-left node list, so it carries no base layer: no background, border,
+ * shadow, or blur, only the flag itself; hover/press feedback comes from a slight displacement.
  */
 .topo-flag-btn {
   position: relative;
   display: flex;
-  height: 60px;
-  width: 60px;
+  height: 46px;
+  width: 40px;
   cursor: pointer;
   touch-action: none;
   user-select: none;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
-  gap: 1px;
-  border-radius: 999px;
-  border: 1px solid color-mix(in srgb, #e5484d 36%, var(--color-line-strong));
-  background:
-    radial-gradient(120% 84% at 50% 0%, color-mix(in srgb, #ff7a66 16%, transparent) 0%, transparent 64%),
-    color-mix(in oklab, var(--color-card) 92%, transparent);
-  box-shadow:
-    0 1px 0 color-mix(in srgb, #fff 55%, transparent) inset,
-    0 12px 26px -14px color-mix(in srgb, var(--color-ink) 50%, transparent),
-    0 0 0 4px color-mix(in srgb, #e5484d 9%, transparent);
-  backdrop-filter: blur(10px);
+  justify-content: flex-end;
+  padding: 0;
+  border: none;
+  background: transparent;
+  box-shadow: none;
+  backdrop-filter: none;
   transition:
     translate 180ms var(--topo-ease),
-    scale 150ms var(--topo-ease),
-    border-color 160ms ease,
-    box-shadow 220ms ease;
+    scale 150ms var(--topo-ease);
 }
 .topo-flag-btn:hover {
-  border-color: color-mix(in srgb, #e5484d 60%, var(--color-line-strong));
-  box-shadow:
-    0 1px 0 color-mix(in srgb, #fff 55%, transparent) inset,
-    0 16px 30px -14px color-mix(in srgb, var(--color-ink) 55%, transparent),
-    0 0 0 5px color-mix(in srgb, #e5484d 15%, transparent);
+  translate: 0 -1px;
 }
 .topo-flag-btn:active {
   scale: 0.95;
 }
 
 /*
- * 圆钮只负责「拖出去 / 跳过去」：旗子的提起与落下发生在画布上的 .topo-flag-marker，
- * 不在这个按钮里。这里保留底座和旗面的静态画法。
+ * The button only handles 'drag out / jump over': flag raise and lower happen on the canvas's
+ * .topo-flag-marker, not in this button. The static flag drawing stays here.
  */
 .topo-flag-stage {
   position: relative;
   display: flex;
-  height: 49px;
-  width: 48px;
+  height: 45px;
+  width: 40px;
   align-items: flex-end;
   justify-content: center;
 }
@@ -444,20 +480,13 @@
   transition: opacity 160ms ease;
 }
 
-/* 已经有旗：圆钮里这面去色成灰——它不再是「拖出去」，而是「跳过去」 */
-.topo-flag-btn[data-has-flag='true'] {
-  border-color: var(--color-line-strong);
-  background: color-mix(in oklab, var(--color-card) 92%, transparent);
-  box-shadow:
-    0 1px 0 color-mix(in srgb, #fff 55%, transparent) inset,
-    0 12px 26px -14px color-mix(in srgb, var(--color-ink) 50%, transparent);
-}
+/* Already flagged: this one desaturates to gray — it is no longer 'drag out', but 'jump over' */
 .topo-flag-btn[data-has-flag='true'] .topo-flag-art {
   filter: grayscale(1);
   opacity: 0.5;
 }
 
-/* 画布上那面旗：压在卡片上时靠一圈细影分离开 */
+/* The flag on the canvas: separated from the card it overlays by a thin shadow ring */
 .topo-flag-marker {
   cursor: grab;
   filter: drop-shadow(0 1px 1.5px color-mix(in srgb, var(--color-mask) 42%, transparent));
@@ -465,7 +494,7 @@
 .topo-flag-marker:active {
   cursor: grabbing;
 }
-/* 提起来之后鼠标指针不再压在旗面上；落下才恢复 grab */
+/* After lifting, the pointer no longer rests on the flag cloth; grab only returns when lowered */
 .topo-flag-marker.is-picked,
 .topo-flag-marker.is-picked * {
   cursor: none;
@@ -497,7 +526,7 @@
     opacity 180ms ease,
     transform 220ms var(--topo-ease);
 }
-/* 抓住 = 提起：画布上的旗面升起，地面投影留在落点；松手后落回盖住影子 */
+/* Grab = lift: the flag cloth on the canvas rises, its ground shadow stays at the drop point; on release it falls back over the shadow */
 .topo-flag-marker.is-picked .topo-flag-marker-lift {
   transform: translateY(-11px);
 }
@@ -509,13 +538,15 @@
   opacity: 0;
 }
 
-/* 小地图 */
+/* Minimap */
 .topo-minimap {
-  /* 缩略图只是一层导航浮标，不铺自己的纸色：透出画布底纹，视觉上更像“贴在图上” */
+  /* Opaque enough that graph dots and edges do not show through the miniature map */
   border-radius: 8px;
-  background: transparent;
-  box-shadow: none;
-  backdrop-filter: none;
+  background: color-mix(in oklab, var(--color-card) 88%, transparent);
+  box-shadow:
+    0 1px 0 color-mix(in srgb, var(--color-ink) 4%, transparent) inset,
+    0 10px 24px -16px color-mix(in srgb, var(--color-ink) 28%, transparent);
+  backdrop-filter: blur(10px);
   animation: topo-rise 560ms var(--topo-ease) backwards;
   transition:
     border-color 180ms ease,
@@ -525,7 +556,7 @@
   border-color: color-mix(in oklab, var(--color-seal) 40%, var(--color-line));
 }
 
-/* 右键菜单 */
+/* Context menu */
 .topo-menu {
   border-radius: 14px;
   border: 1px solid color-mix(in oklab, var(--color-line) 86%, var(--color-ink));
@@ -559,12 +590,12 @@
   color: #e5484d;
 }
 
-/* 两行说明的排列方式项：勾选图标要对齐标题，而不是整体居中 */
+/* The two-line arrangement mode item: the check icon must align with the title, not be centered as a whole */
 .topo-menu-option {
   align-items: flex-start;
 }
 
-/* 空画布 */
+/* Empty canvas */
 .topo-empty {
   display: flex;
   flex-direction: column;
@@ -590,14 +621,14 @@
   animation: topo-breathe 2.6s ease-in-out infinite;
 }
 
-/* ---------- 拓扑窗口（节点宇宙浮层） ---------- */
+/* ---------- Topology window (node-universe popup) ---------- */
 
-/* 遮罩：取 --color-mask（浅色是暖墨、深色是纯黑）的混合，深浅主题都压得住 */
+/* Mask: a blend taking --color-mask (warm ink in light mode, pure black in dark), readable on both light and dark themes */
 .topo-overlay {
   background: color-mix(in srgb, var(--color-mask) 34%, transparent);
 }
 
-/* 面板：圆角 + 一圈细边 + 分层阴影。**不许**给它们加 backdrop-filter（见 StructOverlay 的层次纪律） */
+/* Panel: rounded corners + a thin border + layered shadow. backdrop-filter is forbidden on them (see the layer discipline in StructOverlay) */
 .topo-window {
   border-radius: 12px;
   border: 1px solid color-mix(in oklab, var(--color-line) 78%, var(--color-ink));
@@ -608,11 +639,11 @@
     0 40px 96px -24px color-mix(in srgb, var(--color-mask) 62%, transparent);
 }
 
-/* ---------- 动效 ---------- */
+/* ---------- Motion ---------- */
 /*
- * 悬浮件入场：只动 opacity 与 scale。
- * 这些件（节点列表 / 垃圾桶）自己带着 Tailwind 的 -translate-x-1/2 居中，
- * 动画一旦碰 translate 就会把居中冲掉——所以入场绝不写 translate。
+ * Floating-element entry: only opacity and scale move.
+ * These elements (node list / trash) carry Tailwind's -translate-x-1/2 centering themselves;
+ * touching translate in the animation would wipe that centering — so entry must never write translate.
  */
 @keyframes topo-rise {
   0% {
@@ -635,7 +666,7 @@
   }
 }
 
-/* 尊重系统的「减少动态效果」：入场、脉动一律停掉，只留状态色 */
+/* Respect the system's 'reduced motion': entry and pulsing are both disabled, leaving state color only */
 @media (prefers-reduced-motion: reduce) {
   .topo-palette,
   .topo-palette-item,

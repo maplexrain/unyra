@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 /**
- * 拓扑文档卡：摘要下面挂概念列表，点击把「当前文档 + 概念 + 宿主」交回宿主。
- * 卡高公式另测（learnConceptIndex.test.tsx）；这里只钉住卡面接线。
+ * Topology document card: a concept list hangs below the summary; clicking hands "current document + concept + host" back to the host.
+ * Card-height formula is tested elsewhere (learnConceptIndex.test.tsx); here only the card-face wiring is pinned down.
  */
 import { act, createElement } from 'react'
 import { createRoot } from 'react-dom/client'

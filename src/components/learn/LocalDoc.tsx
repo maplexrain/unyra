@@ -25,84 +25,94 @@ import { toggleEditorPreview } from './editor/previewBus'
 import { DocContextMenu } from './note/docContextMenu'
 import { useDocContextMenu, type SourceSpan } from './note/useDocContextMenu'
 import { useSurfaceSelection, type SurfaceAnnotationStore } from './surface/useSurfaceSelection'
+import { sanitizeSandboxHtml } from '../../lib/sanitizeSandboxHtml'
 import { useLocalDocAnnotations } from './localDocAnnotations'
 import { setAnnotHost, type AnnotHost } from './annotStatsHost'
 import { annotationDomKey, annotationAnchorOf } from '../../learn/annotationModel'
 import { revealAnnotation, revealAnnotationById } from '../../lib/annotation/locate'
 import { excerptAround } from '../../lib/contentSurface'
-import { generateUnderstandExplanation, type UnderstandRequest } from '../../learn/ai/understand'
+import type { UnderstandTabContext } from '../../learn/ai/understand'
 import ZenResizeHandles from './workspace/ZenResizeHandles'
 import { useDocOutline, useDocZoom } from './note/useDocView'
 import { DocZoomHud } from './DocZoomHud'
 import PdfDocView from './pdf/PdfDocView'
+import { PlainDocPreview } from './browse/PlainDocPreview'
+import { IframeBrowseSurface } from './browse/IframeBrowseSurface'
 import { t } from '../../i18n'
 
 /**
- * 本地文件（拖进来的 txt / markdown / html）的文档视图。
+ * Document view for local files (dropped-in txt / markdown / html).
  *
- * 与节点文档最大的不同：**它不在数据目录里**，内容不进 store 的文档树，也不参与差异比对，
- * 而是打开时现读、保存时写回原文件（见 lib/localFiles）。
+ * The biggest difference from node docs: **it is not in the data directory** — its content does
+ * not enter the store's document tree and is not diffed; instead it is read fresh on open and
+ * written back to the original file on save (see lib/localFiles).
  *
- * 「现读」这个词在这一版里更准确了：编辑器里的正文来自**暂存区**（改了没保存的那一份，
- * 见 learn/drafts），落盘只发生在 Ctrl+S。以前这里是自己管防抖写盘的（停手 0.7 秒就存），
- * 那意味着「改了一半」也会被写进用户磁盘上的那个文件——而它可能是别的程序正在用的文件。
+ * "Read fresh" is more accurate in this version than before: the editor body comes from the
+ * **draft stage** (the unsaved copy, see learn/drafts); hitting disk only happens on Ctrl+S. An
+ * older version managed debounced disk writes itself (saved 0.7s after you stopped typing),
+ * which meant "half-edited" content would also be written to that file on the user's disk — and
+ * it may be a file another program is using.
  *
- * 预览支持 markdown、html、typst 与 LaTeX 源码（见 learn/tabs 的 isPreviewable），
- * 其余纯文本给只读原文预览；要编辑必须手动切到源码视图。
+ * Preview supports markdown, html, typst, and LaTeX source (see learn/tabs' isPreviewable);
+ * other plain text is shown as-is in the browse layer (`PlainDocPreview`), so it keeps the
+ * same unified selection menu / annotations as rendered documents; switch to source to edit.
  */
 
 interface Props {
   path: string
   view: DocView
-  /** 正文字号系数（与节点文档共用同一个设置） */
+  /** Body font-size factor (shared with node docs, same setting) */
   scale: number
   editorScale?: number
-  /** 暂存区里这一份的正文（没改过就是 undefined，编辑器显示磁盘上的那一份） */
+  /** This copy's body in the draft stage (undefined if untouched; the editor shows the on-disk copy) */
   draft?: string
   /**
-   * 刚保存成功的那一版正文：它比「打开时读到的那一份」新。
+   * The body version just saved successfully: it is newer than "the copy read on open".
    *
-   * 少了它，保存完暂存被撤掉、编辑器回落到打开时读到的那一份，正文会**当场跳回旧版**
-   * ——看起来就像保存没成功（甚至像被谁改回去了）。上层写盘成功时把那一份交下来。
+   * Without it, after save the draft is cleared and the editor falls back to the copy read on
+   * open, so the body **jumps back to the old version on the spot** — looking as if the save
+   * failed (or even as if someone reverted it). The upper layer hands that copy down once the
+   * disk write succeeds.
    */
   savedText?: string
-  /** 改动写进暂存区；传 null 表示「又改回和磁盘上一样了」，撤掉这一条 */
+  /** Changes go into the draft stage; passing null means "changed back to match disk again", clearing this entry */
   onDraft: (text: string | null) => void
-  /** 正在保存：底栏显示「保存中…」（写盘由上层做，见 LearnWorkspace 的 saveDocNow） */
+  /** Saving: the bottom bar shows "Saving…" (disk writing is done by the upper layer, see LearnWorkspace's saveDocNow) */
   saving: boolean
-  /** 保存失败的原因 */
+  /** Reason the save failed */
   saveError?: string
-  /** 文件读不到了（被删/被移走）：上层据此把它从列表里摘掉并关掉页签 */
+  /** File can no longer be read (deleted / moved away): the upper layer removes it from the list and closes the tab accordingly */
   onMissing: () => void
-  /** 大纲句柄槽（见 lib/outline 的 OutlineHandle）：外部 md 同样挂标题大纲（见 DocFloat） */
+  /** Outline handle slot (see OutlineHandle in lib/outline): external md mounts a heading outline too (see DocFloat) */
   outlineSlot?: { current: OutlineHandle | null }
   /**
-   * 正文右键菜单的「定位源码」：把选区在源文里的位置交给上层，由它把这个页签切到源码视图
-   * （切视图是页签上的选择，本组件只负责把请求递出去，见 lib/docReveal）。
+   * "Reveal source" in the body context menu: hands the selection's position in the source to
+   * the upper layer, which switches this tab to source view (switching views is a per-tab
+   * choice; this component only forwards the request, see lib/docReveal).
    */
   onRevealSource?: (loc: SourceSpan) => void
   onCloseTab?: (force?: boolean) => void
   onCloseOtherTabs?: (force?: boolean, opts?: { skipDirty?: boolean }) => void
   onNewTab?: () => void
-  /** 外部修改通知版本号（仅真实外部变动时递增触发平滑回读，不销毁组件树） */
+  /** External-change notification version (only increments on real external changes, triggering a smooth re-read without destroying the component tree) */
   tick?: number
-  /** 说一句话（读不到剪贴板、复制成功这类）：接到全局 toast 上 */
+  /** Say a line (clipboard unavailable, copy succeeded, etc.): routed to the global toast */
   onToast?: (message: string) => void
-  /** 手动与磁盘同步文本文件（读盘；有草稿默认拒绝，force 才丢弃） */
+  /** Manually sync the text file with disk (reads disk; a draft rejects by default, force discards it) */
   onSync?: (force?: boolean) => Promise<SyncResult> | SyncResult
-  /** PDF 右键「创建节点」：把这份外部 PDF 复制进目标 files/ 并建卡，返回节点供标记闸门续写 */
+  /** PDF right-click "create node": copies this external PDF into the target files/ and builds a card; returns the node for the annotation gate to continue */
   onPdfCreateNode?: (
     path: string,
     title: string,
     seed?: { annotations: Annotation[]; ocrCache?: FileOcrCache },
   ) => Promise<{ nodeId: string } | null> | void
-  /** 这枚页签背后的文件节点（缺省 = 未绑定，标注只能暂存本地） */
+  /** File node behind this tab (default = unbound; annotations can only be staged locally) */
   fileNodeId?: string
-  /** 注解统计的分槽键（页签 id）：同一格 DocFloat 只统计这一份的标注 */
+  /** Annotation-statistics scoping key (tab id): the DocFloat in one cell counts only this copy's annotations */
   annotScope?: string
   nodeAnnotations?: Annotation[]
   nodeOcrCache?: FileOcrCache
-  /** 写回文件节点：PDF 标注 / OCR 缓存都存这里 */
+  /** Write back to the file node: PDF annotations / OCR cache are stored here */
   onPdfUpdateNode?: (patch: { annotations?: Annotation[]; ocrCache?: FileOcrCache }) => void
 }
 
@@ -135,34 +145,37 @@ export default function LocalDoc({
   const name = fileNameOf(path)
   const previewable = isPreviewable(path)
   const media = isMediaFile(path)
-  /** 媒体文件读到的 data URL（mime 由后缀定，见 electron/storage/local 的 readLocalMedia） */
+  /** Data URL read for the media file (mime from extension, see readLocalMedia in electron/storage/local) */
   const [mediaSrc, setMediaSrc] = useState<{ mime: string; dataUrl: string } | null>(null)
-  /** 打开时从磁盘读到的那一份（基准的初值，见下面 base 的说明） */
+  const [htmlFrame, setHtmlFrame] = useState<HTMLIFrameElement | null>(null)
+  /** The copy read from disk on open (initial value of base, see the base note below) */
   const [content, setContent] = useState('')
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | undefined>(undefined)
-  /** 「文件读不到」的回调放进 ref：见下面那个 effect 的说明（依赖数组里不能有它） */
+  /** The "file missing" callback lives in a ref: see that effect's note below (it cannot be in the dependency array) */
   const missingRef = useRef(onMissing)
   useEffect(() => {
     missingRef.current = onMissing
   }, [onMissing])
-  /** onDraft 在 FileTabLayer 里每轮新建；清理 effect 只该认 draft/base 变化，不该每轮重跑 */
+  /** onDraft is rebuilt every round in FileTabLayer; the cleanup effect should only react to draft/base changes, not rerun every round */
   const onDraftRef = useRef(onDraft)
   useEffect(() => {
     onDraftRef.current = onDraft
   }, [onDraft])
 
   /*
-   * 打开时读一次盘。
+   * Read disk once on open.
    *
-   * 依赖里只有 path：上层给本组件绑了 key={路径}，换文件是重挂，初始态本来就是
-   * 「载入中、未保存、没有错误」，因此这里不必（也不该）再同步 setState 一遍——
-   * 那会白跑一轮渲染。更要紧的是 onMissing 这类回调用 ref 拿：它在父组件里是每次
-   * 渲染都新建的箭头函数，写进依赖数组会让这个 effect 每渲染一次就重读一遍文件，
-   * 边改边被读回来的内容覆盖掉。
+   * Only path is in deps: the upper layer binds key={path} to this component, so swapping files
+   * is a remount; the initial state is already "loading, unsaved, no error", so there is no need
+   * (and no reason) to sync setState again here — that would waste a render round. More
+   * importantly, callbacks like onMissing are taken through a ref: in the parent they are
+   * arrow functions rebuilt every render; putting one in the dependency array would make this
+   * effect re-read the file on every render, overwriting what you typed with the re-read
+   * content.
    */
   useEffect(() => {
-    // 媒体文件不走文本读取（白名单也会拒它）：下面专门有一个 effect 读它
+    // Media files do not go through text reading (the whitelist rejects them too): a dedicated effect below reads them
     if (media) return
     let alive = true
     void (async () => {
@@ -189,8 +202,9 @@ export default function LocalDoc({
         missingRef.current()
         return
       }
-      // 编辑器内部只有 LF；基准也统一成 LF，CRLF 文件不会一打开就被比出「改动」。
-      // 原始换行风格在保存时由 useDocSaveFlow 从磁盘现读、再还原（见 editorText）。
+      // The editor keeps LF internally; base is normalized to LF too, so a CRLF file does not
+      // read as "changed" right on open. The original newline style is read fresh from disk and
+      // restored on save by useDocSaveFlow (see editorText).
       setContent(normalizeEditorText(r.content))
     })()
     return () => {
@@ -198,7 +212,7 @@ export default function LocalDoc({
     }
   }, [path, media, tick])
 
-  // 媒体文件：读一次二进制（data URL），图片 / 音频 / 视频各按 mime 渲染（PDF 独立由 PdfDocView 自行管理加载与视口懒渲染）
+  // Media files: read the binary once (data URL); image / audio / video each render by mime (PDF manages its own loading and lazy viewport rendering in PdfDocView)
   useEffect(() => {
     if (!media || isPdfFile(path)) return
     let alive = true
@@ -244,20 +258,21 @@ export default function LocalDoc({
   }, [path, media, tick])
 
   /*
-   * 编辑器的基准与暂存（见下面 text / edit）。
+   * Editor base and draft stage (see text / edit below).
    */
 
   /**
-   * 编辑器里的正文：暂存区里有就用它。
+   * Body in the editor: use the draft stage if there is one.
    *
-   * 磁盘上那一份只作基准，不参与显示——否则用户改了两行再切走又切回来，看到的是
-   * 「改之前的」，会以为自己的改动丢了（其实它在暂存区里，页签上那颗圆点也在）。
+   * The on-disk copy serves only as base, not for display — otherwise after the user edits two
+   * lines, switches away and back, they'd see the "pre-edit" copy and think their changes were
+   * lost (they're actually in the draft stage, and that dot on the tab is there too).
    */
   const base = savedText ?? content
   const text = draft ?? base
-  /** 改回原样时把暂存撤掉：那颗「未保存」的圆点该跟着消失 */
+  /** Clear the draft when changed back to original: that "unsaved" dot should disappear with it */
   const edit = (next: string) => onDraft(sameEditorText(next, base) ? null : next)
-  /** 同步结果统一走 toast：按钮和 :sync 共用同一条回调 */
+  /** Sync results all go through toast: the button and :sync share the same callback */
   const handleSync = onSync
     ? async (force?: boolean): Promise<SyncResult> => {
         const result = await onSync(force)
@@ -267,15 +282,48 @@ export default function LocalDoc({
     : undefined
 
   /*
-   * 旧版本把 CRLF 文件打开时的「编辑器规范化」误当成了用户输入，可能在暂存区里留下
-   * 一条只差换行风格的假改动。开页时先把这种假暂存清掉，否则修好写入路径之后，
-   * 这枚页签仍然会顶着「未保存」。
+   * An older version mistook the "editor normalization" of an opened CRLF file for user input,
+   * possibly leaving a fake draft that differed only in newline style. Clear such fake drafts
+   * on open; otherwise after the write path was fixed, this tab would still carry "unsaved".
    */
   useEffect(() => {
     if (loading || error || draft === undefined) return
     if (!sameEditorText(draft, base)) return
     onDraftRef.current(null)
   }, [loading, error, draft, base])
+
+  /**
+   * Fallback for unsaved body.
+   *
+   * Attaching annotation styles (MarkdownView's incremental DOM patches) and persisting
+   * annotations both re-render here; the draft should only disappear on "save succeeded",
+   * "explicit sync", or "the user changed back to original". Otherwise, when draft becomes
+   * undefined while base hasn't moved, put the last draft copy back — rather restore one extra
+   * time than let the words being typed silently evaporate.
+   */
+  const draftBackupRef = useRef<string | undefined>(draft)
+  const draftWatchRef = useRef<{ draft: string | undefined; base: string; saved: string | undefined }>({
+    draft,
+    base,
+    saved: savedText,
+  })
+  useEffect(() => {
+    const prev = draftWatchRef.current
+    draftWatchRef.current = { draft, base, saved: savedText }
+    if (draft !== undefined) {
+      draftBackupRef.current = draft
+      return
+    }
+    if (prev.draft === undefined) return
+    // The version just saved / synced: base has already changed, so the draft should clear
+    if (savedText !== prev.saved || !sameEditorText(prev.base, base)) return
+    // User changed the body back to base (undid to the end): not lost, just no longer needed
+    if (sameEditorText(prev.draft, base)) return
+    const backup = draftBackupRef.current
+    if (backup === undefined || sameEditorText(backup, base)) return
+    onToast?.(t('已恢复未保存的修改'))
+    onDraftRef.current(backup)
+  }, [draft, base, savedText, onToast])
 
   const state: SaveState = saving
     ? 'saving'
@@ -285,13 +333,17 @@ export default function LocalDoc({
         ? 'saved'
         : 'dirty'
 
-  // 预览也读暂存区那一份：改了正文切到预览却还是旧的，是最容易让人以为「没生效」的一种。
-  // 外部 md 走 GFM 严格语义（软换行不折行）：徽章这类「一行一个」的写法在预览里
-  // 要像 GitHub 那样并排流开，而不是被 <br> 摞成一列（见 lib/markdown 的 renderNoteGfm）
+  // The preview reads the draft-stage copy too: changing the body then switching to preview
+  // still showing the old version is the easiest way to make people think "it didn't take".
+  // External md uses strict GFM semantics (soft line breaks do not wrap): badge-style
+  // "one per line" writing should flow side by side like GitHub in the preview, instead of being
+  // stacked into a column by <br> (see renderNoteGfm in lib/markdown)
   /*
-   * 排版整份 Typst / LaTeX 是重活，编辑栏却每敲一个字就会把这份正文送下来一次。
-   * 停手 220ms 再排：这一格在分栏编辑时是**藏着的阅读视图**，早排没有任何意义；
-   * 切到阅读视图时若正文刚变过，最多慢一拍出现，换来的是打字不顿。
+   * Typesetting a whole Typst / LaTeX document is heavy, yet the editor sends this body down
+   * once per keystroke. Wait 220ms after you stop typing before typesetting: in split-column
+   * editing this cell is a **hidden reading view**, typesetting early buys nothing; if the body
+   * just changed when switching to reading view, it appears one beat late at worst — traded for
+   * no typing stutter.
    */
   const isTypesetSource = /\.(typ|typst|tex)$/i.test(path)
   const typesetText = useDebouncedValue(text, 220, isTypesetSource)
@@ -309,25 +361,28 @@ export default function LocalDoc({
   }, [typesetText, previewable, path])
   const isHtml = /\.html?$/i.test(path)
   /**
-   * 文档旁边的图片（相对路径引用，如 `![图](hero.png)`）：按这份外部文件**自己的目录**
-   * 解析并读成 data URL（见 lib/docImages）。生产 CSP 不放行 file:，这条水合通道是
-   * 外地文档的图能显示出来的唯一一条路。path 变了（换了文件）解析器跟着换。
+   * Images beside the document (relative-path references, e.g. `![图](hero.png)`): resolved
+   * against this external file's **own directory** and read as data URLs (see lib/docImages).
+   * Production CSP does not allow file:, so this hydration channel is the only way an external
+   * doc's images can show. When path changes (file swapped), the resolver follows.
    */
   const resolveLocalImage = useMemo(() => createLocalDocImageResolver(path), [path])
 
   /*
-   * 外部 md 的大纲（悬浮大纲按钮用，见 DocFloat）。与 NodeNote 同一套钩子：
-   * 源码视图或非 md 文件时正文那两块根本不渲染，ref 是 null，抽出来自然是空数组。
-   * 句柄装进槽的规矩与 NodeNote 一致——不设依赖、每轮渲染重装、卸载时清掉。
+   * Outline for external md (used by the floating outline button, see DocFloat). Same hook set
+   * as NodeNote: in source view or non-md files those two body blocks don't render at all, ref
+   * is null, and the extracted outline is naturally an empty array. The handle is fitted into
+   * the slot the same way as NodeNote — no deps, remounted every render, cleared on unmount.
    */
   const bodyRef = useRef<HTMLDivElement | null>(null)
   const scrollRef = useRef<HTMLDivElement | null>(null)
   const { outline, activeIndex, jumpTo } = useDocOutline({ bodyRef, scrollRef, html })
 
   /*
-   * 预览态的 Ctrl + 滚轮字号缩放：与节点文档共用同一个外观设置与同一只钩子。
-   * 监听挂在预览区（含滚动容器），不挂在 iframe / 源码编辑器上——那两处各有自己的缩放。
-   * .tex / .typ 的预览也是这条路径，因此它们和 markdown 一样能缩放。
+   * Ctrl + wheel font zoom in preview: shares the same appearance setting and the same hook as
+   * node docs. The listener hangs on the preview area (including the scroll container), not on
+   * the iframe / source editor — those two have their own zoom. .tex / .typ previews go through
+   * this path too, so they zoom like markdown.
    */
   const zoomRootRef = useRef<HTMLDivElement | null>(null)
   const {
@@ -343,9 +398,11 @@ export default function LocalDoc({
   })
 
   /*
-   * 正文右键菜单（复制 / 粘贴 / 定位源码）：接线与三个动作的落地见 note/useDocContextMenu。
-   * 粘贴落进**暂存区**（edit），与在源码视图里直接改是同一套；定位源码交给上层切视图
-   * （那是页签上的选择，本组件不认识页签，只把「选中哪一段」递出去，见 lib/docReveal）。
+   * Body context menu (copy / paste / reveal source): wiring and the three actions' landing
+   * see note/useDocContextMenu. Paste lands in the **draft stage** (edit), the same as editing
+   * directly in source view; reveal source hands the view switch to the upper layer (that is a
+   * per-tab choice; this component does not know tabs, it only forwards "which span is selected",
+   * see lib/docReveal).
    */
   const {
     menu: ctxMenu,
@@ -366,11 +423,13 @@ export default function LocalDoc({
   })
 
   /*
-   * 注解层：文件浏览页的标记 / 注解 /「了解」都落在这里（见 localDocAnnotations）。
-   * 绑定到文件节点时写节点，未绑定的外部文件退回本地存储——与 PDF 的本地回落同一思路。
-   * 选区菜单与三项动作交给内容渲染显示层的通用控制器，这里只给「存在哪儿」。
+   * Annotation layer: marks / annotations / "understood" on the file browser page all land
+   * here (see localDocAnnotations). When bound to a file node it writes the node; unbound
+   * external files fall back to local storage — the same idea as the PDF local fallback.
+   * The selection menu and three actions are handed to the content-rendering layer's generic
+   * controller; this only gives "where it lives".
    */
-  const { annotations, saveAnnotation, deleteAnnotation, upsertUnderstand } = useLocalDocAnnotations({
+  const { annotations, saveAnnotation, deleteAnnotation, updateAnnotation } = useLocalDocAnnotations({
     path,
     fileNodeId,
     nodeAnnotations,
@@ -380,58 +439,48 @@ export default function LocalDoc({
   const surfaceStore = useMemo<SurfaceAnnotationStore>(
     () => ({
       annotations,
-      save: ({ term, body, style, occurrence, anchor, existingId }) => {
-        saveAnnotation(term, body, style, occurrence, anchor, existingId)
+      save: ({ term, body, style, occurrence, anchor, existingId, id }) => {
+        saveAnnotation(term, body, style, occurrence, anchor, existingId, id)
       },
       remove: deleteAnnotation,
-      saveUnderstand: upsertUnderstand,
+      update: (annotation) => {
+        updateAnnotation(annotationDomKey(annotation), {
+          ...annotation,
+          firstGlossId: annotation.firstGlossId ?? null,
+        })
+      },
     }),
-    [annotations, saveAnnotation, deleteAnnotation, upsertUnderstand],
+    [annotations, saveAnnotation, deleteAnnotation, updateAnnotation],
   )
 
-  /**
-   * 「了解」：直接用理解 Agent 生成释义，落到同锚点的一条 understand 注解上。
-   * 没有追问面板（本地文件没有页签聊天上下文），释义本身仍然可悬停查看。
-   * 边生成边写，释义在正文里是逐段长出来的；抛错由控制器统一提示。
-   */
+  /** Tab context for AI gloss / follow-up: local files have no node tab; title uses the file name, location the path */
+  const aiContext = (term: string, occurrence = 0): UnderstandTabContext => ({
+    kind: 'doc',
+    title: name,
+    detail: path,
+    surroundings: excerptAround(text, term, occurrence),
+  })
+
+  /** Selection menu shares understand / note / mark across tabs; glosses live in the unified GlossPanel tip */
   const selection = useSurfaceSelection({
     rootRef: bodyRef,
     content: text,
     html,
     store: surfaceStore,
-    understand: async ({ term, occurrence, text: snippet, anchor }) => {
-      const request: UnderstandRequest = {
-        term,
-        tab: {
-          kind: 'doc',
-          title: name,
-          detail: path,
-          surroundings: excerptAround(text, term, occurrence),
-        },
-      }
-      try {
-        await generateUnderstandExplanation({
-          request,
-          onWrite: (body) => upsertUnderstand(term, anchor, body),
-        })
-        onToast?.(t('已了解「{0}」', snippet.length > 24 ? `${snippet.slice(0, 24)}…` : snippet))
-      } catch (err) {
-        onToast?.(err instanceof Error ? err.message : t('了解失败，请重试'))
-      }
-    },
+    aiContext,
     onToast,
   })
 
   /*
-   * 注解统计：按钮在左侧 DocFloat 上，数据与「定位 / 修改 / 删除」在这一份正文里。
-   * 与 NodeNote 同一套注册方式，但按页签分槽（annotScope）：一格只看自己这份文件，
-   * 不会因为另一格开着节点文档就把统计串过去。
+   * Annotation statistics: the button is on the left DocFloat; data and "reveal / edit /
+   * delete" live in this body. Same registration approach as NodeNote, but scoped per tab
+   * (annotScope): one cell looks only at its own file, and statistics do not spill over just
+   * because another cell has a node doc open.
    */
   const editAnnotationRef = useRef<(a: Annotation) => void>(() => {})
   const deleteAnnotationRef = useRef<(id: string) => void>(() => {})
   deleteAnnotationRef.current = deleteAnnotation
-  editAnnotationRef.current = (a) =>
-    selection.annotationActions.onEdit?.(annotationDomKey(a), a.term)
+  editAnnotationRef.current = (a) => selection.openGloss(annotationDomKey(a), a.term, 'browse')
   const viewRef = useRef(view)
   viewRef.current = view
   const revealSourceRef = useRef(onRevealSource)
@@ -446,8 +495,13 @@ export default function LocalDoc({
           return
         const anchor = annotationAnchorOf(a)
         if (anchor.type === 'doc') {
-          // 源码视图里没有包裹 span：把区间递出去，由上层切到源码并滚动到那一段
+          // Source view has no wrapping span: forward the span; the upper layer switches to source and scrolls to that passage
           revealSourceRef.current?.({ start: anchor.start, end: anchor.end })
+          return
+        }
+        if (anchor.type === 'browse' && anchor.locator?.type === 'doc') {
+          // Browse anchor keeps the precise Markdown source span as its format locator
+          revealSourceRef.current?.({ start: anchor.locator.start, end: anchor.locator.end })
           return
         }
         if (revealAnnotation(bodyRef.current, a.term, a.occurrence ?? 0)) return
@@ -463,7 +517,7 @@ export default function LocalDoc({
   }, [annotHost, annotScope])
   useEffect(() => () => setAnnotHost(annotScope, undefined), [annotScope])
 
-  // 监听定位请求（在预览视图中平滑滚动到对应段落）
+  // Listen for reveal requests (smooth-scroll to the corresponding passage in preview view)
   useEffect(() => {
     return subscribeSourceReveal((key, rev) => {
       if (key !== localRevealKey(path)) return
@@ -499,9 +553,10 @@ export default function LocalDoc({
   }, [])
 
   /*
-   * 两端渐隐（与笔记正文同一套，见 lib/scrollFade）。挂在这里而不是最后的 return 里：
-   * 下面几条早返回（加载 / 出错 / 媒体 / 源码 / html）都不渲染滚动容器，钩子必须无条件调用；
-   * 容器晚一拍挂上这件事由钩子自己接住。
+   * Fade at both ends (same set as note body, see lib/scrollFade). Hangs here rather than in the
+   * final return: the early returns below (loading / error / media / source / html) do not
+   * render the scroll container, and the hook must be called unconditionally; the container
+   * mounting one beat late is handled by the hook itself.
    */
   const scrollEdges = useScrollEdges(scrollRef)
   const mask = fadeMask(scrollEdges)
@@ -526,7 +581,7 @@ export default function LocalDoc({
     }
   }, [view])
 
-  // PDF 文件：直接交由专用 PdfDocView 渲染（内含自己的独立加载态、分页与高清矢量渲染）
+  // PDF file: handed straight to the dedicated PdfDocView for rendering (it carries its own loading state, pagination, and high-res vector rendering)
   if (isPdfFile(path)) {
     return (
       <PdfDocView
@@ -551,7 +606,7 @@ export default function LocalDoc({
     )
   }
 
-  // 读不到文件时给一页说明——但暂存区里有改动就仍然进编辑器：那是用户的东西，得让他看得见
+  // Show an explanatory page when the file cannot be read — but if there are changes in the draft stage, still enter the editor: that is the user's work, it must stay visible
   if (error && draft === undefined) {
     return (
       <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-2 px-6 text-center">
@@ -564,7 +619,7 @@ export default function LocalDoc({
     )
   }
 
-  // 媒体文件：图片 / 音频 / 视频各按 mime 渲染，居中展示（没有「源码」这种东西可看）
+  // Media files: image / audio / video each render by mime, centered (there is no such thing as "source" to view)
   if (media) {
     if (loading) {
       return (
@@ -602,10 +657,12 @@ export default function LocalDoc({
   }
 
   /*
-   * 编辑体与阅读体**都常驻**（合并页面后的模式切换只翻 hidden，不重建）：
-   * CodeMirror 与分栏预览的开合比例、阅读态的滚动位置与大纲都原样保留。
-   * 不能渲染 Markdown / HTML 的纯文本也有只读预览（按原文显示）；默认视图由
-   * tabs 的 viewOf 决定：txt/json 这类直接进编辑，要只读时再手动切。
+   * Both editing and reading bodies are **resident** (after the merged page, mode switch only
+   * flips hidden, no rebuild): CodeMirror, the split preview's open/share ratio, and the reading
+   * scroll position and outline are all kept as-is. Plain text that cannot render Markdown /
+   * HTML goes through the browse-layer read-only source view (`PlainDocPreview`). The default
+   * view is decided by tabs' viewOf: all local/workspace text files default to preview, and
+   * source editing is one toggle away.
    */
   if (!previewable) {
     return (
@@ -632,27 +689,29 @@ export default function LocalDoc({
           />
         </div>
         <div
-          className={view !== 'source' ? 'print-flat relative min-h-0 flex-1 overflow-auto bg-card' : 'hidden'}
+          ref={bodyRef}
+          className={
+            view !== 'source' ? 'print-flat relative min-h-0 flex-1 overflow-auto bg-card' : 'hidden'
+          }
           {...(view === 'source' ? { hidden: true } : {})}
         >
-          <pre className="doc-plain-preview">{text}</pre>
+          <PlainDocPreview text={text} annotations={annotations} />
+          {selection.overlay}
+          {selection.tipPanel}
+          {selection.chatPanel}
         </div>
       </>
     )
   }
 
-  const safeHtml = isHtml
-    ? // 预览 html 用 iframe + 空 sandbox：剔除脚本与 modulepreload 外链，避免在沙箱 iframe 中触发脚本执行拦截或 CORS 跨域报错
-      text
-        .replace(/<script\b[^<]*(?:(?!<\/script>)<[^<]*)*<\/script>/gi, '')
-        .replace(/<link\b[^>]*\brel=["']?(?:modulepreload|preload)["']?[^>]*>/gi, '')
-    : ''
+  const safeHtml = isHtml ? sanitizeSandboxHtml(text) : ''
 
   return (
     <>
       {/*
-        编辑态：双栏实时预览（分栏的开合、比例与对调都在 LiveSplitPreview 里保活）。
-        藏着时也保持挂载——光标、撤销栈与分栏几何不因切去阅读态而丢。
+        Editing state: two-column live preview (split open/share ratio and swap are kept alive
+        in LiveSplitPreview). Stays mounted even while hidden — caret, undo stack, and split
+        geometry are not lost when switching to reading state.
       */}
       <div
         ref={editorContainerRef}
@@ -686,20 +745,42 @@ export default function LocalDoc({
 
       {isHtml ? (
         /*
-          阅读态（html）：iframe + 空 sandbox，而不是把内容塞进 DOM——本地 html 里可能有
-          自己的样式与脚本，塞进宿主 DOM 会污染整个应用的样式，脚本更不该跑。
-          藏着时摘掉 srcDoc（undefined）：逐字编辑不再触发 iframe 反复导航，切回来才装载。
+          Reading state (html): iframe + empty sandbox, not content-in-DOM — local html may carry
+          its own styles and scripts; injecting them into the host DOM would pollute app styling,
+          and the scripts must not run. srcDoc is removed while hidden (undefined), so raw editing
+          stops repeated iframe navigation; it loads only when switched back.
         */
         <div
           className={view !== 'source' ? 'print-flat flex min-h-0 flex-1 flex-col bg-white' : 'hidden'}
           {...(view === 'source' ? { hidden: true } : {})}
         >
           <iframe
+            ref={setHtmlFrame}
             title={name}
-            sandbox=""
+            /*
+             * allow-same-origin (without allow-scripts) keeps document scripts blocked while letting the
+             * host bind the rendered DOM into the browse layer and attach marks/selection to it.
+             */
+            sandbox="allow-same-origin"
             srcDoc={view !== 'source' ? safeHtml : undefined}
             className="h-full w-full border-0 bg-white"
           />
+          {htmlFrame && view !== 'source' && (
+            <IframeBrowseSurface
+              iframe={htmlFrame}
+              scope="html"
+              kind="html"
+              annotations={annotations}
+              store={surfaceStore}
+              aiContext={(term, occurrence = 0) => ({
+                kind: 'doc',
+                title: name,
+                detail: path,
+                surroundings: excerptAround(htmlFrame.contentDocument?.body?.textContent ?? '', term, occurrence),
+              })}
+              onToast={onToast}
+            />
+          )}
         </div>
       ) : (
         <div
@@ -707,35 +788,37 @@ export default function LocalDoc({
           className={view !== 'source' ? 'print-flat relative min-h-0 flex-1 flex flex-col bg-card' : 'hidden'}
           {...(view === 'source' ? { hidden: true } : {})}
         >
-          {/* 两端渐隐的 mask 挂在滚动容器外面一层：两者落在同一层时，滚动合成层与遮罩层
-              套在一起，边缘有抖出一像素缝的先例（理由与笔记正文那边一致，见 note/DocBody） */}
+          {/* The two-end fade mask hangs on a layer outside the scroll container: when both land
+              on the same layer, the scroll compositor layer and mask layer nest together, and the
+              edge has a history of flickering open a one-pixel seam (same reasoning as the note
+              body side, see note/DocBody) */}
           <div className="flex min-h-0 flex-1 flex-col" style={{ maskImage: mask, WebkitMaskImage: mask }}>
             <div ref={scrollRef} className="doc-reader-scroll min-h-0 flex-1 overflow-y-auto overflow-x-auto">
-              {/* 复制同样走源文：预览里选的这一段，进剪贴板的该是它 Markdown 的样子（见 lib/copySource） */}
+              {/* Copy goes through source text the same way: the passage selected in preview should reach the clipboard as its Markdown form (see lib/copySource) */}
               <div
                 ref={bodyRef}
                 className="note-preview moji-node-note doc-measure doc-reader relative px-7 pt-2.5 pb-6"
                 onCopy={(e) => copySelectionAsMarkdown(e, e.currentTarget, text)}
               >
                 <ZenResizeHandles />
-                {/* annotationSource 让渲染完成的正文带上源文区间（内容渲染显示层），
-                    选中 / 右键「定位源码」都按这份区间走，不必再全文匹配 */}
+                {/* annotationSource carries the source span along with the rendered body (content
+                    rendering display layer); selection / right-click "reveal source" all follow
+                    this span, no full-text match needed */}
                 <MarkdownView
                   html={html}
                   resolveLocalImage={resolveLocalImage}
                   annotations={annotations}
-                  annotationActions={selection.annotationActions}
                   annotationSource={text}
                 />
               </div>
             </div>
           </div>
 
-          {/* 字号比例提示：与节点文档一致（Ctrl + 滚轮缩放时亮一下） */}
+          {/* Font-size ratio hint: same as node docs (flashes while Ctrl + wheel zooming) */}
           <DocZoomHud visible={zoomHud} pct={zoomPct} />
 
-          {/* 正文右键菜单（复制 / 粘贴 / 定位源码）：fixed 定位，挂在预览这一层的外面，
-              免得被滚动容器裁掉（见 note/useDocContextMenu） */}
+          {/* Body context menu (copy / paste / reveal source): fixed-position, mounted outside the
+              preview layer so the scroll container does not clip it (see note/useDocContextMenu) */}
           {ctxMenuMounted && (
             <DocContextMenu
               menu={ctxMenu}
@@ -750,11 +833,12 @@ export default function LocalDoc({
             />
           )}
 
-          {/* 划词菜单（与节点文档页同一份卡片）：位置与开合都在内容渲染层 */}
+          {/* Selection menu (same card as the node doc page): position and open/close both live in the content rendering layer */}
           {selection.overlay}
+          {selection.tipPanel}
 
-          {/* 注解输入区（见 note/useAnnotationLayer） */}
-          {selection.noteDialog}
+          {/* Follow-up window; glosses live in the shared GlossPanel tip */}
+          {selection.chatPanel}
         </div>
       )}
     </>

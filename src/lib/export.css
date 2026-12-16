@@ -1,12 +1,12 @@
 /*
- * 导出件的样式：.html 与 .pdf 共用同一份（见 lib/exportDoc 的 standaloneHtml）。
+ * Styles for exported artifacts: .html and .pdf share one set (see standaloneHtml in lib/exportDoc).
  *
- * 这个文件**不会**被应用加载——它由 exportDoc 以 ?raw 读成字符串，内嵌进导出件。
- * 因此它必须自给自足：不能引用 index.css 里的类与 Tailwind 的 @theme 变量，
- * 也不能依赖 KaTeX 的样式表，所有颜色与变量都在这份文件里重新定义一遍。
+ * This file is **not** loaded by the app — exportDoc reads it as a ?raw string and embeds it into the
+ * artifact. It must therefore be self-sufficient: it cannot reference classes in index.css or Tailwind's
+ * @theme variables, cannot depend on the KaTeX stylesheet, and every color and variable is redefined in this file.
  *
- * 正文排版与 index.css 的 .note-preview 是同一套。那边改了这里要跟着改，
- * 否则「预览里看到的」与「导出的」会长得不一样。
+ * Body layout matches index.css's .note-preview. When that side changes, this side must follow; otherwise
+ * 'what you see in the preview' and 'what gets exported' look different.
  */
 
 :root {
@@ -26,7 +26,7 @@
   --color-quote-ink: #5d564c;
   --color-mark: #f7e6a8;
 
-  /* 代码块语法高亮（见 src/syntax）：与 index.css 同一组名字，这里是导出件的浅色一份 */
+  /* Code block syntax highlighting (see src/syntax): same group of names as index.css; here is the light variant for artifacts */
   --color-code-comment: #a0a1a7;
   --color-code-string: #50a14f;
   --color-code-number: #986801;
@@ -63,7 +63,7 @@
   --color-code: #211c15;
   --color-quote-ink: #c6bdae;
   --color-mark: #574415;
-  /* 深色导出件里的代码配色（与 index.css 的深色族一致） */
+  /* Code colors in dark artifacts (matching the dark family of index.css) */
   --color-code-comment: #6b7280;
   --color-code-string: #98c379;
   --color-code-number: #d19a66;
@@ -103,7 +103,7 @@ body {
   background: var(--color-mark);
 }
 
-/* ---------- 页头 / 页脚 ---------- */
+/* ---------- Header / footer ---------- */
 
 .page {
   max-width: 760px;
@@ -153,7 +153,7 @@ body {
   color: var(--color-ink-faint);
 }
 
-/* ---------- 正文排版（与 index.css 的 .note-preview 同一套） ---------- */
+/* ---------- Body layout (same set as index.css's .note-preview) ---------- */
 
 .note-preview {
   overflow-wrap: break-word;
@@ -163,7 +163,7 @@ body {
   margin-top: 0;
 }
 
-/* 标题层级靠字号与墨色一起说（与 typography.css 的 .note-preview 同一套，改一处要同步另一处） */
+/* Heading hierarchy is conveyed by size and ink together (same set as typography.css's .note-preview; changing one must sync the other) */
 .note-preview h1,
 .note-preview h2,
 .note-preview h3,
@@ -302,8 +302,9 @@ body {
 }
 
 /*
-  代码块语法高亮（见 src/syntax）：令牌只带类名，颜色全在上面那组变量上。
-  导出件里这份与 index.css 是同一套类名与变量名——预览里什么样，导出件就什么样。
+  Code block syntax highlighting (see src/syntax): tokens carry class names only, all colors live on the
+  variable group above. This artifact set shares the same class names and variable names as index.css — what
+  the preview shows, the artifact shows.
 */
 .tok-comment {
   color: var(--color-code-comment);
@@ -420,12 +421,13 @@ body {
   color: var(--color-ink-faint);
 }
 
-/* ---------- 公式：用 MathML 排，不依赖 KaTeX 的字体 ---------- */
+/* ---------- Formulas: laid out with MathML, not relying on KaTeX fonts ---------- */
 
 /*
- * KaTeX 默认同时产出两份：.katex-html（靠它自己那 20 多个 woff2 才排得对）
- * 与 .katex-mathml（浏览器原生的 MathML）。导出件里把前者隐掉、把后者放出来——
- * 否则要么带着两兆字体走，要么公式散成一堆没有度量的 span。
+ * KaTeX outputs two copies by default: .katex-html (which only lays out correctly with its own 20+ woff2
+ * fonts) and .katex-mathml (the browser's native MathML). In artifacts the former is hidden and the latter
+ * released — otherwise either a two-megabyte font travels along, or formulas fall apart into a pile of
+ * unmeasured spans.
  */
 .katex-html {
   display: none !important;
@@ -456,9 +458,9 @@ body {
   display: block;
 }
 
-/* ---------- 注解、内部链接、资源引用 ---------- */
+/* ---------- Annotations, internal links, resource references ---------- */
 
-/* 注解：正文里带透明荧光标记笔划过样式（严禁圆角边框） */
+/* Annotation: transparent highlighter-stroke style in the body (rounded borders are forbidden) */
 .moji-anno {
   display: inline;
   box-decoration-break: clone;
@@ -478,8 +480,8 @@ body {
   cursor: help;
 }
 
-/* unyra:nodes / unyra:learn / unyra:super 这些内部链接在导出件里已经去掉了 href：
-   它们指向的是应用里的东西，点不开；留着颜色反而骗人 */
+/* Internal links such as unyra:nodes / unyra:learn / unyra:super already have their href removed in the artifact:
+   they point to things inside the app and cannot be opened; keeping the color would be misleading */
 .moji-x-link {
   color: inherit !important;
   text-decoration: none !important;
@@ -495,7 +497,7 @@ body {
   color: var(--color-ink-faint);
 }
 
-/* ---------- 函数图像：导出件里是预览时画好的那张 SVG ---------- */
+/* ---------- Function graphs: in the artifact it is the SVG drawn at preview time ---------- */
 
 .moji-plot {
   margin: 1.15em 0;
@@ -533,7 +535,7 @@ body {
   height: auto;
 }
 
-/* ---------- 打印 / 分页 ---------- */
+/* ---------- Print / pagination ---------- */
 
 @media print {
   :root:not([data-theme='dark']) body {

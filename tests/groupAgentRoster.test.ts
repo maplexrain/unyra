@@ -13,7 +13,7 @@ describe('群聊成员自动注册', () => {
       voiceStats: { coach: { running: true, hasAsk: false } },
     })
 
-    // 女娲龟暂时下线（2026-12-03）+ 调研龟 / 维修龟并入导师，团队名册只剩 4 位内置 + 1 位外部
+    // The Nuwa turtle is temporarily offline (2026-12-03); the research and maintenance turtles merged into the tutor, so the roster holds 4 built-in agents plus 1 external one
     expect(roster.slice(0, 4).map((a) => a.id)).toEqual(['tutor', 'dispatcher', 'examiner', 'designer'])
     expect(roster).toHaveLength(5)
 

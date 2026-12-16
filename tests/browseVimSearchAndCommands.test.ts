@@ -77,11 +77,11 @@ describe('浏览模式 Vim 光标与搜索功能增强', () => {
     })
 
     it('支持通过拼音首字母或全拼匹配中文功能命令', () => {
-      // "baocun" 匹配 "保存文档" (:w)
+      // "baocun" matches "保存文档" (:w)
       const pinyinHits = matchVimCommands(':baocun')
       expect(pinyinHits.some((c) => c.cmd === 'w')).toBe(true)
 
-      // "bianji" 匹配 "编辑文档" (:edit)
+      // "bianji" matches "编辑文档" (:edit)
       const editHits = matchVimCommands(':bianji')
       expect(editHits.some((c) => c.cmd === 'edit')).toBe(true)
     })
@@ -91,7 +91,7 @@ describe('浏览模式 Vim 光标与搜索功能增强', () => {
     const sampleText = '欢迎使用墨记笔记系统，版本发布于2026年，这是一款高效学习与知识沉淀的生产力工具。'
 
     it('支持正则表达式精确搜索', () => {
-      // 匹配连续数字
+      // Match consecutive digits
       const numMatches = findSearchMatches(sampleText, '\\d+')
       expect(numMatches.length).toBe(1)
       const matchedStr = sampleText.slice(numMatches[0].start, numMatches[0].end)
@@ -99,13 +99,13 @@ describe('浏览模式 Vim 光标与搜索功能增强', () => {
     })
 
     it('支持通过拼音全拼匹配汉字内容', () => {
-      // "moji" 匹配 "墨记"
+      // "moji" matches "墨记"
       const mojiMatches = findSearchMatches(sampleText, 'moji')
       expect(mojiMatches.length).toBeGreaterThan(0)
       const matched = sampleText.slice(mojiMatches[0].start, mojiMatches[0].end)
       expect(matched).toBe('墨记')
 
-      // "gongju" 匹配 "工具"
+      // "gongju" matches "工具"
       const gjMatches = findSearchMatches(sampleText, 'gongju')
       expect(gjMatches.length).toBeGreaterThan(0)
       const gjText = sampleText.slice(gjMatches[0].start, gjMatches[0].end)
@@ -113,13 +113,13 @@ describe('浏览模式 Vim 光标与搜索功能增强', () => {
     })
 
     it('支持通过拼音首字母简拼匹配汉字内容', () => {
-      // "mj" 匹配 "墨记"
+      // "mj" matches "墨记"
       const mjMatches = findSearchMatches(sampleText, 'mj')
       expect(mjMatches.length).toBeGreaterThan(0)
       const matched = sampleText.slice(mjMatches[0].start, mjMatches[0].end)
       expect(matched).toBe('墨记')
 
-      // "scl" 匹配 "生产力"
+      // "scl" matches "生产力"
       const sclMatches = findSearchMatches(sampleText, 'scl')
       expect(sclMatches.length).toBeGreaterThan(0)
       const matchedScl = sampleText.slice(sclMatches[0].start, sclMatches[0].end)
@@ -128,9 +128,9 @@ describe('浏览模式 Vim 光标与搜索功能增强', () => {
 
     it('非法正则表达式自动降级，绝不崩溃并继续命中匹配', () => {
       const textWithSpecial = '版本信息 [v0.8.0]，欢迎使用墨记！'
-      // 包含未闭合方括号的非法正则
+      // Invalid regex with an unclosed bracket
       const brokenMatches = findSearchMatches(textWithSpecial, '[v0.')
-      // 降级为字面量子串匹配
+      // Fall back to literal substring matching
       expect(brokenMatches.length).toBe(1)
       expect(textWithSpecial.slice(brokenMatches[0].start, brokenMatches[0].end)).toBe('[v0.')
     })
@@ -141,29 +141,29 @@ describe('浏览模式 Vim 光标与搜索功能增强', () => {
       host.innerHTML = '<p>第一段文本 生产力 示范</p><p>第二段 工具 测试</p>'
       document.body.appendChild(host)
 
-      // 实时搜索多处匹配
+      // Real-time search with multiple matches
       host.innerHTML = '<p>第一段文本 生产力 示范</p><p>第二段 生产力 工具 测试</p>'
       const res = browseVimSearch.search(host, 'scl')
       expect(res.total).toBe(2)
       expect(res.index).toBe(0)
       expect(browseVimSearch.hasActiveSearch()).toBe(true)
 
-      // 跳转至下一处 (n)
+      // Jump to the next match (n)
       const nextRes = browseVimSearch.next()
       expect(nextRes.index).toBe(1)
       expect(nextRes.wrapped).toBe(false)
 
-      // 再次跳转触发回绕 (n)
+      // Jump again to trigger wrap-around (n)
       const wrapRes = browseVimSearch.next()
       expect(wrapRes.index).toBe(0)
       expect(wrapRes.wrapped).toBe(true)
 
-      // 反向跳转至上一处 (N)
+      // Jump back to the previous match (N)
       const prevRes = browseVimSearch.prev()
       expect(prevRes.index).toBe(1)
       expect(prevRes.wrapped).toBe(true)
 
-      // 断开 DOM 后通过 fallbackRoot 自动恢复
+      // After detaching from the DOM, auto-recover via fallbackRoot
       const newHost = document.createElement('div')
       newHost.innerHTML = '<p>新 DOM 树上的 生产力 匹配</p>'
       document.body.appendChild(newHost)
@@ -173,7 +173,7 @@ describe('浏览模式 Vim 光标与搜索功能增强', () => {
       expect(recoveredRes.total).toBe(1)
       expect(recoveredRes.index).toBe(0)
 
-      // 清除
+      // Clear
       browseVimSearch.clear()
       expect(browseVimSearch.hasActiveSearch()).toBe(false)
       document.body.removeChild(newHost)

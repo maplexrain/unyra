@@ -1,9 +1,11 @@
 /**
- * 文档格式策略的单元用例（见 src/agent/docFormat.ts）。
+ * Unit tests for document format strategy (see src/agent/docFormat.ts).
  *
- * 钉的是两件事：
- * 1. **格式不进系统提示词**——与人格同一套机制（隐藏 user 消息），换格式不作废前缀缓存；
- * 2. 「什么时候该补这一句」的判据：一段对话里同一种格式只补一次，被压缩掉之后要能补回来。
+ * Pins two things:
+ * 1. **Format does not enter the system prompt** — same mechanism as persona (hidden user
+ *    message); swapping formats does not invalidate the prefix cache;
+ * 2. The criterion for "when this line should be added": the same format is added once per
+ *    conversation, and after compaction it must be added back.
  */
 import { describe, expect, it } from 'vitest'
 
@@ -47,12 +49,12 @@ describe('三种格式', () => {
       expect(f.instruction).toContain('【文档格式 · ')
       expect(f.instruction).toContain('从现在起')
     }
-    // 默认档的立场：Markdown 能实现的用 Markdown，HTML 只作补充
+    // Default stance: use Markdown where Markdown suffices, HTML only as supplement
     expect(docFormatOf('hybrid').instruction).toContain('Markdown 能实现的一律用 Markdown')
-    // 两种覆盖态必须显式声明「覆盖系统提示词里的排版规范」——不然模型两头看到相反要求
+    // The two override states must explicitly declare "override the layout rules in the system prompt" — otherwise the model sees conflicting requirements from both sides
     expect(docFormatOf('markdown').instruction).toContain('覆盖系统提示词')
     expect(docFormatOf('html').instruction).toContain('不借助 Markdown')
-    // 纯 Markdown 的硬要求：主流编辑器兼容；纯 HTML 的例外：公式保留 $$
+    // Pure Markdown hard requirement: mainstream-editor compatibility; pure HTML exception: formulas keep $$
     expect(docFormatOf('markdown').instruction).toContain('兼容性优先')
     expect(docFormatOf('html').instruction).toContain('唯一例外是数学公式')
   })
@@ -67,7 +69,7 @@ describe('什么时候补这一句（needsDocFormatAnnounce）', () => {
   it('交代过就不再重复（同一种格式只补一次）', () => {
     const messages = [docFormatMessage('hybrid', AT, 'f1'), userMsg('你好')]
     expect(needsDocFormatAnnounce(messages, 'hybrid')).toBe(false)
-    // 换一种格式：那是新的一条，要补
+    // Swap to another format: that is a new entry, so it must be added
     expect(needsDocFormatAnnounce(messages, 'markdown')).toBe(true)
   })
 
@@ -111,9 +113,9 @@ describe('LaTeX 兼容性注意事项（用户要求：写在系统提示词里�
     const system = buildWorkSystem('tutor')
     expect(system).toContain('LaTeX 兼容性')
     expect(system).toContain('仅用核心命令')
-    // 不用 Unicode 字符近似数学（α、x²、√2 这类直接写 LaTeX）
+    // Don't approximate math with Unicode characters (α, x², √2 and the like write LaTeX directly)
     expect(system).toContain('Unicode')
-    // 反斜杠转义要如实落到文本里（模板字符串里的 \\( 必须输出成 \(）
+    // Backslash escapes must land verbatim in the text (the \( inside a template string must output as \()
     expect(system).toContain('禁用 `\\(...\\)`')
     expect(system).toContain('\\usepackage')
   })
@@ -126,7 +128,7 @@ describe('旧设置迁移到导师龟的 work 层策略', () => {
     expect(formatOf({})?.selected).toBe('hybrid')
     expect(formatOf({ docFormat: 'markdown' })?.selected).toBe('markdown')
     expect(formatOf({ docFormat: '混着来' })?.selected).toBe('hybrid')
-    // 别的字段照旧各归各位（新增一项不该动到旧的那些）
+    // Other fields stay in their place (adding one entry must not disturb the old ones)
     expect(normalizeAgentSettings({}).promptFiles).toBeTruthy()
   })
 })

@@ -1,5 +1,6 @@
 /**
- * role chat.send 的 URL 图片附件：字符串形态、无扩展名 URL 也能走完下载→转存。
+ * URL image attachments in role chat.send: string-shaped URLs, including extension-less
+ * URLs, still complete download → transfer.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { LearnStore } from '../src/learn/types'

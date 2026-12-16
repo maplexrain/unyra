@@ -113,7 +113,7 @@ Next step in WebVTT
     const cleaned = sanitizeSubtitleSegments(messy)
     expect(cleaned).toHaveLength(2)
     expect(cleaned[0].text).toBe('First')
-    // 检查重叠修正：First 的结束时间被修整到 Second 的开始时间 5000
+    // Check overlap correction: First's end time is trimmed to Second's start time 5000
     expect(cleaned[0].endMs).toBe(5000)
     expect(cleaned[1].text).toBe('Second')
   })
@@ -128,7 +128,7 @@ Next step in WebVTT
     expect(findActiveSubtitle(segments, 3500)).toBeNull()
     expect(findActiveSubtitle(segments, 4500)?.text).toBe('Cue 2')
 
-    // 偏移量测试：+500ms 表示字幕延后 500ms 显示
+    // Offset test: +500ms means the subtitle shows 500ms later
     expect(findActiveSubtitle(segments, 1500, 500)?.text).toBe('Cue 1')
     expect(findActiveSubtitle(segments, 4500, 500)?.text).toBe('Cue 2')
   })
@@ -150,7 +150,7 @@ Next step in WebVTT
     expect(SUBTITLE_HARD_TEXT_SHADOW).toBeTruthy()
     const parts = SUBTITLE_HARD_TEXT_SHADOW.split(', ')
     expect(parts.length).toBeGreaterThanOrEqual(16)
-    // 验证每一段的模糊扩散半径均为 0，确保硬描边不扩散
+    // Verify every segment's blur spread radius is 0, ensuring a hard stroke that does not spread
     for (const part of parts) {
       expect(part).toMatch(/\s0\s#000$/)
     }
@@ -163,35 +163,35 @@ Next step in WebVTT
   })
 
   it('calculates subtitle layout dynamically based on player dimensions rather than screen size', () => {
-    // 播放器小尺寸（如分屏/侧栏展开时 480x270，默认字号为小 0.8x）
+    // Small player size (e.g. 480x270 in split/sidebar; default font size 0.8x small)
     const small = calculateSubtitleLayout(480, 270, false, 16 / 9)
     expect(small.fontSizePx).toBe(14) // 270 * 0.058 * 0.8 = 12.5 -> clamped to 14px
     expect(small.bottomPx).toBe(18) // letterbox 0 + 270 * 0.04 (~11) -> Math.max(18, 11) = 18
 
-    // 播放器大尺寸（如 1280x720，默认字号为小 0.8x）
+    // Large player size (e.g. 1280x720; default font size 0.8x small)
     const large = calculateSubtitleLayout(1280, 720, false, 16 / 9)
     expect(large.fontSizePx).toBe(33) // 720 * 0.058 * 0.8 = 33.4 -> 33px
     expect(large.bottomPx).toBe(29) // 720 * 0.04 (~29) -> max(18, 29) = 29
 
-    // 全屏尺寸（1920x1080，默认字号为小 0.8x）：达到 50px
+    // Fullscreen size (1920x1080, default 0.8x small): reaches 50px
     const fullscreenDefault = calculateSubtitleLayout(1920, 1080, false, 16 / 9)
     expect(fullscreenDefault.fontSizePx).toBe(50) // 1080 * 0.058 * 0.8 = 50.1 -> 50px
 
-    // 全屏尺寸（1920x1080，标准字号 1.0x）：达到 63px，远超原先 38px 限制
+    // Fullscreen size (1920x1080, standard 1.0x): reaches 63px, well above the old 38px cap
     const fullscreen1080p = calculateSubtitleLayout(1920, 1080, false, 16 / 9, 1.0)
     expect(fullscreen1080p.fontSizePx).toBe(63) // 1080 * 0.058 = 62.64 -> 63px
 
-    // 全屏尺寸 + 用户选择放大倍率（1.5x 特大）
+    // Fullscreen size + user-selected zoom (1.5x extra-large)
     const fullscreenLarge = calculateSubtitleLayout(1920, 1080, false, 16 / 9, 1.5)
     expect(fullscreenLarge.fontSizePx).toBe(94) // 1080 * 0.058 * 1.5 = 93.96 -> 94px
 
-    // 控制栏显示时底部距离增加避让控制栏
+    // Bottom distance increases to avoid the control bar when it is visible
     const withControls = calculateSubtitleLayout(1280, 720, true, 16 / 9)
     expect(withControls.bottomPx).toBeGreaterThanOrEqual(68)
 
-    // 播放器高度被压缩（上下有较大黑边或高宽比较小）时，以实际视频有效画面为准
+    // When the player height is compressed (large top/bottom bars or small aspect ratio), use the actual visible video frame
     const letterboxed = calculateSubtitleLayout(600, 600, false, 16 / 9)
-    // 画面实际高度为 600 / (16/9) = 337.5px -> 337.5 * 0.058 * 0.8 = 15.66 -> 16px
+    // Actual frame height 600 / (16/9) = 337.5px -> 337.5 * 0.058 * 0.8 = 15.66 -> 16px
     expect(letterboxed.fontSizePx).toBe(16)
   })
 })

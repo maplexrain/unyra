@@ -1,9 +1,9 @@
 /**
- * pathlist（应用路径名册）的四条硬约定：
- * 1. 名册里注册的是**函数**，取值在调用那一刻发生——换目标 / 换 agent 立刻反映；
- * 2. 返回的是**一整段文本**：首行公共前缀，其余一行一条，缩进即父子目录；
- * 3. 子行只写「父行之后的余段」，父行已交代的段不重复（省 token 的关键）；
- * 4. 没有任何可用项时返回以 `error:` 开头的文本，不拿空清单冒充成功。
+ * Four hard rules for the pathlist (application path roster):
+ * 1. Registered entries are **functions**; values resolve at call time — switching goal / agent reflects immediately;
+ * 2. The return is **one text block**: first line common prefix, the rest one per line, indentation marks parent/child dirs;
+ * 3. Child lines write only "the remainder after the parent line", no repeat of segments the parent already stated (key to saving tokens);
+ * 4. When nothing is available, return text starting with `error:`, never faking success with an empty list.
  */
 import { describe, expect, it } from 'vitest'
 import { pathListOf, registerPath } from '../src/agent/sandbox/pathRegistry'
@@ -11,7 +11,7 @@ import { agentSkillsDirOf } from '../src/agent/agentPaths'
 
 const CTX = { userRoot: 'C:/data/users/u1', storageRoot: 'C:/data', goalId: 'g1', agentId: 'tutor' }
 
-/** 按行取某条名称那一行（含缩进） */
+/** Fetch the line for a given name (including indentation) */
 function lineOf(text: string, name: string): string {
   const line = text.split('\n').find((l) => l.trim().startsWith(`${name}:`))
   if (!line) throw new Error(`清单里没有 ${name}：\n${text}`)
@@ -26,31 +26,31 @@ describe('api.pathlist 的路径名册', () => {
     for (const n of ['user', 'root', 'goals', 'goal', 'workspace', 'workspaces', 'agent', 'skills', 'mcp']) {
       expect(text, n).toMatch(new RegExp(`^\\s*${n}: `, 'm'))
     }
-    // 不是 JSON / 结构化数组
+    // Not JSON / a structured array
     expect(text).not.toContain('"items"')
     expect(text).not.toContain('ok: true')
   })
 
   it('公共前缀只写一次，子行只写父行之后的余段，且每行都带用途说明', () => {
     const text = pathListOf(CTX)
-    // prefix 那一行之后不该再出现 'C:/data'
+    // 'C:/data' must not reappear after the prefix line
     expect(text.split('C:/data').length - 1).toBe(1)
-    // root 就是 prefix 本身
+    // root is the prefix itself
     expect(lineOf(text, 'root')).toMatch(/^root: \. {2}# .+$/)
-    // goal 只写目标 id（goals/g1 里的 goals 由祖先行交代）
+    // goal writes only the goal id (the goals segment in goals/g1 is stated by the ancestor line)
     expect(lineOf(text, 'goal')).toMatch(/^ {4}goal: g1 {2}# .+$/)
-    // workspace 只写自己那一段
+    // workspace writes only its own segment
     expect(lineOf(text, 'workspace')).toMatch(/^ {6}workspace: workspaces {2}# .+$/)
-    // skills 挂在 agent 下，只写 skills；mcp 是 agent 下的 mcp.json
+    // skills hangs under agent, writes only skills; mcp is mcp.json under agent
     expect(lineOf(text, 'skills')).toMatch(/^ {4}skills: skills {2}# .+$/)
     expect(lineOf(text, 'mcp')).toMatch(/^ {4}mcp: mcp\.json {2}# .+$/)
-    // 祖先行完整写着余段（不被折叠掉）
+    // The ancestor line keeps the full remainder (not folded away)
     expect(lineOf(text, 'user')).toMatch(/^user: users\/u1 {2}# .+$/)
   })
 
   it('注册时必须声明用途：说明会跟着路径一起输出', () => {
     const text = pathListOf(CTX)
-    // 内置路径无一漏说明
+    // Every built-in path has a description
     for (const n of ['user', 'root', 'goals', 'goal', 'workspace', 'workspaces', 'agent', 'skills', 'mcp']) {
       expect(lineOf(text, n), n).toContain('  # ')
     }
@@ -86,7 +86,7 @@ describe('api.pathlist 的路径名册', () => {
 
   it('没有上下文时明确失败，而不是回一张空清单', () => {
     const text = pathListOf({ userRoot: null, storageRoot: null, goalId: null, agentId: null })
-    // 内置项全部取不到值 → 只剩测试里注册的 probe（它同样取不到 userRoot）
+    // No built-in resolves → only the probe registered in the test remains (it also cannot resolve userRoot)
     expect(text.startsWith('error:')).toBe(true)
   })
 

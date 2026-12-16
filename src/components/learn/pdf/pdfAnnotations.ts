@@ -1,20 +1,27 @@
 /**
- * PDF 划词留下的标注（了解 / 注解 / 标记）。
+ * Annotations left by PDF text selection (marker + glosses attached to the marker).
  *
- * 数据归属分两种：
- * - 文件已绑定节点：标注写进文件节点的 `data.annotations`（与浏览器页签同一套
- *   Annotation 口径），换机器 / 分享拓扑都跟着走；
- * - 还没绑定节点：先按文件路径暂存在 localStorage，等用户确认建节点时整体迁到
- *   节点上（`annotationsFromNode` / `annotationsToNode` 负责两种形状互转）。
+ * One annotation = one marker; glosses hang on it, may be absent or multiple, and one is the
+ * primary gloss. Hover shows the primary gloss; the gloss panel adds/removes/edits — all share
+ * the same model as the doc page (learn/annotationModel).
+ *
+ * Data ownership has two cases:
+ * - File already bound to a node: the annotation is written into the file node's
+ *   `data.annotations` (same Annotation convention as the web tab); it follows along on
+ *   machine changes / topology shares;
+ * - Not yet bound to a node: temporarily stored in localStorage by file path; when the user
+ *   confirms creating the node, migrated wholesale onto it (`annotationsFromNode` /
+ *   `annotationsToNode` convert between the two shapes).
  */
-import type { Annotation, AnnotationAnchor, AnnotationRect, AnnotationTurn } from '../../../learn/types'
+import type { Annotation, AnnotationAnchor, AnnotationRect, AnnotationTurn, Gloss } from '../../../learn/types'
+import { glossesOf, primaryGlossOf } from '../../../learn/annotationModel'
 import { sanitizeFollowUpThread } from '../../../../shared/understandFollowUp'
 
 export type PdfMarkRect = AnnotationRect
 
 export type PdfAnnotationKind = 'understand' | 'note' | 'mark'
 
-/** 两个矩形在页面内的相交面积 / 较小矩形面积；50% 以上视为「压在同一处」 */
+/** Intersection area of two rectangles within the page / smaller rectangle area; ≥50% counts as "on the same spot" */
 function rectOverlap(a: PdfMarkRect, b: PdfMarkRect): number {
   const left = Math.max(a.left, b.left)
   const top = Math.max(a.top, b.top)
@@ -27,8 +34,9 @@ function rectOverlap(a: PdfMarkRect, b: PdfMarkRect): number {
 }
 
 /**
- * 两段 PDF 选区是否落在同一处：按页内矩形相交判断，绝不再拿 text 判等。
- * 同一页里出现两次相同文字时，两个位置没有矩形交集，天然是两条不同标注。
+ * Whether two PDF selections land on the same spot: judged by in-page rectangle overlap; text
+ * equality is never used again. When the same text appears twice on one page, the two spots
+ * have no rectangle intersection and are naturally two different annotations.
  */
 export function samePdfRange(
   a: { pageNum: number; rects: PdfMarkRect[] },
@@ -38,7 +46,7 @@ export function samePdfRange(
   return a.rects.some((ra) => b.rects.some((rb) => rectOverlap(ra, rb) >= 0.5))
 }
 
-/** PDF 的持久锚点：页码 + 页内百分比矩形，与文字内容无关 */
+/** PDF persistent anchor: page number + in-page percentage rect, independent of text content */
 export function pdfAnchorOf(pageNum: number, rects: PdfMarkRect[]): AnnotationAnchor {
   return { type: 'pdf', pageNum, rects: rects.map((r) => ({ ...r })) }
 }
@@ -46,22 +54,106 @@ export function pdfAnchorOf(pageNum: number, rects: PdfMarkRect[]): AnnotationAn
 export interface PdfAnnotation {
   id: string
   pageNum: number
+  /** Old data distinguishes note / understand; new data are all 'note', whether there is a gloss depends on glosses */
   kind: PdfAnnotationKind
-  /** 选中的原文（悬停/定位时认它） */
+  /** Selected source text (recognized on hover / locate) */
   text: string
-  /** 了解得到的释义、用户写的注解；标记为空串 */
+  /** Primary gloss body (compat field, synced with glosses; empty string for a marker) */
   note: string
-  /** 「了解」的追问往返（首次释义仍是 note，这里只存后续问答） */
+  /** Glosses attached to this marker, may be multiple */
+  glosses?: Gloss[]
+  /** Primary gloss id: the tip shows it by default */
+  primaryGlossId?: string
+  /** Global marker: every occurrence of the term across the whole document is marked */
+  global?: boolean
+  /** Follow-up thread from old data (new data hangs on gloss.thread) */
   thread?: AnnotationTurn[]
   rects: PdfMarkRect[]
   createdAt: number
 }
 
+/** Fold a PDF marker into an Annotation so annotationModel's gloss add/remove/edit can be reused */
+export function pdfAsAnnotation(a: PdfAnnotation): Annotation {
+  return {
+    id: a.id,
+    term: a.text,
+    body: a.note,
+    kind: a.kind === 'understand' ? 'understand' : 'note',
+    glosses: a.glosses,
+    primaryGlossId: a.primaryGlossId,
+    global: a.global,
+    thread: a.thread,
+    anchor: pdfAnchorOf(a.pageNum, a.rects),
+    pageNum: a.pageNum,
+    rects: a.rects,
+    createdAt: a.createdAt,
+  }
+}
+
+/** Write back to the PDF marker after gloss editing: note always equals the primary gloss body */
+export function pdfWithAnnotation(a: PdfAnnotation, next: Annotation): PdfAnnotation {
+  const out: PdfAnnotation = {
+    ...a,
+    text: next.term || a.text,
+    glosses: next.glosses ?? [],
+    note: primaryGlossOf(next)?.body ?? '',
+  }
+  if (next.primaryGlossId) out.primaryGlossId = next.primaryGlossId
+  else delete out.primaryGlossId
+  if (next.global) out.global = true
+  else delete out.global
+  // New data only use gloss.thread; the old whole thread is cleared on the first rewrite
+  delete out.thread
+  return out
+}
+
+/** Unified entry for gloss add / edit / delete / set primary (all panel buttons go through here) */
+export function pdfGlossPatch(
+  items: PdfAnnotation[],
+  id: string,
+  mutate: (anno: Annotation) => Annotation,
+): PdfAnnotation[] {
+  return items.map((a) => {
+    if (a.id !== id) return a
+    const base = pdfAsAnnotation(a)
+    return pdfWithAnnotation(a, mutate(base))
+  })
+}
+
+/** Gloss list on one marker */
+export function pdfGlossList(a: PdfAnnotation): Gloss[] {
+  return glossesOf(pdfAsAnnotation(a))
+}
+
 const KEY_PREFIX = 'moji:pdf-annotations:v1:'
-/** 一份 PDF 最多留这么多条：防止反复框选把 localStorage 撑爆 */
+/** At most this many per PDF: prevents repeated selection from filling up localStorage */
 const MAX_ITEMS = 400
 
 const keyOf = (path: string): string => KEY_PREFIX + path.replace(/\\/g, '/')
+
+/** Glosses read back from storage: drop bad entries, and those with empty body too */
+function cleanPdfGlosses(value: unknown): Gloss[] {
+  if (!Array.isArray(value)) return []
+  const out: Gloss[] = []
+  for (const item of value.slice(0, 40)) {
+    if (!item || typeof item !== 'object') continue
+    const g = item as Record<string, unknown>
+    if (typeof g.id !== 'string' || !g.id) continue
+    if (typeof g.body !== 'string' || !g.body.trim()) continue
+    const kind: Gloss['kind'] = g.kind === 'sentence' ? 'sentence' : 'word'
+    const source: Gloss['source'] = g.source === 'manual' ? 'manual' : 'ai'
+    const thread = sanitizeFollowUpThread(g.thread)
+    out.push({
+      id: g.id,
+      body: g.body,
+      kind,
+      source,
+      ...(thread ? { thread } : {}),
+      ...(typeof g.createdAt === 'number' ? { createdAt: g.createdAt } : {}),
+    })
+  }
+  return out
+}
 
 export function loadPdfAnnotations(path: string): PdfAnnotation[] {
   if (typeof localStorage === 'undefined') return []
@@ -73,9 +165,14 @@ export function loadPdfAnnotations(path: string): PdfAnnotation[] {
     return parsed
       .filter(isAnnotation)
       .slice(-MAX_ITEMS)
-      .map(({ thread: rawThread, ...a }) => {
+      .map(({ thread: rawThread, glosses: rawGlosses, ...a }) => {
         const thread = sanitizeFollowUpThread(rawThread)
-        return { ...a, ...(thread ? { thread } : {}) }
+        const glosses = cleanPdfGlosses(rawGlosses)
+        return {
+          ...a,
+          ...(glosses.length ? { glosses } : {}),
+          ...(thread ? { thread } : {}),
+        }
       })
   } catch {
     return []
@@ -87,7 +184,7 @@ export function savePdfAnnotations(path: string, items: PdfAnnotation[]): void {
   try {
     localStorage.setItem(keyOf(path), JSON.stringify(items.slice(-MAX_ITEMS)))
   } catch {
-    // 配额满 / 隐私模式：保存失败不该打断阅读
+    // Quota full / privacy mode: a save failure must not interrupt reading
   }
 }
 
@@ -113,13 +210,18 @@ export function newPdfAnnotationId(): string {
   return `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
 }
 
-/** 节点上的 Annotation → PDF 页面标注（坏条目直接跳过，不让一条脏数据打断阅读） */
+/** Node Annotation → PDF page annotation (bad entries are skipped directly; one dirty record must not interrupt reading) */
 export function annotationsFromNode(items: Annotation[] | undefined): PdfAnnotation[] {
   if (!items?.length) return []
   const out: PdfAnnotation[] = []
   for (const [idx, a] of items.entries()) {
     if (!a || typeof a.term !== 'string') continue
-    const pdfAnchor = a.anchor?.type === 'pdf' ? a.anchor : undefined
+    const pdfAnchor =
+      a.anchor?.type === 'pdf'
+        ? a.anchor
+        : a.anchor?.type === 'browse' && a.anchor.locator?.type === 'pdf'
+          ? a.anchor.locator
+          : undefined
     const pageNum = pdfAnchor?.pageNum ?? a.pageNum
     const sourceRects = pdfAnchor?.rects ?? a.rects
     if (typeof pageNum !== 'number' || !Number.isFinite(pageNum) || pageNum < 1) continue
@@ -132,18 +234,23 @@ export function annotationsFromNode(items: Annotation[] | undefined): PdfAnnotat
         typeof r?.height === 'number',
     )
     if (!rects.length) continue
-    // 标记与「有正文的注解」在节点上是同一种形状：kind:'note' + 空 body = 标记
+    // Marker and "body-bearing annotation" are the same shape on the node: kind:'note' + empty body = marker
     const kind: PdfAnnotationKind =
-      a.kind === 'understand' ? 'understand' : (a.body ?? '').trim() ? 'note' : 'mark'
+      a.kind === 'understand' ? 'understand' : (a.body ?? '').trim() || a.glosses?.length ? 'note' : 'mark'
     const thread = sanitizeFollowUpThread(a.thread)
+    const glosses = cleanPdfGlosses(a.glosses)
     out.push({
-      // 没 id 的旧数据用「页码 + 位置」生成确定 id：每次读节点都得到同一份，
-      // 否则打开文件节点就会被当成「标注变了」而立刻回写一次 store。
+      // Old data without an id gets a deterministic id from "page number + position": every
+      // node read yields the same one, otherwise opening the file node would be treated as
+      // "annotation changed" and immediately write the store back once.
       id: a.id || `pdf-${pageNum}-${idx}`,
       pageNum,
       kind,
       text: a.term,
       note: a.body ?? '',
+      ...(glosses.length ? { glosses } : {}),
+      ...(a.primaryGlossId ? { primaryGlossId: a.primaryGlossId } : {}),
+      ...(a.global ? { global: true } : {}),
       ...(thread ? { thread } : {}),
       rects,
       createdAt: a.createdAt ?? 1,
@@ -152,13 +259,16 @@ export function annotationsFromNode(items: Annotation[] | undefined): PdfAnnotat
   return out.slice(-MAX_ITEMS)
 }
 
-/** PDF 页面标注 → 节点 Annotation：保留 id / 页码 / 矩形，统计 tip 与悬停共用同一份 */
+/** PDF page annotation → node Annotation: keep id / page number / rect; the tip stats and hover share the same one */
 export function annotationsToNode(items: PdfAnnotation[]): Annotation[] {
   return items.slice(-MAX_ITEMS).map((a) => ({
     id: a.id,
     term: a.text,
     body: a.note,
     kind: a.kind === 'understand' ? 'understand' : 'note',
+    ...(a.glosses?.length ? { glosses: a.glosses } : {}),
+    ...(a.primaryGlossId ? { primaryGlossId: a.primaryGlossId } : {}),
+    ...(a.global ? { global: true } : {}),
     ...(a.thread?.length ? { thread: a.thread } : {}),
     pageNum: a.pageNum,
     rects: a.rects,

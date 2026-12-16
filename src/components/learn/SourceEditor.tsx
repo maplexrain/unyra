@@ -940,11 +940,11 @@ export default function SourceEditor({
       </div>
 
       {/*
-        正文内边距走 .cm-content（见 editorTheme）：上下与左右同一尺度。
-        右上那排悬浮按钮压着首行就压着——它平时是透明的，不占版面。
+        Body padding goes through .cm-content (see editorTheme): top/bottom and left/right share the same scale.
+        The floating button row in the top-right may overlap the first line — it is transparent and takes no layout space.
       */}
       <div ref={hostRef} className="min-h-0 flex-1 overflow-hidden" />
-      {/* 右下角字号比例提示（底部状态行上面一层，别跟它叠在一起） */}
+      {/* Font-size ratio hint at the bottom-right (one layer above the status bar; keep it from overlapping) */}
       <div
         aria-hidden={!zoomHud}
         className={

@@ -1,11 +1,12 @@
 /*
- * 这个文件负责：注入给 Agent 的考试工具（api.exam.*）——出卷、读卷、删卷、判分、错题讲解。
+ * This file: exam tools injected to the Agent (api.exam.*) — create, read, delete, grade, error explanation.
  *
- * 工具在对话过程中被调用，因此每次都以 getLatest() 现取 store，绝不持有旧快照；
- * 「哪些话该由代码说死」（比如考过的卷子 Agent 删不掉、时限的下限）也都在这一层挡住，
- * 不指望模型自觉——每条硬规矩旁边都写着它防的是哪一次真实的跑偏。
+ * Tools are called mid-conversation, so the store is fetched fresh via getLatest() each time; no old
+ * snapshot is held. Rules that must be hard-coded (e.g. a graded paper cannot be deleted by the Agent,
+ * the time-limit floor) are enforced here, not left to the model's goodwill — each hard rule is
+ * annotated with the real mishap it prevents.
  *
- * examNeedingWork 同时被宿主拿去派生「等着收尾」的徽标（pendingWork），所以单独导出。
+ * examNeedingWork is also used by the host to derive the 'pending work' badge, so it is exported separately.
  */
 
 import type { LearnStore, TabRef } from '../../../learn/types'
@@ -36,6 +37,9 @@ import {
   upsertExam,
 } from '../../../learn/v4/examView'
 import { nodeById, prereqIds } from '../../../learn/v4/view'
+import { getNodeOfKind } from '../../../learn/v4/selectors'
+import { attemptNodeId } from '../../../learn/v4/attemptNodes'
+import { localPathOfFileNode } from '../../../learn/fileNodeCopy'
 import type { GradePayload } from '../../../learn/v4/examOps'
 import type { CreateExamPayload, ExamToolDeps } from '../../../agent/tools'
 import type { MessageImage } from '../../../agent/types'
@@ -44,23 +48,25 @@ import { t } from '../../../i18n'
 import { figureSelfCheckNote, hasExamFigures, selfCheckExamFigures } from './examImageCheck'
 import { native, type CropBoxInput } from '../../../lib/native'
 
-/** 宿主交给考试工具的能力（见 LearnWorkspace 里 openTabRef 为什么是 ref 而不是函数） */
+/** Capabilities the host hands to the exam tools (see why openTabRef in LearnWorkspace is a ref, not a function) */
 export interface ExamToolHost {
   getLatest: () => LearnStore
   set: (s: LearnStore) => void
   onToast: (msg: string) => void
-  /** 打开页签的晚绑定把手：这一份 deps 是调用时才现造的，ref 拿到的永远是当次那一份 */
+  /** Late-bound handle to open a tab: this deps bundle is built fresh on call, so the ref always holds the current one */
   openTabRef: { current: (ref: TabRef) => void }
   setCreating: (v: boolean) => void
 }
 
 /**
- * 这一轮钉住的阅卷对象（工作流启动实参带来的 examId / attemptId，经 toolRig 的 wfParams 递进来）。
+ * The grading target pinned for this round (examId / attemptId from workflow start params, passed
+ * in via toolRig's wfParams).
  *
- * 为什么要有它：判分是一轮几十秒的对话，中间学习者完全可能开另一份卷子、作答、交卷——
- * 「最新待判分」当场换了人。不钉住的话，`api.exam.read()` 回的是**新卷**、
- * `api.exam.grade()` 落到**新卷**的 attempt 上，判分与错题讲解全错位（判题错乱的事故现场）。
- * 钉住之后，这一轮的读、判、讲、裁全部只认这一份卷子；别的卷子由它自己的阅卷轮去管。
+ * Why it exists: grading is a tens-of-seconds conversation; the learner may start another paper,
+ * answer and submit midway — the 'latest pending grade' changes underfoot. Without pinning,
+ * `api.exam.read()` returns the **new** paper and `api.exam.grade()` lands on the **new** attempt,
+ * mismatching grading and explanation (the mishap of mis-graded questions). Once pinned, this round's
+ * read / grade / explain / crop all recognize only this paper; other papers are handled by their own grading rounds.
  */
 export interface PinnedExam {
   examId?: string
@@ -68,8 +74,9 @@ export interface PinnedExam {
 }
 
 /**
- * 工作流启动实参 → 钉住的阅卷对象。实参是 Record<string, string | number>，字段类型不可信，
- * 在这里统一收窄；examId / attemptId 一个都没有（普通聊天轮）就不钉，保持原行为。
+ * Workflow start params → pinned grading target. Params are Record<string, string | number> and
+ * field types are not trusted; narrowed here. With neither examId nor attemptId (plain chat round),
+ * do not pin and keep the original behavior.
  */
 export function pinnedExamOf(wfParams?: Record<string, string | number>): PinnedExam | undefined {
   if (!wfParams) return undefined
@@ -80,11 +87,12 @@ export function pinnedExamOf(wfParams?: Record<string, string | number>): Pinned
 }
 
 /**
- * 找这一次「等着收尾」的考试：**待判分**优先，其次是**判完还缺错题讲解**的那一次。
+ * Find the exam 'waiting to be finished' this time: **pending grade** first, then the attempt
+ * **graded but still missing an explanation**.
  *
- * 判分与讲解是一套工作流的两步（见内置工作流「阅卷」），中间那个状态必须能表达：
- * 导师判了一半断了、或上一轮只写了分数，这里要能把同一套流程重新推起来——
- * 「判过了但还没讲解」不等于「没活可干」。
+ * Grading and explanation are two steps of one workflow (see built-in workflow 'grading'); the
+ * in-between state must be expressible: if the tutor graded halfway and stopped, or last round wrote
+ * only the score, this should restart the same flow — 'graded but not explained' is not 'no work left'.
  */
 export function examNeedingWork(s: LearnStore, nodeId: string): { exam: Exam; attempt: ExamAttempt } | null {
   const list = examsOfNode(s, nodeId)
@@ -100,14 +108,14 @@ export function examNeedingWork(s: LearnStore, nodeId: string): { exam: Exam; at
 }
 
 /**
- * 构造注入给 Agent 的考试工具。
- * 工具在对话过程中被调用，因此每次都用 getLatest() 取最新 store。
- * pinned 是这一轮工作流钉住的阅卷对象（交卷触发的阅卷轮带着 examId / attemptId）。
+ * Build the exam tools injected to the Agent.
+ * Tools are called mid-conversation, so the latest store is fetched via getLatest() each time.
+ * pinned is this round's workflow-pinned grading target (the grading round triggered by submission carries examId / attemptId).
  */
 export function makeExamDeps(host: ExamToolHost, nodeId: string, pinned?: PinnedExam): ExamToolDeps {
   const { getLatest, set, onToast, openTabRef, setCreating } = host
 
-  /** 一份试卷里「该收尾的那一次作答」：待判分优先，其次判完缺讲解，最后退回最新一次 */
+  /** The attempt in this paper that 'should be finished': pending grade first, then graded-but-missing-explanation, finally the latest attempt */
   const attemptOfExam = (exam: Exam): ExamAttempt | undefined => {
     for (let j = exam.attempts.length - 1; j >= 0; j--) {
       if (exam.attempts[j].status === 'submitted') return exam.attempts[j]
@@ -120,9 +128,9 @@ export function makeExamDeps(host: ExamToolHost, nodeId: string, pinned?: Pinned
   }
 
   /**
-   * 要判分 / 讲解的那一次：给了 attemptId 按它；**钉住了只认钉的那份卷子**
-   * （找不到就空手而回，绝不漂到「最新」——那正是判题错乱的根源）；
-   * 都没给才取等着收尾的那一次，再退回最新一次。
+   * The attempt to grade / explain: use attemptId if given; when **pinned, recognize only the pinned
+   * paper** (return empty if not found, never drift to 'latest' — that is the root of mis-graded
+   * questions); with neither, take the one waiting to be finished, falling back to the latest.
    */
   const pick = (s: LearnStore, attemptId?: string): { exam: Exam; attempt: ExamAttempt } | null => {
     if (attemptId) {
@@ -149,8 +157,8 @@ export function makeExamDeps(host: ExamToolHost, nodeId: string, pinned?: Pinned
   }
 
   return {
-    // 有待判分、或判完还缺讲解的 → grading：出卷被挡（先把这一场收尾），判分与讲解放行。
-    // 钉住的轮次只看钉的那一次：它还等着收尾就是 grading；它做完了，别的卷子再忙也不归这一轮管。
+    // Has a pending grade or graded-but-missing-explanation → grading: creating a paper is blocked (finish this round first);
+    // grading and explanation are allowed. A pinned round sees only the pinned attempt: grading if it still waits; once done, other papers' busy state is not this round's concern.
     stage: () => {
       const s = getLatest()
       if (pinned?.examId || pinned?.attemptId) return pick(s) ? 'grading' : 'idle'
@@ -158,8 +166,9 @@ export function makeExamDeps(host: ExamToolHost, nodeId: string, pinned?: Pinned
     },
 
     createExam: (payload: CreateExamPayload) => {
-      // 失败原因要原样带给模型：它只能靠这句话改对（旧实现一律回「题目格式不合法」，
-      // 一次真实运行里模型据此猜了 55 次也没猜出来，见 learn/exam 的 parseQuestions）
+      // Pass the failure reason to the model verbatim: it can only fix from this sentence (the old
+      // implementation always returned 'invalid question format'; in one real run the model guessed 55
+      // times without cracking it, see parseQuestions in learn/exam)
       const parsed = parseQuestions(payload.questions)
       if (!parsed.ok) return { ok: false, message: parsed.message }
       const questions = parsed.questions
@@ -169,9 +178,9 @@ export function makeExamDeps(host: ExamToolHost, nodeId: string, pinned?: Pinned
       const kind = normalizeKind(payload.kind)
       const level = normalizeLevel(payload.level)
       /*
-       * 时限：小测不限时（0），其余不得低于**题目数 × 2**。
-       * 下限由 learn/exam 的 resolveExamMinutes 强制——它只是地板，Agent 该按题量与难度
-       * 往上给；而「Agent 说了算」这件事必须由代码兜底，不能只写在提示词里。
+       * Time limit: quizzes are untimed (0); others must not be below **question count × 2**.
+       * The floor is enforced by resolveExamMinutes in learn/exam — it is only a floor; the Agent should
+       * raise it by volume and difficulty. 'The Agent decides' must be backed by code, not just written in the prompt.
        */
       const mins = resolveExamMinutes(payload.minutes, kind, questions.length)
       if (!mins.ok) return { ok: false, message: mins.message }
@@ -180,9 +189,10 @@ export function makeExamDeps(host: ExamToolHost, nodeId: string, pinned?: Pinned
           ? payload.title.trim()
           : `${node.title} · ${EXAM_KIND_LABEL[kind]}`
       /*
-       * 空壳吸收（实体先行模型）：画布上拖出的空试卷卡是一份真实实体（0 题 0 考的壳），
-       * 出题时沿用它的 id 与创建时间落库——卡原位变实，坐标、连线、页签引用都不用动。
-       * 对模型完全透明：它只管照常 exam.create，宿主这一层保证壳被吸收而不是多出一份。
+       * Shell absorption (entity-first model): the empty paper card dragged onto the canvas is a real
+       * entity (a 0-question, 0-attempt shell); on creation its id and createdAt are reused so the card
+       * becomes real in place — coordinates, edges and tab references stay untouched. Fully transparent
+       * to the model: it just calls exam.create as usual; this host layer guarantees the shell is absorbed, not duplicated.
        */
       const shell = shellExamOf(s, nodeId)
       const exam: Exam = {
@@ -198,22 +208,23 @@ export function makeExamDeps(host: ExamToolHost, nodeId: string, pinned?: Pinned
         attempts: [],
       }
       /*
-       * 不再顺手把 activeNodeId 拨到这个节点上：出题现在可能来自**独立窗口**
-       * （试卷窗口钉在某个知识点上），从那个窗口出的卷子不该把主窗口正在看的文档换掉。
-       * 卷子归属由 exam.nodeId 说了算，与「此刻在看哪个节点」是两件事。
+       * No longer move activeNodeId onto this node: paper creation may now come from a **separate
+       * window** (the exam window pinned to a topic), and a paper from that window should not swap the
+       * document the main window is viewing. Paper ownership is determined by exam.nodeId, separate from 'which node is being viewed now'.
        */
       set(upsertExam(s, exam))
-      // 出题完成要让人看到试卷：收起目标创建页，避免面板被它挡住
+      // After creating the paper, make it visible: close the goal creation page so it does not cover the panel
       setCreating(false)
       onToast(t('已生成「{0}」，共 {1} 题', title, questions.length))
       /*
-       * 带图的题：宿主在后台跑一轮视觉自检（渲染成位图交给模型看，坏图自动重画修复）。
-       * 跑在出卷之后而不是 exam.create 里面——沙箱一次 execute 只有 15 秒，两跳视觉
-       * 请求等不起（见 examImageCheck 顶部说明）。这里只负责点火 + 在回执里交代一声。
+       * Questions with figures: the host runs a background visual self-check (renders to a bitmap for
+       * the model to inspect, broken figures are redrawn and fixed automatically). It runs after paper
+       * creation, not inside exam.create — one sandbox execute lasts only 15s, two visual requests cannot
+       * wait (see the note at the top of examImageCheck). Here we only light the fuse and note it in the receipt.
        */
       const figureNote = figureSelfCheckNote(questions)
       if (hasExamFigures(questions)) void selfCheckExamFigures({ getLatest, set, onToast }, exam.id, questions)
-      // 回执里带上题型分布：模型据此确认自己写的题型被认成了什么（写 judge 会被算成对错题）
+      // Include the question-type mix in the receipt: the model can confirm how its written types were recognized (writing 'judge' counts as a true/false question)
       const mix = questionsMix(questions)
       const limit = mins.minutes > 0 ? '时限 ' + mins.minutes + ' 分钟' : '不限时'
       return {
@@ -227,12 +238,13 @@ export function makeExamDeps(host: ExamToolHost, nodeId: string, pinned?: Pinned
     },
 
     /**
-     * 读卷：**任何时候都能调**，回这个知识点最新那一份试卷与它的状态。
+     * Read: **callable any time**, returns the latest paper for this topic and its state.
      *
-     * 为什么不是「只回待阅卷的那一份」：出完题回头核对一下题目写对没有，是最自然的
-     * 下一步；而原先那种写法在这时会回一句「当前没有待阅卷的试卷」——它既答非所问，
-     * 又被外层算成一次调用失败。一次真实运行里模型因此又追了一轮才确认卷子建没建成。
-     * 没有卷子也是一种答案，一律走正常返回（ok:true）。
+     * Why not 'only the pending-grading paper': after creating questions, re-checking that they were
+     * written right is the most natural next step; the old behavior answered 'no paper pending grading',
+     * which was both off-topic and counted by the outer layer as a failed call. In one real run the
+     * model had to chase another round just to confirm the paper was created. No paper is itself an
+     * answer; always return normally (ok:true).
      */
     readExam: (query) => {
       const s = getLatest()
@@ -242,13 +254,13 @@ export function makeExamDeps(host: ExamToolHost, nodeId: string, pinned?: Pinned
         .filter((n): n is NonNullable<typeof n> => !!n)
         .map((n) => ({ title: n.title, description: n.description }))
       /*
-       * 钉住的轮次缺省读钉住的那一次：判分进行中学习者又交了别的卷子时，
-       * 模型不带 attemptId 的 exam.read() 看到的必须是它正在阅的那份（否则读到新卷，
-       * 拿新卷的题与答案去判旧卷——判题错乱的另一半现场）。
+       * A pinned round defaults to reading the pinned attempt: if the learner submits another paper
+       * mid-grading, the model's attemptId-less exam.read() must see the paper it is grading (otherwise
+       * reading the new paper and judging the old one against the new questions/answers is the other half of the mis-grading mishap).
        */
       const q = typeof query === 'string' ? { attemptId: query } : (query ?? {})
       const effective = q.attemptId ?? ((pinned?.examId || pinned?.attemptId) ? pick(s)?.attempt.id : undefined)
-      // 负载怎么拼、每种状态说什么话，都在 learn/exam 的 examReadPayload 里（纯函数，有测试）
+      // How the payload is assembled and what each state says lives in examReadPayload in learn/exam (pure function, tested)
       return examReadPayload({
         exams: list,
         childNodes,
@@ -259,11 +271,12 @@ export function makeExamDeps(host: ExamToolHost, nodeId: string, pinned?: Pinned
     },
 
     /**
-     * 删一份试卷。**考过的 Agent 删不掉**：
-     * 那是学习记录（作答、输入顺序、单题耗时、切屏、判分、错题讲解），该不该连坐由用户决定——
-     * 他在试卷列表里能看到「会连带删掉什么」并二次确认。没考过的空卷子（含出错的废稿）
-     * 照旧由模型随手清理。判据放在 learn/exam 的 examDeleteBlock（纯函数，探针钉得住）：
-     * 「别删用户的东西」这件事必须在代码里挡住，不能指望模型自觉。
+     * Delete a paper. **The Agent cannot delete a graded one**:
+     * it is a learning record (answers, input order, per-question dwell, screen switches, grading,
+     * explanation); whether to cascade-delete is the user's call — they see 'what will be deleted
+     * together' in the paper list and confirm twice. Ungraded empty papers (including failed drafts)
+     * are cleaned up by the model as usual. The criterion lives in examDeleteBlock in learn/exam
+     * (pure function, pinable by probes): 'do not delete the user's things' must be blocked in code, not left to goodwill.
      */
     deleteExam: (examId?: string) => {
       const s = getLatest()
@@ -306,7 +319,7 @@ export function makeExamDeps(host: ExamToolHost, nodeId: string, pinned?: Pinned
       const afterExam = examsOfNode(r.store, nodeId).find((e) => e.id === found.exam.id) ?? found.exam
       const afterAttempt = findAttempt(r.store, found.exam.id, found.attempt.id) ?? found.attempt
       const score = attemptScore(afterAttempt)
-      // 回执里点名下一次调用要带哪个 attemptId：同一份卷子可能考过好几次
+      // Name in the receipt which attemptId the next call should carry: one paper may have been attempted several times
       return {
         ok: true,
         message:
@@ -327,11 +340,11 @@ export function makeExamDeps(host: ExamToolHost, nodeId: string, pinned?: Pinned
     },
 
     /**
-     * 写错题讲解：判分之后的第二步，落在同一次考试上。
-     * 副标题允许几种写法（content / markdown / text），因为模型对字段名的猜测从来不止一种。
+     * Write the error explanation: the second step after grading, landing on the same attempt.
+     * The subtitle accepts a few field spellings (content / markdown / text), because the model never guesses field names one way.
      */
     /**
-     * 顺时针旋转整张手写答卷：若拍摄角度横置或颠倒，在裁切前将其转正
+     * Rotate the whole handwritten sheet clockwise: if the photo is sideways or upside down, straighten it before cropping
      */
     rotateSheet: async (payload: unknown) => {
       const p = (payload && typeof payload === 'object' ? payload : {}) as {
@@ -378,7 +391,7 @@ export function makeExamDeps(host: ExamToolHost, nodeId: string, pinned?: Pinned
       set(nextStore)
       onToast(t('已顺时针旋转第 {0} 页答卷 {1}°', sheetIndex + 1, degrees))
 
-      // 注册到 MessageImage 缓存，以便作为视觉附件返回给模型
+      // Register in the MessageImage cache so it can be returned to the model as a visual attachment
       const imgId = 'rotated_sheet_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6)
       const rel = `exam-crops/${imgId}.png`
       if (res.dataUrl) {
@@ -408,7 +421,7 @@ export function makeExamDeps(host: ExamToolHost, nodeId: string, pinned?: Pinned
     },
 
     /**
-     * 裁切定位预检：在答卷上绘制红框并回传给模型审查，以验证裁切范围是否精准
+     * Crop-location preview: draw a red frame on the answer sheet and send it back to the model to inspect whether the crop range is precise
      */
     previewCrop: async (payload: unknown) => {
       const p = (payload && typeof payload === 'object' ? payload : {}) as {
@@ -467,7 +480,7 @@ export function makeExamDeps(host: ExamToolHost, nodeId: string, pinned?: Pinned
         return { ok: false, message: '生成裁切预检图失败: ' + (res.error || '未知错误') }
       }
 
-      // 注册到 MessageImage 缓存，附带交回给模型进行视觉审查
+      // Register in the MessageImage cache and send it back to the model for visual inspection
       const imgId = 'preview_crop_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6)
       const rel = `exam-crops/${imgId}.png`
       if (res.dataUrl) {
@@ -505,7 +518,7 @@ export function makeExamDeps(host: ExamToolHost, nodeId: string, pinned?: Pinned
     },
 
     /**
-     * 裁切手写答案：将整张答卷或草稿纸照片中的对应解答区域裁切下来，贴在对应题目上
+     * Crop a handwritten answer: crop the corresponding answer region from the whole sheet or draft photo and attach it to the matching question
      */
     cropAnswer: async (payload: unknown) => {
       const p = (payload && typeof payload === 'object' ? payload : {}) as {
@@ -595,13 +608,26 @@ export function makeExamDeps(host: ExamToolHost, nodeId: string, pinned?: Pinned
       if (!r.ok) return { ok: false, message: r.message }
       set(r.store)
       /*
-       * 批改完（判分 + 讲解都齐）**自动打开那一次的试卷副本**：用户等着的就是错题解析，
-       * 让他自己去试卷列表里翻出那一次，等于把刚做好的东西又藏起来。
-       * 走 openTabRef（而不是直接调 openTab）：这一份 deps 是调用时才现造的，
-       * 而页签入口是渲染期定的——ref 拿到的永远是当次那一份。
+       * After grading is complete (score + explanation both present), **open this attempt's record
+       * automatically**: the user is waiting for the error analysis. The record is an independent HTML
+       * file node under the exam node (no more temporary 'paper copy' pages); opening it opens the file
+       * itself. Go through openTabRef: this deps bundle is built fresh on call, the tab entry is fixed at
+       * render time, and the ref always holds the current bundle.
        */
-      openTabRef.current({ kind: 'exam', nodeId: found.exam.id, attemptId: found.attempt.id })
-      onToast(t('已写入错题讲解，试卷副本已经打开'))
+      const record = getNodeOfKind(r.store, attemptNodeId(found.attempt.id), 'file')
+      const recordPath = record && record.data.fileKind === 'local' ? localPathOfFileNode(r.store, record) : null
+      if (record && recordPath) {
+        openTabRef.current({
+          kind: 'local',
+          path: recordPath,
+          title: record.title,
+          fileNodeId: record.id,
+          goalId: record.goalId,
+        })
+        onToast(t('已写入错题讲解，作答记录已经打开'))
+      } else {
+        onToast(t('已写入错题讲解；作答记录文件稍后生成'))
+      }
       return { ok: true, message: r.message }
     },
   }

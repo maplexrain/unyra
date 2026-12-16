@@ -1,18 +1,26 @@
 /**
- * 格子的**接线层**：`renderGroupBody` 是纯函数（全程不碰 hook），而副栏形态的状态
- * 只有 hook 拿得到，所以在这包一层订阅（见 workspace/agentPane），塞进 ctx。
+ * Wiring layer for the group: `renderGroupBody` is a pure function (no hooks at all), while
+ * side-pane state is only reachable from a hook, so this layer wraps a subscription (see
+ * workspace/agentPane) and passes it into ctx.
  *
- * 从 GroupBody 拆出来是因为那个文件已贴着 1000 行硬上限（见 AGENTS.md）：这里加的是
- * 三条 effect 与一个 openTab 包装，属于「接线」这个域，跟正文渲染不是一回事。
+ * Split out of GroupBody because that file already sits at the 1000-line hard limit (see
+ * AGENTS.md): this layer adds three effects and one openTab wrapper, which belongs to the
+ * "wiring" domain, not to body rendering.
  *
- * **副栏的两条不变量收在这里**（它是唯一能挂 hook 的接线层，且只渲染焦点格）：
+ * **The two side-pane invariants live here** (this is the only wiring layer that can hang
+ * hooks, and it renders only the focused group):
  *
- * 1. 副栏依附在智能体页：全局激活离开智能体页（点栏首的设置入口、切到别的页签）→ 收起来。
- *    这就是「切到其他页签副栏自动关闭」，不是额外加的监听，而是结构使然；
- * 2. 副栏自己的激活页签被关掉 → 右列先换到本格还剩的那一枚；**最后一枚**也没了才收栏
- *    （2026-12-02 用户更正：只要还有页签可看，副栏就不该自己塌掉）。
+ * 1. The side pane hangs on the agent page: once the global active leaves the agent page
+ *    (clicking the settings entry at the pane head, switching to another tab), it closes.
+ *    This is "side pane auto-closes on switching tabs" — not an extra listener, just how the
+ *    structure is;
+ * 2. When the side pane's own active tab is closed, the right column first switches to the
+ *    remaining tab in this group; the pane closes only when the **last** one is gone
+ *    (corrected by the user 2026-12-02: as long as a tab is still viewable, the side pane must
+ *    not collapse on its own).
  *
- * 状态改动一律放在 effect 里：渲染中改模块级信号会让同一棵树在一帧里改两次状态。
+ * State changes always go in effects: mutating a module-level signal during render makes the
+ * same tree change state twice in one frame.
  */
 import { useEffect, useSyncExternalStore } from 'react'
 import { groupOf } from '../../../learn/groups'
@@ -29,7 +37,7 @@ export function GroupBodyHost({ ctx }: { ctx: GroupBodyCtx }) {
   const activeKind = activeTab?.ref.kind ?? null
   const paneTabAlive = Boolean(pane.tabId && group?.tabs.some((t) => t.id === pane.tabId))
 
-  // 不变量 1 / 2
+  // Invariants 1 / 2
   useEffect(() => {
     if (!pane.open) return
     if (activeKind !== 'agentTeam') {
@@ -38,12 +46,13 @@ export function GroupBodyHost({ ctx }: { ctx: GroupBodyCtx }) {
     }
     if (paneTabAlive) return
     /*
-     * 副栏那一枚被关掉了：**只有一枚都不剩才收栏**（用户 2026-12-02）。
-     * 还剩页签就把右列换过去——原先这里一律收栏，于是「关掉其中一个页签」看起来
-     * 像副栏自己塌了。换到哪一枚：最近看过的优先，其次这一格的第一枚。
+     * That side-pane tab was closed: **close the pane only when none remain** (user 2026-12-02).
+     * If a tab remains, switch the right column to it — previously the pane always closed here,
+     * so "closing one tab" looked like the side pane collapsing on its own. Which tab to
+     * switch to: most recently viewed first, then the first tab of this group.
      */
     const next = paneFallbackTabId(
-      // 只看这一格**现在画在栏上**的那批（别的目标留下的页签藏着，换过去等于点了一枚看不见的页签）
+      // Only the batch currently rendered in the pane (tabs left by other targets are hidden; switching to one would be like clicking an invisible tab)
       (group?.tabs ?? []).filter((t) => ctx.shownTabIds.has(t.id)),
       readRecentTabs(),
     )
@@ -52,12 +61,33 @@ export function GroupBodyHost({ ctx }: { ctx: GroupBodyCtx }) {
   }, [pane.open, activeKind, paneTabAlive, group, pane.tabId, ctx.shownTabIds])
 
   /*
-   * 副栏形态下，正文里点开的引用（关系、大纲跳转、超级链接…）**开进副栏**：
-   * 副栏自己的激活换成新的那枚，全局激活仍停在聊天页。非副栏形态原样直通。
+   * Invariant 3 (set by the user 2026-12-15): **single-agent settings pages (kind = agentProfile)
+   * can only be viewed in the side-pane layout**.
    *
-   * 挂在这一层（而不是在正文里再把 openTab 包一遍）：正文分支、常驻层、悬浮组、页签条
-   * （含「新页签」「开网页」与拖进来的引用）拿到的都是同一个 ctx，包在这里等于全部
-   * 一次到位，少一个漏改的口子——漏一处，那一路就会把全局激活带走、把副栏顺手关掉。
+   * When switching back to the top-bar layout (pane closed), these tabs must close on their
+   * own — if left in the pane they fall into the body area, becoming an "agent's settings"
+   * page occupying a document slot; that is the only kind of tab that makes no sense in the
+   * top-bar layout. The opening direction is guaranteed by AgentSlot (via
+   * openDeliveryInSidePane: switch to the side pane first, then open); this layer only covers
+   * the "already out of the side-pane layout" half: layout switches, pane dragging, and tabs
+   * left over from legacy data.
+   */
+  useEffect(() => {
+    if (pane.open) return
+    const profiles = (group?.tabs ?? []).filter((tab) => tab.ref.kind === 'agentProfile')
+    for (const tab of profiles) ctx.closeTab(ctx.groupId, tab.id, 'self', { confirm: false })
+  }, [pane.open, group, ctx.closeTab, ctx.groupId])
+
+  /*
+   * In the side-pane layout, references opened from the body (relations, outline jumps,
+   * hyperlinks…) **open into the side pane**: the pane's own active switches to the new tab,
+   * while the global active stays on the chat page. In non-pane layout they pass through as-is.
+   *
+   * Hanging it at this layer (instead of wrapping openTab once more in the body): body branches,
+   * resident layers, floating groups, and the tab strip (including "new tab", "open web page",
+   * and dragged-in references) all receive the same ctx; wrapping it here covers all of them at
+   * once and leaves one fewer gap to miss — miss one, and that path would take the global active
+   * away and close the side pane along the way.
    */
   const paneReady = pane.open && activeKind === 'agentTeam'
   const chatTabId = activeTab?.id ?? ''

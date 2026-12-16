@@ -1,6 +1,8 @@
 // @vitest-environment happy-dom
 /**
- * 全局群消息推送：顶部居中、可点击跳到群聊；关闭按钮只关本条提示。
+ * Global group-message push (agent global message toast): centered at the top, shows the
+ * agent's avatar and name, clickable to jump to group chat; the close button dismisses
+ * only this toast; a progress bar at the bottom auto-collapses.
  */
 import { createElement, act } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -21,6 +23,7 @@ describe('GroupMentionPush', () => {
             id: 'g1',
             goalId: 'goal-1',
             fromName: '导师龟',
+            avatarId: 'turtle-tutor',
             text: '@用户 极限讲义更新好了',
           },
           onOpen,
@@ -34,7 +37,12 @@ describe('GroupMentionPush', () => {
     expect(push!.className).toContain('top-4')
     expect(push!.className).toContain('-translate-x-1/2')
     expect(push!.textContent).toContain('导师龟')
+    expect(push!.textContent).toContain('在群聊里 @了你')
     expect(push!.textContent).toContain('@用户 极限讲义更新好了')
+    // Avatar: image / icon are drawn in this round frame, with the @ badge stacked at the bottom-right
+    expect(push!.querySelector('img') ?? push!.querySelector('svg')).not.toBeNull()
+    // The auto-collapsing progress bar is present
+    expect(push!.querySelector('.agent-toast-progress')).not.toBeNull()
     act(() => {
       push!.querySelector<HTMLElement>('[role="button"]')?.click()
     })

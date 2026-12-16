@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 /**
- * 互动课堂组件库、anime.js 内置动画与调度测试
+ * Interactive classroom component library, built-in anime.js animations, and scheduling tests
  */
 import { describe, it, expect, vi } from 'vitest'
 import { expandClassroomComponents } from '../src/learn/classroom/components'
@@ -121,7 +121,7 @@ describe('anime.js 课堂动画引擎 (animations.ts)', () => {
     const cleanup = mountComponentAnimations(container)
     expect(typeof cleanup).toBe('function')
 
-    // 卸载清理不报错
+    // Unmount cleanup does not throw
     cleanup()
     document.body.removeChild(container)
   })
@@ -143,16 +143,16 @@ describe('自愈与动作清洗 (sanitizer.ts)', () => {
     }
 
     const cleaned = sanitizeScene(rawScene)
-    // 讲解内容中严禁包含句号，清洗器自动剥离
+    // The narration must not contain a period; the sanitizer strips it automatically
     const firstAct = cleaned.actions[0]
     expect(firstAct.type).toBe('speak')
     if (firstAct.type === 'speak') {
       expect(firstAct.text).toBe('现在学习新概念')
       expect(firstAct.text).not.toContain('。')
     }
-    // card1 被 bounce 动词唤醒，所以保留 data-hidden 给动作控制
+    // card1 is woken by the bounce verb, so data-hidden is kept for action control
     expect(cleaned.html).toContain('id="card1"')
-    // deadCard 从未被动作唤醒，data-hidden 自动被自愈剥离，防止页面永久隐藏
+    // deadCard was never woken by an action, so data-hidden is auto-stripped by self-healing, preventing a permanently hidden page
     expect(cleaned.html).toContain('id="deadCard"')
     expect(cleaned.html).not.toMatch(/id="deadCard"[^>]*data-hidden/)
   })

@@ -1,16 +1,17 @@
 /**
- * 用量聚合的单元用例（见 ai/usageStats）。
+ * Unit tests for usage aggregation (see ai/usageStats).
  *
- * 钉的是几件「算错了界面只是一根柱子高一点」的事：命中率的口径
- * （没输入是「没数据」而不是 0%）、input 拆「缓存命中 + 新算」两截、
- * 每日分桶的补零、按模型归并与表头排序的升降序。
+ * Pins a few things where a wrong calculation only shows up as a slightly taller bar in the
+ * UI: the hit-rate criterion (no input means "no data", not 0%), input split into "cache hit
+ * + fresh compute", zero-padding daily buckets, grouping by model, and sort direction for
+ * table headers.
  */
 import { describe, expect, it } from 'vitest'
 
 import { byModel, byPurpose, dailyBuckets, dayKeyOf, filterRecords, sortModelRows, totalsOf } from '../src/ai/usageStats'
 import type { UsageRecord } from '../src/ai/usageLog'
 
-/** 造一条账：数值给的是好算的整数 */
+/** Build one record: values are easy-to-calculate integers */
 const rec = (over: Partial<UsageRecord>): UsageRecord => ({
   ts: 0,
   providerId: 'p1',
@@ -69,7 +70,7 @@ describe('totalsOf', () => {
 
 describe('每日分桶', () => {
   it('dayKeyOf 按本地时区取日（用本地 Date 构造，任何时区跑都一样）', () => {
-    // 本地 2026-01-15 23:30：无论测试机在哪个时区，键都该是这一「本地日」
+    // Local 2026-01-15 23:30: regardless of the test machine's timezone, the key must be this "local day"
     const ts = new Date(2026, 0, 15, 23, 30).getTime()
     expect(dayKeyOf(ts)).toBe('2026-01-15')
   })
@@ -111,7 +112,7 @@ describe('byModel 与排序', () => {
     const p1 = rows.find((r) => r.providerId === 'p1')
     expect(p1?.requests).toBe(2)
     expect(p1?.tokens).toBe(300)
-    // 命中率是归并后重算的：20+60 / 200
+    // Hit rate is recomputed after grouping: 20+60 / 200
     expect(p1?.hitRate ?? -1).toBeCloseTo(0.4)
   })
 

@@ -1,10 +1,12 @@
 /**
- * 主进程的「兜底转发集」必须和宿主的默认绑定表一致（见 shared/keyForward 的
- * BUILTIN_FORWARD_COMBOS 与 src/lib/shortcuts 的 SHORTCUT_DEFS）。
+ * The main process's "fallback forward list" must match the host's default binding table
+ * (see BUILTIN_FORWARD_COMBOS in shared/keyForward and SHORTCUT_DEFS in src/lib/shortcuts).
  *
- * 为什么值得一条测试：这两张表分居主进程与渲染层，谁也不会引用谁——改了默认键位、
- * 或在 shortcuts 里加一条新快捷键而忘了同步兜底表，编译与类型都不会报错，
- * 只有在「宿主还没推转发集」的那一小段时间里，网页页签里的快捷键悄悄少一条。
+ * Why a dedicated test: these two tables live in the main process and the renderer
+ * respectively, neither referencing the other — change a default key, or add a shortcut in
+ * shortcuts and forget to sync the fallback table, and neither compilation nor typing
+ * complains; only during the short window before the host pushes the forward list, one
+ * shortcut quietly goes missing from web tabs.
  */
 import { describe, expect, it } from 'vitest'
 import { BUILTIN_FORWARD_COMBOS, canonicalComboOf, normalizeForwardList } from '../shared/keyForward'
@@ -20,7 +22,7 @@ describe('兜底转发集', () => {
 
   it('没有重复，且都能被主进程的组合格式化原样认出来', () => {
     expect(new Set(BUILTIN_FORWARD_COMBOS).size).toBe(BUILTIN_FORWARD_COMBOS.length)
-    // 只带修饰键的写法不是一次按键，格式化必然给 null
+    // A modifier-only combo is not a key press, so formatting necessarily returns null
     expect(canonicalComboOf({ key: 'Control' })).toBeNull()
     expect(canonicalComboOf({ key: 's', control: true })).toBe('Ctrl+S')
     expect(canonicalComboOf({ key: 'F2' })).toBe('F2')

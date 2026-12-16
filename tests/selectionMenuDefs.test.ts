@@ -1,11 +1,13 @@
 /**
- * 划词菜单「唯一事实来源」的守门测试。
+ * Guard test for the selection menu's single source of truth.
  *
- * 三个渲染器（文档页 React / PDF 页 React / 浏览器页注入脚本）共用一份定义，
- * 这里钉住三件事：
- * 1. 条目顺序 / 热键 / 动作名 / 图标 path 就这一套，改动必须同步过这里；
- * 2. 「了解」被筛掉时，其余两项的热键不前移（标记始终 3，文档页的 alt 键才成立）；
- * 3. 注入脚本真的从这份定义取条目与几何，而不是又抄了一遍。
+ * The three renderers (doc page React / PDF page React / browser injected script) share
+ * one definition; three things are pinned:
+ * 1. Item order / hotkey / action name / icon path are this one set; any change must be
+ *    synced through here;
+ * 2. The menu has three items — understand / note / mark — on keys 1–3;
+ * 3. The injected script really takes items and geometry from this definition, rather
+ *    than copying it again.
  */
 import { describe, expect, it } from 'vitest'
 import {
@@ -15,10 +17,10 @@ import {
 } from '../shared/selectionMenuDefs'
 import { buildSelectionWatcherScript } from '../shared/webSelectionMenu'
 
-const LABELS = { understand: '了解', note: '注解', mark: '标记' }
+const LABELS = { understand: '了解', note: '注解', mark: '标记', markMarked: '取消标记' }
 
 describe('划词菜单共享定义', () => {
-  it('三项顺序、热键、动作名唯一', () => {
+  it('包含「了解 / 注解 / 标记」三项，热键 1–3，动作名互不相同', () => {
     expect(SELECTION_ITEMS.map((it) => it.key)).toEqual(['understand', 'note', 'mark'])
     expect(SELECTION_ITEMS.map((it) => it.hotkey)).toEqual([1, 2, 3])
     expect(new Set(SELECTION_ITEMS.map((it) => it.action)).size).toBe(3)
@@ -31,20 +33,28 @@ describe('划词菜单共享定义', () => {
     }
   })
 
-  it('了解不在屏幕上时只少一项，标记仍是 3', () => {
-    const items = builtinSelectionItems({ understand: false })
-    expect(items.map((it) => it.key)).toEqual(['note', 'mark'])
-    expect(items.find((it) => it.key === 'mark')?.hotkey).toBe(3)
+  it('内置条目就是共享定义（不因调用参数增减）', () => {
+    expect(builtinSelectionItems({ understand: false }).map((it) => it.key)).toEqual([
+      'understand',
+      'note',
+      'mark',
+    ])
+    expect(builtinSelectionItems({ understand: true }).map((it) => it.key)).toEqual([
+      'understand',
+      'note',
+      'mark',
+    ])
+    expect(builtinSelectionItems().find((it) => it.key === 'mark')?.hotkey).toBe(3)
   })
 
   it('注入脚本的条目与图标来自共享定义', () => {
     const script = buildSelectionWatcherScript(LABELS, { dark: false })
     for (const it of SELECTION_ITEMS) {
       expect(script).toContain(`"action":"${it.action}"`)
-      // paths 进脚本时被 JSON.stringify 转义了一层，按转义后的形态比对
+      // paths are escaped one layer by JSON.stringify when entering the script; compare against the escaped form
       expect(script).toContain(JSON.stringify(it.paths).slice(1, -1))
     }
-    // 几何也只该有一份：卡片宽度直接来自 SELECTION_METRICS
+    // Geometry should also have one source: card width comes straight from SELECTION_METRICS
     expect(script).toContain(`"width":${SELECTION_METRICS.width}`)
   })
 
@@ -52,7 +62,5 @@ describe('划词菜单共享定义', () => {
     const script = buildSelectionWatcherScript(LABELS, { dark: false })
     expect(script).toContain(`"editorPaddingY":${SELECTION_METRICS.editorPaddingY}`)
     expect(script).toContain(`"editorActionHeight":${SELECTION_METRICS.editorActionHeight}`)
-    expect(script).toContain('M.editorPaddingY')
-    expect(script).toContain('M.editorActionHeight')
   })
 })

@@ -1,13 +1,17 @@
 /**
- * 分组与分割的**不变量**：一组随机操作下来，布局与组之间不许脱节。
+ * Invariants for groups and splits: after a run of random operations, the layout and the groups
+ * must never fall out of sync.
  *
- * 手写的用例只能覆盖想得到的那几条路，而这里要钉的是「无论怎么点都不该出现」的两件事：
- * 1. 布局里不许有**找不到对应组**的格子——那会画出一个空页签栏 + 空态，
- *    而它在 groups 里根本不存在，谁也收拾不掉（截图里那块「空分割区」就是这么来的）；
- * 2. 多于一格时不许有**空格子**与非空格子并存——空的那一格该当场消失。
+ * Hand-written cases can only cover the paths one thinks of; what this pins down are the two
+ * things that "should never appear no matter how you click":
+ * 1. No layout leaf may lack a matching group — that would draw an empty tab bar + empty state,
+ *    which does not exist in groups at all and nobody can clean up (that "empty split pane" in
+ *    the screenshot came about exactly this way);
+ * 2. With more than one pane, empty and non-empty panes may not coexist — the empty one must
+ *    disappear on the spot.
  *
- * 用的是真函数、真序列（含跨格拖动、拖到边上分割、关页签、删节点式的批量关闭），
- * 每一步之后都验一遍。
+ * Real functions, real sequences (cross-pane drags, edge splits, closing tabs, node-deletion-style
+ * bulk closes); checked after every step.
  */
 import { describe, expect, it } from 'vitest'
 
@@ -35,14 +39,14 @@ import {
 const AT = 1700000000000
 const teach = (id: string): TabRef => ({ kind: 'teach', nodeId: id })
 
-/** 布局里的每个叶子都要有对应的组，且组与叶子一一对应 */
+/** Every leaf in the layout must have a matching group, one-to-one */
 function leaves(docs: DocWorkspace): string[] {
   return groupIdsOf(docs.layout)
 }
 
 function check(docs: DocWorkspace, label: string): void {
   const ids = new Set(docs.groups.map((g) => g.id))
-  // 有页签却没选中：那一格会显示「没有打开的文档」，而它的页签栏里明明有东西
+  // Tabs exist but nothing is selected: that pane shows "no open document" while its tab bar clearly has something
   for (const g of docs.groups) {
     if (g.tabs.length) {
       expect(g.active, label + '：' + g.id + ' 有页签却没选中').not.toBeNull()
@@ -51,7 +55,7 @@ function check(docs: DocWorkspace, label: string): void {
   for (const leaf of leaves(docs)) {
     expect(ids.has(leaf), label + '：布局里的格子 ' + leaf + ' 没有对应的组').toBe(true)
   }
-  // 反过来：组也必须都在布局里（不在树上的组是渲染不出来的幽灵）
+  // Conversely, every group must also be in the layout (a group not on the tree is a ghost that cannot render)
   for (const g of docs.groups) {
     expect(leaves(docs).includes(g.id), label + '：组 ' + g.id + ' 不在布局里').toBe(true)
   }
@@ -60,9 +64,9 @@ function check(docs: DocWorkspace, label: string): void {
       expect(g.tabs.length, label + '：多于一格时不该有空格子 ' + g.id).toBeGreaterThan(0)
     }
   }
-  // 焦点必须落在真实存在的组上
+  // Focus must land on a group that actually exists
   expect(ids.has(docs.focus), label + '：焦点组不存在 ' + docs.focus).toBe(true)
-  // 每个页签只能属于一个组
+  // Each tab may belong to exactly one group
   const seen = new Set<string>()
   for (const g of docs.groups) {
     for (const t of g.tabs) {
@@ -72,7 +76,7 @@ function check(docs: DocWorkspace, label: string): void {
   }
 }
 
-/** 极简伪随机：用例要可复现，别用 Math.random */
+/** Minimal pseudo-random: cases must be reproducible, do not use Math.random */
 function rng(seed: number): () => number {
   let s = seed >>> 0
   return () => {
@@ -96,23 +100,23 @@ describe('分割的不变量（随机序列）', () => {
       const op = Math.floor(rand() * 6)
       const label = '第 ' + step + ' 步'
       if (op === 0 || !tabs.length) {
-        // 开一个页签（可能已经开着）
+        // Open a tab (it may already be open)
         docs = openInGroup(docs, pick(groups).id, teach('n' + Math.floor(rand() * 4)), AT + step)
       } else if (op === 1) {
-        // 把一个页签拖到某一格的边上（= 拖拽分割）
+        // Drag a tab to the edge of some pane (= drag to split)
         const zone = pick(zones)
         const spec = splitSpecOf(zone)
         docs = splitWith(docs, pick(groups).id, spec.dir, spec.side, pick(tabs).id)
       } else if (op === 2) {
-        // 把一个页签拖进另一格
+        // Drag a tab into another pane
         docs = moveTab(docs, pick(tabs).id, pick(groups).id, rand() < 0.5 ? null : 0)
       } else if (op === 3) {
-        // 关一个页签（四种关法）
+        // Close one tab (four close methods)
         const id = pick(tabs).id
         const g = groupIdOfTab(docs, id) as string
         docs = closeIn(docs, g, id, pick(['self', 'left', 'right', 'others', 'all'] as const))
       } else if (op === 4) {
-        // 批量关掉（agent 删节点那条路）
+        // Bulk close (the agent node-deletion path)
         const ids = tabs.filter(() => rand() < 0.3).map((t) => t.id)
         docs = closeIds(docs, ids)
       } else {
@@ -126,7 +130,7 @@ describe('分割的不变量（随机序列）', () => {
       }
       check(docs, label)
     }
-    // 收尾：全关掉之后仍然只剩一格（空态得有地方放）
+    // Tear-down: after closing everything there is still one pane left (the empty state needs somewhere to live)
     docs = closeIds(docs, allTabs(docs).map((t) => t.id))
     check(docs, '全关掉')
     expect(groupIdsOf(docs.layout)).toHaveLength(1)
@@ -147,7 +151,7 @@ describe('分割的不变量（随机序列）', () => {
     docs = splitWith(docs, FIRST_GROUP, 'col', 'after', 't:b')
     const src = groupOf(docs, FIRST_GROUP)
     expect(src?.tabs.map((t) => t.id)).toEqual(['t:a', 't:c'])
-    // 被拖走的是激活项，原格必须自己挑一个（不能变成「有页签却什么都没选中」）
+    // The dragged tab was the active item; the source pane must pick a replacement itself (it must not end up "tabs present but nothing selected")
     expect(src?.active).not.toBeNull()
     expect(rand() >= 0).toBe(true)
   })

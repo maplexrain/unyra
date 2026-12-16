@@ -1,5 +1,6 @@
 /**
- * 图约束与删除/撤销：一处判完的连线规则 + 一次性级联清理 + 无损 Undo。
+ * Graph constraints and delete/undo: one settled connection rule + one-shot cascade cleanup +
+ * lossless Undo.
  */
 
 import { describe, expect, it } from 'vitest'
@@ -40,7 +41,7 @@ describe('V4 图约束', () => {
     expect(linked.ok).toBe(true)
     if (!linked.ok) return
     const group = add(linked.state, 'group', '归纳', { memberIds: [] })
-    expect(canConnect(group.state, group.id, directory.id).ok).toBe(false) // 归纳节点不能再向下游出线
+    expect(canConnect(group.state, group.id, directory.id).ok).toBe(false) // A group node cannot emit edges toward downstream
     expect(canConnect(group.state, directory.id, group.id).ok).toBe(true)
     const withGroup = linkNodes(group.state, directory.id, group.id)
     expect(withGroup.ok).toBe(true)
@@ -123,10 +124,10 @@ describe('V4 删除与撤销', () => {
     expect(Object.keys(next.drafts)).toEqual(['d2'])
     expect(next.docScroll[docId]).toBeUndefined()
     expect(next.favorites.map((f) => f.id)).toEqual(['f2'])
-    // 词条保留，只断开来源
+    // Entries are kept; only the source link is broken
     expect(next.knowledge.g1.map((k) => k.term)).toEqual(['极限', '连续'])
     expect(next.knowledge.g1[0].sourceNodeId).toBeUndefined()
-    // 根锚迁到剩下的文档（这里没有别的文档 → 置空）
+    // The root anchor moves to the remaining doc (no other doc here → null)
     expect(next.goals[0].rootNodeId).toBeNull()
   })
 

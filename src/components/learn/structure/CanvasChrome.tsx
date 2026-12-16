@@ -1,11 +1,12 @@
 /**
- * 结构画布的「画布外框」渲染件： KindIcon（palette 行的自绘类型图标）、
- * ControlButton（右下角工具组的图标按钮）、以及工具组 / 节点列表 / 垃圾桶 /
- * 拖拽影子这四块悬浮 UI。全部是展示件：逐项 props + 内联回调，不带自己的状态。
+ * "Canvas frame" renderers for the structure canvas: KindIcon (hand-drawn kind icons for the
+ * palette row), ControlButton (icon button in the bottom-right tool group), plus the tool group /
+ * node list / trash / drag ghost — these four floating UIs. All presentational: props one by one
+ * + inline callbacks, no state of their own.
  */
 
 import { memo, useEffect, useRef, useState } from 'react'
-import type { RefObject } from 'react'
+import type { ReactNode, RefObject } from 'react'
 import { createPortal } from 'react-dom'
 import { Check, ChevronDown, ChevronUp, FolderTree, LayoutGrid } from 'lucide-react'
 import type { StructureMap } from '../../../learn/structure'
@@ -26,10 +27,11 @@ import { toneOf } from './structureView'
 import { ghostSizeOf } from './canvasCoords'
 
 /**
- * palette 行的图标：全部 24×24、描边 2、圆角端点——与 lucide 同一套笔画语言
- * （自绘图标纪律：比例先对齐成熟图形语言，不自造异形字）。图形口径：
- * 文档=带折角与行线的纸、大纲=圆点列表、笔记=折角便签、试卷=带勾的夹板、
- * 超级文档=闪光。
+ * Icons for the palette row: all 24×24, stroke 2, rounded caps — the same stroke language as
+ * lucide (hand-drawn icon discipline: align proportions to a mature icon language first, do not
+ * invent exotic glyphs). Shape scheme:
+ * doc = paper with a folded corner and line rules, outline = dot list, note = folded sticky,
+ * exam = clipboard with a check, superdoc = sparkle.
  */
 export const KindIcon = memo(function KindIcon({ kind, size = 16 }: { kind: NodeKind; size?: number }) {
   const common = {
@@ -55,7 +57,7 @@ export const KindIcon = memo(function KindIcon({ kind, size = 16 }: { kind: Node
     )
   }
   if (kind === 'video') {
-    // monitor-play 的同款笔画：屏幕 + 居中播放三角 + 底座（比例对齐 lucide，不自造异形）
+    // Same stroke as monitor-play: screen + centered play triangle + base (proportions aligned to lucide, no exotic glyph)
     return (
       <svg {...common}>
         <path d="M10 7.5v9l7-4.5Z" />
@@ -66,7 +68,7 @@ export const KindIcon = memo(function KindIcon({ kind, size = 16 }: { kind: Node
     )
   }
   if (kind === 'directory') {
-    // 文件夹 + 内部两行缩进条目：一眼是「一个目录」（比例对齐 lucide，不自造异形）
+    // Folder + two indented entries inside: reads as "one directory" at a glance (proportions aligned to lucide, no exotic glyph)
     return (
       <svg {...common}>
         <path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z" />
@@ -93,8 +95,9 @@ export const KindIcon = memo(function KindIcon({ kind, size = 16 }: { kind: Node
     )
   }
   if (kind === 'web') {
-    // 地球（lucide globe 同款笔画）：一条赤道 + 一条经线，一眼是「一个页面/一个站点」。
-    // 与 file 的纸不同——文件是「本机的一份」，网页是「网上的一页」。
+    // Globe (same stroke as lucide globe): one equator + one meridian, reads as "a page / a site"
+    // at a glance. Unlike the file paper — a file is "one copy on this machine", a web page is
+    // "one page on the web".
     return (
       <svg {...common}>
         <circle cx="12" cy="12" r="10" />
@@ -113,7 +116,7 @@ export const KindIcon = memo(function KindIcon({ kind, size = 16 }: { kind: Node
     )
   }
   if (kind === 'group') {
-    // 两层堆叠 + 内嵌线条：视觉归纳，不是大纲的列表图标。
+    // Two stacked layers + inner rules: a visual summary, not the outline list icon.
     return (
       <svg {...common}>
         <rect x="3" y="5" width="14" height="14" rx="2.4" />
@@ -135,8 +138,9 @@ export const KindIcon = memo(function KindIcon({ kind, size = 16 }: { kind: Node
 })
 
 /**
- * 右下角工具组的图标按钮：文字说明只住在悬停 tip 里，平时零占位。
- * tip 从按钮**左侧**探出——工具组贴着画布右下角，右边没有地方。
+ * Icon button for the bottom-right tool group: the text label lives only in the hover tip, taking
+ * no place otherwise. The tip pops out to the button's **left** — the tool group hugs the canvas
+ * bottom-right, leaving no room on the right.
  */
 export function ControlButton({
   label,
@@ -159,8 +163,9 @@ export function ControlButton({
 
 
 /**
- * 右下角「排列方式」菜单：当前方式直接写在按钮上，点开向上弹。
- * 选任何一项都会按该方式重排整张图，并写回坐标与 layoutMode。
+ * Bottom-right "layout mode" menu: the current mode is written on the button itself; it pops up
+ * upward when opened. Picking any item re-lays-out the whole map in that mode and writes back the
+ * coordinates and layoutMode.
  */
 export function CanvasLayoutMenu({
   mode,
@@ -249,7 +254,7 @@ export function CanvasLayoutMenu({
 }
 
 
-/** 缩放读数：画布右下角工具组里的百分比 */
+/** Zoom readout: the percentage in the bottom-right canvas tool group */
 export function CanvasControls({
   camera,
   cameraRef,
@@ -326,7 +331,7 @@ export function CanvasControls({
         label={edgeStyle === 'straight' ? t('切换为曲线') : t('切换为直线')}
         onClick={() => {
           const next = EDGE_STYLES[(EDGE_STYLES.indexOf(edgeStyle) + 1) % EDGE_STYLES.length]
-          // 只是显示口径，不进撤回栈（Ctrl+Z 不该把线拉回曲线）
+          // Display-only scheme, not pushed onto the undo stack (Ctrl+Z must not pull the edge back to curved)
           onChange({ ...(saved ?? { version: 2, positions: {} }), edgeStyle: next })
         }}
       >
@@ -372,7 +377,7 @@ export function CanvasControls({
 const paletteItemLabel = (kind: NodeKind, preset?: PalettePreset) =>
   PALETTE_FILE_ITEMS.find((item) => item.preset === preset)?.label ?? t(kindLabel(kind))
 
-/** 二级文件项按「第二后缀」取图标：.exam.xml / .lesson.xml / .superdoc.html 各自有专属字形 */
+/** Second-level file items pick their icon by "second suffix": .exam.xml / .lesson.xml / .superdoc.html each have a dedicated glyph */
 const PALETTE_FILE_ICON: Record<PalettePreset, string> = {
   superdoc: 'a.superdoc.html',
   classroom: 'a.lesson.xml',
@@ -387,15 +392,16 @@ function paletteFileIcon(preset: PalettePreset | undefined, size: number) {
   return <FileTypeIcon name={preset ? PALETTE_FILE_ICON[preset] : 'a.file'} size={size} />
 }
 
-/** 悬停 tip：宽度固定、贴在行右侧（见 .topo-palette-tip） */
+/** Hover tip: fixed width, hugging the **top** of the row (see .topo-palette-tip) */
 const PALETTE_TIP_WIDTH = 248
 const PALETTE_TIP_GAP = 10
-/** 离开一行到进下一行之间留的宽限，免得 tip 闪两下 */
+/** Grace period between leaving one row and entering the next, so the tip does not flash twice */
 const PALETTE_TIP_CLOSE_DELAY = 140
 
 interface PaletteTipState {
+  /** Tip's horizontal center aligns to the row's horizontal center; CSS translate -50% re-centers it horizontally */
   left: number
-  /** 行的垂直中心：tip 以它为中线，CSS 里 translate -50% */
+  /** Top edge of the row: the tip grows upward from it as the bottom edge; CSS translate -100% */
   top: number
   label: string
   hint: string
@@ -403,18 +409,24 @@ interface PaletteTipState {
 }
 
 /**
- * 左侧悬浮节点列表：一级项是实体大类，文件组**默认展开**，行本身拖出普通节点、箭头开合。
- * 二级项才带 data-palette-kind + preset；拖动镜头（panning）时整块列表收起，松手后再滑回来。
+ * Bottom floating node list: first-level items are the major entity classes; the file group is
+ * **open by default**, and a row itself drags out a normal node, with arrows to open/close.
+ * Only second-level items carry data-palette-kind + preset; while panning the whole list collapses
+ * and slides back after release.
  *
- * 鼠标经过某一项时，右侧弹一张说明这条节点「拿来干什么」的 tip。tip 走 portal 挂到 body：
- * 列表自身是 overflow-y: auto，绝对定位的子元素会被它裁掉。
+ * Layout: hugging the canvas bottom-left, one horizontal row. On hovering an item, a tip pops
+ * **above** explaining what this node is "for". The tip goes through a portal onto body: the list
+ * scrolls horizontally itself and would clip absolutely positioned children.
  */
 export function CanvasPalette({
   paletteRef,
   hidden = false,
+  leading,
 }: {
   paletteRef: RefObject<HTMLDivElement | null>
   hidden?: boolean
+  /** The thing at the very front of the list (red-flag button): same row and baseline as the list */
+  leading?: ReactNode
 }) {
   const [filesOpen, setFilesOpen] = useState(true)
   const [tip, setTip] = useState<PaletteTipState | null>(null)
@@ -430,7 +442,7 @@ export function CanvasPalette({
     cancelClose()
     setTip(null)
   }
-  /** 换行时立刻换内容；离开时留一点宽限，免得在相邻两行之间闪 */
+  /** Swap content immediately on row change; leave a small grace period on leave so it does not flash between adjacent rows */
   const closeSoon = (): void => {
     cancelClose()
     closeTimer.current = window.setTimeout(() => {
@@ -441,12 +453,17 @@ export function CanvasPalette({
   const openTip = (node: HTMLElement, label: string, hint: string, kind: NodeKind): void => {
     cancelClose()
     const rect = node.getBoundingClientRect()
-    const left = Math.min(rect.right + PALETTE_TIP_GAP, window.innerWidth - PALETTE_TIP_WIDTH - 8)
-    const top = Math.max(12, Math.min(rect.top + rect.height / 2, window.innerHeight - 24))
+    // Horizontally centered on the row, 8px inset on each side, not pushed out of the window
+    const left = Math.max(
+      PALETTE_TIP_WIDTH / 2 + 8,
+      Math.min(rect.left + rect.width / 2, window.innerWidth - PALETTE_TIP_WIDTH / 2 - 8),
+    )
+    // Top edge minus a 10px gap; leave another 90px for the tip to grow upward (CSS translate -100%)
+    const top = Math.max(rect.top - PALETTE_TIP_GAP, 90)
     setTip({ left, top, label, hint, kind })
   }
 
-  // 收起列表（拖镜头）或卸载时，tip 必须一起走，否则会留在画布上
+  // When the list collapses (camera drags) or unmounts, the tip must go with it; otherwise it stays on the canvas
   useEffect(() => {
     if (!hidden) return
     if (closeTimer.current !== null) {
@@ -467,66 +484,45 @@ export function CanvasPalette({
       <div
         ref={paletteRef}
         data-tour="palette"
-        className={`topo-panel topo-palette absolute left-4 top-[12.25rem] z-20 flex flex-col ${hidden ? 'is-hidden' : ''}`}
+        className={`topo-panel topo-palette absolute bottom-4 left-4 z-20 flex ${hidden ? 'is-hidden' : ''}`}
       >
+        {leading}
         <div className="topo-palette-heading">{t('节点')}</div>
         {PALETTE_TOP.map((item) =>
           item.expandable ? (
-            <div key={item.key} className="topo-palette-group">
-              <div
-                data-palette-kind={item.kind}
-                data-palette-group-toggle={item.key}
-                data-palette-top={item.key}
-                title={t(item.label)}
-                className={`topo-palette-item ${toneOf(item.kind)}`}
-                onMouseEnter={(e) => openTip(e.currentTarget, t(item.label), t(item.hint), item.kind)}
-                onMouseLeave={closeSoon}
-                onPointerDown={closeNow}
+            <div
+              key={item.key}
+              data-palette-kind={item.kind}
+              data-palette-group-toggle={item.key}
+              data-palette-top={item.key}
+              data-open={filesOpen ? 'true' : 'false'}
+              title={t(item.label)}
+              className={`topo-palette-item topo-palette-parent ${toneOf(item.kind)}${filesOpen ? ' is-expanded' : ''}`}
+              onMouseEnter={(e) => openTip(e.currentTarget, t(item.label), t(item.hint), item.kind)}
+              onMouseLeave={closeSoon}
+              onPointerDown={closeNow}
+            >
+              <span className="topo-palette-icon">
+                <KindIcon kind={item.kind} size={15} />
+              </span>
+              <span className="topo-palette-label">{t(item.label)}</span>
+              <button
+                type="button"
+                data-palette-group={item.key}
+                aria-expanded={filesOpen}
+                aria-label={t('文件节点：展开选择')}
+                title={filesOpen ? t('收起文件节点') : t('展开文件节点')}
+                className="topo-palette-expand"
+                onClick={(e) => {
+                  e.stopPropagation()
+                  setFilesOpen((value) => !value)
+                }}
               >
-                <span className="topo-palette-icon">
-                  <KindIcon kind={item.kind} size={15} />
-                </span>
-                <span className="topo-palette-label">{t(item.label)}</span>
-                <button
-                  type="button"
-                  data-palette-group={item.key}
-                  aria-expanded={filesOpen}
-                  aria-label={t('文件节点：展开选择')}
-                  title={filesOpen ? t('收起文件节点') : t('展开文件节点')}
-                  className="topo-palette-expand"
-                  onClick={(e) => {
-                    e.stopPropagation()
-                    setFilesOpen((value) => !value)
-                  }}
-                >
-                  <ChevronDown
-                    size={12}
-                    className={`topo-palette-chevron ${filesOpen ? 'is-open' : ''}`}
-                  />
-                </button>
-              </div>
-              {filesOpen && (
-                <div data-palette-sub={item.key} className="topo-palette-sub">
-                  {PALETTE_FILE_ITEMS.map((sub) => (
-                    <div
-                      key={sub.key}
-                      data-palette-kind={sub.kind}
-                      data-palette-preset={sub.preset}
-                      data-palette-label={sub.label}
-                      title={sub.label}
-                      className={`topo-palette-item topo-palette-subitem ${toneOf(sub.kind)}`}
-                      onMouseEnter={(e) => openTip(e.currentTarget, t(sub.label), t(sub.hint), sub.kind)}
-                      onMouseLeave={closeSoon}
-                      onPointerDown={closeNow}
-                    >
-                      <span className="topo-palette-icon">
-                        {sub.kind === 'file' ? paletteFileIcon(sub.preset, 13) : <KindIcon kind={sub.kind} size={13} />}
-                      </span>
-                      <span className="topo-palette-label">{sub.label}</span>
-                    </div>
-                  ))}
-                </div>
-              )}
+                <ChevronDown
+                  size={12}
+                  className={`topo-palette-chevron ${filesOpen ? 'is-open' : ''}`}
+                />
+              </button>
             </div>
           ) : (
             <div
@@ -546,6 +542,44 @@ export function CanvasPalette({
             </div>
           ),
         )}
+        {/*
+         * Second level (file-bearing) takes the **row above** on its own: first-level items always
+         * hug the bottom edge, and when the second level opens the whole block grows upward.
+         * Collapse is not conditional rendering — a 0fr → 1fr grid row-height transition keeps
+         * open/close continuous.
+         */}
+        <div
+          data-palette-subwrap="file"
+          className={`topo-palette-subwrap${filesOpen ? ' is-open' : ''}`}
+          aria-hidden={!filesOpen}
+        >
+          <div className="topo-palette-subinner">
+            <div
+              data-palette-sub={filesOpen ? 'file' : undefined}
+              className="topo-palette-sub"
+            >
+              {PALETTE_FILE_ITEMS.map((sub) => (
+                <div
+                  key={sub.key}
+                  data-palette-kind={sub.kind}
+                  data-palette-preset={sub.preset}
+                  data-palette-label={sub.label}
+                  title={sub.label}
+                  tabIndex={filesOpen ? 0 : -1}
+                  className={`topo-palette-item topo-palette-subitem ${toneOf(sub.kind)}`}
+                  onMouseEnter={(e) => openTip(e.currentTarget, t(sub.label), t(sub.hint), sub.kind)}
+                  onMouseLeave={closeSoon}
+                  onPointerDown={closeNow}
+                >
+                  <span className="topo-palette-icon">
+                    {sub.kind === 'file' ? paletteFileIcon(sub.preset, 13) : <KindIcon kind={sub.kind} size={13} />}
+                  </span>
+                  <span className="topo-palette-label">{sub.label}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
       </div>
       {tip &&
         typeof document !== 'undefined' &&
@@ -565,7 +599,7 @@ export function CanvasPalette({
   )
 }
 
-/** 从列表拖出来时跟着指针的那张卡（宽度/高度都跟着落地后的种类走：目录卡更宽、网页卡更高） */
+/** The card that follows the pointer when dragged out of the list (width/height both follow the landed kind: directory card wider, web card taller) */
 export function CanvasPaletteGhost({
   paletteKind,
   palettePreset,

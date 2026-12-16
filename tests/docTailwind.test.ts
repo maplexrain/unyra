@@ -1,19 +1,22 @@
 /**
- * 文档 Tailwind 运行时（见 lib/docTailwind）。
+ * Document Tailwind runtime (see lib/docTailwind).
  *
- * 钉住的是**转换本身**，不是 Tailwind 能生成什么：
- * - 每一条工具类的选择器都必须带上作用域前缀，且不能再待在 @layer utilities 里
- *   （分层规则输给一切无层级规则，不拆壳特异性再高也没用）；
- * - 主题令牌、@property、@keyframes 这些**不能**加前缀（加到 :root 上深色模式就废了）；
- * - 候选类名从 DOM 上收，重复的只算一个。
+ * What is pinned is the **transform itself**, not what Tailwind can generate:
+ * - every utility-class selector must carry the scope prefix, and must no longer live inside
+ *   @layer utilities (layered rules lose to any unlayered rule; higher specificity after the
+ *   wrapper is stripped doesn't help);
+ * - theme tokens, @property, @keyframes **must not** be prefixed (prefixed onto :root breaks
+ *   dark mode);
+ * - candidate class names are collected from the DOM; duplicates count once.
  *
- * 最后一条是整条管线的联调用例：真起一个 Tailwind 编译器，看 bg-paper 这类
- * **应用自己的令牌**认不认——这是「提示词让模型写 bg-paper，界面上却是白底」的防线。
+ * The last one is the pipeline's integration test: a real Tailwind compiler is started, to
+ * check whether an **app-own token** like bg-paper is recognized — this is the defense against
+ * "the prompt tells the model to write bg-paper, but the UI shows a white background".
  */
 import { describe, expect, it } from 'vitest'
 import { DOC_TW_CLASS, docClassCandidates, docTailwindCss, scopeDocCss } from '../src/lib/docTailwind'
 
-/** 假的正文根：只需要 getAttribute 与 querySelectorAll（node 环境里没有 DOM） */
+/** Fake document root: only needs getAttribute and querySelectorAll (there is no DOM in node) */
 function fakeRoot(classes: string[], nested: string[] = []): Element {
   return {
     getAttribute: (name: string) => (name === 'class' ? classes.join(' ') : null),
@@ -43,20 +46,20 @@ describe('文档 Tailwind · CSS 转换', () => {
     const out = scopeDocCss(input)
     const scope = '.' + DOC_TW_CLASS + '.' + DOC_TW_CLASS
 
-    // 去壳：产物里不再有 utilities 这一层（theme / properties 那两层要留着）
+    // Unwrapped: the product no longer has the utilities layer (the theme / properties layers stay)
     expect(out).not.toContain('@layer utilities')
     expect(out).toContain('@layer theme')
-    // 每一条工具类都带前缀，转义过的类名与伪类原样保留
+    // Every utility class carries the prefix; escaped class names and pseudo-classes are kept as-is
     expect(out).toContain(scope + ' .flex {display: flex}')
     expect(out).toContain(scope + ' .md\\:grid-cols-2 {')
     expect(out).toContain(scope + ' .hover\\:bg-sunken:hover {')
-    // :where(...) 开头的那一类（space-y / divide-*）同样吃前缀
+    // The :where(...)-leading class (space-y / divide-*) also takes the prefix
     expect(out).toContain(scope + ' :where(.space-y-2 > :not(:last-child)) {')
-    // @media 里外都要加：前奏不带前缀，里面那条带上
+    // Both inside and outside @media get prefixed: the prelude stays unprefixed, the inner rule gets it
     expect(out).toContain('@media (hover: hover) {' + scope + ' ')
-    // 令牌落在 :root 上，**不能**被搬进文档作用域（搬了深色模式的覆盖就盖不住它）
+    // Tokens live on :root and **must not** be moved into the document scope (moving them there means dark-mode overrides can no longer cover them)
     expect(out).toContain(':root, :host {--color-ink: #2e2a25}')
-    // 关键帧里的 50% 不是选择器，@property 同理
+    // The 50% in keyframes is not a selector; the same holds for @property
     expect(out).toContain('@keyframes pulse {50% {opacity: .5}}')
     expect(out).toContain('@property --tw-border-style {syntax: "*"; inherits: false}')
     expect(out).not.toContain(scope + ' 50%')
@@ -69,8 +72,9 @@ describe('文档 Tailwind · CSS 转换', () => {
   })
 
   it('第一行是版权注释时，@layer theme 不会被误当成选择器（真实产物的形状）', () => {
-    // Tailwind 的产物长这样：版权注释并进紧随其后的 @layer theme 的规则头里。
-    // 误判的代价是整块 :root 变量被加前缀后失效——bg-paper 会静默变成透明。
+    // Tailwind's product looks like this: the copyright comment merges into the rule header of the
+    // @layer theme that follows it. Misjudging this costs the whole :root variables block being
+    // prefixed and invalidated — bg-paper silently turns transparent.
     const input = [
       '/*! tailwindcss v4.3.3 | MIT License | https://tailwindcss.com */',
       '@layer theme {',
@@ -85,7 +89,7 @@ describe('文档 Tailwind · CSS 转换', () => {
     expect(out).toContain('@layer theme {')
     expect(out).not.toContain('.moji-doc-tw.moji-doc-tw @layer theme')
     expect(out).toContain(':root, :host {--color-paper: #f5f2eb}')
-    // 注释留在原位，工具类照旧加前缀
+    // The comment stays in place; utility classes are prefixed as usual
     expect(out).toContain('/* 工具类也可能带注释 */')
     expect(out).toContain('.' + DOC_TW_CLASS + '.' + DOC_TW_CLASS + ' .grid {')
   })
@@ -111,15 +115,15 @@ describe('文档 Tailwind · 编译', () => {
     const scope = '.' + DOC_TW_CLASS + '.' + DOC_TW_CLASS
     expect(css).toContain(scope + ' .grid')
     expect(css).toContain('var(--color-paper)')
-    // 变量本身也得有定义，而且必须落在 :root 上（进了作用域前缀那一块就等于没定义）
+    // The variable itself must be defined, and it must land on :root (putting it inside the prefixed scope block equals having no definition)
     expect(css).toContain('--color-paper: #f5f2eb')
     expect(css).toMatch(/:root, :host \{[^}]*--color-paper/)
     expect(css).toContain('var(--color-ink)')
     expect(css).toContain('var(--color-line)')
-    // 文档附加主题里的动画（见 lib/doc-theme.css）
+    // Animations in the document-attached theme (see lib/doc-theme.css)
     expect(css).toContain('@keyframes doc-rise')
     expect(css).not.toContain('@layer utilities')
-    // 没有前缀的工具类一个都不该漏出去
+    // Not one unprefixed utility class should leak out
     expect(css).not.toMatch(/(^|\n)\.grid \{/)
   })
 

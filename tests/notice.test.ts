@@ -15,7 +15,7 @@ import {
 } from '../src/lib/notice'
 import { noticeUrlForRequest } from '../src/lib/noticeConfig'
 
-/* ---------- 造数据的小工具 ---------- */
+/* ---------- Small data-building helpers ---------- */
 
 function itemRaw(over: Record<string, unknown> = {}): Record<string, unknown> {
   return {
@@ -40,7 +40,7 @@ function store(over: Partial<NoticeStore> = {}): NoticeStore {
   return { ...DEFAULT_NOTICE_STORE, ...over }
 }
 
-/* ---------- 单条校验 ---------- */
+/* ---------- Single-item validation ---------- */
 
 describe('parseNoticeItem', () => {
   it('数组里的条目可以不写 enabled，缺省按启用算', () => {
@@ -98,7 +98,7 @@ describe('parseNoticeItem', () => {
   })
 })
 
-/* ---------- 整份文件校验 ---------- */
+/* ---------- Whole-feed validation ---------- */
 
 describe('parseNoticeFeed', () => {
   it('新式：读出一组公告，顺序保持原样', () => {
@@ -148,7 +148,7 @@ describe('parseNoticeFeed', () => {
   })
 })
 
-/* ---------- 版本号 ---------- */
+/* ---------- Version numbers ---------- */
 
 describe('compareVersions', () => {
   it('按段做数值比较，不是字符串比较（1.10.0 > 1.9.0）', () => {
@@ -180,10 +180,10 @@ describe('meetsMinVersion', () => {
   })
 })
 
-/* ---------- 筛选 ---------- */
+/* ---------- Filtering ---------- */
 
 describe('applicableNotices', () => {
-  // itemRaw 默认带 minVersion '1.0.0'，所以这几条用例的「当前版本」取 1.0.0
+  // itemRaw defaults to minVersion '1.0.0', so the "current version" in these cases is 1.0.0
   const CUR = '1.0.0'
 
   it('整份停用 → 一条都不留', () => {
@@ -208,7 +208,7 @@ describe('applicableNotices', () => {
   })
 })
 
-/* ---------- 自动弹出判定 ---------- */
+/* ---------- Auto-popup decision ---------- */
 
 describe('shouldAutoShow', () => {
   const one = [notice()]
@@ -250,7 +250,7 @@ describe('shouldAutoShow', () => {
   })
 })
 
-/* ---------- 未读（顶栏红点的依据） ---------- */
+/* ---------- Unread (basis for the top-bar red dot) ---------- */
 
 describe('unreadNotices', () => {
   const two = [notice({ id: 'a' }), notice({ id: 'b' })]
@@ -279,7 +279,7 @@ describe('unreadNotices', () => {
   })
 })
 
-/* ---------- 打开时落在哪一页 ---------- */
+/* ---------- Which page opens on launch ---------- */
 
 describe('firstUnreadIndex', () => {
   const two = [notice({ id: 'a' }), notice({ id: 'b' })]
@@ -301,7 +301,7 @@ describe('firstUnreadIndex', () => {
   })
 })
 
-/* ---------- 取公告的失败路径 ---------- */
+/* ---------- Failure path for fetching notices ---------- */
 
 describe('fetchNotice', () => {
   it('不在 Electron 环境里（Node 探针）给出 no-bridge，而不是抛异常', async () => {

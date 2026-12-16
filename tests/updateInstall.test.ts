@@ -1,7 +1,8 @@
 /**
- * 更新安装路径的纯逻辑回归：从 reg query 输出里认出「当前这份安装」。
- * 真机上最容易错的两处是 DisplayIcon 带引号/图标索引、以及卸载项 GUID 带花括号，
- * 这两处都钉在解析层，避免安装时把更新写到默认目录。
+ * Pure-logic regression for the update install path: recognize "the current installation" from the
+ * reg query output. The two spots most easily wrong on real devices are DisplayIcon with a quote /
+ * icon index, and the uninstall entry GUID with braces; both are pinned at the parsing layer, so
+ * installation does not write the update into the default directory.
  */
 import { describe, expect, it } from 'vitest'
 import { installRegistryKeyFor, parseRegistryDump } from '../electron/update-install'

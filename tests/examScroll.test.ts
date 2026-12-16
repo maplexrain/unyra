@@ -1,10 +1,12 @@
 /**
- * 考试窗口「滚到某一题」的位置计算（components/exam/scroll）。
+ * Position calculation for "scroll to a question" in the exam window (components/exam/scroll).
  *
- * 这里钉的是那个 bug 的行为边界：选择答案后自动翻到下一题，滚动**只能发生在题目流里**。
- * 位置算错的代价不是「差几个像素」——算到容器外面就会把整页顶上去，卷面底下空一大块
- * （用户报的那个现象）。所以刚好可见、在上方、在下方、比可视区还高、顶到内容两端，
- * 一条条钉住。
+ * This pins the behavioral boundary of that bug: after picking an answer and auto-moving
+ * to the next question, scrolling may only happen within the question flow.
+ * The cost of a wrong position is not "a few pixels off" — scrolling outside the container
+ * pushes the whole page up, leaving a big blank area at the bottom of the paper
+ * (the reported symptom). Cases pinned one by one: just visible, above, below,
+ * taller than the viewport, and pinned at both content ends.
  */
 import { describe, expect, it } from 'vitest'
 

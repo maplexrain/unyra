@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { findLatexDamage, latexDamageError } from '../src/learn/latexGuard'
 
-/* ---------- 指纹识别 ---------- */
+/* ---------- Fingerprint detection ---------- */
 
 describe('findLatexDamage：认出 JS 转义吃反斜杠留下的指纹', () => {
   it('issue #198 的原样损坏：\\text/\\times 的 TAB、\\frac 的 FF、裸 approx', () => {
@@ -12,7 +12,7 @@ describe('findLatexDamage：认出 JS 转义吃反斜杠留下的指纹', () => 
     expect(reasons).toContain('[TAB]')
     expect(reasons).toContain('[FF]')
     expect(reasons).toContain('approx')
-    // 错误信息里要把控制字符画出来，Agent 才定位得到
+    // The control character must be rendered in the error message so the Agent can locate it
     expect(findings[0].snippet).toContain('[TAB]')
   })
 
@@ -61,7 +61,7 @@ describe('findLatexDamage：认出 JS 转义吃反斜杠留下的指纹', () => 
   })
 })
 
-/* ---------- 写入闸门 ---------- */
+/* ---------- Write gate ---------- */
 
 describe('latexDamageError：没问题时返回 null，免得给正常写入添噪音', () => {
   it('正常正文不误报', () => {

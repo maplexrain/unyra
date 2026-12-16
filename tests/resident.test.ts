@@ -1,9 +1,10 @@
 /**
- * 页签常驻的取舍规则（见 learn/resident.ts）。
+ * Residency selection rules for tabs (see learn/resident.ts).
  *
- * 为什么这几条规则值得单独测：它们决定「哪几篇文档的 DOM 留在内存里」。写错一条的表现
- * 都不是报错，而是——切回来还是慢（该常驻的没常驻）、或者内存一直涨（关掉的页签还在留）、
- * 或者当前页签被卸掉又重建（最不该发生的那一种）。
+ * Why these rules deserve their own tests: they decide "which docs' DOM stays in memory". A wrong
+ * rule never raises an error; the symptoms are — switching back is still slow (something that should
+ * reside did not), or memory keeps growing (closed tabs are still kept), or the current tab gets
+ * unmounted and rebuilt (the least acceptable kind).
  */
 import { describe, expect, it } from 'vitest'
 import { RESIDENT_MAX, markActive, residentIds } from '../src/learn/resident'
@@ -31,13 +32,13 @@ describe('residentIds（这一轮常驻哪几片）', () => {
 
   it('当前显示的那几片一定在，而且排在页签栏顺序上', () => {
     expect(residentIds(open, ['t3'], ['t3'])).toEqual(['t3'])
-    // 最近用过 t5、t2：三片都常驻，但顺序照页签栏来（DOM 位置不跟着「最近」跳）
+    // Recently used t5, t2: all three reside, but order follows the tab strip (DOM positions do not jump by "recent")
     expect(residentIds(open, ['t3'], ['t3', 't5', 't2'])).toEqual(['t2', 't3', 't5'])
   })
 
   it('分割之后每一格显示的那一片都常驻（少一片就要在切回来时重建整片 DOM）', () => {
     expect(residentIds(open, ['t4', 't1'], ['t4'])).toEqual(['t1', 't4'])
-    // 刚拆出来、还没放东西的空格子（id 为空）不会带出任何东西
+    // A freshly split empty pane (empty id) carries nothing
     expect(residentIds(open, ['t2', ''], ['t2'])).toEqual(['t2'])
   })
 
@@ -49,7 +50,7 @@ describe('residentIds（这一轮常驻哪几片）', () => {
   })
 
   it('已关掉的页签不再常驻（否则内存一直涨）', () => {
-    // t2 已经从页签栏关掉了，虽然它还在「最近用过」里
+    // t2 has already been closed from the tab strip, even though it is still in "recently used"
     expect(residentIds(['t1', 't3'], ['t3'], ['t3', 't2', 't1'])).toEqual(['t1', 't3'])
   })
 

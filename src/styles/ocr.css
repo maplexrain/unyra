@@ -1,25 +1,26 @@
 /*
- * PDF 文字层（OcrTextOverlay，lib/ocr/pdfTextLayer）的全局规则——**全局只此一份**。
- * 挂贴 span 的定位/字号由组件内联样式给出，这里管透明化与选区高亮；
- * debug 态（右键「显示挂贴文字」）显示挂贴与画布原文对照。
+ * Global rules for the PDF text layer (OcrTextOverlay, lib/ocr/pdfTextLayer) — the only global copy.
+ * Positioning / font size of the attached spans come from component inline styles; here transparency and
+ * selection highlight are handled; debug mode (right-click 'show attached text') shows the attached text
+ * alongside the canvas original.
  */
 
-/* 文字层与所有子元素：视觉全透明（只服务框选与复制，不参与显示）。
-   debug 模式例外：挂贴文字要显示出来与画布原文对照（颜色由组件内联给） */
+/* Text layer and all descendants: fully transparent visually (only serving box selection and copy, not display).
+   Debug mode exception: attached text shows alongside the canvas original (color given inline by the component) */
 .ocr-text-layer:not(.ocr-text-layer-debug),
 .ocr-text-layer:not(.ocr-text-layer-debug) * {
   -webkit-text-fill-color: transparent !important;
   color: transparent !important;
 }
 
-/* 调试态：只勾挂贴盒，不铺蓝底；文字半透明，避免整块蓝色把原文盖得看不清 */
+/* Debug state: outline attached boxes only, no blue fill; text semi-transparent, so the solid blue block does not hide the original text */
 .ocr-text-layer-debug span {
   background: transparent !important;
   outline: 1px dashed rgba(56, 139, 253, 0.45);
   outline-offset: -1px;
 }
 
-/* 框选高亮：蓝色半透明底、文字仍然透明（显示的还是下面的画布） */
+/* Selection highlight: blue semi-transparent fill, text still transparent (what shows is still the canvas below) */
 .ocr-text-layer ::selection,
 .ocr-text-layer *::selection,
 .ocr-text-layer span::selection {

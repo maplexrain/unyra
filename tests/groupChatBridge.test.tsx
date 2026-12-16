@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 /**
- * 群聊桥：用户群聊发言 @ 谁就投给谁；没有 @ 时交给幕后的群消息调度 agent 判断。
+ * Group chat bridge: whoever the user's group message @-mentions gets the message; without an @,
+ * it is left to the background group-message dispatch agent to decide.
  */
 import { createElement, act } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -54,7 +55,7 @@ describe('useGroupChatBridge', () => {
       )
     })
     act(() => {
-      // 模拟 targetIds 被算错：正文 @导师龟，但目标列表传了 designer
+      // Simulate targetIds being computed wrong: the body @-mentions tutor, but the target list passes designer
       expect(bridge!.send('@导师龟 帮我查一下', ['designer'])).toBe(true)
     })
     expect(current.conversations.some((c) => c.id === 'cv:tutor:g-bridge-test')).toBe(true)
@@ -317,7 +318,7 @@ describe('useGroupChatBridge', () => {
     act(() => {
       expect(bridge!.send('帮我把这周的安排列一下', [])).toBe(true)
     })
-    // 先问「派给谁」：消息已进群，但还没投给任何 role
+    // First ask "who to assign to": the message has entered the group, but has not been delivered to any role yet
     expect(bridge!.dispatchAsk?.agents.map((a) => a.id)).toEqual(['tutor', 'dispatcher'])
     expect(started).toHaveLength(0)
     act(() => {
@@ -331,7 +332,7 @@ describe('useGroupChatBridge', () => {
     expect(started[0]!.stamp.mention).toBe(true)
     const logged = getGroupChatMessages().find((m) => m.goalId === 'g-bridge-noat')
     expect(logged?.cc ?? []).toEqual([])
-    // 用户正文没有点名，不伪造 cc / mention；选中目标只存在于投递内部。
+    // The user's body names no one; do not fabricate cc / mention; the picked target exists only inside the dispatch.
     expect(logged?.mention).toBeUndefined()
     act(() => {
       root.unmount()
@@ -384,7 +385,7 @@ describe('useGroupChatBridge', () => {
       bridge!.letDispatchAuto()
     })
     await vi.waitFor(() => expect(bridge!.triageFallback).not.toBeNull())
-    // 首次 + 三次重试
+    // First attempt + three retries
     expect(attempts).toBe(4)
     expect(started).toHaveLength(0)
     expect(getGroupChatMessages().some((m) => m.goalId === 'g-bridge-fallback' && m.text === '帮我把这周的安排列一下')).toBe(true)
@@ -402,7 +403,7 @@ describe('useGroupChatBridge', () => {
     host.remove()
   })
 
-  /** 渲染一个桥探针：返回句柄与卸载函数 */
+  /** Render a bridge probe: return the handle and the unmount function */
   function mountBridge(options: {
     goalId: string
     agents: Array<{ id: 'tutor' | 'dispatcher' | 'designer'; name: string; duty?: string }>
@@ -480,7 +481,7 @@ describe('useGroupChatBridge', () => {
     expect(started).toHaveLength(1)
     expect(started[0]!.role).toBe('designer')
     expect(started[0]!.stamp.mention).toBe(true)
-    // 用户已经点名，调度 agent 一次都不该被叫起来
+    // The user already named someone; the dispatch agent should not be invoked even once
     expect(triageCalls).toBe(0)
     probe.unmount()
   })
@@ -506,7 +507,7 @@ describe('useGroupChatBridge', () => {
       set: (next) => {
         current = next
       },
-      // 缩短等待窗口，不真等 3 秒
+      // Shorten the wait window; no actual 3-second wait
       dispatchWaitMs: 30,
     })
 
@@ -587,7 +588,7 @@ describe('useGroupChatBridge', () => {
     act(() => {
       probe.get().send('第二句：再看看资料', [])
     })
-    // 询问条只留最新一条，不会两条叠着
+    // The ask bar keeps only the latest one; the two must not stack
     expect(probe.get().dispatchAsk?.message.text).toBe('第二句：再看看资料')
     await vi.waitFor(() => expect(triaged).toContain('第一句：列一下安排'))
     expect(triaged).toHaveLength(1)

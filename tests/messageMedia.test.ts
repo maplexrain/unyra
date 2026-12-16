@@ -1,6 +1,7 @@
 /**
- * 附件在气泡里的分工：图片 / 视频进九宫格，其余文件留在气泡外。
- * 这里只测纯排布，不拉 React —— 组件在 groupChatPanel / messageMediaGrid 里覆盖。
+ * Attachment split inside the bubble: images/videos go into the grid, other files stay
+ * outside the bubble. Only pure layout is tested here, no React — components are
+ * covered in groupChatPanel / messageMediaGrid.
  */
 import { describe, expect, it } from 'vitest'
 import { isVideoFileName, mediaGridSpec, MAX_MEDIA } from '../src/components/agent/panel/messageMediaLayout'

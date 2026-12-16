@@ -211,18 +211,9 @@ notice:
 
 ## 五、发布公告
 
-### 推荐做法：用本地编辑器
+### 发布公告
 
-```bash
-npm run notice
-```
-
-会起一个**只在本机**的小工具（`tools/notice-studio/`，自动打开浏览器），在里面
-改公告、传配图、点「发布公告」，它替你跑完「写 Secret → 触发工作流 → 等部署 → 验证线上」
-整条链路。工具本身的说明见 [`tools/notice-studio/README.md`](../tools/notice-studio/README.md)。
-
-下面 1～8 步是**从零再来一遍**的完整说明（换账号、换仓库名时照它做），
-也是这个工具背后实际做的事——工具只是把这套命令包了一层界面。
+按下面 1～8 步手动完成「写 Secret → 触发工作流 → 等部署 → 验证线上」整条链路（原有的本地公告编辑器 `tools/notice-studio` 已移除）。
 
 > **当前部署状态**（2026-10-16 实测）：
 >
@@ -483,7 +474,7 @@ curl -sS https://<用户名>.github.io/unyra-notice/notice.json \
 | 支持多条公告、页签切换 | `NoticeFeed.notices` + `NoticeDialog` 的 `NoticeTabs`；打开时落在 `firstUnreadIndex` | ✅ 有单测（判定）+ 线上 3 条 |
 | 公告窗口是竖屏、尺寸对齐标注框 | `NoticeDialog` 的 `PANEL_W/PANEL_H = 546 × 818`（量自截图，1:1） | ✅ 已量 |
 | 公告支持图片 | 图片提交在 `public/images/`，由 Pages 提供（`Content-Type: image/png`）；渲染走 `renderNote` | ✅ 线上已挂图 |
-| 本地公告编辑器 | `tools/notice-studio/`（`npm run notice`），只监听 127.0.0.1，零依赖，走本机 `gh` | ✅ 已实测发布 |
+| 本地公告编辑器 | 已移除（`tools/notice-studio` 不再随仓库维护） | — |
 | 每 5 分钟轮询 + 未读红点 | `startNoticePolling(NOTICE_POLL_MS)` + `unreadNotices` → `NoticeButton` 红点 | ✅ 有单测 |
 | 窗口切回前台补取 | `visibilitychange` + `lastFetchTime` 判断 | ✅ 代码可见 |
 | 公告仓库只存工作流配置与配图 | `unyra-notice` 仓库里只有 `deploy.yml`、`README.md`、`public/images/*` | ✅ 已核对 |

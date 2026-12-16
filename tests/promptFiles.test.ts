@@ -1,8 +1,8 @@
 /**
- * 提示词文件：归一化、内外文件顺序、启停与运行时装配。
+ * Prompt files: normalization, built-in/external file order, enablement, and runtime assembly.
  *
- * 外置文件的内容住在 prompts/ 与 agents/<id>/prompts/ 的 xml（兼容旧 md）里（由 promptFileStore 扫描），
- * 这里把 store 换成一份内存里的假文件库，验证「显式选择加入 + 按层编排」。
+ * External file content lives in xml (compatible with legacy md) under prompts/ and agents/<id>/prompts/ (scanned by promptFileStore),
+ * here the store is swapped for an in-memory fake file library to verify "explicit opt-in + per-layer orchestration".
  */
 import { describe, expect, it, vi } from 'vitest'
 import {
@@ -100,7 +100,7 @@ describe('提示词文件装配', () => {
     const externalId = '新智能体' as never
     const listed = listPromptFiles(externalId, 'role', DEFAULT_PROMPT_FILE_SETTINGS)
     expect(listed.map((file) => file.id)).toEqual([`${externalId}-base`])
-    // 外部智能体没有内置分工面：与导师的「执行基座」文件逐字节一致（能力自述是内置 role 专属）
+    // External agents have no built-in division plane: byte-identical to the tutor's "execution base" file (capability self-description is built-in-role only)
     const tutorBase = listPromptFiles('tutor', 'role', DEFAULT_PROMPT_FILE_SETTINGS).find((file) => file.id === 'tutor-base')!
     expect(listed[0]?.content).toBe(tutorBase.content)
     expect(listed[0]?.content).not.toContain('角色分工')
@@ -117,7 +117,7 @@ describe('提示词文件装配', () => {
   it('role 层按用户顺序注入已加入的外置文件；基座段置顶且不可停用', () => {
     const builtin = listPromptFiles('tutor', 'role', DEFAULT_PROMPT_FILE_SETTINGS)
     const base = builtin.find((file) => file.id === 'tutor-base')!
-    // 能力自述也是 pinned（不可停用），但排在基座之后：基座才是跨 role 的缓存前缀
+    // The capability self-description is also pinned (cannot be disabled), but ranks after the base: the base is the cross-role cache prefix
     const caps = builtin.find((file) => file.id === 'tutor-capabilities')!
     expect(base).toMatchObject({ id: 'tutor-base', enabled: true, pinned: true })
     expect(caps).toMatchObject({ pinned: true })

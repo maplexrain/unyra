@@ -1,6 +1,7 @@
 /**
- * role 层附件分层：用户消息只带元信息，图片字节 / 文件正文不进 role 请求；
- * 同一份历史给普通聊天（omit=false）时仍按原样挂图片。
+ * Attachment layering at the role level: user messages carry metadata only; image
+ * bytes and file bodies do not go into the role request. The same history still
+ * attaches images as-is for plain chat (omit=false).
  */
 import { describe, expect, it } from 'vitest'
 import { toChatHistory } from '../src/learn/agent/history'

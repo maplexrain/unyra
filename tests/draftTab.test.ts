@@ -1,14 +1,18 @@
 /**
- * 新建文件页签（draft）的单元用例。
+ * Unit tests for the new-file tab (draft).
  *
- * 钉的是三件事，它们错了都不会报错，只会让用户觉得「哪里不对」：
+ * Three things are pinned here; none of their errors report, they only make the user feel
+ * "something is off":
  *
- * 1. **身份**：`d:` 前缀的独立命名空间。混进 `b:` 就会跟「一个栏只有一枚新页签」
- *    那条规矩撞上——用户开了两份没保存的草稿，第二份把第一份顶掉了，而那是他正在写的东西。
- * 2. **没有类型**：标题是「未命名」、没有后缀、视图永远进编辑、不能预览、不能收藏、
- *    拖不出引用。它保存之后才由后缀定下类型（见 useDocSaveFlow 的 draft 分支）。
- * 3. **保存那一刻的换身**：draft → local，暂存撤掉、进本地文件清单。这一段是纯函数的
- *    组合（retargetTabRef + dropDraft + addLocalFile），在这里钉住它的形状。
+ * 1. **Identity**: an independent namespace with the `d:` prefix. Mixing in `b:` would
+ *    collide with the rule "one slot has only one new tab" — the user opens two unsaved
+ *    drafts, the second kicks out the first, which is what they were writing.
+ * 2. **No type yet**: title is "Untitled", no suffix, the view always opens in edit, cannot
+ *    preview, cannot star, cannot be dragged out as a reference. Type is set by suffix only
+ *    after saving (see the draft branch of useDocSaveFlow).
+ * 3. **The shape change at save time**: draft → local, the staging entry is dropped and it
+ *    enters the local file list. This part is a pure-function composition
+ *    (retargetTabRef + dropDraft + addLocalFile); its shape is pinned here.
  */
 import { describe, expect, it } from 'vitest'
 
@@ -76,14 +80,14 @@ describe('新建文件页签：还没有类型', () => {
   it('永远进编辑视图，且没有可预览的东西', () => {
     const tab = makeDraftTab()
     expect(viewOf(tab)).toBe('source')
-    // 用户手动选过视图也听他的（但界面上不会给他预览按钮，见 panes 的 previewable）
+    // A view the user picked manually is respected (but the UI never offers them a preview button, see previewable in panes)
     expect(viewOf({ ...tab, view: 'preview' })).toBe('preview')
   })
 
   it('保存对话框的默认文件名是 未命名.txt', () => {
     expect(DRAFT_DEFAULT_EXT).toBe('.txt')
     expect(draftFileName()).toBe('未命名.txt')
-    // 后缀由调用方给（另存对话框的 filters 换档时用得上）
+    // The suffix is supplied by the caller (used when the save-as dialog switches filters)
     expect(draftFileName('.md')).toBe('未命名.md')
   })
 })
@@ -128,17 +132,17 @@ describe('新建文件页签：保存那一刻换身（draft → local）', () =
     expect(docs.groups[0].tabs).toHaveLength(1)
   })
 
-  it('后缀决定默认视图：markdown 先预览，txt 直接编辑', () => {
+  it('后缀决定默认视图：markdown 与 txt 都先进入浏览层', () => {
     const md: LearnTab = { id: 'l:/a/笔记.md', ref: { kind: 'local', path: '/a/笔记.md' }, createdAt: 1 }
     const txt: LearnTab = { id: 'l:/a/随手记.txt', ref: { kind: 'local', path: '/a/随手记.txt' }, createdAt: 1 }
     expect(viewOf(md)).toBe('preview')
-    expect(viewOf(txt)).toBe('source')
+    expect(viewOf(txt)).toBe('preview')
   })
 
   it('新建的文件进「本地文件」清单，之后还能从那儿再打开它', () => {
     const list = addLocalFile([], '/tmp/我的笔记.md', 100)
     expect(list).toEqual([{ path: '/tmp/我的笔记.md', name: '我的笔记.md', openedAt: 100 }])
-    // 已经在清单里就把它挪到最前（最近打开）
+    // Already in the list: move it to the front (most recently opened)
     const again = addLocalFile(list, '/tmp/随手记.txt', 200)
     expect(again.map((f) => f.name)).toEqual(['随手记.txt', '我的笔记.md'])
   })

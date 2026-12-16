@@ -1,8 +1,9 @@
 // @vitest-environment happy-dom
 //
-// 智能体浏览器页签：作用域命名、身份、静默打开、非可视保活渲染。
-// 这四件事各自错了都不会报错，只会表现为「agent 看不到页面样式」「用户读文档被抢焦点」
-// 「两只 agent 的登录态串了」，所以逐条钉住。
+// Agent browser tabs: scope naming, identity, silent open, and invisible keep-alive rendering.
+// Each of these four failures stays silent at runtime, showing up only as "the agent can't
+// see the page styles", "the user reading a doc loses focus", or "two agents share one
+// login state" — so each is pinned by a case here.
 import { describe, expect, it } from 'vitest'
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'

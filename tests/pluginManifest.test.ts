@@ -2,8 +2,9 @@ import { describe, expect, it } from 'vitest'
 import { parseManifest } from '../shared/pluginManifest'
 
 /**
- * 回归：v4 的 page / speech 曾经在渲染层合法、却被主进程 manifest 白名单丢掉，
- * 插件一加载就报「没有声明权限 page」。这里直接盯住清洗结果。
+ * Regression: v4 page / speech permissions were once valid at the render layer but
+ * dropped by the main-process manifest whitelist, so loading a plugin reported
+ * "permission page not declared". This pins the sanitized result directly.
  */
 describe('插件 manifest 清洗', () => {
   it('保留 page / speech / network 这些已知权限', () => {

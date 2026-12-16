@@ -1,8 +1,7 @@
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import type { Annotation, AnnotationAnchor, AnnotationStyle, AnnotationTurn, DocKind, DocNotepadItem, GoalKnowledgeItem, KnowledgeNode } from '../../learn/types'
-import type { UnderstandRequest, UnderstandTabContext } from '../../learn/ai/understand'
-import { annotationDomKey, annotationAnchorOf, newAnnotationId } from '../../learn/annotationModel'
-import UnderstandChatPanel from './understand/UnderstandChatPanel'
+import { memo, useCallback, useEffect, useMemo, useRef } from 'react'
+import type { Annotation, AnnotationAnchor, AnnotationPatch, AnnotationStyle, DocKind, DocNotepadItem, GoalKnowledgeItem, KnowledgeNode } from '../../learn/types'
+import type { UnderstandTabContext } from '../../learn/ai/understand'
+import { annotationDomKey } from '../../learn/annotationModel'
 import type { NoteFormat } from '../../learn/noteFormat'
 import { renderTypst } from '../../lib/typst/render'
 import { sanitizeHtml } from '../../lib/sanitize'
@@ -27,58 +26,40 @@ import { setAnnotHost, type AnnotHost } from './annotStatsHost'
 import { finishAnnotationJump, subscribeAnnotationJump } from './annotationJump'
 
 /**
- * 正在看的那份文档：类型 + 正文（笔记带上它的名字）。
+ * The document currently being viewed: type + body (a note carries its name too).
  *
- * 正文由**上层**算好传进来，而不是在这里从 node 上现取：一个节点可以有多份笔记，
- * 「现在看的是哪一份」只有页签知道（见 learn/types 的 LearnTab）；本组件退化成
- * 「把给我的这段 Markdown 渲染出来」，也就能同时服务于教学文档与任意一份笔记。
+ * The body is computed by the **upper layer** and passed in, not fetched from the node here:
+ * one node can hold several notes, and "which one is being viewed now" is known only to the
+ * tab (see LearnTab in learn/types); this component degrades to "render the Markdown handed to
+ * me", so it can serve both teaching docs and any single note.
  */
 export interface DocSource {
   kind: DocKind
-  /** 笔记名；教学文档没有这一项 */
+  /** Note name; absent on teaching docs */
   note?: string
-  /** 笔记格式（未指定默认 markdown） */
+  /** Note format (markdown by default when unspecified) */
   format?: NoteFormat
   content: string
 }
 
-/** 没标注的节点共用一个空数组：每次 `?? []` 会造新身份，把 annotHost 变成每轮新对象 */
+/** Nodes with no annotations share one empty array: each `?? []` builds a fresh identity, turning annotHost into a new object every round */
 const EMPTY_ANNOTATIONS: Annotation[] = []
 
 interface Props {
   node: KnowledgeNode
-  /** 正在看哪一份文档 */
+  /** Which document is being viewed */
   doc: DocSource
-  /** 这份文档还在等 Agent 写：为空时文档区显示等待动画，不给用户一片空白 */
+  /** This document is still waiting on the Agent to write it: when empty the document area shows a waiting animation instead of a blank page */
   pending?: boolean
-  /** 当前 Agent 是否正在运行 */
+  /** Whether the Agent is currently running */
   agentRunning?: boolean
-  /** 触发生成教学文档。带 node 参数：上层因此能传一份身份稳定的回调（见 LearnWorkspace） */
+  /** Trigger teaching-doc generation. Carries a node arg, so the upper layer can hand down a stable-identity callback (see LearnWorkspace) */
   onGenerateDoc?: (node: KnowledgeNode) => void
-  /** 手动写教学文档（进入源码编辑或填充初始标题） */
+  /** Manually write the teaching doc (enter source editing or fill in the initial title) */
   onManualWrite?: () => void
-  /** 「了解」：把词条、出现序号、选中的原文与页签上下文交给上层（它走带工具的轻量 Agent） */
-  onUnderstand: (
-    term: string,
-    occurrence: number,
-    snippet?: string,
-    tab?: UnderstandTabContext,
-    anchor?: AnnotationAnchor,
-  ) => void
-  /** 更新「了解」的释义 / 追问记录（追问窗口写回时用） */
-  onUpdateAnnotation?: (
-    id: string,
-    patch: { body?: string; thread?: AnnotationTurn[] },
-  ) => void
-  /** 目标知识库里的词条没有本地注解：追问前先落一份本地副本，thread 才有地方存 */
-  onSaveUnderstand?: (
-    term: string,
-    body: string,
-    occurrence?: number,
-    anchor?: AnnotationAnchor,
-    id?: string,
-  ) => void
-  /** 保存一条自己写的注解（Markdown + 样式）；existingId 有值表示改这一条 */
+  /** Write back gloss / follow-up records (used by both the gloss panel and the follow-up window) */
+  onUpdateAnnotation?: (id: string, patch: AnnotationPatch) => void
+  /** Save a hand-written annotation (Markdown + style); a present existingId means editing this one */
   onSaveAnnotation?: (
     term: string,
     body: string,
@@ -87,75 +68,90 @@ interface Props {
     anchor?: AnnotationAnchor,
     existingId?: string,
   ) => void
-  /** 删除某一条注解；id 是稳定身份，不再按词条批量删除 */
+  /** Delete one annotation; id is the stable identity, no longer batch-delete by term */
   onDeleteAnnotation?: (id: string) => void
   /**
-   * 正文被就地改了一段（右键菜单的「粘贴」）：上层把它记进暂存区（见 learn/drafts）。
-   * 预览本来是只读的，只有这一条路会写正文——用户自己按的粘贴，不算偷偷改。
+   * A body passage was edited in place (context menu "paste"): the upper layer records it in
+   * the draft stage (see learn/drafts). Preview is read-only by nature; this is the only path
+   * that writes the body — the user pressed paste themselves, not a silent edit.
    */
   onEditContent?: (next: string) => void
   /**
-   * 「定位源码」：把选区在源文里的位置交给上层，由它切到源码视图
-   * （切视图是页签上的选择，见 LearnWorkspace 的 setTabView；选中由 lib/docReveal 递过去）。
+   * "Reveal source": hands the selection's position in the source to the upper layer, which
+   * switches to source view (view switching is a per-tab choice, see LearnWorkspace's
+   * setTabView; the selection is forwarded by lib/docReveal).
    */
   onRevealSource?: (loc: SourceSpan) => void
-  /** 提示一句话（词条已不在正文里等）；由上层接到全局 toast 上 */
+  /** Say a line (term no longer in the body, etc.): routed to the global toast by the upper layer */
   onWarn?: (message: string) => void
-  /** 点击正文下方的概念索引：沿用正文 learn 链接的跳转/创建入口 */
+  /** Tap the concept index below the body: reuse the body learn-link's jump/create entry */
   onLearnConcept?: (term: string, hint?: string, at?: string) => void
-  /** 当前目标内已存在节点的归一化 key 集合：用于区分「已创建/未创建」的学习链接 */
+  /** Normalized key set of nodes already existing in the current goal: used to tell "created / not created" learn links apart */
   knownConceptKeys?: Set<string>
   /**
-   * 就地图片解析器（见 lib/docImages）：这份文档目录旁边的图片（相对路径引用）据此显示。
-   * 由上层按「这一份文档自己的目录」注入——常驻的多片正文各是各的文档，不能共用一个「当前目录」。
+   * In-place image resolver (see lib/docImages): images beside this document's directory
+   * (relative-path references) show through it. Injected by the upper layer per "this document's
+   * own directory" — the multiple resident body copies each belong to their own document and
+   * cannot share one "current directory".
    */
   resolveLocalImage?: LocalImageResolver
   /**
-   * 这一片正文此刻是不是在眼前（页签常驻之后，非当前页签也挂在那里，只是不显示）。
+   * Whether this body copy is currently in view (after tab residency, non-current tabs still
+   * hang there, just not shown).
    *
-   * 它只关两件事：目录栏宽度的量法、以及有效阅读的采集。两件事都怕「隐藏」——
-   * 隐藏时 clientWidth 是 0（会把目录栏误判成放不下），阅读采集更不该给看不见的文档计时。
-   * 其余一切照旧：DOM 留着、滚动位置留着、注解留着，这正是常驻要的。
+   * It affects only two things: the outline-column width measurement, and active-reading
+   * collection. Both fear "hidden" — when hidden, clientWidth is 0 (would misjudge the outline
+   * column as not fitting), and reading collection should not time an invisible document.
+   * Everything else stays as-is: DOM kept, scroll position kept, annotations kept; that is
+   * what residency is for.
    */
   active?: boolean
-  /** 注解统计的分槽键（页签 id）：同一格里 DocFloat 只该看见这一枚页签的标注 */
+  /** Annotation-statistics scoping key (tab id): the DocFloat in one cell counts only this tab's annotations */
   annotScope?: string
   /**
-   * 文档栏是不是在中间主位（导师栏占着主位时为 false）。
+   * Whether the document column holds the middle main slot (false when the tutor column takes
+   * the main slot).
    *
-   * 不在主位那段时间不做某些事（如目录栏宽度的量法）；这一层能拿到真实几何。
-   * 缺省 true：没有这个概念的调用方照旧。
+   * While not in the main slot, some things are skipped (such as the outline-column width
+   * measurement); this layer can read real geometry. Default true: callers without this concept
+   * are unchanged.
    */
   /**
-   * 大纲句柄槽（见 lib/outline 的 OutlineHandle）：本组件把算好的大纲、当前读到哪一节
-   * 与跳转能力装进去，文档区右上角悬浮组的「标题大纲」按钮据此弹出浮层（见 DocFloat）。
-   * 大纲跟着滚动时时变化，装在 ref 槽里就不必为它重渲染工作区。
+   * Outline handle slot (see OutlineHandle in lib/outline): this component fits the computed
+   * outline, the current section read to, and jump capability into it; the floating group's
+   * "title outline" button in the document area's top-right pops the overlay from it (see
+   * DocFloat). The outline changes constantly with scrolling; holding it in a ref slot avoids
+   * re-rendering the workspace for it.
    */
   outlineSlot?: { current: OutlineHandle | null }
-  /** 上一次读到哪儿（px）：**第一次显示出来**时恢复一次，见 lib/docScroll */
+  /** Where it was read to last time (px): restored once on **first display**, see lib/docScroll */
   scrollTop?: number
-  /** 滚动到哪儿了的上报（上层节流写盘；不写的话下次打开又从头开始） */
+  /** Report where scroll reached (upper layer throttles the disk write; without it the next open starts from the top again) */
   onScrollTop?: (top: number) => void
   onUpdateNotepads?: (notepads: DocNotepadItem[]) => void
   goalKnowledge?: GoalKnowledgeItem[]
 }
 
 /**
- * 「了解」需要的页签上下文摘录（±450 字）现在由内容渲染显示层统一提供
- * （见 lib/contentSurface/doc 的 excerptAround）：节点文档与本地文件浏览共用一份口径。
+ * The tab-context excerpt needed for "understood" (±450 chars) is now provided uniformly by the
+ * content-rendering display layer (see excerptAround in lib/contentSurface/doc): node docs and
+ * local file browsing share one definition.
  */
 
 /**
- * 节点文档区：单向只读的 Markdown 渲染。文档切换的标签在上面的 DocBar 里，
- * 换一份文档由上层换掉本组件的 key 来重挂（见 LearnWorkspace 的 NodeNote key），
- * 于是选中菜单、注解窗口这些「照着某一份文档的选区开的」浮层不会跨文档残留。
+ * Node document area: one-way read-only Markdown rendering. The document-switching label lives
+ * in the DocBar above; swapping documents remounts this component by the upper layer changing
+ * its key (see NodeNote key in LearnWorkspace), so overlays opened "from one document's
+ * selection" — the selection menu, annotation windows — do not leak across documents.
  *
- * 一个节点的教学文档与每一份笔记都是平级的：各有各的落盘文件、各自被单独改写，
- * 文档之间用 unyra:nodes 链接互跳。本组件不区分它们是谁——渲染的就是上层给的那一份。
+ * A node's teaching doc and each note are peers: each has its own persisted file, each is
+ * rewritten separately, and documents link to each other with unyra:nodes links. This component
+ * does not tell them apart — it renders the copy handed down.
  *
- * 用解析库（marked + KaTeX + DOMPurify）把源文渲染成静态 HTML，
- * 因此不存在「点击後回落源码」这回事，也没有任何编辑入口。仍支持选中文字：
- * 了解（一次性轻量释义）、注解（自己写批注）、标记（高亮）。
+ * Source is rendered to static HTML by the parsing libraries (marked + KaTeX + DOMPurify), so
+ * there is no "click back to source" and no editing entry at all. Text selection is still
+ * supported: understood (one-off lightweight gloss), annotation (hand-written note), mark
+ * (highlight).
  */
 export default memo(function NodeNote({
   node,
@@ -164,11 +160,9 @@ export default memo(function NodeNote({
   agentRunning = false,
   onGenerateDoc,
   onManualWrite,
-  onUnderstand,
   onSaveAnnotation,
   onDeleteAnnotation,
   onUpdateAnnotation,
-  onSaveUnderstand,
   onEditContent,
   onRevealSource,
   onWarn,
@@ -177,7 +171,7 @@ export default memo(function NodeNote({
   knownConceptKeys,
   resolveLocalImage,
   active = true,
-  /** 注解统计的分槽键（页签 id）：与同一格 DocFloat 的 scope 对齐 */
+  /** Annotation-statistics scoping key (tab id): aligned with the same cell's DocFloat scope */
   annotScope,
   scrollTop,
   onScrollTop,
@@ -185,25 +179,27 @@ export default memo(function NodeNote({
   onUpdateNotepads,
 }: Props) {
   const rootRef = useRef<HTMLDivElement | null>(null)
-  /** 正文滚动容器：标题定位要滚的是它，而不是整个文档区 */
+  /** Body scroll container: title reveal scrolls this, not the whole document area */
   const scrollRef = useRef<HTMLDivElement | null>(null)
   const bodyRef = useRef<HTMLDivElement | null>(null)
   /**
-   * 注解统计：入口在文档页已有的左侧工具条（DocFloat）上，数据与「定位 / 修改 / 删除」在这里
-   * ——只有本组件拿得到正文 bodyRef 与删除回调。注册走 annotStatsHost。
-   * 卸载或换节点时撤掉，免得 tip 挂到别的文档上去。
+   * Annotation statistics: the entry lives on the document page's existing left toolbar
+   * (DocFloat); data and "reveal / edit / delete" live here — only this component has the body
+   * bodyRef and delete callback. Registration goes through annotStatsHost. Withdrawn on unmount
+   * or node swap, so a tip does not hang onto another document.
    */
   const editAnnotationRef = useRef<(a: Annotation) => void>(() => {})
   /**
-   * 回调只走 ref：父组件每次渲染都会现造这些闭包，若把它们放进 useMemo 依赖，
-   * annotHost 每轮都是新对象，effect 就会在每次渲染后重新注册 host，DocFloat
-   * 的 useSyncExternalStore 跟着同步重渲染——正是这次 Maximum update depth 的来源。
+   * Callbacks go through refs only: the parent rebuilds these closures every render; putting
+   * them in useMemo deps would make annotHost a new object every round, the effect would
+   * re-register the host after every render, and DocFloat's useSyncExternalStore would
+   * re-render in lockstep — exactly the source of that Maximum update depth.
    */
   const onWarnRef = useRef(onWarn)
   onWarnRef.current = onWarn
   const onDeleteAnnotationRef = useRef(onDeleteAnnotation)
   onDeleteAnnotationRef.current = onDeleteAnnotation
-  /** 没有标注的节点用同一个空数组：`?? []` 每轮新数组同样会把 host 变成新对象 */
+  /** Nodes with no annotations use one shared empty array: a new `?? []` array each round would turn the host into a new object too */
   const annotations = node.annotations ?? EMPTY_ANNOTATIONS
   const annotHost = useMemo<AnnotHost>(
     () => ({
@@ -218,15 +214,16 @@ export default memo(function NodeNote({
     [annotations],
   )
   /*
-   * 换标注时只覆盖，不先写 undefined：dependency 变化时 cleanup 会先跑，
-   * 那样一次提交里 DocFloat 会连着收两次通知（消失再出现）。undefined 只在
-   * 本组件卸载（或换了页签槽）时写一次。
+   * On annotation swap, only overwrite — do not write undefined first: when deps change,
+   * cleanup runs first, and DocFloat would receive two notifications in one commit (disappear
+   * then reappear). undefined is written once, only when this component unmounts (or its tab
+   * slot changes).
    */
   useEffect(() => {
     setAnnotHost(annotScope, annotHost)
   }, [annotHost, annotScope])
   useEffect(() => () => setAnnotHost(annotScope, undefined), [annotScope])
-  /** 当前文档的正文（由上层给：见 DocSource 的说明） */
+  /** Body of the current document (given by the upper layer: see the DocSource note) */
   const content = doc.content
   const html = useMemo(() => {
     if (doc.format === 'typst') {
@@ -247,15 +244,6 @@ export default memo(function NodeNote({
   }, [content, doc.format])
 
   const notepads = useMemo(() => node.notepads ?? [], [node.notepads])
-
-  /** 追问窗口：term 非空即打开；request 在打开时冻结，页签上下文不会中途变 */
-  const [understandChat, setUnderstandChat] = useState<{
-    id: string
-    term: string
-    explanation: string
-    request: UnderstandRequest
-    anchor?: { x: number; y: number }
-  } | null>(null)
 
   const handleInsertNotepad = useCallback(
     (blockIndex: number) => {
@@ -299,7 +287,7 @@ export default memo(function NodeNote({
     [notepads, onUpdateNotepads],
   )
 
-  // 形态 / 浮动侧 / 宽度（见 note/DocNotepad 的 NotepadPatch）
+  // Shape / floating side / width (see NotepadPatch in note/DocNotepad)
   const handlePatchNotepad = useCallback(
     (id: string, patch: NotepadPatch) => {
       const next = notepads.map((item) =>
@@ -311,9 +299,11 @@ export default memo(function NodeNote({
   )
 
   /*
-   * 右键菜单（复制 / 粘贴 / 定位源码）：接线与三个动作的落地见 note/useDocContextMenu。
-   * 「粘贴」要拼新正文，就在这里拼完再交给上层——上层只管把它记进暂存区（onEditContent）。
-   * 定位源码则由上层切视图（那是页签上的选择，本组件不认识页签）。
+   * Context menu (copy / paste / reveal source): wiring and the three actions' landing see
+   * note/useDocContextMenu. "Paste" needs the new body composed; it is composed here before
+   * being handed to the upper layer — the upper layer only records it in the draft stage
+   * (onEditContent). Reveal source, in turn, hands the view switch to the upper layer (a
+   * per-tab choice; this component does not know tabs).
    */
   const {
     menu: ctxMenu,
@@ -335,16 +325,18 @@ export default memo(function NodeNote({
   })
 
   /*
-   * 文档视图：正文大纲与当前读到哪一节、Ctrl + 滚轮的字号、读到哪儿了。
-   * 三件事各交给一只钩子（见 note/useDocView），这里只做接线。
+   * Document view: body outline and current section, Ctrl + wheel font size, and reading
+   * progress. Each of the three goes to its own hook (see note/useDocView); this only wires
+   * them up.
    */
   const { outline, activeIndex, jumpTo } = useDocOutline({ bodyRef, scrollRef, html })
   const { zoomPct, zoomHud } = useDocZoom({ rootRef, bodyRef, scrollRef })
   useDocScrollMemory({ scrollRef, scrollTop, onScrollTop, active, nodeId: node.id, docKind: doc.kind, docNote: doc.note })
 
   /*
-   * 大纲句柄装进槽里。不设依赖：jumpTo 每次渲染都是新的，每轮渲染重装一次最省心，
-   * 反正只是一次对象赋值。卸载时清掉，免得悬浮组弹出一个已经不存在的文档的大纲。
+   * Fit the outline handle into the slot. No deps: jumpTo is new every render; refitting once
+   * per render is the least fuss, and it is just one object assignment. Cleared on unmount, so
+   * the floating group does not pop an outline for a document that no longer exists.
    */
   useEffect(() => {
     if (outlineSlot) outlineSlot.current = outline.length ? { items: outline, activeIndex, jump: jumpTo } : null
@@ -357,13 +349,14 @@ export default memo(function NodeNote({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  // 引文高亮：点对话气泡里的选段 → 回到正文里把对应文字闪一下（见 note/useQuoteHighlight）
+  // Quote highlight: tap a passage in the chat bubble → flash the corresponding text back in the body (see note/useQuoteHighlight)
   useQuoteHighlight({ bodyRef, content, html })
 
   /*
-   * 拓扑卡注解统计点进来：等这份教学文档挂载（或正文更新）后，把待定位的注解
-   * 闪一下。正文还没到时不消费请求，等 content 变化重试；笔记页签不抢同一节点的
-   * teaching 请求。
+   * Entering from a topology card's annotation statistics: once this teaching doc mounts (or
+   * the body updates), flash the annotation pending reveal. The request is not consumed while
+   * the body has not arrived; it retries when content changes. A note tab does not steal a
+   * teaching request for the same node.
    */
   useEffect(() => {
     if (doc.kind !== 'teaching' || !active) return
@@ -389,126 +382,104 @@ export default memo(function NodeNote({
   }, [content, doc.kind, active, node.id, onWarn])
 
   /*
-   * 记忆模式（教学文档专属，按钮在 DocFloat 上）：正文里的块元素按持久化的随机种子
-   * 盖上遮罩，悬停揭示——主动回忆的自测。笔记走的是 TyporaLiveEditor（编辑态），
-   * 不做遮罩；key 在按钮（GroupBody→DocFloat）与这里各算一次，公式必须一致。
+   * Memory mode (teaching docs only; button on DocFloat): block elements in the body are
+   * masked by a persisted random seed and revealed on hover — active-recall self-test. Notes
+   * go through TyporaLiveEditor (editing state) and are not masked; the key is computed once in
+   * the button (GroupBody→DocFloat) and once here, so the formula must match.
    */
   useMemoryMode({
     bodyRef,
     docKey: doc.kind === 'teaching' ? memoryDocKey(node.id, doc.kind, doc.note) : undefined,
-    // Agent 写作中遮罩挂起：正文每几十毫秒被替换一次，反复全量重切会卡死主线程
+    // While the Agent is writing, the mask is suspended: the body is replaced every few dozen ms; repeated full re-cutting would freeze the main thread
     suspended: agentRunning === true,
   })
 
-  // 知识库里的「了解」在全目标正文共享；注解 / 标记只在来源节点显示
+  // Global marks apply cross-document by term: global marks opened on other nodes are laid onto
+  // this body copy too.
+  // Local marks belong only to their own body copy (written in node.annotations) and are not
+  // merged from here.
   const mergedAnnotations = useMemo(() => {
-    const knowledgeAnnos: Annotation[] = (goalKnowledge ?? [])
-      .filter((k) => !k.annotation || (k.annotation.kind ?? 'understand') === 'understand')
-      .map((k) => ({
-        ...(k.annotation ?? {}),
-        id: k.annotation?.id ?? k.id,
-        term: k.term,
-        body: k.annotation?.body ?? k.summary,
-        kind: 'understand',
-      }))
-    const userNoteTerms = new Set(node.annotations.filter((a) => a.kind === 'note').map((a) => a.term))
-    const filteredKnowledge = knowledgeAnnos.filter((k) => !userNoteTerms.has(k.term))
-    return [...node.annotations, ...filteredKnowledge]
-  }, [node.annotations, goalKnowledge])
+    const globalFromKnowledge: Annotation[] = (goalKnowledge ?? [])
+      .filter(
+        (k): k is typeof k & { annotation: Annotation } =>
+          Boolean(k.annotation) &&
+          k.annotation!.global === true &&
+          k.annotation!.kind !== 'understand' &&
+          k.sourceNodeId !== node.id,
+      )
+      .map((k) => ({ ...k.annotation, id: k.annotation.id ?? k.id, term: k.term }))
+    return [...node.annotations, ...globalFromKnowledge]
+  }, [node.annotations, goalKnowledge, node.id])
 
   /**
-   * 打开「了解」追问窗口。
-   *
-   * 目标知识库里的释义没有本地注解：先让上层落一份本地副本（同词条 understand），
-   * 追问记录才有地方持久化。页签上下文与首次释义使用同一份构造口径。
+   * This page's adaptation to the content-rendering display layer: annotations still write to
+   * the node; the rest (mark toggle, which mark the gloss panel opens on, gloss add/edit/delete)
+   * is all handled by the generic controller. `update` goes through whole-entry replacement;
+   * the controller computes glosses / primaryGlossId / global and hands them back.
    */
-  const openUnderstandChat = (id: string, term: string, anchor?: { x: number; y: number }) => {
-    // 先按 id 找这一条；旧调用/目标知识库没有 id 时才退回同词条 understand
-    const byId = mergedAnnotations.find((a) => annotationDomKey(a) === id)
-    const local = node.annotations.find(
-      (a) =>
-        (a.kind ?? 'understand') === 'understand' &&
-        a.body.trim() &&
-        (annotationDomKey(a) === id ||
-          (!byId && a.term === term && (a.kind ?? 'understand') === 'understand')),
-    )
-    const any = local ?? byId ?? mergedAnnotations.find(
-      (a) => a.term === term && (a.kind ?? 'understand') === 'understand' && a.body.trim(),
-    )
-    if (!any) return
-    const occurrence = any.occurrence ?? 0
-    let localId = local ? annotationDomKey(local) : undefined
-    if (!local) {
-      // 目标知识库是只读共享条目：先落一份本地副本，追问才有持久化落点
-      localId = newAnnotationId()
-      onSaveUnderstand?.(term, any.body, occurrence, annotationAnchorOf(any), localId)
+  /** Global marks laid over from other documents: read-only; editing goes to the source */
+  const readonlyIds = useMemo(() => {
+    const own = new Set(node.annotations.map((a) => annotationDomKey(a)))
+    const out = new Set<string>()
+    for (const a of mergedAnnotations) {
+      const id = annotationDomKey(a)
+      if (!own.has(id)) out.add(id)
     }
-    const tab: UnderstandTabContext = {
-      kind: doc.kind === 'note' ? 'note' : 'doc',
-      title:
-        doc.kind === 'note' ? `${node.title} · 笔记「${doc.note ?? ''}」` : node.title,
-      detail: doc.kind === 'note' ? '笔记文档' : '教学文档',
-      surroundings: excerptAround(content, term, occurrence),
-    }
-    setUnderstandChat({
-      id: localId ?? annotationDomKey(any),
-      term,
-      anchor,
-      explanation: any.body,
-      request: { term, tab },
-    })
-  }
+    return out
+  }, [mergedAnnotations, node.annotations])
 
-  /**
-   * 划词菜单里就地写好的注解：与 PDF 页签一样直接保存，不再开底部大弹窗。
-   * 已存在本地注解时按 id 更新那一条；没有才用当前选区的精确 anchor 新建。
-   */
-  /**
-   * 这一页对内容渲染显示层的适配：注解仍写进节点，其余（标记 toggle、
-   * 注解命中哪一条、了解先 dismiss 再校验）全部由通用控制器做。
-   */
   const surfaceStore = useMemo<SurfaceAnnotationStore>(
     () => ({
       annotations: mergedAnnotations,
+      readonlyIds,
       save: ({ term, body, style, occurrence, anchor, existingId }) => {
         onSaveAnnotation?.(term, body, style, occurrence, anchor, existingId)
       },
       remove: (id) => onDeleteAnnotation?.(id),
+      update: (annotation) => {
+        const id = annotation.id ?? annotationDomKey(annotation)
+        // Hand the whole entry back: anchor (global/local swap changes the anchor), glosses,
+        // current/first gloss, and global must all persist. global / localAnchor must be given
+        // explicitly to express "turn off global and clear the anchor backup".
+        onUpdateAnnotation?.(id, {
+          ...annotation,
+          id,
+          global: annotation.global === true,
+          localAnchor: annotation.localAnchor ?? null,
+          firstGlossId: annotation.firstGlossId ?? null,
+        })
+      },
     }),
-    [mergedAnnotations, onSaveAnnotation, onDeleteAnnotation],
+    [mergedAnnotations, readonlyIds, onSaveAnnotation, onDeleteAnnotation, onUpdateAnnotation],
   )
+
+  /** Tab context for AI gloss / follow-up: context excerpt computed fresh from the annotated term */
+  const aiContext = (term: string, occurrence = 0): UnderstandTabContext => ({
+    kind: doc.kind === 'note' ? 'note' : 'doc',
+    title: doc.kind === 'note' ? `${node.title} · 笔记「${doc.note ?? ''}」` : node.title,
+    detail: doc.kind === 'note' ? '笔记文档' : '教学文档',
+    surroundings: excerptAround(content, term, occurrence),
+  })
 
   const selection = useSurfaceSelection({
     rootRef: bodyRef,
     content,
     html,
     store: surfaceStore,
-    understand: ({ term, occurrence, text, anchor }) => {
-      const tab: UnderstandTabContext = {
-        kind: doc.kind === 'note' ? 'note' : 'doc',
-        title:
-          doc.kind === 'note' ? `${node.title} · 笔记「${doc.note ?? ''}」` : node.title,
-        detail: doc.kind === 'note' ? '笔记文档' : '教学文档',
-        surroundings: excerptAround(content, term, occurrence),
-      }
-      onUnderstand(term, occurrence, text, tab, anchor)
-    },
-    pending,
+    aiContext,
     onToast: onWarn,
-    onFollowUp: openUnderstandChat,
   })
-  const { annotationActions } = selection
-  // 拓扑卡可能在挂载前就留下一发「直接编辑」请求：这个 ref 必须在订阅 effect 之前就指向真正的开框函数
-  editAnnotationRef.current = (a) =>
-    annotationActions.onEdit?.(annotationDomKey(a), a.term)
+  // Tap "edit" in topology cards / annotation statistics: open this mark's gloss panel directly
+  editAnnotationRef.current = (a) => selection.openGloss(annotationDomKey(a), a.term, 'browse')
 
 
   /*
-   * 交给 DocBody 的「生成教学文档」零参回调。
+   * The zero-arg "generate teaching doc" callback handed to DocBody.
    *
-   * DocBody 的比较器显式比这个 prop，所以它必须**每轮都是同一个身份**：
-   * 上层给的是稳定的 (node) => void，node 在 store 不变时也是同一个对象，
-   * 于是这里 useMemo 出来的闭包一直复用；否则每次工作区渲染都会把正文重渲一遍。
+   * DocBody's comparator compares this prop explicitly, so it must keep the **same identity
+   * every round**: the upper layer gives a stable (node) => void, and node is the same object
+   * while unchanged in the store, so the closure useMemo'd here is reused throughout;
+   * otherwise every workspace render would re-render the body.
    */
   const generateDoc = useMemo(
     () => (onGenerateDoc ? () => onGenerateDoc(node) : undefined),
@@ -517,10 +488,10 @@ export default memo(function NodeNote({
 
   return (
     <div ref={rootRef} className="print-flat relative flex min-h-0 flex-1 flex-col bg-card">
-      {/* 正文。文档切换的标签不在这里——它在文档区顶上的
-          DocBar 那一行里，与试卷入口同行（见 LearnWorkspace） */}
+      {/* Body. The document-switching label is not here — it lives in the DocBar row at the
+          top of the document area, alongside the exam entry (see LearnWorkspace) */}
       <div className="print-flat flex min-h-0 flex-1 flex-col">
-        {/* 正文那一整块（滚动容器、正文、占位、页脚）见 note/DocBody */}
+        {/* The whole body block (scroll container, body, placeholder, footer), see note/DocBody */}
         <DocBody
           scrollRef={scrollRef}
           bodyRef={bodyRef}
@@ -535,7 +506,6 @@ export default memo(function NodeNote({
           html={html}
           annotations={mergedAnnotations}
           knownConceptKeys={knownConceptKeys}
-          annotationActions={annotationActions}
           resolveLocalImage={resolveLocalImage}
           onLearnConcept={onLearnConcept}
           onEditContent={onEditContent}
@@ -544,16 +514,18 @@ export default memo(function NodeNote({
           onDeleteNotepad={handleDeleteNotepad}
           onMoveNotepad={handleMoveNotepad}
           onPatchNotepad={handlePatchNotepad}
-          // 选词菜单浮在正文这一层上：通用控制器给节点，开合与定位都在 surface 层
+          // Selection menu floats over this body layer: the generic controller gives the node; open/close and positioning are in the surface layer
           overlay={selection.overlay}
         />
 
-        {/* 注解输入区（见 note/useAnnotationLayer）：它占位地待在正文列底部 */}
-        {selection.noteDialog}
+        {/* Follow-up window; the marker tip lives in the shared GlossPanel overlay */}
+        {selection.tipPanel}
+        {selection.chatPanel}
       </div>
 
-      {/* 正文的右键菜单（复制 / 粘贴 / 定位源码）：fixed 定位，挂在根节点上而不是正文里，
-          免得被滚动容器的 overflow 裁掉（见 note/useDocContextMenu） */}
+      {/* Body context menu (copy / paste / reveal source): fixed-position, mounted on the root
+          node rather than inside the body, so the scroll container's overflow does not clip it
+          (see note/useDocContextMenu) */}
       {ctxMenuMounted && (
         <DocContextMenu
           menu={ctxMenu}
@@ -570,27 +542,10 @@ export default memo(function NodeNote({
       )}
 
       {/*
-        字号比例提示：贴在文档区右下角、页脚之上。与本地文件预览共用一份（见 DocZoomHud）。
+        Font-size ratio hint: pinned to the document area's bottom-right, above the footer.
+        Shared with the local file preview (see DocZoomHud).
       */}
       <DocZoomHud visible={zoomHud} pct={zoomPct} />
-
-      {understandChat && (
-        <UnderstandChatPanel
-          key={understandChat.id}
-          term={understandChat.term}
-          tabLabel={
-            doc.kind === 'note'
-              ? `${node.title} · 笔记「${doc.note ?? ''}」`
-              : `${node.title} · 教学文档`
-          }
-          request={understandChat.request}
-          explanation={understandChat.explanation}
-          initialThread={node.annotations.find((a) => annotationDomKey(a) === understandChat.id)?.thread ?? []}
-          anchor={understandChat.anchor}
-          onPersist={(patch) => onUpdateAnnotation?.(understandChat.id, patch)}
-          onClose={() => setUnderstandChat(null)}
-        />
-      )}
     </div>
   )
 })

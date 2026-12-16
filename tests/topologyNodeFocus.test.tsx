@@ -1,7 +1,8 @@
 // @vitest-environment happy-dom
 /**
- * 节点准星是变暗的唯一入口：每张卡都有，点了只回调这张卡的 uuid；
- * focusIds 只由宿主传入的准星闭包决定，卡自己不再根据 hover / selected 变暗。
+ * The node focus reticle is the only entry to dimming: every card has one, and clicking it
+ * calls back only that card's uuid; focusIds are decided solely by the focus closure passed
+ * in from the host, and cards no longer dim themselves by hover / selected.
  */
 import { describe, expect, it } from 'vitest'
 import { act } from 'react'
@@ -133,7 +134,7 @@ describe('CanvasCards 类型派生底色', () => {
     expect(toneOf('pdf1')).toBe(toneOf('pdf2'))
     expect(toneOf('pdf1')).not.toBe(toneOf('tex'))
     expect(toneOf('pdf1')).not.toBe(toneOf('n'))
-    // 徽章不再自带固定类型色类，且直接显示文件后缀，才能继承卡片根的派生色
+    // The badge no longer carries a fixed type-color class and shows the file suffix directly, so it can inherit the derived color from the card root
     const pdfBadge = host.querySelector('[data-node-id="pdf1"] .topo-badge')
     expect(pdfBadge?.className).not.toContain('topo-tone-')
     expect(pdfBadge?.textContent).toContain('PDF')

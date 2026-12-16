@@ -1,16 +1,19 @@
 // @vitest-environment happy-dom
 /**
- * 记忆模式的**纯 DOM 标记管线**（lib/memoryMask）的单元用例。
+ * Unit cases for the memory mode **pure DOM masking pipeline** (lib/memoryMask).
  *
- * 钉的是三条不变量——每一条都对应一次真实翻车：
- * 1. **不增殖**：反复调整（不同范围来回、刷新种子、重复 apply）后，正文文本一字不增。
- *    文本增殖的两条血案：TreeWalker 懒遍历边 replaceWith 边 nextNode（替换落树的照片
- *    会被再走一遍并再次切片）；pickSpaced 浮点步长相邻格撞出同一下标（同一片被包两次）。
- *    注意「遮罩 span 个数」**不是**稳定指标——unwrap+normalize 合并文本节点后片数合法地变，
- *    要钉的是 textContent 与被遮字符占比，不是 span 计数。
- * 2. **拉满全覆盖**：percent=100 时每一段的每一个可遮字符都在遮罩 span 里
- *    （链接/行内代码/chip/公式按设计不参与；代码块整块盖）。
- * 3. **无嵌套**：遮罩 span 不嵌套（嵌套 = 片内再切片，是增殖的前兆）。
+ * Three invariants pinned — each maps to a real past incident:
+ * 1. **No proliferation**: after repeated adjustments (back and forth across ranges, refreshing the
+ *    seed, repeated apply), body text gains not a single character. Two blood cases of text
+ *    proliferation: TreeWalker lazy traversal calling replaceWith while nextNode walks on (photos
+ *    already placed in the tree get walked again and sliced again); pickSpaced float step landing
+ *    on the same index for adjacent cells (the same slice wrapped twice). Note: "number of mask
+ *    spans" is **not** a stable metric — after unwrap+normalize merges text nodes, slice count
+ *    changes legitimately; what to pin is textContent and the masked-character ratio, not span count.
+ * 2. **Full coverage at max**: at percent=100 every maskable character in every segment sits inside
+ *    a mask span (links / inline code / chips / formulas do not participate by design; code
+ *    blocks are covered as a whole).
+ * 3. **No nesting**: mask spans do not nest (nesting = slicing a slice, the prelude to proliferation).
  */
 import { describe, expect, it, beforeEach } from 'vitest'
 import { applyMemoryMasks, unwrapMemoryMasks } from '../src/lib/memoryMask'
@@ -44,7 +47,7 @@ function maskStats(body: HTMLElement): { spans: number; maskedChars: number } {
   return { spans: body.querySelectorAll('.moji-mem-word').length, maskedChars }
 }
 
-/** 拉满之后还有哪些文字没被遮：收集遮罩外的非空文本节点（跳过设计上不参与的元素） */
+/** Which text remains unmasked after full coverage: collect non-empty text nodes outside masks (skip elements that do not participate by design) */
 function uncoveredTexts(body: HTMLElement): string[] {
   const out: string[] = []
   const walker = document.createTreeWalker(body, NodeFilter.SHOW_TEXT, {
@@ -63,7 +66,7 @@ function uncoveredTexts(body: HTMLElement): string[] {
   return out
 }
 
-/** 有没有嵌套遮罩：遮罩 span 的祖先里还有另一个遮罩 span */
+/** Whether any mask nests: another mask span among the mask span's ancestors */
 function nestedMaskCount(body: HTMLElement): number {
   return Array.from(body.querySelectorAll('.moji-mem-word')).filter((s) =>
     Boolean(s.parentElement?.closest('.moji-mem-word')),
@@ -77,7 +80,7 @@ beforeEach(() => {
 describe('记忆模式标记管线 (lib/memoryMask)', () => {
   it('不变量一：不同范围来回调整 + 刷新种子 + 重复 apply，正文文本一字不增（不增殖）', () => {
     const { body, original } = makeBody()
-    // 模拟用户来回拖 slider + 刷新分布 + 重复 apply
+    // Simulate the user dragging the slider back and forth + refreshing distribution + repeated apply
     for (const [percent, seed] of [
       [70, 1],
       [100, 1],
@@ -126,8 +129,8 @@ describe('记忆模式标记管线 (lib/memoryMask)', () => {
     const first = maskStats(body)
     applyMemoryMasks(body, { percent: 60, seed: 7 })
     const second = maskStats(body)
-    // span 个数不是稳定指标（normalize 合并文本节点后片数合法地变），
-    // 钉的是被遮字符数与正文内容
+    // Span count is not a stable metric (after normalize merges text nodes, slice count changes legitimately),
+    // what is pinned is the masked-character count and the body content
     expect(second.maskedChars).toBe(first.maskedChars)
     expect(body.textContent).toBe(original)
   })

@@ -1,10 +1,13 @@
 /**
- * 结构画布的指针与手势 hook：画布上全部指针/键盘交互的状态机。
- * 手势（Gesture）：中键或空格+左键平移、节点拖动（含多选整组拖与垃圾桶删除）、
- * 连线（统一下游端口）、palette 落地（按类型认宿主，离开过列表才建节点）、拉框多选。
- * 另有双击（适应画布 / 聚焦阅读位）、右键菜单、键盘（Escape / Delete）、空格抓手、
- * 候选落点高亮（candidateIds）。Ctrl+Z 由工作区的 useExplorerUndo 在 window 上统一接
- * （画布不再自己处理，否则一次按键会撤两步）。
+ * Pointer and gesture hook for the structure canvas: the state machine for all pointer /
+ * keyboard interactions on the canvas.
+ * Gestures: middle-button or space+left-button panning, node dragging (including multi-select
+ * group drag and trash deletion), edge drawing (unified downstream port), palette landing
+ * (host recognized by kind; a node is created only after leaving the list), marquee selection.
+ * Also double-click (fit canvas / focus reading spot), context menu, keyboard (Escape / Delete),
+ * space grabber, and candidate landing highlight (candidateIds). Ctrl+Z is handled centrally
+ * on window by the workspace's useExplorerUndo (the canvas no longer handles it itself;
+ * otherwise one keypress would undo two steps).
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -24,7 +27,7 @@ import {
   type Point,
 } from './structureView'
 
-/** 从归纳卡的行里反查出那个真实节点的最小卡面（成员卡本身不单独渲染） */
+/** Reverse-resolve the real node's minimal card view from a group card's member row (member cards are not rendered separately) */
 function memberCardOf(cards: CardView[], memberId: string): CardView | null {
   for (const card of cards) {
     if (card.kind !== 'group') continue
@@ -34,7 +37,7 @@ function memberCardOf(cards: CardView[], memberId: string): CardView | null {
   return null
 }
 
-/** 指针压在归纳卡的哪一行上：行 DOM 带 data-group-member，返回对应真实节点 */
+/** Which row of a group card the pointer is on: the row DOM carries data-group-member, returning the corresponding real node */
 function groupMemberAtPoint(group: CardView, clientX: number, clientY: number): CardView | null {
   if (typeof document === 'undefined') return null
   const el = document.elementFromPoint(clientX, clientY)?.closest<HTMLElement>('[data-group-member]')
@@ -44,7 +47,7 @@ function groupMemberAtPoint(group: CardView, clientX: number, clientY: number): 
   return member ? { ...group, uuid: member.uuid, kind: member.kind, title: member.title, members: undefined } : null
 }
 
-/** 文件组二级项落成节点时的初始数据：只决定标题 / viewer，不伪造文件内容 */
+/** Initial data when a file-group secondary item lands as a node: only sets title / viewer, does not fabricate file content */
 function paletteExtraOf(
   kind: NodeKind,
   preset?: PalettePreset,
@@ -79,21 +82,21 @@ function paletteExtraOf(
 }
 
 
-/** 指针/手势 hook 需要的宿主状态与邻接动作 */
+/** Host state and adjacency actions needed by the pointer/gesture hook */
 export interface CanvasPointerDeps {
-  /** 新手教学开着没有（教学期间指针交互全部让路） */
+  /** Whether the onboarding tour is open (all pointer interactions yield during the tour) */
   tourOpen: boolean
   containerRef: RefObject<HTMLDivElement | null>
-  /** 左侧节点列表：拖出去必须离开过它，松手才允许落地（见 Gesture.palette.leftList） */
+  /** Left node list: the drag must have left it before release allows landing (see Gesture.palette.leftList) */
   paletteRef: RefObject<HTMLDivElement | null>
   multiIds: Set<string> | null
   setMultiIds: Dispatch<SetStateAction<Set<string> | null>>
   selectedId: string | null
   setSelectedId: Dispatch<SetStateAction<string | null>>
-  /** 选中的连线（点线选中，Delete 断开）。卡片与连线同时只选一个 */
+  /** Selected edge (click to select, Delete disconnects). Only one of card and edge is selected at a time */
   selectedEdge: CanvasEdge | null
   setSelectedEdge: Dispatch<SetStateAction<CanvasEdge | null>>
-  /** 拖动中的节点位置（只在本地，松手才写回坐标表）；整组拖时 moves 带上每一张的新位置 */
+  /** Position of the dragged node (local only; written back to the coordinate table on release); for group drag, moves carries each card's new position */
   draft: { id: string; x: number; y: number; moves?: Record<string, { x: number; y: number }> } | null
   setDraft: Dispatch<SetStateAction<{ id: string; x: number; y: number; moves?: Record<string, { x: number; y: number }> } | null>>
   menu: MenuState | null
@@ -103,7 +106,7 @@ export interface CanvasPointerDeps {
   edges: CanvasEdge[]
   height: HeightOf
   edgeStyle: EdgeStyle
-  /** 归纳卡成员行的连线锚点（实测 dotY 优先） */
+  /** Edge anchor of a group card's member row (measured dotY takes priority) */
   anchorOf: (edge: CanvasEdge) => { from: number } | undefined
   routeOf: (edge: CanvasEdge) => Point[] | undefined
   /* ---------- useCanvasCamera ---------- */
@@ -112,9 +115,9 @@ export interface CanvasPointerDeps {
   flushPendingCamera: () => void
   setAnimating: Dispatch<SetStateAction<boolean>>
   fit: () => void
-  /** 单击节点：选中 + 聚焦（宿主负责记录/恢复镜头） */
+  /** Single-click node: select + focus (the host records/restores the camera) */
   onFocusNode: (uuid: string) => void
-  /** 双击节点：聚焦但不记录、也不恢复镜头 */
+  /** Double-click node: focus without recording or restoring the camera */
   onFocusNodeNoRestore: (card: CardView) => void
   toWorld: (clientX: number, clientY: number) => { x: number; y: number }
   /* ---------- useCanvasActions ---------- */
@@ -124,18 +127,18 @@ export interface CanvasPointerDeps {
   openNode: (card: CardView) => void
   writePos: (uuid: string, x: number, y: number, note?: string) => void
   writePositions: (entries: Array<{ uuid: string; x: number; y: number }>) => void
-  /** 断开一条连线（= 解绑 / 拆边；两端实体都不动） */
+  /** Disconnect one edge (= unbind / remove edge; neither endpoint entity moves) */
   onDisconnect?: (fromUuid: string, toUuid: string) => ChannelResult
-  /** 把拖动的节点放进归纳卡（只写视觉引用） */
+  /** Put the dragged node into a group card (visual reference only) */
   onAddToGroup?: (groupUuid: string, memberUuid: string) => ChannelResult
-  /** 节点落地（统一通道）：palette 拖出落地时建实体 */
+  /** Node landing (unified channel): create an entity when a palette drag lands */
   onCreateNode?: (
     kind: NodeKind,
     under: string | null,
     at?: { x: number; y: number },
     extra?: Record<string, unknown>,
   ) => { uuid: string; title?: string } | { error: string }
-  /** 文件二级项：先落真实文件再建节点（异步） */
+  /** File secondary item: persist the real file first, then create the node (async) */
   onCreateFilePreset?: (
     preset: PalettePreset,
     under: string | null,
@@ -185,52 +188,56 @@ export function useCanvasPointer({
   onToast,
 }: CanvasPointerDeps) {
 
-  /** 上一次中键按下时刻：双击中键 = 适应画布（Chromium 不给中键派发 dblclick，只能自己计时） */
+  /** Timestamp of the last middle-button press: double middle-click = fit canvas (Chromium does not dispatch dblclick for middle button, so timing is done here) */
   const lastMiddleDownRef = useRef(0)
   const draftRafRef = useRef<number | null>(null)
   const pendingDraftRef = useRef<{ id: string; x: number; y: number; moves?: Record<string, { x: number; y: number }> } | null>(null)
-  /** 拉框进行中的那个矩形（世界坐标，已归一成 x/y/width/height） */
+  /** The marquee rectangle in progress (world coordinates, normalized to x/y/width/height) */
   const [marquee, setMarquee] = useState<{ x: number; y: number; width: number; height: number } | null>(null)
-  /** 指针停在哪条连线附近（高亮/沿线名称只在此时出现） */
+  /** Which edge the pointer is near (highlight / on-edge name appear only now) */
   const [hoverEdge, setHoverEdge] = useState<CanvasEdge | null>(null)
-  /** 指针停在连线上的位置：沿线上下游名字以它为分界 */
+  /** Position on the edge where the pointer sits: upstream/downstream names on the edge are split by it */
   const [hoverEdgeAt, setHoverEdgeAt] = useState<Point | null>(null)
   /**
-   * 按住 Ctrl 冻结的沿线标题：位置和所属连线都停在按下那一刻，
-   * 连线本身继续流动；此时标题变成可点击按钮，跳转到上下游节点。
+   * Edge label frozen while Ctrl is held: both position and belonging edge stay at the press
+   * moment, while the edge itself keeps flowing; the label becomes a clickable button jumping
+   * to the upstream/downstream node.
    */
   const [edgeLabelFreeze, setEdgeLabelFreeze] = useState<{ edge: CanvasEdge; at: Point } | null>(null)
-  /** 指针悬停的节点（归纳行悬停时是行里的真实节点 uuid）：上下游线据此流动 */
+  /** Node under the pointer (a group-row hover is the real node uuid in the row); upstream/downstream edges flow accordingly */
   const [hoverNodeId, setHoverNodeId] = useState<string | null>(null)
-  /** 连线中的起点与指针位置（世界坐标）：画那条跟手的线 */
+  /** Link gesture's start point and pointer position (world coordinates): draws the hand-following edge */
   const [linkFrom, setLinkFrom] = useState<string | null>(null)
   const [linkAt, setLinkAt] = useState<{ x: number; y: number } | null>(null)
-  /** 从列表拖出来的那一下：指针的屏幕坐标 */
+  /** The moment dragged out of the list: pointer's screen coordinates */
   const [paletteAt, setPaletteAt] = useState<{ x: number; y: number } | null>(null)
   const [paletteKind, setPaletteKind] = useState<NodeKind | null>(null)
   const [palettePreset, setPalettePreset] = useState<PalettePreset | null>(null)
-  /** 拖拽镜头期间左侧节点列表收起，松手后恢复 */
+  /** The left node list collapses during camera drag and restores on release */
   const [panning, setPanning] = useState(false)
-  /** 正被拖到哪张归纳卡上（只做视觉缩放反馈，松手才写归纳引用） */
+  /** Which group card is being dragged over (visual scale feedback only; the group reference is written on release) */
   const [dragOverGroupId, setDragOverGroupId] = useState<string | null>(null)
-  /** 空格按住时左键也能拖画布（见 onPointerDown） */
+  /** While space is held, left button can also drag the canvas (see onPointerDown) */
   const spaceRef = useRef(false)
   const [spaceDown, setSpaceDown] = useState(false)
   const gestureRef = useRef<Gesture>(null)
   /**
-   * 最近一次左键按下的卡片（双击的落点判定用）。画布容器在每次左键按下时
-   * 捕获指针，双击派生的 click/dblclick 目标会被重定向到容器——dblclick 的
-   * e.target 到不了卡片上（「双击卡片打开」其实从来没通过 dblclick 生效过，
-   * 打开靠的是第一下点标题），落点只能认按下那一刻记下的这份。
+   * The card from the most recent left-button press (used for double-click landing judgment).
+   * The canvas container captures the pointer on every left press, and the click/dblclick
+   * targets derived from a double click are redirected to the container — dblclick's
+   * e.target never reaches the card ("open on double-click" has in fact never worked via
+   * dblclick; opening relies on the first click on the title), so the landing can only rely on
+   * this record saved at press time.
    */
   const lastDownCardRef = useRef<{ id: string; openTitle: boolean } | null>(null)
-  /** Ctrl 冻结要读到「按下那一刻」的悬停边与位置，不能依赖会随渲染变化的闭包 */
+  /** Ctrl freeze must read the hover edge and position "at press moment"; cannot rely on a closure that changes with rendering */
   const hoverEdgeRef = useRef<CanvasEdge | null>(null)
   const hoverEdgeAtRef = useRef<Point | null>(null)
   const edgeLabelFreezeRef = useRef<{ edge: CanvasEdge; at: Point } | null>(null)
   /**
-   * 从列表拖出一张卡时高亮**能当它落点**的卡。除归纳卡外，普通节点之间都可互联；
-   * 归纳卡只做视觉归纳，通过拖入成员来管理，不参与建边。
+   * When dragging a card out of the list, highlight cards that **can serve as its landing
+   * spot**. Aside from group cards, ordinary nodes may interconnect; group cards only do visual
+   * grouping, managed by dragging members in, and do not participate in edge creation.
    */
   const candidateIds = useMemo(() => {
     if (paletteKind) {
@@ -238,17 +245,17 @@ export function useCanvasPointer({
     }
     const g = gestureRef.current
     if (g?.mode === 'link') {
-      // 万能互联：归纳卡也能作为落点（落到卡身 = 连整张卡，落到某一行 = 只连那个成员）
+      // Universal interconnection: group cards can also be a landing spot (on the card body = connect the whole card, on a row = connect only that member)
       return new Set(cards.filter((c) => c.uuid !== g.from).map((c) => c.uuid))
     }
     return null
   }, [paletteKind, cards, linkFrom])
-  /* ---------- 空格：按住时左键临时变成「抓手」 ---------- */
+  /* ---------- Space: while held, left button temporarily becomes the grabber ---------- */
 
   useEffect(() => {
     const down = (e: KeyboardEvent) => {
       if (e.code !== 'Space' || isTextEntryTarget(e.target)) return
-      e.preventDefault() // 否则页面会往下滚
+      e.preventDefault() // otherwise the page would scroll down
       spaceRef.current = true
       setSpaceDown(true)
     }
@@ -257,7 +264,7 @@ export function useCanvasPointer({
       spaceRef.current = false
       setSpaceDown(false)
     }
-    // 切走窗口时按键的 keyup 收不到，回来还停在「按住空格」的状态，这里兜一下
+    // When switching away from the window, the keyup is missed; on return it would still look like "space held" — this catches it
     const blur = () => {
       spaceRef.current = false
       setSpaceDown(false)
@@ -271,7 +278,7 @@ export function useCanvasPointer({
       window.removeEventListener('blur', blur)
     }
   }, [])
-  /* ---------- Ctrl 冻结连线标题 ---------- */
+  /* ---------- Ctrl freeze edge label ---------- */
 
   useEffect(() => {
     const down = (e: KeyboardEvent) => {
@@ -289,7 +296,7 @@ export function useCanvasPointer({
       edgeLabelFreezeRef.current = null
       setEdgeLabelFreeze(null)
     }
-    // 切走窗口时 keyup 收不到，回来不能一直冻着
+    // When switching away, keyup is missed; on return it must not stay frozen
     const blur = () => {
       edgeLabelFreezeRef.current = null
       setEdgeLabelFreeze(null)
@@ -309,31 +316,33 @@ export function useCanvasPointer({
   useEffect(() => {
     hoverEdgeAtRef.current = hoverEdgeAt
   }, [hoverEdgeAt])
-  /* ---------- 指针 ---------- */
+  /* ---------- Pointer ---------- */
 
   const onPointerDown = useCallback(
     (e: React.PointerEvent<HTMLDivElement>) => {
       if (tourOpen) return
       flushPendingCamera()
       setPanning(false)
-      // 一按住先收起连线 hover；节点焦点保留到真正的 pointermove 再换，单击不会闪掉上下游
+      // On press, first clear edge hover; node focus stays until the real pointermove switches it, so a single click does not flash off upstream/downstream
       setHoverEdge(null)
       const target = e.target as HTMLElement
       const el = containerRef.current
       if (!el) return
       /*
-       * 平移画布只有两条路：**中键**，或者**按住空格 + 左键**。
-       * 左键留给节点（拖、连、选），空地上按左键不再拖动画布——
-       * 那样一不小心就会把整张图推走，还分不清是拖动还是点空了。
+       * There are only two ways to pan the canvas: **middle button**, or **hold space + left
+       * button**. Left button is reserved for nodes (drag, connect, select); pressing left on
+       * empty ground no longer pans the canvas — otherwise a careless slip would push the whole
+       * graph away, with no way to tell drag from a missed click.
        */
       if (e.button === 1 || (e.button === 0 && spaceRef.current)) {
-        e.preventDefault() // 中键在 Chromium 里会触发自动滚动
+        e.preventDefault() // middle button triggers auto-scroll in Chromium
         lastDownCardRef.current = null
         setAnimating(false)
         if (e.button === 1) {
           /*
-           * 双击中键 = 适应画布。判定必须放在 pointerdown：这里的 preventDefault
-           * 会抑制兼容 mousedown（双击因此收不到 dblclick，也不能靠 onMouseDown 计时）。
+           * Double middle-click = fit canvas. The judgment must live in pointerdown: the
+           * preventDefault here suppresses the legacy mousedown (so a double click cannot
+           * receive dblclick, nor can timing rely on onMouseDown).
            */
           const now = performance.now()
           if (now - lastMiddleDownRef.current < 400) {
@@ -351,7 +360,7 @@ export function useCanvasPointer({
       }
       if (e.button !== 0) return
       lastDownCardRef.current = null
-      // 菜单、按钮、输入框：容器一旦捕获指针，它们就收不到 click 了
+      // Menus, buttons, inputs: once the container captures the pointer, they no longer receive click
       if (target.closest('button, textarea, input, [data-menu]')) return
       if (menu) {
         setMenu(null)
@@ -387,7 +396,7 @@ export function useCanvasPointer({
         const group = cards.find((c) => c.uuid === groupId)
         const member = group?.members?.find((m) => m.uuid === memberId)
         if (member) {
-          // 这一行是**被内嵌节点自己的接入点**：线从真实节点出发，归纳卡只负责显示。
+          // This row is the embedded node's own access point: the edge starts from the real node; the group card only displays.
           gestureRef.current = { mode: 'link', from: member.uuid, fromKind: member.kind, moved: false }
           setLinkFrom(member.uuid)
           setLinkAt(toWorld(e.clientX, e.clientY))
@@ -416,8 +425,9 @@ export function useCanvasPointer({
         if (!card) return
         const world = toWorld(e.clientX, e.clientY)
         /*
-         * Ctrl/⌘ + 点按：把这张卡加进 / 移出多选（拉框之外的第二个入口）。
-         * 按下即定，不带拖动手势——这一下只是改选区。
+         * Ctrl/⌘ + click: add this card to / remove it from multi-select (the second entry
+         * besides the marquee). Decided on press, no drag gesture — this tap only changes the
+         * selection.
          */
         if (e.ctrlKey || e.metaKey) {
           setMultiIds((prev) => {
@@ -431,8 +441,9 @@ export function useCanvasPointer({
           return
         }
         /*
-         * 按下的是多选里的一张：整组一起拖（每张的原位置在按下这一刻冻结，
-         * 之后整组跟着同一个位移走）。普通单选还是老样子：回到单选。
+         * The pressed card is one in a multi-select: drag the whole group together (each card's
+         * original position freezes at press moment, then the whole group follows one common
+         * offset). An ordinary single selection behaves as before: back to single.
          */
         const group = multiIds?.has(id)
           ? [...multiIds]
@@ -445,7 +456,7 @@ export function useCanvasPointer({
           setMultiIds(null)
         }
         setSelectedEdge(null)
-        // 归纳卡的行指向真实节点：点行（不是行尾菱形、不是 ×）打开那个节点
+        // A group card's row points to the real node: clicking the row (not the row-end diamond or ×) opens that node
         const openMember =
           card.kind === 'group' ? target.closest<HTMLElement>('[data-group-member]')?.dataset.groupMember : undefined
         const openTitle = !!openMember || !!target.closest('[data-open-title]')
@@ -473,7 +484,7 @@ export function useCanvasPointer({
         setMultiIds(null)
         return
       }
-      // 空地按下左键：清掉选择，开始拉选框（松手时圈住谁就选谁）
+      // Left press on empty ground: clear selection, start the marquee (whomever it encloses on release is selected)
       setSelectedId(null)
       setSelectedEdge(null)
       setMultiIds(null)
@@ -487,13 +498,14 @@ export function useCanvasPointer({
     (e: React.PointerEvent<HTMLDivElement>) => {
       const g = gestureRef.current
       if (!g) {
-        // 没有手势：先看指针是否压在节点上；压在节点上就不抢连线的 hover
+        // No gesture: first check whether the pointer is on a node; if so, do not take the edge hover
         const world = toWorld(e.clientX, e.clientY)
         const node = hitTest(cards, world.x, world.y, height)
         if (node) {
           /*
-           * 归纳卡的行没有独立卡：把行上的 data-group-member 当成真实节点 id。
-           * 行悬停时，它的出边（via 指向该成员）和归纳卡的父边都会进入流动态。
+           * A group card's row has no standalone card: treat the row's data-group-member as the
+           * real node id. On row hover, its outgoing edge (via pointing to that member) and the
+           * group card's parent edge both enter the flowing state.
            */
           const target = e.target as HTMLElement | null
           const memberId = target?.closest?.<HTMLElement>('[data-group-member]')?.dataset.groupMember
@@ -503,7 +515,7 @@ export function useCanvasPointer({
           return
         }
         setHoverNodeId(null)
-        // 指针附近有没有连线。Ctrl 冻结期间保持按下那一刻的线，不再跟着鼠标跑。
+        // Is there an edge near the pointer. During Ctrl freeze, keep the edge from press moment and stop following the mouse.
         if (!edgeLabelFreezeRef.current) {
           const edge = edgeAt(cards, edges, world.x, world.y, 14 / cameraRef.current.zoom, height, edgeStyle, anchorOf, routeOf)
           setHoverEdge((prev) => (prev?.from === edge?.from && prev?.to === edge?.to ? prev : edge ?? null))
@@ -563,7 +575,7 @@ export function useCanvasPointer({
       }
       setPaletteAt({ x: e.clientX, y: e.clientY })
       if (Math.hypot(e.clientX - g.startX, e.clientY - g.startY) > 4) g.moved = true
-      // 记录「离开过列表」：一直在列表上晃然后松手，是放回去，不是放置
+      // Record "left the list": lingering over the list then releasing means put-back, not placement
       const listRect = paletteRef.current?.getBoundingClientRect()
       if (
         listRect &&
@@ -584,7 +596,7 @@ export function useCanvasPointer({
       if (g && g.mode === 'pan') {
         const dist = Math.abs(e.clientX - g.startX) + Math.abs(e.clientY - g.startY)
         if (dist > 3) {
-          // 移动过则说明是拖映画布手势，重置中键连击判定计时，防止连续拖拽被误判为双击自动校正适应画布
+          // If it moved, it was a canvas-drag gesture; reset the middle-button double-click timer so a continuous drag is not misjudged as a double-click auto-fit
           lastMiddleDownRef.current = 0
         }
       }
@@ -600,8 +612,9 @@ export function useCanvasPointer({
         pendingDraftRef.current = null
         setDragOverGroupId(null)
         /*
-         * 拖到归纳卡上 = 收进归纳（只写视觉引用）。整组多选拖不接，
-         * 避免一次把一堆卡塞进去；归纳卡自己也不能被收进另一张归纳卡。
+         * Dragging onto a group card = collect into the group (visual reference only). Whole
+         * multi-select groups are not accepted, to avoid stuffing a pile of cards in at once; a
+         * group card itself cannot be collected into another group card.
          */
         if (g.moved && !g.group && onAddToGroup) {
           const world = toWorld(e.clientX, e.clientY)
@@ -616,19 +629,42 @@ export function useCanvasPointer({
           }
         }
         /*
-         * 叶子文件现在始终有独立卡片，拖到卡片上就按普通移动处理。
+         * Leaf files now always have a standalone card; dragging onto a card is treated as an
+         * ordinary move.
          */
         if (draft && draft.id === g.id && g.moved) {
+          /*
+           * On release, write back **the coordinates of every card in the current graph**
+           * together, not just the dragged one.
+           *
+           * The layout threshold is "has any card stored coordinates": once it has, cards
+           * without stored coordinates re-find a slot by parent position. Writing only one
+           * makes the rest shift next frame — looking like the drag reordered the whole graph.
+           * Freezing current coordinates in one pass leaves the layout identical before and
+           * after; only the dragged card moves.
+           */
+          const moved = new Map<string, { x: number; y: number }>()
           if (g.group && g.group.length > 1 && draft.moves) {
-            writePositions(g.group.map((m) => ({ uuid: m.id, x: draft.moves![m.id].x, y: draft.moves![m.id].y })))
+            for (const m of g.group) {
+              const pos = draft.moves[m.id]
+              if (pos) moved.set(m.id, { x: pos.x, y: pos.y })
+            }
           } else {
-            writePos(draft.id, draft.x, draft.y)
+            moved.set(draft.id, { x: draft.x, y: draft.y })
           }
+          writePositions(
+            cards.map((card) => {
+              const next = moved.get(card.uuid)
+              return next
+                ? { uuid: card.uuid, x: next.x, y: next.y }
+                : { uuid: card.uuid, x: card.x, y: card.y }
+            }),
+          )
         } else if (!g.moved && (g.openTitle || g.openMember)) {
           const card = g.openMember ? memberCardOf(cards, g.openMember) : cards.find((c) => c.uuid === g.id)
           if (card) openNode(card)
         } else if (!g.moved) {
-          // 单击卡身（非标题 / 非归纳行）：选中即聚焦；镜头快照由宿主在聚焦前记录
+          // Single click on card body (not title / group row): select and focus; the camera snapshot is recorded by the host before focusing
           onFocusNode(g.id)
         }
         setDraft(null)
@@ -638,12 +674,13 @@ export function useCanvasPointer({
       if (g.mode === 'link') {
         const world = toWorld(e.clientX, e.clientY)
         const hit = hitTest(cards, world.x, world.y, height)
-        // 落在归纳卡上：指针压在某一行的接入点上 = 只接那一行的真实节点；
-        // 压在卡身/标题上 = 接整张归纳卡（服务层会同步给所有成员挂父级）。
+        // Landing on a group card: pointer on a row's access point = connect only that row's
+        // real node; on the card body/title = connect the whole group card (the service layer
+        // syncs a parent onto every member).
         const member = hit?.kind === 'group' ? groupMemberAtPoint(hit, e.clientX, e.clientY) : null
         const target = member ?? hit
         if (target && target.uuid !== g.from) {
-          // 出线方向就是父子方向；合法性（单上游、防环）统一交给服务层
+          // The outgoing direction is the parent-child direction; legality (single upstream, cycle prevention) is handed to the service layer uniformly
           tryConnect(g.from, target.uuid)
         }
         setLinkFrom(null)
@@ -654,7 +691,7 @@ export function useCanvasPointer({
       if (g.mode === 'marquee') {
         const rect = marquee
         setMarquee(null)
-        // 几乎没拉：当成一次普通点击（选择已清），不进入多选
+        // Barely dragged: treat as an ordinary click (selection already cleared), do not enter multi-select
         if (!rect || (rect.width < 4 && rect.height < 4)) return
         const found = cards.filter((c) => {
           const r = { x: c.x, y: c.y, width: cardWidthOf(c.kind), height: height(c) }
@@ -664,7 +701,7 @@ export function useCanvasPointer({
         if (found.length === 1) {
           setSelectedId(found[0].uuid)
           setMultiIds(null)
-          // 选框只圈中一个节点时，和直接点它一样进入聚焦
+          // When the marquee encloses only one node, enter focus just like clicking it directly
           onFocusNode(found[0].uuid)
         } else {
           setMultiIds(new Set(found.map((c) => c.uuid)))
@@ -678,8 +715,8 @@ export function useCanvasPointer({
         setPaletteKind(null)
         setPalettePreset(null)
         /*
-         * 松手还在列表里 = 把它放回去了，不建。快速拖一下可能连一次
-         * pointermove 都没发出来，所以这里按**松手位置**补判一次。
+         * Still in the list on release = put back, do not create. A quick drag may not even
+         * emit one pointermove, so this re-judges by **release position** once.
          */
         const listRect = paletteRef.current?.getBoundingClientRect()
         const inList =
@@ -689,7 +726,7 @@ export function useCanvasPointer({
           e.clientY >= listRect.top &&
           e.clientY <= listRect.bottom
         if (inList) {
-          // 「文件」一级项既能拖出普通文件，也能单击开合二级项
+          // The "file" top-level item can both drag out a normal file and toggle its secondary items on click
           if (!g.moved && g.groupToggle) {
             paletteRef.current
               ?.querySelector<HTMLButtonElement>(`[data-palette-group="${g.groupToggle}"]`)
@@ -699,19 +736,23 @@ export function useCanvasPointer({
         }
 
         /*
-         * 节点落地（统一通道）：拖到卡上 = 创建即绑（挂件挂到那份文档、文档挂进那一层）；
-         * 拖到**空白处** = 创建独立实体，落点就是它的坐标——节点不必有连接，随时拖线再绑。
+         * Node landing (unified channel): drag onto a card = create and bind at once (widget to
+         * that document, document into that layer); drag to **empty ground** = create an
+         * independent entity, and the landing spot is its coordinates — a node need not have a
+         * connection; drag an edge to bind again anytime.
          */
         if (PALETTE.includes(g.kind)) {
           const world2 = toWorld(e.clientX, e.clientY)
           /*
-           * 拖影是**以指针为中心**画的（CanvasPaletteGhost：left = x - 宽/2、top = y - 高/2），
-           * 所以落点也按中心换算回左上角（dropAnchorAt）。以前直接拿指针当左上角，
-           * 松手后卡就跳半个卡高、往右下偏半张宽，看着像「坐标错位」。
+           * The ghost is drawn **centered on the pointer** (CanvasPaletteGhost: left = x -
+           * width/2, top = y - height/2), so the landing spot is also converted back to the
+           * top-left by center (dropAnchorAt). Previously the pointer was used directly as the
+           * top-left; after release the card jumped half a card high and half a width to the
+           * lower right, looking like a "coordinate misalignment".
            */
           const dropAt = dropAnchorAt(world2, ghostSizeOf(g.kind).width, ghostSizeOf(g.kind).height)
           const target = hitTest(cards, world2.x, world2.y, height)
-          // 归纳卡不接收建边：它只通过「拖节点进卡」来收纳成员
+          // Group cards do not accept edge creation: they collect members only by "dragging nodes into the card"
           const under = target && target.kind !== 'group' ? target.uuid : null
 
           const finish = (r: { uuid: string; title?: string; toast?: string }) => {
@@ -766,27 +807,29 @@ export function useCanvasPointer({
     [cards, draft, height, marquee, onCreateNode, onCreateFilePreset, onAddToGroup, onToast, openNode, removeNode, toWorld, tryConnect, writePos, writePositions, setMultiIds, containerRef, flushPendingCamera, setDraft, setSelectedId, paletteRef, onFocusNode],
   )
 
-  /* ---------- 双击 ---------- */
+  /* ---------- Double click ---------- */
 
   const onDoubleClick = useCallback(
     (e: React.MouseEvent<HTMLDivElement>) => {
       /*
-       * 画布上的双击归画布自己（适应画布 / 聚焦节点），不再冒泡到文档区的
-       * 「双击切纯净阅读」——两套手势长在同一个容器里，输的总是用户。
+       * Double clicks on the canvas belong to the canvas itself (fit canvas / focus node), no
+       * longer bubbling to the document area's "double-click to clean reading" — two gesture
+       * sets growing in the same container, and the user always loses.
        *
-       * 落点不认 e.target（指针捕获把 dblclick 的目标重定向到了容器，它永远
-       * 到不了卡片上），认的是 onPointerDown 记下的 lastDownCardRef。
+       * The landing does not read e.target (pointer capture redirected the dblclick target to
+       * the container, never reaching the card); it reads the lastDownCardRef saved by
+       * onPointerDown.
        */
       e.stopPropagation()
       const hit = e.target as HTMLElement
-      // 双击在按钮 / 输入框上是连点，不是手势（这些元素不被捕获，target 是真的）
+      // A double click on a button / input is repeated tapping, not a gesture (these elements are not captured; the target is real)
       if (hit.closest('button, textarea, input, [data-menu]')) return
       const down = lastDownCardRef.current
       if (!down) {
         fit()
         return
       }
-      // 双击标题 = 打开（第一下点标题已经把文档开了），不再聚焦
+      // Double-click on title = open (the first title click already opened the document); do not focus again
       if (down.openTitle) return
       const card = cards.find((c) => c.uuid === down.id)
       if (card) onFocusNodeNoRestore(card)
@@ -794,7 +837,7 @@ export function useCanvasPointer({
     [fit, cards, onFocusNodeNoRestore],
   )
 
-  /* ---------- 右键菜单 ---------- */
+  /* ---------- Context menu ---------- */
 
   const onContextMenu = useCallback(
     (e: React.MouseEvent<HTMLDivElement>) => {
@@ -805,14 +848,15 @@ export function useCanvasPointer({
       const card = cards.find((c) => c.uuid === uuid)
       if (!card) return
       e.preventDefault()
-      // 右键回到单选：菜单只作用在一张卡上，多选态就此散掉
+      // Right-click returns to single selection: the menu acts on one card only; the multi-select state dissolves here
       setMultiIds(null)
       setSelectedId(uuid)
       setMenuText(card.note ?? '')
       /*
-       * 菜单是画布容器里的 absolute，它的 left/top 得是**容器内部坐标**。
-       * 直接把 clientX/clientY 塞进去，只要容器外面有一层平移/缩放，菜单就会
-       * 离开鼠标（历史上低 90px、偏 50px 就是这个）。统一走 clientToLocal。
+       * The menu is absolute inside the canvas container; its left/top must be **coordinates
+       * inside the container**. Slipping clientX/clientY straight in makes the menu leave the
+       * mouse whenever there is a pan/zoom layer outside the container (the historical 90px
+       * down / 50px offset came from this). Go through clientToLocal uniformly.
        */
       const el = containerRef.current
       const at = el ? clientToLocal(el, e.clientX, e.clientY) : { x: e.clientX, y: e.clientY }
@@ -821,7 +865,7 @@ export function useCanvasPointer({
     [cards, containerRef, setMultiIds, setSelectedId, setMenu, setMenuText, tourOpen],
   )
 
-  /* ---------- 键盘 ---------- */
+  /* ---------- Keyboard ---------- */
 
   const onKeyDown = useCallback(
     (e: React.KeyboardEvent<HTMLDivElement>) => {
@@ -832,13 +876,15 @@ export function useCanvasPointer({
         return
       }
       /*
-       * 输入位里的键盘归输入框：注释 / 改名 / 新目标项的 textarea 就长在画布容器里，
-       * 按键会冒上来。不拦的话，写注释时按个退格就会把**当前选中的节点**删掉。
+       * Keys inside an input belong to the input: the textarea for annotation / rename / new
+       * goal item lives in the canvas container, and keys bubble up. Without blocking, a
+       * backspace while writing an annotation would delete the **currently selected node**.
        */
       if (isTextEntryTarget(e.target)) return
       /*
-       * 指针停在一条线上时：A = 上游，B = 下游。
-       * 归纳卡成员的出边 `via` 记的是真实成员 uuid，跳上游要落到成员，而不是归纳卡。
+       * When the pointer rests on an edge: A = upstream, B = downstream. A group member's
+       * outgoing edge `via` records the real member uuid; jumping upstream lands on the
+       * member, not the group card.
        */
       if (hoverEdge && !e.ctrlKey && !e.metaKey && !e.altKey) {
         const key = e.key.toLowerCase()
@@ -853,10 +899,12 @@ export function useCanvasPointer({
       if (e.key !== 'Delete' && e.key !== 'Backspace') return
       if (selectedEdge) {
         e.preventDefault()
-        // 每条线都可以摘（用户定的：关系只是连线，剪线不带走设备）——
-        // 摘树边（大纲 → 子文档 / 子大纲）= 拆那条树边（对方成游离的一层）；
-        // 摘大纲 ↔ 它的内容文档 = 删除那份大纲；摘文档 ↔ 挂件 = 解绑（实体进游离池，内容原样）。
-        // 唯一摘不了的是入口的绑定线（那是目标本身）。
+        // Every edge can be removed (user-defined: a relation is just a line; cutting it does
+        // not take the device away) — removing a tree edge (outline → child document / child
+        // outline) = split that tree edge (the other side becomes a floating layer); removing
+        // outline ↔ its content document = delete that outline; removing document ↔ widget =
+        // unbind (entity enters the floating pool, content intact). The only edge that cannot
+        // be removed is the entry binding line (that is the goal itself).
         if (onDisconnect) report(onDisconnect(selectedEdge.from, selectedEdge.to))
         setSelectedEdge(null)
         return

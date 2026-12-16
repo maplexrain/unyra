@@ -32,7 +32,7 @@ describe('normalizeAskForm', () => {
           defaultValue: 60,
         },
         {
-          type: 'range', // 别名支持
+          type: 'range', // Alias support
           prompt: '满意度',
         },
       ],
@@ -46,7 +46,7 @@ describe('normalizeAskForm', () => {
     expect(res.form.questions[0].unit).toBe('分')
     expect(res.form.questions[0].defaultValue).toBe(60)
 
-    // 默认回落
+    // Default fallback
     expect(res.form.questions[1].type).toBe('slider')
     expect(res.form.questions[1].min).toBe(0)
     expect(res.form.questions[1].max).toBe(100)
@@ -66,7 +66,7 @@ describe('normalizeAskForm', () => {
           defaultValue: [15000, 25000],
         },
         {
-          type: 'dual_range', // 别名支持
+          type: 'dual_range', // Alias support
           prompt: '工作年限区间',
         },
       ],
@@ -78,7 +78,7 @@ describe('normalizeAskForm', () => {
     expect(res.form.questions[0].max).toBe(50000)
     expect(res.form.questions[0].defaultValue).toEqual([15000, 25000])
 
-    // 默认回落
+    // Default fallback
     expect(res.form.questions[1].type).toBe('dual_slider')
     expect(res.form.questions[1].min).toBe(0)
     expect(res.form.questions[1].max).toBe(100)
@@ -96,7 +96,7 @@ describe('normalizeAskForm', () => {
           maxSizeMb: 50,
         },
         {
-          type: 'file', // 别名支持
+          type: 'file', // Alias support
           prompt: '上传个人简历',
         },
       ],
@@ -108,7 +108,7 @@ describe('normalizeAskForm', () => {
     expect(res.form.questions[0].multipleFiles).toBe(true)
     expect(res.form.questions[0].maxSizeMb).toBe(50)
 
-    // 默认回落
+    // Default fallback
     expect(res.form.questions[1].type).toBe('upload')
     expect(res.form.questions[1].multipleFiles).toBe(false)
     expect(res.form.questions[1].maxSizeMb).toBe(32)

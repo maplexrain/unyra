@@ -1,5 +1,5 @@
 /**
- * 文件卡的「在系统资源管理器中打开」按钮：绑定态直接调 native.local.reveal。
+ * The file card's "Reveal in system explorer" button: in the bound state it calls native.local.reveal directly.
  */
 // @vitest-environment happy-dom
 import { act } from 'react'

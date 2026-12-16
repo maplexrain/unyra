@@ -1,16 +1,17 @@
 // @vitest-environment happy-dom
 //
-// 被分离出去的两页应用（设置 / 智能体）长什么样（见 workspace/AppPageEntries）。
-// 钉住用户 2026-12-02 的四条：样式与页签一致（同一个 moji-tab 类 + 满高 + 激活抬 bg-card）；
-// 激活时**自己画那条 2px 下边框**（页签那边由栏共用的 glider 画，它们不在那条栏里）；
-// 设置在前、智能体在后；激活态由外部传（读全局激活，副栏形态下照样点亮）。
+// What the two separated app pages (settings / agents) look like (see workspace/AppPageEntries).
+// Pins the four rules from 2026-12-02: style consistent with tabs (same moji-tab class + full
+// height + active raised to bg-card); when active, **draw the own 2px bottom border** (the tab
+// side draws it via the shared glider in the strip; these are not in that strip); settings first,
+// agents after; active state comes from outside (reads global activation, lit the same in side-pane mode).
 import { describe, expect, it, vi } from 'vitest'
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { AppPageEntries } from '../src/components/learn/workspace/AppPageEntries'
 import type { AgentUnreadSummary } from '../src/components/agent/panel/agentUnread'
 
-// React 19 的 act() 要这一条才认「当前环境支持 act」，否则每个用例都往 stderr 刷警告
+// React 19's act() needs this flag to recognize "the current environment supports act"; otherwise every case spams a warning to stderr
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
 async function renderEntries(
@@ -67,7 +68,7 @@ describe('设置 / 智能体两颗应用页入口', () => {
     for (const e of entries) {
       expect(e.className).toContain('moji-tab')
       expect(e.className).toContain('h-full')
-      // 没被点亮时是页签的常态底色（不是图标按钮那种小尺寸样式）
+      // When not lit, it uses the tab's resting base color (not the small icon-button style)
       expect(e.className).toContain('text-ink-soft')
       expect(e.getAttribute('aria-selected')).toBe('false')
     }
@@ -81,8 +82,8 @@ describe('设置 / 智能体两颗应用页入口', () => {
       const dim = entries.find((e) => e !== lit)
       expect(lit!.getAttribute('aria-selected')).toBe('true')
       expect(lit!.className).toContain('bg-card')
-      // 下边框由 workspace.css 的 .moji-app-entry[aria-selected='true']::after 画，
-      // 所以这里钉的是「挂着这个名字、并且 aria-selected 真的是 true」
+      // The bottom border is drawn by workspace.css's .moji-app-entry[aria-selected='true']::after,
+      // so what's pinned here is "carries this name, and aria-selected really is true"
       expect(lit!.className).toContain('moji-app-entry')
       expect(lit!.className).toContain('relative')
       expect(dim!.getAttribute('aria-selected')).toBe('false')
@@ -100,7 +101,7 @@ describe('设置 / 智能体两颗应用页入口', () => {
 
   it('后面那条细线可以与文档页签无关（副栏形态下顶栏只剩这两颗，不给它）', async () => {
     const withDivider = await renderEntries(null)
-    // 一段入口 + 一条细线
+    // One entry block + one thin line
     expect(withDivider.entries[0].parentElement!.parentElement!.children.length).toBe(2)
     await withDivider.cleanup()
 

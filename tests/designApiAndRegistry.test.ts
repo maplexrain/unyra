@@ -106,7 +106,7 @@ describe('Document Component Registry & Storage', () => {
   slots: [{ name: 'describe', description: '卡片内容' }],
   component: ({ slots = {} }) => <div className="alert">{slots.describe}</div>,
 }`
-    // 1. 注册新组件（写 doc-design/doc-component--myalert.tsx）
+    // 1. Register a new component (written to doc-design/doc-component--myalert.tsx)
     const regRes = await registerDocumentComponent({
       tag: 'MyAlert',
       name: '我的警示卡',
@@ -118,12 +118,12 @@ describe('Document Component Registry & Storage', () => {
     expect(regRes.component?.id).toBe('myalert')
     expect(regRes.file).toContain('doc-design/doc-component--myalert.tsx')
 
-    // 2. 检查外部清单来自 TSX 文件
+    // 2. Check the external registry comes from the TSX file
     const customList = listDocumentComponents({ source: 'external' })
     expect(customList.length).toBe(1)
     expect(customList[0]!.tag).toBe('MyAlert')
 
-    // 3. 更新组件
+    // 3. Update the component
     const updateRes = await updateDocumentComponent('myalert', {
       name: '更新后的警示卡',
       description: '更新说明',
@@ -132,7 +132,7 @@ describe('Document Component Registry & Storage', () => {
     expect(updateRes.ok).toBe(true)
     expect(getDocumentComponent('MyAlert')?.name).toBe('更新后的警示卡')
 
-    // 4. 删除组件
+    // 4. Delete the component
     const delRes = await deleteDocumentComponent('myalert')
     expect(delRes.ok).toBe(true)
     expect(getDocumentComponent('MyAlert')).toBeUndefined()
@@ -152,7 +152,7 @@ describe('Document Component Registry & Storage', () => {
   })
 
   it('保护内置组件不被覆盖、修改或删除', async () => {
-    // 覆盖
+    // Override
     const regBuiltin = await registerDocumentComponent({
       tag: 'Notice',
       name: '尝试顶替',
@@ -161,12 +161,12 @@ describe('Document Component Registry & Storage', () => {
     expect(regBuiltin.ok).toBe(false)
     expect(regBuiltin.error).toContain('不能覆盖内置组件')
 
-    // 修改
+    // Modify
     const updateBuiltin = await updateDocumentComponent('notice', { name: '新名字' })
     expect(updateBuiltin.ok).toBe(false)
     expect(updateBuiltin.error).toContain('内置组件不允许直接修改')
 
-    // 删除
+    // Delete
     const delBuiltin = await deleteDocumentComponent('notice')
     expect(delBuiltin.ok).toBe(false)
     expect(delBuiltin.error).toContain('内置组件不允许删除')
@@ -191,12 +191,12 @@ describe('api.design.* Execute 沙箱集成与容错别名', () => {
     expect(typeof api.design.component.update).toBe('function')
     expect(typeof api.design.component.delete).toBe('function')
 
-    // 容错别名 design.componet (少了个 n)
+    // Tolerant alias design.componet (missing an n)
     expect(api.design.componet).toBeDefined()
     expect(api.design.componet.list).toBe(api.design.component.list)
     expect(api.design.componet.get).toBe(api.design.component.get)
 
-    // 1. api.design.component.list 只暴露简短描述以节省 token
+    // 1. api.design.component.list exposes only short descriptions to save tokens
     const listRes = await api.design.component.list()
     expect(listRes.ok).toBe(true)
     expect(listRes.components.length).toBeGreaterThanOrEqual(9)
@@ -205,17 +205,17 @@ describe('api.design.* Execute 沙箱集成与容错别名', () => {
     expect(first.tag).toBeDefined()
     expect(first.name).toBeDefined()
     expect(first.description).toBeDefined()
-    expect((first as any).template).toBeUndefined() // 不暴露模板以控制 token
-    expect((first as any).render).toBeUndefined() // 已无字符串渲染回退
+    expect((first as any).template).toBeUndefined() // Template not exposed to control token usage
+    expect((first as any).render).toBeUndefined() // No string render fallback anymore
 
-    // 2. api.design.component.get 获取完整签名
+    // 2. api.design.component.get fetches the full signature
     const getRes = await api.design.component.get('Notice')
     expect(getRes.ok).toBe(true)
     expect(getRes.component.tag).toBe('Notice')
     expect(getRes.component.slots.length).toBeGreaterThan(0)
     expect(getRes.component.example).toContain('<Notice')
 
-    // 3. api.design.componet.register 注册新组件（写外部 TSX 文件）
+    // 3. api.design.componet.register registers a new component (writes an external TSX file)
     const regRes = await api.design.componet.register({
       tag: 'CustomBadge',
       name: '自定义徽章',
@@ -255,7 +255,7 @@ describe('内容生成声部（CONTENT_VOICES）排版指南与 API 持面一致
     expect(docDesignTab).toBeDefined()
     expect(docDesignTab?.label).toBe('设计')
 
-    // 外观中不再包含 doc-design 子页签
+    // The appearance tab no longer contains a doc-design subtab
     const appearanceTab = TABS.find((t) => t.key === 'appearance')
     const docDesignSubTab = appearanceTab?.subTabs?.find((s) => s.key === 'doc-design')
     expect(docDesignSubTab).toBeUndefined()

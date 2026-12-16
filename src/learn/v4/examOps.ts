@@ -1,14 +1,17 @@
 /**
- * 试卷 / 作答的 V4 操作层。
+ * V4 operations layer for exams / attempts.
  *
- * 试卷是 `exam` 节点，作答记录只存在 `data.attempts`；宿主文档通过父边派生。
- * 这里只把 `NodeRecord<'exam'>` 翻成旧 `Exam` 形状给 UI/agent 复用，不再读写 `store.exams`。
+ * An exam is an `exam` node; attempt records live only in `data.attempts`; the host document is
+ * derived via the parent edge. This layer only projects `NodeRecord<'exam'>` into the legacy `Exam`
+ * shape for UI/agent reuse; it no longer reads or writes `store.exams`.
  */
 import type { LearnStore } from '../types'
 import type { Exam, ExamAnswer, ExamAttempt } from '../exam'
 import { gradeObjectiveAll, isAutoGradable } from '../exam'
 import { newAttempt, settleAttempt } from '../examRecords'
 import { appendExamAttemptInStore, patchNodeDataInStore } from './storeOps'
+import { attemptDocsOf } from './attemptNodes'
+import { attemptFromAttemptDoc } from '../exam/attemptDoc'
 import { getParent } from './selectors'
 import type { NodeRecord } from './types'
 import type { ExamData } from './model'
@@ -21,7 +24,7 @@ const EMPTY_EXAM: ExamData = {
   attempts: [],
 }
 
-/** 试卷文件节点：`kind:'file' + data.viewer:'exam'`。旧 `kind:'exam'` 仍兼容。 */
+/** Exam file node: `kind:'file' + data.viewer:'exam'`. Legacy `kind:'exam'` stays compatible. */
 export function isExamFileNode(node: NodeRecord | undefined): node is NodeRecord<'file'> {
   if (!node || node.kind !== 'file') return false
   const data = (node as NodeRecord<'file'>).data
@@ -29,29 +32,40 @@ export function isExamFileNode(node: NodeRecord | undefined): node is NodeRecord
 }
 
 /**
- * 把「试卷文件」投影成 `NodeRecord<'exam'>` 给旧 UI / 引擎复用。
+ * Project an 'exam file' into a `NodeRecord<'exam'>` for legacy UI / engine reuse.
  *
- * 投影保留同一个 id / goalId / 父边 / createdAt，因此 `findUpstreamDoc`、页签、
- * 作答记录行仍然按同一个节点 id 工作；只是 data 换成 `ExamData`。
+ * The projection keeps the same id / goalId / parent edge / createdAt, so `findUpstreamDoc`,
+ * tabs and attempt rows still work off the same node id; only data becomes `ExamData`.
  */
 export function examRecordOf(store: LearnStore, id: string): NodeRecord<'exam'> | undefined {
   const node = store.nodes[id]
   if (!node) return undefined
-  if (node.kind === 'exam') return node as NodeRecord<'exam'>
+  /** Attempt records are standalone HTML nodes under the exam node; legacy data still keeps data.attempts, and the node version wins on merge */
+  const withAttempts = (data: ExamData): ExamData => {
+    const fromNodes = attemptDocsOf(store, id).map(attemptFromAttemptDoc)
+    if (!fromNodes.length) return data
+    const seen = new Set(fromNodes.map((a) => a.id))
+    const legacy = data.attempts.filter((a) => !seen.has(a.id))
+    return { ...data, attempts: [...legacy, ...fromNodes].sort((a, b) => a.startedAt - b.startedAt) }
+  }
+  if (node.kind === 'exam') return { ...(node as NodeRecord<'exam'>), data: withAttempts((node as NodeRecord<'exam'>).data) }
   if (!isExamFileNode(node)) return undefined
   return {
     ...(node as unknown as NodeRecord<'exam'>),
     kind: 'exam',
-    data: node.data.exam ?? EMPTY_EXAM,
+    data: withAttempts(node.data.exam ?? EMPTY_EXAM),
   } as NodeRecord<'exam'>
 }
 
-/** 全部试卷记录（旧 exam 节点 + 新试卷文件节点），按创建时间稳定排序。 */
+/** All exam records (legacy exam nodes + new exam file nodes), stably sorted by creation time. */
 export function examRecordsOf(store: LearnStore): NodeRecord<'exam'>[] {
   const out: NodeRecord<'exam'>[] = []
   for (const node of Object.values(store.nodes)) {
-    if (node.kind === 'exam') out.push(node as NodeRecord<'exam'>)
-    else if (isExamFileNode(node)) out.push(examRecordOf(store, node.id) as NodeRecord<'exam'>)
+    if (node.kind === 'exam') {
+      // Legacy exam nodes also go through examRecordOf: attempts are standalone nodes hung below, not data.attempts
+      const rec = examRecordOf(store, node.id)
+      if (rec) out.push(rec)
+    } else if (isExamFileNode(node)) out.push(examRecordOf(store, node.id) as NodeRecord<'exam'>)
   }
   return out.sort((a, b) => a.createdAt - b.createdAt)
 }

@@ -23,7 +23,7 @@ describe('noticeCacheDisk 主进程磁盘缓存', () => {
     try {
       await fsp.rm(tmpDir, { recursive: true, force: true })
     } catch {
-      // 忽略清理临时目录错误
+      // Ignore errors cleaning up the temp directory
     }
   })
 
@@ -42,7 +42,7 @@ describe('noticeCacheDisk 主进程磁盘缓存', () => {
     const readBack = await getCachedNoticeImage(url)
     expect(readBack).toBe(dataUrl)
 
-    // 验证文件实际存在于磁盘上
+    // Verify the file actually exists on disk
     const hash = hashNoticeImageUrl(url)
     const fileOnDisk = path.join(getNoticeImageCacheDir(), `${hash}.json`)
     const exists = await fsp.stat(fileOnDisk).then(() => true).catch(() => false)

@@ -33,7 +33,7 @@ describe('LaTeX 源码渲染 (renderLatex)', () => {
     expect(html).toContain('>1<')
     expect(html).toContain('1.1')
     expect(html).toContain('>2<')
-    // \ref 拿到的是章节编号而不是问号
+    // \ref resolves to the section number, not a question mark
     expect(html).toMatch(/latex-ref[^>]*>1</)
   })
 
@@ -64,14 +64,14 @@ e^{i\\pi}+1=0
 \\end{equation}
 见式 \\eqref{eq:euler}。`)
     const html = renderLatex(src)
-    // 渲染阶段只出占位符（KaTeX 很贵，留到 DOM 里按视野补，见 lib/latex/hydrate）
+    // Rendering emits placeholders only (KaTeX is expensive; filled in the DOM on view, see lib/latex/hydrate)
     expect(html).toContain('data-latex')
     expect(html).not.toContain('katex')
     expect(html).toContain('latex-math-block')
     expect(html).toContain('(1)')
     expect(html).toMatch(/latex-ref[^>]*>\(1\)</)
 
-    // 补水之后才是真正的公式
+    // After hydration the real formulas are there
     const host = document.createElement('div')
     host.innerHTML = html
     document.body.appendChild(host)
@@ -92,7 +92,7 @@ d &= e
     const katex = renderLatexMath(normalizeMathEnv('\\begin{align*}a&=b\\\\c&=d\\end{align*}'), true)
     expect(katex).toContain('katex')
     expect(katex).not.toContain('latex-math-raw')
-    // 编号 / 标签是排版层的事，不能让 KaTeX 看见
+    // Numbering / labels are a typesetting concern; KaTeX must not see them
     expect(renderLatexMath('\\label{eq:x}\\tag{A} x=1', true)).not.toContain('\\label')
   })
 
@@ -208,9 +208,10 @@ d &= e
   })
 
   /*
-   * LaTeX 排版里字号的写法是 text-[13px] 这类固定 px，不跟 .note-preview 的
-   * font-size（em 体系）走。只改 --doc-scale 的话，别的正文放大了、TeX 页面不动，
-   * 看起来就是「.tex 页签不能缩放」。CSS 里用 zoom 补齐这一层，这条守住它。
+   * In LaTeX typesetting, font size is written as a fixed px like text-[13px], not derived from the
+   * .note-preview font-size (em system). Changing only --doc-scale enlarges other body text while
+   * the TeX page stays put, which looks like "the .tex tab cannot be scaled". CSS zoom closes this
+   * gap; this test guards that.
    */
   it('LaTeX 预览跟着 --doc-scale 缩放，打印时回到 100%', () => {
     const css = readFileSync('src/styles/typography.css', 'utf8')

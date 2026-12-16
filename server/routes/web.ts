@@ -11,8 +11,8 @@ webRouter.post('/fetch', async (c) => {
 })
 
 /**
- * 网页反向安全剥除代理：供普通浏览器在 <iframe> 中内嵌阅读外部学习资料
- * 剥除 X-Frame-Options 与 CSP frame-ancestors 拦截，注入 <base> 标签保留外链相对寻址
+ * Reverse safety-stripping proxy for web pages: lets a regular browser embed external study material in an <iframe>.
+ * Strips X-Frame-Options and CSP frame-ancestors blocking, and injects a <base> tag to preserve relative addressing of external links.
  */
 webRouter.get('/proxy', async (c) => {
   const targetUrl = c.req.query('url')
@@ -34,7 +34,7 @@ webRouter.get('/proxy', async (c) => {
     let body = await upstream.text()
 
     if (contentType.includes('text/html')) {
-      // 注入 <base href="..."> 确保外部网页的相对 CSS/图片/JS 能正确加载
+      // Inject <base href="..."> so relative CSS/images/JS of external pages load correctly
       const baseTag = `<base href="${targetUrl}">`
       if (body.includes('<head>')) {
         body = body.replace('<head>', `<head>${baseTag}`)
@@ -47,7 +47,7 @@ webRouter.get('/proxy', async (c) => {
 
     const headers = new Headers()
     headers.set('Content-Type', contentType)
-    // 允许任何同源或本地 <iframe> 挂载
+    // Allow any same-origin or local <iframe> to embed the page
     headers.delete('X-Frame-Options')
     headers.delete('Content-Security-Policy')
 

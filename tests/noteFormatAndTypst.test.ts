@@ -161,40 +161,40 @@ _My *work* is hard._ (名词) 与 _I *work* every day._ (动词)。
 `
     const html = renderTypst(sample)
 
-    // 1. #set 指令被正确吸收，不作为纯文本泄漏
+    // 1. #set directives are absorbed correctly, not leaked as plain text
     expect(html).not.toContain('#set document')
     expect(html).not.toContain('#set page')
     expect(html).not.toContain('#set heading')
 
-    // 2. #align(center) 居中与标题文字渲染
+    // 2. #align(center) centering and heading text render
     expect(html).toContain('typst-align')
     expect(html).toContain('text-center')
     expect(html).toContain('英语语法 · 词性九类')
     expect(html).toContain('font-size: 17pt')
     expect(html).toContain('Typst 语法示例文档')
 
-    // 3. 标题编号受 #set heading(numbering: "1.") 驱动
+    // 3. Heading numbering driven by #set heading(numbering: "1.")
     expect(html).toContain('1. 核心认知')
     expect(html).toContain('2. 判定流程')
     expect(html).toContain('3. 词性分类表')
 
-    // 4. 斜体与粗体嵌套与标点正常生效
+    // 4. Nested italic/bold and punctuation work normally
     expect(html).toContain('typst-italic')
     expect(html).toContain('typst-bold')
     expect(html).toContain('work')
 
-    // 5. #block 边框与内边距样式解析
+    // 5. #block border and padding styles parse
     expect(html).toContain('typst-block')
     expect(html).toContain('border-left: 2pt solid #a8432f')
     expect(html).toContain('padding-left: 8pt')
     expect(html).toContain('铁律：')
 
-    // 6. #raw 行内代码转义
+    // 6. #raw inline code escaping
     expect(html).toContain('typst-code')
     expect(html).toContain('-tion')
     expect(html).toContain('-ment')
 
-    // 7. #table 表格与表头解析
+    // 7. #table table and header parsing
     expect(html).toContain('typst-table')
     expect(html).toContain('<table')
     expect(html).toContain('<thead')

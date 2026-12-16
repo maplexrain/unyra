@@ -40,7 +40,7 @@ describe('DeepSeek 搜索与抓取设置 (settings)', () => {
     expect(ref?.apiKey).toBe('sk-deepseek-official-key')
     expect(ref?.provider.id).toBe('deepseek')
 
-    // 默认未配置独立 search.apiKey 时直接复用提供商 Key
+    // Reuse the provider key by default when no standalone search.apiKey is configured
     expect(resolveSearchApiKey(settings)).toBe('sk-deepseek-official-key')
   })
 
@@ -210,25 +210,25 @@ describe('DeepSeek Search & Fetch 客户端 API 调用', () => {
       )
     })
 
-    // 1. 未指定 count 时默认 5 条（防止大体积打满 32k 沙箱输出）
+    // 1. Default to 5 results when count is unset (prevents a large payload filling the 32k sandbox output)
     const r1 = await callDeepSeekSearch({ query: '测试默认' }, 'sk-test')
     expect(r1.ok).toBe(true)
     expect(sentBody?.count).toBe(5)
 
-    // 2. 传 maxResults: 3 时正确映射为 count: 3
+    // 2. maxResults: 3 maps to count: 3
     const r2 = await callDeepSeekSearch({ query: '测试别名', maxResults: 3 } as any, 'sk-test')
     expect(r2.ok).toBe(true)
     expect(sentBody?.count).toBe(3)
 
-    // 3. 传 limit: 4 时正确映射为 count: 4
+    // 3. limit: 4 maps to count: 4
     await callDeepSeekSearch({ query: '测试 limit', limit: 4 } as any, 'sk-test')
     expect(sentBody?.count).toBe(4)
 
-    // 4. 字符串数字 "2" 解析为 2
+    // 4. String number "2" parses to 2
     await callDeepSeekSearch({ query: '测试字符串数字', count: '2' as any }, 'sk-test')
     expect(sentBody?.count).toBe(2)
 
-    // 5. query 别名 q / keyword
+    // 5. query aliases q / keyword
     await callDeepSeekSearch({ q: '别名查询' } as any, 'sk-test')
     expect(sentBody?.query).toBe('别名查询')
   })
@@ -248,7 +248,7 @@ describe('DeepSeek Search & Fetch 客户端 API 调用', () => {
       'sk-test-fetch-key',
     )
 
-    // 关键契约：ok 为 false，content 恒定是 string（空字符串），绝不会是 undefined
+    // Key contract: when ok is false, content is always a string (empty string), never undefined
     expect(res.ok).toBe(false)
     expect(res.title).toBe('')
     expect(res.content).toBe('')
@@ -386,7 +386,7 @@ describe('沙箱中的 fetch 与 web.search 工具调用', () => {
       logs,
     )
 
-    // 检查 api 结构
+    // Check the api shape
     expect(typeof api.fetch).toBe('function')
     const webApi = api.web as Record<string, unknown>
     expect(typeof webApi.fetch).toBe('function')
@@ -394,21 +394,21 @@ describe('沙箱中的 fetch 与 web.search 工具调用', () => {
     expect(webApi.read).toBeUndefined()
     expect(webApi.webFetch).toBeUndefined()
 
-    // 1. 测试 api.fetch 对象形式
+    // 1. api.fetch object form
     const r1 = await (api.fetch as Function)({ url: 'https://example.com/item' })
     expect(r1).toEqual({ ok: true, title: '测试页', content: '# 测试正文' })
     expect(fetchCalledWith).toEqual({ url: 'https://example.com/item' })
 
-    // 2. 测试 api.fetch 字符串形式
+    // 2. api.fetch string form
     const r2 = await (api.fetch as Function)('https://example.com/str')
     expect(r2).toEqual({ ok: true, title: '测试页', content: '# 测试正文' })
     expect(fetchCalledWith).toEqual({ url: 'https://example.com/str' })
 
-    // 3. 测试 api.web.fetch
+    // 3. api.web.fetch
     const r3 = await (webApi.fetch as Function)({ url: 'https://example.com/web' })
     expect(r3).toEqual({ ok: true, title: '测试页', content: '# 测试正文' })
 
-    // 4. 测试 api.web.search 支持对象入参及别名
+    // 4. api.web.search accepts an object arg and aliases
     const r4 = await (webApi.search as Function)({
       query: '深度学习',
       maxResults: 5,
@@ -421,14 +421,14 @@ describe('沙箱中的 fetch 与 web.search 工具调用', () => {
       need_content: true,
     })
 
-    // 5. 测试 api.web.search 支持 (query, opts) 入参
+    // 5. api.web.search accepts (query, opts) args
     await (webApi.search as Function)('机器学习', { count: 3 })
     expect(searchCalledWith).toEqual({
       query: '机器学习',
       count: 3,
     })
 
-    // 6. 测试 api.fetch 别名 link
+    // 6. api.fetch alias link
     await (api.fetch as Function)({ link: 'https://example.com/alias-link' })
     expect(fetchCalledWith).toEqual({
       link: 'https://example.com/alias-link',

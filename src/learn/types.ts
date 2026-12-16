@@ -1,14 +1,15 @@
 /**
- * 学习域类型门面（facade）。
+ * Type facade for the learning domain.
  *
- * 原先的单文件实现按域拆进本目录的 types/（node / tabs / media / essay /
- * memory / workflow / store / utils），这里是唯一的对外出口：全仓库对
- * `learn/types` 的既有导入（`from '../../learn/types'` 等）一行不改，
- * 靠下面的**原名转发**接住。tsconfig 开了 verbatimModuleSyntax——
- * 类型用 `export type` 转发、值用 `export` 转发，两者不可混写。
+ * The former single-file implementation was split by domain into types/ under this directory
+ * (node / tabs / media / essay / memory / workflow / store / utils); this file is the single
+ * public entry: existing repo-wide imports of `learn/types` (`from '../../learn/types'`, etc.)
+ * stay untouched, carried by the **name re-exports** below. tsconfig enables
+ * verbatimModuleSyntax — types are re-exported with `export type`, values with `export`, and the
+ * two must not be mixed.
  */
 
-/* ---------- 节点 / 文档 / 大纲 / 注解（types/node） ---------- */
+/* ---------- Nodes / documents / outline / annotations (types/node) ---------- */
 export type {
   MasteryStatus,
   DocKind,
@@ -19,10 +20,14 @@ export type {
   MethodEntry,
   MethodStore,
   AnnotationKind,
+  GlossKind,
+  GlossSource,
+  Gloss,
   AnnotationStyle,
   AnnotationRect,
   AnnotationAnchor,
   Annotation,
+  AnnotationPatch,
   AnnotationTurn,
   DocNotepadItem,
   AiqaChatMessage,
@@ -38,7 +43,7 @@ export {
   isDocKind,
 } from './types/node'
 
-/* ---------- 页签 / 收藏（types/tabs） ---------- */
+/* ---------- Tabs / favorites (types/tabs) ---------- */
 export type {
   TabRef,
   AgentTabRef,
@@ -50,7 +55,7 @@ export type {
   FavoriteItem,
 } from './types/tabs'
 
-/* ---------- 视频 / 项目 / 文件节点（types/media） ---------- */
+/* ---------- Video / project / file nodes (types/media) ---------- */
 export type {
   VideoResource,
   VideoChapter,
@@ -62,16 +67,16 @@ export type {
   FileNodeEntity,
 } from './types/media'
 
-/* ---------- 记忆（types/memory） ---------- */
+/* ---------- Memory (types/memory) ---------- */
 export type { MemoryType, MemoryItem, MemoryStore, PersonalMemory } from './types/memory'
 
-/* ---------- 工作流（types/workflow） ---------- */
+/* ---------- Workflow (types/workflow) ---------- */
 export type { WorkflowEntry, WorkflowBook } from './types/workflow'
 
-/* ---------- 顶层 store / 滚动 / 临时变量（types/store） ---------- */
+/* ---------- Top-level store / scroll / temp variables (types/store) ---------- */
 export type { LearnStore, DocScroll, TmpEntry, TmpStore } from './types/store'
 export type { GoalKnowledgeItem } from './types/knowledge'
-/* ---------- 取值 / 兜底小工具（types/utils） ---------- */
+/* ---------- Lookup / fallback helpers (types/utils) ---------- */
 export { notesOf, docOf, superDocsOf } from './types/utils'
 
 export type { Conversation } from '../agent/types'

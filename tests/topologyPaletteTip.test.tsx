@@ -1,7 +1,8 @@
 // @vitest-environment happy-dom
 /**
- * 拓扑图左侧节点菜单：一级项为 文档 / 文件 / 视频 / 目录 / 网页 / 归纳节点，
- * 文件组默认展开二级项；拖拽镜头时通过 is-hidden 收起。
+ * Bottom node menu of the topology graph: top-level items are doc / file / video / directory / web
+ * / summary node; the file group expands its second-level items by default; while dragging the
+ * camera it collapses via is-hidden.
  */
 import { act, createElement, createRef } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
@@ -43,13 +44,13 @@ describe('拓扑图左侧节点菜单', () => {
     expect(Array.from(subItems).map((item) => item.getAttribute('data-palette-label'))).toEqual([
       '试卷', '超级文档', '课堂', 'Markdown', 'TXT', 'Tex', 'Word',
     ])
-    // 超级文档 / 课堂是带 viewer 的文件节点，不是旧的独立节点类型
+    // Super doc / classroom are file nodes with a viewer, not the old standalone node types
     expect(subItems[1].getAttribute('data-palette-kind')).toBe('file')
     expect(subItems[1].getAttribute('data-palette-preset')).toBe('superdoc')
     expect(subItems[2].getAttribute('data-palette-kind')).toBe('file')
     expect(subItems[2].getAttribute('data-palette-preset')).toBe('classroom')
 
-    // 文件类二级项按后缀 / 第二后缀拿不同图标
+    // File-type second-level items take different icons by extension / second extension
     const iconKinds = Array.from(subItems).map((item) =>
       item.querySelector('[data-file-kind]')?.getAttribute('data-file-kind'),
     )
@@ -60,7 +61,7 @@ describe('拓扑图左侧节点菜单', () => {
     expect(host.querySelector('[data-palette-sub="file"]')).toBeNull()
   })
 
-  it('拖拽镜头时通过 is-hidden 收起，CSS 是左侧固定宽纵向面板', () => {
+  it('拖拽镜头时通过 is-hidden 收起，CSS 是底部左对齐的横向面板', () => {
     host = document.createElement('div')
     document.body.appendChild(host)
     root = createRoot(host)
@@ -73,13 +74,17 @@ describe('拓扑图左侧节点菜单', () => {
 
     const css = readFileSync('src/styles/topology-chrome.css', 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
     const block = css.match(/\.topo-palette\s*\{[^}]*\}/)?.[0] ?? ''
-    expect(block).toContain('width: 176px')
-    expect(block).toContain('max-height: calc(100% - 13.5rem)')
-    expect(block).toContain('overflow-y: auto')
+    expect(block).toContain('flex-wrap: wrap')
+    expect(block).toContain('max-width: calc(100% - 10rem)')
     expect(block).toContain('border-radius: 10px')
+    // No longer a fixed-width vertical panel on the left
+    expect(block).not.toContain('width: 176px')
+    expect(block).not.toContain('overflow-y: auto')
+    expect(host.querySelector('.topo-palette')?.className).toContain('bottom-4')
+    expect(host.querySelector('.topo-palette')?.className).toContain('left-4 ')
     const hidden = css.match(/\.topo-palette\.is-hidden\s*\{[^}]*\}/)?.[0] ?? ''
     expect(hidden).toContain('opacity: 0')
-    expect(hidden).toContain('translate: -14px 0')
+    expect(hidden).toContain('translate: 0 14px')
     expect(hidden).toContain('pointer-events: none')
   })
 })

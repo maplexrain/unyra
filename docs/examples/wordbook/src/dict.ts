@@ -1,11 +1,12 @@
 /**
- * 释义查询：有道词典的免费词条接口（中文释义 + 音标，不需要 key）。
+ * Meaning lookup: Youdao's free entry endpoint (Chinese meanings + phonetics, no key needed).
  *
- * 为什么不用 dictionaryapi.dev：它只有英文释义，而且跨境请求经常一两秒。
- * 这里改成中文词条，并做两层「不让人等」：
- *   1. 划词一开始就 prefetch（见 main.tsx 的 page:selection），不是点了才发；
- *   2. 同一个词只发一次，后续读缓存。
- * 查不到不算错误——单词本允许「先记下来，释义以后补」，面板里可以手填。
+ * Why not dictionaryapi.dev: it only returns English definitions, and cross-border requests
+ * often take a second or two. This one returns Chinese entries, with two layers of "no waiting":
+ *   1. prefetch as soon as a word is selected (see page:selection in main.tsx), not on click;
+ *   2. each term is requested once, afterwards served from cache.
+ * A miss is not an error — the wordbook allows "save it now, fill the meaning later", and the
+ * panel lets you type one manually.
  */
 import { http, log } from 'unyra'
 import { parseYoudao, type LookupResult } from './youdao'
@@ -34,7 +35,7 @@ async function fetchLookup(word: string): Promise<LookupResult | null> {
   }
 }
 
-/** 划词时先发出去：同一个词只发一次，点「加入」时通常已经有结果 */
+/** Sent out while selecting: each term requested once, so clicking "Add" usually already has a result */
 export function prefetch(term: string): Promise<LookupResult | null> {
   const word = normalizeTerm(term)
   if (!word || /\s/.test(word)) return Promise.resolve(null)

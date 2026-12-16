@@ -1,21 +1,22 @@
 // @vitest-environment happy-dom
 /**
- * Vim 输入法自动切换（lib/imeSwitch）的单元用例：
- * 钉的是「普通模式切英文直通、插入模式恢复原输入法」这条状态机，以及三个 no-op 口
- * （vim 没开、开关关着、本来就是英文键盘）。桥是注入的假货——真实换布局走 screenHelper。
+ * Unit tests for Vim IME auto-switch (lib/imeSwitch): pins the state machine "normal mode
+ * switches to English passthrough, insert mode restores the original IME", plus three no-op
+ * paths (vim off, toggle off, already English keyboard). The bridge is an injected fake — real
+ * layout switching goes through screenHelper.
  */
 import { describe, it, expect, beforeEach } from 'vitest'
 import { onVimModeChanged, isVimImeSwitchEnabled, setVimImeSwitchEnabled } from '../src/lib/imeSwitch'
 import { setVimEnabled } from '../src/lib/vimSettings'
 
-/** 一枚中文输入法的 HKL（低 16 位 = 0x0804 简体中文） */
+/** HKL of a Chinese IME (low 16 bits = 0x0804 Simplified Chinese) */
 const PINYIN_HKL = 0x08040804
 const EN_US_HKL = 0x04090409
 
 let currentHkl: number = PINYIN_HKL
 const calls: Array<{ op: 'get' | 'set'; hkl?: number }> = []
 
-// 测试桩只挂 imeSwitch 认识的两个方法，其余 tools 成员缺失
+// The test stub exposes only the two methods imeSwitch knows; the rest of the tools members are absent
 ;(window as any).mojiNative = {
   tools: {
     imeGetActive: async () => {
@@ -30,7 +31,7 @@ const calls: Array<{ op: 'get' | 'set'; hkl?: number }> = []
   },
 }
 
-/** onVimModeChanged 是发后不管的异步：让微任务与计时器都跑完再断言 */
+/** onVimModeChanged is fire-and-forget async: let microtasks and timers finish before asserting */
 const settle = () => new Promise<void>((r) => setTimeout(r, 10))
 
 beforeEach(() => {
@@ -50,7 +51,7 @@ describe('vim 输入法自动切换 (imeSwitch)', () => {
   })
 
   it('进普通模式：记住当前输入法并切到英文直通；回插入模式恢复原输入法', async () => {
-    onVimModeChanged(false) // Esc：普通模式
+    onVimModeChanged(false) // Esc: normal mode
     await settle()
     expect(calls).toEqual([
       { op: 'get' },
@@ -58,7 +59,7 @@ describe('vim 输入法自动切换 (imeSwitch)', () => {
     ])
     expect(currentHkl).toBe(EN_US_HKL)
 
-    onVimModeChanged(true) // i：回插入模式
+    onVimModeChanged(true) // i: back to insert mode
     await settle()
     expect(calls[calls.length - 1]).toEqual({ op: 'set', hkl: PINYIN_HKL })
     expect(currentHkl).toBe(PINYIN_HKL)
@@ -71,7 +72,7 @@ describe('vim 输入法自动切换 (imeSwitch)', () => {
     expect(calls).toEqual([{ op: 'get' }])
     onVimModeChanged(true)
     await settle()
-    // 没切过就不该乱恢复
+    // If nothing was switched, don't restore blindly
     expect(calls).toEqual([{ op: 'get' }])
     expect(currentHkl).toBe(EN_US_HKL)
   })

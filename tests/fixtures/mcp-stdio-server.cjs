@@ -1,14 +1,14 @@
 #!/usr/bin/env node
 /**
- * 测试用的最小 MCP stdio 服务端（tests/mcpStdio.test.ts 的对手方）：
- * 按行读 JSON-RPC、按行回；实现 initialize / tools/list / tools/call 三个方法。
+ * Minimal MCP stdio server for tests (counterpart to tests/mcpStdio.test.ts):
+ * reads JSON-RPC line by line, replies line by line; implements initialize / tools/list / tools/call.
  *
- * 几个专门为用例留的口子：
- * - `--tag <v>`：回显进 `pid` 工具的结果（验证会话复用与「配置变了换进程」）；
- * - `--fail-fast`：收到 initialize 立刻写 stderr 并退出 3（验证「起不来」的回执）；
- * - `kill` 工具：不回执直接退出 9（验证「调用中进程没了」）；
- * - `slow` 工具：2 秒后才回（验证超时即拆会话）；
- * - 启动时往 **stdout** 打一行非 JSON 横幅（真实服务常有的噪声，客户端应忽略）。
+ * A few hooks kept for the cases:
+ * - `--tag <v>`: echoed into the `pid` tool result (verifies session reuse and "new process when config changes");
+ * - `--fail-fast`: writes to stderr and exits 3 right after initialize (verifies the "won't start" receipt);
+ * - `kill` tool: exits 9 without replying (verifies "process died during the call");
+ * - `slow` tool: replies after 2 seconds (verifies timeout tears down the session);
+ * - On startup prints a non-JSON banner to stdout (noise common in real services; the client must ignore it).
  */
 const readline = require('node:readline')
 
@@ -18,7 +18,7 @@ const TAG = (() => {
 })()
 const FAIL_FAST = process.argv.includes('--fail-fast')
 
-// 故意打一行非 JSON：客户端应当忽略它而不是把整条流判死
+// Deliberately print a non-JSON line: the client must ignore it instead of writing off the whole stream
 process.stdout.write('mcp-fixture-server starting...\n')
 
 const TOOLS = [

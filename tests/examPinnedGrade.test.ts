@@ -1,12 +1,14 @@
 // @vitest-environment happy-dom
 /**
- * 阅卷对象**钉住**（makeExamDeps 的 PinnedExam）的单元用例。
+ * Unit tests for pinning the grading target (the PinnedExam of makeExamDeps).
  *
- * 判分是一轮几十秒的对话，中间学习者完全可能开另一份卷子、作答、交卷——
- * 「最新待判分」当场换了人。钉住之前，不带 attemptId 的 api.exam.read() 回的是
- * **新卷**、api.exam.grade() 落到**新卷**的 attempt 上——判分与错题讲解全错位
- * （「判题的时候开另一个考试，判题错乱」的事故现场）。这里的用例把口径钉死：
- * 钉住的轮次，读、判、讲只认那一份卷子；不钉时保持原口径（最新待判分优先）。
+ * Grading is a conversation of tens of seconds; the learner may well open another paper,
+ * answer it, and submit mid-way — the "latest pending grade" changes hands on the spot. Before
+ * pinning, api.exam.read() without an attemptId returned the **new paper**, and
+ * api.exam.grade() landed on the **new paper's** attempt — grading and error explanations were
+ * all misaligned (the "opened another exam while grading, grading scrambled" incident scene).
+ * These cases pin the baseline: for a pinned turn, read/grade/explanation recognize only that
+ * one paper; when not pinned, the old baseline stays (latest pending grade first).
  */
 import { describe, expect, it } from 'vitest'
 import type { Exam, ExamAttempt } from '../src/learn/exam'
@@ -44,7 +46,7 @@ const paper = (id: string, createdAt: number, attempts: ExamAttempt[]): Exam => 
   attempts,
 })
 
-/** A 卷先交（正在阅），B 卷后交（判分进行中学习者又开又交的另一场） */
+/** Paper A submitted first (being graded), paper B submitted later (another session the learner opened and submitted while grading was in progress) */
 function makeStore(): LearnStore {
   const exam = (e: Exam) => ({
     id: e.id, goalId: 'g1', kind: 'exam' as const, title: e.title, createdAt: e.createdAt, updatedAt: T0,
@@ -52,6 +54,10 @@ function makeStore(): LearnStore {
   })
   return {
     ...emptyLearnStore(),
+    // Answer records are now standalone nodes under the paper; node creation requires the target to exist
+    goals: [{ id: 'g1', title: '极限', question: '极限', rootNodeId: 'n1', createdAt: T0, updatedAt: T0 }],
+    activeGoalId: 'g1',
+    activeNodeId: 'n1',
     nodes: {
       n1: { id: 'n1', goalId: 'g1', kind: 'doc', title: '极限', createdAt: T0, updatedAt: T0, data: { teaching: '', description: '', status: 'learning', annotationIds: [], origin: 'user' } },
       eA: exam(paper('eA', T0, [attempt('aA', 'submitted', T0 + 60_000)])),
@@ -88,7 +94,7 @@ describe('阅卷对象钉住（PinnedExam）', () => {
     const eB = examByIdInStore(state.store, 'eB')!
     expect(eA.attempts[0].status).toBe('graded')
     expect(eA.attempts[0].passed).toBe(false)
-    // B 卷纹丝不动：它的阅卷轮还没开始
+    // Paper B untouched: its grading turn has not started yet
     expect(eB.attempts[0].status).toBe('submitted')
   })
 
@@ -99,7 +105,7 @@ describe('阅卷对象钉住（PinnedExam）', () => {
     const payload = JSON.parse(deps.readExam()) as { paper: { id: string }; attempt: { startedAt: string } }
     expect(payload.paper.id).toBe('eA')
 
-    // 对照：不钉住的旧口径读最新卷
+    // Control: the unpinned old baseline reads the latest paper
     const plain = makeExamDeps(host, 'n1')
     const plainPayload = JSON.parse(plain.readExam()) as { paper: { id: string } }
     expect(plainPayload.paper.id).toBe('eB')
@@ -123,7 +129,7 @@ describe('阅卷对象钉住（PinnedExam）', () => {
     const res = deps.gradeExam({ passed: true, summary: '不该落到任何卷子上' })
     expect(res.ok).toBe(false)
 
-    // 两份卷子都原样
+    // Both papers are as-is
     expect(examByIdInStore(state.store, 'eA')!.attempts[0].status).toBe('submitted')
     expect(examByIdInStore(state.store, 'eB')!.attempts[0].status).toBe('submitted')
   })

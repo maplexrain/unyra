@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { parseYoudao } from '../docs/examples/wordbook/src/youdao'
 
-/** 回归：有道把 `l.i` 放在 `tr[].l.i` 的数组里，解析要拿到中文、丢掉英文词典。 */
+/** Regression: Youdao puts `l.i` in the `tr[].l.i` array; parsing must take the Chinese and drop the English dictionary. */
 describe('有道词条解析', () => {
   it('取两条中文释义与音标', () => {
     const body = JSON.stringify({

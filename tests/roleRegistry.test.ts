@@ -1,5 +1,5 @@
 /**
- * role-work 的载入归一化：通道上限、坏数据剪掉、work 状态复位、旧 subagent 迁移。
+ * role-work load normalization: channel limits, trimming bad data, resetting work state, migrating legacy subagents.
  */
 import { describe, expect, it } from 'vitest'
 import { migrateLegacySubagents, normalizeChannels, normalizeWorks } from '../src/agent/roleWork/registry'

@@ -15,7 +15,7 @@ describe('受控进程事件驱动等待与一键运行 (process.wait & process.
 
   describe('1. baseProcessWait 事件驱动等待', () => {
     it('当进程正常退出时，立即精确唤醒并返回完整的 stdout 与 exitCode，而非睡眠盲等', async () => {
-      // 启动一个打印字符并退出的 node 进程
+      // Start a node process that prints a character and exits
       const createRes = await baseProcessCreate({
         command: 'node',
         args: ['-e', 'console.log("HELLO_ASYNC_EVENT"); process.exit(0)'],
@@ -37,11 +37,11 @@ describe('受控进程事件驱动等待与一键运行 (process.wait & process.
         expect(waitRes.exited).toBe(true)
         expect(waitRes.exitCode).toBe(0)
         expect(waitRes.stdout).toContain('HELLO_ASYNC_EVENT')
-        // 验证执行完成后立即唤醒，耗时合理，绝不需要硬等几秒
+        // Verify wake-up immediately after completion: elapsed is reasonable, no hard multi-second wait
         expect(elapsed).toBeLessThan(5000)
       }
 
-      // 对已经退出的进程再次调用 wait，应同步立即返回
+      // Calling wait again on an already-exited process returns immediately and synchronously
       const reWait = await baseProcessWait(pid)
       expect(reWait.ok).toBe(true)
       if (reWait.ok) {
@@ -53,7 +53,7 @@ describe('受控进程事件驱动等待与一键运行 (process.wait & process.
     })
 
     it('支持 matchText 就绪字符唤醒（针对常驻后台服务），就绪即刻返回且服务保持运行', async () => {
-      // 模拟后台常驻服务：先输出 READY 标记，然后保持睡眠不退出
+      // Simulate a persistent background service: print the READY marker first, then stay asleep without exiting
       const serverScript = `
         console.log("Server starting...");
         setTimeout(() => {
@@ -72,7 +72,7 @@ describe('受控进程事件驱动等待与一键运行 (process.wait & process.
       const pid = createRes.process_id
       await baseProcessStart(pid)
 
-      // 监听就绪字符
+      // Listen for the ready marker
       const waitRes = await baseProcessWait(pid, {
         matchText: 'Local: http://localhost:8080',
         timeoutMs: 10000,
@@ -81,16 +81,16 @@ describe('受控进程事件驱动等待与一键运行 (process.wait & process.
       expect(waitRes.ok).toBe(true)
       if (waitRes.ok) {
         expect(waitRes.matched).toBe(true)
-        expect(waitRes.exited).toBe(false) // 服务仍在运行中，未被杀死！
+        expect(waitRes.exited).toBe(false) // The service is still running, not killed!
         expect(waitRes.stdout).toContain('Local: http://localhost:8080')
       }
 
-      // 清理常驻进程
+      // Clean up the persistent process
       await baseProcessDelete(pid)
     })
 
     it('当进程超时未退出时，返回 timedOut: true 标记', async () => {
-      // 启动一个长时间休眠的进程
+      // Start a process that sleeps for a long time
       const createRes = await baseProcessCreate({
         command: 'node',
         args: ['-e', 'setTimeout(() => {}, 10000)'],
@@ -102,7 +102,7 @@ describe('受控进程事件驱动等待与一键运行 (process.wait & process.
       const pid = createRes.process_id
       await baseProcessStart(pid)
 
-      // 设置 200ms 超时
+      // Set a 200ms timeout
       const waitRes = await baseProcessWait(pid, { timeoutMs: 200 })
       expect(waitRes.ok).toBe(true)
       if (waitRes.ok) {
@@ -165,7 +165,7 @@ describe('受控进程事件驱动等待与一键运行 (process.wait & process.
       expect(typeof (api.process as any).run).toBe('function')
       expect(typeof (api.process as any).wait).toBe('function')
 
-      // 验证通过沙盒 api.process.run 调用
+      // Verify the call goes through the sandbox api.process.run
       const runRes = await (api.process as any).run({
         command: 'node',
         args: ['-e', 'console.log("SANDBOX_RUN_OK")'],

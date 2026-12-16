@@ -1,6 +1,6 @@
 /**
- * 极小的 ZIP 写入器：只做 deflate + UTF-8 文件名，够插件单文件包用。
- * 不依赖第三方包，避免给插件构建流程再塞一个压缩库。
+ * Minimal ZIP writer: deflate + UTF-8 filenames, enough for the plugin single-file package.
+ * No third-party dependency, to keep another compression library out of the plugin build.
  */
 import { deflateRawSync } from 'node:zlib'
 import { writeFileSync } from 'node:fs'

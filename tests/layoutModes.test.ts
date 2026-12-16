@@ -60,7 +60,7 @@ describe('自动排列：分层折叠 / 纯密铺', () => {
     const view = deriveCanvas(store, 'g1', { version: 2, positions: {}, layoutMode: 'folded' })
     const children = view.cards
       .filter((card) => card.uuid.startsWith('c'))
-      // 先按列（x）再按列内行（y）：列优先时顺序应与创建顺序一致
+      // Sort by column (x) first, then by in-column row (y): column-first order should match creation order
       .sort((a, b) => a.x - b.x || a.y - b.y)
       .map((card) => card.uuid)
     expect(children).toEqual(['c0', 'c1', 'c2', 'c3', 'c4'])
@@ -79,7 +79,7 @@ describe('自动排列：分层折叠 / 纯密铺', () => {
       .sort((a, b) => a - b)
       .map((x) => view.cards.filter((card) => card.uuid.startsWith('c') && card.x === x).map((card) => card.y).sort((a, b) => a - b))
     expect(columns.length).toBeGreaterThan(1)
-    // 每一列的第一行都必须和别的列错开，且后续行也不会恰好共线
+    // The first row of every column must be offset from other columns, and later rows must not happen to line up
     for (let i = 0; i < columns.length; i += 1) {
       for (let j = i + 1; j < columns.length; j += 1) {
         expect(Math.abs(columns[i][0] - columns[j][0])).toBeGreaterThanOrEqual(12)

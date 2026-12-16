@@ -1,11 +1,14 @@
 // @vitest-environment happy-dom
 /**
- * SERP 解析与搜索地址的用例（见 lib/web/serp 与 learn/webSearch）。
+ * Cases for SERP parsing and search URLs (see lib/web/serp and learn/webSearch).
  *
- * 断言只写「输入什么 HTML、得到什么结果」：每家引擎给一份按其结果块结构裁出来的
- * 最小样本（容器 / 标题链接 / 摘要与真实页面同构），解析不出（验证码页、空 HTML）
- * 就必须回空数组——调用方据此把「换一个引擎」说进回执，绝不静默吞掉。
- * DOMParser 由 happy-dom 提供（文件头的 environment pragma），生产里是渲染层的原生实现。
+ * Assertions only state "what HTML goes in, what result comes out": each engine gets a
+ * minimal sample trimmed to its result-block structure (container / title link /
+ * snippet, isomorphic to the real page); when parsing yields nothing (captcha page,
+ * empty HTML) it must return an empty array — the caller then reports "switch to another
+ * engine" in the reply, never silently swallowing it. DOMParser is provided by happy-dom
+ * (the environment pragma at the file header); in production it is the render layer's
+ * native implementation.
  */
 import { describe, expect, it } from 'vitest'
 import { parseSerp, planFallback, serpUrl, SEARCH_ENGINES, weakEngines } from '../src/lib/web/serp'
@@ -58,7 +61,7 @@ describe('parseSerp', () => {
   })
 
   it('bing 的跳转链解回真实地址（读原文不必再过会 403 的跳转器）', () => {
-    // u 参数 = 'a1' + base64url('https://example.com/real')，与真实 /ck/a 链同构
+    // The u param = 'a1' + base64url('https://example.com/real'), isomorphic to a real /ck/a link
     const encoded = Buffer.from('https://example.com/real', 'utf-8').toString('base64url')
     const html = `
       <li class="b_algo">
@@ -68,7 +71,7 @@ describe('parseSerp', () => {
     const rs = parseSerp('bing', html)
     expect(rs).toHaveLength(1)
     expect(rs[0]!.url).toBe('https://example.com/real')
-    // 解不出的跳转链原样保留（不猜）
+    // Unresolvable redirect links are kept as-is (no guessing)
     const html2 = `<li class="b_algo"><h2><a href="https://www.bing.com/ck/a?p=xyz">Odd</a></h2><p>s</p></li>`
     expect(parseSerp('bing', html2)[0]!.url).toBe('https://www.bing.com/ck/a?p=xyz')
   })

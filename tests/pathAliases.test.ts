@@ -93,7 +93,7 @@ describe('节点路径相对别名', () => {
       data: { path: '@nope/demo' },
     })
     expect(bad.ok).toBe(false)
-    // 旧 docs 裸相对路径仍保留，不能被强行改成 @goal
+    // Legacy docs bare relative paths are kept; they must not be forced into @goal
     expect(canonicalProjectPath('代码练习')).toBe('代码练习')
   })
 })

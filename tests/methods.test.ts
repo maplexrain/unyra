@@ -1,9 +1,12 @@
 /**
- * 持久化函数（method）的单元用例：建/覆盖/删/找，以及执行器真的把 api 注入进去了。
+ * Unit cases for persisted methods: create / overwrite / delete / find, and that the
+ * executor really injects the api.
  *
- * 关键的两条：一是「同名覆盖」（覆盖被改成另建一份的话，超级文档的按钮就调到旧版了）；
- * 二是 runMethodEntry 里 api 是第一个参数、实参跟在后面——这条签名承诺写进了提示词，
- * 模型会照着写，错一点就是「超级文档点按钮报 api is not defined」。
+ * Two key rules: first, "same-name overwrite" (if overwrite became a separate new copy,
+ * superdoc buttons would call the old version); second, in runMethodEntry api is the first
+ * argument and the call arguments follow — this signature promise is written into the
+ * prompt, and the model writes to it; the slightest slip surfaces as "superdoc button
+ * reports api is not defined".
  */
 import { describe, expect, it } from 'vitest'
 
@@ -92,7 +95,7 @@ describe('method 的存储逻辑', () => {
       expect(second.updated).toBe(true)
       expect(second.store.methods?.g1).toHaveLength(1)
     }
-    // 另一个目标里同名是新的一条
+    // The same name in another goal is a new separate entry
     const other = upsertMethod(s, 'g2', { name: 'count', code: '((api) => 3)' }, AT)
     expect(other.ok).toBe(true)
     if (other.ok) expect(other.updated).toBe(false)
@@ -106,7 +109,7 @@ describe('method 的存储逻辑', () => {
     expect(listMethods(s, 'g1')[0].chars).toBe('((api) => 1)'.length)
     s = removeMethod(s, 'g1', '甲')
     expect(findMethod(s, 'g1', '甲')).toBeNull()
-    // 删别的目标不影响这里
+    // Deleting another goal's entry does not affect this one
     expect(removeMethod(s, 'g2', '不存在')).toBe(s)
   })
 })
@@ -124,7 +127,7 @@ describe('runMethodEntry 的执行语义', () => {
     }
     const code = '((api, a, b) => { const r = api.probe(a, b); return r + a + b })'
     const value = await runMethodEntry({ ...entry, code }, api, [1, 2])
-    expect(value).toBe('ok12') // 'ok' + 1 + 2：字符串拼接，同时证明 api 与两个实参都到位
+    expect(value).toBe('ok12') // 'ok' + 1 + 2: string concatenation, proving both api and the two call arguments arrive
     expect(seen).toEqual([1, 2])
   })
 

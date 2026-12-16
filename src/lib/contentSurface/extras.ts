@@ -16,16 +16,15 @@
  * source text.
  */
 import type { Annotation } from '../../learn/types'
-import { hydrateAnnotations, syncAnnotations, type AnnotationActions } from '../annotation'
+import { hydrateAnnotations, syncAnnotations } from '../annotation'
 import { bindTextRanges, type SurfaceKind } from './bind'
 
 export function mountExtras(
   root: HTMLElement,
   annotations: Annotation[],
-  actions: AnnotationActions | undefined,
   source?: string,
 ): () => void {
-  return hydrateAnnotations(root, annotations, actions, source)
+  return hydrateAnnotations(root, annotations, source)
 }
 
 export function patchExtras(

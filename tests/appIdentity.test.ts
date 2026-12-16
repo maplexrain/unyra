@@ -1,9 +1,9 @@
 /**
- * 应用身份的对账（见 electron/app/identity）。
+ * Reconciliation of app identity (see electron/app/identity).
  *
- * 钉的是「写岔了不会报错、只是图标悄悄变回 Electron 原子」的那几处：
- * 运行时用的 AUMID 必须与安装器写在快捷方式上的 appId 逐字一致；
- * 源码运行则必须另起一个身份，不能冒充安装版（踩过的坑见那份文件的注释）。
+ * Pinned down are the places where "a wrong write does not error, the icon just quietly reverts to the Electron atom":
+ * the runtime AUMID must match verbatim the appId the installer writes onto the shortcut;
+ * a source-run build must use a separate identity and must not impersonate the installed build (the pitfall is noted in that file's comments).
  */
 import { existsSync, readFileSync } from 'node:fs'
 import path from 'node:path'

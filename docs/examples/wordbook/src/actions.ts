@@ -1,6 +1,6 @@
 /**
- * 单词本的所有「动作」集中在这里：划词加入、朗读、切换已学、删除、重画页内标记。
- * 面板与入口都只调这里的函数，避免两处各写一份卡片口径。
+ * All wordbook actions live here: add from selection, speak, toggle learned, delete, repaint page marks.
+ * Both the panel and the entry points only call functions here, so the card format is written once.
  */
 import { page, ui, log } from 'unyra'
 import type { PluginMarkCard } from 'unyra'
@@ -20,8 +20,9 @@ function cardOf(entry: WordEntry): PluginMarkCard {
 }
 
 /**
- * 这条词在宿主里还有没有高亮。markId 在同一插件内唯一，宿主会跨页签找它，
- * 所以浮窗里改「已学」时，哪怕那一页在后台也能改到（不需要先切过去）。
+ * Whether this term still has a highlight in the host. markId is unique within this plugin;
+ * the host looks it up across tabs, so toggling "learned" from the panel updates the mark
+ * even when that page is in the background (no need to switch to it first).
  */
 function markVisible(entry: WordEntry): boolean {
   return !!entry.markId
@@ -39,13 +40,13 @@ function paint(entry: WordEntry, occurrence = entry.occurrence ?? 0): string | n
     bindMark(entry.id, id, active?.tabId ?? '', occurrence)
     return id
   } catch (err) {
-    // 没有打开的网页页签 / 锚点不在这一页：词照样进本子，只是这一页画不出来
+    // No open web tab / anchor not on this page: the term still goes into the book, it just cannot be painted here
     log.debug('标记未落页', err)
     return null
   }
 }
 
-/** 同一篇文章只认地址本身；hash 是页内锚点，重新加载后不该让整页词条失效 */
+/** One article is identified by its address only; the hash is an in-page anchor and must not invalidate all terms after reload */
 function pageKey(raw: string | undefined): string {
   if (!raw) return ''
   try {
@@ -63,14 +64,15 @@ function markKey(term: string, occurrence: number | undefined): string {
 }
 
 /**
- * 把当前页的词条重新画回去。
+ * Repaint the entries of the current page.
  *
- * 宿主的标记层只在内存里：应用重启、插件「重新加载」之后都是空的。插件自己的
- * 词表还在 kv 里，所以每次收到 page:ready（DOM 就绪 / 页签激活 / 插件刚装载）
- * 就按 sourceUrl + occurrence 回填一次。
+ * The host's mark layer lives in memory only: it is empty after an app restart or a plugin
+ * reload. The plugin's own word list persists in kv, so on every page:ready (DOM ready /
+ * tab activated / plugin just loaded) we restore it by sourceUrl + occurrence.
  *
- * 已经存在的标记不重复加：先按 term+occurrence 对账，多出来的（例如旧页残留）
- * 删掉，缺的补上。这样页面刷新时宿主 repaint 过的那一层不会被画成两套。
+ * Existing marks are not duplicated: reconcile first by term+occurrence, remove the extras
+ * (e.g. leftovers from an old page) and add the missing ones, so the layer the host repainted
+ * after a refresh is not drawn twice.
  */
 export async function restorePageMarks(info?: { tabId?: string; url?: string }): Promise<void> {
   await ensureLoaded()
@@ -102,7 +104,7 @@ export async function restorePageMarks(info?: { tabId?: string; url?: string }):
   }
 }
 
-/** 划词菜单「加入单词本」：先落本子（立刻可见），再去查释义并补到卡片上 */
+/** Selection menu "Add to wordbook": save first (visible immediately), then look up the meaning and fill the card */
 export async function addFromSelection(sel: { text: string; term: string; occurrence: number }): Promise<void> {
   const active = page.active()
   const { entry, existed } = await addWord({
@@ -137,12 +139,13 @@ export async function addFromSelection(sel: { text: string; term: string; occurr
 }
 
 /**
- * 朗读走系统/内核自带的 Web Speech，而不是宿主那套可能接到云端模型的 TTS：
- * 不产生 API 费用，首字延迟也只有一个本地合成的时间。
+ * Speech uses the built-in system/kernel Web Speech, not the host TTS that may call a cloud model:
+ * no API cost, and first-word latency is just one local synthesis.
  */
 /**
- * 旧版单词本用英文词典查释义，已经存进本子的词条不会自己变成中文。
- * 启动时只挑「看起来像旧英文词典输出」的几条静默重查一遍；手填的中文/英文不碰。
+ * Legacy wordbooks looked up meanings with an English dictionary; saved entries do not become
+ * Chinese on their own. At startup we silently re-query only the entries that look like old
+ * English-dictionary output; manually typed Chinese/English meanings are left alone.
  */
 export async function upgradeLegacyMeanings(): Promise<void> {
   await ensureLoaded()
@@ -174,7 +177,7 @@ export function speakTerm(term: string): void {
     u.lang = 'en-US'
     u.rate = 0.9
     const voices = synth.getVoices()
-    // 优先用本机离线音色；没有就交给系统按 lang 自己挑
+    // Prefer an on-device offline voice; otherwise let the system pick one by lang
     u.voice = voices.find((v) => v.localService && /^en[-_]US/i.test(v.lang)) ?? voices.find((v) => /^en[-_]US/i.test(v.lang)) ?? null
     synth.speak(u)
   } catch (err) {
@@ -194,7 +197,7 @@ export async function deleteEntry(id: string): Promise<void> {
   await removeWord(id)
 }
 
-/** 面板里改释义：空词条 / 查错的词条都靠这条手改 */
+/** Edit the meaning from the panel: this is the manual path for empty or wrongly looked-up entries */
 export async function editMeaning(id: string): Promise<void> {
   const entry = snapshot().words.find((w) => w.id === id)
   if (!entry) return
@@ -209,7 +212,7 @@ export async function editMeaning(id: string): Promise<void> {
   if (now && markVisible(now)) page.marks.update(now.markId!, { body: now.meaning, card: cardOf(now) })
 }
 
-/** 手动加词（面板底部输入框） */
+/** Add a term manually (input box at the panel bottom) */
 export async function addManual(term: string): Promise<void> {
   const clean = term.trim()
   if (!clean) return
@@ -233,7 +236,7 @@ export async function addManual(term: string): Promise<void> {
   ui.toast(existed ? `「${clean}」已经在单词本里了` : `已加入单词本：${clean}`)
 }
 
-/** 标记卡片上的按钮（main.tsx 里注册一次） */
+/** Buttons on the mark card (registered once in main.tsx) */
 export function handleMarkAction(markId: string, actionId: string): void {
   const entry = snapshot().words.find((w) => w.markId === markId)
   if (!entry) return

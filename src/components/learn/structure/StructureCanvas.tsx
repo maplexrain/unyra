@@ -17,34 +17,38 @@ export function getCanvasPerfStats(): Readonly<CanvasPerfStats> {
 }
 
 /**
- * 这个文件负责什么：**结构画布**——一张固定视角的 3D 平面上的类型化节点图
- * （页签 kind 'outline' 的新形态）。
+ * What this file is: the **structure canvas** — a typed node graph on a fixed-perspective 3D plane
+ * (the new form of tab kind 'outline').
  *
- * ## 为什么是 3D 平面
+ * ## Why a 3D plane
  *
- * 节点有**碰撞体积**（不能叠在一起），但拖动时又必须能从别人头上飞过去。
- * 这两件事只有在一个有 z 轴的场景里才说得通：平时所有卡片都躺在 z=0 的平面上，
- * 拖起来的那张抬到 z>0，于是「实时碰撞」照旧成立、只是被提起的那个碰不到别人。
+ * Nodes have **collision volume** (they cannot overlap), but while dragging one must fly over the
+ * others. These two make sense only in a scene with a z axis: normally all cards lie on the z=0
+ * plane, the dragged card rises to z>0, so real-time collision still holds except that the lifted
+ * one cannot touch others.
  *
- * 相机是**固定的**：平面绕 X 轴倾斜 18°、正交投影（不开 perspective）。
- * 正交的好处是屏幕坐标与世界坐标之间只差一个 cos 系数——指针换算是一个乘法，
- * 而不是透视除法；一旦开了 perspective，每一次鼠标移动都要解一遍投影方程。
+ * The camera is **fixed**: the plane tilts 18° around the X axis, orthographic projection (no
+ * perspective). Orthographic means screen and world coordinates differ only by a cos factor —
+ * pointer mapping is one multiplication, not a perspective divide; once perspective is on, every
+ * mouse move would have to solve the projection equation.
  *
- * ## v2 的数据契约（全图化重构，2026-10-24）
+ * ## v2 data contract (full-graph refactor, 2026-10-24)
  *
- * - **卡片就是节点**：deriveCanvas 从 store 派生 `{ cards, edges, heightOf }`，
- *   卡片 uuid 直接对上实体；连线全部派生（树边 / 归属 / 目标绑定），不存一条线；
- * - 画布自有状态只有**坐标与便条**（structure.json 的 positions 表）：拖动、注释
- *   走 onChange 写坐标表；建 / 删 / 连 / 改名走宿主的统一通道（V4 算子），
- *   与 agent 的 api.node 是同一条路——画布上不再有任何「只存在于图里」的状态；
- * - 删除卡片 = 删除实体（连坐规则在服务层），墓碑随之退役：没有派生补卡，
- *   「删了又冒出来」从根上不存在。
+ * - **Cards are nodes**: deriveCanvas derives `{ cards, edges, heightOf }` from the store; card
+ *   uuids map directly to entities; all edges are derived (tree edge / ownership / goal binding),
+ *   none stored;
+ * - The only canvas-owned state is **coordinates and notes** (the positions table in structure.json):
+ *   dragging and notes write the positions table via onChange; create / delete / connect / rename go
+ *   through the host's unified channel (V4 operators), the same path as the agent's api.node — the
+ *   canvas no longer holds any state that 'exists only in the graph';
+ * - Deleting a card = deleting the entity (cascade rules live in the service layer), tombstones are
+ *   retired: no derived card backfill, so 'deleted and it reappeared' cannot happen at the root.
  *
- * ## 一条纪律：几何计算全在领域层
+ * ## One discipline: all geometry lives in the domain layer
  *
- * 包围盒、缩放下限、卡片尺寸与高度、命中矩形、连线曲线、目标项配色、碰撞，
- * 全部来自 `learn/structure` 与 `structureView`。组件只负责把指针事件翻译成
- * 「谁的坐标变了」「连了哪两个」。
+ * Bounding boxes, zoom lower bounds, card sizes and heights, hit rects, edge curves, goal item
+ * colors, collision — all come from `learn/structure` and `structureView`. The component only
+ * translates pointer events into 'whose coordinates changed' / 'which two are connected'.
  */
 
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -135,83 +139,83 @@ import {
 
 export interface StructureCanvasProps {
   store: LearnStore
-  /** 这一页属于哪个目标 */
+  /** Which goal this page belongs to */
   goalId: string
-  /** 坐标表变了（画布自有状态只有坐标与便条） */
+  /** Positions table changed (the only canvas-owned state is coordinates and notes) */
   onChange: (next: StructureMap) => void
-  /** 文档那一侧的动作：点标题打开教学文档 / 笔记 / 超级文档 */
+  /** Document-side actions: clicking a title opens the teaching doc / note / superdoc */
   docs: NodeDocActions
-  /** 考试那一侧的动作：点试卷标题开考试窗口 */
+  /** Exam-side actions: clicking a paper title opens the exam window */
   exams: ExamActions
-  /** 节点落地（统一通道）：under 给了 = 创建即绑；null + at = 独立实体落在空白处 */
+  /** Node landing (unified channel): under given = bound on creation; null + at = standalone entity on empty space */
   onCreateNode?: (
     kind: NodeKind,
     under: string | null,
     at?: { x: number; y: number },
     extra?: Record<string, unknown>,
   ) => { uuid: string; title?: string } | { error: string }
-  /** 文件二级项：先落真实文件再建节点（异步） */
+  /** File second-level item: write the real file first, then create the node (async) */
   onCreateFilePreset?: (
     preset: import('./canvasTypes').PalettePreset,
     under: string | null,
   ) => Promise<{ uuid: string; title?: string; toast?: string } | { error: string }>
   onBindFile?: (nodeUuid: string, patch: { fileKind?: FileNodeKind; url?: string; title?: string; titleCustomized?: boolean; pathBound?: boolean; manualPath?: boolean; contentEmpty?: boolean; viewerMeta?: Record<string, number> }) => ChannelResult
-  /** 待绑定的网页卡：把卡面输入框的地址写进节点（只写一次，之后锁死） */
+  /** Web card pending binding: write the address from the card's input into the node (once, then locked) */
   onBindWebUrl?: (nodeUuid: string, raw: string) => ChannelResult
-  /** 删除节点（统一通道：删谁只删谁） */
+  /** Delete a node (unified channel: delete only that one) */
   onDeleteNode?: (uuid: string) => ChannelResult
-  /** 连线（两端都是普通节点，由服务层统一校验） */
+  /** Connect (both ends are ordinary nodes, validated centrally by the service layer) */
   onConnect?: (fromUuid: string, toUuid: string) => ChannelResult
-  /** 断开一条连线（= 解绑 / 拆边；两端实体都不动） */
+  /** Disconnect an edge (= unbind / break edge; neither endpoint entity changes) */
   onDisconnect?: (fromUuid: string, toUuid: string) => ChannelResult
-  /** 把一张普通节点拖进归纳卡（只写 memberIds 引用，不改业务数据/连线） */
+  /** Drag an ordinary node into a group card (writes only the memberIds reference, no business data / edge changes) */
   onAddToGroup?: (groupUuid: string, memberUuid: string) => ChannelResult
-  /** 从归纳卡里移除一行引用（不动层级与连线） */
+  /** Remove a reference row from a group card (no hierarchy or edge changes) */
   onRemoveFromGroup?: (groupUuid: string, memberUuid: string) => ChannelResult
-  /** 拖拽归纳行手动排序：只改 memberIds 顺序 */
+  /** Drag a group row to reorder manually: only memberIds order changes */
   onReorderGroupMember?: (groupUuid: string, memberUuid: string, toIndex: number) => ChannelResult
-  /** 改笔记名（宿主走笔记节点的 editContent，页签跟着改） */
+  /** Rename a note (host goes through the note node's editContent, the tab follows) */
   onRenameNote?: (noteUuid: string, to: string) => ChannelResult
-  /** 通用节点改名：标题行右侧铅笔按钮 / 右键菜单共用 */
+  /** Generic node rename: shared by the pencil button on the title row and the context menu */
   onRenameNode?: (nodeUuid: string, title: string) => ChannelReply
-  /** 视频卡上选一个视频绑到本目标（统一通道：与 agent 的 editContent({ videoId }) 同一条路）；null = 解绑 */
+  /** Pick a video on a video card and bind it to this goal (unified channel: same path as the agent's editContent({ videoId })); null = unbind */
   onBindVideo?: (nodeUuid: string, videoId: string | null) => ChannelResult
-  /** 打开绑定的视频（打开它 = 一并打开本目标的页签组，见 LearnWorkspace 的 openTab） */
+  /** Open the bound video (opening it also opens this goal's tab group, see LearnWorkspace openTab) */
   onOpenVideo?: (videoId: string) => void
-  /** 打开视频节点页签 */
+  /** Open the video node tab */
   onOpenVideoNode?: (nodeUuid: string) => void
-  /** 更新视频节点内容（输入标识、标题等） */
+  /** Update video node content (input identifier, title, etc.) */
   onUpdateVideoNode?: (nodeUuid: string, patch: { input?: string; title?: string; titleCustomized?: boolean }) => ChannelResult
-  /** 给一个空文档卡点「生成文档」：交给 AI 写正文 */
+  /** Hit 'generate doc' on an empty doc card: hand the body to the AI to write */
   onGenerateDoc?: (nodeUuid: string, hint?: string) => void
-  /** 拓扑卡概念列表的点击：固定挂这张卡，走正文 learn 链接同一条入口 */
+  /** Click on a concept in a topology card's list: fixed to this card, same entry as an in-body learn link */
   onLearnConcept?: (nodeId: string, term: string, hint?: string, at?: string) => void
-  /** 视频卡点「生成总览」：交给 AI 根据选集生成总览文档并挂在视频节点子级 */
-  /** 项目卡设置 / 修改路径（统一通道：走节点对象的 editContent，与 agent 同一条路）；拼法由路径推断 */
+  /** Hit 'generate overview' on a video card: hand the AI to generate an overview doc from the episodes and attach it under the video node */
+  /** Set / change a project card path (unified channel: via the node object's editContent, same path as the agent); the assembled form is inferred from the path */
   onSetProjectPath?: (nodeUuid: string, path: string) => ChannelResult | Promise<ChannelResult>
-  /** 点项目卡目录树里的一个文件：本地文件页签打开（磁盘绝对路径） */
+  /** Click a file in a project card's tree: open it in a local file tab (absolute disk path) */
   onOpenProjectFile?: (absPath: string) => void
-  /** 打开文件节点（本地文件页签或网页页签） */
+  /** Open a file node (local file tab or web tab) */
   onOpenFileNode?: (nodeUuid: string) => void
-  /** 打开互动课堂页签 */
+  /** Open an interactive classroom tab */
   onOpenClassroom?: (classroomId: string) => void
-  /** 生成互动课堂 */
+  /** Generate an interactive classroom */
   onGenerateClassroom?: (classroomId: string) => void
-  /** 文件空壳的内容生成：发到群聊，由对应 agent 查说明库后写回真实文件 */
+  /** File-shell content generation: send to the group chat, the corresponding agent looks up the spec library and writes back the real file */
   onGenerateFileContent?: (nodeUuid: string) => void
-  /** 开始考试前把 .exam.xml 重新解析进节点缓存（修掉卡面有题、考试 0 题） */
+  /** Re-parse .exam.xml into the node cache before starting the exam (fixes card shows questions but exam has 0) */
   onSyncExamFile?: (nodeUuid: string) => Promise<LearnStore | null>
-  /** 用户按到一张卡：清掉这张卡的新节点标记 */
+  /** User taps a card: clear its new-node marker */
   onMarkNodeSeen?: (nodeUuid: string) => void
-  /** 新节点进入可视区域：浮层据此记下「这次浏览见过它」，关闭时再批量已读 */
+  /** New node enters the visible area: the overlay records 'seen this browse' and marks read in bulk when closed */
   onNewNodeVisible?: (nodeUuid: string) => void
-  /** 浮层是否在前台；隐藏期间不记录自动已读（否则后台新增的节点会被误标） */
+  /** Whether the overlay is in front; no auto-read recording while hidden (otherwise background-added nodes would be mis-marked) */
   active?: boolean
   onToast?: (msg: string) => void
-  /** 外部指定的聚焦目标（chip 路由）：把镜头挪到 uuid 对得上的那张卡 */
+  /** Externally specified focus target (chip route): move the camera to the card whose uuid matches */
   focusTarget?: { nodeId: string; nonce: number } | null
   onFocusHandled?: () => void
-  /** 切换视图模式回调 */
+  /** View-mode toggle callback */
   onToggleViewMode?: () => void
 }
 
@@ -254,10 +258,10 @@ export const StructureCanvas = memo(function StructureCanvas({
   onFocusHandled,
 }: StructureCanvasProps) {
   /**
-   * 图是**算出来的**（deriveCanvas）：卡片就是节点、连线全部派生、
-   * 没存过坐标的卡自动铺排。没有对账，也没有「首帧铺一张」的 effect。
+   * The graph is **computed** (deriveCanvas): cards are nodes, all edges derived,
+   * cards without stored coordinates auto-laid-out. No reconciliation, no 'place one on first frame' effect.
    */
-  /** 新手教学开着没有（入口在右下角工具组的问号按钮，见 StructureTour） */
+  /** Whether the onboarding tour is open (entry is the question-mark button in the bottom-right tool group, see StructureTour) */
   const [tourOpen, setTourOpen] = useState(false)
   const savedCameraRef = useRef<{ x: number; y: number; zoom: number } | null>(null)
 
@@ -267,7 +271,7 @@ export const StructureCanvas = memo(function StructureCanvas({
     [store, goalId, saved],
   )
   const layoutMode = layoutModeOf(saved)
-  // 教学模式开始时清空真实面板数据，使用教学假数据展示全貌；退出后立即恢复真实数据
+  // On entering tour mode the real panel data is cleared and tour mock data shows the whole picture; real data resumes right after exiting
   const canvas = useMemo(() => (tourOpen ? getTourMockCanvas() : realCanvas), [tourOpen, realCanvas])
   const cards = canvas.cards
   const edges = canvas.edges
@@ -275,8 +279,8 @@ export const StructureCanvas = memo(function StructureCanvas({
   const { projExpanded, projTrees, projTreeRows, clearProjCache, toggleProjRoot, toggleProjDir } = useProjectTrees({ store })
 
   /**
-   * 高度函数：派生层管全部静态卡，项目卡的展开高度在这里叠加——
-   * 展开状态是组件运行时状态（projExpanded），派生层不知道它。
+   * Height function: the derivation layer owns all static cards; the expanded height of project
+   * cards is overlaid here — expanded state is component runtime state (projExpanded), unknown to the derivation layer.
    */
   const height = useCallback(
     (c: { uuid: string; kind: NodeKind }) => {
@@ -292,21 +296,21 @@ export const StructureCanvas = memo(function StructureCanvas({
   )
 
   const containerRef = useRef<HTMLDivElement | null>(null)
-  /** 左侧节点列表：拖出去必须离开过它，松手才允许落地（见 Gesture.palette.leftList） */
+  /** Left node list: a drag must leave it before release allows landing (see Gesture.palette.leftList) */
   const paletteRef = useRef<HTMLDivElement | null>(null)
 
   const [selectedId, setSelectedId] = useState<string | null>(null)
-  /** 选中的连线（点线选中，Delete 断开）。卡片与连线同时只选一个 */
+  /** Selected edge (click to select, Delete to disconnect). Only one of card and edge selected at a time */
   const [selectedEdge, setSelectedEdge] = useState<CanvasEdge | null>(null)
   /**
-   * 选框多选：拉框圈中的那批卡。与 selectedId 互斥——点任何一张卡就回到单选。
-   * 多选目前只服务一件事：Delete 一把删（逐个走统一通道）。
+   * Marquee multi-select: the batch of cards boxed in. Mutually exclusive with selectedId — tapping
+   * any card returns to single select. Multi-select currently serves one thing only: bulk Delete (each via the unified channel).
    */
   const [multiIds, setMultiIds] = useState<Set<string> | null>(null)
-  /** 小地图拖视口也算拖镜头：和画布 pan 一样收起左侧节点菜单 */
+  /** Dragging the minimap viewport counts as dragging the camera: like canvas pan, it collapses the left node menu */
   const [minimapPanning, setMinimapPanning] = useState(false)
 
-  /** 拖动中的节点位置（只在本地，松手才写回坐标表）；整组拖时 moves 带上每一张的新位置 */
+  /** Position of the node being dragged (local only, written back to the positions table on release); group drag carries each card's new position in moves */
   const [draft, setDraft] = useState<{
     id: string
     x: number
@@ -314,17 +318,17 @@ export const StructureCanvas = memo(function StructureCanvas({
     moves?: Record<string, { x: number; y: number }>
   } | null>(null)
 
-  /** 归纳卡成员行的实测高度（离卡片顶部），key = `卡片 uuid|成员 uuid` */
+  /** Measured height of a group card member row (from card top), key = `card uuid|member uuid` */
   const [dotY, setDotY] = useState<Record<string, number>>({})
   const planeRef = useRef<HTMLDivElement | null>(null)
-  /** 跳转后闪一下的那张卡（900ms 后清掉） */
+  /** The card that flashes after a jump (cleared after 900ms) */
   const [flashId, setFlashId] = useState<string | null>(null)
   const [menu, setMenu] = useState<MenuState | null>(null)
   const [menuText, setMenuText] = useState('')
   const [menuTitleText, setMenuTitleText] = useState('')
   const [menuFileKind, setMenuFileKind] = useState<FileNodeKind>('local')
 
-  /** 下一次 cards 变了之后要不要自动对镜头（自动排列之后用） */
+  /** Whether to auto-fit the camera after the next cards change (used after auto-arrange) */
   const fitNextRef = useRef(false)
 
   const bounds = useMemo(() => boundsOf(cards, height), [cards, height])
@@ -361,7 +365,8 @@ export const StructureCanvas = memo(function StructureCanvas({
   })
 
   /**
-   * 归纳卡里的线从被内嵌节点对应的那一行出发；其余节点都走卡面右侧的统一下游口。
+   * Edges out of a group card start from the row corresponding to the embedded node; all other
+   * nodes use the unified downstream port on the card's right side.
    */
   const anchorOf = useCallback(
     (edge: CanvasEdge) => {
@@ -378,12 +383,12 @@ export const StructureCanvas = memo(function StructureCanvas({
     },
     [cards, dotY],
   )
-  /** 连线画法：默认直线（见 learn/structure 的 EDGE_STYLES） */
+  /** Edge drawing style: default straight (see EDGE_STYLES in learn/structure) */
   const edgeStyle: EdgeStyle = saved?.edgeStyle ?? 'curved'
-  /** 这张拓扑图上唯一的定位红旗（教学假数据里不出现） */
+  /** The single locating red flag on this topology (absent from tour mock data) */
   const flag = saved?.flag ?? null
 
-  /** 拖动中的那一张（整组拖时是整组）用 draft 的位置：连线跟着动，而不是松手才跳过去 */
+  /** The dragged card (whole group on group drag) uses the draft position: edges follow along instead of jumping on release */
   const displayCards = useMemo(() => {
     if (!draft) return cards
     return cards.map((c) => {
@@ -398,11 +403,11 @@ export const StructureCanvas = memo(function StructureCanvas({
     byId, edges, selectedId, setSelectedId, setSelectedEdge, setMultiIds, clearMenu: () => setMenu(null),
   })
 
-  /** 单击聚焦前的镜头快照：退出聚焦时原样还回去；双击聚焦不写这份快照 */
+  /** Camera snapshot before single-click focus: restored as-is when leaving focus; double-click focus writes no such snapshot */
   const focusCameraRef = useRef<{ x: number; y: number; zoom: number } | null>(null)
   const prevFocusRootRef = useRef<string | null>(null)
 
-  /** 准星 / 单击：选中 + 上下游聚焦。只有从「未聚焦」进入时才记录镜头。 */
+  /** Crosshair / single click: select + focus upstream/downstream. Camera is recorded only when entering from 'unfocused'. */
   const focusNodeWithCamera = useCallback((uuid: string) => {
     if (!focusRootId) focusCameraRef.current = { ...cameraRef.current }
     focusNode(uuid)
@@ -410,7 +415,7 @@ export const StructureCanvas = memo(function StructureCanvas({
     if (card) focusCard(card)
   }, [byId, cameraRef, focusCard, focusNode, focusRootId])
 
-  /** 双击：只聚焦，不记录也不恢复镜头 */
+  /** Double click: focus only, no camera snapshot or restore */
   const focusNodeNoRestore = useCallback((card: CardView) => {
     focusCameraRef.current = null
     focusNode(card.uuid)
@@ -426,7 +431,7 @@ export const StructureCanvas = memo(function StructureCanvas({
     animateCamera(saved)
   }, [focusRootId, animateCamera])
 
-  // 性能优化：预先构建上游边索引集合与归属缓存，消除卡片渲染时的 O(N*E) 暴力搜索
+  // Performance: prebuild the upstream-edge index set and ownership cache, removing the O(N*E) brute-force search during card render
   const upstreamEdgeSet = useMemo(() => {
     const set = new Set<string>()
     for (const e of edges) {
@@ -448,9 +453,9 @@ export const StructureCanvas = memo(function StructureCanvas({
   const viewportBox = useCullViewport(camera, view)
 
   /**
-   * 自动已读的「真实可见范围」：不加 500px 缓冲垫（那只是防边缘闪烁的渲染预算）。
-   * 每次镜头 / 尺寸 / 卡片变化都重新算，把露过头的**新**节点交给浮层记着；
-   * 浮层关闭时再统一清标记，所以 NEW 徽标在浏览途中不会突然消失。
+   * The 'real visible range' for auto-read: no 500px padding (that is only a render budget to
+   * avoid edge flicker). Recomputed on every camera / size / card change; newly exposed **new** nodes
+   * are handed to the overlay to record; markers are cleared in bulk when the overlay closes, so the NEW badge does not vanish mid-browse.
    */
   const visibleViewport = useMemo(() => canvasViewportOf(camera, view), [camera, view])
   const visibleNewCards = useMemo(() => {
@@ -473,7 +478,7 @@ export const StructureCanvas = memo(function StructureCanvas({
     for (const id of visibleNewCards) onNewNodeVisible(id)
   }, [visibleNewCards, onNewNodeVisible])
 
-  // 记录实时画布性能指标
+  // Record live canvas performance metrics
   useEffect(() => {
     const visibleCount = !viewportBox
       ? displayCards.length
@@ -495,8 +500,8 @@ export const StructureCanvas = memo(function StructureCanvas({
   }, [displayCards, edges.length, camera.zoom, viewportBox, height])
 
   /**
-   * 每条边画在哪：折线走 `edgeRoute`（会绕开卡片），曲线取贝塞尔控制点。
-   * 算一次给两处用——画线、点选认同一份点列。
+   * Where each edge is drawn: polylines go through `edgeRoute` (which avoids cards), curves take the
+   * Bézier control points. Computed once for two uses — drawing and hit-testing share the same point list.
    */
   const routeOf = useEdgeRoutes({
     cards,
@@ -510,8 +515,8 @@ export const StructureCanvas = memo(function StructureCanvas({
   })
 
   /**
-   * 新建落点：拖到某张卡上就挂到那个节点，落在空白处就是游离实体；
-   * 所有实体都走统一通道。
+   * New-node landing: dropped onto a card binds to that node; dropped on empty space is a standalone
+   * entity. All entities go through the unified channel.
    */
   const createNodeOnCanvas = useCallback(
     (
@@ -633,9 +638,9 @@ export const StructureCanvas = memo(function StructureCanvas({
     onDisconnect,
   })
   /*
-   * 悬停节点 → 底图连线的流动虚线范围。
-   * 归纳行的成员没有独立卡：找出它所属的归纳卡，让归纳卡的父边也算它的上游；
-   * 成员自己的出边由 CanvasEdges 用 `via` 命中。
+   * Hovered node → live dashed range of the underlying edges.
+   * A group row member has no independent card: find its group card so the group's parent edge
+   * counts as its upstream; the member's own outgoing edges are hit by CanvasEdges via `via`.
    */
   const liveNode = useMemo(() => {
     if (!hoverNodeId) return null
@@ -664,13 +669,13 @@ export const StructureCanvas = memo(function StructureCanvas({
     }
   }, [setCameraSync])
 
-  // 首次进入节点宇宙时检测是否看过教程，若未看过则自动开启
+  // On first entering the node graph, check whether the tour was seen; open it automatically if not
   useEffect(() => {
     if (autoTourCheckedRef.current) return
     if (view.width <= 0 || view.height <= 0) return
     autoTourCheckedRef.current = true
 
-    // 门禁检查：已标记看过、或已有卡片/已有节点（非全新白板用户），直接视为已看过并阻断自动弹出
+    // Gate check: already marked seen, or there are cards / nodes (not a fresh-whiteboard user) — treat as seen and block the auto-popup
     if (isStructureTourSeen() || realCanvas.cards.length > 0 || getV4Graph(store).nodes && Object.keys(getV4Graph(store).nodes).length > 0) {
       markStructureTourSeen()
       return
@@ -679,18 +684,18 @@ export const StructureCanvas = memo(function StructureCanvas({
     handleOpenTour()
   }, [view.width, view.height, handleOpenTour, realCanvas.cards.length, store])
 
-  /* ---------- 渲染 ---------- */
+  /* ---------- Rendering ---------- */
 
   /*
-   * 归纳卡成员行的实测位置：「量不到 / 首帧量到 0」的兜底逻辑都在
-   * useDotYMeasurement 里（用静态行高保底，不把 0 写进 dotY）。
+   * Measured position of group card member rows: the 'cannot measure / first frame measures 0'
+   * fallback lives in useDotYMeasurement (static row height as floor, 0 is not written into dotY).
    */
   useDotYMeasurement({
     planeRef,
     displayCards,
     cameraRef,
     setDotY,
-    // 浮层保活时 mount 可能发生在隐藏状态（rect 全 0）；激活/尺寸变化后要重新量
+    // When the overlay is kept alive, mount may happen while hidden (rect all 0); re-measure after activation / size change
     revision: `${active}:${view.width}x${view.height}`,
   })
   const dragging = !!draft
@@ -707,7 +712,7 @@ export const StructureCanvas = memo(function StructureCanvas({
       tabIndex={0}
       data-structure-canvas="true"
       onPointerDown={onPointerDown}
-      // 中键在 Chromium 里会触发「自动滚动」，pointerdown 上的 preventDefault 拦不住
+      // Middle mouse button triggers 'auto-scroll' in Chromium; preventDefault on pointerdown cannot block it
       onMouseDown={(e) => {
         if (e.button === 1) e.preventDefault()
       }}
@@ -724,8 +729,8 @@ export const StructureCanvas = memo(function StructureCanvas({
       style={{
         cursor: spaceDown ? 'grab' : undefined,
         /*
-         * 网格背景：随相机平移缩放（点阵铺在世界坐标 28px 的整数倍上，缩放时点距
-         * 跟着缩放）。颜色用 ink 的低透明混合——亮暗主题都自动成立。
+         * Grid background: follows the camera pan and zoom (dot grid laid on world coordinates at
+         * multiples of 28px; dot spacing scales with zoom). Color is a low-opacity ink mix — works automatically in light and dark themes.
          */
         backgroundImage:
           'radial-gradient(circle, color-mix(in oklab, var(--color-ink, #000) 14%, transparent) 1.1px, transparent 1.3px)',
@@ -734,14 +739,14 @@ export const StructureCanvas = memo(function StructureCanvas({
       }}
     >
       {/*
-        底纹：一圈极淡的暗角 + 两团跟着主题走的色晕（印章色 / 注解蓝）。
-        不随相机动——它是「纸」，点阵才是「坐标」。pointer-events-none，不挡任何手势。
+        Background wash: a very faint vignette plus two theme-tinted glows (stamp color / annotation blue).
+        It does not move with the camera — it is the 'paper'; the dot grid is the 'coordinates'. pointer-events-none, blocks no gesture.
       */}
       <div className="topo-vignette" />
 
       {/*
-        画布平面：纯 2D（只有平移与缩放，没有倾斜、没有 z 轴）。
-        拖动时整层抬到垃圾桶之上，这样拖到删除区附近也看得见手里的节点。
+        Canvas plane: pure 2D (pan and zoom only, no tilt, no z axis).
+        While dragging the whole layer rises above the trash can, so the held node stays visible near the delete zone.
       */}
       <div
         ref={planeRef}
@@ -810,7 +815,7 @@ export const StructureCanvas = memo(function StructureCanvas({
           onMarkNodeSeen={onMarkNodeSeen}
           onToast={onToast}
         />
-        {/* 高亮连线层：必须在卡片之后，选中 / 悬停的线才能压在节点上面 */}
+        {/* Highlight edge layer: must come after cards so selected / hovered edges sit above nodes */}
         <CanvasEdgeOverlay
           bounds={bounds}
           byId={byId}
@@ -828,7 +833,7 @@ export const StructureCanvas = memo(function StructureCanvas({
           edgeSize={edgeSize}
         />
 
-        {/* 拉选框：跟手的世界坐标矩形（松手把相交的卡都选上） */}
+        {/* Marquee box: a world-coordinate rectangle following the pointer (on release selects all intersecting cards) */}
         {marquee && (
           <div
             className="topo-marquee"
@@ -844,20 +849,6 @@ export const StructureCanvas = memo(function StructureCanvas({
           />
         )}
       </div>
-
-      {/* 右侧居中的 Flag 圆钮：拖旗入画布 / 有旗后点击跳转 + 召回 */}
-      {!tourOpen && (
-        <CanvasFlagButton
-          flag={flag}
-          containerRef={containerRef}
-          toWorld={toWorld}
-          onPlace={(point) => writeFlag(point)}
-          onJump={() => {
-            if (flag) focusPoint(flag.x, flag.y)
-          }}
-          onClear={() => writeFlag(null)}
-        />
-      )}
 
       <CanvasMinimap
         bounds={bounds}
@@ -879,7 +870,25 @@ export const StructureCanvas = memo(function StructureCanvas({
         scheduleCameraUpdate={scheduleCameraUpdate}
         onPanningChange={setMinimapPanning}
       />
-      <CanvasPalette paletteRef={paletteRef} hidden={panning || minimapPanning} />
+      {/* Bottom-left node list: the red flag comes first, then 'nodes' and first/second-level items */}
+      <CanvasPalette
+        paletteRef={paletteRef}
+        hidden={panning || minimapPanning}
+        leading={
+          !tourOpen ? (
+            <CanvasFlagButton
+              flag={flag}
+              containerRef={containerRef}
+              toWorld={toWorld}
+              onPlace={(point) => writeFlag(point)}
+              onJump={() => {
+                if (flag) focusPoint(flag.x, flag.y)
+              }}
+              onClear={() => writeFlag(null)}
+            />
+          ) : null
+        }
+      />
 
       <CanvasControls
         camera={camera}
@@ -902,11 +911,11 @@ export const StructureCanvas = memo(function StructureCanvas({
       {paletteKind && paletteAt && (
         <CanvasPaletteGhost paletteKind={paletteKind} palettePreset={palettePreset} paletteAt={paletteAt} />
       )}
-      {/* 新手教学：全屏遮罩挖洞、逐步指路，随时可退（见 StructureTour） */}
+      {/* Onboarding tour: full-screen mask with a cutout, step-by-step guidance, dismissible anytime (see StructureTour) */}
       {tourOpen && <StructureTour onClose={handleCloseTour} />}
 
-      {/* 节点右键菜单 / 视频卡的下拉（WheelStop：菜单长在画布容器里、用容器内部坐标
-          absolute 摆放——坐标换算见 canvasCoords；滚轮拦在菜单上，免得相机跟着乱跑） */}
+      {/* Node context menu / video card dropdown (WheelStop: the menu lives in the canvas container and
+          is placed absolute with container-local coordinates — coordinate mapping see canvasCoords; wheel is intercepted on the menu so the camera does not wander) */}
       {menu && menuCard && (
         <CanvasMenu
           menu={menu}
@@ -932,7 +941,7 @@ export const StructureCanvas = memo(function StructureCanvas({
         />
       )}
 
-      {/* 空画布提示 */}
+      {/* Empty-canvas hint */}
       {!cards.length && (
         <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
           <div className="topo-empty">

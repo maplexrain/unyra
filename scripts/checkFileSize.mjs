@@ -1,14 +1,14 @@
 #!/usr/bin/env node
-// 文件体积门禁（ratchet 台账）：约束「往单个文件里死命堆逻辑」的持续膨胀。
+// File-size gate (ratchet ledger): curbs the steady growth of piling more logic onto a single file.
 //
-// 规则（详见 AGENTS.md「文件体积红线」）：
-//   - src/ electron/ shared/ 下的 .ts/.tsx/.css 单文件硬上限 HARD_LIMIT 行；
-//   - 已超限文件登记在 scripts/fileSizeBaseline.json，只许减不许增；
-//   - 文件变小后必须同步收紧台账，防止悄悄涨回去。
+// Rules (see AGENTS.md "File size red lines"):
+//   - .ts/.tsx/.css under src/ electron/ shared/ have a hard HARD_LIMIT line cap per file;
+//   - files already over the limit are listed in scripts/fileSizeBaseline.json: may shrink, not grow;
+//   - once a file shrinks, the ledger must be tightened in step, so it cannot quietly grow back.
 //
-// 用法：
-//   npm run size:check     门禁校验（CI 与本地同一入口）
-//   npm run size:baseline  重生成台账（显式动作，diff 可见，需在 PR 说明理由）
+// Usage:
+//   npm run size:check     gate check (same entry for CI and local)
+//   npm run size:baseline  regenerate the ledger (explicit action, visible in diff, reason in the PR)
 
 import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
@@ -17,8 +17,8 @@ import { fileURLToPath } from 'node:url';
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const SCAN_ROOTS = ['src', 'electron', 'shared'];
 const EXTS = new Set(['.ts', '.tsx', '.css']);
-const HARD_LIMIT = 1000; // 硬上限：新文件一步到位拒绝
-const SOFT_LIMIT = 700; // 提示线：接近就该考虑拆分
+const HARD_LIMIT = 1000; // Hard limit: brand-new files are rejected outright.
+const SOFT_LIMIT = 700; // Soft limit: nearing it, splitting should be considered.
 const BASELINE_PATH = join(ROOT, 'scripts', 'fileSizeBaseline.json');
 
 function listFiles(dir) {
@@ -31,7 +31,7 @@ function listFiles(dir) {
   return out;
 }
 
-// 行数口径唯一来源：生成台账与校验同走这里，不存在口径漂移
+// Single source of truth for the line count: ledger generation and checking both go through here, no divergent definitions.
 function countLines(p) {
   const text = readFileSync(p, 'utf8');
   if (text === '') return 0;
@@ -62,7 +62,7 @@ if (updating) {
   process.exit(0);
 }
 
-// ---- 门禁校验 ----
+// ---- Gate check ----
 const baseline = existsSync(BASELINE_PATH)
   ? JSON.parse(readFileSync(BASELINE_PATH, 'utf8'))
   : {};

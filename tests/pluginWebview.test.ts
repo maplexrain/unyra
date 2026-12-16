@@ -1,8 +1,10 @@
 /**
- * 插件专属网页分区：uuid 校验与 persist:plugin-{uuid} 的互转。
+ * Plugin-specific web partition: uuid validation and bidirectional conversion with
+ * persist:plugin-{uuid}.
  *
- * 这条规则同时被渲染层的 unyra.WebView 和主进程的 will-attach / Cookie IPC 使用，
- * 两边必须认同一组字符串，否则插件网页会被守门逻辑打回 persist:web。
+ * This rule is used both by the render layer's unyra.WebView and the main process's will-attach /
+ * Cookie IPC; both sides must agree on the same string set, otherwise the plugin web page gets
+ * bounced back to persist:web by the guard logic.
  */
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'

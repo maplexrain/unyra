@@ -1,6 +1,6 @@
-/* 互动课堂核心教学组件样式库 (stage-kit-components.css) */
+/* Interactive classroom core teaching component style library (stage-kit-components.css) */
 
-/* 典藏概念卡 (ui-concept) */
+/* Curated concept card (ui-concept) */
 .concept-card {
   padding: 36px 42px;
   border-top: 3px solid var(--accent-primary);
@@ -67,7 +67,7 @@
   line-height: 1.45;
 }
 
-/* 数理公式陈列台 (ui-formula) */
+/* Math formula showcase card (ui-formula) */
 .formula-card {
   display: flex;
   flex-direction: column;
@@ -133,7 +133,7 @@
   text-align: left;
 }
 
-/* 工作室代码标本卡 (ui-code) */
+/* Studio code specimen card (ui-code) */
 .code-card {
   background: #141821;
   color: #e7edf5;
@@ -201,7 +201,7 @@
   color: #94a3b8;
 }
 
-/* 二元正误对照卡 (ui-compare) */
+/* Binary correct/incorrect comparison card (ui-compare) */
 .compare-card {
   display: grid;
   grid-template-columns: 1fr auto 1fr;
@@ -282,7 +282,7 @@
   box-shadow: var(--stage-shadow);
 }
 
-/* 纵向步骤导轨 (ui-steps & ui-step) */
+/* Vertical step rail (ui-steps & ui-step) */
 .steps-flow {
   display: flex;
   flex-direction: column;
@@ -391,7 +391,7 @@
   line-height: 1.5;
 }
 
-/* 精密遥测指标卡 (ui-stat) */
+/* Precision telemetry metric card (ui-stat) */
 .stat-card { padding: 28px 34px; gap: 10px; }
 .stat-tone-seal { --_st: var(--accent-primary); }
 .stat-tone-sky { --_st: var(--accent-sky); }
@@ -449,7 +449,7 @@
   line-height: 1.45;
 }
 
-/* 语义信号提示条 (ui-callout) */
+/* Semantic signal callout bar (ui-callout) */
 .callout-card {
   padding: 22px 28px;
   border-radius: 14px;
@@ -486,7 +486,7 @@
   line-height: 1.55;
 }
 
-/* 大师引言碑文卡 (ui-quote) */
+/* Master quote inscription card (ui-quote) */
 .quote-card {
   padding: 36px 46px;
   border-left: 4px solid var(--accent-primary);
@@ -518,7 +518,7 @@
 .quote-author { font-weight: 700; color: var(--text-primary); }
 .quote-role { color: var(--text-muted); font-size: 18px; }
 
-/* 随堂思辨提问卡 (ui-quiz & ui-option) */
+/* In-class reflection question card (ui-quiz & ui-option) */
 .quiz-card { padding: 34px 42px; }
 .quiz-head { margin-bottom: 14px; }
 .quiz-badge {

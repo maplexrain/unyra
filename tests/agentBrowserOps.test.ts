@@ -1,6 +1,6 @@
 /**
- * agent 模式 browserOps：只管理 `owner:'agent' + agentId` 的文档区网页页签；
- * open 走宿主回调（智能体页进副栏、非智能体页静默），绝不碰用户网页页签，也不跨 agent。
+ * agent-mode browserOps: manages only document-area web tabs with `owner:'agent' + agentId`;
+ * open goes through the host callback (agent pages enter the side pane, non-agent pages are silent); it never touches user web tabs, and does not cross agents.
  */
 import { describe, expect, it } from 'vitest'
 import { makeBrowserOps, type BrowserDeps } from '../src/learn/web/browserOps'
@@ -100,7 +100,7 @@ describe('makeBrowserOps：智能体作用域页签', () => {
       group: 'g1',
       active: true,
     })
-    // 用户页签、别的 agent 的页签都不在列表里
+    // User tabs and other agents' tabs are not in the list
     expect(listed.some((t) => t.tabId === 'w:u1')).toBe(false)
     expect(listed.some((t) => t.tabId === 'w:a:other:o1')).toBe(false)
   })

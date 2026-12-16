@@ -1,14 +1,14 @@
 /*
- * 拓扑图节点层：色板、卡片、目标项、把手。
+ * Topology graph node layer: palette, cards, target items, ports.
  *
- * 从 topology.css 拆出，避免单文件越过体积红线；加载顺序由 topology.css 的 @import 保证，
- * 仍在连线与动效之前落地。
+ * Split out of topology.css to keep the single file under the size limit; load order is
+ * guaranteed by topology.css' @import, and it still lands before edges and motion.
  */
 
-/* ---------- 节点色板 ---------- */
+/* ---------- Node palette ---------- */
 
 :root {
-  /* 浅色族：固有色占 84%，剩下 16% 让给主题印章色 */
+  /* Light themes: 84% fixed hue, the remaining 16% shifted toward the theme seal color */
   --topo-doc: color-mix(in oklab, #2b7cb3 84%, var(--color-seal));
   --topo-note: color-mix(in oklab, #2f9163 84%, var(--color-seal));
   --topo-exam: color-mix(in oklab, #b97d17 84%, var(--color-seal));
@@ -18,19 +18,19 @@
   --topo-file: color-mix(in oklab, #3668cc 84%, var(--color-seal));
   --topo-web: color-mix(in oklab, #5657d0 84%, var(--color-seal));
   --topo-classroom: color-mix(in oklab, #1f97c9 84%, var(--color-seal));
-  /* 归纳节点：不抢任何业务类型的颜色，走偏墨绿的“收纳层” */
+  /* Group node: does not take any business type's color; a muted green "container layer" */
   --topo-group: color-mix(in oklab, #5f7f52 82%, var(--color-seal));
 
   --topo-radius: 14px;
   --topo-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
-  /* 聚焦变暗要快，撤焦恢复要慢：恢复时才会看见整张图重新亮起来 */
+  /* Dim-in on focus is fast, recover on blur is slow: only then the whole graph visibly lights back up */
   --topo-dim-in: 120ms;
   --topo-dim-out: 360ms;
-  /* 恢复走 ease-in-out：原来的强 ease-out 前 100ms 就快走完了，看起来像瞬间弹回 */
+  /* Recovery uses ease-in-out: the old strong ease-out finishes in its first 100ms, looking like an instant snap back */
   --topo-recover-ease: ease-in-out;
 }
 
-/* 深色族（与 lib/appearance.ts 的 DARK_THEMES 一一对应）：同一色相提亮一档 */
+/* Dark themes (one-to-one with DARK_THEMES in lib/appearance.ts): same hue, one shade lighter */
 :root[data-theme='dark'],
 :root[data-theme='graphite'],
 :root[data-theme='navy'],
@@ -49,7 +49,7 @@
   --topo-group: color-mix(in oklab, #96b184 84%, var(--color-seal));
 }
 
-/* 类型 → 色调：既认 class（toneOf / badgeOf）也认 data-kind（卡片根） */
+/* Type → tone: matches both class (toneOf / badgeOf) and data-kind (card root) */
 .topo-tone,
 .topo-card:not([data-kind]) {
   --tone: var(--color-seal);
@@ -95,14 +95,14 @@
   --tone: var(--topo-group);
 }
 
-/* ---------- 卡片 ---------- */
+/* ---------- Cards ---------- */
 
 .topo-card {
   --tone: var(--color-seal);
   border-radius: var(--topo-radius);
   border: 1px solid color-mix(in oklab, var(--tone) 44%, var(--color-line));
-  /* 整卡铺一层可辨认的类型底色：顶部浓、往下退，但不能退成纯白，
-     否则 80 张文件卡在缩略视角下又变成同一种颜色。 */
+  /* A recognizable type tint over the whole card: strong at the top, fading downward,
+     but not to pure white, or 80 file cards look alike again in thumbnail view. */
   background:
     linear-gradient(
       180deg,
@@ -123,8 +123,9 @@
 }
 
 /*
- * 入场的一抹扫光：走伪元素，卡片本体不动——本体一旦被 scale / rotate，
- * 目标项圆点的实测位置（StructureCanvas 量 dotY）就会偏。
+ * Entering sweep sheen: done on a pseudo-element so the card body stays still — if the
+ * body were scaled/rotated, the measured position of the target dot (StructureCanvas
+ * measures dotY) would drift.
  */
 .topo-card::after {
   content: '';
@@ -149,7 +150,7 @@
   background: color-mix(in oklab, var(--tone) 14%, var(--color-card));
 }
 
-/* 游离文档（还没接进树）：退成半透明 + 虚线，「你还没挂它」 */
+/* Orphaned documents (not yet attached to the tree): faded to translucent + dashed, signaling "not linked yet" */
 .topo-card.is-unassigned {
   border-style: dashed;
   opacity: 0.72;
@@ -172,9 +173,10 @@
 }
 
 /*
- * 层叠：卡片是同层的兄弟，谁写在后面谁盖在上面。指针所在 / 选中的那张抬一层，
- * 它弹出来的浮层（注解统计面板）才不会被隔壁一张卡盖掉——面板是卡片的子元素，
- * 抬的是卡片，不是面板自己。
+ * Stacking: cards are same-level siblings; later ones paint above earlier ones. The
+ * hovered/selected card rises one level so its popped-up overlay (annotation stats
+ * panel) is not covered by a neighboring card — the panel is a child of the card, so the
+ * card itself is raised, not the panel.
  */
 .topo-card:hover,
 .topo-card.is-hover,
@@ -189,10 +191,10 @@
     0 14px 28px -16px color-mix(in srgb, var(--color-ink) 34%, transparent);
 }
 
-/* 提起来的那张：阴影抬一档（不 scale，见文件头） */
+/* The lifted card: shadow raised one step (no scale, see file header) */
 .topo-card.is-lifted {
-  /* 必须高于「拖到归纳卡上」的缩放态：被拖的卡永远在最上面，
-     否则拖到归纳卡位置时会被目标卡盖住半张。 */
+  /* Must sit above the drop-target scale state: the dragged card stays on top,
+     otherwise it is half-covered by the target card when dropped over it. */
   z-index: 32;
   translate: 0 -3px;
   border-color: color-mix(in oklab, var(--tone) 80%, var(--color-line));
@@ -201,8 +203,8 @@
     0 26px 44px -18px color-mix(in srgb, var(--color-ink) 46%, transparent);
 }
 
-/* 拖着一个节点压在归纳卡上：归纳卡放大到 1.05，明确「松手会收进这里」。
-   只改 scale，不动布局与坐标，松手后回到 1。 */
+/* Dragging a node over a group card: the group card scales to 1.05 to signal "release
+   to drop here". Only scale changes; layout and coordinates are untouched, returning to 1 on release. */
 .topo-card.is-drop-target {
   scale: 1.05;
   z-index: 31;  border-color: color-mix(in oklab, var(--tone) 86%, var(--color-line));
@@ -211,10 +213,11 @@
     0 22px 40px -18px color-mix(in srgb, var(--color-ink) 44%, transparent);
 }
 
-/* 空白文件卡的「创建文件」菜单由 CanvasCardRows portal 到 body（z-100），
-   不再依赖卡片自身的 stacking context；旧规则保留会误抬整张卡，已移除。 */
+/* The blank file card's "create file" menu is portaled to body by CanvasCardRows
+   (z-100), so it no longer depends on the card's own stacking context; keeping the old
+   rule would wrongly raise the whole card, so it was removed. */
 
-/* 视口外的占位卡：只要一个轮廓，别闪 */
+/* Off-viewport placeholder card: only an outline, no flash */
 .topo-card.is-ghost {
   animation: none;
   background: color-mix(in oklab, var(--tone) 12%, var(--color-card));
@@ -228,25 +231,26 @@
 .topo-plane.is-dragging .topo-card::after {
   transition: none;
   /*
-   * 不要写成 animation:none。卡片入场（topo-card-in）的 animation 一旦被
-   * none 关掉，松手移除 is-dragging 时会重新挂上同一条 animation，浏览器会
-   * 从头再播一遍——看起来就是“拖完放下闪一下/像刷新了”。
-   * 暂停在当前帧，松手只是继续走完剩余进度，不会重新入场。
+   * Do not write animation:none. Once the card's enter animation (topo-card-in) is
+   * disabled by none, removing is-dragging on release re-attaches the same animation and
+   * the browser replays it from the start — looking like a flash/refresh after drop.
+   * Pause at the current frame instead: on release it only finishes the remaining
+   * progress, no re-enter.
    */
   animation-play-state: paused;
 }
 
-/* 准星聚焦某张节点的上下游链时，链外的卡片退暗；仍保留命中区，点空白退出 */
+/* When crosshair focuses a node's upstream/downstream chain, cards outside the chain dim; hit areas stay, click blank space to exit */
 .topo-card.is-dimmed {
   opacity: 0.18;
   filter: saturate(0.35);
-  /* 变暗走短时长；移除这个 class 后回到基础规则的 360ms 恢复 */
+  /* Dim-in uses the short duration; once this class is removed it returns to the base rule's 360ms recovery */
   transition:
     opacity var(--topo-dim-in) ease,
     filter var(--topo-dim-in) ease;
 }
 
-/* 标题行：高度由组件按 OUTLINE_HEAD 钉死，这里只管排版与色调 */
+/* Title row: height is fixed by the component per OUTLINE_HEAD; this only handles layout and tone */
 .topo-head {
   position: relative;
   padding-inline: 12px;
@@ -254,8 +258,9 @@
 }
 
 /*
- * 新节点角标：压在卡片右上角外沿，不占标题行高度（OUTLINE_HEAD 被目标项圆点依赖）。
- * 只在节点创建后、用户还没在拓扑里按过它时显示。
+ * New-node badge: overlaps the card's top-right outer edge, taking no title-row height
+ * (OUTLINE_HEAD is relied on by the target dot). Shows only after node creation, before
+ * the user has clicked it in the graph.
  */
 .topo-new-badge {
   position: absolute;
@@ -277,8 +282,9 @@
 }
 
 /*
- * 节点左上角的准星：上下游变暗的唯一入口。
- * 压在卡片外沿，不占标题行高度（OUTLINE_HEAD 与目标项圆点位置都依赖那行高度）。
+ * Crosshair at the node's top-left: the only entry to upstream/downstream dimming.
+ * Overlaps the card's outer edge, taking no title-row height (OUTLINE_HEAD and the
+ * target dot position both depend on that row's height).
  */
 .topo-node-focus {
   position: absolute;
@@ -357,7 +363,7 @@
   color: var(--color-ink);
   transition: color 160ms ease;
 }
-/* 悬停时保持单行，但不再省略：文字越过标题框铺开，用底色描边压住后面的图标 */
+/* On hover keep one line but stop clipping: text spreads past the title box; a background outline masks the icons behind */
 .topo-title:hover {
   position: relative;
   z-index: 4;
@@ -413,7 +419,7 @@
   box-shadow: 0 0 0 2px color-mix(in oklab, var(--tone) 12%, transparent);
 }
 
-/* 卡内的小动作按钮（生成文档 / 开始考试 / 改路径…）：高度锁 20px，卡片高度才不变 */
+/* Small in-card action buttons (generate doc / start exam / change path…): height locked to 20px so card height stays fixed */
 .topo-btn {
   display: inline-flex;
   align-items: center;
@@ -440,7 +446,7 @@
   translate: 0 0;
 }
 
-/* 卡内的输入框（目标项改名 / 视频与文件地址） */
+/* In-card inputs (rename target item / video and file address) */
 .topo-input {
   width: 100%;
   min-width: 0;
@@ -464,10 +470,10 @@
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--tone) 18%, transparent);
 }
 
-/* ---------- 归纳卡 ----------
- * 一行一个成员的收纳行：没有行首圆点、没有加行按钮；行尾菱形贴在卡片右边框上，
- * 表示「这一行背后的真实节点从这儿接线」。
- * 点行本身打开那个真实节点的页签，拖菱形才进入连线手势。
+/* ---------- Group card ----------
+ * One member per row: no leading dot, no add-row button; the trailing diamond sits on
+ * the card's right border, marking where the real node behind this row connects.
+ * Clicking the row opens that real node's tab; dragging the diamond starts the edge gesture.
  */
 
 .topo-group-list {
@@ -482,14 +488,14 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  /* 左侧留拖拽把手，右侧留移除按钮：菱形接入点已经移到卡片边框外侧，不再占行内空间 */
+  /* Left room for the drag grip, right room for the remove button: the diamond port moved outside the card border and no longer takes in-row space */
   padding: 0 22px 0 16px;
   border-radius: 6px;
   cursor: pointer;
   transition: background-color 140ms ease;
 }
 
-/* 归纳行的拖拽把手：只有从把手按下才进入排序，点行仍然是打开页签 */
+/* Group-row drag grip: only pressing the grip starts reordering; clicking the row still opens the tab */
 .topo-group-grip {
   position: absolute;
   left: 1px;
@@ -615,13 +621,14 @@
   background: color-mix(in srgb, #e5484d 14%, transparent);
 }
 
-/* 菱形 = 接入点。位置照普通节点右侧把手：圆心压在卡片**右边框的中线**上。
- * 行为参照大纲/普通节点的接入点：绝对定位在行尾外侧，不占行内布局，也不再
- * 和「从归纳卡移除」的 × 抢同一块位置。
- * 行被 .topo-group-list 左右各缩进 6px，卡片边框 1px：行右缘到边框中线是
- * 6px + 1px / 2 = 6.5px。菱形宽 10px，要让**圆心**落在边框中线上，右缘必须
- * 再向外半个菱形：right = -(6.5 + 5) = -11.5px。这样菱形正好一半在卡片外、
- * 一半压在卡片边里。 */
+/* Diamond = connection port. Position mirrors the right grip of a normal node: its
+ * center sits on the card's **right-border midline**. Behavior follows the outline/
+ * normal-node port: absolutely positioned outside the row end, taking no in-row layout,
+ * and no longer competing with the "remove from group" × for the same spot.
+ * The row is inset 6px on each side by .topo-group-list, card border 1px: row right edge
+ * to border midline is 6px + 1px/2 = 6.5px. The diamond is 10px wide; to put its **center**
+ * on the border midline, the right edge must go out another half diamond:
+ * right = -(6.5 + 5) = -11.5px. Half the diamond sits outside the card, half on its edge. */
 .topo-group-dot {
   position: absolute;
   top: 50%;
@@ -643,13 +650,14 @@
     scale 140ms var(--topo-ease);
 }
 
-/* 有下级时实心：一眼能看出这个被归纳节点自己还带着树 */
+/* Filled when it has children: shows at a glance that this grouped node still carries its own tree */
 .topo-group-dot.is-filled {
   background: var(--tone);
 }
 
-/* 菱形只有 10px，旋转后实际可抓的面更窄；用一圈透明伪元素把命中区撑到 ~18px。
-   注意别向左扩太多，否则会盖住行内的移除按钮。 */
+/* The diamond is only 10px; after rotation the grabbable area is narrower still. A
+   transparent pseudo-element ring expands the hit area to ~18px. Don't extend left too
+   far, or it covers the in-row remove button. */
 .topo-group-dot::before {
   content: '';
   position: absolute;
@@ -662,8 +670,8 @@
   box-shadow: 0 0 0 4px color-mix(in oklab, var(--tone) 22%, transparent);
 }
 
-/* 悬停一行：从行左侧弹出节点信息 tip，右侧小三角指回这一行。
-   tip 不接指针，避免它自己把 hover 打断。 */
+/* Row hover: a node-info tip pops from the row's left, with a small triangle pointing
+   back to the row. The tip does not capture the pointer, so it does not break the hover. */
 .topo-group-tip {
   position: absolute;
   right: calc(100% + 12px);
@@ -778,11 +786,11 @@
   opacity: 0.7;
 }
 
-/* ---------- 卡片两端的圆把手 ---------- */
+/* ---------- Round ports at card ends ---------- */
 
 .topo-port {
   position: absolute;
-  /* top 由组件按 EDGE_ANCHOR_Y 钉死（连线的出线高度），这里不写死数字 */
+  /* top is fixed by the component per EDGE_ANCHOR_Y (edge exit height); no hard-coded number here */
   width: 14px;
   height: 14px;
   margin-top: -7px;
@@ -812,7 +820,7 @@
   opacity: 1;
 }
 
-/* 文件卡下方的绝对路径行：和批注一样挂在卡片外面，不参与卡片高度 */
+/* Absolute path row under the file card: hangs outside the card like a note, not part of card height */
 .topo-file-path {
   display: flex;
   align-items: center;
@@ -834,7 +842,7 @@
   transition: opacity var(--topo-dim-in) ease;
 }
 
-/* 卡外的便条：跟着节点走的一条批注 */
+/* Off-card note: an annotation that travels with the node */
 .topo-note {
   max-width: 260px;
   padding: 5px 9px;

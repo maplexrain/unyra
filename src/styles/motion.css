@@ -1,16 +1,17 @@
-/* 本文件负责：动效——浮层进退场、加载反馈、弹窗、骨架屏，以及「关掉动效」偏好 */
-/* ---------- 动效：浮层进退场、加载反馈 ---------- */
+/* Motion: popover enter/exit, loading feedback, dialogs, skeleton screens, and reduced-motion preference */
+/* ---------- Motion: popover enter/exit, loading feedback ---------- */
 
 /*
- * 统一节奏：进场 160ms、出场 120ms。出场更快是有意的——用户已经决定要走，
- * 这时候让他等动画只会显得迟钝；进场则要看得见，才有「从这里展开」的因果感。
+ * Shared timing: enter 160ms, exit 120ms. Exit is deliberately faster — the user has
+ * decided to leave, and waiting on the animation only feels sluggish; the enter must be
+ * visible to convey "expanding from here".
  *
- * 这些类只负责「播一次」，什么时候真正卸载由 React 侧决定（见 lib/presence.ts）：
- * CSS 自己没法在动画结束后移除元素，直接条件渲染又会让退场动画来不及播。
+ * These classes only play once; unmount timing is up to React (see lib/presence.ts): CSS
+ * cannot remove an element after the animation, and direct rendering would cut the exit.
  *
- * 方向按浮层相对触发元素的位置挑：向下展开的从上方落下；账号菜单与模型菜单
- * 各有自己的展开方向（见 .moji-wipe-corner-* / .moji-bloom-up-*），
- * 对不上的用 moji-in-soft（只缩放淡入）。
+ * Direction follows where the popover sits: downward expanders drop from above; account
+ * and model menus keep their own directions (.moji-wipe-corner-* / .moji-bloom-up-*);
+ * anything else uses moji-in-soft (scale + fade only).
  */
 @keyframes moji-in-down {
   from {
@@ -44,9 +45,9 @@
 }
 
 /*
- * 全局资源管理器：不占布局的浮窗，进退场都朝「离窗口中心最近的那一侧」滑。
- * 方向由 React 侧按当前位置算好，塞进 --explorer-exit-x（正值从右进 / 向左出）。
- * 出场比进场快一档：收起是用户已经按下决定，别让他等。
+ * Global explorer: non-layout floating panel; enter/exit both slide toward the side
+ * nearest the window center. React passes the direction via --explorer-exit-x (positive:
+ * enters from right / exits left). Exit is one step faster; the dismiss is already decided.
  */
 @keyframes moji-explorer-in {
   from {
@@ -70,8 +71,8 @@
 }
 
 /*
- * 节点宇宙浮层（StructOverlay）：整窗出场 / 退场。
- * 遮罩只管透明度；面板从略小、略低的位置浮起来（240ms），收起时落回去（140ms）。
+ * Node-universe overlay (StructOverlay): full-window enter/exit. The scrim handles opacity;
+ * the panel rises from slightly smaller/lower (240ms), dropping back on close (140ms).
  */
 @keyframes moji-struct-in {
   from {
@@ -111,9 +112,9 @@
 }
 
 /*
- * Agent 消息列表：分段缓冲渲染的段落进场动画。
- * 每个段落独立挂载时播放不透明度渐进动画（0 -> 1），
- * 视觉平滑柔和，一段一段清晰输出。不使用 transform，避免占用持久合成图层。
+ * Agent message list: enter animation for buffered paragraphs. Each mounted paragraph
+ * plays an opacity fade (0 -> 1): smooth, one segment at a time. No transform, to avoid
+ * holding a persistent compositing layer.
  */
 @keyframes moji-paragraph-in {
   from {
@@ -125,15 +126,16 @@
 }
 
 /*
- * 副栏形态的**入场**：顶栏形态点栏首那颗按钮转成副栏时，右列是「凭空长出来」的，
- * 不给过渡就像画面跳了一下。正文从右沿滑入并略微收小、一条很淡的扫描线从上往下扫过右列，
- * 时长 0.26s / 0.4s，配同一档缓动。
+ * **Entering** the side-pane layout: switching top bar to side pane, the right column
+ * appears out of nowhere; without a transition the view snaps. The body slides in from
+ * the right and shrinks slightly, a faint sweep passes down the column; 0.26s / 0.4s,
+ * same easing.
  *
- * 页签条本身不在这里做「从上沿落下」：它是同一条栏从顶栏平移到副栏（见
- * workspace/tabBarMorph 的 FLIP）。先让它透明再位移，反而会把刚飞过来的栏藏掉半拍。
- * 正文这一支**只动 opacity 与 transform**（合成器就能跑），早先还带一档 brightness
- * 滤镜——大面积重绘，拖宽时肉眼可见地掉帧（用户 2026-12-03 的卡顿反馈），已经去掉。
- * 收栏的补间不在这里：那一路靠 workspace.css 的常驻 transition 反向跑完。
+ * The strip does not "drop from top" here: it is the same bar translating over (see FLIP
+ * in workspace/tabBarMorph); fading it first would hide the arrived bar for a half beat.
+ * This branch animates opacity and transform only; an earlier brightness filter caused
+ * large repaints and dropped frames while resizing (user report 2026-12-03), removed.
+ * Collapse back runs in reverse via the persistent transition in workspace.css.
  */
 @keyframes moji-pane-body-in {
   from {
@@ -146,7 +148,7 @@
   }
 }
 
-/* 右列入场的扫描线：一条 1px 的主题色渐变，从页签条下沿扫到底部即消失（只演一次） */
+/* Right-column enter sweep: a 1px theme-colored gradient sweeps from the strip's bottom edge to the bottom and vanishes (plays once) */
 @keyframes moji-pane-sweep {
   from {
     opacity: 0.85;
@@ -157,7 +159,7 @@
   }
 }
 
-/* 形态切换按钮换挡时的那圈脉冲：从内往外淡开，别抢正文 */
+/* Pulse ring when the layout toggle switches: fades outward from inside, must not steal focus from the body */
 @keyframes moji-pane-pulse {
   0% {
     opacity: 0.7;
@@ -187,10 +189,10 @@
 }
 
 /*
- * 横向可滚、但看不见滚动条。
- *
- * 思考气泡收起时那一行「最后一行预览」用它：内容是滚动的，脚本每次把它推到最右端，
- * 让用户看见模型还在往外吐字。滚动条在这里只是噪声——那一行是状态提示，不是给人拖的控件。
+ * Horizontally scrollable, no visible scrollbar. Used by the collapsed thinking-bubble
+ * "last line preview": the script pushes content to the right end so the user sees the
+ * model still emitting text. A scrollbar here is noise: the row is a status hint, not a
+ * draggable control.
  */
 .moji-scroll-x {
   scrollbar-width: none;
@@ -201,11 +203,10 @@
 }
 
 /*
- * 纵向可滚、但看不见滚动条。
- *
- * 消息列表用它：右边缘那条位置留给消息定位条（见 AgentPanel），
- * 两者叠在一起时滚动条只会跟那些小点抢地方。列表照样能用滚轮、触控板、
- * PageUp/PageDown 滚，只是不再画那条槽。
+ * Vertically scrollable, no visible scrollbar. Used by the message list: the right edge
+ * is reserved for the locator bar (see AgentPanel); a scrollbar only competes with those
+ * dots. The list still scrolls via wheel, trackpad, or PageUp/PageDown; the track itself
+ * is simply not painted.
  */
 .moji-scroll-none {
   scrollbar-width: none;
@@ -216,12 +217,10 @@
 }
 
 /*
- * 纵向可滚、滚动条**细**一档（思考过程那一块用它）。
- *
- * 与 moji-scroll-none 的区别：那里的滚动是「可有可无的溢出」，藏起来最好；
- * 而思考过程展开后是**被限了高度**的正文，用户需要看见「下面还有」——
- * 一条 6px 的淡槽比「什么都没提示、只是滚不动了」诚实得多。
- * 颜色取 line-strong，压在纸面上刚好是一条安静的界线，不抢正文。
+ * Vertically scrollable, **thin** scrollbar (thinking block). Unlike moji-scroll-none:
+ * there overflow is optional and best hidden; the expanded thinking process is height-
+ * capped body text, and the user needs to see "more below" — a 6px faint track beats "no
+ * cue, just stuck". Color line-strong: a quiet line that does not compete with the body.
  */
 .moji-scroll-thin {
   scrollbar-width: thin;
@@ -239,12 +238,11 @@
 }
 
 /*
- * 账号菜单：从右上角向左下展开、收起时缩回同一个角。
- *
- * 用 clip-path 而不是把 scale 缩到 0：scale(0) 会把里面的文字一起压扁，
- * 展开过程中字是变形的；clip-path 只改「可见区域」，可见区从右上角那一点
- * 长到整块，文字始终是正常比例。inset(0 0 100% 100%) 正是「0 宽 0 高、
- * 只剩右上角一点」，inset(0) 则是整块——展开就是这两者之间的过渡。
+ * Account menu: expands top-right toward bottom-left, retracting to the same corner.
+ * Uses clip-path, not scale(0): scaling flattens inner glyphs; clip-path changes only the
+ * visible region, growing from that top-right point to full size while text keeps its
+ * proportions. inset(0 0 100% 100%) is "zero size, top-right point left", inset(0) the
+ * whole block; the expand interpolates between them.
  */
 @keyframes moji-wipe-corner-in {
   from {
@@ -275,9 +273,9 @@
 }
 
 /*
- * 提供商·模型菜单：从面板**底边中点**向上、向左右展开，收起时缩回那一点。
- * inset(100% 50% 0 50%) = 上下挤到最底、左右挤到正中，即底边中点那一点。
- * 面板挂在按钮上方（bottom-full），因此「从这里长出来」的方向感与按钮一致。
+ * Provider/model menu: expands up and sideways from the panel's bottom-edge midpoint,
+ * retracting to that point. inset(100% 50% 0 50%) squeezes to the bottom midpoint; the
+ * panel sits above the button (bottom-full), so the "growing from here" matches it.
  */
 @keyframes moji-bloom-up-in {
   from {
@@ -307,7 +305,7 @@
   animation: moji-bloom-up-out 0.16s ease-in both;
 }
 
-/* 消息气泡出场：轻微上浮 + 淡入，避免新消息像闪屏一样硬切出来 */
+/* Message bubble enter: slight rise + fade-in, so a new message does not cut in like a screen flash */
 @keyframes moji-message-in {
   from {
     opacity: 0;
@@ -322,7 +320,7 @@
   animation: moji-message-in 0.24s cubic-bezier(0.2, 0.9, 0.3, 1) backwards;
 }
 
-/* 查看详细 / 收起详细：正文换段时交叉淡入，容器高度由 JS 补间（见 BubbleBody） */
+/* Expand/collapse details: cross-fade when the body segment changes; container height is interpolated by JS (see BubbleBody) */
 @keyframes moji-bubble-swap {
   from {
     opacity: 0.35;
@@ -338,12 +336,11 @@
 }
 
 /*
- * 底部笔记输入区：从下沿升起、关闭时原路降下去。
- *
- * 位移用 translateY(100%)（自己的整高）：面板始终贴在列的底边，
- * 只是整块移出可视区——比动画 height 便宜得多，也不牵动正文重排。
- * 这里是少数几个用 transform 而不是 clip-path 的地方：它要移动的是**位置**，
- * 不是「露出一块」，clip-path 做不出「从下面升上来」。
+ * Bottom note input: rises from the bottom edge, drops back the same way on close. The
+ * offset uses translateY(100%) (its own full height): the panel stays pinned to the
+ * column bottom, just moved out of view — cheaper than animating height, no body reflow.
+ * One of the few transform cases rather than clip-path: what moves is position, not a
+ * revealed region; clip-path cannot "rise from below".
  */
 @keyframes moji-sheet-up-in {
   from {
@@ -370,9 +367,9 @@
 }
 
 /*
- * 层级菜单的滑动：往里走一层时，新面板自左滑入、旧面板向右滑出；
- * 退回上一层则两边方向都相反。位移只走合成层，不触发重排；
- * 时长与 ModelPicker 的 SLIDE_MS 对齐（动画略短，播完才卸载旧面板）。
+ * Hierarchical menu sliding: deeper, new panel slides in from left, old out to right;
+ * back, both reverse. Offset runs compositor-only, no reflow. Duration matches ModelPicker's
+ * SLIDE_MS (animation slightly shorter; old panel unmounts after it finishes).
  */
 @keyframes moji-slide-in-forward {
   from {
@@ -429,12 +426,11 @@
 }
 
 /*
- * 结构化表单（api.ask）翻题时的小步滑动：前进时新题从右侧轻轻滑入，
- * 退回时从左侧滑入——方向跟着走，人才会确信「刚才那题在后面」。
- * 只位移 20px + 淡入：它是在一张卡里换内容，不是整块面板换页，
- * 位移大了反而像卡片被抽走重放。只做入场（旧题在同一个位置被新题顶替，
- * 入场动画已经把「换了」这件事说清楚），省掉双卡并存的退场编排。
- * prefers-reduced-motion 下退回淡入（与全局那条一致的做法）。
+ * Small step slide in the structured form (api.ask): advancing, new question slides in
+ * from the right; back, from the left — direction follows the action so "previous is
+ * behind" reads true. Only 20px offset + fade: this swaps content in one card, not a
+ * panel page; a larger offset looks like the card pulled out and replayed. Enter only;
+ * reduced motion falls back to fade-in, matching the global rule.
  */
 @keyframes moji-step-in-forward {
   from {
@@ -470,25 +466,23 @@
 }
 
 /*
- * 思考等级滑条的斑马纹：底色由 React 按档位写成荧光色（外框自己的背景色），
- * 这一层只负责盖上去的斜条纹，并让它缓慢横向滚动——像一根通着电的电阻丝，
- * 「滑动变阻」这个隐喻得动起来才成立。
+ * Zebra stripes for the effort slider: React paints the base fluorescent color; this layer
+ * only adds diagonal stripes drifting slowly sideways — like a live resistor wire; the
+ * rheostat metaphor works only when it moves.
  *
- * 条纹**不画在外框的背景上**：外框是圆角 + overflow:hidden，用 background-position
- * 做动画时浏览器把它合成到一块按元素盒子取整的图层上、之后再按圆角裁掉，
- * 左端就会裂出一道竖直的接缝。改成一个独立的绝对定位层、整体用 transform 平移，
- * 图层自身不带裁剪，接缝无从产生（顺带省掉逐帧重绘背景）。
+ * Stripes are **not** on the frame background: the frame is rounded, overflow:hidden;
+ * animating background-position composites onto a layer snapped to the element box, then
+ * clips to the radius, cracking a left-end seam. A separate absolutely positioned layer
+ * translated whole keeps the layer unclipped, so no seam forms (and saves per-frame repaint).
  *
- * 用 repeating-linear-gradient 而不是「一段渐变 + background-size 平铺」：
- * 后者的每一格都被裁成直角三角形，看着像一排锯齿；前者在整块画布上无限重复，
- * 每道条纹的两条边互相平行，裁在上下边缘之间就是**斜长方形**。
+ * repeating-linear-gradient, not "gradient + background-size tiling": tiling clips each
+ * tile to a right triangle (sawtooth); repeating repeats infinitely, parallel stripe edges,
+ * clipped between top/bottom they are slanted rectangles.
  *
- * 要无缝，位移必须等于条纹沿 x 轴的周期：条纹周期 12px 是沿渐变轴的，
- * 135° 的 x 分量是 sin135°≈0.7071，因此横向位移 = 12 / 0.7071 ≈ 17px。
- * 这一层左边多伸出的也正是这一个周期（left:-17px）而右边不缩，
- * 于是平移一整周期时两端始终有料，不会露出空白。
- *
- * 外框上的 .moji-effort-zebra 只剩底色与裁剪（React 那边还在用这个类名）。
+ * Seamless loop: offset must equal the stripe's x period; the 12px period runs along the
+ * 135° axis, x component sin135°≈0.7071, so offset = 12/0.7071 ≈ 17px. One extra period
+ * extends left (left:-17px), right unchanged, so both ends stay covered mid-translation.
+ * The frame's .moji-effort-zebra keeps only base color and clipping (React still uses it).
  */
 .moji-effort-zebra-layer {
   position: absolute;
@@ -502,7 +496,7 @@
     rgba(255, 255, 255, 0) 6px 12px
   );
   animation: moji-effort-stripes 1.15s linear infinite;
-  /* 跟着外框一起圆：条纹层比外框宽，右端那道圆角得自己收 */
+  /* Matches the frame's rounding: the stripe layer is wider than the frame, so its right-end radius is clipped itself */
   border-radius: inherit;
 }
 @keyframes moji-effort-stripes {
@@ -515,15 +509,11 @@
 }
 
 /*
- * 档位文字的白色描边。
- *
- * 用**零模糊**的 text-shadow 在八个方向各叠一层白字，围出一圈硬边——
- * 相当于给字描了一道白边，字与底下滚动的条纹之间就有了稳定的分界，
- * 条纹滚到笔画跟前也不会把字吃掉。
- *
- * 不用 -webkit-text-stroke：它是往字形**内侧**画的，10px 出头的小字被吃掉一圈后
- * 笔画会细得发虚；text-shadow 只往外扩，字重不变。
- * blur 半径必须是 0：一旦有模糊就成了发光，边缘糊开反而更脏。
+ * White outline for the level label. Zero-blur text-shadow stacks a white glyph in eight
+ * directions, forming a hard edge: a stable boundary between text and the stripes below,
+ * so stripes do not eat the strokes. No -webkit-text-stroke: it paints inside the glyph;
+ * on small text a ring eaten inward makes strokes faint. text-shadow expands outward,
+ * weight unchanged. Blur must be 0: any blur becomes a glow, a smeared edge looks dirtier.
  */
 .moji-effort-label {
   text-shadow:
@@ -537,7 +527,7 @@
     1px 1px 0 #fff;
 }
 
-/* 弹窗：面板轻微上浮 + 遮罩淡入；退场同理，遮罩不能比面板先没 */
+/* Dialog: panel rises slightly + scrim fades in; exit mirrors it — the scrim must not disappear before the panel */
 @keyframes moji-dialog-in {
   from {
     opacity: 0;
@@ -589,14 +579,11 @@
 }
 
 /*
- * 「正在工作」波浪：5 条竖长方形依次起伏，像一排电平条。
- *
- * 用 scaleY 而不是 height：动画只走合成层，不会每帧触发重排（高度动画会）。
- * 高度固定 + 以中心为原点，于是每条向上下两头伸长、缩回，整行外框不动，
- * 旁边的文字不会被推来推去。延迟由 React 按序号给（见 components/WaveBars.tsx）。
- *
- * 周期取 2.1s，与下面 .moji-sheen 的文字高光掠过一致——两处等待指示同屏出现
- * 时（比如「导师正在准备」那行字旁边）节奏是合拍的，不会各跳各的。
+ * "Working" wave: five vertical bars rise and fall in sequence, an equalizer row. scaleY
+ * rather than height: compositor-only, no per-frame reflow. Fixed height, center origin;
+ * each bar stretches up/down, the row box stays put, adjacent text is not pushed around.
+ * Delays assigned by React per index (components/WaveBars.tsx). The 2.1s period matches
+ * .moji-sheen: when cues appear together their rhythms line up instead of jumping apart.
  */
 .moji-wave {
   display: inline-flex;
@@ -625,7 +612,7 @@
   }
 }
 
-/* 骨架屏：等正文时占位，比一片空白更像「正在写」 */
+/* Skeleton screen: placeholder while body text loads; reads more like "writing" than a blank area */
 .moji-skeleton {
   border-radius: 5px;
   background: linear-gradient(
@@ -647,17 +634,13 @@
 }
 
 /*
- * 「导师正在准备」那行字的**循环高光**：一道光从左往右从字上掠过去。
- *
- * 做法是把一段横向渐变裁进字里（background-clip: text），再让这段渐变自己走一圈——
- * 比逐字改颜色便宜得多（一个元素、一条只走合成层的动画），也不必知道文案有几个字。
- *
- * 底色取 ink-faint（它本来就是这行状态字的颜色），高光取 ink-strong：
- * 十二套主题下都还是「同一族的深浅两档」，不会跳出配色。渐变两端留得比中间长，
- * 于是同一时刻字上只有一道窄光，而不是整行一起呼吸。
- *
- * 停一下再走的节奏（linear + 首尾各留一段底色）比匀速来回更像「光扫过」：
- * 位移与 background-size 的配比抄的是上面骨架屏那一套（130% → -30%）。
+ * Loop highlight for the "tutor is preparing" line: a band sweeps left to right across
+ * the text. A horizontal gradient clips into glyphs (background-clip: text) and drifts —
+ * far cheaper than per-glyph recolor (one element, one compositor animation), no text-
+ * length assumption. Base ink-faint, highlight ink-strong: two shades of one family across
+ * themes, no palette break. Long gradient ends keep only a narrow band lit at a time.
+ * Pause-and-go rhythm reads like a sweep; offset/background-size copied from the skeleton
+ * above (130% → -30%).
  */
 .moji-sheen {
   background-image: linear-gradient(
@@ -671,7 +654,7 @@
   background-size: 240% 100%;
   -webkit-background-clip: text;
   background-clip: text;
-  /* 字色必须让位：渐变是「用文字当蒙版」画出来的，留着字色就把它盖住了 */
+  /* Text color must yield: the gradient is painted with text as mask; keeping the text color would cover it */
   color: transparent;
   animation: moji-sheen-sweep 2.1s linear infinite;
 }
@@ -685,13 +668,11 @@
 }
 
 /*
- * 气泡式 tip 的进出场：**从挂它的那颗按钮所在的右上角，向左下展开 / 收回**。
- *
- * 手法是 clip-path 的 inset 裁切——可见区域从右上角一个点，沿对角线长大到全尺寸；
- * 退场原路收回。比透明度+缩放有方向感：它真的是「从按钮里长出来」，
- * 而不是在原地淡入。展开用一条先快后缓的曲线（出手利落、收尾柔和），
- * 收回用 ease-in（越收越快，像被吸回按钮）。用在文档区的标题大纲气泡上
- * （见 components/learn/DocOutline）。
+ * Bubble tip enter/exit: expands/retracts toward bottom-left from the anchor button's
+ * top-right corner. clip-path inset: the visible region grows from that point diagonally
+ * to full size, retracing on exit. More directional than opacity + scale: it grows out of
+ * the button, not fading in place. Enter fast-then-easing; exit ease-in, pulled back to
+ * the button. Used for the document outline bubble (components/learn/DocOutline).
  */
 .moji-tip-pop {
   animation: moji-tip-in 0.19s cubic-bezier(0.2, 0.9, 0.3, 1) both;
@@ -717,13 +698,11 @@
 }
 
 /*
- * 折叠区的展开 / 收起过渡：grid-template-rows 从 0fr 到 1fr。
- *
- * 为什么不用 max-height：那要拍一个「内容可能多高」的脑袋，拍小了截断内容，
- * 拍大了收起时慢半拍；也不量 scrollHeight 写行内样式——展开一半时内容还在流式
- * 追加，量一次就得追着量一次。0fr/1fr 是浏览器自己算的：「有多少展多少」，
- * 一行过渡代码，内容随时变长都跟得上。子元素必须 min-height: 0 + overflow hidden，
- * 否则 0fr 压不住内容的最小高度（这是 grid 轨道的默认规矩）。
+ * Collapsible section expand/collapse: grid-template-rows 0fr to 1fr. Not max-height:
+ * that guesses content height; too small clips, too large delays collapse. scrollHeight
+ * inline styles fail too: streaming content needs re-measuring. 0fr/1fr is browser-
+ * computed: show as much as exists, one transition, keeps up as content grows. Children
+ * need min-height: 0 + overflow hidden, or 0fr cannot hold the minimum height.
  */
 .moji-fold {
   display: grid;
@@ -738,7 +717,7 @@
   overflow: hidden;
 }
 
-/* 关掉动效偏好：只留状态，不留运动。退场交给定时器，元素照常卸载 */
+/* Reduced-motion preference: keep state, drop motion. Exit is left to the timer; elements unmount normally */
 @media (prefers-reduced-motion: reduce) {
   .moji-in-down,
   .moji-in-soft,
@@ -755,11 +734,11 @@
   .animate-toast-in {
     animation: none;
   }
-  /* 折叠区直接切换，不播高度过渡 */
+  /* Collapsible sections switch directly; no height transition */
   .moji-fold {
     transition: none;
   }
-  /* 高光扫不动了，就把字还原成它本来的颜色：留着渐变裁字会变成一块静止的花字 */
+  /* With the sweep gone, restore the text to its base color: keeping the clipped gradient would leave a static garbled glyph block */
   .moji-sheen {
     animation: none;
     background-image: none;
@@ -775,14 +754,14 @@
     animation: none;
     opacity: 0;
   }
-  /* 跳过去的那条消息：不要缩放，但要留住那圈描边——它是「就是这一条」的答案，不是装饰。
-     描边什么时候消失由 JS 的定时器说了算（见 AgentPanel 的 MSG_FLASH_MS） */
+  /* The jumped-to message: no scale, keep the outline ring — it answers "this very one",
+   not decoration. When it fades is up to JS timer (see MSG_FLASH_MS in AgentPanel) */
   .moji-msg-flash {
     animation: none;
     outline: 3px solid var(--color-seal);
     outline-offset: 2px;
   }
-  /* 资源管理器的定位落点：不闪，只留一小片底色（同样由 reveal.ts 的定时器摘掉） */
+  /* Explorer locator landing: no flash, just a small background wash (also removed by reveal.ts's timer) */
   .moji-reveal-flash {
     animation: none;
     background-color: color-mix(in srgb, var(--color-seal) 12%, transparent);
@@ -791,11 +770,11 @@
     animation: none;
     background-color: color-mix(in srgb, var(--color-seal) 16%, transparent);
   }
-  /* 输入区不能只留 opacity:0：它是靠位移出场的，少了动画就会停在原位 */
+  /* The input area cannot stay at opacity:0 only: it exits by offset; without the animation it would stop in place */
   .moji-sheet-out {
     transform: translateY(100%);
   }
-  /* 滑动只留「换了一屏」的结果，不留位移 */
+  /* Sliding keeps only the "screen swapped" result, no offset */
   .moji-slide-in-forward,
   .moji-slide-in-back {
     animation: none;
@@ -810,28 +789,28 @@
     opacity: 0.7;
     transform: none;
   }
-  /* 气泡的展开/收回是纯装饰：减动效下直接就地显隐 */
+  /* The bubble expand/collapse is pure decoration: show/hide in place under reduced motion */
   .moji-tip-pop,
   .moji-tip-out {
     animation: none;
   }
-  /* 副栏的入场同理：位置已经在对了，减动效下就别再挪一段 */
+  /* Side-pane enter follows the same rule: position is already correct; don't add another shift under reduced motion */
   [data-doc-split] [data-doc-pane-strip],
   [data-doc-split] [data-doc-right-flex] {
     animation: none;
   }
-  /* 开合两态的几何过渡也一并停掉：减动效下就该一帧到位 */
+  /* Also stop the geometry transition between open/closed states: under reduced motion it should land in one frame */
   [data-doc-right-flex],
   [data-doc-right],
   [data-doc-float],
   .moji-chat-layer {
     transition: none;
   }
-  /* 条纹留着（它也是「这是滑条」的形状提示），只是不再滚动 */
+  /* Keep the stripes (they also signal "this is a slider"), just stop them scrolling */
   .moji-effort-zebra-layer {
     animation: none;
   }
-  /* 跳转落点提示不能一起关掉，否则就白跳了：去掉动作，留一道静止的笔洗 */
+  /* The jump landing hint cannot be disabled too, or the jump was for nothing: drop the motion, keep a static brush wash */
   .moji-head-hit,
   .moji-head-hit::before {
     animation: none;
@@ -847,12 +826,12 @@
 
 
 
-/* ---------- 视频播放器：中心播放/暂停气泡、全屏切换过渡 ---------- */
+/* ---------- Video player: center play/pause bubble, fullscreen toggle transition ---------- */
 
 /*
- * 中心气泡一次播完（淡入 → 停留 → 淡出）：由 setTimeout 在 700ms 后清状态，
- * 两边时长对得上（见 VideoPlayer 的 CENTER_FEEDBACK_MS）。
- * 用 animation 而不是 transition：显隐只发生一次，卸载不需要退场钩子。
+ * Center bubble plays once (fade in → hold → fade out); setTimeout clears state after
+ * 700ms, durations match (CENTER_FEEDBACK_MS in VideoPlayer). Animation rather than
+ * transition: show/hide happens once, unmounting needs no exit hook.
  */
 @keyframes moji-center-pop {
   0% { opacity: 0; transform: scale(0.7); }
@@ -865,7 +844,7 @@
   animation: moji-center-pop 700ms ease-out both;
 }
 
-/* 进出全屏时给容器一个短过渡：真实全屏是瞬时切换，靠这 300ms 把「画面跳变」抹平 */
+/* Short transition on the container when entering/leaving fullscreen: real fullscreen switches instantly; this 300ms smooths the visual jump */
 @keyframes moji-fs-in {
   from { opacity: 0.55; transform: scale(0.985); }
   to { opacity: 1; transform: scale(1); }
@@ -874,7 +853,7 @@
   animation: moji-fs-in 300ms ease-out;
 }
 
-/* 思考档位滑块：能量液管微粒微浮漂动 */
+/* Effort slider: micro-buoyant particles in the energy tube */
 @keyframes moji-energy-bubble {
   0%, 100% {
     transform: translate(0, 0) scale(1);
@@ -895,10 +874,9 @@
   }
 }
 
-/* ---------- Agent 在跑的动画背景：一道高光沿对角线扫过去，循环 ----------
- * 名册卡（AgentSlot 左栏）、历史对话行、委托条的运行行共用同一份：
- * 元素自己的底色（bg-card / hover:bg-line）照旧，这里只叠 background-image，
- * 扫过去的那道高光用主题色 seal——「正在动」这件事一眼可见，又不喧宾夺主。 */
+/* ---------- Animated background for running Agents: a highlight sweeps diagonally, looping
+ * Shared by roster cards, history rows, delegated-task rows: own base stays; only background-image
+ * added, band in theme seal — "active" obvious at a glance, not dominating. */
 @keyframes moji-agent-live-sweep {
   0% {
     background-position: -180% 0;
@@ -922,7 +900,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  /* 关掉动效：退回一层静态的淡染色，状态仍然可读 */
+  /* Reduced motion: fall back to a static faint tint; state stays readable */
   .moji-agent-live {
     animation: none;
     background-image: linear-gradient(
@@ -934,9 +912,8 @@
   }
 }
 
-/* ---------- 正文内嵌 work 状态：第二行换步骤时的 3D 翻面 ----------
- * 一个 17px 高的方形容器，旧面绕 X 轴向后倒 90°，新面从前方立起来。
- * 只在步骤 key 变化时挂载；同一段流式文字增长不重播，避免每个 token 闪一下。 */
+/* ---------- Inline body work state: 3D flip when the step changes; old face tips back 90° around X,
+ * new rises from front. Mounted only on step-key change; streaming growth does not replay, no per-token flash. */
 @keyframes moji-work-inline-roll-out {
   from {
     opacity: 1;
@@ -971,7 +948,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  /* 不翻转时旧面必须立刻让位，否则会和新面重叠 260ms */
+  /* Without the flip, the old face must yield immediately, otherwise it overlaps the new face for 260ms */
   .moji-work-inline-face-out {
     display: none;
   }

@@ -108,15 +108,15 @@ describe('页签文件图标扩展名映射测试 (TabTypeIcon)', () => {
   it('非普通外部文件的内置文档页签保留专属语义图示', () => {
     const teachTab: TabRef = { kind: 'teach', nodeId: 'node-1' }
     const teachHtml = renderToStaticMarkup(React.createElement(TabTypeIcon, { tab: teachTab }))
-    expect(teachHtml).toContain('style="color:#4a8fd4"') // 教学文档蓝
+    expect(teachHtml).toContain('style="color:#4a8fd4"') // Teaching-doc blue
 
     const superTab: TabRef = { kind: 'super', nodeId: 'super-1' }
     const superHtml = renderToStaticMarkup(React.createElement(TabTypeIcon, { tab: superTab }))
-    expect(superHtml).toContain('style="color:#a066d6"') // 超级文档紫
+    expect(superHtml).toContain('style="color:#a066d6"') // Superdoc purple
 
     const examTab: TabRef = { kind: 'exam', nodeId: 'e-1', attemptId: 'a-1' }
     const examHtml = renderToStaticMarkup(React.createElement(TabTypeIcon, { tab: examTab }))
-    expect(examHtml).toContain('style="color:#c0563a"') // 试卷朱红
+    expect(examHtml).toContain('style="color:#c0563a"') // Exam paper vermilion
   })
 })
 

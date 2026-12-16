@@ -1,36 +1,40 @@
 /**
- * 从 public/logo.svg 生成运行时与安装包要用的位图。
+ * Generate the bitmaps needed at runtime and in the installer from public/logo.svg.
  *
- * 为什么需要这一步：窗口图标、托盘图标、favicon、以及安装包的图标**都只能用位图**
- * （Electron 的 nativeImage 与 electron-builder 都不吃 SVG），所以矢量原稿要光栅化成：
- *   public/logo.png       256×256   品牌原图：favicon、通知、安装包内其他位置
- *   public/logo-badge.png 256×256   圆角底板版：任务栏与托盘（Windows / Linux；默认浅色纸色，运行时随主题）
- *   build/icon.png       1024×1024  electron-builder 由它生成安装包与 exe 的多尺寸 .ico
+ * Why this step exists: window icon, tray icon, favicon, and the installer icon can all use
+ * bitmaps only (Electron's nativeImage and electron-builder do not accept SVG), so the vector
+ * source must be rasterized into:
+ *   public/logo.png       256×256   brand original: favicon, notifications, other spots in the installer
+ *   public/logo-badge.png 256×256   rounded-plate variant: taskbar and tray (Windows / Linux; light paper color by default, follows the theme at runtime)
+ *   build/icon.png       1024×1024  electron-builder builds the multi-size .ico for installer and exe from it
  *
- * 为什么任务栏 / 托盘要单独一张：深色任务栏上透明底的印章红容易糊成一块，
- * 加一层圆角底板后边缘清楚；但界面里的字标、favicon 与通知不该跟着变成一块底板，
- * 所以只在壳上那两处用 badge 版。
+ * Why a separate badge variant for taskbar / tray: on a dark taskbar the seal-red mark on a
+ * transparent background blurs into a blob; a rounded plate makes the edges clear. But the
+ * wordmark, favicon and notifications in the UI should not gain a plate, so the badge variant
+ * is used only in those two shell spots.
  *
- * 为什么用 Electron 自己渲染，而不是装 sharp / resvg：Electron 本来就在依赖里，
- * 而为了转一张图再装几十 MB 的原生包不划算；把 SVG 画进 canvas 再导出 PNG，
- * 浏览器内核做得比任何库都准（透明通道也照原样保留）。
+ * Why render with Electron itself instead of installing sharp / resvg: Electron is already a
+ * dependency, and pulling a tens-of-MB native package just to convert one image is not worth
+ * it; drawing the SVG to a canvas and exporting PNG, the browser kernel does it more accurately
+ * than any library (alpha channel preserved as-is).
  *
- * 跑法：npm run icons（改 logo 时跑一次；生成物要一起提交，构建不依赖这个脚本）
+ * Run: npm run icons (run once when the logo changes; generated files are committed together, the build does not depend on this script)
  */
 const { app, BrowserWindow } = require('electron')
 const fs = require('node:fs')
 const path = require('node:path')
 
-/** __dirname 在 electron 里就是本文件所在目录 */
+/** In Electron, __dirname is the directory of this file */
 const ROOT = path.join(__dirname, '..')
 const SOURCE = path.join(ROOT, 'public/logo.svg')
 
 /**
- * 生成目标。size 是边长。
+ * Generation targets. size is the edge length.
  *
- * plate / scale 的几何口径与 src/lib/appIcon.ts 的运行时绘制保持一致：
- * 圆角半径 18%，标志按原画布铺满，再按墨迹包围盒居中（源图里的透明留白不参与居中，
- * 否则横长的带子会偏下，底板上看起来重心很低）。
+ * The plate / scale geometry matches the runtime drawing in src/lib/appIcon.ts:
+ * corner radius 18%, the mark fills the original canvas, then is centered by the ink bounding
+ * box (transparent whitespace in the source does not count toward centering; otherwise a
+ * horizontal band would sit low and look off-balance on the plate).
  */
 const TARGETS = [
   { out: 'public/logo.png', size: 256 },
@@ -39,21 +43,22 @@ const TARGETS = [
 ]
 
 /**
- * 按目标把 SVG 转成 dataURL。
- * 换配色靠的是替换 SVG 源码里的填充色——比在 canvas 上做像素操作可靠，
- * 而且原稿（public/logo.svg）不用为了第二枚图标改一个字。
+ * Turn the SVG into a dataURL per target.
+ * Recoloring works by replacing the fill color in the SVG source — more reliable than pixel
+ * operations on the canvas — and the source (public/logo.svg) does not need a single character
+ * changed for the second icon.
  */
 function sourceFor(target, svg) {
   const colored = target.ink ? svg.replace(/#A23A24/gi, target.ink) : svg
   return 'data:image/svg+xml;base64,' + Buffer.from(colored, 'utf8').toString('base64')
 }
 
-/** 把 SVG 按指定边长画进 canvas，导出 PNG 的 dataURL；出错时回一个可读的结果而不是抛异常 */
+/** Draw the SVG into a canvas at the given edge length and export a PNG dataURL; on error return a readable result instead of throwing */
 function renderScript(dataUrl, target) {
   const size = target.size
-  // 一行一句、用换行分开：拼成一长串时漏个分号就会变成
-  // 「new Image() await …」这种语法错误，而 executeJavaScript 只会回一句
-  // 'Script failed to execute'，非常难查（这个坑踩过一次）
+  // One statement per line, separated by newlines: when joined into one long string, a missing
+  // semicolon becomes a syntax error like "new Image() await …", and executeJavaScript only
+  // replies with 'Script failed to execute', which is very hard to track down (hit this once)
   return [
     '(async () => {',
     '  try {',
@@ -69,7 +74,7 @@ function renderScript(dataUrl, target) {
     '    c.height = ' + size,
     '    const ctx = c.getContext("2d")',
     '    if (!ctx) return { ok: false, error: "no 2d context" }',
-    // 底板：圆角方块。用的是 canvas 自带的圆角矩形，省得手写四段弧
+    // Plate: rounded square. Uses the canvas built-in rounded rect, so four arcs are not hand-drawn
     '    const plate = ' + JSON.stringify(target.plate || null),
     '    if (plate) {',
     '      ctx.beginPath()',
@@ -77,7 +82,7 @@ function renderScript(dataUrl, target) {
     '      ctx.fillStyle = plate',
     '      ctx.fill()',
     '    }',
-    // 标志按 scale 缩放进画布；badge 再按可见墨迹包围盒居中，透明留白不算重心
+    // Scale the mark into the canvas by scale; the badge variant further centers by visible ink bounding box, transparent whitespace does not count toward the center of mass
     '    const side = ' + size + ' * ' + (target.scale || 1),
     '    const off = (' + size + ' - side) / 2',
     '    const center = ' + (target.center === true),
@@ -125,12 +130,12 @@ app
   .whenReady()
   .then(async () => {
     const svg = fs.readFileSync(SOURCE, 'utf8')
-    // 隐藏窗口只为拿一个渲染环境：canvas 的像素操作不依赖窗口可见
+    // Hidden window only to get a rendering environment: canvas pixel operations do not depend on window visibility
     const win = new BrowserWindow({ show: false, width: 64, height: 64, webPreferences: { offscreen: true } })
-    // 渲染层出什么错都要看得见，否则只会得到一句 'Script failed to execute'
+    // Any renderer error must be visible; otherwise you only get one line 'Script failed to execute'
     win.webContents.on('console-message', (_e, _level, message) => console.log('[renderer] ' + message))
     await win.loadURL('data:text/html,<body></body>')
-    // 只重生成某一张时（例如只改了 badge 的底板）：MOJI_ICONS_ONLY=public/logo-badge.png
+    // Regenerate only one image (e.g. only the badge plate changed): MOJI_ICONS_ONLY=public/logo-badge.png
     const only = (process.env.MOJI_ICONS_ONLY || '').split(',').map((s) => s.trim()).filter(Boolean)
     const targets = only.length ? TARGETS.filter((t) => only.includes(t.out)) : TARGETS
     for (const t of targets) {

@@ -1,18 +1,21 @@
 // @vitest-environment happy-dom
 /**
- * 公告配图的渲染链路：公告正文是**从网上取回来的**，渲染前必须过 renderNote（marked + DOMPurify）。
- * 这一组钉住「https 图片能活下来、危险属性被砍掉」。
+ * Rendering chain for notice images: the notice body is **fetched from the web**, so before
+ * rendering it must go through renderNote (marked + DOMPurify). This group pins down "https images
+ * survive, dangerous attributes are stripped".
  *
- * ⚠️ 这里**故意不测**「`<script>` 被剥掉」「`javascript:` 被剥掉」这两条：
- * happy-dom 与 DOMPurify 的配合在这个场景下不可靠——连 DOMPurify 的**默认配置**
- * （不带本项目的 SANITIZE_CONFIG）都会把 `正文<script>…</script>` 原样留下，
- * 而单独的 `<script>…</script>` 又能正常剥掉；happy-dom 自己的 DOM 解析是对的
- * （能数出 script 元素），所以问题出在两者交界处，不在我们的配置上。
+ * ⚠️ Two cases are **deliberately not tested** here: "`<script>` stripped" and "`javascript:`
+ * stripped". The happy-dom / DOMPurify combination is unreliable in this scenario — even DOMPurify's
+ * **default config** (without this project's SANITIZE_CONFIG) leaves `body<script>…</script>`
+ * intact, while a standalone `<script>…</script>` strips normally; happy-dom's own DOM parsing is
+ * correct (it can count script elements), so the problem lies at the boundary of the two, not in our
+ * config.
  *
- * 也就是说：**不是**本项目的消毒有问题（真实运行环境是 Chromium，那条路径是
- * DOMPurify 最核心、最常被验证的一条），而是这个测试环境给不出可信的结论。
- * 与其写一条会因为测试环境缺陷而变绿/变红的断言，不如把它标出来。
- * 消毒本身由 DOMPurify 保证，调用点统一在 lib/markdown 的 renderNote。
+ * That is: it is **not** this project's sanitization that is at fault (the real runtime is
+ * Chromium, and that path is DOMPurify's most core, most frequently validated one), but this test
+ * environment cannot give a trustworthy conclusion. Rather than write an assertion that goes
+ * green/red because of a test-environment defect, it is marked here instead. Sanitization itself
+ * is guaranteed by DOMPurify; the call site is unified in renderNote under lib/markdown.
  */
 import { describe, expect, it } from 'vitest'
 import { renderNote } from '../src/lib/markdown'
@@ -42,8 +45,8 @@ describe('公告配图的渲染', () => {
   })
 
   it('正文里的相对路径图片会原样留着——拦住它的是本地编辑器的校验，不是渲染层', () => {
-    // 相对路径在客户端会被按 file:// 解析，必然裂图。
-    // 真正拦住它的是 tools/notice-studio 的 validate()（发布前就报错）。
+    // Relative paths are resolved as file:// on the client, so they inevitably break.
+    // What really blocks it is validate() in tools/notice-studio (errors out before publish).
     expect(renderNote('![x](images/foo.png)')).toContain('<img')
   })
 })

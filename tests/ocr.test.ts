@@ -1,7 +1,8 @@
 /**
- * OCR 文字层的文本清洗规范（pdfTextLayer 的 cleanOcrText）：
- * 中英文混排里被识别引擎插进来的假空格要去掉，英文单词之间的真空格要留住。
- * 旧本地模型的插件身份与磁盘缓存随本地推理栈一起退役了（能力迁移见 ai/capabilitySettings）。
+ * Text cleaning rules for the OCR text layer (cleanOcrText in pdfTextLayer): false spaces inserted
+ * by the recognition engine in mixed CJK/English runs are removed, real spaces between English
+ * words are kept. The old local-model plugin identity and disk cache were retired together with
+ * the local inference stack (capability migration see ai/capabilitySettings).
  */
 import { describe, expect, it } from 'vitest'
 import { cleanOcrText } from '../src/lib/ocr/pdfTextLayer'

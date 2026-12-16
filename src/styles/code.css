@@ -1,9 +1,10 @@
-/* 本文件负责：代码相关样式——语法高亮令牌、代码块操作菜单与运行结果、函数图像 */
-/* ---------- 代码块语法高亮（src/syntax：TextMate → scopes → 令牌类型） ---------- */
+/* Code-related styles: syntax-highlight tokens, code-block action menu and run output, function plots */
+/* ---------- Code-block syntax highlighting (src/syntax: TextMate → scopes → token types) ---------- */
 /*
-  令牌只带类名、不带颜色：颜色全在 --color-code-* 这组变量上。所以切主题、换配色
-  都只是换变量的事，一段代码都不必重新 tokenize（见 src/syntax/Theme.ts）。
-  注释用斜体是各家主题的惯例，也是最省事的「一眼分辨」。
+  Tokens carry class names only, no color: all colors live in the --color-code-*
+  variables. Switching theme or palette is then just a variable swap; no code needs
+  re-tokenizing (see src/syntax/Theme.ts). Italic comments are the convention across
+  themes and the cheapest way to spot them at a glance.
 */
 .tok-comment {
   color: var(--color-code-comment);
@@ -45,7 +46,7 @@
   color: var(--color-code-invalid);
 }
 
-/* 深色族共用一套代码配色（覆盖上面那份浅色默认值） */
+/* Dark themes share one code palette, overriding the light defaults above */
 :root[data-theme='dark'],
 :root[data-theme='black'],
 :root[data-theme='graphite'],
@@ -65,7 +66,7 @@
   --color-code-invalid: #e06c75;
 }
 
-/* Cyber：荧光色系的代码高亮（青 / 品红 / 荧光绿），单独一份不走深色共用 */
+/* Cyber: neon code highlight (cyan / magenta / neon green), its own palette, not the dark shared one */
 :root[data-theme='cyber'] {
   --color-code-comment: #4f6a7a;
   --color-code-string: #39ff9c;
@@ -81,15 +82,16 @@
   --color-code-invalid: #ff5c7a;
 }
 
-/* ---------- 代码块操作菜单与运行结果（内置插件 code-run） ---------- */
+/* ---------- Code-block action menu and run output (built-in code-run plugin) ---------- */
 /*
-  为什么给每个代码块包一层 .moji-run-block：菜单要「贴在代码块右上角」，
-  而 <pre> 自己是一个横向滚动容器——绝对定位的子元素会跟着代码一起滚走。
-  包一层壳（<pre> 仍是它唯一的直接内容）不动任何既有选择器：正文那套规则
-  写的都是后代选择器（.note-preview pre 之类），多一层不影响。
-  菜单常驻 DOM 只是 opacity:0：hover 时才现形（需求：鼠标经过才弹出），
-  不做创建/销毁，就没有布局抖动；隐藏时必须 pointer-events:none，
-  否则它会挡住代码右上角的文字选择。
+  Why each code block is wrapped in .moji-run-block: the menu must stick to the block's
+  top-right corner, while <pre> itself is a horizontal scroll container — an absolutely
+  positioned child would scroll away with the code. The wrapper (<pre> stays its only
+  direct child) changes no existing selector: body rules use descendant selectors such
+  as .note-preview pre, so an extra layer does not affect them. The menu stays in the
+  DOM at opacity:0 and appears on hover; no create/destroy means no layout jitter.
+  When hidden it must be pointer-events:none, or it blocks text selection in the block's
+  top-right corner.
 */
 .moji-run-block {
   position: relative;
@@ -146,7 +148,7 @@
   opacity: 0.38;
   cursor: not-allowed;
 }
-/* 已经有产物：编译那颗按钮换个颜色，一眼看出「这回是重编」 */
+/* Already produced output: the compile button changes color so a recompile is obvious at a glance */
 .moji-run-btn.is-recompile,
 .moji-run-btn.is-busy {
   color: var(--color-seal);
@@ -170,9 +172,10 @@
 }
 
 /*
-  「无输出」标签：**导师判定**这段代码跑不出任何东西之后（它调 api.code.silent 交货，
-  见 lib/codeArtifacts），那一块只剩复制与这一句，编译与运行两颗按钮收起。
-  它不是按钮，别做成看起来能点的样子；悬停能看到导师给的理由。
+  The "no output" label: after the tutor decides this code produces nothing (it delivers
+  via api.code.silent, see lib/codeArtifacts), that area keeps only copy and this line;
+  the compile and run buttons collapse. It is not a button — don't style it as clickable;
+  hovering reveals the tutor's reason.
 */
 .moji-run-none {
   padding: 3px 8px;
@@ -183,7 +186,7 @@
   cursor: default;
 }
 
-/* 运行结果那一栏：贴在代码块下面（需求：输出显示在代码块下方） */
+/* The run-output panel: sits below the code block (requirement: output shows under the block) */
 .moji-run-out {
   margin: -0.5em 0 1em;
   border: 1px solid var(--color-line);
@@ -250,7 +253,7 @@
   font-family: var(--font-sans);
   font-size: 1.15em;
 }
-/* 编译说明：模型补了哪些假上下文，得让用户看得见——它是「伪」的那一部分 */
+/* Compile note: which fake context the model supplied must be visible to the user — it is the synthetic part */
 .moji-run-note {
   margin: 2px 0 6px;
   padding: 5px 8px;
@@ -272,7 +275,7 @@
   white-space: pre-wrap;
 }
 
-/* ---------- 函数图像（```plot，由 function-plot 渲染） ---------- */
+/* ---------- Function plots (```plot, rendered by function-plot) ---------- */
 
 .moji-plot {
   position: relative;
@@ -285,21 +288,21 @@
 .moji-plot-stage {
   width: 100%;
 }
-/* function-plot 产出的 <svg> 按容器宽度自适应 */
+/* The <svg> produced by function-plot adapts to the container width */
 .moji-plot-stage svg {
   display: block;
   max-width: 100%;
   height: auto;
   overflow: visible;
 }
-/* 坐标轴文字/网格线随主题取色，否则深色模式下是黑字黑线 */
+/* Axis labels and grid lines take theme colors; otherwise dark mode shows black text and lines */
 .moji-plot-stage svg text {
   fill: var(--color-ink-soft);
 }
 .moji-plot-stage svg text.title {
   fill: var(--color-ink-strong);
 }
-/* 轴线与原点辅助线：库内以 stroke="black" 呈现属性绘制，深色下等于隐形，这里覆盖 */
+/* Axis lines and origin guides: the library draws them with stroke="black", invisible in dark mode; overridden here */
 .moji-plot-stage svg .axis path,
 .moji-plot-stage svg .axis line,
 .moji-plot-stage svg path.origin {
@@ -308,7 +311,7 @@
 .moji-plot-stage svg .axis line {
   stroke: var(--color-line-strong);
 }
-/* 含 LaTeX 的标题/轴标签：用 HTML 覆盖层渲染（见 lib/plot.ts） */
+/* Titles/axis labels containing LaTeX are rendered via an HTML overlay (see lib/plot.ts) */
 .moji-plot-label {
   position: absolute;
   transform: translate(-50%, -50%);
@@ -321,8 +324,8 @@
 .moji-plot-label-title {
   font-size: 21px;
   color: var(--color-ink-strong);
-  /* 标题可以很长（用户写的是完整句子）：允许换行、限制在图表宽度内，
-     否则 nowrap + overflow:hidden 会把右边裁掉（见 lib/plot 的收边） */
+  /* The title can be long (the user writes full sentences): allow wrapping and cap to
+     the chart width; otherwise nowrap + overflow:hidden clips the right side (see lib/plot's edge clipping) */
   white-space: normal;
   max-width: calc(100% - 20px);
   text-align: center;
@@ -340,7 +343,7 @@
 .moji-plot-error {
   border-color: color-mix(in srgb, var(--color-seal) 35%, transparent);
 }
-/* 图标按钮与报错文案同一行：图标无底无边，纯靠颜色示意可点（用户定的样式） */
+/* Icon button and error message on one row: the icon has no background or border, color alone signals it is clickable (user-specified style) */
 .moji-plot-row {
   display: flex;
   align-items: flex-start;
@@ -349,12 +352,12 @@
 .moji-plot-row .moji-plot-msg {
   flex: 1;
   min-width: 0;
-  /* 行高定死，图标的对齐偏移才算得准（见 .moji-plot-fix 的 margin） */
+  /* Line height is fixed so the icon's alignment offset computes correctly (see .moji-plot-fix's margin) */
   line-height: 20px;
 }
 .moji-plot-fix {
   flex-shrink: 0;
-  /* 与第一行文字垂直居中：msg 顶部内边距 6px + (20-16)/2 */
+  /* Vertically centered with the first text line: msg top padding 6px + (20-16)/2 */
   margin: 8px 0 0;
   padding: 0;
   border: none;
@@ -392,7 +395,7 @@
   overflow-x: auto;
   font-size: 0.82em;
 }
-/* 悬停读数：function-plot 的 .tip 是 SVG 分组，文字样式在这里定 */
+/* Hover readout: function-plot's .tip is an SVG group; its text style is set here */
 .moji-plot .tip text {
   font-family: var(--font-mono);
   font-size: 11px;
@@ -452,16 +455,17 @@
   height: auto;
 }
 /*
- * 超高的图表先折起（阈值见 lib/mermaid 的 MERMAID_FOLD_*，那边的 min(460px, 58vh)
- * 与这里的 max-height 必须同值）。竖链图的高度随节点数线性长，十来节就是一屏多，
- * 正文被它整段顶走；折起之后一屏里还看得见上下文，想细看再点「展开图表」。
+ * Over-tall diagrams are folded first (thresholds: see MERMAID_FOLD_* in lib/mermaid;
+ * its min(460px, 58vh) must match this max-height). A vertical chain grows linearly
+ * with node count: a dozen nodes exceed a screen and push the body away. Folded, the
+ * context stays visible; click "Expand diagram" to inspect in detail.
  */
 .moji-mermaid-tall:not(.moji-mermaid-open) .moji-mermaid-stage {
   max-height: min(460px, 58vh);
   overflow: hidden;
-  /* 折起时不许垂直居中：居中的话被切掉的是**上下两边**，图的头也会没 */
+  /* No vertical centering while folded: centered, the clipped parts are the top and bottom edges and the diagram's head disappears */
   align-items: flex-start;
-  /* 底部渐隐：一眼看出「下面还有」，而不是被硬切一刀 */
+  /* Bottom fade-out: signals "more below" at a glance instead of a hard cut */
   -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 40px), transparent);
   mask-image: linear-gradient(to bottom, #000 calc(100% - 40px), transparent);
 }
@@ -509,7 +513,7 @@
   text-align: left;
 }
 
-/* ---------- 参数化可交互仿真卡片（```pisc，由 Canvas 渲染） ---------- */
+/* ---------- Parameterized interactive simulation card (```pisc, rendered on Canvas) ---------- */
 
 .moji-pisc {
   position: relative;
@@ -624,11 +628,13 @@
 }
 
 /*
- * Vim 现代 Command Palette 悬浮命令输入卡片：
- * 页面水平居中、垂直顶部悬浮，沉浸微光毛玻璃质感，避免任何局部布局或包含块挤压到页面底部。
+ * Floating command-input card for the modern Vim Command Palette:
+ * horizontally centered, floating near the top, immersive soft-glass look; it avoids
+ * any local layout or containing block pushing toward the page bottom.
  *
- * 纵向位置（用户 2026-12-02）：贴着顶栏下沿起浮（top: 64px = 40px 顶栏 + 24px 呼吸）。
- * 原先落在 120px，浮在正文中段、离顶栏老远，敲 `:` 时视线要往下跳一段。
+ * Vertical position (user 2026-12-02): floats just under the top bar (top: 64px =
+ * 40px bar + 24px breathing room). It previously sat at 120px, mid-body and far from
+ * the bar, so the eye had to drop when typing `:`.
  */
 .cm-editor .cm-panels-bottom:has(.cm-vim-panel input),
 .cm-editor .cm-panels:has(.cm-vim-panel input) {

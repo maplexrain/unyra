@@ -1,5 +1,6 @@
 /**
- * 试卷 UI/工具视图：旧 `Exam` 形状与作答补写，全部落在 V4 `exam` 节点。
+ * Exam UI / tool views: the legacy `Exam` shape and attempt backfill, all persisted to
+ * the V4 `exam` node.
  */
 import type { LearnStore } from '../types'
 import type { Exam, ExamAttempt } from '../exam'
@@ -63,7 +64,7 @@ export function applyExplanation(store: LearnStore, examId: string, attemptId: s
   return {
     store: patchAttempt(store, examId, attemptId, (a) => ({ ...a, explanation: text })),
     ok: true,
-    message: '已写入错题讲解（' + text.length + ' 字），显示在试卷副本页签里',
+    message: '已写入错题讲解（' + text.length + ' 字），写在这一次的作答记录里',
   }
 }
 
@@ -150,7 +151,7 @@ export function upsertExam(store: LearnStore, exam: Exam): LearnStore {
     return r.ok ? r.store : store
   }
 
-  /* 没有画布壳：直接建一份试卷文件节点（文件先按固定名字落盘，异步补内容）。 */
+  /* No canvas shell: create an exam file node directly (the file first lands under a fixed name; content fills in asynchronously). */
   const fileName = newExamFileName(exam.title, exam.id.replace(/[^a-z0-9]/gi, '').slice(-8) || undefined)
   const made = createNodeInStore(store, {
     kind: 'file',

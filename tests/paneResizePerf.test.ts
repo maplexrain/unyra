@@ -1,11 +1,15 @@
 /**
- * 副栏拖宽的性能口径（用户 2026-12-03「副栏宽度变化时存在卡顿」）。
+ * Performance baseline for pane drag-resize (user report 2026-12-03: "stutter when the
+ * side pane width changes").
  *
- * 两个热点，一个都不能回来：
- * 1. 拖动期间**不许写 store**：setAgentPanePct 一 emit，GroupBodyHost 的
- *    useSyncExternalStore 就把整棵 GroupBody（聊天保活层 + 页签条 + 正文）重渲染一遍，
- *    pointermove 一秒几十上百次根本扛不住。拖动只改 CSS 变量并 rAF 合帧，松手提交一次。
- * 2. 入场动画不许带 filter：大面积 brightness 每帧重绘，比 opacity/transform 贵一个量级。
+ * Two hotspots must not come back:
+ * 1. **No store writes during drag**: the moment setAgentPanePct emits, GroupBodyHost's
+ *    useSyncExternalStore re-renders the whole GroupBody (chat keep-alive layer + tab strip
+ *    + body); pointermove fires dozens to a hundred times per second and cannot afford that.
+ *    Drag only mutates the CSS variable and batches frames via rAF, committing once on
+ *    release.
+ * 2. **No filter on the entry animation**: a full-area brightness repaints every frame, an
+ *    order of magnitude costlier than opacity/transform.
  */
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
@@ -16,8 +20,8 @@ const css = readFileSync('src/styles/workspace.css', 'utf8')
 
 describe('副栏拖宽的性能约束', () => {
   it('拖动不碰继承变量，只往消费元素上写 inline 几何', () => {
-    // `--moji-pane-left` 是继承属性：每帧改它 = 整棵树重算样式（trace 实测 35ms/帧）
-    // 静态那两处 inline 仍读变量（非拖动态）；不许出现任何「每帧写变量」
+    // `--moji-pane-left` is an inherited property: changing it per frame = restyle the whole tree (trace measured 35ms/frame)
+    // The two static inline spots still read the variable (non-drag state); no per-frame variable write may appear
     expect(strip).not.toContain("setProperty('--moji-pane-left'")
     expect(strip).toContain('paintPaneGeometry(')
     expect(strip).toMatch(/requestAnimationFrame\(paint\)/)
@@ -33,11 +37,11 @@ describe('副栏拖宽的性能约束', () => {
   })
 
   it('最终宽度松手才提交给 store，且提交排到空闲时', () => {
-    // 全文件只有松手那一处调 setAgentPanePct（move 里一次都不许有）
+    // The whole file has only the release spot calling setAgentPanePct (none in move)
     expect(strip.match(/setAgentPanePct\(/g)?.length).toBe(1)
     expect(strip).toMatch(/if \(livePct !== startPct\) setAgentPanePct\(livePct\)/)
     expect(strip).toContain('window.requestIdleCallback(commit')
-    // 提交渲染出去、变量值追上来之后才把几何权还给变量，避免跳回旧宽度
+    // Only after the commit renders and the variable value catches up is geometry ownership handed back to the variable, avoiding a jump back to the old width
     expect(strip).toContain('handBackPaneGeometry(box, geom')
   })
 

@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 /**
- * 记忆模式（lib/memoryMode）的单元用例：文档键、种子洗牌的确定性与均匀性、
- * 状态的存取往返与开关/换种子。遮罩本身是 CSS 伪元素 + 正文标记 effect，见 useMemoryMode。
+ * Unit cases for memory mode (lib/memoryMode): doc keys, seed shuffle determinism and uniformity,
+ * state read/write round-trip and toggling / reseeding. The mask itself is a CSS pseudo-element plus a body-mark effect; see useMemoryMode.
  */
 import { describe, expect, it } from 'vitest'
 import {
@@ -30,10 +30,10 @@ describe('教学文档记忆模式 (memoryMode)', () => {
     expect(memoryShuffle(40, 12345)).toEqual(memoryShuffle(40, 12345))
     const a = memoryShuffle(40, 1)
     const b = memoryShuffle(40, 2)
-    // 都是 0..39 的一个排列：不重不漏
+    // Both are a permutation of 0..39: no repeats, no gaps
     expect([...a].sort((x, y) => x - y)).toEqual(Array.from({ length: 40 }, (_, i) => i))
     expect([...b].sort((x, y) => x - y)).toEqual(Array.from({ length: 40 }, (_, i) => i))
-    // 不同种子大概率不同序（均匀随机分布的来源）
+    // Different seeds very likely yield different orders (source of uniform random distribution)
     expect(a.some((v, i) => v !== b[i])).toBe(true)
   })
 
@@ -56,7 +56,7 @@ describe('教学文档记忆模式 (memoryMode)', () => {
       cursor = p.end
     }
     expect(cursor).toBe(text.length)
-    // 确定性：同一种子重切完全一致（种子持久化 = 重开应用切分不变）
+    // Determinism: reseeding with the same value re-chunks identically (persisted seed = same split after reopening the app)
     expect(chunkIntoPieces(text, memoryRandom(memoryHash(99, 0)))).toEqual(pieces)
   })
 
@@ -82,7 +82,7 @@ describe('教学文档记忆模式 (memoryMode)', () => {
     const on = toggleMemoryMode(KEY)
     expect(on.on).toBe(true)
     expect(loadMemoryMode(KEY).on).toBe(true)
-    // 两份文档各存各的，互不串
+    // The two docs store their own state, no leakage between them
     expect(loadMemoryMode('node-2:teaching').on).toBe(false)
     expect(loadMemoryMode('node-2:teaching').percent).toBe(70)
   })

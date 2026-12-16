@@ -1,13 +1,14 @@
 /**
- * 统一测试入口（package.json 的 test 走它）：一次跑完全部测试。
+ * Unified test entry (package.json test runs it): all tests in one pass.
  *
- * 为什么要多这一层：该跑的东西散在几条命令里（vitest 单元测试 + 两套 Node 探针），
- * 靠人记就会漏，而「这次改的是哪一层、该跑哪几个」本来就不该由人判断。提交前只记一条
- * `npm run test` 即可。
+ * Why this extra layer: the things to run are spread across several commands (vitest unit
+ * tests plus two Node probes); remembering them by hand misses some, and "which layer did this
+ * touch, which tests to run" should not be judged by a person. One `npm run test` before commit.
  *
- * 每套各起一个 node 子进程、输出直接继承到当前终端（stdio: 'inherit'，报错原文照旧看得见），
- * 跑完打一行总结；任何一套没过都以非零码退出。这里直接指着入口文件起 node，不走
- * npm/npx——Windows 上那还得穿过一层 .cmd 垫片与 shell。
+ * Each suite spawns its own node subprocess with stdio inherited into the current terminal
+ * (original errors stay visible), then prints a summary line; any failed suite exits non-zero.
+ * This points node straight at the entry file instead of going through npm/npx — on Windows that
+ * would cross a .cmd shim and a shell.
  */
 import { spawnSync } from 'node:child_process'
 import path from 'node:path'
@@ -16,7 +17,7 @@ import { fileURLToPath } from 'node:url'
 const here = path.dirname(fileURLToPath(import.meta.url))
 const root = path.resolve(here, '..')
 
-/** 一个入口一套；顺序固定，输出与 package.json 里那几条同名脚本一一对应 */
+/** One entry per suite; order fixed, output matches the same-named scripts in package.json. */
 const STEPS = [
   { name: 'vitest 单元测试', entry: 'node_modules/vitest/vitest.mjs', args: ['run'] },
   { name: 'agent 探针（存储 / 路径寻址 / execute 的 api 面）', entry: 'scripts/run-agent-ops-test.mjs', args: [] },
@@ -27,9 +28,9 @@ const failed = []
 for (const step of STEPS) {
   console.log('\n=== ' + step.name + ' ===')
   const r = spawnSync(process.execPath, [path.join(root, step.entry), ...step.args], { cwd: root, stdio: 'inherit' })
-  // 信号终止（被杀）时 status 是 null：同样算没过，不能当成 0。
-  // r.error 是「压根没起起来」（例如还没 npm install，vitest 不在 node_modules 里）——
-  // 那种情况下光看退出码会一头雾水，把原因一起打出来。
+  // A signal termination (killed) reports status null: that still counts as failure, not 0.
+  // r.error means it never started at all (e.g. npm install not run, vitest missing from node_modules) —
+  // the exit code alone would be opaque there, so the reason is printed too.
   if (r.error) console.log('起不来：' + r.error.message)
   if (r.status !== 0) failed.push(step.name + '（退出码 ' + (r.status ?? 'null') + '）')
 }

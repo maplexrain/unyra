@@ -20,7 +20,7 @@ describe('TTS 长文本分句与离线流水线测试', () => {
 
       const chunks = splitTextIntoSpeechChunks(longText, 30)
       expect(chunks.length).toBeGreaterThanOrEqual(4)
-      // 验证没有内容遗漏
+      // Verify no content is dropped
       const recombined = chunks.join('')
       expect(recombined).toContain('故事的开端')
       expect(recombined).toContain('背景交代')
@@ -39,7 +39,7 @@ describe('TTS 长文本分句与离线流水线测试', () => {
     })
 
     it('针对无标点的超长字符流进行硬切分保护', () => {
-      const dense = '0123456789'.repeat(15) // 150 字符无标点
+      const dense = '0123456789'.repeat(15) // 150 chars with no punctuation
       const chunks = splitTextIntoSpeechChunks(dense, 40)
       expect(chunks.length).toBeGreaterThanOrEqual(4)
       for (const chunk of chunks) {
@@ -50,7 +50,7 @@ describe('TTS 长文本分句与离线流水线测试', () => {
     it('合并极短的单字碎片以保持朗读连贯性', () => {
       const text = '好。接下来我们来看一个全新的例子。'
       const chunks = splitTextIntoSpeechChunks(text, 50)
-      // "好。" 不应孤立存在，应合并到后续句子中或保持平稳
+      // "好。" must not stand alone; it should merge into the following sentence or stay smooth
       expect(chunks.length).toBe(1)
       expect(chunks[0]).toContain('好')
       expect(chunks[0]).toContain('全新的例子')

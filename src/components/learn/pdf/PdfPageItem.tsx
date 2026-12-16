@@ -1,10 +1,11 @@
 /**
- * PDF 单页与占位（从 PdfDocView 抽出，2026-12-04）：主组件要装查找条与文字层切换，
- * 体积已经贴着红线，把「一页怎么画」独立出来。
+ * Single PDF page and placeholder (extracted from PdfDocView, 2026-12-04): the main component
+ * needs the find bar and text-layer toggle and is already near the size limit, so 'how to draw one
+ * page' is split out.
  *
- * 一页里叠了几层，从下到上是：画布 → 查找高亮 → 框选解释热区 → 文字层
- * （矢量页用 pdf.js 官方 TextLayer，扫描件用 lib/ocr 的 OCR 挂贴）→ 调试矩形。
- * 占位页只有一条编号，页高由 PdfPageMetrics 的换算表给。
+ * A page stacks layers from bottom to top: canvas → find highlight → selection explanation hot zone
+ * → text layer (vector pages use pdf.js's official TextLayer; scans use lib/ocr OCR overlay) → debug rects.
+ * The placeholder page shows only a number; its height comes from PdfPageMetrics' conversion table.
  */
 import { memo, useCallback, useEffect, useRef, useState } from 'react'
 import { OcrTextOverlay, extractOrOcrPageText, type OcrLineItem } from '../../../lib/ocr/pdfTextLayer'
@@ -15,13 +16,12 @@ import type { PdfPageSize } from '../../../learn/pdfOffsets'
 import type { PDFDocumentProxy } from 'pdfjs-dist'
 import { PdfTextLayer } from './PdfTextLayer'
 import type { PdfExplanation, PdfTipAnchor } from './PdfExplain'
-import { samePdfRange, type PdfAnnotation } from './pdfAnnotations'
+import type { PdfAnnotation } from './pdfAnnotations'
 import type { FileOcrPage } from '../../../learn/v4/model'
-import { countFollowUps } from '../../../../shared/understandFollowUp'
 
-/** 触发 OCR 的观察器余量（px）：页面真视口 300px 内才做识别，纯预取只渲染不识别 */
+/** Observer margin (px) that triggers OCR: recognize only within the page's real 300px viewport; pure prefetch renders without recognition */
 const OCR_NEAR_PX = 300
-/** 渲染预取余量（px）：提前约一屏把画布画好 */
+/** Render prefetch margin (px): draw the canvas about one screen ahead */
 const RENDER_AHEAD_PX = 1000
 
 interface PlaceholderProps {
@@ -31,8 +31,9 @@ interface PlaceholderProps {
 }
 
 /**
- * 虚拟占位：离视口较远的页只挂极简节点，释放画布上下文与显存。
- * 纯展示（无观察器）：换页由外层按换算表现算，不再自己盯着视口。
+ * Virtual placeholder: pages far from the viewport mount only a minimal node, releasing canvas
+ * context and GPU memory. Display only (no observer): page switching is computed by the outer layer
+ * from the conversion table, no self-watching the viewport.
  */
 export const PdfPagePlaceholder = memo(function PdfPagePlaceholder({
   pageNum,
@@ -61,41 +62,39 @@ export interface PdfPageItemProps {
   zoom: number
   docPath: string
   eagerRender?: boolean
-  /** 扫描页且 OCR 插件未开：提示外层把「装 OCR 插件」的 Banner 再请出来 */
+  /** Scanned page and OCR plugin off: ask the outer layer to bring back the 'install OCR plugin' banner */
   onRequireOcr?: () => void
-  /** 上报本页 scale=1 基准尺寸（换算表与占位共用的口径，跨 zoom 复用） */
+  /** Report this page's scale=1 base size (shared basis for the conversion table and placeholder, reused across zoom) */
   onDimensions?: (pageNum: number, base: PdfPageSize) => void
-  /** 重挂时的已知基准尺寸（换算表里登记过的）：免得先按 800px 兜底再跳一次高度 */
+  /** Known base size on remount (already registered in the conversion table): avoids an 800px fallback then another height jump */
   initialBase?: PdfPageSize
-  /** 本文档的 OCR 缓存纪元：右键清缓存会 bump 它，本页据此撤下旧挂贴、清记账并当场重提取 */
+  /** This document's OCR cache epoch: right-click clear-cache bumps it; this page drops old overlays, clears the ledger and re-extracts on the spot */
   ocrEpoch: number
-  /** 挂贴文字显隐（对齐调试态） */
+  /** Overlay text visibility (aligned with debug mode) */
   showOcrText: boolean
-  /** 本页上已有的框选解释（百分比坐标，zoom 无关） */
+  /** Existing selection explanations on this page (percent coordinates, zoom-independent) */
   explanations?: PdfExplanation[]
-  /** 悬停到解释热区：把解释文本、鼠标位置、类型与标记矩形交给外层浮窗 */
-  onExplainHover?: (
-    text: string | null,
-    x: number,
-    y: number,
-    kind?: 'note' | 'understand',
-    annotationId?: string,
-    anchor?: PdfTipAnchor,
-    followUps?: number,
-  ) => void
-  /** 划词留下的标注：了解 / 注解 / 标记（百分比矩形，zoom 无关） */
+  /** Hover over an explanation hot zone: hand the explanation text and marker rect to the outer popup */
+  onExplainHover?: (text: string | null, x: number, y: number, anchor?: PdfTipAnchor) => void
+  /** Hover a selection mark: open the shared GlossPanel hugging this rect (same tip as every other tab) */
+  onMarkHover?: (id: string, term: string, anchor: PdfTipAnchor) => void
+  onMarkLeave?: () => void
+  /** Click a selection mark: pin the shared GlossPanel on it */
+  onMarkClick?: (id: string, term: string, anchor: PdfTipAnchor) => void
+  /** Annotations left by selection: understand / note / mark (percent rects, zoom-independent) */
   marks?: PdfAnnotation[]
-  /** 本文档查找在本页的命中矩形；activeIndex 是「当前那一处」，-1 表示本页只有普通命中 */
+  /** Find hit rects for this document on this page; activeIndex is the 'current one', -1 means only plain hits on this page */
   find?: { quads: PdfQuad[]; activeIndex: number } | null
-  /** 文件节点上这一页已有的文字层缓存（含 OCR 行）：命中就不必再识别一次 */
+  /** Text-layer cache already on the file node for this page (including OCR lines): a hit avoids recognizing again */
   cachedOcr?: FileOcrPage
-  /** 本页识别完成：交给 PdfDocView 写回文件节点（换机器 / 删原文件都还在） */
+  /** This page recognized: handed to PdfDocView to write back to the file node (survives machine change / original file deletion) */
   onOcrPage?: (pageNum: number, page: FileOcrPage) => void
 }
 
 /**
- * 单页渲染：两级 IntersectionObserver 分级预取（渲染便宜先做、OCR 昂贵近了才做），
- * 节约显存与计算的同时把昂贵路径挡在真视口之外。
+ * Single-page render: two-level IntersectionObserver staged prefetch (cheap render first, expensive
+ * OCR only near the viewport), saving GPU memory and compute while keeping the expensive path out
+ * of the real viewport.
  */
 export const PdfPageItem = memo(function PdfPageItem({
   pdfDoc,
@@ -110,6 +109,9 @@ export const PdfPageItem = memo(function PdfPageItem({
   showOcrText,
   explanations,
   onExplainHover,
+  onMarkHover,
+  onMarkLeave,
+  onMarkClick,
   marks,
   find,
   cachedOcr,
@@ -123,14 +125,14 @@ export const PdfPageItem = memo(function PdfPageItem({
   const nextRenderRequestedRef = useRef(false)
   const renderTaskRef = useRef<{ cancel: () => void } | null>(null)
   const [textLines, setTextLines] = useState<OcrLineItem[]>(() => cachedOcr?.lines ?? [])
-  /** 这一页是扫描件（没有矢量文本）：文字层退回 OCR 挂贴 */
+  /** This page is a scan (no vector text): text layer falls back to OCR overlay */
   const [scanned, setScanned] = useState(() => Boolean(cachedOcr?.isScanned && cachedOcr.lines.length))
-  /** 节点缓存已经在手：不需要再问 caps 缓存 / OCR */
+  /** Node cache already in hand: no need to ask caps cache / OCR again */
   const nodeCacheRef = useRef(Boolean(cachedOcr?.lines.length))
-  /** 一旦确认有原生文字就锁死：即使 OCR 观察器在状态更新前抢跑，也不再走 OCR */
+  /** Locked once native text is confirmed: even if the OCR observer races ahead of the state update, OCR is no longer used */
   const nativeTextRef = useRef(Boolean(cachedOcr?.lines.length && !cachedOcr?.isScanned))
   const extractingRef = useRef(false)
-  /** 提取记账：同一页同一档位（矢量/OCR × 插件开关）只试一次，别让重入观察区反复空跑 */
+  /** Extraction ledger: one attempt per page per tier (vector/OCR × plugin on/off), so re-entering the observer zone does not repeatedly run empty */
   const attemptedRef = useRef<Set<string>>(new Set())
 
   const publish = useCallback(
@@ -140,24 +142,24 @@ export const PdfPageItem = memo(function PdfPageItem({
     [docPath, pageNum],
   )
 
-  /** 清缓存纪元的最新值：在途识别回来时若纪元已变，结果直接作废 */
+  /** Latest clear-cache epoch: if the epoch changed while recognition was in flight, the result is discarded */
   const epochRef = useRef(ocrEpoch)
   epochRef.current = ocrEpoch
 
   const loadText = useCallback(
     async (allowOcr: boolean) => {
       if (extractingRef.current || !pdfDoc) return
-      // 文件节点上已经有这一页的文字层：直接用它，不再走 caps 缓存 / OCR
+      // The file node already has this page's text layer: use it directly, no caps cache / OCR
       if (nodeCacheRef.current) return
-      // 已有原生文字：OCR 观察器晚到也不允许再识别，文字层统一走 pdf.js TextLayer
+      // Native text already present: a late OCR observer may not recognize either; the text layer always goes through pdf.js TextLayer
       if (allowOcr && nativeTextRef.current) return
-      // 记账键带上 OCR 接入状态与缓存纪元：接入方式、开关或「清缓存」都是新档位
+      // The ledger key carries OCR availability and cache epoch: access mode, toggle or 'clear cache' are all new tiers
       const attemptKey = `${allowOcr ? 'ocr' : 'vec'}:${capsOcrOn() ? 1 : 0}:${ocrEpoch}`
       if (attemptedRef.current.has(attemptKey)) return
       attemptedRef.current.add(attemptKey)
       extractingRef.current = true
       const epochAtStart = ocrEpoch
-      // 进入 OCR 放行区就先记排队：真正开始请求由 onOcrStart 改成「识别中」
+      // On entering the OCR allowed zone, record queued first; the actual request start flips to 'running' via onOcrStart
       if (allowOcr) publish('queued')
       try {
         const res = await extractOrOcrPageText(
@@ -168,7 +170,7 @@ export const PdfPageItem = memo(function PdfPageItem({
           allowOcr,
           allowOcr ? () => publish('running') : undefined,
         )
-        // 识别期间右键清过缓存：这一份属于旧纪元，不能把旧页写回节点
+        // Cache was cleared via right-click during recognition: this belongs to the old epoch, do not write the old page back to the node
         if (epochAtStart !== epochRef.current) return
         if (res.lines.length > 0) {
           if (!res.isScanned) nativeTextRef.current = true
@@ -179,7 +181,7 @@ export const PdfPageItem = memo(function PdfPageItem({
           if (res.rawOcrText) publish('textOnly')
           else if (res.isScanned) publish(capsOcrOn() ? 'empty' : 'off')
         }
-        // 文字层落到文件节点：OCR 贵、下次打开（甚至换机器）不该再识别一次
+        // Persist the text layer to the file node: OCR is expensive, next open (even on another machine) should not recognize again
         if (res.lines.length > 0 || res.rawOcrText) {
           onOcrPage?.(pageNum, {
             lines: res.lines,
@@ -202,19 +204,19 @@ export const PdfPageItem = memo(function PdfPageItem({
     [pdfDoc, pageNum, docPath, onRequireOcr, ocrEpoch, publish, onOcrPage],
   )
 
-  /** 清缓存 effect 只认纪元变化，不能把 `loadText` 的变化当成清缓存 */
+  /** The clear-cache effect reacts only to epoch changes; a `loadText` change must not be treated as clearing cache */
   const loadTextRef = useRef(loadText)
   loadTextRef.current = loadText
 
-  // 节点缓存直接命中：把这一页的 OCR 进度也标成已就绪（否则左栏仍显示「未处理」）
+  // Node cache hits directly: mark this page's OCR progress ready too (otherwise the left panel still shows 'unprocessed')
   useEffect(() => {
     if (cachedOcr?.lines.length) publish(cachedOcr.isScanned ? 'done' : 'vector')
-    // 只在挂载时认一次节点缓存；之后的刷新由 loadText / 清缓存纪元负责
+    // Recognize the node cache only once on mount; later refreshes are handled by loadText / clear-cache epoch
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  // 节点缓存**晚到**（存储还没 hydrate、或另一处刚写入）：本页已经挂载也要接住，
-  // 否则看起来就是「节点上明明有缓存，页面却空着」。
+  // Node cache arrives **late** (storage not yet hydrated, or just written elsewhere): this page
+  // must catch it even if already mounted, otherwise it looks like 'the node has a cache but the page is empty'.
   useEffect(() => {
     if (!cachedOcr?.lines.length) return
     if (textLines.length > 0) return
@@ -225,14 +227,15 @@ export const PdfPageItem = memo(function PdfPageItem({
     publish(cachedOcr.isScanned ? 'done' : 'vector')
   }, [cachedOcr, textLines.length, publish])
 
-  // 右键「清除本文档 OCR 缓存」（纪元 bump）之后：记账清空、旧挂贴撤下、当场重提取——
-  // ocrKey 已经换键（缓存 miss），重提取会真按当前引擎重新识别一次。
-  // 注意只认纪元变化：挂载时纪元本来就等于当前值，不能执行清空。
+  // After right-click 'clear this document's OCR cache' (epoch bump): ledger cleared, old overlay
+  // dropped, re-extract on the spot — the ocrKey has changed (cache miss), so re-extraction really
+  // recognizes once with the current engine. Note it reacts only to epoch changes: on mount the
+  // epoch already equals the current value, so no clear runs.
+  // The clear also invalidates 'that page on the node': otherwise the next loadText would treat it as existing result.
   useEffect(() => {
     if (epochRef.current === ocrEpoch) return
     epochRef.current = ocrEpoch
     nativeTextRef.current = false
-    // 清除缓存也把「节点上那一页」作废：否则下一次 loadText 又会拿它当已有结果
     nodeCacheRef.current = false
     attemptedRef.current.clear()
     setTextLines([])
@@ -240,7 +243,7 @@ export const PdfPageItem = memo(function PdfPageItem({
     if (renderedRef.current) void loadTextRef.current(true)
   }, [ocrEpoch, publish])
 
-  // 1. 量测 scale=1 基准尺寸：上报换算表与占位（跨 zoom 复用），本地按 zoom 折算显示尺寸
+  // 1. Measure the scale=1 base size: report to the conversion table and placeholder (reused across zoom), local display size scaled by zoom
   useEffect(() => {
     let alive = true
     void (async () => {
@@ -258,7 +261,7 @@ export const PdfPageItem = memo(function PdfPageItem({
     }
   }, [pdfDoc, pageNum, onDimensions])
 
-  // 2. 页面渲染：正在渲染时取消并排队最新一轮；已渲染完成则绝不重复
+  // 2. Page render: cancel the in-flight render and queue the latest round; once rendered, never repeat
   const renderPage = useCallback(async () => {
     if (!canvasRef.current || renderedRef.current) return
 
@@ -281,7 +284,7 @@ export const PdfPageItem = memo(function PdfPageItem({
       if (!canvas) return
 
       const pixelRatio = Math.max(1, Math.min(2.5, window.devicePixelRatio || 1))
-      // 直接以包含设备像素比的 scale 获取 viewport，保证高分屏下超清栅格化
+      // Get the viewport at a scale that includes the device pixel ratio, ensuring crisp rasterization on high-DPI screens
       const viewport = page.getViewport({ scale: zoom * pixelRatio })
 
       canvas.width = Math.floor(viewport.width)
@@ -306,7 +309,7 @@ export const PdfPageItem = memo(function PdfPageItem({
       void loadText(false)
     } catch (err: unknown) {
       if (err && typeof err === 'object' && 'name' in err && (err as { name: string }).name === 'RenderingCancelledException') {
-        // 正常取消，忽略
+        // Normal cancellation, ignore
       } else {
         console.warn(`[pdf] 渲染第 ${pageNum} 页失败:`, err)
       }
@@ -320,8 +323,9 @@ export const PdfPageItem = memo(function PdfPageItem({
     }
   }, [pdfDoc, pageNum, zoom, loadText])
 
-  // 缩放：旧画布**先按新尺寸拉伸**（立刻有画面、不闪白），60ms 后再重绘高清。
-  // 只做「复位 → 重绘」的话，中间那段画布还是旧尺寸，页面会像缩水一样跳一下。
+  // Zoom: the old canvas is first **stretched to the new size** (picture at once, no white flash),
+  // then redrawn in HD after 60ms. With only 'reset → redraw', the canvas in between keeps the old
+  // size and the page jumps like it shrank.
   useEffect(() => {
     renderedRef.current = false
     const canvas = canvasRef.current
@@ -335,14 +339,14 @@ export const PdfPageItem = memo(function PdfPageItem({
     return () => clearTimeout(timer)
   }, [zoom, renderPage, dimensions])
 
-  // 首页及前 3 页或翻页模式明确要求预热（eagerRender）时主动触发渲染，彻底避免切页闪屏
+  // Proactively render the first page and first 3, or when eagerRender is explicitly requested, to fully avoid page-switch flicker
   useEffect(() => {
     if (eagerRender || pageNum <= 3) {
       void renderPage()
     }
   }, [eagerRender, pageNum, renderPage])
 
-  // 监听全局插件状态切换事件（例如用户在设置中开启了 OCR 插件）
+  // Listen for the global plugin-state toggle event (e.g. user enables the OCR plugin in settings)
   useEffect(() => {
     const handlePluginChange = () => {
       if (textLines.length === 0 && renderedRef.current) {
@@ -353,7 +357,7 @@ export const PdfPageItem = memo(function PdfPageItem({
     return () => window.removeEventListener('moji:plugin-toggle', handlePluginChange)
   }, [textLines.length, loadText])
 
-  // 3. 渲染预取观察器（1000px）：滚动进入前把画布画好；矢量文本便宜，随渲染一起预取
+  // 3. Render prefetch observer (1000px): draw the canvas before scrolling in; vector text is cheap, prefetched along with the render
   useEffect(() => {
     const el = containerRef.current
     if (!el) return
@@ -377,8 +381,8 @@ export const PdfPageItem = memo(function PdfPageItem({
     return () => observer.disconnect()
   }, [renderPage, textLines.length, loadText])
 
-  // 4. OCR 放行观察器（300px）：页面真视口 300px 内才做识别——昂贵路径只对
-  //    真正要看的页放行，快速滚动时预取窗口里的扫描页不会排队跑 OCR
+  // 4. OCR allowed-zone observer (300px): recognize only within the page's real 300px viewport — the
+  //    expensive path opens only for pages actually being read; scans in the prefetch window during fast scroll do not queue OCR
   useEffect(() => {
     const el = containerRef.current
     if (!el) return
@@ -414,7 +418,7 @@ export const PdfPageItem = memo(function PdfPageItem({
       }}
     >
       <canvas ref={canvasRef} className="block h-full w-full select-none bg-white" />
-      {/* 查找命中：铺在画布上、文字层下，不挡选择与点击 */}
+      {/* Find hits: laid over the canvas, below the text layer, blocking no selection or click */}
       {find?.quads.map((q, i) => (
         <div
           key={`find-${i}`}
@@ -430,7 +434,7 @@ export const PdfPageItem = memo(function PdfPageItem({
           }}
         />
       ))}
-      {/* 「了解」留下的透明热区：不挡阅读，鼠标经过时由外层浮窗给出解释 */}
+      {/* Transparent hot zone left by 'understand': does not block reading; the outer popup explains on hover */}
       {explanations?.map((it) => (
         <div
           key={it.id}
@@ -442,59 +446,37 @@ export const PdfPageItem = memo(function PdfPageItem({
             height: `${it.height}%`,
           }}
           onMouseEnter={(e) =>
-            onExplainHover?.(it.text, e.clientX, e.clientY, 'understand', undefined, e.currentTarget.getBoundingClientRect())
+            onExplainHover?.(it.text, e.clientX, e.clientY, e.currentTarget.getBoundingClientRect())
           }
           onMouseLeave={() => onExplainHover?.(null, 0, 0)}
         />
       ))}
-      {/* 划词标注：必须压在文字层上（z-12 > 文字层 z-10）。OCR 挂贴虽然字是透明的，
-          但它的容器是 pointer-events-auto，标记若在它下面，onMouseEnter 永远收不到，
-          鼠标经过就不会有对应 tip。无关联注解的标记仍是 pointer-events-none，不挡选字。 */}
-      {marks?.map((m) => {
-        const linkedAnno =
-          m.note
-            ? m
-            : marks.find(
-                (x) => x.id !== m.id && samePdfRange(x, m) && !!x.note,
-              )
-        const linked = linkedAnno?.note ?? ''
-        const hoverKind: 'note' | 'understand' = m.kind === 'understand' ? 'understand' : 'note'
-        return m.rects.map((r, i) => {
-          const hoverable = !!linked
-          return (
-            <div
-              key={`${m.id}-${i}`}
-              className={`absolute z-[12] annot-hl annot-hl-${m.kind} ${
-                hoverable ? 'cursor-help' : 'pointer-events-none'
-              }`}
-              aria-label={m.text}
-              style={{
-                left: `${r.left}%`,
-                top: `${r.top}%`,
-                width: `${r.width}%`,
-                height: `${r.height}%`,
-              }}
-              onMouseEnter={
-                hoverable
-                  ? (e) =>
-                      onExplainHover?.(
-                        linked,
-                        e.clientX,
-                        e.clientY,
-                        hoverKind,
-                        linkedAnno?.id,
-                        e.currentTarget.getBoundingClientRect(),
-                        countFollowUps(linkedAnno?.thread),
-                      )
-                  : undefined
-              }
-              onMouseLeave={hoverable ? () => onExplainHover?.(null, 0, 0) : undefined}
-            />
-          )
-        })
-      })}
-      {/* 文字层：矢量页交给 pdf.js 官方 TextLayer（字形级坐标，选中/复制都准）；
-          扫描件没有矢量文本，退回 OCR 挂贴。两者不并存，避免两套 span 叠在一起 */}
+      {/* Selection marks: must sit above the text layer (z-12 > text layer z-10). The OCR overlay's
+          glyphs are transparent, but its container is pointer-events-auto; if a mark is below it,
+          onMouseEnter never fires and no tip appears on hover. Marks without a linked note stay pointer-events-none and do not block selection. */}
+      {marks?.map((m) =>
+        m.rects.map((r, i) => (
+          <div
+            key={`${m.id}-${i}`}
+            className="absolute z-[12] annot-hl annot-hl-gloss cursor-help"
+            aria-label={m.text}
+            style={{
+              left: `${r.left}%`,
+              top: `${r.top}%`,
+              width: `${r.width}%`,
+              height: `${r.height}%`,
+            }}
+            onMouseEnter={(e) => onMarkHover?.(m.id, m.text, e.currentTarget.getBoundingClientRect())}
+            onMouseLeave={() => onMarkLeave?.()}
+            onClick={(e) => {
+              e.stopPropagation()
+              onMarkClick?.(m.id, m.text, e.currentTarget.getBoundingClientRect())
+            }}
+          />
+        )),
+      )}
+      {/* Text layer: vector pages use pdf.js's official TextLayer (glyph-level coordinates, accurate
+          select/copy); scans have no vector text and fall back to the OCR overlay. The two never coexist, avoiding two stacked span sets */}
       {textLines.length > 0 && !scanned ? (
         <PdfTextLayer pdfDoc={pdfDoc} pageNum={pageNum} zoom={zoom} />
       ) : (
@@ -505,8 +487,8 @@ export const PdfPageItem = memo(function PdfPageItem({
           debugVisible={showOcrText}
         />
       )}
-      {/* debug 矩形层：直接按服务端 box 四值（x,y,w,h 归一化）画框——零中间变换，
-          矩形贴原文 = 坐标正确，矩形歪 = 坐标/解析问题（与蓝字层的偏差互相对照） */}
+      {/* Debug rect layer: draw frames directly from the four server box values (x,y,w,h normalized) — no
+          intermediate transform: a frame aligned with the source means correct coordinates; a skewed frame means a coordinate/parse issue (cross-checked against the blue-text layer offset) */}
       {showOcrText &&
         textLines.map((l, i) => (
           <div

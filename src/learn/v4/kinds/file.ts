@@ -1,10 +1,11 @@
 /**
- * file（文件节点）——本地文件或网页的一张「引用卡」。
+ * file (file node) — a "reference card" for a local file or web page.
  *
- * 拓扑上它是最自由的中转：上游可以是文档 / 笔记 / 超级文档 / 试卷 / 课堂，
- * 下游可以接管大纲与文档（网页里的内容常常是下一层的资料）。
- * `toAgentView` 刻意不吐 `whitelist` / `blacklist`（那是渲染侧的噪音过滤规则，
- * 给模型看只会变成无意义的抄写）。
+ * Topologically it is the most free-standing hub: upstream it can come from a document / note /
+ * superdoc / exam / classroom, and downstream it can hold an outline or documents (content from
+ * a web page often feeds the next layer).
+ * `toAgentView` deliberately omits `whitelist` / `blacklist` (those are render-side noise filter
+ * rules; exposing them to the model only becomes meaningless copying).
  */
 
 import type { FileData, FileOcrCache, FileOcrLine, FileOcrPage, NodeKindSpec } from '../types'
@@ -12,8 +13,7 @@ import { CARD_W, CARD_H, examCardHeight } from '../canvasMetrics'
 import { isRecord, trimmed } from './shared'
 import { canonicalFileUrl, parseAlias, PATH_ALIASES } from '../../pathAliases'
 import { examDataFrom } from './exam'
-import { attemptRows } from './exam'
-import { isFileContentEmpty } from '../../fileContent/specs'
+import { fileContentSpecIdOfNode, isFileContentEmpty } from '../../fileContent/specs'
 
 const MAX_OCR_PAGES = 400
 const MAX_OCR_LINES = 5000
@@ -38,7 +38,7 @@ function ocrLinesOf(raw: unknown): FileOcrLine[] {
   return out
 }
 
-/** OCR 缓存：按页校验，只保留有文字或原始返回的页；上限防止节点文件被撑爆 */
+/** OCR cache: validated per page, keeping only pages with text or a raw response; a cap keeps the node file from blowing up */
 function ocrCacheOf(raw: unknown, prev: FileOcrCache | undefined): FileOcrCache | undefined {
   if (raw === undefined) return prev
   if (!isRecord(raw) || !isRecord(raw.pages)) return prev
@@ -132,10 +132,11 @@ function examOf(raw: unknown, prev: FileData['exam'] | undefined): FileData['exa
   const parsed = examDataFrom(raw)
   if (!parsed) return prev
   /*
-   * 卷面更新不覆写历史作答：attempts 只由考试引擎写；补卷时保守沿用 prev。
-   * 新建（prev 为空）与迁移则认原始 attempts。
+   * A paper update does not overwrite past attempts: attempts are written only by the exam engine;
+   * on paper refill we conservatively keep prev. On create (prev empty) and migration the original
+   * attempts are kept.
    */
-  return { ...parsed, attempts: prev ? prev.attempts : parsed.attempts }
+  return { ...parsed, attempts: [] }
 }
 
 function toData(raw: unknown, prev: FileData | null): FileData {
@@ -167,12 +168,25 @@ function toData(raw: unknown, prev: FileData | null): FileData {
         ? false
         : prev?.contentEmpty
   const url = kind === 'local' ? canonicalFileUrl(rawUrl) : rawUrl
+  /**
+   * Ownership and document-tree placement of the answer-record node. The answer record is **not**
+   * an exam paper: it is a plain HTML file node that only carries `attemptOf` to say "which exam
+   * paper and which attempt I am" (see v4/attemptNodes).
+   */
+  const attemptOf = typeof (src.attemptOf ?? prev?.attemptOf) === 'string' ? ((src.attemptOf ?? prev?.attemptOf) as string) : ''
+  const attemptId = typeof (src.attemptId ?? prev?.attemptId) === 'string' ? ((src.attemptId ?? prev?.attemptId) as string) : ''
+  const attemptDoc = isRecord(src.attemptDoc)
+    ? (src.attemptDoc as unknown as FileData['attemptDoc'])
+    : prev?.attemptDoc
   const manualPath = src.manualPath === true || (src.manualPath === undefined && prev?.manualPath === true)
   /**
-   * pathBound 的三种来源：
-   * - 显式 true/false（标题打开置 true、手动建卡初始 false）优先；
-   * - 手动路径卡：只在曾经绑定过时保持 true，填完路径不会自动锁；
-   * - 其它（页签 / agent / 导入生成）：有路径即绑定，空路径留给用户填。
+   * The three sources of pathBound:
+   * - explicit true/false (true when opened by title, false initially for a manually created card)
+   *   takes priority;
+   * - manual path card: stays true only once it has ever been bound; filling in the path does not
+   *   lock it automatically;
+   * - other cases (tab / agent / imported generation): bound if a path is present, an empty path
+   *   is left for the user to fill.
    */
   const pathBound =
     src.pathBound === true
@@ -188,6 +202,8 @@ function toData(raw: unknown, prev: FileData | null): FileData {
     ...(viewer ? { viewer } : {}),
     ...(viewerMeta ? { viewerMeta } : {}),
     ...(exam ? { exam } : {}),
+    ...(attemptOf && attemptId ? { attemptOf, attemptId } : {}),
+    ...(attemptOf && attemptDoc ? { attemptDoc } : {}),
     ...(pathBound ? { pathBound: true } : {}),
     ...(manualPath ? { manualPath: true } : {}),
     ...(sourcePath ? { sourcePath } : {}),
@@ -217,7 +233,7 @@ export const fileKindSpec: NodeKindSpec<'file'> = {
   createData(input) {
     const src = isRecord(input) ? input : {}
     const data = toData(input, null)
-    // 没提交 url = 空白文件卡；提交了才要求非空与协议合法
+    // No submitted url = blank file card; non-empty and a valid protocol are required only once one is submitted
     if (src.url === undefined) return { ok: true, data }
     if (typeof src.url !== 'string' || !trimmed(data.url)) {
       return { ok: false, error: '文件节点需要 url（@files/… 或 @workspace/… 相对路径，或 http(s) 链接）' }
@@ -293,7 +309,7 @@ export const fileKindSpec: NodeKindSpec<'file'> = {
             level: node.data.exam.level,
             minutes: node.data.exam.minutes,
             questions: node.data.exam.questions,
-            attempts: node.data.exam.attempts.length,
+            attempts: node.data.viewerMeta?.attempts ?? 0,
           }
         : {}),
       pathBound: node.data.pathBound === true,
@@ -316,31 +332,33 @@ export const fileKindSpec: NodeKindSpec<'file'> = {
         node.data.viewer === 'exam' || /\.exam\.xml$/i.test(node.data.url)
       if (examFile) {
         /*
-         * data.exam 是缓存，viewerMeta.questions 是 agent 写完文件后先更新的摘要。
-         * 两者可能短暂不一致：缓存旧 0 题、摘要 18 题时不能把卡打回「还没有题」，
-         * 取较大值保住「开始考试」，点开时再由 examFileSync 用 XML 校准。
+         * data.exam is the cache, viewerMeta.questions is the summary the agent updates first after
+         * writing the file. The two may briefly disagree: when the cache lags at 0 questions and the
+         * summary says 18, the card must not be pushed back to "no questions yet" — take the larger
+         * value to preserve "start exam", and examFileSync recalibrates from the XML on open.
          */
         const count = Math.max(
           node.data.exam?.questions.length ?? 0,
           node.data.viewerMeta?.questions ?? 0,
         )
-        const attempts = node.data.exam?.attempts ?? []
+        const attempts = node.data.viewerMeta?.attempts ?? 0
         return {
           title: node.title,
-          subtitle: count ? `${count} 题` : '还没有题',
+          subtitle: count ? `${count} 题${attempts ? ` · 作答 ${attempts} 次` : ''}` : '还没有题',
           ...(count ? {} : { blank: true }),
-          ...(attempts.length ? { attempts: attemptRows(attempts) } : {}),
           file: {
             fileKind: node.data.fileKind,
             url: node.data.url,
             ...(node.data.pathBound ? { pathBound: true } : {}),
             viewer: 'exam' as const,
+            spec: 'exam',
             ...(count ? {} : { empty: true }),
           },
         }
       }
       const viewerLabel =
         node.data.viewer === 'superdoc' ? '超级文档' : node.data.viewer === 'classroom' ? '课堂' : ''
+      const spec = fileContentSpecIdOfNode(node)
       return {
         title: node.title,
         subtitle: viewerLabel
@@ -353,6 +371,7 @@ export const fileKindSpec: NodeKindSpec<'file'> = {
           url: node.data.url,
           ...(node.data.pathBound ? { pathBound: true } : {}),
           ...(node.data.viewer ? { viewer: node.data.viewer } : {}),
+          ...(spec ? { spec } : {}),
           ...(isFileContentEmpty(node) ? { empty: true } : {}),
         },
       }

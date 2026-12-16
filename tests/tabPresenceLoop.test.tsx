@@ -20,7 +20,7 @@ function Host() {
     if (renders === 1) bump(1)
   }, [])
   console.log('presence host render', renders)
-  // 模拟 TabBar：父组件每次渲染现算一份 tabs（数组和元素都是新对象）
+  // Simulate TabBar: the parent recomputes a fresh tabs array on every render (both array and elements are new objects)
   const items: Item[] = [
     { id: 'a', title: 'A' },
     { id: 'b', title: 'B' },

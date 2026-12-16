@@ -1,10 +1,15 @@
 /**
- * PDF 阅览数据落到「文件节点」的那一层：标注、OCR 缓存与建节点动作。
+ * The layer that lands PDF reading data on the "file node": annotations, OCR cache, and
+ * node-creation actions.
  *
- * PdfDocView 只负责画页面；「这份 PDF 的标注从哪来、往哪写」独立在这里，原因是：
- * - 绑定节点后**唯一真相在节点上**（不再写 localStorage），未绑定才退回本地暂存；
- * - 拓扑卡统计里删除 / 修改会从 props 回流，两份真相必须收敛成一份；
- * - OCR 缓存按页合并写回，多页并发识别时不能互相覆盖。
+ * PdfDocView only paints the pages; "where this PDF's annotations come from and where they
+ * are written" lives independently here, because:
+ * - once a node is bound, the **single source of truth is on the node** (localStorage is no
+ *   longer written); only when unbound does it fall back to local staging;
+ * - deletions / edits in the topology card stats flow back from props, and the two sources
+ *   must converge into one;
+ * - the OCR cache merges back per page, so concurrent recognition of multiple pages must not
+ *   overwrite each other.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { Annotation } from '../../../learn/types'
@@ -60,43 +65,88 @@ export function usePdfFileNode({
   )
   const [hydratedPath, setHydratedPath] = useState(path)
   /**
-   * OCR 缓存以**本地这份**为准：节点 props 只是回流的快照。
-   * 之前每次渲染都拿 props 覆盖 ref，滚动触发的重渲染会把刚写入、还没回流的页冲掉，
-   * 表现就是「识别过的页莫名其妙又没缓存了」。
+   * The OCR cache follows the **local copy**: node props are just a snapshot flowing back.
+   * Previously every render overwrote the ref from props, and scroll-triggered re-renders
+   * would wipe pages just written but not yet flowed back, showing as "recognized pages
+   * inexplicably losing their cache again".
    */
   const [ocrCache, setOcrCache] = useState<FileOcrCache>(() => {
     const local = loadPdfOcrCache(path) ?? emptyOcrCache()
     return fileNodeId ? mergeOcrCaches(local, nodeOcrCache) : local
   })
-  /** 多页并发识别时的即时基底（state 要等下一次渲染，来不及） */
+  /** Immediate base for concurrent multi-page recognition (state waits for the next render, too slow) */
   const ocrCacheRef = useRef<FileOcrCache>(ocrCache)
-  /** 清缓存的时刻：早于它的节点回流页一律不收回，避免在途 OCR 把旧页复活 */
+  /** Clear-cache timestamp: node-flowed pages older than it are not taken back, so in-flight OCR cannot revive old pages */
   const clearedAtRef = useRef(0)
-  /** 写回函数每次 render 都是新箭头：用 ref 避开「落盘 effect 每次渲染都跑」的死循环 */
+  /** The write-back function is a new arrow each render: a ref avoids the "persist effect runs every render" loop */
   const updateNodeRef = useRef(onUpdateNode)
   updateNodeRef.current = onUpdateNode
+  /**
+   * IDs that exist in the node snapshot seen by this hook. Anything in local state but not in
+   * this set was created locally after that snapshot (write-back still in flight) and must be
+   * kept. Anything that *was* in the snapshot and disappeared from it was deleted elsewhere
+   * (e.g. the 释义库 page) and must NOT be kept/merged back, otherwise deletions resurrect.
+   */
+  const knownNodeIdsRef = useRef<Set<string>>(
+    new Set(fileNodeId ? annotationsFromNode(nodeAnnotations).map((a) => a.id) : []),
+  )
+  const annotationsRef = useRef(annotations)
+  annotationsRef.current = annotations
+  /** Set when node props just changed and the local sync state update is pending: skip the same-commit stale write */
+  const nodeSyncPendingRef = useRef(false)
 
-  // 换文件 / 换节点身份：读回这一份自己的标注与 OCR 缓存；先换 hydratedPath，落盘 effect 才不会写错文件
+  // Switching file / node identity: read back this own copy's annotations and OCR cache; update hydratedPath first so the persist effect does not write to the wrong file
   useEffect(() => {
-    setAnnotations(fileNodeId ? annotationsFromNode(nodeAnnotations) : loadPdfAnnotations(path))
+    const next = fileNodeId ? annotationsFromNode(nodeAnnotations) : loadPdfAnnotations(path)
+    annotationsRef.current = next
+    nodeSyncPendingRef.current = false
+    setAnnotations(next)
     setHydratedPath(path)
+    lastNodeJsonRef.current = ''
+    lastWrittenJsonRef.current = ''
+    lastWrittenListRef.current = null
+    knownNodeIdsRef.current = new Set(fileNodeId ? next.map((a) => a.id) : [])
     const local = loadPdfOcrCache(path) ?? emptyOcrCache()
     const initialOcr = fileNodeId ? mergeOcrCaches(local, nodeOcrCache) : local
     ocrCacheRef.current = initialOcr
     setOcrCache(initialOcr)
     clearedAtRef.current = 0
-    // 只在换文件 / 换节点身份时重置：nodeAnnotations / nodeOcrCache 的后续变化由同步 effect 接
+    // Reset only when switching file / node identity: later changes to nodeAnnotations / nodeOcrCache are handled by the sync effect
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [path, fileNodeId])
 
-  // 节点上的标注被别处改了（拓扑卡统计里删除 / 修改）：同步回来，避免两份真相打架
+  // Annotations on the node were edited elsewhere (deletion / edit in topology card stats): sync
+  // them back so the two sources do not fight. Only accept "content really changed":
+  // nodeAnnotations is a fresh array recomputed on every parent render; matching by identity would
+  // wipe the mark just landed locally but not yet written back with an old snapshot — the mark
+  // flashes and disappears.
+  const lastNodeJsonRef = useRef<string>('')
+  /** Annotation JSON of the previous version actually written back to the node: no back-and-forth rewrite when the node flow-back has cleaning differences */
+  const lastWrittenJsonRef = useRef<string>('')
+  /** Local array when that version was written: running the same array again can only be node flow-back, not another user edit */
+  const lastWrittenListRef = useRef<PdfAnnotation[] | null>(null)
   useEffect(() => {
     if (!fileNodeId) return
     const next = annotationsFromNode(nodeAnnotations)
-    setAnnotations((prev) => (JSON.stringify(prev) === JSON.stringify(next) ? prev : next))
+    const json = JSON.stringify(next)
+    if (json === lastNodeJsonRef.current) return
+    lastNodeJsonRef.current = json
+    const prevKnown = knownNodeIdsRef.current
+    const nodeIds = new Set(next.map((a) => a.id))
+    knownNodeIdsRef.current = nodeIds
+    const prev = annotationsRef.current
+    if (JSON.stringify(prev) === json) return
+    // Only keep genuinely local-new annotations (never part of any node snapshot). Previously
+    // known annotations absent from the new snapshot were deleted externally and must stay gone.
+    const localOnly = prev.filter((a) => !nodeIds.has(a.id) && !prevKnown.has(a.id))
+    const merged = localOnly.length ? [...next, ...localOnly] : next
+    if (JSON.stringify(prev) === JSON.stringify(merged)) return
+    annotationsRef.current = merged
+    nodeSyncPendingRef.current = true
+    setAnnotations(merged)
   }, [fileNodeId, nodeAnnotations])
 
-  // 节点上的 OCR 缓存回流：只合并比本地新的页；本地刚写入但还没回流的页不会被冲掉
+  // OCR cache flowing back from the node: merge only pages newer than local; pages just written locally but not yet flowed back are not wiped
   useEffect(() => {
     if (!fileNodeId) return
     const base = ocrCacheRef.current
@@ -108,24 +158,44 @@ export function usePdfFileNode({
 
   useEffect(() => {
     if (hydratedPath !== path) return
+    // External node deletion/edit arrived: annotations still holds the pre-sync snapshot in this
+    // commit; skip this pass so we don't write the old (resurrected) list back before the synced state renders.
+    if (nodeSyncPendingRef.current) {
+      nodeSyncPendingRef.current = false
+      return
+    }
     if (fileNodeId) {
-      // 绑定节点后唯一真相在节点上；localStorage 那套不再写入。
-      // 先与节点上那份比一次：内容没变就不落库，打开文件节点不该平白写一次 store。
+      // Once bound the single truth is on the node; the localStorage path is no longer written.
+      // Compare with the node copy first: if content is unchanged, do not persist — opening a file node should not write the store for no reason.
       const payload = annotationsToNode(annotations)
+      const payloadJson = JSON.stringify(payload)
+      // Same local array + same JSON: can only be the just-written node flowing back, do not write a second time
+      if (lastWrittenListRef.current === annotations && payloadJson === lastWrittenJsonRef.current) return
       const onNode = annotationsToNode(annotationsFromNode(nodeAnnotations))
-      if (JSON.stringify(payload) === JSON.stringify(onNode)) return
-      updateNodeRef.current?.({ annotations: payload })
+      if (payloadJson === JSON.stringify(onNode)) return
+      // This version has already been written back: when the node flows back the same copy, no need to pull it back and reset local state again
+      lastWrittenListRef.current = annotations
+      lastWrittenJsonRef.current = payloadJson
+      lastNodeJsonRef.current = JSON.stringify(annotationsFromNode(payload))
+      if (updateNodeRef.current) {
+        // The written snapshot is now the new baseline: a later external deletion of one of
+        // these ids must be accepted instead of being mistaken for an unwritten local mark.
+        knownNodeIdsRef.current = new Set(
+          payload.map((a) => a.id).filter((id): id is string => typeof id === 'string' && id.length > 0),
+        )
+        updateNodeRef.current({ annotations: payload })
+      }
     } else {
       savePdfAnnotations(path, annotations)
     }
   }, [hydratedPath, path, annotations, fileNodeId, nodeAnnotations])
 
-  /** 一页文字层识别完成：先并入本地缓存，再整份写回节点（未绑定则暂存 localStorage） */
+  /** One page's text layer recognized: merge into the local cache first, then write the whole copy back to the node (staged in localStorage when unbound) */
   const writeOcrPage = useCallback(
     (pageNum: number, page: FileOcrPage) => {
       const base = ocrCacheRef.current
       const current = base.pages[String(pageNum)]
-      // 同一页已有更新的结果（比如清缓存前在途的旧识别）就别覆盖
+      // Do not overwrite if the same page already has a newer result (e.g. an old recognition in flight before clearing the cache)
       if (current && current.createdAt > page.createdAt) return
       const next = withOcrPage(base, pageNum, page)
       ocrCacheRef.current = next
@@ -139,7 +209,7 @@ export function usePdfFileNode({
     [fileNodeId, path],
   )
 
-  /** 右键清缓存：本地、localStorage、节点三处一起清，否则下一次打开又命中旧缓存 */
+  /** Right-click clear cache: clear local, localStorage, and node together, otherwise the next open hits the old cache again */
   const clearNodeOcrCache = useCallback(() => {
     const clearedAt = Date.now()
     clearedAtRef.current = clearedAt
@@ -150,7 +220,7 @@ export function usePdfFileNode({
     if (fileNodeId) updateNodeRef.current?.({ ocrCache: empty })
   }, [fileNodeId, path])
 
-  /** 右键「创建节点」与未绑定标记共用：返回新节点（失败 / 取消返回 null） */
+  /** Shared by right-click "create node" and unbound marks: returns the new node (null on failure / cancel) */
   const createNode = useCallback(
     async (seed?: PdfNodeSeed) => {
       if (!onCreateNode) {
@@ -166,7 +236,7 @@ export function usePdfFileNode({
     [onCreateNode, onToast, path, title],
   )
 
-  /** 注解统计里的「修改」：只改正文，矩形 / 页码 / 原文不动 */
+  /** "Edit" in annotation stats: change the body only; rect / page number / source text stay put */
   const updateAnnotationBody = useCallback(
     (id: string, body: string) => {
       setAnnotations((prev) => prev.map((a) => (a.id === id ? { ...a, note: body } : a)))

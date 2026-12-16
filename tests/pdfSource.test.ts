@@ -15,7 +15,7 @@ describe('pdfDocUrl', () => {
     const url = pdfDocUrl('C:\\Users\\张三\\论文\\第一章.pdf')
     expect(url.startsWith(PDF_DOC_ROUTE)).toBe(true)
     expect(url).not.toContain('\\')
-    // 路径里不能出现裸的盘符冒号（会被当成协议分隔）
+    // The path must not contain a bare drive-letter colon (it would be treated as the protocol separator)
     expect(url.slice(PDF_DOC_ROUTE.length)).not.toContain(':')
     expect(decodeURIComponent(url.slice(PDF_DOC_ROUTE.length))).toBe('C:/Users/张三/论文/第一章.pdf')
   })

@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 /**
- * 左侧工具栏的整页翻译按钮：按钮上要能看出正在翻译，tip 要讲清楚 done/total。
- * 只验 DOM 与交互，不碰 webview；真实的翻译派发在 useWebTranslate 里。
+ * Left toolbar whole-page translate button: the button must show translating-in-progress, and the tip must make done/total clear.
+ * Verifies DOM and interaction only, no webview touch; real translation dispatch lives in useWebTranslate.
  */
 import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'

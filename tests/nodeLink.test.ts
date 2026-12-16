@@ -1,9 +1,9 @@
 /**
- * 节点链接协议（见 src/lib/nodeLink）。
+ * Node link protocol (see src/lib/nodeLink).
  *
- * 钉死两件事：新语法只认 `unyra:nodes/<nodeId>`（可选 `#L12@原句`），
- * 以及旧 `moji:doc` / `moji:node` 语法不再进入解析——后者曾把 `#uuid/teaching`
- * 误当成「当前位置的行锚点」，点章节链接反而落在当前节点。
+ * Two things are pinned down: the new scheme recognizes only `unyra:nodes/<nodeId>` (optional `#L12@source-sentence`),
+ * and the old `moji:doc` / `moji:node` schemes no longer enter parsing — the latter once treated `#uuid/teaching`
+ * as a "line anchor at the current position", so clicking a chapter link landed on the current node instead.
  */
 import { describe, expect, it } from 'vitest'
 
@@ -66,9 +66,9 @@ describe('unyra:nodes 节点链接', () => {  it('生成的是 unyra:nodes/<节�
     )
     expect(migrateLegacyNodeLinksText(`[节点](moji:node/${id})`)).toBe(`[节点](unyra:nodes/${id})`)
     expect(migrateLegacyNodeLinksText(`[节点](unyra:node/${id})`)).toBe(`[节点](unyra:nodes/${id})`)
-    // 旧笔记链接语义对不上新协议，不硬猜，也不误伤成半截新链接
+    // Legacy note links do not match the new protocol: no hard guessing, and no accidental half-new link
     expect(migrateLegacyNodeLinksText(`[笔记](moji:doc/#${id}/note)`)).toBe(`[笔记](moji:doc/#${id}/note)`)
-    // 已迁移过的文本保持不变
+    // Already-migrated text stays unchanged
     expect(migrateLegacyNodeLinksText(`[第一章](unyra:nodes/${id})`)).toBe(`[第一章](unyra:nodes/${id})`)
   })
 

@@ -1,7 +1,8 @@
 // @vitest-environment happy-dom
 /**
- * 文本编辑器的默认换行：用户口径 2026-12-14「所有文本文件处于编辑模式时都自动换行」。
- * 这里验的是真实 CodeMirror 实例：默认挂载就带 lineWrapping（:nowrap 仍可关掉，见 SourceEditor）。
+ * Text editor default wrapping: per the 2026-12-14 user spec, "all text files wrap
+ * automatically while in edit mode". This verifies a real CodeMirror instance: lineWrapping
+ * is on by default at mount (:nowrap can still turn it off, see SourceEditor).
  */
 import { act, createElement } from 'react'
 import { createRoot } from 'react-dom/client'

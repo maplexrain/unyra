@@ -1,11 +1,15 @@
 /**
- * useAgent 导师轮的**收口**（从 useAgent.ts 原样搬出，原 runTurnUnchecked 的 finally）：
- * 无论这一轮是跑完、出错还是被用户中止，都要在这里把账结清——
- * - 收口落库：同一条 id 整条替换（带上 token 账与交付账）并清掉在途标记；
- * - 清各槽：running / streaming / tps / liveUsage / pendingAsk 里只摘自己这一会话的那格；
- * - wf.invoke 的出口：这一轮里导师交给工作流的活，在此刻起（新一轮）；
- * - 压缩的应用：api.compact 的摘要先记在会话上，**这里**才把之前的消息标成失活；
- *   没压成再看该不该自动压（判据是上一轮报回来的真实占用）。
+ * **Turn close** for the useAgent mentor turn (moved verbatim out of useAgent.ts, the former
+ * runTurnUnchecked finally): whether this turn finished, errored, or was aborted by the user,
+ * the books are settled here —
+ * - close persistence: the same id is replaced wholesale (carrying the token tally and delivery
+ *   record) and the in-flight marker cleared;
+ * - clear each slot: running / streaming / tps / liveUsage / pendingAsk take only the entry for
+ *   this conversation;
+ * - wf.invoke exit: the work the mentor handed to a workflow this turn starts here (a new turn);
+ * - compaction application: the api.compact summary is recorded on the conversation first, and
+ *   **here** earlier messages are marked inactive; if it did not compact, we then check whether
+ *   an automatic compact is warranted (judged on the real usage reported last turn).
  */
 
 import type { Dispatch, SetStateAction } from 'react'
@@ -14,7 +18,7 @@ import type { AgentRunTarget } from '../agent/sandboxOps'
 import type { AskFormPayload } from '../../agent/tools'
 import { hasDelivery, mergeDelivery, type DeliveryRecord } from '../../agent/delivery'
 import { t } from '../../i18n'
-import { upsertAssistantInFlight } from '../agent/inflight'
+import { clearInFlightIfOwned, upsertAssistantInFlight } from '../agent/inflight'
 import { conversationById } from '../v4/view'
 import { activeMessages, applyCompaction, applySnapshotCompression, AUTO_COMPACT_THRESHOLD, compactLabel, shouldCompact } from '../compact'
 import type { LearnStore } from '../types'
@@ -22,8 +26,9 @@ import type { AgentTurnTally } from './streamLoop'
 import type { StreamingSlot } from './slots'
 
 /**
- * 收口这一轮（原 runTurnUnchecked 的 finally 主体）。调用方已摘掉自己的中止器与
- * 落库节流器；这里做落库、清槽、工作流出队与压缩。
+ * Close this turn (the former runTurnUnchecked finally body). The caller has already detached
+ * its own abort controller and persistence throttler; here we persist, clear slots, drain the
+ * workflow, and compact.
  */
 export function settleTurn(io: {
   convKey: string
@@ -33,11 +38,11 @@ export function settleTurn(io: {
   tally: AgentTurnTally
   window: number
   turnDelivery: DeliveryRecord
-  /** 本轮最后一条成功发到用户通道的信封 id：收口时补挂本轮交付账（思维有、气泡没有） */
+  /** Id of the last envelope successfully sent to the user channel this turn: on close the turn's delivery record is attached here (thinking exists, bubble does not) */
   lastUserMessageId?: string
-  /** 这一轮就是压缩轮（「压缩上下文」工作流）：跑完不再触发自动压缩，见 runTurnUnchecked 的参数说明 */
+  /** This turn itself is the compact turn ("compact context" workflow): no automatic compact triggers after it, see the runTurnUnchecked parameter notes */
   isCompactTurn: boolean
-  /** 手动「压缩」轮：把模型这轮输出的纯正文快照直接装成摘要，全部旧消息失活 */
+  /** Manual "compact" turn: the model's plain-text snapshot from this turn is turned directly into a summary, and all old messages go inactive */
   compressionMode: boolean
   persist: (next: Conversation) => void
   getLatest: () => LearnStore
@@ -46,17 +51,20 @@ export function settleTurn(io: {
   setTps: Dispatch<SetStateAction<Record<string, number>>>
   setLiveUsage: Dispatch<SetStateAction<Record<string, MessageUsage>>>
   setPendingAsk: Dispatch<SetStateAction<Record<string, { id: string; form: AskFormPayload }>>>
-  /** wf.invoke 的出队口（见 hook 里 wfDrainRef 的说明） */
+  /** wf.invoke drain exit (see wfDrainRef notes in the hook) */
   wfDrainRef: { current: ((target: AgentRunTarget) => boolean) | null }
-  /** 到阈值自动压缩的触发口（见 hook 里 autoCompactRef 的说明）；target = 刚收口的这一轮（承接声部的会话要压自己） */
+  /** Threshold-triggered automatic compact entry (see autoCompactRef notes in the hook); target = the turn just closed (a handoff session must compact itself) */
   autoCompactRef: { current: ((ratio: number, target?: AgentRunTarget) => void) | null }
   onNoticeRef: { current: ((message: string) => void) | undefined }
 }) {
   const { convKey, target, assistantId, parts, tally, window, turnDelivery, lastUserMessageId, isCompactTurn, compressionMode, persist, getLatest, setRunning, setStreaming, setTps, setLiveUsage, setPendingAsk, wfDrainRef, autoCompactRef, onNoticeRef } = io
   /**
-   * 收口落库：同一条 id 整条替换（带上 token 账）并清掉在途标记——载入恢复从此
-   * 不再认这条（用户点「停止」的轮次也算正常收口，不会被误标成中断）。
-   * 落库要在 setStreaming(null) 之前：顺序反了会有一帧「列表里没有、流式也没了」的空档。
+   * Close persistence: the same id is replaced wholesale (carrying the token tally) and the
+   * in-flight marker cleared — load recovery no longer recognizes this entry afterward (a turn
+   * where the user pressed stop also counts as a normal settle and is not mislabeled as
+   * interrupted).
+   * Persist before setStreaming(null): reversing the order leaves a frame where the message list
+   * has no entry and the stream is gone too.
    */
   if (parts.length) {
     const stored = conversationById(getLatest(), target.conversationId)
@@ -79,15 +87,16 @@ export function settleTurn(io: {
               },
             }
           : {}),
-        // 这一轮登记过交付才带上：空记录不写盘，界面上也就不会出现一个空组件
+        // Only carry it when this turn registered a delivery: an empty record is not written to disk, so no empty component appears in the UI
         ...(hasDelivery(turnDelivery) ? { delivery: turnDelivery } : {}),
         ts: Date.now(),
       }
       /*
-       * 气泡侧兜底：模型可能在 delivery.submit 之前就把最终消息发出去了，
-       * 发送当时没有本轮账；也可能发送后又补登记了第二批文件。
-       * 收口时把本轮账合并到「最后一条用户通道消息」：已有 delivery（例如
-       * deliveryFrom 转发的 work 快照）保留并去重，不覆盖。
+       * Bubble-side fallback: the model may have sent the final message before delivery.submit,
+       * with no turn record at send time; a second batch of files may also be registered after
+       * sending. On close, merge the turn record into the "last user-channel message": an existing
+       * delivery (e.g. the work snapshot forwarded by deliveryFrom) is kept and deduplicated, not
+       * overwritten.
        */
       const closeBase =
         lastUserMessageId && hasDelivery(turnDelivery)
@@ -106,11 +115,21 @@ export function settleTurn(io: {
           : stored
       persist(upsertAssistantInFlight(closeBase, assistantMsg, true))
     }
+  } else {
+    // A stop during preparation or before the first model event leaves no assistant
+    // parts to upsert. Clear only this turn's marker so the next launch won't recover
+    // an empty response as an interrupted conversation.
+    const stored = conversationById(getLatest(), target.conversationId)
+    if (stored?.inflight?.messageId === assistantId) {
+      persist(clearInFlightIfOwned(stored, assistantId))
+    }
   }
   /*
-   * 动态提示词注入（apiGroup / 内容触发的轮末落库）已退役：2026-11 全量静态提示词后，
-   * 规程随系统提示词首轮在场，工作流触发的模块在轮首注入（见 hook 的 runTurnUnchecked）。
-   * 只清自己这一场：并发的其他导师的实时槽各归各
+   * Dynamic prompt injection (apiGroup / content-triggered turn-end persistence) is retired:
+   * after the full static-prompt rollout in 2026-11, the procedures are present with the system
+   * prompt on the first round, and workflow-triggered modules are injected at turn start (see
+   * runTurnUnchecked in the hook).
+   * Clear only this session: live slots of other concurrent mentors belong to each on their own.
    */
   setRunning((prev) => {
     if (!prev[convKey]) return prev
@@ -136,7 +155,7 @@ export function settleTurn(io: {
     delete next[convKey]
     return next
   })
-  // 表单若还挂着（异常路径）也一并收掉
+  // If the form is still attached (error path), close it too
   setPendingAsk((prev) => {
     if (!(convKey in prev)) return prev
     const next = { ...prev }
@@ -145,9 +164,10 @@ export function settleTurn(io: {
   })
 
   /*
-   * 手动「压缩」轮：模型这轮只输出一份纯正文快照（工具面在挂载时已清空）。
-   * 这里把快照直接装成摘要，并把包括本轮指令 / 回复在内的全部消息标成失活——
-   * 压完之后上下文里只剩系统提示词 + 这份快照。
+   * Manual "compact" turn: the model outputs only one plain-text snapshot this turn (the tool
+   * face was cleared at mount). Here the snapshot is turned directly into a summary, and all
+   * messages including this turn's instruction / reply are marked inactive — after compacting,
+   * the context holds only the system prompt + this snapshot.
    */
   const afterCompression = conversationById(getLatest(), target.conversationId)
   if (compressionMode) {
@@ -166,20 +186,24 @@ export function settleTurn(io: {
     return
   }
   /*
-   * wf.invoke 的出口（见 WorkflowOps.invoke）：这一轮里导师把活交给了某条工作流，
-   * 在这一刻起它——工作流的指令要作为一条 user 消息进上下文，而刚才那一轮还在跑，
-   * 在正在跑的循环底下插用户消息是不行的。drained 也用来挡掉顺手的那次自动压缩：
-   * 两件事都要新起一轮，挨在一起只会互相插队（压缩本身会让刚排的指令一起失活）。
+   * wf.invoke exit (see WorkflowOps.invoke): the mentor handed work to a workflow this turn; from
+   * this moment on, the workflow's instruction must enter the context as a user message, but the
+   * previous turn was still running, and inserting a user message under a running loop is not
+   * allowed. `drained` also blocks the opportunistic automatic compact: both need a fresh turn,
+   * and doing them together only makes them queue on each other (compaction would also deactivate
+   * the just-queued instruction).
    */
   const drained = wfDrainRef.current?.(target) ?? false
   /*
-   * 本轮 loop 结束——**这里**才应用压缩。
+   * This loop's turn ends — compaction is applied **here**.
    *
-   * api.compact 在跑到一半时就可能被调用，但把上下文从正在跑的循环底下抽走是不行的
-   * （下一跳请求正拿着它）。所以摘要先记在会话上（pending），到这里才把之前的消息
-   * 全部标成失活：此后只有摘要 + 之后的新消息进上下文。
-   * 这一轮自己的消息（那条隐藏指令、写摘要的工具调用、收尾那句话）也一起失活——
-   * 「一条原消息都不留」是压缩的定义，否则摘要后面还跟着一段「我刚才把摘要写好了」的噪音。
+   * api.compact may be called halfway through a run, but pulling the context out from under a
+   * running loop is not allowed (the next hop request still holds it). So the summary is recorded
+   * on the conversation first (pending), and only here are earlier messages all marked inactive:
+   * afterward only the summary + later new messages enter the context. This turn's own messages
+   * (the hidden instruction, the tool call that wrote the summary, the closing line) go inactive
+   * too — "leaving not one original message" is the definition of compaction; otherwise a chunk of
+   * "I just wrote the summary" noise follows the summary.
    */
   const after = conversationById(getLatest(), target.conversationId)
   const applied = after ? applyCompaction(after) : null
@@ -188,8 +212,10 @@ export function settleTurn(io: {
     onNoticeRef.current?.(applied.label)
   } else if (after && !drained && autoCompactRef.current && !isCompactTurn) {
     /*
-     * 没压成，看看该不该自动压：判据是**上一轮报回来的上下文占用**（服务端真的收了多少 token），
-     * 不是估算。压缩轮自己不会再触发（它一定产生了 applied.label），所以不会自激。
+     * It did not compact; check whether an automatic compact is warranted: the judge is the
+     * **context occupancy reported last turn** (how many tokens the server actually took), not an
+     * estimate. A compact turn does not retrigger itself (it always produces an applied.label), so
+     * there is no self-activation.
      */
     const ratio = window ? tally.context / window : 0
     if (shouldCompact(activeMessages(after.messages).length, ratio, AUTO_COMPACT_THRESHOLD)) {

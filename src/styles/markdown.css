@@ -1,5 +1,5 @@
-/* 本文件负责：超级导师回复的 Markdown 渲染与回溯式学习知识图 */
-/* ---------- 超级导师回复的 Markdown 渲染 ---------- */
+/* Purpose of this file: Markdown rendering of super-mentor replies and the retrospective-learning knowledge graph */
+/* ---------- Markdown rendering of super-mentor replies ---------- */
 
 .moji-agent-md {
   font-size: 13.5px;
@@ -48,19 +48,20 @@
   text-decoration: underline;
   text-underline-offset: 2px;
 }
-/* 聊天气泡里的 @mention 是定位标记，不是普通链接：不要下划线，只保留颜色。 */
+/* The @mention in a chat bubble is a locator marker, not an ordinary link: no underline, color only. */
 .bubble-rich a[href^='moji:mention/'] {
   text-decoration: none !important;
 }
 /*
- * 正文里的图片：宽度不许超过容器，高度按比例走。
+ * Images in the body: width must not exceed the container; height follows proportionally.
  *
- * 这条原先只写在 .note-preview img 上，而对话气泡与公告弹窗用的是 .moji-agent-md——
- * 少了它，一张稍微大点的图会把气泡/弹窗横向撑破（图片的固有宽度不认容器）。
- * 远程图片（https:）是正经内容，CSP 的 img-src 已放行，见 electron/csp.ts。
+ * This originally lived only on .note-preview img, while chat bubbles and announcement popups use
+ * .moji-agent-md — without it, a slightly larger image breaks the bubble/popup horizontally (an image's
+ * intrinsic width ignores the container). Remote images (https:) are legitimate content, already allowed by
+ * the CSP img-src; see electron/csp.ts.
  *
- * `display: inline-block` 与 .note-preview img 上那条同源（见 styles/typography.css）：
- * preflight 把 img 设成了块级，徽章与行内插图因此会各占一行。
+ * `display: inline-block` shares one source with the rule on .note-preview img (see styles/typography.css):
+ * preflight sets img to block level, so badges and inline illustrations each take a row.
  */
 .moji-agent-md img {
   display: inline-block;
@@ -89,9 +90,10 @@
   color: color-mix(in srgb, var(--color-ink-strong) 70%, var(--color-seal-deep) 30%);
 }
 /*
- * 过程件的展开体（提示词模块 / 注入块 / 工具旁白）：与折叠行同一档的小字与暗色。
- * 它们是「上下文里补了什么」的旁注，不是给用户读的正文——照搬正文的 13.5px 与
- * ink 亮色，会把旁边 12px 的过程行衬成一片又大又晃的字（用户报的那个观感）。
+ * Expanded process parts (prompt modules / injected blocks / tool asides): the same small text and dark
+ * tone as the collapsed row. They are side notes on 'what was added to the context', not body text for the
+ * user to read — copying the body's 13.5px and bright ink would make the neighboring 12px process rows look
+ * like big, wobbly text (the reported visual impression).
  */
 .moji-agent-md.moji-md-soft {
   font-size: 11.5px;
@@ -110,7 +112,7 @@
   color: var(--color-ink);
   font-size: 1em;
 }
-/* 不自带颜色的变体：颜色听外层容器的（工具卡里要染警示色的头行用） */
+/* Variant without its own color: color follows the outer container (used for the warning-tinted header row in tool cards) */
 .moji-agent-md.moji-md-plain {
   font-size: 11.5px;
   line-height: 1.62;
@@ -213,7 +215,7 @@
   border-radius: 0 !important;
 }
 
-/* ---------- 回溯式学习：知识图 ---------- */
+/* ---------- Retrospective learning: knowledge graph ---------- */
 
 .moji-graph,
 .moji-graph-children {
@@ -222,7 +224,7 @@
   padding: 0;
 }
 
-/* 子树用左侧竖线 + 每项一个横钩，表达「依赖 → 前置」的层级 */
+/* Subtrees use a left vertical line plus a hook per item to express the 'dependency → prerequisite' hierarchy */
 .moji-graph-children {
   position: relative;
   margin-left: 12px;
@@ -245,9 +247,10 @@
 }
 
 /*
- * 大纲页（OutlineView）的导语 / 节点描述 / 条目摘要走对话正文同一套 markdown 排版
- * （.moji-agent-md），但这一页自己的设计是浅一档的墨色、导语与描述略大一号——
- * 双类名保证压过 .moji-agent-md 的默认字号与墨色，不依赖样式表的先后顺序。
+ * The outline page (OutlineView) intro / node descriptions / item summaries follow the chat body's
+ * markdown layout (.moji-agent-md), but this page's own design uses a one-notch fainter ink and slightly
+ * larger intro/description — dual class names guarantee outranking .moji-agent-md's default size and ink,
+ * without relying on stylesheet order.
  */
 .moji-agent-md.moji-outline-intro {
   font-size: 13.5px;
@@ -264,8 +267,8 @@
 }
 
 /*
- * 原文引用块（```quote）内部的 mark 标记：
- * 严格直角（rounded-none），荧光高亮色，文字清晰对比
+ * mark highlights inside a source quote block (```quote):
+ * strict square corners (rounded-none), fluorescent highlight color, clear text contrast
  */
 .moji-quote-mark {
   background-color: rgba(250, 204, 21, 0.35);
@@ -294,21 +297,21 @@
   box-shadow: 0 0 8px rgba(250, 204, 21, 0.18);
 }
 
-/* 原文引用组件（```quote item 卡片）：左侧边框加粗并使用突出高亮颜色（印章红高亮），严格直角 */
+/* Source quote component (```quote item card): left border thickened with a standout highlight color (seal-red highlight), strict square corners */
 .moji-quote-item {
   border-left-width: 3.5px !important;
   border-left-color: var(--color-seal) !important;
   border-left-style: solid !important;
 }
 
-/* 引用块内部及选中文本时的荧光高亮 */
+/* Fluorescent highlight inside quote blocks and on selected text */
 .moji-quote-code ::selection,
 .moji-quote-block ::selection {
   background-color: rgba(250, 204, 21, 0.45) !important;
   color: var(--color-ink-strong) !important;
 }
 
-/* 预览中被引用的行临时闪烁高亮 */
+/* Temporarily flash-highlight the cited row in the preview */
 .moji-reveal-flash {
   animation: moji-reveal-pulse 1.8s ease-out;
 }
@@ -322,10 +325,10 @@
   }
 }
 
-/* ---------- 记忆模式（DocFloat 的记忆模式按钮，见 note/useMemoryMode） ----------
-   正文由 Intl.Segmenter 切成 2~4 词的词组片，按范围平均随机盖住其中若干片：
-   .moji-mem-word 文字透明 + 纸色底把原文藏起来，:hover 揭示——遮住部分自测回忆。
-   代码块不切词，整块盖（data-memory-cover 伪元素）。 */
+/* ---------- Memory mode (DocFloat's memory mode button, see note/useMemoryMode)
+   Body text is split by Intl.Segmenter into 2–4-word phrase pieces, and several pieces are covered on average at random:
+   .moji-mem-word text transparent + paper-colored base hides the original; :hover reveals — cover part to self-test recall.
+   Code blocks are not split; the whole block is covered (data-memory-cover pseudo-element). */
 .note-preview.moji-memory-on .moji-mem-word {
   background: var(--color-paper, #17150f);
   color: transparent;

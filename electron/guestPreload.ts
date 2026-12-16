@@ -250,11 +250,69 @@ const markAction = (owner: unknown, markId: unknown, actionId: unknown): void =>
 
 const readPointer = (): { x: number; y: number; t: number } => ({ ...pointer })
 
+/** Guest marker hover/leave relay (host renders the shared GlossPanel tip; the guest only reports geometry) */
+const markHover = (owner: unknown, markId: unknown, rect: unknown): void => {
+  if (typeof owner !== 'string' || !owner) return
+  if (typeof markId !== 'string' || !markId) return
+  if (!rect || typeof rect !== 'object') return
+  const r = rect as Record<string, unknown>
+  const left = Number(r.left)
+  const top = Number(r.top)
+  const width = Number(r.width)
+  const height = Number(r.height)
+  if (![left, top, width, height].every(Number.isFinite)) return
+  ipcRenderer.send('web:mark-hover', { owner, markId, rect: { left, top, width, height } })
+}
+
+const markLeave = (owner: unknown, markId: unknown): void => {
+  if (typeof owner !== 'string' || !owner) return
+  if (typeof markId !== 'string' || !markId) return
+  ipcRenderer.send('web:mark-leave', { owner, markId })
+}
+
+/** Host-rendered browse-layer selection snapshot relay */
+const reportBrowseDismiss = (): void => {
+  ipcRenderer.send('web:browse-dismiss')
+}
+
+const reportBrowseSelection = (raw: unknown): void => {
+  if (raw === null) {
+    ipcRenderer.send('web:browse-selection', null)
+    return
+  }
+  if (!raw || typeof raw !== 'object') return
+  const p = raw as Record<string, unknown>
+  const text = typeof p.text === 'string' ? p.text : ''
+  if (!text.trim()) return
+  const term = typeof p.term === 'string' && p.term.trim() ? p.term : text
+  const occurrence = typeof p.occurrence === 'number' && p.occurrence >= 0 ? p.occurrence : 0
+  const start = typeof p.start === 'number' && Number.isFinite(p.start) && p.start >= 0 ? Math.floor(p.start) : undefined
+  const end = typeof p.end === 'number' && Number.isFinite(p.end) && start !== undefined && p.end > start ? Math.floor(p.end) : undefined
+  const r = p.rect && typeof p.rect === 'object' ? (p.rect as Record<string, unknown>) : null
+  if (!r) return
+  const left = Number(r.left)
+  const top = Number(r.top)
+  const width = Number(r.width)
+  const height = Number(r.height)
+  if (![left, top, width, height].every(Number.isFinite)) return
+  ipcRenderer.send('web:browse-selection', {
+    text,
+    term,
+    occurrence,
+    ...(start !== undefined && end !== undefined ? { start, end } : {}),
+    rect: { left, top, width, height },
+  })
+}
+
 try {
   contextBridge.exposeInMainWorld('__unyraMenuPick', pick)
   contextBridge.exposeInMainWorld('__unyraPointer', readPointer)
   contextBridge.exposeInMainWorld('__unyraReportSelection', reportSelection)
   contextBridge.exposeInMainWorld('__unyraMarkAction', markAction)
+  contextBridge.exposeInMainWorld('__unyraMarkHover', markHover)
+  contextBridge.exposeInMainWorld('__unyraMarkLeave', markLeave)
+  contextBridge.exposeInMainWorld('__unyraReportBrowseSelection', reportBrowseSelection)
+  contextBridge.exposeInMainWorld('__unyraReportBrowseDismiss', reportBrowseDismiss)
 } catch {
   // When contextIsolation is off, contextBridge is unavailable: the page world and this world are the same, so attach directly
   const w = window as unknown as {
@@ -262,9 +320,17 @@ try {
     __unyraPointer?: typeof readPointer
     __unyraReportSelection?: typeof reportSelection
     __unyraMarkAction?: typeof markAction
+    __unyraMarkHover?: typeof markHover
+    __unyraMarkLeave?: typeof markLeave
+    __unyraReportBrowseSelection?: typeof reportBrowseSelection
+    __unyraReportBrowseDismiss?: typeof reportBrowseDismiss
   }
   w.__unyraMenuPick = pick
   w.__unyraPointer = readPointer
   w.__unyraReportSelection = reportSelection
   w.__unyraMarkAction = markAction
+  w.__unyraMarkHover = markHover
+  w.__unyraMarkLeave = markLeave
+  w.__unyraReportBrowseSelection = reportBrowseSelection
+  w.__unyraReportBrowseDismiss = reportBrowseDismiss
 }

@@ -1,6 +1,7 @@
 /**
- * 节点类型派生色：类型字符 / 文件后缀 → 稳定色相，再与主题印章色混合。
- * 同一后缀必须在所有卡片上得到同一个色，不能随节点加载顺序变化。
+ * Colors derived from node type: type character / file suffix → stable hue, then mixed
+ * with the theme seal color. The same suffix must yield the same color on every card,
+ * regardless of node load order.
  */
 import { describe, expect, it } from 'vitest'
 import {
@@ -42,7 +43,7 @@ describe('类型派生色', () => {
     expect(pdf1).not.toBe(tex)
     expect(toneHueOf(pdf1)).toBe(toneHueOf(pdf2))
     expect(toneHueOf(pdf1)).not.toBe(toneHueOf(tex))
-    // 常见后缀的色相必须被显式拉开，不能只靠哈希撞运气
+    // Hues for common suffixes must be explicitly separated, not left to hash luck
     expect(toneHueOf(pdf1)).toBe(352)
     expect(toneHueOf(tex)).toBe(188)
     expect(Math.abs(toneHueOf(pdf1) - toneHueOf(tex))).toBeGreaterThan(120)
