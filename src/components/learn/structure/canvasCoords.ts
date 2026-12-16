@@ -16,7 +16,7 @@
  */
 import { cardWidthOf } from '../../../learn/structure'
 import type { NodeKind } from '../../../learn/v4/types'
-import { CARD_H, WEB_CARD_H } from '../../../learn/v4/canvasMetrics'
+import { CARD_H } from '../../../learn/v4/canvasMetrics'
 
 /**
  * Cache of the container rect along the pointer path.
@@ -98,7 +98,7 @@ export function dropAnchorAt(world: { x: number; y: number }, width: number, hei
   return { x: world.x - width / 2, y: world.y - height / 2 }
 }
 
-/** Shared card size for ghost / drop target: width by kind, height by that kind's card height (web cards are taller than normal cards) */
+/** Shared card size for ghost / drop target: width by kind, compact card height (new cards have no screenshot yet) */
 export function ghostSizeOf(kind: NodeKind): { width: number; height: number } {
-  return { width: cardWidthOf(kind), height: kind === 'web' ? WEB_CARD_H : CARD_H }
+  return { width: cardWidthOf(kind), height: CARD_H }
 }

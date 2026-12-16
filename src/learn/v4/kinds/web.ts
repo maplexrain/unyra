@@ -10,13 +10,13 @@
  *   body snapshot and page screenshot. These fields are part of "this card being
  *   self-contained": they persist with the node and travel with the topology diagram.
  *
- * On canvas it stands a bit taller than a plain card: under the title row is the page
- * screenshot (low-quality JPEG); the url is not shown.
+ * On canvas it shows the page screenshot (low-quality JPEG) under the title row when one exists;
+ * without a screenshot it stays the height of a plain card. The url is not shown.
  */
 
 import type { NodeKindSpec } from '../types'
 import type { WebData } from '../model'
-import { webCardHeight, WEB_CARD_W } from '../canvasMetrics'
+import { CARD_H, webCardHeight, WEB_CARD_W } from '../canvasMetrics'
 import { isRecord, trimmed } from './shared'
 
 const URL_RE = /^(https?):\/\/\S+$/i
@@ -114,7 +114,8 @@ export const webKindSpec: NodeKindSpec<'web'> = {
   canvas: {
     width: WEB_CARD_W,
     measureHeight(node) {
-      return webCardHeight(node.data.shotAspect)
+      // No screenshot yet: keep the card compact instead of reserving an empty screenshot area
+      return node.data.shot ? webCardHeight(node.data.shotAspect) : CARD_H
     },
     present(node) {
       return {

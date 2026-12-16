@@ -96,9 +96,7 @@
   `agent-ops.test.ts` + `run-agent-ops-test.mjs`（回归探针：esbuild 打包成 ESM 后直接在 Node 里跑）、
   `update.test.ts` + `run-update-test.mjs`（更新链路探针）、`run-tests.mjs`（统一测试入口）、
   `serve-updates.mjs`（本地更新源）、`serve-fake-model.mjs`（本地假模型，把「模型 → execute → 沙箱」
-  跑通而不必花钱调真模型）、`verify-release.mjs`（发布之后核对线上那份与本地产物）、
-  `topbar-align.mjs` + `topbar-align-entry.tsx`（顶栏对齐探针：
-  用**真实组件**加真实 CSS 在 Electron 里量每段文字的基线，差几像素看得见——看截图看不出来）
+  跑通而不必花钱调真模型）、`verify-release.mjs`（发布之后核对线上那份与本地产物）
 - `tests/` —— vitest 单元用例（`npm run test:unit`，见 [development.md](development.md)）：
   只放用例，业务代码不放这里
 - `src/agent/` —— 框架无关的 Agent 核心：`types` 定义会话片段与事件，`tools` 是唯一那个 `execute`

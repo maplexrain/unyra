@@ -104,7 +104,7 @@ export function examCardHeight(rows: number): number {
 export const WEB_CARD_W = Math.round(CARD_W * 1.2)
 /** Screenshot area under the title row: grows proportionally when a real screenshot size exists; otherwise falls back to a 0.62 viewport ratio */
 export const WEB_SHOT_W = WEB_CARD_W - 18
-/** Screenshot area minimum height (very wide screenshots / empty-state placeholder) */
+/** Screenshot area minimum height (very wide screenshots) */
 export const WEB_SHOT_H = 88
 const WEB_SHOT_ASPECT_FALLBACK = 0.62
 /** Screenshot area height: show the whole image, no cropping; this only decides how much height the canvas reserves for the card */
@@ -112,10 +112,9 @@ export function webShotHeight(shotAspect?: number): number {
   const aspect = typeof shotAspect === 'number' && Number.isFinite(shotAspect) && shotAspect > 0 ? shotAspect : WEB_SHOT_ASPECT_FALLBACK
   return Math.max(WEB_SHOT_H, Math.round(WEB_SHOT_W * aspect))
 }
-/** Web card total height: border + title row + meta row + screenshot + bottom gap */
+/** Web card total height with a screenshot: border + title row + meta row + screenshot + bottom gap */
 export function webCardHeight(shotAspect?: number): number {
   return CARD_FRAME_H + OUTLINE_HEAD + CARD_META_ROW + webShotHeight(shotAspect) + CARD_PAD_B
 }
-export const WEB_CARD_H = webCardHeight()
 
 

@@ -4,9 +4,8 @@
  *
  * The card deliberately hides the url (that says 'where it came from', not 'what it is'); the
  * page's identity is stated by title + site logo + screenshot, so the same screen survives
- * sharing or being offline. When there is no screenshot yet, a same-height placeholder
- * (dashed border + 'waiting for screenshot') keeps the card height steady so the canvas does
- * not jump.
+ * sharing or being offline. When there is no screenshot, the card stays compact: no empty
+ * screenshot box or placeholder space is reserved.
  *
  * The exception is an **unbound** card (dragged out of the left node list without an address
  * yet): it shows an address input row; binding locks in after one entry (see validateUpdate in
@@ -37,30 +36,22 @@ export const WebCardRow = memo(function WebCardRow({
   }, [pending, card.uuid])
 
   if (pending) return <WebBindRow card={card} val={val} setVal={setVal} onBindUrl={onBindUrl} />
+  if (!shot) return null
 
   return (
     <div className="min-h-0 flex-1 px-2 pb-2">
-      {shot ? (
-        <img
-          src={shot}
-          alt=""
-          draggable={false}
-          className="block w-full select-none rounded-sm border border-line/50 bg-card object-contain object-top"
-          style={{ height: shotH }}
-        />
-      ) : (
-        <div
-          className="flex items-center justify-center rounded-sm border border-dashed border-line text-[10.5px] text-ink-faint"
-          style={{ height: shotH }}
-        >
-          {t('打开这一页后会留下截图')}
-        </div>
-      )}
+      <img
+        src={shot}
+        alt=""
+        draggable={false}
+        className="block w-full select-none rounded-sm border border-line/50 bg-card object-contain object-top"
+        style={{ height: shotH }}
+      />
     </div>
   )
 })
 
-/** Unbound state: an address input + a 'bind' button (also submits on Enter / blur) */
+/** Unbound state: an address input (submits on Enter / blur); no screenshot placeholder */
 function WebBindRow({
   card,
   val,
@@ -82,7 +73,7 @@ function WebBindRow({
   }
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-1.5 px-2 pb-2 select-none">
+    <div className="flex min-h-0 flex-1 flex-col px-2 pb-2 select-none">
       <div className="flex items-center gap-1">
         <input
           type="text"
@@ -104,12 +95,6 @@ function WebBindRow({
           title={t('这张网页卡还没有地址：写一次就绑定，之后不再改')}
           className="min-w-0 flex-1 rounded border border-line/70 bg-card px-2 py-1 text-[11px] text-ink outline-none transition placeholder:text-ink-faint focus:border-indigo-500/50 focus:ring-1 focus:ring-indigo-500/20"
         />
-      </div>
-      <div
-        className="flex flex-1 items-center justify-center rounded-sm border border-dashed border-indigo-400/40 text-[10.5px] text-ink-faint"
-        style={{ minHeight: webShotHeight() - 34 }}
-      >
-        {t('待绑定页面：填上地址，这一页的标题与截图会自己补上')}
       </div>
     </div>
   )

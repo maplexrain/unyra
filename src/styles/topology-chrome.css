@@ -540,11 +540,13 @@
 
 /* Minimap */
 .topo-minimap {
-  /* The thumbnail is just a navigation marker, without its own paper fill: the canvas background shows through, reading visually as 'pinned on the map' */
+  /* Opaque enough that graph dots and edges do not show through the miniature map */
   border-radius: 8px;
-  background: transparent;
-  box-shadow: none;
-  backdrop-filter: none;
+  background: color-mix(in oklab, var(--color-card) 88%, transparent);
+  box-shadow:
+    0 1px 0 color-mix(in srgb, var(--color-ink) 4%, transparent) inset,
+    0 10px 24px -16px color-mix(in srgb, var(--color-ink) 28%, transparent);
+  backdrop-filter: blur(10px);
   animation: topo-rise 560ms var(--topo-ease) backwards;
   transition:
     border-color 180ms ease,
