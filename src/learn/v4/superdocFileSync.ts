@@ -15,7 +15,8 @@ import { readLocalFile } from '../../lib/localFiles'
 import { updateNodeInStore } from './storeOps'
 import { renameFileNodeInStore } from './fileRename'
 
-const PLACEHOLDER_TITLE = /^(未命名(超级文档|文件)?|新超级文档|新建超级文档|untitled(\s|$))/i
+const PLACEHOLDER_TITLE =
+  /^(未命名(超级文档|文件)?|新超级文档|新建超级文档|new super\s*(document|doc)?|untitled(\s|$))/i
 
 function superdocFileNode(store: LearnStore, nodeId: string): NodeRecord<'file'> | null {
   const node = store.nodes[nodeId]

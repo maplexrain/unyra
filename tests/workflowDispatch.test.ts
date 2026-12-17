@@ -23,6 +23,14 @@ describe('workflow dispatcher', () => {
     expect(resolveWorkflowDispatch('images-to-pdf', settings)?.agentId).toBe('tutor')
   })
 
+  it('shared file-content workflow routes to the explicit owner role by file spec', () => {
+    const settings = normalizeAgentSettings({})
+    expect(resolveWorkflowDispatch('file-content', settings, 'designer')?.agentId).toBe('designer')
+    expect(resolveWorkflowDispatch('file-content', settings, 'examiner')?.agentId).toBe('examiner')
+    // A role that does not own the workflow falls back to the registry index owner.
+    expect(resolveWorkflowDispatch('file-content', settings, 'tutor')?.agentId).toBe('examiner')
+  })
+
   it('实体自有工作流按 id 进入分发索引', () => {
     const settings = normalizeAgentSettings({
       profiles: {

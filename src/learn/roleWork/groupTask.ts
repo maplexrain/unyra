@@ -37,12 +37,15 @@ export function sendGroupTask({
   goalId,
   role,
   text,
+  extra,
 }: {
   store: LearnStore
   set: (s: LearnStore) => void
   goalId: string
   role: AgentProfileId
   text: string
+  /** Optional collapsible extra block (e.g. workflow instruction + startup parameters) */
+  extra?: ChannelMessage['extra']
 }): GroupTaskSent | null {
   const body = text.trim()
   if (!body || !goalId) return null
@@ -65,6 +68,7 @@ export function sendGroupTask({
     cc: [to],
     mention: to,
     goalId,
+    ...(extra ? { extra } : {}),
   }
   appendGroupMessage(message)
 
@@ -77,6 +81,7 @@ export function sendGroupTask({
     ts: now,
     mention: to,
     goalId,
+    ...(extra ? { extra } : {}),
   })
   deliverInbound(
     {

@@ -148,6 +148,27 @@ describe('role / work 对外一体与汇报纪律', () => {
     expect(buildWorkSystem('tutor')).not.toContain('role 只拿到附件元信息')
   })
 
+  it('role 对外消息语言必须跟随用户明确要求或用户画像设置', () => {
+    for (const text of [buildTeacherSystem(), buildDesignerSystem()]) {
+      expect(text).toContain('Message language (hard rule)')
+      expect(text).toContain('must use the language the user explicitly requested')
+      expect(text).toContain('userInfo.get().language')
+      expect(text).toContain('Explicit user requests always override the profile')
+    }
+  })
+
+  it('设计龟提示词要求所有颜色从宿主主题变量动态计算', () => {
+    const role = buildDesignerSystem()
+    expect(role).toContain('All colors must be derived from host theme tokens')
+    expect(role).toContain('color-mix')
+    expect(role).toContain('never hard-code hex')
+    const work = buildWorkSystem('designer')
+    expect(work).toContain('All colors must be derived from host theme tokens')
+    expect(work).toContain('--color-paper')
+    expect(work).toContain('color-mix')
+    expect(work).toContain('Never hard-code hex')
+  })
+
   it('role 对用户汇报要求短句，交付物细节用 --- 分隔', () => {
     expect(buildTeacherSystem()).toContain('Brief report')
     expect(buildTeacherSystem()).toContain('standalone `---` separator')

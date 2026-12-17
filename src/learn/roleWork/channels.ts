@@ -20,6 +20,7 @@ import type {
 } from '../../agent/types'
 import { displayName } from '../../user/profile'
 import { activeUser } from '../../user/store'
+import { t } from '../../i18n'
 
 const CHANNEL_CAP = 200
 
@@ -30,7 +31,7 @@ const CHANNEL_CAP = 200
  */
 export function currentUserName(): string {
   const user = activeUser()
-  return user ? displayName(user.profile, '未命名用户') : '未命名用户'
+  return user ? displayName(user.profile, t('未命名用户')) : t('未命名用户')
 }
 
 /** Current user as the channel peer (id also from the user module, no longer fixed to the literal 'user') */
@@ -39,26 +40,26 @@ export function userPeer(): ChannelPeer {
   return {
     kind: 'user',
     id: user?.id ?? 'user',
-    name: user ? displayName(user.profile, '未命名用户') : '未命名用户',
+    name: user ? displayName(user.profile, t('未命名用户')) : t('未命名用户'),
   }
 }
 
 export function peerNameOf(kind: ChannelKind, id: string, fallback: string): string {
   // The user's name comes only from the user module: even if a caller still carries the legacy literal "User", it must not overwrite the real name
   if (kind === 'user') return currentUserName() || fallback
-  if (kind === 'group') return fallback || '群聊'
+  if (kind === 'group') return fallback || t('群聊')
   return fallback || id
 }
 
 export function stampLineOf(stamp: ChannelStamp): string {
   const label =
     stamp.channel === 'user'
-      ? '用户通道'
+      ? t('用户通道')
       : stamp.channel === 'agent'
-        ? 'Agent 通道'
+        ? t('Agent 通道')
         : stamp.channel === 'group'
-          ? '群聊通道'
-          : 'Work 通道'
+          ? t('群聊通道')
+          : t('Work 通道')
   return '【' + label + ' · ' + stamp.from.name + ' · ' + formatTs(stamp.ts) + '】'
 }
 
@@ -136,7 +137,7 @@ export function channelTextOf(stamp: ChannelStamp, text: string): string {
  * user thinks the task is already done.
  */
 export function kindMarkOf(kind?: 'delivery' | 'discuss' | 'handoff'): string {
-  return kind === 'discuss' ? '工作商量' : kind === 'handoff' ? '能力转交' : '工作交付'
+  return kind === 'discuss' ? t('工作商量') : kind === 'handoff' ? t('能力转交') : t('工作交付')
 }
 
 /** Append a channel flow entry to a role conversation; beyond the cap only the recent ones are kept (old messages still live in messages) */
@@ -259,7 +260,7 @@ export function backfillUserEnvelopeAttachments(
 export const GROUP_PEER_ID = 'group'
 
 export function groupPeer(): ChannelPeer {
-  return { kind: 'group', id: GROUP_PEER_ID, name: '群聊' }
+  return { kind: 'group', id: GROUP_PEER_ID, name: t('群聊') }
 }
 
 export function peerOf(kind: ChannelKind, id: string, name: string): ChannelPeer {

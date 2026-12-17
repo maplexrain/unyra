@@ -15,8 +15,8 @@ export function apiBriefForGroups(groups: string[]): string {
       const dot = item.name.indexOf('.')
       const g = dot < 0 ? item.name : item.name.slice(0, dot)
       if (!allow.has(g)) continue
-      lines.push(item.name + '(' + item.signature.slice(item.signature.indexOf('(') + 1) + ')：' + item.summary)
+      lines.push(item.name + '(' + item.signature.slice(item.signature.indexOf('(') + 1) + '): ' + item.summary)
     }
   }
-  return lines.join('；\n') + '。'
+  return lines.join(';\n') + '.'
 }

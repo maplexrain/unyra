@@ -44,8 +44,8 @@ describe('群聊 @ 目标解析', () => {
   })
 
   it('群聊里显式 @ 自己会被拒绝；@ 别人则正常', () => {
-    expect(groupSelfMentionError(['tutor'], 'tutor', '导师龟')).toContain('不能 @ 自己（导师龟）')
-    expect(groupSelfMentionError(['tutor', 'designer'], 'tutor', '导师龟')).toContain('不能 @ 自己（导师龟）')
+    expect(groupSelfMentionError(['tutor'], 'tutor', '导师龟')).toContain('cannot @ yourself')
+    expect(groupSelfMentionError(['tutor', 'designer'], 'tutor', '导师龟')).toContain('cannot @ yourself')
     expect(groupSelfMentionError(['designer'], 'tutor', '导师龟')).toBeNull()
     expect(groupSelfMentionError([], 'tutor', '导师龟')).toBeNull()
   })

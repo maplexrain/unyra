@@ -23,6 +23,7 @@ import { findWorkflow, renderWorkflowInstruction, workflowModules, workflowPrep 
 import { appendGroupMessage } from '../groupChat'
 import { groupPeer, inboundEnvelope, peerOf, userPeer } from '../roleWork/channels'
 import { resolveWorkflowDispatch } from '../roleWork/workflowDispatch'
+import { buildWorkflowDispatchMessage } from '../roleWork/workflowDispatchMessage'
 import { native } from '../../lib/native'
 import { CONTEXT_COMPRESSION_COMMAND, MIN_ACTIVE_MESSAGES, activeMessages } from '../compact'
 import { t } from '../../i18n'
@@ -187,6 +188,8 @@ export function useAgentActions(deps: {
         files?: PendingFile[]
         /** Explicitly request entry from group chat (an externally triggered workflow that carries a fixed target, e.g. error fix) */
         viaGroup?: boolean
+        /** Explicit claiming Agent for workflows shared by multiple roles (e.g. file-content); honored only when it owns the workflow */
+        dispatchAgent?: AgentVoice
       },
     ) => {
       let target = opts?.target ?? null
@@ -264,7 +267,7 @@ export function useAgentActions(deps: {
        * unregistered / unclaimed means an explicit refusal, never landing the work back on the
        * dispatcher itself to execute.
        */
-      const dispatched = external ? resolveWorkflowDispatch(found.id) : null
+      const dispatched = external ? resolveWorkflowDispatch(found.id, undefined, opts?.dispatchAgent) : null
       if (external && !dispatched) {
         onNoticeRef.current?.(t('工作流「{0}」没有注册或无人认领，无法分派', found.name))
         return
@@ -285,24 +288,21 @@ export function useAgentActions(deps: {
         const from = userPeer()
         const now = Date.now()
         const label = found.name
-        const body = `@${roleName} 【外部工作流 · ${label}】已由分发器派给你，请处理。`
-        const params = opts?.params ?? {}
-        const paramLines = Object.entries(params).map(([key, value]) => {
-          const text = String(value)
-          return `- ${key}: ${text.length > 500 ? text.slice(0, 500) + `…（省略 ${text.length - 500} 字符）` : text}`
+        const dispatch = buildWorkflowDispatchMessage({
+          roleName,
+          label,
+          instruction,
+          params: opts?.params,
         })
-        const detail = paramLines.length
-          ? `${instruction}\n\n### 启动参数\n\n${paramLines.join('\n')}`
-          : instruction
         const groupMessage = inboundEnvelope({
           channel: 'group',
           from,
           to: groupPeer(),
-          text: body,
+          text: dispatch.body,
           ts: now,
           cc: [rolePeer],
           goalId: groupTarget.goalId,
-          extra: { title: `工作流指令 · ${label}`, text: detail },
+          extra: dispatch.extra,
         })
         appendGroupMessage(groupMessage)
         // The group-chat inbound envelope lands in the target role's channel: chat.send's "reply to where it came from" and fallback both read the most recent inbound.
@@ -312,12 +312,12 @@ export function useAgentActions(deps: {
             channel: 'group',
             from,
             to: rolePeer,
-            text: body,
+            text: dispatch.body,
             ts: now,
             id: groupMessage.id,
             cc: [rolePeer],
             goalId: groupTarget.goalId,
-            extra: { title: `工作流指令 · ${label}`, text: detail },
+            extra: dispatch.extra,
           })
           set({
             ...getLatest(),

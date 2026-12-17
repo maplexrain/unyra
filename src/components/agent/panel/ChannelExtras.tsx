@@ -7,6 +7,7 @@
  */
 import { ChevronDown, Database, FileText, Paperclip } from 'lucide-react'
 import type { ChannelExtra, ChannelMessage } from '../../../agent/types'
+import { t } from '../../../i18n'
 import { BubbleRichText } from './BubbleRichText'
 import { isVideoFile } from './messageMediaLayout'
 
@@ -17,9 +18,9 @@ export function ChannelExtraBlock({ extra, names }: { extra?: ChannelExtra; name
       <summary className="flex cursor-pointer list-none items-center gap-1.5 px-2.5 py-1.5 text-ink-faint transition hover:text-ink">
         <Database size={12} className="shrink-0 text-seal/80" />
         <span className="min-w-0 flex-1 truncate font-medium text-ink-soft">
-          {extra.title || '附加数据'}
+          {extra.title || t('附加数据')}
         </span>
-        <span className="shrink-0 text-[10px]">点开查看</span>
+        <span className="shrink-0 text-[10px]">{t('点开查看')}</span>
         <ChevronDown size={12} className="shrink-0 transition-transform duration-200 group-open:rotate-180" />
       </summary>
       <div className="max-h-72 overflow-auto border-t border-line/60 px-2.5 py-2 leading-relaxed">

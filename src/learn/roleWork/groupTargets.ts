@@ -113,5 +113,5 @@ export function groupSelfMentionError(
   selfName: string,
 ): string | null {
   if (!ids.includes(selfId)) return null
-  return `群聊里不能 @ 自己（${selfName}）；请 @ 另一位成员，或直接说明要交给谁`
+  return `You cannot @ yourself (${selfName}) in group chat; mention another member, or state directly who should handle it.`
 }

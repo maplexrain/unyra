@@ -17,6 +17,7 @@
  */
 
 import { useCallback, useEffect, useMemo, useRef } from 'react'
+import { t } from '../../i18n'
 import {
   type AgentPart,
   type ChannelStamp,
@@ -209,7 +210,7 @@ export function useAgent(opts: {
         ok: true,
         cancelled: true,
         answers: [],
-        note: '用户取消了表单，没有给出任何回答。不要假设他的偏好或答案；把要问的话直接写进回复里，或先继续不需要回答的部分。',
+        note: 'The user cancelled the form and gave no answers. Do not assume their preferences or answers; ask the question directly in your reply, or continue with the parts that do not need an answer.',
       })
     },
     // askWaitersRef is a cross-render stable ref: listing it in deps does not change memoization
@@ -230,7 +231,7 @@ export function useAgent(opts: {
         ok: true,
         cancelled: true,
         answers: [],
-        note: '用户取消了表单，没有给出任何回答。不要假设他的偏好或答案。',
+        note: 'The user cancelled the form and gave no answers. Do not assume their preferences or answers.',
       })
     },
     [askWaitersRef],
@@ -242,7 +243,7 @@ export function useAgent(opts: {
       askWaitersRef.current.get(askId)?.({
         ok: false,
         timedOut: true,
-        content: '表单已到时自动失效。不要假设用户的回答。',
+        content: 'The form expired automatically. Do not assume the user answered.',
       })
     },
     [askWaitersRef],
@@ -551,7 +552,7 @@ export function useAgent(opts: {
         // runAgent emits an event. Persist a visible outcome and still settle inflight.
         if (!ctrl.signal.aborted) {
           const detail = err instanceof Error ? err.message : String(err)
-          parts.push({ type: 'notice', level: 'warn', text: '本轮没有完成：' + detail })
+          parts.push({ type: 'notice', level: 'warn', text: t('本轮没有完成：{0}', detail) })
         }
       } finally {
         // Remove only our own abort controller: under concurrency a later-started turn may have already swapped this slot

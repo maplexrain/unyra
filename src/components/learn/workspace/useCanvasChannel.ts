@@ -27,11 +27,10 @@ import type { PalettePreset } from '../structure/canvasTypes'
 import {
   fileContentAgentOf,
   fileContentSpecIdOfNode,
-  fileContentTaskText,
   getFileContentSpec,
   isFileContentEmpty,
 } from '../../../learn/fileContent/specs'
-import { sendGroupTask } from '../../../learn/roleWork/groupTask'
+import { defaultAgentNameOf } from '../../../agent/agentProfile'
 import { syncExamFileNode } from '../../../learn/v4/examFileSync'
 
 type AgentApi = ReturnType<typeof useAgent>
@@ -235,7 +234,7 @@ export function useCanvasChannel({
           url = made.url
           data = { contentEmpty: true }
         } else if (preset === 'exam') {
-          title = '未命名试卷'
+          title = t('未命名试卷')
           const made = await createExamFile(s, goalId, title, {
             examKind: 'quiz',
             level: 'medium',
@@ -244,7 +243,7 @@ export function useCanvasChannel({
           })
           if ('error' in made) return { error: made.error }
           // An exam's real filename carries a short suffix to avoid collisions, but the card title stays human-readable; the path row shows the actual .exam.xml
-          title = '未命名试卷'
+          title = t('未命名试卷')
           url = made.url
           data = {
             viewer: 'exam',
@@ -254,14 +253,14 @@ export function useCanvasChannel({
         } else {
           const spec =
             preset === 'superdoc'
-              ? { title: '新超级文档', file: '新超级文档.html', mime: 'text/html;charset=utf-8', content: '' }
+              ? { title: t('新超级文档'), file: `${t('新超级文档')}.html`, mime: 'text/html;charset=utf-8', content: '' }
               : preset === 'classroom'
-                ? { title: '新课堂', file: '新课堂.lesson.xml', mime: 'application/xml', content: '' }
+                ? { title: t('新课堂'), file: `${t('新课堂')}.lesson.xml`, mime: 'application/xml', content: '' }
                 : preset === 'markdown'
-                  ? { title: '未命名.md', file: '未命名.md', mime: 'text/markdown;charset=utf-8', content: '' }
+                  ? { title: t('未命名.md'), file: t('未命名.md'), mime: 'text/markdown;charset=utf-8', content: '' }
                   : preset === 'tex'
-                    ? { title: '未命名.tex', file: '未命名.tex', mime: 'text/x-tex;charset=utf-8', content: '' }
-                    : { title: '未命名.txt', file: '未命名.txt', mime: 'text/plain;charset=utf-8', content: '' }
+                    ? { title: t('未命名.tex'), file: t('未命名.tex'), mime: 'text/x-tex;charset=utf-8', content: '' }
+                    : { title: t('未命名.txt'), file: t('未命名.txt'), mime: 'text/plain;charset=utf-8', content: '' }
           const content =
             preset === 'superdoc'
               ? emptySuperdocHtml(spec.title)
@@ -442,21 +441,25 @@ export function useCanvasChannel({
       const role = fileContentAgentOf(specId)
       // Bring along the nearest real-document ancestor, so the agent need not guess the source from the classroom / file shell's parentId.
       const sourceDoc = findUpstreamDoc(s, node.id)
-      const prompt = fileContentTaskText(specId, node.id, node.data.url, sourceDoc?.id)
-      const sent = sendGroupTask({
-        store: s,
-        set,
-        goalId: node.goalId,
-        role,
-        text: prompt,
+      agent.runWorkflow('file-content', {
+        nodeId: node.id,
+        params: {
+          spec: specId,
+          node: node.id,
+          url: node.data.url ?? '',
+          doc: sourceDoc?.id ?? 'none',
+        },
+        dispatchAgent: role,
       })
-      if (!sent) {
-        onToast(t('这条内容生成任务没能发到群聊，请重试'))
-        return
-      }
-      onToast(t('已把「{0}」的内容生成任务发到群聊，@{1}', spec.label, sent.roleName))
+      onToast(
+        t(
+          '已把「{0}」的内容生成任务发到群聊，@{1}',
+          spec.label,
+          defaultAgentNameOf(role),
+        ),
+      )
     },
-    [getLatest, hasKey, onOpenSettings, onToast, providerName, set],
+    [agent, getLatest, hasKey, onOpenSettings, onToast, providerName, set],
   )
 
   const syncExamFile = useCallback(

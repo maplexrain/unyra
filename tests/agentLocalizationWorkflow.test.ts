@@ -14,11 +14,11 @@ afterEach(() => {
 describe('localized built-in agent names', () => {
   it('follows the UI language while keeping Chinese source names available as aliases', () => {
     setLocale('en')
-    expect(defaultAgentNameOf('tutor')).toBe('Tutor Turtle')
-    expect(defaultAgentNameOf('dispatcher')).toBe('Assistant Turtle')
-    expect(defaultAgentNameOf('examiner')).toBe('Quiz Turtle')
-    expect(defaultAgentNameOf('designer')).toBe('Design Turtle')
-    expect(defaultAgentNameOf('nvwa')).toBe('Nuwa Turtle')
+    expect(defaultAgentNameOf('tutor')).toBe('TutorTurtle')
+    expect(defaultAgentNameOf('dispatcher')).toBe('AssistantTurtle')
+    expect(defaultAgentNameOf('examiner')).toBe('QuizTurtle')
+    expect(defaultAgentNameOf('designer')).toBe('DesignTurtle')
+    expect(defaultAgentNameOf('nvwa')).toBe('NuwaTurtle')
     setLocale('zh')
     expect(defaultAgentNameOf('tutor')).toBe('导师龟')
   })
@@ -59,7 +59,7 @@ describe('built-in workflow localization', () => {
   it('keeps agent-facing workflow definitions English while display copy follows the UI language', () => {
     const settings = normalizeAgentSettings({})
     const raw = ['tutor', 'dispatcher', 'examiner', 'designer'].flatMap((id) => workflowsOfAgent(settings, id))
-    expect(raw.length).toBe(11)
+    expect(raw.length).toBe(13)
     const cjk = /[\u3400-\u9fff]/
 
     for (const wf of raw) {

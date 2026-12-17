@@ -245,8 +245,8 @@ Reading is always allowed; grading and explanation are stage-constrained (cannot
     'fileSpec',
     'File content generation spec library',
     'Tells the agent how to write each file type: structure schema, writing steps, minimal example, and post-write self-check.',
-    `The "generate content" button on a canvas file node only dispatches the task to the agent; check here before writing.
-doc= in the instruction is the source teaching document; classroom / superdoc reinterpret it, not guessed from the classroom shell's parentId.
+    `The "generate content" button on a canvas file node dispatches the generic \`file-content\` workflow to the corresponding agent; the role forwards it to work, and work reads this spec before writing.
+doc= is the source teaching document; classroom / superdoc reinterpret it, not guessed from the classroom shell's parentId.
 The role layer only opens list (id / extension / one-liner); the work layer has get (full schema / guide / example) and validate (format self-check).
 If the same type spec was already fetched in this conversation, reuse it — do not call get repeatedly.
 Writes always go back to the real file at the node's current url; do not create new files or change node id / links; after writing you must validate, fix errors and revalidate; read back the node before delivery — the file name may auto-rename from the content title.`,
@@ -526,10 +526,10 @@ Read-only: cannot rename, create, or delete agents.`,
   g(
     'agentAdmin',
     'External agent administration',
-    'Work-exclusive, for Nvwa Turtle dispatch: create / read / update / delete external agents (name, bio, avatar, prompts, API additions, workflows, model). Unavailable in the role layer.',
+    'Work-exclusive, for NuwaTurtle dispatch: create / read / update / delete external agents (name, bio, avatar, prompts, API additions, workflows, model). Unavailable in the role layer.',
     `Operates only on external agents under users/; built-in ids are always rejected. A newly created external Agent is a blank base: the shared role / work execution base and intrinsic APIs remain, everything else (prompts, APIs, workflows) is written here.
 \`avatar\` accepts an existing avatar id, a path relative to the external directory, or \`data:image/...;base64,\` (automatically saved into that agent\'s assets/).
-\`prompts\` each item { id?, name, layer: 'role'|'work', content }; \`content\` must be wrapped in an XML root tag: role layer \`<role_prompt>…</role_prompt>\`, work layer \`<work_prompt>…</work_prompt>\`, no text outside the root. Writing prompts must follow the "Nvwa Turtle prompt authoring spec" in this work prompt: role only identity / duties / communication / escalation, work only inputs / steps / artifacts / constraints / acceptance; do not rewrite the execution base, do not invent APIs, do not copy built-in role text verbatim. \`apiAdditions\` each item { layer, group }; \`workflowDefs\` uses the workflow definition structure.
+\`prompts\` each item { id?, name, layer: 'role'|'work', content }; \`content\` must be wrapped in an XML root tag: role layer \`<role_prompt>…</role_prompt>\`, work layer \`<work_prompt>…</work_prompt>\`, no text outside the root. Writing prompts must follow the "NuwaTurtle prompt authoring spec" in this work prompt: role only identity / duties / communication / escalation, work only inputs / steps / artifacts / constraints / acceptance; do not rewrite the execution base, do not invent APIs, do not copy built-in role text verbatim. \`apiAdditions\` each item { layer, group }; \`workflowDefs\` uses the workflow definition structure.
 Deletion is irreversible (removes the whole directory including prompts and avatar); must pass \`confirm: true\` only after explicit user consent. Always \`get\` back to verify after changes.`,
     [
       a('list', 'agentAdmin.list()', 'List all external agents', 'Returns { agents: [{ id, name, bio, avatar, promptCount, apiAdditionCount, workflowCount }], count }; external only, no built-in.', `const { agents } = await api.agentAdmin.list()`),

@@ -29,7 +29,7 @@ import { t } from '../../../i18n'
 
 export interface EditorTabLayerProps {
   groupId: string
-  /** The study-doc / note / super-doc tabs in this slot (the editor recognizes only these three, see paneOf and the super branch). */
+  /** The study-doc / note tabs in this slot (the editor recognizes only these two; super docs and classrooms use their own viewers and open source files as local tabs). */
   tabs: LearnTab[]
   /** Id of the tab in edit mode in the current slot (activeTab's view is source, otherwise no value); null = no edit state. */
   activeSourceTabId: string | null

@@ -56,12 +56,12 @@ function paletteExtraOf(
   const blank = { manualPath: true, pathBound: false }
   switch (preset) {
     case 'superdoc':
-      return { title: '超级文档', data: { ...blank, viewer: 'superdoc' } }
+      return { title: t('超级文档'), data: { ...blank, viewer: 'superdoc' } }
     case 'classroom':
-      return { title: '课堂', data: { ...blank, viewer: 'classroom' } }
+      return { title: t('课堂'), data: { ...blank, viewer: 'classroom' } }
     case 'exam':
       return {
-        title: '未命名试卷',
+        title: t('未命名试卷'),
         data: {
           ...blank,
           viewer: 'exam',
@@ -69,15 +69,15 @@ function paletteExtraOf(
         },
       }
     case 'markdown':
-      return { title: '未命名.md', data: blank }
+      return { title: t('未命名.md'), data: blank }
     case 'txt':
-      return { title: '未命名.txt', data: blank }
+      return { title: t('未命名.txt'), data: blank }
     case 'tex':
-      return { title: '未命名.tex', data: blank }
+      return { title: t('未命名.tex'), data: blank }
     case 'word':
-      return { title: '未命名.docx', data: blank }
+      return { title: t('未命名.docx'), data: blank }
     default:
-      return { title: '文件', data: blank }
+      return { title: t('文件'), data: blank }
   }
 }
 

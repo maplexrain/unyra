@@ -13,6 +13,7 @@
 import { auditCourse } from '../../classroom/audit'
 import type { LessonCourse } from '../../classroom/types'
 import type { ClassroomData, NodeKindSpec } from '../types'
+import { t } from '../../../i18n'
 import { CARD_W, CARD_H } from '../canvasMetrics'
 import { isRecord } from './shared'
 
@@ -75,8 +76,10 @@ export const classroomKind: NodeKindSpec<'classroom'> = {
     present(node) {
       const scenes = node.data.course?.scenes.length ?? 0
       return {
-        title: node.title || '课堂',
-        subtitle: scenes ? `${scenes} 个画面 · 视频课堂` : '课件为空 · 待生成',
+        title: node.title || t('课堂'),
+        subtitle: scenes
+          ? t('{0} 个画面 · 视频课堂', scenes)
+          : t('课件为空 · 待生成'),
         blank: scenes === 0,
       }
     },

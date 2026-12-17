@@ -487,7 +487,7 @@ const dict: Record<string, string> = {
   '得分': 'Score',
   '交卷': 'Submit',
   '还没结束': 'Not finished',
-  '作答': 'Answered',
+  '作答': 'Answer',
   '用时': 'Time',
   '切屏': 'Focus lost',
   '{0} 次': '{0} times',

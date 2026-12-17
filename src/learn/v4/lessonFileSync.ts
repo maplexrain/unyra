@@ -15,7 +15,7 @@ import { parseLessonXml } from '../classroom/xml'
 import { updateNodeInStore } from './storeOps'
 import { renameFileNodeInStore } from './fileRename'
 
-const PLACEHOLDER_TITLE = /^(未命名(课堂|文件)?|新课堂|新建课堂|untitled(\s|$))/i
+const PLACEHOLDER_TITLE = /^(未命名(课堂|文件)?|新课堂|新建课堂|new classroom|untitled(\s|$))/i
 
 function lessonFileNode(store: LearnStore, nodeId: string): NodeRecord<'file'> | null {
   const node = store.nodes[nodeId]
@@ -62,7 +62,7 @@ export async function syncLessonFileNode(
   const xmlTitle = parsed.course.title?.trim()
   const shouldRename =
     Boolean(xmlTitle) &&
-    !/^(课堂|未命名课堂|新课堂)$/i.test(xmlTitle) &&
+    !/^(课堂|未命名课堂|新课堂|classroom|new classroom)$/i.test(xmlTitle) &&
     PLACEHOLDER_TITLE.test(node.title.trim()) &&
     xmlTitle !== node.title.trim()
   const metaOutdated =

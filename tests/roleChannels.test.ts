@@ -604,7 +604,7 @@ describe('dispatch：忙时排队、空闲起轮、跳边界注入', () => {
     expect(deliverInbound(req, detailed)).toBe(true)
     expect(channels[0]!.text).toContain('---')
     expect(channels[0]!.text).toContain('第二条与官方口径冲突')
-    expect(started[0]!.text).toContain('【详细汇报】')
+    expect(started[0]!.text).toContain('[Detailed report]')
     expect(started[0]!.text).toContain('第二条与官方口径冲突')
   })
 

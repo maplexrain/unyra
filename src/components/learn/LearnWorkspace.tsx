@@ -75,6 +75,7 @@ import { attemptBrief, examAttempted, examTotalPoints } from '../../learn/exam'
 import { examRecordOf, toExam } from '../../learn/v4/examOps'
 import { useExamBridge } from '../../learn/useExamBridge'
 import { nodeDocRel } from '../../learn/store'
+import { openViewerSourceInTab } from './workspace/superSource'
 import { loadAgentSettings, subscribeAgentSettings } from '../../agent/settings'
 import ExportDialog from './ExportDialog'
 import StructOverlay from './workspace/StructOverlay'
@@ -87,7 +88,6 @@ import { useAppearance } from '../../lib/appearance'
 import GlobalResourceExplorer, { TOGGLE_EXPLORER_EVENT } from './resource-explorer/GlobalResourceExplorer'
 import { useLearnStore } from '../../learn/useLearnStore'
 import { deadSuperTabIds } from '../../learn/nodeTab'
-
 import { syncProxyHosts } from '../../ai/http'
 import {
   activeLabel,
@@ -667,7 +667,6 @@ export default function LearnWorkspace({
     const s = getLatest()
     set({ ...s, docArea: closeIds(s.docArea, doomed) })
   }, [store, getLatest, set])
-
   /**
    * Move the "current node" to some node; the conversation follows the **goal**. Conversations are
    * owned by goal (see ensureConversation in graph), so changing activeNodeId alone isn't enough: the
@@ -870,9 +869,10 @@ export default function LearnWorkspace({
     (tabId: string | null, view: DocView) => {
       if (!tabId) return
       const s = getLatest()
+      if (openViewerSourceInTab(s, tabId, view, openTab)) return
       set({ ...s, docArea: patchTab(s.docArea, tabId, { view }) })
     },
-    [getLatest, set],
+    [getLatest, set, openTab],
   )
 
   /**
@@ -1186,7 +1186,7 @@ export default function LearnWorkspace({
     setPendingNoteDelete,
     pendingSuperDelete,
     setPendingSuperDelete,
-    requestRemoveNode,
+    removeGoalNow,
     commitRemoveExam,
     commitRemoveNode,
   } = useDeleteFlows({ getLatest, set, onToast, pushUndo, goalSubtreeSize, fixAgentTabsAfter })
@@ -1595,7 +1595,7 @@ export default function LearnWorkspace({
       )}
       {/* Global floating explorer: doesn't occupy layout; toggled by the topbar hamburger button and Alt+R */}
       <GlobalResourceExplorer store={store} onOpenTab={openTab} onPreviewTab={(ref) => openTab(ref, undefined, { activity: true })}
-        onNewGoal={startCreatingGoal} onDeleteGoal={requestRemoveNode} onStoreChange={set} onToast={onToast}
+        onNewGoal={startCreatingGoal} onDeleteGoal={removeGoalNow} onStoreChange={set} onToast={onToast}
         onOpenChange={setExplorerOpen} />
       {isDraggingFile && (
         <div className="pointer-events-none fixed inset-0 z-[100] flex flex-col items-center justify-center bg-paper/85 backdrop-blur-sm border-2 border-dashed border-seal/60 m-4 rounded-2xl shadow-2xl transition-all">

@@ -1,5 +1,5 @@
 /**
- * Prompt-writing spec for the Nvwa Turtle: visible only to the 'creation work', not the
+ * Prompt-writing spec for the NuwaTurtle: visible only to the 'creation work', not the
  * role layer.
  *
  * The external agent's role / work execution base is built in by the system; Nvwa writes
@@ -7,7 +7,7 @@
  * goes in, how to write it, and what must not be written, so it does not invent a
  * personality or API docs of its own.
  */
-export const NVWA_PROMPT_SPEC = `## Nvwa Turtle prompt writing spec (must be followed item by item when writing external agent prompts)
+export const NVWA_PROMPT_SPEC = `## NuwaTurtle prompt writing spec (must be followed item by item when writing external agent prompts)
 
 The external agent's role / work execution base, fixed APIs, and permission boundaries are built in by the system and **outside your editing scope**. Every prompt you write is appended after that base as agent-specific instructions; never rewrite the base or copy its text.
 
@@ -49,7 +49,7 @@ Choose by task type; do not pad with unrelated parts:
 - **Do not grant APIs via prompt**: API availability is decided by \`apiAdditions\`; the prompt only explains how to use them; never write "you can call any API".
 - **Do not invent APIs / files / node paths**: if unsure, write "look it up with \`api.<group>.__help()\`", or call \`get\` first to read the current state; never state a guess as fact.
 - **Do not hard-code the roster**: when another agent is needed, write "check \`api.agent.list()\` first"; do not hard-code built-in team member names or counts.
-- **Do not copy built-in role text**: do not paste prompts of Tutor Turtle, Assistant Turtle, or other roles to an external agent; if the user wants similar capabilities, rewrite them as this role's duties instead of copying blocks.
+- **Do not copy built-in role text**: do not paste prompts of TutorTurtle, AssistantTurtle, or other roles to an external agent; if the user wants similar capabilities, rewrite them as this role's duties instead of copying blocks.
 - **No unenforceable filler**: "high quality", "as accurate as possible", "pay attention to safety" must become checkable conditions, or be deleted.
 - **Do not decide for the user**: do not fill defaults for fields the user did not specify, such as name, model, avatar, API additions, workflows, or deletions; ask first when key information is missing.
 

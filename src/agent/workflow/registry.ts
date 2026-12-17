@@ -213,6 +213,43 @@ const DISPATCHER_WORKFLOWS: WorkflowDefinition[] = [
   },
 ]
 
+/**
+ * Generic file-content generation workflow shared by the content-writing roles (designer /
+ * examiner). The canvas file-node "generate content" action dispatches this workflow to the
+ * spec's owning role; the role forwards it to work, and work follows the todoList: read the
+ * fileSpec guide, generate and write back the same file, validate, then deliver.
+ */
+const FILE_CONTENT_WORKFLOW: WorkflowDefinition = {
+  id: 'file-content',
+  name: 'Generate file content',
+  description:
+    'Generate content for an empty file node from its registered content-generation spec: read the spec guide, generate and write back to the same file, validate, then deliver. Use when a file node content-generation action is dispatched.',
+  params: [
+    {
+      name: 'spec',
+      description: 'Content-generation spec id from api.fileSpec.list() (e.g. superdoc, classroom, exam)',
+    },
+    {
+      name: 'node',
+      description: 'Target file node id; generated content is written back to the same file this node points to',
+    },
+    {
+      name: 'url',
+      description: 'Current file url of the node; always read node.get first for the live url in case the title renamed it',
+    },
+    {
+      name: 'doc',
+      description: 'Nearest upstream teaching document node id for source context; "none" when there is no source document',
+    },
+  ],
+  todoList: [
+    'Load live state and the content-generation documentation: concurrently call task.list / node.get({{node}}) / userInfo.get; then call api.fileSpec.get("{{spec}}") and read its schema, guide, and validator contract; write the live data.url, viewer type, and key spec constraints into api.tmp. When {{doc}} is not "none", read that upstream teaching document once as source context; for classroom / superdoc with no source, follow parentId upward to the nearest doc with non-empty data.teaching.',
+    'Generate and write in one pass: follow the spec guide and schema for {{spec}}, use {{doc}} as source context when available, and write the generated content back to the real file at the node\'s live data.url; do not create a new file or node and do not change the node url. For superdoc / classroom follow their file format contracts from the spec guide; if the node still has a placeholder title, write the concrete title into the file\'s own title field.',
+    'Validate and fix: call api.fileSpec.validate({ id: "{{spec}}", node: "{{node}}" }) on the written file; if errors are non-empty, fix the file and validate again until errors are empty — at least one passing validation is required before delivery. Do not hand-write derived node caches such as data.exam; the canvas syncs them from the file.',
+    'Read back and deliver: call api.node.get({{node}}) once more to confirm the live title, data.url, content summary / viewerMeta; flag every todo via task.update, check task.list, call task.submit, then call api.host.send with the actual read-back path, node id {{node}}, validation result, and a concise content summary (include delivery.files [{ path, action: "updated", nodeId: "{{node}}" }]).',
+  ],
+}
+
 const EXAMINER_WORKFLOWS: WorkflowDefinition[] = [
   {
     id: 'exam-paper',
@@ -303,6 +340,7 @@ const EXAMINER_WORKFLOWS: WorkflowDefinition[] = [
       'Close and deliver: confirm all todos are flagged via task.list then task.submit, then use host.send to deliver total score, pass/fail, the 2–3 knowledge points most needing reinforcement, and where explanations are stored; clearly state the graded target is {{attemptId}}',
     ],
   },
+  FILE_CONTENT_WORKFLOW,
 ]
 
 const DESIGNER_WORKFLOWS: WorkflowDefinition[] = [
@@ -376,11 +414,12 @@ const DESIGNER_WORKFLOWS: WorkflowDefinition[] = [
     todoList: [
       'Single load: concurrently call task.list / node.list / node.help("file") / method.list() / userInfo.get; **do not include design in this batch**, see next step for component queries; when docId is not new, node.get({{docId}}) once more for context; when superdocId is not new, node.get it for url, then files.read existing HTML; await all, read the file node fields with viewer=superdoc, theme variables, character limit, and existing functions; record only what is needed this time, write conclusions into api.tmp',
       'Optional component load + interaction design and verification: first check whether api.design exists: if so, separately await design.component.list() for components needed this time, otherwise skip without retry; then around "{{topic}}" decide "what the user presses, what changes, what feedback they see, what pattern they verify"; when real data or scientific laws are needed first verify with web.search({ need_content: true }), fetch 1–2 and read content; arrange the UI in operation order, make state changes visible, do not pile up decoration; write script and data into api.tmp first',
-      'Write in one pass: first method.create to save complex calculation functions, then assemble complete self-contained HTML (≤120000 chars, no external http/https resources, html/body/main container use var(--color-bg)/var(--color-sunken)/var(--color-surface) to follow theme, `<head>` must include `<meta name="unyra-viewer" content="superdoc">`); when superdocId is new first files.write("@files/superdocs/<topic>.html", html), then node.create({ kind: "file", title, parentId: "{{docId}}", data: { fileKind: "local", url: "@files/superdocs/<topic>.html", pathBound: true, viewer: "superdoc" } }); for an existing file node directly files.write its url; never node.create("superdoc")',
+      'Write in one pass: first method.create to save complex calculation functions, then assemble complete self-contained HTML (≤120000 chars, no external http/https resources, html/body/main container use var(--color-paper)/var(--color-sunken)/var(--color-card) to follow theme; every other color must be derived from host theme tokens via var(--color-*) or color-mix(), never hard-code hex/rgb/named colors; `<head>` must include `<meta name="unyra-viewer" content="superdoc">`); when superdocId is new first files.write("@files/superdocs/<topic>.html", html), then node.create({ kind: "file", title, parentId: "{{docId}}", data: { fileKind: "local", url: "@files/superdocs/<topic>.html", pathBound: true, viewer: "superdoc" } }); for an existing file node directly files.write its url; never node.create("superdoc")',
       'Local self-check: do not re-read via node.get; verify html is non-empty, length ≤120000, no external links, viewer meta present, theme variables complete, buttons only call api.method.call / api.node with existing functions, initial state is interactive; fix only failed items, at most one correction then close',
       'Close and deliver: confirm all todos are flagged via task.list then task.submit, then use host.send to deliver super document file node id, title, HTML path, how to play (2–3 steps), and reference sources; state it is an interactive HTML file, not a static handout',
     ],
   },
+  FILE_CONTENT_WORKFLOW,
 ]
 
 const BUILTIN_WORKFLOWS: Partial<Record<AgentProfileId, WorkflowDefinition[]>> = {

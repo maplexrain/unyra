@@ -16,6 +16,7 @@ const dict: Record<string, string> = {
   '阅卷': 'Grade exam',
   '生成课堂': 'Generate classroom',
   '生成超级文档': 'Generate super document',
+  '生成文件内容': 'Generate file content',
 
   // ---------- Workflow descriptions ----------
   '仅当用户明确提出某个具体知识点 / 主题，并表达“想系统学、系统性学习、从头学、规划学习路线、带我入门”等长期学习意图时使用；闲聊、单题问答、临时解释或只要一段资料时不要触发。只生成一篇学习路线教学文档：章节以 `unyra:learn` 链接声明，不预建章节子文档；学习者点击链接时，已有同名节点就跳转，没有才创建并生成。':
@@ -39,6 +40,8 @@ const dict: Record<string, string> = {
     'Design a teaching document into a 16:9 video-style classroom: first read the document and classroom contract, then write a director script with one focus per scene, and finally close with classroom.check. A classroom plays as continuous video, with no checkpoints or interactions requiring clicks to continue. Use when the user asks to "generate a classroom / classroom video / make this lesson playable".',
   '把知识点、实验或可视化想法做成一份自包含、可交互的 HTML 超级文档；用户要“超级实验室 / 可操作演示 / 互动模拟 / 生成超级文档”时使用。不是普通讲义，产物必须能点、能改、能看反馈。':
     'Turn a knowledge point, experiment, or visualization idea into a self-contained interactive HTML super document; use when the user asks for "a super lab / operable demo / interactive simulation / generate a super document". Not an ordinary handout — the artifact must be clickable, editable, and show feedback.',
+  '按已登记的文件内容生成说明为空文件节点生成内容：读说明规范、写回同一个文件、校验后再交付。文件节点点击内容生成派发时使用。':
+    'Generate content for an empty file node from its registered content-generation spec: read the spec guide, generate and write back to the same file, validate, then deliver. Use when a file node content-generation action is dispatched.',
 
   // ---------- Parameter descriptions ----------
   '学习目标：用户提出的具体知识点或主题（不要写成泛泛的“学习”）':
@@ -105,6 +108,14 @@ const dict: Record<string, string> = {
     'Existing super document file node id; omit when no shell exists',
   '用户玩完要观察到 / 学会什么；可省略': 'What the user should observe / learn after playing; optional',
   '界面文案语言；可省略': 'UI copy language; optional',
+  '内容生成规范 id（来自 api.fileSpec.list()，如 superdoc、classroom、exam）':
+    'Content-generation spec id from api.fileSpec.list() (e.g. superdoc, classroom, exam)',
+  '目标文件节点 id；生成内容写回该节点指向的同一个文件':
+    'Target file node id; generated content is written back to the same file this node points to',
+  '节点当前文件 url；执行前先 node.get 读取最新 url，避免标题重命名导致路径漂移':
+    'Current file url of the node; always read node.get first for the live url in case the title renamed it',
+  '最近的上游教学文档节点 id，作为内容来源上下文；没有来源文档时填 none':
+    'Nearest upstream teaching document node id for source context; "none" when there is no source document',
 }
 
 export default dict

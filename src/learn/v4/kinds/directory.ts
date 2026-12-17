@@ -8,6 +8,7 @@
  */
 
 import type { NodeKindSpec, ProjectData } from '../types'
+import { t } from '../../../i18n'
 import { CARD_H, PROJ_CARD_W } from '../canvasMetrics'
 import { clip } from '../canvasText'
 import { isRecord } from './shared'
@@ -104,8 +105,11 @@ export const directoryKind: NodeKindSpec<'directory'> = {
       return {
         title: node.title,
         subtitle: path
-          ? (node.data.pathKind === 'relative' ? '相对 · ' : '绝对 · ') + clip(path, 42)
-          : '声明一条真实路径，把一个目录交给 agent',
+          ? t(
+              node.data.pathKind === 'relative' ? '相对 · {0}' : '绝对 · {0}',
+              clip(path, 42),
+            )
+          : t('声明一条真实路径，把一个目录交给 agent'),
         ...(path ? {} : { blank: true }),
         project: { path, pathKind: node.data.pathKind, resolved, ...(node.data.pathBound === true ? { pathBound: true } : {}) },
       }

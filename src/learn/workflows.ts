@@ -208,6 +208,21 @@ const IMAGES_TO_PDF_INSTRUCTION = [
 ].join('\n')
 
 /**
+ * 'Generate file content': generic content-generation workflow for an empty file node.
+ * Triggered from the canvas file card's "generate content" action with the content-generation
+ * spec id and live node url; the receiving role forwards the workflow to work, which reads
+ * the fileSpec guide, generates the content into the same file, validates, and delivers.
+ */
+const FILE_CONTENT_INSTRUCTION = [
+  '## Use the "Generate file content" workflow.',
+  '- Content-generation spec: {{spec}}',
+  '- Target file node: {{node}}',
+  '- Current file url: {{url}}',
+  '- Source document: {{doc}}',
+  '- Read `api.workflow.get("file-content")` then dispatch to a work with `api.work.send({ workflow: { id: "file-content", params: { spec: "{{spec}}", node: "{{node}}", url: "{{url}}", doc: "{{doc}}" } } })`; do not query the spec or write the file in the role layer.',
+].join('\n')
+
+/**
  * Built-in entry definition shape: no timestamp (they were not 'registered'), runnable may be
  * omitted (default runnable). Effort level once had per-item recommendation (effort) and the
  * user's three-state config; removed wholesale 2026-10-25: level is applied only from the global
@@ -338,6 +353,15 @@ const BUILTIN_DEFS: BuiltinDef[] = [  {
     instruction: IMAGES_TO_PDF_INSTRUCTION,
     // Image list is given by the trigger side; running blank from the list leaves no images to synthesize
     params: ['images'],
+    runnable: false,
+  },
+  {
+    id: 'file-content',
+    name: 'Generate file content',
+    description: 'Generate content for an empty file node from its registered content-generation spec: read the spec guide, write back to the same file, validate, deliver',
+    instruction: FILE_CONTENT_INSTRUCTION,
+    // Triggered by the file node content-generation action; running blank from the list has no spec or target node
+    params: ['spec', 'node', 'url', 'doc'],
     runnable: false,
   },
 ]

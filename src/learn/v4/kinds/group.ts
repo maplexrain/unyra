@@ -20,6 +20,7 @@
  */
 
 import type { GroupData, NodeKindSpec } from '../types'
+import { t } from '../../../i18n'
 import { GROUP_CARD_W, groupCardHeight } from '../canvasMetrics'
 import { isRecord, list } from './shared'
 
@@ -96,7 +97,7 @@ export const groupKind: NodeKindSpec<'group'> = {
         const tags = ctx.tagsOf?.(uuid)
         return [{
           uuid,
-          title: ctx.titleOf(uuid) || '未命名节点',
+          title: ctx.titleOf(uuid) || t('未命名节点'),
           kind,
           childCount: ctx.linksOf?.(uuid).length ?? ctx.childCount(uuid),
           ...(ctx.fileOf?.(uuid) ? { fileUrl: ctx.fileOf(uuid)!.url } : {}),
@@ -106,8 +107,10 @@ export const groupKind: NodeKindSpec<'group'> = {
         }]
       })
       return {
-        title: node.title || '归纳',
-        subtitle: members.length ? `归纳了 ${members.length} 个节点` : '把其他节点拖进来',
+        title: node.title || t('归纳'),
+        subtitle: members.length
+          ? t('归纳了 {0} 个节点', members.length)
+          : t('把其他节点拖进来'),
         members,
         blank: members.length === 0,
       }

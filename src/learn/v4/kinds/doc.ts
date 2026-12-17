@@ -13,6 +13,7 @@ import type { DocData, NodeKindSpec, ValidateResult } from '../types'
 import { CARD_W, docCardHeight } from '../canvasMetrics'
 import { bodyExcerpt } from '../canvasText'
 import { normalizeTint } from '../../tint'
+import { t } from '../../../i18n'
 import { learnLinksInMarkdown } from '../../../lib/nodeLink'
 import { isRecord, text } from './shared'
 import { annotationsFromKnowledge } from '../../knowledgeAnnotations'
@@ -149,7 +150,7 @@ export const docKind: NodeKindSpec<'doc'> = {
       const learn = ctx.learnOf?.(node.id) ?? learnLinksInMarkdown(body)
       return {
         title,
-        subtitle: body ? `${body.length} 字` : '还没有正文',
+        subtitle: body ? t('{0} 字', body.length) : t('还没有正文'),
         ...(excerpt ? { excerpt } : {}),
         ...(learn.length ? { learn } : {}),
         ...(body ? {} : { blank: true }),

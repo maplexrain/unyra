@@ -23,7 +23,7 @@ import { t } from '../../i18n'
 export const TURN_FLUSH_MS = 2000
 
 /** Receipt text appended to an unfinished execution on interruption recovery; the mentor reads it on the next turn to see where it got to */
-const INTERRUPTED_RESULT = '（这次执行没有完成：应用退出时它还在运行，结果未知）'
+const INTERRUPTED_RESULT = '(This execution did not complete: the app exited while it was still running; the result is unknown.)'
 
 /**
  * Body of the interrupted notice (the UI icon is drawn by NoticeBlock; the text carries no ⚠️).

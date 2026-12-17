@@ -13,6 +13,7 @@ import { CARD_W, CARD_H, examCardHeight } from '../canvasMetrics'
 import { isRecord, trimmed } from './shared'
 import { canonicalFileUrl, parseAlias, PATH_ALIASES } from '../../pathAliases'
 import { examDataFrom } from './exam'
+import { t } from '../../../i18n'
 import { fileContentSpecIdOfNode, isFileContentEmpty } from '../../fileContent/specs'
 
 const MAX_OCR_PAGES = 400
@@ -344,7 +345,9 @@ export const fileKindSpec: NodeKindSpec<'file'> = {
         const attempts = node.data.viewerMeta?.attempts ?? 0
         return {
           title: node.title,
-          subtitle: count ? `${count} 题${attempts ? ` · 作答 ${attempts} 次` : ''}` : '还没有题',
+          subtitle: count
+            ? `${t('{0} 题', count)}${attempts ? ` · ${t('作答 {0} 次', attempts)}` : ''}`
+            : t('还没有题'),
           ...(count ? {} : { blank: true }),
           file: {
             fileKind: node.data.fileKind,
@@ -357,15 +360,19 @@ export const fileKindSpec: NodeKindSpec<'file'> = {
         }
       }
       const viewerLabel =
-        node.data.viewer === 'superdoc' ? '超级文档' : node.data.viewer === 'classroom' ? '课堂' : ''
+        node.data.viewer === 'superdoc'
+          ? t('超级文档')
+          : node.data.viewer === 'classroom'
+            ? t('课堂')
+            : ''
       const spec = fileContentSpecIdOfNode(node)
       return {
         title: node.title,
         subtitle: viewerLabel
-          ? `${viewerLabel} · ${node.data.url || '未绑定文件'}`
+          ? `${viewerLabel} · ${node.data.url || t('未绑定文件')}`
           : node.data.fileKind === 'local'
-            ? node.data.url || '未绑定文件'
-            : node.data.url || '未输入网址',
+            ? node.data.url || t('未绑定文件')
+            : node.data.url || t('未输入网址'),
         file: {
           fileKind: node.data.fileKind,
           url: node.data.url,

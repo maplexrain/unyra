@@ -154,6 +154,7 @@ export function useGroupChatBridge({
       id: message.id,
       ts: message.ts,
       ...(message.attachments ? { attachments: message.attachments } : {}),
+      ...(message.extra ? { extra: message.extra } : {}),
       ...(cc.length ? { cc } : {}),
       ...(activePeer ? { mention: activePeer } : {}),
       goalId: targetGoalId,

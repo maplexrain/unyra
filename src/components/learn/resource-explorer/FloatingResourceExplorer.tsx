@@ -196,16 +196,20 @@ function GoalRow({
   label,
   hint,
   active,
+  confirming,
   onOpen,
-  onDelete,
+  onRequestDelete,
+  onConfirmDelete,
   onContextMenu,
 }: {
   goalId: string
   label: string
   hint: string
   active: boolean
+  confirming: boolean
   onOpen: () => void
-  onDelete: () => void
+  onRequestDelete: () => void
+  onConfirmDelete: () => void
   onContextMenu?: (e: ReactMouseEvent<HTMLButtonElement>) => void
 }) {
   return (
@@ -231,16 +235,29 @@ function GoalRow({
         </span>
         <span className="min-w-0 flex-1 truncate">{label}</span>
       </button>
-      <button
-        type="button"
-        title={t('删除学习目标「{0}」', label)}
-        aria-label={t('删除学习目标「{0}」', label)}
-        data-goal-delete={goalId}
-        onClick={onDelete}
-        className="mr-1 flex h-5 w-5 shrink-0 items-center justify-center rounded-md text-ink-faint transition hover:bg-seal/10 hover:text-rose-500"
-      >
-        <Trash2 size={12} />
-      </button>
+      {confirming ? (
+        <button
+          type="button"
+          title={t('再次点击确认删除')}
+          aria-label={t('再次点击确认删除')}
+          data-goal-delete-confirm={goalId}
+          onClick={onConfirmDelete}
+          className="mr-1 flex h-5 shrink-0 items-center justify-center rounded-md bg-rose-500/15 px-1.5 text-[10px] font-medium text-rose-600 transition hover:bg-rose-500/25 dark:text-rose-400"
+        >
+          {t('确认删除')}
+        </button>
+      ) : (
+        <button
+          type="button"
+          title={t('删除学习目标「{0}」', label)}
+          aria-label={t('删除学习目标「{0}」', label)}
+          data-goal-delete={goalId}
+          onClick={onRequestDelete}
+          className="mr-1 flex h-5 w-5 shrink-0 items-center justify-center rounded-md text-ink-faint transition hover:bg-seal/10 hover:text-rose-500"
+        >
+          <Trash2 size={12} />
+        </button>
+      )}
     </div>
   )
 }
@@ -451,7 +468,7 @@ export interface FloatingResourceExplorerProps {
   onNewGoal: () => void
   /** Learning-goal context menu: inline rename (an empty title is ignored) */
   onRenameGoal?: (goalId: string, title: string) => void
-  /** Learning-goal deletion (context menu or inline delete button): the host layer shows the second confirmation; no action taken here */
+  /** Learning-goal deletion (context menu or inline delete button): the row button switches to inline confirmation; the host performs deletion once confirmed */
   onDeleteGoal?: (goalId: string) => void
   onOpenGoal: (goalId: string) => void
   onOpenTab: (ref: TabRef) => void
@@ -515,6 +532,7 @@ export default function FloatingResourceExplorer({
   /** Goal row context menu and inline rename: the menu only stores coordinates and goal id; renaming happens inline */
   const [goalMenu, setGoalMenu] = useState<{ x: number; y: number; goalId: string } | null>(null)
   const [editingGoalId, setEditingGoalId] = useState<string | null>(null)
+  const [confirmingGoalId, setConfirmingGoalId] = useState<string | null>(null)
   const [goalDraft, setGoalDraft] = useState('')
 
   useEffect(() => {
@@ -536,6 +554,7 @@ export default function FloatingResourceExplorer({
     if (!goal) return
     setGoalDraft(goal.title || goal.question || '')
     setEditingGoalId(goalId)
+    setConfirmingGoalId(null)
     setGoalMenu(null)
   }
 
@@ -739,10 +758,19 @@ export default function FloatingResourceExplorer({
                    * nowhere — the agent page has no goal there, yet the explorer shows one highlighted.
                    */
                   active={goal.id === activeGoalId}
-                  onOpen={() => onOpenGoal(goal.id)}
-                  onDelete={() => onDeleteGoal?.(goal.id)}
+                  confirming={confirmingGoalId === goal.id}
+                  onOpen={() => {
+                    setConfirmingGoalId(null)
+                    onOpenGoal(goal.id)
+                  }}
+                  onRequestDelete={() => setConfirmingGoalId(goal.id)}
+                  onConfirmDelete={() => {
+                    setConfirmingGoalId(null)
+                    onDeleteGoal?.(goal.id)
+                  }}
                   onContextMenu={(e) => {
                     e.preventDefault()
+                    setConfirmingGoalId(null)
                     setGoalMenu({ x: e.clientX, y: e.clientY, goalId: goal.id })
                   }}
                 />
@@ -846,7 +874,7 @@ export default function FloatingResourceExplorer({
               onClick={() => {
                 const id = goalMenu.goalId
                 setGoalMenu(null)
-                onDeleteGoal?.(id)
+                setConfirmingGoalId(id)
               }}
               className="flex w-full items-center rounded-md px-2 py-1.5 text-left text-[12px] text-rose-600 transition hover:bg-rose-500/10 dark:text-rose-400"
             >

@@ -504,6 +504,9 @@ export function tabTrail(
  * respect that — they just clicked read on an empty note, that was their choice.
  */
 export function viewOf(tab: LearnTab, empty = false): DocView {
+  // Super docs and classrooms are file-backed viewers; source editing always happens in the
+  // underlying local file tab, so their viewer tab stays in preview even if an old state stored source.
+  if (tab?.ref?.kind === 'super' || tab?.ref?.kind === 'classroom') return 'preview'
   if (tab.view) return tab.view
   // The new-file tab has no type yet: it is just a sheet of paper to write on, always entering the edit view
   if (tab.ref.kind === 'draft') return 'source'

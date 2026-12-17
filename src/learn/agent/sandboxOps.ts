@@ -124,10 +124,10 @@ export function learnSandboxOps(deps: {
       for (const exam of examsOfNode(deps.getLatest(), nodeId)) {
         for (const attempt of exam.attempts) {
           if (attempt.status === 'submitted') {
-            return '现在不能出题：这个知识点有一次考试正等着判分。先 api.exam.read() 看那一次，api.exam.grade(...) 判分、api.exam.explain(...) 写讲解，再想出新的。'
+            return 'Cannot author a new paper now: this knowledge point has an exam waiting to be graded. First inspect that attempt with api.exam.read(), grade it with api.exam.grade(...), write explanations with api.exam.explain(...), and only then author a new one.'
           }
           if (attempt.status === 'graded' && !attempt.explanation) {
-            return '现在不能出题：上一次考试判完分还缺错题讲解。先 api.exam.read() 看那一次，api.exam.explain(...) 补上讲解，再想出新的。'
+            return 'Cannot author a new paper now: the last exam has been graded but still lacks mistake explanations. First inspect that attempt with api.exam.read(), add explanations with api.exam.explain(...), and only then author a new one.'
           }
         }
       }
@@ -193,19 +193,20 @@ export async function applyAskToProfile(form: AskFormPayload, value: unknown): P
 
   const uid = activeUser()?.id
   const saved = uid && mapped.applied.length ? !!(await updateUser(uid, mapped.patch)) : false
-  const savedText = mapped.applied.map((a) => a.label + '（' + a.value + '）').join('、')
+  const savedText = mapped.applied.map((a) => a.field + ' (' + a.value + ')').join(', ')
   return {
     ...v,
-    ...(mapped.applied.length ? { profileSaved: saved ? mapped.applied.map((a) => a.label + '=' + a.value) : [] } : {}),
-    ...(mapped.skipped.length ? { profileSkipped: mapped.skipped.map((s) => s.label + '：' + s.reason) } : {}),
+    ...(mapped.applied.length ? { profileSaved: saved ? mapped.applied.map((a) => a.field + '=' + a.value) : [] } : {}),
+    ...(mapped.skipped.length ? { profileSkipped: mapped.skipped.map((s) => s.field + ': ' + s.reason) } : {}),
     note:
       (mapped.applied.length
         ? saved
-          ? '其中 ' + savedText + ' 已经**直接写进学习者画像**了，不需要你再 api.userInfo.update。'
-          : '标了 userInfo 的答案没能存进画像（没有当前用户，或写盘失败），需要的话用 api.userInfo.update 再写一次：' + savedText + '。'
+          ? savedText + ' has been written directly into the learner profile; you do not need to call api.userInfo.update again.'
+          : 'The answers marked with userInfo could not be saved to the profile (no current user, or write failed). If needed, call api.userInfo.update to write them again: ' + savedText + '.'
         : '') +
       (mapped.skipped.length
-        ? '没写进画像的：' + mapped.skipped.map((s) => s.label + '（' + s.reason + '）').join('；') + '。'
+        ? (mapped.applied.length ? ' ' : '') +
+          'Not written to the profile: ' + mapped.skipped.map((s) => s.field + ' (' + s.reason + ')').join('; ') + '.'
         : ''),
   }
 }

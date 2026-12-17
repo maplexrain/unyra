@@ -155,6 +155,11 @@ describe('默认视图', () => {
     expect(viewOf(tab(note('n1', '笔记')))).toBe('preview')
   })
 
+  it('超级文档与课堂页签始终停留预览，历史 source 状态不再触发空编辑器', () => {
+    expect(viewOf(tab({ kind: 'super', nodeId: 's1' }, { view: 'source' }))).toBe('preview')
+    expect(viewOf(tab({ kind: 'classroom', nodeId: 'c1', goalId: 'g1' }, { view: 'source' }))).toBe('preview')
+  })
+
   it('有渲染器的文本与普通源码文本都默认进入浏览层；媒体进媒体预览', () => {
     // Opening markdown is reading, not writing; after the user manually switches to edit, tab.view remembers it
     expect(viewOf(tab(local('C:/a/x.md')))).toBe('preview')

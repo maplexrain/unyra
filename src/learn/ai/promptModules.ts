@@ -87,7 +87,7 @@ export function promptModuleMessage(mod: PromptModule, uuid: string, at: number)
     parts: [{ type: 'text', text: mod.text }],
     ts: at,
     hidden: true,
-    mark: t('提示词模块 · {0}', mod.title),
+    mark: t('提示词模块 · {0}', t(mod.title)),
     promptModule: mod.key,
     inject: 'prompt',
   }

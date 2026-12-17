@@ -8,6 +8,7 @@
 
 export const SUPERDOC_MAX_CHARS = 120_000
 import type { NodeKindSpec, SuperdocData } from '../types'
+import { t } from '../../../i18n'
 import { CARD_W, CARD_H } from '../canvasMetrics'
 import { isRecord, trimmed } from './shared'
 
@@ -76,11 +77,11 @@ export const superdocKind: NodeKindSpec<'superdoc'> = {
         title: node.title,
         subtitle: detached
           ? html
-            ? `${html.length} 字符 · 游离`
-            : '游离 · 还是空的'
+            ? t('{0} 字符 · 游离', html.length)
+            : t('游离 · 还是空的')
           : html
-            ? `${html.length} 字符`
-            : '还是空的',
+            ? t('{0} 字符', html.length)
+            : t('还是空的'),
         ...(html ? {} : { blank: true }),
       }
     },

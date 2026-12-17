@@ -10,6 +10,7 @@
 import type { AgentProfileId } from '../agentProfile'
 import type {
   ChannelAsk,
+  ChannelExtra,
   ChannelLink,
   ChannelMessage,
   ChannelPeer,
@@ -105,6 +106,7 @@ export function normalizeChannels(raw: unknown): ChannelMessage[] | undefined {
     const ask = normalizeChannelAsk(m.ask)
     const delivery = normalizeDelivery(m.delivery)
     const suggest = normalizeSuggest(m.suggest)
+    const extra = normalizeChannelExtra(m.extra)
     const mention =
       m.mention && typeof m.mention === 'object' && typeof m.mention.id === 'string' && typeof m.mention.kind === 'string'
         ? m.mention
@@ -131,6 +133,7 @@ export function normalizeChannels(raw: unknown): ChannelMessage[] | undefined {
       ...(mention ? { mention } : {}),
       ...(delivery ? { delivery } : {}),
       ...(suggest ? { suggest } : {}),
+      ...(extra ? { extra } : {}),
       ...(typeof m.goalId === 'string' && m.goalId ? { goalId: m.goalId } : {}),
       ...(typeof m.threadId === 'string' && m.threadId.includes('>') ? { threadId: m.threadId } : {}),
       ...(typeof m.threadRootId === 'string' && m.threadRootId ? { threadRootId: m.threadRootId } : {}),
@@ -140,6 +143,20 @@ export function normalizeChannels(raw: unknown): ChannelMessage[] | undefined {
   }
   const kept = out.slice(-CHANNEL_CAP)
   return kept.length ? kept : undefined
+}
+
+/** Extra data beyond the body (workflow instruction card / long tool output) needs its text and title across reloads. */
+function normalizeChannelExtra(raw: unknown): ChannelExtra | undefined {
+  if (!raw || typeof raw !== 'object') return undefined
+  const extra = raw as Partial<ChannelExtra>
+  if (typeof extra.text !== 'string' || !extra.text.trim()) return undefined
+  const format =
+    extra.format === 'text' || extra.format === 'markdown' || extra.format === 'json' ? extra.format : undefined
+  return {
+    text: extra.text,
+    ...(typeof extra.title === 'string' && extra.title.trim() ? { title: extra.title } : {}),
+    ...(format ? { format } : {}),
+  }
 }
 
 function normalizeMessage(raw: unknown): ConversationMessage | null {

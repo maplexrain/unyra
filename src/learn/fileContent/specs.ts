@@ -1,8 +1,8 @@
 /**
  * File-content generation spec library (the agent's knowledge base).
  *
- * File nodes on the canvas only reference real files; the 'generate content' button does not
- * assemble content itself but dispatches the task to the agent. The agent first checks this
+ * File nodes on the canvas only reference real files; the 'generate content' button dispatches
+ * the generic `file-content` workflow to the corresponding agent. Work first checks this
  * library for the target type's structure and conventions, then writes back to the **same file**.
  *
  * Only three kinds of **agent-generated files with a dedicated viewer** are registered:
@@ -39,7 +39,7 @@ export interface FileContentSpecSummary {
 export interface FileContentSpec extends FileContentSpecSummary {
   /** Structural skeleton of the file (tag and field conventions for HTML / XML) */
   schema: string
-  /** This file type's own conventions and boundaries; the generic read-spec / write-back / self-check flow lives in the work execution base */
+  /** This file type's own conventions and boundaries; the generic read-spec / write-back / self-check flow lives in the file-content workflow todoList and work execution base */
   guide: string
   /** A minimal sample that can be copied verbatim */
   example: string
@@ -70,7 +70,7 @@ Content must be a complete HTML document and declare in <head>:
 <meta name="unyra-viewer" content="superdoc">
 
 Otherwise the structure is free, but it must satisfy the super lab landing contract:
-- <style> inline styles; html / body / main container background uses var(--color-bg) / var(--color-sunken) / var(--color-surface); never hard-code #fff / white / light gray
+- <style> inline styles; html / body / main container backgrounds use host tokens var(--color-paper) / var(--color-sunken) / var(--color-card); every color — text, borders, fills, strokes, shadows, gradients, SVG/canvas — must derive from host theme variables (--color-paper / --color-card / --color-sunken / --color-ink / --color-line / --color-seal / --color-ok / --color-warn, etc.) via var() or color-mix(); never hard-code hex/rgb/rgba/hsl/named colors (including #fff / white / light gray)
 - <script> inline script; do not depend on external CDNs, file:// or local absolute paths; must work offline
 - Interactive elements use plain DOM + addEventListener; complex calculation functions: api.method.create first, then api.method.call
 - Design visuals for 16:9 or adaptive containers; avoid fixed 1920px; Chinese body text
@@ -89,9 +89,9 @@ Otherwise the structure is free, but it must satisfy the super lab landing contr
 <meta name="unyra-viewer" content="superdoc">
 <title>极限实验</title>
 <style>
-  html,body{margin:0;background:var(--color-bg);color:var(--color-text);font-family:system-ui}
+  html,body{margin:0;background:var(--color-paper);color:var(--color-ink);font-family:var(--font-sans,system-ui)}
   main{min-height:100vh;display:grid;place-items:center;padding:24px}
-  .stage{width:min(92vw,960px);aspect-ratio:16/9;border-radius:20px;background:var(--color-surface);padding:32px}
+  .stage{width:min(92vw,960px);aspect-ratio:16/9;border-radius:20px;border:1px solid var(--color-line);background:var(--color-card);padding:32px}
 </style>
 </head>
 <body>
@@ -133,7 +133,7 @@ Hard constraints (same standard as the classroom workflow):
 - visual verb must come from api.classroom.verbs(); every controlled element needs a unique id; initial hiding uses data-hidden and is revealed by a wake verb
 - Stage is written inside board CDATA; HTML must not contain </board>
 - 1920×1080 logical canvas, bottom 120px subtitle safe area (padding 56px 80px 120px), base font size 28px
-- Never hard-code pure white / pure black text colors; use the classroom paper-ink stage tokens so both light paper and dark ink themes stay readable
+- Every color must be derived dynamically from host theme tokens (--color-paper / --color-card / --color-sunken / --color-ink / --color-seal / --color-ok / --color-warn / --color-line, etc.) via var() or color-mix(); never hard-code hex/rgb/named colors or pure white / pure black text — both light paper and dark ink themes must stay readable
 - Math formulas go only in ui-formula's latex attribute (no $ / $$ delimiters in the value); do not write bare formulas in other board text; narration reads formulas in Chinese
 - speak.text is the single source for subtitles and read-aloud; do not write a separate subtitle; never use periods (。 or .); each line 8–16 characters (max 20)`,
     guide: [

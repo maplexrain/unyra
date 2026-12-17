@@ -113,8 +113,8 @@ export function deliverInbound(
   const reqParts = splitChatText(req.text)
   const turnReq: RoleTurnRequest = envelopeParts.detail
     ? reqParts.detail
-      ? { ...req, text: `${reqParts.brief}\n\n【详细汇报】\n${reqParts.detail}` }
-      : { ...req, text: `${req.text}\n\n【详细汇报】\n${envelopeParts.detail}` }
+      ? { ...req, text: `${reqParts.brief}\n\n[Detailed report]\n${reqParts.detail}` }
+      : { ...req, text: `${req.text}\n\n[Detailed report]\n${envelopeParts.detail}` }
     : req
   if (opts?.silent) {
     // Target is running: hold first; after this turn closes, flushChannelInbox writes context only, never cuts in to start a turn.
