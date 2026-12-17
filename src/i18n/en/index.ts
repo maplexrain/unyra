@@ -25,6 +25,7 @@ import designUi from './design-ui'
 import structureTour from './structure-tour'
 import agentSettingsExtra from './agent-settings-extra'
 import agentPush from './agent-push'
+import settingCenter from './setting-center'
 import libUi from './lib-ui'
 import plugins from './plugins'
 import notifyUi from './notify-ui'
@@ -66,4 +67,5 @@ export const en: Record<string, string> = {
   ...structureTour,
   ...agentSettingsExtra,
   ...agentPush,
+  ...settingCenter,
 }

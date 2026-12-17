@@ -39,7 +39,7 @@ describe('role 层：只暴露沟通与调度面', () => {
     it(voice + ': 只有固定组与固定联网面，没有其他领域组', () => {
       const text = build(voice)
       const held = AGENT_API_PLANES[voice].groups
-      expect(held).toEqual(['node', 'memory', 'tmp', 'web', 'work', 'chat', 'agent', 'delivery', 'workflow', 'fileSpec'])
+      expect(held).toEqual(['node', 'memory', 'tmp', 'web', 'work', 'chat', 'agent', 'delivery', 'workflow', 'fileSpec', 'setting'])
       // ask has been removed from the role plane (the front layer does not block on a form; see the 2026-12-02 architecture cleanup)
       expect(AGENT_API_PLANES[voice].topLevel).toEqual(['see', 'compact', 'fetch'])
       for (const g of held) expect(text).toContain('api.' + g)
@@ -49,6 +49,8 @@ describe('role 层：只暴露沟通与调度面', () => {
       // The role's external channel and dispatch planes are always present
       expect(text).toContain('api.work.list')
       expect(text).toContain('api.chat.send')
+      // Setting module center is open to the role as well
+      expect(text).toContain('`api.setting`')
       // The role prompt no longer carries execution rules, syntax, or layout recipes
       expect(text).not.toContain('【开讲】')
       expect(text).not.toContain('【出卷】试卷命题')
@@ -70,7 +72,7 @@ describe('role 层：只暴露沟通与调度面', () => {
   })
 
   it('role 固定面是所有挂目标 role 的交集：node / memory / tmp / web / work / chat / agent / delivery / workflow + see / fetch / compact', () => {
-    expect(FIXED_API_PLANE.groups).toEqual(['node', 'memory', 'tmp', 'web', 'work', 'chat', 'agent', 'delivery', 'workflow', 'fileSpec'])
+    expect(FIXED_API_PLANE.groups).toEqual(['node', 'memory', 'tmp', 'web', 'work', 'chat', 'agent', 'delivery', 'workflow', 'fileSpec', 'setting'])
     expect(FIXED_API_PLANE.topLevel).toEqual(['see', 'compact', 'fetch'])
   })
 })
@@ -122,6 +124,9 @@ describe('work 层：领域能力、语法与规程都在这里', () => {
       const text = buildWorkSystem(role)
       expect(text, role).toContain('#### api.task —')
       expect(text, role).toContain('task.submit')
+      // Setting module center is open to work as well
+      expect(text, role).toContain('#### api.setting —')
+      expect(text, role).toContain('api.setting.set')
       expect(text, role).not.toContain('【修复函数图像】')
       expect(text, role).not.toContain('【生成课堂】')
       expect(text, role).not.toContain('【阅卷】')

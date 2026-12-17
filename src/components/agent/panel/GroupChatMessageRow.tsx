@@ -20,6 +20,7 @@ import { groupThreadIdOf } from '../../../learn/groupChat'
 import { currentRoleIdOf, peerNameOf } from './agentDisplayName'
 import { BubbleBody } from './BubbleBody'
 import { AskBubble } from './AskBubble'
+import { SettingBubble } from './SettingBubble'
 import { ChannelAttachments, ChannelExtraBlock } from './ChannelExtras'
 import { ChannelQuoteChip, quoteInfoOf, stripChannelQuoteBlock } from './ChannelQuoteChip'
 import { DeliveryBlock } from './DeliveryBlock'
@@ -142,6 +143,8 @@ function GroupChatMessageRowView({
       onExpire={onAskExpire ? () => onAskExpire(m.ask!.id) : undefined}
       onHover={onAskHover ? (hovering) => onAskHover(m.ask!.id, hovering) : undefined}
     />
+  ) : m.setting ? (
+    <SettingBubble setting={m.setting} actorName={nameOfPeer(m, agents)} />
   ) : bubbleVisible ? (
     <div
       onContextMenu={(e) => onContextMenu(e, m)}

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type { LearnStore } from './types'
 import { emptyLearnStore, flushLearnStore, loadLearnStore, saveLearnStore } from './store'
 import { reconcileCurrentGoal } from './groups/currentGoal'
-import { setLiveLearnStore } from './store/live'
+import { setLiveLearnStore, setLiveLearnUpdater } from './store/live'
 import { flushCommitsSync } from '../lib/storage'
 import { initVfsStoreSync, registerStoreSyncListener } from '../vfs'
 
@@ -142,6 +142,12 @@ export function useLearnStore() {
     saveLearnStore(storeRef.current)
     await flushLearnStore()
   }, [])
+
+  // Write bridge for non-React callers (setting modules): commits through the same set() path
+  useEffect(() => {
+    setLiveLearnUpdater((fn) => set(fn(storeRef.current)))
+    return () => setLiveLearnUpdater(null)
+  }, [set])
 
   return { store, set, getLatest, patchQuiet, flush }
 }

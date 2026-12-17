@@ -274,7 +274,7 @@ export const WORK_DOMAIN_PLANES: Record<AgentVoice, AgentApiPlane> = {
  * the role's loop does not wait for the answer. `help` is always present, added separately at
  * render; `agent` offers only a read-only roster.
  */
-export const ROLE_FIXED_GROUPS = ['node', 'memory', 'tmp', 'web', 'work', 'chat', 'agent', 'delivery', 'workflow', 'fileSpec'] as const
+export const ROLE_FIXED_GROUPS = ['node', 'memory', 'tmp', 'web', 'work', 'chat', 'agent', 'delivery', 'workflow', 'fileSpec', 'setting'] as const
 /** Role fixed top-level: context-compaction handoff + everyone's base capability see / fetch (ask moved to the work layer) */
 export const ROLE_FIXED_TOP_LEVEL = ['see', 'compact', 'fetch'] as const
 
@@ -347,7 +347,7 @@ export function workPlaneOfRole(voice: AgentVoice): AgentApiPlane {
   // no longer cut by role division; a skill's body / references / scripts all rely on these two groups to read and run.
   // workflow is the **read-only procedure surface**: when work executes the learning route / teaching document dispatched by the role it needs
   // to read the parameters and todo template itself via `workflow.get(id)`, not rely only on the role's restatement.
-  for (const group of ['userInfo', 'files', 'process', 'mcp', 'fileSpec', 'workflow'] as const) {
+  for (const group of ['userInfo', 'files', 'process', 'mcp', 'fileSpec', 'workflow', 'setting'] as const) {
     if (!groups.includes(group)) groups.push(group)
   }
   const topLevel = role.topLevel.filter((n) => !WORK_EXCLUDED_TOP_LEVEL.has(n))
@@ -374,7 +374,7 @@ export const WORK_API_PLANES: Record<AgentProfileId, AgentApiPlane> = {
  * Fixed top-level: path roster + wait, ask, see, fetch the web.
  */
 export const WORK_FIXED_PLANE: AgentApiPlane = {
-  groups: ['userInfo', 'tmp', 'web', 'task', 'host', 'files', 'process', 'mcp', 'fileSpec', 'workflow'],
+  groups: ['userInfo', 'tmp', 'web', 'task', 'host', 'files', 'process', 'mcp', 'fileSpec', 'workflow', 'setting'],
   topLevel: ['pathlist', 'wait', 'ask', 'see', 'fetch'],
 }
 

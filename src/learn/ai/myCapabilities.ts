@@ -45,6 +45,7 @@ export const GROUP_LABEL_EN: Record<string, string> = {
   mcp: 'MCP tools',
   task: 'task list',
   host: 'host messaging and delivery',
+  setting: 'application settings (list / search modules, change a setting and show an editable bubble in the chat)',
   core: 'core helpers',
 }
 

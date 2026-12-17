@@ -30,6 +30,7 @@ import type { AgentListOps } from './agent'
 import type { UserInfoOps } from './userInfo'
 import type { UiOps } from './ui'
 import type { BrowserOps } from './browser'
+import type { SettingOps } from './setting'
 
 /**
  * All host capabilities the sandbox uses.
@@ -246,6 +247,12 @@ export interface SandboxOptions {
    * Not injected into the role layer.
    */
   host?: HostSandboxApi
+  /**
+   * Setting module center: api.setting.* (list / search read the registry directly; set is
+   * injected by the host turn so it can post the chat bubble and apply after 500 ms).
+   * Shared by both role and work layers.
+   */
+  setting?: SettingOps
 }
 
 

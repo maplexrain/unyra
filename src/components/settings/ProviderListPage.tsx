@@ -44,6 +44,7 @@ export function ProviderListPage({
   onPickDefault,
   onDelete,
   onUpdateSearch,
+  only = 'all',
 }: {
   draft: AiSettings
   configured: ProviderConfig[]
@@ -54,9 +55,14 @@ export function ProviderListPage({
   onPickDefault: (providerId: string, model: string) => void
   onDelete?: (id: string) => void
   onUpdateSearch?: (search: WebSearchSettings) => void
+  /** Render only one section (setting center module forms reuse this page part by part); default 'all' */
+  only?: 'all' | 'default' | 'search' | 'providers'
 }) {
   const [creating, setCreating] = useState(false)
   const createdIds = new Set(draft.providers.map((p) => p.id))
+  const showProviders = only === 'all' || only === 'providers'
+  const showDefault = only === 'all' || only === 'default'
+  const showSearch = only === 'all' || only === 'search'
 
   const defaultId = configured.some((p) => p.id === draft.global.providerId)
     ? draft.global.providerId
@@ -71,6 +77,7 @@ export function ProviderListPage({
 
   return (
     <>
+      {showProviders && (
       <section id="settings-section-providers" className="scroll-mt-4">
         <div className="mb-2 flex items-center justify-between">
           <span className="text-[12.5px] font-medium text-ink-strong">
@@ -267,8 +274,11 @@ export function ProviderListPage({
           </div>
         )}
       </section>
+      )}
 
       {/* Default model and global thinking level */}
+      {showDefault && (
+      <>
       <section className="rounded-xl border border-seal/25 bg-seal/[0.03] p-4">
         <div className="mb-2.5 flex items-center gap-1.5">
           <Star size={13} className="text-seal" />
@@ -324,8 +334,11 @@ export function ProviderListPage({
         </div>
         <EffortSlider value={draft.global.effort} onChange={onEffort} />
       </section>
+      </>
+      )}
 
       {/* Web search configuration */}
+      {showSearch && (
       <section id="settings-section-search" className="rounded-xl border border-line bg-card/60 p-4 scroll-mt-4">
         <div className="mb-3 flex items-center justify-between">
           <div className="flex items-center gap-1.5">
@@ -430,6 +443,7 @@ export function ProviderListPage({
           </div>
         </div>
       </section>
+      )}
     </>
   )
 }

@@ -320,6 +320,10 @@ export async function apiNameTests() {
     'team.delegate': "{ to: 'free', instruction: '探针委托' }",
     'team.complete': "{ result: '探针交付' }",
     'team.awake': '1000',
+    // Setting module center: fixed role/work group; the probe stubs the host side (real behavior in tests/settingCenter.test.ts)
+    'setting.list': '',
+    'setting.search': "'音量'",
+    'setting.set': "'appearance.theme', { theme: 'dark' }, '探针：切换深色主题'",
   }
   let s = staticStore()
   /*
@@ -435,6 +439,12 @@ export async function apiNameTests() {
     see: async () => ({ ok: true, uuid: 'see-probe', name: '探针图', note: '（桩）图片已附在你的下一步里', images: [] }),
     // Delivery ledger: stub — the list check only asks 'does this api exist'; real registration and persistence are on the host (useAgent closes it out)
     delivery: { submit: () => ({ ok: true, files: 0, sources: 0 }) },
+    // Setting module center: stub — the list check only proves setting.list / search / set are mounted (real behavior in tests/settingCenter.test.ts)
+    setting: {
+      list: () => ({ ok: true, modules: [{ id: 'appearance.theme', signature: 'api.setting.set("appearance.theme", { theme?: string })' }] }),
+      search: (pattern: string) => ({ ok: true, modules: [{ id: 'notify.agent' }], pattern }),
+      set: (id: string, patch: Record<string, unknown>, description?: string) => ({ ok: true, id, applied: patch, description }),
+    },
     ui: {
       toast: (msg) => { sawToast = msg },
       point: () => ({ located: false }),

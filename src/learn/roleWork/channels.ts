@@ -295,6 +295,8 @@ export function outboundEnvelope(input: {
   threadRootId?: string
   extra?: ChannelMessage['extra']
   ask?: ChannelMessage['ask']
+  /** Setting-change bubble (api.setting.set) */
+  setting?: ChannelMessage['setting']
   /** Silent report: enters context and flow only, does not start a target role turn */
   silent?: boolean
   originContext?: ChannelMessage['originContext']
@@ -315,6 +317,7 @@ export function outboundEnvelope(input: {
     ...(input.attachments ? { attachments: input.attachments } : {}),
     ...(input.extra ? { extra: input.extra } : {}),
     ...(input.ask ? { ask: input.ask } : {}),
+    ...(input.setting ? { setting: input.setting } : {}),
     ...(input.quoteMessageId ? { quoteMessageId: input.quoteMessageId } : {}),
     ...(input.auto ? { auto: true } : {}),
     ...(input.cc?.length ? { cc: input.cc } : {}),

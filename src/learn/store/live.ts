@@ -1,32 +1,49 @@
 /**
- * Module-level entry for the current LearnStore copy.
+ * Module-level entry for the live LearnStore copy (see live.ts) + a write bridge.
  *
- * Why this exists: some deep presentation components (the delivery ledger inside message
- * bubbles) do not receive the store, but need to look up name and host by entity id (e.g.
- * superdoc uuid → title / which document it hangs under). Passing the whole store down
- * through props layer by layer would break the boundary that "the message layer does not
- * know about the store"; and `loadLearnStore()` reads disk only once at startup, so a
- * newly written superdoc that has not persisted yet would look up empty.
- *
- * So useLearnStore registers the latest snapshot here on every commit (set /
- * patchQuiet); readers only read, never subscribe — they fetch once on low-frequency
- * occasions such as a click or title render, and do not need to re-render with the store.
+ * The write bridge lets non-React code (setting modules, schedule sound form in the setting
+ * center) apply a pure store transformer through the mounted useLearnStore instance, so the
+ * change goes through the same commit / persist / re-render path as UI actions.
  */
+import { useSyncExternalStore } from 'react'
 import type { LearnStore } from '../types'
 import { loadLearnStore } from './persist'
 
 let live: LearnStore | null = null
+let updater: ((fn: (store: LearnStore) => LearnStore) => void) | null = null
+const listeners = new Set<() => void>()
 
-/** Called by useLearnStore on every new store commit (pass null on unmount to deregister) */
+/** Called by useLearnStore on every new store commit */
 export function setLiveLearnStore(store: LearnStore | null): void {
   live = store
+  for (const cb of [...listeners]) cb()
 }
 
-/**
- * Latest store copy. Falls back to the one read at startup when the React container has not
- * mounted yet (delivery ledgers of old sessions show their title on the first frame,
- * without waiting for the provider's effect).
- */
+/** Latest store copy. Falls back to the one read at startup when the React container has not mounted yet. */
 export function liveLearnStore(): LearnStore | null {
   return live ?? loadLearnStore()
+}
+
+/** Called by useLearnStore on mount; allows remote (setting module) commits */
+export function setLiveLearnUpdater(fn: ((fn: (store: LearnStore) => LearnStore) => void) | null): void {
+  updater = fn
+}
+
+/** Apply a pure transformer to the live store; returns false when no store container is mounted. */
+export function updateLiveLearnStore(fn: (store: LearnStore) => LearnStore): boolean {
+  if (!updater) return false
+  updater(fn)
+  return true
+}
+
+export function subscribeLiveLearnStore(cb: () => void): () => void {
+  listeners.add(cb)
+  return () => {
+    listeners.delete(cb)
+  }
+}
+
+/** React hook: live LearnStore snapshot, re-renders on every store commit */
+export function useLiveLearnStore(): LearnStore | null {
+  return useSyncExternalStore(subscribeLiveLearnStore, liveLearnStore, liveLearnStore)
 }

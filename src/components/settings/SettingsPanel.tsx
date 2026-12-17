@@ -26,8 +26,8 @@ import { type ProviderPreset } from '../../ai/providers'
 import { REASONING_LABEL } from '../../ai/types'
 import { syncProxyHosts } from '../../ai/http'
 import {
-  loadAppearance,
   setAppearance,
+  useAppearance,
   type Appearance,
 } from '../../lib/appearance'
 import { t } from '../../i18n'
@@ -36,6 +36,7 @@ import { AppearancePanel } from './AppearancePanel'
 import { DesignPanel } from './DesignPanel'
 import { ReminderPanel } from './ReminderPanel'
 import { NotifyPanel } from './NotifyPanel'
+import { SettingCenterPanel } from './SettingCenterPanel'
 import { PerformancePanel } from './PerformancePanel'
 import type { ScheduleSound } from '../../learn/schedule'
 import InputPanel from '../InputPanel'
@@ -159,7 +160,8 @@ export default function SettingsPanel({
     }
   }, [])
   const [status, setStatus] = useState<StatusState>({ kind: 'idle' })
-  const [appearance, setAppearanceState] = useState(loadAppearance)
+  // Subscribed to the appearance store so edits from the setting center (or agent bubbles) stay in sync
+  const appearance = useAppearance()
   const agentNotify = useAgentNotifySettings()
   /**
    * Developer-tab entry state:
@@ -289,9 +291,7 @@ export default function SettingsPanel({
   }
 
   const applyAppearance = (patch: Partial<Appearance>) => {
-    const next = { ...appearance, ...patch }
-    setAppearanceState(next)
-    setAppearance(next)
+    setAppearance({ ...appearance, ...patch })
   }
 
   const configured = draft.providers.filter(isConfigured)
@@ -366,6 +366,8 @@ export default function SettingsPanel({
             <h2 className="text-[15px] font-semibold text-ink-strong">
               {tab === 'appearance'
                 ? t('外观')
+                : tab === 'center'
+                  ? t('设置中心')
                 : tab === 'doc-design'
                   ? t('设计')
                   : tab === 'reminder'
@@ -475,6 +477,8 @@ export default function SettingsPanel({
           />
         ) : tab === 'doc-design' ? (
           <DesignPanel onToast={onToast} onOpenFile={onOpenFile} />
+        ) : tab === 'center' ? (
+          <SettingCenterPanel />
         ) : tab === 'input' ? (
           <InputPanel onToast={onToast} />
         ) : tab === 'reminder' ? (

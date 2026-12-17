@@ -51,6 +51,7 @@ import { getAllNodes, getNodesByKind } from '../v4/selectors'
 import { nodePathOf, resolveNode } from '../paths'
 import type { LearnStore } from '../types'
 import type { AgentSettings } from '../../agent/settings'
+import { createSettingOps } from '../roleWork/settingOps'
 
 /**
  * Assemble this turn's tools (along with the sandbox base, ask form channel, delivery ledger).
@@ -540,6 +541,18 @@ export function rigTurnTools(io: {
     ...(io.channel ? { channel: io.channel } : {}),
   })
   sandboxBase.chat = sendGate.chat
+  // Setting module center (role + work); logic lives in roleWork/settingOps (see createSettingOps)
+  sandboxBase.setting = createSettingOps({
+    getLatest,
+    set,
+    conversationId: target.conversationId,
+    ...(target.goalId ? { goalId: target.goalId } : {}),
+    voice,
+    roleName,
+    appendChannel,
+  })
+  // work's sandbox snapshot was taken before this group existed; attach it to both layers
+  workSandboxBase.setting = sandboxBase.setting
   /**
    * ask bubble: the host must turn one inquiry into a **channel message**, not just press it above
    * the input box.
