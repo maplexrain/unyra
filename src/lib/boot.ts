@@ -152,6 +152,8 @@ let hooksInstalled = false
  */
 function installFlushHooks(): void {
   if (hooksInstalled) return
+  // Node-side module evaluation (unit tests / tooling) has no DOM to hook into.
+  if (typeof window === 'undefined' || typeof document === 'undefined') return
   hooksInstalled = true
 
   window.addEventListener('beforeunload', () => flushCommitsSync())

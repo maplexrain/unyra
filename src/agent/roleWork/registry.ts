@@ -10,6 +10,7 @@
 import type { AgentProfileId } from '../agentProfile'
 import type {
   ChannelAsk,
+  ChannelSetting,
   ChannelExtra,
   ChannelLink,
   ChannelMessage,
@@ -104,6 +105,7 @@ export function normalizeChannels(raw: unknown): ChannelMessage[] | undefined {
         ? `${m.text.trimEnd()}\n\n---\n\n${legacyDetail}`
         : m.text
     const ask = normalizeChannelAsk(m.ask)
+    const setting = normalizeChannelSetting(m.setting)
     const delivery = normalizeDelivery(m.delivery)
     const suggest = normalizeSuggest(m.suggest)
     const extra = normalizeChannelExtra(m.extra)
@@ -128,6 +130,7 @@ export function normalizeChannels(raw: unknown): ChannelMessage[] | undefined {
       ts: typeof m.ts === 'number' ? m.ts : Date.now(),
       ...(m.attachments ? { attachments: m.attachments } : {}),
       ...(ask ? { ask } : {}),
+      ...(setting ? { setting } : {}),
       ...(m.quoteMessageId ? { quoteMessageId: m.quoteMessageId } : {}),
       ...(cc.length ? { cc } : {}),
       ...(mention ? { mention } : {}),
@@ -143,6 +146,26 @@ export function normalizeChannels(raw: unknown): ChannelMessage[] | undefined {
   }
   const kept = out.slice(-CHANNEL_CAP)
   return kept.length ? kept : undefined
+}
+
+/** Setting-change bubble (ChannelSetting): keep only well-formed entries across reloads. */
+function normalizeChannelSetting(raw: unknown): ChannelSetting | undefined {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined
+  const r = raw as Partial<ChannelSetting>
+  if (typeof r.id !== 'string' || !r.id) return undefined
+  if (typeof r.moduleId !== 'string' || !r.moduleId.trim()) return undefined
+  if (typeof r.description !== 'string') return undefined
+  if (!r.patch || typeof r.patch !== 'object' || Array.isArray(r.patch)) return undefined
+  const status = r.status === 'applied' || r.status === 'failed' ? r.status : 'pending'
+  return {
+    id: r.id,
+    moduleId: r.moduleId.trim(),
+    description: r.description,
+    patch: { ...(r.patch as Record<string, unknown>) },
+    status,
+    ...(typeof r.moduleTitle === 'string' && r.moduleTitle.trim() ? { moduleTitle: r.moduleTitle.trim() } : {}),
+    ...(typeof r.error === 'string' && r.error ? { error: r.error } : {}),
+  }
 }
 
 /** Extra data beyond the body (workflow instruction card / long tool output) needs its text and title across reloads. */

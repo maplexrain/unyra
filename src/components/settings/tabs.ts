@@ -18,11 +18,12 @@ import {
   PlugZap,
   Terminal,
   RefreshCw,
+  SlidersHorizontal,
 } from 'lucide-react'
 import { isDevUnlocked } from '../../lib/devMode'
 import { isWeb } from '../../lib/native'
 
-export type TabKey = 'ai' | 'appearance' | 'doc-design' | 'input' | 'reminder' | 'notify' | 'performance' | 'window' | 'storage' | 'migration' | 'plugins' | 'update' | 'about' | 'dev'
+export type TabKey = 'ai' | 'appearance' | 'center' | 'doc-design' | 'input' | 'reminder' | 'notify' | 'performance' | 'window' | 'storage' | 'migration' | 'plugins' | 'update' | 'about' | 'dev'
 
 export interface SubTab {
   key: string
@@ -50,8 +51,8 @@ export const loadSavedTab = (): TabKey => {
     if (v === 'dev') return isDevUnlocked() ? 'dev' : 'ai'
     if (isWeb() && (v === 'window' || v === 'update')) return 'ai'
     const keys: TabKey[] = isWeb()
-      ? ['ai', 'appearance', 'doc-design', 'input', 'reminder', 'notify', 'performance', 'storage', 'migration', 'plugins', 'about']
-      : ['ai', 'appearance', 'doc-design', 'input', 'reminder', 'notify', 'performance', 'window', 'storage', 'migration', 'plugins', 'update', 'about']
+      ? ['ai', 'appearance', 'center', 'doc-design', 'input', 'reminder', 'notify', 'performance', 'storage', 'migration', 'plugins', 'about']
+      : ['ai', 'appearance', 'center', 'doc-design', 'input', 'reminder', 'notify', 'performance', 'window', 'storage', 'migration', 'plugins', 'update', 'about']
     return keys.includes(v as TabKey) ? (v as TabKey) : 'ai'
   } catch {
     return 'ai'
@@ -94,6 +95,8 @@ const ALL_TABS: SettingsTabItem[] = [
     label: '设计',
     icon: Layers,
   },
+  // Setting module center: unified view of every registered setting module (same registry the agent edits via api.setting.*)
+  { key: 'center', label: '设置中心', icon: SlidersHorizontal },
   // 'Input' = keyboard and microphone: rebinding, speech-to-text. Both are 'how words are fed into this app',
   // and grouping them together makes them findable (the tutoring-mode toggle lives in Appearance; it governs display)
   { key: 'input', label: '输入', icon: Keyboard },

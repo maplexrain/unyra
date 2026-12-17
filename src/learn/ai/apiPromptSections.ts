@@ -40,6 +40,7 @@ export const ROLE_TOOL_CAPABILITIES_GUIDE = [
   '- **`api.node` (data tree, **read-only in this session**)**: `list()` (current goal structure) / `get(id | path)` (read node and content) / `search(pattern, { flags?, kind? })` (regex search title, body, tags); create / update / delete are not open to the role — dispatch work to change the tree',
   '- **`api.work` (work sessions)**: `list()` / `status(id)` / `create({ name? })` / `send({ id, refMessageIds?, text?, workflow?, replyMode? })` / `stop(id)` / `kill(id)`; `id` is the addressing key, `name` is display-only',
   '- **`api.chat` (channel chat)**: `send({ channel, to?, cc?, mention?, text, title?, suggest?, messageId?, deliveryFrom?, attachments?, extra?, final?, silent?, replyMode? })`; `suggest` is next-step suggestions for the user (user voice, at most 4 items, each ≤60 characters, only on user / group messages; clicking one sends it back as a user message)',
+  '- **`api.setting` (application settings)**: `list()` (registered setting modules with signature and current values) / `search(pattern)` (regex over module id, title, description and option fields) / `set(id, options, description?)`; find the stable module id first, then set: a setting bubble with the editable form is posted to the current chat channel and the change applies ~500 ms later; pass a short description of what you changed',
   '',
   '### Delivery registration discipline',
   '- **Keep the ledger truthful**: created / modified / deleted files go into `files` one by one (`path` + `action`), and web pages actually read go into `sources` one by one (`title` + `http(s)` URL). **If there are no sources, pass `sources: []`**: local-only creation and edits to your own documents belong here; fabricated URLs are rejected by the sandbox immediately.',
@@ -105,7 +106,7 @@ export function workDelegationSectionFor(role: AgentProfileId): string {
     '',
     'Look up methods on work with `api.<group>.__help()`; you only decide whether to dispatch and to which work.',
     '',
-    '**These domain APIs are not in the role\'s sandbox**: the role only has `node.list / node.get / node.search` (read-only), `memory / tmp / web / work / chat / agent / delivery / workflow` + top-level `see / fetch / compact` + `help`; fixed web access goes through `api.web.*` / `api.fetch`, and calling other domain methods directly will be rejected as "no such api" — only `api.work.create` / `api.work.send` may dispatch, never call directly. Work reports back with `api.host.send`.',
+    '**These domain APIs are not in the role\'s sandbox**: the role only has `node.list / node.get / node.search` (read-only), `memory / tmp / web / work / chat / agent / delivery / workflow / setting` + top-level `see / fetch / compact` + `help`; fixed web access goes through `api.web.*` / `api.fetch`, and calling other domain methods directly will be rejected as "no such api" — only `api.work.create` / `api.work.send` may dispatch, never call directly. Work reports back with `api.host.send`.',
   ]
     .filter((part) => part !== '')
     .join('\n')

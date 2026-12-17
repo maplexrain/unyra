@@ -18,11 +18,14 @@ export function quoteInfoOf(m: {
   text: string
   from: { name: string }
   ask?: unknown
+  setting?: unknown
   attachments?: { images?: unknown[]; files?: unknown[] }
 }): ChannelQuoteInfo {
   const compact = m.text.replace(/\s+/g, ' ').trim()
   const short = compact.length > 88 ? compact.slice(0, 88) + '…' : compact
-  const fallback = m.ask
+  const fallback = m.setting
+    ? t('［设置］')
+    : m.ask
     ? t('［表单］')
     : m.attachments?.images?.length
       ? t('［图片］')

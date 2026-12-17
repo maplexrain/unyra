@@ -27,6 +27,7 @@ import { installHost } from './api/host'
 import { installSee } from './api/see'
 import { installUi } from './api/ui'
 import { installRoleWork } from './api/roleWork'
+import { installSetting } from './api/setting'
 import { installFiles } from './api/files'
 import { installProcess } from './api/process'
 import { installPathList } from './api/pathList'
@@ -108,6 +109,8 @@ export function buildApi(opts: SandboxOptions, log: SandboxCall[] = []): BuiltAp
   installUi(api, opts, log)
   // role-work: the role's work.* / chat.*, the work's host.*
   installRoleWork(api, opts, log)
+  // Setting module center: setting.list / setting.search / setting.set (role + work)
+  installSetting(api, opts, log)
   // Real filesystem domain: files.* (the path mapping and chat.json hard block sensitive rules are in api/files.ts)
   installFiles(api, opts, log)
 

@@ -11,7 +11,7 @@ import { type Appearance } from '../../lib/appearance'
 import { t } from '../../i18n'
 import Switch from '../Switch'
 
-const PRESET_FONTS = [
+export const PRESET_FONTS = [
   { label: '系统默认 (跟随系统)', value: '' },
   { label: '微软雅黑 (Microsoft YaHei)', value: "'Microsoft YaHei', sans-serif" },
   { label: '苹方 (PingFang SC)', value: "'PingFang SC', sans-serif" },

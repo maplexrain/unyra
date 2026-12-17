@@ -23,6 +23,7 @@ import { AGENT_ROSTER_META } from '../../learn/agent-team/agentRoster'
 import { AgentAvatarGlyph } from '../../learn/agent-team/AgentAvatarGlyph'
 import { BubbleBody } from './BubbleBody'
 import { AskBubble } from './AskBubble'
+import { SettingBubble } from './SettingBubble'
 import { ChannelAttachments, ChannelExtraBlock } from './ChannelExtras'
 import { ChannelQuoteChip, quoteInfoOf, stripChannelQuoteBlock } from './ChannelQuoteChip'
 import { DeliveryBlock } from './DeliveryBlock'
@@ -237,6 +238,8 @@ export function RoleChatView({
         onExpire={onAskExpire ? () => onAskExpire(m.ask!.id) : undefined}
         onHover={onAskHover ? (hovering) => onAskHover(m.ask!.id, hovering) : undefined}
       />
+    ) : m.setting ? (
+      <SettingBubble setting={m.setting} actorName={nameOf(m)} />
     ) : bubbleVisible ? (
       <div
         data-role-bubble

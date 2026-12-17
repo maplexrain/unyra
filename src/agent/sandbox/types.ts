@@ -64,6 +64,7 @@ export type {
 
 /* ---------- web / see ---------- */
 export type { WebOps } from './types/web'
+export type { SettingOps } from './types/setting'
 export type { SeeRequest } from './types/see'
 
 /* ---------- memory / schedule / compact ---------- */

@@ -222,6 +222,28 @@ export interface ChannelAsk {
   answers?: AskAnswers
 }
 
+export type ChannelSettingStatus = 'pending' | 'applied' | 'failed'
+
+/**
+ * A setting-change bubble in the channel (produced by api.setting.set): shows what was changed
+ * and renders the module's form so the user can adjust it right inside the bubble. The patch
+ * is applied ~500 ms after the bubble is posted; status flips pending → applied / failed.
+ */
+export interface ChannelSetting {
+  id: string
+  /** Stable id of the setting module (see src/settings) */
+  moduleId: string
+  /** Module title snapshot at the time of change (fallback label if the module is unregistered) */
+  moduleTitle?: string
+  /** Short description of this change shown on the bubble */
+  description: string
+  /** The options passed to this set call */
+  patch: Record<string, unknown>
+  status: ChannelSettingStatus
+  /** Failure reason when status === 'failed' */
+  error?: string
+}
+
 /** One channel record: all the role's inbound/outbound traffic lives here; the chat layer reads it only, never tools/thinking. */
 export interface ChannelMessage {
   id: string
@@ -249,6 +271,8 @@ export interface ChannelMessage {
   extra?: ChannelExtra
   /** Structured ask bubble; when present the body is just a lead-in, and the UI draws the form and countdown */
   ask?: ChannelAsk
+  /** Setting-change bubble (api.setting.set); renders the module form inline */
+  setting?: ChannelSetting
   /** Id of the user message quoted/forwarded by work.send / chat.send */
   quoteMessageId?: string
   /** CC recipients: context only, no activation, no new turn (a message may cc several) */

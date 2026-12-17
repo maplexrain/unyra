@@ -607,6 +607,23 @@ If host.send was not called before the round ends, the host auto-returns the las
     ],
   ),
 
+  g(
+    'setting',
+    'Application settings',
+    'Role & work: list / search registered setting modules and change app settings (api.setting.list / search / set).',
+    `Every configurable app setting is registered in the setting center under a stable id; a module declares its option fields, current values, and a form component.
+**Always list or search first, then set by the stable id** — never guess ids or option keys.
+setting.list returns all modules with their signature (option keys + types) and current values.
+setting.search runs a regular expression over id / title / description / field names / descriptions / option labels.
+setting.set(id, options, description?) validates options against the module schema, posts an interactive setting bubble into the **current chat channel** (group or DM, mirroring the newest inbound message), waits ~500 ms so the user can see the change appear, then applies it and updates the bubble. Always pass a short description of what changed and why — it is shown on the bubble; the user may also adjust values directly in the bubble form. The call resolves after the setting has been applied.`,
+    [
+      a('list', 'setting.list()', 'List registered setting modules, their callable signatures and current values', 'Returns { ok, modules: [{ id, title, description, signature, fields, current }] }; fields lists each option key / type / label / description (and select options or min..max); signature is the exact api.setting.set call shape for that module. Call this before setting anything.', `const { modules } = await api.setting.list()
+// modules[0].signature → api.setting.set("appearance.theme", { theme?: "system" | "light" | ... })`, { trap: 'ids are stable identifiers like "notify.agent", not titles; copy them from here, never translate or invent.' }),
+      a('search', 'setting.search(pattern)', 'Regex search setting modules (id / title / description / field text)', 'pattern is a regular expression (case-insensitive), matched against module id, title, description, and every field key / label / description / option label / value. Returns { ok, modules } in the same shape as list. Use it when you only know what the setting is about (e.g. "主题|配色").', `const { modules } = await api.setting.search("主题|配色")`),
+      a('set', 'setting.set(id, options, description?)', 'Change a setting module; posts an interactive bubble in the current chat channel', 'id is the stable module id from list / search; options is an object of { optionKey: value } pairs matching the module schema (any subset of its fields); description is a short user-facing note about this change shown on the setting bubble (optional, defaults to the module title). The bubble (with the module form so the user can adjust it) is posted to the current channel — group if the newest inbound message came from group chat, otherwise the user DM — and the change is applied ~500 ms later after the bubble is visible; the call resolves once applied with { ok, id, applied, current } or { ok:false, error }.', `await api.setting.set("appearance.theme", { theme: "dark" }, "把界面换成深色主题")`, { trap: 'id and option keys are case-sensitive schema keys; invalid options fail without posting a bubble; the user sees and can re-adjust the bubbled form, so do not also chat.send the same settings summary.' }),
+    ],
+  ),
+
   /* ---------- Compat / internal: not in the Worker list ---------- */
 ]
 
