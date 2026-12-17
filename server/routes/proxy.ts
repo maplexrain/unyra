@@ -1,17 +1,14 @@
 import { Hono } from 'hono'
-import { ORIGIN_PARAM, originSet, parseOrigin } from '../../electron/proxy-core'
+import { ORIGIN_PARAM, parseOrigin } from '../../electron/proxy-core'
+import {
+  getServerAllowedHosts,
+  isServerOriginAllowed,
+  setServerAllowedHosts,
+} from '../rpc/proxyState'
+
+export { getServerAllowedHosts, setServerAllowedHosts } from '../rpc/proxyState'
 
 export const proxyRouter = new Hono()
-
-let allowedOrigins = new Set<string>()
-
-export function setServerAllowedHosts(hosts: string[]): void {
-  allowedOrigins = originSet(hosts)
-}
-
-export function getServerAllowedHosts(): string[] {
-  return [...allowedOrigins].sort()
-}
 
 proxyRouter.post('/setHosts', async (c) => {
   const body = (await c.req.json().catch(() => ({}))) as { hosts?: string[] }
@@ -39,8 +36,7 @@ proxyRouter.all('/*', async (c) => {
     return c.json({ error: '缺少或不合法的代理目标源 (__moji_origin)' }, 400)
   }
 
-  // If the whitelist is non-empty, verify the origin is allowed (if the whitelist has not synced yet after startup, common AI endpoints or the dev environment pass through)
-  if (allowedOrigins.size > 0 && !allowedOrigins.has(origin)) {
+  if (!isServerOriginAllowed(origin)) {
     return c.json({ error: `代理目标未在放行白名单内: ${origin}` }, 403)
   }
 

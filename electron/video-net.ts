@@ -20,7 +20,7 @@
  * arrives.
  */
 
-import { ipcMain } from 'electron'
+import { rpcMain } from './rpc/main'
 import { t } from './i18n'
 import type { VideoApiFetchResult, VideoStreamOpenResult } from '../shared/ipc'
 
@@ -118,6 +118,6 @@ function openStream(url: unknown, headers: unknown): VideoStreamOpenResult {
 
 /** Register the two IPC channels (attached before app ready, same rule as registerWebIpc) */
 export function registerVideoIpc(): void {
-  ipcMain.handle('video:fetch', (_e, url: unknown, headers: unknown) => videoFetch(url, headers))
-  ipcMain.handle('video:openStream', (_e, url: unknown, headers: unknown) => openStream(url, headers))
+  rpcMain.handle('video:fetch', (_e, url: unknown, headers: unknown) => videoFetch(url, headers))
+  rpcMain.handle('video:openStream', (_e, url: unknown, headers: unknown) => openStream(url, headers))
 }

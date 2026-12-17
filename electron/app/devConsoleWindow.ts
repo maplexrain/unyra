@@ -10,7 +10,8 @@
  * main-window renderer's console-message is attached by windows.ts before page load. When the
  * console opens late, the ring buffer is replayed first.
  */
-import { BrowserWindow, ipcMain } from 'electron'
+import { rpcMain } from '../rpc/main'
+import { BrowserWindow } from 'electron'
 import path from 'node:path'
 import { t } from '../i18n'
 import { DEV_SERVER_URL } from './startup'
@@ -108,7 +109,7 @@ export async function openDevConsoleWindow(): Promise<DevConsoleOpenResult> {
 
 /** Dev console IPC: only the main window may open it; only the console window may read the log snapshot. */
 export function registerDevConsoleIpc(): void {
-  ipcMain.handle('dev:open', (event) => {
+  rpcMain.handle('dev:open', (event) => {
     const host = mainWindow()
     if (!host || host.isDestroyed() || event.sender !== host.webContents) {
       return { ok: false, error: t('只能在主窗口打开开发者控制台') }
@@ -116,7 +117,7 @@ export function registerDevConsoleIpc(): void {
     return openDevConsoleWindow()
   })
 
-  ipcMain.handle('dev:logs', (event) => {
+  rpcMain.handle('dev:logs', (event) => {
     if (!devConsoleWindow || devConsoleWindow.isDestroyed()) return []
     if (event.sender !== devConsoleWindow.webContents) return []
     return devLogSnapshot()

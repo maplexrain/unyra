@@ -1,7 +1,9 @@
 import { Hono } from 'hono'
+import { dispatchServerRpc, registerAllServerRpc } from '../rpc'
 import { getFocusedAppName } from '../../electron/app/focusedApp'
 
 export const guardRouter = new Hono()
+registerAllServerRpc()
 
 // Minimal valid grayscale 1x1 JPEG used as fallback
 const PLACEHOLDER_JPEG =
@@ -206,7 +208,7 @@ Write-Output $b64;
 }
 
 guardRouter.get('/focusedApp', async (c) => {
-  const app = await getFocusedAppName()
+  const app = await dispatchServerRpc<string>('window:getFocusedApp', [])
   return c.json({ ok: true, app })
 })
 

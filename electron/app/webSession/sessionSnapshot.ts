@@ -3,7 +3,8 @@
  * Accessibility tree → element list with refs; page execution has only one seam: fixed functions +
  * value arguments.
  */
-import { ipcMain, type Debugger } from 'electron'
+import { rpcMain } from '../../rpc/main'
+import { type Debugger } from 'electron'
 import { axNodesToElements, type AxRawNode } from '../../../shared/axTree'
 import type {
   WebDomOpResult,
@@ -150,7 +151,7 @@ async function callOnElement<T>(
 }
 
 export function registerSnapshotIpc(): void {
-  ipcMain.handle('web:snapshot', async (_e, wcId: number): Promise<WebSnapshotResult> => {
+  rpcMain.handle('web:snapshot', async (_e, wcId: number): Promise<WebSnapshotResult> => {
     const wc = guestOf(wcId)
     if (!wc) return { error: '这一页签的网页已经不在了' }
     try {
@@ -181,7 +182,7 @@ export function registerSnapshotIpc(): void {
   })
 
   // Scroll the page to the target element and highlight it (browser.point): anchor jump + short pulsing outline
-  ipcMain.handle(
+  rpcMain.handle(
     'web:point',
     async (
       _e,
@@ -206,7 +207,7 @@ export function registerSnapshotIpc(): void {
   )
 
   // Controlled DOM ops (browser.dom): fixed functions + value arguments, no arbitrary JS hole
-  ipcMain.handle(
+  rpcMain.handle(
     'web:domOp',
     async (_e, wcId: number, ref: number, op: string, arg?: string): Promise<WebDomOpResult> => {
       const spec = DOM_OPS[String(op ?? '')]
@@ -247,7 +248,7 @@ export function registerSnapshotIpc(): void {
   )
 
   // Whole-page HTML (first step of browser.read): the renderer runs it through the same markdown pipeline as webFetch
-  ipcMain.handle('web:readHtml', async (_e, wcId: number): Promise<WebReadHtmlResult> => {
+  rpcMain.handle('web:readHtml', async (_e, wcId: number): Promise<WebReadHtmlResult> => {
     const wc = guestOf(wcId)
     if (!wc) return { error: '这一页签的网页已经不在了' }
     try {
@@ -268,7 +269,7 @@ export function registerSnapshotIpc(): void {
 
   // Region text (browser.text): read rendered innerText by ref/selector — the only text channel on SPAs,
   // when the extraction pipeline cannot handle a pure-frontend page (web:readHtml path), rely on it rather than screenshots
-  ipcMain.handle('web:text', async (_e, wcId: number, target: unknown): Promise<WebTextResult> => {
+  rpcMain.handle('web:text', async (_e, wcId: number, target: unknown): Promise<WebTextResult> => {
     const wc = guestOf(wcId)
     if (!wc) return { error: '这一页签的网页已经不在了' }
     const t = (target ?? {}) as { ref?: unknown; selector?: unknown; maxChars?: unknown }
@@ -300,7 +301,7 @@ export function registerSnapshotIpc(): void {
   })
 
   // Scroll the page (browser.scroll): the infinite-scroll feed engine; refs go through the ledger, by/to through evaluate fixed functions
-  ipcMain.handle('web:scroll', async (_e, wcId: number, raw: unknown): Promise<WebScrollResult> => {
+  rpcMain.handle('web:scroll', async (_e, wcId: number, raw: unknown): Promise<WebScrollResult> => {
     const wc = guestOf(wcId)
     if (!wc) return { error: '这一页签的网页已经不在了' }
     const req = (raw ?? {}) as WebScrollReq

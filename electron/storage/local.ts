@@ -173,6 +173,7 @@ export async function writeLocalBytes(
     let buf: Buffer
     if (bytes instanceof Uint8Array) buf = Buffer.from(bytes)
     else if (bytes instanceof ArrayBuffer) buf = Buffer.from(bytes)
+    else if (typeof bytes === 'string') buf = Buffer.from(bytes, 'base64')
     else return { ok: false, error: t('保存失败：没有拿到文档内容') }
     if (buf.length > MEDIA_MAX_BYTES) return { ok: false, error: t('文件太大（超过 200MB），保存失败') }
     await fsp.writeFile(p, buf)

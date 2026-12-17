@@ -1,5 +1,6 @@
 /** Register main-process IPC channels for base.files.* and base.process.*. */
-import { BrowserWindow, dialog, ipcMain } from 'electron'
+import { rpcMain } from '../rpc/main'
+import { BrowserWindow, dialog } from 'electron'
 import {
   baseFileCopy,
   baseFileDelete,
@@ -46,31 +47,31 @@ function broadcastFileChanged(filePath: string, action: 'write' | 'edit' | 'dele
 export function registerBaseIpc(): void {
 
   // base.files.* channels
-  ipcMain.handle('base:files:read', (_e, p: unknown, opts: unknown) =>
+  rpcMain.handle('base:files:read', (_e, p: unknown, opts: unknown) =>
     baseFileRead(p, opts as { encoding?: 'utf8' | 'base64' | 'binary'; maxBytes?: number }),
   )
-  ipcMain.handle('base:files:write', async (_e, p: unknown, content: unknown, opts: unknown) => {
+  rpcMain.handle('base:files:write', async (_e, p: unknown, content: unknown, opts: unknown) => {
     const res = await baseFileWrite(p, content, opts as { encoding?: 'utf8' | 'base64'; overwrite?: boolean })
     if (res.ok) {
       broadcastFileChanged(String(p ?? ''), 'write', typeof content === 'string' ? content : undefined)
     }
     return res
   })
-  ipcMain.handle('base:files:edit', async (_e, p: unknown, opts: unknown) => {
+  rpcMain.handle('base:files:edit', async (_e, p: unknown, opts: unknown) => {
     const res = await baseFileEdit(p, opts as { replace?: { target: string; replacement: string; all?: boolean }; content?: string; start?: number; end?: number })
     if (res.ok) {
       broadcastFileChanged(String(p ?? ''), 'edit')
     }
     return res
   })
-  ipcMain.handle('base:files:list', (_e, p: unknown, opts?: unknown) => baseFileList(p, opts as { trusted?: boolean }))
-  ipcMain.handle('base:files:stat', (_e, p: unknown, opts?: unknown) => baseFileStat(p, opts as { trusted?: boolean }))
-  ipcMain.handle('base:files:mkdir', (_e, p: unknown) => baseFileMkdir(p))
-  ipcMain.handle('base:files:copy', (_e, from: unknown, to: unknown, opts: unknown) =>
+  rpcMain.handle('base:files:list', (_e, p: unknown, opts?: unknown) => baseFileList(p, opts as { trusted?: boolean }))
+  rpcMain.handle('base:files:stat', (_e, p: unknown, opts?: unknown) => baseFileStat(p, opts as { trusted?: boolean }))
+  rpcMain.handle('base:files:mkdir', (_e, p: unknown) => baseFileMkdir(p))
+  rpcMain.handle('base:files:copy', (_e, from: unknown, to: unknown, opts: unknown) =>
     baseFileCopy(from, to, opts as { overwrite?: boolean }),
   )
-  ipcMain.handle('base:files:move', (_e, from: unknown, to: unknown) => baseFileMove(from, to))
-  ipcMain.handle('base:files:delete', async (_e, p: unknown) => {
+  rpcMain.handle('base:files:move', (_e, from: unknown, to: unknown) => baseFileMove(from, to))
+  rpcMain.handle('base:files:delete', async (_e, p: unknown) => {
     const res = await baseFileDelete(p)
     if (res.ok) {
       broadcastFileChanged(String(p ?? ''), 'delete')
@@ -95,37 +96,37 @@ export function registerBaseIpc(): void {
     }
   })
 
-  ipcMain.handle('base:process:create', (_e, opts: unknown) =>
+  rpcMain.handle('base:process:create', (_e, opts: unknown) =>
     baseProcessCreate(opts as BaseProcessCreateOpts),
   )
-  ipcMain.handle('base:process:start', (_e, id: unknown) => baseProcessStart(String(id ?? '')))
-  ipcMain.handle('base:process:status', (_e, id: unknown) => baseProcessStatus(String(id ?? '')))
-  ipcMain.handle('base:process:output', (_e, id: unknown, opts: unknown) =>
+  rpcMain.handle('base:process:start', (_e, id: unknown) => baseProcessStart(String(id ?? '')))
+  rpcMain.handle('base:process:status', (_e, id: unknown) => baseProcessStatus(String(id ?? '')))
+  rpcMain.handle('base:process:output', (_e, id: unknown, opts: unknown) =>
     baseProcessOutput(String(id ?? ''), opts as { offset?: number; reset?: boolean }),
   )
-  ipcMain.handle('base:process:stop', (_e, id: unknown, opts: unknown) =>
+  rpcMain.handle('base:process:stop', (_e, id: unknown, opts: unknown) =>
     baseProcessStop(String(id ?? ''), opts as { timeoutMs?: number; force?: boolean }),
   )
-  ipcMain.handle('base:process:list', () => baseProcessList())
-  ipcMain.handle('base:process:get', (_e, id: unknown) => baseProcessGet(String(id ?? '')))
-  ipcMain.handle('base:process:wait', (_e, id: unknown, opts: unknown) =>
+  rpcMain.handle('base:process:list', () => baseProcessList())
+  rpcMain.handle('base:process:get', (_e, id: unknown) => baseProcessGet(String(id ?? '')))
+  rpcMain.handle('base:process:wait', (_e, id: unknown, opts: unknown) =>
     baseProcessWait(String(id ?? ''), opts as BaseProcessWaitOpts),
   )
-  ipcMain.handle('base:process:run', (_e, opts: unknown) =>
+  rpcMain.handle('base:process:run', (_e, opts: unknown) =>
     baseProcessRun(opts as BaseProcessRunOpts),
   )
-  ipcMain.handle('base:process:delete', (_e, id: unknown) => baseProcessDelete(String(id ?? '')))
+  rpcMain.handle('base:process:delete', (_e, id: unknown) => baseProcessDelete(String(id ?? '')))
 
   // MCP client channels (stdio child process / Streamable HTTP):
   // The renderer only passes config + method and args; connection reuse and JSON-RPC happen in the main process
-  ipcMain.handle('base:mcp:call', (_e, req: unknown) => mcpCall(req as McpCallRequest))
+  rpcMain.handle('base:mcp:call', (_e, req: unknown) => mcpCall(req as McpCallRequest))
 
   // File operations on project node paths (declaration = authorization; see electron/base/projectFiles and learn/projects)
-  ipcMain.handle('project:fs', (_e, req: unknown) => projectFsRun(req))
+  rpcMain.handle('project:fs', (_e, req: unknown) => projectFsRun(req))
 
   // Project-path picker dialog: let the user choose a real path in the system directory picker instead of typing it
   // (createDirectory attribute = allow creating folders in the dialog on macOS). Cancel returns { canceled: true }.
-  ipcMain.handle('project:pickDirectory', async () => {
+  rpcMain.handle('project:pickDirectory', async () => {
     const win = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0] ?? undefined
     const { canceled, filePaths } = await dialog.showOpenDialog(win!, {
       title: '选择要交给超级导师的项目目录',

@@ -3,7 +3,8 @@
  * supports pinning multiple screenshots, each a fully independent frameless, always-on-top native
  * window. Not attached to the main window; drag, resize, copy, save, and close independently.
  */
-import { BrowserWindow, ipcMain, dialog } from 'electron'
+import { rpcMain } from '../rpc/main'
+import { BrowserWindow, dialog } from 'electron'
 import fsp from 'node:fs/promises'
 import path from 'node:path'
 import { t } from '../i18n'
@@ -111,25 +112,25 @@ export function closeAllPinWindows(): void {
 
 export function registerPinIpc(): void {
   // Get data for a given sticker window
-  ipcMain.handle('pin:getData', (_e, id: string) => {
+  rpcMain.handle('pin:getData', (_e, id: string) => {
     const record = pinnedWindows.get(id)
     return record?.data ?? null
   })
 
   // Close the sticker window
-  ipcMain.on('pin:close', (_e, id: string) => {
+  rpcMain.on('pin:close', (_e, id: string) => {
     closePinWindow(id)
   })
 
   // Copy the sticker image to the clipboard
-  ipcMain.handle('pin:copy', async (_e, id: string) => {
+  rpcMain.handle('pin:copy', async (_e, id: string) => {
     const record = pinnedWindows.get(id)
     if (!record) return { ok: false, error: t('贴图不存在') }
     return copyDataUrlToClipboard(record.data.dataUrl)
   })
 
   // Save the sticker to a file
-  ipcMain.handle('pin:save', async (_e, id: string) => {
+  rpcMain.handle('pin:save', async (_e, id: string) => {
     const record = pinnedWindows.get(id)
     if (!record) return { ok: false, error: t('贴图不存在') }
     try {
@@ -149,7 +150,7 @@ export function registerPinIpc(): void {
   })
 
   // First frame image of the sticker window rendered
-  ipcMain.on('pin:ready', (_e, id: string) => {
+  rpcMain.on('pin:ready', (_e, id: string) => {
     const record = pinnedWindows.get(id)
     if (record && !record.win.isDestroyed()) {
       record.win.showInactive()
@@ -158,7 +159,7 @@ export function registerPinIpc(): void {
   })
 
   // Mouse drag pans the sticker window
-  ipcMain.on('pin:move', (_e, payload: { id: string; dx: number; dy: number }) => {
+  rpcMain.on('pin:move', (_e, payload: { id: string; dx: number; dy: number }) => {
     const record = pinnedWindows.get(payload.id)
     if (!record || record.win.isDestroyed()) return
     const bounds = record.win.getBounds()
@@ -171,7 +172,7 @@ export function registerPinIpc(): void {
   })
 
   // Mouse wheel zooms the sticker window
-  ipcMain.on('pin:zoom', (_e, payload: { id: string; zoomFactor: number }) => {
+  rpcMain.on('pin:zoom', (_e, payload: { id: string; zoomFactor: number }) => {
     const record = pinnedWindows.get(payload.id)
     if (!record || record.win.isDestroyed()) return
     const bounds = record.win.getBounds()

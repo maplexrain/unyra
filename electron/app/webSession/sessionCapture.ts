@@ -16,7 +16,8 @@
  * Split with sessionCdp: debug-channel attach, timeout, and occupancy yielding live there; this file
  * only handles the screenshot.
  */
-import { ipcMain, nativeImage, type NativeImage, type WebContents } from 'electron'
+import { rpcMain } from '../../rpc/main'
+import { nativeImage, type NativeImage, type WebContents } from 'electron'
 import type { WebCaptureRect, WebCaptureResult } from '../../../shared/ipc'
 import { cdp, ensureDebugger, guestOf } from './sessionCdp'
 
@@ -89,7 +90,7 @@ function okResult(img: NativeImage): WebCaptureResult {
 }
 
 export function registerCaptureIpc(): void {
-  ipcMain.handle('web:capture', async (_e, wcId: unknown, rect: unknown): Promise<WebCaptureResult> => {
+  rpcMain.handle('web:capture', async (_e, wcId: unknown, rect: unknown): Promise<WebCaptureResult> => {
     if (typeof wcId !== 'number' || !Number.isInteger(wcId) || wcId <= 0) {
       return { ok: false, error: '网页进程 id 不合法' }
     }

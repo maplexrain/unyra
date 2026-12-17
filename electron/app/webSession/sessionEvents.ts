@@ -3,6 +3,7 @@
  * forwarded to main window), new-window interception, context menu (injected custom-drawn; see
  * ./guestMenu), before-input-event shortcut forwarding.
  */
+import { rpcMain } from '../../rpc/main'
 import { ipcMain, shell, webContents, type WebContents } from 'electron'
 import { canOpenExternal } from '../../link-core'
 import { BUILTIN_FORWARD_COMBOS, canonicalComboOf, guestKeyPayloadOf, normalizeForwardList } from '../../../shared/keyForward'
@@ -45,7 +46,7 @@ function pushHostKeys(): void {
   }
 }
 
-/** Forwarded set pushed by the host (see ipcMain.on('web:forward-keys')) */
+/** Forwarded set pushed by the host (see rpcMain.on('web:forward-keys')) */
 function setForwardCombos(list: unknown): void {
   forwardCombos = new Set(normalizeForwardList(list))
   pushHostKeys()
@@ -227,7 +228,7 @@ export function registerGuestInputIpc(): void {
    * can only be re-injected from here. Pure data only (action name / label / SVG string), truncated to
    * caps, so one plugin cannot blow up the menu.
    */
-  ipcMain.on('web:plugin-selection-items', (_e, raw: unknown) => {
+  rpcMain.on('web:plugin-selection-items', (_e, raw: unknown) => {
     if (!Array.isArray(raw)) return
     const items = raw
       .filter((it): it is Record<string, unknown> => !!it && typeof it === 'object')
@@ -248,7 +249,7 @@ export function registerGuestInputIpc(): void {
    * re-pushed on rebind. Strings stored and compared only; no execution capability — forging this at most
    * withholds a few keys from the web page in the main process.
    */
-  ipcMain.on('web:forward-keys', (_e, list: unknown) => setForwardCombos(list))
+  rpcMain.on('web:forward-keys', (_e, list: unknown) => setForwardCombos(list))
 
   /*
    * The guest's preload is up (electron/guestPreload): record it, send the combo table back to it, and

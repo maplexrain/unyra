@@ -4,7 +4,7 @@
  * { reqId } replay + toTmp full text), plus browser.waitFor (fixed-predicate polling) and the
  * web:fastTranslate entry (core in sessionTranslate).
  */
-import { ipcMain } from 'electron'
+import { rpcMain } from '../../rpc/main'
 import type {
   WebFastTranslateResult,
   WebLogDetailResult,
@@ -62,13 +62,13 @@ const PAGE_FETCH_FN =
 
 /** The four channels for log queries and direct requests (browser.logs / logDetail / fetch / record) */
 export function registerLogIpc(): void {
-  ipcMain.handle('web:logs', (_e, wcId: number, opts: unknown): WebLogsResult => {
+  rpcMain.handle('web:logs', (_e, wcId: number, opts: unknown): WebLogsResult => {
     const buf = logBuffers.get(Number(wcId))
     if (!buf) return { error: '这一页签的日志缓冲不在了（页签已关）——api.browser.tabs() 换个活页签' }
     return queryWebLogs(buf, sanitizeLogsQuery(opts))
   })
 
-  ipcMain.handle(
+  rpcMain.handle(
     'web:logDetail',
     async (_e, wcId: number, seq: number, opts: unknown): Promise<WebLogDetailResult> => {
       const buf = logBuffers.get(Number(wcId))
@@ -127,7 +127,7 @@ export function registerLogIpc(): void {
     },
   )
 
-  ipcMain.handle('web:record', (_e, wcId: number, action: string, opts: unknown): WebRecordResult => {
+  rpcMain.handle('web:record', (_e, wcId: number, action: string, opts: unknown): WebRecordResult => {
     const buf = logBuffers.get(Number(wcId))
     if (!buf) return { error: '这一页签的日志缓冲不在了（页签已关）——api.browser.tabs() 换个活页签' }
     if (action === 'start') {
@@ -146,7 +146,7 @@ export function registerLogIpc(): void {
     return { error: 'record 的动作只有 "start" / "stop"' }
   })
 
-  ipcMain.handle(
+  rpcMain.handle(
     'web:pageFetch',
     async (_e, wcId: number, raw: unknown): Promise<WebPageFetchResult> => {
       const wc = guestOf(wcId)
@@ -264,7 +264,7 @@ export function registerLogIpc(): void {
   // Wait until a condition holds (browser.waitFor): replacement for the "wait, fetch once more, still empty" loop.
   // Predicates are all fixed primitives — selector/text/url run fixed expressions in the page, networkIdle counts the pending ledger,
   // the agent cannot pass free JS. Poll every 250ms until satisfied or timeout; the timeout receipt carries the current page state (url) for deciding the next step.
-  ipcMain.handle('web:waitFor', async (_e, wcId: number, raw: unknown): Promise<WebWaitResult> => {
+  rpcMain.handle('web:waitFor', async (_e, wcId: number, raw: unknown): Promise<WebWaitResult> => {
     const wc = guestOf(wcId)
     if (!wc) return { error: '这一页签的网页已经不在了' }
     const req = (raw ?? {}) as WebWaitReq
@@ -335,7 +335,7 @@ export function registerLogIpc(): void {
     }
   })
 
-  ipcMain.handle(
+  rpcMain.handle(
     'web:fastTranslate',
     async (_e, payload: { text?: string; targetLang?: string }): Promise<WebFastTranslateResult> => {
       return fastTranslateCore(payload?.text ?? '', payload?.targetLang)

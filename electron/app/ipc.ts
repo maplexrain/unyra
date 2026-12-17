@@ -5,7 +5,8 @@
  * Channel names pair with the shapes exposed in preload (see electron/preload.ts); check there before
  * changing them.
  */
-import { app, BrowserWindow, desktopCapturer, dialog, ipcMain, nativeImage, Notification, screen, session, shell } from 'electron'
+import { rpcMain } from '../rpc/main'
+import { app, BrowserWindow, desktopCapturer, dialog, nativeImage, Notification, screen, session, shell } from 'electron'
 import fs from 'node:fs'
 import fsp from 'node:fs/promises'
 import path from 'node:path'
@@ -46,12 +47,12 @@ function targetWindow(event?: Electron.IpcMainEvent | Electron.IpcMainInvokeEven
 
 export function registerIpc(): void {
   // Renderer syncs the provider list; the main process tightens the llm-proxy allowlist accordingly
-  ipcMain.handle('llm-proxy:setHosts', (_e, hosts: unknown) => {
+  rpcMain.handle('llm-proxy:setHosts', (_e, hosts: unknown) => {
     if (!Array.isArray(hosts)) return allowedHostList()
     setAllowedHosts(hosts as string[])
     return allowedHostList()
   })
-  ipcMain.handle('llm-proxy:getHosts', () => allowedHostList())
+  rpcMain.handle('llm-proxy:getHosts', () => allowedHostList())
 
   /**
    * UI language change (`ui-locale`; see setUiLocale in preload). The renderer owns the language state;
@@ -60,14 +61,14 @@ export function registerIpc(): void {
    * machine-bound (global.yaml), so next launch the renderer reads it directly instead of waiting for
    * another push here.
    */
-  ipcMain.on('ui-locale', (_e, l: string) => {
+  rpcMain.on('ui-locale', (_e, l: string) => {
     setLocale(l)
     setUiLocale(l)
     rebuildAppMenu()
     rebuildTrayMenu()
   })
   // The renderer reads the stored value once at launch (see loadUiLocale in src/lib/uiLocale)
-  ipcMain.handle('ui-locale:get', () => uiLocale())
+  rpcMain.handle('ui-locale:get', () => uiLocale())
 
   /**
    * IME auto-switch (vim normal mode wants English passthrough; see src/lib/imeSwitch): goes through the
@@ -75,8 +76,8 @@ export function registerIpc(): void {
    * itself); read-back / switch are dispatch only; returns null/false when the helper is absent
    * (non-win32, WebUI).
    */
-  ipcMain.handle('ime:get', () => queryImeViaHelper())
-  ipcMain.handle('ime:set', (_e, hkl: unknown) =>
+  rpcMain.handle('ime:get', () => queryImeViaHelper())
+  rpcMain.handle('ime:set', (_e, hkl: unknown) =>
     setImeViaHelper(typeof hkl === 'number' && Number.isFinite(hkl) ? hkl : 0),
   )
 
@@ -96,22 +97,22 @@ export function registerIpc(): void {
   // Exam window (second BrowserWindow): open window, state push, event forwarding (see the "exam window" section)
   registerExamIpc()
 
-  ipcMain.handle('window:isMaximized', (event) => targetWindow(event)?.isMaximized() ?? false)
-  ipcMain.on('window:minimize', (event) => targetWindow(event)?.minimize())
-  ipcMain.on('window:toggleMaximize', (event) => {
+  rpcMain.handle('window:isMaximized', (event) => targetWindow(event)?.isMaximized() ?? false)
+  rpcMain.on('window:minimize', (event) => targetWindow(event)?.minimize())
+  rpcMain.on('window:toggleMaximize', (event) => {
     const win = targetWindow(event)
     if (!win) return
     if (win.isMaximized()) win.unmaximize()
     else win.maximize()
   })
-  ipcMain.on('window:close', (event) => targetWindow(event)?.close())
+  rpcMain.on('window:close', (event) => targetWindow(event)?.close())
 
   /*
    * Guard distraction warning "flash on top" (see flashMainWindow in mainWindow.ts): send-type is
    * enough — whether pinned needs no receipt; whatever the warning must do, the renderer already did.
    */
-  ipcMain.on('window:flashTop', () => flashMainWindow())
-  ipcMain.handle('window:getFocusedApp', () => getFocusedAppName())
+  rpcMain.on('window:flashTop', () => flashMainWindow())
+  rpcMain.handle('window:getFocusedApp', () => getFocusedAppName())
 
   /**
    * The renderer explicitly asks to "open this URL in the system browser".
@@ -122,7 +123,7 @@ export function registerIpc(): void {
    * first: the renderer can be modified via devtools, so this boundary cannot rely on its good behavior
    * alone.
    */
-  ipcMain.handle('shell:openExternal', (_e, url: unknown) => {
+  rpcMain.handle('shell:openExternal', (_e, url: unknown) => {
     if (typeof url !== 'string' || !canOpenExternal(url)) return false
     void shell.openExternal(url)
     return true
@@ -143,7 +144,7 @@ export function registerIpc(): void {
    * them. The fallback Notification may carry its own sound (macOS/Windows both have defaults); set
    * silent and let beep play it uniformly, to avoid two overlapping chimes.
    */
-  ipcMain.handle('notify', (_e, payload: unknown) => {
+  rpcMain.handle('notify', (_e, payload: unknown) => {
     const p = (payload ?? {}) as { title?: unknown; body?: unknown }
     if (typeof p.title !== 'string' || !p.title.trim()) return { ok: false, error: t('通知标题缺失') }
     const title = p.title
@@ -163,14 +164,14 @@ export function registerIpc(): void {
    * PNG; drawing happens on the renderer canvas (the main process has no DOM, and nativeImage cannot
    * parse SVG either).
    */
-  ipcMain.handle('app:logoSource', () => {
+  rpcMain.handle('app:logoSource', () => {
     try {
       return fs.readFileSync(logoSvgPath(), 'utf-8')
     } catch {
       return ''
     }
   })
-  ipcMain.handle('app:setAppIcon', (_e, dataUrl: unknown) => {
+  rpcMain.handle('app:setAppIcon', (_e, dataUrl: unknown) => {
     if (typeof dataUrl !== 'string' || !dataUrl.startsWith('data:image/png')) return false
     const image = nativeImage.createFromDataURL(dataUrl)
     if (image.isEmpty()) return false
@@ -182,7 +183,7 @@ export function registerIpc(): void {
    * process only handles setting it, tooltip, and context menu. On count=0 it uses the normal icon and
    * clears the unread summary.
    */
-  ipcMain.handle('app:setTrayUnread', (_e, payload: unknown) => {
+  rpcMain.handle('app:setTrayUnread', (_e, payload: unknown) => {
     if (!payload || typeof payload !== 'object') return false
     const record = payload as Record<string, unknown>
     const icon = typeof record.icon === 'string' ? record.icon : ''
@@ -211,7 +212,7 @@ export function registerIpc(): void {
    * When remember ("don't ask again" checked in the dialog) is true, store this choice directly as the
    * policy and do not ask next time.
    */
-  ipcMain.handle('window:closeDecision', (_e, action: unknown, remember: unknown) => {
+  rpcMain.handle('window:closeDecision', (_e, action: unknown, remember: unknown) => {
     clearCloseFallback()
     if (remember === true && (action === 'close' || action === 'tray')) setCloseBehavior(action)
     if (action === 'tray') hideToTray()
@@ -220,10 +221,10 @@ export function registerIpc(): void {
   })
 
   /** "Minimize to tray now" in the settings panel: unrelated to close policy, available anytime */
-  ipcMain.on('window:hideToTray', () => hideToTray())
+  rpcMain.on('window:hideToTray', () => hideToTray())
 
   /** Cue sound (api.tiktok): Electron's built-in shell.beep, to call the user's attention back */
-  ipcMain.on('window:beep', () => {
+  rpcMain.on('window:beep', () => {
     shell.beep()
   })
 
@@ -233,7 +234,7 @@ export function registerIpc(): void {
    * getBoundingClientRect CSS pixels). No rectangle captures the whole window. Returns a PNG data URL;
    * saving into the resource library is the renderer's job.
    */
-  ipcMain.handle('window:capture', async (event, rect: unknown) => {
+  rpcMain.handle('window:capture', async (event, rect: unknown) => {
     const win = targetWindow(event)
       if (!win || win.isDestroyed()) return { ok: false as const, error: t('没有可用的窗口') }
     try {
@@ -258,7 +259,7 @@ export function registerIpc(): void {
    * Toolbox: fullscreen / desktop screenshot (supports main-process multi-monitor desktop capture and
    * main-window fallback).
    */
-  ipcMain.handle('tools:capture-screen', async () => {
+  rpcMain.handle('tools:capture-screen', async () => {
     try {
       const primaryDisplay = screen.getPrimaryDisplay()
       const { width, height } = primaryDisplay.bounds
@@ -298,14 +299,14 @@ export function registerIpc(): void {
   /**
    * Toolbox: write the screenshot image directly to the native system clipboard.
    */
-  ipcMain.handle('tools:copy-image', async (_e, dataUrl: string) => {
+  rpcMain.handle('tools:copy-image', async (_e, dataUrl: string) => {
     return copyDataUrlToClipboard(dataUrl)
   })
 
   /**
    * Toolbox: save the screenshot to the local filesystem.
    */
-  ipcMain.handle('tools:save-image', async (event, payload: { suggestedName?: string; dataUrl: string }) => {
+  rpcMain.handle('tools:save-image', async (event, payload: { suggestedName?: string; dataUrl: string }) => {
     try {
       const win = targetWindow(event)
       const defPath = path.join(
@@ -329,7 +330,7 @@ export function registerIpc(): void {
   /**
    * Toolbox: screen-recorder placeholder.
    */
-  ipcMain.handle('tools:record-screen', async () => {
+  rpcMain.handle('tools:record-screen', async () => {
     return { ok: false as const, error: t('录屏工具占位中') }
   })
 
@@ -341,7 +342,7 @@ export function registerIpc(): void {
    * window, definitely on top. Close is async, so wait for devtools-closed before opening — an immediate
    * open is ignored.
    */
-  ipcMain.on('window:devtools', (event) => {
+  rpcMain.on('window:devtools', (event) => {
     const win = targetWindow(event)
     if (!win) return
     const wc = win.webContents
@@ -358,7 +359,7 @@ export function registerIpc(): void {
   })
 
   // Native "save file": the renderer gives the suggested filename and content; the on-disk path is left to the system dialog
-  ipcMain.handle(
+  rpcMain.handle(
     'file:saveText',
     async (
       event,
@@ -389,7 +390,7 @@ export function registerIpc(): void {
   )
 
   // Native "save binary file" (e.g. .unr target package)
-  ipcMain.handle(
+  rpcMain.handle(
     'file:saveBinary',
     async (
       event,
@@ -436,7 +437,7 @@ export function registerIpc(): void {
    *   channel, one less risk. Note did-finish-load and printToPDF are unrelated to page scripts;
    *   disabling it does not affect output.
    */
-  ipcMain.handle('file:exportPdf', async (event, payload: ExportPdfPayload) => {
+  rpcMain.handle('file:exportPdf', async (event, payload: ExportPdfPayload) => {
     const html = typeof payload?.html === 'string' ? payload.html : ''
     if (!html) return { ok: false as const, error: t('没有可导出的内容') }
     const win = targetWindow(event)

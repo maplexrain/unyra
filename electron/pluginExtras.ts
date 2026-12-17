@@ -10,7 +10,8 @@
  * the channels provide the convenience of "no need for the plugin to touch Node itself", not a malicious
  * code sandbox. Network requests accept http(s) only; method, size, and time all have hard caps.
  */
-import { BrowserWindow, clipboard, dialog, ipcMain } from 'electron'
+import { rpcMain } from './rpc/main'
+import { BrowserWindow, clipboard, dialog } from 'electron'
 import { randomUUID } from 'node:crypto'
 import fsp from 'node:fs/promises'
 import path from 'node:path'
@@ -639,25 +640,25 @@ function clipboardWrite(text: unknown): { ok: true } | { ok: false; error: strin
 
 /** Registered before app ready; same rule as registerPluginIpc. */
 export function registerPluginExtrasIpc(): void {
-  ipcMain.handle('plugins:kvGet', (_e, id: unknown, key: unknown) => kvGet(id, key))
-  ipcMain.handle('plugins:kvSet', (_e, id: unknown, key: unknown, value: unknown) => kvSet(id, key, value))
-  ipcMain.handle('plugins:kvDelete', (_e, id: unknown, key: unknown) => kvDelete(id, key))
-  ipcMain.handle('plugins:kvKeys', (_e, id: unknown) => kvKeys(id))
-  ipcMain.handle('plugins:http', (_e, req: unknown) => pluginHttp(req))
-  ipcMain.handle('plugins:filesHome', (_e, id: unknown) => filesHome(id))
-  ipcMain.handle('plugins:filesList', (_e, id: unknown, rel: unknown) => filesList(id, rel))
-  ipcMain.handle('plugins:filesRead', (_e, id: unknown, rel: unknown) => filesRead(id, rel))
-  ipcMain.handle('plugins:filesWrite', (_e, id: unknown, rel: unknown, text: unknown) => filesWrite(id, rel, text))
-  ipcMain.handle('plugins:filesMkdir', (_e, id: unknown, rel: unknown) => filesMkdir(id, rel))
-  ipcMain.handle('plugins:filesRemove', (_e, id: unknown, rel: unknown, recursive: unknown) =>
+  rpcMain.handle('plugins:kvGet', (_e, id: unknown, key: unknown) => kvGet(id, key))
+  rpcMain.handle('plugins:kvSet', (_e, id: unknown, key: unknown, value: unknown) => kvSet(id, key, value))
+  rpcMain.handle('plugins:kvDelete', (_e, id: unknown, key: unknown) => kvDelete(id, key))
+  rpcMain.handle('plugins:kvKeys', (_e, id: unknown) => kvKeys(id))
+  rpcMain.handle('plugins:http', (_e, req: unknown) => pluginHttp(req))
+  rpcMain.handle('plugins:filesHome', (_e, id: unknown) => filesHome(id))
+  rpcMain.handle('plugins:filesList', (_e, id: unknown, rel: unknown) => filesList(id, rel))
+  rpcMain.handle('plugins:filesRead', (_e, id: unknown, rel: unknown) => filesRead(id, rel))
+  rpcMain.handle('plugins:filesWrite', (_e, id: unknown, rel: unknown, text: unknown) => filesWrite(id, rel, text))
+  rpcMain.handle('plugins:filesMkdir', (_e, id: unknown, rel: unknown) => filesMkdir(id, rel))
+  rpcMain.handle('plugins:filesRemove', (_e, id: unknown, rel: unknown, recursive: unknown) =>
     filesRemove(id, rel, recursive),
   )
-  ipcMain.handle('plugins:filesPick', (_e, id: unknown, opts: unknown) => filesPick(id, opts))
-  ipcMain.handle('plugins:filesHandleRead', (_e, id: unknown, token: unknown) => filesHandleRead(id, token))
-  ipcMain.handle('plugins:filesHandleWrite', (_e, id: unknown, token: unknown, text: unknown) =>
+  rpcMain.handle('plugins:filesPick', (_e, id: unknown, opts: unknown) => filesPick(id, opts))
+  rpcMain.handle('plugins:filesHandleRead', (_e, id: unknown, token: unknown) => filesHandleRead(id, token))
+  rpcMain.handle('plugins:filesHandleWrite', (_e, id: unknown, token: unknown, text: unknown) =>
     filesHandleWrite(id, token, text),
   )
-  ipcMain.handle('plugins:filesHandleStat', (_e, id: unknown, token: unknown) => filesHandleStat(id, token))
-  ipcMain.handle('plugins:filesHandleRelease', (_e, id: unknown, token: unknown) => filesHandleRelease(id, token))
-  ipcMain.handle('plugins:clipboardWrite', (_e, text: unknown) => clipboardWrite(text))
+  rpcMain.handle('plugins:filesHandleStat', (_e, id: unknown, token: unknown) => filesHandleStat(id, token))
+  rpcMain.handle('plugins:filesHandleRelease', (_e, id: unknown, token: unknown) => filesHandleRelease(id, token))
+  rpcMain.handle('plugins:clipboardWrite', (_e, text: unknown) => clipboardWrite(text))
 }

@@ -1,8 +1,10 @@
 import { Hono } from 'hono'
 import { fetchPage } from '../../electron/web'
 import { webUrlBlockReason } from '../../electron/web-core'
+import { registerAllServerRpc } from '../rpc'
 
 export const webRouter = new Hono()
+registerAllServerRpc()
 
 webRouter.post('/fetch', async (c) => {
   const body = (await c.req.json().catch(() => ({}))) as { url?: string }
