@@ -50,6 +50,13 @@
   border: 1px solid var(--border-subtle);
 }
 
+/* Classroom stage is edge-to-edge: drop the decorative card frame (component previews keep their own frame) */
+.classroom-stage .lesson-stage-canvas {
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
 .lesson-stage-canvas [data-hidden] {
   opacity: 0 !important;
   pointer-events: none !important;

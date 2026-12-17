@@ -143,12 +143,12 @@ describe('自愈与动作清洗 (sanitizer.ts)', () => {
     }
 
     const cleaned = sanitizeScene(rawScene)
-    // The narration must not contain a period; the sanitizer strips it automatically
+    // Natural sentence punctuation is preserved; no Chinese-centric character limit applies
     const firstAct = cleaned.actions[0]
     expect(firstAct.type).toBe('speak')
     if (firstAct.type === 'speak') {
-      expect(firstAct.text).toBe('现在学习新概念')
-      expect(firstAct.text).not.toContain('。')
+      expect(firstAct.text).toBe('现在学习新概念。')
+      expect(firstAct.text).toContain('。')
     }
     // card1 is woken by the bounce verb, so data-hidden is kept for action control
     expect(cleaned.html).toContain('id="card1"')

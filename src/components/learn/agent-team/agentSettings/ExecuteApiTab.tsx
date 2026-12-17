@@ -369,7 +369,7 @@ export function ExecuteApiTab({
                         {t('{0} 个方法', String(entry.methods.length))}
                       </span>
                     </div>
-                    <p className="mt-0.5 truncate text-[10.5px] text-ink-faint">{entry.summary}</p>
+                    <p className="mt-0.5 truncate text-[10.5px] text-ink-faint">{t(entry.summary)}</p>
                   </div>
                 </button>
                 {entry.extra && onChange && (

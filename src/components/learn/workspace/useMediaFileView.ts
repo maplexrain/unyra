@@ -100,6 +100,12 @@ export function useClassroomFile(store: LearnStore, nodeId: string): ClassroomFi
     | NodeRecord<'classroom'>
     | undefined
   const loaded = useFileText(store, nodeId)
+  // Parse once per file content: returning a fresh object on every render used to reset
+  // ClassroomView's course state and rebuild the stage/scheduler while the old playback loop kept running.
+  const parsed = useMemo(
+    () => (loaded.text.trim() ? parseLessonXml(loaded.text) : null),
+    [loaded.text],
+  )
   if (legacy) {
     return {
       course: legacy.data.course,
@@ -108,7 +114,7 @@ export function useClassroomFile(store: LearnStore, nodeId: string): ClassroomFi
       warnings: [],
     }
   }
-  if (!loaded.text.trim()) {
+  if (!parsed) {
     return {
       course: null,
       path: loaded.path,
@@ -117,7 +123,6 @@ export function useClassroomFile(store: LearnStore, nodeId: string): ClassroomFi
       warnings: [],
     }
   }
-  const parsed = parseLessonXml(loaded.text)
   if (!parsed.ok) {
     return {
       course: null,

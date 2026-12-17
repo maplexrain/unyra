@@ -4,6 +4,7 @@
  * keyboard / highlight / accordion.
  */
 import { CLASSROOM_ICONS, escapeAttr, getCommonAttributes, htmlToElement } from './componentIcons'
+import { t } from '../../i18n'
 
 function toneBadgeColor(tone: string, fallback: string): string {
   if (tone === 'warn' || tone === 'ok' || tone === 'seal' || tone === 'sky' || tone === 'purple') {
@@ -243,8 +244,8 @@ export function transformExtendedElement(el: Element): Element | null {
     case 'ui-speech': {
       const role = el.getAttribute('role') || 'teacher'
       const isStudent = role === 'student'
-      const name = el.getAttribute('name') || (isStudent ? '探索者' : '导师')
-      const avatarChar = el.getAttribute('avatar') || (isStudent ? '问' : '师')
+      const name = el.getAttribute('name') || (isStudent ? t('探索者') : t('导师'))
+      const avatarChar = el.getAttribute('avatar') || (isStudent ? t('问') : t('师'))
       const attrs = getCommonAttributes(el, `speech-item ${isStudent ? 'speech-item-student' : ''}`)
       return htmlToElement(`
         <div ${attrs}>

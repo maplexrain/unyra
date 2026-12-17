@@ -40,6 +40,8 @@ export interface AgentUnreadEntry {
   avatarId?: string
   /** Landing point of the latest unread: clicking this row opens the matching direct or group message */
   target?: AgentUnreadTarget
+  /** Raw body of the newest unread message, used by system-push previews (not rendered in the UI) */
+  preview?: string
   count: number
   lastAt: number
 }
@@ -137,16 +139,18 @@ export function computeAgentUnread({
     lastAt: number,
     avatarId?: string,
     target?: AgentUnreadTarget,
+    preview?: string,
   ): void => {
     if (count <= 0) return
     const prev = byKey.get(key)
     if (!prev) {
-      byKey.set(key, { key, name, avatarId, target, count, lastAt })
+      byKey.set(key, { key, name, avatarId, target, preview, count, lastAt })
       return
     }
     if (lastAt >= prev.lastAt) {
       if (target) prev.target = target
       if (avatarId) prev.avatarId = avatarId
+      if (preview !== undefined) prev.preview = preview
     }
     prev.count += count
     prev.lastAt = Math.max(prev.lastAt, lastAt)
@@ -170,6 +174,7 @@ export function computeAgentUnread({
       unread[unread.length - 1]?.ts ?? 0,
       avatarOfConversation?.(conversation),
       { kind: 'conversation', goalId: conversation.goalId, conversationId: conversation.id },
+      unread[unread.length - 1]?.text,
     )
   }
 
@@ -195,7 +200,7 @@ export function computeAgentUnread({
         kind: 'group',
         goalId: message.goalId!,
         messageId: message.id,
-      })
+      }, message.text)
     }
   }
 

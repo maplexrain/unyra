@@ -74,7 +74,7 @@ describe('classroom course audit（写入校验 + 静态体检）', () => {
     expect(auditCourse(c3).errors.some((e) => e.includes('"zoom"'))).toBe(true)
   })
 
-  it('字幕纪律：句号与超长句给 warning（不拒存），subtitle 不一致也被点名', () => {
+  it('字幕纪律：长句与句号不再给 warning，subtitle 不一致仍被点名', () => {
     const c = okCourse()
     const actions = (c.scenes as Array<{ actions: Array<Record<string, unknown>> }>)[0].actions
     const speaks = actions.filter((a) => a.type === 'speak')
@@ -82,8 +82,8 @@ describe('classroom course audit（写入校验 + 静态体检）', () => {
     speaks[1].subtitle = '跟 text 不一样'
     const r = auditCourse(c)
     expect(r.errors).toEqual([])
-    expect(r.warnings.some((w) => w.includes('period'))).toBe(true)
-    expect(r.warnings.some((w) => w.includes('20'))).toBe(true)
+    expect(r.warnings.some((w) => w.includes('period'))).toBe(false)
+    expect(r.warnings.some((w) => w.includes('20'))).toBe(false)
     expect(r.warnings.some((w) => w.includes('subtitle'))).toBe(true)
   })
 

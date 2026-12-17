@@ -115,7 +115,7 @@ export default function MicButton({ makeSink, active = true }: Props) {
     ? t('正在录音（{0}）——按空格/回车或再点一下完成，Esc 丢弃剩余录音', clock(state.seconds))
     : working
       ? t('识别处理中…')
-      : t('语音输入：点一下开始，边说边写进输入框')
+      : t('语音输入：点一下开始，边说边写进输入框；在输入框中长按空格也可说话')
 
   return (
     <div className="relative flex items-center gap-1">

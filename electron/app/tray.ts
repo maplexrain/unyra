@@ -23,6 +23,8 @@ export function markQuitting(): void {
 }
 
 let tray: Tray | null = null
+/** Click handler for the latest tray balloon; cleared after click or replaced by the next balloon */
+let balloonClickHandler: (() => void) | null = null
 
 export interface TrayUnreadEntry {
   name: string
@@ -84,7 +86,12 @@ export function createTray(): void {
   tray.on('click', () => showMainWindow())
   tray.on('double-click', () => showMainWindow())
   // Clicking the balloon notification also brings the window back — the point of a notification is "come back" (see showTrayBalloon)
-  tray.on('balloon-click', () => showMainWindow())
+  tray.on('balloon-click', () => {
+    showMainWindow()
+    const handler = balloonClickHandler
+    balloonClickHandler = null
+    handler?.()
+  })
   // Explicitly listen for right-click to pop the context menu, keeping the tray menu responsive even when the Windows message loop is busy
   tray.on('right-click', () => {
     tray?.popUpContextMenu()
@@ -143,12 +150,23 @@ export function currentTray(): Tray | null {
  * Returns whether it actually sent: false if no tray or non-Windows; the caller falls back to
  * Notification.
  */
-export function showTrayBalloon(title: string, body: string): boolean {
+export function showTrayBalloon(
+  title: string,
+  body: string,
+  options: { silent?: boolean; onClick?: () => void } = {},
+): boolean {
   if (!tray || process.platform !== 'win32') return false
   try {
-    tray.displayBalloon({ title, content: body, icon: appIcon().resize({ width: 32, height: 32 }) })
+    balloonClickHandler = options.onClick ?? null
+    tray.displayBalloon({
+      title,
+      content: body,
+      icon: appIcon().resize({ width: 32, height: 32 }),
+      noSound: !!options.silent,
+    })
     return true
   } catch {
+    balloonClickHandler = null
     // The system disabled balloon notifications (Focus Assist / notification settings): not an error; let the caller use the fallback
     return false
   }

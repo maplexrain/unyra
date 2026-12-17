@@ -79,7 +79,7 @@ export function createPluginWebView(pluginId: string): PluginWebViewComponent {
         className={className}
         partition={partition}
         src={url}
-        title={title ?? '插件网页'}
+        title={title ?? t('插件网页')}
         style={{ width: '100%', height: '100%', ...style, display: 'flex' }}
       />
     )

@@ -52,7 +52,7 @@ const VALIDATOR_HINTS: Record<FileContentSpecId, string> = {
   superdoc:
     'Extension .sdoc.html; complete html / head / body; unyra-viewer=superdoc marker; non-empty title; body visible chars > 0',
   classroom:
-    'XML parseable; auditCourse has no errors; scene count > 0; periods / overlong sentences / unknown sounds / data-hidden deadlocks / deprecated checkpoint listed as warnings',
+    'XML parseable; auditCourse has no errors; scene count > 0; unknown sounds / data-hidden deadlocks / deprecated checkpoint listed as warnings',
   exam: 'XML parseable; question count > 0; options / answers valid',
 }
 
@@ -134,8 +134,8 @@ Hard constraints (same standard as the classroom workflow):
 - Stage is written inside board CDATA; HTML must not contain </board>
 - 1920×1080 logical canvas, bottom 120px subtitle safe area (padding 56px 80px 120px), base font size 28px
 - Every color must be derived dynamically from host theme tokens (--color-paper / --color-card / --color-sunken / --color-ink / --color-seal / --color-ok / --color-warn / --color-line, etc.) via var() or color-mix(); never hard-code hex/rgb/named colors or pure white / pure black text — both light paper and dark ink themes must stay readable
-- Math formulas go only in ui-formula's latex attribute (no $ / $$ delimiters in the value); do not write bare formulas in other board text; narration reads formulas in Chinese
-- speak.text is the single source for subtitles and read-aloud; do not write a separate subtitle; never use periods (。 or .); each line 8–16 characters (max 20)`,
+- Math formulas go only in ui-formula's latex attribute (no $ / $$ delimiters in the value); do not write bare formulas in other board text; narration reads formulas in the classroom language
+- speak.text is the single source for subtitles and read-aloud; do not write a separate subtitle; each narration line is one natural sentence with no character-count limit (write naturally in the target language)`,
     guide: [
       workflowSectionFor('classroom'),
       '- A classroom is a reinterpretation: first read the source teaching document (`doc=` in the instruction, or the nearest doc found via parentId with non-empty data.teaching), and arrange scenes along its knowledge skeleton; if no body is found, ask for topic and scope — do not invent a separate course out of thin air.',
@@ -143,7 +143,7 @@ Hard constraints (same standard as the classroom workflow):
       '- The source document\'s must-memorize list / formula table / definition list must enter the classroom item by item, deleting none; if the layout is crowded, split scenes, use two columns, shrink font size, or reveal in stages — do not downgrade to narration or callout.',
       '- Zero data-anim is completely legal: a finished lesson can use only action.verb timeline actions; do not stuff data-anim names into action.verb just to "have animation".',
       '- Use api.classroom.xml(course) to serialize, then write back to the same .lesson.xml; do not hand-assemble unstable lowercase tags.',
-      '- Draw before speaking; subtitle sentences have no periods, each 8–16 characters (max 20).',
+      '- Draw before speaking; each narration line is one natural sentence with no character-count limit.',
     ].join('\n\n'),
     example: `<lesson version="1" id="course_demo" title="极限的定义">
   <scene id="s1" title="开场">

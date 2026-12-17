@@ -138,7 +138,8 @@ export function SuperdocTabView({
 export interface ClassroomTabViewProps {
   store: LearnStore
   nodeId: string
-  onOpenTab: (kind: string, targetId: string, extra?: Record<string, unknown>) => void
+  /** Whether this tab is the visible one (keepalive layers stay mounted while hidden) */
+  active?: boolean
   onOpenSource?: () => void
   onToast?: (message: string) => void
 }
@@ -146,7 +147,7 @@ export interface ClassroomTabViewProps {
 export function ClassroomTabView({
   store,
   nodeId,
-  onOpenTab,
+  active = true,
   onOpenSource,
   onToast,
 }: ClassroomTabViewProps) {
@@ -201,13 +202,12 @@ export function ClassroomTabView({
     <ClassroomView
       classroomId={nodeId}
       store={store}
+      active={active}
       courseOverride={state.course}
       titleOverride={title}
       dslFormat="xml"
-      onOpenTab={onOpenTab}
       onUpdateClassroom={handleUpdate}
-      onEditSource={onOpenSource}
-      onToast={onToast}
     />
   )
 }
+

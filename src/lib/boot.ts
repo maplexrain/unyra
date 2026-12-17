@@ -16,7 +16,7 @@
  */
 
 import { refreshAppearance } from './appearance'
-import { loadUiLocale } from './uiLocale'
+import { loadUiLocale, resumePendingAiLocale } from './uiLocale'
 import { refreshShortcuts } from './shortcuts'
 import { flushCommits, flushCommitsSync, setRoot, setUserScope } from './storage'
 import { hydrateUserSettings } from './userSettings'
@@ -111,6 +111,8 @@ export async function bootApp(): Promise<BootResult> {
   const session = await restoreSession()
   startupMark('r:session-done')
   await enterUserScope(session?.userId ?? null)
+  // AI settings are now hydrated: finish a saved non-built-in language whose full cache was missing
+  void resumePendingAiLocale()
   return { users, session }
 }
 

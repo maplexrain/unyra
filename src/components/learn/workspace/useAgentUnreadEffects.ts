@@ -11,6 +11,10 @@ import { displayName } from '../../../user/profile'
 import { t } from '../../../i18n'
 import { useAgentUnread, type AgentUnreadSummary } from '../../agent/panel/agentUnread'
 import { playAgentNotify, useAgentNotifySettings } from '../../../lib/agentNotify'
+import { decodeAgentPushTag, sendAgentPush, shouldPushAgentMessage } from '../../../lib/agentPush'
+import { native } from '../../../lib/native'
+import { requestOpenGroupChat } from '../../../learn/groupChatAttention'
+import { requestOpenAgentConversation } from '../../../learn/agentConversationAttention'
 import { syncTrayUnread } from '../../../lib/appIcon'
 import type { LearnStore } from '../../../learn/types'
 import type { UserProfile } from '../../../user/types'
@@ -44,6 +48,22 @@ export function useAgentUnreadEffects({
   const previousRef = useRef<{ total: number; latestAt: number } | null>(null)
   const lastSoundAtRef = useRef(0)
 
+  // System-notification click: bring the matching agent conversation / group message back.
+  useEffect(() => {
+    const off = native().window.onNotifyClick((tag) => {
+      const target = decodeAgentPushTag(tag)
+      if (!target) return
+      if (target.kind === 'group') {
+        requestOpenGroupChat(target.goalId, target.messageId)
+      } else {
+        requestOpenAgentConversation(target.goalId, target.conversationId)
+      }
+    })
+    return () => {
+      off?.()
+    }
+  }, [])
+
   // The tray only reflects 'whether there is unread', independent of which page is current; the indicator stays when viewing the agent page.
   useEffect(() => {
     void syncTrayUnread(
@@ -62,15 +82,29 @@ export function useAgentUnreadEffects({
     if (!previous) return
     // Sound only when 'unread grew' and the newest entry updated: a total drop from reading messages is not a new message
     if (summary.total <= previous.total || summary.latestAt <= previous.latestAt) return
-    if (!notify.enabled) return
-    // 'Page in foreground' requires all of: on the agent page, window focused, not minimized.
-    // Looking only at the tab would miss the sound when staying on the agent page but opening another app.
-    const pageInForeground =
-      agentPageActive && (typeof document === 'undefined' || (document.hasFocus() && !document.hidden))
-    if (pageInForeground) return
+    // Push only when 'not on the agent page OR the app is not in the foreground'.
+    // Foreground requires all of: on the agent page, window focused, not minimized/backgrounded.
+    const inForeground =
+      typeof document === 'undefined'
+        ? agentPageActive
+        : !shouldPushAgentMessage({
+            agentPageActive,
+            hasFocus: document.hasFocus(),
+            hidden: document.hidden,
+          })
+    if (inForeground) return
     const now = Date.now()
     if (now - lastSoundAtRef.current < SOUND_GAP_MS) return
     lastSoundAtRef.current = now
-    void playAgentNotify(notify)
-  }, [summary.total, summary.latestAt, agentPageActive, notify])
+    // System-level notification carries the newest unread message preview (limited to two lines).
+    const newest = summary.entries[0]
+    if (newest) {
+      void sendAgentPush({
+        name: newest.name,
+        text: newest.preview ?? '',
+        target: newest.target,
+      })
+    }
+    if (notify.enabled) void playAgentNotify(notify)
+  }, [summary.total, summary.latestAt, summary.entries, agentPageActive, notify])
 }

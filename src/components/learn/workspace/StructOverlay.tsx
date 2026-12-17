@@ -121,7 +121,7 @@ export default function StructOverlay({ goalId, store, onChangeStructure, docs, 
       <div
         onMouseDown={(e) => e.stopPropagation()}
         onContextMenu={(e) => e.stopPropagation()}
-        className={'topo-window relative flex h-[90vh] w-[90vw] overflow-hidden ' + (closing ? 'moji-struct-out' : open ? 'moji-struct-in' : '')}
+        className={'topo-window relative flex h-[85vh] w-[90vw] overflow-hidden ' + (closing ? 'moji-struct-out' : open ? 'moji-struct-in' : '')}
       >
         <div className="relative min-h-0 flex-1">
           <OutlineView

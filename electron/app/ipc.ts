@@ -142,17 +142,30 @@ export function registerIpc(): void {
    * silent and let beep play it uniformly, to avoid two overlapping chimes.
    */
   rpcMain.handle('notify', (_e, payload: unknown) => {
-    const p = (payload ?? {}) as { title?: unknown; body?: unknown }
+    const p = (payload ?? {}) as { title?: unknown; body?: unknown; silent?: unknown; tag?: unknown }
     if (typeof p.title !== 'string' || !p.title.trim()) return { ok: false, error: t('通知标题缺失') }
     const title = p.title
     const body = typeof p.body === 'string' ? p.body : ''
-    if (!showTrayBalloon(title, body)) {
+    const silent = p.silent === true
+    const tag = typeof p.tag === 'string' && p.tag ? p.tag : undefined
+    const onClick = () => {
+      if (!tag) return
+      try {
+        if (!_e.sender.isDestroyed()) _e.sender.send('window:notifyClick', tag)
+      } catch {
+        // Window / renderer gone: focusing the main window is enough
+      }
+    }
+    if (!showTrayBalloon(title, body, { silent, onClick })) {
       if (!Notification.isSupported()) return { ok: false, error: t('此系统不支持通知') }
-      const n = new Notification({ title, body, icon: appIcon(), silent: true })
-      n.on('click', () => showMainWindow())
+      const n = new Notification({ title, body, icon: appIcon(), silent })
+      n.on('click', () => {
+        showMainWindow()
+        onClick()
+      })
       n.show()
     }
-    shell.beep()
+    if (!silent) shell.beep()
     return { ok: true }
   })
 

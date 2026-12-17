@@ -27,6 +27,7 @@ export class LessonScheduler {
   private backgroundTasks = new Set<RunningTask>()
   private runToken = 0
   private beats: TimelineBeat[] = []
+  private resumeWaiters: Array<() => void> = []
 
   private course: LessonCourse
   private stage: StageViewport
@@ -116,6 +117,10 @@ export class LessonScheduler {
 
       while (this.actionIndex < actions.length) {
         if (currentToken !== this.runToken) return
+        if (this.isPaused()) {
+          await this.waitWhilePaused(currentToken)
+          if (currentToken !== this.runToken) return
+        }
         const action = actions[this.actionIndex]
 
         if (action.type === 'checkpoint') {
@@ -145,6 +150,10 @@ export class LessonScheduler {
             clearTimeout(fallbackTimer)
             this.activeBlockingTask = null
             if (currentToken !== this.runToken) return
+            // The task may have been ended externally while paused (another voice, tab switch):
+            // never race ahead while the scheduler is paused.
+            await this.waitWhilePaused(currentToken)
+            if (currentToken !== this.runToken) return
           } else {
             this.backgroundTasks.add(task)
             task.finished.finally(() => {
@@ -166,6 +175,8 @@ export class LessonScheduler {
           this.activeBlockingTask = task
           await task.finished
           this.activeBlockingTask = null
+          if (currentToken !== this.runToken) return
+          await this.waitWhilePaused(currentToken)
           if (currentToken !== this.runToken) return
         } else {
           this.backgroundTasks.add(task)
@@ -206,7 +217,24 @@ export class LessonScheduler {
     this.status = 'playing'
     this.activeBlockingTask?.resume()
     this.backgroundTasks.forEach((t) => t.resume())
+    this.releaseResumeWaiters()
     this.emitState()
+  }
+
+  private isPaused(): boolean {
+    return this.status === 'paused'
+  }
+
+  private waitWhilePaused(currentToken: number): Promise<void> {
+    if (this.status !== 'paused' || currentToken !== this.runToken) return Promise.resolve()
+    return new Promise<void>((resolve) => {
+      this.resumeWaiters.push(resolve)
+    })
+  }
+
+  private releaseResumeWaiters(): void {
+    const waiters = this.resumeWaiters.splice(0)
+    for (const resolve of waiters) resolve()
   }
 
   /** Legacy interface kept as a no-op: the classroom no longer has checkpoints that can stall */
@@ -217,6 +245,7 @@ export class LessonScheduler {
    */
   public seekTo(targetSceneIndex: number, targetActionIndex: number): void {
     this.runToken++
+    this.releaseResumeWaiters()
     this.activeSceneSfx?.stop()
     this.activeSceneSfx = null
     stopAllSfx()
@@ -320,7 +349,9 @@ export class LessonScheduler {
   }
 
   public destroy(): void {
+    this.status = 'idle'
     this.runToken++
+    this.releaseResumeWaiters()
     this.activeSceneSfx?.stop()
     this.activeSceneSfx = null
     stopAllSfx()

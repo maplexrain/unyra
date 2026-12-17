@@ -303,8 +303,10 @@ export interface NativeBridge {
       count: number
       entries: Array<{ name: string; count: number }>
     }): Promise<boolean>
-    /** One system-level notification (Windows toast): clicking brings the main window to the foreground. Used by guard warnings and circuit breakers */
-    notify(payload: { title: string; body?: string }): Promise<{ ok: boolean; error?: string }>
+    /** One system-level notification (Windows toast): clicking brings the main window to the foreground and emits onNotifyClick(tag). Used by guard warnings, agent message pushes and circuit breakers */
+    notify(payload: { title: string; body?: string; silent?: boolean; tag?: string }): Promise<{ ok: boolean; error?: string }>
+    /** Subscribe to system-notification clicks; tag echoes payload.tag. Returns an unsubscribe function. */
+    onNotifyClick(cb: (tag?: string) => void): () => void
     /** Main window 'flash-to-top': pinned above but not stealing focus; released on focus or timeout. Used by the guard's distraction warning */
     flashTop(): void
     /** Get the name of the app currently focused by the system (for focus-mode guard) */

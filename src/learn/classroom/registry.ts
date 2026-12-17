@@ -73,6 +73,7 @@ export interface ClassroomSoundDef {
 export { BUILTIN_COMPONENTS, BUILTIN_ANIMATIONS } from './builtinCatalog'
 import { BUILTIN_COMPONENTS, BUILTIN_ANIMATIONS } from './builtinCatalog'
 import { getPluginClassroomComponent } from './pluginRegistry'
+import { t } from '../../i18n'
 
 type Listener = () => void
 const listeners = new Set<Listener>()
@@ -351,8 +352,8 @@ export async function createClassroomComponentFile(): Promise<{ ok: boolean; mes
   const tag = externalModuleSeed('ui-new').toLowerCase()
   return registerClassroomComponent({
     tag,
-    name: '未命名课堂组件',
-    description: '直接编辑这个 TSX 文件里的 tag / name / component；保存后自动热更新。',
+    name: t('未命名课堂组件'),
+    description: t('直接编辑这个 TSX 文件里的 tag / name / component；保存后自动热更新。'),
   })
 }
 
@@ -361,8 +362,8 @@ export async function createClassroomAnimationFile(): Promise<{ ok: boolean; mes
   const verb = externalModuleSeed('new').toLowerCase()
   return registerClassroomAnimation({
     verb,
-    name: '未命名课堂动效',
-    description: '直接编辑这个 TSX 文件里的 verb / keyframes / duration；保存后自动热更新。',
+    name: t('未命名课堂动效'),
+    description: t('直接编辑这个 TSX 文件里的 verb / keyframes / duration；保存后自动热更新。'),
   })
 }
 
@@ -371,8 +372,8 @@ export async function createClassroomSoundFile(): Promise<{ ok: boolean; message
   const name = externalModuleSeed('sound').toLowerCase()
   return registerClassroomSound({
     name,
-    label: '未命名课堂音效',
-    description: '直接编辑这个 TSX 文件里的 play(v, kit) 合成参数；保存后自动热更新。',
+    label: t('未命名课堂音效'),
+    description: t('直接编辑这个 TSX 文件里的 play(v, kit) 合成参数；保存后自动热更新。'),
   })
 }
 

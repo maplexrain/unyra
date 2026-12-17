@@ -2,54 +2,45 @@ import { useState, useEffect, useRef, useCallback, useMemo } from 'react'
 import type { StageViewport } from '../../../learn/classroom/StageViewport'
 import { ActionCompiler } from '../../../learn/classroom/ActionCompiler'
 import { LessonScheduler } from '../../../learn/classroom/LessonScheduler'
-import { defaultClassroomTTS } from '../../../learn/classroom/ttsAdapter'
+import { ClassroomTTSAdapter } from '../../../learn/classroom/ttsAdapter'
 import { createDefaultLessonCourse } from '../../../learn/classroom/defaults'
 import { getEdges, getNodeOfKind } from '../../../learn/v4/selectors'
 import type {
   ClassroomEntity,
   LessonCourse,
   SchedulerSnapshot,
-  TimelineBeat,
   SubtitleStyleConfig,
 } from '../../../learn/classroom/types'
 import { DEFAULT_SUBTITLE_SETTINGS } from '../../../learn/classroom/types'
 import type { LearnStore } from '../../../learn/types'
 import ClassroomStage from './ClassroomStage'
-import ClassroomTimeline from './ClassroomTimeline'
 import ClassroomControls from './ClassroomControls'
-import ClassroomResourceDock from './ClassroomResourceDock'
 import ClassroomEditorModal from './ClassroomEditorModal'
-import { useClassroomVideoExport } from './useClassroomVideoExport'
 import { Presentation, Sparkles, FileCode } from 'lucide-react'
 import { t } from '../../../i18n'
 
 export interface ClassroomViewProps {
   classroomId: string
   store: LearnStore
-  onOpenTab: (kind: string, targetId: string, extra?: Record<string, unknown>) => void
+  active?: boolean
   onGenerateClassroom?: (classroomId: string) => void
   onUpdateClassroom?: (entity: ClassroomEntity) => void
-  onToast?: (message: string) => void
   /** File classroom: body comes from the XML file, not the node's data.course */
   courseOverride?: LessonCourse
   titleOverride?: string
   /** File classrooms edit XML directly; legacy node classrooms still use JSON */
   dslFormat?: 'json' | 'xml'
-  /** Open the source file (source-code view) */
-  onEditSource?: () => void
 }
 
 export default function ClassroomView({
   classroomId,
   store,
-  onOpenTab,
+  active = true,
   onGenerateClassroom,
   onUpdateClassroom,
-  onToast,
   courseOverride,
   titleOverride,
   dslFormat = 'json',
-  onEditSource,
 }: ClassroomViewProps) {
   const rootRef = useRef<HTMLDivElement | null>(null)
   const entity = useMemo<ClassroomEntity>(() => {
@@ -66,9 +57,20 @@ export default function ClassroomView({
   }, [classroomId, store, courseOverride, titleOverride])
   const [course, setCourse] = useState<LessonCourse>(() => entity.course)
 
+  // Keep the latest course/visibility available to the stable viewport callback without
+  // recreating the stage + scheduler on every parent render.
+  const courseRef = useRef(course)
+  courseRef.current = course
+  const activeRef = useRef(active)
+  activeRef.current = active
+  const ttsRef = useRef<ClassroomTTSAdapter | null>(null)
+  if (!ttsRef.current) ttsRef.current = new ClassroomTTSAdapter()
+
+  // Synchronize genuinely changed course content (XML edit / external write) in place.
   useEffect(() => {
     setCourse(entity.course)
-  }, [entity])
+    schedulerRef.current?.updateCourse(entity.course)
+  }, [entity.course])
 
   // Scheduler and viewport references
   const viewportRef = useRef<StageViewport | null>(null)
@@ -82,7 +84,6 @@ export default function ClassroomView({
     activeBeatIndex: 0,
     playbackRate: 1.0,
   })
-  const [beats, setBeats] = useState<TimelineBeat[]>([])
 
   // Subtitle config (default white text with black outline, on by default; user preference remembered)
   const [showSubtitle, setShowSubtitle] = useState<boolean>(() => {
@@ -123,28 +124,33 @@ export default function ClassroomView({
   }, [])
 
   // UI state
-  const [isResourcesOpen, setIsResourcesOpen] = useState(false)
   const [isEditorOpen, setIsEditorOpen] = useState(false)
   const [isFullscreen, setIsFullscreen] = useState(false)
 
-  // Get the mounted child-node list (look up downstream in the V4 graph)
-  const childNodeIds = useMemo(() => {
-    return getEdges(store).filter((e) => e.from === classroomId).map((e) => e.to)
-  }, [store, classroomId])
-
-  // Initialize the scheduler when StageViewport is ready
+  // Initialize the scheduler when StageViewport is ready. Stable identity: course changes are
+// pushed through updateCourse, never by rebuilding the stage (which leaked old playback loops).
   const handleViewportReady = useCallback((vp: StageViewport) => {
     viewportRef.current = vp
-    const compiler = new ActionCompiler(vp, defaultClassroomTTS)
-    const scheduler = new LessonScheduler(course, vp, compiler, (s) => {
+    schedulerRef.current?.destroy()
+    const compiler = new ActionCompiler(vp, ttsRef.current!)
+    const scheduler = new LessonScheduler(courseRef.current, vp, compiler, (s) => {
       setSnapshot(s)
     })
     schedulerRef.current = scheduler
-    setBeats(scheduler.getBeats())
 
     // Disable autoplay; mount the first frame on initial attach, stay idle-ready, wait for the user to press play
     scheduler.mountInitial()
-  }, [course])
+  }, [])
+
+  // Stop playback when this classroom tab becomes hidden (keepalive keeps state mounted, not audio running)
+  useEffect(() => {
+    if (!active) {
+      schedulerRef.current?.pause()
+      return
+    }
+    const raf = requestAnimationFrame(() => viewportRef.current?.recalculateScale())
+    return () => cancelAnimationFrame(raf)
+  }, [active])
 
   // Fullscreen state sync
   useEffect(() => {
@@ -152,16 +158,25 @@ export default function ClassroomView({
       setIsFullscreen(!!document.fullscreenElement)
       setTimeout(() => viewportRef.current?.recalculateScale(), 100)
     }
-    document.addEventListener('fullscreenchange', onFsChange)
-    return () => {
-      document.removeEventListener('fullscreenchange', onFsChange)
+    const stopForUnload = () => {
       schedulerRef.current?.destroy()
       schedulerRef.current = null
+      ttsRef.current?.stop()
+    }
+    document.addEventListener('fullscreenchange', onFsChange)
+    window.addEventListener('pagehide', stopForUnload)
+    return () => {
+      document.removeEventListener('fullscreenchange', onFsChange)
+      window.removeEventListener('pagehide', stopForUnload)
+      schedulerRef.current?.destroy()
+      schedulerRef.current = null
+      ttsRef.current?.stop()
     }
   }, [])
 
-  // Keyboard shortcuts (space play/pause, left/right arrows switch beats)
+  // Keyboard shortcuts (space play/pause, left/right arrows switch beats); only the visible tab responds
   useEffect(() => {
+    if (!active) return
     const onKeyDown = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement)?.tagName
       if (tag === 'INPUT' || tag === 'TEXTAREA') return
@@ -184,7 +199,7 @@ export default function ClassroomView({
 
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [snapshot.status])
+  }, [active, snapshot.status])
 
   // Control actions
   const handleTogglePlay = () => {
@@ -199,16 +214,6 @@ export default function ClassroomView({
   const handleNextBeat = () => schedulerRef.current?.nextBeat()
   const handleSetRate = (rate: number) => schedulerRef.current?.setPlaybackRate(rate)
   const handleReplay = () => schedulerRef.current?.seekTo(0, 0)
-  const handleSeek = (sIdx: number, aIdx: number) => schedulerRef.current?.seekTo(sIdx, aIdx)
-
-  const { exportState, startExport, cancelExport } = useClassroomVideoExport({
-    status: snapshot.status,
-    title: course.title || t('课堂'),
-    getScheduler: () => schedulerRef.current,
-    // Capture the 'stage outer layer' rather than a single canvas: the subtitle overlay is its sibling and goes into the video too
-    getStageElement: () => viewportRef.current?.getHost().parentElement ?? null,
-    onToast: onToast ?? (() => {}),
-  })
 
   const handleToggleFullscreen = () => {
     if (!rootRef.current) return
@@ -231,7 +236,6 @@ export default function ClassroomView({
 
     if (schedulerRef.current) {
       schedulerRef.current.updateCourse(nextCourse)
-      setBeats(schedulerRef.current.getBeats())
       if (nextCourse.scenes.length > 0) {
         schedulerRef.current.seekTo(0, 0)
       }
@@ -262,33 +266,6 @@ export default function ClassroomView({
               </span>
             )}
           </div>
-        </div>
-
-        {/* Right: frame progress pill and fullscreen entry */}
-        <div className="flex items-center gap-2 shrink-0">
-          <div className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-line/40 text-[11px] font-mono text-ink-soft">
-            <span>{t('画面')}</span>
-            <span className="font-bold text-ink">
-              {isCourseEmpty ? '0' : snapshot.sceneIndex + 1} / {course.scenes.length}
-            </span>
-          </div>
-          <button
-            type="button"
-            onClick={() => setIsEditorOpen(true)}
-            title={dslFormat === 'xml' ? t('编写 XML') : t('编写 DSL')}
-            className="p-1.5 rounded-lg text-ink-soft hover:bg-line/60 hover:text-ink transition cursor-pointer"
-          >
-            <FileCode size={16} />
-          </button>
-          {onEditSource && (
-            <button
-              type="button"
-              onClick={onEditSource}
-              className="rounded-lg px-2.5 py-1 text-[11px] font-medium text-ink-soft transition hover:bg-line/60 hover:text-ink"
-            >
-              {t('编辑源码')}
-            </button>
-          )}
         </div>
       </header>
 
@@ -330,32 +307,14 @@ export default function ClassroomView({
         ) : (
           <ClassroomStage
             onViewportReady={handleViewportReady}
+            onTogglePlay={handleTogglePlay}
             subtitle={snapshot.subtitle}
             status={snapshot.status}
             showSubtitle={showSubtitle}
             subtitleStyle={subtitleStyle}
           />
         )}
-
-        {/* Related child resource dock */}
-        {isResourcesOpen && (
-          <ClassroomResourceDock
-            store={store}
-            classroomId={classroomId}
-            childNodeIds={childNodeIds}
-            onClose={() => setIsResourcesOpen(false)}
-            onOpenTab={onOpenTab}
-          />
-        )}
       </div>
-
-      {/* Bottom beat timeline, no scale marks */}
-      <ClassroomTimeline
-        beats={beats}
-        activeBeatIndex={snapshot.activeBeatIndex}
-        status={snapshot.status}
-        onSeek={handleSeek}
-      />
 
       {/* Bottom control bar: follows the theme colors */}
       <ClassroomControls
@@ -368,17 +327,10 @@ export default function ClassroomView({
         onReplay={handleReplay}
         isFullscreen={isFullscreen}
         onToggleFullscreen={handleToggleFullscreen}
-        onToggleResources={() => setIsResourcesOpen((o) => !o)}
-        hasResources={childNodeIds.length > 0}
-        isResourcesOpen={isResourcesOpen}
-        onOpenEditor={() => setIsEditorOpen(true)}
         showSubtitle={showSubtitle}
         onToggleSubtitle={handleToggleSubtitle}
         subtitleStyle={subtitleStyle}
         onChangeSubtitleStyle={handleChangeSubtitleStyle}
-        exportState={exportState}
-        onExportVideo={startExport}
-        onCancelExport={cancelExport}
       />
 
       {/* Courseware JSON editor modal */}

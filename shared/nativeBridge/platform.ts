@@ -34,6 +34,7 @@ export function createPlatformBridge(ops: BridgeOps): Pick<
   | 'shell'
 > {
   const { call, send, on, isWeb, transport, webNoticeImageCache } = ops
+  const notifyClickListeners = new Set<(tag?: string) => void>()
 
   const update: NativeBridge['update'] = isWeb
     ? {
@@ -80,19 +81,32 @@ export function createPlatformBridge(ops: BridgeOps): Pick<
     notify: async (payload) => {
       if (!isWeb) return call('notify', payload)
       if (typeof Notification !== 'undefined') {
+        const show = (permission: NotificationPermission) => {
+          if (permission !== 'granted') return false
+          const n = new Notification(payload.title, { body: payload.body, silent: payload.silent })
+          n.onclick = () => {
+            window.focus()
+            for (const listener of [...notifyClickListeners]) listener(payload.tag)
+          }
+          return true
+        }
         if (Notification.permission === 'granted') {
-          new Notification(payload.title, { body: payload.body })
+          show('granted')
           return { ok: true }
         }
         if (Notification.permission !== 'denied') {
           const p = await Notification.requestPermission()
-          if (p === 'granted') {
-            new Notification(payload.title, { body: payload.body })
-            return { ok: true }
-          }
+          if (show(p)) return { ok: true }
         }
       }
       return { ok: true }
+    },
+    onNotifyClick: (cb) => {
+      if (!isWeb) return on<[string | undefined]>('window:notifyClick', (tag) => cb(tag))
+      notifyClickListeners.add(cb)
+      return () => {
+        notifyClickListeners.delete(cb)
+      }
     },
     flashTop: () => (isWeb ? undefined : send('window:flashTop')),
     getFocusedApp: async () => {

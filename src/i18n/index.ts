@@ -17,6 +17,22 @@
  */
 import { en } from './en'
 import {
+  BUILTIN_LOCALES as BUILTIN_LOCALE_LIST,
+  AI_LOCALE_PRESETS,
+  aiLocalePresetOf,
+  isBuiltinLocale,
+} from './localePresets'
+import {
+  getAiTranslation,
+  loadAiLocaleCacheFromDisk,
+  isAiLocaleReady,
+  ensureAiLocaleReady,
+  getAiLocaleProgress,
+  getActiveAiLocaleProgress,
+  subscribeAiLocaleProgress,
+  type AiLocaleProgress,
+} from './aiLocale'
+import {
   getCustomLocaleTranslations,
   getLoadedCustomLocales,
   subscribeCustomLocales,
@@ -26,22 +42,30 @@ import {
   type CustomLocaleData,
 } from './customLocales'
 
-/** UI language type: built-in 'zh' | 'en', or any custom extension language code */
+/** UI language type: built-in 'zh' | 'en', AI-translated presets, or any custom extension language code */
 export type Locale = 'zh' | 'en' | (string & {})
 
-export const BUILTIN_LOCALES: readonly string[] = ['zh', 'en']
+export const BUILTIN_LOCALES: readonly string[] = BUILTIN_LOCALE_LIST
+export { AI_LOCALE_PRESETS, isBuiltinLocale }
 
-export let LOCALES: string[] = ['zh', 'en']
+export let LOCALES: string[] = ['zh', 'en', ...AI_LOCALE_PRESETS.map((p) => p.code)]
 
 /** Name shown in the language picker: each language writes its own name in its own script; names are not translated across languages */
-export let LOCALE_LABEL: Record<string, string> = { zh: '中文', en: 'English' }
+export let LOCALE_LABEL: Record<string, string> = {
+  zh: '中文',
+  en: 'English',
+  ...Object.fromEntries(AI_LOCALE_PRESETS.map((p) => [p.code, p.name])),
+}
 
 function updateLocalesList(): void {
   const custom = getLoadedCustomLocales()
-  LOCALES = ['zh', 'en', ...custom.map((c) => c.code)]
+  const presetCodes = new Set(AI_LOCALE_PRESETS.map((p) => p.code))
+  const customExtra = custom.map((c) => c.code).filter((code) => !presetCodes.has(code) && !BUILTIN_LOCALES.includes(code))
+  LOCALES = ['zh', 'en', ...AI_LOCALE_PRESETS.map((p) => p.code), ...customExtra]
   const nextLabels: Record<string, string> = { zh: '中文', en: 'English' }
+  for (const preset of AI_LOCALE_PRESETS) nextLabels[preset.code] = preset.name
   for (const c of custom) {
-    nextLabels[c.code] = c.name
+    nextLabels[c.code] = aiLocalePresetOf(c.code)?.name || c.name || c.code
   }
   LOCALE_LABEL = nextLabels
 }
@@ -121,8 +145,13 @@ export function t(s: string, ...params: Array<string | number>): string {
   } else {
     const customDict = getCustomLocaleTranslations(current)
     const trans = customDict ? customDict[s] : undefined
-    // Use the non-empty translation if the custom language provides one; otherwise gracefully fall back to English, then to the Chinese source
-    raw = typeof trans === 'string' && trans.trim() ? trans : (en[s] ?? s)
+    if (typeof trans === 'string' && trans.trim()) {
+      raw = trans
+    } else {
+      // Non-built-in locales are pretranslated in full before switching; this only reads the
+      // cache, keeping t() synchronous and side-effect-free.
+      raw = getAiTranslation(current, s) ?? en[s] ?? s
+    }
   }
 
   if (params.length === 0) return raw
@@ -137,6 +166,14 @@ export { useLocale } from './useLocale'
 
 export {
   loadCustomLocalesFromDisk,
+  loadAiLocaleCacheFromDisk,
+  isAiLocaleReady,
+  ensureAiLocaleReady,
+  getAiTranslation,
+  getAiLocaleProgress,
+  getActiveAiLocaleProgress,
+  subscribeAiLocaleProgress,
+  type AiLocaleProgress,
   createEmptyLocaleTemplate,
   openLocalesDir,
   getLoadedCustomLocales,

@@ -494,8 +494,8 @@ export function DesignPanel({ onToast, onOpenFile }: Props) {
                     )}
                     {selected.sound && (
                       <>
-                        <DetailRow label={t('情绪')} value={selected.sound.mood || '—'} />
-                        <DetailRow label={t('用途')} value={selected.sound.use || '—'} />
+                        <DetailRow label={t('情绪')} value={t(selected.sound.mood || '—')} />
+                        <DetailRow label={t('用途')} value={t(selected.sound.use || '—')} />
                       </>
                     )}
                   </dl>
