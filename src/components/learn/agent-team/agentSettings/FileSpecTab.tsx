@@ -30,7 +30,7 @@ import { EmptyHint, SectionHead } from './shared'
 function SpecBlock({ title, body }: { title: string; body: string }) {
   return (
     <div className="mt-3">
-      <div className="mb-1 text-[11.5px] font-medium text-ink-soft">{t(title)}</div>
+      <div className="mb-1 text-[11.5px] font-medium text-ink-soft">{title}</div>
       <pre className="max-h-72 overflow-auto whitespace-pre-wrap break-words rounded-xl border border-line/60 bg-paper-deep/40 px-3 py-2 font-mono text-[11px] leading-relaxed text-ink-soft">
         {body}
       </pre>
@@ -138,9 +138,9 @@ export function FileSpecTab() {
               </div>
               <p className="mt-2 text-[11.5px] leading-relaxed text-ink-soft">{t(current.spec.summary)}</p>
 
-              <SpecBlock title="结构骨架（schema）" body={current.spec.schema} />
-              <SpecBlock title="写法指南（guide）" body={current.spec.guide} />
-              <SpecBlock title="最小样例（example）" body={current.spec.example} />
+              <SpecBlock title={t('结构骨架（schema）')} body={current.spec.schema} />
+              <SpecBlock title={t('写法指南（guide）')} body={current.spec.guide} />
+              <SpecBlock title={t('最小样例（example）')} body={current.spec.example} />
 
               <div className="mt-3 flex items-start gap-1.5 rounded-xl border border-line/70 bg-paper-deep/40 px-2.5 py-2">
                 <ShieldCheck size={12} className="mt-0.5 shrink-0 text-seal-deep" />

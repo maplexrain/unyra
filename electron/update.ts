@@ -54,7 +54,8 @@
  * that can go out of sync.
  */
 
-import { app, BrowserWindow, ipcMain, shell } from 'electron'
+import { rpcMain } from './rpc/main'
+import { app, BrowserWindow, shell } from 'electron'
 import { t } from './i18n'
 import { autoUpdater } from 'electron-updater'
 import fs from 'node:fs'
@@ -550,18 +551,18 @@ export function startUpdateChecks(delayMs: number = FIRST_CHECK_DELAY_MS): void 
 /* ---------- IPC ---------- */
 
 export function registerUpdateIpc(): void {
-  ipcMain.handle('update:state', () => {
+  rpcMain.handle('update:state', () => {
     configureUpdater()
     return state
   })
-  ipcMain.handle('update:check', () => checkNow('manual'))
-  ipcMain.handle('update:download', () => downloadNow())
-  ipcMain.handle('update:install', () => installNow())
-  ipcMain.handle('update:openRelease', () => openReleasePage())
+  rpcMain.handle('update:check', () => checkNow('manual'))
+  rpcMain.handle('update:download', () => downloadNow())
+  rpcMain.handle('update:install', () => installNow())
+  rpcMain.handle('update:openRelease', () => openReleasePage())
 
   // "Automatic update check" is a global setting (global.yaml in appdata; see storage.ts)
-  ipcMain.handle('update:getAuto', () => autoUpdateSetting())
-  ipcMain.handle('update:setAuto', (_e, value: unknown) => {
+  rpcMain.handle('update:getAuto', () => autoUpdateSetting())
+  rpcMain.handle('update:setAuto', (_e, value: unknown) => {
     const next = persistAutoUpdate(value)
     /*
      * Just toggled from off to on, and there happens to be a found-but-undownloaded version: start
@@ -578,6 +579,6 @@ export function registerUpdateIpc(): void {
    * old-channel state, and re-check once when needed (see setUpdateChannel), so this cannot be written
    * as a straight pass-through to the storage setter.
    */
-  ipcMain.handle('update:getChannel', () => channelSetting())
-  ipcMain.handle('update:setChannel', (_e, value: unknown) => setUpdateChannel(value))
+  rpcMain.handle('update:getChannel', () => channelSetting())
+  rpcMain.handle('update:setChannel', (_e, value: unknown) => setUpdateChannel(value))
 }

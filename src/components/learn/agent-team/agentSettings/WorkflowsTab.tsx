@@ -224,14 +224,14 @@ export function WorkflowsTab({
       )}
 
       {builtin.length === 0 && own.length === 0 ? (
-        <EmptyHint>当前 Agent 还没有工作流，点右上角创建一个。</EmptyHint>
+        <EmptyHint>{t('当前 Agent 还没有工作流，点右上角创建一个。')}</EmptyHint>
       ) : (
         <>
           <div className="mb-1 text-[10.5px] font-semibold uppercase tracking-[0.08em] text-ink-faint">
             {t('自定义')}
           </div>
           {own.length === 0 ? (
-            <EmptyHint>还没有自定义工作流。</EmptyHint>
+            <EmptyHint>{t('还没有自定义工作流。')}</EmptyHint>
           ) : (
             <ul className="mb-4 flex flex-col divide-y divide-line/50 overflow-hidden rounded-lg border border-line/70 bg-paper-deep/30">
               {own.map((wf) => renderRow(wf, 'own'))}

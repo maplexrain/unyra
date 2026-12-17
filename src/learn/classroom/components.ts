@@ -10,6 +10,7 @@ import { CLASSROOM_ICONS, escapeAttr, getCommonAttributes, htmlToElement } from 
 import { transformExtendedElement } from './componentsExtended'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
+import { t } from '../../i18n'
 
 const SPLIT_RATIOS: Record<string, string> = {
   '1:1': '1fr 1fr',
@@ -108,7 +109,7 @@ function transformCustomElement(el: Element): Element {
           ${keypoint ? `
             <div class="concept-keypoint">
               <span class="concept-keypoint-icon">${CLASSROOM_ICONS.sparkles}</span>
-              <span class="concept-keypoint-tag">核心要点</span>
+              <span class="concept-keypoint-tag">${t('核心要点')}</span>
               <span class="concept-keypoint-text">${keypoint}</span>
             </div>
           ` : ''}
@@ -168,10 +169,10 @@ function transformCustomElement(el: Element): Element {
     }
 
     case 'ui-compare': {
-      const leftTitle = el.getAttribute('left-title') || '方案 A'
+      const leftTitle = el.getAttribute('left-title') || t('方案 A')
       const leftBadge = el.getAttribute('left-badge') || ''
       const leftTone = el.getAttribute('left-tone') || 'warn'
-      const rightTitle = el.getAttribute('right-title') || '方案 B'
+      const rightTitle = el.getAttribute('right-title') || t('方案 B')
       const rightBadge = el.getAttribute('right-badge') || ''
       const rightTone = el.getAttribute('right-tone') || 'ok'
       const vsText = el.getAttribute('vs') || 'VS'
@@ -292,7 +293,7 @@ function transformCustomElement(el: Element): Element {
       const type = el.getAttribute('type') || 'tip'
       const badge = el.getAttribute('badge') || ''
       const defaultTitle =
-        type === 'warn' ? '重要提醒' : type === 'danger' ? '严禁误区' : type === 'info' ? '背景补充' : type === 'insight' ? '核心洞察' : '重点提示'
+        type === 'warn' ? t('重要提醒') : type === 'danger' ? t('严禁误区') : type === 'info' ? t('背景补充') : type === 'insight' ? t('核心洞察') : t('重点提示')
       const title = el.getAttribute('title') || defaultTitle
       const iconKey = type === 'warn' || type === 'danger' ? 'warn' : type === 'info' ? 'info' : type === 'insight' ? 'sparkles' : 'bulb'
       const iconSvg = CLASSROOM_ICONS[iconKey] || CLASSROOM_ICONS.bulb
@@ -335,7 +336,7 @@ function transformCustomElement(el: Element): Element {
 
     case 'ui-quiz': {
       const question = el.getAttribute('question') || ''
-      const badge = el.getAttribute('badge') || '随堂思辨'
+      const badge = el.getAttribute('badge') || t('随堂思辨')
       const hint = el.getAttribute('hint') || ''
       const attrs = getCommonAttributes(el, 'card-glass quiz-card')
 

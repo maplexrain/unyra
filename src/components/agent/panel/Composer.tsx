@@ -19,6 +19,7 @@ import { PlusMenu } from './PlusMenu'
 import { QueuedMessages } from './QueuedMessages'
 import type { ComposerApi } from './useComposer'
 import { beginVoiceTyping, expandChipTokens, placeCaretEnd, serializeEditable, type VoiceTyping } from '../../../lib/composerDoc'
+import { usePushToTalk } from '../../../lib/voice/usePushToTalk'
 import { openChipRef, payloadOfChipAttr, registerDocChipTarget } from '../../../lib/docChip'
 import { buildChipHtml, escapeHtml, splitChips } from '../../../lib/chipSyntax'
 import { t } from '../../../i18n'
@@ -188,6 +189,18 @@ export function Composer(props: ComposerProps) {
     setValue(serializeEditable(el))
   }
 
+  /** Hold Space in the focused input to start voice recognition; a short tap still inserts one space */
+  const pushToTalk = usePushToTalk({
+    enabled: !workMode && !locked,
+    onInsertSpace: () => {
+      const el = editorRef.current
+      if (!el) return
+      el.focus()
+      document.execCommand('insertText', false, ' ')
+      onEdit()
+    },
+  })
+
   /** External clear (send, Esc) goes through setValue(''): mirror resets to zero; the editing area is cleared here too */
   useEffect(() => {
     if (value !== '') return
@@ -270,6 +283,7 @@ export function Composer(props: ComposerProps) {
   }
 
   const onKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    if (pushToTalk.onKeyDown(e)) return
     if (e.key === 'Escape' && !e.nativeEvent.isComposing) {
       e.preventDefault()
       e.stopPropagation()
@@ -402,6 +416,8 @@ export function Composer(props: ComposerProps) {
             }}
             onClick={onEditorClick}
             onKeyDown={onKeyDown}
+            onKeyUp={pushToTalk.onKeyUp}
+            onBlur={pushToTalk.onBlur}
             className={
               'block max-h-56 min-h-[42px] w-full overflow-y-auto rounded-t-2xl bg-transparent px-3.5 pt-2.5 pb-2 text-[13px] leading-relaxed text-ink outline-none ' +
               (workMode ? 'cursor-not-allowed opacity-55' : '')

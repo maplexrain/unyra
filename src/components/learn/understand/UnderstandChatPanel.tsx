@@ -11,6 +11,7 @@ import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } f
 import type { AnnotationTurn } from '../../../learn/types'
 import { followUpUnderstand, type UnderstandRequest } from '../../../learn/ai/understand'
 import { renderNote } from '../../../lib/markdown'
+import { clamp } from '../../../lib/num'
 import { t } from '../../../i18n'
 
 interface Props {
@@ -32,9 +33,6 @@ const PANEL_W = 400
 const PANEL_MAX_H = 600
 const GAP = 10
 
-function clamp(n: number, min: number, max: number): number {
-  return Math.max(min, Math.min(n, max))
-}
 
 /** Panel position: below the button; flips above if it does not fit; horizontally clamped on-screen */
 function placePanel(anchor?: { x: number; y: number }): { left: number; top: number; maxHeight: number } {

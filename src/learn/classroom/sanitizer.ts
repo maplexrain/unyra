@@ -5,7 +5,7 @@ import type { LessonAction, LessonCourse, LessonScene, VisualAction } from './ty
 import { expandClassroomComponents } from './components'
 import { WAKING_VERBS } from './verbs'
 
-/** Clean plain spoken text (strip Markdown markers, LaTeX $ marks, action prompts, forbidden periods, etc.) */
+/** Clean plain spoken text (strip Markdown markers, LaTeX $ marks, parenthesized action prompts, etc.) */
 export function sanitizeTtsText(text: string): string {
   return text
     .replace(/\$([^$]+)\$/g, '$1') // Take formula content as plain text for pronunciation
@@ -13,7 +13,6 @@ export function sanitizeTtsText(text: string): string {
     .replace(/\[([^\]]+)\]/g, '') // Strip bare bracket directives
     .replace(/[*#_`~]/g, '') // Strip Markdown format characters
     .replace(/（[^）]*）|\([^)]*\)/g, '') // Strip Chinese/English parenthesized action prompts
-    .replace(/[。.]/g, '') // Periods are forbidden
     .replace(/\s+/g, ' ')
     .trim()
 }

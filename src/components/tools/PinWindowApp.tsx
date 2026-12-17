@@ -1,6 +1,7 @@
 import { useEffect, useState, useRef } from 'react'
 import { Copy, Download, X, Check } from 'lucide-react'
 import { native } from '../../lib/native'
+import { t } from '../../i18n'
 import type { PinnedItemData } from './screenshot/types'
 
 export interface PinWindowAppProps {
@@ -174,7 +175,7 @@ export default function PinWindowApp({ pinId }: PinWindowAppProps) {
       >
         <button
           type="button"
-          title="复制到剪贴板 (Ctrl+C)"
+          title={t('复制到剪贴板 (Ctrl+C)')}
           onClick={(e) => {
             e.stopPropagation()
             void handleCopy()
@@ -186,7 +187,7 @@ export default function PinWindowApp({ pinId }: PinWindowAppProps) {
 
         <button
           type="button"
-          title="保存图片 (Ctrl+S)"
+          title={t('保存图片 (Ctrl+S)')}
           onClick={(e) => {
             e.stopPropagation()
             void handleSave()
@@ -198,7 +199,7 @@ export default function PinWindowApp({ pinId }: PinWindowAppProps) {
 
         <button
           type="button"
-          title="关闭贴图 (Esc / 双击)"
+          title={t('关闭贴图 (Esc / 双击)')}
           onClick={(e) => {
             e.stopPropagation()
             handleClose()

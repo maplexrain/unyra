@@ -231,7 +231,7 @@ describe('workflow 注册表', () => {
     expect(findWorkflowOfAgent(s, 'tutor', 'learning-path')?.todoList.length).toBeGreaterThan(0)
   })
 
-  it('导师的学习路线规划带使用前提、默认参数与 5 条精简 todo', () => {
+  it('导师的学习路线规划带使用前提、默认参数与 6 条精简 todo', () => {
     const s = normalizeAgentSettings({})
     const def = findWorkflowOfAgent(s, 'tutor', 'learning-path')!
     expect(def.name).toBe('Learning path planning')
@@ -242,12 +242,13 @@ describe('workflow 注册表', () => {
     expect(def.params[0]).toEqual({ name: 'topic', description: expect.stringContaining('concrete knowledge point') })
     expect(def.params.find((p) => p.name === 'language')).toMatchObject({ defaultFrom: 'profile.language' })
     expect(def.params.find((p) => p.name === 'dailyMinutes')).toMatchObject({ default: 30 })
-    expect(def.todoList).toHaveLength(5)
+    expect(def.todoList).toHaveLength(6)
     expect(def.todoList[0]).toContain('Single load')
     expect(def.todoList[1]).toContain('assessment and research')
     expect(def.todoList[2]).toContain('Write the path in one pass')
-    expect(def.todoList[3]).toContain('Lightweight verification and fixes')
-    expect(def.todoList[4]).toContain('Close and deliver')
+    expect(def.todoList[3]).toContain('Attach cited source nodes under the path document')
+    expect(def.todoList[4]).toContain('Lightweight verification and fixes')
+    expect(def.todoList[5]).toContain('Close and deliver')
 
     const built = taskFromWorkflow(def, { topic: '英语语法' }, 'task-1')
     expect(built.ok).toBe(true)
@@ -348,7 +349,8 @@ describe('角色内置工作流', () => {
     expect(def.name).toBe('Generate teaching document')
     expect(def.params.find((p) => p.name === 'topic')).toBeTruthy()
     expect(def.params.find((p) => p.name === 'docId')).toMatchObject({ optional: true })
-    expect(def.todoList).toHaveLength(5)
+    expect(def.todoList).toHaveLength(6)
+    expect(def.todoList[3]).toContain('Attach cited source nodes under this teaching document')
     expect(def.todoList.join('')).toContain('no chapter nodes')
     expect(def.todoList.join('')).toContain('data.teaching')
     expect(def.todoList.join('')).toContain('check duplicates first')
@@ -357,7 +359,7 @@ describe('角色内置工作流', () => {
     expect(built.ok).toBe(true)
     if (!built.ok) throw new Error(built.error)
     expect(built.task.params?.topic).toBe('导数')
-    expect(built.task.todos).toHaveLength(5)
+    expect(built.task.todos).toHaveLength(6)
   })
 
   it('导师有“导入学习资料”：复制到 workspaces，再按目录建文档与文件引用节点', () => {

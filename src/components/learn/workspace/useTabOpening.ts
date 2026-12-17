@@ -40,6 +40,7 @@ import {
 } from '../../../learn/web/agentWebTabs'
 export { waitForAgentWebTabReady } from '../../../learn/web/agentWebTabs'
 import { subscribeOpenGroupChat } from '../../../learn/groupChatAttention'
+import { subscribeOpenAgentConversation } from '../../../learn/agentConversationAttention'
 import { buildJumpToElementScript } from '../../../learn/web/guestJump'
 import { isElectron, isWeb, native } from '../../../lib/native'
 import { openExternalLink } from '../../../lib/externalLink'
@@ -687,6 +688,15 @@ export function useTabOpening({
   useEffect(
     () =>
       subscribeOpenGroupChat((req) => {
+        openTab({ kind: 'agentTeam', goalId: req.goalId })
+      }),
+    [openTab],
+  )
+
+  // System-notification click for a direct agent conversation: same path, with AgentSlot selecting the conversation after mount
+  useEffect(
+    () =>
+      subscribeOpenAgentConversation((req) => {
         openTab({ kind: 'agentTeam', goalId: req.goalId })
       }),
     [openTab],

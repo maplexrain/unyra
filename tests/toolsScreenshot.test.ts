@@ -54,7 +54,14 @@ describe('实用工具箱后端与原生桥 (Tools & Screenshot)', () => {
       const bridge = createWebNativeBridge()
       const mockFetch = vi.fn().mockResolvedValue({
         ok: true,
-        json: async () => ({ ok: true, dataUrl: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==' }),
+        statusText: 'OK',
+        json: async () => ({
+          ok: true,
+          result: {
+            ok: true,
+            dataUrl: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
+          },
+        }),
       })
       vi.stubGlobal('fetch', mockFetch)
 
@@ -63,6 +70,12 @@ describe('实用工具箱后端与原生桥 (Tools & Screenshot)', () => {
       if (result?.ok) {
         expect(result.dataUrl).toContain('data:image/png;base64')
       }
+      expect(mockFetch).toHaveBeenCalledWith(
+        expect.stringContaining('/api/rpc'),
+        expect.objectContaining({ method: 'POST' }),
+      )
+      const body = JSON.parse(String(mockFetch.mock.calls[0][1].body))
+      expect(body).toEqual({ method: 'tools:capture-screen', params: [] })
     })
   })
 

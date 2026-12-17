@@ -27,6 +27,7 @@
  *   exportPdf.ts   PDF export parts and production CSP injection
  */
 
+import { installRpcIpc } from './rpc/main'
 import { app, protocol } from 'electron'
 import { existsSync, renameSync } from 'node:fs'
 import path from 'node:path'
@@ -108,6 +109,7 @@ function main(): void {
     },
   ])
 
+  installRpcIpc()
   registerIpc()
   // Dev console (dev:open / dev:logs; see app/devConsoleWindow): like other IPC,
   // it must be attached before app ready — the settings page may click "open console" at any time

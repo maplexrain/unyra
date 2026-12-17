@@ -401,7 +401,7 @@ function rawTabTitle(
    */
   if (ref.kind === 'agentProfile')
     return agentNameOf(profileOf(loadAgentSettings(), ref.agentId), ref.agentId) + t(' · 智能体设置')
-  if (ref.kind === 'prompt') return ref.title
+  if (ref.kind === 'prompt') return t(ref.title)
   // The tab is just called "agent": goal ownership is expressed by the tab group itself (each
   // goal's own group has one); the goal name is no longer spliced into the title (for cross-group
   // name collisions, trail gives it no suffix either, see tabTrail).

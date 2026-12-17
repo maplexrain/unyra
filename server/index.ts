@@ -15,6 +15,7 @@ import { noticeRouter } from './routes/notice'
 import { guardRouter } from './routes/guard'
 import { audioRouter } from './routes/audio'
 import { toolsRouter } from './routes/tools'
+import { rpcRouter } from './routes/rpc'
 import { getUserDataDir } from '../electron/storage/userData'
 
 const app = new Hono()
@@ -29,6 +30,7 @@ app.use('*', cors({
 }))
 
 // Mount API sub-routers
+app.route('/api/rpc', rpcRouter)
 app.route('/api/storage', storageRouter)
 app.route('/api/caps', capsRouter)
 app.route('/api/proxy', proxyRouter)

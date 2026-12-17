@@ -13,6 +13,8 @@ import { loadAgentSettings } from '../../agent/settings'
 import { agentEntityOf } from '../../agent/entity'
 import { personalMemoryOf } from '../memory'
 import { createWorkManager, type WorkManager } from '../../agent/work/manager'
+import { loadImagesFor } from '../images'
+import { loadAttachTexts } from '../agent/transfer'
 import { buildPromptFileSystem } from '../ai/promptFiles'
 import { strategyPromptOf } from '../../agent/strategy'
 import { skillFrontmatterSection, touchAgentSkills } from '../../agent/skillStore'
@@ -128,9 +130,14 @@ export function useAgentSession(deps: {
               // The work layer strategy selected at the moment is injected at work init; every later new work takes the latest choice
               strategyPromptOf(profile, 'work'),
               // After the strategy, inject the YAML frontmatter of the skills held by this agent (body does not enter context)
-              skillFrontmatterSection(entityId),            ]
+              skillFrontmatterSection(entityId),
+            ]
               .filter(Boolean)
               .join('\n\n')
+          },
+          loadAttachments: async (messages) => {
+            const [images, files] = await Promise.all([loadImagesFor(messages), loadAttachTexts(messages)])
+            return { images, files }
           },
           resolveWorkflow: (id) => {
             const s = loadAgentSettings()

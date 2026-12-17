@@ -25,6 +25,7 @@ import {
 import { docComponentTemplate, externalModuleSeed } from '../externalModules/templates'
 import { getPluginDocumentComponent } from './pluginComponents'
 import type { BuiltinVisualKind } from './fenceRenderers'
+import { t } from '../../i18n'
 
 export interface ComponentSlotMeta {
   name: string
@@ -646,7 +647,7 @@ export async function createDocumentComponentFile(): Promise<{
   return registerDocumentComponent({
     id: seed,
     tag: `Custom${suffix}`,
-    name: '未命名文档组件',
-    description: '直接编辑这个 TSX 文件里的 tag / name / description / component；保存后自动热更新。',
+    name: t('未命名文档组件'),
+    description: t('直接编辑这个 TSX 文件里的 tag / name / description / component；保存后自动热更新。'),
   })
 }

@@ -132,7 +132,7 @@ export function GroupBody({
             <button
               type="button"
               className="topo-group-remove"
-              title="从归纳卡移除（不删除节点，也不改它的连线）"
+              title={t('从归纳卡移除（不删除节点，也不改它的连线）')}
               aria-label={`从归纳卡移除 ${member.title}`}
               onPointerDown={(e) => e.stopPropagation()}
               onClick={(e) => {
@@ -147,7 +147,7 @@ export function GroupBody({
             data-group-member-dot={member.uuid}
             data-group-member-dot-parent={card.uuid}
             className={`topo-slot-dot topo-group-dot ${member.childCount > 0 ? 'is-filled' : ''}`}
-            title="从这里拉线：接的是这个被归纳节点自己的下游"
+            title={t('从这里拉线：接的是这个被归纳节点自己的下游')}
           />
           {/* Hover tip: pops from the row's left edge, triangle pointing back to the row; read-only display, no pointer capture */}
           <div

@@ -59,12 +59,12 @@ export function buildDesignItems(kind: DesignKind, query = ''): DesignItem[] {
     return externalFirst(listDocumentComponents()).map((doc) => ({
       kind,
       id: doc.id,
-      name: doc.name,
+      name: t(doc.name),
       tag: doc.tag,
-      description: doc.description,
+      description: t(doc.description),
       source: doc.source,
       file: doc.file,
-      example: doc.example,
+      example: t(doc.example),
       doc,
     })).filter((item) => matches(item, query))
   }
@@ -73,12 +73,12 @@ export function buildDesignItems(kind: DesignKind, query = ''): DesignItem[] {
     return externalFirst(listClassroomComponents()).map((component) => ({
       kind,
       id: component.tag,
-      name: component.name,
+      name: t(component.name),
       tag: component.tag,
-      description: component.description,
+      description: t(component.description),
       source: component.source,
       file: component.file,
-      example: component.example,
+      example: t(component.example),
       component,
     })).filter((item) => matches(item, query))
   }
@@ -87,12 +87,12 @@ export function buildDesignItems(kind: DesignKind, query = ''): DesignItem[] {
     return externalFirst(listClassroomAnimations()).map((animation) => ({
       kind,
       id: animation.verb,
-      name: animation.name,
+      name: t(animation.name),
       tag: animation.verb,
-      description: animation.description,
+      description: t(animation.description),
       source: animation.source,
       file: animation.file,
-      example: animation.example,
+      example: t(animation.example),
       animation,
     })).filter((item) => matches(item, query))
   }
@@ -100,7 +100,7 @@ export function buildDesignItems(kind: DesignKind, query = ''): DesignItem[] {
   const soundItems: DesignItem[] = listSfx().map((sound) => ({
     kind: 'classroom-sound',
     id: sound.name,
-    name: sound.label,
+    name: t(sound.label),
     tag: sound.name,
     description: [sound.mood, sound.use].filter(Boolean).map((s) => t(s)).join(' · '),
     source: sound.source === 'external' ? 'external' : 'builtin',

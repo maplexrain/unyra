@@ -23,7 +23,8 @@ import SponsorsDoc from '../../sponsor/SponsorsDoc'
 import VimCheatSheetView from '../vim/VimCheatSheetView'
 import { PluginPage } from '../../plugins/PluginPage'
 import { SettingsTabLayer } from './SettingsTabLayer'
-import { SuperdocTabView, ClassroomTabView } from './MediaFileViews'
+import ClassroomTabLayer, { type ClassroomTab } from './ClassroomTabLayer'
+import { SuperdocTabView } from './MediaFileViews'
 import { WebUnsupportedPane } from './WebUnsupportedPane'
 import { PromptFileView } from '../agent-team/PromptFileView'
 import UserTabPane from '../../user/UserTabPane'
@@ -219,6 +220,8 @@ export function renderGroupBody(ctx: GroupBodyCtx) {
   /** Agent-team tabs held in this cell (filtered by current goal, keepalive resident; moving away only hides, never unmounts) */
   const gAgentTeamTabs = gVisibleTabs.filter((t) => t.ref.kind === 'agentTeam')
   const gFileTabs = (g.group?.tabs ?? []).filter((x) => x.ref.kind === 'local' || x.ref.kind === 'ws')
+  /** Classroom tabs held in this cell: keepalive resident layer below; switching tabs only hides them */
+  const gClassroomTabs = (g.group?.tabs ?? []).filter((x): x is ClassroomTab => x.ref.kind === 'classroom')
   /** Teach / note tabs held in this cell: the editing-state resident layer (EditorTabLayer) mounts these; super docs / classrooms open their underlying file in a source tab instead */
   const gEditorTabs = (g.group?.tabs ?? []).filter(
     (x) => x.ref.kind === 'teach' || x.ref.kind === 'note',
@@ -505,38 +508,9 @@ export function renderGroupBody(ctx: GroupBodyCtx) {
             null
           ) : gTab?.ref.kind === 'classroom' ? (
             /*
-              Classroom: the courseware body is already the .lesson.xml in files; the viewer parses
-              it by file content. Legacy nodes (not yet migrated) fall back to data.course.
+              Classroom: mounted by the keepalive resident layer below; switching tabs only hides it.
             */
-            <ClassroomTabView
-              key={gTab.ref.nodeId}
-              store={store}
-              nodeId={gTab.ref.nodeId}
-              onToast={onToast}
-              onOpenTab={(kind, targetId) => {
-                if (kind === 'doc') {
-                  openTab({ kind: 'teach', nodeId: targetId })
-                } else if (kind === 'exam') {
-                  // The exam is just one file node: open its tab (the old exam-copy temporary tab is retired)
-                  const fn = getNodeOfKind(store, targetId, 'file')
-                  const abs = fn ? localPathOfFileNode(store, fn) : null
-                  if (fn && abs) openTab({ kind: 'local', path: abs, title: fn.title, fileNodeId: fn.id, goalId: fn.goalId })
-                } else if (kind === 'file') {
-                  const fn = getNodeOfKind(store, targetId, 'file')
-                  if (fn) {
-                    if (fn.data.fileKind === 'web') openTab({ kind: 'web', url: fn.data.url, key: 'fn_' + fn.id, fileNodeId: fn.id })
-                    else openTab({ kind: 'local', path: localPathOfFileNode(store, fn) ?? fn.data.url, title: fn.title, fileNodeId: fn.id, goalId: fn.goalId })
-                  } else {
-                    openTab({ kind: 'local', path: targetId })
-                  }
-                }
-              }}
-              onOpenSource={(() => {
-                const fn = getNodeOfKind(store, gTab.ref.nodeId, 'file')
-                const abs = fn?.data.fileKind === 'local' ? localPathOfFileNode(store, fn) : null
-                return abs && fn ? () => setTabView(gTabId, 'source') : undefined
-              })()}
-            />
+            null
           ) : gTab?.ref.kind === 'agentTeam' || gTab?.ref.kind === 'settings' ? (
             /* Agent team / settings page: taken over by the resident keepalive layer below; tab switch only hides, does not unmount. Leave room here. */
             null
@@ -853,6 +827,17 @@ export function renderGroupBody(ctx: GroupBodyCtx) {
 
         {/* Settings resident layer (keepalive): switching to docs / chat only hides it; left-column pages, drafts, and scroll position are preserved */}
         <SettingsTabLayer tabs={gVisibleTabs.filter((t) => t.ref.kind === 'settings')} activeId={gTab?.id ?? null} ctx={ctx} />
+
+        {/* Classroom resident layer (keepalive): switching tabs only hides it; playback and canvas state stay mounted */}
+        {gClassroomTabs.length > 0 && (
+          <ClassroomTabLayer
+            tabs={gClassroomTabs}
+            activeId={gTab?.ref.kind === 'classroom' ? gTab.id : null}
+            store={store}
+            setTabView={setTabView}
+            onToast={onToast}
+          />
+        )}
 
         {/* Side pane top tab strip + drag-width bar (PaneStrip): it lights the side pane's own
             activation, separate from global activation. The two leading buttons (shape toggle /

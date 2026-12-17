@@ -44,11 +44,35 @@ export class StageViewport {
     this.recalculateScale()
   }
 
-  /** Compute and apply the currently best-fit proportional scale factor */
+  /**
+   * Fill the host edge-to-edge (cover scale) while preserving the canvas's own safe margins:
+   * when the host is wider/taller than 16:9, the overflowing edge is cropped from the decorative
+   * padding instead of cutting into the content frame.
+   */
   public recalculateScale(): void {
     const { clientWidth, clientHeight } = this.wrapperEl
     if (!clientWidth || !clientHeight) return
-    const scale = Math.min(clientWidth / 1920, clientHeight / 1080)
+    const scale = Math.max(clientWidth / 1920, clientHeight / 1080)
+
+    const overflowX = Math.max(0, 1920 * scale - clientWidth)
+    const overflowY = Math.max(0, 1080 * scale - clientHeight)
+    const safeGap = 12
+    let shiftX = 0
+    let shiftY = 0
+
+    if (overflowX > 0) {
+      const minShift = overflowX / 2 + safeGap - 80 * scale
+      const maxShift = 80 * scale - overflowX / 2 - safeGap
+      if (minShift > 0 && maxShift >= 0) shiftX = Math.min(minShift, maxShift)
+    }
+    if (overflowY > 0) {
+      const minShift = overflowY / 2 + safeGap - 56 * scale
+      const maxShift = 120 * scale - overflowY / 2 - safeGap
+      if (minShift > 0 && maxShift >= 0) shiftY = Math.min(minShift, maxShift)
+    }
+
+    this.canvasEl.style.left = `calc(50% + ${shiftX}px)`
+    this.canvasEl.style.top = `calc(50% + ${shiftY}px)`
     this.canvasEl.style.transform = `translate(-50%, -50%) scale(${scale})`
   }
 

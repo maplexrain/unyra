@@ -3,9 +3,12 @@ import { StageViewport } from '../../../learn/classroom/StageViewport'
 import type { PlaybackStatus, SubtitleStyleConfig } from '../../../learn/classroom/types'
 import { DEFAULT_SUBTITLE_SETTINGS } from '../../../learn/classroom/types'
 import katex from 'katex'
+import { t } from '../../../i18n'
 
 export interface ClassroomStageProps {
   onViewportReady: (viewport: StageViewport) => void
+  /** Click anywhere on the canvas toggles play / pause (same as Space). */
+  onTogglePlay: () => void
   subtitle?: string
   status: PlaybackStatus
   showSubtitle?: boolean
@@ -31,6 +34,7 @@ function renderSubtitleHtml(text: string): string {
 
 export default function ClassroomStage({
   onViewportReady,
+  onTogglePlay,
   subtitle,
   status,
   showSubtitle = true,
@@ -55,8 +59,15 @@ export default function ClassroomStage({
   const strokeWidth = subtitleStyle.strokeWidth ?? 1.5
 
   return (
-    <div className="relative flex-1 w-full h-full min-h-0 bg-paper-deep overflow-hidden select-none flex items-center justify-center">
-      {/* 16:9 canvas host container */}
+    <div
+      data-classroom-stage
+      className="classroom-stage relative flex-1 w-full h-full min-h-0 bg-paper-deep overflow-hidden select-none flex items-center justify-center cursor-pointer"
+      onClick={onTogglePlay}
+      role="button"
+      tabIndex={-1}
+      aria-label={status === 'playing' ? t('点击画布暂停') : t('点击画布播放')}
+    >
+      {/* 16:9 canvas host container (scaled to cover the whole stage edge-to-edge) */}
       <div ref={containerRef} className="w-full h-full" />
 
       {/* Bottom dynamic subtitle (toggleable, white text with black outline; z-10 to avoid covering console dialogs and interaction overlays) */}

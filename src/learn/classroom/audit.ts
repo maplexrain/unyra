@@ -147,12 +147,6 @@ export function auditCourse(course: unknown): CourseAudit {
           const text = typeof a.text === 'string' ? a.text : ''
           if (!text.trim()) {
             errors.push(at2 + '.text missing — speak text is the single source for speech and subtitles')
-          } else {
-            if (/[。.]/.test(text)) {
-              warnings.push(at2 + '.text contains a period (. or 。) — never use periods in narration; split with commas, exclamation marks, or spaces')
-            }
-            const len = text.replace(/\s/g, '').length
-            if (len > 20) warnings.push(at2 + '.text has ' + len + ' chars — use 8-16 chars per line (max 20); split shorter')
           }
           if (typeof a.subtitle === 'string' && a.subtitle.trim() && a.subtitle !== text) {
             warnings.push(at2 + '.subtitle will be ignored — subtitles and speech share text; do not add subtitle')

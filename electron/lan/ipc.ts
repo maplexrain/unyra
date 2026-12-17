@@ -1,4 +1,5 @@
-import { BrowserWindow, ipcMain, shell } from 'electron'
+import { rpcMain } from '../rpc/main'
+import { BrowserWindow, shell } from 'electron'
 import { lanServer } from './server'
 import type { LanRequestFileOptions } from '../../shared/lan'
 
@@ -29,41 +30,41 @@ export function registerLanIpc(): void {
     broadcastToWindows('lan:devices-changed', devices)
   })
 
-  ipcMain.handle('lan:start', async (_event, port?: number) => {
+  rpcMain.handle('lan:start', async (_event, port?: number) => {
     return await lanServer.start(port)
   })
 
-  ipcMain.handle('lan:stop', async () => {
+  rpcMain.handle('lan:stop', async () => {
     return await lanServer.stop()
   })
 
-  ipcMain.handle('lan:status', () => {
+  rpcMain.handle('lan:status', () => {
     return lanServer.getStatus()
   })
 
-  ipcMain.handle('lan:select-ip', (_event, ip: string) => {
+  rpcMain.handle('lan:select-ip', (_event, ip: string) => {
     return lanServer.setSelectedIp(ip)
   })
 
-  ipcMain.handle('lan:get-qr', async (_event, ip?: string) => {
+  rpcMain.handle('lan:get-qr', async (_event, ip?: string) => {
     return await lanServer.getQrDataUrl(ip)
   })
 
-  ipcMain.handle('lan:request-file', async (_event, options?: LanRequestFileOptions) => {
+  rpcMain.handle('lan:request-file', async (_event, options?: LanRequestFileOptions) => {
     return await lanServer.requestDeviceFile(options)
   })
 
-  ipcMain.handle('lan:cancel-requests', (_event, reason?: string) => {
+  rpcMain.handle('lan:cancel-requests', (_event, reason?: string) => {
     lanServer.cancelPendingRequests(reason)
   })
 
-  ipcMain.handle('lan:open-file', async (_event, filePath: string) => {
+  rpcMain.handle('lan:open-file', async (_event, filePath: string) => {
     if (typeof filePath === 'string' && filePath) {
       await shell.openPath(filePath)
     }
   })
 
-  ipcMain.handle('lan:show-in-folder', (_event, filePath: string) => {
+  rpcMain.handle('lan:show-in-folder', (_event, filePath: string) => {
     if (typeof filePath === 'string' && filePath) {
       shell.showItemInFolder(filePath)
     }

@@ -25,6 +25,7 @@
  * `scanner.ts` (character-level tools for braces and commands), `context.ts` (shared state).
  */
 import { sanitizeHtml } from '../sanitize'
+import { t } from '../../i18n'
 import { renderBlocks } from './blocks'
 import { createContext, type Ctx, type Meta } from './context'
 import { DISPLAY_MATH_ENVS, NUMBERED_MATH_ENVS, takeMathTag } from './math'
@@ -345,13 +346,13 @@ function fillTokens(html: string, ctx: Ctx): string {
     const number = ctx.labels.get(key.trim())
     return number
       ? `<span class="latex-ref text-ink-soft">${escapeHtml(number)}</span>`
-      : `<span class="latex-ref text-ink-faint" title="未找到标签 ${escapeHtml(key)}">??</span>`
+      : `<span class="latex-ref text-ink-faint" title="${escapeHtml(t('未找到标签 {0}', key))}">??</span>`
   })
   out = out.replace(/@@LATEX_EQREF_([^@]+)@@/g, (_m, key: string) => {
     const number = ctx.labels.get(key.trim())
     return number
       ? `<span class="latex-ref text-ink-soft">(${escapeHtml(number)})</span>`
-      : `<span class="latex-ref text-ink-faint" title="未找到标签 ${escapeHtml(key)}">(??)</span>`
+      : `<span class="latex-ref text-ink-faint" title="${escapeHtml(t('未找到标签 {0}', key))}">(??)</span>`
   })
   out = out.replace(/@@LATEX_CITE_([^@]+)@@/g, (_m, keys: string) => {
     const parts = keys

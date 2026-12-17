@@ -6,7 +6,8 @@
  * deliberately stay in this file with the functions reading/writing them: they are singleton semantics;
  * splitting them into two modules would make two copies.
  */
-import { BrowserWindow, ipcMain } from 'electron'
+import { rpcMain } from '../rpc/main'
+import { BrowserWindow } from 'electron'
 import path from 'node:path'
 import { t } from '../i18n'
 import { startupBackground } from '../storage'
@@ -240,37 +241,37 @@ export function registerExamIpc(): void {
   const fromExam = (sender: unknown): boolean => !!examWindow && !examWindow.isDestroyed() && sender === examWindow.webContents
 
   // Main window: open the exam window (focus and return reused if already open)
-  ipcMain.handle('exam:open', (_e, payload: unknown) => openExamWindow(payload))
+  rpcMain.handle('exam:open', (_e, payload: unknown) => openExamWindow(payload))
   // Exam window actively fetches initial state (sync read, avoiding blank screens from cold-start timing races)
-  ipcMain.handle('exam:getInitialState', () => examInitialState)
+  rpcMain.handle('exam:getInitialState', () => examInitialState)
 
   // Main window → exam window: state push
-  ipcMain.on('exam:push', (_e, payload: unknown) => sendToExam('exam:state', payload))
+  rpcMain.on('exam:push', (_e, payload: unknown) => sendToExam('exam:state', payload))
 
   // Main window asks to close the exam window: already confirmed, no prompt again
-  ipcMain.on('exam:close', () => closeExamWindow('host'))
+  rpcMain.on('exam:close', () => closeExamWindow('host'))
 
   // Exam window → main window: events (start exam, answer, submit… the main process reads no field)
-  ipcMain.on('exam:emit', (event, payload: unknown) => {
+  rpcMain.on('exam:emit', (event, payload: unknown) => {
     if (!fromExam(event.sender)) return
     sendToHost('exam:windowEvent', payload)
   })
 
   // Exam UI confirms "can close" (abandon / submitted): after release it calls window.close() itself
-  ipcMain.on('exam:allowClose', (event) => {
+  rpcMain.on('exam:allowClose', (event) => {
     if (!fromExam(event.sender)) return
     examAllowClose = true
   })
 
   // Fullscreen after exam start (pass false to exit fullscreen)
-  ipcMain.on('exam:fullscreen', (event, on: unknown) => {
+  rpcMain.on('exam:fullscreen', (event, on: unknown) => {
     if (!fromExam(event.sender)) return
     if (!examWindow || examWindow.isDestroyed()) return
     examWindow.setFullScreen(on === true)
   })
 
   // Crop handwritten answer image
-  ipcMain.handle(
+  rpcMain.handle(
     'exam:cropImage',
     async (
       _event,
@@ -286,7 +287,7 @@ export function registerExamIpc(): void {
   )
 
   // Crop pre-check red-box annotation
-  ipcMain.handle(
+  rpcMain.handle(
     'exam:previewCrop',
     async (
       _event,
@@ -303,7 +304,7 @@ export function registerExamIpc(): void {
   )
 
   // Rotate the whole answer sheet clockwise
-  ipcMain.handle(
+  rpcMain.handle(
     'exam:rotateSheet',
     async (_event, payload: { imagePath: string; degrees: number }) => {
       if (!payload || !payload.imagePath) {

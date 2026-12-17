@@ -383,7 +383,7 @@ export default function SourceEditor({
               const el = document.createElement('span')
               el.className = `cm-fold-marker ${open ? 'cm-fold-marker-open' : 'cm-fold-marker-folded'}`
               el.setAttribute('aria-hidden', 'true')
-              el.setAttribute('title', open ? '折叠代码块' : '展开代码块')
+              el.setAttribute('title', t(open ? '折叠代码块' : '展开代码块'))
               el.innerHTML =
                 '<svg class="cm-fold-chevron" width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6 4l4 4-4 4" /></svg>'
               return el

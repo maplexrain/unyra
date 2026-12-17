@@ -21,7 +21,8 @@
  * Only uuid directories and fixed entry names are accepted: `..`, drive letters, and arbitrary nested
  * paths are all rejected — this channel should touch only one level of uuid directories under plugins/.
  */
-import { ipcMain, session, shell, webContents } from 'electron'
+import { rpcMain } from './rpc/main'
+import { session, shell, webContents } from 'electron'
 import { randomUUID } from 'node:crypto'
 import { execFile, spawn } from 'node:child_process'
 import fsp from 'node:fs/promises'
@@ -749,21 +750,21 @@ async function readPluginWebviewCookies(
 }
 
 export function registerPluginIpc(): void {
-  ipcMain.handle('plugins:list', () => listPlugins())
-  ipcMain.handle('plugins:read', (_e, id: unknown) => readPluginSource(id))
-  ipcMain.handle('plugins:setEnabled', (_e, id: unknown, enabled: unknown) => setPluginEnabled(id, enabled))
-  ipcMain.handle('plugins:reveal', (_e, id: unknown) => revealPlugins(id))
-  ipcMain.handle('plugins:detail', (_e, id: unknown) => pluginEnvironment(id))
-  ipcMain.handle('plugins:runScript', (_e, id: unknown, name: unknown) => runPluginScript(id, name))
-  ipcMain.handle('plugins:installDeps', (_e, id: unknown) => installPluginDependencies(id))
-  ipcMain.handle('plugins:installUxt', (_e, filePath: unknown) => installUxt(filePath))
-  ipcMain.handle('plugins:delete', (_e, id: unknown) => deletePlugin(id))
-  ipcMain.handle('plugins:create', (_e, name: unknown) => createPlugin(name))
-  ipcMain.handle('plugins:writeTypes', (_e, id: unknown) => writePluginTypes(id))
-  ipcMain.handle('plugins:webviewCookies', (_e, id: unknown, webContentsId: unknown, url: unknown) =>
+  rpcMain.handle('plugins:list', () => listPlugins())
+  rpcMain.handle('plugins:read', (_e, id: unknown) => readPluginSource(id))
+  rpcMain.handle('plugins:setEnabled', (_e, id: unknown, enabled: unknown) => setPluginEnabled(id, enabled))
+  rpcMain.handle('plugins:reveal', (_e, id: unknown) => revealPlugins(id))
+  rpcMain.handle('plugins:detail', (_e, id: unknown) => pluginEnvironment(id))
+  rpcMain.handle('plugins:runScript', (_e, id: unknown, name: unknown) => runPluginScript(id, name))
+  rpcMain.handle('plugins:installDeps', (_e, id: unknown) => installPluginDependencies(id))
+  rpcMain.handle('plugins:installUxt', (_e, filePath: unknown) => installUxt(filePath))
+  rpcMain.handle('plugins:delete', (_e, id: unknown) => deletePlugin(id))
+  rpcMain.handle('plugins:create', (_e, name: unknown) => createPlugin(name))
+  rpcMain.handle('plugins:writeTypes', (_e, id: unknown) => writePluginTypes(id))
+  rpcMain.handle('plugins:webviewCookies', (_e, id: unknown, webContentsId: unknown, url: unknown) =>
     readPluginWebviewCookies(id, webContentsId, url),
   )
-  ipcMain.handle('plugins:dataRead', (_e, id: unknown) => readPluginData(id))
-  ipcMain.handle('plugins:dataAppend', (_e, id: unknown, value: unknown) => appendPluginData(id, value))
-  ipcMain.handle('plugins:dataReplace', (_e, id: unknown, values: unknown) => replacePluginData(id, values))
+  rpcMain.handle('plugins:dataRead', (_e, id: unknown) => readPluginData(id))
+  rpcMain.handle('plugins:dataAppend', (_e, id: unknown, value: unknown) => appendPluginData(id, value))
+  rpcMain.handle('plugins:dataReplace', (_e, id: unknown, values: unknown) => replacePluginData(id, values))
 }

@@ -1,0 +1,101 @@
+/**
+ * Work-side host.send facade: validates the delivery protocol, merges the cumulative delivery
+ * ledger, and hands the reply back to the role. Isolated from manager lifecycle state so the
+ * protocol stays testable and the manager only supplies work lookup / persistence hooks.
+ */
+import type { HostSandboxApi, HostSendInput } from '../roleWork/types'
+import type { WorkSession } from '../types'
+import { deliveryDiff, emptyDelivery, hasDelivery, mergeDelivery, renderDeliveryManifest } from '../delivery'
+import { validateDeliverySubmission } from '../deliverySchema'
+import type { WorkDeliveryMeta } from './types'
+
+export interface WorkHostApiDeps {
+  getWork: (workId: string) => WorkSession | undefined
+  /** Mark the running handle as having delivered (only for kind: 'delivery'). */
+  markDelivered: (workId: string) => void
+  patch: (id: string, fn: (w: WorkSession) => WorkSession) => void
+  deliverToRole: (work: WorkSession, text: string, meta: WorkDeliveryMeta) => void
+}
+
+export function createWorkHostApi(workId: string, deps: WorkHostApiDeps): HostSandboxApi {
+  return {
+    send: (input: HostSendInput) => {
+      const work = deps.getWork(workId)
+      if (!work) return { ok: false, code: 'WORK_NOT_FOUND', error: 'This work has been deleted' }
+      const text = input.text.trim()
+      if (!text) return { ok: false, code: 'WORK_SEND_EMPTY', error: 'host.send requires text' }
+
+      /*
+       * Reply kind decides whether it counts as a "delivery": discuss (discuss / rebut / ask) and
+       * handoff (cannot do it, request handoff) both go back into role's context, but must **not** set
+       * handle.delivered true, else role thinks the task closed and the user never gets a final answer.
+       */
+      const kind = input.kind === 'discuss' || input.kind === 'handoff' ? input.kind : 'delivery'
+      if (kind === 'handoff' && !input.handoff?.missingCapability?.trim()) {
+        return {
+          ok: false,
+          code: 'WORK_SEND_EMPTY',
+          error: 'kind: "handoff" must include handoff.missingCapability: state which capability is missing so role knows what to fill in.',
+        }
+      }
+
+      /*
+       * Merge delivery into the reply (input strictly validated at call site, not in prompt): a failure
+       * returns a structured error code right away, so the model fixes one rexecute; on pass it merges with this work's
+       * cumulative ledger and appends the manifest, so role knows it can forward via chat.send({ deliveryFrom }).
+       */
+      const checked = input.delivery === undefined ? null : validateDeliverySubmission(input.delivery)
+      if (checked && !checked.ok) return { ok: false, code: 'DELIVERY_SCHEMA_INVALID', error: checked.error }
+      const added = checked?.value
+      const before = work.delivery
+      let merged = before
+      if (added) {
+        merged = mergeDelivery(
+          merged ? { files: [...merged.files], sources: [...merged.sources] } : emptyDelivery(),
+          added,
+        )
+      }
+      // A single message carries only this diff; work.delivery keeps the cumulative ledger, so old items do not resurrect when role forwards.
+      const diff = added && merged ? deliveryDiff(before, merged) : undefined
+      const shown = diff && hasDelivery(diff) ? diff : undefined
+      const body = shown ? text + '\n\n' + renderDeliveryManifest(shown) : text
+
+      if (kind === 'delivery') {
+        deps.markDelivered(workId)
+        deps.patch(workId, (w) => ({
+          ...w,
+          lastDelivery: text,
+          lastActiveAt: Date.now(),
+          ...(merged ? { delivery: merged } : {}),
+        }))
+      } else {
+        // discuss / handoff are progress on this line only: they do not overwrite the previous delivery body nor change delivered
+        deps.patch(workId, (w) => ({ ...w, lastActiveAt: Date.now(), ...(merged ? { delivery: merged } : {}) }))
+      }
+      deps.deliverToRole(work, body, {
+        ...(input.messageId ? { quoteMessageId: input.messageId } : {}),
+        ...(input.extra ? { extra: input.extra } : {}),
+        ...(shown ? { delivery: shown } : {}),
+        ...(kind !== 'delivery' ? { kind } : {}),
+        ...(input.internalNotes?.trim() ? { internalNotes: input.internalNotes.trim() } : {}),
+        ...(work.origin ? { originContext: work.origin } : {}),
+      })
+      return {
+        ok: true,
+        delivered: kind === 'delivery',
+        thisCall: { files: shown?.files.length ?? 0, sources: shown?.sources.length ?? 0 },
+        cumulative: { files: merged?.files.length ?? 0, sources: merged?.sources.length ?? 0 },
+        files: merged?.files.length ?? 0,
+        sources: merged?.sources.length ?? 0,
+        ...(kind === 'delivery' && !merged
+          ? {
+              warnings: [
+                'No delivery ledger this time: role only receives the body and the file list is empty. If you wrote files this round, add their paths in delivery.files and send the delivery message again.',
+              ],
+            }
+          : {}),
+        ...(kind !== 'delivery' ? { kind } : {}),
+      }
+    },
+  }
+}

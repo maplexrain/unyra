@@ -10,11 +10,12 @@
  * "show components to local developers only" is a different concern. This one has its own port, its
  * own pages, and read-only scanning.
  */
+import { rpcMain } from '../rpc/main'
 import fs from 'node:fs'
 import fsp from 'node:fs/promises'
 import http from 'node:http'
 import path from 'node:path'
-import { app as electronApp, ipcMain } from 'electron'
+import { app as electronApp } from 'electron'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { compileExternalTsx } from '../../src/lib/externalModules/compile'
@@ -472,6 +473,6 @@ export async function getDesignPreviewStatus(): Promise<DesignPreviewStatus> {
 }
 
 export function registerDesignPreviewIpc(): void {
-  ipcMain.handle('designPreview:status', () => getDesignPreviewStatus())
-  ipcMain.handle('designPreview:ensure', () => startDesignPreview())
+  rpcMain.handle('designPreview:status', () => getDesignPreviewStatus())
+  rpcMain.handle('designPreview:ensure', () => startDesignPreview())
 }

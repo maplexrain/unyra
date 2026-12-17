@@ -33,6 +33,7 @@
  */
 
 import type { NodeKind } from './v4/types'
+import { clamp } from '../lib/num'
 import { getKindSpec } from './v4/registry'
 import { CARD_W, CARD_H, PROJ_CARD_W, NOTE_CARD_W } from './v4/canvasMetrics'
 
@@ -316,9 +317,6 @@ export const STRUCT_MIN_ZOOM_FLOOR = 0.4
 export const STRUCT_MIN_ZOOM_FACTOR = 0.6
 export const STRUCT_FIT_PADDING = 96
 
-function clamp(v: number, lo: number, hi: number): number {
-  return Math.min(hi, Math.max(lo, v))
-}
 
 export function fitZoom(bounds: Rect, view: { width: number; height: number }, padding = STRUCT_FIT_PADDING): number {
   const usableW = Math.max(1, view.width - padding * 2)

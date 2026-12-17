@@ -13,6 +13,7 @@
  */
 import type { DocumentComponentDef } from '../componentBlock/registry'
 import type { ExternalModuleKind } from './types'
+import { t } from '../../i18n'
 
 const q = (value: unknown): string => JSON.stringify(value ?? '')
 
@@ -81,10 +82,10 @@ export function docComponentTemplate(def: {
 }): string {
   const example =
     def.example?.trim() ||
-    `<${def.tag}>\n  <div #title>${def.name}</div>\n  <div #describe>把这里换成组件要展示的内容。</div>\n</${def.tag}>`
+    `<${def.tag}>\n  <div #title>${def.name}</div>\n  <div #describe>${t('把这里换成组件要展示的内容。')}</div>\n</${def.tag}>`
   const slots = def.slots ?? [
-    { name: 'title', description: '组件标题' },
-    { name: 'describe', description: '组件正文（支持内联 Markdown）' },
+    { name: 'title', description: t('组件标题') },
+    { name: 'describe', description: t('组件正文（支持内联 Markdown）') },
   ]
 
   return `${header('doc-component')}
@@ -145,7 +146,7 @@ export function classroomComponentTemplate(def: {
 }): string {
   const example =
     def.example?.trim() ||
-    `<${def.tag} title="${def.name}">把这里换成课堂画面内容。</${def.tag}>`
+    `<${def.tag} title="${def.name}">${t('把这里换成课堂画面内容。')}</${def.tag}>`
   const defaultProps = def.defaultProps ?? { title: def.name }
 
   return `${header('classroom-component')}
@@ -205,7 +206,7 @@ export default {
   duration: ${Number(def.duration) || 600},
   easing: ${q(def.easing || 'easeOutCubic')},
   recommendedSfx: ${q(def.recommendedSfx || '')},
-  example: ${multiline(def.example || `<div class="${def.verb}">点「播放」预览这个动效</div>`)},
+  example: ${multiline(def.example || `<div class="${def.verb}">${t('点「播放」预览这个动效')}</div>`)},
   // 直接写 Anime.js 的 keyframes：数值数组 = 起止关键帧
   keyframes: ${indentBlock(keyframes)},
 }
@@ -231,8 +232,8 @@ export default {
   label: ${q(def.label)},
   description: ${q(def.description)},
   category: ${q(def.category || 'feedback')},
-  mood: ${q(def.mood || '干净')},
-  use: ${q(def.use || '按钮点击 / 正确反馈')},
+  mood: ${q(def.mood || t('干净'))},
+  use: ${q(def.use || t('按钮点击 / 正确反馈'))},
   recommended: ${def.recommended ? 'true' : 'false'},
   defaultDuration: ${Number(def.defaultDuration) || 420},
 

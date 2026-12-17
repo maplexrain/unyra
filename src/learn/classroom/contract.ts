@@ -102,7 +102,7 @@ export function classroomSchemaPayload(): Record<string, unknown> {
       actions: 'LessonAction[] — the action list field is actions, not beats; classroom plays continuously and has only speak / visual / wait',
     },
     actions: {
-      speak: '{ type:"speak", text, subtitle?, blocking? } — text is the single source for speech and subtitles, never use periods, 8-16 chars per line (max 20); blocking defaults true',
+      speak: '{ type:"speak", text, subtitle?, blocking? } — text is the single source for speech and subtitles; each narration line is one natural sentence with no character-count limit (any language); blocking defaults true',
       visual:
         '{ type:"visual", verb, target, params?, blocking? } — verb whitelist from api.classroom.verbs(); target is an element id in this scene html (without #); params.sfx attaches synchronized sound (see api.classroom.sounds(); pass none to disable built-in sound); blocking defaults false',
       wait: '{ type:"wait", duration, blocking: true } — a pause, duration in ms; also used to let the picture settle before speaking',

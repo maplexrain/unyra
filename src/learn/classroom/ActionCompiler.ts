@@ -106,40 +106,41 @@ export class ActionCompiler {
     let timerId: number | null = null
     let remaining = Math.max(0, action.duration / rate)
     let startTime = Date.now()
+    let settled = false
     let resolveFn!: () => void
 
     const finished = new Promise<void>((resolve) => {
       resolveFn = resolve
-      timerId = window.setTimeout(resolve, remaining)
     })
+    const clearTimer = () => {
+      if (timerId !== null) {
+        clearTimeout(timerId)
+        timerId = null
+      }
+    }
+    const finish = () => {
+      if (settled) return
+      settled = true
+      clearTimer()
+      resolveFn()
+    }
+    timerId = window.setTimeout(finish, remaining)
 
     return {
       pause: () => {
         if (timerId !== null) {
-          clearTimeout(timerId)
-          timerId = null
+          clearTimer()
           remaining -= Date.now() - startTime
         }
       },
       resume: () => {
-        if (timerId === null && remaining > 0) {
+        if (!settled && timerId === null && remaining > 0) {
           startTime = Date.now()
-          timerId = window.setTimeout(resolveFn, remaining)
+          timerId = window.setTimeout(finish, remaining)
         }
       },
-      abort: () => {
-        if (timerId !== null) {
-          clearTimeout(timerId)
-          timerId = null
-        }
-      },
-      instantFinish: () => {
-        if (timerId !== null) {
-          clearTimeout(timerId)
-          timerId = null
-        }
-        resolveFn()
-      },
+      abort: finish,
+      instantFinish: finish,
       finished,
     }
   }
@@ -227,6 +228,16 @@ export class ActionCompiler {
 
     let anim: Animation | null = null
     let fallbackTimer: number | null = null
+    let settleTransition: (() => void) | null = null
+    const settleFallback = () => {
+      if (fallbackTimer !== null) {
+        clearTimeout(fallbackTimer)
+        fallbackTimer = null
+      }
+      const settle = settleTransition
+      settleTransition = null
+      settle?.()
+    }
 
     // 0ms final-state application (for instantFinish and after animation completes)
     const applyFinalState = () => {
@@ -389,11 +400,12 @@ export class ActionCompiler {
             })
             applyFinalState()
             return new Promise<void>((res) => {
+              settleTransition = res
               fallbackTimer = window.setTimeout(() => {
                 targets.forEach((t) => {
                   t.style.transition = ''
                 })
-                res()
+                settleFallback()
               }, duration)
             })
           }
@@ -420,12 +432,12 @@ export class ActionCompiler {
       resume: () => anim?.play(),
       abort: () => {
         sfxHandle?.stop()
-        if (fallbackTimer !== null) clearTimeout(fallbackTimer)
+        settleFallback()
         anim?.cancel()
       },
       instantFinish: () => {
         sfxHandle?.stop()
-        if (fallbackTimer !== null) clearTimeout(fallbackTimer)
+        settleFallback()
         anim?.cancel()
         applyFinalState()
       },

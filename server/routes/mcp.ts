@@ -1,40 +1,36 @@
 import { Hono } from 'hono'
-import {
-  cleanupAllMcpSessions,
-  mcpStdioCall,
-  mcpStdioDiscover,
-  stopMcpSessions,
-  type McpStdioCtx,
-} from '../../electron/mcp/stdio'
-import { currentRoot } from '../../electron/storage/settings'
+import { cleanupMcpConnections } from '../../electron/base/mcp'
+import { dispatchServerRpc, registerAllServerRpc } from '../rpc'
 
+/** Legacy REST aliases for MCP calls; dispatch goes through the shared base:mcp:call handler. */
 export const mcpRouter = new Hono()
-
-function getCtx(): McpStdioCtx {
-  return {
-    cwd: currentRoot(),
-    clientVersion: '0.6.5-web',
-  }
-}
+registerAllServerRpc()
 
 mcpRouter.post('/discover', async (c) => {
-  const body = await c.req.json().catch(() => ({}))
-  const res = await mcpStdioDiscover(body.server, getCtx())
-  return c.json(res)
+  const body = (await c.req.json().catch(() => ({}))) as { server?: unknown }
+  if (!body.server) return c.json({ ok: false, error: '缺少 MCP 服务器配置' })
+  return c.json(await dispatchServerRpc('base:mcp:call', [{ config: body.server, method: 'tools' }]))
 })
 
 mcpRouter.post('/call', async (c) => {
-  const body = await c.req.json().catch(() => ({}))
-  const res = await mcpStdioCall(body.server, body.tool, body.args, getCtx())
-  return c.json(res)
+  const body = (await c.req.json().catch(() => ({}))) as {
+    server?: unknown
+    tool?: string
+    args?: unknown
+  }
+  if (!body.server || !body.tool) return c.json({ ok: false, error: '缺少 MCP 服务器或工具名' })
+  return c.json(
+    await dispatchServerRpc('base:mcp:call', [
+      {
+        config: body.server,
+        method: 'callTool',
+        params: { name: body.tool, arguments: body.args ?? {} },
+      },
+    ]),
+  )
 })
 
-mcpRouter.post('/stop', async (c) => {
-  const body = await c.req.json().catch(() => ({}))
-  if (body.serverId) {
-    stopMcpSessions(body.serverId)
-  } else {
-    cleanupAllMcpSessions()
-  }
+mcpRouter.post('/stop', (c) => {
+  cleanupMcpConnections()
   return c.json({ ok: true })
 })

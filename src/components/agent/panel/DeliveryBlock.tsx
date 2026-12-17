@@ -185,7 +185,7 @@ function DeliveryFileRow({
       <li className="flex min-w-0 items-center" data-delivery-unopenable="1">
         <span
           className="flex min-w-0 flex-1 items-center gap-1.5 text-[11.5px] leading-5 text-ink-faint"
-          title={`${file.path} · ${blocked ?? '打不开'}`}
+          title={`${file.path} · ${blocked ?? t('打不开')}`}
           aria-label={`${actionLabel(file.action)}：${label}（打不开）`}
         >
           <ActionIcon action={file.action} />

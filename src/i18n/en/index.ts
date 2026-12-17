@@ -17,6 +17,14 @@ import examUi from './exam-ui'
 import promptUi from './prompt-ui'
 import learnShell from './learn-shell'
 import learnViews from './learn-views'
+import localeAi from './locale-ai'
+import titleAttrs from './title-attrs'
+import designDocCatalog from './design-doc-catalog'
+import designClassroomCatalog from './design-classroom-catalog'
+import designUi from './design-ui'
+import structureTour from './structure-tour'
+import agentSettingsExtra from './agent-settings-extra'
+import agentPush from './agent-push'
 import libUi from './lib-ui'
 import plugins from './plugins'
 import notifyUi from './notify-ui'
@@ -50,4 +58,12 @@ export const en: Record<string, string> = {
   ...coverageExtra,
   ...examUi,
   ...promptUi,
+  ...localeAi,
+  ...titleAttrs,
+  ...designDocCatalog,
+  ...designClassroomCatalog,
+  ...designUi,
+  ...structureTour,
+  ...agentSettingsExtra,
+  ...agentPush,
 }

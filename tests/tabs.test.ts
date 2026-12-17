@@ -8,6 +8,7 @@
  * is odd" without being able to say what went wrong.
  */
 import { describe, expect, it } from 'vitest'
+import { setLocale } from '../src/i18n'
 
 import type { LearnTab, TabRef } from '../src/learn/types'
 import {
@@ -146,6 +147,16 @@ describe('页签的身份', () => {
     expect(tabNodeId(outlineGoal)).toBe('g1')
     expect(tabTrail(outlineGoal, () => '极限', (gid) => '目标' + gid)).toBe('极限')
     expect(tabTitle(outlineGoal, () => undefined, undefined, undefined, (gid) => '目标' + gid)).toBe('目标g1 · 结构')
+
+    // Built-in prompt tab keeps the raw prompt name in ref.title, but its strip label follows the active UI language
+    const prompt: TabRef = { kind: 'prompt', agentId: 'tutor', layer: 'role', fileId: 'role-base', title: '执行基座' }
+    expect(tabTitle(prompt, () => undefined)).toBe('执行基座')
+    setLocale('en')
+    try {
+      expect(tabTitle(prompt, () => undefined)).toBe('Execution base')
+    } finally {
+      setLocale('zh')
+    }
   })
 })
 

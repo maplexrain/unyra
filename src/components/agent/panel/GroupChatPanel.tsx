@@ -10,7 +10,6 @@ import {
   useMemo,
   useRef,
   useState,
-  useCallback,
   type CSSProperties,
   type MouseEvent as ReactMouseEvent,
   type ReactNode,
@@ -18,7 +17,6 @@ import {
 import { ArrowLeft, AtSign, Copy, MessageSquare, Paperclip, Send } from 'lucide-react'
 import type { ChannelMessage, PendingFile, PendingImage } from '../../../agent/types'
 import type { AskAnswers } from '../../../agent/tools'
-import type { VoiceSink } from '../../../lib/voice/session'
 import { AGENT_ROLE_IDS, DEFAULT_AGENT_NAME, type AgentProfileId } from '../../../agent/agentProfile'
 import { t } from '../../../i18n'
 import { displayName } from '../../../user/profile'
@@ -48,6 +46,7 @@ import { useScrollFollow } from './useScrollFollow'
 import { mentionedAgentsOf } from './groupMentions'
 import { agentMatchesMentionQuery, isMentionAcceptKey } from './agentMentionMatch'
 import { WorkingAgentStack } from './WorkingAgentStack'
+import { useGroupComposerPushToTalk, useGroupVoiceSink } from './useGroupComposerVoice'
 import { GroupTriageFallbackDialog } from './GroupTriageFallbackDialog'
 import { GroupDispatchTip } from './GroupDispatchTip'
 import { GroupChatTitle } from './GroupChatTitle'
@@ -514,33 +513,8 @@ export function GroupChatPanel({
   }
 
   /** The group chat input box supports voice too: a segment replaces the previous same segment that landed in the input box wholesale */
-  const makeVoiceSink = useCallback((): VoiceSink | null => {
-    if (!inputRef.current) return null
-    return {
-      update(next) {
-        const prev = textRef.current
-        const span = voiceSpanRef.current
-        const start = span ? span.start : Math.min(caretRef.current, prev.length)
-        const end = span ? Math.min(span.end, prev.length) : start
-        const updated = prev.slice(0, start) + next + prev.slice(end)
-        const nextCaret = start + next.length
-        textRef.current = updated
-        caretRef.current = nextCaret
-        voiceSpanRef.current = { start, end: nextCaret }
-        setText(updated)
-        setCaret(nextCaret)
-        requestAnimationFrame(() => {
-          const el = inputRef.current
-          if (!el) return
-          el.focus()
-          el.setSelectionRange(nextCaret, nextCaret)
-        })
-      },
-      commit() {
-        voiceSpanRef.current = null
-      },
-    }
-  }, [])
+  const makeVoiceSink = useGroupVoiceSink({ inputRef, textRef, caretRef, voiceSpanRef, setText, setCaret })
+  const pushToTalk = useGroupComposerPushToTalk({ enabled: !disabledReason, inputRef, textRef, caretRef, voiceSpanRef, setText, setCaret, setActivePick, setForcePicker, setSuppressPicker, setError })
 
   const listMask = fadeMask(edges)
   const maskStyle = listMask
@@ -869,12 +843,13 @@ export function GroupChatPanel({
               }}
               onFocus={() => setSuppressPicker(false)}
               onPaste={attach.pasteImages}
-              onBlur={() => setSuppressPicker(true)}
+              onBlur={() => { pushToTalk.onBlur(); setSuppressPicker(true) }}
               onClick={(e) => {
                 setCaret(e.currentTarget.selectionStart ?? text.length)
                 setSuppressPicker(false)
               }}
               onKeyDown={(e) => {
+                if (pushToTalk.onKeyDown(e)) return
                 if (pickerOpen && mention && filteredAgents.length) {
                   if (e.key === 'ArrowDown') {
                     e.preventDefault()
@@ -928,6 +903,7 @@ export function GroupChatPanel({
                   void submit()
                 }
               }}
+              onKeyUp={pushToTalk.onKeyUp}
               onSelect={(e) => {
                 const at = e.currentTarget.selectionStart ?? text.length
                 setCaret(at)

@@ -29,7 +29,7 @@ import {
   type PendingFile,
   type PendingImage,
 } from '../../agent/types'
-import type { AskAnswers, ExamToolDeps } from '../../agent/tools'
+import type { ExamToolDeps } from '../../agent/tools'
 import { hasApiKey, loadAiSettings } from '../../ai/settings'
 import { type AgentVoice } from '../../agent/agentProfile'
 import { setEffortContextProbe } from '../effortGuard'
@@ -51,7 +51,6 @@ import {
 } from '../roleWork/dispatch'
 import { inboundMessage, withUserEnvelopeAttachments } from '../roleWork/channels'
 import { linkOfStamp, setConversationLink } from '../roleWork/binding'
-import { pauseAskTimer, resumeAskTimer } from '../roleWork/askTimers'
 import { useAgentSlots } from './slots'
 import { useAgentSession } from './session'
 import { assembleTurnEntry } from './agentPrompt'
@@ -61,6 +60,8 @@ import { settleTurn } from './turnClose'
 import { trailingTextOf } from './turnText'
 import { useAgentQueue } from './queue'
 import { useAgentActions } from './actions'
+import { useAskControls } from './askControls'
+import { useWorkControls } from './workControls'
 
 /**
  * Bind the Agent runtime to the learning store.
@@ -191,81 +192,12 @@ export function useAgent(opts: {
     setWorkRuns,
   })
 
-  /** User tapped "submit" on the form card: hand the answers back to the blocked sandbox (default = the form held by the current conversation) */
-  const submitAsk = useCallback(
-    (answers: AskAnswers, convId?: string) => {
-      const ask = pendingAsk[convId ?? conversationId ?? '']
-      if (ask) askWaitersRef.current.get(ask.id)?.({ ok: true, cancelled: false, answers })
-    },
-    // askWaitersRef is a cross-render stable ref: listing it in deps does not change memoization
-    [pendingAsk, conversationId, askWaitersRef],
-  )
-
-  /** User tapped "won't answer": tell the sandbox there is no answer (not a failure; do not let it retry the cancel as an error) */
-  const cancelAsk = useCallback(
-    (convId?: string) => {
-      const ask = pendingAsk[convId ?? conversationId ?? '']
-      if (!ask) return
-      askWaitersRef.current.get(ask.id)?.({
-        ok: true,
-        cancelled: true,
-        answers: [],
-        note: 'The user cancelled the form and gave no answers. Do not assume their preferences or answers; ask the question directly in your reply, or continue with the parts that do not need an answer.',
-      })
-    },
-    // askWaitersRef is a cross-render stable ref: listing it in deps does not change memoization
-    [pendingAsk, conversationId, askWaitersRef],
-  )
-
-  /** The ask in a bubble does not depend on pendingAsk (a work-initiated question is not in the role's form slot) */
-  const submitAskById = useCallback(
-    (askId: string, answers: AskAnswers) => {
-      askWaitersRef.current.get(askId)?.({ ok: true, cancelled: false, answers })
-    },
-    [askWaitersRef],
-  )
-
-  const cancelAskById = useCallback(
-    (askId: string) => {
-      askWaitersRef.current.get(askId)?.({
-        ok: true,
-        cancelled: true,
-        answers: [],
-        note: 'The user cancelled the form and gave no answers. Do not assume their preferences or answers.',
-      })
-    },
-    [askWaitersRef],
-  )
-
-  /** Close out first when the UI countdown reaches 0; the host timer will hit the same waiter afterward, no duplication. */
-  const expireAskById = useCallback(
-    (askId: string) => {
-      askWaitersRef.current.get(askId)?.({
-        ok: false,
-        timedOut: true,
-        content: 'The form expired automatically. Do not assume the user answered.',
-      })
-    },
-    [askWaitersRef],
-  )
-
-  /**
-   * Bubble hover: pause / resume the host-side ask expiry timer.
-   * Controls timing only, does not change ask state; the real expiry is still closed out by
-   * toolRig's settle.
-   */
-  const setAskHover = useCallback(
-    (askId: string, hovering: boolean) => {
-      if (hovering) {
-        // Hovering to read the question = this form has been opened; the cancel receipt must carry that fact
-        askExpandedRef.current.add(askId)
-        pauseAskTimer(askId)
-      } else {
-        resumeAskTimer(askId)
-      }
-    },
-    [askExpandedRef],
-  )
+  const { submitAsk, cancelAsk, submitAskById, cancelAskById, expireAskById, setAskHover } = useAskControls({
+    pendingAsk,
+    conversationId,
+    askWaitersRef,
+    askExpandedRef,
+  })
 
   /**
    * runTurn body; no concurrency control here (guards and queueing live in runTurn).
@@ -703,91 +635,12 @@ export function useAgent(opts: {
     runTurn,
   })
 
-  const stop = useCallback(
-    (convId?: string) => {
-      const id = convId ?? conversationId
-      if (!id) return
-      abortMapRef.current.get(id)?.abort()
-      // Work runs in the background: when stopping this turn, interrupt every running one in the current conversation too (cascade)
-      workManagersRef.current.get(id)?.abortAll()
-    },
-    // Both are cross-render stable refs: listing them in deps does not change memoization
-    [conversationId, abortMapRef, workManagersRef],
-  )
-
-  /**
-   * Stop the round a work is currently running: recognizes only this one work, does not touch
-   * the role's dialogue, and does not sweep along other works in the same directory. A work that
-   * is already idle is a no-op.
-   */
-  const stopWork = useCallback(
-    (workId: string, convId?: string) => {
-      const id = convId ?? conversationId
-      if (!id) return
-      const work = getLatest()
-        .conversations.find((c) => c.id === id)
-        ?.works?.sessions.find((w) => w.id === workId)
-      if (!work) return
-      workManagersRef.current.get(id)?.api.stop(work.id)
-    },
-    [conversationId, getLatest, workManagersRef],
-  )
-
-  /**
-   * Pause a work's current round: keep the work, task, and history; record state as paused.
-   * The difference from stop is only the close-out state; the user can still tap "start" to
-   * continue.
-   */
-  const pauseWork = useCallback(
-    (workId: string, convId?: string) => {
-      const id = convId ?? conversationId
-      if (!id) return
-      workManagersRef.current.get(id)?.pause(workId)
-    },
-    [conversationId, workManagersRef],
-  )
-
-  /** Continue the next round for a paused / stopped / idle work (the work manager adds a continue instruction). */
-  const startWork = useCallback(
-    (workId: string, convId?: string) => {
-      const id = convId ?? conversationId
-      if (!id) return
-      workManagersRef.current.get(id)?.start(workId)
-    },
-    [conversationId, workManagersRef],
-  )
-
-  /**
-   * UI "terminate and notify role": close the loop, and at the same time send the user-written
-   * termination statement to the role's Work channel and wake the role. Forced termination still
-   * goes through stopWork, does not touch the role's context.
-   */
-  const stopWorkWithStatement = useCallback(
-    (workId: string, statement: string, convId?: string) => {
-      const id = convId ?? conversationId
-      if (!id) return
-      const work = getLatest()
-        .conversations.find((c) => c.id === id)
-        ?.works?.sessions.find((w) => w.id === workId)
-      if (!work) return
-      workManagersRef.current.get(id)?.stopWithStatement(work.id, statement)
-    },
-    [conversationId, getLatest, workManagersRef],
-  )
-
-  /** Delete the work conversation: the manager first stops the loop, then removes it from the ledger. */
-  const deleteWork = useCallback(
-    (workId: string, convId?: string) => {
-      const id = convId ?? conversationId
-      if (!id) return
-      const work = getLatest()
-        .conversations.find((c) => c.id === id)
-        ?.works?.sessions.find((w) => w.id === workId)
-      if (!work) return
-      workManagersRef.current.get(id)?.api.kill(work.id)
-    },
-    [conversationId, getLatest, workManagersRef],
-  )
+  const { stop, stopWork, pauseWork, startWork, stopWorkWithStatement, deleteWork } = useWorkControls({
+    conversationId,
+    getLatest,
+    abortMapRef,
+    workManagersRef,
+  })
 
   /* ---------- Waiting queue: messages sent by the user while the tutor runs are queued here (see learn/agentQueue) ---------- */
 

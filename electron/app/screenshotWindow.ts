@@ -6,7 +6,8 @@
  * Covers the whole target display, on top and visible, zero black-frame flash, invoked fast within
  * 80 ms.
  */
-import { app, BrowserWindow, desktopCapturer, ipcMain, screen, dialog } from 'electron'
+import { rpcMain } from '../rpc/main'
+import { app, BrowserWindow, desktopCapturer, screen, dialog } from 'electron'
 import fsp from 'node:fs/promises'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -275,26 +276,26 @@ export function destroyScreenshotWindow(): void {
 
 export function registerScreenshotIpc(): void {
   // 1. Trigger the system-level fullscreen screenshot window
-  ipcMain.handle('screenshot:open', async () => openScreenshotWindow())
+  rpcMain.handle('screenshot:open', async () => openScreenshotWindow())
 
   // 1.1 Sync the system-level hotkey: called when the renderer rebinds or on startup load; the old combo stops working immediately
-  ipcMain.handle('screenshot:set-shortcut', (_e, combo: unknown) => {
+  rpcMain.handle('screenshot:set-shortcut', (_e, combo: unknown) => {
     if (typeof combo !== 'string') return { ok: false, error: 'invalid shortcut' }
     return setGlobalScreenshotShortcut(combo)
   })
 
   // 2. The screenshot window captures the current frozen desktop image
-  ipcMain.handle('screenshot:getImage', () => {
+  rpcMain.handle('screenshot:getImage', () => {
     return capturedImageDataUrl
   })
 
   // 2.1 Get current screen and system window bounds (for window auto-snap/capture)
-  ipcMain.handle('screenshot:getSystemRects', () => {
+  rpcMain.handle('screenshot:getSystemRects', () => {
     return capturedSystemRects
   })
 
   // 3. Screenshot window first frame rendered; show and focus directly without animation (showInactive avoids the DWM open animation)
-  ipcMain.on('screenshot:ready', () => {
+  rpcMain.on('screenshot:ready', () => {
     if (screenshotWindow && !screenshotWindow.isDestroyed()) {
       screenshotWindow.showInactive()
       screenshotWindow.focus()
@@ -302,19 +303,19 @@ export function registerScreenshotIpc(): void {
   })
 
   // 4. Exit / cancel screenshot
-  ipcMain.on('screenshot:close', () => {
+  rpcMain.on('screenshot:close', () => {
     closeScreenshotWindow()
   })
 
   // 5. Confirm: write to the native system clipboard and close the screenshot window
-  ipcMain.handle('screenshot:confirm', async (_e, dataUrl: string) => {
+  rpcMain.handle('screenshot:confirm', async (_e, dataUrl: string) => {
     const res = await copyDataUrlToClipboard(dataUrl)
     closeScreenshotWindow()
     return res
   })
 
   // 6. Pin (on-top sticky note): create a separate system on-top native window directly in the main process; not part of the main window
-  ipcMain.on('screenshot:pin', async (_e, pinnedItem: unknown) => {
+  rpcMain.on('screenshot:pin', async (_e, pinnedItem: unknown) => {
     try {
       const item = pinnedItem as PinnedItemPayload
       if (item && item.dataUrl) {
@@ -327,12 +328,12 @@ export function registerScreenshotIpc(): void {
   })
 
   // 6.1 Sticky window first-frame ready notice: close the fullscreen screenshot window at the same instant for a 100% seamless, unnoticed switch
-  ipcMain.on('pin:ready', () => {
+  rpcMain.on('pin:ready', () => {
     closeScreenshotWindow()
   })
 
   // 7. Download / save the screenshot file
-  ipcMain.handle('screenshot:save', async (_e, payload: { suggestedName?: string; dataUrl: string }) => {
+  rpcMain.handle('screenshot:save', async (_e, payload: { suggestedName?: string; dataUrl: string }) => {
     try {
       const win = hostWindow()
       const defPath = payload.suggestedName || `Screenshot_${Date.now()}.png`

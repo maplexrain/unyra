@@ -7,7 +7,8 @@ const clients = new Set<WebSocket>()
 
 /**
  * Mount the WebSocket server onto the existing HTTP server.
- * Handles realtime push: workspace directory changes, local file changes, terminal output, etc.
+ * Realtime messages use the same envelope as RPC events:
+ *   { type: 'rpc:event', event: string, payload: unknown[] }
  */
 export function initWebSocketServer(server: HttpServer): void {
   wss = new WebSocketServer({ server, path: '/ws' })
@@ -31,13 +32,18 @@ export function initWebSocketServer(server: HttpServer): void {
     })
   })
 
-  // Listen for underlying workspace directory changes and actively broadcast to all connected web clients
+  // Listen for underlying workspace directory changes and push a unified RPC event to all clients
   onWsChange(() => {
-    broadcast({ type: 'ws:changed' })
+    broadcastRpcEvent('ws:changed')
   })
 }
 
-/** Broadcast a message to all connected clients */
+/** Broadcast one unified RPC event; payload is always an args array. */
+export function broadcastRpcEvent(event: string, ...payload: unknown[]): void {
+  broadcast({ type: 'rpc:event', event, payload })
+}
+
+/** Broadcast a raw message to all connected clients (kept for low-level/control frames). */
 export function broadcast(payload: Record<string, unknown>): void {
   const json = JSON.stringify(payload)
   for (const client of clients) {

@@ -92,7 +92,7 @@ export default function LoginPage({ users, onSignIn, onCreate, hint }: Props) {
             </div>
 
             {/* Language switch */}
-            <div className="flex items-center rounded-full border border-line/70 bg-paper/60 p-0.5 shadow-xs">
+            <div className="flex max-w-[360px] flex-wrap items-center justify-end rounded-full border border-line/70 bg-paper/60 p-0.5 shadow-xs">
               {LOCALES.map((l) => {
                 const active = locale === l
                 return (

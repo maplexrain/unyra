@@ -1,7 +1,7 @@
 import type { PlaybackStatus, SubtitleStyleConfig } from '../../../learn/classroom/types'
-import type { ClassroomVideoExportState } from './useClassroomVideoExport'
 import ClassroomSubtitleMenu from './ClassroomSubtitleMenu'
 import ClassroomSfxMenu from './ClassroomSfxMenu'
+import ClassroomHoverTip from './ClassroomHoverTip'
 import {
   Play,
   Pause,
@@ -10,11 +10,8 @@ import {
   SkipForward,
   Maximize,
   Minimize,
-  FileCode,
-  FolderTree,
-  Download,
-  Square,
-  LoaderCircle,
+  Gauge,
+  Check,
 } from 'lucide-react'
 import { t } from '../../../i18n'
 
@@ -28,17 +25,10 @@ export interface ClassroomControlsProps {
   onReplay: () => void
   isFullscreen: boolean
   onToggleFullscreen: () => void
-  onToggleResources: () => void
-  hasResources: boolean
-  isResourcesOpen: boolean
-  onOpenEditor: () => void
   showSubtitle: boolean
   onToggleSubtitle: () => void
   subtitleStyle: SubtitleStyleConfig
   onChangeSubtitleStyle: (patch: Partial<SubtitleStyleConfig>) => void
-  exportState: ClassroomVideoExportState
-  onExportVideo: () => void
-  onCancelExport: () => void
 }
 
 const SPEED_OPTIONS = [0.75, 1.0, 1.25, 1.5, 2.0]
@@ -53,17 +43,10 @@ export default function ClassroomControls({
   onReplay,
   isFullscreen,
   onToggleFullscreen,
-  onToggleResources,
-  hasResources,
-  isResourcesOpen,
-  onOpenEditor,
   showSubtitle,
   onToggleSubtitle,
   subtitleStyle,
   onChangeSubtitleStyle,
-  exportState,
-  onExportVideo,
-  onCancelExport,
 }: ClassroomControlsProps) {
   const isPlaying = status === 'playing'
   const isEnded = status === 'ended'
@@ -122,27 +105,44 @@ export default function ClassroomControls({
         </div>
       </div>
 
-      {/* Right: playback speed and functional tools */}
+      {/* Right: playback settings and fullscreen */}
       <div className="flex items-center gap-2">
-        {/* Speed switch */}
-        <div className="flex items-center rounded-lg bg-line/40 p-0.5 text-[11px] font-semibold border border-line/30">
-          {SPEED_OPTIONS.map((rate) => (
+        {/* Playback speed: button stays compact, hover shows the speed options */}
+        <ClassroomHoverTip
+          panelClassName="w-32"
+          trigger={
             <button
-              key={rate}
               type="button"
-              onClick={() => onSetRate(rate)}
-              className={`rounded px-1.5 py-0.5 transition ${
-                playbackRate === rate
-                  ? 'bg-card text-seal font-bold shadow-2xs'
-                  : 'text-ink-soft hover:text-ink'
-              }`}
+              title={t('播放速度')}
+              aria-label={t('播放速度')}
+              className="flex h-8 items-center gap-1.5 px-2.5 rounded-lg border border-line/40 text-[12px] font-semibold text-ink-soft hover:bg-line/50 hover:text-ink transition cursor-pointer"
             >
-              {rate}x
+              <Gauge size={14} />
+              <span>{playbackRate}x</span>
             </button>
-          ))}
-        </div>
+          }
+        >
+          <div className="space-y-1">
+            {SPEED_OPTIONS.map((rate) => (
+              <button
+                key={rate}
+                type="button"
+                onClick={() => onSetRate(rate)}
+                aria-pressed={playbackRate === rate}
+                className={`flex w-full items-center justify-between px-2 py-1 rounded-lg text-[12px] font-semibold transition cursor-pointer ${
+                  playbackRate === rate
+                    ? 'bg-seal/15 text-seal'
+                    : 'text-ink-soft hover:bg-line/50 hover:text-ink'
+                }`}
+              >
+                <span>{rate}x</span>
+                {playbackRate === rate && <Check size={12} />}
+              </button>
+            ))}
+          </div>
+        </ClassroomHoverTip>
 
-        {/* Subtitle toggle and white-text black-outline style menu */}
+        {/* Subtitle quick toggle + hover style settings */}
         <ClassroomSubtitleMenu
           showSubtitle={showSubtitle}
           onToggleSubtitle={onToggleSubtitle}
@@ -150,62 +150,8 @@ export default function ClassroomControls({
           onChangeSubtitleStyle={onChangeSubtitleStyle}
         />
 
-        {/* Sound effect toggle and main volume control */}
+        {/* Sound quick toggle + hover volume settings */}
         <ClassroomSfxMenu />
-
-        {/* Related sub-resources dock toggle */}
-        <button
-          type="button"
-          onClick={onToggleResources}
-          title={t('课堂关联资源（笔记/考试/超级文档/文件）')}
-          className={`flex items-center gap-1.5 h-8 px-2.5 rounded-lg text-[12px] font-medium transition cursor-pointer border ${
-            isResourcesOpen
-              ? 'bg-seal/15 border-seal text-seal font-bold'
-              : 'border-line/40 text-ink-soft hover:bg-line/50 hover:text-ink'
-          }`}
-        >
-          <FolderTree size={14} />
-          <span>{t('关联资源')}</span>
-          {hasResources && <span className="w-1.5 h-1.5 rounded-full bg-seal" />}
-        </button>
-
-        {/* Courseware DSL JSON view and edit */}
-        <button
-          type="button"
-          onClick={onOpenEditor}
-          title={t('查看/编辑课件 DSL (JSON)')}
-          className="flex h-8 w-8 items-center justify-center rounded-lg border border-line/40 text-ink-soft hover:bg-line/50 hover:text-ink transition cursor-pointer"
-        >
-          <FileCode size={15} />
-        </button>
-
-        {/* Export video: play through once from the start and record to MP4 (fall back to WebM if unsupported) */}
-        <button
-          type="button"
-          onClick={exportState === 'recording' ? onCancelExport : onExportVideo}
-          disabled={exportState === 'saving'}
-          title={
-            exportState === 'recording'
-              ? t('取消录制')
-              : exportState === 'saving'
-              ? t('正在保存视频')
-              : t('从头播放并导出为 MP4 视频')
-          }
-          className={`flex h-8 w-8 items-center justify-center rounded-lg transition cursor-pointer border disabled:cursor-wait ${
-            exportState === 'recording'
-              ? 'border-rose-400/50 bg-rose-500/10 text-rose-500'
-              : 'border-line/40 text-ink-soft hover:bg-line/50 hover:text-ink'
-          }`}
-          aria-label={t('导出视频')}
-        >
-          {exportState === 'recording' ? (
-            <Square size={12} className="fill-current" />
-          ) : exportState === 'saving' ? (
-            <LoaderCircle size={14} className="animate-spin" />
-          ) : (
-            <Download size={14} />
-          )}
-        </button>
 
         {/* Fullscreen toggle */}
         <button
