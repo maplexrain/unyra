@@ -19,6 +19,7 @@
  */
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import type { Gloss, GlossKind } from '../../../learn/types'
+import { clamp } from '../../../lib/num'
 import { newGlossId } from '../../../learn/annotationModel'
 import {
   generateUnderstandGloss,
@@ -64,9 +65,6 @@ function icon(paths: string, size = 13): ReactNode {
   )
 }
 
-function clamp(n: number, min: number, max: number): number {
-  return Math.max(min, Math.min(n, max))
-}
 
 /** Measured box of the marked element in host viewport coordinates (used to hug a hovered mark) */
 export interface GlossMarkerRect {

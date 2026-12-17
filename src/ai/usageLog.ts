@@ -19,6 +19,7 @@
  */
 
 import { readJson, userRel, writeJson } from '../lib/storage'
+import { isRecord as isPlainRecord } from '../lib/guards'
 import { settingsUid } from '../lib/userSettings'
 import type { UsagePurpose } from './types'
 
@@ -73,8 +74,8 @@ export function getUsageRecords(): UsageRecord[] {
 
 /** What is on disk may have been hand-edited: an entry whose field shape does not match is rejected outright (same discipline as normalizeLearnStore) */
 const isRecord = (v: unknown): v is UsageRecord => {
-  if (!v || typeof v !== 'object') return false
-  const r = v as Record<string, unknown>
+  if (!isPlainRecord(v)) return false
+  const r = v
   return (
     typeof r.ts === 'number' &&
     typeof r.providerId === 'string' &&

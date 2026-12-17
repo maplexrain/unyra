@@ -10,126 +10,28 @@
  * the manager keeps only in-memory state: running handles, injection queue. After the process is killed, running resets to
  * interrupted (normalized on registry load); the injection queue dies with the process.
  */
-import { countTokens, type ReasoningEffort, type StreamFn } from '../../ai/types'
-import type { ResolvedProvider } from '../../ai/client'
-import type { AgentEvent, AgentPart, ChannelExtra, ChannelLink, ConversationMessage, MessageUsage, WorkOriginContext, WorkSession, WorkStatus } from '../types'
-import type { AgentProfileId } from '../agentProfile'
+import type { AgentPart, ConversationMessage, MessageUsage, WorkOriginContext, WorkSession, WorkStatus } from '../types'
 import { createExecuteTools } from '../sandbox/execute'
 import type { AskFormPayload } from '../tools'
-import type { MemoryOps } from '../sandbox/types'
-import { deliveryDiff, emptyDelivery, hasDelivery, mergeDelivery, renderDeliveryManifest, type DeliveryRecord } from '../delivery'
-import { validateDeliverySubmission } from '../deliverySchema'
 import { buildWorkInboundBody, normalizeRefMessageIds } from '../roleWork/inboundBody'
-import type { HostSendInput, WorkCallResult, WorkCreateInput, WorkSendInput, WorkStatusResult, WorkSummary, WorkSandboxApi } from '../roleWork/types'
+import type { WorkCallResult, WorkCreateInput, WorkSendInput, WorkStatusResult, WorkSummary } from '../roleWork/types'
 import { defaultWorkName } from '../roleWork/types'
 import { apiBriefForGroups } from './groups'
 import { workRuntimeApiAllow } from '../agentProfile'
 import { runWorkTask, type WorkRunOutcome } from './runner'
 import { createTaskOps, taskBriefOf, taskFromWorkflow, taskIsOpen, taskWakeReminder } from './task'
 import { currentWorkflowDefaultContext } from './workflowDefaults'
-import type { WorkflowDefinition } from '../workflow/types'
-import { loadImagesFor } from '../../learn/images'
-import { loadAttachTexts } from '../../learn/agent/transfer'
+import type { WorkManager, WorkManagerDeps, WorkTurnConfig } from './types'
+import { executeTitleOf, WORK_CONTEXT_LIMIT, workContextTokens } from './context'
+import { abnormalReportText, stopWithStatementReportText } from './reports'
+import { createWorkHostApi } from './hostApi'
+
+export type { WorkDeliveryMeta, WorkManager, WorkManagerDeps, WorkTurnConfig } from './types'
+export { WORK_CONTEXT_LIMIT, workContextTokens } from './context'
 
 const NAME_PATTERN = /^[^\s/\\:*?"<>|]{1,32}$/
 /** Max times an unsubmitted task force-wakes its work */
 const MAX_TASK_FORCE_WAKES = 5
-/**
- * Reusable context cap (tokens) for a work. Once reached, no more dispatch; `send` recycles
- * old into new when safe. The work layer has no compaction: a full context can only be retired; a summary cannot be stuffed back into the same work.
- */
-export const WORK_CONTEXT_LIMIT = 100_000
-
-/**
- * Ledger entry for one message a work sends back to role: all protocol fields besides the body.
- * Collected into one type because the manager and learn/ops/host implementations must stay isomorphic
- * (else admin and runtime faces diverge); one shared shape beats hand-written object literals on both sides.
- */
-export interface WorkDeliveryMeta {
-  quoteMessageId?: string
-  auto?: boolean
-  extra?: ChannelExtra
-  delivery?: DeliveryRecord
-  /** Reply kind: delivery (default) / discuss / handoff */
-  kind?: 'delivery' | 'discuss' | 'handoff'
-  /** Internal note for role (why this was done, what was worked around) */
-  internalNotes?: string
-  /** Source channel bound at dispatch; carried along by the work, role routes by it */
-  originContext?: WorkOriginContext
-}
-
-export interface WorkTurnConfig {
-  sandbox: Parameters<typeof createExecuteTools>[0]
-  provider: ResolvedProvider
-  model: string
-  effort?: ReasoningEffort
-  contextWindow: number
-  /**
-   * The work's api.ask: the work layer does not go through the role's mind, but a question must
-   * land in its current channel under the role's identity. Injected by host; else falls back to the role's own sandbox ask (shorter-lived, not recommended).
-   */
-  ask?: (workId: string, form: AskFormPayload, signal: AbortSignal) => Promise<unknown>
-  /** This turn's own work memory (isolated by work id); injected by the host */
-  memory?: (workId: string) => MemoryOps
-  /**
-   * Build the exam group fresh for the work's bound node. The role-turn's exam belongs only to the
-   * role's current node and cannot be reused; when the work node differs or the turn starts with no node, rebuild here by work.nodeId.
-   */
-  examFor?: (nodeId: string) => Parameters<typeof createExecuteTools>[0]['exam']
-  /** Build the tmp scope fresh for the work's bound node; falls back to the role-turn's when not injected */
-  tmpFor?: (nodeId: string) => Parameters<typeof createExecuteTools>[0]['tmp']
-  /** API groups added beyond the work's built-in face (see AgentProfile.apiAdditions) */
-  apiAdditions?: readonly string[]
-}
-
-export interface WorkManagerDeps {
-  roleId: AgentProfileId
-  /** External agent's work keeps only the built-in API face; extra capabilities go via apiAdditions */
-  external?: boolean
-  /** Role display name: written into Work-channel metadata so model/UI are not left with only the role id */
-  roleName?: string
-  roleConversationId: string
-  goalId?: string
-  getWorks: () => WorkSession[]
-  setWorks: (update: (prev: WorkSession[]) => WorkSession[]) => void
-  /** System prompt rebuilt each turn from the current prompt-file order (no persona); second arg is entity-added API groups */
-  buildSystem: (roleId: AgentProfileId, apiAdditions?: readonly string[]) => string
-  /** Find a user message by messageId in the role conversation (for forwarding) */
-  roleMessage: (messageId: string) => ConversationMessage | null
-  /** Record an outbound work-channel message in the role's channel log */
-  appendOutbound: (work: WorkSession, text: string, meta: WorkDeliveryMeta) => void
-  /** host.send / auto fallback: write the delivery back to role (host handles channel write + injection/turn start) */
-  deliverToRole: (work: WorkSession, text: string, meta: WorkDeliveryMeta) => void
-  /**
-   * Source channel of this loop (Runtime-bound): snapshotted to WorkSession.origin at dispatch,
-   * carried back verbatim when the work replies. Falls back to the work's own link snapshot when the host does not inject it.
-   */
-  originOf?: () => WorkOriginContext | null
-  /** Resolve a workflow via the role's registry; without this, send with a workflow fails */
-  resolveWorkflow?: (id: string) => WorkflowDefinition | null
-  /** Strong channel link of the current conversation (snapshotted at work creation; decides which channel the panel appears in) */
-  link?: () => ChannelLink | undefined
-  onEvent?: (workId: string, runId: string, e: AgentEvent) => void
-  onRunEnd?: (workId: string, runId: string) => void
-  stream?: StreamFn
-}
-
-export interface WorkManager {
-  api: WorkSandboxApi
-  setTurn(config: WorkTurnConfig): void
-  abortAll(): void
-  hasRunning(): boolean
-  /** UI only: pause the current turn, keep work and task; status becomes paused, resumable via start. */
-  pause(id: string): WorkCallResult
-  /** UI only: send a continuation instruction to a paused/stopped/idle work and restart it. */
-  start(id: string, text?: string): WorkCallResult
-  /**
-   * UI only: stop with a termination statement. Closes the current loop first, then sends the
-   * statement to role as a Work-channel message and activates it; without a statement, callers should use api.stop (force stop, no role notice).
-   */
-  stopWithStatement(id: string, statement: string): WorkCallResult
-}
-
 interface PendingInjection {
   text: string
   /** Injected task message: appended after the current parts flush, preserving true user/assistant order */
@@ -187,87 +89,16 @@ export function createWorkManager(deps: WorkManagerDeps): WorkManager {
     appendMessage(id, msg)
   }
 
-  const hostApi = (workId: string): NonNullable<Parameters<typeof createExecuteTools>[0]['host']> => ({
-    send: (input: HostSendInput) => {
-      const work = deps.getWorks().find((w) => w.id === workId)
-      if (!work) return { ok: false, code: 'WORK_NOT_FOUND', error: 'This work has been deleted' }
-      const text = input.text.trim()
-      if (!text) return { ok: false, code: 'WORK_SEND_EMPTY', error: 'host.send requires text' }
-
-      /*
-       * Reply kind decides whether it counts as a "delivery": discuss (discuss / rebut / ask) and
-       * handoff (cannot do it, request handoff) both go back into role's context, but must **not** set
-       * handle.delivered true, else role thinks the task closed and the user never gets a final answer.
-       */
-      const kind = input.kind === 'discuss' || input.kind === 'handoff' ? input.kind : 'delivery'
-      if (kind === 'handoff' && !input.handoff?.missingCapability?.trim()) {
-        return {
-          ok: false,
-          code: 'WORK_SEND_EMPTY',
-          error: 'kind: "handoff" must include handoff.missingCapability: state which capability is missing so role knows what to fill in.',
-        }
-      }
-
-      /*
-       * Merge delivery into the reply (input strictly validated at call site, not in prompt): a failure
-       * returns a structured error code right away, so the model fixes one rexecute; on pass it merges with this work's
-       * cumulative ledger and appends the manifest, so role knows it can forward via chat.send({ deliveryFrom }).
-       */
-      const checked = input.delivery === undefined ? null : validateDeliverySubmission(input.delivery)
-      if (checked && !checked.ok) return { ok: false, code: 'DELIVERY_SCHEMA_INVALID', error: checked.error }
-      const added = checked?.value
-      const before = work.delivery
-      let merged = before
-      if (added) {
-        merged = mergeDelivery(
-          merged ? { files: [...merged.files], sources: [...merged.sources] } : emptyDelivery(),
-          added,
-        )
-      }
-      // A single message carries only this diff; work.delivery keeps the cumulative ledger, so old items do not resurrect when role forwards.
-      const diff = added && merged ? deliveryDiff(before, merged) : undefined
-      const shown = diff && hasDelivery(diff) ? diff : undefined
-      const body = shown ? text + '\n\n' + renderDeliveryManifest(shown) : text
-
-      if (kind === 'delivery') {
-        const handle = running.get(workId)
+  const hostApi = (workId: string) =>
+    createWorkHostApi(workId, {
+      getWork: (id) => deps.getWorks().find((w) => w.id === id),
+      markDelivered: (id) => {
+        const handle = running.get(id)
         if (handle) handle.delivered = true
-        patch(workId, (w) => ({
-          ...w,
-          lastDelivery: text,
-          lastActiveAt: Date.now(),
-          ...(merged ? { delivery: merged } : {}),
-        }))
-      } else {
-        // discuss / handoff are progress on this line only: they do not overwrite the previous delivery body nor change delivered
-        patch(workId, (w) => ({ ...w, lastActiveAt: Date.now(), ...(merged ? { delivery: merged } : {}) }))
-      }
-      deps.deliverToRole(work, body, {
-        ...(input.messageId ? { quoteMessageId: input.messageId } : {}),
-        ...(input.extra ? { extra: input.extra } : {}),
-        ...(shown ? { delivery: shown } : {}),
-        ...(kind !== 'delivery' ? { kind } : {}),
-        ...(input.internalNotes?.trim() ? { internalNotes: input.internalNotes.trim() } : {}),
-        ...(work.origin ? { originContext: work.origin } : {}),
-      })
-      return {
-        ok: true,
-        delivered: kind === 'delivery',
-        thisCall: { files: shown?.files.length ?? 0, sources: shown?.sources.length ?? 0 },
-        cumulative: { files: merged?.files.length ?? 0, sources: merged?.sources.length ?? 0 },
-        files: merged?.files.length ?? 0,
-        sources: merged?.sources.length ?? 0,
-        ...(kind === 'delivery' && !merged
-          ? {
-              warnings: [
-                'No delivery ledger this time: role only receives the body and the file list is empty. If you wrote files this round, add their paths in delivery.files and send the delivery message again.',
-              ],
-            }
-          : {}),
-        ...(kind !== 'delivery' ? { kind } : {}),
-      }
-    },
-  })
+      },
+      patch,
+      deliverToRole: deps.deliverToRole,
+    })
 
   const workSandbox = (cfg: WorkTurnConfig, work: WorkSession) => {
     /*
@@ -334,20 +165,7 @@ export function createWorkManager(deps: WorkManagerDeps): WorkManager {
    * know this turn delivered nothing normal. Goes through a normal Work-channel message: role starts a turn if idle, injects at the boundary if running.
    */
   const reportAbnormal = (work: WorkSession, issue: string, kind: 'error' | 'interrupted' | 'incomplete' | 'unavailable'): void => {
-    const label =
-      kind === 'error'
-        ? 'failed with an error'
-        : kind === 'interrupted'
-          ? 'was interrupted'
-          : kind === 'incomplete'
-            ? 'ended abnormally (incomplete output)'
-            : 'could not start'
-    const text = [
-      `[Work terminated abnormally] Work "${work.name}" ${label} this round.`,
-      kind === 'incomplete' ? 'The delivered part may be incomplete; verify before relying on it.' : 'No normal delivery this round.',
-      `Cause: ${issue}`,
-      'Context and completed progress are preserved. Decide accordingly: continue with the same work, switch to another work, or explain the current state to the user first.',
-    ].join('\n')
+    const text = abnormalReportText(work.name, issue, kind)
     const latest = deps.getWorks().find((w) => w.id === work.id) ?? work
     deps.deliverToRole(latest, text, {
       auto: true,
@@ -382,16 +200,13 @@ export function createWorkManager(deps: WorkManagerDeps): WorkManager {
     let outcome: WorkRunOutcome
     try {
       // Images / file bodies forwarded by role must be restored with the work history, else the work only sees file names.
-      const [images, files] = await Promise.all([
-        loadImagesFor(work.messages),
-        loadAttachTexts(work.messages),
-      ])
+      const attachments = await (deps.loadAttachments?.(work.messages) ?? Promise.resolve({ images: new Map(), files: new Map() }))
       outcome = await runWorkTask({
         system: deps.buildSystem(work.roleId, cfg.apiAdditions),
         workId: work.id,
         messages: work.messages,
-        images,
-        files,
+        images: attachments.images,
+        files: attachments.files,
         tools: createExecuteTools(workSandbox(cfg, work)),
         provider: cfg.provider,
         model: cfg.model,
@@ -944,56 +759,11 @@ export function createWorkManager(deps: WorkManagerDeps): WorkManager {
       const latest = deps.getWorks().find((x) => x.id === w.id) ?? w
       deps.deliverToRole(
         latest,
-        [
-          '[User stopped work]',
-          'Work "' + w.name + '"' + (handle ? '\'s current loop has been closed.' : ' has been stopped (no loop was running).'),
-          'Stop statement: ' + text,
-          'Existing context is preserved; decide next steps from this statement and give the user a brief closing note if needed.',
-        ].join('\n'),
+        stopWithStatementReportText(w.name, text, Boolean(handle)),
         {},
       )
       return { ok: true, id: w.id, name: w.name, status: 'stopped' }
     },
-  }
-}
-
-/** Read context usage from work history: prefer live runUsage, then the latest assistant message with usage */
-export function workContextTokens(w: WorkSession): number {
-  const live = w.runUsage?.contextTokens
-  if (typeof live === 'number' && live > 0) return live
-  for (let i = w.messages.length - 1; i >= 0; i--) {
-    const used = w.messages[i]?.usage?.contextTokens
-    if (typeof used === 'number' && used > 0) return used
-  }
-  // With no server usage at all (local fake stream / some proxies), estimate roughly by characters; err high, to avoid reusing a full context by mistake.
-  const body = w.messages.map((m) => m.parts.map(partTextOf).join('\n')).join('\n')
-  return countTokens(w.systemPrompt) + countTokens(body)
-}
-
-function partTextOf(part: AgentPart): string {
-  switch (part.type) {
-    case 'text':
-    case 'thinking':
-    case 'notice':
-    case 'prompt-module':
-    case 'channel-message':
-      return part.text
-    case 'tool':
-      return part.args + '\n' + part.result
-    case 'web':
-      return JSON.stringify(part.call)
-    default:
-      return ''
-  }
-}
-
-function executeTitleOf(args: string): string {
-  try {
-    const parsed = JSON.parse(args) as { description?: unknown }
-    const title = typeof parsed.description === 'string' ? parsed.description.trim() : ''
-    return title || 'execute'
-  } catch {
-    return 'execute'
   }
 }
 

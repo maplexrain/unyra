@@ -9,6 +9,7 @@
  */
 
 import type { LearnStore } from '../types'
+import { isRecord } from '../../lib/guards'
 import { applyGraph, graphOf } from './storeGraph'
 import { getGoalDocNodes, getNode, getNodeOfKind } from './selectors'
 import { deleteGoalInStore } from './goalOps'
@@ -37,9 +38,6 @@ const fail = (error: string): Fail => ({ ok: false, error })
 const commit = (store: LearnStore, state: V4GraphSlice): LearnStore => applyGraph(store, state)
 const sliceOf = (store: LearnStore): V4GraphSlice => graphOf(store)
 
-function isRecord(v: unknown): v is Record<string, unknown> {
-  return !!v && typeof v === 'object' && !Array.isArray(v)
-}
 
 /**
  * Compatibility for the old `data.annotations` shape (still used by agent workflows /

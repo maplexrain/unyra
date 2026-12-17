@@ -22,12 +22,10 @@ import type {
 } from './types'
 import type { NodeRecord } from './v4/types'
 import { glossBodyOf, newAnnotationId } from './annotationModel'
+import { isRecord } from '../lib/guards'
 
 const MAX_ANNOTATIONS_PER_NODE = 600
 
-function isRecord(v: unknown): v is Record<string, unknown> {
-  return !!v && typeof v === 'object' && !Array.isArray(v)
-}
 
 function text(v: unknown): string {
   return typeof v === 'string' ? v : ''

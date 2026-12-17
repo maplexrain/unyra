@@ -1,0 +1,119 @@
+/**
+ * Public contracts for the work-layer manager.
+ *
+ * Kept separate from the implementation so hosts, tests, and sibling helper modules
+ * (host API, context accounting, abnormal reports) depend only on this narrow contract
+ * instead of importing the manager closure itself.
+ */
+import type { ReasoningEffort, StreamFn } from '../../ai/types'
+import type { ResolvedProvider } from '../../ai/client'
+import type {
+  AgentEvent,
+  ChannelExtra,
+  ChannelLink,
+  ConversationMessage,
+  WorkOriginContext,
+  WorkSession,
+} from '../types'
+import type { AgentProfileId } from '../agentProfile'
+import type { AskFormPayload } from '../tools'
+import type { MemoryOps } from '../sandbox/types'
+import type { SandboxOptions } from '../sandbox/types'
+import type { DeliveryRecord } from '../delivery'
+import type { WorkCallResult, WorkSandboxApi } from '../roleWork/types'
+import type { WorkflowDefinition } from '../workflow/types'
+
+export interface WorkDeliveryMeta {
+  quoteMessageId?: string
+  auto?: boolean
+  extra?: ChannelExtra
+  delivery?: DeliveryRecord
+  /** Reply kind: delivery (default) / discuss / handoff */
+  kind?: 'delivery' | 'discuss' | 'handoff'
+  /** Internal note for role (why this was done, what was worked around) */
+  internalNotes?: string
+  /** Source channel bound at dispatch; carried along by the work, role routes by it */
+  originContext?: WorkOriginContext
+}
+
+export interface WorkTurnConfig {
+  sandbox: SandboxOptions
+  provider: ResolvedProvider
+  model: string
+  effort?: ReasoningEffort
+  contextWindow: number
+  /**
+   * The work's api.ask: the work layer does not go through the role's mind, but a question must
+   * land in its current channel under the role's identity. Injected by host; else falls back to the role's own sandbox ask (shorter-lived, not recommended).
+   */
+  ask?: (workId: string, form: AskFormPayload, signal: AbortSignal) => Promise<unknown>
+  /** This turn's own work memory (isolated by work id); injected by the host */
+  memory?: (workId: string) => MemoryOps
+  /**
+   * Build the exam group fresh for the work's bound node. The role-turn's exam belongs only to the
+   * role's current node and cannot be reused; when the work node differs or the turn starts with no node, rebuild here by work.nodeId.
+   */
+  examFor?: (nodeId: string) => SandboxOptions['exam']
+  /** Build the tmp scope fresh for the work's bound node; falls back to the role-turn's when not injected */
+  tmpFor?: (nodeId: string) => SandboxOptions['tmp']
+  /** API groups added beyond the work's built-in face (see AgentProfile.apiAdditions) */
+  apiAdditions?: readonly string[]
+}
+
+export interface WorkAttachments {
+  images: Map<string, { mime: string; data: string }>
+  files: Map<string, string>
+}
+
+export interface WorkManagerDeps {
+  roleId: AgentProfileId
+  /** External agent's work keeps only the built-in API face; extra capabilities go via apiAdditions */
+  external?: boolean
+  /** Role display name: written into Work-channel metadata so model/UI are not left with only the role id */
+  roleName?: string
+  roleConversationId: string
+  goalId?: string
+  getWorks: () => WorkSession[]
+  setWorks: (update: (prev: WorkSession[]) => WorkSession[]) => void
+  /** System prompt rebuilt each turn from the current prompt-file order (no persona); second arg is entity-added API groups */
+  buildSystem: (roleId: AgentProfileId, apiAdditions?: readonly string[]) => string
+  /** Find a user message by messageId in the role conversation (for forwarding) */
+  roleMessage: (messageId: string) => ConversationMessage | null
+  /** Record an outbound work-channel message in the role's channel log */
+  appendOutbound: (work: WorkSession, text: string, meta: WorkDeliveryMeta) => void
+  /** host.send / auto fallback: write the delivery back to role (host handles channel write + injection/turn start) */
+  deliverToRole: (work: WorkSession, text: string, meta: WorkDeliveryMeta) => void
+  /**
+   * Restore attachment bytes/text referenced by work history. Injected by the host so the
+   * framework-agnostic work manager never imports app storage; a missing loader restores text only.
+   */
+  loadAttachments?: (messages: ConversationMessage[]) => Promise<WorkAttachments>
+  /**
+   * Source channel of this loop (Runtime-bound): snapshotted to WorkSession.origin at dispatch,
+   * carried back verbatim when the work replies. Falls back to the work's own link snapshot when the host does not inject it.
+   */
+  originOf?: () => WorkOriginContext | null
+  /** Resolve a workflow via the role's registry; without this, send with a workflow fails */
+  resolveWorkflow?: (id: string) => WorkflowDefinition | null
+  /** Strong channel link of the current conversation (snapshotted at work creation; decides which channel the panel appears in) */
+  link?: () => ChannelLink | undefined
+  onEvent?: (workId: string, runId: string, e: AgentEvent) => void
+  onRunEnd?: (workId: string, runId: string) => void
+  stream?: StreamFn
+}
+
+export interface WorkManager {
+  api: WorkSandboxApi
+  setTurn(config: WorkTurnConfig): void
+  abortAll(): void
+  hasRunning(): boolean
+  /** UI only: pause the current turn, keep work and task; status becomes paused, resumable via start. */
+  pause(id: string): WorkCallResult
+  /** UI only: send a continuation instruction to a paused/stopped/idle work and restart it. */
+  start(id: string, text?: string): WorkCallResult
+  /**
+   * UI only: stop with a termination statement. Closes the current loop first, then sends the
+   * statement to role as a Work-channel message and activates it; without a statement, callers should use api.stop (force stop, no role notice).
+   */
+  stopWithStatement(id: string, statement: string): WorkCallResult
+}

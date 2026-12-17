@@ -21,6 +21,7 @@ import {
   type RefObject,
 } from 'react'
 import type { Annotation, AnnotationAnchor, Gloss } from '../../../learn/types'
+import { clamp } from '../../../lib/num'
 import type { SurfaceSelection } from '../../../lib/contentSurface'
 import type { GlossOpenMode } from '../../../lib/annotation'
 import {
@@ -119,9 +120,6 @@ interface TipState {
   token: number
 }
 
-function clamp(v: number, lo: number, hi: number): number {
-  return Math.min(Math.max(v, lo), hi)
-}
 
 
 export function useGuestBrowseSurface(opts: GuestBrowseSurfaceOptions): GuestBrowseSurfaceResult {

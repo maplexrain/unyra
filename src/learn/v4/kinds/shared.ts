@@ -22,10 +22,7 @@ export function list<T>(value: unknown): T[] {
   return Array.isArray(value) ? (value as T[]) : []
 }
 
-/** Truthiness check for an object (non-null, non-array) */
-export function isRecord(value: unknown): value is Record<string, unknown> {
-  return !!value && typeof value === 'object' && !Array.isArray(value)
-}
+export { isRecord } from '../../../lib/guards'
 
 /** Dedup key, same rule as V3 normalizeKey */
 export function slugKey(title: string): string {

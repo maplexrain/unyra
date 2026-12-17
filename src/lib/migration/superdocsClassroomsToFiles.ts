@@ -29,6 +29,7 @@ import { diffPersistOps, hydrateV4Goals } from '../../learn/v4/persist'
 import { goalDir } from '../../learn/v4/paths'
 import { emptySuperdocHtml, withSuperdocMarker } from '../../learn/superdocFile'
 import { emptyLessonXml, LESSON_XML_EXT, serializeLessonXml } from '../../learn/classroom/xml'
+import { isRecord } from '../guards'
 
 type LegacySuperdocNode = Omit<NodeRecord, 'kind' | 'data'> & {
   kind: 'superdoc'
@@ -99,9 +100,6 @@ function usedNamesOf(state: V4GraphSlice, goalId: string): Set<string> {
   return used
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return !!value && typeof value === 'object' && !Array.isArray(value)
-}
 
 function normalizeAction(raw: unknown): LessonAction | null {
   if (!isRecord(raw)) return null
