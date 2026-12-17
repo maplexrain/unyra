@@ -6,6 +6,7 @@
  * changing them.
  */
 import { rpcMain } from '../rpc/main'
+import { registerElectronRpc } from '../rpc/bridge'
 import { app, BrowserWindow, desktopCapturer, dialog, nativeImage, Notification, screen, session, shell } from 'electron'
 import fs from 'node:fs'
 import fsp from 'node:fs/promises'
@@ -18,6 +19,7 @@ import { allowedHostList, setAllowedHosts } from '../proxy'
 import { closeBehavior, markLocalOwnWrite, registerStorageIpc, setCloseBehavior, setUiLocale, uiLocale } from '../storage'
 import { registerUpdateIpc } from '../update'
 import { registerCapabilitiesIpc } from '../capabilities'
+import { registerMiscRpc } from '../../backend/rpc/common'
 import { registerExamIpc } from './examWindow'
 import { applyAppIcon } from './applyIcon'
 import { rebuildAppMenu, logoSvgPath, appIcon } from './icon'
@@ -25,7 +27,6 @@ import { showMainWindow, flashMainWindow, mainWindow } from './windows'
 import { rebuildTrayMenu, hideToTray, quitApp, showTrayBalloon, clearCloseFallback, setTrayUnread } from './tray'
 import { pdfFooter, pdfPageSize, saveFilters } from './exportPdf'
 import type { ExportPdfPayload } from './exportPdf'
-import { getFocusedAppName } from './focusedApp'
 import { copyDataUrlToClipboard } from './clipboardHelper'
 import { queryImeViaHelper, setImeViaHelper } from './screenHelperHost'
 
@@ -46,13 +47,10 @@ function targetWindow(event?: Electron.IpcMainEvent | Electron.IpcMainInvokeEven
 }
 
 export function registerIpc(): void {
-  // Renderer syncs the provider list; the main process tightens the llm-proxy allowlist accordingly
-  rpcMain.handle('llm-proxy:setHosts', (_e, hosts: unknown) => {
-    if (!Array.isArray(hosts)) return allowedHostList()
-    setAllowedHosts(hosts as string[])
-    return allowedHostList()
+  registerMiscRpc(registerElectronRpc, {
+    getProxyHosts: allowedHostList,
+    setProxyHosts: setAllowedHosts,
   })
-  rpcMain.handle('llm-proxy:getHosts', () => allowedHostList())
 
   /**
    * UI language change (`ui-locale`; see setUiLocale in preload). The renderer owns the language state;
@@ -112,7 +110,6 @@ export function registerIpc(): void {
    * enough — whether pinned needs no receipt; whatever the warning must do, the renderer already did.
    */
   rpcMain.on('window:flashTop', () => flashMainWindow())
-  rpcMain.handle('window:getFocusedApp', () => getFocusedAppName())
 
   /**
    * The renderer explicitly asks to "open this URL in the system browser".

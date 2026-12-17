@@ -1,5 +1,4 @@
 import { Hono } from 'hono'
-import { fetchPage } from '../../electron/web'
 import { dispatchServerRpc, registerAllServerRpc } from '../rpc'
 
 export const noticeRouter = new Hono()
@@ -16,6 +15,5 @@ noticeRouter.post('/fetch', async (c) => {
   const body = (await c.req.json().catch(() => ({}))) as { url?: string }
   const url = body.url
   if (!url) return c.json({ ok: false, error: 'missing url' }, 400)
-  const res = await fetchPage(url)
-  return c.json(res)
+  return c.json(await dispatchServerRpc('web:fetch', [url]))
 })

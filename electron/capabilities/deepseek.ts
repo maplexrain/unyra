@@ -26,6 +26,8 @@ import type {
   CapsFilesDeleteResult,
   CapsFilesListRequest,
   CapsFilesListResult,
+  CapsFilesRetrieveRequest,
+  CapsFilesRetrieveResult,
   CapsOcrRequest,
   CapsOcrResult,
   CapsSttRequest,
@@ -228,4 +230,22 @@ export async function deepseekFilesDelete(req: CapsFilesDeleteRequest): Promise<
   if (!res.ok) return { ok: false, error: await errorText(res) }
   const parsed = (await res.json().catch(() => null)) as { deleted?: boolean } | null
   return { ok: true, deleted: parsed?.deleted !== false }
+}
+
+export async function deepseekFilesRetrieve(
+  req: CapsFilesRetrieveRequest,
+): Promise<CapsFilesRetrieveResult> {
+  let res: Response
+  try {
+    res = await fetch(`${BASE}/files/${encodeURIComponent(req.fileId)}`, {
+      headers: headers(req.engine),
+    })
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : '网络请求失败' }
+  }
+  if (!res.ok) return { ok: false, error: await errorText(res) }
+  const parsed = (await res.json().catch(() => null)) as DsFileEntry | null
+  const file = toFileEntry(parsed)
+  if (!file) return { ok: false, error: '响应缺少文件对象' }
+  return { ok: true, file }
 }

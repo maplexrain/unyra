@@ -187,7 +187,7 @@ function resolveThemeName(): string {
     } | null
     const theme = typeof setting?.appearance?.theme === 'string' ? setting.appearance.theme : 'system'
     if (theme !== 'system') return theme
-    return nativeTheme.shouldUseDarkColors ? 'dark' : 'light'
+    return nativeTheme?.shouldUseDarkColors ? 'dark' : 'light'
   } catch {
     return 'light'
   }
@@ -318,7 +318,7 @@ export function currentRoot(): string {
  * node_modules, the "install directory" concept does not exist, and the check would only false-positive.
  */
 function installDirOf(): string | null {
-  if (!app.isPackaged) return null
+  if (!app?.isPackaged) return null
   try {
     return fs.realpathSync(path.dirname(app.getPath('exe')))
   } catch {

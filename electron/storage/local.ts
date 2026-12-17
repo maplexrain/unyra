@@ -144,7 +144,11 @@ export async function readLocal(raw: unknown): Promise<{ ok: boolean; content?: 
   }
 }
 
-export async function writeLocal(raw: unknown, content: unknown): Promise<{ ok: boolean; error?: string }> {
+export async function writeLocal(
+  raw: unknown,
+  content: unknown,
+  onWritten?: (p: string) => void,
+): Promise<{ ok: boolean; error?: string }> {
   const p = localFile(raw)
   if (!p) return { ok: false, error: t('这个文件类型不能在这里保存') }
   try {
@@ -152,6 +156,7 @@ export async function writeLocal(raw: unknown, content: unknown): Promise<{ ok: 
     // Written by the app itself: record it, and the watcher ignores this file's changes for a short window,
     // otherwise "save → receive our own external-change notification → tab remount" chases itself
     markLocalOwnWrite(p)
+    onWritten?.(p)
     return { ok: true }
   } catch {
     return { ok: false, error: t('保存失败（文件可能被占用或没有写权限）') }
@@ -166,6 +171,7 @@ export async function writeLocal(raw: unknown, content: unknown): Promise<{ ok: 
 export async function writeLocalBytes(
   raw: unknown,
   bytes: unknown,
+  onWritten?: (p: string) => void,
 ): Promise<{ ok: boolean; error?: string }> {
   const p = localBinaryWriteFile(raw)
   if (!p) return { ok: false, error: t('这个文件类型不能在这里保存') }
@@ -178,6 +184,7 @@ export async function writeLocalBytes(
     if (buf.length > MEDIA_MAX_BYTES) return { ok: false, error: t('文件太大（超过 200MB），保存失败') }
     await fsp.writeFile(p, buf)
     markLocalOwnWrite(p)
+    onWritten?.(p)
     return { ok: true }
   } catch (err) {
     console.warn('[local] 写回失败：', p, err)

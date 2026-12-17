@@ -13,7 +13,8 @@
  *    rejected).
  */
 
-import { rpcMain } from './rpc/main'
+import { registerElectronRpc } from './rpc/bridge'
+import { registerWebRpc } from '../backend/rpc/common'
 import { t } from './i18n'
 import type { WebBinaryFetchResult } from '../shared/ipc'
 import {
@@ -177,8 +178,7 @@ function decodeBody(body: Uint8Array, contentType: string, kind: WebKind): strin
 }
 
 export function registerWebIpc(): void {
-  rpcMain.handle('web:fetch', (_e, url: unknown) => fetchPage(url))
-  rpcMain.handle('web:fetchBinary', (_e, url: unknown) => fetchBinary(url))
+  registerWebRpc(registerElectronRpc)
 }
 
 export { fetchPage }

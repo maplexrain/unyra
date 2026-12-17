@@ -1,15 +1,13 @@
 import { Hono } from 'hono'
-import { fetchPage } from '../../electron/web'
 import { webUrlBlockReason } from '../../electron/web-core'
-import { registerAllServerRpc } from '../rpc'
+import { dispatchServerRpc, registerAllServerRpc } from '../rpc'
 
 export const webRouter = new Hono()
 registerAllServerRpc()
 
 webRouter.post('/fetch', async (c) => {
   const body = (await c.req.json().catch(() => ({}))) as { url?: string }
-  const res = await fetchPage(body.url)
-  return c.json(res)
+  return c.json(await dispatchServerRpc('web:fetch', [body.url]))
 })
 
 /**
