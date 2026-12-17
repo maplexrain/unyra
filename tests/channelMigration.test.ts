@@ -39,4 +39,19 @@ describe('群聊抄送字段迁移', () => {
     const [migrated] = normalizeChannels([both]) ?? []
     expect(migrated.cc).toEqual([{ kind: 'role', id: 'tutor', name: '导师龟' }])
   })
+
+  it('工作流指令卡片的 extra（标题与正文）随通道持久化，重载后不丢', () => {
+    const withExtra: ChannelMessage = {
+      ...base,
+      extra: { title: '工作流指令 · Start lecture', text: '## Use workflow\n\n### 启动参数\n\n- target: n1', format: 'markdown' },
+    }
+    const [restored] = normalizeChannels([withExtra]) ?? []
+    expect(restored.extra).toEqual(withExtra.extra)
+  })
+
+  it('非法 extra 被丢弃，不污染通道消息', () => {
+    const bad = { ...base, extra: { title: 'x' } } as unknown
+    const [restored] = normalizeChannels([bad]) ?? []
+    expect(restored.extra).toBeUndefined()
+  })
 })

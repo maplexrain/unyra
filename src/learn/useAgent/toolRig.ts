@@ -11,6 +11,7 @@
  */
 
 import type { Dispatch, SetStateAction } from 'react'
+import { t } from '../../i18n'
 import { createExecuteTools, type AskAnswers, type AskFormPayload, type ExamToolDeps } from '../../agent/tools'
 import { ASK_BUBBLE_TTL_MS } from '../../agent/sandbox/limits'
 import { cancelledAskReceipt } from '../../agent/sandbox/askReceipt'
@@ -268,7 +269,7 @@ export function rigTurnTools(io: {
     }),
     ask: (workId, form, signal) =>
       workAskRef.current?.(workId, form, signal) ??
-      Promise.resolve({ ok: false, content: '当前宿主没有接上 work 的 ask 通道。' }),
+      Promise.resolve({ ok: false, content: 'This host is not connected to the work ask channel.' }),
   })
   sandboxBase.work = {
     ...workManager.api,
@@ -351,7 +352,7 @@ export function rigTurnTools(io: {
     },
     sendToGroup: async ({ text, title, suggest, cc, mention, messageId, attachments, extra, delivery, silent }) => {
       const goalId = target.goalId
-      if (!goalId) return { ok: false, error: '当前 role 会话不挂在目标上，无法进入群聊' }
+      if (!goalId) return { ok: false, error: 'This role conversation is not attached to a goal, so group chat is unavailable.' }
       const mentionRoles: MentionRole[] = AGENT_ROLE_IDS.map((id) => ({
         id,
         names: [roleNameOf(id), DEFAULT_AGENT_NAME[id]],
@@ -379,17 +380,17 @@ export function rigTurnTools(io: {
                 )
               })
               .filter((id): id is AgentProfileId => Boolean(id))
-            if (ids.length !== rawIds.length) return { ok: false, error: '群聊 @ 的目标 role id / 名字不合法' }
+            if (ids.length !== rawIds.length) return { ok: false, error: 'Group chat @ target role id / name is invalid.' }
             const rawSelfError = groupSelfMentionError(ids, voice, roleNameOf(voice))
             if (rawSelfError) return { ok: false, error: rawSelfError }
             for (const id of ids) {
               if (!hasMentionOf(text, [roleNameOf(id), DEFAULT_AGENT_NAME[id]])) {
-                return { ok: false, error: `群聊消息要投给 ${roleNameOf(id)}，正文必须显式写 \`@${roleNameOf(id)} \`（名字后留一个空格）` }
+                return { ok: false, error: `To deliver a group message to ${roleNameOf(id)}, include \`@${roleNameOf(id)} \` explicitly in the body (one space after the name).` }
               }
             }
           } else if (text.includes('@')) {
             // Wrote @ but resolved no member: must not silently fall back to default dispatch, otherwise the words are delivered to the wrong place.
-            return { ok: false, error: '群聊正文里的 @ 没有匹配到任何成员；请检查名字，并在 `@名字 ` 后留一个空格' }
+            return { ok: false, error: 'The @ in the group chat body matched no member; check the name and leave one space after `@name `.' }
           }
         }
       }
@@ -404,16 +405,16 @@ export function rigTurnTools(io: {
         mentionId = isAgentRoleId(rawMention)
           ? (rawMention as AgentProfileId)
           : AGENT_ROLE_IDS.find((id) => roleNameOf(id) === rawMention || DEFAULT_AGENT_NAME[id] === rawMention)
-        if (!mentionId) return { ok: false, error: 'mention 的目标 role id / 名字不合法' }
+        if (!mentionId) return { ok: false, error: 'Invalid mention target role id / name.' }
         if (mentionId === voice) {
-          return { ok: false, error: `群聊里不能 mention 自己（${roleNameOf(voice)}）；mention 只能给对方` }
+          return { ok: false, error: `You cannot mention yourself (${roleNameOf(voice)}) in group chat; mention another member instead.` }
         }
         if (!ids.includes(mentionId)) {
-          return { ok: false, error: `mention 的 ${roleNameOf(mentionId)} 必须同时出现在正文 \`@${roleNameOf(mentionId)} \` 里` }
+          return { ok: false, error: `The mentioned ${roleNameOf(mentionId)} must also appear in the body as \`@${roleNameOf(mentionId)} \`.` }
         }
       }
       if (silent && mentionId) {
-        return { ok: false, error: 'silent 静默汇报不能带 mention：它只入上下文，不激活目标' }
+        return { ok: false, error: 'A silent report cannot carry mention: it only enters context and does not activate the target.' }
       }
       const from = peerOf('agent', voice, roleName)
       // With no @ in the body, no default delivery to the Dispatcher anymore: an agent's group remark may be just for the group to hear.
@@ -579,7 +580,7 @@ export function rigTurnTools(io: {
         channel,
         from,
         to,
-        text: form.title || '需要你确认一下',
+        text: form.title || t('需要你确认一下'),
         ...(target.goalId && channel === 'group' ? { goalId: target.goalId } : {}),
         ...(askThreadId ? { threadId: askThreadId } : {}),
         ask: { id: askId, form, expiresAt, openedAt, expanded: false, status: 'pending' },
@@ -690,13 +691,13 @@ export function rigTurnTools(io: {
       }
       waiter = (value: unknown): void => settle(statusOf(value), value)
       const onAbort = () =>
-        settle('cancelled', { ok: false, content: '用户停止了这一轮，表单已关闭。不要假设用户的回答。' })
+        settle('cancelled', { ok: false, content: 'The user stopped this turn and the form was closed. Do not assume the user answered.' })
       const expire = () => {
         timer = null
         settle('expired', {
           ok: false,
           timedOut: true,
-          content: '表单已到时自动失效。不要假设用户的回答。',
+          content: 'The form expired automatically. Do not assume the user answered.',
         })
       }
       const arm = (ms: number) => {
@@ -855,7 +856,7 @@ export function rigTurnTools(io: {
           }, ms)
           const onAbort = () => {
             cleanup()
-            reject(new Error('等待被用户中止'))
+            reject(new Error('Wait aborted by user'))
           }
           const cleanup = () => {
             clearTimeout(t)
@@ -894,7 +895,7 @@ export function rigTurnTools(io: {
                   path: saved.image.rel,
                   uuid: saved.image.id,
                   note:
-                    `截图已保存为文件 "${saved.image.rel}"（可通过 api.files.read 读取），并已注入视觉上下文。`,
+                    `Screenshot saved as file "${saved.image.rel}" (readable via api.files.read) and injected into the visual context.`,
                   images: [saved.image],
                 }
               },

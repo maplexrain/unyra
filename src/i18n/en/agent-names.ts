@@ -1,10 +1,10 @@
 /** Built-in agent names, avatar labels, and workflow profile-default copy. */
 const agentNames: Record<string, string> = {
-  '导师龟': 'Tutor Turtle',
-  '助理龟': 'Assistant Turtle',
-  '做题龟': 'Quiz Turtle',
-  '设计龟': 'Design Turtle',
-  '女娲龟': 'Nuwa Turtle',
+  '导师龟': 'TutorTurtle',
+  '助理龟': 'AssistantTurtle',
+  '做题龟': 'QuizTurtle',
+  '设计龟': 'DesignTurtle',
+  '女娲龟': 'NuwaTurtle',
   '对话气泡': 'Speech bubble',
   '导师帽': 'Tutor cap',
   '机器人': 'Robot',

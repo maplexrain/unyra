@@ -26,6 +26,7 @@ import {
   type FileManifestEntry,
 } from './fileOps'
 import { writeUserBinary } from '../../lib/storage'
+import { t } from '../../i18n'
 
 /** An attempt node's id depends only on attemptId: the same attempt always lands on the same node */
 export function attemptNodeId(attemptId: string): string {
@@ -82,7 +83,7 @@ function fileNameOf(doc: AttemptDoc, ordinal: number): string {
     .replace(/\s+/g, ' ')
     .replace(/[. ]+$/g, '')
     .slice(0, 64)
-  return `${stem || '未命名试卷'}-第${ordinal}次作答.html`
+  return t('{0}-第{1}次作答.html', stem || t('未命名试卷'), ordinal)
 }
 
 /** Write the document tree's HTML to the file pointed to by the node URL (failure only warns: node data is already readable, the on-disk file can be rewritten) */
@@ -140,7 +141,7 @@ export function saveAttemptDocInStore(
     attemptId: doc.attemptId,
     attemptDoc: doc,
   }
-  const title = `${doc.title} · 第${ordinal}次作答`
+  const title = t('{0} · 第{1}次作答', doc.title, ordinal)
 
   if (existing) {
     const res = updateNode(sliceOf(store), id, { data: payload, title })

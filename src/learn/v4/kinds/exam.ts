@@ -9,6 +9,7 @@
  */
 
 import { attemptScore } from '../../exam'
+import { t } from '../../../i18n'
 import { parseQuestions } from '../../exam/parse'
 import { normalizeKind, normalizeLevel, resolveExamMinutes } from '../../exam/view'
 import type { ExamQuestion } from '../../exam/types'
@@ -104,10 +105,14 @@ export const examKindSpec: NodeKindSpec<'exam'> = {
     present(node, ctx) {
       const count = node.data.questions.length
       const detached = ctx.isDetached?.(node.id) ?? false
-      const base = count ? `${count} 题` : '还没有题'
+      const base = count ? t('{0} 题', count) : t('还没有题')
       return {
         title: node.title,
-        subtitle: detached ? (count ? `${base} · 游离` : '游离 · 还没有题') : base,
+        subtitle: detached
+          ? count
+            ? t('{0} · 游离', base)
+            : t('游离 · 还没有题')
+          : base,
         ...(count ? {} : { blank: true }),
         ...(node.data.attempts.length ? { attempts: attemptRows(node.data.attempts) } : {}),
       }
@@ -128,7 +133,7 @@ export function attemptRows(attempts: ExamData['attempts']): AttemptRow[] {
     const score = a.status === 'graded' ? attemptScore(a) : null
     return {
       n: i + 1,
-      label: `${ATTEMPT_LABEL[a.status] ?? a.status}${score !== null ? ' · ' + score + ' 分' : ''}`,
+      label: `${t(ATTEMPT_LABEL[a.status] ?? a.status)}${score !== null ? ' · ' + t('{0} 分', score) : ''}`,
       attemptId: a.id,
     }
   })

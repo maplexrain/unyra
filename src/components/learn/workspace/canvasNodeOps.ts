@@ -15,6 +15,7 @@ import type { NodeKind, NodePatch, NodeRecord, V4GraphSlice } from '../../../lea
 import { kindLabel } from '../../../learn/v4/registry'
 import type { ChannelResult } from '../structure/canvasTypes'
 import { renameFileNodeInStore } from '../../../learn/v4/fileRename'
+import { t } from '../../../i18n'
 
 interface Ctx {
   getLatest: () => LearnStore
@@ -54,7 +55,7 @@ export function canvasNodeOps({ getLatest, set }: Ctx) {
     const prev = getLatest()
     const slice = getV4Graph(prev)
     const goalId = slice.nodes[under ?? '']?.goalId ?? prev.activeGoalId ?? ''
-    const title = typeof extra?.title === 'string' ? extra.title : (DEFAULT_TITLE[kind] ?? kindLabel(kind))
+    const title = typeof extra?.title === 'string' ? extra.title : t(DEFAULT_TITLE[kind] ?? kindLabel(kind))
     const r = createNode(slice, {
       kind,
       title,

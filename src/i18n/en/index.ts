@@ -13,6 +13,8 @@ import coverageMore from './coverage-more'
 import coveragePages from './coverage-pages'
 import coverageCatalog from './coverage-catalog'
 import coverageExtra from './coverage-extra'
+import examUi from './exam-ui'
+import promptUi from './prompt-ui'
 import learnShell from './learn-shell'
 import learnViews from './learn-views'
 import libUi from './lib-ui'
@@ -46,4 +48,6 @@ export const en: Record<string, string> = {
   ...coveragePages,
   ...coverageCatalog,
   ...coverageExtra,
+  ...examUi,
+  ...promptUi,
 }

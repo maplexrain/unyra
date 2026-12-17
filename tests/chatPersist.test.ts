@@ -396,7 +396,7 @@ describe('在途轮次：增量落库的形状与中断恢复（见 learn/agent/
     const back = roundTrip(conv)
     expect(back.inflight).toBeUndefined()
     const parts = back.messages[1].parts
-    expect(parts[0]).toMatchObject({ type: 'tool', status: 'error', ok: false, result: expect.stringContaining('结果未知') })
+    expect(parts[0]).toMatchObject({ type: 'tool', status: 'error', ok: false, result: expect.stringContaining('result is unknown') })
     expect(parts[parts.length - 1]).toMatchObject({ type: 'notice', level: 'warn' })
   })
 

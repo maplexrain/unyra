@@ -194,7 +194,7 @@ export function toChatHistory(
         }
       } else {
         // A whole hop with neither body nor call (thinking only, or outright empty): place a placeholder, consistent with existing behavior
-        out.push({ role: 'assistant', content: '（已处理）', ...(thinking ? { reasoning_content: thinking } : {}) })
+        out.push({ role: 'assistant', content: '(handled)', ...(thinking ? { reasoning_content: thinking } : {}) })
       }
       /**
        * Dynamically injected prompt module (learn/ai/prompt-modules): it happens at

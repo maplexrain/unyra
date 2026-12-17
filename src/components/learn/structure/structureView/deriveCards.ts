@@ -15,6 +15,7 @@ import { CARD_H } from '../../../../learn/v4/canvasMetrics'
 import { learnLinksInMarkdown } from '../../../../lib/nodeLink'
 import type { LearnLinkEntry } from '../../../../lib/nodeLink'
 import { annotationsFromIndex, knowledgeAnnotationIndex } from '../../../../learn/knowledgeAnnotations'
+import { t } from '../../../../i18n'
 import type { CanvasCtx, NodeKind, V4GraphSlice } from '../../../../learn/v4/types'
 import type { CardView } from './viewModel'
 
@@ -38,6 +39,30 @@ export interface CardGraph {
   /** `via` is the real origin when routing through a summary card; ordinary edges leave it unset. */
   edges: Array<{ from: string; to: string; via?: string }>
   heightOf: (c: { uuid: string; kind: NodeKind }) => number
+}
+
+const PLACEHOLDER_TITLES = new Set([
+  '新文档',
+  '未命名节点',
+  '未命名视频',
+  '未命名试卷',
+  '未命名课堂',
+  '新超级文档',
+  '新课堂',
+  '未命名.md',
+  '未命名.txt',
+  '未命名.tex',
+  '未命名.docx',
+  '超级文档',
+  '试卷',
+  '课堂',
+  '文件',
+  '归纳',
+])
+
+/** Placeholder titles are created before a language switch (or under another locale); translate them at the display layer only. */
+function displayTitle(title: string): string {
+  return PLACEHOLDER_TITLES.has(title) ? t(title) : title
 }
 
 /** Context for the canvas presentation: slice + a few V3-side helpers (video resource, project root). */
@@ -139,7 +164,7 @@ export function buildCardGraph(store: LearnStore, goalId: string): CardGraph | n
     const card: Omit<CardView, 'x' | 'y'> = {
       uuid: id,
       kind: node.kind,
-      title: presented.title,
+      title: displayTitle(presented.title),
       subtitle: presented.subtitle,
       createdAt: node.createdAt,
       ...(node.tags?.length ? { tags: node.tags } : {}),

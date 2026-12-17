@@ -219,9 +219,9 @@ export function renderGroupBody(ctx: GroupBodyCtx) {
   /** Agent-team tabs held in this cell (filtered by current goal, keepalive resident; moving away only hides, never unmounts) */
   const gAgentTeamTabs = gVisibleTabs.filter((t) => t.ref.kind === 'agentTeam')
   const gFileTabs = (g.group?.tabs ?? []).filter((x) => x.ref.kind === 'local' || x.ref.kind === 'ws')
-  /** Teach / note / super-doc tabs held in this cell: the editing-state resident layer (EditorTabLayer) mounts these the same way */
+  /** Teach / note tabs held in this cell: the editing-state resident layer (EditorTabLayer) mounts these; super docs / classrooms open their underlying file in a source tab instead */
   const gEditorTabs = (g.group?.tabs ?? []).filter(
-    (x) => x.ref.kind === 'teach' || x.ref.kind === 'note' || x.ref.kind === 'super',
+    (x) => x.ref.kind === 'teach' || x.ref.kind === 'note',
   )
   /** The tab in **editing state** for the current cell (only when view is source); reading state goes through DocPane's paneActive */
   const gSourceTabId = gTab && dg.view === 'source' ? gTab.id : null
@@ -534,16 +534,7 @@ export function renderGroupBody(ctx: GroupBodyCtx) {
               onOpenSource={(() => {
                 const fn = getNodeOfKind(store, gTab.ref.nodeId, 'file')
                 const abs = fn?.data.fileKind === 'local' ? localPathOfFileNode(store, fn) : null
-                return abs && fn
-                  ? () =>
-                      openTab({
-                        kind: 'local',
-                        path: abs,
-                        title: fn.title,
-                        fileNodeId: fn.id,
-                        goalId: fn.goalId,
-                      })
-                  : undefined
+                return abs && fn ? () => setTabView(gTabId, 'source') : undefined
               })()}
             />
           ) : gTab?.ref.kind === 'agentTeam' || gTab?.ref.kind === 'settings' ? (
@@ -648,16 +639,7 @@ export function renderGroupBody(ctx: GroupBodyCtx) {
               onOpenSource={(() => {
                 const fn = getNodeOfKind(store, gTab.ref.nodeId, 'file')
                 const abs = fn?.data.fileKind === 'local' ? localPathOfFileNode(store, fn) : null
-                return abs && fn
-                  ? () =>
-                      openTab({
-                        kind: 'local',
-                        path: abs,
-                        title: fn.title,
-                        fileNodeId: fn.id,
-                        goalId: fn.goalId,
-                      })
-                  : undefined
+                return abs && fn ? () => setTabView(gTabId, 'source') : undefined
               })()}
               onToast={onToast}
             />

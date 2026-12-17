@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, afterEach } from 'vitest'
+import { setLocale } from '../src/i18n'
 import {
   attemptDocOutline,
   attemptDocFromHtml,
@@ -236,5 +237,43 @@ describe('作答记录作为试卷下的独立节点', () => {
     const doc = attemptDocsOf(explained.store, EXAM_ID)[0]
     expect(doc?.explanation).toContain('先 ε 后 δ')
     expect(attemptDocToHtml(doc!)).toContain('极限：先 ε 后 δ')
+  })
+})
+
+describe('作答记录英文界面文案 (attemptDoc i18n)', () => {
+  afterEach(() => {
+    setLocale('zh')
+  })
+
+  it('英文 locale 下 HTML 的状态、题型、作答与参考答案文案都是英文', () => {
+    setLocale('en')
+    const html = attemptDocToHtml({ ...buildAttemptDoc(paper, makeAttempt()), passed: false })
+    expect(html).toContain('<html lang="en">')
+    expect(html).toContain('Single choice')
+    expect(html).toContain('Short answer')
+    expect(html).toContain('Not graded')
+    expect(html).toContain('Reference answer')
+    expect(html).toContain('Started ')
+    expect(html).toContain('Ended ')
+    expect(html).toContain('Not yet mastered')
+    expect(html).toContain('Attempt record')
+    expect(html).not.toContain('未判')
+    expect(html).not.toContain('参考答案')
+    expect(html).not.toContain('尚未完全掌握')
+    const unanswered = attemptDocToHtml(
+      buildAttemptDoc(paper, { ...makeAttempt(), answers: [] }),
+    )
+    expect(unanswered).toContain('(Not answered)')
+    expect(unanswered).not.toContain('（未作答）')
+  })
+
+  it('英文 locale 下作答节点标题与文件名复用英文命名', () => {
+    setLocale('en')
+    const r = appendExamAttemptInStore(makeStore(), EXAM_ID, makeAttempt())
+    expect(r.ok).toBe(true)
+    if (!r.ok) return
+    const nodes = attemptNodesOf(r.store, EXAM_ID)
+    expect(nodes[0]?.title).toBe('第一次小测 · Attempt 1')
+    expect(nodes[0]?.data.url).toContain('-attempt-1.html')
   })
 })

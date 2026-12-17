@@ -56,21 +56,21 @@ export async function resolveChatAttachments(
     const isImage = Boolean(item.image) || IMAGE_EXT.test(raw)
     // External images may lack an extension (common on CDN signed URLs): let it pass here and check Content-Type after download.
     if (isImage && !IMAGE_EXT.test(raw) && !raw.startsWith('moji:static/') && !/^https?:/i.test(raw)) {
-      return { error: 'chat.send 的图片附件需要可识别的图片扩展名：' + raw }
+      return { error: 'Image attachments in chat.send require a recognizable image extension: ' + raw }
     }
     const name = item.name?.trim() || nameOf(raw)
 
     if (/^https?:/i.test(raw)) {
       if (!isImage) {
-        return { error: 'chat.send 的外链附件目前只收图片：' + raw }
+        return { error: 'External URL attachments in chat.send currently accept images only: ' + raw }
       }
       try {
         const res = await fetch(raw)
-        if (!res.ok) return { error: '附件下载失败（HTTP ' + res.status + '）：' + raw }
+        if (!res.ok) return { error: 'Attachment download failed (HTTP ' + res.status + '): ' + raw }
         const blob = await res.blob()
         const type = blob.type || mimeOfName(name)
         if (!type.startsWith('image/')) {
-          return { error: 'chat.send 的外链附件不是图片：' + raw }
+          return { error: 'External URL attachment in chat.send is not an image: ' + raw }
         }
         const file = new File([blob], name, { type })
         const pending: PendingImage = {
@@ -87,14 +87,14 @@ export async function resolveChatAttachments(
         if (saved.error) return { error: saved.error }
         images.push(...saved.images)
       } catch (err) {
-        return { error: '附件下载失败：' + (err instanceof Error ? err.message : raw) }
+        return { error: 'Attachment download failed: ' + (err instanceof Error ? err.message : raw) }
       }
       continue
     }
 
     if (raw.startsWith('moji:static/')) {
       const found = resolveStaticResource(io.getLatest(), raw, io.goalId)
-      if (!found) return { error: 'chat.send 引用的静态资源不在资源库里：' + raw }
+      if (!found) return { error: 'Static resource referenced by chat.send is not in the resource library: ' + raw }
       const res = found.resource
       if (isImage) {
         images.push({

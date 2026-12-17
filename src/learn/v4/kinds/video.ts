@@ -8,6 +8,7 @@
  */
 
 import type { NodeKindSpec, VideoData } from '../types'
+import { t } from '../../../i18n'
 import { CARD_W, CARD_H } from '../canvasMetrics'
 import { isRecord } from './shared'
 
@@ -67,7 +68,7 @@ export const videoKind: NodeKindSpec<'video'> = {
       const video = node.data.videoId ? ctx.videoOf?.(node.data.videoId) : null
       const confirmed = !!node.data.confirmed
       return {
-        title: node.title || video?.title || '未命名视频',
+        title: node.title || video?.title || t('未命名视频'),
         subtitle: node.data.input || video?.input || '',
         ...(confirmed || video ? {} : { blank: true }),
         video: {

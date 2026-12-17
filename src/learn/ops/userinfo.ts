@@ -83,10 +83,10 @@ export function createUserInfoOps(io: UserInfoIo): UserInfoOps {
       if (!next) return { error: 'Profile could not be saved (no current user, or write failed). Explain with the existing information this round.' }
       const view = profileForModel(next)
       const missing = view?.missing ?? []
-      const notices = applied.filter((a) => a.note).map((a) => a.label + ': ' + a.note)
+      const notices = applied.filter((a) => a.note).map((a) => a.field + ': ' + a.note)
       return {
         ok: true,
-        updated: applied.map((a) => a.label + '=' + a.value),
+        updated: applied.map((a) => a.field + '=' + a.value),
         ...(notices.length ? { notices } : {}),
         ...(skipped.length ? { skipped } : {}),
         profile: view,

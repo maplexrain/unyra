@@ -264,7 +264,7 @@ describe('agentWfGrant（工作流授权面：内置规程面按分工固定 + �
     expect(nvwaRole).not.toContain('api.agentAdmin')
     expect(nvwaRole).not.toContain('never rewrite the base')
     const nvwaWork = buildWorkSystem('nvwa')
-    expect(nvwaWork).toContain('Nvwa Turtle prompt writing spec')
+    expect(nvwaWork).toContain('NuwaTurtle prompt writing spec')
     expect(nvwaWork).toContain('never rewrite the base')
     // An external agent's prompt must carry XML root tags; bare Markdown must not be spliced straight into the system prompt
     expect(nvwaWork).toContain('<role_prompt>')
@@ -339,7 +339,7 @@ describe('系统提示词：role 只说话与调度，work 才带领域规程', 
 
   it('助理龟 role 提示词：只写自己的调度身份，名册现查不枚举', () => {
     const text = buildDispatcherSystem()
-    expect(text).toContain('Assistant Turtle (dispatcher)')
+    expect(text).toContain('AssistantTurtle (dispatcher)')
     expect(text).toContain('api.schedule')
     expect(text).toContain('api.agent.list()')
     expect(text).not.toContain('路由表')

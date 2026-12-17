@@ -71,7 +71,7 @@ export const WORK_BASE_GUIDE = [
   '</task_rules>',
   '',
   '<file_content_rules>',
-  'When receiving `[Content Generation] spec=… node=… url=… [doc=…]`, this is filling content for a file node, not creating a new node:',
+  'When handling the "Generate file content" workflow (`workflow id: file-content`, params `spec` / `node` / `url` / `doc`), or a legacy `[Content Generation] spec=… node=… url=… [doc=…]` message, this is filling content for a file node, not creating a new node — follow the task todoList: read the live node and spec guide first, generate and write back, validate, then deliver:',
   '- First `api.node.get(node)` to read the live state: use the node\'s current `data.url` (the file may have been renamed after its content title); the url in the instruction is only a fallback. For classroom / superdoc also check `data.viewer`.',
   '- Call `api.fileSpec.get(spec)` for that type\'s schema / guide; if the same spec was already fetched in this turn, reuse it without re-querying.',
   '- Write back to the real file pointed to by the node\'s current `data.url`; do not create new files / nodes, and do not change url or links.',

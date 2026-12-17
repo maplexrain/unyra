@@ -104,7 +104,7 @@ describe('全局浮动资源管理器', () => {
     host.remove()
   })
 
-  it('学习目标行右键菜单：重命名走行内输入，删除先交给宿主确认流', () => {
+  it('学习目标行右键菜单：重命名走行内输入，删除先让行内按钮变为二次确认', () => {
     const store = {
       goals: [{ id: 'g1', title: '英语语法', question: '语法', rootNodeId: null, createdAt: 1, updatedAt: 1 }],
       nodes: {},
@@ -139,12 +139,18 @@ describe('全局浮动资源管理器', () => {
     })
     expect(onRenameGoal).toHaveBeenCalledWith('g1', '英语语法（重命名）')
 
-    // Re-right-click after the menu closes, this time Delete: only callback the host; do not delete here directly
+    // Re-right-click after the menu closes, this time Delete: row button changes to inline confirm; delete only after second click
     act(() => {
       goalRow()?.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 20, clientY: 30 }))
     })
     act(() => {
       [...document.querySelectorAll<HTMLButtonElement>('[role="menu"] button')].find((b) => b.textContent?.includes('删除'))?.click()
+    })
+    expect(onDeleteGoal).not.toHaveBeenCalled()
+    const confirm = host.querySelector<HTMLButtonElement>('button[data-goal-delete-confirm="g1"]')
+    expect(confirm).not.toBeNull()
+    act(() => {
+      confirm?.click()
     })
     expect(onDeleteGoal).toHaveBeenCalledWith('g1')
 
@@ -152,7 +158,7 @@ describe('全局浮动资源管理器', () => {
     host.remove()
   })
 
-  it('目标项带删除按钮：点击只发出删除请求，由宿主二次确认', () => {
+  it('目标项带删除按钮：第一次点击变为行内二次确认按钮，再次点击才删除', () => {
     const store = {
       goals: [{ id: 'g1', title: '英语语法', question: '语法', rootNodeId: null, createdAt: 1, updatedAt: 1 }],
       nodes: {},
@@ -170,8 +176,16 @@ describe('全局浮动资源管理器', () => {
     act(() => {
       del?.click()
     })
-    expect(onDeleteGoal).toHaveBeenCalledWith('g1')
+    expect(onDeleteGoal).not.toHaveBeenCalled()
     expect(onOpenGoal).not.toHaveBeenCalled()
+    const confirm = host.querySelector<HTMLButtonElement>('button[data-goal-delete-confirm="g1"]')
+    expect(confirm).not.toBeNull()
+    expect(confirm?.textContent).toBe('确认删除')
+    act(() => {
+      confirm?.click()
+    })
+    expect(onDeleteGoal).toHaveBeenCalledWith('g1')
+    expect(host.querySelector('button[data-goal-delete-confirm="g1"]')).toBeNull()
 
     act(() => root.unmount())
     host.remove()

@@ -131,6 +131,17 @@ const ZH_COPY: Record<string, BuiltinWorkflowCopy> = {
       language: '界面文案语言；可省略',
     },
   },
+  'file-content': {
+    name: '生成文件内容',
+    description:
+      '按已登记的文件内容生成说明为空文件节点生成内容：读说明规范、写回同一个文件、校验后再交付。文件节点点击内容生成派发时使用。',
+    params: {
+      spec: '内容生成规范 id（来自 api.fileSpec.list()，如 superdoc、classroom、exam）',
+      node: '目标文件节点 id；生成内容写回该节点指向的同一个文件',
+      url: '节点当前文件 url；执行前先 node.get 读取最新 url，避免标题重命名导致路径漂移',
+      doc: '最近的上游教学文档节点 id，作为内容来源上下文；没有来源文档时填 none',
+    },
+  },
 }
 
 /** Return a copy safe to render in the UI; unknown/custom workflows pass through untouched. */

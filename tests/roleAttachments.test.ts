@@ -108,7 +108,7 @@ describe('role chat.send URL 图片附件', () => {
 
   it('moji:static 引用找不到资源时显式报错，不落永远读不到的空引用', async () => {
     const result = await resolveChatAttachments([{ image: 'moji:static/missing' }], io)
-    expect(result).toEqual({ error: expect.stringContaining('不在资源库里') })
+    expect(result).toEqual({ error: expect.stringContaining('not in the resource library') })
   })
 })
 

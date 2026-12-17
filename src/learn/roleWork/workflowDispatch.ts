@@ -15,8 +15,8 @@
  * definitions are called `teach-doc / learning-path / exam-paper / superdoc`. They are
  * the same thing; the dispatcher aligns the two sides.
  */
-import type { AgentVoice } from '../../agent/agentProfile'
-import { agentOwningWorkflow } from '../../agent/workflow/registry'
+import type { AgentProfileId, AgentVoice } from '../../agent/agentProfile'
+import { agentOwningWorkflow, workflowsOfAgent } from '../../agent/workflow/registry'
 import { loadAgentSettings, type AgentSettings } from '../../agent/settings'
 
 /** Legacy instruction workflow id -> global registry workflow id. New ids hit directly and need not be listed here. */
@@ -44,13 +44,19 @@ export interface WorkflowDispatchClaim {
  * Resolve who should take an external workflow call.
  *
  * `ref` may be a legacy instruction id or an entity workflow id. null means: not
- * registered.
+ * registered. `preferredAgentId` explicit target is only honored when that Agent actually
+ * owns the workflow definition (e.g. file-content is exposed by both designer and examiner
+ * so the calling channel can route by file type).
  */
 export function resolveWorkflowDispatch(
   ref: string,
   settings: AgentSettings = loadAgentSettings(),
+  preferredAgentId?: AgentProfileId,
 ): WorkflowDispatchClaim | null {
   const registeredId = WORKFLOW_DISPATCH_ALIASES[ref] ?? ref
+  if (preferredAgentId && workflowsOfAgent(settings, preferredAgentId).some((w) => w.id === registeredId)) {
+    return { registeredId, agentId: preferredAgentId as AgentVoice }
+  }
   const owner = agentOwningWorkflow(settings, registeredId)
   if (!owner) return null
   return { registeredId, agentId: owner as AgentVoice }

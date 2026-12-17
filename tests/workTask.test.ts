@@ -407,7 +407,7 @@ describe('角色内置工作流', () => {
 
   it('设计龟有视频课堂与超级文档，课堂包含契约、体检与导演脚本', () => {
     const s = normalizeAgentSettings({})
-    expect(workflowsOfAgent(s, 'designer').map((w) => w.id)).toEqual(['classroom', 'superdoc'])
+    expect(workflowsOfAgent(s, 'designer').map((w) => w.id)).toEqual(['classroom', 'superdoc', 'file-content'])
     const classroom = findWorkflowOfAgent(s, 'designer', 'classroom')!
     expect(classroom.name).toBe('Generate classroom')
     expect(classroom.todoList.join('')).toContain('classroom.schema()')
@@ -422,7 +422,7 @@ describe('角色内置工作流', () => {
 
   it('做题龟有出卷与阅卷，阅卷必须锁 attemptId', () => {
     const s = normalizeAgentSettings({})
-    expect(workflowsOfAgent(s, 'examiner').map((w) => w.id)).toEqual(['exam-paper', 'exam-grade'])
+    expect(workflowsOfAgent(s, 'examiner').map((w) => w.id)).toEqual(['exam-paper', 'exam-grade', 'file-content'])
     const paper = findWorkflowOfAgent(s, 'examiner', 'exam-paper')!
     expect(paper.params.find((p) => p.name === 'count')).toMatchObject({ default: 10 })
     expect(paper.params.find((p) => p.name === 'minutes')).toMatchObject({ default: 'auto' })
@@ -435,6 +435,30 @@ describe('角色内置工作流', () => {
     expect(grade.description).toContain('never drifts to the latest attempt')
     expect(grade.todoList.join('')).toContain('exam.grade')
     expect(grade.todoList.join('')).toContain('exam.explain')
+  })
+
+  it('文件内容生成是设计龟/做题龟共用的泛化工作流：查规范 → 生成 → 校验 → 交付', () => {
+    const s = normalizeAgentSettings({})
+    for (const role of ['designer', 'examiner']) {
+      const def = findWorkflowOfAgent(s, role, 'file-content')!
+      expect(def.name).toBe('Generate file content')
+      expect(def.params.map((p) => p.name)).toEqual(['spec', 'node', 'url', 'doc'])
+      const todos = def.todoList.join('\n')
+      expect(todos).toContain('api.fileSpec.get("{{spec}}")')
+      expect(todos).toContain('api.fileSpec.validate')
+      expect(todos).toContain('api.host.send')
+      expect(todos).toContain('task.submit')
+      const built = taskFromWorkflow(
+        def,
+        { spec: 'exam', node: 'n1', url: '@files/a.exam.xml', doc: 'none' },
+        'task-file',
+      )
+      expect(built.ok).toBe(true)
+      if (!built.ok) throw new Error(built.error)
+      expect(JSON.stringify(built.task.todos)).toContain('api.fileSpec.get(\\"exam\\")')
+      expect(JSON.stringify(built.task.todos)).toContain('node: \\"n1\\"')
+      expect(JSON.stringify(built.task.todos)).not.toContain('{{')
+    }
   })
 })
 

@@ -181,7 +181,7 @@ export const DEFAULT_AGENT_AVATAR: Record<AgentProfileId, string> = {
 /** Built-in agent bio (shared by the read-only settings page, roster subtitle, and api.agent.list) */
 export const DEFAULT_AGENT_BIO: Record<AgentProfileId, string> = {
   tutor: 'Lead instructor and coordinator of the learning thread: carries the learning goal, teaches, triages requests, then dispatches to the right work; web research, browser operation, and function plot repair are yours too.',
-  dispatcher: 'Assistant turtle: takes requests, dispatches, tracks progress, reports truthfully, and arranges schedule reminders for dispatched work; does not produce content. External workflows go directly to the claiming agent.',
+  dispatcher: 'AssistantTurtle: takes requests, dispatches, tracks progress, reports truthfully, and arranges schedule reminders for dispatched work; does not produce content. External workflows go directly to the claiming agent.',
   examiner: 'Exam writing, grading, and wrong-answer explanations: schedules practice by goal progress and targets weak points with repeated practice.',
   designer: 'Video classrooms and super documents (super labs): turns abstract knowledge into continuously playable, observable courseware and experiments.',
   nvwa: 'Creation and transformation: creates, modifies, and deletes external agents per user instructions; manages their identity, prompts, API, and workflows. Touches only external agents, never the built-in team.',
@@ -455,8 +455,8 @@ export function variableWorkTopLevelOf(role: AgentProfileId): string[] {
 export const AGENT_WORKFLOW_PLANES: Record<AgentVoice, readonly string[]> = {
   tutor: ['teach-node', 'outline', 'explain', 'browser-use', 'plot-fix', 'compact'],
   dispatcher: ['compact'],
-  examiner: ['exam', 'exam-grade', 'compact'],
-  designer: ['classroom', 'superlab', 'compact'],
+  examiner: ['exam', 'exam-grade', 'file-content', 'compact'],
+  designer: ['classroom', 'superlab', 'file-content', 'compact'],
   nvwa: ['compact'],
 }
 

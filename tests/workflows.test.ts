@@ -46,6 +46,7 @@ describe('内置工作流', () => {
       'compact',
       'browser-use',
       'images-to-pdf',
+      'file-content',
     ])
     for (const r of rows) {
       expect(r.tier).toBe('builtin')
@@ -75,6 +76,24 @@ describe('内置工作流', () => {
     expect(row?.params).toEqual(['images'])
     expect(row?.runnable).toBe(false)
     expect(renderWorkflowInstruction(row!.instruction, { images: 'a.png\nb.png' })).toContain('a.png\nb.png')
+  })
+
+  it('文件内容生成：由文件节点触发，不能从列表空跑', () => {
+    const row = builtinWorkflowRows().find((r) => r.id === 'file-content')
+    expect(row).toBeTruthy()
+    expect(row?.params).toEqual(['spec', 'node', 'url', 'doc'])
+    expect(row?.runnable).toBe(false)
+    const text = renderWorkflowInstruction(row!.instruction, {
+      spec: 'exam',
+      node: 'n1',
+      url: '@files/a.exam.xml',
+      doc: 'd1',
+    })
+    expect(text).toContain('Content-generation spec: exam')
+    expect(text).toContain('Target file node: n1')
+    expect(text).toContain('Source document: d1')
+    expect(text).toContain('api.work.send({ workflow: { id: "file-content"')
+    expect(text).not.toContain('{{')
   })
 
   it('问询类（开讲/出卷/超级实验室）触发前响铃；阅卷不能从列表直接跑', () => {

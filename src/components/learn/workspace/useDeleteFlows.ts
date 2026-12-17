@@ -86,6 +86,20 @@ export function useDeleteFlows({
     setPendingDelete({ nodeId, title: node.title, kind: 'node', count: 1 })
   }
 
+  /**
+   * Delete a study goal immediately (used by the resource explorer's inline second-click
+   * confirmation — no modal dialog): same undo capture and cleanup as the dialog path.
+   */
+  const removeGoalNow = (goalId: string) => {
+    const s = getLatest()
+    const goal = s.goals.find((g) => g.id === goalId)
+    if (!goal) return
+    const entry = captureNodeDelete(s, goal.id)
+    if (entry) pushUndo(entry)
+    set(fixAgentTabsAfter(deleteGoalInStore(s, goal.id)))
+    onToast(t('已删除该学习目标，可按 Ctrl+Z 撤回'))
+  }
+
   /** Delete study goal / node: a goal contains all subordinate knowledge points, conversations, and exams; a node deletes only itself. Confirm before deleting; Ctrl+Z undoes */
   const commitRemoveNode = () => {
     const pending = pendingDelete
@@ -118,6 +132,7 @@ export function useDeleteFlows({
     setPendingSuperDelete,
     commitRemoveExam,
     requestRemoveNode,
+    removeGoalNow,
     commitRemoveNode,
   }
 }

@@ -620,7 +620,7 @@ function highlightParams(text: string, params: Array<[string, string | number]>)
  */
 function PromptModuleBlock({ part }: { part: Extract<AgentPart, { type: 'prompt-module' }> }) {
   const [open, setOpen] = useState(false)
-  const title = promptModuleTitleOf(part.key) ?? part.key
+  const title = t(promptModuleTitleOf(part.key) ?? part.key)
   return (
     <div>
       <button
