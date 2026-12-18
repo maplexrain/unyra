@@ -130,6 +130,7 @@
           </div>
           <div style="margin-top: 12px; display: flex; gap: 8px">
             <button class="btn" id="save" style="flex: 1">保存草稿</button>
+            <button class="btn" id="load-live" title="用线上已发布的公告覆盖当前编辑内容">载入线上</button>
             <button class="btn" id="reset">清空</button>
           </div>
           <div class="hint" id="draft-path"></div>
@@ -158,6 +159,8 @@
       let selected = 0
       let dirty = false
       let state = null
+      let draftSource = 'starter'
+      let draftFileExists = false
 
       /* ---------- 取回状态 ---------- */
 
@@ -173,13 +176,14 @@
       async function boot() {
         state = await api('/api/state')
         draft = state.draft
+        draftSource = state.draftSource || 'starter'
+        draftFileExists = !!state.draftFileExists
         if (!Array.isArray(draft.notices) || !draft.notices.length) {
           draft = { enabled: true, notices: [{ id: '', title: '', content: '', publishedAt: today(), minVersion: '', enabled: true }] }
         }
         $('m-repo').textContent = state.repo + ' @ ' + state.branch
         $('m-url').textContent = state.noticeUrl
         $('m-url').href = state.noticeUrl
-        $('draft-path').textContent = '草稿文件：' + state.draftFile
         render()
         if (state.job && state.job.status === 'running') watchJob()
       }
@@ -193,7 +197,12 @@
         renderEditor()
         $('global-enabled').checked = draft.enabled !== false
         $('dirty').textContent = dirty ? '有未保存的改动' : ''
-        $('m-status').innerHTML = state && state.live && state.live.ok
+        const note = draftFileExists ? '' : draftSource === 'starter' ? '（还没有，先用空白草稿）' : '（还没有，先用线上已发布内容）'
+        $('draft-path').textContent = '草稿文件：' + state.draftFile + note
+        const liveOk = !!(state && state.live && state.live.ok)
+        $('load-live').disabled = !liveOk
+        $('load-live').title = liveOk ? '用线上已发布的公告覆盖当前编辑内容' : '线上公告当前取不到'
+        $('m-status').innerHTML = liveOk
           ? '<span style="color:var(--ok)">线上可访问</span>'
           : '<span style="color:var(--warn)">线上取不到</span>'
       }
@@ -354,6 +363,7 @@
       async function save() {
         const res = await api('/api/draft', draft)
         dirty = false
+        draftFileExists = true
         render()
         showErrors(res.errors)
         if (!res.errors.length) $('result').innerHTML = '<div class="msg ok">草稿已保存到本地。</div>'
@@ -411,8 +421,21 @@
         const r = await api('/api/reset', {})
         draft = r.draft
         selected = 0
+        draftSource = 'starter'
+        draftFileExists = true
         dirty = false
         render()
+      }
+      $('load-live').onclick = async () => {
+        if (dirty && !confirm('有未保存的改动，载入线上内容会覆盖当前编辑内容，继续？')) return
+        const r = await api('/api/load-live', {})
+        if (!r.ok) { $('result').innerHTML = '<div class="msg err">' + esc(r.error) + '</div>'; return }
+        draft = r.draft
+        selected = 0
+        draftSource = 'live'
+        dirty = false
+        render()
+        $('result').innerHTML = '<div class="msg ok">已载入线上已发布的公告内容。</div>'
       }
 
       // 有未保存改动时别让用户一键关掉
