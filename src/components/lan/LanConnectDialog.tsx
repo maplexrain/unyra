@@ -15,6 +15,7 @@ import {
   useLanServer,
   closeLanQrModal,
 } from '../../lib/lanSync'
+import LinkDevicesPanel from './LinkDevicesPanel'
 
 interface Props {
   open: boolean
@@ -24,6 +25,7 @@ interface Props {
 
 export default function LanConnectDialog({ open, onClose, onToast }: Props) {
   const { status, loading, start, selectIp } = useLanServer()
+  const [tab, setTab] = useState<'transfer' | 'pair'>('transfer')
 
   const [qrCodeDataUrl, setQrCodeDataUrl] = useState<string>('')
   const [copied, setCopied] = useState(false)
@@ -54,7 +56,7 @@ export default function LanConnectDialog({ open, onClose, onToast }: Props) {
   // Generate the QR code
   useEffect(() => {
     let active = true
-    if (!open || !status.running || !status.qrUrl) {
+    if (!open || tab !== 'transfer' || !status.running || !status.qrUrl) {
       return () => {
         active = false
       }
@@ -78,11 +80,11 @@ export default function LanConnectDialog({ open, onClose, onToast }: Props) {
     return () => {
       active = false
     }
-  }, [open, status.running, status.qrUrl])
+  }, [open, tab, status.running, status.qrUrl])
 
   // When a device connection is detected, give the user brief visual feedback (show connected), then close the window automatically
   useEffect(() => {
-    if (open && status.devices.length > 0) {
+    if (open && tab === 'transfer' && status.devices.length > 0) {
       if (!autoCloseTimerRef.current) {
         autoCloseTimerRef.current = setTimeout(() => {
           autoCloseTimerRef.current = null
@@ -103,7 +105,7 @@ export default function LanConnectDialog({ open, onClose, onToast }: Props) {
         autoCloseTimerRef.current = null
       }
     }
-  }, [open, status.devices.length, onClose])
+  }, [open, tab, status.devices.length, onClose])
 
   // Copy the direct-connect address
   const handleCopyUrl = async () => {
@@ -136,7 +138,7 @@ export default function LanConnectDialog({ open, onClose, onToast }: Props) {
             <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-sky-500/12 text-sky-500">
               <Smartphone size={16} />
             </span>
-            <h2 className="text-[15px] font-semibold text-ink-strong">{t('手机扫码连接')}</h2>
+            <h2 className="text-[15px] font-semibold text-ink-strong">{t('局域网互联')}</h2>
           </div>
 
           <button
@@ -149,7 +151,24 @@ export default function LanConnectDialog({ open, onClose, onToast }: Props) {
           </button>
         </div>
 
+        {/* Mode tabs: QR file transfer vs authenticated device pairing */}
+        <div className="mb-2 grid grid-cols-2 gap-1 rounded-xl bg-layer-1/60 p-1">
+          {(['transfer', 'pair'] as const).map((key) => (
+            <button
+              key={key}
+              type="button"
+              onClick={() => setTab(key)}
+              className={`rounded-lg py-1.5 text-[12px] font-medium transition ${
+                tab === key ? 'bg-paper text-ink-strong shadow-sm' : 'text-ink-soft hover:text-ink'
+              }`}
+            >
+              {key === 'transfer' ? t('扫码传输') : t('设备配对')}
+            </button>
+          ))}
+        </div>
+
         {/* QR code card and scan reminder */}
+        {tab === 'transfer' ? (
         <div className="flex flex-col items-center py-2 text-center">
           {status.running ? (
             <>
@@ -260,6 +279,11 @@ export default function LanConnectDialog({ open, onClose, onToast }: Props) {
             </div>
           )}
         </div>
+        ) : (
+          <div className="py-1">
+            <LinkDevicesPanel onToast={onToast} />
+          </div>
+        )}
       </div>
     </ModalScrim>
   )

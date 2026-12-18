@@ -189,5 +189,18 @@ const dict: Record<string, string> = {
   '无文字': 'No text',
   '失败': 'Failed',
   '未接入': 'Not enabled',
+  '定时启动': 'Scheduled starts',
+  '等待启动': 'Waiting',
+  '间隔启动': 'Interval',
+  '指定时间': 'One-off',
+  '目标：{0}': 'Goal: {0}',
+  '上次启动：{0}': 'Last run: {0}',
+  '这位智能体还没有定时启动任务。': 'This agent has no scheduled starts yet.',
+  '定时启动只能由智能体在 role 层通过 api.agentSchedule.create 为它自己设置，每位智能体的任务互相独立。到点后目的会直接注入该智能体的 role 层开始工作，不经过聊天通道。本页仅供浏览。':
+    'Scheduled starts can only be created by the agent itself from the role layer via api.agentSchedule.create, and each agent has its own independent schedules. When due, the purpose is injected directly into the agent’s role layer without going through a chat channel. This page is read-only.',
+  '于 {0} 启动一次': 'One start at {0}',
+  '每 {0} 分钟启动一次，共 {1} 次（已启动 {2} 次）': 'Every {0} min, {1} times total ({2} started)',
+  '首次：{0}': 'First: {0}',
+  '下次：{0}': 'Next: {0}',
 }
 export default dict

@@ -20,9 +20,10 @@ export function openDeliveryInSidePane(
   args: {
     /** The pane holding the chat page; defaults to the currently focused pane when omitted */
     groupId?: string
-    open: () => void
+    /** Open the deliverable; returns the tab it landed on (see openIntoSidePane) */
+    open: () => string | null | void
   },
-): void {
+): boolean {
   const s: LearnStore = io.getLatest()
   const groupId = args.groupId ?? s.docArea.focus
   const group = groupOf(s.docArea, groupId)
@@ -31,11 +32,12 @@ export function openDeliveryInSidePane(
     group?.tabs.find((tab) => tab.ref.kind === 'agentTeam')
 
   if (!group || !chatTab) {
-    args.open()
-    return
+    const openedId = args.open()
+    // No chat page to hang a side pane on: still opened as a plain tab (true), or nowhere at all
+    return typeof openedId === 'string' ? true : openedId !== null
   }
 
-  openIntoSidePane(io, {
+  return openIntoSidePane(io, {
     groupId: group.id,
     chatTabId: chatTab.id,
     open: args.open,

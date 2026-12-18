@@ -29,12 +29,28 @@ export interface RoleTurnRequest {
   delivery?: ChannelMessage['delivery']
 }
 
+/** Direct injection into a role conversation (scheduled starts), bypassing chat channels entirely. */
+export interface RoleInjectedTurnRequest {
+  conversationId: string
+  /** Voice that should run the turn; derived from the conversation when omitted */
+  role?: AgentProfileId
+  text: string
+  /** Divider label shown for the hidden instruction (e.g. "定时启动") */
+  mark?: string
+  context?: string
+}
+
 export interface RoleWorkDispatcher {
   isConversationRunning: (conversationId: string) => boolean
   /** The target role's conversation under the current goal; null when none (not auto-created; left to the host) */
   resolveRoleConversation: (role: AgentProfileId, goalId?: string | null) => string | null
   /** Start a turn; the host runs runTurn per role */
   startRoleTurn: (req: RoleTurnRequest) => void
+  /**
+   * Inject a hidden instruction straight into the role layer and start a turn — no channel envelope,
+   * no group feed entry. Returns false when the host cannot accept it (no API key / unknown conversation).
+   */
+  startInjectedRoleTurn?: (req: RoleInjectedTurnRequest) => boolean
   /** Only append a channel entry, no turn (outbound message of chat.send) */
   appendChannel: (conversationId: string, envelope: ChannelMessage) => void
   /**
@@ -60,6 +76,11 @@ export function hasRoleWorkDispatcher(): boolean {
 
 function dispatcherOf(): RoleWorkDispatcher | null {
   return dispatcherGetter?.() ?? null
+}
+
+/** Direct accessor for runtime schedulers (scheduled starts inject straight into the role layer). */
+export function getRoleWorkDispatcher(): RoleWorkDispatcher | null {
+  return dispatcherOf()
 }
 
 /** Channel messages waiting for boundary injection (key = role conversation) */

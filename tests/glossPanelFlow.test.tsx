@@ -6,7 +6,7 @@
  * - AI gloss creates an empty placeholder row with a loading animation, fills it on completion,
  *   and jumps to level 1 when it becomes the only gloss.
  */
-import React, { act, useState } from 'react'
+import React, { act, StrictMode, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Gloss, GlossKind } from '../src/learn/types'
@@ -148,6 +148,59 @@ describe('GlossPanel AI 释义占位与落点', () => {
     expect(container.querySelector('.moji-tip-row.is-pending')).toBeNull()
     expect(panel().getAttribute('data-level')).toBe('1')
     expect(container.querySelector('.moji-tip-content')?.textContent).toContain('AI 生成的第一条释义')
+    act(() => root.unmount())
+    container.remove()
+  })
+
+  it('StrictMode 模拟卸载中止首次请求后，自动释义会重新发起并正常落库', async () => {
+    const calls: Array<{
+      signal: AbortSignal
+      resolve: (value: { body: string; kind: GlossKind }) => void
+      reject: (reason: unknown) => void
+    }> = []
+    aiMock.generateUnderstandGloss.mockImplementation(
+      (opts: { signal?: AbortSignal }) =>
+        new Promise<{ body: string; kind: GlossKind }>((resolve, reject) => {
+          const signal = opts.signal!
+          calls.push({ signal, resolve, reject })
+          signal.addEventListener(
+            'abort',
+            () => reject(Object.assign(new Error('aborted'), { name: 'AbortError' })),
+            { once: true },
+          )
+        }),
+    )
+    const onSave = vi.fn()
+    const container = document.createElement('div')
+    document.body.appendChild(container)
+    const root = createRoot(container)
+    act(() => {
+      root.render(
+        React.createElement(
+          StrictMode,
+          null,
+          React.createElement(Harness, { initial: [], mode: 'ai', onSave }),
+        ),
+      )
+    })
+    await act(async () => {
+      await Promise.resolve()
+    })
+    // StrictMode 的首次模拟挂载被 cleanup 中止，第二次 setup 必须补发一条没有被中止的请求
+    expect(calls).toHaveLength(2)
+    expect(calls[0].signal.aborted).toBe(true)
+    expect(calls[1].signal.aborted).toBe(false)
+    expect(container.querySelector('.moji-tip-row.is-pending')).not.toBeNull()
+
+    await act(async () => {
+      calls[1].resolve({ body: 'StrictMode 下生成的释义', kind: 'word' })
+      await Promise.resolve()
+    })
+    expect(onSave).toHaveBeenCalledWith(
+      expect.objectContaining({ body: 'StrictMode 下生成的释义', source: 'ai' }),
+    )
+    expect(container.querySelector('.moji-tip-row.is-pending')).toBeNull()
+    expect(container.querySelector<HTMLElement>('.moji-tip-panel')!.getAttribute('data-level')).toBe('1')
     act(() => root.unmount())
     container.remove()
   })

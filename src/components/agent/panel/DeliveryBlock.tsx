@@ -203,10 +203,9 @@ function DeliveryFileRow({
         onClick={() => {
           const payload = target.payload
           if (!payload) return
-          if (side) {
-            side.openDelivery(payload)
-            return
-          }
+          // Same rule as the web sources below: side pane first, and if that click lands
+          // nowhere keep the plain open path as the fallback
+          if (side?.openDelivery(payload)) return
           openDelivered(payload, onOpenFile)
         }}
         title={target.absPath ?? file.path}
@@ -294,10 +293,9 @@ export const DeliveryBlock = memo(function DeliveryBlock({
                   <button
                     type="button"
                     onClick={() => {
-                      if (side) {
-                        side.openDelivery({ type: 'web', url: s.url, title: s.title })
-                        return
-                      }
+                      // Side pane first; if that click lands nowhere (opener not wired yet, the
+                      // reference no longer resolves), still open the link instead of doing nothing
+                      if (side?.openDelivery({ type: 'web', url: s.url, title: s.title })) return
                       openWebLink(s.url)
                     }}
                     title={s.url}

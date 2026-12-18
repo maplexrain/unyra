@@ -2,6 +2,7 @@ import type { MessageFile, MessageImage, PendingFile } from '../agent/types'
 import type { AttachReadResult } from '../lib/native'
 import { formatBytes } from './images'
 import { extOf, typeOfExt } from './static'
+import { attachmentMetaLines, isTempAttachmentPath, tempAttachmentToolHint } from '../agent/attachmentMeta'
 
 /**
  * File attachments: hand a file to the super mentor.
@@ -120,29 +121,24 @@ export function attachChars(files: MessageFile[]): number {
 export function attachmentMetaBlock(
   images: MessageImage[],
   files: MessageFile[],
-  opts?: { totalFiles?: number; messageId?: string },
+  opts?: { totalFiles?: number; messageId?: string; mode?: 'role' | 'work' },
 ): string {
-  const totalFiles = opts?.totalFiles ?? files.length
+  if (!images.length && !files.length) return ''
   const parts: string[] = []
-  images.forEach((img, i) => {
-    const size = [img.mime, formatBytes(img.bytes), img.width && img.height ? `${img.width}×${img.height}` : '']
-      .filter(Boolean)
-      .join(' · ')
-    parts.push(`【附件·图片 ${i + 1}：${img.name} · ${size}】`)
-  })
-  files.forEach((f, i) => {
-    const size = f.binary
-      ? `${formatBytes(f.bytes)}，二进制`
-      : f.chars
-        ? `共 ${f.chars} 字${f.truncated ? '（已截断）' : ''}`
-        : formatBytes(f.bytes)
-    const suffix = totalFiles > 1 ? `（文件 ${i + 1}/${totalFiles}）` : ''
-    parts.push(`【附件·文件：${f.name} · ${size}${suffix}】`)
-  })
-  if (!parts.length) return ''
   // What the model sees is the channel header id (g-... in group chat), not the uuid inside the session message.
   // Writing this id straight into the attachment block is how role knows what work.send should reference.
   if (opts?.messageId) parts.unshift(`【原消息 id：${opts.messageId}（转给 work 时用这个）】`)
+  parts.push(...attachmentMetaLines(images, files))
+  const hasTempPath =
+    images.some((img) => isTempAttachmentPath(img.path)) || files.some((f) => isTempAttachmentPath(f.path))
+  if (hasTempPath) {
+    parts.push(
+      '（以上只有附件元信息，内容未挂载进当前请求；' +
+        tempAttachmentToolHint(opts?.mode ?? 'role', opts?.messageId) +
+        '）',
+    )
+    return parts.join('\n')
+  }
   parts.push(
     opts?.messageId
       ? '（以上只有附件元信息，图片字节与文件正文都没有挂进 role 的请求；需要读取内容时，用 `api.work.send({ messageId: "' +
@@ -174,15 +170,15 @@ export async function pendingFromFile(file: File): Promise<PendingFile> {
   const name = file.name || '未命名文件'
   const path = typeof (file as { path?: unknown }).path === 'string' && (file as { path?: string }).path ? (file as { path?: string }).path : undefined
   if (file.type.startsWith('image/')) {
-    return { id, name, bytes: file.size, image: file, path }
+    return { id, name, bytes: file.size, image: file, blob: file, path }
   }
-  if (!isTextName(name)) return { id, name, bytes: file.size, binary: true, path }
+  if (!isTextName(name)) return { id, name, bytes: file.size, binary: true, blob: file, path }
   try {
     const raw = await file.text()
     const { text, truncated } = clip(raw)
-    return { id, name, bytes: file.size, text, truncated, path }
+    return { id, name, bytes: file.size, text, truncated, blob: file, path }
   } catch {
-    return { id, name, bytes: file.size, binary: true, path }
+    return { id, name, bytes: file.size, binary: true, blob: file, path }
   }
 }
 

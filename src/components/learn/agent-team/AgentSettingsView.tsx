@@ -26,6 +26,7 @@ import { useState } from 'react'
 import {
   BookOpen,
   Brain,
+  CalendarClock,
   Code2,
   Cpu,
   FileText,
@@ -59,6 +60,7 @@ import { WorkflowsTab } from './agentSettings/WorkflowsTab'
 import { PromptTab } from './agentSettings/PromptTab'
 import { StrategyTab } from './agentSettings/StrategyTab'
 import { FileSpecTab } from './agentSettings/FileSpecTab'
+import { AgentScheduleTab } from './agentSettings/AgentScheduleTab'
 
 export interface AgentSettingsViewProps {
   agentId: AgentTeamMode
@@ -97,6 +99,7 @@ type TabKey =
   | 'workflow'
   | 'prompt'
   | 'filespec'
+  | 'schedule'
 
 const TABS: Array<{ key: TabKey; label: string; icon: typeof Info }> = [
   { key: 'info', label: '信息', icon: Info },
@@ -109,6 +112,7 @@ const TABS: Array<{ key: TabKey; label: string; icon: typeof Info }> = [
   { key: 'workflow', label: '工作流', icon: Workflow },
   { key: 'prompt', label: '提示词', icon: FileText },
   { key: 'filespec', label: '内容生成说明', icon: BookOpen },
+  { key: 'schedule', label: '定时启动', icon: CalendarClock },
 ]
 
 export function AgentSettingsView({
@@ -245,6 +249,9 @@ export function AgentSettingsView({
             />
           )}
           {tab === 'filespec' && <FileSpecTab />}
+          {tab === 'schedule' && (
+            <AgentScheduleTab agentId={agentId as AgentProfileId} goals={goals} />
+          )}
         </div>
       </div>
     </div>

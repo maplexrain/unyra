@@ -378,6 +378,8 @@ export interface PendingFile {
   path?: string
   /** Image-type attachment: goes through the image channel, handled like PendingImage */
   image?: File
+  /** Original dropped/picked bytes, used when saving the attachment into the temp directory at send time */
+  blob?: File
   /** Text body (truncated to the limit) */
   text?: string
   /** Truncated (UI and context both must reflect this; see ATTACH_MAX_CHARS in learn/attachments) */
@@ -538,6 +540,11 @@ export interface MessageFile {
   binary?: boolean
   /** Absolute source path on local disk (present for dragged/dialog-picked files; clickable to open in a tab) */
   path?: string
+  /** MIME type carried by temp-directory attachments (the agent reads the bytes through tools) */
+  mime?: string
+  /** Pixel dimensions for image attachments */
+  width?: number
+  height?: number
 }
 
 /**
@@ -600,6 +607,12 @@ export interface MessageImage {
    */
   width?: number
   height?: number
+  /**
+   * Path alias (`@files/temp/...`) for attachments saved into the goal's temp directory. When
+   * present the image bytes are NOT mounted into model context automatically — the agent reads
+   * it on demand via api.see(path); UI rendering still uses `rel`.
+   */
+  path?: string
 }
 
 /** Citation recorded when the user asks about a passage in a note */

@@ -131,9 +131,15 @@ export function useChipOpening({
    * Click a chip reference: node types open a tab (cannot open = reference expired, say so);
    * the exam source has no tab form — it pops the exam window (the same entry as the 'exam'
    * one in the resource explorer).
+   *
+   * Returns the id of the tab it opened / activated, `''` when the open was handled without a tab
+   * (an exam window, or WebUI handing a web link to the system browser), and null when nothing
+   * opened (expired reference). The side-pane path (workspace/openIntoSidePane) uses that id
+   * **instead of re-deriving "which tab is active now" from the store** — a store write in the
+   * same click can leave activation somewhere else, and the pane then had nothing to show.
    */
   const openChip = useCallback(
-    (p: ChipPayload) => {
+    (p: ChipPayload): string | null => {
       const s = getLatest()
       // Classroom nodes have no chip form (tabDocPayload intentionally omits it), but delivery registrations and mentor handles carry the classroom
       // uuid: if nodeId recognizes the classroom, open the classroom tab directly — falling through to the document reverse lookup would only misreport 'already gone'
@@ -143,25 +149,31 @@ export function useChipOpening({
           cl?.kind === 'classroom' ||
           (cl?.kind === 'file' && (cl as NodeRecord<'file'>).data.viewer === 'classroom')
         ) {
-          openTab({ kind: 'classroom', nodeId: cl.id, goalId: p.goalId || s.activeGoalId || undefined })
-          return
+          const ref: TabRef = {
+            kind: 'classroom',
+            nodeId: cl.id,
+            ...(p.goalId || s.activeGoalId ? { goalId: p.goalId || s.activeGoalId || undefined } : {}),
+          }
+          openTab(ref)
+          return tabKey(ref)
         }
       }
       if (p.type === 'exam' && !p.attemptId) {
         const row = getNode(s, p.examId ?? '')
         if (!row || row.kind !== 'exam') {
           onToast(t('这场试卷已经不在了'))
-          return
+          return null
         }
         if (exam.live && exam.live.examId !== row.id) {
           onToast(t('有一场考试正在进行，先把它考完或放弃'))
           exam.reveal()
-          return
+          return null
         }
         const host = getParent(s, row.id)
         if (host) selectNode(host.id)
         exam.openExam(row.id)
-        return
+        // Handled, but not as a tab: '' tells the side pane not to look for one
+        return ''
       }
       if (p.type === 'web' && p.url) {
         const targetUrl = normalizeWebInput(p.url)
@@ -171,15 +183,16 @@ export function useChipOpening({
         )
         if (existingTab) {
           activateTab(existingTab.id)
-          return
+          return existingTab.id
         }
-        openWebTab(targetUrl)
-        return
+        const openedId = openWebTab(targetUrl)
+        // '' means the open was handed to the system browser (WebUI has no in-app browser)
+        return openedId
       }
       const ref = tabRefFromChip(s, p)
       if (ref) {
         openTab(ref)
-        return
+        return tabKey(ref)
       }
       /*
               On open failure, do not report 'already gone' right away — **the path spellings may
@@ -202,20 +215,23 @@ export function useChipOpening({
             (n) => n.goalId === targetGoalId && normPathStr(nodePathOf(s, targetGoalId, n.id)) === normPathStr(wanted),
           )
           if (exactInGoal) {
-            openTab({ kind: 'teach', nodeId: exactInGoal.id })
-            return
+            const opened: TabRef = { kind: 'teach', nodeId: exactInGoal.id }
+            openTab(opened)
+            return tabKey(opened)
           }
           const byTitleInGoal = getAllNodes(s).find(
             (n) => n.goalId === targetGoalId && (normPathStr(n.title) === normPathStr(wanted) || (n.data as { key?: string }).key === normalizeKey(wanted) || n.id === wanted),
           )
           if (byTitleInGoal) {
-            openTab({ kind: 'teach', nodeId: byTitleInGoal.id })
-            return
+            const opened: TabRef = { kind: 'teach', nodeId: byTitleInGoal.id }
+            openTab(opened)
+            return tabKey(opened)
           }
           const gotInGoal = resolveNode(s, { goalId: targetGoalId, currentNodeId: s.activeNodeId }, wanted)
           if (gotInGoal.ok) {
-            openTab({ kind: 'teach', nodeId: gotInGoal.value.id })
-            return
+            const opened: TabRef = { kind: 'teach', nodeId: gotInGoal.value.id }
+            openTab(opened)
+            return tabKey(opened)
           }
         }
         // 2. Fall back to cross-goal search (skip targetGoalIds already checked)
@@ -223,15 +239,17 @@ export function useChipOpening({
           (n) => (!targetGoalId || n.goalId !== targetGoalId) && !!n.goalId && normPathStr(nodePathOf(s, n.goalId, n.id)) === normPathStr(wanted),
         )
         if (exact) {
-          openTab({ kind: 'teach', nodeId: exact.id })
-          return
+          const opened: TabRef = { kind: 'teach', nodeId: exact.id }
+          openTab(opened)
+          return tabKey(opened)
         }
         for (const g of s.goals) {
           if (g.id === targetGoalId) continue
           const got = resolveNode(s, { goalId: g.id, currentNodeId: null }, wanted)
           if (got.ok) {
-            openTab({ kind: 'teach', nodeId: got.value.id })
-            return
+            const opened: TabRef = { kind: 'teach', nodeId: got.value.id }
+            openTab(opened)
+            return tabKey(opened)
           }
         }
         // 3. If still not found in the node tree but the path has a physical file extension (e.g. .md), try the workspace reverse lookup first, then local file fallback
@@ -240,33 +258,35 @@ export function useChipOpening({
           const wsRef = wsRel ? wsRefOfRel(s, wsRel) : null
           if (wsRef) {
             openTab(wsRef)
-            return
+            return tabKey(wsRef)
           }
           const fileNorm = p.path.replace(/\\/g, '/')
           const isAbs = /^[a-zA-Z]:[/\\]|^[/\\]{2}|^\//.test(fileNorm)
           const abs = isAbs ? fileNorm : (userAbsPath(fileNorm) ?? fileNorm)
-          openTab({ kind: 'local', path: abs, title: fileNameOf(p.path) })
-          return
+          const opened: TabRef = { kind: 'local', path: abs, title: fileNameOf(p.path) }
+          openTab(opened)
+          return tabKey(opened)
         }
       }
       if (p.type === 'ws' && p.path) {
         // ws-type fallback: if it is an absolute path, try opening as a local file
         const isAbs = /^[a-zA-Z]:[/\\]|^[/\\]{2}|^\//.test(p.path)
         if (isAbs) {
-          openTab({ kind: 'local', path: p.path, title: p.title ? fileNameOf(p.title) : fileNameOf(p.path) })
-          return
+          const opened: TabRef = { kind: 'local', path: p.path, title: p.title ? fileNameOf(p.title) : fileNameOf(p.path) }
+          openTab(opened)
+          return tabKey(opened)
         }
       }
       if (p.type === 'attempt') {
         onToast(t('这次考试记录已经不在了'))
-        return
+        return null
       }
       if (p.type === 'exam') {
         onToast(t('这场试卷已经不在了'))
-        return
+        return null
       }
       onToast(t('这条引用对应的文档已经不在了'))
-      return
+      return null
     },
     [getLatest, openTab, openWebTab, activateTab, selectNode, exam, onToast],
   )

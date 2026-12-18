@@ -88,7 +88,7 @@ function MediaImage({ image }: { image: MessageImage }) {
  * If it cannot be read, fall back to a dark placeholder with 'video · name'; do not pretend it plays.
  */
 function MediaVideo({ file }: { file: MessageFile }) {
-  const path = file.path ?? (file.rel ? userAbsPath(file.rel) : null)
+  const path = file.rel ? userAbsPath(file.rel) : file.path && !file.path.startsWith('@') ? file.path : null
   const [src, setSrc] = useState<string | null>(null)
   const [failedFor, setFailedFor] = useState<string | null>(null)
   const failed = !path || failedFor === path

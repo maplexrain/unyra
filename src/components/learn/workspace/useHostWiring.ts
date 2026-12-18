@@ -41,7 +41,7 @@ export interface HostWiringDeps {
   getLatest: () => LearnStore
   set: (s: LearnStore) => void
   openWebTab: (url: string) => void
-  openChip: (p: ChipPayload) => void
+  openChip: (p: ChipPayload) => string | null
   openTab: (ref: TabRef, preferredView?: DocView) => void
   docNode: KnowledgeNode | null
   docSource: DocSource | null

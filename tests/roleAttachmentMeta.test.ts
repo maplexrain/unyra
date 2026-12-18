@@ -56,12 +56,34 @@ describe('role 附件分层', () => {
 
   it('元信息块逐项列文件名、体积与尺寸，不写路径正文', () => {
     const block = attachmentMetaBlock(
-      [{ id: 'i', name: '大图.jpg', rel: 'static/i.jpg', mime: 'image/jpeg', bytes: 2048, width: 800, height: 600 }],
-      [{ name: 'a.md', rel: 'static/a.md', bytes: 10, chars: 300, binary: false }],
+      [
+        {
+          id: 'i',
+          name: '大图.jpg',
+          rel: 'goals/g1/files/temp/i.jpg',
+          path: '@files/temp/i.jpg',
+          mime: 'image/jpeg',
+          bytes: 2048,
+          width: 800,
+          height: 600,
+        },
+      ],
+      [
+        {
+          name: 'a.md',
+          rel: 'goals/g1/files/temp/a.md',
+          path: '@files/temp/a.md',
+          mime: 'text/markdown',
+          bytes: 10,
+          binary: false,
+        },
+      ],
     )
     expect(block).toContain('大图.jpg')
     expect(block).toContain('800×600')
     expect(block).toContain('a.md')
-    expect(block).toContain('共 300 字')
+    expect(block).toContain('path: @files/temp/a.md')
+    expect(block).toContain('api.files.read')
+    expect(block).toContain('api.see')
   })
 })

@@ -25,16 +25,23 @@ export type { ChipPayload } from './chipSyntax'
 
 /* ---------- opener: open on click ---------- */
 
-let opener: ((p: ChipPayload) => void) | null = null
+let opener: ((p: ChipPayload) => string | null) | null = null
 
 /** Registered when the host (LearnWorkspace) mounts; pass null to unregister */
-export function setChipOpener(fn: ((p: ChipPayload) => void) | null): void {
+export function setChipOpener(fn: ((p: ChipPayload) => string | null) | null): void {
   opener = fn
 }
 
-/** Open a chip reference (tab / exam window); silent if nothing is registered or it cannot open */
-export function openChipRef(p: ChipPayload): void {
-  opener?.(p)
+/**
+ * Open a chip reference (tab / exam window); silent if nothing is registered or it cannot open.
+ *
+ * Returns the tab the click really landed on — `''` when the open went outside the app (WebUI
+ * sends web links to the system browser), null when nothing opened (expired reference, exam
+ * window). The side pane needs the id: seeing the click through "which tab is active in the
+ * store after opening" is not reliable when the same click writes the store more than once.
+ */
+export function openChipRef(p: ChipPayload): string | null {
+  return opener?.(p) ?? null
 }
 
 /* ---------- Drop target: drop into the input box ---------- */

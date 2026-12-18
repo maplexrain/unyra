@@ -25,8 +25,7 @@ describe('role 系统提示词装配', () => {
     const out = assembleTurnEntry({
       trimmed: '你好',
       hidden: false,
-      attached: { images: [] },
-      attachedFiles: { files: [] },
+      attached: { images: [], files: [] },
       assistantId: 'a1',
       voice: 'tutor',
       conv,

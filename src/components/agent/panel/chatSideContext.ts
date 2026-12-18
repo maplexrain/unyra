@@ -9,7 +9,11 @@ import { createContext, useContext } from 'react'
 import type { ChipPayload } from '../../../lib/chipSyntax'
 
 export interface ChatSideOpeners {
-  openDelivery: (payload: ChipPayload) => void
+  /**
+   * Open a delivery item into the side pane. Returns false when the click landed nowhere (no
+   * registered opener, expired reference) so the caller can fall back to its own open path.
+   */
+  openDelivery: (payload: ChipPayload) => boolean
 }
 
 export const ChatSideOpenersContext = createContext<ChatSideOpeners | null>(null)

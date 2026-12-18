@@ -144,7 +144,9 @@ export async function loadImagesFor(
 ): Promise<Map<string, { mime: string; data: string }>> {
   const all: MessageImage[] = []
   for (const m of messages) {
-    for (const img of m.images ?? []) all.push(img)
+    // Temp-directory attachments (`path` alias present) are read on demand via tools; do not
+    // pre-load their bytes into the model history table.
+    for (const img of m.images ?? []) if (!img.path) all.push(img)
     /**
      * Images attached back by tools (the one the Agent views with res.read) must be read back too:
      * on history restore they are likewise image fragments in the 'user message after the tool

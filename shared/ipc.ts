@@ -239,6 +239,9 @@ export type { DesignPreviewStatus } from './ipc/designPreview'
 /* ---------- LAN interconnect and file transfer service ---------- */
 export * from './lan'
 
+/* ---------- LAN link pairing and authenticated requests ---------- */
+export * from './link'
+
 /* ---------- Screenshot and screen recording tools ---------- */
 export type {
   ScreenCaptureResult,

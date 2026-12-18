@@ -17,7 +17,7 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import type { ChannelMessage, PendingFile, PendingImage } from '../../../agent/types'
 import type { LearnStore } from '../../../learn/types'
-import { transferPendingFiles, transferPendingImages } from '../../../learn/agent/transfer'
+import { savePendingToTemp } from '../../../learn/agent/tempFiles'
 import { ensureRoleConversation } from '../../../learn/roleWork/roles'
 import { groupPeer, inboundEnvelope, peerOf, userPeer } from '../../../learn/roleWork/channels'
 import { deliverInbound } from '../../../learn/roleWork/dispatch'
@@ -410,32 +410,21 @@ export function useGroupChatBridge({
     return true
   }
 
-  /** Attachment lands on disk only at send time: only the reference is stored in the group message; the bytes live in the goal resource library. */
+  /** Attachment lands in the goal temp directory at send time: the message carries only the alias path + type/size metadata and the Agent reads it with tools. */
   const saveAttachments = async (
     pending: GroupSendAttachments,
   ): Promise<ChannelMessage['attachments'] | undefined> => {
     if (!goalId) return undefined
-    const savedImages = pending.images?.length
-      ? await transferPendingImages(getLatest, set, goalId, pending.images)
-      : { images: [], error: undefined }
-    const savedFiles = pending.files?.length
-      ? await transferPendingFiles(
-          getLatest,
-          set,
-          goalId,
-          pending.files.filter((f) => !f.image),
-        )
-      : { files: [], error: undefined }
+    const saved = await savePendingToTemp(goalId, pending.images ?? [], pending.files ?? [])
     /**
      * Transfer failure must not silently degrade into 'an attachment-less message': the user clearly
      * picked an image, but the bubble and role envelope have nothing — it looks like nothing was
      * uploaded. Here the send rejects outright; the input area keeps the attachment and original
      * text, and GroupChatPanel shows the real reason.
      */
-    const error = savedImages.error ?? savedFiles.error
-    if (error) throw new Error(error)
-    const images = savedImages.images
-    const files = savedFiles.files
+    if (saved.error) throw new Error(saved.error)
+    const images = saved.images
+    const files = saved.files
     if (!images.length && !files.length) return undefined
     return {
       ...(images.length ? { images } : {}),

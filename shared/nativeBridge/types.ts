@@ -25,6 +25,7 @@ import type {
   WebScrollReq, WebScrollResult, WebSnapshotResult, WebTextResult, WebTextTarget, WebTranslatePayload, WebWaitReq, WebWaitResult,
   WebCaptureRect, WebCaptureResult,
   LanDeviceInfo, LanRequestFileOptions, LanRequestFileResult, LanServerStatus, LanUploadedFile,
+  LinkPairingStartResult, LinkServerStatus,
   CropBoxInput, CropImageResult, PreviewCropResult, RotateImageResult,
   ScreenCaptureResult, ScreenRecordResult, ImageSavePayload, ImageSaveResult, ImageCopyResult,
   ProjectFsRequest, ProjectFsResult,
@@ -38,6 +39,7 @@ import type {
   CapsPaddleServiceResult,
   DevConsoleOpenResult, DevLogEntry, DesignPreviewStatus,
 } from '../ipc'
+import type { LinkChatRequest, LinkChatResponse } from '../link'
 import type {
   PageBrowseSelectionPayload,
   PageMarkActionPayload,
@@ -66,6 +68,7 @@ export type {
   WebScrollReq, WebScrollResult, WebSnapshotResult, WebTextResult, WebTextTarget, WebTranslatePayload, WebWaitReq, WebWaitResult,
   WebCaptureRect, WebCaptureResult,
   LanDeviceInfo, LanRequestFileOptions, LanRequestFileResult, LanServerStatus, LanUploadedFile,
+  LinkPairingStartResult, LinkServerStatus,
   CropBoxInput, CropImageResult, PreviewCropResult, RotateImageResult,
   ScreenCaptureResult, ScreenRecordResult, ImageSavePayload, ImageSaveResult, ImageCopyResult,
   ProjectFsRequest, ProjectFsResult,
@@ -691,6 +694,20 @@ export interface NativeBridge {
     onStatusChange(cb: (status: LanServerStatus) => void): () => void
     onFileReceived(cb: (file: LanUploadedFile) => void): () => void
     onDevicesChange(cb: (devices: LanDeviceInfo[]) => void): () => void
+  }
+  /** LAN link pairing and authenticated mobile requests (desktop main process only) */
+  link?: {
+    getStatus(): Promise<LinkServerStatus>
+    searchDevices(): Promise<LinkServerStatus>
+    startPairing(deviceId: string): Promise<LinkPairingStartResult>
+    cancelPairing(sessionId?: string): Promise<boolean>
+    unpairDevice(deviceId: string): Promise<boolean>
+    onStatusChange(cb: (status: LinkServerStatus) => void): () => void
+    /** Mobile chat RPC forwarded from the main-process LinkServer to the renderer Agent runtime */
+    chat?: {
+      onRequest(cb: (req: LinkChatRequest) => void): () => void
+      respond(res: LinkChatResponse): Promise<void>
+    }
   }
   tools?: {
     captureScreen(): Promise<ScreenCaptureResult>
