@@ -13,7 +13,7 @@
 import { type ReactNode, type RefObject } from 'react'
 import type { SurfaceSelection } from '../../../lib/contentSurface'
 import { t } from '../../../i18n'
-import { builtinSelectionItems } from '../../../../shared/selectionMenuDefs'
+import { builtinSelectionItems, type SelectionArrow } from '../../../../shared/selectionMenuDefs'
 import { SelectionIcon, SelectionMenuCard, type SelectionMenuItem } from '../selection/SelectionMenuCard'
 
 /** The selection menu's data for the doc page is the selection produced by the content-rendering display layer */
@@ -42,6 +42,8 @@ interface Props {
   onClose: () => void
   /** Extra host-contributed items after the built-ins (e.g. plugin selection actions on web tabs) */
   extraItems?: SelectionMenuItem[]
+  /** Arrow nub pointing at the selected text (computed by the positioning layer) */
+  arrow?: SelectionArrow | null
 }
 
 /** The native title holds a summary only: stuffing the whole 1000-char segment into title would become a long, hard-to-read bar */
@@ -51,7 +53,7 @@ function titlePreview(text: string): string {
 }
 
 /** The selection menu itself: a fixed-position overlay, positioned by the upper layer into style */
-export function SelectionMenuPopup({ menu, menuRef, menuClosing, runAction, onClose, extraItems }: Props) {
+export function SelectionMenuPopup({ menu, menuRef, menuClosing, runAction, onClose, extraItems, arrow }: Props) {
   /* ---------- Menu items: shared by rendering and number keys ---------- */
 
   // No selection means no menu (menu still exists on the exit-animation frame, so it renders as usual)
@@ -93,6 +95,7 @@ export function SelectionMenuPopup({ menu, menuRef, menuClosing, runAction, onCl
       <SelectionMenuCard
         text={menu.text}
         onClose={onClose}
+        arrow={arrow}
         className={`max-w-[calc(100vw-24px)] ${menuClosing ? 'moji-out' : 'moji-in-soft'}`}
         items={items}
       />

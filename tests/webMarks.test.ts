@@ -429,6 +429,17 @@ describe('划词菜单（选中就浮在选区上方）', () => {
     // The card itself is vertical (preview on top, actions below); the action row is horizontal
     expect(el!.style.flexDirection).toBe('column')
     expect((el!.querySelector('[data-unyra-sel-actions]') as HTMLElement).style.flexDirection).not.toBe('column')
+    // Width adapts to the action row with a 300px floor; the preview wraps instead of widening the card
+    expect(el!.style.width).toBe('max-content')
+    expect(el!.style.minWidth).toBe('300px')
+    const preview = el!.querySelector('p') as HTMLElement
+    expect(preview.style.contain).toBe('inline-size')
+    expect(preview.style.cssText).not.toContain('line-clamp')
+    // Arrow nub attached to the card edge, pointing back at the selection
+    const arrow = el!.querySelector('svg[aria-hidden="true"]') as SVGElement | null
+    expect(arrow).not.toBeNull()
+    expect(arrow!.querySelectorAll('path').length).toBe(2)
+    expect(arrow!.style.bottom).not.toBe('')
     // Placed above the selection (rect.top = 20)
     expect(parseFloat(el!.style.top)).toBeLessThan(20)
   })
