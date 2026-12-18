@@ -207,13 +207,69 @@ function starterDraft() {
   }
 }
 
-function loadDraft() {
+const MAX_NOTICE_ID = 128
+const MAX_NOTICE_TITLE = 200
+const MAX_NOTICE_CONTENT = 20_000
+
+/**
+ * Turn the published notice file (live JSON) into a draft the editor can edit.
+ *
+ * Mirrors parseNoticeFeed in src/lib/notice.ts: both shapes are accepted — the current
+ * `{ enabled, notices: [...] }` and the legacy single-notice file — invalid entries are dropped and
+ * `enabled` defaults to true per item. Returns null when the feed itself is unreadable so the caller
+ * can fall back to the starter draft rather than opening an empty editor.
+ */
+function parseLiveDraft(raw) {
+  let parsed
   try {
-    if (existsSync(DRAFT_FILE)) return JSON.parse(readFileSync(DRAFT_FILE, 'utf-8'))
-  } catch (err) {
-    console.warn('[notice-studio] 读草稿失败，用空白草稿：', err.message)
+    parsed = JSON.parse(raw)
+  } catch {
+    return null
   }
-  return starterDraft()
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null
+  if (typeof parsed.enabled !== 'boolean') return null
+
+  const items = Array.isArray(parsed.notices) ? parsed.notices : [parsed]
+  if (items.length > MAX_NOTICES) return null
+  const seen = new Set()
+  const notices = []
+  for (const item of items) {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) continue
+    if (item.enabled !== undefined && item.enabled !== null && typeof item.enabled !== 'boolean') continue
+    const id = typeof item.id === 'string' ? item.id.trim() : ''
+    const title = typeof item.title === 'string' ? item.title.trim() : ''
+    const content = typeof item.content === 'string' ? item.content : ''
+    if (!id || !title || !content.trim()) continue
+    if (id.length > MAX_NOTICE_ID || title.length > MAX_NOTICE_TITLE || content.length > MAX_NOTICE_CONTENT) continue
+    if (seen.has(id)) continue
+    seen.add(id)
+    notices.push({
+      id,
+      title,
+      content,
+      publishedAt: typeof item.publishedAt === 'string' ? item.publishedAt : '',
+      minVersion: typeof item.minVersion === 'string' ? item.minVersion : '',
+      enabled: item.enabled !== false,
+    })
+  }
+  return { enabled: parsed.enabled, notices }
+}
+
+function loadDraft(live) {
+  // 1. Local draft.json always wins: unfinished work must not be overwritten by whatever is live.
+  try {
+    if (existsSync(DRAFT_FILE)) {
+      return { draft: JSON.parse(readFileSync(DRAFT_FILE, 'utf-8')), source: 'draft' }
+    }
+  } catch (err) {
+    console.warn('[notice-studio] 读草稿失败，尝试用线上内容：', err.message)
+  }
+  // 2. No local draft yet: seed the editor with the notice currently published online, so editing
+  //    starts from real content instead of a blank starter.
+  const fromLive = live?.ok ? parseLiveDraft(live.raw) : null
+  if (fromLive && fromLive.notices.length) return { draft: fromLive, source: 'live' }
+  // 3. Offline / nothing published / unreadable: blank starter draft.
+  return { draft: starterDraft(), source: 'starter' }
 }
 
 function saveDraft(draft) {
@@ -429,6 +485,8 @@ const server = createServer(async (req, res) => {
     }
 
     if (req.method === 'GET' && url.pathname === '/api/state') {
+      const live = await fetchLive()
+      const loaded = loadDraft(live)
       return json(res, 200, {
         repo: REPO,
         branch: BRANCH,
@@ -437,10 +495,22 @@ const server = createServer(async (req, res) => {
         noticeUrl: NOTICE_URL,
         imageBase: IMAGE_BASE,
         draftFile: DRAFT_FILE,
-        draft: loadDraft(),
-        live: await fetchLive(),
+        draftFileExists: existsSync(DRAFT_FILE),
+        draft: loaded.draft,
+        draftSource: loaded.source,
+        live,
         job,
       })
+    }
+
+    if (req.method === 'POST' && url.pathname === '/api/load-live') {
+      const live = await fetchLive()
+      if (!live.ok) return json(res, 200, { ok: false, error: `线上公告取不到：${live.error}` })
+      const draft = parseLiveDraft(live.raw)
+      if (!draft || !draft.notices.length) {
+        return json(res, 200, { ok: false, error: '线上公告里没有可载入的内容（列表为空或格式不认识）' })
+      }
+      return json(res, 200, { ok: true, draft })
     }
 
     if (req.method === 'POST' && url.pathname === '/api/draft') {
@@ -486,7 +556,7 @@ server.listen(0, '127.0.0.1', () => {
   console.log(`  ${url}`)
   console.log(`  仓库：${REPO}   分支：${BRANCH}`)
   console.log(`  公告地址：${NOTICE_URL}`)
-  console.log(`  草稿：${DRAFT_FILE}${existsSync(DRAFT_FILE) ? '' : '（还没有，先用空白草稿）'}`)
+  console.log(`  草稿：${DRAFT_FILE}${existsSync(DRAFT_FILE) ? '' : '（还没有：打开后先载入线上已发布的公告，取不到才用空白草稿）'}`)
   console.log('')
   // Skip opening a browser in automated tests / remote shells: NOTICE_NO_OPEN=1
   if (!process.env.NOTICE_NO_OPEN) openBrowser(url)
