@@ -250,12 +250,13 @@ export function AgentSlot({ deps }: { deps: AgentSlotDeps }) {
    */
   const sideOpeners = useMemo<ChatSideOpeners>(
     () => ({
-      openDelivery: (payload) => {
+      openDelivery: (payload) =>
         openDeliveryInSidePane(
           { getLatest, set },
+          // openChipRef reports the tab it landed on; the pane follows that id instead of
+          // guessing from the store (see openIntoSidePane)
           { groupId, open: () => openChipRef(payload) },
-        )
-      },
+        ),
     }),
     [getLatest, set, groupId],
   )

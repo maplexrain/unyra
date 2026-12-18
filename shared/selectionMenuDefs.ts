@@ -69,8 +69,8 @@ export const SELECTION_ITEMS: readonly SelectionItemDef[] = [
 
 /** Menu geometry (px): the injected script can only use literals, and the React side also takes it from here, so the two don't differ by a few pixels */
 export const SELECTION_METRICS = {
-  /** Card width */
-  width: 292,
+  /** Card minimum width; the actual width follows the action row (never the selected text preview) */
+  minWidth: 300,
   /** Card radius */
   radius: 8,
   /** Card padding */
@@ -92,7 +92,36 @@ export const SELECTION_METRICS = {
   gapToSelection: 8,
   /** Minimum gap to the viewport edge */
   viewportMargin: 8,
+  /** Arrow tip attached to the card edge, pointing at the selected text */
+  arrowWidth: 14,
+  arrowHeight: 7,
+  /** Minimum distance of the arrow center from the card's left / right edge */
+  arrowInset: 16,
 } as const
+
+export type SelectionArrowSide = 'top' | 'bottom'
+
+export interface SelectionArrow {
+  /** Which edge of the card the arrow sits on (top = card below selection, bottom = card above selection) */
+  side: SelectionArrowSide
+  /** Arrow center x, in px from the card's outer left edge */
+  x: number
+}
+
+/**
+ * Place the arrow so it points at `targetX` (viewport x of the selection anchor) while staying
+ * inside the card's straight edge; clamped to `arrowInset` so it never spills past the rounded corner.
+ */
+export function selectionArrowFor(
+  side: SelectionArrowSide,
+  targetX: number,
+  menuLeft: number,
+  menuWidth: number,
+): SelectionArrow {
+  const min = SELECTION_METRICS.arrowInset
+  const max = Math.max(min, menuWidth - SELECTION_METRICS.arrowInset)
+  return { side, x: Math.min(Math.max(min, targetX - menuLeft), max) }
+}
 
 /** Theme palette: the injected script takes color values; the React side still uses Tailwind tokens; values here are authoritative */
 export const SELECTION_PALETTE = {

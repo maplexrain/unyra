@@ -324,6 +324,10 @@ export async function apiNameTests() {
     'setting.list': '',
     'setting.search': "'音量'",
     'setting.set': "'appearance.theme', { theme: 'dark' }, '探针：切换深色主题'",
+    // Agent scheduled starts (role only): the probe stubs the host side (real behavior in tests/agentSchedule.test.ts)
+    'agentSchedule.list': '',
+    'agentSchedule.create': "{ purpose: '探针：检查今日计划', count: 1, intervalMinutes: 30 }",
+    'agentSchedule.cancel': "'probe-agent-schedule'",
   }
   let s = staticStore()
   /*
@@ -420,6 +424,12 @@ export async function apiNameTests() {
       create: async () => ({ ok: true }),
       update: async () => ({ ok: true }),
       remove: async () => ({ ok: true }),
+    },
+    // Agent scheduled starts: stub — the list check only proves agentSchedule.list / create / cancel are mounted (real behavior in tests/agentSchedule.test.ts)
+    agentSchedule: {
+      list: () => ({ ok: true, agentId: 'probe-agent', schedules: [] }),
+      create: (input: unknown) => ({ ok: true, schedule: { id: 'probe-agent-schedule', input } }),
+      cancel: (id: string) => ({ ok: true, schedule: { id } }),
     },
     task: createTaskOps(
       () => probeTask,

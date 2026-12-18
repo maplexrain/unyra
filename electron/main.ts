@@ -56,6 +56,8 @@ import { installLocalFileCsp } from './app/exportPdf'
 import { cleanupAllProcesses, registerBaseIpc } from './base/ipc'
 import { registerLanIpc } from './lan/ipc'
 import { lanServer } from './lan/server'
+import { registerLinkIpc } from './lan/linkIpc'
+import { linkServer } from './lan/linkServer'
 import { registerDesignPreviewIpc, startDesignPreview, stopDesignPreview } from './designPreview/server'
 
 /* ---------- Startup tracing ---------- */
@@ -124,6 +126,8 @@ function main(): void {
   registerVideoIpc()
   // LAN interop server and mobile file transfer (QR direct connect and intent requests)
   registerLanIpc()
+  // LAN link pairing (device discovery / 4-digit code / bearer token auth)
+  registerLinkIpc()
   lap('main:ipc')
 
   /*
@@ -178,6 +182,8 @@ function main(): void {
     // Design preview built-in service: read-only external component canvas on 127.0.0.1, starting at port 51900.
     registerDesignPreviewIpc()
     void startDesignPreview()
+    // LAN link server: always listening while the desktop app runs so the mobile app can expose itself on the LAN
+    void linkServer.start({ version: app.getVersion() })
     // Built-in browser session and guard (web tabs): partition, UA spoofing, permissions, popups, and shortcut forwarding
     setupWebBrowser()
     /*

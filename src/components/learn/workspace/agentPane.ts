@@ -82,7 +82,21 @@ export function setAgentPane(patch: Partial<AgentPaneState>): void {
 
 /** Open the side pane and put a tab into the body (clicking a delivery item goes here); if already open, only swap the body */
 export function openAgentPane(tabId: string | null): void {
+  openedAt = Date.now()
   setAgentPane({ open: true, tabId })
+}
+
+/**
+ * When the pane last received a body (ms). GroupBodyHost's invariant 2 reads it: a pane that was
+ * just handed a tab must not be folded away by a render that still sees the previous document
+ * snapshot — that is the 'the tab flashes open, then the whole pane vanishes' report on delivery
+ * web sources. Only the first frame after opening is tolerated; anything longer is a real
+ * missing tab and collapses as before.
+ */
+let openedAt = 0
+
+export function agentPaneOpenedAt(): number {
+  return openedAt
 }
 
 /** Switch tabs inside the side pane: only the side pane's own activation changes, global activation stays put */

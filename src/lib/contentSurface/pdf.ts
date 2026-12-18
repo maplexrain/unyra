@@ -51,6 +51,10 @@ export interface PdfPageSelection {
   /** Viewport anchor at the lower-left corner of the selection's first line (for menu positioning) */
   x: number
   y: number
+  /** Viewport top of the first selected line (lets the menu flip above when there is no room below) */
+  anchorTop: number
+  /** Viewport center x of the first selected line (the menu arrow points at it) */
+  anchorX: number
   /** Character range of the selection in this page's text flow; null for scans / binding failure */
   loc: SurfaceSpan | null
   /** Canonical browse-layer selection over the page's text elements */
@@ -107,6 +111,8 @@ export function pdfSelectionAt(root: HTMLElement, range: Range): PdfPageSelectio
     rects,
     x: Math.max(8, first.left + 4),
     y: Math.min(window.innerHeight - 12, first.bottom + 6),
+    anchorTop: first.top,
+    anchorX: first.left + first.width / 2,
     loc: selectionSpan(pageEl, range) ?? (browse ? { start: browse.start, end: browse.end } : null),
     ...(browse ? { browse } : {}),
   }

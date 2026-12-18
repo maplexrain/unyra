@@ -56,6 +56,11 @@ import UnderstandChatPanel from '../understand/UnderstandChatPanel'
 import { setGlossOpener } from '../note/glossOpener'
 import { planSelectionAction } from '../selection/selectionActions'
 import { useSelectionMenuHotkeys } from '../selection/useSelectionMenuHotkeys'
+import {
+  SELECTION_METRICS,
+  selectionArrowFor,
+  type SelectionArrow,
+} from '../../../../shared/selectionMenuDefs'
 
 /** How annotations are persisted: decided by the page-supplied adapter (node store / local storage / PDF rect) */
 export interface SurfaceAnnotationSave {
@@ -185,6 +190,7 @@ export function useSurfaceSelection({
 }: Opts) {
   const menuRef = useRef<HTMLDivElement | null>(null)
   const [menu, setMenu] = useState<SurfaceSelection | null>(null)
+  const [menuArrow, setMenuArrow] = useState<SelectionArrow | null>(null)
   const {
     setOpen: setMenuOpen,
     mounted: menuMounted,
@@ -375,12 +381,17 @@ export function useSurfaceSelection({
     const menuH = el.offsetHeight
     const vw = window.innerWidth
     const vh = window.innerHeight
-    const left = Math.min(Math.max(8, menu.anchorLeft), Math.max(8, vw - menuW - 8))
-    let top = menu.anchorBottom + 8
-    if (top + menuH > vh - 8) top = menu.anchorTop - menuH - 8
-    top = Math.min(Math.max(8, top), Math.max(8, vh - menuH - 8))
+    const gap = SELECTION_METRICS.gapToSelection
+    const margin = SELECTION_METRICS.viewportMargin
+    const left = Math.min(Math.max(margin, menu.anchorLeft), Math.max(margin, vw - menuW - margin))
+    const belowTop = menu.anchorBottom + gap
+    const aboveTop = menu.anchorTop - menuH - gap
+    const placeBelow = belowTop + menuH <= vh - margin
+    let top = placeBelow ? belowTop : aboveTop
+    top = Math.min(Math.max(margin, top), Math.max(margin, vh - menuH - margin))
     el.style.left = `${left}px`
     el.style.top = `${top}px`
+    setMenuArrow(selectionArrowFor(placeBelow ? 'top' : 'bottom', menu.caretX, left, menuW))
   }, [menu, menuMounted])
 
   // Number keys trigger menu items: press the number matching the on-screen item
@@ -873,6 +884,7 @@ export function useSurfaceSelection({
       menu={menu}
       menuRef={menuRef}
       menuClosing={menuClosing}
+      arrow={menuArrow}
       runAction={runAction}
       onClose={dismiss}
     />

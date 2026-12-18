@@ -24,6 +24,7 @@ import { createAgentAdminOps } from '../../agent/externalAgentAdmin'
 import { createWorkflowReadOps } from '../../agent/workflow/read'
 import { applyAskToProfile, learnSandboxOps, type AgentRunTarget, type AgentUiDeps } from '../agent/sandboxOps'
 import { createMemoryOps, personalMemoryOf } from '../memory'
+import { createAgentScheduleOps } from '../roleWork/agentScheduleOps'
 import { tmpEntriesOf, withTmpEntries } from '../../lib/tmpStore'
 import { makeExamTool } from '../agentOps'
 import { saveScreenshot } from '../screenshots'
@@ -37,6 +38,7 @@ import { isAgentRoleId } from '../../agent/roleWork/types'
 import type { ChannelAskStatus, ChannelMessage, ChannelStamp, ConversationMessage } from '../../agent/types'
 import { ensureRoleConversation, roleConversationsOfGoal } from '../roleWork/roles'
 import { registerAskTimer } from '../roleWork/askTimers'
+import { registerMobileAskWaiter } from '../mobileChat/runtime'
 import { createRoleSendGate } from '../roleWork/autoReply'
 import { conversationMessageById, groupPeer, inboundEnvelope, outboundEnvelope, peerOf, userPeer } from '../roleWork/channels'
 import { deliverInbound } from '../roleWork/dispatch'
@@ -553,6 +555,13 @@ export function rigTurnTools(io: {
   })
   // work's sandbox snapshot was taken before this group existed; attach it to both layers
   workSandboxBase.setting = sandboxBase.setting
+  // Agent scheduled starts: ROLE ONLY (workSandboxBase was snapshotted before this group exists)
+  sandboxBase.agentSchedule = createAgentScheduleOps({
+    getLatest,
+    conversationId: target.conversationId,
+    ...(target.goalId ? { goalId: target.goalId } : {}),
+    agentId,
+  })
   /**
    * ask bubble: the host must turn one inquiry into a **channel message**, not just press it above
    * the input box.
@@ -607,6 +616,7 @@ export function rigTurnTools(io: {
       let deadline = expiresAt
       let paused = false
       let unregister: () => void = () => {}
+      let unregisterMobile: () => void = () => {}
       const statusOf = (value: unknown): ChannelAskStatus => {
         if (value && typeof value === 'object') {
           const rec = value as { ok?: boolean; cancelled?: boolean; timedOut?: boolean }
@@ -629,6 +639,7 @@ export function rigTurnTools(io: {
         if (timer) clearTimeout(timer)
         timer = null
         unregister()
+        unregisterMobile()
         setPendingAsk((prev) => {
           if (prev[target.conversationId]?.id !== askId) return prev
           const next = { ...prev }
@@ -681,7 +692,18 @@ export function rigTurnTools(io: {
                 questions: form.questions.map((q) => q.prompt),
               })
             : value
-        void applyAskToProfile(form, receipt).then(resolve, () => resolve(receipt))
+        // The agent must get the answer receipt immediately: profile persistence is a best-effort
+        // side effect and must never hold the blocked tool call until the ask's deadline.
+        let resolved = false
+        let fallbackTimer: ReturnType<typeof setTimeout> | null = null
+        const finish = (next: unknown) => {
+          if (resolved) return
+          resolved = true
+          if (fallbackTimer) clearTimeout(fallbackTimer)
+          resolve(next)
+        }
+        fallbackTimer = setTimeout(() => finish(receipt), 1200)
+        void applyAskToProfile(form, receipt).then(finish, () => finish(receipt))
       }
       /** Hover pause extends validity: write the new deadline back to both the conversation flow and group chat, so after refresh the remainder is still the same. */
       const writeAskExpiry = (expiresAt: number): void => {
@@ -703,6 +725,7 @@ export function rigTurnTools(io: {
         if (channel === 'group') patchGroupMessage(askMessage.id, { ask: nextAsk })
       }
       waiter = (value: unknown): void => settle(statusOf(value), value)
+      unregisterMobile = registerMobileAskWaiter(askId, waiter)
       const onAbort = () =>
         settle('cancelled', { ok: false, content: 'The user stopped this turn and the form was closed. Do not assume the user answered.' })
       const expire = () => {

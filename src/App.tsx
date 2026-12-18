@@ -13,7 +13,9 @@ import { bootstrapNotice, startNoticePolling } from './lib/notice'
 import { startupMark } from './lib/startupTrace'
 import { userRepo } from './user/api'
 import { removeUser, updateUser } from './user/store'
+import { resolveAvatarSrc } from './user/avatar'
 import { signIn as sessionSignIn, signOut as sessionSignOut, type Session } from './user/session'
+import { profileToDto, setMobileProfileHandlers } from './learn/mobileChat/profile'
 import { guardRoute, type Route } from './lib/route'
 import type { User, UserProfile } from './user/types'
 import { enterUserScope, switchRoot, type BootResult } from './lib/boot'
@@ -67,6 +69,8 @@ export default function App({ boot }: Props) {
   const [toast, setToast] = useState<ToastData | null>(null)
   const [users, setUsers] = useState<User[]>(boot.users)
   const [activeUserId, setActiveUserId] = useState<string | null>(boot.session?.userId ?? null)
+  const activeUserIdRef = useRef<string | null>(boot.session?.userId ?? null)
+  activeUserIdRef.current = activeUserId
   // Incremented on user switch, used as LearnWorkspace's key to force remount under the new scope
   const [userEpoch, setUserEpoch] = useState(0)
   const toastTimer = useRef<number | null>(null)
@@ -207,10 +211,10 @@ export default function App({ boot }: Props) {
     return u
   }, [])
 
-  const handleUpdateUser = useCallback((userId: string, patch: Partial<UserProfile>) => {
-    void updateUser(userId, patch).then((updated) => {
-      if (updated) setUsers((prev) => prev.map((u) => (u.id === userId ? updated : u)))
-    })
+  const handleUpdateUser = useCallback(async (userId: string, patch: Partial<UserProfile>) => {
+    const updated = await updateUser(userId, patch)
+    if (updated) setUsers((prev) => prev.map((u) => (u.id === userId ? updated : u)))
+    return updated
   }, [])
 
   const handleDeleteUser = useCallback((userId: string) => {
@@ -230,6 +234,7 @@ export default function App({ boot }: Props) {
   const handleSignIn = useCallback(async (userId: string) => {
     const s = await sessionSignIn(userId)
     await enterUserScope(s.userId)
+    activeUserIdRef.current = s.userId
     setSession(s)
     setActiveUserId(s.userId)
     setUserEpoch((n) => n + 1)
@@ -261,6 +266,36 @@ export default function App({ boot }: Props) {
     setWanted(res.boot.session ? 'learn' : 'login')
     return res
   }, [])
+
+  /* ---------- Mobile profile bridge (paired phone reads/edits profiles, switches users) ---------- */
+
+  useEffect(() => {
+    const resolveAvatar = async (avatar: string): Promise<string | null> => {
+      if (!avatar) return null
+      if (/^https?:\/\//i.test(avatar)) return avatar
+      return await resolveAvatarSrc(avatar)
+    }
+    setMobileProfileHandlers({
+      list: async () => {
+        const profiles = await Promise.all(
+          users.map(async (u) => profileToDto(u, await resolveAvatar(u.profile.avatar))),
+        )
+        return { activeUserId: activeUserIdRef.current, profiles }
+      },
+      update: async (userId, patch) => {
+        const updated = await handleUpdateUser(userId, patch as Partial<UserProfile>)
+        if (!updated) throw new Error(t('用户不存在'))
+        const profile = profileToDto(updated, await resolveAvatar(updated.profile.avatar))
+        return { profile, activeUserId: activeUserIdRef.current }
+      },
+      switchUser: async (userId) => {
+        if (!users.some((u) => u.id === userId)) throw new Error(t('用户不存在'))
+        await handleSignIn(userId)
+        return activeUserIdRef.current
+      },
+    })
+    return () => setMobileProfileHandlers(null)
+  }, [users, handleUpdateUser, handleSignIn])
 
   /* ---------- View ---------- */
 

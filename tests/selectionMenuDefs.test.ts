@@ -14,6 +14,7 @@ import {
   SELECTION_ITEMS,
   SELECTION_METRICS,
   builtinSelectionItems,
+  selectionArrowFor,
 } from '../shared/selectionMenuDefs'
 import { buildSelectionWatcherScript } from '../shared/webSelectionMenu'
 
@@ -54,8 +55,20 @@ describe('划词菜单共享定义', () => {
       // paths are escaped one layer by JSON.stringify when entering the script; compare against the escaped form
       expect(script).toContain(JSON.stringify(it.paths).slice(1, -1))
     }
-    // Geometry should also have one source: card width comes straight from SELECTION_METRICS
-    expect(script).toContain(`"width":${SELECTION_METRICS.width}`)
+    // Geometry should also have one source: adaptive width / min-width / arrow come straight from SELECTION_METRICS
+    expect(SELECTION_METRICS).not.toHaveProperty('width')
+    expect(SELECTION_METRICS.minWidth).toBe(300)
+    expect(script).toContain(`"minWidth":${SELECTION_METRICS.minWidth}`)
+    expect(script).toContain('width:max-content')
+    expect(script).toContain(`"min-width:" + M.minWidth`)
+    expect(script).toContain(`"arrowWidth":${SELECTION_METRICS.arrowWidth}`)
+  })
+
+  it('箭头位置指向选区并夹在卡片圆角内', () => {
+    const inside = selectionArrowFor('top', 150, 100, 320)
+    expect(inside).toEqual({ side: 'top', x: 50 })
+    expect(selectionArrowFor('bottom', 0, 100, 320).x).toBe(SELECTION_METRICS.arrowInset)
+    expect(selectionArrowFor('top', 1000, 100, 320).x).toBe(320 - SELECTION_METRICS.arrowInset)
   })
 
   it('输入区的内边距 / 按钮高度也从共享定义取', () => {

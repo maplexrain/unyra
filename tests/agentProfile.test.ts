@@ -312,7 +312,7 @@ describe('profiles 声部 id 契约', () => {
     }
     // Same for every role: the fixed chat + dispatch surface, plus see / compact / fixed web access
     const dispatcher = agentRuntimeApiAllow('dispatcher')
-    expect(dispatcher).toEqual(['node', 'memory', 'tmp', 'web', 'work', 'chat', 'agent', 'delivery', 'workflow', 'fileSpec', 'setting', 'see', 'compact', 'fetch'])
+    expect(dispatcher).toEqual(['node', 'memory', 'tmp', 'web', 'work', 'chat', 'agent', 'delivery', 'workflow', 'fileSpec', 'setting', 'agentSchedule', 'see', 'compact', 'fetch'])
     expect(dispatcher).toContain('node')
     expect(dispatcher).toContain('web')
     expect(dispatcher).toContain('delivery')

@@ -41,6 +41,7 @@ import {
 import { blobToDataUrl, MAX_SOURCE_BYTES, MIME_EXT, normalizeImage, rememberImage } from './images'
 import { renderPdfPages } from './pdfRender'
 import { readUserBinary, writeUserImage } from '../lib/storage'
+import { parseAlias, resolveAliasUserRel } from './pathAliases'
 import { native } from '../lib/native'
 import { t } from '../i18n'
 
@@ -65,6 +66,13 @@ export type SeeResult =
 
 /** A 12MB original folds to about 4/3 as base64: beyond this length it cannot be a viewable image; block before decoding */
 const MAX_BASE64_CHARS = MAX_SOURCE_BYTES + (MAX_SOURCE_BYTES >> 1)
+
+/** Resolve `@files/...` / `@goal/...` style aliases to a user-relative path; plain paths pass through. */
+function resolveSeeUserRel(raw: string, goalId: string): string {
+  const trimmed = raw.trim()
+  if (!parseAlias(trimmed)) return trimmed
+  return resolveAliasUserRel(trimmed, { goalId }) ?? trimmed
+}
 
 /** Max PDF pages rendered per see: same line as the per-orchestration image cap in execute */
 const MAX_PDF_PAGES = MAX_TOOL_IMAGES
@@ -293,13 +301,14 @@ async function seeImage(
           `Image mounted from library into your next step (${img.name}); you will see it directly. To reference it in a document write ![desc](moji:static/${res.uuid}).`,
         images: [img],
       }
-    } else if (raw || b64) {
-      // Check whether it is a relative file path (e.g. a local image path in the user / workspace)
+    } else if (raw || url || b64) {
+      // Check whether it is a relative file path (e.g. a local image path in the user / workspace,
+      // or an alias path like `@files/temp/photo.png` resolved against the current goal)
       const candidatePath = (raw || url).trim()
       let diskDataUrl: string | null = null
       if (candidatePath && !b64 && !candidatePath.includes('\n') && candidatePath.length < 500) {
         try {
-          diskDataUrl = await readUserBinary(candidatePath)
+          diskDataUrl = await readUserBinary(resolveSeeUserRel(candidatePath, deps.goalId()))
         } catch {
           // Not a local file, continue the base64 logic
         }
@@ -404,13 +413,14 @@ async function seePdf(
         bytes = base64ToBytes(dataUrl.slice(dataUrl.indexOf(',') + 1))
         if (!label) label = res.name
       } else {
-        const dataUrl = await readUserBinary(uuid)
+        const targetRel = resolveSeeUserRel(uuid, deps.goalId())
+        const dataUrl = await readUserBinary(targetRel)
         if (!dataUrl) {
           return {
             ok: false,
             error:
               'PDF not found: ' + pdfRef + '. pdf accepts an http(s) URL, a library reference moji:static/<uuid>' +
-              ' (check with res.list() first), or a user-relative file path (workspaceDir is in node.paths()).',
+              ' (check with res.list() first), a user-relative file path, or an alias such as @files/temp/<name>.pdf.',
           }
         }
         bytes = base64ToBytes(dataUrl.slice(dataUrl.indexOf(',') + 1))

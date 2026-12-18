@@ -284,6 +284,9 @@ export function GlossPanel({
 
   const generate = () => {
     if (busy || !tab || readOnly) return
+    // A live controller from the current render tick means a request is already in flight;
+    // an aborted one is left over from StrictMode's simulated unmount and may be replaced.
+    if (abortRef.current && !abortRef.current.signal.aborted) return
     const pendingId = newGlossId()
     setBusy(true)
     setPendingAiId(pendingId)
@@ -299,7 +302,7 @@ export function GlossPanel({
       },
     })
       .then(({ body, kind: aiKind }) => {
-        if (!aliveRef.current) return
+        if (!aliveRef.current || abortRef.current !== ac) return
         // If this marker had no gloss before, the generated one is the only gloss → level 1
         const onlyGloss = glossesRef.current.length === 0
         onSaveGloss({ id: pendingId, body, kind: aiKind, source: 'ai', createdAt: Date.now() })
@@ -307,14 +310,15 @@ export function GlossPanel({
         setLevel(onlyGloss ? 1 : 2)
       })
       .catch((err: unknown) => {
-        if (!aliveRef.current || ac.signal.aborted) return
+        if (!aliveRef.current || ac.signal.aborted || abortRef.current !== ac) return
         setPendingAiId(null)
         setError(err instanceof Error ? err.message : t('生成释义失败，请重试'))
       })
       .finally(() => {
-        if (!aliveRef.current) return
-        setBusy(false)
+        // A superseded request (StrictMode's first simulated run) must not clear the live request's busy/controller
+        if (abortRef.current !== ac) return
         abortRef.current = null
+        if (aliveRef.current) setBusy(false)
       })
   }
 
@@ -324,6 +328,11 @@ export function GlossPanel({
     if (mode !== 'ai' || started.current || !tab || readOnly) return
     started.current = true
     generate()
+    return () => {
+      // Clear the guard on cleanup: in dev StrictMode the mount effect runs setup → cleanup → setup,
+      // and the simulated cleanup aborts the first request; the second setup must be allowed to retry it.
+      started.current = false
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mode, readOnly])
 

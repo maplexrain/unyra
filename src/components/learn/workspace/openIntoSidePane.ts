@@ -14,6 +14,14 @@
  * two sets in the same event, React renders once, the intermediate frame is not
  * visible.
  *
+ * Which tab to hand over comes from the **id the opener returns**, not from "what is
+ * active in the store afterwards". One click can write the store several times (a web
+ * open claims tab ownership, `reconcileCurrentGoal` may converge, …); re-deriving the
+ * tab name from a later snapshot is how the delivery web source used to open nothing —
+ * or put a tab in the pane that the very next render folded away. Only when the caller
+ * returns nothing do we fall back to the active tab of the snapshot, for older callers
+ * that open 'something' without telling us what.
+ *
  * Exceptions pass straight through, no restore:
  * - What opens lands in **another slot** (focus already gone away): that is 'open as
  *   a tab over there'; the side pane should not grab it;
@@ -30,17 +38,21 @@ export interface SidePaneIO {
   set: (s: LearnStore) => void
 }
 
-export function openIntoSidePane(
-  io: SidePaneIO,
-  args: {
-    /** The slot the side pane lives in */
-    groupId: string
-    /** The chat page in this slot (the side pane attaches to it) */
-    chatTabId: string
-    /** The step that actually performs the 'open' (openTab / openChipRef both work) */
-    open: () => void
-  },
-): void {
+export interface OpenIntoSidePaneArgs {
+  /** The slot the side pane lives in */
+  groupId: string
+  /** The chat page in this slot (the side pane attaches to it) */
+  chatTabId: string
+  /**
+   * The step that actually performs the 'open' (openTab / openChipRef both work). Return the tab
+   * id it landed on; `''` means it opened outside the app (nothing to put in the pane); omit the
+   * return to fall back to "the active tab of the store afterwards".
+   */
+  open: () => string | null | void
+}
+
+/** Whether the deliverable actually went into the side pane (false = plain open / external). */
+export function openIntoSidePane(io: SidePaneIO, args: OpenIntoSidePaneArgs): boolean {
   const { groupId, chatTabId, open } = args
   /*
    * Record the 'global context' before opening: if `open` is a document of **another
@@ -62,20 +74,25 @@ export function openIntoSidePane(
     activeConversationId: before.activeConversationId,
     agentActiveTab: before.agentActiveTab,
   }
-  open()
+  const openedId = open()
+  // '' = handled without a tab (an exam window, or WebUI handing a web link to the system
+  // browser): opened, just not into a pane — the caller must not fall back and open it twice
+  if (typeof openedId === 'string' && openedId === '') return true
   const after = io.getLatest()
-  if (after.docArea.focus !== groupId) return
+  if (after.docArea.focus !== groupId) return false
   const group = groupOf(after.docArea, groupId)
-  if (!group) return
-  const opened = group.tabs.find((t) => t.id === group.active)
+  if (!group) return false
+  const targetId = typeof openedId === 'string' && openedId ? openedId : group.active
+  const opened = group.tabs.find((t) => t.id === targetId)
+  if (!opened) return false
   if (
-    !opened ||
     opened.ref.kind === 'agentTeam' ||
     opened.ref.kind === 'settings' ||
     opened.ref.kind === 'knowledge'
   )
-    return
-  if (opened.id === chatTabId) return
+    return false
+  if (opened.id === chatTabId) return false
   io.set({ ...after, ...ctx, docArea: activateIn(after.docArea, groupId, chatTabId) })
   openAgentPane(opened.id)
+  return true
 }

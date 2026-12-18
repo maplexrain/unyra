@@ -20,6 +20,7 @@ import {
 import type { ChatMessage, ServerToolStep } from '../../ai/types'
 import { budgetChars, imagePart, textPart } from '../../ai/content'
 import { attachmentMetaBlock, fileBlock } from '../attachments'
+import { isTempAttachmentPath } from '../../agent/attachmentMeta'
 import { summaryBlock } from '../compact'
 import { channelTextOf } from '../roleWork/channels'
 
@@ -92,23 +93,37 @@ export function toChatHistory(
     if (m.retired) continue
     if (m.role === 'user') {
       const text = m.parts.filter((p) => p.type === 'text').map((p) => p.text).join('')
+      const allImages = m.images ?? []
+      const allFiles = m.files ?? []
+      // Temp-directory attachments carry a `path` alias: their bytes / text are NOT mounted into
+      // model context even for the work layer — the agent calls api.files.read / api.see on demand.
+      const mountedImages = allImages.filter((img) => !img.path)
+      const tempImages = allImages.filter((img) => Boolean(img.path))
+      const tempFiles = allFiles.filter((f) => isTempAttachmentPath(f.path))
+      const legacyFiles = allFiles.filter((f) => !isTempAttachmentPath(f.path))
       const pics = opts?.omitUserAttachments
         ? []
-        : (m.images ?? [])
+        : mountedImages
             .map((img) => images?.get(img.id))
             .filter((p): p is { mime: string; data: string } => !!p)
-      // Attachment body attaches after the user sentence, before the location note: first see what they asked and attached, then 'which node is current'
-      // Role layer attaches metadata only (file name / size / dimensions); image bytes and file full text are never hung on.
-      const attach = opts?.omitUserAttachments
-        ? attachmentMetaBlock(m.images ?? [], m.files ?? [], {
-            totalFiles: m.files?.length ?? 0,
-            ...(m.channel?.envelopeId ? { messageId: m.channel.envelopeId } : {}),
-          })
-        : m.files?.length
-          ? fileBlock(m.files, opts?.files ?? new Map())
-          : ''
+      // Attachment metadata attaches after the user sentence, before the location note.
+      const attachParts: string[] = []
+      if (opts?.omitUserAttachments) {
+        const meta = attachmentMetaBlock(allImages, allFiles, {
+          totalFiles: allFiles.length,
+          mode: 'role',
+          ...(m.channel?.envelopeId ? { messageId: m.channel.envelopeId } : {}),
+        })
+        if (meta) attachParts.push(meta)
+      } else {
+        if (tempImages.length || tempFiles.length) {
+          const meta = attachmentMetaBlock(tempImages, tempFiles, { mode: 'work' })
+          if (meta) attachParts.push(meta)
+        }
+        if (legacyFiles.length) attachParts.push(fileBlock(legacyFiles, opts?.files ?? new Map()))
+      }
       const stamped = m.channel ? channelTextOf(m.channel, text) : text
-      const body = withContext([stamped, attach].filter(Boolean).join('\n\n'), m.context)
+      const body = withContext([stamped, ...attachParts].filter(Boolean).join('\n\n'), m.context)
       // Fragment order: text first, image after. Once order is fixed it cannot change again — history must stay byte-stable
       out.push({
         role: 'user',

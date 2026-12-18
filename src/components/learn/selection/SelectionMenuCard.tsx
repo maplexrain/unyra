@@ -9,7 +9,7 @@
  */
 import type { ReactNode, RefObject, TextareaHTMLAttributes } from 'react'
 import { t } from '../../../i18n'
-import { SELECTION_METRICS } from '../../../../shared/selectionMenuDefs'
+import { SELECTION_METRICS, type SelectionArrow } from '../../../../shared/selectionMenuDefs'
 
 /** Shared rule for action-row buttons: same size / font as the buttons in the injected script. */
 export const SELECTION_ITEM_CLASS =
@@ -77,8 +77,10 @@ interface Props {
   /** Selected text (top preview, truncated to two lines) */
   text: string
   onClose: () => void
-  /** The card's own enter/exit animation and width cap (positioning is the caller's layer) */
+  /** The card's own enter/exit animation and viewport max-width cap (positioning is the caller's layer) */
   className?: string
+  /** Triangle nub pointing at the selected text; side flips with placement */
+  arrow?: SelectionArrow | null
   /** Action row; mutually exclusive with editor / result */
   items?: SelectionMenuItem[]
   /** Whether to show number-key hints (only the doc page actually attaches a keyboard listener; the PDF page has none, so don't write a key that does nothing) */
@@ -101,6 +103,7 @@ export function SelectionMenuCard({
   text,
   onClose,
   className = '',
+  arrow,
   items,
   showHotkeys = true,
   editor,
@@ -120,14 +123,15 @@ export function SelectionMenuCard({
     <div
       role="menu"
       onMouseDown={(e) => e.stopPropagation()}
-      style={{ width: SELECTION_METRICS.width, padding: SELECTION_METRICS.pad }}
-      className={`rounded-lg border border-line-strong bg-card shadow-[0_12px_36px_rgba(31,27,23,0.24)] ${className}`}
+      style={{ minWidth: SELECTION_METRICS.minWidth, padding: SELECTION_METRICS.pad }}
+      className={`relative w-max rounded-lg border border-line-strong bg-card shadow-[0_12px_36px_rgba(31,27,23,0.24)] ${className}`}
     >
+      {arrow ? <SelectionArrowShape arrow={arrow} /> : null}
       {/* Top: selected-text preview + close. Same header row as the injected menu on browser pages. */}
       <div className="flex items-start gap-1 px-1.5 pb-1 pt-1">
         <p
-          className="min-w-0 flex-1 line-clamp-2 leading-relaxed text-ink-faint"
-          style={{ fontSize: SELECTION_METRICS.previewFont }}
+          className="min-w-0 flex-1 basis-0 whitespace-pre-wrap break-words leading-relaxed text-ink-faint [overflow-wrap:anywhere]"
+          style={{ fontSize: SELECTION_METRICS.previewFont, width: 0, contain: 'inline-size' }}
         >
           {text}
         </p>
@@ -142,7 +146,7 @@ export function SelectionMenuCard({
       </div>
 
       {items && (
-        <div className="flex items-center border-t border-line/60 pt-1">
+        <div className="flex flex-wrap items-center border-t border-line/60 pt-1">
           {items.map((item, i) => {
             // The nth item on screen maps to the nth number key; an explicit hotkey (mark 4) wins when given.
             const hk = showHotkeys ? (item.hotkey ?? i + 1) : undefined
@@ -228,8 +232,8 @@ export function SelectionMenuCard({
       {result && (
         <div className="border-t border-line/60 px-2 py-2">
           <div
-            className="max-h-[260px] overflow-y-auto whitespace-pre-wrap leading-relaxed text-ink"
-            style={{ fontSize: SELECTION_METRICS.bodyFont }}
+            className="max-h-[260px] overflow-y-auto whitespace-pre-wrap break-words leading-relaxed text-ink [overflow-wrap:anywhere]"
+            style={{ fontSize: SELECTION_METRICS.bodyFont, contain: 'inline-size' }}
           >
             {result.body}
           </div>
@@ -253,8 +257,47 @@ export function SelectionMenuCard({
       )}
 
       {error && (
-        <p className="border-t border-warn-deep/30 px-2 py-1.5 text-[11px] leading-relaxed text-warn-deep">{error}</p>
+        <p
+          className="border-t border-warn-deep/30 px-2 py-1.5 break-words text-[11px] leading-relaxed text-warn-deep [overflow-wrap:anywhere]"
+          style={{ contain: 'inline-size' }}
+        >
+          {error}
+        </p>
       )}
     </div>
+  )
+}
+
+/**
+ * The little triangle on the card edge: filled with the card color and outlined on the two
+ * slanted edges only (its base merges into the card border), so it reads as part of the card.
+ */
+function SelectionArrowShape({ arrow }: { arrow: SelectionArrow }) {
+  const w = SELECTION_METRICS.arrowWidth
+  const h = SELECTION_METRICS.arrowHeight
+  const up = arrow.side === 'top'
+  return (
+    <svg
+      aria-hidden="true"
+      data-selection-arrow={arrow.side}
+      width={w}
+      height={h}
+      viewBox={`0 0 ${w} ${h}`}
+      className="pointer-events-none absolute overflow-visible"
+      style={{
+        left: arrow.x - w / 2 - 1,
+        ...(up ? { top: 1 - h } : { bottom: 1 - h, transform: 'rotate(180deg)' }),
+      }}
+    >
+      <path d={`M${w / 2} 0.5 L${w - 0.5} ${h} L0.5 ${h} Z`} fill="var(--color-card)" />
+      <path
+        d={`M0.5 ${h} L${w / 2} 0.5 L${w - 0.5} ${h}`}
+        fill="none"
+        stroke="var(--color-line-strong)"
+        strokeWidth={1}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
   )
 }

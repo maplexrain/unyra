@@ -31,6 +31,7 @@ import type { UserInfoOps } from './userInfo'
 import type { UiOps } from './ui'
 import type { BrowserOps } from './browser'
 import type { SettingOps } from './setting'
+import type { AgentScheduleOps } from './agentSchedule'
 
 /**
  * All host capabilities the sandbox uses.
@@ -253,6 +254,12 @@ export interface SandboxOptions {
    * Shared by both role and work layers.
    */
   setting?: SettingOps
+  /**
+   * Scheduled agent starts (api.agentSchedule.*): role layer ONLY — never injected into the work
+   * layer. Each agent's schedules are stored independently and fire by injecting the purpose
+   * directly into that agent's role layer without going through chat channels.
+   */
+  agentSchedule?: AgentScheduleOps
 }
 
 

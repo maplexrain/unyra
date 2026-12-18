@@ -44,6 +44,11 @@ import { planSelectionAction, type SelectionMenuActionKey } from '../selection/s
 import type { SurfaceAnnotationStore } from '../surface/useSurfaceSelection'
 import type { SelectionMenuItem } from '../selection/SelectionMenuCard'
 import {
+  SELECTION_METRICS,
+  selectionArrowFor,
+  type SelectionArrow,
+} from '../../../../shared/selectionMenuDefs'
+import {
   buildSelectionAnchor,
   findExistingGuestAnnotation,
   type GuestBrowseRect,
@@ -129,6 +134,7 @@ export function useGuestBrowseSurface(opts: GuestBrowseSurfaceOptions): GuestBro
   const [tip, setTip] = useState<TipState | null>(null)
   const [chat, setChat] = useState<{ id: string; glossId: string; term: string; anchor?: { x: number; y: number } } | null>(null)
   const menuRef = useRef<HTMLDivElement | null>(null)
+  const [menuArrow, setMenuArrow] = useState<SelectionArrow | null>(null)
   const tipHideTimerRef = useRef<number>(0)
   /** True while the host-rendered GlossPanel itself is hovered (guest mouseleave can arrive after mouseenter) */
   const tipPanelHoverRef = useRef(false)
@@ -394,12 +400,17 @@ export function useGuestBrowseSurface(opts: GuestBrowseSurfaceOptions): GuestBro
     const menuH = el.offsetHeight
     const vw = window.innerWidth
     const vh = window.innerHeight
+    const gap = SELECTION_METRICS.gapToSelection
+    const margin = SELECTION_METRICS.viewportMargin
     const r = sel.rect
-    const left = clamp(r.left + r.width / 2 - menuW / 2, 8, Math.max(8, vw - menuW - 8))
-    let top = r.top - menuH - 8
-    if (top < 8) top = Math.min(r.top + r.height + 8, vh - menuH - 8)
+    const left = clamp(r.left + r.width / 2 - menuW / 2, margin, Math.max(margin, vw - menuW - margin))
+    const aboveTop = r.top - menuH - gap
+    const belowTop = r.top + r.height + gap
+    const placeAbove = aboveTop >= margin
+    let top = placeAbove ? aboveTop : Math.min(belowTop, vh - menuH - margin)
     el.style.left = `${left}px`
-    el.style.top = `${Math.max(8, top)}px`
+    el.style.top = `${Math.max(margin, top)}px`
+    setMenuArrow(selectionArrowFor(placeAbove ? 'bottom' : 'top', r.left + r.width / 2, left, menuW))
   }, [sel])
 
   useSelectionMenuHotkeys(menuRef, Boolean(sel))
@@ -646,6 +657,7 @@ export function useGuestBrowseSurface(opts: GuestBrowseSurfaceOptions): GuestBro
       menu={surfaceMenu}
       menuRef={menuRef}
       menuClosing={false}
+      arrow={menuArrow}
       runAction={(key: MenuAction['key']) => runAction(key)}
       onClose={dismissMenu}
       {...(resolvedExtra && resolvedExtra.length ? { extraItems: resolvedExtra } : {})}

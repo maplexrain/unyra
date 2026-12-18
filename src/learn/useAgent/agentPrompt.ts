@@ -39,8 +39,7 @@ export function assembleTurnEntry(io: {
   wfParams?: Record<string, string | number>
   context?: string
   quote?: MessageQuote
-  attached: { images: MessageImage[]; error?: string }
-  attachedFiles: { files: MessageFile[]; error?: string }
+  attached: { images: MessageImage[]; files: MessageFile[]; error?: string }
   /** Fixed id for this turn's reply: the in-flight marker and the streaming slot both claim by it */
   assistantId: string
   /**
@@ -54,7 +53,7 @@ export function assembleTurnEntry(io: {
   /** Which channel this user message came from (history supplements source / timestamp in model context from this) */
   channel?: ChannelStamp
 }): { conv: Conversation; agentSettings: AgentSettings; teacherSystem: string } {
-  const { trimmed, hidden, mark, wfParams, context, quote, attached, attachedFiles, assistantId } = io
+  const { trimmed, hidden, mark, wfParams, context, quote, attached, assistantId } = io
   const voice = io.voice ?? 'tutor'
   /** Content-generation voice (mentor / exam author / designer): injects the learner profile */
   const isContent = CONTENT_VOICES.has(voice)
@@ -99,7 +98,7 @@ export function assembleTurnEntry(io: {
     ...(extraContext ? { context: extraContext } : {}),
     ...(quote ? { quote } : {}),
     ...(attached.images.length ? { images: attached.images } : {}),
-    ...(attachedFiles.files.length ? { files: attachedFiles.files } : {}),
+    ...(attached.files.length ? { files: attached.files } : {}),
   }
   const agentSettings = loadAgentSettings()
   /** External agents take prompt and strategy by their own entity id; built-in role by voice id */

@@ -16,6 +16,7 @@
  * and tests.
  */
 import type { ConversationMessage } from '../types'
+import { attachmentMetaLines, isTempAttachmentPath, tempAttachmentToolHint } from '../attachmentMeta'
 
 /** Max user messages carried verbatim per work.send: more dilutes the task focus */
 export const MAX_REFERENCED_MESSAGES = 4
@@ -56,15 +57,19 @@ export function normalizeRefMessageIds(input: { refMessageIds?: unknown; message
   return uniq.slice(0, MAX_REFERENCED_MESSAGES)
 }
 
-/** Attachment summary in the reference block: only "whether there is one, and what it is called"; bytes stay in the role session */
+/**
+ * Attachment metadata in the reference block. Temp-directory attachments carry their tool path /
+ * MIME / size / dimensions so the work layer can read them on demand with api.files.read / api.see.
+ */
 function attachmentsNoteOf(message: ConversationMessage): string {
-  const images = message.images?.length ?? 0
-  const files = message.files?.length ?? 0
-  if (!images && !files) return ''
-  const parts: string[] = []
-  if (images) parts.push(`${images} image(s)`)
-  if (files) parts.push(`${files} file(s): ${(message.files ?? []).map((f) => f.name || f.path).join(', ')}`)
-  return parts.join('; ')
+  const images = message.images ?? []
+  const files = message.files ?? []
+  if (!images.length && !files.length) return ''
+  const lines = attachmentMetaLines(images, files)
+  const hasTemp =
+    images.some((img) => isTempAttachmentPath(img.path)) || files.some((f) => isTempAttachmentPath(f.path))
+  const body = lines.join('; ')
+  return hasTemp ? `${body}\n(${tempAttachmentToolHint('work')})` : body
 }
 
 /**

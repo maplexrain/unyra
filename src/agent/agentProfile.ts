@@ -274,7 +274,7 @@ export const WORK_DOMAIN_PLANES: Record<AgentVoice, AgentApiPlane> = {
  * the role's loop does not wait for the answer. `help` is always present, added separately at
  * render; `agent` offers only a read-only roster.
  */
-export const ROLE_FIXED_GROUPS = ['node', 'memory', 'tmp', 'web', 'work', 'chat', 'agent', 'delivery', 'workflow', 'fileSpec', 'setting'] as const
+export const ROLE_FIXED_GROUPS = ['node', 'memory', 'tmp', 'web', 'work', 'chat', 'agent', 'delivery', 'workflow', 'fileSpec', 'setting', 'agentSchedule'] as const
 /** Role fixed top-level: context-compaction handoff + everyone's base capability see / fetch (ask moved to the work layer) */
 export const ROLE_FIXED_TOP_LEVEL = ['see', 'compact', 'fetch'] as const
 
@@ -330,7 +330,7 @@ export function agentRuntimeApiMethods(voice: AgentVoice): Record<string, string
  * matching channel's bubble; it hands back to the role via host.send, and the role decides how to
  * speak to the user.
  */
-const WORK_EXCLUDED_GROUPS: ReadonlySet<string> = new Set(['work', 'chat', 'ui', 'delivery'])
+const WORK_EXCLUDED_GROUPS: ReadonlySet<string> = new Set(['work', 'chat', 'ui', 'delivery', 'agentSchedule'])
 const WORK_EXCLUDED_TOP_LEVEL: ReadonlySet<string> = new Set(['tiktok'])
 
 export function workPlaneOfRole(voice: AgentVoice): AgentApiPlane {
@@ -385,7 +385,7 @@ export function workRuntimeApiAllow(
   opts?: { sharedOnly?: boolean },
 ): string[] {
   const plane = opts?.sharedOnly ? WORK_FIXED_PLANE : WORK_API_PLANES[role]
-  return [...plane.groups.filter((g) => g !== 'core'), ...plane.topLevel, ...(additions ?? []).filter((g) => g && g !== 'core')]
+  return [...plane.groups.filter((g) => g !== 'core'), ...plane.topLevel, ...(additions ?? []).filter((g) => g && g !== 'core' && g !== 'agentSchedule')]
     .filter((name, index, all) => all.indexOf(name) === index)
 }
 

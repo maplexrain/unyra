@@ -27,6 +27,10 @@ import type {
   LanRequestFileResult,
   LanServerStatus,
   LanUploadedFile,
+  LinkChatRequest,
+  LinkChatResponse,
+  LinkPairingStartResult,
+  LinkServerStatus,
   McpCallRequest,
   McpCallResult,
   ProjectFsRequest,
@@ -83,6 +87,7 @@ export function createWebBridge(ops: BridgeOps): Pick<
   | 'pickProjectDirectory'
   | 'base'
   | 'lan'
+  | 'link'
   | 'tools'
 > {
   const { call, send, on, isWeb } = ops
@@ -263,6 +268,26 @@ export function createWebBridge(ops: BridgeOps): Pick<
           on<[LanDeviceInfo[]]>('lan:devices-changed', cb),
       }
 
+  const link: NativeBridge['link'] | undefined = isWeb
+    ? undefined
+    : {
+        getStatus: (): Promise<LinkServerStatus> => call('link:status'),
+        searchDevices: (): Promise<LinkServerStatus> => call('link:search'),
+        startPairing: (deviceId: string): Promise<LinkPairingStartResult> =>
+          call('link:start-pairing', deviceId),
+        cancelPairing: (sessionId?: string): Promise<boolean> => call('link:cancel-pairing', sessionId),
+        unpairDevice: (deviceId: string): Promise<boolean> => call('link:unpair', deviceId),
+        onStatusChange: (cb: (status: LinkServerStatus) => void) =>
+          on<[LinkServerStatus]>('link:status-changed', cb),
+        chat: {
+          onRequest: (cb: (req: LinkChatRequest) => void) =>
+            on<[LinkChatRequest]>('link:chat-request', cb),
+          respond: async (res: LinkChatResponse): Promise<void> => {
+            await call('link:chat-response', res)
+          },
+        },
+      }
+
   const webCaptureFallback = async (): Promise<ScreenCaptureResult> => {
     if (typeof navigator !== 'undefined' && navigator.mediaDevices?.getDisplayMedia) {
       try {
@@ -385,6 +410,7 @@ export function createWebBridge(ops: BridgeOps): Pick<
     pickProjectDirectory,
     base,
     lan,
+    link,
     tools,
   }
 }

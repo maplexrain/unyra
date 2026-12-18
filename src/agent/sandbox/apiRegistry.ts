@@ -624,6 +624,25 @@ setting.set(id, options, description?) validates options against the module sche
     ],
   ),
 
+  g(
+    'agentSchedule',
+    'Agent scheduled starts',
+    'Role layer ONLY: schedule this agent to start itself later (api.agentSchedule.list / create / cancel).',
+    `定时启动：让当前智能体在将来的某个时间自动启动一次/多次。**只能用 role 层设置**；每个智能体的定时启动互相独立，归属于当前智能体。
+- 每次启动**必须**提供启动目的 purpose（说明到点要做什么）；
+- 两种模式任选其一：
+  1. 间隔启动：count（启动次数）+ intervalMinutes（每隔多少分钟），可选 firstAt（首次启动时间，默认从现在起算一个间隔后）；
+  2. 指定时间单次启动：at（ISO 时间 / 毫秒时间戳）或 date（YYYY-MM-DD）+ time（HH:mm）。
+- 到点后，宿主会把 purpose 作为一条指令**直接注入当前智能体的 role 层**并开始一轮工作，不走聊天通道（不会产生用户消息或群聊消息）。
+- 需要取消时用 agentSchedule.cancel(id)。`,
+    [
+      a('list', 'agentSchedule.list()', 'List this agent\'s own scheduled starts and their state', 'Returns { ok, agentId, schedules: [{ id, purpose, mode, count?, intervalMinutes?, at?, runs, nextAt, status, summary, lastError? }] }. Each agent only sees its own schedules.', `const { schedules } = await api.agentSchedule.list()`),
+      a('create', 'agentSchedule.create({ purpose, mode?, count?, intervalMinutes?, firstAt?, at?, date?, time? })', 'Create a scheduled start for this agent', 'purpose is required (what to do when it fires). Interval mode: pass count (1..1000) + intervalMinutes (every N minutes), optional firstAt (ISO string / epoch ms); mode defaults to "interval" when at/date are absent. One-off mode: pass mode:"at" with at (ISO string / epoch ms) or date "YYYY-MM-DD" + time "HH:mm" (future local time). Returns { ok, schedule, summary, description } or { ok:false, error }.', `await api.agentSchedule.create({ purpose: "检查今日学习计划并给出提醒", count: 3, intervalMinutes: 60 })
+await api.agentSchedule.create({ purpose: "整理本周错题", mode: "at", date: "2026-12-20", time: "09:00" })`, { trap: 'purpose is mandatory — a schedule without a purpose is rejected; at/date+time must be in the future; only the role layer can call this; it does not post any chat message until you later decide to notify.' }),
+      a('cancel', 'agentSchedule.cancel(id)', 'Cancel an active scheduled start by id', 'id is the schedule id returned by create / list. Returns { ok, schedule, summary } or { ok:false, error }.', `await api.agentSchedule.cancel(schedule.id)`),
+    ],
+  ),
+
   /* ---------- Compat / internal: not in the Worker list ---------- */
 ]
 

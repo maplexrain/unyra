@@ -37,7 +37,7 @@ import type { LearnStore } from '../types'
 import { conversationById, nodeById } from '../v4/view'
 import type { BrowserDeps } from '../web/browserOps'
 import { TURN_FLUSH_MS, upsertAssistantInFlight } from '../agent/inflight'
-import { transferPendingFiles, transferPendingImages } from '../agent/transfer'
+import { savePendingToTemp } from '../agent/tempFiles'
 import type { AgentRunTarget, AgentUiDeps } from '../agent/sandboxOps'
 import { activeMessages } from '../compact'
 import { missingPromptModules, promptModuleMessage, type PromptModule } from '../ai/promptModules'
@@ -62,6 +62,8 @@ import { useAgentQueue } from './queue'
 import { useAgentActions } from './actions'
 import { useAskControls } from './askControls'
 import { useWorkControls } from './workControls'
+import { setMobileAgentRuntime } from '../mobileChat/runtime'
+import { startAgentScheduleRuntime, stopAgentScheduleRuntime } from '../agentSchedule/runtime'
 
 /**
  * Bind the Agent runtime to the learning store.
@@ -136,6 +138,11 @@ export function useAgent(opts: {
     setWorkRuns,
     workManagersRef,
   } = useAgentSlots()
+  // Expose live running / streaming slots to the LAN mobile chat bridge (read outside React).
+  useEffect(() => {
+    setMobileAgentRuntime({ running, streams: streaming })
+  }, [running, streaming])
+  useEffect(() => () => setMobileAgentRuntime(null), [])
   const onNeedKeyRef = useRef(onNeedKey)
   /** A notice like transfer failure must be sayable, but must not enter runTurn's dependencies (the callback is fresh every render) */
   const onNoticeRef = useRef(opts.onNotice)
@@ -278,14 +285,11 @@ export function useAgent(opts: {
         .filter((x) => x.image)
         .map((x) => ({ id: x.id, name: x.name, bytes: x.bytes, file: x.image as File, previewUrl: '' }))
       const allImages = [...(pending ?? []), ...imageFiles]
-      const attached = allImages.length
-        ? await transferPendingImages(getLatest, set, target.goalId, allImages)
-        : { images: known?.images ?? ([] as MessageImage[]), error: undefined }
       const docFiles = (files ?? []).filter((x) => !x.image)
-      const attachedFiles = docFiles.length
-        ? await transferPendingFiles(getLatest, set, target.goalId, docFiles)
-        : { files: known?.files ?? ([] as MessageFile[]), error: undefined }
-      if (attachedFiles.error) onNoticeRef.current?.(attachedFiles.error)
+      const attached = allImages.length || docFiles.length
+        ? await savePendingToTemp(target.goalId, allImages, docFiles)
+        : { images: known?.images ?? ([] as MessageImage[]), files: known?.files ?? ([] as MessageFile[]), error: undefined }
+      if (attached.error) onNoticeRef.current?.(attached.error)
 
       /**
        * Voice's final source of truth is the **conversation**: if the conversation already exists
@@ -317,7 +321,7 @@ export function useAgent(opts: {
       if (voice !== 'tutor' && !conv.voice) conv = { ...conv, voice }
       // Entry assembly (current user message + persona / format / profile refills, plus system prompt
       // freezing and inflight marker) lives entirely in assembleTurnEntry; here only the assembled conversation comes back and is persisted.
-      const entry = assembleTurnEntry({ trimmed, hidden, mark, wfParams, context, quote, attached, attachedFiles, assistantId, voice, conv, ...(channel ? { channel } : {}) })
+      const entry = assembleTurnEntry({ trimmed, hidden, mark, wfParams, context, quote, attached, assistantId, voice, conv, ...(channel ? { channel } : {}) })
       conv = entry.conv
       /**
        * The private page reads channels, not messages: the user's own images/files are only
@@ -325,7 +329,7 @@ export function useAgent(opts: {
        * user envelope writes text first only. After transfer, attachments join that same envelope
        * and the bubble draws the grid; a pure-attachment message also turns visible here.
        */
-      conv = withUserEnvelopeAttachments(conv, channel, attached.images, attachedFiles.files)
+      conv = withUserEnvelopeAttachments(conv, channel, attached.images, attached.files)
       // Procedure modules injected with the instruction on workflow trigger (the registered
       // workflow's prompt field): inserted as a hidden assistant declaration before the current
       // instruction — declaration on the assistant side, instruction on the user side (see
@@ -714,6 +718,30 @@ export function useAgent(opts: {
             : undefined,
         )
       },
+      startInjectedRoleTurn: (req) => {
+        if (!hasApiKey(loadAiSettings())) return false
+        const conv = conversationById(getLatest(), req.conversationId)
+        const goal = conv?.goalId
+        if (!conv || !goal) return false
+        const voice: AgentVoice = req.role ?? roleOfConversation(conv) ?? 'tutor'
+        // hidden=true keeps the divider/bubble path (no channel envelope) while still entering the model context
+        void runTurn(
+          {
+            goalId: goal,
+            nodeId: null,
+            conversationId: req.conversationId,
+            voice,
+          },
+          req.text,
+          true,
+          req.context,
+          undefined,
+          undefined,
+          undefined,
+          req.mark ?? '定时启动',
+        )
+        return true
+      },
       appendChannel: (convId, envelope) => {
         const cur = conversationById(getLatest(), convId)
         if (cur) {
@@ -742,7 +770,11 @@ export function useAgent(opts: {
   })
   useEffect(() => {
     setRoleWorkDispatcher(() => dispatcherRef.current)
-    return () => setRoleWorkDispatcher(null)
+    startAgentScheduleRuntime()
+    return () => {
+      stopAgentScheduleRuntime()
+      setRoleWorkDispatcher(null)
+    }
   }, [])
 
   /**

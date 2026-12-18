@@ -1,26 +1,31 @@
 // @vitest-environment happy-dom
 /**
- * Group chat with attachments: the bridge transfers files first, then drops the refs into
- * the group message and the role inbound request. The transfer itself is covered by the
- * learn/agent/transfer unit tests; here only "order and refs" are verified.
+ * Group chat with attachments: the bridge saves files into the goal temp directory, then drops
+ * metadata-only refs (alias path + type/size) into the group message and role inbound. The agent
+ * reads contents on demand via tools; the saving itself is covered by tempFiles tests.
  */
 import { createElement, act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-vi.mock('../src/learn/agent/transfer', () => ({
-  transferPendingImages: vi.fn(async (_get, _set, _goal, pending: { name: string }[]) => ({
-    images: pending.map((p, i) => ({
+vi.mock('../src/learn/agent/tempFiles', () => ({
+  savePendingToTemp: vi.fn(async (goalId: string, images: { name: string }[], files: { name: string }[]) => ({
+    images: images.map((p, i) => ({
       id: `stored-img-${i}`,
       name: p.name,
-      rel: `static/stored-img-${i}.png`,
+      rel: `goals/${goalId}/files/temp/stored-img-${i}.png`,
+      path: `@files/temp/stored-img-${i}.png`,
       mime: 'image/png',
       bytes: 10,
     })),
-    error: undefined,
-  })),
-  transferPendingFiles: vi.fn(async (_get, _set, _goal, pending: { name: string }[]) => ({
-    files: pending.map((p, i) => ({ name: p.name, rel: `static/stored-file-${i}.txt`, bytes: 20, binary: false })),
+    files: files.map((p, i) => ({
+      name: p.name,
+      rel: `goals/${goalId}/files/temp/stored-file-${i}.txt`,
+      path: `@files/temp/stored-file-${i}.txt`,
+      mime: 'text/plain',
+      bytes: 20,
+      binary: false,
+    })),
     error: undefined,
   })),
 }))
@@ -29,7 +34,7 @@ import { getGroupChatMessages } from '../src/learn/groupChat'
 import type { PendingFile, PendingImage } from '../src/agent/types'
 import { resetChannelRegistry, setRoleWorkDispatcher, type RoleTurnRequest } from '../src/learn/roleWork/dispatch'
 import { setGroupTriageRunner } from '../src/learn/roleWork/groupTriage'
-import { transferPendingImages } from '../src/learn/agent/transfer'
+import { savePendingToTemp } from '../src/learn/agent/tempFiles'
 import type { LearnStore } from '../src/learn/types'
 import { useGroupChatBridge, type GroupChatBridge } from '../src/components/learn/workspace/useGroupChatBridge'
 
@@ -49,7 +54,7 @@ describe('群聊附件', () => {
     resetChannelRegistry()
   })
 
-  it('带附件发送：先转存，再把 images / files 引用放进群消息与 role 入站', async () => {
+  it('带附件发送：先落到临时目录，再把 images / files 元信息引用放进群消息与 role 入站', async () => {
     let current = { conversations: [] } as unknown as LearnStore
     const set = (next: LearnStore): void => {
       current = next
@@ -84,12 +89,16 @@ describe('群聊附件', () => {
       files: [pendingFile],
     })
     expect(ok).toBe(true)
+    expect(savePendingToTemp).toHaveBeenCalledWith('g-attach', [pendingImage], [pendingFile])
     expect(started).toHaveLength(1)
     expect(started[0]!.images?.map((i) => i.name)).toEqual(['猫.png'])
+    expect(started[0]!.images?.[0]?.path).toBe('@files/temp/stored-img-0.png')
     expect(started[0]!.files?.map((f) => f.name)).toEqual(['说明.txt'])
+    expect(started[0]!.files?.[0]?.path).toBe('@files/temp/stored-file-0.txt')
     const logged = getGroupChatMessages().find((m) => m.goalId === 'g-attach')
-    expect(logged?.attachments?.images?.[0]?.rel).toBe('static/stored-img-0.png')
-    expect(logged?.attachments?.files?.[0]?.rel).toBe('static/stored-file-0.txt')
+    expect(logged?.attachments?.images?.[0]?.rel).toBe('goals/g-attach/files/temp/stored-img-0.png')
+    expect(logged?.attachments?.images?.[0]?.path).toBe('@files/temp/stored-img-0.png')
+    expect(logged?.attachments?.files?.[0]?.rel).toBe('goals/g-attach/files/temp/stored-file-0.txt')
     act(() => {
       root.unmount()
     })
@@ -118,7 +127,7 @@ describe('群聊附件', () => {
         }),
       )
     })
-    vi.mocked(transferPendingImages).mockResolvedValueOnce({ images: [], error: '图片存盘失败' })
+    vi.mocked(savePendingToTemp).mockResolvedValueOnce({ images: [], files: [], error: '图片存盘失败' })
 
     await expect(
       bridge!.send('@导师龟 看附件', ['tutor'], undefined, { images: [pendingImage] }),

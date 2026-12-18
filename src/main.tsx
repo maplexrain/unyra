@@ -14,6 +14,7 @@ import { loadUiLocale } from './lib/uiLocale'
 import { reportStartupMarks, startupMark } from './lib/startupTrace'
 import { allProviderBaseUrls } from './ai/settings'
 import { syncProxyHosts } from './ai/http'
+import { installMobileChatBridge } from './learn/mobileChat/bridge'
 
 /**
  * Startup: read the user, session, and current user's data into memory first, then render the first
@@ -115,6 +116,9 @@ if (inDevConsole) {
       // A one-step-late list makes startup-time requests (e.g. fetching the model list) get 403.
       // The current user's config is already loaded at this point, so compute with it directly.
       void syncProxyHosts(allProviderBaseUrls())
+
+      // LAN mobile app chat bridge: answer list / thread / send requests from the live Agent runtime.
+      installMobileChatBridge()
 
       root.render(
         <StrictMode>

@@ -28,6 +28,7 @@ import { installSee } from './api/see'
 import { installUi } from './api/ui'
 import { installRoleWork } from './api/roleWork'
 import { installSetting } from './api/setting'
+import { installAgentSchedule } from './api/agentSchedule'
 import { installFiles } from './api/files'
 import { installProcess } from './api/process'
 import { installPathList } from './api/pathList'
@@ -111,6 +112,8 @@ export function buildApi(opts: SandboxOptions, log: SandboxCall[] = []): BuiltAp
   installRoleWork(api, opts, log)
   // Setting module center: setting.list / setting.search / setting.set (role + work)
   installSetting(api, opts, log)
+  // Scheduled starts: agentSchedule.list / create / cancel (role layer ONLY — opts.agentSchedule is not set on work)
+  installAgentSchedule(api, opts, log)
   // Real filesystem domain: files.* (the path mapping and chat.json hard block sensitive rules are in api/files.ts)
   installFiles(api, opts, log)
 

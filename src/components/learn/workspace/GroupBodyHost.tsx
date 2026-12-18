@@ -22,13 +22,27 @@
  * State changes always go in effects: mutating a module-level signal during render makes the
  * same tree change state twice in one frame.
  */
-import { useEffect, useSyncExternalStore } from 'react'
+import { useEffect, useState, useSyncExternalStore } from 'react'
 import { groupOf } from '../../../learn/groups'
 import { readRecentTabs } from '../../../learn/resident'
 import type { GroupBodyCtx } from './GroupBodyCtx'
-import { closeAgentPane, getAgentPane, paneFallbackTabId, setAgentPaneTab, subscribeAgentPane } from './agentPane'
+import {
+  agentPaneOpenedAt,
+  closeAgentPane,
+  getAgentPane,
+  paneFallbackTabId,
+  setAgentPaneTab,
+  subscribeAgentPane,
+} from './agentPane'
 import { openIntoSidePane } from './openIntoSidePane'
 import { renderGroupBody } from './GroupBody'
+
+/**
+ * Grace window for a pane that was just handed a tab. Within it, invariant 2 waits instead of
+ * collapsing: the click that opened the tab also writes the store, and a render that still holds
+ * the previous document snapshot would otherwise fold the pane away the instant it appeared.
+ */
+const PANE_OPEN_GRACE_MS = 600
 
 export function GroupBodyHost({ ctx }: { ctx: GroupBodyCtx }) {
   const pane = useSyncExternalStore(subscribeAgentPane, getAgentPane, getAgentPane)
@@ -36,6 +50,7 @@ export function GroupBodyHost({ ctx }: { ctx: GroupBodyCtx }) {
   const activeTab = group?.tabs.find((t) => t.id === group.active) ?? null
   const activeKind = activeTab?.ref.kind ?? null
   const paneTabAlive = Boolean(pane.tabId && group?.tabs.some((t) => t.id === pane.tabId))
+  const [, bump] = useState(0)
 
   // Invariants 1 / 2
   useEffect(() => {
@@ -45,6 +60,12 @@ export function GroupBodyHost({ ctx }: { ctx: GroupBodyCtx }) {
       return
     }
     if (paneTabAlive) return
+    // Just opened: the tab may not be visible in this render's document snapshot yet. Wait one
+    // grace window, then judge again on a fresh render (see PANE_OPEN_GRACE_MS).
+    if (Date.now() - agentPaneOpenedAt() < PANE_OPEN_GRACE_MS) {
+      const timer = setTimeout(() => bump((n) => n + 1), PANE_OPEN_GRACE_MS)
+      return () => clearTimeout(timer)
+    }
     /*
      * That side-pane tab was closed: **close the pane only when none remain** (user 2026-12-02).
      * If a tab remains, switch the right column to it — previously the pane always closed here,
@@ -91,7 +112,7 @@ export function GroupBodyHost({ ctx }: { ctx: GroupBodyCtx }) {
    */
   const paneReady = pane.open && activeKind === 'agentTeam'
   const chatTabId = activeTab?.id ?? ''
-  const intoPane = (open: () => void) =>
+  const intoPane = (open: () => string | null | void) =>
     openIntoSidePane({ getLatest: ctx.getLatest, set: ctx.set }, { groupId: ctx.groupId, chatTabId, open })
   const paneCtx: GroupBodyCtx = {
     ...ctx,

@@ -32,6 +32,7 @@ import { bootstrapUsers } from '../user/store'
 import { reconcileBackgroundAssets } from '../user/background'
 import { restoreSession, type Session } from '../user/session'
 import { hydrateLearnStore } from '../learn/store'
+import { hydrateAgentSchedules } from '../learn/agentSchedule/store'
 import { autoMigrateIfNeeded } from './migration/autoMigrate'
 import { loadPlugins } from './plugins'
 import { startupMark } from './startupTrace'
@@ -77,6 +78,8 @@ export async function enterUserScope(uid: string | null): Promise<void> {
     await autoMigrateIfNeeded(uid)
   }
   await hydrateLearnStore(uid)
+  // Agent scheduled starts follow the user (users/{uid}/agent-schedules.json, learn/agentSchedule)
+  await hydrateAgentSchedules(uid)
   // Design / classroom external TSX components (users/{uid}/doc-design/*.tsx): scanned before the first frame, hot-reload enabled.
   // Must run after hydrateLearnStore: in-user relative paths depend on setUserScope(uid).
   await hydrateExternalModules()

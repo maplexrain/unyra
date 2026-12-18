@@ -26,6 +26,8 @@ import structureTour from './structure-tour'
 import agentSettingsExtra from './agent-settings-extra'
 import agentPush from './agent-push'
 import settingCenter from './setting-center'
+import lanLink from './lan-link'
+import mobileChat from './mobile-chat'
 import libUi from './lib-ui'
 import plugins from './plugins'
 import notifyUi from './notify-ui'
@@ -68,4 +70,6 @@ export const en: Record<string, string> = {
   ...agentSettingsExtra,
   ...agentPush,
   ...settingCenter,
+  ...lanLink,
+  ...mobileChat,
 }
