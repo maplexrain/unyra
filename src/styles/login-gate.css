@@ -1,0 +1,391 @@
+/*
+ * Login gate ("启明") — the sign-in gate (right column): frosted card with cursor border
+ * spotlight, header, compact language popover, hint bar, segmented mode switch, mode panel.
+ */
+
+/* ---------- Gate (right) ---------- */
+
+.login-gate-wrap {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  max-width: 470px;
+  justify-self: end;
+  animation: login-rise 0.8s cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation-delay: 120ms;
+}
+
+/* Two sheets tucked behind the gate: they fan out a little when the pointer enters the stack */
+.login-gate-wrap::before,
+.login-gate-wrap::after {
+  content: '';
+  position: absolute;
+  inset: 16px 6px 2px 6px;
+  z-index: -1;
+  border-radius: 28px;
+  border: 1px solid color-mix(in srgb, var(--color-line-strong) 70%, transparent);
+  background: color-mix(in srgb, var(--color-card) 55%, transparent);
+  transition: transform 0.55s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.3s;
+}
+
+.login-gate-wrap::before {
+  transform: rotate(-2.4deg) translate3d(-6px, 4px, 0);
+  opacity: 0.72;
+}
+
+.login-gate-wrap::after {
+  transform: rotate(1.8deg) translate3d(7px, 6px, 0);
+  opacity: 0.5;
+}
+
+.login-gate-wrap:hover::before {
+  transform: rotate(-3.6deg) translate3d(-11px, 2px, 0);
+}
+
+.login-gate-wrap:hover::after {
+  transform: rotate(3deg) translate3d(12px, 4px, 0);
+}
+
+.login-gate {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: clamp(20px, 2.3vw, 28px);
+  border-radius: 28px;
+  border: 1px solid color-mix(in srgb, var(--color-line-strong) 78%, transparent);
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--color-card) 93%, transparent),
+    color-mix(in srgb, var(--color-card) 83%, transparent)
+  );
+  box-shadow:
+    0 1px 0 color-mix(in srgb, #fff 55%, transparent) inset,
+    0 36px 70px -34px color-mix(in srgb, var(--color-ink) 55%, transparent),
+    0 12px 24px -18px color-mix(in srgb, var(--color-ink) 35%, transparent);
+  backdrop-filter: blur(24px) saturate(1.08);
+  animation: login-gate-in 0.85s cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation-delay: 200ms;
+}
+
+/* Cursor spotlight tracing the border */
+.login-gate::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  padding: 1.5px;
+  border-radius: inherit;
+  background: radial-gradient(
+    280px circle at var(--lx, 50%) var(--ly, 0%),
+    color-mix(in srgb, var(--color-seal) 80%, transparent),
+    transparent 72%
+  );
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  mask-composite: exclude;
+  opacity: 0;
+  transition: opacity 0.35s ease;
+  pointer-events: none;
+}
+
+.login-gate:hover::before {
+  opacity: 1;
+}
+
+.login-gate__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.login-gate__title {
+  min-width: 0;
+}
+
+.login-gate__h {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 22px;
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+  color: var(--color-ink-strong);
+}
+
+.login-gate__h::before {
+  content: '';
+  width: 8px;
+  height: 8px;
+  flex-shrink: 0;
+  border-radius: 2px;
+  background: var(--color-seal);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-seal) 16%, transparent);
+  transform: rotate(45deg);
+}
+
+.login-gate__sub {
+  margin: 6px 0 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--color-ink-faint);
+}
+
+/* ---------- Language menu ---------- */
+
+.login-lang {
+  position: relative;
+  flex-shrink: 0;
+}
+
+.login-lang__btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 10px 0 9px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--color-line) 90%, transparent);
+  background: color-mix(in srgb, var(--color-paper) 60%, transparent);
+  color: var(--color-ink-soft);
+  font-size: 11.5px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: border-color 0.2s, color 0.2s, background 0.2s, box-shadow 0.2s;
+}
+
+.login-lang__btn:hover {
+  border-color: color-mix(in srgb, var(--color-seal) 45%, transparent);
+  background: var(--color-card);
+  color: var(--color-ink-strong);
+  box-shadow: 0 6px 16px -12px color-mix(in srgb, var(--color-ink) 50%, transparent);
+}
+
+.login-lang__globe {
+  color: var(--color-seal);
+}
+
+.login-lang__cur {
+  max-width: 84px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.login-lang__chev {
+  color: var(--color-ink-faint);
+  transition: transform 0.25s cubic-bezier(0.3, 1.3, 0.4, 1);
+}
+
+.login-lang__chev.is-open {
+  transform: rotate(180deg);
+}
+
+.login-lang__pop {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 20;
+  width: 312px;
+  padding: 8px;
+  border-radius: 18px;
+  border: 1px solid color-mix(in srgb, var(--color-line-strong) 75%, transparent);
+  background: color-mix(in srgb, var(--color-card) 96%, transparent);
+  box-shadow:
+    0 24px 48px -20px color-mix(in srgb, var(--color-ink) 50%, transparent),
+    0 1px 0 color-mix(in srgb, #fff 45%, transparent) inset;
+  backdrop-filter: blur(18px);
+  transform-origin: top right;
+  animation: login-pop-in 0.22s cubic-bezier(0.2, 1.25, 0.3, 1) both;
+}
+
+.login-lang__grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.login-lang__item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  min-width: 0;
+  height: 34px;
+  padding: 0 9px;
+  border-radius: 10px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--color-ink-soft);
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.16s, color 0.16s, border-color 0.16s;
+  animation: login-fade-up 0.26s cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation-delay: calc(var(--i) * 14ms);
+}
+
+.login-lang__name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.login-lang__item:hover {
+  background: color-mix(in srgb, var(--color-paper) 80%, transparent);
+  color: var(--color-ink-strong);
+}
+
+.login-lang__item.is-active {
+  border-color: color-mix(in srgb, var(--color-seal) 38%, transparent);
+  background: color-mix(in srgb, var(--color-seal) 10%, transparent);
+  color: var(--color-seal-deep);
+  font-weight: 600;
+}
+
+.login-lang__check {
+  flex-shrink: 0;
+  color: var(--color-seal);
+}
+
+/* ---------- Hint ---------- */
+
+.login-hint {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  border: 1px solid color-mix(in srgb, var(--color-warn) 45%, transparent);
+  background: color-mix(in srgb, var(--color-warn) 12%, transparent);
+  color: var(--color-warn-deep);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.5;
+  animation: login-hint-in 0.45s cubic-bezier(0.2, 1.1, 0.3, 1) both;
+}
+
+.login-hint__icon {
+  margin-top: 2px;
+  flex-shrink: 0;
+}
+
+/* ---------- Segmented mode switch ---------- */
+
+.login-seg {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 2px;
+  padding: 4px;
+  border-radius: 15px;
+  border: 1px solid color-mix(in srgb, var(--color-line) 90%, transparent);
+  background: color-mix(in srgb, var(--color-paper) 55%, transparent);
+}
+
+.login-seg__thumb {
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  left: 4px;
+  width: calc(50% - 5px);
+  border-radius: 11px;
+  background: var(--color-card);
+  border: 1px solid color-mix(in srgb, var(--color-line-strong) 60%, transparent);
+  box-shadow: 0 6px 14px -10px color-mix(in srgb, var(--color-ink) 55%, transparent);
+  transition: transform 0.38s cubic-bezier(0.3, 1.35, 0.4, 1);
+}
+
+.login-seg__thumb.is-create {
+  transform: translateX(calc(100% + 2px));
+}
+
+.login-seg__btn {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 34px;
+  border: 0;
+  border-radius: 11px;
+  background: transparent;
+  color: var(--color-ink-faint);
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: color 0.2s;
+}
+
+.login-seg__btn svg {
+  color: var(--color-ink-faint);
+  transition: color 0.2s;
+}
+
+.login-seg__btn:hover {
+  color: var(--color-ink-soft);
+}
+
+.login-seg__btn.is-active {
+  color: var(--color-ink-strong);
+  font-weight: 600;
+}
+
+.login-seg__btn.is-active svg {
+  color: var(--color-seal);
+}
+
+.login-seg__count {
+  display: inline-grid;
+  place-items: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--color-seal) 12%, transparent);
+  color: var(--color-seal-deep);
+  font-size: 10.5px;
+  font-weight: 700;
+}
+
+/* ---------- Mode panel (re-keyed to replay the slide-in on every switch) ---------- */
+
+.login-panel {
+  animation: login-panel-in 0.38s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+
+/* ---------- Keyframes (gate & language) ---------- */
+
+@keyframes login-gate-in {
+  from { opacity: 0; transform: translate3d(0, 28px, 0) scale(0.965); }
+  to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+}
+
+@keyframes login-panel-in {
+  from { opacity: 0; transform: translate3d(0, 8px, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+
+@keyframes login-hint-in {
+  0% { opacity: 0; transform: translate3d(0, -6px, 0); }
+  55% { opacity: 1; transform: translate3d(1.5px, 0, 0); }
+  75% { transform: translate3d(-1.5px, 0, 0); }
+  100% { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+
+@keyframes login-pop-in {
+  from { opacity: 0; transform: translate3d(0, -6px, 0) scale(0.94); }
+  to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+}
+
+@keyframes login-fade-up {
+  from { opacity: 0; transform: translate3d(0, 5px, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
+}
