@@ -426,21 +426,6 @@ const dict: Record<string, string> = {
   '稍后': 'Later',
   '立即更新': 'Update now',
 
-  /* ---------- Sign-in hero (login redesign) ---------- */
-  '探索式学习': 'Exploratory learning',
-  '从一个问题出发，': 'Start from a question,',
-  '把知识连成网。': 'and grow a network of knowledge.',
-  '目标、概念、讲义、练习与课堂，一步步连成属于你的知识网络。':
-    'Goals, concepts, lecture notes, practice and classroom — step by step they grow into a knowledge network of your own.',
-  '讲义': 'Lecture notes',
-  '练习': 'Practice',
-  '目标驱动': 'Goal-driven',
-  '知识网络': 'Knowledge network',
-  '切换语言': 'Switch language',
-  '选择一个探索者继续，或开启新的旅程。':
-    'Pick an explorer to continue, or start a new journey.',
-  '登录方式': 'Sign-in method',
-
   /* ---------- Sign-in page and users ---------- */
   '登录后开始你的探索式学习。学习目标、知识节点与对话记录按用户分别保存。': 'Sign in to start exploratory learning. Goals, knowledge nodes and conversations are saved per user.',
   '选择已有用户': 'Choose existing user',
