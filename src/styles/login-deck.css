@@ -1,0 +1,499 @@
+/*
+ * Login gate ("启明") — explorer deck (glass cards, 3D tilt, vermilion seal on pick) and the
+ * new-explorer form (fields, API Key reveal, ink-seal CTA, local-first privacy note).
+ */
+
+/* ---------- Explorer deck ---------- */
+
+.login-deck {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.login-deck__label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  color: var(--color-ink-faint);
+}
+
+.login-deck__rule {
+  flex: 1;
+  height: 1px;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--color-line-strong) 75%, transparent), transparent);
+}
+
+.login-deck__grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 9px;
+  max-height: min(292px, 42vh);
+  padding: 2px;
+  margin: -2px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+
+.login-user-cell {
+  min-width: 0;
+  perspective: 640px;
+  animation: login-rise 0.55s cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation-delay: calc(var(--i) * 50ms + 110ms);
+}
+
+.login-user {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 64px;
+  padding: 10px 10px 10px 9px;
+  text-align: left;
+  border-radius: 17px;
+  border: 1px solid color-mix(in srgb, var(--color-line) 95%, transparent);
+  background: color-mix(in srgb, var(--color-paper) 52%, transparent);
+  cursor: pointer;
+  overflow: hidden;
+  transform: rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)) translate3d(0, var(--lift, 0px), 0);
+  transition: transform 0.22s cubic-bezier(0.2, 0.8, 0.3, 1), border-color 0.22s, background 0.22s, box-shadow 0.28s;
+  will-change: transform;
+}
+
+.login-user:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+
+.login-user:not(:disabled):hover,
+.login-user:not(:disabled):focus-visible {
+  --lift: -2px;
+  border-color: color-mix(in srgb, var(--color-seal) 55%, transparent);
+  background: var(--color-card);
+  box-shadow:
+    0 16px 30px -22px color-mix(in srgb, var(--color-ink) 70%, transparent),
+    0 0 0 3px color-mix(in srgb, var(--color-seal) 11%, transparent);
+}
+
+.login-user:focus-visible {
+  outline: none;
+}
+
+/* Pointer-tracking sheen */
+.login-user::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.25s;
+  background: radial-gradient(
+    120px circle at var(--mx, 50%) var(--my, 50%),
+    color-mix(in srgb, var(--color-seal) 15%, transparent),
+    transparent 70%
+  );
+}
+
+.login-user:not(:disabled):hover::after {
+  opacity: 1;
+}
+
+.login-user--new {
+  border-style: dashed;
+  border-color: color-mix(in srgb, var(--color-line-strong) 85%, transparent);
+  background: transparent;
+}
+
+.login-user--new:not(:disabled):hover {
+  border-style: dashed;
+}
+
+.login-user__avatar {
+  position: relative;
+  display: inline-flex;
+  flex-shrink: 0;
+  border-radius: 999px;
+  transition: transform 0.25s cubic-bezier(0.3, 1.4, 0.5, 1), box-shadow 0.25s;
+}
+
+.login-user:not(:disabled):hover .login-user__avatar {
+  transform: scale(1.06) rotate(-3deg);
+  box-shadow:
+    0 0 0 1.5px var(--color-card),
+    0 0 0 3px color-mix(in srgb, var(--color-seal) 62%, transparent);
+}
+
+.login-user__meta {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  line-height: 1.3;
+}
+
+.login-user__name {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--color-ink-strong);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transition: color 0.2s;
+}
+
+.login-user__sub {
+  margin-top: 2px;
+  font-size: 11px;
+  color: var(--color-ink-faint);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.login-user:not(:disabled):hover .login-user__name {
+  color: var(--color-seal-deep);
+}
+
+.login-user__go {
+  flex-shrink: 0;
+  margin-left: auto;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--color-line) 45%, transparent);
+  color: var(--color-ink-faint);
+  transition: background 0.22s, color 0.22s, transform 0.25s cubic-bezier(0.3, 1.4, 0.5, 1), opacity 0.2s;
+}
+
+.login-user:not(:disabled):hover .login-user__go {
+  background: var(--color-seal);
+  color: var(--color-card);
+  transform: translate3d(1px, -1px, 0) rotate(6deg);
+}
+
+.login-user__plus {
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 999px;
+  border: 1px dashed color-mix(in srgb, var(--color-line-strong) 95%, transparent);
+  background: color-mix(in srgb, var(--color-paper) 50%, transparent);
+  color: var(--color-ink-faint);
+  transition: border-color 0.2s, color 0.2s, background 0.2s, transform 0.3s cubic-bezier(0.3, 1.4, 0.5, 1);
+}
+
+.login-user--new:not(:disabled):hover .login-user__plus {
+  border-color: var(--color-seal);
+  background: color-mix(in srgb, var(--color-seal) 10%, transparent);
+  color: var(--color-seal);
+  transform: rotate(90deg);
+}
+
+/* Vermilion seal stamped over the card when it is picked */
+.login-user__stamp {
+  position: absolute;
+  top: 50%;
+  right: 9px;
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  margin-top: -21px;
+  border: 2.5px solid var(--color-seal);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--color-seal) 7%, var(--color-card));
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-seal) 10%, transparent);
+  color: var(--color-seal);
+  font-size: 21px;
+  font-weight: 800;
+  line-height: 1;
+  opacity: 0;
+  pointer-events: none;
+  transform: rotate(-10deg) scale(2.4);
+}
+
+.login-user.is-stamping {
+  border-color: var(--color-seal);
+  background: var(--color-card);
+  box-shadow:
+    0 0 0 4px color-mix(in srgb, var(--color-seal) 14%, transparent),
+    0 18px 32px -20px color-mix(in srgb, var(--color-seal) 60%, transparent);
+}
+
+.login-user.is-stamping .login-user__go {
+  opacity: 0;
+  transform: scale(0.5);
+}
+
+.login-user.is-stamping .login-user__avatar {
+  transform: scale(0.94);
+}
+
+.login-user.is-stamping .login-user__stamp {
+  animation: login-stamp 0.5s cubic-bezier(0.2, 0.85, 0.25, 1) both;
+}
+
+/* ---------- New-explorer form ---------- */
+
+.login-form {
+  display: flex;
+  flex-direction: column;
+  gap: 13px;
+}
+
+.login-form__title {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--color-ink-strong);
+}
+
+.login-form__title svg {
+  color: var(--color-seal);
+}
+
+.login-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.login-field__label {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--color-ink-soft);
+}
+
+.login-field__label-main {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.login-field__label-main svg {
+  color: var(--color-seal);
+}
+
+.login-field__opt {
+  font-size: 10.5px;
+  font-weight: 400;
+  color: var(--color-ink-faint);
+}
+
+.login-field__box {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 42px;
+  padding: 0 12px;
+  border-radius: 13px;
+  border: 1px solid color-mix(in srgb, var(--color-line-strong) 82%, transparent);
+  background: color-mix(in srgb, var(--color-paper) 58%, transparent);
+  transition: border-color 0.2s, box-shadow 0.25s, background 0.2s;
+}
+
+.login-field__box:focus-within {
+  border-color: var(--color-seal);
+  background: var(--color-card);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--color-seal) 12%, transparent);
+}
+
+.login-field__icon {
+  flex-shrink: 0;
+  color: var(--color-ink-faint);
+  transition: color 0.2s;
+}
+
+.login-field__box:focus-within .login-field__icon {
+  color: var(--color-seal);
+}
+
+.login-field__input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  border: 0;
+  outline: none;
+  background: transparent;
+  font-size: 13px;
+  color: var(--color-ink-strong);
+}
+
+.login-field__input::placeholder {
+  color: var(--color-ink-faint);
+}
+
+.login-field__input--mono {
+  font-family: var(--font-mono, ui-monospace, Consolas, monospace);
+  font-size: 12.5px;
+}
+
+.login-field__reveal {
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  margin-right: -4px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--color-ink-faint);
+  cursor: pointer;
+  transition: background 0.18s, color 0.18s;
+}
+
+.login-field__reveal:hover {
+  background: color-mix(in srgb, var(--color-line) 45%, transparent);
+  color: var(--color-ink);
+}
+
+.login-field__help {
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.55;
+  color: var(--color-ink-faint);
+}
+
+.login-form__actions {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin-top: 4px;
+}
+
+.login-cta {
+  position: relative;
+  flex: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 44px;
+  border: 0;
+  border-radius: 14px;
+  background: var(--color-ink);
+  color: var(--color-paper);
+  font-size: 13.5px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  cursor: pointer;
+  overflow: hidden;
+  box-shadow: 0 16px 30px -18px color-mix(in srgb, var(--color-ink) 75%, transparent);
+  transition: transform 0.2s cubic-bezier(0.3, 1.3, 0.4, 1), box-shadow 0.25s;
+}
+
+/* Ink-seal wipe rising from the bottom on hover */
+.login-cta::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(115deg, var(--color-seal), color-mix(in srgb, var(--color-seal) 72%, var(--color-warn)));
+  clip-path: inset(100% 0 0 0);
+  transition: clip-path 0.34s cubic-bezier(0.3, 1, 0.3, 1);
+}
+
+.login-cta > * {
+  position: relative;
+  z-index: 1;
+}
+
+.login-cta:hover:not(:disabled) {
+  transform: translate3d(0, -1px, 0);
+  box-shadow: 0 20px 34px -18px color-mix(in srgb, var(--color-seal) 70%, transparent);
+}
+
+.login-cta:hover:not(:disabled)::before {
+  clip-path: inset(0 0 0 0);
+}
+
+.login-cta:active:not(:disabled) {
+  transform: scale(0.99);
+}
+
+.login-cta:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+  box-shadow: none;
+}
+
+.login-cta__arrow {
+  transition: transform 0.25s cubic-bezier(0.3, 1.4, 0.5, 1);
+}
+
+.login-cta:hover:not(:disabled) .login-cta__arrow {
+  transform: translate3d(3px, 0, 0);
+}
+
+.login-cta__spin {
+  animation: login-spin 0.9s linear infinite;
+}
+
+.login-ghost {
+  flex-shrink: 0;
+  height: 44px;
+  padding: 0 18px;
+  border-radius: 14px;
+  border: 1px solid color-mix(in srgb, var(--color-line-strong) 85%, transparent);
+  background: transparent;
+  color: var(--color-ink-soft);
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 0.2s, color 0.2s, border-color 0.2s;
+}
+
+.login-ghost:hover {
+  border-color: var(--color-line-strong);
+  background: color-mix(in srgb, var(--color-line) 45%, transparent);
+  color: var(--color-ink-strong);
+}
+
+/* ---------- Privacy note ---------- */
+
+.login-privacy {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  padding-top: 13px;
+  border-top: 1px solid color-mix(in srgb, var(--color-line) 75%, transparent);
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--color-ink-faint);
+}
+
+.login-privacy svg {
+  margin-top: 1px;
+  flex-shrink: 0;
+  color: color-mix(in srgb, var(--color-seal) 80%, transparent);
+}
+
+
+/* ---------- Keyframes (deck & form) ---------- */
+
+@keyframes login-stamp {
+  0% { opacity: 0; transform: rotate(-26deg) scale(2.6); }
+  55% { opacity: 1; transform: rotate(-7deg) scale(0.9); }
+  75% { opacity: 1; transform: rotate(-11deg) scale(1.06); }
+  100% { opacity: 1; transform: rotate(-9deg) scale(1); }
+}
+
+@keyframes login-spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
