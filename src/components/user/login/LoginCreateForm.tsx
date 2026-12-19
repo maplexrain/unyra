@@ -115,7 +115,7 @@ export default function LoginCreateForm({ hasUsers, onCreate, onBack }: Props) {
           ) : (
             <ArrowRight size={15} className="login-cta__arrow" />
           )}
-          <span>{t('进入归一')}</span>
+          <span>{t('进入 Unyra')}</span>
         </button>
 
         {hasUsers && (

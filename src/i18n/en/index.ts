@@ -33,6 +33,7 @@ import plugins from './plugins'
 import notifyUi from './notify-ui'
 import scheduleUi from './schedule-ui'
 import shellUi from './shell-ui'
+import loginHero from './login-hero'
 import stores from './stores'
 import usageUi from './usage-ui'
 import videoUi from './video-ui'
@@ -49,6 +50,7 @@ export const en: Record<string, string> = {
   ...notifyUi,
   ...scheduleUi,
   ...shellUi,
+  ...loginHero,
   ...stores,
   ...usageUi,
   ...videoUi,

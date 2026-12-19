@@ -212,12 +212,16 @@
   background: color-mix(in srgb, var(--color-seal) 7%, var(--color-card));
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-seal) 10%, transparent);
   color: var(--color-seal);
-  font-size: 21px;
-  font-weight: 800;
-  line-height: 1;
   opacity: 0;
   pointer-events: none;
   transform: rotate(-10deg) scale(2.4);
+}
+
+/* Arrowhead motif: the same upward triangle that leads the UNY mark */
+.login-user__stamp svg {
+  display: block;
+  width: 20px;
+  height: 20px;
 }
 
 .login-user.is-stamping {

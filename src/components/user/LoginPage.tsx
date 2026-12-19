@@ -124,7 +124,7 @@ export default function LoginPage({ users, onSignIn, onCreate, hint }: Props) {
           <div className="login-gate" onPointerMove={handleGateMove}>
             <div className="login-gate__head">
               <div className="login-gate__title">
-                <h2 className="login-gate__h">{t('进入归一')}</h2>
+                <h2 className="login-gate__h">{t('进入 Unyra')}</h2>
                 <p className="login-gate__sub">
                   {t('选择一个探索者继续，或开启新的旅程。')}
                 </p>

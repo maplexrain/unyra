@@ -81,7 +81,9 @@ export default function LoginUserDeck({ users, stampingId, onPick, onCreate, onH
                 </span>
                 {stamping && (
                   <span className="login-user__stamp" aria-hidden="true">
-                    归
+                    <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+                      <polygon points="12,2.5 3,20.5 21,20.5" fill="currentColor" />
+                    </svg>
                   </span>
                 )}
               </button>

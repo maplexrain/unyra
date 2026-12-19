@@ -60,7 +60,7 @@ const user = (id: string, nickname: string, extra?: Partial<UserProfile>): User 
 
 const USERS: User[] = [
   user('u1', '小明', { role: 'student', major: '计算机' }),
-  user('u2', '阿归'),
+  user('u2', '阿远'),
 ]
 
 function render(ui: React.ReactElement): HTMLElement {
@@ -107,16 +107,16 @@ describe('LoginPage：布局重做后的交互契约', () => {
     expect(host.querySelector('[role="tablist"]')).toBeNull()
     expect(host.textContent).toContain('创建初始探索者')
 
-    const submit = findButton(host, '进入归一')
+    const submit = findButton(host, '进入 Unyra')
     expect(submit.disabled).toBe(true)
 
     const nickname = host.querySelector('#moji-login-nickname') as HTMLInputElement
-    setInputValue(nickname, '  小归  ')
+    setInputValue(nickname, '  小远  ')
     expect(submit.disabled).toBe(false)
 
     await clickAsync(submit)
     expect(onCreate).toHaveBeenCalledTimes(1)
-    expect(onCreate).toHaveBeenCalledWith({ nickname: '小归' }, undefined)
+    expect(onCreate).toHaveBeenCalledWith({ nickname: '小远' }, undefined)
   })
 
   it('有用户时展示探索者卡牌；点击后先盖印并锁定，延时结束后才 onSignIn', () => {
@@ -129,12 +129,12 @@ describe('LoginPage：布局重做后的交互契约', () => {
     const cards = host.querySelectorAll<HTMLButtonElement>('.login-user:not(.login-user--new)')
     expect(cards.length).toBe(2)
     expect(cards[0].textContent).toContain('小明')
-    expect(cards[1].textContent).toContain('阿归')
+    expect(cards[1].textContent).toContain('阿远')
 
     click(cards[1])
     expect(onSignIn).not.toHaveBeenCalled()
     expect(cards[1].className).toContain('is-stamping')
-    expect(cards[1].textContent).toContain('归')
+    expect(cards[1].querySelector('.login-user__stamp')).not.toBeNull()
     expect(cards[0].disabled).toBe(true)
 
     act(() => {
@@ -191,7 +191,7 @@ describe('LoginPage：布局重做后的交互契约', () => {
 
     setInputValue(host.querySelector('#moji-login-nickname') as HTMLInputElement, '新同学')
     setInputValue(key, '  sk-test-123  ')
-    await clickAsync(findButton(host, '进入归一'))
+    await clickAsync(findButton(host, '进入 Unyra'))
 
     expect(onCreate).toHaveBeenCalledTimes(1)
     expect(onCreate).toHaveBeenCalledWith({ nickname: '新同学' }, 'sk-test-123')
@@ -216,5 +216,23 @@ describe('LoginPage：布局重做后的交互契约', () => {
     click(en)
     expect(vi.mocked(changeUiLocale)).toHaveBeenCalledWith('en')
     expect(host.querySelector('[role="menu"]')).toBeNull()
+  })
+
+  it('首屏不再出现「归一」，展示无边框、放大的 UNY 动画标志与 Unyra 品牌行', () => {
+    const host = render(createElement(LoginPage, { users: USERS, onSignIn: noop, onCreate: noop }))
+    expect(host.textContent).not.toContain('归一')
+    expect(host.querySelector('.login-headline')).toBeNull()
+
+    // The mark sits directly in the lockup (no framed plate / square baseplate around it)
+    const lockup = host.querySelector('.login-lockup') as HTMLElement
+    expect(lockup).not.toBeNull()
+    const logo = lockup.querySelector('svg.login-logo') as SVGSVGElement
+    expect(logo).not.toBeNull()
+    expect(logo.getAttribute('aria-label')).toBe('Unyra 标志')
+    expect(logo.querySelector('.login-logo__ribbon')).not.toBeNull()
+    expect(logo.querySelector('.login-logo__head')).not.toBeNull()
+    expect(lockup.querySelector('.login-brand__name')?.textContent).toBe('Unyra')
+    // No legacy boxed mark wrapper remains
+    expect(host.querySelector('.login-brand__mark')).toBeNull()
   })
 })
