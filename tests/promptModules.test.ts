@@ -147,11 +147,12 @@ describe('work 系统提示词（紧凑静态注入；role 不再背执行细节
     expect(system).toContain('#### api.browser')
     // The schedule group appears only in the dispatcher turtle's dispatched work surface
     expect(buildWorkSystem('dispatcher')).toContain('api.schedule')
-    // Concrete signatures are present (full usage boundaries and traps live in __help, not laid out on the first screen)
-    expect(system).toContain('node.list(')
-    expect(system).toContain('node.get(')
-    expect(system).toContain('files.write')
-    expect(system).toContain('api.task.submit')
+    // Concrete signatures are present in compact form (full usage boundaries and traps live in __help, not laid out on the first screen)
+    expect(system).toContain('`list({ kind?, goalId?, detached? }?)`')
+    expect(system).toContain('`get(id)`')
+    expect(system).toContain('#### api.files —')
+    expect(system).toContain('`write(path, content, { encoding?, overwrite? }?)`')
+    expect(system).toContain('`submit({ force? })`')
     expect(system).toContain('Read before writing')
     // The full manual (stacked example fences) is retired — a slimming acceptance line
     expect(system).not.toContain('沙箱全部 API 完整参考手册与示例')
@@ -174,7 +175,7 @@ describe('work 系统提示词（紧凑静态注入；role 不再背执行细节
     expect(system).toContain('api.host.send')
     expect(system).not.toContain('api.delivery.submit')
     const examiner = buildWorkSystem('examiner')
-    expect(examiner).toContain('api.exam.grade')
+    expect(examiner).toContain('#### api.exam —')
     expect(examiner).not.toContain('api.classroom')
     const designer = buildWorkSystem('designer')
     expect(designer).toContain('api.classroom')
@@ -187,7 +188,8 @@ describe('work 系统提示词（紧凑静态注入；role 不再背执行细节
     // The old layout guide has been fully replaced and must not coexist with the new content_layout
     expect(system).not.toContain('### 结构化教学排版组件')
     expect(system).not.toContain('## 文档排版与视觉呈现')
-    expect(system).toContain('api.design.component.list')
+    expect(system).toContain('#### api.design —')
+    expect(system).toContain('`component.list({ query?, source? }?)`')
     expect(system).toContain('Plot')
     expect(system).not.toContain('```plot')
     expect(system).not.toContain('```quote')
@@ -207,7 +209,8 @@ describe('work 系统提示词（紧凑静态注入；role 不再背执行细节
     expect(system).toContain('rexecute')
     expect(system).toContain('failed writes do not throw')
     expect(system).toContain('application data always goes through the api groups listed in the quick reference')
-    expect(system).toContain('userInfo.get()')
+    expect(system).toContain('#### api.userInfo —')
+    expect(system).toContain('`update({ field: value })`')
     expect(system).toContain('called directly by name')
     expect(system).toContain('Decouple requirements')
     expect(system).not.toContain('iwanna')
@@ -216,7 +219,8 @@ describe('work 系统提示词（紧凑静态注入；role 不再背执行细节
   it('非固定组改为紧凑签名，不再内嵌完整 group usage', () => {
     const marker = '工作区是用户交付物的落点'
     expect(system).not.toContain(marker)
-    expect(system).toContain('files.list')
+    expect(system).toContain('#### api.files —')
+    expect(system).toContain('`list(path?)`')
   })
 
   it('所有内容生成声部（tutor / examiner / designer）共用排版指南与 component 语法', () => {

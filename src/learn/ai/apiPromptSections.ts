@@ -37,7 +37,7 @@ export const ROLE_TOOL_CAPABILITIES_GUIDE = [
   '- **`api.workflow` (read-only workflows)**: `list()` / `get(id)` (templates owned by the current Agent entity; parameters with `default` may be omitted; dispatch a match via `api.work.send({ workflow })`)',
   '- **`api.memory` (this Agent\'s memory)**: `list({ type? })` / `context({ scope? })` / `get(uuid)` / `create({ type, title, keys?, content })` / `update(uuid, patch)` / `delete(uuid, { confirm? })`; type is only work (this goal) or long (cross-goal); not injected automatically — read proactively when needed',
   '- **`api.fileSpec` (content generation spec library; role sees the list only)**: `list()` (file types, extensions, suggested agent, one-line summary); `get(id)` / `validate(...)` are available only to work. Each spec\'s guide already includes the matching built-in workflow text (classroom / exam / superlab); on a file-content workflow instruction, call `api.workflow.get("file-content")` and forward it to the matching work with `api.work.send({ workflow })` — do not guess the spec or write files yourself',
-  '- **`api.node` (data tree, **read-only in this session**)**: `list()` (current goal structure) / `get(id | path)` (read node and content) / `search(pattern, { flags?, kind? })` (regex search title, body, tags); create / update / delete are work-only — dispatch work to change the tree',
+  '- `api.node` (data tree; **read-only in this session**): `list()` (current goal structure) / `get(id | path)` (read node and content) / `search(pattern, { flags?, kind? })` (regex search title, body, tags); create / update / delete are work-only — dispatch work to change the tree',
   '- **`api.work` (work sessions)**: `list()` / `status(id)` / `create({ name? })` / `send({ id, refMessageIds?, text?, workflow?, replyMode? })` / `stop(id)` / `kill(id)`; `id` is the addressing key, `name` is display-only',
   '- **`api.chat` (channel chat)**: `send({ channel, to?, cc?, mention?, text, title?, suggest?, messageId?, deliveryFrom?, attachments?, extra?, final?, silent?, replyMode? })`; `suggest` is next-step suggestions in the user\'s voice (rules in `<channel_rules>`)',
   '- **`api.setting` (application settings)**: `list()` / `search(pattern)` (regex over module id, title, description and option fields) / `set(id, options, description?)`; look up the stable module id first, never guess ids or option keys',
@@ -51,11 +51,25 @@ export const ROLE_TOOL_CAPABILITIES_GUIDE = [
 /** Low-frequency work groups rendered as a single line in the quick reference; full signatures stay in `api.<group>.__help()` */
 export const COLLAPSED_WORK_GROUPS: readonly string[] = ['mcp', 'process', 'browser']
 
+/** Non-obvious one-line notes kept in the compact work quick reference (everything else lives in `__help()`) */
+const COMPACT_WORK_GROUP_NOTES: Readonly<Record<string, string>> = {
+  core: '`ask` blocks on a user form; `fetch` = `web.fetch` alias; `see` attaches the image / PDF page to your next step',
+  tmp: 'all async (await); `get` returns `{ found, value }`',
+  files: 'restricted aliases only (`@workspace/…`, `@files/…`, `@goal/static/…`, granted dirs); see `<workspace_rules>`',
+  web: '`search` returns snippets by default (use `fetch` for full text); `fetch` has an 8s hard timeout',
+  host: 'only outbound port; `kind`: delivery (default) | discuss | handoff; ledger rules in `<delivery_rules>`',
+  node: '`create` / `update` need 1–3 tags; group topology via `help("group")`; path forms in `<workspace_rules>`',
+  task: 'check `list()` first; flag each todo via `update`; `submit` once all are flagged',
+  design: 'always `component.get(idOrTag)` before writing a component tag',
+  setting: 'look up the module id via `list` / `search` first; never guess ids or option keys',
+}
+
 /** Two work-layer api parts: fixed host/tmp/web + per-role derived non-fixed planes */
 export function workApiPromptPartsFor(role: AgentProfileId): ApiPromptParts {
   const allow = workApiDocKeysFor(role)
   const doc = renderSplitApiDocumentation(allow, WORK_FIXED_PLANE, {
-    variableConcise: true,
+    compactSignatures: true,
+    compactNotes: COMPACT_WORK_GROUP_NOTES,
     collapsedGroups: COLLAPSED_WORK_GROUPS,
   })
   const holds = (group: string): boolean => WORK_API_PLANES[role].groups.includes(group)
@@ -77,7 +91,8 @@ export function workApiPromptPartsFor(role: AgentProfileId): ApiPromptParts {
 export function sharedWorkApiPrompt(): string {
   const keys = new Set<string>([...WORK_FIXED_PLANE.groups, ...WORK_FIXED_PLANE.topLevel, 'core'])
   return renderSplitApiDocumentation(keys, WORK_FIXED_PLANE, {
-    variableConcise: true,
+    compactSignatures: true,
+    compactNotes: COMPACT_WORK_GROUP_NOTES,
     collapsedGroups: COLLAPSED_WORK_GROUPS,
   }).fixed
 }

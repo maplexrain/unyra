@@ -21,7 +21,7 @@
 
 import { AGENT_VOICES, type AgentVoice } from '../../agent/agentProfile'
 import { AGENT_COMMON_GUIDE } from './agentCommonGuide'
-import { ALL_AGENTS_COMMON_PREFIX, roleSharedPrefixFor, SHARED_AGENT_PREFIX } from './agentSharedPrefix'
+import { ALL_AGENTS_COMMON_PREFIX, roleCompactionBlockFor, SHARED_AGENT_PREFIX } from './agentSharedPrefix'
 import { ROLE_TOOL_CAPABILITIES_GUIDE } from './apiPromptSections'
 import { myCapabilitiesSectionFor } from './myCapabilities'
 import { ROLE_COMPACTION_GUIDE, ROLE_CHANNEL_GUIDE, ROLE_WORK_GUIDE } from './roleWorkGuide'
@@ -110,7 +110,7 @@ export function joinPromptSections(sections: PromptSection[]): string {
  */
 function roleSections(voice: AgentVoice, opts?: PromptAssemblyOptions): PromptSection[] {
   const copy = voiceCopyOf(voice)
-  const base = [roleSharedPrefixFor(opts), promptBlock('tool_capabilities', ROLE_TOOL_CAPABILITIES_GUIDE)].join('\n\n')
+  const base = [SHARED_AGENT_PREFIX, promptBlock('tool_capabilities', ROLE_TOOL_CAPABILITIES_GUIDE)].join('\n\n')
   return [
     {
       id: `${voice}-base`,
@@ -141,6 +141,8 @@ function roleSections(voice: AgentVoice, opts?: PromptAssemblyOptions): PromptSe
       content: [
         promptBlock('identity', copy.role.join('\n')),
         promptBlock('duties', copy.duty.join('\n')),
+        // Turn-level compaction block sits at the very end (cache-friendly: static prefix unaffected)
+        roleCompactionBlockFor(opts),
       ]
         .filter(Boolean)
         .join('\n\n'),
@@ -163,7 +165,13 @@ function getVoiceSections(voice: AgentVoice, opts?: PromptAssemblyOptions): Prom
  * appended config; after creation it is a blank sheet.
  */
 function externalAgentSections(agentId: string, opts?: PromptAssemblyOptions): PromptSection[] {
-  const base = [roleSharedPrefixFor(opts), promptBlock('tool_capabilities', ROLE_TOOL_CAPABILITIES_GUIDE)].join('\n\n')
+  const base = [
+    SHARED_AGENT_PREFIX,
+    promptBlock('tool_capabilities', ROLE_TOOL_CAPABILITIES_GUIDE),
+    roleCompactionBlockFor(opts),
+  ]
+    .filter(Boolean)
+    .join('\n\n')
   return numbered([
     {
       id: `${agentId}-base`,

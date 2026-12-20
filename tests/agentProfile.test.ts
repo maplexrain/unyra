@@ -468,7 +468,9 @@ describe('系统提示词：role 只说话与调度，work 才带领域规程', 
     expect(SHARED_AGENT_PREFIX).toContain('application data always goes through the api groups listed in the quick reference')
     expect(SHARED_AGENT_PREFIX).toContain('failed writes do not throw')
     expect(SHARED_AGENT_PREFIX).toContain('### 2. General discipline')
-    expect(SHARED_AGENT_PREFIX).toContain('Long-session handoff summary (`api.compact`)')
+    // 压缩块是轮次级尾部块（只在压缩轮注入），不放在静态共享前缀里
+    expect(SHARED_AGENT_PREFIX).not.toContain('<compaction_rules>')
+    expect(buildTeacherSystem()).toContain('Long-session handoff summary (`api.compact`)')
     // api cheat-sheet and delivery go into each voice's P1 by ownership; P0 must not contain any group doc block or delivery
     expect(SHARED_AGENT_PREFIX).not.toContain('#### api.')
     expect(SHARED_AGENT_PREFIX).not.toContain('### Sandbox API quick reference')

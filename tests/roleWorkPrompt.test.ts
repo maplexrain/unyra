@@ -267,18 +267,18 @@ describe('role / work 对外一体与汇报纪律', () => {
 })
 
 describe('基座提示词硬伤修复（P0）', () => {
-  it('work 速查的签名摘要不再被句点截断', () => {
+  it('work 速查以紧凑签名呈现，反直觉 alias 提示不丢', () => {
     const text = buildWorkSystem('tutor')
-    // alias of web.fetch 里的点不能当句末截断
-    expect(text).toContain('Fetch a web page as Markdown (alias of web.fetch)')
+    // 紧凑签名不再铺逐方法摘要，但 fetch 别名 / tmp 返回值等反直觉提示保留
+    expect(text).toContain('`fetch(url | { url } | urls[], { maxChars? })`')
+    expect(text).toContain('`fetch` = `web.fetch` alias')
+    expect(text).toContain('all async (await); `get` returns `{ found, value }`')
     expect(text).not.toContain('(alias of web\n')
-    // .value 里的点同样不能截断摘要
-    expect(text).toContain('Get a temporary value (async, must await, returns { found, value })')
   })
 
   it('work 速查补齐 host.send 完整字段（kind / internalNotes / handoff）', () => {
     const text = buildWorkSystem('tutor')
-    expect(text).toContain('api.host.send({ text, kind?, internalNotes?, handoff?, delivery?, messageId?, extra? })')
+    expect(text).toContain('send({ text, kind?, internalNotes?, handoff?, delivery?, messageId?, extra? })')
   })
 
   it('work 速查标明固定组之外还有按角色追加的 Non-fixed 组', () => {

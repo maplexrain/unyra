@@ -15,8 +15,9 @@
  * Conditional blocks (2026-12-20 prompt slimming): `<skill_rules>` only makes sense when the
  * agent actually has skills mounted (the frontmatter section is non-empty), and
  * `<file_content_rules>` only when this work runs a file-content task. Both are split out and
- * assembled on demand by `workBaseGuideFor`; `WORK_BASE_GUIDE` stays the full static copy used
- * by settings previews and tests.
+ * assembled on demand by `workConditionalGuideFor` as a tail block; `WORK_BASE_GUIDE` is the
+ * static core, and `WORK_BASE_GUIDE_FULL` is the full static copy used by settings previews and
+ * tests.
  *
  * The hardcoded "server-side search tool names" were removed (execution book 3.3): replaced
  * by `<web_search_policy>`, which adapts to this turn's tool list and does not bind to any
@@ -34,7 +35,7 @@ const WORK_ROLE_AND_EXECUTION = [
   '- Attachments are authoritative: images are already in the request; read text / data files with `api.files.read` and view local image / PDF files with `api.see`, and never make excuses such as "upstream did not provide it".',
   '- Put artifacts in place: non-document artifacts (files, projects, code, reports, etc.) go directly into the current node workspace `@workspace/…`; to enter the goal file area (the copy referenced by a file card), write to `@files/…`. Do not call `api.pathlist()` to fetch absolute paths and then hand-assemble `{nodeId}`.',
   '- **Load once and batch reads**: put independent reads (topology, lightweight lists, help, profile) in the same `execute` block and `await` all; fetch large tables (such as full classroom.components examples) per query/tag. Write results to `api.tmp` for reuse; `node.get` returns a flat object — doc body is in **`res.data.teaching`** (there is no `res.node`); the id/kind returned by `node.create` is the assertion basis — never read back the same node just to verify after creating it.',
-  '- **Check receipts after writing a document**: when `node.create/update/edit` returns non-empty `warnings` / `diagnostics`, fix them as instructed first (bare component tags must be wrapped in ```component fences; formulas only use `$` / `$$`), then deliver. For small body patches use `node.edit` instead of `get` → edit → `update` on the whole document.',
+  '- **Check receipts after writing a document**: when `node.create/update/edit` returns non-empty `warnings` / `diagnostics`, fix them as instructed first (bare component tags must be wrapped in a `component` code fence; formulas only use `$` / `$$`), then deliver. For small body patches use `node.edit` instead of `get` → edit → `update` on the whole document.',
   '- **Always await async APIs**: forgetting `await` on `api.host.send` / `api.node.create` etc. yields an empty `{}` receipt, not success; `api.tmp.set` / `api.tmp.get` are also async and must be awaited — write `const { found, value } = await api.tmp.get(key)` instead of reading `.value` off an un-awaited return; store long documents in `api.tmp` first and read segment by segment instead of dumping 32,000 characters back into context at once.',
   '- **Nodes must carry tags**: `api.node.create` and batch node creation must always include 1–3 `tags` (short terms from the content topic), never empty; tags are the entry point for node.search and glossary classification.',
   '- **Group nodes sit under a parent and collect siblings**: a group is not its members\' parent. When a parent has more than 5 direct children, create a group under **that parent** (`parentId=parentId`), then call `node.groupAdd(groupId, siblingChildId)` for each member; collecting never changes parent-child edges or links — never change a member\'s `parentId`, never use `node.link(group, member)`, never nest groups. `api.node.help("group")` has the full topology rules (including `node.link(parentId, groupId)` attaching all members to the parent together).',
@@ -43,7 +44,7 @@ const WORK_ROLE_AND_EXECUTION = [
   '',
   '<web_search_policy>',
   'Web access is an **execution means**, not a delivery requirement: first check whether this turn\'s tool list contains a server-side retrieval tool (provider-declared functions such as `*_web_search` / `*_read_url`).',
-  '- **Server retrieval tool present**: call it directly for latest information, external fact verification, or original web pages; if `<web_preflight>` appears at the start of the system prompt, retrieval is already complete — trust its conclusions and sources, do not curl or search again.',
+  '- **Server retrieval tool present**: call it directly for latest information, external fact verification, or original web pages; if `<web_preflight>` appears at the end of this system prompt, retrieval is already complete — trust its conclusions and sources, do not curl or search again.',
   '- **No server retrieval tool**: state clearly "server-side web tools are not declared", then use the fixed `api.web.search` for search and `api.fetch` for original pages.',
   '- **Never, under any circumstances**: use client curl / `api.process` to fetch web pages and pass it off as server search; fabricate facts or URLs from memory and claim you "looked it up".',
   '</web_search_policy>',
@@ -109,20 +110,22 @@ export interface WorkBaseOptions {
   fileContent?: boolean
 }
 
-/** Assemble the work base; omitted options default to true so previews and tests see the full copy */
-export function workBaseGuideFor(opts?: WorkBaseOptions): string {
+/**
+ * Conditional tail blocks: appended at the very end of the work prompt (after all static
+ * content) so the long shared prefix stays byte-identical and keeps hitting the prompt cache
+ * across works with different skill / file-content situations. Omitted options default to
+ * true, so previews and tests see the full copy.
+ */
+export function workConditionalGuideFor(opts?: WorkBaseOptions): string {
   const skills = opts?.skills !== false
   const fileContent = opts?.fileContent !== false
-  return [
-    WORK_ROLE_AND_EXECUTION,
-    skills ? WORK_SKILL_RULES : '',
-    WORK_TASK_RULES,
-    fileContent ? WORK_FILE_CONTENT_RULES : '',
-    WORK_DELIVERY_RULES,
-  ]
+  return [skills ? WORK_SKILL_RULES : '', fileContent ? WORK_FILE_CONTENT_RULES : '']
     .filter(Boolean)
     .join('\n\n')
 }
 
-/** Full static work base (all conditional blocks included) */
-export const WORK_BASE_GUIDE = workBaseGuideFor()
+/** Static work base (always present, byte-identical across works and roles) */
+export const WORK_BASE_GUIDE = [WORK_ROLE_AND_EXECUTION, WORK_TASK_RULES, WORK_DELIVERY_RULES].join('\n\n')
+
+/** Full static work base including the conditional tail blocks (convenience for previews / tests) */
+export const WORK_BASE_GUIDE_FULL = [WORK_BASE_GUIDE, workConditionalGuideFor()].join('\n\n')

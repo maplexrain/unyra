@@ -154,23 +154,23 @@ export async function runWorkTask(opts: WorkRunOptions): Promise<WorkRunOutcome>
         },
       })
       const block = webPreflightContext(searchParts, deliveryOf(searchParts))
-      // Put this at the front of the system: the work base is long, and when appended at the
-      // end the model still calls execute to look up MCP/network "search first, use later"; a
-      // top-placed completed statement suppresses this old path.
-      if (block) mainSystem = block + '\n\n' + opts.system
+      // Append at the END of the system prompt: all static content stays bit-identical so the
+      // prompt cache keeps hitting the whole work system; only this dynamic tail changes per run.
+      // The static web policy in <web_search_policy> points here ("end of this system prompt").
+      if (block) mainSystem = opts.system + '\n\n' + block
       else
         mainSystem =
-          `<web_preflight_failed>Server-side web preflight search returned no sources${preflightError ? ` (${preflightError})` : ''}. Do not use curl/api.process to impersonate server-side search; when external facts are needed, state that the tool returned no results.</web_preflight_failed>` +
+          opts.system +
           '\n\n' +
-          opts.system
+          `<web_preflight_failed>Server-side web preflight search returned no sources${preflightError ? ` (${preflightError})` : ''}. Do not use curl/api.process to impersonate server-side search; when external facts are needed, state that the tool returned no results.</web_preflight_failed>`
     } catch (err) {
       if (opts.signal?.aborted) throw err
       // A preflight failure must not fail the whole work: the main work can continue on
       // local capabilities, but the model is told it got no server source this time.
       mainSystem =
-        '<web_preflight_failed>Server-side web preflight search failed or returned no sources. Do not use curl/api.process to impersonate server-side search; when external facts are needed, state that the tool returned no results.</web_preflight_failed>' +
+        opts.system +
         '\n\n' +
-        opts.system
+        '<web_preflight_failed>Server-side web preflight search failed or returned no sources. Do not use curl/api.process to impersonate server-side search; when external facts are needed, state that the tool returned no results.</web_preflight_failed>'
     }
   }
 
