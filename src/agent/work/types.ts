@@ -79,6 +79,12 @@ export interface WorkManagerDeps {
   buildSystem: (roleId: AgentProfileId, apiAdditions?: readonly string[], work?: WorkSession) => string
   /** Find a user message by messageId in the role conversation (for forwarding) */
   roleMessage: (messageId: string) => ConversationMessage | null
+  /**
+   * Latest user/group inbound message of the role conversation. When work.send has no explicit
+   * refMessageIds, it is forwarded verbatim automatically so a freshly dispatched work never
+   * starts without the user's original words; null when the latest inbound is work/agent/hidden.
+   */
+  latestUserMessage?: () => ConversationMessage | null
   /** Record an outbound work-channel message in the role's channel log */
   appendOutbound: (work: WorkSession, text: string, meta: WorkDeliveryMeta) => void
   /** host.send / auto fallback: write the delivery back to role (host handles channel write + injection/turn start) */

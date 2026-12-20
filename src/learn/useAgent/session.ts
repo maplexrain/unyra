@@ -204,6 +204,18 @@ export function useAgentSession(deps: {
           },
           roleMessage: (messageId) =>
             conversationMessageById(conversationById(getLatest(), conversationId)?.messages ?? [], messageId),
+          latestUserMessage: () => {
+            const messages = conversationById(getLatest(), conversationId)?.messages ?? []
+            for (let i = messages.length - 1; i >= 0; i -= 1) {
+              const m = messages[i]
+              if (!m || m.role !== 'user' || m.hidden) continue
+              const kind = m.channel?.channel
+              // Work/agent inbound: the current turn is not a user request, so do not attach older user text
+              if (kind === 'work' || kind === 'agent') return null
+              if (kind === 'group' || kind === 'user' || kind === undefined) return m
+            }
+            return null
+          },
           appendOutbound: (work, text, meta) => {
             const cur = conversationById(getLatest(), conversationId)
             if (!cur) return
