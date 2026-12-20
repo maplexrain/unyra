@@ -203,7 +203,7 @@ function helpText(kind: NodeKind): Record<string, unknown> {
     getExample:
       'const n = await api.node.get(id)\nconst teaching = n.data.teaching // ✅ doc body\nconst where = n.path.join(" / ") // goal / chapter / doc\n// ❌ n.node.data.teaching is undefined',
     rootMeaning:
-      'isRoot / isGoalRoot only means "whether this node is the root of the goal matching its own goalId", not "the root of the goal currently being worked on". **New goals have no entry document; rootNodeId null is normal**; parentIds:[] just means a top-level node under the goal, not attached to a root. node.list\'s rootPolicy explains this; do not create a root doc just to attach a root.',
+      'isRoot / isGoalRoot only means "whether this node is the root of the goal matching its own goalId", not "the root of the goal currently being worked on". New goals have no entry document; rootNodeId null is normal; parentIds:[] just means a top-level node under the goal, not attached to a root. node.list\'s rootPolicy explains this; do not create a root doc just to attach a root.',
     listShape:
       'node.list() returns { ok, goalId, goalTitle, rootNodeId, rootPolicy, count, nodes }; doc nodes carry teachingLength / hasTeaching, no need to get to check empty body. rootNodeId null is handled as a top-level goal node, not an error.',
     createFields: spec.agentDoc.createFields,
@@ -211,7 +211,7 @@ function helpText(kind: NodeKind): Record<string, unknown> {
     ...(kind === 'file'
       ? {
           viewerMeta:
-            'file node data.viewerMeta only has: chars (superdoc visible body char count, **not HTML length**), scenes (classroom scene count), questions / attempts (exam question count and attempt count), examKind / level / minutes. No sources field; it is ignored if written. After files.write writes .exam.xml / .lesson.xml / superdoc HTML the system syncs these values automatically — do not write them by hand.',
+            'file node data.viewerMeta only has: chars (superdoc visible body char count, not HTML length), scenes (classroom scene count), questions / attempts (exam question count and attempt count), examKind / level / minutes. No sources field; it is ignored if written. After files.write writes .exam.xml / .lesson.xml / superdoc HTML the system syncs these values automatically — do not write them by hand.',
         }
       : {}),
     tags: 'Shared by all types: optional string array. Writable via node.create / node.update({ tags }); node.update({ tags: [] }) clears; node.search searches tags.',

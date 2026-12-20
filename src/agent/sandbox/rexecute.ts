@@ -185,9 +185,9 @@ export function createRexecuteTool(
     name: 'rexecute',
     description:
       'Re-execute the code of the most recent execute or rexecute call. Before running, pass pattern and replacement for regex/literal replacement. ' +
-      '**When the previous run errored or needs local fixes, you must prefer this tool** — no need to resend the full long code, greatly saving tokens and speeding execution; may be called repeatedly until it succeeds. ' +
-      '⚠️ **Before rerunning, always check the call list in the previous receipt**: if the previous run errored overall / threw midway but some business calls already succeeded ' +
-      '(the receipt shows ok:true for that call, or the file was written, message sent, state changed), never rerun verbatim — first use pattern / replacement to remove those **succeeded calls** ' +
+      'When the previous run errored or needs local fixes, you must prefer this tool — no need to resend the full long code, greatly saving tokens and speeding execution; may be called repeatedly until it succeeds. ' +
+      '⚠️ Before rerunning, always check the call list in the previous receipt: if the previous run errored overall / threw midway but some business calls already succeeded ' +
+      '(the receipt shows ok:true for that call, or the file was written, message sent, state changed), never rerun verbatim — first use pattern / replacement to remove those succeeded calls ' +
       '(or add idempotency checks), and rerun only the failed step and what follows. Rerunning the whole block verbatim will duplicate file writes, messages, and data, causing irreversible duplicate side effects.',
     parameters: REXECUTE_PARAMETERS,
     run: async (args, ctx) => {

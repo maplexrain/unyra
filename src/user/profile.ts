@@ -169,7 +169,7 @@ export function profilePromptBlock(profile: UserProfile | undefined | null, fall
 
   const parts = ['Learner profile (tailor explanations to it; do not recite it stiffly or assume unfilled fields):']
   if (profile.language) {
-    parts.push(`- Explanation language: ${profile.language}. **Write all explanations and replies in ${profile.language}.**`)
+    parts.push(`- Explanation language: ${profile.language}. Write all explanations and replies in ${profile.language}.`)
   }
   parts.push(...rows)
   parts.push(

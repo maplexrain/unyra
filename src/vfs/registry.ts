@@ -385,23 +385,23 @@ export function generateDataManifestPrompt(): string {
 
   for (const item of FILE_ENTITIES) {
     lines.push(`### [${item.category === 'document' ? '文档文件' : '数据文件'}] ${item.title} (${item.id})`)
-    lines.push(`- **文件路径模式**: \`${item.pattern}\``)
-    lines.push(`- **格式类型**: \`${item.format.toUpperCase()}\``)
-    lines.push(`- **用途说明**: ${item.description}`)
+    lines.push(`- 文件路径模式: \`${item.pattern}\``)
+    lines.push(`- 格式类型: \`${item.format.toUpperCase()}\``)
+    lines.push(`- 用途说明: ${item.description}`)
 
     if (item.category === 'data') {
-      lines.push('- **消费方式**: 文本读取后执行 `JSON.parse((await files.read(path)).content)`')
+      lines.push('- 消费方式: 文本读取后执行 `JSON.parse((await files.read(path)).content)`')
       if (item.typeDefinition) {
-        lines.push('- **反序列化数据结构**:')
+        lines.push('- 反序列化数据结构:')
         lines.push('```typescript')
         lines.push(item.typeDefinition)
         lines.push('```')
       }
       if (item.itemShape) {
-        lines.push(`- **列表元素形状**: \`${item.itemShape}\``)
+        lines.push(`- 列表元素形状: \`${item.itemShape}\``)
       }
     } else {
-      lines.push('- **消费方式**: 直接作为 Markdown/纯文本读写（`files.read` / `files.write` / `files.edit`）')
+      lines.push('- 消费方式: 直接作为 Markdown/纯文本读写（`files.read` / `files.write` / `files.edit`）')
     }
     lines.push('')
   }

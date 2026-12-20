@@ -78,7 +78,7 @@ Otherwise the structure is free, but it must satisfy the super lab landing contr
     guide: [
       workflowSectionFor('superlab'),
       '- A super document is a single-file interactive experiment: styles, scripts, and data all inline; it must be playable when opened offline.',
-      '- **Permission boundary**: super document scripts share the execute channel with the agent (api.node / api.files / api.process etc. all callable), so writing, modifying other nodes, and running processes are all possible. Therefore: implement only what the user explicitly asks for; never silently rewrite other nodes or files; for irreversible actions such as deletion, overwriting, or running external commands, first ask the user to confirm in the page.',
+      '- Permission boundary: super document scripts share the execute channel with the agent (api.node / api.files / api.process etc. all callable), so writing, modifying other nodes, and running processes are all possible. Therefore: implement only what the user explicitly asks for; never silently rewrite other nodes or files; for irreversible actions such as deletion, overwriting, or running external commands, first ask the user to confirm in the page.',
       '- Ordinary .html has no such channel and no unyra-viewer marker; if you need interactivity create a super document — do not stuff scripts into .html and pretend it is a super document.',
       '- Prefer static HTML / inline SVG for formulas and diagrams; do not depend on external CDNs.',
     ].join('\n\n'),

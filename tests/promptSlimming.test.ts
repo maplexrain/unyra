@@ -141,6 +141,12 @@ describe('Markdown 语法卫生', () => {
     }
   })
 
+  it('系统提示词不含任何 Markdown 加粗语法（**）', () => {
+    for (const text of [buildTeacherSystem(), buildWorkSystem('tutor'), buildWorkSystem('designer'), buildWorkSystem('examiner')]) {
+      expect(text).not.toContain('**')
+    }
+  })
+
   it('除合法代码围栏外，每一行的行内反引号都成对闭合', () => {
     for (const text of [buildTeacherSystem(), buildWorkSystem('tutor'), buildWorkSystem('designer')]) {
       const odd = text

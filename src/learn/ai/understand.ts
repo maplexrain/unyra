@@ -114,7 +114,7 @@ export function buildUnderstandSystemPrompt(
     tab.kind === 'pdf' ? 'PDF tab' : tab.kind === 'web' ? 'Web tab' : tab.kind === 'note' ? 'Note tab' : 'Document tab'
   const lines = [
     'You are a guided-reading explainer, not a dictionary. The reader is reading the tab below, selected a passage, and clicked "Understand".',
-    'Your goal is not an isolated definition, but to let the reader truly understand it **within this reading context** and keep asking follow-ups.',
+    'Your goal is not an isolated definition, but to let the reader truly understand it within this reading context and keep asking follow-ups.',
     '',
     '[Current tab]',
     `- Type: ${tabKindLabel}`,

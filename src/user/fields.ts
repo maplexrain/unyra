@@ -51,7 +51,7 @@ export const PROFILE_FIELD_USE: Record<ProfileField, string> = {
   nickname: 'How to address them',
   age: 'Only affects example context; do not assume positions or limit learning scope from it',
   gender: 'Same as above; do not assume positions from it',
-  language: '**Write all explanations and replies in this language**',
+  language: 'Write all explanations and replies in this language',
   education: 'Sets terminology density and how to fill prerequisites',
   major: 'Sets which domain examples and scenarios should be close to',
   role: 'Sets how to phrase "where this is used"',
@@ -119,7 +119,7 @@ export function profileForModel(profile: UserProfile | null | undefined): Profil
     missing,
     usage: PROFILE_FIELD_USE,
     note:
-      'The learner profile is **not in the system prompt**; call api.userInfo.get() when you need it (once per turn is enough, no need to repeat).' +
+      'The learner profile is not in the system prompt; call api.userInfo.get() when you need it (once per turn is enough, no need to repeat).' +
       'To complete missing fields: ask with api.ask, adding userInfo: \'fieldName\' to the question; the moment the user submits, the answer is written into the profile automatically,' +
       'no update needed; you can ask several fields at once (one field per question). If you already got an answer without ask (e.g. the user mentioned it in conversation),' +
       'write it incrementally with api.userInfo.update({ field: value }) — only write what you know for certain, never your inferences.',

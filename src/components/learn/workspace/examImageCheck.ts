@@ -145,7 +145,7 @@ function buildFixMessages(broken: Array<Figure & { reason: string }>): ChatMessa
       type: 'text',
       text:
         '下面这些试卷配图渲染有问题。请重画每一张：修掉给出的坏因、保持题意不变，' +
-        '输出**完整的 SVG 源码**（以 <svg 开头、</svg> 结尾，含 viewBox，不要引用外部资源）。' +
+        '输出完整的 SVG 源码（以 <svg 开头、</svg> 结尾，含 viewBox，不要引用外部资源）。' +
         '只回复 JSON，不要别的文字：{"fixes":[{"i":0,"svg":"<svg …</svg>"}]}，i 对应下面的编号，每张都必须重画。',
     },
   ]

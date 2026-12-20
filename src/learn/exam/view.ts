@@ -36,7 +36,7 @@ export function resolveExamMinutes(
     return {
       ok: false,
       message:
-        'This exam needs a time limit: minutes must be an integer number of minutes. The minimum is **question count × ' + EXAM_MINUTES_PER_QUESTION + '** = ' +
+        'This exam needs a time limit: minutes must be an integer number of minutes. The minimum is question count × ' + EXAM_MINUTES_PER_QUESTION + ' = ' +
         floor + ' minutes (' + questionCount + ' questions) — that is only the floor; estimate carefully by question count and difficulty ' +
         '(allow extra time for questions requiring work or calculation). Quizzes (kind: "quiz") do not need minutes: they are untimed.',
     }
@@ -293,7 +293,7 @@ export function examReadPayload(input: {
         'This knowledge point has no exams yet. To create one: api.node.create({ kind: \'exam\', title, parentId: nodeUuid }) to get a uuid, ' +
         'then await api.node.update(uuid, { data: { examKind, level, minutes, questions } }) (see api.node.help(\'exam\') for question format). ' +
         'examKind accepts quiz (untimed) / test / exam; minutes is the limit (minutes), ' +
-        'must be at least **question count × ' + EXAM_MINUTES_PER_QUESTION + '**; omit it for quizzes. ' +
+        'must be at least question count × ' + EXAM_MINUTES_PER_QUESTION + '; omit it for quizzes. ' +
         'If you do not know the user\'s preferred kind or difficulty yet, ask once with api.ask instead of deciding for them.',
     })
   }
@@ -395,7 +395,7 @@ export function examReadPayload(input: {
               node: `att-${attempt.id.replace(/[^0-9a-zA-Z-]+/g, '-')}`,
               kind: 'html',
               note:
-                'The full record of this attempt is **an HTML node under the exam node**, not exam data: the paper (questions/points) is on the exam, ' +
+                'The full record of this attempt is an HTML node under the exam node, not exam data: the paper (questions/points) is on the exam, ' +
                 'while answers, grading, and explanations live in this record. Read with api.exam.read, write with api.exam.grade / api.exam.explain; ' +
                 'the HTML is regenerated after writes — do not hand-write data files.',
               paths: {
@@ -430,12 +430,12 @@ export function examReadPayload(input: {
       ...(status === 'unattempted'
         ? {
             note:
-              'This exam is ready and has not been attempted. **Do not start the exam for the learner** — they click "Exam → Take exam" in the UI. ' +
+              'This exam is ready and has not been attempted. Do not start the exam for the learner — they click "Exam → Take exam" in the UI. ' +
               'If this is a discarded draft, delete it with api.exam.delete({ id: "' + paper.id + '" }).',
           }
         : {}),
       ...(status === 'ongoing'
-        ? { note: 'This attempt is **in progress** (started at attempt.startedAt above). Do not grade or explain yet; wait for submission.' }
+        ? { note: 'This attempt is in progress (started at attempt.startedAt above). Do not grade or explain yet; wait for submission.' }
         : {}),
       ...(status === 'submitted'
         ? {
@@ -449,10 +449,10 @@ export function examReadPayload(input: {
                   '   - Once correct, call api.exam.cropAnswer({ questionId, box, sourceImage: 0 }) to crop and attach to the matching question on the exam copy.\n' +
                   '② Grade each question: api.exam.grade({ attemptId: "' + (attempt?.id ?? '') + '", passed, summary, results: [{ questionId, correct, score, comment, userAnswer }] }). Review and grade every question (single/multiple/truefalse/fill/short) yourself from the handwriting, and put the recognized handwritten answer in userAnswer.\n' +
                   '③ Mistake explanation: api.exam.explain({ content: "…markdown…", attemptId: "' + (attempt?.id ?? '') + '" }).\n\n'
-                : 'The learner has submitted; complete this attempt in **two steps**:\n' +
+                : 'The learner has submitted; complete this attempt in two steps:\n' +
                   '① Grade each question: api.exam.grade({ attemptId: "' + (attempt?.id ?? '') + '", passed, summary, results: [{ questionId, correct, score, comment }] }). ' +
                   'Give a comment for every wrong answer (including single/multiple/truefalse/fill, not only short-answer); add explanations for objective questions the system already graded.\n' +
-                  '② Write the mistake explanation: first inspect **weak** in history above (questions repeatedly missed) and the attempt records ' +
+                  '② Write the mistake explanation: first inspect weak in history above (questions repeatedly missed) and the attempt records ' +
                   '(overtimeMin, blurCount, dwell — repeated answer changes, long time on one question, overtime are all signals), ' +
                   'identify weak areas, explain specifically, then write via api.exam.explain({ content: "…markdown…", attemptId: "' + (attempt?.id ?? '') + '" }).\n' +
                   'Explain "why it is wrong and how to think next time", not a copy of the reference answer; call out repeated mistakes from history directly.'),
@@ -471,7 +471,7 @@ export function examReadPayload(input: {
       ...(status === 'abandoned'
         ? {
             note:
-              'This attempt **was abandoned** (scored 0, no grading or explanation — this is the user\'s choice; do not fill them in). ' +
+              'This attempt was abandoned (scored 0, no grading or explanation — this is the user\'s choice; do not fill them in). ' +
               'To retake, the user clicks "Exam" in the exam list; do not start it for them.',
             score: '0/' + examTotalPoints(paper),
           }
