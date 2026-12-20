@@ -160,19 +160,7 @@ export interface NativeBridge {
     onChanged(cb: (path: string) => void): () => void
   }
 
-  /**
-   * **External changes** to the workspace directory (project / subdirectory added, removed, or renamed
-   * outside the app in the explorer): push the list of 'currently expanded directories' (absolute
-   * paths) to the main process to mount watchers per directory; any change there is pushed back via
-   * onChanged. Difference from the local one: no concrete path — re-listing is idempotent; receiving it
-   * means 'the workspace changed', and each layer re-lists on its own (see explorer/wsChanges).
-   */
-  ws: {
-    watch(dirs: string[]): Promise<StorageOk | StorageFail>
-    /** Subscribe to workspace changes (no argument); returns the unsubscribe function */
-    onChanged(cb: () => void): () => void
-  }
-
+  
   /**
    * Data persistence. Paths are all relative to the data root (e.g. `users/<uid>/setting.yaml`),
    * resolved by the main process which blocks out-of-bounds (see electron/storage.ts).

@@ -5,8 +5,6 @@ import type { NodeRecord } from '../../../learn/v4/types'
 import { annotationsOfNode } from '../../../learn/knowledgeAnnotations'
 import { isDocxFile, isEpubFile, isPptxFile, newDraftKey, viewOf } from '../../../learn/tabs'
 import { isBinaryDocDirty } from '../../../learn/binaryDocs'
-import { wsRelOfTab } from '../../../learn/workspace'
-import { userAbsPath } from '../../../lib/storage'
 import { localRevealKey, requestSourceReveal } from '../../../lib/docReveal'
 import type { OutlineHandle } from '../../../lib/outline'
 import type { SyncResult } from '../../../lib/vimCommands'
@@ -121,12 +119,7 @@ export const FileTabLayer = memo(function FileTabLayer({
         if (!isMounted) return null
 
         let absPath: string | null = null
-        if (tab.ref.kind === 'local') {
-          absPath = tab.ref.path
-        } else if (tab.ref.kind === 'ws') {
-          const rel = wsRelOfTab(store, tab.ref)
-          absPath = rel ? userAbsPath(rel) : null
-        }
+        if (tab.ref.kind === 'local') absPath = tab.ref.path
 
         if (!absPath) {
           if (!isActive) return null
@@ -135,7 +128,7 @@ export const FileTabLayer = memo(function FileTabLayer({
               key={tab.id}
               className="flex min-h-0 flex-1 items-center justify-center text-[12.5px] text-ink-faint"
             >
-              {t('这份工作区文件已经不在了（节点或目录被删掉了）')}
+              {t('这份文件已经不在了')}
             </div>
           )
         }

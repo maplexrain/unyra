@@ -175,9 +175,9 @@ describe('V4 迁移（step 5）', () => {
     // Binary directory moved by UUID
     expect(disk.files.has('users/u1/goals/g1/static/x.txt')).toBe(true)
     expect(disk.files.has('users/u1/goals/g1/static/manifest.json')).toBe(true)
-    expect(disk.files.has('users/u1/goals/g1/workspaces/d2/a.txt')).toBe(true)
-    // The root node's workspace also sits under the target directory, no longer mistaken for a subdirectory
-    expect(disk.files.has('users/u1/goals/g1/workspaces/d1/root.txt')).toBe(true)
+    expect(disk.files.has('users/u1/goals/g1/files/d2/a.txt')).toBe(true)
+    // The root node's legacy workspace files merge into the same goal files area
+    expect(disk.files.has('users/u1/goals/g1/files/d1/root.txt')).toBe(true)
 
     // Goal-level attached files: fixed filenames + rewrite of old paths in chat
     const chat = disk.files.get('users/u1/goals/g1/chat.json') as string

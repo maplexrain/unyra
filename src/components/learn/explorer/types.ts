@@ -23,12 +23,6 @@ export interface NodeDocActions {
   onReplanOutline: (nodeId: string) => void
   /** Create a note and open it immediately (name assigned by learn/notes, default 'note', disambiguated by a sequence number on collision). */
   onNewNote: (nodeId: string) => void
-  /**
-   * Create a **project**: open a directory layer under the node's workspace directory (real on-disk,
-   * inline rename follows on completion). The project mounts under the target node (visible when
-   * expanding the goal in the explorer); its files are all internal files.
-   */
-  onNewProject: (nodeId: string) => void
   /** Add a paper: run the built-in workflow 'compose paper'; the tutor first asks type and difficulty. */
   onNewExam: (nodeId: string) => void
   /**
@@ -113,13 +107,6 @@ export type MenuTarget =
   | { kind: 'exam'; node: KnowledgeNode; exam: Exam }
   | { kind: 'attempt'; node: KnowledgeNode; exam: Exam; attempt: ExamAttempt }
   | { kind: 'local'; file: LocalFile }
-  /**
-   * Real files / subdirectories in the workspace directory: rel relative to the current user
-   * (docs/…/workspace/…, see learn/workspace). dir distinguishes directory from file (only directories
-   * get 'new' in the menu); root draws only on the 'workspace' root row — that row has no rename
-   * (the name follows the node title; changing it on disk gets reverted on the next move).
-   */
-  | { kind: 'ws'; node: KnowledgeNode; rel: string; dir: boolean; root?: boolean }
 
 /** Context-menu state: position is viewport coordinates, target is the row it acts on. */
 export interface MenuState {
@@ -137,35 +124,11 @@ export function examNeedsWork(exam: Exam): boolean {
   return exam.attempts.some((a) => a.status === 'submitted' || (a.status === 'graded' && !a.explanation))
 }
 
-/**
- * The cluster of workspace actions (create/rename real files / directories; disk IO is on the host
- * side, see wsActions in LearnWorkspace). The tree only draws and relays: what is changed / created
- * really lands on the node directory's workspace/.
- */
-export interface WsActions {
-  /** The path currently being inline-renamed (null = not renaming). */
-  renaming: string | null
-  /** End inline rename (called after cancel or commit). */
-  endRename: () => void
-  /** Enter inline rename ('rename' in the menu). */
-  startRename: (rel: string) => void
-  /** Create a subdirectory / file under a directory (real on disk; auto-enters inline rename after creation). */
-  create: (dirRel: string, kind: 'dir' | 'file') => void
-  /** Real rename (move; never overwrite an existing target; illegal name / collision is explained by the host via toast). */
-  rename: (fromRel: string, toRel: string) => void
-  /** Drag-move / copy to a directory (Ctrl = copy; collision auto-avoided; moving a directory into itself is rejected by the host). */
-  transfer: (fromRel: string, toDirRel: string, copy: boolean) => void
-}
-
 /** What the row's context menu needs (see RowMenu): the menu's current position and target row + what that row kind can do. */
 export interface RowMenuProps {
   menu: MenuState
   onClose: () => void
   onRevealNode: (nodeId: string) => void
-  /** Locate a real file / subdirectory in the workspace directory (docs/…/workspace/…, see learn/workspace). */
-  onRevealWs: (rel: string) => void
-  /** Workspace create and rename (real files / directories). */
-  ws: WsActions
   onDeleteNode: (nodeId: string) => void
   /** Explicitly delete an entire learning goal (goal row menu; kept fully separate from deleting one document node). */
   onDeleteGoal: (goalId: string) => void

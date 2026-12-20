@@ -77,7 +77,7 @@ function existingNodeOf(store: LearnStore, goalId: string, path: string): NodeRe
   }) as NodeRecord<'file'> | undefined
 }
 
-/** In-node `@files/{name}` / `@workspace/…` → openable on-disk path */
+/** File node URL (`@files/{name}`, legacy aliases canonicalized) → openable on-disk path */
 function absOfNode(store: LearnStore, node: NodeRecord<'file'>): string {
   return localPathOfFileNode(store, node) ?? node.data.url
 }

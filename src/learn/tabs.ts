@@ -127,8 +127,6 @@ export function tabKey(ref: TabRef): string {
   if (ref.kind === 'super') return 's:' + ref.nodeId
   if (ref.kind === 'exam') return 'e:' + ref.nodeId + ':' + (ref.attemptId ?? '')
   if (ref.kind === 'outline') return 'o:' + ref.nodeId
-  // Workspace-internal file: node + the path segment relative to the workspace directory (renaming a directory does not affect it; see the ws branch in types)
-  if (ref.kind === 'ws') return 'ws:' + ref.nodeId + ':' + ref.seg
   // Web tabs identify by the **key generated when opened** (not the URL): the same URL can
   // open two tabs, and the start page does not clash. The agent browser tab writes its scope into
   // the id: one agent's tabs own a namespace and do not collide with user tabs.
@@ -349,7 +347,10 @@ function rawTabTitle(
   if (ref.kind === 'teach') return nodeTitle(ref.nodeId) ?? t('已删除的节点')
   if (ref.kind === 'note') return nodeTitle(ref.nodeId) ?? t('已删除的笔记')
   if (ref.kind === 'super') return nodeTitle(ref.nodeId) ?? t('已删除的超级文档')
-  if (ref.kind === 'exam') return examTitle?.(ref.nodeId, ref.attemptId ?? '') ?? t('试卷副本')
+  if (ref.kind === 'exam') {
+    const tVal = examTitle?.(ref.nodeId, ref.attemptId ?? '')
+    return tVal ?? (ref.attemptId ? t('试卷副本') : t('试卷'))
+  }
   if (ref.kind === 'outline') return (nodeTitle(ref.nodeId) ?? goalTitle?.(ref.nodeId) ?? t('已删除的节点')) + t(' · 结构')
   if (ref.kind === 'web') {
     /*
@@ -409,8 +410,6 @@ function rawTabTitle(
   if (ref.kind === 'blank') return t('新页签')
   // New-file tab: has no file name yet, called "untitled" — after saving it becomes a local tab showing the real file name
   if (ref.kind === 'draft') return t('未命名')
-  // Workspace-internal file: show the file name (the relative segment may carry several directory levels)
-  if (ref.kind === 'ws') return fileNameOf(ref.seg)
   return (ref.title ? fileNameOf(ref.title) : '') || fileNameOf(ref.path)
 }
 
@@ -476,11 +475,6 @@ export function tabTrail(
     const i = Math.max(ref.path.lastIndexOf('/'), ref.path.lastIndexOf('\\'))
     return i > 0 ? ref.path.slice(0, i) : ''
   }
-  // Workspace-internal file: the suffix is its directory in the workspace (`projectA/src`) — used to distinguish when two projects each have a README.md
-  if (ref.kind === 'ws') {
-    const i = ref.seg.lastIndexOf('/')
-    return i > 0 ? ref.seg.slice(0, i) : ''
-  }
   return nodePath(ref.nodeId)
 }
 
@@ -504,21 +498,20 @@ export function tabTrail(
  * respect that — they just clicked read on an empty note, that was their choice.
  */
 export function viewOf(tab: LearnTab, empty = false): DocView {
-  // Super docs and classrooms are file-backed viewers; source editing always happens in the
+  // Super docs, classrooms and exam papers are file-backed viewers; source editing always happens in the
   // underlying local file tab, so their viewer tab stays in preview even if an old state stored source.
-  if (tab?.ref?.kind === 'super' || tab?.ref?.kind === 'classroom') return 'preview'
+  if (tab?.ref?.kind === 'super' || tab?.ref?.kind === 'classroom' || tab?.ref?.kind === 'exam') return 'preview'
   if (tab.view) return tab.view
   // The new-file tab has no type yet: it is just a sheet of paper to write on, always entering the edit view
   if (tab.ref.kind === 'draft') return 'source'
   if (empty) return 'source'
   // Notes and teaching documents default to read: opening is for reading, switch to edit manually when needed (tab.view remembers the manual choice)
   if (tab.ref.kind === 'note') return 'preview'
-  // Local and workspace files share one set of defaults: media enters media preview; the
-  // DOCX/EPUB/PPTX dedicated pages each do read-only browsing in their own component; other
-  // text (including txt/json/py/xml/csv without a renderer) opens the browse-layer source view
-  // so it can be selected and annotated immediately.
-  if (tab.ref.kind === 'local' || tab.ref.kind === 'ws') {
-    const name = tab.ref.kind === 'local' ? tab.ref.path : tab.ref.seg
+  // Local files: media enters media preview; the DOCX/EPUB/PPTX dedicated pages each do
+  // read-only browsing in their own component; other text (including txt/json/py/xml/csv
+  // without a renderer) opens the browse-layer source view so it can be selected and annotated immediately.
+  if (tab.ref.kind === 'local') {
+    const name = tab.ref.path
     if (isMediaFile(name)) return 'media'
     // DOCX opens editable: the user reported 2026-12-15 "it opens read-only, cannot edit".
     // "read-only first, then click the top-right once to enter edit" neither matches other
@@ -558,14 +551,13 @@ export function tabIdsOfNode(tabs: LearnTab[], nodeId: string): string[] {
   return tabs.filter((t) => tabNodeId(t.ref) === nodeId).map((t) => t.id)
 }
 
-/** Whether a tab is a real document (teaching document, note, superdoc, external file, and workspace-internal file) */
+/** Whether a tab is a real document (teaching document, note, superdoc, and local file) */
 export function isDocumentTab(ref: TabRef): boolean {
   return (
     ref.kind === 'teach' ||
     ref.kind === 'note' ||
     ref.kind === 'super' ||
     ref.kind === 'local' ||
-    ref.kind === 'ws' ||
     // A new-file tab counts as a document: it holds what the user is writing, so "close non-documents" should not sweep it away
     ref.kind === 'draft'
   )
@@ -588,10 +580,6 @@ export function canTabSwitchToEdit(tab?: LearnTab | null): boolean {
   if (kind === 'local') {
     const p = String(ref?.path ?? (tab as any).path ?? '').toLowerCase()
     return !isMediaFile(p) && !p.endsWith('.pdf') && !hasDedicatedFileView(p)
-  }
-  if (kind === 'ws') {
-    const seg = String(ref?.seg ?? (tab as any).seg ?? '').toLowerCase()
-    return !isMediaFile(seg) && !seg.endsWith('.pdf') && !hasDedicatedFileView(seg)
   }
   return false
 }

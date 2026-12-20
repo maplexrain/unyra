@@ -29,6 +29,7 @@ import { useComposer } from './panel/useComposer'
 import { useMsgRail } from './panel/useMsgRail'
 import { useScrollFollow } from './panel/useScrollFollow'
 import { AgentViewTabs, type AgentPanelTab } from './panel/AgentViewTabs'
+import { DeliveryPreviewScopeProvider } from './panel/deliveryPreviewScope'
 import { setAgentViewMode, useAgentViewMode } from './agentViewMode'
 import { fadeMask, useScrollEdges } from '../../lib/scrollFade'
 import { t, useLocale } from '../../i18n'
@@ -619,7 +620,8 @@ export default function AgentPanel({
 
   return (
     // relative: the rail hangs against this block's right edge (it wants the whole panel's coordinates, not the message column's)
-    <div ref={rootRef} className="relative flex h-full min-h-0 flex-col bg-card/45">
+    <DeliveryPreviewScopeProvider>
+    <div ref={rootRef} data-chat-panel className="relative flex h-full min-h-0 flex-col bg-card/45">
       <AgentViewTabs active={activeTab} onSelect={selectTab} />
       {/* The work entry lives in the composer; messages already merged into the mind timeline by timestamp, so it takes no shell row here */}
       {/*
@@ -732,7 +734,9 @@ export default function AgentPanel({
 
       {/* No divider between composer and list: the input card's own border already separates it; one more line is just noise */}
       {/*  * Top padding 0: between the input card and the message list above only the card's own border  * remains; that 10px gap above cuts 'the conversation' and 'what I am about to say' into two  * pieces, and it stays empty.  */}
-      <div className="moji-chat-column shrink-0 pb-3 pt-0">
+      <div className="chat-composer-slot shrink-0" data-chat-composer-slot>
+      <div className="chat-composer-clip">
+      <div className="chat-composer-inner moji-chat-column pb-3 pt-0">
         {viewMode === 'chat' && (
           <ComposerUi
           composer={composer}
@@ -802,6 +806,8 @@ export default function AgentPanel({
           <PaceStrip turns={turns} tps={tpsNow} tokens={tokensTotal} usages={usages} />
         </div>
       </div>
+      </div>
+      </div>
 
 
 
@@ -813,5 +819,6 @@ export default function AgentPanel({
       )}
 
     </div>
+    </DeliveryPreviewScopeProvider>
   )
 }

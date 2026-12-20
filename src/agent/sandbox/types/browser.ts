@@ -259,7 +259,7 @@ export interface BrowserScreenshotResult {
 }
 
 export interface BrowserToMarkdownOpts {
-  /** Optional: write the converted Markdown directly to a given workspace file (e.g. '@workspace/article.md' or an external absolute path); the receipt returns only char and line counts, keeping large text from flooding context */
+  /** Optional: write the converted Markdown directly to a given file (e.g. '@files/article.md' or an external absolute path); the receipt returns only char and line counts, keeping large text from flooding context */
   saveTo?: string
   maxChars?: number
 }
@@ -283,7 +283,7 @@ export interface BrowserToMarkdownResult {
 }
 
 export interface BrowserEvalOpts {
-  /** Optional: write the code execution result directly to a given file (e.g. '@workspace/result.json'); the receipt returns only char and line counts, keeping large text from flooding context */
+  /** Optional: write the code execution result directly to a given file (e.g. '@files/result.json'); the receipt returns only char and line counts, keeping large text from flooding context */
   saveTo?: string
 }
 

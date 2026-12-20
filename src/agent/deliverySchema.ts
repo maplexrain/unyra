@@ -2,23 +2,17 @@
  * Strong validation of delivery ledger inputs: move "what the model should write" from the
  * prompt into the sandbox interception layer.
  *
- * Previously the prompt described the shape of files / sources in long prose; when the model
- * got it wrong, the UI received a silently dropped half-ledger (normalizeDelivery fails
- * leniently), while the model still believed it had delivered — the most typical "stated in
- * the prompt but nobody enforces it" rule. Now we validate at the call site and return
- * structured error codes; the model can fix it in one rexecute, and the ledger is written only
- * when valid.
- *
- * Validation rules (2026-12-02 execution book 2.2):
- * - files entry: must have a non-empty `path`, and `action` must be one of created / updated /
- *   deleted;
- * - sources entry: must have `title` and an http(s) `url`;
- * - **an empty array is valid**: pure local work has no sources, `sources: []` must pass —
- *   otherwise the model invents a URL just to "pass validation";
- * - unknown keys error out directly and list the allowed keys, so the model does not assume a
- *   written field takes effect.
+ * Validation rules:
+ * - files entry: non-empty real `path` (absolute path, `@files/…`, `@goal/…`, or `@docs/<nodeId>`
+ *   for a teaching document), `action` one of created / updated / deleted;
+ * - the delivery layer does not classify targets: the real path alone identifies the artifact,
+ *   and the content browser chooses the viewer when it is clicked;
+ * - sources entry: `title` and an http(s) `url`;
+ * - **an empty array is valid**: pure local work has no sources, `sources: []` must pass;
+ * - unknown keys error out directly and list the allowed keys.
  */
 import { normalizeDelivery, type DeliveryRecord } from './delivery'
+import { isAbsolutePath, parseAlias } from '../learn/pathAliases'
 
 export type DeliveryIssueCode = 'DELIVERY_SCHEMA_INVALID'
 
@@ -38,17 +32,34 @@ export interface DeliveryValidationFail {
 export type DeliveryValidation = DeliveryValidationOk | DeliveryValidationFail
 
 const DELIVERY_KEYS = ['files', 'sources'] as const
-const FILE_KEYS = ['path', 'action', 'note', 'goalId', 'nodeId', 'title', 'deliveryPath', 'docPath'] as const
+const FILE_KEYS = ['path', 'action', 'title', 'note', 'goalId'] as const
 const SOURCE_KEYS = ['title', 'url'] as const
 const ACTIONS = ['created', 'updated', 'deleted'] as const
 
 const SHAPE_HINT =
-  'Valid shape: { files: [{ path: "node/doc", action: "updated", note?: "what changed" }], sources: [{ title: "Title", url: "https://..." }] }; ' +
-  'legal path forms: data-tree title path (goal/chapter/doc), file receipt uuid, @files/<file>, @workspace/<file> (singular, never @workspaces/...), or an existing external absolute path; ' +
+  'Valid shape: { files: [{ path: "@docs/<nodeId>" | "@files/<file>" | "@goal/<file>" | "C:/abs/path", title?: "Display title", action: "updated", note?: "what changed" }], sources: [{ title: "Title", url: "https://..." }] }; ' +
+  'path is a real path only — teaching documents use @docs/<nodeId>, goal files use their actual receipt path (@files/... or absolute); ' +
+  'the content browser decides how to open the target from its path. title is display-only (never used to resolve the target); do not send nodeId/deliveryPath. ' +
   'pass sources: [] when there are no sources, files: [] when no files changed, and omit delivery when neither applies.'
 
 function extraKeys(object: Record<string, unknown>, allowed: readonly string[]): string[] {
   return Object.keys(object).filter((key) => !allowed.includes(key))
+}
+
+/** Delivery paths are real paths only: absolute, or an alias resolving to a real file/node record. */
+function pathProblem(path: string): string | null {
+  if (/^file:\/\//i.test(path)) return 'file:// URLs are not accepted'
+  if (path.split(/[\\/]/).some((seg) => seg === '..')) return '.. traversal is not accepted'
+  if (isAbsolutePath(path)) return null
+  if (!path.startsWith('@')) {
+    return 'must be an absolute path or a path alias (@docs/<nodeId>, @files/<file>, @goal/<file>); title paths and bare uuids are not paths'
+  }
+  if (/^@workspaces?(?:\/|$)/i.test(path)) return 'workspace aliases are retired; use @files/<file> or @docs/<nodeId>'
+  const alias = parseAlias(path)
+  if (!alias || !alias.rest) {
+    return 'alias must be one of @docs/<nodeId>, @files/<file>, @goal/<file> and include a target'
+  }
+  return null
 }
 
 /**
@@ -86,7 +97,7 @@ export function validateDeliverySubmission(raw: unknown): DeliveryValidation {
       return {
         ok: false,
         code: 'DELIVERY_SCHEMA_INVALID',
-        error: `delivery.files[${index}] has unsupported fields: ${badKeys.join(', ')}. Only path / action / note / goalId / nodeId are recognized (title / deliveryPath / docPath are legacy compatibility fields; use path for new records).`,
+        error: `delivery.files[${index}] has unsupported fields: ${badKeys.join(', ')}. Only path / title / action / note / goalId are recognized; the target is identified by path alone (title is display-only).`,
       }
     }
     const path = typeof file.path === 'string' ? file.path.trim() : ''
@@ -94,30 +105,15 @@ export function validateDeliverySubmission(raw: unknown): DeliveryValidation {
       return {
         ok: false,
         code: 'DELIVERY_SCHEMA_INVALID',
-        error: `delivery.files[${index}] is missing path: use the user-facing path (data tree path or workspace-relative path), not nodeId.`,
+        error: `delivery.files[${index}] is missing path: put a real path (e.g. @docs/<nodeId>, @files/<file>, or an absolute path).`,
       }
     }
-    if (/^@workspaces(?:\/|$)/i.test(path)) {
+    const bad = pathProblem(path)
+    if (bad) {
       return {
         ok: false,
         code: 'DELIVERY_SCHEMA_INVALID',
-        error: `delivery.files[${index}].path "${path}" is illegal: @workspaces (plural) is not a valid delivery path. Use @files/<file> for the goal file area or @workspace/<file> for the current node workspace (singular); verify with api.files.stat before re-delivery.`,
-      }
-    }
-    const alias = path.match(/^@([^/]+)\//)
-    if (alias && alias[1] !== 'files' && alias[1] !== 'workspace') {
-      return {
-        ok: false,
-        code: 'DELIVERY_SCHEMA_INVALID',
-        error: `delivery.files[${index}].path "${path}" uses unsupported alias @${alias[1]}/; only @files/<file> or @workspace/<file> are legal @-paths.`,
-      }
-    }
-    // External absolute paths are legal for files outside the goal (form ④); reject file:// and path escapes here.
-    if (/^file:\/\//i.test(path) || path.split(/[\\/]/).includes('..')) {
-      return {
-        ok: false,
-        code: 'DELIVERY_SCHEMA_INVALID',
-        error: `delivery.files[${index}].path "${path}" is not a valid delivery path: no file:// URL and no .. traversal. Use a data-tree title path, @files/<file>, @workspace/<file>, or a plain external absolute path.`,
+        error: `delivery.files[${index}].path "${path}" is not a valid delivery path: ${bad}.`,
       }
     }
     if (!ACTIONS.includes(file.action as (typeof ACTIONS)[number])) {

@@ -51,6 +51,7 @@ import { GroupTriageFallbackDialog } from './GroupTriageFallbackDialog'
 import { GroupDispatchTip } from './GroupDispatchTip'
 import { GroupChatTitle } from './GroupChatTitle'
 import { GroupChatEmptyState } from './GroupChatEmptyState'
+import { DeliveryPreviewScopeProvider } from './deliveryPreviewScope'
 import { MentionPicker, MentionedAgentChips } from './GroupMentionMenu'
 
 export interface GroupChatAgent {
@@ -631,7 +632,8 @@ export function GroupChatPanel({
     />
   )
   return (
-    <div className="flex h-full min-h-0 flex-col">
+    <DeliveryPreviewScopeProvider>
+    <div data-chat-panel className="flex h-full min-h-0 flex-col">
       <div
         data-group-chat-header
         className="flex shrink-0 items-center gap-2 px-4 py-3"
@@ -789,7 +791,9 @@ export function GroupChatPanel({
         ) : null}
       </div>
 
-      <div className="moji-chat-column shrink-0 pb-3">
+      <div className="chat-composer-slot shrink-0" data-chat-composer-slot>
+      <div className="chat-composer-clip">
+      <div className="chat-composer-inner moji-chat-column pb-3">
         {disabledReason ? (
           <div className="mb-2 rounded-lg bg-line/25 px-2.5 py-1.5 text-[11px] text-ink-faint">{disabledReason}</div>
         ) : null}
@@ -957,6 +961,8 @@ export function GroupChatPanel({
         </div>
         {error ? <div className="mt-1.5 text-[11px] text-rose-600">{error}</div> : null}
       </div>
+      </div>
+      </div>
       {previewImage ? (
         <PendingLightbox image={previewImage} onClose={() => setPreviewImage(null)} />
       ) : null}
@@ -972,5 +978,6 @@ export function GroupChatPanel({
         />
       ) : null}
     </div>
+    </DeliveryPreviewScopeProvider>
   )
 }

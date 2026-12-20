@@ -131,9 +131,7 @@ export function diskPathKey(p: string): string {
 
 /**
  * The **common prefix** of the user directory ({root}/users/{uid}): the reverse-lookup
- * direction for userAbsPath — when taking an absolute disk path and asking 'is this our
- * workspace file', strip this segment first before matching the docs layout (see
- * wsRevealOfAbs in learn/workspace). Null when logged out / data root not pulled, same as
+ * direction for userAbsPath. Null when logged out / data root not pulled, same as
  * userAbsPath.
  */
 export function userAbsPrefix(): string | null {
@@ -181,12 +179,18 @@ export async function pickRoot(): Promise<{ ok: boolean; canceled?: boolean; roo
 
 /** Read text; null if absent */
 export async function readText(rel: string): Promise<string | null> {
-  const res = await native().storage.read(rel)
-  if (!res.ok) {
-    console.warn('[storage] 读取失败：', rel, res.error)
+  try {
+    const read = native().storage?.read
+    if (typeof read !== 'function') return null
+    const res = await read(rel)
+    if (!res.ok) {
+      console.warn('[storage] 读取失败：', rel, res.error)
+      return null
+    }
+    return res.content
+  } catch {
     return null
   }
-  return res.content
 }
 
 export async function readYaml<T>(rel: string): Promise<T | null> {

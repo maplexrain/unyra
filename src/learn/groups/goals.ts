@@ -54,7 +54,6 @@ export function refOwner(ref: TabRef, goalOfNode: (nodeId: string) => string | n
     case 'note':
     case 'super':
     case 'exam':
-    case 'ws':
       return goalOfNode(ref.nodeId) ?? PUBLIC_OWNER
     case 'outline':
       // Structure tabs group by node; goal-level anchors carry goalId themselves

@@ -115,7 +115,7 @@ export function createAgentOps(deps: AgentOpsDeps): AgentOps {
       }
       const url = String(fileData.url ?? '')
       if (!url) continue
-      const ref = resolveFileUrlRef(url, { goalId: node.goalId, nodeId: node.id })
+      const ref = resolveFileUrlRef(url, { goalId: node.goalId })
       if (!ref) continue
       const abs = ref.kind === 'absolute' ? ref.path : userAbsPath(ref.path)
       if (!abs) continue

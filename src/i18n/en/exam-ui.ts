@@ -58,6 +58,10 @@ const dict: Record<string, string> = {
   '绝对 · {0}': 'Absolute · {0}',
   '{0} 个画面 · 视频课堂': '{0} scenes · Video classroom',
   '课件为空 · 待生成': 'No scenes yet · Ready to generate',
+  '这份试卷还没有题目': 'This exam has no questions yet',
+  '开考后在考试窗口中作答': 'Answer in the exam window after starting',
+  '本页为只读预览，点击右上角「开考」进入考试窗口作答':
+    'Read-only preview. Click "Start" at the top right to answer in the exam window.',
 }
 
 export default dict

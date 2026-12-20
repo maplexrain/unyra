@@ -11,26 +11,27 @@ import { createNodeInStore, updateNodeInStore } from '../src/learn/v4/storeOps'
 import { docNode, goalRecord, makeV4Store } from './v4/storeFixture'
 import type { NodeRecord } from '../src/learn/v4/types'
 describe('节点路径相对别名', () => {
-  it('旧写法归一：files/、workspace/、裸文件名都变成 @ 别名，绝对路径保持', () => {
+  it('旧写法归一：files/、legacy workspace/、裸文件名都变成 @files，绝对路径保持', () => {
     expect(canonicalFileUrl('files/a.pdf')).toBe('@files/a.pdf')
-    expect(canonicalFileUrl('workspace/demo/a.py')).toBe('@workspace/demo/a.py')
+    expect(canonicalFileUrl('workspace/demo/a.py')).toBe('@files/demo/a.py')
+    expect(canonicalFileUrl('@workspace/demo/a.py')).toBe('@files/demo/a.py')
+    expect(canonicalFileUrl('@workspaces/demo/a.py')).toBe('@files/demo/a.py')
     expect(canonicalFileUrl('a.pdf')).toBe('@files/a.pdf')
     expect(canonicalFileUrl('C:\\Users\\me\\a.pdf')).toBe('C:/Users/me/a.pdf')
-    expect(canonicalProjectPath('workspace/demo')).toBe('@workspace/demo')
+    expect(canonicalProjectPath('workspace/demo')).toBe('@files/demo')
     expect(canonicalProjectPath('docs/demo')).toBe('docs/demo')
   })
 
-  it('@workspace 锚到声明节点自己的工作区，@files 锚到目标文件区', () => {
-    expect(resolveAliasUserRel('@workspace/a.py', { goalId: 'g1', nodeId: 'n1' })).toBe(
-      'goals/g1/workspaces/n1/a.py',
-    )
-    expect(resolveAliasUserRel('@files/a.pdf', { goalId: 'g1', nodeId: 'n1' })).toBe(
-      'goals/g1/files/a.pdf',
-    )
-    expect(resolveAliasUserRel('@workspace/a.py', { goalId: 'g1', nodeId: null })).toBeNull()
-    expect(resolveAliasUserRel('@workspace/a.py', { goalId: 'g1', nodeId: 'o:d1' })).toBe(
-      'goals/g1/workspaces/o%3ad1/a.py',
-    )
+  it('@workspace/@workspaces 是已退役别名，统一归到 @files 目标文件区', () => {
+    expect(resolveAliasUserRel('@workspace/a.py', { goalId: 'g1' })).toBe('goals/g1/files/a.py')
+    expect(resolveAliasUserRel('@workspaces/a.py', { goalId: 'g1' })).toBe('goals/g1/files/a.py')
+    expect(resolveAliasUserRel('@files/a.pdf', { goalId: 'g1' })).toBe('goals/g1/files/a.pdf')
+    expect(resolveAliasUserRel('@docs/doc-1', { goalId: 'g1' })).toBe('goals/g1/nodes/doc-1.json')
+    expect(resolveAliasUserRel('@docs/o:d1', { goalId: 'g1' })).toBe('goals/g1/nodes/o%3ad1.json')
+    expect(resolveAliasUserRel('@docs/doc-1.json', { goalId: 'g1' })).toBe('goals/g1/nodes/doc-1.json')
+    expect(resolveAliasUserRel('@goal/notes/a.md', { goalId: 'g1' })).toBe('goals/g1/notes/a.md')
+    expect(resolveAliasUserRel('@docs/doc-1', { goalId: null })).toBeNull()
+    expect(resolveAliasUserRel('@workspace/a.py', { goalId: null })).toBeNull()
     expect(resolveAliasUserRel('@nope/a.py', { goalId: 'g1' })).toBeNull()
   })
 
@@ -39,9 +40,18 @@ describe('节点路径相对别名', () => {
       kind: 'userRel',
       path: 'goals/g1/files/a.pdf',
     })
+    expect(resolveFileUrlRef('@workspace/a.pdf', { goalId: 'g1' })).toEqual({
+      kind: 'userRel',
+      path: 'goals/g1/files/a.pdf',
+    })
+    expect(resolveFileUrlRef('@docs/doc-1', { goalId: 'g1' })).toEqual({
+      kind: 'userRel',
+      path: 'goals/g1/nodes/doc-1.json',
+    })
     expect(resolveFileUrlRef('@bad/a.pdf', { goalId: 'g1' })).toBeNull()
     expect(fileNameFromPath('@workspace/demo/report.md')).toBe('report.md')
     expect(parseAlias('@files')).toEqual({ alias: 'files', rest: '' })
+    expect(parseAlias('@docs/doc-1')).toEqual({ alias: 'docs', rest: 'doc-1' })
   })
 
   it('文件节点：显式 @ 路径只允许内置别名；手动卡填路径不会自动绑定，标题打开后才置 pathBound', () => {
@@ -85,7 +95,7 @@ describe('节点路径相对别名', () => {
     })
     expect(made.ok).toBe(true)
     if (!made.ok) return
-    expect(made.store.nodes[made.node.id].data).toMatchObject({ path: '@workspace/demo', pathKind: 'relative' })
+    expect(made.store.nodes[made.node.id].data).toMatchObject({ path: '@files/demo', pathKind: 'relative' })
     const bad = createNodeInStore(base, {
       kind: 'directory',
       title: '坏目录',

@@ -34,9 +34,9 @@ function normalizePath(p: string): string {
   return canonicalFileUrl(p).replace(/\\/g, '/').toLowerCase()
 }
 
-/** File URL (`@files/…` / `@workspace/…` / legacy absolute path) → absolute disk path */
+/** File URL (`@files/…` including canonicalized legacy aliases, or legacy absolute path) → absolute disk path */
 export function localPathOfFileNode(_store: LearnStore, node: NodeRecord<'file'>): string | null {
-  const ref = resolveFileUrlRef(node.data.url, { goalId: node.goalId, nodeId: node.id })
+  const ref = resolveFileUrlRef(node.data.url, { goalId: node.goalId })
   if (!ref) return null
   if (ref.kind === 'absolute') return ref.path
   return userAbsPath(ref.path) ?? ref.path
@@ -90,7 +90,7 @@ export async function ensureFileNodeCopy(
   node: NodeRecord<'file'>,
 ): Promise<FileNodeCopyResult> {
   const url = canonicalFileUrl(node.data.url)
-  const ref = resolveFileUrlRef(url, { goalId: node.goalId, nodeId: node.id })
+  const ref = resolveFileUrlRef(url, { goalId: node.goalId })
   if (!ref) return { error: '这个文件节点的路径解析不出来；路径失效了，请重新设置' }
 
   // Legacy line / manually declared absolute file: open as-is, only confirm existence

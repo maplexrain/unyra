@@ -180,6 +180,7 @@ export const MessageRow = memo(function MessageRow({
         if (el) msgRefs.current.set(m.id, el)
         else msgRefs.current.delete(m.id)
       }}
+      data-role-bubble
       className={'moji-message-in group relative ' + (mind ? 'mb-1' : 'mb-4') + fadedCls}
     >
       <Parts parts={m.parts} prelude={prelude} onResumeNotice={onResumeNotice} streaming={streaming} />

@@ -329,7 +329,7 @@ export const VIM_COMMANDS_DATA: VimCommandItem[] = [
   {
     id: 'win-tabnew',
     keys: [':tabnew'],
-    name: '新建空白工作区页签',
+    name: '新建空白页签',
     desc: '新开一个空白文本页签供随意记录。',
     category: 'window',
     example: ':tabnew',

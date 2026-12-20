@@ -128,28 +128,28 @@ describe('导师 Agent 反馈修复与防护套件', () => {
     })
   })
 
-  describe('4. process.create 漏拼 workspace 智能定位与容错', () => {
-    it('当 cwd 漏写了 workspace 层级但物理磁盘上存在 workspace/xxx 时，自动校正并成功创建', async () => {
+  describe('4. process.create 路径校验与提示', () => {
+    it('workspace 层级已退役：不自动拼接 workspace，缺失目录直接报错并提示 files 路径', async () => {
       const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'proc-test-'))
       try {
-        // Simulated directory: tmpDir/docs/my-goal/my-node/workspace/my-project
-        const realWorkspaceProject = path.join(tmpDir, 'docs', 'my-goal', 'my-node', 'workspace', 'my-project')
-        fs.mkdirSync(realWorkspaceProject, { recursive: true })
+        // Simulated legacy directory: tmpDir/docs/my-goal/my-node/workspace/my-project
+        const legacyWorkspaceProject = path.join(tmpDir, 'docs', 'my-goal', 'my-node', 'workspace', 'my-project')
+        fs.mkdirSync(legacyWorkspaceProject, { recursive: true })
 
         // Path with the workspace level missing: tmpDir/docs/my-goal/my-node/my-project
         const mistakenCwd = path.join(tmpDir, 'docs', 'my-goal', 'my-node', 'my-project')
 
-        // The permission layer is removed: no whitelist pass needed; the temp dir is writable directly
         const res = await baseProcessCreate({
           command: 'node',
           args: ['-v'],
           cwd: mistakenCwd,
         })
 
-        expect(res.ok).toBe(true)
-        if (res.ok) {
-          // Verify it auto-corrected to the real workspace path
-          expect(res.cwd).toBe(path.resolve(realWorkspaceProject))
+        expect(res.ok).toBe(false)
+        if (!res.ok) {
+          expect(res.error).toContain('工作目录不存在')
+          expect(res.error).toContain('goals/<目标>/files/')
+          expect(res.error).not.toContain('/workspace/ 层级')
         }
       } finally {
         fs.rmSync(tmpDir, { recursive: true, force: true })

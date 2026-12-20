@@ -22,8 +22,6 @@ import { lineRangeToOffsets, localRevealKey, nodeRevealKey, requestSourceReveal 
 import { getNode, getNodesByKind, getParents } from '../../../learn/v4/selectors'
 import { updateNodeInStore } from '../../../learn/v4/storeOps'
 import type { NodeRecord } from '../../../learn/v4/types'
-import { wsRelOfTab } from '../../../learn/workspace'
-import { userAbsPath } from '../../../lib/storage'
 import { nodePathOf } from '../../../learn/paths'
 import { resolveDisplayedConversation } from '../../../learn/v4/view'
 import { setEffortNotice } from '../../../learn/effortGuard'
@@ -269,10 +267,6 @@ export function useHostWiring({
           let revealTargetKey: string | null = null
           if (resolved.tabRef.kind === 'local') {
             revealTargetKey = localRevealKey(resolved.tabRef.path)
-          } else if (resolved.tabRef.kind === 'ws') {
-            const rel = wsRelOfTab(s, resolved.tabRef)
-            const abs = rel ? userAbsPath(rel) : null
-            if (abs) revealTargetKey = localRevealKey(abs)
           } else if (resolved.tabRef.kind === 'note') {
             revealTargetKey = nodeRevealKey(resolved.tabRef.nodeId, 'note', '')
           }

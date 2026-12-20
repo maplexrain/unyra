@@ -170,8 +170,7 @@ export function findNodeByPathOrDir(store: LearnStore, pathOrDir: string): NodeR
   for (const n of getAllNodes(store)) {
     if (n.kind !== 'doc') continue
     const nodeRel = `${GOALS_DIR}/${n.goalId}/nodes/${nodeFileId(n.id)}`
-    const wsRel = `${GOALS_DIR}/${n.goalId}/workspaces/${nodeFileId(n.id)}`
-    if (clean.includes(nodeRel) || clean.includes(wsRel)) return n as NodeRecord<'doc'>
+    if (clean.includes(nodeRel)) return n as NodeRecord<'doc'>
   }
   const last = clean.split('/').pop()?.trim().toLowerCase()
   return last ? getAllNodes(store).find((n): n is NodeRecord<'doc'> => n.kind === 'doc' && n.title.toLowerCase() === last) : undefined

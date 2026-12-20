@@ -290,6 +290,7 @@ export function MessageCardStack({
     const title = normalizeMessageTitle(item.title)
     return (
       <div
+        data-role-bubble
         className="moji-card-face relative overflow-hidden rounded-lg border border-line/50 bg-bubble-agent text-ink"
       >
         <div className="moji-card-sheen" aria-hidden="true" />
@@ -342,7 +343,7 @@ export function MessageCardStack({
   return (
     <div ref={rootRef} className="flex items-start gap-2.5">
       {leading}
-      <div className="min-w-0 w-full max-w-[450px]">
+      <div className="chat-msg-col min-w-0 w-full max-w-[450px]">
         {heading}
         <div data-message-stack={items.length} className="flex flex-col gap-2">
           <div className="flex flex-wrap items-center gap-1.5 px-1 text-[10.5px] text-ink-faint">

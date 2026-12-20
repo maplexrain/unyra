@@ -59,6 +59,7 @@ export function DocContextMenu({
       <div
         ref={menuRef}
         role="menu"
+        data-floating-overlay="1"
         onMouseDown={(e) => e.stopPropagation()}
         onContextMenu={(e) => {
           e.preventDefault()
@@ -93,6 +94,7 @@ export function DocContextMenu({
     <div
       ref={menuRef}
       role="menu"
+      data-floating-overlay="1"
       // The menu eats mousedown itself: otherwise the document's 'click elsewhere closes' would close it first,
       // and the button would never get the click (same rule as explorer/RowMenu)
       onMouseDown={(e) => e.stopPropagation()}

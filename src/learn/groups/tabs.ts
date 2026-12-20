@@ -597,7 +597,7 @@ export function ensureAnchorOutlines(
   const needed = new Set<string>()
   for (const tab of allTabs(docs)) {
     if (tab.ref.kind === 'outline') continue
-    const nodeId = tab.ref.kind === 'teach' || tab.ref.kind === 'note' || tab.ref.kind === 'super' || tab.ref.kind === 'exam' || tab.ref.kind === 'ws'
+    const nodeId = tab.ref.kind === 'teach' || tab.ref.kind === 'note' || tab.ref.kind === 'super' || tab.ref.kind === 'exam'
       ? tab.ref.nodeId
       : null
     const goalId = nodeId ? goalOfNode(nodeId) : null

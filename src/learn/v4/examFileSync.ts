@@ -58,7 +58,7 @@ function samePaper(a: NodeRecord<'file'>['data']['exam'], b: NodeRecord<'file'>[
 export async function syncExamFileNode(store: LearnStore, nodeId: string): Promise<ExamFileSyncResult> {
   const node = examFileNode(store, nodeId)
   if (!node) return { ok: false, error: '这个节点不是试卷文件' }
-  const ref = resolveFileUrlRef(node.data.url, { goalId: node.goalId, nodeId: node.id })
+  const ref = resolveFileUrlRef(node.data.url, { goalId: node.goalId })
   if (!ref) return { ok: false, error: '试卷路径解析不出来；请重新选择文件' }
   const absPath = ref.kind === 'absolute' ? ref.path : userAbsPath(ref.path)
   if (!absPath) return { ok: false, error: '找不到试卷文件在磁盘上的位置' }

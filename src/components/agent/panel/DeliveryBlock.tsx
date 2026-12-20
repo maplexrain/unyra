@@ -12,16 +12,17 @@
  * session. Data is registered via api.delivery.submit (see agent/delivery).
  *
  * Clickability is judged before drawing: each deliverable goes through deliveryTargetOf
- * (same locating rules as chip.build) before render, then a files.stat check for local /
- * ws. Rows that cannot be located, whose target was deleted, or whose on-disk file is
- * gone **degrade to plain text** — no longer drawn as a dead button; the reason is written
- * in the title, visible on hover.
+ * (resolve real path / path alias into one on-disk path) before render, then a files.stat check.
+ * The row itself carries no viewer type — opening goes through the content browser, which maps
+ * the path to its node viewer (superdoc / classroom / exam / local). Rows that cannot be resolved
+ * or whose on-disk file is gone **degrade to plain text** — no longer drawn as a dead button; the
+ * reason is written in the title, visible on hover.
  *
  * Visually deliberately light: it is a closing ledger, not part of the body — one record
  * takes one row, overlong entries are ellipsized (full content in title); with neither
  * deliverables nor sources the whole block does not render.
  */
-import { memo, useEffect, useMemo, useState } from 'react'
+import { memo, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { FilePenLine, FilePlus2, FileX2, Link2, PackageCheck } from 'lucide-react'
 import { hasDelivery, type DeliveryAction, type DeliveryFile, type DeliveryRecord } from '../../../agent/delivery'
 import { openChipRef } from '../../../lib/docChip'
@@ -29,7 +30,12 @@ import type { ChipPayload } from '../../../lib/chipSyntax'
 import { openWebLink } from '../../../lib/externalLink'
 import { t, useLocale } from '../../../i18n'
 import { renderInline } from '../../../lib/markdown'
-import { useChatSideOpeners } from './chatSideContext'
+import { DeliveryPreview } from './DeliveryPreview'
+import {
+  DELIVERY_PREVIEW_TRANSITION_MS,
+  useActiveDeliveryPreviewId,
+  useDeliveryPreviewScope,
+} from './deliveryPreviewScope'
 import { deliveryTargetsOf, type DeliveryTarget } from './deliveryChip'
 
 /** Small leading icon: tell added / modified / deleted apart at a glance */
@@ -42,18 +48,19 @@ function ActionIcon({ action }: { action: DeliveryAction }) {
 const actionLabel = (action: DeliveryAction): string =>
   action === 'created' ? t('新增') : action === 'deleted' ? t('删除') : t('修改')
 
-/** Super-doc id is a uuid; node id is also a uuid, the panel only checks 'is this a uuid' */
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
-
 /**
- * The landing point shown on a deliverable row: super-doc shows the reverse-looked-up
- * title (payload.name), others the path itself; uuid-shaped with a note uses note (the
- * model usually writes the title in note), then the raw path as last resort.
+ * The landing point shown on a deliverable row is its human-readable title (the node title
+ * resolved by the content store, or a display title supplied in the ledger); only fall back
+ * to the real path — never surface a bare @docs uuid as the row label when a title exists.
  */
-function labelOf(file: DeliveryFile, payload: ChipPayload | null): string {
-  if (payload?.type === 'super' && payload.name) return payload.name
-  const base = file.path.replace(/\\/g, '/').trim().split('/').pop() ?? file.path
-  return UUID_RE.test(base) && file.note ? file.note : file.path
+function labelOf(file: DeliveryFile, target: DeliveryTarget): string {
+  const title = (file.title ?? '').trim() || target.title?.trim()
+  return title || file.path
+}
+
+function rowTooltipOf(file: DeliveryFile, label: string, absPath: string | null): string {
+  if (label !== file.path) return `${label} · ${file.path}`
+  return absPath ?? file.path
 }
 
 /** The source row carries a domain on the right end; easier to recognize than the whole URL and does not squeeze the title out */
@@ -66,17 +73,8 @@ function hostOf(url: string): string {
 }
 
 /**
- * Disk re-check of candidate landing points: try in order; the **first one that really
- * exists** is what opens.
- *
- * Workspace paths in the delivery ledger have no unique interpretation (see deliveryChip's
- * workspaceRels), so one stat is not enough: checking only the contract-relative one would
- * leave files that really exist on disk and were written by files.* permanently
- * unopenable — that is what the user reported on 2026-12-04 (four browser artifacts all
- * under `users/{uid}/workspace/`).
- *
- * Degradation only watches 'definitely absent': bridge missing, main process refusing
- * stat (ok:false) both count as 'not probed', staying on the current candidate and
+ * Disk re-check of the resolved landing path: degradation only watches 'definitely absent'.
+ * Missing bridge or main-process refusal (ok:false) both count as 'not probed', staying
  * clickable — better let the opener report an error than miss a file that still exists.
  */
 function useResolvedTarget(targets: DeliveryTarget[]): { target: DeliveryTarget; missing: boolean } {
@@ -136,13 +134,15 @@ function webProblemOf(url: string): string | null {
   }
 }
 
-/** Old open path when there is no side panel: files still go to the local opener, others to the in-page opener. */
+/** Open in the top-bar tab strip (the regular content-browser opener); external links remain the last fallback. */
 function openDelivered(payload: ChipPayload, onOpenFile?: (pathOrRel: string, title?: string) => void) {
-  if (payload.type === 'local') {
-    onOpenFile?.(payload.path ?? '', payload.title)
+  const opened = openChipRef(payload)
+  if (opened !== null && opened !== undefined) return
+  if (payload.type === 'web') {
+    if (payload.url) openWebLink(payload.url)
     return
   }
-  openChipRef(payload)
+  if (payload.type === 'local') onOpenFile?.(payload.path ?? '', payload.title)
 }
 
 /** Shared inline rendering for note: clickable and degraded rows share it, avoiding style divergence */
@@ -167,17 +167,18 @@ function NoteText({ note, label }: { note?: string; label: string }) {
 function DeliveryFileRow({
   file,
   goalId,
-  onOpenFile,
+  previewing,
+  onPreview,
 }: {
   file: DeliveryFile
   goalId?: string
-  onOpenFile?: (pathOrRel: string, title?: string) => void
+  previewing: boolean
+  onPreview: (payload: ChipPayload, title: string) => void
 }) {
-  const side = useChatSideOpeners()
   const targets = useMemo(() => deliveryTargetsOf(file, goalId), [file, goalId])
   const { target, missing } = useResolvedTarget(targets)
 
-  const label = labelOf(file, target.payload)
+  const label = labelOf(file, target)
   const blocked = target.problem ?? (missing ? '磁盘上已找不到这个文件' : null)
 
   if (blocked || !target.payload) {
@@ -185,7 +186,7 @@ function DeliveryFileRow({
       <li className="flex min-w-0 items-center" data-delivery-unopenable="1">
         <span
           className="flex min-w-0 flex-1 items-center gap-1.5 text-[11.5px] leading-5 text-ink-faint"
-          title={`${file.path} · ${blocked ?? t('打不开')}`}
+          title={`${rowTooltipOf(file, label, target.absPath)} · ${blocked ?? t('打不开')}`}
           aria-label={`${actionLabel(file.action)}：${label}（打不开）`}
         >
           <ActionIcon action={file.action} />
@@ -203,14 +204,18 @@ function DeliveryFileRow({
         onClick={() => {
           const payload = target.payload
           if (!payload) return
-          // Same rule as the web sources below: side pane first, and if that click lands
-          // nowhere keep the plain open path as the fallback
-          if (side?.openDelivery(payload)) return
-          openDelivered(payload, onOpenFile)
+          // Expand the preview inside this message bubble instead of jumping to a tab
+          onPreview(payload, label)
         }}
-        title={target.absPath ?? file.path}
+        title={rowTooltipOf(file, label, target.absPath)}
         aria-label={`${actionLabel(file.action)}：${label}`}
-        className="flex min-w-0 flex-1 items-center gap-1.5 text-left text-[11.5px] leading-5 text-ink-soft transition hover:text-ink"
+        aria-expanded={previewing}
+        data-delivery-row="1"
+        data-delivery-active={previewing ? '1' : undefined}
+        className={
+          'flex min-w-0 flex-1 items-center gap-1.5 text-left text-[11.5px] leading-5 transition ' +
+          (previewing ? 'text-seal' : 'text-ink-soft hover:text-ink')
+        }
       >
         <ActionIcon action={file.action} />
         <span className="min-w-0 flex-1 truncate">{label}</span>
@@ -231,14 +236,129 @@ export const DeliveryBlock = memo(function DeliveryBlock({
 }) {
   // memo blocks the parent's re-render, so locale switching must be subscribed here
   useLocale()
-  const side = useChatSideOpeners()
+    const scope = useDeliveryPreviewScope()
+  const blockId = useId()
+  const activePreviewId = useActiveDeliveryPreviewId(scope)
+  const active = activePreviewId === blockId
+  const [preview, setPreview] = useState<{
+    key: string
+    kind: 'file' | 'source'
+    payload: ChipPayload
+    title: string
+  } | null>(null)
+  const [previewOpen, setPreviewOpen] = useState(false)
+  const rootRef = useRef<HTMLDivElement | null>(null)
+  const closeTimerRef = useRef<number | null>(null)
+  const openFrameRef = useRef<number | null>(null)
+
+  // Only one expanded preview per message list: when another block owns the scope, collapse this one.
+  useEffect(() => {
+    if (openFrameRef.current != null) {
+      window.cancelAnimationFrame(openFrameRef.current)
+      openFrameRef.current = null
+    }
+    if (closeTimerRef.current != null) {
+      window.clearTimeout(closeTimerRef.current)
+      closeTimerRef.current = null
+    }
+    if (!preview) return
+    if (active) {
+      // Let the browser paint the collapsed grid first, then transition width/height open.
+      openFrameRef.current = window.requestAnimationFrame(() => {
+        openFrameRef.current = null
+        setPreviewOpen(true)
+      })
+      return () => {
+        if (openFrameRef.current != null) {
+          window.cancelAnimationFrame(openFrameRef.current)
+          openFrameRef.current = null
+        }
+      }
+    }
+    setPreviewOpen(false)
+    closeTimerRef.current = window.setTimeout(() => {
+      closeTimerRef.current = null
+      setPreview(null)
+    }, DELIVERY_PREVIEW_TRANSITION_MS)
+    return () => {
+      if (closeTimerRef.current != null) {
+        window.clearTimeout(closeTimerRef.current)
+        closeTimerRef.current = null
+      }
+    }
+  }, [active, preview])
+
+  // Drop a preview if the delivery record no longer contains that row.
+  useEffect(() => {
+    if (!preview) return
+    const present =
+      preview.kind === 'source'
+        ? delivery.sources.some((s) => 'source:' + s.url === preview.key)
+        : delivery.files.some((f) => f.path === preview.key)
+    if (!present) {
+      setPreview(null)
+      setPreviewOpen(false)
+      if (scope.get() === blockId) scope.set(null)
+    }
+  }, [delivery.files, delivery.sources, preview, scope, blockId])
+
+  // Release the shared slot and timers if the message unmounts mid-preview.
+  useEffect(
+    () => () => {
+      if (openFrameRef.current != null) window.cancelAnimationFrame(openFrameRef.current)
+      if (closeTimerRef.current != null) window.clearTimeout(closeTimerRef.current)
+      if (scope.get() === blockId) scope.set(null)
+    },
+    [scope, blockId],
+  )
+
+  // Clicking anywhere outside the bubble that owns the open preview collapses it.
+  useEffect(() => {
+    if (!active || !preview) return
+    const onOutside = (event: Event) => {
+      const target = event.target
+      if (!(target instanceof Element)) return
+      if (target.closest('[data-delivery-preview], [data-floating-overlay]')) return
+      const ownRoot = rootRef.current
+      const ownBubble = ownRoot?.closest('[data-role-bubble]')
+      const hitBubble = target.closest('[data-role-bubble]')
+      if (ownBubble ? hitBubble === ownBubble : ownRoot?.contains(target)) return
+      scope.set(null)
+    }
+    document.addEventListener('pointerdown', onOutside, true)
+    document.addEventListener('click', onOutside, true)
+    return () => {
+      document.removeEventListener('pointerdown', onOutside, true)
+      document.removeEventListener('click', onOutside, true)
+    }
+  }, [active, preview, scope])
+
   if (!hasDelivery(delivery)) return null
 
   const hasFiles = delivery.files.length > 0
   const hasSources = delivery.sources.length > 0
 
+  const openPreview = (selection: {
+    key: string
+    kind: 'file' | 'source'
+    payload: ChipPayload
+    title: string
+  }) => {
+    if (active && preview?.key === selection.key) {
+      scope.set(null)
+      return
+    }
+    if (closeTimerRef.current != null) {
+      window.clearTimeout(closeTimerRef.current)
+      closeTimerRef.current = null
+    }
+    setPreview(selection)
+    if (scope.get() !== blockId) scope.set(blockId)
+  }
+
   return (
     <div
+      ref={rootRef}
       data-delivery-block
       className="mt-2 border-t border-line/60 pt-2"
     >
@@ -253,7 +373,13 @@ export const DeliveryBlock = memo(function DeliveryBlock({
           </div>
           <ul>
             {delivery.files.map((f) => (
-              <DeliveryFileRow key={'f:' + f.path} file={f} goalId={goalId} onOpenFile={onOpenFile} />
+              <DeliveryFileRow
+                key={'f:' + f.path}
+                file={f}
+                goalId={goalId}
+                previewing={active && preview?.kind === 'file' && preview.key === f.path}
+                onPreview={(payload, title) => openPreview({ key: f.path, kind: 'file', payload, title })}
+              />
             ))}
           </ul>
         </section>
@@ -270,6 +396,8 @@ export const DeliveryBlock = memo(function DeliveryBlock({
           <ul>
             {delivery.sources.map((s) => {
               const problem = webProblemOf(s.url)
+              const sourceKey = 'source:' + s.url
+              const sourcePreviewing = active && preview?.kind === 'source' && preview.key === sourceKey
               const body = (
                 <>
                   <span className="min-w-0 flex-1 truncate underline underline-offset-2">{s.title}</span>
@@ -292,14 +420,22 @@ export const DeliveryBlock = memo(function DeliveryBlock({
                 <li key={'s:' + s.url} className="flex min-w-0 items-center">
                   <button
                     type="button"
-                    onClick={() => {
-                      // Side pane first; if that click lands nowhere (opener not wired yet, the
-                      // reference no longer resolves), still open the link instead of doing nothing
-                      if (side?.openDelivery({ type: 'web', url: s.url, title: s.title })) return
-                      openWebLink(s.url)
-                    }}
+                    onClick={() =>
+                      openPreview({
+                        key: sourceKey,
+                        kind: 'source',
+                        payload: { type: 'web', url: s.url, title: s.title },
+                        title: s.title,
+                      })
+                    }
                     title={s.url}
-                    className="flex min-w-0 flex-1 items-center gap-1.5 text-left text-[11.5px] leading-5 text-ink-soft transition hover:text-ink"
+                    aria-expanded={sourcePreviewing}
+                    data-delivery-source="1"
+                    data-delivery-source-active={sourcePreviewing ? '1' : undefined}
+                    className={
+                      'flex min-w-0 flex-1 items-center gap-1.5 text-left text-[11.5px] leading-5 transition ' +
+                      (sourcePreviewing ? 'text-seal' : 'text-ink-soft hover:text-ink')
+                    }
                   >
                     {body}
                   </button>
@@ -308,6 +444,23 @@ export const DeliveryBlock = memo(function DeliveryBlock({
             })}
           </ul>
         </section>
+      )}
+
+      {preview && (
+        <div
+          className="delivery-preview-reveal"
+          data-delivery-preview-reveal="1"
+          data-open={previewOpen ? '1' : '0'}
+        >
+          <div className="delivery-preview-reveal-inner">
+            <DeliveryPreview
+              key={preview.key}
+              payload={preview.payload}
+              title={preview.title}
+              onOpenInTab={() => openDelivered(preview.payload, onOpenFile)}
+            />
+          </div>
+        </div>
       )}
     </div>
   )

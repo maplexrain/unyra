@@ -308,10 +308,10 @@ describe('VFS 到 LearnStore 的响应式双向同步 (storeSync)', () => {
 })
 
 describe('VFS 事件反查节点：旧 o: 节点 id 也必须按落盘编码匹配', () => {
-  it('nodes / workspaces 路径都能认回原节点', () => {
+  it('nodes 路径能认回原节点，legacy workspaces 路径不再命中', () => {
     const store = makeV4Store([docNode('o:d1', '旧大纲', 'g1')], [goalRecord('g1', '目标')])
     expect(findNodeByPathOrDir(store, 'goals/g1/nodes/o%3ad1.json')?.id).toBe('o:d1')
-    expect(findNodeByPathOrDir(store, 'goals/g1/workspaces/o%3ad1/report.md')?.id).toBe('o:d1')
+    expect(findNodeByPathOrDir(store, 'goals/g1/workspaces/o%3ad1/report.md')).toBeUndefined()
     // A non-existent encoding must not be matched by mistake
     expect(findNodeByPathOrDir(store, 'goals/g1/nodes/o%3ad2.json')).toBeUndefined()
   })

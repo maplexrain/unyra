@@ -108,7 +108,7 @@ export function convertV3(snapshot: V3Snapshot): ConvertResult {
     for (const doc of docs) {
       const docId = id(text(doc.file.id))
       make('doc', docId, text(doc.file.title), docData(doc), num(doc.file.createdAt, goal.createdAt), num(doc.file.updatedAt, goal.updatedAt))
-      if (doc.dir) moves.push({ from: `${doc.dir}/workspace`, to: `goals/${goal.id}/workspaces/${docId}` })
+      if (doc.dir) moves.push({ from: `${doc.dir}/workspace`, to: `goals/${goal.id}/files/${docId}` })
       if (doc.content.outline) {
         const oid = id(`o:${docId}`)
         attached.set(docId, oid)

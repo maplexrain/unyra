@@ -25,7 +25,7 @@ import type { WorkManager, WorkManagerDeps, WorkNodeWrite, WorkTurnConfig } from
 import { executeTitleOf, WORK_CONTEXT_LIMIT, workContextTokens } from './context'
 import { abnormalReportText, stopWithStatementReportText } from './reports'
 import { createWorkHostApi } from './hostApi'
-import { collectNodeWrite, nodeTitlePath } from './nodeMutation'
+import { collectNodeWrite, nodeDeliveryPath } from './nodeMutation'
 
 export type { WorkDeliveryMeta, WorkManager, WorkManagerDeps, WorkTurnConfig } from './types'
 export { WORK_CONTEXT_LIMIT, workContextTokens } from './context'
@@ -139,7 +139,7 @@ export function createWorkManager(deps: WorkManagerDeps): WorkManager {
       patch,
       deliverToRole: deps.deliverToRole,
       nodeWrites: () => [...(running.get(workId)?.nodeWrites.values() ?? [])],
-      nodePath: (id) => nodeTitlePath(turn?.sandbox.nodes, id),
+      nodePath: (id) => nodeDeliveryPath(turn?.sandbox.nodes, id),
     })
 
   const workSandbox = (cfg: WorkTurnConfig, work: WorkSession) => {

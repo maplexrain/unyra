@@ -184,14 +184,10 @@ function normalizeTabRef(raw: unknown, byId: Map<string, KnowledgeNode>): TabRef
   const node = byId.get(nodeId)
   if (!node) return null
   if (r.kind === 'teach') return { kind: 'teach', nodeId }
-  // Workspace internal file: accepted if the node exists (checked above); whether the file itself is on disk is **not checked** —
-  // same discipline as local files (checking existence hits disk one by one, and this step is on the startup critical path),
-  // when it cannot be read on open, LocalDoc says 'file gone' and closes the tab. seg is all that null-checking requires.
-  if (r.kind === 'ws') {
-    const seg = typeof r.seg === 'string' ? r.seg.trim().replace(/\\/g, '/') : ''
-    if (!seg || seg.startsWith('/') || seg.split('/').some((s) => !s || s === '.' || s === '..')) return null
-    return { kind: 'ws', nodeId, seg }
-  }
+  // Legacy `{kind:'ws', nodeId, seg}` tabs pointed into the retired node workspaces directory.
+  // Their files are consolidated into the goal files area; stale tabs are dropped instead of
+  // revived against a directory that no longer exists.
+  if (r.kind === 'ws') return null
   return null
 }
 

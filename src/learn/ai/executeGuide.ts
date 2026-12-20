@@ -21,7 +21,7 @@ export const EXECUTE_BASE_GUIDE = `The core execution tools are execute(descript
 - rexecute reruns the previous execution with a regex / literal replacement; prefer it for local fixes. Before re-running, check the call list from the previous receipt: remove or make idempotent side effects that already succeeded (file writes, messages, state changes), and only rerun failed steps to avoid duplicate side effects.
 - description is one plain sentence; body is ((api)=>{ ... return result }) or an immediately invoked function of the same shape; await is available.
 - Use template strings or String.raw for long Chinese text / multi-line content / README; body text containing LaTeX must use String.raw; never build lines from quoted arrays.
-- Never return large blocks of body text or complete source code; write them to the workspace or api.tmp first, then reference them by line number.`
+- Never return large blocks of body text or complete source code; write them to @files or api.tmp first, then reference them by line number.`
 
 /** Look up before use (help level 3 + node-type help + smoke call) */
 export const SEEK_HELP_GUIDE = `Look up before use

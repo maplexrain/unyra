@@ -55,7 +55,7 @@ export const directoryKind: NodeKindSpec<'directory'> = {
     // No submitted path = blank directory card; non-empty is required only when explicitly submitted
     if (src.path === undefined) return { ok: true, data }
     if (typeof src.path !== 'string' || !data.path) {
-      return { ok: false, error: 'Directory node requires path (@files/…, @workspace/…, @goal/…, or an absolute computer path)' }
+      return { ok: false, error: 'Directory node requires path (@files/…, @goal/…, or an absolute computer path)' }
     }
     if (data.path.startsWith('@') && !parseAlias(data.path)) {
       return { ok: false, error: `Unknown path alias; available: ${PATH_ALIASES.map((a) => '@' + a).join(' / ')}` }
@@ -80,7 +80,7 @@ export const directoryKind: NodeKindSpec<'directory'> = {
 
   agentDoc: {
     summary: 'Directory node — authorization declaration for a real disk path; gives a directory to the agent for read/write, and can connect upstream or downstream.',
-    createFields: 'title, data.path (relative paths use @files/… / @workspace/… / @goal/…; use absolute paths only for external directories)',
+    createFields: 'title, data.path (relative paths use @files/… / @goal/…; use absolute paths only for external directories)',
     updateFields: 'title, data.path (pathKind inferred automatically from the path)',
   },
 

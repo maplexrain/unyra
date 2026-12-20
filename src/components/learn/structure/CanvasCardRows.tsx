@@ -131,8 +131,8 @@ export const VideoCardRow = memo(function VideoCardRow({
 type PathCheck = 'unknown' | 'checking' | 'valid' | 'invalid'
 
 /** File-node relative path → dynamically resolved on-disk absolute path; returns null for web / absolute / unresolved */
-export function absoluteLocalPathOf(url: string, goalId: string, nodeId: string): string | null {
-  const ref = resolveFileUrlRef(url, { goalId, nodeId })
+export function absoluteLocalPathOf(url: string, goalId: string, _nodeId?: string): string | null {
+  const ref = resolveFileUrlRef(url, { goalId })
   if (!ref || ref.kind === 'absolute') return null
   return userAbsPath(ref.path)
 }
@@ -267,7 +267,7 @@ export const FileCardRow = memo(function FileCardRow({
       setPathCheck(isWeb && storedUrl ? 'valid' : 'unknown')
       return
     }
-    const ref = resolveFileUrlRef(storedUrl, { goalId, nodeId: card.uuid })
+    const ref = resolveFileUrlRef(storedUrl, { goalId })
     if (!ref) {
       setPathCheck('invalid')
       return
@@ -487,7 +487,7 @@ export const FileCardRow = memo(function FileCardRow({
 
   const handleReveal = (e: React.MouseEvent) => {
     e.stopPropagation()
-    const ref = resolveFileUrlRef(storedUrl, { goalId, nodeId: card.uuid })
+    const ref = resolveFileUrlRef(storedUrl, { goalId })
     const abs = ref?.kind === 'absolute' ? ref.path : ref ? userAbsPath(ref.path) : null
     if (!abs) {
       onToast?.(t('文件路径还没准备好，暂时无法打开所在文件夹'))
@@ -679,13 +679,13 @@ export const FileCardRow = memo(function FileCardRow({
           onKeyDown={(e) => {
             if (e.key === 'Enter') handleBlur()
           }}
-          placeholder={t('输入 @files/… 或 @workspace/… 路径，或网址…')}
+          placeholder={t('输入 @files/… 路径，或网址…')}
           title={
             pathCheck === 'invalid'
               ? t('这个路径上的文件已经不在了：重新选择或修改路径后再点标题打开')
               : validUnbound
                 ? t('路径有效；点节点标题打开一次即可完成绑定')
-                : urlVal || t('输入 @files/… / @workspace/… 路径，或 http(s) 网址…')
+                : urlVal || t('输入 @files/… 路径，或 http(s) 网址…')
           }
           className={`w-full rounded-md border py-1 pl-7 pr-7 text-[11px] text-ink placeholder:text-ink-faint/45 transition focus:bg-card focus:outline-hidden ${
             pathCheck === 'invalid'

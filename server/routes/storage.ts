@@ -96,7 +96,3 @@ storageRouter.post('/flush', async (c) => {
   return c.json(await dispatchServerRpc('storage:flush', [body]))
 })
 
-storageRouter.post('/ws/watch', async (c) => {
-  const body = await c.req.json().catch(() => [])
-  return c.json(await dispatchServerRpc('ws:watch', [body]))
-})

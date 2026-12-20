@@ -17,12 +17,18 @@
 export type DeliveryAction = 'created' | 'updated' | 'deleted'
 
 export interface DeliveryFile {
-  /** User-facing path: data-tree path (e.g. 'calculus/limits') or workspace-relative path */
+  /**
+   * Real path of the artifact: absolute path, `@files/…` / `@goal/…` file path, or
+   * `@docs/<nodeId>` for a teaching document. The content browser decides the viewer from it.
+   */
   path: string
+  /** Display title for the UI row (optional; never used to identify or resolve the target) */
+  title?: string
   action: DeliveryAction
   /** One-line note of what changed (optional) */
   note?: string
   goalId?: string
+  /** Legacy stored records only; new submissions identify targets by path alone. */
   nodeId?: string
 }
 
@@ -88,14 +94,16 @@ export function normalizeDelivery(raw: unknown): DeliveryRecord | undefined {
         goalId?: unknown
         nodeId?: unknown
       }
-      const path = str(f.path) || str(f.deliveryPath) || str(f.docPath) || str(f.title) || str(f.nodeId)
-      if (!path || seenPath.has(path)) continue
-      seenPath.add(path)
+      const rawPath = str(f.path) || str(f.deliveryPath) || str(f.docPath) || str(f.title) || str(f.nodeId)
+      if (!rawPath || seenPath.has(rawPath)) continue
+      seenPath.add(rawPath)
+      const title = str(f.title)
       const note = str(f.note)
       const goalId = str(f.goalId)
       const nodeId = str(f.nodeId)
       files.push({
-        path,
+        path: rawPath,
+        ...(title && title !== rawPath ? { title } : {}),
         action: isAction(f.action) ? f.action : 'updated',
         ...(note ? { note } : {}),
         ...(goalId ? { goalId } : {}),
@@ -138,8 +146,13 @@ export function mergeDelivery(into: DeliveryRecord, next: DeliveryRecord): Deliv
         ...existing,
         ...(existing.nodeId || !f.nodeId ? {} : { nodeId: f.nodeId }),
         ...(existing.goalId || !f.goalId ? {} : { goalId: f.goalId }),
+        ...(existing.title || !f.title ? {} : { title: f.title }),
       }
-      if (patched.nodeId !== existing.nodeId || patched.goalId !== existing.goalId) {
+      if (
+        patched.nodeId !== existing.nodeId ||
+        patched.goalId !== existing.goalId ||
+        patched.title !== existing.title
+      ) {
         // Do not mutate the old entry in place: the caller may still hold a before snapshot to compute a diff
         into.files[into.files.indexOf(existing)] = patched
         existingByPath.set(f.path, patched)

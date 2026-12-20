@@ -1,0 +1,92 @@
+/*
+ * In-bubble deliverable preview.
+ *
+ * A message bubble normally caps its content column at 450px. While a delivery preview is
+ * expanded inside the bubble, the whole message column and the bubble itself become full width
+ * so the embedded content browser has room to read. Unlayered rules win over Tailwind utility widths.
+ */
+.moji-chat-column {
+  transition: max-width 320ms cubic-bezier(0.22, 0.8, 0.3, 1);
+}
+
+/* Only while a bubble preview is open does the message list widen from 800px to 1000px. */
+[data-chat-panel]:has([data-delivery-preview]) .moji-chat-column {
+  max-width: 1000px;
+}
+
+.chat-msg-col {
+  transition: max-width 320ms cubic-bezier(0.22, 0.8, 0.3, 1);
+}
+
+.chat-msg-col:has([data-delivery-preview]) {
+  max-width: 1000px !important;
+  width: 100%;
+}
+
+.chat-msg-col:has([data-delivery-preview]) [data-role-bubble] {
+  width: 100%;
+  max-width: none;
+}
+
+.delivery-preview-reveal {
+  display: grid;
+  grid-template-rows: 0fr;
+  grid-template-columns: 0fr;
+  margin-top: 0;
+  transition:
+    grid-template-rows 320ms cubic-bezier(0.22, 0.8, 0.3, 1),
+    grid-template-columns 320ms cubic-bezier(0.22, 0.8, 0.3, 1),
+    margin-top 320ms cubic-bezier(0.22, 0.8, 0.3, 1);
+}
+
+.delivery-preview-reveal[data-open='1'] {
+  grid-template-rows: 1fr;
+  grid-template-columns: 1fr;
+  margin-top: 0.5rem;
+}
+
+.delivery-preview-reveal-inner {
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.delivery-preview-body {
+  height: 70vh;
+  max-height: 70vh;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+/*
+ * While a bubble preview is open, the bottom composer slides down out of the viewport and its
+ * row collapses so the message list gets the full height. The grid row animates 1fr -> 0fr while
+ * the inner composer translates by its own height (equivalent to bottom: -100%).
+ */
+.chat-composer-slot {
+  display: grid;
+  grid-template-rows: 1fr;
+  transition: grid-template-rows 320ms cubic-bezier(0.22, 0.8, 0.3, 1);
+}
+
+.chat-composer-clip {
+  min-height: 0;
+  overflow: hidden;
+}
+
+.chat-composer-inner {
+  transition:
+    transform 320ms cubic-bezier(0.22, 0.8, 0.3, 1),
+    opacity 220ms ease;
+}
+
+[data-chat-panel]:has([data-delivery-preview]) .chat-composer-slot {
+  grid-template-rows: 0fr;
+  pointer-events: none;
+}
+
+[data-chat-panel]:has([data-delivery-preview]) .chat-composer-inner {
+  transform: translateY(100%);
+  opacity: 0;
+}

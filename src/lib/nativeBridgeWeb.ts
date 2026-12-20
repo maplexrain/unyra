@@ -53,8 +53,7 @@ function ensureWebSocket(): void {
         if (data.type === 'rpc:event' && typeof data.event === 'string') {
           dispatchEvent(data.event, Array.isArray(data.payload) ? data.payload : [])
         } else if (data.type === 'ws:changed') {
-          // Backward-compatible frame from older servers
-          dispatchEvent('ws:changed', [])
+          // Legacy frame from older servers: workspace directories are retired; ignore.
         }
       } catch {
         // Ignore malformed frames

@@ -73,7 +73,7 @@ const EXECUTE_PARAMETERS = {
         'await api.<group>.<api>.__help() for parameters, returns, and examples; before touching nodes, call api.node.help(kind) for that type\'s fields and linking rules, ' +
         'then const v = await api.node.get(uuid) to see its data and neighbors — fields differ by type; never write from memory. ' +
         'Application data always goes through the matching api group (nodes & content = api.node.*, exam grading = api.exam.* …); ' +
-        'api.files.* is only for @workspace/, @files/, @goal/static/ and external files; touching app data is rejected with a hint to the right group. ' +
+        'api.files.* is only for @files/, @goal/static/ and external files; touching app data is rejected with a hint to the right group. ' +
         'Use api.log(...) for debugging; output returns with the result. ' +
         'The sandbox has no window / document / fetch.',
     },
@@ -437,14 +437,14 @@ export function createExecuteTool(opts: SandboxOptions): ExecuteTool {
     description: opts.apiBrief
       ? 'Execute JS/TS to complete a task: apis are open per this session\'s authorization (see parameter docs for full signatures, or query live with api.<group>.__help()). ' +
         'Finish multi-step, batch, branching, or looping work in one code run; do not write intermediate results into the conversation; ' +
-        'store large intermediate data via await api.tmp.set or api.workspace.write, bringing back only conclusions; api.tmp.get must also be awaited before reading .value. ' +
+        'store large intermediate data via await api.tmp.set or api.files.write(\'@files/tmp/...\'), bringing back only conclusions; api.tmp.get must also be awaited before reading .value. ' +
         'If execution errors or needs local fixes, call the companion rexecute tool for local regex replacement retries instead of resending long code.'
       : 'Execute JS/TS to operate on learning data — core execution tool. Read/write nodes and content through the node universe: ' +
         'api.node.list() lists the whole graph (with uuid) → const n = await api.node.get(uuid) → api.node.help(n.kind) for that node type\'s fields and general link rules (dynamic — never write from memory) → ' +
         'api.node.update(uuid, { data }) writes back, api.node.link(a, b) links nodes (any types can link; each node has at most 1 upstream, unlimited downstream). ' +
         'Also: exam grading and explanations (api.exam.*), task list (api.task.*), human collaboration and UI operation groups. ' +
         'Finish multi-step, batch, branching, or looping work in one code run; do not write intermediate results into the conversation. ' +
-        'Every group and api has __help(): look up before use. Application data does not go through api.files.* — it is only for workspaces, static assets, and external files. ' +
+        'Every group and api has __help(): look up before use. Application data does not go through api.files.* — it is only for the goal files area (@files), static assets, and external files. ' +
         'If execution errors or needs local fixes, call the companion rexecute tool for local regex replacement retries instead of resending long code.',
     parameters: executeParameters(opts.apiBrief),
     run: async (args, ctx) => {

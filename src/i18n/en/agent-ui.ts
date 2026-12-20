@@ -294,6 +294,9 @@ const dict: Record<string, string> = {
   '{0} 个文件': '{0} file(s)',
   '本轮交付': 'Delivered',
   '参考来源': 'Sources',
+  '交付路径要使用绝对路径，或 @files/… / @docs/… / @goal/… 别名':
+    'Delivery paths must be an absolute path or a @files/… / @docs/… / @goal/… alias',
+  '缺少目标信息，无法解析这个路径别名': 'Missing goal context; cannot resolve this path alias',
   '撤回': 'Withdraw',
   '撤回：这条不再发送': 'Withdraw: this message will not be sent',
   '立即发送': 'Send now',
@@ -512,6 +515,11 @@ const dict: Record<string, string> = {
   '切换到副栏形态': 'Switch to side pane',
   '切换为顶栏形态': 'Switch to top bar',
   '在标签页打开': 'Open in tab',
+  '这份内容暂时无法内嵌预览，可点击右上角在标签页打开。':
+    'This content cannot be previewed inline yet. Use the button at the top right to open it in a tab.',
+  '这份教学文档已经不在了。': 'This teaching document is no longer available.',
+  '数据还没有准备好，可点击右上角在标签页打开。':
+    'Data is not ready yet. Use the button at the top right to open it in a tab.',
   '聊天副栏 · 只读预览': 'Chat side pane · read-only preview',
   '保存修改': 'Save changes',
   '展开全文': 'Show all',

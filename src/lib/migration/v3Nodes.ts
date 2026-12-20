@@ -136,7 +136,7 @@ export const nodeFiles: MigrationScript = {
     '删掉旧的 .md / .meta.json / .outline.json / .notes/ / superdocs/ / exams/',
     '试卷与超级文档不再双写（以前 meta.json 里还有一整份）',
     '笔记的排列顺序改为「文件里的顺序」，不再依赖 meta 里另记一份名字清单',
-    '二进制（static / images / workspace）原地不动，不经过这条通道',
+    '二进制（static / images / 遗留文件目录）原地不动，不经过这条通道',
     '已经迁移过的目标跳过（可重复执行）',
   ],
   migrate: migrateNodeFiles,

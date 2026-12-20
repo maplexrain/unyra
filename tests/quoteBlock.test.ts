@@ -500,10 +500,10 @@ describe('quoteBlock', () => {
 
       // Adjacent references in one quote block pointing at different line numbers of the same file (e.g. lines 83, 85, 87, 89)
       const source = [
-        '@workspace/article.md(83)',
-        '@workspace/article.md(85)',
-        '@workspace/article.md(87)',
-        '@workspace/article.md(89)',
+        '@files/article.md(83)',
+        '@files/article.md(85)',
+        '@files/article.md(87)',
+        '@files/article.md(89)',
       ].join('\n')
 
       const container = document.createElement('div')
@@ -532,11 +532,11 @@ describe('quoteBlock', () => {
 
       // Click line number 85 to jump straight to source line 85
       lineBtns[1].click()
-      expect(mockHost.onOpenFile).toHaveBeenCalledWith('workspace/article.md', 85, 85)
+      expect(mockHost.onOpenFile).toHaveBeenCalledWith('files/article.md', 85, 85)
 
       // Click line number 89 to jump straight to source line 89
       lineBtns[3].click()
-      expect(mockHost.onOpenFile).toHaveBeenCalledWith('workspace/article.md', 89, 89)
+      expect(mockHost.onOpenFile).toHaveBeenCalledWith('files/article.md', 89, 89)
 
       cleanup()
       document.body.removeChild(container)

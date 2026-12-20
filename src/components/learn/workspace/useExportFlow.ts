@@ -17,9 +17,7 @@ import { groupOf, setFocus } from '../../../learn/groups'
 import { viewOf } from '../../../learn/tabs'
 import { nodePathOf } from '../../../learn/paths'
 import { fileNameOf, findResource, isImageExt, loadResourceImage } from '../../../learn/static'
-import { wsRelOfTab } from '../../../learn/workspace'
 import { native } from '../../../lib/native'
-import { readUserText } from '../../../lib/storage'
 import { exportBody, exportFileName, plotSnapshots, standaloneHtml } from '../../../lib/exportDoc'
 import { renderEmbeddedMarkdown } from '../../../lib/superdocHtml'
 import { docBodyOf } from '../../../lib/docDom'
@@ -61,11 +59,7 @@ export function useExportFlow(deps: ExportFlowDeps) {
   const exportMeta = useMemo(() => {
     const lines: string[] = []
     if (activeTab?.ref.kind === 'local') lines.push(activeTab.ref.path)
-    else if (activeTab?.ref.kind === 'ws') {
-      // Workspace internal files: show its relative path on disk (docs/…/workspace/…) — that is its real home
-      const rel = wsRelOfTab(store, activeTab.ref)
-      if (rel) lines.push(rel)
-    } else if (docNode) lines.push(nodePathOf(store, docNode.goalId, docNode.id))
+    else if (docNode) lines.push(nodePathOf(store, docNode.goalId, docNode.id))
     if (activeTab?.ref.kind === 'super') {
       lines.push(t('超级文档「{0}」', superDoc?.name ?? ''))
       if (superDoc?.html.length) lines.push(t('{0} 字符', superDoc.html.length))
@@ -194,17 +188,6 @@ export function useExportFlow(deps: ExportFlowDeps) {
           if (!read.ok) return { ok: false, error: read.error }
           source = read.content
         }
-      } else if (tab.ref.kind === 'ws') {
-        // Workspace internal files and local files share one path: draft first, otherwise read fresh from disk (through the guarded user channel)
-        const staged = draftOf(store.drafts, tab.id)
-        if (staged !== undefined) {
-          source = staged
-        } else {
-          const rel = wsRelOfTab(store, tab.ref)
-          const text = rel ? await readUserText(rel) : null
-          if (text === null) return { ok: false, error: t('读不到这个工作区文件') }
-          source = text
-        }
       } else if (tab.ref.kind === 'draft') {
         // New file: no landing point yet, body lives in the draft (baseline empty document). What is exported should be the on-screen version
         source = draftOf(store.drafts, tab.id) ?? ''
@@ -235,9 +218,8 @@ export function useExportFlow(deps: ExportFlowDeps) {
       const goalId = tab.ref.kind === 'local' ? null : (docNode?.goalId ?? null)
       const exported = await exportBody({
         source,
-        // Annotations are a node-document thing: workspace internal files do not take them (it sits under a node, but its body is not under the annotation rule);
-        // a local file's docNode is null by nature, so it does not take them
-        annotations: opts.annotations && tab.ref.kind !== 'ws' ? docNode?.annotations : undefined,
+        // Annotations are a node-document thing: local files do not take them; a local file's docNode is null by nature
+        annotations: opts.annotations ? docNode?.annotations : undefined,
         embedImages: opts.embedImages,
         plots: exportPlots,
         resolveAsset: async (uuid) => {

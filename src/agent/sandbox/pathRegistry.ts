@@ -14,7 +14,7 @@
  */
 
 import { agentDirOf, agentMcpConfigPathOf } from '../agentPaths'
-import { goalDir, goalFilesDir, nodeWorkspaceDir } from '../../learn/v4/paths'
+import { goalDir, goalFilesDir } from '../../learn/v4/paths'
 
 /** All material for roster values: computed and filled by the host for the current round (null when absent) */
 export interface PathListContext {
@@ -26,7 +26,7 @@ export interface PathListContext {
   goalId: string | null
   /** Current agent entity id (built-in role = role id; external / free chat = entity id) */
   agentId: string | null
-  /** Node served by the current round (`@workspace` anchors to its own workspace) */
+  /** Node served by the current round (kept for host context compatibility; paths no longer depend on it) */
   nodeId?: string | null
 }
 
@@ -109,7 +109,7 @@ function isStrictPrefix(parent: string[], child: string[]): boolean {
  *
  * Two-level token saving: the common prefix is written once on the first line (`prefix: ...`);
  * child lines write only the "remainder after the parent line", not repeating segments the parent
- * already stated. So the `goal` line writes only the goal id, `workspace` only `workspaces`. No
+ * already stated. So the `goal` line writes only the goal id, `files` only `files`. No
  * structured array; the model can use it straight as a path.
  */
 export function pathListOf(ctx: PathListContext): string {
@@ -167,36 +167,19 @@ export function pathListOf(ctx: PathListContext): string {
 registerPath('user', (c) => c.userRoot, 'Current user data directory; goals / agents live under it')
 // Data root (cross-user inspection; usually two levels up from the user directory)
 registerPath('root', (c) => c.storageRoot, 'unyra data root (parent of users), for cross-user inspection')
-// Goal directory: parent directory of all goals (including their nodes and workspaces)
+// Goal directory: parent directory of all goals (including their nodes and files)
 registerPath('goals', (c) => (c.userRoot ? joinAbs(c.userRoot, 'goals') : null), 'Parent of all goals; one directory per goal')
 // Current goal directory
 registerPath(
   'goal',
   (c) => (c.goalId ? joinAbs(c.userRoot, goalDir(c.goalId)) : null),
-  'Current goal directory: nodes, documents, workspaces live under it',
+  'Current goal directory: nodes, files and temporary artifacts live under it',
 )
-// Current goal's file area (node local file copies all land here)
+// Current goal's file area (the only file storage root)
 registerPath(
   'files',
   (c) => (c.goalId ? joinAbs(c.userRoot, goalFilesDir(c.goalId)) : null),
-  'Current goal file area: copies referenced by file nodes as @files/{name} actually live here',
-)
-// Current node's workspace (the node this agent serves this round; falls back to the workspace parent directory when there is no node)
-registerPath(
-  'workspace',
-  (c) =>
-    c.goalId
-      ? c.nodeId
-        ? joinAbs(c.userRoot, nodeWorkspaceDir(c.goalId, c.nodeId))
-        : joinAbs(c.userRoot, goalDir(c.goalId), 'workspaces')
-      : null,
-  'Current node workspace: relative root for @workspace/{path}; without a current node, parent of all node workspaces',
-)
-// Parent directory of all node workspaces (used when inspecting across nodes)
-registerPath(
-  'workspaces',
-  (c) => (c.goalId ? joinAbs(c.userRoot, goalDir(c.goalId), 'workspaces') : null),
-  'Parent of all node workspaces under the current goal; one workspaces/{nodeId}/ subdir per node',
+  'Current goal file area: all local files, imports and generated artifacts live here as @files/{path}',
 )
 // Current agent directory (agent.json / prompts / assets / skills / mcp.json all live under it)
 registerPath(

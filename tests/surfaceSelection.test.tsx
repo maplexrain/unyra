@@ -46,7 +46,7 @@ function storeWith(annotations: Annotation[] = []): SurfaceAnnotationStore {
 
 const apiRef: { current: ReturnType<typeof useSurfaceSelection> | null } = { current: null }
 
-function Harness({ store }: { store: SurfaceAnnotationStore }) {
+function Harness({ store, preview = false }: { store: SurfaceAnnotationStore; preview?: boolean }) {
   const rootRef = useRef<HTMLDivElement>(null)
   const surface = useSurfaceSelection({
     rootRef,
@@ -56,7 +56,7 @@ function Harness({ store }: { store: SurfaceAnnotationStore }) {
   useEffect(() => {
     apiRef.current = surface
   })
-  return React.createElement(
+  const content = React.createElement(
     'div',
     null,
     React.createElement('div', { ref: rootRef, 'data-surface-root': '1' }, '连续函数在一点处的极限'),
@@ -64,9 +64,12 @@ function Harness({ store }: { store: SurfaceAnnotationStore }) {
     surface.tipPanel,
     surface.chatPanel,
   )
+  return preview
+    ? React.createElement('div', { 'data-delivery-preview': 'teach' }, content)
+    : content
 }
 
-function mount(props: { store: SurfaceAnnotationStore }) {
+function mount(props: { store: SurfaceAnnotationStore; preview?: boolean }) {
   const container = document.createElement('div')
   document.body.appendChild(container)
   const root = createRoot(container)
@@ -112,6 +115,21 @@ describe('useSurfaceSelection', () => {
     expect(store.save).toHaveBeenCalledWith(
       expect.objectContaining({ term: '连续', body: '', anchor: expect.any(Object) }),
     )
+    act(() => root.unmount())
+    container.remove()
+  })
+
+  it('消息内预览里划词菜单挂到 body，避开消息卡片的 transform 偏移与裁剪', () => {
+    const store = storeWith()
+    const { container, root } = mount({ store, preview: true })
+    act(() => apiRef.current!.openMenu(selection()))
+    // Not inside the message card subtree; portaled to body under a floating-overlay marker.
+    expect(container.querySelector('[data-hotkey]')).toBeNull()
+    const floating = document.body.querySelector('[data-floating-overlay]') as HTMLElement | null
+    expect(floating).not.toBeNull()
+    expect(floating!.querySelectorAll('[data-hotkey]')).toHaveLength(3)
+    clickHotkey(floating!, 3)
+    expect(store.save).toHaveBeenCalledWith(expect.objectContaining({ term: '连续', body: '' }))
     act(() => root.unmount())
     container.remove()
   })

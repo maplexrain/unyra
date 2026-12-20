@@ -102,8 +102,12 @@ describe('deleteFileOfNode', () => {
     expect(removed).toEqual([])
   })
 
-  it('工作区文件 / 外部绝对路径 / 网页不碰', async () => {
-    for (const url of ['@workspace/a.md', 'C:/Users/me/a.md', 'https://example.com/a.md']) {
+  it('legacy @workspace 别名归到 files 区后随文件节点删除；外部绝对路径 / 网页不碰', async () => {
+    removed.length = 0
+    const legacy = fileNode('f1', '@workspace/a.md')
+    expect(await deleteFileOfNode(storeWith(legacy), legacy)).toBe(true)
+    expect(removed).toEqual(['users/u1/goals/g1/files/a.md'])
+    for (const url of ['C:/Users/me/a.md', 'https://example.com/a.md']) {
       removed.length = 0
       const node = fileNode('f1', url)
       expect(await deleteFileOfNode(storeWith(node), node)).toBe(false)

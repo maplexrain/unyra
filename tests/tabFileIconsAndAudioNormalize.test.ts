@@ -93,18 +93,6 @@ describe('页签文件图标扩展名映射测试 (TabTypeIcon)', () => {
     expect(plain).toContain('data-file-kind="code"')
   })
 
-  it('工作区内部文件 (ws) 根据相对路径中的文件名与后缀显示图标', () => {
-    const wsTsxTab: TabRef = { kind: 'ws', nodeId: 'node-1', seg: 'src/components/Header.tsx' }
-    const wsHtml = renderToStaticMarkup(React.createElement(TabTypeIcon, { tab: wsHtmlTab(wsTsxTab) }))
-    expect(wsHtml).toContain('title="Header.tsx"')
-    expect(wsHtml).toContain('<svg')
-
-    const wsJsonTab: TabRef = { kind: 'ws', nodeId: 'node-1', seg: 'package.json' }
-    const jsonHtml = renderToStaticMarkup(React.createElement(TabTypeIcon, { tab: wsJsonTab }))
-    expect(jsonHtml).toContain('title="package.json"')
-    expect(jsonHtml).toContain('<svg')
-  })
-
   it('非普通外部文件的内置文档页签保留专属语义图示', () => {
     const teachTab: TabRef = { kind: 'teach', nodeId: 'node-1' }
     const teachHtml = renderToStaticMarkup(React.createElement(TabTypeIcon, { tab: teachTab }))
@@ -131,6 +119,3 @@ describe('源码编辑模式行号与当前行高亮测试 (SourceEditor CM6)', 
   })
 })
 
-function wsHtmlTab(t: TabRef): TabRef {
-  return t
-}

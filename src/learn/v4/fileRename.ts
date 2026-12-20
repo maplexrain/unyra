@@ -3,7 +3,7 @@
  * four places together.
  *
  * Local files only; renaming a web node still changes only the card face title. Path scope
- * supports `@files/…`, `@workspace/…`, and legacy absolute paths — an absolute path is renamed
+ * supports `@files/…` (including legacy aliases canonicalized to files) and legacy absolute paths — an absolute path is renamed
  * only within its original directory, never moved across directories.
  *
  * Key constraints:
@@ -165,7 +165,7 @@ export async function renameFileNodeInStore(
 
   const url = canonicalFileUrl(node.data.url)
   if (!url) return { ok: false, error: '这个文件节点还没有绑定路径' }
-  const ref = resolveFileUrlRef(url, { goalId: node.goalId, nodeId: node.id })
+  const ref = resolveFileUrlRef(url, { goalId: node.goalId })
   if (!ref) return { ok: false, error: '这个文件节点的路径解析不出来；请重新设置路径' }
 
   const oldAbs = ref.kind === 'absolute' ? ref.path : userAbsPath(ref.path)
@@ -239,10 +239,10 @@ export async function renameFileNodeInStore(
     if (rec.kind !== 'file') continue
     const data = (rec as NodeRecord<'file'>).data
     if (data.fileKind === 'web') continue
-    const recRef = resolveFileUrlRef(data.url, { goalId: rec.goalId, nodeId: rec.id })
+    const recRef = resolveFileUrlRef(data.url, { goalId: rec.goalId })
     const recAbs = recRef ? (recRef.kind === 'absolute' ? recRef.path : userAbsPath(recRef.path)) : null
     if (!recAbs || normalizedPath(recAbs) !== normalizedPath(oldAbs)) continue
-    // The same file may be referenced by cards written differently (@files / @workspace / absolute path): each keeps its original alias.
+    // The same file may be referenced by cards written differently (@files / absolute path): each keeps its original alias.
     const recNewUrl = isAbsolutePath(data.url) || !parseAlias(data.url) ? newAbs : aliasUrlOf(data.url, newName)
     const patch: NodePatch = {
       ...(rec.id === nodeId ? { title: newTitle } : {}),
@@ -265,7 +265,7 @@ export async function renameFileNodeInStore(
     state = r.state
   }
   const patched = state.nodes[nodeId] as NodeRecord<'file'> | undefined
-  const patchedRef = patched ? resolveFileUrlRef(patched.data.url, { goalId: patched.goalId, nodeId: patched.id }) : null
+  const patchedRef = patched ? resolveFileUrlRef(patched.data.url, { goalId: patched.goalId }) : null
   const patchedAbs = patchedRef ? (patchedRef.kind === 'absolute' ? patchedRef.path : userAbsPath(patchedRef.path)) : ''
   if (!patchedAbs || normalizedPath(patchedAbs) !== normalizedPath(newAbs)) {
     // Even the renamed card did not catch up: the file has moved, and the caller must see the real error, not a fake success

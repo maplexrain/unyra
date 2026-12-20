@@ -92,10 +92,10 @@ describe('页签合并：同一份文档只有一枚页签（阅读/编辑是页
   })
 })
 
-describe('工作区与本地文件常驻保活 (FileTabLayer keepalive)', () => {
+describe('本地文件常驻保活 (FileTabLayer keepalive)', () => {
   it('多个源码页签在同格中能够同时保活，当前激活页签正常呈现，其它页签 hidden', () => {
-    const tab1 = makeTab({ kind: 'ws', nodeId: 'n1', seg: 'src/rig/pose.ts' }, 1)
-    const tab2 = makeTab({ kind: 'ws', nodeId: 'n1', seg: 'src/rig/apply.ts' }, 2)
+    const tab1 = makeTab({ kind: 'local', path: 'C:/proj/src/rig/pose.ts' }, 1)
+    const tab2 = makeTab({ kind: 'local', path: 'C:/proj/src/rig/apply.ts' }, 2)
     const tabs = [tab1, tab2]
 
     // Simulate activeTabId = tab1: tab1 active, tab2 kept alive but suspended

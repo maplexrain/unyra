@@ -75,7 +75,7 @@ export async function syncSuperdocFileNode(
 ): Promise<SuperdocFileSyncResult> {
   const node = superdocFileNode(store, nodeId)
   if (!node) return { ok: false, error: '这个节点不是超级文档文件' }
-  const ref = resolveFileUrlRef(node.data.url, { goalId: node.goalId, nodeId: node.id })
+  const ref = resolveFileUrlRef(node.data.url, { goalId: node.goalId })
   if (!ref) return { ok: false, error: '超级文档路径解析不出来；请重新选择文件' }
   const absPath = ref.kind === 'absolute' ? ref.path : userAbsPath(ref.path)
   if (!absPath) return { ok: false, error: '找不到超级文档在磁盘上的位置' }

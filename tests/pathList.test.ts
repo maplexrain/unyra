@@ -23,7 +23,7 @@ describe('api.pathlist 的路径名册', () => {
     const text = pathListOf(CTX)
     expect(typeof text).toBe('string')
     expect(text.split('\n')[0]).toBe('prefix: C:/data')
-    for (const n of ['user', 'root', 'goals', 'goal', 'workspace', 'workspaces', 'agent', 'skills', 'mcp']) {
+    for (const n of ['user', 'root', 'goals', 'goal', 'files', 'agent', 'skills', 'mcp']) {
       expect(text, n).toMatch(new RegExp(`^\\s*${n}: `, 'm'))
     }
     // Not JSON / a structured array
@@ -39,8 +39,8 @@ describe('api.pathlist 的路径名册', () => {
     expect(lineOf(text, 'root')).toMatch(/^root: \. {2}# .+$/)
     // goal writes only the goal id (the goals segment in goals/g1 is stated by the ancestor line)
     expect(lineOf(text, 'goal')).toMatch(/^ {4}goal: g1 {2}# .+$/)
-    // workspace writes only its own segment
-    expect(lineOf(text, 'workspace')).toMatch(/^ {6}workspace: workspaces {2}# .+$/)
+    // files writes only its own segment
+    expect(lineOf(text, 'files')).toMatch(/^ {6}files: files {2}# .+$/)
     // skills hangs under agent, writes only skills; mcp is mcp.json under agent
     expect(lineOf(text, 'skills')).toMatch(/^ {4}skills: skills {2}# .+$/)
     expect(lineOf(text, 'mcp')).toMatch(/^ {4}mcp: mcp\.json {2}# .+$/)
@@ -51,7 +51,7 @@ describe('api.pathlist 的路径名册', () => {
   it('注册时必须声明用途：说明会跟着路径一起输出', () => {
     const text = pathListOf(CTX)
     // Every built-in path has a description
-    for (const n of ['user', 'root', 'goals', 'goal', 'workspace', 'workspaces', 'agent', 'skills', 'mcp']) {
+    for (const n of ['user', 'root', 'goals', 'goal', 'files', 'agent', 'skills', 'mcp']) {
       expect(lineOf(text, n), n).toContain('  # ')
     }
     expect(lineOf(text, 'skills')).toContain('SKILL.md')
@@ -66,13 +66,14 @@ describe('api.pathlist 的路径名册', () => {
     expect(lineOf(a, 'goal')).not.toBe(lineOf(b, 'goal'))
   })
 
-  it('workspaces 始终可用；workspace 用落盘编码后的节点 id，不能把 o: 直接拼进路径', () => {
+  it('files 始终可用；nodeId 不再影响路径清单（workspace/workspaces 已退役）', () => {
     const noNode = pathListOf(CTX)
-    expect(lineOf(noNode, 'workspaces')).toContain('workspaces')
+    expect(lineOf(noNode, 'files')).toContain('files')
+    expect(noNode).not.toMatch(/^\s*workspaces?: /m)
 
-    const oldOutline = pathListOf({ ...CTX, nodeId: 'o:d1' })
-    expect(lineOf(oldOutline, 'workspace')).toContain('o%3ad1')
-    expect(lineOf(oldOutline, 'workspace')).not.toContain('o:d1')
+    const withLegacyNode = pathListOf({ ...CTX, nodeId: 'o:d1' })
+    expect(withLegacyNode).toBe(noNode)
+    expect(withLegacyNode).not.toContain('o:d1')
   })
 
   it('自定义项按名注册、同名重复注册不会把清单变长', () => {

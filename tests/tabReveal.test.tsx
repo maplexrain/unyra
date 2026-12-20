@@ -10,7 +10,6 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { setLocale } from '../src/i18n'
 import { TabMenu } from '../src/components/learn/tabbar/TabBarMenu'
 import type { LearnStore, LearnTab } from '../src/learn/types'
-import { wsRelOfTab } from '../src/learn/workspace'
 import { docNode, makeV4Store } from './v4/storeFixture'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -81,28 +80,6 @@ describe('页签右键菜单「在资源管理器中打开」', () => {
     expect(item).toBeTruthy()
     act(() => item!.click())
     expect(onReveal).toHaveBeenCalledWith(tab)
-  })
-
-  it('工作区内部文件页签：能推出真实相对路径时出现', () => {
-    const s = store()
-    const tab: LearnTab = {
-      id: 'ws:rootA:项目/a.docx',
-      ref: { kind: 'ws', nodeId: 'rootA', seg: '项目/a.docx' },
-      createdAt: 0,
-    }
-    expect(wsRelOfTab(s, tab.ref as { nodeId: string; seg: string })).toBeTruthy()
-    const box = render(menuFor([tab], tab, { store: s, onReveal: () => {} }))
-    expect(revealItem(box)).toBeTruthy()
-  })
-
-  it('节点已删、工作区路径推不出的 ws 页签：不出现', () => {
-    const tab: LearnTab = {
-      id: 'ws:ghost:a.docx',
-      ref: { kind: 'ws', nodeId: 'ghost', seg: 'a.docx' },
-      createdAt: 0,
-    }
-    const box = render(menuFor([tab], tab, { store: store(), onReveal: () => {} }))
-    expect(revealItem(box)).toBeUndefined()
   })
 
   it('教学文档：不出现', () => {

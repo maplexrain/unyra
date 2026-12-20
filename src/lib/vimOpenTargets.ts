@@ -21,7 +21,6 @@ export type VimOpenKind =
   | 'superdoc'
   | 'video'
   | 'file'
-  | 'ws'
   | 'settings'
   | 'user'
   | 'terminal'
@@ -43,7 +42,6 @@ export interface BuildOpenTargetsParams {
   openExam: (examId: string) => void
   openExamCopy: (nodeId: string, examId: string, attemptId: string) => void
   newExam: (nodeId: string) => void
-  openWsFile?: (nodeId: string, seg: string) => void
   openLocalFile?: (path: string) => void
   /** Open regular settings; omitted falls back to opening only the settings tab (keeps legacy callers) */
   openSettings?: () => void
@@ -51,7 +49,7 @@ export interface BuildOpenTargetsParams {
 
 /** Build the list of all openable targets under the current target from LearnStore */
 export function buildOpenTargets(params: BuildOpenTargetsParams): VimOpenTarget[] {
-  const { store, openTab, openExam, openExamCopy, newExam, openWsFile, openLocalFile, openSettings } = params
+  const { store, openTab, openExam, openExamCopy, newExam, openLocalFile, openSettings } = params
   const targets: VimOpenTarget[] = []
   const activeGoalId = store.activeGoalId
   const goalNodes = nodesOf(store).filter((n) => !activeGoalId || n.goalId === activeGoalId)
@@ -162,28 +160,7 @@ export function buildOpenTargets(params: BuildOpenTargetsParams): VimOpenTarget[
     }
   }
 
-  // 8. Project files (Workspace files)
-  for (const g of store.docArea?.groups || []) {
-    for (const t of g.tabs || []) {
-      if (t.ref.kind === 'ws') {
-        const ref = t.ref
-        const id = `ws:${ref.nodeId}:${ref.seg}`
-        if (!targets.some((x) => x.id === id)) {
-          const segName = ref.seg.split('/').pop() || ref.seg
-          targets.push({
-            id,
-            title: segName,
-            subtitle: `项目文件 · ${ref.seg}`,
-            badge: '项目文件',
-            kind: 'ws',
-            action: () => (openWsFile ? openWsFile(ref.nodeId, ref.seg) : openTab(ref)),
-          })
-        }
-      }
-    }
-  }
-
-  // 9. Settings tab
+  // 8. Settings tab
   targets.push({
     id: 'settings',
     title: '系统设置',

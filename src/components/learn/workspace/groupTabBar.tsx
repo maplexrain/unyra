@@ -23,10 +23,8 @@ import type { LearnTab, TabRef } from '../../../learn/types'
 import { tabKey, tabTitle } from '../../../learn/tabs'
 import { groupOf, promoteActivityTab } from '../../../learn/groups'
 import { getNode } from '../../../learn/v4/selectors'
-import { wsRelOfTab } from '../../../learn/workspace'
 import { isWeb } from '../../../lib/native'
 import { revealLocalFile } from '../../../lib/localFiles'
-import { revealPath, userAbsPath } from '../../../lib/storage'
 import { tabRevealTarget } from '../tabbar/tabReveal'
 import { t } from '../../../i18n'
 import type { GroupBodyCtx } from './GroupBodyCtx'
@@ -132,29 +130,16 @@ export function renderGroupTabBar(
             return
           }
           void makeFileNode(tab.ref.path, title, undefined, { tabId: tab.id, groupId })
-        } else if (tab.ref.kind === 'ws') {
-          // Workspace file (goal is a workspace in the node directory): becoming a file card is the same
-          // 'copy into goal files + create a local file node', except the original path must be derived to an absolute path on the fly
-          const rel = wsRelOfTab(store, tab.ref)
-          const abs = rel ? userAbsPath(rel) : null
-          if (!abs) {
-            onToast(t('这个文件所在的节点已经不在了'))
-            return
-          }
-          void makeFileNode(abs, title, undefined, { tabId: tab.id, groupId })
         }
       }}
-      // Context 'open in explorer': local uses absolute path, ws uses workspace-relative path;
-      // Derived pages like teaching docs / classroom / notes have no standalone file; tabRevealTarget returns null, so they do not appear in the menu.
+      // Context 'open in explorer': local file uses its absolute path; derived pages like teaching docs /
+      // classroom / notes have no standalone file; tabRevealTarget returns null, so they do not appear in the menu.
       onReveal={(tab) => {
-        const target = tabRevealTarget(tab, store)
+        const target = tabRevealTarget(tab)
         if (!target) return
         void (async () => {
           try {
-            const ok =
-              target.kind === 'local'
-                ? await revealLocalFile(target.path)
-                : await revealPath(target.rel)
+            const ok = await revealLocalFile(target.path)
             if (!ok) onToast(t('没能在资源管理器中定位这份文件'))
           } catch {
             onToast(t('没能在资源管理器中定位这份文件'))

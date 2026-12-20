@@ -307,7 +307,7 @@ export function RoleChatView({
         {avatarOf(m)}
         <div
           className={
-            'min-w-0 w-full max-w-[450px] ' + (mine ? 'flex flex-col items-end' : 'flex flex-col items-start')
+            'chat-msg-col min-w-0 w-full max-w-[450px] ' + (mine ? 'flex flex-col items-end' : 'flex flex-col items-start')
           }
         >
           <div className="mb-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 px-1 text-[10.5px]">

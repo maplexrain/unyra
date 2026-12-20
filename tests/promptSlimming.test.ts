@@ -73,7 +73,7 @@ describe('按需注入：work 层 skill_rules / file_content_rules 尾部注入'
     expect(lean).toContain('<web_search_policy>')
     expect(lean).toContain('<task_rules>')
     expect(lean).toContain('<delivery_rules>')
-    expect(lean).toContain('<workspace_rules>')
+    expect(lean).toContain('<files_rules>')
   })
 
   it('只开一个条件块时只多出对应块', () => {

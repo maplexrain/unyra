@@ -12,7 +12,7 @@ export default {
   '未找到标签 {0}': 'Label not found: {0}',
   '点开看这次工作流的参数与完整指令': "Click to view this workflow's parameters and full instructions",
   '再次点击确认删除': 'Click again to confirm deletion',
-  '相对别名：@files/… 目标文件区、@workspace/… 本目标自己的工作区；裸相对路径仍按旧 docs 布局解析':
-    "Relative aliases: @files/… maps to the files area, @workspace/… maps to this goal's own workspace; bare relative paths still resolve with the legacy docs layout",
+  '相对别名：@files/… 目标文件区、@goal/… 目标根目录；裸相对路径仍按旧 docs 布局解析':
+    "Relative aliases: @files/… maps to the files area, @goal/… maps to the goal root; bare relative paths still resolve with the legacy docs layout",
   '日程安排（点开查看今日事项与排程）': "Schedule (click to view today's items and schedule)",
 } satisfies Record<string, string>

@@ -7,24 +7,25 @@
  * product of nodeDocPath, and this reverse lookup does that: trust the nodeId brought by the
  * chip first (host-dragged chips carry it; reuse the path directly if it matches); if absent or
  * unmatched, walk all nodes and compare paths.
- * The exam original has no tab shape (it is the "start exam" entry, not a document); this
- * returns null and the opener routes it to the exam window.
+ * (The exam original now opens the read-only exam tab; its attempt records resolve to their
+ * standalone HTML files first when an attemptId is present.)
  */
 
 import type { ChipPayload } from '../lib/chipSyntax'
 
-import { nodeFilePath, DOCS_DIR, WORKSPACE_DIR, GOALS_DIR } from './v4/paths'
+import { nodeFilePath, DOCS_DIR, GOALS_DIR, FILES_DIR, WORKSPACES_DIR, goalFilesDir } from './v4/paths'
+import { nodeFileId } from './v4/paths'
 import { nodePathOf } from './paths'
 import { nodeById, nodesOf, normalizeKey, prereqIds, notesOf } from './v4/view'
-import { getNode, getNodesByKind, getSuperdocsOfDoc } from './v4/selectors'
+import { getNode, getSuperdocsOfDoc } from './v4/selectors'
 import { getNodeOfKind } from './v4/selectors'
 import { attemptNodeId } from './v4/attemptNodes'
-import { localPathOfFileNode } from './fileNodeCopy'
-import { tabRefForNode } from './nodeTab'
-import { toExam } from './v4/examOps'
-import { newWebKey } from './tabs'
-import { wsJoin, wsRefOfRel, wsRelOf } from './workspace'
+import { fileNodeForLocalPath, localPathOfFileNode } from './fileNodeCopy'
+import { tabRefForNode, tabRefForPath } from './nodeTab'
+import { examRecordsOf, toExam } from './v4/examOps'
+import { fileNameOf, newWebKey } from './tabs'
 import { resolveAliasUserRel } from './pathAliases'
+import { userAbsPath } from '../lib/storage'
 import type { KnowledgeNode, LearnStore, TabRef } from './types'
 import type { Exam, ExamAttempt } from './exam'
 
@@ -34,56 +35,50 @@ function normPath(p: string): string {
 }
 
 /**
- * ws chip path → a disk path relative to the current user; both notations are accepted so
- * the landing point is the same file:
- * - Host-dragged: already a disk path (`docs/…/workspace/…`), passed through as-is;
- * - Tutor-written: the workspace API's "node path + file segment" notation (see wsChipRel),
- *   looked up against the data tree on the spot.
- * Returns null if it cannot be resolved (the clicker gets a "the referenced thing is gone" message).
+ * Legacy file-chip path → a disk path relative to the current user.
+ *
+ * Historical chips used `@workspace/…`, `@workspaces/…`, `workspace/…`, goal-root+file or
+ * `goals/{goal}/workspaces/{node}/…`. All of them now land in the single goal files area.
  */
-export function wsChipUserRel(store: LearnStore, raw: string, goalId?: string, nodeId?: string): string | null {
+export function fileChipUserRel(store: LearnStore, raw: string, goalId?: string, _nodeId?: string): string | null {
   const p = normPath(raw)
   if (!p) return null
+  const activeGoal = goalId ?? store.activeGoalId ?? undefined
   if (p.startsWith('@')) {
-    return resolveAliasUserRel(p, { goalId: goalId ?? store.activeGoalId, nodeId: nodeId ?? null })
+    return resolveAliasUserRel(p, { goalId: activeGoal })
   }
-  if (p.startsWith(DOCS_DIR + '/') || p.startsWith(GOALS_DIR + '/')) return p
-  return wsChipRel(store, p, goalId)
-}
-
-/**
- * Tutor-written ws chip path → a disk path relative to the current user.
- *
- * The path convention in the workspace API the tutor has is "node path + file segment"
- * (`极限/数据/实验.csv`, `#节点id/报告.md`, often prefixed with the goal root title) — this is
- * the label in its receipt; it has no access to a `docs/…/workspace/…` disk path. Here we look
- * up and convert against the data tree: the node chain walks **strictly** by key/id, and
- * whatever remains at the end is treated as the file segment (same rule as resolveWs in
- * ops/workspace; there is no "current node" to anchor to — the chip is only interpreted on
- * click, so it must be self-contained). Returns null if unresolved.
- */
-function wsChipRel(store: LearnStore, raw: string, goalId?: string): string | null {
-  const segments = raw.split('/').map((s) => s.trim()).filter(Boolean)
+  const segments = p.split('/').map((s) => s.trim()).filter(Boolean)
   if (!segments.length) return null
+  if (segments[0] === DOCS_DIR) return p
+  if (segments[0] === GOALS_DIR) {
+    // goals/{goal}/files/… is already canonical; legacy goals/{goal}/workspaces/… maps into files/
+    if (segments.length >= 4 && segments[2] === FILES_DIR) return p
+    if (segments.length >= 4 && segments[2] === WORKSPACES_DIR) {
+      const goal = segments[1]
+      const folder = segments[3]
+      const knownNodeFolder = nodesOf(store).some((n) => n.goalId === goal && nodeFileId(n.id) === folder)
+      if (knownNodeFolder) {
+        return [GOALS_DIR, goal, FILES_DIR, ...segments.slice(4)].join('/')
+      }
+      return [GOALS_DIR, goal, FILES_DIR, ...segments.slice(3)].join('/')
+    }
+    return p
+  }
+  if (segments[0] === 'workspace') {
+    const rest = segments.slice(1)
+    if (!rest.length || !activeGoal) return null
+    return `${goalFilesDir(activeGoal)}/${rest.join('/')}`
+  }
+  // Tutor-written chip: "[goal root][node chain]/file" — walk the node chain, the rest is the file path.
   let cursor: KnowledgeNode | undefined
   let i = 0
   const first = segments[0]
-
-  const targetGoal = (goalId ? store.goals.find((g) => g.id === goalId) : null)
-    ?? (store.activeGoalId ? store.goals.find((g) => g.id === store.activeGoalId) : null)
-  const defaultRoot = targetGoal
-    ? nodesOf(store).find((n) => n.goalId === targetGoal.id)
-    : nodesOf(store)[0]
-
+  const targetGoal = activeGoal ? store.goals.find((g) => g.id === activeGoal) : null
+  const defaultRoot = targetGoal ? nodesOf(store).find((n) => n.goalId === targetGoal.id) : nodesOf(store)[0]
   if (first.startsWith('#')) {
     cursor = nodesOf(store).find((n) => n.id === first.slice(1).trim())
     i = 1
-  } else if (first === WORKSPACE_DIR) {
-    // Tolerate hand-written paths starting with workspace/...: anchor at the goal's root node
-    cursor = defaultRoot
-    if (cursor) i = 1
   } else {
-    // First segment: goal root title / goal root id / any node's title or id (the tutor often writes the root title as a prefix)
     const matchedRoot = (defaultRoot && (defaultRoot.key === normalizeKey(first) || defaultRoot.id === first))
       ? defaultRoot
       : store.goals.map((g) => nodeById(store, g.rootNodeId)).find((n): n is KnowledgeNode => !!n && (n.key === normalizeKey(first) || n.id === first))
@@ -101,19 +96,14 @@ function wsChipRel(store: LearnStore, raw: string, goalId?: string): string | nu
     if (!child) break
     cursor = child
   }
-  const base = wsRelOf(store, cursor.id)
-  if (!base) return null
-  // Hand-written "node/workspace/file" notation: the workspace segment duplicates the base
-  // itself; eat one segment before joining (a node directory cannot have a same-name child
-  // node, so this leading word in the file segment can only be it; if a real workspace nests
-  // another workspace, writing two layers still reaches it — only the first segment is eaten)
   const rest = segments.slice(i)
-  if (rest[0] === WORKSPACE_DIR) rest.shift()
-  return wsJoin(base, rest)
+  if (rest[0] === 'workspace') rest.shift()
+  if (!rest.length) return null
+  return `${goalFilesDir(cursor.goalId)}/${rest.join('/')}`
 }
 
 export function findExamFromChip(store: LearnStore, p: ChipPayload): Exam | undefined {
-  const exams = getNodesByKind(store, 'exam').map((r) => toExam(store, r))
+  const exams = examRecordsOf(store).map((r) => toExam(store, r))
   if (p.examId) {
     const found = exams.find((e) => e.id === p.examId)
     if (found) return found
@@ -150,30 +140,43 @@ export function findExamFromChip(store: LearnStore, p: ChipPayload): Exam | unde
 export function tabRefFromChip(store: LearnStore, p: ChipPayload): TabRef | null {
   // Web: the URL is the identity; open a fresh tab on the spot (the key is the identity at open time, see learn/tabs)
   if (p.type === 'web') return p.url ? { kind: 'web', url: p.url, key: newWebKey() } : null
-  // External file: the path is the identity
-  if (p.type === 'local') return p.path ? { kind: 'local', path: p.path } : null
-  // Workspace file: both notations accepted (see wsChipUserRel), landing point must be the same file.
-  // Landing is an **internal file** tab (ws, attached to the node owning its workspace — routed
-  // through the goal's group on open); resolution depends on the suffix (see viewOf in learn/tabs);
-  // directories have no tab shape — jump to the owning node.
+  // Local path: let the content browser decide what viewer that real path opens as
+  if (p.type === 'local') return p.path ? tabRefForPath(store, p.path, p.title, p.goalId) : null
+  // Legacy workspace chip: resolve into the goal files area and open as a normal local tab.
   if (p.type === 'ws') {
     if (p.dir) return p.nodeId ? { kind: 'teach', nodeId: p.nodeId } : null
-    const rel = p.path ? wsChipUserRel(store, p.path, p.goalId, p.nodeId) : null
-    return rel ? wsRefOfRel(store, rel) : null
+    const rel = p.path ? fileChipUserRel(store, p.path, p.goalId, p.nodeId) : null
+    const abs = rel ? (userAbsPath(rel) ?? rel) : null
+    if (!abs) return null
+    const bound = fileNodeForLocalPath(store, abs)
+    const goalId = p.goalId ?? bound?.goalId
+    return {
+      kind: 'local',
+      path: abs,
+      title: p.title ? fileNameOf(p.title) : fileNameOf(rel ?? abs),
+      ...(bound ? { fileNodeId: bound.id } : {}),
+      ...(goalId ? { goalId } : {}),
+    }
   }
-  // Exam: the **attempt record is a standalone file** (an HTML node under the exam); what can
-  // be opened is that record; the original (exam without attemptId) returns null and the opener
-  // routes to the exam window. If the record isn't generated yet (old pre-grading data / file
-  // not written), return null: better not to open than to open an empty tab.
+  // Exam: a paper without an attemptId opens the read-only exam tab (the "开考" button inside
+  // opens the exam window). An attempt (or an old chip carrying attemptId) still prefers the
+  // standalone attempt record file when it exists; exam chips without a usable record fall back
+  // to the paper tab, while attempt-only chips keep returning null as before.
   if (p.type === 'exam' || p.type === 'attempt') {
     const exam = findExamFromChip(store, p)
     if (!exam) return null
-    const attemptId = p.attemptId ?? (p.type === 'attempt' && exam.attempts.length > 0 ? exam.attempts[exam.attempts.length - 1].id : undefined)
-    if (!attemptId) return null
-    if (!exam.attempts.some((a) => a.id === attemptId)) return null
-    const record = getNodeOfKind(store, attemptNodeId(attemptId), 'file')
-    const abs = record ? localPathOfFileNode(store, record) : null
-    return record && abs ? { kind: 'local', path: abs } : null
+    const examTab: TabRef = { kind: 'exam', nodeId: exam.id }
+    const attemptId =
+      p.attemptId ?? (p.type === 'attempt' && exam.attempts.length > 0 ? exam.attempts[exam.attempts.length - 1].id : undefined)
+    if (attemptId) {
+      const knownAttempt = exam.attempts.some((a) => a.id === attemptId)
+      if (!knownAttempt) return p.type === 'exam' ? examTab : null
+      const record = getNodeOfKind(store, attemptNodeId(attemptId), 'file')
+      const abs = record ? localPathOfFileNode(store, record) : null
+      if (record && abs) return { kind: 'local', path: abs }
+      return p.type === 'exam' ? examTab : null
+    }
+    return p.type === 'exam' ? examTab : null
   }
 
   const want = p.path ? normPath(p.path) : null
@@ -254,8 +257,8 @@ export function tabRefFromChip(store: LearnStore, p: ChipPayload): TabRef | null
  * Same source as tabRefFromChip (the opener's open logic) — it passes here, it opens on click;
  * both chip.build's pre-generation validation and chip.check's pre-delivery self-check go
  * through it; the resolution rules are written once here.
- * (The exam original has no tab shape — the opener routes it to the exam window — so its
- * existence is checked separately here, not via tabRefFromChip.)
+ * (The exam original and its attempts both have tab shapes now: the original paper opens the
+ * exam tab, and an attempt opens its standalone record file.)
  */
 export function chipResolveProblem(store: LearnStore, p: ChipPayload): string | null {
   if (p.type === 'web') {
@@ -268,12 +271,18 @@ export function chipResolveProblem(store: LearnStore, p: ChipPayload): string | 
     }
     return null
   }
-  if (p.type === 'local') return p.path ? null : '缺 path（本地文件的完整绝对路径）'
+  if (p.type === 'local') {
+    if (!p.path) return '缺 path（本地文件的完整绝对路径）'
+    if (!/^(?:[A-Za-z]:[\\/]|\/|\\\\|goals\/|docs\/|users\/)/.test(p.path)) {
+      return '文件路径定位不到（请使用绝对路径或 @files/… / @docs/… / @goal/… 别名）'
+    }
+    return null
+  }
   if (p.type === 'ws') {
     if (p.dir) return p.nodeId && nodeById(store, p.nodeId) ? null : '目录 chip 要带所属节点的 nodeId'
-    return p.path && wsChipUserRel(store, p.path, p.goalId, p.nodeId)
+    return p.path && fileChipUserRel(store, p.path, p.goalId, p.nodeId)
       ? null
-      : '工作区文件路径定位不到（path 需为文件路径，如 "workspace/文件.md" 或 "docs/.../workspace/文件.md"）'
+      : '文件路径定位不到（请使用 @files/… 或 goals/…/files/…）'
   }
   if (p.type === 'exam' || p.type === 'attempt') {
     const exam = findExamFromChip(store, p)

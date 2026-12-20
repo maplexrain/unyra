@@ -9,8 +9,8 @@
  * - useSideColumns / SplitRow / useHostWiring — two-column skeleton, host wiring;
  * - useDocSaveFlow / useDeleteFlows / DeleteConfirms — save/delete confirm flows;
  * - useExportFlow / useUnrTransfer — the three export paths and the .unr share package;
- * - useLinkHandlers / useWsActions — link jumps, workspace files;
- * - useFavorites / useWsActions / useMemoryActions — favorites / files / memory;
+ * - useLinkHandlers — link jumps;
+ * - useFavorites / useMemoryActions — favorites / memory;
  * - useScreenshotTool / goalFocus — screenshot and landing cache slot;
  * - useAgentTabActions / AgentSlot — agent-bar tab actions and the JSX block;
  * - useCanvasChannel / quoteTarget / videoTabBridge — canvas channel, quote parsing, video bridge;
@@ -71,9 +71,10 @@ import {
   agentTabKey,
   visibleAgentTabs,
 } from '../../learn/agentTabs'
-import { attemptBrief, examAttempted, examTotalPoints } from '../../learn/exam'
-import { examRecordOf, toExam } from '../../learn/v4/examOps'
+import { examAttempted } from '../../learn/exam'
+import { examRecordOf } from '../../learn/v4/examOps'
 import { useExamBridge } from '../../learn/useExamBridge'
+import { examTabTitleFor } from './workspace/examTabTitle'
 import { nodeDocRel } from '../../learn/store'
 import { openViewerSourceInTab } from './workspace/superSource'
 import { loadAgentSettings, subscribeAgentSettings } from '../../agent/settings'
@@ -139,7 +140,7 @@ import { useMemoryActions } from './workspace/useMemoryActions'
 import { useFavorites } from './workspace/useFavorites'
 import { buildTabTrails } from './workspace/tabTrails'
 import { useUnrTransfer } from './workspace/useUnrTransfer'
-import { useWsActions } from './workspace/useWsActions'
+import { useGoalSubtreeSize } from './workspace/useGoalSubtreeSize'
 import { useCanvasChannel } from './workspace/useCanvasChannel'
 import { useFileContentHydration } from './workspace/useFileContentHydration'
 import { useTabNodeActions } from './workspace/useTabNodeActions'
@@ -252,7 +253,7 @@ export default function LearnWorkspace({
    * old open-time content.
    */
   const [localSaved, setLocalSaved] = useState<{ path: string; text: string } | null>(null)
-  /* The five pending states and submit actions of the delete confirm flow: see workspace/useDeleteFlows (mounted after useWsActions) */
+  /* The five pending states and submit actions of the delete confirm flow: see workspace/useDeleteFlows */
   /** Container for the transition: the animation is on the body layer only, the floating group doesn't shake along */
   const docBox = useRef<HTMLDivElement | null>(null)
 
@@ -379,18 +380,8 @@ export default function LearnWorkspace({
    */
   const unsavedIds = useUnsavedTabIds(store.drafts)
 
-  /** Title of an exam-copy tab: "<Paper name> 9/20 · 8/12". A paper can be sat many times, so the title carries which attempt; otherwise a row of copy tabs looks identical. */
   const examTabTitle = useCallback(
-    (examId: string, attemptId: string): string | undefined => {
-      const rec = examRecordOf(store, examId)
-      const exam = rec ? toExam(store, rec) : null
-      const attempt = exam?.attempts.find((a) => a.id === attemptId)
-      if (!exam || !attempt) return undefined
-      const when = new Date(attempt.startedAt)
-      const brief = attemptBrief(exam, attempt)
-      const score = brief.score === null ? '' : ' · ' + brief.score + '/' + examTotalPoints(exam)
-      return exam.title + ' ' + (when.getMonth() + 1) + '/' + when.getDate() + score
-    },
+    (examId: string, attemptId: string): string | undefined => examTabTitleFor(store, examId, attemptId),
     [store],
   )
 
@@ -1133,7 +1124,7 @@ export default function LearnWorkspace({
     openNewGoalInPlace,
     openNewFileInPlace,
     pickLocalInPlace,
-  } = useChipOpening({ getLatest, set, onToast, openTab, activateTab, openWebTab, selectNode: switchNode, exam, retargetNode, setOutlineFocus, onNewGoal: startCreatingGoal, webMetaRef, examTabTitle })
+  } = useChipOpening({ getLatest, set, onToast, openTab, activateTab, openWebTab, retargetNode, setOutlineFocus, onNewGoal: startCreatingGoal, webMetaRef, examTabTitle })
   /* ---------- Host wiring (chip/plugin/sponsor/video block/quote block/plot/static assets/web link/effort reminder): see workspace/useHostWiring ---------- */
   useHostWiring({
     onToast,
@@ -1171,8 +1162,8 @@ export default function LearnWorkspace({
     if (!(await revealPath(rel))) onToast(t('未能在资源管理器中定位该文件'))
   }
 
-  /* ---------- Workspace files (locate / open / create-rename / project): see workspace/useWsActions ---------- */
-  const { openWsFile, newProject, goalSubtreeSize } = useWsActions({ getLatest, flush, openTab, onToast })
+  /* ---------- Goal subtree size for delete confirmations ---------- */
+  const goalSubtreeSize = useGoalSubtreeSize(getLatest)
 
   /* ---------- Delete confirm flow (delete goal/node, delete paper two tiers, delete note, delete superdoc): see workspace/useDeleteFlows ---------- */
   const {
@@ -1278,7 +1269,7 @@ export default function LearnWorkspace({
   useVimGlobalTabOps({
     getLatest, set, closeTab, openBlankTab, toggleSide: toggleAgentTeam, expandSide: expandAgentTeam,
     openWebTab, setTabView, openTab,
-    openExam: exam.openExam, openExamCopy, newExam, openWsFile, openLocalFile,
+    openExam: exam.openExam, openExamCopy, newExam, openLocalFile,
     activateTab, onToast,
     onLearnConcept: (term, nodeId) => void openConcept(nodeId, term),
     onSaveAnnotation: saveAnnotation,
@@ -1340,7 +1331,6 @@ export default function LearnWorkspace({
         openTab({ kind: 'outline', nodeId, ...(g ? { goalId: g.id } : {}) })
       },
       onNewNote: (nodeId) => createNodeNote(nodeId),
-      onNewProject: (nodeId) => newProject(nodeId),
       onNewExam: (nodeId) => newExam(nodeId),
       // The shell name must be carried through: "generate" on the canvas empty-shell card means "write this copy"; dropping it makes the tutor create another one (the root cause of duplicate superdocs)
       onNewSuperDoc: (nodeId, shellName) => startSuperLab(nodeId, shellName),
@@ -1358,7 +1348,7 @@ export default function LearnWorkspace({
       onExport: (ref) => exportTab(ref),
       onExportGoal: (goalId) => void handleExportGoal(goalId),
     }),
-    [selectNode, handleExportGoal, openTab, createNodeNote, newExam, startSuperLab, renameNodeNote, openExamCopy, startOutline, exportTab, newProject],
+    [selectNode, handleExportGoal, openTab, createNodeNote, newExam, startSuperLab, renameNodeNote, openExamCopy, startOutline, exportTab],
   )
 
   const explorerExams = useMemo<ExamActions>(

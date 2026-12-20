@@ -18,20 +18,16 @@ describe('浏览模式 Vim 光标与搜索功能增强', () => {
       expect(canTabSwitchToEdit(draftTab)).toBe(true)
     })
 
-    it('外部普通文本文件与工作区代码文件允许编辑，而媒体与 PDF 不允许', () => {
+    it('外部普通文本文件允许编辑，而媒体与 PDF 不允许', () => {
       const mdLocal = makeTab({ kind: 'local', path: 'C:/docs/note.md' }, 0)
       const txtLocal = makeTab({ kind: 'local', path: 'C:/docs/data.txt' }, 0)
       const pngLocal = makeTab({ kind: 'local', path: 'C:/docs/img.png' }, 0)
       const pdfLocal = makeTab({ kind: 'local', path: 'C:/docs/book.pdf' }, 0)
-      const wsCode = makeTab({ kind: 'ws', nodeId: 'n1', seg: 'src/main.ts' }, 0)
-      const wsPdf = makeTab({ kind: 'ws', nodeId: 'n1', seg: 'assets/manual.pdf' }, 0)
 
       expect(canTabSwitchToEdit(mdLocal)).toBe(true)
       expect(canTabSwitchToEdit(txtLocal)).toBe(true)
       expect(canTabSwitchToEdit(pngLocal)).toBe(false)
       expect(canTabSwitchToEdit(pdfLocal)).toBe(false)
-      expect(canTabSwitchToEdit(wsCode)).toBe(true)
-      expect(canTabSwitchToEdit(wsPdf)).toBe(false)
     })
 
     it('系统级页签（设置、用户中心、用量、日程、导读、思维导图、网页、视频等）绝不允许编辑', () => {

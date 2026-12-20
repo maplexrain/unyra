@@ -18,7 +18,7 @@
  * structured data is accepted; the host dedupes and merges by path / URL.
  */
 export interface DeliveryOps {
-  /** { files?: [{ path, action?, note? }], sources?: [{ title, url }] } → { ok, files, sources, error? } */
+  /** { files?: [{ path, title?, action?, note? }], sources?: [{ title, url }] } → { ok, files, sources, error? } */
   submit: (input: Record<string, unknown>) => unknown
 }
 

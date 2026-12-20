@@ -147,6 +147,7 @@ function GroupChatMessageRowView({
     <SettingBubble setting={m.setting} actorName={nameOfPeer(m, agents)} />
   ) : bubbleVisible ? (
     <div
+      data-role-bubble
       onContextMenu={(e) => onContextMenu(e, m)}
       className={
         (stacked
@@ -233,7 +234,7 @@ function GroupChatMessageRowView({
       )}
       <div
         className={
-          'min-w-0 w-full max-w-[450px] ' + (mine ? 'flex flex-col items-end' : 'flex flex-col items-start')
+          'chat-msg-col min-w-0 w-full max-w-[450px] ' + (mine ? 'flex flex-col items-end' : 'flex flex-col items-start')
         }
       >
         <div

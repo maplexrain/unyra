@@ -130,6 +130,7 @@ function tabRefOf(node: NodeRecord): TabRef | null {
       }
       if (file.viewer === 'superdoc') return { kind: 'super', nodeId: node.id }
       if (file.viewer === 'classroom') return { kind: 'classroom', nodeId: node.id, goalId }
+      if (file.viewer === 'exam' || /\.exam\.xml$/i.test(file.url ?? '')) return { kind: 'exam', nodeId: node.id }
       return file.fileKind === 'local'
         ? { kind: 'local', path: file.url, title: node.title }
         : { kind: 'web', url: file.url, key: node.id }

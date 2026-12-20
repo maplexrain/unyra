@@ -351,7 +351,8 @@
  * Chat body column: the message list and input box share one column width, so two
  * separately written max-widths do not drift apart. 800px is the content column
  * (including 16px padding on each side), so the input card aligns with the message
- * body's left and right edges.
+ * body's left and right edges. An expanded in-bubble delivery preview widens it to
+ * 1000px via delivery-preview.css.
  */
 .moji-chat-column {
   width: 100%;

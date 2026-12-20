@@ -59,7 +59,7 @@ const PADDLE_OCR_TOTAL_BYTES = 1_700_000_000
 
 export function createCoreBridge(ops: BridgeOps): Pick<
   NativeBridge,
-  'local' | 'ws' | 'storage' | 'plugins' | 'caps' | 'setProxyHosts' | 'getProxyHosts'
+  'local' | 'storage' | 'plugins' | 'caps' | 'setProxyHosts' | 'getProxyHosts'
 > {
   const { call, isWeb, transport } = ops
 
@@ -82,11 +82,7 @@ export function createCoreBridge(ops: BridgeOps): Pick<
     onChanged: (cb) => (isWeb ? () => {} : ops.on<[string]>('local:changed', cb)),
   }
 
-  const ws: NativeBridge['ws'] = {
-    watch: (dirs) => call('ws:watch', dirs),
-    onChanged: (cb) => ops.on('ws:changed', cb),
-  }
-
+  
   const storage: NativeBridge['storage'] = {
     info: (): Promise<StorageInfo> => call('storage:info'),
     setRoot: (dir?: string): Promise<StorageRootResult> => call('storage:setRoot', dir),
@@ -232,7 +228,6 @@ export function createCoreBridge(ops: BridgeOps): Pick<
     setProxyHosts: (hosts) => call('llm-proxy:setHosts', hosts),
     getProxyHosts: () => call('llm-proxy:getHosts'),
     local,
-    ws,
     storage,
     plugins,
     caps,

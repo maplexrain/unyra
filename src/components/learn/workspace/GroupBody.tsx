@@ -25,6 +25,7 @@ import { PluginPage } from '../../plugins/PluginPage'
 import { SettingsTabLayer } from './SettingsTabLayer'
 import ClassroomTabLayer, { type ClassroomTab } from './ClassroomTabLayer'
 import { SuperdocTabView } from './MediaFileViews'
+import { ExamTabPane } from './ExamTabPane'
 import { WebUnsupportedPane } from './WebUnsupportedPane'
 import { PromptFileView } from '../agent-team/PromptFileView'
 import UserTabPane from '../../user/UserTabPane'
@@ -219,7 +220,7 @@ export function renderGroupBody(ctx: GroupBodyCtx) {
   const gTerminalTabs = (g.group?.tabs ?? []).filter((t) => t.ref.kind === 'terminal')
   /** Agent-team tabs held in this cell (filtered by current goal, keepalive resident; moving away only hides, never unmounts) */
   const gAgentTeamTabs = gVisibleTabs.filter((t) => t.ref.kind === 'agentTeam')
-  const gFileTabs = (g.group?.tabs ?? []).filter((x) => x.ref.kind === 'local' || x.ref.kind === 'ws')
+  const gFileTabs = (g.group?.tabs ?? []).filter((x) => x.ref.kind === 'local')
   /** Classroom tabs held in this cell: keepalive resident layer below; switching tabs only hides them */
   const gClassroomTabs = (g.group?.tabs ?? []).filter((x): x is ClassroomTab => x.ref.kind === 'classroom')
   /** Teach / note tabs held in this cell: the editing-state resident layer (EditorTabLayer) mounts these; super docs / classrooms open their underlying file in a source tab instead */
@@ -228,7 +229,7 @@ export function renderGroupBody(ctx: GroupBodyCtx) {
   )
   /** The tab in **editing state** for the current cell (only when view is source); reading state goes through DocPane's paneActive */
   const gSourceTabId = gTab && dg.view === 'source' ? gTab.id : null
-  const gPreviewKey = previewKeyOfTab(store, gTab, gTabId)
+  const gPreviewKey = previewKeyOfTab(gTab, gTabId)
   const gNodeId = dg.node?.id ?? (gTab?.ref && 'nodeId' in gTab.ref ? (gTab.ref as { nodeId: string }).nodeId : undefined)
   const relations = gNodeId ? computeRelations(store, gNodeId, gTab?.ref) : undefined
 
@@ -575,7 +576,7 @@ export function renderGroupBody(ctx: GroupBodyCtx) {
               saveError={docSaveError}
               onSave={() => void saveDocNow()}
             />
-          ) : gTab?.ref.kind === 'local' || gTab?.ref.kind === 'ws' ? (
+          ) : gTab?.ref.kind === 'local' ? (
             /*
               Local and workspace files: taken over by the FileTabLayer resident layer below; tab
               switch only adds hidden, CodeMirror and DOM stay mounted, switching back zero-latency.
@@ -584,12 +585,18 @@ export function renderGroupBody(ctx: GroupBodyCtx) {
             null
           ) : gTab?.ref.kind === 'exam' ? (
             /*
-              Legacy "exam copy" tab: this page is retired (attempt records are independent HTML
-              file nodes). A residual tab in old data gets a note here; such tabs are not reopened.
+              Exam paper tab: read-only preview of the paper, with "开考" in its sticky top bar
+              opening the standalone exam window (attempt records remain independent HTML nodes).
             */
-            <div className="flex min-h-0 flex-1 items-center justify-center px-6 text-center text-[12.5px] text-ink-faint">
-              {t('这次作答已经改成独立的记录文件：到试卷节点下面打开那份作答记录。')}
-            </div>
+            <ExamTabPane
+              key={gTab.ref.nodeId}
+              store={store}
+              nodeId={gTab.ref.nodeId}
+              getLatest={getLatest}
+              set={set}
+              onToast={onToast}
+              onStartExam={explorerExams.onStart}
+            />
           ) : gTab?.ref.kind === 'outline' ? (
             /*
               Outline page: the mind map is keepalive resident (see gOutlineTabs below); switching
@@ -727,7 +734,7 @@ export function renderGroupBody(ctx: GroupBodyCtx) {
               groupId={groupId}
               tabs={gFileTabs}
               activeTabId={
-                gTab && (gTab.ref.kind === 'local' || gTab.ref.kind === 'ws') ? gTab.id : null
+                gTab && gTab.ref.kind === 'local' ? gTab.id : null
               }
               store={store}
               docScale={docScale}
@@ -928,13 +935,7 @@ export function renderGroupBody(ctx: GroupBodyCtx) {
             // Title outline: taken from the current tab's slot (the rendering component is mounted in, see OutlineHandle in lib/outline)
             outlineSlot={getOutlineSlot(gTabId)}
             relations={relations}
-            onOpenRelation={(ref, item) => {
-              if (item?.kind === 'exam' && item.attemptsCount === 0 && item.examId) {
-                explorerExams.onStart(item.nodeId, item.examId)
-                return
-              }
-              openTab(ref)
-            }}
+            onOpenRelation={(ref) => openTab(ref)}
             onOpenVimConfig={(p) => openTab({ kind: 'local', path: p, title: '.vimrc' }, 'source')}
             noteFormat={gTab?.ref.kind === 'note' ? (dg.source?.format ?? 'markdown') : undefined}
             onChangeNoteFormat={

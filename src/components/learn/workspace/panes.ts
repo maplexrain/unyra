@@ -177,10 +177,7 @@ export function paneInfo(
           updatedAt: superRec.updatedAt,
         } as SuperDocFile)
       : null
-  const dedicatedFileView = !!tab && (
-    (tab.ref.kind === 'local' && hasDedicatedFileView(tab.ref.path)) ||
-    (tab.ref.kind === 'ws' && hasDedicatedFileView(tab.ref.seg))
-  )
+  const dedicatedFileView = !!tab && tab.ref.kind === 'local' && hasDedicatedFileView(tab.ref.path)
   return {
     group,
     tab,
@@ -197,6 +194,7 @@ export function paneInfo(
       tab.ref.kind !== 'web' &&
       tab.ref.kind !== 'blank' &&
       tab.ref.kind !== 'draft' &&
+      tab.ref.kind !== 'exam' &&
       !empty &&
       !dedicatedFileView &&
       // Plain text also has a read-only preview (LocalDoc renders the source as-is); media and dedicated binary pages excepted
@@ -224,12 +222,10 @@ export function hasDocFloat(dg: DocPaneInfo): boolean {
   const tab = dg.tab
   if (!tab || dg.view === 'media') return false
   const ref = tab.ref
-  // PDF browsing pages are not drawn: strictly read-only (both the local file and workspace file paths can land on a PDF)
+  // PDF browsing pages are not drawn: strictly read-only
   if (ref.kind === 'local' && isPdfFile(ref.path)) return false
-  if (ref.kind === 'ws' && isPdfFile(ref.seg)) return false
   // The DOCX editor / EPUB browser bring their own toolbars; read/edit switching has no meaning for them
   if (ref.kind === 'local' && hasDedicatedFileView(ref.path)) return false
-  if (ref.kind === 'ws' && hasDedicatedFileView(ref.seg)) return false
   return !NO_FLOAT_KINDS.has(ref.kind)
 }
 
@@ -249,6 +245,8 @@ const NO_FLOAT_KINDS: ReadonlySet<TabRef['kind']> = new Set<TabRef['kind']>([
   'video',
   // Interactive classroom: immersive standalone canvas and stage page
   'classroom',
+  // Exam paper tab: read-only preview with its own sticky top bar ("开考")
+  'exam',
   // Agent page: it is the chat itself
   'agentTeam',
   // Knowledge base: app-level two-pane reading console, no document-style outline/view tools

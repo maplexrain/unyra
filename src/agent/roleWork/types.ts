@@ -267,7 +267,7 @@ export interface DeliveryAcceptedInfo {
   /** host.send: node artifacts created/updated in this run that are missing from the cumulative ledger */
   missingNodeWrites?: Array<{ id: string; action: 'created' | 'updated' | 'deleted'; title?: string }>
   /** host.send: node artifacts auto-added into delivery.files before sending (no second host.send needed) */
-  autoAddedFiles?: Array<{ path: string; action: 'created' | 'updated' | 'deleted'; nodeId?: string }>
+  autoAddedFiles?: Array<{ path: string; action: 'created' | 'updated' | 'deleted'; goalId?: string }>
   /** host.send: this call re-surfaced existing ledger entries for already-registered paths (dedupe resend stays forwardable) */
   deduped?: boolean
 }

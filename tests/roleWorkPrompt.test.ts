@@ -137,7 +137,7 @@ describe('role / work 对外一体与汇报纪律', () => {
     expect(text).toContain('never trigger it')
     expect(text).toContain('`topic` must be the concrete knowledge point the user named')
     expect(text).toContain('Import learning materials (import-materials)')
-    expect(text).toContain("copies the materials into the current goal's workspaces")
+    expect(text).toContain("current goal's files area")
     expect(text).toContain('Images to PDF (images-to-pdf)')
     expect(text).toContain('scattered page images / scans / screenshots of one article')
     expect(text).toContain('never one node per image')
@@ -307,15 +307,15 @@ describe('基座提示词硬伤修复（P0）', () => {
     expect(text).toContain('forgetting `await` on `api.host.send` / `api.node.create`')
   })
 
-  it('路径别名与 files 边界只注入 work（<workspace_rules>），role 公共基座不再携带', () => {
+  it('路径别名与 files 边界只注入 work（<files_rules>），role 公共基座不再携带', () => {
     const role = buildTeacherSystem()
-    expect(role).not.toContain('<workspace_rules>')
+    expect(role).not.toContain('<files_rules>')
     expect(role).not.toContain('@workspace/{path}')
     expect(role).not.toContain('api.pathlist()')
     expect(role).not.toContain('`files.*` only reads')
     const work = buildWorkSystem('tutor')
-    expect(work).toContain('<workspace_rules>')
-    expect(work).toContain('@workspace/{path}')
+    expect(work).toContain('<files_rules>')
+    expect(work).toContain('@files/{file}')
     expect(work).toContain('api.files.*')
     expect(work).toContain('api.node.help(kind)')
   })

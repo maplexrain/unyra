@@ -47,7 +47,7 @@ export async function syncLessonFileNode(
 ): Promise<LessonFileSyncResult> {
   const node = lessonFileNode(store, nodeId)
   if (!node) return { ok: false, error: '这个节点不是课堂文件' }
-  const ref = resolveFileUrlRef(node.data.url, { goalId: node.goalId, nodeId: node.id })
+  const ref = resolveFileUrlRef(node.data.url, { goalId: node.goalId })
   if (!ref) return { ok: false, error: '课堂路径解析不出来；请重新选择文件' }
   const absPath = ref.kind === 'absolute' ? ref.path : userAbsPath(ref.path)
   if (!absPath) return { ok: false, error: '找不到课堂文件在磁盘上的位置' }

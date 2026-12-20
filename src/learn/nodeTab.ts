@@ -16,8 +16,11 @@
 
 import type { LearnStore, TabRef } from './types'
 import type { NodeRecord } from './v4/types'
-import { localPathOfFileNode } from './fileNodeCopy'
+import { fileNodeForLocalPath, localPathOfFileNode } from './fileNodeCopy'
 import { getNode } from './v4/selectors'
+import { decodeNodeFileId, parseNodeFilePath } from './v4/paths'
+import { parseAlias, resolveFileUrlRef } from './pathAliases'
+import { diskPathKey, userAbsPath, userAbsPrefix } from '../lib/storage'
 
 /** Node -> tab identity; nodes with no openable shape (directory, grouping) return null */
 export function tabRefForNode(store: LearnStore, node: NodeRecord): TabRef | null {
@@ -26,14 +29,10 @@ export function tabRefForNode(store: LearnStore, node: NodeRecord): TabRef | nul
       return { kind: 'teach', nodeId: node.id }
     case 'superdoc':
       return { kind: 'super', nodeId: node.id }
-    case 'exam': {
-      const exam = node as NodeRecord<'exam'>
-      return {
-        kind: 'exam',
-        nodeId: exam.id,
-        ...(exam.data.attempts[0] ? { attemptId: exam.data.attempts[0].id } : {}),
-      }
-    }
+    case 'exam':
+      // Exam tab is a read-only preview of the original paper; attempts are opened through their
+      // standalone record files, so the tab identity never carries an attemptId.
+      return { kind: 'exam', nodeId: node.id }
     case 'classroom':
       return { kind: 'classroom', nodeId: node.id, goalId: node.goalId }
     case 'video': {
@@ -44,12 +43,14 @@ export function tabRefForNode(store: LearnStore, node: NodeRecord): TabRef | nul
     }
     case 'file': {
       const file = node as NodeRecord<'file'>
+      if (file.data.fileKind === 'web' || /^https?:\/\//i.test(file.data.url ?? '')) {
+        return file.data.url
+          ? { kind: 'web', url: file.data.url, key: 'fn_' + file.id, fileNodeId: file.id, goalId: file.goalId }
+          : null
+      }
       if (file.data.viewer === 'superdoc') return { kind: 'super', nodeId: file.id }
       if (file.data.viewer === 'classroom') return { kind: 'classroom', nodeId: file.id, goalId: file.goalId }
-      if (file.data.viewer === 'exam') {
-        const attempt = file.data.exam?.attempts[0]
-        return { kind: 'exam', nodeId: file.id, ...(attempt ? { attemptId: attempt.id } : {}) }
-      }
+      if (file.data.viewer === 'exam' || /\.exam\.xml$/i.test(file.data.url ?? '')) return { kind: 'exam', nodeId: file.id }
       const path = localPathOfFileNode(store, file)
       return path ? { kind: 'local', path, title: file.title, fileNodeId: file.id, goalId: file.goalId } : null
     }
@@ -66,6 +67,84 @@ export function tabRefForNode(store: LearnStore, node: NodeRecord): TabRef | nul
     default:
       return null
   }
+}
+
+function userRelUnderAbsPath(absPath: string): string | null {
+  const prefix = userAbsPrefix()
+  if (!prefix) return null
+  const a = diskPathKey(absPath).trim().replace(/\/+$/, '')
+  const p = diskPathKey(prefix).trim().replace(/\/+$/, '')
+  if (a.length <= p.length || !a.slice(0, p.length).toLowerCase().startsWith(p.toLowerCase())) return null
+  if (a[p.length] !== '/') return null
+  return a.slice(p.length + 1)
+}
+
+/** Absolute disk path → tail `goals/{goalId}/nodes/{file}.json` even when the data root is not cached yet. */
+function goalsRelOfAbsPath(path: string): string | null {
+  const norm = path.replace(/\\/g, '/')
+  const m = norm.match(/(?:^|\/)(goals\/[^/]+\/nodes\/[^/]+\.json)$/i)
+  return m ? m[1] : null
+}
+
+function nodeByFileId(store: LearnStore, fileId: string): NodeRecord | undefined {
+  const id = decodeNodeFileId(fileId)
+  const direct = store.nodes[id]
+  if (direct) return direct
+  return Object.values(store.nodes).find((n) => decodeNodeFileId(n.id) === id)
+}
+
+/** Resolve a node-record path (`@docs/<id>`, `@goal/nodes/{file}.json`, or a real disk path to `nodes/{file}.json`) back to its node. */
+export function nodeFromRecordPath(store: LearnStore, rawPath: string): NodeRecord | undefined {
+  const p = rawPath.trim().replace(/\\/g, '/')
+  if (!p) return undefined
+  if (p.startsWith('@')) {
+    const alias = parseAlias(p)
+    if (!alias) return undefined
+    if (alias.alias === 'docs') {
+      if (!alias.rest) return undefined
+      return nodeByFileId(store, alias.rest.replace(/\.json$/i, ''))
+    }
+    if (alias.alias === 'goal') {
+      const m = alias.rest.match(/^nodes\/([^/]+)\.json$/i)
+      return m ? nodeByFileId(store, m[1]) : undefined
+    }
+    return undefined
+  }
+  const parsed = parseNodeFilePath(userRelUnderAbsPath(p) ?? goalsRelOfAbsPath(p) ?? p)
+  if (!parsed) return undefined
+  const node = store.nodes[parsed.nodeId]
+  if (node && node.goalId === parsed.goalId) return node
+  const fallback = nodeByFileId(store, parsed.nodeId)
+  return fallback?.goalId === parsed.goalId ? fallback : undefined
+}
+
+/**
+ * Content-browser entry: a real path (absolute or alias) -> the tab identity the viewer decides.
+ * File nodes keep their own viewer rule (`@files/x.sdoc.html` -> superdoc, `.exam.xml` -> exam);
+ * node-record paths (`@docs/<id>`) open as their node kind; everything else is a plain local file.
+ */
+export function tabRefForPath(store: LearnStore, rawPath: string, title?: string, goalId?: string): TabRef | null {
+  const p = rawPath.trim().replace(/\\/g, '/')
+  if (!p) return null
+  let path = p
+  if (p.startsWith('@') && parseAlias(p)?.alias !== 'docs') {
+    const ref = resolveFileUrlRef(p, { goalId: goalId ?? store.activeGoalId ?? undefined })
+    if (ref) path = ref.kind === 'absolute' ? ref.path : userAbsPath(ref.path) ?? ref.path
+  }
+  const fileNode = fileNodeForLocalPath(store, path)
+  if (fileNode) {
+    const ref = tabRefForNode(store, fileNode)
+    if (ref) {
+      if (title && ref.kind === 'local' && !ref.title) return { ...ref, title }
+      return ref
+    }
+  }
+  const node = nodeFromRecordPath(store, path)
+  if (node) {
+    const ref = tabRefForNode(store, node)
+    if (ref) return ref
+  }
+  return { kind: 'local', path, ...(title ? { title } : {}) }
 }
 
 /**

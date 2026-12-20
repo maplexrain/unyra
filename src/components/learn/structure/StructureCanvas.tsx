@@ -564,7 +564,6 @@ export const StructureCanvas = memo(function StructureCanvas({
     onOpenFileNode,
     onOpenClassroom,
     docs,
-    exams,
     toggleProjRoot,
     fitNextRef,
     setDraft,

@@ -48,7 +48,7 @@ import { requestReveal } from '../explorer/reveal'
 import { emptyNote, noteEntityOf } from './panes'
 import { getNodesByKind } from '../../../learn/v4/selectors'
 import { goalConvByGoal, goalFocusByGoal } from './goalFocus'
-import { fileNodeForLocalPath, localPathOfFileNode } from '../../../learn/fileNodeCopy'
+import { tabRefForPath } from '../../../learn/nodeTab'
 import { setVimPageOpener } from '../../../lib/vimPage'
 import { getAgentPane, openAgentPane, setAgentPaneTab } from './agentPane'
 import { attachGuestKeyBridge } from './guestKeyBridge'
@@ -341,16 +341,11 @@ export function useTabOpening({
        * external-file tab (what the user sees is 'cache gone').
        */
       if (ref.kind === 'local' && !ref.fileNodeId) {
-        const fileNode = fileNodeForLocalPath(s, ref.path)
-        if (fileNode) {
-          const abs = localPathOfFileNode(s, fileNode)
-          ref = {
-            ...ref,
-            ...(abs ? { path: abs } : {}),
-            title: ref.title || fileNode.title,
-            fileNodeId: fileNode.id,
-            goalId: fileNode.goalId,
-          }
+        const mapped = tabRefForPath(s, ref.path, ref.title, ref.goalId)
+        if (mapped && mapped.kind !== 'local' && mapped.kind !== 'exam') {
+          ref = mapped
+        } else if (mapped && mapped.kind === 'local') {
+          ref = { ...ref, ...mapped, ...(ref.title ? { title: ref.title } : {}) }
         }
       }
       /*

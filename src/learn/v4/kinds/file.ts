@@ -237,7 +237,7 @@ export const fileKindSpec: NodeKindSpec<'file'> = {
     // No submitted url = blank file card; non-empty and a valid protocol are required only once one is submitted
     if (src.url === undefined) return { ok: true, data }
     if (typeof src.url !== 'string' || !trimmed(data.url)) {
-      return { ok: false, error: 'File node requires url (@files/… or @workspace/… relative path, or http(s) link)' }
+      return { ok: false, error: 'File node requires url (@files/… relative path, or http(s) link)' }
     }
     if (data.fileKind === 'web' && !/^(https?|file):/m.test(data.url)) {
       return { ok: false, error: 'Web node url must be an http(s) link' }
@@ -273,7 +273,7 @@ export const fileKindSpec: NodeKindSpec<'file'> = {
       return { ok: false, error: `Unknown path alias; available: ${PATH_ALIASES.map((a) => '@' + a).join(' / ')}` }
     }
     if (next.fileKind === 'web' && parseAlias(next.url)) {
-      return { ok: false, error: 'Web nodes take a URL, not @files / @workspace aliases' }
+      return { ok: false, error: 'Web nodes take a URL, not @files aliases' }
     }
     if (patch.data.viewer !== undefined && patch.data.viewer !== null && patch.data.viewer !== 'superdoc' && patch.data.viewer !== 'classroom' && patch.data.viewer !== 'exam') {
       return { ok: false, error: "file viewer can only be 'superdoc' / 'classroom' / 'exam'; omit it for ordinary files" }
@@ -290,7 +290,7 @@ export const fileKindSpec: NodeKindSpec<'file'> = {
 
   agentDoc: {
     summary: 'File node — reference card for a local file or web page; can attach under a document or serve as parent of an outline/document. .html files under files can use viewer superdoc, .lesson.xml uses viewer classroom, .exam.xml uses viewer exam (create exams via api.exam.create). Before generating content for an empty file, call api.fileSpec.get(typeId) for the format, and write back to the same file rather than creating a new node.',
-    createFields: 'title, data.fileKind (local|web), data.url (@files/… or @workspace/… for local; http(s) for web), data.viewer (optional superdoc|classroom|exam)',
+    createFields: 'title, data.fileKind (local|web), data.url (@files/… for local; http(s) for web), data.viewer (optional superdoc|classroom|exam)',
     updateFields: 'title, data.url, data.viewer, data.viewerMeta, data.contentEmpty (ordinary file shells only), data.domFilter, data.pureMode, data.cachedContent (whitelist/blacklist not exposed to the model); data.exam is a read-only cache synced from .exam.xml by the canvas — do not write it',
   },
 

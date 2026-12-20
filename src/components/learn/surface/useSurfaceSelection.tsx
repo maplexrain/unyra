@@ -22,6 +22,7 @@ import {
   type ReactNode,
   type RefObject,
 } from 'react'
+import { createPortal } from 'react-dom'
 import type { Annotation, AnnotationAnchor, AnnotationStyle, Gloss } from '../../../learn/types'
 import type { SurfaceSelection } from '../../../lib/contentSurface'
 import { docSelection } from '../../../lib/contentSurface'
@@ -879,15 +880,40 @@ export function useSurfaceSelection({
       />
     ) : null
 
+  /**
+ * A bubble preview lives inside the message card deck, whose animated cards establish a
+ * containing block for `position: fixed` descendants. Without a portal the selection menu and
+ * gloss panels are positioned against the card instead of the viewport (and get clipped by
+ * the preview's overflow). Portal only in that context so ordinary document surfaces keep
+ * their DOM layout and existing query behavior.
+ */
+  const rootHost =
+    rootEl && rootEl.ownerDocument !== document
+      ? (rootEl.ownerDocument.defaultView?.frameElement as HTMLElement | null)
+      : rootEl
+  const portalFloating = Boolean(
+    rootEl?.closest('[data-delivery-preview]') || rootHost?.closest('[data-delivery-preview]'),
+  )
+  const placeFloating = (node: ReactNode): ReactNode =>
+    node && portalFloating
+      ? createPortal(
+          <div data-floating-overlay="1" className="contents">
+            {node}
+          </div>,
+          document.body,
+        )
+      : node
   const overlay: ReactNode = menuMounted ? (
-    <SelectionMenuPopup
-      menu={menu}
-      menuRef={menuRef}
-      menuClosing={menuClosing}
-      arrow={menuArrow}
-      runAction={runAction}
-      onClose={dismiss}
-    />
+    placeFloating(
+      <SelectionMenuPopup
+        menu={menu}
+        menuRef={menuRef}
+        menuClosing={menuClosing}
+        arrow={menuArrow}
+        runAction={runAction}
+        onClose={dismiss}
+      />,
+    )
   ) : null
 
   return {
@@ -896,8 +922,8 @@ export function useSurfaceSelection({
     menuMounted,
     menuClosing,
     overlay,
-    tipPanel,
-    chatPanel,
+    tipPanel: placeFloating(tipPanel),
+    chatPanel: placeFloating(chatPanel),
     openMenu,
     dismiss,
     openGloss,
