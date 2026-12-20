@@ -321,7 +321,20 @@ export function useAgent(opts: {
       if (voice !== 'tutor' && !conv.voice) conv = { ...conv, voice }
       // Entry assembly (current user message + persona / format / profile refills, plus system prompt
       // freezing and inflight marker) lives entirely in assembleTurnEntry; here only the assembled conversation comes back and is persisted.
-      const entry = assembleTurnEntry({ trimmed, hidden, mark, wfParams, context, quote, attached, assistantId, voice, conv, ...(channel ? { channel } : {}) })
+      const entry = assembleTurnEntry({
+        trimmed,
+        hidden,
+        mark,
+        wfParams,
+        context,
+        quote,
+        attached,
+        assistantId,
+        voice,
+        conv,
+        compactTurn: isCompactTurn || compressionMode,
+        ...(channel ? { channel } : {}),
+      })
       conv = entry.conv
       /**
        * The private page reads channels, not messages: the user's own images/files are only

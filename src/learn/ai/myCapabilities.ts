@@ -77,7 +77,7 @@ export function myCapabilitiesSectionFor(role: AgentProfileId, name?: string): s
 
   const ownGroups = plane.groups
     .filter((group) => group !== 'core')
-    .map((group) => '- ' + labelOf(group) + ': ' + (GROUP_LABEL_EN[group] ?? 'see `api.' + group + '.__help()`'))
+    .map((group) => '- ' + (GROUP_LABEL_EN[group] ?? '`' + group + '` — see `api.' + group + '.__help()`'))
   const ownTops = plane.topLevel
     .filter((key) => key !== 'ask' && key !== 'wait' && key !== 'tiktok')
     .map((key) => '- ' + (ROLE_TOP_HUMAN[key] ?? '`api.' + key + '`'))
@@ -86,10 +86,10 @@ export function myCapabilitiesSectionFor(role: AgentProfileId, name?: string): s
   const workGroups = workPlane.groups
     // chat / work are the role-side collaboration surface; work itself does not use them — do not write "work sends channel messages"
     .filter((group) => group !== 'chat' && group !== 'work')
-    .map((group) => labelOf(group) + ' (`' + group + '` group)')
+    .map((group) => labelOf(group).replace(/\s*\([^()]*\)\s*$/, '') + ' (`' + group + '` group)')
   const workTops = workPlane.topLevel
     .filter((key) => key !== 'compact' && key !== 'tiktok')
-    .map((key) => 'top-level `' + key + '`')
+    .map((key) => '`' + key + '`')
 
   return [
     'I am ' + (name?.trim() || role) + '. This capability map is generated at runtime from the capability surface currently open to me;',
@@ -106,7 +106,6 @@ export function myCapabilitiesSectionFor(role: AgentProfileId, name?: string): s
       ? 'Groups: ' + (workGroups.join(', ') || '(no extra groups)') + '.'
       : '(This layer has no additional domain groups; work only has the fixed execution surface.)',
     workTops.length ? 'Top-level functions: ' + workTops.join(', ') + '.' : '',
-    '',
     '### What I cannot do (dispatch beyond the boundary, or say honestly that it is not possible)',
     '- Modify nodes: `api.node.create / update / delete` belong to work only; I can only `node.list / node.get / node.search`.',
     '- Show forms and wait for the user: `api.ask` has been removed from my layer. When a user decision is needed, dispatch work and let its `ask` ask the user; I do not block this turn — first tell the user "I will check".',
