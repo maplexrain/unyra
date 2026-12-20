@@ -96,7 +96,9 @@ describe('role / work 对外一体与汇报纪律', () => {
     // On rejection, follow the structured error code; do not coach the model to "force-fit / blindly retry"
     expect(text).toContain('`WORK_FULL_IN_PROGRESS`')
     expect(text).toContain('`WORK_HAS_UNSUBMITTED_TASK`')
-    expect(text).toContain('If urgent, create a new work')
+    expect(text).toContain('plain follow-up')
+    expect(text).toContain('role has no `api.task`')
+    expect(text).toContain('`WORK_NOT_FOUND`')
   })
 
   it('work 基座不承接压缩上下文', () => {

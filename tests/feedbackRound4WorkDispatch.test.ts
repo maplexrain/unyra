@@ -1,0 +1,182 @@
+/**
+ * Regression coverage for the 2026-12-20 work-dispatch process feedback:
+ * immediate addressability receipts, delivery auto-submits the open task, stale delivered-task
+ * recovery, auto-forwarded user message + timestamps, and truthful running/queued status.
+ */
+import { describe, expect, it } from 'vitest'
+import { createWorkManager, type WorkManagerDeps } from '../src/agent/work/manager'
+import { createWorkHostApi } from '../src/agent/work/hostApi'
+import type { ConversationMessage, WorkSession, WorkTask } from '../src/agent/types'
+import type { SandboxOptions } from '../src/agent/sandbox/types'
+import type { WorkflowDefinition } from '../src/agent/workflow/types'
+import type { ResolvedProvider } from '../src/ai/client'
+
+const provider = { id: 't', label: 'T', baseUrl: 'http://localhost', apiKey: 'k' } as ResolvedProvider
+
+const baseSandbox = {
+  nodeId: () => null,
+  resolveNode: () => ({ ok: false, message: 'no node' }),
+  resolveDoc: () => ({ ok: false, message: 'no doc' }),
+  docOps: {} as never,
+  nodeOps: {} as never,
+} as unknown as SandboxOptions
+
+const quietStream: WorkManagerDeps['stream'] = async () => ({
+  content: '',
+  reasoning: '',
+  toolCalls: [],
+  finishReason: 'stop',
+})
+
+const workflow: WorkflowDefinition = {
+  id: 'teach-doc',
+  name: 'Generate teaching document',
+  description: 'Write one document',
+  params: [],
+  todoList: ['write doc'],
+}
+
+function userMessage(id: string, text: string, ts: number): ConversationMessage {
+  return { id, role: 'user', parts: [{ type: 'text', text }], ts, channel: { channel: 'user', from: { kind: 'user', id: 'u', name: 'Learner' }, to: { kind: 'role', id: 'tutor', name: 'Tutor' }, ts, envelopeId: id } }
+}
+
+function makeManager(extra: Partial<WorkManagerDeps> = {}) {
+  let works: WorkSession[] = []
+  const outbound: string[] = []
+  const manager = createWorkManager({
+    roleId: 'tutor',
+    roleConversationId: 'c1',
+    getWorks: () => works,
+    setWorks: (update) => {
+      works = update(works)
+    },
+    buildSystem: () => 'WORK SYSTEM',
+    roleMessage: () => null,
+    appendOutbound: (_w, text) => outbound.push(text),
+    deliverToRole: () => {},
+    resolveWorkflow: (id) => (id === workflow.id ? workflow : null),
+    stream: quietStream,
+    ...extra,
+  })
+  manager.setTurn({ sandbox: baseSandbox, provider, model: 'test-model', contextWindow: 100_000 })
+  return { manager, works: () => works, outbound }
+}
+
+function openTask(partial: Partial<WorkTask> = {}): WorkTask {
+  return {
+    id: 'task-1',
+    title: 'Learning path planning',
+    description: '',
+    status: 'open',
+    todos: [{ index: 0, title: 'draft', description: '', flag: false, comment: '' }],
+    createdAt: 100,
+    source: 'workflow',
+    forceWakes: 0,
+    ...partial,
+  }
+}
+
+describe('work.create is immediately addressable', () => {
+  it('returns addressable/createdAt and is listed + statusable in the same turn', () => {
+    const { manager } = makeManager()
+    const created = manager.api.create({ name: 'work-1' }) as { ok: boolean; id: string; addressable?: boolean; createdAt?: number; at?: number }
+    expect(created).toMatchObject({ ok: true, addressable: true })
+    expect(typeof created.createdAt).toBe('number')
+    expect(typeof created.at).toBe('number')
+    expect(manager.api.list()).toContainEqual(expect.objectContaining({ id: created.id, createdAt: created.createdAt }))
+    expect(manager.api.status(created.id)).toMatchObject({ id: created.id, running: false, queued: 0 })
+  })
+
+  it('WORK_NOT_FOUND tells the role to reuse the same id instead of recreating', () => {
+    const { manager } = makeManager()
+    const res = manager.api.send({ id: 'missing-id', text: 'hello' }) as { code?: string; error?: string }
+    expect(res.code).toBe('WORK_NOT_FOUND')
+    expect(res.error).toContain('retry this same send')
+    expect(res.error).toContain('do not create a replacement')
+  })
+})
+
+describe('delivery closes the task and stale delivered tasks do not block workflows', () => {
+  it('host.send kind:delivery auto-submits an open task and reports taskAutoSubmitted', () => {
+    let work: WorkSession = {
+      id: 'w1',
+      name: 'work-1',
+      roleId: 'tutor',
+      roleConversationId: 'c1',
+      status: 'running',
+      runs: 0,
+      createdAt: 1,
+      lastActiveAt: 1,
+      runtimeMs: 0,
+      systemPrompt: '',
+      messages: [],
+      execTrace: [],
+      task: openTask({ todos: [{ index: 0, title: 'draft', description: '', flag: true, comment: '' }, { index: 1, title: 'finish', description: '', flag: false, comment: '' }] }),
+    }
+    const host = createWorkHostApi('w1', {
+      getWork: () => work,
+      markDelivered: () => {},
+      patch: (_id, fn) => {
+        work = fn(work)
+      },
+      deliverToRole: () => {},
+    })
+    const res = host.send({ text: 'Delivered the learning path.' }) as { ok: boolean; at?: number; taskAutoSubmitted?: boolean }
+    expect(res).toMatchObject({ ok: true, taskAutoSubmitted: true })
+    expect(typeof res.at).toBe('number')
+    expect(work.task).toMatchObject({ status: 'submitted', forced: true })
+    expect(typeof work.task?.submittedAt).toBe('number')
+  })
+
+  it('workflow dispatch recovers a delivered work whose task was left open', () => {
+    const { manager, works, outbound } = makeManager()
+    const created = manager.api.create({ name: 'work-1' }) as { id: string }
+    works()[0] = { ...works()[0]!, lastDelivery: 'already delivered', task: openTask() }
+    const res = manager.api.send({ id: created.id, workflow: { id: 'teach-doc' } }) as { ok: boolean; code?: string; mode?: string }
+    expect(res).toMatchObject({ ok: true, mode: 'started' })
+    expect(res.code).toBeUndefined()
+    expect(works()[0]!.task?.title).toBe('Generate teaching document')
+    expect(outbound.at(-1)).toContain('dispatchedAt')
+  })
+
+  it('still rejects an open task when the work has not delivered, with an actionable role next step', () => {
+    const { manager, works } = makeManager()
+    const created = manager.api.create({ name: 'work-1' }) as { id: string }
+    works()[0] = { ...works()[0]!, task: openTask() }
+    const res = manager.api.send({ id: created.id, workflow: { id: 'teach-doc' } }) as { ok: boolean; code?: string; error?: string }
+    expect(res).toMatchObject({ ok: false, code: 'WORK_HAS_UNSUBMITTED_TASK' })
+    expect(res.error).toContain('role has no api.task')
+    expect(res.error).toContain('plain follow-up')
+  })
+})
+
+describe('work.send auto-forwards the latest user message and records timestamps', () => {
+  it('attaches latest user message when refMessageIds is omitted', () => {
+    const original = userMessage('m-user', '流程反馈', 1797746671993)
+    const { manager, outbound } = makeManager({ latestUserMessage: () => original })
+    const created = manager.api.create({ name: 'work-1' }) as { id: string }
+    const res = manager.api.send({ id: created.id, text: 'Write a process feedback report.' }) as { ok: boolean; autoRefMessageId?: string; at?: number }
+    expect(res).toMatchObject({ ok: true, autoRefMessageId: 'm-user' })
+    expect(typeof res.at).toBe('number')
+    const body = outbound.at(-1) ?? ''
+    expect(body).toContain('<referenced_user_messages>')
+    expect(body).toContain('id:m-user sentAt:')
+    expect(body).toContain('流程反馈')
+    expect(body).toMatch(/\[dispatchedAt \d{4}-\d{2}-\d{2}T/)
+  })
+
+  it('does not auto-attach when an explicit ref is given', () => {
+    const explicit = userMessage('m-explicit', 'specific words', 200)
+    const fallback = userMessage('m-fallback', 'other words', 300)
+    const { manager, outbound } = makeManager({
+      latestUserMessage: () => fallback,
+      roleMessage: (id) => (id === 'm-explicit' ? explicit : null),
+    })
+    const created = manager.api.create({ name: 'work-1' }) as { id: string }
+    const res = manager.api.send({ id: created.id, refMessageIds: ['m-explicit'], text: 'do it' }) as { ok: boolean; autoRefMessageId?: string }
+    expect(res.ok).toBe(true)
+    expect(res.autoRefMessageId).toBeUndefined()
+    expect(outbound.at(-1)).toContain('id:m-explicit sentAt:')
+    expect(outbound.at(-1)).not.toContain('m-fallback')
+  })
+})

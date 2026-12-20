@@ -7,6 +7,7 @@ import type { HostSandboxApi, HostSendInput } from '../roleWork/types'
 import type { WorkSession } from '../types'
 import { deliveryDiff, emptyDelivery, hasDelivery, mergeDelivery, renderDeliveryManifest } from '../delivery'
 import { validateDeliverySubmission } from '../deliverySchema'
+import { autoSubmitTask } from './task'
 import type { WorkDeliveryMeta } from './types'
 
 export interface WorkHostApiDeps {
@@ -60,17 +61,28 @@ export function createWorkHostApi(workId: string, deps: WorkHostApiDeps): HostSa
       const shown = diff && hasDelivery(diff) ? diff : undefined
       const body = shown ? text + '\n\n' + renderDeliveryManifest(shown) : text
 
+      const now = Date.now()
+      let taskAutoSubmitted = false
       if (kind === 'delivery') {
         deps.markDelivered(workId)
-        deps.patch(workId, (w) => ({
-          ...w,
-          lastDelivery: text,
-          lastActiveAt: Date.now(),
-          ...(merged ? { delivery: merged } : {}),
-        }))
+        deps.patch(workId, (w) => {
+          /*
+           * A final delivery ends the current task: leaving it open would block the role's next
+           * workflow dispatch with WORK_HAS_UNSUBMITTED_TASK even though the deliverable is done.
+           */
+          const closed = autoSubmitTask(w.task, now)
+          if (closed) taskAutoSubmitted = true
+          return {
+            ...w,
+            lastDelivery: text,
+            lastActiveAt: now,
+            ...(closed ? { task: closed } : {}),
+            ...(merged ? { delivery: merged } : {}),
+          }
+        })
       } else {
         // discuss / handoff are progress on this line only: they do not overwrite the previous delivery body nor change delivered
-        deps.patch(workId, (w) => ({ ...w, lastActiveAt: Date.now(), ...(merged ? { delivery: merged } : {}) }))
+        deps.patch(workId, (w) => ({ ...w, lastActiveAt: now, ...(merged ? { delivery: merged } : {}) }))
       }
       deps.deliverToRole(work, body, {
         ...(input.messageId ? { quoteMessageId: input.messageId } : {}),
@@ -82,6 +94,8 @@ export function createWorkHostApi(workId: string, deps: WorkHostApiDeps): HostSa
       })
       return {
         ok: true,
+        at: now,
+        ...(taskAutoSubmitted ? { taskAutoSubmitted: true } : {}),
         delivered: kind === 'delivery',
         thisCall: { files: shown?.files.length ?? 0, sources: shown?.sources.length ?? 0 },
         cumulative: { files: merged?.files.length ?? 0, sources: merged?.sources.length ?? 0 },

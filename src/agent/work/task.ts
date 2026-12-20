@@ -422,6 +422,21 @@ export function createTaskOps(
   }
 }
 
+/**
+ * Close an open task outside task.submit (delivery already counts as the task's close). Keeps
+ * unfinished todos as-is and records `forced: true` when any remain, so the ledger stays honest.
+ */
+export function autoSubmitTask(task: WorkTask | undefined, at = Date.now()): WorkTask | null {
+  if (!task || task.status !== 'open') return null
+  const pending = task.todos.filter((todo) => !todo.flag).length
+  return {
+    ...task,
+    status: 'submitted',
+    submittedAt: at,
+    ...(pending ? { forced: true } : {}),
+  }
+}
+
 /** Snapshot of the list attached to the user message on workflow-task dispatch (the model sees it on the first hop, no guess-then-list needed). */
 export function taskBriefOf(task: WorkTask): string {
   const lines = [

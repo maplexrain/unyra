@@ -52,6 +52,8 @@ interface NodeLite {
   /** Document-specific summary: lets list judge whether the body is empty without a per-entry get */
   teachingLength?: number
   hasTeaching?: boolean
+  /** Last modification time (epoch ms), lets timeline reconstruction avoid per-node get calls */
+  updatedAt: number
 }
 
 function liteOf(state: V4GraphSlice, node: NodeRecord): NodeLite {
@@ -67,6 +69,7 @@ function liteOf(state: V4GraphSlice, node: NodeRecord): NodeLite {
     detached: isDetached(state, node.id),
     parentIds: parentsOf(state, node.id),
     childIds: childrenOf(state, node.id),
+    updatedAt: node.updatedAt,
     ...(typeof teaching === 'string'
       ? { teachingLength: teaching.length, hasTeaching: teaching.trim().length > 0 }
       : {}),
@@ -205,7 +208,7 @@ function helpText(kind: NodeKind): Record<string, unknown> {
     rootMeaning:
       'isRoot / isGoalRoot only means "whether this node is the root of the goal matching its own goalId", not "the root of the goal currently being worked on". New goals have no entry document; rootNodeId null is normal; parentIds:[] just means a top-level node under the goal, not attached to a root. node.list\'s rootPolicy explains this; do not create a root doc just to attach a root.',
     listShape:
-      'node.list() returns { ok, goalId, goalTitle, rootNodeId, rootPolicy, count, nodes }; doc nodes carry teachingLength / hasTeaching, no need to get to check empty body. rootNodeId null is handled as a top-level goal node, not an error.',
+      'node.list() returns { ok, goalId, goalTitle, rootNodeId, rootPolicy, count, nodes }; each node carries updatedAt (epoch ms); doc nodes carry teachingLength / hasTeaching, no need to get to check empty body. rootNodeId null is handled as a top-level goal node, not an error.',
     createFields: spec.agentDoc.createFields,
     updateFields: spec.agentDoc.updateFields,
     ...(kind === 'file'

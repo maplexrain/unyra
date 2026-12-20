@@ -41,6 +41,11 @@ export function plainTextOfMessage(message: ConversationMessage): string {
     .trim()
 }
 
+/** ISO timestamp for an observed event; never fabricated — only called with real `ts` values */
+export function isoTimestamp(ts: number): string {
+  return new Date(ts).toISOString()
+}
+
 /**
  * Normalize `refMessageIds`: drop empties, dedupe, truncate to 4.
  * `messageId` (single legacy form) is merged in as the first entry, so old prompts and old
@@ -88,7 +93,7 @@ export function renderReferencedUserMessages(messages: readonly ConversationMess
     const raw = plainTextOfMessage(message)
     const clipped = raw.length > MAX_QUOTED_CHARS ? raw.slice(0, MAX_QUOTED_CHARS) + '\n… (original too long, truncated here)' : raw
     const note = attachmentsNoteOf(message)
-    const head = `[${index + 1}] id:${message.id}`
+    const head = `[${index + 1}] id:${message.id} sentAt:${isoTimestamp(message.ts)}`
     return [head, clipped || '(This message has no text, only attachments)', note ? 'Attachments: ' + note : ''].filter(Boolean).join('\n')
   })
   return REFERENCED_OPEN + '\nUser\'s original words (verbatim, ordered by message id):\n\n' + blocks.join('\n\n') + '\n' + REFERENCED_CLOSE
@@ -134,8 +139,12 @@ export function buildWorkInboundBody(input: {
   history?: string
   /** Workflow task summary (present only when there is a workflow) */
   taskNote?: string
+  /** Time this dispatch message was written (epoch ms), rendered as an ISO header */
+  sentAt?: number
 }): string {
+  const header = input.sentAt ? '[dispatchedAt ' + isoTimestamp(input.sentAt) + ']' : ''
   return [
+    header,
     renderReferencedUserMessages(input.referenced ?? []),
     renderPriorContext(input.history ?? ''),
     renderFromRole(input.roleText ?? '', input.roleName),
