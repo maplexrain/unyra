@@ -19,6 +19,27 @@ export interface CancelledAskMeta {
   questions: string[]
 }
 
+export interface AskTimingMeta {
+  askId: string
+  /** Time the form was shown (ms timestamp) */
+  openedAt: number
+  /** Time the form settled (answer / cancel / timeout, ms timestamp) */
+  settledAt: number
+  /** Effective deadline (ms timestamp), including any hover-pause extension */
+  deadline: number
+}
+
+/** Add measurable wait fields to every ask receipt (answered / cancelled / timed out). */
+export function withAskTiming(value: unknown, meta: AskTimingMeta): unknown {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return value
+  return {
+    ...(value as Record<string, unknown>),
+    askId: meta.askId,
+    waitedMs: Math.max(0, meta.settledAt - meta.openedAt),
+    timeoutMs: Math.max(0, meta.deadline - meta.openedAt),
+  }
+}
+
 export function cancelledAskReceipt(value: unknown, meta: CancelledAskMeta): unknown {
   if (!value || typeof value !== 'object') return value
   const rec = value as Record<string, unknown>

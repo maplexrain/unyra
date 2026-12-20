@@ -92,18 +92,18 @@ await api.node.update(doc.id, { data: { teaching: view.data.teaching + '\\n\\n##
         name: 'create',
         signature: 'node.create({ kind, title, tags?, data?, parentId?, goalId? })',
         summary: 'Create a node (optionally attached under a parent)',
-        usage: 'kind and title are required (same title does not auto-reuse). tags is an optional string array shared by all types. With parentId the edge is created in the same transaction; validity is checked by the engine (each node has at most one upstream / no cycles). Omit goalId for the current goal. Returns { ok, id, node, diagnostics?, warnings? } — doc body format reminders appear in both diagnostics and warnings.',
+        usage: 'kind and title are required (same title does not auto-reuse). tags is an optional string array shared by all types. With parentId the edge is created in the same transaction; validity is checked by the engine (each node has at most one upstream / no cycles). Omit goalId for the current goal. Returns { ok, persisted, id, node, diagnostics?, warnings? }. persisted:true is verified by host read-back after commit; if read-back fails the receipt is { ok:false, code:"NODE_WRITE_LOST", persisted:false, id, error } — never assume success from an id alone. Doc body format reminders appear in both diagnostics and warnings.',
         example: `const doc = await api.node.create({ kind: 'doc', title: 'Limits', tags: ['math'] })\nconst chapter = await api.node.create({ kind: 'doc', title: 'Functions', parentId: doc.id })`,
-        returns: '{ ok, id, node: { id, kind, title, goalId, tags? }, diagnostics?, warnings? }',
+        returns: '{ ok, persisted: true, id, node: { id, kind, title, goalId, tags? }, diagnostics?, warnings? } | { ok: false, code: "NODE_WRITE_LOST", persisted: false, id, error }',
         trap: 'Chapters use parentId=parent doc directly; never chain sibling chapters with node.link. A group node uses parentId=parent of collected nodes; it is not the members\' parent.',
       },
       {
         name: 'update',
         signature: 'node.update(id, { title?, tags?, data? })',
         summary: 'Change title, tags, or business fields (field-level patch)',
-        usage: 'Changes only given keys: title, tags, and field names inside data. Pass an empty array to clear tags. Validation lives in each type\'s validateUpdate (doc runs LaTeX guard + quote format + asset existence + component fence/formula delimiter checks; exam attempts are never overwritten; video input freezes after confirmed). Returns { ok, node, diagnostics?, warnings? } — diagnostics / warnings are "writable but not advised" hints, not failures.',
+        usage: 'Changes only given keys: title, tags, and field names inside data. Pass an empty array to clear tags. Validation lives in each type\'s validateUpdate (doc runs LaTeX guard + quote format + asset existence + component fence/formula delimiter checks; exam attempts are never overwritten; video input freezes after confirmed). Returns { ok, persisted, node, diagnostics?, warnings? } — diagnostics / warnings are "writable but not advised" hints, not failures; persisted:true is host read-back verified (failure → ok:false code:"NODE_WRITE_LOST").',
         example: `await api.node.update(docId, { tags: ['review'] })\nawait api.node.update(docId, { data: { description: 'Intuitive definition of a limit' } })`,
-        returns: '{ ok, node, diagnostics?, warnings? }',
+        returns: '{ ok, persisted: true, node, diagnostics?, warnings? } | { ok: false, code: "NODE_WRITE_LOST", persisted: false, id, error }',
         params: 'title?: string; tags?: string[] (empty array clears); data?: keys from that type\'s updateFields',
         trap: 'Not a whole replacement: omitted fields stay as-is; updating exam paper does not touch attempts. To change one body fragment use node.edit, do not write the whole body back.',
       },
@@ -116,9 +116,9 @@ await api.node.update(doc.id, { data: { teaching: view.data.teaching + '\\n\\n##
           'Works on doc only; still runs validateUpdate checks afterward. Pick one of four forms:' +
           'replace: { find, with, all? } for exact replacement; edits: [{ find, with, all? }] for sequential replacements (max 20);' +
           'range: { start, end, text } for character-range replacement (end exclusive); append / prepend: string.' +
-          'If find matches multiple times without all:true it fails directly to avoid accidental edits. Returns { ok, id, replaced, teachingLength, diagnostics?, warnings? }.',
+          'If find matches multiple times without all:true it fails directly to avoid accidental edits. Returns { ok, persisted, id, replaced, teachingLength, diagnostics?, warnings? }; persisted:false means the post-commit read-back missed the change (ok:false code:"NODE_WRITE_LOST").',
         example: `await api.node.edit(docId, { replace: { find: 'old conclusion', with: 'new conclusion' } })\nawait api.node.edit(docId, { edits: [{ find: 'A', with: 'B' }, { find: 'C', with: 'D' }] })\nawait api.node.edit(docId, { append: '\\n\\n## Addendum' })`,
-        returns: '{ ok, id, replaced, teachingLength, diagnostics?, warnings? }',
+        returns: '{ ok, persisted: true, id, replaced, teachingLength, diagnostics?, warnings? } | { ok: false, code: "NODE_WRITE_LOST", persisted: false, id, error }',
         trap: 'find is exact plain-string matching, not regex; multiple matches require all:true. Other node types still use node.update.',
       },
       {

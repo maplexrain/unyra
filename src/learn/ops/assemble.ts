@@ -26,10 +26,22 @@ import { syncSuperdocFileNode } from '../v4/superdocFileSync'
 import { nodeFilePath } from '../v4/paths'
 import { getNode } from '../v4/selectors'
 import { createV4NodeHost } from '../v4/nodeHost'
+import { applyGraph, graphOf } from '../v4/storeGraph'
+import type { LearnStore } from '../types'
 import { createMethodOps } from './method'
 import { createUserInfoOps } from './userinfo'
 import { createCompactOps } from './process'
 import { createScheduleOps } from '../schedule'
+
+/**
+ * File sync parses/reads asynchronously and used to write back its whole start-of-call snapshot.
+ * Rebase only the synced node onto the latest store so concurrent node writes are never rolled back.
+ */
+export function rebaseSyncedNode(latest: LearnStore, synced: LearnStore, nodeId: string): LearnStore | null {
+  const node = getNode(synced, nodeId)
+  if (!node || !latest.nodes[nodeId]) return null
+  return applyGraph(latest, { ...graphOf(latest), nodes: { ...latest.nodes, [nodeId]: node } })
+}
 
 export function createAgentOps(deps: AgentOpsDeps): AgentOps {
   const store0 = () => deps.getLatest()
@@ -130,8 +142,14 @@ export function createAgentOps(deps: AgentOpsDeps): AgentOps {
         if (kind === 'superdoc' && /unyra-viewer/.test(r.error)) return null
         return { nodeId: node.id, kind, changed: false, title: node.title, error: r.error }
       }
-      if (r.changed) deps.set(r.store)
-      const after = getNode(r.store, node.id)
+      if (r.changed) {
+        const rebased = rebaseSyncedNode(store0(), r.store, node.id)
+        if (!rebased) {
+          return { nodeId: node.id, kind, changed: false, title: node.title, error: 'Node was removed while its file was syncing' }
+        }
+        deps.set(rebased)
+      }
+      const after = getNode(store0(), node.id)
       const afterUrl = String((after?.data as { url?: unknown } | undefined)?.url ?? '') || undefined
       return {
         nodeId: node.id,

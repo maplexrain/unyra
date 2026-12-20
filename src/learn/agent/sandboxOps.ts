@@ -167,6 +167,7 @@ export function learnSandboxOps(deps: {
         nodeId: nid,
         entries: tmpEntriesOf(deps.getLatest(), nid),
         onChange: (next) => deps.set(withTmpEntries(deps.getLatest(), nid, next)),
+        read: () => tmpEntriesOf(deps.getLatest(), nid),
       }
     },
   })

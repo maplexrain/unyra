@@ -26,6 +26,14 @@ import { asRecord, asText } from '../refs'
 import { wrapApi } from '../wrap'
 import type { SandboxCall, SandboxOptions } from '../types'
 
+/** Component examples must be copy-pastable into a doc body: wrap bare tags in a ```component fence once. */
+export function componentExampleForDoc(example: unknown): unknown {
+  if (typeof example !== 'string') return example
+  const trimmed = example.trim()
+  if (!trimmed || /```component\b/.test(trimmed)) return example
+  return '```component\n' + trimmed + '\n```'
+}
+
 export function installDesign(
   api: Record<string, unknown>,
   _opts: SandboxOptions,
@@ -89,6 +97,7 @@ export function installDesign(
     // The component is a runtime function and cannot be serialized across the Worker/IPC boundary; for external components the caller is just told the file location.
     const doc = { ...component } as Record<string, unknown>
     delete doc.component
+    if (doc.example !== undefined) doc.example = componentExampleForDoc(doc.example)
     return { ok: true, component: doc }
   }
 
