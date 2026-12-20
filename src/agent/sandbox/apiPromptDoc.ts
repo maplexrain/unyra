@@ -45,16 +45,35 @@ const ALWAYS_CORE = 'help'
  * allow is the criterion from apiDocKeysFor(voice): held group keys + core top-level function
  * names + 'core'.
  */
+export interface QuickRefRenderOptions {
+  /** Non-fixed groups keep only signature + first-sentence purpose (without group usage / traps) */
+  variableConcise?: boolean
+  /** Low-frequency groups rendered as one line with an `__help()` pointer */
+  collapsedGroups?: readonly string[]
+  /**
+   * Compact signature mode (work quick reference): one line per group — `sig | sig | ...` without
+   * the repeated `api.<group>.` prefix and without per-method prose summaries; only signatures plus
+   * optional group notes (`__help()` still carries full descriptions, returns, and traps).
+   */
+  compactSignatures?: boolean
+  /** Optional one-line note appended to a compact group line, keyed by group key */
+  compactNotes?: Readonly<Record<string, string>>
+}
+
 export function renderSplitApiDocumentation(
   allow: ReadonlySet<string>,
   split: ApiPlaneSplit,
-  options: { variableConcise?: boolean; collapsedGroups?: readonly string[] } = {},
+  options: QuickRefRenderOptions = {},
 ): SplitApiDoc {
   const groups = exposedGroups()
   const core = groups.find((g) => g.key === 'core')
   const collapsed = new Set(options.collapsedGroups ?? [])
   const block = (g: ApiGroupDoc, members?: ReadonlySet<string>, concise = false): string =>
-    collapsed.has(g.key) ? renderCollapsedGroupBlock(g) : renderGroupBlock(g, members, concise)
+    collapsed.has(g.key)
+      ? renderCollapsedGroupBlock(g)
+      : options.compactSignatures
+        ? renderCompactSignatureGroupBlock(g, members, options.compactNotes)
+        : renderGroupBlock(g, members, concise)
 
   /* ---------- fixed group ---------- */
   // Intersection members theoretically everyone has; still pass them through allow, to avoid rendering a group "promised but not given" if the capability plane changes later
@@ -64,7 +83,7 @@ export function renderSplitApiDocumentation(
   const fixedKeys = split.groups.filter((key) => allow.has(key))
   const fixedGroups = groups.filter((g) => g.key !== 'core' && fixedKeys.includes(g.key))
   const fixedBlocks = [
-    core ? renderGroupBlock(core, fixedTop, true) : '',
+    core ? block(core, fixedTop, true) : '',
     ...fixedGroups.map((g) => block(g, undefined, true)),
   ]
     .filter(Boolean)
@@ -80,7 +99,7 @@ export function renderSplitApiDocumentation(
     (g) => g.key !== 'core' && allow.has(g.key) && !split.groups.includes(g.key),
   )
   const variableBlocks = [
-    core && variableTop.size ? renderGroupBlock(core, variableTop, options.variableConcise) : '',
+    core && variableTop.size ? block(core, variableTop, options.variableConcise) : '',
     ...variableGroups.map((g) => block(g, undefined, options.variableConcise)),
   ]
     .filter(Boolean)
@@ -118,6 +137,29 @@ function renderGroupBlock(group: ApiGroupDoc, members?: ReadonlySet<string>, con
     lines.push('- `' + signature + '` — ' + summary + (!concise && api.trap ? '. ' + api.trap : ''))
   }
   return lines.join('\n')
+}
+
+/**
+ * Compact signature block: one line per group (`sig | sig | ...`), dropping the repeated
+ * `api.<group>.` prefix and the per-method prose. Only non-obvious notes survive via
+ * `compactNotes`; everything else stays available through `api.<group>.__help()`.
+ */
+function renderCompactSignatureGroupBlock(
+  group: ApiGroupDoc,
+  members: ReadonlySet<string> | undefined,
+  notes?: Readonly<Record<string, string>>,
+): string {
+  const apis = members ? group.apis.filter((api) => members.has(api.name)) : group.apis
+  if (!apis.length) return ''
+  const header =
+    (group.key === 'core' ? '#### Top-level functions (api.<name>)' : '#### api.' + group.key) + ' — ' + group.label
+  const prefix = group.key === 'core' ? '' : group.key + '.'
+  const sigs = apis.map((api) => {
+    const sig = prefix && api.signature.startsWith(prefix) ? api.signature.slice(prefix.length) : api.signature
+    return '`' + sig + '`'
+  })
+  const note = notes?.[group.key]
+  return [header, '- ' + sigs.join(' | ') + (note ? ' — ' + note : '')].join('\n')
 }
 
 /** Low-frequency groups collapse to one line; the full signature list stays available via `api.<group>.__help()` */
