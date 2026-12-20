@@ -89,6 +89,8 @@ export interface SandboxOptions {
     nodeId?: string
     entries: Record<string, TmpEntry>
     onChange: (next: Record<string, TmpEntry>) => void
+    /** Optional live read-back used by tmp.set to confirm the write reached the store. */
+    read?: () => Record<string, TmpEntry>
   }
   /**
    * The state group is absent in the sandbox when not injected.

@@ -202,11 +202,12 @@ describe('role / work 对外一体与汇报纪律', () => {
     expect(text).toContain('`api.task.submit()`')
   })
 
-  it('work 基座要求一次装载、正确读节点字段并禁止建完回读', () => {
+  it('work 基座要求一次装载、正确读节点字段并以 persisted 回执为准', () => {
     const text = buildWorkSystem('tutor')
     expect(text).toContain('Load once and batch reads')
     expect(text).toContain('data.teaching')
-    expect(text).toContain('never read back the same node just to verify after creating it')
+    expect(text).toContain('the `persisted:true` receipt from `node.create/update/edit` is the assertion basis')
+    expect(text).toContain('NODE_WRITE_LOST')
   })
 
   it('work 主动用 ask，缺能力时发 handoff（取代旧的【需要转交】话术）', () => {

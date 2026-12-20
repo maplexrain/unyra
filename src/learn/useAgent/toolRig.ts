@@ -14,7 +14,7 @@ import type { Dispatch, SetStateAction } from 'react'
 import { t } from '../../i18n'
 import { createExecuteTools, type AskAnswers, type AskFormPayload, type ExamToolDeps } from '../../agent/tools'
 import { ASK_BUBBLE_TTL_MS } from '../../agent/sandbox/limits'
-import { cancelledAskReceipt } from '../../agent/sandbox/askReceipt'
+import { cancelledAskReceipt, withAskTiming } from '../../agent/sandbox/askReceipt'
 import { type AiSettings, globalContextWindow } from '../../ai/settings'
 import { agentRuntimeApiAllow, agentRuntimeApiMethods, apiAdditionsOf, baseVoiceOfAgent, profileOf, resolveAgentGlobal, type AgentVoice } from '../../agent/agentProfile'
 import { mcpServersOf } from '../../agent/mcpConfig'
@@ -269,6 +269,7 @@ export function rigTurnTools(io: {
       nodeId,
       entries: tmpEntriesOf(getLatest(), nodeId),
       onChange: (next) => set(withTmpEntries(getLatest(), nodeId, next)),
+      read: () => tmpEntriesOf(getLatest(), nodeId),
     }),
     ask: (workId, form, signal) =>
       workAskRef.current?.(workId, form, signal) ??
@@ -690,7 +691,7 @@ export function rigTurnTools(io: {
          * whether it was "closed right after popping" or "looked for a long time and still decided not
          * to answer", what it should say next is entirely different.
          */
-        const receipt =
+        const receipt = withAskTiming(
           status === 'cancelled'
             ? cancelledAskReceipt(value, {
                 openedAt: settledOpenedAt,
@@ -698,7 +699,9 @@ export function rigTurnTools(io: {
                 expanded,
                 questions: form.questions.map((q) => q.prompt),
               })
-            : value
+            : value,
+          { askId, openedAt: settledOpenedAt, settledAt, deadline },
+        )
         // The agent must get the answer receipt immediately: profile persistence is a best-effort
         // side effect and must never hold the blocked tool call until the ask's deadline.
         let resolved = false

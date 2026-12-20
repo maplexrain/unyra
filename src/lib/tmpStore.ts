@@ -125,7 +125,7 @@ export class TmpVars {
     const chars = sizeOf(value)
     if (chars < 0) throw new Error('value 必须是可 JSON 序列化的数据')
     if (chars > TMP_VALUE_MAX_CHARS) {
-      throw new Error(`value 太大（${chars} 字符，上限 ${TMP_VALUE_MAX_CHARS}）`)
+      throw new Error(`value 太大（${chars} 字符，上限 ${TMP_VALUE_MAX_CHARS}）；请用 api.files.write 写到 @workspace，并在 tmp 里只存路径`)
     }
     const ttl = typeof ttlMs === 'number' && Number.isFinite(ttlMs) ? Math.floor(ttlMs) : 0
     if (ttl < 0) throw new Error('ttlMs 不能为负数')
