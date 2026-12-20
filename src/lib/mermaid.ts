@@ -366,8 +366,8 @@ export function hydrateMermaid(root: HTMLElement): () => void {
 export const MERMAID_SYNTAX_GUIDE = `Diagrams and flowcharts: use three backticks + mermaid to insert diagrams (e.g. \`\`\`mermaid\nflowchart TD\n    A[Start] --> B[Process]\n\`\`\`).
 - Supports standard Mermaid syntax including flowchart (flowchart / graph), sequence diagrams (sequenceDiagram), state diagrams (stateDiagram-v2), class diagrams (classDiagram), entity relationship diagrams (erDiagram), Gantt charts (gantt), pie charts (pie), etc.
 - Suitable when explaining concept flow, state transitions, architecture relationships, and execution timing.
-- **Layout discipline** (a huge diagram pushes prose away; readers must scroll a whole screen to reach the next paragraph):
+- Layout discipline (a huge diagram pushes prose away; readers must scroll a whole screen to reach the next paragraph):
   · No more than 8 nodes per diagram; split larger content into two or three diagrams (one stage each), or draw only the trunk and put details in prose;
-  · Vertical layout (TD) suits only short chains of six stages or fewer; convert longer chains to horizontal (LR) or split the diagram — **do not** make a vertical line of a dozen stages;
+  · Vertical layout (TD) suits only short chains of six stages or fewer; convert longer chains to horizontal (LR) or split the diagram — do not make a vertical line of a dozen stages;
   · Express each node label in one line; do not stack three lines with <br/>; if line breaks are truly needed, use at most two lines;
   · Do not place several diagrams back to back within the same section; put explanatory prose between diagrams.`

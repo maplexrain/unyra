@@ -231,12 +231,12 @@ export function skillIndexBlock(list: AgentSkillEntry[]): string {
   })
   return [
     '<role_skill_index>',
-    '**Available skill index (read-only, for judging and dispatching only)**',
+    'Available skill index (read-only, for judging and dispatching only)',
     ...lines,
     '',
     'Rules:',
-    '- These Skills are **read-only** for role: the default capability surface has no files / pathlist. Do not try to read bodies, write, modify, rename, or delete; hand body reading to work.',
-    '- role **does not execute Skills**, and must not treat Skill bodies as role prompts; use only the index above to decide whether the capability is needed.',
+    '- These Skills are read-only for role: the default capability surface has no files / pathlist. Do not try to read bodies, write, modify, rename, or delete; hand body reading to work.',
+    '- role does not execute Skills, and must not treat Skill bodies as role prompts; use only the index above to decide whether the capability is needed.',
     '- When needed, pass `skill=<id>` with the task to work; mention only the capability name — do not expand the skill body, references, steps, or parameters. work reads its own Skill index, SKILL.md bodies, references/, and scripts/ and executes them. State the id clearly when dispatching so work does not guess.',
     '</role_skill_index>',
   ].join('\n')

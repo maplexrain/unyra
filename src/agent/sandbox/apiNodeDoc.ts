@@ -37,19 +37,19 @@ export function nodeApiGroupSpec(): { intro: string; usage: string; example: str
   return {
     intro: 'Flat node channel: list the whole graph / search title, body, and tags by regex → get(id) for one node (data + upstream/downstream) → create / update / edit / delete / link / unlink / groupAdd / groupRemove; help(kind) looks up fields on demand.',
     usage: `Nodes are the entire skeleton of learning data: doc / exam / superdoc / video / directory / file / web / classroom / group.
-**9 types are isomorphic**: one id, one title, optional tags array, one data, and all relations are edges (no nested arrays, no object facade).
+9 types are isomorphic: one id, one title, optional tags array, one data, and all relations are edges (no nested arrays, no object facade).
 
 ${table}
 
 Rules:
-- **tags is a generic field**: every type can carry a string array (e.g. ['math', 'review']); written by create / update({ tags }), cleared by update({ tags: [] }); node.search matches title, body, and tags together.
-- **Chapters attach directly to the parent doc**: a chapter doc sets \`doc.parentId = parent doc id\` to become a child doc; all hierarchy is expressed with doc child documents.
-- **Sibling order is not an edge**: creation order and canvas layout express learning order; never use \`node.link\` to chain sibling chapters sequentially (chapter 0 → chapter 1) — only explicit cross-branch prerequisites get edges.
-- **A group node is a sibling of its parent, not its parent**: when a parent has more than 5 direct children, first create a group **under that parent** (parentId = parent id, data.memberIds empty), then use \`node.groupAdd(groupId, siblingId)\` to gather other same-parent children one by one. Collected nodes and the group are **siblings**; collecting does not change their parent-child relations or edges; but \`node.link(parentId, groupId)\` re-attaches all members of the group to that parent (each node still has only one upstream). Never re-parent collected nodes under the group, and never nest groups inside groups.
-- **list / search first, then act**: every id comes from api.node.list() / api.node.search() (uuid, plain id — no hand-crafted \`o:\` / \`entry:\` prefixes).
-- **update is a field-level patch**: pass only fields to change (title / tags / keys inside data), not a whole replacement.
-- **get's data is a shaped view**: file hides allow/deny lists, video includes a binding summary — read on demand, do not write from memory.
-- **Universal linking**: any type can link to any type, no type whitelist; each node has at most 1 upstream, unlimited downstream; only prevents self-links, cross-goal links, and cycles; group nodes are only mounted as downstream targets and cannot link further out.
+- tags is a generic field: every type can carry a string array (e.g. ['math', 'review']); written by create / update({ tags }), cleared by update({ tags: [] }); node.search matches title, body, and tags together.
+- Chapters attach directly to the parent doc: a chapter doc sets \`doc.parentId = parent doc id\` to become a child doc; all hierarchy is expressed with doc child documents.
+- Sibling order is not an edge: creation order and canvas layout express learning order; never use \`node.link\` to chain sibling chapters sequentially (chapter 0 → chapter 1) — only explicit cross-branch prerequisites get edges.
+- A group node is a sibling of its parent, not its parent: when a parent has more than 5 direct children, first create a group under that parent (parentId = parent id, data.memberIds empty), then use \`node.groupAdd(groupId, siblingId)\` to gather other same-parent children one by one. Collected nodes and the group are siblings; collecting does not change their parent-child relations or edges; but \`node.link(parentId, groupId)\` re-attaches all members of the group to that parent (each node still has only one upstream). Never re-parent collected nodes under the group, and never nest groups inside groups.
+- list / search first, then act: every id comes from api.node.list() / api.node.search() (uuid, plain id — no hand-crafted \`o:\` / \`entry:\` prefixes).
+- update is a field-level patch: pass only fields to change (title / tags / keys inside data), not a whole replacement.
+- get's data is a shaped view: file hides allow/deny lists, video includes a binding summary — read on demand, do not write from memory.
+- Universal linking: any type can link to any type, no type whitelist; each node has at most 1 upstream, unlimited downstream; only prevents self-links, cross-goal links, and cycles; group nodes are only mounted as downstream targets and cannot link further out.
 - Goal = workspace; there is no longer a "root doc/home page" concept: new docs never auto-become the goal entry; \`isRoot\` is legacy compatibility only and always false for new goals — do not design around it.`,
     example: `const list = await api.node.list({ kind: 'doc' })
 const doc = list.nodes[0]
@@ -83,7 +83,7 @@ await api.node.update(doc.id, { data: { teaching: view.data.teaching + '\\n\\n##
         usage:
           'Returns a flat object (no node wrapper): { ok, id, kind, goalId, title, tags?, isRoot, detached, data, parents, children, path, updatedAt }.' +
           'parents / children are [{ id, kind, title }]; path is the title array from top ancestor to this node, usable directly in the delivery ledger.' +
-          'doc body is in **res.data.teaching**, not res.node.data.teaching. data is a **shaped view** (see help).',
+          'doc body is in res.data.teaching, not res.node.data.teaching. data is a shaped view (see help).',
         example: `const n = await api.node.get(id)\nconst teaching = n.data.teaching // ✅ doc body here\n// ❌ n.node.data.teaching is undefined`,
         returns: '{ ok, id, kind, goalId, title, tags?, isRoot, detached, data, parents, children, path, updatedAt }',
         trap: 'No n.content and no n.node: body is in res.data.teaching; write with api.node.update(uuid, { data }) or partial replacement with api.node.edit.',
@@ -125,7 +125,7 @@ await api.node.update(doc.id, { data: { teaching: view.data.teaching + '\\n\\n##
         name: 'delete',
         signature: 'node.delete(id)',
         summary: 'Delete a node (without cascading to children)',
-        usage: 'Deletes the node and all its edges; child nodes are **not deleted**, only become detached (detached:true). In the same transaction cascade-cleans coordinates / temp variables / drafts / favorites; glossary entries sourced from it only clear the source and keep the entry. Goals no longer have a root — deleting any doc never auto-promotes another node. Returns { ok, deletedId, detachedChildIds }.',
+        usage: 'Deletes the node and all its edges; child nodes are not deleted, only become detached (detached:true). In the same transaction cascade-cleans coordinates / temp variables / drafts / favorites; glossary entries sourced from it only clear the source and keep the entry. Goals no longer have a root — deleting any doc never auto-promotes another node. Returns { ok, deletedId, detachedChildIds }.',
         example: `const r = await api.node.delete(docId)\n// r.detachedChildIds lists children to re-attach after disconnection`,
         returns: '{ ok, deletedId, detachedChildIds }',
         trap: 'Deleting a doc does not delete downstream: they become detached; call delete on each if needed',

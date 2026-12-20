@@ -468,7 +468,7 @@ async function seePdf(
     note:
       'This PDF has ' + rendered.total + ' pages; rendered page ' + rendered.pages.map((p) => p.page).join(', ') +
       ' as images and attached them to your next step (' + images.length + ' image(s)). ' +
-      'It only renders pages and **provides no text layer** — to quote text verbatim, ask the user to paste it or put the file in the workspace. ' +
+      'It only renders pages and provides no text layer — to quote text verbatim, ask the user to paste it or put the file in the workspace. ' +
       'To reference page screenshots in a document: ' + refHint + '.',
     images,
   }

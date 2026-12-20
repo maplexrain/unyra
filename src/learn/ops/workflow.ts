@@ -171,7 +171,7 @@ export function createWorkflowOps(deps: AgentOpsDeps): WorkflowOps {
         workflow: hit.name,
         queued: true,
         note:
-          '"' + hit.name + '" is queued: **after this round closes**, its instruction enters your context as a user message, ' +
+          '"' + hit.name + '" is queued: after this round closes, its instruction enters your context as a user message, ' +
           'and you continue in that round. So now: ① do not call wf.invoke again; ② do not execute this procedure yourself now ' +
           '(that would duplicate it); ③ close by stating what you handed off and what the user will see next. ' +
           (left.length ? 'Note: ' + left.join(', ') + ' had no value (fill them in params); they stay verbatim in the instruction.' : ''),

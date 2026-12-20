@@ -38,7 +38,7 @@ import type { ComponentNode, ComponentRenderCtx } from './types'
  */
 export const COMPONENT_SYNTAX_GUIDE = `### Structured teaching layout components (\`\`\`component fence)
 
-For structured card layouts in teaching documents, **never hand-write whole-page HTML, styles, or scripts**; use a \`\`\`component code block:
+For structured card layouts in teaching documents, never hand-write whole-page HTML, styles, or scripts; use a \`\`\`component code block:
 1. The fence language is \`component\`: \`\`\`component ... \`\`\`
 2. Define components with lightweight semantic tags (such as \`<Notice>\`, \`<Compare>\`) and standard \`key="value"\` attributes.
 3. Slot markers: use child elements with a \`#slot-name\` attribute to fill slots (e.g. \`<div #title>Title</div>\` or \`<div #describe>Content</div>\`).
@@ -48,7 +48,7 @@ For structured card layouts in teaching documents, **never hand-write whole-page
      The parser folds \`#title / #label / #badge\` into attributes and \`#content / #body / #describe\` into body text;
      when \`#content\` is omitted, HTML other than \`#title\` (such as \`<ul>\`) is also treated as body text.
    Both forms are accepted; whether the body parses lightweight inline HTML / Markdown is determined by the \`markdown\` field in the component signature — do not assume all bodies support Markdown.
-5. Before use you **must** check the signature once via \`api.design.component.get(idOrTag)\` and follow its slot names and attributes;
+5. Before use you must check the signature once via \`api.design.component.get(idOrTag)\` and follow its slot names and attributes;
    do not invent slots (e.g. writing \`badge\` of \`#left\` as \`#tag\`). If misspelled, check the signature — do not guess.
 6. Syntax example:
 \`\`\`component
@@ -57,9 +57,9 @@ For structured card layouts in teaching documents, **never hand-write whole-page
   <div #describe>When the denominator approaches 0, <strong>do not substitute directly</strong>; first eliminate the zero factor via factoring or L'Hôpital's rule.</div>
 </Notice>
 \`\`\`
-7. **Which text is parsed as Markdown is explicitly declared by the component signature**: the \`markdown\` array lists attributes / slots that allow Markdown,
+7. Which text is parsed as Markdown is explicitly declared by the component signature: the \`markdown\` array lists attributes / slots that allow Markdown,
    and the \`math\` array lists fields rendered as LaTeX formulas. Undeclared fields are always plain text — underscores in titles or \`_\` in formulas will not be mistaken for emphasis. When writing components do not assume "all bodies support Markdown"; follow the signature.
-8. **Built-in visual components**: body formats for \`Plot\` / \`Chart\` / \`AIQA\` / \`Videos\` / \`Quote\` / \`Pisc\` are given by the \`payload\` and \`example\` fields in their signatures.
+8. Built-in visual components: body formats for \`Plot\` / \`Chart\` / \`AIQA\` / \`Videos\` / \`Quote\` / \`Pisc\` are given by the \`payload\` and \`example\` fields in their signatures.
    \`Plot\`, like other teaching components, uses \`#slots\` (\`#xAxis\`, \`#yAxis\`, \`#fn\`, \`#annotation\`, etc.) — do not write raw JSON; legacy document JSON still renders. Other visual components keep their original fence syntax — do not apply fence syntax from memory.
 
 #### Dynamically fetch component signatures (Execute API)

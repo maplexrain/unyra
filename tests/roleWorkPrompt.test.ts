@@ -107,7 +107,7 @@ describe('role / work 对外一体与汇报纪律', () => {
   it('role 接到用户任务委派必须回执，且回执与派单同在一段 execute', () => {
     const text = buildTeacherSystem()
     expect(text).toContain('Acknowledge on receipt (hard gate')
-    expect(text).toContain('in the **same `execute` block**')
+    expect(text).toContain('in the same `execute` block')
     expect(text).toContain('first send a short action acknowledgement via `api.chat.send`')
     expect(text).toContain('then immediately call `api.work.send` to dispatch')
     expect(text).toContain('never execute silently first')
@@ -249,7 +249,7 @@ describe('role / work 对外一体与汇报纪律', () => {
     const tutor = buildTeacherSystem()
     expect(tutor).toContain('### Background execution areas')
     expect(tutor).toContain('(`node` group)')
-    expect(tutor).toContain('These domain APIs **are not in my hands**')
+    expect(tutor).toContain('These domain APIs are not in my hands')
     expect(tutor).toContain('api.work.send')
     expect(tutor).toContain('Modify nodes: `api.node.create / update / delete` belong to work only')
     expect(tutor).not.toContain('api.exam.read() / api.browser.waitFor()')

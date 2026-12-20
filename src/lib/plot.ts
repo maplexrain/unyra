@@ -516,5 +516,5 @@ function fail(el: HTMLElement, stage: HTMLElement, message: string, source: stri
  */
 export const PLOT_SYNTAX_GUIDE = `Function plots: insert interactive plots via the <Plot> slot in a \`\`\`component fence (e.g. \`<Plot><div #fn>x^2</div></Plot>\`).
 - Tag body contains only #slots: optional #title, #xAxis, #yAxis; multiple #fn / #parametric / #polar / #points / #vector / #implicit; multiple #annotation.
-- **xAxis / yAxis are configuration slots, not variable names**: set ranges with \`<div #xAxis domain="-5,5"></div>\`; function variables are fixed as x (t for parametric, theta for polar) and need no declaration.
+- xAxis / yAxis are configuration slots, not variable names: set ranges with \`<div #xAxis domain="-5,5"></div>\`; function variables are fixed as x (t for parametric, theta for polar) and need no declaration.
 - Write multiplication explicitly (*); write square roots as sqrt(x) or nthRoot(x, 3) and avoid fractional exponents. For complete attributes of advanced forms (parametric curves, polar, scatter, vectors, implicit functions), query \`api.design.component.get({ tag: 'Plot' })\`; legacy JSON still works, but new documents should not write JSON.`

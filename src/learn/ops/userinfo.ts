@@ -91,7 +91,7 @@ export function createUserInfoOps(io: UserInfoIo): UserInfoOps {
         ...(skipped.length ? { skipped } : {}),
         profile: view,
         note:
-          'Written **incrementally** into the profile (only the fields above changed; the rest kept as-is). ' +
+          'Written incrementally into the profile (only the fields above changed; the rest kept as-is). ' +
           (missing.length
             ? 'Still missing: ' + missing.join(', ') + ' — if truly needed this time, ask with api.ask (add userInfo: \'fieldName\' to the question; saved on submit).'
             : 'The profile is now complete.'),

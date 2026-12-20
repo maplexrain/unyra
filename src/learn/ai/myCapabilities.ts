@@ -100,7 +100,7 @@ export function myCapabilitiesSectionFor(role: AgentProfileId, name?: string): s
     ...ownTops,
     '',
     '### Background execution areas',
-    'These domain APIs **are not in my hands**, but they are all my own background execution areas (not outsourced to strangers: same goal, same permissions, results come straight back to me):',
+    'These domain APIs are not in my hands, but they are all my own background execution areas (not outsourced to strangers: same goal, same permissions, results come straight back to me):',
     '',
     workGroups.length || workTops.length
       ? 'Groups: ' + (workGroups.join(', ') || '(no extra groups)') + '.'

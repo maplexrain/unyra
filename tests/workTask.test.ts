@@ -392,7 +392,7 @@ describe('角色内置工作流', () => {
     const todos = def.todoList.join('')
     expect(todos).toContain('files.imagesToPdf')
     expect(todos).toContain('Create only one file node')
-    expect(todos).toContain('**Never**')
+    expect(todos).toContain('Never')
     expect(todos).toContain('create one file node per original image')
 
     const built = taskFromWorkflow(
