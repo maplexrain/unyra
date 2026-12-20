@@ -23,6 +23,13 @@ import type { DeliveryRecord } from '../delivery'
 import type { WorkCallResult, WorkSandboxApi } from '../roleWork/types'
 import type { WorkflowDefinition } from '../workflow/types'
 
+/** One successful node mutation observed in the current work run (used for omitted-delivery warnings). */
+export interface WorkNodeWrite {
+  id: string
+  action: 'created' | 'updated' | 'deleted'
+  title?: string
+}
+
 export interface WorkDeliveryMeta {
   quoteMessageId?: string
   auto?: boolean

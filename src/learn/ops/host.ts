@@ -96,6 +96,13 @@ export function createHostOps(deps: HostOpsDeps): HostSandboxApi {
       return {
         ok: true,
         delivered: kind === 'delivery',
+        deliveryAccepted: {
+          attached: !!shown,
+          files: shown?.files.length ?? 0,
+          sources: shown?.sources.length ?? 0,
+          cumulativeFiles: merged?.files.length ?? 0,
+          cumulativeSources: merged?.sources.length ?? 0,
+        },
         // thisCall counts only this diff; files / sources keep cumulative values for backward compatibility with older callers
         thisCall: { files: shown?.files.length ?? 0, sources: shown?.sources.length ?? 0 },
         cumulative: { files: merged?.files.length ?? 0, sources: merged?.sources.length ?? 0 },

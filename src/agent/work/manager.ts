@@ -21,10 +21,11 @@ import { workRuntimeApiAllow } from '../agentProfile'
 import { runWorkTask, type WorkRunOutcome } from './runner'
 import { autoSubmitTask, createTaskOps, taskBriefOf, taskFromWorkflow, taskIsOpen, taskWakeReminder } from './task'
 import { currentWorkflowDefaultContext } from './workflowDefaults'
-import type { WorkManager, WorkManagerDeps, WorkTurnConfig } from './types'
+import type { WorkManager, WorkManagerDeps, WorkNodeWrite, WorkTurnConfig } from './types'
 import { executeTitleOf, WORK_CONTEXT_LIMIT, workContextTokens } from './context'
 import { abnormalReportText, stopWithStatementReportText } from './reports'
 import { createWorkHostApi } from './hostApi'
+import { collectNodeWrite } from './nodeMutation'
 
 export type { WorkDeliveryMeta, WorkManager, WorkManagerDeps, WorkTurnConfig } from './types'
 export { WORK_CONTEXT_LIMIT, workContextTokens } from './context'
@@ -71,6 +72,8 @@ interface RunHandle {
   hostAborted: boolean
   /** Whether this turn already did an explicit host.send */
   delivered: boolean
+  /** Node mutations made during this run; host.send warns when a delivery omits them */
+  nodeWrites: Map<string, WorkNodeWrite>
   startedAt: number
 }
 
@@ -135,6 +138,7 @@ export function createWorkManager(deps: WorkManagerDeps): WorkManager {
       },
       patch,
       deliverToRole: deps.deliverToRole,
+      nodeWrites: () => [...(running.get(workId)?.nodeWrites.values() ?? [])],
     })
 
   const workSandbox = (cfg: WorkTurnConfig, work: WorkSession) => {
@@ -161,6 +165,10 @@ export function createWorkManager(deps: WorkManagerDeps): WorkManager {
     delivery: undefined,
     memory: cfg.memory?.(work.id),
     host: hostApi(work.id),
+    onApiResult: (name: string, _args: unknown[], result: unknown) => {
+      const handle = running.get(work.id)
+      if (handle) collectNodeWrite(handle.nodeWrites, name, result)
+    },
     task: createTaskOps(
       () => {
         if (liveTasks.has(work.id)) return liveTasks.get(work.id) ?? undefined
@@ -231,6 +239,7 @@ export function createWorkManager(deps: WorkManagerDeps): WorkManager {
       pauseRequested: false,
       hostAborted: false,
       delivered: false,
+      nodeWrites: new Map(),
       startedAt: Date.now(),
     }
     running.set(work.id, handle)

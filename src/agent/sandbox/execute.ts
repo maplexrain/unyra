@@ -324,6 +324,13 @@ export function createExecuteTool(opts: SandboxOptions): ExecuteTool {
           return { ok: false, error: err instanceof Error ? err.message : String(err) }
         }
         value = apiResultOf(name, value)
+        if (opts.onApiResult) {
+          try {
+            opts.onApiResult(name, callArgs, value)
+          } catch {
+            /* bookkeeping hook must never break the api result */
+          }
+        }
         const images = imagesOf(value)
         if (!images.length) return value
         for (const img of images) {

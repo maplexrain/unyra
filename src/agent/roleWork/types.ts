@@ -254,6 +254,20 @@ export interface ChatSendInput {
   replyMode?: ReplyMode
 }
 
+/** Delivery ledger result echoed by host.send / chat.send so ok:true is never mistaken for "deliverable attached". */
+export interface DeliveryAcceptedInfo {
+  /** Whether this message carries a delivery ledger (this call's diff; cumulative counts below) */
+  attached: boolean
+  files: number
+  sources: number
+  cumulativeFiles?: number
+  cumulativeSources?: number
+  /** chat.send: deliveryFrom pointed at a message without a ledger */
+  fromMissing?: boolean
+  /** host.send: node artifacts created/updated in this run that are missing from the cumulative ledger */
+  missingNodeWrites?: Array<{ id: string; action: 'created' | 'updated' | 'deleted'; title?: string }>
+}
+
 export interface ChatCallResult {
   ok: boolean
   channel?: ChannelKind
@@ -266,6 +280,8 @@ export interface ChatCallResult {
   error?: string
   /** Non-blocking notice (e.g. deliveryFrom had no ledger and was ignored; message still sent) */
   warning?: string
+  /** Explicit ledger echo: ok:true only means the message was stored, not that a deliverable card exists */
+  deliveryAccepted?: DeliveryAcceptedInfo
 }
 
 /** The role's channel-send surface */
@@ -308,6 +324,10 @@ export interface HostCallResult {
   taskAutoSubmitted?: boolean
   /** Only delivery counts as "delivered"; discuss / handoff return false, so the role knows it is not closed yet */
   delivered?: boolean
+  /** Explicit ledger echo + missing node artifact warnings so ok:true is not mistaken for visible delivery */
+  deliveryAccepted?: DeliveryAcceptedInfo
+  /** Non-blocking warnings (omitted node ledger / auto-closed todos) */
+  warnings?: string[]
   /** Newly registered delivery count for this call (not the work session cumulative value) */
   thisCall?: { files: number; sources: number }
   /** Cumulative deduplicated delivery count for the work session */

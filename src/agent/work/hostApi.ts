@@ -8,7 +8,7 @@ import type { WorkSession } from '../types'
 import { deliveryDiff, emptyDelivery, hasDelivery, mergeDelivery, renderDeliveryManifest } from '../delivery'
 import { validateDeliverySubmission } from '../deliverySchema'
 import { autoSubmitTask } from './task'
-import type { WorkDeliveryMeta } from './types'
+import type { WorkDeliveryMeta, WorkNodeWrite } from './types'
 
 export interface WorkHostApiDeps {
   getWork: (workId: string) => WorkSession | undefined
@@ -16,6 +16,8 @@ export interface WorkHostApiDeps {
   markDelivered: (workId: string) => void
   patch: (id: string, fn: (w: WorkSession) => WorkSession) => void
   deliverToRole: (work: WorkSession, text: string, meta: WorkDeliveryMeta) => void
+  /** Node mutations observed in the current run (used to warn when delivery omitted them). */
+  nodeWrites?: () => WorkNodeWrite[]
 }
 
 export function createWorkHostApi(workId: string, deps: WorkHostApiDeps): HostSandboxApi {
@@ -104,9 +106,21 @@ export function createWorkHostApi(workId: string, deps: WorkHostApiDeps): HostSa
             ' were marked done with [auto-closed on delivery] and can no longer be updated.',
         )
       }
-      if (kind === 'delivery' && !merged) {
+      const nodeWrites = kind === 'delivery' ? (deps.nodeWrites?.() ?? []) : []
+      const covered = new Set((merged?.files ?? []).map((f) => f.nodeId || f.path))
+      const missingNodeWrites = nodeWrites.filter((w) => !covered.has(w.id))
+      if (kind === 'delivery' && missingNodeWrites.length) {
         warnings.push(
-          'No delivery ledger this time: role only receives the body and the file list is empty. If you wrote files this round, add their paths in delivery.files and send the delivery message again.',
+          'Delivery ledger omitted node artifacts created/updated in this run (' +
+            missingNodeWrites
+              .slice(-5)
+              .map((w) => w.action + ' ' + w.id + (w.title ? ' "' + w.title + '"' : ''))
+              .join('; ') +
+            '). The learner will see no deliverable card for them: call host.send again with delivery: { files: [{ path, action, nodeId }], sources: [...] } (path = data-tree title path, nodeId = node uuid, action = created|updated|deleted).',
+        )
+      } else if (kind === 'delivery' && !merged) {
+        warnings.push(
+          'No delivery ledger this time: role only receives the body and the file list is empty. If you wrote files or nodes this round, add them in delivery.files and send the delivery message again.',
         )
       }
       return {
@@ -114,6 +128,22 @@ export function createWorkHostApi(workId: string, deps: WorkHostApiDeps): HostSa
         at: now,
         ...(taskAutoSubmitted ? { taskAutoSubmitted: true } : {}),
         delivered: kind === 'delivery',
+        deliveryAccepted: {
+          attached: !!shown,
+          files: shown?.files.length ?? 0,
+          sources: shown?.sources.length ?? 0,
+          cumulativeFiles: merged?.files.length ?? 0,
+          cumulativeSources: merged?.sources.length ?? 0,
+          ...(missingNodeWrites.length
+            ? {
+                missingNodeWrites: missingNodeWrites.slice(-5).map((w) => ({
+                  id: w.id,
+                  action: w.action,
+                  ...(w.title ? { title: w.title } : {}),
+                })),
+              }
+            : {}),
+        },
         thisCall: { files: shown?.files.length ?? 0, sources: shown?.sources.length ?? 0 },
         cumulative: { files: merged?.files.length ?? 0, sources: merged?.sources.length ?? 0 },
         files: merged?.files.length ?? 0,
