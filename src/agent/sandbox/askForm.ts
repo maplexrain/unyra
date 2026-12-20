@@ -22,7 +22,7 @@ export function normalizeAskForm(raw: unknown): { ok: true; form: AskFormPayload
   const src = asRecord(raw)
   const rawQuestions = src.questions
   if (!Array.isArray(rawQuestions) || !rawQuestions.length) {
-    return { ok: false, content: 'ask requires a questions array (at least one question): api.ask({ title?, questions: [...] })' }
+    return { ok: false, content: 'ask requires a questions array (at least one): api.ask({ title?, questions: [{ prompt: "question text", type: single|multiple|short|slider|dual_slider|upload, options?: ["A","B"] }] })' }
   }
   if (rawQuestions.length > ASK_MAX_QUESTIONS) {
     return { ok: false, content: `ask accepts at most ${ASK_MAX_QUESTIONS} questions per call (got ${rawQuestions.length}); splitting into several calls is easier to answer` }

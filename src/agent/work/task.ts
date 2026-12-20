@@ -487,3 +487,22 @@ export function taskWakeReminder(task: WorkTask, attempt: number, max: number): 
 }
 
 export type TaskStatus = WorkTaskStatus
+
+export type TaskWakeDecision = 'none' | 'wait-role' | 'wake' | 'exhausted'
+
+/** Decide whether a finished turn should force-wake for its open task. Waiting on a role
+ * discuss/handoff reply pauses forced waking so turns are not burned before the answer arrives. */
+export function decideTaskWake(opts: {
+  task?: WorkTask
+  awaitingRoleReply?: boolean
+  stopRequested?: boolean
+  hostAborted?: boolean
+  status: string
+  maxWake: number
+}): TaskWakeDecision {
+  if (opts.task?.status !== 'open') return 'none'
+  if (opts.awaitingRoleReply) return 'wait-role'
+  if (opts.stopRequested || opts.hostAborted) return 'none'
+  if (opts.status !== 'complete' && opts.status !== 'incomplete') return 'none'
+  return opts.task.forceWakes < opts.maxWake ? 'wake' : 'exhausted'
+}

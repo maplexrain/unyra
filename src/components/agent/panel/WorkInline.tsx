@@ -33,8 +33,8 @@ function formatRuntime(ms: number): string {
   return `${String(min).padStart(2, '0')}:${String(sec).padStart(2, '0')}`
 }
 
-function statusOf(session: WorkSession): { text: string; tone: string; dot: string } {
-  if (session.status === 'running') {
+function statusOf(session: WorkSession, live: boolean): { text: string; tone: string; dot: string } {
+  if (session.status === 'running' || live) {
     return { text: t('运行中'), tone: 'text-seal-deep', dot: 'animate-pulse bg-seal' }
   }
   if (session.status === 'error') {
@@ -192,14 +192,17 @@ export function WorkInline({
 }) {
   const found = resolveWorkInline(source, workRef)
   const session = found?.session
-  const running = session?.status === 'running'
+  const live = found?.live
+  // A live run slot means the work is executing even if a stale ledger snapshot still says idle.
+  const running = session?.status === 'running' || !!live
   const paused = session?.status === 'paused'
   const now = useNow(running)
+  const since = session?.runningSince ?? live?.ts
   const runtime = session
-    ? session.runtimeMs + (running && session.runningSince ? Math.max(0, now - session.runningSince) : 0)
+    ? session.runtimeMs + (running && since ? Math.max(0, now - since) : 0)
     : 0
-  const status = session ? statusOf(session) : null
-  const activity = session ? workActivityOf(session, found?.live) : null
+  const status = session ? statusOf(session, !!live) : null
+  const activity = session ? workActivityOf(session, live) : null
 
   return (
     <div

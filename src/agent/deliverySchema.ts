@@ -44,6 +44,7 @@ const ACTIONS = ['created', 'updated', 'deleted'] as const
 
 const SHAPE_HINT =
   'Valid shape: { files: [{ path: "node/doc", action: "updated", note?: "what changed" }], sources: [{ title: "Title", url: "https://..." }] }; ' +
+  'legal path forms: data-tree title path (goal/chapter/doc), file receipt uuid, @files/<file>, @workspace/<file> (singular, never @workspaces/...), or an existing external absolute path; ' +
   'pass sources: [] when there are no sources, files: [] when no files changed, and omit delivery when neither applies.'
 
 function extraKeys(object: Record<string, unknown>, allowed: readonly string[]): string[] {
@@ -94,6 +95,29 @@ export function validateDeliverySubmission(raw: unknown): DeliveryValidation {
         ok: false,
         code: 'DELIVERY_SCHEMA_INVALID',
         error: `delivery.files[${index}] is missing path: use the user-facing path (data tree path or workspace-relative path), not nodeId.`,
+      }
+    }
+    if (/^@workspaces(?:\/|$)/i.test(path)) {
+      return {
+        ok: false,
+        code: 'DELIVERY_SCHEMA_INVALID',
+        error: `delivery.files[${index}].path "${path}" is illegal: @workspaces (plural) is not a valid delivery path. Use @files/<file> for the goal file area or @workspace/<file> for the current node workspace (singular); verify with api.files.stat before re-delivery.`,
+      }
+    }
+    const alias = path.match(/^@([^/]+)\//)
+    if (alias && alias[1] !== 'files' && alias[1] !== 'workspace') {
+      return {
+        ok: false,
+        code: 'DELIVERY_SCHEMA_INVALID',
+        error: `delivery.files[${index}].path "${path}" uses unsupported alias @${alias[1]}/; only @files/<file> or @workspace/<file> are legal @-paths.`,
+      }
+    }
+    // External absolute paths are legal for files outside the goal (form ④); reject file:// and path escapes here.
+    if (/^file:\/\//i.test(path) || path.split(/[\\/]/).includes('..')) {
+      return {
+        ok: false,
+        code: 'DELIVERY_SCHEMA_INVALID',
+        error: `delivery.files[${index}].path "${path}" is not a valid delivery path: no file:// URL and no .. traversal. Use a data-tree title path, @files/<file>, @workspace/<file>, or a plain external absolute path.`,
       }
     }
     if (!ACTIONS.includes(file.action as (typeof ACTIONS)[number])) {

@@ -50,8 +50,9 @@ export function WorkDock({
 }) {
   const sessions = useMemo(() => {
     const all = source?.sessions ?? []
+    const liveIds = new Set((source?.live ?? []).map((run) => run.workId))
     return [...all].sort((a, b) => {
-      const rank = RANK[a.status] - RANK[b.status]
+      const rank = (liveIds.has(a.id) ? 0 : RANK[a.status]) - (liveIds.has(b.id) ? 0 : RANK[b.status])
       return rank !== 0 ? rank : b.lastActiveAt - a.lastActiveAt
     })
   }, [source])
