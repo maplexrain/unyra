@@ -112,7 +112,7 @@ describe('work 层：领域能力、语法与规程都在这里', () => {
       const text = buildWorkSystem(role)
       expect(text, role).not.toContain('#### api.delivery —')
       expect(text, role).toContain('#### api.host —')
-      expect(text, role).toContain('host.send({ text, delivery?')
+      expect(text, role).toContain('host.send({ text, kind?, internalNotes?, handoff?, delivery?, messageId?, extra? })')
       expect(text).toContain('see(url |')
       expect(text).toContain('ask({ title?, questions })')
       expect(text).toContain("borrowing the owning role's identity")

@@ -86,7 +86,8 @@ export function renderSplitApiDocumentation(
   const fixed = [
     renderCompactApiHeader(),
     '',
-    '### Fixed groups (shared by all roles)',
+    '### Fixed groups (held by every work layer)',
+    'Role-specific groups, such as `api.node`, are listed under "Non-fixed groups" below when enabled for this work.',
     '',
     fixedBlocks,
   ]
@@ -116,9 +117,13 @@ function renderGroupBlock(group: ApiGroupDoc, members?: ReadonlySet<string>, con
   return lines.join('\n')
 }
 
-/** The fixed group keeps only a one-line purpose: cut at the first period/semicolon, truncate further if too long */
+/**
+ * The fixed group keeps only a one-line purpose: cut at the first sentence boundary (a
+ * semicolon, or a period followed by whitespace / end of text — never a dot inside an
+ * identifier such as `web.fetch` or `.value`), truncate further if too long.
+ */
 function promptSummary(summary: string): string {
-  const short = summary.split(/[;.]/)[0]?.trim() || summary.trim()
+  const short = summary.split(/;\s+|\.\s+|\.$/)[0]?.trim() || summary.trim()
   return short.length > 120 ? short.slice(0, 120).trimEnd() + '…' : short
 }
 

@@ -3,6 +3,7 @@ import { buildTeacherSystem } from '../src/learn/ai/teacherSystem'
 import { buildWorkSystem } from '../src/learn/ai/workSystem'
 import { buildDesignerSystem, buildExaminerSystem } from '../src/learn/ai/agentTeamSystem'
 import { workDelegationSectionFor } from '../src/learn/ai/apiPromptSections'
+import { registerV4NodeApi } from '../src/agent/sandbox/api/node'
 
 describe('公共基座与说话方式的边界（2026-12-02 三份模板）', () => {
   it('公共基座带 ok:false 早退纪律，且不再写说话方式', () => {
@@ -152,7 +153,9 @@ describe('role / work 对外一体与汇报纪律', () => {
     for (const text of [buildTeacherSystem(), buildDesignerSystem()]) {
       expect(text).toContain('Message language (hard rule)')
       expect(text).toContain('must use the language the user explicitly requested')
-      expect(text).toContain('userInfo.get().language')
+      // Role 沙箱没有 api.userInfo：语言规则只能引用画像消息里的 Preferred language 字段，不能引用 role 调不到的 API
+      expect(text).toContain('`Preferred language` in the learner profile')
+      expect(text).not.toContain('userInfo.get().language')
       expect(text).toContain('Explicit user requests always override the profile')
     }
   })
@@ -260,5 +263,80 @@ describe('role / work 对外一体与汇报纪律', () => {
     expect(tutorSurface).not.toContain('`exam` (')
     expect(buildTeacherSystem()).toContain('browser tabs')
     expect(buildExaminerSystem()).toContain('exam')
+  })
+})
+
+describe('基座提示词硬伤修复（P0）', () => {
+  it('work 速查的签名摘要不再被句点截断', () => {
+    const text = buildWorkSystem('tutor')
+    // alias of web.fetch 里的点不能当句末截断
+    expect(text).toContain('Fetch a web page as Markdown (alias of web.fetch)')
+    expect(text).not.toContain('(alias of web\n')
+    // .value 里的点同样不能截断摘要
+    expect(text).toContain('Get a temporary value (async, must await, returns { found, value })')
+  })
+
+  it('work 速查补齐 host.send 完整字段（kind / internalNotes / handoff）', () => {
+    const text = buildWorkSystem('tutor')
+    expect(text).toContain('api.host.send({ text, kind?, internalNotes?, handoff?, delivery?, messageId?, extra? })')
+  })
+
+  it('work 速查标明固定组之外还有按角色追加的 Non-fixed 组', () => {
+    const text = buildWorkSystem('tutor')
+    expect(text).toContain('### Fixed groups (held by every work layer)')
+    expect(text).toContain('Non-fixed groups')
+    expect(text).toContain('`api.node`')
+  })
+
+  it('role 不出现自相矛盾的示范句：不说 execution side，不用被禁的 Got it 开场', () => {
+    const text = buildTeacherSystem()
+    expect(text).not.toContain('run it through the execution side')
+    expect(text).not.toContain('Got it —')
+    expect(text).toContain('I will handle this for you and bring you the result')
+    expect(text).toContain('On it — let me take a look, back shortly')
+  })
+
+  it('work 执行纪律不引用 work 层不存在的 API 名', () => {
+    const text = buildWorkSystem('tutor')
+    expect(text).not.toContain('res.read')
+    expect(text).not.toContain('`chat.send` / `work.create`')
+    expect(text).toContain('read text / data files with `api.files.read`')
+    expect(text).toContain('forgetting `await` on `api.host.send` / `api.node.create`')
+  })
+
+  it('路径别名与 files 边界只注入 work（<workspace_rules>），role 公共基座不再携带', () => {
+    const role = buildTeacherSystem()
+    expect(role).not.toContain('<workspace_rules>')
+    expect(role).not.toContain('@workspace/{path}')
+    expect(role).not.toContain('api.pathlist()')
+    expect(role).not.toContain('`files.*` only reads')
+    const work = buildWorkSystem('tutor')
+    expect(work).toContain('<workspace_rules>')
+    expect(work).toContain('@workspace/{path}')
+    expect(work).toContain('api.files.*')
+    expect(work).toContain('api.node.help(kind)')
+  })
+
+  it('学习路线验收规则从通用 role 协作规则下沉到导师角色本身', () => {
+    expect(buildTeacherSystem()).toContain('Learning route structure acceptance')
+    expect(buildTeacherSystem()).toContain('exactly one route teaching document')
+    expect(buildExaminerSystem()).not.toContain('exactly one route teaching document')
+    expect(buildDesignerSystem()).not.toContain('exactly one route teaching document')
+  })
+
+  it('kind: group 的拓扑规则可经 api.node.help("group") 查到', () => {
+    const api: Record<string, unknown> = {}
+    registerV4NodeApi(
+      api,
+      { slice: () => ({ nodes: {}, edges: {}, goals: [] }), goalId: () => 'g1' } as never,
+      [],
+    )
+    const help = (api.node as { help: (kind: string) => { ok: boolean; groupTopology?: string } }).help
+    const group = help('group')
+    expect(group.ok).toBe(true)
+    expect(group.groupTopology).toContain('more than 5 direct children')
+    expect(group.groupTopology).toContain('node.groupAdd(groupId, siblingId)')
+    expect(group.groupTopology).toContain('node.link(parentId, groupId)')
+    expect(help('doc').groupTopology).toBeUndefined()
   })
 })

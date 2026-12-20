@@ -193,6 +193,12 @@ function helpText(kind: NodeKind): Record<string, unknown> {
     label: spec.label,
     summary: spec.agentDoc.summary,
     topology: 'Universal linking: any type can link to any type; each node has at most 1 upstream, unlimited downstream.',
+    ...(kind === 'group'
+      ? {
+          groupTopology:
+            'A group node sits under a parent (parentId = that parent) and collects other same-parent children as siblings: create it when a parent has more than 5 direct children, then call node.groupAdd(groupId, siblingId) for each member. Collecting changes no parent-child edge and no link; never re-parent a member under the group and never nest groups inside groups. node.link(parentId, groupId) attaches all members of the group to that parent together (each member still has one upstream).',
+        }
+      : {}),
     get: 'node.get(id) returns a flat object: { ok, id, kind, goalId, title, tags?, isRoot, isGoalRoot, detached, data, parents, children, path, updatedAt }. doc body is in res.data.teaching, not res.node.data.teaching; path is the title path array.',
     getExample:
       'const n = await api.node.get(id)\nconst teaching = n.data.teaching // ✅ doc body\nconst where = n.path.join(" / ") // goal / chapter / doc\n// ❌ n.node.data.teaching is undefined',
