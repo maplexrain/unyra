@@ -32,6 +32,7 @@ import {
 } from '../../../learn/fileContent/specs'
 import { defaultAgentNameOf } from '../../../agent/agentProfile'
 import { syncExamFileNode } from '../../../learn/v4/examFileSync'
+import { rebaseSyncedNode } from '../../../learn/ops/assemble'
 
 type AgentApi = ReturnType<typeof useAgent>
 type StartersApi = ReturnType<typeof useWorkflowStarters>
@@ -469,7 +470,10 @@ export function useCanvasChannel({
         onToast(t('试卷解析失败：{0}', r.error))
         return null
       }
-      if (r.changed) set(r.store)
+      if (r.changed) {
+        const rebased = rebaseSyncedNode(getLatest(), r.store, nodeUuid)
+        if (rebased) set(rebased)
+      }
       return r.store
     },
     [getLatest, onToast, set],
@@ -608,7 +612,13 @@ export function useCanvasChannel({
             onToast(copy.error)
             return
           }
-          if (copy.store !== latestStore) set(copy.store)
+          if (copy.store !== latestStore) {
+            const live = getLatest()
+            const rebased = live.nodes[latestFile.id]
+              ? rebaseSyncedNode(live, copy.store, latestFile.id)
+              : null
+            if (rebased) set(rebased)
+          }
           if (latestFile.data.viewer === 'superdoc' || latestFile.data.viewer === 'classroom') {
             openTab({
               kind: latestFile.data.viewer === 'superdoc' ? 'super' : 'classroom',

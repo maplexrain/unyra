@@ -70,7 +70,8 @@ export function wrapApi(api: Record<string, unknown>, name: string, fn: (args: u
     throw new Error('[sandbox] api not registered in apiRegistry: ' + name + ' (add signature, usage, and example in apiRegistry.ts first)')
   }
   const wrapped = (...args: unknown[]): unknown => {
-    const record: SandboxCall = { name, ok: true }
+    const startedAt = Date.now()
+    const record: SandboxCall = { name, ok: true, at: startedAt }
     if (log.length < MAX_LOGGED_CALLS) log.push(record)
     try {
       const value = fn(args)
@@ -78,21 +79,25 @@ export function wrapApi(api: Record<string, unknown>, name: string, fn: (args: u
       if (value instanceof Promise) {
         return value.then(
           (settled) => {
+            record.ms = Math.max(0, Date.now() - startedAt)
             const result = apiResultOf(name, settled)
             markFailed(record, result)
             return result
           },
           (err: unknown) => {
+            record.ms = Math.max(0, Date.now() - startedAt)
             record.ok = false
             record.message = err instanceof Error ? err.message : 'api call failed'
             return { ok: false, error: record.message }
           },
         )
       }
+      record.ms = Math.max(0, Date.now() - startedAt)
       const result = apiResultOf(name, value)
       markFailed(record, result)
       return result
     } catch (err) {
+      record.ms = Math.max(0, Date.now() - startedAt)
       record.ok = false
       record.message = err instanceof Error ? err.message : 'api call failed'
       return { ok: false, error: record.message }

@@ -101,6 +101,7 @@ export async function apiNameTests() {
     'node.get': "'微积分'",
     'node.search': "'微积分'",
     'node.create': "{ kind: 'file', title: '探针笔记.md', data: { fileKind: 'local', url: '@files/探针笔记.md' } }",
+    'node.createMany': "{ items: [{ kind: 'doc', title: '探针批量', tags: ['探针'] }] }",
     'node.delete': "'探针笔记.md'",  // Delete the file node created on the line above (receipt even when missing; likewise proves the api is present)
     // update / link / unlink all use a non-existent id: only proves the channel exists and the error can be reported structurally (behavioral assertions live in toolTests)
     'node.update': "'no-such-node', { data: { teaching: 'x' } }",

@@ -10,7 +10,7 @@
  * the manager keeps only in-memory state: running handles, injection queue. After the process is killed, running resets to
  * interrupted (normalized on registry load); the injection queue dies with the process.
  */
-import type { AgentPart, ConversationMessage, MessageUsage, WorkOriginContext, WorkSession, WorkStatus, WorkTask } from '../types'
+import type { AgentPart, ConversationMessage, MessageUsage, WorkOriginContext, WorkSession, WorkStatus, WorkTask, WorkUsageTotals } from '../types'
 import { createExecuteTools } from '../sandbox/execute'
 import type { AskFormPayload } from '../tools'
 import { buildWorkInboundBody, normalizeRefMessageIds } from '../roleWork/inboundBody'
@@ -32,6 +32,25 @@ export { WORK_CONTEXT_LIMIT, workContextTokens } from './context'
 const NAME_PATTERN = /^[^\s/\\:*?"<>|]{1,32}$/
 /** Max times an unsubmitted task force-wakes its work */
 const MAX_TASK_FORCE_WAKES = 5
+
+/** Add one run's usage snapshot onto the cumulative totals (requests +1, tokens summed). */
+export function addUsageTotals(base: WorkUsageTotals | undefined, usage: MessageUsage | null | undefined): WorkUsageTotals | undefined {
+  if (!usage) return base
+  const b = base ?? { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheMissTokens: 0, requests: 0, estimated: false }
+  return {
+    inputTokens: b.inputTokens + usage.totalTokens,
+    outputTokens: b.outputTokens + usage.outputTokens,
+    cacheReadTokens: b.cacheReadTokens + usage.cacheReadTokens,
+    cacheMissTokens: b.cacheMissTokens + usage.cacheMissTokens,
+    requests: b.requests + 1,
+    estimated: b.estimated || usage.estimated,
+  }
+}
+
+/** Completed runs + the currently running run's live usage. */
+export function combinedUsageTotals(w: WorkSession): WorkUsageTotals | undefined {
+  return addUsageTotals(w.usageTotals, w.runUsage)
+}
 interface PendingInjection {
   text: string
   /** Injected task message: appended after the current parts flush, preserving true user/assistant order */
@@ -240,10 +259,27 @@ export function createWorkManager(deps: WorkManagerDeps): WorkManager {
         onEvent: (e) => {
           if (e.type === 'tool-call' && e.name === 'execute') {
             const title = executeTitleOf(e.args)
+            const at = Date.now()
             patch(work.id, (w) => ({
               ...w,
-              execTrace: [...w.execTrace, { at: Date.now(), title }].slice(-30),
+              execCount: (w.execCount ?? w.execTrace.length) + 1,
+              execTrace: [...w.execTrace, { at, title, callId: e.id }].slice(-50),
             }))
+          } else if (e.type === 'tool-result' && e.name === 'execute') {
+            const endedAt = Date.now()
+            patch(work.id, (w) => {
+              let matched = false
+              const execTrace = w.execTrace.map((t) => {
+                if (matched || t.callId !== e.id) return t
+                matched = true
+                return { ...t, endedAt, durationMs: Math.max(0, endedAt - t.at), ok: e.ok }
+              })
+              return {
+                ...w,
+                execTrace,
+                ...(e.ok === false ? { execFailedCount: (w.execFailedCount ?? 0) + 1 } : {}),
+              }
+            })
           }
           deps.onEvent?.(work.id, handle.runId, e)
         },
@@ -307,16 +343,20 @@ export function createWorkManager(deps: WorkManagerDeps): WorkManager {
           : outcome.status
     const nextRuns = work.runs + (outcome.status === 'complete' || outcome.status === 'incomplete' ? 1 : 0)
     const nextRuntimeMs = work.runtimeMs + Math.max(0, Date.now() - handle.startedAt)
-    patch(work.id, (w) => ({
-      ...w,
-      status,
-      runs: nextRuns,
-      runningSince: undefined,
-      runtimeMs: nextRuntimeMs,
-      runUsage: undefined,
-      ...(outcome.delivery && !handle.delivered ? { lastDelivery: outcome.delivery } : {}),
-      ...(issue ? { lastIssue: issue } : {}),
-    }))
+    patch(work.id, (w) => {
+      const runUsage = w.runUsage ?? outcome.usage ?? undefined
+      return {
+        ...w,
+        status,
+        runs: nextRuns,
+        runningSince: undefined,
+        runtimeMs: nextRuntimeMs,
+        runUsage: undefined,
+        ...(runUsage ? { usageTotals: addUsageTotals(w.usageTotals, runUsage) } : {}),
+        ...(outcome.delivery && !handle.delivered ? { lastDelivery: outcome.delivery } : {}),
+        ...(issue ? { lastIssue: issue } : {}),
+      }
+    })
     if (outcome.parts.length) flushParts(work.id, outcome.parts, outcome.usage ?? undefined)
     /*
      * Injections still queued at closing have no turn boundary left to enter: persist them in the
@@ -441,6 +481,8 @@ export function createWorkManager(deps: WorkManagerDeps): WorkManager {
     list: (): WorkSummary[] =>
       deps.getWorks().map((w) => {
         const contextTokens = workContextTokens(w)
+        const usageTotals = combinedUsageTotals(w)
+        const execCount = w.execCount ?? w.execTrace.length
         return {
           id: w.id,
           name: w.name,
@@ -453,6 +495,9 @@ export function createWorkManager(deps: WorkManagerDeps): WorkManager {
           contextTokens,
           contextLimit: WORK_CONTEXT_LIMIT,
           reusable: contextTokens < WORK_CONTEXT_LIMIT,
+          ...(usageTotals ? { usageTotals } : {}),
+          ...(execCount ? { execCount } : {}),
+          ...(w.execFailedCount ? { execFailedCount: w.execFailedCount } : {}),
         }
       }),
 
@@ -468,6 +513,7 @@ export function createWorkManager(deps: WorkManagerDeps): WorkManager {
       }
       const contextTokens = workContextTokens(w)
       const handle = running.get(w.id)
+      const usageTotals = combinedUsageTotals(w)
       return {
         id: w.id,
         name: w.name,
@@ -482,7 +528,10 @@ export function createWorkManager(deps: WorkManagerDeps): WorkManager {
         contextTokens,
         contextLimit: WORK_CONTEXT_LIMIT,
         reusable: contextTokens < WORK_CONTEXT_LIMIT,
-        recentExecutes: w.execTrace.slice(-20),
+        ...(usageTotals ? { usageTotals } : {}),
+        execCount: w.execCount ?? w.execTrace.length,
+        ...(w.execFailedCount ? { execFailedCount: w.execFailedCount } : {}),
+        recentExecutes: w.execTrace.slice(-50),
         ...(w.task ? { task: w.task } : {}),
         ...(w.lastDelivery ? { lastDelivery: w.lastDelivery } : {}),
         ...(w.lastIssue ? { lastIssue: w.lastIssue } : {}),

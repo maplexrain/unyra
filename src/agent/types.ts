@@ -715,6 +715,25 @@ export type WorkStatus = 'idle' | 'running' | 'paused' | 'interrupted' | 'stoppe
 export interface WorkExecuteTrace {
   at: number
   title: string
+  /** Tool call id (matches the tool-call / tool-result event pair) */
+  callId?: string
+  /** Completion wall-clock time and duration (absent while still running) */
+  endedAt?: number
+  durationMs?: number
+  /** Result status once settled (false = execute returned a failure result) */
+  ok?: boolean
+}
+
+/** Cumulative token usage across all completed runs of a work (real server usage when available). */
+export interface WorkUsageTotals {
+  inputTokens: number
+  outputTokens: number
+  cacheReadTokens: number
+  cacheMissTokens: number
+  /** Number of completed model requests */
+  requests: number
+  /** At least one request used local estimation rather than server usage */
+  estimated: boolean
 }
 
 /** One todo in a task; flag=true means done, comment is the execution note. index starts at 0. */
@@ -787,6 +806,12 @@ export interface WorkSession {
    * message.
    */
   runUsage?: MessageUsage
+  /** Cumulative usage across completed runs (updated when each run closes) */
+  usageTotals?: WorkUsageTotals
+  /** Cumulative count of execute tool calls (even after execTrace is trimmed) */
+  execCount?: number
+  /** Cumulative count of execute calls that returned a failure result */
+  execFailedCount?: number
   lastDelivery?: string
   /** Structured delivery record of the latest host.send({ delivery }); carried verbatim on role forward */
   delivery?: DeliveryRecord

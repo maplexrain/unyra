@@ -16,6 +16,7 @@ import type {
   WorkSession,
   WorkStatus,
   WorkTask,
+  WorkUsageTotals,
 } from '../types'
 
 export type { ChannelKind, ChannelMessage, ChannelPeer, ChannelStamp, WorkExecuteTrace, WorkSession, WorkStatus, WorkTask, WorkBucket } from '../types'
@@ -37,6 +38,11 @@ export interface WorkSummary {
   contextLimit: number
   /** Whether it can still be reused (contextTokens < contextLimit); does not mean idle right now */
   reusable: boolean
+  /** Cumulative token usage across completed runs (real server usage when available); contextTokens is only the current window */
+  usageTotals?: WorkUsageTotals
+  /** Cumulative execute call count (trace keeps the latest 50; this is the full count) */
+  execCount?: number
+  execFailedCount?: number
 }
 
 /** role.status receipt: state, execute title, and current task list; no body/params returned */
@@ -45,7 +51,7 @@ export interface WorkStatusResult extends WorkSummary {
   running: boolean
   /** Additional task messages queued for the next turn boundary of the active run */
   queued: number
-  recentExecutes: Array<{ at: number; title: string }>
+  recentExecutes: Array<{ at: number; title: string; endedAt?: number; durationMs?: number; ok?: boolean }>
   /** The task currently bound to this work (absent when no task created); todos = completion state */
   task?: WorkTask
   lastDelivery?: string

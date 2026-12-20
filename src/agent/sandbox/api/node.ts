@@ -467,6 +467,131 @@ export function registerV4NodeApi(api: Record<string, unknown>, host: V4NodeHost
     }
   }, log)
 
+  wrapApi(api, 'node.createMany', (args) => {
+    const first = args[0]
+    const input = Array.isArray(first) ? { items: first } : asRecord(first)
+    const rawItems = Array.isArray(input.items) ? input.items : []
+    if (!rawItems.length) {
+      return { ok: false, error: 'node.createMany needs items: [{ kind, title, data?, parentId?, ref?, tags?, goalId? }] (1-20 items)' }
+    }
+    if (rawItems.length > 20) return { ok: false, error: 'node.createMany allows at most 20 items per call' }
+    let working = state()
+    const refs = new Map<string, string>()
+    const records: Array<{ id: string; node?: NodeRecord; reused?: boolean }> = []
+    const created: Array<Record<string, unknown>> = []
+    const failed: Array<{ index: number; title?: string; error: string }> = []
+    for (let i = 0; i < rawItems.length; i++) {
+      try {
+        const item = asRecord(rawItems[i])
+        const kind = typeof item.kind === 'string' ? kindOf(item.kind) : null
+        if (!kind) {
+          failed.push({ index: i, error: 'kind must be one of: ' + ALL_NODE_KINDS.join(' / ') })
+          continue
+        }
+        if (kind === 'superdoc' || kind === 'classroom' || kind === 'exam') {
+          failed.push({
+            index: i,
+            error:
+              kind === 'exam'
+                ? 'exams are created via api.exam.create({ title, kind, level, minutes, questions })'
+                : 'superdoc / classroom are file nodes with data.viewer; create the file first then node.create({ kind:"file", ... })',
+          })
+          continue
+        }
+        const reason = host.guard?.('create', kind, item)
+        if (reason) {
+          failed.push({ index: i, error: reason })
+          continue
+        }
+        const rawParent = typeof item.parentId === 'string' ? item.parentId : ''
+        const parentId = rawParent && refs.has(rawParent) ? refs.get(rawParent)! : rawParent
+        const goalId = typeof item.goalId === 'string' && item.goalId.trim() ? item.goalId.trim() : host.goalId()
+        if (!goalId) {
+          failed.push({ index: i, error: 'No learning goal yet; cannot create a node' })
+          continue
+        }
+        const title = asText(item.title).trim()
+        const tags = normalizeTags(item.tags)
+        const dataRec = asRecord(item.data)
+        const fileUrl = asText(dataRec.url).trim()
+        if (kind === 'file' && dataRec.fileKind === 'web' && /^https?:\/\//i.test(fileUrl)) {
+          const existing = Object.values(working.nodes).find((n) => {
+            if (n.kind !== 'file' || n.goalId !== goalId) return false
+            const d = asRecord(n.data)
+            return d.fileKind === 'web' && asText(d.url).trim() === fileUrl
+          })
+          if (existing) {
+            if (parentId && isDetached(working, existing.id)) {
+              const linkRes = linkNodes(working, parentId, existing.id)
+              if (linkRes.ok) working = linkRes.state
+            }
+            const ref = typeof item.ref === 'string' && item.ref.trim() ? item.ref.trim() : ''
+            if (ref) refs.set(ref, existing.id)
+            records.push({ id: existing.id, reused: true })
+            created.push({ index: i, id: existing.id, kind: existing.kind, title: existing.title, goalId: existing.goalId, reused: true, ...(ref ? { ref } : {}) })
+            continue
+          }
+        }
+        const res = createNode(working, {
+          kind,
+          title,
+          goalId,
+          ...(tags.length ? { tags } : {}),
+          data: item.data,
+          ...(parentId ? { parentId } : {}),
+        })
+        if (!res.ok) {
+          failed.push({ index: i, title, error: res.error ?? 'create failed' })
+          continue
+        }
+        working = res.state
+        const ref = typeof item.ref === 'string' && item.ref.trim() ? item.ref.trim() : ''
+        if (ref) refs.set(ref, res.node.id)
+        records.push({ id: res.node.id, node: res.node })
+        created.push({
+          index: i,
+          id: res.node.id,
+          kind: res.node.kind,
+          title: res.node.title,
+          goalId: res.node.goalId,
+          ...(tags.length ? { tags } : {}),
+          ...(ref ? { ref } : {}),
+          ...(res.diagnostics?.length ? { warnings: res.diagnostics } : {}),
+        })
+      } catch (err) {
+        failed.push({ index: i, error: err instanceof Error ? err.message : String(err) })
+      }
+    }
+    if (records.length) host.commit(working)
+    const lost: string[] = []
+    for (const rec of records) {
+      if (rec.node && !writeLanded(host, rec.node)) lost.push(rec.id)
+      else if (!host.slice().nodes[rec.id]) lost.push(rec.id)
+    }
+    if (lost.length) {
+      return {
+        ok: false,
+        code: 'NODE_WRITE_LOST',
+        persisted: false,
+        lostIds: lost,
+        created: created.filter((c) => !lost.includes(String(c.id))),
+        failed,
+        error:
+          'node.createMany committed but ' +
+          lost.length +
+          ' node(s) did not persist after read-back; call api.node.list() to inspect live state before retrying missing ids only.',
+      }
+    }
+    return {
+      ok: failed.length === 0,
+      ...(records.length ? { persisted: true } : {}),
+      count: created.length,
+      nodes: created,
+      ...(failed.length ? { partial: created.length > 0, failed } : {}),
+      ...(failed.length && !created.length ? { error: failed[0].error } : {}),
+    }
+  }, log)
+
   wrapApi(api, 'node.update', (args) => {
     const id = asText(args[0]).trim()
     if (!id) return { ok: false, error: 'node.update needs a node id' }
