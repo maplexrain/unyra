@@ -4,6 +4,7 @@
  * prompt file order; not frozen at creation.
  */
 import { WORK_BASE_GUIDE } from './workBase'
+import { WORKSPACE_AUTHORING_GUIDE } from './agentCommonGuide'
 import { WORK_ROLE_BRIEF } from './workGuide'
 import { SHARED_TYPOGRAPHY_GUIDE } from './typographyGuide'
 import { sharedWorkApiPrompt, workApiPromptPartsFor } from './apiPromptSections'
@@ -39,13 +40,15 @@ export function workSystemSections(role: AgentProfileId): WorkSystemSections {
    * 2026-12-02). WORK_BASE_GUIDE keeps only the work-specific identity / task / delivery.
    */
   const common = ALL_AGENTS_COMMON_PREFIX
+  /** Work-only block: path aliases, node-writing lookup, files.* byte boundary (the role layer has no files / writable node surface) */
+  const workspace = promptBlock('workspace_rules', WORKSPACE_AUTHORING_GUIDE)
   /*
    * External agents' work layer has only the shared execution base: no built-in role domain
    * capabilities, typography, syntax, or workflow rules; appended capabilities load from the
    * profile's apiAdditions and device config.
    */
   if (!(AGENT_VOICES as readonly string[]).includes(role)) {
-    const base = [common, WORK_BASE_GUIDE, promptBlock('tool_capabilities', sharedWorkApiPrompt())]
+    const base = [common, workspace, WORK_BASE_GUIDE, promptBlock('tool_capabilities', sharedWorkApiPrompt())]
       .filter(Boolean)
       .join('\n\n')
     return { base, capabilities: '' }
@@ -55,7 +58,7 @@ export function workSystemSections(role: AgentProfileId): WorkSystemSections {
   const api = workApiPromptPartsFor(voice)
   const copy = voiceCopyOf(voice)
   const typography = CONTENT_ROLES.includes(voice) ? SHARED_TYPOGRAPHY_GUIDE : ''
-  const base = [common, WORK_BASE_GUIDE, promptBlock('tool_capabilities', api.fixed)].filter(Boolean).join('\n\n')
+  const base = [common, workspace, WORK_BASE_GUIDE, promptBlock('tool_capabilities', api.fixed)].filter(Boolean).join('\n\n')
   const capabilities = [
     promptBlock('work_role', WORK_ROLE_BRIEF[voice]),
     promptBlock('content_layout', typography),
