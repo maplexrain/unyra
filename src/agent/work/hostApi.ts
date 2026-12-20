@@ -5,7 +5,7 @@
  */
 import type { HostSandboxApi, HostSendInput } from '../roleWork/types'
 import type { WorkSession } from '../types'
-import { deliveryDiff, emptyDelivery, hasDelivery, mergeDelivery, renderDeliveryManifest } from '../delivery'
+import { deliveryDiff, emptyDelivery, hasDelivery, mergeDelivery, renderDeliveryManifest, type DeliveryFile, type DeliveryRecord } from '../delivery'
 import { validateDeliverySubmission } from '../deliverySchema'
 import { autoSubmitTask } from './task'
 import type { WorkDeliveryMeta, WorkNodeWrite } from './types'
@@ -16,8 +16,10 @@ export interface WorkHostApiDeps {
   markDelivered: (workId: string) => void
   patch: (id: string, fn: (w: WorkSession) => WorkSession) => void
   deliverToRole: (work: WorkSession, text: string, meta: WorkDeliveryMeta) => void
-  /** Node mutations observed in the current run (used to warn when delivery omitted them). */
+  /** Node mutations observed in the current run (used to warn/auto-complete when delivery omitted them). */
   nodeWrites?: () => WorkNodeWrite[]
+  /** Resolve a node's data-tree title path (used to auto-add omitted node writes to delivery.files). */
+  nodePath?: (id: string) => string | undefined
 }
 
 export function createWorkHostApi(workId: string, deps: WorkHostApiDeps): HostSandboxApi {
@@ -51,16 +53,51 @@ export function createWorkHostApi(workId: string, deps: WorkHostApiDeps): HostSa
       if (checked && !checked.ok) return { ok: false, code: 'DELIVERY_SCHEMA_INVALID', error: checked.error }
       const added = checked?.value
       const before = work.delivery
+      const nodeWrites = kind === 'delivery' ? (deps.nodeWrites?.() ?? []) : []
+      const autoFiles: DeliveryFile[] = []
+      const coveredIds = new Set<string>()
+      if (kind === 'delivery' && nodeWrites.length) {
+        const known = [...(before?.files ?? []), ...(added?.files ?? [])]
+        for (const f of known) if (f.nodeId) coveredIds.add(f.nodeId)
+        for (const w of nodeWrites) {
+          if (coveredIds.has(w.id)) continue
+          const p = deps.nodePath?.(w.id)
+          if (p && known.some((f) => f.path === p)) coveredIds.add(w.id)
+        }
+        // Auto-merge node artifacts written this run but omitted from the ledger; sending a warning
+        // after the message was already handed to role causes a second host.send and duplicate card.
+        for (const w of nodeWrites) {
+          if (coveredIds.has(w.id) || w.action === 'deleted') continue
+          const path = deps.nodePath?.(w.id)
+          if (!path) continue
+          autoFiles.push({ path, action: w.action, nodeId: w.id })
+          coveredIds.add(w.id)
+        }
+      }
+      const effectiveAdded: DeliveryRecord | undefined =
+        added && autoFiles.length
+          ? { files: [...added.files, ...autoFiles], sources: [...added.sources] }
+          : (added ?? (autoFiles.length ? { files: autoFiles, sources: [] } : undefined))
       let merged = before
-      if (added) {
+      if (effectiveAdded) {
         merged = mergeDelivery(
           merged ? { files: [...merged.files], sources: [...merged.sources] } : emptyDelivery(),
-          added,
+          effectiveAdded,
         )
       }
       // A single message carries only this diff; work.delivery keeps the cumulative ledger, so old items do not resurrect when role forwards.
-      const diff = added && merged ? deliveryDiff(before, merged) : undefined
-      const shown = diff && hasDelivery(diff) ? diff : undefined
+      const diff = effectiveAdded && merged ? deliveryDiff(before, merged) : undefined
+      let deduped: DeliveryRecord | undefined
+      if (effectiveAdded && merged && !(diff && hasDelivery(diff))) {
+        // Re-sending already-registered paths yields no new diff; re-surface the requested existing
+        // entries so the message still carries a forwardable ledger (never attached:false/fromMissing).
+        const files = merged.files.filter((f) =>
+          effectiveAdded.files.some((a) => a.path === f.path || (!!a.nodeId && a.nodeId === f.nodeId)),
+        )
+        const sources = merged.sources.filter((s) => effectiveAdded.sources.some((a) => a.url === s.url))
+        if (files.length || sources.length) deduped = { files, sources }
+      }
+      const shown = diff && hasDelivery(diff) ? diff : deduped
       const body = shown ? text + '\n\n' + renderDeliveryManifest(shown) : text
 
       const now = Date.now()
@@ -82,13 +119,20 @@ export function createWorkHostApi(workId: string, deps: WorkHostApiDeps): HostSa
             ...w,
             lastDelivery: text,
             lastActiveAt: now,
+            awaitingRoleReply: false,
             ...(closed ? { task: closed } : {}),
             ...(merged ? { delivery: merged } : {}),
           }
         })
       } else {
-        // discuss / handoff are progress on this line only: they do not overwrite the previous delivery body nor change delivered
-        deps.patch(workId, (w) => ({ ...w, lastActiveAt: now, ...(merged ? { delivery: merged } : {}) }))
+        // discuss / handoff are progress on this line only: they do not overwrite the previous delivery body nor change delivered;
+        // awaitingRoleReply pauses forced wakes until the role's next message arrives.
+        deps.patch(workId, (w) => ({
+          ...w,
+          lastActiveAt: now,
+          awaitingRoleReply: kind === 'discuss' || kind === 'handoff',
+          ...(merged ? { delivery: merged } : {}),
+        }))
       }
       deps.deliverToRole(work, body, {
         ...(input.messageId ? { quoteMessageId: input.messageId } : {}),
@@ -106,9 +150,16 @@ export function createWorkHostApi(workId: string, deps: WorkHostApiDeps): HostSa
             ' were marked done with [auto-closed on delivery] and can no longer be updated.',
         )
       }
-      const nodeWrites = kind === 'delivery' ? (deps.nodeWrites?.() ?? []) : []
-      const covered = new Set((merged?.files ?? []).map((f) => f.nodeId || f.path))
-      const missingNodeWrites = nodeWrites.filter((w) => !covered.has(w.id))
+      const coveredNow = new Set<string>()
+      for (const f of merged?.files ?? []) {
+        if (f.nodeId) coveredNow.add(f.nodeId)
+      }
+      for (const w of nodeWrites) {
+        if (coveredNow.has(w.id)) continue
+        const p = deps.nodePath?.(w.id)
+        if (p && (merged?.files ?? []).some((f) => f.path === p)) coveredNow.add(w.id)
+      }
+      const missingNodeWrites = nodeWrites.filter((w) => !coveredNow.has(w.id))
       if (kind === 'delivery' && missingNodeWrites.length) {
         warnings.push(
           'Delivery ledger omitted node artifacts created/updated in this run (' +
@@ -134,6 +185,16 @@ export function createWorkHostApi(workId: string, deps: WorkHostApiDeps): HostSa
           sources: shown?.sources.length ?? 0,
           cumulativeFiles: merged?.files.length ?? 0,
           cumulativeSources: merged?.sources.length ?? 0,
+          ...(autoFiles.length
+            ? {
+                autoAddedFiles: autoFiles.map((f) => ({
+                  path: f.path,
+                  action: f.action,
+                  ...(f.nodeId ? { nodeId: f.nodeId } : {}),
+                })),
+              }
+            : {}),
+          ...(deduped ? { deduped: true } : {}),
           ...(missingNodeWrites.length
             ? {
                 missingNodeWrites: missingNodeWrites.slice(-5).map((w) => ({

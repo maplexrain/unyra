@@ -813,6 +813,8 @@ export interface WorkSession {
   /** Cumulative count of execute calls that returned a failure result */
   execFailedCount?: number
   lastDelivery?: string
+  /** Last host.send was discuss / handoff and the work is waiting for the role's reply: pause forced wakes */
+  awaitingRoleReply?: boolean
   /** Structured delivery record of the latest host.send({ delivery }); carried verbatim on role forward */
   delivery?: DeliveryRecord
   lastIssue?: string

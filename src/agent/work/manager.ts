@@ -19,13 +19,13 @@ import { defaultWorkName } from '../roleWork/types'
 import { apiBriefForGroups } from './groups'
 import { workRuntimeApiAllow } from '../agentProfile'
 import { runWorkTask, type WorkRunOutcome } from './runner'
-import { autoSubmitTask, createTaskOps, taskBriefOf, taskFromWorkflow, taskIsOpen, taskWakeReminder } from './task'
+import { autoSubmitTask, createTaskOps, decideTaskWake, taskBriefOf, taskFromWorkflow, taskIsOpen, taskWakeReminder } from './task'
 import { currentWorkflowDefaultContext } from './workflowDefaults'
 import type { WorkManager, WorkManagerDeps, WorkNodeWrite, WorkTurnConfig } from './types'
 import { executeTitleOf, WORK_CONTEXT_LIMIT, workContextTokens } from './context'
 import { abnormalReportText, stopWithStatementReportText } from './reports'
 import { createWorkHostApi } from './hostApi'
-import { collectNodeWrite } from './nodeMutation'
+import { collectNodeWrite, nodeTitlePath } from './nodeMutation'
 
 export type { WorkDeliveryMeta, WorkManager, WorkManagerDeps, WorkTurnConfig } from './types'
 export { WORK_CONTEXT_LIMIT, workContextTokens } from './context'
@@ -139,6 +139,7 @@ export function createWorkManager(deps: WorkManagerDeps): WorkManager {
       patch,
       deliverToRole: deps.deliverToRole,
       nodeWrites: () => [...(running.get(workId)?.nodeWrites.values() ?? [])],
+      nodePath: (id) => nodeTitlePath(turn?.sandbox.nodes, id),
     })
 
   const workSandbox = (cfg: WorkTurnConfig, work: WorkSession) => {
@@ -382,11 +383,17 @@ export function createWorkManager(deps: WorkManagerDeps): WorkManager {
     const latestAfterRun = deps.getWorks().find((w) => w.id === work.id) ?? work
     const taskAfterRun = liveTasks.has(work.id) ? liveTasks.get(work.id) ?? undefined : latestAfterRun.task
     const openTask = taskAfterRun?.status === 'open' ? taskAfterRun : null
-    const canWake =
-      !handle.stopRequested &&
-      !handle.hostAborted &&
-      (outcome.status === 'complete' || outcome.status === 'incomplete')
-    if (openTask && canWake) {
+    const wakeDecision = decideTaskWake({
+      ...(taskAfterRun ? { task: taskAfterRun } : {}),
+      ...(latestAfterRun.awaitingRoleReply ? { awaitingRoleReply: true } : {}),
+      ...(handle.stopRequested ? { stopRequested: true } : {}),
+      ...(handle.hostAborted ? { hostAborted: true } : {}),
+      status: outcome.status,
+      maxWake: MAX_TASK_FORCE_WAKES,
+    })
+    // discuss / handoff waits for the role's next message; forced waking here burns turns with no new input.
+    if (wakeDecision === 'wait-role') return
+    if (openTask && wakeDecision !== 'none') {
       if (openTask.forceWakes < MAX_TASK_FORCE_WAKES) {
         const attempt = openTask.forceWakes + 1
         patch(work.id, (w) =>
@@ -841,10 +848,11 @@ export function createWorkManager(deps: WorkManagerDeps): WorkManager {
         // Running: the task message must not persist first; queue it with injections; append after the current
         // parts flush at the turn boundary. Otherwise the already-sent assistant message is pushed back by the new task, and the prefix forks mid-way on next history rebuild.
         handle.injections.push({ text: body, message: task })
-        patch(w.id, (cur) => ({ ...cur, lastActiveAt: Date.now() }))
+        patch(w.id, (cur) => ({ ...cur, lastActiveAt: Date.now(), awaitingRoleReply: false }))
         return { ok: true, id: w.id, workId: w.id, name: w.name, mode: 'queued', at: sentAt, ...autoRef, ...recycled }
       }
       appendMessage(w.id, task)
+      patch(w.id, (cur) => ({ ...cur, awaitingRoleReply: false }))
       const latest = deps.getWorks().find((cur) => cur.id === w.id)
       if (!latest) {
         return {
@@ -896,6 +904,7 @@ export function createWorkManager(deps: WorkManagerDeps): WorkManager {
         ts: Date.now(),
       }
       appendMessage(w.id, task)
+      patch(w.id, (cur) => ({ ...cur, awaitingRoleReply: false }))
       const latest = deps.getWorks().find((cur) => cur.id === w.id)
       startLoop(latest ?? { ...w, messages: [...w.messages, task] })
       return { ok: true, id: w.id, name: w.name, mode: 'started' }
