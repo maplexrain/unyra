@@ -74,6 +74,8 @@ interface NodeLite {
   /** true = this node is the root node of its own goalId's target, not "the currently active goal root" */
   isGoalRoot: boolean
   detached: boolean
+  /** First upstream parent id (convenience mirror of parentIds[0]; null on a top-level / rootless node) */
+  parentId: string | null
   parentIds: string[]
   childIds: string[]
   /** Document-specific summary: lets list judge whether the body is empty without a per-entry get */
@@ -85,6 +87,7 @@ interface NodeLite {
 
 function liteOf(state: V4GraphSlice, node: NodeRecord): NodeLite {
   const teaching = node.kind === 'doc' ? (node.data as { teaching?: unknown }).teaching : undefined
+  const parentIds = parentsOf(state, node.id)
   return {
     id: node.id,
     kind: node.kind,
@@ -94,7 +97,8 @@ function liteOf(state: V4GraphSlice, node: NodeRecord): NodeLite {
     isRoot: isRootOf(state, node),
     isGoalRoot: isRootOf(state, node),
     detached: isDetached(state, node.id),
-    parentIds: parentsOf(state, node.id),
+    parentId: parentIds[0] ?? null,
+    parentIds,
     childIds: childrenOf(state, node.id),
     updatedAt: node.updatedAt,
     ...(typeof teaching === 'string'
@@ -233,9 +237,9 @@ function helpText(kind: NodeKind): Record<string, unknown> {
     getExample:
       'const n = await api.node.get(id)\nconst teaching = n.data.teaching // ✅ doc body\nconst where = n.path.join(" / ") // goal / chapter / doc\n// ❌ n.node.data.teaching is undefined',
     rootMeaning:
-      'isRoot / isGoalRoot only means "whether this node is the root of the goal matching its own goalId", not "the root of the goal currently being worked on". New goals have no entry document; rootNodeId null is normal; parentIds:[] just means a top-level node under the goal, not attached to a root. node.list\'s rootPolicy explains this; do not create a root doc just to attach a root.',
+      'isRoot / isGoalRoot only means "whether this node is the root of the goal matching its own goalId", not "the root of the goal currently being worked on". New goals have no entry document; rootNodeId null is normal; parentIds:[] / parentId:null / detached:true just means a top-level node under a rootless goal — a normal state, not an error or missing delivery. node.list\'s rootPolicy explains this; do not create a root doc just to attach a root.',
     listShape:
-      'node.list() returns { ok, goalId, goalTitle, rootNodeId, rootPolicy, count, nodes }; each node carries updatedAt (epoch ms); doc nodes carry teachingLength / hasTeaching, no need to get to check empty body. rootNodeId null is handled as a top-level goal node, not an error.',
+      'node.list() returns { ok, goalId, goalTitle, rootNodeId, rootPolicy, count, nodes }; each node carries updatedAt (epoch ms), parentId (first parent or null), parentIds, childIds; doc nodes carry teachingLength / hasTeaching, no need to get to check empty body. rootNodeId null is handled as a top-level goal node, not an error.',
     createFields: spec.agentDoc.createFields,
     updateFields: spec.agentDoc.updateFields,
     ...(kind === 'file'
@@ -275,7 +279,8 @@ export function registerV4NodeApi(api: Record<string, unknown>, host: V4NodeHost
       goalId: goalId || null,
       goalTitle: goal?.title ?? null,
       rootNodeId: goal?.rootNodeId ?? null,
-      rootPolicy: 'goal-workspace: no auto root; null rootNodeId is normal',
+      rootPolicy:
+        'goal-workspace: no auto root; null rootNodeId is normal; detached=true / parentIds:[] / parentId:null on a rootless goal is a normal top-level node, not an error — check the delivery ledger before blaming topology',
       count: nodes.length,
       nodes,
     }

@@ -155,6 +155,46 @@ function sessionScore(w: WorkSession): number {
   return Math.max(w.lastActiveAt ?? 0, w.createdAt ?? 0) + w.messages.length * 0.001 + w.runs * 0.000001
 }
 
+/**
+ * Monotonic write stamp per WorkSession object written by the work manager. Timestamps are
+ * millisecond-granular: startLoop's running patch often lands in the same millisecond as the
+ * preceding appendMessage, so the score alone cannot tell the newer object from the older one.
+ * The stamp lets mergeWorks keep the newer patch even when scores tie, and reject stale role
+ * snapshots that still point at an older work object.
+ */
+const workWriteSeq = new WeakMap<WorkSession, number>()
+let workWriteCounter = 0
+/** Work ids deleted from the authoritative ledger; a stale role snapshot must not resurrect them. */
+const deletedWorkIds = new Set<string>()
+
+export function markWorkWrite<T extends WorkSession>(work: T): T {
+  workWriteSeq.set(work, ++workWriteCounter)
+  deletedWorkIds.delete(work.id)
+  return work
+}
+
+export function markWorkDeleted(id: string): void {
+  deletedWorkIds.add(id)
+  if (deletedWorkIds.size > 500) {
+    const oldest = deletedWorkIds.values().next().value
+    if (oldest !== undefined) deletedWorkIds.delete(oldest)
+  }
+}
+
+/**
+ * Stamp a work-manager ledger update: unchanged sessions keep their identity (and old stamp),
+ * changed/new session objects receive a fresh monotonic stamp, and removed ids become tombstones.
+ */
+export function markWorksUpdate(prevSessions: WorkSession[], nextSessions: WorkSession[]): WorkSession[] {
+  const prevById = new Map(prevSessions.map((w) => [w.id, w]))
+  const marked = nextSessions.map((w) => (prevById.get(w.id) === w ? w : markWorkWrite(w)))
+  if (prevSessions.length) {
+    const nextIds = new Set(marked.map((w) => w.id))
+    for (const prev of prevSessions) if (!nextIds.has(prev.id)) markWorkDeleted(prev.id)
+  }
+  return marked
+}
+
 export function mergeWorks(current: WorkBucket | undefined, incoming: WorkBucket | undefined, base: WorkBucket | undefined): WorkBucket | undefined {
   if (incoming === base) return current
   if (!current) return incoming
@@ -163,7 +203,18 @@ export function mergeWorks(current: WorkBucket | undefined, incoming: WorkBucket
   for (const w of current.sessions) map.set(w.id, w)
   for (const w of incoming.sessions) {
     const prev = map.get(w.id)
-    if (!prev || sessionScore(w) > sessionScore(prev)) map.set(w.id, w)
+    if (!prev) {
+      if (deletedWorkIds.has(w.id)) continue
+      map.set(w.id, w)
+      continue
+    }
+    const incomingSeq = workWriteSeq.get(w) ?? 0
+    const prevSeq = workWriteSeq.get(prev) ?? 0
+    if (incomingSeq !== prevSeq) {
+      if (incomingSeq > prevSeq) map.set(w.id, w)
+      continue
+    }
+    if (sessionScore(w) > sessionScore(prev)) map.set(w.id, w)
   }
   // Respect explicit deletions in incoming (present in base, absent in incoming, unchanged in current)
   const incomingIds = new Set(incoming.sessions.map((w) => w.id))

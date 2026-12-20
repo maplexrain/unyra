@@ -262,6 +262,12 @@ export interface SandboxOptions {
    * directly into that agent's role layer without going through chat channels.
    */
   agentSchedule?: AgentScheduleOps
+  /**
+   * Observation hook after each sandbox api call resolves. Host-side bookkeeping only (e.g. the
+   * work manager tracks node writes in the current run so host.send can warn when the delivery
+   * ledger omitted them); never alters the api result returned to the model.
+   */
+  onApiResult?: (name: string, args: unknown[], result: unknown) => void
 }
 
 

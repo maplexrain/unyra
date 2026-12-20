@@ -28,7 +28,7 @@ import { deliverInbound } from '../roleWork/dispatch'
 import { roleOfConversation } from '../roleWork/roles'
 import { conversationLink } from '../roleWork/binding'
 import { createWorkEventPublisher, type WorkRunSlot } from './workEventPublisher'
-import { mergeWorks } from '../store/staleGuard'
+import { mergeWorks, markWorksUpdate } from '../store/staleGuard'
 
 /** Merge works / channels / group messages created concurrently by tools while a role turn streams stale snapshots. */
 function mergeConcurrentConversation(cur: Conversation, incoming: Conversation): Conversation {
@@ -101,7 +101,7 @@ export function useAgentSession(deps: {
   const { getLatest, set, workManagersRef, setWorkRuns } = deps
 
   const persist = useCallback(
-    (next: Conversation) => {
+    (next: Conversation, opts?: { authoritativeWorks?: boolean }) => {
       const s = getLatest()
       const cur = s.conversations.find((c) => c.id === next.id)
       /*
@@ -109,8 +109,14 @@ export function useAgentSession(deps: {
        * channels and group messages created by tools during the turn live in the current store;
        * replacing with the stale snapshot would silently drop them (reported as work.create
        * receipt ok but work vanished). Merge those side-written collections instead of replacing.
+       * The work manager's own setWorks writes are authoritative: its snapshot came from the
+       * current store and may intentionally remove a work, so it must not be union-merged.
        */
-      const merged = cur ? mergeConcurrentConversation(cur, next) : next
+      const merged = cur
+        ? opts?.authoritativeWorks
+          ? next
+          : mergeConcurrentConversation(cur, next)
+        : next
       const exists = !!cur
       const conversations = exists
         ? s.conversations.map((c) => (c.id === next.id ? merged : c))
@@ -183,8 +189,10 @@ export function useAgentSession(deps: {
           setWorks: (update) => {
             const cur = conversationById(getLatest(), conversationId)
             if (!cur) return
-            const sessions = update(cur.works?.sessions ?? [])
-            persist({ ...cur, works: sessions.length ? { sessions } : undefined })
+            const prevSessions = cur.works?.sessions ?? []
+            const sessions = update(prevSessions)
+            const marked = markWorksUpdate(prevSessions, sessions)
+            persist({ ...cur, works: marked.length ? { sessions: marked } : undefined }, { authoritativeWorks: true })
           },
           buildSystem: (role, _apiAdditions, work) => {
             const s = loadAgentSettings()

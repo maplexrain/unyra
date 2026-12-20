@@ -96,6 +96,44 @@ describe('WorkInline', () => {
     host.remove()
   })
 
+  it('账本快照仍为空闲 00:00 但有实时轮次时，按运行中计时并给出暂停 / 停止', () => {
+    const { host, root } = render(
+      createElement(WorkInline, {
+        title: '高数学习路线规划',
+        workRef: 'ml-onboarding',
+        source: {
+          sessions: [session({ status: 'idle', runs: 1, runningSince: undefined, runtimeMs: 0 })],
+          live: [
+            {
+              workId: 'w-1',
+              runId: 'r-live',
+              ts: Date.now() - 14_000,
+              parts: [
+                {
+                  type: 'tool',
+                  id: 't1',
+                  name: 'execute',
+                  args: '{"description":"choose_workflow"}',
+                  status: 'running',
+                  result: '',
+                  ok: true,
+                },
+              ],
+            },
+          ],
+        },
+        actions: { onOpen: () => {} },
+      }),
+    )
+    expect(host.textContent).toContain('运行中')
+    expect(host.textContent).toContain('00:14')
+    expect(host.querySelector('button[aria-label="暂停"]')).not.toBeNull()
+    expect(host.querySelector('button[aria-label="停止"]')).not.toBeNull()
+    expect(host.querySelector('button[aria-label="删除"]')).toBeNull()
+    act(() => root.unmount())
+    host.remove()
+  })
+
   it('引用不存在时保留标题与原始 work 名，并给出可读的未找到状态', () => {
     const { host, root } = render(
       createElement(WorkInline, { title: '调研进度', workRef: 'missing', source: { sessions: [], live: [] } }),

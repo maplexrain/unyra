@@ -173,6 +173,17 @@ export function createChatOps(deps: ChatOpsDeps): ChatSandboxApi {
       const outgoingDelivery =
         forwardedDelivery ??
         (channel === 'user' || channel === 'group' ? deps.turnDelivery?.() : undefined)
+      /*
+       * Echo the accepted ledger explicitly: ok:true only means the message was stored. A role that
+       * passed deliveryFrom to a ledger-less work message gets attached:false plus the warning below,
+       * so it can ask work to resend instead of assuming the learner saw a deliverable card.
+       */
+      const deliveryAccepted = {
+        attached: !!outgoingDelivery,
+        files: outgoingDelivery?.files.length ?? 0,
+        sources: outgoingDelivery?.sources.length ?? 0,
+        ...(deliveryWarning ? { fromMissing: true } : {}),
+      }
       // The user channel's references are shown separately by the UI reference bar; the whole quote is no longer repeated into the bubble body;
       // internal recipients on agent / group / work still need the reference context in the body.
       const body =
@@ -207,7 +218,7 @@ export function createChatOps(deps: ChatOpsDeps): ChatSandboxApi {
           ...(outgoingDelivery ? { delivery: outgoingDelivery } : {}),
         })
         deps.appendChannel(deps.conversationId, envelope)
-        return { ok: true, channel, id: envelope.id, ...(deliveryWarning ? { warning: deliveryWarning } : {}) }
+        return { ok: true, channel, id: envelope.id, deliveryAccepted, ...(deliveryWarning ? { warning: deliveryWarning } : {}) }
       }
 
       if (channel === 'group') {
@@ -236,7 +247,9 @@ export function createChatOps(deps: ChatOpsDeps): ChatSandboxApi {
           ...(outgoingDelivery ? { delivery: outgoingDelivery } : {}),
           ...(silent ? { silent: true } : {}),
         })
-        return deliveryWarning && result.ok ? { ...result, warning: deliveryWarning } : result
+        return result.ok
+          ? { ...result, deliveryAccepted, ...(deliveryWarning ? { warning: deliveryWarning } : {}) }
+          : result
       }
 
 /* This turn's collaboration mode: when the role explicitly declares internal_assist, the recipient replies only to itself */
@@ -297,7 +310,7 @@ export function createChatOps(deps: ChatOpsDeps): ChatSandboxApi {
         envelope,
         { silent },
       )
-      return { ok: true, channel, to, id: envelope.id, ...(deliveryWarning ? { warning: deliveryWarning } : {}) }
+      return { ok: true, channel, to, id: envelope.id, deliveryAccepted, ...(deliveryWarning ? { warning: deliveryWarning } : {}) }
     },
   }
 }
