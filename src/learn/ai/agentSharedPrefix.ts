@@ -31,7 +31,7 @@ import {
   ROLE_SPEAKING_STYLE,
   ROLE_WORK_GUIDE,
 } from './roleWorkGuide'
-import { promptBlock } from './promptFrames'
+import { promptBlock, type PromptAssemblyOptions } from './promptFrames'
 
 /**
  * A voice's doc keys = **the groups it actually holds + the top-level functions allowed +
@@ -83,10 +83,17 @@ export const ALL_AGENTS_COMMON_PREFIX = promptBlock('agent_common', AGENT_COMMON
  * and workflow procedures enter the work prompt only, not the role (except the fixed
  * networking plane web / fetch).
  */
-export const SHARED_AGENT_PREFIX = [
-  ALL_AGENTS_COMMON_PREFIX,
-  promptBlock('speaking_style', ROLE_SPEAKING_STYLE),
-  promptBlock('collaboration_rules', ROLE_WORK_GUIDE),
-  promptBlock('channel_rules', ROLE_CHANNEL_GUIDE),
-  promptBlock('compaction_rules', ROLE_COMPACTION_GUIDE),
-].join('\n\n')
+export function roleSharedPrefixFor(opts?: PromptAssemblyOptions): string {
+  return [
+    ALL_AGENTS_COMMON_PREFIX,
+    promptBlock('speaking_style', ROLE_SPEAKING_STYLE),
+    promptBlock('collaboration_rules', ROLE_WORK_GUIDE),
+    promptBlock('channel_rules', ROLE_CHANNEL_GUIDE),
+    // `<compaction_rules>` only applies on the compact turn; ordinary turns skip it
+    opts?.compactTurn === false ? '' : promptBlock('compaction_rules', ROLE_COMPACTION_GUIDE),
+  ]
+    .filter(Boolean)
+    .join('\n\n')
+}
+
+export const SHARED_AGENT_PREFIX = roleSharedPrefixFor()

@@ -202,7 +202,7 @@ export function createWorkManager(deps: WorkManagerDeps): WorkManager {
       // Images / file bodies forwarded by role must be restored with the work history, else the work only sees file names.
       const attachments = await (deps.loadAttachments?.(work.messages) ?? Promise.resolve({ images: new Map(), files: new Map() }))
       outcome = await runWorkTask({
-        system: deps.buildSystem(work.roleId, cfg.apiAdditions),
+        system: deps.buildSystem(work.roleId, cfg.apiAdditions, work),
         workId: work.id,
         messages: work.messages,
         images: attachments.images,

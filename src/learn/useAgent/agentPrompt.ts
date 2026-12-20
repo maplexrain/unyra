@@ -52,6 +52,8 @@ export function assembleTurnEntry(io: {
   conv: Conversation
   /** Which channel this user message came from (history supplements source / timestamp in model context from this) */
   channel?: ChannelStamp
+  /** This turn is the compact / manual-compression round: only then is `<compaction_rules>` injected into the role prompt */
+  compactTurn?: boolean
 }): { conv: Conversation; agentSettings: AgentSettings; teacherSystem: string } {
   const { trimmed, hidden, mark, wfParams, context, quote, attached, assistantId } = io
   const voice = io.voice ?? 'tutor'
@@ -121,7 +123,9 @@ export function assembleTurnEntry(io: {
    */
   touchAgentSkills()
   const teacherSystem = [
-    buildPromptFileSystem(promptAgentId, 'role', agentSettings.promptFiles, agentProfile.prompts ?? []),
+    buildPromptFileSystem(promptAgentId, 'role', agentSettings.promptFiles, agentProfile.prompts ?? [], undefined, {
+      compactTurn: io.compactTurn !== false,
+    }),
     strategyPromptOf(agentProfile, 'role'),
     skillIndexSection(promptAgentId),
   ]

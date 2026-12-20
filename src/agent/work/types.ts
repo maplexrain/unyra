@@ -75,8 +75,8 @@ export interface WorkManagerDeps {
   goalId?: string
   getWorks: () => WorkSession[]
   setWorks: (update: (prev: WorkSession[]) => WorkSession[]) => void
-  /** System prompt rebuilt each turn from the current prompt-file order (no persona); second arg is entity-added API groups */
-  buildSystem: (roleId: AgentProfileId, apiAdditions?: readonly string[]) => string
+  /** System prompt rebuilt each turn from the current prompt-file order (no persona); second arg is entity-added API groups; third is the work session (conditional blocks: file-content task / skills) */
+  buildSystem: (roleId: AgentProfileId, apiAdditions?: readonly string[], work?: WorkSession) => string
   /** Find a user message by messageId in the role conversation (for forwarding) */
   roleMessage: (messageId: string) => ConversationMessage | null
   /** Record an outbound work-channel message in the role's channel log */

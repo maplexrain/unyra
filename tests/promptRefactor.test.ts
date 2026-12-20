@@ -82,7 +82,6 @@ describe('work 提示词语义分区', () => {
       for (const tag of [
         'role',
         'execution_rules',
-        'sandbox_and_tools',
         'delivery_rules',
         'work_role',
         'tool_capabilities',

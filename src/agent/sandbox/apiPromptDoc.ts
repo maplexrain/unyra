@@ -48,10 +48,13 @@ const ALWAYS_CORE = 'help'
 export function renderSplitApiDocumentation(
   allow: ReadonlySet<string>,
   split: ApiPlaneSplit,
-  options: { variableConcise?: boolean } = {},
+  options: { variableConcise?: boolean; collapsedGroups?: readonly string[] } = {},
 ): SplitApiDoc {
   const groups = exposedGroups()
   const core = groups.find((g) => g.key === 'core')
+  const collapsed = new Set(options.collapsedGroups ?? [])
+  const block = (g: ApiGroupDoc, members?: ReadonlySet<string>, concise = false): string =>
+    collapsed.has(g.key) ? renderCollapsedGroupBlock(g) : renderGroupBlock(g, members, concise)
 
   /* ---------- fixed group ---------- */
   // Intersection members theoretically everyone has; still pass them through allow, to avoid rendering a group "promised but not given" if the capability plane changes later
@@ -62,7 +65,7 @@ export function renderSplitApiDocumentation(
   const fixedGroups = groups.filter((g) => g.key !== 'core' && fixedKeys.includes(g.key))
   const fixedBlocks = [
     core ? renderGroupBlock(core, fixedTop, true) : '',
-    ...fixedGroups.map((g) => renderGroupBlock(g, undefined, true)),
+    ...fixedGroups.map((g) => block(g, undefined, true)),
   ]
     .filter(Boolean)
     .join('\n\n')
@@ -78,7 +81,7 @@ export function renderSplitApiDocumentation(
   )
   const variableBlocks = [
     core && variableTop.size ? renderGroupBlock(core, variableTop, options.variableConcise) : '',
-    ...variableGroups.map((g) => renderGroupBlock(g, undefined, options.variableConcise)),
+    ...variableGroups.map((g) => block(g, undefined, options.variableConcise)),
   ]
     .filter(Boolean)
     .join('\n\n')
@@ -114,6 +117,16 @@ function renderGroupBlock(group: ApiGroupDoc, members?: ReadonlySet<string>, con
     const signature = group.key === 'core' ? api.signature : `api.${api.signature}`
     lines.push('- `' + signature + '` — ' + summary + (!concise && api.trap ? '. ' + api.trap : ''))
   }
+  return lines.join('\n')
+}
+
+/** Low-frequency groups collapse to one line; the full signature list stays available via `api.<group>.__help()` */
+function renderCollapsedGroupBlock(group: ApiGroupDoc): string {
+  const lines = ['#### api.' + group.key + ' — ' + group.label]
+  if (group.usage.trim()) lines.push(group.usage.trim().split('\n')[0]!.trim())
+  lines.push(
+    '- `api.' + group.key + '.*` — ' + group.apis.length + ' methods; full signatures: `api.' + group.key + '.__help()`',
+  )
   return lines.join('\n')
 }
 
