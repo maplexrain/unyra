@@ -10,7 +10,7 @@
  * the manager keeps only in-memory state: running handles, injection queue. After the process is killed, running resets to
  * interrupted (normalized on registry load); the injection queue dies with the process.
  */
-import type { AgentPart, ConversationMessage, MessageUsage, WorkOriginContext, WorkSession, WorkStatus } from '../types'
+import type { AgentPart, ConversationMessage, MessageUsage, WorkOriginContext, WorkSession, WorkStatus, WorkTask } from '../types'
 import { createExecuteTools } from '../sandbox/execute'
 import type { AskFormPayload } from '../tools'
 import { buildWorkInboundBody, normalizeRefMessageIds } from '../roleWork/inboundBody'
@@ -57,9 +57,20 @@ interface RunHandle {
 
 export function createWorkManager(deps: WorkManagerDeps): WorkManager {
   const running = new Map<string, RunHandle>()
+  /**
+   * Authoritative task snapshot per work: task.update / task.add / task.list inside one execute
+   * read and write this map first (null = no task yet), avoiding stale props/store snapshots where
+   * an update receipt says 1/6 but the next list still reads 0/6.
+   */
+  const liveTasks = new Map<string, WorkTask | null>()
   let turn: WorkTurnConfig | null = null
 
+  const cacheTask = (workId: string, task: WorkTask | undefined): void => {
+    liveTasks.set(workId, task ?? null)
+  }
+
   const save = (next: WorkSession): void => {
+    cacheTask(next.id, next.task)
     deps.setWorks((prev) => (prev.some((w) => w.id === next.id) ? prev.map((w) => (w.id === next.id ? next : w)) : [...prev, next]))
   }
 
@@ -70,7 +81,14 @@ export function createWorkManager(deps: WorkManagerDeps): WorkManager {
   }
 
   const patch = (id: string, fn: (w: WorkSession) => WorkSession): void => {
-    deps.setWorks((prev) => prev.map((w) => (w.id === id ? fn(w) : w)))
+    deps.setWorks((prev) =>
+      prev.map((w) => {
+        if (w.id !== id) return w
+        const next = fn(w)
+        if (next.task !== w.task) cacheTask(id, next.task)
+        return next
+      }),
+    )
   }
 
   const appendMessage = (id: string, message: ConversationMessage): void => {
@@ -125,8 +143,14 @@ export function createWorkManager(deps: WorkManagerDeps): WorkManager {
     memory: cfg.memory?.(work.id),
     host: hostApi(work.id),
     task: createTaskOps(
-      () => deps.getWorks().find((w) => w.id === work.id)?.task,
-      (task) => patch(work.id, (w) => ({ ...w, task, lastActiveAt: Date.now() })),
+      () => {
+        if (liveTasks.has(work.id)) return liveTasks.get(work.id) ?? undefined
+        return deps.getWorks().find((w) => w.id === work.id)?.task
+      },
+      (task) => {
+        cacheTask(work.id, task)
+        patch(work.id, (w) => ({ ...w, task, lastActiveAt: Date.now() }))
+      },
       () => crypto.randomUUID(),
     ),
     ...(cfg.ask ? { ask: (form: AskFormPayload) => cfg.ask!(work.id, form, running.get(work.id)?.ctrl.signal ?? new AbortController().signal) } : {}),
@@ -307,7 +331,8 @@ export function createWorkManager(deps: WorkManagerDeps): WorkManager {
      * a 6th close still unsubmitted is reported abnormal, no infinite loop. Manual stop / cascade abort do not wake.
      */
     const latestAfterRun = deps.getWorks().find((w) => w.id === work.id) ?? work
-    const openTask = latestAfterRun.task?.status === 'open' ? latestAfterRun.task : null
+    const taskAfterRun = liveTasks.has(work.id) ? liveTasks.get(work.id) ?? undefined : latestAfterRun.task
+    const openTask = taskAfterRun?.status === 'open' ? taskAfterRun : null
     const canWake =
       !handle.stopRequested &&
       !handle.hostAborted &&
@@ -369,13 +394,13 @@ export function createWorkManager(deps: WorkManagerDeps): WorkManager {
   }
 
   /** Sole entry for creating works: api.create and "safe recycle on full context" share the same validation */
-  const createWork = (input?: WorkCreateInput): WorkCallResult => {
+  const createWork = (input?: WorkCreateInput, opts?: { allowNameOfExistingId?: string }): WorkCallResult => {
     const raw = input?.name?.trim()
     if (raw && !NAME_PATTERN.test(raw)) {
       return { ok: false, error: 'Invalid work name: 1-32 chars, must not contain / \\ : * ? " < > |' }
     }
     const name = raw || defaultWorkName(deps.getWorks())
-    if (deps.getWorks().some((w) => w.name === name)) {
+    if (deps.getWorks().some((w) => w.name === name && w.id !== opts?.allowNameOfExistingId)) {
       return { ok: false, error: 'A work named "' + name + '" already exists; choose another name.' }
     }
     const now = Date.now()
@@ -409,7 +434,7 @@ export function createWorkManager(deps: WorkManagerDeps): WorkManager {
         error: 'Work was not persisted to the current session ledger (work.create had no effect); confirm the role session is still in the store, then retry.',
       }
     }
-    return { ok: true, id: work.id, name: work.name }
+    return { ok: true, id: work.id, workId: work.id, name: work.name }
   }
 
   const api = {
@@ -478,6 +503,7 @@ export function createWorkManager(deps: WorkManagerDeps): WorkManager {
         }
       }
       deps.setWorks((prev) => prev.filter((x) => x.id !== w.id))
+      liveTasks.delete(w.id)
       return { ok: true, id: w.id, name: w.name, status: 'stopped' }
     },
 
@@ -494,7 +520,7 @@ export function createWorkManager(deps: WorkManagerDeps): WorkManager {
         return {
           ok: false,
           code: 'WORK_NOT_FOUND',
-          error: 'No work with id "' + input.id + '"; call work.list() to see ids and display names.',
+          error: 'No work with id "' + input.id + '"; call work.list() to see ids and display names. If you just called work.create, pass the returned id/workId verbatim (not a guessed display name).',
         }
       }
       const text = (input.text ?? '').trim()
@@ -601,14 +627,29 @@ export function createWorkManager(deps: WorkManagerDeps): WorkManager {
           }
         }
         const old = w
-        deps.setWorks((prev) => prev.filter((cur) => cur.id !== old.id))
-        const created = createWork({
-          name: old.name,
-          ...(old.nodeId ? { nodeId: old.nodeId } : {}),
-        })
+        /*
+         * Create the replacement first and verify it is visible, then retire the old work: if
+         * creation fails, the old work remains intact instead of the role getting a dangling
+         * receipt id after both deletion and failed creation.
+         */
+        const created = createWork(
+          {
+            name: old.name,
+            ...(old.nodeId ? { nodeId: old.nodeId } : {}),
+          },
+          { allowNameOfExistingId: old.id },
+        )
         if (!created.ok) return created
+        if (!find(created.id!)) {
+          deps.setWorks((prev) => prev.filter((cur) => cur.id !== created.id))
+          return { ok: false, code: 'WORK_CREATE_FAILED', error: 'Replacement work was not persisted; the old work was kept. Retry or create a new work explicitly.' }
+        }
+        deps.setWorks((prev) => prev.filter((cur) => cur.id !== old.id))
+        liveTasks.delete(old.id)
         const fresh = find(created.id!)
-        if (!fresh) return { ok: false, code: 'WORK_DISPATCH_FAILED', error: 'Failed to recycle work; please retry' }
+        if (!fresh) {
+          return { ok: false, code: 'WORK_DISPATCH_FAILED', error: 'Recycled work "' + created.id + '" disappeared from the ledger after retiring "' + old.id + '"; retry work.create explicitly.' }
+        }
         recycledFrom = old.id
         w = fresh
       }
@@ -651,6 +692,7 @@ export function createWorkManager(deps: WorkManagerDeps): WorkManager {
           (text || (workflowTask && !quoted.length ? 'Execute workflow "' + workflowTask.title + '".' : '')),
         roleName,
         referenced: quoted,
+        history: input.history ?? '',
         taskNote,
       })
       const task: ConversationMessage = {
@@ -685,12 +727,19 @@ export function createWorkManager(deps: WorkManagerDeps): WorkManager {
         // parts flush at the turn boundary. Otherwise the already-sent assistant message is pushed back by the new task, and the prefix forks mid-way on next history rebuild.
         handle.injections.push({ text: body, message: task })
         patch(w.id, (cur) => ({ ...cur, lastActiveAt: Date.now() }))
-        return { ok: true, id: w.id, name: w.name, mode: 'queued', ...recycled }
+        return { ok: true, id: w.id, workId: w.id, name: w.name, mode: 'queued', ...recycled }
       }
       appendMessage(w.id, task)
       const latest = deps.getWorks().find((cur) => cur.id === w.id)
-      startLoop(latest ?? { ...w, messages: [...w.messages, task] })
-      return { ok: true, id: w.id, name: w.name, mode: 'started', ...recycled }
+      if (!latest) {
+        return {
+          ok: false,
+          code: 'WORK_DISPATCH_FAILED',
+          error: 'Work "' + w.id + '" disappeared from the session ledger before the turn could start; check the role session store and retry.',
+        }
+      }
+      startLoop(latest)
+      return { ok: true, id: w.id, workId: w.id, name: w.name, mode: 'started', ...recycled }
     },
   }
 

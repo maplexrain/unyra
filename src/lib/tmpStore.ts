@@ -50,6 +50,8 @@ export class TmpVars {
   /** Owning node; only for error messages and debugging, not relied on in logic */
   readonly nodeId: string
   private entries: Record<string, TmpEntry>
+  /** Keys swept as expired in this view; lets lookup report "expired" instead of "never-set" */
+  private readonly expiredKeys = new Set<string>()
   private readonly now: () => number
   private readonly onChange: ((next: Record<string, TmpEntry>) => void) | undefined
 
@@ -61,7 +63,8 @@ export class TmpVars {
     onChange?: (next: Record<string, TmpEntry>) => void
   }) {
     this.nodeId = opts.nodeId ?? ''
-    this.entries = opts.entries ?? {}
+    // Copy the entries table: never mutate the store slice shared with persisted snapshots
+    this.entries = { ...(opts.entries ?? {}) }
     this.now = opts.now ?? (() => Date.now())
     this.onChange = opts.onChange
   }
@@ -75,11 +78,12 @@ export class TmpVars {
     let dirty = false
     for (const [key, entry] of Object.entries(this.entries)) {
       if (expired(entry, now)) {
+        this.expiredKeys.add(key)
         delete this.entries[key]
         dirty = true
       }
     }
-    if (dirty) this.onChange?.(this.entries)
+    if (dirty) this.onChange?.({ ...this.entries })
     return dirty
   }
 
@@ -96,13 +100,26 @@ export class TmpVars {
     return entry.value
   }
 
+  /** Get with miss reason: distinguishes never stored from expired (avoids guessing why a key went missing) */
+  lookup(key: string): { found: true; value: unknown } | { found: false; reason: 'never-set' | 'expired' } {
+    const raw = this.entries[key]
+    if (raw && expired(raw, this.now())) {
+      this.prune()
+      return { found: false, reason: 'expired' }
+    }
+    this.prune()
+    const entry = this.entries[key]
+    if (!entry) return { found: false, reason: this.expiredKeys.has(key) ? 'expired' : 'never-set' }
+    return { found: true, value: entry.value }
+  }
+
   has(key: string): boolean {
     this.prune()
     return key in this.entries
   }
 
   /** Write one entry. value is deep-copied before storing, so later caller changes do not affect the saved copy */
-  set(key: string, value: unknown, ttlMs?: number): void {
+  set(key: string, value: unknown, ttlMs?: number): { chars: number; remainingMs: number | null } {
     this.prune()
     if (!key.trim()) throw new Error('key 不能为空')
     const chars = sizeOf(value)
@@ -113,20 +130,24 @@ export class TmpVars {
     const ttl = typeof ttlMs === 'number' && Number.isFinite(ttlMs) ? Math.floor(ttlMs) : 0
     if (ttl < 0) throw new Error('ttlMs 不能为负数')
     const now = this.now()
+    const remainingMs = ttl > 0 ? ttl : null
+    this.expiredKeys.delete(key)
     this.entries[key] = {
       value: structuredClone(value),
       expiresAt: ttl > 0 ? now + ttl : 0,
       createdAt: now,
     }
-    this.onChange?.(this.entries)
+    this.onChange?.({ ...this.entries })
+    return { chars, remainingMs }
   }
 
   /** Delete one entry; returns whether it existed originally (expired counts as absent) */
   del(key: string): boolean {
     this.prune()
+    this.expiredKeys.delete(key)
     if (!(key in this.entries)) return false
     delete this.entries[key]
-    this.onChange?.(this.entries)
+    this.onChange?.({ ...this.entries })
     return true
   }
 
@@ -136,7 +157,8 @@ export class TmpVars {
     const n = Object.keys(this.entries).length
     if (n) {
       this.entries = {}
-      this.onChange?.(this.entries)
+      this.expiredKeys.clear()
+      this.onChange?.({ ...this.entries })
     }
     return n
   }

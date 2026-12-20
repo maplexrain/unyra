@@ -30,9 +30,10 @@ const FOLD_TAIL_CHARS = 100
 export function foldNodes(v: unknown, seen: Set<unknown> = new Set(), isRoot: boolean = true): unknown {
   if (!v || typeof v !== 'object') {
     if (typeof v === 'string' && !isRoot && v.length > MAX_NESTED_STRING_CHARS && !v.startsWith('data:image/')) {
+      const tailStart = v.length - FOLD_TAIL_CHARS
       return (
         v.slice(0, FOLD_HEAD_CHARS) +
-        `\n... [folded: field content ${v.length} chars total; kept first ${FOLD_HEAD_CHARS} / last ${FOLD_TAIL_CHARS}, not persisted. Read in chunks or narrow the query for full text] ...\n` +
+        `\n... [folded: field content ${v.length} chars total; kept first ${FOLD_HEAD_CHARS} / last ${FOLD_TAIL_CHARS}, not persisted. Fold threshold: ${MAX_NESTED_STRING_CHARS} chars per nested string; totalChars=${v.length}; shownRanges=[0-${FOLD_HEAD_CHARS},${tailStart}-${v.length}]; nextOffset=${MAX_NESTED_STRING_CHARS} — call api.files.read(path, { offset }) in ${MAX_NESTED_STRING_CHARS}-char chunks, or narrow the query for full text] ...\n` +
         v.slice(-FOLD_TAIL_CHARS)
       )
     }

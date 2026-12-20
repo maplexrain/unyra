@@ -440,7 +440,8 @@ export function taskWakeReminder(task: WorkTask, attempt: number, max: number): 
     pending.length
       ? 'Incomplete todos: ' + pending.map((todo) => '#' + todo.index + ' ' + todo.title).join('; ')
       : 'All todos are complete; call api.task.submit() now.',
-    'Do not treat an unsubmitted task as delivered; keep working and submit after all todos are complete.',
+    'This is an automatic completion reminder, not a reply to your last question; if you were waiting for the role to answer an alignment question, check whether a newer reply exists in the conversation, otherwise continue or report the blocker in delivery and submit when done.',
+    'A task.update receipt is authoritative; call api.task.list() only if you need the full current state.',
   ].join('\n')
 }
 
