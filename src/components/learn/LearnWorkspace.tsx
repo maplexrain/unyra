@@ -1212,7 +1212,7 @@ export default function LearnWorkspace({
   })
 
   /* ---------- Paper / lesson files: card summaries take .exam.xml / .lesson.xml as the source of truth, backfilled into cache in the background ---------- */
-  useFileContentHydration({ store, set })
+  useFileContentHydration({ store, set, getLatest })
 
   const handleOutlineFocusHandled = useCallback(() => setOutlineFocus(null), [])
   const { makeWebNode, makeFileNode, ensureWebNode, patchFileNode } = useTabNodeActions({

@@ -18,12 +18,14 @@ export const MAX_RESULT_CHARS = 32_000
 export const MAX_LOGGED_CALLS = 40
 
 /** How long after api.ask is shown, with **no user action at all**, it times out (any action renews it, see lib/userActivity) */
-export const ASK_IDLE_TIMEOUT_MS = 60_000
+export const ASK_IDLE_TIMEOUT_MS = 25_000
 
 /**
  * Hard deadline for the ask bubble: counted from when it is shown, not renewed by keyboard
  * input; paused while the hover is over the bubble (the user is filling it in, see askTimers
  * pause/resume in useAgent/toolRig).
  * The UI countdown bar and the host timer share this one number; it lapses once the time is up.
+ * 25s keeps the user time to answer a blocking question without stalling an autonomous work
+ * (the 15:56 feedback measured one ask blocking 60s in a 16m task).
  */
-export const ASK_BUBBLE_TTL_MS = 60_000
+export const ASK_BUBBLE_TTL_MS = 25_000

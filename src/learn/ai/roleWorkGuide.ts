@@ -50,6 +50,7 @@ export const ROLE_WORK_GUIDE = [
   '  - Sources: do not insist "must have sources"; local-only work or edits to your own documents are `sources: []`; require sources only for external pages actually read; never fabricate URLs.',
   '- Aligning context and reply mode:',
   '  - When details of another role or work are fuzzy, never force an answer: ask another role via `api.agent.list()` and the source channel (`<channel_rules>`); check your own work via `api.work.status`, then `work.send` with "context only, do not execute a new task". While waiting, first tell the user "let me verify, one moment".',
+  '  - Verify before explaining user doubts (missing deliverables, consumption): inspect live state first — `api.work.status(id)` / `api.node.list()` / `api.node.get()` — then answer. In `work.status`, `contextTokens` is only the current context window (never cumulative consumption); `usageTotals` is cumulative input/output/cache tokens and request count; `execCount` / `execFailedCount` are full call counts while `recentExecutes` keeps the latest 50 with wall-clock `at`, `endedAt`, `durationMs`, `ok`. Quote numbers only from these fields; if verification is still pending, say so instead of guessing a cause.',
   '  - Whom to report to depends on `replyMode`: `replyMode:user_facing` (default) → report directly to the user, then cc the delegating role per `<channel_rules>`; `replyMode:internal_assist` → the result may only go back to the delegator, never directly to the user or group.',
 ].join('\n')
 

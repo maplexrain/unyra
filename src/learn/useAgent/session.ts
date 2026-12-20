@@ -28,6 +28,56 @@ import { deliverInbound } from '../roleWork/dispatch'
 import { roleOfConversation } from '../roleWork/roles'
 import { conversationLink } from '../roleWork/binding'
 import { createWorkEventPublisher, type WorkRunSlot } from './workEventPublisher'
+import { mergeWorks } from '../store/staleGuard'
+
+/** Merge works / channels / group messages created concurrently by tools while a role turn streams stale snapshots. */
+function mergeConcurrentConversation(cur: Conversation, incoming: Conversation): Conversation {
+  const works = mergeWorks(cur.works, incoming.works, undefined)
+  const channels = mergeChannelCollections(cur.channels, incoming.channels)
+  return {
+    ...incoming,
+    ...(works ? { works } : {}),
+    ...(channels ? { channels } : {}),
+  }
+}
+
+function mergeChannelCollections<T extends { id?: string }>(cur: T[] | undefined, incoming: T[] | undefined): T[] | undefined {
+  if (!cur?.length) return incoming
+  if (!incoming?.length) return cur
+  const map = new Map<string, T>()
+  for (const item of cur) if (item.id) map.set(item.id, item)
+  for (const item of incoming) {
+    if (!item.id) continue
+    const prev = map.get(item.id)
+    if (!prev) {
+      map.set(item.id, item)
+      continue
+    }
+    const stamp = (v: T): number => Number((v as { updatedAt?: number; createdAt?: number; at?: number }).updatedAt ?? (v as { createdAt?: number }).createdAt ?? (v as { at?: number }).at ?? 0)
+    if (stamp(item) > stamp(prev)) map.set(item.id, item)
+  }
+  // Keep current-only items first (in order), then any incoming items we did not have; if incoming is
+  // the intended latest ordering (messages), prefer incoming order while retaining current-only entries.
+  const ordered: T[] = []
+  const seen = new Set<string>()
+  for (const item of incoming) {
+    if (!item.id) {
+      ordered.push(item)
+      continue
+    }
+    const picked = map.get(item.id) ?? item
+    if (seen.has(item.id)) continue
+    seen.add(item.id)
+    ordered.push(picked)
+  }
+  for (const item of cur) {
+    if (item.id && !seen.has(item.id)) {
+      seen.add(item.id)
+      ordered.push(map.get(item.id) ?? item)
+    }
+  }
+  return ordered
+}
 
 export { workEventSlot } from './workEventPublisher'
 export type { WorkRunSlot } from './workEventPublisher'
@@ -53,9 +103,17 @@ export function useAgentSession(deps: {
   const persist = useCallback(
     (next: Conversation) => {
       const s = getLatest()
-      const exists = s.conversations.some((c) => c.id === next.id)
+      const cur = s.conversations.find((c) => c.id === next.id)
+      /*
+       * Role streaming persists whole conversation snapshots captured before tool calls. Works,
+       * channels and group messages created by tools during the turn live in the current store;
+       * replacing with the stale snapshot would silently drop them (reported as work.create
+       * receipt ok but work vanished). Merge those side-written collections instead of replacing.
+       */
+      const merged = cur ? mergeConcurrentConversation(cur, next) : next
+      const exists = !!cur
       const conversations = exists
-        ? s.conversations.map((c) => (c.id === next.id ? next : c))
+        ? s.conversations.map((c) => (c.id === next.id ? merged : c))
         : [...s.conversations, next]
       set({ ...s, conversations })
     },

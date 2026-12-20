@@ -45,19 +45,18 @@ export async function transferPendingImages(
   pending: PendingImage[],
 ): Promise<{ images: MessageImage[]; error?: string }> {
   const images: MessageImage[] = []
-  let store = getLatest()
   let error: string | undefined
   for (const [i, p] of pending.entries()) {
-    const res = await saveStaticImage(store, goalId, p.file, i)
+    const res = await saveStaticImage(getLatest(), goalId, p.file, i)
     if (res.ok) {
       images.push(res.image)
-      // Two images with identical content in the same batch (same fingerprint) get one shared resource; addResource overwrites by uuid
-      store = addResource(store, goalId, res.resource)
+      // Two images with identical content in the same batch (same fingerprint) get one shared resource; addResource overwrites by uuid.
+      // Re-read latest after the await: accumulating an old snapshot would roll back concurrent agent/work nodes.
+      set(addResource(getLatest(), goalId, res.resource))
     } else {
       error = res.error
     }
   }
-  if (images.length) set(store)
   return { images, error }
 }
 
@@ -81,8 +80,6 @@ export async function transferPendingFiles(
   pending: PendingFile[],
 ): Promise<{ files: MessageFile[]; error?: string }> {
   const files: MessageFile[] = []
-  let store = getLatest()
-  let changed = false
   let error: string | undefined
   for (const p of pending) {
     if (p.image) continue
@@ -90,21 +87,20 @@ export async function transferPendingFiles(
       files.push({ name: p.name, bytes: p.bytes, binary: true, ...(p.path ? { path: p.path } : {}) })
       continue
     }
-    const res = await saveStaticText(store, goalId, p.name, p.text)
+    const res = await saveStaticText(getLatest(), goalId, p.name, p.text)
     if (!res.ok) {
       error = res.error
       continue
     }
-    // Sending the same content again yields the same resource (fingerprint dedup); addResource overwrites by uuid
-    store = addResource(store, goalId, res.resource)
-    changed = true
+    // Sending the same content again yields the same resource (fingerprint dedup); addResource overwrites by uuid.
+    // Apply to the latest store each iteration (do not write an old snapshot back).
+    set(addResource(getLatest(), goalId, res.resource))
     files.push({
       ...res.file,
       ...(p.truncated ? { truncated: true } : {}),
       ...(p.path ? { path: p.path } : {}),
     })
   }
-  if (changed) set(store)
   return { files, error }
 }
 

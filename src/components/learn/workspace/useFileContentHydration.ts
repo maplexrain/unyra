@@ -14,6 +14,7 @@ import type { NodeRecord } from '../../../learn/v4/types'
 import { syncExamFileNode } from '../../../learn/v4/examFileSync'
 import { syncLessonFileNode } from '../../../learn/v4/lessonFileSync'
 import { syncSuperdocFileNode } from '../../../learn/v4/superdocFileSync'
+import { rebaseSyncedNode } from '../../../learn/ops/assemble'
 
 type Syncable = NodeRecord<'file'> & { __kind: 'exam' | 'lesson' | 'superdoc' }
 
@@ -58,14 +59,18 @@ function syncJob(job: Syncable, store: LearnStore) {
 export function useFileContentHydration({
   store,
   set,
+  getLatest,
 }: {
   store: LearnStore
   set: (s: LearnStore) => void
+  /** Fresh store reader; without it the render-time ref is used (legacy callers/tests) */
+  getLatest?: () => LearnStore
 }): void {
   const seen = useRef(new Map<string, string>())
   const running = useRef(new Set<string>())
   const latest = useRef(store)
   latest.current = store
+  const readLatest = (): LearnStore => (getLatest ? getLatest() : latest.current)
   const alive = useRef(true)
 
   useEffect(() => {
@@ -97,7 +102,7 @@ export function useFileContentHydration({
            * other nodes, and writing back an old snapshot would overwrite those changes. Skip if the
            * node was deleted.
            */
-          const current = latest.current
+          const current = readLatest()
           if (!current.nodes[queued.id]) continue
           let result = await syncJob(queued, current)
           /*
@@ -105,8 +110,8 @@ export function useFileContentHydration({
            * is stale, do not write the old store back (it would overwrite that edit); redo the sync
            * on the latest store.
            */
-          if (result.ok && latest.current !== current) {
-            const fresh = latest.current
+          if (result.ok && readLatest() !== current) {
+            const fresh = readLatest()
             if (!fresh.nodes[queued.id]) continue
             result = await syncJob(queued, fresh)
           }
@@ -116,10 +121,16 @@ export function useFileContentHydration({
            * must not permanently mark the node 'synced'.
            */
           if (result.ok) {
-            const fresh = latest.current.nodes[queued.id]
+            const live = readLatest()
+            const fresh = live.nodes[queued.id]
             const freshJob = fresh ? syncableOf(fresh) : null
             seen.current.set(queued.id, freshJob ? signatureOf(freshJob) : signature)
-            if (alive.current && result.changed) set(result.store)
+            if (alive.current && result.changed) {
+              // Rebase only the synced node onto the live store: a whole-store write would roll back
+              // nodes created by agent/work while the file read was in flight.
+              const rebased = rebaseSyncedNode(live, result.store, queued.id)
+              if (rebased) set(rebased)
+            }
           }
         } catch {
           // If the file cannot be read / the XML is broken, do not let the background effect interrupt the canvas; there is an explicit sync before starting an exam.

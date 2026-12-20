@@ -274,10 +274,23 @@ export function createTaskOps(
     return task && task.status === 'open' ? task : null
   }
 
-  const noOpen = (): TaskMutationResult => ({
-    ok: false,
-    error: 'No open task right now; call task.create first, or wait for a new task to be assigned.',
-  })
+  const noOpen = (): TaskMutationResult => {
+    const task = getTask()
+    if (task && task.status === 'submitted') {
+      return {
+        ok: false,
+        status: 'submitted',
+        progress: progressOf(task),
+        error:
+          'Task "' +
+          task.title +
+          '" is already submitted (closed' +
+          (task.forced ? ' automatically on delivery' : '') +
+          '); todos can no longer be edited. Call task.list() to see the final state, or task.create for a new task.',
+      }
+    }
+    return { ok: false, error: 'No open task right now; call task.create first, or wait for a new task to be assigned.' }
+  }
 
   return {
     create: (input) => {
@@ -423,14 +436,27 @@ export function createTaskOps(
 }
 
 /**
- * Close an open task outside task.submit (delivery already counts as the task's close). Keeps
- * unfinished todos as-is and records `forced: true` when any remain, so the ledger stays honest.
+ * Close an open task outside task.submit (delivery already counts as the task's close).
+ * Remaining todos are marked done with an explicit auto-close comment (so task.list never shows
+ * a submitted task with unchecked items), and `forced: true` records that some were auto-closed.
  */
 export function autoSubmitTask(task: WorkTask | undefined, at = Date.now()): WorkTask | null {
   if (!task || task.status !== 'open') return null
   const pending = task.todos.filter((todo) => !todo.flag).length
+  const todos = pending
+    ? task.todos.map((todo) =>
+        todo.flag
+          ? todo
+          : {
+              ...todo,
+              flag: true,
+              comment: (todo.comment ? todo.comment + ' ' : '') + '[auto-closed on delivery]',
+            },
+      )
+    : task.todos
   return {
     ...task,
+    todos,
     status: 'submitted',
     submittedAt: at,
     ...(pending ? { forced: true } : {}),
