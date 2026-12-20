@@ -68,14 +68,17 @@ export function installFiles(api: Record<string, unknown>, opts: SandboxOptions,
     if (/^[A-Za-z]:\//.test(p) || p.startsWith('/')) {
       return p
     }
-    // Relative aliases: @files/… / @workspace/… / @goal/… / @workspaces/…
+    // Relative aliases: @files/… / @goal/… (legacy @workspace/… canonicalizes to @files/…)
     if (p.startsWith('@')) {
       const paths = opts.paths?.()
-      const rel = resolveAliasUserRel(p, { goalId: paths?.goalId ?? null, nodeId: paths?.nodeId ?? null })
+      const rel = resolveAliasUserRel(p, { goalId: paths?.goalId ?? null })
       if (rel) {
         const abs = userAbsPath(rel)
         if (abs) return abs.replace(/\\/g, '/')
       }
+      // An unknown @alias must fail loudly: falling through to userAbsPath would create
+      // garbage directories such as users/<uid>/@workspace/.
+      throw new Error(`Unknown path alias: ${p}; use @files/…`)
     }
     // A path explicitly starting with users/ already carries the relative-root prefix
     if (p.startsWith('users/')) {
@@ -142,7 +145,7 @@ export function installFiles(api: Record<string, unknown>, opts: SandboxOptions,
         const title = curDoc.ref.title
         return { ok: true, path: resolveSandboxedPath(`docs/${label}/${title}.md`) }
       }
-      return { ok: false, error: 'No file path given and no active teaching node; pass an explicit file path (e.g. "docs/..." or check via api.workspace.list())' }
+      return { ok: false, error: 'No file path given and no active teaching node; pass an explicit @files/... path' }
     }
     return { ok: true, path: resolveSandboxedPath(trimmed) }
   }
@@ -404,8 +407,8 @@ export function installFiles(api: Record<string, unknown>, opts: SandboxOptions,
    * The workflow should not create a node per image: first compose images belonging to one
    * article into a PDF in reading order, then hang one PDF file node in the topology. Images
    * accept PNG/JPEG bytes only; order is the argument order. Form:
-   * api.files.imagesToPdf({ images: ['@workspace/p1.png', …], output:
-   * '@workspace/article.pdf', title: '…' }).
+   * api.files.imagesToPdf({ images: ['@files/p1.png', …], output:
+   * '@files/article.pdf', title: '…' }).
    */
   wrapApi(api, 'files.imagesToPdf', async (args) => {
     const first = args[0]

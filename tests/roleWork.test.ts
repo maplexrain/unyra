@@ -375,7 +375,7 @@ describe('work.send 与交付', () => {
       },
     ])
     const delivery = {
-      files: [{ path: 'docs/brief.md', action: 'created', note: '简报' }],
+      files: [{ path: '@files/brief.md', action: 'created', note: '简报' }],
       sources: [{ title: '官方文档', url: 'https://example.com/spec' }],
     }
     const calls: string[] = []
@@ -400,7 +400,7 @@ describe('work.send 与交付', () => {
     expect(deliveries[0]!.delivery).toEqual(delivery)
     expect(deliveries[0]!.text).toContain('带账交付')
     expect(deliveries[0]!.text).toContain('[Delivery manifest]')
-    expect(deliveries[0]!.text).toContain('docs/brief.md')
+    expect(deliveries[0]!.text).toContain('@files/brief.md')
     expect(deliveries[0]!.text).toContain('deliveryFrom')
   })
 
@@ -455,12 +455,12 @@ describe('work.send 与交付', () => {
           const delivery = second
             ? {
                 files: [
-                  { path: 'docs/a.md', action: 'created' as const },
-                  { path: 'docs/b.md', action: 'created' as const },
+                  { path: '@files/a.md', action: 'created' as const },
+                  { path: '@files/b.md', action: 'created' as const },
                 ],
                 sources: [],
               }
-            : { files: [{ path: 'docs/a.md', action: 'created' as const }], sources: [] }
+            : { files: [{ path: '@files/a.md', action: 'created' as const }], sources: [] }
           return { ok: true, value: await req.callApi('host.send', [{ text: second ? '第二次交付' : '第一次交付', delivery }]), ms: 1 }
         },
       }) as SandboxOptions
@@ -473,12 +473,12 @@ describe('work.send 与交付', () => {
     await tick()
     await tick()
 
-    expect(works()[0]!.delivery?.files.map((f) => f.path)).toEqual(['docs/a.md', 'docs/b.md'])
+    expect(works()[0]!.delivery?.files.map((f) => f.path)).toEqual(['@files/a.md', '@files/b.md'])
     expect(deliveries).toHaveLength(2)
-    expect(deliveries[0]!.delivery?.files.map((f) => f.path)).toEqual(['docs/a.md'])
-    expect(deliveries[1]!.delivery?.files.map((f) => f.path)).toEqual(['docs/b.md'])
-    expect(deliveries[1]!.text).toContain('docs/b.md')
-    expect(deliveries[1]!.text).not.toContain('docs/a.md')
+    expect(deliveries[0]!.delivery?.files.map((f) => f.path)).toEqual(['@files/a.md'])
+    expect(deliveries[1]!.delivery?.files.map((f) => f.path)).toEqual(['@files/b.md'])
+    expect(deliveries[1]!.text).toContain('@files/b.md')
+    expect(deliveries[1]!.text).not.toContain('@files/a.md')
   })
 
   it('运行中补任务：任务消息排在当前 assistant 之后，不会改写已有前缀', async () => {

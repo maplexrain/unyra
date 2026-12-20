@@ -133,7 +133,7 @@ export const v4FlatGraph: MigrationScript = {
     '嵌套 notes[] / superdocs[] / outline / exam.nodeId → 统一 edges',
     'o: 前缀换成纯 UUID（映射记进 manifest.legacyIdMap）',
     '分账本 edges 合并成一张边表；坐标键按 id 映射',
-    'static / images / files / workspace 搬到 UUID 目录',
+    'static / images / files 与遗留产物文件搬到 UUID 目录',
   ],
   async migrate(ctx: MigrationContext): Promise<MigrationStepResult> {
     const modifiedFiles: string[] = []

@@ -2,7 +2,8 @@ import type { LearnStore, ProjectNodeEntity, TabRef } from '../../../learn/types
 import { notesOf, nodeById } from '../../../learn/v4/view'
 import { focusedTab } from '../../../learn/groups'
 import { tabNodeId, fileNameOf as localFileNameOf } from '../../../learn/tabs'
-import { wsRevealOfAbs, wsRefOfRel, wsRelOf } from '../../../learn/workspace'
+import { resolveAliasUserRel } from '../../../learn/pathAliases'
+import { goalFilesDir } from '../../../learn/v4/paths'
 import { resolveProjectRoot } from '../../../learn/v4/projectView'
 import { getAllNodes, getNodesByKind } from '../../../learn/v4/selectors'
 import { readLocalFile } from '../../../lib/localFiles'
@@ -76,19 +77,6 @@ export async function resolveQuoteTarget(
     }
 
     if (content === null) return null
-
-    // Build a valid TabRef
-    const reveal = wsRevealOfAbs(s, absP, uPrefix ?? null)
-    if (reveal) {
-      return { content, tabRef: { kind: 'ws', nodeId: reveal.nodeId, seg: reveal.rel } }
-    }
-    if (uPrefix && absP.startsWith(uPrefix)) {
-      const rel = absP.slice(uPrefix.length).replace(/^[\/]+/, '')
-      const wsRef = wsRefOfRel(s, rel)
-      if (wsRef) {
-        return { content, tabRef: wsRef }
-      }
-    }
     return {
       content,
       tabRef: { kind: 'local', path: absP, title: localFileNameOf(absP) },
@@ -137,31 +125,20 @@ export async function resolveQuoteTarget(
     }
 
     const relPath = variant.replace(/^\.\//, '')
-    const relWithoutWs = relPath.startsWith('workspace/') ? relPath.slice('workspace/'.length) : relPath
+    const relWithoutWs = relPath.startsWith('workspace/') ? relPath.slice('workspace/'.length) : relPath.replace(/^@(?:files|workspace|workspaces)\//i, '')
 
-    // 3. Check the node workspace directory (workspace/)
-    for (const nid of relevantNodeIds) {
-      const wsRel = wsRelOf(s, nid)
-      if (!wsRel) continue
-
-      const candidateRels = [
-        `${wsRel}/${relWithoutWs}`,
-        `${wsRel.replace(/\/workspace$/, '')}/${relPath}`,
-      ]
-      for (const cr of candidateRels) {
-        try {
-          const txt = await readUserText(cr)
-          if (txt !== null) {
-            const wsRef = wsRefOfRel(s, cr) ?? { kind: 'ws', nodeId: nid, seg: relWithoutWs }
-            return { content: txt, tabRef: wsRef }
-          }
-        } catch {}
-        if (uPrefix) {
-          const absP = `${uPrefix}/${cr}`
-          const absRes = await tryReadAbs(absP)
-          if (absRes) return absRes
+    // 3. Goal files area: alias form or goal-relative file path
+    const aliasRel = resolveAliasUserRel(variant, { goalId: s.activeGoalId })
+    const fileRels = [aliasRel, activeGoal ? `${goalFilesDir(activeGoal.id)}/${relWithoutWs}` : null]
+      .filter((rel): rel is string => Boolean(rel))
+    for (const cr of new Set(fileRels)) {
+      try {
+        const txt = await readUserText(cr)
+        if (txt !== null) {
+          const absP = uPrefix ? `${uPrefix}/${cr}` : cr
+          return { content: txt, tabRef: { kind: 'local', path: absP, title: localFileNameOf(absP) } }
         }
-      }
+      } catch {}
     }
 
     // 4. Check declared project nodes (Project Nodes)
@@ -200,8 +177,6 @@ export async function resolveQuoteTarget(
       try {
         const txt = await readUserText(dur)
         if (txt !== null) {
-          const wsRef = wsRefOfRel(s, dur)
-          if (wsRef) return { content: txt, tabRef: wsRef }
           const absP = uPrefix ? `${uPrefix}/${dur}` : dur
           return { content: txt, tabRef: { kind: 'local', path: absP, title: localFileNameOf(absP) } }
         }

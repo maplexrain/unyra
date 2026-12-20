@@ -125,6 +125,7 @@ describe('交付账回执与提示词回归（16:45 反馈）', () => {
   it('work 创建了 doc 节点却省略 delivery 时：回执 attached=false + missingNodeWrites + 明确警告；带上后警告消失', () => {
     let work = makeWork({ status: 'running' })
     const writes = new Map<string, WorkNodeWrite>()
+    let resolveNodePath = false
     const api = createWorkHostApi('w1', {
       getWork: () => work,
       markDelivered: () => {},
@@ -133,6 +134,7 @@ describe('交付账回执与提示词回归（16:45 反馈）', () => {
       },
       deliverToRole: () => {},
       nodeWrites: () => [...writes.values()],
+      nodePath: (id) => (resolveNodePath ? `@docs/${id}` : undefined),
     })
     collectNodeWrite(writes, 'node.create', {
       ok: true,
@@ -147,10 +149,11 @@ describe('交付账回执与提示词回归（16:45 反馈）', () => {
     ])
     expect(String(res.warnings?.join(' '))).toContain('Delivery ledger omitted node artifacts')
 
+    resolveNodePath = true
     const res2 = api.send({
       text: '补上交付清单',
       delivery: {
-        files: [{ path: '高数学习路线规划/高等数学学习路线', action: 'created', nodeId: 'doc-1' }],
+        files: [{ path: '@docs/doc-1', action: 'created' }],
         sources: [{ title: '来源', url: 'https://example.com/a' }],
       },
     }) as Record<string, any>

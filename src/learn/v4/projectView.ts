@@ -77,7 +77,7 @@ function normalizeRelSegs(rel: string): string[] | null {
 export function resolveProjectRoot(store: LearnStore, entity: ProjectNodeEntity): string | null {
   const raw = canonicalProjectPath(entity.path)
   if (!raw) return null
-  const ref = resolveProjectPathRef(raw, { goalId: entity.goalId, nodeId: entity.id })
+  const ref = resolveProjectPathRef(raw, { goalId: entity.goalId })
   if (ref) {
     if (ref.kind === 'absolute') return ref.path
     const withUser = userPath(ref.path)

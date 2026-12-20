@@ -1,6 +1,5 @@
 import type { Server as HttpServer } from 'node:http'
 import { WebSocketServer, type WebSocket } from 'ws'
-import { onWsChange } from '../electron/storage/ws'
 
 let wss: WebSocketServer | null = null
 const clients = new Set<WebSocket>()
@@ -30,11 +29,6 @@ export function initWebSocketServer(server: HttpServer): void {
         // Ignore non-JSON frames
       }
     })
-  })
-
-  // Listen for underlying workspace directory changes and push a unified RPC event to all clients
-  onWsChange(() => {
-    broadcastRpcEvent('ws:changed')
   })
 }
 

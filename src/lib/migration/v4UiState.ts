@@ -62,9 +62,10 @@ export async function rewriteUiState(
         ...(typeof r.goalId === 'string' && r.goalId ? { goalId: r.goalId } : {}),
       }
     }
-    if (kind === 'teach' || kind === 'ws') {
+    if (kind === 'teach') {
       return { ...r, nodeId: mapId(r.nodeId) }
     }
+    if (kind === 'ws') return null
     return r
   }
 

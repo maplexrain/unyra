@@ -3,8 +3,8 @@
  * The work manager feeds the resulting ledger to host.send so a delivery that created a doc/file
  * node but omitted `delivery` gets a loud warning instead of a silent `ok:true`.
  */
-import { parentsOf } from '../../learn/v4/graph'
 import type { V4NodeHost } from '../../learn/v4/nodeHost'
+import { canonicalFileUrl, isAbsolutePath, parseAlias } from '../../learn/pathAliases'
 import type { WorkNodeWrite } from './types'
 
 function asRecord(v: unknown): Record<string, unknown> {
@@ -53,28 +53,38 @@ export function collectNodeWrite(ledger: Map<string, WorkNodeWrite>, name: strin
   }
 }
 
-/** Data-tree title path for a node id (goal title / ancestors / node title); undefined when unknown. */
-export function nodeTitlePath(nodes: V4NodeHost | undefined, id: string): string | undefined {
+export interface NodeDeliveryRef {
+  path: string
+  goalId?: string
+}
+
+/**
+ * Real delivery path for a node id:
+ * - teaching documents (and node-only artifacts) use the `@docs/<nodeId>` alias;
+ * - file nodes use their actual file path (`@files/…` or absolute) so the content browser opens
+ *   the settled file and its viewer;
+ * undefined when the node no longer exists.
+ */
+export function nodeDeliveryPath(nodes: V4NodeHost | undefined, id: string): NodeDeliveryRef | undefined {
   if (!nodes) return undefined
   try {
     const slice = nodes.slice()
     const node = slice.nodes[id]
     if (!node) return undefined
-    const titles: string[] = [node.title]
-    const seen = new Set<string>([node.id])
-    let current = node
-    for (;;) {
-      const parentId = parentsOf(slice, current.id)[0]
-      if (!parentId || seen.has(parentId)) break
-      const parent = slice.nodes[parentId]
-      if (!parent) break
-      titles.unshift(parent.title)
-      seen.add(parentId)
-      current = parent
+    const goalId = node.goalId || undefined
+    if (node.kind === 'file') {
+      const data = node.data as unknown as { url?: unknown; fileKind?: unknown }
+      const url = typeof data.url === 'string' ? data.url.trim() : ''
+      if (data.fileKind !== 'web' && url && !/^https?:\/\//i.test(url)) {
+        const canon = canonicalFileUrl(url)
+        if (isAbsolutePath(canon)) return { path: canon }
+        if (parseAlias(canon)?.rest) {
+          return { path: canon, ...(goalId ? { goalId } : {}) }
+        }
+      }
+      return { path: `@docs/${node.id}`, ...(goalId ? { goalId } : {}) }
     }
-    const goal = slice.goals.find((g) => g.id === node.goalId)
-    if (goal?.title && titles[0] !== goal.title) titles.unshift(goal.title)
-    return titles.join('/')
+    return { path: `@docs/${node.id}`, ...(goalId ? { goalId } : {}) }
   } catch {
     return undefined
   }

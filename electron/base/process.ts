@@ -150,34 +150,12 @@ export async function baseProcessCreate(opts: BaseProcessCreateOpts): Promise<Ba
   const finalCwdRaw = path.isAbsolute(rawCwd) ? path.resolve(rawCwd) : path.resolve(currentRoot(), rawCwd)
   let finalCwd = finalCwdRaw
   if (!existsSync(finalCwd)) {
-    // Smart tolerance: agents often miss the /workspace/ layer when assembling paths (e.g. writing docs/target/node/subproject without workspace)
-    let detectedWorkspacePath: string | null = null
-    const parts = finalCwd.split(path.sep)
-    const docsIdx = parts.findIndex((p) => p.toLowerCase() === 'docs')
-    if (docsIdx >= 0 && !parts.some((p) => p.toLowerCase() === 'workspace')) {
-      if (parts.length >= docsIdx + 3) {
-        const candidateParts = [
-          ...parts.slice(0, docsIdx + 3),
-          'workspace',
-          ...parts.slice(docsIdx + 3),
-        ]
-        const candidate = candidateParts.join(path.sep)
-        if (existsSync(candidate)) {
-          detectedWorkspacePath = candidate
-        }
-      }
-    }
-
-    if (detectedWorkspacePath) {
-      finalCwd = detectedWorkspacePath
-    } else {
-      return {
-        ok: false,
-        error:
-          `工作目录不存在：${finalCwd}。\n` +
-          '【提示】目标节点的工作区在磁盘上带有 /workspace/ 层级（如 .../docs/<目标>/<节点>/workspace/<子路径>）。' +
-          '建议先用 api.pathlist() 拿到 workspace 的绝对路径目录，再在其中定位子路径。',
-      }
+    return {
+      ok: false,
+      error:
+        `工作目录不存在：${finalCwd}。\n` +
+        '【提示】确认路径正确；目标文件区在磁盘上位于 goals/<目标>/files/ 下，' +
+        '可先用 api.pathlist() 查看当前目录映射，再定位子路径。',
     }
   }
 

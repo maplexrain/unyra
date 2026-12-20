@@ -19,19 +19,17 @@ import {
   withOwners,
 } from '../../../learn/groups'
 import { tabKey, tabNodeId, tabTitle, newWebKey, newDraftKey, makeTab, fileNameOf } from '../../../learn/tabs'
-import { getAllNodes, getNode, getParent } from '../../../learn/v4/selectors'
+import { getAllNodes, getNode } from '../../../learn/v4/selectors'
 import { normalizeKey } from '../../../learn/v4/view'
 import { nodePathOf, resolveNode } from '../../../learn/paths'
 import { normalizeWebInput } from '../../../learn/webUrl'
-import { tabRefFromChip, wsChipUserRel } from '../../../learn/chipRef'
+import { tabRefFromChip, fileChipUserRel } from '../../../learn/chipRef'
 import type { ChipPayload } from '../../../lib/docChip'
 import { userAbsPath } from '../../../lib/storage'
 import { isWeb } from '../../../lib/native'
 import { pickLocalFiles } from '../../../lib/localFiles'
 import { addLocalFile } from '../../../learn/localfiles'
 import { nodeDocPath } from '../../../learn/store/assets'
-import { wsRefOfRel, wsRelOfTab } from '../../../learn/workspace'
-import type { ExamBridgeApi } from '../../../learn/useExamBridge'
 import { t } from '../../../i18n'
 
 /** Host capabilities and neighboring actions needed for chip references and in-place opening */
@@ -42,9 +40,6 @@ export interface ChipOpeningDeps {
   openTab: (ref: TabRef, preferredView?: import('../../../learn/types').DocView) => void
   activateTab: (tabId: string) => void
   openWebTab: (url: string, selector?: string) => string
-  /** Jump to a node = open its teaching doc (switchNode in useTabOpening) */
-  selectNode: (nodeId: string) => void
-  exam: ExamBridgeApi
   retargetNode: (s: LearnStore, nodeId: string) => LearnStore
   setOutlineFocus: Dispatch<SetStateAction<{ nodeId: string; nonce: number } | null>>
   onNewGoal: () => void
@@ -61,8 +56,6 @@ export function useChipOpening({
   openTab,
   activateTab,
   openWebTab,
-  selectNode,
-  exam,
   retargetNode,
   setOutlineFocus,
   onNewGoal,
@@ -79,11 +72,6 @@ export function useChipOpening({
     const s = getLatest()
     const title = tabTitle(ref, (id) => getNode(s, id)?.title, examTabTitle, (vid) => getNode(s, vid)?.title ?? s.videos?.find((v) => v.id === vid)?.title)
     if (ref.kind === 'local') return { type: 'local', path: ref.path, title }
-    // Internal workspace file: the ws-type reference carries the disk path (both chipRef spellings accepted) and nodeId,
-    // click avoids reverse lookup by path; 'cannot be treated as an external file' at the reference layer means **not local type**
-    if (ref.kind === 'ws') {
-      return { type: 'ws', path: wsRelOfTab(s, ref) ?? undefined, nodeId: ref.nodeId, title }
-    }
     if (ref.kind === 'web') {
       // The start page has nothing referenceable; a web reference carries URL and live title (chipLabel falls back to the domain when no title is available)
       if (!ref.url) return null
@@ -91,7 +79,9 @@ export function useChipOpening({
       return { type: 'web', url: ref.url, ...(m?.title ? { title: m.title } : {}) }
     }
     if (ref.kind === 'exam') {
-      return { type: 'attempt', nodeId: ref.nodeId, examId: ref.nodeId, attemptId: ref.attemptId, title }
+      return ref.attemptId
+        ? { type: 'attempt', nodeId: ref.nodeId, examId: ref.nodeId, attemptId: ref.attemptId, title }
+        : { type: 'exam', nodeId: ref.nodeId, examId: ref.nodeId, title }
     }
     // System pages (settings/usage/memory/mentor settings/new goal) have no referenceable chip form: no reference drags out of the document area;
     // New-file tabs have none either — they have no landing yet; referencing a 'file that does not exist' is meaningless
@@ -128,13 +118,12 @@ export function useChipOpening({
   }, [getLatest, examTabTitle])
 
   /**
-   * Click a chip reference: node types open a tab (cannot open = reference expired, say so);
-   * the exam source has no tab form — it pops the exam window (the same entry as the 'exam'
-   * one in the resource explorer).
+   * Click a chip reference: every resolvable reference opens a content-browser tab (including
+   * exam papers, whose tab is a read-only preview with its own "开考" button).
    *
    * Returns the id of the tab it opened / activated, `''` when the open was handled without a tab
-   * (an exam window, or WebUI handing a web link to the system browser), and null when nothing
-   * opened (expired reference). The side-pane path (workspace/openIntoSidePane) uses that id
+   * (WebUI handing a web link to the system browser), and null when nothing opened (expired
+   * reference). The side-pane path (workspace/openIntoSidePane) uses that id
    * **instead of re-deriving "which tab is active now" from the store** — a store write in the
    * same click can leave activation somewhere else, and the pane then had nothing to show.
    */
@@ -158,23 +147,6 @@ export function useChipOpening({
           return tabKey(ref)
         }
       }
-      if (p.type === 'exam' && !p.attemptId) {
-        const row = getNode(s, p.examId ?? '')
-        if (!row || row.kind !== 'exam') {
-          onToast(t('这场试卷已经不在了'))
-          return null
-        }
-        if (exam.live && exam.live.examId !== row.id) {
-          onToast(t('有一场考试正在进行，先把它考完或放弃'))
-          exam.reveal()
-          return null
-        }
-        const host = getParent(s, row.id)
-        if (host) selectNode(host.id)
-        exam.openExam(row.id)
-        // Handled, but not as a tab: '' tells the side pane not to look for one
-        return ''
-      }
       if (p.type === 'web' && p.url) {
         const targetUrl = normalizeWebInput(p.url)
         const group = focusedGroup(s.docArea)
@@ -190,20 +162,27 @@ export function useChipOpening({
         return openedId
       }
       const ref = tabRefFromChip(s, p)
+      if (ref?.kind === 'web' && ref.url) {
+        const targetUrl = normalizeWebInput(ref.url)
+        const group = focusedGroup(s.docArea)
+        const existingTab = group?.tabs.find(
+          (t) => t.ref.kind === 'web' && normalizeWebInput(t.ref.url) === targetUrl,
+        )
+        if (existingTab) {
+          activateTab(existingTab.id)
+          return existingTab.id
+        }
+        return openWebTab(targetUrl)
+      }
       if (ref) {
         openTab(ref)
         return tabKey(ref)
       }
       /*
-              On open failure, do not report 'already gone' right away — **the path spellings may
-              differ**. The chip path expects a disk file path (docs/…/teaching.md), while delivery
-              registrations (files[].path in api.delivery.submit) and hand-written chips often write
-              a **node path** like 'goal/node', possibly trailing a document-type word such as
-              '/teaching' or '/handout'. When the two do not match, a document that exists still misreports
-              as expired.
-
-              Fall back to resolving as a node path once: strip the trailing type word, try goal by
-              goal (dozens of nodes; one run on click is fine). If resolved, open its teaching doc.
+              Legacy doc chips opened before the real-path delivery contract may still carry a
+              data-tree title path (possibly trailing a document-type word such as '/teaching').
+              Keep this fallback only for those old doc chips; new delivery paths resolve by
+              file path / @docs/<nodeId> in tabRefFromChip → tabRefForPath.
             */
       if (p.type === 'doc' && p.path) {
         const wanted = p.path.replace(/\/(教学|讲义|笔记|大纲|试卷|考试|试卷记录|作答记录)$/, '')
@@ -252,13 +231,14 @@ export function useChipOpening({
             return tabKey(opened)
           }
         }
-        // 3. If still not found in the node tree but the path has a physical file extension (e.g. .md), try the workspace reverse lookup first, then local file fallback
+        // 3. If still not found in the node tree but the path has a physical file extension (e.g. .md), try the goal files area, then local file fallback
         if (/\.[a-z0-9]{1,8}$/i.test(p.path)) {
-          const wsRel = wsChipUserRel(s, p.path, targetGoalId ?? undefined, p.nodeId)
-          const wsRef = wsRel ? wsRefOfRel(s, wsRel) : null
-          if (wsRef) {
-            openTab(wsRef)
-            return tabKey(wsRef)
+          const fileRel = fileChipUserRel(s, p.path, targetGoalId ?? undefined, p.nodeId)
+          if (fileRel) {
+            const abs = userAbsPath(fileRel) ?? fileRel
+            const opened: TabRef = { kind: 'local', path: abs, title: fileNameOf(p.path) }
+            openTab(opened)
+            return tabKey(opened)
           }
           const fileNorm = p.path.replace(/\\/g, '/')
           const isAbs = /^[a-zA-Z]:[/\\]|^[/\\]{2}|^\//.test(fileNorm)
@@ -269,10 +249,12 @@ export function useChipOpening({
         }
       }
       if (p.type === 'ws' && p.path) {
-        // ws-type fallback: if it is an absolute path, try opening as a local file
+        // Legacy ws-type chip: resolve into the goal files area (or absolute path) and open as a local file
         const isAbs = /^[a-zA-Z]:[/\\]|^[/\\]{2}|^\//.test(p.path)
-        if (isAbs) {
-          const opened: TabRef = { kind: 'local', path: p.path, title: p.title ? fileNameOf(p.title) : fileNameOf(p.path) }
+        const rel = isAbs ? null : fileChipUserRel(s, p.path, p.goalId || s.activeGoalId || undefined, p.nodeId)
+        const abs = isAbs ? p.path : rel ? (userAbsPath(rel) ?? rel) : null
+        if (abs) {
+          const opened: TabRef = { kind: 'local', path: abs, title: p.title ? fileNameOf(p.title) : fileNameOf(p.path) }
           openTab(opened)
           return tabKey(opened)
         }
@@ -288,7 +270,7 @@ export function useChipOpening({
       onToast(t('这条引用对应的文档已经不在了'))
       return null
     },
-    [getLatest, openTab, openWebTab, activateTab, selectNode, exam, onToast],
+    [getLatest, openTab, openWebTab, activateTab, onToast],
   )
 
   /**
@@ -319,8 +301,8 @@ export function useChipOpening({
       return g ? g.rootNodeId || g.id : null
     }
     /*
-     * Same dispatch as openTab: group-associated documents (teaching doc / internal workspace
-     * file) first go through its 'group' — wherever the drop lands, the document enters that
+     * Same dispatch as openTab: group-associated documents (teaching doc / note / superdoc)
+     * first go through its 'group' — wherever the drop lands, the document enters that
      * pane (into passes groupId; a group can span several panes, see the note in
      * groups/goals); group-anchor outline rejoins with its docking group; stage outline and
      * other tabs use the normal open path. Local file tabs have no nodeId field and cannot be

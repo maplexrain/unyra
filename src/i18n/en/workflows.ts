@@ -23,8 +23,8 @@ const dict: Record<string, string> = {
     'Use only when the user names a concrete knowledge point / topic and expresses a long-term learning intent such as "want to study systematically, plan a learning path, learn from scratch, guide me in"; do not trigger for chitchat, single-question Q&A, temporary explanations, or just wanting a piece of material. Produce only one learning-path teaching document: chapters are declared with `unyra:learn` links; do not pre-create chapter subdocuments — when the learner clicks a link, jump to an existing same-named node, or create and generate it only if none exists.',
   '为一个具体知识点写或重写一篇教学文档（讲义），不生成学习路线、不建章节树；用户说“开讲、写讲义、生成教学文档、系统讲讲这个知识点”时使用。若用户要的是长期学习路线，改用 learning-path。':
     'Write or rewrite one teaching document (handout) for a concrete knowledge point; do not generate a learning path or build a chapter tree; use when the user says "teach it, write a handout, generate a teaching document, explain this knowledge point systematically". If the user wants a long-term learning path, use learning-path instead.',
-  '仅在用户明确给出资料来源（本地文件夹路径、文件路径或多行文件清单），并要求“导入资料 / 建资料库 / 把资料放进拓扑”时使用；普通阅读、总结、问答或只想打开一个文件时不要触发。做法是：先把来源原样复制进当前目标的 workspaces，再按目录结构建“资料库”根文档 + 目录子文档 + 每个文件的引用节点。':
-    'Use only when the user explicitly provides a material source (local folder path, file path, or multi-line file list) and asks to "import materials / build a library / put materials into the topology"; do not trigger for ordinary reading, summarizing, Q&A, or just opening one file. Approach: copy sources verbatim into the current goal\'s workspaces, then build a "library" root doc + directory subdocs + one reference node per file according to the directory structure.',
+  '仅在用户明确给出资料来源（本地文件夹路径、文件路径或多行文件清单），并要求“导入资料 / 建资料库 / 把资料放进拓扑”时使用；普通阅读、总结、问答或只想打开一个文件时不要触发。做法是：先把来源原样复制进当前目标的 files 文件区（`@files/imports/...`），再按目录结构建“资料库”根文档 + 目录子文档 + 每个文件的引用节点。':
+    'Use only when the user explicitly provides a material source (local folder path, file path, or multi-line file list) and asks to "import materials / build a library / put materials into the topology"; do not trigger for ordinary reading, summarizing, Q&A, or just opening one file. Approach: copy sources verbatim into the current goal\'s files area (`@files/imports/...`), then build a "library" root doc + directory subdocs + one reference node per file according to the directory structure.',
   '仅在用户提供的学习资料是同一篇文章的散页图片 / 扫描件 / 截图，或明确要求把零散图片整理成一份可阅读资料时使用。做法是：按阅读顺序把图片合成一份文章级 PDF，再只建一个 PDF 文件节点；不要逐张图片建节点。单张图片、无关图片合集或只需要看某张图时不要触发。':
     'Use only when the study material provided by the user consists of scattered page images / scans / screenshots of the same article, or the user explicitly asks to organize loose images into one readable document. Approach: combine images in reading order into one article-level PDF, then create only one PDF file node — never one node per image. Do not trigger for a single image, an unrelated image collection, or when the user just wants to view one image.',
   '围绕一个主题查证来源并产出可引用的结论。': 'Investigate sources around a topic and produce citable conclusions.',
@@ -67,8 +67,8 @@ const dict: Record<string, string> = {
   '文档与节点标题使用的语言；可省略': 'Language for document and node titles; optional',
   '是否保留来源目录层级：yes 按目录分组；no 全部平铺到一个资料库文档下；可省略':
     'Whether to keep source directory hierarchy: yes groups by directory; no flattens everything under one library document; optional',
-  '同一篇文章的图片路径清单：绝对路径或 @files/@workspace 路径，多个用换行分隔；数组顺序就是 PDF 页序':
-    'List of image paths for the same article: absolute paths or @files/@workspace paths, separate multiple with newlines; array order is PDF page order',
+  '同一篇文章的图片路径清单：绝对路径或 @files 路径，多个用换行分隔；数组顺序就是 PDF 页序':
+    'List of image paths for the same article: absolute paths or @files paths, separate multiple with newlines; array order is PDF page order',
   '文章标题，同时作为 PDF 标题与文件节点标题；可省略':
     'Article title, used as PDF title and file node title; optional',
   'PDF 文件节点要挂到的父节点 uuid；可省略，省略时建独立文件节点':

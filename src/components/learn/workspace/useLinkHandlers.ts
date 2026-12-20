@@ -15,7 +15,6 @@ import { getAllNodes, getChildren, getNode, getNodeOfKind, getParent } from '../
 import { focusedTab } from '../../../learn/groups'
 import { localPathOfFileNode } from '../../../learn/fileNodeCopy'
 import { tabRefForNode } from '../../../learn/nodeTab'
-import { wsRefOfRel, wsRelOfTab } from '../../../learn/workspace'
 import { needleForDoc, locateNeedle } from '../../../lib/docDom'
 import { setNodeLinkHandler, setSuperLinkHandler, setMarkdownPathHandler } from '../../../lib/nodeLink'
 import { resolveLocalPath } from '../../../lib/localFiles'
@@ -133,16 +132,6 @@ export function useLinkHandlers({ getLatest, openTab, onToast }: LinkHandlersDep
         openTab({ kind: 'local', path: resolveLocalPath(cur.path, raw) })
         return
       }
-      if (cur?.kind === 'ws') {
-        // Relative links inside workspace internal files (`[x](src/y.md)`): resolved relative to its directory,
-        // the landing spot is still an **internal file tab** — if the parse escapes bounds (not in any workspace), it falls to the fallback below.
-        const rel = wsRelOfTab(s, cur)
-        const ref = rel ? wsRefOfRel(s, resolveUserRel(rel, raw)) : null
-        if (ref) {
-          openTab(ref)
-          return
-        }
-      }
       const name = raw.split(/[\\/]/).pop()?.trim() ?? ''
       const hit = getAllNodes(s).find((n) => n.kind === 'file' && n.title === name)
       const file = hit ? getNodeOfKind(s, hit.id, 'file') : undefined
@@ -157,24 +146,4 @@ export function useLinkHandlers({ getLatest, openTab, onToast }: LinkHandlersDep
     })
     return () => setMarkdownPathHandler(null)
   }, [getLatest, openTab, onToast])
-}
-
-/**
- * Resolve a relative link on a path 'relative to the current user' (`[x](src/y.md)` in a workspace
- * file). Only pure string directory joining and `..` reduction; escaping the data root is covered
- * by the caller's reverse lookup (wsRefOfRel).
- */
-function resolveUserRel(fromRel: string, raw: string): string {
-  const dir = fromRel.slice(0, Math.max(0, fromRel.lastIndexOf('/')))
-  const segs = (dir + '/' + raw.replace(/\\/g, '/')).split('/')
-  const out: string[] = []
-  for (const seg of segs) {
-    if (!seg || seg === '.') continue
-    if (seg === '..') {
-      out.pop()
-      continue
-    }
-    out.push(seg)
-  }
-  return out.join('/')
 }

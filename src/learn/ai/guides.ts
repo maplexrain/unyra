@@ -22,12 +22,11 @@ export const RICH_CONTENT_GUIDE = `Body typography spec (important): teaching do
  * examiner / researcher) render it; the maintainer does not.
  */
 export const DELIVERY_LEDGER_GUIDE = `- Delivery ledger = two lists, \`files\` + \`sources\`: created / modified / deleted files go into \`files\` item by item; external sources actually referenced in the body go into \`sources\` item by item (\`title\` + \`http(s)\` URL). If there are no external sources, pass \`sources: []\` — local-only creation that only registers files is not "missing sources"; conversely, never fabricate URLs to pad the list (the sandbox rejects them). Do not call this when there is no deliverable. The UI shows one row per item at the bottom of the message; no need to repeat it in \`text\`.
-- \`files[].path\` accepts only four forms (the UI opens documents / files / exams accordingly):
-  1. Node document: the data-tree title path verbatim (e.g. "Calculus/Limits", joined level by level with \`/\` from the goal's top-level node; do not append \`/teaching\`, \`/handout\`, \`/outline\`), and put the uuid from the \`node.create/update\` receipt into \`nodeId\` as well; a new goal has no entry document and rootNodeId=null is normal — do not create a separate root document just to attach one;
-  2. Superdoc: the uuid from the receipt (also carry \`nodeId\`); exam papers / exam records use the exact exported path (ending in one of \`/exam\`, \`/exam-attempt\`, \`/exam-record\`, or \`/answer-record\`, which the UI recognizes by suffix);
-  3. Workspace file: \`@workspace/file.ext\` (that node's workspace) or \`@files/file.ext\` (the goal's file area) — the extension is required; when \`nodeId\` is present the UI attaches the workspace file to that node;
-  4. External file: a full absolute path (e.g. \`C:/Users/…/report.pdf\`).
-  If a path is wrong, the target was deleted, or the file does not exist on disk, that row degrades to unclickable plain text — better to omit a row than guess a path.
+- \`files[].path\` is a real path only (the content browser decides which viewer opens it; no nodeId field, no type guessing):
+  1. Teaching document: \`@docs/<nodeId>\` (the teaching doc node uuid from the \`node.create/update\` receipt);
+  2. Goal file: the actual receipt path after reading back (\`@files/<file>\`; superdoc \`.sdoc.html\`, classroom \`.lesson.xml\`, exam \`.exam.xml\` and record HTML all use their real file path) or \`@goal/<file>\` for files under the goal root;
+  3. External file outside the goal: a full absolute path (e.g. \`C:/Users/…/report.pdf\`).
+  Title paths (e.g. \`Calculus/Limits\`), bare uuids, type suffixes (\`/teaching\`, \`/exam\`), \`@workspace/…\` and \`@workspaces/…\` are not delivery paths and are rejected. If a path is wrong, the target was deleted, or the file does not exist on disk, that row degrades to unclickable plain text — better to omit a row than guess a path.
 - Ledger granularity: the role ledger is per current turn; each \`host.send({ delivery })\` message from work carries only the new / changed diff of that message, while the work conversation accumulates and deduplicates internally. Forwarding \`deliveryFrom\` gets that message's incremental delta and will not report old files as "created" again.`
 
 /** Note spec for the study goal (root node): systematic learning. */

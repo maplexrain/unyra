@@ -30,16 +30,10 @@ import {
   withDocs,
   withOwners,
 } from '../../../learn/groups'
-import { userAbsPath } from '../../../lib/storage'
-import { wsRelOfTab } from '../../../learn/workspace'
 
-/** Disk absolute path a tab points to: local external file = its own path; workspace internal file = derived from the node workspace and converted. */
-export function diskPathOf(store: LearnStore, ref: TabRef): string | null {
+/** Disk absolute path a tab points to: local file = its own path; other tabs have no standalone file. */
+export function diskPathOf(_store: LearnStore, ref: TabRef): string | null {
   if (ref.kind === 'local') return ref.path
-  if (ref.kind === 'ws') {
-    const rel = wsRelOfTab(store, ref)
-    return rel ? userAbsPath(rel) : null
-  }
   return null
 }
 

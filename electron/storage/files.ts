@@ -108,7 +108,7 @@ export async function writeText(rel: unknown, content: unknown): Promise<Result>
       await atomicWrite(t.full, typeof content === 'string' ? content : '')
       /*
        * Written by the app itself: record it for the external-change watcher (see ownWriteAt in local) —
-       * this file may have an open tab (both local files and internal workspace files go through this
+       * this file may have an open tab (local files and files-area files all go through this
        * storage channel); without the note the watcher would echo this save back as an "external change"
        * and remount the tab for nothing (the source view scroll position would jump along). The
        * local:write path records the same note (in its own read/write).

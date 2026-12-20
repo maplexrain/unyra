@@ -15,8 +15,7 @@ import type { AgentPart, ChannelStamp, Conversation, PendingFile, PendingImage }
 import type { AskAnswers } from '../../../agent/tools'
 import { userAbsPath } from '../../../lib/storage'
 import { focusAgentInput } from '../../../lib/agentFocus'
-import { wsChipUserRel } from '../../../learn/chipRef'
-import { wsRefOfRel } from '../../../learn/workspace'
+import { fileChipUserRel } from '../../../learn/chipRef'
 import { AgentTabPane } from './AgentTabPane'
 import { useGroupDefaultOpen } from './useGroupDefaultOpen'
 import { useLocale } from '../../../i18n/useLocale'
@@ -24,8 +23,6 @@ import { useExternalAgentRoster } from './useExternalAgentRoster'
 import { useAgentRosterDisplay } from './agentRosterDisplay'
 import { goalConvByGoal, goalFocusByGoal } from './goalFocus'
 import { AgentRosterSidebar } from '../agent-team/AgentRosterSidebar'
-import { ChatSideOpenersContext, type ChatSideOpeners } from '../../agent/panel/chatSideContext'
-import { openChipRef } from '../../../lib/docChip'
 import { openDeliveryInSidePane } from './openDeliverySide'
 import {
   defaultAgentNameOf,
@@ -95,7 +92,6 @@ export function AgentSlot({ deps }: { deps: AgentSlotDeps }) {
     shouldWaitInLine,
     tabActive = true,
     tabGoalId,
-    groupId,
     persistLayout = true,
   } = deps
 
@@ -239,28 +235,7 @@ export function AgentSlot({ deps }: { deps: AgentSlotDeps }) {
     emptyVoiceActive ??
     (activeAgentTab ? activeVoice : 'tutor')
 
-  /**
-   * Delivery-item open entry (see chatSideContext): tapping a delivery card first **flips the
-   * tab bar into side-pane shape**, then opens the deliverable into the right side pane — the
-   * chat page stays put, no longer kicked out by the delivery tab.
-   *
-   * See openDeliverySide for how it opens: open and activate the tab as usual, then restore the
-   * global activation to the chat page, finally hand this tab over to the side pane's own
-   * activation. When no chat page is found, do not force a side pane; fall back to a normal open.
-   */
-  const sideOpeners = useMemo<ChatSideOpeners>(
-    () => ({
-      openDelivery: (payload) =>
-        openDeliveryInSidePane(
-          { getLatest, set },
-          // openChipRef reports the tab it landed on; the pane follows that id instead of
-          // guessing from the store (see openIntoSidePane)
-          { groupId, open: () => openChipRef(payload) },
-        ),
-    }),
-    [getLatest, set, groupId],
-  )
-
+  
   const workViewMeta = useMemo(() => {
     if (activeAgentTab?.kind !== 'work') return null
     const conv = conversationById(store, activeAgentTab.conversationId)
@@ -730,12 +705,10 @@ export function AgentSlot({ deps }: { deps: AgentSlotDeps }) {
         The side pane is the document area's second layout (left column chat, right column stacked
         tabs + body), split into two columns by that document-area layer itself (see
         workspace/agentPane and GroupBody's data-doc-split) — chat is the left column itself, so
-        this segment no longer needs an aside or draggable divider.
-        This Provider only hands "tapping a delivery item = first flip the tab bar into side-pane
-        shape, then open the deliverable in the right column" to the delivery cards in messages.
+        this segment no longer needs an aside or draggable divider. Delivery items preview in their
+        message bubble; "open in tab" goes through the regular top-bar content-browser opener.
       */}
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden bg-paper-deep/40">
-        <ChatSideOpenersContext.Provider value={sideOpeners}>
         {workViewMeta && mode === 'tutor' && !groupOpen && (
           <div className="flex shrink-0 items-center gap-2 border-b border-line/70 bg-card/70 px-3.5 py-1.5 text-[12px]">
             <button
@@ -865,16 +838,9 @@ export function AgentSlot({ deps }: { deps: AgentSlotDeps }) {
                 onOpenFile={(pathOrRel, title) => {
                   const norm = pathOrRel.replace(/\\/g, '/')
                   const isAbs = /^[a-zA-Z]:[/\\]|^[/\\]{2}|^\//.test(norm)
-                  if (!isAbs) {
-                    const targetGoalId = tutorGoalId ?? (store.activeGoalId ?? undefined)
-                    const wsRel = wsChipUserRel(getLatest(), norm, targetGoalId)
-                    const wsRef = wsRel ? wsRefOfRel(getLatest(), wsRel) : null
-                    if (wsRef) {
-                      openTab(wsRef)
-                      return
-                    }
-                  }
-                  const abs = isAbs ? norm : (userAbsPath(norm) ?? norm)
+                  const targetGoalId = tutorGoalId ?? (store.activeGoalId ?? undefined)
+                  const rel = isAbs ? null : fileChipUserRel(getLatest(), norm, targetGoalId)
+                  const abs = isAbs ? norm : rel ? (userAbsPath(rel) ?? rel) : (userAbsPath(norm) ?? norm)
                   openTab({ kind: 'local', path: abs, ...(title ? { title } : {}) })
                 }}
               />
@@ -905,16 +871,9 @@ export function AgentSlot({ deps }: { deps: AgentSlotDeps }) {
                 onOpenFile={(pathOrRel, title) => {
                   const norm = pathOrRel.replace(/\\/g, '/')
                   const isAbs = /^[a-zA-Z]:[/\\]|^[/\\]{2}|^\//.test(norm)
-                  if (!isAbs) {
-                    const targetGoalId = tab.kind === 'goal' ? tab.goalId : (store.activeGoalId ?? undefined)
-                    const wsRel = wsChipUserRel(getLatest(), norm, targetGoalId)
-                    const wsRef = wsRel ? wsRefOfRel(getLatest(), wsRel) : null
-                    if (wsRef) {
-                      openTab(wsRef)
-                      return
-                    }
-                  }
-                  const abs = isAbs ? norm : (userAbsPath(norm) ?? norm)
+                  const targetGoalId = tab.kind === 'goal' ? tab.goalId : (store.activeGoalId ?? undefined)
+                  const rel = isAbs ? null : fileChipUserRel(getLatest(), norm, targetGoalId)
+                  const abs = isAbs ? norm : rel ? (userAbsPath(rel) ?? rel) : (userAbsPath(norm) ?? norm)
                   openTab({ kind: 'local', path: abs, ...(title ? { title } : {}) })
                 }}
                 {...props}
@@ -922,7 +881,6 @@ export function AgentSlot({ deps }: { deps: AgentSlotDeps }) {
             )
           })}
         </div>
-        </ChatSideOpenersContext.Provider>
       </div>
     </div>
   )

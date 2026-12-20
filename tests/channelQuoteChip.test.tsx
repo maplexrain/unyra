@@ -40,6 +40,9 @@ describe('ChannelQuoteChip', () => {
     )
     expect(stripChannelQuoteBlock('正文里提到【引用】两个字，但不是块')).toBe('正文里提到【引用】两个字，但不是块')
     expect(stripChannelQuoteBlock('【引用 【用户通道 · Maxwell · 2026-11-27 20:37:47】】\n只引用')).toBe('')
+    expect(stripChannelQuoteBlock('一张网图，测通道用。\n\n【Quote 【群聊 · Maxwell · 2026-12-20 16:45:00】】\n继续啊？')).toBe(
+      '一张网图，测通道用。',
+    )
   })
 
   it('点击引用条把目标消息 id 交给宿主定位', () => {

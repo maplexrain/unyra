@@ -20,9 +20,9 @@ import type { LearnStore } from '../src/learn/types'
 import type { NodeRecord } from '../src/learn/v4/types'
 import { emptyLearnStore } from '../src/learn/store/empty'
 import { setLiveLearnStore } from '../src/learn/store/live'
-import { chipResolveProblem, tabRefFromChip } from '../src/learn/chipRef'
-import { tabRefForNode } from '../src/learn/nodeTab'
-import { deliveryChipOf } from '../src/components/agent/panel/deliveryChip'
+import { deliveryTargetOf } from '../src/components/agent/panel/deliveryChip'
+import { tabRefFromChip } from '../src/learn/chipRef'
+import { tabRefForNode, tabRefForPath } from '../src/learn/nodeTab'
 import { refreshStorageRoot, setUserScope } from '../src/lib/storage'
 
 const SD_TITLE = '函数与初等运算：输入边界实验室'
@@ -91,19 +91,53 @@ describe('超级文档能打开 (superdoc opens)', () => {
     expect(tabRefForNode(store, store.nodes['legacy-sd'])).toEqual({ kind: 'super', nodeId: 'legacy-sd' })
   })
 
-  it('交付账只写超级文档 uuid：认出它是超级文档，payload 带宿主与标题', () => {
+  it('交付账写 @docs/<nodeId>：只解析真实 node record 路径，由内容浏览器决定开 super 查看器', () => {
     setLiveLearnStore(store)
-    const chip = deliveryChipOf({ path: SD_ID, nodeId: SD_ID, action: 'updated' })
-    expect(chip).toEqual({ type: 'super', nodeId: HOST_ID, name: SD_TITLE, goalId: 'gA' })
-    expect(chip && chipResolveProblem(store, chip)).toBeNull()
-    expect(chip && tabRefFromChip(store, chip)).toEqual({ kind: 'super', nodeId: SD_ID })
+    const target = deliveryTargetOf({ path: `@docs/${SD_ID}`, action: 'updated' })
+    expect(target.problem).toBeNull()
+    expect(target.title).toBe(SD_TITLE)
+    expect(target.payload).toMatchObject({
+      type: 'local',
+      path: 'goals/gA/nodes/fc78c3ab-278b-4400-a504-a48d919a00ad.json',
+      goalId: 'gA',
+    })
+    expect(tabRefFromChip(store, target.payload!)).toEqual({ kind: 'super', nodeId: SD_ID })
+    // Legacy legacy superdoc node: @docs alias also opens through its node shape
+    const legacy = deliveryTargetOf({ path: '@docs/legacy-sd', action: 'updated' })
+    expect(tabRefFromChip(store, legacy.payload!)).toEqual({ kind: 'super', nodeId: 'legacy-sd' })
   })
 
-  it('交付账按标题路径指到超级文档：同样开 super', () => {
+  it('节点记录的绝对真实路径也由内容浏览器按节点形态决定打开方式', async () => {
+    const win = globalThis as unknown as { mojiNative?: unknown }
+    const prev = win.mojiNative
+    win.mojiNative = { storage: { info: async () => ({ root: 'C:/data' }) } }
+    setUserScope('u1')
+    await refreshStorageRoot()
+    try {
+      expect(tabRefForPath(store, `C:/data/users/u1/goals/gA/nodes/${SD_ID}.json`)).toEqual({
+        kind: 'super',
+        nodeId: SD_ID,
+      })
+      expect(tabRefForPath(store, 'goals/gA/nodes/legacy-sd.json')).toEqual({
+        kind: 'super',
+        nodeId: 'legacy-sd',
+      })
+    } finally {
+      setUserScope(null)
+      win.mojiNative = prev
+    }
+  })
+
+  it('旧写法 uuid / 标题路径不再是交付路径：不猜目标，给出问题让调用方改真实路径', () => {
     setLiveLearnStore(store)
-    const chip = deliveryChipOf({ path: `高等数学/函数与初等运算/${SD_TITLE}`, action: 'updated' })
-    expect(chip?.type).toBe('super')
-    expect(chip && tabRefFromChip(store, chip)).toEqual({ kind: 'super', nodeId: SD_ID })
+    expect(deliveryTargetOf({ path: SD_ID, nodeId: SD_ID, action: 'updated' })).toMatchObject({
+      payload: null,
+      problem: expect.stringContaining('绝对路径'),
+    })
+    expect(deliveryTargetOf({ path: `高等数学/函数与初等运算/${SD_TITLE}`, action: 'updated' })).toMatchObject({
+      payload: null,
+      problem: expect.stringContaining('绝对路径'),
+    })
   })
 
   it('历史账把超级文档登记成 doc：仍按节点形态开 super，不再开空白教学文档', () => {
@@ -130,7 +164,7 @@ describe('超级文档能打开 (superdoc opens)', () => {
     expect(tabRefFromChip(store, { type: 'super', nodeId: SD_ID })).toEqual({ kind: 'super', nodeId: SD_ID })
   })
 
-  it('交付账写的是超级文档的源文件（@files/x.html）：开查看器，而不是把源码摊进编辑器', async () => {
+  it('交付账写的是超级文档的源文件（@files/x.html）：只给 local payload，内容浏览器由 path 决定开查看器', async () => {
     const win = globalThis as unknown as { mojiNative?: unknown }
     const prev = win.mojiNative
     win.mojiNative = { storage: { info: async () => ({ root: 'C:/data' }) } }
@@ -138,9 +172,15 @@ describe('超级文档能打开 (superdoc opens)', () => {
     await refreshStorageRoot()
     setLiveLearnStore(store)
     try {
-      const chip = deliveryChipOf({ path: `@files/${SD_TITLE}.html`, goalId: 'gA', action: 'updated' })
-      expect(chip).toEqual({ type: 'super', nodeId: HOST_ID, name: SD_TITLE, goalId: 'gA' })
-      expect(chip && tabRefFromChip(store, chip)).toEqual({ kind: 'super', nodeId: SD_ID })
+      const target = deliveryTargetOf({ path: `@files/${SD_TITLE}.html`, goalId: 'gA', action: 'updated' })
+      expect(target.problem).toBeNull()
+      expect(target.payload).toMatchObject({
+        type: 'local',
+        path: `C:/data/users/u1/goals/gA/files/${SD_TITLE}.html`,
+        goalId: 'gA',
+      })
+      expect(tabRefFromChip(store, target.payload!)).toEqual({ kind: 'super', nodeId: SD_ID })
+      expect(tabRefForPath(store, target.absPath!)).toEqual({ kind: 'super', nodeId: SD_ID })
     } finally {
       setUserScope(null)
       win.mojiNative = prev

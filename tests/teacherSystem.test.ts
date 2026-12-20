@@ -3,7 +3,7 @@
  *
  * Domain rules and fence syntax belong to work: the role handles only communication and dispatch,
  * no longer carrying these execution details. **Deliverables other than teaching docs / notes /
- * super docs / exams go into the workspace directory uniformly** — the rule lives in the work system
+ * super docs / exams go into the goal files area uniformly** — the rule lives in the work system
  * prompt (present every turn, not injected on demand).
  */
 import { describe, expect, it } from 'vitest'
@@ -13,14 +13,14 @@ import { buildWorkSystem } from '../src/learn/ai/workSystem'
 const system = buildWorkSystem('tutor')
 
 describe('产物归属规则（用户定的）', () => {
-  it('非文档类产物统一归位到工作区：规则在系统提示词里，且给了准确路径出处', () => {
+  it('非文档类产物统一归位到 files 文件区：规则在系统提示词里，且给了准确路径出处', () => {
     expect(system).toContain('Put artifacts in place')
     expect(system).toContain('non-document artifacts')
-    // The precise "how to write" source: the addressing rules in the api.workspace group cheat sheet
+    // The precise "how to write" source: the addressing rules in the files api group cheat sheet
     expect(system).toContain('files.*')
   })
 
-  it('路径索引里也有节点工作区一行（executeGuide 的组索引给出 api.workspace）', () => {
+  it('路径索引里也有 files 文件区一行（executeGuide 的组索引给出 api.files）', () => {
     expect(system).toContain('api.files —')
   })
 })

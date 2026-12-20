@@ -90,7 +90,7 @@ export function buildApi(opts: SandboxOptions, log: SandboxCall[] = []): BuiltAp
           code: message.includes('太大') ? 'TMP_VALUE_TOO_LARGE' : 'TMP_SET_FAILED',
           key,
           limit: TMP_VALUE_MAX_CHARS,
-          error: `${message}. Store large payloads via api.files.write under @workspace and keep only the path in tmp.`,
+          error: `${message}. Store large payloads via api.files.write under @files and keep only the path in tmp.`,
         }
       }
       if (tmpView?.read && !tmpView.read()[key]) {
@@ -99,7 +99,7 @@ export function buildApi(opts: SandboxOptions, log: SandboxCall[] = []): BuiltAp
           code: 'TMP_NOT_PERSISTED',
           key,
           limit: TMP_VALUE_MAX_CHARS,
-          error: `tmp.set for "${key}" did not reach the store (receipt withheld). Store the payload via api.files.write under @workspace and keep only the path in tmp; do not assume the value is available.`,
+          error: `tmp.set for "${key}" did not reach the store (receipt withheld). Store the payload via api.files.write under @files and keep only the path in tmp; do not assume the value is available.`,
         }
       }
       return { ok: true, persisted: true, key, remainingMs: result.remainingMs, chars: result.chars, limit: TMP_VALUE_MAX_CHARS }
@@ -118,7 +118,7 @@ export function buildApi(opts: SandboxOptions, log: SandboxCall[] = []): BuiltAp
   installAgent(api, opts, log)
   installAgentAdmin(api, opts, log)
 
-  // Learning-orchestration domain: exam / memory / schedule / method / wf / code / workspace / compact / delivery
+  // Learning-orchestration domain: exam / memory / schedule / method / wf / code / compact / delivery
   installLearn(api, opts, log)
   // Network domain: fetch / web.fetch / web.search (the batch ≤5 + maxChars sensitive rule is in api/web.ts)
   installWeb(api, opts, log)

@@ -12,7 +12,6 @@
 
 export const GOALS_DIR = 'goals'
 export const NODES_DIR = 'nodes'
-export const WORKSPACES_DIR = 'workspaces'
 export const MANIFEST_FILE = 'manifest.json'
 export const STATIC_DIR = 'static'
 export const IMAGES_DIR = 'images'
@@ -20,6 +19,7 @@ export const FILES_DIR = 'files'
 /** Legacy layout constants (legacy data recognition / migration only; V4 persistence does not read them) */
 export const DOCS_DIR = 'docs'
 export const WORKSPACE_DIR = 'workspace'
+export const WORKSPACES_DIR = 'workspaces'
 
 /** Goal-level sidecar files (alongside manifest.json): conversation / working memory / functions / workflows / temp variables */
 export const CHAT_FILE = 'chat.json'
@@ -64,9 +64,14 @@ export function nodeFilePath(goalId: string, nodeId: string): string {
   return `${goalNodesDir(goalId)}/${nodeFileId(nodeId)}.json`
 }
 
-export function nodeWorkspaceDir(goalId: string, nodeId: string): string {
-  return `${goalDir(goalId)}/${WORKSPACES_DIR}/${nodeFileId(nodeId)}`
+/** Inverse of `nodeFilePath`: parse a user-relative node record path back into goal + node id. */
+export function parseNodeFilePath(rel: string): { goalId: string; nodeId: string } | null {
+  const p = rel.trim().replace(/\\/g, '/').replace(/^\.\/+/, '').replace(/^\/+/, '')
+  const m = p.match(/^goals\/([^/]+)\/nodes\/([^/]+)\.json$/i)
+  if (!m) return null
+  return { goalId: m[1], nodeId: decodeNodeFileId(m[2]) }
 }
+
 
 export function goalStaticDir(goalId: string): string {
   return `${goalDir(goalId)}/${STATIC_DIR}`

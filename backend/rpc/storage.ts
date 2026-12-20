@@ -14,7 +14,6 @@ import {
 } from '../../electron/storage/files'
 import { readBinary, readImage, writeBinary, writeImage } from '../../electron/storage/binary'
 import { flushSync } from '../../electron/storage/flush'
-import { setWsWatchList } from '../../electron/storage/ws'
 import {
   currentRoot,
   dataRootRiskOf,
@@ -75,7 +74,6 @@ export function registerStorageRpc(register: RpcRegister, host: StorageRpcHost):
   register('storage:readSession', () => readSession())
   register('storage:writeSession', (data: unknown) => writeSession(data))
   register('storage:flush', (items: unknown) => flushSync(items))
-  register('ws:watch', (dirs: unknown) => setWsWatchList(dirs))
 
   // Local state of remote announcements (machine-bound global setting).
   register('notice:get', () => noticeSettings())

@@ -13,7 +13,6 @@ import {
   FileCode,
   Video,
   File,
-  FolderGit2,
   Sliders,
   BarChart2,
   GraduationCap,
@@ -43,8 +42,6 @@ function renderKindIcon(kind: VimOpenKind) {
       return <Video size={15} className="shrink-0 text-rose-400" />
     case 'file':
       return <File size={15} className="shrink-0 text-blue-400" />
-    case 'ws':
-      return <FolderGit2 size={15} className="shrink-0 text-indigo-400" />
     case 'settings':
       return <Sliders size={15} className="shrink-0 text-ink-soft" />
     case 'user':

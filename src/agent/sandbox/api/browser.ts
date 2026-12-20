@@ -308,7 +308,7 @@ export function installBrowser(api: Record<string, unknown>, opts: SandboxOption
         path: saveRes?.path ?? evalOpts.saveTo,
         chars: rawText.length,
         lines,
-        note: `Result successfully written to workspace file "${saveRes?.path ?? evalOpts.saveTo}" (${rawText.length} chars, ${lines} lines) to avoid context bloat. Use api.files.grep to locate line numbers, or cite in documents.`,
+        note: `Result successfully written to file "${saveRes?.path ?? evalOpts.saveTo}" (${rawText.length} chars, ${lines} lines) to avoid context bloat. Use api.files.grep to locate line numbers, or cite in documents.`,
       }
     }, log)
   }
@@ -334,8 +334,8 @@ async function saveToDisk(raw: string, content: string, opts: SandboxOptions): P
     abs = trimmed
   } else if (trimmed.startsWith('@')) {
     const paths = opts.paths?.()
-    const rel = resolveAliasUserRel(trimmed, { goalId: paths?.goalId ?? null, nodeId: paths?.nodeId ?? null })
-    if (!rel) return { error: `Cannot resolve path alias: ${trimmed} (@workspace needs a current node)` }
+    const rel = resolveAliasUserRel(trimmed, { goalId: paths?.goalId ?? null })
+    if (!rel) return { error: `Cannot resolve path alias: ${trimmed}; use @files/… with an active goal` }
     abs = (userAbsPath(rel) ?? rel).replace(/\\/g, '/')
   } else {
     abs = (userAbsPath(trimmed) ?? trimmed).replace(/\\/g, '/')

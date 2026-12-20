@@ -108,7 +108,6 @@ const dict: Record<string, string> = {
   '目标': 'Goal',
   '文档': 'Docs',
   '对话': 'Chat',
-  '工作区': 'Workspace',
   '阅读': 'Reading',
   '字号': 'Font size',
   '对': 'True',
@@ -176,7 +175,6 @@ const dict: Record<string, string> = {
   '（导师已经写了讲解）': '(the tutor has written explanations)',
   '（还没有讲解）': '(no explanations yet)',
   '空目录——右键目录行新建，或把文件放进系统的这个文件夹': 'Empty folder — right-click the folder row to create, or drop files into this system folder',
-  '工作区子目录「{0}」（磁盘上真实存在的文件夹；点行展开 / 收起，右键新建 / 改名）': 'Workspace subfolder "{0}" (a real folder on disk; click the row to expand or collapse, right-click to create / rename)',
   '在系统资源管理器里定位「{0}」（点击行；右键：改名 / 定位）': 'Reveal "{0}" in the system file manager (click the row; right-click: rename / reveal)',
   '这个节点目录下的真实文件夹（{0}/）；点行展开看磁盘上实际有什么，右键新建目录 / 文件': 'The real folder under the directory of this node ({0}/); click the row to see what is actually on disk, right-click to create folders / files',
   '在资源管理器中打开': 'Reveal in explorer',
@@ -717,14 +715,10 @@ const dict: Record<string, string> = {
   '新建目标后，画布默认是一张纯净的空白宇宙。按住左侧任意节点类型（文档、大纲、笔记、试卷、超级文档、视频）拖拽到画布空白处，即可创建独立实体；拖到卡片上则能快速建立从属连接。':
     'After creating a new goal, the canvas starts as a pristine universe. Drag any node type from the left (Doc, Outline, Note, Exam, SuperDoc, Video) onto empty canvas to create a standalone entity, or drop onto a card to attach.',
   '卡片即学习节点': 'Cards are learning entities',
-  '每张卡片代表一个学习实体。点击标题可直接在工作区打开文档阅读或编辑；按住卡片可自由拖拽摆位；右键卡片可唤出快捷菜单（设为入口、添加便条、重命名、删除等）。':
-    'Each card represents a learning entity. Click the title to open it in the workspace for reading or editing; drag to arrange; right-click for quick actions (set as entry, add note, rename, delete, etc.).',
   '大纲与菱形接口': 'Outlines and diamond ports',
   '大纲节点用于梳理知识体系结构。右侧的菱形代表目标项接口点：从空菱形拖出连线可直接认领并创建子文档；已连接的菱形可拖动重连换绑，层层向下构建严密的知识树。':
     'Outline nodes structure knowledge hierarchies. The diamonds on the right are port sockets: drag from an empty diamond to claim and create a child doc; drag connected diamonds to re-bind, growing a rigorous knowledge tree level by level.',
   '便签笔记与要点速记': 'Notes and flash memories',
-  '笔记节点可以自由连接或挂载在文档旁边，用于记录核心公式、面试必背或个人心得。点击笔记标题即可直接在工作区打开进行编辑与沉淀。':
-    'Note cards can attach beside documents to record core formulas, interview keynotes, or personal takeaways. Click the note title to open and edit in the workspace.',
   '随堂测试与考试记录': 'Quizzes and exam records',
   '试卷节点可挂载在知识点文档下检验学习成果。点击卡片右侧的「开始作答」即可开启独立测验窗口；下方清晰列出历次作答记录与判分结果（如 95 分），点击记录直接回顾错题与解析。':
     'Exam cards attach under docs to verify learning outcomes. Click "Take exam" to open the testing window; past attempts and scores (e.g. 95) are listed below for quick review of mistakes and solutions.',
@@ -768,8 +762,8 @@ const dict: Record<string, string> = {
   '目录还没有声明路径': 'This directory has no declared path yet',
   '目录路径解析不出来：检查声明的目录是否存在':
     'Cannot resolve the directory path: check that the declared directory exists',
-  '相对别名：@files/… 目标文件区、@workspace/… 本目标自己的工作区；裸相对路径仍按旧 docs 布局解析':
-    'Path aliases: @files/… for the goal file area, @workspace/… for this goal’s workspace; bare relative paths still resolve through the legacy docs layout',
+  '相对别名：@files/… 目标文件区、@goal/… 目标根目录；裸相对路径仍按旧 docs 布局解析':
+    'Path aliases: @files/… for the goal file area, @goal/… for the goal root; bare relative paths still resolve through the legacy docs layout',
   '改标题（节点名与文件名一起改）': 'Rename (changes the node title and file name)',
   '声明一条真实路径：相对目标根目录，或电脑上的绝对路径':
     'Declare a real path: relative to the goal root directory, or an absolute path on this machine',

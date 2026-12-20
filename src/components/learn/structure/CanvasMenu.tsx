@@ -207,7 +207,7 @@ export function CanvasMenu({
           </div>
           <div>
             <label className="text-[10px] text-ink-faint">
-              {menuFileKind === 'local' ? t('文件路径（@files/… / @workspace/… / 绝对路径）') : t('网页链接（URL）')}
+              {menuFileKind === 'local' ? t('文件路径（@files/… / 绝对路径）') : t('网页链接（URL）')}
             </label>
             <input
               type="text"
@@ -255,7 +255,7 @@ export function CanvasMenu({
         */
         <div className="flex flex-col gap-1.5 p-1">
           <div className="text-[10px] text-ink-faint">
-            {menuCard.project?.path ? t('修改这条目录声明（声明的路径及其子树对 agent 开放）') : t('声明一条真实路径：@files/… / @workspace/… / @goal/…，或电脑上的绝对路径')}
+            {menuCard.project?.path ? t('修改这条目录声明（声明的路径及其子树对 agent 开放）') : t('声明一条真实路径：@files/… / @goal/…，或电脑上的绝对路径')}
           </div>
           <div className="flex items-center gap-1.5">
             <span
@@ -263,7 +263,7 @@ export function CanvasMenu({
               title={
                 inferPathKind(menuText) === 'absolute'
                   ? t('电脑上的绝对路径（如 D:\\projects\\demo 或 /home/me/demo）')
-                  : t('相对别名：@files/… 目标文件区、@workspace/… 本目标自己的工作区；裸相对路径仍按旧 docs 布局解析')
+                  : t('相对别名：@files/… 目标文件区、@goal/… 目标根目录；裸相对路径仍按旧 docs 布局解析')
               }
             >
               {inferPathKind(menuText) === 'absolute' ? t('绝对') : t('相对')}
@@ -272,7 +272,7 @@ export function CanvasMenu({
               autoFocus
               value={menuText}
               onChange={(e) => setMenuText(e.target.value)}
-              placeholder={inferPathKind(menuText) === 'absolute' ? t('如：D:\\projects\\demo') : t('如：@files/资料 或 @workspace/练习')}
+              placeholder={inferPathKind(menuText) === 'absolute' ? t('如：D:\\projects\\demo') : t('如：@files/资料')}
               className="min-w-0 flex-1 rounded border border-line bg-paper/80 px-1.5 py-1 text-[12px] text-ink outline-none focus:border-teal-500/50"
             />
             <button

@@ -3,7 +3,7 @@
  * Keys are the Chinese source strings passed to t(); keep each entry on one line.
  */
 const dict: Record<string, string> = {
-  '如：@files/资料 或 @workspace/练习': 'e.g. @files/materials or @workspace/practice',
+  '如：@files/资料': 'e.g. @files/materials',
   '写一句注释，贴在卡片底部': 'Write a comment shown at the bottom of the card',
   '已建一枚目录节点：右键卡片 →「设置路径」声明一条真实路径，之后 agent 可以读写它下面的所有文件': 'Created a directory node: right-click the card → "Set path" to declare a real path; agents can then access all files under it',
   '已建一张归纳卡：把非归纳节点拖进来，它只做视觉收纳': 'Created a group card: drag non-group nodes in for visual grouping only',
@@ -20,7 +20,7 @@ const dict: Record<string, string> = {
   '拖动调整 {0} 的顺序': 'Drag to reorder {0}',
   '{0} 个下级': '{0} children',
   '没有下级': 'No children',
-  '声明这条路径（@files/… / @workspace/… / @goal/…，或电脑绝对路径）': 'Declare this path (@files/… / @workspace/… / @goal/…, or absolute path)',
+  '声明这条路径（@files/… / @goal/…，或电脑绝对路径）': 'Declare this path (@files/… / @goal/…, or absolute path)',
   '路径此刻解析不出（相对路径越出了用户目录，或数据根未就绪）': 'Path cannot be resolved (relative path leaves user directory or data root is not ready)',
   '聚焦这张节点的上下游': 'Focus upstream and downstream of this node',
   '聚焦上下游：只保留这张节点及其上游、下游；点空白退出': 'Focus flow: keep only this node with its upstream and downstream; click empty space to exit',
@@ -204,7 +204,7 @@ const dict: Record<string, string> = {
   '「{0}」在外部被改过，先处理保存冲突再放进节点宇宙': '"{0}" was changed externally; resolve the save conflict before adding it to the node universe',
   '当前页签不是可同步的本地文件': 'Current tab is not a syncable local file',
   '当前文件有未保存改动，未同步（:sync! 可丢弃改动重读）': 'Current file has unsaved changes; not synced (:sync! discards and reloads)',
-  '这个文件已经不在工作区里了': 'This file is no longer in the workspace',
+  '这个文件已经不存在了': 'This file no longer exists',
   '读取磁盘文件失败，未同步': 'Failed to read file from disk; not synced',
   '文件刚出现了未保存改动，未同步': 'File just got unsaved changes; not synced',
   '已丢弃未保存改动，并从磁盘同步「{0}」': 'Discarded unsaved changes and synced "{0}" from disk',

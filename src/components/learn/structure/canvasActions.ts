@@ -17,10 +17,9 @@ import { FILES_DIR } from '../../../learn/v4/paths'
 import { sanitizeFileName } from '../../../learn/v4/fileOps'
 import { goalDirOf } from '../../../learn/static/location'
 import { writeUserBinary } from '../../../lib/storage'
-import type { ExamActions, NodeDocActions } from '../explorer/types'
+import type { NodeDocActions } from '../explorer/types'
 import type { NodeKind } from '../../../learn/v4/types'
 import { findUpstreamDoc, getNode, getNodeOfKind, getParent } from '../../../learn/v4/selectors'
-import { examRecordOf } from '../../../learn/v4/examOps'
 import { t } from '../../../i18n'
 import type { ChannelReply, ChannelResult, MenuState } from './canvasTypes'
 import type { CardView, CanvasEdge } from './structureView'
@@ -56,7 +55,6 @@ export interface CanvasActionsDeps {
   onOpenFileNode?: (nodeUuid: string) => void
   onOpenClassroom?: (classroomId: string) => void
   docs: NodeDocActions
-  exams: ExamActions
   /** Project card expand (useProjectTrees): project cards have no tab; open = expand the directory tree. */
   toggleProjRoot: (uuid: string) => void
   /** Whether to reframe the camera after the next cards change (used after auto arrange); held by the host. */
@@ -87,7 +85,6 @@ export function useCanvasActions({
   onOpenFileNode,
   onOpenClassroom,
   docs,
-  exams,
   toggleProjRoot,
   fitNextRef,
   setDraft,
@@ -243,13 +240,9 @@ export function useCanvasActions({
         return
       }
       if (card.kind === 'exam') {
-        const exam = examRecordOf(store, card.uuid)
-        const examHost = exam ? docHost : undefined
-        if (exam && !examHost) {
-          onToast?.(t('这份试卷还没绑到文档上：拖线连到某张文档卡之后就能开考'))
-          return
-        }
-        if (exam && examHost) exams.onStart(examHost.id, exam.id)
+        // Card click opens the read-only exam paper tab; the card's "开始考试" button still starts
+        // the exam window directly.
+        onOpenFileNode?.(card.uuid)
         return
       }
       if (card.kind === 'video') {
@@ -275,7 +268,7 @@ export function useCanvasActions({
       }
       onToast?.(t('大纲节点就在这张画布上，没有另一份页签'))
     },
-    [docs, exams, onToast, onOpenVideo, onOpenVideoNode, onOpenFileNode, onOpenClassroom, store, toggleProjRoot],
+    [docs, onToast, onOpenVideo, onOpenVideoNode, onOpenFileNode, onOpenClassroom, store, toggleProjRoot],
   )
 
   /* ---------- Auto arrange (clear coordinates, hand off to derived layout; notes retained) ---------- */

@@ -22,7 +22,6 @@
 import type { LearnStore, TabRef } from '../../../learn/types'
 import { ancestors } from '../../../learn/v4/view'
 import { getNode, getParent } from '../../../learn/v4/selectors'
-import { wsRelOfTab, wsRevealOfAbs } from '../../../learn/workspace'
 
 /** One locate request: target row + things to expand along the way (all 'open', never collapse along the way). */
 export interface RevealRequest {
@@ -121,7 +120,7 @@ export function revealSigOf(tab: TabRef): string {
 export function revealOfTab(
   tab: TabRef,
   store: LearnStore,
-  userPrefix: string | null,
+  _userPrefix?: string | null,
 ): Omit<RevealRequest, 'nonce'> | null {
   /** Node chain: root to itself (you must expand the parent before the child is visible). */
   const chain = (nodeId: string): string[] => [...ancestors(store, nodeId), nodeId]
@@ -206,18 +205,6 @@ export function revealOfTab(
       }
     }
     case 'local': {
-      // Workspace files (local tab, absolute path inside some node's workspace): expand level by level in the tree.
-      const ws = wsRevealOfAbs(store, tab.path, userPrefix)
-      if (ws) {
-        return {
-          keys: [`row:ws:${ws.rel}`],
-          nodes: chain(ws.nodeId),
-          docs: [],
-          exams: [],
-          favGroup: null,
-          section: 'nodes',
-        }
-      }
       const fav = favs.find((f) => f.kind === 'local' && f.path === tab.path)
       if (fav) {
         return {
@@ -240,19 +227,6 @@ export function revealOfTab(
         }
       }
       return null
-    }
-    case 'ws': {
-      // Workspace internal files: same locate key as 'external file dropped into a workspace' (row:ws:rel), expand level by level to that row.
-      const rel = wsRelOfTab(store, tab)
-      if (!rel) return null
-      return {
-        keys: [`row:ws:${rel}`],
-        nodes: chain(tab.nodeId),
-        docs: [],
-        exams: [],
-        favGroup: null,
-        section: 'nodes',
-      }
     }
     case 'settings':
     case 'user':

@@ -134,7 +134,7 @@ export function TabMenu({
 }) {
   const ref = useRef<HTMLDivElement | null>(null)
   const targetTab = useMemo(() => tabs.find((t) => t.id === menu.id) ?? null, [tabs, menu.id])
-  const revealTarget = useMemo(() => tabRevealTarget(targetTab, store), [targetTab, store])
+  const revealTarget = useMemo(() => tabRevealTarget(targetTab), [targetTab])
   const targetIsPinned = targetTab ? isTabPinned(targetTab) : false
   const otherCount = tabs.filter((x) => x.id !== menu.id && !isTabPinned(x)).length
   const targetBaseNodeId = targetTab ? tabNodeId(targetTab.ref) : null
@@ -258,11 +258,9 @@ export function TabMenu({
         </button>
       )}
 
-      {/* Make node: web tabs create a web card; external and workspace file tabs create a local file card */}
+      {/* Make node: web tabs create a web card; local file tabs create a local file card */}
       {onMakeNode &&
-        (targetTab?.ref.kind === 'web' ||
-          targetTab?.ref.kind === 'local' ||
-          targetTab?.ref.kind === 'ws') && (
+        (targetTab?.ref.kind === 'web' || targetTab?.ref.kind === 'local') && (
         <button
           type="button"
           role="menuitem"
@@ -284,7 +282,7 @@ export function TabMenu({
         </button>
       )}
 
-      {/* Reveal in explorer: only for tabs backed by a real standalone file (local / ws) */}
+      {/* Reveal in explorer: only for tabs backed by a real standalone file (local) */}
       {onReveal && targetTab && revealTarget && (
         <button
           type="button"

@@ -1,4 +1,4 @@
-import { AppWindow, Bot, BookOpen, Brain, CalendarClock, ChartColumn, FilePlus, FileText, Folder, FolderOpen, Globe, GraduationCap, HardDrive, Heart, ListTree, Loader2, MonitorPlay, NotebookPen, Package, Puzzle, Settings2, Terminal, UserRound, Users } from 'lucide-react'
+import { AppWindow, Bot, BookOpen, Brain, CalendarClock, ChartColumn, FilePlus, FileText, Folder, FolderOpen, Globe, GraduationCap, HardDrive, Heart, ListTree, Loader2, MonitorPlay, NotebookPen, Puzzle, Settings2, Terminal, UserRound, Users } from 'lucide-react'
 
 /**
  * Visual identity for document types: one icon and one color per type.
@@ -18,7 +18,6 @@ export type DocKindKey =
   | 'exam'
   | 'outline'
   | 'local'
-  | 'ws'
   | 'web'
   | 'video'
   | 'sponsors'
@@ -43,7 +42,6 @@ const DOC_TYPE_COLOR: Record<DocKindKey, string> = {
   exam: '#c0563a', // Vermilion: exam (including its past sittings)
   outline: '#2e8b6e', // Pine green: structure page (knowledge topology of the whole goal)
   local: '#98928a', // Neutral gray: external file
-  ws: '#7c8f4f', // Olive: internal workspace (project) file — clearly separated from the external-file gray
   web: '#2aa1b8', // Cyan: web page (built-in browser)
   video: '#5d6ac4', // Indigo: video study (experiment) — between web cyan and super-doc purple, clashing with neither
   sponsors: '#e11d48', // Rose red: sponsor list and acknowledgments
@@ -146,9 +144,6 @@ export function DocTypeIcon({ kind, size = 11 }: { kind: DocKindKey; size?: numb
       <BlankPageGlyph size={size} />
     ) : kind === 'draft' ? (
       <FilePlus size={size} />
-    ) : kind === 'ws' ? (
-      // Files inside a workspace (project): a box shape, the same glyph as the 'new project' menu item
-      <Package size={size} />
     ) : (
       <HardDrive size={size} />
     )

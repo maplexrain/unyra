@@ -601,7 +601,8 @@ export function useCanvasChannel({
           })
           return
         }
-        // Exam file node: title opens the source .exam.xml; answering enters the exam window from the card's 'exam' button
+        // Viewer files (superdoc / classroom / exam) open their own read-only viewer tab; exam's
+        // sticky top-bar "开考" button enters the standalone exam window
         // Before opening, confirm the copy really is in goals/{id}/files or the referenced workspace: old nodes may have written only the card without copying
         const latestStore = getLatest()
         const latestFile = getNodeOfKind(latestStore, nodeUuid, 'file') ?? fileEntity
@@ -619,15 +620,19 @@ export function useCanvasChannel({
               : null
             if (rebased) set(rebased)
           }
-          if (latestFile.data.viewer === 'superdoc' || latestFile.data.viewer === 'classroom') {
-            openTab({
-              kind: latestFile.data.viewer === 'superdoc' ? 'super' : 'classroom',
-              nodeId: latestFile.id,
-              goalId: latestFile.goalId,
-            })
+          if (latestFile.data.viewer === 'superdoc') {
+            openTab({ kind: 'super', nodeId: latestFile.id })
             return
           }
-          // Exam and ordinary files (including HTML): title opens the source file; the exam is entered from the card button
+          if (latestFile.data.viewer === 'classroom') {
+            openTab({ kind: 'classroom', nodeId: latestFile.id, goalId: latestFile.goalId })
+            return
+          }
+          if (latestFile.data.viewer === 'exam' || /\.exam\.xml$/i.test(latestFile.data.url ?? '')) {
+            openTab({ kind: 'exam', nodeId: latestFile.id })
+            return
+          }
+          // Ordinary files (including HTML): title opens the source file
           openTab({
             kind: 'local',
             path: copy.absPath,

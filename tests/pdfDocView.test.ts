@@ -23,13 +23,6 @@ describe('PDF 文档与页签行为规范', () => {
       ref: { kind: 'local', path: 'C:/test.pdf' },
     }
     expect(viewOf(localPdfTab)).toBe('media')
-
-    const wsPdfTab: LearnTab = {
-      id: 'ws:node1:manual.pdf',
-      createdAt: Date.now(),
-      ref: { kind: 'ws', nodeId: 'node1', seg: 'manual.pdf' },
-    }
-    expect(viewOf(wsPdfTab)).toBe('media')
   })
 
   it('非 PDF 文件正常落到各自预期的默认视图', () => {

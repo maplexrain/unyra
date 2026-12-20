@@ -44,7 +44,7 @@ export const ROLE_TOOL_CAPABILITIES_GUIDE = [
   '',
   '### Delivery registration discipline',
   '- Keep the ledger truthful: files created / modified / deleted go into `files` one by one (`path` + `action`), and web pages actually read go into `sources` one by one (`title` + `http(s)` URL). If there are no sources, pass `sources: []`: local-only creation and edits to your own documents belong here; fabricated URLs are rejected by the sandbox immediately.',
-  '- Path format: `files[].path` is the data-tree node path verbatim (e.g. `Calculus/Limits`) or a workspace path with extension; never append `/teaching` or `/handout` suffixes.',
+  '- Path format: `files[].path` is a real path only — `@docs/<nodeId>` for teaching documents, `@files/<file>` / `@goal/<file>` or an absolute file path for files; no title paths, bare uuids, type suffixes, or `@workspace` / `@workspaces` aliases. Optional `files[].title` is display-only (never resolves the target; teaching docs resolve the node title automatically). The content browser chooses how to open a path when clicked.',
   '- Ledger granularity: the role ledger is per current turn; work delivery returns with `host.send({ delivery })`, and `deliveryFrom` forwards the full accumulated snapshot.',
 ].join('\n')
 
@@ -55,10 +55,10 @@ export const COLLAPSED_WORK_GROUPS: readonly string[] = ['mcp', 'process', 'brow
 const COMPACT_WORK_GROUP_NOTES: Readonly<Record<string, string>> = {
   core: '`ask` blocks on a user form; `fetch` = `web.fetch` alias; `see` attaches the image / PDF page to your next step',
   tmp: 'all async (await); `get` returns `{ found, value }`',
-  files: 'restricted aliases only (`@workspace/…`, `@files/…`, `@goal/static/…`, granted dirs); see `<workspace_rules>`',
+  files: 'restricted aliases only (`@files/…`, `@goal/static/…`, granted dirs); see `<files_rules>`',
   web: '`search` returns snippets by default (use `fetch` for full text); `fetch` has an 8s hard timeout',
   host: 'only outbound port; `kind`: delivery (default) | discuss | handoff; ledger rules in `<delivery_rules>`',
-  node: '`create` / `update` need 1–3 tags; group topology via `help("group")`; path forms in `<workspace_rules>`',
+  node: '`create` / `update` need 1–3 tags; group topology via `help("group")`; path forms in `<files_rules>`',
   task: 'check `list()` first; flag each todo via `update`; `submit` once all are flagged',
   design: 'always `component.get(idOrTag)` before writing a component tag',
   setting: 'look up the module id via `list` / `search` first; never guess ids or option keys',

@@ -120,14 +120,12 @@ describe('聊天交付项开进副栏', () => {
     expect(getAgentPane().open).toBe(false)
   })
 
-  it('AgentSlot 的交付入口确实走副栏，并把所在格传下来', () => {
-    const src = readFileSync('src/components/learn/workspace/AgentSlot.tsx', 'utf8')
-    expect(src).toMatch(
-      /openDelivery:\s*\(payload\)\s*=>\s*\{?\s*openDeliveryInSidePane\(/s,
-    )
-    expect(src).toContain('groupId')
-    // The pane must get the tab id the opener reports, not re-derive it from the store
-    expect(src).toContain('open: () => openChipRef(payload)')
+  it('消息内交付的「在标签页打开」走顶层内容浏览器，不再绕到副栏', () => {
+    const src = readFileSync('src/components/agent/panel/DeliveryBlock.tsx', 'utf8')
+    expect(src).not.toContain('useChatSideOpeners')
+    expect(src).not.toContain('openDeliveryInSidePane')
+    expect(src).toContain('openChipRef(payload)')
+    expect(src).toContain("openDelivered(preview.payload, onOpenFile)")
   })
 
   /*

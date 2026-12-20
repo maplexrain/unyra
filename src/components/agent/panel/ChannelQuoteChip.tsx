@@ -43,7 +43,9 @@ export function quoteInfoOf(m: {
  * '引用' in the middle of the body is left alone.
  */
 export function stripChannelQuoteBlock(text: string): string {
-  const match = text.match(/(?:\n\n|^)【引用 [^\n]*】\n[\s\S]*$/)
+  // Internal channels append the quote block with the English marker (`【Quote …】`); older
+  // messages used the Chinese `【引用 …】` label — strip either form.
+  const match = text.match(/(?:\n\n|^)【(?:引用|Quote) [^\n]*】\n[\s\S]*$/)
   return match ? text.slice(0, match.index ?? 0).trimEnd() : text
 }
 

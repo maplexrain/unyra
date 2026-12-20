@@ -362,7 +362,7 @@ describe('角色内置工作流', () => {
     expect(built.task.todos).toHaveLength(6)
   })
 
-  it('导师有“导入学习资料”：复制到 workspaces，再按目录建文档与文件引用节点', () => {
+  it('导师有“导入学习资料”：复制到 files 文件区，再按目录建文档与文件引用节点', () => {
     const s = normalizeAgentSettings({})
     const def = findWorkflowOfAgent(s, 'tutor', 'import-materials')!
     expect(def.name).toBe('Import study materials')
@@ -370,7 +370,7 @@ describe('角色内置工作流', () => {
     expect(def.params.find((p) => p.name === 'keepStructure')).toMatchObject({ default: 'yes' })
     const todos = def.todoList.join('')
     expect(todos).toContain('files.copy')
-    expect(todos).toContain('@workspaces/imports/')
+    expect(todos).toContain('@files/imports/')
     expect(todos).toContain('data.fileKind="local"')
     expect(todos).toContain('Every chapter is a doc subdocument')
     expect(todos).toContain('files.imagesToPdf')

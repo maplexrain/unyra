@@ -18,8 +18,11 @@ export interface WorkHostApiDeps {
   deliverToRole: (work: WorkSession, text: string, meta: WorkDeliveryMeta) => void
   /** Node mutations observed in the current run (used to warn/auto-complete when delivery omitted them). */
   nodeWrites?: () => WorkNodeWrite[]
-  /** Resolve a node's data-tree title path (used to auto-add omitted node writes to delivery.files). */
-  nodePath?: (id: string) => string | undefined
+  /**
+   * Real delivery path of a node (used to auto-add omitted node writes to delivery.files):
+   * `@docs/<nodeId>` for teaching docs, the settled file path for file nodes.
+   */
+  nodePath?: (id: string) => string | { path: string; goalId?: string } | undefined
 }
 
 export function createWorkHostApi(workId: string, deps: WorkHostApiDeps): HostSandboxApi {
@@ -56,21 +59,30 @@ export function createWorkHostApi(workId: string, deps: WorkHostApiDeps): HostSa
       const nodeWrites = kind === 'delivery' ? (deps.nodeWrites?.() ?? []) : []
       const autoFiles: DeliveryFile[] = []
       const coveredIds = new Set<string>()
+      const nodeRefOf = (id: string): { path: string; goalId?: string } | undefined => {
+        const ref = deps.nodePath?.(id)
+        if (!ref) return undefined
+        return typeof ref === 'string' ? { path: ref } : ref
+      }
       if (kind === 'delivery' && nodeWrites.length) {
         const known = [...(before?.files ?? []), ...(added?.files ?? [])]
         for (const f of known) if (f.nodeId) coveredIds.add(f.nodeId)
         for (const w of nodeWrites) {
           if (coveredIds.has(w.id)) continue
-          const p = deps.nodePath?.(w.id)
-          if (p && known.some((f) => f.path === p)) coveredIds.add(w.id)
+          const ref = nodeRefOf(w.id)
+          if (ref && known.some((f) => f.path.trim() === ref.path.trim())) coveredIds.add(w.id)
         }
         // Auto-merge node artifacts written this run but omitted from the ledger; sending a warning
         // after the message was already handed to role causes a second host.send and duplicate card.
         for (const w of nodeWrites) {
           if (coveredIds.has(w.id) || w.action === 'deleted') continue
-          const path = deps.nodePath?.(w.id)
-          if (!path) continue
-          autoFiles.push({ path, action: w.action, nodeId: w.id })
+          const ref = nodeRefOf(w.id)
+          if (!ref) continue
+          autoFiles.push({
+            path: ref.path,
+            action: w.action,
+            ...(ref.goalId ? { goalId: ref.goalId } : {}),
+          })
           coveredIds.add(w.id)
         }
       }
@@ -156,8 +168,8 @@ export function createWorkHostApi(workId: string, deps: WorkHostApiDeps): HostSa
       }
       for (const w of nodeWrites) {
         if (coveredNow.has(w.id)) continue
-        const p = deps.nodePath?.(w.id)
-        if (p && (merged?.files ?? []).some((f) => f.path === p)) coveredNow.add(w.id)
+        const ref = nodeRefOf(w.id)
+        if (ref && (merged?.files ?? []).some((f) => f.path.trim() === ref.path.trim())) coveredNow.add(w.id)
       }
       const missingNodeWrites = nodeWrites.filter((w) => !coveredNow.has(w.id))
       if (kind === 'delivery' && missingNodeWrites.length) {
@@ -167,7 +179,7 @@ export function createWorkHostApi(workId: string, deps: WorkHostApiDeps): HostSa
               .slice(-5)
               .map((w) => w.action + ' ' + w.id + (w.title ? ' "' + w.title + '"' : ''))
               .join('; ') +
-            '). The learner will see no deliverable card for them: call host.send again with delivery: { files: [{ path, action, nodeId }], sources: [...] } (path = data-tree title path, nodeId = node uuid, action = created|updated|deleted).',
+            '). The learner will see no deliverable card for them: call host.send again with delivery: { files: [{ path, title?, action, note? }], sources: [...] } — path is a real path (@docs/<nodeId> for teaching docs, the settled file path for file nodes, or an absolute file path); title is optional and display-only; action = created|updated|deleted. No nodeId field.',
         )
       } else if (kind === 'delivery' && !merged) {
         warnings.push(
@@ -190,7 +202,7 @@ export function createWorkHostApi(workId: string, deps: WorkHostApiDeps): HostSa
                 autoAddedFiles: autoFiles.map((f) => ({
                   path: f.path,
                   action: f.action,
-                  ...(f.nodeId ? { nodeId: f.nodeId } : {}),
+                  ...(f.goalId ? { goalId: f.goalId } : {}),
                 })),
               }
             : {}),

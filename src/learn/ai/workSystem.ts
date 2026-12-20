@@ -4,7 +4,7 @@
  * prompt file order; not frozen at creation.
  */
 import { WORK_BASE_GUIDE, workConditionalGuideFor } from './workBase'
-import { WORKSPACE_AUTHORING_GUIDE } from './agentCommonGuide'
+import { FILE_AUTHORING_GUIDE } from './agentCommonGuide'
 import { WORK_ROLE_BRIEF } from './workGuide'
 import { SHARED_TYPOGRAPHY_GUIDE } from './typographyGuide'
 import { sharedWorkApiPrompt, workApiPromptPartsFor } from './apiPromptSections'
@@ -47,7 +47,7 @@ export function workSystemSections(role: AgentProfileId, opts?: PromptAssemblyOp
    */
   const common = ALL_AGENTS_COMMON_PREFIX
   /** Work-only block: path aliases, node-writing lookup, files.* byte boundary (the role layer has no files / writable node surface) */
-  const workspace = promptBlock('workspace_rules', WORKSPACE_AUTHORING_GUIDE)
+  const files = promptBlock('files_rules', FILE_AUTHORING_GUIDE)
   const conditionalTail = workConditionalGuideFor({ skills: opts?.skills, fileContent: opts?.fileContent })
   /*
    * External agents' work layer has only the shared execution base: no built-in role domain
@@ -55,7 +55,7 @@ export function workSystemSections(role: AgentProfileId, opts?: PromptAssemblyOp
    * profile's apiAdditions and device config.
    */
   if (!(AGENT_VOICES as readonly string[]).includes(role)) {
-    const base = [common, workspace, WORK_BASE_GUIDE, promptBlock('tool_capabilities', sharedWorkApiPrompt()), conditionalTail]
+    const base = [common, files, WORK_BASE_GUIDE, promptBlock('tool_capabilities', sharedWorkApiPrompt()), conditionalTail]
       .filter(Boolean)
       .join('\n\n')
     return { base, capabilities: '' }
@@ -65,7 +65,7 @@ export function workSystemSections(role: AgentProfileId, opts?: PromptAssemblyOp
   const api = workApiPromptPartsFor(voice)
   const copy = voiceCopyOf(voice)
   const typography = CONTENT_ROLES.includes(voice) ? SHARED_TYPOGRAPHY_GUIDE : ''
-  const base = [common, workspace, WORK_BASE_GUIDE, promptBlock('tool_capabilities', api.fixed)].filter(Boolean).join('\n\n')
+  const base = [common, files, WORK_BASE_GUIDE, promptBlock('tool_capabilities', api.fixed)].filter(Boolean).join('\n\n')
   const capabilities = [
     promptBlock('work_role', WORK_ROLE_BRIEF[voice]),
     promptBlock('content_layout', typography),

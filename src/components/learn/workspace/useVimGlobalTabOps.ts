@@ -33,7 +33,6 @@ interface Params {
   openExam?: (examId: string) => void
   openExamCopy?: (nodeId: string, examId: string, attemptId: string) => void
   newExam?: (nodeId: string) => void
-  openWsFile?: (nodeId: string, seg: string) => void
   openLocalFile?: (path: string) => void
   activateTab?: (tabId: string) => void
   onToast?: (msg: string) => void
@@ -68,7 +67,6 @@ export function useVimGlobalTabOps(params: Params): void {
     openExam,
     openExamCopy,
     newExam,
-    openWsFile,
     openLocalFile,
     activateTab,
     onToast,
@@ -200,9 +198,6 @@ export function useVimGlobalTabOps(params: Params): void {
         } else if (kind === 'local') {
           const p = tab.ref.path.toLowerCase()
           isPreviewable = p.endsWith('.md') || p.endsWith('.html') || p.endsWith('.htm') || p.endsWith('.typ') || p.endsWith('.typst') || p.endsWith('.tex') || p.endsWith('.txt')
-        } else if (kind === 'ws') {
-          const seg = tab.ref.seg.toLowerCase()
-          isPreviewable = seg.endsWith('.md') || seg.endsWith('.html') || seg.endsWith('.htm') || seg.endsWith('.typ') || seg.endsWith('.typst') || seg.endsWith('.tex') || seg.endsWith('.txt')
         }
 
         if (!isPreviewable) {
@@ -284,7 +279,6 @@ export function useVimGlobalTabOps(params: Params): void {
           openExam,
           openExamCopy,
           newExam,
-          openWsFile,
           openLocalFile,
           openSettings: () => openSettingsTab(openTab),
         }),
@@ -311,7 +305,6 @@ export function useVimGlobalTabOps(params: Params): void {
     openExam,
     openExamCopy,
     newExam,
-    openWsFile,
     openLocalFile,
   ])
 }

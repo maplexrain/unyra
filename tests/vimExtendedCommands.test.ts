@@ -408,7 +408,7 @@ describe('扩展 Vim 命令与纯净阅读模式测试 (vimExtendedCommands)', (
           groups: [
             {
               id: 'g-1',
-              tabs: [{ id: 't-1', ref: { kind: 'ws', nodeId: 'n1', seg: 'src/main.rs' } }],
+              tabs: [{ id: 't-1', ref: { kind: 'local', path: 'C:/proj/src/main.rs' } }],
             },
           ],
         },
@@ -430,7 +430,6 @@ describe('扩展 Vim 命令与纯净阅读模式测试 (vimExtendedCommands)', (
       expect(targets.some((t) => t.kind === 'superdoc')).toBe(true)
       expect(targets.some((t) => t.kind === 'video')).toBe(true)
       expect(targets.some((t) => t.kind === 'file')).toBe(true)
-      expect(targets.some((t) => t.kind === 'ws')).toBe(true)
       expect(targets.some((t) => t.kind === 'settings')).toBe(true)
       expect(targets.some((t) => t.kind === 'terminal')).toBe(true)
       expect(targets.some((t) => t.kind === 'usage')).toBe(true)

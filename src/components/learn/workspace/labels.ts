@@ -57,7 +57,6 @@ export function savedTextOf(store: LearnStore, ref: TabRef): string {
   // likewise have no draft; a new-file tab's baseline is an empty document (see above).
   if (
     ref.kind === 'local' ||
-    ref.kind === 'ws' ||
     ref.kind === 'web' ||
     ref.kind === 'video' ||
     ref.kind === 'sponsors' ||

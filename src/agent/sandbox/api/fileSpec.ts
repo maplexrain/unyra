@@ -6,7 +6,7 @@
  * generation).
  *
  * The validator reads real files, so SandboxOptions.paths() is needed here to resolve
- * @files / @workspace; the static specs themselves remain a registry and do not read or write
+ * @files / legacy @workspace aliases; the static specs themselves remain a registry and do not read or write
  * the store.
  */
 
@@ -22,7 +22,6 @@ import type { SandboxCall, SandboxOptions } from '../types'
 function pathOf(raw: string, opts: SandboxOptions): string | null {
   const ref = resolveFileUrlRef(raw, {
     goalId: opts.paths?.()?.goalId ?? null,
-    nodeId: opts.paths?.()?.nodeId ?? null,
   })
   if (!ref) return null
   return ref.kind === 'absolute' ? ref.path : userAbsPath(ref.path)

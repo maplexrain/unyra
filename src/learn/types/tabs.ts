@@ -48,20 +48,6 @@ export type TabRef =
    */
   | { kind: 'local'; path: string; title?: string; fileNodeId?: string; goalId?: string }
   /**
-   * **Internal file** in the workspace (project): nodeId is the node this workspace
-   * belongs to (the goal root node is `docs/{goal}/workspace/`), seg is the path
-   * **relative to that workspace directory** (e.g. `ProjectA/README.md`).
-   *
-   * Why store a relative segment rather than the full disk path: the node directory
-   * moves along when the title is renamed (see learn/workspace) — with a relative
-   * segment it still points correctly however the name changes. Its essential
-   * difference from local is **ownership**: an internal file belongs to that node's
-   * goal (see refOwner in groups/goals); on open it first passes through its group
-   * (openGroupedDoc), collapses / rejoins along with goal switching; an external
-   * file belongs to no goal and does not enter the 'local files' ledger.
-   */
-  | { kind: 'ws'; nodeId: string; seg: string }
-  /**
    * Web tab of the built-in browser (<webview>, see electron/app/webSession and
    * components/learn/web). url is the **current** address — written back on every
    * main-frame navigation, restarting returns to the page left at; key is the unique

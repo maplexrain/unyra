@@ -69,7 +69,7 @@ export function ProjectBody({
           <span className="min-w-0 flex-1 truncate text-[11px] text-ink-faint">{card.subtitle}</span>
           <button
             type="button"
-            title={t('声明这条路径（@files/… / @workspace/… / @goal/…，或电脑绝对路径）')}
+            title={t('声明这条路径（@files/… / @goal/…，或电脑绝对路径）')}
             className="topo-btn shrink-0"
             onClick={(e) => openPathForm(e, '')}
           >

@@ -48,10 +48,9 @@ import { updateNodeInStore } from '../../../learn/v4/storeOps'
 import { addLocalFile } from '../../../learn/localfiles'
 import { readLocalFile, writeLocalFile } from '../../../lib/localFiles'
 import { lineEndingOf, normalizeEditorText, withLineEnding } from '../../../lib/editorText'
-import { diskPathKey, readUserText, userAbsPath, userAbsPrefix, writeUserText } from '../../../lib/storage'
+import { diskPathKey, readUserText, userAbsPrefix } from '../../../lib/storage'
 import type { SyncResult } from '../../../lib/vimCommands'
 import { markSelfWritingPath, consumeSelfWritingPath } from './selfSaveGuard'
-import { wsRelOfTab } from '../../../learn/workspace'
 import { native } from '../../../lib/native'
 import { savedTextOf } from './labels'
 import { t } from '../../../i18n'
@@ -239,7 +238,7 @@ export function useDocSaveFlow(deps: DocSaveFlowDeps) {
       // Local files, workspace-internal files (each goes through stageLocalDraft in LocalDoc), exam
       // copies, and outline pages don't have the "node document" staging: one manages its own disk
       // write, one is read-only, one isn't a document at all
-      if (!tab || tab.ref.kind === 'local' || tab.ref.kind === 'ws' || tab.ref.kind === 'exam' || tab.ref.kind === 'outline') return
+      if (!tab || tab.ref.kind === 'local' || tab.ref.kind === 'exam' || tab.ref.kind === 'outline') return
       const drafts = stageDraft(s.drafts, tab.id, content, savedTextOf(s, tab.ref))
       if (drafts === s.drafts) return
       set({ ...s, drafts })
@@ -254,7 +253,7 @@ export function useDocSaveFlow(deps: DocSaveFlowDeps) {
     (tabId: string, text: string | null) => {
       const s = getLatest()
       const tab = findTab(s.docArea, tabId)
-      if (!tab || (tab.ref.kind !== 'local' && tab.ref.kind !== 'ws')) return
+      if (!tab || tab.ref.kind !== 'local') return
       const drafts = text === null ? dropDraft(s.drafts, tab.id) : putDraft(s.drafts, tab.id, text)
       if (drafts === s.drafts) return
       set({ ...s, drafts })
@@ -394,49 +393,31 @@ export function useDocSaveFlow(deps: DocSaveFlowDeps) {
         setDocSaving(false)
         return { ok: true }
       }
-      if (tab.ref.kind === 'local' || tab.ref.kind === 'ws') {
+      if (tab.ref.kind === 'local') {
         /*
-         * Local external files and workspace-internal files share one save path; the only difference is
-         * **which channel writes back**:
-         * - External files go through the local channel (it's whatever arbitrary file the user picked);
-         * - Internal files live in the data directory and go through the storage guarded channel
-         *   (writing paths "relative to the current user"); this is also how "can't be treated as an
-         *   external file" shows up at the disk-write layer.
-         * Narrowed properties don't pass into the callback below: extract both up front (same handling
-         * as the other branches).
+         * Local files go through the local channel. This covers both external files the user
+         * picked and internal copies inside the goal files directory (they are ordinary absolute
+         * paths now that the separate workspace storage root has been retired).
          */
         const ref = tab.ref
-        const rel = ref.kind === 'ws' ? wsRelOfTab(s, ref) : null
-        const diskPath = ref.kind === 'local' ? ref.path : rel ? userAbsPath(rel) : null
+        const diskPath = ref.path
         if (!diskPath) {
           setDocSaving(false)
           return { ok: false, error: t('「{0}」已经不在了，没能保存', title) }
         }
-        if (diskPath) markSelfWritingPath(diskPath)
+        markSelfWritingPath(diskPath)
         /*
          * Before saving, read the original file's line-ending style: editor and draft area uniformly
          * use LF (CodeMirror's convention), but txt / md on Windows are often CRLF. Write back only
          * what the user actually changed; don't swap the whole file's line endings along the way. If
          * unreadable (deleted / locked), fall back to LF when writing the new file.
          */
-        const previousLocal = ref.kind === 'local' ? await readLocalFile(diskPath) : null
-        const previousText =
-          ref.kind === 'local'
-            ? previousLocal && previousLocal.ok
-              ? previousLocal.content
-              : null
-            : rel
-              ? await readUserText(rel)
-              : null
+        const previousLocal = await readLocalFile(diskPath)
+        const previousText = previousLocal.ok ? previousLocal.content : null
         const ending = previousText ? lineEndingOf(previousText) : '\n'
         const formatted = await formatSourceOnSave(text, diskPath)
         const savedText = withLineEnding(formatted, ending)
-        const err =
-          ref.kind === 'local'
-            ? await writeLocalFile(diskPath, savedText)
-            : (await writeUserText(rel as string, savedText))
-              ? null
-              : t('写入失败')
+        const err = await writeLocalFile(diskPath, savedText)
         if (err) {
           setDocSaving(false)
           setDocSaveError(err)
@@ -450,7 +431,7 @@ export function useDocSaveFlow(deps: DocSaveFlowDeps) {
          */
         setLocalSaved({ path: diskPath, text: normalizeEditorText(savedText) })
         // Plain file bound to a file node: once a non-empty body saves, remove the "content generated" empty-shell marker
-        if (ref.kind === 'local' && ref.fileNodeId) {
+        if (ref.fileNodeId) {
           const bound = getNode(s, ref.fileNodeId)
           if (bound?.kind === 'file') {
             const file = bound as NodeRecord<'file'>
@@ -789,33 +770,28 @@ export function useDocSaveFlow(deps: DocSaveFlowDeps) {
     async (tabId: string, force = false): Promise<SyncResult> => {
       const s = getLatest()
       const tab = findTab(s.docArea, tabId)
-      if (!tab || (tab.ref.kind !== 'local' && tab.ref.kind !== 'ws')) {
+      if (!tab || tab.ref.kind !== 'local') {
         return { ok: false, message: t('当前页签不是可同步的本地文件') }
       }
       if (draftOf(s.drafts, tab.id) !== undefined && !force) {
         return { ok: false, message: t('当前文件有未保存改动，未同步（:sync! 可丢弃改动重读）') }
       }
       const ref = tab.ref
-      const rel = ref.kind === 'ws' ? wsRelOfTab(s, ref) : null
-      const diskPath = ref.kind === 'local' ? ref.path : rel ? userAbsPath(rel) : null
-      if (!diskPath) return { ok: false, message: t('这个文件已经不在工作区里了') }
+      const diskPath = ref.path
+      if (!diskPath) return { ok: false, message: t('这个文件已经不存在了') }
 
       let text: string | null = null
-      if (ref.kind === 'local') {
-        const local = await readLocalFile(diskPath)
-        if (local.ok) text = local.content
-        else {
-          const prefix = userAbsPrefix()
-          let userRel: string | null = null
-          if (prefix && diskPath.startsWith(prefix)) {
-            userRel = diskPath.slice(prefix.length).replace(/^[/\\]+/, '').replace(/\\/g, '/')
-          } else if (!/^[a-zA-Z]:[/\\]|^[/\\]{2}|^\//.test(diskPath)) {
-            userRel = diskPath.replace(/\\/g, '/')
-          }
-          if (userRel) text = await readUserText(userRel)
+      const local = await readLocalFile(diskPath)
+      if (local.ok) text = local.content
+      else {
+        const prefix = userAbsPrefix()
+        let userRel: string | null = null
+        if (prefix && diskPath.startsWith(prefix)) {
+          userRel = diskPath.slice(prefix.length).replace(/^[/\\]+/, '').replace(/\\/g, '/')
+        } else if (!/^[a-zA-Z]:[/\\]|^[/\\]{2}|^\//.test(diskPath)) {
+          userRel = diskPath.replace(/\\/g, '/')
         }
-      } else if (rel) {
-        text = await readUserText(rel)
+        if (userRel) text = await readUserText(userRel)
       }
       if (text === null) {
         return { ok: false, message: t('读取磁盘文件失败，未同步') }
