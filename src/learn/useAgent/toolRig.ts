@@ -745,7 +745,7 @@ export function rigTurnTools(io: {
           timedOut: true,
           content: 'The form expired automatically; no answer was received. Do not assume the user answered.',
           recommendedAction:
-            'Do not block on this answer or resend the same form. State in the delivery that this input was not obtained, proceed with an explicit assumption or partial result if safe, and ask the user once in the final reply if the answer is still required.',
+            'Do not block on this answer or resend the same form (the bubble stays open only 25s). Proceed immediately with explicit stated assumptions, and list those assumptions in the delivery so the user can correct them.',
         })
       }
       const arm = (ms: number) => {

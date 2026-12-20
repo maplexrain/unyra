@@ -98,6 +98,18 @@ await api.node.update(doc.id, { data: { teaching: view.data.teaching + '\\n\\n##
         trap: 'Chapters use parentId=parent doc directly; never chain sibling chapters with node.link. A group node uses parentId=parent of collected nodes; it is not the members\' parent.',
       },
       {
+        name: 'createMany',
+        signature: 'node.createMany({ items: [{ kind, title, tags?, data?, parentId?, ref?, goalId? }] })',
+        summary: 'Create up to 20 nodes in one call (one commit, one read-back)',
+        usage: 'Preferred over repeated node.create when adding several sources/chapters (§2 of the feedback: serial node.create calls dominated wait time). Each item has the same fields as node.create. Optional ref: alias later items may use as parentId: "ref" (or reference a real id). All created nodes commit atomically once, then are read-back verified. Returns { ok, persisted, count, nodes:[{ index, id, kind, title, goalId, ref?, reused?, warnings? }], partial?, failed?:[{ index, error }] }; if all items fail ok:false with error; if a read-back misses ok:false code:"NODE_WRITE_LOST" with lostIds and created (the landed subset).',
+        example: `const r = await api.node.createMany({ items: [
+  { kind: 'doc', title: 'Limits', ref: 'doc' },
+  { kind: 'file', title: 'Wikipedia: Limit', parentId: 'doc', data: { fileKind: 'web', url: 'https://en.wikipedia.org/wiki/Limit_(mathematics)' } },
+] })`,
+        returns: '{ ok, persisted?: true, count, nodes: [...], partial?, failed? } | { ok: false, code: "NODE_WRITE_LOST", persisted: false, lostIds, created, error }',
+        trap: 'Do not use for exam/superdoc/classroom kinds; same-URL web sources reuse an existing file node in the goal. A failed item does not block the others; check failed[] and retry only those.',
+      },
+      {
         name: 'update',
         signature: 'node.update(id, { title?, tags?, data? })',
         summary: 'Change title, tags, or business fields (field-level patch)',

@@ -11,6 +11,10 @@ import type { AgentTool } from '../../types'
 export interface SandboxCall {
   name: string
   ok: boolean
+  /** Wall-clock timestamp (epoch ms) when the call started */
+  at?: number
+  /** Wall-clock duration in ms until the call settled (sync or async) */
+  ms?: number
   /**
    * The message on failure ("which step failed, what to change").
    *

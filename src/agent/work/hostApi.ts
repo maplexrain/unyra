@@ -63,6 +63,7 @@ export function createWorkHostApi(workId: string, deps: WorkHostApiDeps): HostSa
 
       const now = Date.now()
       let taskAutoSubmitted = false
+      let autoClosedIndexes: number[] = []
       if (kind === 'delivery') {
         deps.markDelivered(workId)
         deps.patch(workId, (w) => {
@@ -70,6 +71,9 @@ export function createWorkHostApi(workId: string, deps: WorkHostApiDeps): HostSa
            * A final delivery ends the current task: leaving it open would block the role's next
            * workflow dispatch with WORK_HAS_UNSUBMITTED_TASK even though the deliverable is done.
            */
+          if (w.task && w.task.status === 'open') {
+            autoClosedIndexes = w.task.todos.filter((todo) => !todo.flag).map((todo) => todo.index)
+          }
           const closed = autoSubmitTask(w.task, now)
           if (closed) taskAutoSubmitted = true
           return {
@@ -92,6 +96,19 @@ export function createWorkHostApi(workId: string, deps: WorkHostApiDeps): HostSa
         ...(input.internalNotes?.trim() ? { internalNotes: input.internalNotes.trim() } : {}),
         ...(work.origin ? { originContext: work.origin } : {}),
       })
+      const warnings: string[] = []
+      if (taskAutoSubmitted && autoClosedIndexes.length) {
+        warnings.push(
+          'Task was auto-submitted on delivery; remaining todo(s) ' +
+            autoClosedIndexes.map((i) => '#' + i).join(', ') +
+            ' were marked done with [auto-closed on delivery] and can no longer be updated.',
+        )
+      }
+      if (kind === 'delivery' && !merged) {
+        warnings.push(
+          'No delivery ledger this time: role only receives the body and the file list is empty. If you wrote files this round, add their paths in delivery.files and send the delivery message again.',
+        )
+      }
       return {
         ok: true,
         at: now,
@@ -101,13 +118,7 @@ export function createWorkHostApi(workId: string, deps: WorkHostApiDeps): HostSa
         cumulative: { files: merged?.files.length ?? 0, sources: merged?.sources.length ?? 0 },
         files: merged?.files.length ?? 0,
         sources: merged?.sources.length ?? 0,
-        ...(kind === 'delivery' && !merged
-          ? {
-              warnings: [
-                'No delivery ledger this time: role only receives the body and the file list is empty. If you wrote files this round, add their paths in delivery.files and send the delivery message again.',
-              ],
-            }
-          : {}),
+        ...(warnings.length ? { warnings } : {}),
         ...(kind !== 'delivery' ? { kind } : {}),
       }
     },
