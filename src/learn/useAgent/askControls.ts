@@ -67,7 +67,9 @@ export function useAskControls({ pendingAsk, conversationId, askWaitersRef, askE
       askWaitersRef.current.get(askId)?.({
         ok: false,
         timedOut: true,
-        content: 'The form expired automatically. Do not assume the user answered.',
+        content: 'The form expired automatically; no answer was received. Do not assume the user answered.',
+        recommendedAction:
+          'Do not block on this answer or resend the same form. State in the delivery that this input was not obtained, proceed with an explicit assumption or partial result if safe, and ask the user once in the final reply if the answer is still required.',
       })
     },
     [askWaitersRef],

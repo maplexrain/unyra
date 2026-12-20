@@ -88,6 +88,12 @@ export interface WorkSendInput {
   refMessageIds?: string[]
   /** Reference a user message id in the current role session, forwarding it with attachments (single-message legacy criterion, equivalent to refMessageIds: [id]) */
   messageId?: string
+  /**
+   * Optional prior-context digest forwarded to the work (earlier findings, deliveries, node ids).
+   * A newly created work sees none of the role's conversation otherwise; pass this for feedback /
+   * retrospective / follow-up dispatches so work need not ask the role back for history.
+   */
+  history?: string
   /** Attachments carried along with the task (used when chat.send to the work channel) */
   images?: MessageImage[]
   files?: MessageFile[]
@@ -120,6 +126,8 @@ export type WorkCallErrorCode =
 export interface WorkCallResult {
   ok: boolean
   id?: string
+  /** Canonical work id this receipt refers to (same as id; explicit for callers checking work.send receipts) */
+  workId?: string
   name?: string
   status?: WorkStatus
   mode?: 'started' | 'queued'
@@ -237,6 +245,8 @@ export interface ChatCallResult {
   /** Structured error code: route source mismatch / target illegal / attachment parse failure */
   code?: 'FOREGROUND_ROUTE_MISMATCH' | 'CHAT_TARGET_INVALID' | 'CHAT_ATTACHMENT_INVALID'
   error?: string
+  /** Non-blocking notice (e.g. deliveryFrom had no ledger and was ignored; message still sent) */
+  warning?: string
 }
 
 /** The role's channel-send surface */

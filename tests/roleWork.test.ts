@@ -538,6 +538,23 @@ describe('work.send 与交付', () => {
     expect(deliveries.at(-1)?.auto).toBe(true)
   })
 
+  it('work.send 传 history 时渲染进 prior_context，回执带 canonical workId', async () => {
+    const { stream } = scriptedStream([{ match: '做反馈', hops: [{ content: '反馈已整理。' }] }])
+    const { manager, works } = makeManager(stream)
+    const created = manager.api.create({ name: '反馈' }) as WorkCallResult
+    const r = manager.api.send({
+      id: created.id!,
+      text: '做反馈',
+      history: '12:37 已交付路径节点 dc9714c5；学习者随后要求流程反馈。',
+    }) as WorkCallResult
+    expect(r).toMatchObject({ ok: true, id: created.id, workId: created.id, mode: 'started' })
+    await tick()
+    await tick()
+    const body = works()[0]!.messages[0]!.parts.map((p) => (p.type === 'text' ? p.text : '')).join('')
+    expect(body).toContain('<prior_context>')
+    expect(body).toContain('dc9714c5')
+  })
+
   it('work 的 wait 由 work 自己接上，不借 role 的信号', async () => {
     const { stream } = scriptedStream([
       {

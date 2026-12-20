@@ -116,6 +116,7 @@ export function installRoleWork(api: Record<string, unknown>, opts: SandboxOptio
           ? [asText(a.refMessageIds).trim()]
           : []
       const replyMode = a.replyMode === 'internal_assist' ? ('internal_assist' as const) : undefined
+      const history = asText(a.history).trim()
       const workflowRaw = asRecord(a.workflow)
       const workflowId = asText(workflowRaw.id).trim()
       const workflowParams: Record<string, string | number> = {}
@@ -137,6 +138,7 @@ export function installRoleWork(api: Record<string, unknown>, opts: SandboxOptio
         ...(text ? { text } : {}),
         ...(refMessageIds.length ? { refMessageIds } : {}),
         ...(messageId ? { messageId } : {}),
+        ...(history ? { history } : {}),
         ...(workflow ? { workflow } : {}),
         ...(replyMode ? { replyMode } : {}),
       }

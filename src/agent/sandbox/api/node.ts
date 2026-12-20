@@ -353,13 +353,66 @@ export function registerV4NodeApi(api: Record<string, unknown>, host: V4NodeHost
     if (!goalId) return { ok: false, error: 'No learning goal yet; cannot create a node' }
     const tags = normalizeTags(input.tags)
     const payload = input as { data?: unknown; parentId?: string }
-    const res = createNode(state(), {
+    const requestedParentId = typeof payload.parentId === 'string' && payload.parentId ? payload.parentId : ''
+    /*
+     * Same-URL web source nodes are unique per goal: the graph allows one upstream parent, so
+     * two documents citing the same URL previously created two duplicate file nodes. Reuse the
+     * existing file node instead (link it under the requested parent only when still detached).
+     */
+    const baseState = state()
+    const dataRec = asRecord(payload.data)
+    const fileUrl = asText(dataRec.url).trim()
+    if (kind === 'file' && dataRec.fileKind === 'web' && /^https?:\/\//i.test(fileUrl)) {
+      const existing = Object.values(baseState.nodes).find((n) => {
+        if (n.kind !== 'file' || n.goalId !== goalId) return false
+        const d = asRecord(n.data)
+        return d.fileKind === 'web' && asText(d.url).trim() === fileUrl
+      })
+      if (existing) {
+        let nextState = baseState
+        let linkedToRequestedParent = false
+        if (requestedParentId && isDetached(baseState, existing.id)) {
+          const linkRes = linkNodes(baseState, requestedParentId, existing.id)
+          if (linkRes.ok) {
+            nextState = linkRes.state
+            linkedToRequestedParent = true
+            host.commit(nextState)
+          }
+        }
+        const existingParents = parentsOf(nextState, existing.id)
+        return {
+          ok: true,
+          id: existing.id,
+          reused: true,
+          node: {
+            id: existing.id,
+            kind: existing.kind,
+            title: existing.title,
+            goalId: existing.goalId,
+            ...(existing.tags?.length ? { tags: existing.tags } : {}),
+          },
+          placement: existingParents.length ? 'attached' : 'goal-top-level',
+          parentIds: existingParents,
+          detached: isDetached(nextState, existing.id),
+          ...(linkedToRequestedParent ? { linkedToRequestedParent: true } : {}),
+          note:
+            'Reused the existing file node with the same URL in this goal; no duplicate created.' +
+            (linkedToRequestedParent
+              ? ' Linked it under the requested parent.'
+              : existingParents.length && requestedParentId && !existingParents.includes(requestedParentId)
+                ? ' It already has a parent (each node has one upstream); reference this node id instead of creating another.'
+                : ' Reference this node id instead of creating another.'),
+          rootPolicy: 'goal-workspace: no auto root',
+        }
+      }
+    }
+    const res = createNode(baseState, {
       kind,
       title,
       goalId,
       ...(tags.length ? { tags } : {}),
       data: payload.data,
-      ...(typeof payload.parentId === 'string' && payload.parentId ? { parentId: payload.parentId } : {}),
+      ...(requestedParentId ? { parentId: requestedParentId } : {}),
     })
     if (!res.ok) return { ok: false, error: res.error }
     host.commit(res.state)

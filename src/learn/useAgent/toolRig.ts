@@ -335,6 +335,13 @@ export function rigTurnTools(io: {
       if (fromMessage) return fromMessage
       return conv?.channels?.find((m) => m.id === messageId)?.delivery
     },
+    deliveryIds: () => {
+      const conv = getLatest().conversations.find((c) => c.id === target.conversationId)
+      const ids: string[] = []
+      for (const m of [...(conv?.messages ?? [])].reverse()) if (m.delivery) ids.push(m.id)
+      for (const m of [...(conv?.channels ?? [])].reverse()) if (m.delivery) ids.push(m.id)
+      return ids
+    },
     // This turn's delivery ledger snapshot: auto-hung when chat.send goes to user / group, avoiding the chat layer losing the ledger.
     turnDelivery: turnDeliverySnapshot,
     resolveAttachments: (items) =>
@@ -733,7 +740,9 @@ export function rigTurnTools(io: {
         settle('expired', {
           ok: false,
           timedOut: true,
-          content: 'The form expired automatically. Do not assume the user answered.',
+          content: 'The form expired automatically; no answer was received. Do not assume the user answered.',
+          recommendedAction:
+            'Do not block on this answer or resend the same form. State in the delivery that this input was not obtained, proceed with an explicit assumption or partial result if safe, and ask the user once in the final reply if the answer is still required.',
         })
       }
       const arm = (ms: number) => {

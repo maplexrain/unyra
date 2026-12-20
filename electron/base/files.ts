@@ -309,8 +309,13 @@ export async function baseFileList(rawPath: unknown, opts?: { trusted?: boolean 
       }),
     )
 
-    return { ok: true, path: normalized, entries, items: entries }
+    return { ok: true, path: normalized, entries, items: entries, exists: true }
   } catch (err) {
+    // A fresh goal's @files / workspaces directory may not exist yet: listing it is an empty
+    // directory, not an error; callers (and the model) then know to write and let write create it.
+    if ((err as NodeJS.ErrnoException | undefined)?.code === 'ENOENT') {
+      return { ok: true, path: normalized, entries: [], exists: false }
+    }
     return { ok: false, error: errText(err) }
   }
 }

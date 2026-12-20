@@ -73,7 +73,7 @@ export type BaseFileEditResult =
   | { ok: false; error: string }
 
 export type BaseFileListResult =
-  | { ok: true; path: string; entries: BaseFileEntry[] }
+  | { ok: true; path: string; entries: BaseFileEntry[]; exists?: boolean }
   | { ok: false; error: string }
 
 export type BaseFileStatResult =
