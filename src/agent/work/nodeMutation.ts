@@ -3,6 +3,8 @@
  * The work manager feeds the resulting ledger to host.send so a delivery that created a doc/file
  * node but omitted `delivery` gets a loud warning instead of a silent `ok:true`.
  */
+import { parentsOf } from '../../learn/v4/graph'
+import type { V4NodeHost } from '../../learn/v4/nodeHost'
 import type { WorkNodeWrite } from './types'
 
 function asRecord(v: unknown): Record<string, unknown> {
@@ -48,6 +50,33 @@ export function collectNodeWrite(ledger: Map<string, WorkNodeWrite>, name: strin
   if (name === 'node.delete') {
     const id = asText(r.deletedId)
     if (id) record(ledger, id, 'deleted')
+  }
+}
+
+/** Data-tree title path for a node id (goal title / ancestors / node title); undefined when unknown. */
+export function nodeTitlePath(nodes: V4NodeHost | undefined, id: string): string | undefined {
+  if (!nodes) return undefined
+  try {
+    const slice = nodes.slice()
+    const node = slice.nodes[id]
+    if (!node) return undefined
+    const titles: string[] = [node.title]
+    const seen = new Set<string>([node.id])
+    let current = node
+    for (;;) {
+      const parentId = parentsOf(slice, current.id)[0]
+      if (!parentId || seen.has(parentId)) break
+      const parent = slice.nodes[parentId]
+      if (!parent) break
+      titles.unshift(parent.title)
+      seen.add(parentId)
+      current = parent
+    }
+    const goal = slice.goals.find((g) => g.id === node.goalId)
+    if (goal?.title && titles[0] !== goal.title) titles.unshift(goal.title)
+    return titles.join('/')
+  } catch {
+    return undefined
   }
 }
 

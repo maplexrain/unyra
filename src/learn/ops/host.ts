@@ -12,7 +12,7 @@
 import type { AgentProfileId } from '../../agent/agentProfile'
 import type { ChannelPeer, ConversationMessage, WorkSession } from '../../agent/types'
 import type { HostCallResult, HostSandboxApi, HostSendInput } from '../../agent/roleWork/types'
-import { deliveryDiff, emptyDelivery, hasDelivery, mergeDelivery, renderDeliveryManifest } from '../../agent/delivery'
+import { deliveryDiff, emptyDelivery, hasDelivery, mergeDelivery, renderDeliveryManifest, type DeliveryRecord } from '../../agent/delivery'
 import { validateDeliverySubmission } from '../../agent/deliverySchema'
 import { inboundEnvelope, kindMarkOf, peerOf } from '../roleWork/channels'
 import { deliverInbound } from '../roleWork/dispatch'
@@ -56,7 +56,14 @@ export function createHostOps(deps: HostOpsDeps): HostSandboxApi {
         )
       }
       const diff = added && merged ? deliveryDiff(before, merged) : undefined
-      const shown = diff && hasDelivery(diff) ? diff : undefined
+      let deduped: DeliveryRecord | undefined
+      if (added && merged && !(diff && hasDelivery(diff))) {
+        // Re-sending already-registered paths yields no new diff; re-surface existing entries so the message stays forwardable.
+        const files = merged.files.filter((f) => added.files.some((a) => a.path === f.path || (!!a.nodeId && a.nodeId === f.nodeId)))
+        const sources = merged.sources.filter((s) => added.sources.some((a) => a.url === s.url))
+        if (files.length || sources.length) deduped = { files, sources }
+      }
+      const shown = diff && hasDelivery(diff) ? diff : deduped
       const body = shown ? text + '\n\n' + renderDeliveryManifest(shown) : text
       const from: ChannelPeer = peerOf('work', deps.work.id, deps.work.name)
       const to: ChannelPeer = peerOf('agent', deps.work.roleId as AgentProfileId, deps.roleName)
@@ -102,6 +109,7 @@ export function createHostOps(deps: HostOpsDeps): HostSandboxApi {
           sources: shown?.sources.length ?? 0,
           cumulativeFiles: merged?.files.length ?? 0,
           cumulativeSources: merged?.sources.length ?? 0,
+          ...(deduped ? { deduped: true } : {}),
         },
         // thisCall counts only this diff; files / sources keep cumulative values for backward compatibility with older callers
         thisCall: { files: shown?.files.length ?? 0, sources: shown?.sources.length ?? 0 },
