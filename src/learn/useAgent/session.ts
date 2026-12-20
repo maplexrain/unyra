@@ -7,7 +7,7 @@
  * channel (see learn/roleWork/dispatch).
  */
 import { useCallback, useRef, type Dispatch, type SetStateAction } from 'react'
-import type { Conversation } from '../../agent/types'
+import type { Conversation, WorkSession } from '../../agent/types'
 import { agentNameOf, baseVoiceOfAgent, profileOf, type AgentProfileId } from '../../agent/agentProfile'
 import { loadAgentSettings } from '../../agent/settings'
 import { agentEntityOf } from '../../agent/entity'
@@ -31,6 +31,15 @@ import { createWorkEventPublisher, type WorkRunSlot } from './workEventPublisher
 
 export { workEventSlot } from './workEventPublisher'
 export type { WorkRunSlot } from './workEventPublisher'
+
+/** Whether this work handles a file-content task (workflow task, or a legacy content-generation message) */
+function isFileContentWork(work?: WorkSession): boolean {
+  if (!work) return false
+  if (work.task?.workflowId === 'file-content') return true
+  return work.messages.some((m) =>
+    m.parts.some((part) => part.type === 'text' && /\[content generation\]/i.test(part.text)),
+  )
+}
 
 /** Session persistence, naming, and the work manager */
 export function useAgentSession(deps: {
@@ -119,18 +128,24 @@ export function useAgentSession(deps: {
             const sessions = update(cur.works?.sessions ?? [])
             persist({ ...cur, works: sessions.length ? { sessions } : undefined })
           },
-          buildSystem: (role) => {
+          buildSystem: (role, _apiAdditions, work) => {
             const s = loadAgentSettings()
             const entityId = (externalId ?? role) as AgentProfileId
             const profile = profileOf(s, entityId)
             // Reconcile along the way: the user may have just dropped in a skill directory; rescan in the background (non-blocking for this turn)
             touchAgentSkills()
+            // After the strategy, inject the YAML frontmatter of the skills held by this agent (body does not enter context)
+            const frontmatter = skillFrontmatterSection(entityId)
+            // `<skill_rules>` only when skills are mounted; `<file_content_rules>` only on a file-content task
+            const fileContent = isFileContentWork(work)
             return [
-              buildPromptFileSystem(entityId, 'work', s.promptFiles, profile.prompts ?? []),
+              buildPromptFileSystem(entityId, 'work', s.promptFiles, profile.prompts ?? [], undefined, {
+                skills: !!frontmatter,
+                fileContent,
+              }),
               // The work layer strategy selected at the moment is injected at work init; every later new work takes the latest choice
               strategyPromptOf(profile, 'work'),
-              // After the strategy, inject the YAML frontmatter of the skills held by this agent (body does not enter context)
-              skillFrontmatterSection(entityId),
+              frontmatter,
             ]
               .filter(Boolean)
               .join('\n\n')
@@ -189,6 +204,18 @@ export function useAgentSession(deps: {
           },
           roleMessage: (messageId) =>
             conversationMessageById(conversationById(getLatest(), conversationId)?.messages ?? [], messageId),
+          latestUserMessage: () => {
+            const messages = conversationById(getLatest(), conversationId)?.messages ?? []
+            for (let i = messages.length - 1; i >= 0; i -= 1) {
+              const m = messages[i]
+              if (!m || m.role !== 'user' || m.hidden) continue
+              const kind = m.channel?.channel
+              // Work/agent inbound: the current turn is not a user request, so do not attach older user text
+              if (kind === 'work' || kind === 'agent') return null
+              if (kind === 'group' || kind === 'user' || kind === undefined) return m
+            }
+            return null
+          },
           appendOutbound: (work, text, meta) => {
             const cur = conversationById(getLatest(), conversationId)
             if (!cur) return

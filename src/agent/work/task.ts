@@ -422,6 +422,21 @@ export function createTaskOps(
   }
 }
 
+/**
+ * Close an open task outside task.submit (delivery already counts as the task's close). Keeps
+ * unfinished todos as-is and records `forced: true` when any remain, so the ledger stays honest.
+ */
+export function autoSubmitTask(task: WorkTask | undefined, at = Date.now()): WorkTask | null {
+  if (!task || task.status !== 'open') return null
+  const pending = task.todos.filter((todo) => !todo.flag).length
+  return {
+    ...task,
+    status: 'submitted',
+    submittedAt: at,
+    ...(pending ? { forced: true } : {}),
+  }
+}
+
 /** Snapshot of the list attached to the user message on workflow-task dispatch (the model sees it on the first hop, no guess-then-list needed). */
 export function taskBriefOf(task: WorkTask): string {
   const lines = [
@@ -440,7 +455,8 @@ export function taskWakeReminder(task: WorkTask, attempt: number, max: number): 
     pending.length
       ? 'Incomplete todos: ' + pending.map((todo) => '#' + todo.index + ' ' + todo.title).join('; ')
       : 'All todos are complete; call api.task.submit() now.',
-    'Do not treat an unsubmitted task as delivered; keep working and submit after all todos are complete.',
+    'This is an automatic completion reminder, not a reply to your last question; if you were waiting for the role to answer an alignment question, check whether a newer reply exists in the conversation, otherwise continue or report the blocker in delivery and submit when done.',
+    'A task.update receipt is authoritative; call api.task.list() only if you need the full current state.',
   ].join('\n')
 }
 

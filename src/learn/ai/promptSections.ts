@@ -21,12 +21,12 @@
 
 import { AGENT_VOICES, type AgentVoice } from '../../agent/agentProfile'
 import { AGENT_COMMON_GUIDE } from './agentCommonGuide'
-import { ALL_AGENTS_COMMON_PREFIX, SHARED_AGENT_PREFIX } from './agentSharedPrefix'
+import { ALL_AGENTS_COMMON_PREFIX, roleCompactionBlockFor, SHARED_AGENT_PREFIX } from './agentSharedPrefix'
 import { ROLE_TOOL_CAPABILITIES_GUIDE } from './apiPromptSections'
 import { myCapabilitiesSectionFor } from './myCapabilities'
 import { ROLE_COMPACTION_GUIDE, ROLE_CHANNEL_GUIDE, ROLE_WORK_GUIDE } from './roleWorkGuide'
 import { voiceCopyOf } from './voiceCopy'
-import { promptBlock } from './promptFrames'
+import { promptBlock, type PromptAssemblyOptions } from './promptFrames'
 import type { AgentProfileId } from '../../agent/agentProfile'
 
 /** Prompt-section color theme */
@@ -108,7 +108,7 @@ export function joinPromptSections(sections: PromptSection[]): string {
  * former `<delegated_capabilities>` (which only said what work has) is merged into
  * this table.
  */
-function roleSections(voice: AgentVoice): PromptSection[] {
+function roleSections(voice: AgentVoice, opts?: PromptAssemblyOptions): PromptSection[] {
   const copy = voiceCopyOf(voice)
   const base = [SHARED_AGENT_PREFIX, promptBlock('tool_capabilities', ROLE_TOOL_CAPABILITIES_GUIDE)].join('\n\n')
   return [
@@ -141,6 +141,8 @@ function roleSections(voice: AgentVoice): PromptSection[] {
       content: [
         promptBlock('identity', copy.role.join('\n')),
         promptBlock('duties', copy.duty.join('\n')),
+        // Turn-level compaction block sits at the very end (cache-friendly: static prefix unaffected)
+        roleCompactionBlockFor(opts),
       ]
         .filter(Boolean)
         .join('\n\n'),
@@ -153,8 +155,8 @@ function roleSections(voice: AgentVoice): PromptSection[] {
  * ======================================================================== */
 
 /** Break down an execution voice's prompt sections (tutor and the five handler voices share the same skeleton) */
-function getVoiceSections(voice: AgentVoice): PromptSection[] {
-  return numbered(roleSections(voice))
+function getVoiceSections(voice: AgentVoice, opts?: PromptAssemblyOptions): PromptSection[] {
+  return numbered(roleSections(voice, opts))
 }
 
 /**
@@ -162,8 +164,14 @@ function getVoiceSections(voice: AgentVoice): PromptSection[] {
  * no built-in role division. Name / description / capability all rely on profile and
  * appended config; after creation it is a blank sheet.
  */
-function externalAgentSections(agentId: string): PromptSection[] {
-  const base = [SHARED_AGENT_PREFIX, promptBlock('tool_capabilities', ROLE_TOOL_CAPABILITIES_GUIDE)].join('\n\n')
+function externalAgentSections(agentId: string, opts?: PromptAssemblyOptions): PromptSection[] {
+  const base = [
+    SHARED_AGENT_PREFIX,
+    promptBlock('tool_capabilities', ROLE_TOOL_CAPABILITIES_GUIDE),
+    roleCompactionBlockFor(opts),
+  ]
+    .filter(Boolean)
+    .join('\n\n')
   return numbered([
     {
       id: `${agentId}-base`,
@@ -183,6 +191,7 @@ function externalAgentSections(agentId: string): PromptSection[] {
  */
 export function getAgentPromptSections(
   agentId: AgentProfileId,
+  opts?: PromptAssemblyOptions,
 ): PromptSection[] {
   /*
    * External agents have no role division: take only the universal execution base.
@@ -190,7 +199,7 @@ export function getAgentPromptSections(
    * new agent automatically inherits the tutor persona'.
    */
   if (!(AGENT_VOICES as readonly string[]).includes(agentId)) {
-    return externalAgentSections(agentId)
+    return externalAgentSections(agentId, opts)
   }
-  return getVoiceSections(agentId as AgentVoice)
+  return getVoiceSections(agentId as AgentVoice, opts)
 }

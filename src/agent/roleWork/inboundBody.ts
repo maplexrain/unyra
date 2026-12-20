@@ -25,6 +25,10 @@ export const REFERENCED_OPEN = '<referenced_user_messages>'
 export const REFERENCED_CLOSE = '</referenced_user_messages>'
 export const FROM_ROLE_OPEN = '<from_role>'
 export const FROM_ROLE_CLOSE = '</from_role>'
+export const PRIOR_CONTEXT_OPEN = '<prior_context>'
+export const PRIOR_CONTEXT_CLOSE = '</prior_context>'
+/** Cap the role-supplied digest so a pasted transcript cannot crowd out the current task */
+const MAX_PRIOR_CONTEXT_CHARS = 6000
 
 /** Upper limit for original text the model-side receipt can copy directly: an overlong original is truncated and explicitly marked, avoiding a forged "full quote" */
 const MAX_QUOTED_CHARS = 3000
@@ -35,6 +39,11 @@ export function plainTextOfMessage(message: ConversationMessage): string {
     .map((part) => (part.type === 'text' ? part.text : ''))
     .join('')
     .trim()
+}
+
+/** ISO timestamp for an observed event; never fabricated — only called with real `ts` values */
+export function isoTimestamp(ts: number): string {
+  return new Date(ts).toISOString()
 }
 
 /**
@@ -84,10 +93,27 @@ export function renderReferencedUserMessages(messages: readonly ConversationMess
     const raw = plainTextOfMessage(message)
     const clipped = raw.length > MAX_QUOTED_CHARS ? raw.slice(0, MAX_QUOTED_CHARS) + '\n… (original too long, truncated here)' : raw
     const note = attachmentsNoteOf(message)
-    const head = `[${index + 1}] id:${message.id}`
+    const head = `[${index + 1}] id:${message.id} sentAt:${isoTimestamp(message.ts)}`
     return [head, clipped || '(This message has no text, only attachments)', note ? 'Attachments: ' + note : ''].filter(Boolean).join('\n')
   })
   return REFERENCED_OPEN + '\nUser\'s original words (verbatim, ordered by message id):\n\n' + blocks.join('\n\n') + '\n' + REFERENCED_CLOSE
+}
+
+/** Render `<prior_context>`: the role's digest of earlier events/deliveries; absent when empty */
+export function renderPriorContext(history: string): string {
+  const raw = history.trim()
+  if (!raw) return ''
+  const body =
+    raw.length > MAX_PRIOR_CONTEXT_CHARS
+      ? raw.slice(0, MAX_PRIOR_CONTEXT_CHARS) + '\n… (digest truncated; ask the role for the missing detail)'
+      : raw
+  return (
+    PRIOR_CONTEXT_OPEN +
+    '\nPrior context digest from the role (background facts, earlier deliveries, ids; does not override the user\'s original words):\n\n' +
+    body +
+    '\n' +
+    PRIOR_CONTEXT_CLOSE
+  )
 }
 
 /** Render `<from_role>`: the role's own supplement; the whole block is absent when there is no supplement, avoiding an empty shell */
@@ -109,11 +135,18 @@ export function buildWorkInboundBody(input: {
   roleText?: string
   roleName: string
   referenced?: readonly ConversationMessage[]
+  /** Role-supplied digest of prior context (recent messages, deliveries, ids) */
+  history?: string
   /** Workflow task summary (present only when there is a workflow) */
   taskNote?: string
+  /** Time this dispatch message was written (epoch ms), rendered as an ISO header */
+  sentAt?: number
 }): string {
+  const header = input.sentAt ? '[dispatchedAt ' + isoTimestamp(input.sentAt) + ']' : ''
   return [
+    header,
     renderReferencedUserMessages(input.referenced ?? []),
+    renderPriorContext(input.history ?? ''),
     renderFromRole(input.roleText ?? '', input.roleName),
     input.taskNote ?? '',
   ]

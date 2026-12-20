@@ -29,6 +29,7 @@ export interface WorkSummary {
   status: WorkStatus
   runs: number
   runtimeMs: number
+  createdAt: number
   lastActiveAt: number
   /** Current context occupancy (token); prefer the latest server usage, coarse char estimate when usage is absent */
   contextTokens: number
@@ -40,6 +41,10 @@ export interface WorkSummary {
 
 /** role.status receipt: state, execute title, and current task list; no body/params returned */
 export interface WorkStatusResult extends WorkSummary {
+  /** True while a run handle is active (live truth, even if the stored status lags) */
+  running: boolean
+  /** Additional task messages queued for the next turn boundary of the active run */
+  queued: number
   recentExecutes: Array<{ at: number; title: string }>
   /** The task currently bound to this work (absent when no task created); todos = completion state */
   task?: WorkTask
@@ -88,6 +93,12 @@ export interface WorkSendInput {
   refMessageIds?: string[]
   /** Reference a user message id in the current role session, forwarding it with attachments (single-message legacy criterion, equivalent to refMessageIds: [id]) */
   messageId?: string
+  /**
+   * Optional prior-context digest forwarded to the work (earlier findings, deliveries, node ids).
+   * A newly created work sees none of the role's conversation otherwise; pass this for feedback /
+   * retrospective / follow-up dispatches so work need not ask the role back for history.
+   */
+  history?: string
   /** Attachments carried along with the task (used when chat.send to the work channel) */
   images?: MessageImage[]
   files?: MessageFile[]
@@ -120,9 +131,19 @@ export type WorkCallErrorCode =
 export interface WorkCallResult {
   ok: boolean
   id?: string
+  /** Canonical work id this receipt refers to (same as id; explicit for callers checking work.send receipts) */
+  workId?: string
   name?: string
   status?: WorkStatus
+  /** Result mode only (never an input): started = a round began immediately; queued = a round is already running and this message waits for the next turn boundary */
   mode?: 'started' | 'queued'
+  /** Receipt time (epoch ms) */
+  at?: number
+  /** create receipt: the work is visible in the live ledger and immediately addressable */
+  addressable?: boolean
+  createdAt?: number
+  /** send receipt: the user's original message was auto-attached because no refMessageIds/messageId was passed */
+  autoRefMessageId?: string
   /** This send was swapped to a new work because context was full: the old work id (the receipt's id is the new work) */
   recycledFrom?: string
   /** Structured error code (see WorkCallErrorCode); error is the human-readable note */
@@ -237,6 +258,8 @@ export interface ChatCallResult {
   /** Structured error code: route source mismatch / target illegal / attachment parse failure */
   code?: 'FOREGROUND_ROUTE_MISMATCH' | 'CHAT_TARGET_INVALID' | 'CHAT_ATTACHMENT_INVALID'
   error?: string
+  /** Non-blocking notice (e.g. deliveryFrom had no ledger and was ignored; message still sent) */
+  warning?: string
 }
 
 /** The role's channel-send surface */
@@ -273,6 +296,10 @@ export interface HostSendInput {
 
 export interface HostCallResult {
   ok: boolean
+  /** Receipt time (epoch ms) */
+  at?: number
+  /** A delivery auto-closed the work's open task (so role is not blocked by WORK_HAS_UNSUBMITTED_TASK) */
+  taskAutoSubmitted?: boolean
   /** Only delivery counts as "delivered"; discuss / handoff return false, so the role knows it is not closed yet */
   delivered?: boolean
   /** Newly registered delivery count for this call (not the work session cumulative value) */

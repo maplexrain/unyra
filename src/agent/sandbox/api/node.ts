@@ -30,6 +30,33 @@ const KINDS = new Set<string>(ALL_NODE_KINDS)
 
 const kindOf = (raw: string): NodeKind | null => (KINDS.has(raw) ? (raw as NodeKind) : null)
 
+/**
+ * Post-commit read-back: a success receipt is only valid if the write is actually visible in the
+ * host snapshot. Guards against a stale/overwriting store writer turning a write into a silent rollback.
+ */
+function writeLanded(host: V4NodeHost, expected: NodeRecord): boolean {
+  const after = host.slice().nodes[expected.id]
+  if (!after) return false
+  if (after === expected) return true
+  return (
+    after.kind === expected.kind &&
+    after.title === expected.title &&
+    after.updatedAt === expected.updatedAt &&
+    JSON.stringify(after.data) === JSON.stringify(expected.data)
+  )
+}
+
+function lostWriteReceipt(id: string) {
+  return {
+    ok: false as const,
+    code: 'NODE_WRITE_LOST',
+    persisted: false as const,
+    id,
+    error:
+      `Write to node "${id}" did not persist after commit (receipt withheld). Call api.node.list() or api.node.get() to read the live state; retry once only if the change is missing. If it fails again, report the failure instead of assuming success.`,
+  }
+}
+
 function isRootOf(state: V4GraphSlice, node: NodeRecord): boolean {
   return state.goals.find((g) => g.id === node.goalId)?.rootNodeId === node.id
 }
@@ -52,6 +79,8 @@ interface NodeLite {
   /** Document-specific summary: lets list judge whether the body is empty without a per-entry get */
   teachingLength?: number
   hasTeaching?: boolean
+  /** Last modification time (epoch ms), lets timeline reconstruction avoid per-node get calls */
+  updatedAt: number
 }
 
 function liteOf(state: V4GraphSlice, node: NodeRecord): NodeLite {
@@ -67,6 +96,7 @@ function liteOf(state: V4GraphSlice, node: NodeRecord): NodeLite {
     detached: isDetached(state, node.id),
     parentIds: parentsOf(state, node.id),
     childIds: childrenOf(state, node.id),
+    updatedAt: node.updatedAt,
     ...(typeof teaching === 'string'
       ? { teachingLength: teaching.length, hasTeaching: teaching.trim().length > 0 }
       : {}),
@@ -193,19 +223,25 @@ function helpText(kind: NodeKind): Record<string, unknown> {
     label: spec.label,
     summary: spec.agentDoc.summary,
     topology: 'Universal linking: any type can link to any type; each node has at most 1 upstream, unlimited downstream.',
+    ...(kind === 'group'
+      ? {
+          groupTopology:
+            'A group node sits under a parent (parentId = that parent) and collects other same-parent children as siblings: create it when a parent has more than 5 direct children, then call node.groupAdd(groupId, siblingId) for each member. Collecting changes no parent-child edge and no link; never re-parent a member under the group and never nest groups inside groups. node.link(parentId, groupId) attaches all members of the group to that parent together (each member still has one upstream).',
+        }
+      : {}),
     get: 'node.get(id) returns a flat object: { ok, id, kind, goalId, title, tags?, isRoot, isGoalRoot, detached, data, parents, children, path, updatedAt }. doc body is in res.data.teaching, not res.node.data.teaching; path is the title path array.',
     getExample:
       'const n = await api.node.get(id)\nconst teaching = n.data.teaching // ✅ doc body\nconst where = n.path.join(" / ") // goal / chapter / doc\n// ❌ n.node.data.teaching is undefined',
     rootMeaning:
-      'isRoot / isGoalRoot only means "whether this node is the root of the goal matching its own goalId", not "the root of the goal currently being worked on". **New goals have no entry document; rootNodeId null is normal**; parentIds:[] just means a top-level node under the goal, not attached to a root. node.list\'s rootPolicy explains this; do not create a root doc just to attach a root.',
+      'isRoot / isGoalRoot only means "whether this node is the root of the goal matching its own goalId", not "the root of the goal currently being worked on". New goals have no entry document; rootNodeId null is normal; parentIds:[] just means a top-level node under the goal, not attached to a root. node.list\'s rootPolicy explains this; do not create a root doc just to attach a root.',
     listShape:
-      'node.list() returns { ok, goalId, goalTitle, rootNodeId, rootPolicy, count, nodes }; doc nodes carry teachingLength / hasTeaching, no need to get to check empty body. rootNodeId null is handled as a top-level goal node, not an error.',
+      'node.list() returns { ok, goalId, goalTitle, rootNodeId, rootPolicy, count, nodes }; each node carries updatedAt (epoch ms); doc nodes carry teachingLength / hasTeaching, no need to get to check empty body. rootNodeId null is handled as a top-level goal node, not an error.',
     createFields: spec.agentDoc.createFields,
     updateFields: spec.agentDoc.updateFields,
     ...(kind === 'file'
       ? {
           viewerMeta:
-            'file node data.viewerMeta only has: chars (superdoc visible body char count, **not HTML length**), scenes (classroom scene count), questions / attempts (exam question count and attempt count), examKind / level / minutes. No sources field; it is ignored if written. After files.write writes .exam.xml / .lesson.xml / superdoc HTML the system syncs these values automatically — do not write them by hand.',
+            'file node data.viewerMeta only has: chars (superdoc visible body char count, not HTML length), scenes (classroom scene count), questions / attempts (exam question count and attempt count), examKind / level / minutes. No sources field; it is ignored if written. After files.write writes .exam.xml / .lesson.xml / superdoc HTML the system syncs these values automatically — do not write them by hand.',
         }
       : {}),
     tags: 'Shared by all types: optional string array. Writable via node.create / node.update({ tags }); node.update({ tags: [] }) clears; node.search searches tags.',
@@ -297,7 +333,7 @@ export function registerV4NodeApi(api: Record<string, unknown>, host: V4NodeHost
     if (!id) return { ok: false, error: 'node.get needs a node id (look it up in api.node.list())' }
     const s = state()
     const node = s.nodes[id]
-    if (!node) return { ok: false, error: 'No node with id "' + id + '"; check with api.node.list() first' }
+    if (!node) return { ok: false, error: 'No node with id "' + id + '"; call api.node.list() to confirm the live state (it may have been deleted, or an earlier write did not persist)' }
     const spec = getKindSpec(node.kind)
     const parents = inEdgesOf(s, id).map((e) => relationOf(s, e.from))
     const children = outEdgesOf(s, id).map((e) => relationOf(s, e.to))
@@ -347,18 +383,73 @@ export function registerV4NodeApi(api: Record<string, unknown>, host: V4NodeHost
     if (!goalId) return { ok: false, error: 'No learning goal yet; cannot create a node' }
     const tags = normalizeTags(input.tags)
     const payload = input as { data?: unknown; parentId?: string }
-    const res = createNode(state(), {
+    const requestedParentId = typeof payload.parentId === 'string' && payload.parentId ? payload.parentId : ''
+    /*
+     * Same-URL web source nodes are unique per goal: the graph allows one upstream parent, so
+     * two documents citing the same URL previously created two duplicate file nodes. Reuse the
+     * existing file node instead (link it under the requested parent only when still detached).
+     */
+    const baseState = state()
+    const dataRec = asRecord(payload.data)
+    const fileUrl = asText(dataRec.url).trim()
+    if (kind === 'file' && dataRec.fileKind === 'web' && /^https?:\/\//i.test(fileUrl)) {
+      const existing = Object.values(baseState.nodes).find((n) => {
+        if (n.kind !== 'file' || n.goalId !== goalId) return false
+        const d = asRecord(n.data)
+        return d.fileKind === 'web' && asText(d.url).trim() === fileUrl
+      })
+      if (existing) {
+        let nextState = baseState
+        let linkedToRequestedParent = false
+        if (requestedParentId && isDetached(baseState, existing.id)) {
+          const linkRes = linkNodes(baseState, requestedParentId, existing.id)
+          if (linkRes.ok) {
+            nextState = linkRes.state
+            linkedToRequestedParent = true
+            host.commit(nextState)
+          }
+        }
+        const existingParents = parentsOf(nextState, existing.id)
+        return {
+          ok: true,
+          id: existing.id,
+          reused: true,
+          node: {
+            id: existing.id,
+            kind: existing.kind,
+            title: existing.title,
+            goalId: existing.goalId,
+            ...(existing.tags?.length ? { tags: existing.tags } : {}),
+          },
+          placement: existingParents.length ? 'attached' : 'goal-top-level',
+          parentIds: existingParents,
+          detached: isDetached(nextState, existing.id),
+          ...(linkedToRequestedParent ? { linkedToRequestedParent: true } : {}),
+          note:
+            'Reused the existing file node with the same URL in this goal; no duplicate created.' +
+            (linkedToRequestedParent
+              ? ' Linked it under the requested parent.'
+              : existingParents.length && requestedParentId && !existingParents.includes(requestedParentId)
+                ? ' It already has a parent (each node has one upstream); reference this node id instead of creating another.'
+                : ' Reference this node id instead of creating another.'),
+          rootPolicy: 'goal-workspace: no auto root',
+        }
+      }
+    }
+    const res = createNode(baseState, {
       kind,
       title,
       goalId,
       ...(tags.length ? { tags } : {}),
       data: payload.data,
-      ...(typeof payload.parentId === 'string' && payload.parentId ? { parentId: payload.parentId } : {}),
+      ...(requestedParentId ? { parentId: requestedParentId } : {}),
     })
     if (!res.ok) return { ok: false, error: res.error }
     host.commit(res.state)
+    if (!writeLanded(host, res.node)) return lostWriteReceipt(res.node.id)
     return {
       ok: true,
+      persisted: true,
       id: res.node.id,
       node: {
         id: res.node.id,
@@ -393,9 +484,11 @@ export function registerV4NodeApi(api: Record<string, unknown>, host: V4NodeHost
     }, known ? { knownResourceIds: known } : undefined)
     if (!res.ok) return { ok: false, error: res.error }
     host.commit(res.state)
+    if (!writeLanded(host, res.node)) return lostWriteReceipt(id)
     host.afterEdit?.(id, node.kind)
     return {
       ok: true,
+      persisted: true,
       node: {
         id: res.node.id,
         kind: res.node.kind,
@@ -426,9 +519,11 @@ export function registerV4NodeApi(api: Record<string, unknown>, host: V4NodeHost
     const res = updateNode(s, id, { data: { teaching: applied.teaching } }, known ? { knownResourceIds: known } : undefined)
     if (!res.ok) return { ok: false, error: res.error }
     host.commit(res.state)
+    if (!writeLanded(host, res.node)) return lostWriteReceipt(id)
     host.afterEdit?.(id, node.kind)
     return {
       ok: true,
+      persisted: true,
       id,
       replaced: applied.replaced,
       teachingLength: applied.teaching.length,

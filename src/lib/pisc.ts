@@ -465,7 +465,7 @@ const ctx = card.getContext('2d');
   · \`\`\`pisc Lotka-Volterra predator-prey phase-space cycle\`\`\`
 - Runtime and sandbox boundaries:
   · A canvas instance named card is passed (this also points to card);
-  · Code runs in a strictly restricted sandbox: **never use any emoji icons; never access window / document / external DOM nodes / network or local storage APIs**;
+  · Code runs in a strictly restricted sandbox: never use any emoji icons; never access window / document / external DOM nodes / network or local storage APIs;
   · Only Canvas 2D API drawing on the card canvas is allowed; listen to mouse/touch interaction via card.addEventListener (e.g. pointerdown, pointermove, pointerup, click);
   · Helpers: call card.getPointerPos(e) to map pointer coordinates into canvas-local coordinates (0..width, 0..height); read card.isDark for dark theme; read card.cardTitle for the card title;
   · Standard requestAnimationFrame, cancelAnimationFrame, setTimeout, setInterval, Math, Date, Array and other standard language features are available;

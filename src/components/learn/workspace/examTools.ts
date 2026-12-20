@@ -231,7 +231,7 @@ export function makeExamDeps(host: ExamToolHost, nodeId: string, pinned?: Pinned
         ok: true,
         message:
           `已生成《${title}》，共 ${questions.length} 题（${mix}），${limit}，满分 ${examTotalPoints(exam)}。` +
-          '学习者会在文档区右侧的试卷列表里点「考试」进考试窗口作答——**你不要替他开考**，' +
+          '学习者会在文档区右侧的试卷列表里点「考试」进考试窗口作答——你不要替他开考，' +
           '也不要在这里重复列出题目。' +
           (figureNote ? '\n' + figureNote : ''),
       }

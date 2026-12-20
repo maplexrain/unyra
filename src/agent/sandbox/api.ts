@@ -10,7 +10,7 @@
  *    no object facade wrapped) and api.help/__help.
  * Every api reads opts only on call, holding no snapshot.
  */
-import { TmpVars, type TmpInfo } from '../../lib/tmpStore'
+import { TMP_VALUE_MAX_CHARS, TmpVars, type TmpInfo } from '../../lib/tmpStore'
 import { MAX_RESULT_CHARS } from './limits'
 import { asRecord, asText } from './refs'
 import { renderRootHelp } from './apiRegistry'
@@ -80,12 +80,34 @@ export function buildApi(opts: SandboxOptions, log: SandboxCall[] = []): BuiltAp
       const a = asRecord(args[0])
       const key = asText(a.key)
       const ttl = typeof a.ttlMs === 'number' ? a.ttlMs : undefined
-      store.set(key, a.value, ttl)
-      return { ok: true, key, remainingMs: store.list().find((x) => x.key === key)?.remainingMs ?? null }
+      let result: { chars: number; remainingMs: number | null }
+      try {
+        result = store.set(key, a.value, ttl)
+      } catch (err) {
+        const message = err instanceof Error ? err.message : 'tmp.set failed'
+        return {
+          ok: false,
+          code: message.includes('太大') ? 'TMP_VALUE_TOO_LARGE' : 'TMP_SET_FAILED',
+          key,
+          limit: TMP_VALUE_MAX_CHARS,
+          error: `${message}. Store large payloads via api.files.write under @workspace and keep only the path in tmp.`,
+        }
+      }
+      if (tmpView?.read && !tmpView.read()[key]) {
+        return {
+          ok: false,
+          code: 'TMP_NOT_PERSISTED',
+          key,
+          limit: TMP_VALUE_MAX_CHARS,
+          error: `tmp.set for "${key}" did not reach the store (receipt withheld). Store the payload via api.files.write under @workspace and keep only the path in tmp; do not assume the value is available.`,
+        }
+      }
+      return { ok: true, persisted: true, key, remainingMs: result.remainingMs, chars: result.chars, limit: TMP_VALUE_MAX_CHARS }
     }, log)
     wrapApi(api, 'tmp.get', (args) => {
       const key = asText(args[0])
-      return { key, found: store.has(key), value: store.get(key) }
+      const hit = store.lookup(key)
+      return hit.found ? { key, found: true, value: hit.value } : { key, found: false, reason: hit.reason }
     }, log)
     wrapApi(api, 'tmp.has', (args) => ({ key: asText(args[0]), found: store.has(asText(args[0])) }), log)
     wrapApi(api, 'tmp.del', (args) => ({ key: asText(args[0]), deleted: store.del(asText(args[0])) }), log)

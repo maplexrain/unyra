@@ -45,13 +45,35 @@ const ALWAYS_CORE = 'help'
  * allow is the criterion from apiDocKeysFor(voice): held group keys + core top-level function
  * names + 'core'.
  */
+export interface QuickRefRenderOptions {
+  /** Non-fixed groups keep only signature + first-sentence purpose (without group usage / traps) */
+  variableConcise?: boolean
+  /** Low-frequency groups rendered as one line with an `__help()` pointer */
+  collapsedGroups?: readonly string[]
+  /**
+   * Compact signature mode (work quick reference): one line per group — `sig | sig | ...` without
+   * the repeated `api.<group>.` prefix and without per-method prose summaries; only signatures plus
+   * optional group notes (`__help()` still carries full descriptions, returns, and traps).
+   */
+  compactSignatures?: boolean
+  /** Optional one-line note appended to a compact group line, keyed by group key */
+  compactNotes?: Readonly<Record<string, string>>
+}
+
 export function renderSplitApiDocumentation(
   allow: ReadonlySet<string>,
   split: ApiPlaneSplit,
-  options: { variableConcise?: boolean } = {},
+  options: QuickRefRenderOptions = {},
 ): SplitApiDoc {
   const groups = exposedGroups()
   const core = groups.find((g) => g.key === 'core')
+  const collapsed = new Set(options.collapsedGroups ?? [])
+  const block = (g: ApiGroupDoc, members?: ReadonlySet<string>, concise = false): string =>
+    collapsed.has(g.key)
+      ? renderCollapsedGroupBlock(g)
+      : options.compactSignatures
+        ? renderCompactSignatureGroupBlock(g, members, options.compactNotes)
+        : renderGroupBlock(g, members, concise)
 
   /* ---------- fixed group ---------- */
   // Intersection members theoretically everyone has; still pass them through allow, to avoid rendering a group "promised but not given" if the capability plane changes later
@@ -61,8 +83,8 @@ export function renderSplitApiDocumentation(
   const fixedKeys = split.groups.filter((key) => allow.has(key))
   const fixedGroups = groups.filter((g) => g.key !== 'core' && fixedKeys.includes(g.key))
   const fixedBlocks = [
-    core ? renderGroupBlock(core, fixedTop, true) : '',
-    ...fixedGroups.map((g) => renderGroupBlock(g, undefined, true)),
+    core ? block(core, fixedTop, true) : '',
+    ...fixedGroups.map((g) => block(g, undefined, true)),
   ]
     .filter(Boolean)
     .join('\n\n')
@@ -77,8 +99,8 @@ export function renderSplitApiDocumentation(
     (g) => g.key !== 'core' && allow.has(g.key) && !split.groups.includes(g.key),
   )
   const variableBlocks = [
-    core && variableTop.size ? renderGroupBlock(core, variableTop, options.variableConcise) : '',
-    ...variableGroups.map((g) => renderGroupBlock(g, undefined, options.variableConcise)),
+    core && variableTop.size ? block(core, variableTop, options.variableConcise) : '',
+    ...variableGroups.map((g) => block(g, undefined, options.variableConcise)),
   ]
     .filter(Boolean)
     .join('\n\n')
@@ -86,7 +108,8 @@ export function renderSplitApiDocumentation(
   const fixed = [
     renderCompactApiHeader(),
     '',
-    '### Fixed groups (shared by all roles)',
+    '### Fixed groups (held by every work layer)',
+    'Role-specific groups, such as `api.node`, are listed under "Non-fixed groups" below when enabled for this work.',
     '',
     fixedBlocks,
   ]
@@ -116,9 +139,46 @@ function renderGroupBlock(group: ApiGroupDoc, members?: ReadonlySet<string>, con
   return lines.join('\n')
 }
 
-/** The fixed group keeps only a one-line purpose: cut at the first period/semicolon, truncate further if too long */
+/**
+ * Compact signature block: one line per group (`sig | sig | ...`), dropping the repeated
+ * `api.<group>.` prefix and the per-method prose. Only non-obvious notes survive via
+ * `compactNotes`; everything else stays available through `api.<group>.__help()`.
+ */
+function renderCompactSignatureGroupBlock(
+  group: ApiGroupDoc,
+  members: ReadonlySet<string> | undefined,
+  notes?: Readonly<Record<string, string>>,
+): string {
+  const apis = members ? group.apis.filter((api) => members.has(api.name)) : group.apis
+  if (!apis.length) return ''
+  const header =
+    (group.key === 'core' ? '#### Top-level functions (api.<name>)' : '#### api.' + group.key) + ' — ' + group.label
+  const prefix = group.key === 'core' ? '' : group.key + '.'
+  const sigs = apis.map((api) => {
+    const sig = prefix && api.signature.startsWith(prefix) ? api.signature.slice(prefix.length) : api.signature
+    return '`' + sig + '`'
+  })
+  const note = notes?.[group.key]
+  return [header, '- ' + sigs.join(' | ') + (note ? ' — ' + note : '')].join('\n')
+}
+
+/** Low-frequency groups collapse to one line; the full signature list stays available via `api.<group>.__help()` */
+function renderCollapsedGroupBlock(group: ApiGroupDoc): string {
+  const lines = ['#### api.' + group.key + ' — ' + group.label]
+  if (group.usage.trim()) lines.push(group.usage.trim().split('\n')[0]!.trim())
+  lines.push(
+    '- `api.' + group.key + '.*` — ' + group.apis.length + ' methods; full signatures: `api.' + group.key + '.__help()`',
+  )
+  return lines.join('\n')
+}
+
+/**
+ * The fixed group keeps only a one-line purpose: cut at the first sentence boundary (a
+ * semicolon, or a period followed by whitespace / end of text — never a dot inside an
+ * identifier such as `web.fetch` or `.value`), truncate further if too long.
+ */
 function promptSummary(summary: string): string {
-  const short = summary.split(/[;.]/)[0]?.trim() || summary.trim()
+  const short = summary.split(/;\s+|\.\s+|\.$/)[0]?.trim() || summary.trim()
   return short.length > 120 ? short.slice(0, 120).trimEnd() + '…' : short
 }
 

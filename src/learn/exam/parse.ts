@@ -26,7 +26,7 @@ export const EXAM_SHAPE_HINT =
   ' — true/false questions do not need options (fixed as True / False); answer is ["true"] or ["false"]; ' +
   'for fill / short, put the reference answer in answer (options optional); ' +
   'always write math in stem / options as LaTeX (inline $…$, display $$…$$), not Unicode scripts or plain-text approximations; ' +
-  'for questions needing a figure, provide image: the value must be **complete SVG source** (starting with <svg, ending with </svg>, including viewBox); ' +
+  'for questions needing a figure, provide image: the value must be complete SVG source (starting with <svg, ending with </svg>, including viewBox); ' +
   'do not use canvas (cannot be saved) or image links.'
 
 const TYPE_LIST = 'single / multiple / truefalse / fill / short'
@@ -223,7 +223,7 @@ function parseAnswer(
           type === 'truefalse'
             ? 'answer is ' +
               JSON.stringify(token) +
-              ': true/false questions only accept true / false. **Do not supply options for true/false questions** — ' +
+              ': true/false questions only accept true / false. Do not supply options for true/false questions — ' +
               'their two options are fixed as True / False and shown that way in the UI. A complete true/false question looks like:' +
               '\n    { type: ' + JSON.stringify('truefalse') + ', stem: ' + JSON.stringify('A limit, if it exists, is unique') +
               ', answer: [' + JSON.stringify('true') + '], rubric: ' + JSON.stringify('analysis') + ', points: 1 }'
@@ -280,7 +280,7 @@ function parseOneQuestion(
       return {
         ok: false,
         message:
-          'image has no usable <svg>…</svg>: provide **complete SVG source** (starting with <svg, ending with </svg>, including viewBox; ' +
+          'image has no usable <svg>…</svg>: provide complete SVG source (starting with <svg, ending with </svg>, including viewBox; ' +
           'got ' + describeValue(rawImage) + '). canvas cannot be saved — draw the same figure in SVG.',
       }
     }

@@ -25,33 +25,53 @@ export interface ApiPromptParts {
 /** Role-layer fixed tool quick reference: every role shares the same API face; parameter details are looked up on demand via __help */
 export const ROLE_TOOL_CAPABILITIES_GUIDE = [
   '### Sandbox API quick reference (look up full parameters with `api.<group>.<api>.__help()`)',
-  '- **Top-level controls (`api.<name>`)**:',
+  '- Top-level controls (`api.<name>`):',
   '  - `help()`: API overview',
   '  - `compact({ summary, tasks? })`: submit a context-handoff summary',
   '  - `fetch(url | { url } | urls[], { maxChars? })`: fetch a web page as Markdown (`web.fetch` alias)',
   '  - `see(url | "moji:static/<uuid>" | local path | base64 | { url?, base64?, mime?, name? } | { pdf?, page?, name? })`: view an image or a PDF page (attached to the next step)',
-  '- **`api.tmp` (node temporary variables)**: `set({ key, value, ttlMs? })` / `get(key)` / `has(key)` / `del(key)` / `list()` / `clear()`',
-  '- **`api.delivery` (delivery registration)**: `submit({ files?, sources? })`; both may be empty arrays (local-only creation with no sources should pass `sources: []`, never invent URLs)',
-  '- **`api.web` (web)**: `fetch(url | { url })` (fetch a web page as Markdown); `search({ query, count?, contentMode? } | query, opts?)` (web search, returns snippets by default; use fetch for full text)',
-  '- **`api.agent` (roster)**: `list()` (list registered agents)',
-  '- **`api.workflow` (read-only workflows)**: `list()` / `get(id)` (only parameters and todo templates of workflows owned by the current Agent entity; cannot execute; parameters with `default` may be omitted; when a workflow matches and the whole task can be delegated, send it to work via `api.work.send({ workflow })`)',
-  '- **`api.memory` (this Agent\'s memory)**: `list({ type? })` / `context({ scope? })` / `get(uuid)` / `create({ type, title, keys?, content })` / `update(uuid, patch)` / `delete(uuid, { confirm? })`; type is only work (this goal) or long (cross-goal); memory is not injected into context automatically — read it proactively when needed',
-  '- **`api.fileSpec` (content generation spec library; role sees the list only)**: `list()` (file types, extensions, suggested agent, one-line summary); `get(id)` / `validate(...)` are available only to work. Each spec\'s guide already includes the matching built-in workflow text (classroom / exam / superlab); check before writing and write back to the **same file**; on a file-content workflow instruction, call `api.workflow.get("file-content")` and forward it to the matching work with `api.work.send({ workflow })` — do not guess the spec or write files yourself',
-  '- **`api.node` (data tree, **read-only in this session**)**: `list()` (current goal structure) / `get(id | path)` (read node and content) / `search(pattern, { flags?, kind? })` (regex search title, body, tags); create / update / delete are not open to the role — dispatch work to change the tree',
-  '- **`api.work` (work sessions)**: `list()` / `status(id)` / `create({ name? })` / `send({ id, refMessageIds?, text?, workflow?, replyMode? })` / `stop(id)` / `kill(id)`; `id` is the addressing key, `name` is display-only',
-  '- **`api.chat` (channel chat)**: `send({ channel, to?, cc?, mention?, text, title?, suggest?, messageId?, deliveryFrom?, attachments?, extra?, final?, silent?, replyMode? })`; `suggest` is next-step suggestions for the user (user voice, at most 4 items, each ≤60 characters, only on user / group messages; clicking one sends it back as a user message)',
-  '- **`api.setting` (application settings)**: `list()` (registered setting modules with signature and current values) / `search(pattern)` (regex over module id, title, description and option fields) / `set(id, options, description?)`; find the stable module id first, then set: a setting bubble with the editable form is posted to the current chat channel and the change applies ~500 ms later; pass a short description of what you changed',
+  '- `api.tmp` (node temporary variables): `set({ key, value, ttlMs? })` / `get(key)` / `has(key)` / `del(key)` / `list()` / `clear()`',
+  '- `api.delivery` (delivery registration): `submit({ files?, sources? })` (rules in the delivery discipline below)',
+  '- `api.web` (web): `fetch(url | { url })` (fetch a web page as Markdown); `search({ query, count?, contentMode? } | query, opts?)` (web search, snippets by default; use fetch for full text)',
+  '- `api.agent` (roster): `list()` (list registered agents)',
+  '- `api.workflow` (read-only workflows): `list()` / `get(id)` (templates owned by the current Agent entity; parameters with `default` may be omitted; dispatch a match via `api.work.send({ workflow })`)',
+  '- `api.memory` (this Agent\'s memory): `list({ type? })` / `context({ scope? })` / `get(uuid)` / `create({ type, title, keys?, content })` / `update(uuid, patch)` / `delete(uuid, { confirm? })`; type is only work (this goal) or long (cross-goal); not injected automatically — read proactively when needed',
+  '- `api.fileSpec` (content generation spec library; role sees the list only): `list()` (file types, extensions, suggested agent, one-line summary); `get(id)` / `validate(...)` are available only to work. Each spec\'s guide already includes the matching built-in workflow text (classroom / exam / superlab); on a file-content workflow instruction, call `api.workflow.get("file-content")` and forward it to the matching work with `api.work.send({ workflow })` — do not guess the spec or write files yourself',
+  '- `api.node` (data tree; read-only in this session): `list()` (current goal structure) / `get(id | path)` (read node and content) / `search(pattern, { flags?, kind? })` (regex search title, body, tags); create / update / delete are work-only — dispatch work to change the tree',
+  '- `api.work` (work sessions): `list()` / `status(id)` / `create({ name? })` / `send({ id, refMessageIds?, text?, workflow?, history?, replyMode? })` / `stop(id)` / `kill(id)`; `id` is the addressing key, `name` is display-only',
+  '- `api.chat` (channel chat): `send({ channel, to?, cc?, mention?, text, title?, suggest?, messageId?, deliveryFrom?, attachments?, extra?, final?, silent?, replyMode? })`; `suggest` is next-step suggestions in the user\'s voice (rules in `<channel_rules>`)',
+  '- `api.setting` (application settings): `list()` / `search(pattern)` (regex over module id, title, description and option fields) / `set(id, options, description?)`; look up the stable module id first, never guess ids or option keys',
   '',
   '### Delivery registration discipline',
-  '- **Keep the ledger truthful**: created / modified / deleted files go into `files` one by one (`path` + `action`), and web pages actually read go into `sources` one by one (`title` + `http(s)` URL). **If there are no sources, pass `sources: []`**: local-only creation and edits to your own documents belong here; fabricated URLs are rejected by the sandbox immediately.',
-  '- **Path format**: `files[].path` is the **data-tree node path verbatim** (e.g. `Calculus/Limits`) or a **workspace path with extension**; never append `/teaching` or `/handout` suffixes (wrong suffixes cannot be opened).',
-  '- **Ledger granularity**: the role ledger is per current turn; work delivery returns with `host.send({ delivery })`, and forwarding `deliveryFrom` gets the full accumulated snapshot.',
+  '- Keep the ledger truthful: files created / modified / deleted go into `files` one by one (`path` + `action`), and web pages actually read go into `sources` one by one (`title` + `http(s)` URL). If there are no sources, pass `sources: []`: local-only creation and edits to your own documents belong here; fabricated URLs are rejected by the sandbox immediately.',
+  '- Path format: `files[].path` is the data-tree node path verbatim (e.g. `Calculus/Limits`) or a workspace path with extension; never append `/teaching` or `/handout` suffixes.',
+  '- Ledger granularity: the role ledger is per current turn; work delivery returns with `host.send({ delivery })`, and `deliveryFrom` forwards the full accumulated snapshot.',
 ].join('\n')
+
+/** Low-frequency work groups rendered as a single line in the quick reference; full signatures stay in `api.<group>.__help()` */
+export const COLLAPSED_WORK_GROUPS: readonly string[] = ['mcp', 'process', 'browser']
+
+/** Non-obvious one-line notes kept in the compact work quick reference (everything else lives in `__help()`) */
+const COMPACT_WORK_GROUP_NOTES: Readonly<Record<string, string>> = {
+  core: '`ask` blocks on a user form; `fetch` = `web.fetch` alias; `see` attaches the image / PDF page to your next step',
+  tmp: 'all async (await); `get` returns `{ found, value }`',
+  files: 'restricted aliases only (`@workspace/…`, `@files/…`, `@goal/static/…`, granted dirs); see `<workspace_rules>`',
+  web: '`search` returns snippets by default (use `fetch` for full text); `fetch` has an 8s hard timeout',
+  host: 'only outbound port; `kind`: delivery (default) | discuss | handoff; ledger rules in `<delivery_rules>`',
+  node: '`create` / `update` need 1–3 tags; group topology via `help("group")`; path forms in `<workspace_rules>`',
+  task: 'check `list()` first; flag each todo via `update`; `submit` once all are flagged',
+  design: 'always `component.get(idOrTag)` before writing a component tag',
+  setting: 'look up the module id via `list` / `search` first; never guess ids or option keys',
+}
 
 /** Two work-layer api parts: fixed host/tmp/web + per-role derived non-fixed planes */
 export function workApiPromptPartsFor(role: AgentProfileId): ApiPromptParts {
   const allow = workApiDocKeysFor(role)
-  const doc = renderSplitApiDocumentation(allow, WORK_FIXED_PLANE, { variableConcise: true })
+  const doc = renderSplitApiDocumentation(allow, WORK_FIXED_PLANE, {
+    compactSignatures: true,
+    compactNotes: COMPACT_WORK_GROUP_NOTES,
+    collapsedGroups: COLLAPSED_WORK_GROUPS,
+  })
   const holds = (group: string): boolean => WORK_API_PLANES[role].groups.includes(group)
 
   const tail: string[] = []
@@ -70,7 +90,11 @@ export function workApiPromptPartsFor(role: AgentProfileId): ApiPromptParts {
  */
 export function sharedWorkApiPrompt(): string {
   const keys = new Set<string>([...WORK_FIXED_PLANE.groups, ...WORK_FIXED_PLANE.topLevel, 'core'])
-  return renderSplitApiDocumentation(keys, WORK_FIXED_PLANE, { variableConcise: true }).fixed
+  return renderSplitApiDocumentation(keys, WORK_FIXED_PLANE, {
+    compactSignatures: true,
+    compactNotes: COMPACT_WORK_GROUP_NOTES,
+    collapsedGroups: COLLAPSED_WORK_GROUPS,
+  }).fixed
 }
 
 /**
@@ -106,7 +130,7 @@ export function workDelegationSectionFor(role: AgentProfileId): string {
     '',
     'Look up methods on work with `api.<group>.__help()`; you only decide whether to dispatch and to which work.',
     '',
-    '**These domain APIs are not in the role\'s sandbox**: the role only has `node.list / node.get / node.search` (read-only), `memory / tmp / web / work / chat / agent / delivery / workflow / setting` + top-level `see / fetch / compact` + `help`; fixed web access goes through `api.web.*` / `api.fetch`, and calling other domain methods directly will be rejected as "no such api" — only `api.work.create` / `api.work.send` may dispatch, never call directly. Work reports back with `api.host.send`.',
+    'These domain APIs are not in the role\'s sandbox: the role only has `node.list / node.get / node.search` (read-only), `memory / tmp / web / work / chat / agent / delivery / workflow / setting` + top-level `see / fetch / compact` + `help`; fixed web access goes through `api.web.*` / `api.fetch`, and calling other domain methods directly will be rejected as "no such api" — only `api.work.create` / `api.work.send` may dispatch, never call directly. Work reports back with `api.host.send`.',
   ]
     .filter((part) => part !== '')
     .join('\n')

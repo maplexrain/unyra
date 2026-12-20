@@ -45,10 +45,10 @@ export const CONTEXT_COMPRESSION_COMMAND = [
   'Compress all conversation history above into a dense "task state snapshot" that replaces the current history and allows seamless continuation.',
   '',
   '### Strict constraints',
-  '1. **Output form**: output the snapshot directly as **plain body text**. Do not call any tools, do not wrap in an outer code block (such as ```markdown), and do not output any preamble, closing remarks, explanation, or thinking process.',
-  '2. **Length limit**: keep strictly within 1500-2000 tokens, using terse bullet points; no play-by-play narrative.',
-  '3. **Pointers only, no verbatim copying**: do not paste large code blocks, full tool logs, or long text; keep only file paths, line numbers, function/class names, key config keys, or data IDs.',
-  '4. **Zero factual distortion**: all paths, commands, error codes, and hard user requirements must be preserved verbatim; never invent or blur them.',
+  '1. Output form: output the snapshot directly as plain body text. Do not call any tools, do not wrap in an outer code block (such as ```markdown), and do not output any preamble, closing remarks, explanation, or thinking process.',
+  '2. Length limit: keep strictly within 1500-2000 tokens, using terse bullet points; no play-by-play narrative.',
+  '3. Pointers only, no verbatim copying: do not paste large code blocks, full tool logs, or long text; keep only file paths, line numbers, function/class names, key config keys, or data IDs.',
+  '4. Zero factual distortion: all paths, commands, error codes, and hard user requirements must be preserved verbatim; never invent or blur them.',
   '',
   '### Output format (output the body directly in the following 5 sections; write "None" when empty)',
   '',
@@ -217,7 +217,7 @@ export function applyCompaction(conv: Conversation): { conv: Conversation; label
 export function summaryBlock(s: ContextSummary): string {
   const head =
     '[Compressed summary of earlier conversation]\n' +
-    'The text below summarizes earlier content of this conversation. Those original messages **are no longer provided with this request**, ' +
+    'The text below summarizes earlier content of this conversation. Those original messages are no longer provided with this request, ' +
     'but their content and conclusions follow the summary below; treat them as known:'
   const tasks = s.tasks.length
     ? '\n\n## Unfinished work (continue as-is, do not restart)\n' + s.tasks.map((t) => '- ' + t).join('\n')

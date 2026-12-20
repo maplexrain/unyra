@@ -94,7 +94,7 @@ export const BUILTIN_DOC_COMPONENTS: DocumentComponentDef[] = [
     ],
     example: `<Notice type="warn">
   <div #title>易错陷阱 · 边界条件</div>
-  <div #describe>当分母趋近于 0 时，**不能直接代入求值**，必须先通过因式分解消去零因子。</div>
+  <div #describe>当分母趋近于 0 时，不能直接代入求值，必须先通过因式分解消去零因子。</div>
 </Notice>`,
   },
   {

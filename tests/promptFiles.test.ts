@@ -100,10 +100,13 @@ describe('提示词文件装配', () => {
     const externalId = '新智能体' as never
     const listed = listPromptFiles(externalId, 'role', DEFAULT_PROMPT_FILE_SETTINGS)
     expect(listed.map((file) => file.id)).toEqual([`${externalId}-base`])
-    // External agents have no built-in division plane: byte-identical to the tutor's "execution base" file (capability self-description is built-in-role only)
+    // External agents have no built-in division plane: base shares the tutor's static "execution base" file, followed only by the compaction tail (capability self-description is built-in-role only)
     const tutorBase = listPromptFiles('tutor', 'role', DEFAULT_PROMPT_FILE_SETTINGS).find((file) => file.id === 'tutor-base')!
-    expect(listed[0]?.content).toBe(tutorBase.content)
+    expect(listed[0]?.content.startsWith(tutorBase.content)).toBe(true)
+    expect(listed[0]?.content).toContain('<compaction_rules>')
     expect(listed[0]?.content).not.toContain('角色分工')
+    // 正文里可能引用 `<my_capabilities>` 词样，但不应出现该区块本身
+    expect(listed[0]?.content).not.toContain('<my_capabilities>\n')
   })
 
   it('外部智能体 work 层只有共享执行基座', () => {

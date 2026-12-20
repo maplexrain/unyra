@@ -5,7 +5,8 @@
  * prompt depend on which ones that role actually holds — no extra groups are stuffed into
  * P0 for prefix caching. So P0 holds only what is verbatim true for every current role:
  * execution mechanism and sandbox discipline, general discipline, speaking style, role
- * collaboration, channels, and the compact procedure.
+ * collaboration, and channels. The compact procedure is a turn-level tail block
+ * (`roleCompactionBlockFor`) appended at the end of the role prompt, not part of P0.
  *
  * The API cheat sheet is **not packed into P0**; it is split into two sections right after
  * P0:
@@ -31,7 +32,7 @@ import {
   ROLE_SPEAKING_STYLE,
   ROLE_WORK_GUIDE,
 } from './roleWorkGuide'
-import { promptBlock } from './promptFrames'
+import { promptBlock, type PromptAssemblyOptions } from './promptFrames'
 
 /**
  * A voice's doc keys = **the groups it actually holds + the top-level functions allowed +
@@ -69,8 +70,10 @@ export const ALL_AGENTS_COMMON_PREFIX = promptBlock('agent_common', AGENT_COMMON
  * Role-layer shared prefix in full (P0): every role's system prompt starts with it
  * (byte-identical).
  *
- * Block order (three templates finalized 2026-12-02): universal prefix -> **speaking
- * style** -> outbound collaboration -> channels -> compact session-compression procedure.
+ * Block order (finalized 2026-12-02, cache order 2026-12-20): universal prefix -> **speaking
+ * style** -> outbound collaboration -> channels. The compact procedure is a turn-level block
+ * (`roleCompactionBlockFor`) appended at the very end of the role prompt, so toggling it on a
+ * compact turn never invalidates the static shared prefix.
  *
  * Why speaking style sits before collaboration and still in P0: it is a byte-identical
  * section for all roles (tone, `---` expansion); putting it in P0 only lengthens the
@@ -88,5 +91,14 @@ export const SHARED_AGENT_PREFIX = [
   promptBlock('speaking_style', ROLE_SPEAKING_STYLE),
   promptBlock('collaboration_rules', ROLE_WORK_GUIDE),
   promptBlock('channel_rules', ROLE_CHANNEL_GUIDE),
-  promptBlock('compaction_rules', ROLE_COMPACTION_GUIDE),
-].join('\n\n')
+]
+  .filter(Boolean)
+  .join('\n\n')
+
+/**
+ * `<compaction_rules>` tail block: appended at the end of the role prompt only on compact /
+ * manual-compression turns (omitted options default to true for previews and tests).
+ */
+export function roleCompactionBlockFor(opts?: PromptAssemblyOptions): string {
+  return opts?.compactTurn === false ? '' : promptBlock('compaction_rules', ROLE_COMPACTION_GUIDE)
+}

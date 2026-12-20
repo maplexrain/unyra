@@ -54,10 +54,10 @@ export interface DocFormat {
  */
 const HYBRID = [
   '[Document format · Hybrid (Markdown-first)]',
-  'From now on, write teaching documents in "hybrid" format (the default/recommended strategy): **anything Markdown can do uses Markdown; HTML is only supplemental** —',
+  'From now on, write teaching documents in "hybrid" format (the default/recommended strategy): anything Markdown can do uses Markdown; HTML is only supplemental —',
   '- Headings, paragraphs, lists, emphasis, tables, quotes, code blocks: all expressed in standard Markdown syntax; math formulas still use LaTeX ($…$ / $$…$$);',
   '- HTML + Tailwind is only for things Markdown cannot do: interactions (buttons, collapsibles) and complex structures (two-column comparisons, callouts, timelines, chart containers);',
-  '- When using HTML, follow the body typography spec (em font sizes, theme tokens, width limits); see the doc-html prompt module for full recipes.',
+  '- When using HTML, follow the body typography spec (em font sizes, theme tokens, width limits) in the typography guide; structured visuals use ```component fences from the component catalog (`api.design.component.list/get`).',
 ].join('\n')
 
 /**
@@ -72,10 +72,10 @@ const HYBRID = [
  */
 const MARKDOWN = [
   '[Document format · Plain Markdown]',
-  'From now on, write teaching documents using standard Markdown only — **this strategy overrides the typography guide in the system prompt: write no HTML elements at all** (no tags, Tailwind classes, inline styles, inline SVG, or animations):',
-  '- Headings #/##/###, emphasis **…**, lists -, quotes >, Markdown tables, fenced code blocks;',
+  'From now on, write teaching documents using standard Markdown only — this strategy overrides the typography guide in the system prompt: write no HTML elements at all (no tags, Tailwind classes, inline styles, inline SVG, or animations):',
+  '- Headings #/##/###, emphasis (double asterisks), lists -, quotes >, Markdown tables, fenced code blocks;',
   '- Math formulas use LaTeX ($…$ / $$…$$); diagrams use Markdown-ecosystem forms such as ```plot;',
-  '- **Compatibility first**: use only standard syntax recognized by mainstream Markdown editors (Obsidian / Typora / GitHub, etc.) — no dialect extensions;',
+  '- Compatibility first: use only standard syntax recognized by mainstream Markdown editors (Obsidian / Typora / GitHub, etc.) — no dialect extensions;',
   '- When visual hierarchy is needed, use Markdown structure itself (blockquotes, horizontal rules, nested lists);',
   '- Partial edits to existing documents keep their current style; only new documents or full rewrites follow this strategy entirely.',
 ].join('\n')
@@ -88,8 +88,8 @@ const HTML = [
   '[Document format · Plain HTML]',
   'From now on, write teaching documents entirely in HTML: except for math formulas, express everything with HTML tags without relying on Markdown fallback rendering —',
   '- Headings <h2>/<h3>, paragraphs <p>, lists <ul>/<ol>/<li>, emphasis <strong>/<em>, inline code <code>, tables <table>, all carrying Tailwind size and ink classes;',
-  '- Layout, callouts, timelines, charts, and animations all use HTML recipes (see the doc-html prompt module);',
-  '- **The only exception is math formulas**: still wrapped in $…$ / $$…$$ as LaTeX, not bound by "all HTML";',
+  '- Layout, callouts, timelines, charts, and animations follow the typography guide and the component catalog (`api.design.component.list/get`);',
+  '- The only exception is math formulas: still wrapped in $…$ / $$…$$ as LaTeX, not bound by "all HTML";',
   '- Partial edits to existing documents keep their current style; only new documents or full rewrites follow this strategy entirely.',
 ].join('\n')
 

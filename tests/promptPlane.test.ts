@@ -102,7 +102,7 @@ describe('work 层：领域能力、语法与规程都在这里', () => {
     for (const role of ['tutor', 'dispatcher', 'examiner', 'designer'] as AgentProfileId[]) {
       const text = buildWorkSystem(role)
       expect(text, role).toContain('#### api.web —')
-      expect(text, role).toContain('api.web.search')
+      expect(text, role).toContain('`fetch(url | { url })` | `search(')
       expect(text, role).toContain('fetch(url')
     }
   })
@@ -112,7 +112,7 @@ describe('work 层：领域能力、语法与规程都在这里', () => {
       const text = buildWorkSystem(role)
       expect(text, role).not.toContain('#### api.delivery —')
       expect(text, role).toContain('#### api.host —')
-      expect(text, role).toContain('host.send({ text, delivery?')
+      expect(text, role).toContain('send({ text, kind?, internalNotes?, handoff?, delivery?, messageId?, extra? })')
       expect(text).toContain('see(url |')
       expect(text).toContain('ask({ title?, questions })')
       expect(text).toContain("borrowing the owning role's identity")
@@ -126,7 +126,7 @@ describe('work 层：领域能力、语法与规程都在这里', () => {
       expect(text, role).toContain('task.submit')
       // Setting module center is open to work as well
       expect(text, role).toContain('#### api.setting —')
-      expect(text, role).toContain('api.setting.set')
+      expect(text, role).toContain('`set(id, options, description?)`')
       expect(text, role).not.toContain('【修复函数图像】')
       expect(text, role).not.toContain('【生成课堂】')
       expect(text, role).not.toContain('【阅卷】')

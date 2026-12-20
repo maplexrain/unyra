@@ -14,6 +14,7 @@ import type { AgentProfileId, AgentPrompt } from '../../agent/agentProfile'
 import type { PromptFileSettings, PromptFileLayer } from '../../agent/promptFiles'
 import { getExternalPromptFiles, type PromptFileScope } from '../../agent/promptFileStore'
 import { getAgentPromptSections } from './promptSections'
+import type { PromptAssemblyOptions } from './promptFrames'
 import {
   WORK_SYSTEM_SECTION_ORDER,
   WORK_SYSTEM_SECTION_TITLES,
@@ -55,16 +56,16 @@ interface FilePart {
   inline?: boolean
 }
 
-function builtinParts(agent: AgentProfileId, layer: PromptFileLayer): FilePart[] {
+function builtinParts(agent: AgentProfileId, layer: PromptFileLayer, opts?: PromptAssemblyOptions): FilePart[] {
   if (layer === 'role') {
-    return getAgentPromptSections(agent).map((section) => ({
+    return getAgentPromptSections(agent, opts).map((section) => ({
       id: section.id,
       name: section.title,
       content: section.content,
       ...(section.pinned ? { pinned: true } : {}),
     }))
   }
-  const sections = workSystemSections(agent)
+  const sections = workSystemSections(agent, opts)
   return WORK_SYSTEM_SECTION_ORDER.map((id) => ({
     id: `work-${id}`,
     name: WORK_SYSTEM_SECTION_TITLES[id],
@@ -130,8 +131,14 @@ export function listPromptFiles(
    * order are always computed by the agent's own id.
    */
   builtinAgent: AgentProfileId = agent,
+  /**
+   * Conditional-block options (compact turn / file-content task / skills mounted). Omitted means
+   * the complete static copy: settings previews and tests see every block; the runtime passes the
+   * real turn facts so irrelevant blocks are skipped.
+   */
+  opts?: PromptAssemblyOptions,
 ): PromptFileItem[] {
-  const builtin = builtinParts(builtinAgent, layer)
+  const builtin = builtinParts(builtinAgent, layer, opts)
   const external = externalParts(agent)
   const all = [...builtin, ...external]
   const byId = new Map(all.map((part) => [part.id, part]))
@@ -187,8 +194,9 @@ export function buildPromptFileSystem(
   settings: PromptFileSettings,
   inlinePrompts: AgentPrompt[] = [],
   builtinAgent: AgentProfileId = agent,
+  opts?: PromptAssemblyOptions,
 ): string {
-  return listPromptFiles(agent, layer, settings, inlinePrompts, builtinAgent)
+  return listPromptFiles(agent, layer, settings, inlinePrompts, builtinAgent, opts)
     .filter((file) => file.enabled && file.content.trim())
     .map((file) => file.content.trim())
     .join('\n\n')

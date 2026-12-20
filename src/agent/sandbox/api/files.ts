@@ -325,13 +325,14 @@ export function installFiles(api: Record<string, unknown>, opts: SandboxOptions,
     const rawP = args.length ? asText(args[0]) : '.'
     const p = resolveSandboxedPath(rawP)
     const nf = getNativeFiles()
-    if (!nf) return { ok: true, path: p, entries: [] }
-    const res = (await nf.list(p)) as { ok: boolean; path?: string; entries?: Array<string | { name?: string }> }
+    if (!nf) return { ok: true, path: p, entries: [], exists: true }
+    const res = (await nf.list(p)) as { ok: boolean; path?: string; entries?: Array<string | { name?: string }>; exists?: boolean }
     if (res && res.ok && Array.isArray(res.entries)) {
       res.entries = res.entries.filter((e) => {
         const name = typeof e === 'string' ? e : e?.name
         return name !== 'chat.json'
       })
+      if (typeof res.exists !== 'boolean') res.exists = true
     }
     return res
   }, log)

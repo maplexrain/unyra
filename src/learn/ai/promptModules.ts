@@ -33,7 +33,7 @@ export const PROMPT_MODULES: PromptModule[] = [
     key: 'rich-animation',
     title: '富媒体动画写法',
     text: `Rich-media animation (built-in document animations, SVG SMIL, and inline CSS animations). Keep motion restrained: at most one or two per screen, serving explanation itself, never decorative noise.
-- **Use the four built-ins first** (write them as utility classes in body text): animate-doc-fade, animate-doc-rise, animate-doc-grow (with origin-bottom, grows and fades in from small), animate-doc-draw (with pathLength="1" and stroke-dasharray="1" for line growth). Ninety percent of "you need motion to understand it" cases are covered by these four.
+- Use the four built-ins first (write them as utility classes in body text): animate-doc-fade, animate-doc-rise, animate-doc-grow (with origin-bottom, grows and fades in from small), animate-doc-draw (with pathLength="1" and stroke-dasharray="1" for line growth). Ninety percent of "you need motion to understand it" cases are covered by these four.
 - Inline SVG animation (use SMIL for processes that need motion to be understood: wave propagation, vector rotation, limit approximation): <animate>, <animateTransform>, <animateMotion>, <set> are available; add repeatCount="indefinite" to loop:
   <svg viewBox="0 0 200 60"><circle r="6" fill="#a8432f">
     <animateMotion dur="3s" repeatCount="indefinite" path="M10,30 L190,30"/></circle></svg>
@@ -50,22 +50,22 @@ export const PROMPT_MODULES: PromptModule[] = [
     title: '文档排版与视觉呈现',
     text: `## Document layout and visual presentation (teaching handout layout and component spec)
 
-> A document with only headings and paragraphs is not a handout (the renderer only gives bare tags fallback styling). Every teaching document should include at least **3–4 structured visual components** (using \`\`\`component fences, supplemented by native tables and formulas). Charts, function plots, AIQA, video collections, source quotes, and PISC are built into the component catalog — **check \`api.design.component.list/get\` before writing**; never hand-write elaborate inline SVG or native HTML charts.
+> A document with only headings and paragraphs is not a handout (the renderer only gives bare tags fallback styling). Every teaching document should include at least 3–4 structured visual components (using \`\`\`component fences, supplemented by native tables and formulas). Charts, function plots, AIQA, video collections, source quotes, and PISC are built into the component catalog — check \`api.design.component.list/get\` before writing; never hand-write elaborate inline SVG or native HTML charts.
 
 ### 1. Canvas assumptions and design tokens
-1. **Canvas size**: body column defaults to \`1000px\`, usable content width about \`945px\`.
-2. **Paper-and-ink theme tokens (follow light/dark themes; never hard-code harsh pure colors)**:
+1. Canvas size: body column defaults to \`1000px\`, usable content width about \`945px\`.
+2. Paper-and-ink theme tokens (follow light/dark themes; never hard-code harsh pure colors):
    - Background layers: \`bg-paper\` (paper) / \`bg-card\` (raised) / \`bg-sunken\` (slightly recessed) / \`bg-inset\` (deep inset) / \`bg-mark\` (highlighter)
    - Ink layers: \`text-ink-strong\` (main heading) / \`text-ink\` (body) / \`text-ink-soft\` (secondary) / \`text-ink-faint\` (caption)
    - Line layers: \`border-line\` / \`border-line-strong\`
    - Semantic colors: \`seal\` (vermilion, primary accent) / \`ok\` (bamboo, correct conclusion) / \`warn\` (amber, pitfall warning), all with text- / bg- / border- prefixes
-3. **Typography hard rules**: always use \`em\` for font sizes, never px (body supports proportional scaling; common levels 0.72 / 0.8 / 0.88 / 0.96em, large numbers 1.45–1.75em); use \`tabular-nums\` for table and chart numbers; **never round containers or cards** (no rounded-lg / md / sm; keep crisp right-angle structure) — only step-number circles and tiny status dots may use \`rounded-full\`; borders beat shadows.
+3. Typography hard rules: always use \`em\` for font sizes, never px (body supports proportional scaling; common levels 0.72 / 0.8 / 0.88 / 0.96em, large numbers 1.45–1.75em); use \`tabular-nums\` for table and chart numbers; never round containers or cards (no rounded-lg / md / sm; keep crisp right-angle structure) — only step-number circles and tiny status dots may use \`rounded-full\`; borders beat shadows.
 
 ### 2. Four layout aesthetic disciplines (must read)
-1. **Visual breathing room (no box stacking)**: never cut the whole document into dozens of consecutive cards — put 1–2 paragraphs of plain Markdown transition between any two components; whitespace, type hierarchy, and a thin divider are more readable than borders everywhere.
-2. **Color noise reduction**: high-saturation semantic colors (seal / ok / warn) go only to the 1–2 core focal data points; use \`bg-seal/40\`, \`bg-ink-soft/40\`, or \`bg-sunken\` for supporting elements — there must be dark for light to read.
-3. **Restrained animation**: growth / line drawing / fade-in only on charts that convey a process; at most one animation per screen; never animate what a static view explains.
-4. **Word-image interplay**: give every component a caption, and explicitly point to "X in the figure" in the adjacent body text — charts are links in the reasoning chain, not decorative padding.`,
+1. Visual breathing room (no box stacking): never cut the whole document into dozens of consecutive cards — put 1–2 paragraphs of plain Markdown transition between any two components; whitespace, type hierarchy, and a thin divider are more readable than borders everywhere.
+2. Color noise reduction: high-saturation semantic colors (seal / ok / warn) go only to the 1–2 core focal data points; use \`bg-seal/40\`, \`bg-ink-soft/40\`, or \`bg-sunken\` for supporting elements — there must be dark for light to read.
+3. Restrained animation: growth / line drawing / fade-in only on charts that convey a process; at most one animation per screen; never animate what a static view explains.
+4. Word-image interplay: give every component a caption, and explicitly point to "X in the figure" in the adjacent body text — charts are links in the reasoning chain, not decorative padding.`,
   },
 ]
 

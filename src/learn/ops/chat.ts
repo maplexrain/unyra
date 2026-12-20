@@ -32,6 +32,8 @@ export interface ChatOpsDeps {
   messageOf: (messageId: string) => ConversationMessage | null
   /** Take the delivery ledger by message id: first the role session message, then the channel stream (Work delivery) */
   deliveryOf?: (messageId: string) => ChannelMessage['delivery'] | undefined
+  /** Message ids in scope that currently carry a delivery ledger (for actionable deliveryFrom errors) */
+  deliveryIds?: () => string[]
   /**
    * Delivery ledger already registered this turn. When sending on the user / group channel, it
    * attaches automatically to this message: when the role's close-out message persists it carries
@@ -147,8 +149,19 @@ export function createChatOps(deps: ChatOpsDeps): ChatSandboxApi {
       const quoted = messageId ? deps.messageOf(messageId) : null
       if (messageId && !quoted) return { ok: false, error: 'Message "' + messageId + '" not found in the current role conversation' }
       const forwardedDelivery = deliveryFrom ? deps.deliveryOf?.(deliveryFrom) : undefined
+      let deliveryWarning: string | undefined
       if (deliveryFrom && !forwardedDelivery) {
-        return { ok: false, error: 'No delivery ledger found on message "' + deliveryFrom + '"; check the source message id first' }
+        /*
+         * A wrong/stale deliveryFrom must not drop the whole report (a real case: role reported a
+         * chapter with a message id that carried no ledger and the reply failed entirely). Send the
+         * message, skip the missing forward, and report which ledger ids are actually available.
+         */
+        const available = [...new Set(deps.deliveryIds?.() ?? [])].slice(0, 4)
+        deliveryWarning =
+          'deliveryFrom "' + deliveryFrom + '" carries no delivery ledger; forwarded ledger skipped and the message was still sent.' +
+          (available.length
+            ? ' Available ledger message ids: ' + available.join(', ') + '.'
+            : ' No message in this conversation/channel currently carries a ledger; omit deliveryFrom to use this turn\'s ledger.')
       }
       /*
        * The user / group external bubble automatically carries this turn's delivery ledger: the
@@ -177,7 +190,7 @@ export function createChatOps(deps: ChatOpsDeps): ChatSandboxApi {
       if (channel === 'work') {
         if (!input.to) return { ok: false, error: 'chat.send to work channel needs to (work session id, not display name)' }
         const result = await deps.sendToWork(input.to, body, messageId, attachments)
-        return result
+        return deliveryWarning && result.ok ? { ...result, warning: deliveryWarning } : result
       }
 
       if (channel === 'user') {
@@ -194,7 +207,7 @@ export function createChatOps(deps: ChatOpsDeps): ChatSandboxApi {
           ...(outgoingDelivery ? { delivery: outgoingDelivery } : {}),
         })
         deps.appendChannel(deps.conversationId, envelope)
-        return { ok: true, channel, id: envelope.id }
+        return { ok: true, channel, id: envelope.id, ...(deliveryWarning ? { warning: deliveryWarning } : {}) }
       }
 
       if (channel === 'group') {
@@ -223,7 +236,7 @@ export function createChatOps(deps: ChatOpsDeps): ChatSandboxApi {
           ...(outgoingDelivery ? { delivery: outgoingDelivery } : {}),
           ...(silent ? { silent: true } : {}),
         })
-        return result
+        return deliveryWarning && result.ok ? { ...result, warning: deliveryWarning } : result
       }
 
 /* This turn's collaboration mode: when the role explicitly declares internal_assist, the recipient replies only to itself */
@@ -284,7 +297,7 @@ export function createChatOps(deps: ChatOpsDeps): ChatSandboxApi {
         envelope,
         { silent },
       )
-      return { ok: true, channel, to, id: envelope.id }
+      return { ok: true, channel, to, id: envelope.id, ...(deliveryWarning ? { warning: deliveryWarning } : {}) }
     },
   }
 }

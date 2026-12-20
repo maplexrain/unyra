@@ -30,7 +30,7 @@ export function createCompactOps(deps: AgentOpsDeps): CompactOps {
         tasks: out.summary.tasks.length,
         chars: out.summary.text.length,
         note:
-          'Summary recorded. It takes effect **after this round ends**: at that point earlier messages in this conversation become inactive, ' +
+          'Summary recorded. It takes effect after this round ends: at that point earlier messages in this conversation become inactive, ' +
           'and only this summary (plus new messages after it) continues into context. Do not call compact again, and do not repeat the summary to the user.',
       }
     },
