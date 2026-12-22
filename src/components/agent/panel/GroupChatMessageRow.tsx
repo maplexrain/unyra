@@ -28,6 +28,7 @@ import { stripDeliveryManifest } from '../../../agent/delivery'
 import { MessageMediaGrid } from './MessageMedia'
 import { isVideoFile } from './messageMediaLayout'
 import { MessageSuggestions } from './MessageSuggestions'
+import { MessageTags } from './MessageTags'
 
 interface AgentLike {
   id: string
@@ -245,6 +246,7 @@ function GroupChatMessageRowView({
           <span className={'font-semibold ' + (mine ? 'text-ink-strong' : (meta?.nameClass ?? 'text-ink-strong'))}>
             {mine ? userName : nameOfPeer(m, agents)}
           </span>
+          <MessageTags tags={m.tags} />
           {!mine && senderAgent ? (
             <span
               data-agent-status={senderAgent.running ? 'running' : 'idle'}

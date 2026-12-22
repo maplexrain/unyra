@@ -12,6 +12,7 @@
  */
 
 import { endpoint, isGoPlanModel } from './providers'
+import { gatewaySessionHeaders } from './cacheSession'
 import { isOpenAiReasoningModel, shouldOmitTemperature } from './modelCompat'
 import { toOpenAiContent } from './content'
 import { commandCodeStream } from './commandcode'
@@ -528,7 +529,7 @@ async function openAiStream(
     // Routed through the main process (llm-proxy://), bypassing browser cross-origin limits
     res = await httpFetch(url, {
       method: 'POST',
-      headers: { ...headersFor(provider), Accept: 'text/event-stream' },
+      headers: { ...headersFor(provider), ...gatewaySessionHeaders(opts.cacheSession), Accept: 'text/event-stream' },
       body: JSON.stringify(bodyFor(provider, { ...opts, model, stream: true })),
       signal: opts.signal,
     })

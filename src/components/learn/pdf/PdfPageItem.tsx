@@ -17,6 +17,7 @@ import type { PDFDocumentProxy } from 'pdfjs-dist'
 import { PdfTextLayer } from './PdfTextLayer'
 import type { PdfExplanation, PdfTipAnchor } from './PdfExplain'
 import type { PdfAnnotation } from './pdfAnnotations'
+import { annotationHighlightCss } from '../../../lib/annotationStyle'
 import type { FileOcrPage } from '../../../learn/v4/model'
 
 /** Observer margin (px) that triggers OCR: recognize only within the page's real 300px viewport; pure prefetch renders without recognition */
@@ -465,6 +466,7 @@ export const PdfPageItem = memo(function PdfPageItem({
               top: `${r.top}%`,
               width: `${r.width}%`,
               height: `${r.height}%`,
+              ...annotationHighlightCss(m.style),
             }}
             onMouseEnter={(e) => onMarkHover?.(m.id, m.text, e.currentTarget.getBoundingClientRect())}
             onMouseLeave={() => onMarkLeave?.()}

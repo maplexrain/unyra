@@ -14,6 +14,7 @@ import { kindLabel } from '../../../../learn/v4/registry'
 import { t } from '../../../../i18n'
 import { AnnotStatsButton } from '../../AnnotStatsTip'
 import { FileTypeIcon } from '../../FileTypeIcon'
+import { SiteFavicon } from '../../SiteFavicon'
 import { KindIcon } from '../CanvasChrome'
 import { OUTLINE_HEAD, CARD_META_ROW, fileTypeLabelOf, type CardView } from '../structureView'
 import { memo, useRef, useState } from 'react'
@@ -92,6 +93,13 @@ export const CardHeader = memo(function CardHeader({
         : card.file?.viewer === 'exam'
           ? 'a.exam.xml'
           : card.file?.url || card.title || 'a.file'
+  /** Web node (or a legacy file card bound to a URL): fetch/cache the target site's favicon */
+  const webUrl = isWebNode
+    ? (card.web?.url ?? '')
+    : tone === 'web' && card.kind === 'file'
+      ? (card.file?.url ?? '')
+      : ''
+  const webIcon = isWebNode ? card.web?.icon : undefined
 
   const beginEdit = (e: React.MouseEvent<HTMLButtonElement>): void => {
     e.stopPropagation()
@@ -132,14 +140,9 @@ export const CardHeader = memo(function CardHeader({
         {tone === 'file' ? <FileTypeIcon name={fileIconName} size={11} /> : <KindIcon kind={tone} size={9} />}
         {tone === 'file' ? fileTypeLabelOf(card) : t(kindLabel(tone))}
       </span>
-      {/* Site logo of the web card: the favicon written into the node data once loaded, carried along with sharing */}
-      {isWebNode && card.web?.icon ? (
-        <img
-          src={card.web.icon}
-          alt=""
-          className="h-3.5 w-3.5 shrink-0 select-none rounded-[3px] object-contain"
-          draggable={false}
-        />
+      {/* Site logo of the web card: cached/fetched target site favicon, seeded by the icon written into node data; the web badge stays the default glyph */}
+      {webUrl ? (
+        <SiteFavicon url={webUrl} seed={webIcon} fallback={null} imgClassName="h-3.5 w-3.5" />
       ) : null}
       {editing ? (
         <input

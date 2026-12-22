@@ -1,5 +1,6 @@
 import type { NoteFormat } from '../noteFormat'
 import type { BrowseAnchor } from '../../lib/browse/types'
+import type { HighlightColorKey } from '../../../shared/annotationHighlights'
 
 export type { NoteFormat, BrowseAnchor }
 
@@ -239,6 +240,8 @@ export interface AnnotationStyle {
   fg?: string
   /** Background color (palette key, rendered as a low-opacity fill) */
   bg?: string
+  /** Selection-mark highlight color; omitted = follow app theme */
+  highlight?: HighlightColorKey
   underline?: boolean
   strike?: boolean
   bold?: boolean

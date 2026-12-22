@@ -291,7 +291,7 @@ export function KnowledgeBasePage({ store, goalId, onDelete, onLocate }: Knowled
 
   return (
     <div className="flex h-full min-h-0 bg-paper/30">
-      <aside className="flex w-[400px] min-w-[320px] shrink-0 flex-col border-r border-line/80 bg-card/55">
+      <aside className="flex w-[clamp(288px,31vw,400px)] min-w-[280px] shrink-0 flex-col border-r border-line/80 bg-card/55">
         <div className="flex items-center gap-2.5 px-4 pb-3 pt-4">
           <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-seal/15 bg-seal/10 text-seal-deep">
             <Library size={15} />

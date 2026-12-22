@@ -157,6 +157,8 @@ export interface CanvasCtx {
   projectResolved?: (nodeId: string) => string | null
   /** url bound to a file node (the induction list picks the icon by suffix and shows the full suffix) */
   fileOf?: (id: string) => { fileKind: 'local' | 'web'; url: string } | null
+  /** Web node: cached url + favicon data URL (the induction list shows the site icon like the card) */
+  webOf?: (id: string) => { url: string; icon?: string } | null
   /** Node creation time (third sort level of the induction list) */
   createdAtOf?: (id: string) => number | string | undefined
   /** Node card subtitle (detail info in the induction row hover tip) */

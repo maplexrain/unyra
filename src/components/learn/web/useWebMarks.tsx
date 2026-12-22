@@ -46,6 +46,8 @@ import { useGuestBrowseSurface, type GuestBrowseRect } from '../browse/useGuestB
 import type { SurfaceAnnotationStore } from '../surface/useSurfaceSelection'
 import type { SelectionMenuItem } from '../selection/SelectionMenuCard'
 import { pluginSelectionMenuEntries, usePluginSurface } from '../../../lib/pluginSurface'
+import type { HighlightColorKey } from '../../../../shared/annotationHighlights'
+import { annotationHighlightOf, styleForHighlight } from '../../../learn/annotationHighlight'
 
 /** Only web cards can hold annotations (the file card's field shape has no such entry, see nodeAutoCache) */
 export type WebCardNode = Extract<BoundWebNode, { kind: 'web' }>
@@ -141,12 +143,14 @@ export function paintMarks(wv: WebviewTag | null | undefined, annotations: Annot
       })
     }
     actions.push({ id: 'edit', label: t(body.trim() ? '释义' : '写释义') })
+    const highlight = annotationHighlightOf(a)
     return {
       term: a.term,
       body,
       kind: 'note',
       ...(a.occurrence ? { occurrence: a.occurrence } : {}),
       anchor: webAnchorOf(a),
+      ...(highlight !== 'theme' ? { highlight } : {}),
       // The card button looks this entry back up by id on callback; different positions of the same term never mix together
       id: annotationDomKey(a),
       card: { actions },
@@ -185,6 +189,7 @@ export function useWebMarks(deps: WebMarksDeps): ReactNode {
     anchor: AnnotationAnchor
     action: SelectionMenuActionKey
     rect?: GuestBrowseRect
+    highlight?: HighlightColorKey
   } | null>(null)
   const [creatingNode, setCreatingNode] = useState(false)
 
@@ -212,6 +217,7 @@ export function useWebMarks(deps: WebMarksDeps): ReactNode {
           body: input.body,
           occurrence: input.occurrence,
           anchor: input.anchor,
+          ...(input.style ? { style: input.style } : {}),
           ...(input.id ? { id: input.id } : {}),
           ...(input.existingId ? { existingId: input.existingId } : {}),
         })
@@ -236,6 +242,7 @@ export function useWebMarks(deps: WebMarksDeps): ReactNode {
       anchor: AnnotationAnchor
       action: SelectionMenuActionKey
       rect: GuestBrowseRect
+      highlight?: HighlightColorKey
     }): boolean => {
       const node = ref.current.node()
       const p = webAnnotProvider()
@@ -248,16 +255,19 @@ export function useWebMarks(deps: WebMarksDeps): ReactNode {
           anchor: input.anchor,
           action: input.action,
           rect: input.rect,
+          ...(input.highlight !== undefined ? { highlight: input.highlight } : {}),
         })
         return false
       }
       if (!p) return false
+      const style = styleForHighlight(input.highlight ?? 'theme')
       p.save(node.id, {
         id: input.id,
         term: input.term,
         body: '',
         occurrence: input.occurrence,
         anchor: input.anchor,
+        ...(style ? { style } : {}),
       })
       return true
     },
@@ -428,7 +438,7 @@ export function useWebMarks(deps: WebMarksDeps): ReactNode {
   const key = (annots ?? [])
     .map((a) => {
       const primary = primaryGlossOf(a)
-      return `${annotationDomKey(a)}#${annotationAnchorKey(annotationAnchorOf(a))}#${primary?.body ?? ''}#${followUpCountOfGloss(primary)}`
+      return `${annotationDomKey(a)}#${annotationAnchorKey(annotationAnchorOf(a))}#${primary?.body ?? ''}#${followUpCountOfGloss(primary)}#${annotationHighlightOf(a)}`
     })
     .join('|')
   useEffect(() => {
@@ -479,13 +489,19 @@ export function useWebMarks(deps: WebMarksDeps): ReactNode {
       p?.warn('没有创建节点，标记没有保存')
       return
     }
+    const style = styleForHighlight(target.highlight ?? 'theme')
     p?.save(nodeId, {
       id: target.id,
       term: target.term,
       body: '',
       occurrence: target.occurrence,
       anchor: target.anchor,
+      ...(style ? { style } : {}),
     })
+    if (target.highlight !== undefined) {
+      p?.warn(t('已标记'))
+      return
+    }
     if (target.action === 'mark') {
       p?.warn(t(GLOSS_EMPTY_HINT))
       return

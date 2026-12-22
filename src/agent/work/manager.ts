@@ -12,6 +12,7 @@
  */
 import type { AgentPart, ConversationMessage, MessageUsage, WorkOriginContext, WorkSession, WorkStatus, WorkTask, WorkUsageTotals } from '../types'
 import { createExecuteTools } from '../sandbox/execute'
+import { workCacheSession } from '../../ai/cacheSession'
 import type { AskFormPayload } from '../tools'
 import { buildWorkInboundBody, normalizeRefMessageIds } from '../roleWork/inboundBody'
 import type { WorkCallResult, WorkCreateInput, WorkSendInput, WorkStatusResult, WorkSummary } from '../roleWork/types'
@@ -257,6 +258,7 @@ export function createWorkManager(deps: WorkManagerDeps): WorkManager {
       outcome = await runWorkTask({
         system: deps.buildSystem(work.roleId, cfg.apiAdditions, work),
         workId: work.id,
+        session: deps.cacheSession ?? workCacheSession(deps.roleId),
         messages: work.messages,
         images: attachments.images,
         files: attachments.files,

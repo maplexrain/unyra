@@ -293,6 +293,7 @@ const dict: Record<string, string> = {
   '{0} 张图': '{0} image(s)',
   '{0} 个文件': '{0} file(s)',
   '本轮交付': 'Delivered',
+  '收起交付列表': 'Collapse deliverables',
   '参考来源': 'Sources',
   '交付路径要使用绝对路径，或 @files/… / @docs/… / @goal/… 别名':
     'Delivery paths must be an absolute path or a @files/… / @docs/… / @goal/… alias',
@@ -612,6 +613,11 @@ const dict: Record<string, string> = {
   '已把报错交给工作流分发器，按认领关系派给维修 Agent，请看角色阵容页签': 'The error was handed to the workflow dispatcher and routed to the repair agent; see the roster tab.',
   '工作流「{0}」没有注册或无人认领，无法分派': 'Workflow "{0}" is not registered or has no owner, so it cannot be dispatched.',
   '我只做调度：把需求说给我，我分派给合适的 Agent 或 work，并跟踪到交付；具体任务不由我处理。': 'I only dispatch: tell me the need, I assign it to the right agent or work and track it to delivery; I do not execute the task myself.',
+  /* ---------- Message tags & group delegation notice ---------- */
+  '消息派发给': 'Delegated to',
+  '指派原因：{0}': 'Reason: {0}',
+  '消息标签': 'Message tags',
+  '选择 {0}：由调度自动分派': 'Chose {0}: auto-dispatched by the scheduler',
 }
 
 export default dict

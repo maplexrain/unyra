@@ -361,7 +361,7 @@ export function rigTurnTools(io: {
       })
       return { ok: r.ok, channel: 'work', to: id, ...(r.error ? { error: r.error } : {}) }
     },
-    sendToGroup: async ({ text, title, suggest, cc, mention, messageId, attachments, extra, delivery, silent }) => {
+    sendToGroup: async ({ text, title, tags, suggest, cc, mention, messageId, attachments, extra, delivery, silent }) => {
       const goalId = target.goalId
       if (!goalId) return { ok: false, error: 'This role conversation is not attached to a goal, so group chat is unavailable.' }
       const mentionRoles: MentionRole[] = AGENT_ROLE_IDS.map((id) => ({
@@ -459,6 +459,7 @@ export function rigTurnTools(io: {
         id: groupMsgId,
         text,
         ...(title ? { title } : {}),
+        ...(tags?.length ? { tags } : {}),
         ...(suggest ? { suggest } : {}),
         ...(messageId ? { quoteMessageId: messageId } : {}),
         ...(attachments ? { attachments } : {}),
@@ -486,6 +487,7 @@ export function rigTurnTools(io: {
           id: groupMsg.id,
           ts: groupMsg.ts,
           ...(title ? { title } : {}),
+          ...(tags?.length ? { tags } : {}),
           ...(attachments ? { attachments } : {}),
           ...(extra ? { extra } : {}),
           ...(delivery ? { delivery } : {}),

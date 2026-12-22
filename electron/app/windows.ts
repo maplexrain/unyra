@@ -4,8 +4,9 @@
  *
  * The exam window (second BrowserWindow) is not here; see examWindow.ts.
  */
-import { app, BrowserWindow, desktopCapturer, session, shell, type WebContents } from 'electron'
+import { app, BrowserWindow, desktopCapturer, screen, session, shell, type WebContents } from 'electron'
 import path from 'node:path'
+import { fitWindowBoundsToWorkAreas, type WorkArea } from './windowBounds'
 import { canOpenExternal, linkAction } from '../link-core'
 import { startupBackground } from '../storage'
 import { DEV_SERVER_URL, flushStartupTrace, isDev, lap, setRendererMarks, startupTraced } from './startup'
@@ -52,17 +53,32 @@ function attachLoopbackAudio(): void {
   })
 }
 
+/** Displays ordered with the primary first (work areas are in DIP, same unit as BrowserWindow bounds). */
+export function currentWorkAreas(): WorkArea[] {
+  const all = screen.getAllDisplays()
+  const primary = screen.getPrimaryDisplay()
+  return [primary, ...all.filter((display) => display.id !== primary.id)].map((display) => ({
+    x: display.workArea.x,
+    y: display.workArea.y,
+    width: display.workArea.width,
+    height: display.workArea.height,
+  }))
+}
+
 export async function createWindow(): Promise<void> {
   const state = await loadWindowState()
   const isMac = process.platform === 'darwin'
+  // Restored bounds may come from a larger monitor or a disconnected display: always fit them
+  // to the current work area before BrowserWindow sees them.
+  const fitted = fitWindowBoundsToWorkAreas(state, currentWorkAreas(), { minWidth: 960, minHeight: 640 })
 
   const win = new BrowserWindow({
-    x: state.x,
-    y: state.y,
-    width: state.width,
-    height: state.height,
-    minWidth: 960,
-    minHeight: 640,
+    x: fitted.x,
+    y: fitted.y,
+    width: fitted.width,
+    height: fitted.height,
+    minWidth: Math.min(960, fitted.width),
+    minHeight: Math.min(640, fitted.height),
     // Background color applied before the first frame: themed to the saved theme, so dark themes (especially pure black) no longer flash white on startup
     backgroundColor: startupBackground(),
     title: '归一 Unyra',
@@ -91,7 +107,19 @@ export async function createWindow(): Promise<void> {
   })
 
   setMainWindow(win)
+  const keepOnScreen = (): void => {
+    if (win.isDestroyed() || win.isMaximized() || win.isFullScreen()) return
+    const bounds = win.getBounds()
+    const next = fitWindowBoundsToWorkAreas(bounds, currentWorkAreas(), { minWidth: 960, minHeight: 640 })
+    if (next.x !== bounds.x || next.y !== bounds.y || next.width !== bounds.width || next.height !== bounds.height) {
+      win.setBounds(next)
+    }
+  }
+  screen.on('display-removed', keepOnScreen)
+  screen.on('display-metrics-changed', keepOnScreen)
   win.on('closed', () => {
+    screen.removeListener('display-removed', keepOnScreen)
+    screen.removeListener('display-metrics-changed', keepOnScreen)
     setMainWindow(null)
   })
 

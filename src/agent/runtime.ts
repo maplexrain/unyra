@@ -93,6 +93,12 @@ export interface AgentRunOptions {
    */
   enableServerTools?: boolean
   /**
+   * Stable gateway session key (see ai/cacheSession): forwarded to the AI client as the
+   * X-Magpie-Session header so Magpie/WorkBuddy can give this loop a stable X-Conversation-ID
+   * instead of deriving a new one from the chat's first user message.
+   */
+  cacheSession?: string
+  /**
    * Backoff wait between retries; defaults to sleepMs in agent/retry (interruptible by
    * abort). Injectable for the same reason as testing: no need to actually wait through the
    * backoff tiers.
@@ -272,6 +278,7 @@ export async function runAgent(opts: AgentRunOptions): Promise<void> {
           const result = await call({
             messages,
             tools: toolSchema,
+            ...(opts.cacheSession ? { cacheSession: opts.cacheSession } : {}),
             temperature: opts.temperature ?? 0.5,
             /**
              * Normally do not pass maxTokens: leave single-turn output length to the model /

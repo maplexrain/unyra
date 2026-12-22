@@ -6,6 +6,10 @@
  * anywhere. All four edges and four corners resize: dragging the left / top edge keeps the
  * opposite side fixed, so the window does not jump. During drag only the DOM is written; settings
  * are persisted on release.
+ *
+ * Stored width/height/position are preferences; the visible rectangle is fitted to the current
+ * viewport on every render so shrinking the window or moving to a smaller monitor never leaves
+ * the panel hanging off-screen.
  */
 import { useEffect, useRef, useState } from 'react'
 import {
@@ -18,6 +22,7 @@ import {
   getAppearance,
   setAppearance,
 } from '../../../lib/appearance'
+import { fitExplorerRect, type ExplorerRect, type ExplorerViewport } from './floatingExplorerBounds'
 
 type ResizeEdge = 'n' | 's' | 'e' | 'w' | 'ne' | 'nw' | 'se' | 'sw'
 type DragMode = 'move' | ResizeEdge
@@ -33,14 +38,7 @@ interface DragState {
   moved: boolean
 }
 
-interface Rect {
-  left: number
-  top: number
-  width: number
-  height: number
-}
-
-function viewport(): { w: number; h: number } {
+function viewport(): ExplorerViewport {
   if (typeof window === 'undefined') return { w: 1280, h: 800 }
   return { w: window.innerWidth, h: window.innerHeight }
 }
@@ -50,14 +48,6 @@ function defaultPos(): { x: number; y: number } {
   return { x: 24, y: 72 }
 }
 
-function clampPos(x: number, y: number): { x: number; y: number } {
-  const vp = viewport()
-  return {
-    x: Math.round(Math.min(Math.max(8, vp.w - 120), Math.max(8, x))),
-    y: Math.round(Math.min(Math.max(8, vp.h - 120), Math.max(8, y))),
-  }
-}
-
 /**
  * Compute the new rectangle from the starting rectangle and pointer displacement.
  *
@@ -65,7 +55,7 @@ function clampPos(x: number, y: number): { x: number; y: number } {
  * **clamped** size first, so dragging outward past the minimum size leaves the window in place
  * instead of sliding the whole block along.
  */
-function resizeRect(d: DragState, dx: number, dy: number): Rect {
+function resizeRect(d: DragState, dx: number, dy: number): ExplorerRect {
   let { startLeft: left, startTop: top, startWidth: width, startHeight: height } = d
   if (d.mode.includes('e')) width = clampExplorerWidth(d.startWidth + dx)
   if (d.mode.includes('w')) {
@@ -85,14 +75,19 @@ export function useFloatingExplorerSize() {
   const [width, setWidth] = useState(() => appearance.explorerWidth || EXPLORER_WIDTH_DEFAULT)
   const [height, setHeight] = useState(() => appearance.explorerHeight || EXPLORER_HEIGHT_DEFAULT)
   const [pos, setPos] = useState(() =>
-    appearance.explorerPos ? clampPos(appearance.explorerPos.x, appearance.explorerPos.y) : defaultPos(),
+    appearance.explorerPos
+      ? { x: appearance.explorerPos.x, y: appearance.explorerPos.y }
+      : defaultPos(),
   )
+  const [view, setView] = useState<ExplorerViewport>(viewport)
   const [active, setActive] = useState<DragMode | null>(null)
   const panelRef = useRef<HTMLElement | null>(null)
   const drag = useRef<DragState | null>(null)
 
+  const fitted = fitExplorerRect({ left: pos.x, top: pos.y, width, height }, view)
+
   useEffect(() => {
-    const onResize = () => setPos((p) => clampPos(p.x, p.y))
+    const onResize = () => setView(viewport())
     window.addEventListener('resize', onResize)
     return () => window.removeEventListener('resize', onResize)
   }, [])
@@ -106,10 +101,10 @@ export function useFloatingExplorerSize() {
       mode,
       startX: e.clientX,
       startY: e.clientY,
-      startLeft: pos.x,
-      startTop: pos.y,
-      startWidth: width,
-      startHeight: height,
+      startLeft: fitted.left,
+      startTop: fitted.top,
+      startWidth: fitted.width,
+      startHeight: fitted.height,
       moved: false,
     }
     setActive(mode)
@@ -123,12 +118,15 @@ export function useFloatingExplorerSize() {
     if (!d.moved && (Math.abs(dx) >= 3 || Math.abs(dy) >= 3)) d.moved = true
     if (!panelRef.current) return
     if (d.mode === 'move') {
-      const next = clampPos(d.startLeft + dx, d.startTop + dy)
-      panelRef.current.style.left = next.x + 'px'
-      panelRef.current.style.top = next.y + 'px'
+      const next = fitExplorerRect(
+        { left: d.startLeft + dx, top: d.startTop + dy, width: d.startWidth, height: d.startHeight },
+        viewport(),
+      )
+      panelRef.current.style.left = next.left + 'px'
+      panelRef.current.style.top = next.top + 'px'
       return
     }
-    const r = resizeRect(d, dx, dy)
+    const r = fitExplorerRect(resizeRect(d, dx, dy), viewport())
     panelRef.current.style.left = r.left + 'px'
     panelRef.current.style.top = r.top + 'px'
     panelRef.current.style.width = r.width + 'px'
@@ -142,20 +140,32 @@ export function useFloatingExplorerSize() {
     setActive(null)
     if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId)
     if (!d.moved) return
-    const nextPos =
-      d.mode === 'move' ? clampPos(d.startLeft + (e.clientX - d.startX), d.startTop + (e.clientY - d.startY)) : pos
-    const r = d.mode === 'move' ? null : resizeRect(d, e.clientX - d.startX, e.clientY - d.startY)
-    const nextWidth = r?.width ?? width
-    const nextHeight = r?.height ?? height
-    const finalPos = r ? clampPos(r.left, r.top) : nextPos
-    setPos(finalPos)
-    setWidth(nextWidth)
-    setHeight(nextHeight)
+    const dx = e.clientX - d.startX
+    const dy = e.clientY - d.startY
+    if (d.mode === 'move') {
+      const next = fitExplorerRect(
+        { left: d.startLeft + dx, top: d.startTop + dy, width: d.startWidth, height: d.startHeight },
+        vpCurrent(),
+      )
+      const finalPos = { x: next.left, y: next.top }
+      setPos(finalPos)
+      setAppearance({
+        ...getAppearance(),
+        explorerWidth: width,
+        explorerHeight: height,
+        explorerPos: finalPos,
+      })
+      return
+    }
+    const r = fitExplorerRect(resizeRect(d, dx, dy), vpCurrent())
+    setPos({ x: r.left, y: r.top })
+    setWidth(r.width)
+    setHeight(r.height)
     setAppearance({
       ...getAppearance(),
-      explorerWidth: nextWidth,
-      explorerHeight: nextHeight,
-      explorerPos: finalPos,
+      explorerWidth: r.width,
+      explorerHeight: r.height,
+      explorerPos: { x: r.left, y: r.top },
     })
   }
 
@@ -165,9 +175,9 @@ export function useFloatingExplorerSize() {
   }
 
   return {
-    width,
-    height,
-    pos,
+    width: fitted.width,
+    height: fitted.height,
+    pos: { x: fitted.left, y: fitted.top },
     active,
     limits,
     panelRef,
@@ -176,4 +186,9 @@ export function useFloatingExplorerSize() {
     onPointerMove: move,
     onPointerUp: up,
   }
+}
+
+/** Read live viewport during pointer release (state may lag a concurrent resize by one render). */
+function vpCurrent(): ExplorerViewport {
+  return viewport()
 }

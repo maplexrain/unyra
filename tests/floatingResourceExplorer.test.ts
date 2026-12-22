@@ -71,6 +71,8 @@ describe('全局浮动资源管理器', () => {
   beforeEach(() => {
     ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
     localStorage.clear()
+    Object.defineProperty(window, 'innerWidth', { configurable: true, writable: true, value: 1600 })
+    Object.defineProperty(window, 'innerHeight', { configurable: true, writable: true, value: 1000 })
   })
 
   it('宽度默认 330、300~400；高度默认 750px、420~1100px', () => {
@@ -84,6 +86,26 @@ describe('全局浮动资源管理器', () => {
     expect(clampExplorerWidth(200)).toBe(300)
     expect(clampExplorerHeight(2000)).toBe(1100)
     expect(clampExplorerHeight(100)).toBe(420)
+  })
+
+  it('窗口缩到 960×640 时，浮动面板自动限制高度并完整留在视口内', () => {
+    Object.defineProperty(window, 'innerWidth', { configurable: true, writable: true, value: 960 })
+    Object.defineProperty(window, 'innerHeight', { configurable: true, writable: true, value: 640 })
+    const store = {
+      goals: [{ id: 'g1', title: '英语语法', question: '语法', rootNodeId: null, createdAt: 1, updatedAt: 1 }],
+      nodes: {},
+      edges: {},
+      resources: {},
+      activeGoalId: 'g1',
+    } as unknown as LearnStore
+    const { host, root } = renderPanel(store)
+    const expanded = host.querySelector<HTMLElement>('[data-resource-explorer="expanded"]')
+    expect(expanded?.style.width).toBe('330px')
+    expect(expanded?.style.height).toBe('584px')
+    expect(expanded?.style.top).toBe('48px')
+    expect(expanded?.style.left).toBe('24px')
+    act(() => root.unmount())
+    host.remove()
   })
 
   it('「学习目标」区有新建按钮，点击回调宿主创建目标', () => {

@@ -30,6 +30,7 @@ import { DeliveryBlock } from './DeliveryBlock'
 import { MessageSuggestions } from './MessageSuggestions'
 import { stripDeliveryManifest } from '../../../agent/delivery'
 import { MessageMediaGrid } from './MessageMedia'
+import { MessageTags } from './MessageTags'
 import { isVideoFile } from './messageMediaLayout'
 import { useRecentWindow } from './useRecentWindow'
 import { groupAgentMessages } from './messageStack'
@@ -312,6 +313,7 @@ export function RoleChatView({
         >
           <div className="mb-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 px-1 text-[10.5px]">
             <span className={'font-semibold ' + nameClassOf(m)}>{nameOf(m)}</span>
+            <MessageTags tags={m.tags} />
             {!mine && typeof agentRunning === 'boolean' ? (
               <span
                 data-agent-status={agentRunning ? 'running' : 'idle'}
@@ -408,6 +410,7 @@ export function RoleChatView({
           items={group.messages.map((m) => ({
             id: m.id,
             title: m.title,
+            tags: m.tags,
             timeLabel: new Date(m.ts).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' }),
             node: renderMessageRow(m, true),
           }))}

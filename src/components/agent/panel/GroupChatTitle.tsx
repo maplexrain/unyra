@@ -60,7 +60,7 @@ export function GroupChatTitle({
                   commit(groupName?.trim() || '')
                 }
               }}
-              className="min-w-0 flex-1 rounded-md border border-seal/40 bg-card px-1.5 py-0.5 text-[14px] font-semibold text-ink outline-none"
+              className="pointer-events-auto min-w-0 flex-1 rounded-md border border-seal/40 bg-card px-1.5 py-0.5 text-[14px] font-semibold text-ink outline-none"
             />
           ) : (
             <button
@@ -68,7 +68,7 @@ export function GroupChatTitle({
               onClick={start}
               onDoubleClick={start}
               title={onRenameGroup ? t('点击重命名群聊') : undefined}
-              className="min-w-0 truncate text-left text-[14px] font-semibold text-ink"
+              className="pointer-events-auto min-w-0 truncate text-left text-[14px] font-semibold text-ink"
             >
               {displayName}
             </button>
@@ -79,7 +79,7 @@ export function GroupChatTitle({
               aria-label={t('重命名群聊')}
               title={t('重命名群聊')}
               onClick={start}
-              className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-ink-faint transition hover:bg-line/40 hover:text-ink"
+              className="pointer-events-auto flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-ink-faint transition hover:bg-line/40 hover:text-ink"
             >
               <Pencil size={12} />
             </button>

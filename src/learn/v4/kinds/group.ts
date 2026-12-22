@@ -95,12 +95,15 @@ export const groupKind: NodeKindSpec<'group'> = {
         if (!kind || kind === 'group') return []
         const summary = ctx.summaryOf?.(uuid)
         const tags = ctx.tagsOf?.(uuid)
+        const file = ctx.fileOf?.(uuid)
+        const web = ctx.webOf?.(uuid)
         return [{
           uuid,
           title: ctx.titleOf(uuid) || t('未命名节点'),
           kind,
           childCount: ctx.linksOf?.(uuid).length ?? ctx.childCount(uuid),
-          ...(ctx.fileOf?.(uuid) ? { fileUrl: ctx.fileOf(uuid)!.url } : {}),
+          ...(file ? { fileUrl: file.url } : {}),
+          ...(web?.url ? { web } : {}),
           ...(ctx.createdAtOf?.(uuid) ? { createdAt: ctx.createdAtOf?.(uuid) } : {}),
           ...(summary ? { subtitle: summary } : {}),
           ...(tags?.length ? { tags } : {}),

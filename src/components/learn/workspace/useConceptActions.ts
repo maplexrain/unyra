@@ -420,6 +420,7 @@ export function useConceptActions(deps: ConceptActionsDeps) {
     input: {
       term: string
       body: string
+      style?: AnnotationStyle
       occurrence?: number
       anchor: AnnotationAnchor
       id?: string
@@ -432,7 +433,10 @@ export function useConceptActions(deps: ConceptActionsDeps) {
       ? node.annotations.find((a) => annotationDomKey(a) === input.existingId)
       : undefined
     if (existing) {
-      set(updateAnnotation(getLatest(), nodeId, annotationDomKey(existing), { body: input.body }))
+      set(updateAnnotation(getLatest(), nodeId, annotationDomKey(existing), {
+        body: input.body,
+        style: input.style ?? existing.style ?? null,
+      }))
       if (input.body) onToast(t('已更新「{0}」的注解', input.term))
       else onToast(t('已更新「{0}」的标记', input.term))
       return
@@ -443,6 +447,7 @@ export function useConceptActions(deps: ConceptActionsDeps) {
         body: input.body,
         kind: 'note',
         anchor: input.anchor,
+        ...(input.style ? { style: input.style } : {}),
         ...(input.id ? { id: input.id } : {}),
       }),
     )
@@ -478,6 +483,7 @@ export function useConceptActions(deps: ConceptActionsDeps) {
             firstGlossId: annotation.firstGlossId,
             body: annotation.body,
             kind: 'note',
+            style: annotation.style ?? null,
           }),
         )
       },

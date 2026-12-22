@@ -10,6 +10,7 @@ import { wrapApi } from '../wrap'
 import type { SandboxCall, SandboxOptions } from '../types'
 import type { ChatAttachmentInput, ChatSendInput, WorkSendInput } from '../../roleWork/types'
 import { normalizeMessageTitle } from '../../roleWork/messageTitle'
+import { normalizeMessageTags } from '../../roleWork/messageTags'
 import { normalizeSuggest } from '../../roleWork/suggest'
 
 function cleanMentions(raw: unknown): string[] {
@@ -163,6 +164,7 @@ export function installRoleWork(api: Record<string, unknown>, opts: SandboxOptio
       const messageId = asText(a.messageId).trim()
       const deliveryFrom = asText(a.deliveryFrom).trim()
       const title = normalizeMessageTitle(a.title)
+      const tags = normalizeMessageTags(a.tags ?? a.tag)
       const suggest = normalizeSuggest(a.suggest)
       const cc = cleanMentions(a.cc)
       const mention = asText(a.mention).trim()
@@ -188,6 +190,7 @@ export function installRoleWork(api: Record<string, unknown>, opts: SandboxOptio
         channel,
         text,
         ...(title ? { title } : {}),
+        ...(tags ? { tags } : {}),
         ...(suggest ? { suggest } : {}),
         ...(to ? { to } : {}),
         ...(cc.length ? { cc } : {}),

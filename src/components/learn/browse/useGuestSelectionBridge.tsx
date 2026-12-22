@@ -66,6 +66,7 @@ export function useGuestSelectionBridge(opts: {
         body: '',
         occurrence: input.occurrence,
         anchor: input.anchor,
+        ...(input.style ? { style: input.style } : {}),
       })
       return true
     },

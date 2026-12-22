@@ -64,7 +64,7 @@ export default function UserMenu({
             <UserAvatar profile={user.profile} seed={user.id} size={22} />
           </div>
         )}
-        <span className="hidden max-w-[7.5em] truncate text-[12px] font-medium text-ink-strong sm:inline">
+        <span className="topbar-user-name hidden max-w-[7.5em] truncate text-[12px] font-medium text-ink-strong sm:inline">
           {user ? displayName(user.profile) : t('账号')}
         </span>
       </button>

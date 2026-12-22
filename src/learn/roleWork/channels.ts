@@ -277,6 +277,8 @@ export function outboundEnvelope(input: {
   text: string
   /** Card header title (≤10 chars); shown only on the role's consecutive-message cards */
   title?: string
+  /** Short message tags (normalized ≤5 items, ≤16 chars each) */
+  tags?: string[]
   /** Next-step suggestion (user voice): hangs under the bubble; clicking fills the input box and sends it back to the sender agent */
   suggest?: ChannelMessage['suggest']
   /** Host-specified id (group chat comment threads need the root message id up front); random by default */
@@ -312,6 +314,7 @@ export function outboundEnvelope(input: {
     to: input.to,
     text: input.text,
     ...(input.title ? { title: input.title } : {}),
+    ...(input.tags?.length ? { tags: input.tags } : {}),
     ...(input.suggest?.length ? { suggest: input.suggest } : {}),
     ts: input.ts ?? Date.now(),
     ...(input.attachments ? { attachments: input.attachments } : {}),
@@ -342,6 +345,8 @@ export function inboundEnvelope(input: {
   text: string
   /** Card header title (≤10 chars); shown only on the role's consecutive-message cards */
   title?: string
+  /** Short message tags (normalized ≤5 items, ≤16 chars each) */
+  tags?: string[]
   ts?: number
   id?: string
   attachments?: ChannelMessage['attachments']
@@ -375,6 +380,7 @@ export function inboundEnvelope(input: {
     to: input.to,
     text: input.text,
     ...(input.title ? { title: input.title } : {}),
+    ...(input.tags?.length ? { tags: input.tags } : {}),
     ts: input.ts ?? Date.now(),
     ...(input.attachments ? { attachments: input.attachments } : {}),
     ...(input.extra ? { extra: input.extra } : {}),

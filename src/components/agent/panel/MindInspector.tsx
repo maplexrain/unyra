@@ -36,7 +36,7 @@ export function MindInspector({
   return (
     <aside
       data-mind-inspector
-      className="flex h-full w-[360px] shrink-0 flex-col gap-4 overflow-y-auto bg-card/30 px-3 py-3"
+      className="flex h-full w-[clamp(260px,32vw,360px)] max-w-[55%] shrink-0 flex-col gap-4 overflow-y-auto bg-card/30 px-3 py-3"
     >
       <section className="min-w-0">
         <div className="mb-2 flex items-center gap-1.5 text-[11px] font-medium text-ink-strong">

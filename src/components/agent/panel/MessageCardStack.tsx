@@ -19,10 +19,12 @@ import {
 import { t } from '../../../i18n'
 import { MESSAGE_TITLE_MAX, normalizeMessageTitle } from '../../../agent/roleWork/messageTitle'
 import { useCardDeckSpring, CARD_STACK_LAYER_OFFSET } from './useCardDeckSpring'
+import { MessageTags } from './MessageTags'
 
 export interface MessageCardItem {
   id: string
   title?: string
+  tags?: string[]
   timeLabel: string
   node: ReactNode
 }
@@ -314,6 +316,11 @@ export function MessageCardStack({
           )}
           <span className="shrink-0 text-[10px] tabular-nums text-ink-faint">{item.timeLabel}</span>
         </button>
+        {item.tags?.length ? (
+          <div className="relative z-10 px-3.5 pb-1">
+            <MessageTags tags={item.tags} />
+          </div>
+        ) : null}
         <div className="relative z-10 px-3.5 pb-3 pt-1">{item.node}</div>
       </div>
     )

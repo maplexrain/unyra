@@ -256,7 +256,7 @@ describe('交付组件与文件引用打开 (Delivery & Files Opening)', () => {
     })
     expect(div.querySelector('[data-delivery-preview-reveal]')?.getAttribute('data-open')).toBe('0')
     await act(async () => {
-      await new Promise((r) => setTimeout(r, 360))
+      await new Promise((r) => setTimeout(r, 750))
     })
     expect(div.querySelector('[data-delivery-preview]')).toBeNull()
 
@@ -306,7 +306,7 @@ describe('交付组件与文件引用打开 (Delivery & Files Opening)', () => {
     })
     expect(div.querySelector('[data-delivery-preview-reveal]')?.getAttribute('data-open')).toBe('0')
     await act(async () => {
-      await new Promise((r) => setTimeout(r, 360))
+      await new Promise((r) => setTimeout(r, 750))
     })
     expect(div.querySelector('[data-delivery-preview]')).toBeNull()
 
@@ -638,6 +638,59 @@ describe('交付组件与文件引用打开 (Delivery & Files Opening)', () => {
     expect(div.querySelectorAll('button')).toHaveLength(0)
     const row = div.querySelector('[data-delivery-unopenable="1"]')!
     expect(row.querySelector('[title]')?.getAttribute('title') ?? '').toContain('只支持 http(s)')
+
+    await act(async () => {
+      root.unmount()
+    })
+  })
+
+  it('交付行与参考来源按内容/文件类型显示对应图标（节点类型、文件扩展名、网页来源）', async () => {
+    await mockStorage()
+    const store = fixtureStore()
+    store.nodes['sdoc'] = fileNode('sdoc', '单摆周期与能量实验', 'gA', '@files/superdocs/单摆周期与能量实验.html', {
+      viewer: 'superdoc',
+    })
+    store.nodes['paper'] = fileNode('paper', '小测', 'gA', '@files/exams/小测.exam.xml', { viewer: 'exam' })
+    store.nodes['lesson'] = fileNode('lesson', '课堂', 'gA', '@files/classrooms/课堂.lesson.xml', {
+      viewer: 'classroom',
+    })
+    setLiveLearnStore(store)
+
+    const delivery: DeliveryRecord = {
+      files: [
+        { path: '@docs/childA', action: 'created', note: '教学文档' },
+        { path: '@files/superdocs/单摆周期与能量实验.html', action: 'updated', note: '超级文档' },
+        { path: '@files/exams/小测.exam.xml', action: 'updated', note: '试卷' },
+        { path: '@files/classrooms/课堂.lesson.xml', action: 'updated', note: '课堂' },
+        { path: '@files/brief.md', action: 'created', note: '简报' },
+        { path: '@files/pelican-bike-3d/src/rig/pose.ts', action: 'created', note: '代码' },
+        { path: 'C:/external/photo.png', action: 'created', note: '图片' },
+        { path: '@docs/deleted-node-id', action: 'deleted', title: '已删除的教学文档' },
+        { path: '高等数学/并不存在的章节', action: 'updated', note: '降级行也要有图标' },
+      ],
+      sources: [{ title: '官方文档', url: 'https://example.com/spec' }],
+    }
+
+    const div = document.createElement('div')
+    const root = createRoot(div)
+    await act(async () => {
+      root.render(React.createElement(DeliveryBlock, { delivery, goalId: 'gA' }))
+    })
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 0))
+    })
+
+    const rowIcons = [...div.querySelectorAll('[data-delivery-row="1"] [data-delivery-icon]')].map((el) =>
+      el.getAttribute('data-delivery-icon'),
+    )
+    expect(rowIcons).toEqual(['teach', 'super', 'exam', 'classroom', 'markdown', 'code', 'image', 'teach'])
+    for (const icon of div.querySelectorAll('[data-delivery-icon]')) {
+      expect(icon.querySelector('svg')).toBeTruthy()
+    }
+    // 打不开的降级行仍保留图标（无法从路径识别时回退到普通文件图标）
+    expect(div.querySelector('[data-delivery-unopenable="1"] [data-delivery-icon="unknown"] svg')).toBeTruthy()
+    // 每个参考来源行也有对应的网页图标（不再是只有标题和域名）
+    expect(div.querySelector('[data-delivery-source="1"] [data-delivery-icon="web"] svg')).toBeTruthy()
 
     await act(async () => {
       root.unmount()

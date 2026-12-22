@@ -179,7 +179,7 @@ export function PromptFileView({
         <div className="flex min-h-0 flex-1 overflow-hidden">
           <aside
             data-prompt-outline
-            className="w-[188px] shrink-0 overflow-y-auto border-r border-line/60 bg-paper-deep/20 px-2.5 py-4"
+            className="w-[clamp(148px,16vw,188px)] shrink-0 overflow-y-auto border-r border-line/60 bg-paper-deep/20 px-2.5 py-4"
           >
             <div className="flex items-center gap-1.5 px-1.5 pb-2 text-[11px] font-semibold text-ink-soft">
               <ListTree size={12} className="text-seal/80" />

@@ -11,6 +11,7 @@ import type { ChatCallResult, ChatSandboxApi, ChatSendInput } from '../../agent/
 import { GROUP_PEER_ID, inboundEnvelope, outboundEnvelope, peerOf, stampLineOf, userPeer } from '../roleWork/channels'
 import { activeOriginOf } from '../roleWork/origin'
 import { normalizeMessageTitle } from '../../agent/roleWork/messageTitle'
+import { normalizeMessageTags } from '../../agent/roleWork/messageTags'
 import { normalizeSuggest } from '../../agent/roleWork/suggest'
 import { deliverInbound } from '../roleWork/dispatch'
 
@@ -64,6 +65,8 @@ export interface ChatOpsDeps {
     text: string
     /** Card header title (≤10 chars) */
     title?: string
+    /** Short message tags (normalized ≤5 items, ≤16 chars each) */
+    tags?: string[]
     /** Next-step suggestion (user tone): attached under the group bubble */
     suggest?: string[]
     /** Targets cc'd context (may be several; not activated, no new turn) */
@@ -141,6 +144,7 @@ export function createChatOps(deps: ChatOpsDeps): ChatSandboxApi {
       const messageId = input.messageId?.trim()
       const deliveryFrom = input.deliveryFrom?.trim()
       const title = normalizeMessageTitle(input.title)
+      const tags = normalizeMessageTags(input.tags)
       const suggest = normalizeSuggest(input.suggest)
       if (suggest?.length && channel !== 'user' && channel !== 'group') {
         return { ok: false, error: 'chat.send suggest is only for outward user / group channels' }
@@ -211,6 +215,7 @@ export function createChatOps(deps: ChatOpsDeps): ChatSandboxApi {
           to: deps.userPeer(),
           text: body,
           ...(title ? { title } : {}),
+          ...(tags ? { tags } : {}),
           ...(suggest ? { suggest } : {}),
           ...(attachments && (attachments.images || attachments.files) ? { attachments } : {}),
           ...(input.extra ? { extra: input.extra } : {}),
@@ -238,6 +243,7 @@ export function createChatOps(deps: ChatOpsDeps): ChatSandboxApi {
         const result = await deps.sendToGroup({
           text: body,
           ...(title ? { title } : {}),
+          ...(tags ? { tags } : {}),
           ...(suggest ? { suggest } : {}),
           ...(targets.length ? { cc: [...new Set(targets)] } : {}),
           ...(activeMention ? { mention: activeMention } : {}),
@@ -269,6 +275,7 @@ export function createChatOps(deps: ChatOpsDeps): ChatSandboxApi {
           to: targetPeer,
           text: body,
           ...(title ? { title } : {}),
+          ...(tags ? { tags } : {}),
           ...(attachments && (attachments.images || attachments.files) ? { attachments } : {}),
           ...(input.extra ? { extra: input.extra } : {}),
           ...(messageId ? { quoteMessageId: messageId } : {}),
@@ -282,6 +289,7 @@ export function createChatOps(deps: ChatOpsDeps): ChatSandboxApi {
         to: targetPeer,
         text: body,
         ...(title ? { title } : {}),
+        ...(tags ? { tags } : {}),
         ...(attachments && (attachments.images || attachments.files) ? { attachments } : {}),
         ...(input.extra ? { extra: input.extra } : {}),
         ...(silent ? { silent: true } : {}),

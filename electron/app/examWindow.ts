@@ -13,7 +13,8 @@ import { t } from '../i18n'
 import { startupBackground } from '../storage'
 import { DEV_SERVER_URL, isDev } from './startup'
 import { appTaskbarIcon } from './icon'
-import { attachConsoleForwarding, hardenLinks } from './windows'
+import { attachConsoleForwarding, hardenLinks, currentWorkAreas } from './windows'
+import { fitWindowBoundsToWorkAreas } from './windowBounds'
 import { mainWindow } from './mainWindow'
 import {
   cropExamAnswerImage,
@@ -93,11 +94,20 @@ export async function openExamWindow(payload: unknown): Promise<{ ok: boolean; r
   examInitialState = payload
 
   const isMac = process.platform === 'darwin'
+  // 1180×820 is the preferred size; shrink/center it when the current screen is smaller
+  // (e.g. a 1366×768 laptop) instead of opening a window taller than the work area.
+  const fittedExam = fitWindowBoundsToWorkAreas(
+    { width: 1180, height: 820 },
+    currentWorkAreas(),
+    { minWidth: 860, minHeight: 600 },
+  )
   const win = new BrowserWindow({
-    width: 1180,
-    height: 820,
-    minWidth: 860,
-    minHeight: 600,
+    x: fittedExam.x,
+    y: fittedExam.y,
+    width: fittedExam.width,
+    height: fittedExam.height,
+    minWidth: Math.min(860, fittedExam.width),
+    minHeight: Math.min(600, fittedExam.height),
     // Same reason as the main window: lay down the background before the first frame, so dark themes no longer flash white on open
     backgroundColor: startupBackground(),
     title: t('归一 Unyra · 考试'),

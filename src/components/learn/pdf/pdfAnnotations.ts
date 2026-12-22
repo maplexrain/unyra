@@ -13,8 +13,9 @@
  *   confirms creating the node, migrated wholesale onto it (`annotationsFromNode` /
  *   `annotationsToNode` convert between the two shapes).
  */
-import type { Annotation, AnnotationAnchor, AnnotationRect, AnnotationTurn, Gloss } from '../../../learn/types'
+import type { Annotation, AnnotationAnchor, AnnotationRect, AnnotationStyle, AnnotationTurn, Gloss } from '../../../learn/types'
 import { glossesOf, primaryGlossOf } from '../../../learn/annotationModel'
+import { normalizeAnnotationStyle } from '../../../lib/annotationStyle'
 import { sanitizeFollowUpThread } from '../../../../shared/understandFollowUp'
 
 export type PdfMarkRect = AnnotationRect
@@ -69,6 +70,8 @@ export interface PdfAnnotation {
   /** Follow-up thread from old data (new data hangs on gloss.thread) */
   thread?: AnnotationTurn[]
   rects: PdfMarkRect[]
+  /** Text/mark styling; selection marks only use style.highlight */
+  style?: AnnotationStyle
   createdAt: number
 }
 
@@ -86,6 +89,7 @@ export function pdfAsAnnotation(a: PdfAnnotation): Annotation {
     anchor: pdfAnchorOf(a.pageNum, a.rects),
     pageNum: a.pageNum,
     rects: a.rects,
+    ...(a.style ? { style: a.style } : {}),
     createdAt: a.createdAt,
   }
 }
@@ -102,6 +106,8 @@ export function pdfWithAnnotation(a: PdfAnnotation, next: Annotation): PdfAnnota
   else delete out.primaryGlossId
   if (next.global) out.global = true
   else delete out.global
+  if (next.style) out.style = next.style
+  else delete out.style
   // New data only use gloss.thread; the old whole thread is cleared on the first rewrite
   delete out.thread
   return out
@@ -165,13 +171,15 @@ export function loadPdfAnnotations(path: string): PdfAnnotation[] {
     return parsed
       .filter(isAnnotation)
       .slice(-MAX_ITEMS)
-      .map(({ thread: rawThread, glosses: rawGlosses, ...a }) => {
+      .map(({ thread: rawThread, glosses: rawGlosses, style: rawStyle, ...a }) => {
         const thread = sanitizeFollowUpThread(rawThread)
         const glosses = cleanPdfGlosses(rawGlosses)
+        const style = normalizeAnnotationStyle(rawStyle)
         return {
           ...a,
           ...(glosses.length ? { glosses } : {}),
           ...(thread ? { thread } : {}),
+          ...(style ? { style } : {}),
         }
       })
   } catch {
@@ -239,6 +247,7 @@ export function annotationsFromNode(items: Annotation[] | undefined): PdfAnnotat
       a.kind === 'understand' ? 'understand' : (a.body ?? '').trim() || a.glosses?.length ? 'note' : 'mark'
     const thread = sanitizeFollowUpThread(a.thread)
     const glosses = cleanPdfGlosses(a.glosses)
+    const style = normalizeAnnotationStyle(a.style)
     out.push({
       // Old data without an id gets a deterministic id from "page number + position": every
       // node read yields the same one, otherwise opening the file node would be treated as
@@ -252,6 +261,7 @@ export function annotationsFromNode(items: Annotation[] | undefined): PdfAnnotat
       ...(a.primaryGlossId ? { primaryGlossId: a.primaryGlossId } : {}),
       ...(a.global ? { global: true } : {}),
       ...(thread ? { thread } : {}),
+      ...(style ? { style } : {}),
       rects,
       createdAt: a.createdAt ?? 1,
     })
@@ -270,6 +280,7 @@ export function annotationsToNode(items: PdfAnnotation[]): Annotation[] {
     ...(a.primaryGlossId ? { primaryGlossId: a.primaryGlossId } : {}),
     ...(a.global ? { global: true } : {}),
     ...(a.thread?.length ? { thread: a.thread } : {}),
+    ...(a.style ? { style: a.style } : {}),
     pageNum: a.pageNum,
     rects: a.rects,
     anchor: pdfAnchorOf(a.pageNum, a.rects),

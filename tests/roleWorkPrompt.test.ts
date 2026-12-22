@@ -71,7 +71,8 @@ describe('role / work 对外一体与汇报纪律', () => {
 
   it('role 速查把 suggest 放进 chat.send 签名，避免模型只看到长文说明', () => {
     const text = buildTeacherSystem()
-    expect(text).toContain('title?, suggest?, messageId?')
+    expect(text).toContain('title?, tags?, suggest?, messageId?')
+    expect(text).toContain('visible message labels')
     expect(text).toContain('at most 4 items')
     expect(text).toContain('on every final external reply of a turn, if there is a natural next step')
   })

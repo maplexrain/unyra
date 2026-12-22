@@ -50,6 +50,8 @@ export async function runTurnLoop(io: {
   parts: AgentPart[]
   tally: AgentTurnTally
   convKey: string
+  /** Stable gateway cache session for this role conversation (see ai/cacheSession) */
+  cacheSession: string
   target: AgentRunTarget
   assistantId: string
   setStreaming: Dispatch<SetStateAction<Record<string, StreamingSlot>>>
@@ -75,6 +77,7 @@ export async function runTurnLoop(io: {
     parts,
     tally,
     convKey,
+    cacheSession,
     target,
     assistantId,
     setStreaming,
@@ -104,6 +107,7 @@ export async function runTurnLoop(io: {
     await runAgent({
       provider: global.provider,
       model: global.model,
+      cacheSession,
       // The workflow turn's effort tier is parsed and passed in by the trigger per the tri-state config; chat turns use the global slider
       reasoningEffort: global.effort,
       /**

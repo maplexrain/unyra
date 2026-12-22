@@ -24,6 +24,8 @@ export interface GroupMemberView {
   childCount: number
   /** File node: used to pick the file-type icon and show the full suffix */
   fileUrl?: string
+  /** Web node: cached site url and favicon data URL; the row shows the site favicon like the card */
+  web?: { url: string; icon?: string }
   /** Creation time (third-level sort of the group list) */
   createdAt?: number | string
   /** Card subtitle: hover tip shows the node's specific info */

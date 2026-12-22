@@ -7,6 +7,7 @@ import type { Annotation } from '../../../learn/types'
 import { annotationAnchorOf, annotationDomKey, followUpCountOfGloss, primaryGlossOf } from '../../../learn/annotationModel'
 import type { WebAnnotSpec, WebTextAnchor } from '../../../../shared/webMarks'
 import { FOLLOW_UP_COUNT_TEXT } from '../../../../shared/understandFollowUp'
+import { annotationHighlightOf } from '../../../learn/annotationHighlight'
 import { t } from '../../../i18n'
 
 /** Guest text-range anchor for an annotation: accepts legacy web anchors and canonical browse anchors */
@@ -41,12 +42,14 @@ export function guestMarkSpecs(annotations: Annotation[] | undefined): WebAnnotS
     }
     actions.push({ id: 'edit', label: t(body.trim() ? '释义' : '写释义') })
     const anchor = guestAnchorOf(a)
+    const highlight = annotationHighlightOf(a)
     return {
       term: a.term,
       body,
       kind: 'note',
       ...(a.occurrence ? { occurrence: a.occurrence } : {}),
       ...(anchor ? { anchor } : {}),
+      ...(highlight !== 'theme' ? { highlight } : {}),
       id: annotationDomKey(a),
       card: { actions },
     }

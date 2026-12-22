@@ -16,6 +16,7 @@
  */
 
 import { endpoint } from './providers'
+import { gatewaySessionHeaders } from './cacheSession'
 import { httpFetch } from './http'
 import { AiRequestError } from './types'
 import { plainText, toAnthropicBlocks } from './content'
@@ -294,7 +295,10 @@ export async function anthropicStream(
   try {
     res = await httpFetch(url, {
       method: 'POST',
-      headers: anthropicHeaders(cfg.apiKey, cfg.apiVersion, cfg.extraHeaders),
+      headers: anthropicHeaders(cfg.apiKey, cfg.apiVersion, {
+        ...cfg.extraHeaders,
+        ...gatewaySessionHeaders(opts.cacheSession),
+      }),
       body: JSON.stringify(body),
       signal: opts.signal,
     })

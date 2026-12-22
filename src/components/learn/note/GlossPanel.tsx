@@ -30,10 +30,12 @@ import { renderNote } from '../../../lib/markdown'
 import type { GlossOpenMode } from '../../../lib/annotation/mount'
 import { ANNOT_TIP, annotTipWidth } from '../../../../shared/annotationTipDefs'
 import { t } from '../../../i18n'
+import type { HighlightColorKey } from '../../../../shared/annotationHighlights'
+import { HighlightTipRow } from '../selection/HighlightColorPicker'
 
 /** Same width as the document tip (shared definition); the three tabs' gloss panels do not each keep their own size */
 const PANEL_W = annotTipWidth('note')
-const LEVEL1_MAX_H = 250
+const LEVEL1_MAX_H = 282
 const LEVEL_MAX_H = 600
 const GAP = 10
 
@@ -164,6 +166,10 @@ interface Props {
   /** Set as primary gloss: under a global marker it is the "first gloss", under a local marker the "current gloss" */
   onSetPrimary: (id: string) => void
   onToggleGlobal: (next: boolean) => void
+  /** Current mark color; omitted / 'theme' follows app theme */
+  highlight?: HighlightColorKey
+  /** Change the mark's background color (level-1 / level-2 color row) */
+  onSetHighlight?: (color: HighlightColorKey) => void
   /** Delete this marker (glosses deleted along with it) */
   onUnmark?: () => void
   /** Follow up on one gloss (each tab opens its own follow-up window) */
@@ -190,6 +196,8 @@ export function GlossPanel({
   onDeleteGloss,
   onSetPrimary,
   onToggleGlobal,
+  highlight,
+  onSetHighlight,
   onUnmark,
   onFollowUp,
   onClose,
@@ -405,8 +413,13 @@ export function GlossPanel({
     return [t('{0} 条释义', total), global ? t('全局') : ''].filter(Boolean).join(' · ')
   }
 
+  const highlightRow = !readOnly && onSetHighlight ? (
+    <HighlightTipRow value={highlight ?? 'theme'} onChange={onSetHighlight} />
+  ) : null
+
   const browse = () => (
     <>
+      {highlightRow}
       {head(false, metaOf())}
       {shown && shown.body.trim() ? (
         <div className="moji-tip-content" dangerouslySetInnerHTML={{ __html: renderNote(shown.body) }} />
@@ -451,6 +464,7 @@ export function GlossPanel({
 
   const manage = () => (
     <>
+      {highlightRow}
       {head(true, metaOf())}
       <div className="moji-tip-list">
         {glosses.length || pendingAiId ? (

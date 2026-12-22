@@ -22,7 +22,7 @@ import { ensureRoleConversation } from '../../../learn/roleWork/roles'
 import { groupPeer, inboundEnvelope, peerOf, userPeer } from '../../../learn/roleWork/channels'
 import { deliverInbound } from '../../../learn/roleWork/dispatch'
 import { firstMentionedRoleIdOf, mentionedRoleIdsOf, type MentionRole } from '../../../learn/roleWork/groupTargets'
-import { triageGroupMessageWithRetry } from '../../../learn/roleWork/groupTriage'
+import { createGroupDelegationRecord, triageGroupMessageWithRetry } from '../../../learn/roleWork/groupTriage'
 import { appendGroupMessage, getGroupChatMessages, getGroupName, groupThreadIdOf, patchGroupMessage, subscribeGroupChat, threadRootIdOf } from '../../../learn/groupChat'
 import { maybeAutoNameGoal } from '../../../learn/goalTitle'
 import type { GroupChatAgent } from '../../agent/panel/GroupChatPanel'
@@ -221,12 +221,16 @@ export function useGroupChatBridge({
     const messageId = ask.message.id
     triageQueue.current = triageQueue.current
       .then(async () => {
-        const recent = getGroupChatMessages()
+        // Full goal group history (oldest → newest): append-only context keeps the provider prefix cache warm.
+        const history = getGroupChatMessages()
           .filter((m) => m.kind === 'group' && m.goalId === targetGoalId && m.id !== messageId)
-          .slice(-10)
-        const result = await triageGroupMessageWithRetry({ text: triageText, agents: triageAgents, recent })
+        const triageInput = { text: triageText, agents: triageAgents, history, goalId: targetGoalId }
+        const result = await triageGroupMessageWithRetry(triageInput)
         const target = triageAgents.find((agent) => agent.id === result.agentId)
         if (!target) return
+        patchGroupMessage(messageId, {
+          delegation: createGroupDelegationRecord(triageInput, { id: target.id, name: target.name }, result),
+        })
         deliverGroupInbound(ask.message, { id: target.id, name: target.name, duty: target.duty }, true)
       })
       .catch((err: unknown) => {

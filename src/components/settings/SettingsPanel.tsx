@@ -300,7 +300,7 @@ export default function SettingsPanel({
 
   return (
     <div className="settings-flat flex h-full min-h-0 w-full min-w-0 bg-paper">
-      <nav className="flex w-[196px] shrink-0 flex-col gap-1 border-r border-line bg-paper-deep px-3 py-3.5 overflow-y-auto select-none">
+      <nav className="flex w-[clamp(164px,17vw,196px)] shrink-0 flex-col gap-1 overflow-y-auto border-r border-line bg-paper-deep px-3 py-3.5 select-none">
         {sectionSwitch ? <div className="mb-1.5 shrink-0">{sectionSwitch}</div> : null}
         {tabs.map((tb) => (
           <div key={tb.key} className="flex flex-col">
@@ -348,8 +348,8 @@ export default function SettingsPanel({
       </nav>
 
       <div className="settings-column flex min-h-0 min-w-0 flex-1 flex-col">
-        <header className="flex items-center justify-between border-b border-line px-5 py-2.5 min-h-[46px]">
-          <div className="flex items-center gap-2">
+        <header className="flex min-h-[46px] items-center justify-between gap-2 border-b border-line px-5 py-2.5">
+          <div className="flex min-w-0 items-center gap-2">
             {tab === 'ai' && page.view === 'config' && (
               <button
                 type="button"
@@ -363,7 +363,7 @@ export default function SettingsPanel({
                 <ArrowLeft size={16} />
               </button>
             )}
-            <h2 className="text-[15px] font-semibold text-ink-strong">
+            <h2 className="min-w-0 truncate text-[15px] font-semibold text-ink-strong">
               {tab === 'appearance'
                 ? t('外观')
                 : tab === 'center'
@@ -401,7 +401,7 @@ export default function SettingsPanel({
             const currentItem = tabs.find((t) => t.key === tab)
             if (!currentItem?.subTabs || currentItem.subTabs.length === 0) return null
             return (
-              <div className="flex items-center gap-1 overflow-x-auto no-scrollbar rounded-lg border border-line/70 bg-paper-deep/50 p-0.5">
+              <div className="flex min-w-0 max-w-[55%] shrink-0 items-center gap-1 overflow-x-auto no-scrollbar rounded-lg border border-line/70 bg-paper-deep/50 p-0.5">
                 {currentItem.subTabs.map((sub) => {
                   const isSubActive = activeSubTab === sub.key
                   return (

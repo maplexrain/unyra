@@ -63,6 +63,9 @@ describe('GroupChatPanel', () => {
     expect(host.textContent).not.toContain('思维')
     // Neither the header nor the input's parent container has its own background / bottom border anymore
     const header = host.querySelector('[data-group-chat-header]')
+    // The title bar overlays the message list without occupying a layout row.
+    expect(header?.className).toContain('absolute')
+    expect(header?.className).toContain('pointer-events-none')
     expect(header?.className).not.toContain('border-b')
     expect(header?.className).not.toContain('bg-')
     const composer = host.querySelector('[data-group-composer]')

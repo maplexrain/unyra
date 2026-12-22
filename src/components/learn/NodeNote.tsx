@@ -447,6 +447,8 @@ export default memo(function NodeNote({
           global: annotation.global === true,
           localAnchor: annotation.localAnchor ?? null,
           firstGlossId: annotation.firstGlossId ?? null,
+          // null clears the field (theme reset); undefined would leave the old style untouched
+          style: annotation.style ?? null,
         })
       },
     }),

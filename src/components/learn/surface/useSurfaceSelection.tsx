@@ -57,6 +57,12 @@ import UnderstandChatPanel from '../understand/UnderstandChatPanel'
 import { setGlossOpener } from '../note/glossOpener'
 import { planSelectionAction } from '../selection/selectionActions'
 import { useSelectionMenuHotkeys } from '../selection/useSelectionMenuHotkeys'
+import type { HighlightColorKey } from '../../../../shared/annotationHighlights'
+import {
+  annotationHighlightOf,
+  styleForHighlight,
+  withAnnotationHighlight,
+} from '../../../learn/annotationHighlight'
 import {
   SELECTION_METRICS,
   selectionArrowFor,
@@ -705,7 +711,7 @@ export function useSurfaceSelection({
    * - Note: mark + open the secondary page to manage glosses
    * - Mark: if the selection already has a mark, open its hover card; otherwise create an empty mark
    */
-  const runAction = (key: MenuAction['key']): void => {
+  const runAction = (key: MenuAction['key'], opts?: { highlight?: HighlightColorKey }): void => {
     if (!menu) return
     const picked = menu
     const term = picked.term ?? ''
@@ -714,6 +720,20 @@ export function useSurfaceSelection({
     if (!term) return
     const hitTarget = targets.find((target) => annotationOf(target.id))
     const hit = hitTarget ? annotationOf(hitTarget.id) : undefined
+    // Shortcut color click: mark/recolor immediately without opening the tip. Read-only global
+    // fallbacks belong to another document, so create a local colored mark instead of mutating it.
+    if (key === 'mark' && opts?.highlight !== undefined) {
+      const color = opts.highlight
+      if (hit && !hitTarget?.globalFallback) {
+        storeRef.current.update(withAnnotationHighlight(hit, color))
+        toast(t('已更新标记颜色'))
+        return
+      }
+      if (cannot(term)) return
+      saveAnnotation(term, '', styleForHighlight(color), picked.occurrence ?? 0, picked.anchor)
+      toast(t('已标记'))
+      return
+    }
     const plan = planSelectionAction({
       key,
       term,
@@ -778,6 +798,11 @@ export function useSurfaceSelection({
         }
         global={tipAnno.global === true}
         readOnly={storeRef.current.readonlyIds?.has(tip.id) === true}
+        highlight={annotationHighlightOf(tipAnno)}
+        onSetHighlight={(color) => {
+          const latest = annotationOf(tip.id)
+          if (latest) storeRef.current.update(withAnnotationHighlight(latest, color))
+        }}
         globalSupported
         mode={tip.mode}
         {...(tip.initialLevel ? { initialLevel: tip.initialLevel } : {})}

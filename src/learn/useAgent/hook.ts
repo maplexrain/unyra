@@ -31,6 +31,7 @@ import {
 } from '../../agent/types'
 import type { ExamToolDeps } from '../../agent/tools'
 import { hasApiKey, loadAiSettings } from '../../ai/settings'
+import { roleCacheSession } from '../../ai/cacheSession'
 import { type AgentVoice } from '../../agent/agentProfile'
 import { setEffortContextProbe } from '../effortGuard'
 import type { LearnStore } from '../types'
@@ -431,6 +432,12 @@ export function useAgent(opts: {
        */
       const tally = { context: 0, total: 0, output: 0, read: 0, miss: 0, estimated: false, turns: 0, tps: 0 }
       const convKey = target.conversationId
+      /**
+       * Stable gateway cache session for this role conversation: keeps X-Conversation-ID fixed
+       * for the conversation's lifetime (also after compaction replaces the first user message
+       * with the summary). See ai/cacheSession.
+       */
+      const cacheSession = roleCacheSession(conv.agentId ?? target.agentId ?? voice, target.conversationId)
       setStreaming((prev) => ({ ...prev, [convKey]: { conversationId: convKey, messageId: assistantId, parts: [] } }))
       setRunning((prev) => (prev[convKey] ? prev : { ...prev, [convKey]: true }))
       setTps((prev) => {
@@ -463,6 +470,7 @@ export function useAgent(opts: {
           parts,
           tally,
           convKey,
+          cacheSession,
           target,
           assistantId,
           setStreaming,

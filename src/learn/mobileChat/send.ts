@@ -14,8 +14,8 @@ import { ensureRoleConversation, roleConversationId, roleOfConversation } from '
 import { deliverInbound, hasRoleWorkDispatcher } from '../roleWork/dispatch'
 import { groupPeer, inboundEnvelope, peerOf, userPeer } from '../roleWork/channels'
 import { firstMentionedRoleIdOf, mentionedRoleIdsOf, type MentionRole } from '../roleWork/groupTargets'
-import { appendGroupMessage, getGroupChatMessages } from '../groupChat'
-import { triageGroupMessageWithRetry } from '../roleWork/groupTriage'
+import { appendGroupMessage, getGroupChatMessages, patchGroupMessage } from '../groupChat'
+import { createGroupDelegationRecord, triageGroupMessageWithRetry } from '../roleWork/groupTriage'
 import { t } from '../../i18n'
 import { getMobileAgentMembers, memberNameOf, type MobileAgentMember } from './roster'
 import { parseChatId } from './read'
@@ -147,17 +147,21 @@ function triageGroupMessage(message: ChannelMessage, agents: MobileAgentMember[]
   }))
   triageQueue = triageQueue
     .then(async () => {
-      const recent = getGroupChatMessages()
+      const history = getGroupChatMessages()
         .filter((m) => m.kind === 'group' && m.goalId === goalId && m.id !== message.id)
-        .slice(-10)
       try {
-        const result = await triageGroupMessageWithRetry({
+        const triageInput = {
           text: message.text.trim() || t('（用户发来了附件）'),
           agents: triageAgents,
-          recent,
-        })
+          history,
+          goalId,
+        }
+        const result = await triageGroupMessageWithRetry(triageInput)
         const target = agents.find((a) => a.id === result.agentId)
         if (target) {
+          patchGroupMessage(message.id, {
+            delegation: createGroupDelegationRecord(triageInput, { id: target.id as AgentProfileId, name: target.name }, result),
+          })
           await deliverGroupInbound(message, target, true)
           return
         }

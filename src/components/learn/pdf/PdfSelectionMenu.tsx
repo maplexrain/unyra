@@ -23,6 +23,8 @@ import {
   type SelectionArrow,
 } from '../../../../shared/selectionMenuDefs'
 import { SelectionIcon, SelectionMenuCard } from '../selection/SelectionMenuCard'
+import { HighlightColorMenu } from '../selection/HighlightColorPicker'
+import type { HighlightColorKey } from '../../../../shared/annotationHighlights'
 import { useSelectionMenuHotkeys } from '../selection/useSelectionMenuHotkeys'
 import type { BrowseSelection } from '../../../lib/browse/types'
 import type { PdfMarkRect } from './pdfAnnotations'
@@ -56,7 +58,12 @@ interface Props {
   marked: boolean
   onClose: () => void
   /** Understand / note / mark: the host decides how to place the mark and open the gloss panel */
-  onAction?: (selection: PdfSelection, marked: boolean, key: 'understand' | 'note' | 'mark') => void
+  onAction?: (
+    selection: PdfSelection,
+    marked: boolean,
+    key: 'understand' | 'note' | 'mark',
+    opts?: { highlight?: HighlightColorKey },
+  ) => void
   /** Legacy callers: when the action is not distinguished, treat it as "mark" */
   onToggleMark?: (selection: PdfSelection, marked: boolean) => void
 }
@@ -99,6 +106,18 @@ export function PdfSelectionMenu({ open, selection, marked, onClose, onAction, o
     : t(def.label),
     icon: <SelectionIcon paths={def.paths} />,
     accent: marked && def.key === 'mark',
+    ...(def.key === 'mark'
+      ? {
+          submenu: (
+            <HighlightColorMenu
+              onPick={(color) => {
+                if (onAction) onAction(selection, marked, 'mark', { highlight: color })
+                onClose()
+              }}
+            />
+          ),
+        }
+      : {}),
     onClick: () => {
       if (onAction) onAction(selection, marked, def.key)
       else onToggleMark?.(selection, marked)
