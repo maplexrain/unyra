@@ -510,6 +510,19 @@ export const DeliveryBlock = memo(function DeliveryBlock({
     }
   }, [active, preview, scope])
 
+  const sourceRectOf = useCallback((key: string): DockSourceRect | null => {
+    const root = rootRef.current
+    const rel = sourceRectsRef.current.get(key)
+    if (!root || !rel) return null
+    const rootRect = root.getBoundingClientRect()
+    return {
+      left: rootRect.left + rel.dx,
+      top: rootRect.top + rel.dy,
+      width: rel.width,
+      height: rel.height,
+    }
+  }, [])
+
   if (!hasDelivery(delivery)) return null
 
   const hasFiles = delivery.files.length > 0
@@ -534,19 +547,6 @@ export const DeliveryBlock = memo(function DeliveryBlock({
     })
     if (next.size > 0) sourceRectsRef.current = next
   }
-
-  const sourceRectOf = useCallback((key: string): DockSourceRect | null => {
-    const root = rootRef.current
-    const rel = sourceRectsRef.current.get(key)
-    if (!root || !rel) return null
-    const rootRect = root.getBoundingClientRect()
-    return {
-      left: rootRect.left + rel.dx,
-      top: rootRect.top + rel.dy,
-      width: rel.width,
-      height: rel.height,
-    }
-  }, [])
 
   const openPreview = (selection: {
     key: string
