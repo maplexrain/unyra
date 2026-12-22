@@ -52,8 +52,10 @@
 }
 
 .delivery-preview-body {
-  height: 70vh;
-  max-height: 70vh;
+  /* 70% of the visible window, but always leave room for the bubble and top bar on short screens. */
+  height: min(70vh, calc(100vh - 96px));
+  height: min(70dvh, calc(100dvh - 96px));
+  max-height: min(70dvh, calc(100dvh - 96px));
   overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior: contain;

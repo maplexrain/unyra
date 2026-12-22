@@ -35,19 +35,25 @@ const GAP = 10
 
 
 /** Panel position: below the button; flips above if it does not fit; horizontally clamped on-screen */
-function placePanel(anchor?: { x: number; y: number }): { left: number; top: number; maxHeight: number } {
-  if (typeof window === 'undefined') return { left: 24, top: 24, maxHeight: PANEL_MAX_H }
+function placePanel(anchor?: { x: number; y: number }): {
+  left: number
+  top: number
+  maxHeight: number
+  width: number
+} {
+  if (typeof window === 'undefined') return { left: 24, top: 24, maxHeight: PANEL_MAX_H, width: PANEL_W }
   const vw = window.innerWidth
   const vh = window.innerHeight
-  const maxHeight = Math.min(PANEL_MAX_H, vh - 16)
-  const fallbackLeft = Math.max(8, vw - PANEL_W - 18)
+  const width = Math.min(PANEL_W, Math.max(280, vw - 16))
+  const maxHeight = Math.min(PANEL_MAX_H, Math.max(240, vh - 16))
+  const fallbackLeft = Math.max(8, vw - width - 18)
   const fallbackTop = Math.max(8, vh - maxHeight - 18)
-  if (!anchor) return { left: fallbackLeft, top: fallbackTop, maxHeight }
-  const left = clamp(anchor.x - 18, 8, Math.max(8, vw - PANEL_W - 8))
+  if (!anchor) return { left: fallbackLeft, top: fallbackTop, maxHeight, width }
+  const left = clamp(anchor.x - 18, 8, Math.max(8, vw - width - 8))
   const below = anchor.y + GAP
   const above = anchor.y - maxHeight - GAP
   const top = below + maxHeight <= vh - 8 ? below : Math.max(8, above)
-  return { left, top, maxHeight }
+  return { left, top, maxHeight, width }
 }
 
 export default function UnderstandChatPanel({
@@ -76,9 +82,13 @@ export default function UnderstandChatPanel({
   const dragRef = useRef<{ dx: number; dy: number } | null>(null)
   const followCount = thread.reduce((n, x) => n + (x.role === 'user' ? 1 : 0), 0)
 
-  // When the follow-up target changes (anchor moved), return near the button; the dragged position lasts only for this panel session
+  // When the follow-up target changes (anchor moved), return near the button; the dragged position lasts only for this panel session.
+  // Also re-fit when the window resizes so the panel never stays partially off-screen.
   useEffect(() => {
-    setPos(placePanel(anchor))
+    const reposition = () => setPos(placePanel(anchor))
+    reposition()
+    window.addEventListener('resize', reposition)
+    return () => window.removeEventListener('resize', reposition)
   }, [anchor?.x, anchor?.y])
 
   const onDragStart = (e: ReactPointerEvent<HTMLDivElement>) => {
@@ -90,7 +100,7 @@ export default function UnderstandChatPanel({
   const onDragMove = (e: ReactPointerEvent<HTMLDivElement>) => {
     const d = dragRef.current
     if (!d) return
-    const maxLeft = Math.max(8, window.innerWidth - PANEL_W - 8)
+    const maxLeft = Math.max(8, window.innerWidth - pos.width - 8)
     const maxTop = Math.max(8, window.innerHeight - pos.maxHeight - 8)
     setPos((p) => ({
       ...p,
@@ -188,7 +198,7 @@ export default function UnderstandChatPanel({
   return (
     <div
       className="fixed z-[70] flex flex-col overflow-hidden rounded-xl border border-line-strong bg-card text-ink shadow-[0_18px_48px_rgba(0,0,0,0.28)]"
-      style={{ left: pos.left, top: pos.top, width: PANEL_W, height: pos.maxHeight, maxHeight: pos.maxHeight }}
+      style={{ left: pos.left, top: pos.top, width: pos.width, height: pos.maxHeight, maxHeight: pos.maxHeight }}
       role="dialog"
       aria-label={t('释义 · {0}', term)}
       onClick={(e) => e.stopPropagation()}

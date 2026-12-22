@@ -507,7 +507,7 @@ export function AgentRosterSidebar({
       }}
       className={
         'flex h-full shrink-0 flex-col overflow-hidden border-r border-line/70 bg-paper/65 transition-[width] duration-250 ease-[cubic-bezier(0.22,1,0.36,1)] ' +
-        (effectiveCollapsed ? 'w-12 items-center py-2.5 gap-2' : 'w-[300px]')
+        (effectiveCollapsed ? 'w-12 items-center py-2.5 gap-2' : 'w-[clamp(232px,24vw,300px)]')
       }
     >
       {effectiveCollapsed ? (
@@ -616,7 +616,7 @@ export function AgentRosterSidebar({
           </div>
         </>
       ) : (
-        <div className="flex h-full w-[300px] flex-col">
+        <div className="flex h-full w-full min-w-0 flex-col">
       <header className="flex shrink-0 items-center justify-between border-b border-line/50 px-3.5 py-2.5">
         <div className="flex items-center gap-2">
           <span className="text-[12px] font-semibold tracking-wide text-ink-soft">

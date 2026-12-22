@@ -113,6 +113,7 @@ export function Topbar({
         dialogs (z-50/60).
       */}
       <div
+        data-moji-topbar=""
         className={
           'app-drag no-print relative isolate z-20 flex h-10 shrink-0 items-center gap-2 bg-gradient-to-b from-card/90 to-paper/70 px-2.5 ' +
           (isElectron() && isMac() ? 'pl-[76px]' : '')
@@ -127,7 +128,7 @@ export function Topbar({
       */}
       {scheduleRinging && <div aria-hidden="true" className="moji-schedule-glow pointer-events-none absolute inset-0 -z-10" />}
       {/* Three blocks: left 300px identity area (logo and button group at either end) / middle tabs by content width / right side shrinks to content. */}
-      <div className="flex w-[300px] shrink-0 items-center justify-between gap-2">
+      <div className="flex w-[clamp(188px,20vw,300px)] shrink-0 items-center justify-between gap-2">
         <div className="flex shrink-0 items-center gap-1.5 rounded-lg px-1 py-0.5">
           <Logo size={20} />
           <span className="text-[13px] font-semibold tracking-wide text-ink-strong">Unyra</span>
@@ -148,7 +149,7 @@ export function Topbar({
               }
             >
               <span className="text-sky-500 dark:text-sky-400"><Menu size={15} /></span>
-              <span className="text-[11px]">{t('资源')}</span>
+              <span className="topbar-toggle-label text-[11px]">{t('资源')}</span>
             </button>
           )}
           {hasActiveGoal && onToggleTopology && (
@@ -167,7 +168,7 @@ export function Topbar({
               }
             >
               <span className="text-violet-500 dark:text-violet-400"><Network size={14} /></span>
-              <span className="text-[11px]">{t('拓扑')}</span>
+              <span className="topbar-toggle-label text-[11px]">{t('拓扑')}</span>
               {hasNewNodes && (
                 <span
                   data-topo-new-badge="true"
@@ -204,7 +205,7 @@ export function Topbar({
           'new tab' are not in the top bar — data saves in real time anyway; the new-goal entry is the
           same button as the one at the knowledge-node column's top right; the new tab moved to where it
           actually grows (after the last tab in the document-area tab bar, see onNewTab in TabBar) */}
-      <div className="ml-auto flex shrink-0 items-center gap-1">
+      <div data-moji-topbar-right="" className="ml-auto flex shrink-0 items-center gap-1">
         {/* Update entry: exists only after the new version **downloads**, see components/update/UpdateButton. */}
         <UpdateButton onOpenUpdate={onOpenUpdate} />
         {/* Sponsor entry supporting independent development: sits left of 'plugins' (position set by the

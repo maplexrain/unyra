@@ -1,0 +1,59 @@
+/*
+ * Desktop responsive adaptation rules.
+ *
+ * Electron enforces a 960×640 minimum window, but users also maximize on 1366×768, split-screen
+ * windows, 2K/4K displays and high-DPI scaling. Fixed outer widths are compacted here; component
+ * internals keep their stable pixel rhythm.
+ */
+
+/* Compact top bar: drop secondary labels so tabs remain usable down to 960px wide. */
+@media (max-width: 1120px) {
+  [data-moji-topbar] .topbar-toggle-label,
+  [data-moji-topbar] .topbar-user-name,
+  [data-moji-topbar] .sponsor-trigger > span {
+    display: none;
+  }
+
+  [data-moji-topbar] .moji-app-entry > span.truncate {
+    display: none;
+  }
+
+  [data-moji-topbar] .moji-app-entry {
+    padding-inline: 0.45rem;
+  }
+
+  [data-moji-topbar-right] {
+    gap: 0.25rem;
+  }
+}
+
+/* Narrow single-column login on short windows: keep the sign-in gate visible without scrolling. */
+@media (max-width: 1180px) and (max-height: 760px) {
+  .login-shell {
+    align-content: start;
+    gap: 14px;
+    padding: 18px 20px 16px;
+  }
+
+  .login-hero {
+    gap: 8px;
+  }
+
+  .login-lockup {
+    gap: 4px;
+  }
+
+  .login-logo {
+    --login-logo-h: clamp(64px, 14vw, 92px);
+  }
+
+  .login-tagline {
+    font-size: clamp(17px, 2.8vw, 21px);
+  }
+
+  .login-gate {
+    gap: 12px;
+    padding: 18px 20px;
+    border-radius: 22px;
+  }
+}
