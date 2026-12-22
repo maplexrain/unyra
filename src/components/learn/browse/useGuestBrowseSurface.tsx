@@ -20,7 +20,7 @@ import {
   type ReactNode,
   type RefObject,
 } from 'react'
-import type { Annotation, AnnotationAnchor, Gloss } from '../../../learn/types'
+import type { Annotation, AnnotationAnchor, AnnotationStyle, Gloss } from '../../../learn/types'
 import { clamp } from '../../../lib/num'
 import type { SurfaceSelection } from '../../../lib/contentSurface'
 import type { GlossOpenMode } from '../../../lib/annotation'
@@ -40,6 +40,12 @@ import { SelectionMenuPopup, type MenuAction } from '../note/selectionMenu'
 import { GlossPanel } from '../note/GlossPanel'
 import UnderstandChatPanel from '../understand/UnderstandChatPanel'
 import { useSelectionMenuHotkeys } from '../selection/useSelectionMenuHotkeys'
+import type { HighlightColorKey } from '../../../../shared/annotationHighlights'
+import {
+  annotationHighlightOf,
+  styleForHighlight,
+  withAnnotationHighlight,
+} from '../../../learn/annotationHighlight'
 import { planSelectionAction, type SelectionMenuActionKey } from '../selection/selectionActions'
 import type { SurfaceAnnotationStore } from '../surface/useSurfaceSelection'
 import type { SelectionMenuItem } from '../selection/SelectionMenuCard'
@@ -76,6 +82,10 @@ export interface GuestBrowseSurfaceOptions {
     anchor: AnnotationAnchor
     action: SelectionMenuActionKey
     rect: GuestBrowseRect
+    /** Present for a shortcut color pick; even 'theme' signals "quick mark without opening the tip" */
+    highlight?: HighlightColorKey
+    /** Style to persist on the new mark (explicit highlight color, or empty for theme default) */
+    style?: AnnotationStyle
   }) => boolean
   onToast?: (msg: string) => void
   /** Called when the selection menu opens/closes so the guest can enable/disable number keys */
@@ -250,7 +260,7 @@ export function useGuestBrowseSurface(opts: GuestBrowseSurfaceOptions): GuestBro
   )
 
   const runAction = useCallback(
-    (key: SelectionMenuActionKey) => {
+    (key: SelectionMenuActionKey, opts?: { highlight?: HighlightColorKey }) => {
       const picked = selRef.current
       if (!picked) return
       const latest = latestRef.current
@@ -266,6 +276,29 @@ export function useGuestBrowseSurface(opts: GuestBrowseSurfaceOptions): GuestBro
         ...(typeof picked.end === 'number' ? { end: picked.end } : {}),
       })
       const existing = findExistingGuestAnnotation(latest.annotations, term, occurrence, anchor, latest.webLocator)
+      if (key === 'mark' && opts?.highlight !== undefined) {
+        dismissMenu()
+        const color = opts.highlight
+        if (existing) {
+          latest.store.update(withAnnotationHighlight(existing, color))
+          latest.onToast?.(t('已更新标记颜色'))
+          return
+        }
+        const id = newAnnotationId()
+        const style = styleForHighlight(color)
+        const saved = latest.saveMark({
+          id,
+          term,
+          occurrence,
+          anchor,
+          action: key,
+          rect: picked.rect,
+          highlight: color,
+          ...(style ? { style } : {}),
+        })
+        if (saved) latest.onToast?.(t('已标记'))
+        return
+      }
       const plan = planSelectionAction({
         key,
         term,
@@ -484,6 +517,11 @@ export function useGuestBrowseSurface(opts: GuestBrowseSurfaceOptions): GuestBro
         {...(tipAnno.primaryGlossId ? { primaryGlossId: tipAnno.primaryGlossId } : {})}
         global={tipAnno.global === true}
         globalSupported={false}
+        highlight={annotationHighlightOf(tipAnno)}
+        onSetHighlight={(color) => {
+          const latest = annoOf(tip.id)
+          if (latest) updateAnno(withAnnotationHighlight(latest, color))
+        }}
         mode={tip.mode}
         {...(tip.initialLevel ? { initialLevel: tip.initialLevel } : {})}
         {...(tipTab ? { tab: tipTab } : {})}
@@ -658,7 +696,7 @@ export function useGuestBrowseSurface(opts: GuestBrowseSurfaceOptions): GuestBro
       menuRef={menuRef}
       menuClosing={false}
       arrow={menuArrow}
-      runAction={(key: MenuAction['key']) => runAction(key)}
+      runAction={(key: MenuAction['key'], opts) => runAction(key, opts)}
       onClose={dismissMenu}
       {...(resolvedExtra && resolvedExtra.length ? { extraItems: resolvedExtra } : {})}
     />

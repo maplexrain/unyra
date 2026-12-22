@@ -289,10 +289,30 @@ describe('useGroupChatBridge', () => {
       appendChannel: () => {},
     }))
     let seenText = ''
+    let seenHistory: ChannelMessage[] = []
+    for (let i = 0; i < 12; i += 1) {
+      appendGroupMessage({
+        id: `g-noat-history-${i}`,
+        kind: 'group',
+        direction: 'in',
+        from: { kind: 'user', id: 'u1', name: '我' },
+        to: { kind: 'group', id: 'group', name: '群聊' },
+        text: `较早的群聊 ${i}`,
+        ts: 100 + i,
+        goalId: 'g-bridge-noat',
+      })
+    }
     setGroupTriageRunner(async (input) => {
       seenText = input.text
+      seenHistory = input.history ?? []
       expect(input.agents.map((a) => a.id)).toContain('tutor')
-      return { agentId: 'tutor', reason: '教学问题', confidence: 0.9 }
+      return {
+        agentId: 'tutor',
+        reply: '选择 导师龟：安排类问题由导师龟协调',
+        confidence: 0.9,
+        contextTokens: 777,
+        contextWindow: 128000,
+      }
     })
 
     let bridge: GroupChatBridge | null = null
@@ -327,13 +347,24 @@ describe('useGroupChatBridge', () => {
     await vi.waitFor(() => expect(started).toHaveLength(1))
     expect(bridge!.dispatchAsk).toBeNull()
     expect(seenText).toBe('帮我把这周的安排列一下')
+    expect(seenHistory).toHaveLength(12)
+    expect(seenHistory[0]?.text).toBe('较早的群聊 0')
     expect(started[0]!.role).toBe('tutor')
     expect(started[0]!.text).toBe('帮我把这周的安排列一下')
     expect(started[0]!.stamp.mention).toBe(true)
-    const logged = getGroupChatMessages().find((m) => m.goalId === 'g-bridge-noat')
+    const logged = getGroupChatMessages().find(
+      (m) => m.goalId === 'g-bridge-noat' && m.text === '帮我把这周的安排列一下',
+    )
     expect(logged?.cc ?? []).toEqual([])
     // The user's body names no one; do not fabricate cc / mention; the picked target exists only inside the dispatch.
     expect(logged?.mention).toBeUndefined()
+    expect(logged?.delegation).toMatchObject({
+      agentId: 'tutor',
+      agentName: '导师龟',
+      reply: '选择 导师龟：安排类问题由导师龟协调',
+      contextTokens: 777,
+      contextWindow: 128000,
+    })
     act(() => {
       root.unmount()
     })

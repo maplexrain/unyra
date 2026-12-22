@@ -205,6 +205,12 @@ export interface ChatSendInput {
    */
   title?: string
   /**
+   * Short message tags (1–5 items recommended, each ≤16 chars): visible pills naming the kind /
+   * topic of this message (e.g. ["回复","极限"]). Leading `#` is stripped; duplicates and extra
+   * items (beyond 5) are dropped.
+   */
+  tags?: string[]
+  /**
    * Next-step suggestion (**user tone**): at most 4, each ≤60 chars, allowed only on external
    * user / group messages. The UI attaches it below the bubble; on one click the host fills the
    * sentence into the input box and auto-sends it back along the current channel to the agent that

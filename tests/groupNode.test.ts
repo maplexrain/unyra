@@ -95,6 +95,38 @@ describe('归纳节点：只做渲染层收纳', () => {
     expect(card.members?.find((m) => m.uuid === 'f1')?.fileUrl).toBe('@files/课程/Lecture.pptx')
   })
 
+  it('归纳列表里的网页成员携带网址与网站图标，行与悬停提示都支持 favicon', () => {
+    const store = makeStore()
+    const icon = 'data:image/png;base64,iVBORw0KGgo='
+    store.nodes.web1 = {
+      id: 'web1',
+      goalId: 'g1',
+      kind: 'web',
+      title: '网页一',
+      createdAt: 5,
+      updatedAt: 5,
+      data: { url: 'https://example.test/a', icon },
+    } as never
+    store.nodes.web2 = {
+      id: 'web2',
+      goalId: 'g1',
+      kind: 'web',
+      title: '网页二',
+      createdAt: 6,
+      updatedAt: 6,
+      data: { url: 'https://example.test/b' },
+    } as never
+    store.nodes.group1 = { ...store.nodes.group1, data: { memberIds: ['web1', 'web2'] } } as never
+    const card = deriveCanvas(store, 'g1', undefined).cards.find((c) => c.uuid === 'group1')!
+    expect(card.members?.find((m) => m.uuid === 'web1')?.web).toEqual({ url: 'https://example.test/a', icon })
+    expect(card.members?.find((m) => m.uuid === 'web2')?.web).toEqual({ url: 'https://example.test/b' })
+    const html = renderToStaticMarkup(React.createElement(GroupBody, { card }))
+    expect(html.match(/data-site-favicon="1"/g)?.length).toBe(2) // row + hover tip of web1
+    expect(html).toContain(`src="${icon}"`)
+    // web2 has no cached icon yet: falls back to the hand-drawn default web glyph in both slots
+    expect(html.match(/topo-group-kind/g)?.length).toBeGreaterThanOrEqual(4)
+  })
+
   it('卡面每行是一个真实节点的下游接入点，不是归纳节点自己的出线', () => {
     const card = deriveCanvas(makeStore(), 'g1', undefined).cards.find((c) => c.uuid === 'group1')!
     const html = renderToStaticMarkup(React.createElement(GroupBody, { card, onRemoveFromGroup: () => {} }))

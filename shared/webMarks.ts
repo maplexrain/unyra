@@ -24,6 +24,7 @@
 import { FIND_UTIL, TEXT_MAP_UTIL } from './webMarkText'
 import { ANNOT_TIP } from './annotationTipDefs'
 import { FOLLOW_UP_DOTS, FOLLOW_UP_PATH, sanitizeFollowUpThread, type FollowUpTurn } from './understandFollowUp'
+import { HIGHLIGHT_COLORS, highlightBackgroundCss, normalizeHighlightColor, type HighlightColorKey } from './annotationHighlights'
 
 // The selection menu lives in webSelectionMenu: a separate script injected into the other page, independent of "drawing annotations"
 export { buildSelectionWatcherScript } from './webSelectionMenu'
@@ -57,6 +58,8 @@ export interface WebAnnotSpec {
    * pointer listeners, never erasing someone else's.
    */
   owner?: string
+  /** Explicit selection-mark color; omitted = follow app theme */
+  highlight?: HighlightColorKey
   /** Plugin-side annotation id: carried back as-is when the card button is clicked */
   id?: string
   /** Card shape: title / actions (built-in notes use the "edit" action; plugins may add more) */
@@ -86,6 +89,7 @@ export interface WebMarkCardSpec {
  */
 export interface WebAnnotRecord extends WebAnnotSpec {
   thread?: FollowUpTurn[]
+  style?: { highlight?: HighlightColorKey }
 }
 
 /**
@@ -381,6 +385,10 @@ export function buildPaintScript(
     '  const EXTERNAL_HOVER = ' + JSON.stringify(externalHover) + ';',
     '  const TIP = ' + JSON.stringify(ANNOT_TIP) + ';',
     '  const HUD_ICONS = ' + JSON.stringify(MARK_HUD_ICONS) + ';',
+    '  const HL_BG = ' + JSON.stringify(Object.fromEntries(HIGHLIGHT_COLORS.flatMap((d) => {
+      const bg = highlightBackgroundCss(d.key)
+      return bg ? [[d.key, bg]] : []
+    }))) + ';',
     '  const OWN_SEL = "span[data-unyra-mark][data-unyra-owner=\\"" + OWNER + "\\"]";',
     '',
     /*
@@ -591,7 +599,8 @@ export function buildPaintScript(
     '    if (!range) continue;',
     '    const k = kindOf(a);',
     '    const hasCard = !!(a.body || (a.card && (a.card.title || a.card.body || (a.card.actions || []).length)));',
-    '    entries.push({ a: a, k: k, key: keyOf(a), range: range, hasCard: hasCard });',
+    '    const hl = (typeof a.highlight === "string" && HL_BG[a.highlight]) ? a.highlight : "";',
+    '    entries.push({ a: a, k: k, key: keyOf(a), range: range, hasCard: hasCard, hl: hl });',
     '  }',
     '',
     '  const hlRegistry = (typeof CSS !== "undefined" && CSS && CSS.highlights && typeof Highlight === "function") ? CSS.highlights : null;',
@@ -602,22 +611,30 @@ export function buildPaintScript(
     '  if (!hlState.owners || typeof hlState.owners !== "object") hlState.owners = {};',
     '  const hlId = hlState.layerIds[OWNER] || (hlState.layerIds[OWNER] = "u" + (++hlState.seq));',
     '  const byKind = {};',
-    '  for (const e of entries) { (byKind[e.k] || (byKind[e.k] = [])).push(e.range); }',
+    '  for (const e of entries) {',
+    '    const gid = e.k + "-" + (e.hl || "theme");',
+    '    e.gid = gid;',
+    '    (byKind[gid] || (byKind[gid] = [])).push(e.range);',
+    '  }',
     '  const hlNames = [];',
+    '  const hlNameOf = (gid) => "unyra-" + hlId + "-" + (gid.endsWith("-theme") ? gid.slice(0, -6) : gid);',
     '  if (hlRegistry) {',
-    '    for (const k in byKind) {',
-    '      const name = "unyra-" + hlId + "-" + k;',
+    '    for (const gid in byKind) {',
+    '      const name = hlNameOf(gid);',
     '      const hl = new Highlight();',
-    '      for (const r of byKind[k]) hl.add(r);',
+    '      for (const r of byKind[gid]) hl.add(r);',
     '      try { hlRegistry.set(name, hl); } catch (e) {}',
     '      hlNames.push(name);',
     '    }',
     '  }',
     '  const hlStyle = document.createElement("style");',
     '  hlStyle.setAttribute("data-unyra-hl-style", OWNER);',
-    '  hlStyle.textContent = Object.keys(byKind).map((k) =>',
-    '    "::highlight(unyra-" + hlId + "-" + k + "){background-color:rgba(" + tone[k] + (k === "understand" ? ",0.12)" : ",0.20)") + ";}"',
-    '  ).join("\\n");',
+    '  hlStyle.textContent = Object.keys(byKind).map((gid) => {',
+    '    const k = gid.split("-")[0];',
+    '    const hl = gid.slice(k.length + 1);',
+    '    const bg = (hl !== "theme" && HL_BG[hl]) ? HL_BG[hl] : "rgba(" + tone[k] + (k === "understand" ? ",0.12)" : ",0.20)");',
+    '    return "::highlight(" + hlNameOf(gid) + "){background-color:" + bg + ";}";',
+    '  }).join("\\n");',
     '  if (hlStyle.textContent) (document.head || document.documentElement).appendChild(hlStyle);',
     '',
     /* Hit-test highlighted text by geometry: a mark is hit when the pointer is inside one of its Range client rects */
@@ -769,6 +786,8 @@ export function sanitizeWebAnnots(raw: unknown): WebAnnotRecord[] | undefined {
     const id = typeof a.id === 'string' && a.id.trim() ? a.id : undefined
     const anchor = sanitizeWebAnchor(a.anchor, term)
     const thread = sanitizeFollowUpThread(a.thread)
+    const rawStyle = a.style && typeof a.style === 'object' ? (a.style as Record<string, unknown>) : undefined
+    const highlight = normalizeHighlightColor(rawStyle?.highlight) ?? normalizeHighlightColor(a.highlight)
     out.push({
       ...(id ? { id } : {}),
       term,
@@ -777,6 +796,7 @@ export function sanitizeWebAnnots(raw: unknown): WebAnnotRecord[] | undefined {
       ...(occ ? { occurrence: occ } : {}),
       ...(anchor ? { anchor } : {}),
       ...(thread ? { thread } : {}),
+      ...(highlight ? { highlight, style: { highlight } } : {}),
     })
   }
   return out.length ? out : undefined

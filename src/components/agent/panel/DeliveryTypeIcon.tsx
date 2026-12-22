@@ -13,15 +13,18 @@
 import { memo, useMemo } from 'react'
 import { Presentation } from 'lucide-react'
 import type { TabRef } from '../../../learn/types'
+import type { NodeRecord } from '../../../learn/v4/types'
 import { tabRefForPath } from '../../../learn/nodeTab'
 import { extOf } from '../../../learn/tabs'
 import { liveLearnStore } from '../../../learn/store/live'
 import { DocTypeIcon, type DocKindKey } from '../../learn/docTypes'
 import { FileTypeIcon } from '../../learn/FileTypeIcon'
 import { fileIconKind } from '../../learn/fileIconData'
+import { SiteFavicon } from '../../learn/SiteFavicon'
 
 type DeliveryIconModel =
   | { key: 'classroom'; kind: 'classroom' }
+  | { key: 'web'; kind: 'web'; url: string; seed?: string }
   | { key: string; kind: 'doc'; docKind: DocKindKey }
   | { key: string; kind: 'file'; name: string }
 
@@ -51,6 +54,11 @@ function resolveIcon(path: string, title?: string, goalId?: string): DeliveryIco
   const store = liveLearnStore()
   const ref = store ? tabRefForPath(store, raw, title, goalId) : null
   if (ref) {
+    if (ref.kind === 'web' && ref.url) {
+      const node = store && ref.fileNodeId ? store.nodes[ref.fileNodeId] : undefined
+      const icon = node?.kind === 'web' ? (node as NodeRecord<'web'>).data.icon : undefined
+      return { key: 'web', kind: 'web', url: ref.url, ...(icon ? { seed: icon } : {}) }
+    }
     if (ref.kind === 'classroom') return { key: 'classroom', kind: 'classroom' }
     const docKind = NODE_DOC_KIND[ref.kind]
     if (docKind) return { key: docKind, kind: 'doc', docKind }
@@ -81,7 +89,9 @@ export const DeliveryTypeIcon = memo(function DeliveryTypeIcon({
       data-delivery-icon={model.key}
       className="flex h-4 w-4 shrink-0 items-center justify-center"
     >
-      {model.kind === 'classroom' ? (
+      {model.kind === 'web' ? (
+        <SiteFavicon url={model.url} seed={model.seed} size={13} />
+      ) : model.kind === 'classroom' ? (
         <span className="flex h-4 w-4 shrink-0 items-center justify-center text-sky-400">
           <Presentation size={13} />
         </span>

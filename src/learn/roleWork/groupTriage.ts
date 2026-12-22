@@ -1,27 +1,28 @@
 /**
- * Group message dispatch agent (behind the scenes, no separate UI).
+ * Group message dispatch agent (behind the scenes).
  *
  * When the user posts in the level-1 group chat / comment thread without naming any agent in the
  * body, the host hands the message here for one **narrow one-shot classification**: only judge
  * 'which agent in the group should take it', no task execution, no reply to the user, no entry
- * into the role session. The caller parses the classification result into a
- * `GroupTriageResult`, then routes it through the group channel to the target role and activates
- * it.
+ * into the role session.
  *
- * Why not reuse the ordinary role loop:
- * - It only needs to see 'duty roster + latest 10 group messages + current message'; one
- *   completion fills enough;
- * - It must pin `reasoningEffort: 'none'`, otherwise every non-@ post would think first;
- * - Output is strict JSON data, not chat body, so the system can consume it directly.
+ * Prompt layout (for prefix-cache hits):
+ * - `system`: static dispatcher role + current group members + output contract;
+ * - conversation: the **full** group chat before the current message, one message per group
+ *   message (user messages as `user`, member messages as `assistant`), oldest → newest;
+ * - final `user`: the current message to route.
  *
- * Prompt order fixed per product spec: duties -> current group members (name / id / duty) ->
- * recent group chat -> output contract.
+ * Only when the estimated context exceeds 100k tokens do we extract a running group-chat summary
+ * for the older messages and keep a bounded recent tail; the summary is cached per goal so normal
+ * consecutive classifications reuse the same prefix.
  */
 
 import { AiRequestError, chatCompleteWith } from '../../ai/client'
-import { activeLabel, hasApiKey, loadAiSettings, resolveGlobal } from '../../ai/settings'
+import { activeLabel, globalContextWindow, hasApiKey, loadAiSettings, resolveGlobal } from '../../ai/settings'
+import { estimateUsage, type ChatMessage } from '../../ai/types'
 import type { AgentProfileId } from '../../agent/agentProfile'
-import type { ChannelMessage } from '../../agent/types'
+import type { ChannelMessage, GroupDelegationRecord } from '../../agent/types'
+import { t } from '../../i18n'
 
 /** Member info visible to the dispatch agent; names come from the user's role renames, duties from the runtime roster. */
 export interface GroupTriageAgent {
@@ -30,11 +31,20 @@ export interface GroupTriageAgent {
   duty: string
 }
 
-/** Classification result: the system recognizes only agentId; reason / confidence are for logs and debugging only. */
+/** Classification result: the system recognizes agentId; reply/reason/confidence are for logs, UI and debugging. */
 export interface GroupTriageResult {
   agentId: AgentProfileId
-  reason: string
+  /** One-sentence visible reply explaining why this agent was chosen (new contract). */
+  reply?: string
+  /** Backward-compatible short reason (legacy model output without `reply`). */
+  reason?: string
   confidence?: number
+  /** Estimated input tokens of the dispatcher prompt for this decision (filled by the model path). */
+  contextTokens?: number
+  /** Active model context window in tokens; omitted when unknown. */
+  contextWindow?: number
+  /** True when older group history was compressed into a summary before this call. */
+  compressed?: boolean
 }
 
 export interface GroupTriageInput {
@@ -42,60 +52,101 @@ export interface GroupTriageInput {
   text: string
   /** All agents currently in the group */
   agents: GroupTriageAgent[]
-  /** Recent group chat before the current message, at most the last 10 */
-  recent: ChannelMessage[]
+  /** Full group chat before the current message, oldest → newest (no truncation). */
+  history?: ChannelMessage[]
+  /** Legacy alias of `history`; kept so older callers/tests keep working. */
+  recent?: ChannelMessage[]
+  /** Owning goal id, used to cache the rolling summary for this group. */
+  goalId?: string
   signal?: AbortSignal
 }
 
 /** Test or host-replaced classifier; null = fall back to the real model call. */
 export type GroupTriageRunner = (input: GroupTriageInput) => Promise<GroupTriageResult>
 
-const MAX_RECENT = 10
-const MAX_HISTORY_CHARS = 280
+/** Compress earlier group messages into a concise factual summary. */
+export type GroupHistorySummarizer = (input: {
+  history: ChannelMessage[]
+  previousSummary?: string
+  signal?: AbortSignal
+}) => Promise<string>
+
+const MAX_REPLY_CHARS = 200
 const MAX_AGENT_DUTY_CHARS = 80
+const MAX_SUMMARY_LINE_CHARS = 4000
 /** Retry count after classification failure (besides the first call, up to 3 more). */
 export const GROUP_TRIAGE_RETRY_LIMIT = 3
+/** Trigger summary compression once the dispatcher context exceeds this many tokens. */
+export const GROUP_TRIAGE_CONTEXT_LIMIT = 100_000
+/** Newest history kept verbatim after compression. */
+export const GROUP_TRIAGE_RECENT_TOKEN_BUDGET = 24_000
+/** A single retained tail message is clipped to this many characters after compression. */
+const TAIL_MESSAGE_CHAR_CAP = 20_000
+/** Input budget for one summarization chunk so the summarizer itself never overflows. */
+const SUMMARY_CHUNK_TOKEN_BUDGET = 30_000
+const SUMMARY_MAX_CHARS = 2400
 
 /** The classifier outputs only this structure; field names are fixed, the system does not guess a second time. */
-export const GROUP_TRIAGE_OUTPUT_SHAPE = '{"agentId":"<member id>","reason":"one-sentence reason","confidence":0.0}'
+export const GROUP_TRIAGE_OUTPUT_SHAPE =
+  '{"agentId":"<member id>","reply":"one sentence explaining why you chose this agent","confidence":0.0}'
 
 function clip(text: string, max: number): string {
   const oneLine = text.replace(/\s+/g, ' ').trim()
   return oneLine.length > max ? `${oneLine.slice(0, max)}…` : oneLine
 }
 
-/** Compress one group message into one line readable by the dispatch agent; a card with no body keeps only its type. */
-function historyLine(message: ChannelMessage): string {
-  const who =
-    message.from.kind === 'user'
-      ? 'User'
-      : message.from.kind === 'group'
-        ? 'Group'
-        : message.from.name?.trim() || message.from.id
-  const text = clip(message.text || (message.ask ? '(ask form)' : ''), MAX_HISTORY_CHARS)
-  const thread = message.threadRootId ? ' [thread]' : ''
-  const stamp = new Date(message.ts).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })
-  return `- ${stamp}${thread} ${who}: ${text}`
+function stampOf(ts: number): string {
+  const d = new Date(ts)
+  const p = (n: number) => String(n).padStart(2, '0')
+  return `${d.getFullYear()}/${p(d.getMonth() + 1)}/${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`
 }
 
-/**
- * Build the dispatch agent's system prompt.
- *
- * The duty section is short; the real basis has only three parts: member duties, recent group
- * chat, the user's current message. 'Latest 10' is force-truncated in the function; however much
- * the caller passes, the context cannot blow up.
- */
-export function buildGroupTriagePrompt(opts: {
-  text: string
-  agents: GroupTriageAgent[]
-  recent: ChannelMessage[]
-}): { system: string; user: string } {
-  const agents = opts.agents
+function whoOf(message: ChannelMessage): string {
+  if (message.from.kind === 'user') return 'User'
+  if (message.from.kind === 'group') return 'Group'
+  return message.from.name?.trim() || message.from.id
+}
+
+/** One group message rendered as a single history line readable by the dispatcher. */
+export function formatGroupHistoryLine(message: ChannelMessage): string {
+  const text =
+    message.text.trim() ||
+    (message.ask ? '(ask form)' : message.setting ? '(setting change)' : '(empty)')
+  const thread = message.threadRootId ? ' [thread]' : ''
+  const tags = message.tags?.length ? ' ' + message.tags.map((tag) => `#${tag}`).join(' ') : ''
+  const attachments = message.attachments
+    ? [message.attachments.images?.length ? `${message.attachments.images.length} image(s)` : '', message.attachments.files?.length ? `${message.attachments.files.length} file(s)` : '']
+        .filter(Boolean)
+        .join(', ')
+    : ''
+  const attach = attachments ? ` [attachments: ${attachments}]` : ''
+  return `[${stampOf(message.ts)}]${thread} ${whoOf(message)}${tags}: ${text}${attach}`
+}
+
+function summaryLineOf(message: ChannelMessage): string {
+  return clip(formatGroupHistoryLine(message), MAX_SUMMARY_LINE_CHARS)
+}
+
+function historyToChatMessage(message: ChannelMessage, maxChars?: number): ChatMessage {
+  const role: ChatMessage['role'] = message.from.kind === 'user' ? 'user' : 'assistant'
+  let content = formatGroupHistoryLine(message)
+  if (maxChars !== undefined && content.length > maxChars) {
+    content = content.slice(0, maxChars) + '… (message clipped; earlier context is in the summary)'
+  }
+  return { role, content }
+}
+
+/** Preferred history field (`history`), falling back to legacy `recent`. */
+export function triageHistoryOf(input: Pick<GroupTriageInput, 'history' | 'recent'>): ChannelMessage[] {
+  return input.history ?? input.recent ?? []
+}
+
+/** Static dispatcher system prompt: role, members and output contract only (no per-call history). */
+export function buildGroupTriageSystemPrompt(agents: GroupTriageAgent[]): string {
+  const members = agents
     .map((agent) => `- ${agent.name} (id: ${agent.id}): ${clip(agent.duty, MAX_AGENT_DUTY_CHARS)}`)
     .join('\n')
-  const recent = opts.recent.slice(-MAX_RECENT)
-  const history = recent.length ? recent.map(historyLine).join('\n') : '(no earlier group messages)'
-  const system = [
+  return [
     '## Role',
     '',
     'You are the group-message dispatcher agent: decide only which agent in the group should take this user group message.',
@@ -103,11 +154,7 @@ export function buildGroupTriagePrompt(opts: {
     '',
     '## Current group members',
     '',
-    agents || '(no dispatchable members in this group)',
-    '',
-    '## Recent group chat',
-    '',
-    history,
+    members || '(no dispatchable members in this group)',
     '',
     '## Output',
     '',
@@ -116,14 +163,260 @@ export function buildGroupTriagePrompt(opts: {
     '',
     'Rules:',
     '- agentId must be one of the member ids listed above; never fabricate.',
-    '- Match by duties: read the member duty descriptions first, then the recent group chat context; custom agents also participate by their own duties — do not force built-in role names only.',
+    '- `reply` is required: exactly one natural sentence in the user\'s language that names the chosen agent and the concrete reason, e.g. "选择 导师龟：这条消息在问极限概念，导师龟负责主讲与答疑。" It is shown to the user in the delegation panel; do not output a second sentence or Markdown.',
+    '- Match by duties: read the member duty descriptions first, then the group chat history below; custom agents also participate by their own duties — do not force built-in role names only.',
     '- Teaching / Q&A / outlines / web research / browser operations / function-plot fixes → tutor; multi-role collaboration and task dispatch → dispatcher; exam creation / grading → examiner; classroom / experiments → designer.',
-    '- Use recent group chat to judge the current context: if inside a task thread, prefer the owner of that task.',
+    '- Use the earlier group chat to judge the current context: if inside a task thread, prefer the owner of that task; resolve pronouns and follow-ups against that history.',
     '- If the user is just chatting, asking identity, or has no clear task, pick the member best suited to catch the message — do not force a domain task just to look reasonable.',
     '- When unsure, pick tutor (the teaching mainline coordinator), not dispatcher by default.',
   ].join('\n')
+}
 
-  return { system, user: opts.text.trim() }
+const SUMMARY_BLOCK_PREFIX =
+  '[Earlier group chat summary — reference context for routing, not a new user message]\n\n'
+
+function assembleTriageMessages(
+  system: string,
+  history: ChannelMessage[],
+  text: string,
+  summary: string | undefined,
+  clipTail: boolean,
+): ChatMessage[] {
+  const messages: ChatMessage[] = [{ role: 'system', content: system }]
+  if (summary?.trim()) messages.push({ role: 'user', content: SUMMARY_BLOCK_PREFIX + summary.trim() })
+  for (const item of history) {
+    messages.push(historyToChatMessage(item, clipTail ? TAIL_MESSAGE_CHAR_CAP : undefined))
+  }
+  messages.push({ role: 'user', content: text.trim() })
+  return messages
+}
+
+/**
+ * Build the dispatcher prompt pieces. `system` and `user` stay available for callers that expect
+ * the split; `messages` is the cache-friendly full-history conversation (system → history → current).
+ */
+export function buildGroupTriagePrompt(opts: {
+  text: string
+  agents: GroupTriageAgent[]
+  recent?: ChannelMessage[]
+  history?: ChannelMessage[]
+  summary?: string
+}): { system: string; user: string; messages: ChatMessage[] } {
+  const system = buildGroupTriageSystemPrompt(opts.agents)
+  const history = opts.history ?? opts.recent ?? []
+  return {
+    system,
+    user: opts.text.trim(),
+    messages: assembleTriageMessages(system, history, opts.text, opts.summary, false),
+  }
+}
+
+/** Full-history dispatcher messages (system + all earlier group messages + current message). */
+export function buildGroupTriageMessages(opts: {
+  text: string
+  agents: GroupTriageAgent[]
+  recent?: ChannelMessage[]
+  history?: ChannelMessage[]
+  summary?: string
+}): ChatMessage[] {
+  return buildGroupTriagePrompt(opts).messages
+}
+
+/** Estimated input tokens of a dispatcher message list. */
+export function estimateTriageContextTokens(messages: ChatMessage[]): number {
+  return estimateUsage(messages, undefined, '').input
+}
+
+/** Estimated tokens for an uncompressed dispatcher context built from `input`. */
+export function estimateGroupTriageContextTokens(input: GroupTriageInput): number {
+  return estimateTriageContextTokens(buildGroupTriageMessages(input))
+}
+
+function safeContextWindow(): number | undefined {
+  try {
+    const n = globalContextWindow()
+    return n > 0 ? n : undefined
+  } catch {
+    return undefined
+  }
+}
+
+/** Split history into an older prefix to summarize and a bounded recent tail kept verbatim. */
+function splitHistoryForCompression(history: ChannelMessage[]): {
+  older: ChannelMessage[]
+  tail: ChannelMessage[]
+} {
+  let cut = history.length
+  let used = 0
+  for (let i = history.length - 1; i >= 0; i -= 1) {
+    const cost = estimateUsage([historyToChatMessage(history[i]!)], undefined, '').input
+    if (used + cost > GROUP_TRIAGE_RECENT_TOKEN_BUDGET) break
+    used += cost
+    cut = i
+  }
+  if (cut === history.length) cut = Math.max(0, history.length - 1)
+  let older = history.slice(0, cut)
+  let tail = history.slice(cut)
+  // A single huge newest message cannot sit in the verbatim tail; move everything into the summary.
+  if (!older.length) {
+    older = history
+    tail = []
+  }
+  return { older, tail }
+}
+
+function chunkHistoryForSummary(history: ChannelMessage[]): ChannelMessage[][] {
+  const chunks: ChannelMessage[][] = []
+  let current: ChannelMessage[] = []
+  let used = 0
+  for (const item of history) {
+    const cost = estimateUsage([historyToChatMessage(item, MAX_SUMMARY_LINE_CHARS)], undefined, '').input
+    if (current.length && used + cost > SUMMARY_CHUNK_TOKEN_BUDGET) {
+      chunks.push(current)
+      current = []
+      used = 0
+    }
+    current.push(item)
+    used += cost
+  }
+  if (current.length) chunks.push(current)
+  return chunks
+}
+
+function fallbackSummary(history: ChannelMessage[]): string {
+  const lines = history.slice(-80).map((item) => clip(formatGroupHistoryLine(item), 160))
+  return clip(lines.join('\n'), SUMMARY_MAX_CHARS)
+}
+
+const SUMMARY_SYSTEM = [
+  'You compress earlier group chat history for the group-message dispatcher agent.',
+  'Produce a concise, factual running summary in the user\'s language (≤1200 characters).',
+  'Keep: the user\'s goals and constraints, tasks assigned and to whom, decisions and deliverables, open threads and unresolved questions, and important entities or file/document names.',
+  'Drop greetings, filler, duplicated acknowledgements and raw logs. Never invent facts. Output plain text only (no Markdown heading needed).',
+].join('\n')
+
+async function summarizeGroupHistoryWithModel(input: {
+  history: ChannelMessage[]
+  previousSummary?: string
+  signal?: AbortSignal
+}): Promise<string> {
+  const settings = loadAiSettings()
+  if (!hasApiKey(settings)) {
+    throw new AiRequestError(`尚未配置「${activeLabel(settings)}」的 API Key，无法压缩群聊摘要`)
+  }
+  const { provider, model } = resolveGlobal(settings)
+  const transcript = input.history.map(summaryLineOf).join('\n')
+  const user = [
+    input.previousSummary ? `## Existing summary\n\n${input.previousSummary}` : '',
+    `## New earlier group messages to merge\n\n${transcript}`,
+  ]
+    .filter(Boolean)
+    .join('\n\n')
+  const raw = await chatCompleteWith(provider, model, {
+    messages: [
+      { role: 'system', content: SUMMARY_SYSTEM },
+      { role: 'user', content: user },
+    ],
+    reasoningEffort: 'none',
+    temperature: 0.1,
+    maxTokens: 1200,
+    signal: input.signal,
+    purpose: 'other',
+  })
+  return raw.replace(/\s+/g, ' ').trim()
+}
+
+let historySummarizer: GroupHistorySummarizer = summarizeGroupHistoryWithModel
+
+/** Test / host override for summary extraction; null restores the real model summarizer. */
+export function setGroupHistorySummarizer(next: GroupHistorySummarizer | null): void {
+  historySummarizer = next ?? summarizeGroupHistoryWithModel
+}
+
+interface CachedSummary {
+  throughMessageId: string
+  text: string
+}
+const summaryCache = new Map<string, CachedSummary>()
+
+/** Clear cached group summaries (tests / goal deletion). */
+export function resetGroupTriageSummaryCache(): void {
+  summaryCache.clear()
+}
+
+export interface PreparedGroupTriageContext {
+  messages: ChatMessage[]
+  compressed: boolean
+  contextTokens: number
+  contextWindow?: number
+  summary?: string
+}
+
+/**
+ * Build the final dispatcher messages. Under 100k tokens the full history goes in verbatim.
+ * Above 100k: older messages are summarized (incrementally, cached per goal) and only a bounded
+ * recent tail stays verbatim; if the model summarizer fails we fall back to a clipped digest.
+ */
+export async function prepareGroupTriageMessages(input: GroupTriageInput): Promise<PreparedGroupTriageContext> {
+  const history = triageHistoryOf(input)
+  const system = buildGroupTriageSystemPrompt(input.agents)
+  const fullMessages = assembleTriageMessages(system, history, input.text, undefined, false)
+  const fullTokens = estimateTriageContextTokens(fullMessages)
+  const contextWindow = safeContextWindow()
+  if (fullTokens <= GROUP_TRIAGE_CONTEXT_LIMIT || !history.length) {
+    return {
+      messages: fullMessages,
+      compressed: false,
+      contextTokens: fullTokens,
+      ...(contextWindow ? { contextWindow } : {}),
+    }
+  }
+
+  const { older, tail } = splitHistoryForCompression(history)
+  const cacheKey = `${input.goalId || history[0]?.goalId || 'group'}:${history[0]?.id ?? ''}`
+  const cached = summaryCache.get(cacheKey)
+  let previousSummary: string | undefined
+  let delta = older
+  if (cached) {
+    const idx = older.findIndex((item) => item.id === cached.throughMessageId)
+    if (idx >= 0) {
+      previousSummary = cached.text
+      delta = older.slice(idx + 1)
+    }
+  }
+
+  let summary = previousSummary ?? ''
+  if (delta.length) {
+    try {
+      for (const chunk of chunkHistoryForSummary(delta)) {
+        const next = (
+          await historySummarizer({
+            history: chunk,
+            ...(previousSummary ? { previousSummary } : {}),
+            ...(input.signal ? { signal: input.signal } : {}),
+          })
+        ).trim()
+        if (next) {
+          summary = next
+          previousSummary = next
+        }
+      }
+    } catch {
+      summary = [previousSummary, fallbackSummary(delta)].filter(Boolean).join('\n')
+    }
+  }
+  summary = clip(summary || fallbackSummary(older), SUMMARY_MAX_CHARS)
+  const lastOlder = older[older.length - 1]
+  if (lastOlder) summaryCache.set(cacheKey, { throughMessageId: lastOlder.id, text: summary })
+
+  const messages = assembleTriageMessages(system, tail, input.text, summary, true)
+  return {
+    messages,
+    compressed: true,
+    contextTokens: estimateTriageContextTokens(messages),
+    ...(contextWindow ? { contextWindow } : {}),
+    summary,
+  }
 }
 
 /** Extract JSON from the model output; tolerant of ```json fences and surrounding filler. */
@@ -142,18 +435,54 @@ function extractJsonObject(raw: string): Record<string, unknown> | null {
 
 /**
  * Strictly parse the classification result; if agentId is not in the allowed set, return null so
- * the host does not misroute. This is the single entry where 'structured content from the model
- * is parsed into data'; however flowery the model output, it cannot get past here.
+ * the host does not misroute. `reply` (one sentence) is preferred; legacy `reason` is preserved
+ * when the model returned the old shape.
  */
 export function parseGroupTriageOutput(raw: string, allowedIds: readonly AgentProfileId[]): GroupTriageResult | null {
   const obj = extractJsonObject(raw)
   if (!obj) return null
   const agentId = typeof obj.agentId === 'string' ? obj.agentId.trim() : ''
   if (!allowedIds.includes(agentId as AgentProfileId)) return null
-  const reason = typeof obj.reason === 'string' ? clip(obj.reason, 200) : ''
+  const reply = typeof obj.reply === 'string' ? clip(obj.reply, MAX_REPLY_CHARS) : ''
+  const reason = typeof obj.reason === 'string' ? clip(obj.reason, MAX_REPLY_CHARS) : ''
   const confidenceRaw = typeof obj.confidence === 'number' ? obj.confidence : Number.NaN
   const confidence = Number.isFinite(confidenceRaw) ? Math.max(0, Math.min(1, confidenceRaw)) : undefined
-  return { agentId: agentId as AgentProfileId, reason, ...(confidence === undefined ? {} : { confidence }) }
+  return {
+    agentId: agentId as AgentProfileId,
+    ...(reply ? { reply } : reason ? { reason } : {}),
+    ...(confidence === undefined ? {} : { confidence }),
+  }
+}
+
+/** The visible one-sentence reply for a result (new `reply` field, falling back to legacy `reason`). */
+export function triageReplyOf(result: GroupTriageResult): string {
+  return clip(result.reply?.trim() || result.reason?.trim() || '', MAX_REPLY_CHARS)
+}
+
+/**
+ * Build the persisted delegation record attached to the routed user message: chosen agent, the
+ * one-sentence reply, and the dispatcher context usage (tokens + model window when known).
+ */
+export function createGroupDelegationRecord(
+  input: GroupTriageInput,
+  target: { id: AgentProfileId; name: string },
+  result: GroupTriageResult,
+): GroupDelegationRecord {
+  const reply = triageReplyOf(result) || t('选择 {0}：由调度自动分派', target.name)
+  const contextTokens = Math.max(
+    0,
+    Math.round(result.contextTokens ?? estimateGroupTriageContextTokens(input)),
+  )
+  const contextWindow = result.contextWindow ?? safeContextWindow()
+  return {
+    agentId: target.id,
+    ...(target.name ? { agentName: target.name } : {}),
+    reply,
+    contextTokens,
+    ...(contextWindow ? { contextWindow } : {}),
+    ...(result.compressed ? { compressed: true } : {}),
+    ts: Date.now(),
+  }
 }
 
 /**
@@ -169,16 +498,13 @@ async function runGroupTriageWithModel(input: GroupTriageInput): Promise<GroupTr
     throw new AiRequestError(`尚未配置「${activeLabel(settings)}」的 API Key，群消息调度暂不可用`)
   }
   const { provider, model } = resolveGlobal(settings)
-  const { system, user } = buildGroupTriagePrompt(input)
+  const prepared = await prepareGroupTriageMessages(input)
   const raw = await chatCompleteWith(provider, model, {
-    messages: [
-      { role: 'system', content: system },
-      { role: 'user', content: user },
-    ],
+    messages: prepared.messages,
     // Classification is a very short task: no thinking, low randomness, low output budget; json lets supporting endpoints return JSON directly.
     reasoningEffort: 'none',
     temperature: 0.1,
-    maxTokens: 300,
+    maxTokens: 400,
     json: true,
     signal: input.signal,
     purpose: 'other',
@@ -186,7 +512,14 @@ async function runGroupTriageWithModel(input: GroupTriageInput): Promise<GroupTr
   const allowedIds = input.agents.map((agent) => agent.id)
   const parsed = parseGroupTriageOutput(raw, allowedIds)
   if (!parsed) throw new AiRequestError('群消息调度返回了无效的 JSON 结构')
-  return parsed
+  const reply = triageReplyOf(parsed)
+  return {
+    ...parsed,
+    ...(reply ? { reply } : {}),
+    contextTokens: prepared.contextTokens,
+    ...(prepared.contextWindow ? { contextWindow: prepared.contextWindow } : {}),
+    ...(prepared.compressed ? { compressed: true } : {}),
+  }
 }
 
 let triageRunner: GroupTriageRunner = runGroupTriageWithModel

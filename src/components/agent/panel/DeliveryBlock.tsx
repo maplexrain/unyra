@@ -22,7 +22,7 @@
  * takes one row, overlong entries are ellipsized (full content in title); with neither
  * deliverables nor sources the whole block does not render.
  */
-import { memo, useEffect, useId, useMemo, useRef, useState } from 'react'
+import { memo, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { FilePenLine, FilePlus2, FileX2, Link2, PackageCheck } from 'lucide-react'
 import { hasDelivery, type DeliveryAction, type DeliveryFile, type DeliveryRecord } from '../../../agent/delivery'
 import { openChipRef } from '../../../lib/docChip'
@@ -30,15 +30,24 @@ import type { ChipPayload } from '../../../lib/chipSyntax'
 import { openWebLink } from '../../../lib/externalLink'
 import { t, useLocale } from '../../../i18n'
 import { renderInline } from '../../../lib/markdown'
-import { DocTypeIcon } from '../../learn/docTypes'
 import { DeliveryPreview } from './DeliveryPreview'
-import { DeliveryTypeIcon } from './DeliveryTypeIcon'
 import {
-  DELIVERY_PREVIEW_TRANSITION_MS,
+  DeliveryDock,
+  deliveryDockLeaveWindowMs,
+  type DeliveryDockItem,
+  type DockSourceRect,
+} from './DeliveryDock'
+import { DELIVERY_DOCK_FLIGHT_MS, leaveDelayMs } from './deliveryDockFlight'
+import { DeliveryTypeIcon } from './DeliveryTypeIcon'
+import { SiteFavicon } from '../../learn/SiteFavicon'
+import {
   useActiveDeliveryPreviewId,
   useDeliveryPreviewScope,
 } from './deliveryPreviewScope'
 import { deliveryTargetsOf, type DeliveryTarget } from './deliveryChip'
+import { useDeliveryPreviewViewport } from './useDeliveryPreviewViewport'
+
+const DOCK_LEDGER_LAND_LEAD_MS = 60
 
 /** Small trailing icon: tell added / modified / deleted apart at a glance (type identity leads the row) */
 function ActionIcon({ action }: { action: DeliveryAction }) {
@@ -171,21 +180,68 @@ function DeliveryFileRow({
   goalId,
   previewing,
   onPreview,
+  onResolved,
+  returnHidden,
+  returnVisible,
 }: {
   file: DeliveryFile
   goalId?: string
   previewing: boolean
   onPreview: (payload: ChipPayload, title: string) => void
+  onResolved: (key: string, item: DeliveryDockItem | null) => void
+  returnHidden?: boolean
+  returnVisible?: boolean
 }) {
   const targets = useMemo(() => deliveryTargetsOf(file, goalId), [file, goalId])
   const { target, missing } = useResolvedTarget(targets)
 
   const label = labelOf(file, target)
   const blocked = target.problem ?? (missing ? '磁盘上已找不到这个文件' : null)
+  const returnClass = returnHidden
+    ? ' delivery-ledger-return-hidden'
+    : returnVisible
+      ? ' delivery-ledger-return-row'
+      : ''
+  const returnAttrs = {
+    'data-delivery-return-hidden': returnHidden ? '1' : undefined,
+    'data-delivery-return-visible': returnVisible ? '1' : undefined,
+  }
+
+  // Register previewable rows with the flown-out switcher dock (unresolvable rows stay out of it).
+  useEffect(() => {
+    if (blocked || !target.payload) {
+      onResolved(file.path, null)
+      return
+    }
+    onResolved(file.path, {
+      key: file.path,
+      kind: 'file',
+      payload: target.payload,
+      title: label,
+      iconPath: file.path,
+      iconTitle: file.title,
+      iconGoalId: file.goalId ?? goalId,
+      action: file.action,
+    })
+  }, [
+    onResolved,
+    file.path,
+    file.title,
+    file.goalId,
+    file.action,
+    goalId,
+    blocked,
+    label,
+    target.payload,
+  ])
 
   if (blocked || !target.payload) {
     return (
-      <li className="flex min-w-0 items-center" data-delivery-unopenable="1">
+      <li
+        className={'flex min-w-0 items-center' + returnClass}
+        data-delivery-unopenable="1"
+        {...returnAttrs}
+      >
         <span
           className="flex min-w-0 flex-1 items-center gap-1.5 text-[11.5px] leading-5 text-ink-faint"
           title={`${rowTooltipOf(file, label, target.absPath)} · ${blocked ?? t('打不开')}`}
@@ -201,7 +257,7 @@ function DeliveryFileRow({
   }
 
   return (
-    <li className="flex min-w-0 items-center">
+    <li className={'flex min-w-0 items-center' + returnClass} {...returnAttrs}>
       <button
         type="button"
         onClick={() => {
@@ -214,6 +270,7 @@ function DeliveryFileRow({
         aria-label={`${actionLabel(file.action)}：${label}`}
         aria-expanded={previewing}
         data-delivery-row="1"
+        data-delivery-key={file.path}
         data-delivery-active={previewing ? '1' : undefined}
         className={
           'flex min-w-0 flex-1 items-center gap-1.5 text-left text-[11.5px] leading-5 transition ' +
@@ -240,7 +297,7 @@ export const DeliveryBlock = memo(function DeliveryBlock({
 }) {
   // memo blocks the parent's re-render, so locale switching must be subscribed here
   useLocale()
-    const scope = useDeliveryPreviewScope()
+  const scope = useDeliveryPreviewScope()
   const blockId = useId()
   const activePreviewId = useActiveDeliveryPreviewId(scope)
   const active = activePreviewId === blockId
@@ -251,9 +308,96 @@ export const DeliveryBlock = memo(function DeliveryBlock({
     title: string
   } | null>(null)
   const [previewOpen, setPreviewOpen] = useState(false)
+  const [fileDockItems, setFileDockItems] = useState<Record<string, DeliveryDockItem>>({})
+  const [returnedKeys, setReturnedKeys] = useState<Set<string>>(() => new Set())
   const rootRef = useRef<HTMLDivElement | null>(null)
+  const returnedRef = useRef<Set<string>>(new Set())
+  const returnTimersRef = useRef<number[]>([])
+  // Row positions relative to this block, captured while the ledger is still visible. The ledger
+  // hides as soon as the preview opens, so flight and recall animations use these anchors.
+  const sourceRectsRef = useRef<Map<string, { dx: number; dy: number; width: number; height: number }>>(
+    new Map(),
+  )
   const closeTimerRef = useRef<number | null>(null)
   const openFrameRef = useRef<number | null>(null)
+
+  const registerFileDockItem = useCallback((key: string, item: DeliveryDockItem | null) => {
+    setFileDockItems((prev) => {
+      if (!item) {
+        if (!(key in prev)) return prev
+        const next = { ...prev }
+        delete next[key]
+        return next
+      }
+      const cur = prev[key]
+      if (
+        cur &&
+        cur.kind === item.kind &&
+        cur.title === item.title &&
+        cur.iconPath === item.iconPath &&
+        cur.iconTitle === item.iconTitle &&
+        cur.iconGoalId === item.iconGoalId &&
+        cur.action === item.action &&
+        cur.payload.type === item.payload.type &&
+        cur.payload.path === item.payload.path &&
+        cur.payload.title === item.payload.title &&
+        cur.payload.goalId === item.payload.goalId
+      ) {
+        return prev
+      }
+      return { ...prev, [key]: item }
+    })
+  }, [])
+
+  const clearReturnTimers = useCallback(() => {
+    returnTimersRef.current.forEach((id) => window.clearTimeout(id))
+    returnTimersRef.current = []
+  }, [])
+
+  const resetReturnedKeys = useCallback(() => {
+    clearReturnTimers()
+    if (returnedRef.current.size === 0) return
+    returnedRef.current = new Set()
+    setReturnedKeys(new Set())
+  }, [clearReturnTimers])
+
+  // Drop stale dock entries when the delivery record itself changes.
+  useEffect(() => {
+    setFileDockItems((prev) => {
+      const allowed = new Set(delivery.files.map((f) => f.path))
+      const keys = Object.keys(prev)
+      if (keys.every((key) => allowed.has(key))) return prev
+      const next: Record<string, DeliveryDockItem> = {}
+      for (const key of keys) {
+        if (allowed.has(key)) next[key] = prev[key]
+      }
+      return next
+    })
+  }, [delivery.files])
+
+  const sourceDockItems = useMemo<DeliveryDockItem[]>(
+    () =>
+      delivery.sources
+        .filter((s) => !webProblemOf(s.url))
+        .map((s) => ({
+          key: 'source:' + s.url,
+          kind: 'source',
+          payload: { type: 'web', url: s.url, title: s.title },
+          title: s.title,
+          sourceUrl: s.url,
+        })),
+    [delivery.sources],
+  )
+
+  const dockItems = useMemo<DeliveryDockItem[]>(
+    () => [
+      ...delivery.files
+        .map((f) => fileDockItems[f.path])
+        .filter((item): item is DeliveryDockItem => !!item),
+      ...sourceDockItems,
+    ],
+    [delivery.files, fileDockItems, sourceDockItems],
+  )
 
   // Only one expanded preview per message list: when another block owns the scope, collapse this one.
   useEffect(() => {
@@ -265,8 +409,12 @@ export const DeliveryBlock = memo(function DeliveryBlock({
       window.clearTimeout(closeTimerRef.current)
       closeTimerRef.current = null
     }
-    if (!preview) return
+    if (!preview) {
+      resetReturnedKeys()
+      return
+    }
     if (active) {
+      resetReturnedKeys()
       // Let the browser paint the collapsed grid first, then transition width/height open.
       openFrameRef.current = window.requestAnimationFrame(() => {
         openFrameRef.current = null
@@ -280,17 +428,36 @@ export const DeliveryBlock = memo(function DeliveryBlock({
       }
     }
     setPreviewOpen(false)
+    resetReturnedKeys()
+    const count = dockItems.length
+    // Mirror the dock's reverse-order landing times so each original ledger row appears at the
+    // exact moment its flying item touches down instead of all rows popping in together.
+    dockItems.forEach((item, index) => {
+      const landingMs = Math.max(
+        0,
+        leaveDelayMs(index, count) + DELIVERY_DOCK_FLIGHT_MS - DOCK_LEDGER_LAND_LEAD_MS,
+      )
+      const timer = window.setTimeout(() => {
+        if (returnedRef.current.has(item.key)) return
+        const next = new Set(returnedRef.current)
+        next.add(item.key)
+        returnedRef.current = next
+        setReturnedKeys(next)
+      }, landingMs)
+      returnTimersRef.current.push(timer)
+    })
     closeTimerRef.current = window.setTimeout(() => {
       closeTimerRef.current = null
       setPreview(null)
-    }, DELIVERY_PREVIEW_TRANSITION_MS)
+    }, deliveryDockLeaveWindowMs(count))
     return () => {
       if (closeTimerRef.current != null) {
         window.clearTimeout(closeTimerRef.current)
         closeTimerRef.current = null
       }
+      clearReturnTimers()
     }
-  }, [active, preview])
+  }, [active, preview, dockItems.length, clearReturnTimers, resetReturnedKeys])
 
   // Drop a preview if the delivery record no longer contains that row.
   useEffect(() => {
@@ -306,14 +473,20 @@ export const DeliveryBlock = memo(function DeliveryBlock({
     }
   }, [delivery.files, delivery.sources, preview, scope, blockId])
 
+  const collapsePreviewFromViewport = useCallback(() => {
+    scope.set(null)
+  }, [scope])
+  useDeliveryPreviewViewport(active, preview?.key ?? null, rootRef, collapsePreviewFromViewport)
+
   // Release the shared slot and timers if the message unmounts mid-preview.
   useEffect(
     () => () => {
       if (openFrameRef.current != null) window.cancelAnimationFrame(openFrameRef.current)
       if (closeTimerRef.current != null) window.clearTimeout(closeTimerRef.current)
+      clearReturnTimers()
       if (scope.get() === blockId) scope.set(null)
     },
-    [scope, blockId],
+    [scope, blockId, clearReturnTimers],
   )
 
   // Clicking anywhere outside the bubble that owns the open preview collapses it.
@@ -322,7 +495,7 @@ export const DeliveryBlock = memo(function DeliveryBlock({
     const onOutside = (event: Event) => {
       const target = event.target
       if (!(target instanceof Element)) return
-      if (target.closest('[data-delivery-preview], [data-floating-overlay]')) return
+      if (target.closest('[data-delivery-preview], [data-delivery-dock], [data-floating-overlay]')) return
       const ownRoot = rootRef.current
       const ownBubble = ownRoot?.closest('[data-role-bubble]')
       const hitBubble = target.closest('[data-role-bubble]')
@@ -342,6 +515,39 @@ export const DeliveryBlock = memo(function DeliveryBlock({
   const hasFiles = delivery.files.length > 0
   const hasSources = delivery.sources.length > 0
 
+  const captureSourceRects = () => {
+    const root = rootRef.current
+    if (!root) return
+    const rootRect = root.getBoundingClientRect()
+    const next = new Map<string, { dx: number; dy: number; width: number; height: number }>()
+    root.querySelectorAll<HTMLElement>('[data-delivery-key]').forEach((el) => {
+      const key = el.dataset.deliveryKey
+      if (!key) return
+      const rect = el.getBoundingClientRect()
+      if (rect.width <= 1 || rect.height <= 1) return
+      next.set(key, {
+        dx: rect.left - rootRect.left,
+        dy: rect.top - rootRect.top,
+        width: rect.width,
+        height: rect.height,
+      })
+    })
+    if (next.size > 0) sourceRectsRef.current = next
+  }
+
+  const sourceRectOf = useCallback((key: string): DockSourceRect | null => {
+    const root = rootRef.current
+    const rel = sourceRectsRef.current.get(key)
+    if (!root || !rel) return null
+    const rootRect = root.getBoundingClientRect()
+    return {
+      left: rootRect.left + rel.dx,
+      top: rootRect.top + rel.dy,
+      width: rel.width,
+      height: rel.height,
+    }
+  }, [])
+
   const openPreview = (selection: {
     key: string
     kind: 'file' | 'source'
@@ -352,6 +558,7 @@ export const DeliveryBlock = memo(function DeliveryBlock({
       scope.set(null)
       return
     }
+    captureSourceRects()
     if (closeTimerRef.current != null) {
       window.clearTimeout(closeTimerRef.current)
       closeTimerRef.current = null
@@ -360,118 +567,221 @@ export const DeliveryBlock = memo(function DeliveryBlock({
     if (scope.get() !== blockId) scope.set(blockId)
   }
 
+  const pickDockItem = (item: DeliveryDockItem) => {
+    // Clicking the item already being previewed keeps the preview open; switching items keeps
+    // the dock in place and only swaps the in-bubble preview body.
+    if (active && preview?.key === item.key) return
+    if (closeTimerRef.current != null) {
+      window.clearTimeout(closeTimerRef.current)
+      closeTimerRef.current = null
+    }
+    if (scope.get() !== blockId) scope.set(blockId)
+    setPreview({ key: item.key, kind: item.kind, payload: item.payload, title: item.title })
+  }
+
+  const activePreview = !!preview && active
+  const returning = !!preview && !active
+  const ledgerKeyOrder = [
+    ...delivery.files.map((f) => f.path),
+    ...delivery.sources.map((s) => 'source:' + s.url),
+  ]
+  const dockKeySet = new Set(dockItems.map((item) => item.key))
+  let lastReturnedIndex = -1
+  if (returning && returnedKeys.size > 0) {
+    ledgerKeyOrder.forEach((key, index) => {
+      if (returnedKeys.has(key)) lastReturnedIndex = index
+    })
+  }
+  const rowVisibleDuringReturn = (key: string, index: number): boolean => {
+    if (!returning) return true
+    if (returnedKeys.size === 0) return false
+    if (returnedKeys.has(key)) return true
+    // Non-previewable rows before the furthest landed row keep layout positions intact.
+    return !dockKeySet.has(key) && index < lastReturnedIndex
+  }
+  const fileReturnVisible = delivery.files.map((f, index) =>
+    rowVisibleDuringReturn(f.path, index),
+  )
+  const sourceReturnVisible = delivery.sources.map((s, index) =>
+    rowVisibleDuringReturn('source:' + s.url, delivery.files.length + index),
+  )
+  const fileSectionReturned = !returning || fileReturnVisible.some(Boolean)
+  const sourceSectionReturned = !returning || sourceReturnVisible.some(Boolean)
+  const returnHeadClass = (visible: boolean) =>
+    returning ? (visible ? ' delivery-ledger-return-head' : ' delivery-ledger-return-hidden') : ''
+  const dividerReturnClass = returning
+    ? sourceSectionReturned
+      ? ' delivery-ledger-return-head'
+      : ' delivery-ledger-return-hidden'
+    : ''
+
   return (
-    <div
-      ref={rootRef}
-      data-delivery-block
-      className="mt-2 border-t border-line/60 pt-2"
-    >
-      {hasFiles && (
-        <section>
-          <div className="flex items-center gap-1.5 text-[12px] font-medium leading-5 text-ink-soft">
-            <PackageCheck size={12} className="shrink-0 text-seal" />
-            <span>{t('本轮交付')}</span>
-            <span className="text-[11px] font-normal tabular-nums text-ink-faint">
-              · {t('{0} 个文件', String(delivery.files.length))}
-            </span>
-          </div>
-          <ul>
-            {delivery.files.map((f) => (
-              <DeliveryFileRow
-                key={'f:' + f.path}
-                file={f}
-                goalId={goalId}
-                previewing={active && preview?.kind === 'file' && preview.key === f.path}
-                onPreview={(payload, title) => openPreview({ key: f.path, kind: 'file', payload, title })}
-              />
-            ))}
-          </ul>
-        </section>
-      )}
-
-      {hasFiles && hasSources && <div className="my-1.5 border-t border-line/60" />}
-
-      {hasSources && (
-        <section>
-          <div className="flex items-center gap-1.5 text-[12px] font-medium leading-5 text-ink-soft">
-            <Link2 size={12} className="shrink-0 text-ink-faint" />
-            <span>{t('参考来源')}</span>
-          </div>
-          <ul>
-            {delivery.sources.map((s) => {
-              const problem = webProblemOf(s.url)
-              const sourceKey = 'source:' + s.url
-              const sourcePreviewing = active && preview?.kind === 'source' && preview.key === sourceKey
-              const body = (
-                <>
-                  <span
-                    aria-hidden="true"
-                    data-delivery-icon="web"
-                    className="flex h-4 w-4 shrink-0 items-center justify-center"
-                  >
-                    <DocTypeIcon kind="web" size={12} />
+    <div ref={rootRef} data-delivery-block className="mt-2">
+      <div
+        className="delivery-ledger-reveal"
+        data-delivery-ledger-reveal="1"
+        data-open={activePreview || previewOpen ? '0' : '1'}
+        data-returning={returning ? '1' : undefined}
+        data-has-returned={returning ? (returnedKeys.size > 0 ? '1' : '0') : undefined}
+      >
+        <div className="delivery-ledger-reveal-inner">
+          <div
+            data-delivery-ledger="1"
+            className="border-t border-line/60 pt-2"
+            aria-hidden={activePreview ? true : undefined}
+            inert={activePreview}
+          >
+            {hasFiles && (
+              <section>
+                <div
+                  className={
+                    'flex items-center gap-1.5 text-[12px] font-medium leading-5 text-ink-soft' +
+                    returnHeadClass(fileSectionReturned)
+                  }
+                >
+                  <PackageCheck size={12} className="shrink-0 text-seal" />
+                  <span>{t('本轮交付')}</span>
+                  <span className="text-[11px] font-normal tabular-nums text-ink-faint">
+                    · {t('{0} 个文件', String(delivery.files.length))}
                   </span>
-                  <span className="min-w-0 flex-1 truncate underline underline-offset-2">{s.title}</span>
-                  <span className="shrink-0 text-[10px] text-ink-faint">{hostOf(s.url)}</span>
-                </>
-              )
-              if (problem) {
-                return (
-                  <li key={'s:' + s.url} className="flex min-w-0 items-center" data-delivery-unopenable="1">
-                    <span
-                      className="flex min-w-0 flex-1 items-center gap-1.5 text-[11.5px] leading-5 text-ink-faint"
-                      title={`${s.url} · ${problem}`}
-                    >
-                      {body}
-                    </span>
-                  </li>
-                )
-              }
-              return (
-                <li key={'s:' + s.url} className="flex min-w-0 items-center">
-                  <button
-                    type="button"
-                    onClick={() =>
-                      openPreview({
-                        key: sourceKey,
-                        kind: 'source',
-                        payload: { type: 'web', url: s.url, title: s.title },
-                        title: s.title,
-                      })
-                    }
-                    title={s.url}
-                    aria-expanded={sourcePreviewing}
-                    data-delivery-source="1"
-                    data-delivery-source-active={sourcePreviewing ? '1' : undefined}
-                    className={
-                      'flex min-w-0 flex-1 items-center gap-1.5 text-left text-[11.5px] leading-5 transition ' +
-                      (sourcePreviewing ? 'text-seal' : 'text-ink-soft hover:text-ink')
-                    }
-                  >
-                    {body}
-                  </button>
-                </li>
-              )
-            })}
-          </ul>
-        </section>
-      )}
+                </div>
+                <ul>
+                  {delivery.files.map((f, index) => (
+                    <DeliveryFileRow
+                      key={'f:' + f.path}
+                      file={f}
+                      goalId={goalId}
+                      previewing={active && preview?.kind === 'file' && preview.key === f.path}
+                      onPreview={(payload, title) => openPreview({ key: f.path, kind: 'file', payload, title })}
+                      onResolved={registerFileDockItem}
+                      returnHidden={returning && !fileReturnVisible[index]}
+                      returnVisible={returning && fileReturnVisible[index]}
+                    />
+                  ))}
+                </ul>
+              </section>
+            )}
 
-      {preview && (
-        <div
-          className="delivery-preview-reveal"
-          data-delivery-preview-reveal="1"
-          data-open={previewOpen ? '1' : '0'}
-        >
-          <div className="delivery-preview-reveal-inner">
-            <DeliveryPreview
-              key={preview.key}
-              payload={preview.payload}
-              title={preview.title}
-              onOpenInTab={() => openDelivered(preview.payload, onOpenFile)}
-            />
+            {hasFiles && hasSources && (
+              <div className={'my-1.5 border-t border-line/60' + dividerReturnClass} />
+            )}
+
+            {hasSources && (
+              <section>
+                <div
+                  className={
+                    'flex items-center gap-1.5 text-[12px] font-medium leading-5 text-ink-soft' +
+                    returnHeadClass(sourceSectionReturned)
+                  }
+                >
+                  <Link2 size={12} className="shrink-0 text-ink-faint" />
+                  <span>{t('参考来源')}</span>
+                </div>
+                <ul>
+                  {delivery.sources.map((s, sourceIndex) => {
+                    const problem = webProblemOf(s.url)
+                    const sourceKey = 'source:' + s.url
+                    const sourcePreviewing = active && preview?.kind === 'source' && preview.key === sourceKey
+                    const sourceVisible = sourceReturnVisible[sourceIndex]
+                    const returnClass = returning
+                      ? sourceVisible
+                        ? ' delivery-ledger-return-row'
+                        : ' delivery-ledger-return-hidden'
+                      : ''
+                    const returnAttrs = {
+                      'data-delivery-return-hidden': returning && !sourceVisible ? '1' : undefined,
+                      'data-delivery-return-visible': returning && sourceVisible ? '1' : undefined,
+                    }
+                    const body = (
+                      <>
+                        <span
+                          aria-hidden="true"
+                          data-delivery-icon="web"
+                          className="flex h-4 w-4 shrink-0 items-center justify-center"
+                        >
+                          <SiteFavicon url={s.url} size={12} />
+                        </span>
+                        <span className="min-w-0 flex-1 truncate underline underline-offset-2">{s.title}</span>
+                        <span className="shrink-0 text-[10px] text-ink-faint">{hostOf(s.url)}</span>
+                      </>
+                    )
+                    if (problem) {
+                      return (
+                        <li
+                          key={'s:' + s.url}
+                          className={'flex min-w-0 items-center' + returnClass}
+                          data-delivery-unopenable="1"
+                          {...returnAttrs}
+                        >
+                          <span
+                            className="flex min-w-0 flex-1 items-center gap-1.5 text-[11.5px] leading-5 text-ink-faint"
+                            title={`${s.url} · ${problem}`}
+                          >
+                            {body}
+                          </span>
+                        </li>
+                      )
+                    }
+                    return (
+                      <li key={'s:' + s.url} className={'flex min-w-0 items-center' + returnClass} {...returnAttrs}>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            openPreview({
+                              key: sourceKey,
+                              kind: 'source',
+                              payload: { type: 'web', url: s.url, title: s.title },
+                              title: s.title,
+                            })
+                          }
+                          title={s.url}
+                          aria-expanded={sourcePreviewing}
+                          data-delivery-source="1"
+                          data-delivery-key={sourceKey}
+                          data-delivery-source-active={sourcePreviewing ? '1' : undefined}
+                          className={
+                            'flex min-w-0 flex-1 items-center gap-1.5 text-left text-[11.5px] leading-5 transition ' +
+                            (sourcePreviewing ? 'text-seal' : 'text-ink-soft hover:text-ink')
+                          }
+                        >
+                          {body}
+                        </button>
+                      </li>
+                    )
+                  })}
+                </ul>
+              </section>
+            )}
           </div>
         </div>
+      </div>
+
+      {preview && (
+        <>
+          <div
+            className="delivery-preview-reveal"
+            data-delivery-preview-reveal="1"
+            data-open={previewOpen ? '1' : '0'}
+          >
+            <div className="delivery-preview-reveal-inner">
+              <DeliveryPreview
+                key={preview.key}
+                payload={preview.payload}
+                title={preview.title}
+                onOpenInTab={() => openDelivered(preview.payload, onOpenFile)}
+              />
+            </div>
+          </div>
+          <DeliveryDock
+            open={active}
+            items={dockItems}
+            activeKey={preview.key}
+            sourceRootRef={rootRef}
+            sourceRectOf={sourceRectOf}
+            onPick={pickDockItem}
+            onClose={() => scope.set(null)}
+          />
+        </>
       )}
     </div>
   )

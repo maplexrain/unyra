@@ -787,6 +787,22 @@ const dict: Record<string, string> = {
   '这张画布还是空的': 'This canvas is still empty',
   '从顶部拖一个节点到画布上；子文档点大纲的目标项挂上':
     'Drag a node from the top bar onto the canvas; attach a child doc by clicking a goal of an outline',
+  '标记颜色': 'Highlight color',
+  '跟随应用主题': 'Follow app theme',
+  '暖黄': 'Amber',
+  '樱粉': 'Rose',
+  '天蓝': 'Sky',
+  '薄荷': 'Mint',
+  '淡紫': 'Violet',
+  '杏橙': 'Apricot',
+  '珊瑚': 'Coral',
+  '青柠': 'Lime',
+  '青碧': 'Teal',
+  '钴蓝': 'Cobalt',
+  '靛紫': 'Indigo violet',
+  '玫紫': 'Fuchsia',
+  '墨灰': 'Slate',
+  '已更新标记颜色': 'Highlight color updated',
 }
 
 export default dict

@@ -7,7 +7,7 @@
  * the caller via items / editor / result — the two pages have different state machines and are not
  * merged here.
  */
-import type { ReactNode, RefObject, TextareaHTMLAttributes } from 'react'
+import { useEffect, useRef, useState, type ReactNode, type RefObject, type TextareaHTMLAttributes } from 'react'
 import { t } from '../../../i18n'
 import { SELECTION_METRICS, type SelectionArrow } from '../../../../shared/selectionMenuDefs'
 
@@ -45,7 +45,95 @@ export interface SelectionMenuItem {
   hotkeyAlt?: number
   /** Already marked: highlight 'unmark' in the accent color. */
   accent?: boolean
+  /** Secondary menu shown while hovering this item (e.g. highlight colors on "mark"). */
+  submenu?: ReactNode
   onClick: () => void
+}
+
+/** One action button plus its hover-opened secondary menu. */
+function SelectionMenuAction({ item, hk }: { item: SelectionMenuItem; hk?: number }) {
+  const [open, setOpen] = useState(false)
+  const [place, setPlace] = useState<{ side: 'left' | 'right'; align: 'top' | 'bottom' }>({
+    side: 'right',
+    align: 'top',
+  })
+  const wrapRef = useRef<HTMLDivElement | null>(null)
+  const subRef = useRef<HTMLDivElement | null>(null)
+  const closeTimerRef = useRef<number | null>(null)
+
+  const clearClose = () => {
+    if (closeTimerRef.current != null) {
+      window.clearTimeout(closeTimerRef.current)
+      closeTimerRef.current = null
+    }
+  }
+  useEffect(() => clearClose, [])
+  useEffect(() => {
+    if (!open) return
+    const sub = subRef.current
+    const wrap = wrapRef.current
+    if (!sub || !wrap) return
+    const r = wrap.getBoundingClientRect()
+    const s = sub.getBoundingClientRect()
+    const side: 'left' | 'right' =
+      r.right + s.width + 8 > window.innerWidth && r.left - s.width - 8 >= 0 ? 'left' : 'right'
+    const align: 'top' | 'bottom' =
+      r.bottom + s.height > window.innerHeight - 8 && r.top - s.height >= 0 ? 'bottom' : 'top'
+    setPlace((prev) => (prev.side === side && prev.align === align ? prev : { side, align }))
+  }, [open])
+
+  const openSub = () => {
+    clearClose()
+    if (item.submenu && !item.disabled) setOpen(true)
+  }
+  const scheduleClose = () => {
+    clearClose()
+    closeTimerRef.current = window.setTimeout(() => {
+      closeTimerRef.current = null
+      setOpen(false)
+    }, 180)
+  }
+
+  return (
+    <div
+      ref={wrapRef}
+      className="relative flex"
+      onMouseEnter={item.submenu ? openSub : undefined}
+      onMouseLeave={item.submenu ? scheduleClose : undefined}
+    >
+      <button
+        type="button"
+        role="menuitem"
+        data-hotkey={hk}
+        {...(hk && item.hotkeyAlt ? { 'data-hotkey-alt': item.hotkeyAlt } : {})}
+        {...(item.submenu ? { 'aria-haspopup': 'menu', 'aria-expanded': open } : {})}
+        title={item.title ? (hk ? t('{0}（按 {1}）', item.title, hk) : item.title) : undefined}
+        onMouseDown={(e) => e.preventDefault()}
+        onClick={item.onClick}
+        disabled={item.disabled}
+        className={`${SELECTION_ITEM_CLASS} ${item.accent ? 'text-seal-deep' : ''}`}
+      >
+        {item.icon}
+        <span>{item.label}</span>
+      </button>
+      {open && item.submenu ? (
+        <div
+          ref={subRef}
+          role="menu"
+          aria-label={t('标记颜色')}
+          data-selection-submenu
+          className="moji-sel-submenu absolute z-20"
+          onMouseDown={(e) => e.preventDefault()}
+          style={{
+            ...(place.side === 'left' ? { right: 'calc(100% + 5px)' } : { left: 'calc(100% + 5px)' }),
+            ...(place.align === 'bottom' ? { bottom: 0 } : { top: 0 }),
+          }}
+        >
+          {item.submenu}
+        </div>
+      ) : null}
+    </div>
+  )
 }
 
 export interface SelectionMenuEditor {
@@ -150,23 +238,7 @@ export function SelectionMenuCard({
           {items.map((item, i) => {
             // The nth item on screen maps to the nth number key; an explicit hotkey (mark 4) wins when given.
             const hk = showHotkeys ? (item.hotkey ?? i + 1) : undefined
-            return (
-              <button
-                key={item.key}
-                type="button"
-                role="menuitem"
-                data-hotkey={hk}
-                {...(hk && item.hotkeyAlt ? { 'data-hotkey-alt': item.hotkeyAlt } : {})}
-                title={item.title ? (hk ? t('{0}（按 {1}）', item.title, hk) : item.title) : undefined}
-                onMouseDown={(e) => e.preventDefault()}
-                onClick={item.onClick}
-                disabled={item.disabled}
-                className={`${SELECTION_ITEM_CLASS} ${item.accent ? 'text-seal-deep' : ''}`}
-              >
-                {item.icon}
-                <span>{item.label}</span>
-              </button>
-            )
+            return <SelectionMenuAction key={item.key} item={item} hk={hk} />
           })}
         </div>
       )}

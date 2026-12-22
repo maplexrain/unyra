@@ -20,6 +20,7 @@ import type { GlossOpenMode } from '../../../lib/annotation'
 import { GlossPanel, type GlossMarkerRect } from '../note/GlossPanel'
 import UnderstandChatPanel from '../understand/UnderstandChatPanel'
 import { pdfAsAnnotation, pdfGlossList, pdfGlossPatch, type PdfAnnotation } from './pdfAnnotations'
+import { annotationHighlightOf, withAnnotationHighlight } from '../../../learn/annotationHighlight'
 
 interface Options {
   name: string
@@ -198,6 +199,8 @@ export function usePdfGlossPanel({ name, annotations, setAnnotations }: Options)
       {...(current?.primaryGlossId ? { primaryGlossId: current.primaryGlossId } : {})}
       global={current?.global === true}
       globalSupported={false}
+      highlight={annotationHighlightOf(current ? pdfAsAnnotation(current) : undefined)}
+      onSetHighlight={(color) => mutate(panel.id, (anno) => withAnnotationHighlight(anno, color))}
       mode={panel.mode}
       {...(panel.initialLevel ? { initialLevel: panel.initialLevel } : {})}
       tab={panel.tab}

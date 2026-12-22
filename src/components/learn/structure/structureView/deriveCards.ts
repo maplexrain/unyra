@@ -101,6 +101,11 @@ function makeCtx(store: LearnStore, slice: V4GraphSlice): CanvasCtx {
       const fileKind = rec.data.fileKind === 'web' ? 'web' : 'local'
       return { fileKind, url: rec.data.url }
     },
+    webOf: (id) => {
+      const rec = getNodeOfKind(store, id, 'web')
+      if (!rec) return null
+      return { url: rec.data.url, ...(rec.data.icon ? { icon: rec.data.icon } : {}) }
+    },
     createdAtOf: (id) => node(id)?.createdAt,
     /* Summary-row hover tip: reuse each card's own subtitle (already distilled by kind);
            no separate field readout here, so new node types do not need another pass. */

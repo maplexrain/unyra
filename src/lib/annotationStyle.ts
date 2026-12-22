@@ -1,4 +1,5 @@
 import type { AnnotationStyle } from '../learn/types'
+import { highlightCssFor, normalizeHighlightColor } from '../../shared/annotationHighlights'
 
 /**
  * Style palette and inline-style generation for annotation text.
@@ -68,8 +69,10 @@ export function normalizeAnnotationStyle(raw: unknown): AnnotationStyle | undefi
   const out: AnnotationStyle = {}
   const fg = typeof r.fg === 'string' && ANNO_COLOR_KEYS.has(r.fg) ? r.fg : undefined
   const bg = typeof r.bg === 'string' && ANNO_COLOR_KEYS.has(r.bg) ? r.bg : undefined
+  const highlight = normalizeHighlightColor(r.highlight)
   if (fg) out.fg = fg
   if (bg) out.bg = bg
+  if (highlight) out.highlight = highlight
   if (r.underline === true) out.underline = true
   if (r.strike === true) out.strike = true
   if (r.bold === true) out.bold = true
@@ -88,6 +91,8 @@ export function annotationCss(style?: AnnotationStyle): Record<string, string> {
     out.backgroundImage = `linear-gradient(180deg, transparent 42%, ${bg} 42%, ${bg} 82%, transparent 82%)`
     out.backgroundColor = 'transparent'
   }
+  // Explicit mark color wins over the legacy highlighter-line background; theme keeps CSS defaults.
+  Object.assign(out, highlightCssFor(style))
   const deco: string[] = []
   if (style.underline) deco.push('underline')
   if (style.strike) deco.push('line-through')
@@ -122,16 +127,24 @@ export function serializeStyle(style?: AnnotationStyle): string {
     bit(style.strike),
     bit(style.bold),
     bit(style.italic),
+    style.highlight ?? '',
   ].join('|')
+}
+
+/** Background-only CSS for a mark (used by PDF rects, which have no text-style attributes). */
+export function annotationHighlightCss(style?: AnnotationStyle): Record<string, string> {
+  return highlightCssFor(style)
 }
 
 /** Inverse of serializeStyle */
 export function parseStyle(s: string): AnnotationStyle | undefined {
   if (!s) return undefined
-  const [fg, bg, underline, strike, bold, italic] = s.split('|')
+  const [fg, bg, underline, strike, bold, italic, highlight] = s.split('|')
   const out: AnnotationStyle = {}
   if (fg) out.fg = fg
   if (bg) out.bg = bg
+  const hl = normalizeHighlightColor(highlight)
+  if (hl) out.highlight = hl
   if (underline === '1') out.underline = true
   if (strike === '1') out.strike = true
   if (bold === '1') out.bold = true

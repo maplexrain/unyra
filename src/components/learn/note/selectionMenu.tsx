@@ -15,6 +15,8 @@ import type { SurfaceSelection } from '../../../lib/contentSurface'
 import { t } from '../../../i18n'
 import { builtinSelectionItems, type SelectionArrow } from '../../../../shared/selectionMenuDefs'
 import { SelectionIcon, SelectionMenuCard, type SelectionMenuItem } from '../selection/SelectionMenuCard'
+import { HighlightColorMenu } from '../selection/HighlightColorPicker'
+import type { HighlightColorKey } from '../../../../shared/annotationHighlights'
 
 /** The selection menu's data for the doc page is the selection produced by the content-rendering display layer */
 export type SelectionMenu = SurfaceSelection
@@ -36,8 +38,8 @@ interface Props {
   menuRef: RefObject<HTMLDivElement | null>
   /** Whether the exit animation is playing (managed by the upper usePresence) */
   menuClosing: boolean
-  /** Click an item: the action lives in the upper layer */
-  runAction: (key: MenuAction['key']) => void
+  /** Click an item: the action lives in the upper layer; mark accepts an optional shortcut color */
+  runAction: (key: MenuAction['key'], opts?: { highlight?: HighlightColorKey }) => void
   /** Close the menu */
   onClose: () => void
   /** Extra host-contributed items after the built-ins (e.g. plugin selection actions on web tabs) */
@@ -74,6 +76,18 @@ export function SelectionMenuPopup({ menu, menuRef, menuClosing, runAction, onCl
             : t('标记选中文本「{0}」，之后悬停可以加释义', titlePreview(m.text)),
     icon: <SelectionIcon paths={def.paths} />,
     hotkey: def.hotkey,
+    ...(def.key === 'mark'
+      ? {
+          submenu: (
+            <HighlightColorMenu
+              onPick={(color) => {
+                runAction('mark', { highlight: color })
+                onClose()
+              }}
+            />
+          ),
+        }
+      : {}),
     onClick: () => runAction(def.key),
   }))
   if (extraItems && extraItems.length) items.push(...extraItems)

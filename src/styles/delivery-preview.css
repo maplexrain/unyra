@@ -10,7 +10,7 @@
 }
 
 /* Only while a bubble preview is open does the message list widen from 800px to 1000px. */
-[data-chat-panel]:has([data-delivery-preview]) .moji-chat-column {
+[data-chat-panel]:has([data-delivery-preview-reveal][data-open='1']) .moji-chat-column {
   max-width: 1000px;
 }
 
@@ -18,12 +18,12 @@
   transition: max-width 320ms cubic-bezier(0.22, 0.8, 0.3, 1);
 }
 
-.chat-msg-col:has([data-delivery-preview]) {
+.chat-msg-col:has([data-delivery-preview-reveal][data-open='1']) {
   max-width: 1000px !important;
   width: 100%;
 }
 
-.chat-msg-col:has([data-delivery-preview]) [data-role-bubble] {
+.chat-msg-col:has([data-delivery-preview-reveal][data-open='1']) [data-role-bubble] {
   width: 100%;
   max-width: none;
 }
@@ -51,11 +51,73 @@
   overflow: hidden;
 }
 
+/* The original ledger folds away as the preview opens and expands back while return flights
+ * are landing; individual rows stay laid out but reveal only when their own item touches down. */
+.delivery-ledger-reveal {
+  display: grid;
+  grid-template-rows: 1fr;
+  transition: grid-template-rows 320ms cubic-bezier(0.22, 0.8, 0.3, 1);
+}
+
+.delivery-ledger-reveal[data-open='0'] {
+  grid-template-rows: 0fr;
+}
+
+.delivery-ledger-reveal-inner {
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  transition: opacity 140ms ease;
+}
+
+.delivery-ledger-reveal[data-open='0'] .delivery-ledger-reveal-inner,
+.delivery-ledger-reveal[data-returning='1'][data-has-returned='0'] .delivery-ledger-reveal-inner {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.delivery-ledger-return-hidden {
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.delivery-ledger-return-row {
+  animation: delivery-ledger-row-in 150ms cubic-bezier(0.22, 0.8, 0.3, 1) both;
+}
+
+.delivery-ledger-return-head {
+  animation: delivery-ledger-head-in 180ms cubic-bezier(0.22, 0.8, 0.3, 1) both;
+}
+
+/* Transform/opacity only: animating row height/max-height here made the whole bubble bounce
+ * while the ledger and preview were already exchanging height. */
+@keyframes delivery-ledger-row-in {
+  0% {
+    opacity: 0;
+    transform: translateY(5px) scale(0.98);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0px) scale(1);
+  }
+}
+
+@keyframes delivery-ledger-head-in {
+  from {
+    opacity: 0;
+    transform: translateY(3px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0px);
+  }
+}
+
 .delivery-preview-body {
-  /* 70% of the visible window, but always leave room for the bubble and top bar on short screens. */
-  height: min(70vh, calc(100vh - 96px));
-  height: min(70dvh, calc(100dvh - 96px));
-  max-height: min(70dvh, calc(100dvh - 96px));
+  /* 80% of the visible window, but always leave room for the bubble and top bar on short screens. */
+  height: min(80vh, calc(100vh - 96px));
+  height: min(80dvh, calc(100dvh - 96px));
+  max-height: min(80dvh, calc(100dvh - 96px));
   overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior: contain;
@@ -83,12 +145,288 @@
     opacity 220ms ease;
 }
 
-[data-chat-panel]:has([data-delivery-preview]) .chat-composer-slot {
+[data-chat-panel]:has([data-delivery-preview-reveal][data-open='1']) .chat-composer-slot {
   grid-template-rows: 0fr;
   pointer-events: none;
 }
 
-[data-chat-panel]:has([data-delivery-preview]) .chat-composer-inner {
+[data-chat-panel]:has([data-delivery-preview-reveal][data-open='1']) .chat-composer-inner {
   transform: translateY(100%);
   opacity: 0;
+}
+
+/* ── Flown-out deliverable switcher dock ───────────────────────────────────
+ * Items launch from their delivery rows into a fixed vertical rail outside the message list
+ * on the left, and fly back when the preview collapses. The outer wrapper is positioned by
+ * the component; the shell and items are animated with WAAPI for the per-item flight paths.
+ */
+.delivery-dock {
+  position: fixed;
+  z-index: 45;
+  pointer-events: none;
+}
+
+.delivery-dock-shell {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  max-height: inherit;
+  transform-origin: left top;
+  will-change: transform, opacity;
+}
+
+/* The shell backdrop grows row by row as items land, so unarrived rows never leave visible
+ * placeholder gaps in the rail. */
+.delivery-dock-backdrop {
+  position: absolute;
+  inset: 0 0 auto 0;
+  z-index: 0;
+  height: 100%;
+  border-radius: 16px;
+  border: 1px solid color-mix(in srgb, var(--color-line) 72%, transparent);
+  background: color-mix(in srgb, var(--color-card) 90%, transparent);
+  backdrop-filter: blur(16px) saturate(1.25);
+  -webkit-backdrop-filter: blur(16px) saturate(1.25);
+  pointer-events: none;
+  transition: height 180ms cubic-bezier(0.22, 0.8, 0.3, 1);
+}
+
+.delivery-dock[data-dock-stage='measuring'] .delivery-dock-shell {
+  visibility: hidden;
+}
+
+.delivery-dock-body {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  min-height: 0;
+  max-height: inherit;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+}
+
+.delivery-dock-head {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 6px;
+  padding: 0 2px 1px 4px;
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--color-ink-faint);
+  user-select: none;
+}
+
+.delivery-dock-count {
+  font-variant-numeric: tabular-nums;
+  opacity: 0.72;
+}
+
+.delivery-dock-divider {
+  height: 1px;
+  margin: 2px 2px;
+  flex-shrink: 0;
+  background: color-mix(in srgb, var(--color-line) 68%, transparent);
+  transition:
+    opacity 180ms ease,
+    visibility 180ms ease;
+}
+
+.delivery-dock-group-head {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 4px 1px;
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--color-ink-faint);
+  user-select: none;
+  transition:
+    opacity 180ms ease,
+    visibility 180ms ease;
+}
+
+/* Reserve layout space while hidden so measured target rows never shift; only the backdrop
+ * growth reveals the section when its first source item lands. */
+.delivery-dock-divider[data-dock-source-visual='0'],
+.delivery-dock-group-head[data-dock-source-visual='0'] {
+  opacity: 0;
+  visibility: hidden;
+}
+
+.delivery-dock-collapse {
+  display: flex;
+  width: 20px;
+  height: 20px;
+  margin-left: auto;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--color-ink-faint);
+  pointer-events: auto;
+  cursor: pointer;
+  transition:
+    background-color 160ms ease,
+    color 160ms ease;
+}
+
+.delivery-dock-collapse:hover {
+  background: color-mix(in srgb, var(--color-ink) 8%, transparent);
+  color: var(--color-ink);
+}
+
+.delivery-dock-list {
+  display: flex;
+  flex: 1 1 auto;
+  min-height: 0;
+  flex-direction: column;
+  gap: 4px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  pointer-events: auto;
+}
+
+/* See comment above: dock wrapper itself is click-through; only the live rail captures input. */
+.delivery-dock[data-open='0'] .delivery-dock-list,
+.delivery-dock[data-open='0'] .delivery-dock-collapse {
+  pointer-events: none;
+}
+
+/* Items must be free to overshoot outside the rail while in flight. */
+.delivery-dock[data-flying='1'] .delivery-dock-list {
+  overflow: visible;
+}
+
+.delivery-dock-item {
+  position: relative;
+  display: flex;
+  width: 100%;
+  min-height: 34px;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 8px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--color-ink-soft);
+  font-size: 11.5px;
+  line-height: 1.35;
+  text-align: left;
+  pointer-events: auto;
+  cursor: pointer;
+  transform-origin: center left;
+  will-change: transform, opacity;
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease,
+    color 120ms ease;
+}
+
+.delivery-dock-item[data-arrived='0'],
+.delivery-dock[data-open='0'] .delivery-dock-item {
+  pointer-events: none;
+}
+
+.delivery-dock-item:hover {
+  background: color-mix(in srgb, var(--color-ink) 5%, transparent);
+  color: var(--color-ink);
+}
+
+.delivery-dock-item[data-active='1'] {
+  border-color: color-mix(in srgb, var(--color-seal) 42%, transparent);
+  background: color-mix(in srgb, var(--color-seal) 11%, var(--color-card));
+  color: var(--color-ink);
+}
+
+.delivery-dock-item[data-active='1']::before {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: -1px;
+  width: 3px;
+  height: 16px;
+  margin-top: -8px;
+  border-radius: 999px;
+  background: var(--color-seal);
+  box-shadow: 0 0 10px color-mix(in srgb, var(--color-seal) 70%, transparent);
+}
+
+/* No color change while flying: the flight owns the full animation duration. */
+.delivery-dock-item[data-delivery-flying] {
+  z-index: 2;
+}
+
+.delivery-dock-item-icon {
+  display: flex;
+  width: 24px;
+  height: 24px;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--color-ink) 5%, transparent);
+}
+
+.delivery-dock-item[data-active='1'] .delivery-dock-item-icon {
+  background: color-mix(in srgb, var(--color-seal) 14%, transparent);
+}
+
+.delivery-dock-item-label {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.delivery-dock-item-dot {
+  width: 5px;
+  height: 5px;
+  flex-shrink: 0;
+  border-radius: 999px;
+  background: var(--color-seal);
+}
+
+/* Light streak behind each item while it flies in or shoots back. */
+.delivery-dock-item[data-delivery-flying='in']::after,
+.delivery-dock-item[data-delivery-flying='out']::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 100%;
+  width: 48px;
+  height: 2px;
+  margin-top: -1px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--color-seal) 82%, white), transparent);
+  pointer-events: none;
+  animation: delivery-dock-trail var(--dock-fly-duration, 360ms) cubic-bezier(0.16, 1, 0.3, 1) var(--dock-fly-delay, 0ms) both;
+}
+
+.delivery-dock-item[data-delivery-flying='out']::after {
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--color-seal) 75%, white));
+}
+
+@keyframes delivery-dock-trail {
+  0% {
+    opacity: 0;
+    transform: scaleX(0.2);
+  }
+  35% {
+    opacity: 0.85;
+    transform: scaleX(1);
+  }
+  100% {
+    opacity: 0;
+    transform: scaleX(1.35);
+  }
 }

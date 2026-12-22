@@ -11,6 +11,7 @@ import { useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
 import { GripVertical } from 'lucide-react'
 import { KindIcon } from '../CanvasChrome'
 import { FileTypeIcon } from '../../FileTypeIcon'
+import { SiteFavicon } from '../../SiteFavicon'
 import type { CardView } from '../structureView'
 import { SLOT_ROW, toneOf } from '../structureView'
 import { extOf, fileNameOf } from '../../../../learn/tabs'
@@ -89,11 +90,20 @@ export function GroupBody({
       {members.map((member, index) => {
         const fileName = member.fileUrl ? fileNameOf(member.fileUrl) : ''
         const iconName = member.kind === 'file' ? (fileName || member.title) : ''
+        const web = member.kind === 'web' && member.web?.url ? member.web : null
         const ext = iconName ? extOf(iconName) : ''
         const titleHasExt = !!ext && member.title.toLowerCase().endsWith(ext.toLowerCase())
         const created = createdAtText(member.createdAt)
         const icon = (size: number) =>
-          iconName ? (
+          web ? (
+            <SiteFavicon
+              url={web.url}
+              seed={web.icon}
+              size={size}
+              imgClassName={size >= 13 ? 'h-3.5 w-3.5' : 'h-3 w-3'}
+              fallback={<KindIcon kind="web" size={size} />}
+            />
+          ) : iconName ? (
             <FileTypeIcon name={iconName} size={size} title={member.title} />
           ) : (
             <KindIcon kind={member.kind} size={size} />

@@ -259,6 +259,10 @@ export interface ChannelMessage {
   text: string
   /** A short hand-written title (≤10 chars) used as the card header when consecutive messages from the same agent stack; empty/omitted falls back to a number */
   title?: string
+  /** Short visible tags attached via `chat.send.tags` (normalized to ≤5 items, ≤16 chars each) */
+  tags?: string[]
+  /** Automatic group-dispatch decision attached to the user group message that was routed by the dispatcher agent */
+  delegation?: GroupDelegationRecord
   /**
    * Next-step suggestion (in the user's voice): hung under the bubble; clicking fills it into the
    * input and sends it back along the current channel to the agent that sent the message. Only
@@ -311,6 +315,24 @@ export interface ChannelMessage {
   internalNotes?: string
   /** Peer collaboration mode: when internal_assist this message goes only to the delegator, never directly to the user */
   replyMode?: ReplyMode
+}
+
+/** One automatic group-message delegation by the dispatcher agent (visualized to the left of the group feed). */
+export interface GroupDelegationRecord {
+  /** The chosen agent id */
+  agentId: AgentProfileId
+  /** Display name at decision time (kept so history survives a later rename) */
+  agentName?: string
+  /** One-sentence reply from the dispatcher explaining why this agent was chosen */
+  reply: string
+  /** Estimated dispatcher prompt tokens used for this decision */
+  contextTokens: number
+  /** Active model context window at decision time; omitted or 0 when unknown */
+  contextWindow?: number
+  /** True when earlier group messages were compressed into a running summary */
+  compressed?: boolean
+  /** Decision timestamp */
+  ts: number
 }
 
 /**

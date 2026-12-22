@@ -17,6 +17,7 @@ import type {
   ChannelPeer,
   Conversation,
   ConversationMessage,
+  GroupDelegationRecord,
   WorkSession,
   WorkStatus,
 } from '../types'
@@ -24,6 +25,7 @@ import { normalizeAskForm } from '../sandbox/askForm'
 import { normalizeDelivery } from '../delivery'
 import { normalizeWorkTask } from '../work/task'
 import { normalizeSuggest } from './suggest'
+import { normalizeMessageTags } from './messageTags'
 import { splitChatText } from '../../lib/chatText'
 
 /** Legacy subagent data (read only during migration; the old shape was removed from the type surface) */
@@ -86,6 +88,32 @@ function normalizeChannelAsk(raw: unknown): ChannelAsk | undefined {
 }
 const NAME_PATTERN = /^[^\s/\\:*?"<>|]{1,32}$/
 
+/** Group-dispatcher decision persisted on the routed user message (malformed entries are dropped). */
+function normalizeGroupDelegation(raw: unknown): GroupDelegationRecord | undefined {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined
+  const d = raw as Partial<GroupDelegationRecord>
+  if (typeof d.agentId !== 'string' || !d.agentId.trim()) return undefined
+  const reply = typeof d.reply === 'string' ? d.reply.replace(/\s+/g, ' ').trim().slice(0, 400) : ''
+  if (!reply) return undefined
+  const contextTokens =
+    typeof d.contextTokens === 'number' && Number.isFinite(d.contextTokens)
+      ? Math.max(0, Math.round(d.contextTokens))
+      : 0
+  const contextWindow =
+    typeof d.contextWindow === 'number' && Number.isFinite(d.contextWindow) && d.contextWindow > 0
+      ? Math.round(d.contextWindow)
+      : undefined
+  return {
+    agentId: d.agentId.trim() as GroupDelegationRecord['agentId'],
+    ...(typeof d.agentName === 'string' && d.agentName.trim() ? { agentName: d.agentName.trim() } : {}),
+    reply,
+    contextTokens,
+    ...(contextWindow ? { contextWindow } : {}),
+    ...(d.compressed === true ? { compressed: true } : {}),
+    ts: typeof d.ts === 'number' && Number.isFinite(d.ts) ? d.ts : Date.now(),
+  }
+}
+
 export function normalizeChannels(raw: unknown): ChannelMessage[] | undefined {
   if (!Array.isArray(raw)) return undefined
   const out: ChannelMessage[] = []
@@ -108,6 +136,8 @@ export function normalizeChannels(raw: unknown): ChannelMessage[] | undefined {
     const setting = normalizeChannelSetting(m.setting)
     const delivery = normalizeDelivery(m.delivery)
     const suggest = normalizeSuggest(m.suggest)
+    const tags = normalizeMessageTags(m.tags)
+    const delegation = normalizeGroupDelegation(m.delegation)
     const extra = normalizeChannelExtra(m.extra)
     const mention =
       m.mention && typeof m.mention === 'object' && typeof m.mention.id === 'string' && typeof m.mention.kind === 'string'
@@ -128,6 +158,9 @@ export function normalizeChannels(raw: unknown): ChannelMessage[] | undefined {
       to: m.to,
       text,
       ts: typeof m.ts === 'number' ? m.ts : Date.now(),
+      ...(typeof m.title === 'string' && m.title.trim() ? { title: m.title.trim().slice(0, 10) } : {}),
+      ...(tags ? { tags } : {}),
+      ...(delegation ? { delegation } : {}),
       ...(m.attachments ? { attachments: m.attachments } : {}),
       ...(ask ? { ask } : {}),
       ...(setting ? { setting } : {}),

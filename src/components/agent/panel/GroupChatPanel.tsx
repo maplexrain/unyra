@@ -51,6 +51,7 @@ import { GroupTriageFallbackDialog } from './GroupTriageFallbackDialog'
 import { GroupDispatchTip } from './GroupDispatchTip'
 import { GroupChatTitle } from './GroupChatTitle'
 import { GroupChatEmptyState } from './GroupChatEmptyState'
+import { GroupDelegationNotice } from './GroupDelegationNotice'
 import { DeliveryPreviewScopeProvider } from './deliveryPreviewScope'
 import { MentionPicker, MentionedAgentChips } from './GroupMentionMenu'
 
@@ -633,10 +634,10 @@ export function GroupChatPanel({
   )
   return (
     <DeliveryPreviewScopeProvider>
-    <div data-chat-panel className="flex h-full min-h-0 flex-col">
+    <div data-chat-panel className="relative flex h-full min-h-0 flex-col">
       <div
         data-group-chat-header
-        className="flex shrink-0 items-center gap-2 px-4 py-3"
+        className="pointer-events-none absolute inset-x-0 top-0 z-20 flex items-center gap-2 px-4 py-3"
       >
         {threadRoot ? (
           <>
@@ -647,7 +648,7 @@ export function GroupChatPanel({
                 setError('')
               }}
               title={t('返回群聊')}
-              className="flex h-8 w-8 items-center justify-center rounded-full text-ink-soft transition-colors hover:bg-line/30 hover:text-ink"
+              className="pointer-events-auto flex h-8 w-8 items-center justify-center rounded-full text-ink-soft transition-colors hover:bg-line/30 hover:text-ink"
             >
               <ArrowLeft size={17} />
             </button>
@@ -701,7 +702,15 @@ export function GroupChatPanel({
             <div ref={sentinelRef} aria-hidden="true" className="h-px w-full" />
             {groupAgentMessages(rendered).map((group) => {
               if (group.kind === 'single') {
-                return renderMessageRow(group.message, false, workDockAfter(group.message))
+                const m = group.message
+                const row = renderMessageRow(m, false, workDockAfter(m))
+                if (!m.delegation) return row
+                return (
+                  <Fragment key={m.id}>
+                    {row}
+                    <GroupDelegationNotice message={m} agents={agents} />
+                  </Fragment>
+                )
               }
               const first = group.messages[0]
               const roleId = first.from.kind === 'role' ? (currentRoleIdOf(first.from.id) as AgentProfileId) : undefined
@@ -766,6 +775,7 @@ export function GroupChatPanel({
                     items={group.messages.map((m) => ({
                       id: m.id,
                       title: m.title,
+                      tags: m.tags,
                       timeLabel: new Date(m.ts).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' }),
                       node: renderMessageRow(m, true),
                     }))}

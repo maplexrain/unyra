@@ -256,7 +256,7 @@ describe('交付组件与文件引用打开 (Delivery & Files Opening)', () => {
     })
     expect(div.querySelector('[data-delivery-preview-reveal]')?.getAttribute('data-open')).toBe('0')
     await act(async () => {
-      await new Promise((r) => setTimeout(r, 360))
+      await new Promise((r) => setTimeout(r, 750))
     })
     expect(div.querySelector('[data-delivery-preview]')).toBeNull()
 
@@ -306,7 +306,7 @@ describe('交付组件与文件引用打开 (Delivery & Files Opening)', () => {
     })
     expect(div.querySelector('[data-delivery-preview-reveal]')?.getAttribute('data-open')).toBe('0')
     await act(async () => {
-      await new Promise((r) => setTimeout(r, 360))
+      await new Promise((r) => setTimeout(r, 750))
     })
     expect(div.querySelector('[data-delivery-preview]')).toBeNull()
 

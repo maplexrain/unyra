@@ -447,6 +447,7 @@ export default function LocalDoc({
         updateAnnotation(annotationDomKey(annotation), {
           ...annotation,
           firstGlossId: annotation.firstGlossId ?? null,
+          style: annotation.style ?? null,
         })
       },
     }),

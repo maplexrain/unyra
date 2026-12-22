@@ -68,11 +68,14 @@ import { planSelectionAction } from '../selection/selectionActions'
 import {
   annotationsToNode,
   newPdfAnnotationId,
+  pdfGlossPatch,
   samePdfRange,
   type PdfAnnotation,
 } from './pdfAnnotations'
 import type { Annotation } from '../../../learn/types'
 import type { FileOcrCache } from '../../../learn/v4/model'
+import type { HighlightColorKey } from '../../../../shared/annotationHighlights'
+import { styleForHighlight, withAnnotationHighlight } from '../../../learn/annotationHighlight'
 import { usePdfFileNode } from './usePdfFileNode'
 import {
   currentAnnotationJump,
@@ -135,7 +138,7 @@ export const PdfDocView = memo(function PdfDocView({
   const [selection, setSelection] = useState<PdfSelection | null>(null)
   const [selectionOpen, setSelectionOpen] = useState(false)
   /** Mark gate for "create node before binding": confirm dialog and the in-progress creation */
-  const [pendingMark, setPendingMark] = useState<PdfSelection | null>(null)
+  const [pendingMark, setPendingMark] = useState<{ sel: PdfSelection; highlight?: HighlightColorKey } | null>(null)
   const [creatingNode, setCreatingNode] = useState(false)
 
   /** Page-height conversion table (held in a ref; the methods themselves do not trigger render; changes broadcast via dimsVersion) */
@@ -318,8 +321,36 @@ export const PdfDocView = memo(function PdfDocView({
   )
 
   const toggleSelectionMark = useCallback(
-    (sel: PdfSelection, key: 'understand' | 'note' | 'mark') => {
+    (sel: PdfSelection, key: 'understand' | 'note' | 'mark', opts?: { highlight?: HighlightColorKey }) => {
       const existing = annotations.find((a) => samePdfRange(a, sel))
+      if (key === 'mark' && opts?.highlight !== undefined) {
+        const color = opts.highlight
+        if (existing) {
+          setAnnotations((prev) =>
+            pdfGlossPatch(prev, existing.id, (anno) => withAnnotationHighlight(anno, color)),
+          )
+          onToast?.(t('已更新标记颜色'))
+          return
+        }
+        if (!fileNodeId) {
+          setPendingMark({ sel, highlight: color })
+          return
+        }
+        const style = styleForHighlight(color)
+        const created: PdfAnnotation = {
+          id: newPdfAnnotationId(),
+          pageNum: sel.pageNum,
+          kind: 'note',
+          text: sel.text,
+          note: '',
+          rects: sel.rects,
+          ...(style ? { style } : {}),
+          createdAt: Date.now(),
+        }
+        setAnnotations((prev) => [...prev, created])
+        onToast?.(t('已标记'))
+        return
+      }
       const plan = planSelectionAction({
         key,
         term: sel.text,
@@ -339,7 +370,7 @@ export const PdfDocView = memo(function PdfDocView({
       }
       // No bound node: the mark has nowhere to store. First ask "create a node for this file?"; cancel does not write
       if (!fileNodeId) {
-        setPendingMark(sel)
+        setPendingMark({ sel })
         return
       }
       const created: PdfAnnotation = {
@@ -372,8 +403,8 @@ export const PdfDocView = memo(function PdfDocView({
 
   /** Selection menu: understand = mark + AI, annotate = mark + management panel, mark = empty mark */
   const runSelectionAction = useCallback(
-    (sel: PdfSelection, _marked: boolean, key: 'understand' | 'note' | 'mark') => {
-      toggleSelectionMark(sel, key)
+    (sel: PdfSelection, _marked: boolean, key: 'understand' | 'note' | 'mark', opts?: { highlight?: HighlightColorKey }) => {
+      toggleSelectionMark(sel, key, opts)
     },
     [toggleSelectionMark],
   )
@@ -381,14 +412,17 @@ export const PdfDocView = memo(function PdfDocView({
   /** Confirm dialog's "create node and mark": after the node is built and the tab switches to the node tab, the mark persists together with the seed */
   const confirmMarkWithNode = useCallback(async () => {
     if (!pendingMark || creatingNode) return
+    const target = pendingMark
+    const style = styleForHighlight(target.highlight ?? 'theme')
     setCreatingNode(true)
     const mark: PdfAnnotation = {
       id: newPdfAnnotationId(),
-      pageNum: pendingMark.pageNum,
+      pageNum: target.sel.pageNum,
       kind: 'mark',
-      text: pendingMark.text,
+      text: target.sel.text,
       note: '',
-      rects: pendingMark.rects,
+      rects: target.sel.rects,
+      ...(style ? { style } : {}),
       createdAt: Date.now(),
     }
     const next = [...annotations, mark]
@@ -399,6 +433,7 @@ export const PdfDocView = memo(function PdfDocView({
     setCreatingNode(false)
     setPendingMark(null)
     if (!ready) onToast?.(t('没有创建节点，标记没有保存'))
+    else if (target.highlight !== undefined) onToast?.(t('已标记'))
   }, [pendingMark, creatingNode, annotations, ocrCache, createNode, onToast])
 
   const deleteAnnotation = useCallback(

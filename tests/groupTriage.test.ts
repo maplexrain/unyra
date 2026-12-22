@@ -1,10 +1,15 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 import type { ChannelMessage } from '../src/agent/types'
 import type { AgentProfileId } from '../src/agent/agentProfile'
 import {
+  GROUP_TRIAGE_CONTEXT_LIMIT,
   GROUP_TRIAGE_RETRY_LIMIT,
   buildGroupTriagePrompt,
+  createGroupDelegationRecord,
   parseGroupTriageOutput,
+  prepareGroupTriageMessages,
+  resetGroupTriageSummaryCache,
+  setGroupHistorySummarizer,
   setGroupTriageRunner,
   triageGroupMessage,
   triageGroupMessageWithRetry,
@@ -29,24 +34,108 @@ const message = (i: number, text = `消息 ${i}`): ChannelMessage => ({
 })
 
 describe('群消息调度 agent', () => {
-  it('系统提示词先写职责，再列当前群成员名称/id/职责，最后拼最近最多 10 条群聊', () => {
-    const recent = Array.from({ length: 14 }, (_, i) => message(i))
-    const prompt = buildGroupTriagePrompt({ text: '帮我看看这道题', agents, recent })
+  afterEach(() => {
+    setGroupHistorySummarizer(null)
+    resetGroupTriageSummaryCache()
+  })
+
+  it('系统提示词保持静态，全量群聊历史进入 messages（稳定前缀便于缓存命中）', () => {
+    const history = Array.from({ length: 14 }, (_, i) => message(i))
+    const prompt = buildGroupTriagePrompt({ text: '帮我看看这道题', agents, history })
     expect(prompt.system).toContain('You are the group-message dispatcher agent')
     expect(prompt.system).toContain('导师龟 (id: tutor): 主讲与协调、联网调研与函数图修复')
     expect(prompt.system).toContain('助理龟 (id: dispatcher)')
     expect(prompt.system).toContain('设计龟 (id: designer)')
-    // Keep only the last 10: the first 4 must be dropped, the last one must stay
+    // System stays static: no per-call history, so the prefix is identical across dispatches.
     expect(prompt.system).not.toContain('消息 3')
-    expect(prompt.system).toContain('消息 13')
+    expect(prompt.system).not.toContain('消息 13')
     expect(prompt.system).toContain('"agentId"')
     expect(prompt.user).toBe('帮我看看这道题')
+    const contents = prompt.messages.map((m) => (typeof m.content === 'string' ? m.content : ''))
+    expect(prompt.messages[0]?.role).toBe('system')
+    expect(prompt.messages[1]?.role).toBe('user')
+    expect(prompt.messages[1]?.content).toContain('消息 0')
+    expect(contents.join('\n')).toContain('消息 3')
+    expect(contents.join('\n')).toContain('消息 13')
+    expect(contents[contents.length - 1]).toBe('帮我看看这道题')
+    expect(prompt.messages).toHaveLength(history.length + 2)
+  })
+
+  it('上下文不超过 10 万 token 时原样保留全量历史，不调用摘要压缩', async () => {
+    let calls = 0
+    setGroupHistorySummarizer(async () => {
+      calls += 1
+      return '不应被调用'
+    })
+    resetGroupTriageSummaryCache()
+    const history = Array.from({ length: 6 }, (_, i) => message(i))
+    const prepared = await prepareGroupTriageMessages({ text: '现在的消息', agents, history, goalId: 'g-small' })
+    expect(prepared.compressed).toBe(false)
+    expect(prepared.summary).toBeUndefined()
+    expect(prepared.contextTokens).toBeGreaterThan(0)
+    expect(prepared.contextTokens).toBeLessThanOrEqual(GROUP_TRIAGE_CONTEXT_LIMIT)
+    expect(prepared.messages).toHaveLength(history.length + 2)
+    expect(calls).toBe(0)
+  })
+
+  it('超过 10 万 token 时提取历史摘要并压缩，摘要按目标缓存、新增消息增量刷新', async () => {
+    const big = 'x'.repeat(40_000)
+    const history = Array.from({ length: 14 }, (_, i) => message(i, `${i} ${big}`))
+    let calls = 0
+    const bases: Array<string | undefined> = []
+    setGroupHistorySummarizer(async ({ previousSummary, history: chunk }) => {
+      calls += 1
+      bases.push(previousSummary)
+      return `摘要#${calls} 覆盖 ${chunk.length} 条`
+    })
+    resetGroupTriageSummaryCache()
+    const first = await prepareGroupTriageMessages({ text: '帮我处理', agents, history, goalId: 'g-big' })
+    expect(first.compressed).toBe(true)
+    expect(first.summary).toContain('摘要#')
+    expect(first.messages[1]?.content).toContain('摘要#')
+    expect(first.messages.length).toBeLessThan(history.length + 2)
+    expect(first.messages[first.messages.length - 1]?.content).toBe('帮我处理')
+    expect(first.contextTokens).toBeLessThan(120_000)
+    expect(calls).toBeGreaterThan(0)
+    const callsAfterFirst = calls
+
+    // Same history again: cached summary is reused, no new summarization.
+    const again = await prepareGroupTriageMessages({ text: '再问一次', agents, history, goalId: 'g-big' })
+    expect(again.compressed).toBe(true)
+    expect(calls).toBe(callsAfterFirst)
+
+    // New message appended: only the delta is summarized, with the previous summary as base.
+    const extended = [...history, message(99, `最新 ${big}`)]
+    const next = await prepareGroupTriageMessages({ text: '继续', agents, history: extended, goalId: 'g-big' })
+    expect(next.compressed).toBe(true)
+    expect(calls).toBeGreaterThan(callsAfterFirst)
+    expect(bases.some((base) => typeof base === 'string' && base.includes('摘要#'))).toBe(true)
+  })
+
+  it('摘要模型失败时回退到本地摘要，不阻塞调度', async () => {
+    const big = 'y'.repeat(40_000)
+    const history = Array.from({ length: 14 }, (_, i) => message(i, `${i} ${big}`))
+    setGroupHistorySummarizer(async () => {
+      throw new Error('summary model down')
+    })
+    resetGroupTriageSummaryCache()
+    const prepared = await prepareGroupTriageMessages({ text: '路由', agents, history, goalId: 'g-fallback' })
+    expect(prepared.compressed).toBe(true)
+    expect(prepared.summary).toContain('User')
+    expect(prepared.messages[0]?.role).toBe('system')
   })
 
   it('严格解析结构化输出：只接受成员 id，兼容 JSON 围栏并夹紧 confidence', () => {
     expect(parseGroupTriageOutput('{"agentId":"tutor","reason":"教学问题","confidence":0.8}', ['tutor', 'dispatcher'])).toEqual({
       agentId: 'tutor',
       reason: '教学问题',
+      confidence: 0.8,
+    })
+    expect(
+      parseGroupTriageOutput('{"agentId":"tutor","reply":"选择 导师龟：这条消息在问教学问题","confidence":0.8}', ['tutor']),
+    ).toEqual({
+      agentId: 'tutor',
+      reply: '选择 导师龟：这条消息在问教学问题',
       confidence: 0.8,
     })
     expect(
@@ -110,5 +199,30 @@ describe('群消息调度 agent', () => {
     )
     expect(calls).toBe(1 + GROUP_TRIAGE_RETRY_LIMIT)
     setGroupTriageRunner(null)
+  })
+
+  it('委派记录包含一句话 reply 与上下文占用指标，缺省 reply 时回退到默认说明', () => {
+    const input = { text: '帮我看这道题', agents, history: [message(0)] }
+    const record = createGroupDelegationRecord(
+      input,
+      { id: 'tutor', name: '导师龟' },
+      { agentId: 'tutor', reply: '选择 导师龟：这道题在问教学问题', contextTokens: 1234, contextWindow: 128000, compressed: true },
+    )
+    expect(record).toMatchObject({
+      agentId: 'tutor',
+      agentName: '导师龟',
+      reply: '选择 导师龟：这道题在问教学问题',
+      contextTokens: 1234,
+      contextWindow: 128000,
+      compressed: true,
+    })
+    expect(record.ts).toBeGreaterThan(0)
+    const fallback = createGroupDelegationRecord(
+      input,
+      { id: 'tutor', name: '导师龟' },
+      { agentId: 'tutor' },
+    )
+    expect(fallback.reply).toContain('导师龟')
+    expect(fallback.contextTokens).toBeGreaterThan(0)
   })
 })
