@@ -30,7 +30,9 @@ import type { ChipPayload } from '../../../lib/chipSyntax'
 import { openWebLink } from '../../../lib/externalLink'
 import { t, useLocale } from '../../../i18n'
 import { renderInline } from '../../../lib/markdown'
+import { DocTypeIcon } from '../../learn/docTypes'
 import { DeliveryPreview } from './DeliveryPreview'
+import { DeliveryTypeIcon } from './DeliveryTypeIcon'
 import {
   DELIVERY_PREVIEW_TRANSITION_MS,
   useActiveDeliveryPreviewId,
@@ -38,7 +40,7 @@ import {
 } from './deliveryPreviewScope'
 import { deliveryTargetsOf, type DeliveryTarget } from './deliveryChip'
 
-/** Small leading icon: tell added / modified / deleted apart at a glance */
+/** Small trailing icon: tell added / modified / deleted apart at a glance (type identity leads the row) */
 function ActionIcon({ action }: { action: DeliveryAction }) {
   if (action === 'created') return <FilePlus2 size={11} className="shrink-0 text-ok-deep" />
   if (action === 'deleted') return <FileX2 size={11} className="shrink-0 text-danger" />
@@ -189,9 +191,10 @@ function DeliveryFileRow({
           title={`${rowTooltipOf(file, label, target.absPath)} · ${blocked ?? t('打不开')}`}
           aria-label={`${actionLabel(file.action)}：${label}（打不开）`}
         >
-          <ActionIcon action={file.action} />
+          <DeliveryTypeIcon path={file.path} title={file.title} goalId={file.goalId ?? goalId} />
           <span className="min-w-0 flex-1 truncate">{label}</span>
           <NoteText note={file.note} label={label} />
+          <ActionIcon action={file.action} />
         </span>
       </li>
     )
@@ -217,9 +220,10 @@ function DeliveryFileRow({
           (previewing ? 'text-seal' : 'text-ink-soft hover:text-ink')
         }
       >
-        <ActionIcon action={file.action} />
+        <DeliveryTypeIcon path={file.path} title={file.title} goalId={file.goalId ?? goalId} />
         <span className="min-w-0 flex-1 truncate">{label}</span>
         <NoteText note={file.note} label={label} />
+        <ActionIcon action={file.action} />
       </button>
     </li>
   )
@@ -400,6 +404,13 @@ export const DeliveryBlock = memo(function DeliveryBlock({
               const sourcePreviewing = active && preview?.kind === 'source' && preview.key === sourceKey
               const body = (
                 <>
+                  <span
+                    aria-hidden="true"
+                    data-delivery-icon="web"
+                    className="flex h-4 w-4 shrink-0 items-center justify-center"
+                  >
+                    <DocTypeIcon kind="web" size={12} />
+                  </span>
                   <span className="min-w-0 flex-1 truncate underline underline-offset-2">{s.title}</span>
                   <span className="shrink-0 text-[10px] text-ink-faint">{hostOf(s.url)}</span>
                 </>
