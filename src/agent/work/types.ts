@@ -74,6 +74,11 @@ export interface WorkAttachments {
 
 export interface WorkManagerDeps {
   roleId: AgentProfileId
+  /**
+   * Gateway cache session shared by this agent's works (see ai/cacheSession). The host passes
+   * the agent entity key (external agent id, else role id); omitted falls back to roleId.
+   */
+  cacheSession?: string
   /** External agent's work keeps only the built-in API face; extra capabilities go via apiAdditions */
   external?: boolean
   /** Role display name: written into Work-channel metadata so model/UI are not left with only the role id */

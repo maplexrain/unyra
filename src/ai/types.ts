@@ -492,6 +492,12 @@ export interface StreamChatOptions {
   enableServerTools?: boolean
   /** Purpose of this request (goes only into the usage ledger, not sent to the server) */
   purpose?: UsagePurpose
+  /**
+   * Stable gateway session key (see ai/cacheSession): sent only as the X-Magpie-Session header,
+   * never into the request body. Lets Magpie/WorkBuddy derive a stable X-Conversation-ID instead
+   * of falling back to the chat's first user message.
+   */
+  cacheSession?: string
 }
 
 /** Same shape as StreamChatOptions; the streaming completion function's signature (tests may inject a stub) */

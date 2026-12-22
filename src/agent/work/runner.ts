@@ -38,6 +38,12 @@ export interface WorkRunOptions {
   system: string
   /** Work session id: injections and ledger are keyed by it */
   workId: string
+  /**
+   * Stable gateway cache session shared by this agent's works (see ai/cacheSession). Without
+   * it the gateway derives X-Conversation-ID from the first user message, which is unique per
+   * work and makes every new work's first request miss the prompt cache.
+   */
+  session?: string
   /** All messages in the session right now, **including the just-appended task** (the last entry should be this task) */
   messages: ConversationMessage[]
   /** Images and attachment texts referenced in history (omitted = restore text only; work must not drop attachments forwarded from role) */
@@ -194,6 +200,7 @@ export async function runWorkTask(opts: WorkRunOptions): Promise<WorkRunOutcome>
     tools: opts.tools,
     ctx: { nodeId: null, goalId: '' },
     signal: opts.signal,
+    ...(opts.session ? { cacheSession: opts.session } : {}),
     ...(opts.effort ? { reasoningEffort: opts.effort } : {}),
     /** Networked server-side tools are exposed to work only; the main work no longer declares them, so the model does not take the wrong turn between execute and search */
     enableServerTools: false,

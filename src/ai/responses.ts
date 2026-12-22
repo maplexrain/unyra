@@ -15,6 +15,7 @@
  */
 
 import { endpoint } from './providers'
+import { gatewaySessionHeaders } from './cacheSession'
 import { httpFetch } from './http'
 import { AiRequestError } from './types'
 import { shouldOmitTemperature } from './modelCompat'
@@ -196,7 +197,10 @@ export async function responsesStream(
   try {
     res = await httpFetch(url, {
       method: 'POST',
-      headers: responsesHeaders(cfg.apiKey, cfg.extraHeaders),
+      headers: responsesHeaders(cfg.apiKey, {
+        ...cfg.extraHeaders,
+        ...gatewaySessionHeaders(opts.cacheSession),
+      }),
       body: JSON.stringify(body),
       signal: opts.signal,
     })

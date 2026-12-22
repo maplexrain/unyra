@@ -13,6 +13,7 @@ import { loadAgentSettings } from '../../agent/settings'
 import { agentEntityOf } from '../../agent/entity'
 import { personalMemoryOf } from '../memory'
 import { createWorkManager, type WorkManager } from '../../agent/work/manager'
+import { workCacheSession } from '../../ai/cacheSession'
 import { loadImagesFor } from '../images'
 import { loadAttachTexts } from '../agent/transfer'
 import { buildPromptFileSystem } from '../ai/promptFiles'
@@ -181,6 +182,7 @@ export function useAgentSession(deps: {
         const workEventPublisher = createWorkEventPublisher(setWorkRuns)
         m = createWorkManager({
           roleId,
+          cacheSession: workCacheSession(externalId ?? roleId),
           external: !!externalId,
           roleName,
           roleConversationId: conversationId,
