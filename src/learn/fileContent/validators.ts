@@ -1,14 +1,13 @@
 /**
- * Format validators run after content generation (the implementation behind fileSpec.validate).
- *
+ * Format validators run after content generation: the files.write / files.edit receipt embeds the result.
  * The spec docs explain "how to write"; this layer only answers "can the finished file actually
  * open and parse":
  * - Exam / classroom reuse the existing XML parser and classroom audit, avoiding a second set
  *   of format rules;
  * - Superdoc reuses the unyra-viewer marker check and requires the file to be .sdoc.html.
  *
- * A failing check returns errors (must fix); warnings are advisory only. The caller (agent)
- * must re-validate after fixing.
+ * A failing check returns errors (must fix); warnings are advisory only. If
+ * `validation.ok` is false, fix the file and write it again.
  */
 import { auditCourse } from '../classroom/audit'
 import { parseLessonXml } from '../classroom/xml'

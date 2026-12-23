@@ -18,7 +18,6 @@ describe('localized built-in agent names', () => {
     expect(defaultAgentNameOf('dispatcher')).toBe('AssistantTurtle')
     expect(defaultAgentNameOf('examiner')).toBe('QuizTurtle')
     expect(defaultAgentNameOf('designer')).toBe('DesignTurtle')
-    expect(defaultAgentNameOf('nvwa')).toBe('NuwaTurtle')
     setLocale('zh')
     expect(defaultAgentNameOf('tutor')).toBe('导师龟')
   })

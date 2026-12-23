@@ -20,7 +20,6 @@ import {
 } from '../src/components/learn/agent-team/conversationList'
 import { AgentRosterSidebar } from '../src/components/learn/agent-team/AgentRosterSidebar'
 import { AgentSettingsView } from '../src/components/learn/agent-team/AgentSettingsView'
-import { normalizeAgentSettings } from '../src/agent/settings'
 import type { AgentProfile } from '../src/agent/agentProfile'
 import type { AgentTeamMode } from '../src/components/learn/agent-team/conversationList'
 import {
@@ -354,7 +353,7 @@ describe('AgentRosterSidebar 交互渲染（竖栏 / 顶部栏 / 嵌套子对话
     localStorage.clear()
   })
 
-  it('AgentRosterSidebar 渲染团队七位角色并支持切换（聊天龟已移除）', () => {
+  it('AgentRosterSidebar 渲染团队四位内置角色并支持切换', () => {
     const host = document.createElement('div')
     document.body.appendChild(host)
     const root = createRoot(host)
@@ -372,13 +371,12 @@ describe('AgentRosterSidebar 交互渲染（竖栏 / 顶部栏 / 嵌套子对话
     })
 
     const tabs = [...host.querySelectorAll<HTMLButtonElement>('[role="tab"]')]
-    // The goddess turtle is temporarily offline (registration commented out before the 2026-12-03 launch); the researcher/maintenance turtles merged into the tutor: the roster has only 4 built-in left
+    // The researcher/maintenance turtles merged into the tutor: the roster has 4 built-in agents
     expect(tabs).toHaveLength(4)
     // The dispatcher turtle is no longer pinned by default; ordering follows recent time, so only assert the agents are present, not fixed positions
     for (const name of ['助理龟', '导师龟', '做题龟', '设计龟']) {
       expect(tabs.some((tab) => tab.textContent?.includes(name))).toBe(true)
     }
-    expect(tabs.some((tab) => tab.textContent?.includes('女娲龟'))).toBe(false)
     expect(host.textContent).not.toContain('聊天龟')
     const tutorTab = tabs.find((tab) => tab.textContent?.includes('导师龟'))!
     expect(tutorTab.textContent).toContain('零基础英语语法入门')
@@ -806,9 +804,11 @@ describe('AgentSettingsView 智能体独立设置页', () => {
       )
     })
 
-    for (const label of ['信息', '模型', '策略', '记忆', 'Execute API', '工作流', '提示词']) {
+    for (const label of ['信息', '模型', '策略', '记忆', 'Execute API', '技能', '提示词']) {
       expect(buttonByText(host, label)).toBeTruthy()
     }
+    expect(buttonByText(host, '工作流')).toBeNull()
+    expect(buttonByText(host, '内容生成说明')).toBeNull()
     expect(host.textContent).toContain('基本信息')
     // Built-in identity is fixed: no name/bio text fields, nor an avatar picker button
     expect(host.querySelector('input[type="text"]')).toBeNull()
@@ -907,7 +907,7 @@ describe('AgentSettingsView 智能体独立设置页', () => {
     host.remove()
   })
 
-  it('工作流节显示 role 实际注册表；点击展开参数与 todo 模板', () => {
+  it('技能 tab 列出内置技能（只读）并标明来源', () => {
     const host = document.createElement('div')
     document.body.appendChild(host)
     const root = createRoot(host)
@@ -915,89 +915,19 @@ describe('AgentSettingsView 智能体独立设置页', () => {
       root.render(
         createElement(AgentSettingsView, {
           agentId: 'tutor',
-          profile: {
-            workflowDefs: [
-              {
-                id: 'custom-brief',
-                name: '课前摸底',
-                description: '先摸底再决定讲什么',
-                params: [{ name: 'docId', description: '目标文档 id' }],
-                todoList: ['读取 {{docId}}', '生成 {{docId}} 的摸底题'],
-              },
-            ],
-          } as AgentProfile,
+          profile: {},
           onChange: () => {},
           onReset: () => {},
         }),
       )
     })
 
-    // The built-in learning-path and custom definitions come from the global registry, not the old instruction workflow list
-    openTab(host, '工作流')
-    expect(host.textContent).toContain('学习路线规划')
-    expect(host.textContent).toContain('课前摸底')
-    expect(host.textContent).not.toContain('工作层的工作流')
-    expect(host.querySelector('[data-wf-add]')).toBeNull()
-
-    const custom = [...host.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent?.includes('课前摸底'))!
-    expect(host.textContent).not.toContain('先摸底再决定讲什么')
-    act(() => {
-      custom.click()
-    })
-    expect(host.textContent).toContain('先摸底再决定讲什么')
-    expect(host.textContent).toContain('{{docId}}')
-    expect(host.textContent).toContain('读取 {{docId}}')
-    expect(host.textContent).toContain('生成 {{docId}} 的摸底题')
-
-    act(() => {
-      root.unmount()
-    })
-    host.remove()
-  })
-
-  it('工作流 tab 列当前 Agent 的内置与自定义工作流，并能删除自定义项', () => {
-    const host = document.createElement('div')
-    document.body.appendChild(host)
-    const root = createRoot(host)
-    const onChange = vi.fn()
-    const def = {
-      id: 'custom-brief',
-      name: '课前摸底',
-      description: '先摸底再决定讲什么',
-      params: [],
-      todoList: ['先摸底'],
-    }
-    const settings = normalizeAgentSettings({ profiles: { tutor: { workflowDefs: [def] } } })
-    act(() => {
-      root.render(
-        createElement(AgentSettingsView, {
-          agentId: 'tutor',
-          profile: { workflowDefs: [def] },
-          settings,
-          onChange,
-          onReset: () => {},
-        }),
-      )
-    })
-    openTab(host, '工作流')
-    expect(host.textContent).toContain('课前摸底')
-    expect(host.textContent).not.toContain('全局注册')
-    expect(host.textContent).toContain('创建工作流')
-    const remove = [...host.querySelectorAll<HTMLButtonElement>('button[title="删除工作流"]')].find((b) =>
-      b.closest('li')?.textContent?.includes('课前摸底'),
-    )
-    expect(remove).toBeTruthy()
-    act(() => {
-      remove!.click()
-    })
-    const confirm = [...host.querySelectorAll<HTMLButtonElement>('button')].find(
-      (b) => b.textContent?.trim() === '删除',
-    )
-    expect(confirm).toBeTruthy()
-    act(() => {
-      confirm!.click()
-    })
-    expect(onChange).toHaveBeenCalledWith({ workflowDefs: undefined })
+    openTab(host, '技能')
+    expect(host.textContent).toContain('Process Feedback')
+    expect(host.textContent).toContain('@unyra/skills/process-feedback')
+    expect(host.textContent).toContain('Teach')
+    expect(host.textContent).toContain('内置 · 只读')
+    expect(host.textContent).toContain('随应用打包的只读内置技能')
 
     act(() => {
       root.unmount()
@@ -1076,8 +1006,6 @@ describe('AgentSettingsView 智能体独立设置页', () => {
       textarea.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
     })
 
-    openTab(host, '工作流')
-    expect(host.textContent).toContain('当前 Agent 还没有工作流')
     openTab(host, '提示词')
     expect(host.textContent).toContain('执行基座')
     expect(host.textContent).not.toContain('角色分工')

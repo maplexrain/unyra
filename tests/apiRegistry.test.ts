@@ -61,7 +61,6 @@ describe('注册表形状', () => {
       'exam.read', 'exam.grade', 'exam.explain',
       'files.write',
       'userInfo.get', 'tmp.set',
-      'workflow.list', 'workflow.get',
       'task.create', 'task.list', 'task.add', 'task.delete', 'task.update', 'task.submit',
       // Memory: all five are in the list (both working and long-term kinds read/write through it)
       'memory.list', 'memory.get', 'memory.create', 'memory.update', 'memory.delete',
@@ -81,8 +80,11 @@ describe('注册表形状', () => {
     expect(names.some((n) => n.startsWith('sdoc.'))).toBe(false)
     expect(names).toContain('exam.create')
     expect(names).toContain('exam.delete')
-    // The old wf execution surface is retired as a group; only the new read-only workflow + work task remain
+    // The old wf execution surface, workflow read-only API, and fileSpec API are all retired:
+    // workflows and content specs are built-in skills now.
     expect(names.some((n) => n.startsWith('wf.'))).toBe(false)
+    expect(names.some((n) => n.startsWith('workflow.'))).toBe(false)
+    expect(names.some((n) => n.startsWith('fileSpec.'))).toBe(false)
   })
 
   it('退役的组整组移除：description / mind 都不在了', () => {

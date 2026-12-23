@@ -118,20 +118,12 @@ export function installRoleWork(api: Record<string, unknown>, opts: SandboxOptio
           : []
       const replyMode = a.replyMode === 'internal_assist' ? ('internal_assist' as const) : undefined
       const history = asText(a.history).trim()
-      const workflowRaw = asRecord(a.workflow)
-      const workflowId = asText(workflowRaw.id).trim()
-      const workflowParams: Record<string, string | number> = {}
-      for (const [key, value] of Object.entries(asRecord(workflowRaw.params))) {
-        if (typeof value === 'string' || typeof value === 'number') workflowParams[key] = value
-      }
-      const workflow = workflowId ? { id: workflowId, ...(Object.keys(workflowParams).length ? { params: workflowParams } : {}) } : undefined
       if (!id) return { ok: false, error: 'work.send needs an id (from work.list(); not the display name)' }
-      // The workflow itself is the task declaration: text / refMessageIds may be omitted; work creates the task automatically
-      if (!text && !refMessageIds.length && !messageId && !workflow) {
+      if (!text && !refMessageIds.length && !messageId) {
         return {
           ok: false,
           code: 'WORK_SEND_EMPTY',
-          error: 'work.send needs one of text, refMessageIds, or workflow; to forward verbatim pass refMessageIds: [messageId]',
+          error: 'work.send needs text or refMessageIds/messageId; to forward verbatim pass refMessageIds: [messageId]',
         }
       }
       const input: WorkSendInput = {
@@ -140,7 +132,6 @@ export function installRoleWork(api: Record<string, unknown>, opts: SandboxOptio
         ...(refMessageIds.length ? { refMessageIds } : {}),
         ...(messageId ? { messageId } : {}),
         ...(history ? { history } : {}),
-        ...(workflow ? { workflow } : {}),
         ...(replyMode ? { replyMode } : {}),
       }
       try {

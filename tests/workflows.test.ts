@@ -60,7 +60,7 @@ describe('内置工作流', () => {
     expect(row?.params).toEqual(['target'])
 
     const text = renderWorkflowInstruction(row!.instruction, { target: '极限的定义' })
-    expect(text).toBe('## Use the "Generate structure" workflow.\n- Target node: 极限的定义')
+    expect(text).toBe('## Use skill `workflow-outline` ("Generate structure").\n- Target node: 极限的定义')
 
     // Built-in procedures ship with the full static prompt: the route is a single document, chapters are declared via the learn entry
     expect(WORKFLOWS_GUIDE).toContain('learning-route teaching document')
@@ -92,7 +92,7 @@ describe('内置工作流', () => {
     expect(text).toContain('Content-generation spec: exam')
     expect(text).toContain('Target file node: n1')
     expect(text).toContain('Source document: d1')
-    expect(text).toContain('api.work.send({ workflow: { id: "file-content"')
+    expect(text).toContain('skill=workflow-file-content')
     expect(text).not.toContain('{{')
   })
 
@@ -153,7 +153,7 @@ describe('内置工作流', () => {
       occurrence: 2,
       snippet: '用夹逼定理可以求这个极限',
     })
-    expect(text).toContain('## Use the "Understand" workflow.')
+    expect(text).toContain('## Use skill `workflow-explain` ("Understand").')
     expect(text).toContain('- Target node: n1')
     expect(text).toContain('- Term: 夹逼定理')
     expect(text).toContain('- Occurrence: 2')

@@ -13,19 +13,15 @@ import { buildWorkSystem } from '../src/learn/ai/workSystem'
 import { SHARED_AGENT_PREFIX } from '../src/learn/ai/agentSharedPrefix'
 import { AGENT_API_PLANES, FIXED_API_PLANE, type AgentProfileId, type AgentVoice } from '../src/agent/agentProfile'
 
-const ROLE_SYSTEM: Record<Exclude<AgentVoice, 'nvwa'>, string> = {
+const ROLE_SYSTEM: Record<AgentVoice, string> = {
   tutor: buildTeacherSystem(),
   dispatcher: buildDispatcherSystem(),
   examiner: buildExaminerSystem(),
   designer: buildDesignerSystem(),
 }
-/** Nvwa is not in the roster yet; its prompt is not reconciled in this file */
-const build = (v: AgentVoice): string => {
-  if (v === 'nvwa') throw new Error('nvwa 的提示词不在 promptPlane 的对账面里')
-  return ROLE_SYSTEM[v]
-}
+const build = (v: AgentVoice): string => ROLE_SYSTEM[v]
 
-/** Active goal-bound roles (nvwa is not in the roster yet; its prompt is not reconciled here) */
+/** Active goal-bound roles */
 const ROSTER_VOICES: readonly AgentProfileId[] = ['tutor', 'dispatcher', 'examiner', 'designer']
 
 const ROLE_DOMAIN_GROUPS = [
@@ -39,10 +35,15 @@ describe('role 层：只暴露沟通与调度面', () => {
     it(voice + ': 只有固定组与固定联网面，没有其他领域组', () => {
       const text = build(voice)
       const held = AGENT_API_PLANES[voice].groups
-      expect(held).toEqual(['node', 'memory', 'tmp', 'web', 'work', 'chat', 'agent', 'delivery', 'workflow', 'fileSpec', 'setting', 'agentSchedule'])
+      // workflow / fileSpec were retired as agent APIs: skills replace them as the single execution surface.
+      expect(held).toEqual(['node', 'memory', 'tmp', 'web', 'work', 'chat', 'agent', 'delivery', 'setting', 'agentSchedule'])
       // ask has been removed from the role plane (the front layer does not block on a form; see the 2026-12-02 architecture cleanup)
       expect(AGENT_API_PLANES[voice].topLevel).toEqual(['see', 'compact', 'fetch'])
-      for (const g of held) expect(text).toContain('api.' + g)
+      for (const g of held) {
+        expect(text).toContain('api.' + g)
+      }
+      expect(text).not.toContain('api.workflow')
+      expect(text).not.toContain('api.fileSpec')
       for (const g of ROLE_DOMAIN_GROUPS) {
         expect(text, voice + ' 不该出现 ' + g).not.toContain('#### api.' + g + ' —')
       }
@@ -71,8 +72,8 @@ describe('role 层：只暴露沟通与调度面', () => {
     }
   })
 
-  it('role 固定面是所有挂目标 role 的交集：node / memory / tmp / web / work / chat / agent / delivery / workflow + see / fetch / compact', () => {
-    expect(FIXED_API_PLANE.groups).toEqual(['node', 'memory', 'tmp', 'web', 'work', 'chat', 'agent', 'delivery', 'workflow', 'fileSpec', 'setting', 'agentSchedule'])
+  it('role 固定面是所有挂目标 role 的交集：node / memory / tmp / web / work / chat / agent / delivery / setting / agentSchedule + see / fetch / compact', () => {
+    expect(FIXED_API_PLANE.groups).toEqual(['node', 'memory', 'tmp', 'web', 'work', 'chat', 'agent', 'delivery', 'setting', 'agentSchedule'])
     expect(FIXED_API_PLANE.topLevel).toEqual(['see', 'compact', 'fetch'])
   })
 })

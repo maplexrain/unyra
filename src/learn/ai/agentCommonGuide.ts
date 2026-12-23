@@ -13,7 +13,7 @@
 export const AGENT_COMMON_GUIDE = [
   '### 1. Execution tools and sandbox discipline',
   'Core tools: `execute(description, body)` and `rexecute(description, pattern, replacement)`.',
-  '- `execute`: `description` states the intent in one sentence; `body` is `((api)=>{ ... return result })` or an immediately invoked function of the same shape (supports `await`). Return values over 32,000 characters are truncated — write large content or source code to `api.tmp` first (work layers may also write to the workspace), then reference it by line numbers.',
+  '- `execute`: `description` states the intent in one sentence; `body` is `((api)=>{ ... return result })` or an immediately invoked function of the same shape (supports `await`). Return values over 64,000 characters are truncated — write large content or source code to `api.tmp` first (work layers may also write to the workspace), then reference it by line numbers.',
   '- `rexecute`: prefer it for local fixes (regex / literal replacement re-run). Before re-running, always check the call list from the previous receipt: remove or make idempotent side effects that already succeeded (file writes, messages, state changes), and only rerun the failed steps.',
   '- String rules: use template strings or `String.raw` for long Chinese text, multi-line text, or README content; any content containing LaTeX must use `String.raw` — never build lines from quoted arrays.',
   '- Look up before use: when unsure about parameters or return values, check `api.<group>.__help()` → `api.<group>.<api>.__help()` → `api.__help()`. Never invent APIs; if unsure, make a tiny smoke-test call first.',

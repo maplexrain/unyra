@@ -56,15 +56,24 @@ export function installDesign(
       return !(c.source === 'external' && (!name || name.startsWith('未命名')))
     })
 
-    // Strict size control: only component id, tag, name, and a short description are exposed
-    const components = usable.map((c) => ({
-      id: c.id,
-      tag: c.tag,
-      name: c.name,
-      description: c.description,
-      source: c.source,
-      file: c.file,
-    }))
+    // Strict size control: keep component id, tag, name, a short description, and only the
+  // compact slot/attr names (no long prose) so callers can pick the right component before get().
+    const components = usable.map((c) => {
+      const slots = c.slots?.length ? c.slots.map((s) => (s.required ? s.name + '!' : s.name)) : undefined
+      const attrs = c.attrs?.length
+        ? c.attrs.map((a) => `${a.name}${a.type ? ':' + a.type : ''}${a.default !== undefined ? '=' + a.default : ''}`)
+        : undefined
+      return {
+        id: c.id,
+        tag: c.tag,
+        name: c.name,
+        description: c.description,
+        source: c.source,
+        file: c.file,
+        ...(slots ? { slots } : {}),
+        ...(attrs ? { attrs } : {}),
+      }
+    })
 
     return {
       ok: true,
@@ -75,17 +84,40 @@ export function installDesign(
 
   wrapApi(api, 'design.component.list', handleList, log)
 
-  // 2. Query the component's full signature (including slots, attrs, example)
+  // 2. Query component full signatures (slots, attrs, example); accepts one target or an array of targets
   const handleGet = (args: unknown[]) => {
     const first = args[0]
-    let target = ''
-    if (typeof first === 'string') {
-      target = first
-    } else {
-      const o = asRecord(first)
-      target = asText(o.id || o.tag || o.name)
+    const targetOf = (raw: unknown): string =>
+      typeof raw === 'string' ? raw : asText(asRecord(raw).id || asRecord(raw).tag || asRecord(raw).name)
+    // The component is a runtime function and cannot be serialized across the Worker/IPC boundary; for external components the caller is just told the file location.
+    const componentDoc = (component: DocumentComponentDef): Record<string, unknown> => {
+      const doc = { ...component } as Record<string, unknown>
+      delete doc.component
+      if (doc.example !== undefined) doc.example = componentExampleForDoc(doc.example)
+      return doc
     }
 
+    if (Array.isArray(first)) {
+      const targets = first.map(targetOf).map((t) => t.trim()).filter(Boolean)
+      if (!targets.length) return { ok: false, error: 'Missing component id or tag arguments' }
+      const components: Record<string, unknown>[] = []
+      const missing: string[] = []
+      for (const target of targets) {
+        const component = getDocumentComponent(target)
+        if (!component) {
+          missing.push(target)
+          continue
+        }
+        components.push(componentDoc(component))
+      }
+      return {
+        ok: missing.length === 0,
+        components,
+        ...(missing.length ? { missing } : {}),
+      }
+    }
+
+    const target = targetOf(first).trim()
     if (!target) {
       return { ok: false, error: 'Missing component id or tag argument' }
     }
@@ -94,11 +126,7 @@ export function installDesign(
     if (!component) {
       return { ok: false, error: `Component not found: ${target}` }
     }
-    // The component is a runtime function and cannot be serialized across the Worker/IPC boundary; for external components the caller is just told the file location.
-    const doc = { ...component } as Record<string, unknown>
-    delete doc.component
-    if (doc.example !== undefined) doc.example = componentExampleForDoc(doc.example)
-    return { ok: true, component: doc }
+    return { ok: true, component: componentDoc(component) }
   }
 
   wrapApi(api, 'design.component.get', handleGet, log)

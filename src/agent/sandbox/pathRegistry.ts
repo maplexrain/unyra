@@ -158,6 +158,11 @@ export function pathListOf(ctx: PathListContext): string {
     lines.push(`${indent}${row.name}: ${tail.length ? tail.join('/') : '.'}${row.desc ? `  # ${row.desc}` : ''}`)
     if (row.segs.length) stack.push(row)
   }
+  // Built-in read-only virtual directory: independent of the user directory on disk, so it is
+  // appended as a standalone absolute alias line (not part of the common-prefix fold).
+  lines.push(
+    `builtin: @unyra  # Built-in read-only virtual directory fixed at build time; global skills at @unyra/skills/<skill>/SKILL.md, agent skills at @unyra/agents/<agent-id>/skills/<skill>/SKILL.md (api.files.read / list / stat)`,
+  )
   return lines.join('\n')
 }
 

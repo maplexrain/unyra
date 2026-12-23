@@ -23,6 +23,7 @@ import { userAbsPath } from '../../lib/storage'
 import { syncExamFileNode } from '../v4/examFileSync'
 import { syncLessonFileNode } from '../v4/lessonFileSync'
 import { syncSuperdocFileNode } from '../v4/superdocFileSync'
+import { withFileSyncLock } from '../v4/fileSyncMutex'
 import { nodeFilePath } from '../v4/paths'
 import { getNode } from '../v4/selectors'
 import { createV4NodeHost } from '../v4/nodeHost'
@@ -131,12 +132,20 @@ export function createAgentOps(deps: AgentOpsDeps): AgentOps {
             ? 'superdoc'
             : null
       if (!kind) return null
-      const r =
-        kind === 'exam'
-          ? await syncExamFileNode(store0(), node.id)
+      type SyncResult =
+        | Awaited<ReturnType<typeof syncExamFileNode>>
+        | Awaited<ReturnType<typeof syncLessonFileNode>>
+        | Awaited<ReturnType<typeof syncSuperdocFileNode>>
+      const r = await withFileSyncLock<SyncResult | { ok: false; error: string }>(node.id, async () => {
+        if (!store0().nodes[node.id]) {
+          return Promise.resolve({ ok: false as const, error: 'Node was removed while its file was syncing' })
+        }
+        return kind === 'exam'
+          ? syncExamFileNode(store0(), node.id)
           : kind === 'classroom'
-            ? await syncLessonFileNode(store0(), node.id)
-            : await syncSuperdocFileNode(store0(), node.id)
+            ? syncLessonFileNode(store0(), node.id)
+            : syncSuperdocFileNode(store0(), node.id)
+      })
       if (!r.ok) {
         // A plain .html is not a superdoc: this is not a failure, there is just no summary to sync.
         if (kind === 'superdoc' && /unyra-viewer/.test(r.error)) return null
@@ -192,9 +201,6 @@ export function createAgentOps(deps: AgentOpsDeps): AgentOps {
     ...(deps.web ? { web: deps.web } : {}),
     // Read images (top-level api.see): implementation from the UI layer (see learn/see); this file only wires
     ...(deps.see ? { see: deps.see } : {}),
-    // Role's read-only workflow plane: must be passed through to execute verbatim, otherwise apiAllow has the workflow group,
-    // but the sandbox cannot assemble workflow.list/get (the model reports 'no workflow api open')
-    ...(deps.workflow ? { workflow: deps.workflow } : {}),
     // execute channel's api group allow plane (agent-team division of labor, see agent/agentProfile):
     // not given = no limit (legacy convention for sub-agents / superdoc bridge)
     ...(deps.apiAllow ? { apiAllow: [...deps.apiAllow] } : {}),

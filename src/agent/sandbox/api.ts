@@ -20,7 +20,6 @@ import { wrapApi, imagesOf } from './wrap'
 import type { SandboxCall, SandboxOptions } from './types'
 import { installLearn } from './api/learn'
 import { installAgent } from './api/agent'
-import { installAgentAdmin } from './api/agentAdmin'
 import { installWeb } from './api/web'
 import { installBrowser } from './api/browser'
 import { installHost } from './api/host'
@@ -35,7 +34,6 @@ import { installPathList } from './api/pathList'
 import { installMcp } from './api/mcp'
 import { installClassroom } from './api/classroom'
 import { installDesign } from './api/design'
-import { installFileSpec } from './api/fileSpec'
 
 /** Trim the result to the cap: better to give the model a truncated segment than have it bounced back by 413 */
 export function clip(text: string, limit = MAX_RESULT_CHARS): string {
@@ -116,7 +114,6 @@ export function buildApi(opts: SandboxOptions, log: SandboxCall[] = []): BuiltAp
   }
 
   installAgent(api, opts, log)
-  installAgentAdmin(api, opts, log)
 
   // Learning-orchestration domain: exam / memory / schedule / method / wf / code / compact / delivery
   installLearn(api, opts, log)
@@ -156,8 +153,6 @@ export function buildApi(opts: SandboxOptions, log: SandboxCall[] = []): BuiltAp
   installClassroom(api, opts, log)
   // Document design domain: component.list / component.get / component.register / component.update / component.delete
   installDesign(api, opts, log)
-  // File-content generation spec library: fileSpec.list (list) / get (detailed schema) / validate (post-write self-check, work layer)
-  installFileSpec(api, opts, log)
 
   /*
    * Node universe (api.node): 11 flat value channels (list / search / get / create / update /

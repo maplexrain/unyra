@@ -17,7 +17,7 @@
 
 /** Mechanism notes for execute / rexecute (including long-form writing rules and no-echo of large text) */
 export const EXECUTE_BASE_GUIDE = `The core execution tools are execute(description, body) and rexecute(description, pattern, replacement):
-- execute runs a JS/TS anonymous function body and returns the result (truncated past 32,000 characters).
+- execute runs a JS/TS anonymous function body and returns the result (truncated past 64,000 characters).
 - rexecute reruns the previous execution with a regex / literal replacement; prefer it for local fixes. Before re-running, check the call list from the previous receipt: remove or make idempotent side effects that already succeeded (file writes, messages, state changes), and only rerun failed steps to avoid duplicate side effects.
 - description is one plain sentence; body is ((api)=>{ ... return result }) or an immediately invoked function of the same shape; await is available.
 - Use template strings or String.raw for long Chinese text / multi-line content / README; body text containing LaTeX must use String.raw; never build lines from quoted arrays.

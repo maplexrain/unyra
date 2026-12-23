@@ -68,13 +68,6 @@ export interface WorkCreateInput {
   nodeId?: string
 }
 
-export interface WorkSendWorkflowInput {
-  /** The workflow id claimed by the current Agent entity */
-  id: string
-  /** Parameters declared by the workflow; explicit null = optional parameters not specified; do not use Chinese placeholder substitutes */
-  params?: Record<string, string | number | null>
-}
-
 export interface WorkSendInput {
   /** Work session id (not the display name) */
   id: string
@@ -114,19 +107,13 @@ export interface WorkSendInput {
    * directly to the user.
    */
   replyMode?: ReplyMode
-  /**
-   * Attached workflow: after send, the work side assembles the template into a task with
-   * parameters. If that work already has an unsubmitted task, this send fails outright: no message
-   * lands, no round starts.
-   */
-  workflow?: WorkSendWorkflowInput
 }
 
 /** Structured error code raised by the work call: deterministic interception goes to the Runtime; the prompt no longer teaches the model to guess */
 export type WorkCallErrorCode =
   | 'WORK_FULL_IN_PROGRESS'
   | 'WORK_HAS_UNSUBMITTED_TASK'
-  /** Nothing given: text / refMessageIds / workflow all empty */
+  /** Nothing given: text / refMessageIds / messageId all empty */
   | 'WORK_SEND_EMPTY'
   /** refMessageIds / messageId given, but that message is not found in the current session (not "empty") */
   | 'WORK_REF_NOT_FOUND'

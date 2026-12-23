@@ -1,6 +1,6 @@
 /**
  * The **api prompt** for a role: the role layer only has the fixed execution base
- * (node / memory / tmp / web / work / chat / agent / delivery / workflow + see / ask / fetch /
+ * (node / memory / tmp / web / work / chat / agent / delivery + see / ask / fetch /
  * compact), plus a work capability summary (derived from WORK_API_PLANES, used only to judge
  * what work to dispatch).
  *
@@ -28,23 +28,21 @@ export const ROLE_TOOL_CAPABILITIES_GUIDE = [
   '- Top-level controls (`api.<name>`):',
   '  - `help()`: API overview',
   '  - `compact({ summary, tasks? })`: submit a context-handoff summary',
-  '  - `fetch(url | { url } | urls[], { maxChars? })`: fetch a web page as Markdown (`web.fetch` alias)',
+  '  - `fetch(url | { url } | urls[], { maxChars? })`: fetch a web page as Markdown (`web.fetch` alias; 5s default timeout)',
   '  - `see(url | "moji:static/<uuid>" | local path | base64 | { url?, base64?, mime?, name? } | { pdf?, page?, name? })`: view an image or a PDF page (attached to the next step)',
   '- `api.tmp` (node temporary variables): `set({ key, value, ttlMs? })` / `get(key)` / `has(key)` / `del(key)` / `list()` / `clear()`',
   '- `api.delivery` (delivery registration): `submit({ files?, sources? })` (rules in the delivery discipline below)',
   '- `api.web` (web): `fetch(url | { url })` (fetch a web page as Markdown); `search({ query, count?, contentMode? } | query, opts?)` (web search, snippets by default; use fetch for full text)',
   '- `api.agent` (roster): `list()` (list registered agents)',
-  '- `api.workflow` (read-only workflows): `list()` / `get(id)` (templates owned by the current Agent entity; parameters with `default` may be omitted; dispatch a match via `api.work.send({ workflow })`)',
   '- `api.memory` (this Agent\'s memory): `list({ type? })` / `context({ scope? })` / `get(uuid)` / `create({ type, title, keys?, content })` / `update(uuid, patch)` / `delete(uuid, { confirm? })`; type is only work (this goal) or long (cross-goal); not injected automatically — read proactively when needed',
-  '- `api.fileSpec` (content generation spec library; role sees the list only): `list()` (file types, extensions, suggested agent, one-line summary); `get(id)` / `validate(...)` are available only to work. Each spec\'s guide already includes the matching built-in workflow text (classroom / exam / superlab); on a file-content workflow instruction, call `api.workflow.get("file-content")` and forward it to the matching work with `api.work.send({ workflow })` — do not guess the spec or write files yourself',
   '- `api.node` (data tree; read-only in this session): `list()` (current goal structure) / `get(id | path)` (read node and content) / `search(pattern, { flags?, kind? })` (regex search title, body, tags); create / update / delete are work-only — dispatch work to change the tree',
-  '- `api.work` (work sessions): `list()` / `status(id)` / `create({ name? })` / `send({ id, refMessageIds?, text?, workflow?, history?, replyMode? })` / `stop(id)` / `kill(id)`; `id` is the addressing key, `name` is display-only',
+  '- `api.work` (work sessions): `list()` / `status(id)` / `create({ name? })` / `send({ id, refMessageIds?, text?, history?, replyMode? })` / `stop(id)` / `kill(id)`; `id` is the addressing key, `name` is display-only; pass `skill=<id>` in `text` when dispatching a skill from the injected skill index',
   '- `api.chat` (channel chat): `send({ channel, to?, cc?, mention?, text, title?, tags?, suggest?, messageId?, deliveryFrom?, attachments?, extra?, final?, silent?, replyMode? })`; `tags` are short visible message labels (1–3 concise tags in the user\'s language, each ≤16 chars, no `#`, max 5); `suggest` is next-step suggestions in the user\'s voice (rules in `<channel_rules>`)',
   '- `api.setting` (application settings): `list()` / `search(pattern)` (regex over module id, title, description and option fields) / `set(id, options, description?)`; look up the stable module id first, never guess ids or option keys',
   '',
   '### Delivery registration discipline',
   '- Keep the ledger truthful: files created / modified / deleted go into `files` one by one (`path` + `action`), and web pages actually read go into `sources` one by one (`title` + `http(s)` URL). If there are no sources, pass `sources: []`: local-only creation and edits to your own documents belong here; fabricated URLs are rejected by the sandbox immediately.',
-  '- Path format: `files[].path` is a real path only — `@docs/<nodeId>` for teaching documents, `@files/<file>` / `@goal/<file>` or an absolute file path for files; no title paths, bare uuids, type suffixes, or `@workspace` / `@workspaces` aliases. Optional `files[].title` is display-only (never resolves the target; teaching docs resolve the node title automatically). The content browser chooses how to open a path when clicked.',
+  '- Path format: `files[].path` is a real path only — `@docs/<nodeId>` for teaching documents and node-only artifacts without a local file (e.g. a `fileKind:"web"` source file node), `@files/<file>` / `@goal/<file>` or an absolute file path for files; no title paths, bare uuids, type suffixes, or `@workspace` / `@workspaces` aliases. Optional `files[].title` is display-only (never resolves the target; teaching docs resolve the node title automatically). The content browser chooses how to open a path when clicked.',
   '- Ledger granularity: the role ledger is per current turn; work delivery returns with `host.send({ delivery })`, and `deliveryFrom` forwards the full accumulated snapshot.',
 ].join('\n')
 
@@ -56,7 +54,7 @@ const COMPACT_WORK_GROUP_NOTES: Readonly<Record<string, string>> = {
   core: '`ask` blocks on a user form; `fetch` = `web.fetch` alias; `see` attaches the image / PDF page to your next step',
   tmp: 'all async (await); `get` returns `{ found, value }`',
   files: 'restricted aliases only (`@files/…`, `@goal/static/…`, granted dirs); see `<files_rules>`',
-  web: '`search` returns snippets by default (use `fetch` for full text); `fetch` has an 8s hard timeout',
+  web: '`search` returns snippets by default (use `fetch` for full text); `fetch` has a 5s default timeout',
   host: 'only outbound port; `kind`: delivery (default) | discuss | handoff; ledger rules in `<delivery_rules>`',
   node: '`create` / `update` need 1–3 tags; group topology via `help("group")`; path forms in `<files_rules>`',
   task: 'check `list()` first; flag each todo via `update`; `submit` once all are flagged',
@@ -130,7 +128,7 @@ export function workDelegationSectionFor(role: AgentProfileId): string {
     '',
     'Look up methods on work with `api.<group>.__help()`; you only decide whether to dispatch and to which work.',
     '',
-    'These domain APIs are not in the role\'s sandbox: the role only has `node.list / node.get / node.search` (read-only), `memory / tmp / web / work / chat / agent / delivery / workflow / setting` + top-level `see / fetch / compact` + `help`; fixed web access goes through `api.web.*` / `api.fetch`, and calling other domain methods directly will be rejected as "no such api" — only `api.work.create` / `api.work.send` may dispatch, never call directly. Work reports back with `api.host.send`.',
+    'These domain APIs are not in the role\'s sandbox: the role only has `node.list / node.get / node.search` (read-only), `memory / tmp / web / work / chat / agent / delivery / setting` + top-level `see / fetch / compact` + `help`; fixed web access goes through `api.web.*` / `api.fetch`, and calling other domain methods directly will be rejected as "no such api" — only `api.work.create` / `api.work.send` may dispatch, never call directly. Work reports back with `api.host.send`.',
   ]
     .filter((part) => part !== '')
     .join('\n')

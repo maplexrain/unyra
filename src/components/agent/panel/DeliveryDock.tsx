@@ -114,7 +114,9 @@ function measureLayout(root: HTMLElement | null): DockLayout {
   }
   const top = Math.max(hasRect ? rect!.top + 8 : 8, Math.min(previewTop, winH - 180))
   const bottom = hasRect ? rect!.bottom : winH
-  const maxHeight = Math.max(160, Math.min(bottom - top - 24, winH - top - 24))
+  // Clamp to the real remaining viewport height: a hard floor larger than the gap would push
+  // the list past the bottom edge on short windows instead of letting it scroll inside.
+  const maxHeight = Math.max(72, Math.min(bottom - top - 24, winH - top - 24))
   return { left, top, width, maxHeight }
 }
 
@@ -129,6 +131,8 @@ function measureDock(
   itemEls: Map<string, HTMLButtonElement>,
 ): DockMeasurements {
   const dockRect = dock.getBoundingClientRect()
+  const shellRect = dock.querySelector<HTMLElement>('.delivery-dock-shell')?.getBoundingClientRect()
+  const shellHeight = shellRect && shellRect.height > 1 ? shellRect.height : 0
   const headerEl = dock.querySelector<HTMLElement>('[data-delivery-dock-head-el]')
   const headerRect = headerEl?.getBoundingClientRect()
   const headOffset =
@@ -146,9 +150,11 @@ function measureDock(
     }
     itemBottom.set(item.key, Math.max(headerBase, cursor))
   })
-  const fullBottom = items.length > 0
-    ? Math.max(headerBase, ...Array.from(itemBottom.values()))
-    : headerBase
+  const fullBottom = Math.max(
+    headerBase,
+    shellHeight,
+    items.length > 0 ? Math.max(...Array.from(itemBottom.values())) : 0,
+  )
   return { headerBottom: headerBase, itemBottom, fullBottom }
 }
 
@@ -321,6 +327,25 @@ export const DeliveryDock = memo(function DeliveryDock({
       }
       return
     }
+    /*
+     * The dock can receive late-registered rows while open (for example file rows resolve their
+     * preview descriptors asynchronously). Those keys were absent from the initial entrance
+     * measurement, so without reconciliation they render immediately at their final position
+     * and never grow the backdrop — visually overflowing below the rounded rail.
+     */
+    const measuredKeys = measureRef.current?.itemBottom
+    const hasUnmeasured = snap.items.some((item) => !measuredKeys?.has(item.key))
+    if (!pendingEnterRef.current && !closing && hasUnmeasured) {
+      const reconciled = measureDock(dock, snap.items, itemElsRef.current)
+      measureRef.current = reconciled
+      const all = new Set(snap.items.map((item) => item.key))
+      arrivedRef.current = all
+      setArrivedKeys(all)
+      setBackdropHeight((prev) =>
+        Math.min(layout.maxHeight, Math.max(prev ?? 0, reconciled.fullBottom)),
+      )
+      return
+    }
     if (!closing || !pendingLeaveRef.current) return
     pendingLeaveRef.current = false
     cancelAnims()
@@ -386,6 +411,18 @@ export const DeliveryDock = memo(function DeliveryDock({
     endFlight,
     startFlightWindow,
   ])
+
+  // Once every row has landed, snap the backdrop to the measured rail height so font/layout
+  // shifts during the stagger cannot leave the last rows sticking out below the rounded card.
+  useEffect(() => {
+    if (!open || closing || !snap || !layout || backdropHeight == null) return
+    if (!snap.items.every((item) => arrivedKeys.has(item.key))) return
+    const dock = dockRef.current
+    if (!dock) return
+    const measured = measureDock(dock, snap.items, itemElsRef.current)
+    const target = Math.min(layout.maxHeight, measured.fullBottom)
+    setBackdropHeight((prev) => (prev != null && Math.abs(prev - target) < 1 ? prev : target))
+  }, [open, closing, snap, layout, backdropHeight, arrivedKeys])
 
   useEffect(() => {
     if (!open) return

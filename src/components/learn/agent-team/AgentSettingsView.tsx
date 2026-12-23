@@ -10,11 +10,9 @@
  * - Memory: long-term and work memory attached to the entity;
  * - Execute API: role execution surface + the derived work surface;
  * - MCP: this agent's own MCP server list (the material for work's api.mcp);
- * - Skills: skill list under `agents/{id}/skills/` (read-only + rescan);
- * - Workflows: global registry + this Agent's referenced claims;
- * - Prompt: system prompt files;
- * - File spec: browse page of the content-generation spec library (the registry behind the
- *   "content generation" button).
+ * - Skills: external skills under `agents/{id}/skills/` plus built-in read-only skills under
+ *   `@unyra/skills/` (workflows and content-generation guides all live as built-in skills);
+ * - Prompt: system prompt files.
  *
  * This is **two datasets, two pages** from the "global agents" pagination in the settings page
  * (components/AgentSettingsPanel, which manages cross-agent mechanisms such as permissions,
@@ -24,7 +22,6 @@
 
 import { useState } from 'react'
 import {
-  BookOpen,
   Brain,
   CalendarClock,
   Code2,
@@ -37,7 +34,6 @@ import {
   RotateCcw,
   SlidersHorizontal,
   Sparkles,
-  Workflow,
 } from 'lucide-react'
 import type { AgentProfile, AgentProfileId } from '../../../agent/agentProfile'
 import { isBuiltinAgentId } from '../../../agent/agentProfile'
@@ -56,10 +52,8 @@ import { MemoryTab } from './agentSettings/MemoryTab'
 import { ExecuteApiTab } from './agentSettings/ExecuteApiTab'
 import { McpTab } from './agentSettings/McpTab'
 import { SkillTab } from './agentSettings/SkillTab'
-import { WorkflowsTab } from './agentSettings/WorkflowsTab'
 import { PromptTab } from './agentSettings/PromptTab'
 import { StrategyTab } from './agentSettings/StrategyTab'
-import { FileSpecTab } from './agentSettings/FileSpecTab'
 import { AgentScheduleTab } from './agentSettings/AgentScheduleTab'
 
 export interface AgentSettingsViewProps {
@@ -96,9 +90,7 @@ type TabKey =
   | 'api'
   | 'mcp'
   | 'skill'
-  | 'workflow'
   | 'prompt'
-  | 'filespec'
   | 'schedule'
 
 const TABS: Array<{ key: TabKey; label: string; icon: typeof Info }> = [
@@ -109,9 +101,7 @@ const TABS: Array<{ key: TabKey; label: string; icon: typeof Info }> = [
   { key: 'api', label: 'Execute API', icon: Code2 },
   { key: 'mcp', label: 'MCP', icon: Plug },
   { key: 'skill', label: '技能', icon: Sparkles },
-  { key: 'workflow', label: '工作流', icon: Workflow },
   { key: 'prompt', label: '提示词', icon: FileText },
-  { key: 'filespec', label: '内容生成说明', icon: BookOpen },
   { key: 'schedule', label: '定时启动', icon: CalendarClock },
 ]
 
@@ -229,14 +219,6 @@ export function AgentSettingsView({
           )}
           {tab === 'mcp' && <McpTab agentId={agentId as AgentProfileId} onToast={onToast} />}
           {tab === 'skill' && <SkillTab agentId={agentId as AgentProfileId} />}
-          {tab === 'workflow' && (
-            <WorkflowsTab
-              agentId={agentId as AgentProfileId}
-              profile={entity.profile}
-              settings={entitySettings}
-              onChange={onChange}
-            />
-          )}
           {tab === 'prompt' && (
             <PromptTab
               agentId={agentId as AgentProfileId}
@@ -248,7 +230,6 @@ export function AgentSettingsView({
               onOpenPromptFile={onOpenPromptFile}
             />
           )}
-          {tab === 'filespec' && <FileSpecTab />}
           {tab === 'schedule' && (
             <AgentScheduleTab agentId={agentId as AgentProfileId} goals={goals} />
           )}

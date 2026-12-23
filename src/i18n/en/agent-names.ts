@@ -4,7 +4,6 @@ const agentNames: Record<string, string> = {
   '助理龟': 'AssistantTurtle',
   '做题龟': 'QuizTurtle',
   '设计龟': 'DesignTurtle',
-  '女娲龟': 'NuwaTurtle',
   '对话气泡': 'Speech bubble',
   '导师帽': 'Tutor cap',
   '机器人': 'Robot',

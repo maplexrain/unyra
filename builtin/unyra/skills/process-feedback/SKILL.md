@@ -1,0 +1,60 @@
+---
+name: Process Feedback
+description: "For process feedback / retrospective / harness reports: one self-report and one role-work alignment per work, then a timeline + info/time audit report."
+aliases: process feedback, workflow feedback, environment feedback, retrospective, harness feedback
+---
+
+# Process Feedback
+
+Use for retrospective reports on misleading prompts/schemas/receipts, contract conflicts, waits, retries, or slowdown. Never edit product code or content.
+
+## Hard rules
+
+1. Cite message/tool/receipt/file/node/timestamp; copy timestamps verbatim from receipts/files — never retype from memory or convert timezones by hand; label guesses with basis.
+2. N works → N `self/<workId>.md` + N `align/<workId>.md`; exclude this work unless it ran the reviewed task; never merge/rename/fabricate; missing works get exact id + reason.
+3. Work-layer lacks `api.work`: role writes the exact target `workId` in every `work.send`; work copies it verbatim into its header and both filenames (no `work-main`).
+4. Each work writes its self-report, then an alignment file after a dedicated role alignment reply (dispatch ≠ alignment); role writes no files; keep work/role claims separate and preserve conflicts.
+5. No double-asterisk bold; quote code/components with real triple-backtick fences, never `@@BT@@` placeholders.
+6. Never hijack an open task: follow it first or add a feedback todo; create a task only when none is open.
+7. Audits: four info kinds; elapsed+basis / critical path / external-vs-harness; keep decision-critical fields; each fix gives saved I/O or time + basis + verification; never trade correctness/read-back/privacy/safety for speed.
+
+## Flow
+
+### 0. Task and run folder
+
+`api.task.list()`; open task (`status === "open"`) → `api.task.add`, none (null or submitted history) → `api.task.create({ title: 'Process Feedback', todos: ['inventory', 'self-reports', 'alignment', 'synthesize', 'audit', 'write', 'deliver'] })`. Run id `<slug>-<YYYYMMDD-HHmm>` (slug ≤24, spaces→`-`); `runDir=@files/process-feedback/<runId>`; final `<runDir>/REPORT.md` (never double the `process-feedback-` prefix). Read `references/collection-brief.md`; replace its placeholders; write `<runDir>/BRIEF.md`; verify with `api.files.stat` (bytes > 0).
+
+### 1. Ask role to orchestrate materials
+
+Read `references/role-request.md`, replace its placeholders, send one `api.host.send({ kind: "discuss", text })`, end turn (no report yet). The host pauses forced wakes while waiting — do not re-ask or synthesize on early wakes.
+
+### 2. Collect self-reports and alignment files
+
+Store `feedback.works` in `api.tmp`: `{id,name,role,did,selfPath,alignPath,status}` using exact ids from the role reply or `api.work.*`. Verify `self/` and `align/` with `api.files.list` + `api.files.stat` (exists, >0 bytes). Missing slot → one chase `host.send({kind:"discuss",text})` naming missing ids/paths, end turn. A file without a dedicated role alignment reply is `alignment_missing`, not `aligned`; never fabricate.
+Forced wake ≠ reply: on a wake only check files/messages for newer material; no reply → wait again. Wait ≥10 minutes from your discuss send or last chase before synthesizing; if nothing arrived (or 5/5 cap reached), synthesize existing files, mark the rest unavailable, record gaps, deliver.
+
+### 3. Read materials and build ledgers
+
+Read every self-report and alignment fully; if folded, continue with `offset` (and `maxBytes`, not `maxChars`). Build in `api.tmp`:
+- `feedback.events`: `{ seq, time, layer: user|role|work:<id>|tool|ui, event, evidence, source, judgement }`.
+- `feedback.info`: `{ kind: unnecessary|repeated|optimize|missing, info, where, count, evidence, cost, fix, accuracy }`.
+- `feedback.time`: `{ seq, stage, workId?, start, end, elapsed, basis: measured|turn-count|call-count|unknown, waitedOn, avoidable, evidence, fix, expectedSaving }`; count overlapping waits once; none → say so + audited stages.
+Tool receipts strongest; work-only claims label "work self-report"; role-only "role self-report"; conflicts keep both and point to alignment.
+
+### 4. Attribute, grade, analyze
+
+P0 blocked/wrong data/rescue; P1 wasted turns/long wait/wrong choice/contract conflict; P2 efficiency/observability/copy/defaults. Per issue: symptom, evidence, expected, actual, why counterintuitive, misleading source, fix layer, impact, time impact (or unquantified), suggestion; keep counterintuitive/misleading separate. Sections 6–7 per template: four info kinds, counterfactual, 3–5 fixes with I/O saved/accuracy; critical path, external/harness split, overhead, top 3–5 time fixes (saving/verification; none → "no avoidable delay observed").
+
+### 5. Write
+
+Read `references/feedback-template.md` once, write `<runDir>/REPORT.md` with `api.files.write`; verify `api.files.stat` (bytes > 0); retry once else report honestly. Reuse the same path when rewriting.
+
+### 6. Deliver
+
+Flag todos → `api.task.submit()` → `api.host.send({ text, internalNotes, delivery: { files: [final + every existing self/align file with notes 'Process feedback' / 'Work self-report: <id>' / 'Work–role alignment: <id>'], sources: [] } })`. Delivery paths must be actual `@files/...` (or absolute), never `@workspaces/...`; verify with `api.files.stat`; resending existing paths re-attaches them (`deduped:true`) — do not switch paths or recreate files. Text: final path; coverage N/N/N + missing; top 3–5 P0/P1 fixes; top info action; top time fix + saving/basis; alignment gaps. Do not send an earlier `kind:"delivery"` for a self-report/alignment file while other todos remain open — write those files, continue the remaining todos, and send the single final delivery only after `api.task.submit()`; if you accidentally do, the task stays open with `taskKeptOpen:true` and you must continue it.
+
+## Quality gate
+
+- Every work has self-report + alignment or a missing slot with exact id + reason; every issue cites work id + evidence; source labels and conflicts preserved; alignment reply trace recorded.
+- Timeline covers all works, waits/retries; elapsed/critical path has basis or "wall-clock unavailable"; external/harness split; time sinks have saving + verification.
+- Four info kinds concluded; fixes state I/O saved + accuracy; estimates marked; no double-asterisk bold or `@@BT@@`; final file read back; delivery paths match.

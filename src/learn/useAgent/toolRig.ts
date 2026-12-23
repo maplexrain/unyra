@@ -20,8 +20,6 @@ import { agentRuntimeApiAllow, agentRuntimeApiMethods, apiAdditionsOf, baseVoice
 import { mcpServersOf } from '../../agent/mcpConfig'
 import { agentEntityOf } from '../../agent/entity'
 import { storageRoot, userAbsPrefix } from '../../lib/storage'
-import { createAgentAdminOps } from '../../agent/externalAgentAdmin'
-import { createWorkflowReadOps } from '../../agent/workflow/read'
 import { applyAskToProfile, learnSandboxOps, type AgentRunTarget, type AgentUiDeps } from '../agent/sandboxOps'
 import { createMemoryOps, personalMemoryOf } from '../memory'
 import { createAgentScheduleOps } from '../roleWork/agentScheduleOps'
@@ -165,8 +163,6 @@ export function rigTurnTools(io: {
     apiMethods: agentRuntimeApiMethods(baseVoice),
     // Foreground-layer marker: out-of-bounds calls return FOREGROUND_RESTRICTED + an alternative path (see sandbox/execute)
     foreground: true,
-    // The workflow read-only surface reads the references/claims mounted on the current Agent entity, not a static array looked up by role
-    workflow: createWorkflowReadOps(roleEntity),
     ...(afterNodeEdit ? { afterNodeEdit } : {}),
     /*
      * App path registry: what is given are **functions**, and api.pathlist computes each entry only
@@ -244,8 +240,6 @@ export function rigTurnTools(io: {
     foreground: undefined,
     ...(examTool ? { exam: examTool } : {}),
     ...(browserTool ? { browser: browserTool } : {}),
-    // Nvwa-only: the external-agent management surface enters only the work sandbox she dispatches; an external Agent whose baseRole is nvwa still cannot get it
-    ...(voice === 'nvwa' && !profile.external ? { agentAdmin: createAgentAdminOps() } : {}),
   }
   workManager.setTurn({
     sandbox: workSandboxBase,
@@ -265,12 +259,17 @@ export function rigTurnTools(io: {
       const deps = examDeps?.(nodeId, wfParams)
       return deps ? makeExamTool(deps) : undefined
     },
-    tmpFor: (nodeId) => () => ({
-      nodeId,
-      entries: tmpEntriesOf(getLatest(), nodeId),
-      onChange: (next) => set(withTmpEntries(getLatest(), nodeId, next)),
-      read: () => tmpEntriesOf(getLatest(), nodeId),
-    }),
+    tmpFor: (nodeId, workId) => () => {
+      // Work tmp is isolated per work: concurrent process-feedback / sibling works bound to the
+      // same goal or node must never overwrite each other's scratch keys.
+      const scopeId = workId ? 'work:' + workId : nodeId
+      return {
+        nodeId: scopeId,
+        entries: tmpEntriesOf(getLatest(), scopeId),
+        onChange: (next) => set(withTmpEntries(getLatest(), scopeId, next)),
+        read: () => tmpEntriesOf(getLatest(), scopeId),
+      }
+    },
     ask: (workId, form, signal) =>
       workAskRef.current?.(workId, form, signal) ??
       Promise.resolve({ ok: false, content: 'This host is not connected to the work ask channel.' }),

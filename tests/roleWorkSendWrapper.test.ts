@@ -6,14 +6,12 @@ import type { WorkSendInput } from '../src/agent/roleWork/types'
 /**
  * Regression for the role's work.send wrapper.
  *
- * The real execution path is: role model -> sandbox api.work.send (parameter cleaning
- * here) -> host WorkManager. Earlier tests called WorkManager directly, missing the
- * wrapper's old validation that accepts only text/messageId; as a result, when a role
- * declared a workflow it was rejected before reaching the manager, so the task was never
- * created.
+ * Workflows are built-in skills now: work.send only carries text / refMessageIds / messageId.
+ * A stale `workflow` field must be rejected as an empty dispatch instead of silently creating
+ * a task through the removed workflow API.
  */
 describe('role 的 work.send 外壳', () => {
-  it('只声明 workflow 也能通过，并把 id / params 原样交给 WorkManager', async () => {
+  it('text 原样交给 WorkManager', async () => {
     const api: Record<string, unknown> = {}
     const send = vi.fn(async (input: WorkSendInput) => ({ ok: true, id: input.id, mode: 'started' }))
     const work = {
@@ -28,17 +26,14 @@ describe('role 的 work.send 外壳', () => {
 
     const res = (await ((api.work as Record<string, unknown>).send as (input: unknown) => Promise<unknown>)({
       id: 'w-1',
-      workflow: { id: 'learning-path', params: { topic: '微积分入门' } },
+      text: 'skill=workflow-teach-node topic=导数',
     })) as { ok: boolean }
 
     expect(res.ok).toBe(true)
-    expect(send).toHaveBeenCalledWith({
-      id: 'w-1',
-      workflow: { id: 'learning-path', params: { topic: '微积分入门' } },
-    })
+    expect(send).toHaveBeenCalledWith({ id: 'w-1', text: 'skill=workflow-teach-node topic=导数' })
   })
 
-  it('workflow 缺失 id 时不放行', async () => {
+  it('只带旧 workflow 字段不再放行，返回 WORK_SEND_EMPTY 且不触发发送', async () => {
     const api: Record<string, unknown> = {}
     const send = vi.fn(async () => ({ ok: true }))
     installRoleWork(
@@ -49,11 +44,11 @@ describe('role 的 work.send 外壳', () => {
 
     const res = (await ((api.work as Record<string, unknown>).send as (input: unknown) => Promise<unknown>)({
       id: 'w-1',
-      workflow: {},
-    })) as { ok: boolean; error?: string }
+      workflow: { id: 'learning-path', params: { topic: '微积分入门' } },
+    })) as { ok: boolean; code?: string; error?: string }
 
     expect(res.ok).toBe(false)
-    // An empty assignment uniformly returns WORK_SEND_EMPTY; the copy points to the new protocol (verbatim passes via refMessageIds, the old messageId alias is retired)
+    expect(res.code).toBe('WORK_SEND_EMPTY')
     expect(res.error).toContain('refMessageIds')
     expect(send).not.toHaveBeenCalled()
   })

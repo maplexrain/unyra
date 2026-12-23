@@ -14,13 +14,16 @@ export function installWeb(api: Record<string, unknown>, opts: SandboxOptions, l
   // Web search and page fetch (based on the official DeepSeek Search API and Fetch API)
   if (opts.web) {
     const web = opts.web
-    const fetchOne = async (item: unknown): Promise<unknown> => {
+    const fetchOne = async (item: unknown, fallbackTimeoutMs?: number): Promise<unknown> => {
       let url = ''
+      let timeoutMs = fallbackTimeoutMs
       if (typeof item === 'string') {
         url = item.trim()
       } else if (item && typeof item === 'object') {
         const obj = item as Record<string, unknown>
         url = asText(obj.url ?? obj.link ?? obj.href).trim()
+        const own = Number(obj.timeoutMs ?? obj.timeout)
+        if (Number.isFinite(own) && own > 0) timeoutMs = own
       }
       if (!url) {
         return {
@@ -30,7 +33,11 @@ export function installWeb(api: Record<string, unknown>, opts: SandboxOptions, l
           error: 'fetch requires a valid url, e.g. api.fetch({ url: "https://..." }) or api.fetch("https://...")',
         }
       }
-      return web.fetch(item && typeof item === 'object' ? { ...(item as Record<string, unknown>), url } : { url })
+      return web.fetch({
+        ...(item && typeof item === 'object' ? (item as Record<string, unknown>) : {}),
+        url,
+        ...(timeoutMs ? { timeoutMs } : {}),
+      })
     }
     /** maxChars truncation: strictly no more than maxChars; truncation info recorded in metadata */
     const clipContent = (maxChars: number | undefined) => (r: unknown): unknown => {
@@ -55,6 +62,7 @@ export function installWeb(api: Record<string, unknown>, opts: SandboxOptions, l
     const handleFetch = async (args: unknown[]): Promise<unknown> => {
       const options = args[1] && typeof args[1] === 'object' ? (args[1] as Record<string, unknown>) : {}
       const maxChars = typeof options.maxChars === 'number' && options.maxChars > 0 ? Math.floor(options.maxChars) : undefined
+      const timeoutMs = typeof options.timeoutMs === 'number' && options.timeoutMs > 0 ? options.timeoutMs : undefined
       const clip = clipContent(maxChars)
       if (Array.isArray(args[0])) {
         const items = args[0]
@@ -65,7 +73,7 @@ export function installWeb(api: Record<string, unknown>, opts: SandboxOptions, l
         const results = await Promise.all(
           items.map(async (item) => {
             try {
-              return await fetchOne(item).then(clip)
+              return await fetchOne(item, timeoutMs).then(clip)
             } catch (err) {
               return { ok: false, title: '', content: '', error: err instanceof Error ? err.message : String(err) }
             }
@@ -73,7 +81,7 @@ export function installWeb(api: Record<string, unknown>, opts: SandboxOptions, l
         )
         return { ok: true, results }
       }
-      return fetchOne(args[0]).then(clip)
+      return fetchOne(args[0], timeoutMs).then(clip)
     }
     // Supports both api.fetch and api.web.fetch
     // The top-level fetch is a shortcut alias for web.fetch: the prompt teaches api.fetch, do not remove it

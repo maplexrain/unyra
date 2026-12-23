@@ -23,6 +23,20 @@
  */
 export type UpdateChannel = 'stable' | 'beta'
 
+/** Result of the on-demand network speed test (speeds are bytes per second). */
+export interface UpdateSpeedTestResult {
+  /** Download throughput in bytes per second */
+  downloadBps?: number
+  /** Upload throughput in bytes per second */
+  uploadBps?: number
+  /** Failure reason when download could not be measured */
+  downloadError?: string
+  /** Failure reason when upload could not be measured */
+  uploadError?: string
+  /** Combined error when both directions failed */
+  error?: string
+}
+
 /**
  * Which phase auto-update is in. Deciding, networking and downloading all happen in the main
  * process (see electron/update.ts); the renderer only draws the state it is handed and says

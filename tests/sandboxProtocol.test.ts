@@ -335,17 +335,10 @@ describe('真 Worker 协议：编排回执不得含不可克隆值', () => {
   })
 })
 
-describe('role 工作流只读面的真实装配', () => {
-  it('createAgentOps 会把 workflow 透传到 buildApi，而不是只在 execute 的 options 里存在', async () => {
+describe('workflow / fileSpec 只读面已随 skill 化移除', () => {
+  it('createAgentOps 不再装配 workflow/fileSpec 组', async () => {
     let s = baseStore() as LearnStore
     const first = s.nodes[0]
-    const def = {
-      id: 'probe-flow',
-      name: '探针工作流',
-      description: '只读面接线',
-      params: [{ name: 'docId', description: '文档 id' }],
-      todoList: ['读取 {{docId}}'],
-    }
     const ops = createAgentOps({
       getLatest: () => s,
       set: (n: LearnStore) => {
@@ -353,15 +346,9 @@ describe('role 工作流只读面的真实装配', () => {
       },
       nodeId: () => first.id,
       goalId: () => s.goals[0].id,
-      workflow: {
-        list: () => [def],
-        get: (id: string) => (id === def.id ? def : null),
-      },
     })
     const { api } = buildApi(ops as unknown as SandboxOptions)
-    const workflow = api.workflow as { list: () => unknown; get: (id: string) => unknown }
-    expect(workflow, 'workflow 组没装进沙箱').toBeTruthy()
-    expect(await workflow.list()).toEqual({ ok: true, workflows: [def] })
-    expect(await workflow.get(def.id)).toEqual({ ok: true, workflow: def })
+    expect(api.workflow).toBeUndefined()
+    expect(api.fileSpec).toBeUndefined()
   })
 })

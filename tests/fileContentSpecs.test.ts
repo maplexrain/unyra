@@ -1,9 +1,8 @@
 /**
- * File content generation spec library: list/detail layering, empty-shell detection, and
- * API registration.
+ * File content generation spec library: UI catalogue + reference-driven built-in skills.
+ * The old fileSpec / workflow APIs are retired: validation is returned on files.write / files.edit.
  */
 import { describe, expect, it } from 'vitest'
-import { installFileSpec } from '../src/agent/sandbox/api/fileSpec'
 import {
   fileContentSpecIdOfNode,
   fileContentTaskText,
@@ -13,10 +12,9 @@ import {
 } from '../src/learn/fileContent/specs'
 import { agentRuntimeApiAllow, agentRuntimeApiMethods, workRuntimeApiAllow } from '../src/agent/agentProfile'
 import { buildWorkSystem } from '../src/learn/ai/workSystem'
+import { builtinSkillsForAgent } from '../src/agent/builtinSkills'
+import { validateFileContent } from '../src/learn/fileContent/validators'
 import type { NodeRecord } from '../src/learn/v4/types'
-
-const api = {}
-installFileSpec(api, null as never, [])
 
 function node(overrides: Record<string, unknown> = {}): NodeRecord<'file'> {
   return {
@@ -99,36 +97,15 @@ describe('fileContentSpecs', () => {
   })
 })
 
-describe('fileSpec API 分层', () => {
-  it('api 注册了 list / get / validate', async () => {
-    expect(typeof (api as Record<string, { list: Function; get: Function; validate: Function }>).fileSpec.list).toBe('function')
-    expect(typeof (api as Record<string, { list: Function; get: Function; validate: Function }>).fileSpec.get).toBe('function')
-    expect(typeof (api as Record<string, { list: Function; get: Function; validate: Function }>).fileSpec.validate).toBe('function')
-    const listed = await (api as { fileSpec: { list: () => Promise<{ specs: unknown[] }> } }).fileSpec.list()
-    expect(listed.specs.length).toBe(3)
-    const got = await (
-      api as { fileSpec: { get: (x: { id: string }) => Promise<{ spec: { id: string } }> } }
-    ).fileSpec.get({ id: 'exam' })
-    expect(got.spec.id).toBe('exam')
-    const byString = await (
-      api as { fileSpec: { get: (x: string) => Promise<{ spec: { id: string } }> } }
-    ).fileSpec.get('classroom')
-    expect(byString.spec.id).toBe('classroom')
-  })
-
-  it('validate 能拦下空卷，放过有题目的合法卷', async () => {
-    const validate = (api as {
-      fileSpec: {
-        validate: (x: { id: string; content: string }) => Promise<{ ok: boolean; errors?: string[]; stats?: Record<string, number> }>
-      }
-    }).fileSpec.validate
-    const empty = await validate({ id: 'exam', content: '<exam version="1" kind="quiz" level="easy"></exam>' })
+describe('fileSpec / workflow 已从 agent API 退役', () => {
+  it('validateFileContent 仍拦下空卷、放过有题目的合法卷', () => {
+    const empty = validateFileContent('exam', '<exam version="1" kind="quiz" level="easy"></exam>')
     expect(empty.ok).toBe(false)
-    expect(empty.errors?.join('\n')).toContain('No questions parsed')
+    expect(empty.errors.join('\n')).toContain('No questions parsed')
 
-    const valid = await validate({
-      id: 'exam',
-      content: `<exam version="1" kind="quiz" level="easy" minutes="10">
+    const valid = validateFileContent(
+      'exam',
+      `<exam version="1" kind="quiz" level="easy" minutes="10">
   <question id="q1" type="single" points="1">
     <stem><![CDATA[$1+1$ 等于？]]></stem>
     <option id="A"><![CDATA[1]]></option>
@@ -137,17 +114,32 @@ describe('fileSpec API 分层', () => {
     <rubric><![CDATA[直接相加]]></rubric>
   </question>
 </exam>`,
-    })
+    )
     expect(valid.ok).toBe(true)
     expect(valid.stats?.questions).toBe(1)
   })
 
-  it('role 只有清单，work 能拿详情与校验器', () => {
-    expect(agentRuntimeApiAllow('tutor')).toContain('fileSpec')
-    expect(agentRuntimeApiMethods('tutor').fileSpec).toEqual(['list'])
-    expect(workRuntimeApiAllow('tutor')).toContain('fileSpec')
+  it('权限面与提示词不再包含 fileSpec / workflow API', () => {
+    expect(agentRuntimeApiAllow('tutor')).not.toContain('fileSpec')
+    expect(agentRuntimeApiAllow('tutor')).not.toContain('workflow')
+    expect(agentRuntimeApiMethods('tutor')).not.toHaveProperty('fileSpec')
+    expect(workRuntimeApiAllow('tutor')).not.toContain('fileSpec')
+    expect(workRuntimeApiAllow('tutor')).not.toContain('workflow')
     const prompt = buildWorkSystem('tutor')
-    expect(prompt).toContain('<file_content_rules>')
-    expect(prompt).toContain('api.fileSpec.validate')
+    expect(prompt).not.toContain('<file_content_rules>')
+    expect(prompt).not.toContain('api.fileSpec')
+    expect(prompt).not.toContain('api.workflow')
+  })
+
+  it('内容生成说明迁入 content-generation skill 正文按需读取，校验走文件写入回执', () => {
+    for (const agent of ['designer', 'examiner'] as const) {
+      const skill = builtinSkillsForAgent(agent).find((s) => s.dirName === 'content-generation')
+      expect(skill?.absDir).toBe(`@unyra/agents/${agent}/skills/content-generation`)
+      expect(skill?.body).toContain('validation')
+      expect(skill?.body).toContain('references/')
+      expect(skill?.body).not.toContain('api.fileSpec')
+    }
+    // Content-generation is agent-owned, not visible to the tutor
+    expect(builtinSkillsForAgent('tutor').some((s) => s.dirName === 'content-generation')).toBe(false)
   })
 })

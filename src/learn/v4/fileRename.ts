@@ -174,27 +174,42 @@ export async function renameFileNodeInStore(
   const oldName = fileNameFromPath(url) || (oldAbs.split(/[\\/]/).pop() ?? '')
   const desiredName = renameTitleToFileName(value, oldName)
   let newAbs = joinDir(oldAbs, desiredName)
-  if (normalizedPath(newAbs) !== normalizedPath(oldAbs)) {
+  const willMove = normalizedPath(newAbs) !== normalizedPath(oldAbs)
+  if (willMove) {
     try {
-      newAbs = await uniqueTargetPath(newAbs)
+      const [oldStat, destStat] = await Promise.all([
+        native().files.stat(oldAbs),
+        native().files.stat(newAbs),
+      ])
+      const oldExists = oldStat.ok && oldStat.exists !== false
+      const destExists = destStat.ok && destStat.exists !== false
+      if (!oldExists) {
+        // A concurrent sync may already have completed the same rename. If the destination exists,
+        // adopt it instead of failing with a misleading "file is gone" error.
+        if (!destExists) {
+          return { ok: false, error: '磁盘上的文件已经不在了，无法改名；请重新选择文件' }
+        }
+      } else {
+        if (destExists) newAbs = await uniqueTargetPath(newAbs)
+        const moved = await native().files.move(oldAbs, newAbs)
+        if (!moved.ok) {
+          // Move raced with another sync: accept if the source is gone and the destination is now there.
+          const [afterOld, afterDest] = await Promise.all([
+            native().files.stat(oldAbs),
+            native().files.stat(newAbs),
+          ])
+          const oldGone = !afterOld.ok || afterOld.exists === false
+          const destThere = afterDest.ok && afterDest.exists !== false
+          if (!(oldGone && destThere)) {
+            return { ok: false, error: `改名失败：无法移动「${oldName}」${moved.error ? '：' + moved.error : ''}` }
+          }
+        }
+      }
     } catch (err) {
       return { ok: false, error: err instanceof Error ? err.message : '无法生成新文件名' }
     }
   }
   const newName = newAbs.split(/[\\/]/).pop() ?? desiredName
-
-  if (normalizedPath(newAbs) !== normalizedPath(oldAbs)) {
-    try {
-      const stat = await native().files.stat(oldAbs)
-      if (!stat.ok || stat.exists === false) {
-        return { ok: false, error: '磁盘上的文件已经不在了，无法改名；请重新选择文件' }
-      }
-    } catch {
-      return { ok: false, error: '读取原文件失败，无法改名' }
-    }
-    const moved = await native().files.move(oldAbs, newAbs)
-    if (!moved.ok) return { ok: false, error: `改名失败：无法移动「${oldName}」${moved.error ? '：' + moved.error : ''}` }
-  }
 
   // The `@files` manifest follows the rename; on failure move the file back, keeping disk and manifest in agreement
   if (parseAlias(url)?.alias === 'files') {

@@ -594,21 +594,19 @@ export async function methodAndSdocTests() {
  * next trigger would be confused.
  */
 /**
- * New workflow / task behavior probes.
+ * Task and retired-workflow behavior probes.
  *
- * This guards two things invisible in the UI: role can only read workflow definitions, not create /
- * trigger in the sandbox; the work's task adds/removes/edits by index, and submit must be rejected
- * unless all are completed, unless force is used.
+ * Workflow definitions and file-content specs are built-in skills now, so the old workflow /
+ * fileSpec API groups must be absent; the work task adds/removes/edits by index, and submit
+ * must be rejected unless all are completed, unless force is used.
  */
 export async function workflowTests() {
   const h = harness(baseStore(), childId)
 
-  const listed = await h.run('((api)=>{ return await api.workflow.list() })')
-  ok(listed.ok && listed.content.includes('probe-flow') && listed.content.includes('todoList'), 'workflow.list 回本 agent 注册表', listed.content.slice(0, 200))
-  const got = await h.run('((api)=>{ return await api.workflow.get("probe-flow") })')
-  ok(got.ok && got.content.includes('docId') && got.content.includes('{{docId}}'), 'workflow.get 回参数与 todo 模板', got.content.slice(0, 200))
-  const missing = await h.run('((api)=>{ return await api.workflow.get("missing") })')
-  ok(!missing.ok && missing.content.includes('No registered workflow'), 'workflow.get 对未注册 id 明确报错', missing.content.slice(0, 160))
+  const retired = await h.run('((api)=>{ return await api.workflow.list() })')
+  ok(!retired.ok, 'workflow API 已移除（工作流已重构为内置 skill）', retired.content.slice(0, 200))
+  const retiredSpec = await h.run('((api)=>{ return await api.fileSpec.list() })')
+  ok(!retiredSpec.ok, 'fileSpec API 已移除（内容生成说明已重构为内置 skill）', retiredSpec.content.slice(0, 200))
 
   const created = await h.run('((api)=>{ return await api.task.create({ title: "探针任务", todos: ["第一步", "第二步"] }) })')
   ok(created.ok && created.content.includes('探针任务') && created.content.includes('第一步'), 'task.create 建 task 与 todo', created.content.slice(0, 200))

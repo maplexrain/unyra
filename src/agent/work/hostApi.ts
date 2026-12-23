@@ -114,19 +114,28 @@ export function createWorkHostApi(workId: string, deps: WorkHostApiDeps): HostSa
 
       const now = Date.now()
       let taskAutoSubmitted = false
-      let autoClosedIndexes: number[] = []
+      let taskKeptOpen = false
+      let remainingTodoIndexes: number[] = []
       if (kind === 'delivery') {
         deps.markDelivered(workId)
         deps.patch(workId, (w) => {
           /*
-           * A final delivery ends the current task: leaving it open would block the role's next
-           * workflow dispatch with WORK_HAS_UNSUBMITTED_TASK even though the deliverable is done.
+           * A delivery only closes the task when every todo is already flagged. If todos remain
+           * unchecked, this delivery is an intermediate artifact (e.g. process-feedback report),
+           * not a final submission: keep the task open so the follow-up wake continues the remaining
+           * work instead of force-closing them with [auto-closed on delivery].
            */
+          let closed: ReturnType<typeof autoSubmitTask> = null
           if (w.task && w.task.status === 'open') {
-            autoClosedIndexes = w.task.todos.filter((todo) => !todo.flag).map((todo) => todo.index)
+            const pending = w.task.todos.filter((todo) => !todo.flag)
+            if (pending.length) {
+              taskKeptOpen = true
+              remainingTodoIndexes = pending.map((todo) => todo.index)
+            } else {
+              closed = autoSubmitTask(w.task, now)
+              if (closed) taskAutoSubmitted = true
+            }
           }
-          const closed = autoSubmitTask(w.task, now)
-          if (closed) taskAutoSubmitted = true
           return {
             ...w,
             lastDelivery: text,
@@ -155,11 +164,11 @@ export function createWorkHostApi(workId: string, deps: WorkHostApiDeps): HostSa
         ...(work.origin ? { originContext: work.origin } : {}),
       })
       const warnings: string[] = []
-      if (taskAutoSubmitted && autoClosedIndexes.length) {
+      if (taskKeptOpen && remainingTodoIndexes.length) {
         warnings.push(
-          'Task was auto-submitted on delivery; remaining todo(s) ' +
-            autoClosedIndexes.map((i) => '#' + i).join(', ') +
-            ' were marked done with [auto-closed on delivery] and can no longer be updated.',
+          'Task remains open: todo(s) ' +
+            remainingTodoIndexes.map((i) => '#' + i).join(', ') +
+            ' are still unchecked, so this delivery was treated as progress, not the final submission. Continue the remaining todos and finish with api.task.submit() before the final delivery.',
         )
       }
       const coveredNow = new Set<string>()
@@ -190,6 +199,9 @@ export function createWorkHostApi(workId: string, deps: WorkHostApiDeps): HostSa
         ok: true,
         at: now,
         ...(taskAutoSubmitted ? { taskAutoSubmitted: true } : {}),
+        ...(taskKeptOpen
+          ? { taskKeptOpen: true, remainingTodos: remainingTodoIndexes }
+          : {}),
         delivered: kind === 'delivery',
         deliveryAccepted: {
           attached: !!shown,

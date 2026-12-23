@@ -82,6 +82,7 @@ import {
   type UpdatePhase,
 } from './update-core'
 import { rememberInstallLocation } from './update-install'
+import { runUpdateSpeedTest } from './update-speedtest'
 
 import type { UpdateChannel } from '../shared/ipc'
 
@@ -581,4 +582,5 @@ export function registerUpdateIpc(): void {
    */
   rpcMain.handle('update:getChannel', () => channelSetting())
   rpcMain.handle('update:setChannel', (_e, value: unknown) => setUpdateChannel(value))
+  rpcMain.handle('update:speedTest', () => runUpdateSpeedTest())
 }

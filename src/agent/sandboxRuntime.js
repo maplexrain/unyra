@@ -342,10 +342,10 @@ async function run(body, timeoutMs, apiNames, rootHelp) {
  */
     /*
  * Nested string folding threshold: see the same note in sandbox/fold.ts.
- * Below 6000 no folding; above it, keep only head and tail, and state clearly "not persisted" —
+ * Below 32000 no folding; above it, keep only head and tail, and state clearly "not persisted" —
  * do not return an unfindable path.
  */
-    const MAX_NESTED_STRING_CHARS = 6000
+    const MAX_NESTED_STRING_CHARS = 32000
     const FOLD_HEAD_CHARS = 300
     const FOLD_TAIL_CHARS = 100
     const foldNodes = (v, seen, isRoot = true) => {

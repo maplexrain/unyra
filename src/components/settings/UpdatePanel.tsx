@@ -5,10 +5,13 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import {
   AlertTriangle,
+  ArrowDown,
+  ArrowUp,
   CheckCircle2,
   Download,
   ExternalLink,
   FlaskConical,
+  Gauge,
   Loader2,
   RefreshCw,
   ShieldCheck,
@@ -18,6 +21,7 @@ import {
   checkForUpdates,
   clearMockUpdate,
   downloadUpdate,
+  formatBandwidth,
   formatBytes,
   formatSpeed,
   installUpdate,
@@ -29,10 +33,12 @@ import {
   openReleasePage,
   setAutoUpdate,
   setChannel,
+  testNetworkSpeed,
   updateCheckedText,
   updateFailText,
   useUpdateState,
   type UpdateChannel,
+  type UpdateSpeedTestResult,
 } from '../../lib/update'
 import ChannelBadge from '../update/ChannelBadge'
 import { isDevUnlocked } from '../../lib/devMode'
@@ -44,6 +50,8 @@ export function UpdatePanel() {
   const [busy, setBusy] = useState(false)
   const [auto, setAuto] = useState<boolean | null>(null)
   const [channel, setChannelState] = useState<UpdateChannel | null>(null)
+  const [speedTesting, setSpeedTesting] = useState(false)
+  const [speedResult, setSpeedResult] = useState<UpdateSpeedTestResult | null>(null)
   const html = useMemo(() => notesHtml(state?.notes), [state?.notes])
 
   useEffect(() => {
@@ -73,6 +81,15 @@ export function UpdatePanel() {
     if (next === channel) return
     setChannelState(next)
     void setChannel(next).then(setChannelState)
+  }
+
+  const runSpeedTest = () => {
+    if (speedTesting) return
+    setSpeedTesting(true)
+    setSpeedResult(null)
+    void testNetworkSpeed()
+      .then(setSpeedResult)
+      .finally(() => setSpeedTesting(false))
   }
 
   const phase = state?.phase ?? 'idle'
@@ -308,6 +325,101 @@ export function UpdatePanel() {
             </p>
           </button>
         </div>
+      </section>
+
+      {/* On-demand network speed test card */}
+      <section className="rounded-xl border border-line bg-card/60 p-3.5">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="min-w-0">
+            <div className="flex items-center gap-1.5">
+              <Gauge size={14} className="text-seal" />
+              <span className="text-[13px] font-medium text-ink-strong">{t('网络测速')}</span>
+            </div>
+            <p className="mt-1 text-[11px] leading-relaxed text-ink-soft">
+              {t('测试当前网络的下行与上行带宽，用于排查更新慢、线路不可用等网络问题；仅手动触发，不会自动运行。')}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={runSpeedTest}
+            disabled={speedTesting}
+            className="flex shrink-0 items-center gap-1.5 rounded-lg border border-line bg-card px-3 py-1.5 text-[12px] font-medium text-ink transition hover:border-line-strong hover:bg-card/80 disabled:opacity-50"
+          >
+            {speedTesting ? (
+              <Loader2 size={13} className="animate-spin text-seal" />
+            ) : (
+              <Gauge size={13} />
+            )}
+            <span>{speedTesting ? t('测速中…') : t('开始测速')}</span>
+          </button>
+        </div>
+
+        {speedTesting && (
+          <div className="mt-3 flex items-center gap-1.5 text-[11px] text-ink-faint">
+            <Loader2 size={12} className="animate-spin text-seal" />
+            <span>{t('正在测试上下行速度，请稍候…')}</span>
+          </div>
+        )}
+
+        {speedResult && !speedTesting && (
+          <div className="mt-3">
+            <div className="grid grid-cols-2 gap-2">
+              <div className="rounded-lg border border-line bg-paper/50 p-2.5">
+                <div className="flex items-center gap-1.5 text-[11px] text-ink-soft">
+                  <ArrowDown size={12} className="text-seal" />
+                  <span>{t('下行')}</span>
+                </div>
+                <div className="mt-1 flex flex-wrap items-baseline gap-x-1.5">
+                  <span className="text-[16px] font-semibold text-ink-strong">
+                    {formatBandwidth(speedResult.downloadBps)}
+                  </span>
+                  {typeof speedResult.downloadBps === 'number' && speedResult.downloadBps > 0 && (
+                    <span className="text-[10.5px] text-ink-faint">
+                      {formatSpeed(speedResult.downloadBps)}
+                    </span>
+                  )}
+                </div>
+                {speedResult.downloadBps === undefined && (
+                  <div
+                    title={speedResult.downloadError}
+                    className="mt-0.5 truncate text-[10.5px] text-ink-faint"
+                  >
+                    {speedResult.downloadError ?? t('测试失败')}
+                  </div>
+                )}
+              </div>
+              <div className="rounded-lg border border-line bg-paper/50 p-2.5">
+                <div className="flex items-center gap-1.5 text-[11px] text-ink-soft">
+                  <ArrowUp size={12} className="text-seal" />
+                  <span>{t('上行')}</span>
+                </div>
+                <div className="mt-1 flex flex-wrap items-baseline gap-x-1.5">
+                  <span className="text-[16px] font-semibold text-ink-strong">
+                    {formatBandwidth(speedResult.uploadBps)}
+                  </span>
+                  {typeof speedResult.uploadBps === 'number' && speedResult.uploadBps > 0 && (
+                    <span className="text-[10.5px] text-ink-faint">
+                      {formatSpeed(speedResult.uploadBps)}
+                    </span>
+                  )}
+                </div>
+                {speedResult.uploadBps === undefined && (
+                  <div
+                    title={speedResult.uploadError}
+                    className="mt-0.5 truncate text-[10.5px] text-ink-faint"
+                  >
+                    {speedResult.uploadError ?? t('测试失败')}
+                  </div>
+                )}
+              </div>
+            </div>
+            {speedResult.error && (
+              <p className="mt-2 text-[11px] text-amber-600 dark:text-amber-400">
+                {t('测速失败：{0}', speedResult.error)}
+              </p>
+            )}
+          </div>
+        )}
       </section>
 
       {/* Auto-download toggle card */}

@@ -17,9 +17,9 @@
 import DOMPurify from 'dompurify'
 import { useSyncExternalStore } from 'react'
 import { t } from '../i18n'
-import { native, type UpdateChannel, type UpdateFail, type UpdateState } from './native'
+import { native, type UpdateChannel, type UpdateFail, type UpdateSpeedTestResult, type UpdateState } from './native'
 
-export type { UpdateChannel, UpdateFail, UpdateState }
+export type { UpdateChannel, UpdateFail, UpdateSpeedTestResult, UpdateState }
 
 /* ---------- Snapshot ---------- */
 
@@ -216,6 +216,34 @@ export async function setChannel(value: UpdateChannel): Promise<UpdateChannel> {
     console.warn('[update] 保存更新策略失败：', err)
     return value
   }
+}
+
+/* ---------- Network speed test (download / upload) ---------- */
+
+/** Run the on-demand download + upload speed test in the main process (respects system proxy). */
+export async function testNetworkSpeed(): Promise<UpdateSpeedTestResult> {
+  try {
+    return await native().update.speedTest()
+  } catch (err) {
+    return { error: err instanceof Error ? err.message : String(err) }
+  }
+}
+
+/** Format bytes-per-second as a human-friendly bandwidth (Mbps / Kbps). */
+export function formatBandwidth(bytesPerSecond?: number): string {
+  if (
+    typeof bytesPerSecond !== 'number' ||
+    !Number.isFinite(bytesPerSecond) ||
+    bytesPerSecond <= 0
+  ) {
+    return '—'
+  }
+  const bits = bytesPerSecond * 8
+  if (bits >= 1_000_000) {
+    const mbps = bits / 1_000_000
+    return `${mbps >= 100 ? Math.round(mbps) : mbps.toFixed(1)} Mbps`
+  }
+  return `${Math.max(1, Math.round(bits / 1000))} Kbps`
 }
 
 /**

@@ -22,6 +22,7 @@ vi.mock('../../src/lib/localFiles', async (importOriginal) => {
 })
 
 import { syncExamFileNode } from '../../src/learn/v4/examFileSync'
+import { examsOfNode } from '../../src/learn/v4/examView'
 import { emptyLearnStore } from '../../src/learn/store/empty'
 import type { LearnStore } from '../../src/learn/types'
 import type { NodeRecord } from '../../src/learn/v4/types'
@@ -69,5 +70,15 @@ describe('syncExamFileNode', () => {
     node.data.url = 'C:/tmp/a.md'
     const r = await syncExamFileNode(store, 'f1')
     expect(r.ok).toBe(false)
+  })
+
+  it('examsOfNode 直接用试卷文件节点 id 查询时返回该试卷本身', async () => {
+    const r = await syncExamFileNode(storeWithExam(), 'f1')
+    expect(r.ok, r.ok ? '' : r.error).toBe(true)
+    if (!r.ok) return
+    const exams = examsOfNode(r.store, 'f1')
+    expect(exams).toHaveLength(1)
+    expect(exams[0]).toMatchObject({ id: 'f1', title: '机器学习小测', kind: 'test', minutes: 30 })
+    expect(exams[0].questions).toHaveLength(1)
   })
 })

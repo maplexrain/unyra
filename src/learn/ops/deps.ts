@@ -9,7 +9,6 @@
 
 import type { SandboxOptions, WebOps } from '../../agent/tools'
 import type { AgentWfGrant } from '../../agent/agentProfile'
-import type { WorkflowReadOps } from '../../agent/workflow/types'
 import type { LearnStore, TmpEntry } from '../types'
 import type { PathListContext } from '../../agent/sandbox/pathRegistry'
 import type { McpServerConfig } from '../../../shared/ipc/mcp'
@@ -72,8 +71,6 @@ export interface AgentOpsDeps {
    * trigger it' (the super-doc bridge side is like that).
    */
   invokeWorkflow?: (ref: string, opts: { params?: Record<string, string | number> }) => unknown
-  /** New read-only workflow face (workflow.list/get); injected by role, not by work */
-  workflow?: WorkflowReadOps
   /**
    * wf.* authorization face (agent team division, see AgentWfGrant in agent/agentProfile):
    * builtin = built-in procedures this voice may trigger fixed; registered = whitelist of

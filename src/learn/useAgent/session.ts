@@ -10,8 +10,6 @@ import { useCallback, useRef, type Dispatch, type SetStateAction } from 'react'
 import type { Conversation, WorkSession } from '../../agent/types'
 import { agentNameOf, baseVoiceOfAgent, profileOf, type AgentProfileId } from '../../agent/agentProfile'
 import { loadAgentSettings } from '../../agent/settings'
-import { agentEntityOf } from '../../agent/entity'
-import { personalMemoryOf } from '../memory'
 import { createWorkManager, type WorkManager } from '../../agent/work/manager'
 import { workCacheSession } from '../../ai/cacheSession'
 import { loadImagesFor } from '../images'
@@ -221,15 +219,6 @@ export function useAgentSession(deps: {
           loadAttachments: async (messages) => {
             const [images, files] = await Promise.all([loadImagesFor(messages), loadAttachTexts(messages)])
             return { images, files }
-          },
-          resolveWorkflow: (id) => {
-            const s = loadAgentSettings()
-            const entity = agentEntityOf(
-              s,
-              externalId ?? roleId,
-              personalMemoryOf(getLatest(), externalId ?? roleId),
-            )
-            return entity.workflows.find((w) => w.id === id) ?? null
           },
           link: () => conversationLink(conversationId),
           /*

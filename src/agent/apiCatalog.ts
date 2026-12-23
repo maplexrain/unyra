@@ -3,9 +3,9 @@
  * second list.
  *
  * Consumers are work's apiBrief (work/groups, which renders the available signatures of that
- * plane into execute parameter docs), the role prompt's workflow delegation summary, and the
- * external-agent api group validation. The registry is the single entry point: signatures,
- * usage, and examples live in `sandbox/apiRegistry.ts`; this file only projects them once.
+ * plane into execute parameter docs) and the settings page API catalog. The registry is the
+ * single entry point: signatures, usage, and examples live in `sandbox/apiRegistry.ts`; this
+ * file only projects them once.
  */
 import { catalogGroups } from './sandbox/apiRegistry'
 

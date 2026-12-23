@@ -19,7 +19,7 @@ import type {
   ExamOpenResult, ExportPdfPayload, ExportPdfResult, FlushItem,
   NoticeSettings, PluginDataResult, PluginEntry, PluginListResult, PluginManifest, PluginCreateResult, PluginWriteTypesResult, PluginSourceResult, PluginWebViewCookiesResult, PluginEnvironmentResult, PluginScriptRunResult, PluginDeleteResult, PluginInstallResult, PluginKvGetResult, PluginKvKeysResult, PluginHttpRequest, PluginHttpResult, PluginFilePickerOptions, PluginFilesHomeResult, PluginFilesListResult, PluginFilesTextResult, PluginFilesPickResult, PluginFileHandleStatResult, SaveBinaryPayload, SaveBinaryResult, SaveFilter,
   StorageEntry, StorageFail, StorageInfo, StorageOk, StorageRootResult, UpdateChannel, UpdateFail,
-  UpdatePhase, UpdateState, VideoApiFetchResult, VideoStreamOpenResult, WebDomOpResult, WebFastTranslateResult, WebFetchResult, WebBinaryFetchResult, WebLogDetailResult,
+  UpdatePhase, UpdateSpeedTestResult, UpdateState, VideoApiFetchResult, VideoStreamOpenResult, WebDomOpResult, WebFastTranslateResult, WebFetchResult, WebBinaryFetchResult, WebLogDetailResult,
   WebLogsOpts, WebLogsResult,
   WebPageFetchReq, WebPageFetchResult, WebPointResult, WebReadHtmlResult, WebRecordResult,
   WebScrollReq, WebScrollResult, WebSnapshotResult, WebTextResult, WebTextTarget, WebTranslatePayload, WebWaitReq, WebWaitResult,
@@ -62,7 +62,7 @@ export type {
   PluginFilePickerOptions, PluginFilesHomeResult, PluginFilesListResult, PluginFilesTextResult,
   PluginFilesPickResult, PluginFileHandleStatResult,
   StorageEntry, StorageFail, StorageInfo, StorageOk, StorageRootResult, UpdateChannel, UpdateFail,
-  UpdatePhase, UpdateState, VideoApiFetchResult, VideoStreamOpenResult, WebDomOpResult, WebFastTranslateResult, WebFetchResult, WebBinaryFetchResult, WebLogDetailResult,
+  UpdatePhase, UpdateSpeedTestResult, UpdateState, VideoApiFetchResult, VideoStreamOpenResult, WebDomOpResult, WebFastTranslateResult, WebFetchResult, WebBinaryFetchResult, WebLogDetailResult,
   WebLogsOpts, WebLogsResult,
   WebPageFetchReq, WebPageFetchResult, WebPointResult, WebReadHtmlResult, WebRecordResult,
   WebScrollReq, WebScrollResult, WebSnapshotResult, WebTextResult, WebTextTarget, WebTranslatePayload, WebWaitReq, WebWaitResult,
@@ -446,6 +446,8 @@ export interface NativeBridge {
     getChannel(): Promise<UpdateChannel>
     /** Switch update channel; the main process re-determines once under the new policy immediately, returning the persisted effective value */
     setChannel(value: UpdateChannel): Promise<UpdateChannel>
+    /** Run an on-demand download/upload network speed test */
+    speedTest(): Promise<UpdateSpeedTestResult>
     install(): Promise<{ ok: boolean }>
     openRelease(): Promise<boolean>
     /** Subscribe to status changes; returns the unsubscribe function */

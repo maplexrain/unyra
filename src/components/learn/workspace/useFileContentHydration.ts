@@ -14,6 +14,7 @@ import type { NodeRecord } from '../../../learn/v4/types'
 import { syncExamFileNode } from '../../../learn/v4/examFileSync'
 import { syncLessonFileNode } from '../../../learn/v4/lessonFileSync'
 import { syncSuperdocFileNode } from '../../../learn/v4/superdocFileSync'
+import { withFileSyncLock } from '../../../learn/v4/fileSyncMutex'
 import { rebaseSyncedNode } from '../../../learn/ops/assemble'
 
 type Syncable = NodeRecord<'file'> & { __kind: 'exam' | 'lesson' | 'superdoc' }
@@ -100,21 +101,27 @@ export function useFileContentHydration({
           /*
            * Take the current store from latest each time: during the read the user may have edited
            * other nodes, and writing back an old snapshot would overwrite those changes. Skip if the
-           * node was deleted.
+           * node was deleted. Serialize with the agent's post-write sync so both cannot rename the
+           * same file at once.
            */
-          const current = readLatest()
-          if (!current.nodes[queued.id]) continue
-          let result = await syncJob(queued, current)
-          /*
-           * Reading is async: meanwhile the user / agent may have edited other nodes. If the snapshot
-           * is stale, do not write the old store back (it would overwrite that edit); redo the sync
-           * on the latest store.
-           */
-          if (result.ok && readLatest() !== current) {
-            const fresh = readLatest()
-            if (!fresh.nodes[queued.id]) continue
-            result = await syncJob(queued, fresh)
+          const runSync = async () => {
+            const current = readLatest()
+            if (!current.nodes[queued.id]) return null
+            let result = await syncJob(queued, current)
+            /*
+             * Reading is async: meanwhile the user / agent may have edited other nodes. If the snapshot
+             * is stale, do not write the old store back (it would overwrite that edit); redo the sync
+             * on the latest store.
+             */
+            if (result.ok && readLatest() !== current) {
+              const fresh = readLatest()
+              if (!fresh.nodes[queued.id]) return null
+              result = await syncJob(queued, fresh)
+            }
+            return result
           }
+          const result = await withFileSyncLock(queued.id, runSync)
+          if (!result) continue
           /*
            * Only record after a file was actually read. A failed read (file not persisted yet / native
            * not ready) does not write seen, so the next store change retries; a transient failure

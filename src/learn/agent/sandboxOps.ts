@@ -7,7 +7,7 @@
  * Split out of learn/useAgent (see docs/refactor-plan.md 3.8).
  */
 
-import type { AskAnswers, AskFormPayload, SandboxOptions, UiPointRequest, UiScrollRequest } from '../../agent/tools'
+import type { AskAnswers, AskFormPayload, UiPointRequest, UiScrollRequest } from '../../agent/tools'
 import type { McpServerConfig } from '../../../shared/ipc/mcp'
 import type { AgentVoice, AgentWfGrant } from '../../agent/agentProfile'
 import { createAgentOps, type AgentOps } from '../agentOps'
@@ -73,8 +73,6 @@ export function learnSandboxOps(deps: {
   nodeId: () => string | null
   /** Baseline goal for session and path */
   goalId: () => string
-  /** New read-only workflow face (workflow.list/get); injected to role only */
-  workflow?: SandboxOptions['workflow']
   /** Legacy wf trigger face (removed from the sandbox; compatibility field kept so legacy caller types do not break) */
   invokeWorkflow?: (ref: string, opts: { params?: Record<string, string | number> }) => unknown
   /** wf.* authorization face (split by role, see AgentOpsDeps.workflowGrant): default = unrestricted */
@@ -98,7 +96,6 @@ export function learnSandboxOps(deps: {
     nodeId: deps.nodeId,
     goalId: deps.goalId,
     ...(deps.invokeWorkflow ? { invokeWorkflow: deps.invokeWorkflow } : {}),
-    ...(deps.workflow ? { workflow: deps.workflow } : {}),
     ...(deps.workflowGrant ? { workflowGrant: deps.workflowGrant } : {}),
     ...(deps.apiAllow ? { apiAllow: deps.apiAllow } : {}),
     ...(deps.apiMethods ? { apiMethods: deps.apiMethods } : {}),

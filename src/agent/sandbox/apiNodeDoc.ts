@@ -107,7 +107,7 @@ await api.node.update(doc.id, { data: { teaching: view.data.teaching + '\\n\\n##
   { kind: 'file', title: 'Wikipedia: Limit', parentId: 'doc', data: { fileKind: 'web', url: 'https://en.wikipedia.org/wiki/Limit_(mathematics)' } },
 ] })`,
         returns: '{ ok, persisted?: true, count, nodes: [...], partial?, failed? } | { ok: false, code: "NODE_WRITE_LOST", persisted: false, lostIds, created, error }',
-        trap: 'Do not use for exam/superdoc/classroom kinds; same-URL web sources reuse an existing file node in the goal. A failed item does not block the others; check failed[] and retry only those.',
+        trap: 'Do not use for exam/superdoc/classroom kinds; same-URL web sources reuse an existing file node in the goal and the reused entry returns placement / parentIds / existingParentId / note. A reused node stays under its existing parent and is only linked when detached, so do not assume the requested parentId. A failed item does not block the others; check failed[] and retry only those.',
       },
       {
         name: 'update',

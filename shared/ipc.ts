@@ -220,6 +220,7 @@ export type {
 /* ---------- Auto update ---------- */
 export type {
   UpdateChannel,
+  UpdateSpeedTestResult,
   UpdatePhase,
   UpdateFail,
   UpdateState,
