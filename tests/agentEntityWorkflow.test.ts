@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest'
 import { normalizeAgentSettings } from '../src/agent/settings'
 import { agentOwningWorkflow, workflowDispatcherIndex, workflowsOfAgent } from '../src/agent/workflow/registry'
 import { agentEntityOf } from '../src/agent/entity'
-import { createWorkflowReadOps } from '../src/agent/workflow/read'
 import type { WorkflowDefinition } from '../src/agent/workflow/types'
 
 const custom: WorkflowDefinition = {
@@ -41,12 +40,11 @@ describe('工作流：挂在 Agent 实体上并由分发器建立索引', () => 
     expect(workflowsOfAgent(s, 'examiner').map((w) => w.id)).toContain('global-demo')
   })
 
-  it('role 的 workflow 只读面绑定实体：能看到内置规程面与自己的自定义工作流', () => {
+  it('内置工作流定义挂在实体上供 UI 触发，但不再作为 agent API 暴露', () => {
     const s = normalizeAgentSettings({ profiles: { tutor: { workflowDefs: [custom] } } })
     const entity = agentEntityOf(s, 'tutor', { long: [], work: {} })
-    const ops = createWorkflowReadOps(entity)
-    expect(ops.list().map((w) => w.id)).toEqual(expect.arrayContaining(['learning-path', 'global-demo']))
-    expect(ops.get('global-demo')?.name).toBe('实体示例')
+    expect(entity.workflowIds).toEqual(expect.arrayContaining(['learning-path', 'global-demo']))
+    expect(entity.workflows.find((w) => w.id === 'global-demo')?.name).toBe('实体示例')
   })
 
   it('AgentEntity 同时携带记忆与工作流，是 role 层唯一入口', () => {

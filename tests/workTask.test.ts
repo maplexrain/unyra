@@ -76,7 +76,7 @@ function scriptedStream(routes: Array<{ match: string; hops: Hop[] }>) {
   return { requests, stream }
 }
 
-function makeManager(stream: WorkManagerDeps['stream'], resolveWorkflow?: WorkManagerDeps['resolveWorkflow']) {
+function makeManager(stream: WorkManagerDeps['stream']) {
   let works: WorkSession[] = []
   const deliveries: string[] = []
   const manager = createWorkManager({
@@ -93,7 +93,6 @@ function makeManager(stream: WorkManagerDeps['stream'], resolveWorkflow?: WorkMa
     stream,
     onEvent: () => {},
     onRunEnd: () => {},
-    ...(resolveWorkflow ? { resolveWorkflow } : {}),
   })
   manager.setTurn({ sandbox: taskSandbox(), provider, model: 'test-model', contextWindow: 100_000 })
   return { manager, works: () => works, deliveries }
@@ -268,39 +267,21 @@ describe('workflow 注册表', () => {
   })
 })
 
-describe('work.send workflow', () => {
-  it('发送时构建 task；已有未提交 task 时提前失败且不启动新轮', async () => {
-    const { stream } = scriptedStream([{ match: 'Execute workflow', hops: [{ content: '先做' }] }])
-    const { manager, works } = makeManager(stream, () => outline)
+describe('work.send workflow（已随 skill 化移除）', () => {
+  it('只带旧 workflow 字段返回 WORK_SEND_EMPTY，不落 task 也不启动新轮', async () => {
+    const { manager, works } = makeManager(scriptedStream([]).stream)
     const created = manager.api.create({ name: '大纲' }) as { id?: string }
-    const first = await manager.api.send({ id: created.id!, workflow: { id: 'outline', params: { docId: 'doc-1' } } })
-    expect(first).toMatchObject({ ok: true, mode: 'started' })
-    const task = works()[0]?.task
-    expect(task?.status).toBe('open')
-    expect(task?.todos.map((t) => t.title)).toEqual(['读取 doc-1', '为 doc-1 写大纲'])
-    const status = manager.api.status(created.id!) as { task?: WorkTask }
-    expect(status.task?.id).toBe(task?.id)
-    expect(status.task?.status).toBe('open')
-    expect(status.task?.todos.map((t) => t.title)).toEqual(['读取 doc-1', '为 doc-1 写大纲'])
-    const second = await manager.api.send({ id: created.id!, workflow: { id: 'outline', params: { docId: 'doc-2' } } })
-    expect(second.ok).toBe(false)
-    expect(second.error).toContain('unsubmitted task')
-    expect(works()[0]?.task?.params?.docId).toBe('doc-1')
-    await manager.api.stop(created.id!)
-    await tick()
-  })
-
-  it('未注册工作流 / 缺参数时失败，不落 task', async () => {
-    const { manager, works } = makeManager(scriptedStream([]).stream, () => outline)
-    const created = manager.api.create({ name: '大纲' }) as { id?: string }
-    expect((await manager.api.send({ id: created.id!, workflow: { id: 'missing' } })).ok).toBe(false)
-    expect(works()[0]?.task).toBeUndefined()
-    expect((await manager.api.send({ id: created.id!, workflow: { id: 'outline', params: {} } })).ok).toBe(false)
+    const res = (await manager.api.send({
+      id: created.id!,
+      workflow: { id: 'outline', params: { docId: 'doc-1' } },
+    } as never)) as { ok: boolean; code?: string; error?: string }
+    expect(res).toMatchObject({ ok: false, code: 'WORK_SEND_EMPTY' })
+    expect(res.error).toContain('refMessageIds')
     expect(works()[0]?.task).toBeUndefined()
   })
 
   it('引用消息找不到时回 WORK_REF_NOT_FOUND，不冒充「空派活」', async () => {
-    const { manager } = makeManager(scriptedStream([]).stream, () => outline)
+    const { manager } = makeManager(scriptedStream([]).stream)
     const created = manager.api.create({ name: '大纲' }) as { id?: string }
     const res = (await manager.api.send({ id: created.id!, refMessageIds: ['m-missing'] })) as {
       ok: boolean
@@ -317,16 +298,27 @@ describe('work.send workflow', () => {
 describe('未提交 task 强制唤醒', () => {
   it('每次提前收口唤醒一次，第五次后停止并上报', async () => {
     const { requests, stream } = scriptedStream([
-      { match: 'Execute workflow', hops: [{ content: '还没做完' }] },
+      {
+        match: '开始任务',
+        hops: [
+          {
+            content: '',
+            toolCalls: [
+              { id: 't1', name: 'execute', arguments: JSON.stringify({ description: '建任务', body: 'TASK_CREATE' }) },
+            ],
+          },
+          { content: '还没做完' },
+        ],
+      },
       { match: 'forced wake-up', hops: Array.from({ length: 5 }, () => ({ content: '还没做完' })) },
     ])
-    const { manager, works, deliveries } = makeManager(stream, () => outline)
+    const { manager, works, deliveries } = makeManager(stream)
     const created = manager.api.create({ name: '唤醒' }) as { id?: string }
-    const sent = await manager.api.send({ id: created.id!, workflow: { id: 'outline', params: { docId: 'doc-1' } } })
+    const sent = await manager.api.send({ id: created.id!, text: '开始任务' })
     expect(sent.ok).toBe(true)
     await new Promise((r) => setTimeout(r, 120))
     await tick()
-    expect(requests).toHaveLength(6)
+    expect(requests).toHaveLength(7)
     expect(works()[0]?.task?.forceWakes).toBe(5)
     expect(works()[0]?.status).toBe('error')
     expect(deliveries.some((text) => text.includes('forced wake-ups'))).toBe(true)
@@ -446,8 +438,9 @@ describe('角色内置工作流', () => {
       expect(def.name).toBe('Generate file content')
       expect(def.params.map((p) => p.name)).toEqual(['spec', 'node', 'url', 'doc'])
       const todos = def.todoList.join('\n')
-      expect(todos).toContain('api.fileSpec.get("{{spec}}")')
-      expect(todos).toContain('api.fileSpec.validate')
+      expect(todos).toContain('content-generation/references/{{spec}}.md')
+      expect(todos).not.toContain('api.fileSpec')
+      expect(todos).toContain('validation')
       expect(todos).toContain('api.host.send')
       expect(todos).toContain('task.submit')
       const built = taskFromWorkflow(
@@ -457,8 +450,8 @@ describe('角色内置工作流', () => {
       )
       expect(built.ok).toBe(true)
       if (!built.ok) throw new Error(built.error)
-      expect(JSON.stringify(built.task.todos)).toContain('api.fileSpec.get(\\"exam\\")')
-      expect(JSON.stringify(built.task.todos)).toContain('node: \\"n1\\"')
+      expect(JSON.stringify(built.task.todos)).toContain('references/exam.md')
+      expect(JSON.stringify(built.task.todos)).toContain('node.get(n1)')
       expect(JSON.stringify(built.task.todos)).not.toContain('{{')
     }
   })

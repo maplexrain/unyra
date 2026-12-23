@@ -32,6 +32,7 @@ import {
 } from '../../../learn/fileContent/specs'
 import { defaultAgentNameOf } from '../../../agent/agentProfile'
 import { syncExamFileNode } from '../../../learn/v4/examFileSync'
+import { withFileSyncLock } from '../../../learn/v4/fileSyncMutex'
 import { rebaseSyncedNode } from '../../../learn/ops/assemble'
 
 type AgentApi = ReturnType<typeof useAgent>
@@ -412,7 +413,7 @@ export function useCanvasChannel({
   /**
    * 'Content generation' for an empty file shell: do not compose content locally;
    * post the task **to the group chat** and @ the corresponding agent. The agent
-   * first checks the spec library (fileSpec.get), then writes back to **the same
+   * first reads the content-generation skill reference, then writes back to **the same
    * file**; when role details are unavailable it dispatches along api.work to
    * work — no second generator is built on the canvas side.
    */
@@ -465,7 +466,7 @@ export function useCanvasChannel({
 
   const syncExamFile = useCallback(
     async (nodeUuid: string): Promise<LearnStore | null> => {
-      const r = await syncExamFileNode(getLatest(), nodeUuid)
+      const r = await withFileSyncLock(nodeUuid, () => syncExamFileNode(getLatest(), nodeUuid))
       if (!r.ok) {
         onToast(t('试卷解析失败：{0}', r.error))
         return null

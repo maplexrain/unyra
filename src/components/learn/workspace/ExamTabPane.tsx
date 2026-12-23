@@ -12,6 +12,7 @@ import type { NodeRecord } from '../../../learn/v4/types'
 import { findUpstreamDoc, getNodeOfKind, getParent } from '../../../learn/v4/selectors'
 import { examRecordOf, toExam } from '../../../learn/v4/examOps'
 import { syncExamFileNode } from '../../../learn/v4/examFileSync'
+import { withFileSyncLock } from '../../../learn/v4/fileSyncMutex'
 import { rebaseSyncedNode } from '../../../learn/ops/assemble'
 import { t } from '../../../i18n'
 import { ExamPaperPreview } from '../../exam/ExamPaperPreview'
@@ -34,7 +35,7 @@ export function ExamTabPane({ store, nodeId, getLatest, set, onToast, onStartExa
     const before = getLatest()
     const file = getNodeOfKind(before, nodeId, 'file') as NodeRecord<'file'> | undefined
     if (file && (file.data.viewer === 'exam' || /\.exam\.xml$/i.test(file.data.url ?? ''))) {
-      const synced = await syncExamFileNode(before, nodeId)
+      const synced = await withFileSyncLock(nodeId, () => syncExamFileNode(getLatest(), nodeId))
       if (!synced.ok) {
         onToast(t('试卷解析失败：{0}', synced.error))
         return

@@ -188,7 +188,9 @@
   backdrop-filter: blur(16px) saturate(1.25);
   -webkit-backdrop-filter: blur(16px) saturate(1.25);
   pointer-events: none;
-  transition: height 180ms cubic-bezier(0.22, 0.8, 0.3, 1);
+  /* Keep the grow-in shorter than the 140ms arrival lead so a landed row is never left
+   * hanging outside the backdrop while the card is still catching up. */
+  transition: height 140ms cubic-bezier(0.22, 0.8, 0.3, 1);
 }
 
 .delivery-dock[data-dock-stage='measuring'] .delivery-dock-shell {

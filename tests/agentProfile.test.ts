@@ -3,7 +3,7 @@ import { describe, expect, it, beforeEach } from 'vitest'
 import { normalizeAgentSettings, loadAgentSettings, type AgentSettings } from '../src/agent/settings'
 import { buildTeacherSystem } from '../src/learn/ai/teacherSystem'
 import { buildWorkSystem } from '../src/learn/ai/workSystem'
-import { buildDispatcherSystem, buildExaminerSystem, buildDesignerSystem, buildNvwaSystem } from '../src/learn/ai/agentTeamSystem'
+import { buildDispatcherSystem, buildExaminerSystem, buildDesignerSystem } from '../src/learn/ai/agentTeamSystem'
 import { SHARED_AGENT_PREFIX } from '../src/learn/ai/agentSharedPrefix'
 import {
   type AgentVoice,
@@ -231,14 +231,16 @@ describe('agentWfGrant（工作流授权面：内置规程面按分工固定 + �
   it('运行时 apiAllow：role 固定面 + 固定联网面，领域能力仍在 work', () => {
     for (const voice of AGENT_VOICES) {
       const allow = agentRuntimeApiAllow(voice)
-      const fixed = ['node', 'memory', 'tmp', 'web', 'work', 'chat', 'agent', 'delivery', 'workflow', 'fileSpec']
+      const fixed = ['node', 'memory', 'tmp', 'web', 'work', 'chat', 'agent', 'delivery']
       expect(allow.slice(0, fixed.length)).toEqual(fixed)
-      // agentAdmin exists only on the nvwa work surface; the role itself can never call it
-      expect(allow).not.toContain('agentAdmin')
       expect(allow).not.toContain('core')
       expect(allow).toContain('node')
-      // The node group exposes only list / get / search (read-only), fileSpec only a list; writes remain only on work
-      expect(agentRuntimeApiMethods(voice)).toEqual({ fileSpec: ['list'], node: ['list', 'get', 'search'] })
+      expect(allow).not.toContain('workflow')
+      expect(allow).not.toContain('fileSpec')
+      expect(allow).toContain('setting')
+      expect(allow).toContain('agentSchedule')
+      // The node group exposes only list / get / search (read-only); writes remain only on work
+      expect(agentRuntimeApiMethods(voice)).toEqual({ node: ['list', 'get', 'search'] })
       expect(allow).not.toContain('exam')
       expect(allow).not.toContain('browser')
       expect(allow).not.toContain('classroom')
@@ -253,23 +255,6 @@ describe('agentWfGrant（工作流授权面：内置规程面按分工固定 + �
     const examinerWork = buildWorkSystem('examiner')
     expect(examinerWork).toContain('#### api.exam —')
     expect(examinerWork).toContain('#### api.node —')
-    // The creation plane exists only on nvwa's work: the role delegates, only work has agentAdmin
-    expect(workRuntimeApiAllow('nvwa')).toContain('agentAdmin')
-    expect(workRuntimeApiAllow('tutor')).not.toContain('agentAdmin')
-    expect(buildWorkSystem('nvwa')).toContain('#### api.agentAdmin —')
-    // The nvwa role only delegates work and never calls the admin surface directly; outbound rules ship only with the work prompt
-    const nvwaRole = buildNvwaSystem()
-    expect(nvwaRole).toContain('dispatch to work')
-    // The capability table may state "work has the agentAdmin group", but no directly callable api facade name may appear in the role
-    expect(nvwaRole).not.toContain('api.agentAdmin')
-    expect(nvwaRole).not.toContain('never rewrite the base')
-    const nvwaWork = buildWorkSystem('nvwa')
-    expect(nvwaWork).toContain('NuwaTurtle prompt writing spec')
-    expect(nvwaWork).toContain('never rewrite the base')
-    // An external agent's prompt must carry XML root tags; bare Markdown must not be spliced straight into the system prompt
-    expect(nvwaWork).toContain('<role_prompt>')
-    expect(nvwaWork).toContain('<work_prompt>')
-    expect(nvwaWork).toContain('No body text, heading, or explanation may appear outside the root tag')
   })
 
   it('每个 work 都固定持有 web / fetch', () => {
@@ -298,7 +283,7 @@ describe('agentWfGrant（工作流授权面：内置规程面按分工固定 + �
 
 describe('profiles 声部 id 契约', () => {
   it('内置 role id 与默认头像齐全', () => {
-    const ids: AgentProfileId[] = ['tutor', 'dispatcher', 'examiner', 'designer', 'nvwa']
+    const ids: AgentProfileId[] = ['tutor', 'dispatcher', 'examiner', 'designer']
     for (const id of ids) {
       expect(DEFAULT_AGENT_AVATAR[id]).toBeTruthy()
     }
@@ -307,12 +292,12 @@ describe('profiles 声部 id 契约', () => {
     for (const id of ['tutor', 'examiner', 'designer'] as AgentVoice[]) {
       expect(CONTENT_VOICES.has(id)).toBe(true)
     }
-    for (const id of ['dispatcher', 'nvwa'] as AgentVoice[]) {
+    for (const id of ['dispatcher'] as AgentVoice[]) {
       expect(CONTENT_VOICES.has(id)).toBe(false)
     }
     // Same for every role: the fixed chat + dispatch surface, plus see / compact / fixed web access
     const dispatcher = agentRuntimeApiAllow('dispatcher')
-    expect(dispatcher).toEqual(['node', 'memory', 'tmp', 'web', 'work', 'chat', 'agent', 'delivery', 'workflow', 'fileSpec', 'setting', 'agentSchedule', 'see', 'compact', 'fetch'])
+    expect(dispatcher).toEqual(['node', 'memory', 'tmp', 'web', 'work', 'chat', 'agent', 'delivery', 'setting', 'agentSchedule', 'see', 'compact', 'fetch'])
     expect(dispatcher).toContain('node')
     expect(dispatcher).toContain('web')
     expect(dispatcher).toContain('delivery')

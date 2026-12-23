@@ -16,6 +16,7 @@ import {
   arrayBufferToDataUrl,
   computeSha256,
   goalFilesDir,
+  manifestIso,
   readGoalFilesManifest,
   writeGoalFilesManifest,
   type FileManifestEntry,
@@ -79,12 +80,14 @@ export async function writeExamFile(
 
   const manifest = await readGoalFilesManifest(store, node.goalId)
   const hash = await computeSha256(bytes)
+  const createdAt = Date.now()
   const entry: FileManifestEntry = {
     hash,
     fileName,
     originalName: fileName,
     size: bytes.byteLength,
-    createdAt: Date.now(),
+    createdAt,
+    createdAtISO: manifestIso(createdAt),
   }
   const files = manifest.files.some((f) => f.fileName.toLowerCase() === fileName.toLowerCase())
     ? manifest.files.map((f) => (f.fileName.toLowerCase() === fileName.toLowerCase() ? entry : f))
@@ -109,12 +112,14 @@ export async function createExamFile(
   if (!ok) return { error: '写入试卷文件失败' }
 
   const manifest = await readGoalFilesManifest(store, goalId)
+  const createdAt = Date.now()
   const entry: FileManifestEntry = {
     hash: await computeSha256(bytes),
     fileName,
     originalName: fileName,
     size: bytes.byteLength,
-    createdAt: Date.now(),
+    createdAt,
+    createdAtISO: manifestIso(createdAt),
   }
   const written = await writeGoalFilesManifest(store, goalId, {
     version: 1,

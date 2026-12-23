@@ -1,8 +1,9 @@
 /**
  * Pure data logic for work's task (to-do list).
  *
- * A task belongs to a WorkSession, not the role: the role only dispatches from outside via
- * `work.send({ workflow })`; work itself creates / edits / submits via `api.task.*`.
+ * A task belongs to a WorkSession, not the role: the role dispatches skills via
+ * `work.send({ id, text: "skill=<id> …" })`; work itself creates / edits / submits via `api.task.*`
+ * (using the skill's Dispatch contract todoList when one exists).
  * `flag` is the todo's completion mark (true = done); `comment` is a note on the todo.
  * Index starts at 0 and is resequenced automatically after deletion.
  */
@@ -66,6 +67,8 @@ export interface TaskMutationResult {
   error?: string
   /** On submit failure: indexes not yet completed */
   pending?: number[]
+  /** On successful submit: trailing delivery todo(s) auto-closed for the final delivery step */
+  autoCompleted?: number[]
 }
 
 /** Compute done/total once, so the model need not count again in the receipt */
@@ -408,7 +411,21 @@ export function createTaskOps(
           ...(task.forced ? { forced: true } : {}),
         }
       }
-      const pending = task.todos.filter((todo) => !todo.flag).map((todo) => todo.index)
+      const pendingTodos = task.todos.filter((todo) => !todo.flag)
+      /*
+       * Delivery-round ergonomics: the final "Close and deliver" todo cannot honestly be checked
+       * before the delivery is sent, yet task.submit must run first — without this allowance every
+       * delivery costs an extra forced round. Auto-close only a single remaining trailing todo
+       * whose title clearly names the final delivery/report step; all other pending items still
+       * block submit. The auto-close is recorded in the todo comment and receipt.
+       */
+      const finalDeliveryPattern =
+        /(?:交付|收尾|汇报|deliver|host\.send|close\s*(?:and|&)?\s*(?:deliver|send)|wrap\s*up.*(?:deliver|send))/i
+      const soleTrailingDelivery =
+        pendingTodos.length === 1 &&
+        pendingTodos[0]!.index === task.todos.length - 1 &&
+        finalDeliveryPattern.test(pendingTodos[0]!.title)
+      const pending = soleTrailingDelivery ? [] : pendingTodos.map((todo) => todo.index)
       if (pending.length && input?.force !== true) {
         return {
           ok: false,
@@ -417,8 +434,21 @@ export function createTaskOps(
           pending,
         }
       }
+      const autoCompleted = soleTrailingDelivery ? [pendingTodos[0]!.index] : []
+      const todos = soleTrailingDelivery
+        ? task.todos.map((todo) =>
+            todo.index === pendingTodos[0]!.index
+              ? {
+                  ...todo,
+                  flag: true,
+                  comment: (todo.comment ? todo.comment + ' ' : '') + '[auto-closed by submit: final delivery]',
+                }
+              : todo,
+          )
+        : task.todos
       const next: WorkTask = {
         ...task,
+        todos,
         status: 'submitted',
         submittedAt: Date.now(),
         ...(pending.length ? { forced: true } : {}),
@@ -429,6 +459,7 @@ export function createTaskOps(
         status: next.status,
         submittedAt: next.submittedAt,
         progress: progressOf(next),
+        ...(autoCompleted.length ? { autoCompleted } : {}),
         ...(pending.length ? { forced: true, pending } : {}),
       }
     },

@@ -25,7 +25,8 @@ export const DELIVERY_LEDGER_GUIDE = `- Delivery ledger = two lists, \`files\` +
 - \`files[].path\` is a real path only (the content browser decides which viewer opens it; no nodeId field, no type guessing):
   1. Teaching document: \`@docs/<nodeId>\` (the teaching doc node uuid from the \`node.create/update\` receipt);
   2. Goal file: the actual receipt path after reading back (\`@files/<file>\`; superdoc \`.sdoc.html\`, classroom \`.lesson.xml\`, exam \`.exam.xml\` and record HTML all use their real file path) or \`@goal/<file>\` for files under the goal root;
-  3. External file outside the goal: a full absolute path (e.g. \`C:/Users/…/report.pdf\`).
+  3. External file outside the goal: a full absolute path (e.g. \`C:/Users/…/report.pdf\`);
+  4. Node-only artifact with no local file (e.g. \`fileKind: "web"\` source file node): \`@docs/<nodeId>\` (the content browser resolves it by node id).
   Title paths (e.g. \`Calculus/Limits\`), bare uuids, type suffixes (\`/teaching\`, \`/exam\`), \`@workspace/…\` and \`@workspaces/…\` are not delivery paths and are rejected. If a path is wrong, the target was deleted, or the file does not exist on disk, that row degrades to unclickable plain text — better to omit a row than guess a path.
 - Ledger granularity: the role ledger is per current turn; each \`host.send({ delivery })\` message from work carries only the new / changed diff of that message, while the work conversation accumulates and deduplicates internally. Forwarding \`deliveryFrom\` gets that message's incremental delta and will not report old files as "created" again.`
 

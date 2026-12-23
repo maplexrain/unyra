@@ -15,7 +15,6 @@ import { docPathOf, nodePathOf, resolveDoc, resolveNode } from '../../src/learn/
 import { createExecuteTool, type SandboxRequest, type SandboxReply } from '../../src/agent/tools'
 import { createTaskOps } from '../../src/agent/work/task'
 import type { WorkTask } from '../../src/agent/types'
-import type { WorkflowDefinition } from '../../src/agent/workflow/types'
 
 export let pass = 0
 export const fails: string[] = []
@@ -135,25 +134,14 @@ export const harness = (init: LearnStore, current: string) => {
     goalId: () => goalId,
   })
   let probeTask: WorkTask | undefined
-  const probeWorkflow: WorkflowDefinition = {
-    id: 'probe-flow',
-    name: '探针工作流',
-    description: '只给探针用',
-    params: [{ name: 'docId', description: '文档 id' }],
-    todoList: ['读取 {{docId}}', '写 {{docId}} 的大纲'],
-  }
   const tool = createExecuteTool({
     ...ops,
-    // The probe covers both the task surface absent from role and role's read-only workflow surface
+    // The probe covers the work task surface absent from role
     task: createTaskOps(
       () => probeTask,
       (task) => { probeTask = task },
       () => 'probe-task',
     ),
-    workflow: {
-      list: () => [probeWorkflow],
-      get: (id: string) => (id === probeWorkflow.id ? probeWorkflow : null),
-    },
     runSandbox: fakeRunner,
   })
   return {

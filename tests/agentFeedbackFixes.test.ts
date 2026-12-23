@@ -100,17 +100,17 @@ describe('导师 Agent 反馈修复与防护套件', () => {
   describe('2. 大文本字段折叠保护 (foldNodes)', () => {
     it('顶层短文本和顶层大文本不受影响，但嵌套在对象内部的超长大文本字段被自动折叠保护上下文', () => {
       // Top-level strings are not folded
-      const bigText = 'A'.repeat(7000)
+      const bigText = 'A'.repeat(40000)
       expect(foldNodes(bigText)).toBe(bigText)
 
-      // Common bodies like a 4.7k schema / 5.5k handout are not folded; folding only kicks in above 6k
+      // Common bodies like a 4.7k schema / 5.5k handout are not folded; folding only kicks in above 32k
       const normal = { schema: 'B'.repeat(4727), teaching: 'C'.repeat(5502) }
       expect(foldNodes(normal)).toEqual(normal)
 
       // Oversized long fields inside nested objects are folded
       const obj = {
         title: '测试文档',
-        content: 'B'.repeat(7000),
+        content: 'B'.repeat(40000),
         status: 'done',
       }
       const folded = foldNodes(obj) as typeof obj
@@ -118,11 +118,11 @@ describe('导师 Agent 反馈修复与防护套件', () => {
       expect(folded.status).toBe('done')
       expect(folded.content.length).toBeLessThan(1000)
       expect(folded.content).toContain('kept first 300 / last 100, not persisted')
-      expect(folded.content).toContain('7000 chars')
+      expect(folded.content).toContain('40000 chars')
       expect(folded.content).not.toContain('已持久化落盘')
 
       // Oversized long fields inside nested arrays are protected the same way
-      const arr = [{ text: 'C'.repeat(7000) }]
+      const arr = [{ text: 'C'.repeat(40000) }]
       const foldedArr = foldNodes(arr) as Array<{ text: string }>
       expect(foldedArr[0].text).toContain('not persisted')
     })

@@ -51,21 +51,19 @@ describe('按需注入：compaction_rules 只在压缩轮且位于提示词尾�
   })
 })
 
-describe('按需注入：work 层 skill_rules / file_content_rules 尾部注入', () => {
-  it('默认完整版含全部块，且条件块位于静态内容之后（提示词尾部）', () => {
+describe('按需注入：work 层 skill_rules 尾部注入', () => {
+  it('默认完整版含 skill_rules，且条件块位于静态内容之后（提示词尾部）', () => {
     const full = buildWorkSystem('tutor')
     expect(full).toContain('<skill_rules>')
-    expect(full).toContain('Only skill frontmatter is injected')
-    expect(full).toContain('<file_content_rules>')
-    expect(full).toContain('workflow id: file-content')
+    expect(full).toContain('Only minimal skill frontmatter is injected')
+    expect(full).not.toContain('<file_content_rules>')
     expect(full.indexOf('<skill_rules>')).toBeGreaterThan(full.indexOf('<work_discipline>'))
-    expect(full.indexOf('<file_content_rules>')).toBeGreaterThan(full.indexOf('<skill_rules>'))
   })
 
-  it('无 skill 时省略 skill_rules；非文件任务时省略 file_content_rules', () => {
+  it('无 skill 时省略 skill_rules；内容生成指引在 content-generation skill 正文里，不在基座提示词', () => {
     const lean = buildWorkSystem('tutor', { skills: false, fileContent: false })
     expect(lean).not.toContain('<skill_rules>')
-    expect(lean).not.toContain('Only skill frontmatter is injected')
+    expect(lean).not.toContain('Only minimal skill frontmatter is injected')
     expect(lean).not.toContain('<file_content_rules>')
     expect(lean).not.toContain('workflow id: file-content')
     expect(lean).toContain('<role>')
@@ -76,13 +74,13 @@ describe('按需注入：work 层 skill_rules / file_content_rules 尾部注入'
     expect(lean).toContain('<files_rules>')
   })
 
-  it('只开一个条件块时只多出对应块', () => {
+  it('只开 skills 时只多出 skill_rules；fileContent 选项已退役', () => {
     const onlySkills = buildWorkSystem('tutor', { skills: true, fileContent: false })
     expect(onlySkills).toContain('<skill_rules>')
     expect(onlySkills).not.toContain('<file_content_rules>')
-    const onlyFile = buildWorkSystem('tutor', { skills: false, fileContent: true })
-    expect(onlyFile).not.toContain('<skill_rules>')
-    expect(onlyFile).toContain('<file_content_rules>')
+    const noSkillsWithLegacyFlag = buildWorkSystem('tutor', { skills: false, fileContent: true })
+    expect(noSkillsWithLegacyFlag).not.toContain('<skill_rules>')
+    expect(noSkillsWithLegacyFlag).not.toContain('<file_content_rules>')
   })
 
   it('buildPromptFileSystem 透传选项，默认完整', () => {
@@ -91,8 +89,7 @@ describe('按需注入：work 层 skill_rules / file_content_rules 尾部注入'
       fileContent: false,
     })
     expect(lean).not.toContain('<skill_rules>')
-    expect(lean).not.toContain('<file_content_rules>')
-    for (const role of ['examiner', 'designer', 'dispatcher'] as const) {
+    for (const role of ['tutor', 'examiner', 'designer', 'dispatcher'] as const) {
       expect(buildWorkSystem(role, { skills: false, fileContent: false })).not.toContain('<file_content_rules>')
     }
   })
@@ -127,7 +124,7 @@ describe('低频组折叠与紧凑签名速查', () => {
     expect(text).not.toContain('Create a directory')
     // 保留反直觉提示
     expect(text).toContain('all async (await)')
-    expect(text).toContain('8s hard timeout')
+    expect(text).toContain('5s default timeout')
   })
 })
 

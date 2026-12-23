@@ -12,6 +12,8 @@
   "scripts": {
     "dev": "node scripts/dev.mjs",
     "electron:dev": "node scripts/dev.mjs",
+    "builtin:build": "node scripts/build-builtin-vfs.mjs",
+    "prebuild": "node scripts/build-builtin-vfs.mjs",
     "build": "tsc -b && vite build && node scripts/build-electron.mjs",
     "build:server": "node scripts/build-server.mjs",
     "build:web": "tsc -b && vite build && node scripts/build-server.mjs",

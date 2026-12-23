@@ -187,4 +187,13 @@ export default {
   '当前环境无法修改自动更新开关': 'Auto-update cannot be changed in this environment',
   'channel 必须是 stable / beta 之一': 'channel must be stable or beta',
   '当前环境无法修改更新通道': 'Update channel cannot be changed in this environment',
+  '网络测速': 'Network speed test',
+  '测试当前网络的下行与上行带宽，用于排查更新慢、线路不可用等网络问题；仅手动触发，不会自动运行。': 'Measure current download and upload bandwidth to diagnose slow updates or unreachable routes. Runs only when you click, never automatically.',
+  '开始测速': 'Start speed test',
+  '测速中…': 'Testing...',
+  '正在测试上下行速度，请稍候…': 'Testing download and upload speed, please wait...',
+  '下行': 'Download',
+  '上行': 'Upload',
+  '测试失败': 'Test failed',
+  '测速失败：{0}': 'Speed test failed: {0}',
 }

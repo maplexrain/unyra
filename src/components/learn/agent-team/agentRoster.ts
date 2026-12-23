@@ -5,7 +5,7 @@
  * 'how the left column renders'.
  */
 
-import { GraduationCap, NotebookPen, Palette, Route, Sparkles, type LucideIcon } from 'lucide-react'
+import { GraduationCap, NotebookPen, Palette, Route, type LucideIcon } from 'lucide-react'
 import type { AgentTeamMode } from './conversationList'
 
 /** Latest activity for the roster subtitle: take the most recent by time among thinking / work / private chat messages */
@@ -80,14 +80,6 @@ export const AGENT_ROSTER_META: Record<AgentTeamMode, AgentRosterMeta> = {
     ringClass: 'bg-amber-500/15 text-amber-600 dark:text-amber-300',
     nameClass: 'text-ink-strong',
   },
-  nvwa: {
-    blurb: '造物 · 外部 agent 增删改查',
-    emptyHint: '还没有会话：告诉我想造一个什么样的智能体，或要改哪一位',
-    fallbackIcon: Sparkles,
-    avatarClass: 'bg-cyan-500/15 text-cyan-700 dark:text-cyan-300 border-cyan-500/25',
-    ringClass: 'bg-cyan-500/15 text-cyan-600 dark:text-cyan-300',
-    nameClass: 'text-ink-strong',
-  },
 }
 
 /**
@@ -95,16 +87,11 @@ export const AGENT_ROSTER_META: Record<AgentTeamMode, AgentRosterMeta> = {
  * not in the team roster).
  *
  * 2026-12-04: research turtle and repair turtle merged into mentor (user instruction); the
- * roster keeps four active roles. Nvwa turtle (`nvwa`) is **temporarily removed from the
- * roster registry** (user 2026-12-03: the project launches soon, so the creation surface
- * stays hidden for now). Her capability surface / prompts / agentAdmin all remain; she only
- * does not appear in the left column, group chat members, or ordering. After finishing up,
- * add `'nvwa'` back to this line; no call sites need changing.
+ * roster keeps four active roles.
  */
 export const AGENT_ROSTER_ORDER: readonly AgentTeamMode[] = [
   'tutor',
   'dispatcher',
   'examiner',
   'designer',
-  // 'nvwa',
 ]

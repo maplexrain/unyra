@@ -17,6 +17,11 @@ import { examFileUrl, newExamFileName, writeExamFile } from './examFiles'
 import type { NodeRecord } from './types'
 
 export function examsOfNode(store: LearnStore, nodeId: string): Exam[] {
+  // When called with an exam file node itself (e.g. work bound to the exam card during
+  // content-generation), `examsOfNode` must resolve that paper rather than only looking at
+  // children of a document node — otherwise api.exam.read answers "no exams yet" for a live paper.
+  const self = examRecordOf(store, nodeId)
+  if (self) return [toExam(store, self)]
   return examRecordsOf(store)
     .filter((r) => getParent(store, r.id)?.id === nodeId)
     .sort((a, b) => a.createdAt - b.createdAt)

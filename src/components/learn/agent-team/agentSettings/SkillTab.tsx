@@ -1,11 +1,12 @@
 /**
- * Per-agent settings · Skills tab: lists existing skills under `agents/{id}/skills/`.
+ * Per-agent settings · Skills tab: lists every skill available to this agent.
  *
- * **Read-only**: a skill is external material — a directory plus a SKILL.md (with YAML
- * frontmatter) — placed here by the user (or landed by a download/import flow). There is no
- * editor here, to avoid a half-built write path (the body can be hundreds of lines, plus
- * references/). The page shows three things: what exists, the frontmatter, and where the
- * directory lives.
+ * Two sources, one list:
+ * - External skills scanned from `agents/{id}/skills/`;
+ * - Built-in skills packaged read-only under the `@unyra/skills/` virtual directory.
+ *
+ * **Read-only** for built-ins; external skills are user-placed directories with a SKILL.md
+ * (YAML frontmatter). The page shows what exists, the frontmatter, and where the directory lives.
  *
  * Injection: the role only gets a lightweight index (id/name/alias/short description); the full
  * frontmatter is composed into the system prompt when the work starts, and the model reads the
@@ -15,15 +16,14 @@ import { useState, useSyncExternalStore } from 'react'
 import { FolderOpen, RefreshCw } from 'lucide-react'
 import type { AgentProfileId } from '../../../../agent/agentProfile'
 import { agentSkillsDirOf } from '../../../../agent/agentPaths'
-import { allAgentSkills, refreshAgentSkills, subscribeAgentSkills } from '../../../../agent/skillStore'
+import { refreshAgentSkills, skillsOfAgent, subscribeAgentSkills } from '../../../../agent/skillStore'
 import { userAbsPath } from '../../../../lib/storage'
 import { t } from '../../../../i18n'
 import { EmptyHint, SectionHead } from './shared'
 
 export function SkillTab({ agentId }: { agentId: AgentProfileId }) {
-  const skills = useSyncExternalStore(subscribeAgentSkills, allAgentSkills)
+  const mine = useSyncExternalStore(subscribeAgentSkills, () => skillsOfAgent(agentId))
   const [busy, setBusy] = useState(false)
-  const mine = skills.filter((skill) => skill.agentId === agentId)
   const relDir = agentSkillsDirOf(agentId)
   const absDir = userAbsPath(relDir)
 
@@ -42,7 +42,12 @@ export function SkillTab({ agentId }: { agentId: AgentProfileId }) {
         <SectionHead title={t('技能（skills）')} />
         <p className="mb-2 text-[11.5px] leading-relaxed text-ink-faint">
           {t(
-            'role 层只注入轻量技能索引（id、名称、别名、短描述），用来判断该不该派给 work；启动 work 时系统再注入每个 skill 的 YAML frontmatter（名字、描述、目录），正文不进上下文。work 判断要用时，先 pathlist 拿 skills 路径、files 读 SKILL.md 正文，再按正文读 references / 跑 scripts。',
+            'role 层只注入轻量技能索引（id、名称、别名、短描述），用来判断该不该派给 work；启动 work 时系统再注入每个 skill 的 YAML frontmatter（名字、描述、目录），正文不进上下文。work 判断要用时，按注入的目录读 SKILL.md 正文，再按正文读 references / 跑 scripts。',
+          )}
+        </p>
+        <p className="mb-3 text-[11.5px] leading-relaxed text-ink-faint">
+          {t(
+            '这里列出这位智能体可用的全部技能：外部 skills 目录中的技能，以及随应用打包的只读内置技能（@unyra/skills）。',
           )}
         </p>
         <div className="mb-3 flex items-center gap-2 rounded-lg border border-line/70 bg-paper-deep/40 px-3 py-2">
@@ -68,10 +73,26 @@ export function SkillTab({ agentId }: { agentId: AgentProfileId }) {
         ) : (
           <div className="flex flex-col gap-2">
             {mine.map((skill) => (
-              <div key={skill.dirName} className="rounded-xl border border-line bg-card/60 px-3 py-2.5">
+              <div
+                key={(skill.builtin ? 'builtin:' : 'external:') + skill.dirName}
+                className="rounded-xl border border-line bg-card/60 px-3 py-2.5"
+              >
                 <div className="flex items-baseline gap-2">
                   <span className="text-[12.5px] font-medium text-ink-strong">{skill.name}</span>
                   <span className="font-mono text-[11px] text-ink-faint">{skill.dirName}</span>
+                  <span
+                    className={
+                      'ml-auto shrink-0 rounded-full px-2 py-0.5 text-[10px] font-medium ' +
+                      (skill.builtin
+                        ? 'bg-seal/10 text-seal-deep'
+                        : 'bg-line/60 text-ink-faint')
+                    }
+                  >
+                    {skill.builtin ? t('内置 · 只读') : t('外部')}
+                  </span>
+                </div>
+                <div className="mt-1 truncate font-mono text-[10.5px] text-ink-faint">
+                  {skill.absDir ?? skill.relDir}
                 </div>
                 {skill.description && (
                   <p className="mt-1 text-[11.5px] leading-relaxed text-ink-soft">{skill.description}</p>

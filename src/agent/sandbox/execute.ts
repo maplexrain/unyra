@@ -67,7 +67,7 @@ const EXECUTE_PARAMETERS = {
       description:
         'Source of an anonymous function, in the form ((api)=>{ ... return result }), or ((api)=>{...})() may also be used. await is allowed; ' +
         'TypeScript may be written directly (type annotations, interfaces, generics are fine; no type checking); ' +
-        'the return value is sent back to you (truncated beyond 32,000 characters). ' +
+        'the return value is sent back to you (truncated beyond 64,000 characters). ' +
         'Write failures do not throw: they return { ok:false, content:"which step failed and how to fix it" } and are summarized in the "did not take effect" list at the very front of the result — judge success by that list, do not use try/catch, and do not add extra read calls to confirm. ' +
         'Look up before use: every group and every api has __help() — await api.<group>.__help() for apis in that group, ' +
         'await api.<group>.<api>.__help() for parameters, returns, and examples; before touching nodes, call api.node.help(kind) for that type\'s fields and linking rules, ' +
@@ -85,7 +85,7 @@ const EXECUTE_PARAMETERS = {
 /** Skeleton of the sub-agent body description: discipline at the front and back, an api list generated per session authorization in the middle (see apiBriefForGroups) */
 const SUB_BODY_PREFIX =
   'Source of an anonymous function, in the form ((api)=>{ ... return result }), or ((api)=>{...})(). await is allowed; ' +
-  'the return value is sent back to you (truncated beyond 32,000 characters). api contains (only these are open in this session):\n'
+  'the return value is sent back to you (truncated beyond 64,000 characters). api contains (only these are open in this session):\n'
 const SUB_BODY_SUFFIX =
   '\nWrite failures do not throw: they return { ok:false, content:"which step failed and how to fix it" }, ' +
   'and are summarized in the "did not take effect" list at the front of the result — judge success by that list, do not use try/catch, and do not add extra read calls to confirm. ' +

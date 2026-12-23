@@ -8,7 +8,7 @@
 import type { LearnStore } from '../types'
 import { getNodesByKind } from './selectors'
 import { FILES_DIR, goalFilesDir as v4GoalFilesDir } from './paths'
-import { readUserJson, writeUserBinary, writeUserJson } from '../../lib/storage'
+import { readUserJson, writeUserBinary, writeUserJson, userAbsPrefix, diskPathKey } from '../../lib/storage'
 export function sanitizeFileName(raw: string): string {
   const base = raw.replace(/[\\/]/g, '/').split('/').pop() ?? 'file'
   const cleaned = base.replace(/[<>:"|?*\x00-\x1f]/g, '_').trim()
@@ -47,6 +47,8 @@ export interface FileManifestEntry {
   originalName: string
   size: number
   createdAt: number
+  /** ISO mirror of createdAt so models reading manifest.json do not mis-convert epoch ms by hand */
+  createdAtISO?: string
 }
 
 export interface FilesManifest {
@@ -92,6 +94,52 @@ export async function writeGoalFilesManifest(store: LearnStore, goalId: string, 
   return rel ? writeUserJson(rel, manifest) : false
 }
 
+/** ISO mirror for a manifest entry's createdAt. */
+export function manifestIso(ts: number): string {
+  return new Date(ts).toISOString()
+}
+
+/**
+ * Keep `<goal>/files/manifest.json` in step with a direct files.write / files.edit.
+ * Previously direct writes updated the real file mtime while the manifest kept the shell's
+ * initial size/hash (feedback report 3, P1-3), making manifest.json lie about file scale.
+ * Returns null when the path is outside the active user's `goals/<id>/files/` area.
+ */
+export async function syncGoalFilesManifestForWrite(
+  absPath: string,
+  bytes: Uint8Array,
+): Promise<{ goalId: string; entry: FileManifestEntry } | null> {
+  const prefix = userAbsPrefix()
+  if (!prefix) return null
+  const norm = diskPathKey(absPath)
+  const prefixSlash = diskPathKey(prefix).replace(/\/+$/, '') + '/'
+  if (!norm.toLowerCase().startsWith(prefixSlash.toLowerCase())) return null
+  const rel = norm.slice(prefixSlash.length)
+  const match = /^goals\/([^/]+)\/files\/(.+)$/i.exec(rel)
+  if (!match) return null
+  const goalId = match[1]!
+  const fileName = match[2]!
+  if (fileName.toLowerCase() === FILES_MANIFEST_NAME) return null
+  const manifestRel = `${v4GoalFilesDir(goalId)}/${FILES_MANIFEST_NAME}`
+  const raw = await readUserJson<FilesManifest>(manifestRel)
+  const manifest: FilesManifest = raw && Array.isArray(raw.files) ? { version: 1, files: raw.files } : { version: 1, files: [] }
+  const hash = await computeSha256(bytes)
+  const index = manifest.files.findIndex((f) => f.fileName.toLowerCase() === fileName.toLowerCase())
+  const prev = index >= 0 ? manifest.files[index] : undefined
+  const createdAt = prev?.createdAt ?? Date.now()
+  const entry: FileManifestEntry = {
+    hash,
+    fileName,
+    originalName: prev?.originalName ?? sanitizeFileName(fileName),
+    size: bytes.byteLength,
+    createdAt,
+    createdAtISO: manifestIso(createdAt),
+  }
+  const files = index >= 0 ? manifest.files.map((f, i) => (i === index ? entry : f)) : [...manifest.files, entry]
+  const ok = await writeUserJson(manifestRel, { version: 1, files })
+  return ok ? { goalId, entry } : null
+}
+
 export interface UploadGoalFileResult {
   fileName: string
   url: string
@@ -122,12 +170,14 @@ export async function uploadGoalFileWithHash(
   const dataUrl = arrayBufferToDataUrl(file.data, file.mimeType || 'application/octet-stream')
   if (!(await writeUserBinary(`${filesDir}/${targetFileName}`, dataUrl))) return { error: '写入文件失败' }
 
+  const createdAt = Date.now()
   const entry: FileManifestEntry = {
     hash,
     fileName: targetFileName,
     originalName: file.name,
     size: (file.data as ArrayBuffer).byteLength ?? (file.data as Uint8Array).byteLength,
-    createdAt: Date.now(),
+    createdAt,
+    createdAtISO: manifestIso(createdAt),
   }
   await writeGoalFilesManifest(store, goalId, { version: 1, files: [...manifest.files, entry] })
   return { fileName: targetFileName, url: `@${FILES_DIR}/${targetFileName}`, isDuplicate: false, entry }
@@ -166,12 +216,14 @@ export async function createGoalFile(
   const dataUrl = arrayBufferToDataUrl(data, mimeType)
   if (!(await writeUserBinary(`${filesDir}/${targetFileName}`, dataUrl))) return { error: '写入文件失败' }
   const hash = await computeSha256(data)
+  const createdAt = Date.now()
   const entry: FileManifestEntry = {
     hash,
     fileName: targetFileName,
     originalName: sanitizeFileName(desiredName),
     size: data instanceof Uint8Array ? data.byteLength : data.byteLength,
-    createdAt: Date.now(),
+    createdAt,
+    createdAtISO: manifestIso(createdAt),
   }
   const ok = await writeGoalFilesManifest(store, goalId, { version: 1, files: [...manifest.files, entry] })
   if (!ok) return { error: '更新文件清单失败' }

@@ -16,12 +16,12 @@
  * to paste back verbatim":
  * - too small breaks up 2~5k schemas / document body, forcing the model to repeatedly shard
  *   (a real case folded at 2400 characters);
- * - too large, several big fields in one object can still push the whole receipt to 32k, with
+ * - too large, several big fields in one object can still push the whole receipt to 64k, with
  *   clip as the backstop.
- * 6000 is chosen: common schemas (~4.7k) and short handouts (~5.5k) read in one pass; anything
+ * 32000 is chosen: long skill bodies and documents read in one pass; anything
  * larger explicitly prompts sharding.
  */
-const MAX_NESTED_STRING_CHARS = 6000
+const MAX_NESTED_STRING_CHARS = 32000
 
 /** Leading / trailing length kept when folding: enough for the model to judge what the content is, without pasting the whole segment back into context */
 const FOLD_HEAD_CHARS = 300

@@ -306,8 +306,6 @@ const dict: Record<string, string> = {
   '这个 api 在当前层没有放行的方法。': 'This API has no allowed methods in this layer.',
   '当前层没有可展示的 api。': 'No APIs to show in this layer.',
   '文件内容生成说明库': 'File content generation spec library',
-  '这份说明库就是「内容生成」按钮的注册表：只有登记在这里的文件类型，拓扑卡面上才会出现那颗按钮，agent 才拿得到结构骨架与写法。agent 侧同一份内容走 api.fileSpec.list / get；写完调 api.fileSpec.validate 自检。':
-    'This library is the registry behind the "Generate content" button: only registered types show that button on topology cards, and only they give the agent a skeleton and format guide. The agent reads the same specs via api.fileSpec.list / get and validates with api.fileSpec.validate.',
   '按类型 / 扩展名 / 承接智能体筛选…': 'Filter by type / extension / owning agent…',
   '已注册 {0} 类': '{0} types registered',
   '没有匹配的文件类型。': 'No matching file types.',
@@ -356,8 +354,10 @@ const dict: Record<string, string> = {
   '独立档位': 'Custom effort',
   '恢复跟随全局': 'Follow global again',
   '技能（skills）': 'Skills',
-  'role 层只注入轻量技能索引（id、名称、别名、短描述），用来判断该不该派给 work；启动 work 时系统再注入每个 skill 的 YAML frontmatter（名字、描述、目录），正文不进上下文。work 判断要用时，先 pathlist 拿 skills 路径、files 读 SKILL.md 正文，再按正文读 references / 跑 scripts。':
-    'The role layer injects only a lightweight skill index (id, name, aliases, short description) to decide whether to dispatch to work. Starting work also injects each skill\'s YAML frontmatter (name, description, directory) without the body. When work needs it, it gets the skills path via pathlist, reads SKILL.md via files, then reads references and runs scripts as instructed.',
+  'role 层只注入轻量技能索引（id、名称、别名、短描述），用来判断该不该派给 work；启动 work 时系统再注入每个 skill 的 YAML frontmatter（名字、描述、目录），正文不进上下文。work 判断要用时，按注入的目录读 SKILL.md 正文，再按正文读 references / 跑 scripts。':
+    'The role layer injects only a lightweight skill index (id, name, aliases, short description) to decide whether to dispatch to work. Starting work also injects each skill\'s YAML frontmatter (name, description, directory) without the body. When work needs it, it reads SKILL.md from the injected directory, then reads references and runs scripts as instructed.',
+  '这里列出这位智能体可用的全部技能：外部 skills 目录中的技能，以及随应用打包的只读内置技能（@unyra/skills）。':
+    'Every skill available to this agent is listed here: skills in the external skills directory plus the read-only built-in skills packaged with the app (@unyra/skills).',
   '重新扫描': 'Rescan',
   '这位智能体还没有技能。把 skill 目录放进去（每个目录一份 SKILL.md，开头是 YAML frontmatter），再点「重新扫描」。':
     'This agent has no skills yet. Add skill directories (each with a SKILL.md starting with YAML frontmatter), then click Rescan.',

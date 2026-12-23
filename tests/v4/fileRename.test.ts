@@ -131,4 +131,16 @@ describe('renameFileNodeInStore', () => {
     if (r.ok) return
     expect(r.error).toContain('不在了')
   })
+
+  it('并发同步已把源文件改到目标名时按幂等成功处理', async () => {
+    existing.delete('C:/tmp/a.md')
+    existing.add('C:/tmp/新笔记.md')
+    const a = fileNode('f1', 'C:/tmp/a.md')
+    const r = await renameFileNodeInStore(storeWith(a), 'f1', '新笔记')
+    expect(r.ok).toBe(true)
+    if (!r.ok) return
+    expect(moves).toEqual([])
+    expect(r.store.nodes.f1.title).toBe('新笔记.md')
+    expect((r.store.nodes.f1 as NodeRecord<'file'>).data.url).toBe('C:/tmp/新笔记.md')
+  })
 })

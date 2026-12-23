@@ -21,7 +21,6 @@ import type { MemoryOps } from '../sandbox/types'
 import type { SandboxOptions } from '../sandbox/types'
 import type { DeliveryRecord } from '../delivery'
 import type { WorkCallResult, WorkSandboxApi } from '../roleWork/types'
-import type { WorkflowDefinition } from '../workflow/types'
 
 /** One successful node mutation observed in the current work run (used for omitted-delivery warnings). */
 export interface WorkNodeWrite {
@@ -61,8 +60,8 @@ export interface WorkTurnConfig {
    * role's current node and cannot be reused; when the work node differs or the turn starts with no node, rebuild here by work.nodeId.
    */
   examFor?: (nodeId: string) => SandboxOptions['exam']
-  /** Build the tmp scope fresh for the work's bound node; falls back to the role-turn's when not injected */
-  tmpFor?: (nodeId: string) => SandboxOptions['tmp']
+  /** Build the tmp scope fresh for the work's bound node; falls back to the role-turn's when not injected. The optional workId lets the host isolate concurrent works in the same goal. */
+  tmpFor?: (nodeId: string, workId?: string) => SandboxOptions['tmp']
   /** API groups added beyond the work's built-in face (see AgentProfile.apiAdditions) */
   apiAdditions?: readonly string[]
 }
@@ -111,8 +110,6 @@ export interface WorkManagerDeps {
    * carried back verbatim when the work replies. Falls back to the work's own link snapshot when the host does not inject it.
    */
   originOf?: () => WorkOriginContext | null
-  /** Resolve a workflow via the role's registry; without this, send with a workflow fails */
-  resolveWorkflow?: (id: string) => WorkflowDefinition | null
   /** Strong channel link of the current conversation (snapshotted at work creation; decides which channel the panel appears in) */
   link?: () => ChannelLink | undefined
   onEvent?: (workId: string, runId: string, e: AgentEvent) => void

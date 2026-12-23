@@ -134,6 +134,8 @@ export function buildWorkInboundBody(input: {
   /** The role's own words (may be empty: pure forwarding of the original is also a valid dispatch) */
   roleText?: string
   roleName: string
+  /** Human-readable work name; rendered in the dispatch header so the work knows its own label (feedback reports: dispatch carried only workId) */
+  workName?: string
   referenced?: readonly ConversationMessage[]
   /** Role-supplied digest of prior context (recent messages, deliveries, ids) */
   history?: string
@@ -142,7 +144,8 @@ export function buildWorkInboundBody(input: {
   /** Time this dispatch message was written (epoch ms), rendered as an ISO header */
   sentAt?: number
 }): string {
-  const header = input.sentAt ? '[dispatchedAt ' + isoTimestamp(input.sentAt) + ']' : ''
+  const workLabel = input.workName?.trim() ? ' | work "' + input.workName.trim() + '"' : ''
+  const header = input.sentAt ? '[dispatchedAt ' + isoTimestamp(input.sentAt) + workLabel + ']' : ''
   return [
     header,
     renderReferencedUserMessages(input.referenced ?? []),

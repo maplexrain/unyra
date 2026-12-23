@@ -24,15 +24,6 @@ export type { CreateExamPayload, ExamToolDeps, ExamAction } from './types/exam'
 /* ---------- full assembly ---------- */
 export type { SandboxOptions, WrittenFileSync } from './types/options'
 export type { AgentListOps } from './types/agent'
-export type {
-  AgentAdminOps,
-  AgentAdminSummary,
-  AgentAdminDetail,
-  AgentAdminCreateInput,
-  AgentAdminUpdateInput,
-  AgentAdminResult,
-} from './api/agentAdmin'
-
 
 /* ---------- roleWork: work / chat / host ---------- */
 export type {

@@ -12,17 +12,22 @@ import { normalizeMcpServers } from '../shared/ipc/mcp'
 import { extractFrontmatter, skillIndexBlock, type AgentSkillEntry } from '../src/agent/skillStore'
 
 describe('work 固定能力面', () => {
-  it('固定组含 files / process / mcp / workflow，顶层含 pathlist', () => {
-    expect(WORK_FIXED_PLANE.groups).toEqual(expect.arrayContaining(['files', 'process', 'mcp', 'workflow']))
+  it('固定组含 files / process / mcp / setting，顶层含 pathlist', () => {
+    expect(WORK_FIXED_PLANE.groups).toEqual(expect.arrayContaining(['files', 'process', 'mcp', 'setting']))
+    expect(WORK_FIXED_PLANE.groups).not.toContain('workflow')
+    expect(WORK_FIXED_PLANE.groups).not.toContain('fileSpec')
     expect(WORK_FIXED_PLANE.topLevel).toContain('pathlist')
   })
 
-  it('每个 agent 派生出的 work 面都补齐这三组、workflow 与 pathlist（不按 role 裁剪）', () => {
+  it('每个 agent 派生出的 work 面都补齐 files / process / mcp 与 pathlist（不按 role 裁剪）', () => {
     for (const plane of Object.values(WORK_API_PLANES)) {
-      for (const group of ['files', 'process', 'mcp', 'workflow']) expect(plane.groups).toContain(group)
+      for (const group of ['files', 'process', 'mcp']) expect(plane.groups).toContain(group)
+      expect(plane.groups).not.toContain('workflow')
+      expect(plane.groups).not.toContain('fileSpec')
       expect(plane.topLevel).toContain('pathlist')
     }
-    expect(workRuntimeApiAllow('tutor')).toContain('workflow')
+    expect(workRuntimeApiAllow('tutor')).not.toContain('workflow')
+    expect(workRuntimeApiAllow('tutor')).not.toContain('fileSpec')
   })
 
   it('role 侧不开放 mcp（MCP 只给 work）', () => {

@@ -8,7 +8,6 @@ import { createWorkManager, type WorkManagerDeps } from '../src/agent/work/manag
 import { createWorkHostApi } from '../src/agent/work/hostApi'
 import type { ConversationMessage, WorkSession, WorkTask } from '../src/agent/types'
 import type { SandboxOptions } from '../src/agent/sandbox/types'
-import type { WorkflowDefinition } from '../src/agent/workflow/types'
 import type { ResolvedProvider } from '../src/ai/client'
 
 const provider = { id: 't', label: 'T', baseUrl: 'http://localhost', apiKey: 'k' } as ResolvedProvider
@@ -28,14 +27,6 @@ const quietStream: WorkManagerDeps['stream'] = async () => ({
   finishReason: 'stop',
 })
 
-const workflow: WorkflowDefinition = {
-  id: 'teach-doc',
-  name: 'Generate teaching document',
-  description: 'Write one document',
-  params: [],
-  todoList: ['write doc'],
-}
-
 function userMessage(id: string, text: string, ts: number): ConversationMessage {
   return { id, role: 'user', parts: [{ type: 'text', text }], ts, channel: { channel: 'user', from: { kind: 'user', id: 'u', name: 'Learner' }, to: { kind: 'role', id: 'tutor', name: 'Tutor' }, ts, envelopeId: id } }
 }
@@ -54,7 +45,6 @@ function makeManager(extra: Partial<WorkManagerDeps> = {}) {
     roleMessage: () => null,
     appendOutbound: (_w, text) => outbound.push(text),
     deliverToRole: () => {},
-    resolveWorkflow: (id) => (id === workflow.id ? workflow : null),
     stream: quietStream,
     ...extra,
   })
@@ -97,7 +87,7 @@ describe('work.create is immediately addressable', () => {
 })
 
 describe('delivery closes the task and stale delivered tasks do not block workflows', () => {
-  it('host.send kind:delivery auto-submits an open task and reports taskAutoSubmitted', () => {
+  it('host.send kind:delivery keeps an open task open when todos remain unchecked', () => {
     let work: WorkSession = {
       id: 'w1',
       name: 'work-1',
@@ -121,33 +111,58 @@ describe('delivery closes the task and stale delivered tasks do not block workfl
       },
       deliverToRole: () => {},
     })
-    const res = host.send({ text: 'Delivered the learning path.' }) as { ok: boolean; at?: number; taskAutoSubmitted?: boolean }
-    expect(res).toMatchObject({ ok: true, taskAutoSubmitted: true })
+    const res = host.send({ text: 'Delivered the learning path.' }) as {
+      ok: boolean
+      at?: number
+      taskKeptOpen?: boolean
+      remainingTodos?: number[]
+      warnings?: string[]
+    }
+    expect(res).toMatchObject({ ok: true, taskKeptOpen: true, remainingTodos: [1] })
+    expect(res.warnings?.join('\n')).toContain('Task remains open')
     expect(typeof res.at).toBe('number')
-    expect(work.task).toMatchObject({ status: 'submitted', forced: true })
+    expect(work.task?.status).toBe('open')
+    expect(work.task?.todos[1].flag).toBe(false)
+  })
+
+  it('host.send kind:delivery auto-submits an open task once every todo is flagged', () => {
+    let work: WorkSession = {
+      id: 'w1',
+      name: 'work-1',
+      roleId: 'tutor',
+      roleConversationId: 'c1',
+      status: 'running',
+      runs: 0,
+      createdAt: 1,
+      lastActiveAt: 1,
+      runtimeMs: 0,
+      systemPrompt: '',
+      messages: [],
+      execTrace: [],
+      task: openTask({ todos: [{ index: 0, title: 'draft', description: '', flag: true, comment: '' }, { index: 1, title: 'finish', description: '', flag: true, comment: '' }] }),
+    }
+    const host = createWorkHostApi('w1', {
+      getWork: () => work,
+      markDelivered: () => {},
+      patch: (_id, fn) => {
+        work = fn(work)
+      },
+      deliverToRole: () => {},
+    })
+    const res = host.send({ text: 'Delivered the learning path.' }) as {
+      ok: boolean
+      at?: number
+      taskAutoSubmitted?: boolean
+      taskKeptOpen?: boolean
+    }
+    expect(res).toMatchObject({ ok: true, taskAutoSubmitted: true })
+    expect(res.taskKeptOpen).toBeUndefined()
+    expect(typeof res.at).toBe('number')
+    expect(work.task).toMatchObject({ status: 'submitted' })
+    expect(work.task?.forced).toBeFalsy()
     expect(typeof work.task?.submittedAt).toBe('number')
   })
 
-  it('workflow dispatch recovers a delivered work whose task was left open', () => {
-    const { manager, works, outbound } = makeManager()
-    const created = manager.api.create({ name: 'work-1' }) as { id: string }
-    works()[0] = { ...works()[0]!, lastDelivery: 'already delivered', task: openTask() }
-    const res = manager.api.send({ id: created.id, workflow: { id: 'teach-doc' } }) as { ok: boolean; code?: string; mode?: string }
-    expect(res).toMatchObject({ ok: true, mode: 'started' })
-    expect(res.code).toBeUndefined()
-    expect(works()[0]!.task?.title).toBe('Generate teaching document')
-    expect(outbound.at(-1)).toContain('dispatchedAt')
-  })
-
-  it('still rejects an open task when the work has not delivered, with an actionable role next step', () => {
-    const { manager, works } = makeManager()
-    const created = manager.api.create({ name: 'work-1' }) as { id: string }
-    works()[0] = { ...works()[0]!, task: openTask() }
-    const res = manager.api.send({ id: created.id, workflow: { id: 'teach-doc' } }) as { ok: boolean; code?: string; error?: string }
-    expect(res).toMatchObject({ ok: false, code: 'WORK_HAS_UNSUBMITTED_TASK' })
-    expect(res.error).toContain('role has no api.task')
-    expect(res.error).toContain('plain follow-up')
-  })
 })
 
 describe('work.send auto-forwards the latest user message and records timestamps', () => {

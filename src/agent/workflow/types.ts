@@ -1,11 +1,10 @@
 /**
- * Pure data definition of a workflow.
+ * Pure data definition of a skill-dispatched task template.
  *
- * Unlike the old `learn/workflows` instruction workflow: a new workflow is not a prompt segment
- * and does not enter any system prompt; it is "parameter declaration + todo template". The
- * role can only view it, not execute it; the role dispatches a workflow to work via
- * `work.send({ workflow })`, and the work side then assembles the template into a concrete
- * todo with parameters, forming a task.
+ * Workflows have been refactored into built-in skills: this shape remains as the internal
+ * UI-trigger / task-template metadata parsed from a built-in skill's `agentWorkflow` block.
+ * It is not exposed to the agent as a callable API; the role dispatches a skill with
+ * `api.work.send({ id, text: "skill=<id> ..." })` and work creates its own task from the skill.
  */
 export type WorkflowParamDefaultFrom = 'profile.language'
 
@@ -49,12 +48,6 @@ export type WorkflowParamSource = 'explicit' | 'default'
 /** Runtime context used to resolve dynamic parameter defaults (e.g. from the active user profile) */
 export interface WorkflowDefaultContext {
   profileLanguage?: string
-}
-
-/** Role-layer read-only workflow surface (workflow.list / workflow.get). */
-export interface WorkflowReadOps {
-  list(): WorkflowDefinition[]
-  get(id: string): WorkflowDefinition | null
 }
 
 const ID_PATTERN = /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$/

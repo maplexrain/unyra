@@ -85,6 +85,8 @@ export interface DeepSeekFetchParams {
   url: string
   link?: string
   href?: string
+  /** Optional per-call timeout in ms; clamped to 1500–15000. Defaults to 5000. */
+  timeoutMs?: number
 }
 
 export interface DeepSeekFetchSuccess {
@@ -383,19 +385,20 @@ export async function callDeepSeekFetch(
 
   const controller = new AbortController()
   /*
-   * 8-second hard timeout. Fetching the body is the easiest part of the research chain to stall:
-   * slow sites, anti-scraping, and retry timeouts can drag a conversation into tens of seconds of
-   * idle waiting. After the window shrank, fail fast — on ok:false the agent switches source or
-   * downgrades to summary instead of waiting in place. 8 seconds is the measured compromise:
-   * DeepSeek fetches live and converts to Markdown; 5 seconds has a high failure rate on slow
-   * sites, and longer loses the 'fast failure' point.
+   * 5-second default hard timeout with a per-call override (1500–15000ms). DeepSeek fetches
+   * live and converts to Markdown; an 8-second wait multiplied across three stalled sources
+   * cost ~24s in feedback round 2. Fail fast at 5s by default, then let the agent switch source
+   * or fall back to search snippets; callers that truly need a slow page can pass timeoutMs.
    *
    * Why race another layer: abort is only 'request-side cancel'; forwarded through the custom
    * protocol it may not take effect immediately (the cancel signal may not propagate at the proxy
    * end). The race guarantees the function returns when the time is up, so the caller is not
    * stuck waiting for the body.
    */
-  const TIMEOUT_MS = 8000
+  const rawTimeout = Number(params.timeoutMs)
+  const TIMEOUT_MS = Number.isFinite(rawTimeout) && rawTimeout > 0
+    ? Math.max(1500, Math.min(15000, Math.round(rawTimeout)))
+    : 5000
   let timer: ReturnType<typeof setTimeout> | null = null
   const stopTimer = () => {
     if (timer !== null) clearTimeout(timer)
@@ -526,6 +529,13 @@ export async function fetchForAgent(urlOrParams: unknown): Promise<unknown> {
     }
   }
 
-  return await callDeepSeekFetch({ url })
+  const rawTimeout =
+    typeof urlOrParams === 'object' && urlOrParams !== null
+      ? Number((urlOrParams as Record<string, unknown>).timeoutMs ?? (urlOrParams as Record<string, unknown>).timeout)
+      : NaN
+  return await callDeepSeekFetch({
+    url,
+    ...(Number.isFinite(rawTimeout) && rawTimeout > 0 ? { timeoutMs: rawTimeout } : {}),
+  })
 }
 

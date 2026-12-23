@@ -76,12 +76,12 @@ describe('tmpStore isolation and miss reasons', () => {
 
 describe('fold metadata and missing file listing', () => {
   it('fold note includes threshold, totalChars, shownRanges, and nextOffset', () => {
-    const folded = foldNodes({ content: 'x'.repeat(7000) }) as { content: string }
+    const folded = foldNodes({ content: 'x'.repeat(40000) }) as { content: string }
     expect(folded.content).toContain('kept first 300 / last 100, not persisted')
-    expect(folded.content).toContain('Fold threshold: 6000 chars per nested string')
-    expect(folded.content).toContain('totalChars=7000')
-    expect(folded.content).toContain('shownRanges=[0-300,6900-7000]')
-    expect(folded.content).toContain('nextOffset=6000')
+    expect(folded.content).toContain('Fold threshold: 32000 chars per nested string')
+    expect(folded.content).toContain('totalChars=40000')
+    expect(folded.content).toContain('shownRanges=[0-300,39900-40000]')
+    expect(folded.content).toContain('nextOffset=32000')
   })
 
   it('baseFileList returns ok with exists:false for a missing directory', async () => {
@@ -127,7 +127,7 @@ describe('same-URL web source dedupe and workflow UI labels', () => {
     expect(node.list({ kind: 'file' }).count).toBe(1)
   })
 
-  it('workflow.list exposes uiLabel / legacyId and workflow.get resolves legacy aliases', async () => {
+  it('workflow / fileSpec 不再暴露为 agent API，旧 workflow 注入不会装出任何组', async () => {
     const def = {
       id: 'teach-doc',
       name: 'Generate teaching document',
@@ -137,6 +137,7 @@ describe('same-URL web source dedupe and workflow UI labels', () => {
     }
     const { api } = buildApi(
       {
+        apiAllow: ['workflow', 'fileSpec'],
         workflow: {
           list: () => [def],
           get: (id: string) => (id === def.id ? def : null),
@@ -144,15 +145,8 @@ describe('same-URL web source dedupe and workflow UI labels', () => {
       } as unknown as SandboxOptions,
       [],
     )
-    const workflow = api.workflow as {
-      list: () => { ok: boolean; workflows: Array<Record<string, unknown>> }
-      get: (id: string) => { ok: boolean; workflow?: Record<string, unknown>; resolvedFrom?: string }
-    }
-    const listed = await workflow.list()
-    expect(listed.workflows[0]).toMatchObject({ id: 'teach-doc', uiLabel: 'Start lecture', legacyId: 'teach-node' })
-    const resolved = await workflow.get('start-lecture')
-    expect(resolved).toMatchObject({ ok: true, resolvedFrom: 'start-lecture' })
-    expect(resolved.workflow).toMatchObject({ id: 'teach-doc', uiLabel: 'Start lecture' })
+    expect(api.workflow).toBeUndefined()
+    expect(api.fileSpec).toBeUndefined()
   })
 })
 

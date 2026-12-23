@@ -35,11 +35,6 @@ export function buildDesignerSystem(): string {
   return buildVoice('designer')
 }
 
-/** Creator role (nvwa): creates / modifies / deletes external agents per user instruction */
-export function buildNvwaSystem(): string {
-  return buildVoice('nvwa')
-}
-
 /* ---------- Unified per-voice entry ---------- */
 
 /** System prompt a voice receives on a new conversation (tutor goes through buildTeacherSystem; roles taking over the session are here) */
@@ -53,7 +48,5 @@ export function buildVoiceSystem(voice: AgentVoice): string {
       return buildExaminerSystem()
     case 'designer':
       return buildDesignerSystem()
-    case 'nvwa':
-      return buildNvwaSystem()
   }
 }

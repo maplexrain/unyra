@@ -21,6 +21,7 @@ import {
   arrayBufferToDataUrl,
   computeSha256,
   goalFilesDir,
+  manifestIso,
   readGoalFilesManifest,
   writeGoalFilesManifest,
   type FileManifestEntry,
@@ -102,12 +103,14 @@ export async function writeAttemptHtml(store: LearnStore, node: NodeRecord<'file
     return false
   }
   const manifest = await readGoalFilesManifest(store, node.goalId)
+  const createdAt = Date.now()
   const entry: FileManifestEntry = {
     hash: await computeSha256(bytes),
     fileName: name,
     originalName: name,
     size: bytes.byteLength,
-    createdAt: Date.now(),
+    createdAt,
+    createdAtISO: manifestIso(createdAt),
   }
   const files = manifest.files.some((f) => f.fileName.toLowerCase() === name.toLowerCase())
     ? manifest.files.map((f) => (f.fileName.toLowerCase() === name.toLowerCase() ? entry : f))

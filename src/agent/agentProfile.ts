@@ -35,32 +35,30 @@ import { t } from '../i18n'
  *   workflows are assigned by the workflow dispatcher, per the global registry claim relation,
  *   straight to the receiving agent;
  * - examiner: paper authoring, grading, and wrong-question explanations;
- * - designer: video classroom and super lab;
- * - nvwa: create / modify / delete external agents per user instruction; touches only external
- *   agent config, no teaching, content, or dispatch.
+ * - designer: video classroom and super lab.
  *
  * Retired researcher and fixer are mapped to tutor by LEGACY_VOICE_ALIAS: legacy data's voice
  * segment, fixed prompt, and baseRole still carry these two words.
  */
-export type AgentProfileId = 'tutor' | 'dispatcher' | 'examiner' | 'designer' | 'nvwa'
+export type AgentProfileId = 'tutor' | 'dispatcher' | 'examiner' | 'designer'
 
 /** Team roles attached to the goal */
 export type AgentVoice = AgentProfileId
 
 /** All roles attached to the goal (tutor first: legacy data with no voice field falls back to it; the dispatcher next — it is the task entry) */
-export const AGENT_VOICES: readonly AgentVoice[] = ['tutor', 'dispatcher', 'examiner', 'designer', 'nvwa']
+export const AGENT_VOICES: readonly AgentVoice[] = ['tutor', 'dispatcher', 'examiner', 'designer']
 
 /**
  * The full built-in team role list (after role-work, one role per conversation, may carry several
  * works as needed). Order serves runtime traversal only; UI order see
  * components/learn/agent-team/agentRoster.
  */
-export const AGENT_ROLE_IDS: readonly AgentProfileId[] = ['tutor', 'dispatcher', 'examiner', 'designer', 'nvwa']
+export const AGENT_ROLE_IDS: readonly AgentProfileId[] = ['tutor', 'dispatcher', 'examiner', 'designer']
 
 /**
  * **Content-generation** marker: the voice that injects the **learner profile** (see
- * agent/userInfo) — content aimed at the learner only needs to fit this person; dispatch /
- * creation voices get the profile as noise. The writing strategy has moved to each Agent's own
+ * agent/userInfo) — content aimed at the learner only needs to fit this person; dispatch
+ * voices get the profile as noise. The writing strategy has moved to each Agent's own
  * profile strategy, no longer decided by this marker.
  */
 export const CONTENT_VOICES: ReadonlySet<AgentVoice> = new Set(['tutor', 'examiner', 'designer'])
@@ -148,7 +146,6 @@ export const AGENT_AVATARS: ReadonlyArray<{ id: string; label: string }> = [
   { id: 'turtle-dispatcher', label: '助理龟' },
   { id: 'turtle-examiner', label: '做题龟' },
   { id: 'turtle-designer', label: '设计龟' },
-  { id: 'nvwa', label: '女娲龟' },
   { id: 'chat', label: '对话气泡' },
   { id: 'grad', label: '导师帽' },
   { id: 'bot', label: '机器人' },
@@ -168,14 +165,12 @@ export const DEFAULT_AGENT_NAME: Record<AgentProfileId, string> = {
   dispatcher: '助理龟',
   examiner: '做题龟',
   designer: '设计龟',
-  nvwa: '女娲龟',
 }
 export const DEFAULT_AGENT_AVATAR: Record<AgentProfileId, string> = {
   tutor: 'turtle-tutor',
   dispatcher: 'turtle-dispatcher',
   examiner: 'turtle-examiner',
   designer: 'turtle-designer',
-  nvwa: 'nvwa',
 }
 
 /** Built-in agent bio (shared by the read-only settings page, roster subtitle, and api.agent.list) */
@@ -184,7 +179,6 @@ export const DEFAULT_AGENT_BIO: Record<AgentProfileId, string> = {
   dispatcher: 'AssistantTurtle: takes requests, dispatches, tracks progress, reports truthfully, and arranges schedule reminders for dispatched work; does not produce content. External workflows go directly to the claiming agent.',
   examiner: 'Exam writing, grading, and wrong-answer explanations: schedules practice by goal progress and targets weak points with repeated practice.',
   designer: 'Video classrooms and super documents (super labs): turns abstract knowledge into continuously playable, observable courseware and experiments.',
-  nvwa: 'Creation and transformation: creates, modifies, and deletes external agents per user instructions; manages their identity, prompts, API, and workflows. Touches only external agents, never the built-in team.',
 }
 
 /** One built-in agent's effective bio: the legacy data's bio wins, otherwise the default bio */
@@ -255,11 +249,6 @@ export const WORK_DOMAIN_PLANES: Record<AgentVoice, AgentApiPlane> = {
     // web / fetch fixed for everyone; classroom and lab domain capability still only in design / classroom
     topLevel: CORE_TOP_LEVEL_WEB,
   },
-  nvwa: {
-    // The creation agent's work: actually executes external agent create / modify / delete; the role only dispatches
-    groups: ['tmp', 'agentAdmin', 'work', 'chat', 'web'],
-    topLevel: CORE_TOP_LEVEL_WEB,
-  },
 }
 
 /**
@@ -274,7 +263,7 @@ export const WORK_DOMAIN_PLANES: Record<AgentVoice, AgentApiPlane> = {
  * the role's loop does not wait for the answer. `help` is always present, added separately at
  * render; `agent` offers only a read-only roster.
  */
-export const ROLE_FIXED_GROUPS = ['node', 'memory', 'tmp', 'web', 'work', 'chat', 'agent', 'delivery', 'workflow', 'fileSpec', 'setting', 'agentSchedule'] as const
+export const ROLE_FIXED_GROUPS = ['node', 'memory', 'tmp', 'web', 'work', 'chat', 'agent', 'delivery', 'setting', 'agentSchedule'] as const
 /** Role fixed top-level: context-compaction handoff + everyone's base capability see / fetch (ask moved to the work layer) */
 export const ROLE_FIXED_TOP_LEVEL = ['see', 'compact', 'fetch'] as const
 
@@ -286,15 +275,11 @@ const ROLE_API_PLANE: AgentApiPlane = {
   topLevel: ROLE_FIXED_TOP_LEVEL,
 }
 
-/** The nvwa role surface: like all roles, only the fixed collaboration surface; the external-agent management surface is in work */
-const NVWA_API_PLANE: AgentApiPlane = ROLE_API_PLANE
-
 export const AGENT_API_PLANES: Record<AgentVoice, AgentApiPlane> = {
   tutor: ROLE_API_PLANE,
   dispatcher: ROLE_API_PLANE,
   examiner: ROLE_API_PLANE,
   designer: ROLE_API_PLANE,
-  nvwa: NVWA_API_PLANE,
 }
 
 /**
@@ -314,11 +299,10 @@ export function agentRuntimeApiAllow(voice: AgentVoice, additions?: readonly str
   ].filter((name, index, all) => all.indexOf(name) === index)
 }
 
-/** The role's in-group method whitelist: node read-only; fileSpec only gives the list, detailed spec stays in work */
+/** The role's in-group method whitelist: node read-only */
 export function agentRuntimeApiMethods(voice: AgentVoice): Record<string, string[]> {
   const allow: Record<string, string[]> = {}
   if (AGENT_API_PLANES[voice].groups.includes('node')) allow.node = [...ROLE_NODE_READONLY_METHODS]
-  if (AGENT_API_PLANES[voice].groups.includes('fileSpec')) allow.fileSpec = ['list']
   return allow
 }
 
@@ -345,9 +329,7 @@ export function workPlaneOfRole(voice: AgentVoice): AgentApiPlane {
   if (!groups.includes('web')) groups.unshift('web')
   // Files and process are work's hands and feet (user 2026-12-03): held by every agent's work,
   // no longer cut by role division; a skill's body / references / scripts all rely on these two groups to read and run.
-  // workflow is the **read-only procedure surface**: when work executes the learning route / teaching document dispatched by the role it needs
-  // to read the parameters and todo template itself via `workflow.get(id)`, not rely only on the role's restatement.
-  for (const group of ['userInfo', 'files', 'process', 'mcp', 'fileSpec', 'workflow', 'setting'] as const) {
+  for (const group of ['userInfo', 'files', 'process', 'mcp', 'setting'] as const) {
     if (!groups.includes(group)) groups.push(group)
   }
   const topLevel = role.topLevel.filter((n) => !WORK_EXCLUDED_TOP_LEVEL.has(n))
@@ -363,7 +345,6 @@ export const WORK_API_PLANES: Record<AgentProfileId, AgentApiPlane> = {
   dispatcher: workPlaneOfRole('dispatcher'),
   examiner: workPlaneOfRole('examiner'),
   designer: workPlaneOfRole('designer'),
-  nvwa: workPlaneOfRole('nvwa'),
 }
 
 /**
@@ -374,7 +355,7 @@ export const WORK_API_PLANES: Record<AgentProfileId, AgentApiPlane> = {
  * Fixed top-level: path roster + wait, ask, see, fetch the web.
  */
 export const WORK_FIXED_PLANE: AgentApiPlane = {
-  groups: ['userInfo', 'tmp', 'web', 'task', 'host', 'files', 'process', 'mcp', 'fileSpec', 'workflow', 'setting'],
+  groups: ['userInfo', 'tmp', 'web', 'task', 'host', 'files', 'process', 'mcp', 'setting'],
   topLevel: ['pathlist', 'wait', 'ask', 'see', 'fetch'],
 }
 
@@ -457,7 +438,6 @@ export const AGENT_WORKFLOW_PLANES: Record<AgentVoice, readonly string[]> = {
   dispatcher: ['compact'],
   examiner: ['exam', 'exam-grade', 'file-content', 'compact'],
   designer: ['classroom', 'superlab', 'file-content', 'compact'],
-  nvwa: ['compact'],
 }
 
 /** The workflow authorization surface: builtin = voice fixed surface; registered = registry entry (null = all available) */

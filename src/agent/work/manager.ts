@@ -15,13 +15,13 @@ import { createExecuteTools } from '../sandbox/execute'
 import { workCacheSession } from '../../ai/cacheSession'
 import type { AskFormPayload } from '../tools'
 import { buildWorkInboundBody, normalizeRefMessageIds } from '../roleWork/inboundBody'
+import { workRecycleDigest } from './recycleDigest'
 import type { WorkCallResult, WorkCreateInput, WorkSendInput, WorkStatusResult, WorkSummary } from '../roleWork/types'
 import { defaultWorkName } from '../roleWork/types'
 import { apiBriefForGroups } from './groups'
 import { workRuntimeApiAllow } from '../agentProfile'
 import { runWorkTask, type WorkRunOutcome } from './runner'
-import { autoSubmitTask, createTaskOps, decideTaskWake, taskBriefOf, taskFromWorkflow, taskIsOpen, taskWakeReminder } from './task'
-import { currentWorkflowDefaultContext } from './workflowDefaults'
+import { createTaskOps, decideTaskWake, taskIsOpen, taskWakeReminder } from './task'
 import type { WorkManager, WorkManagerDeps, WorkNodeWrite, WorkTurnConfig } from './types'
 import { executeTitleOf, WORK_CONTEXT_LIMIT, workContextTokens } from './context'
 import { abnormalReportText, stopWithStatementReportText } from './reports'
@@ -158,7 +158,7 @@ export function createWorkManager(deps: WorkManagerDeps): WorkManager {
      * With no bound node, tmp falls back to the stable `work:<id>` scope, so it at least does not vanish when the role switches nodes.
      */
     ...(work.nodeId && cfg.examFor ? { exam: cfg.examFor(work.nodeId) } : {}),
-    ...(cfg.tmpFor ? { tmp: cfg.tmpFor(work.nodeId ?? 'work:' + work.id) } : {}),
+    ...(cfg.tmpFor ? { tmp: cfg.tmpFor(work.nodeId ?? 'work:' + work.id, work.id) } : {}),
     // A work cannot spawn works, send channel messages, or approve external paths; these groups are blocked
     // by apiAllow even if present in the base; the injected fields are cleared here too, so buildApi does not assemble empty shells.
     work: undefined,
@@ -614,12 +614,7 @@ export function createWorkManager(deps: WorkManagerDeps): WorkManager {
       const nodeFromText = text.match(
         /node\s*=\s*["']?([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})/,
       )?.[1]
-      const nodeFromWorkflow = input.workflow?.params?.node ?? input.workflow?.params?.nodeId
-      const boundNodeId =
-        input.nodeId?.trim() ||
-        nodeFromText ||
-        (typeof nodeFromWorkflow === 'string' && nodeFromWorkflow.trim() ? nodeFromWorkflow.trim() : undefined) ||
-        w.nodeId
+      const boundNodeId = input.nodeId?.trim() || nodeFromText || w.nodeId
       if (boundNodeId && boundNodeId !== w.nodeId) {
         patch(w.id, (cur) => ({ ...cur, nodeId: boundNodeId }))
         w = { ...w, nodeId: boundNodeId }
@@ -674,53 +669,12 @@ export function createWorkManager(deps: WorkManagerDeps): WorkManager {
           w = { ...w, nodeId: fromQuoted }
         }
       }
-      if (!text && !quoted.length && !input.workflow) {
+      if (!text && !quoted.length) {
         return {
           ok: false,
           code: 'WORK_SEND_EMPTY',
-          error: 'work.send requires one of text, refMessageIds/messageId, or workflow (forwarding only the original still needs refMessageIds).',
+          error: 'work.send requires text or refMessageIds/messageId (forwarding only the original still needs refMessageIds).',
         }
-      }
-
-      let workflowTask: WorkSession['task']
-      if (input.workflow) {
-        const workflowId = input.workflow.id.trim()
-        if (!workflowId) return { ok: false, error: 'work.send workflow requires id' }
-        if (workflowId === 'compact') {
-          return { ok: false, error: 'Work does not handle context compaction; compaction belongs only to the role session.' }
-        }
-        if (taskIsOpen(w.task)) {
-          /*
-           * Recovery for a delivered work whose task was left open (e.g. created before delivery
-           * auto-submit existed): delivery is the task's close, so do not strand the work behind
-           * WORK_HAS_UNSUBMITTED_TASK. Only a non-running work with a delivery qualifies.
-           */
-          if (!running.has(w.id) && w.lastDelivery) {
-            const closed = autoSubmitTask(w.task)
-            if (closed) {
-              patch(w.id, (cur) => ({ ...cur, task: closed }))
-              w = { ...w, task: closed }
-            }
-          } else {
-            return {
-              ok: false,
-              code: 'WORK_HAS_UNSUBMITTED_TASK',
-              error:
-                'Work "' +
-                w.name +
-                '" still has an unsubmitted task "' +
-                w.task!.title +
-                '"; role has no api.task, so either send it a plain follow-up first: work.send({ id: "' +
-                w.id +
-                '", text: "Finish the current task and call api.task.submit({ force: true }) after marking done todos, then reply briefly." }) — or wait for it to submit. Do not create a new work.',
-            }
-          }
-        }
-        const def = deps.resolveWorkflow?.(workflowId) ?? null
-        if (!def) return { ok: false, error: 'Current agent does not reference workflow "' + workflowId + '"' }
-        const built = taskFromWorkflow(def, input.workflow.params, crypto.randomUUID(), Date.now(), currentWorkflowDefaultContext())
-        if (!built.ok) return { ok: false, error: built.error }
-        workflowTask = built.task
       }
 
       /*
@@ -729,6 +683,7 @@ export function createWorkManager(deps: WorkManagerDeps): WorkManager {
        * old and create new; this dispatch lands on the new work (name kept, receipt id is new); when unsafe, reject so role closes/submits or stops explicitly first.
        */
       let recycledFrom: string | undefined
+      let recycledDigest = ''
       const contextTokens = workContextTokens(w)
       if (contextTokens >= WORK_CONTEXT_LIMIT) {
         if (running.has(w.id)) {
@@ -772,12 +727,8 @@ export function createWorkManager(deps: WorkManagerDeps): WorkManager {
           return { ok: false, code: 'WORK_DISPATCH_FAILED', error: 'Recycled work "' + created.id + '" disappeared from the ledger after retiring "' + old.id + '"; retry work.create explicitly.' }
         }
         recycledFrom = old.id
+        recycledDigest = workRecycleDigest(old)
         w = fresh
-      }
-
-      if (workflowTask) {
-        // Persist the task before the message: once the message enters history, the model can see its manifest
-        patch(w.id, (cur) => ({ ...cur, task: workflowTask, lastActiveAt: Date.now() }))
       }
 
       /*
@@ -797,25 +748,18 @@ export function createWorkManager(deps: WorkManagerDeps): WorkManager {
       }
 
       const roleName = deps.roleName?.trim() || deps.roleId
-      const taskNote = workflowTask ? taskBriefOf(workflowTask) : ''
-      const workflowHint = workflowTask
-        ? '[This task\'s todo list was already created by workflow "' +
-          workflowTask.title +
-          '"; the list above is the only task — the text below is supplementary, do not call task.create again.]\n'
-        : ''
       /*
        * Two-block body (see roleWork/inboundBody): user original first (rendered as-is by host, role cannot
        * alter it), role supplement after. Dispatch works even if role forgot the supplement; the work then sees the bare original.
        */
       const sentAt = Date.now()
+      const priorHistory = [input.history?.trim(), recycledDigest].filter(Boolean).join('\n\n')
       const body = buildWorkInboundBody({
-        roleText:
-          workflowHint +
-          (text || (workflowTask && !quoted.length ? 'Execute workflow "' + workflowTask.title + '".' : '')),
+        roleText: text,
         roleName,
+        workName: w.name,
         referenced: quoted,
-        history: input.history ?? '',
-        taskNote,
+        history: priorHistory,
         sentAt,
       })
       const task: ConversationMessage = {

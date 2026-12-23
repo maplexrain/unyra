@@ -19,9 +19,9 @@ const ZH_COPY: Record<string, BuiltinWorkflowCopy> = {
   'learning-path': {
     name: '学习路线规划',
     description:
-      '仅当用户明确提出某个具体知识点 / 主题，并表达“想系统学、系统性学习、从头学、规划学习路线、带我入门”等长期学习意图时使用；闲聊、单题问答、临时解释或只要一段资料时不要触发。只生成一篇学习路线教学文档：章节以 `unyra:learn` 链接声明，不预建章节子文档；学习者点击链接时，已有同名节点就跳转，没有才创建并生成。',
+      '仅当用户明确提出具体知识点或主题，并表达“想系统学、规划学习路线”等长期学习意图时使用；闲聊、单题问答不要触发。只产出一篇带 `unyra:learn` 链接的学习路线文档，绝不预建章节子文档。',
     params: {
-      topic: '学习目标：用户提出的具体知识点或主题（不要写成泛泛的“学习”）',
+      topic: '用户提出的具体知识点或主题',
       language: '讲解语言；默认跟随用户画像；可省略',
       goal: '学习目标 / 用途（如应试、工作、兴趣入门）；可省略',
       dailyMinutes: '每天可投入的分钟数；可省略',
@@ -30,14 +30,12 @@ const ZH_COPY: Record<string, BuiltinWorkflowCopy> = {
   'teach-doc': {
     name: '生成教学文档',
     description:
-      '为一个具体知识点写或重写一篇教学文档（讲义），不生成学习路线、不建章节树；用户说“开讲、写讲义、生成教学文档、系统讲讲这个知识点”时使用。若用户要的是长期学习路线，改用 learning-path。',
+      '为一个具体知识点写或重写一篇教学讲义；不生成学习路线或章节树。',
     params: {
-      topic: '教学主题：具体知识点或章节名（不要写成泛泛的“学习”）',
-      docId:
-        '目标文档节点 id；null / 省略 = 没有现成节点，work 先按标题/当前目标查重，有同名讲义就复用，没有才新建。不要把“null”当成文档 id。',
-      parentId:
-        '新建时挂到哪个父节点 id；null / 省略 = 不指定父级，创建为目标顶层节点。新目标没有自动根，不要把“挂根”当默认。',
-      title: '新建或查重时使用的标题；null / 省略 = 用 topic。想写进某一章时同时给 parentId + title。',
+      topic: '教学主题：具体知识点或章节名',
+      docId: '目标文档节点 id；省略 = 复用同名讲义或新建',
+      parentId: '新建时挂到的父节点 id；省略 = 顶层节点',
+      title: '新建或查重时使用的标题；省略 = topic',
       language: '讲解语言；可省略',
       goal: '学完要达到的效果；可省略',
       depth: '讲解深度；可省略',
@@ -83,18 +81,18 @@ const ZH_COPY: Record<string, BuiltinWorkflowCopy> = {
   'exam-paper': {
     name: '生成试卷',
     description:
-      '按一份教学文档出卷：先读文档与题型契约，再检索权威题型，最后一次性落卷并自检。文档空着时优先出导学卷；补讲、写文档不是出卷轮的事。',
+      '按一份教学文档出卷：先读文档与题型契约，再检索权威题型，最后一次性落卷并自检。文档空着时优先出导学卷。',
     params: {
       docId: '出卷依据的文档节点 id',
-      count: '总题量；未给 objectiveCount / subjectiveCount 时用它。可省略',
-      objectiveCount: '客观题数量（single / multiple / truefalse 合计）；给了就按它，不用 count 猜；可省略',
-      subjectiveCount: '主观题数量（fill / short 合计）；给了就按它，不用 count 猜；可省略',
-      examKind: '试卷类型：quiz 随堂小测 / test 小考 / exam 大考；可省略',
+      count: '总题量；未给 objectiveCount / subjectiveCount 时使用',
+      objectiveCount: '客观题数量（single / multiple / truefalse）；可省略',
+      subjectiveCount: '主观题数量（fill / short）；可省略',
+      examKind: '试卷类型：quiz / test / exam；可省略',
       level: '难度：easy / medium / hard / extreme；可省略',
       focus: '重点覆盖的知识点或章节；可省略',
       language: '题目语言；可省略',
-      minutes: '时限；可省略，auto 表示按题量与难度估算（quiz 恒为 0）',
-      examId: '已有空白试卷节点 id；没有现成节点时省略',
+      minutes: '时限；可省略，auto 按题量与难度估算（quiz 恒为 0）',
+      examId: '已有空白试卷节点 id；没有时省略',
     },
   },
   'exam-grade': {
@@ -110,10 +108,10 @@ const ZH_COPY: Record<string, BuiltinWorkflowCopy> = {
   classroom: {
     name: '生成课堂',
     description:
-      '把一篇教学文档设计成 16:9 视频化课堂：先读文档与课堂契约，再按一幕一焦点的导演脚本落盘，最后用 classroom.check 收口。课堂是连续类视频播放，没有检查点或需要点击才能继续的互动。用户要“生成课堂 / 课堂视频 / 把这节做成能播放的课”时使用。',
+      '把一篇教学文档设计成 16:9 视频化课堂：先读文档与契约，再按一幕一焦点写导演脚本，最后用 classroom.check 收口。无检查点或点击继续的互动。',
     params: {
-      docId: '课堂依据的教学文档节点 id，不是课堂壳；只拿到课堂文件节点时，沿 parentId 向上找最近的 doc',
-      classroomId: '已有课堂文件节点 id（kind:"file" + viewer:"classroom"）；没有现成课堂时省略',
+      docId: '教学文档节点 id（只拿到课堂壳时沿 parentId 向上找）',
+      classroomId: '已有课堂文件节点 id；没有时省略',
       goal: '课堂要解决的学习难点；可省略',
       sceneCount: '画面数；可省略',
       language: '字幕与讲解语言；可省略',
@@ -136,7 +134,7 @@ const ZH_COPY: Record<string, BuiltinWorkflowCopy> = {
     description:
       '按已登记的文件内容生成说明为空文件节点生成内容：读说明规范、写回同一个文件、校验后再交付。文件节点点击内容生成派发时使用。',
     params: {
-      spec: '内容生成规范 id（来自 api.fileSpec.list()，如 superdoc、classroom、exam）',
+      spec: '内容生成规范 id（superdoc、classroom、exam）',
       node: '目标文件节点 id；生成内容写回该节点指向的同一个文件',
       url: '节点当前文件 url；执行前先 node.get 读取最新 url，避免标题重命名导致路径漂移',
       doc: '最近的上游教学文档节点 id，作为内容来源上下文；没有来源文档时填 none',

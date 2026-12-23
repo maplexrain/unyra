@@ -415,6 +415,7 @@ export function registerV4NodeApi(api: Record<string, unknown>, host: V4NodeHost
           }
         }
         const existingParents = parentsOf(nextState, existing.id)
+        const existingParentTitle = existingParents[0] ? nextState.nodes[existingParents[0]]?.title : undefined
         return {
           ok: true,
           id: existing.id,
@@ -428,6 +429,7 @@ export function registerV4NodeApi(api: Record<string, unknown>, host: V4NodeHost
           },
           placement: existingParents.length ? 'attached' : 'goal-top-level',
           parentIds: existingParents,
+          ...(existingParentTitle ? { existingParentTitle } : {}),
           detached: isDetached(nextState, existing.id),
           ...(linkedToRequestedParent ? { linkedToRequestedParent: true } : {}),
           note:
@@ -435,7 +437,7 @@ export function registerV4NodeApi(api: Record<string, unknown>, host: V4NodeHost
             (linkedToRequestedParent
               ? ' Linked it under the requested parent.'
               : existingParents.length && requestedParentId && !existingParents.includes(requestedParentId)
-                ? ' It already has a parent (each node has one upstream); reference this node id instead of creating another.'
+                ? ` It already has a parent (${existingParentTitle ? `「${existingParentTitle}」 ` : ''}each node has one upstream); reference this node id (unyra:nodes/${existing.id}) in the body instead of creating another.`
                 : ' Reference this node id instead of creating another.'),
           rootPolicy: 'goal-workspace: no auto root',
         }
@@ -526,14 +528,41 @@ export function registerV4NodeApi(api: Record<string, unknown>, host: V4NodeHost
             return d.fileKind === 'web' && asText(d.url).trim() === fileUrl
           })
           if (existing) {
+            let linkedToRequestedParent = false
             if (parentId && isDetached(working, existing.id)) {
               const linkRes = linkNodes(working, parentId, existing.id)
-              if (linkRes.ok) working = linkRes.state
+              if (linkRes.ok) {
+                working = linkRes.state
+                linkedToRequestedParent = true
+              }
             }
+            const existingParents = parentsOf(working, existing.id)
+            const existingParentTitle = existingParents[0] ? working.nodes[existingParents[0]]?.title : undefined
             const ref = typeof item.ref === 'string' && item.ref.trim() ? item.ref.trim() : ''
             if (ref) refs.set(ref, existing.id)
             records.push({ id: existing.id, reused: true })
-            created.push({ index: i, id: existing.id, kind: existing.kind, title: existing.title, goalId: existing.goalId, reused: true, ...(ref ? { ref } : {}) })
+            created.push({
+              index: i,
+              id: existing.id,
+              kind: existing.kind,
+              title: existing.title,
+              goalId: existing.goalId,
+              reused: true,
+              placement: existingParents.length ? 'attached' : 'goal-top-level',
+              parentIds: existingParents,
+              ...(existingParents.length ? { existingParentId: existingParents[0] } : {}),
+              ...(existingParentTitle ? { existingParentTitle } : {}),
+              detached: isDetached(working, existing.id),
+              ...(linkedToRequestedParent ? { linkedToRequestedParent: true } : {}),
+              ...(ref ? { ref } : {}),
+              note:
+                'Reused the existing file node with the same URL in this goal; no duplicate created.' +
+                (linkedToRequestedParent
+                  ? ' Linked it under the requested parent.'
+                  : existingParents.length && parentId && !existingParents.includes(parentId)
+                    ? ` It already has a parent (${existingParentTitle ? `「${existingParentTitle}」 ` : ''}each node has one upstream); reference this node id (unyra:nodes/${existing.id}) in the body instead of creating another.`
+                    : ' Reference this node id instead of creating another.'),
+            })
             continue
           }
         }

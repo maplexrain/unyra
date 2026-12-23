@@ -23,8 +23,6 @@ import type { DeliveryOps } from './delivery'
 import type { MethodOps } from './method'
 import type { WorkflowOps } from './workflow'
 import type { TaskOps } from '../../work/task'
-import type { WorkflowReadOps } from '../../workflow/types'
-import type { AgentAdminOps } from '../api/agentAdmin'
 import type { WorkSandboxApi, ChatSandboxApi, HostSandboxApi } from '../../roleWork/types'
 import type { AgentListOps } from './agent'
 import type { UserInfoOps } from './userInfo'
@@ -132,10 +130,8 @@ export interface SandboxOptions {
    * the super-document bridge each get a different api, but execution semantics are the same.
    */
   methods?: MethodOps
-  /** Workflow registry (wf.*, see learn/workflows); absent when not injected — no wf group */
+  /** Legacy workflow op interface kept for type compatibility; no workflow api group is mounted in the sandbox */
   workflows?: WorkflowOps
-  /** New read-only workflow surface (workflow.list / workflow.get); role-only, not injected into work */
-  workflow?: WorkflowReadOps
   /** work's task list (task.*); bound to the current WorkSession, not injected into role */
   task?: TaskOps
   /**
@@ -230,11 +226,6 @@ export interface SandboxOptions {
    * Read-only; not injected into the work layer.
    */
   agent?: AgentListOps
-  /**
-   * nvwa-only: create / read / modify / delete external agents.
-   * Injected only into the role layer, and open only to nvwa; the work layer has no this group.
-   */
-  agentAdmin?: AgentAdminOps
   /**
    * The role layer's work management surface (list / status / stop / create / kill / send).
    * Not injected into the work layer — work cannot dispatch work further down.

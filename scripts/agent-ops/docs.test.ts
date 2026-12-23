@@ -111,10 +111,8 @@ export async function apiNameTests() {
     'node.groupAdd': "'no-such-group', 'no-such-member'",
     'node.groupRemove': "'no-such-group', 'no-such-member'",
     'node.help': "'doc'",
-    // File content description library: listing / single-type description / content validation (the Node probe only asks about name registration)
-    'fileSpec.list': '',
-    'fileSpec.get': "'exam'",
-    'fileSpec.validate': "{ id: 'exam', content: '<exam version=\"1\"></exam>' }",
+    // File content generation specs and workflow definitions live in built-in skills now;
+    // the retired fileSpec / workflow API groups are intentionally absent from this probe.
     // Paper and classroom XML: registered as standalone sandbox capabilities; behavior is pinned by fileContent / classroom unit tests
     'exam.create': "{ title: '探针卷', kind: 'quiz', level: 'easy', minutes: 0, questions: [] }",
     'classroom.xml': "{}",
@@ -126,9 +124,7 @@ export async function apiNameTests() {
     'method.call': "'探针函数', 21",
     // Self-describing capability index
     'help': '',
-    // New workflow read-only surface + work task list
-    'workflow.list': '',
-    'workflow.get': "'probe-flow'",
+    // work task list (workflow definitions moved to built-in skills; no workflow API group)
     'task.create': "{ title: '探针任务', todos: ['第一步'] }",
     'task.list': '',
     'task.add': "{ title: '第二步' }",
@@ -300,12 +296,6 @@ export async function apiNameTests() {
     'design.component.delete': "'probe-component'",
     // Agent directory: the read-only list shared by role (built-in + external agent id / name / summary)
     'agent.list': '',
-    // nvwa-only: CRUD for external agents (built-in ids are rejected)
-    'agentAdmin.list': '',
-    'agentAdmin.get': "'probe-agent'",
-    'agentAdmin.create': "{ name: '探针造物' }",
-    'agentAdmin.update': "'probe-agent', { bio: '探针新简介' }",
-    'agentAdmin.remove': "{ id: 'probe-agent', confirm: true }",
     // role-work: role's work.* / chat.*, work's host.* (host stub lives in createAgentOps)
     'work.list': '',
     'work.status': "'调研-1'",
@@ -418,14 +408,6 @@ export async function apiNameTests() {
   }
   const tool = createExecuteTool({
     ...ops,
-    // nvwa's external agent management surface: sandbox assembly only looks at createExecuteTool's arguments; createAgentOps doesn't forward this group
-    agentAdmin: {
-      list: () => [],
-      get: async () => ({ ok: false, error: '探针里没有外部智能体' }),
-      create: async () => ({ ok: true }),
-      update: async () => ({ ok: true }),
-      remove: async () => ({ ok: true }),
-    },
     // Agent scheduled starts: stub — the list check only proves agentSchedule.list / create / cancel are mounted (real behavior in tests/agentSchedule.test.ts)
     agentSchedule: {
       list: () => ({ ok: true, agentId: 'probe-agent', schedules: [] }),

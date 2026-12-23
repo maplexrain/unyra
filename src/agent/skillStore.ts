@@ -21,14 +21,15 @@
  */
 import { listUserDir, readUserText, userAbsPath } from '../lib/storage'
 import { AGENTS_DIR, agentSkillsDirOf, isSafeAgentId } from './agentPaths'
+import { builtinSkillsForAgent, type BuiltinSkillDefinition } from './builtinSkills'
 
 export interface AgentSkillEntry {
   agentId: string
   /** Directory name under skills/ (which is the skill's id) */
   dirName: string
-  /** Path relative to the user root: agents/{id}/skills/{dirName} */
+  /** Path relative to the user root (external) or the @unyra virtual path (built-in) */
   relDir: string
-  /** Absolute path (for "where to read" in the prompt) */
+  /** Absolute path (for "where to read" in the prompt); built-in skills use the virtual @unyra path */
   absDir: string | null
   /** Raw YAML frontmatter of SKILL.md (including the --- on both sides); empty string when absent */
   frontmatter: string
@@ -38,10 +39,28 @@ export interface AgentSkillEntry {
   description: string
   /** aliases from frontmatter (comma-separated short names, for semantic matching by the role index) */
   aliases: string[]
+  /** True for skills packaged in the read-only @unyra virtual directory */
+  builtin?: boolean
+}
+
+function builtinEntry(agentId: string, def: BuiltinSkillDefinition): AgentSkillEntry {
+  return {
+    agentId,
+    dirName: def.dirName,
+    relDir: def.absDir,
+    absDir: def.absDir,
+    frontmatter: def.frontmatter,
+    name: def.name,
+    description: def.description,
+    aliases: def.aliases,
+    builtin: true,
+  }
 }
 
 let skills: AgentSkillEntry[] = []
 const listeners = new Set<() => void>()
+/** Per-agent snapshot cache so useSyncExternalStore gets a stable array until the next rescan */
+const agentSkillSnapshots = new Map<string, AgentSkillEntry[]>()
 let hydrateEpoch = 0
 /** Last scan completion time and an "scanning" mark: throttle used by touch (see touchAgentSkills) */
 let lastScanAt = 0
@@ -56,11 +75,18 @@ export function subscribeAgentSkills(listener: () => void): () => void {
   return () => listeners.delete(listener)
 }
 
-/** Skills held by one agent (synchronous cache read; empty array when not hydrated) */
+/** Skills held by one agent: external scanned skills first, then applicable built-in @unyra skills */
 export function skillsOfAgent(agentId: string): AgentSkillEntry[] {
-  return skills.filter((s) => s.agentId === agentId)
+  const cached = agentSkillSnapshots.get(agentId)
+  if (cached) return cached
+  const external = skills.filter((s) => s.agentId === agentId)
+  const builtin = builtinSkillsForAgent(agentId).map((def) => builtinEntry(agentId, def))
+  const list = [...external, ...builtin]
+  agentSkillSnapshots.set(agentId, list)
+  return list
 }
 
+/** External skills scanned from the user's agent directories (UI settings tab) */
 export function allAgentSkills(): AgentSkillEntry[] {
   return skills
 }
@@ -149,6 +175,7 @@ export async function refreshAgentSkills(): Promise<void> {
   skills = scanned
     .flat()
     .sort((a, b) => a.agentId.localeCompare(b.agentId, 'zh-Hans-CN') || a.dirName.localeCompare(b.dirName, 'zh-Hans-CN'))
+  agentSkillSnapshots.clear()
   lastScanAt = Date.now()
   emit()
 }
@@ -174,15 +201,17 @@ export function touchAgentSkills(): void {
 export async function hydrateAgentSkills(uid: string | null): Promise<void> {
   hydrateEpoch++
   skills = []
+  agentSkillSnapshots.clear()
   emit()
   if (!uid) return
   await refreshAgentSkills()
 }
 
 const SKILL_RULES = [
-  '### Available skills (YAML frontmatter already injected; body not injected)',
-  'The `frontmatter` under each entry is the YAML header of its SKILL.md, enough to decide whether to use it for this job.',
-  'To use a skill: call `api.pathlist()` to see the absolute path of the `skills` directory → `api.files.read` the `<skills>/<dir>/SKILL.md` body → follow it with `api.files.read` for references/ and `api.process.run` for scripts/.',
+  '### Available skills (minimal YAML frontmatter already injected; body not injected)',
+  'The `frontmatter` under each entry is the YAML header of its SKILL.md (only name / description / aliases), enough to decide whether to use it for this job.',
+  'Built-in skills live in the read-only virtual directory `@unyra`: global skills at `@unyra/skills/<dir>`, agent skills at `@unyra/agents/<agent-id>/skills/<dir>`. External skills live under the current agent\'s `skills` directory from `api.pathlist()`. Each `<skill dir="...">` entry already carries the exact path to read.',
+  'To use a skill: `api.files.read` the `<dir>/SKILL.md` body (procedure and references, read on demand) → follow it with `api.files.read` for references/ and `api.process.run` for scripts/. Built-in skills are read-only; never try to write, edit, move, or delete them.',
   'Do not assume the body content or guess usage from frontmatter; read the body before acting.',
 ].join('\n')
 
@@ -200,7 +229,7 @@ export function skillFrontmatterSection(agentId: string): string {
   const blocks = list.map((skill) => {
     const front = skill.frontmatter || '(This skill has no YAML frontmatter: ' + skill.relDir + '/SKILL.md)'
     return [
-      '<skill dir="' + (skill.absDir ?? skill.relDir) + '">',
+      '<skill dir="' + (skill.absDir ?? skill.relDir) + '"' + (skill.builtin ? ' builtin="true"' : '') + '>',
       front,
       '</skill>',
     ].join('\n')

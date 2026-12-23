@@ -35,15 +35,18 @@ describe('api 门面与 help 的开放口径', () => {
     expect(res.help).not.toContain('- api.node —')
   })
 
-  it('work 的 workflow 只读组会被装上并出现在可见名单里', () => {
+  it('workflow / fileSpec 组已整体移除：即使传入旧配置也不会装配出 API', () => {
     const { api } = buildApi(
       {
-        apiAllow: ['workflow'],
+        apiAllow: ['workflow', 'fileSpec'],
         workflow: { list: () => [], get: () => null },
       } as unknown as SandboxOptions,
       [],
     )
-    expect(visibleApiNames(api, ['workflow'])).toContain('workflow.list')
-    expect(visibleGroupKeys(api, ['workflow'])).toContain('workflow')
+    const names = mountedApiNames(api)
+    expect(names.some((n) => n.startsWith('workflow.'))).toBe(false)
+    expect(names.some((n) => n.startsWith('fileSpec.'))).toBe(false)
+    expect(visibleGroupKeys(api, ['workflow', 'fileSpec'])).not.toContain('workflow')
+    expect(visibleGroupKeys(api, ['workflow', 'fileSpec'])).not.toContain('fileSpec')
   })
 })

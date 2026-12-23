@@ -1,17 +1,14 @@
 // @vitest-environment happy-dom
 /**
- * The two file-acquisition modes of fileSpec.validate: url and node.
+ * Regression for post-write content validation on files.write / files.edit receipts.
  *
  * Real failure: after the agent wrote .exam.xml, the canvas renamed the file by paper name; then it
  * validated with the path from writing time, hit ENOENT twice, and finally mistook itself for a
- * failed write. Pinned here:
- * 1. When a node is passed, the validator reads the node's current data.url itself (no need for
- *    another node.get);
- * 2. When validating with a stale old path, the error must carry an actionable hint "may have been
- *    renamed automatically".
+ * failed write. Now validation is computed in-process from the written content and returned on the
+ * write receipt, so there is no separate fileSpec.validate API or stale-path read.
  */
 import { beforeEach, describe, expect, it } from 'vitest'
-import { installFileSpec } from '../src/agent/sandbox/api/fileSpec'
+import { buildApi } from '../src/agent/sandbox/api'
 import type { SandboxOptions } from '../src/agent/sandbox/types'
 
 /** Minimal legal content of a super doc: complete HTML + unyra-viewer marker */
@@ -23,10 +20,9 @@ function mountNative(): void {
   ;(window as unknown as { mojiNative?: unknown }).mojiNative = {
     files: {
       stat: async () => ({ ok: true, exists: true, stat: { size: 12 } }),
-      read: async (path: string) =>
-        path.includes('gone')
-          ? { ok: false, error: '文件不存在' }
-          : { ok: true, content: VALID_SUPERDOC, size: VALID_SUPERDOC.length },
+      read: async () => ({ ok: true, content: VALID_SUPERDOC, size: VALID_SUPERDOC.length }),
+      write: async (path: string) => ({ ok: true, path }),
+      edit: async (path: string) => ({ ok: true, path }),
     },
   }
 }
@@ -35,44 +31,34 @@ beforeEach(() => {
   mountNative()
 })
 
-function apiWith(url: string): Record<string, unknown> {
+function filesApi(options: Record<string, unknown> = {}): { write: Function; edit: Function } {
   const opts = {
-    nodeId: () => 'f1',
-    resolveNode: (path: string) =>
-      path === '当前' || path === 'f1'
-        ? { ok: true as const, ref: { id: 'f1', title: '函数讲义', label: '函数讲义' } }
-        : { ok: false as const, message: '没有这个节点：' + path },
+    nodeId: () => null,
+    resolveNode: () => ({ ok: false as const, message: '没有节点' }),
     resolveDoc: () => ({ ok: false as const, message: '没有文档' }),
-    nodes: { getNode: (id: string) => (id === 'f1' ? { id, data: { url } } : undefined) },
+    ...options,
   } as unknown as SandboxOptions
-  const api: Record<string, unknown> = {}
-  installFileSpec(api, opts, [])
-  return api
+  const { api } = buildApi(opts)
+  return api.files as unknown as { write: Function; edit: Function }
 }
 
-type Validate = (input: unknown) => Promise<{ ok: boolean; error?: string; url?: string; urlFrom?: string }>
-
-describe('fileSpec.validate', () => {
-  it('传 node 时用节点当前 data.url 读文件，并回显 url 来源', async () => {
-    const api = apiWith('C:/tmp/函数讲义.sdoc.html')
-    const res = await (api.fileSpec as Record<string, Validate>).validate({ id: 'superdoc', node: '当前' })
+describe('files.write / files.edit 回执自带 validation', () => {
+  it('.sdoc.html 写入回执带 validation.ok', async () => {
+    const res = await filesApi().write('C:/tmp/实验.sdoc.html', VALID_SUPERDOC)
     expect(res.ok, res.error).toBe(true)
-    expect(res.url).toBe('C:/tmp/函数讲义.sdoc.html')
-    expect(res.urlFrom).toBe('node')
+    expect(res.validation).toMatchObject({ specId: 'superdoc', ok: true })
   })
 
-  it('节点没绑定路径时明确拒绝，而不是回一个空校验', async () => {
-    const api = apiWith('')
-    const res = await (api.fileSpec as Record<string, Validate>).validate({ id: 'superdoc', node: 'f1' })
-    expect(res.ok).toBe(false)
-    expect(res.error).toContain('no bound local file path')
+  it('.exam.xml 空卷在写入回执里直接报错，不需要再调用校验 API', async () => {
+    const res = await filesApi().write('C:/tmp/小测.exam.xml', '<exam version="1" kind="quiz" level="easy"></exam>')
+    expect(res.ok).toBe(true)
+    expect(res.validation?.ok).toBe(false)
+    expect(res.validation.errors.join('\n')).toContain('No questions parsed')
   })
 
-  it('拿失效的旧路径校验时，错误里给「可能已自动改名」的下一步', async () => {
-    const api = apiWith('')
-    const res = await (api.fileSpec as Record<string, Validate>).validate({ id: 'exam', url: 'C:/tmp/gone.exam.xml' })
-    expect(res.ok).toBe(false)
-    expect(res.error).toContain('auto-renamed')
-    expect(res.error).toContain('node')
+  it('普通文件不附带 validation', async () => {
+    const res = await filesApi().write('C:/tmp/notes.md', '# hi')
+    expect(res.ok).toBe(true)
+    expect(res.validation).toBeUndefined()
   })
 })

@@ -12,7 +12,7 @@
 export const DEFAULT_SANDBOX_TIMEOUT_MS = 15_000
 
 /** Cap on the result returned to the model: enough to be useful, do not blow up context */
-export const MAX_RESULT_CHARS = 32_000
+export const MAX_RESULT_CHARS = 64_000
 
 /** Max number of api calls recorded in one orchestration (affects display only, not execution) */
 export const MAX_LOGGED_CALLS = 40

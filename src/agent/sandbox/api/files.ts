@@ -21,8 +21,19 @@ import { wrapApi } from '../wrap'
 import { vfsBus } from '../../../vfs'
 import { userAbsPath, userAbsPrefix } from '../../../lib/storage'
 import { resolveAliasUserRel } from '../../../learn/pathAliases'
+import {
+  BUILTIN_READONLY_ERROR,
+  builtinList,
+  builtinRead,
+  builtinStat,
+  isBuiltinRawPath,
+  resolveBuiltinPath,
+} from '../../builtinVfs'
 import { getNativeFiles } from './native'
 import { composeImagePdf } from '../../../lib/pdf/imagePdf'
+import { syncGoalFilesManifestForWrite } from '../../../learn/v4/fileOps'
+import { validateFileContent, type FileContentValidation } from '../../../learn/fileContent/validators'
+import type { FileContentSpecId } from '../../../learn/fileContent/specs'
 import type { SandboxCall, SandboxOptions } from '../types'
 
 /** The v2-era "笔记/" / "notes/" shortcut paths were retired in Phase 2 (body goes only through api.node.*) */
@@ -49,6 +60,24 @@ function fromBase64(base64: string): Uint8Array {
 const LEGACY_NOTE_HINT =
   'Legacy "笔记/…" / "notes/…" shortcut paths are retired: notes are now file nodes; use api.node.search to find the file node, or read/write @files/… directly'
 
+/** Content-generation spec inferred from the target extension (same set the canvas registers) */
+function contentSpecIdOfPath(p: string, content: string): FileContentSpecId | null {
+  const norm = p.split('?')[0].split('#')[0].replace(/\\/g, '/').toLowerCase()
+  if (norm.endsWith('.exam.xml')) return 'exam'
+  if (norm.endsWith('.lesson.xml')) return 'classroom'
+  if (norm.endsWith('.sdoc.html')) return 'superdoc'
+  if (/\.html?$/.test(norm) && /unyra-viewer/i.test(content)) return 'superdoc'
+  return null
+}
+
+/** Post-write format self-check is returned on the files.write / files.edit receipt, not as a separate api */
+function validateWrittenContent(p: string, content: string, encoding: 'utf8' | 'base64' = 'utf8'): FileContentValidation | undefined {
+  if (encoding !== 'utf8') return undefined
+  const specId = contentSpecIdOfPath(p, content)
+  if (!specId) return undefined
+  return validateFileContent(specId, content)
+}
+
 /** Real filesystem domain: files.read/write/edit/list/stat/mkdir/copy/move/delete (+ files.download in the workspace group) */
 export function installFiles(api: Record<string, unknown>, opts: SandboxOptions, log: SandboxCall[]): void {
   // Base system real filesystem and controlled system process (files.* / process.*) — the process channel is in api/process.ts
@@ -67,6 +96,10 @@ export function installFiles(api: Record<string, unknown>, opts: SandboxOptions,
     // Absolute paths (Windows drive letter like C:/ or POSIX absolute path) pass through verbatim, for whitelist validation
     if (/^[A-Za-z]:\//.test(p) || p.startsWith('/')) {
       return p
+    }
+    // Built-in virtual directory: handled before path resolution, always read-only
+    if (isBuiltinRawPath(p)) {
+      throw new Error(BUILTIN_READONLY_ERROR)
     }
     // Relative aliases: @files/… / @goal/… (legacy @workspace/… canonicalizes to @files/…)
     if (p.startsWith('@')) {
@@ -150,21 +183,26 @@ export function installFiles(api: Record<string, unknown>, opts: SandboxOptions,
     return { ok: true, path: resolveSandboxedPath(trimmed) }
   }
 
+  const builtinReadOpts = (optArg: unknown) => {
+    const opt = typeof optArg === 'string' ? { encoding: optArg } : asRecord(optArg)
+    return {
+      encoding: opt.encoding === 'base64' ? ('base64' as const) : opt.encoding === 'binary' ? ('binary' as const) : ('utf8' as const),
+      offset: typeof opt.offset === 'number' ? opt.offset : undefined,
+      maxBytes: typeof opt.maxBytes === 'number' ? opt.maxBytes : undefined,
+    }
+  }
+
   wrapApi(api, 'files.read', async (args) => {
     const rawP = asText(args[0])
     if (legacyNotePrefix(rawP)) return { ok: false, error: LEGACY_NOTE_HINT }
+    if (isBuiltinRawPath(rawP)) return builtinRead(rawP, builtinReadOpts(args[1]))
     const resolved = resolveSandboxedDocPath(rawP)
     if (!resolved.ok) return { ok: false, error: resolved.error }
     const p = resolved.path
-    const optArg = args[1]
-    const opt = typeof optArg === 'string' ? { encoding: optArg } : asRecord(optArg)
+    const opt = builtinReadOpts(args[1])
     const nf = getNativeFiles()
     if (!nf) return { ok: true, content: '', encoding: 'utf8', size: 0 }
-    return await nf.read(p, {
-      encoding: opt.encoding === 'base64' ? 'base64' : opt.encoding === 'binary' ? 'binary' : 'utf8',
-      offset: typeof opt.offset === 'number' ? opt.offset : undefined,
-      maxBytes: typeof opt.maxBytes === 'number' ? opt.maxBytes : undefined,
-    })
+    return await nf.read(p, opt)
   }, log)
 
   /**
@@ -185,7 +223,7 @@ export function installFiles(api: Record<string, unknown>, opts: SandboxOptions,
        * node url is handed out directly, so the agent need not node.get to guess again.
        */
       const where = sync.url
-        ? `The node's current data.url is "${sync.url}"${sync.renamed ? ' (renamed from the title in the file; the old path is now invalid)' : ''}; use it for fileSpec.validate / delivery, not the write-time path.`
+        ? `The node's current data.url is "${sync.url}"${sync.renamed ? ' (renamed from the title in the file; the old path is now invalid)' : ''}; use it for delivery and follow-up checks, not the write-time path.`
         : 'The node url is unchanged; you can keep using the path you wrote.'
       const said =
         sync.kind === 'exam'
@@ -208,6 +246,7 @@ export function installFiles(api: Record<string, unknown>, opts: SandboxOptions,
   wrapApi(api, 'files.write', async (args) => {
     const rawP = asText(args[0])
     if (legacyNotePrefix(rawP)) return { ok: false, error: LEGACY_NOTE_HINT }
+    if (isBuiltinRawPath(rawP)) return { ok: false, error: BUILTIN_READONLY_ERROR }
     const resolved = resolveSandboxedDocPath(rawP)
     if (!resolved.ok) return { ok: false, error: resolved.error }
     const p = resolved.path
@@ -225,36 +264,57 @@ export function installFiles(api: Record<string, unknown>, opts: SandboxOptions,
           ? JSON.stringify(rawContent, null, 2)
           : String(rawContent)
     const opt = asRecord(args[2])
+    const writeEncoding = opt.encoding === 'base64' ? 'base64' : 'utf8'
+    const validation = validateWrittenContent(p, content, writeEncoding)
     const nf = getNativeFiles()
     if (!nf) {
       syncFileToStore(rawP, content)
-      return { ok: true, path: p, bytesWritten: Buffer.byteLength(content, 'utf8') }
+      return {
+        ok: true,
+        path: p,
+        bytesWritten: Buffer.byteLength(content, 'utf8'),
+        ...(validation ? { validation } : {}),
+      }
     }
     const res = await nf.write(p, content, {
-      encoding: opt.encoding === 'base64' ? 'base64' : 'utf8',
+      encoding: writeEncoding,
       overwrite: opt.overwrite !== false,
     })
+    const syncGoalManifest = async (p: string, bytes: Uint8Array) => {
+      try {
+        const sync = await syncGoalFilesManifestForWrite(p, bytes)
+        return sync ? { manifestEntry: sync.entry } : null
+      } catch {
+        return null
+      }
+    }
+    const manifestBytes =
+      opt.encoding === 'base64' ? fromBase64(content) : new TextEncoder().encode(content)
     if (res.ok) {
+      const manifestSync = await syncGoalManifest(p, manifestBytes)
       syncFileToStore(rawP, content)
       vfsBus.notifyExternalChange({ path: p, action: 'write', content, source: 'agent' })
       const synced = await attachFileSync(res, p)
+      const withManifest = manifestSync ? { ...(synced as Record<string, unknown>), ...manifestSync } : synced
+      const withValidation = validation
+        ? { ...(withManifest as Record<string, unknown>), validation }
+        : withManifest
       /*
        * The title of .exam.xml / .lesson.xml is the source of the node name: after writing, the
        * canvas renames automatically by the file's <title> / course.title and syncs the node url.
-       * If the receipt only gave the write-time path, the agent running it through
-       * fileSpec.validate gets ENOENT and misjudges the write as failed. The next step is fixed
-       * here.
+       * If the receipt only gave the write-time path, follow-up delivery would use a stale path;
+       * the synced url above is authoritative, and when sync is absent this warning gives the next step.
        */
-      if ((synced as { sync?: unknown }).sync) return synced
+      if ((synced as { sync?: unknown }).sync) return withValidation
       if (/\.(?:exam|lesson)\.xml$/i.test(p)) {
         return {
-          ...synced,
+          ...(withValidation as Record<string, unknown>),
           warnings: [
-            'This file may auto-rename from its content title: the path in this receipt is only the write-time path. Before continuing, read data.url back with api.node.get(node), or call api.fileSpec.validate({ id, node }); do not validate directly with this path.',
+            'This file may auto-rename from its content title: the path in this receipt is only the write-time path. Before continuing, read data.url back with api.node.get(node) and use that for delivery; do not keep using this path.',
           ],
         }
       }
-      return synced
+      return withValidation
     }
     return res
   }, log)
@@ -262,6 +322,7 @@ export function installFiles(api: Record<string, unknown>, opts: SandboxOptions,
   wrapApi(api, 'files.edit', async (args) => {
     const rawP = asText(args[0])
     if (legacyNotePrefix(rawP)) return { ok: false, error: LEGACY_NOTE_HINT }
+    if (isBuiltinRawPath(rawP)) return { ok: false, error: BUILTIN_READONLY_ERROR }
     const resolved = resolveSandboxedDocPath(rawP)
     if (!resolved.ok) return { ok: false, error: resolved.error }
     const p = resolved.path
@@ -309,23 +370,30 @@ export function installFiles(api: Record<string, unknown>, opts: SandboxOptions,
     })
     if (res.ok) {
       let latestContent: string | undefined
+      let manifestSync: { manifestEntry: { hash: string; fileName: string; size: number; createdAt: number; createdAtISO?: string } } | null = null
       try {
         const latest = await nf.read(p, { encoding: 'utf8' })
         if (latest.ok && typeof latest.content === 'string') {
           latestContent = latest.content
           syncFileToStore(rawP, latest.content)
+          const syncedManifest = await syncGoalFilesManifestForWrite(p, new TextEncoder().encode(latest.content))
+          if (syncedManifest) manifestSync = { manifestEntry: syncedManifest.entry }
         }
       } catch {
         // ignore
       }
       vfsBus.notifyExternalChange({ path: p, action: 'edit', content: latestContent, source: 'agent' })
-      return await attachFileSync(res, p)
+      const synced = await attachFileSync(res, p)
+      const validation = latestContent !== undefined ? validateWrittenContent(p, latestContent) : undefined
+      const withManifest = manifestSync ? { ...(synced as Record<string, unknown>), ...manifestSync } : synced
+      return validation ? { ...(withManifest as Record<string, unknown>), validation } : withManifest
     }
     return res
   }, log)
 
   wrapApi(api, 'files.list', async (args) => {
     const rawP = args.length ? asText(args[0]) : '.'
+    if (isBuiltinRawPath(rawP)) return builtinList(rawP)
     const p = resolveSandboxedPath(rawP)
     const nf = getNativeFiles()
     if (!nf) return { ok: true, path: p, entries: [], exists: true }
@@ -342,6 +410,7 @@ export function installFiles(api: Record<string, unknown>, opts: SandboxOptions,
 
   wrapApi(api, 'files.stat', async (args) => {
     const rawP = asText(args[0])
+    if (isBuiltinRawPath(rawP)) return builtinStat(rawP)
     const p = resolveSandboxedPath(rawP)
     const nf = getNativeFiles()
     if (!nf) return { ok: true, stat: { exists: true, isDirectory: false, isFile: true, size: 0, mtimeMs: 0, ctimeMs: 0 } }
@@ -350,6 +419,7 @@ export function installFiles(api: Record<string, unknown>, opts: SandboxOptions,
 
   wrapApi(api, 'files.mkdir', async (args) => {
     const rawP = asText(args[0])
+    if (isBuiltinRawPath(rawP)) return { ok: false, error: BUILTIN_READONLY_ERROR }
     const p = resolveSandboxedPath(rawP)
     const nf = getNativeFiles()
     if (!nf) return { ok: true }
@@ -357,17 +427,35 @@ export function installFiles(api: Record<string, unknown>, opts: SandboxOptions,
   }, log)
 
   wrapApi(api, 'files.copy', async (args) => {
-    const from = resolveSandboxedPath(asText(args[0]))
-    const to = resolveSandboxedPath(asText(args[1]))
+    const rawFrom = asText(args[0])
+    const rawTo = asText(args[1])
     const opt = asRecord(args[2])
+    if (isBuiltinRawPath(rawTo)) return { ok: false, error: BUILTIN_READONLY_ERROR }
+    if (isBuiltinRawPath(rawFrom)) {
+      const parsed = resolveBuiltinPath(rawFrom)
+      if (!parsed.ok) return { ok: false, error: parsed.error }
+      const read = builtinRead(rawFrom, { encoding: 'utf8' })
+      if (!read.ok) return read
+      const from = resolveSandboxedPath(rawTo)
+      const nf = getNativeFiles()
+      if (!nf) return { ok: true }
+      return await nf.write(from, read.content, { encoding: 'utf8', overwrite: opt.overwrite !== false })
+    }
+    const from = resolveSandboxedPath(rawFrom)
+    const to = resolveSandboxedPath(rawTo)
     const nf = getNativeFiles()
     if (!nf) return { ok: true }
     return await nf.copy(from, to, { overwrite: opt.overwrite !== false })
   }, log)
 
   wrapApi(api, 'files.move', async (args) => {
-    const from = resolveSandboxedPath(asText(args[0]))
-    const to = resolveSandboxedPath(asText(args[1]))
+    const rawFrom = asText(args[0])
+    const rawTo = asText(args[1])
+    if (isBuiltinRawPath(rawFrom) || isBuiltinRawPath(rawTo)) {
+      return { ok: false, error: BUILTIN_READONLY_ERROR }
+    }
+    const from = resolveSandboxedPath(rawFrom)
+    const to = resolveSandboxedPath(rawTo)
     const nf = getNativeFiles()
     if (!nf) return { ok: true }
     return await nf.move(from, to)
@@ -384,7 +472,9 @@ export function installFiles(api: Record<string, unknown>, opts: SandboxOptions,
     const rawUrl = asText(args[0]).trim()
     if (!rawUrl) return { ok: false, error: 'files.download needs a url' }
     const fallback = rawUrl.split('/').pop()?.split('?')[0] || 'download.bin'
-    const p = resolveSandboxedPath(asText(args[1]).trim() || fallback)
+    const rawTarget = asText(args[1]).trim() || fallback
+    if (isBuiltinRawPath(rawTarget)) return { ok: false, error: BUILTIN_READONLY_ERROR }
+    const p = resolveSandboxedPath(rawTarget)
     if (isProtectedChatFile(p)) {
       return { ok: false, error: 'chat.json is core system session state; cannot be overwritten by download' }
     }
@@ -430,6 +520,10 @@ export function installFiles(api: Record<string, unknown>, opts: SandboxOptions,
     const outputRaw = asText(spec.output ?? args[1]).trim()
     if (!outputRaw) return { ok: false, error: 'files.imagesToPdf needs output: path of the composed PDF' }
     if (!/\.pdf$/i.test(outputRaw)) return { ok: false, error: 'output must be a .pdf path' }
+    if (isBuiltinRawPath(outputRaw)) return { ok: false, error: BUILTIN_READONLY_ERROR }
+    if (images.some((raw) => isBuiltinRawPath(raw))) {
+      return { ok: false, error: 'files.imagesToPdf cannot read images from the built-in virtual directory @unyra' }
+    }
     const opts = asRecord(args[2])
     const title = asText(spec.title ?? opts.title).trim() || undefined
     const marginRaw = spec.margin ?? opts.margin
@@ -477,6 +571,7 @@ export function installFiles(api: Record<string, unknown>, opts: SandboxOptions,
 
   wrapApi(api, 'files.delete', async (args) => {
     const rawP = asText(args[0])
+    if (isBuiltinRawPath(rawP)) return { ok: false, error: BUILTIN_READONLY_ERROR }
     const p = resolveSandboxedPath(rawP)
     if (isProtectedChatFile(p)) {
       return { ok: false, error: 'chat.json is core system session state; scripts cannot delete it' }

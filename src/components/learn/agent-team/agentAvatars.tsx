@@ -37,7 +37,6 @@ export const AGENT_AVATAR_ICONS: Record<string, LucideIcon> = {
   wrench: Wrench,
   palette: Palette,
   route: Route,
-  nvwa: Sparkles,
 }
 
 /** Turtle avatars (image assets): id → bundled image URL (Vite import, covered by CSP img-src 'self') */

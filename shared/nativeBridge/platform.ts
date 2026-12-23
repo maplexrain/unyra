@@ -45,6 +45,7 @@ export function createPlatformBridge(ops: BridgeOps): Pick<
         setAuto: () => Promise.resolve(false),
         getChannel: () => Promise.resolve('stable' as UpdateChannel),
         setChannel: (c) => Promise.resolve(c),
+        speedTest: () => Promise.resolve({ error: 'Speed test is unavailable in web mode' } as const),
         install: () => Promise.resolve({ ok: false }),
         openRelease: () => {
           window.open('https://github.com/maplexrain/unyra/releases', '_blank')
@@ -60,6 +61,7 @@ export function createPlatformBridge(ops: BridgeOps): Pick<
         setAuto: (value: boolean) => call('update:setAuto', value),
         getChannel: () => call('update:getChannel'),
         setChannel: (value: UpdateChannel) => call('update:setChannel', value),
+        speedTest: () => call('update:speedTest'),
         install: () => call('update:install'),
         openRelease: () => call('update:openRelease'),
         onState: (cb) => on('update:state', cb),
