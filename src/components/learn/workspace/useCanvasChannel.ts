@@ -235,22 +235,24 @@ export function useCanvasChannel({
           title = made.fileName
           url = made.url
           data = { contentEmpty: true }
-        } else if (preset === 'exam') {
-          title = t('未命名试卷')
+        } else if (preset === 'exam' || preset === 'openbook') {
+          const openBook = preset === 'openbook'
+          const examKind = openBook ? 'openbook' : 'quiz'
+          title = t(openBook ? '未命名开卷考试' : '未命名试卷')
           const made = await createExamFile(s, goalId, title, {
-            examKind: 'quiz',
+            examKind,
             level: 'medium',
             minutes: 0,
             questions: [],
           })
           if ('error' in made) return { error: made.error }
-          // An exam's real filename carries a short suffix to avoid collisions, but the card title stays human-readable; the path row shows the actual .exam.xml
-          title = t('未命名试卷')
+          // An exam's real filename carries a short suffix to avoid collisions, but the card title stays human-readable; the path row shows the actual .exam.xml / .open.exam.xml
+          title = t(openBook ? '未命名开卷考试' : '未命名试卷')
           url = made.url
           data = {
             viewer: 'exam',
-            exam: { examKind: 'quiz', level: 'medium', minutes: 0, questions: [], attempts: [] },
-            viewerMeta: { questions: 0, attempts: 0, examKind: 'quiz', level: 'medium', minutes: 0 },
+            exam: { examKind, level: 'medium', minutes: 0, questions: [], attempts: [] },
+            viewerMeta: { questions: 0, attempts: 0, examKind, level: 'medium', minutes: 0 },
           }
         } else {
           const spec =
@@ -302,7 +304,12 @@ export function useCanvasChannel({
       return {
         uuid: created.uuid,
         title: created.title,
-        toast: t('已创建文件「{0}」', created.title || title),
+        toast:
+          preset === 'openbook'
+            ? t('已创建开卷试卷「{0}」：打开它让 AI 从资料里出填空题', created.title || title)
+            : preset === 'exam'
+              ? t('已创建试卷文件「{0}」：点卡片上的「生成试卷」让 AI 出题', created.title || title)
+              : t('已创建文件「{0}」', created.title || title),
       }
     },
     [getLatest, ops],
@@ -445,6 +452,7 @@ export function useCanvasChannel({
       const sourceDoc = findUpstreamDoc(s, node.id)
       agent.runWorkflow('file-content', {
         nodeId: node.id,
+        claimNodeId: node.id,
         params: {
           spec: specId,
           node: node.id,

@@ -68,6 +68,16 @@ function paletteExtraOf(
           exam: { examKind: 'quiz', level: 'medium', minutes: 0, questions: [], attempts: [] },
         },
       }
+    case 'openbook':
+      return {
+        title: t('未命名开卷考试'),
+        data: {
+          ...blank,
+          viewer: 'exam',
+          exam: { examKind: 'openbook', level: 'medium', minutes: 0, questions: [], attempts: [] },
+          viewerMeta: { questions: 0, attempts: 0, examKind: 'openbook', level: 'medium', minutes: 0 },
+        },
+      }
     case 'markdown':
       return { title: t('未命名.md'), data: blank }
     case 'txt':
@@ -768,9 +778,11 @@ export function useCanvasPointer({
                 : g.kind === 'group'
                   ? t('已建一张归纳卡：把非归纳节点拖进来，它只做视觉收纳')
                   : g.kind === 'file'
-                    ? g.preset === 'exam'
-                      ? t('已创建试卷文件「{0}」：点卡片上的「生成试卷」让 AI 出题', r.title || '')
-                      : t('已创建文件「{0}」', r.title || '')
+                    ? g.preset === 'openbook'
+                      ? t('已创建开卷试卷「{0}」：打开它让 AI 从资料里出填空题', r.title || '')
+                      : g.preset === 'exam'
+                        ? t('已创建试卷文件「{0}」：点卡片上的「生成试卷」让 AI 出题', r.title || '')
+                        : t('已创建文件「{0}」', r.title || '')
                     : g.kind === 'exam'
                       ? t('已放一份空试卷：点卡片上的「生成试卷」让 AI 出题')
                       : t('已建文档「{0}」：点标题打开写正文', r.title || ''),

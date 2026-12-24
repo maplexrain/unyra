@@ -14,7 +14,8 @@ import { createAgentOps, type AgentOps } from '../agentOps'
 import { examsOfNode } from '../v4/view'
 import type { LearnStore } from '../types'
 import { fetchForAgent, searchForAgent } from '../webSearch'
-import { tmpEntriesOf, withTmpEntries } from '../../lib/tmpStore'
+import { relayBookOf, withRelayBook } from '../../lib/relayStore'
+import type { RelayActor } from '../types'
 import { activeProfile, activeUser, updateUser } from '../../user/store'
 import { patchFromAnswers } from '../../user/fields'
 import { createSeeOps } from '../see'
@@ -89,12 +90,17 @@ export function learnSandboxOps(deps: {
   paths?: () => PathListContext
   /** MCP server list (input for api.mcp); the UI layer fetches it fresh from the current agent's profile */
   mcp?: () => McpServerConfig[]
+  /** 数据中转站的操作者身份（角色 voice / 宿主）；写进 relay 日志的 actor */
+  relayActor?: () => RelayActor
+  /** 节点认领的操作者身份：角色与它的 work 共用同一个 agent 身份 */
+  nodeActor?: () => import('../v4/claims').ClaimActor | null
 }): AgentOps {
   return createAgentOps({
     getLatest: deps.getLatest,
     set: deps.set,
     nodeId: deps.nodeId,
     goalId: deps.goalId,
+    ...(deps.nodeActor ? { nodeActor: deps.nodeActor } : {}),
     ...(deps.invokeWorkflow ? { invokeWorkflow: deps.invokeWorkflow } : {}),
     ...(deps.workflowGrant ? { workflowGrant: deps.workflowGrant } : {}),
     ...(deps.apiAllow ? { apiAllow: deps.apiAllow } : {}),
@@ -157,16 +163,17 @@ export function learnSandboxOps(deps: {
      * asset library; implementation in learn/see.
      */
     see: createSeeOps({ getLatest: deps.getLatest, set: deps.set, goalId: deps.goalId }),
-    // Temp variables are stored by 'current node at this moment': in an agent turn it is this turn's node; in the super-doc bridge it is the UI's current node
-    tmp: () => {
-      const nid = deps.nodeId() ?? ''
-      return {
-        nodeId: nid,
-        entries: tmpEntriesOf(deps.getLatest(), nid),
-        onChange: (next) => deps.set(withTmpEntries(deps.getLatest(), nid, next)),
-        read: () => tmpEntriesOf(deps.getLatest(), nid),
-      }
-    },
+    /**
+     * 数据中转站：目标级共享，角色 / 各个 work 读写同一张表；actor 写进每条日志。
+     * 保持"每次调用现取 store"的约定，不持有快照。
+     */
+    relay: () => ({
+      goalId: deps.goalId(),
+      book: relayBookOf(deps.getLatest(), deps.goalId()),
+      actor: deps.relayActor?.() ?? { kind: 'host', id: 'host' },
+      onChange: (next) => deps.set(withRelayBook(deps.getLatest(), deps.goalId(), next)),
+      read: () => relayBookOf(deps.getLatest(), deps.goalId()),
+    }),
   })
 }
 

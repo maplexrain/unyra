@@ -13,7 +13,7 @@ import type { AgentProfileId } from '../../agent/agentProfile'
 import { builtinFileContent } from '../../agent/builtinVfs'
 import { workflowSectionFor } from '../ai/workflowsGuide'
 
-export const BUILTIN_CONTENT_SPEC_IDS = ['superdoc', 'classroom', 'exam'] as const
+export const BUILTIN_CONTENT_SPEC_IDS = ['superdoc', 'classroom', 'exam', 'openbook'] as const
 export type FileContentSpecId = (typeof BUILTIN_CONTENT_SPEC_IDS)[number]
 
 /** Built-in content-generation reference content, resolved once at module load */

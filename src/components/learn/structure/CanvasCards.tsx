@@ -27,6 +27,7 @@ import { WebCardRow } from './WebCardRow'
 import { CardHeader, CardMeta } from './cards/CardHeader'
 import { CardPorts } from './cards/CardPorts'
 import { NodeFocusButton } from './NodeFocusButton'
+import { NodeClaimFlag } from './NodeClaimFlag'
 import { DocBody } from './cards/DocBody'
 import { ExamBody } from './cards/ExamBody'
 import { GroupBody } from './cards/GroupBody'
@@ -203,6 +204,7 @@ export const CanvasCards = memo(function CanvasCards({
         const hasUpstream = upstreamEdgeSet.has(card.uuid)
         const unassigned = card.kind === 'doc' && !hasUpstream
         const leafOwnerNodeId = leafOwnerCache.get(card.uuid) ?? null
+        const claimed = !!card.claim
 
         const isWebCard =
           card.kind === 'file' &&
@@ -274,8 +276,19 @@ export const CanvasCards = memo(function CanvasCards({
                 return style
               })()}
             >
+              {card.claim && mustRender ? (
+                <NodeClaimFlag
+                  agentId={card.claim.agentId}
+                  agentName={card.claim.agentName}
+                  avatarId={card.claim.avatarId}
+                />
+              ) : null}
               {card.isNew && mustRender ? (
-                <span className="topo-new-badge" aria-label={t('新节点')} title={t('新节点：进入视野并关闭拓扑图后自动标记为已读')}>
+                <span
+                  className="topo-new-badge"
+                  aria-label={t('新节点')}
+                  title={t('新节点：进入视野并关闭拓扑图后自动标记为已读')}
+                >
                   NEW
                 </span>
               ) : null}
@@ -305,8 +318,8 @@ export const CanvasCards = memo(function CanvasCards({
                       card={card}
                       knownConceptKeys={knownConceptKeys}
                       onLearnConcept={onLearnConcept}
-                      onGenerateDoc={onGenerateDoc}
-                      onGenerateClassroom={onGenerateClassroom}
+                      onGenerateDoc={claimed ? undefined : onGenerateDoc}
+                      onGenerateClassroom={claimed ? undefined : onGenerateClassroom}
                     />
                   ) : card.kind === 'exam' || card.kind === 'superdoc' || fileExam ? (
                     <ExamBody
@@ -316,7 +329,7 @@ export const CanvasCards = memo(function CanvasCards({
                       exams={exams}
                       leafOwnerNodeId={leafOwnerNodeId}
                       onToast={onToast}
-                      onGenerateFileContent={onGenerateFileContent}
+                      onGenerateFileContent={claimed ? undefined : onGenerateFileContent}
                       onSyncExamFile={onSyncExamFile}
                     />
                   ) : card.kind === 'video' ? (
@@ -342,7 +355,7 @@ export const CanvasCards = memo(function CanvasCards({
                       store={store}
                       goalId={goalId}
                       onBindFile={onBindFile}
-                      onGenerateContent={onGenerateFileContent}
+                      onGenerateContent={claimed ? undefined : onGenerateFileContent}
                       onToast={onToast}
                     />
                   ) : card.kind === 'directory' ? (

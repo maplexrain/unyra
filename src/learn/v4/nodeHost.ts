@@ -9,6 +9,7 @@ import { parentsOf } from './graph'
 import { updateNode } from './ops'
 import { applyGraph, graphOf } from './storeGraph'
 import { deleteFileOfNode } from './fileNodeDelete'
+import type { ClaimActor } from './claims'
 
 /** Document kinds: note node already deleted, teaching docs kept; `note` is legacy API parameter compat only. */
 export type DocSlotKind = 'teaching' | 'note'
@@ -28,6 +29,8 @@ export interface V4NodeHost {
   goalId: () => string
   /** The node the conversation is viewing right now (landing point when path omitted) */
   nodeId: () => string | null
+  /** Agent identity on whose behalf the node API acts; absent = host/legacy (claim rules skipped) */
+  actor?: () => ClaimActor | null
   /** Business gate (pre-question stage restriction, etc.): return a refusal reason or null to allow */
   guard?: (action: 'create' | 'update' | 'delete', kind: NodeKind, payload: unknown) => string | null
   /** Host action after a successful write (such as post-paper visual self-check) */
@@ -52,6 +55,7 @@ export interface V4HostDeps {
   set: (next: LearnStore) => void
   goalId: () => string
   nodeId?: () => string | null
+  actor?: () => ClaimActor | null
   guard?: (action: 'create' | 'update' | 'delete', kind: NodeKind, payload: unknown) => string | null
   afterEdit?: (id: string, kind: NodeKind) => void
   knownResourceIds?: () => ReadonlySet<string> | undefined
@@ -76,6 +80,7 @@ export function createV4NodeHost(deps: V4HostDeps): V4NodeHost {
     commit,
     goalId: deps.goalId,
     nodeId: () => deps.nodeId?.() ?? null,
+    ...(deps.actor ? { actor: deps.actor } : {}),
     ...(deps.guard ? { guard: deps.guard } : {}),
     ...(deps.afterEdit ? { afterEdit: deps.afterEdit } : {}),
     ...(deps.knownResourceIds ? { knownResourceIds: deps.knownResourceIds } : {}),
@@ -99,7 +104,17 @@ export function createV4NodeHost(deps: V4HostDeps): V4NodeHost {
       }
       const prev = deps.getLatest()
       const s = graphOf(prev)
-      if (!s.nodes[nodeId]) return { ok: false, content: 'Write failed: this node no longer exists' }
+      const rec = s.nodes[nodeId]
+      if (!rec) return { ok: false, content: 'Write failed: this node no longer exists' }
+      const actor = deps.actor?.() ?? null
+      if (actor) {
+        if (!rec.claim) {
+          return { ok: false, content: `节点「${rec.title}」还没有被认领：先调用 api.node.claim(id="${nodeId}") 再写。` }
+        }
+        if (rec.claim.agentId !== actor.id) {
+          return { ok: false, content: `节点「${rec.title}」已被 ${rec.claim.agentName} 认领，不能写入；请先私聊该 agent 协商。` }
+        }
+      }
       const reason = deps.guard?.('update', 'doc', { content })
       if (reason) return { ok: false, content: reason }
 

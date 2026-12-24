@@ -249,6 +249,11 @@ export function closeExamWindow(reason: ExamCloseReason): void {
 export function registerExamIpc(): void {
   /** This channel's semantics are "exam window → main window"; anything sent by another window is rejected */
   const fromExam = (sender: unknown): boolean => !!examWindow && !examWindow.isDestroyed() && sender === examWindow.webContents
+  /** Main window → exam window one-shot commands; only the host window may send them */
+  const fromHost = (sender: unknown): boolean => {
+    const host = hostWindow()
+    return !!host && !host.isDestroyed() && sender === host.webContents
+  }
 
   // Main window: open the exam window (focus and return reused if already open)
   rpcMain.handle('exam:open', (_e, payload: unknown) => openExamWindow(payload))
@@ -257,6 +262,12 @@ export function registerExamIpc(): void {
 
   // Main window → exam window: state push
   rpcMain.on('exam:push', (_e, payload: unknown) => sendToExam('exam:state', payload))
+
+  // Main window → exam window: one-shot command (open-book material pick)
+  rpcMain.on('exam:command', (event, payload: unknown) => {
+    if (!fromHost(event.sender)) return
+    sendToExam('exam:command', payload)
+  })
 
   // Main window asks to close the exam window: already confirmed, no prompt again
   rpcMain.on('exam:close', () => closeExamWindow('host'))

@@ -60,7 +60,7 @@ describe('注册表形状', () => {
       'node.groupAdd', 'node.groupRemove',
       'exam.read', 'exam.grade', 'exam.explain',
       'files.write',
-      'userInfo.get', 'tmp.set',
+      'userInfo.get', 'relay.put', 'relay.get', 'relay.list',
       'task.create', 'task.list', 'task.add', 'task.delete', 'task.update', 'task.submit',
       // Memory: all five are in the list (both working and long-term kinds read/write through it)
       'memory.list', 'memory.get', 'memory.create', 'memory.update', 'memory.delete',

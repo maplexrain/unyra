@@ -132,8 +132,10 @@
 
 /* ---------- Extended themes ---------- */
 /*
- * Each theme = one same-named data-theme variable block (THEME_MODES in appearance.ts maps one-to-one
- * to the block names here). Rules match the dark block: *-deep means 'deeper, usable as text' in light
+ * Each built-in theme = one same-named data-theme variable block (THEME_MODES in appearance.ts maps
+ * one-to-one to the block names here). Custom themes are generated at runtime by lib/customTheme on
+ * top of the light/dark base block, so they inherit the companion rules below.
+ * Rules match the dark block: *-deep means 'deeper, usable as text' in light
  * families and 'brighter, readable on a dark background' in dark families — the semantic is 'the stronger
  * version of that token'.
  *

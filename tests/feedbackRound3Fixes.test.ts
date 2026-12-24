@@ -1,13 +1,13 @@
 /**
  * Regression coverage for the 2026-12-20 process-feedback pass:
- * work history digest + canonical receipt, tmp isolation/lookup receipts, fold pagination
- * metadata, same-URL source reuse, workflow UI labels/aliases, missing @files listing,
- * and non-blocking deliveryFrom fallback.
+ * work history digest + canonical receipt, fold pagination metadata, same-URL source reuse,
+ * workflow UI labels/aliases, missing @files listing, and non-blocking deliveryFrom fallback.
+ *
+ * The old tmp-store cases moved to tests/relayStore.test.ts together with the data relay refactor.
  */
 import { describe, expect, it } from 'vitest'
 import os from 'node:os'
 import path from 'node:path'
-import { TMP_VALUE_MAX_CHARS, TmpVars, withTmpEntries } from '../src/lib/tmpStore'
 import { emptyLearnStore } from '../src/learn/store/empty'
 import type { LearnStore } from '../src/learn/types'
 import { buildApi } from '../src/agent/sandbox/api'
@@ -25,54 +25,6 @@ function goalStore(): LearnStore {
     goals: [{ id: 'g1', title: '高等数学', question: '高等数学', rootNodeId: null, createdAt: 1, updatedAt: 1 }],
   } as LearnStore
 }
-
-describe('tmpStore isolation and miss reasons', () => {
-  it('does not mutate the persisted entries object in place and reports never-set vs expired', () => {
-    const original = { keep: { value: 'old', expiresAt: 0, createdAt: 1 } }
-    let store = withTmpEntries(goalStore(), 'n1', original)
-    const vars = new TmpVars({
-      nodeId: 'n1',
-      entries: original,
-      onChange: (next) => {
-        store = withTmpEntries(store, 'n1', next)
-      },
-    })
-    vars.set('fresh', 'value')
-    expect(original).toEqual({ keep: { value: 'old', expiresAt: 0, createdAt: 1 } })
-    expect(store.tmp.n1.fresh.value).toBe('value')
-
-    const timed = new TmpVars({
-      now: () => 1000,
-      entries: { gone: { value: 1, expiresAt: 500, createdAt: 1 } },
-    })
-    expect(timed.lookup('missing')).toEqual({ found: false, reason: 'never-set' })
-    expect(timed.lookup('gone')).toEqual({ found: false, reason: 'expired' })
-  })
-
-  it('tmp.set / tmp.get receipts include chars, limit, and miss reason', async () => {
-    let entries = {}
-    const { api } = buildApi(
-      {
-        tmp: () => ({
-          nodeId: 'n1',
-          entries,
-          onChange: (next: typeof entries) => {
-            entries = next
-          },
-        }),
-      } as unknown as SandboxOptions,
-      [],
-    )
-    const tmp = api.tmp as {
-      set: (input: unknown) => { ok: boolean; chars?: number; limit?: number }
-      get: (key: string) => { found: boolean; value?: unknown; reason?: string }
-    }
-    const setRes = await tmp.set({ key: 'a', value: 'hello' })
-    expect(setRes).toMatchObject({ ok: true, key: 'a', chars: 7, limit: TMP_VALUE_MAX_CHARS })
-    expect(await tmp.get('a')).toMatchObject({ key: 'a', found: true, value: 'hello' })
-    expect(await tmp.get('nope')).toMatchObject({ key: 'nope', found: false, reason: 'never-set' })
-  })
-})
 
 describe('fold metadata and missing file listing', () => {
   it('fold note includes threshold, totalChars, shownRanges, and nextOffset', () => {

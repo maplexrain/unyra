@@ -320,6 +320,8 @@ export interface NativeBridge {
     open(payload: unknown): Promise<ExamOpenResult>
     /** Push the current state to the exam window (shape agreed by the two sides; the main process does not read it) */
     push(payload: unknown): void
+    /** Send a one-shot command to the exam window (open-book material pick / focus request) */
+    command(payload: unknown): void
     /** Request closing the exam window; closing via this path does not pop a confirmation */
     close(): void
     /** Subscribe to events sent by the exam window; returns the unsubscribe function */
@@ -355,6 +357,8 @@ export interface NativeBridge {
     getInitialState?(): Promise<unknown>
     /** Subscribe to state pushed by the main window; returns the unsubscribe function */
     onState(cb: (payload: unknown) => void): () => void
+    /** Subscribe to one-shot commands from the main window (open-book material pick / focus request) */
+    onCommand(cb: (payload: unknown) => void): () => void
     /**
      * The user tried to close the window (system close key / Alt+F4 / exit button in the UI). The main
      * process has already blocked the default behavior — whether to pop 'confirm abandon' is up to the

@@ -1,5 +1,5 @@
 /**
- * XML storage format for exam papers (`.exam.xml`) and its parser / serializer.
+ * XML storage format for exam papers (`.exam.xml` / `.open.exam.xml`) and its parser / serializer.
  *
  * After the paper moved from node fields into `files/`, the surface must exist and be
  * hand-editable on its own, independent of the store. Markdown / LaTeX / SVG in JSON get
@@ -19,7 +19,7 @@
  *
  * Conventions:
  * - Root tag `exam` (`unyra-exam` / `paper` also accepted for hand writing);
- * - Root attributes hold `kind` (quiz|test|exam), `level`, `minutes`;
+ * - Root attributes hold `kind` (quiz|test|exam|openbook), `level`, `minutes`;
  * - Each `<question>`'s `type` / `points` are optional; the stem is in `<stem>` (aliases
  *   `<title>` / `<text>`);
  * - Options go in `<option>` (directly under `<question>`, or wrapped in `<options>`); `id` is
@@ -32,13 +32,15 @@
  *   answer matching still go to `parseQuestions`.
  */
 
-import type { ExamAttempt, ExamOption, ExamQuestion, ExamQuestionType } from './types'
+import type { ExamAttempt, ExamKind, ExamOption, ExamQuestion, ExamQuestionType } from './types'
 import type { ExamData } from '../v4/model'
-import { parseQuestions } from './parse'
+import { parseQuestions, validateOpenBookQuestions } from './parse'
 import { normalizeKind, normalizeLevel, resolveExamMinutes } from './view'
 
 export const EXAM_XML_VERSION = 1
 export const EXAM_XML_EXT = '.exam.xml'
+/** Open-book paper is still XML; the longer suffix lets the content spec / preview pick its own entry. */
+export const OPEN_EXAM_XML_EXT = '.open.exam.xml'
 export const EXAM_XML_ROOT = 'exam'
 
 /**
@@ -303,6 +305,12 @@ export function parseExamXml(raw: string): ExamXmlParseResult {
   const level = normalizeLevel(attr(root, 'level') || 'medium')
   const minutes = parseNumber(attr(root, 'minutes')) ?? 0
   const title = attr(root, 'title').trim() || undefined
+  if (kind === 'openbook') {
+    // A freshly dropped open-book shell is a valid 0-question XML; the create/update APIs still
+    // require at least one question (see validateOpenBookQuestions callers).
+    const errors = validateOpenBookQuestions(parsed.questions, { allowEmpty: true })
+    if (errors.length) return { ok: false, error: errors.join('；'), warnings }
+  }
   const resolved = resolveExamMinutes(minutes, kind, parsed.questions.length)
   if (!resolved.ok) return { ok: false, error: resolved.message, warnings }
 
@@ -367,9 +375,9 @@ export function serializeExamXml(paper: ExamPaper): string {
 }
 
 /** Empty paper: a paper file dragged onto the canvas starts with this one; the AI writes questions into it later. */
-export function emptyExamXml(title?: string): string {
+export function emptyExamXml(title?: string, examKind: ExamKind = 'quiz'): string {
   return serializeExamXml({
-    examKind: 'quiz',
+    examKind,
     level: 'medium',
     minutes: 0,
     questions: [],

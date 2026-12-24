@@ -275,6 +275,133 @@ export function strategyDigestOf(
     .join('|')
 }
 
+/* ---------- agent self-service strategy ---------- */
+
+/** Synthetic bubble module id: an agent changing its own strategy uses the same visible form as app settings. */
+export const AGENT_STRATEGY_SETTING_ID = 'agent.strategy'
+
+/** Selection shape accepted from the sandbox: { role: { classId: optionId }, work: { ... } }. */
+export type AgentStrategySelection = Partial<Record<AgentStrategyLayer, Record<string, string>>>
+
+export interface AgentStrategyOptionView {
+  id: string
+  label: string
+  short?: string
+  description?: string
+  selected: boolean
+}
+
+export interface AgentStrategyClassView {
+  id: string
+  label: string
+  description?: string
+  selected: string
+  options: AgentStrategyOptionView[]
+}
+
+/** Serializable view for `api.agent.strategies()` and the setting bubble form. */
+export interface AgentStrategyView {
+  role: AgentStrategyClassView[]
+  work: AgentStrategyClassView[]
+}
+
+export interface AgentStrategyChange {
+  layer: AgentStrategyLayer
+  classId: string
+  optionId: string
+}
+
+function strategyClassViewOf(classes: AgentStrategyClass[]): AgentStrategyClassView[] {
+  return classes.map((cls) => {
+    const selected = cls.options.some((option) => option.id === cls.selected)
+      ? cls.selected
+      : (cls.options[0]?.id ?? '')
+    return {
+      id: cls.id,
+      label: cls.label,
+      ...(cls.description ? { description: cls.description } : {}),
+      selected,
+      options: cls.options.map((option) => ({
+        id: option.id,
+        label: option.label,
+        ...(option.short ? { short: option.short } : {}),
+        ...(option.description ? { description: option.description } : {}),
+        selected: option.id === selected,
+      })),
+    }
+  })
+}
+
+export function agentStrategyViewOf(
+  profile: { strategies?: AgentStrategySet } | undefined,
+): AgentStrategyView {
+  return {
+    role: strategyClassViewOf(strategyClassesOf(profile, 'role')),
+    work: strategyClassViewOf(strategyClassesOf(profile, 'work')),
+  }
+}
+
+function copyStrategySet(set: AgentStrategySet): AgentStrategySet {
+  return {
+    role: set.role.map((cls) => ({ ...cls, options: cls.options.map((option) => ({ ...option })) })),
+    work: set.work.map((cls) => ({ ...cls, options: cls.options.map((option) => ({ ...option })) })),
+  }
+}
+
+/**
+ * Validate and apply a layer → class → option selection onto a copy of this agent's strategies.
+ * Unknown layers / classes / options and no-op selections fail without touching anything.
+ */
+export function applyAgentStrategySelection(
+  profile: { strategies?: AgentStrategySet } | undefined,
+  raw: unknown,
+):
+  | { ok: true; strategies: AgentStrategySet; selection: AgentStrategySelection; changed: AgentStrategyChange[] }
+  | { ok: false; error: string } {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return { ok: false, error: 'strategy selection must be an object like { role: { classId: optionId } }' }
+  }
+  const base = profile?.strategies ?? { role: [], work: [] }
+  const next = copyStrategySet(base)
+  const selection: AgentStrategySelection = {}
+  const changed: AgentStrategyChange[] = []
+  for (const [layer, value] of Object.entries(raw as Record<string, unknown>)) {
+    if (layer !== 'role' && layer !== 'work') {
+      return { ok: false, error: `unknown strategy layer "${layer}"; use "role" or "work"` }
+    }
+    if (!value || typeof value !== 'object' || Array.isArray(value)) {
+      return { ok: false, error: `strategy selection for "${layer}" must be an object of classId → optionId` }
+    }
+    const entries = Object.entries(value as Record<string, unknown>)
+    if (!entries.length) continue
+    const target = selection[layer] ?? {}
+    selection[layer] = target
+    for (const [classId, rawOptionId] of entries) {
+      if (typeof rawOptionId !== 'string' || !rawOptionId.trim()) {
+        return { ok: false, error: `strategy "${layer}.${classId}" needs a non-empty option id` }
+      }
+      const optionId = rawOptionId.trim()
+      const cls = next[layer].find((item) => item.id === classId)
+      if (!cls) {
+        const allowed = next[layer].map((item) => item.id).join(', ') || '(none)'
+        return { ok: false, error: `no strategy class "${classId}" in the ${layer} layer; available: ${allowed}` }
+      }
+      const option = cls.options.find((item) => item.id === optionId)
+      if (!option) {
+        const allowed = cls.options.map((item) => item.id).join(', ') || '(none)'
+        return { ok: false, error: `no strategy option "${optionId}" in ${layer}.${classId}; available: ${allowed}` }
+      }
+      target[classId] = optionId
+      if (cls.selected !== optionId) {
+        cls.selected = optionId
+        changed.push({ layer, classId, optionId })
+      }
+    }
+  }
+  if (!changed.length) return { ok: false, error: 'the selection does not change any strategy' }
+  return { ok: true, strategies: next, selection, changed }
+}
+
 /** Append the hidden message for switching strategy (the role layer calls this on send; work initialization does not go through here) */
 export function agentStrategyMessage(
   profile: { strategies?: AgentStrategySet },

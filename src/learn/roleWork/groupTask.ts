@@ -44,7 +44,7 @@ export function sendGroupTask({
   goalId: string
   role: AgentProfileId
   text: string
-  /** Optional collapsible extra block (e.g. workflow instruction + startup parameters) */
+  /** Optional collapsible extra block (long log / raw data attached by a host entry) */
   extra?: ChannelMessage['extra']
 }): GroupTaskSent | null {
   const body = text.trim()

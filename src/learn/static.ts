@@ -19,7 +19,7 @@
  *   The extension is kept so the file can be double-clicked open in the file explorer,
  *   consistent with the data directory's standing tradeoff.
  * - **The manifest lives on disk and in memory**. Its persistence path follows the same one as
- *   chat.json / tmp.json (see buildDocs in files.ts): writes are diff-based and can sync as a
+ *   chat.json / relay.json (see buildDocs in files.ts): writes are diff-based and can sync as a
  *   fallback before tab close; reads go through parseDocs.
  * - **Paths in this module are always relative to the current user** (`docs/{goal}/static/…`);
  *   on disk the `*User*` group in lib/storage adds the `users/{uid}/` prefix. Calling a bare

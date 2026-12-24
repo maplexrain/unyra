@@ -27,7 +27,10 @@ import { nearestScrollTop } from './scroll'
 import { emptyDraft, isBlank } from './examDraft'
 import { IntroScreen } from './ExamIntroScreen'
 import { QuestionBlock } from './ExamQuestionCard'
+import { OpenBookQuestionCard } from './OpenBookQuestionCard'
+import { useOpenBookMatch } from './useOpenBookMatch'
 import { useExamSession } from './useExamSession'
+import { useExamGuard } from './examGuard'
 import { spawnInkRipple } from '../../lib/motion'
 
 /**
@@ -114,10 +117,12 @@ export default function ExamWindow() {
     past,
     now,
     answers,
+    matchErrors,
     handwrittenImages,
     confirm,
     setConfirm,
     setAnswer,
+    recordMatchError,
     addHandwrittenImage,
     removeHandwrittenImage,
     updateHandwrittenImage,
@@ -126,6 +131,21 @@ export default function ExamWindow() {
     start,
     quitWithoutStart,
   } = session
+
+  const openBook = state?.kind === 'openbook'
+  // Closed-book only: while an open-book paper is running the learner must be able to use the
+  // main window's material previews, so neither the focus guard nor the black shield applies.
+  useExamGuard({ guest, running: running && !openBook })
+
+  const match = useOpenBookMatch({
+    enabled: openBook && running,
+    guest,
+    questions,
+    answers,
+    matchErrors,
+    setAnswer,
+    recordMatchError,
+  })
 
   /* ---------- Answer progress (rendered derived values) ---------- */
 
@@ -254,26 +274,38 @@ export default function ExamWindow() {
         <div className="flex shrink-0 items-center gap-1.5">
           {running && (
             <>
-              <button
-                type="button"
-                onClick={() => sheetsRef.current?.scrollIntoView({ behavior: 'smooth' })}
-                className={
-                  'flex items-center gap-1.5 rounded border px-2 py-0.5 text-[11px] transition cursor-pointer ' +
-                  (handwrittenImages.length > 0
-                    ? 'border-seal/40 bg-seal/10 text-seal-deep font-semibold'
-                    : 'border-dashed border-line text-ink-soft hover:border-line-strong hover:text-ink')
-                }
-                title={t('统一上传手写答卷照片')}
-              >
-                <Camera size={12} className={handwrittenImages.length > 0 ? 'text-seal' : ''} />
-                <span>{t('手写答卷')}</span>
-                {handwrittenImages.length > 0 && (
-                  <span className="rounded-full bg-seal px-1.5 py-px text-[10px] text-white font-bold tabular-nums">
-                    {handwrittenImages.length}
-                  </span>
-                )}
-              </button>
-              <LanButton onOpen={() => openLanQrModal()} />
+              {!openBook && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => sheetsRef.current?.scrollIntoView({ behavior: 'smooth' })}
+                    className={
+                      'flex items-center gap-1.5 rounded border px-2 py-0.5 text-[11px] transition cursor-pointer ' +
+                      (handwrittenImages.length > 0
+                        ? 'border-seal/40 bg-seal/10 text-seal-deep font-semibold'
+                        : 'border-dashed border-line text-ink-soft hover:border-line-strong hover:text-ink')
+                    }
+                    title={t('统一上传手写答卷照片')}
+                  >
+                    <Camera size={12} className={handwrittenImages.length > 0 ? 'text-seal' : ''} />
+                    <span>{t('手写答卷')}</span>
+                    {handwrittenImages.length > 0 && (
+                      <span className="rounded-full bg-seal px-1.5 py-px text-[10px] text-white font-bold tabular-nums">
+                        {handwrittenImages.length}
+                      </span>
+                    )}
+                  </button>
+                  <LanButton onOpen={() => openLanQrModal()} />
+                </>
+              )}
+              {openBook && (
+                <div
+                  className="hidden max-w-[280px] items-center gap-1 rounded border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 text-[10.5px] leading-tight text-amber-800 dark:text-amber-300 sm:flex"
+                  title={t('先点题中的空，再点主窗口资料里的高亮原文；双击空可手动输入')}
+                >
+                  <span className="truncate">{match.notice ?? t('开卷：点空 → 点资料高亮原文')}</span>
+                </div>
+              )}
               <div className="flex items-center gap-1 rounded border border-line bg-paper/60 px-2 py-0.5 text-[11px] tabular-nums text-ink-soft">
                 <span>{t('已答 {0}/{1}', answeredCount, questions.length)}</span>
                 <span className="text-[10px] text-ink-faint">({answeredPercent}%)</span>
@@ -339,29 +371,52 @@ export default function ExamWindow() {
             style={{ padding: `${PAD_TOP}px ${PAD_X}px ${PAD_BOTTOM}px` }}
           >
             <div className="mx-auto flex w-full flex-col gap-4" style={{ maxWidth: PAPER_MAX_W }}>
-              <UnifiedHandwrittenSheetsCard
-                ref={sheetsRef}
-                images={handwrittenImages}
-                onAddImage={addHandwrittenImage}
-                onUpdateImage={updateHandwrittenImage}
-                onRemoveImage={removeHandwrittenImage}
-                onPreviewImage={setPreviewImage}
-                onOpenLan={() => openLanQrModal()}
-              />
-              {questions.map((q, i) => (
-                <QuestionBlock
-                  key={q.id}
-                  index={i + 1}
-                  question={q}
-                  draft={answers[q.id] ?? emptyDraft}
-                  current={q.id === lastAnswered}
-                  register={(el) => {
-                    if (el) itemRefs.current.set(q.id, el)
-                    else itemRefs.current.delete(q.id)
-                  }}
-                  onChange={(next, advance) => setAnswer(q, next, advance)}
+              {!openBook && (
+                <UnifiedHandwrittenSheetsCard
+                  ref={sheetsRef}
+                  images={handwrittenImages}
+                  onAddImage={addHandwrittenImage}
+                  onUpdateImage={updateHandwrittenImage}
+                  onRemoveImage={removeHandwrittenImage}
+                  onPreviewImage={setPreviewImage}
+                  onOpenLan={() => openLanQrModal()}
                 />
-              ))}
+              )}
+              {questions.map((q, i) =>
+                openBook ? (
+                  <OpenBookQuestionCard
+                    key={q.id}
+                    index={i + 1}
+                    question={q}
+                    draft={answers[q.id] ?? emptyDraft}
+                    active={match.activeId === q.id}
+                    current={q.id === lastAnswered}
+                    error={match.errorFor(q.id)}
+                    revealed={match.revealedFor(q.id)}
+                    manual={match.manualFor(q.id)}
+                    register={(el) => {
+                      if (el) itemRefs.current.set(q.id, el)
+                      else itemRefs.current.delete(q.id)
+                    }}
+                    onActivate={() => match.activate(q.id)}
+                    onManualMode={() => match.manualMode(q.id)}
+                    onManualCommit={(value) => match.commitManual(q.id, value)}
+                  />
+                ) : (
+                  <QuestionBlock
+                    key={q.id}
+                    index={i + 1}
+                    question={q}
+                    draft={answers[q.id] ?? emptyDraft}
+                    current={q.id === lastAnswered}
+                    register={(el) => {
+                      if (el) itemRefs.current.set(q.id, el)
+                      else itemRefs.current.delete(q.id)
+                    }}
+                    onChange={(next, advance) => setAnswer(q, next, advance)}
+                  />
+                ),
+              )}
             </div>
           </div>
 

@@ -67,7 +67,8 @@ export function deleteGoalInStore(store: LearnStore, goalId: string): LearnStore
   const goals = slice.goals.filter((g) => g.id !== goalId)
   const nodes = Object.fromEntries(Object.entries(slice.nodes).filter(([, n]) => n.goalId !== goalId))
   const edges = slice.edges.filter((e) => !removed.has(e.from) && !removed.has(e.to))
-  const tmp = Object.fromEntries(Object.entries(slice.tmp).filter(([id]) => !removed.has(id)))
+  // 数据中转站按目标存放：删目标就清掉这一格
+  const relay = Object.fromEntries(Object.entries(slice.relay).filter(([id]) => id !== goalId))
   const drafts = Object.fromEntries(Object.entries(slice.drafts).filter(([, d]) => !removed.has(d.nodeId)))
 
   const nextActiveGoalId = store.activeGoalId === goalId ? (goals[0]?.id ?? null) : store.activeGoalId
@@ -104,7 +105,7 @@ export function deleteGoalInStore(store: LearnStore, goalId: string): LearnStore
     nodes,
     edges,
     positions: Object.fromEntries(Object.entries(slice.positions).filter(([id]) => !removed.has(id))),
-    tmp,
+    relay,
     drafts,
     favorites: slice.favorites.filter((f) => f.goalId !== goalId && (!f.nodeId || !removed.has(f.nodeId))),
     knowledge: Object.fromEntries(Object.entries(slice.knowledge).filter(([g]) => g !== goalId)),

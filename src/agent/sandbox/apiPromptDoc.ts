@@ -4,7 +4,7 @@
  *
  * Why split two segments:
  * 1. **Fixed groups** are the execution base every mounted goal role has bit for bit
- *    (role-layer help + see / ask / fetch / compact + tmp / web / work / chat / agent /
+ *    (role-layer help + see / ask / fetch / compact + relay / web / work / chat / agent /
  *    delivery; work layer has no compact). The content is role-independent and byte-identical
  *    — placed after the shared base prefix, the cross-role cache prefix can hit from P0 all
  *    the way to the end of the fixed group; the settings page also lists it separately as
@@ -24,7 +24,7 @@ import { exposedGroups, renderCompactApiHeader, type ApiGroupDoc } from './apiRe
 
 /** Split criterion for the fixed capability plane (from FIXED_API_PLANE in agent/agentProfile) */
 export interface ApiPlaneSplit {
-  /** Group keys held by everyone (e.g. tmp / team) */
+  /** Group keys held by everyone (e.g. relay / team) */
   groups: readonly string[]
   /** core top-level function names held by everyone (e.g. wait; compact is role-only); help is always present and need not be listed */
   topLevel: readonly string[]
@@ -181,4 +181,5 @@ function promptSummary(summary: string): string {
   const short = summary.split(/;\s+|\.\s+|\.$/)[0]?.trim() || summary.trim()
   return short.length > 120 ? short.slice(0, 120).trimEnd() + '…' : short
 }
+
 

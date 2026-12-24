@@ -13,7 +13,7 @@ import { restPose } from '../src/components/agent/panel/useCardDeckSpring'
 import { createChatOps } from '../src/learn/ops/chat'
 import type { ChannelMessage } from '../src/agent/types'
 
-function msg(id: string, from: 'role-a' | 'role-b' | 'user', ask = false): ChannelMessage {
+function msg(id: string, from: 'role-a' | 'role-b' | 'user', ask = false, setting = false): ChannelMessage {
   return {
     id,
     kind: 'group',
@@ -23,6 +23,7 @@ function msg(id: string, from: 'role-a' | 'role-b' | 'user', ask = false): Chann
     text: id,
     ts: 1,
     ...(ask ? { ask: { id: 'a', form: {}, expiresAt: 0, status: 'pending' } as never } : {}),
+    ...(setting ? { setting: { id: `s-${id}`, moduleId: 'appearance.theme' } as never } : {}),
   }
 }
 
@@ -51,6 +52,22 @@ describe('消息标题与卡牌堆叠', () => {
       'u1',
       'a3',
       ['b1', 'b2', 'ask', 'b3'],
+    ])
+  })
+
+  it('设置类消息不折叠成卡牌：独立成行，并切断前后的连续 agent 卡组', () => {
+    const groups = groupAgentMessages([
+      msg('a1', 'role-a'),
+      msg('a2', 'role-a'),
+      msg('setting', 'role-a', false, true),
+      msg('a3', 'role-a'),
+      msg('ask', 'role-a', true),
+      msg('a4', 'role-a'),
+    ])
+    expect(groups.map((g) => (g.kind === 'stack' ? g.messages.map((m) => m.id) : g.message.id))).toEqual([
+      ['a1', 'a2'],
+      'setting',
+      ['a3', 'ask', 'a4'],
     ])
   })
 

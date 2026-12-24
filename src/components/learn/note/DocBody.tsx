@@ -185,6 +185,7 @@ export const DocBody = memo(function DocBody({
             */}
             <div
               ref={bodyRef}
+              data-openbook-scan=""
               className="note-preview moji-node-note"
               onCopy={(e) => copySelectionAsMarkdown(e, bodyRef.current, content)}
             >

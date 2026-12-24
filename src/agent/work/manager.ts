@@ -27,6 +27,7 @@ import { executeTitleOf, WORK_CONTEXT_LIMIT, workContextTokens } from './context
 import { abnormalReportText, stopWithStatementReportText } from './reports'
 import { createWorkHostApi } from './hostApi'
 import { collectNodeWrite, nodeDeliveryPath } from './nodeMutation'
+import type { SandboxWaitOutcome } from '../sandbox/types/options'
 
 export type { WorkDeliveryMeta, WorkManager, WorkManagerDeps, WorkTurnConfig } from './types'
 export { WORK_CONTEXT_LIMIT, workContextTokens } from './context'
@@ -86,7 +87,20 @@ export function createWorkManager(deps: WorkManagerDeps): WorkManager {
    * an update receipt says 1/6 but the next list still reads 0/6.
    */
   const liveTasks = new Map<string, WorkTask | null>()
+  /**
+   * Inbound counter per work: bumped whenever a role task / supplement is handed to it. `api.wait`
+   * polls this to end early instead of sleeping over a message that already arrived (same lesson
+   * as the role-side wait: a fixed 90 s sleep once swallowed a delivered instruction).
+   */
+  const inboundTicks = new Map<string, number>()
+  /** Last inbound body queued during a run: the wait receipt can preview it before it is persisted */
+  const inboundPreview = new Map<string, { id: string; text: string }>()
   let turn: WorkTurnConfig | null = null
+
+  const bumpInbound = (workId: string, preview?: { id: string; text: string }): void => {
+    inboundTicks.set(workId, (inboundTicks.get(workId) ?? 0) + 1)
+    if (preview) inboundPreview.set(workId, preview)
+  }
 
   const cacheTask = (workId: string, task: WorkTask | undefined): void => {
     liveTasks.set(workId, task ?? null)
@@ -153,12 +167,12 @@ export function createWorkManager(deps: WorkManagerDeps): WorkManager {
     return {
     ...cfg.sandbox,
     /*
-     * exam / tmp are rebuilt by **this work's node**, not reused from the role-turn snapshot:
+     * exam is rebuilt by **this work's node**, not reused from the role-turn snapshot:
      * the role turn may not be looking at a node, while the work task body explicitly states node=….
-     * With no bound node, tmp falls back to the stable `work:<id>` scope, so it at least does not vanish when the role switches nodes.
+     * The data relay is goal-level and shared; only the actor label changes to this work's id.
      */
     ...(work.nodeId && cfg.examFor ? { exam: cfg.examFor(work.nodeId) } : {}),
-    ...(cfg.tmpFor ? { tmp: cfg.tmpFor(work.nodeId ?? 'work:' + work.id, work.id) } : {}),
+    ...(cfg.relayFor ? { relay: cfg.relayFor(work.id) } : {}),
     // A work cannot spawn works, send channel messages, or approve external paths; these groups are blocked
     // by apiAllow even if present in the base; the injected fields are cleared here too, so buildApi does not assemble empty shells.
     work: undefined,
@@ -185,22 +199,52 @@ export function createWorkManager(deps: WorkManagerDeps): WorkManager {
     ...(cfg.ask ? { ask: (form: AskFormPayload) => cfg.ask!(work.id, form, running.get(work.id)?.ctrl.signal ?? new AbortController().signal) } : {}),
     // Like ask, wait uses the work's own run signal: the role turn ended long ago; the role ctrl cannot be its lifeline.
     wait: (ms: number) =>
-      new Promise<void>((resolve, reject) => {
+      new Promise<SandboxWaitOutcome>((resolve, reject) => {
         const signal = running.get(work.id)?.ctrl.signal
         if (signal?.aborted) {
           reject(new Error('Wait aborted by user'))
           return
         }
-        const timer = setTimeout(() => {
+        const startedAt = Date.now()
+        const baseline = inboundTicks.get(work.id) ?? 0
+        const finish = (interrupted: boolean) => {
           cleanup()
-          resolve()
-        }, ms)
+          if (!interrupted) {
+            resolve({ waitedMs: Date.now() - startedAt })
+            return
+          }
+          const latest = deps.getWorks().find((w) => w.id === work.id)?.messages.at(-1)
+          const pending = inboundPreview.get(work.id)
+          inboundPreview.delete(work.id)
+          const text = (pending?.text ?? latest?.parts
+            .filter((p): p is Extract<AgentPart, { type: 'text' }> => p.type === 'text')
+            .map((p) => p.text)
+            .join(' ')) ?? ''
+          resolve({
+            waitedMs: Date.now() - startedAt,
+            interrupted: true,
+            ...(latest || pending
+              ? {
+                  message: {
+                    id: pending?.id ?? latest?.id ?? '',
+                    from: 'role',
+                    text: text.replace(/\s+/g, ' ').trim().slice(0, 300),
+                  },
+                }
+              : {}),
+          })
+        }
+        const timer = setTimeout(() => finish(false), ms)
+        const poll = setInterval(() => {
+          if ((inboundTicks.get(work.id) ?? 0) !== baseline) finish(true)
+        }, 400)
         const onAbort = () => {
           cleanup()
           reject(new Error('Wait aborted by user'))
         }
         const cleanup = () => {
           clearTimeout(timer)
+          clearInterval(poll)
           signal?.removeEventListener('abort', onAbort)
         }
         signal?.addEventListener('abort', onAbort, { once: true })
@@ -609,7 +653,7 @@ export function createWorkManager(deps: WorkManagerDeps): WorkManager {
       /*
        * Work node binding: explicit nodeId first, then capture `node=<uuid>` from the task body
        * (content-generation instructions write it this way), finally keep the work's bound node. The work's
-       * exam / tmp are assembled by it; no binding means truly no capability, not an empty shell that fails on call.
+       * exam is assembled by it; no binding means truly no exam capability, not an empty shell that fails on call.
        */
       const nodeFromText = text.match(
         /node\s*=\s*["']?([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})/,
@@ -654,7 +698,7 @@ export function createWorkManager(deps: WorkManagerDeps): WorkManager {
       }
       /*
        * Role may pass the user's original text only via refMessageIds without rewriting the body: then
-       * node=… lives in the quoted message. Scan once more, else the work has a task but no node, and exam / tmp go empty again.
+       * node=… lives in the quoted message. Scan once more, else the work has a task but no node, and exam goes empty again.
        */
       if (!w.nodeId) {
         const quotedText = quoted
@@ -794,10 +838,12 @@ export function createWorkManager(deps: WorkManagerDeps): WorkManager {
         // Running: the task message must not persist first; queue it with injections; append after the current
         // parts flush at the turn boundary. Otherwise the already-sent assistant message is pushed back by the new task, and the prefix forks mid-way on next history rebuild.
         handle.injections.push({ text: body, message: task })
+        bumpInbound(w.id, { id: task.id, text: body })
         patch(w.id, (cur) => ({ ...cur, lastActiveAt: Date.now(), awaitingRoleReply: false }))
         return { ok: true, id: w.id, workId: w.id, name: w.name, mode: 'queued', at: sentAt, ...autoRef, ...recycled }
       }
       appendMessage(w.id, task)
+      bumpInbound(w.id, { id: task.id, text: body })
       patch(w.id, (cur) => ({ ...cur, awaitingRoleReply: false }))
       const latest = deps.getWorks().find((cur) => cur.id === w.id)
       if (!latest) {

@@ -40,7 +40,17 @@ export function installHost(api: Record<string, unknown>, opts: SandboxOptions, 
         }
       }
       ms = Math.min(120_000, ms)
-      return wait(ms).then(() => ({ ok: true, waited: ms }))
+      return wait(ms).then((out) => ({
+        ok: true,
+        waited: out?.waitedMs ?? ms,
+        ...(out?.interrupted
+          ? {
+              interrupted: true,
+              note: 'A new message arrived during the wait; it is already in the conversation — read it before deciding the next step.',
+              ...(out.message ? { message: out.message } : {}),
+            }
+          : {}),
+      }))
     }, log)
   }
 

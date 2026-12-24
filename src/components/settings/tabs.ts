@@ -6,7 +6,6 @@
 import {
   Activity,
   AppWindow,
-  Bell,
   BellRing,
   Bot,
   Database,
@@ -18,12 +17,11 @@ import {
   PlugZap,
   Terminal,
   RefreshCw,
-  SlidersHorizontal,
 } from 'lucide-react'
 import { isDevUnlocked } from '../../lib/devMode'
 import { isWeb } from '../../lib/native'
 
-export type TabKey = 'ai' | 'appearance' | 'center' | 'doc-design' | 'input' | 'reminder' | 'notify' | 'performance' | 'window' | 'storage' | 'migration' | 'plugins' | 'update' | 'about' | 'dev'
+export type TabKey = 'ai' | 'appearance' | 'doc-design' | 'input' | 'notify' | 'performance' | 'window' | 'storage' | 'migration' | 'plugins' | 'update' | 'about' | 'dev'
 
 export interface SubTab {
   key: string
@@ -50,9 +48,12 @@ export const loadSavedTab = (): TabKey => {
     const v = localStorage.getItem(TAB_STORAGE_KEY)
     if (v === 'dev') return isDevUnlocked() ? 'dev' : 'ai'
     if (isWeb() && (v === 'window' || v === 'update')) return 'ai'
+    // Retired tabs: the reminder and notification pages were merged, so an old 'reminder' lands on
+    // the merged page instead of being thrown back to the first tab.
+    if (v === 'reminder') return 'notify'
     const keys: TabKey[] = isWeb()
-      ? ['ai', 'appearance', 'center', 'doc-design', 'input', 'reminder', 'notify', 'performance', 'storage', 'migration', 'plugins', 'about']
-      : ['ai', 'appearance', 'center', 'doc-design', 'input', 'reminder', 'notify', 'performance', 'window', 'storage', 'migration', 'plugins', 'update', 'about']
+      ? ['ai', 'appearance', 'doc-design', 'input', 'notify', 'performance', 'storage', 'migration', 'plugins', 'about']
+      : ['ai', 'appearance', 'doc-design', 'input', 'notify', 'performance', 'window', 'storage', 'migration', 'plugins', 'update', 'about']
     return keys.includes(v as TabKey) ? (v as TabKey) : 'ai'
   } catch {
     return 'ai'
@@ -95,17 +96,16 @@ const ALL_TABS: SettingsTabItem[] = [
     label: '设计',
     icon: Layers,
   },
-  // Setting module center: unified view of every registered setting module (same registry the agent edits via api.setting.*)
-  { key: 'center', label: '设置中心', icon: SlidersHorizontal },
   // 'Input' = keyboard and microphone: rebinding, speech-to-text. Both are 'how words are fed into this app',
   // and grouping them together makes them findable (the tutoring-mode toggle lives in Appearance; it governs display)
   { key: 'input', label: '输入', icon: Keyboard },
-  // 'Reminders' = how to call the person when a schedule time arrives. It is neither appearance nor input: sound is the proof that an agreement was kept,
-  // unrelated to how the interface looks, so it is its own page (a compact entry at the bottom of the schedule page edits the same data)
-  { key: 'reminder', label: '提醒', icon: Bell },
-  // 'Notifications' = how to call the person when an agent messages in the background: alert-sound toggle / tone / custom audio.
-  // Separate from schedule reminders: one is 'the agreed time arrived', the other is 'someone is looking for you'.
-  { key: 'notify', label: '通知', icon: BellRing },
+  /**
+   * 'Reminders & notifications' = how the app calls for the person, once for both triggers: the
+   * agreed schedule time arrived (user-level ringtone, also editable from the schedule page) and an
+   * agent messaged in the background (this-device tone). Two tabs asked the same question twice and
+   * each held a single row of options, so they were merged into one page.
+   */
+  { key: 'notify', label: '提醒与通知', icon: BellRing },
   // 'Performance' = real-time monitoring of frame rate, JS heap memory, active DOM count and jank-cause diagnosis
   { key: 'performance', label: '性能', icon: Activity },
   // 'Window' and 'Storage' are both **global** settings: follow the machine, belong to no user,

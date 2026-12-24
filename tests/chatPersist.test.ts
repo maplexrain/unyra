@@ -56,7 +56,7 @@ function storeWith(conv: Conversation): LearnStore {
     edges: [],
     goals: [{ id: 'g1', title: '导数', rootNodeId: 'n1', question: '我想学导数', createdAt: now, updatedAt: now }],
     conversations: [conv],
-    tmp: {}, resources: {},
+    relay: {}, resources: {},
     activeGoalId: 'g1', activeNodeId: 'n1', activeConversationId: conv.id,
     docArea: emptyDocs(), drafts: {}, docScroll: {}, localFiles: [],
   }
@@ -444,5 +444,6 @@ describe('在途轮次：增量落库的形状与中断恢复（见 learn/agent/
     expect(second.inflight).toBeUndefined()
   })
 })
+
 
 

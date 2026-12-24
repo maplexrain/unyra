@@ -16,6 +16,7 @@ import { withFileSyncLock } from '../../../learn/v4/fileSyncMutex'
 import { rebaseSyncedNode } from '../../../learn/ops/assemble'
 import { t } from '../../../i18n'
 import { ExamPaperPreview } from '../../exam/ExamPaperPreview'
+import { OpenExamPaperPreview } from '../../exam/OpenExamPaperPreview'
 
 export interface ExamTabPaneProps {
   store: LearnStore
@@ -63,5 +64,10 @@ export function ExamTabPane({ store, nodeId, getLatest, set, onToast, onStartExa
     onStartExam(host.id, nodeId)
   }, [getLatest, nodeId, onStartExam, onToast, set])
 
-  return <ExamPaperPreview exam={exam} onStart={start} />
+  if (!exam) return <ExamPaperPreview exam={exam} onStart={start} />
+  return exam.kind === 'openbook' ? (
+    <OpenExamPaperPreview exam={exam} onStart={start} />
+  ) : (
+    <ExamPaperPreview exam={exam} onStart={start} />
+  )
 }

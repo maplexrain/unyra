@@ -128,6 +128,7 @@ export function createExecuteTool(opts: SandboxOptions): ExecuteTool {
     description: string,
     _ctx?: AgentContext,
   ): Promise<AgentToolResult> => {
+    const startedAt = Date.now()
     state.lastBody = body
     state.lastDescription = description
 
@@ -138,7 +139,12 @@ export function createExecuteTool(opts: SandboxOptions): ExecuteTool {
      */
     const compiled = compileBody(body)
     if (!compiled.ok) {
-      const res: AgentToolResult = { ok: false, content: compiled.content }
+      const res: AgentToolResult = {
+        ok: false,
+        content: compiled.content + elapsedSuffix(startedAt),
+        durationMs: Date.now() - startedAt,
+        startedAt,
+      }
       state.lastResult = res
       return res
     }
@@ -368,11 +374,13 @@ export function createExecuteTool(opts: SandboxOptions): ExecuteTool {
           'or first make a minimal call (e.g. return 1) to confirm sandbox semantics, then come back and fix this code. After two consecutive failures, stop and tell me where you are stuck.'
         : syntaxAdvice
       const head = failureHeader(log)
-      const tail = [whatHappened(log), logs.length ? 'Logs:\n' + logs.join('\n') : ''].filter(Boolean).join('\n')
+      const tail = [whatHappened(log, Date.now() - startedAt), logs.length ? 'Logs:\n' + logs.join('\n') : ''].filter(Boolean).join('\n')
       const rexecuteTip = '\n💡 [Fast fix tip]: Call rexecute(pattern, replacement) directly for a local regex replace and rerun this code — no need to resend the full long code. Before rerunning, check the receipt for calls that are already ok:true / already persisted: removes those effective operations first, otherwise the rerun will duplicate writes and messages.'
       const res: AgentToolResult = {
         ok: false,
         content: clip(head + 'Execution failed' + detail + ': ' + reply.error + advice + rexecuteTip + (tail ? '\n\n' + tail : '')),
+        durationMs: Date.now() - startedAt,
+        startedAt,
       }
       state.lastResult = res
       return res
@@ -398,7 +406,8 @@ export function createExecuteTool(opts: SandboxOptions): ExecuteTool {
      * "done", not a red "failure" (see ToolCard).
      */
     const head = failureHeader(log)
-    const tail = [whatHappened(log), logs.length ? 'Logs:\n' + logs.join('\n') : ''].filter(Boolean).join('\n')
+    const durationMs = Date.now() - startedAt
+    const tail = [whatHappened(log, durationMs), logs.length ? 'Logs:\n' + logs.join('\n') : ''].filter(Boolean).join('\n')
     /** Whether this is "ran but a few steps did not succeed" or "this code could not run at all": see ok / soft below */
     const allOk = log.every((c) => c.ok)
     const res: AgentToolResult = {
@@ -411,6 +420,8 @@ export function createExecuteTool(opts: SandboxOptions): ExecuteTool {
        */
       soft: !allOk,
       content: clip(head + result + (tail ? '\n\n' + tail : '')),
+      durationMs,
+      startedAt,
       ...(attached.length
         ? {
             images: attached,
@@ -437,7 +448,7 @@ export function createExecuteTool(opts: SandboxOptions): ExecuteTool {
     description: opts.apiBrief
       ? 'Execute JS/TS to complete a task: apis are open per this session\'s authorization (see parameter docs for full signatures, or query live with api.<group>.__help()). ' +
         'Finish multi-step, batch, branching, or looping work in one code run; do not write intermediate results into the conversation; ' +
-        'store large intermediate data via await api.tmp.set or api.files.write(\'@files/tmp/...\'), bringing back only conclusions; api.tmp.get must also be awaited before reading .value. ' +
+        'store large intermediate data via await api.relay.put (goal-level, name-keyed, with description/tags/logs) or api.files.write(\'@files/tmp/...\'), bringing back only conclusions; api.relay.get must also be awaited before reading .data. ' +
         'If execution errors or needs local fixes, call the companion rexecute tool for local regex replacement retries instead of resending long code.'
       : 'Execute JS/TS to operate on learning data — core execution tool. Read/write nodes and content through the node universe: ' +
         'api.node.list() lists the whole graph (with uuid) → const n = await api.node.get(uuid) → api.node.help(n.kind) for that node type\'s fields and general link rules (dynamic — never write from memory) → ' +
@@ -503,17 +514,41 @@ function failureHeader(log: SandboxCall[]): string {
 }
 
 /** Turn which apis this run called into one plain-language sentence, attached to the result, so the model can self-check for missed steps */
-function whatHappened(log: SandboxCall[]): string {
-  if (!log.length) return ''
+function whatHappened(log: SandboxCall[], durationMs: number): string {
+  const took = 'Run took ' + formatElapsed(durationMs)
+  if (!log.length) return took
   const failed = log.filter((c) => !c.ok)
   const names = [...new Set(log.map((c) => c.name))]
+  /*
+   * Slow calls are named with their own duration: "3 ms failure" and "5 s timeout" look the same
+   * when only the total is printed, and time attribution in retrospectives depends on knowing
+   * which call was the sink (ask timeout, download, fetch).
+   */
+  const slow = [...log]
+    .filter((c) => (c.ms ?? 0) >= 800)
+    .sort((a, b) => (b.ms ?? 0) - (a.ms ?? 0))
+    .slice(0, 3)
+    .map((c) => c.name + ' ' + formatElapsed(c.ms ?? 0))
   return (
-    'Calls this run: ' +
+    took +
+    '; calls: ' +
     names.join(', ') +
     ' (' +
     log.length +
     ' call(s)' +
     (failed.length ? ', of which ' + failed.length + ' did not take effect' : '') +
-    ')'
+    ')' +
+    (slow.length ? '; slowest: ' + slow.join(', ') : '')
   )
 }
+
+/** Compact duration for receipts: sub-second in ms, longer in seconds with one decimal */
+export function formatElapsed(ms: number): string {
+  return ms < 1000 ? Math.round(ms) + 'ms' : (ms / 1000).toFixed(1) + 's'
+}
+
+/** Short suffix for early exits (compile errors) that never reach whatHappened */
+function elapsedSuffix(startedAt: number): string {
+  return '\n\n(execute ' + formatElapsed(Date.now() - startedAt) + ')'
+}
+

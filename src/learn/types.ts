@@ -73,8 +73,11 @@ export type { MemoryType, MemoryItem, MemoryStore, PersonalMemory } from './type
 /* ---------- Workflow (types/workflow) ---------- */
 export type { WorkflowEntry, WorkflowBook } from './types/workflow'
 
-/* ---------- Top-level store / scroll / temp variables (types/store) ---------- */
-export type { LearnStore, DocScroll, TmpEntry, TmpStore } from './types/store'
+/* ---------- Top-level store / scroll (types/store) ---------- */
+export type { LearnStore, DocScroll } from './types/store'
+
+/* ---------- Data relay station (types/relay) ---------- */
+export type { RelayActor, RelayBook, RelayField, RelayLogEntry, RelayOp, RelayRecord, RelaySnapshot, RelayStore } from './types/relay'
 export type { GoalKnowledgeItem } from './types/knowledge'
 /* ---------- Lookup / fallback helpers (types/utils) ---------- */
 export { notesOf, docOf, superDocsOf } from './types/utils'

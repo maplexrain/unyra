@@ -73,7 +73,8 @@ import {
 } from '../../learn/agentTabs'
 import { examAttempted } from '../../learn/exam'
 import { examRecordOf } from '../../learn/v4/examOps'
-import { useExamBridge } from '../../learn/useExamBridge'
+import { useWorkspaceExam } from './workspace/useWorkspaceExam'
+import { OpenBookExamOverlay } from './OpenBookExamOverlay'
 import { examTabTitleFor } from './workspace/examTabTitle'
 import { nodeDocRel } from '../../learn/store'
 import { openViewerSourceInTab } from './workspace/superSource'
@@ -102,7 +103,7 @@ import {
 import { REASONING_LABEL, type ReasoningEffort } from '../../ai/types'
 import { useAgent } from '../../learn/useAgent'
 import { focusWebAddress } from './web/addressFocus'
-import { getNode, getNodeOfKind, getNodesByGoal, getNoteNodesOfDoc, getParent, getSuperdocsOfDoc, hasNewNodes } from '../../learn/v4/selectors'
+import { getNode, getNodeOfKind, getNodesByGoal, getNoteNodesOfDoc, getSuperdocsOfDoc, hasNewNodes } from '../../learn/v4/selectors'
 import { openAttemptRecordInTab } from './workspace/openAttemptRecord'
 import { updateNodeInStore } from '../../learn/v4/storeOps'
 import { findMethod, runMethodEntry } from '../../learn/methods'
@@ -990,29 +991,15 @@ export default function LearnWorkspace({
    * live non-null = an exam in progress: the main window gets a black overlay (see ExamShield
    * below), so the user can't flip through documents while answering.
    */
-  const exam = useExamBridge({
+  const exam = useWorkspaceExam({
     getLatest,
     set,
-    /**
-     * Submission has already been persisted (objective questions graded too); here we only kick
-     * off the grading + explanation workflow. Without a configured Key, **this submission is not
-     * swallowed**: the paper is still accepted, the score stays the system's objective score; only
-     * grading and explanation wait until the user fills in the Key — then click "grade" once more
-     * (the entry is in the list).
-     */
-    onSubmitted: (examId: string, attemptId: string) => {
-      if (!hasKey) {
-        onToast(t('已交卷。判分与错题讲解需要 AI，请先在设置中填写「{0}」的 API Key', providerName))
-        onOpenSettings()
-        return
-      }
-      const st = getLatest()
-      const ex = examRecordOf(st, examId); const host = ex ? getParent(st, ex.id) : undefined
-      agent.runWorkflow('exam-grade', {
-        nodeId: host?.id,
-        params: { target: host?.id ?? '', examId, attemptId },
-      })
-    },
+    openTab,
+    agent,
+    hasKey,
+    providerName,
+    onToast,
+    onOpenSettings,
   })
 
   /*
@@ -1442,15 +1429,11 @@ export default function LearnWorkspace({
       </div>
 
       {/*
-        Black overlay during an exam: covers the whole main window while an exam is in progress.
-
-        The exam window is fullscreen, but Alt+Tab back still shows the document — that is exactly
-        the "flipping through documents while answering" loophole. As long as that exam is open, the
-        main window shows nothing (above the overlay there's only a "return to exam window" button,
-        so the user doesn't get lost after switching back). Everything under the overlay is
-        unclickable: it covers the whole window.
+        Black overlay: a closed-book exam hides the main window, so Alt+Tab cannot be used to flip
+        through documents. Open-book exams are the exception — the material is meant to be browsed,
+        so the shield stays away.
       */}
-      {exam.live && (
+      {exam.live && exam.live.kind !== 'openbook' && (
         <div className="no-print fixed inset-0 z-[90] flex flex-col items-center justify-center gap-3 bg-black">
           <p className="text-[15px] text-white/85">{t('考试进行中')}</p>
           <p className="max-w-[440px] text-center text-[12px] leading-relaxed text-white/45">
@@ -1465,6 +1448,8 @@ export default function LearnWorkspace({
           </button>
         </div>
       )}
+
+      {exam.live?.kind === 'openbook' && <OpenBookExamOverlay store={store} live={exam.live} />}
 
       {/*
         Export document: one dialog (Ctrl+E / the button in the document area's top-right floating

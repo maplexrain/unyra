@@ -1,5 +1,5 @@
 /**
- * `api.node.*` — the V4 **flat node channel**: 12 stateless, value-returning functions.
+ * `api.node.*` — the V4 **flat node channel**: 14 stateless, value-returning functions.
  *
  * Difference from the old v2 channel (this stage exists to eliminate the latter):
  * - No node object, no `invoke` proxy call, no one-off ceremony like `brief` / `finish`;
@@ -22,6 +22,8 @@ import { matchNodeFields } from '../nodeSearch'
 // With no host the whole group is not registered (registerV4NodeApi returns on its first line), so no placeholder copy is referenced
 import type { NodeKind, NodeRecord, V4GraphSlice } from '../../../learn/v4/types'
 import type { V4NodeHost } from '../../../learn/v4/nodeHost'
+import { claimNodeInSlice, releaseNodeInSlice, sameClaimActor, type ClaimActor } from '../../../learn/v4/claims'
+import type { NodeClaim } from '../../../learn/v4/model'
 import { asRecord, asText } from '../refs'
 import { wrapApi } from '../wrap'
 import type { SandboxCall } from '../types'
@@ -29,6 +31,35 @@ import type { SandboxCall } from '../types'
 const KINDS = new Set<string>(ALL_NODE_KINDS)
 
 const kindOf = (raw: string): NodeKind | null => (KINDS.has(raw) ? (raw as NodeKind) : null)
+
+const actorOf = (host: V4NodeHost): ClaimActor | null => host.actor?.() ?? null
+
+const claimView = (claim: NodeClaim | undefined): NodeClaim | undefined => (claim ? { ...claim } : undefined)
+
+function readBlocked(host: V4NodeHost, node: NodeRecord): string | null {
+  const actor = actorOf(host)
+  if (!actor || !node.claim || sameClaimActor(node.claim, actor)) return null
+  return `节点「${node.title}」已被 ${node.claim.agentName} 认领，当前 agent 不能读取其内容。若要读写，请先私聊该 agent 协商，等它释放节点。`
+}
+
+function parentWriteBlocked(host: V4NodeHost, state: V4GraphSlice, parentId: string): string | null {
+  if (!parentId) return null
+  const parent = state.nodes[parentId]
+  return parent ? writeBlocked(host, parent) : null
+}
+
+function writeBlocked(host: V4NodeHost, node: NodeRecord): string | null {
+  const actor = actorOf(host)
+  // No actor = host / legacy test path: keep the old permissive behaviour instead of inventing a claim.
+  if (!actor) return null
+  if (!node.claim) {
+    return `节点「${node.title}」还没有被认领：写之前先调用 api.node.claim("${node.id}")。只有写操作需要认领，读不需要。`
+  }
+  if (node.claim.agentId !== actor.id) {
+    return `节点「${node.title}」已被 ${node.claim.agentName} 认领，当前 agent 不能写入。请先私聊该 agent 协商，等它释放节点。`
+  }
+  return null
+}
 
 /**
  * Post-commit read-back: a success receipt is only valid if the write is actually visible in the
@@ -68,6 +99,8 @@ interface NodeLite {
   title: string
   /** Semantic tag list: searchable by node.search, carried out by node.list / node.get */
   tags?: string[]
+  /** Exclusive editor, when claimed */
+  claim?: NodeClaim
   goalId: string
   /** Compatibility field: equivalent to isGoalRoot, kept for old callers; do not treat it as "current goal root" */
   isRoot: boolean
@@ -93,6 +126,7 @@ function liteOf(state: V4GraphSlice, node: NodeRecord): NodeLite {
     kind: node.kind,
     title: node.title,
     ...(node.tags?.length ? { tags: node.tags } : {}),
+    ...(node.claim ? { claim: claimView(node.claim) } : {}),
     goalId: node.goalId,
     isRoot: isRootOf(state, node),
     isGoalRoot: isRootOf(state, node),
@@ -182,7 +216,18 @@ function applyTeachingEdit(current: string, input: Record<string, unknown>): App
     return { ok: true, teaching: teaching.split(find).join(withText), replaced: spec.all === true ? count : 1 }
   }
 
-  if (input.replace !== undefined) return applyOne(current, input.replace, 'replace')
+  if (input.replace !== undefined) {
+    // A common miss: several {find,with} objects crammed into `replace`. Name the correct field
+    // instead of letting applyOne fall through with "needs a non-empty find".
+    if (Array.isArray(input.replace)) {
+      return {
+        ok: false,
+        error:
+          'replace takes one { find, with, all? } object, but got an array. For several replacements use `edits: [{ find, with }, ...]` (max 20) — that is the supported shape.',
+      }
+    }
+    return applyOne(current, input.replace, 'replace')
+  }
 
   if (input.edits !== undefined) {
     if (!Array.isArray(input.edits) || input.edits.length === 0) {
@@ -233,7 +278,7 @@ function helpText(kind: NodeKind): Record<string, unknown> {
             'A group node sits under a parent (parentId = that parent) and collects other same-parent children as siblings: create it when a parent has more than 5 direct children, then call node.groupAdd(groupId, siblingId) for each member. Collecting changes no parent-child edge and no link; never re-parent a member under the group and never nest groups inside groups. node.link(parentId, groupId) attaches all members of the group to that parent together (each member still has one upstream).',
         }
       : {}),
-    get: 'node.get(id) returns a flat object: { ok, id, kind, goalId, title, tags?, isRoot, isGoalRoot, detached, data, parents, children, path, updatedAt }. doc body is in res.data.teaching, not res.node.data.teaching; path is the title path array.',
+    get: 'node.get(id) returns a flat object: { ok, id, kind, goalId, title, tags?, claim?, isRoot, isGoalRoot, detached, data, parents, children, path, updatedAt }. doc body is in res.data.teaching, not res.node.data.teaching; path is the title path array.',
     getExample:
       'const n = await api.node.get(id)\nconst teaching = n.data.teaching // ✅ doc body\nconst where = n.path.join(" / ") // goal / chapter / doc\n// ❌ n.node.data.teaching is undefined',
     rootMeaning:
@@ -318,10 +363,13 @@ export function registerV4NodeApi(api: Record<string, unknown>, host: V4NodeHost
     const goalId = typeof f.goalId === 'string' && f.goalId.trim() ? f.goalId.trim() : host.goalId()
     const wantDetached = typeof f.detached === 'boolean' ? f.detached : undefined
     const s = state()
+    const actor = actorOf(host)
     const nodes = Object.values(s.nodes)
       .filter((n) => (goalId ? n.goalId === goalId : true))
       .filter((n) => (kind ? n.kind === kind : true))
       .filter((n) => (wantDetached === undefined ? true : isDetached(s, n.id) === wantDetached))
+      // A node held by another agent is not searchable by content: its body / snippet must not leak.
+      .filter((n) => !(n.claim && actor && n.claim.agentId !== actor.id))
       .map((n) => ({ node: n, match: matchNodeFields(n, re) }))
       .filter(({ match }) => match.fields.length > 0)
       .sort((a, b) => b.node.updatedAt - a.node.updatedAt || a.node.title.localeCompare(b.node.title, 'zh'))
@@ -339,6 +387,8 @@ export function registerV4NodeApi(api: Record<string, unknown>, host: V4NodeHost
     const s = state()
     const node = s.nodes[id]
     if (!node) return { ok: false, error: 'No node with id "' + id + '"; call api.node.list() to confirm the live state (it may have been deleted, or an earlier write did not persist)' }
+    const blocked = readBlocked(host, node)
+    if (blocked) return { ok: false, code: 'NODE_CLAIMED', claimedBy: claimView(node.claim), error: blocked }
     const spec = getKindSpec(node.kind)
     const parents = inEdgesOf(s, id).map((e) => relationOf(s, e.from))
     const children = outEdgesOf(s, id).map((e) => relationOf(s, e.to))
@@ -350,6 +400,7 @@ export function registerV4NodeApi(api: Record<string, unknown>, host: V4NodeHost
       goalId: node.goalId,
       title: node.title,
       ...(node.tags?.length ? { tags: node.tags } : {}),
+      ...(node.claim ? { claim: claimView(node.claim) } : {}),
       isRoot: isRootOf(s, node),
       isGoalRoot: isRootOf(s, node),
       detached: isDetached(s, node.id),
@@ -378,7 +429,7 @@ export function registerV4NodeApi(api: Record<string, unknown>, host: V4NodeHost
       return {
         ok: false,
         error:
-          'Exams are now .exam.xml + file nodes under files. Call api.exam.create({ title, kind, level, minutes, questions }) directly; it writes the XML under the goal files and reuses an empty exam shell on the canvas.',
+          'Exams are now .exam.xml + file nodes under files (open-book: .open.exam.xml). Call api.exam.create({ title, kind, level, minutes, questions }) directly; it writes the XML under the goal files and reuses an empty exam shell on the canvas.',
       }
     }
     const title = asText(input.title).trim()
@@ -389,6 +440,8 @@ export function registerV4NodeApi(api: Record<string, unknown>, host: V4NodeHost
     const tags = normalizeTags(input.tags)
     const payload = input as { data?: unknown; parentId?: string }
     const requestedParentId = typeof payload.parentId === 'string' && payload.parentId ? payload.parentId : ''
+    const parentBlocked = parentWriteBlocked(host, state(), requestedParentId)
+    if (parentBlocked) return { ok: false, code: 'NODE_CLAIMED', error: parentBlocked }
     /*
      * Same-URL web source nodes are unique per goal: the graph allows one upstream parent, so
      * two documents citing the same URL previously created two duplicate file nodes. Reuse the
@@ -404,6 +457,8 @@ export function registerV4NodeApi(api: Record<string, unknown>, host: V4NodeHost
         return d.fileKind === 'web' && asText(d.url).trim() === fileUrl
       })
       if (existing) {
+        const existingBlocked = writeBlocked(host, existing)
+        if (existingBlocked) return { ok: false, code: 'NODE_CLAIMED', error: existingBlocked }
         let nextState = baseState
         let linkedToRequestedParent = false
         if (requestedParentId && isDetached(baseState, existing.id)) {
@@ -452,12 +507,19 @@ export function registerV4NodeApi(api: Record<string, unknown>, host: V4NodeHost
       ...(requestedParentId ? { parentId: requestedParentId } : {}),
     })
     if (!res.ok) return { ok: false, error: res.error }
-    host.commit(res.state)
+    const actor = actorOf(host)
+    let nextState = res.state
+    if (actor) {
+      const claimed = claimNodeInSlice(nextState, res.node.id, actor)
+      if (claimed.ok) nextState = claimed.state
+    }
+    host.commit(nextState)
     if (!writeLanded(host, res.node)) return lostWriteReceipt(res.node.id)
     return {
       ok: true,
       persisted: true,
       id: res.node.id,
+      ...(actor ? { claimedBy: actor.id } : {}),
       node: {
         id: res.node.id,
         kind: res.node.kind,
@@ -483,6 +545,7 @@ export function registerV4NodeApi(api: Record<string, unknown>, host: V4NodeHost
     }
     if (rawItems.length > 20) return { ok: false, error: 'node.createMany allows at most 20 items per call' }
     let working = state()
+    const actor = actorOf(host)
     const refs = new Map<string, string>()
     const records: Array<{ id: string; node?: NodeRecord; reused?: boolean }> = []
     const created: Array<Record<string, unknown>> = []
@@ -512,6 +575,11 @@ export function registerV4NodeApi(api: Record<string, unknown>, host: V4NodeHost
         }
         const rawParent = typeof item.parentId === 'string' ? item.parentId : ''
         const parentId = rawParent && refs.has(rawParent) ? refs.get(rawParent)! : rawParent
+        const parentBlocked = parentWriteBlocked(host, working, parentId)
+        if (parentBlocked) {
+          failed.push({ index: i, title: asText(item.title), error: parentBlocked })
+          continue
+        }
         const goalId = typeof item.goalId === 'string' && item.goalId.trim() ? item.goalId.trim() : host.goalId()
         if (!goalId) {
           failed.push({ index: i, error: 'No learning goal yet; cannot create a node' })
@@ -579,6 +647,10 @@ export function registerV4NodeApi(api: Record<string, unknown>, host: V4NodeHost
           continue
         }
         working = res.state
+        if (actor) {
+          const claimed = claimNodeInSlice(working, res.node.id, actor)
+          if (claimed.ok) working = claimed.state
+        }
         const ref = typeof item.ref === 'string' && item.ref.trim() ? item.ref.trim() : ''
         if (ref) refs.set(ref, res.node.id)
         records.push({ id: res.node.id, node: res.node })
@@ -632,6 +704,8 @@ export function registerV4NodeApi(api: Record<string, unknown>, host: V4NodeHost
     const s = state()
     const node = s.nodes[id]
     if (!node) return { ok: false, error: 'No node with id "' + id + '" (it may have just been deleted)' }
+    const locked = writeBlocked(host, node)
+    if (locked) return { ok: false, code: 'NODE_CLAIMED', claimedBy: claimView(node.claim), error: locked }
     const patch = asRecord(args[1])
     const reason = host.guard?.('update', node.kind, patch)
     if (reason) return { ok: false, error: reason }
@@ -667,6 +741,8 @@ export function registerV4NodeApi(api: Record<string, unknown>, host: V4NodeHost
     const node = s.nodes[id]
     if (!node) return { ok: false, error: 'No node with id "' + id + '" (it may have just been deleted)' }
     if (node.kind !== 'doc') return { ok: false, error: 'node.edit only supports doc nodes; use node.update for other types' }
+    const locked = writeBlocked(host, node)
+    if (locked) return { ok: false, code: 'NODE_CLAIMED', claimedBy: claimView(node.claim), error: locked }
     const input = asRecord(args[1])
     const current = (node.data as { teaching?: unknown }).teaching
     const teaching = typeof current === 'string' ? current : ''
@@ -697,6 +773,8 @@ export function registerV4NodeApi(api: Record<string, unknown>, host: V4NodeHost
     const s = state()
     const node = s.nodes[id]
     if (!node) return { ok: false, error: 'No node with id "' + id + '"' }
+    const locked = writeBlocked(host, node)
+    if (locked) return { ok: false, code: 'NODE_CLAIMED', claimedBy: claimView(node.claim), error: locked }
     const reason = host.guard?.('delete', node.kind, null)
     if (reason) return { ok: false, error: reason }
     const kids = childrenOf(s, id)
@@ -714,6 +792,12 @@ export function registerV4NodeApi(api: Record<string, unknown>, host: V4NodeHost
     const toId = asText(args[1]).trim()
     if (!fromId || !toId) return { ok: false, error: 'node.link needs two node ids: node.link(upstreamId, downstreamId)' }
     const s = state()
+    for (const id of [fromId, toId]) {
+      const target = s.nodes[id]
+      if (!target) return { ok: false, error: `No node with id "${id}"` }
+      const locked = writeBlocked(host, target)
+      if (locked) return { ok: false, code: 'NODE_CLAIMED', claimedBy: claimView(target.claim), error: locked }
+    }
     const reason = host.guard?.('update', s.nodes[fromId]?.kind ?? 'doc', { fromId, toId })
     if (reason) return { ok: false, error: reason }
     const res = linkNodes(s, fromId, toId)
@@ -726,7 +810,14 @@ export function registerV4NodeApi(api: Record<string, unknown>, host: V4NodeHost
     const fromId = asText(args[0]).trim()
     const toId = asText(args[1]).trim()
     if (!fromId || !toId) return { ok: false, error: 'node.unlink needs two node ids: node.unlink(upstreamId, downstreamId)' }
-    host.commit(unlinkNodes(state(), fromId, toId))
+    const unlinkState = state()
+    for (const id of [fromId, toId]) {
+      const target = unlinkState.nodes[id]
+      if (!target) return { ok: false, error: `No node with id "${id}"` }
+      const locked = writeBlocked(host, target)
+      if (locked) return { ok: false, code: 'NODE_CLAIMED', claimedBy: claimView(target.claim), error: locked }
+    }
+    host.commit(unlinkNodes(unlinkState, fromId, toId))
     return { ok: true }
   }, log)
 
@@ -736,6 +827,9 @@ export function registerV4NodeApi(api: Record<string, unknown>, host: V4NodeHost
     if (!groupId || !memberId) return { ok: false, error: 'node.groupAdd needs two node ids: node.groupAdd(groupId, siblingId)' }
     const s = state()
     const group = s.nodes[groupId]
+    if (!group) return { ok: false, error: `No group node with id "${groupId}"` }
+    const locked = writeBlocked(host, group)
+    if (locked) return { ok: false, code: 'NODE_CLAIMED', claimedBy: claimView(group.claim), error: locked }
     const reason = group ? host.guard?.('update', group.kind, { memberId }) : null
     if (reason) return { ok: false, error: reason }
     const res = addGroupMember(s, groupId, memberId)
@@ -750,6 +844,9 @@ export function registerV4NodeApi(api: Record<string, unknown>, host: V4NodeHost
     if (!groupId || !memberId) return { ok: false, error: 'node.groupRemove needs two node ids: node.groupRemove(groupId, siblingId)' }
     const s = state()
     const group = s.nodes[groupId]
+    if (!group) return { ok: false, error: `No group node with id "${groupId}"` }
+    const locked = writeBlocked(host, group)
+    if (locked) return { ok: false, code: 'NODE_CLAIMED', claimedBy: claimView(group.claim), error: locked }
     const reason = group ? host.guard?.('update', group.kind, { memberId }) : null
     if (reason) return { ok: false, error: reason }
     const res = removeGroupMember(s, groupId, memberId)
@@ -758,13 +855,45 @@ export function registerV4NodeApi(api: Record<string, unknown>, host: V4NodeHost
     return { ok: true, groupId, memberId }
   }, log)
 
+  wrapApi(api, 'node.claim', (args) => {
+    const id = asText(args[0]).trim()
+    if (!id) return { ok: false, error: 'node.claim needs a node id' }
+    const actor = actorOf(host)
+    if (!actor) {
+      return { ok: false, error: 'This host has no agent identity, so it cannot claim nodes; only an agent turn can claim.' }
+    }
+    const r = claimNodeInSlice(state(), id, actor)
+    if (!r.ok) return { ok: false, code: 'NODE_CLAIMED', claimedBy: claimView(r.claimedBy), error: r.error }
+    host.commit(r.state)
+    const live = state().nodes[id]
+    return {
+      ok: true,
+      id,
+      claim: claimView(live?.claim ?? r.claim),
+      note: 'Claimed for editing. Release it with api.node.release(id) when the write is finished; other agents cannot read or write this node until then.',
+    }
+  }, log)
+
+  wrapApi(api, 'node.release', (args) => {
+    const id = asText(args[0]).trim()
+    if (!id) return { ok: false, error: 'node.release needs a node id' }
+    const actor = actorOf(host)
+    if (!actor) {
+      return { ok: false, error: 'This host has no agent identity, so it cannot release claims.' }
+    }
+    const r = releaseNodeInSlice(state(), id, actor)
+    if (!r.ok) return { ok: false, code: 'NODE_CLAIMED', claimedBy: claimView(r.claimedBy), error: r.error }
+    host.commit(r.state)
+    return { ok: true, id, released: true }
+  }, log)
+
   wrapApi(api, 'node.help', (args) => {
     const raw = asText(args[0]).trim()
     if (!raw) {
       return {
         ok: true,
         kinds: ALL_NODE_KINDS.map((k) => ({ kind: k, label: kindLabel(k), summary: NODE_KIND_REGISTRY[k].agentDoc.summary })),
-        usage: 'node.help(kind) shows fields and generic topology rules for one type; api.node.list({ kind }) lists only that type; api.node.search(pattern) regex-searches title / body / tags.',
+        usage: 'node.help(kind) shows fields and generic topology rules for one type; api.node.list({ kind }) lists only that type; api.node.search(pattern) regex-searches title / body / tags. Claim before writing: node.claim(id) -> write -> node.release(id). A node claimed by another agent cannot be read or written; ask that agent in private chat first.',
       }
     }
     const kind = kindOf(raw)

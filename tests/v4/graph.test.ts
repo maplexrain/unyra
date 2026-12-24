@@ -96,7 +96,7 @@ describe('V4 删除与撤销', () => {
     const state: V4GraphSlice = {
       ...note.state,
       positions: { [docId]: { x: 10, y: 20 }, spare: { x: 1, y: 1 } },
-      tmp: { [docId]: { big: { value: 1, createdAt: 1, expiresAt: 2 } } },
+      relay: { g1: { big: { name: 'big', description: '', tags: [], data: 1, createdAt: 1, updatedAt: 2, revision: 1, logs: [] } } },
       drafts: { d1: { nodeId: docId, text: '未保存', updatedAt: 1 }, d2: { nodeId: noteId, text: '别的', updatedAt: 1 } },
       docScroll: { [docId]: 320 },
       favorites: [
@@ -120,7 +120,8 @@ describe('V4 删除与撤销', () => {
     expect(next.edges.some((e) => e.from === docId || e.to === docId)).toBe(false)
     expect(next.positions[docId]).toBeUndefined()
     expect(next.positions.spare).toEqual({ x: 1, y: 1 })
-    expect(next.tmp[docId]).toBeUndefined()
+    // 数据中转站是目标级的：删节点不清空它，删目标才清
+    expect(next.relay.g1).toBeDefined()
     expect(Object.keys(next.drafts)).toEqual(['d2'])
     expect(next.docScroll[docId]).toBeUndefined()
     expect(next.favorites.map((f) => f.id)).toEqual(['f2'])

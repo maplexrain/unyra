@@ -23,6 +23,7 @@ import {
   parseQuestions,
   questionsMix,
   resolveExamMinutes,
+  validateOpenBookQuestions,
 } from '../../../learn/exam'
 import {
   applyExplanation,
@@ -177,6 +178,18 @@ export function makeExamDeps(host: ExamToolHost, nodeId: string, pinned?: Pinned
       if (!node) return { ok: false, message: '节点不存在' }
       const kind = normalizeKind(payload.kind)
       const level = normalizeLevel(payload.level)
+      if (kind === 'openbook') {
+        const problems = validateOpenBookQuestions(questions)
+        if (problems.length) {
+          return {
+            ok: false,
+            message:
+              '开卷考试格式不合格：' +
+              problems.join('；') +
+              '。开卷考试只能出填空题，每题一个 ____ 空位，答案必须是学习资料里连续出现的原文片段（至少 2 个字符，不带 Markdown / LaTeX 标记，也不能提前出现在题干里）。',
+          }
+        }
+      }
       /*
        * Time limit: quizzes are untimed (0); others must not be below **question count × 2**.
        * The floor is enforced by resolveExamMinutes in learn/exam — it is only a floor; the Agent should

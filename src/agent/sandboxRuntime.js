@@ -167,26 +167,28 @@ function attachApiHelp(fn, full) {
 }
 
 /*
- * tmp.get is always a Promise on the Worker side. A common model mistake:
- *   const t = api.tmp.get(x); t.value
- * Here t.value is undefined, and it later blows up as "Cannot read properties of undefined".
- * A getter is hung on the Promise so the error says "await first" on the spot.
- * The ordinary receipt object from await is unaffected.
+ * relay.get is always a Promise on the Worker side. A common model mistake:
+ *   const t = api.relay.get(name); t.data
+ * Here t.data is undefined, and it later blows up as "Cannot read properties of undefined".
+ * Getters are hung on the Promise (data / description / tags / value) so the error says
+ * "await first" on the spot. The ordinary receipt object from await is unaffected.
  */
-function guardTmpGet(fn) {
+function guardRelayGet(fn) {
   return (...args) => {
     const p = fn(...args)
     if (p && typeof p.then === 'function') {
-      try {
-        Object.defineProperty(p, 'value', {
-          configurable: true,
-          get() {
-            throw new Error(
-              'api.tmp.get returns a Promise: write const { found, value } = await api.tmp.get(key); do not read .value on an un-awaited return value.',
-            )
-          },
-        })
-      } catch {}
+      for (const key of ['data', 'value', 'description', 'tags']) {
+        try {
+          Object.defineProperty(p, key, {
+            configurable: true,
+            get() {
+              throw new Error(
+                'api.relay.get returns a Promise: write const r = await api.relay.get(name); do not read .data on an un-awaited return value.',
+              )
+            },
+          })
+        } catch {}
+      }
     }
     return p
   }
@@ -204,7 +206,7 @@ function makeApi(names, rootHelp) {
     if (full === 'ui.dom') continue
     const segs = full.split('.')
     const rawFn = (...callArgs) => call(full, callArgs)
-    const apiFn = full === 'tmp.get' ? guardTmpGet(rawFn) : rawFn
+    const apiFn = full === 'relay.get' ? guardRelayGet(rawFn) : rawFn
     if (segs.length === 1) {
       // Top-level apis without a dot (wait / ask / tiktok…): hang directly on api.
       api[full] = attachApiHelp(apiFn, full)
@@ -403,3 +405,4 @@ async function run(body, timeoutMs, apiNames, rootHelp) {
     self.postMessage({ kind: 'done', ok: false, error: message + (where ? ' [' + where + ']' : '') })
   }
 }
+

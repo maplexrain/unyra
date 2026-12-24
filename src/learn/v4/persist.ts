@@ -123,7 +123,14 @@ export async function hydrateV4Goals(storage: V4Storage): Promise<V4GraphSlice> 
     if (!entry.dir) continue
     const goalId = entry.name
     const manifest = await storage.readJson<GoalManifest>(goalManifestPath(goalId))
-    if (!manifest || !manifest.goal || manifest.goal.id !== goalId) continue
+    if (!manifest || !manifest.goal || manifest.goal.id !== goalId) {
+      // A goal whose manifest cannot be read disappears from the app entirely, nodes included. Skipping is
+      // the right default (a half-deleted directory must not come back as a ghost goal), but it used to be
+      // silent: after the 2026-12-23 zero-filled-file incident a whole course vanished with nothing in the
+      // log pointing at its directory. One line makes the surviving data findable.
+      console.warn('[v4] 目标 manifest 不可用，已跳过该目标：', goalId)
+      continue
+    }
     goals.push(manifest.goal)
     edges = edges.concat(manifest.edges ?? [])
     positions = { ...positions, ...(manifest.positions ?? {}) }

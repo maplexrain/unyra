@@ -88,6 +88,7 @@ export function createAgentOps(deps: AgentOpsDeps): AgentOps {
     set: deps.set,
     goalId: deps.goalId,
     nodeId: deps.nodeId,
+    ...(deps.nodeActor ? { actor: deps.nodeActor } : {}),
     // The legacy gate's action verbs are only create / edit; delete is not in its semantics (added together with the UI in Phase 3)
     guard: (action, kind, payload) => (action === 'delete' ? null : (deps.nodeGuard?.(action === 'update' ? 'edit' : 'create', kind, payload) ?? null)),
     ...(deps.afterNodeEdit ? { afterEdit: deps.afterNodeEdit } : {}),
@@ -188,7 +189,7 @@ export function createAgentOps(deps: AgentOpsDeps): AgentOps {
     // Schedule: user-level reminder list (see learn/schedule) — the agent can schedule and edit; the ringing happens on the host side
     schedule: createScheduleOps({ getLatest: deps.getLatest, set: deps.set, goalId: deps.goalId }),
     ...(deps.userInfo ? { userInfo: createUserInfoOps(deps.userInfo) } : {}),
-    ...(deps.tmp ? { tmp: deps.tmp } : {}),
+    ...(deps.relay ? { relay: deps.relay } : {}),
     ...(deps.exam ? { exam: deps.exam } : {}),
     // Context compaction: pure store logic, always available (see learn/compact)
     compact: createCompactOps(deps),

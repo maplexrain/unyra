@@ -192,8 +192,8 @@ describe('V4 迁移（step 5）', () => {
     expect(mind.work.tutor?.[0]?.uuid).toBe('m1')
     expect(disk.files.has('users/u1/goals/g1/method.json')).toBe(true)
     expect(disk.files.has('users/u1/goals/g1/workflow.json')).toBe(true)
-    const tmp = JSON.parse(disk.files.get('users/u1/goals/g1/tmp.json') as string) as { nodes: Record<string, unknown> }
-    expect(Object.keys(tmp.nodes).sort()).toEqual(['d1', 'd2'])
+    // 旧的按节点分桶 tmp.json 不再迁移：新版中转站是目标级 name 键结构，旧数据没有无损对应
+    expect(disk.files.has('users/u1/goals/g1/tmp.json')).toBe(false)
     // Old data kept as-is (reversible)
     expect(disk.files.has('users/u1/docs/高数/goal.json')).toBe(true)
     expect(disk.files.has('users/u1/docs/高数/高数.node.json')).toBe(true)

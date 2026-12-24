@@ -2,7 +2,7 @@
 import type { Conversation, LearnStore, MasteryStatus } from '../types'
 import type { StaticResource } from '../static'
 import { emptyDocs } from '../groups'
-import { pruneTmpToNodes } from '../../lib/tmpStore'
+import { mergeRelayStores } from '../../lib/relayStore'
 import type { GoalRecord, NodeEdge, NodeRecord } from '../v4/types'
 
 export const STATUSES: MasteryStatus[] = ['learning', 'mastered']
@@ -49,11 +49,7 @@ export function mergeLearnStore(base: LearnStore, incoming: LearnStore): LearnSt
     }
   }
 
-  const tmp: LearnStore['tmp'] = { ...base.tmp }
-  for (const [nodeId, bucket] of Object.entries(incoming.tmp ?? {})) {
-    const merged = { ...(tmp[nodeId] ?? {}), ...bucket }
-    if (nodes[nodeId] && Object.keys(merged).length) tmp[nodeId] = merged
-  }
+  const relay = mergeRelayStores(base.relay, incoming.relay, goalIds)
 
   const resources: Record<string, StaticResource[]> = { ...(base.resources ?? {}) }
   for (const [goalId, list] of Object.entries(incoming.resources ?? {})) {
@@ -78,7 +74,7 @@ export function mergeLearnStore(base: LearnStore, incoming: LearnStore): LearnSt
     edges,
     goals,
     conversations,
-    tmp: pruneTmpToNodes(tmp, new Set(Object.keys(nodes))),
+    relay,
     resources,
     activeGoalId: base.activeGoalId ?? goals[0]?.id ?? null,
     activeNodeId: base.activeNodeId ?? null,

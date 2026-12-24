@@ -25,6 +25,7 @@ import {
   useAppearance,
   type ThemeMode,
 } from '../../../lib/appearance'
+import type { CustomTheme } from '../../../lib/customTheme'
 import type { User } from '../../../user/types'
 import UserMenu from '../../user/UserMenu'
 import SponsorButton from '../../sponsor/SponsorButton'
@@ -148,7 +149,7 @@ export function Topbar({
                   : 'text-ink-soft hover:bg-line/60 hover:text-ink')
               }
             >
-              <span className="text-sky-500 dark:text-sky-400"><Menu size={15} /></span>
+              <span><Menu size={15} /></span>
               <span className="topbar-toggle-label text-[11px]">{t('资源')}</span>
             </button>
           )}
@@ -167,7 +168,7 @@ export function Topbar({
                   : 'text-ink-soft hover:bg-line/60 hover:text-ink')
               }
             >
-              <span className="text-violet-500 dark:text-violet-400"><Network size={14} /></span>
+              <span><Network size={14} /></span>
               <span className="topbar-toggle-label text-[11px]">{t('拓扑')}</span>
               {hasNewNodes && (
                 <span
@@ -263,7 +264,7 @@ export function Topbar({
         >
           {appearance.theme === 'system' ? (
             <Monitor size={15} />
-          ) : isDarkTheme(appearance.theme) ? (
+          ) : isDarkAppearance(appearance) ? (
             <Moon size={15} />
           ) : (
             <Sun size={15} />
@@ -293,8 +294,10 @@ export function Topbar({
         <ThemeMenu
           menu={themeMenu}
           current={appearance.theme}
-          onPick={(mode) => {
-            setAppearance({ ...getAppearance(), theme: mode })
+          customThemeId={appearance.customThemeId}
+          customThemes={appearance.customThemes ?? []}
+          onPick={(mode, customId) => {
+            setAppearance({ ...getAppearance(), theme: mode, customThemeId: customId ?? getAppearance().customThemeId })
             setThemeMenu(null)
           }}
           onClose={() => setThemeMenu(null)}
@@ -316,12 +319,16 @@ export function Topbar({
 function ThemeMenu({
   menu,
   current,
+  customThemeId,
+  customThemes,
   onPick,
   onClose,
 }: {
   menu: { x: number; y: number }
   current: ThemeMode
-  onPick: (mode: ThemeMode) => void
+  customThemeId?: string
+  customThemes: CustomTheme[]
+  onPick: (mode: ThemeMode, customId?: string) => void
   onClose: () => void
 }) {
   const ref = useRef<HTMLDivElement | null>(null)
@@ -361,6 +368,32 @@ function ThemeMenu({
               <span className="h-2 w-2 rounded-full" style={{ background: swatch.accent }} />
             </span>
             <span className="min-w-0 flex-1 truncate">{t(THEME_LABEL[mode])}</span>
+            {on && <Check size={13} className="shrink-0 text-seal" />}
+          </button>
+        )
+      })}
+      {customThemes.length ? <div className="my-1 border-t border-line/70" /> : null}
+      {customThemes.map((item) => {
+        const on = current === 'custom' && customThemeId === item.id
+        return (
+          <button
+            key={item.id}
+            type="button"
+            role="menuitem"
+            onClick={() => onPick('custom', item.id)}
+            className={
+              'flex w-full items-center gap-2.5 rounded-md py-1.5 pl-2 pr-2.5 text-left text-[12px] transition hover:bg-line/60 ' +
+              (on ? 'font-medium text-ink-strong' : 'text-ink')
+            }
+          >
+            <span
+              aria-hidden="true"
+              className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full border border-line-strong"
+              style={{ background: item.colors.paper }}
+            >
+              <span className="h-2 w-2 rounded-full" style={{ background: item.colors.accent }} />
+            </span>
+            <span className="min-w-0 flex-1 truncate">{item.name}</span>
             {on && <Check size={13} className="shrink-0 text-seal" />}
           </button>
         )

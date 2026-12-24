@@ -9,10 +9,11 @@
 
 import type { SandboxOptions, WebOps } from '../../agent/tools'
 import type { AgentWfGrant } from '../../agent/agentProfile'
-import type { LearnStore, TmpEntry } from '../types'
+import type { LearnStore } from '../types'
 import type { PathListContext } from '../../agent/sandbox/pathRegistry'
 import type { McpServerConfig } from '../../../shared/ipc/mcp'
 import type { UserProfile } from '../../user/types'
+import type { ClaimActor } from '../v4/claims'
 
 export interface AgentOpsDeps {
   getLatest: () => LearnStore
@@ -21,6 +22,8 @@ export interface AgentOpsDeps {
   nodeId: () => string | null
   /** The goal this turn belongs to (baseline for session and path) */
   goalId: () => string
+  /** Agent identity for the node-claim plane (role or work turn); unset = host/legacy */
+  nodeActor?: () => ClaimActor | null
   /**
    * Node-channel business guard (optional): asked before create / update (returns a rejection
    * reason or null to allow). The only current guard is the exam-authoring phase gate — no new
@@ -29,8 +32,8 @@ export interface AgentOpsDeps {
   nodeGuard?: (action: 'create' | 'edit', kind: string, payload: unknown) => string | null
   /** Post-node-edit success callback (optional): host actions like the visual self-check after authoring a paper hang here */
   afterNodeEdit?: (uuid: string, kind: string) => void
-  /** Current node's temp variable view; no tmp set when not injected */
-  tmp?: () => { nodeId?: string; entries: Record<string, TmpEntry>; onChange: (next: Record<string, TmpEntry>) => void }
+  /** 数据中转站视图（目标级共享）；未注入时没有 relay 组 */
+  relay?: SandboxOptions['relay']
   /** Exam authoring / reading / grading; no exam set when not injected */
   exam?: SandboxOptions['exam']
   /**
@@ -137,10 +140,10 @@ export interface UserInfoIo {
 
 /**
  * Host capabilities createExecuteTool needs: besides timeoutMs / runSandbox (given by the
- * caller), the tmp and exam sets are optional (not registered when absent; a model call gets
+ * caller), the relay and exam sets are optional (not registered when absent; a model call gets
  * 'this api does not exist in the sandbox').
  */
-export type AgentOps = Omit<SandboxOptions, 'timeoutMs' | 'runSandbox' | 'tmp' | 'exam'> & {
-  tmp?: SandboxOptions['tmp']
+export type AgentOps = Omit<SandboxOptions, 'timeoutMs' | 'runSandbox' | 'relay' | 'exam'> & {
+  relay?: SandboxOptions['relay']
   exam?: SandboxOptions['exam']
 }

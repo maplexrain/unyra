@@ -31,7 +31,7 @@ function node(overrides: Record<string, unknown> = {}): NodeRecord<'file'> {
 describe('fileContentSpecs', () => {
   it('清单只给摘要，详情里才有 schema / guide / example / validator', () => {
     const list = listFileContentSpecs()
-    expect(list.map((s) => s.id)).toEqual(['superdoc', 'classroom', 'exam'])
+    expect(list.map((s) => s.id)).toEqual(['superdoc', 'classroom', 'exam', 'openbook'])
     expect(list.find((s) => s.id === 'exam')).not.toHaveProperty('schema')
     const exam = getFileContentSpec('exam')
     expect(exam?.schema).toContain('<question')
@@ -39,6 +39,10 @@ describe('fileContentSpecs', () => {
     expect(exam?.guide).toContain('attempt record')
     expect(exam?.validator).toContain('question count > 0')
     expect(exam?.example).toContain('<exam')
+    const openbook = getFileContentSpec('openbook')
+    expect(openbook?.extensions).toEqual(['.open.exam.xml'])
+    expect(openbook?.schema).toContain('kind="openbook"')
+    expect(openbook?.guide).toContain('Do not force questions')
   })
 
   it('说明库只登记超级文档 / 课堂 / 试卷；普通文本与普通 html 不再有说明', () => {

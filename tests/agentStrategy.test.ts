@@ -1,5 +1,12 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { agentStrategyMessage, normalizeAgentStrategies, strategyDigestOf, strategyPromptOf } from '../src/agent/strategy'
+import {
+  agentStrategyMessage,
+  agentStrategyViewOf,
+  applyAgentStrategySelection,
+  normalizeAgentStrategies,
+  strategyDigestOf,
+  strategyPromptOf,
+} from '../src/agent/strategy'
 import { normalizeAgentSettings } from '../src/agent/settings'
 import { hydrateUserSettings } from '../src/lib/userSettings'
 
@@ -136,5 +143,37 @@ describe('Agent 策略：按 Agent、按层', () => {
       agentStrategy: 'role:voice=b',
     })
     expect(msg?.parts[0]).toMatchObject({ type: 'text' })
+  })
+
+  it('Agent 自设策略：按 role/work 层校验 class/option，并返回可写回的完整策略集', () => {
+    const profile = normalizeAgentSettings({}).profiles?.tutor
+    const view = agentStrategyViewOf(profile)
+    expect(view.role[0]).toMatchObject({ id: 'persona', selected: 'standard' })
+    expect(view.role[0].options.find((option) => option.id === 'standard')?.selected).toBe(true)
+    expect(view.work[0]).toMatchObject({ id: 'doc-format' })
+
+    const applied = applyAgentStrategySelection(profile, {
+      role: { persona: 'adhd' },
+      work: { 'doc-format': 'markdown' },
+    })
+    expect(applied.ok).toBe(true)
+    if (!applied.ok) return
+    expect(applied.changed).toEqual([
+      { layer: 'role', classId: 'persona', optionId: 'adhd' },
+      { layer: 'work', classId: 'doc-format', optionId: 'markdown' },
+    ])
+    expect(applied.strategies.role[0].selected).toBe('adhd')
+    expect(applied.strategies.work[0].selected).toBe('markdown')
+    // The original profile is not mutated by validation.
+    expect(profile?.strategies?.role[0].selected).toBe('standard')
+  })
+
+  it('Agent 自设策略拒绝未知层 / 类 / 选项与空操作', () => {
+    const profile = normalizeAgentSettings({}).profiles?.tutor
+    expect(applyAgentStrategySelection(profile, { mood: { persona: 'adhd' } })).toMatchObject({ ok: false })
+    expect(applyAgentStrategySelection(profile, { role: { missing: 'x' } })).toMatchObject({ ok: false })
+    expect(applyAgentStrategySelection(profile, { role: { persona: 'missing' } })).toMatchObject({ ok: false })
+    expect(applyAgentStrategySelection(profile, { role: { persona: 'standard' } })).toMatchObject({ ok: false })
+    expect(applyAgentStrategySelection(profile, null)).toMatchObject({ ok: false })
   })
 })

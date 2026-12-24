@@ -62,15 +62,17 @@ export function DocBody({ card, knownConceptKeys, onLearnConcept, onGenerateDoc,
     return (
       <div className="flex items-center justify-between gap-2 px-3 pb-2">
         <span className="text-[11px] text-ink-faint">{t('还没有正文')}</span>
-        <button
-          type="button"
-          className="topo-btn shrink-0"
-          onClick={() => {
-            onGenerateDoc?.(card.uuid)
-          }}
-        >
-          {t('生成文档')}
-        </button>
+        {onGenerateDoc && (
+          <button
+            type="button"
+            className="topo-btn shrink-0"
+            onClick={() => {
+              onGenerateDoc(card.uuid)
+            }}
+          >
+            {t('生成文档')}
+          </button>
+        )}
       </div>
     )
   }
@@ -79,9 +81,11 @@ export function DocBody({ card, knownConceptKeys, onLearnConcept, onGenerateDoc,
     return (
       <div className="flex items-center justify-between gap-2 px-3 pb-2">
         <span className="text-[11px] text-ink-faint">{t('课件尚为空白')}</span>
-        <button type="button" className="topo-btn shrink-0" onClick={() => onGenerateClassroom?.(card.uuid)}>
-          {t('生成课堂')}
-        </button>
+        {onGenerateClassroom && (
+          <button type="button" className="topo-btn shrink-0" onClick={() => onGenerateClassroom(card.uuid)}>
+            {t('生成课堂')}
+          </button>
+        )}
       </div>
     )
   }

@@ -10,7 +10,7 @@
 
 import { attemptScore } from '../../exam'
 import { t } from '../../../i18n'
-import { parseQuestions } from '../../exam/parse'
+import { parseQuestions, validateOpenBookQuestions } from '../../exam/parse'
 import { normalizeKind, normalizeLevel, resolveExamMinutes } from '../../exam/view'
 import type { ExamQuestion } from '../../exam/types'
 import type { AttemptRow, ExamData, NodeKindSpec } from '../types'
@@ -35,6 +35,10 @@ export const examKindSpec: NodeKindSpec<'exam'> = {
     }
     const parsed = parse(src.questions)
     if (!parsed.ok) return { ok: false, error: parsed.message }
+    if (kind === 'openbook') {
+      const problems = validateOpenBookQuestions(parsed.questions)
+      if (problems.length) return { ok: false, error: problems.join('；') }
+    }
     const resolved = resolveExamMinutes(src.minutes ?? 0, kind, parsed.questions.length)
     if (!resolved.ok) return { ok: false, error: resolved.message }
     return {
@@ -59,6 +63,10 @@ export const examKindSpec: NodeKindSpec<'exam'> = {
     const kind = src.examKind !== undefined || src.kind !== undefined
       ? normalizeKind(src.examKind ?? src.kind)
       : prev.data.examKind
+    if (kind === 'openbook') {
+      const problems = validateOpenBookQuestions(questions)
+      if (problems.length) return { ok: false, error: problems.join('；') }
+    }
     const resolved = resolveExamMinutes(src.minutes ?? prev.data.minutes, kind, questions.length)
     if (!resolved.ok) return { ok: false, error: resolved.message }
     const diagnostics: string[] = []
@@ -80,7 +88,7 @@ export const examKindSpec: NodeKindSpec<'exam'> = {
 
   agentDoc: {
     summary: 'Exam node — questions and attempts are separate; updating the paper does not overwrite past attempts.',
-    createFields: 'title、data.questions[]、data.examKind（quiz|test|exam）、data.level（easy|medium|hard|extreme）、data.minutes',
+    createFields: 'title、data.questions[]、data.examKind（quiz|test|exam|openbook）、data.level（easy|medium|hard|extreme）、data.minutes（quiz / openbook 默认 0）',
     updateFields: 'title, data.questions, data.examKind, data.level, data.minutes (attempts read-only)',
   },
 

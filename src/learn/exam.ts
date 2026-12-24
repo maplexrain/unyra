@@ -22,6 +22,7 @@ export type {
   AttemptStatus,
   ExamInput,
   ExamBlur,
+  ExamMatchError,
   ExamAttempt,
   Exam,
   ExamKind,
@@ -29,7 +30,7 @@ export type {
 } from './exam/types'
 
 export type { QuestionsParse } from './exam/parse'
-export { EXAM_SHAPE_HINT, normalizeQuestions, parseQuestions } from './exam/parse'
+export { EXAM_SHAPE_HINT, OPEN_BOOK_BLANK, normalizeQuestions, parseQuestions, validateOpenBookQuestions } from './exam/parse'
 export { sanitizeExamSvg } from './exam/svg'
 
 export {

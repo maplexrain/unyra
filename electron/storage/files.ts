@@ -68,7 +68,25 @@ let tmpSeq = 0
 
 async function atomicWrite(full: string, content: string): Promise<void> {
   const tmp = `${full}.${process.pid}.${++tmpSeq}.tmp`
-  await fsp.writeFile(tmp, content, 'utf-8')
+  /*
+   * Write, then **flush the data to the device** before the rename.
+   *
+   * Atomicity alone is not durability: the rename is a metadata operation, so NTFS can commit the new
+   * name and length while the file's data blocks are still only in the page cache. An unclean
+   * shutdown (power loss, forced kill, VM snapshot/restore) then leaves a file of exactly the right
+   * size filled entirely with NUL bytes — which no atomicity trick can undo, because the old content
+   * has already been replaced. Seen on 2026-12-23: one goal's manifest.json, chat.json (1.4 MB) and
+   * four node files were all zeros at the same mtime. fsync costs a few ms per write and turns that
+   * into "old content or new content, never zeros".
+   */
+  const handle = await fsp.open(tmp, 'w')
+  try {
+    await handle.writeFile(content, 'utf-8')
+    // Exotic filesystems (some network drives) reject fsync; the rename below is still atomic there.
+    await handle.sync().catch(() => {})
+  } finally {
+    await handle.close()
+  }
   try {
     await fsp.rename(tmp, full)
   } catch (err) {

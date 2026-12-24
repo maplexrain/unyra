@@ -7,7 +7,7 @@
  */
 import { memo } from 'react'
 import type { MouseEvent as ReactMouseEvent, ReactNode } from 'react'
-import { MessageSquare, UserRound } from 'lucide-react'
+import { MessageSquare, UserRound, Workflow } from 'lucide-react'
 import type { ChannelMessage } from '../../../agent/types'
 import type { AskAnswers } from '../../../agent/tools'
 import type { User } from '../../../user/types'
@@ -29,6 +29,7 @@ import { MessageMediaGrid } from './MessageMedia'
 import { isVideoFile } from './messageMediaLayout'
 import { MessageSuggestions } from './MessageSuggestions'
 import { MessageTags } from './MessageTags'
+import { workflowDispatchOf } from './workflowDispatch'
 
 interface AgentLike {
   id: string
@@ -111,6 +112,14 @@ function GroupChatMessageRowView({
   const meta = roleId ? AGENT_ROSTER_META[roleId] : undefined
   const senderAgent = roleId ? agents.find((a) => a.id === roleId) : undefined
   const mine = m.from.kind === 'user'
+  /**
+   * Workflow starts arrive as ordinary user messages (the host posts a natural-language sentence
+   * quoting the relay entry). Style them as a system dispatch on the render layer only — the
+   * message, its routing and its stored text stay untouched.
+   */
+  const dispatch = mine ? workflowDispatchOf(m.text) : null
+  const systemDispatch = dispatch !== null
+  const dispatchLabel = dispatch?.label || t('工作流')
   const commentEntry = canComment && commentCount > 0 ? (
     <button
       type="button"
@@ -153,14 +162,17 @@ function GroupChatMessageRowView({
       className={
         (stacked
           ? 'relative max-w-full break-words text-[13px] leading-relaxed '
-          : 'relative max-w-full break-words rounded-lg px-3.5 py-2.5 text-[13px] leading-relaxed ' +
-            (mine
-              ? 'bg-bubble-user text-ink-strong rounded-tr-sm'
-              : 'bg-bubble-agent text-ink rounded-tl-sm ring-1 ring-line/50')) +
+          : systemDispatch
+            ? 'relative w-fit max-w-full break-words rounded-lg px-3.5 py-2.5 text-[13px] leading-relaxed ' +
+              (mine ? 'bg-bubble-user text-ink-strong rounded-tr-sm' : 'bg-bubble-agent text-ink rounded-tl-sm ring-1 ring-line/50')
+            : 'relative max-w-full break-words rounded-lg px-3.5 py-2.5 text-[13px] leading-relaxed ' +
+              (mine
+                ? 'bg-bubble-user text-ink-strong rounded-tr-sm'
+                : 'bg-bubble-agent text-ink rounded-tl-sm ring-1 ring-line/50')) +
         (flashId === m.id ? ' moji-msg-flash' : '')
       }
     >
-      {stacked ? null : (
+      {stacked || systemDispatch ? null : (
         <span
           aria-hidden="true"
           className={
@@ -169,24 +181,42 @@ function GroupChatMessageRowView({
           }
         />
       )}
-      {m.quoteMessageId ? (
-        <ChannelQuoteChip
-          quoteId={m.quoteMessageId}
-          info={(() => {
-            const quoted = groupQuotedById.get(m.quoteMessageId!)
-            return quoted ? quoteInfoOf(quoted) : undefined
-          })()}
-          onJump={onJumpQuote}
-        />
-      ) : null}
-      <BubbleBody
-        text={m.delivery ? stripDeliveryManifest(m.quoteMessageId ? stripChannelQuoteBlock(m.text) : m.text) : m.quoteMessageId ? stripChannelQuoteBlock(m.text) : m.text}
-        names={mentionNames}
-        labels={{ 用户: userName, [t('用户')]: userName }}
-        tone={mine ? 'user' : 'agent'}
-      />
-      <MessageMediaGrid images={m.attachments?.images} files={m.attachments?.files} />
-      {m.delivery ? <DeliveryBlock delivery={m.delivery} onOpenFile={onOpenFile} goalId={m.goalId} /> : null}
+      {systemDispatch ? (
+        <div data-workflow-dispatch-body className="space-y-1.5">
+          <div className="flex items-center gap-1.5 text-[10px] font-medium text-seal-deep">
+            <Workflow size={11} aria-hidden="true" />
+            {t('系统任务派发')}
+          </div>
+          <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1">
+            <span className="text-[13px] font-medium text-ink-strong">{t('已触发工作流')}</span>
+            <span className="max-w-[14rem] truncate rounded-full bg-seal/10 px-2 py-0.5 text-[11px] font-medium text-seal">
+              {dispatchLabel}
+            </span>
+          </div>
+          <p className="text-[12px] leading-relaxed text-ink-soft">{t('任务已派发，正在准备执行。')}</p>
+        </div>
+      ) : (
+        <>
+          {m.quoteMessageId ? (
+            <ChannelQuoteChip
+              quoteId={m.quoteMessageId}
+              info={(() => {
+                const quoted = groupQuotedById.get(m.quoteMessageId!)
+                return quoted ? quoteInfoOf(quoted) : undefined
+              })()}
+              onJump={onJumpQuote}
+            />
+          ) : null}
+          <BubbleBody
+            text={m.delivery ? stripDeliveryManifest(m.quoteMessageId ? stripChannelQuoteBlock(m.text) : m.text) : m.quoteMessageId ? stripChannelQuoteBlock(m.text) : m.text}
+            names={mentionNames}
+            labels={{ 用户: userName, [t('用户')]: userName }}
+            tone={mine ? 'user' : 'agent'}
+          />
+          <MessageMediaGrid images={m.attachments?.images} files={m.attachments?.files} />
+          {m.delivery ? <DeliveryBlock delivery={m.delivery} onOpenFile={onOpenFile} goalId={m.goalId} /> : null}
+        </>
+      )}
       {commentEntry ? <div className="mt-2 border-t border-line/40 pt-1.5">{commentEntry}</div> : null}
     </div>
   ) : null
@@ -206,6 +236,7 @@ function GroupChatMessageRowView({
   return (
     <div
       data-message-id={m.id}
+      data-workflow-dispatch={systemDispatch ? 'true' : undefined}
       ref={(el) => onNodeRef(m.id, el)}
       className={'flex items-start gap-2.5 ' + (mine ? 'flex-row-reverse' : '')}
     >
@@ -246,7 +277,6 @@ function GroupChatMessageRowView({
           <span className={'font-semibold ' + (mine ? 'text-ink-strong' : (meta?.nameClass ?? 'text-ink-strong'))}>
             {mine ? userName : nameOfPeer(m, agents)}
           </span>
-          <MessageTags tags={m.tags} />
           {!mine && senderAgent ? (
             <span
               data-agent-status={senderAgent.running ? 'running' : 'idle'}
@@ -274,6 +304,7 @@ function GroupChatMessageRowView({
           ) : null}
         </div>
         {bubble}
+        <MessageTags tags={m.tags} className="mt-1.5 px-1" />
         <ChannelAttachments message={m} onOpenFile={onOpenFile} />
         <ChannelExtraBlock extra={m.extra} names={mentionNames} />
         {m.ask && commentEntry ? <div className="mt-1.5 w-fit">{commentEntry}</div> : null}

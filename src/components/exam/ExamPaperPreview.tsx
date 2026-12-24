@@ -15,14 +15,22 @@ import { renderInline } from '../../lib/markdown'
 import { t, useLocale } from '../../i18n'
 
 const TYPE_THEMES: Record<string, string> = {
-  single: 'border-blue-500/30 bg-blue-500/10 text-blue-700 dark:text-blue-300',
-  multiple: 'border-purple-500/30 bg-purple-500/10 text-purple-700 dark:text-purple-300',
-  truefalse: 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300',
-  fill: 'border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300',
-  short: 'border-rose-500/30 bg-rose-500/10 text-rose-700 dark:text-rose-300',
+  single: 'text-ink-soft',
+  multiple: 'text-ink-soft',
+  truefalse: 'text-ink-soft',
+  fill: 'text-ink-soft',
+  short: 'text-ink-soft',
 }
 
-function ExamQuestionPreview({ index, question }: { index: number; question: ExamQuestion }) {
+function ExamQuestionPreview({
+  index,
+  question,
+  openBook = false,
+}: {
+  index: number
+  question: ExamQuestion
+  openBook?: boolean
+}) {
   const stemHtml = useMemo(() => renderInline(question.stem), [question.stem])
   const isJudgement = question.type === 'truefalse'
   const options = isJudgement
@@ -31,19 +39,19 @@ function ExamQuestionPreview({ index, question }: { index: number; question: Exa
         { id: 'false', text: t('错') },
       ]
     : (question.options ?? [])
-  const theme = TYPE_THEMES[question.type] ?? 'border-line bg-line/50 text-ink-soft'
+  const theme = TYPE_THEMES[question.type] ?? 'text-ink-soft'
 
   return (
     <section
       data-exam-preview-question={question.id}
-      className="rounded-lg border border-line/70 bg-card p-4 transition-colors duration-150 hover:border-line-strong"
+      className="p-4"
     >
-      <div className="flex items-center justify-between gap-2 border-b border-line/40 pb-2">
+      <div className="flex items-center justify-between gap-2 pb-2">
         <div className="flex items-center gap-1.5">
-          <span className="flex h-5 w-5 items-center justify-center rounded bg-line/60 text-[11px] font-bold tabular-nums text-ink-soft">
+          <span className="text-[11px] font-bold tabular-nums text-ink-faint">
             {index}
           </span>
-          <span className={'rounded border px-1.5 py-px text-[10.5px] font-medium ' + theme}>
+          <span className={'px-1.5 py-px text-[10.5px] font-medium ' + theme}>
             {t(QUESTION_TYPE_LABEL[question.type])}
           </span>
           <span className="text-[10.5px] tabular-nums text-ink-faint">{t('（{0} 分）', question.points)}</span>
@@ -57,13 +65,20 @@ function ExamQuestionPreview({ index, question }: { index: number; question: Exa
 
       {question.image && (
         <div
-          className="moji-exam-figure my-2.5 flex justify-center rounded border border-line/60 bg-paper/30 p-2.5"
+          className="moji-exam-figure my-2.5 flex justify-center py-2"
           dangerouslySetInnerHTML={{ __html: question.image }}
         />
       )}
 
-      {question.type === 'fill' || question.type === 'short' ? (
-        <div className="mt-3 rounded border border-dashed border-line bg-paper/30 px-3 py-2 text-[12px] text-ink-faint">
+      {openBook && question.type === 'fill' ? (
+        <div className="mt-3 flex items-center gap-2 text-[12px] text-ink-soft">
+          <span className="inline-flex min-w-[96px] items-center justify-center border-0 border-b border-ink-faint/60 px-1 py-1 text-[11.5px] text-ink-faint">
+            {t('点击这里选空')}
+          </span>
+          <span className="text-[11px] text-ink-faint">{t('开考后再到资料里点高亮原文填入')}</span>
+        </div>
+      ) : question.type === 'fill' || question.type === 'short' ? (
+        <div className="mt-3 text-[12px] text-ink-faint">
           {t('开考后在考试窗口中作答')}
         </div>
       ) : isJudgement ? (
@@ -71,7 +86,7 @@ function ExamQuestionPreview({ index, question }: { index: number; question: Exa
           {options.map((o) => (
             <div
               key={o.id}
-              className="flex select-none items-center justify-center gap-2 rounded border border-line/70 bg-paper/30 px-3 py-1.5 text-[13px] text-ink"
+              className="flex select-none items-center justify-center gap-2 px-3 py-1.5 text-[13px] text-ink"
             >
               <span className="h-3.5 w-3.5 shrink-0 rounded-full border border-line-strong/70 bg-card" aria-hidden="true" />
               <span>{o.text}</span>
@@ -81,8 +96,8 @@ function ExamQuestionPreview({ index, question }: { index: number; question: Exa
       ) : (
         <div className="mt-3 flex flex-col gap-1.5">
           {options.map((o) => (
-            <div key={o.id} className="flex select-none items-start gap-2.5 rounded px-2.5 py-1.5 text-[13px] text-ink">
-              <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded bg-line/60 text-[11px] font-bold text-ink-soft">
+            <div key={o.id} className="flex select-none items-start gap-2.5 px-1 py-1.5 text-[13px] text-ink">
+              <span className="flex h-5 w-5 shrink-0 items-center justify-center text-[11px] font-bold text-ink-faint">
                 {o.id}
               </span>
               <div
@@ -103,9 +118,11 @@ export interface ExamPaperPreviewProps {
   onStart?: () => void | Promise<void>
   /** Tab mode draws the sticky top bar with the "开考" button; embedded mode reuses the host's header. */
   showStart?: boolean
+  /** Open-book paper: show the pick-a-blank affordance and the material-highlight explanation. */
+  openBook?: boolean
 }
 
-export function ExamPaperPreview({ exam, onStart, showStart = true }: ExamPaperPreviewProps) {
+export function ExamPaperPreview({ exam, onStart, showStart = true, openBook = false }: ExamPaperPreviewProps) {
   useLocale()
   const [starting, setStarting] = useState(false)
 
@@ -136,7 +153,7 @@ export function ExamPaperPreview({ exam, onStart, showStart = true }: ExamPaperP
 
   const paper = (
     <div className="mx-auto w-full max-w-[820px] px-5 py-6 sm:px-8">
-      <div className="rounded-xl border border-line/70 bg-card px-5 py-5 shadow-2xs sm:px-6">
+      <div className="px-5 py-5 sm:px-6">
         <div className="border-b border-line/60 pb-3">
           <h1 className="text-center text-[17px] font-bold leading-snug text-ink-strong">{exam.title}</h1>
           <div className="mt-2 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-[11.5px] text-ink-soft">
@@ -151,7 +168,9 @@ export function ExamPaperPreview({ exam, onStart, showStart = true }: ExamPaperP
           </div>
           {showStart && (
             <p className="mt-2 text-center text-[11px] text-ink-faint">
-              {t('本页为只读预览，点击右上角「开考」进入考试窗口作答')}
+              {openBook
+                ? t('开卷考试：开考后主窗口资料里对应的原文会高亮呼吸；先点题中空位，再点资料高亮文字填入')
+                : t('本页为只读预览，点击右上角「开考」进入考试窗口作答')}
             </p>
           )}
         </div>
@@ -163,7 +182,7 @@ export function ExamPaperPreview({ exam, onStart, showStart = true }: ExamPaperP
         ) : (
           <div className="mt-4 flex flex-col gap-3">
             {exam.questions.map((q, i) => (
-              <ExamQuestionPreview key={q.id} index={i + 1} question={q} />
+              <ExamQuestionPreview key={q.id} index={i + 1} question={q} openBook={openBook} />
             ))}
           </div>
         )}

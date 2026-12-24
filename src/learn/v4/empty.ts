@@ -11,7 +11,7 @@ export function emptySlice(): V4GraphSlice {
     nodes: {},
     edges: [],
     positions: {},
-    tmp: {},
+    relay: {},
     drafts: {},
     docScroll: {},
     favorites: [],

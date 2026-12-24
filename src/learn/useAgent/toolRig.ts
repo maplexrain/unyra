@@ -16,14 +16,14 @@ import { createExecuteTools, type AskAnswers, type AskFormPayload, type ExamTool
 import { ASK_BUBBLE_TTL_MS } from '../../agent/sandbox/limits'
 import { cancelledAskReceipt, withAskTiming } from '../../agent/sandbox/askReceipt'
 import { type AiSettings, globalContextWindow } from '../../ai/settings'
-import { agentRuntimeApiAllow, agentRuntimeApiMethods, apiAdditionsOf, baseVoiceOfAgent, profileOf, resolveAgentGlobal, type AgentVoice } from '../../agent/agentProfile'
+import { agentAvatarIdOf, agentRuntimeApiAllow, agentRuntimeApiMethods, apiAdditionsOf, baseVoiceOfAgent, profileOf, resolveAgentGlobal, type AgentVoice } from '../../agent/agentProfile'
 import { mcpServersOf } from '../../agent/mcpConfig'
 import { agentEntityOf } from '../../agent/entity'
 import { storageRoot, userAbsPrefix } from '../../lib/storage'
 import { applyAskToProfile, learnSandboxOps, type AgentRunTarget, type AgentUiDeps } from '../agent/sandboxOps'
 import { createMemoryOps, personalMemoryOf } from '../memory'
 import { createAgentScheduleOps } from '../roleWork/agentScheduleOps'
-import { tmpEntriesOf, withTmpEntries } from '../../lib/tmpStore'
+import { relayBookOf, withRelayBook } from '../../lib/relayStore'
 import { makeExamTool } from '../agentOps'
 import { saveScreenshot } from '../screenshots'
 import { makeBrowserOps, type BrowserDeps } from '../web/browserOps'
@@ -31,9 +31,9 @@ import type { WorkManager } from '../../agent/work/manager'
 import { createChatOps } from '../ops/chat'
 import { resolveChatAttachments } from '../roleWork/attachments'
 import { agentNameOf, AGENT_ROLE_IDS, DEFAULT_AGENT_NAME, type AgentProfileId } from '../../agent/agentProfile'
-import { listRegisteredAgents } from '../../agent/agentListing'
 import { isAgentRoleId } from '../../agent/roleWork/types'
 import type { ChannelAskStatus, ChannelMessage, ChannelStamp, ConversationMessage } from '../../agent/types'
+import { createRoleWait } from './roleWait'
 import { ensureRoleConversation, roleConversationsOfGoal } from '../roleWork/roles'
 import { registerAskTimer } from '../roleWork/askTimers'
 import { registerMobileAskWaiter } from '../mobileChat/runtime'
@@ -52,6 +52,7 @@ import { nodePathOf, resolveNode } from '../paths'
 import type { LearnStore } from '../types'
 import type { AgentSettings } from '../../agent/settings'
 import { createSettingOps } from '../roleWork/settingOps'
+import { createAgentOps } from '../roleWork/agentOps'
 
 /**
  * Assemble this turn's tools (along with the sandbox base, ask form channel, delivery ledger).
@@ -182,6 +183,16 @@ export function rigTurnTools(io: {
      * or external editor); the role layer has no mcp group.
      */
     mcp: () => mcpServersOf(roleEntity.id),
+    /*
+     * 数据中转站的操作者：角色层记 role（voice + 显示名），日志里能直接看出是谁读写的；
+     * work 层会用自己的 relayFor 覆盖成 work 身份。
+     */
+    relayActor: () => ({ kind: 'role', id: voice, name: roleEntity.name }),
+    /*
+     * 节点认领身份：这是角色实体（tutor/designer/examiner…），不是 work id；work 层继承同一身份，
+     * 所以角色和它派出的 work 可以接力编辑同一个节点，而另一个 agent 会被挡住。
+     */
+    nodeActor: () => ({ id: roleEntity.id, name: roleEntity.name, voice: baseVoice, avatarId: agentAvatarIdOf(profile, agentId) }),
   })
   /*
    * work's ask must use **its own run signal**, not the role turn's abortor: the role turn ended
@@ -251,7 +262,7 @@ export function rigTurnTools(io: {
     apiAdditions: workAdditions,
     /*
      * work's node may not be the role's current node (or the role has no node this turn at all):
-     * exam / tmp must be built fresh by work's own bound nodeId, not only consume the role turn-start
+     * exam must be built fresh by work's own bound nodeId, not only consume the role turn-start
      * snapshot in workSandboxBase — that is exactly the root cause of "the prompt says there is an
      * exam, but api.exam cannot be called in work".
      */
@@ -259,17 +270,17 @@ export function rigTurnTools(io: {
       const deps = examDeps?.(nodeId, wfParams)
       return deps ? makeExamTool(deps) : undefined
     },
-    tmpFor: (nodeId, workId) => () => {
-      // Work tmp is isolated per work: concurrent process-feedback / sibling works bound to the
-      // same goal or node must never overwrite each other's scratch keys.
-      const scopeId = workId ? 'work:' + workId : nodeId
-      return {
-        nodeId: scopeId,
-        entries: tmpEntriesOf(getLatest(), scopeId),
-        onChange: (next) => set(withTmpEntries(getLatest(), scopeId, next)),
-        read: () => tmpEntriesOf(getLatest(), scopeId),
-      }
-    },
+    /*
+     * 数据中转站是目标级共享的（同一目标下角色与所有 work 共读共写），所以 work 不再需要独立桶；
+     * 只需把日志里的操作者换成这个 work 的身份，交接记录才看得出"谁放的、谁取的"。
+     */
+    relayFor: (workId) => () => ({
+      goalId: target.goalId,
+      book: relayBookOf(getLatest(), target.goalId),
+      actor: { kind: 'work', id: workId },
+      onChange: (next) => set(withRelayBook(getLatest(), target.goalId, next)),
+      read: () => relayBookOf(getLatest(), target.goalId),
+    }),
     ask: (workId, form, signal) =>
       workAskRef.current?.(workId, form, signal) ??
       Promise.resolve({ ok: false, content: 'This host is not connected to the work ask channel.' }),
@@ -282,8 +293,6 @@ export function rigTurnTools(io: {
     send: (input) =>
       workManager.api.send(target.nodeId && !input.nodeId ? { ...input, nodeId: target.nodeId } : input),
   }
-  // Role shared roster: read-only; workSandboxBase already snapshotted above, so work does not get this group
-  sandboxBase.agent = { list: () => listRegisteredAgents(agentSettings) }
   const appendChannel = (convId: string, envelope: ChannelMessage): void => {
     const cur = getLatest().conversations.find((c) => c.id === convId)
     if (!cur) return
@@ -360,13 +369,20 @@ export function rigTurnTools(io: {
       })
       return { ok: r.ok, channel: 'work', to: id, ...(r.error ? { error: r.error } : {}) }
     },
-    sendToGroup: async ({ text, title, tags, suggest, cc, mention, messageId, attachments, extra, delivery, silent }) => {
+    sendToGroup: async ({ text, title, tags, suggest, cc, mention, messageId, attachments, delivery, silent }) => {
       const goalId = target.goalId
       if (!goalId) return { ok: false, error: 'This role conversation is not attached to a goal, so group chat is unavailable.' }
       const mentionRoles: MentionRole[] = AGENT_ROLE_IDS.map((id) => ({
         id,
         names: [roleNameOf(id), DEFAULT_AGENT_NAME[id]],
       }))
+      /*
+       * Candidate roster for error receipts: "@user" / "@tutor" typed as placeholders are the
+       * single most common failed send (the group only accepts real member names). Naming the
+       * valid set in the error lets the model fix it in the same turn instead of resending blind.
+       */
+      const memberNames = [userPeer().name, ...AGENT_ROLE_IDS.map((id) => roleNameOf(id))]
+      const rosterHint = ' Known members: ' + memberNames.map((n) => '@' + n).join(', ') + '.'
       /*
        * The `@name` in the body is the single true source for group delivery: the model-passed cc is
        * supplementary only. All @s merely "copy this sentence into the other's context", activating no
@@ -390,7 +406,7 @@ export function rigTurnTools(io: {
                 )
               })
               .filter((id): id is AgentProfileId => Boolean(id))
-            if (ids.length !== rawIds.length) return { ok: false, error: 'Group chat @ target role id / name is invalid.' }
+            if (ids.length !== rawIds.length) return { ok: false, error: 'Group chat @ target role id / name is invalid.' + rosterHint }
             const rawSelfError = groupSelfMentionError(ids, voice, roleNameOf(voice))
             if (rawSelfError) return { ok: false, error: rawSelfError }
             for (const id of ids) {
@@ -400,7 +416,7 @@ export function rigTurnTools(io: {
             }
           } else if (text.includes('@')) {
             // Wrote @ but resolved no member: must not silently fall back to default dispatch, otherwise the words are delivered to the wrong place.
-            return { ok: false, error: 'The @ in the group chat body matched no member; check the name and leave one space after `@name `.' }
+            return { ok: false, error: 'The @ in the group chat body matched no member; check the name and leave one space after `@name `.' + rosterHint }
           }
         }
       }
@@ -415,7 +431,7 @@ export function rigTurnTools(io: {
         mentionId = isAgentRoleId(rawMention)
           ? (rawMention as AgentProfileId)
           : AGENT_ROLE_IDS.find((id) => roleNameOf(id) === rawMention || DEFAULT_AGENT_NAME[id] === rawMention)
-        if (!mentionId) return { ok: false, error: 'Invalid mention target role id / name.' }
+        if (!mentionId) return { ok: false, error: 'Invalid mention target role id / name.' + rosterHint }
         if (mentionId === voice) {
           return { ok: false, error: `You cannot mention yourself (${roleNameOf(voice)}) in group chat; mention another member instead.` }
         }
@@ -465,7 +481,6 @@ export function rigTurnTools(io: {
         ...(mentionPeers.length ? { cc: mentionPeers } : {}),
         ...(activePeer ? { mention: activePeer } : {}),
         ...(delivery ? { delivery } : {}),
-        ...(extra ? { extra } : {}),
         goalId,
         ...(threadId ? { threadId } : {}),
         ...(threadRootId ? { threadRootId } : {}),
@@ -488,7 +503,6 @@ export function rigTurnTools(io: {
           ...(title ? { title } : {}),
           ...(tags?.length ? { tags } : {}),
           ...(attachments ? { attachments } : {}),
-          ...(extra ? { extra } : {}),
           ...(delivery ? { delivery } : {}),
           cc: mentionPeers,
           ...(activePeer && activePeer.id === id ? { mention: activePeer } : {}),
@@ -531,6 +545,14 @@ export function rigTurnTools(io: {
         id: groupMsg.id,
         ...(ids.length ? { to: ids.join(',') } : {}),
         ...(mentionId ? { mention: mentionId } : {}),
+        // Confirmed recipients, so the caller never has to guess whether "@tutor" resolved:
+        // a mention is called valid only when it appears here.
+        resolvedMentions: [
+          ...ids.map((id) => ({ id, name: roleNameOf(id) })),
+          ...mentionPeers
+            .filter((p) => !ids.includes(p.id as AgentProfileId))
+            .map((p) => ({ id: p.id, name: p.name })),
+        ],
       }
     },
   })
@@ -558,12 +580,15 @@ export function rigTurnTools(io: {
     set,
     conversationId: target.conversationId,
     ...(target.goalId ? { goalId: target.goalId } : {}),
+    agentId,
     voice,
     roleName,
     appendChannel,
   })
   // work's sandbox snapshot was taken before this group existed; attach it to both layers
   workSandboxBase.setting = sandboxBase.setting
+  // Role-only roster + own strategy; workSandboxBase was snapshotted before this group exists
+  sandboxBase.agent = createAgentOps({ settings: agentSettings, agentId, setting: sandboxBase.setting })
   // Agent scheduled starts: ROLE ONLY (workSandboxBase was snapshotted before this group exists)
   sandboxBase.agentSchedule = createAgentScheduleOps({
     getLatest,
@@ -897,22 +922,7 @@ export function rigTurnTools(io: {
       signal,
       /** Memory: long-term cross-goal, work per goal; never auto-stitched into context, the agent reads and writes on demand */
       memory: createMemoryOps({ getLatest, set, goalId: () => target.goalId, agentId: () => roleEntity.id }),
-      wait: (ms) =>
-        new Promise<void>((resolve, reject) => {
-          const t = setTimeout(() => {
-            cleanup()
-            resolve()
-          }, ms)
-          const onAbort = () => {
-            cleanup()
-            reject(new Error('Wait aborted by user'))
-          }
-          const cleanup = () => {
-            clearTimeout(t)
-            signal.removeEventListener('abort', onAbort)
-          }
-          signal.addEventListener('abort', onAbort, { once: true })
-        }),
+      wait: createRoleWait({ getLatest, conversationId: target.conversationId, signal }),
       ask: askHost,
       tiktok: async () => {
         // Electron beep: ring once and return; silently skip when not running in Electron

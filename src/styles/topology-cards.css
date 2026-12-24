@@ -258,6 +258,10 @@
 }
 
 /*
+ * Claim marker styles live in topology-claim.css (avatar, rotating ring, pointer).
+ */
+
+/*
  * New-node badge: overlaps the card's top-right outer edge, taking no title-row height
  * (OUTLINE_HEAD is relied on by the target dot). Shows only after node creation, before
  * the user has clicked it in the graph.

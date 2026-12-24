@@ -70,6 +70,23 @@ describe('computeAgentUnread', () => {
     expect(summary.entries[0]).toMatchObject({ name: '教练', count: 1, lastAt: 12 })
   })
 
+  it('群聊 ask 气泡没有 @ 也算未读：它同样在等用户回答', () => {
+    const askMessage = {
+      ...groupMessage('g-ask', 13, '需要你确认一下'),
+      ask: { id: 'ask-1' },
+    } as unknown as ChannelMessage
+    const summary = computeAgentUnread({
+      conversations: [],
+      groupMessages: [askMessage],
+      markOf: () => null,
+      nameOfConversation: () => '导师',
+      nameOfAgent: () => '导师龟',
+      userName: '用户',
+    })
+    expect(summary.total).toBe(1)
+    expect(summary.entries[0]).toMatchObject({ name: '导师龟', count: 1, lastAt: 13 })
+  })
+
   it('没有未读时返回空快照', () => {
     const summary = computeAgentUnread({
       conversations: [conversation([userMessage('u1', 1, 'in')])],

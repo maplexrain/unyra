@@ -46,6 +46,7 @@ const PLACEHOLDER_TITLES = new Set([
   '未命名节点',
   '未命名视频',
   '未命名试卷',
+  '未命名开卷考试',
   '未命名课堂',
   '新超级文档',
   '新课堂',
@@ -55,6 +56,7 @@ const PLACEHOLDER_TITLES = new Set([
   '未命名.docx',
   '超级文档',
   '试卷',
+  '开卷考试',
   '课堂',
   '文件',
   '归纳',
@@ -185,6 +187,7 @@ export function buildCardGraph(store: LearnStore, goalId: string): CardGraph | n
       ...(presented.members ? { members: presented.members } : {}),
       ...(annotations && annotations.length ? { annotations } : {}),
       ...(node.isNew ? { isNew: true } : {}),
+      ...(node.claim ? { claim: node.claim } : {}),
     }
     byUuid.set(id, { card, depth: 1, anchorY: 0, next: [], parent: null })
   }

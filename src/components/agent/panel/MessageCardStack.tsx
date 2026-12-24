@@ -316,12 +316,12 @@ export function MessageCardStack({
           )}
           <span className="shrink-0 text-[10px] tabular-nums text-ink-faint">{item.timeLabel}</span>
         </button>
+        <div className={'relative z-10 px-3.5 pt-1 ' + (item.tags?.length ? 'pb-1.5' : 'pb-3')}>{item.node}</div>
         {item.tags?.length ? (
-          <div className="relative z-10 px-3.5 pb-1">
+          <div className="relative z-10 px-3.5 pb-3">
             <MessageTags tags={item.tags} />
           </div>
         ) : null}
-        <div className="relative z-10 px-3.5 pb-3 pt-1">{item.node}</div>
       </div>
     )
   }

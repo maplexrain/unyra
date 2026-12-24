@@ -7,7 +7,7 @@
  * import paths.
  */
 import type { AgentToolResult } from '../../types'
-import type { TmpEntry } from '../../../learn/types'
+import type { RelayActor, RelayBook } from '../../../learn/types'
 import type { ResolvedNodeRef, ResolvedDocRef } from '../refs'
 import type { V4NodeHost } from '../../../learn/v4/nodeHost'
 import type { SandboxRequest, SandboxReply } from './core'
@@ -30,6 +30,29 @@ import type { UiOps } from './ui'
 import type { BrowserOps } from './browser'
 import type { SettingOps } from './setting'
 import type { AgentScheduleOps } from './agentSchedule'
+
+/**
+ * Outcome of `api.wait`.
+ *
+ * A plain sleep cannot be woken: a message arriving mid-wait (a role's new instruction, a
+ * peer's reply) used to sit unread until the timer expired — one real run slept a fixed 90 s
+ * with the summarizing instruction already delivered. The host therefore can end the wait
+ * early when a new inbound message shows up and hand back a short preview; the full text is
+ * already in the conversation, so the receipt carries only the id / sender / first line.
+ */
+export interface SandboxWaitOutcome {
+  /** Actual time slept, measured by the host (ms) */
+  waitedMs: number
+  /** true = ended early because a new message arrived, false = the full requested time passed */
+  interrupted?: boolean
+  message?: {
+    id?: string
+    /** Sender display name or channel label (e.g. "TutorTurtle", "user") */
+    from?: string
+    /** First ~300 chars; the full message is in the conversation */
+    text: string
+  }
+}
 
 /**
  * All host capabilities the sandbox uses.
@@ -68,7 +91,7 @@ export interface SandboxOptions {
   /** path → node + document (ui.point / files mirror sync still uses this path addressing) */
   resolveDoc: (path: string) => ResolvedDocRef
   /**
-   * Node universe (api.node): 11 flat value channels + the document body read-write surface (used by
+   * Node universe (api.node): 14 flat value channels + the document body read-write surface (used by
    * ui.point / files mirror).
    * Implementations all land on `learn/v4/{ops,graph,registry}` (host see learn/v4/bridge).
    * This group is absent when not injected.
@@ -82,13 +105,18 @@ export interface SandboxOptions {
    * the on-disk write, noted in the receipt's sync field.
    */
   fileSync?: (absPath: string) => Promise<WrittenFileSync | null>
-  /** Temp variables: take the latest copy, persist to the store via callback on write. Scope is the current node; absent when not injected — no tmp group */
-  tmp?: () => {
-    nodeId?: string
-    entries: Record<string, TmpEntry>
-    onChange: (next: Record<string, TmpEntry>) => void
-    /** Optional live read-back used by tmp.set to confirm the write reached the store. */
-    read?: () => Record<string, TmpEntry>
+  /**
+   * 数据中转站（api.relay.*）：目标级共享，按 name 交接数据；写回通过 onChange 落到 store。
+   * 未注入时没有 relay 组。
+   */
+  relay?: () => {
+    goalId: string
+    book: RelayBook
+    /** 本层身份（角色 voice / work id / host），自动写进每条日志 */
+    actor?: RelayActor
+    onChange: (next: RelayBook) => void
+    /** 写后回读：确认这次写入真的落到了 store */
+    read?: () => RelayBook
   }
   /**
    * The state group is absent in the sandbox when not injected.
@@ -160,7 +188,7 @@ export interface SandboxOptions {
   /** Delivery ledger (delivery.submit, see agent/delivery); injected by the round's host, absent when not injected */
   delivery?: DeliveryOps
   /** Blocking wait (wait, milliseconds); absent when not injected */
-  wait?: (ms: number) => Promise<void>
+  wait?: (ms: number) => Promise<SandboxWaitOutcome>
   /** Structured-form ask: show the form and block until the user submits / cancels; absent when not injected */
   ask?: (form: AskFormPayload) => Promise<unknown>
   /** Chime (tiktok): play one system chime to remind the user to look */

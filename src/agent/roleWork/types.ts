@@ -25,7 +25,7 @@ export type { ChannelKind, ChannelMessage, ChannelPeer, ChannelStamp, WorkExecut
 export interface WorkSummary {
   id: string
   name: string
-  /** Currently bound node; absent when unbound (work does not grow exam / tmp capability out of thin air) */
+  /** Currently bound node; absent when unbound (work does not grow exam capability out of thin air) */
   nodeId?: string
   status: WorkStatus
   runs: number
@@ -63,7 +63,7 @@ export interface WorkCreateInput {
   name?: string
   /**
    * Bound node. Usually attached automatically by the host from the role's current node; an
-   * explicit one is also accepted. Only after binding do work's exam / tmp have a target.
+   * explicit one is also accepted. Only after binding do work's exam has a target.
    */
   nodeId?: string
 }
@@ -73,7 +73,7 @@ export interface WorkSendInput {
   id: string
   /**
    * The node this task binds to. The host attaches the role's current node automatically, and also
-   * captures it from `node=<uuid>` in the body; work's exam / tmp are assembled per it — do not
+   * captures it from `node=<uuid>` in the body; work's exam is assembled per it — do not
    * make work guess the node from the body itself.
    */
   nodeId?: string
@@ -213,12 +213,6 @@ export interface ChatSendInput {
    * categorizes it by image/file automatically.
    */
   attachments?: (ChatAttachmentInput | string)[]
-  /**
-   * Extra data beyond the body (long log / raw result / JSON): does not take bubble body space,
-   * the UI displays it collapsed. When carrying a large chunk between two agents it must go here,
-   * keeping it from flooding the chat list.
-   */
-  extra?: ChannelExtra
   /**
    * Forward another message's delivery ledger along with this message (value is that message id).
    * The id of a work delivery message is in the source metadata; use it when the role forwards to a
@@ -374,3 +368,4 @@ export function defaultWorkName(existing: readonly WorkSession[]): string {
   }
   return `work-${Date.now()}`
 }
+

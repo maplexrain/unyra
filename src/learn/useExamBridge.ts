@@ -23,7 +23,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { native } from '../lib/native'
-import type { Exam, ExamAnswer, ExamAttempt, ExamKind, ExamLevel, ExamQuestion } from './exam'
+import type { Exam, ExamAnswer, ExamAttempt, ExamKind, ExamLevel, ExamMatchError, ExamQuestion } from './exam'
 import { examTotalPoints } from './exam'
 import { newAttempt, recordBlurEnd, recordBlurStart, recordInput } from './examRecords'
 import {
@@ -35,6 +35,7 @@ import {
 } from './v4/storeOps'
 import { examByIdInStore } from './v4/examOps'
 import type { LearnStore } from './types'
+import { registerExamStarter } from '../lib/examStart'
 import { t } from '../i18n'
 
 /** State pushed to the exam window. The main process only forwards; the shape is agreed by both sides */
@@ -51,7 +52,14 @@ export interface ExamWindowState {
   totalPoints: number
   questions: ExamQuestion[]
   /** Present when running; the exam window restores answering from it (kept even if the window reopens) */
-  attempt?: { id: string; startedAt: number; forceSubmit: boolean; answers: ExamAnswer[]; handwrittenImages?: string[] }
+  attempt?: {
+    id: string
+    startedAt: number
+    forceSubmit: boolean
+    answers: ExamAnswer[]
+    handwrittenImages?: string[]
+    matchErrors?: ExamMatchError[]
+  }
   /** The message shown when settled */
   notice?: string
 }
@@ -62,6 +70,8 @@ export type ExamWindowEvent =
   | { type: 'ready' }
   | { type: 'start'; at: number; forceSubmit: boolean }
   | { type: 'input'; questionId: string; value: string[]; text?: string; image?: string; rawImage?: string; at: number }
+  /** Open-book only: a material pick or manual entry did not match the active blank */
+  | { type: 'matchError'; questionId: string; value: string; at: number }
   | { type: 'blurStart'; at: number }
   | { type: 'blurEnd'; at: number }
   | { type: 'setHandwritten'; images: string[] }
@@ -74,6 +84,8 @@ export interface ExamLive {
   examId: string
   attemptId: string
   nodeId: string
+  /** Paper type; the main window skips the black shield for openbook */
+  kind: ExamKind
 }
 
 /** The in-progress attempt (it shows the black mask when present); the list disables the "exam" button from it */
@@ -108,6 +120,7 @@ function shapeState(exam: Exam, attempt: ExamAttempt | undefined, notice?: strin
             forceSubmit: attempt.forceSubmit,
             answers: attempt.answers,
             ...(attempt.handwrittenImages ? { handwrittenImages: attempt.handwrittenImages } : {}),
+            ...(attempt.matchErrors?.length ? { matchErrors: attempt.matchErrors } : {}),
           },
         }
       : {}),
@@ -120,6 +133,8 @@ export function useExamBridge(opts: {
   set: (next: LearnStore) => void
   /** Run the "scoring + explanation" workflow after submission */
   onSubmitted: (examId: string, attemptId: string) => void
+  /** Open-book only: bring the paper's source material forward when the exam starts */
+  onOpenMaterial?: (examId: string) => void
 }): ExamBridgeApi {
   const [live, setLive] = useState<ExamLive | null>(null)
   /**
@@ -170,7 +185,7 @@ export function useExamBridge(opts: {
 
     const handle = (raw: unknown): void => {
       const ev = raw as ExamWindowEvent
-      const { getLatest, set, onSubmitted } = optsRef.current
+      const { getLatest, set, onSubmitted, onOpenMaterial } = optsRef.current
       const examId = liveRef.current?.examId ?? pendingRef.current
       if (!ev || !examId) return
       const store = getLatest()
@@ -181,10 +196,11 @@ export function useExamBridge(opts: {
         case 'ready': {
           const running = exam.attempts.find((a) => a.status === 'ongoing')
           if (running) {
-            const next = { examId, attemptId: running.id, nodeId: exam.nodeId }
+            const next = { examId, attemptId: running.id, nodeId: exam.nodeId, kind: exam.kind }
             liveRef.current = next
             setLive(next)
             push(shapeState(exam, running))
+            if (exam.kind === 'openbook') onOpenMaterial?.(examId)
             return
           }
           push(shapeState(exam, undefined))
@@ -196,10 +212,11 @@ export function useExamBridge(opts: {
           const attemptId = crypto.randomUUID()
           const attempt = newAttempt(attemptId, ev.at, ev.forceSubmit)
           set(upsertExamAttemptInStore(store, examId, attempt))
-          const next = { examId, attemptId, nodeId: exam.nodeId }
+          const next = { examId, attemptId, nodeId: exam.nodeId, kind: exam.kind }
           liveRef.current = next
           setLive(next)
           push(shapeState(exam, attempt))
+          if (exam.kind === 'openbook') onOpenMaterial?.(examId)
           return
         }
 
@@ -222,6 +239,19 @@ export function useExamBridge(opts: {
               }),
             ),
           )
+          return
+        }
+
+        case 'matchError': {
+          const attemptId = liveRef.current?.attemptId
+          if (!attemptId) return
+          const attempt = findExamAttemptInStore(store, examId, attemptId)
+          if (!attempt || attempt.status !== 'ongoing') return
+          const matchErrors = [
+            ...(attempt.matchErrors ?? []),
+            { questionId: ev.questionId, value: ev.value, at: ev.at },
+          ].slice(-200)
+          set(upsertExamAttemptInStore(store, examId, { ...attempt, matchErrors }))
           return
         }
 
@@ -299,7 +329,7 @@ export function useExamBridge(opts: {
       // A session is already in progress: only bring the window forward, do not open a second time (single-instance window)
       if (running) {
         pendingRef.current = running.exam.id
-        liveRef.current = { examId: running.exam.id, attemptId: running.attempt.id, nodeId: running.exam.nodeId }
+        liveRef.current = { examId: running.exam.id, attemptId: running.attempt.id, nodeId: running.exam.nodeId, kind: running.exam.kind }
         setLive(liveRef.current)
         try {
           void native().examHost.open(shapeState(running.exam, running.attempt))
@@ -333,6 +363,29 @@ export function useExamBridge(opts: {
       // Same as above: nothing to do without a bridge
     }
   }, [])
+
+  /*
+   * Publish "start an exam" for surfaces that cannot reach this bridge by props (an exam paper preview
+   * inside a chat bubble, see lib/examStart). The rule lives here so every entry keeps it: one attempt
+   * at a time — clicking the paper of the exam already running just brings the window forward, clicking
+   * another paper is refused instead of silently hijacking the attempt.
+   */
+  useEffect(() => {
+    registerExamStarter((examId: string) => {
+      const store = optsRef.current.getLatest()
+      const running = ongoingAttemptInStore(store)
+      if (running) {
+        if (running.exam.id !== examId) return 'busy'
+        pendingRef.current = examId
+        reveal()
+        return 'started'
+      }
+      if (!examByIdInStore(store, examId)) return 'unavailable'
+      openExam(examId)
+      return 'started'
+    })
+    return () => registerExamStarter(null)
+  }, [openExam, reveal])
 
   return useMemo(() => ({ openExam, reveal, live }), [openExam, reveal, live])
 }

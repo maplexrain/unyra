@@ -72,7 +72,16 @@ describe('ExamBody 试卷文件', () => {
   })
 
   it('没有 viewer 标记、只靠 .exam.xml 后缀也按试卷卡处理', () => {
-    mount(<ExamBody card={card(true, undefined)} store={store} docs={docs} exams={exams} leafOwnerNodeId="doc1" />)
+    mount(
+      <ExamBody
+        card={card(true, undefined)}
+        store={store}
+        docs={docs}
+        exams={exams}
+        leafOwnerNodeId="doc1"
+        onGenerateFileContent={() => {}}
+      />,
+    )
     expect(host!.textContent).toContain('内容生成')
   })
 

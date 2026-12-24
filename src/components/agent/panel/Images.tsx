@@ -168,7 +168,7 @@ export function BubbleFile({ file, onOpen }: { file: MessageFile; onOpen: () => 
           ? t('点击在标签页中打开本地文件：\n{0}', file.path)
           : t('点击在标签页中打开「{0}」', file.name)
       }
-      className="group/file flex max-w-[280px] items-center gap-2.5 rounded-xl border border-line bg-card/85 px-3 py-2 text-left shadow-2xs transition-all hover:border-seal/45 hover:bg-card hover:shadow-xs active:scale-[0.98]"
+      className="group/file flex max-w-[280px] items-center gap-2.5 rounded-xl border border-line bg-card/85 px-3 py-2 text-left transition-all hover:border-seal/45 hover:bg-card active:scale-[0.98]"
     >
       <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-seal/10 text-seal transition group-hover/file:bg-seal/15">
         <FileText size={16} />

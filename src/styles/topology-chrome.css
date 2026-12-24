@@ -200,10 +200,9 @@
   flex: 0 0 100%;
   width: 100%;
   /*
-   * When collapsed this row has height 0, but the second-level items inside must no longer stretch the
-   * list width: making the container inline-size keeps its content out of the list's max-content
-   * calculation, so list width is decided only by the top-level row below and no extra transparent
-   * section sticks out to the right.
+   * Collapsed: the row has height 0 and its contents must stay out of the list's max-content
+   * calculation — inline-size containment keeps the panel only as wide as the top-level row, so no
+   * extra invisible band sticks out to the right (see .is-open for the opposite).
    */
   contain: inline-size;
   display: grid;
@@ -218,6 +217,11 @@
   grid-template-rows: 1fr;
   opacity: 1;
   pointer-events: auto;
+  /*
+   * Open: let the band's horizontal items widen the panel so the second level stays one left-to-right
+   * row instead of being squeezed into a second line by the top-level row's width.
+   */
+  contain: none;
 }
 .topo-palette-subinner {
   min-height: 0;
@@ -225,14 +229,28 @@
 }
 .topo-palette-sub {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 3px;
-  padding: 2px 0 6px;
+  /*
+   * Second level is a **horizontal** band, same reading direction as the top-level row: file carriers run
+   * left → right. When they do not fit in one line, the extra line is added on top (wrap-reverse), so the
+   * bottom line always hugs the top-level row and nothing is left dangling below it.
+   */
+  flex-direction: row;
+  flex-wrap: wrap-reverse;
+  align-content: flex-start;
+  align-items: stretch;
+  /* One row wide enough for every carrier; only when the panel is capped by the canvas edge does it wrap */
+  width: max-content;
+  max-width: 100%;
+  max-height: min(220px, 42vh);
+  overflow-y: auto;
+  gap: 2px 6px;
+  padding: 5px 0;
   /* A faint line separates the second-level band from the top-level items below: hierarchy is read from this line plus the backgrounds together */
-  border-bottom: 1px solid color-mix(in oklab, var(--color-line) 60%, transparent);
+  border-top: 1px solid color-mix(in oklab, var(--color-line) 60%, transparent);
 }
 .topo-palette-subitem {
+  flex: 0 0 auto;
+  width: auto;
   min-height: 27px;
   gap: 6px;
   padding: 0 7px;

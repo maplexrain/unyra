@@ -17,6 +17,7 @@ import { sanitizeAnnotationList } from '../../knowledgeAnnotations'
 import { ALL_NODE_KINDS, getKindSpec } from '../../v4/registry'
 import { normalizeTags } from '../../v4/tags'
 import type { NodeEdge, NodeKind, NodeRecord } from '../../v4/types'
+import type { NodeClaim } from '../../v4/model'
 import { emptyLearnStore } from '../empty'
 import { emptyDocs, ensureSettingsTab } from '../../groups'
 import { reconcileCurrentGoal } from '../../groups/currentGoal'
@@ -29,7 +30,7 @@ import { normalizeMemoryStore } from '../../memory'
 import { normalizeSchedule } from '../../schedule'
 import { normalizeStructureBook } from '../../structure'
 import { normalizeResourceList } from '../../static/manifest'
-import { normalizeTmpStore } from '../../../lib/tmpStore'
+import { normalizeRelayStore } from '../../../lib/relayStore'
 import { normalizeDocScroll, normalizeFavGroups, normalizeLocalFiles } from './tabs'
 
 const isObject = (v: unknown): v is Record<string, unknown> =>
@@ -37,6 +38,21 @@ const isObject = (v: unknown): v is Record<string, unknown> =>
 
 const str = (v: unknown, fallback = ''): string => (typeof v === 'string' ? v : fallback)
 const num = (v: unknown, fallback = 0): number => (typeof v === 'number' && Number.isFinite(v) ? v : fallback)
+
+function normalizeClaim(raw: unknown): NodeClaim | undefined {
+  if (!isObject(raw)) return undefined
+  const agentId = str(raw.agentId)
+  const agentName = str(raw.agentName)
+  if (!agentId || !agentName) return undefined
+  const at = num(raw.at, 0)
+  return {
+    agentId,
+    agentName,
+    ...(typeof raw.agentVoice === 'string' && raw.agentVoice ? { agentVoice: raw.agentVoice } : {}),
+    ...(typeof raw.avatarId === 'string' && raw.avatarId ? { avatarId: raw.avatarId } : {}),
+    at,
+  }
+}
 
 function normalizeNode(raw: unknown): NodeRecord | null {
   if (!isObject(raw)) return null
@@ -51,6 +67,7 @@ function normalizeNode(raw: unknown): NodeRecord | null {
   // `tags` is the current field; read the legacy singular `tag` from old disks as well, so existing tags are not lost.
   const rawTags = Array.isArray(raw.tags) ? raw.tags : raw.tags != null ? [raw.tags] : []
   const tags = normalizeTags([...rawTags, ...(typeof raw.tag === 'string' ? [raw.tag] : [])])
+  const claim = normalizeClaim(raw.claim)
   const now = Date.now()
   return {
     id,
@@ -61,6 +78,7 @@ function normalizeNode(raw: unknown): NodeRecord | null {
     updatedAt: num(raw.updatedAt, now),
     data: checked.data,
     ...(tags.length ? { tags } : {}),
+    ...(claim ? { claim } : {}),
     ...(raw.isNew === true ? { isNew: true } : {}),
     ...(typeof raw.legacyKey === 'string' && raw.legacyKey ? { legacyKey: raw.legacyKey } : {}),
   }
@@ -289,7 +307,7 @@ export function normalizeLearnStore(data: unknown): LearnStore | null {
       rawNodes,
       normalizeKnowledge(data.knowledge, goalIds, ids),
     )
-    const tmp = normalizeTmpStore(data.tmp)
+    const relay = normalizeRelayStore(data.relay)
 
     const conversations = normalizeConversations(data.conversations, goalIds, nodes)
     const agent = normalizeAgentTabs(data.agentTabs, data.agentActiveTab, {
@@ -316,7 +334,7 @@ export function normalizeLearnStore(data: unknown): LearnStore | null {
       edges,
       structure,
       conversations,
-      tmp,
+      relay,
       memory: normalizeMemoryStore(data.memory, undefined, goalIds),
       ...(methods ? { methods } : {}),
       ...(workflows ? { workflows } : {}),

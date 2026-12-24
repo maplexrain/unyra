@@ -354,7 +354,11 @@ export default function LiveSplitPreview({
     const isHtml = ext === '.html' || ext === '.htm'
     if (isHtml) {
       // Strip executable surfaces before the sandboxed preview iframe (see sanitizeSandboxHtml)
-      return <HtmlPreviewFrame html={sanitizeSandboxHtml(value)} />
+      return (
+        <div data-openbook-scan="" className="h-full w-full min-h-0">
+          <HtmlPreviewFrame html={sanitizeSandboxHtml(value)} />
+        </div>
+      )
     }
 
     const isTypst = ext === '.typ' || ext === '.typst'
@@ -365,6 +369,7 @@ export default function LiveSplitPreview({
         <div ref={previewScrollRef} className="h-full w-full min-h-0 overflow-y-auto overflow-x-hidden">
           <div
             ref={setPreviewContent}
+            data-openbook-scan=""
             className="note-preview moji-node-note doc-measure split-preview-measure relative px-7 pt-4 pb-10"
           >
             <MarkdownView html={html} resolveLocalImage={resolveLocalImage} annotationSource={heavyText} />
@@ -377,6 +382,7 @@ export default function LiveSplitPreview({
       return (
         <div
           ref={setPreviewContent}
+          data-openbook-scan=""
           className="h-full w-full min-h-0 overflow-y-auto overflow-x-hidden p-6 font-mono text-sm leading-relaxed text-ink select-text whitespace-pre-wrap"
         >
           {value}
@@ -390,6 +396,7 @@ export default function LiveSplitPreview({
       <div ref={previewScrollRef} className="h-full w-full min-h-0 overflow-y-auto overflow-x-hidden">
         <div
           ref={setPreviewContent}
+          data-openbook-scan=""
           className="note-preview moji-node-note doc-measure split-preview-measure relative px-7 pt-4 pb-10"
         >
           <MarkdownView html={html} resolveLocalImage={resolveLocalImage} annotationSource={heavyText} />

@@ -240,7 +240,7 @@ export function AskFormCard({
         'moji-bloom-up-in mb-2 ' +
         (hideTitle
           ? 'border-0 bg-transparent shadow-none '
-          : 'rounded-xl border bg-card shadow-[0_8px_28px_rgba(31,27,23,0.14)] ' +
+          : 'rounded-xl border bg-card ' +
             (readOnly ? 'border-line-strong/70' : 'border-seal/40')) +
         (expired ? ' pointer-events-none grayscale' : '')
       }

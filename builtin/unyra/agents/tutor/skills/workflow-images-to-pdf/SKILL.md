@@ -73,10 +73,10 @@ agentWorkflow:
       group; one PDF per group. If the user's images clearly belong to multiple
       articles, split into multiple PDFs; if unclear, send ask once — do not
       force them together. Write the ordered image list and output path into
-      api.tmp."
+      api.relay."
     - "Combine into PDF: use `api.files.imagesToPdf({ images: ordered path
       array, output: \"@files/<safe title>.pdf\", title: \"{{title}}\" })`; page
-      order strictly follows api.tmp, do not reorder by directory traversal.
+      order strictly follows api.relay, do not reorder by directory traversal.
       Only PNG/JPEG supported; convert WebP/GIF formats first. After combining,
       files.stat to confirm PDF size > 0 and pageCount equals image count; do
       not stuff each image's base64 or body into context."
@@ -96,3 +96,4 @@ agentWorkflow:
       only mention they can be cleaned up — do not delete on your own.'
   order: 4
 ```
+

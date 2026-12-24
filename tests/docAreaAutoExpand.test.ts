@@ -47,7 +47,7 @@ describe('文档区在右侧栏收起时的自动弹出机制', () => {
     edges: [],
     goals: [],
     conversations: [],
-    tmp: {},
+    relay: {},
     resources: {},
     activeGoalId: 'g1',
     activeNodeId: 'n1',
@@ -133,6 +133,7 @@ describe('文档区在右侧栏收起时的自动弹出机制', () => {
     expect(should).toBe(false)
   })
 })
+
 
 
 

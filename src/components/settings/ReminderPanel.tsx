@@ -1,6 +1,10 @@
 /**
  * Settings → Reminders: how the user is called when a schedule fires.
  *
+ * Exported in two pieces: `ReminderSection` is the content, which the merged
+ * "Reminders & notifications" page stacks with the agent-notify section; `ReminderPanel` keeps the
+ * old single-page shape for the setting module form (api.setting.* / setting center).
+ *
  * Only one thing is adjustable today: the tone (sound + volume). The reminder itself
  * (repeating ring + top-bar gradient breathing + popup item) is fixed: that is the 'will
  * definitely be seen' guarantee; making it a switch would only let someone miss an exam some
@@ -16,7 +20,7 @@ import { ScheduleSoundSettings } from '../schedule/ScheduleSoundSettings'
 import { pane } from '../Pane'
 import { t } from '../../i18n'
 
-export function ReminderPanel({
+export function ReminderSection({
   sound,
   onChange,
 }: {
@@ -24,7 +28,7 @@ export function ReminderPanel({
   onChange: (patch: Partial<ScheduleSound>) => void
 }) {
   return (
-    <div className={pane(4, true)}>
+    <>
       <div className="flex flex-col gap-2 border-b border-line pb-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <div className="flex items-center gap-2">
@@ -57,6 +61,18 @@ export function ReminderPanel({
           <li>{t('晚到超过 30 分钟的日程不再响铃（避免开机被一堆旧提醒轰炸），但仍会留在日程表里标为已错过。')}</li>
         </ul>
       </section>
+    </>
+  )
+}
+
+/** Standalone page form （设置模块表单复用）：the section plus the usual page padding. */
+export function ReminderPanel(props: {
+  sound: ScheduleSound
+  onChange: (patch: Partial<ScheduleSound>) => void
+}) {
+  return (
+    <div className={pane(4, true)}>
+      <ReminderSection {...props} />
     </div>
   )
 }

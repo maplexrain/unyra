@@ -143,9 +143,9 @@ describe('流程反馈第 6 轮修复回归', () => {
     let persisted: Record<string, unknown> = {}
     const { api: built } = buildApi(
       {
-        tmp: () => ({
-          nodeId: 'n1',
-          entries: persisted as never,
+        relay: () => ({
+          goalId: 'g1',
+          book: persisted as never,
           onChange: (next: Record<string, unknown>) => {
             persisted = next
           },
@@ -154,7 +154,7 @@ describe('流程反馈第 6 轮修复回归', () => {
       } as unknown as SandboxOptions,
       log,
     )
-    const r = (built.tmp as any).set({ key: 'k', value: 'v' })
+    const r = (built.relay as any).put({ name: 'k', data: 'v' })
     expect(r.ok).toBe(true)
     expect(log[0].at).toBeTypeOf('number')
     expect(log[0].ms).toBeTypeOf('number')

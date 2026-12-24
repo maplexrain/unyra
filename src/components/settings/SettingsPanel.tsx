@@ -34,9 +34,7 @@ import { t } from '../../i18n'
 import { type SwitchRootResult } from '../../lib/boot'
 import { AppearancePanel } from './AppearancePanel'
 import { DesignPanel } from './DesignPanel'
-import { ReminderPanel } from './ReminderPanel'
-import { NotifyPanel } from './NotifyPanel'
-import { SettingCenterPanel } from './SettingCenterPanel'
+import { ReminderNotifyPanel } from './ReminderNotifyPanel'
 import { PerformancePanel } from './PerformancePanel'
 import type { ScheduleSound } from '../../learn/schedule'
 import InputPanel from '../InputPanel'
@@ -366,33 +364,29 @@ export default function SettingsPanel({
             <h2 className="min-w-0 truncate text-[15px] font-semibold text-ink-strong">
               {tab === 'appearance'
                 ? t('外观')
-                : tab === 'center'
-                  ? t('设置中心')
                 : tab === 'doc-design'
                   ? t('设计')
-                  : tab === 'reminder'
-                  ? t('提醒')
                   : tab === 'notify'
-                    ? t('通知')
-                : tab === 'performance'
-                  ? t('性能')
-                : tab === 'window'
-                  ? t('窗口')
-                  : tab === 'storage'
-                    ? t('数据存储')
-                    : tab === 'migration'
-                      ? t('数据迁移')
-                      : tab === 'plugins'
-                        ? t('插件')
-                      : tab === 'update'
-                      ? t('更新')
-                    : tab === 'about'
-                      ? t('关于')
-                      : tab === 'dev'
-                        ? t('开发者')
-                      : page.view === 'list'
-                        ? t('模型设置')
-                        : t('提供商配置')}
+                    ? t('提醒与通知')
+                    : tab === 'performance'
+                      ? t('性能')
+                      : tab === 'window'
+                        ? t('窗口')
+                        : tab === 'storage'
+                          ? t('数据存储')
+                          : tab === 'migration'
+                            ? t('数据迁移')
+                            : tab === 'plugins'
+                              ? t('插件')
+                              : tab === 'update'
+                                ? t('更新')
+                                : tab === 'about'
+                                  ? t('关于')
+                                  : tab === 'dev'
+                                    ? t('开发者')
+                                    : page.view === 'list'
+                                      ? t('模型设置')
+                                      : t('提供商配置')}
             </h2>
           </div>
 
@@ -477,17 +471,16 @@ export default function SettingsPanel({
           />
         ) : tab === 'doc-design' ? (
           <DesignPanel onToast={onToast} onOpenFile={onOpenFile} />
-        ) : tab === 'center' ? (
-          <SettingCenterPanel />
         ) : tab === 'input' ? (
           <InputPanel onToast={onToast} />
-        ) : tab === 'reminder' ? (
-          <ReminderPanel
-            sound={scheduleSound ?? { preset: 'chime', volume: 0.7 }}
-            onChange={onScheduleSoundChange ?? (() => {})}
-          />
         ) : tab === 'notify' ? (
-          <NotifyPanel settings={agentNotify} onChange={setAgentNotifySettings} onToast={onToast} />
+          <ReminderNotifyPanel
+            sound={scheduleSound ?? { preset: 'chime', volume: 0.7 }}
+            onSoundChange={onScheduleSoundChange ?? (() => {})}
+            notify={agentNotify}
+            onNotifyChange={setAgentNotifySettings}
+            onToast={onToast}
+          />
         ) : tab === 'performance' ? (
           <PerformancePanel onToast={onToast} />
         ) : tab === 'window' ? (

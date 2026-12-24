@@ -1,8 +1,10 @@
 /**
  * Settings → Notifications: how the agent alerts when it sends messages in the background.
  *
- * The alert tone lives on this device only (localStorage, see lib/agentNotify): it is 'how
- * this device calls for attention', not synced with course / goal data. Built-in tones are
+ * Exported in two pieces: `NotifySection` is the content, stacked by the merged
+ * "Reminders & notifications" page; `NotifyPanel` keeps the single-page shape for the setting
+ * module form. The alert tone lives on this device only (localStorage, see lib/agentNotify): it
+ * is 'how this device calls for attention', not synced with course / goal data. Built-in tones are
  * synthesized live with WebAudio; custom audio is played from a local file.
  */
 import { useRef } from 'react'
@@ -19,7 +21,7 @@ import { pane } from '../Pane'
 
 const BUILTIN: Exclude<AgentNotifyPreset, 'custom'>[] = ['pulse', 'chime', 'soft', 'bell']
 
-export function NotifyPanel({
+export function NotifySection({
   settings,
   onChange,
   onToast,
@@ -58,7 +60,7 @@ export function NotifyPanel({
   }
 
   return (
-    <div className={pane(4, true)}>
+    <>
       <div className="flex flex-col gap-2 border-b border-line pb-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <div className="flex items-center gap-2">
@@ -210,6 +212,19 @@ export function NotifyPanel({
           <li>{t('提示音偏好只保存在这台设备，不影响其他电脑。')}</li>
         </ul>
       </section>
+    </>
+  )
+}
+
+/** Standalone page form （设置模块表单复用）：the section plus the usual page padding. */
+export function NotifyPanel(props: {
+  settings: AgentNotifySettings
+  onChange: (patch: Partial<AgentNotifySettings>) => void
+  onToast: (message: string) => void
+}) {
+  return (
+    <div className={pane(4, true)}>
+      <NotifySection {...props} />
     </div>
   )
 }

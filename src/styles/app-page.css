@@ -1,0 +1,113 @@
+/*
+ * Fixed app pages: Settings / Agents / Glossary.
+ *
+ * Those three are one kind of page — top-bar entries, not document tabs — and share one viewport
+ * (workspace/AppPageStage). Switching between two of them pushes flat and full width, the way a
+ * carousel trades one slide for the next: the outgoing page leaves toward the side the incoming
+ * one comes from, both travelling the same direction, so the pair reads as one movement instead
+ * of two cross-fades.
+ *
+ * The stage itself ignores pointers and clips; each page re-enables pointers, otherwise the
+ * empty stage would sit on top of the document body and swallow its clicks.
+ */
+
+.moji-app-page {
+  position: absolute;
+  inset: 0;
+  pointer-events: auto;
+}
+
+/* Idle keep-alive page (only the agents page needs this): out of paint and layout, still mounted */
+.moji-app-page[data-app-page-idle] {
+  display: none;
+}
+
+@keyframes moji-app-page-in-right {
+  from {
+    transform: translate3d(100%, 0, 0);
+  }
+  to {
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes moji-app-page-in-left {
+  from {
+    transform: translate3d(-100%, 0, 0);
+  }
+  to {
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes moji-app-page-out-left {
+  from {
+    transform: translate3d(0, 0, 0);
+  }
+  to {
+    transform: translate3d(-100%, 0, 0);
+  }
+}
+
+@keyframes moji-app-page-out-right {
+  from {
+    transform: translate3d(0, 0, 0);
+  }
+  to {
+    transform: translate3d(100%, 0, 0);
+  }
+}
+
+/* 300ms matches APP_PAGE_SLIDE_MS in AppPageStage.tsx */
+.moji-app-page-in-right {
+  animation: moji-app-page-in-right 300ms cubic-bezier(0.22, 0.61, 0.36, 1) both;
+  will-change: transform;
+}
+
+.moji-app-page-in-left {
+  animation: moji-app-page-in-left 300ms cubic-bezier(0.22, 0.61, 0.36, 1) both;
+  will-change: transform;
+}
+
+/* A page on its way out is scenery: a click landing on it would hit a page the user just left */
+.moji-app-page-out-left {
+  animation: moji-app-page-out-left 300ms cubic-bezier(0.22, 0.61, 0.36, 1) forwards;
+  will-change: transform;
+  pointer-events: none;
+}
+
+.moji-app-page-out-right {
+  animation: moji-app-page-out-right 300ms cubic-bezier(0.22, 0.61, 0.36, 1) forwards;
+  will-change: transform;
+  pointer-events: none;
+}
+
+/* Reduced motion: no travel, and the outgoing page must yield at once — otherwise it would sit
+   in place above the incoming one for the length of the timer */
+@media (prefers-reduced-motion: reduce) {
+  .moji-app-page-in-right,
+  .moji-app-page-in-left {
+    animation: none;
+  }
+
+  .moji-app-page-out-left,
+  .moji-app-page-out-right {
+    animation: none;
+    visibility: hidden;
+  }
+}
+
+/*
+ * Side-pane shape ([data-doc-split], see workspace.css): the stage still spans the whole cell,
+ * but only the left column belongs to the app page — the right column is the side pane's own
+ * document tab. A clickable full-width panel would sit above that document and swallow every
+ * click on it (open buttons, toolbar, text selection), so the panel itself ignores pointers and
+ * the chat layer re-enables them inside the left column only.
+ */
+[data-doc-split] [data-app-page-stage] .moji-app-page {
+  pointer-events: none;
+}
+
+[data-doc-split] [data-app-page-stage] .moji-app-page .moji-chat-layer[data-doc-left] {
+  pointer-events: auto;
+}

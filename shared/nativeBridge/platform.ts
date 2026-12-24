@@ -131,6 +131,7 @@ export function createPlatformBridge(ops: BridgeOps): Pick<
     ? {
         open: (): Promise<ExamOpenResult> => Promise.resolve({ ok: true, reused: true }),
         push: () => {},
+        command: () => {},
         close: () => {},
         onEvent: () => () => {},
         onClosed: () => () => {},
@@ -138,6 +139,7 @@ export function createPlatformBridge(ops: BridgeOps): Pick<
     : {
         open: (payload) => call('exam:open', payload),
         push: (payload) => send('exam:push', payload),
+        command: (payload) => send('exam:command', payload),
         close: () => send('exam:close'),
         onEvent: (cb) => on('exam:windowEvent', cb),
         onClosed: (cb) => on<[{ reason: string }]>('exam:windowClosed', cb),
@@ -151,6 +153,7 @@ export function createPlatformBridge(ops: BridgeOps): Pick<
         emit: () => {},
         getInitialState: () => Promise.resolve(null),
         onState: () => () => {},
+        onCommand: () => () => {},
         onConfirmClose: () => () => {},
         setFullscreen: () => {},
         allowClose: () => {},
@@ -159,6 +162,7 @@ export function createPlatformBridge(ops: BridgeOps): Pick<
         emit: (payload) => send('exam:emit', payload),
         getInitialState: () => call('exam:getInitialState'),
         onState: (cb) => on('exam:state', cb),
+        onCommand: (cb) => on('exam:command', cb),
         onConfirmClose: (cb) => on('exam:confirmClose', cb),
         setFullscreen: (onState) => send('exam:fullscreen', onState === true),
         allowClose: () => send('exam:allowClose'),

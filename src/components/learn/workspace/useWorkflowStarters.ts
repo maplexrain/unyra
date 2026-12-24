@@ -151,6 +151,7 @@ export function useWorkflowStarters(deps: WorkflowStartersDeps) {
       : (superdocs.find((d) => superdocCharsOf(d) === 0)?.id ?? undefined)
     agent.runWorkflow('superlab', {
       nodeId: target.id,
+      claimNodeId: shellUuid ?? target.id,
       params: { target: target.id, ...(shellUuid ? { shell: shellUuid } : {}) },
     })
     onToast(t('已启动超级实验室：分发器会按认领关系派给承接 Agent，确认表单在角色阵容里'))
@@ -172,7 +173,7 @@ export function useWorkflowStarters(deps: WorkflowStartersDeps) {
       onOpenSettings()
       return
     }
-    agent.runWorkflow('outline', { nodeId: target.id, params: { target: target.id } })
+    agent.runWorkflow('outline', { nodeId: target.id, claimNodeId: target.id, params: { target: target.id } })
     onToast(t('已请导师规划「{0}」的大纲，大纲页会随写入更新', target.title))
   }
 
@@ -211,6 +212,7 @@ export function useWorkflowStarters(deps: WorkflowStartersDeps) {
     }
     agent.runWorkflow('classroom', {
       nodeId: docId,
+      claimNodeId: classroom.id,
       params: { docId, classroomId: classroom.id },
     })
     onToast(t('已为课堂启动课件生成工作流，设计师正在规划连续播放的画面与讲解…'))

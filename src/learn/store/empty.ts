@@ -12,7 +12,7 @@ export function emptyLearnStore(): LearnStore {
     edges: [],
     goals: [],
     conversations: [],
-    tmp: {},
+    relay: {},
     resources: {},
     // Memory store: long-term cross-goal, work per goal (see learn/memory); an empty store means both sides empty
     memory: emptyMemoryStore(),

@@ -60,8 +60,8 @@ export interface WorkTurnConfig {
    * role's current node and cannot be reused; when the work node differs or the turn starts with no node, rebuild here by work.nodeId.
    */
   examFor?: (nodeId: string) => SandboxOptions['exam']
-  /** Build the tmp scope fresh for the work's bound node; falls back to the role-turn's when not injected. The optional workId lets the host isolate concurrent works in the same goal. */
-  tmpFor?: (nodeId: string, workId?: string) => SandboxOptions['tmp']
+  /** 数据中转站视图：目标级共享，因此只需把日志里的操作者换成该 work 的身份；未注入时沿用角色层那份 */
+  relayFor?: (workId: string) => SandboxOptions['relay']
   /** API groups added beyond the work's built-in face (see AgentProfile.apiAdditions) */
   apiAdditions?: readonly string[]
 }

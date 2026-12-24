@@ -28,6 +28,19 @@ export const goalId = 'g1'
 export const rootId = 'n1'
 export const childId = 'n2'
 
+/**
+ * The JSON payload of an execute receipt.
+ *
+ * A receipt is `result` + `\n\n` + a plain-language tail that starts with the "Run took …" line (see
+ * whatHappened in src/agent/sandbox/execute.ts). Probes must cut at that separator rather than at a
+ * fixed marker word: the tail's wording is user/model-facing and has already been reworded once, which
+ * silently turned every receipt into unparsable text (`slice(0, -1)` keeps the tail).
+ */
+export function jsonOf(reply: { content: string }): unknown {
+  const at = reply.content.search(/\n\n(Run took |Calls this run)/)
+  return JSON.parse(at >= 0 ? reply.content.slice(0, at) : reply.content)
+}
+
 export function baseStore(): LearnStore {
   return {
     version: 2,
@@ -55,7 +68,7 @@ export function baseStore(): LearnStore {
     ],
     goals: [{ id: goalId, title: '微积分', rootNodeId: rootId, question: '我想弄懂微积分', createdAt: NOW, updatedAt: NOW }],
     conversations: [{ id: 'c1', goalId, messages: [], createdAt: NOW, updatedAt: NOW }],
-    tmp: {},
+    relay: {},
     resources: {},
     activeGoalId: goalId,
     activeNodeId: rootId,
@@ -180,5 +193,6 @@ export function staticStore(): LearnStore {
   s = addResource(s, goalId, makeResource({ uuid: MD_UUID, name: '公式速查', ext: 'md', bytes: 40, now: NOW }))
   return s
 }
+
 
 

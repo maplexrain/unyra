@@ -30,7 +30,7 @@ const store = (): LearnStore => ({
   goals: [{ id: 'g1', rootNodeId: 'r', question: 'q', createdAt: AT, updatedAt: AT }],
   conversations: [],
   exams: [],
-  tmp: {},
+  relay: {},
   resources: {},
   activeGoalId: null,
   activeNodeId: null,
@@ -162,3 +162,4 @@ describe('methodSignature：回执要告诉模型「调用时别再传 api」', 
     expect(sig.callWith).toBe('method.call("加一", n)')
   })
 })
+

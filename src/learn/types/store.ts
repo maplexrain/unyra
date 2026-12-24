@@ -14,6 +14,7 @@ import type { MemoryStore } from './memory'
 import type { WorkflowBook } from './workflow'
 import type { GoalKnowledgeItem } from './knowledge'
 import type { MethodStore } from './node'
+import type { RelayStore } from './relay'
 import type { GoalRecord, NodeEdge, NodeRecord } from '../v4/types'
 
 export interface LearnStore {
@@ -26,7 +27,8 @@ export interface LearnStore {
   goals: GoalRecord[]
   knowledge?: Record<string, GoalKnowledgeItem[]>
   conversations: Conversation[]
-  tmp: TmpStore
+  /** 数据中转站：goalId → (name → record)，目标内全 agent 共享（见 lib/relayStore） */
+  relay: RelayStore
   memory?: MemoryStore
   methods?: MethodStore
   workflows?: WorkflowBook
@@ -48,11 +50,3 @@ export interface LearnStore {
 }
 
 export type DocScroll = Record<string, number>
-
-export interface TmpEntry {
-  value: unknown
-  expiresAt: number
-  createdAt: number
-}
-
-export type TmpStore = Record<string, Record<string, TmpEntry>>

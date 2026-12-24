@@ -350,8 +350,7 @@ export function deleteNode(state: V4GraphSlice, id: string): DeleteResult {
 
   const positions = { ...state.positions }
   delete positions[id]
-  const tmp = { ...state.tmp }
-  delete tmp[id]
+  // 数据中转站是目标级的，删节点不动它（只有删目标才清空，见 goalOps）
   const docScroll = { ...state.docScroll }
   delete docScroll[id]
 
@@ -374,7 +373,7 @@ export function deleteNode(state: V4GraphSlice, id: string): DeleteResult {
 
   return {
     ok: true,
-    state: { ...state, goals, nodes, edges, positions, tmp, drafts, docScroll, favorites, knowledge },
+    state: { ...state, goals, nodes, edges, positions, drafts, docScroll, favorites, knowledge },
     snapshot,
   }
 }

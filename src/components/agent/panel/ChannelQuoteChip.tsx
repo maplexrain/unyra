@@ -8,6 +8,7 @@
  */
 import { CornerDownRight, Quote } from 'lucide-react'
 import { t } from '../../../i18n'
+import { workflowDispatchOf } from './workflowDispatch'
 
 export interface ChannelQuoteInfo {
   fromName: string
@@ -21,6 +22,13 @@ export function quoteInfoOf(m: {
   setting?: unknown
   attachments?: { images?: unknown[]; files?: unknown[] }
 }): ChannelQuoteInfo {
+  const dispatch = workflowDispatchOf(m.text)
+  if (dispatch) {
+    return {
+      fromName: m.from.name,
+      text: dispatch.label ? t('已触发工作流「{0}」', dispatch.label) : t('已触发工作流'),
+    }
+  }
   const compact = m.text.replace(/\s+/g, ' ').trim()
   const short = compact.length > 88 ? compact.slice(0, 88) + '…' : compact
   const fallback = m.setting

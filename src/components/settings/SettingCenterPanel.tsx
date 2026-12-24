@@ -2,6 +2,11 @@
  * Settings → Setting center: every setting module registered in src/settings (the same
  * registry the agent calls through api.setting.*) is listed here with its stable id, the
  * callable interface signature, current values, and its own form component.
+ *
+ * Currently **hidden**: it is not listed in tabs.ts, and SettingsPanel has no branch for it.
+ * Each module keeps its own named page (provider / appearance / reminder / notify / …), so the
+ * center was a duplicate index; the registry itself stays live because api.setting.* reads it.
+ * To bring the page back, add the tab to ALL_TABS and a `<SettingCenterPanel />` branch.
  */
 import { SlidersHorizontal } from 'lucide-react'
 import { listSettingModules, settingModuleSignature } from '../../settings'

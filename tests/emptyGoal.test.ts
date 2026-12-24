@@ -37,7 +37,7 @@ describe('空学习目标持久化与画布派生', () => {
     const raw = {
       nodes: {}, edges: [], goals: [{ id: goalId, title: '深入理解计算机系统', question: '深入理解计算机系统', rootNodeId: null, createdAt: now, updatedAt: now }],
       conversations: [{ id: 'conv-empty-1', goalId, messages: [], createdAt: now, updatedAt: now }],
-      tmp: {}, resources: {}, activeGoalId: goalId, activeNodeId: null, activeConversationId: 'conv-empty-1',
+      relay: {}, resources: {}, activeGoalId: goalId, activeNodeId: null, activeConversationId: 'conv-empty-1',
     }
     const restored = normalizeLearnStore(raw)
     expect(restored).not.toBeNull()
@@ -62,7 +62,7 @@ describe('空学习目标持久化与画布派生', () => {
         },
       ],
       conversations: [],
-      tmp: {},
+      relay: {},
       resources: {},
       activeGoalId: goalId,
       activeNodeId: null,
@@ -151,7 +151,7 @@ describe('空学习目标持久化与画布派生', () => {
           updatedAt: 0,
         },
       ],
-      tmp: {},
+      relay: {},
       resources: {},
       activeGoalId: goalId,
       activeNodeId: null,
@@ -205,7 +205,7 @@ describe('空学习目标持久化与画布派生', () => {
           updatedAt: 0,
         },
       ],
-      tmp: {},
+      relay: {},
       resources: {},
       activeGoalId: goalId,
       activeNodeId: null,
@@ -263,7 +263,7 @@ describe('空学习目标持久化与画布派生', () => {
         },
       ],
       conversations: [],
-      tmp: {},
+      relay: {},
       resources: {},
       activeGoalId: goalId,
       activeNodeId: 'n-free-1',
@@ -299,7 +299,7 @@ describe('空学习目标持久化与画布派生', () => {
         },
       ],
       conversations: [],
-      tmp: {},
+      relay: {},
       resources: {},
       activeGoalId: goalId,
       activeNodeId: null,
@@ -331,7 +331,7 @@ describe('空学习目标持久化与画布派生', () => {
         { id: 'other', title: '别的目标', question: '别的目标', rootNodeId: 'n-other-goal', createdAt: 0, updatedAt: 0 },
       ],
       conversations: [],
-      tmp: {},
+      relay: {},
       resources: {},
       activeGoalId: collided,
       activeNodeId: collided,
@@ -379,7 +379,7 @@ describe('空学习目标持久化与画布派生', () => {
       edges: [],
       goals: [{ id: goalId, title: '目标', question: '目标', rootNodeId: 'node-root', createdAt: 0, updatedAt: 0 }],
       conversations: [],
-      tmp: {},
+      relay: {},
       resources: {},
       activeGoalId: goalId,
       activeNodeId: 'node-root',
@@ -428,7 +428,7 @@ describe('空学习目标持久化与画布派生', () => {
           updatedAt: 10,
         },
       ],
-      tmp: {},
+      relay: {},
       resources: {},
       activeGoalId: goalId,
       activeNodeId: null,
@@ -460,3 +460,4 @@ describe('空学习目标持久化与画布派生', () => {
     expect(undone.store.conversations).toHaveLength(1)
   })
 })
+

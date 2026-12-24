@@ -166,6 +166,7 @@ describe('useWorkflowStarters: startOutline', () => {
 
     expect(runWorkflow).toHaveBeenCalledWith('classroom', {
       nodeId: 'd1',
+      claimNodeId: 'f1',
       params: { docId: 'd1', classroomId: 'f1' },
     })
   })

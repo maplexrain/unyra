@@ -8,7 +8,7 @@
  * workspace/static plus externally user-approved directories, with checkPathPermission
  * re-checking on the main process side. Read/write is now fully open: after path resolution,
  * direct IO. To read or write app data, use the matching group's api yourself (node data via
- * node, temp variables via tmp…), but files.* no longer blocks you — blocking only forces
+ * node, shared hand-off data via relay…), but files.* no longer blocks you — blocking only forces
  * the model to detour, costing an extra round for nothing.
  *
  * The two that remain are **data integrity**, not permission: system core state such as
@@ -481,13 +481,45 @@ export function installFiles(api: Record<string, unknown>, opts: SandboxOptions,
     const nf = getNativeFiles()
     if (!nf) return { ok: false, error: 'No native file channel available; download has nowhere to save' }
     try {
-      const res = await fetch(rawUrl)
-      if (!res.ok) return { ok: false, error: 'Download failed: HTTP ' + res.status }
+      /*
+       * Bounded fetch: without a timeout a dead link can hang until execute's outer 15 s cut,
+       * which looks like "execute timed out" and hides which URL was at fault. 12 s leaves room
+       * for the structured receipt to come back.
+       */
+      const res = await fetch(rawUrl, { signal: AbortSignal.timeout(12_000) })
+      if (!res.ok) {
+        return {
+          ok: false,
+          code: 'DOWNLOAD_HTTP',
+          status: res.status,
+          url: rawUrl,
+          error:
+            'Download failed: HTTP ' +
+            res.status +
+            ' for ' +
+            rawUrl +
+            '. The link may need a browser session or no longer exist — do not retry the same guessed URL; use a URL returned by search, or cite the page as a web source instead.',
+        }
+      }
       const buf = new Uint8Array(await res.arrayBuffer())
       const write = await nf.write(p, toBase64(buf), { encoding: 'base64', overwrite: true })
       return { ...write, bytes: buf.length, url: rawUrl }
     } catch (e) {
-      return { ok: false, error: e instanceof Error ? e.message : String(e) }
+      const message = e instanceof Error ? e.message : String(e)
+      const timedOut = e instanceof Error && (e.name === 'TimeoutError' || /timed? ?out|aborted/i.test(message))
+      return {
+        ok: false,
+        code: timedOut ? 'DOWNLOAD_TIMEOUT' : 'DOWNLOAD_FAILED',
+        url: rawUrl,
+        ...(timedOut ? { timeoutMs: 12_000 } : {}),
+        error:
+          'Download failed: ' +
+          message +
+          (timedOut
+            ? ' (no response within 12 s).'
+            : ' (network / TLS / host refused the request).') +
+          ' Do not retry the same URL blindly: verify it came from search results, or keep the source as a web citation.',
+      }
     }
   }, log)
 
@@ -585,3 +617,4 @@ export function installFiles(api: Record<string, unknown>, opts: SandboxOptions,
     return res
   }, log)
 }
+
