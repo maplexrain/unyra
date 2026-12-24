@@ -55,7 +55,7 @@ agentWorkflow:
     content-generation action is dispatched."
   params:
     - name: spec
-      description: Content-generation spec id (superdoc, classroom, exam)
+      description: Content-generation spec id (superdoc, classroom, exam, openbook)
     - name: node
       description: Target file node id; generated content is written back to the same
         file this node points to
@@ -69,7 +69,7 @@ agentWorkflow:
     - 'Load live state and documentation: concurrently call task.list / node.get({{node}}) /
       userInfo.get; read @unyra/agents/examiner/skills/content-generation/SKILL.md and
       @unyra/agents/examiner/skills/content-generation/references/{{spec}}.md once, then write the live data.url, viewer type, existing shell
-      attributes (for exams: examKind/level/minutes), and key constraints into api.tmp.
+      attributes (for exams: examKind/level/minutes), and key constraints into api.relay.
       When {{doc}} is not "none", read that upstream teaching document once as source context;
       for classroom / superdoc with no source, follow parentId upward to the nearest doc with
       non-empty data.teaching.'

@@ -20,7 +20,7 @@
  * table a person sees is only its projection. Hand-editing the HTML body does not change the data
  * (to change it, edit the JSON or use the API to change the tree).
  */
-import type { Exam, ExamAttempt, ExamQuestion, ExamResultItem } from './types'
+import type { Exam, ExamAttempt, ExamMatchError, ExamQuestion, ExamResultItem } from './types'
 import { attemptScore } from './view'
 import { examTotalPoints } from './grade'
 import { getLocale, t } from '../../i18n'
@@ -77,6 +77,8 @@ export interface AttemptDoc {
   endedAt?: number
   overtimeMs?: number
   forceSubmit: boolean
+  /** Open-book matching mistakes (wrong material picks / manual entries); kept with the attempt so a reload still records them */
+  matchErrors?: ExamMatchError[]
   handwrittenImages?: string[]
   summary?: string
   passed?: boolean
@@ -137,6 +139,7 @@ export function buildAttemptDoc(exam: Exam, attempt: ExamAttempt): AttemptDoc {
     ...(attempt.endedAt ? { endedAt: attempt.endedAt } : {}),
     ...(attempt.overtimeMs ? { overtimeMs: attempt.overtimeMs } : {}),
     forceSubmit: attempt.forceSubmit,
+    ...(attempt.matchErrors?.length ? { matchErrors: attempt.matchErrors } : {}),
     ...(attempt.handwrittenImages?.length ? { handwrittenImages: attempt.handwrittenImages } : {}),
     ...(attempt.summary ? { summary: attempt.summary } : {}),
     ...(attempt.passed !== undefined ? { passed: attempt.passed } : {}),
@@ -215,6 +218,7 @@ export function attemptFromAttemptDoc(doc: AttemptDoc): ExamAttempt {
     ),
     blurs: [],
     forceSubmit: doc.forceSubmit,
+    ...(doc.matchErrors?.length ? { matchErrors: doc.matchErrors } : {}),
     ...(doc.overtimeMs ? { overtimeMs: doc.overtimeMs } : {}),
     ...(doc.handwrittenImages?.length ? { handwrittenImages: doc.handwrittenImages } : {}),
     ...(results.length ? { results } : {}),
@@ -559,6 +563,7 @@ export function attemptDocToHtml(doc: AttemptDoc): string {
     <span>${esc(t('开考 {0}', clockOf(doc.startedAt)))}</span>
     ${doc.endedAt ? `<span>${esc(t('结束 {0}', clockOf(doc.endedAt)))}</span>` : ''}
     <span>${esc(t('得分'))} <b>${doc.score}/${doc.total}</b></span>
+    ${doc.matchErrors?.length ? `<span>${esc(t('匹配错误'))} <b>${doc.matchErrors.length}</b></span>` : ''}
     ${doc.passed !== undefined ? `<span>${esc(t(doc.passed ? '已完全掌握' : '尚未完全掌握'))}</span>` : ''}
   </div>
   ${summary}

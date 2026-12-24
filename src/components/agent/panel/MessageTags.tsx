@@ -1,6 +1,7 @@
 /**
- * Message tags attached via `chat.send.tags`: small pills rendered in the message header or
- * stacked-card face. Tags are normalized at display time too, so legacy/raw messages stay safe.
+ * Message tags attached via `chat.send.tags`: small pills rendered **below the message body**
+ * (and on the stacked-card face under its body). Tags are normalized at display time too, so
+ * legacy/raw messages stay safe.
  */
 import { t } from '../../../i18n'
 import { normalizeMessageTags } from '../../../agent/roleWork/messageTags'

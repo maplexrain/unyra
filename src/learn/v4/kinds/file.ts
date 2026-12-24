@@ -93,7 +93,7 @@ function viewerMetaOf(
       ? Math.max(0, Math.floor(raw.attempts))
       : prev?.attempts
   const examKind =
-    raw.examKind === 'quiz' || raw.examKind === 'test' || raw.examKind === 'exam'
+    raw.examKind === 'quiz' || raw.examKind === 'test' || raw.examKind === 'exam' || raw.examKind === 'openbook'
       ? raw.examKind
       : prev?.examKind
   const level =
@@ -289,7 +289,7 @@ export const fileKindSpec: NodeKindSpec<'file'> = {
   },
 
   agentDoc: {
-    summary: 'File node — reference card for a local file or web page; can attach under a document or serve as parent of an outline/document. .html files under files can use viewer superdoc, .lesson.xml uses viewer classroom, .exam.xml uses viewer exam (create exams via api.exam.create). Before generating content for an empty file, read the content-generation skill references for the format and write back to the same file rather than creating a new node.',
+    summary: 'File node — reference card for a local file or web page; can attach under a document or serve as parent of an outline/document. .html files under files can use viewer superdoc, .lesson.xml uses viewer classroom, .exam.xml uses viewer exam, .open.exam.xml is an open-book exam (fill-only, answers are material text; create via api.exam.create with kind "openbook"). Before generating content for an empty file, read the content-generation skill references for the format and write back to the same file rather than creating a new node.',
     createFields: 'title, data.fileKind (local|web), data.url (@files/… for local; http(s) for web), data.viewer (optional superdoc|classroom|exam)',
     updateFields: 'title, data.url, data.viewer, data.viewerMeta, data.contentEmpty (ordinary file shells only), data.domFilter, data.pureMode, data.cachedContent (whitelist/blacklist not exposed to the model); data.exam is a read-only cache synced from .exam.xml by the canvas — do not write it',
   },

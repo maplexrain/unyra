@@ -177,6 +177,21 @@ export async function pickRoot(): Promise<{ ok: boolean; canceled?: boolean; roo
   return r
 }
 
+/**
+ * A file that kept its byte length but lost its content: every byte is 0x00.
+ *
+ * That is not a JSON/encoding bug but the signature of an unclean shutdown — NTFS committed the
+ * file's size/allocation from the journal while the data blocks never reached the disk (see the
+ * fsync note in electron/storage/files.ts). Reading it as "" would silently replace the user's
+ * document with a blank one, and every later parse error would look like a syntax bug; detect it
+ * once, say what it is, and let callers treat the file as missing so it can be rebuilt.
+ *
+ * No JSON, YAML or Markdown file legitimately starts with NUL, so the first byte is enough.
+ */
+export function isZeroFilled(text: string): boolean {
+  return text.length > 0 && text.charCodeAt(0) === 0
+}
+
 /** Read text; null if absent */
 export async function readText(rel: string): Promise<string | null> {
   try {
@@ -185,6 +200,10 @@ export async function readText(rel: string): Promise<string | null> {
     const res = await read(rel)
     if (!res.ok) {
       console.warn('[storage] 读取失败：', rel, res.error)
+      return null
+    }
+    if (res.content && isZeroFilled(res.content)) {
+      console.warn('[storage] 文件内容全为 0（疑似异常关机/掉电未落盘，按空文件处理）：', rel)
       return null
     }
     return res.content

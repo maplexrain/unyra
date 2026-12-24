@@ -30,6 +30,12 @@ export function resolveExamMinutes(
   questionCount: number,
 ): { ok: true; minutes: number } | { ok: false; message: string } {
   if (kind === 'quiz') return { ok: true, minutes: 0 }
+  // Open-book paper is untimed by default (0). A positive limit is allowed, but still respects
+  // the same floor as a closed-book paper so a generated paper cannot accidentally get a
+  // impossible limit.
+  if (kind === 'openbook' && (raw === undefined || raw === null || raw === '' || Number(raw) === 0)) {
+    return { ok: true, minutes: 0 }
+  }
   const floor = examMinutesFloor(questionCount)
   const n = typeof raw === 'number' ? raw : Number(raw)
   if (!Number.isFinite(n) || n <= 0) {
@@ -38,7 +44,8 @@ export function resolveExamMinutes(
       message:
         'This exam needs a time limit: minutes must be an integer number of minutes. The minimum is question count × ' + EXAM_MINUTES_PER_QUESTION + ' = ' +
         floor + ' minutes (' + questionCount + ' questions) — that is only the floor; estimate carefully by question count and difficulty ' +
-        '(allow extra time for questions requiring work or calculation). Quizzes (kind: "quiz") do not need minutes: they are untimed.',
+        '(allow extra time for questions requiring work or calculation). Quizzes (kind: "quiz") do not need minutes: they are untimed. ' +
+        'Open-book papers (kind: "openbook") are also untimed by default; write 0 or omit minutes.',
     }
   }
   const minutes = Math.round(n)
@@ -55,17 +62,18 @@ export function resolveExamMinutes(
 
 /** Fallback time limit for loading / migration: old papers have no minutes, backfill 1.5× the floor */
 export function fallbackMinutes(kind: ExamKind, questionCount: number): number {
-  if (kind === 'quiz') return 0
+  if (kind === 'quiz' || kind === 'openbook') return 0
   return Math.max(EXAM_MINUTES_PER_QUESTION, Math.ceil(examMinutesFloor(questionCount) * 1.5))
 }
 
-export const EXAM_KINDS: ExamKind[] = ['quiz', 'test', 'exam']
+export const EXAM_KINDS: ExamKind[] = ['quiz', 'test', 'exam', 'openbook']
 export const EXAM_LEVELS: ExamLevel[] = ['easy', 'medium', 'hard', 'extreme']
 
 export const EXAM_KIND_LABEL: Record<ExamKind, string> = {
   quiz: '随堂小测',
   test: '小考',
   exam: '大考',
+  openbook: '开卷考试',
 }
 
 /** Question-count scale per kind (written into the prompt for the Agent to gauge) */
@@ -73,6 +81,7 @@ export const EXAM_KIND_SIZE: Record<ExamKind, string> = {
   quiz: '10 题左右',
   test: '20~30 题',
   exam: '40 题以上',
+  openbook: '10~20 题',
 }
 
 export const EXAM_LEVEL_LABEL: Record<ExamLevel, string> = {
@@ -197,6 +206,8 @@ export interface AttemptBrief {
   /** Screen-blur count and total duration */
   blurCount: number
   blurMs: number
+  /** Open-book only: material picks that did not match the active blank (zero for closed-book) */
+  matchErrorCount: number
   /** Score after grading; null when not graded */
   score: number | null
   total: number
@@ -218,6 +229,7 @@ export function attemptBrief(exam: Exam, attempt: ExamAttempt, now = Date.now())
     overtimeInputs: attempt.inputs.filter((x) => x.overtime).length,
     blurCount: blurs.length,
     blurMs: blurs.reduce((s, b) => s + b.ms, 0),
+    matchErrorCount: (attempt.matchErrors ?? []).length,
     score: attempt.results ? attemptScore(attempt) : null,
     total: examTotalPoints(exam),
     answered: exam.questions.filter((q) => hasAnswerValue(attempt.answers.find((x) => x.questionId === q.id))).length,
@@ -292,8 +304,8 @@ export function examReadPayload(input: {
       note:
         'This knowledge point has no exams yet. To create one: api.node.create({ kind: \'exam\', title, parentId: nodeUuid }) to get a uuid, ' +
         'then await api.node.update(uuid, { data: { examKind, level, minutes, questions } }) (see api.node.help(\'exam\') for question format). ' +
-        'examKind accepts quiz (untimed) / test / exam; minutes is the limit (minutes), ' +
-        'must be at least question count × ' + EXAM_MINUTES_PER_QUESTION + '; omit it for quizzes. ' +
+        'examKind accepts quiz (untimed) / test / exam / openbook (fill-only, untimed by default, answers are verbatim material snippets); minutes is the limit (minutes), ' +
+        'must be at least question count × ' + EXAM_MINUTES_PER_QUESTION + '; omit it for quizzes and open-book papers. ' +
         'If you do not know the user\'s preferred kind or difficulty yet, ask once with api.ask instead of deciding for them.',
     })
   }
@@ -361,6 +373,7 @@ export function examReadPayload(input: {
       ...(b.score === null ? {} : { score: b.score + '/' + b.total }),
       ...(b.overtimeMs > 0 ? { overtimeMin: Math.round(b.overtimeMs / 60_000) } : {}),
       ...(b.blurCount ? { blurCount: b.blurCount, blurMin: Math.round(b.blurMs / 60_000) } : {}),
+      ...(b.matchErrorCount ? { matchErrorCount: b.matchErrorCount } : {}),
       ...(weak.length ? { weak: weak.map((w) => w.stem.replace(/\s+/g, ' ').slice(0, 40)) } : {}),
     }
   })

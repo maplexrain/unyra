@@ -37,15 +37,10 @@ export type {
   NodeEdge,
   GoalRecord,
 } from './model'
+import type { RelayStore } from '../types/relay'
 
 
 /** Slender state tied to node lifecycle (the things cleaned up in one pass when a node is deleted) */
-export interface TmpValue {
-  value: unknown
-  createdAt: number
-  expiresAt: number
-}
-
 export interface DraftEntry {
   /** Node the body belongs to (cleanup basis) */
   nodeId: string
@@ -88,7 +83,8 @@ export interface V4GraphSlice extends V4GraphCore {
   positions: Record<string, { x: number; y: number }>
   /** Key = goalId; the default / never-selected goal is treated as folded */
   layoutModes?: Record<string, LayoutMode>
-  tmp: Record<string, Record<string, TmpValue>>
+  /** 数据中转站：goalId → (name → record)；目标级共享，不随节点删除清空 */
+  relay: RelayStore
   /** Key = draft id, value is the body draft (carries nodeId for cleanup on node deletion) */
   drafts: Record<string, DraftEntry>
   /** Key = node id */

@@ -35,13 +35,14 @@ export function nodeKindTable(): string {
 export function nodeApiGroupSpec(): { intro: string; usage: string; example: string; apis: NodeApiSeed[] } {
   const table = nodeKindTable()
   return {
-    intro: 'Flat node channel: list the whole graph / search title, body, and tags by regex → get(id) for one node (data + upstream/downstream) → create / update / edit / delete / link / unlink / groupAdd / groupRemove; help(kind) looks up fields on demand.',
+    intro: 'Flat node channel: list the whole graph / search title, body, and tags by regex → get(id) for one node (data + upstream/downstream) → claim / release for exclusive editing → create / update / edit / delete / link / unlink / groupAdd / groupRemove; help(kind) looks up fields on demand.',
     usage: `Nodes are the entire skeleton of learning data: doc / exam / superdoc / video / directory / file / web / classroom / group.
 9 types are isomorphic: one id, one title, optional tags array, one data, and all relations are edges (no nested arrays, no object facade).
 
 ${table}
 
 Rules:
+- Claim before writing: \`node.claim(id)\` → write → \`node.release(id)\`. A claim is exclusive: while another agent holds it, reads and writes return \`NODE_CLAIMED\` with the holder's name; ask that agent in private chat instead of retrying. Reads never claim. System buttons (canvas "generate content", concept child doc, outline/classroom/superdoc dispatch) claim for the dispatched agent automatically — do not re-claim, but always release when done.
 - tags is a generic field: every type can carry a string array (e.g. ['math', 'review']); written by create / update({ tags }), cleared by update({ tags: [] }); node.search matches title, body, and tags together.
 - Chapters attach directly to the parent doc: a chapter doc sets \`doc.parentId = parent doc id\` to become a child doc; all hierarchy is expressed with doc child documents.
 - Sibling order is not an edge: creation order and canvas layout express learning order; never use \`node.link\` to chain sibling chapters sequentially (chapter 0 → chapter 1) — only explicit cross-branch prerequisites get edges.
@@ -60,7 +61,7 @@ await api.node.update(doc.id, { data: { teaching: view.data.teaching + '\\n\\n##
         name: 'list',
         signature: 'node.list({ kind?, goalId?, detached? }?)',
         summary: 'List the whole graph (current goal by default)',
-        usage: 'Returns { ok, goalId, goalTitle, rootNodeId, rootPolicy, count, nodes }; each item { id, kind, title, tags?, goalId, isRoot, isGoalRoot, detached, parentIds, childIds, teachingLength?, hasTeaching? }. doc\'s teachingLength / hasTeaching are body summaries — no need to get each one to check emptiness. kind filters one type; detached:true shows only detached nodes, false only nodes with a parent. \`rootNodeId\` null is normal for a new goal; \`isRoot\` is legacy compatibility only — new goals have no entry doc.',
+        usage: 'Returns { ok, goalId, goalTitle, rootNodeId, rootPolicy, count, nodes }; each item { id, kind, title, tags?, claim?, goalId, isRoot, isGoalRoot, detached, parentIds, childIds, teachingLength?, hasTeaching? }. doc\'s teachingLength / hasTeaching are body summaries — no need to get each one to check emptiness. kind filters one type; detached:true shows only detached nodes, false only nodes with a parent. claim shows the exclusive editor. \`rootNodeId\` null is normal for a new goal; \`isRoot\` is legacy compatibility only — new goals have no entry doc.',
         example: `const docs = await api.node.list({ kind: 'doc' })`,
         params: 'kind?: one of 9 types; goalId?: current goal by default; detached?: boolean',
         returns: '{ ok, goalId, goalTitle, rootNodeId, rootPolicy, count, nodes: NodeLite[] }',
@@ -70,7 +71,7 @@ await api.node.update(doc.id, { data: { teaching: view.data.teaching + '\\n\\n##
         name: 'search',
         signature: 'node.search(pattern | { pattern, flags?, kind?, goalId?, detached? })',
         summary: 'Regex search node titles, bodies, and tags',
-        usage: 'pattern is a regex string (also accepts /…/ literals); default flags=i; g / y are ignored to avoid unstable results. Searches title, readable body, and tags across all nodes in the current goal; returns { goalId, count, nodes }; each item is NodeLite plus matchedFields (title / content / tags) and snippet for content hits. kind / detached / goalId narrow the scope; use node.get(uuid) for full content.',
+        usage: 'pattern is a regex string (also accepts /…/ literals); default flags=i; g / y are ignored to avoid unstable results. Searches title, readable body, and tags across all nodes in the current goal; returns { goalId, count, nodes }; each item is NodeLite plus matchedFields (title / content / tags) and snippet for content hits. Nodes claimed by another agent are excluded so their body does not leak. kind / detached / goalId narrow the scope; use node.get(uuid) for full content.',
         example: `const hits = await api.node.search('limit|derivative', { kind: 'doc' })\nconst tagged = await api.node.search('review', { flags: 'i' })`,
         params: 'pattern: regex string; flags?: default i; kind?: one of 9 types; goalId?: current goal by default; detached?: boolean',
         returns: '{ ok, goalId, pattern, flags, count, nodes: Array<NodeLite & { matchedFields: string[], snippet?: string }> }',
@@ -81,12 +82,12 @@ await api.node.update(doc.id, { data: { teaching: view.data.teaching + '\\n\\n##
         signature: 'node.get(id)',
         summary: 'Full view of one node (data plus upstream/downstream)',
         usage:
-          'Returns a flat object (no node wrapper): { ok, id, kind, goalId, title, tags?, isRoot, detached, data, parents, children, path, updatedAt }.' +
+          'Returns a flat object (no node wrapper): { ok, id, kind, goalId, title, tags?, claim?, isRoot, detached, data, parents, children, path, updatedAt }.' +
           'parents / children are [{ id, kind, title }]; path is the title array from top ancestor to this node, usable directly in the delivery ledger.' +
           'doc body is in res.data.teaching, not res.node.data.teaching. data is a shaped view (see help).',
         example: `const n = await api.node.get(id)\nconst teaching = n.data.teaching // ✅ doc body here\n// ❌ n.node.data.teaching is undefined`,
-        returns: '{ ok, id, kind, goalId, title, tags?, isRoot, detached, data, parents, children, path, updatedAt }',
-        trap: 'No n.content and no n.node: body is in res.data.teaching; write with api.node.update(uuid, { data }) or partial replacement with api.node.edit.',
+        returns: '{ ok, id, kind, goalId, title, tags?, claim?, isRoot, detached, data, parents, children, path, updatedAt }',
+        trap: 'No n.content and no n.node: body is in res.data.teaching; write with api.node.update(uuid, { data }) or partial replacement with api.node.edit. A node claimed by another agent returns NODE_CLAIMED instead of its content.',
       },
       {
         name: 'create',
@@ -117,7 +118,7 @@ await api.node.update(doc.id, { data: { teaching: view.data.teaching + '\\n\\n##
         example: `await api.node.update(docId, { tags: ['review'] })\nawait api.node.update(docId, { data: { description: 'Intuitive definition of a limit' } })`,
         returns: '{ ok, persisted: true, node, diagnostics?, warnings? } | { ok: false, code: "NODE_WRITE_LOST", persisted: false, id, error }',
         params: 'title?: string; tags?: string[] (empty array clears); data?: keys from that type\'s updateFields',
-        trap: 'Not a whole replacement: omitted fields stay as-is; updating exam paper does not touch attempts. To change one body fragment use node.edit, do not write the whole body back.',
+        trap: 'Not a whole replacement: omitted fields stay as-is; updating exam paper does not touch attempts. To change one body fragment use node.edit, do not write the whole body back. Claim first: an unclaimed node rejects the write; another agent\'s claim returns NODE_CLAIMED.',
       },
       {
         name: 'edit',
@@ -131,7 +132,7 @@ await api.node.update(doc.id, { data: { teaching: view.data.teaching + '\\n\\n##
           'If find matches multiple times without all:true it fails directly to avoid accidental edits. Returns { ok, persisted, id, replaced, teachingLength, diagnostics?, warnings? }; persisted:false means the post-commit read-back missed the change (ok:false code:"NODE_WRITE_LOST").',
         example: `await api.node.edit(docId, { replace: { find: 'old conclusion', with: 'new conclusion' } })\nawait api.node.edit(docId, { edits: [{ find: 'A', with: 'B' }, { find: 'C', with: 'D' }] })\nawait api.node.edit(docId, { append: '\\n\\n## Addendum' })`,
         returns: '{ ok, persisted: true, id, replaced, teachingLength, diagnostics?, warnings? } | { ok: false, code: "NODE_WRITE_LOST", persisted: false, id, error }',
-        trap: 'find is exact plain-string matching, not regex; multiple matches require all:true. Other node types still use node.update.',
+        trap: 'find is exact plain-string matching, not regex; multiple matches require all:true. Other node types still use node.update. Claim first; another agent\'s claim returns NODE_CLAIMED.',
       },
       {
         name: 'delete',
@@ -140,7 +141,7 @@ await api.node.update(doc.id, { data: { teaching: view.data.teaching + '\\n\\n##
         usage: 'Deletes the node and all its edges; child nodes are not deleted, only become detached (detached:true). In the same transaction cascade-cleans coordinates / temp variables / drafts / favorites; glossary entries sourced from it only clear the source and keep the entry. Goals no longer have a root — deleting any doc never auto-promotes another node. Returns { ok, deletedId, detachedChildIds }.',
         example: `const r = await api.node.delete(docId)\n// r.detachedChildIds lists children to re-attach after disconnection`,
         returns: '{ ok, deletedId, detachedChildIds }',
-        trap: 'Deleting a doc does not delete downstream: they become detached; call delete on each if needed',
+        trap: 'Deleting a doc does not delete downstream: they become detached; call delete on each if needed. Claim first; another agent\'s claim returns NODE_CLAIMED',
       },
       {
         name: 'link',
@@ -173,6 +174,24 @@ await api.node.update(doc.id, { data: { teaching: view.data.teaching + '\\n\\n##
         usage: 'Removes only the reference; does not delete the node or change parent/edges; idempotent ok when not in the card.',
         example: `await api.node.groupRemove(group.id, siblingA)`,
         trap: 'After removal the member is still a child of the original parent, not detached.',
+      },
+      {
+        name: 'claim',
+        signature: 'node.claim(id)',
+        summary: 'Claim a node for exclusive editing',
+        usage: 'Call before writing a node. Returns { ok, id, claim: { agentId, agentName, agentVoice?, at }, note }. The claim is persisted on the node and shown in the topology; other agents cannot read or write it until release. Claiming a node already held by the same agent is idempotent; another holder returns { ok:false, code:"NODE_CLAIMED", claimedBy, error }. Reads never claim. System-dispatched writes arrive already claimed — do not claim again, but release when finished.',
+        example: `await api.node.claim(docId)\nawait api.node.edit(docId, { append: '\\n\\n## Addendum' })\nawait api.node.release(docId)`,
+        returns: '{ ok, id, claim, note } | { ok:false, code:"NODE_CLAIMED", claimedBy, error }',
+        trap: 'A claim is not a read lock for the owner: you may keep reading the node. Do not leave it claimed at the end of the turn — the host will wake you with a reminder.',
+      },
+      {
+        name: 'release',
+        signature: 'node.release(id)',
+        summary: 'Release an edit claim',
+        usage: 'Call as soon as the write batch finishes. Only the holder may release; another agent gets { ok:false, code:"NODE_CLAIMED", claimedBy, error }. Releasing an unclaimed node is a no-op success. Release is required even when the write failed or nothing changed.',
+        example: `await api.node.release(docId)`,
+        returns: '{ ok, id, released:true } | { ok:false, code:"NODE_CLAIMED", claimedBy, error }',
+        trap: 'Forgetting release blocks every other agent and triggers a forced wake-up for this agent.',
       },
       {
         name: 'help',

@@ -117,8 +117,8 @@ describe('低频组折叠与紧凑签名速查', () => {
 
   it('紧凑签名不重复 api.<group>. 前缀，也不逐方法铺废话描述', () => {
     const text = buildWorkSystem('tutor', { skills: false, fileContent: false })
-    expect(text).toContain('`set({ key, value, ttlMs? })` | `get(key)`')
-    expect(text).not.toContain('`api.tmp.set({ key, value, ttlMs? })`')
+    expect(text).toContain('`put({ name, description?, tags?, data })`')
+    expect(text).not.toContain('`api.relay.put({ name, description?, tags?, data })`')
     expect(text).not.toContain('`api.node.list({ kind?, goalId?, detached? }?)`')
     expect(text).not.toContain('Store a temporary value')
     expect(text).not.toContain('Create a directory')

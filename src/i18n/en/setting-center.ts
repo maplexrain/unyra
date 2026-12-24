@@ -20,7 +20,12 @@ export default {
     'App theme colors: follow the system light/dark mode, or pin a paper-ink, elegant, or dark theme.',
   '主题': 'Theme',
   '界面主题配色': 'UI color theme',
-  'theme 必须是内置主题之一': 'theme must be one of the built-in themes',
+  '界面主题配色；custom 表示用户创建的主题': 'UI color theme; custom means a user-created theme',
+  '自定义主题 ID': 'Custom theme ID',
+  'theme 为 custom 时必填，可从设置页「我的主题」查看':
+    'Required when theme is custom; find it under My themes in Appearance.',
+  'theme 必须是内置主题或 custom': 'theme must be a built-in theme or custom',
+  'custom 主题需要有效的 customThemeId': 'A custom theme needs a valid customThemeId',
 
   // appearance.cards
   '牌堆纵深': 'Stack depth',

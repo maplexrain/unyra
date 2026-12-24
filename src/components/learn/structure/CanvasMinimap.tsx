@@ -419,7 +419,7 @@ export function CanvasMinimap({
       themeCacheRef.current = null
       refreshMiniRef.current()
     })
-    watch.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'class'] })
+    watch.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'data-custom-theme', 'class'] })
     return () => watch.disconnect()
   }, [])
 

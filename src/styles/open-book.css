@@ -1,0 +1,60 @@
+/*
+ * Open-book exam inline highlight.
+ *
+ * The matched answer is wrapped in a real span inside the rendered document body, so the text
+ * itself gets the seal colour and a breathing glow. There is deliberately no fixed overlay and no
+ * background wash: highlights stay inside their document/rendering layer and remain readable.
+ */
+.openbook-highlight-text {
+  color: var(--color-seal) !important;
+  cursor: pointer;
+  border-radius: 2px;
+  text-shadow: 0 0 0.04em currentColor;
+  animation: openbook-text-breathe 2.2s ease-in-out infinite;
+}
+
+.openbook-highlight-text:hover {
+  text-shadow: 0 0 0.2em currentColor;
+}
+
+.openbook-highlight-text:nth-of-type(3n + 2) {
+  animation-delay: 0.35s;
+}
+
+.openbook-highlight-text:nth-of-type(3n) {
+  animation-delay: 0.7s;
+}
+
+.openbook-highlight-text.openbook-highlight-picked {
+  animation: openbook-text-picked 0.42s ease-out 1;
+}
+
+@keyframes openbook-text-breathe {
+  0%,
+  100% {
+    opacity: 0.68;
+    text-shadow: 0 0 0.02em currentColor;
+  }
+  50% {
+    opacity: 1;
+    text-shadow: 0 0 0.34em currentColor;
+  }
+}
+
+@keyframes openbook-text-picked {
+  0% {
+    opacity: 1;
+    text-shadow: 0 0 0.5em currentColor;
+  }
+  100% {
+    opacity: 0.72;
+    text-shadow: 0 0 0.08em currentColor;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .openbook-highlight-text {
+    animation: none;
+    opacity: 1;
+  }
+}

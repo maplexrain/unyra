@@ -1,14 +1,16 @@
 /**
  * Grouping of consecutive messages from the same agent in the list.
  *
- * Only messages actually sent by a role take part in stacking; user messages, agent changes
- * or topic changes cut the current group. Ask forms are messages of the same agent and do
- * not split the group.
+ * Only messages actually sent by a role take part in stacking; user messages, agent changes,
+ * topic changes, and setting-change bubbles cut the current group. Setting bubbles are
+ * configuration receipts, not conversation cards, so they always stand alone. Ask forms are
+ * messages of the same agent and do not split the group.
  */
 export interface StackMessageLike {
   id: string
   from: { kind: string; id: string }
   ask?: unknown
+  setting?: unknown
 }
 
 export interface SingleMessageGroup<T> {
@@ -46,7 +48,7 @@ export function groupAgentMessages<T extends StackMessageLike>(messages: T[]): M
 
   for (const message of messages) {
     const agentId = stackAgentIdOf(message)
-    if (!agentId) {
+    if (!agentId || message.setting) {
       flush()
       out.push({ kind: 'single', message })
       continue

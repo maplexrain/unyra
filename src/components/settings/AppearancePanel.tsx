@@ -301,6 +301,8 @@ export function AppearancePanel({
       {(!activeSubTab || activeSubTab === 'theme') && (
         <AppearanceThemeSection
           theme={appearance.theme}
+          customThemeId={appearance.customThemeId}
+          customThemes={appearance.customThemes ?? []}
           onChange={onChange}
           onToast={onToast}
           highlighted={isHighlighted('theme')}

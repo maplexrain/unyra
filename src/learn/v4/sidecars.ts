@@ -7,21 +7,21 @@
  * - `method.json` goal-level functions
  * - `workflow.json` goal-level workflows
  * - `static/manifest.json` static resource manifest
- * - `tmp.json` temporary variables (grouped by node)
+ * - `relay.json` 数据中转站（目标级共享，name → record；旧版 tmp.json 不再读取）
  *
  * Shapes follow the V3 files of the same name: migration can move them verbatim, and
  * read-back needs no second conversion.
  */
 
-import type { LearnStore, MemoryItem, TmpEntry } from '../types'
+import type { LearnStore, MemoryItem, RelayBook } from '../types'
 import { emptyMemoryStore, LEGACY_MEMORY_AGENT } from '../memory'
-import { getAllNodes } from './selectors'
+import { normalizeRelayBook } from '../../lib/relayStore'
 import {
   goalChatPath,
   goalMethodPath,
   goalMindPath,
+  goalRelayPath,
   goalStaticManifestPath,
-  goalTmpPath,
   goalWorkflowPath,
 } from './paths'
 
@@ -32,7 +32,7 @@ export interface GoalSidecars {
   methods?: NonNullable<LearnStore['methods']>[string]
   workflows?: NonNullable<LearnStore['workflows']>['byGoal'][string]
   resources?: LearnStore['resources'][string]
-  tmp?: Record<string, Record<string, TmpEntry>>
+  relay?: RelayBook
 }
 
 export interface SidecarStorage {
@@ -66,13 +66,8 @@ export function goalSidecarTexts(store: LearnStore, goalId: string): Map<string,
   const resources = store.resources?.[goalId] ?? []
   if (resources.length) files.set(goalStaticManifestPath(goalId), json({ version: 1, resources }))
 
-  const tmp: Record<string, Record<string, TmpEntry>> = {}
-  for (const node of getAllNodes(store)) {
-    if (node.goalId !== goalId) continue
-    const bag = store.tmp?.[node.id]
-    if (bag && Object.keys(bag).length) tmp[node.id] = bag
-  }
-  if (Object.keys(tmp).length) files.set(goalTmpPath(goalId), json({ version: 1, nodes: tmp }))
+  const relay = store.relay?.[goalId] ?? {}
+  if (Object.keys(relay).length) files.set(goalRelayPath(goalId), json({ version: 1, records: relay }))
   return files
 }
 
@@ -88,14 +83,15 @@ export async function readGoalSidecars(storage: SidecarStorage, goalId: string):
   const method = await storage.readJson<{ methods?: GoalSidecars['methods'] }>(goalMethodPath(goalId))
   const workflow = await storage.readJson<{ workflows?: GoalSidecars['workflows'] }>(goalWorkflowPath(goalId))
   const resources = await storage.readJson<{ resources?: GoalSidecars['resources'] }>(goalStaticManifestPath(goalId))
-  const tmp = await storage.readJson<{ nodes?: GoalSidecars['tmp'] }>(goalTmpPath(goalId))
+  const relay = await storage.readJson<{ records?: RelayBook }>(goalRelayPath(goalId))
+  const relayBook = relay?.records ? normalizeRelayBook(relay.records) : undefined
   return {
     ...(chat?.conversations?.length ? { conversations: chat.conversations } : {}),
     ...(workMemory && Object.keys(workMemory).length ? { workMemory } : {}),
     ...(method?.methods?.length ? { methods: method.methods } : {}),
     ...(workflow?.workflows?.length ? { workflows: workflow.workflows } : {}),
     ...(resources?.resources?.length ? { resources: resources.resources } : {}),
-    ...(tmp?.nodes && Object.keys(tmp.nodes).length ? { tmp: tmp.nodes } : {}),
+    ...(relayBook && Object.keys(relayBook).length ? { relay: relayBook } : {}),
   }
 }
 
@@ -123,6 +119,8 @@ export function mergeGoalSidecars(store: LearnStore, goalId: string, side: GoalS
     next = { ...next, workflows: { ...book, byGoal: { ...book.byGoal, [goalId]: side.workflows } } }
   }
   if (side.resources?.length) next = { ...next, resources: { ...next.resources, [goalId]: side.resources } }
-  if (side.tmp) next = { ...next, tmp: { ...next.tmp, ...side.tmp } }
+  if (side.relay && Object.keys(side.relay).length) {
+    next = { ...next, relay: { ...(next.relay ?? {}), [goalId]: side.relay } }
+  }
   return next
 }

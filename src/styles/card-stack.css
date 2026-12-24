@@ -22,9 +22,11 @@
 
 /* Expand all: card position is FLIP-translated by MessageCardStack (will-change is attached temporarily by FLIP) */
 
-.moji-card-face {
-  box-shadow: var(--moji-card-shadow, 0 2px 6px -2px rgba(31, 27, 23, 0.12));
-}
+/*
+ * No drop shadow: cards and bubbles in the message flow read as flat paper sheets separated by their
+ * border, and depth is carried by the deck's blur/scale instead. A cast shadow on every card turned a
+ * long chat into a stack of floating tiles (and cost a per-frame shadow write while the deck moved).
+ */
 
 /* A thin highlight layer while turning: transparent at rest, giving the face a bit of paper reflection on the flip */
 .moji-card-sheen {

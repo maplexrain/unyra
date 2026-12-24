@@ -5,8 +5,9 @@
  * the generic `file-content` skill to the corresponding agent. Work reads the matching
  * content-generation skill reference for the target type, then writes back to the **same file**.
  *
- * Only three kinds of **agent-generated files with a dedicated viewer** are registered:
- * superdoc (.sdoc.html), classroom (.lesson.xml), exam (.exam.xml). Plain Markdown / text /
+ * Only four kinds of **agent-generated files with a dedicated viewer** are registered:
+ * superdoc (.sdoc.html), classroom (.lesson.xml), exam (.exam.xml), open-book exam
+ * (.open.exam.xml). Plain Markdown / text /
  * TeX / Word / ordinary HTML are not registered — they are the user's raw materials or casual
  * files, with no 'generate from template' contract; the canvas shows no generate button for them
  * (see fileContentSpecIdOfNode).
@@ -63,6 +64,7 @@ const SPEC_AGENT: Record<FileContentSpecId, AgentProfileId> = {
   superdoc: 'designer',
   classroom: 'designer',
   exam: 'examiner',
+  openbook: 'examiner',
 }
 
 export function fileContentAgentOf(id: FileContentSpecId): AgentProfileId {
@@ -110,7 +112,7 @@ export function fileContentTaskText(
 function normalizedExtOf(raw: string): string {
   const path = raw.split('?')[0].split('#')[0].replace(/\\/g, '/')
   const base = path.split('/').pop() ?? path
-  const m = base.match(/(\.(?:lesson|exam)\.xml|\.sdoc\.html|\.[^.]+)$/i)
+  const m = base.match(/(\.(?:open\.)?exam\.xml|\.lesson\.xml|\.sdoc\.html|\.[^.]+)$/i)
   return m ? m[1].toLowerCase() : ''
 }
 
@@ -128,10 +130,15 @@ export function fileContentSpecIdOfNode(node: NodeRecord<'file'>): FileContentSp
 
 export function fileContentSpecIdOfData(data: FileData, title = ''): FileContentSpecId | null {
   if (data.fileKind === 'web' || /^https?:/i.test(data.url ?? '')) return null
+  const ext = normalizedExtOf(data.url || title)
+  const openBook =
+    ext === '.open.exam.xml' ||
+    data.exam?.examKind === 'openbook' ||
+    data.viewerMeta?.examKind === 'openbook'
+  if (openBook) return 'openbook'
   if (data.viewer === 'exam') return 'exam'
   if (data.viewer === 'superdoc') return 'superdoc'
   if (data.viewer === 'classroom') return 'classroom'
-  const ext = normalizedExtOf(data.url || title)
   if (ext === '.exam.xml') return 'exam'
   if (ext === '.lesson.xml') return 'classroom'
   if (ext === '.sdoc.html') return 'superdoc'
@@ -145,7 +152,7 @@ export function fileContentSpecIdOfData(data: FileData, title = ''): FileContent
 export function isFileContentEmpty(node: NodeRecord<'file'>): boolean {
   const data = node.data
   const kind = fileContentSpecIdOfNode(node)
-  if (kind === 'exam') {
+  if (kind === 'exam' || kind === 'openbook') {
     return (data.exam?.questions.length ?? data.viewerMeta?.questions ?? 0) === 0
   }
   if (kind === 'superdoc') return data.viewerMeta?.chars === 0

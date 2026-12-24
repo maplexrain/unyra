@@ -3,6 +3,7 @@
  */
 export default {
   '通知': 'Notifications',
+  '提醒与通知': 'Reminders & notifications',
   '智能体消息提示音': 'Agent message sound',
   '智能体页不在前台时，收到私聊回复或群里 @ 你的消息会响一声。':
     'Play a sound when the agent page is in the background and you get a direct reply or a group mention.',

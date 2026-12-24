@@ -84,13 +84,13 @@ const dict: Record<string, string> = {
     'Objective question count (single/multiple/truefalse); optional',
   '主观题数量（fill / short）；可省略':
     'Subjective question count (fill/short); optional',
-  '试卷类型：quiz / test / exam；可省略':
-    'Exam type: quiz / test / exam; optional',
+  '试卷类型：quiz / test / exam / openbook；可省略':
+    'Exam type: quiz / test / exam / openbook; optional',
   '难度：easy / medium / hard / extreme；可省略': 'Difficulty: easy / medium / hard / extreme; optional',
   '重点覆盖的知识点或章节；可省略': 'Knowledge points or chapters to focus on; optional',
   '题目语言；可省略': 'Question language; optional',
   '时限；可省略，auto 按题量与难度估算（quiz 恒为 0）':
-    'Time limit; optional; auto estimates from question count and difficulty (quiz always 0)',
+    'Time limit; optional; auto estimates from question count and difficulty (quiz / openbook default 0)',
   '已有空白试卷节点 id；没有时省略': 'Existing blank exam node id; omit when none exists',
   '要判分的作答记录 id；必须精确传入': 'Attempt record id to grade; must be passed exactly',
   '判分尺度；可省略': 'Grading standard; optional',
@@ -107,8 +107,8 @@ const dict: Record<string, string> = {
     'Existing super document file node id; omit when no shell exists',
   '用户玩完要观察到 / 学会什么；可省略': 'What the user should observe / learn after playing; optional',
   '界面文案语言；可省略': 'UI copy language; optional',
-  '内容生成规范 id（superdoc、classroom、exam）':
-    'Content-generation spec id (superdoc, classroom, exam)',
+  '内容生成规范 id（superdoc、classroom、exam、openbook）':
+    'Content-generation spec id (superdoc, classroom, exam, openbook)',
   '目标文件节点 id；生成内容写回该节点指向的同一个文件':
     'Target file node id; generated content is written back to the same file this node points to',
   '节点当前文件 url；执行前先 node.get 读取最新 url，避免标题重命名导致路径漂移':

@@ -1,7 +1,7 @@
 // @vitest-environment node
 /**
  * Prompt exposure-plane reconciliation for the role / work layers (finalized by the user):
- * - role gets only the fixed planes of "external communication + internal dispatch + fixed networking" (tmp / web / work / chat + compact / fetch),
+ * - role gets only the fixed planes of "external communication + internal dispatch + fixed networking" (relay / web / work / chat + compact / fetch),
  *   all other domain groups, syntax, workflow rules, and layout recipes are not dispatched to role;
  * - work gets this role's domain planes + syntax + workflow + discipline; it is the only execution layer.
  * Run here for any capability-plane or prompt-assembly change.
@@ -36,7 +36,7 @@ describe('role 层：只暴露沟通与调度面', () => {
       const text = build(voice)
       const held = AGENT_API_PLANES[voice].groups
       // workflow / fileSpec were retired as agent APIs: skills replace them as the single execution surface.
-      expect(held).toEqual(['node', 'memory', 'tmp', 'web', 'work', 'chat', 'agent', 'delivery', 'setting', 'agentSchedule'])
+      expect(held).toEqual(['node', 'memory', 'relay', 'web', 'work', 'chat', 'agent', 'delivery', 'setting', 'agentSchedule'])
       // ask has been removed from the role plane (the front layer does not block on a form; see the 2026-12-02 architecture cleanup)
       expect(AGENT_API_PLANES[voice].topLevel).toEqual(['see', 'compact', 'fetch'])
       for (const g of held) {
@@ -72,8 +72,8 @@ describe('role 层：只暴露沟通与调度面', () => {
     }
   })
 
-  it('role 固定面是所有挂目标 role 的交集：node / memory / tmp / web / work / chat / agent / delivery / setting / agentSchedule + see / fetch / compact', () => {
-    expect(FIXED_API_PLANE.groups).toEqual(['node', 'memory', 'tmp', 'web', 'work', 'chat', 'agent', 'delivery', 'setting', 'agentSchedule'])
+  it('role 固定面是所有挂目标 role 的交集：node / memory / relay / web / work / chat / agent / delivery / setting / agentSchedule + see / fetch / compact', () => {
+    expect(FIXED_API_PLANE.groups).toEqual(['node', 'memory', 'relay', 'web', 'work', 'chat', 'agent', 'delivery', 'setting', 'agentSchedule'])
     expect(FIXED_API_PLANE.topLevel).toEqual(['see', 'compact', 'fetch'])
   })
 })
@@ -178,3 +178,4 @@ describe('装配顺序与缓存前缀', () => {
     }
   })
 })
+

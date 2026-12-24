@@ -145,5 +145,11 @@ describe('node 通道契约', () => {
     expect(noWith.ok).toBe(false)
     expect(noWith.error).toContain('with')
     expect(noWith.error).toContain('not content / replacement fields')
+
+    // Several replacements crammed into `replace`: the error must name `edits`, not just "缺 find"
+    const arrayReplace = node.edit(doc.id, { replace: [{ find: 'a', with: 'b' }, { find: 'c', with: 'd' }] })
+    expect(arrayReplace.ok).toBe(false)
+    expect(arrayReplace.error).toContain('edits')
+    expect(arrayReplace.error).toContain('array')
   })
 })

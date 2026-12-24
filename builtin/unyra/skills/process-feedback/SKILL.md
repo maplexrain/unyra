@@ -30,12 +30,14 @@ Read `references/role-request.md`, replace its placeholders, send one `api.host.
 
 ### 2. Collect self-reports and alignment files
 
-Store `feedback.works` in `api.tmp`: `{id,name,role,did,selfPath,alignPath,status}` using exact ids from the role reply or `api.work.*`. Verify `self/` and `align/` with `api.files.list` + `api.files.stat` (exists, >0 bytes). Missing slot → one chase `host.send({kind:"discuss",text})` naming missing ids/paths, end turn. A file without a dedicated role alignment reply is `alignment_missing`, not `aligned`; never fabricate.
-Forced wake ≠ reply: on a wake only check files/messages for newer material; no reply → wait again. Wait ≥10 minutes from your discuss send or last chase before synthesizing; if nothing arrived (or 5/5 cap reached), synthesize existing files, mark the rest unavailable, record gaps, deliver.
+Store `feedback.works` in `api.relay`: `{id,name,role,did,selfPath,alignPath,status}` using exact ids from the role reply or `api.work.*`. Verify `self/` and `align/` with `api.files.list` + `api.files.stat` (exists, >0 bytes). Missing slot → one chase `host.send({kind:"discuss",text})` naming missing ids/paths, end turn. A file without a dedicated role alignment reply is `alignment_missing`, not `aligned`; never fabricate.
+Forced wake ≠ reply: on a wake only compare file mtimes / message ids for newer material; no new material → end the turn again. Never run fixed `api.wait` sleep loops (api.wait now ends early on a new message, but a long sleep still blocks the report; a real run lost ~90 s this way). Synthesize only when ≥10 minutes have passed since your discuss send / last chase (compare timestamps, no sleeping), or on the 5/5 wake cap; if nothing arrived, synthesize existing files, mark the rest unavailable, record gaps, deliver.
+
+Summary independence: if this work also ran the reviewed task, do not write the final report here — write only its self-report and alignment, and say the role must dispatch a fresh work to aggregate. If forced to aggregate anyway, disclose the overlap in the coverage notes.
 
 ### 3. Read materials and build ledgers
 
-Read every self-report and alignment fully; if folded, continue with `offset` (and `maxBytes`, not `maxChars`). Build in `api.tmp`:
+Read every self-report and alignment fully; if folded, continue with `offset` (and `maxBytes`, not `maxChars`). Build in `api.relay`:
 - `feedback.events`: `{ seq, time, layer: user|role|work:<id>|tool|ui, event, evidence, source, judgement }`.
 - `feedback.info`: `{ kind: unnecessary|repeated|optimize|missing, info, where, count, evidence, cost, fix, accuracy }`.
 - `feedback.time`: `{ seq, stage, workId?, start, end, elapsed, basis: measured|turn-count|call-count|unknown, waitedOn, avoidable, evidence, fix, expectedSaving }`; count overlapping waits once; none → say so + audited stages.

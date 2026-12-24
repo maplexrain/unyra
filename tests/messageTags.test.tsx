@@ -132,6 +132,9 @@ describe('消息 tag', () => {
     const tags = [...host.querySelectorAll('[data-message-tag]')].map((el) => el.getAttribute('data-message-tag'))
     expect(tags).toEqual(['核验', '资料来源'])
     expect(host.querySelector('[data-message-tags]')?.textContent).toContain('#核验')
+    // Tags moved below the body: body text must come first in document order
+    const faceText = host.querySelector('[data-role-bubble]')?.textContent ?? ''
+    expect(faceText.indexOf('正文')).toBeLessThan(faceText.indexOf('#核验'))
   })
 })
 

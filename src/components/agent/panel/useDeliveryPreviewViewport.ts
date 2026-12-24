@@ -1,34 +1,54 @@
 /**
- * Viewport behavior for an in-bubble delivery preview:
- * - when it opens, smoothly scroll the message list so the preview sits vertically centered;
- * - when the user later scrolls the preview completely above/below the message list, collapse it.
+ * Viewport behavior for an in-bubble delivery preview.
+ *
+ * Two jobs, deliberately decoupled:
+ * - **Centering is manual.** Opening a preview no longer scrolls the message list: the list stays
+ *   exactly where the reader was, and the head bar's center button frames the preview on demand
+ *   (see DeliveryPreview). Auto-centering used to yank the list away from the message being read and
+ *   fought the user's own scrolling during the 320ms reveal, which read as the page jumping by itself.
+ * - **Leaving the viewport closes it.** Scrolling the preview completely above or below the message
+ *   list collapses it, so a forgotten 80vh preview never buries the conversation.
  */
 import { useEffect, type RefObject } from 'react'
 
-const AUTO_CENTER_SUPPRESS_MS = 800
+/**
+ * Ignore scroll events for a moment after opening: the reveal, the widened column and the composer
+ * sliding away all move layout, and one of those scroll events must not count as "the user scrolled
+ * the preview out of view".
+ */
+const OUT_OF_VIEW_GRACE_MS = 260
 
 function previewOf(root: HTMLElement): HTMLElement | null {
   return root.querySelector<HTMLElement>('[data-delivery-preview]')
 }
 
-function centerInScroll(root: HTMLElement, scrollEl: HTMLElement): void {
-  const preview = previewOf(root)
-  if (!preview) return
-  const scrollRect = scrollEl.getBoundingClientRect()
-  const previewRect = preview.getBoundingClientRect()
-  if (scrollRect.height <= 4 || previewRect.height <= 1) return
-  const centered =
-    scrollEl.scrollTop + (previewRect.top - scrollRect.top) - (scrollRect.height - previewRect.height) / 2
-  const top = Math.max(0, centered)
+/**
+ * Scroll this preview to the vertical center of the message list it lives in.
+ *
+ * Exported for the head bar's center button. A preview taller than the list has no meaningful center
+ * (half of it would sit outside the viewport either way), so in that case its top edge is aligned
+ * instead — the reader sees the head bar and the beginning of the content, then scrolls inside.
+ */
+export function centerPreviewInList(el: HTMLElement | null): void {
+  const scroller = el?.closest<HTMLElement>('[data-message-scroll]')
+  if (!el || !scroller) return
+  const view = scroller.getBoundingClientRect()
+  const box = el.getBoundingClientRect()
+  if (view.height <= 4 || box.height <= 1) return
+  const offset =
+    box.height >= view.height
+      ? box.top - view.top - 12
+      : box.top - view.top - (view.height - box.height) / 2
+  const top = Math.max(0, scroller.scrollTop + offset)
   try {
-    if (typeof scrollEl.scrollTo === 'function') {
-      scrollEl.scrollTo({ top, behavior: 'smooth' })
+    if (typeof scroller.scrollTo === 'function') {
+      scroller.scrollTo({ top, behavior: 'smooth' })
       return
     }
   } catch {
     // Fall back to direct assignment below.
   }
-  scrollEl.scrollTop = top
+  scroller.scrollTop = top
 }
 
 export function useDeliveryPreviewViewport(
@@ -45,34 +65,17 @@ export function useDeliveryPreviewViewport(
     if (!scrollEl) return
 
     let cancelled = false
-    let suppressUntil = 0
-    let centerTimer: number | null = null
-
-    const center = () => {
-      if (cancelled) return
-      suppressUntil = Date.now() + AUTO_CENTER_SUPPRESS_MS
-      centerInScroll(root, scrollEl)
-    }
-
-    const frame = window.requestAnimationFrame(() => {
-      if (cancelled) return
-      center()
-      // Re-center after the 320ms reveal/composer transition settles on the final layout.
-      centerTimer = window.setTimeout(center, 340)
-    })
+    const armedAt = Date.now() + OUT_OF_VIEW_GRACE_MS
 
     const onScroll = () => {
-      if (cancelled || Date.now() < suppressUntil) return
+      if (cancelled || Date.now() < armedAt) return
       const preview = previewOf(root)
       if (!preview) return
       const scrollRect = scrollEl.getBoundingClientRect()
       if (scrollRect.height <= 4) return
       const previewRect = preview.getBoundingClientRect()
       if (previewRect.width <= 1 || previewRect.height <= 1) return
-      if (
-        previewRect.bottom <= scrollRect.top + 1 ||
-        previewRect.top >= scrollRect.bottom - 1
-      ) {
+      if (previewRect.bottom <= scrollRect.top + 1 || previewRect.top >= scrollRect.bottom - 1) {
         onOutOfView()
       }
     }
@@ -80,8 +83,6 @@ export function useDeliveryPreviewViewport(
     scrollEl.addEventListener('scroll', onScroll, { passive: true })
     return () => {
       cancelled = true
-      window.cancelAnimationFrame(frame)
-      if (centerTimer != null) window.clearTimeout(centerTimer)
       scrollEl.removeEventListener('scroll', onScroll)
     }
   }, [active, previewKey, rootRef, onOutOfView])

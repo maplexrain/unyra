@@ -35,12 +35,10 @@ const SIDECARS = ['chat.json', 'mind.json', 'method.json', 'workflow.json'] as c
 async function copyGoalSidecars(
   ctx: MigrationContext,
   snapshot: V3Snapshot,
-  legacyAll: Record<string, Record<string, string>>,
   modified: string[],
 ): Promise<number> {
   let copied = 0
   for (const goal of snapshot.goals) {
-    const legacyOf = legacyAll[goal.id] ?? {}
     for (const name of SIDECARS) {
       const raw = await ctx.storage.readText(`${ctx.userDir}/${goal.dir}/${name}`)
       if (!raw) continue
@@ -74,24 +72,8 @@ async function copyGoalSidecars(
         modified.push(rel)
       }
     }
-    // Temp variable: one per node in V3; in V4 it collapses to one per target, grouped by node id
-    const nodes: Record<string, unknown> = {}
-    for (const doc of snapshot.docs.filter((d) => d.goalId === goal.id)) {
-      const tmp = await ctx.storage.readJson<{ entries?: Record<string, unknown> }>(
-        `${ctx.userDir}/${doc.dir}/tmp.json`,
-      )
-      if (tmp?.entries && Object.keys(tmp.entries).length) {
-        const oldId = doc.file.id ?? ''
-        nodes[legacyOf[oldId] ?? oldId] = tmp.entries
-      }
-    }
-    if (Object.keys(nodes).length) {
-      const rel = `${goalDir(goal.id)}/tmp.json`
-      if (await ctx.storage.writeJson(`${ctx.userDir}/${rel}`, { version: 1, nodes })) {
-        copied += 1
-        modified.push(rel)
-      }
-    }
+    // 旧版按节点分桶的 tmp.json 不再迁移：新版中转站（relay.json）是目标级、name 键的数据台，
+    // 与旧的 { nodes: { nodeId: { key: { value, expiresAt } } } } 结构没有无损对应，读旧文件只会留死数据。
   }
   return copied
 }
@@ -194,7 +176,7 @@ export const v4FlatGraph: MigrationScript = {
     }
 
     // Target-level auxiliary files (chat / memory / functions / workflows / tmp / static manifest)
-    const sidecars = await copyGoalSidecars(ctx, snapshot, slice.legacyIdMap ?? {}, modifiedFiles)
+    const sidecars = await copyGoalSidecars(ctx, snapshot, modifiedFiles)
 
     // UI state (tabs / favorites / drafts / scroll) rewritten in one pass into the plain nodeId shape
     const uiFiles = await rewriteUiState(ctx, snapshot, slice.legacyIdMap ?? {})

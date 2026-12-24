@@ -382,6 +382,7 @@ const PALETTE_FILE_ICON: Record<PalettePreset, string> = {
   superdoc: 'a.superdoc.html',
   classroom: 'a.lesson.xml',
   exam: 'a.exam.xml',
+  openbook: 'a.open.exam.xml',
   markdown: 'a.md',
   txt: 'a.txt',
   tex: 'a.tex',
@@ -544,9 +545,9 @@ export function CanvasPalette({
         )}
         {/*
          * Second level (file-bearing) takes the **row above** on its own: first-level items always
-         * hug the bottom edge, and when the second level opens the whole block grows upward.
-         * Collapse is not conditional rendering — a 0fr → 1fr grid row-height transition keeps
-         * open/close continuous.
+         * hug the bottom edge, the second level is laid out horizontally in that row, and when it
+         * exceeds one line the extra line grows upward. Collapse is not conditional rendering — a
+         * 0fr → 1fr grid row-height transition keeps open/close continuous.
          */}
         <div
           data-palette-subwrap="file"

@@ -18,7 +18,7 @@ describe('computeTabRelation', () => {
       { from: 'node-subleaf', to: 'node-deep', createdAt: 1 },
     ],
     goals: [{ id: 'g1', title: 'g', rootNodeId: 'node-root', question: 'g', createdAt: 1, updatedAt: 1 }],
-    conversations: [], tmp: {}, resources: {}, drafts: {}, docScroll: {}, localFiles: [],
+    conversations: [], relay: {}, resources: {}, drafts: {}, docScroll: {}, localFiles: [],
   } as unknown as LearnStore
   const makeTab = (id: string, ref: any): LearnTab => ({
     id,
@@ -93,5 +93,6 @@ describe('computeTabRelation', () => {
     expect(computeTabRelation(tabRootNote, tabLeafDoc, mockStore)).toEqual({ kind: 'none', depth: 0 })
   })
 })
+
 
 

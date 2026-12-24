@@ -119,6 +119,33 @@ describe('CanvasCards 准星聚焦', () => {
   })
 })
 
+describe('CanvasCards 认领旗子', () => {
+  it('认领中的节点插上一面带 Agent 头像的旗子，不挤压 NEW 徽章', () => {
+    const claimed = {
+      ...note('claimed', 0),
+      isNew: true,
+      claim: { agentId: 'designer', agentName: '设计师', avatarId: 'turtle-designer', at: 1 },
+    }
+    const { host, root } = renderCards(null, null, null, [claimed])
+    const flag = host.querySelector('[data-node-id="claimed"] .topo-claim-flag')
+    expect(flag?.getAttribute('data-claim-agent')).toBe('designer')
+    expect(flag?.getAttribute('title')).toContain('设计师')
+    expect(flag?.querySelector('canvas.topo-claim-flag-canvas')).toBeTruthy()
+    expect(host.querySelector('.topo-claim-marker')).toBeNull()
+    // 旗杆在左上、NEW 在右上，互不挤压
+    expect(host.querySelector<HTMLElement>('.topo-new-badge')?.style.right).toBe('')
+    act(() => root.unmount())
+    host.remove()
+  })
+
+  it('没有认领的节点不插旗', () => {
+    const { host, root } = renderCards(null, null, null, [note('plain', 0)])
+    expect(host.querySelector('.topo-claim-flag')).toBeNull()
+    act(() => root.unmount())
+    host.remove()
+  })
+})
+
 describe('CanvasCards 类型派生底色', () => {
   it('同后缀文件同色，不同后缀不同色；卡片根写入 --tone 供徽章继承', () => {
     const cards = [

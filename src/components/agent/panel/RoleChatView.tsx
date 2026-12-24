@@ -287,6 +287,7 @@ export function RoleChatView({
       return (
         <div key={m.id} data-message-id={m.id} className="min-w-0">
           {bubble}
+          <MessageTags tags={m.tags} className="mt-1.5 px-1" />
           <ChannelAttachments message={m} onOpenFile={onOpenFile} />
           <ChannelExtraBlock extra={m.extra} names={mentionNames} />
           {!mine ? (
@@ -313,7 +314,6 @@ export function RoleChatView({
         >
           <div className="mb-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 px-1 text-[10.5px]">
             <span className={'font-semibold ' + nameClassOf(m)}>{nameOf(m)}</span>
-            <MessageTags tags={m.tags} />
             {!mine && typeof agentRunning === 'boolean' ? (
               <span
                 data-agent-status={agentRunning ? 'running' : 'idle'}
@@ -338,6 +338,7 @@ export function RoleChatView({
             {m.auto ? <span className="text-amber-600">{t('自动')}</span> : null}
           </div>
           {bubble}
+          <MessageTags tags={m.tags} className="mt-1.5 px-1" />
           <ChannelAttachments message={m} onOpenFile={onOpenFile} />
           <ChannelExtraBlock extra={m.extra} names={mentionNames} />
           {!mine ? (

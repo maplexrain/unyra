@@ -34,6 +34,7 @@ import {
   fakeRunner,
   goalId,
   harness,
+  jsonOf,
   ok,
   staticStore,
 } from './harness'
@@ -196,7 +197,7 @@ export async function examTests() {
       write: () => ({ ok: true, content: 'ok' }),
     },
     nodes: { service: () => null },
-    tmp: () => ({ nodeId: childId, entries: {}, onChange: () => {} }),
+    relay: () => ({ goalId: 'g1', book: {}, onChange: () => {} }),
     exam: {
       read: (attemptId?: string) => ({ ok: true, content: '（卷子' + (attemptId ? ':' + attemptId : '') + '）' }),
       grade: () => ({ ok: true, content: '已记录' }),
@@ -474,7 +475,7 @@ export async function examTests() {
   const withComment =
     '((api)=>{\n' +
     '  // 1) 换节点再试一次（上级目标根）\n' +
-    '  const x = await api.tmp.list()\n' +
+    '  const x = await api.relay.list()\n' +
     '  return x.items.length\n' +
     '})'
   const normalized = normalizeBody(withComment)
@@ -513,7 +514,7 @@ export async function methodAndSdocTests() {
   const h = harness(baseStore(), childId)
   // First write a known document; the method function reads it to count periods — result is predictable (3 '。')
   const listReply = await h.run("((api)=>{ return await api.node.list() })")
-  const seedUuid = JSON.parse(listReply.content.slice(0, listReply.content.indexOf('\nCalls this run'))).nodes.find((n) => n.title === '极限').id
+  const seedUuid = (jsonOf(listReply) as { nodes: { id: string; title: string }[] }).nodes.find((n) => n.title === '极限')!.id
   const seed = await h.run("((api)=>{ return await api.node.update(" + JSON.stringify(seedUuid) + ", { data: { teaching: '一。二。三。' } }) })")
   ok(seed.ok, '前置：教学文档写入已知内容', seed.content.slice(0, 120))
 
@@ -708,11 +709,12 @@ export async function userInfoTests() {
   const typo = normalizeAskForm({ questions: [{ type: 'short', prompt: '身高多少？', userInfo: '身高' }] })
   ok(!typo.ok && typo.content.includes('education'), 'userInfo 写了不存在的字段：当场拒绝并列出可写字段', typo.ok ? '' : typo.content.slice(0, 200))
 
-  // 7) Without injection there is no such group — same rule as exam / tmp
+  // 7) Without injection there is no such group — same rule as exam / relay
   const bare = mk(false)
   const r = await bare.run({ description: '画像', body: '((api)=>{ return await api.userInfo.get() })' }, { nodeId: childId, goalId })
   ok(r.content.includes('No such api in the sandbox'), '没注入 userInfo 时它确实不存在', r.content.slice(0, 120))
 }
+
 
 
 

@@ -53,7 +53,7 @@ agentWorkflow:
       description: Explanation depth
       default: From beginner-friendly to practical (intuition and examples first, then definitions and derivations)
   todoList:
-    - 'Single load: task.list / node.list / node.help("doc") / userInfo.get together; conclusions in api.tmp'
+    - 'Single load: task.list / node.list / node.help("doc") / userInfo.get together; conclusions in api.relay'
     - 'Locate + research: check api.design if needed; locate docId={{docId}} (check duplicates first), parentId={{parentId}}, title={{title}} (else {{topic}}); reuse existing sources; search + fetch 1–2 originals; set detail by {{language}}, "{{goal}}", {{depth}}. Ask only if a missing answer changes starting depth; otherwise assume non-blocking profile gaps, include a self-check quiz, and on ask timedOut proceed with stated assumptions.'
     - 'Write thoroughly in one pass: create or update one doc (title, 1–3 tags, data.description only when empty (existing reasonable description stays), data.teaching); examples → definitions/derivation → pitfalls → summary; no chapter nodes; returned id/kind is the assertion'
     - 'Attach cited source nodes under this teaching document: reuse same-url nodes first; if reused with existingParentId different from target, do not recreate — cite it as [title](unyra:nodes/<id>); web page fileKind:"web" with tags; downloadable → api.files.download to @files/sources/<safe filename> then fileKind:"local" with actual path'

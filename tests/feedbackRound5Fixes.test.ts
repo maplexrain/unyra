@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { buildApi } from '../src/agent/sandbox/api'
 import { componentExampleForDoc } from '../src/agent/sandbox/api/design'
 import { withAskTiming } from '../src/agent/sandbox/askReceipt'
-import { TMP_VALUE_MAX_CHARS } from '../src/lib/tmpStore'
+import { RELAY_DATA_MAX_CHARS } from '../src/lib/relayStore'
 import { emptyLearnStore } from '../src/learn/store/empty'
 import { rebaseSyncedNode } from '../src/learn/ops/assemble'
 import { createV4NodeHost } from '../src/learn/v4/nodeHost'
@@ -74,14 +74,14 @@ describe('流程反馈第 5 轮修复回归', () => {
     expect(componentExampleForDoc(fenced)).toBe(fenced)
   })
 
-  it('tmp.set 写后校验：成功带 persisted，超限/丢失分别返回明确错误码', () => {
+  it('relay.put 写后校验：成功带 revision，超限/丢失分别返回明确错误码', () => {
     let persisted: Record<string, unknown> = {}
     let drop = false
     const { api } = buildApi(
       {
-        tmp: () => ({
-          nodeId: 'n1',
-          entries: persisted as never,
+        relay: () => ({
+          goalId: 'g1',
+          book: persisted as never,
           onChange: (next: Record<string, unknown>) => {
             if (!drop) persisted = next
           },
@@ -90,18 +90,18 @@ describe('流程反馈第 5 轮修复回归', () => {
       } as unknown as SandboxOptions,
       [],
     )
-    const tmp = api.tmp as any
+    const relay = api.relay as any
 
-    const ok = tmp.set({ key: 'small', value: { a: 1 } })
-    expect(ok).toMatchObject({ ok: true, persisted: true, key: 'small' })
+    const ok = relay.put({ name: 'small', data: { a: 1 } })
+    expect(ok).toMatchObject({ ok: true, name: 'small', revision: 1 })
 
-    const tooBig = tmp.set({ key: 'big', value: 'x'.repeat(TMP_VALUE_MAX_CHARS + 1) })
-    expect(tooBig).toMatchObject({ ok: false, code: 'TMP_VALUE_TOO_LARGE', key: 'big' })
+    const tooBig = relay.put({ name: 'big', data: 'x'.repeat(RELAY_DATA_MAX_CHARS + 1) })
+    expect(tooBig).toMatchObject({ ok: false, code: 'RELAY_DATA_TOO_LARGE', })
     expect(tooBig.error).toContain('api.files.write')
 
     drop = true
-    const lost = tmp.set({ key: 'lost', value: 'payload' })
-    expect(lost).toMatchObject({ ok: false, code: 'TMP_NOT_PERSISTED', key: 'lost' })
+    const lost = relay.put({ name: 'lost', data: 'payload' })
+    expect(lost).toMatchObject({ ok: false, code: 'RELAY_NOT_PERSISTED' })
     expect(lost.error).toContain('api.files.write')
   })
 

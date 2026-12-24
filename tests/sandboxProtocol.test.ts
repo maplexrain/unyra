@@ -263,7 +263,7 @@ describe('真 Worker 协议：编排回执不得含不可克隆值', () => {
     expect(done.error).toContain('write failed')
   })
 
-  it('tmp.get 漏 await 直接取 .value 时给第一现场错误，而不是 undefined 崩溃', async () => {
+  it('relay.get 漏 await 直接取 .data 时给第一现场错误，而不是 undefined 崩溃', async () => {
     let s = store()
     const first = s.nodes[0]
     const ops = createAgentOps({
@@ -278,7 +278,7 @@ describe('真 Worker 协议：编排回执不得含不可克隆值', () => {
     const { api } = buildApi(
       {
         ...(ops as unknown as Record<string, unknown>),
-        tmp: () => ({ nodeId: '', entries: {}, onChange: () => {} }),
+        relay: () => ({ goalId: s.goals[0].id, book: {}, onChange: () => {} }),
       } as unknown as SandboxOptions,
       log,
     )
@@ -295,9 +295,9 @@ describe('真 Worker 协议：编排回执不得含不可克隆值', () => {
       if (!fn) throw new Error('宿主侧没有这个 api：' + name)
       return await fn(...args)
     })
-    const done = await proto.run('(async (api) => { const p = api.tmp.get("x"); return p.value })')
+    const done = await proto.run('(async (api) => { const p = api.relay.get("x"); return p.data })')
     expect(done.ok).toBe(false)
-    expect(done.error ?? '').toContain('api.tmp.get returns a Promise')
+    expect(done.error ?? '').toContain('api.relay.get returns a Promise')
     expect(done.error ?? '').toContain('await')
   })
 

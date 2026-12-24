@@ -135,7 +135,7 @@ function poseIsFlat(c: CardDeckPose): boolean {
   )
 }
 
-function applyPose(body: Body, depth: number, swinging: boolean) {
+function applyPose(body: Body, _depth: number, swinging: boolean) {
   const el = body.el
   const c = body.curr
   /*
@@ -161,15 +161,8 @@ function applyPose(body: Body, depth: number, swinging: boolean) {
     el.style.removeProperty('will-change')
   }
 
-  const elevation = Math.max(0, c.z)
-  const shadowY = 10 + elevation * 0.26
-  const shadowBlur = 22 + elevation * 0.46
-  const alpha = swinging || depth === 0 ? 0.14 : Math.max(0.05, 0.1 - depth * 0.01)
-  el.style.setProperty(
-    '--moji-card-shadow',
-    `0 1px 2px rgba(31, 27, 23, 0.06), 0 ${shadowY.toFixed(1)}px ${shadowBlur.toFixed(1)}px -8px rgba(31, 27, 23, ${alpha.toFixed(3)})`,
-  )
-
+  // Depth is expressed by scale, blur and opacity only — cards carry no cast shadow (see card-stack.css),
+  // so the deck no longer writes a --moji-card-shadow every frame.
   const tiltMagnitude = Math.hypot(c.rx, c.ry)
   el.style.setProperty('--moji-card-sheen', Math.min(0.42, tiltMagnitude * 0.02).toFixed(3))
   el.style.setProperty('--moji-card-sheen-x', `${(50 - c.ry * 2.2).toFixed(1)}%`)

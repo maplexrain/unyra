@@ -242,6 +242,11 @@ export interface ChannelSetting {
   status: ChannelSettingStatus
   /** Failure reason when status === 'failed' */
   error?: string
+  /**
+   * Agent-scoped setting bubbles (currently `agent.strategy`): which agent entity the form edits.
+   * Ordinary app-setting bubbles leave it absent.
+   */
+  agentId?: string
 }
 
 /** One channel record: all the role's inbound/outbound traffic lives here; the chat layer reads it only, never tools/thinking. */
@@ -802,8 +807,8 @@ export interface WorkSession {
   roleConversationId: string
   /**
    * The node this work is currently bound to (captured at dispatch from the role's current node or
-   * the task body's node=…). The work's exam group, tmp scope are assembled around it; without a
-   * binding there are no such capabilities, rather than an empty shell.
+   * the task body's node=…). The work's exam group is assembled around it; without a
+   * binding there is no such capability, rather than an empty shell.
    */
   nodeId?: string
   status: WorkStatus
@@ -950,6 +955,13 @@ export interface AgentToolResult {
    * message (see agent/runtime and learn/useAgent's toChatHistory).
    */
   images?: MessageImage[]
+  /**
+   * Wall-clock span of the tool run (ms) and its start (epoch ms). Kept as structured fields for
+   * the UI / status queries; the same figure is printed at the end of `content` so the model can
+   * attribute time without asking a second agent to look up its status.
+   */
+  durationMs?: number
+  startedAt?: number
 }
 
 /** Tool execution context: decoupled from any specific domain, injected by the caller */

@@ -198,10 +198,11 @@ function normalizeChannelSetting(raw: unknown): ChannelSetting | undefined {
     status,
     ...(typeof r.moduleTitle === 'string' && r.moduleTitle.trim() ? { moduleTitle: r.moduleTitle.trim() } : {}),
     ...(typeof r.error === 'string' && r.error ? { error: r.error } : {}),
+    ...(typeof r.agentId === 'string' && r.agentId.trim() ? { agentId: r.agentId.trim() } : {}),
   }
 }
 
-/** Extra data beyond the body (workflow instruction card / long tool output) needs its text and title across reloads. */
+/** Extra data beyond the body (long tool output attached by host.send) needs its text and title across reloads. */
 function normalizeChannelExtra(raw: unknown): ChannelExtra | undefined {
   if (!raw || typeof raw !== 'object') return undefined
   const extra = raw as Partial<ChannelExtra>

@@ -1,7 +1,8 @@
 /**
  * Host layer for the settings page.
  *
- * Mounts only the settings page currently shown: it unmounts when hidden, instead of letting
+ * Mounts only the settings page currently shown (including the outgoing one for the length of
+ * the app-page slide, see AppPageStage): it unmounts when hidden, instead of letting
  * SettingsPanel / appearance settings re-render on every store update inside display:none.
  * Settings pages and drafts persist to localStorage, and reopening restores the saved state;
  * not preserving scroll position is the trade-off.

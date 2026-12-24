@@ -75,10 +75,11 @@ describe('StructureCanvas 节点宇宙 UI 优化测试', () => {
     expect(fileGroup?.closest('[data-palette-top]')?.textContent).toContain('文件')
     expect(fileGroup?.getAttribute('aria-expanded')).toBe('true')
 
-    // 3. File group expanded by default: exam, superdoc, class, Markdown, TXT, Tex, Word
+    // 3. File group expanded by default: exam, open book, superdoc, class, Markdown, TXT, Tex, Word
     const subItems = Array.from(palette?.querySelectorAll('[data-palette-sub="file"] [data-palette-kind]') ?? [])
     expect(subItems.map((item) => item.getAttribute('data-palette-label'))).toEqual([
       '试卷',
+      '开卷考试',
       '超级文档',
       '课堂',
       'Markdown',

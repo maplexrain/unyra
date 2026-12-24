@@ -85,6 +85,8 @@ export interface CardView {
   isNew?: boolean
   /** Node semantic tags: shown as small tags under the title, also participate in node.search */
   tags?: string[]
+  /** Exclusive editor: the card shows its avatar/name and hides "generate content" */
+  claim?: { agentId: string; agentName: string; agentVoice?: string; avatarId?: string; at: number }
   /** Node creation time: shown beside tags under the title */
   createdAt?: number
   x: number

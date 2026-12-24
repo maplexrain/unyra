@@ -209,6 +209,40 @@ export function appendExamAttemptInStore(
         : undefined
   if (!examData) return fail(`试卷 ${examId} 还没有卷面缓存`)
 
+  /*
+   * Open-book papers keep an in-progress answer as a **draft on the paper node** instead of
+   * creating an attempt-record node: leaving the exam used to leave behind a record the user
+   * never handed in. Only an open-book `submitted` attempt becomes a real record node; an
+   * abandoned one is removed from the paper. Closed-book exams keep the record-per-attempt path.
+   */
+  const livesOnPaper = examData.examKind === 'openbook' && attempt.status !== 'submitted'
+  if (livesOnPaper) {
+    const rest = examData.attempts.filter((a) => a.id !== attempt.id)
+    const answers = attempt.status === 'abandoned' ? rest : [...rest, attempt]
+    const live = store.nodes[examId]
+    if (!live) return fail(`试卷 ${examId} 不存在`)
+    const r =
+      live.kind === 'exam'
+        ? patchNodeDataInStore(store, examId, 'exam', {
+            ...(live as NodeRecord<'exam'>).data,
+            attempts: answers,
+          })
+        : patchNodeDataInStore(store, examId, 'file', {
+            ...(live as NodeRecord<'file'>).data,
+            exam: { ...examData, attempts: answers },
+          })
+    if (!r.ok) return fail(r.error)
+    return {
+      ok: true,
+      store: r.store,
+      node: {
+        ...(r.node as unknown as NodeRecord<'exam'>),
+        kind: 'exam',
+        data: { ...examData, attempts: answers },
+      } as NodeRecord<'exam'>,
+    }
+  }
+
   // One attempt = one HTML node under the exam node; the exam node itself no longer stores attempt content.
   const paper: Exam = {
     id: examId,

@@ -13,12 +13,11 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { native } from '../../lib/native'
-import type { ExamQuestion } from '../../learn/exam'
+import type { ExamMatchError, ExamQuestion } from '../../learn/exam'
 import type { ExamWindowState } from '../../learn/useExamBridge'
 import { t } from '../../i18n'
 import { isBlank } from './examDraft'
 import type { Draft } from './examDraft'
-import { useExamGuard } from './examGuard'
 
 const EMPTY_QUESTIONS: ExamQuestion[] = []
 
@@ -46,6 +45,7 @@ export function useExamSession({ forceSubmit, gotoQuestion }: ExamSessionDeps) {
 
   const [state, setState] = useState<ExamWindowState | null>(null)
   const [answers, setAnswers] = useState<Record<string, Draft>>({})
+  const [matchErrors, setMatchErrors] = useState<ExamMatchError[]>([])
   const [now, setNow] = useState(() => Date.now())
   const [confirm, setConfirm] = useState<null | 'submit' | 'abandon'>(null)
   const [localStart, setLocalStart] = useState<number | null>(null)
@@ -75,6 +75,7 @@ export function useExamSession({ forceSubmit, gotoQuestion }: ExamSessionDeps) {
             if (Array.isArray(next.attempt.handwrittenImages)) {
               setHandwrittenImages(next.attempt.handwrittenImages)
             }
+            setMatchErrors(Array.isArray(next.attempt.matchErrors) ? next.attempt.matchErrors : [])
             setAnswers((prev) => {
               if (Object.keys(prev).length) return prev
               const out: Record<string, Draft> = {}
@@ -96,6 +97,7 @@ export function useExamSession({ forceSubmit, gotoQuestion }: ExamSessionDeps) {
         if (Array.isArray(next.attempt.handwrittenImages)) {
           setHandwrittenImages(next.attempt.handwrittenImages)
         }
+        setMatchErrors(Array.isArray(next.attempt.matchErrors) ? next.attempt.matchErrors : [])
         setAnswers((prev) => {
           if (Object.keys(prev).length) return prev
           const out: Record<string, Draft> = {}
@@ -142,10 +144,6 @@ export function useExamSession({ forceSubmit, gotoQuestion }: ExamSessionDeps) {
     guest?.emit({ type: 'submit', at: Date.now() })
   }, [running, past, forceSubmit, guest])
 
-  /* ---------- Screen-switch listener ---------- */
-
-  useExamGuard({ guest, running })
-
   /* ---------- Answer and question jump ---------- */
 
   const setAnswer = useCallback(
@@ -167,6 +165,16 @@ export function useExamSession({ forceSubmit, gotoQuestion }: ExamSessionDeps) {
       if (target) window.setTimeout(() => gotoQuestion(target.id), 260)
     },
     [answers, guest, questions, gotoQuestion],
+  )
+
+  const recordMatchError = useCallback(
+    (questionId: string, value: string) => {
+      const at = Date.now()
+      const entry = { questionId, value, at }
+      setMatchErrors((prev) => [...prev, entry].slice(-200))
+      guest?.emit({ type: 'matchError', questionId, value, at })
+    },
+    [guest],
   )
 
   const addHandwrittenImage = useCallback((img: string) => {
@@ -216,7 +224,7 @@ export function useExamSession({ forceSubmit, gotoQuestion }: ExamSessionDeps) {
     const at = Date.now()
     setLocalStart(at)
     guest?.emit({ type: 'start', at, forceSubmit })
-    guest?.setFullscreen(true)
+    guest?.setFullscreen(state?.kind !== 'openbook')
     setState((s) => (s ? { ...s, phase: 'running' } : s))
   }
 
@@ -240,11 +248,13 @@ export function useExamSession({ forceSubmit, gotoQuestion }: ExamSessionDeps) {
     past,
     now,
     answers,
+    matchErrors,
     handwrittenImages,
     /** Submit / give-up confirmation-dialog state; both the header's 'give up exam' and the dialog itself read and write it */
     confirm,
     setConfirm,
     setAnswer,
+    recordMatchError,
     addHandwrittenImage,
     removeHandwrittenImage,
     updateHandwrittenImage,

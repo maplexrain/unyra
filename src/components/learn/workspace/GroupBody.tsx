@@ -48,6 +48,7 @@ import { memoryDocKey } from '../../../lib/memoryMode'
 import type { GroupBodyCtx } from './GroupBodyCtx'
 import { stripAppPages } from './groupTabBar'
 import { AppPageEntries, appPageKindOfTab, type AppPageKind } from './AppPageEntries'
+import { AppPageStage } from './AppPageStage'
 import { GroupKnowledgeTab } from './GroupKnowledgeTab'
 import { effectiveAgentPanePct, setAgentPaneTab } from './agentPane'
 import { PaneStrip } from './PaneStrip'
@@ -460,16 +461,11 @@ export function renderGroupBody(ctx: GroupBodyCtx) {
             */
             <UsagePanel />
           ) : gTab?.ref.kind === 'knowledge' ? (
-            /* Knowledge base: a two-column reader for the current goal's annotations and marks (entries moved from nodes to the goal knowledge base) */
-            <GroupKnowledgeTab
-              store={store}
-              goalId={activeGoalId}
-              getLatest={getLatest}
-              set={set}
-              openTab={openTab}
-              onToast={onToast}
-              canvasChannel={canvasChannel}
-            />
+            /*
+              Knowledge base: drawn by the app-page stage below, together with settings / agents —
+              all three are fixed app pages and share one carousel transition (AppPageStage).
+            */
+            null
           ) : gTab?.ref.kind === 'video' ? (
             /*
               Video tab: drawn by the resident VideoTabLayer below (tab switch only hides, does
@@ -816,24 +812,55 @@ export function renderGroupBody(ctx: GroupBodyCtx) {
           )
         })}
 
-        {/* Agent-team resident layer: switching tabs only hides, never unmounts; in side-pane shape it is the chat column left of the right column (only this cell's one is shown) */}
-        {gAgentTeamTabs.map((t) => {
-          const isCur = gTab?.id === t.id
-          const isSplitChat = split && t.id === splitChatTab?.id
-          const visible = isCur || isSplitChat
-          return (
-            <div
-              key={t.id}
-              data-doc-left={isSplitChat ? '' : undefined}
-              className={`moji-chat-layer absolute inset-0 z-10 flex flex-col ${visible ? '' : 'hidden pointer-events-none'}`}
-            >
-              <AgentTeamPage active={visible} focused={visible && isFocused} groupId={groupId} goalId={t.ref.kind === 'agentTeam' ? t.ref.goalId : undefined} agentSlotDeps={agentSlotDeps} />
-            </div>
-          )
-        })}
+        {/*
+          Fixed app pages (Settings / Agents / Glossary): one carousel stage, see AppPageStage.
 
-        {/* Settings resident layer (keepalive): switching to docs / chat only hides it; left-column pages, drafts, and scroll position are preserved */}
-        <SettingsTabLayer tabs={gVisibleTabs.filter((t) => t.ref.kind === 'settings')} activeId={gTab?.id ?? null} ctx={ctx} />
+          The agents page is keep-alive (switching only hides it, never unmounts: running chats,
+          drafts and scroll survive), settings mounts only while shown so the panel does not
+          re-render inside display:none, and the glossary page is mounted the same way. The stage
+          keeps the outgoing page for the length of the slide, so a switch among the three reads
+          as one flat push; in side-pane shape the stage is only the chat column's host (the
+          right column belongs to the pane's own tab) and slides are off.
+        */}
+        <AppPageStage
+          active={appActiveKind}
+          activeTabId={globalActiveTab?.id ?? null}
+          split={split}
+          present={{
+            settings: gVisibleTabs.some((t) => t.ref.kind === 'settings'),
+            agentTeam: gAgentTeamTabs.length > 0,
+            knowledge: gVisibleTabs.some((t) => t.ref.kind === 'knowledge'),
+          }}
+          render={(kind, shownTabId) =>
+            kind === 'agentTeam' ? (
+              gAgentTeamTabs.map((t) => {
+                const isSplitChat = split && t.id === splitChatTab?.id
+                const visible = t.id === shownTabId || isSplitChat
+                return (
+                  <div
+                    key={t.id}
+                    data-doc-left={isSplitChat ? '' : undefined}
+                    className={`moji-chat-layer absolute inset-0 z-10 flex flex-col ${visible ? '' : 'hidden pointer-events-none'}`}
+                  >
+                    <AgentTeamPage active={visible} focused={visible && isFocused} groupId={groupId} goalId={t.ref.kind === 'agentTeam' ? t.ref.goalId : undefined} agentSlotDeps={agentSlotDeps} />
+                  </div>
+                )
+              })
+            ) : kind === 'settings' ? (
+              <SettingsTabLayer tabs={gVisibleTabs.filter((t) => t.ref.kind === 'settings')} activeId={shownTabId} ctx={ctx} />
+            ) : (
+              <GroupKnowledgeTab
+                store={store}
+                goalId={activeGoalId}
+                getLatest={getLatest}
+                set={set}
+                openTab={openTab}
+                onToast={onToast}
+                canvasChannel={canvasChannel}
+              />
+            )
+          }
+        />
 
         {/* Classroom resident layer (keepalive): switching tabs only hides it; playback and canvas state stay mounted */}
         {gClassroomTabs.length > 0 && (

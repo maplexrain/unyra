@@ -267,10 +267,10 @@ describe('role / work 对外一体与汇报纪律', () => {
 describe('基座提示词硬伤修复（P0）', () => {
   it('work 速查以紧凑签名呈现，反直觉 alias 提示不丢', () => {
     const text = buildWorkSystem('tutor')
-    // 紧凑签名不再铺逐方法摘要，但 fetch 别名 / tmp 返回值等反直觉提示保留
+    // 紧凑签名不再铺逐方法摘要，但 fetch 别名 / relay 返回值等反直觉提示保留
     expect(text).toContain('`fetch(url | { url } | urls[], { maxChars? })`')
     expect(text).toContain('`fetch` = `web.fetch` alias')
-    expect(text).toContain('all async (await); `get` returns `{ found, value }`')
+    expect(text).toContain('all async (await); `get` returns `{ found, data }`')
     expect(text).not.toContain('(alias of web\n')
   })
 
@@ -338,3 +338,4 @@ describe('基座提示词硬伤修复（P0）', () => {
     expect(help('doc').groupTopology).toBeUndefined()
   })
 })
+

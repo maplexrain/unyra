@@ -20,11 +20,11 @@ import { AGENT_API_PLANES, WORK_API_PLANES, type AgentProfileId } from '../../ag
 export const GROUP_LABEL_EN: Record<string, string> = {
   node: 'structure & read nodes and bodies (read-only)',
   memory: 'my memory (working / long-term; check proactively when needed)',
-  tmp: 'temporary variables (stash in-progress values for this turn)',
+  relay: 'goal-level data hub (named shared data with description, tags and an audit log)',
   web: 'fetch web pages (converted to Markdown)',
   work: 'my own work sessions: create, assign, inspect status, stop',
   chat: 'speak: message the user, groups, other roles, or my work',
-  agent: 'registered agent roster (read-only)',
+  agent: 'registered agent roster (read-only) + my own strategy (read / adjust with an editable bubble)',
   delivery: 'register what this turn delivered (file changes / cited sources)',
   schedule: 'create / edit / delete scheduled reminders',
   exam: 'create papers, read papers, grade, write explanations',

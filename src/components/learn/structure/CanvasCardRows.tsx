@@ -347,17 +347,21 @@ export const FileCardRow = memo(function FileCardRow({
 
   const defaultStem = () => {
     const raw = (fileEntity?.title || card.title || '新建文件').trim()
-    return raw.replace(/\.(exam\.xml|lesson\.xml|md|markdown|txt|tex|docx|html?)$/i, '').trim() || '新建文件'
+    return raw.replace(/(?:(?:\.open)?\.exam\.xml|\.lesson\.xml|\.md|\.markdown|\.txt|\.tex|\.docx|\.html?)$/i, '').trim() || '新建文件'
   }
 
   /** Default extension for an empty file card: follows viewer / existing title; plain files stay .md */
   const preferredExt = (): string => {
     const viewer = fileEntity?.data.viewer
+    const raw = (fileEntity?.title || card.title || '').trim()
     if (viewer === 'superdoc') return '.html'
     if (viewer === 'classroom') return '.lesson.xml'
-    if (viewer === 'exam') return '.exam.xml'
-    const raw = (fileEntity?.title || card.title || '').trim()
-    return raw.match(/\.(lesson\.xml|exam\.xml|md|markdown|txt|tex|docx|html?)$/i)?.[0] ?? '.md'
+    if (viewer === 'exam') {
+      return fileEntity?.data.exam?.examKind === 'openbook' || /\.open\.exam\.xml$/i.test(raw)
+        ? '.open.exam.xml'
+        : '.exam.xml'
+    }
+    return raw.match(/\.((?:open\.)?exam\.xml|lesson\.xml|md|markdown|txt|tex|docx|html?)$/i)?.[0] ?? '.md'
   }
 
   const mimeOfName = (name: string): string => {
@@ -382,16 +386,25 @@ export const FileCardRow = memo(function FileCardRow({
         for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i)
         res = await createGoalFile(store, goalId, name, bytes, mimeOfName(name))
       } else {
+        const openBookShell =
+          fileEntity?.data.exam?.examKind === 'openbook' || /\.open\.exam\.xml$/i.test(name)
         const viewer =
           fileEntity?.data.viewer ??
-          (/\.exam\.xml$/i.test(name) ? 'exam' : /\.lesson\.xml$/i.test(name) ? 'classroom' : undefined)
+          (openBookShell || /\.exam\.xml$/i.test(name)
+            ? 'exam'
+            : /\.lesson\.xml$/i.test(name)
+              ? 'classroom'
+              : undefined)
         const content =
           viewer === 'superdoc'
             ? emptySuperdocHtml(name.replace(/\.html?$/i, ''))
             : viewer === 'classroom'
               ? emptyLessonXml(name.replace(/\.lesson\.xml$/i, ''))
               : viewer === 'exam'
-                ? emptyExamXml(name.replace(/\.exam\.xml$/i, ''))
+                ? emptyExamXml(
+                    name.replace(/(?:\.open)?\.exam\.xml$/i, ''),
+                    openBookShell ? 'openbook' : 'quiz',
+                  )
                 : ''
         contentIsEmpty = content.trim().length === 0
         res = await createGoalTextFile(store, goalId, name, content, mimeOfName(name))
@@ -547,6 +560,7 @@ export const FileCardRow = memo(function FileCardRow({
               <div className="px-2 pb-1 pt-0.5 text-[10px] font-medium tracking-wide text-ink-faint">
                 {t('新建')}
               </div>
+              {onGenerateContent && (
               <button
                 type="button"
                 onClick={() => {
@@ -559,6 +573,7 @@ export const FileCardRow = memo(function FileCardRow({
                 <span className="min-w-0 flex-1 truncate">{t('内容生成的文件')}</span>
                 <span className="text-[10px] text-ink-faint">{t('占位')}</span>
               </button>
+              )}
               <div className="flex items-center gap-1 px-1 pb-1">
                 <input
                   value={customName}

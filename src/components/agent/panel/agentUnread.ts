@@ -181,7 +181,10 @@ export function computeAgentUnread({
   const groupByChannel = new Map<string, ChannelMessage[]>()
   for (const message of groupMessages) {
     if (message.kind !== 'group' || message.direction !== 'out' || message.from?.kind !== 'role') continue
-    if (!message.goalId || !inGoal(message.goalId) || !mentionsUserInGroup(message.text, userName)) continue
+    // An ask bubble is addressed to the user even when its title carries no @mention: it blocks the
+    // agent until the user answers, so it must raise the same unread/push signal as a normal @reply.
+    const directedAtUser = mentionsUserInGroup(message.text, userName) || Boolean(message.ask)
+    if (!message.goalId || !inGoal(message.goalId) || !directedAtUser) continue
     // The comment thread has its own read position (same channelKey scheme as GroupChatPanel); the main-room read mark must not swallow it
     const channel = `group:${message.goalId}${message.threadRootId ? `:thread:${message.threadRootId}` : ''}`
     const list = groupByChannel.get(channel) ?? []

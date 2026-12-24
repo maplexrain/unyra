@@ -62,7 +62,7 @@ agentWorkflow:
       more for context; when superdocId is not new, node.get it for url, then
       files.read existing HTML; await all, read the file node fields with
       viewer=superdoc, theme variables, character limit, and existing functions;
-      record only what is needed this time, write conclusions into api.tmp'
+      record only what is needed this time, write conclusions into api.relay'
     - 'Optional component load + interaction design and verification: first
       check whether api.design exists: if so, separately await
       design.component.list() for components needed this time, otherwise skip
@@ -75,7 +75,7 @@ agentWorkflow:
       api.files.download to @files/sources/<safe filename> then fileKind:"local"
       with actual path; reuse same-url existing nodes); arrange the UI in
       operation order, make state changes visible, do not pile up decoration;
-      write script and data into api.tmp first'
+      write script and data into api.relay first'
     - 'Write in one pass: first method.create to save complex calculation
       functions, then assemble complete self-contained HTML (≤120000 chars, no
       external http/https resources, html/body/main container use
@@ -103,3 +103,4 @@ agentWorkflow:
       static handout'
   order: 2
 ```
+

@@ -8,7 +8,7 @@
   *Turn a question you want to understand into a goal, break it into knowledge nodes with an outline, and let a team of agents write lessons, create exercises, and build classes.*
 
   <p align="center">
-    <a href="https://github.com/maplexrain/unyra/releases"><img src="https://img.shields.io/badge/Release-v0.9.2-crimson?style=flat-square&logo=github" alt="Release"></a>
+    <a href="https://github.com/maplexrain/unyra/releases"><img src="https://img.shields.io/badge/Release-v0.9.3-crimson?style=flat-square&logo=github" alt="Release"></a>
     <a href="https://github.com/maplexrain/unyra/releases"><img src="https://img.shields.io/badge/Platform-Windows-blue?style=flat-square&logo=windows" alt="Platform"></a>
     <a href="https://www.electronjs.org/"><img src="https://img.shields.io/badge/Electron-45-47848F?style=flat-square&logo=electron&logoColor=white" alt="Electron"></a>
     <a href="https://react.dev/"><img src="https://img.shields.io/badge/React-19-61DAFB?style=flat-square&logo=react&logoColor=111" alt="React"></a>

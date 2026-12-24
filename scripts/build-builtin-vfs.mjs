@@ -30,7 +30,10 @@ if (!statSync(SOURCE_DIR).isDirectory()) {
 
 const records = listFiles(SOURCE_DIR).map((abs) => {
   const rel = relative(SOURCE_DIR, abs).split(sep).join('/');
-  return { rel, content: readFileSync(abs, 'utf8') };
+  // Normalize line endings: on Windows a checkout can be CRLF while git stores LF, and the
+  // generated file must stay identical across platforms (otherwise every build dirties it and
+  // the same skill ships as two different strings in tests vs. packaged app).
+  return { rel, content: readFileSync(abs, 'utf8').replace(/\r\n/g, '\n') };
 });
 
 const body = [

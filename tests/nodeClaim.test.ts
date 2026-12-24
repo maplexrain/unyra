@@ -1,0 +1,97 @@
+import { describe, expect, it } from 'vitest'
+import { buildApi } from '../src/agent/sandbox/api'
+import { emptyLearnStore } from '../src/learn/store/empty'
+import { createV4NodeHost } from '../src/learn/v4/nodeHost'
+import { normalizeLearnStore } from '../src/learn/store/normalize'
+import type { SandboxOptions } from '../src/agent/sandbox/types'
+import type { LearnStore } from '../src/learn/types'
+import type { ClaimActor } from '../src/learn/v4/claims'
+
+function goalStore(): LearnStore {
+  return {
+    ...emptyLearnStore(),
+    activeGoalId: 'g1',
+    goals: [{ id: 'g1', title: '微积分', question: '微积分', rootNodeId: null, createdAt: 1, updatedAt: 1 }],
+  }
+}
+
+function makeApi(initial: LearnStore) {
+  let store = initial
+  let actor: ClaimActor | null = null
+  const host = createV4NodeHost({
+    getLatest: () => store,
+    set: (next) => {
+      store = next
+    },
+    goalId: () => 'g1',
+    actor: () => actor,
+  })
+  const { api } = buildApi({ nodes: host } as unknown as SandboxOptions, [])
+  return {
+    node: api.node as any,
+    store: () => store,
+    setActor: (next: ClaimActor | null) => {
+      actor = next
+    },
+  }
+}
+
+describe('node claim', () => {
+  it('写前必须认领；其他 agent 读写都被挡住；释放后恢复', () => {
+    const { node, store, setActor } = makeApi(goalStore())
+    const created = node.create({ kind: 'doc', title: '极限', data: { teaching: 'ε-δ 语言' } })
+    expect(created.ok).toBe(true)
+    expect(store().nodes[created.id].claim).toBeUndefined()
+
+    setActor({ id: 'designer', name: '设计师' })
+    const noClaim = node.update(created.id, { title: '未认领' })
+    expect(noClaim.ok).toBe(false)
+    expect(noClaim.error).toContain('api.node.claim')
+
+    const claimed = node.claim(created.id)
+    expect(claimed.ok).toBe(true)
+    expect(claimed.claim).toMatchObject({ agentId: 'designer', agentName: '设计师' })
+    expect(node.update(created.id, { title: '已认领' }).ok).toBe(true)
+
+    setActor({ id: 'examiner', name: '出题人' })
+    expect(node.get(created.id)).toMatchObject({ ok: false, code: 'NODE_CLAIMED' })
+    const blocked = node.update(created.id, { title: '抢写' })
+    expect(blocked).toMatchObject({ ok: false, code: 'NODE_CLAIMED' })
+    expect(blocked.error).toContain('设计师')
+    expect(node.search('ε-δ').count).toBe(0)
+
+    setActor({ id: 'designer', name: '设计师' })
+    expect(node.release(created.id).ok).toBe(true)
+    setActor({ id: 'examiner', name: '出题人' })
+    expect(node.get(created.id).ok).toBe(true)
+    expect(node.update(created.id, { title: '自由写' }).ok).toBe(false) // now unclaimed: must claim
+  })
+
+  it('父节点被其他 agent 认领时，不能在里面新建子节点', () => {
+    const { node, setActor } = makeApi(goalStore())
+    const parent = node.create({ kind: 'doc', title: '极限' })
+    expect(parent.ok).toBe(true)
+
+    setActor({ id: 'designer', name: '设计师' })
+    expect(node.claim(parent.id).ok).toBe(true)
+
+    setActor({ id: 'examiner', name: '出题人' })
+    const child = node.create({ kind: 'doc', title: '子文档', parentId: parent.id })
+    expect(child).toMatchObject({ ok: false, code: 'NODE_CLAIMED' })
+    expect(child.error).toContain('设计师')
+  })
+
+  it('认领信息在重新加载后仍保留', () => {
+    const { node, store, setActor } = makeApi(goalStore())
+    const created = node.create({ kind: 'doc', title: '极限' })
+    setActor({ id: 'designer', name: '设计师', avatarId: 'turtle-designer' })
+    expect(node.claim(created.id).ok).toBe(true)
+
+    const back = normalizeLearnStore(JSON.parse(JSON.stringify(store())))
+    expect(back?.nodes[created.id].claim).toMatchObject({
+      agentId: 'designer',
+      agentName: '设计师',
+      avatarId: 'turtle-designer',
+    })
+  })
+})

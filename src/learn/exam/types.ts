@@ -133,6 +133,21 @@ export interface ExamBlur {
  * past scores are naturally a group, a 'retake' need not copy questions; each sitting's own
  * answers, time, and switch-out records do not overwrite each other.
  */
+/**
+ * One failed material match in an open-book exam.
+ *
+ * The learner picks a highlighted string from a material preview; if it is not one of the active
+ * blank's accepted answers, the exam window clears the blank and appends one entry here. The count
+ * per question decides when the reference answer is revealed (more than 3), and the examiner can
+ * see the wrong picks when reviewing the attempt.
+ */
+export interface ExamMatchError {
+  questionId: string
+  /** The string the learner actually picked / typed */
+  value: string
+  at: number
+}
+
 export interface ExamAttempt {
   id: string
   /** Start moment (when the user pressed 'start exam') */
@@ -147,6 +162,8 @@ export interface ExamAttempt {
   answers: ExamAnswer[]
   /** List of original handwritten answer photos uploaded by phone during the exam */
   handwrittenImages?: string[]
+  /** Open-book material mismatches, one entry per wrong pick / manual submission */
+  matchErrors?: ExamMatchError[]
   inputs: ExamInput[]
   /** Per-question time (ms): question id -> accumulated time in the timer area */
   dwell: Record<string, number>
@@ -185,7 +202,7 @@ export interface Exam {
   attempts: ExamAttempt[]
 }
 
-/** Paper type: decides question volume scale */
-export type ExamKind = 'quiz' | 'test' | 'exam'
+/** Paper type: decides question volume scale and the exam-window rules */
+export type ExamKind = 'quiz' | 'test' | 'exam' | 'openbook'
 /** Paper level: difficulty */
 export type ExamLevel = 'easy' | 'medium' | 'hard' | 'extreme'

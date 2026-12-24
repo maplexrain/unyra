@@ -40,4 +40,26 @@ describe('api.agent.list', () => {
     expect(DEFAULT_AGENT_BIO.tutor).toContain('web research')
     expect(DEFAULT_AGENT_BIO.examiner).toContain('Exam writing')
   })
+
+  it('agent.strategies / setStrategy 只在宿主提供时装配，并把选择原样交给设置气泡链路', async () => {
+    const seen: unknown[] = []
+    const { api } = buildApi({
+      ...bareOptions(),
+      agent: {
+        list: () => listRegisteredAgents(DEFAULT_AGENT_SETTINGS),
+        strategies: () => ({ role: [], work: [] }),
+        setStrategy: async (selection: unknown, description?: string) => {
+          seen.push({ selection, description })
+          return { ok: true }
+        },
+      },
+    } as never)
+    const group = api.agent as {
+      strategies: () => { ok: boolean; role: unknown[]; work: unknown[] }
+      setStrategy: (selection: unknown, description?: string) => Promise<unknown>
+    }
+    expect(group.strategies()).toEqual({ ok: true, role: [], work: [] })
+    await group.setStrategy({ role: { persona: 'adhd' } }, '更简洁')
+    expect(seen).toEqual([{ selection: { role: { persona: 'adhd' } }, description: '更简洁' }])
+  })
 })

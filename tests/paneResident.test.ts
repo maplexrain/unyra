@@ -24,7 +24,7 @@ function fixtureStore(tabs = [makeTab({ kind: 'teach', nodeId: 'n1' }, 1000), ma
     edges: [{ from: 'n1', to: 'n2', createdAt: 0 }],
     goals: [],
     conversations: [],
-    tmp: {},
+    relay: {},
     resources: {},
     activeGoalId: 'g1',
     activeNodeId: 'n1',
@@ -91,3 +91,4 @@ describe('副栏右侧正文的常驻与换签口径', () => {
     expect(isPaneTab({ kind: 'local', path: 'C:/a.md' })).toBe(true)
   })
 })
+

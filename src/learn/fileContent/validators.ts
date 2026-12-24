@@ -79,7 +79,7 @@ function validateSuperdoc(content: string): FileContentValidation {
   return result(specId, errors, warnings, stats)
 }
 
-function validateExam(content: string): FileContentValidation {
+function validateExam(content: string, specId: 'exam' | 'openbook' = 'exam'): FileContentValidation {
   const errors: string[] = []
   const warnings: string[] = []
   const stats: Record<string, number> = {}
@@ -92,7 +92,7 @@ function validateExam(content: string): FileContentValidation {
     if (stats.questions === 0) errors.push('No questions parsed; an empty skeleton does not count as generated')
     if (stats.questions > 0) stats.points = parsed.paper.questions.reduce((sum, q) => sum + (q.points || 0), 0)
   }
-  return result('exam', errors, warnings, stats)
+  return result(specId, errors, warnings, stats)
 }
 
 function validateClassroom(content: string): FileContentValidation {
@@ -121,5 +121,7 @@ export function validateFileContent(id: FileContentSpecId, content: string): Fil
       return validateClassroom(content)
     case 'exam':
       return validateExam(content)
+    case 'openbook':
+      return validateExam(content, 'openbook')
   }
 }

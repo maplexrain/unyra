@@ -8,7 +8,7 @@
 import { asRecord, asText } from '../refs'
 import { wrapApi } from '../wrap'
 import type { SandboxCall, SandboxOptions } from '../types'
-import type { ChatAttachmentInput, ChatSendInput, WorkSendInput } from '../../roleWork/types'
+import type { ChatAttachmentInput, ChatSendInput, HostSendInput, WorkSendInput } from '../../roleWork/types'
 import { normalizeMessageTitle } from '../../roleWork/messageTitle'
 import { normalizeMessageTags } from '../../roleWork/messageTags'
 import { normalizeSuggest } from '../../roleWork/suggest'
@@ -245,7 +245,7 @@ export function installRoleWork(api: Record<string, unknown>, opts: SandboxOptio
           ...(kind ? { kind } : {}),
           ...(internalNotes ? { internalNotes } : {}),
           ...(handoff ? { handoff } : {}),
-          ...(a.extra && typeof a.extra === 'object' ? { extra: a.extra as ChatSendInput['extra'] } : {}),
+          ...(a.extra && typeof a.extra === 'object' ? { extra: a.extra as HostSendInput['extra'] } : {}),
         })
       } catch (e) {
         return { ok: false, error: e instanceof Error ? e.message : String(e) }

@@ -107,24 +107,37 @@ export const FILE_ENTITIES: FileEntityDef[] = [
     defaultValue: () => ({ nickname: '', masteredSkills: [] }),
   },
 
-  // 7. Goal temp-variable relay (structured JSON data)
+  // 7. Goal data relay station (structured JSON data)
   {
-    id: 'goal-tmp',
-    pattern: 'docs/:goal/tmp.json',
+    id: 'goal-relay',
+    pattern: 'docs/:goal/relay.json',
     category: 'data',
     format: 'json',
-    title: '中间变量缓存存储',
-    description: '执行过程中产生的超长数据或临时结果暂存，按 key 索引。',
+    title: '数据中转站（目标级共享）',
+    description: '同一目标下角色与各个 work 交接数据的中转台：按 name 索引，带描述、标签与自动读写日志；没有存活时间。',
     typeDefinition: `{
   version: number,
-  entries: Record<string, {
-    key: string,
-    value: unknown,
-    expiresAt?: number
+  records: Record<string, {
+    name: string,
+    description: string,
+    tags: string[],
+    data: unknown,
+    createdAt: number,
+    updatedAt: number,
+    revision: number,
+    logs: Array<{
+      id: string,
+      at: number,
+      op: 'create' | 'read' | 'update',
+      actor: { kind: 'role' | 'work' | 'host' | 'user', id: string, name?: string },
+      fields: Array<'data' | 'description' | 'tags'>,
+      snapshot?: { fields: string[], values: Record<string, unknown>, chars: number, truncated?: boolean },
+      count?: number
+    }>
   }>
 }`,
-    itemShape: 'entries 字典中每项为 { key: string, value: any, expiresAt?: number }',
-    defaultValue: () => ({ version: 1, entries: {} }),
+    itemShape: 'records 字典中每项为 { name, description, tags, data, createdAt, updatedAt, revision, logs }',
+    defaultValue: () => ({ version: 1, records: {} }),
   },
 
   // 8. Node exam and assessment definition (structured JSON data)
@@ -140,7 +153,7 @@ export const FILE_ENTITIES: FileEntityDef[] = [
   nodeId: string,
   goalId?: string,
   title: string,
-  kind: "quiz" | "test" | "exam", // quiz(随堂测) | test(单元测) | exam(综合考)
+  kind: "quiz" | "test" | "exam" | "openbook", // quiz(随堂测) | test(单元测) | exam(综合考) | openbook(开卷考试)
   level: "easy" | "medium" | "hard" | "extreme",
   minutes: number, // 考试限时分钟数（0 为不限时；有题目时建议 >= 题目数 * 2）
   createdAt: number,
@@ -185,7 +198,7 @@ export const FILE_ENTITIES: FileEntityDef[] = [
   id: string,
   nodeId: string,
   title: string,
-  kind: "quiz" | "test" | "exam",
+  kind: "quiz" | "test" | "exam" | "openbook",
   level: "easy" | "medium" | "hard" | "extreme",
   minutes: number,
   questions: Array<{ id: string, type: string, stem: string, points: number, answer?: string[] }>,
@@ -408,3 +421,4 @@ export function generateDataManifestPrompt(): string {
 
   return lines.join('\n')
 }
+

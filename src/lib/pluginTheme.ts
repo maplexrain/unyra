@@ -81,7 +81,7 @@ function subscribe(listener: () => void): () => void {
   const observer = new MutationObserver(() => listener())
   observer.observe(root, {
     attributes: true,
-    attributeFilter: ['data-theme', 'data-has-custom-bg', 'data-has-text-stroke', 'style', 'class'],
+    attributeFilter: ['data-theme', 'data-custom-theme', 'data-has-custom-bg', 'data-has-text-stroke', 'style', 'class'],
   })
   return () => observer.disconnect()
 }

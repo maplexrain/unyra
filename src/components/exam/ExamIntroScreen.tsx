@@ -29,6 +29,7 @@ export function IntroScreen({
 }) {
   const limit = state.minutes > 0 ? t('{0} 分钟', state.minutes) : t('不限时')
   const passScore = Math.round(state.totalPoints * EXAM_PASS_RATIO)
+  const openBook = state.kind === 'openbook'
 
   return (
     <div className="flex min-h-0 flex-1 items-center justify-center p-4 overflow-y-auto">
@@ -83,13 +84,24 @@ export function IntroScreen({
         <div className="mt-3.5 rounded-lg border border-line bg-paper/30 p-3">
           <div className="flex items-center gap-1.5 text-[11.5px] font-semibold text-ink-strong">
             <ShieldCheck size={13} className="text-seal" />
-            <span>{t('考试须知与考场守则')}</span>
+            <span>{openBook ? t('开卷考试须知') : t('考试须知与考场守则')}</span>
           </div>
           <ul className="mt-1.5 flex flex-col gap-1 text-[11px] leading-relaxed text-ink-soft">
-            <li>· {t('开始后窗口会全屏，归一主窗口会盖上一层黑遮罩，避免一边答题一边翻文档。')}</li>
-            <li>· {t('一旦开始，只有**交卷**与**放弃**两条路；放弃直接记 0 分，不判分也不写错题讲解。')}</li>
-            <li>· {t('每题用时按你**落定答案的先后**推算（这一笔减上一笔），不用你配合任何计时动作。')}</li>
-            <li>· {t('作答与切屏次数都会被记下来，导师据此判断你的薄弱项。')}</li>
+            {openBook ? (
+              <>
+                <li>· {t('开卷考试不会全屏、不盖黑遮罩，也不记录切屏；你可以正常打开和翻阅资料。')}</li>
+                <li>· {t('开考后，所有文件预览里命中的答案原文会高亮呼吸；先点题中的空，再点资料里的高亮文字填入。')}</li>
+                <li>· {t('找不到时可以双击空处手动填写；匹配错误会当场提示并清空。')}</li>
+                <li>· {t('同一处错超过 3 次会给出参考答案；错误次数会记入本次作答记录。')}</li>
+              </>
+            ) : (
+              <>
+                <li>· {t('开始后窗口会全屏，归一主窗口会盖上一层黑遮罩，避免一边答题一边翻文档。')}</li>
+                <li>· {t('一旦开始，只有**交卷**与**放弃**两条路；放弃直接记 0 分，不判分也不写错题讲解。')}</li>
+                <li>· {t('每题用时按你**落定答案的先后**推算（这一笔减上一笔），不用你配合任何计时动作。')}</li>
+                <li>· {t('作答与切屏次数都会被记下来，导师据此判断你的薄弱项。')}</li>
+              </>
+            )}
           </ul>
         </div>
 

@@ -1,0 +1,28 @@
+/*
+ * Claim flag: planted on the top edge of a claimed card (between the top-left focus crosshair
+ * and the top-right NEW badge). The whole flag box sits ABOVE the card border (`bottom: 100%`)
+ * so the pole mounts onto the border instead of poking into the card body.
+ */
+
+.topo-claim-flag {
+  position: absolute;
+  left: 18px;
+  bottom: 100%;
+  z-index: 7;
+  width: 84px;
+  height: 62px;
+  cursor: default;
+}
+
+.topo-claim-flag-canvas,
+.topo-claim-flag-pole {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.topo-claim-flag-pole {
+  pointer-events: none;
+}

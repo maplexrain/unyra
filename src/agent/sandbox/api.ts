@@ -3,21 +3,21 @@
  * the host capabilities on SandboxOptions into one api: each capability group's implementation
  * is split by group in the same directory's api/*.ts (learn / web / browser / host / see / ui /
  * files / process / pathList); this file only does three things —
- * 1) create the temp-variable store tmp and register tmp.* (the tmp instance returns with buildApi,
- *    registration stays here);
+ * 1) create the relay store and register relay.* (the relay instance returns with buildApi,
+ *    registration stays in api/relay.ts);
  * 2) call each group's install* in the pre-split order (call order = registration order);
  * 3) the closing node universe: registerV4NodeApi (**flat value channel**: receipt is pure JSON,
  *    no object facade wrapped) and api.help/__help.
  * Every api reads opts only on call, holding no snapshot.
  */
-import { TMP_VALUE_MAX_CHARS, TmpVars, type TmpInfo } from '../../lib/tmpStore'
 import { MAX_RESULT_CHARS } from './limits'
-import { asRecord, asText } from './refs'
 import { renderRootHelp } from './apiRegistry'
 import { visibleGroupKeys } from './apiNames'
 import { registerV4NodeApi } from './api/node'
 import { wrapApi, imagesOf } from './wrap'
 import type { SandboxCall, SandboxOptions } from './types'
+import type { RelayBookVars } from '../../lib/relayStore'
+import { installRelay } from './api/relay'
 import { installLearn } from './api/learn'
 import { installAgent } from './api/agent'
 import { installWeb } from './api/web'
@@ -52,7 +52,7 @@ export function clip(text: string, limit = MAX_RESULT_CHARS): string {
 
 interface BuiltApi {
   api: Record<string, unknown>
-  tmp: TmpVars | null
+  relay: RelayBookVars | null
 }
 
 export { imagesOf }
@@ -66,52 +66,11 @@ export { imagesOf }
  */
 export function buildApi(opts: SandboxOptions, log: SandboxCall[] = []): BuiltApi {
   const api: Record<string, unknown> = {}
-  const tmpView = opts.tmp?.()
-  const tmp = tmpView ? new TmpVars(tmpView) : null
 
   // Each capability group's implementation is split in api/*.ts in this directory; the call order below is the registration order (line-for-line as before the split)
 
-  if (tmp) {
-    // Local alias: what the few closures below need is the "definitely non-null" copy
-    const store = tmp
-    wrapApi(api, 'tmp.set', (args) => {
-      const a = asRecord(args[0])
-      const key = asText(a.key)
-      const ttl = typeof a.ttlMs === 'number' ? a.ttlMs : undefined
-      let result: { chars: number; remainingMs: number | null }
-      try {
-        result = store.set(key, a.value, ttl)
-      } catch (err) {
-        const message = err instanceof Error ? err.message : 'tmp.set failed'
-        return {
-          ok: false,
-          code: message.includes('太大') ? 'TMP_VALUE_TOO_LARGE' : 'TMP_SET_FAILED',
-          key,
-          limit: TMP_VALUE_MAX_CHARS,
-          error: `${message}. Store large payloads via api.files.write under @files and keep only the path in tmp.`,
-        }
-      }
-      if (tmpView?.read && !tmpView.read()[key]) {
-        return {
-          ok: false,
-          code: 'TMP_NOT_PERSISTED',
-          key,
-          limit: TMP_VALUE_MAX_CHARS,
-          error: `tmp.set for "${key}" did not reach the store (receipt withheld). Store the payload via api.files.write under @files and keep only the path in tmp; do not assume the value is available.`,
-        }
-      }
-      return { ok: true, persisted: true, key, remainingMs: result.remainingMs, chars: result.chars, limit: TMP_VALUE_MAX_CHARS }
-    }, log)
-    wrapApi(api, 'tmp.get', (args) => {
-      const key = asText(args[0])
-      const hit = store.lookup(key)
-      return hit.found ? { key, found: true, value: hit.value } : { key, found: false, reason: hit.reason }
-    }, log)
-    wrapApi(api, 'tmp.has', (args) => ({ key: asText(args[0]), found: store.has(asText(args[0])) }), log)
-    wrapApi(api, 'tmp.del', (args) => ({ key: asText(args[0]), deleted: store.del(asText(args[0])) }), log)
-    wrapApi(api, 'tmp.list', (): { items: TmpInfo[] } => ({ items: store.list() }), log)
-    wrapApi(api, 'tmp.clear', () => ({ removed: store.clear() }), log)
-  }
+  // 数据中转站（目标级共享）：relay.put / get / update / list / logs / remove / has
+  const relay = installRelay(api, opts, log)
 
   installAgent(api, opts, log)
 
@@ -155,10 +114,10 @@ export function buildApi(opts: SandboxOptions, log: SandboxCall[] = []): BuiltAp
   installDesign(api, opts, log)
 
   /*
-   * Node universe (api.node): 11 flat value channels (list / search / get / create / update /
-   * delete / link / unlink / groupAdd / groupRemove / help). All land on learn/v4 operators (see
-   * the host in sandbox/api/node and learn/v4/bridge). Placed last: no dependency on other groups;
-   * position only affects call-order logging.
+   * Node universe (api.node): 14 flat value channels (list / search / get / create / createMany /
+   * update / delete / link / unlink / groupAdd / groupRemove / claim / release / help). All land
+   * on learn/v4 operators (see the host in sandbox/api/node and learn/v4/bridge). Placed last: no
+   * dependency on other groups; position only affects call-order logging.
    */
   registerV4NodeApi(api, opts.nodes, log)
 
@@ -166,5 +125,5 @@ export function buildApi(opts: SandboxOptions, log: SandboxCall[] = []): BuiltAp
   // Filtered by "actually open" here too, keeping the same criterion.
   ;(api as unknown as { __help: () => string }).__help = () => renderRootHelp(visibleGroupKeys(api, opts.apiAllow))
 
-  return { api, tmp }
+  return { api, relay }
 }

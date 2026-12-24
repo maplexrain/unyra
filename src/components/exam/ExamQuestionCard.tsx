@@ -18,11 +18,11 @@ import { isBlank } from './examDraft'
 import type { Draft } from './examDraft'
 
 const TYPE_THEMES: Record<string, { cls: string }> = {
-  single: { cls: 'border-blue-500/30 bg-blue-500/10 text-blue-700 dark:text-blue-300' },
-  multiple: { cls: 'border-purple-500/30 bg-purple-500/10 text-purple-700 dark:text-purple-300' },
-  truefalse: { cls: 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300' },
-  fill: { cls: 'border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300' },
-  short: { cls: 'border-rose-500/30 bg-rose-500/10 text-rose-700 dark:text-rose-300' },
+  single: { cls: 'text-ink-soft' },
+  multiple: { cls: 'text-ink-soft' },
+  truefalse: { cls: 'text-ink-soft' },
+  fill: { cls: 'text-ink-soft' },
+  short: { cls: 'text-ink-soft' },
 }
 
 /** Compact question card: comfortable layout, no bloated card */
@@ -60,34 +60,21 @@ export function QuestionBlock({
   }
 
   const isDone = !isBlank(question, draft)
-  const typeTheme = TYPE_THEMES[question.type] ?? {
-    cls: 'border-line bg-line/50 text-ink-soft',
-  }
+  const typeTheme = TYPE_THEMES[question.type] ?? { cls: 'text-ink-soft' }
 
   return (
     <div
       ref={register}
-      className={
-        'relative rounded-lg border transition-colors duration-150 p-4 ' +
-        (current
-          ? 'border-seal/60 bg-card shadow-2xs ring-1 ring-seal/25'
-          : 'border-line/70 bg-card/90 hover:border-line-strong')
-      }
+      aria-current={current ? 'true' : undefined}
+      className="relative p-4"
     >
       {/* Header bar: question number, type, score, answer status */}
-      <div className="flex items-center justify-between gap-2 border-b border-line/40 pb-2">
+      <div className="flex items-center justify-between gap-2 pb-2">
         <div className="flex items-center gap-1.5">
-          <span
-            className={
-              'flex h-5 w-5 items-center justify-center rounded text-[11px] font-bold tabular-nums transition-colors ' +
-              (isDone
-                ? 'bg-seal/15 text-seal-deep border border-seal/30'
-                : 'bg-line/60 text-ink-soft')
-            }
-          >
+          <span className="text-[11px] font-bold tabular-nums text-ink-faint">
             {index}
           </span>
-          <span className={'rounded px-1.5 py-px text-[10.5px] font-medium border ' + typeTheme.cls}>
+          <span className={'px-1.5 py-px text-[10.5px] font-medium ' + typeTheme.cls}>
             {t(QUESTION_TYPE_LABEL[question.type])}
           </span>
           <span className="text-[10.5px] tabular-nums text-ink-faint">
@@ -96,12 +83,12 @@ export function QuestionBlock({
         </div>
         <div>
           {isDone ? (
-            <span className="flex items-center gap-1 rounded bg-emerald-500/10 px-2 py-0.5 text-[10.5px] font-medium text-emerald-700 dark:text-emerald-400">
+            <span className="flex items-center gap-1 text-[10.5px] font-medium text-ink-soft">
               <Check size={10} strokeWidth={2.5} />
               {t('已作答')}
             </span>
           ) : (
-            <span className="rounded bg-line/40 px-2 py-0.5 text-[10.5px] text-ink-faint">
+            <span className="text-[10.5px] text-ink-faint">
               {t('待作答')}
             </span>
           )}
@@ -112,7 +99,7 @@ export function QuestionBlock({
       <div className="mt-2.5 text-[13px] leading-[1.75] text-ink-strong" dangerouslySetInnerHTML={{ __html: stemHtml }} />
 
       {question.image && (
-        <div className="my-2.5 flex justify-center rounded border border-line/60 bg-paper/30 p-2.5 moji-exam-figure" dangerouslySetInnerHTML={{ __html: question.image }} />
+        <div className="my-2.5 flex justify-center py-2 moji-exam-figure" dangerouslySetInnerHTML={{ __html: question.image }} />
       )}
 
       {/* Answer area */}
@@ -123,7 +110,7 @@ export function QuestionBlock({
             onChange={(e) => onChange({ ...draft, value: [], text: e.target.value })}
             placeholder={t('在这里填写答案（手写在答卷上的可在顶部统一拍照上传）')}
             spellCheck={false}
-            className="w-full rounded border border-line bg-paper/40 px-3 py-1.5 text-[13px] text-ink outline-none transition placeholder:text-ink-faint focus:border-seal/60 focus:bg-card focus:ring-1 focus:ring-seal/15"
+            className="w-full border-0 border-b border-line bg-transparent px-0 py-1.5 text-[13px] text-ink outline-none transition placeholder:text-ink-faint focus:border-seal"
           />
         </div>
       ) : question.type === 'short' ? (
@@ -134,7 +121,7 @@ export function QuestionBlock({
             rows={3}
             placeholder={t('在这里作答（手写在答卷上的可在顶部统一拍照上传）')}
             spellCheck={false}
-            className="w-full resize-y rounded border border-line bg-paper/40 px-3 py-1.5 text-[13px] leading-relaxed text-ink outline-none transition placeholder:text-ink-faint focus:border-seal/60 focus:bg-card focus:ring-1 focus:ring-seal/15"
+            className="w-full resize-y border-0 border-b border-line bg-transparent px-0 py-1.5 text-[13px] leading-relaxed text-ink outline-none transition placeholder:text-ink-faint focus:border-seal"
           />
         </div>
       ) : isJudgement ? (
@@ -146,12 +133,8 @@ export function QuestionBlock({
               <label
                 key={o.id}
                 className={
-                  'flex cursor-pointer items-center justify-center gap-2 rounded border py-1.5 px-3 transition-colors select-none text-[13px] ' +
-                  (on
-                    ? (isTrue
-                        ? 'border-emerald-500/60 bg-emerald-500/10 text-emerald-800 dark:text-emerald-300 font-semibold'
-                        : 'border-rose-500/60 bg-rose-500/10 text-rose-800 dark:text-rose-300 font-semibold')
-                    : 'border-line/70 bg-paper/30 text-ink hover:border-line-strong hover:bg-paper/70')
+                  'flex cursor-pointer items-center justify-center gap-2 py-1.5 px-3 transition-colors select-none text-[13px] ' +
+                  (on ? 'font-semibold text-seal' : 'text-ink hover:text-ink-strong')
                 }
               >
                 <input
@@ -175,16 +158,16 @@ export function QuestionBlock({
               <label
                 key={o.id}
                 className={
-                  'group flex items-start gap-2.5 rounded px-2.5 py-1.5 cursor-pointer transition-colors select-none text-[13px] border ' +
+                  'group flex items-start gap-2.5 px-1 py-1.5 cursor-pointer transition-colors select-none text-[13px] ' +
                   (on
-                    ? 'border-seal/40 bg-seal/[0.08] text-ink-strong font-medium'
-                    : 'border-transparent text-ink hover:bg-paper/60')
+                    ? 'text-seal font-medium'
+                    : 'text-ink hover:text-ink-strong')
                 }
               >
                 <span
                   className={
-                    'flex h-5 w-5 shrink-0 items-center justify-center rounded text-[11px] font-bold transition-colors ' +
-                    (on ? 'bg-seal text-paper' : 'bg-line/60 text-ink-soft group-hover:bg-line')
+                    'flex h-5 w-5 shrink-0 items-center justify-center text-[11px] font-bold transition-colors ' +
+                    (on ? 'text-seal' : 'text-ink-faint group-hover:text-ink-soft')
                   }
                 >
                   {o.id}

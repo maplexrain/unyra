@@ -113,6 +113,13 @@
   }
 }
 
+/* Head bar: title shrinks, actions keep their size; below a narrow bubble the actions wrap under
+ * the title instead of squeezing it to nothing. */
+.delivery-preview-head {
+  flex-wrap: wrap;
+  row-gap: 4px;
+}
+
 .delivery-preview-body {
   /* 80% of the visible window, but always leave room for the bubble and top bar on short screens. */
   height: min(80vh, calc(100vh - 96px));
@@ -120,7 +127,14 @@
   max-height: min(80dvh, calc(100dvh - 96px));
   overflow-x: hidden;
   overflow-y: auto;
-  overscroll-behavior: contain;
+  /* Native scroll chaining: once this pane reaches its end, the wheel continues to the message list. */
+  overscroll-behavior: auto;
+}
+
+/* Inner readers (exam paper / long preview body) must not swallow the wheel at their own end either. */
+.delivery-preview-body [data-exam-preview],
+.delivery-preview-body [data-exam-preview-scroll] {
+  overscroll-behavior: auto;
 }
 
 /*

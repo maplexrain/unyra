@@ -87,7 +87,7 @@ const ZH_COPY: Record<string, BuiltinWorkflowCopy> = {
       count: '总题量；未给 objectiveCount / subjectiveCount 时使用',
       objectiveCount: '客观题数量（single / multiple / truefalse）；可省略',
       subjectiveCount: '主观题数量（fill / short）；可省略',
-      examKind: '试卷类型：quiz / test / exam；可省略',
+      examKind: '试卷类型：quiz / test / exam / openbook；可省略',
       level: '难度：easy / medium / hard / extreme；可省略',
       focus: '重点覆盖的知识点或章节；可省略',
       language: '题目语言；可省略',
@@ -134,7 +134,7 @@ const ZH_COPY: Record<string, BuiltinWorkflowCopy> = {
     description:
       '按已登记的文件内容生成说明为空文件节点生成内容：读说明规范、写回同一个文件、校验后再交付。文件节点点击内容生成派发时使用。',
     params: {
-      spec: '内容生成规范 id（superdoc、classroom、exam）',
+      spec: '内容生成规范 id（superdoc、classroom、exam、openbook）',
       node: '目标文件节点 id；生成内容写回该节点指向的同一个文件',
       url: '节点当前文件 url；执行前先 node.get 读取最新 url，避免标题重命名导致路径漂移',
       doc: '最近的上游教学文档节点 id，作为内容来源上下文；没有来源文档时填 none',

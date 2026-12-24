@@ -1,11 +1,12 @@
 /**
- * The two app entries split out of the tab list: settings / agents.
+ * The three app entries split out of the tab list: settings / agents / glossary.
  *
  * They are **app-level pages**, not document tabs: they do not scroll with document
  * tabs, are not swept up by right-click 'close all', cannot be dragged around, and
  * **do not change landing point with the tab bar** — in secondary-bar mode the whole
- * tab bar moves into the secondary bar, while these two stay put in the top bar (user
- * 2026-12-02: 'do not follow the tab bar').
+ * tab bar moves into the secondary bar, while these three stay put in the top bar (user
+ * 2026-12-02: 'do not follow the tab bar'). Switching among them is a carousel push,
+ * see workspace/AppPageStage.
  *
  * But the appearance must be **identical** to tabs (the second half of the same
  * convention): same `moji-tab` class, same full-bar height, same icon + title, same
@@ -139,7 +140,7 @@ export function AppPageEntries({
           onClick={onOpenSettings}
           className={entryClass(active === 'settings')}
         >
-          <span className="shrink-0 text-amber-500 dark:text-amber-400"><Settings2 size={14} className="shrink-0" /></span>
+          <span className="shrink-0"><Settings2 size={14} className="shrink-0" /></span>
           <span className="truncate">{t('设置')}</span>
         </button>
         {hasGoal && (
@@ -157,7 +158,7 @@ export function AppPageEntries({
             onMouseLeave={closeSoon}
             className={entryClass(active === 'agentTeam')}
           >
-            <span className="relative shrink-0 text-emerald-500 dark:text-emerald-400">
+            <span className="relative shrink-0">
               <Bot size={14} className="shrink-0" />
               {canShowTip && (
                 <span
@@ -180,7 +181,7 @@ export function AppPageEntries({
             onClick={onOpenKnowledge}
             className={knowledgeEntryClass(active === 'knowledge')}
           >
-            <span className="shrink-0 text-sky-600 dark:text-sky-400"><Library size={14} className="shrink-0" /></span>
+            <span className="shrink-0"><Library size={14} className="shrink-0" /></span>
             <span className="truncate">{t('释义')}</span>
           </button>
         )}

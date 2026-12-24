@@ -21,12 +21,13 @@ export const EXECUTE_BASE_GUIDE = `The core execution tools are execute(descript
 - rexecute reruns the previous execution with a regex / literal replacement; prefer it for local fixes. Before re-running, check the call list from the previous receipt: remove or make idempotent side effects that already succeeded (file writes, messages, state changes), and only rerun failed steps to avoid duplicate side effects.
 - description is one plain sentence; body is ((api)=>{ ... return result }) or an immediately invoked function of the same shape; await is available.
 - Use template strings or String.raw for long Chinese text / multi-line content / README; body text containing LaTeX must use String.raw; never build lines from quoted arrays.
-- Never return large blocks of body text or complete source code; write them to @files or api.tmp first, then reference them by line number.`
+- Never return large blocks of body text or complete source code; write them to @files or api.relay first, then reference them by line number.`
 
 /** Look up before use (help level 3 + node-type help + smoke call) */
 export const SEEK_HELP_GUIDE = `Look up before use
 - The quick reference only gives signatures and a one-line purpose; when unsure about parameters, return values, or examples, check: api.<group>.__help() → api.<group>.<api>.__help() → api.__help().
-- Nodes have 11 flat channels: before reading content with api.node.get or writing with api.node.update, call api.node.help(kind) to inspect that kind's fields and topology (allowed child kinds and parent limits are documented there); search nodes with api.node.search(regex) across title / body / tags; use groupAdd / groupRemove to collect same-parent siblings into a group node without changing their parentId; node.link(parent, groupId) attaches all members to that parent together.
+- Nodes have 14 flat channels: before reading content with api.node.get, call api.node.help(kind) to inspect that kind's fields and topology (allowed child kinds and parent limits are documented there); search nodes with api.node.search(regex) across title / body / tags; use groupAdd / groupRemove to collect same-parent siblings into a group node without changing their parentId; node.link(parent, groupId) attaches all members to that parent together.
+- Claim before writing a node: \`api.node.claim(id)\` → write → \`api.node.release(id)\`. A claim is exclusive: while another agent holds it, reads and writes are refused with \`NODE_CLAIMED\` and the holder's name; ask that agent in private chat instead of retrying. System buttons (canvas "generate content", concept child doc, outline/classroom/superdoc dispatch) claim automatically, so never claim those nodes again — but you must still release them when the write finishes.
 - Never invent api names or parameters; if unsure, make a tiny smoke-test call first so one bad argument does not abort the whole batch.`
 
 /**

@@ -1,0 +1,121 @@
+/**
+ * Node claim (exclusive editing ownership).
+ *
+ * A claim is a lease on **writes**, not a lock on viewing for its owner: while agent A holds a
+ * card, agent B neither reads its body nor writes it; B must ask A in private chat and A must
+ * release. Claims live on the node record itself (`NodeRecord.claim`) so they survive reloads and
+ * are visible in the topology without a second table.
+ */
+import type { LearnStore } from '../types'
+import { applyGraph, graphOf } from './storeGraph'
+import type { NodeClaim, NodeRecord } from './model'
+import type { V4GraphSlice } from './types'
+
+export interface ClaimActor {
+  id: string
+  name: string
+  voice?: string
+  /** Resolved avatar id (turtle image or icon), shown on the topology card */
+  avatarId?: string
+}
+
+export type SliceClaimResult =
+  | { ok: true; state: V4GraphSlice; claim: NodeClaim }
+  | { ok: false; error: string; claimedBy?: NodeClaim }
+
+export type StoreClaimResult =
+  | { ok: true; store: LearnStore; claim: NodeClaim }
+  | { ok: false; error: string; claimedBy?: NodeClaim }
+
+export type StoreReleaseResult =
+  | { ok: true; store: LearnStore }
+  | { ok: false; error: string; claimedBy?: NodeClaim }
+
+/** Same agent entity: a work turn and its role share one id, so they may continue each other's edit. */
+export function sameClaimActor(claim: NodeClaim | undefined, actor: ClaimActor | null | undefined): boolean {
+  return !!claim && !!actor && claim.agentId === actor.id
+}
+
+export function claimNodeInSlice(
+  state: V4GraphSlice,
+  id: string,
+  actor: ClaimActor,
+  now = Date.now(),
+): SliceClaimResult {
+  const node = state.nodes[id]
+  if (!node) return { ok: false, error: `节点 ${id} 不存在` }
+  if (node.claim) {
+    if (node.claim.agentId === actor.id) return { ok: true, state, claim: node.claim }
+    return {
+      ok: false,
+      error: `节点「${node.title}」已被 ${node.claim.agentName} 认领，不能写入；请先私聊该 agent 协商，等它释放节点。`,
+      claimedBy: node.claim,
+    }
+  }
+  const claim: NodeClaim = {
+    agentId: actor.id,
+    agentName: actor.name,
+    ...(actor.voice ? { agentVoice: actor.voice } : {}),
+    ...(actor.avatarId ? { avatarId: actor.avatarId } : {}),
+    at: now,
+  }
+  const next = { ...node, claim, updatedAt: now } as NodeRecord
+  return {
+    ok: true,
+    state: { ...state, nodes: { ...state.nodes, [id]: next } },
+    claim,
+  }
+}
+
+export function releaseNodeInSlice(
+  state: V4GraphSlice,
+  id: string,
+  actor: ClaimActor,
+  now = Date.now(),
+): { ok: true; state: V4GraphSlice } | { ok: false; error: string; claimedBy?: NodeClaim } {
+  const node = state.nodes[id]
+  if (!node) return { ok: false, error: `节点 ${id} 不存在` }
+  if (!node.claim) return { ok: true, state }
+  if (node.claim.agentId !== actor.id) {
+    return {
+      ok: false,
+      error: `节点「${node.title}」由 ${node.claim.agentName} 认领，只有它可以释放。`,
+      claimedBy: node.claim,
+    }
+  }
+  const next = { ...node, updatedAt: now } as NodeRecord
+  delete (next as { claim?: NodeClaim }).claim
+  return { ok: true, state: { ...state, nodes: { ...state.nodes, [id]: next } } }
+}
+
+export function claimNodeInStore(
+  store: LearnStore,
+  id: string,
+  actor: ClaimActor,
+  now = Date.now(),
+): StoreClaimResult {
+  const r = claimNodeInSlice(graphOf(store), id, actor, now)
+  if (!r.ok) return r
+  return { ok: true, store: applyGraph(store, r.state), claim: r.claim }
+}
+
+export function releaseNodeInStore(
+  store: LearnStore,
+  id: string,
+  actor: ClaimActor,
+  now = Date.now(),
+): StoreReleaseResult {
+  const r = releaseNodeInSlice(graphOf(store), id, actor, now)
+  if (!r.ok) return r
+  return { ok: true, store: applyGraph(store, r.state) }
+}
+
+/** System-triggered writes (canvas buttons) claim on the agent's behalf before dispatch. */
+export function systemClaimNodeInStore(
+  store: LearnStore,
+  id: string,
+  actor: ClaimActor,
+  now = Date.now(),
+): StoreClaimResult {
+  return claimNodeInStore(store, id, actor, now)
+}

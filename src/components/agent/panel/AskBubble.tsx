@@ -139,7 +139,7 @@ export function AskBubble({
     >
       <div
         ref={cardRef}
-        className="w-full rounded-lg border border-seal/25 bg-bubble-agent px-3 py-2.5 shadow-[0_8px_24px_rgba(31,27,23,0.08)]"
+        className="w-full rounded-lg border border-seal/25 bg-bubble-agent px-3 py-2.5"
       >
         <div className="flex items-center gap-1.5 px-0.5 pb-1.5 text-[11px]">
           {pending ? <Clock3 size={12} className="shrink-0 text-seal" /> : <HelpCircle size={12} className="shrink-0 text-ink-faint" />}

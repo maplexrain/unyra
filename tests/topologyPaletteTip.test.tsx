@@ -40,21 +40,21 @@ describe('拓扑图左侧节点菜单', () => {
     expect(fileGroup?.getAttribute('aria-expanded')).toBe('true')
 
     const subItems = host.querySelectorAll('[data-palette-sub="file"] [data-palette-kind]')
-    expect(subItems.length).toBe(7)
+    expect(subItems.length).toBe(8)
     expect(Array.from(subItems).map((item) => item.getAttribute('data-palette-label'))).toEqual([
-      '试卷', '超级文档', '课堂', 'Markdown', 'TXT', 'Tex', 'Word',
+      '试卷', '开卷考试', '超级文档', '课堂', 'Markdown', 'TXT', 'Tex', 'Word',
     ])
     // Super doc / classroom are file nodes with a viewer, not the old standalone node types
-    expect(subItems[1].getAttribute('data-palette-kind')).toBe('file')
-    expect(subItems[1].getAttribute('data-palette-preset')).toBe('superdoc')
     expect(subItems[2].getAttribute('data-palette-kind')).toBe('file')
-    expect(subItems[2].getAttribute('data-palette-preset')).toBe('classroom')
+    expect(subItems[2].getAttribute('data-palette-preset')).toBe('superdoc')
+    expect(subItems[3].getAttribute('data-palette-kind')).toBe('file')
+    expect(subItems[3].getAttribute('data-palette-preset')).toBe('classroom')
 
     // File-type second-level items take different icons by extension / second extension
     const iconKinds = Array.from(subItems).map((item) =>
       item.querySelector('[data-file-kind]')?.getAttribute('data-file-kind'),
     )
-    expect(iconKinds).toEqual(['exam', 'superdoc', 'classroom', 'markdown', 'text', 'code', 'word'])
+    expect(iconKinds).toEqual(['exam', 'exam', 'superdoc', 'classroom', 'markdown', 'text', 'code', 'word'])
 
     act(() => fileGroup?.dispatchEvent(new MouseEvent('click', { bubbles: true })))
     expect(fileGroup?.getAttribute('aria-expanded')).toBe('false')
@@ -86,5 +86,22 @@ describe('拓扑图左侧节点菜单', () => {
     expect(hidden).toContain('opacity: 0')
     expect(hidden).toContain('translate: 0 14px')
     expect(hidden).toContain('pointer-events: none')
+  })
+
+  it('二级菜单是横向排列，放不下时向上增行', () => {
+    const css = readFileSync('src/styles/topology-chrome.css', 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
+    const sub = css.match(/\.topo-palette-sub\s*\{[^}]*\}/)?.[0] ?? ''
+    expect(sub).toContain('flex-direction: row')
+    // Lines are added above the line that hugs the top-level row (nothing dangles below)
+    expect(sub).toContain('flex-wrap: wrap-reverse')
+    // No longer a vertical column
+    expect(sub).not.toContain('flex-direction: column')
+    const subitem = css.match(/\.topo-palette-subitem\s*\{[^}]*\}/)?.[0] ?? ''
+    // Each chip keeps its own width in the horizontal band instead of stretching a column row
+    expect(subitem).toContain('flex: 0 0 auto')
+    expect(subitem).toContain('width: auto')
+    // When open, the band's width drives the panel so all carriers stay on one row
+    const open = css.match(/\.topo-palette-subwrap\.is-open\s*\{[^}]*\}/)?.[0] ?? ''
+    expect(open).toContain('contain: none')
   })
 })

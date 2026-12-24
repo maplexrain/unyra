@@ -33,6 +33,8 @@ import plugins from './plugins'
 import notifyUi from './notify-ui'
 import scheduleUi from './schedule-ui'
 import shellUi from './shell-ui'
+import openbookUi from './openbook-ui'
+import themeUi from './theme-ui'
 import loginHero from './login-hero'
 import stores from './stores'
 import usageUi from './usage-ui'
@@ -50,6 +52,8 @@ export const en: Record<string, string> = {
   ...notifyUi,
   ...scheduleUi,
   ...shellUi,
+  ...openbookUi,
+  ...themeUi,
   ...loginHero,
   ...stores,
   ...usageUi,

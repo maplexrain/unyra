@@ -31,6 +31,11 @@ export function isAutoGradable(q: ExamQuestion): boolean {
 
 const norm = (s: string) => s.trim().replace(/\s+/g, ' ').toLowerCase()
 
+/** Fill-in comparison shared by interactive matching and submission grading: case / whitespace insensitive, content exact. */
+export function normalizeFillAnswer(s: string): string {
+  return norm(s)
+}
+
 /**
  * Option identifier/content normalization (fault-tolerant):
  * supports standard option ids (e.g. "A"), prefixes with option text (e.g. "A. preposition", "A、preposition", "A: preposition"), and the full option text (e.g. "preposition");
@@ -82,7 +87,7 @@ export function gradeObjective(q: ExamQuestion, a: ExamAnswer | undefined): bool
     }
     case 'fill': {
       const text = a?.text ?? given[0] ?? ''
-      return norm(text) === norm(expect[0] ?? '')
+      return expect.some((item) => norm(text) === norm(item))
     }
     default:
       return null

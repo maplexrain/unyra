@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { themeCssBlock } from '../../lib/themeTokens'
-import { isDarkTheme, useAppearance, type ThemeMode } from '../../lib/appearance'
+import { isDarkAppearance, isDarkTheme, useAppearance, type ThemeMode } from '../../lib/appearance'
 import type { Annotation } from '../../learn/types'
 import type { GuestBrowseSelection } from './browse/useGuestBrowseSurface'
 import { guestMarkSpecs } from './surface/guestMarkSpecs'
 import { buildPaintScript } from '../../../shared/webMarks'
 import { buildSelectionWatcherScript } from '../../../shared/webSelectionMenu'
+import { OPEN_BOOK_FRAME_SCRIPT } from './openBookFrame'
 import { katexIframeCss, renderEmbeddedMarkdown } from '../../lib/superdocHtml'
 // KaTeX stylesheet source: the formulas rendered in moji-markdown rely entirely on these classes for layout.
 // index.css cannot enter the iframe, so this must be injected too — otherwise the formulas break into a stack of misaligned spans.
@@ -260,14 +261,14 @@ export default function SuperDocView({
   onMarkLeave,
   onBrowseDismiss,
 }: Props) {
-  const { theme: appTheme } = useAppearance()
-  const dark = isDarkTheme(appTheme === 'system' ? ((document.documentElement.dataset.theme ?? 'light') as ThemeMode) : appTheme)
+  const appearance = useAppearance()
+  const dark = isDarkAppearance(appearance)
   const selectionScript = useMemo(
     () =>
       buildSelectionWatcherScript(
         { understand: t('了解'), note: t('注解'), mark: t('标记'), markMarked: t('取消标记') },
         { dark: isDarkTheme((document.documentElement.dataset.theme ?? 'light') as ThemeMode), hostMenu: true },
-      ),
+      ) + OPEN_BOOK_FRAME_SCRIPT,
     [],
   )
   const srcDoc = useMemo(() => composeDoc(html, selectionScript), [html, selectionScript])
@@ -438,7 +439,7 @@ export default function SuperDocView({
     window.addEventListener('message', onMessage)
     // Watch the host's own theme toggle: on data-theme change, push the new variables to super documents still open
     const observer = new MutationObserver(pushTheme)
-    observer.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] })
+    observer.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'data-custom-theme'] })
     return () => {
       window.removeEventListener('message', onMessage)
       observer.disconnect()

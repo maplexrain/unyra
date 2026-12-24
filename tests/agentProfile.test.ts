@@ -231,7 +231,7 @@ describe('agentWfGrant（工作流授权面：内置规程面按分工固定 + �
   it('运行时 apiAllow：role 固定面 + 固定联网面，领域能力仍在 work', () => {
     for (const voice of AGENT_VOICES) {
       const allow = agentRuntimeApiAllow(voice)
-      const fixed = ['node', 'memory', 'tmp', 'web', 'work', 'chat', 'agent', 'delivery']
+      const fixed = ['node', 'memory', 'relay', 'web', 'work', 'chat', 'agent', 'delivery']
       expect(allow.slice(0, fixed.length)).toEqual(fixed)
       expect(allow).not.toContain('core')
       expect(allow).toContain('node')
@@ -297,7 +297,7 @@ describe('profiles 声部 id 契约', () => {
     }
     // Same for every role: the fixed chat + dispatch surface, plus see / compact / fixed web access
     const dispatcher = agentRuntimeApiAllow('dispatcher')
-    expect(dispatcher).toEqual(['node', 'memory', 'tmp', 'web', 'work', 'chat', 'agent', 'delivery', 'setting', 'agentSchedule', 'see', 'compact', 'fetch'])
+    expect(dispatcher).toEqual(['node', 'memory', 'relay', 'web', 'work', 'chat', 'agent', 'delivery', 'setting', 'agentSchedule', 'see', 'compact', 'fetch'])
     expect(dispatcher).toContain('node')
     expect(dispatcher).toContain('web')
     expect(dispatcher).toContain('delivery')
@@ -467,4 +467,5 @@ describe('系统提示词：role 只说话与调度，work 才带领域规程', 
     expect(SHARED_AGENT_PREFIX).not.toContain('api.delivery.submit')
   })
 })
+
 

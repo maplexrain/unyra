@@ -75,7 +75,6 @@ export interface ChatOpsDeps {
     mention?: string
     messageId?: string
     attachments?: { images?: ConversationMessage['images']; files?: ConversationMessage['files'] }
-    extra?: ChannelMessage['extra']
     /** Delivery ledger: carried when a role forwards a work delivery */
     delivery?: ChannelMessage['delivery']
     /** Silent report: the target role enters context only, no turn starts */
@@ -218,7 +217,6 @@ export function createChatOps(deps: ChatOpsDeps): ChatSandboxApi {
           ...(tags ? { tags } : {}),
           ...(suggest ? { suggest } : {}),
           ...(attachments && (attachments.images || attachments.files) ? { attachments } : {}),
-          ...(input.extra ? { extra: input.extra } : {}),
           ...(messageId ? { quoteMessageId: messageId } : {}),
           ...(outgoingDelivery ? { delivery: outgoingDelivery } : {}),
         })
@@ -249,7 +247,6 @@ export function createChatOps(deps: ChatOpsDeps): ChatSandboxApi {
           ...(activeMention ? { mention: activeMention } : {}),
           ...(messageId ? { messageId } : {}),
           ...(attachments ? { attachments } : {}),
-          ...(input.extra ? { extra: input.extra } : {}),
           ...(outgoingDelivery ? { delivery: outgoingDelivery } : {}),
           ...(silent ? { silent: true } : {}),
         })
@@ -277,7 +274,6 @@ export function createChatOps(deps: ChatOpsDeps): ChatSandboxApi {
           ...(title ? { title } : {}),
           ...(tags ? { tags } : {}),
           ...(attachments && (attachments.images || attachments.files) ? { attachments } : {}),
-          ...(input.extra ? { extra: input.extra } : {}),
           ...(messageId ? { quoteMessageId: messageId } : {}),
           ...(outgoingDelivery ? { delivery: outgoingDelivery } : {}),
           ...(replyMode === 'internal_assist' ? { replyMode } : {}),
@@ -291,7 +287,6 @@ export function createChatOps(deps: ChatOpsDeps): ChatSandboxApi {
         ...(title ? { title } : {}),
         ...(tags ? { tags } : {}),
         ...(attachments && (attachments.images || attachments.files) ? { attachments } : {}),
-        ...(input.extra ? { extra: input.extra } : {}),
         ...(silent ? { silent: true } : {}),
         ...(forwardedDelivery ? { delivery: forwardedDelivery } : {}),
         ...(replyMode === 'internal_assist' ? { replyMode } : {}),
@@ -322,3 +317,4 @@ export function createChatOps(deps: ChatOpsDeps): ChatSandboxApi {
     },
   }
 }
+

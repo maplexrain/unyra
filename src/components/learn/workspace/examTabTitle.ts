@@ -3,11 +3,12 @@
  * ignored here because every exam tab now renders the read-only paper preview.
  */
 import type { LearnStore } from '../../../learn/types'
-import { examRecordOf } from '../../../learn/v4/examOps'
+import { examRecordOf, toExam } from '../../../learn/v4/examOps'
 import { t } from '../../../i18n'
 
 export function examTabTitleFor(store: LearnStore, examId: string, _attemptId?: string): string | undefined {
   const rec = examRecordOf(store, examId)
   if (!rec) return undefined
-  return rec.title.trim() || t('未命名试卷')
+  if (rec.title.trim()) return rec.title
+  return t(toExam(store, rec).kind === 'openbook' ? '未命名开卷考试' : '未命名试卷')
 }

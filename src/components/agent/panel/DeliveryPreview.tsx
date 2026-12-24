@@ -10,21 +10,28 @@
  * classroom / local / web), and this component mounts the matching viewer.
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { ExternalLink, Loader2 } from 'lucide-react'
+import { ExternalLink, FolderOpen, Loader2, Play } from 'lucide-react'
 import type { WebviewTag } from 'electron'
 import type { ChipPayload } from '../../../lib/chipSyntax'
 import type { AnnotationAnchor, AnnotationPatch, AnnotationStyle, LearnStore, TabRef } from '../../../learn/types'
 import { docOf } from '../../../learn/types'
 import { annotationDomKey } from '../../../learn/annotationModel'
 import { updateLiveLearnStore, useLiveLearnStore } from '../../../learn/store/live'
-import { tabRefFromChip } from '../../../learn/chipRef'
+import { fileChipUserRel, tabRefFromChip } from '../../../learn/chipRef'
 import { addAnnotation, nodeById, removeAnnotation, updateAnnotation } from '../../../learn/v4/view'
 import { examRecordOf, toExam } from '../../../learn/v4/examOps'
+import { getNode } from '../../../learn/v4/selectors'
+import type { NodeRecord } from '../../../learn/v4/types'
+import { nodeFilePath } from '../../../learn/v4/paths'
+import { localPathOfFileNode } from '../../../learn/fileNodeCopy'
+import { revealLocalFile, revealPath, revealUserPath, userPath } from '../../../lib/storage'
+import { startExam } from '../../../lib/examStart'
 import { t, useLocale } from '../../../i18n'
 import NodeNote from '../../learn/NodeNote'
 import LocalDoc from '../../learn/LocalDoc'
 import { ClassroomTabView, SuperdocTabView } from '../../learn/workspace/MediaFileViews'
 import { ExamPaperPreview } from '../../exam/ExamPaperPreview'
+import { centerPreviewInList } from './useDeliveryPreviewViewport'
 
 const noop = () => {}
 const noSuperMethod = async () => null
@@ -286,11 +293,13 @@ function PreviewBody({
       )
     case 'exam': {
       const rec = examRecordOf(store, ref.nodeId)
+      const exam = rec ? toExam(store, rec) : null
       return (
         <ExamPaperPreview
           key={'exam:' + ref.nodeId}
-          exam={rec ? toExam(store, rec) : null}
+          exam={exam}
           showStart={false}
+          openBook={exam?.kind === 'openbook'}
         />
       )
     }
@@ -300,6 +309,49 @@ function PreviewBody({
       return <FallbackPane text={t('这份内容暂时无法内嵌预览，可点击右上角在标签页打开。')} />
   }
 }
+
+/** Whether this path already names a file on disk (Windows drive / UNC / POSIX root). */
+function isAbsoluteDiskPath(p: string): boolean {
+  const s = p.replace(/\\/g, '/')
+  return /^[a-zA-Z]:\//.test(s) || s.startsWith('//') || s.startsWith('/')
+}
+
+/**
+ * The file behind this preview, as an absolute path or a root-relative one ('users/{uid}/…').
+ *
+ * Rule: every previewable target that has a file gets one — the artifact itself when the node points
+ * at a real file (a superdoc `.sdoc.html`, a classroom `.lesson.xml`, a file-based `.exam.xml`), and
+ * otherwise the node record that stores its content (notes, inline exam papers). Two exceptions:
+ * - a teaching document is read in-app and its record is an internal JSON the reader never opens;
+ * - a web source has no file at all.
+ */
+function revealTargetOf(store: LearnStore | null, ref: TabRef | null): string | null {
+  if (!store || !ref) return null
+  switch (ref.kind) {
+    case 'local':
+      return ref.path
+    case 'web':
+    case 'teach':
+      return null
+    default: {
+      // Tabs that carry no node (sponsors and friends) have no file behind them.
+      if (!('nodeId' in ref)) return null
+      const node = getNode(store, ref.nodeId)
+      if (!node) return null
+      if (node.kind === 'file') {
+        const artifact = localPathOfFileNode(store, node as NodeRecord<'file'>)
+        if (artifact) return artifact
+      }
+      // Inline content (a note, a paper with its questions inside the record): the record itself is
+      // the file that holds what the preview shows.
+      return userPath(nodeFilePath(node.goalId, node.id))
+    }
+  }
+}
+
+/** Small actions in the preview head: same look as the tab button, neutral until hovered. */
+const HEAD_BUTTON =
+  'inline-flex shrink-0 items-center gap-1 rounded-md border border-line/70 bg-card px-2 py-1 text-[11px] font-medium text-ink-soft transition hover:border-seal/50 hover:text-seal disabled:cursor-not-allowed disabled:opacity-45 disabled:hover:border-line/70 disabled:hover:text-ink-soft'
 
 export function DeliveryPreview({
   payload,
@@ -312,6 +364,9 @@ export function DeliveryPreview({
 }) {
   useLocale()
   const store = useLiveLearnStore()
+  const rootRef = useRef<HTMLDivElement | null>(null)
+  const [notice, setNotice] = useState<string | null>(null)
+  const noticeTimer = useRef<number | null>(null)
   const payloadKey = payload.type === 'local' ? payload.path ?? '' : payload.type === 'web' ? payload.url ?? '' : JSON.stringify(payload)
   const webUrl = payload.type === 'web' && payload.url ? payload.url : null
   const ref = useMemo<TabRef | null>(() => {
@@ -324,29 +379,124 @@ export function DeliveryPreview({
   else if (!store) body = <FallbackPane text={t('数据还没有准备好，可点击右上角在标签页打开。')} />
   else body = <PreviewBody store={store} ref={ref} payloadKey={payloadKey} title={title} />
 
+  useEffect(
+    () => () => {
+      if (noticeTimer.current != null) window.clearTimeout(noticeTimer.current)
+    },
+    [],
+  )
+
+  const showNotice = useCallback((text: string) => {
+    setNotice(text)
+    if (noticeTimer.current != null) window.clearTimeout(noticeTimer.current)
+    noticeTimer.current = window.setTimeout(() => {
+      noticeTimer.current = null
+      setNotice(null)
+    }, 2400)
+  }, [])
+
+  /*
+   * What the head bar can act on: any previewable target that has a file on disk, except a teaching
+   * document (read in-app, see revealTargetOf).
+   */
+  const revealTarget = revealTargetOf(store, ref)
+  const examNodeId = ref?.kind === 'exam' ? ref.nodeId : null
+  const examEmpty = useMemo(() => {
+    if (!store || !examNodeId) return false
+    const rec = examRecordOf(store, examNodeId)
+    const exam = rec ? toExam(store, rec) : null
+    return !exam || exam.questions.length === 0
+  }, [store, examNodeId])
+
+  const reveal = async () => {
+    const raw = revealTarget?.trim()
+    if (!raw) return
+    const p = raw.replace(/\\/g, '/')
+    let ok = false
+    if (isAbsoluteDiskPath(p)) ok = await revealLocalFile(p)
+    else if (p.startsWith('users/')) ok = await revealPath(p)
+    else {
+      const rel = store ? fileChipUserRel(store, p, payload.goalId) : null
+      ok = rel ? await revealUserPath(rel) : await revealUserPath(p)
+    }
+    if (!ok) showNotice(t('未能在资源管理器中定位这个文件'))
+  }
+
+  const startTheExam = () => {
+    if (!examNodeId) return
+    const result = startExam(examNodeId)
+    if (result === 'busy') showNotice(t('有一场考试正在进行，先把它考完或放弃'))
+    else if (result === 'unavailable') showNotice(t('这里无法直接开考，请在标签页打开'))
+  }
+
   return (
     <div
+      ref={rootRef}
       data-delivery-preview={ref?.kind ?? 'unsupported'}
       data-delivery-preview-path={payloadKey}
-      className="delivery-preview flex min-w-0 flex-col overflow-hidden rounded-lg border border-line/70 bg-card"
+      className="delivery-preview relative flex min-w-0 flex-col overflow-hidden rounded-lg border border-line/70 bg-card"
     >
-      <div className="delivery-preview-head flex shrink-0 items-center gap-2 border-b border-line/60 bg-paper/60 px-3 py-1.5">
+      <div
+        data-delivery-preview-head="1"
+        onClick={(e) => {
+          // Buttons keep their own action; the rest of the bar is one large "center" hit area.
+          if ((e.target as HTMLElement).closest('button')) return
+          centerPreviewInList(rootRef.current)
+        }}
+        title={t('单击标题栏居中')}
+        className="delivery-preview-head flex shrink-0 cursor-pointer items-center gap-2 border-b border-line/60 bg-paper/60 px-3 py-1.5"
+      >
         <span className="min-w-0 flex-1 truncate text-[12px] font-medium text-ink-soft" title={title}>
           {title}
         </span>
+        {revealTarget && (
+          <button
+            type="button"
+            data-delivery-reveal="1"
+            onClick={() => void reveal()}
+            title={t('在资源管理器中打开')}
+            aria-label={t('在资源管理器中打开')}
+            className={HEAD_BUTTON}
+          >
+            <FolderOpen size={12} aria-hidden="true" />
+            <span>{t('在资源管理器中打开')}</span>
+          </button>
+        )}
+        {examNodeId && (
+          <button
+            type="button"
+            data-delivery-start-exam="1"
+            disabled={examEmpty}
+            onClick={startTheExam}
+            title={examEmpty ? t('这份试卷还没有题目') : t('开始考试')}
+            aria-label={t('开始考试')}
+            className="inline-flex shrink-0 items-center gap-1 rounded-md bg-seal px-2 py-1 text-[11px] font-semibold text-paper transition hover:bg-seal-deep disabled:cursor-not-allowed disabled:opacity-45"
+          >
+            <Play size={11} fill="currentColor" aria-hidden="true" />
+            <span>{t('开始考试')}</span>
+          </button>
+        )}
         <button
           type="button"
           data-delivery-open-in-tab="1"
           onClick={onOpenInTab}
           title={t('在标签页打开')}
           aria-label={t('在标签页打开')}
-          className="inline-flex shrink-0 items-center gap-1 rounded-md border border-line/70 bg-card px-2 py-1 text-[11px] font-medium text-ink-soft transition hover:border-seal/50 hover:text-seal"
+          className={HEAD_BUTTON}
         >
           <ExternalLink size={12} aria-hidden="true" />
           <span>{t('在标签页打开')}</span>
         </button>
       </div>
       <div className="delivery-preview-body flex min-h-0 min-w-0 flex-none flex-col bg-card">{body}</div>
+      {notice && (
+        <div
+          data-delivery-preview-head-notice="1"
+          className="pointer-events-none absolute bottom-3 left-1/2 z-20 -translate-x-1/2 rounded-md bg-ink-strong/90 px-3 py-1.5 text-[11.5px] text-paper"
+        >
+          {notice}
+        </div>
+      )}
     </div>
   )
 }

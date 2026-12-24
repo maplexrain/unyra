@@ -92,10 +92,12 @@ describe('设置 / 智能体两颗应用页入口', () => {
     }
   })
 
-  it('设置与智能体的图标分色，入口不靠同一种灰', async () => {
+  it('设置与智能体的图标统一跟随入口文字色，不再各自分色', async () => {
     const { entries, cleanup } = await renderEntries(null)
-    expect(entries[0].querySelector('.text-amber-500')).not.toBeNull()
-    expect(entries[1].querySelector('.text-emerald-500')).not.toBeNull()
+    expect(entries[0].querySelector('svg')).not.toBeNull()
+    expect(entries[1].querySelector('svg')).not.toBeNull()
+    expect(entries[0].querySelector('.text-amber-500')).toBeNull()
+    expect(entries[1].querySelector('.text-emerald-500')).toBeNull()
     await cleanup()
   })
 

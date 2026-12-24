@@ -61,6 +61,9 @@ const dict: Record<string, string> = {
     '{0} strategy classes. The composer switch only appears when the current agent has strategies.',
   '删除策略类「{0}」及其下所有策略？': 'Delete strategy class “{0}” and all its strategies?',
   '删除策略「{0}」？': 'Delete strategy “{0}”?',
+  '已调整智能体策略': 'Adjusted agent strategy',
+  '还没有可切换的策略。': 'No strategies to switch yet.',
+  '选择后立即生效。': 'Changes apply immediately.',
 
   /* ---------- EffortSlider (five REASONING_HINT tiers) ---------- */
   '思考等级': 'Reasoning effort',
@@ -118,14 +121,16 @@ const dict: Record<string, string> = {
   '输出': 'output',
   '缓存命中率': 'cache hit rate',
   '估算': 'estimated',
-  '工作流指令': 'Workflow instruction',
-  '@{0} 【外部工作流 · {1}】已由分发器派给你，请处理。': '@{0} [External workflow · {1}] was dispatched to you by the dispatcher; please handle it.',
-  '工作流指令 · {0}': 'Workflow instruction · {0}',
-  '启动参数': 'Startup parameters',
-  '…（省略 {0} 字符）': '… ({0} characters omitted)',
+  '工作流「{0}」的启动数据': 'Startup data for the "{0}" workflow',
+  '工作流启动数据没能写入数据中转站：{0}': 'Could not write the workflow startup data into the relay: {0}',
+  '{0}用户触发了「{1}」工作流，启动数据在数据中转站 {2}：先 await api.relay.get({ name: "{2}" }) 读出 params / nodeId，再按 skill「{3}」执行。': '{0}The user started the "{1}" workflow. Its startup data is in the relay under {2}: await api.relay.get({ name: "{2}" }) to read params / nodeId, then follow skill "{3}".',
+  '{0}用户触发了「{1}」工作流，启动数据在数据中转站 {2}：先 await api.relay.get({ name: "{2}" }) 读出 params / nodeId，再按对应流程执行。': '{0}The user started the "{1}" workflow. Its startup data is in the relay under {2}: await api.relay.get({ name: "{2}" }) to read params / nodeId, then follow the matching procedure.',
   '附加数据': 'Additional data',
   '点开查看': 'Click to view',
   '节点上下文': 'Node context',
+  '系统唤醒：你认领的节点「{0}」还没有释放，本次唤醒就是因为这个未释放的节点。请立刻检查是否需要收尾，并调用 api.node.release("{1}") 释放它；如果还要继续编辑，也请在结束时释放。':
+    'System wake-up: the node “{0}” you claimed is still not released, and this wake-up exists because of that unreleased node. Check whether you need to finish up and call api.node.release("{1}") now; if you still need to edit, release it when you finish.',
+  '{0} 正在编辑这个节点；编辑完成后会释放': '{0} is editing this node; it will be released when the edit finishes.',
   '正文': 'Body',
   '工具调用': 'Tool call',
   '运行时提示': 'Runtime notice',
@@ -516,6 +521,9 @@ const dict: Record<string, string> = {
   '切换到副栏形态': 'Switch to side pane',
   '切换为顶栏形态': 'Switch to top bar',
   '在标签页打开': 'Open in tab',
+  '单击标题栏居中': 'Click the title bar to center',
+  '未能在资源管理器中定位这个文件': 'Could not locate this file in the file manager',
+  '这里无法直接开考，请在标签页打开': 'The exam cannot be started from here; open it in a tab',
   '这份内容暂时无法内嵌预览，可点击右上角在标签页打开。':
     'This content cannot be previewed inline yet. Use the button at the top right to open it in a tab.',
   '这份教学文档已经不在了。': 'This teaching document is no longer available.',
@@ -617,6 +625,10 @@ const dict: Record<string, string> = {
   '消息派发给': 'Delegated to',
   '指派原因：{0}': 'Reason: {0}',
   '消息标签': 'Message tags',
+  '系统任务派发': 'System task dispatch',
+  '已触发工作流': 'Workflow started',
+  '已触发工作流「{0}」': 'Workflow "{0}" started',
+  '任务已派发，正在准备执行。': 'Task dispatched; preparing to run.',
   '选择 {0}：由调度自动分派': 'Chose {0}: auto-dispatched by the scheduler',
 }
 

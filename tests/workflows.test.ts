@@ -291,7 +291,7 @@ describe('读回校验 normalizeWorkflowEntries', () => {
 })
 
 describe('导师冷启动：模糊请求 + 空拓扑', () => {
-  it('结构规程先 ask、再 search、再写路线文档，章节用 learn 入口且禁止预建', () => {
+  it('结构规程冷启动默认直出、必要时 ask、再 search、再写路线文档，章节用 learn 入口且禁止预建', () => {
     const guide = WORKFLOWS_GUIDE
     expect(guide).toContain('Cold-start branch (judge first; if hit, complete the whole branch)')
     expect(guide).toContain('no `kind:\'doc\'` teaching document node')
@@ -302,7 +302,8 @@ describe('导师冷启动：模糊请求 + 空拓扑', () => {
     expect(guide).toContain("api.node.create({ kind: 'doc', parentId: targetId })")
     expect(guide).not.toContain('再在它下面直接挂章节子文档')
     expect(guide).not.toContain('大纲节点')
-    expect(guide).toContain('no fluff, no nitpicking, speed first')
+    expect(guide).toContain('default straight through, do not block on a form')
+    expect(guide).toContain('at most 2 questions')
   })
 })
 

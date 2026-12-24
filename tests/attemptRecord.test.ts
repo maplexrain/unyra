@@ -145,6 +145,19 @@ describe('作答文档树与 HTML 互为投影 (attemptDoc)', () => {
     expect(attempt.answers.find((a) => a.questionId === 'q2')?.text).toBe('对任意 ε>0 存在 δ')
   })
 
+  it('开卷匹配错误随作答文档树持久化，往返后仍在', () => {
+    const attempt = makeAttempt({
+      matchErrors: [
+        { questionId: 'q1', value: '导数', at: T0 + 1_000 },
+        { questionId: 'q1', value: '极限', at: T0 + 2_000 },
+      ],
+    })
+    const doc = buildAttemptDoc(paper, attempt)
+    expect(doc.matchErrors).toHaveLength(2)
+    const back = attemptDocFromHtml(attemptDocToHtml(doc))
+    expect(attemptFromAttemptDoc(back!).matchErrors).toEqual(attempt.matchErrors)
+  })
+
   it('正文按 Markdown + 公式渲染，不是裸语法', () => {
     const examWithRich: Exam = {
       ...paper,
@@ -237,6 +250,28 @@ describe('作答记录作为试卷下的独立节点', () => {
     const doc = attemptDocsOf(explained.store, EXAM_ID)[0]
     expect(doc?.explanation).toContain('先 ε 后 δ')
     expect(attemptDocToHtml(doc!)).toContain('极限：先 ε 后 δ')
+  })
+
+  it('开卷草稿只留在卷面，不生成作答记录节点；退出时清掉草稿', () => {
+    const store = makeStore()
+    const examNode = store.nodes[EXAM_ID] as { data: FileData }
+    examNode.data.exam = { ...examNode.data.exam!, examKind: 'openbook' }
+
+    const draft = appendExamAttemptInStore(store, EXAM_ID, makeAttempt({ status: 'ongoing' }))
+    expect(draft.ok).toBe(true)
+    if (!draft.ok) return
+    expect(attemptNodesOf(draft.store, EXAM_ID)).toHaveLength(0)
+    expect((draft.store.nodes[EXAM_ID] as { data: FileData }).data.exam?.attempts).toHaveLength(1)
+
+    const abandoned = appendExamAttemptInStore(
+      draft.store,
+      EXAM_ID,
+      makeAttempt({ status: 'abandoned' }),
+    )
+    expect(abandoned.ok).toBe(true)
+    if (!abandoned.ok) return
+    expect(attemptNodesOf(abandoned.store, EXAM_ID)).toHaveLength(0)
+    expect((abandoned.store.nodes[EXAM_ID] as { data: FileData }).data.exam?.attempts).toEqual([])
   })
 })
 

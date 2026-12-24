@@ -27,7 +27,7 @@ import {
 } from './lib/closeBehavior'
 import { getLocale, setLocaleBridge, t, useLocale } from './i18n'
 import GlobalBackground from './components/background/GlobalBackground'
-import { isDarkTheme, useAppearance } from './lib/appearance'
+import { isDarkAppearance, useAppearance } from './lib/appearance'
 import GlobalVimCommandBar from './components/learn/workspace/GlobalVimCommandBar'
 import CalculatorWindow from './components/tools/calculator/CalculatorWindow'
 import { setPluginToastHost } from './lib/pluginHost'
@@ -75,10 +75,7 @@ export default function App({ boot }: Props) {
   const [userEpoch, setUserEpoch] = useState(0)
   const toastTimer = useRef<number | null>(null)
   const appearance = useAppearance()
-  const isDark =
-    appearance.theme === 'system'
-      ? typeof window !== 'undefined' && window.matchMedia('(prefers-color-scheme: dark)').matches
-      : isDarkTheme(appearance.theme)
+  const isDark = isDarkAppearance(appearance)
   // UI language: subscribed at the root (whole tree re-renders on switch), and the change is pushed to the main process —
   // menus and native dialogs can't speak React's language (see electron/i18n). If the bridge breaks, so be it: best effort.
   useLocale()

@@ -69,7 +69,7 @@ function createSampleStore(): LearnStore {
     },
     conversations: [{ id: 'c-secret', goalId, title: '私密提问', createdAt: now, updatedAt: 2000, messages: [{ id: 'm1', role: 'user', parts: [{ type: 'text', text: '这是我的个人隐私提问，绝对不能泄露' }], ts: now }] }],
     activeGoalId: goalId, activeNodeId: rootNodeId, activeConversationId: 'c-secret',
-    tmp: { [rootNodeId]: { draft: { value: 'tmp-data', expiresAt: 9999, createdAt: 100 } } },
+    relay: { [goalId]: { draft: { name: 'draft', description: '', tags: [], data: 'relay-data', createdAt: 100, updatedAt: 100, revision: 1, logs: [] } } },
     drafts: { [rootNodeId]: 'draft text' },
     localFiles: [{ path: 'C:\\Users\\alice\\Documents\\personal.txt', name: 'personal.txt', openedAt: 100 }],
   }
@@ -88,7 +88,7 @@ describe('.unr 目标包导出与脱敏规范', () => {
     // Must never contain conversation history
     expect((pkg as any).conversations).toBeUndefined()
     expect((pkg as any).messages).toBeUndefined()
-    expect((pkg as any).tmp).toBeUndefined()
+    expect((pkg as any).relay).toBeUndefined()
     expect((pkg as any).drafts).toBeUndefined()
     expect((pkg as any).localFiles).toBeUndefined()
 

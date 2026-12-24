@@ -116,7 +116,7 @@ export interface FileViewerMeta {
   /** exam: question count / past attempt count (lightweight summary for canvas subtitle and delete confirmation) */
   questions?: number
   attempts?: number
-  examKind?: 'quiz' | 'test' | 'exam'
+  examKind?: ExamKind
   level?: 'easy' | 'medium' | 'hard' | 'extreme'
   minutes?: number
 }
@@ -233,6 +233,23 @@ export interface NodeDataMap {
 
 /* ---------- The single node / edge / goal ---------- */
 
+/**
+ * Who is editing a node. A claim is exclusive: while it is held, other agents may not read or
+ * write the node. It exists to stop two agents from racing on the same card; the holder must
+ * release it when the edit finishes.
+ */
+export interface NodeClaim {
+  /** Agent entity id (role id for built-in agents) */
+  agentId: string
+  /** Display name at claim time (survives a later rename of the agent) */
+  agentName: string
+  /** Voice of the same agent, kept so the UI can reuse the agent's colour */
+  agentVoice?: string
+  /** Resolved avatar id at claim time (turtle image or lucide icon; see agent/agentProfile) */
+  avatarId?: string
+  at: number
+}
+
 export interface NodeRecord<K extends NodeKind = NodeKind> {
   /** Bare UUID (no prefix); unique across goals, unchanged on rename */
   id: string
@@ -241,6 +258,8 @@ export interface NodeRecord<K extends NodeKind = NodeKind> {
   title: string
   /** Optional semantic tag list (e.g. ['math', 'to-review']): used by node.search's tags filter */
   tags?: string[]
+  /** Exclusive edit claim; absent = free to claim/read/write */
+  claim?: NodeClaim
   createdAt: number
   updatedAt: number
   /**

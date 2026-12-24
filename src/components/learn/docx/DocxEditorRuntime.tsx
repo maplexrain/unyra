@@ -21,7 +21,7 @@ import {
 } from '@docx-editor.dev/core/editor'
 import '@docx-editor.dev/react/styles.css'
 import { t } from '../../../i18n'
-import { isDarkTheme, useAppearance } from '../../../lib/appearance'
+import { isDarkAppearance, useAppearance } from '../../../lib/appearance'
 import { markBinaryDocDirty, registerBinaryDoc, unregisterBinaryDoc } from '../../../learn/binaryDocs'
 import DocxSidebar, { type DocxOutlineHeading } from './DocxSidebar'
 import { isUserDocxChange } from './docxDirty'
@@ -81,9 +81,9 @@ export default function DocxEditorRuntime({
   const [outline, setOutline] = useState<DocxOutlineHeading[]>([])
   const [topbarOpen, setTopbarOpen] = useState(false)
   const inFlightRef = useRef<Promise<boolean> | null>(null)
-  const { theme: appTheme } = useAppearance()
-  // The editor only knows light/dark/system; follow-system lets it listen to the OS itself, explicit themes map through the app's scheme.
-  const colorMode = appTheme === 'system' ? 'system' : isDarkTheme(appTheme) ? 'dark' : 'light'
+  const appearance = useAppearance()
+  // The editor only knows light/dark/system; custom palettes use their declared base.
+  const colorMode = appearance.theme === 'system' ? 'system' : isDarkAppearance(appearance) ? 'dark' : 'light'
 
   const markDirty = useCallback(
     (next: boolean) => {

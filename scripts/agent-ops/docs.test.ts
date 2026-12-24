@@ -26,6 +26,7 @@ import {
   fakeRunner,
   goalId,
   harness,
+  jsonOf,
   ok,
   rootId,
   staticStore,
@@ -36,7 +37,6 @@ export async function toolTests() {
   const h = harness(baseStore(), childId)
 
   /* Node universe (V4 flat channel): list → get → help → create → update → link/unlink → delete */
-  const jsonOf = (r: { content: string }): unknown => JSON.parse(r.content.slice(0, r.content.indexOf('\nCalls this run')))
 
   const rList = await h.run("((api)=>{ const l = await api.node.list(); return { count: l.count, doc: l.nodes.find((n)=>n.title==='极限'), rootIsRoot: l.nodes.find((n)=>n.title==='微积分').isRoot } })")
   ok(rList.ok && rList.content.includes('"count":3'), 'node.list 列出全图（文档 + 附身大纲 + 笔记）', rList.content.slice(0, 260))
@@ -251,12 +251,13 @@ export async function apiNameTests() {
     'state.mistake': "'', { pattern: '探针错法' }",
     'state.forget': "'', '探针错法'",
     'state.check': "'', { kind: 'probe', score: 80 }",
-    'tmp.set': "{ key: 'probe', value: 1 }",
-    'tmp.get': "'probe'",
-    'tmp.has': "'probe'",
-    'tmp.del': "'probe'",
-    'tmp.list': '',
-    'tmp.clear': '',
+    'relay.put': "{ name: 'probe', data: 1 }",
+    'relay.get': "'probe'",
+    'relay.has': "'probe'",
+    'relay.update': "{ name: 'probe', description: '探针' }",
+    'relay.list': '',
+    'relay.logs': "{ name: 'probe' }",
+    'relay.remove': "'probe'",
     'exam.read': "''",
     'exam.grade': '{ passed: true }',
     'exam.rotateSheet': '{ sheetIndex: 0, degrees: 90 }',
@@ -296,6 +297,15 @@ export async function apiNameTests() {
     'design.component.delete': "'probe-component'",
     // Agent directory: the read-only list shared by role (built-in + external agent id / name / summary)
     'agent.list': '',
+    // Agent self-service strategy: the probe host has no agent identity, so the list check only proves the
+    // names are mounted; the real claim / strategy semantics live in tests/nodeClaim.test.ts and
+    // tests/agentStrategyBubble.test.tsx
+    'agent.strategies': '',
+    'agent.setStrategy': "{ role: { depth: 'balanced' } }, '探针：调一下策略'",
+    // Node claim (write lease): same host has no actor, so these answer the actionable refusal instead of
+    // claiming; the read-back / blocking behavior is pinned in tests/nodeClaim.test.ts
+    'node.claim': JSON.stringify(childId),
+    'node.release': JSON.stringify(childId),
     // role-work: role's work.* / chat.*, work's host.* (host stub lives in createAgentOps)
     'work.list': '',
     'work.status': "'调研-1'",
@@ -336,8 +346,7 @@ export async function apiNameTests() {
       items: [{ id: 'probe-schedule', title: '探针日程', startAt: seedAt, remindAt: seedAt, createAt: Date.now(), updateAt: Date.now() }],
     },
   }
-  let tmpStore: Record<string, unknown> = {}
-  let sawTmpWrite = false
+  let relayBook: Record<string, unknown> = {}
   const ops = createAgentOps({
     getLatest: () => s,
     set: (n) => { s = n },
@@ -355,7 +364,7 @@ export async function apiNameTests() {
       read: () => ({ ...emptyProfile(), nickname: '探针用户' }),
       update: async (patch) => ({ ...emptyProfile(), nickname: '探针用户', ...patch }),
     },
-    tmp: () => ({ nodeId: childId, entries: tmpStore as never, onChange: (next) => { tmpStore = next; if (Object.keys(next).length) sawTmpWrite = true } }),
+    relay: () => ({ goalId, book: relayBook as never, onChange: (next) => { relayBook = next } }),
     // The team.* initiator identity (probe = one turn of the tutor voice): the list check only asks 'do these five apis exist',
     // without a dispatcher, delegate / status's graceful rejection and empty state are themselves the assertion target
     teamFrom: () => ({ conversationId: 'probe-conv', agent: 'tutor', goalId }),
@@ -365,6 +374,10 @@ export async function apiNameTests() {
         { id: 'tutor', name: '导师龟', bio: '探针简介' },
         { id: 'dispatcher', name: '助理龟', bio: '探针简介' },
       ],
+      // Bound to the calling entity in production (src/learn/roleWork/agentOps.ts): the stub returns the
+      // same serializable view shape, so the list check only proves the two names are mounted
+      strategies: () => ({ role: [], work: [] }),
+      setStrategy: (selection: unknown) => ({ ok: true, selection }),
     },
     work: {
       list: () => [],
@@ -530,7 +543,7 @@ export async function apiNameTests() {
 
   // The subagent api allowlist (apiAllow) is a hard check at the channel gate, not a prompt gentleman's agreement:
   // groups outside the list are rejected outright (the error states which groups are open); groups inside pass as usual.
-  const sub = createExecuteTool({ ...ops, runSandbox: fakeRunner, apiAllow: ['web', 'tmp'] })
+  const sub = createExecuteTool({ ...ops, runSandbox: fakeRunner, apiAllow: ['web', 'relay'] })
   const denied = await sub.run({ description: '越权取节点', body: '((api)=>{ return await api.node.list() })' }, { nodeId: childId, goalId })
   ok(!denied.ok && denied.content.includes('Only these api groups are open'), 'apiAllow 名单外的组当场被拒', denied.content.slice(0, 160))
   const allowed = await sub.run({ description: '搜索', body: "((api)=>{ return await api.web.search('勾股定理') })" }, { nodeId: childId, goalId })

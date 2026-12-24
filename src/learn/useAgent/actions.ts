@@ -13,7 +13,9 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { ChannelStamp, MessageFile, MessageImage, MessageQuote, PendingFile, PendingImage } from '../../agent/types'
 import type { AgentVoice } from '../../agent/agentProfile'
-import { defaultAgentNameOf } from '../../agent/agentProfile'
+import { agentAvatarIdOf, defaultAgentNameOf, profileOf } from '../../agent/agentProfile'
+import { loadAgentSettings } from '../../agent/settings'
+import { systemClaimNodeInStore } from '../v4/claims'
 import type { AgentRunTarget } from '../agent/sandboxOps'
 import type { PromptModule } from '../ai/promptModules'
 import { addConversation, conversationById, nodeById, resolveDisplayedConversation } from '../v4/view'
@@ -23,7 +25,7 @@ import { findWorkflow, renderWorkflowInstruction, workflowModules, workflowPrep 
 import { appendGroupMessage } from '../groupChat'
 import { groupPeer, inboundEnvelope, peerOf, userPeer } from '../roleWork/channels'
 import { resolveWorkflowDispatch } from '../roleWork/workflowDispatch'
-import { buildWorkflowDispatchMessage } from '../roleWork/workflowDispatchMessage'
+import { workflowDispatchText, workflowSkillOf, writeWorkflowRelay } from '../roleWork/workflowRelay'
 import { native } from '../../lib/native'
 import { CONTEXT_COMPRESSION_COMMAND, MIN_ACTIVE_MESSAGES, activeMessages } from '../compact'
 import { t } from '../../i18n'
@@ -190,6 +192,12 @@ export function useAgentActions(deps: {
         viaGroup?: boolean
         /** Explicit claiming Agent for workflows shared by multiple roles (e.g. file-content); honored only when it owns the workflow */
         dispatchAgent?: AgentVoice
+        /**
+         * Node this system-triggered workflow will write. Before dispatch the host claims it for
+         * the dispatching agent, so a canvas button and a user message cannot race on one card.
+         * Manual / agent-initiated writes must call api.node.claim themselves.
+         */
+        claimNodeId?: string
       },
     ) => {
       let target = opts?.target ?? null
@@ -244,15 +252,16 @@ export function useAgentActions(deps: {
       }
       // Effort level applies globally once (global slider): chat turns and workflow turns share the level, never auto-flip (see learn/effortGuard).
       // Hand this turn's promise back to the caller: manual compaction needs to know "when this turn finishes" (see compactNow)
-      const instruction = renderWorkflowInstruction(found.instruction, opts?.params)
       /*
        * External entries (new goal / paper generation / grading / open lecture / super lab / web
        * research / gloss / outline guide…) go uniformly through the workflow dispatcher: first look
-       * up the claimer in the global registry, then post a `@claimer` group flow entry, and deliver
-       * the same thing to that role as a hidden workflow instruction.
-       * The group message is a user-visible ticket; the hidden instruction keeps module / params /
-       * fallback, and the target role's reply returns to the group because recent inbound = group.
-       * The dispatcher only schedules, no longer takes on execution.
+       * up the claimer in the global registry, then post a `@claimer` group flow entry, and hand
+       * the same thing to that role as a hidden turn.
+       *
+       * Data does not travel inside the message any more: the startup data (params / node / hint)
+       * is written into the goal-level relay under a unique `wf.*` name, and the message is one
+       * natural sentence quoting that name. No workflow-instruction block, no `extra` payload —
+       * the agent reads what it needs with api.relay.get.
        *
        * Internal continuation (wfDrain / manual compact) carries an explicit target, or belongs to
        * the compact maintenance turn, and runs the private-chat closed loop; it must not stuff a
@@ -274,6 +283,26 @@ export function useAgentActions(deps: {
       }
       const groupVoice = dispatched?.agentId ?? opts?.voice ?? 'dispatcher'
       const viaGroup = external
+      /*
+       * System command (canvas "content generation" / concept child doc / outline…): claim the
+       * written node for the agent that will do the work **before** the dispatch message goes out.
+       * If another agent holds it, refuse the trigger instead of starting a losing race.
+       */
+      if (external && opts?.claimNodeId && dispatched) {
+        const agentSettings = loadAgentSettings()
+        const profile = profileOf(agentSettings, dispatched.agentId)
+        const claim = systemClaimNodeInStore(getLatest(), opts.claimNodeId, {
+          id: dispatched.agentId,
+          name: defaultAgentNameOf(dispatched.agentId),
+          voice: dispatched.agentId,
+          avatarId: agentAvatarIdOf(profile, dispatched.agentId),
+        })
+        if (!claim.ok) {
+          onNoticeRef.current?.(claim.error)
+          return
+        }
+        if (claim.store !== getLatest()) set(claim.store)
+      }
       if (viaGroup) {
         const latest = getLatest()
         const ensured = ensureRoleConversation(latest, groupVoice, baseTarget.goalId)
@@ -284,25 +313,38 @@ export function useAgentActions(deps: {
           voice: groupVoice,
         }
         const roleName = defaultAgentNameOf(groupVoice)
+        // Startup data first: written under a unique relay name before anything is sent, so the
+        // message can only ever quote a name that already exists.
+        const relay = writeWorkflowRelay({
+          store: getLatest(),
+          goalId: groupTarget.goalId,
+          row: found,
+          params: opts?.params,
+          nodeId: baseTarget.nodeId,
+          hint: opts?.hint,
+        })
+        if ('error' in relay) {
+          onNoticeRef.current?.(t('工作流启动数据没能写入数据中转站：{0}', relay.error))
+          return
+        }
+        if (relay.store !== getLatest()) set(relay.store)
+        const text = workflowDispatchText({
+          roleName,
+          label: found.name,
+          name: relay.name,
+          skill: workflowSkillOf(found),
+        })
         const rolePeer = peerOf('agent', groupVoice, roleName)
         const from = userPeer()
         const now = Date.now()
-        const label = found.name
-        const dispatch = buildWorkflowDispatchMessage({
-          roleName,
-          label,
-          instruction,
-          params: opts?.params,
-        })
         const groupMessage = inboundEnvelope({
           channel: 'group',
           from,
           to: groupPeer(),
-          text: dispatch.body,
+          text,
           ts: now,
           cc: [rolePeer],
           goalId: groupTarget.goalId,
-          extra: dispatch.extra,
         })
         appendGroupMessage(groupMessage)
         // The group-chat inbound envelope lands in the target role's channel: chat.send's "reply to where it came from" and fallback both read the most recent inbound.
@@ -312,12 +354,11 @@ export function useAgentActions(deps: {
             channel: 'group',
             from,
             to: rolePeer,
-            text: dispatch.body,
+            text,
             ts: now,
             id: groupMessage.id,
             cc: [rolePeer],
             goalId: groupTarget.goalId,
-            extra: dispatch.extra,
           })
           set({
             ...getLatest(),
@@ -330,7 +371,7 @@ export function useAgentActions(deps: {
         }
         return runTurn(
           groupTarget,
-          instruction,
+          text,
           true,
           opts?.hint,
           undefined,
@@ -343,6 +384,7 @@ export function useAgentActions(deps: {
           { channel: 'group', from, to: rolePeer, ts: now, envelopeId: groupMessage.id, goalId: groupTarget.goalId ?? undefined },
         )
       }
+      const instruction = renderWorkflowInstruction(found.instruction, opts?.params)
       return runTurn(
         baseTarget,
         instruction,
@@ -490,6 +532,7 @@ export function useAgentActions(deps: {
         // then enter the dispatcher's context via the hidden workflow instruction; do not borrow an explicit target to run private chat / write mind only.
         viaGroup: true,
         hint: extra,
+        ...(target.nodeId ? { claimNodeId: target.nodeId } : {}),
         params: target.nodeId ? { target: target.nodeId } : {},
         images: attachments?.images,
         files: attachments?.files,

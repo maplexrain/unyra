@@ -12,14 +12,17 @@ import {
   THEME_SWATCH,
   isDarkTheme,
   type Appearance,
+  type BuiltinThemeMode,
   type ThemeMode,
 } from '../../lib/appearance'
+import type { CustomTheme } from '../../lib/customTheme'
 import { t } from '../../i18n'
+import { AppearanceCustomThemesSection } from './AppearanceCustomThemesSection'
 
 interface ThemeGroup {
   name: string
   hint: string
-  modes: ThemeMode[]
+  modes: BuiltinThemeMode[]
 }
 
 const THEME_GROUPS: ThemeGroup[] = [
@@ -47,6 +50,8 @@ const THEME_GROUPS: ThemeGroup[] = [
 
 interface Props {
   theme: ThemeMode
+  customThemeId?: string
+  customThemes: CustomTheme[]
   onChange: (patch: Partial<Appearance>) => void
   onToast: (msg: string) => void
   /** Whether the current sub-tab is highlighted (computed by the facade from highlightSubTab) */
@@ -57,12 +62,14 @@ interface Props {
 
 export function AppearanceThemeSection({
   theme,
+  customThemeId,
+  customThemes,
   onChange,
   onToast,
   highlighted,
   highlightKey,
 }: Props) {
-  const handleThemeChange = (m: ThemeMode) => {
+  const handleThemeChange = (m: BuiltinThemeMode) => {
     onChange({ theme: m })
     onToast(t('已切换至「{0}」主题', t(THEME_LABEL[m])))
   }
@@ -176,6 +183,14 @@ export function AppearanceThemeSection({
           </div>
         ))}
       </div>
+
+      <AppearanceCustomThemesSection
+        theme={theme}
+        customThemeId={customThemeId}
+        customThemes={customThemes}
+        onChange={onChange}
+        onToast={onToast}
+      />
     </section>
   )
 }

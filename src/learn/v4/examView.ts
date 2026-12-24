@@ -14,6 +14,7 @@ import {
 } from './examOps'
 import { patchNodeDataInStore, createNodeInStore, deleteNodeInStore, updateNodeInStore, appendExamAttemptInStore } from './storeOps'
 import { examFileUrl, newExamFileName, writeExamFile } from './examFiles'
+import { OPEN_EXAM_XML_EXT } from '../exam/xml'
 import type { NodeRecord } from './types'
 
 export function examsOfNode(store: LearnStore, nodeId: string): Exam[] {
@@ -157,7 +158,11 @@ export function upsertExam(store: LearnStore, exam: Exam): LearnStore {
   }
 
   /* No canvas shell: create an exam file node directly (the file first lands under a fixed name; content fills in asynchronously). */
-  const fileName = newExamFileName(exam.title, exam.id.replace(/[^a-z0-9]/gi, '').slice(-8) || undefined)
+  const fileName = newExamFileName(
+    exam.title,
+    exam.id.replace(/[^a-z0-9]/gi, '').slice(-8) || undefined,
+    exam.kind === 'openbook' ? OPEN_EXAM_XML_EXT : undefined,
+  )
   const made = createNodeInStore(store, {
     kind: 'file',
     id: exam.id,

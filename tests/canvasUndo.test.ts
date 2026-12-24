@@ -21,7 +21,7 @@ function base(): LearnStore {
     nodes: { d1: doc('d1', '微积分') },
     edges: [],
     goals: [{ id: 'g1', title: '微积分', rootNodeId: 'd1', question: '微积分', createdAt: NOW, updatedAt: NOW }],
-    conversations: [], tmp: {}, resources: {},
+    conversations: [], relay: {}, resources: {},
     activeGoalId: 'g1', activeNodeId: 'd1', activeConversationId: null,
     docArea: emptyDocs(), drafts: {}, docScroll: {}, localFiles: [],
   }
@@ -79,5 +79,6 @@ describe('captureCanvasDelete：V4 画布删除的每一类节点都能撤回', 
     }
   })
 })
+
 
 

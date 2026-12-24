@@ -192,7 +192,7 @@ export function bioOf(profile: AgentProfile | undefined, agentId: AgentProfileId
  * **The work layer's domain capability surface**: the role only handles communication, dispatch,
  * and fixed web access; other domain execution capability sinks to work. The original division
  * table is kept here as the input to `workPlaneOfRole`; the role's own `AGENT_API_PLANES` no
- * longer reads it (the role fixed node read-only + tmp/web/work/chat/agent/delivery +
+ * longer reads it (the role fixed node read-only + relay/web/work/chat/agent/delivery +
  * see/ask/fetch/compact). Work's fixed surface has no compact: a full context can only be retired
  * and replaced, not compacted in the work layer.
  *
@@ -205,7 +205,7 @@ export function bioOf(profile: AgentProfile | undefined, agentId: AgentProfileId
  *   tutor dispatches) — duty split is capability-surface split;
  * - **web (search / fetch) and the top-level fetch are the fixed web-access surface for
  *   everyone**: each role's own work can look up materials and read originals directly;
- * - Temp variables (tmp) and the role-returning host are also fixed items.
+ * - Data relay (relay) and the role-returning host are also fixed items.
  */
 export interface AgentApiPlane {
   /** Api group shown in the docs and settings page ('core' is doc display only; at runtime the running topLevel + group name) */
@@ -222,7 +222,7 @@ const CORE_TOP_LEVEL_WEB = [...CORE_TOP_LEVEL_ALL, 'fetch', 'see'] as const
 export const WORK_DOMAIN_PLANES: Record<AgentVoice, AgentApiPlane> = {
   tutor: {
     groups: [
-      'node', 'tmp', 'userInfo', 'method',
+      'node', 'relay', 'userInfo', 'method',
       'delivery', 'ui',
       'files', 'process', 'work', 'chat', 'design', 'web',
       // 2026-12-04: the researcher's browser-operation surface merged into the tutor (web research goes through web, page operation through browser)
@@ -233,19 +233,19 @@ export const WORK_DOMAIN_PLANES: Record<AgentVoice, AgentApiPlane> = {
   },
   dispatcher: {
     // The work dispatched by the coordinator: can look up the goal structure on the spot, schedule, run concrete execution; has no own communication channel
-    groups: ['tmp', 'node', 'schedule', 'work', 'chat', 'web'],
+    groups: ['relay', 'node', 'schedule', 'work', 'chat', 'web'],
     // Must ask to clarify before dispatching; must chime to remind before delivery
     topLevel: CORE_TOP_LEVEL_WEB,
   },
   examiner: {
     groups: [
-      'node', 'exam', 'tmp', 'userInfo',
+      'node', 'exam', 'relay', 'userInfo',
       'delivery', 'web', 'ui', 'files', 'work', 'chat', 'design',
     ],
     topLevel: CORE_TOP_LEVEL_WEB,
   },
   designer: {
-    groups: ['node', 'tmp', 'method', 'delivery', 'classroom', 'work', 'chat', 'design', 'web'],
+    groups: ['node', 'relay', 'method', 'delivery', 'classroom', 'work', 'chat', 'design', 'web'],
     // web / fetch fixed for everyone; classroom and lab domain capability still only in design / classroom
     topLevel: CORE_TOP_LEVEL_WEB,
   },
@@ -263,7 +263,7 @@ export const WORK_DOMAIN_PLANES: Record<AgentVoice, AgentApiPlane> = {
  * the role's loop does not wait for the answer. `help` is always present, added separately at
  * render; `agent` offers only a read-only roster.
  */
-export const ROLE_FIXED_GROUPS = ['node', 'memory', 'tmp', 'web', 'work', 'chat', 'agent', 'delivery', 'setting', 'agentSchedule'] as const
+export const ROLE_FIXED_GROUPS = ['node', 'memory', 'relay', 'web', 'work', 'chat', 'agent', 'delivery', 'setting', 'agentSchedule'] as const
 /** Role fixed top-level: context-compaction handoff + everyone's base capability see / fetch (ask moved to the work layer) */
 export const ROLE_FIXED_TOP_LEVEL = ['see', 'compact', 'fetch'] as const
 
@@ -320,7 +320,7 @@ const WORK_EXCLUDED_TOP_LEVEL: ReadonlySet<string> = new Set(['tiktok'])
 export function workPlaneOfRole(voice: AgentVoice): AgentApiPlane {
   const role = WORK_DOMAIN_PLANES[voice]
   const groups = role.groups.filter((g) => !WORK_EXCLUDED_GROUPS.has(g))
-  if (!groups.includes('tmp')) groups.unshift('tmp')
+  if (!groups.includes('relay')) groups.unshift('relay')
   // task is the work's fixed execution surface: every work can build a list, record todos, submit
   if (!groups.includes('task')) groups.unshift('task')
   // Work no longer registers delivery separately: the delivery comes back to the role together with host.send.
@@ -355,7 +355,7 @@ export const WORK_API_PLANES: Record<AgentProfileId, AgentApiPlane> = {
  * Fixed top-level: path roster + wait, ask, see, fetch the web.
  */
 export const WORK_FIXED_PLANE: AgentApiPlane = {
-  groups: ['userInfo', 'tmp', 'web', 'task', 'host', 'files', 'process', 'mcp', 'setting'],
+  groups: ['userInfo', 'relay', 'web', 'task', 'host', 'files', 'process', 'mcp', 'setting'],
   topLevel: ['pathlist', 'wait', 'ask', 'see', 'fetch'],
 }
 
@@ -377,7 +377,7 @@ export function workRuntimeApiAllow(
  * goal-attached role** (intersection of AGENT_API_PLANES). It is the single criterion for the
  * "fixed group / non-fixed group" split line; the settings page's execute list and the system
  * prompt's api quick reference both take it from here:
- * - Fixed group = role collaboration base (tmp / work / chat / agent / delivery) + fixed web
+ * - Fixed group = role collaboration base (relay / work / chat / agent / delivery) + fixed web
  *   access (web / fetch) + execution control everyone has (see / compact; ask moved to the work
  *   layer, help is always present and added separately at render, not counted as an intersection
  *   member);
@@ -545,7 +545,7 @@ export function resolveAgentGlobal(
 }
 
 /**
- * The sandbox base for chat-only roles: work / chat / agent / tmp / web, plus top-level
+ * The sandbox base for chat-only roles: work / chat / agent / relay / web, plus top-level
  * compact / fetch; schedule and other domain capability live in work.
  * The capability surface is likewise fixed by architecture, not addable or removable.
  */

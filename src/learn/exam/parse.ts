@@ -20,14 +20,69 @@ export type QuestionsParse = { ok: true; questions: ExamQuestion[] } | { ok: fal
  * input' section of scripts/agent-ops.test.ts).
  */
 export const EXAM_SHAPE_HINT =
-  '{ title:"Exam title", kind:"quiz"|"test"|"exam", level:"easy"|"medium"|"hard"|"extreme", ' +
+  '{ title:"Exam title", kind:"quiz"|"test"|"exam"|"openbook", level:"easy"|"medium"|"hard"|"extreme", ' +
   'questions:[{ type:"single"|"multiple"|"truefalse"|"fill"|"short", stem:"question stem", ' +
   'image:"<svg>…</svg>", options:[{ id:"A", text:"option text" }, { id:"B", text:"…" }], answer:["A"], rubric:"analysis", points:2 }] }' +
   ' — true/false questions do not need options (fixed as True / False); answer is ["true"] or ["false"]; ' +
   'for fill / short, put the reference answer in answer (options optional); ' +
+  'an open-book paper (kind:"openbook") accepts only fill questions, each stem contains exactly one ____ blank, ' +
+  'and every answer is a verbatim contiguous snippet from the source material ' +
   'always write math in stem / options as LaTeX (inline $…$, display $$…$$), not Unicode scripts or plain-text approximations; ' +
   'for questions needing a figure, provide image: the value must be complete SVG source (starting with <svg, ending with </svg>, including viewBox); ' +
   'do not use canvas (cannot be saved) or image links.'
+
+/** The one blank marker an open-book question uses in its stem. */
+export const OPEN_BOOK_BLANK = '____'
+const OPEN_BOOK_BLANK_RE = /_{3,}/g
+
+/**
+ * Open-book papers have a stricter contract than ordinary fill questions: every question is a
+ * single blank, and the answer must be a literal snippet that exists in the material (otherwise
+ * the renderer has nothing to highlight and the learner cannot answer by picking text).
+ *
+ * This validates only what can be checked without reading the source files; the exact
+ * "answer exists in the material" check belongs to generation-time source reading.
+ */
+export function validateOpenBookQuestions(
+  questions: ExamQuestion[],
+  opts: { allowEmpty?: boolean } = {},
+): string[] {
+  const errors: string[] = []
+  if (!questions.length && !opts.allowEmpty) errors.push('开卷考试至少需要 1 道题')
+  questions.forEach((q, i) => {
+    const no = i + 1
+    if (q.type !== 'fill') {
+      errors.push(`第 ${no} 题是 ${q.type}，开卷考试只能使用填空题（type:"fill"）`)
+    }
+    const blanks = q.stem.match(OPEN_BOOK_BLANK_RE)?.length ?? 0
+    if (blanks !== 1) {
+      errors.push(`第 ${no} 题题干里有 ${blanks} 个空：每道题必须且只能有一个 ${OPEN_BOOK_BLANK} 空位`)
+    }
+    if (!q.answer?.length) {
+      errors.push(`第 ${no} 题没有参考答案：开卷考试必须写 answer，且答案要来自资料原文`)
+      return
+    }
+    for (const answer of q.answer) {
+      const text = answer.trim()
+      if (text.length < 2) {
+        errors.push(`第 ${no} 题的答案「${text}」太短：至少 2 个字符，避免在资料里到处命中`)
+      }
+      if (/[\n\r]/.test(text)) {
+        errors.push(`第 ${no} 题的答案包含换行：请选资料中同一段连续文字，不要跨段落`)
+      }
+      if (/[$*`]|\\[a-zA-Z]+/.test(text)) {
+        errors.push(`第 ${no} 题的答案「${text}」含有 Markdown / LaTeX 标记：请填资料里直接显示的纯文本原文`)
+      }
+      if (q.stem.includes(text)) {
+        errors.push(`第 ${no} 题的题干已经写出了答案「${text}」：请删掉题干里的答案，只留 ${OPEN_BOOK_BLANK} 空位`)
+      }
+      if (text.includes(OPEN_BOOK_BLANK)) {
+        errors.push(`第 ${no} 题的答案包含空位标记：答案必须是资料里实际出现的原文，不能是 ${OPEN_BOOK_BLANK}`)
+      }
+    }
+  })
+  return errors
+}
 
 const TYPE_LIST = 'single / multiple / truefalse / fill / short'
 

@@ -11,7 +11,7 @@
 import type { LearnStore } from '../types'
 import type { NodeRecord } from './types'
 import type { ExamPaper } from '../exam/xml'
-import { EXAM_XML_EXT, serializeExamXml } from '../exam/xml'
+import { EXAM_XML_EXT, OPEN_EXAM_XML_EXT, serializeExamXml } from '../exam/xml'
 import {
   arrayBufferToDataUrl,
   computeSha256,
@@ -24,7 +24,7 @@ import {
 import { writeUserBinary } from '../../lib/storage'
 
 export function safeExamStem(raw: string): string {
-  const noExt = raw.trim().replace(/\.exam\.xml$/i, '')
+  const noExt = raw.trim().replace(/(?:\.open)?\.exam\.xml$/i, '')
   const cleaned = noExt
     .replace(/[\\/:*?"<>|\u0000-\u001f]/g, '_')
     .replace(/\s+/g, ' ')
@@ -35,8 +35,12 @@ export function safeExamStem(raw: string): string {
 }
 
 /** Filename for paper-making / migration: title + short random tail, so two papers with the same title do not overwrite each other. */
-export function newExamFileName(title: string, seed = Math.random().toString(36).slice(2, 8)): string {
-  return `${safeExamStem(title)}-${seed}${EXAM_XML_EXT}`
+export function newExamFileName(
+  title: string,
+  seed = Math.random().toString(36).slice(2, 8),
+  ext = EXAM_XML_EXT,
+): string {
+  return `${safeExamStem(title)}-${seed}${ext}`
 }
 
 export function examFileUrl(fileName: string): string {
@@ -105,7 +109,11 @@ export async function createExamFile(
 ): Promise<{ fileName: string; url: string } | { error: string }> {
   const dir = goalFilesDir(store, goalId)
   if (!dir) return { error: '目标目录不存在' }
-  const fileName = newExamFileName(title)
+  const fileName = newExamFileName(
+    title,
+    undefined,
+    paper.examKind === 'openbook' ? OPEN_EXAM_XML_EXT : EXAM_XML_EXT,
+  )
   const content = serializeExamXml(paper)
   const bytes = new TextEncoder().encode(content)
   const ok = await writeUserBinary(`${dir}/${fileName}`, arrayBufferToDataUrl(bytes, 'application/xml'))

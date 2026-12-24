@@ -27,6 +27,11 @@ import {
   DEFAULT_CUSTOM_BACKGROUND,
   normalizeCustomBackground,
 } from './customBackground'
+import {
+  customThemeCss,
+  normalizeCustomThemes,
+  type CustomTheme,
+} from './customTheme'
 
 /**
  * Theme values.
@@ -35,10 +40,11 @@ import {
  * preference, resolving only between the **two** light/dark sets (the OS reports only
  * those; other themes have no signal to follow). The rest are explicit palettes:
  * the choice pins to the same-named data-theme variable block in index.css and
- * doesn't change with the system. Adding a theme = one variable block in index.css +
- * one value here.
+ * doesn't change with the system. Adding a built-in theme = one variable block in index.css +
+ * one value here. 'custom' is not a CSS block: it resolves through user-created palettes
+ * (lib/customTheme), then lands on the light/dark base block so companion rules keep working.
  */
-export type ThemeMode =
+export type BuiltinThemeMode =
   | 'system'
   | 'light'
   | 'dark'
@@ -55,8 +61,14 @@ export type ThemeMode =
   | 'black'
   | 'cyber'
 
+export type ThemeMode = BuiltinThemeMode | 'custom'
+
 export interface Appearance {
   theme: ThemeMode
+  /** Selected custom palette when `theme === 'custom'` */
+  customThemeId?: string
+  /** User-created palettes; capped and normalized in lib/customTheme */
+  customThemes: CustomTheme[]
   /** Body text size scale, 1 = original size; applies only to rendered docs, not the UI itself */
   docScale: number
   /** Edit-mode source text size scale, 1 = original size; adjusted independently from preview-mode size */
@@ -137,8 +149,8 @@ export interface Appearance {
 export type CardStackFeel = 'soft' | 'crisp' | 'bouncy'
 export type CardStackMotion = 'arc' | 'peel' | 'fan'
 
-/** All theme values, order = display order on the settings page: follow system, two base sets, light extensions, dark extensions */
-export const THEME_MODES: ThemeMode[] = [
+/** All built-in theme values, order = display order on the settings page: follow system, two base sets, light extensions, dark extensions */
+export const THEME_MODES: BuiltinThemeMode[] = [
   'system',
   'light',
   'dark',
@@ -172,13 +184,15 @@ export const THEME_LABEL: Record<ThemeMode, string> = {
   contrast: '高对比',
   black: '纯黑',
   cyber: 'Cyber',
+  custom: '自定义',
 }
 
 /** Values in the dark family: light-on-dark (decides display semantics such as top-bar icons; in CSS they share one set of accompanying rules) */
-const DARK_THEMES: ThemeMode[] = ['dark', 'graphite', 'navy', 'contrast', 'black', 'cyber']
+const DARK_THEMES: BuiltinThemeMode[] = ['dark', 'graphite', 'navy', 'contrast', 'black', 'cyber']
 
-/** Whether this theme is light-on-dark; 'follow system' light/dark is decided by the resolution result and isn't counted here */
-export const isDarkTheme = (mode: ThemeMode): boolean => DARK_THEMES.includes(mode)
+/** Whether this theme is light-on-dark; custom themes must pass their palette. */
+export const isDarkTheme = (mode: ThemeMode, custom?: CustomTheme | null): boolean =>
+  mode === 'custom' ? custom?.dark === true : DARK_THEMES.includes(mode)
 
 /**
  * Small swatches on the theme picker: each theme's paper color and accent color,
@@ -201,6 +215,45 @@ export const THEME_SWATCH: Record<ThemeMode, { paper: string; accent: string }> 
   contrast: { paper: '#000000', accent: '#f2654a' },
   black: { paper: '#000000', accent: '#d0705a' },
   cyber: { paper: '#0b0e14', accent: '#00d6e8' },
+  custom: { paper: '#f5f2eb', accent: '#a8432f' },
+}
+
+/** Find one custom palette by id (defaults to the currently selected one). */
+export function findCustomTheme(
+  appearance: Pick<Appearance, 'customThemes' | 'customThemeId'>,
+  id: string | undefined = appearance.customThemeId,
+): CustomTheme | null {
+  return appearance.customThemes.find((theme) => theme.id === id) ?? null
+}
+
+/** Resolve the active custom palette; null when a built-in theme is selected or the palette is gone. */
+export function customThemeOf(appearance: Appearance): CustomTheme | null {
+  if (appearance.theme !== 'custom') return null
+  return findCustomTheme(appearance) ?? appearance.customThemes[0] ?? null
+}
+
+export function themeLabelOf(mode: ThemeMode, custom?: CustomTheme | null): string {
+  return mode === 'custom' && custom ? custom.name : THEME_LABEL[mode]
+}
+
+export function themeSwatchOf(
+  mode: ThemeMode,
+  custom?: CustomTheme | null,
+): { paper: string; accent: string } {
+  if (mode === 'custom' && custom) {
+    return { paper: custom.colors.paper, accent: custom.colors.accent }
+  }
+  return THEME_SWATCH[mode]
+}
+
+/**
+ * Whether the appearance paints light-on-dark. 'system' needs the media query; custom
+ * themes carry their own `dark` flag; built-ins are a static list.
+ */
+export function isDarkAppearance(appearance: Appearance): boolean {
+  if (appearance.theme === 'system') return prefersDark()
+  if (appearance.theme === 'custom') return customThemeOf(appearance)?.dark === true
+  return DARK_THEMES.includes(appearance.theme)
 }
 
 /** Adjustable range and feel for the size scale: the doc area and chat area share one set, so both wheeling spots feel the same */
@@ -286,6 +339,8 @@ export function clampUiFontScale(v: number): number {
 
 export const DEFAULT_APPEARANCE: Appearance = {
   theme: 'system',
+  customThemeId: undefined,
+  customThemes: [],
   docScale: 1,
   editorScale: 1,
   uiFontScale: 1.0,
@@ -341,10 +396,27 @@ export function clampChatScale(v: number): number {
 }
 
 export function normalizeAppearance(raw: unknown): Appearance {
-  if (!raw || typeof raw !== 'object') return { ...DEFAULT }
+  if (!raw || typeof raw !== 'object') return { ...DEFAULT, customThemes: [] }
   const r = raw as Record<string, unknown>
+  const customThemes = normalizeCustomThemes(r.customThemes)
+  let customThemeId =
+    typeof r.customThemeId === 'string' && customThemes.some((theme) => theme.id === r.customThemeId)
+      ? r.customThemeId
+      : undefined
+  // Deleting the active palette should not leave the app pointing at a missing id.
+  if (!customThemeId && customThemes.length) customThemeId = customThemes[0].id
+  const theme: ThemeMode =
+    r.theme === 'custom'
+      ? customThemeId
+        ? 'custom'
+        : 'system'
+      : THEME_MODES.includes(r.theme as BuiltinThemeMode)
+        ? (r.theme as BuiltinThemeMode)
+        : DEFAULT.theme
   return {
-    theme: THEME_MODES.includes(r.theme as ThemeMode) ? (r.theme as ThemeMode) : DEFAULT.theme,
+    theme,
+    customThemeId,
+    customThemes,
     docScale: clampDocScale(typeof r.docScale === 'number' ? r.docScale : DEFAULT.docScale),
     editorScale: clampEditorScale(typeof r.editorScale === 'number' ? r.editorScale : (typeof r.docScale === 'number' ? r.docScale : DEFAULT.editorScale)),
     uiFontScale: clampUiFontScale(typeof r.uiFontScale === 'number' ? r.uiFontScale : DEFAULT.uiFontScale ?? 1.0),
@@ -398,17 +470,52 @@ function prefersDark(): boolean {
   return typeof window !== 'undefined' && window.matchMedia('(prefers-color-scheme: dark)').matches
 }
 
-/** Last theme applied: only used to judge whether 'accent / paper color changed'; no extra settings copy kept for it */
-let painted: ThemeMode | null = null
+/** Last palette applied: used only to avoid repainting the window icon when nothing visible changed */
+let painted: string | null = null
+
+const CUSTOM_THEME_STYLE_ID = 'unyra-custom-theme'
+
+function writeCustomThemeStyle(custom: CustomTheme | null): void {
+  if (typeof document === 'undefined') return
+  if (!custom) {
+    if (typeof document.getElementById === 'function') {
+      document.getElementById(CUSTOM_THEME_STYLE_ID)?.remove()
+    }
+    return
+  }
+  let style = typeof document.getElementById === 'function'
+    ? (document.getElementById(CUSTOM_THEME_STYLE_ID) as HTMLStyleElement | null)
+    : null
+  const css = customThemeCss(custom)
+  if (!style) {
+    if (!document.head) return
+    style = document.createElement('style')
+    style.id = CUSTOM_THEME_STYLE_ID
+    document.head.appendChild(style)
+  }
+  if (style.textContent !== css) style.textContent = css
+}
 
 function paint(): void {
   /**
-   * Explicit theme lands on data-theme as-is (index.css provides variable blocks per
-   * value); follow-system resolves only between light / dark — it expresses 'follow the
-   * OS', not a fifth palette.
+   * Custom palettes still land on the light/dark base block. That keeps every existing
+   * light-on-dark companion rule (code highlighting, annotations, scrim) working; the
+   * generated style block only overrides the core surface/ink tokens.
    */
-  const theme = current.theme === 'system' ? (prefersDark() ? 'dark' : 'light') : current.theme
+  const custom = customThemeOf(current)
+  const theme: BuiltinThemeMode =
+    current.theme === 'system'
+      ? prefersDark() ? 'dark' : 'light'
+      : current.theme === 'custom'
+        ? custom?.dark ? 'dark' : 'light'
+        : current.theme
   document.documentElement.dataset.theme = theme
+  if (custom) {
+    document.documentElement.dataset.customTheme = custom.id
+  } else {
+    delete document.documentElement.dataset.customTheme
+  }
+  writeCustomThemeStyle(custom)
 
   // Global UI font size scale
   const fontScale = typeof current.uiFontScale === 'number' ? current.uiFontScale : 1.0
@@ -459,9 +566,15 @@ function paint(): void {
    * go through it — resetting the icons every time means one IPC (a 64×64 PNG
    * payload) for something that didn't change, a wasted hitch.
    */
-  if (painted === theme) return
-  painted = theme
-  void syncAppIcon(THEME_SWATCH[theme].accent, THEME_SWATCH[theme].paper)
+  const iconKey = custom
+    ? `custom:${custom.id}:${custom.colors.paper}:${custom.colors.accent}`
+    : theme
+  if (painted === iconKey) return
+  painted = iconKey
+  const swatch = custom
+    ? { paper: custom.colors.paper, accent: custom.colors.accent }
+    : THEME_SWATCH[theme]
+  void syncAppIcon(swatch.accent, swatch.paper)
 }
 
 function ensureMedia(): void {

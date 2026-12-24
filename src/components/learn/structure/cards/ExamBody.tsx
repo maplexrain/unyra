@@ -68,14 +68,16 @@ export function ExamBody({
         <span title={card.subtitle} className="min-w-0 flex-1 truncate text-[11px] text-ink-soft">
           {card.subtitle}
         </span>
-        <button
-          type="button"
-          className="topo-btn shrink-0"
-          title={t('让 agent 查询试卷文件写法，并把题目写进当前这份 XML')}
-          onClick={() => onGenerateFileContent?.(card.uuid)}
-        >
-          {t('内容生成')}
-        </button>
+        {onGenerateFileContent && (
+          <button
+            type="button"
+            className="topo-btn shrink-0"
+            title={t('让 agent 查询试卷文件写法，并把题目写进当前这份 XML')}
+            onClick={() => onGenerateFileContent(card.uuid)}
+          >
+            {t('内容生成')}
+          </button>
+        )}
       </div>
     )
   }

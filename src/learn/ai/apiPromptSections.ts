@@ -1,6 +1,6 @@
 /**
  * The **api prompt** for a role: the role layer only has the fixed execution base
- * (node / memory / tmp / web / work / chat / agent / delivery + see / ask / fetch /
+ * (node / memory / relay / web / work / chat / agent / delivery + see / ask / fetch /
  * compact), plus a work capability summary (derived from WORK_API_PLANES, used only to judge
  * what work to dispatch).
  *
@@ -30,14 +30,14 @@ export const ROLE_TOOL_CAPABILITIES_GUIDE = [
   '  - `compact({ summary, tasks? })`: submit a context-handoff summary',
   '  - `fetch(url | { url } | urls[], { maxChars? })`: fetch a web page as Markdown (`web.fetch` alias; 5s default timeout)',
   '  - `see(url | "moji:static/<uuid>" | local path | base64 | { url?, base64?, mime?, name? } | { pdf?, page?, name? })`: view an image or a PDF page (attached to the next step)',
-  '- `api.tmp` (node temporary variables): `set({ key, value, ttlMs? })` / `get(key)` / `has(key)` / `del(key)` / `list()` / `clear()`',
+  '- `api.relay` (goal-level data hub, shared across roles and works of this goal): `put({ name, description?, tags?, data })` / `get(name | { name, field? })` / `update({ name, description?, tags?, data? })` / `has(name)` / `list({ tag?, q?, limit? })` / `logs({ name, limit? })` / `remove(name)`; every write keeps an audit log with a snapshot',
   '- `api.delivery` (delivery registration): `submit({ files?, sources? })` (rules in the delivery discipline below)',
   '- `api.web` (web): `fetch(url | { url })` (fetch a web page as Markdown); `search({ query, count?, contentMode? } | query, opts?)` (web search, snippets by default; use fetch for full text)',
-  '- `api.agent` (roster): `list()` (list registered agents)',
+  '- `api.agent` (roster & own strategy): `list()` (registered agents); `strategies()` (your role/work strategy classes, options and current selection); `setStrategy({ role?: { classId: optionId }, work?: { classId: optionId } }, description?)` (change your own strategy; posts an editable setting bubble so the user can adjust it)',
   '- `api.memory` (this Agent\'s memory): `list({ type? })` / `context({ scope? })` / `get(uuid)` / `create({ type, title, keys?, content })` / `update(uuid, patch)` / `delete(uuid, { confirm? })`; type is only work (this goal) or long (cross-goal); not injected automatically — read proactively when needed',
   '- `api.node` (data tree; read-only in this session): `list()` (current goal structure) / `get(id | path)` (read node and content) / `search(pattern, { flags?, kind? })` (regex search title, body, tags); create / update / delete are work-only — dispatch work to change the tree',
   '- `api.work` (work sessions): `list()` / `status(id)` / `create({ name? })` / `send({ id, refMessageIds?, text?, history?, replyMode? })` / `stop(id)` / `kill(id)`; `id` is the addressing key, `name` is display-only; pass `skill=<id>` in `text` when dispatching a skill from the injected skill index',
-  '- `api.chat` (channel chat): `send({ channel, to?, cc?, mention?, text, title?, tags?, suggest?, messageId?, deliveryFrom?, attachments?, extra?, final?, silent?, replyMode? })`; `tags` are short visible message labels (1–3 concise tags in the user\'s language, each ≤16 chars, no `#`, max 5); `suggest` is next-step suggestions in the user\'s voice (rules in `<channel_rules>`)',
+  '- `api.chat` (channel chat): `send({ channel, to?, cc?, mention?, text, title?, tags?, suggest?, messageId?, deliveryFrom?, attachments?, final?, silent?, replyMode? })`; `tags` are short visible message labels (1–3 concise tags in the user\'s language, each ≤16 chars, no `#`, max 5); `suggest` is next-step suggestions in the user\'s voice (rules in `<channel_rules>`); long payloads go to `api.relay` / @files, and `text` carries only the entry name',
   '- `api.setting` (application settings): `list()` / `search(pattern)` (regex over module id, title, description and option fields) / `set(id, options, description?)`; look up the stable module id first, never guess ids or option keys',
   '',
   '### Delivery registration discipline',
@@ -51,8 +51,8 @@ export const COLLAPSED_WORK_GROUPS: readonly string[] = ['mcp', 'process', 'brow
 
 /** Non-obvious one-line notes kept in the compact work quick reference (everything else lives in `__help()`) */
 const COMPACT_WORK_GROUP_NOTES: Readonly<Record<string, string>> = {
-  core: '`ask` blocks on a user form; `fetch` = `web.fetch` alias; `see` attaches the image / PDF page to your next step',
-  tmp: 'all async (await); `get` returns `{ found, value }`',
+  core: '`ask` blocks on a user form (single / multiple / short / slider / dual_slider / upload; pick the type by answer shape); `fetch` = `web.fetch` alias; `see` attaches the image / PDF page to your next step',
+  relay: 'all async (await); `get` returns `{ found, data }` (pass `field:"meta"` to read only description / tags / timestamps)',
   files: 'restricted aliases only (`@files/…`, `@goal/static/…`, granted dirs); see `<files_rules>`',
   web: '`search` returns snippets by default (use `fetch` for full text); `fetch` has a 5s default timeout',
   host: 'only outbound port; `kind`: delivery (default) | discuss | handoff; ledger rules in `<delivery_rules>`',
@@ -62,7 +62,7 @@ const COMPACT_WORK_GROUP_NOTES: Readonly<Record<string, string>> = {
   setting: 'look up the module id via `list` / `search` first; never guess ids or option keys',
 }
 
-/** Two work-layer api parts: fixed host/tmp/web + per-role derived non-fixed planes */
+/** Two work-layer api parts: fixed host/relay/web + per-role derived non-fixed planes */
 export function workApiPromptPartsFor(role: AgentProfileId): ApiPromptParts {
   const allow = workApiDocKeysFor(role)
   const doc = renderSplitApiDocumentation(allow, WORK_FIXED_PLANE, {
@@ -100,7 +100,7 @@ export function sharedWorkApiPrompt(): string {
  * the work sandbox holds and the role does not. The point is not for the role to learn
  * signatures, but to know what work to dispatch and **not to call directly**.
  *
- * Same source as WORK_API_PLANES; tmp / host are work fixed planes, wait / see / ask / fetch
+ * Same source as WORK_API_PLANES; relay / host are work fixed planes, wait / see / ask / fetch
  * exist in both planes, and compact lives only in the role layer — work does not take compaction.
  */
 export function workDelegationSectionFor(role: AgentProfileId): string {
@@ -128,7 +128,7 @@ export function workDelegationSectionFor(role: AgentProfileId): string {
     '',
     'Look up methods on work with `api.<group>.__help()`; you only decide whether to dispatch and to which work.',
     '',
-    'These domain APIs are not in the role\'s sandbox: the role only has `node.list / node.get / node.search` (read-only), `memory / tmp / web / work / chat / agent / delivery / setting` + top-level `see / fetch / compact` + `help`; fixed web access goes through `api.web.*` / `api.fetch`, and calling other domain methods directly will be rejected as "no such api" — only `api.work.create` / `api.work.send` may dispatch, never call directly. Work reports back with `api.host.send`.',
+    'These domain APIs are not in the role\'s sandbox: the role only has `node.list / node.get / node.search` (read-only), `memory / relay / web / work / chat / agent / delivery / setting` + top-level `see / fetch / compact` + `help`; fixed web access goes through `api.web.*` / `api.fetch`, and calling other domain methods directly will be rejected as "no such api" — only `api.work.create` / `api.work.send` may dispatch, never call directly. Work reports back with `api.host.send`.',
   ]
     .filter((part) => part !== '')
     .join('\n')

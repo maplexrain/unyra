@@ -5,8 +5,15 @@
  * rendered, then applies the module's set() and writes the final status back onto the bubble.
  */
 import type { AgentVoice } from '../../agent/agentProfile'
+import { profileOf, updateAgentProfile } from '../../agent/agentProfile'
+import { loadAgentSettings } from '../../agent/settings'
 import type { ChannelMessage, ChannelSetting } from '../../agent/types'
 import type { SettingOps } from '../../agent/sandbox/types'
+import {
+  AGENT_STRATEGY_SETTING_ID,
+  agentStrategyViewOf,
+  applyAgentStrategySelection,
+} from '../../agent/strategy'
 import {
   SETTING_APPLY_DELAY_MS,
   applySettingPatch,
@@ -23,35 +30,51 @@ export interface SettingOpsDeps {
   set: (store: LearnStore) => void
   conversationId: string
   goalId?: string
+  agentId: string
   voice: AgentVoice
   roleName: string
   appendChannel: (convId: string, envelope: ChannelMessage) => void
 }
 
 export function createSettingOps(deps: SettingOpsDeps): SettingOps {
-  const { getLatest, set, conversationId, goalId, voice, roleName, appendChannel } = deps
+  const { getLatest, set, conversationId, goalId, agentId, voice, roleName, appendChannel } = deps
   return {
     set: async (id: string, patch: Record<string, unknown>, description?: string) => {
-      const module = getSettingModule(id)
-      if (!module) {
+      const isAgentStrategy = id === AGENT_STRATEGY_SETTING_ID
+      const module = isAgentStrategy ? undefined : getSettingModule(id)
+      if (!module && !isAgentStrategy) {
         return { ok: false, error: `No setting module with id "${id}". Use api.setting.list() or search() to get a stable id.` }
       }
-      const validated = validateSettingPatch(module, patch)
-      if (!validated.ok) return { ok: false, error: validated.error }
+
+      let title = module?.title ?? t('智能体策略')
+      let validatedPatch: Record<string, unknown>
+      if (isAgentStrategy) {
+        const profile = profileOf(loadAgentSettings(), agentId)
+        const selected = applyAgentStrategySelection(profile, patch)
+        if (!selected.ok) return { ok: false, error: selected.error }
+        validatedPatch = selected.selection as Record<string, unknown>
+        title = t('智能体策略')
+      } else {
+        const validated = validateSettingPatch(module!, patch)
+        if (!validated.ok) return { ok: false, error: validated.error }
+        validatedPatch = validated.patch
+      }
+
       const conv = getLatest().conversations.find((c) => c.id === conversationId)
       const lastInbound = [...(conv?.channels ?? [])].reverse().find((m) => m.direction === 'in' && m.kind !== 'work')
       const channel = lastInbound?.kind === 'group' ? 'group' : 'user'
       const threadId =
         channel === 'group' ? [...(conv?.channels ?? [])].reverse().find((m) => m.kind === 'group')?.threadId : undefined
-      const text = description?.trim() || t('已调整设置：{0}', module.title)
+      const text = description?.trim() || (isAgentStrategy ? t('已调整智能体策略') : t('已调整设置：{0}', title))
       const settingId = crypto.randomUUID()
       const setting: ChannelSetting = {
         id: settingId,
-        moduleId: module.id,
-        moduleTitle: module.title,
+        moduleId: isAgentStrategy ? AGENT_STRATEGY_SETTING_ID : module!.id,
+        moduleTitle: title,
         description: text,
-        patch: validated.patch,
+        patch: validatedPatch,
         status: 'pending',
+        ...(isAgentStrategy ? { agentId } : {}),
       }
       const message = outboundEnvelope({
         id: settingId,
@@ -67,7 +90,9 @@ export function createSettingOps(deps: SettingOpsDeps): SettingOps {
       if (channel === 'group') appendGroupMessage(message)
       return await new Promise((resolve) => {
         setTimeout(async () => {
-          const applied = await applySettingPatch(module, validated.patch)
+          const applied = isAgentStrategy
+            ? await applyAgentStrategy(agentId, validatedPatch)
+            : await applySettingPatch(module!, validatedPatch)
           const finalSetting: ChannelSetting = applied.ok
             ? { ...setting, status: 'applied' }
             : { ...setting, status: 'failed', error: applied.error }
@@ -90,16 +115,31 @@ export function createSettingOps(deps: SettingOpsDeps): SettingOps {
             applied.ok
               ? {
                   ok: true,
-                  id: module.id,
-                  title: module.title,
+                  id: setting.moduleId,
+                  title,
                   description: text,
-                  applied: validated.patch,
+                  applied: validatedPatch,
                   current: applied.values,
                 }
-              : { ok: false, id: module.id, error: applied.error },
+              : { ok: false, id: setting.moduleId, error: applied.error },
           )
         }, SETTING_APPLY_DELAY_MS)
       })
     },
+  }
+}
+
+/** Apply an already-validated strategy selection; returns the fresh view for the receipt. */
+async function applyAgentStrategy(
+  agentId: string,
+  patch: Record<string, unknown>,
+): Promise<{ ok: true; values: Record<string, unknown> } | { ok: false; error: string }> {
+  const current = profileOf(loadAgentSettings(), agentId)
+  const applied = applyAgentStrategySelection(current, patch)
+  if (!applied.ok) return { ok: false, error: applied.error }
+  updateAgentProfile(agentId, { strategies: applied.strategies })
+  return {
+    ok: true,
+    values: agentStrategyViewOf(profileOf(loadAgentSettings(), agentId)) as unknown as Record<string, unknown>,
   }
 }

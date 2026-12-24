@@ -25,7 +25,15 @@ export type ChannelReply = ChannelResult | Promise<ChannelResult>
  * attaches the node to that URL; super docs / classroom / exams land in the file viewer via
  * `data.viewer`.
  */
-export type PalettePreset = 'superdoc' | 'classroom' | 'exam' | 'markdown' | 'txt' | 'tex' | 'word'
+export type PalettePreset =
+  | 'superdoc'
+  | 'classroom'
+  | 'exam'
+  | 'openbook'
+  | 'markdown'
+  | 'txt'
+  | 'tex'
+  | 'word'
 
 export interface PaletteTopItem {
   key: string
@@ -93,6 +101,13 @@ export const PALETTE_FILE_ITEMS: PaletteFileItem[] = [
     kind: 'file',
     preset: 'exam',
     hint: '可作答、可判分的试卷（.exam.xml）。出题、开考、交卷、阅卷都对着同一份文件，题目与作答缓存分开存。',
+  },
+  {
+    key: 'openbook',
+    label: '开卷考试',
+    kind: 'file',
+    preset: 'openbook',
+    hint: '开卷填空题试卷（.open.exam.xml）。答案必须来自学习资料原文；开考后资料中的答案会高亮，先点题中空再点原文即可填入，不黑屏、不检测切屏。',
   },
   {
     key: 'superdoc',

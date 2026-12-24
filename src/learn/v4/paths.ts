@@ -21,12 +21,13 @@ export const DOCS_DIR = 'docs'
 export const WORKSPACE_DIR = 'workspace'
 export const WORKSPACES_DIR = 'workspaces'
 
-/** Goal-level sidecar files (alongside manifest.json): conversation / working memory / functions / workflows / temp variables */
+/** Goal-level sidecar files (alongside manifest.json): conversation / working memory / functions / workflows / data relay */
 export const CHAT_FILE = 'chat.json'
 export const MIND_FILE = 'mind.json'
 export const METHOD_FILE = 'method.json'
 export const WORKFLOW_FILE = 'workflow.json'
-export const TMP_FILE = 'tmp.json'
+/** 数据中转站（目标级共享）；旧版为 tmp.json，已不再读取 */
+export const RELAY_FILE = 'relay.json'
 export const STATIC_MANIFEST_FILE = 'manifest.json'
 
 export function goalDir(goalId: string): string {
@@ -101,8 +102,9 @@ export function goalWorkflowPath(goalId: string): string {
   return `${goalDir(goalId)}/${WORKFLOW_FILE}`
 }
 
-export function goalTmpPath(goalId: string): string {
-  return `${goalDir(goalId)}/${TMP_FILE}`
+/** 数据中转站：`goals/{goalId}/relay.json` */
+export function goalRelayPath(goalId: string): string {
+  return `${goalDir(goalId)}/${RELAY_FILE}`
 }
 
 /** Static resource manifest: `goals/{goalId}/static/manifest.json` */
