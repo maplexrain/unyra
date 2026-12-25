@@ -7,6 +7,7 @@
  */
 import type { AgentPart, Conversation, WorkSession } from '../agent/types'
 import { lastLineOf } from './lastLine'
+import { t } from '../i18n'
 
 export interface WorkInlineRun {
   workId: string
@@ -117,14 +118,14 @@ function activityOfPart(picked: PickedPart): WorkInlineActivity {
     return {
       kind: 'thinking',
       key: picked.key,
-      text: tailInline(picked.part.text) || '思考中…',
+      text: tailInline(picked.part.text) || 'Thinking…',
     }
   }
   if (picked.part.type === 'text') {
     return {
       kind: 'text',
       key: picked.key,
-      text: tailInline(picked.part.text) || '等待输出…',
+      text: tailInline(picked.part.text) || 'Waiting for output…',
     }
   }
   return {
@@ -166,7 +167,7 @@ export function workActivityOf(session: WorkSession, live?: WorkInlineRun): Work
     if (picked) return activityOfPart(picked)
   }
   if (session.status === 'running') {
-    return { kind: 'idle', key: `running:${session.id}`, text: '正在准备…' }
+    return { kind: 'idle', key: `running:${session.id}`, text: t('Preparing…') }
   }
   const stored = lastStoredActivity(session)
   if (stored) return stored
@@ -182,6 +183,6 @@ export function workActivityOf(session: WorkSession, live?: WorkInlineRun): Work
   return {
     kind: 'idle',
     key: `idle:${session.id}`,
-    text: session.runs > 0 ? '本轮已完成' : '等待任务',
+    text: session.runs > 0 ? 'This run is complete' : 'Waiting for a task',
   }
 }

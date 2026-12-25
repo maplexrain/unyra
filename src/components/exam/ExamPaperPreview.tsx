@@ -35,8 +35,8 @@ function ExamQuestionPreview({
   const isJudgement = question.type === 'truefalse'
   const options = isJudgement
     ? [
-        { id: 'true', text: t('对') },
-        { id: 'false', text: t('错') },
+        { id: 'true', text: t('True') },
+        { id: 'false', text: t('False') },
       ]
     : (question.options ?? [])
   const theme = TYPE_THEMES[question.type] ?? 'text-ink-soft'
@@ -54,7 +54,7 @@ function ExamQuestionPreview({
           <span className={'px-1.5 py-px text-[10.5px] font-medium ' + theme}>
             {t(QUESTION_TYPE_LABEL[question.type])}
           </span>
-          <span className="text-[10.5px] tabular-nums text-ink-faint">{t('（{0} 分）', question.points)}</span>
+          <span className="text-[10.5px] tabular-nums text-ink-faint">{t('({0} points)', question.points)}</span>
         </div>
       </div>
 
@@ -73,13 +73,13 @@ function ExamQuestionPreview({
       {openBook && question.type === 'fill' ? (
         <div className="mt-3 flex items-center gap-2 text-[12px] text-ink-soft">
           <span className="inline-flex min-w-[96px] items-center justify-center border-0 border-b border-ink-faint/60 px-1 py-1 text-[11.5px] text-ink-faint">
-            {t('点击这里选空')}
+            {t('Click here to choose this blank')}
           </span>
-          <span className="text-[11px] text-ink-faint">{t('开考后再到资料里点高亮原文填入')}</span>
+          <span className="text-[11px] text-ink-faint">{t('After starting, click the highlighted text in the material')}</span>
         </div>
       ) : question.type === 'fill' || question.type === 'short' ? (
         <div className="mt-3 text-[12px] text-ink-faint">
-          {t('开考后在考试窗口中作答')}
+          {t('Answer in the exam window after starting')}
         </div>
       ) : isJudgement ? (
         <div className="mt-3 grid grid-cols-2 gap-2">
@@ -132,14 +132,14 @@ export function ExamPaperPreview({ exam, onStart, showStart = true, openBook = f
         data-exam-preview="1"
         className="flex min-h-0 flex-1 items-center justify-center px-6 text-center text-[12.5px] text-ink-faint"
       >
-        {t('这场试卷已经不在了')}
+        {t('This exam no longer exists')}
       </div>
     )
   }
 
   const total = examTotalPoints(exam)
   const empty = exam.questions.length === 0
-  const limit = exam.minutes > 0 ? t('{0} 分钟', exam.minutes) : t('不限时')
+  const limit = exam.minutes > 0 ? t('{0} min', exam.minutes) : t('No time limit')
   const canStart = !!onStart && !empty && !starting
   const triggerStart = () => {
     if (!onStart || starting) return
@@ -159,8 +159,8 @@ export function ExamPaperPreview({ exam, onStart, showStart = true, openBook = f
           <div className="mt-2 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-[11.5px] text-ink-soft">
             <span>{t(EXAM_KIND_LABEL[exam.kind])}</span>
             <span>{t(EXAM_LEVEL_LABEL[exam.level])}</span>
-            <span>{t('共 {0} 题', exam.questions.length)}</span>
-            <span>{t('满分')} {total} {t('分')}</span>
+            <span>{t('{0} questions in total', exam.questions.length)}</span>
+            <span>{t('Full score')} {total} {t('pts')}</span>
             <span className="inline-flex items-center gap-1">
               <Clock size={12} aria-hidden="true" />
               {limit}
@@ -169,15 +169,15 @@ export function ExamPaperPreview({ exam, onStart, showStart = true, openBook = f
           {showStart && (
             <p className="mt-2 text-center text-[11px] text-ink-faint">
               {openBook
-                ? t('开卷考试：开考后主窗口资料里对应的原文会高亮呼吸；先点题中空位，再点资料高亮文字填入')
-                : t('本页为只读预览，点击右上角「开考」进入考试窗口作答')}
+                ? t('Open-book exam: after starting, matching text in the main window breathes with a highlight; click a blank first, then click the highlighted text.')
+                : t('Read-only preview. Click "Start" at the top right to answer in the exam window.')}
             </p>
           )}
         </div>
 
         {empty ? (
           <div className="flex min-h-[220px] items-center justify-center text-[12.5px] text-ink-faint">
-            {t('这份试卷还没有题目')}
+            {t('This exam has no questions yet')}
           </div>
         ) : (
           <div className="mt-4 flex flex-col gap-3">
@@ -213,8 +213,8 @@ export function ExamPaperPreview({ exam, onStart, showStart = true, openBook = f
               {exam.title}
             </div>
             <div className="mt-0.5 truncate text-[10.5px] text-ink-faint">
-              {t(EXAM_KIND_LABEL[exam.kind])} · {t(EXAM_LEVEL_LABEL[exam.level])} · {t('共 {0} 题', exam.questions.length)} ·{' '}
-              {t('满分')} {total} {t('分')} · {limit}
+              {t(EXAM_KIND_LABEL[exam.kind])} · {t(EXAM_LEVEL_LABEL[exam.level])} · {t('{0} questions in total', exam.questions.length)} ·{' '}
+              {t('Full score')} {total} {t('pts')} · {limit}
             </div>
           </div>
         </div>
@@ -223,11 +223,11 @@ export function ExamPaperPreview({ exam, onStart, showStart = true, openBook = f
           data-exam-start="1"
           disabled={!canStart}
           onClick={triggerStart}
-          title={empty ? t('这份试卷还没有题目') : t('开考')}
+          title={empty ? t('This exam has no questions yet') : t('Start exam')}
           className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-lg bg-seal px-4 py-1.5 text-[12px] font-semibold text-paper shadow-2xs transition hover:bg-seal-deep active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-45"
         >
           <Play size={12} fill="currentColor" aria-hidden="true" />
-          <span>{t('开考')}</span>
+          <span>{t('Start exam')}</span>
         </button>
       </div>
 

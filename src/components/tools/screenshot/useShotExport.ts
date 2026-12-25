@@ -86,7 +86,7 @@ export function useShotExport(deps: ShotExportDeps) {
       if (bridge.tools?.saveImage) {
         const res = await bridge.tools.saveImage({ suggestedName, dataUrl })
         if (res.ok && !res.canceled) {
-          onToast(t('截图已保存'))
+          onToast(t('Screenshot saved'))
           onClose()
           return
         }
@@ -97,10 +97,10 @@ export function useShotExport(deps: ShotExportDeps) {
       document.body.appendChild(a)
       a.click()
       document.body.removeChild(a)
-      onToast(t('截图已保存'))
+      onToast(t('Screenshot saved'))
       onClose()
     } catch {
-      onToast(t('保存失败'))
+      onToast(t('Save failed'))
     }
   }
 
@@ -118,7 +118,7 @@ export function useShotExport(deps: ShotExportDeps) {
       x: selection.x,
       y: selection.y,
     })
-    onToast(t('已生成置顶贴图'))
+    onToast(t('Pinned screenshot created'))
     onClose()
   }
 
@@ -137,7 +137,7 @@ export function useShotExport(deps: ShotExportDeps) {
       if (bridge.tools?.confirmScreenshot) {
         const res = await bridge.tools.confirmScreenshot(dataUrl)
         if (res && !res.ok) {
-          onToast(res.error || t('写入剪贴板失败'))
+          onToast(res.error || t('Failed to write clipboard'))
         }
         return
       }
@@ -151,10 +151,10 @@ export function useShotExport(deps: ShotExportDeps) {
           await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })])
         }
       }
-      onToast(t('截图已复制到剪贴板'))
+      onToast(t('Screenshot copied to clipboard'))
       onClose()
     } catch {
-      onToast(t('复制失败'))
+      onToast(t('Copy failed'))
     }
   }
 

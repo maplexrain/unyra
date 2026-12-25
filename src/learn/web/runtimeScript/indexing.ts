@@ -49,14 +49,14 @@ export const RUNTIME_INDEXING = `
           const id = mark(el);
           const totalChars = (el.innerText || '').replace(/\\s+/g, '').length;
           const headings = [...el.querySelectorAll('h1, h2, h3, h4')].map(h => cleanText(h.innerText, 15)).slice(0, 6);
-          const outline = headings.length ? (' | 提纲: ' + headings.join(' / ')) : '';
-          lines.push(indent + '[' + id + '] ' + getDescriptor(el, false) + ' (正文区: 共' + totalChars + '字' + outline + ' -> "' + cleanText(el.innerText, 35) + '")');
+          const outline = headings.length ? (' | outline: ' + headings.join(' / ')) : '';
+          lines.push(indent + '[' + id + '] ' + getDescriptor(el, false) + ' (prose: ' + totalChars + ' chars' + outline + ' -> "' + cleanText(el.innerText, 35) + '")');
           return;
         }
 
         const children = getEffectiveChildren(el);
 
-        // 列表折叠保护：绝不折叠 DIV、SPAN、SECTION 等主要布局容器
+        // List collapse protection: never collapse main layout containers such as DIV, SPAN, SECTION
         if (opts.collapse !== false && !opts.full && children.length >= 3) {
           const tagCounts = {};
           children.forEach(c => tagCounts[c.tagName] = (tagCounts[c.tagName] || 0) + 1);
@@ -72,7 +72,7 @@ export const RUNTIME_INDEXING = `
               .join(', ');
             if (samples) {
               const id = mark(el);
-              lines.push(indent + "[" + id + "] " + getDescriptor(el, false) + " [列表: 共" + children.length + "项 " + dominantTag.toLowerCase() + ", 示例: " + samples + " ...]");
+              lines.push(indent + "[" + id + "] " + getDescriptor(el, false) + " [list: " + children.length + " items " + dominantTag.toLowerCase() + ", sample: " + samples + " ...]");
               return;
             }
           }
@@ -90,7 +90,7 @@ export const RUNTIME_INDEXING = `
           const currentId = mark(el);
           lines.push(indent + "[" + currentId + "] " + getDescriptor(el, isEditable));
 
-          // 核心机制：如果带有 shadowRoot，绝不因 isAction 提前返回，必须深入给内部可交互控件分配 id
+          // Core: if there is a shadowRoot, never return early on isAction; drill in and assign ids to inner interactive controls
           if (isAction && !el.shadowRoot) return;
 
           for (const child of children) {
@@ -136,7 +136,7 @@ export const RUNTIME_INDEXING = `
     }
   };
 
-  /** 全局多选匹配查询（返回匹配候选数组，自动分配 id） */
+  /** Global multi-match query (returns matched candidates, assigns ids automatically) */
   window.__agentQuery = function(selector, opts = {}) {
     try {
       const limit = typeof opts.limit === 'number' ? opts.limit : 20;
@@ -176,7 +176,7 @@ export const RUNTIME_INDEXING = `
     }
   };
 
-  /** 智能等待目标元素或文本出现 */
+  /** Smart-wait for the target element or text to appear */
   window.__agentWaitFor = async function(targetOrText, opts = {}) {
     const timeoutMs = typeof opts.timeoutMs === 'number' ? opts.timeoutMs : (typeof opts.timeout === 'number' ? opts.timeout : 5000);
     const startTime = Date.now();
@@ -219,11 +219,11 @@ export const RUNTIME_INDEXING = `
     return {
       ok: false,
       elapsedMs: Date.now() - startTime,
-      error: '等待超时 (' + timeoutMs + 'ms)：未能在页面中找到目标或文本 [' + queryTarget + ']',
+      error: 'Timed out after (' + timeoutMs + 'ms): the target or text [' + queryTarget + '] was not found on the page',
     };
   };
 
-  /** 在访客页面上下文中安全执行受控代码并返回 JSON */
+  /** Safely run controlled code in the guest page context and return JSON */
   window.__agentEval = async function(code) {
     try {
       const trimmed = String(code || '').trim();

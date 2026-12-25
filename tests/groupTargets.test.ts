@@ -51,7 +51,7 @@ describe('群聊 @ 目标解析', () => {
   })
 
   it('@ 用户是给用户看的最终汇报，不投递给任何 role', () => {
-    expect(mentionsUserInGroup('@用户 文章已经写完，请查收')).toBe(true)
+    expect(mentionsUserInGroup('@user 文章已经写完，请查收')).toBe(true)
     expect(mentionsUserInGroup('@张三 文章已经写完，请查收', '张三')).toBe(true)
     expect(mentionsUserInGroup('@用户，文章已经写完')).toBe(false)
     expect(mentionsUserInGroup('@导师龟 请接一下这个任务', '张三')).toBe(false)

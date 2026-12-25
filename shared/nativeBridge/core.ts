@@ -110,46 +110,46 @@ export function createCoreBridge(ops: BridgeOps): Pick<
   const plugins: NativeBridge['plugins'] = isWeb
     ? {
         list: (): Promise<PluginListResult> => Promise.resolve({ ok: true, dir: '', entries: [] }),
-        read: (): Promise<PluginSourceResult> => Promise.resolve({ ok: false, error: 'WebUI 模式暂不支持本地外部插件' }),
+        read: (): Promise<PluginSourceResult> => Promise.resolve({ ok: false, error: 'WebUI mode does not support local external plugins yet' }),
         dataRead: () => Promise.resolve({ ok: true, values: [] }),
-        dataAppend: () => Promise.resolve({ ok: false, error: '插件数据仅桌面端可用' }),
-        dataReplace: () => Promise.resolve({ ok: false, error: '插件数据仅桌面端可用' }),
-        kvGet: (): Promise<PluginKvGetResult> => Promise.resolve({ ok: false, error: '插件 KV 仅桌面端可用' }),
-        kvSet: () => Promise.resolve({ ok: false, error: '插件 KV 仅桌面端可用' }),
-        kvDelete: () => Promise.resolve({ ok: false, error: '插件 KV 仅桌面端可用' }),
-        kvKeys: (): Promise<PluginKvKeysResult> => Promise.resolve({ ok: false, error: '插件 KV 仅桌面端可用' }),
+        dataAppend: () => Promise.resolve({ ok: false, error: 'Plugin data is only available on the desktop' }),
+        dataReplace: () => Promise.resolve({ ok: false, error: 'Plugin data is only available on the desktop' }),
+        kvGet: (): Promise<PluginKvGetResult> => Promise.resolve({ ok: false, error: 'Plugin KV storage is only available on the desktop' }),
+        kvSet: () => Promise.resolve({ ok: false, error: 'Plugin KV storage is only available on the desktop' }),
+        kvDelete: () => Promise.resolve({ ok: false, error: 'Plugin KV storage is only available on the desktop' }),
+        kvKeys: (): Promise<PluginKvKeysResult> => Promise.resolve({ ok: false, error: 'Plugin KV storage is only available on the desktop' }),
         http: (_req: PluginHttpRequest): Promise<PluginHttpResult> =>
-          Promise.resolve({ ok: false, error: '插件网络请求仅桌面端可用' }),
-        filesHome: (): Promise<PluginFilesHomeResult> => Promise.resolve({ ok: false, error: '插件文件仅桌面端可用' }),
-        filesList: (): Promise<PluginFilesListResult> => Promise.resolve({ ok: false, error: '插件文件仅桌面端可用' }),
-        filesRead: (): Promise<PluginFilesTextResult> => Promise.resolve({ ok: false, error: '插件文件仅桌面端可用' }),
-        filesWrite: () => Promise.resolve({ ok: false, error: '插件文件仅桌面端可用' }),
-        filesMkdir: () => Promise.resolve({ ok: false, error: '插件文件仅桌面端可用' }),
-        filesRemove: () => Promise.resolve({ ok: false, error: '插件文件仅桌面端可用' }),
-        filesPick: (): Promise<PluginFilesPickResult> => Promise.resolve({ ok: false, error: '插件文件选择仅桌面端可用' }),
+          Promise.resolve({ ok: false, error: 'Plugin network requests are only available on the desktop' }),
+        filesHome: (): Promise<PluginFilesHomeResult> => Promise.resolve({ ok: false, error: 'Plugin files are only available on the desktop' }),
+        filesList: (): Promise<PluginFilesListResult> => Promise.resolve({ ok: false, error: 'Plugin files are only available on the desktop' }),
+        filesRead: (): Promise<PluginFilesTextResult> => Promise.resolve({ ok: false, error: 'Plugin files are only available on the desktop' }),
+        filesWrite: () => Promise.resolve({ ok: false, error: 'Plugin files are only available on the desktop' }),
+        filesMkdir: () => Promise.resolve({ ok: false, error: 'Plugin files are only available on the desktop' }),
+        filesRemove: () => Promise.resolve({ ok: false, error: 'Plugin files are only available on the desktop' }),
+        filesPick: (): Promise<PluginFilesPickResult> => Promise.resolve({ ok: false, error: 'Plugin file picker is only available on the desktop' }),
         filesHandleRead: (): Promise<PluginFilesTextResult> =>
-          Promise.resolve({ ok: false, error: '插件文件选择仅桌面端可用' }),
-        filesHandleWrite: () => Promise.resolve({ ok: false, error: '插件文件选择仅桌面端可用' }),
+          Promise.resolve({ ok: false, error: 'Plugin file picker is only available on the desktop' }),
+        filesHandleWrite: () => Promise.resolve({ ok: false, error: 'Plugin file picker is only available on the desktop' }),
         filesHandleStat: (): Promise<PluginFileHandleStatResult> =>
-          Promise.resolve({ ok: false, error: '插件文件选择仅桌面端可用' }),
-        filesHandleRelease: () => Promise.resolve({ ok: false, error: '插件文件选择仅桌面端可用' }),
-        clipboardWrite: () => Promise.resolve({ ok: false, error: '插件剪贴板仅桌面端可用' }),
+          Promise.resolve({ ok: false, error: 'Plugin file picker is only available on the desktop' }),
+        filesHandleRelease: () => Promise.resolve({ ok: false, error: 'Plugin file picker is only available on the desktop' }),
+        clipboardWrite: () => Promise.resolve({ ok: false, error: 'The plugin clipboard is only available on the desktop' }),
         setEnabled: () => Promise.resolve({ ok: true }),
         reveal: () => Promise.resolve({ ok: true }),
-        create: (): Promise<PluginCreateResult> => Promise.resolve({ ok: false, error: 'WebUI 模式暂不支持创建本地插件' }),
+        create: (): Promise<PluginCreateResult> => Promise.resolve({ ok: false, error: 'WebUI mode does not support creating local plugins yet' }),
         writeTypes: (): Promise<PluginWriteTypesResult> =>
-          Promise.resolve({ ok: false, error: 'WebUI 模式暂不支持写入插件类型声明' }),
+          Promise.resolve({ ok: false, error: 'WebUI mode does not support writing plugin type declarations yet' }),
         detail: (): Promise<PluginEnvironmentResult> =>
-          Promise.resolve({ ok: false, error: 'WebUI 模式暂不支持插件环境探测' }),
+          Promise.resolve({ ok: false, error: 'WebUI mode does not support plugin environment probing yet' }),
         runScript: (): Promise<PluginScriptRunResult> =>
-          Promise.resolve({ ok: false, code: -1, output: '', error: 'WebUI 模式暂不支持执行插件脚本' }),
+          Promise.resolve({ ok: false, code: -1, output: '', error: 'WebUI mode does not support running plugin scripts yet' }),
         installDeps: (): Promise<PluginScriptRunResult> =>
-          Promise.resolve({ ok: false, code: -1, output: '', error: 'WebUI 模式暂不支持安装插件依赖' }),
+          Promise.resolve({ ok: false, code: -1, output: '', error: 'WebUI mode does not support installing plugin dependencies yet' }),
         installUxt: (): Promise<PluginInstallResult> =>
-          Promise.resolve({ ok: false, error: 'WebUI 模式暂不支持导入 .uxt 插件包' }),
-        delete: (): Promise<PluginDeleteResult> => Promise.resolve({ ok: false, error: 'WebUI 模式暂不支持删除本地插件' }),
+          Promise.resolve({ ok: false, error: 'WebUI mode does not support importing .uxt plugin packages yet' }),
+        delete: (): Promise<PluginDeleteResult> => Promise.resolve({ ok: false, error: 'WebUI mode does not support deleting local plugins yet' }),
         webviewCookies: (): Promise<PluginWebViewCookiesResult> =>
-          Promise.resolve({ ok: false, error: '插件网页登录态仅桌面端可用' }),
+          Promise.resolve({ ok: false, error: 'Plugin web session state is only available on the desktop' }),
       }
     : {
         list: () => call('plugins:list'),
@@ -213,9 +213,9 @@ export function createCoreBridge(ops: BridgeOps): Pick<
             })
           : call('caps:paddle:status', dir),
       download: (dir: string): Promise<CapsPaddleDownloadResult> =>
-        isWeb ? Promise.resolve({ ok: false, error: '模型下载只在桌面端可用' }) : call('caps:paddle:download', dir),
+        isWeb ? Promise.resolve({ ok: false, error: 'Model download is available only in the desktop app' }) : call('caps:paddle:download', dir),
       start: (dir: string): Promise<CapsPaddleServiceResult> =>
-        isWeb ? Promise.resolve({ ok: false, error: '本地服务只在桌面端可用' }) : call('caps:paddle:start', dir),
+        isWeb ? Promise.resolve({ ok: false, error: 'The local service is available only in the desktop app' }) : call('caps:paddle:start', dir),
       stop: (): Promise<CapsPaddleServiceResult> => (isWeb ? Promise.resolve({ ok: true }) : call('caps:paddle:stop')),
       cancel: (): Promise<boolean> => (isWeb ? Promise.resolve(false) : call('caps:paddle:cancel')),
       onProgress: (cb: (p: CapsPaddleProgress) => void): (() => void) =>

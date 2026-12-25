@@ -395,7 +395,7 @@ function attempt(id: number, cut = false): Promise<void> {
       // Segments do not enter the cache: a recording segment is one-shot (each audio appears once); a cache hit is impossible and adds a hashing pass.
       const sttCfg = sttEngineOf()
       if (!sttCfg) {
-        streamError = t('语音识别未接入：到「设置 → 模型 → 能力接入」里启用')
+        streamError = t('Speech recognition is not set up: enable it under Settings → Model → Capabilities')
         return
       }
       const res = await native().caps.stt({
@@ -407,7 +407,7 @@ function attempt(id: number, cut = false): Promise<void> {
       if (id !== token) return
       if (!res.ok) {
         // Bridge-side error: do not retry this segment repeatedly; hold the words to say at end (recording itself continues)
-        streamError = res.error ?? t('识别失败')
+        streamError = res.error ?? t('Recognition failed')
         return
       }
       const text = cleanText(res.text ?? '')
@@ -455,7 +455,7 @@ export async function startRecording(): Promise<void> {
   const sttCfg = sttEngineOf()
   if (id !== token) return
   if (!sttCfg) {
-    emit({ phase: 'error', message: t('语音识别未接入：到「设置 → 模型 → 能力接入」里启用（DeepSeek 或本地服务）') })
+    emit({ phase: 'error', message: t('Speech recognition is not set up: enable it under Settings → Model → Capabilities (DeepSeek or a local service)') })
     return
   }
   // The previous run may still be decoding a segment: wait for it to finish before opening a new run, so two inferences do not stack
@@ -464,7 +464,7 @@ export async function startRecording(): Promise<void> {
   try {
     mic = await startMic()
   } catch (err) {
-    emit({ phase: 'error', message: err instanceof Error ? err.message : t('打不开麦克风') })
+    emit({ phase: 'error', message: err instanceof Error ? err.message : t('Could not open the microphone') })
     return
   }
   if (id !== token) {
@@ -540,7 +540,7 @@ export async function stopRecording(): Promise<void> {
   // After the mic closes, take in this last remainder too (sampled every 100 ms before; at most one beat is left)
   absorb(session.drain())
 
-  emit({ phase: 'working', seconds, level: 0, message: t('识别中…') })
+  emit({ phase: 'working', seconds, level: 0, message: t('Transcribing...') })
   // First await the in-flight run: it belongs to this run, its result lands as usual
   if (inFlight) await inFlight.catch(() => undefined)
   if (id !== token) return
@@ -555,10 +555,10 @@ export async function stopRecording(): Promise<void> {
   const audible = hasVoice || segPeak >= Math.min(gate.minPeak, HARD_AUDIBLE_PEAK)
   // One diagnostic line: when something goes wrong (especially 'zero words'), these numbers beat any guess
   console.info(
-    '[voice] 录音 %s 秒 · 峰值 %s · 判定 %s',
+    '[voice] Recording %s s · peak %s · verdict %s',
     seconds.toFixed(1),
     segPeak.toFixed(4),
-    audible ? (hasVoice ? '有话' : '有音频') : '静音',
+    audible ? (hasVoice ? 'speech' : 'audio') : 'silence',
   )
 
   if (seconds < MIN_SECONDS || !segSamples) {
@@ -578,7 +578,7 @@ export async function stopRecording(): Promise<void> {
     if (!sessionText && seconds >= 1) {
       emit({
         phase: 'error',
-        message: streamError || t('这一段没有听清（{0} 秒），再说一次试试', seconds.toFixed(1)),
+        message: streamError || t('Nothing was recognised in those {0} seconds — try again', seconds.toFixed(1)),
       })
     }
     return
@@ -595,7 +595,7 @@ export async function stopRecording(): Promise<void> {
   }
   emit({ phase: 'idle', seconds: 0, level: 0, message: '' })
   if (!sessionText) {
-    emit({ phase: 'error', message: streamError || t('这一段没有听清（{0} 秒），再说一次试试', seconds.toFixed(1)) })
+    emit({ phase: 'error', message: streamError || t('Nothing was recognised in those {0} seconds — try again', seconds.toFixed(1)) })
   }
 }
 

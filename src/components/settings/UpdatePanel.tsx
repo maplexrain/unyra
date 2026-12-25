@@ -104,17 +104,17 @@ export function UpdatePanel() {
     statusIcon = <RefreshCw size={18} className="text-ink-faint" />
     statusText = (
       <span className="text-ink-faint">
-        {t('当前运行模式（开发环境或免安装绿色版）不参与自动检查更新。')}
+        {t('Current mode (dev or portable) does not participate in automatic updates.')}
       </span>
     )
   } else if (phase === 'checking') {
     statusIcon = <Loader2 size={18} className="animate-spin text-seal" />
-    statusText = <span className="text-ink-soft">{t('正在检查最新版本…')}</span>
+    statusText = <span className="text-ink-soft">{t('Checking for updates...')}</span>
   } else if (phase === 'available') {
     statusIcon = <Sparkles size={18} className="text-seal" />
     statusText = (
       <span className="flex flex-wrap items-center gap-1.5 font-medium text-ink-strong">
-        <span>{t('发现新版本 v{0}，准备就绪可开始下载。', state?.version ?? '')}</span>
+        <span>{t('New version v{0} found, ready to download.', state?.version ?? '')}</span>
         <ChannelBadge version={state?.version} size="sm" />
       </span>
     )
@@ -122,7 +122,7 @@ export function UpdatePanel() {
     statusIcon = <Download size={18} className="animate-bounce text-seal" />
     statusText = (
       <span className="flex flex-wrap items-center gap-1.5 font-medium text-ink-strong">
-        <span>{t('正在后台下载新版本 v{0}…', state?.version ?? '')}</span>
+        <span>{t('Downloading new version v{0} in background...', state?.version ?? '')}</span>
         <ChannelBadge version={state?.version} size="sm" />
       </span>
     )
@@ -130,13 +130,13 @@ export function UpdatePanel() {
     statusIcon = <CheckCircle2 size={18} className="text-seal" />
     statusText = (
       <span className="flex flex-wrap items-center gap-1.5 font-semibold text-seal-deep">
-        <span>{t('新版本 v{0} 已下载完成，随时可以安装并重启。', state?.version ?? '')}</span>
+        <span>{t('New version v{0} downloaded, ready to install and restart.', state?.version ?? '')}</span>
         <ChannelBadge version={state?.version} size="sm" />
       </span>
     )
   } else if (phase === 'installing') {
     statusIcon = <Loader2 size={18} className="animate-spin text-seal" />
-    statusText = <span className="text-ink-soft">{t('正在准备静默安装，应用即将关闭重启…')}</span>
+    statusText = <span className="text-ink-soft">{t('Preparing silent installation; app will close and restart shortly...')}</span>
   } else if (phase === 'error') {
     statusIcon = <AlertTriangle size={18} className="text-warn-deep" />
     statusText = <span className="text-warn-deep">{t(updateFailText(state?.reason, state?.detail))}</span>
@@ -144,7 +144,7 @@ export function UpdatePanel() {
     statusIcon = <CheckCircle2 size={18} className="text-ok-deep" />
     statusText = (
       <span className="text-ink-soft">
-        {state?.checkedAt ? t('当前已是最新版本，无需更新。') : t('尚未检查过更新。')}
+        {state?.checkedAt ? t('Already on latest version; no update needed.') : t('Has not checked for updates yet.')}
       </span>
     )
   }
@@ -156,10 +156,10 @@ export function UpdatePanel() {
         <div>
           <div className="flex items-center gap-2">
             <RefreshCw size={16} className="text-seal" />
-            <h2 className="text-[14px] font-semibold text-ink-strong">{t('应用更新')}</h2>
+            <h2 className="text-[14px] font-semibold text-ink-strong">{t('App updates')}</h2>
           </div>
           <p className="mt-1 text-[11.5px] text-ink-soft">
-            {t('查看当前版本、检测新版本发布并管理后台静默下载。')}
+            {t('Check current version, inspect new releases, and manage background downloads.')}
           </p>
         </div>
 
@@ -202,7 +202,7 @@ export function UpdatePanel() {
                   {typeof state?.bytesPerSecond === 'number' && state.bytesPerSecond > 0 && (
                     <span>{formatSpeed(state.bytesPerSecond)}</span>
                   )}
-                  <span>{t('下载期间不影响使用')}</span>
+                  <span>{t('You can keep using the app while downloading')}</span>
                 </div>
               </div>
             )}
@@ -210,7 +210,7 @@ export function UpdatePanel() {
             {/* Ready notice */}
             {phase === 'ready' && (
               <p className="mt-1 text-[11px] leading-relaxed text-ink-faint">
-                {t('安装包校验通过。点击下方按钮后，应用将关闭并静默安装，升级完毕自动唤醒。')}
+                {t('Package verified. Clicking below will close the app, install silently, and relaunch.')}
               </p>
             )}
           </div>
@@ -225,7 +225,7 @@ export function UpdatePanel() {
               className="flex items-center gap-1.5 rounded-lg bg-seal px-3.5 py-1.5 text-[12px] font-medium text-white shadow-xs transition hover:bg-seal-deep"
             >
               <CheckCircle2 size={13} />
-              <span>{t('立即更新并重启')}</span>
+              <span>{t('Update and restart now')}</span>
             </button>
           ) : phase === 'available' ? (
             <button
@@ -234,7 +234,7 @@ export function UpdatePanel() {
               className="flex items-center gap-1.5 rounded-lg bg-seal px-3.5 py-1.5 text-[12px] font-medium text-white shadow-xs transition hover:bg-seal-deep"
             >
               <Download size={13} />
-              <span>{t('下载 v{0}', state?.version ?? '')}</span>
+              <span>{t('Download v{0}', state?.version ?? '')}</span>
             </button>
           ) : (
             phase !== 'disabled' &&
@@ -246,7 +246,7 @@ export function UpdatePanel() {
                 className="flex items-center gap-1.5 rounded-lg border border-line bg-card px-3 py-1.5 text-[12px] font-medium text-ink transition hover:border-line-strong hover:bg-card/80 disabled:opacity-50"
               >
                 {checking && <Loader2 size={13} className="animate-spin text-seal" />}
-                <span>{checking ? t('正在检查…') : t('检查最新版本')}</span>
+                <span>{checking ? t('Checking...') : t('Check for updates')}</span>
               </button>
             )
           )}
@@ -258,7 +258,7 @@ export function UpdatePanel() {
               className="flex items-center gap-1.5 rounded-lg border border-line bg-card px-2.5 py-1.5 text-[11.5px] text-ink-soft transition hover:border-line-strong hover:text-ink"
             >
               <ExternalLink size={12} />
-              <span>{t('查看发布页')}</span>
+              <span>{t('View release page')}</span>
             </button>
           )}
 
@@ -269,11 +269,11 @@ export function UpdatePanel() {
                 if (isMockUpdateActive()) clearMockUpdate()
                 else mockUpdatePush()
               }}
-              title={t('开发者调试：模拟新版本下载完成推送')}
+              title={t('Dev debug: Mock new version download completed')}
               className="flex items-center gap-1.5 rounded-lg border border-dashed border-seal/40 bg-seal/5 px-2.5 py-1.5 text-[11.5px] font-medium text-seal-deep transition hover:bg-seal/10"
             >
               <Sparkles size={12} />
-              <span>{isMockUpdateActive() ? t('清除模拟更新') : t('模拟更新推送')}</span>
+              <span>{isMockUpdateActive() ? t('Clear mock update') : t('Mock update push')}</span>
             </button>
           )}
         </div>
@@ -281,9 +281,9 @@ export function UpdatePanel() {
 
       {/* Update channel choice card: stable / preview */}
       <section className="rounded-xl border border-line bg-card/60 p-3.5">
-        <div className="text-[13px] font-medium text-ink-strong">{t('更新策略')}</div>
+        <div className="text-[13px] font-medium text-ink-strong">{t('Update channel')}</div>
         <p className="mt-1 text-[11px] leading-relaxed text-ink-soft">
-          {t('选择按哪一档接收新版本。切换后立即按新策略检查；已查到但未安装的版本会按新策略重新认定，也不会把当前版本降级。')}
+          {t('Choose which channel to receive updates from. Switching re-checks immediately under the new channel; an update found but not yet installed is re-evaluated, and the current version is never downgraded.')}
         </p>
         <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
           <button
@@ -298,11 +298,11 @@ export function UpdatePanel() {
           >
             <div className="flex items-center gap-1.5">
               <ShieldCheck size={14} className={channel === 'stable' ? 'text-seal' : 'text-ink-soft'} />
-              <span className="text-[12.5px] font-medium text-ink-strong">{t('正式版')}</span>
+              <span className="text-[12.5px] font-medium text-ink-strong">{t('Stable')}</span>
               {channel === 'stable' && <CheckCircle2 size={12} className="ml-auto text-seal" />}
             </div>
             <p className="mt-1.5 text-[11px] leading-relaxed text-ink-soft">
-              {t('只接收 vX.Y.Z 正式发行版，最稳定，更新节奏较慢。')}
+              {t('Receives only stable releases (vX.Y.Z): the most reliable, with a slower release cadence.')}
             </p>
           </button>
           <button
@@ -317,11 +317,11 @@ export function UpdatePanel() {
           >
             <div className="flex items-center gap-1.5">
               <FlaskConical size={14} className={channel === 'beta' ? 'text-seal' : 'text-ink-soft'} />
-              <span className="text-[12.5px] font-medium text-ink-strong">{t('尝鲜版')}</span>
+              <span className="text-[12.5px] font-medium text-ink-strong">{t('Beta')}</span>
               {channel === 'beta' && <CheckCircle2 size={12} className="ml-auto text-seal" />}
             </div>
             <p className="mt-1.5 text-[11px] leading-relaxed text-ink-soft">
-              {t('正式版与 vX.Y.Z-beta.N 尝鲜版都接收，更新频繁、新功能来得快，但可能不够稳定。')}
+              {t('Receives both stable and beta releases (vX.Y.Z-beta.N): frequent updates and early access to new features, potentially less stable.')}
             </p>
           </button>
         </div>
@@ -333,10 +333,10 @@ export function UpdatePanel() {
           <div className="min-w-0">
             <div className="flex items-center gap-1.5">
               <Gauge size={14} className="text-seal" />
-              <span className="text-[13px] font-medium text-ink-strong">{t('网络测速')}</span>
+              <span className="text-[13px] font-medium text-ink-strong">{t('Network speed test')}</span>
             </div>
             <p className="mt-1 text-[11px] leading-relaxed text-ink-soft">
-              {t('测试当前网络的下行与上行带宽，用于排查更新慢、线路不可用等网络问题；仅手动触发，不会自动运行。')}
+              {t('Measure current download and upload bandwidth to diagnose slow updates or unreachable routes. Runs only when you click, never automatically.')}
             </p>
           </div>
           <button
@@ -350,14 +350,14 @@ export function UpdatePanel() {
             ) : (
               <Gauge size={13} />
             )}
-            <span>{speedTesting ? t('测速中…') : t('开始测速')}</span>
+            <span>{speedTesting ? t('Testing...') : t('Start speed test')}</span>
           </button>
         </div>
 
         {speedTesting && (
           <div className="mt-3 flex items-center gap-1.5 text-[11px] text-ink-faint">
             <Loader2 size={12} className="animate-spin text-seal" />
-            <span>{t('正在测试上下行速度，请稍候…')}</span>
+            <span>{t('Testing download and upload speed, please wait...')}</span>
           </div>
         )}
 
@@ -367,7 +367,7 @@ export function UpdatePanel() {
               <div className="rounded-lg border border-line bg-paper/50 p-2.5">
                 <div className="flex items-center gap-1.5 text-[11px] text-ink-soft">
                   <ArrowDown size={12} className="text-seal" />
-                  <span>{t('下行')}</span>
+                  <span>{t('Download')}</span>
                 </div>
                 <div className="mt-1 flex flex-wrap items-baseline gap-x-1.5">
                   <span className="text-[16px] font-semibold text-ink-strong">
@@ -384,14 +384,14 @@ export function UpdatePanel() {
                     title={speedResult.downloadError}
                     className="mt-0.5 truncate text-[10.5px] text-ink-faint"
                   >
-                    {speedResult.downloadError ?? t('测试失败')}
+                    {speedResult.downloadError ?? t('Test failed')}
                   </div>
                 )}
               </div>
               <div className="rounded-lg border border-line bg-paper/50 p-2.5">
                 <div className="flex items-center gap-1.5 text-[11px] text-ink-soft">
                   <ArrowUp size={12} className="text-seal" />
-                  <span>{t('上行')}</span>
+                  <span>{t('Upload')}</span>
                 </div>
                 <div className="mt-1 flex flex-wrap items-baseline gap-x-1.5">
                   <span className="text-[16px] font-semibold text-ink-strong">
@@ -408,14 +408,14 @@ export function UpdatePanel() {
                     title={speedResult.uploadError}
                     className="mt-0.5 truncate text-[10.5px] text-ink-faint"
                   >
-                    {speedResult.uploadError ?? t('测试失败')}
+                    {speedResult.uploadError ?? t('Test failed')}
                   </div>
                 )}
               </div>
             </div>
             {speedResult.error && (
               <p className="mt-2 text-[11px] text-amber-600 dark:text-amber-400">
-                {t('测速失败：{0}', speedResult.error)}
+                {t('Speed test failed: {0}', speedResult.error)}
               </p>
             )}
           </div>
@@ -426,9 +426,9 @@ export function UpdatePanel() {
       <section className="rounded-xl border border-line bg-card/60 p-3.5">
         <div className="flex items-start justify-between gap-4">
           <div>
-            <div className="text-[13px] font-medium text-ink-strong">{t('自动检查与静默下载')}</div>
+            <div className="text-[13px] font-medium text-ink-strong">{t('Auto-check & silent download')}</div>
             <p className="mt-1 text-[11px] leading-relaxed text-ink-soft">
-              {t('开启后：应用启动时检查一次，运行期间每 5 分钟在后台静默检查。发现新版本后在后台安静下载，下载完成后在顶栏显示更新提示。关闭后完全停止自动网络检查。')}
+              {t('When enabled: checks on startup and every 5 min silently. Downloads new releases in background and notifies in topbar. When off, completely stops network checks.')}
             </p>
           </div>
           <button
@@ -454,7 +454,7 @@ export function UpdatePanel() {
       {showPackage && html && (
         <section className="rounded-xl border border-line bg-card/60 p-3.5">
           <div className="mb-2 text-[12.5px] font-medium text-ink-strong">
-            {t('版本变更说明 (v{0})', state?.version ?? '')}
+            {t('Changelog (v{0})', state?.version ?? '')}
           </div>
           <div className="max-h-56 overflow-y-auto rounded-lg border border-line bg-paper/60 p-3 text-[12px]">
             <div className="moji-agent-md" dangerouslySetInnerHTML={{ __html: html }} />
@@ -466,10 +466,10 @@ export function UpdatePanel() {
       <div className="rounded-xl border border-line bg-card/60 p-3.5 text-[11px] leading-relaxed text-ink-soft">
         <div className="flex items-center gap-1.5 font-medium text-ink-strong">
           <ShieldCheck size={14} className="text-seal" />
-          <span>{t('升级安全保证')}</span>
+          <span>{t('Upgrade safety guarantee')}</span>
         </div>
         <p className="mt-1">
-          {t('应用升级仅替换程序文件本身，绝对不会改动或覆盖你的用户数据目录（笔记、历史对话与配置完好保留）。')}
+          {t('App upgrades only replace program binaries, never altering or overwriting your data directory.')}
         </p>
       </div>
     </div>

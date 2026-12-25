@@ -125,18 +125,18 @@ export function registerPinIpc(): void {
   // Copy the sticker image to the clipboard
   rpcMain.handle('pin:copy', async (_e, id: string) => {
     const record = pinnedWindows.get(id)
-    if (!record) return { ok: false, error: t('贴图不存在') }
+    if (!record) return { ok: false, error: t('The pinned sticker is gone') }
     return copyDataUrlToClipboard(record.data.dataUrl)
   })
 
   // Save the sticker to a file
   rpcMain.handle('pin:save', async (_e, id: string) => {
     const record = pinnedWindows.get(id)
-    if (!record) return { ok: false, error: t('贴图不存在') }
+    if (!record) return { ok: false, error: t('The pinned sticker is gone') }
     try {
       const suggestedName = `Pin_${Date.now()}.png`
       const res = await dialog.showSaveDialog(record.win, {
-        title: t('保存贴图'),
+        title: t('Save sticker'),
         defaultPath: suggestedName,
         filters: [{ name: 'PNG Image', extensions: ['png'] }],
       })
@@ -145,7 +145,7 @@ export function registerPinIpc(): void {
       await fsp.writeFile(res.filePath, Buffer.from(base64Data, 'base64'))
       return { ok: true, path: res.filePath }
     } catch (err) {
-      return { ok: false, error: err instanceof Error ? err.message : t('保存失败') }
+      return { ok: false, error: err instanceof Error ? err.message : t('Save failed') }
     }
   })
 

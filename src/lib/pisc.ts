@@ -114,12 +114,12 @@ export function piscFallback(message: string, source: string, ctx: FenceRenderCo
 export function piscBlock(source: string, ctx: FenceRenderContext, info = ''): string {
   const raw = source.trim()
   const cleanTitle = (info ?? '').replace(/^["'“”](.*)["'“”]$/, '$1').trim()
-  const displayTitle = cleanTitle || t('可交互仿真卡片')
+  const displayTitle = cleanTitle || t('Interactive simulation card')
 
-  if (!raw) return piscFallback(t('仿真卡片代码为空'), source, ctx)
+  if (!raw) return piscFallback(t('Simulation card code is empty'), source, ctx)
   if (PISC_FORBIDDEN.test(raw)) {
     return piscFallback(
-      t('仿真代码含有受限的全局对象或网络 API（仅允许在 canvas 中进行绘图与交互）'),
+      t('Simulation code uses restricted globals or network APIs (only canvas drawing and interaction allowed)'),
       source,
       ctx,
     )
@@ -138,7 +138,7 @@ export function piscBlock(source: string, ctx: FenceRenderContext, info = ''): s
     `</svg>` +
     `<span class="moji-pisc-label">${ctx.escape(displayTitle)}</span>` +
     `</div>` +
-    `<button type="button" class="moji-pisc-btn moji-pisc-reset-btn" title="${t('重置仿真')}">` +
+    `<button type="button" class="moji-pisc-btn moji-pisc-reset-btn" title="${t('Reset simulation')}">` +
     `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">` +
     `<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"></path>` +
     `<path d="M3 3v5h5"></path>` +
@@ -416,7 +416,7 @@ export function hydratePisc(root: HTMLElement): () => void {
       instanceCleanup = runPiscSandbox(canvas, code, (err) => {
         if (statusEl) {
           statusEl.innerHTML =
-            `<div class="moji-pisc-msg">${t('仿真脚本执行异常: {0}', err.message)}</div>`
+            `<div class="moji-pisc-msg">${t('Simulation script error: {0}', err.message)}</div>`
         }
       })
     }

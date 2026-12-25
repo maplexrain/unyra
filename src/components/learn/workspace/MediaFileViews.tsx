@@ -69,7 +69,7 @@ export function SuperdocTabView({
     nodeAnnotations,
     onUpdateNode: onPatchFileNode ? (patch) => onPatchFileNode(nodeId, patch) : undefined,
   })
-  const title = fileNode?.title || t('超级文档')
+  const title = fileNode?.title || t('Super document')
   const tabCtx = useMemo<UnderstandTabContext>(
     () => ({ kind: 'doc', title, detail: pathKey }),
     [title, pathKey],
@@ -88,19 +88,19 @@ export function SuperdocTabView({
     aiContext,
     onToast,
   })
-  if (state.loading) return <LoadingPane label={t('正在读取超级文档…')} />
+  if (state.loading) return <LoadingPane label={t('Loading super document…')} />
   if (state.error) return <ErrorPane error={state.error} />
   if (!state.html.trim()) {
     return (
       <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 text-center">
-        <div className="text-[12.5px] text-ink-faint">{t('这份超级文档还是空的')}</div>
+        <div className="text-[12.5px] text-ink-faint">{t('This super document is empty')}</div>
         {onOpenSource && (
           <button
             type="button"
             onClick={onOpenSource}
             className="rounded-lg border border-line px-3 py-1.5 text-[12px] text-ink-soft transition hover:border-seal/50 hover:text-seal"
           >
-            {t('编辑 HTML 源码')}
+            {t('Edit HTML source')}
           </button>
         )}
       </div>
@@ -128,7 +128,7 @@ export function SuperdocTabView({
           onClick={onOpenSource}
           className="absolute right-3 top-3 z-10 rounded-lg border border-line/80 bg-card/90 px-2.5 py-1 text-[11px] font-medium text-ink-soft shadow-sm backdrop-blur transition hover:border-seal/50 hover:text-seal"
         >
-          {t('编辑源码')}
+          {t('Edit source')}
         </button>
       )}
     </div>
@@ -157,7 +157,7 @@ export function ClassroomTabView({
   const handleUpdate = useCallback(
     (entity: ClassroomEntity) => {
       if (!state.path) {
-        onToast?.(t('这份课堂没有可写入的 XML 文件'))
+        onToast?.(t('This classroom has no XML file to write to'))
         return
       }
       const xml = serializeLessonXml({
@@ -166,33 +166,33 @@ export function ClassroomTabView({
       })
       void vfsBus.write(state.path, xml, { source: 'ui' }).then((res) => {
         if (!res.ok) {
-          onToast?.(res.error || t('课堂 XML 保存失败'))
+          onToast?.(res.error || t('Failed to save classroom XML'))
           return
         }
-        onToast?.(t('课堂 XML 已保存'))
+        onToast?.(t('Classroom XML saved'))
       })
     },
     [state.path, onToast],
   )
 
   const title = useMemo(
-    () => fileNode?.title || state.course?.title || t('课堂'),
+    () => fileNode?.title || state.course?.title || t('Classroom'),
     [fileNode?.title, state.course?.title],
   )
 
-  if (state.loading) return <LoadingPane label={t('正在读取课堂 XML…')} />
+  if (state.loading) return <LoadingPane label={t('Loading classroom XML…')} />
   if (state.error) return <ErrorPane error={state.error} />
   if (!state.course) {
     return (
       <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 text-center">
-        <div className="text-[12.5px] text-ink-faint">{t('这份课堂还没有画面')}</div>
+        <div className="text-[12.5px] text-ink-faint">{t('This classroom has no scenes yet')}</div>
         {onOpenSource && (
           <button
             type="button"
             onClick={onOpenSource}
             className="rounded-lg border border-line px-3 py-1.5 text-[12px] text-ink-soft transition hover:border-seal/50 hover:text-seal"
           >
-            {t('编辑 XML 源码')}
+            {t('Edit XML source')}
           </button>
         )}
       </div>

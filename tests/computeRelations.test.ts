@@ -41,21 +41,21 @@ describe('computeRelations', () => {
 
     // Parent: node-a is the direct parent document
     expect(rels.parents.map((p) => ({ id: p.id, kind: p.kind, badge: p.badgeLabel }))).toEqual([
-      { id: 'node-a', kind: 'doc', badge: '文档' },
+      { id: 'node-a', kind: 'doc', badge: 'Doc' },
     ])
 
     // Children: direct child node-d, plus node-b's notes, superdoc, and exam
     expect(rels.children.map((c) => ({ id: c.id, kind: c.kind, badge: c.badgeLabel }))).toEqual([
-      { id: 'node-d', kind: 'doc', badge: '文档' },
-      { id: 'note-b1', kind: 'file', badge: '文件' },
-      { id: 'note-b2', kind: 'file', badge: '文件' },
-      { id: 'super-b1', kind: 'super', badge: '超级文档' },
-      { id: 'exam-b1', kind: 'exam', badge: '试卷' },
+      { id: 'node-d', kind: 'doc', badge: 'Doc' },
+      { id: 'note-b1', kind: 'file', badge: 'File' },
+      { id: 'note-b2', kind: 'file', badge: 'File' },
+      { id: 'super-b1', kind: 'super', badge: 'Super document' },
+      { id: 'exam-b1', kind: 'exam', badge: 'Exam' },
     ])
 
     // Siblings: node-c (doc) sharing the node-a parent should be found
     expect(rels.siblings.map((s) => ({ id: s.id, kind: s.kind, badge: s.badgeLabel }))).toEqual([
-      { id: 'node-c', kind: 'doc', badge: '文档' },
+      { id: 'node-c', kind: 'doc', badge: 'Doc' },
     ])
 
     expect(rels.totalCount).toBe(7)

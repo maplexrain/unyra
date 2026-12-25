@@ -1,16 +1,26 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { ArrowLeft, Bot, GraduationCap } from 'lucide-react'
 import type { AgentTabRef } from '../../../learn/types'
+import { newWebKey } from '../../../learn/tabs'
+import {
+  embeddedWebPagesSnapshot,
+  subscribeEmbeddedWebPages,
+} from '../../../learn/web/embeddedWebPages'
+import { pinLiveWebPages } from '../../../learn/web/webPageMessages'
+import { releaseIntervention } from '../../../learn/web/browserControl'
 import { agentTabKey } from '../../../learn/agentTabs'
 import { queueOf } from '../../../learn/agentQueue'
 import { conversationById, deleteMessage, nodeById, resolveDisplayedConversation, updateMessageText } from '../../../learn/v4/view'
 import { getNodesByGoal } from '../../../learn/v4/selectors'
 import { setAgentViewMode } from '../../agent/agentViewMode'
 import { useOpenWorkMindTarget } from './useOpenWorkMind'
+import { openGlobalAgentSettingsTab, openPromptFileTab } from './agentSlotTabs'
 import {
-  openAgentProfileTab,
-  openGlobalAgentSettingsTab,
-} from './agentSlotTabs'
+  AgentSettingsCardProvider,
+  AgentSettingsMessageCard,
+  agentSettingsMessageId,
+  buildAgentSettingsMessage,
+} from '../../agent/panel/agentSettingsMessage'
 import type { AgentPart, ChannelStamp, Conversation, PendingFile, PendingImage } from '../../../agent/types'
 import type { AskAnswers } from '../../../agent/tools'
 import { userAbsPath } from '../../../lib/storage'
@@ -23,7 +33,6 @@ import { useExternalAgentRoster } from './useExternalAgentRoster'
 import { useAgentRosterDisplay } from './agentRosterDisplay'
 import { goalConvByGoal, goalFocusByGoal } from './goalFocus'
 import { AgentRosterSidebar } from '../agent-team/AgentRosterSidebar'
-import { openDeliveryInSidePane } from './openDeliverySide'
 import {
   defaultAgentNameOf,
   type AgentVoice,
@@ -156,7 +165,7 @@ export function AgentSlot({ deps }: { deps: AgentSlotDeps }) {
   const goalTitleOf = (goalId: string): string => {
     const goal = store.goals.find((g) => g.id === goalId)
     if (!goal) return ''
-    return goal.title || goal.question || nodeById(store, goal.rootNodeId)?.title || t('未命名目标')
+    return goal.title || goal.question || nodeById(store, goal.rootNodeId)?.title || t('Untitled goal')
   }
 
   const activeGoalTitle = tutorGoalId ? goalTitleOf(tutorGoalId) : null
@@ -364,28 +373,25 @@ export function AgentSlot({ deps }: { deps: AgentSlotDeps }) {
   }
 
   /**
-   * The settings entry on the roster avatar: opens **this agent's own** settings tab
-   * (kind = agentProfile; a separate page with separate data from the "global agents" tab).
-   *
-   * 2026-12-02 reported once: this used to ignore agentId and always opened the global settings
-   * page (the settings page's "global agents" tab); tapping any avatar landed on the same
-   * cross-agent page. Now it opens a per-agent tab; `openTab` converges a second tap at the same
-   * position onto the same one (tabKey = `ap:` + agentId).
-   *
-   * 2026-12-15 the user set the rule: **single-agent settings can only be browsed in side-pane
-   * shape**. So this no longer calls openTab directly (in top-bar shape it would land in the body,
-   * mismatched with "settings belong to an agent"), but goes through openDeliveryInSidePane:
-   * first flip this cell to side-pane shape, chat page stays in the left column, settings page
-   * lands in the right column.
+   * In-memory settings message: whose settings, and **which channel it was opened from** (the
+   * group chat puts it in the group list, a direct chat in that agent's list). React state only —
+   * it never enters the learn store, the tabs, or localStorage, and never reaches the model, so a
+   * refresh drops it. Closing removes it from the list entirely (conditional render, not CSS).
+   */
+  const [settingsBubble, setSettingsBubble] = useState<{ agentId: AgentTeamMode; channel: 'user' | 'group' } | null>(
+    null,
+  )
+  const settingsBubbleAgentId = settingsBubble?.agentId ?? null
+  const settingsBubbleChannel = settingsBubble?.channel ?? 'user'
+  const closeSettingsBubble = () => setSettingsBubble(null)
+
+  /**
+   * The settings entry on the roster avatar / strategy picker: posts **this agent's own** settings
+   * as one message into the channel the reader is looking at (separate data from the "global
+   * agents" section in the settings page). A second tap on the same agent closes it.
    */
   const openAgentSettingsFor = (agentId: AgentTeamMode) => {
-    openDeliveryInSidePane(
-      { getLatest, set },
-      {
-        ...(deps.groupId ? { groupId: deps.groupId } : {}),
-        open: () => openAgentProfileTab(openTab, agentId),
-      },
-    )
+    setSettingsBubble((prev) => (prev?.agentId === agentId ? null : { agentId, channel: groupOpen ? 'group' : 'user' }))
   }
 
   /** Work status block in a chat bubble → the corresponding role's mind list (caught only by the active AgentSlot). */
@@ -448,6 +454,42 @@ export function AgentSlot({ deps }: { deps: AgentSlotDeps }) {
     set,
   })
   const groupMessagesForGoal = groupBridge.messages
+  /**
+   * Agent settings opened from the group chat: append the render-only message to the group list so
+   * it draws there (avatar + name + bubble), exactly like the direct-chat case. Never stored.
+   */
+  const groupMessagesWithSettings = useMemo(() => {
+    if (!settingsBubble || settingsBubble.channel !== 'group') return groupMessagesForGoal
+    return [
+      ...groupMessagesForGoal,
+      buildAgentSettingsMessage({
+        agentId: settingsBubble.agentId,
+        channel: 'group',
+        name: agentNames?.[settingsBubble.agentId]?.trim() || settingsBubble.agentId,
+        ...(tutorGoalId ? { goalId: tutorGoalId } : {}),
+      }),
+    ]
+  }, [groupMessagesForGoal, settingsBubble, agentNames, tutorGoalId])
+
+  /*
+   * Pages agents opened with api.browser.open while the group runtime was the one running: they are
+   * **persisted** into the group channel (the channel the work happened in), and a still-live one is
+   * pinned to the bottom of that list.
+   */
+  const groupPageStore = useSyncExternalStore(subscribeEmbeddedWebPages, embeddedWebPagesSnapshot)
+  const groupMessagesWithPages = useMemo(() => {
+    if (!tutorGoalId) return groupMessagesWithSettings
+    void groupPageStore
+    return pinLiveWebPages(groupMessagesWithSettings)
+  }, [groupMessagesWithSettings, tutorGoalId, groupPageStore])
+
+  /*
+   * Open in the group channel scrolls the group list to the settings row (the host's "locate one
+   * message" path: it detaches follow, aligns the row's top edge, then clears the pending id so
+   * reopening does not yank the list again).
+   */
+  const groupSettingsFocusId =
+    settingsBubble && settingsBubble.channel === 'group' ? agentSettingsMessageId(settingsBubble.agentId) : null
   const groupPreview = useMemo(() => groupPreviewOf(groupMessagesForGoal, groupAgents), [groupMessagesForGoal, groupAgents])
   const handleRenameGroup = (name: string) => {
     if (tutorGoalId) setGroupName(tutorGoalId, name)
@@ -536,6 +578,8 @@ export function AgentSlot({ deps }: { deps: AgentSlotDeps }) {
           })
         }
         if (shouldWaitInLine(target.conversationId)) {
+          // A message typed while the agent runs still ends any browser intervention it is holding.
+          releaseIntervention(target.conversationId)
           agent.enqueueMessage({
             conversationId: target.conversationId,
             target,
@@ -658,6 +702,16 @@ export function AgentSlot({ deps }: { deps: AgentSlotDeps }) {
   }, [groupOpen, mode, workViewMeta, tabGoalId, activeTutorConvId, scopedPanes, activeAgentTabId])
 
   return (
+    <AgentSettingsCardProvider
+      render={(agentId) => (
+        <AgentSettingsMessageCard
+          agentId={agentId}
+          onClose={closeSettingsBubble}
+          onToast={onToast}
+          onOpenPromptFile={(file) => openPromptFileTab(openTab, onToast, agentId as AgentTeamMode, file)}
+        />
+      )}
+    >
     <div
       ref={containerRef} data-agent-slot
       data-agent-roster-top={rosterTopBar ? 'true' : undefined}
@@ -717,12 +771,12 @@ export function AgentSlot({ deps }: { deps: AgentSlotDeps }) {
               className="flex items-center gap-1 rounded-lg px-2 py-1 text-ink-soft transition hover:bg-line/50 hover:text-ink-strong"
             >
               <ArrowLeft size={13} />
-              <span>{t('返回角色对话')}</span>
+              <span>{t('Back to role chat')}</span>
             </button>
             <span aria-hidden="true" className="h-3.5 w-px bg-line" />
             <Bot size={13} className="shrink-0 text-seal" />
             <span className="truncate font-medium text-ink-strong">{workViewMeta.name}</span>
-            <span className="truncate text-[11px] text-ink-faint">{t('工作层 · 独立上下文')}</span>
+            <span className="truncate text-[11px] text-ink-faint">{t('Work layer · separate context')}</span>
           </div>
         )}
 
@@ -732,11 +786,11 @@ export function AgentSlot({ deps }: { deps: AgentSlotDeps }) {
               <GraduationCap size={22} />
             </div>
             <div className="space-y-1">
-              <div className="text-[14px] font-medium text-ink-strong">{t('超级导师')}</div>
+              <div className="text-[14px] font-medium text-ink-strong">{t('Super Tutor')}</div>
               <p className="max-w-[280px] text-[12px] leading-relaxed text-ink-faint">
                 {store.goals.length > 0
-                  ? t('当前未选择学习目标，可从下方挑选一个目标直接开启导师对话：')
-                  : t('打开或新建一个学习目标后，它的导师会在这里出现。')}
+                  ? t('No learning goal is currently selected. Pick a goal below to start talking with the tutor:')
+                  : t('Open or create a learning goal and its tutor will appear here.')}
               </p>
             </div>
             {store.goals.length > 0 && (
@@ -793,21 +847,33 @@ export function AgentSlot({ deps }: { deps: AgentSlotDeps }) {
         ) : null}
 
         <div className={showCenterPane && !emptyVoiceActive ? 'relative min-h-0 flex-1' : 'hidden'}>
-          {groupOpen ? (
-            <div className="absolute inset-0 z-10 overflow-hidden bg-card/45">
+          {/*
+           * The group pane stays **mounted** while a direct chat is open: it hosts embedded browser
+           * pages, and an unmounted panel destroys the guest, so coming back to the group reloaded the
+           * page the agent was on. Hidden (not removed) keeps the page alive; the composer is muted so
+           * the hidden panel never steals focus.
+           */}
+          {tutorGoalId || groupOpen ? (
+            <div className={groupOpen ? 'absolute inset-0 z-10 overflow-hidden bg-card/45' : 'hidden'}>
               <GroupChatPanel
-                messages={groupMessagesForGoal}
+                messages={groupMessagesWithPages}
                 agents={groupAgents}
                 groupName={groupBridge.groupName}
                 onRenameGroup={handleRenameGroup}
                 disabledReason={
                   tutorGoalId
                     ? undefined
-                    : t('群聊挂在学习目标上：先选择一个目标，再和群里的 agent 对话。')
+                    : t('Group chats belong to a learning goal: choose a goal first, then chat with its agents.')
                 }
-                onSend={groupBridge.send}
-                focusMessageId={groupFocusMessageId}
+                onSend={(text, targets, threadId, opts) => {
+                  // Typing ends any browser intervention: control goes back to the agent, and a
+                  // handoff that was holding this conversation is settled as cancelled.
+                  releaseIntervention()
+                  return groupBridge.send(text, targets, threadId, opts)
+                }}
+                focusMessageId={groupFocusMessageId ?? groupSettingsFocusId}
                 onFocusMessageHandled={() => setGroupFocusMessageId(null)}
+                onOpenWebPage={(url) => openTab({ kind: 'web', url, key: newWebKey() })}
                 triageFallback={groupBridge.triageFallback}
                 onAssignTriageFallback={groupBridge.assignTriageFallback}
                 onDismissTriageFallback={groupBridge.dismissTriageFallback}
@@ -821,7 +887,7 @@ export function AgentSlot({ deps }: { deps: AgentSlotDeps }) {
                 onAskExpire={agent.expireAskById}
                 onAskHover={agent.setAskHover}
                 onToast={onToast}
-                composerActive={tabActive ?? true}
+                composerActive={groupOpen && (tabActive ?? true)}
                 workDockOf={(roleId) => {
                   const hit = groupWorkDocks.get(roleId)
                   if (!hit) return undefined
@@ -868,6 +934,8 @@ export function AgentSlot({ deps }: { deps: AgentSlotDeps }) {
                 onNotice={onToast}
                 onOpenAgentSettings={() => openAgentSettingsFor(paneAgent)}
                 onOpenSettings={() => openAgentSettingsFor(paneAgent)}
+                settingsBubbleAgentId={on ? settingsBubbleAgentId : null}
+                settingsBubbleChannel={settingsBubbleChannel}
                 onOpenFile={(pathOrRel, title) => {
                   const norm = pathOrRel.replace(/\\/g, '/')
                   const isAbs = /^[a-zA-Z]:[/\\]|^[/\\]{2}|^\//.test(norm)
@@ -876,6 +944,7 @@ export function AgentSlot({ deps }: { deps: AgentSlotDeps }) {
                   const abs = isAbs ? norm : rel ? (userAbsPath(rel) ?? rel) : (userAbsPath(norm) ?? norm)
                   openTab({ kind: 'local', path: abs, ...(title ? { title } : {}) })
                 }}
+                onOpenWebPage={(url) => openTab({ kind: 'web', url, key: newWebKey() })}
                 {...props}
               />
             )
@@ -883,6 +952,7 @@ export function AgentSlot({ deps }: { deps: AgentSlotDeps }) {
         </div>
       </div>
     </div>
+    </AgentSettingsCardProvider>
   )
 }
 

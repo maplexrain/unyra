@@ -56,14 +56,14 @@ export function resolveTargetLang(lang?: string): string {
 
 /** Convert the target language code to a readable name for the AI prompt */
 function getTargetLangLabel(targetLang: string): string {
-  if (targetLang === 'zh-CN' || targetLang === 'zh') return '简体中文'
-  if (targetLang === 'en') return '英文 (English)'
-  if (targetLang === 'ja') return '日文 (Japanese)'
-  if (targetLang === 'ko') return '韩文 (Korean)'
-  if (targetLang === 'fr') return '法文 (French)'
-  if (targetLang === 'de') return '德文 (German)'
-  if (targetLang === 'es') return '西班牙文 (Spanish)'
-  if (targetLang === 'ru') return '俄文 (Russian)'
+  if (targetLang === 'zh-CN' || targetLang === 'zh') return 'Simplified Chinese'
+  if (targetLang === 'en') return 'English'
+  if (targetLang === 'ja') return 'Japanese'
+  if (targetLang === 'ko') return 'Korean'
+  if (targetLang === 'fr') return 'French'
+  if (targetLang === 'de') return 'German'
+  if (targetLang === 'es') return 'Spanish'
+  if (targetLang === 'ru') return 'Russian'
   return targetLang
 }
 
@@ -318,7 +318,7 @@ async function translateViaFast(text: string, targetLang: string): Promise<strin
     if (err instanceof Error) throw err
   }
 
-  throw new Error(t('极速翻译公用接口连接异常，请稍后重试或切换至 AI 深度翻译'))
+  throw new Error(t('Fast translation shared endpoint connection failed; retry later or switch to AI deep translation'))
 }
 
 /** Single-item AI translation channel implementation */
@@ -327,16 +327,16 @@ async function translateViaAi(text: string, targetLang: string): Promise<string>
   const model = globalModel()
 
   if (!provider || !isConfigured(provider)) {
-    throw new Error(t('尚未配置可用的 AI 模型提供商（请在「设置 - 模型」中配置 API Key，或选用极速翻译）'))
+    throw new Error(t('No usable AI model provider configured (set an API key in Settings → Models, or use fast translation)'))
   }
 
   const langLabel = getTargetLangLabel(targetLang)
   const hasPlaceholders = /\[[abx]\d+\]/.test(text)
   const placeholderInstruction = hasPlaceholders
-    ? '若文本中包含形如 [a0]...[/a0]、[b0]...[/b0] 的标签占位符，或形如 [x0] 的单标记占位符，必须在译文中完整保留并按原顺序放回对应位置，切勿删除、改写或翻译占位符本身。\n'
+    ? 'If the text contains tag placeholders like [a0]...[/a0] or [b0]...[/b0], or single placeholders like [x0], keep them verbatim in the translation and place them back in the original order; never delete, rewrite, or translate the placeholders themselves.\n'
     : ''
-  const prompt = `你是一个专业严谨的翻译引擎。请将以下内容翻译为${langLabel}。
-要求：准确、地道、通顺，保持专业术语和代码标记不变，${placeholderInstruction}禁止输出任何思考过程、思维链、前后缀或多余解释，只输出译文本身：\n\n${text}`
+  const prompt = `You are a precise translation engine. Translate the following content into ${langLabel}.
+Requirements: accurate, natural, and fluent; keep technical terms and code markers unchanged, ${placeholderInstruction}do not output any reasoning, chain of thought, prefix, or extra explanation; output only the translation itself:\n\n${text}`
 
   const resolved = resolveDraft(provider)
   const result = await chatCompleteWith(resolved, model, {
@@ -358,20 +358,20 @@ async function translateChunkWithAi(
   const model = globalModel()
 
   if (!provider || !isConfigured(provider)) {
-    throw new Error(t('尚未配置可用的 AI 模型提供商'))
+    throw new Error(t('No usable AI model provider configured'))
   }
 
   const langLabel = getTargetLangLabel(targetLang)
   const paragraphsText = chunk.map((c, idx) => `[${idx + 1}] ${c.text}`).join('\n\n')
   const hasPlaceholders = chunk.some((c) => /\[[abx]\d+\]/.test(c.text))
   const placeholderInstruction = hasPlaceholders
-    ? '若段落中包含形如 [a0]...[/a0]、[b0]...[/b0] 的标签占位符，或形如 [x0] 的单标记占位符，必须在译文中完整保留并按原顺序放回对应位置，切勿删除、改写或翻译占位符本身。\n'
+    ? 'If the paragraphs contain tag placeholders like [a0]...[/a0] or [b0]...[/b0], or single placeholders like [x0], keep them verbatim in the translation and place them back in the original order; never delete, rewrite, or translate the placeholders themselves.\n'
     : ''
-  const prompt = `你是一个高质量翻译引擎。请将以下按序号给出的 ${chunk.length} 个段落逐段翻译为${langLabel}。
-要求：保持专业术语、代码标记与原意，${placeholderInstruction}严禁输出任何思考过程、思维链或解释说明，严格输出为包含 translations 字符串数组的 JSON 对象，格式如：
-{"translations": ["第1段译文", "第2段译文"]}
+  const prompt = `You are a high-quality translation engine. Translate the following ${chunk.length} numbered paragraphs one by one into ${langLabel}.
+Requirements: keep technical terms, code markers, and the original meaning intact, ${placeholderInstruction}never output any reasoning, chain of thought, or explanation; output strictly a JSON object with a translations string array, e.g.:
+{"translations": ["Translation of paragraph 1", "Translation of paragraph 2"]}
 
-待翻段落：
+Paragraphs to translate:
 ${paragraphsText}`
 
   const resolved = resolveDraft(provider)
@@ -410,5 +410,5 @@ ${paragraphsText}`
     }))
   }
 
-  throw new Error('AI 批量响应格式解析不符')
+  throw new Error('Failed to parse the AI batch response format')
 }

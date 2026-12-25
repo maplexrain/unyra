@@ -96,7 +96,7 @@ export function applyMemoryMasks(body: HTMLElement, opts: MemoryMaskOptions): vo
       }
     } catch (err) {
       // Per-block exception isolation (discipline 4): one block's failure must not break the whole masking round midway
-      console.warn('[memory-mode] 遮罩标记跳过一块：', err)
+      console.warn('[memory-mode] Mask block skipped:', err)
     }
     blockIdx++
   }

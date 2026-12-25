@@ -67,15 +67,15 @@ export async function handleProxyRequest(request: Request): Promise<Response> {
   try {
     url = new URL(request.url)
   } catch {
-    return jsonError(400, t('请求地址不合法'))
+    return jsonError(400, t('Invalid request URL'))
   }
 
-  if (url.protocol !== 'llm-proxy:') return jsonError(400, t('不支持的协议：{0}', url.protocol))
+  if (url.protocol !== 'llm-proxy:') return jsonError(400, t('Unsupported protocol: {0}', url.protocol))
   // Take the target from the query string (the authority path keeps neither port nor scheme); reject if not in the allowlist — never an open proxy
   const target = forwardTarget(allowedOrigins, url)
   if (!target) {
-    const asked = url.searchParams.get(ORIGIN_PARAM) || t('(没写)') + ' ' + url.host
-    return jsonError(403, t('代理目标不在白名单内：{0}。请在设置里保存一次该提供商的配置。', asked))
+    const asked = url.searchParams.get(ORIGIN_PARAM) || t('(missing)') + ' ' + url.host
+    return jsonError(403, t('The proxy target is not on the allowlist: {0}. Save the provider settings once to allow it.', asked))
   }
   const headers = new Headers(request.headers)
   // These headers are decided by the forwarding layer; passing them through would break things
@@ -99,7 +99,7 @@ export async function handleProxyRequest(request: Request): Promise<Response> {
     } as RequestInit)
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err)
-    return jsonError(502, t('转发到 {0} 失败：{1}', url.host, message))
+    return jsonError(502, t('Forwarding to {0} failed: {1}', url.host, message))
   }
 
   const outHeaders = new Headers()

@@ -10,11 +10,13 @@ import type { SandboxCall, SandboxOptions } from '../types'
 
 /** Host interaction domain: userInfo / wait / ask / tiktok */
 export function installHost(api: Record<string, unknown>, opts: SandboxOptions, log: SandboxCall[]): void {
-  // Learner profile: get returns the copy shown to the model (no avatar); update is incremental (only writes the fields passed in)
+  // Learner profile: get returns the copy shown to the model (no avatar); update is incremental (only writes the fields passed in);
+  // setAvatar writes the avatar from a local image file and returns the asset: URL (never a file path or base64)
   if (opts.userInfo) {
     const userInfo = opts.userInfo
     wrapApi(api, 'userInfo.get', () => userInfo.get(), log)
     wrapApi(api, 'userInfo.update', (args) => userInfo.update(asRecord(args[0])), log)
+    wrapApi(api, 'userInfo.setAvatar', (args) => userInfo.setAvatar(args[0]), log)
   }
 
   // Blocking wait: clamped to 0~120000; a long sleep only makes the user think it froze

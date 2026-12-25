@@ -41,7 +41,7 @@ describe('源码格式化', () => {
     expect(isSourceFormattable('.txt')).toBe(false)
     const result = await formatSourceText('plain text', '.txt')
     expect(result.ok).toBe(false)
-    expect(result.error).toContain('暂不支持')
+    expect(result.error).toContain('not supported yet')
   })
 
   it('保存钩子：源码自动格式化；Markdown 与不支持的类型原样返回', async () => {

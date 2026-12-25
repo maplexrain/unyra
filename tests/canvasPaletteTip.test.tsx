@@ -13,6 +13,13 @@ import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { CanvasPalette } from '../src/components/learn/structure/CanvasChrome'
 import { PALETTE_TOP, PALETTE_FILE_ITEMS } from '../src/components/learn/structure/canvasTypes'
+import { t } from '../src/i18n'
+
+// The palette tables hold English source copy; the tip renders t(label) / t(hint) — the test pins
+// the locale to zh (tests/setupLocale.ts), so every expectation goes through t() too.
+const topLabel = (key: string) => t(PALETTE_TOP.find((item) => item.key === key)!.label)
+const topHint = (key: string) => t(PALETTE_TOP.find((item) => item.key === key)!.hint)
+const fileHint = (preset: string) => t(PALETTE_FILE_ITEMS.find((item) => item.preset === preset)!.hint)
 
 let host: HTMLDivElement
 let root: ReturnType<typeof createRoot>
@@ -57,10 +64,8 @@ describe('底部节点列表的悬停说明', () => {
     hover(rowOf('video'))
     const tip = tipEl()
     expect(tip).not.toBeNull()
-    expect(tip!.querySelector('.topo-palette-tip-title')!.textContent).toBe('视频')
-    expect(tip!.querySelector('.topo-palette-tip-text')!.textContent).toBe(
-      PALETTE_TOP.find((item) => item.key === 'video')!.hint,
-    )
+    expect(tip!.querySelector('.topo-palette-tip-title')!.textContent).toBe(topLabel('video'))
+    expect(tip!.querySelector('.topo-palette-tip-text')!.textContent).toBe(topHint('video'))
     // Aligned to the row's horizontal center (happy-dom rects are all 0): left is clamped to "half the tip width + 8"
     expect(Number.parseFloat(tip!.style.left)).toBe(132)
     // Pop up upward: leave at least 90px at top for the tip to grow
@@ -71,18 +76,14 @@ describe('底部节点列表的悬停说明', () => {
     hover(rowOf('video'))
     hover(rowOf('directory'))
     const tip = tipEl()
-    expect(tip!.querySelector('.topo-palette-tip-title')!.textContent).toBe('目录')
-    expect(tip!.querySelector('.topo-palette-tip-text')!.textContent).toBe(
-      PALETTE_TOP.find((item) => item.key === 'directory')!.hint,
-    )
+    expect(tip!.querySelector('.topo-palette-tip-title')!.textContent).toBe(topLabel('directory'))
+    expect(tip!.querySelector('.topo-palette-tip-text')!.textContent).toBe(topHint('directory'))
   })
 
   it('文件组的二级项也有自己的说明', () => {
     const sub = host.querySelector('[data-palette-preset="exam"]') as HTMLElement
     hover(sub)
-    expect(tipEl()!.querySelector('.topo-palette-tip-text')!.textContent).toBe(
-      PALETTE_FILE_ITEMS.find((item) => item.preset === 'exam')!.hint,
-    )
+    expect(tipEl()!.querySelector('.topo-palette-tip-text')!.textContent).toBe(fileHint('exam'))
   })
 
   it('移开后稍等才收起；按下开始拖时立刻收起', async () => {

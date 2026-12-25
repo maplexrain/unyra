@@ -62,33 +62,33 @@ export interface User {
 }
 
 export const GENDER_LABEL: Record<Gender, string> = {
-  male: '男',
-  female: '女',
-  other: '其他',
-  undisclosed: '不便透露',
+  male: 'Male',
+  female: 'Female',
+  other: 'Other',
+  undisclosed: 'Prefer not to say',
 }
 
 export const GENDER_OPTIONS: Gender[] = ['male', 'female', 'other', 'undisclosed']
 
 /** Education level candidates: provided via datalist; free-form entry allowed */
-export const EDUCATION_OPTIONS = ['初中及以下', '高中', '中专/技校', '大专', '本科', '硕士', '博士']
+export const EDUCATION_OPTIONS = ['Junior high or below', 'High school', 'Vocational / technical school', 'Associate degree', 'Undergraduate', 'Masters', 'Doctorate']
 
 /** Current role candidates: provided via datalist; free-form entry allowed */
 export const ROLE_OPTIONS = [
-  '在校学生',
-  '应届毕业生',
-  '教师',
-  '研究人员',
-  '工程师',
-  '产品经理',
-  '设计师',
-  '管理者',
-  '自由职业',
-  '转行学习中',
+  'Student',
+  'New graduate',
+  'Teacher',
+  'Researcher',
+  'Engineer',
+  'Product manager',
+  'Designer',
+  'Manager',
+  'Freelancer',
+  'Switching careers',
 ]
 
 /** Language candidates: provided via datalist; free-form entry allowed */
-export const LANGUAGE_OPTIONS = ['中文', 'English', '日本語', '한국어', 'Français', 'Deutsch', 'Español']
+export const LANGUAGE_OPTIONS = ['Chinese', 'English', 'Japanese', '한국어', 'Français', 'Deutsch', 'Español']
 
 /**
  * Size cap for the compressed avatar image (the file written into `assets/`).

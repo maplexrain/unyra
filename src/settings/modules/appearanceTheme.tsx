@@ -20,14 +20,14 @@ function ThemeForm() {
 
 registerSettingModule({
   id: 'appearance.theme',
-  title: '主题配色',
-  description: '应用界面的主题配色，可跟随系统浅色/深色，或固定一套纸墨、雅致、暗色主题。',
+  title: 'Theme colors',
+  description: 'App theme colors: follow the system light/dark mode, or pin a paper-ink, elegant, or dark theme.',
   fields: [
     {
       key: 'theme',
       type: 'select',
-      label: '主题',
-      description: '界面主题配色；custom 表示用户创建的主题',
+      label: 'Theme',
+      description: 'UI color theme; custom means a user-created theme',
       options: [
         ...THEME_MODES.map((m) => ({ value: m, label: THEME_LABEL[m] })),
         { value: 'custom', label: THEME_LABEL.custom },
@@ -36,8 +36,8 @@ registerSettingModule({
     {
       key: 'customThemeId',
       type: 'string',
-      label: '自定义主题 ID',
-      description: 'theme 为 custom 时必填，可从设置页「我的主题」查看',
+      label: 'Custom theme ID',
+      description: 'Required when theme is custom; find it under My themes in Appearance.',
     },
   ],
   get: () => {
@@ -50,13 +50,13 @@ registerSettingModule({
       const id = patch.customThemeId
       const appearance = getAppearance()
       if (typeof id !== 'string' || !appearance.customThemes.some((theme) => theme.id === id)) {
-        return { ok: false, error: 'custom 主题需要有效的 customThemeId' }
+        return { ok: false, error: 'A custom theme needs a valid customThemeId' }
       }
       patchAppearance({ theme: 'custom', customThemeId: id })
       return { ok: true }
     }
     if (typeof value !== 'string' || !THEME_MODES.includes(value as BuiltinThemeMode)) {
-      return { ok: false, error: 'theme 必须是内置主题或 custom' }
+      return { ok: false, error: 'theme must be a built-in theme or custom' }
     }
     patchAppearance({ theme: value as BuiltinThemeMode })
     return { ok: true }

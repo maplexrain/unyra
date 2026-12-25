@@ -199,11 +199,11 @@ export async function readText(rel: string): Promise<string | null> {
     if (typeof read !== 'function') return null
     const res = await read(rel)
     if (!res.ok) {
-      console.warn('[storage] 读取失败：', rel, res.error)
+      console.warn('[storage] Read failed:', rel, res.error)
       return null
     }
     if (res.content && isZeroFilled(res.content)) {
-      console.warn('[storage] 文件内容全为 0（疑似异常关机/掉电未落盘，按空文件处理）：', rel)
+      console.warn('[storage] File content is all zeros (likely an abnormal shutdown / power loss not flushed; treated as empty):', rel)
       return null
     }
     return res.content
@@ -215,7 +215,7 @@ export async function readText(rel: string): Promise<string | null> {
 export async function readYaml<T>(rel: string): Promise<T | null> {
   const res = await native().storage.readYaml(rel)
   if (!res.ok) {
-    console.warn('[storage] 读取失败：', rel, res.error)
+    console.warn('[storage] Read failed:', rel, res.error)
     return null
   }
   return (res.data ?? null) as T | null
@@ -230,20 +230,20 @@ export async function readJson<T>(rel: string): Promise<T | null> {
   } catch (err) {
     // Parse failure = the file was likely truncated (legacy from the non-atomic-write era, or a disk problem):
     // log the error object too, so there is a clue for fixing the data
-    console.warn('[storage] JSON 解析失败：', rel, err)
+    console.warn('[storage] JSON parse failed:', rel, err)
     return null
   }
 }
 
 export async function writeText(rel: string, content: string): Promise<boolean> {
   const res = await native().storage.write(rel, content)
-  if (!res.ok) console.warn('[storage] 写入失败：', rel, res.error)
+  if (!res.ok) console.warn('[storage] Write failed:', rel, res.error)
   return res.ok
 }
 
 export async function writeYaml(rel: string, data: unknown): Promise<boolean> {
   const res = await native().storage.writeYaml(rel, data)
-  if (!res.ok) console.warn('[storage] 写入失败：', rel, res.error)
+  if (!res.ok) console.warn('[storage] Write failed:', rel, res.error)
   return res.ok
 }
 
@@ -259,7 +259,7 @@ export async function writeJson(rel: string, data: unknown): Promise<boolean> {
  */
 export async function writeImage(rel: string, dataUrl: string): Promise<boolean> {
   const res = await native().storage.writeImage(rel, dataUrl)
-  if (!res.ok) console.warn('[storage] 图片写入失败：', rel, res.error)
+  if (!res.ok) console.warn('[storage] Image write failed:', rel, res.error)
   return res.ok
 }
 
@@ -267,7 +267,7 @@ export async function writeImage(rel: string, dataUrl: string): Promise<boolean>
 export async function readImage(rel: string): Promise<string | null> {
   const res = await native().storage.readImage(rel)
   if (!res.ok) {
-    console.warn('[storage] 图片读取失败：', rel, res.error)
+    console.warn('[storage] Image read failed:', rel, res.error)
     return null
   }
   return res.dataUrl
@@ -281,7 +281,7 @@ export async function readImage(rel: string): Promise<string | null> {
  */
 export async function writeBinary(rel: string, dataUrl: string): Promise<boolean> {
   const res = await native().storage.writeBinary(rel, dataUrl)
-  if (!res.ok) console.warn('[storage] 资源写入失败：', rel, res.error)
+  if (!res.ok) console.warn('[storage] Resource write failed:', rel, res.error)
   return res.ok
 }
 
@@ -289,7 +289,7 @@ export async function writeBinary(rel: string, dataUrl: string): Promise<boolean
 export async function readBinary(rel: string): Promise<string | null> {
   const res = await native().storage.readBinary(rel)
   if (!res.ok) {
-    console.warn('[storage] 资源读取失败：', rel, res.error)
+    console.warn('[storage] Resource read failed:', rel, res.error)
     return null
   }
   return res.dataUrl
@@ -298,7 +298,7 @@ export async function readBinary(rel: string): Promise<string | null> {
 export async function listDir(rel: string): Promise<StorageEntry[]> {
   const res = await native().storage.list(rel)
   if (!res.ok) {
-    console.warn('[storage] 列目录失败：', rel, res.error)
+    console.warn('[storage] List directory failed:', rel, res.error)
     return []
   }
   return res.entries
@@ -307,7 +307,7 @@ export async function listDir(rel: string): Promise<StorageEntry[]> {
 /** Delete a file or a whole directory (user-level cleanup) */
 export async function removePath(rel: string): Promise<boolean> {
   const res = await native().storage.remove(rel)
-  if (!res.ok) console.warn('[storage] 删除失败：', rel, res.error)
+  if (!res.ok) console.warn('[storage] Delete failed:', rel, res.error)
   return res.ok
 }
 
@@ -318,7 +318,7 @@ export async function removePath(rel: string): Promise<boolean> {
  */
 export async function mkdir(rel: string): Promise<boolean> {
   const res = await native().storage.mkdir(rel)
-  if (!res.ok) console.warn('[storage] 新建目录失败：', rel, res.error)
+  if (!res.ok) console.warn('[storage] Make directory failed:', rel, res.error)
   return res.ok
 }
 
@@ -333,7 +333,7 @@ export async function mkdir(rel: string): Promise<boolean> {
  */
 export async function movePath(from: string, to: string): Promise<boolean> {
   const res = await native().storage.move(from, to)
-  if (!res.ok) console.warn('[storage] 移动失败：', from, '→', to, res.error)
+  if (!res.ok) console.warn('[storage] Move failed:', from, '→', to, res.error)
   return res.ok
 }
 
@@ -347,7 +347,7 @@ export async function copyUserPath(from: string, to: string): Promise<boolean> {
 /** Copy a file or whole directory (workspace drag's Ctrl branch). The main process rejects when the target exists; this returns false */
 export async function copyPath(from: string, to: string): Promise<boolean> {
   const res = await native().storage.copy(from, to)
-  if (!res.ok) console.warn('[storage] 复制失败：', from, '→', to, res.error)
+  if (!res.ok) console.warn('[storage] Copy failed:', from, '→', to, res.error)
   return res.ok
 }
 
@@ -373,7 +373,7 @@ export async function revealLocalFile(abs: string): Promise<boolean> {
 export async function revealPath(rel: string): Promise<boolean> {
   const res = await native().storage.reveal(rel)
   if (!res.ok) {
-    console.warn('[storage] 定位失败：', rel, res.error)
+    console.warn('[storage] Locate failed:', rel, res.error)
     return false
   }
   return true
@@ -402,7 +402,7 @@ export async function readSessionFile<T>(): Promise<T | null> {
 
 export async function writeSessionFile(data: unknown): Promise<boolean> {
   const res = await native().storage.writeSession(data)
-  if (!res.ok) console.warn('[storage] 会话写入失败：', res.error)
+  if (!res.ok) console.warn('[storage] Session write failed:', res.error)
   return res.ok
 }
 
@@ -467,7 +467,7 @@ export function scheduleCommit(key: string, commit: Commit, delay = WRITE_DELAY)
       // flushCommits may have written and cleared this entry first; do not rerun it here
       if (!pending.has(key)) return
       pending.delete(key)
-      void commit.run().catch((err) => console.warn('[storage] 落盘失败：', key, err))
+      void commit.run().catch((err) => console.warn('[storage] Flush to disk failed:', key, err))
     }
     const idle = requestIdle(run)
     if (idle !== null) {
@@ -490,7 +490,7 @@ export async function flushCommits(): Promise<void> {
     try {
       await commit.run()
     } catch (err) {
-      console.warn('[storage] 落盘失败：', err)
+      console.warn('[storage] Flush to disk failed:', err)
     }
   }
 }
@@ -511,15 +511,15 @@ export function flushCommitsSync(): void {
     try {
       payload.push(...commit.runSync())
     } catch (err) {
-      console.warn('[storage] 同步落盘失败：', err)
+      console.warn('[storage] Sync flush failed:', err)
     }
   }
   if (!payload.length) return
   try {
     const res = native().storage.flush(payload)
-    if (!res.ok) console.warn('[storage] 同步落盘未全部成功：', res.failed)
+    if (!res.ok) console.warn('[storage] Sync flush did not fully succeed:', res.failed)
   } catch (err) {
-    console.warn('[storage] 同步落盘失败：', err)
+    console.warn('[storage] Sync flush failed:', err)
   }
 }
 
@@ -552,7 +552,7 @@ export async function readUserJson<T>(rel: string): Promise<T | null> {
   try {
     return JSON.parse(text) as T
   } catch (err) {
-    console.warn('[storage] User JSON 解析失败：', rel, err)
+    console.warn('[storage] User JSON parse failed:', rel, err)
     return null
   }
 }
@@ -611,7 +611,7 @@ export async function ensureUserDir(rel: string): Promise<boolean> {
   if (res.ok) return true
   const listed = await native().storage.list(p)
   if (listed.ok) return true
-  console.warn('[storage] 新建目录失败：', p, res.error)
+  console.warn('[storage] Make directory failed:', p, res.error)
   return false
 }
 

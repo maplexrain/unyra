@@ -46,14 +46,14 @@ export function createSettingOps(deps: SettingOpsDeps): SettingOps {
         return { ok: false, error: `No setting module with id "${id}". Use api.setting.list() or search() to get a stable id.` }
       }
 
-      let title = module?.title ?? t('智能体策略')
+      let title = module?.title ?? t('Agent strategy')
       let validatedPatch: Record<string, unknown>
       if (isAgentStrategy) {
         const profile = profileOf(loadAgentSettings(), agentId)
         const selected = applyAgentStrategySelection(profile, patch)
         if (!selected.ok) return { ok: false, error: selected.error }
         validatedPatch = selected.selection as Record<string, unknown>
-        title = t('智能体策略')
+        title = t('Agent strategy')
       } else {
         const validated = validateSettingPatch(module!, patch)
         if (!validated.ok) return { ok: false, error: validated.error }
@@ -65,7 +65,7 @@ export function createSettingOps(deps: SettingOpsDeps): SettingOps {
       const channel = lastInbound?.kind === 'group' ? 'group' : 'user'
       const threadId =
         channel === 'group' ? [...(conv?.channels ?? [])].reverse().find((m) => m.kind === 'group')?.threadId : undefined
-      const text = description?.trim() || (isAgentStrategy ? t('已调整智能体策略') : t('已调整设置：{0}', title))
+      const text = description?.trim() || (isAgentStrategy ? t('Adjusted agent strategy') : t('Adjusted setting: {0}', title))
       const settingId = crypto.randomUUID()
       const setting: ChannelSetting = {
         id: settingId,

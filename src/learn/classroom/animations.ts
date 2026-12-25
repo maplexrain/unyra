@@ -548,7 +548,7 @@ export function runAnimeAnimation(
       }
     }
   } catch (err) {
-    console.warn('[anime] 动画启动失败，直接应用终态', err)
+    console.warn('[anime] Animation start failed; applying final state directly', err)
     applyFinalState()
     return createNoopTask()
   }
@@ -653,7 +653,7 @@ export function mountComponentAnimations(rootEl: HTMLElement): () => void {
         })
       }
     } catch (e) {
-      console.warn('[anime] 挂载组件动画异常', animType, e)
+      console.warn('[anime] Mounted component animation exception', animType, e)
     }
   })
 

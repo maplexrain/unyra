@@ -126,7 +126,7 @@ export function renderGroupTabBar(
         else if (tab.ref.kind === 'local') {
           // Already a file-node tab: do not copy a second one or grow a second card
           if (tab.ref.fileNodeId) {
-            onToast(t('这枚页签已经是文件节点'))
+            onToast(t('This tab is already a file node'))
             return
           }
           void makeFileNode(tab.ref.path, title, undefined, { tabId: tab.id, groupId })
@@ -140,9 +140,9 @@ export function renderGroupTabBar(
         void (async () => {
           try {
             const ok = await revealLocalFile(target.path)
-            if (!ok) onToast(t('没能在资源管理器中定位这份文件'))
+            if (!ok) onToast(t('Couldn\'t locate this file in the file manager'))
           } catch {
-            onToast(t('没能在资源管理器中定位这份文件'))
+            onToast(t('Couldn\'t locate this file in the file manager'))
           }
         })()
       }}

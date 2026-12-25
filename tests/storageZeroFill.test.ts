@@ -44,7 +44,7 @@ describe('zero-filled files (unclean shutdown)', () => {
 
     expect(await readJson('goals/g1/manifest.json')).toBeNull()
     expect(warn).toHaveBeenCalledTimes(1)
-    expect(String(warn.mock.calls[0][0])).toContain('全为 0')
+    expect(String(warn.mock.calls[0][0])).toContain('all zeros')
     expect(String(warn.mock.calls[0][1])).toContain('goals/g1/manifest.json')
   })
 

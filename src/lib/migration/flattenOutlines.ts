@@ -27,6 +27,7 @@
  */
 
 import type { MigrationContext, MigrationScript, MigrationStepResult } from './types'
+import { t } from '../../i18n'
 import type { GoalRecord, NodeEdge, NodeRecord, V4GraphSlice } from '../../learn/v4/types'
 import { diffPersistOps, hydrateV4Goals } from '../../learn/v4/persist'
 import { goalDir } from '../../learn/v4/paths'
@@ -299,22 +300,22 @@ function storageOf(ctx: MigrationContext) {
 export const flattenOutlineLayer: MigrationScript = {
   step: 6,
   id: 'm6-flatten-outlines',
-  title: '抹平大纲节点',
-  summary: '把大纲节点的子节点直接挂到它的父节点下，删除大纲节点这一层；顺带收敛为单上游。',
+  title: 'Flatten outline nodes',
+  summary: 'Attach outline children directly to the outline parent, removing the outline layer and collapsing to a single upstream.',
   changes: [
-    '父文档 → 大纲 → 章节文档 改为 父文档 → 章节文档',
-    '嵌套大纲递归上浮，子节点顺序按大纲目标项重放',
-    '大纲节点文件删除；原文备份到 goals/{goalId}/legacy-outlines.json',
-    '历史多上游节点收敛为一条上游边',
-    '边上的 slot 字段清除',
+    'Parent → outline → chapter becomes parent → chapter',
+    'Nested outlines float up recursively; child order is replayed from outline targets',
+    'Outline node files removed; originals backed up to goals/{goalId}/legacy-outlines.json',
+    'Legacy multi-upstream nodes collapse to one upstream edge',
+    'Slot fields on edges cleared',
   ],
   async migrate(ctx: MigrationContext): Promise<MigrationStepResult> {
     const modifiedFiles: string[] = []
     const before = await hydrateV4Goals(storageOf(ctx))
     const result = flattenOutlines(before)
     if (!result.removedOutlineIds.length) {
-      ctx.log('没有大纲节点，本步跳过')
-      return { ok: true, step: 6, modifiedFiles, details: '没有大纲节点，跳过（幂等）' }
+      ctx.log('No outline nodes; skipping this step')
+      return { ok: true, step: 6, modifiedFiles, details: t('No outline nodes, skipped (idempotent)') }
     }
 
     // Back up the outline original before changing the graph: even if the later disk write fails, target summaries are still there.
@@ -332,7 +333,7 @@ export const flattenOutlineLayer: MigrationScript = {
         outlines,
       })
       if (!ok) {
-        return { ok: false, step: 6, modifiedFiles, error: `备份大纲原文失败：${rel}` }
+        return { ok: false, step: 6, modifiedFiles, error: t('Failed to back up outline originals: {0}', rel) }
       }
       modifiedFiles.push(rel)
     }
@@ -340,26 +341,23 @@ export const flattenOutlineLayer: MigrationScript = {
     const plan = diffPersistOps(before, result.state)
     for (const op of plan.writes) {
       const ok = await ctx.storage.writeJson(`${ctx.userDir}/${op.rel}`, op.json)
-      if (!ok) return { ok: false, step: 6, modifiedFiles, error: `写入 ${op.rel} 失败` }
+      if (!ok) return { ok: false, step: 6, modifiedFiles, error: t('Failed to write {0}', op.rel) }
       modifiedFiles.push(op.rel)
     }
     for (const rel of plan.removes) {
       const ok = await ctx.storage.removePath(`${ctx.userDir}/${rel}`)
-      if (!ok) return { ok: false, step: 6, modifiedFiles, error: `删除 ${rel} 失败` }
+      if (!ok) return { ok: false, step: 6, modifiedFiles, error: t('Failed to delete {0}', rel) }
       modifiedFiles.push(rel)
     }
 
     ctx.log(
-      `抹平 ${result.removedOutlineIds.length} 个大纲节点，挂回 ${result.attached} 个真实子节点，` +
-        `游离 ${result.orphaned} 个，收敛多上游 ${result.droppedParentEdges} 条`,
+      `Flattened ${result.removedOutlineIds.length} outline node(s), reattached ${result.attached} real child node(s), orphaned ${result.orphaned}, dropped ${result.droppedParentEdges} multi-parent edge(s)`,
     )
     return {
       ok: true,
       step: 6,
       modifiedFiles,
-      details:
-        `删除大纲 ${result.removedOutlineIds.length} 个；挂回子节点 ${result.attached} 个；` +
-        `无父可挂 ${result.orphaned} 个；收敛多上游 ${result.droppedParentEdges} 条`,
+      details: t('Removed {0} outline nodes; attached {1} children; {2} orphaned; tightened {3} multi-upstream edges', result.removedOutlineIds.length, result.attached, result.orphaned, result.droppedParentEdges),
     }
   },
 }

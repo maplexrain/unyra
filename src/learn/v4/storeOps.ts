@@ -182,7 +182,7 @@ export function patchNodeDataInStore<K extends NodeKind>(
 ): StoreWriteResult<{ node: NodeRecord<K> }> {
   const state = sliceOf(store)
   const node = state.nodes[id]
-  if (!node || node.kind !== kind) return fail(`节点 ${id} 不是 ${kind}`)
+  if (!node || node.kind !== kind) return fail(`Node ${id} is not a ${kind}`)
   const legacy = takeLegacyAnnotations(data)
   const next: NodeRecord<K> = { ...(node as NodeRecord<K>), data: legacy.data as NodeRecord<K>['data'], updatedAt: Date.now() }
   let nextStore = commit(store, { ...state, nodes: { ...state.nodes, [id]: next } })
@@ -200,14 +200,14 @@ export function appendExamAttemptInStore(
   attempt: ExamAttempt,
 ): StoreWriteResult<{ node: NodeRecord<'exam'> }> {
   const node = sliceOf(store).nodes[examId]
-  if (!node) return fail(`试卷 ${examId} 不存在`)
+  if (!node) return fail(`Exam ${examId} does not exist`)
   const examData =
     node.kind === 'exam'
       ? (node as NodeRecord<'exam'>).data
       : node.kind === 'file'
         ? (node as NodeRecord<'file'>).data.exam
         : undefined
-  if (!examData) return fail(`试卷 ${examId} 还没有卷面缓存`)
+  if (!examData) return fail(`Exam ${examId} has no paper cache yet`)
 
   /*
    * Open-book papers keep an in-progress answer as a **draft on the paper node** instead of
@@ -220,7 +220,7 @@ export function appendExamAttemptInStore(
     const rest = examData.attempts.filter((a) => a.id !== attempt.id)
     const answers = attempt.status === 'abandoned' ? rest : [...rest, attempt]
     const live = store.nodes[examId]
-    if (!live) return fail(`试卷 ${examId} 不存在`)
+    if (!live) return fail(`Exam ${examId} does not exist`)
     const r =
       live.kind === 'exam'
         ? patchNodeDataInStore(store, examId, 'exam', {
@@ -272,7 +272,7 @@ export function appendExamAttemptInStore(
   const count = attemptNodesOf(saved.store, examId).length
   const nextStore = saved.store
   const live = nextStore.nodes[examId]
-  if (!live) return fail(`试卷 ${examId} 不存在`)
+  if (!live) return fail(`Exam ${examId} not found`)
   const r =
     live.kind === 'exam'
       ? patchNodeDataInStore(nextStore, examId, 'exam', { ...(live as NodeRecord<'exam'>).data, attempts: [] })
@@ -289,7 +289,7 @@ export function appendExamAttemptInStore(
 
   // HTML is the render result of the document tree: node data lands first (readable), the on-disk file refreshes after (failure only warns)
   void writeAttemptHtml(r.store, saved.node, doc).catch((err) => {
-    console.warn('[exam] 作答记录落盘异常：', err)
+    console.warn('[exam] Failed to persist attempt record:', err)
   })
 
   return {
@@ -315,7 +315,7 @@ export function setVideoBindingInStore(
   videoId: string | null,
 ): StoreWriteResult<{ node: NodeRecord<'video'> }> {
   const node = sliceOf(store).nodes[videoNodeId] as NodeRecord<'video'> | undefined
-  if (!node || node.kind !== 'video') return fail(`视频节点 ${videoNodeId} 不存在`)
+  if (!node || node.kind !== 'video') return fail(`Video node ${videoNodeId} does not exist`)
   return patchNodeDataInStore(store, videoNodeId, 'video', { ...node.data, videoId })
 }
 
@@ -326,10 +326,10 @@ export function confirmVideoNodeInStore(
   info: { videoId?: string | null; input: string; title?: string },
 ): StoreWriteResult<{ node: NodeRecord<'video'> }> {
   const node = getNodeOfKind(store, videoNodeId, 'video')
-  if (!node) return fail('这个视频节点已经不在了')
+  if (!node) return fail(`This video node no longer exists`)
   const clean = info.input.trim()
-  if (!clean) return fail('视频标识不能为空')
-  const title = node.data.titleCustomized ? node.title : (info.title || node.title || clean.slice(0, 60) || '视频')
+  if (!clean) return fail('Video id cannot be empty')
+  const title = node.data.titleCustomized ? node.title : (info.title || node.title || clean.slice(0, 60) || 'Video')
   const res = updateNodeInStore(store, videoNodeId, {
     ...(title !== node.title ? { title } : {}),
     data: { ...node.data, videoId: info.videoId ?? node.data.videoId, input: clean, confirmed: true },
@@ -353,9 +353,9 @@ export function alignConceptInStore(
   hint?: string,
 ): StoreWriteResult<{ nodeId: string; createdDoc: boolean; entryTitle: string }> {
   const host = getNode(store, hostId)
-  if (!host || host.kind !== 'doc') return fail('宿主文档不存在')
+  if (!host || host.kind !== 'doc') return fail('Host document does not exist')
   const title = term.trim()
-  if (!title) return fail('概念名不能为空')
+  if (!title) return fail('Concept name cannot be empty')
 
   const existing = getGoalDocNodes(store, host.goalId).find((n) => n.id !== hostId && n.title === title)
   if (existing) {

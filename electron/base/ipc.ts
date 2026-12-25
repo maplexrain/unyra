@@ -2,6 +2,7 @@
 import { rpcMain } from '../rpc/main'
 import { registerElectronRpc } from '../rpc/bridge'
 import { BrowserWindow, dialog } from 'electron'
+import { t } from '../i18n'
 import { cleanupAllProcesses, onProcessExit, onProcessOutput } from './process'
 import { registerBaseRpc } from '../../backend/rpc/base'
 
@@ -37,7 +38,7 @@ export function registerBaseIpc(): void {
   rpcMain.handle('project:pickDirectory', async () => {
     const win = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0] ?? undefined
     const { canceled, filePaths } = await dialog.showOpenDialog(win!, {
-      title: '选择要交给超级导师的项目目录',
+      title: t('Choose the project folder to send to Super Tutor'),
       properties: ['openDirectory', 'createDirectory'],
     })
     if (canceled || !filePaths?.length) return { canceled: true, path: null }

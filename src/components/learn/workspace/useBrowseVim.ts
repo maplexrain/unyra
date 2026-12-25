@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react'
+import { t } from '../../../i18n'
 import { isVimEnabled } from '../../../lib/vimSettings'
 import { getCalculatorState } from '../../../lib/calculatorState'
 import { openGlobalCommandBar } from '../../../lib/commandBarFocus'
@@ -185,11 +186,11 @@ function applySearchResult(
         : res.range.startContainer.parentElement
     el?.scrollIntoView({ block: 'center', behavior: 'smooth' })
     if (!silent) {
-      const wrapNote = res.wrapped ? (res.index === 0 ? ' [回绕至首项]' : ' [回绕至末项]') : ''
-      onToast?.(`[匹配 ${res.index + 1}/${res.total}${wrapNote}]`)
+      const wrapNote = res.wrapped ? (res.index === 0 ? t(' [Wrapped to first item]') : t(' [Wrapped to last item]')) : ''
+      onToast?.(t('[Match {0}/{1}{2}]', res.index + 1, res.total, wrapNote))
     }
   } else if (res.pattern && !silent) {
-    onToast?.(`[未找到匹配项: ${res.pattern}]`)
+    onToast?.(t('[No match found: {0}]', res.pattern))
   }
 }
 
@@ -375,7 +376,7 @@ export function useBrowseVim({ getLatest: rawGetLatest, onToast: rawOnToast, nex
           isVisualModeRef.current = false
           window.getSelection()?.collapseToEnd()
           smoothCursor.update(window.getSelection(), false)
-          onToast?.('-- 普通模式 (NORMAL) --')
+          onToast?.(t('-- Normal mode (NORMAL) --'))
           return
         }
         if (pendingPrefix.current) {
@@ -388,7 +389,7 @@ export function useBrowseVim({ getLatest: rawGetLatest, onToast: rawOnToast, nex
           e.preventDefault()
           e.stopPropagation()
           browseVimSearch.clear()
-          onToast?.('-- 已清除搜索高亮 --')
+          onToast?.(t('-- Search highlight cleared --'))
           return
         }
       }
@@ -484,9 +485,9 @@ export function useBrowseVim({ getLatest: rawGetLatest, onToast: rawOnToast, nex
           }
           if (lineText) {
             void navigator.clipboard.writeText(lineText + '\n').then(() => {
-              onToast?.('[已复制当前行到系统剪贴板]')
+              onToast?.(t('[Current line copied to system clipboard]'))
             }).catch(() => {
-              onToast?.('[已复制当前行]')
+              onToast?.(t('[Current line copied]'))
             })
           }
           if (origRange) {
@@ -514,10 +515,10 @@ export function useBrowseVim({ getLatest: rawGetLatest, onToast: rawOnToast, nex
           const sel = ensureSelectionInDoc(body, box)
           isVisualModeRef.current = !isVisualModeRef.current
           if (isVisualModeRef.current) {
-            onToast?.('-- 可视模式 (VISUAL) --')
+            onToast?.(t('-- Visual mode (VISUAL) --'))
           } else {
             sel?.collapseToEnd()
-            onToast?.('-- 普通模式 (NORMAL) --')
+            onToast?.(t('-- Normal mode (NORMAL) --'))
           }
           smoothCursor.update(sel, isVisualModeRef.current)
         }
@@ -541,7 +542,7 @@ export function useBrowseVim({ getLatest: rawGetLatest, onToast: rawOnToast, nex
             } catch {
               // Ignore
             }
-            onToast?.('-- 可视行模式 (VISUAL LINE) --')
+            onToast?.(t('-- Visual line mode (VISUAL LINE) --'))
             smoothCursor.update(sel, true)
           }
         }
@@ -556,9 +557,9 @@ export function useBrowseVim({ getLatest: rawGetLatest, onToast: rawOnToast, nex
           e.preventDefault()
           e.stopPropagation()
           void navigator.clipboard.writeText(selText).then(() => {
-            onToast?.('[已复制到系统剪贴板]')
+            onToast?.(t('[Copied to system clipboard]'))
           }).catch(() => {
-            onToast?.('[已复制]')
+            onToast?.(t('[Copied]'))
           })
           sel?.collapseToEnd()
           isVisualModeRef.current = false
@@ -825,7 +826,7 @@ export function useBrowseVim({ getLatest: rawGetLatest, onToast: rawOnToast, nex
         e.stopPropagation()
         if (now - lastToastTime.current > 1500) {
           lastToastTime.current = now
-          onToast?.('当前处于浏览模式（只读），可输入 :edit 切换至编辑模式')
+          onToast?.(t('Browsing mode (read-only): enter :edit to switch to edit mode'))
         }
       }
     }

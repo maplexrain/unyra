@@ -76,7 +76,7 @@ export function MessageContextMenu({
     <div
       ref={ref}
       role="menu"
-      aria-label={t('消息操作')}
+      aria-label={t('Message actions')}
       style={{ left: pos.left, top: pos.top }}
       className="moji-bloom-up-in fixed z-[80] min-w-[128px] overflow-hidden rounded-xl border border-line-strong bg-card/95 p-1 shadow-[0_16px_48px_rgba(0,0,0,0.22)] backdrop-blur-xl"
     >

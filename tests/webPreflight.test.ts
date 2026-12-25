@@ -24,11 +24,11 @@ function webPart(sources: Array<{ title: string; url: string }>): AgentPart {
 
 describe('work 服务端联网前置检索', () => {
   it('只对明确的联网/事实任务触发，尊重“不用联网”', () => {
-    expect(taskNeedsServerWeb('帮我联网搜索今天的股价')).toBe(true)
-    expect(taskNeedsServerWeb('查一下最新版的官方文档')).toBe(true)
-    expect(taskNeedsServerWeb('写一篇关于牛顿定律的讲义')).toBe(false)
-    expect(taskNeedsServerWeb('不用联网，凭记忆解释一下')).toBe(false)
-    expect(taskNeedsServerWeb('不要搜索，直接写')).toBe(false)
+    expect(taskNeedsServerWeb('search today\'s stock price online')).toBe(true)
+    expect(taskNeedsServerWeb('look up the latest official documentation')).toBe(true)
+    expect(taskNeedsServerWeb('write a handout about Newton\'s laws')).toBe(false)
+    expect(taskNeedsServerWeb('no web search, explain from memory')).toBe(false)
+    expect(taskNeedsServerWeb('do not search, write directly')).toBe(false)
   })
 
   it('前置检索提示词要求真的调用服务端工具，不做最终交付', () => {

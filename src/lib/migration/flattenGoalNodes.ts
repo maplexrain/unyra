@@ -33,6 +33,7 @@
  */
 
 import type { MigrationContext, MigrationScript, MigrationStepResult } from './types'
+import { t } from '../../i18n'
 import { isAssetBinary } from '../../learn/store/assets'
 import { DOCS_DIR, WORKSPACE_DIR, nodeLayout } from './_legacy/layout'
 import { buildDocs } from './_legacy/files/build'
@@ -66,7 +67,7 @@ export async function migrateFlattenGoalNodes(ctx: MigrationContext): Promise<Mi
   const all = await listFiles(ctx, docsRoot)
   const textFiles = all.filter((rel) => !isAssetBinary(rel))
   if (!textFiles.length) {
-    return { ok: true, step: 4, modifiedFiles: [], details: '没有可迁移的数据' }
+    return { ok: true, step: 4, modifiedFiles: [], details: t('No data to migrate') }
   }
 
   // Check for node files deeper than 4 (docs/{goal}/{parent}/{child}/{child}.node.json has depth 5)
@@ -87,14 +88,14 @@ export async function migrateFlattenGoalNodes(ctx: MigrationContext): Promise<Mi
   }
 
   if (!hasNestedNodes) {
-    return { ok: true, step: 4, modifiedFiles: [], details: '所有节点已在同一级存储（已迁移过）' }
+    return { ok: true, step: 4, modifiedFiles: [], details: t('All nodes are already stored at one level (already migrated)') }
   }
 
-  ctx.log(`检测到多层嵌套节点，开始读取旧结构并平铺解耦…`)
+  ctx.log(`Detected multi-level nested nodes; reading the old layout and flattening…`)
   const state = await ctx.storage.readJson<unknown>(`${ctx.userDir}/state.json`)
   const store = parseDocsV3(files, state)
   if (!store || !store.goals.length) {
-    return { ok: true, step: 4, modifiedFiles: [], details: '没有有效的学习目标数据' }
+    return { ok: true, step: 4, modifiedFiles: [], details: t('No valid learning goal data') }
   }
 
   // Build the old node directory map: nodeId -> oldDir (e.g. docs/{goal}/{parent}/{child})
@@ -129,7 +130,7 @@ export async function migrateFlattenGoalNodes(ctx: MigrationContext): Promise<Mi
 
     if (wsFiles.length > 0) {
       ctx.log(
-        `迁移节点「${node.title}」工作区：${oldDir}/${WORKSPACE_DIR} → ${newDir}/${WORKSPACE_DIR} (${wsFiles.length} 个文件)`,
+        `Migrating workspace of node "${node.title}": ${oldDir}/${WORKSPACE_DIR} → ${newDir}/${WORKSPACE_DIR} (${wsFiles.length} file(s))`,
       )
       let moved = false
       if (ctx.storage.movePath) {
@@ -157,19 +158,19 @@ export async function migrateFlattenGoalNodes(ctx: MigrationContext): Promise<Mi
   const modifiedFiles: string[] = []
   for (const [rel, text] of desired) {
     const ok = await ctx.storage.writeText(`${prefix}${rel}`, text)
-    if (!ok) return fail(`写入 ${rel} 失败`)
+    if (!ok) return fail(t('Failed to write {0}', rel))
     modifiedFiles.push(rel)
   }
-  ctx.log(`写出 ${modifiedFiles.length} 个平级布局文件`)
+  ctx.log(`Wrote ${modifiedFiles.length} flat layout file(s)`)
 
   // 3. Delete old multi-level nested files (old paths the new layout no longer produces)
   const keep = [...desired.keys()]
   const stale = [...files.keys()].filter((rel) => !desired.has(rel))
   for (const rel of stale) {
     const ok = await ctx.storage.removePath(`${prefix}${rel}`)
-    if (!ok) ctx.log(`[注意] 清理旧路径失败：${rel}`)
+    if (!ok) ctx.log(`[Note] Failed to clean up old path: ${rel}`)
   }
-  ctx.log(`清理了 ${stale.length} 个旧多层嵌套文件`)
+  ctx.log(`Cleaned up ${stale.length} old multi-level nested file(s)`)
 
   // 4. Clean up empty old nested directories already flattened (only deep dirs with no files in the new layout; do not touch the goal directory)
   const oldParentDirs = new Set<string>()
@@ -189,32 +190,31 @@ export async function migrateFlattenGoalNodes(ctx: MigrationContext): Promise<Mi
   const written = new Map<string, string>()
   for (const rel of modifiedFiles) written.set(rel, desired.get(rel) ?? '')
   const reread = parseDocsV3(written, state)
-  if (!reread) return fail('迁移自查失败：新平铺结构无法被正常读回')
+  if (!reread) return fail(t('Migration self-check failed: the new flat structure cannot be read back'))
   if (reread.nodes.length !== store.nodes.length) {
-    return fail(`迁移自查失败：节点数不匹配（前 ${store.nodes.length}，后 ${reread.nodes.length}）`)
+    return fail(t('Migration self-check failed: node count mismatch (before {0}, after {1})', store.nodes.length, reread.nodes.length))
   }
 
   return {
     ok: true,
     step: 4,
     modifiedFiles,
-    details: `成功将 ${store.nodes.length} 个节点重构并平铺至目标同级存储（清理 ${stale.length} 个旧层级文件）`,
+    details: t('Successfully restructured and flattened {0} nodes to goal-level storage (cleaned {1} old level files)', store.nodes.length, stale.length),
   }
 }
 
 export const flattenGoalNodes: MigrationScript = {
   step: 4,
   id: 'm4-flatten-goal-nodes',
-  title: '目标节点同级平铺存储（解耦拓扑层级）',
+  title: 'Flatten goal nodes to one level (decouple topology)',
   summary:
-    '旧存储方式中子节点目录多层嵌套在父节点目录下（docs/{目标}/{父级}/{子级}/...），与拓扑图可随时解绑重构的特性产生强耦合。' +
-    '本脚本将所有深层节点统一展平至目标直属的一级子目录中（docs/{目标}/{节点}/），拓扑增删改不再引发文件深层挪动。',
+    'Old storage nested child node directories under the parent directory (docs/{goal}/{parent}/{child}/...), tightly coupled to the ability to detach and reshape the topology graph. This script flattens every deep node to a first-level subdirectory under the goal (docs/{goal}/{node}/); topology changes no longer move files deeper on disk.',
   changes: [
-    '所有非根节点目录统一平铺在目标目录下（docs/{目标}/{节点}/）',
-    '解耦物理路径与拓扑图父子连线关系，连线变更不再改变磁盘目录结构',
-    '安全迁移节点内部的遗留文件目录与真实工作文件（后续归入 files 文件区）',
-    '清理迁移后的深层失效旧目录与旧文件',
-    '已平级存储的数据自动跳过（支持幂等重复执行）',
+    'All non-root node directories flatten directly under the goal (docs/{goal}/{node}/)',
+    'Decouple physical paths from topology edges so relinking no longer changes disk layout',
+    "Safely migrate each node's legacy file directory and real working files (merged into the files area afterward)",
+    'Clean up obsolete deep directories and old files after migration',
+    'Already-flattened data is skipped automatically (idempotent)',
   ],
   migrate: migrateFlattenGoalNodes,
 }

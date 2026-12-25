@@ -8,16 +8,16 @@
  */
 export const PLUGIN_BUILD_SCRIPT = `#!/usr/bin/env node
 /**
- * 插件生产构建（脚手架自带）：编译 → 构建 → 打包。
+ * Plugin production build (bundled with the scaffold): compile → bundle → package.
  *
  *   npm install
  *   npm run build
  *
- * 1. 编译：把 .ts/.tsx/.jsx 用 esbuild transform 转成 CJS .js
- * 2. 构建：把编译后的入口和所有依赖合并成一个 main.js
- * 3. 打包：main.js + assets/ + cover.* + manifest.json 写进 dist/<name>-<version>.uxt
+ * 1. Compile: transform .ts/.tsx/.jsx to CJS .js with esbuild transform
+ * 2. Bundle: combine the compiled entry and all dependencies into one main.js
+ * 3. Package: main.js + assets/ + cover.* + manifest.json into dist/<name>-<version>.uxt
  *
- * unyra / react / react jsx runtime 由宿主注入，保持 external。
+ * unyra / react / react jsx runtime are injected by the host and stay external.
  */
 import { existsSync, readFileSync, readdirSync, mkdirSync, rmSync, statSync, writeFileSync, cpSync } from 'node:fs'
 import { join, relative, resolve, dirname, basename, extname } from 'node:path'
@@ -49,7 +49,7 @@ function walk(dir, out = []) {
   return out
 }
 
-/** 打包阶段要连 assets/ 一起列，不能复用源码遍历的跳过规则。 */
+/** The packaging stage lists assets/ together; do not reuse the source-walk skip rules. */
 function walkAll(dir, out = []) {
   for (const name of readdirSync(dir)) {
     const path = join(dir, name)
@@ -65,7 +65,7 @@ function compiledName(rel) {
   return CODE_RE.test(rel) ? rel.replace(CODE_RE, '.js') : rel
 }
 
-/** 编译阶段只转语法与模块格式，不解析依赖；显式 .ts/.tsx/.jsx 引用改成 .js。 */
+/** The compile stage only transforms syntax and module format; it does not resolve dependencies; explicit .ts/.tsx/.jsx references become .js. */
 async function compileOne(code, file) {
   const ext = extname(file).toLowerCase()
   const loader = ext === '.ts' ? 'ts' : 'tsx'
@@ -80,12 +80,12 @@ async function compileOne(code, file) {
       sourcefile: file,
     })
   } catch (err) {
-    throw new Error(relative(ROOT, file) + ' 编译失败：' + (err instanceof Error ? err.message : String(err)))
+    throw new Error(relative(ROOT, file) + ' compilation failed: ' + (err instanceof Error ? err.message : String(err)))
   }
   return result.code.replace(/(require\\(\\s*["'])([^"']+)\\.(?:tsx?|jsx)(["']\\s*\\))/g, '$1$2.js$3')
 }
 
-/** 极简 ZIP（store，不压缩）：UTF-8 文件名，够插件单文件分发。 */
+/** Minimal ZIP (store, no compression): UTF-8 filenames; enough for single-file plugin distribution. */
 function makeZip(file, entries) {
   const table = new Uint32Array(256)
   for (let i = 0; i < 256; i += 1) {
@@ -162,21 +162,21 @@ function makeZip(file, entries) {
 }
 
 const manifestPath = join(ROOT, 'manifest.json')
-if (!existsSync(manifestPath)) fail('缺少 manifest.json：' + manifestPath)
+if (!existsSync(manifestPath)) fail('Missing manifest.json: ' + manifestPath)
 let manifest
 try {
   manifest = JSON.parse(readFileSync(manifestPath, 'utf8'))
 } catch (err) {
-  fail('manifest.json 解析失败：' + (err instanceof Error ? err.message : String(err)))
+  fail('Failed to parse manifest.json: ' + (err instanceof Error ? err.message : String(err)))
 }
-if (!manifest || typeof manifest !== 'object' || Array.isArray(manifest)) fail('manifest.json 必须是一个对象')
+if (!manifest || typeof manifest !== 'object' || Array.isArray(manifest)) fail('manifest.json must be an object')
 
 const wantedMain = typeof manifest.main === 'string' ? manifest.main.replace(/\\\\/g, '/').replace(/^\\.\\//, '') : ''
 const sourceFiles = walk(ROOT)
 const entrySource = wantedMain
   ? sourceFiles.find((f) => relative(ROOT, f).replace(/\\\\/g, '/') === wantedMain)
   : ['main.tsx', 'main.ts', 'main.jsx', 'main.js'].map((name) => join(ROOT, name)).find((f) => existsSync(f))
-if (!entrySource) fail('找不到入口：manifest.main = ' + (manifest.main || '(未设置)'))
+if (!entrySource) fail('Entry point not found: manifest.main = ' + (manifest.main || '(not set)'))
 
 const stage = join(ROOT, '.plugin-build')
 const compiledDir = join(stage, 'compiled')
@@ -185,10 +185,10 @@ rmSync(stage, { recursive: true, force: true })
 mkdirSync(compiledDir, { recursive: true })
 mkdirSync(packageDir, { recursive: true })
 
-console.log('[plugin:build] 插件：' + (manifest.name || basename(ROOT)) + ' ' + (manifest.version || ''))
-console.log('[plugin:build] 目录：' + ROOT)
+console.log('[plugin:build] Plugin: ' + (manifest.name || basename(ROOT)) + ' ' + (manifest.version || ''))
+console.log('[plugin:build] Directory: ' + ROOT)
 
-// ---------- 1. 编译 ----------
+// ---------- 1. Compile ----------
 let compiledCount = 0
 for (const file of sourceFiles) {
   const rel = relative(ROOT, file).replace(/\\\\/g, '/')
@@ -203,12 +203,12 @@ for (const file of sourceFiles) {
     cpSync(file, out)
   }
 }
-console.log('[plugin:build] 编译完成：' + compiledCount + ' 个源码文件')
+console.log('[plugin:build] Compiled: ' + compiledCount + ' source files')
 
 const compiledEntry = join(compiledDir, compiledName(relative(ROOT, entrySource).replace(/\\\\/g, '/')))
-if (!existsSync(compiledEntry)) fail('编译后的入口不存在：' + compiledEntry)
+if (!existsSync(compiledEntry)) fail('Compiled entry not found: ' + compiledEntry)
 
-// ---------- 2. 构建 ----------
+// ---------- 2. Bundle ----------
 const mainOut = join(packageDir, 'main.js')
 try {
   await esbuild.build({
@@ -225,11 +225,11 @@ try {
     external: ['unyra', 'react', 'react/jsx-runtime', 'react/jsx-dev-runtime'],
   })
 } catch (err) {
-  fail('合并 main.js 失败：' + (err instanceof Error ? err.message : String(err)))
+  fail('Failed to bundle main.js: ' + (err instanceof Error ? err.message : String(err)))
 }
-console.log('[plugin:build] 构建完成：main.js ' + (statSync(mainOut).size / 1024).toFixed(1) + ' KB')
+console.log('[plugin:build] Built: main.js ' + (statSync(mainOut).size / 1024).toFixed(1) + ' KB')
 
-// ---------- 3. 打包 ----------
+// ---------- 3. Package ----------
 writeFileSync(join(packageDir, 'manifest.json'), JSON.stringify({ ...manifest, main: 'main.js' }, null, 2) + '\\n')
 const assetsDir = join(ROOT, 'assets')
 if (existsSync(assetsDir) && statSync(assetsDir).isDirectory()) {
@@ -254,8 +254,8 @@ const entries = walkAll(packageDir).map((file) => ({
   data: readFileSync(file),
 }))
 makeZip(outFile, entries)
-console.log('[plugin:build] 打包完成：' + outFile)
-console.log('[plugin:build] 共 ' + entries.length + ' 个文件，' + (statSync(outFile).size / 1024).toFixed(1) + ' KB')
+console.log('[plugin:build] Packaged: ' + outFile)
+console.log('[plugin:build] ' + entries.length + ' files, ' + (statSync(outFile).size / 1024).toFixed(1) + ' KB')
 
 rmSync(stage, { recursive: true, force: true })
 `

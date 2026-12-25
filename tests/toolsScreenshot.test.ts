@@ -14,7 +14,7 @@ describe('实用工具箱后端与原生桥 (Tools & Screenshot)', () => {
       expect(res.status).toBe(200)
       const data = await res.json()
       expect(data).toHaveProperty('ok', false)
-      expect(data).toHaveProperty('message', '录屏工具占位中')
+      expect(data).toHaveProperty('message', 'The screen recorder is a placeholder and not implemented yet')
     })
 
     it('/api/tools/capture-screen 接口返回结构符合 ScreenCaptureResult 契约', async () => {
@@ -46,7 +46,7 @@ describe('实用工具箱后端与原生桥 (Tools & Screenshot)', () => {
       const res = await bridge.tools?.startRecord?.()
       expect(res?.ok).toBe(false)
       if (res && !res.ok) {
-        expect(res.error).toContain('占位')
+        expect(res.error).toContain('placeholder')
       }
     })
 

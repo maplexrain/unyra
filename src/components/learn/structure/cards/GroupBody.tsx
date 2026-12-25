@@ -80,8 +80,8 @@ export function GroupBody({
   if (!members.length) {
     return (
       <div className="topo-group-empty">
-        把普通节点拖进来
-        <span>只做视觉归纳，不改父子关系与连线</span>
+        {t('Drag regular nodes in')}
+        <span>{t('Visual grouping only; parent-child links and edges stay untouched')}</span>
       </div>
     )
   }
@@ -121,8 +121,8 @@ export function GroupBody({
             <button
               type="button"
               className="topo-group-grip"
-              title={t('拖动调整归纳顺序')}
-              aria-label={t('拖动调整 {0} 的顺序', member.title)}
+              title={t('Drag to reorder grouping')}
+              aria-label={t('Drag to reorder {0}', member.title)}
               onPointerDown={(e) => onGripDown(e, index)}
               onPointerMove={onGripMove}
               onPointerUp={() => endDrag(true)}
@@ -142,8 +142,8 @@ export function GroupBody({
             <button
               type="button"
               className="topo-group-remove"
-              title={t('从归纳卡移除（不删除节点，也不改它的连线）')}
-              aria-label={`从归纳卡移除 ${member.title}`}
+              title={t('Remove from summary card (does not delete the node or change its connections)')}
+              aria-label={t('Remove {0} from summary card', member.title)}
               onPointerDown={(e) => e.stopPropagation()}
               onClick={(e) => {
                 e.stopPropagation()
@@ -157,7 +157,7 @@ export function GroupBody({
             data-group-member-dot={member.uuid}
             data-group-member-dot-parent={card.uuid}
             className={`topo-slot-dot topo-group-dot ${member.childCount > 0 ? 'is-filled' : ''}`}
-            title={t('从这里拉线：接的是这个被归纳节点自己的下游')}
+            title={t('Drag a link from here: connects to this embedded node\'s own downstream')}
           />
           {/* Hover tip: pops from the row's left edge, triangle pointing back to the row; read-only display, no pointer capture */}
           <div
@@ -171,8 +171,8 @@ export function GroupBody({
               <span className="topo-group-tip-title">{member.title}</span>
             </div>
             <div className="topo-group-tip-meta">
-              <span>{kindLabel(member.kind)}</span>
-              <span>· {member.childCount > 0 ? t('{0} 个下级', String(member.childCount)) : t('没有下级')}</span>
+              <span>{t(kindLabel(member.kind))}</span>
+              <span>· {member.childCount > 0 ? t('{0} children', String(member.childCount)) : t('No children')}</span>
               {created && <span>· {created}</span>}
             </div>
             {member.subtitle && <div className="topo-group-tip-sub">{member.subtitle}</div>}

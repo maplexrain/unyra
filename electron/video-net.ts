@@ -81,7 +81,7 @@ function sanitizeHeaders(raw: unknown): Record<string, string> {
 async function videoFetch(url: unknown, headers: unknown): Promise<VideoApiFetchResult> {
   const target = typeof url === 'string' ? url.trim() : ''
   // http(s) only: plugin code stands in front of this channel, so no protocol-level hole is left open
-  if (!/^https?:\/\//i.test(target)) return { ok: false, error: t('这不是可请求的地址：只支持 http(s)') }
+  if (!/^https?:\/\//i.test(target)) return { ok: false, error: t('This is not a requestable address: only http(s) is allowed') }
 
   const ac = new AbortController()
   const timer = setTimeout(() => ac.abort(), FETCH_TIMEOUT_MS)
@@ -99,7 +99,7 @@ async function videoFetch(url: unknown, headers: unknown): Promise<VideoApiFetch
     return { ok: true, status: res.status, finalUrl: res.url || target, body }
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err)
-    if (ac.signal.aborted) return { ok: false, error: t('请求超时（{0} 秒）：{1}', Math.round(FETCH_TIMEOUT_MS / 1000), msg) }
+    if (ac.signal.aborted) return { ok: false, error: t('Request timed out ({0} s): {1}', Math.round(FETCH_TIMEOUT_MS / 1000), msg) }
     return { ok: false, error: msg }
   } finally {
     clearTimeout(timer)
@@ -110,7 +110,7 @@ async function videoFetch(url: unknown, headers: unknown): Promise<VideoApiFetch
 
 function openStream(url: unknown, headers: unknown): VideoStreamOpenResult {
   const target = typeof url === 'string' ? url.trim() : ''
-  if (!/^https?:\/\//i.test(target)) return { ok: false, error: t('这不是可播放的地址：只支持 http(s)') }
+  if (!/^https?:\/\//i.test(target)) return { ok: false, error: t('This is not a playable address: only http(s) is allowed') }
   const id = putStream({ url: target, headers: sanitizeHeaders(headers) })
   // host = id (random lowercase hex); the whole target is encoded into the query string (the authority path keeps neither scheme nor port)
   return { ok: true, relayUrl: `media-relay://${id}/stream?u=${encodeURIComponent(target)}` }

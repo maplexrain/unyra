@@ -15,8 +15,7 @@ import { readLocalFile } from '../../lib/localFiles'
 import { updateNodeInStore } from './storeOps'
 import { renameFileNodeInStore } from './fileRename'
 
-const PLACEHOLDER_TITLE =
-  /^(未命名(超级文档|文件)?|新超级文档|新建超级文档|new super\s*(document|doc)?|untitled(\s|$))/i
+const PLACEHOLDER_TITLE = /^(untitled(\s|$)|new super\s*(document|doc)?)/i
 
 function superdocFileNode(store: LearnStore, nodeId: string): NodeRecord<'file'> | null {
   const node = store.nodes[nodeId]
@@ -74,18 +73,18 @@ export async function syncSuperdocFileNode(
   nodeId: string,
 ): Promise<SuperdocFileSyncResult> {
   const node = superdocFileNode(store, nodeId)
-  if (!node) return { ok: false, error: '这个节点不是超级文档文件' }
+  if (!node) return { ok: false, error: 'This node is not a super document file' }
   const ref = resolveFileUrlRef(node.data.url, { goalId: node.goalId })
-  if (!ref) return { ok: false, error: '超级文档路径解析不出来；请重新选择文件' }
+  if (!ref) return { ok: false, error: 'The super document path could not be resolved; please re-select the file' }
   const absPath = ref.kind === 'absolute' ? ref.path : userAbsPath(ref.path)
-  if (!absPath) return { ok: false, error: '找不到超级文档在磁盘上的位置' }
+  if (!absPath) return { ok: false, error: 'The super document could not be located on disk' }
 
   const read = await readLocalFile(absPath)
-  if (!read.ok) return { ok: false, error: read.error || '读取超级文档失败' }
+  if (!read.ok) return { ok: false, error: read.error || 'Failed to read the super document' }
   const html = read.content
   const hasMarker = /<meta[^>]+name=["']unyra-viewer["'][^>]*content=["']superdoc["']/i.test(html)
   if (!hasMarker && node.data.viewer !== 'superdoc') {
-    return { ok: false, error: '这个 HTML 没有 unyra-viewer=superdoc 标记' }
+    return { ok: false, error: 'This HTML has no unyra-viewer=superdoc marker' }
   }
 
   const chars = contentCharsOfHtml(html)
@@ -119,7 +118,7 @@ export async function syncSuperdocFileNode(
       if (r.warnings?.length) warnings.push(...r.warnings)
     } else {
       // A rename failure must not be treated as 'synced': the node still points at the old name, and next open will fail to find the path
-      warnings.push(`超级文档已写入，但改名没成功：${r.error}`)
+      warnings.push(`Super document was written, but renaming failed: ${r.error}`)
     }
   }
   const afterUrl = (nextStore.nodes[node.id] as NodeRecord<'file'> | undefined)?.data.url

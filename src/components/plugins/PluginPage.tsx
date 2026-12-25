@@ -29,7 +29,7 @@ class PluginPageBoundary extends Component<{ children: ReactNode }, { error: str
         <div className="m-6 flex items-start gap-2 rounded-xl border border-seal/30 bg-seal/5 p-4 text-[12px] leading-relaxed text-seal-deep">
           <TriangleAlert size={16} className="mt-0.5 shrink-0" />
           <div>
-            <div className="font-medium">{t('插件页面渲染失败')}</div>
+            <div className="font-medium">{t('This plugin page failed to render')}</div>
             <div className="mt-1 font-mono text-[11px] text-ink-soft">{this.state.error}</div>
           </div>
         </div>
@@ -49,12 +49,12 @@ export function PluginPage({ pluginId, pageId }: { pluginId: string; pageId?: st
         <div className="max-w-[420px] text-center">
           <Puzzle size={26} className="mx-auto text-ink-faint" />
           <div className="mt-3 text-[14px] font-medium text-ink-strong">
-            {plugin ? plugin.name : t('插件不存在或已删除')}
+            {plugin ? plugin.name : t('This plugin no longer exists')}
           </div>
           <p className="mt-1.5 text-[12px] leading-relaxed text-ink-faint">
             {plugin && !plugin.active
-              ? plugin.error || t('插件没有装载成功，先到「设置 → 插件」里修正入口或重新启用。')
-              : t('这个插件没有注册页面。')}
+              ? plugin.error || t('Plugin failed to load; fix its entry or re-enable it in Settings → Plugins.')
+              : t('This plugin did not register a page.')}
           </p>
         </div>
       </div>

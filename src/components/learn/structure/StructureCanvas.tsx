@@ -525,7 +525,7 @@ export const StructureCanvas = memo(function StructureCanvas({
       at?: { x: number; y: number },
       extra?: Record<string, unknown>,
     ) => {
-      if (!onCreateNode) return { error: t('当前画布没有接入创建通道') }
+      if (!onCreateNode) return { error: t('This canvas has no creation channel') }
       return onCreateNode(kind, under, at, extra)
     },
     [onCreateNode],
@@ -952,9 +952,9 @@ export const StructureCanvas = memo(function StructureCanvas({
                 <path d="M8.4 6.6c3.6.6 5.4 2 6.8 4.2M8.4 17.4c3.6-.6 5.4-2 6.8-4.2" />
               </svg>
             </div>
-            <div className="text-[12.5px] font-medium text-ink">{t('这张画布还是空的')}</div>
+            <div className="text-[12.5px] font-medium text-ink">{t('This canvas is still empty')}</div>
             <div className="max-w-[280px] text-[11px] leading-relaxed text-ink-faint">
-              {t('从顶部拖一个节点到画布上；子文档点大纲的目标项挂上')}
+              {t('Drag a node from the top onto the canvas; attach sub-documents via the outline target')}
             </div>
           </div>
         </div>

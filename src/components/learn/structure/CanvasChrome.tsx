@@ -177,8 +177,8 @@ export function CanvasLayoutMenu({
   const [open, setOpen] = useState(false)
   const rootRef = useRef<HTMLDivElement | null>(null)
   const options: Array<{ mode: LayoutMode; label: string; hint: string }> = [
-    { mode: 'folded', label: t('分层折叠'), hint: t('按层级折列，父子成组') },
-    { mode: 'dense', label: t('纯密铺'), hint: t('最短列装填，卡片更紧凑') },
+    { mode: 'folded', label: t('Layered fold'), hint: t('Fold by depth and keep parent-child groups together') },
+    { mode: 'dense', label: t('Dense pack'), hint: t('Fill the shortest column for a tighter graph') },
   ]
 
   useEffect(() => {
@@ -206,7 +206,7 @@ export function CanvasLayoutMenu({
         data-layout-menu
         aria-haspopup="menu"
         aria-expanded={open}
-        aria-label={t('排列方式：{0}', current.label)}
+        aria-label={t('Arrangement: {0}', current.label)}
         className="topo-ctrl topo-ctrl-wide shrink-0"
         onClick={() => setOpen((value) => !value)}
       >
@@ -222,7 +222,7 @@ export function CanvasLayoutMenu({
           role="menu"
           className="topo-menu absolute right-0 bottom-full z-50 mb-2 w-[224px] p-1 text-[12px] text-ink"
         >
-          <div className="px-2 pb-1 pt-1.5 text-[10px] text-ink-faint">{t('排列方式')}</div>
+          <div className="px-2 pb-1 pt-1.5 text-[10px] text-ink-faint">{t('Arrangement')}</div>
           {LAYOUT_MODES.map((optionMode) => {
             const option = options.find((item) => item.mode === optionMode) ?? options[0]
             const isActive = option.mode === mode
@@ -297,7 +297,7 @@ export function CanvasControls({
       className="topo-panel topo-controls absolute right-4 bottom-4 z-20 flex items-center gap-0.5 px-1.5 py-1 text-[11px] text-ink-soft"
     >
       <ControlButton
-        label={t('缩小')}
+        label={t('Zoom out')}
         onClick={() => {
           const cam = cameraRef.current
           const next = clampZoom(cam.zoom - 0.15, boundsOf(cards, height), view)
@@ -312,7 +312,7 @@ export function CanvasControls({
       </ControlButton>
       <span className="topo-zoom">{zoomPct}%</span>
       <ControlButton
-        label={t('放大')}
+        label={t('Zoom in')}
         onClick={() => {
           const cam = cameraRef.current
           const next = clampZoom(cam.zoom + 0.15, boundsOf(cards, height), view)
@@ -328,7 +328,7 @@ export function CanvasControls({
       </ControlButton>
       <span className="topo-sep" />
       <ControlButton
-        label={edgeStyle === 'straight' ? t('切换为曲线') : t('切换为直线')}
+        label={edgeStyle === 'straight' ? t('Switch to curves') : t('Switch to straight lines')}
         onClick={() => {
           const next = EDGE_STYLES[(EDGE_STYLES.indexOf(edgeStyle) + 1) % EDGE_STYLES.length]
           // Display-only scheme, not pushed onto the undo stack (Ctrl+Z must not pull the edge back to curved)
@@ -339,13 +339,13 @@ export function CanvasControls({
           {edgeStyle === 'straight' ? <path d="M4 18C10 18 14 6 20 6" /> : <path d="M5 19 19 5" />}
         </svg>
       </ControlButton>
-      <ControlButton label={t('撤回上一步')} disabled={!canUndo} onClick={undo}>
+      <ControlButton label={t('Undo last step')} disabled={!canUndo} onClick={undo}>
         <svg {...ICON_STROKE}>
           <path d="M9 14 4 9l5-5" />
           <path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5 5.5 5.5 0 0 1-5.5 5.5H11" />
         </svg>
       </ControlButton>
-      <ControlButton label={t('适应画布')} onClick={fit}>
+      <ControlButton label={t('Fit canvas')} onClick={fit}>
         <svg {...ICON_STROKE}>
           <path d="M8 3H5a2 2 0 0 0-2 2v3" />
           <path d="M16 3h3a2 2 0 0 1 2 2v3" />
@@ -357,13 +357,13 @@ export function CanvasControls({
       {onToggleViewMode && (
         <>
           <span className="topo-sep" />
-          <ControlButton label={t('切换为大纲树视图')} onClick={onToggleViewMode}>
+          <ControlButton label={t('Switch to outline tree view')} onClick={onToggleViewMode}>
             <FolderTree size={13} />
           </ControlButton>
         </>
       )}
       <span className="topo-sep" />
-      <ControlButton label={t('新手教学')} onClick={onOpenTour}>
+      <ControlButton label={t('Guided tour')} onClick={onOpenTour}>
         <svg {...ICON_STROKE}>
           <circle cx="12" cy="12" r="10" />
           <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3" />
@@ -488,7 +488,7 @@ export function CanvasPalette({
         className={`topo-panel topo-palette absolute bottom-4 left-4 z-20 flex ${hidden ? 'is-hidden' : ''}`}
       >
         {leading}
-        <div className="topo-palette-heading">{t('节点')}</div>
+        <div className="topo-palette-heading">{t('Nodes')}</div>
         {PALETTE_TOP.map((item) =>
           item.expandable ? (
             <div
@@ -511,8 +511,8 @@ export function CanvasPalette({
                 type="button"
                 data-palette-group={item.key}
                 aria-expanded={filesOpen}
-                aria-label={t('文件节点：展开选择')}
-                title={filesOpen ? t('收起文件节点') : t('展开文件节点')}
+                aria-label={t('File nodes: expand to choose')}
+                title={filesOpen ? t('Collapse file nodes') : t('Expand file nodes')}
                 className="topo-palette-expand"
                 onClick={(e) => {
                   e.stopPropagation()
@@ -617,7 +617,7 @@ export function CanvasPaletteGhost({
       style={{ left: paletteAt.x - size.width / 2, top: paletteAt.y - size.height / 2, width: size.width, height: size.height }}
     >
       <span className={`topo-badge shrink-0 ${toneOf(paletteKind)}`}>{paletteItemLabel(paletteKind, palettePreset ?? undefined)}</span>
-      <span className="text-ink-soft">{t('松手放下')}</span>
+      <span className="text-ink-soft">{t('Release to drop')}</span>
     </div>
   )
 }

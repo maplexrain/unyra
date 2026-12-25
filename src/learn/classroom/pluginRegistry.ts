@@ -35,20 +35,20 @@ const actions = new Map<string, { pluginId: string; def: PluginClassroomActionDe
 
 function normalizeTag(raw: unknown): string {
   const tag = typeof raw === 'string' ? raw.trim() : ''
-  if (!/^(ui-|x-)[a-z0-9-]+$/.test(tag)) throw new Error('课堂组件 tag 必须以 ui- 或 x- 开头，只含小写字母/数字/连字符')
+  if (!/^(ui-|x-)[a-z0-9-]+$/.test(tag)) throw new Error('A classroom component tag must start with ui- or x- and contain only lowercase letters, digits, and hyphens')
   return tag
 }
 
 function normalizeVerb(raw: unknown): string {
   const verb = typeof raw === 'string' ? raw.trim() : ''
-  if (!/^[a-zA-Z][a-zA-Z0-9_]*$/.test(verb)) throw new Error('课堂动作 verb 必须以字母开头，只含字母/数字/下划线')
+  if (!/^[a-zA-Z][a-zA-Z0-9_]*$/.test(verb)) throw new Error('A classroom action verb must start with a letter and contain only letters, digits, and underscores')
   return verb
 }
 
 export function registerPluginClassroomView(pluginId: string, raw: PluginClassroomViewDef): () => void {
   const tag = normalizeTag(raw.tag)
-  if (views.has(tag.toLowerCase())) throw new Error(`课堂组件 tag 重复：${tag}`)
-  if (typeof raw.component !== 'function') throw new Error('课堂组件必须提供 component React 组件')
+  if (views.has(tag.toLowerCase())) throw new Error(`Duplicate classroom component tag: ${tag}`)
+  if (typeof raw.component !== 'function') throw new Error('A classroom component must provide a component React component')
   const def: ClassroomComponentDef = {
     tag,
     name: raw.name?.trim() || tag,
@@ -56,7 +56,7 @@ export function registerPluginClassroomView(pluginId: string, raw: PluginClassro
     category: raw.category ?? 'custom',
     source: 'plugin',
     ...(raw.defaultProps ? { defaultProps: raw.defaultProps } : {}),
-    example: raw.example ?? `<${tag}>\n  <div>内容</div>\n</${tag}>`,
+    example: raw.example ?? `<${tag}>\n  <div>Content</div>\n</${tag}>`,
     component: raw.component,
   }
   views.set(tag.toLowerCase(), { pluginId, def })
@@ -67,8 +67,8 @@ export function registerPluginClassroomView(pluginId: string, raw: PluginClassro
 
 export function registerPluginClassroomAction(pluginId: string, raw: PluginClassroomActionDef): () => void {
   const verb = normalizeVerb(raw.verb)
-  if (actions.has(verb.toLowerCase())) throw new Error(`课堂动作 verb 重复：${verb}`)
-  if (typeof raw.run !== 'function') throw new Error('课堂动作必须提供 run(target, params) 函数')
+  if (actions.has(verb.toLowerCase())) throw new Error(`Duplicate classroom action verb: ${verb}`)
+  if (typeof raw.run !== 'function') throw new Error('A classroom action must provide a run(target, params) function')
   const def = { ...raw, verb }
   actions.set(verb.toLowerCase(), { pluginId, def })
   return () => {

@@ -47,9 +47,9 @@ export function GroupDispatchTip({
     >
       <div className="flex items-center gap-1.5 border-b border-line/50 px-3 py-1.5">
         <Sparkles size={12} className="shrink-0 text-seal" />
-        <span className="text-[11.5px] font-medium text-ink">{t('这条消息派给谁？')}</span>
+        <span className="text-[11.5px] font-medium text-ink">{t('Who should receive this message?')}</span>
         <span data-dispatch-countdown className="ml-auto shrink-0 tabular-nums text-[10px] text-ink-faint">
-          {t('{0} 秒后交给调度', left)}
+          {t('Hand to dispatcher in {0}s', left)}
         </span>
       </div>
       <div className="max-h-[188px] overflow-y-auto p-1">
@@ -86,7 +86,7 @@ export function GroupDispatchTip({
                 ) : null}
               </span>
               {agent.running ? (
-                <span className="shrink-0 text-[10px] text-amber-600">{t('运行中')}</span>
+                <span className="shrink-0 text-[10px] text-amber-600">{t('Running')}</span>
               ) : null}
               {i === pickIndex ? (
                 <CornerDownLeft size={12} className="shrink-0 text-ink-faint" aria-hidden="true" />
@@ -96,14 +96,14 @@ export function GroupDispatchTip({
         })}
       </div>
       <div className="flex items-center gap-1.5 border-t border-line/50 px-3 py-1">
-        <span className="text-[10px] text-ink-faint">{t('↑↓ 选择 · Enter 确认 · Esc 交给调度')}</span>
+        <span className="text-[10px] text-ink-faint">{t('↑↓ select · Enter confirm · Esc hand to dispatcher')}</span>
         <button
           type="button"
           onMouseDown={(e) => e.preventDefault()}
           onClick={onAuto}
           className="ml-auto shrink-0 rounded-md px-1.5 py-0.5 text-[10px] text-ink-faint transition hover:bg-line/30 hover:text-ink"
         >
-          {t('交给调度')}
+          {t('Hand to dispatcher')}
         </button>
       </div>
     </div>

@@ -41,6 +41,12 @@ export interface GroupTriageResult {
   confidence?: number
   /** Estimated input tokens of the dispatcher prompt for this decision (filled by the model path). */
   contextTokens?: number
+  /**
+   * Cache ledger of the dispatcher request itself: prompt tokens read from cache and total prompt
+   * tokens. Absent when the server reported no usage — the UI then says nothing instead of 0%.
+   */
+  cacheReadTokens?: number
+  inputTokens?: number
   /** Active model context window in tokens; omitted when unknown. */
   contextWindow?: number
   /** True when older group history was compressed into a summary before this call. */
@@ -163,7 +169,7 @@ export function buildGroupTriageSystemPrompt(agents: GroupTriageAgent[]): string
     '',
     'Rules:',
     '- agentId must be one of the member ids listed above; never fabricate.',
-    '- `reply` is required: exactly one natural sentence in the user\'s language that names the chosen agent and the concrete reason, e.g. "选择 导师龟：这条消息在问极限概念，导师龟负责主讲与答疑。" It is shown to the user in the delegation panel; do not output a second sentence or Markdown.',
+    '- `reply` is required: exactly one natural sentence in the user\'s language that names the chosen agent and the concrete reason, e.g. "Choose Tutor: this message asks about the limits concept; the tutor handles the lecture and Q&A." It is shown to the user in the delegation panel; do not output a second sentence or Markdown.',
     '- Match by duties: read the member duty descriptions first, then the group chat history below; custom agents also participate by their own duties — do not force built-in role names only.',
     '- Teaching / Q&A / outlines / web research / browser operations / function-plot fixes → tutor; multi-role collaboration and task dispatch → dispatcher; exam creation / grading → examiner; classroom / experiments → designer.',
     '- Use the earlier group chat to judge the current context: if inside a task thread, prefer the owner of that task; resolve pronouns and follow-ups against that history.',
@@ -302,7 +308,7 @@ async function summarizeGroupHistoryWithModel(input: {
 }): Promise<string> {
   const settings = loadAiSettings()
   if (!hasApiKey(settings)) {
-    throw new AiRequestError(`尚未配置「${activeLabel(settings)}」的 API Key，无法压缩群聊摘要`)
+    throw new AiRequestError(`API Key not configured for "${activeLabel(settings)}"; cannot summarize the group chat`)
   }
   const { provider, model } = resolveGlobal(settings)
   const transcript = input.history.map(summaryLineOf).join('\n')
@@ -468,18 +474,27 @@ export function createGroupDelegationRecord(
   target: { id: AgentProfileId; name: string },
   result: GroupTriageResult,
 ): GroupDelegationRecord {
-  const reply = triageReplyOf(result) || t('选择 {0}：由调度自动分派', target.name)
+  const reply = triageReplyOf(result) || t('Chose {0}: auto-dispatched by the scheduler', target.name)
   const contextTokens = Math.max(
     0,
     Math.round(result.contextTokens ?? estimateGroupTriageContextTokens(input)),
   )
   const contextWindow = result.contextWindow ?? safeContextWindow()
+  const measured =
+    typeof result.cacheReadTokens === 'number' &&
+    typeof result.inputTokens === 'number' &&
+    Number.isFinite(result.cacheReadTokens) &&
+    Number.isFinite(result.inputTokens) &&
+    result.inputTokens > 0
+      ? { cacheReadTokens: Math.max(0, Math.round(result.cacheReadTokens)), inputTokens: Math.round(result.inputTokens) }
+      : null
   return {
     agentId: target.id,
     ...(target.name ? { agentName: target.name } : {}),
     reply,
     contextTokens,
     ...(contextWindow ? { contextWindow } : {}),
+    ...(measured ?? {}),
     ...(result.compressed ? { compressed: true } : {}),
     ts: Date.now(),
   }
@@ -495,10 +510,12 @@ export function createGroupDelegationRecord(
 async function runGroupTriageWithModel(input: GroupTriageInput): Promise<GroupTriageResult> {
   const settings = loadAiSettings()
   if (!hasApiKey(settings)) {
-    throw new AiRequestError(`尚未配置「${activeLabel(settings)}」的 API Key，群消息调度暂不可用`)
+    throw new AiRequestError(`API Key not configured for "${activeLabel(settings)}"; group message triage is unavailable`)
   }
   const { provider, model } = resolveGlobal(settings)
   const prepared = await prepareGroupTriageMessages(input)
+  /** The dispatcher's own request usage; the notice under the routed message shows its cache rate */
+  let requested: { cacheRead: number; input: number; estimated: boolean } | null = null
   const raw = await chatCompleteWith(provider, model, {
     messages: prepared.messages,
     // Classification is a very short task: no thinking, low randomness, low output budget; json lets supporting endpoints return JSON directly.
@@ -508,16 +525,24 @@ async function runGroupTriageWithModel(input: GroupTriageInput): Promise<GroupTr
     json: true,
     signal: input.signal,
     purpose: 'other',
+    onUsage: (usage) => {
+      requested = { cacheRead: Math.max(0, usage.cacheRead), input: Math.max(0, usage.input), estimated: usage.estimated === true }
+    },
   })
   const allowedIds = input.agents.map((agent) => agent.id)
   const parsed = parseGroupTriageOutput(raw, allowedIds)
-  if (!parsed) throw new AiRequestError('群消息调度返回了无效的 JSON 结构')
+  if (!parsed) throw new AiRequestError('The group message triage returned an invalid JSON structure')
   const reply = triageReplyOf(parsed)
+  // An estimate is not a measurement: without server usage there is no hit rate, and claiming 0%
+  // would read as 'nothing was cached' — the notice shows nothing instead.
+  const usage = requested as { cacheRead: number; input: number; estimated: boolean } | null
+  const measured = usage && !usage.estimated && usage.input > 0 ? usage : null
   return {
     ...parsed,
     ...(reply ? { reply } : {}),
     contextTokens: prepared.contextTokens,
     ...(prepared.contextWindow ? { contextWindow: prepared.contextWindow } : {}),
+    ...(measured ? { cacheReadTokens: measured.cacheRead, inputTokens: measured.input } : {}),
     ...(prepared.compressed ? { compressed: true } : {}),
   }
 }
@@ -549,7 +574,7 @@ export async function triageGroupMessageWithRetry(
   let lastError: unknown
   for (let attempt = 0; attempt <= retries; attempt += 1) {
     if (input.signal?.aborted) {
-      throw lastError instanceof Error ? lastError : new AiRequestError('群消息调度已取消')
+      throw lastError instanceof Error ? lastError : new AiRequestError('Group message triage cancelled')
     }
     try {
       return await triageGroupMessage(input)
@@ -557,5 +582,5 @@ export async function triageGroupMessageWithRetry(
       lastError = err
     }
   }
-  throw lastError instanceof Error ? lastError : new AiRequestError('群消息调度失败')
+  throw lastError instanceof Error ? lastError : new AiRequestError('Group message triage failed')
 }

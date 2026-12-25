@@ -57,6 +57,18 @@ export function installBrowser(api: Record<string, unknown>, opts: SandboxOption
     wrapApi(api, 'browser.activate', (args) => browser.activate(asText(args[0]).trim()), log)
     wrapApi(api, 'browser.close', (args) => browser.close(Array.isArray(args[0]) ? (args[0].map((v) => asText(v).trim()) as string[]) : asText(args[0]).trim()), log)
 
+    // Hand the page to the person for a step only they can do (login / captcha / payment).
+    wrapApi(api, 'browser.handoff', (args) => {
+      let rec: Record<string, unknown> = {}
+      if (args[0] && typeof args[0] === 'object' && !Array.isArray(args[0])) rec = args[0] as Record<string, unknown>
+      else rec = { title: asText(args[0]), description: asText(args[1]) }
+      return browser.handoff({
+        ...(typeof rec.tabId === 'string' && rec.tabId.trim() ? { tabId: rec.tabId.trim() } : {}),
+        title: asText(rec.title),
+        description: asText(rec.description ?? rec.detail ?? rec.text),
+      })
+    }, log)
+
     wrapApi(api, 'browser.index', (args) => {
       const first = args[0]
       if (first && typeof first === 'object' && !Array.isArray(first)) {

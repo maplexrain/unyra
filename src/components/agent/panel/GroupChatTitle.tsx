@@ -25,7 +25,7 @@ export function GroupChatTitle({
 }) {
   const [renaming, setRenaming] = useState(false)
   const [draft, setDraft] = useState('')
-  const displayName = groupName?.trim() || t('群聊')
+  const displayName = groupName?.trim() || t('Group')
 
   const start = () => {
     if (!onRenameGroup) return
@@ -47,7 +47,7 @@ export function GroupChatTitle({
               autoFocus
               value={draft}
               maxLength={40}
-              aria-label={t('群聊名称')}
+              aria-label={t('Group chat name')}
               onChange={(e) => setDraft(e.target.value)}
               onFocus={(e) => e.currentTarget.select()}
               onBlur={() => commit(draft)}
@@ -67,7 +67,7 @@ export function GroupChatTitle({
               type="button"
               onClick={start}
               onDoubleClick={start}
-              title={onRenameGroup ? t('点击重命名群聊') : undefined}
+              title={onRenameGroup ? t('Click to rename group chat') : undefined}
               className="pointer-events-auto min-w-0 truncate text-left text-[14px] font-semibold text-ink"
             >
               {displayName}
@@ -76,8 +76,8 @@ export function GroupChatTitle({
           {onRenameGroup && !renaming ? (
             <button
               type="button"
-              aria-label={t('重命名群聊')}
-              title={t('重命名群聊')}
+              aria-label={t('Rename group chat')}
+              title={t('Rename group chat')}
               onClick={start}
               className="pointer-events-auto flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-ink-faint transition hover:bg-line/40 hover:text-ink"
             >

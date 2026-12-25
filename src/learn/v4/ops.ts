@@ -53,7 +53,7 @@ export function createNode(state: V4GraphSlice, input: CreateNodeInput): CreateR
   const goal = state.goals.find((g) => g.id === input.goalId)
   if (!goal) return { ok: false, error: `Goal ${input.goalId} does not exist` }
   const title = input.title.trim()
-  if (!title) return { ok: false, error: '节点标题不能为空' }
+  if (!title) return { ok: false, error: 'Node title cannot be empty' }
   const legacyAnnotations = legacyAnnotationsOf(input.data)
   const spec = getKindSpec(input.kind)
   const created = spec.createData(input.data ?? {})
@@ -212,11 +212,11 @@ type GroupOpResult = { ok: true; state: V4GraphSlice } | { ok: false; error: str
 export function addGroupMember(state: V4GraphSlice, groupId: string, memberId: string): GroupOpResult {
   const group = state.nodes[groupId]
   const member = state.nodes[memberId]
-  if (!group || group.kind !== 'group') return { ok: false, error: '归纳节点不存在' }
-  if (!member) return { ok: false, error: '要归纳的节点不存在' }
-  if (group.goalId !== member.goalId) return { ok: false, error: '跨目标不能归纳' }
-  if (member.kind === 'group') return { ok: false, error: '归纳节点不能嵌套另一个归纳节点' }
-  if (groupId === memberId) return { ok: false, error: '归纳节点不能归纳自己' }
+  if (!group || group.kind !== 'group') return { ok: false, error: 'Group node does not exist' }
+  if (!member) return { ok: false, error: 'Node to group does not exist' }
+  if (group.goalId !== member.goalId) return { ok: false, error: 'Cannot group across different goals' }
+  if (member.kind === 'group') return { ok: false, error: 'A group node cannot be nested inside another group node' }
+  if (groupId === memberId) return { ok: false, error: 'A group node cannot group itself' }
   if (state.goals.some((g) => g.rootNodeId === memberId)) {
     return { ok: false, error: 'Goal root node cannot be added to a group' }
   }
@@ -232,8 +232,8 @@ export function addGroupMember(state: V4GraphSlice, groupId: string, memberId: s
 
   const groupParents = parentsOf(state, groupId)
   const memberParents = parentsOf(state, memberId)
-  if (groupParents.length > 1) return { ok: false, error: '归纳节点有多个上级，先理顺层级再归纳' }
-  if (memberParents.length > 1) return { ok: false, error: '这个节点有多个上级，先理顺层级再归纳' }
+  if (groupParents.length > 1) return { ok: false, error: 'The group node has multiple parents; straighten the hierarchy before grouping' }
+  if (memberParents.length > 1) return { ok: false, error: 'This node has multiple parents; straighten the hierarchy before grouping' }
   if (groupParents.length && memberParents.length && groupParents[0] !== memberParents[0]) {
     return { ok: false, error: 'This node and the group node have different parents: grouping only collects siblings or parentless nodes' }
   }
@@ -256,7 +256,7 @@ export function addGroupMember(state: V4GraphSlice, groupId: string, memberId: s
   }
 
   const current = next.nodes[groupId]
-  if (!current || current.kind !== 'group') return { ok: false, error: '归纳节点不存在' }
+  if (!current || current.kind !== 'group') return { ok: false, error: 'Group node does not exist' }
   const currentGroup = current as NodeRecord<'group'>
   const currentData = currentGroup.data
   const updated: NodeRecord<'group'> = {
@@ -270,7 +270,7 @@ export function addGroupMember(state: V4GraphSlice, groupId: string, memberId: s
 /** Remove one reference from a group card; hierarchy and the removed node's edges are untouched. */
 export function removeGroupMember(state: V4GraphSlice, groupId: string, memberId: string): GroupOpResult {
   const group = state.nodes[groupId]
-  if (!group || group.kind !== 'group') return { ok: false, error: '归纳节点不存在' }
+  if (!group || group.kind !== 'group') return { ok: false, error: 'Group node does not exist' }
   const groupNode = group as NodeRecord<'group'>
   const data = groupNode.data
   if (!data.memberIds.includes(memberId)) return { ok: true, state }
@@ -295,7 +295,7 @@ export function reorderGroupMember(
   toIndex: number,
 ): GroupOpResult {
   const group = state.nodes[groupId]
-  if (!group || group.kind !== 'group') return { ok: false, error: '归纳节点不存在' }
+  if (!group || group.kind !== 'group') return { ok: false, error: 'Group node does not exist' }
   const groupNode = group as NodeRecord<'group'>
   const data = groupNode.data
   const from = data.memberIds.indexOf(memberId)
@@ -324,7 +324,7 @@ export function reorderGroupMember(
  */
 export function deleteNode(state: V4GraphSlice, id: string): DeleteResult {
   const node = state.nodes[id]
-  if (!node) return { ok: false, error: `节点 ${id} 不存在` }
+  if (!node) return { ok: false, error: `Node ${id} does not exist` }
   const snapshot = captureDeleteUndo(state, id)
 
   const nodes = { ...state.nodes }

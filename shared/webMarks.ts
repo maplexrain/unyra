@@ -263,7 +263,7 @@ export function buildSelectionScript(): string {
     '  const range = sel.getRangeAt(0);',
     '  const { nodes, full } = unyraTextMap();',
     '  const hits = unyraFindAll(full, text);',
-    '  // 选区起点在摊平文本里的绝对位置：同一个词出现好几回时，靠它认「划的是第几处」',
+    '  // Absolute start of the selection in the flattened text: when a word repeats, this identifies which occurrence is selected',
     '  let selStart = -1;',
     '  for (const n of nodes) {',
     '    if (n.node === range.startContainer) { selStart = n.start + range.startOffset; break; }',

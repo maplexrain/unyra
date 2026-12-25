@@ -81,7 +81,8 @@ function positionsByGoal(store: LearnStore, next: V4GraphSlice): Record<string, 
 function knowledgeBack(store: LearnStore, next: V4GraphSlice): Record<string, GoalKnowledgeItem[]> | undefined {
   const old = store.knowledge ?? {}
   const out: Record<string, GoalKnowledgeItem[]> = {}
-  for (const [goalId, items] of Object.entries(next.knowledge)) {
+  // `?? {}`: a slice built by hand (or by an older importer) may lack the table; that must degrade to "no knowledge", never throw
+  for (const [goalId, items] of Object.entries(next.knowledge ?? {})) {
     out[goalId] = items.map((k) => {
       const prev = old[goalId]?.find((x) => x.id === k.id)
       return { ...k, ...(prev?.updatedAt !== undefined ? { updatedAt: prev.updatedAt } : {}) }

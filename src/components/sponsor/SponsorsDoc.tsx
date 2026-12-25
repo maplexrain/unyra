@@ -43,14 +43,14 @@ export default function SponsorsDoc() {
   const handleRefresh = useCallback(() => {
     if (refreshing) return
     setRefreshing(true)
-    setNote(t('正在获取最新名单...'))
+    setNote(t('Fetching latest list...'))
     void fetchLatestSponsorsMarkdown().then((res) => {
       setRefreshing(false)
       if (res.ok) {
         setContent(res.content)
-        setNote(t('已同步最新名单'))
+        setNote(t('Latest list synced'))
       } else {
-        setNote(t('网络未连通，已显示本地缓存'))
+        setNote(t('Offline; showing local cache'))
       }
       window.setTimeout(() => setNote(null), 2500)
     })
@@ -62,14 +62,14 @@ export default function SponsorsDoc() {
     setSaving(true)
     void native()
       .saveText({
-        suggestedName: '归一-赞助者名单.md',
+        suggestedName: 'unyra-sponsors.md',
         content,
-        title: t('导出赞助者名单'),
+        title: t('Export sponsor list'),
       })
       .then((res) => {
         setSaving(false)
-        if (res.ok) setNote(t('已导出'))
-        else if (!res.canceled) setNote(res.error ?? t('导出失败'))
+        if (res.ok) setNote(t('Exported'))
+        else if (!res.canceled) setNote(res.error ?? t('Export failed'))
         if (res.ok) window.setTimeout(() => setNote(null), 1600)
       })
   }, [content, saving])
@@ -82,7 +82,7 @@ export default function SponsorsDoc() {
       <div className="flex shrink-0 items-center gap-2 border-b border-line bg-card/60 px-4 py-2">
         <Heart size={15} className="shrink-0 text-rose-500 fill-rose-500" />
         <span className="min-w-0 flex-1 truncate text-[13px] font-semibold text-ink-strong">
-          {t('赞助者名单与特别鸣谢')}
+          {t('Sponsors and special thanks')}
         </span>
         {note && <span className="shrink-0 text-[11px] text-ink-faint transition-opacity">{note}</span>}
 
@@ -91,11 +91,11 @@ export default function SponsorsDoc() {
           type="button"
           onClick={handleRefresh}
           disabled={refreshing}
-          title={t('从仓库同步最新名单')}
+          title={t('Sync latest list from repository')}
           className="flex h-7 items-center gap-1.5 rounded-md border border-line bg-card px-2.5 text-[11.5px] font-medium text-ink-soft transition hover:border-line-strong hover:bg-paper hover:text-ink disabled:opacity-50"
         >
           <RotateCw size={12} className={refreshing ? 'animate-spin text-rose-500' : ''} />
-          <span>{t('刷新')}</span>
+          <span>{t('Refresh')}</span>
         </button>
 
         {/* Export button */}
@@ -103,11 +103,11 @@ export default function SponsorsDoc() {
           type="button"
           onClick={exportDoc}
           disabled={saving}
-          title={t('导出为 .md 文件')}
+          title={t('Export as .md')}
           className="flex h-7 items-center gap-1.5 rounded-md border border-line bg-card px-2.5 text-[11.5px] font-medium text-ink-soft transition hover:border-line-strong hover:bg-paper hover:text-ink disabled:opacity-50"
         >
           <Download size={13} />
-          <span>{t('导出 Markdown')}</span>
+          <span>{t('Export Markdown')}</span>
         </button>
       </div>
 

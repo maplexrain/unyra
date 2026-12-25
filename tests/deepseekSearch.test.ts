@@ -119,13 +119,13 @@ describe('DeepSeek Search & Fetch 客户端 API 调用', () => {
     const searchRes = await callDeepSeekSearch({ query: '量子力学' }, '')
     expect('error' in searchRes).toBe(true)
     if ('error' in searchRes) {
-      expect(searchRes.error).toContain('尚未配置 DeepSeek API Key')
+      expect(searchRes.error).toContain('DeepSeek API key is not configured')
     }
 
     const fetchRes = await callDeepSeekFetch({ url: 'https://example.com' }, '')
     expect('error' in fetchRes).toBe(true)
     if ('error' in fetchRes) {
-      expect(fetchRes.error).toContain('尚未配置 DeepSeek API Key')
+      expect(fetchRes.error).toContain('DeepSeek API key is not configured')
     }
   })
 
@@ -133,7 +133,7 @@ describe('DeepSeek Search & Fetch 客户端 API 调用', () => {
     const res = await callDeepSeekSearch({ query: '   ' }, 'sk-valid-key')
     expect('error' in res).toBe(true)
     if ('error' in res) {
-      expect(res.error).toContain('query 不能为空')
+      expect(res.error).toContain('must not be empty')
     }
   })
 
@@ -141,7 +141,7 @@ describe('DeepSeek Search & Fetch 客户端 API 调用', () => {
     const res = await callDeepSeekFetch({ url: 'ftp://not-http.com' }, 'sk-valid-key')
     expect('error' in res).toBe(true)
     if ('error' in res) {
-      expect(res.error).toContain('合法的 http:// 或 https://')
+      expect(res.error).toContain('valid http:// or https://')
     }
   })
 
@@ -338,12 +338,12 @@ describe('searchForAgent 与 fetchForAgent 封装校验', () => {
     const r1 = (await searchForAgent('')) as { ok: boolean; results: unknown[]; error: string }
     expect(r1.ok).toBe(false)
     expect(Array.isArray(r1.results)).toBe(true)
-    expect(r1.error).toContain('web.search 需要有效的 query 搜索词')
+    expect(r1.error).toContain('needs a valid query')
 
     const r2 = (await searchForAgent({ query: '' })) as { ok: boolean; results: unknown[]; error: string }
     expect(r2.ok).toBe(false)
     expect(Array.isArray(r2.results)).toBe(true)
-    expect(r2.error).toContain('web.search 需要有效的 query 搜索词')
+    expect(r2.error).toContain('needs a valid query')
   })
 
   it('fetchForAgent 在 url 为空时返回结构化错误且 content 为空字符串', async () => {
@@ -351,12 +351,12 @@ describe('searchForAgent 与 fetchForAgent 封装校验', () => {
     expect(r1.ok).toBe(false)
     expect(r1.title).toBe('')
     expect(r1.content).toBe('')
-    expect(r1.error).toContain('fetch 需要有效的 url 参数')
+    expect(r1.error).toContain('needs a valid url')
 
     const r2 = (await fetchForAgent({ url: '' })) as { ok: boolean; title: string; content: string; error: string }
     expect(r2.ok).toBe(false)
     expect(r2.content).toBe('')
-    expect(r2.error).toContain('fetch 需要有效的 url 参数')
+    expect(r2.error).toContain('needs a valid url')
   })
 })
 

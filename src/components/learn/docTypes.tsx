@@ -1,4 +1,4 @@
-import { AppWindow, Bot, BookOpen, Brain, CalendarClock, ChartColumn, FilePlus, FileText, Folder, FolderOpen, Globe, GraduationCap, HardDrive, Heart, ListTree, Loader2, MonitorPlay, NotebookPen, Puzzle, Settings2, Terminal, UserRound, Users } from 'lucide-react'
+import { AppWindow, BookOpen, Brain, CalendarClock, ChartColumn, FilePlus, FileText, Folder, FolderOpen, Globe, GraduationCap, HardDrive, Heart, ListTree, Loader2, MonitorPlay, NotebookPen, Puzzle, Settings2, Terminal, UserRound, Users } from 'lucide-react'
 
 /**
  * Visual identity for document types: one icon and one color per type.
@@ -28,8 +28,6 @@ export type DocKindKey =
   | 'usage'
   | 'schedule'
   | 'mind'
-  // Single-agent settings page (kind = agentProfile): one per agent, same family as 'global agent' but a different icon
-  | 'agentProfile'
   | 'prompt'
   | 'agentTeam'
   | 'blank'
@@ -52,7 +50,6 @@ const DOC_TYPE_COLOR: Record<DocKindKey, string> = {
   usage: '#7c8698', // Blue-gray: system page (usage stats), same family and color as settings, different icon
   schedule: '#c47a3d', // Terracotta orange: schedule (time and appointments, clashing neither with vermilion exam nor amber note)
   mind: '#7c8698', // Blue-gray: system page (memory management), system-page family
-  agentProfile: '#5a7fa8', // Blue-gray leaning cyan: single-agent settings (system-page family, but one glance apart from settings: this one belongs to 'a particular agent')
   prompt: '#8a6d3b', // Earth gold: built-in prompt (read-only archive, system-facing reference material like the settings page)
   agentTeam: '#6366f1', // Indigo-purple: agent team collaboration
   blank: '#8c8c8c', // Light neutral gray: blank tab
@@ -134,8 +131,6 @@ export function DocTypeIcon({ kind, size = 11 }: { kind: DocKindKey; size?: numb
       <CalendarClock size={size} />
     ) : kind === 'mind' ? (
       <Brain size={size} />
-    ) : kind === 'agentProfile' ? (
-      <Bot size={size} />
     ) : kind === 'prompt' ? (
       <FileText size={size} />
     ) : kind === 'agentTeam' ? (

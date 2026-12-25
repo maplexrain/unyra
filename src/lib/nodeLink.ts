@@ -11,6 +11,8 @@
  * intercepted and handled.
  */
 
+import { localPathFromHref } from './localUrl'
+
 export const NODE_LINK_SCHEME = 'unyra:nodes/'
 
 /**
@@ -357,6 +359,40 @@ export function tryMarkdownPathFromEvent(event: { target: EventTarget | null }):
   return true
 }
 
+
+/* ---------- Local file links ---------- */
+
+/**
+ * Click callback registry for local file links (module level).
+ *
+ * A link whose target is an absolute file on disk (`[x](C:/Users/…/a.jpg)`) is rendered
+ * as `unyra:file/<encoded>`; the renderer intercepts the click and hands the absolute path
+ * to the registered handler (open a local tab, media preview by extension).
+ */
+let localFileHandler: ((path: string) => void) | null = null
+export function setLocalFileHandler(fn: ((path: string) => void) | null): void {
+  localFileHandler = fn
+}
+export function handleLocalFile(path: string): void {
+  localFileHandler?.(path)
+}
+
+/** Parse a local file link href; null when it is not a local path */
+export function parseLocalFileHref(href: string | null | undefined): string | null {
+  return localPathFromHref(href)
+}
+
+/** Parse a local file link from a click event and trigger it; returns whether it hit */
+export function tryLocalFileFromEvent(event: { target: EventTarget | null }): boolean {
+  const target = event.target
+  if (!(target instanceof Element)) return false
+  const anchor = target.closest('a[href^="unyra:file/"], a[href^="moji:file/"]')
+  if (!anchor) return false
+  const path = localPathFromHref(anchor.getAttribute('href'))
+  if (!path) return false
+  handleLocalFile(path)
+  return true
+}
 
 /* ---------- Superdoc jumps ---------- */
 

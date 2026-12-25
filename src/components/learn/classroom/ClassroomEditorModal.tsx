@@ -46,7 +46,7 @@ export default function ClassroomEditorModal({
       }
       const parsed = JSON.parse(text)
       if (!parsed || typeof parsed !== 'object' || !Array.isArray(parsed.scenes)) {
-        setError(t('JSON 格式不合法：缺少 scenes 数组'))
+        setError(t('Invalid JSON: missing scenes array'))
         return
       }
       const sanitized = sanitizeCourse(parsed as LessonCourse)
@@ -70,12 +70,12 @@ export default function ClassroomEditorModal({
         <div className="flex items-center justify-between px-5 py-3 border-b border-line bg-paper/60">
           <div className="flex items-center gap-2">
             <span className="text-[14px] font-bold text-ink-strong">
-              {isXml ? t('课件 DSL 编辑器 (XML)') : t('课件 DSL 编辑器 (JSON)')}
+              {isXml ? t('Lesson DSL editor (XML)') : t('Lesson DSL editor (JSON)')}
             </span>
             <span className="text-[11px] text-ink-faint">
               {isXml
-                ? t('标签语法见 lesson / scene / board / actions')
-                : t('支持直接粘贴 AI 生成的 LessonCourse 结构')}
+                ? t('Tag syntax: lesson / scene / board / actions')
+                : t('Paste an AI-generated LessonCourse structure directly')}
             </span>
           </div>
 
@@ -86,7 +86,7 @@ export default function ClassroomEditorModal({
               className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[12px] font-medium text-ink-soft hover:bg-line/60 hover:text-ink transition cursor-pointer border border-line/40"
             >
               <Copy size={13} />
-              <span>{copied ? t('已复制') : isXml ? t('复制 XML') : t('复制 JSON')}</span>
+              <span>{copied ? t('Copied') : isXml ? t('Copy XML') : t('Copy JSON')}</span>
             </button>
             <button
               type="button"
@@ -123,8 +123,8 @@ export default function ClassroomEditorModal({
         <div className="flex items-center justify-between px-5 py-3 border-t border-line bg-paper/60">
           <div className="text-[12px] text-ink-faint">
             {isXml
-              ? t('保存前会跑 XML 解析与课堂结构体检，错误会挡下')
-              : t('编辑保存后将自动通过 Sanitizer 安全清洗并重新挂载')}
+              ? t('XML parsing and course validation run before saving; errors block saving')
+              : t('After saving, content is sanitized and remounted automatically')}
           </div>
           <div className="flex items-center gap-2.5">
             <button
@@ -132,7 +132,7 @@ export default function ClassroomEditorModal({
               onClick={onClose}
               className="px-4 py-1.5 rounded-xl border border-line text-[13px] font-medium text-ink-soft hover:bg-line/50 hover:text-ink transition cursor-pointer"
             >
-              {t('取消')}
+              {t('Cancel')}
             </button>
             <button
               type="button"
@@ -140,7 +140,7 @@ export default function ClassroomEditorModal({
               className="flex items-center gap-1.5 px-4 py-1.5 rounded-xl bg-seal text-white text-[13px] font-bold hover:bg-seal-deep shadow-xs transition active:scale-95 cursor-pointer"
             >
               <Check size={15} />
-              <span>{t('应用并重新开讲')}</span>
+              <span>{t('Apply and restart lesson')}</span>
             </button>
           </div>
         </div>

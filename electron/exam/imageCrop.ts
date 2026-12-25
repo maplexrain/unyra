@@ -2,6 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { nativeImage } from 'electron'
 import { getUserDataDir } from '../storage/userData'
+import { t } from '../i18n'
 
 export interface CropRect {
   x: number
@@ -277,12 +278,12 @@ export async function rotateExamSheet(
       image = nativeImage.createFromDataURL(imagePath)
     } else {
       if (!fs.existsSync(imagePath)) {
-        return { ok: false, error: '源图片不存在: ' + imagePath }
+        return { ok: false, error: t('The source image does not exist: {0}', imagePath) }
       }
       image = nativeImage.createFromPath(imagePath)
     }
     if (image.isEmpty()) {
-      return { ok: false, error: '无法读取源图片或图片已损坏' }
+      return { ok: false, error: t("Couldn't read the source image or the image is corrupted") }
     }
 
     const norm = ((degrees % 360) + 360) % 360
@@ -320,7 +321,7 @@ export async function rotateExamSheet(
       dataUrl,
     }
   } catch (err: unknown) {
-    return { ok: false, error: `旋转图片失败: ${String(err)}` }
+    return { ok: false, error: t('Failed to rotate the image: {0}', String(err)) }
   }
 }
 
@@ -341,12 +342,12 @@ export async function previewExamCropBox(
       image = nativeImage.createFromDataURL(imagePath)
     } else {
       if (!fs.existsSync(imagePath)) {
-        return { ok: false, error: '源图片不存在: ' + imagePath }
+        return { ok: false, error: t('The source image does not exist: {0}', imagePath) }
       }
       image = nativeImage.createFromPath(imagePath)
     }
     if (image.isEmpty()) {
-      return { ok: false, error: '无法读取源图片或图片已损坏' }
+      return { ok: false, error: t("Couldn't read the source image or the image is corrupted") }
     }
 
     // Rotate the whole image first if needed (e.g. upright a landscape photo)
@@ -409,7 +410,7 @@ export async function previewExamCropBox(
       box: [ymin, xmin, ymax, xmax],
     }
   } catch (err: unknown) {
-    return { ok: false, error: `生成裁切预检图失败: ${String(err)}` }
+    return { ok: false, error: t('Failed to generate the preview crop: {0}', String(err)) }
   }
 }
 
@@ -431,12 +432,12 @@ export async function cropExamAnswerImage(
       image = nativeImage.createFromDataURL(imagePath)
     } else {
       if (!fs.existsSync(imagePath)) {
-        return { ok: false, error: '源图片不存在: ' + imagePath }
+        return { ok: false, error: t('The source image does not exist: {0}', imagePath) }
       }
       image = nativeImage.createFromPath(imagePath)
     }
     if (image.isEmpty()) {
-      return { ok: false, error: '无法读取源图片或图片已损坏' }
+      return { ok: false, error: t("Couldn't read the source image or the image is corrupted") }
     }
 
     // If rotating the whole image first was specified
@@ -455,7 +456,7 @@ export async function cropExamAnswerImage(
 
     const cropped = image.crop(rect)
     if (cropped.isEmpty()) {
-      return { ok: false, error: '裁切失败，区域为空' }
+      return { ok: false, error: t('Crop failed: the region is empty') }
     }
 
     let finalImage = cropped
@@ -488,6 +489,6 @@ export async function cropExamAnswerImage(
       dataUrl,
     }
   } catch (err: unknown) {
-    return { ok: false, error: `裁剪图片失败: ${String(err)}` }
+    return { ok: false, error: t('Failed to crop the image: {0}', String(err)) }
   }
 }

@@ -84,26 +84,26 @@ const scope = { goalId, currentNodeId: childId }
 const resolve = (p: string) => { const r = resolveDoc(st, scope, p); return r.ok ? r.value : r.message }
 const v0 = resolve('') as { node: { id: string }; kind: string }
 ok(v0.node.id === childId && v0.kind === 'teaching', '省略 path = 当前节点的教学文档', v0)
-const v1 = resolve('笔记') as { node: { id: string }; kind: string }
+const v1 = resolve('notes') as { node: { id: string }; kind: string }
 ok(v1.node.id === childId && v1.kind === 'note', '「笔记」= 当前节点的笔记文档', v1)
 const v2 = resolve('微积分') as { node: { id: string }; kind: string }
 ok(v2.node.id === rootId && v2.kind === 'teaching', '按标题找到别的节点', v2)
-const v3 = resolve('微积分/极限/笔记') as { node: { id: string }; kind: string }
+const v3 = resolve('微积分/极限/notes') as { node: { id: string }; kind: string }
 ok(v3.node.id === childId && v3.kind === 'note', '多段路径 + 文档后缀', v3)
-const v4 = resolve('#n2/笔记') as { node: { id: string }; kind: string }
+const v4 = resolve('#n2/notes') as { node: { id: string }; kind: string }
 ok(v4.node.id === childId && v4.kind === 'note', '#id 写法', v4)
-const v5 = resolve('当前/教学') as { node: { id: string }; kind: string }
+const v5 = resolve('this/teaching') as { node: { id: string }; kind: string }
 ok(v5.node.id === childId, '「当前」别名', v5)
 const bad = resolve('不存在的标题')
 ok(typeof bad === 'string' && bad.includes('微积分'), '找不到时列出候选', bad)
 ok(nodePathOf(st, goalId, childId) === '微积分/极限', 'nodePathOf', nodePathOf(st, goalId, childId))
-ok(docPathOf(st, goalId, childId, 'note') === '微积分/极限/笔记', 'docPathOf', docPathOf(st, goalId, childId, 'note'))
+ok(docPathOf(st, goalId, childId, 'note') === '微积分/极限/notes', 'docPathOf', docPathOf(st, goalId, childId, 'note'))
 ok(
-  docPathOf(st, goalId, childId, 'note', '错题本') === '微积分/极限/笔记/错题本',
+  docPathOf(st, goalId, childId, 'note', '错题本') === '微积分/极限/notes/错题本',
   'docPathOf 指名某一份笔记',
   docPathOf(st, goalId, childId, 'note', '错题本'),
 )
-const vNote = resolve('笔记/错题本') as { node: { id: string }; kind: string; note?: string }
+const vNote = resolve('notes/错题本') as { node: { id: string }; kind: string; note?: string }
 ok(
   vNote.node.id === childId && vNote.kind === 'note' && vNote.note === '错题本',
   '「笔记/名字」指到具体那一份',

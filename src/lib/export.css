@@ -380,6 +380,28 @@ body {
   border-radius: 8px;
 }
 
+/*
+ * Illustrations keep their document form in the export: centered block plus the small name line
+ * underneath (the shell/caption are added by lib/staticView at hydration time).
+ */
+.note-preview .moji-static-imgwrap.moji-static-figure {
+  display: block;
+  margin: 1.05em auto 1.15em;
+  text-align: center;
+}
+.note-preview .moji-static-figure img {
+  display: block;
+  margin: 0 auto;
+}
+.note-preview .moji-static-caption {
+  display: block;
+  margin-top: 0.42em;
+  color: var(--color-ink-faint);
+  font-size: 0.78em;
+  line-height: 1.55;
+  text-align: center;
+}
+
 .note-preview svg {
   max-width: 100%;
 }

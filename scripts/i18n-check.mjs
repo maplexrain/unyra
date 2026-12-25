@@ -4,14 +4,17 @@
  *
  *   node scripts/i18n-check.mjs
  *
+ * 英文是源码原文，中文是译文：字典在 src/i18n/zh，键是英文原文、值是中文。
+ *
  * Four output sections:
- *   [conflict]   the same key translated differently across dictionary shards (later overwrites
- *                earlier on merge; needs human adjudication)
+ *   [conflict]   the same English key translated differently across dictionary shards (later
+ *                overwrites earlier on merge; needs human adjudication)
  *   [orphan]     keys in the dictionary but not found in code (mostly a mistyped key, or code
  *                changed later without syncing the dictionary)
- *   [unwrapped]  Chinese string literals still in the UI directories (components / lib / electron)
- *                — the list of copy to wire up; a line already wrapped in t( does not count (that
- *                is the t() argument itself)
+ *   [unwrapped]  Chinese string literals still in the UI directories (components / lib /
+ *                electron) — the list of copy that never entered the dictionary and therefore
+ *                still shows Chinese in every language; a line already wrapped in t( does not
+ *                count (that is the t() argument itself)
  *   [review]     Chinese leftovers in src/learn, src/ai, src/agent, src/user — these directories
  *                hold many prompts sent to the model (not translated); only file counts are listed
  *                for manual review.
@@ -45,16 +48,16 @@ function stripComments(src) {
   return src.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:'"\\])\/\/[^\n]*/g, '$1')
 }
 
-/* ---------- 1. Read the dictionary (one entry per line: key: value, or key: value,) ---------- */
+/* ---------- 1. Read the dictionary (one entry per line: 'English key': '中文值',) ---------- */
 
-const dictDir = join(SRC, 'i18n', 'en')
-const byKey = new Map() // key -> Map(shard file -> English value)
+const dictDir = join(SRC, 'i18n', 'zh')
+const byKey = new Map() // English key -> Map(shard file -> Chinese value)
 const conflicts = new Set()
 
-const LINE_RE = /^(?:'([^']*)'|"([^"]*)"|([^:'"][^:]*?))\s*:\s*('([^']*)'|"([^"]*)")\s*,?\s*$/
+const LINE_RE = /^(?:'((?:\\.|[^'])*)'|"((?:\\.|[^"])*)"|([^:'"][^:]*?))\s*:\s*('((?:\\.|[^'])*)'|"((?:\\.|[^"])*)")\s*,?\s*$/
 
 for (const f of walk(dictDir)) {
-  const rel = relToRoot(f).replace('src/i18n/en/', '')
+  const rel = relToRoot(f).replace('src/i18n/zh/', '')
   for (const raw of readFileSync(f, 'utf8').split('\n')) {
     const line = raw.trim()
     if (!line || line.startsWith('//') || line.startsWith('/*') || line.startsWith('*')) continue
@@ -62,7 +65,8 @@ for (const f of walk(dictDir)) {
     if (!m) continue
     const key = (m[1] ?? m[2] ?? m[3])?.trim()
     const value = m[5] ?? m[6] ?? ''
-    if (!key || !CJK.test(key)) continue
+    // 键是英文原文；只收「值里真的有中文」的条目，跳过未翻译或纯英文值
+    if (!key || CJK.test(key) || !CJK.test(value)) continue
     let perFile = byKey.get(key)
     if (!perFile) byKey.set(key, (perFile = new Map()))
     const prev = perFile.get(rel)
@@ -81,11 +85,11 @@ const corpus = srcFiles.map((f) => readFileSync(f, 'utf8')).join('\n')
 const corpusElectron = electronFiles.map((f) => readFileSync(f, 'utf8')).join('\n')
 
 /**
- * Keys composed at runtime: the code only holds a template (e.g. 导师人格 · {0}), so the
+ * Keys composed at runtime: the code only holds a template (e.g. Tutor persona · Concise), so the
  * expanded string is never searchable. They are not mistyped and are exempt from reconciliation;
  * register new keys of this kind here.
  */
-const RUNTIME_COMPOSED = new Set(['导师人格 · 简洁导师', '导师人格 · 标准导师', '导师人格 · ADHD 导师'])
+const RUNTIME_COMPOSED = new Set()
 
 const orphans = [...byKey.keys()].filter(
   (k) => !RUNTIME_COMPOSED.has(k) && !corpus.includes(k) && !corpusElectron.includes(k),
@@ -129,7 +133,7 @@ review.sort((a, b) => b.count - a.count)
 
 const p = (s) => process.stdout.write(s + '\n')
 
-p('== i18n 对账 ==')
+p('== i18n 对账（英文原文即键 / 中文为译文）==')
 p(`字典键总数: ${byKey.size}`)
 
 if (conflicts.size) {
@@ -146,7 +150,7 @@ if (orphans.length) {
   if (orphans.length > 60) p(`  …还有 ${orphans.length - 60} 个`)
 } else p('\n[orphan] 无')
 
-p(`\n[unwrapped] 界面目录待接入 ${unwrapped.length} 个文件:`)
+p(`\n[unwrapped] 界面目录里中文没走 t() 的文件 ${unwrapped.length} 个:`)
 for (const u of unwrapped.slice(0, 60)) {
   p(`  ${u.count}\t${u.file}`)
   for (const s of u.samples) p(`        ${s}`)
@@ -155,4 +159,4 @@ if (unwrapped.length > 60) p(`  …还有 ${unwrapped.length - 60} 个文件`)
 
 p(`\n[review] 逻辑目录残留（多为发给模型的提示词，人工过目）${review.length} 个文件:`)
 for (const r of review.slice(0, 40)) p(`  ${r.count}\t${r.file}`)
-if (review.length > 40) p(`  …还有 ${review.length - 40} 个文件`)
+if (review.length > 40) p(`  …还有 ${review.length - 40} 个`)

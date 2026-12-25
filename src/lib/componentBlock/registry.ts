@@ -79,268 +79,266 @@ export const BUILTIN_DOC_COMPONENTS: DocumentComponentDef[] = [
   {
     id: 'notice',
     tag: 'Notice',
-    name: '带眉标的提示框',
-    description: '核心结论 / 易错警示 / 思考锚点（支持 warn|seal|ok|sky 语义色）',
+    name: 'Eyebrow callout',
+    description: 'Key conclusion / pitfall warning / thinking anchor (warn|seal|ok|sky semantic colors)',
     category: 'callout',
     source: 'builtin',
     markdown: ['title', 'describe'],
     attrs: [
-      { name: 'type', description: '色系：warn(警示/易错) | seal(强调/核心) | ok(正确/定理) | sky(说明/思考)', default: 'seal' },
-      { name: 'title', description: '顶部眉标标题（亦可用 #title 插槽传递）' },
+      { name: 'type', description: 'Color tone: warn (pitfall warning) | seal (emphasis/core) | ok (correct/theorem) | sky (note/thinking)', default: 'seal' },
+      { name: 'title', description: 'Top eyebrow title (can also be passed via the #title slot)' },
     ],
     slots: [
-      { name: 'title', description: '顶部状态圆点右侧的眉标标题' },
-      { name: 'describe', description: '卡片正文说明（支持内联 Markdown 与 LaTeX 公式）' },
+      { name: 'title', description: 'Eyebrow title to the right of the status dot' },
+      { name: 'describe', description: 'Card body copy (supports inline Markdown and LaTeX formulas)' },
     ],
     example: `<Notice type="warn">
-  <div #title>易错陷阱 · 边界条件</div>
-  <div #describe>当分母趋近于 0 时，不能直接代入求值，必须先通过因式分解消去零因子。</div>
+  <div #title>Common pitfall · boundary condition</div>
+  <div #describe>When the denominator approaches 0, do not substitute directly; cancel the zero factor by factoring first.</div>
 </Notice>`,
   },
   {
     id: 'compare',
     tag: 'Compare',
-    name: '双栏概念交锋 / 正误辨析',
-    description: '左右双栏网格对比，直观辨析常见直觉误区与严谨定义',
+    name: 'Two-column concept contrast',
+    description: 'Side-by-side grid contrasting common intuitions with rigorous definitions',
     category: 'layout',
     source: 'builtin',
     markdown: ['left', 'right', 'content'],
     slots: [
-      { name: 'left', description: '左栏卡片（属性支持 title, badge, type；也可嵌套 #title / #content）' },
-      { name: 'right', description: '右栏卡片（属性支持 title, badge, type；也可嵌套 #title / #content）' },
+      { name: 'left', description: 'Left column card (attrs: title, badge, type; may nest #title / #content)' },
+      { name: 'right', description: 'Right column card (attrs: title, badge, type; may nest #title / #content)' },
     ],
     example: `<Compare>
-  <div #left title="直觉误区" badge="常见错误" type="warn">认为导数等于 0 的点一定是极值点。</div>
-  <div #right title="严格定义" badge="正确认知" type="ok">驻点只是极值点的候选人，需检验两侧是否变号。</div>
+  <div #left title="Common misconception" badge="Common error" type="warn">A point where the derivative equals 0 is not necessarily an extremum.</div>
+  <div #right title="Rigorous definition" badge="Correct view" type="ok">A stationary point is only a candidate extremum; check whether the sign changes on either side.</div>
 </Compare>`,
   },
   {
     id: 'formula',
     tag: 'Formula',
-    name: '定理 / 核心公式解剖卡',
-    description: '上半部居中大号公式表达式，下半部多栏拆解每项物理/数学含义',
+    name: 'Theorem / core formula anatomy',
+    description: 'Large centered formula on top with multi-column breakdown of each term below',
     category: 'formula',
     source: 'builtin',
     markdown: ['item'],
     math: ['expr'],
     attrs: [
-      { name: 'title', description: '公式或定理名称' },
-      { name: 'expr', description: '核心数学表达式' },
+      { name: 'title', description: 'Formula or theorem name' },
+      { name: 'expr', description: 'Core mathematical expression' },
     ],
     slots: [
-      { name: 'title', description: '公式名称' },
-      { name: 'expr', description: '核心表达式' },
-      { name: 'item', description: '拆解项（属性 name 表示项名称，tone 表示强调色）' },
+      { name: 'title', description: 'Formula name' },
+      { name: 'expr', description: 'Core expression' },
+      { name: 'item', description: 'Breakdown item (attr name = term name, tone = emphasis color)' },
     ],
-    example: `<Formula title="贝叶斯定理" expr="P(A|B) = [ P(B|A) · P(A) ] / P(B)">
-  <div #item name="P(A|B) 后验概率" tone="seal">看到新证据 B 后对事件 A 发生概率的修正认知。</div>
-  <div #item name="P(B|A) 似然度">假定 A 成立前提下观察到现象 B 的可能性。</div>
-  <div #item name="P(A) 先验概率">在未见新证据前对 A 的历史初始判断。</div>
+    example: `<Formula title="Bayes' theorem" expr="P(A|B) = [ P(B|A) · P(A) ] / P(B)">
+  <div #item name="P(A|B) posterior probability" tone="seal">The revised probability of event A after seeing the new evidence B.</div>
+  <div #item name="P(B|A) likelihood">The probability of observing B assuming A holds.</div>
+  <div #item name="P(A) prior probability">The historical initial judgment of A before seeing the new evidence.</div>
 </Formula>`,
   },
   {
     id: 'steps',
     tag: 'Steps',
-    name: '带贯穿引导线的步骤轴',
-    description: '纵向推导过程 / 解题 SOP / 演进阶段，序号圆圈压在线上',
+    name: 'Guided step rail',
+    description: 'Vertical derivations, solution SOPs, or evolution stages with numbered circles on a rail',
     category: 'timeline',
     source: 'builtin',
     markdown: ['step'],
     slots: [
-      { name: 'step', description: '步骤项（属性 title 为步骤标题，num 为序号）' },
+      { name: 'step', description: 'Step item (attr title = step title, num = sequence number)' },
     ],
     example: `<Steps>
-  <div #step title="定位系统边界与研究对象">明确把哪个物体隔离出来，圈出所有受力来源。</div>
-  <div #step title="建立正交坐标系并正交分解">沿加速度方向建立 x 轴并投影受力。</div>
-  <div #step title="联立平衡方程或牛二定律求解">分别列出 ΣFx = ma 与 ΣFy = 0 求解。</div>
+  <div #step title="Define the system boundary and the studied object">Isolate the object in question and list all sources of force.</div>
+  <div #step title="Set up an orthogonal coordinate system and decompose">Place the x-axis along the acceleration direction and project the forces.</div>
+  <div #step title="Solve with equilibrium equations or Newton's second law">Write ΣFx = ma and ΣFy = 0 and solve.</div>
 </Steps>`,
   },
   {
     id: 'pipeline',
     tag: 'Pipeline',
-    name: '横向机制推导链',
-    description: '横向机制推导流与状态机转化序列，卡片之间带推进箭头',
+    name: 'Horizontal mechanism chain',
+    description: 'Horizontal mechanism flow or state-machine sequence with arrows between cards',
     category: 'timeline',
     source: 'builtin',
     markdown: ['stage'],
     slots: [
-      { name: 'stage', description: '阶段卡片（属性 label 为阶段标号，title 为标题，tone 为状态色）' },
+      { name: 'stage', description: 'Stage card (attr label = stage label, title = title, tone = status color)' },
     ],
     example: `<Pipeline>
-  <div #stage label="STAGE 01" title="源码输入">字符流读入内存</div>
-  <div #stage label="STAGE 02" title="词法与语法分析" tone="seal">生成抽象语法树 AST</div>
-  <div #stage label="STAGE 03" title="目标代码生成" tone="ok">输出机器指令序列</div>
+  <div #stage label="STAGE 01" title="Source input">Character stream read into memory</div>
+  <div #stage label="STAGE 02" title="Lexing and parsing" tone="seal">Build the abstract syntax tree (AST)</div>
+  <div #stage label="STAGE 03" title="Target code generation" tone="ok">Emit the machine instruction sequence</div>
 </Pipeline>`,
   },
   {
     id: 'stat',
     tag: 'Stat',
-    name: '关键指标 / 参数看板',
-    description: '顶栏分类标签，中间大号 tabular-nums 数据，底栏一句话解读',
+    name: 'Key metrics / parameter board',
+    description: 'Category label on top, large tabular-nums value in the middle, one-line reading at the bottom',
     category: 'data',
     source: 'builtin',
     markdown: ['item'],
     slots: [
-      { name: 'item', description: '指标卡片（属性 label 为分类名称，value 为数值，tone 为强调色）' },
+      { name: 'item', description: 'Metric card (attr label = category name, value = number, tone = emphasis color)' },
     ],
     example: `<Stat>
-  <div #item label="时间复杂度（平均）" value="O(n log n)" tone="seal">分治递归的最优平衡点</div>
-  <div #item label="最坏退化情况" value="O(n²)" tone="warn">基准值每次选到极值</div>
-  <div #item label="原地空间开销" value="O(log n)" tone="ok">仅消耗递归调用栈深度</div>
+  <div #item label="Time complexity (average)" value="O(n log n)" tone="seal">Optimal balance point of divide-and-conquer recursion</div>
+  <div #item label="Worst-case degradation" value="O(n²)" tone="warn">The pivot turns out to be an extreme element each time</div>
+  <div #item label="In-place space overhead" value="O(log n)" tone="ok">Only the recursion stack depth</div>
 </Stat>`,
   },
   {
     id: 'concept',
     tag: 'Concept',
-    name: '词典式术语名片',
-    description: '词条名 + 英文对照 + 领域标签 + 一句话本质定义',
+    name: 'Dictionary term card',
+    description: 'Term + English equivalent + field tag + one-line essence',
     category: 'callout',
     source: 'builtin',
     markdown: ['describe'],
     slots: [
-      { name: 'term', description: '概念词条名' },
-      { name: 'en', description: '英文对照或外文原名' },
-      { name: 'tag', description: '所属学科或领域徽章' },
-      { name: 'describe', description: '本质定义与核心特征阐述' },
+      { name: 'term', description: 'Concept term name' },
+      { name: 'en', description: 'English equivalent or original foreign term' },
+      { name: 'tag', description: 'Subject or field badge' },
+      { name: 'describe', description: 'Essential definition and core characteristics' },
     ],
     example: `<Concept>
-  <div #term>熵增定律</div>
+  <div #term>Entropy growth law</div>
   <div #en>Law of Increasing Entropy · ΔS ≥ 0</div>
-  <div #tag>热力学第二定律</div>
-  <div #describe>在孤立系统中，热量总是自发地从高温流向低温，系统的微观无序度永远不会自发减少。</div>
+  <div #tag>Second law of thermodynamics</div>
+  <div #describe>In an isolated system, heat always flows spontaneously from hot to cold; the microscopic disorder of the system never decreases spontaneously.</div>
 </Concept>`,
   },
   {
     id: 'breakdown',
     tag: 'Breakdown',
-    name: '分段式构成条',
-    description: '比例拆解 / 时间分配 / 内存布局（彩色拼接进度条 + 底部图例）',
+    name: 'Segmented composition bar',
+    description: 'Share breakdown, time allocation, or memory layout (colored bar with legend below)',
     category: 'data',
     source: 'builtin',
     markdown: [],
     attrs: [
-      { name: 'title', description: '构成条标题' },
-      { name: 'total', description: '总量标注文案，如「总计 100%」' },
+      { name: 'title', description: 'Composition bar title' },
+      { name: 'total', description: 'Total label text, e.g. "Total 100%"' },
     ],
     slots: [
-      { name: 'item', description: '构成项（属性 label 为分类名，value 为百分比，tone 为色调）' },
+      { name: 'item', description: 'Composition item (attr label = category name, value = percentage, tone = color)' },
     ],
-    example: `<Breakdown title="训练显存占用构成" total="总计 100%">
-  <div #item label="优化器状态" value="55%" tone="seal"></div>
-  <div #item label="激活值缓存" value="25%" tone="ok"></div>
-  <div #item label="模型权重" value="20%" tone="warn"></div>
+    example: `<Breakdown title="Training GPU memory breakdown" total="Total 100%">
+  <div #item label="Optimizer state" value="55%" tone="seal"></div>
+  <div #item label="Activation cache" value="25%" tone="ok"></div>
+  <div #item label="Model weights" value="20%" tone="warn"></div>
 </Breakdown>`,
   },
   {
     id: 'quiz',
     tag: 'Quiz',
-    name: '随堂微测 / 自检折叠卡',
-    description: '上方设问，下方带可交互点击展开的思路与答案解析',
+    name: 'In-class quiz / self-check card',
+    description: 'Question on top with expandable reasoning and answer below',
     category: 'quiz',
     source: 'builtin',
     markdown: ['question', 'answer'],
     slots: [
-      { name: 'title', description: '小测标题（默认「快问快答 · 概念自检」）' },
-      { name: 'question', description: '设问题目正文' },
-      { name: 'answer', description: '答案与推导思路揭晓' },
+      { name: 'title', description: 'Quiz title (defaults to "Quick check · Concept self-test")' },
+      { name: 'question', description: 'Question body' },
+      { name: 'answer', description: 'Answer and reasoning revealed on expand' },
     ],
     example: `<Quiz>
-  <div #title>快问快答 · 概念自检</div>
-  <div #question>如果将单摆的摆球质量增加一倍，其固有周期 $T$ 会如何变化？</div>
-  <div #answer>保持不变。周期 $T = 2\\pi\\sqrt{L/g}$ 仅由摆长与重力加速度决定，与摆球质量无关。</div>
+  <div #title>Quick check · Concept self-test</div>
+  <div #question>If the pendulum bob mass doubles, how does its natural period $T$ change?</div>
+  <div #answer>It stays unchanged. The period $T = 2\\pi\\sqrt{L/g}$ depends only on the pendulum length and gravity, not on the bob mass.</div>
 </Quiz>`,
   },
   /* ---------- 6 built-in visual components migrated from the original Markdown fences ---------- */
   {
     id: 'plot',
     tag: 'Plot',
-    name: '函数图像',
+    name: 'Function plot',
     description:
-      '函数、参数曲线、极坐标、散点、向量与隐函数的矢量图。标签体用 #插槽声明坐标轴、曲线与标注；' +
-      '旧文档里直接写 JSON 的写法仍然兼容。乘号写 *，开方写 sqrt(x)，表达式不要包 $。' +
-      '可用函数：sin / cos / tan / asin / acos / atan / exp / log / ln / log10 / sqrt / nthRoot / abs / floor / ceil / round / sign / min / max；常量 pi、e。',
+      'Vector plots for functions, parametric curves, polar curves, scatter, vectors, and implicit curves. Body declares axes, curves, and labels with #slots; legacy JSON bodies remain compatible. Use * for multiplication, sqrt(x) for roots; do not wrap expressions in $. Available functions: sin / cos / tan / asin / acos / atan / exp / log / ln / log10 / sqrt / nthRoot / abs / floor / ceil / round / sign / min / max; constants pi, e.',
     category: 'data',
     source: 'builtin',
     builtinFence: 'plot',
     payload:
-      '标签体只写 #插槽：可选 #title、#xAxis、#yAxis、多条 #fn / #parametric / #polar / #points / #vector / #implicit、多条 #annotation。' +
-      '曲线标签的正文写表达式（参数曲线也可用 x/y 属性）；不要包 ```plot 围栏，不要写整段 JSON。' +
-      '表达式用 sin(x)、cos(x)、sqrt(x) 这类函数写法，不要写 LaTeX（不要写 \\sin、\\frac）。',
+      'The body holds only #slots: optional #title, #xAxis, #yAxis, multiple #fn / #parametric / #polar / #points / #vector / #implicit, and multiple #annotation. ' +
+      'Curve slot bodies hold the expression (parametric curves may also use x/y attrs); do not wrap in a ```plot fence and do not write a whole JSON block. ' +
+      'Expressions use function syntax like sin(x), cos(x), sqrt(x); do not write LaTeX (no \\sin, \\frac).',
     attrs: [
-      { name: 'title', description: '可选；图标题（也可写 #title 插槽）' },
-      { name: 'height', description: '可选；图像高度（px）' },
-      { name: 'width', description: '可选；图像宽度（px）' },
-      { name: 'grid', description: '可选；true/false 是否显示网格' },
-      { name: 'disableZoom', description: '可选；true/false 是否禁用缩放' },
-      { name: 'xDomain', description: '可选；没有 #xAxis 时直接写 x 轴范围，如 "-5,5"' },
-      { name: 'yDomain', description: '可选；没有 #yAxis 时直接写 y 轴范围，如 "-1,10"' },
+      { name: 'title', description: 'Optional; plot title (can also be passed via the #title slot)' },
+      { name: 'height', description: 'Optional; plot height in px' },
+      { name: 'width', description: 'Optional; plot width in px' },
+      { name: 'grid', description: 'Optional; true/false whether to show the grid' },
+      { name: 'disableZoom', description: 'Optional; true/false whether to disable zoom' },
+      { name: 'xDomain', description: 'Optional; without #xAxis, write the x-axis range directly, e.g. "-5,5"' },
+      { name: 'yDomain', description: 'Optional; without #yAxis, write the y-axis range directly, e.g. "-1,10"' },
     ],
     slots: [
-      { name: 'title', description: '图标题；正文写标题文字' },
-      { name: 'xAxis', description: 'x 轴；attrs: domain="[min,max]" label="x" type="linear|log" invert position' },
-      { name: 'yAxis', description: 'y 轴；attrs: domain="[min,max]" label="y" type="linear|log" invert position' },
+      { name: 'title', description: 'Plot title; body holds the title text' },
+      { name: 'xAxis', description: 'x axis; attrs: domain="[min,max]" label="x" type="linear|log" invert position' },
+      { name: 'yAxis', description: 'y axis; attrs: domain="[min,max]" label="y" type="linear|log" invert position' },
       {
         name: 'fn',
         description:
-          '函数曲线；正文写表达式（如 x^2）。attrs: color、range="[a,b]"、nSamples、derivative="2*x"、derivativeAt="1"、graphType',
+          'Function curve; body holds the expression (e.g. x^2). attrs: color, range="[a,b]", nSamples, derivative="2*x", derivativeAt="1", graphType',
       },
       {
         name: 'parametric',
         description:
-          '参数曲线；attrs: x="cos(t)" y="sin(t)"（也可在正文写 x=…; y=…）、range="[a,b]"、color、graphType',
+          'Parametric curve; attrs: x="cos(t)" y="sin(t)" (body may also write x=…; y=…), range="[a,b]", color, graphType',
       },
-      { name: 'polar', description: '极坐标曲线；正文写 r 表达式，或 attrs.r="1+cos(theta)"；attrs: range、color、graphType' },
-      { name: 'points', description: '散点；attrs.points="1,1;2,4;3,9"（或正文写点列）、color、graphType' },
-      { name: 'vector', description: '向量；attrs.vector="1,2" offset="0,0"、color、graphType' },
-      { name: 'implicit', description: '隐函数；正文写方程（如 x^2+y^2=1），或 attrs.expr；attrs: color、graphType' },
-      { name: 'curve', description: '通用曲线插槽：用 attrs.type 选 fn/parametric/polar/points/vector/implicit' },
-      { name: 'annotation', description: '图上的文字标注；attrs.x、attrs.y，正文写标注文字' },
+      { name: 'polar', description: 'Polar curve; body holds the r expression, or attrs.r="1+cos(theta)"; attrs: range, color, graphType' },
+      { name: 'points', description: 'Scatter; attrs.points="1,1;2,4;3,9" (or body holds the point list), color, graphType' },
+      { name: 'vector', description: 'Vector; attrs.vector="1,2" offset="0,0", color, graphType' },
+      { name: 'implicit', description: 'Implicit function; body holds the equation (e.g. x^2+y^2=1), or attrs.expr; attrs: color, graphType' },
+      { name: 'curve', description: 'Generic curve slot: use attrs.type to pick fn/parametric/polar/points/vector/implicit' },
+      { name: 'annotation', description: 'Text annotation on the plot; attrs.x, attrs.y, body holds the annotation text' },
     ],
-    example: `<Plot title="正弦曲线与切线" height="360">
+    example: `<Plot title="Sine curve and tangent" height="360">
   <div #xAxis domain="-6.28,6.28" label="x"></div>
   <div #yAxis domain="-2,2" label="y"></div>
   <div #fn derivative="cos(x)" derivativeAt="0">sin(x)</div>
-  <div #annotation x="1.57" y="1">峰值 (pi/2, 1)</div>
+  <div #annotation x="1.57" y="1">Peak (pi/2, 1)</div>
 </Plot>`,
   },
   {
     id: 'chart',
     tag: 'Chart',
-    name: '图表',
-    description: 'Mermaid 矢量图：flowchart / sequenceDiagram / stateDiagram-v2 / classDiagram / erDiagram / gantt / pie。',
+    name: 'Chart',
+    description: 'Mermaid vector diagrams: flowchart / sequenceDiagram / stateDiagram-v2 / classDiagram / erDiagram / gantt / pie.',
     category: 'data',
     source: 'builtin',
     builtinFence: 'mermaid',
-    payload: '标签体直接写 Mermaid 源码；不要包 ```mermaid 围栏。单图 ≤8 节点，竖排 TD 不超过 6 节。',
+    payload: 'Write the Mermaid source directly in the body; do not wrap in a ```mermaid fence. One diagram: ≤8 nodes; a vertical TD flow has at most 6 stages.',
     example: `<Chart>
 flowchart LR
-  A[输入] --> B[处理]
-  B --> C[输出]
+  A[Input] --> B[Process]
+  B --> C[Output]
 </Chart>`,
   },
   {
     id: 'aiqa',
     tag: 'AIQA',
-    name: 'AI 问答考察',
-    description: '随文 AI 考察卡：固定开场问题 + 考官 system 设定，学习者在卡片里追问。',
+    name: 'AI Q&A assessment',
+    description: 'Inline AI assessment card: fixed opening question plus examiner system prompt; learners follow up in the card.',
     category: 'quiz',
     source: 'builtin',
     builtinFence: 'aiqa',
-    payload: '标签体写两行：`- system: 考官角色、考察目标与引导策略`，`- question: 卡片首行的固定问题`。',
+    payload: 'Write two lines in the body: `- system: examiner role, assessment goal, and guidance strategy`, `- question: the fixed opening question on the first line of the card`.',
     example: `<AIQA>
-- system: 你是经验丰富的计算机体系结构老师，依次考察虚拟地址转换、TLB 命中率与缺页中断，范围仅限内存管理核心概念。
-- question: 请简单叙述从虚拟地址到物理地址的转换过程。
+- system: You are an experienced computer architecture instructor. Assess virtual address translation, TLB hit rate, and page faults in turn; stay within core memory management concepts.
+- question: Briefly describe the translation from a virtual address to a physical address.
 </AIQA>`,
   },
   {
     id: 'videos',
     tag: 'Videos',
-    name: '视频选集链路',
-    description: '把视频节点的选集范围嵌进文档；点击条目跳到对应视频章节。',
+    name: 'Video episode chain',
+    description: "Embed a video node's episode range in the document; click an entry to jump to that video chapter.",
     category: 'data',
     source: 'builtin',
     builtinFence: 'videos',
-    payload: '标签体两行：第一行视频节点 UUID（可用 {{uuid}} 模板）；第二行选集范围（如 1-20, 23, 29-30 或 all）。',
+    payload: 'The body holds two lines: the first is the video node UUID ({{uuid}} template allowed); the second is the episode range (e.g. 1-20, 23, 29-30 or all).',
     example: `<Videos>
 {{videoNodeUUID}}
 1-20, 23, 29-30
@@ -349,37 +347,37 @@ flowchart LR
   {
     id: 'quote',
     tag: 'Quote',
-    name: '原文引用',
-    description: '引用本地文件的指定行段并做行列高亮 / 批注；说明文字与引用指令可混排。',
+    name: 'Source quote',
+    description: 'Quote a line range from a local file with line/column highlighting or notes; prose and quote directives can mix.',
     category: 'callout',
     source: 'builtin',
     builtinFence: 'quote',
     payload:
-      '标签体写说明文字与引用行：`@文件路径(行范围){ mark(r1:c1, r2:c2) / comment(r, 注解) }`；' +
-      '非 @ 行按普通说明显示，行号从 1 开始闭区间。',
+      'The body holds explanatory prose and quote directives: `@file.path(line range){ mark(r1:c1, r2:c2) / comment(r, note) }`; ' +
+      'non-@ lines render as ordinary prose; line numbers are 1-based closed intervals.',
     example: `<Quote>
-这段代码的关键在状态更新顺序：
+The key in this code is the state update order:
 @E:/demo/index.html(10-34){
   mark(15:5, 16:7)
-  comment(22, 先读后写会覆盖旧值)
+  comment(22, Read-then-write overwrites the old value)
 }
 </Quote>`,
   },
   {
     id: 'pisc',
     tag: 'Pisc',
-    name: '参数化可交互仿真',
-    description: 'Canvas 上运行一段受限 JS 的参数化仿真卡；适合物理 / 算法 / 数学的“调参看变化”。',
+    name: 'Parameterized interactive simulation',
+    description: 'Parameterized simulation running restricted JS on a canvas; great for tweaking parameters in physics, algorithms, and math.',
     category: 'data',
     source: 'builtin',
     builtinFence: 'pisc',
     payload:
-      '标签体直接写 JS，函数体只使用注入的 `card`（640x360 Canvas）；禁止 window/document/网络/本地存储，' +
-      '禁止 emoji；用 card.addEventListener 监听 pointer/click；返回清理函数或 card.onDestroy。',
+      'Write JS directly in the body; the function body may use only the injected `card` (640x360 Canvas). window/document/network/local storage are forbidden; ' +
+      'no emoji. Use card.addEventListener to listen for pointer/click; return a cleanup function or card.onDestroy.',
     attrs: [
-      { name: 'title', description: '可选标题，显示在卡片顶部' },
+      { name: 'title', description: 'Optional title shown at the top of the card' },
     ],
-    example: `<Pisc title="简谐振动">
+    example: `<Pisc title="Simple harmonic motion">
 const ctx = card.getContext('2d')
 let t = 0
 function frame() {
@@ -431,7 +429,7 @@ function toDocumentComponent(record: {
     id: record.id,
     tag: String(raw.tag ?? record.id),
     name: String(raw.name ?? raw.tag ?? record.id),
-    description: String(raw.description ?? '外部注册教学组件'),
+    description: String(raw.description ?? t('Externally registered component')),
     category: category && ['callout', 'layout', 'formula', 'timeline', 'data', 'quiz', 'custom'].includes(category)
       ? category
       : 'custom',
@@ -440,7 +438,7 @@ function toDocumentComponent(record: {
     attrs: (raw.attrs ?? []) as ComponentAttrMeta[],
     ...(Array.isArray(raw.markdown) ? { markdown: raw.markdown.map(String) } : { markdown: ['describe'] }),
     ...(Array.isArray(raw.math) ? { math: raw.math.map(String) } : {}),
-    example: String(raw.example ?? `<${String(raw.tag ?? record.id)}>\n  <div #describe>外部组件内容</div>\n</${String(raw.tag ?? record.id)}>`),
+    example: String(raw.example ?? `<${String(raw.tag ?? record.id)}>\n  <div #describe>${t('External component content')}</div>\n</${String(raw.tag ?? record.id)}>`),
     component: typeof raw.component === 'function' ? raw.component : undefined,
     file: record.file,
     createdAt: record.loadedAt,
@@ -543,11 +541,11 @@ export async function registerDocumentComponent(
   def: RegisterDocumentComponentInput,
 ): Promise<{ ok: boolean; component?: DocumentComponentDef; file?: string; error?: string }> {
   const tag = def.tag.trim()
-  if (!tag) return { ok: false, error: '组件标签 tag 不能为空' }
+  if (!tag) return { ok: false, error: t('Component tag must not be empty') }
   const id = (def.id?.trim() || tag.toLowerCase()).replace(/[^a-zA-Z0-9_-]/g, '_')
 
   if (BUILTIN_DOC_COMPONENTS.some((b) => b.id === id || b.tag.toLowerCase() === tag.toLowerCase())) {
-    return { ok: false, error: `不能覆盖内置组件: ${id}` }
+    return { ok: false, error: t('Cannot overwrite built-in component: {0}', id) }
   }
 
   const existing = getDocumentComponent(id)
@@ -555,7 +553,7 @@ export async function registerDocumentComponent(
     id,
     tag,
     name: def.name.trim() || tag,
-    description: def.description.trim() || '外部注册教学组件',
+    description: def.description.trim() || t('Externally registered component'),
     category: def.category || 'custom',
     slots: def.slots ?? existing?.slots,
     attrs: def.attrs || existing?.attrs || [],
@@ -584,17 +582,17 @@ export async function updateDocumentComponent(
   id: string,
   patch: UpdateDocumentComponentPatch,
 ): Promise<{ ok: boolean; component?: DocumentComponentDef; file?: string; error?: string }> {
-  if (!id) return { ok: false, error: '缺少组件 id' }
+  if (!id) return { ok: false, error: t('Missing component id') }
   if (BUILTIN_DOC_COMPONENTS.some((b) => b.id === id)) {
-    return { ok: false, error: '内置组件不允许直接修改' }
+    return { ok: false, error: t('Built-in components cannot be modified directly') }
   }
 
   const current = getDocumentComponent(id)
   if (!current || current.source !== 'external') {
-    return { ok: false, error: `未找到外部组件: ${id}` }
+    return { ok: false, error: t('External component not found: {0}', id) }
   }
   if (!patch.source && current.component) {
-    return { ok: false, error: '这个组件使用 React component，更新请直接传 source（TSX 源码）' }
+    return { ok: false, error: t('This component uses a React component; pass source (TSX source) directly when updating') }
   }
 
   const merged = {
@@ -620,12 +618,12 @@ export async function updateDocumentComponent(
 
 /** Delete an external document component: remove the corresponding TSX file under doc-design/ */
 export async function deleteDocumentComponent(id: string): Promise<{ ok: boolean; error?: string }> {
-  if (!id) return { ok: false, error: '缺少组件 id' }
+  if (!id) return { ok: false, error: t('Missing component id') }
   if (BUILTIN_DOC_COMPONENTS.some((b) => b.id === id)) {
-    return { ok: false, error: '内置组件不允许删除' }
+    return { ok: false, error: t('Built-in components cannot be deleted') }
   }
   const record = getExternalModule('doc-component', id)
-  if (!record) return { ok: false, error: `未找到外部组件: ${id}` }
+  if (!record) return { ok: false, error: t('External component not found: {0}', id) }
   return deleteExternalModuleFile(record.fileName)
 }
 
@@ -647,7 +645,7 @@ export async function createDocumentComponentFile(): Promise<{
   return registerDocumentComponent({
     id: seed,
     tag: `Custom${suffix}`,
-    name: t('未命名文档组件'),
-    description: t('直接编辑这个 TSX 文件里的 tag / name / description / component；保存后自动热更新。'),
+    name: t('Untitled document component'),
+    description: t('Edit tag / name / description / component directly in this TSX file; hot-reloads on save.'),
   })
 }

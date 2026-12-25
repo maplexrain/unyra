@@ -15,14 +15,14 @@ export interface TintSwatch {
 }
 
 export const TINT_PALETTE: TintSwatch[] = [
-  { name: 'default', label: '默认（随分支）', light: '#a8432f', dark: '#d4745c' },
-  { name: '竹青', label: '竹青', light: '#059669', dark: '#34d399' },
-  { name: '黛蓝', label: '黛蓝', light: '#2563eb', dark: '#60a5fa' },
-  { name: '琥珀', label: '琥珀', light: '#d97706', dark: '#fbbf24' },
-  { name: '紫棠', label: '紫棠', light: '#9333ea', dark: '#c084fc' },
-  { name: '丹砂', label: '丹砂', light: '#e11d48', dark: '#fb7185' },
-  { name: '松石', label: '松石', light: '#0d9488', dark: '#2dd4bf' },
-  { name: '墨灰', label: '墨灰', light: '#6e665b', dark: '#a8a29e' },
+  { name: 'default', label: 'Default (follows branch)', light: '#a8432f', dark: '#d4745c' },
+  { name: 'bamboo', label: 'Bamboo green', light: '#059669', dark: '#34d399' },
+  { name: 'indigo', label: 'Indigo blue', light: '#2563eb', dark: '#60a5fa' },
+  { name: 'amber', label: 'Amber', light: '#d97706', dark: '#fbbf24' },
+  { name: 'plum', label: 'Plum', light: '#9333ea', dark: '#c084fc' },
+  { name: 'cinnabar', label: 'Cinnabar', light: '#e11d48', dark: '#fb7185' },
+  { name: 'teal', label: 'Turquoise', light: '#0d9488', dark: '#2dd4bf' },
+  { name: 'charcoal', label: 'Ink gray', light: '#6e665b', dark: '#a8a29e' },
 ]
 
 const TINT_NAMES = new Set(TINT_PALETTE.map((t) => t.name))

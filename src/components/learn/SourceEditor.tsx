@@ -84,10 +84,10 @@ const skipFoldAnim = Annotation.define<boolean>()
 const externalDocSync = Annotation.define<boolean>()
 
 const STATE_TEXT: Record<SaveState, string> = {
-  saved: '已保存',
-  dirty: '未保存',
-  saving: '保存中…',
-  error: '保存失败',
+  saved: 'Saved',
+  dirty: 'Unsaved',
+  saving: 'Saving…',
+  error: 'Save failed',
 }
 
 const STATE_TONE: Record<SaveState, string> = {
@@ -292,13 +292,13 @@ export default function SourceEditor({
   const runSync = useCallback(
     async (force = false): Promise<SyncResult> => {
       if (!bridgeActionsRef.current.onSync) {
-        return { ok: false, message: t('当前文件不支持同步') }
+        return { ok: false, message: t('Sync is not supported for this file') }
       }
       setSyncing(true)
       try {
         return await bridgeActionsRef.current.onSync(force)
       } catch {
-        return { ok: false, message: t('同步失败') }
+        return { ok: false, message: t('Sync failed') }
       } finally {
         setSyncing(false)
       }
@@ -383,7 +383,7 @@ export default function SourceEditor({
               const el = document.createElement('span')
               el.className = `cm-fold-marker ${open ? 'cm-fold-marker-open' : 'cm-fold-marker-folded'}`
               el.setAttribute('aria-hidden', 'true')
-              el.setAttribute('title', t(open ? '折叠代码块' : '展开代码块'))
+              el.setAttribute('title', t(open ? 'Collapse code block' : 'Expand code block'))
               el.innerHTML =
                 '<svg class="cm-fold-chevron" width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6 4l4 4-4 4" /></svg>'
               return el
@@ -897,16 +897,16 @@ export default function SourceEditor({
             onMouseDown={(event) => event.preventDefault()}
             onClick={() => void handleFormat()}
             disabled={formatting}
-            title={t('格式化源码 (Shift+Alt+F)')}
+            title={t('Format source (Shift+Alt+F)')}
             className="pointer-events-auto mr-auto flex h-[18px] items-center gap-1 rounded border border-line/60 bg-paper/60 px-1.5 text-[10.5px] text-ink-soft transition hover:border-line-strong hover:bg-line/30 hover:text-ink disabled:opacity-50"
           >
             {formatting ? <Loader2 size={10} className="animate-spin" /> : <AlignLeft size={10} />}
-            {formatting ? t('格式化中…') : t('格式化')}
+            {formatting ? t('Formatting…') : t('Format')}
           </button>
         )}
         {formatNote && (
           <span className={formatNote.tone === 'warn' ? 'mr-1 text-warn-deep' : 'mr-1 text-ink-faint'}>
-            {formatNote.text}
+            {t(formatNote.text)}
           </span>
         )}
         {onSync && (
@@ -915,12 +915,12 @@ export default function SourceEditor({
             onMouseDown={(event) => event.preventDefault()}
             onClick={() => void runSync(false)}
             disabled={syncing}
-            title={t('从磁盘重新载入当前文件（:sync；:sync! 丢弃未保存改动）')}
-            aria-label={t('同步当前文件')}
+            title={t('Reload current file from disk (:sync; :sync! discards unsaved changes)')}
+            aria-label={t('Sync current file')}
             className="pointer-events-auto flex h-[18px] items-center gap-1 rounded border border-line/60 bg-paper/60 px-1.5 text-[10.5px] text-ink-soft transition hover:border-line-strong hover:bg-line/30 hover:text-ink disabled:opacity-50"
           >
             {syncing ? <Loader2 size={10} className="animate-spin" /> : <RefreshCw size={10} />}
-            {syncing ? t('同步中…') : t('同步')}
+            {syncing ? t('Syncing…') : t('Sync')}
           </button>
         )}
         {vimActive && (
@@ -929,7 +929,7 @@ export default function SourceEditor({
             <span className="h-3 w-px bg-line-strong/60" />
           </>
         )}
-        <span className="tabular-nums">{t('{0} 字', chars)}</span>
+        <span className="tabular-nums">{t('{0} characters', chars)}</span>
         <span className="h-3 w-px bg-line-strong/60" />
         <span
           className={STATE_TONE[state]}

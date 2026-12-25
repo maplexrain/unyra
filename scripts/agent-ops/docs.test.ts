@@ -267,6 +267,7 @@ export async function apiNameTests() {
     'exam.delete': '{}',
     'userInfo.get': '',
     'userInfo.update': "{ nickname: '探针用户' }",
+    'userInfo.setAvatar': "'@files/avatar.png'",
     'reading.get': "''",
     'reading.list': '',
     'reading.day': "''",

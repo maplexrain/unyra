@@ -21,7 +21,7 @@ export function WorkMenu({ sessions, onOpen }: { sessions: WorkSession[]; onOpen
         className="flex items-center gap-1 rounded-lg px-2 py-1 text-[11.5px] text-ink-soft transition hover:bg-line/50 hover:text-ink-strong"
       >
         <Bot size={13} />
-        <span>{t('工作 {0}', sessions.length)}</span>
+        <span>{t('Work {0}', sessions.length)}</span>
         <ChevronUp size={12} className={open ? '' : 'rotate-180'} />
       </button>
       {open ? (
@@ -51,7 +51,7 @@ export function WorkMenu({ sessions, onOpen }: { sessions: WorkSession[]; onOpen
                   <span className="truncate">{w.name}</span>
                 </span>
                 <span className="truncate text-[10.5px] text-ink-faint">
-                  {t('{0} 次任务', w.runs)}
+                  {t('{0} runs', w.runs)}
                   {w.lastDelivery ? ' · ' + w.lastDelivery.slice(0, 80) : ''}
                 </span>
               </button>

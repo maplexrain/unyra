@@ -64,7 +64,7 @@ const PAGE_FETCH_FN =
 export function registerLogIpc(): void {
   rpcMain.handle('web:logs', (_e, wcId: number, opts: unknown): WebLogsResult => {
     const buf = logBuffers.get(Number(wcId))
-    if (!buf) return { error: '这一页签的日志缓冲不在了（页签已关）——api.browser.tabs() 换个活页签' }
+    if (!buf) return { error: 'The log buffer for this tab is gone (the tab is closed) — use api.browser.tabs() to pick an active tab' }
     return queryWebLogs(buf, sanitizeLogsQuery(opts))
   })
 
@@ -72,10 +72,10 @@ export function registerLogIpc(): void {
     'web:logDetail',
     async (_e, wcId: number, seq: number, opts: unknown): Promise<WebLogDetailResult> => {
       const buf = logBuffers.get(Number(wcId))
-      if (!buf) return { error: '这一页签的日志缓冲不在了（页签已关）' }
+      if (!buf) return { error: 'The log buffer for this tab is gone (the tab is closed)' }
       const detail = webLogDetail(buf, Number(seq))
       if (!detail) {
-        return { error: '缓冲里没有这条（太旧被挤掉了，或条目号不对）——api.browser.logs 重拿现行清单' }
+        return { error: 'No such entry in the buffer (evicted as too old, or the entry number is wrong) — call api.browser.logs to get the current list' }
       }
       // Return the body as stored in the buffer; if too short, query the page once more live (after buffer eviction it cannot be retrieved; best effort)
       const maxBody = (() => {
@@ -129,7 +129,7 @@ export function registerLogIpc(): void {
 
   rpcMain.handle('web:record', (_e, wcId: number, action: string, opts: unknown): WebRecordResult => {
     const buf = logBuffers.get(Number(wcId))
-    if (!buf) return { error: '这一页签的日志缓冲不在了（页签已关）——api.browser.tabs() 换个活页签' }
+    if (!buf) return { error: 'The log buffer for this tab is gone (the tab is closed) — use api.browser.tabs() to pick an active tab' }
     if (action === 'start') {
       const since = buf.nextSeq - 1
       recMarks.set(wcId, since)
@@ -138,25 +138,25 @@ export function registerLogIpc(): void {
     if (action === 'stop') {
       const mark = recMarks.get(wcId)
       if (mark === undefined) {
-        return { error: '这个页签没有进行中的录制——先 browser.record(tabId, "start") 起录' }
+        return { error: 'No recording is in progress for this tab — start with browser.record(tabId, "start")' }
       }
       recMarks.delete(wcId)
       return { ...queryWebLogs(buf, { ...sanitizeLogsQuery(opts), afterSeq: mark }), action: 'stop' as const }
     }
-    return { error: 'record 的动作只有 "start" / "stop"' }
+    return { error: 'record accepts only the "start" / "stop" action' }
   })
 
   rpcMain.handle(
     'web:pageFetch',
     async (_e, wcId: number, raw: unknown): Promise<WebPageFetchResult> => {
       const wc = guestOf(wcId)
-      if (!wc) return { error: '这一页签的网页已经不在了' }
+      if (!wc) return { error: 'The web page for this tab is no longer available' }
       const req = (raw ?? {}) as WebPageFetchReq
       let spec: WebFetchSpec
       if (typeof req.reqId === 'number' && Number.isFinite(req.reqId)) {
         const entry = logBuffers.get(wcId)?.network.find((e) => e.seq === req.reqId)
         if (!entry) {
-          return { error: '缓冲里没有这条网络请求（太旧被挤掉了，或条目号不对）——api.browser.logs 重拿现行清单' }
+          return { error: 'No such network request in the buffer (evicted as too old, or the entry number is wrong) — call api.browser.logs to get the current list' }
         }
         const headers = {
           ...replayHeadersOf(entry.headers),
@@ -173,7 +173,7 @@ export function registerLogIpc(): void {
       } else {
         const url = typeof req.url === 'string' ? req.url.trim() : ''
         if (!/^https?:\/\//i.test(url)) {
-          return { error: '要给 http(s) 网址，或 { reqId }（网络清单里的条目号）来重放页面发过的请求' }
+          return { error: 'Provide an http(s) URL, or { reqId } (an entry number from the network list) to replay a request the page made' }
         }
         spec = {
           url,
@@ -197,11 +197,11 @@ export function registerLogIpc(): void {
           spec.timeoutMs + 10_000,
         )
         if (r.exceptionDetails) {
-          return { error: '页面里请求失败：' + (r.exceptionDetails.exception?.description ?? '未知异常').slice(0, 300) }
+          return { error: 'The in-page request failed: ' + (r.exceptionDetails.exception?.description ?? 'unknown exception').slice(0, 300) }
         }
         const v = r.result?.value
         if (!v || (typeof v.status !== 'number' && !v.error)) {
-          return { error: '页面里请求失败：拿不到响应' }
+          return { error: 'The in-page request failed: no response obtained' }
         }
         /*
          * **Request-level failures do not throw**: when no response is obtained (CSP/CORS/timeout/abort),
@@ -217,8 +217,8 @@ export function registerLogIpc(): void {
             status: 0,
             failed: true,
             reason: timedOut
-              ? '超时：' + Math.round(spec.timeoutMs / 1000) + 's 内页面没回来（fetch 被中止）'
-              : '页面里请求失败：' + reason + '——同源 API 没这个问题；跨域要过页面自己的 CORS/CSP',
+              ? 'Timed out: no response within ' + Math.round(spec.timeoutMs / 1000) + 's (fetch aborted)'
+              : 'The in-page request failed: ' + reason + ' — same-origin APIs have no such issue; cross-origin requests must pass the page\'s own CORS/CSP',
           }
         }
         const maxBody = typeof req.maxBody === 'number' && Number.isFinite(req.maxBody)
@@ -246,17 +246,17 @@ export function registerLogIpc(): void {
           ...(body
             ? { body, ...(body.length < text.length - offset || nextOffset !== undefined ? { bodyTruncated: true } : {}) }
             : pastEnd
-              ? { note: 'offset 已越过响应末尾（全文共 ' + text.length + ' 字符）——没有更多内容了' }
+              ? { note: 'The offset is past the end of the response (total ' + text.length + ' characters) — no more content' }
               : text.length
-                ? { note: '响应不是文本类，不回内容' }
+                ? { note: 'The response is not textual; no content returned' }
                 : {}),
           ...(text.length ? { chars: v.textBytes ?? text.length, ...(offset ? { offset } : {}), ...(nextOffset !== undefined ? { nextOffset } : {}) } : {}),
           ...(replayBounced
-            ? { note: '重放拿到 ' + v.status + '：捕获的请求头可能含一次性签名（x-client-transaction-id 之类）已过期——回 UI 重新触发一次同样的操作拿新 reqId，或直接用网址直发让页面自己带头' }
+            ? { note: 'Replay returned ' + v.status + ': the captured request headers may contain one-time signatures (such as x-client-transaction-id) that have expired — re-trigger the same action in the UI to get a fresh reqId, or send the request directly by URL and let the page attach its own headers' }
             : {}),
         }
       } catch (err) {
-        return { error: err instanceof Error ? err.message : '页面请求失败' }
+        return { error: err instanceof Error ? err.message : 'The page request failed' }
       }
     },
   )
@@ -266,7 +266,7 @@ export function registerLogIpc(): void {
   // the agent cannot pass free JS. Poll every 250ms until satisfied or timeout; the timeout receipt carries the current page state (url) for deciding the next step.
   rpcMain.handle('web:waitFor', async (_e, wcId: number, raw: unknown): Promise<WebWaitResult> => {
     const wc = guestOf(wcId)
-    if (!wc) return { error: '这一页签的网页已经不在了' }
+    if (!wc) return { error: 'The web page for this tab is no longer available' }
     const req = (raw ?? {}) as WebWaitReq
     const selector = typeof req.selector === 'string' && req.selector.trim() ? req.selector.trim() : undefined
     const text = typeof req.text === 'string' && req.text.trim() ? req.text.trim() : undefined
@@ -278,7 +278,7 @@ export function registerLogIpc(): void {
     if (urlIncludes) predicates.push('url')
     if (req.networkIdle === true) predicates.push('networkIdle')
     if (!predicates.length) {
-      return { error: '要给至少一个等待条件：{ selector } / { text } / { urlIncludes } / { networkIdle: true } / { load: true }' }
+      return { error: 'Provide at least one wait condition: { selector } / { text } / { urlIncludes } / { networkIdle: true } / { load: true }' }
     }
     const timeoutMs =
       typeof req.timeoutMs === 'number' && Number.isFinite(req.timeoutMs)
@@ -327,8 +327,8 @@ export function registerLogIpc(): void {
       if (Date.now() >= deadline) {
         return {
           error:
-            '等了 ' + timeoutMs + 'ms 条件没满足（' + predicates.join(' / ') + '）——页面当前在 ' + wc.getURL() +
-            '：把条件放宽（比如先 scroll 再等 text）、拉长 timeoutMs，或改用截图看页面到底长什么样',
+            'Wait timed out after ' + timeoutMs + 'ms without satisfying the condition (' + predicates.join(' / ') + ') — the page is currently at ' + wc.getURL() +
+            ': loosen the condition (e.g. scroll first, then wait for text), increase timeoutMs, or use a screenshot to see what the page looks like',
         }
       }
       await new Promise((r) => setTimeout(r, 250))

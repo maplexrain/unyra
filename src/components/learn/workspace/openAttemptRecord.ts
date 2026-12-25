@@ -23,12 +23,12 @@ export function openAttemptRecordInTab(args: {
   const { store, attemptId, openTab, onToast } = args
   const node = getNodeOfKind(store, attemptNodeId(attemptId), 'file')
   if (!node) {
-    onToast(t('这次作答的记录文件还没生成：交卷后会写出来'))
+    onToast(t('Attempt record not generated yet: it will be written after submission'))
     return
   }
   const abs = localPathOfFileNode(store, node)
   if (!abs) {
-    onToast(t('作答记录还没有落到磁盘上，稍等一下再点'))
+    onToast(t('Attempt record is not on disk yet; wait a moment and try again'))
     return
   }
   openTab({ kind: 'local', path: abs, title: node.title, fileNodeId: node.id, goalId: node.goalId })

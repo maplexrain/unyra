@@ -3,6 +3,7 @@ import katex from 'katex'
 import { expandClassroomComponents } from '../../../learn/classroom/components'
 import { mountComponentAnimations, runAnimeAnimation } from '../../../learn/classroom/animations'
 import { Sparkles } from 'lucide-react'
+import { t } from '../../../i18n'
 
 export type PreviewStageTheme = 'dark' | 'light' | 'paper' | 'acrylic'
 
@@ -207,7 +208,7 @@ export default function ClassroomComponentPreview({
 
         <div className="absolute top-2 right-2 z-10 flex items-center gap-1 px-2 py-0.5 rounded-full bg-black/55 backdrop-blur-md border border-white/10 text-[10px] font-medium text-slate-300">
           <Sparkles size={10} className="text-seal" />
-          <span>实时预览</span>
+          <span>{t('Live preview')}</span>
         </div>
 
         <div

@@ -18,9 +18,9 @@ describe('Agent 策略：按 Agent、按层', () => {
   it('导师龟的旧人格 / 文档格式迁成 role / work 两层策略，并保留选中项', () => {
     const settings = normalizeAgentSettings({ persona: 'adhd', docFormat: 'markdown' })
     const strategies = settings.profiles?.tutor?.strategies
-    expect(strategies?.role[0]?.label).toBe('导师人格')
+    expect(strategies?.role[0]?.label).toBe('Tutor persona')
     expect(strategies?.role[0]?.selected).toBe('adhd')
-    expect(strategies?.work[0]?.label).toBe('文档格式')
+    expect(strategies?.work[0]?.label).toBe('Document format')
     expect(strategies?.work[0]?.selected).toBe('markdown')
     // Built-in options remain, and the injected text comes from the selected one
     expect(strategyPromptOf(settings.profiles?.tutor, 'role')).toContain('ADHD')
@@ -70,9 +70,9 @@ describe('Agent 策略：按 Agent、按层', () => {
     expect(role?.label).toBe('导师人格')
     expect(role?.options[0]).toMatchObject({
       id: 'standard',
-      label: '标准导师',
-      short: '标准',
-      description: '耐心的讲解者',
+      label: 'Standard Tutor',
+      short: 'Standard',
+      description: 'A patient explainer',
     })
     expect(role?.options[0]?.instruction).toContain('[Tutor persona · Standard | Patient explainer]')
     expect(role?.options[1]).toMatchObject({ id: 'mine', label: '自定义', instruction: '自定义指令' })

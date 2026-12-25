@@ -131,8 +131,8 @@ export function useVideoStudy({
         setRelayUrl(url)
         setTranscript(src.transcript ?? null)
         if (src.transcript) setTranscriptNote(null)
-        else if (src.transcriptError) setTranscriptNote(t('字幕获取失败：{0}', src.transcriptError))
-        else setTranscriptNote(t('这条来源没有字幕：需要登录的平台，请到「设置 → 插件」的插件配置里填好凭据后重试。'))
+        else if (src.transcriptError) setTranscriptNote(t('Failed to fetch subtitles: {0}', src.transcriptError))
+        else setTranscriptNote(t('This source has no subtitles: for login-required platforms, fill in credentials under Settings → Plugins and retry.'))
         setCurrentMs(0)
         currentSourceRef.current = text
         setCurrentSource(text)

@@ -12,7 +12,7 @@ export function MessageTags({ tags, className = '' }: { tags?: string[]; classNa
   return (
     <span
       data-message-tags
-      aria-label={t('消息标签')}
+      aria-label={t('Message tags')}
       className={'inline-flex min-w-0 max-w-full flex-wrap items-center gap-1 ' + className}
     >
       {list.map((tag) => (

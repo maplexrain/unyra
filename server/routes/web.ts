@@ -16,7 +16,7 @@ webRouter.post('/fetch', async (c) => {
  */
 webRouter.get('/proxy', async (c) => {
   const targetUrl = c.req.query('url')
-  if (!targetUrl) return c.text('缺少目标地址 ?url=', 400)
+  if (!targetUrl) return c.text('Missing target address: ?url=', 400)
 
   const blocked = webUrlBlockReason(targetUrl)
   if (blocked) return c.text(blocked, 403)
@@ -58,6 +58,6 @@ webRouter.get('/proxy', async (c) => {
     })
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err)
-    return c.text(`网页抓取失败: ${msg}`, 502)
+    return c.text(`Web fetch failed: ${msg}`, 502)
   }
 })

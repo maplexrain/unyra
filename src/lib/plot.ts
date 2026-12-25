@@ -63,13 +63,13 @@ function plotReserve(raw: string): string {
  */
 export function plotBlock(source: string, ctx: FenceRenderContext): string {
   const raw = source.trim()
-  if (!raw) return plotFallback(t('函数图像内容为空'), source, ctx)
-  if (PLOT_FORBIDDEN.test(raw)) return plotFallback(t('函数图像表达式含有不被允许的内容'), source, ctx)
+  if (!raw) return plotFallback(t('The plot is empty'), source, ctx)
+  if (PLOT_FORBIDDEN.test(raw)) return plotFallback(t('The plot expression contains disallowed content'), source, ctx)
   // Encode with encodeURIComponent before putting in the attribute, so quotes/newlines in JSON don't fight HTML escaping
   return (
     `<div class="moji-plot" data-plot="${ctx.attr(raw)}">` +
     `<div class="moji-plot-stage" style="${plotReserve(raw)}"></div>` +
-    `<div class="moji-plot-hint">${t('正在绘制函数图像…')}</div>` +
+    `<div class="moji-plot-hint">${t('Drawing the plot...')}</div>` +
     `</div>`
   )
 }
@@ -126,7 +126,7 @@ function loadPlot(): Promise<PlotFn | null> {
       .then((m) => {
         const fn = resolvePlotFn(m)
         if (fn) cached = fn
-        else lastError = t('函数图像组件的导出形态异常')
+        else lastError = t('The plot library has an unexpected export shape')
         return fn
       })
       .catch((err) => {
@@ -202,7 +202,7 @@ function hydrateOne(el: HTMLElement): (() => void) | null {
     options = null
   }
   if (!options || !Array.isArray(options.data) || options.data.length === 0) {
-    fail(el, stage, t('函数图像格式不正确（需要一段含 data 的 JSON）'), raw)
+    fail(el, stage, t('The plot is malformed (a JSON object with data is required)'), raw)
     return null
   }
   const opts = options
@@ -240,7 +240,7 @@ function hydrateOne(el: HTMLElement): (() => void) | null {
         timer = window.setTimeout(() => void render(), wait)
         return
       }
-      fail(el, stage, lastError ? t('函数图像组件加载失败：{0}', lastError) : t('函数图像组件加载失败'), raw)
+      fail(el, stage, lastError ? t('Failed to load the plot library: {0}', lastError) : t('Failed to load the plot library'), raw)
       return
     }
     const height =
@@ -257,7 +257,7 @@ function hydrateOne(el: HTMLElement): (() => void) | null {
        * is added here.
        */
       if (!hasDrawableLine(stage)) {
-        fail(el, stage, t('函数图像没有画出可见曲线：表达式在绘图区间内没有取值（定义域外、分母为零，或变量名不是 x）。请检查表达式与 xAxis / yAxis 的区间'), raw)
+        fail(el, stage, t('The plot drew no visible curve: the expression has no value over the plotted range (outside its domain, division by zero, or the variable is not x). Check the expression and the xAxis / yAxis range'), raw)
         return
       }
       // The placeholder row is an **estimate** (see plotReserve in lib/markdown): after draw, swap to the real height.
@@ -280,9 +280,9 @@ function hydrateOne(el: HTMLElement): (() => void) | null {
        * at all. The console still keeps a copy (with stack); the card shows one plain
        * sentence + the raw error.
        */
-      console.warn('函数图像绘制失败', err)
+      console.warn('[plot] Plot rendering failed:', err)
       const detail = err instanceof Error ? `${err.name}: ${err.message}` : String(err)
-      fail(el, stage, t('函数图像绘制失败：{0}', detail), raw)
+      fail(el, stage, t('Plotting failed: {0}', detail), raw)
     }
   }
 
@@ -457,7 +457,7 @@ function fixButton(reason: string, source: string): HTMLButtonElement | null {
   btn.type = 'button'
   btn.className = 'moji-plot-fix'
   // No text: the icon is all there is; the description goes in title / aria-label
-  btn.title = t('让导师修复')
+  btn.title = t('Ask the tutor to fix it')
   btn.setAttribute('aria-label', btn.title)
   // Wrench (lucide wrench path, same stroke scheme): hand-drawn inline; the lib layer doesn't import React
   btn.innerHTML =
@@ -467,7 +467,7 @@ function fixButton(reason: string, source: string): HTMLButtonElement | null {
     'l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>'
   btn.addEventListener('click', () => {
     btn.disabled = true
-    btn.title = t('已把报错发给导师')
+    btn.title = t('Sent to the tutor')
     plotFixHandler?.({ reason, source })
   })
   return btn

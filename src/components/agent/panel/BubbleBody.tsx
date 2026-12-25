@@ -90,12 +90,12 @@ export function BubbleBody({
         >
           {showingDetail ? (
             <>
-              {t('收起详细')}
+              {t('Hide details')}
               <ChevronUp size={11} aria-hidden="true" />
             </>
           ) : (
             <>
-              {t('查看详细')}
+              {t('View details')}
               <ChevronDown size={11} aria-hidden="true" />
             </>
           )}

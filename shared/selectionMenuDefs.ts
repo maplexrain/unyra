@@ -45,7 +45,7 @@ export const SELECTION_ITEMS: readonly SelectionItemDef[] = [
     key: 'understand',
     action: 'selection:learn',
     hotkey: 1,
-    label: '了解',
+    label: 'Explain',
     paths:
       '<path d="M9 13.2a3.3 3.3 0 1 0-1.9-6.1 3.3 3.3 0 0 0 1.9 6.1Z"/><path d="M7.7 15.2h2.6"/><path d="M9 1.6v1.4M3.4 3.4l1 1M14.6 3.4l-1 1M2 9h1.3M14.7 9H16"/>',
   },
@@ -53,7 +53,7 @@ export const SELECTION_ITEMS: readonly SelectionItemDef[] = [
     key: 'note',
     action: 'selection:note',
     hotkey: 2,
-    label: '注解',
+    label: 'Annotate',
     paths:
       '<path d="M12.3 2.9l2.2 2.2L6 13.6l-3 .8.8-3z"/><path d="M10.9 4.3l2.2 2.2"/>',
   },
@@ -61,8 +61,8 @@ export const SELECTION_ITEMS: readonly SelectionItemDef[] = [
     key: 'mark',
     action: 'selection:mark',
     hotkey: 3,
-    label: '标记',
-    labelMarked: '取消标记',
+    label: 'Highlight',
+    labelMarked: 'Remove highlight',
     paths: '<path d="M4.2 11.6l2-4.4 4.6-4.6 3 3-4.6 4.6z"/><path d="M3 15.4h7.4"/>',
   },
 ]

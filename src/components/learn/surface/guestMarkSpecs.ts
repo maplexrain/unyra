@@ -36,11 +36,11 @@ export function guestMarkSpecs(annotations: Annotation[] | undefined): WebAnnotS
     if (body.trim()) {
       actions.push({
         id: 'followup',
-        label: t('追问'),
+        label: t('Follow up'),
         ...(followUps ? { text: t(FOLLOW_UP_COUNT_TEXT, followUps) } : {}),
       })
     }
-    actions.push({ id: 'edit', label: t(body.trim() ? '释义' : '写释义') })
+    actions.push({ id: 'edit', label: t(body.trim() ? 'Explanation' : 'Write explanation') })
     const anchor = guestAnchorOf(a)
     const highlight = annotationHighlightOf(a)
     return {

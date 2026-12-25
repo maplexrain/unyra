@@ -31,15 +31,15 @@ export const PROFILE_FIELDS: ProfileField[] = [
 ]
 
 export const PROFILE_FIELD_LABEL: Record<ProfileField, string> = {
-  nickname: '昵称',
-  age: '年龄',
-  gender: '性别',
-  language: '讲解语言',
-  education: '教育程度',
-  major: '专业背景',
-  role: '当前身份',
-  experience: '工作经验',
-  skills: '已掌握技能',
+  nickname: 'Nickname',
+  age: 'Age',
+  gender: 'Gender',
+  language: 'Explanation language',
+  education: 'Education',
+  major: 'Major / background',
+  role: 'Current role',
+  experience: 'Work experience',
+  skills: 'Skills already mastered',
 }
 
 /**
@@ -135,20 +135,10 @@ export type CoerceResult =
 const GENDER_ALIAS: Record<string, Gender> = {
   male: 'male',
   man: 'male',
-  男: 'male',
-  男性: 'male',
   female: 'female',
   woman: 'female',
-  女: 'female',
-  女性: 'female',
   other: 'other',
-  其他: 'other',
-  其它: 'other',
   undisclosed: 'undisclosed',
-  不便透露: 'undisclosed',
-  保密: 'undisclosed',
-  不想说: 'undisclosed',
-  不愿透露: 'undisclosed',
 }
 
 /**
@@ -230,7 +220,7 @@ export function answerTextOf(a: AskFieldAnswer): string {
   const parts = [...(a.picked ?? [])].map((x) => String(x).trim()).filter(Boolean)
   const other = (a.other ?? '').trim()
   if (other) parts.push(other)
-  return parts.join('、')
+  return parts.join(', ')
 }
 
 /**

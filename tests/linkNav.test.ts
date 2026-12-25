@@ -47,6 +47,10 @@ describe('拦掉', () => {
     expect(linkAction(APP, 'blob:https://e.com/abc')).toBe('block')
     expect(linkAction(APP, 'javascript:void(0)')).toBe('block')
     expect(linkAction(APP, 'llm-proxy://api.deepseek.com/x')).toBe('block')
+    // The in-app local-file scheme is intercepted by the renderer; a leaked navigation must still be blocked
+    expect(linkAction(APP, 'unyra:file/C%3A/Users/me/a.jpg')).toBe('block')
+    expect(linkAction(APP, 'file:///C:/Users/me/a.jpg')).toBe('block')
+    expect(linkAction(APP, 'C:/Users/me/a.jpg')).toBe('block')
     expect(linkAction(APP, '')).toBe('block')
     expect(linkAction(APP, '   ')).toBe('block')
   })

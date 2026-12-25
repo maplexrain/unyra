@@ -5,7 +5,7 @@
  * user to fill in and put back.
  */
 
-import { en } from './en'
+import { zh } from './zh'
 
 export interface CustomLocaleData {
   code: string
@@ -201,8 +201,8 @@ export async function loadCustomLocalesFromDisk(): Promise<CustomLocaleData[]> {
 }
 
 /**
- * Generate a JSON template file containing all Chinese keys with empty target-language
- * translations.
+ * Generate a JSON template file containing all translatable English keys with empty
+ * target-language translations.
  * @param targetCode the expected language code (e.g. 'ja', 'es'; default 'template')
  * @param targetName the expected language display name (e.g. '日本語')
  */
@@ -210,8 +210,8 @@ export async function createEmptyLocaleTemplate(
   targetCode = 'template',
   targetName = '目标语言名称（如：日本語）',
 ): Promise<{ ok: boolean; path?: string; error?: string }> {
-  // Collect all translatable Chinese source keys (sorted by letter for side-by-side reading)
-  const allKeys = Object.keys(en).sort((a, b) => a.localeCompare(b, 'zh'))
+  // Collect all translatable English source keys (sorted by letter for side-by-side reading)
+  const allKeys = Object.keys(zh).sort((a, b) => a.localeCompare(b, 'en'))
 
   const emptyTranslations: Record<string, string> = {}
   for (const k of allKeys) {
@@ -221,7 +221,8 @@ export async function createEmptyLocaleTemplate(
   const templateObj = {
     code: targetCode,
     name: targetName,
-    _comment: '请在 translations 中将中文键对应的空字符串替换为目标语言的译文，保存为 <语言代码>.json 并存放在 locales/ 目录下即可由应用自动识别',
+    _comment:
+      '请在 translations 中将英文键对应的空字符串替换为目标语言的译文，保存为 <语言代码>.json 并存放在 locales/ 目录下即可由应用自动识别',
     translations: emptyTranslations,
   }
 

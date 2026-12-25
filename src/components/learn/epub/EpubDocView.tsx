@@ -65,10 +65,10 @@ export default function EpubDocView({
     void readLocalFileBytes(path).then((result) => {
       if (cancelled || request !== requestRef.current) return
       if (!result.ok) {
-        const message = result.error ?? t('读取失败')
+        const message = result.error ?? t('Failed to read')
         setError(message)
         setLoading(false)
-        if (message.includes(t('文件不在了'))) missingRef.current()
+        if (message.includes(t('File is missing'))) missingRef.current()
         return
       }
       setLoaded({ bytes: result.bytes, at: Date.now() })
@@ -83,7 +83,7 @@ export default function EpubDocView({
     if (!active || !loaded) return
     if (tick === lastTickRef.current) return
     lastTickRef.current = tick
-    onToast(t('EPUB 文件在外部被修改，正在重新加载'))
+    onToast(t('The EPUB was changed outside Unyra; reloading'))
     setLoaded(null)
     setLoading(true)
     setError(null)
@@ -96,7 +96,7 @@ export default function EpubDocView({
     return (
       <div className="flex min-h-0 flex-1 items-center justify-center gap-2 text-[12.5px] text-ink-faint">
         <Loader2 size={14} className="animate-spin" />
-        {t('正在读取 {0}…', name)}
+        {t('Reading {0}…', name)}
       </div>
     )
   }
@@ -116,7 +116,7 @@ export default function EpubDocView({
           }}
         >
           <RefreshCw size={12} />
-          {t('重试')}
+          {t('Retry')}
         </button>
       </div>
     )
@@ -129,7 +129,7 @@ export default function EpubDocView({
       fallback={
         <div className="flex min-h-0 flex-1 items-center justify-center gap-2 text-[12.5px] text-ink-faint">
           <Loader2 size={14} className="animate-spin" />
-          {t('正在加载 EPUB 浏览器…')}
+          {t('Loading EPUB reader…')}
         </div>
       }
     >

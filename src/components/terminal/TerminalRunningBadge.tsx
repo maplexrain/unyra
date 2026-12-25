@@ -20,7 +20,7 @@ export function TerminalRunningBadge({ termId }: { termId: string }) {
   return (
     <span
       className="flex h-3.5 w-3.5 shrink-0 items-center justify-center text-amber-500 animate-spin"
-      title={t('终端命令正在运行')}
+      title={t('Terminal command running')}
     >
       <Loader2 size={11} />
     </span>

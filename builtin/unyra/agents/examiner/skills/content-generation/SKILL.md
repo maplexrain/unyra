@@ -1,7 +1,7 @@
 ---
 name: Content Generation
 description: Generate or rewrite content for registered viewer files (.sdoc.html superdoc, .lesson.xml classroom, .exam.xml exam, .open.exam.xml open-book exam). Read references/<spec>.md before writing.
-aliases: content generation, file content, file-content, content-generation, 内容生成, 生成文件内容
+aliases: content generation, file content, file-content, content-generation
 ---
 
 # Content Generation

@@ -38,6 +38,7 @@ import {
 import { useTerminalKeyNav } from './useTerminalKeyNav'
 import { renderHighlightedInput } from './terminalHighlight'
 import { setTerminalMeta, unregisterTerminalMeta } from './terminalRegistry'
+import { t } from '../../i18n'
 
 export interface TerminalTabPaneProps {
   tabId?: string
@@ -79,9 +80,9 @@ export default function TerminalTabPane({
   const [session, setSession] = useState<TerminalSession>(() => {
     const startupBanner =
       targetShell === 'powershell' && isWindows
-        ? 'Windows PowerShell\n版权所有 (C) Microsoft Corporation。保留所有权利。\n'
+        ? 'Windows PowerShell\nCopyright (C) Microsoft Corporation. All rights reserved.\n'
         : targetShell === 'cmd' && isWindows
-        ? 'Microsoft Windows [版本 10.0]\n(c) Microsoft Corporation。保留所有权利。\n'
+        ? 'Microsoft Windows [Version 10.0]\n(c) Microsoft Corporation. All rights reserved.\n'
         : 'Unyra Integrated Terminal (x86_64-pc-none)\n'
 
     return {
@@ -432,7 +433,7 @@ export default function TerminalTabPane({
           <div className="flex items-center text-ink-soft font-mono mt-1 select-none">
             <span className="inline-block w-2 h-4.5 bg-ink text-paper animate-pulse mr-2" />
             <span className="text-xs text-ink-faint">
-              {session.title} 正在运行 · 按 Ctrl+C 中断
+              {t('{0} is running · press Ctrl+C to interrupt', session.title)}
             </span>
           </div>
         ) : (

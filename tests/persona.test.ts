@@ -35,8 +35,8 @@ const userMsg = (text: string, extra: Partial<ConversationMessage> = {}): Conver
 describe('三种人格', () => {
   it('三个，id 与短名都在，默认是标准', () => {
     expect(PERSONAS.map((p) => p.id)).toEqual(['concise', 'standard', 'adhd'])
-    expect(PERSONAS.map((p) => p.short)).toEqual(['简洁', '标准', 'ADHD'])
-    expect(personaOf(DEFAULT_PERSONA).label).toBe('标准导师')
+    expect(PERSONAS.map((p) => p.short)).toEqual(['Concise', 'Standard', 'ADHD'])
+    expect(personaOf(DEFAULT_PERSONA).label).toBe('Standard Tutor')
   })
 
   it('认不出的 id 一律退回默认（老设置文件、手改成别的词都站得住）', () => {

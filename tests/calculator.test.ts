@@ -64,8 +64,8 @@ describe('Calculator State & Commands', () => {
     expect(r4.success).toBe(true)
     expect(getCalculatorState().mode).toBe('programmer')
 
-    // Chinese alias supported: :calc 科学
-    const r5 = executeVimCommand('calc 科学')
+    // English alias supported: :calc sci
+    const r5 = executeVimCommand('calc sci')
     expect(r5.success).toBe(true)
     expect(getCalculatorState().mode).toBe('scientific')
   })
@@ -78,7 +78,7 @@ describe('Calculator State & Commands', () => {
     expect(sci.length).toBe(1)
     expect(sci[0].kind).toBe('scientific')
 
-    const prog = filterCalcOptions('程序员')
+    const prog = filterCalcOptions('prog')
     expect(prog.length).toBe(1)
     expect(prog[0].kind).toBe('programmer')
   })

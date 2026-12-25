@@ -17,15 +17,15 @@ import type { CloseAction, CloseBehavior } from './native'
 export type { CloseAction, CloseBehavior }
 
 export const CLOSE_BEHAVIOR_LABEL: Record<CloseBehavior, string> = {
-  ask: '每次询问',
-  close: '直接关闭',
-  tray: '最小化到托盘',
+  ask: 'Ask every time',
+  close: 'Quit',
+  tray: 'Minimize to tray',
 }
 
 export const CLOSE_BEHAVIOR_HINT: Record<CloseBehavior, string> = {
-  ask: '点关闭时弹一个对话框，当场选「直接关闭」还是「最小化到托盘」；对话框里可以勾选「不再询问」。',
-  close: '点关闭就直接退出程序。',
-  tray: '点关闭不退出：窗口收进托盘，程序留在后台继续跑，点托盘图标就能重新打开。',
+  ask: 'Shows a dialog when you click close, choosing to quit or minimize to tray on the spot; the dialog can remember the choice.',
+  close: 'Closing quits the app.',
+  tray: 'Close keeps the app running in the background: the window docks to the tray; click the tray icon to reopen.',
 }
 
 /** The order here is the order shown in the UI */

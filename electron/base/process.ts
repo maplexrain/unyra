@@ -142,7 +142,7 @@ function toProcessInfo(p: ManagedProcess): BaseProcessInfo {
 export async function baseProcessCreate(opts: BaseProcessCreateOpts): Promise<BaseProcessCreateResult> {
   const command = String(opts?.command || '').trim()
   if (!command) {
-    return { ok: false, error: '执行程序 command 不能为空' }
+    return { ok: false, error: 'The command cannot be empty' }
   }
 
   const rawCwd = opts?.cwd ? String(opts.cwd).trim() : currentRoot()
@@ -153,19 +153,19 @@ export async function baseProcessCreate(opts: BaseProcessCreateOpts): Promise<Ba
     return {
       ok: false,
       error:
-        `工作目录不存在：${finalCwd}。\n` +
-        '【提示】确认路径正确；目标文件区在磁盘上位于 goals/<目标>/files/ 下，' +
-        '可先用 api.pathlist() 查看当前目录映射，再定位子路径。',
+        `Working directory does not exist: ${finalCwd}.\n` +
+        'Hint: verify the path; the target file area lives on disk under goals/<goal>/files/. ' +
+        'Call api.pathlist() first to see the current directory mapping, then locate the subpath.',
     }
   }
 
   try {
     const st = statSync(finalCwd)
     if (!st.isDirectory()) {
-      return { ok: false, error: `工作目录不是一个有效目录：${finalCwd}` }
+      return { ok: false, error: `The working directory is not a valid directory: ${finalCwd}` }
     }
   } catch (err) {
-    return { ok: false, error: `无法访问工作目录：${err instanceof Error ? err.message : String(err)}` }
+    return { ok: false, error: `Cannot access the working directory: ${err instanceof Error ? err.message : String(err)}` }
   }
 
   const id = `proc_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`
@@ -220,13 +220,13 @@ function createStreamDecoder() {
 export async function baseProcessStart(processId: string): Promise<BaseProcessStartResult> {
   const proc = processes.get(processId)
   if (!proc) {
-    return { ok: false, error: `找不到进程任务：${processId}` }
+    return { ok: false, error: `Process task not found: ${processId}` }
   }
   if (proc.running) {
-    return { ok: false, error: `进程任务 ${processId} 已处于运行中状态` }
+    return { ok: false, error: `Process task ${processId} is already running` }
   }
   if (proc.exited) {
-    return { ok: false, error: `进程任务 ${processId} 已执行完毕并退出，不能重复启动` }
+    return { ok: false, error: `Process task ${processId} has finished and exited; it cannot be restarted` }
   }
 
   try {
@@ -339,7 +339,7 @@ export async function baseProcessStart(processId: string): Promise<BaseProcessSt
 export async function baseProcessStatus(processId: string): Promise<BaseProcessStatusResult> {
   const proc = processes.get(processId)
   if (!proc) {
-    return { ok: false, error: `找不到进程任务：${processId}` }
+    return { ok: false, error: `Process task not found: ${processId}` }
   }
   return { ok: true, status: toProcessInfo(proc) }
 }
@@ -353,7 +353,7 @@ export async function baseProcessOutput(
 ): Promise<BaseProcessOutputResult> {
   const proc = processes.get(processId)
   if (!proc) {
-    return { ok: false, error: `找不到进程任务：${processId}` }
+    return { ok: false, error: `Process task not found: ${processId}` }
   }
 
   const combined = proc.stdout + (proc.stderr ? `\n[STDERR]\n${proc.stderr}` : '')
@@ -385,11 +385,11 @@ export async function baseProcessStop(
 ): Promise<BaseProcessStopResult> {
   const proc = processes.get(processId)
   if (!proc) {
-    return { ok: false, error: `找不到进程任务：${processId}` }
+    return { ok: false, error: `Process task not found: ${processId}` }
   }
 
   if (!proc.running || !proc.pid) {
-    return { ok: true, process_id: processId, stopped: false, message: '进程未在运行或已提前退出' }
+    return { ok: true, process_id: processId, stopped: false, message: 'The process is not running or has already exited' }
   }
 
   const pid = proc.pid
@@ -445,7 +445,7 @@ export async function baseProcessList(): Promise<BaseProcessListResult> {
 export async function baseProcessGet(processId: string): Promise<BaseProcessGetResult> {
   const proc = processes.get(processId)
   if (!proc) {
-    return { ok: false, error: `找不到进程任务：${processId}` }
+    return { ok: false, error: `Process task not found: ${processId}` }
   }
   return { ok: true, process: toProcessInfo(proc) }
 }
@@ -457,7 +457,7 @@ export async function baseProcessGet(processId: string): Promise<BaseProcessGetR
 export async function baseProcessDelete(processId: string): Promise<BaseProcessDeleteResult> {
   const proc = processes.get(processId)
   if (!proc) {
-    return { ok: false, error: `找不到进程任务：${processId}` }
+    return { ok: false, error: `Process task not found: ${processId}` }
   }
   if (proc.running && proc.pid) {
     killProcessTree(proc.pid, 'SIGKILL')
@@ -480,7 +480,7 @@ export async function baseProcessWait(
 ): Promise<BaseProcessWaitResult> {
   const proc = processes.get(processId)
   if (!proc) {
-    return { ok: false, error: `找不到进程任务：${processId}` }
+    return { ok: false, error: `Process task not found: ${processId}` }
   }
 
   // 1. If the process already exited, return the current completed state directly in milliseconds

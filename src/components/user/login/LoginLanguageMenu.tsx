@@ -37,8 +37,8 @@ export default function LoginLanguageMenu() {
         aria-haspopup="menu"
         aria-expanded={open}
         aria-controls="login-lang-pop"
-        aria-label={t('切换语言')}
-        title={t('切换语言')}
+        aria-label={t('Switch language')}
+        title={t('Switch language')}
         onClick={() => setOpen((v) => !v)}
       >
         <Globe size={13} className="login-lang__globe" />

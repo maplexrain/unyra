@@ -409,18 +409,18 @@ function clockOf(ms: number): string {
 }
 
 const STATUS_TEXT: Record<AttemptDoc['status'], string> = {
-  ongoing: '正在作答',
-  submitted: '已交卷 · 待判分',
-  graded: '已判分',
-  abandoned: '已放弃',
+  ongoing: 'In progress',
+  submitted: 'Submitted · Awaiting grade',
+  graded: 'Graded',
+  abandoned: 'Abandoned',
 }
 
 const TYPE_TEXT: Record<string, string> = {
-  single: '单选',
-  multiple: '多选',
-  truefalse: '对错',
-  fill: '填空',
-  short: '简答',
+  single: 'Single choice',
+  multiple: 'Multiple choice',
+  truefalse: 'True / false',
+  fill: 'Fill in the blank',
+  short: 'Short answer',
 }
 
 /** Answer text for one question: options are shown by id as "A. option text" */
@@ -437,8 +437,8 @@ function answerTextOf(q: AttemptDocQuestion): string {
       })
       .join(optionSep)
   }
-  if (q.answer.image) return t('（手写作答，见配图）')
-  return t('（未作答）')
+  if (q.answer.image) return t('(Handwritten answer; see attached image)')
+  return t('(Not answered)')
 }
 
 /**
@@ -455,26 +455,26 @@ export function attemptDocToHtml(doc: AttemptDoc): string {
       const r = q.result
       const verdict =
         !r || r.correct === null
-          ? `<span class="tag pending">${esc(t('未判'))}</span>`
+          ? `<span class="tag pending">${esc(t('Not graded'))}</span>`
           : r.correct
-            ? `<span class="tag ok">${esc(t('正确 {0}/{1}', r.score, r.maxScore))}</span>`
-            : `<span class="tag bad">${esc(t('错误 {0}/{1}', r.score, r.maxScore))}</span>`
+            ? `<span class="tag ok">${esc(t('Correct {0}/{1}', r.score, r.maxScore))}</span>`
+            : `<span class="tag bad">${esc(t('Incorrect {0}/{1}', r.score, r.maxScore))}</span>`
       const opts = q.options?.length
         ? `<ul class="options">${q.options
             .map((o) => `<li><b>${esc(o.id)}</b>${rich(o.text)}</li>`)
             .join('')}</ul>`
         : ''
       const ref = q.referenceAnswer?.length
-        ? `<div class="ref"><span>${esc(t('参考答案'))}</span>${rich(q.referenceAnswer.join(listSep))}</div>`
+        ? `<div class="ref"><span>${esc(t('Reference answer'))}</span>${rich(q.referenceAnswer.join(listSep))}</div>`
         : ''
-      const comment = r?.comment ? `<div class="comment"><span>${esc(t('讲解'))}</span>${rich(r.comment)}</div>` : ''
+      const comment = r?.comment ? `<div class="comment"><span>${esc(t('Explanation'))}</span>${rich(r.comment)}</div>` : ''
       const meta = [
-        t('第 {0} 题', q.index),
+        t('Question {0}', q.index),
         t(TYPE_TEXT[q.type] ?? q.type),
-        t('{0} 分', q.points),
-        q.answer.dwellMs ? t('用时 {0} 秒', Math.max(1, Math.round(q.answer.dwellMs / 1000))) : '',
-        q.answer.inputs && q.answer.inputs > 1 ? t('改过 {0} 次', q.answer.inputs - 1) : '',
-        q.answer.overtime ? t('超时作答') : '',
+        t('{0} pts', q.points),
+        q.answer.dwellMs ? t('Time {0}s', Math.max(1, Math.round(q.answer.dwellMs / 1000))) : '',
+        q.answer.inputs && q.answer.inputs > 1 ? t('Edited {0} times', q.answer.inputs - 1) : '',
+        q.answer.overtime ? t('Answered overtime') : '',
       ]
         .filter(Boolean)
         .join(' · ')
@@ -482,16 +482,16 @@ export function attemptDocToHtml(doc: AttemptDoc): string {
   <header><span class="no">${q.index}</span><span class="meta">${esc(meta)}</span>${verdict}</header>
   <div class="stem">${rich(q.stem)}</div>
   ${opts}
-  <div class="ans"><span>${esc(t('作答'))}</span>${rich(answerTextOf(q))}</div>
+  <div class="ans"><span>${esc(t('Answer'))}</span>${rich(answerTextOf(q))}</div>
   ${ref}
   ${comment}
 </section>`
     })
     .join('\n')
 
-  const summary = doc.summary ? `<div class="summary"><span>${esc(t('总评'))}</span>${rich(doc.summary)}</div>` : ''
+  const summary = doc.summary ? `<div class="summary"><span>${esc(t('Overall'))}</span>${rich(doc.summary)}</div>` : ''
   const explain = doc.explanation
-    ? `<article class="explain"><h2>${esc(t('错题讲解'))}</h2>${rich(doc.explanation)}</article>`
+    ? `<article class="explain"><h2>${esc(t('Mistake explanations'))}</h2>${rich(doc.explanation)}</article>`
     : ''
   const payload = JSON.stringify(doc).replace(/</g, '\\u003c')
   const lang = getLocale() === 'zh' ? 'zh-CN' : getLocale()
@@ -501,7 +501,7 @@ export function attemptDocToHtml(doc: AttemptDoc): string {
 <head>
 <meta charset="utf-8">
 <meta name="generator" content="unyra exam attempt">
-<title>${esc(t('{0} · 作答记录', doc.title))}</title>
+<title>${esc(t('{0} · Attempt record', doc.title))}</title>
 <style>
   :root { color-scheme: light; }
   body { margin: 0; padding: 40px 20px 64px; background: #f6f4ee; color: #2c2a26;
@@ -560,17 +560,17 @@ export function attemptDocToHtml(doc: AttemptDoc): string {
   <h1>${esc(doc.title)}</h1>
   <div class="head">
     <span><b>${esc(t(STATUS_TEXT[doc.status]))}</b></span>
-    <span>${esc(t('开考 {0}', clockOf(doc.startedAt)))}</span>
-    ${doc.endedAt ? `<span>${esc(t('结束 {0}', clockOf(doc.endedAt)))}</span>` : ''}
-    <span>${esc(t('得分'))} <b>${doc.score}/${doc.total}</b></span>
-    ${doc.matchErrors?.length ? `<span>${esc(t('匹配错误'))} <b>${doc.matchErrors.length}</b></span>` : ''}
-    ${doc.passed !== undefined ? `<span>${esc(t(doc.passed ? '已完全掌握' : '尚未完全掌握'))}</span>` : ''}
+    <span>${esc(t('Started {0}', clockOf(doc.startedAt)))}</span>
+    ${doc.endedAt ? `<span>${esc(t('Ended {0}', clockOf(doc.endedAt)))}</span>` : ''}
+    <span>${esc(t('Score'))} <b>${doc.score}/${doc.total}</b></span>
+    ${doc.matchErrors?.length ? `<span>${esc(t('Matching mistakes'))} <b>${doc.matchErrors.length}</b></span>` : ''}
+    ${doc.passed !== undefined ? `<span>${esc(t(doc.passed ? 'Mastered' : 'Not yet mastered'))}</span>` : ''}
   </div>
   ${summary}
 ${rows}
 ${explain}
 </main>
-<footer>${esc(t('由 unyra 生成 · 第 {0} 次作答记录', doc.attemptId.slice(0, 8)))}</footer>
+<footer>${esc(t('Generated by Unyra · Attempt record {0}', doc.attemptId.slice(0, 8)))}</footer>
 <script id="${ATTEMPT_DOC_SCRIPT_ID}" type="application/json">${payload}</script>
 </body>
 </html>

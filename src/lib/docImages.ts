@@ -215,7 +215,7 @@ export function hydrateDocImages(root: HTMLElement, resolve: LocalImageResolver)
         // No border or background: when unreadable, fall back to a quiet gray word (the alt is the author's caption, prefer it)
         const note = img.ownerDocument!.createElement('span')
         note.className = LOCAL_IMG_MISSING
-        note.textContent = (img.getAttribute('alt') ?? '').trim() || t('图片读取失败')
+        note.textContent = (img.getAttribute('alt') ?? '').trim() || t('Image failed to load')
         img.replaceWith(note)
       }
     })

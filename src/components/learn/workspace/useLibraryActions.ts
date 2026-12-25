@@ -76,7 +76,7 @@ export function useLibraryActions({ getLatest, set, flush, onToast, openTab, pus
         docArea,
         activeNodeId: nodeId,
       })
-      onToast(t('已新建笔记「{0}」', r.name))
+      onToast(t('Created note "{0}"', r.name))
     },
     [getLatest, set, onToast],
   )
@@ -86,11 +86,11 @@ export function useLibraryActions({ getLatest, set, flush, onToast, openTab, pus
     (nodeId: string, from: string, to: string) => {
       const r = renameNoteFile(getLatest(), nodeId, from, to)
       if (!r.name) {
-        onToast(t('改名失败：这份笔记已经不在了'))
+        onToast(t('Rename failed: this note no longer exists'))
         return
       }
       set(r.store)
-      onToast(r.name === to ? t('已更名为「{0}」', r.name) : t('已有同名笔记，改为「{0}」', r.name))
+      onToast(r.name === to ? t('Renamed to "{0}"', r.name) : t('A note with that name exists; renamed to "{0}"', r.name))
     },
     [getLatest, set, onToast],
   )
@@ -101,7 +101,7 @@ export function useLibraryActions({ getLatest, set, flush, onToast, openTab, pus
       const entry = captureNoteDelete(getLatest(), nodeId, name)
       if (entry) pushUndo(entry)
       set(deleteNote(getLatest(), nodeId, name))
-      onToast(t('已删除笔记「{0}」，可按 Ctrl+Z 撤回', name))
+      onToast(t('Deleted note "{0}" — Ctrl+Z to undo', name))
     },
     [getLatest, set, onToast, pushUndo],
   )
@@ -115,7 +115,7 @@ export function useLibraryActions({ getLatest, set, flush, onToast, openTab, pus
       if (!sup) return
       const res = deleteNodeInStore(getLatest(), sup.id)
       if (res.ok) set(res.store)
-      onToast(t('已删除超级文档「{0}」，可按 Ctrl+Z 撤回', name))
+      onToast(t('Deleted super doc "{0}" — Ctrl+Z to undo', name))
     },
     [getLatest, set, onToast, pushUndo],
   )
@@ -125,11 +125,11 @@ export function useLibraryActions({ getLatest, set, flush, onToast, openTab, pus
     async (nodeId: string, name: string) => {
       const rel = nodeDocRel(getLatest(), nodeId, { kind: 'note', note: name })
       if (!rel) {
-        onToast(t('这份笔记还没有对应的文件（写过内容之后才会有）'))
+        onToast(t('This note has no file yet (one appears once it has content)'))
         return
       }
       await flush()
-      if (!(await revealPath(rel))) onToast(t('未能在资源管理器中定位该文件'))
+      if (!(await revealPath(rel))) onToast(t('Couldn\'t locate the file in the file manager'))
     },
     [getLatest, flush, onToast],
   )
@@ -251,9 +251,9 @@ export function useLibraryActions({ getLatest, set, flush, onToast, openTab, pus
             set(nextStore)
             await flush()
             openTab({ kind: 'outline', nodeId: goal.rootNodeId || goal.id, goalId: goal.id })
-            onToast(t('已成功导入目标「{0}」', goal.title || ''))
+            onToast(t('Imported goal "{0}"', goal.title || ''))
           } catch (err) {
-            onToast(t('导入目标失败: {0}', err instanceof Error ? err.message : String(err)))
+            onToast(t('Failed to import goal: {0}', err instanceof Error ? err.message : String(err)))
           }
         }
       }

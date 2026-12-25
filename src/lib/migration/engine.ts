@@ -86,12 +86,12 @@ export async function runSingleScript(
   onLog: (msg: string) => void,
 ): Promise<MigrationStepResult> {
   const ctx = createMigrationContext(uid, onLog)
-  ctx.log(`========== 开始执行第 ${script.step} 次迁移：${script.title} (${script.id}) ==========`)
+  ctx.log(`========== Running migration step ${script.step}: ${script.title} (${script.id}) ==========`)
 
   try {
     const res = await script.migrate(ctx)
     if (!res.ok) {
-      ctx.log(`[错误] 第 ${script.step} 次迁移失败：${res.error || '未知原因'}`)
+      ctx.log(`[Error] Migration step ${script.step} failed: ${res.error || 'unknown reason'}`)
       return res
     }
 
@@ -118,11 +118,11 @@ export async function runSingleScript(
     }
 
     await saveSchemaMeta(uid, nextMeta)
-    ctx.log(`[完成] 第 ${script.step} 次迁移成功，当前数据序号 = ${nextMeta.schemaStep}。`)
+    ctx.log(`[Done] Migration step ${script.step} succeeded; current schema step = ${nextMeta.schemaStep}.`)
     return res
   } catch (err) {
     const errorMsg = err instanceof Error ? err.message : String(err)
-    ctx.log(`[异常] 第 ${script.step} 次迁移发生未捕获异常：${errorMsg}`)
+    ctx.log(`[Exception] Uncaught exception in migration step ${script.step}: ${errorMsg}`)
     return {
       ok: false,
       step: script.step,
@@ -140,7 +140,7 @@ export async function runChain(
   onLog?: (msg: string) => void,
 ): Promise<{ ok: boolean; executed: MigrationStepResult[]; error?: string }> {
   const logger = onLog || (() => {})
-  logger(`>>> 启动链式数据迁移任务，共 ${scripts.length} 个阶段`)
+  logger(`>>> Starting chained data migration, ${scripts.length} stage(s) in total`)
   const executed: MigrationStepResult[] = []
 
   for (let i = 0; i < scripts.length; i++) {
@@ -151,12 +151,12 @@ export async function runChain(
     executed.push(res)
 
     if (!res.ok) {
-      const err = `链式迁移在第 ${i + 1} 步（第 ${script.step} 次迁移 · ${script.title}）中断：${res.error}`
-      logger(`[中断] ${err}`)
+      const err = `Chained migration aborted at step ${i + 1} (migration step ${script.step} · ${script.title}): ${res.error}`
+      logger(`[Aborted] ${err}`)
       return { ok: false, executed, error: err }
     }
   }
 
-  logger(`>>> 链式数据迁移顺利完成，全部 ${scripts.length} 个阶段均已成功执行！`)
+  logger(`>>> Chained data migration completed; all ${scripts.length} stage(s) succeeded!`)
   return { ok: true, executed }
 }

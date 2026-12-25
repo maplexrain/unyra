@@ -99,7 +99,7 @@ export default function DocOutline({ items, activeIndex, onJump, onDismiss, clos
       <div className="flex max-h-[min(60vh,480px)] w-[280px] flex-col overflow-hidden rounded-none border border-line bg-card shadow-[0_10px_30px_rgba(31,27,23,0.16)]">
       <header className="flex shrink-0 items-center gap-1.5 border-b border-line px-2.5 py-2 select-none">
         <ListTree size={13} className="shrink-0 text-seal" />
-        <span className="truncate text-[11.5px] font-medium tracking-wide text-ink">{t('本页标题')}</span>
+        <span className="truncate text-[11.5px] font-medium tracking-wide text-ink">{t('Headings on this page')}</span>
         <span className="ml-auto rounded bg-line/40 px-1.5 py-0.2 text-[10px] font-mono text-ink-faint">{total}</span>
       </header>
 
@@ -129,7 +129,7 @@ export default function DocOutline({ items, activeIndex, onJump, onDismiss, clos
                 {row.hasChildren ? (
                   <button
                     type="button"
-                    title={expanded ? t('收起下级标题') : t('展开下级标题')}
+                    title={expanded ? t('Collapse subsections') : t('Expand subsections')}
                     aria-expanded={expanded}
                     onClick={() => toggle(row.index)}
                     className="mt-[3px] flex h-4 w-[18px] shrink-0 items-center justify-center rounded-none text-ink-faint transition hover:bg-line/70 hover:text-ink moji-press cursor-pointer"

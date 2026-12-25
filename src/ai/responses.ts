@@ -206,13 +206,13 @@ export async function responsesStream(
     })
   } catch (err) {
     if (opts.signal?.aborted) throw err
-    throw new AiRequestError('网络请求失败，请检查网络连接与接口地址')
+    throw new AiRequestError('Network request failed; check the network connection and endpoint address')
   }
   if (!res.ok) {
     const raw = await res.text().catch(() => '')
     throw new AiRequestError(describeResponsesError(res.status, raw), res.status)
   }
-  if (!res.body) throw new AiRequestError('服务未返回数据流')
+  if (!res.body) throw new AiRequestError('The service returned no data stream')
 
   const IDLE_TIMEOUT_MS = 90_000
   const reader = res.body.getReader()
@@ -273,13 +273,13 @@ export async function responsesStream(
       case 'response.failed': {
         const resp = isRecord(ev.response) ? ev.response : {}
         const err = isRecord(resp.error) ? resp.error : {}
-        const msg = typeof err.message === 'string' ? err.message : 'Responses 返回了失败状态'
-        throw new AiRequestError(`Responses 错误：${msg}`)
+        const msg = typeof err.message === 'string' ? err.message : 'Responses returned a failed state'
+        throw new AiRequestError(`Responses error: ${msg}`)
       }
       case 'error': {
         const err = isRecord(ev.error) ? ev.error : ev
-        const msg = typeof err.message === 'string' ? err.message : 'Responses 返回了未知错误'
-        throw new AiRequestError(`Responses 错误：${msg}`)
+        const msg = typeof err.message === 'string' ? err.message : 'Responses returned an unknown error'
+        throw new AiRequestError(`Responses error: ${msg}`)
       }
       default:
         break
@@ -314,7 +314,7 @@ export async function responsesStream(
       const chunk = await Promise.race([
         reader.read(),
         new Promise<never>((_, reject) => {
-          idle = setTimeout(() => reject(new AiRequestError('响应超时，连接可能已中断')), IDLE_TIMEOUT_MS)
+          idle = setTimeout(() => reject(new AiRequestError('The response timed out; the connection may have dropped')), IDLE_TIMEOUT_MS)
         }),
       ])
       if (idle) {
@@ -329,7 +329,7 @@ export async function responsesStream(
   } catch (err) {
     if (opts.signal?.aborted) throw err
     if (err instanceof AiRequestError) {
-      throw new AiRequestError(`${err.message}（已接收 ${content.length} 字后就断了）`, err.status)
+      throw new AiRequestError(`${err.message} (stream broke after receiving ${content.length} characters)`, err.status)
     }
     throw err
   } finally {
@@ -361,10 +361,10 @@ export function describeResponsesError(status: number, raw: string): string {
     // Non-JSON, ignored
   }
   const tail = detail ? `：${detail}` : ''
-  if (status === 401 || status === 403) return `API Key 无效或没有访问权限${tail}`
-  if (status === 404) return '接口地址或模型名不存在（该服务可能不支持 Responses 接口）'
-  if (status === 400) return `请求参数被拒绝${tail}`
-  if (status === 429) return '请求过于频繁或额度已用尽，请稍后再试'
-  if (status >= 500) return '服务暂时不可用'
-  return `请求失败（HTTP ${status}）${tail}`
+  if (status === 401 || status === 403) return `The API key is invalid or has no access${tail}`
+  if (status === 404) return 'The endpoint or model name does not exist (this service may not support the Responses interface)'
+  if (status === 400) return `Request parameters were rejected${tail}`
+  if (status === 429) return 'Rate limited or quota used up; try again later'
+  if (status >= 500) return 'The service is temporarily unavailable'
+  return `Request failed (HTTP ${status})${tail}`
 }

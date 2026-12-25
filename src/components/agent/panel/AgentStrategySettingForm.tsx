@@ -26,7 +26,7 @@ export function AgentStrategySettingForm({ agentId }: { agentId: string }) {
   }
 
   if (!role.length && !work.length) {
-    return <p className="text-[11.5px] leading-relaxed text-ink-faint">{t('还没有可切换的策略。')}</p>
+    return <p className="text-[11.5px] leading-relaxed text-ink-faint">{t('No strategies to switch yet.')}</p>
   }
 
   return (
@@ -38,7 +38,7 @@ export function AgentStrategySettingForm({ agentId }: { agentId: string }) {
         classes.length ? (
           <section key={layer} className="space-y-1.5">
             <div className="text-[10px] font-medium uppercase tracking-wide text-ink-faint">
-              {t(layer === 'role' ? 'Role 层' : 'Work 层')}
+              {t(layer === 'role' ? 'Role layer' : 'Work layer')}
             </div>
             {classes.map((cls) => {
               const selected = cls.options.find((option) => option.id === cls.selected) ?? cls.options[0]
@@ -71,7 +71,7 @@ export function AgentStrategySettingForm({ agentId }: { agentId: string }) {
           </section>
         ) : null,
       )}
-      <p className="text-[10.5px] leading-4 text-ink-faint">{t('选择后立即生效。')}</p>
+      <p className="text-[10.5px] leading-4 text-ink-faint">{t('Changes apply immediately.')}</p>
     </div>
   )
 }

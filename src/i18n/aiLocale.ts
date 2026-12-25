@@ -2,9 +2,9 @@
  * AI-backed locale translations with full-locale pretranslation, persistent cache and
  * token-efficient batching.
  *
- * Only zh/en are built in. For any other selectable/custom locale:
- *   1. The complete required key set comes from the existing English dictionary module
- *      (Chinese source keys). Keys already covered by a manual custom language pack or by the
+ * Only en/zh are built in. For any other selectable/custom locale:
+ *   1. The complete required key set comes from the Chinese dictionary module (keys are the
+ *      English source copy). Keys already covered by a manual custom language pack or by the
  *      persisted AI cache are skipped, so only genuinely missing keys are sent to the model.
  *   2. Missing keys are chunked into compact JSON arrays (source keys only, never source+target
  *      pairs) and translated with a small bounded concurrency. Every chunk asks for an
@@ -18,7 +18,7 @@
  * AI modules are imported dynamically inside the translation path to avoid the i18n <->
  * ai/client import cycle (ai/client uses t() for error messages).
  */
-import { en } from './en'
+import { zh } from './zh'
 import { getCustomLocaleTranslations } from './customLocales'
 import { isBuiltinLocale, localePromptName } from './localePresets'
 
@@ -61,8 +61,8 @@ function getStorage(): LocaleStorage | null {
   return w.mojiNative?.storage || null
 }
 
-/** Required keys: the existing English dictionary module is the single source of UI copy */
-const REQUIRED_LOCALE_KEYS: readonly string[] = Object.keys(en).filter(
+/** Required keys: the Chinese dictionary module is the single source of translatable UI copy (its keys are the English source) */
+const REQUIRED_LOCALE_KEYS: readonly string[] = Object.keys(zh).filter(
   (key) => key.trim().length > 0 && /\p{L}/u.test(key),
 )
 
@@ -320,7 +320,7 @@ async function translateChunk(
   keys: readonly string[],
 ): Promise<string[] | null> {
   const prompt = [
-    `Translate the following JSON array of UI strings from Simplified Chinese to ${localePromptName(locale)}.`,
+    `Translate the following JSON array of UI strings from English to ${localePromptName(locale)}.`,
     `Return ONLY valid JSON {"translations":[...]} with exactly ${keys.length} strings in the same order.`,
     'Answer directly without reasoning or explanations; do not spend output on analysis.',
     'Keep placeholders like {0}/{1}, newlines, leading/trailing whitespace, code identifiers, URLs, product names and proper nouns. Leave strings that should not be translated unchanged.',

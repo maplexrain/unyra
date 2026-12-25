@@ -47,7 +47,7 @@ export default function LoginUserDeck({ users, stampingId, onPick, onCreate, onH
   return (
     <div className="login-deck">
       <div className="login-deck__label">
-        <span>{t('选择一个用户登录')}</span>
+        <span>{t('Pick a user to sign in')}</span>
         <span className="login-deck__rule" />
       </div>
 
@@ -74,7 +74,7 @@ export default function LoginUserDeck({ users, stampingId, onPick, onCreate, onH
                 </span>
                 <span className="login-user__meta">
                   <span className="login-user__name">{displayName(u.profile)}</span>
-                  <span className="login-user__sub">{sub || t('探索者')}</span>
+                  <span className="login-user__sub">{sub || t('Explorer')}</span>
                 </span>
                 <span className="login-user__go" aria-hidden="true">
                   <ArrowRight size={13} />
@@ -107,7 +107,7 @@ export default function LoginUserDeck({ users, stampingId, onPick, onCreate, onH
               <Plus size={18} />
             </span>
             <span className="login-user__meta">
-              <span className="login-user__name">{t('新建用户')}</span>
+              <span className="login-user__name">{t('New user')}</span>
             </span>
           </button>
         </div>

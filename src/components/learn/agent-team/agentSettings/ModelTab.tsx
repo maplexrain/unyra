@@ -31,34 +31,34 @@ export function ModelTab({
   const effectiveModelLabel =
     profile.model?.trim() && modelOptions.includes(profile.model.trim())
       ? profile.model.trim()
-      : t('该提供商默认（第一个）')
+      : t('Provider default (first)')
 
   return (
     <div className="flex flex-col divide-y divide-line/60">
       <section className="py-4">
         <SectionHead
-          title={t('提供商 · 模型')}
-          hint={t('这位智能体自己的模型选择；没改就跟随全局默认。改下一轮生效，进行中的对话不受影响。')}
+          title={t('Provider · model')}
+          hint={t('This agent\'s own model; leave unchanged to follow global default. Takes effect next round without affecting the current conversation.')}
         />
         <div className="flex flex-col gap-2.5">
           <div className="flex items-center gap-2.5">
-            <span className="w-14 shrink-0 text-[12px] text-ink-soft">{t('提供商')}</span>
+            <span className="w-14 shrink-0 text-[12px] text-ink-soft">{t('Providers')}</span>
             <select
               value={profile.providerId ?? ''}
               onChange={(e) => onChange({ providerId: e.target.value || undefined, model: undefined })}
               className={selectClass + ' max-w-[320px] flex-1'}
             >
-              <option value="">{t('跟随全局')}（{globalProv ? labelOf(globalProv) : t('未配置')}）</option>
+              <option value="">{t('Follow global')}（{globalProv ? labelOf(globalProv) : t('Not configured')}）</option>
               {ai.providers.map((p) => (
                 <option key={p.id} value={p.id}>
                   {labelOf(p)}
-                  {isConfigured(p) ? '' : t('（未配置 Key）')}
+                  {isConfigured(p) ? '' : t('(Key not configured)')}
                 </option>
               ))}
             </select>
           </div>
           <div className="flex items-center gap-2.5">
-            <span className="w-14 shrink-0 text-[12px] text-ink-soft">{t('模型')}</span>
+            <span className="w-14 shrink-0 text-[12px] text-ink-soft">{t('Model')}</span>
             <select
               value={profile.model?.trim() ?? ''}
               onChange={(e) => {
@@ -71,7 +71,7 @@ export function ModelTab({
               }}
               className={selectClass + ' max-w-[320px] flex-1'}
             >
-              <option value="">{t('跟随全局')}（{effectiveModelLabel}）</option>
+              <option value="">{t('Follow global')}（{effectiveModelLabel}）</option>
               {modelOptions.map((m) => (
                 <option key={m} value={m}>
                   {m}
@@ -80,8 +80,8 @@ export function ModelTab({
             </select>
             <span className="min-w-0 flex-1 truncate text-[11px] text-ink-faint">
               {effectiveProv
-                ? `${t('生效')}: ${labelOf(effectiveProv)} · ${profile.model?.trim() || t('默认模型')}`
-                : t('尚未配置任何提供商')}
+                ? `${t('Active')}: ${labelOf(effectiveProv)} · ${profile.model?.trim() || t('Default model')}`
+                : t('No providers configured yet')}
             </span>
           </div>
         </div>
@@ -89,17 +89,17 @@ export function ModelTab({
 
       <section className="py-4">
         <SectionHead
-          title={t('思考强度')}
+          title={t('Thinking effort')}
           hint={t(
-            '这位智能体自己的档位；没改就跟随全局滑条。注意：换档可能整体更换服务商的缓存引擎，已有长对话的前缀缓存会重置。',
+            'This agent\'s own effort level; unchanged follows the global slider. Changing it may switch the provider\'s cache engine and reset prefix cache for long conversations.',
           )}
         />
         <div className="flex max-w-[340px] flex-col gap-2">
           <div className="flex items-center justify-between text-[11.5px]">
             <span className="text-ink-soft">
               {profile.effort === undefined
-                ? `${t('跟随全局')}（${t(REASONING_LABEL[globalEffort(ai)])}）`
-                : `${t('独立档位')}：${t(REASONING_LABEL[profile.effort])}`}
+                ? `${t('Follow global')}（${t(REASONING_LABEL[globalEffort(ai)])}）`
+                : `${t('Custom effort')}：${t(REASONING_LABEL[profile.effort])}`}
             </span>
             {profile.effort !== undefined && (
               <button
@@ -107,7 +107,7 @@ export function ModelTab({
                 onClick={() => onChange({ effort: undefined })}
                 className="cursor-pointer text-[11px] text-seal hover:underline"
               >
-                {t('恢复跟随全局')}
+                {t('Follow global again')}
               </button>
             )}
           </div>

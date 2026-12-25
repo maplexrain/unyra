@@ -11,9 +11,9 @@ export function WebUnsupportedPane({ url }: { url: string }) {
   return (
     <div className="flex h-full w-full flex-col items-center justify-center gap-3 bg-card p-6 text-center select-none">
       <Globe size={32} className="text-seal/70" />
-      <div className="text-[14px] font-semibold text-ink-strong">{t('WebUI 模式不支持内置浏览器')}</div>
+      <div className="text-[14px] font-semibold text-ink-strong">{t('Built-in browser is not supported in WebUI mode')}</div>
       <p className="max-w-md text-[12px] text-ink-faint">
-        {url ? t('该网页可在当前浏览器新标签页中打开访问。') : t('WebUI 模式下请直接在当前浏览器中浏览网页。')}
+        {url ? t('Open this page in a new tab of your current browser.') : t('In WebUI mode, browse pages directly in your current browser.')}
       </p>
       {url && (
         <button
@@ -22,7 +22,7 @@ export function WebUnsupportedPane({ url }: { url: string }) {
           className="flex items-center gap-1.5 rounded-lg bg-seal px-3 py-1.5 text-[12px] font-medium text-white transition hover:bg-seal-deep cursor-pointer"
         >
           <ExternalLink size={13} />
-          {t('在当前浏览器打开')}
+          {t('Open in current browser')}
         </button>
       )}
     </div>

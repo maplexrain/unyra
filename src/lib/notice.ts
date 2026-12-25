@@ -340,17 +340,17 @@ export async function fetchNotice(): Promise<NoticeFetchResult> {
 export function noticeFailText(reason: NoticeFailReason | null, detail?: string): string {
   switch (reason) {
     case 'no-bridge':
-      return t('公告功能需要在桌面应用里使用。')
+      return t('Announcements are only available in the desktop app.')
     case 'not-configured':
-      return t('还没有配置公告地址（见 src/lib/noticeConfig.ts）。')
+      return t('No announcement URL configured (see src/lib/noticeConfig.ts).')
     case 'timeout':
-      return t('获取公告超时了。不影响使用，下次启动会自动再试。')
+      return t('Announcement request timed out. Usage is unaffected; will retry on next launch.')
     case 'network':
-      return detail ? t('没能获取公告：{0}', detail) : t('没能获取公告（网络或地址有问题）。')
+      return detail ? t('Could not fetch the announcement: {0}', detail) : t('Could not fetch the announcement (network or URL problem).')
     case 'parse':
-      return t('公告不是合法的 JSON，已忽略。')
+      return t('The announcement is not valid JSON and was ignored.')
     case 'invalid':
-      return t('公告缺少必需字段或字段类型不对，已忽略。')
+      return t('Announcement missing required fields or invalid types; ignored.')
     default:
       return ''
   }
@@ -421,7 +421,7 @@ export async function loadNoticeStore(): Promise<NoticeStore> {
   try {
     store = normalizeStore(await native().notice.get())
   } catch (err) {
-    console.warn('[notice] 读取公告状态失败：', err)
+    console.warn('[notice] Failed to read notice state:', err)
   }
   publish()
   return store
@@ -455,7 +455,7 @@ async function applyLocalizedNotices(raw: RemoteNotice[]): Promise<void> {
     if (seq !== localizeSeq) return
     notices = raw
     publish()
-    console.warn('[notice] 公告本地化失败，回退原文：', err)
+    console.warn('[notice] Notice localization failed, falling back to original:', err)
   }
 }
 
@@ -475,7 +475,7 @@ async function persistStore(patch: Partial<NoticeStore>): Promise<void> {
   try {
     store = normalizeStore(await native().notice.set(patch))
   } catch (err) {
-    console.warn('[notice] 保存公告状态失败：', err)
+    console.warn('[notice] Failed to save notice state:', err)
     // If it can't be persisted, it still takes effect this session; the UI won't show a switch that didn't actually move
     store = normalizeStore({ ...store, ...patch })
   }

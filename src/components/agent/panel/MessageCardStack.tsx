@@ -355,12 +355,12 @@ export function MessageCardStack({
         <div data-message-stack={items.length} className="flex flex-col gap-2">
           <div className="flex flex-wrap items-center gap-1.5 px-1 text-[10.5px] text-ink-faint">
             <span className="rounded-full bg-line/35 px-2 py-0.5 font-medium text-ink-soft">
-              {t('{0} 条消息', items.length)}
+              {t('{0} messages', items.length)}
             </span>
             <div className="ml-auto flex items-center gap-0.5">
               <button
                 type="button"
-                title={t('上一条')}
+                title={t('Previous card')}
                 onClick={() => step(-1)}
                 className="flex h-6 w-6 items-center justify-center rounded-md transition hover:bg-line/30 hover:text-ink-soft"
               >
@@ -371,7 +371,7 @@ export function MessageCardStack({
               </span>
               <button
                 type="button"
-                title={t('下一条')}
+                title={t('Next card')}
                 onClick={() => step(1)}
                 className="flex h-6 w-6 items-center justify-center rounded-md transition hover:bg-line/30 hover:text-ink-soft"
               >
@@ -382,7 +382,7 @@ export function MessageCardStack({
                 onClick={toggleExpanded}
                 className="ml-1 rounded-md px-2 py-1 transition hover:bg-line/30 hover:text-ink-soft"
               >
-                {expanded ? t('收起到最新') : t('展开全部 ({0} 条)', items.length)}
+                {expanded ? t('Collapse to latest') : t('Show all ({0})', items.length)}
               </button>
             </div>
           </div>

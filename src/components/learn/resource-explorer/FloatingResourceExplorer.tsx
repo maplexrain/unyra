@@ -45,6 +45,8 @@ import { native } from '../../../lib/native'
 import { FileTypeIcon } from '../explorer/FileTypeIcon'
 import { t } from '../../../i18n'
 import { useFloatingExplorerSize } from './useFloatingExplorerSize'
+import { goalRevealPath, nodeRevealPath, revealDiskPath } from './revealInFileManager'
+import { RevealMenuItem } from './revealMenuItem'
 
 type CategoryKey = NodeKind | 'static'
 
@@ -54,15 +56,15 @@ const CATEGORIES: Array<{
   icon: typeof BookOpen
   color: string
 }> = [
-  { key: 'doc', label: '教学文档', icon: BookOpen, color: 'text-sky-500' },
-  { key: 'superdoc', label: '超级文档', icon: Layers, color: 'text-violet-500' },
-  { key: 'exam', label: '试卷', icon: FileQuestion, color: 'text-rose-500' },
-  { key: 'classroom', label: '课堂', icon: Presentation, color: 'text-emerald-500' },
-  { key: 'video', label: '视频', icon: Video, color: 'text-fuchsia-500' },
-  { key: 'directory', label: '目录', icon: FolderKanban, color: 'text-orange-500' },
-  { key: 'file', label: '文件', icon: FileIcon, color: 'text-slate-500' },
-  { key: 'web', label: '网页', icon: Globe, color: 'text-indigo-500' },
-  { key: 'static', label: '静态资源', icon: FileImage, color: 'text-cyan-500' },
+  { key: 'doc', label: 'Study document', icon: BookOpen, color: 'text-sky-500' },
+  { key: 'superdoc', label: 'Super document', icon: Layers, color: 'text-violet-500' },
+  { key: 'exam', label: 'Exam', icon: FileQuestion, color: 'text-rose-500' },
+  { key: 'classroom', label: 'Classroom', icon: Presentation, color: 'text-emerald-500' },
+  { key: 'video', label: 'Video', icon: Video, color: 'text-fuchsia-500' },
+  { key: 'directory', label: 'Folder', icon: FolderKanban, color: 'text-orange-500' },
+  { key: 'file', label: 'File', icon: FileIcon, color: 'text-slate-500' },
+  { key: 'web', label: 'Web page', icon: Globe, color: 'text-indigo-500' },
+  { key: 'static', label: 'Static resources', icon: FileImage, color: 'text-cyan-500' },
 ]
 
 const CATEGORY_BY_KEY = Object.fromEntries(CATEGORIES.map((c) => [c.key, c])) as Record<
@@ -83,7 +85,7 @@ const NODE_ICON: Record<string, typeof BookOpen> = {
 }
 
 function nodeTitle(node: NodeRecord): string {
-  return node.title.trim() || t('未命名')
+  return node.title.trim() || t('Untitled')
 }
 
 function sortNodes(list: NodeRecord[]): NodeRecord[] {
@@ -141,7 +143,7 @@ function tabRefOf(node: NodeRecord): TabRef | null {
 }
 
 function goalLabel(goal: LearnStore['goals'][number]): string {
-  return goal.title.trim() || goal.question.trim() || t('未命名目标')
+  return goal.title.trim() || goal.question.trim() || t('Untitled goal')
 }
 
 function RowButton({
@@ -239,19 +241,19 @@ function GoalRow({
       {confirming ? (
         <button
           type="button"
-          title={t('再次点击确认删除')}
-          aria-label={t('再次点击确认删除')}
+          title={t('Click again to confirm deletion')}
+          aria-label={t('Click again to confirm deletion')}
           data-goal-delete-confirm={goalId}
           onClick={onConfirmDelete}
           className="mr-1 flex h-5 shrink-0 items-center justify-center rounded-md bg-rose-500/15 px-1.5 text-[10px] font-medium text-rose-600 transition hover:bg-rose-500/25 dark:text-rose-400"
         >
-          {t('确认删除')}
+          {t('Confirm deletion')}
         </button>
       ) : (
         <button
           type="button"
-          title={t('删除学习目标「{0}」', label)}
-          aria-label={t('删除学习目标「{0}」', label)}
+          title={t('Delete learning goal "{0}"', label)}
+          aria-label={t('Delete learning goal "{0}"', label)}
           data-goal-delete={goalId}
           onClick={onRequestDelete}
           className="mr-1 flex h-5 w-5 shrink-0 items-center justify-center rounded-md text-ink-faint transition hover:bg-seal/10 hover:text-rose-500"
@@ -274,7 +276,7 @@ async function listProjectDir(root: string, dir: string): Promise<DirEntry[] | s
     if (r.ok && r.op === 'list') {
       return sortProjectEntries(r.entries.map((e) => ({ name: e.name, isDirectory: e.isDirectory })))
     }
-    return 'error' in r ? r.error : t('读取失败')
+    return 'error' in r ? r.error : t('Failed to read')
   } catch (err) {
     return err instanceof Error ? err.message : String(err)
   }
@@ -315,8 +317,8 @@ function ProjectDirContents({
   if (current?.error) {
     return <p className="px-2 py-1 text-[11px] leading-relaxed text-rose-500">{current.error}</p>
   }
-  if (!current?.entries) return <p className="px-2 py-1 text-[11px] text-ink-faint">{t('读取中…')}</p>
-  if (!current.entries.length) return <p className="px-2 py-1 text-[11px] text-ink-faint">{t('空目录')}</p>
+  if (!current?.entries) return <p className="px-2 py-1 text-[11px] text-ink-faint">{t('Reading...')}</p>
+  if (!current.entries.length) return <p className="px-2 py-1 text-[11px] text-ink-faint">{t('Empty directory')}</p>
 
   return (
     <>
@@ -384,10 +386,12 @@ function ProjectItem({
   store,
   node,
   onOpenFile,
+  onContextMenu,
 }: {
   store: LearnStore
   node: NodeRecord<'directory'>
   onOpenFile: (abs: string, name: string) => void
+  onContextMenu?: (e: ReactMouseEvent) => void
 }) {
   const [open, setOpen] = useState(false)
   const entity = { ...node.data, id: node.id, title: node.title, goalId: node.goalId }
@@ -398,15 +402,16 @@ function ProjectItem({
         icon={<FolderKanban size={13} />}
         iconClass="text-orange-500"
         label={nodeTitle(node)}
-        hint={node.data.path || t('目录还没有声明路径')}
+        hint={node.data.path || t('This directory has no declared path yet')}
         onClick={() => setOpen((v) => !v)}
+        onContextMenu={onContextMenu}
       />
       {open &&
         (root ? (
           <ProjectDirContents root={root} dir="" depth={1} onOpenFile={onOpenFile} />
         ) : (
           <p className="px-3 py-1 text-[11px] leading-relaxed text-ink-faint">
-            {t('目录路径解析不出来：检查声明的目录是否存在')}
+            {t('Could not resolve directory path: check that it exists')}
           </p>
         ))}
     </>
@@ -532,13 +537,18 @@ export default function FloatingResourceExplorer({
   const statics = currentGoalId ? (store.resources?.[currentGoalId] ?? []) : []
   /** Goal row context menu and inline rename: the menu only stores coordinates and goal id; renaming happens inline */
   const [goalMenu, setGoalMenu] = useState<{ x: number; y: number; goalId: string } | null>(null)
+  /** Node row context menu: only coordinates and node id; the reveal path resolves on render */
+  const [nodeMenu, setNodeMenu] = useState<{ x: number; y: number; nodeId: string } | null>(null)
   const [editingGoalId, setEditingGoalId] = useState<string | null>(null)
   const [confirmingGoalId, setConfirmingGoalId] = useState<string | null>(null)
   const [goalDraft, setGoalDraft] = useState('')
 
   useEffect(() => {
-    if (!goalMenu) return
-    const dismiss = () => setGoalMenu(null)
+    if (!goalMenu && !nodeMenu) return
+    const dismiss = () => {
+      setGoalMenu(null)
+      setNodeMenu(null)
+    }
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') dismiss()
     }
@@ -548,7 +558,7 @@ export default function FloatingResourceExplorer({
       window.removeEventListener('mousedown', dismiss)
       window.removeEventListener('keydown', onKey)
     }
-  }, [goalMenu])
+  }, [goalMenu, nodeMenu])
 
   const beginRenameGoal = (goalId: string) => {
     const goal = store.goals.find((g) => g.id === goalId)
@@ -578,10 +588,18 @@ export default function FloatingResourceExplorer({
   const openStatic = (rel: string | null, name: string) => {
     const abs = rel ? userAbsPath(rel) : null
     if (!abs) {
-      onToast?.(t('这条静态资源还没有落盘路径'))
+      onToast?.(t('This static resource has no path on disk yet'))
       return
     }
     (onPreviewTab ?? onOpenTab)({ kind: 'local', path: abs, title: name })
+  }
+
+  /** Reveal a resolved absolute path in the system file manager; close both menus on click */
+  const handleReveal = async (path: string) => {
+    setGoalMenu(null)
+    setNodeMenu(null)
+    const ok = await revealDiskPath(path)
+    if (!ok) onToast?.(t('Cannot locate the folder'))
   }
 
   if (!open) return null
@@ -605,7 +623,7 @@ export default function FloatingResourceExplorer({
   return (
     <aside
       ref={panelRef}
-      aria-label={t('资源管理器')}
+      aria-label={t('File explorer')}
       data-resource-explorer={closing ? 'closing' : 'expanded'}
       style={panelStyle}
       className="fixed z-40 flex flex-col overflow-hidden rounded-xl border border-line-strong bg-card/95 shadow-[0_18px_60px_rgba(31,27,23,0.24)] backdrop-blur"
@@ -614,7 +632,7 @@ export default function FloatingResourceExplorer({
       <div
         role="separator"
         aria-orientation="vertical"
-        title={t('拖动调整资源管理器宽度')}
+        title={t('Drag to resize explorer width')}
         onPointerDown={onEdgeDown('e')}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
@@ -624,7 +642,7 @@ export default function FloatingResourceExplorer({
       <div
         role="separator"
         aria-orientation="vertical"
-        title={t('拖动调整资源管理器宽度')}
+        title={t('Drag to resize explorer width')}
         onPointerDown={onEdgeDown('w')}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
@@ -634,7 +652,7 @@ export default function FloatingResourceExplorer({
       <div
         role="separator"
         aria-orientation="horizontal"
-        title={t('拖动调整资源管理器高度')}
+        title={t('Drag to resize explorer height')}
         onPointerDown={onEdgeDown('s')}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
@@ -644,7 +662,7 @@ export default function FloatingResourceExplorer({
       <div
         role="separator"
         aria-orientation="horizontal"
-        title={t('拖动调整资源管理器高度')}
+        title={t('Drag to resize explorer height')}
         onPointerDown={onEdgeDown('n')}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
@@ -663,8 +681,8 @@ export default function FloatingResourceExplorer({
         <div
           key={edge}
           role="separator"
-          aria-label={t('拖动调整资源管理器尺寸')}
-          title={t('拖动调整资源管理器尺寸')}
+          aria-label={t('Drag to resize explorer')}
+          title={t('Drag to resize explorer')}
           onPointerDown={onEdgeDown(edge)}
           onPointerMove={onPointerMove}
           onPointerUp={onPointerUp}
@@ -691,11 +709,11 @@ export default function FloatingResourceExplorer({
         </span>
         <FolderTree size={14} className="text-seal" />
         <span className="min-w-0 flex-1 text-[12px] font-semibold tracking-wide text-ink-strong">
-          {t('资源管理器')}
+          {t('File explorer')}
         </span>
         <button
           type="button"
-          title={t('收起资源管理器')}
+          title={t('Collapse file explorer')}
           onClick={onCollapse}
           className="flex h-6 w-6 items-center justify-center rounded-md text-ink-faint transition hover:bg-line/60 hover:text-ink"
         >
@@ -706,23 +724,23 @@ export default function FloatingResourceExplorer({
       {/* Top: global goals */}
       <section className="flex min-h-0 flex-col border-b border-line/70" style={{ flex: '0 0 34%' }}>
         <div className="flex shrink-0 items-center justify-between px-3 py-2">
-          <span className="text-[11px] font-semibold text-ink-soft">{t('学习目标')}</span>
+          <span className="text-[11px] font-semibold text-ink-soft">{t('Learning goals')}</span>
           <div className="flex items-center gap-1.5">
             <span className="text-[10px] tabular-nums text-ink-faint">{store.goals.length}</span>
             <button
               type="button"
-              title={t('新建学习目标')}
+              title={t('New learning goal')}
               onClick={onNewGoal}
               className="flex items-center gap-0.5 rounded-md px-1.5 py-1 text-[10px] font-medium text-seal transition hover:bg-seal/10"
             >
               <Plus size={11} />
-              {t('新建')}
+              {t('New')}
             </button>
           </div>
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto px-1.5 pb-2">
           {store.goals.length === 0 ? (
-            <p className="px-2 py-1 text-[11px] text-ink-faint">{t('还没有学习目标')}</p>
+            <p className="px-2 py-1 text-[11px] text-ink-faint">{t('No learning goals yet')}</p>
           ) : (
             store.goals.map((goal) =>
               editingGoalId === goal.id ? (
@@ -751,7 +769,7 @@ export default function FloatingResourceExplorer({
                   key={goal.id}
                   goalId={goal.id}
                   label={goalLabel(goal)}
-                  hint={t('切换到「{0}」（右键：重命名 / 删除）', goalLabel(goal))}
+                  hint={t('Switch to "{0}" (right-click: rename / delete)', goalLabel(goal))}
                   /*
                    * Highlighting only recognizes activeGoalId. currentGoalId carries the `?? goals[0]`
                    * fallback; using it to judge highlight would, when the current goal is empty
@@ -785,13 +803,13 @@ export default function FloatingResourceExplorer({
       <section className="flex min-h-0 flex-1 flex-col">
         <div className="flex shrink-0 items-center gap-2 px-3 py-2">
           <span className="min-w-0 flex-1 truncate text-[11px] font-semibold text-ink-soft">
-            {currentGoal ? goalLabel(currentGoal) : t('当前目标')}
+            {currentGoal ? goalLabel(currentGoal) : t('Current goal')}
           </span>
           <span className="text-[10px] tabular-nums text-ink-faint">{nodes.length + statics.length}</span>
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto px-1.5 pb-3">
           {!currentGoalId ? (
-            <p className="px-2 py-1 text-[11px] text-ink-faint">{t('先创建一个学习目标')}</p>
+            <p className="px-2 py-1 text-[11px] text-ink-faint">{t('Create a learning goal first')}</p>
           ) : (
             CATEGORIES.map((cat) => {
               const list = byKind.get(cat.key) ?? []
@@ -829,6 +847,10 @@ export default function FloatingResourceExplorer({
                             store={store}
                             node={node as NodeRecord<'directory'>}
                             onOpenFile={openProjectFile}
+                            onContextMenu={(e) => {
+                              e.preventDefault()
+                              setNodeMenu({ x: e.clientX, y: e.clientY, nodeId: node.id })
+                            }}
                           />
                         ) : (
                           <RowButton
@@ -842,6 +864,10 @@ export default function FloatingResourceExplorer({
                             label={nodeTitle(node)}
                             hint={nodeTitle(node)}
                             onClick={() => openNode(node)}
+                            onContextMenu={(e) => {
+                              e.preventDefault()
+                              setNodeMenu({ x: e.clientX, y: e.clientY, nodeId: node.id })
+                            }}
                           />
                         ),
                       )}
@@ -861,13 +887,14 @@ export default function FloatingResourceExplorer({
             style={{ left: Math.min(goalMenu.x, vw - 150), top: Math.min(goalMenu.y, (typeof window === 'undefined' ? 800 : window.innerHeight) - 80) }}
             className="fixed z-[70] min-w-[132px] rounded-lg border border-line-strong bg-card p-1 shadow-[0_12px_36px_rgba(31,27,23,0.24)]"
           >
+            <RevealMenuItem path={goalRevealPath(store, goalMenu.goalId)} onReveal={handleReveal} />
             <button
               type="button"
               role="menuitem"
               onClick={() => beginRenameGoal(goalMenu.goalId)}
               className="flex w-full items-center rounded-md px-2 py-1.5 text-left text-[12px] text-ink transition hover:bg-line/60"
             >
-              {t('重命名')}
+              {t('Rename goal')}
             </button>
             <button
               type="button"
@@ -879,8 +906,25 @@ export default function FloatingResourceExplorer({
               }}
               className="flex w-full items-center rounded-md px-2 py-1.5 text-left text-[12px] text-rose-600 transition hover:bg-rose-500/10 dark:text-rose-400"
             >
-              {t('删除')}
+              {t('Delete')}
             </button>
+          </div>,
+          document.body,
+        )}
+
+      {nodeMenu &&
+        createPortal(
+          <div
+            role="menu"
+            onMouseDown={(e) => e.stopPropagation()}
+            onContextMenu={(e) => e.preventDefault()}
+            style={{ left: Math.min(nodeMenu.x, vw - 150), top: Math.min(nodeMenu.y, (typeof window === 'undefined' ? 800 : window.innerHeight) - 80) }}
+            className="fixed z-[70] min-w-[132px] rounded-lg border border-line-strong bg-card p-1 shadow-[0_12px_36px_rgba(31,27,23,0.24)]"
+          >
+            <RevealMenuItem
+              path={store.nodes[nodeMenu.nodeId] ? nodeRevealPath(store, store.nodes[nodeMenu.nodeId]) : null}
+              onReveal={handleReveal}
+            />
           </div>,
           document.body,
         )}

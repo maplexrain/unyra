@@ -96,7 +96,7 @@ export function ConfigBody({
     // Already on this preset and non-custom: no need to switch again
     if (!custom && p.id === cfg.id) return
     if (takenIds.includes(p.id)) {
-      setStatus({ kind: 'fail', msg: t('已经有一条「{0}」配置了，不能再切过来', p.label) })
+      setStatus({ kind: 'fail', msg: t('A "{0}" provider already exists; cannot switch to it', p.label) })
       return
     }
     setStatus({ kind: 'idle' })
@@ -109,7 +109,7 @@ export function ConfigBody({
       models: cfg.models,
       extraHeaders: cfg.extraHeaders,
     })
-    setStatus({ kind: 'ok', msg: t('已切换为 {0}', p.label) })
+    setStatus({ kind: 'ok', msg: t('Switched to {0}', p.label) })
   }
 
   const switchToCustom = () => {
@@ -122,13 +122,13 @@ export function ConfigBody({
       id: newId,
       kind: 'custom',
       compat: keepProtocol,
-      label: cfg.label || (preset ? t('{0}（自定义）', preset.label) : t('自定义配置')),
+      label: cfg.label || (preset ? t('{0} (custom)', preset.label) : t('Custom configuration')),
       baseUrl: cfg.baseUrl || preset?.baseUrl || COMPAT_META[keepProtocol].defaultBaseUrl,
       apiKey: cfg.apiKey,
       models: cfg.models,
       extraHeaders: cfg.extraHeaders,
     })
-    setStatus({ kind: 'ok', msg: t('已切换为无预设自定义配置（保留当前协议）') })
+    setStatus({ kind: 'ok', msg: t('Switched to custom configuration (kept current protocol)') })
   }
 
   const switchProtocol = (c: ProviderProtocol) => {
@@ -146,7 +146,7 @@ export function ConfigBody({
       // Built-in preset address is decided by the preset; only the protocol choice is recorded
       patchProvider(cfg.id, { compat: c })
     }
-    setStatus({ kind: 'ok', msg: t('已切换协议为 {0}', compatLabel(c)) })
+    setStatus({ kind: 'ok', msg: t('Switched protocol to {0}', compatLabel(c)) })
   }
 
   /* ---- Model management ---- */
@@ -154,17 +154,17 @@ export function ConfigBody({
   const addModel = (modelIdToAdd?: string) => {
     const id = (modelIdToAdd ?? manualModelId).trim()
     if (!id) {
-      setStatus({ kind: 'fail', msg: t('请填写模型 ID') })
+      setStatus({ kind: 'fail', msg: t('Enter a model ID') })
       return
     }
     if (entries.some((m) => m.id === id)) {
-      setStatus({ kind: 'fail', msg: t('模型 ID「{0}」已存在', id) })
+      setStatus({ kind: 'fail', msg: t('Model ID "{0}" already exists', id) })
       return
     }
     const entry = withKnownModelMeta(cfg, makeModelEntry(id))
     patchProvider(cfg.id, { models: [...cfg.models, entry] })
     setManualModelId('')
-    setStatus({ kind: 'ok', msg: t('已添加模型 {0}', id) })
+    setStatus({ kind: 'ok', msg: t('Added model {0}', id) })
   }
 
   const removeModel = (index: number) => {
@@ -208,7 +208,7 @@ export function ConfigBody({
         if (!silent) {
           setStatus({
             kind: 'fail',
-            msg: t('该提供商未返回任何模型，请在下方手动填写模型 ID'),
+            msg: t('No models returned from this provider; enter model IDs manually below'),
           })
         }
         return
@@ -221,19 +221,19 @@ export function ConfigBody({
         patchProvider(cfg.id, { models: autoModels })
         setStatus({
           kind: 'ok',
-          msg: t('已成功获取 {0} 个模型，并自动生成了推荐配置！', ids.length),
+          msg: t('Successfully fetched {0} models and generated recommended configuration!', ids.length),
         })
       } else {
         setStatus({
           kind: 'ok',
-          msg: t('已成功获取 {0} 个可用模型，可从下方快捷添加', ids.length),
+          msg: t('Successfully fetched {0} available models; add them quickly below', ids.length),
         })
       }
     } catch (err) {
       if (!silent) {
         setStatus({
           kind: 'fail',
-          msg: err instanceof AiRequestError ? err.message : t('获取模型失败，请检查 API 地址与 Key'),
+          msg: err instanceof AiRequestError ? err.message : t('Failed to fetch models; please check API Base URL and Key'),
         })
       }
     } finally {
@@ -251,19 +251,19 @@ export function ConfigBody({
     }
     const model = modelsOf(cfg)[0]
     if (!model) {
-      setStatus({ kind: 'fail', msg: t('请先配置至少一个模型，再测试连接') })
+      setStatus({ kind: 'fail', msg: t('Please configure at least one model before testing connection') })
       return
     }
     setStatus({ kind: 'busy' })
     try {
       const text = await chatCompleteWith(resolveDraft(cfg, headers.value), model, {
-        messages: [{ role: 'user', content: t('测试连接') }],
+        messages: [{ role: 'user', content: t('Test connection') }],
         temperature: 0.5,
         purpose: 'test',
       })
-      setStatus({ kind: 'ok', msg: text ? t('连接成功！模型响应正常') : t('连接成功') })
+      setStatus({ kind: 'ok', msg: text ? t('Connection successful! Model responded normally') : t('Connected') })
     } catch (err) {
-      setStatus({ kind: 'fail', msg: err instanceof AiRequestError ? err.message : t('连接测试失败') })
+      setStatus({ kind: 'fail', msg: err instanceof AiRequestError ? err.message : t('Connection test failed') })
     }
   }
 
@@ -295,7 +295,7 @@ export function ConfigBody({
               rel="noreferrer"
               className="flex items-center gap-1 rounded-lg border border-line bg-card px-2.5 py-1.5 text-[11.5px] text-ink-soft transition hover:border-line-strong hover:text-ink"
             >
-              <span>{t('申请 Key')}</span>
+              <span>{t('Get Key')}</span>
               <ExternalLink size={11} />
             </a>
           )}
@@ -310,7 +310,7 @@ export function ConfigBody({
             ) : (
               <PlugZap size={12} className="text-seal" />
             )}
-            {t('测试连接')}
+            {t('Test connection')}
           </button>
         </div>
       </div>
@@ -341,7 +341,7 @@ export function ConfigBody({
           }`}
         >
           <Sparkles size={13} />
-          {t('基础配置')}
+          {t('Basic configuration')}
         </button>
         <button
           type="button"
@@ -353,7 +353,7 @@ export function ConfigBody({
           }`}
         >
           <SlidersHorizontal size={13} />
-          {t('高级配置')}
+          {t('Advanced configuration')}
         </button>
       </div>
 
@@ -370,7 +370,7 @@ export function ConfigBody({
                   </label>
                   {preset?.authHint && (
                     <span className="text-[11px] text-ink-faint">
-                      {t('鉴权格式：')}<span className="font-mono">{t(preset.authHint)}</span>
+                      {t('Auth format: ')}<span className="font-mono">{t(preset.authHint)}</span>
                     </span>
                   )}
                 </div>
@@ -389,7 +389,7 @@ export function ConfigBody({
                   }}
                 />
                 <p className="mt-1.5 text-[11px] text-ink-faint">
-                  {preset?.setupHint ? t(preset.setupHint) : t('API Key 仅安全保存在您的本地设备上。')}
+                  {preset?.setupHint ? t(preset.setupHint) : t('API Key is stored securely on your local device only.')}
                 </p>
               </div>
 
@@ -397,11 +397,11 @@ export function ConfigBody({
               <div>
                 <div className="mb-1.5 flex items-center justify-between">
                   <label htmlFor="moji-field-baseUrl" className="text-[12px] font-medium text-ink-strong">
-                    {t('接口地址（API Base URL）')}
+                    {t('Interface Address (API Base URL)')}
                   </label>
                   {!custom && (
                     <span className="text-[11px] text-ink-faint">
-                      {t('官方地址已内置，如走私有中转或反代可直接在此修改')}
+                      {t('Official URL is built-in; edit here if using private relays or reverse proxies')}
                     </span>
                   )}
                 </div>
@@ -428,9 +428,9 @@ export function ConfigBody({
           <div className="rounded-xl border border-line bg-card/50 p-4">
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
               <div>
-                <h4 className="text-[12.5px] font-medium text-ink-strong">{t('模型配置')}</h4>
+                <h4 className="text-[12.5px] font-medium text-ink-strong">{t('Model configuration')}</h4>
                 <p className="mt-0.5 text-[11px] text-ink-faint">
-                  {t('排在第一位的模型将作为该提供商的默认模型')}
+                  {t('The first model in the list serves as default model for this provider')}
                 </p>
               </div>
 
@@ -441,7 +441,7 @@ export function ConfigBody({
                 className="flex items-center gap-1.5 rounded-lg border border-line bg-card px-2.5 py-1.5 text-[11.5px] font-medium text-seal-deep transition hover:border-seal/40 hover:bg-seal/5 disabled:opacity-40"
               >
                 <RefreshCw size={12} className={fetchingModels ? 'animate-spin' : ''} />
-                <span>{t('获取提供商模型列表')}</span>
+                <span>{t('Fetch provider model list')}</span>
               </button>
             </div>
 
@@ -449,14 +449,14 @@ export function ConfigBody({
             {fetched.length > 0 && (
               <div className="mb-3.5 flex flex-wrap items-center gap-2 rounded-lg border border-seal/30 bg-seal/[0.03] p-2.5 text-[11.5px]">
                 <span className="text-seal-deep font-medium">
-                  {t('发现 {0} 个远端模型：', fetched.length)}
+                  {t('Found {0} remote models: ', fetched.length)}
                 </span>
                 <select
                   value={selectedFetched}
                   onChange={(e) => setSelectedFetched(e.target.value)}
                   className="rounded border border-line bg-card px-2 py-1 font-mono text-[11.5px] text-ink outline-none"
                 >
-                  <option value="">{t('-- 选择要添加的模型 --')}</option>
+                  <option value="">{t('-- Select model to add --')}</option>
                   {fetched
                     .filter((m) => !entries.some((e) => e.id === m))
                     .map((m) => (
@@ -476,7 +476,7 @@ export function ConfigBody({
                   }}
                   className="rounded bg-seal px-2 py-1 font-medium text-paper transition hover:bg-seal-deep disabled:opacity-30"
                 >
-                  {t('加入列表')}
+                  {t('Add to list')}
                 </button>
               </div>
             )}
@@ -485,12 +485,12 @@ export function ConfigBody({
             {entries.length === 0 ? (
               <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-line bg-card/30 px-4 py-8 text-center">
                 <p className="text-[12px] text-ink-soft">
-                  {t('尚未配置任何模型')}
+                  {t('No models configured yet')}
                 </p>
                 <p className="mt-1 text-[11px] text-ink-faint">
                   {key
-                    ? t('点击上方「获取提供商模型列表」自动获取，或在下方手动输入模型 ID')
-                    : t('请先在上方输入 API Key，然后点击「获取提供商模型列表」自动获取')}
+                    ? t('Click "Fetch provider model list" above or enter model IDs manually below')
+                    : t('Enter API Key above first, then click "Fetch provider model list"')}
                 </p>
               </div>
             ) : (
@@ -510,7 +510,7 @@ export function ConfigBody({
                           i === 0 ? 'bg-seal text-paper' : 'bg-line/70 text-ink-soft'
                         }`}
                       >
-                        {i === 0 ? t('默认主用') : `#${i + 1}`}
+                        {i === 0 ? t('Primary default') : `#${i + 1}`}
                       </span>
                       <span className="truncate font-mono text-[12px] font-medium text-ink-strong" title={m.id}>
                         {m.name ? `${m.name} (${m.id})` : m.id}
@@ -524,12 +524,12 @@ export function ConfigBody({
                           onClick={() => setAsDefaultModel(i)}
                           className="rounded px-2 py-0.5 text-[11px] text-ink-soft transition hover:bg-line/60 hover:text-ink"
                         >
-                          {t('设为默认')}
+                          {t('Set as default')}
                         </button>
                       )}
                       <button
                         type="button"
-                        title={t('移除该模型')}
+                        title={t('Remove this model')}
                         onClick={() => removeModel(i)}
                         className="flex h-6 w-6 items-center justify-center rounded text-ink-faint transition hover:bg-seal/10 hover:text-seal"
                       >
@@ -552,7 +552,7 @@ export function ConfigBody({
                     addModel()
                   }
                 }}
-                placeholder={t('手动输入模型 ID（如 deepseek-chat、gpt-4o）')}
+                placeholder={t('Enter model ID manually (e.g. deepseek-chat, gpt-4o)')}
                 spellCheck={false}
                 className={`${inputBase} min-w-0 flex-1 font-mono text-[12px]`}
                 {...NO_AUTOFILL}
@@ -564,7 +564,7 @@ export function ConfigBody({
                 className="flex shrink-0 items-center gap-1 rounded-lg bg-ink px-3.5 py-1.5 text-[11.5px] font-medium text-paper transition hover:opacity-90 disabled:pointer-events-none disabled:opacity-35"
               >
                 <Plus size={12} />
-                <span>{t('添加模型')}</span>
+                <span>{t('Add model')}</span>
               </button>
             </div>
           </div>
@@ -577,9 +577,9 @@ export function ConfigBody({
           {/* ① Switch preset or custom */}
           <div className="rounded-xl border border-line bg-card/50 p-4">
             <div className="mb-2 flex items-center justify-between">
-              <h4 className="text-[12px] font-medium text-ink-strong">{t('预设与协议')}</h4>
+              <h4 className="text-[12px] font-medium text-ink-strong">{t('Presets & Protocols')}</h4>
               <span className="text-[11px] text-ink-faint">
-                {custom ? t('当前：无预设自定义配置') : t('当前：{0} 预设', preset?.label ?? cfg.id)}
+                {custom ? t('Current: Custom (No Preset)') : t('Current: {0} preset', preset?.label ?? cfg.id)}
               </span>
             </div>
 
@@ -614,14 +614,14 @@ export function ConfigBody({
                 }`}
               >
                 <SlidersHorizontal size={13} className={custom ? 'text-seal' : 'text-ink-faint'} />
-                <span>{t('无预设自定义')}</span>
+                <span>{t('Custom (No Preset)')}</span>
               </button>
             </div>
 
             {/* Protocol: custom and presets that allow multiple protocols can switch; others show only a badge */}
             {canSwitchProtocol ? (
               <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-line/70 pt-2.5">
-                <span className="text-[11.5px] font-medium text-ink-strong">{t('协议格式：')}</span>
+                <span className="text-[11.5px] font-medium text-ink-strong">{t('Protocol: ')}</span>
                 {protocolOptions.map((c) => {
                   const on = protocol === c
                   return (
@@ -641,18 +641,18 @@ export function ConfigBody({
                 })}
                 <span className="text-[11px] text-ink-faint">
                   {custom
-                    ? t('（自定义配置可自由切换协议，默认 OpenAI 兼容）')
-                    : t('（OpenAI 官方两种协议都可用；带工具调用的推理模型请选 Responses）')}
+                    ? t('(Custom configurations can freely switch protocols, default OpenAI compatible)')
+                    : t('(OpenAI supports both protocols; choose Responses for reasoning models with tool calls)')}
                 </span>
               </div>
             ) : (
               <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-line/70 pt-2.5 text-[11.5px]">
-                <span className="text-ink-soft">{t('协议格式：')}</span>
+                <span className="text-ink-soft">{t('Protocol: ')}</span>
                 <span className="rounded bg-line/60 px-2 py-0.5 font-medium text-ink-strong">
                   {t(compatLabel(protocol))}
                 </span>
                 <span className="text-[11px] text-ink-faint">
-                  {t('预设已内置协议，无需单独切换。如需自由切换协议，请选用「无预设自定义」。')}
+                  {t('Presets already include their protocol. To freely switch protocols, choose "Custom (No Preset)".')}
                 </span>
               </div>
             )}
@@ -663,13 +663,13 @@ export function ConfigBody({
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div>
                 <label htmlFor="moji-provider-name" className="mb-1.5 block text-[12px] font-medium text-ink-strong">
-                  {t('显示别名')}
+                  {t('Display alias')}
                 </label>
                 <input
                   id="moji-provider-name"
                   value={cfg.label}
                   onChange={(e) => patchProvider(cfg.id, { label: e.target.value })}
-                  placeholder={preset?.label ?? t('例如：公司内网网关')}
+                  placeholder={preset?.label ?? t('e.g. corporate intranet gateway')}
                   className={`${inputBase} w-full text-[12px]`}
                   {...NO_AUTOFILL}
                 />
@@ -677,7 +677,7 @@ export function ConfigBody({
 
               <div>
                 <label htmlFor="moji-field-maxTokens" className="mb-1.5 block text-[12px] font-medium text-ink-strong">
-                  {t('单轮输出上限 (Max Tokens)')}
+                  {t('Max Tokens per turn')}
                 </label>
                 <input
                   id="moji-field-maxTokens"
@@ -688,7 +688,7 @@ export function ConfigBody({
                     const n = Number(e.target.value)
                     patchProvider(cfg.id, { maxTokens: n > 0 ? Math.floor(n) : undefined })
                   }}
-                  placeholder={preset?.maxTokens ? String(preset.maxTokens) : t('默认交给服务端')}
+                  placeholder={preset?.maxTokens ? String(preset.maxTokens) : t('Default to server limit')}
                   className={`${inputBase} w-full font-mono text-[12px]`}
                   {...NO_AUTOFILL}
                 />
@@ -699,7 +699,7 @@ export function ConfigBody({
           {/* ③ Extra request headers */}
           <div className="rounded-xl border border-line bg-card/50 p-4">
             <label htmlFor="moji-field-extraHeaders" className="mb-1.5 block text-[12px] font-medium text-ink-strong">
-              {extraHeaderField?.label ? t(extraHeaderField.label) : t('自定义额外请求头 (JSON)')}
+              {extraHeaderField?.label ? t(extraHeaderField.label) : t('Custom Extra Headers (JSON)')}
             </label>
             <textarea
               id="moji-field-extraHeaders"
@@ -717,10 +717,10 @@ export function ConfigBody({
             />
             {headers.error && <p className="mt-1 text-[11px] text-seal-deep">{t(headers.error)}</p>}
             <p className="mt-1 text-[11px] text-ink-faint">
-              {t('部分特定网关要求附带应用来源或版本标识头，选填。')}
+              {t('Some gateways require app origin or version headers; optional.')}
             </p>
             <div className="mt-2 text-[11px] text-ink-faint">
-              {t('实际请求端点：')}<span className="font-mono text-ink-soft">{actualUrl}</span>
+              {t('Actual request endpoint: ')}<span className="font-mono text-ink-soft">{actualUrl}</span>
             </div>
           </div>
 
@@ -729,9 +729,9 @@ export function ConfigBody({
 
           {/* ④ Thinking & reasoning parameter controls */}
           <div className="rounded-xl border border-line bg-card/50 p-4">
-            <h4 className="mb-1 text-[12px] font-medium text-ink-strong">{t('思考与推理参数控制')}</h4>
+            <h4 className="mb-1 text-[12px] font-medium text-ink-strong">{t('Thinking and reasoning parameters')}</h4>
             <p className="mb-3 text-[11px] text-ink-faint">
-              {t('各家平台关闭思考或控制思维链的方式不同。开启相应参数后，应用切到「None（非思考模式）」或执行翻译时会自动发送对应指令。')}
+              {t('Platforms differ in disabling thinking. When enabled, the app sends the matching flag for "None (non-thinking)" or translation.')}
             </p>
             <div className="flex flex-col gap-2.5">
               <TemperatureOmitField cfg={cfg} preset={preset} patchProvider={patchProvider} />
@@ -753,10 +753,10 @@ export function ConfigBody({
                 />
                 <div>
                   <span className="text-[12px] font-medium text-ink-strong">
-                    {t('发送 thinking.type 参数（DeepSeek 官方 API 标准）')}
+                    {t('Send thinking.type (DeepSeek official API standard)')}
                   </span>
                   <p className="text-[11px] text-ink-faint">
-                    {t('非思考模式发送 thinking: { type: "disabled" }，思考模式发送 thinking: { type: "enabled" }。')}
+                    {t('Non-thinking sends thinking: { type: "disabled" }; thinking sends thinking: { type: "enabled" }.')}
                   </p>
                 </div>
               </label>
@@ -774,10 +774,10 @@ export function ConfigBody({
                 />
                 <div>
                   <span className="text-[12px] font-medium text-ink-strong">
-                    {t('发送 enable_thinking 参数（阿里云百炼 / 硅基流动 / 火山方舟）')}
+                    {t('Send enable_thinking (Alibaba Bailian / SiliconFlow / Volcano Ark)')}
                   </span>
                   <p className="text-[11px] text-ink-faint">
-                    {t('非思考模式发送 enable_thinking: false，思考模式发送 enable_thinking: true。')}
+                    {t('Non-thinking sends enable_thinking: false; thinking sends enable_thinking: true.')}
                   </p>
                 </div>
               </label>
@@ -795,10 +795,10 @@ export function ConfigBody({
                 />
                 <div>
                   <span className="text-[12px] font-medium text-ink-strong">
-                    {t('发送 thinking_config 参数（Google Gemini）')}
+                    {t('Send thinking_config (Google Gemini)')}
                   </span>
                   <p className="text-[11px] text-ink-faint">
-                    {t('非思考模式发送 thinking_config: { thinking_budget: 0 }。')}
+                    {t('Non-thinking sends thinking_config: { thinking_budget: 0 }.')}
                   </p>
                 </div>
               </label>
@@ -816,10 +816,10 @@ export function ConfigBody({
                 />
                 <div>
                   <span className="text-[12px] font-medium text-ink-strong">
-                    {t('发送 think 参数（Ollama 本地模型）')}
+                    {t('Send think (Ollama local models)')}
                   </span>
                   <p className="text-[11px] text-ink-faint">
-                    {t('非思考模式发送 think: false，思考模式发送 think: true。')}
+                    {t('Non-thinking sends think: false; thinking sends think: true.')}
                   </p>
                 </div>
               </label>
@@ -829,19 +829,19 @@ export function ConfigBody({
           {/* ⑤ Advanced model capability tweaks (context & multimodal) */}
           {entries.length > 0 && (
             <div className="rounded-xl border border-line bg-card/50 p-4">
-              <h4 className="mb-2 text-[12px] font-medium text-ink-strong">{t('模型属性微调')}</h4>
+              <h4 className="mb-2 text-[12px] font-medium text-ink-strong">{t('Model attributes')}</h4>
               <div className="flex flex-col gap-2.5">
                 {entries.map((m, i) => (
                   <div key={`adv-${m.id}-${i}`} className="rounded-lg border border-line bg-card p-3">
                     <div className="flex items-center justify-between">
                       <span className="font-mono text-[12px] font-medium text-ink-strong">{m.id}</span>
                       <span className="font-mono text-[11px] text-ink-faint">
-                        {t('当前上下文：{0}', formatContext(m.contextWindow))}
+                        {t('Current context: {0}', formatContext(m.contextWindow))}
                       </span>
                     </div>
 
                     <div className="mt-2 flex flex-wrap items-center gap-2">
-                      <span className="text-[11px] text-ink-faint">{t('快捷规格：')}</span>
+                      <span className="text-[11px] text-ink-faint">{t('Preset sizes: ')}</span>
                       {CONTEXT_PRESETS.map((c) => (
                         <button
                           key={c.label}
@@ -858,7 +858,7 @@ export function ConfigBody({
                       ))}
 
                       <div className="ml-auto flex items-center gap-1.5">
-                        <span className="text-[11px] text-ink-faint">{t('模态：')}</span>
+                        <span className="text-[11px] text-ink-faint">{t('Modality: ')}</span>
                         {ALL_MODALITIES.map((mod) => {
                           const on = m.inputModalities.includes(mod)
                           const locked = mod === 'text'
@@ -890,8 +890,8 @@ export function ConfigBody({
           {/* ⑤ Danger zone */}
           <div className="flex items-center justify-between rounded-xl border border-seal/20 bg-seal/[0.02] p-4">
             <div>
-              <div className="text-[12px] font-medium text-seal-deep">{t('删除此提供商')}</div>
-              <div className="text-[11px] text-ink-faint">{t('删除后将从本地移除此配置及已配置的模型。')}</div>
+              <div className="text-[12px] font-medium text-seal-deep">{t('Delete this provider')}</div>
+              <div className="text-[11px] text-ink-faint">{t('Deleting will remove this configuration and configured models locally.')}</div>
             </div>
             <button
               type="button"
@@ -899,7 +899,7 @@ export function ConfigBody({
               className="flex items-center gap-1.5 rounded-lg border border-seal/30 bg-card px-3 py-1.5 text-[12px] font-medium text-seal transition hover:bg-seal/10 hover:text-seal-deep"
             >
               <Trash2 size={13} />
-              <span>{t('确认删除')}</span>
+              <span>{t('Confirm deletion')}</span>
             </button>
           </div>
         </div>

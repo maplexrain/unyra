@@ -66,7 +66,7 @@ function kindOf(a: Annotation): AnnotKind {
 }
 
 const KINDS: AnnotKind[] = ['mark', 'note', 'understand']
-const KIND_LABEL: Record<AnnotKind, string> = { mark: '标记', note: '注解', understand: '了解' }
+const KIND_LABEL: Record<AnnotKind, string> = { mark: 'Highlight', note: 'Annotate', understand: 'Explain' }
 
 /** Anchor for the topology-card button's popup (units: plane-local pixels, already divided by the camera zoom) */
 interface CardAnchor {
@@ -156,8 +156,8 @@ export function AnnotStatsTip({
         <button
           type="button"
           onClick={() => onLocate(a)}
-          title={a.body ? `${a.term}\n${a.body}` : t('定位到这一处')}
-          aria-label={a.body ? t('定位到「{0}」：{1}', a.term, a.body) : t('定位到这一处')}
+          title={a.body ? `${a.term}\n${a.body}` : t('Jump to this spot')}
+          aria-label={a.body ? t('Jump to "{0}": {1}', a.term, a.body) : t('Jump to this spot')}
           className={`annot-row annot-k-${kind} ${rowHasActions ? 'has-actions' : ''}`}
         >
           <span aria-hidden className="annot-row-bar" />
@@ -165,7 +165,7 @@ export function AnnotStatsTip({
             <span className="annot-row-head">
               <span className="annot-row-term">{a.term}</span>
               {a.pageNum ? (
-                <span className="annot-page-chip shrink-0" title={t('第 {0} 页', a.pageNum)}>
+                <span className="annot-page-chip shrink-0" title={t('Page {0}', a.pageNum)}>
                   P{a.pageNum}
                 </span>
               ) : null}
@@ -183,8 +183,8 @@ export function AnnotStatsTip({
             {canEdit && (
               <button
                 type="button"
-                title={t('修改注解')}
-                aria-label={t('修改注解：{0}', a.term)}
+                title={t('Edit annotation')}
+                aria-label={t('Edit note: {0}', a.term)}
                 onClick={(e) => {
                   e.stopPropagation()
                   onEdit(a)
@@ -197,8 +197,8 @@ export function AnnotStatsTip({
             {onDelete && (
               <button
                 type="button"
-                title={t('删除这一条')}
-                aria-label={t('删除这一条：{0}', a.term)}
+                title={t('Delete this one')}
+                aria-label={t('Delete this entry: {0}', a.term)}
                 onClick={(e) => {
                   e.stopPropagation()
                   onDelete(a)
@@ -232,12 +232,12 @@ export function AnnotStatsTip({
         <span className="annot-tip-icon">
           <AnnotStatsIcon size={13} />
         </span>
-        <span className="annot-tip-title">{t('注解统计')}</span>
-        <span className="annot-tip-count">{t('共 {0} 条', total)}</span>
+        <span className="annot-tip-title">{t('Annotations')}</span>
+        <span className="annot-tip-count">{t('{0} in total', total)}</span>
       </div>
 
       {total > 0 && (
-        <div className="annot-tip-tabs" role="tablist" aria-label={t('按类型筛选标注')}>
+        <div className="annot-tip-tabs" role="tablist" aria-label={t('Filter annotations by type')}>
           {counts.map((row) => (
             <button
               key={row.kind}
@@ -256,7 +256,7 @@ export function AnnotStatsTip({
       )}
 
       {total === 0 ? (
-        <p className="annot-tip-empty">{t('这一页还没有标记。划选文字，用浮动菜单加一条。')}</p>
+        <p className="annot-tip-empty">{t('No annotations here yet. Select some text and add one from the floating menu.')}</p>
       ) : (
         <ul className="annot-tip-list">{visible.map((a, i) => renderRow(a, i))}</ul>
       )}
@@ -333,8 +333,8 @@ export function AnnotStatsButton({ annotations, onLocate, onEdit, onDelete, vari
       <button
         ref={buttonRef}
         type="button"
-        title={t('注解统计：鼠标停留查看这一份的全部标注')}
-        aria-label={t('注解统计：共 {0} 条', annotations.length)}
+        title={t('Annotations: hover to see every mark on this document')}
+        aria-label={t('Annotation stats: {0} total', annotations.length)}
         aria-expanded={open}
         onClick={openNow}
         onMouseEnter={openNow}

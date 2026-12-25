@@ -35,9 +35,9 @@ export function TemperatureOmitField({
         className="mt-0.5 rounded border-line text-seal focus:ring-seal"
       />
       <div>
-        <span className="text-[12px] font-medium text-ink-strong">{t('不发送 temperature 参数')}</span>
+        <span className="text-[12px] font-medium text-ink-strong">{t('Do not send temperature')}</span>
         <p className="text-[11px] text-ink-faint">
-          {t('部分推理模型只接受默认温度（传 0.5 会 400）。o1/o3、gpt-5/gpt-6 等已按模型名自动省略；这里可对所有模型强制不发送。')}
+          {t('Some reasoning models only accept the default temperature (0.5 causes a 400). o1/o3, gpt-5/gpt-6 and similar models omit it automatically; enable this to force omitting it for every model.')}
         </p>
       </div>
     </label>

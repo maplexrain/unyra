@@ -55,10 +55,10 @@ const KIND_PREFIXES: Array<{ prefix: string; kind: PreviewKind }> = [
 ]
 
 const KIND_LABEL: Record<PreviewKind, string> = {
-  'doc-component': '文档组件',
-  'classroom-component': '课堂组件',
-  'classroom-animation': '课堂动效',
-  'classroom-sound': '课堂音效',
+  'doc-component': 'Document component',
+  'classroom-component': 'Classroom component',
+  'classroom-animation': 'Classroom animation',
+  'classroom-sound': 'Classroom sound',
 }
 
 function currentUserId(): string {
@@ -142,18 +142,18 @@ async function listFiles(): Promise<PreviewFile[]> {
 
 async function readPreviewFile(file: string): Promise<{ source?: string; error?: string }> {
   if (!file || file !== path.basename(file) || !file.toLowerCase().endsWith('.tsx')) {
-    return { error: '非法文件名' }
+    return { error: 'Invalid file name' }
   }
-  if (!kindOf(file)) return { error: '不是已注册的外部组件文件名' }
+  if (!kindOf(file)) return { error: 'This is not a registered external component file name' }
   const dir = designDir()
-  if (!dir) return { error: '尚未登录，找不到用户目录' }
+  if (!dir) return { error: 'Not logged in; user directory not found' }
   const full = path.join(dir, file)
   try {
     const stat = await fsp.stat(full)
-    if (stat.size > MAX_FILE_BYTES) return { error: '文件超过 512 KB，预览已跳过' }
+    if (stat.size > MAX_FILE_BYTES) return { error: 'File exceeds 512 KB; preview skipped' }
     return { source: await fsp.readFile(full, 'utf-8') }
   } catch {
-    return { error: '找不到这个外部文件' }
+    return { error: 'External file not found' }
   }
 }
 
@@ -179,19 +179,19 @@ function renderMetaPage(kind: PreviewKind, file: string, def: Record<string, unk
   return `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(file)}</title>
 <link rel="stylesheet" href="/app.css">
 <style>html,body{margin:0;min-height:100%;}body{background:#f6f1e7;color:#2b2620;font:14px/1.7 ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;padding:28px}.preview-stage{max-width:920px;margin:0 auto}.meta{padding:18px;border:1px solid #d9d0c1;border-radius:12px;background:#fffdf8}.meta h2{margin:0 0 8px;font-size:16px}.meta p{margin:0 0 12px;color:#857a6c}pre{margin:14px 0 0;padding:14px;border:1px solid #d9d0c1;border-radius:10px;background:#fbf7ef;white-space:pre-wrap;word-break:break-word;font:12px/1.6 ui-monospace,Consolas,monospace;max-height:52vh;overflow:auto}</style>
-<div class="preview-stage"><section class="meta"><h2>${esc(KIND_LABEL[kind])}</h2><p><code>${esc(file)}</code> 由${esc(KIND_LABEL[kind])}注册中心解释，不在本画布中做 React 渲染。</p><pre>${esc(JSON.stringify(meta, null, 2))}</pre><pre>${esc(source.slice(0, 4000))}</pre></section></div>`
+<div class="preview-stage"><section class="meta"><h2>${esc(KIND_LABEL[kind])}</h2><p><code>${esc(file)}</code> is interpreted by the ${esc(KIND_LABEL[kind])} registry; it is not React-rendered on this canvas.</p><pre>${esc(JSON.stringify(meta, null, 2))}</pre><pre>${esc(source.slice(0, 4000))}</pre></section></div>`
 }
 
 function renderHtml(def: Record<string, unknown>, kind: PreviewKind, file: string, source: string): string {
   const component = def.component
   const slots = {
-    title: '组件预览',
-    describe: `<p>这是来自 <code>${esc(file)}</code> 的实时预览。</p><p>在应用内编辑并保存这个 TSX 文件，预览页会自动刷新。</p>`,
-    content: '组件预览',
+    title: 'Component preview',
+    describe: `<p>This is a live preview from <code>${esc(file)}</code>.</p><p>Edit and save this TSX file in the app; the preview refreshes automatically.</p>`,
+    content: 'Component preview',
   }
   const defaultProps = (def.defaultProps ?? {}) as Record<string, string>
-  const props = { ...defaultProps, ...(defaultProps.title ? {} : { title: String(def.name ?? '课堂组件') }) }
-  const content = '<p>这是课堂组件的预览内容。保存文件后会自动热更新。</p>'
+  const props = { ...defaultProps, ...(defaultProps.title ? {} : { title: String(def.name ?? 'Classroom component') }) }
+  const content = '<p>This is preview content for a classroom component. The file hot-updates after saving.</p>'
 
   let html = ''
   if (typeof component === 'function') {
@@ -202,12 +202,12 @@ function renderHtml(def: Record<string, unknown>, kind: PreviewKind, file: strin
           : createElement(component as never, { tag: String(def.tag ?? ''), content, attrs: {}, props })
       html = renderToStaticMarkup(element)
     } catch (err) {
-      return renderErrorPage('组件渲染失败', `${file}\n\n${err instanceof Error ? `${err.message}\n${err.stack ?? ''}` : String(err)}`)
+      return renderErrorPage('Component render failed', `${file}\n\n${err instanceof Error ? `${err.message}\n${err.stack ?? ''}` : String(err)}`)
     }
   } else if (kind === 'doc-component' || kind === 'classroom-component') {
     return renderErrorPage(
-      '这个文件没有可渲染的组件',
-      `在 ${file} 的 export default 里导出 component React 组件。\n\n当前文件没有导出 component。`,
+      'This file has no renderable component',
+      `Export a component React component in the export default of ${file}.\n\nThe current file exports no component.`,
     )
   } else {
     return renderMetaPage(kind, file, def, source)
@@ -216,13 +216,13 @@ function renderHtml(def: Record<string, unknown>, kind: PreviewKind, file: strin
   return `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(file)}</title>
 <link rel="stylesheet" href="/app.css">
 <style>html,body{margin:0;min-height:100%;}body{background:#f6f1e7;color:#2b2620;font:15px/1.7 ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;padding:28px}.preview-stage{max-width:920px;margin:0 auto}.preview-stage img{max-width:100%}code{font-family:ui-monospace,SFMono-Regular,Consolas,monospace}</style>
-<div class="preview-stage">${html || '<p>组件渲染为空。</p>'}</div>`
+<div class="preview-stage">${html || '<p>The component renders empty.</p>'}</div>`
 }
 
 function pageHtml(files: PreviewFile[]): string {
   return `<!doctype html>
-<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>设计预览 · 外部组件</title>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Design Preview · External components</title>
 <style>
 :root{color-scheme:light;--ink:#27221c;--muted:#857a6c;--line:#d9d0c1;--paper:#f6f1e7;--card:#fffdf8;--accent:#8b5e3c}
 *{box-sizing:border-box}
@@ -254,20 +254,20 @@ iframe{width:100%;height:100%;border:1px solid var(--line);border-radius:12px;ba
 @media(max-width:800px){main{grid-template-columns:1fr;height:auto}aside{border-right:0;border-bottom:1px solid var(--line);max-height:42vh}section{height:62vh}}
 </style>
 <header>
-  <h1>设计预览</h1>
-  <span class="hint">只读扫描 doc-design · 保存 TSX 后自动热更新</span>
+  <h1>Design Preview</h1>
+  <span class="hint">Read-only scan of doc-design · hot-reloads after saving the TSX</span>
   <span class="url">http://127.0.0.1:${state.status.port}/</span>
 </header>
 <main>
   <aside id="list"></aside>
   <section>
     <div class="toolbar">
-      <span class="dot pulse"></span><span id="live">正在监听外部文件</span>
-      <strong id="active-name">未选择组件</strong>
+      <span class="dot pulse"></span><span id="live">Listening for external files</span>
+      <strong id="active-name">No component selected</strong>
       <span class="spacer"></span>
-      <button id="refresh" type="button">立即刷新</button>
+      <button id="refresh" type="button">Refresh now</button>
     </div>
-    <div class="frame-wrap"><iframe id="frame" title="组件预览"></iframe></div>
+    <div class="frame-wrap"><iframe id="frame" title="Component preview"></iframe></div>
   </section>
 </main>
 <script>
@@ -275,12 +275,12 @@ const files = ${jsonForScript(files)};
 let signature = '';
 let active = localStorage.getItem('unyra.designPreview.file') || '';
 function groupLabel(kind) {
-  return { 'doc-component': '文档组件', 'classroom-component': '课堂组件', 'classroom-animation': '课堂动效', 'classroom-sound': '课堂音效' }[kind] || kind;
+  return { 'doc-component': 'Document component', 'classroom-component': 'Classroom component', 'classroom-animation': 'Classroom animation', 'classroom-sound': 'Classroom sound' }[kind] || kind;
 }
 function renderList() {
   const list = document.getElementById('list');
   if (!files.length) {
-    list.innerHTML = '<div class="empty">还没有注册的外部 TSX 文件。<br>在「设置 → 设计」新建组件，或把 .tsx 放进 doc-design 目录。</div>';
+    list.innerHTML = '<div class="empty">No registered external TSX files yet.<br>Create a component under Settings → Design, or place the .tsx in the doc-design directory.</div>';
     return;
   }
   const groups = {};
@@ -309,7 +309,7 @@ function escapeHtml(text) {
 }
 function updateActiveLabel() {
   const file = files.find((item) => item.file === active);
-  document.getElementById('active-name').textContent = file ? file.label + ' · ' + file.file : '未选择组件';
+  document.getElementById('active-name').textContent = file ? file.label + ' · ' + file.file : 'No component selected';
   document.querySelectorAll('.file').forEach((el) => el.classList.toggle('active', el.dataset.file === active));
 }
 function select(file) {
@@ -324,7 +324,7 @@ async function poll() {
     const res = await fetch('/api/files', { cache: 'no-store' });
     const data = await res.json();
     const next = JSON.stringify(data.files);
-    document.getElementById('live').textContent = data.files.length ? '监听中 · ' + data.files.length + ' 个外部文件' : '监听中 · 暂无外部文件';
+    document.getElementById('live').textContent = data.files.length ? 'Listening · ' + data.files.length + ' external files' : 'Listening · no external files';
     if (next !== signature) {
       signature = next;
       files.length = 0;
@@ -333,7 +333,7 @@ async function poll() {
       if (active && files.some((item) => item.file === active)) select(active);
     }
   } catch (err) {
-    document.getElementById('live').textContent = '预览服务连接中断，稍后自动重试';
+    document.getElementById('live').textContent = 'Preview service connection interrupted; retrying automatically';
   }
 }
 document.getElementById('refresh').addEventListener('click', () => { signature = ''; poll(); if (active) select(active); });
@@ -376,13 +376,13 @@ async function handle(req: http.IncomingMessage, res: http.ServerResponse): Prom
     const cssFile = await findAppCss()
     if (!cssFile) {
       // The route itself works; in dev/test where the client is not built yet, style requests must not 404 either.
-      serve(res, 200, 'text/css', '/* 尚未构建客户端样式 */')
+      serve(res, 200, 'text/css', '/* Client styles not built yet */')
       return
     }
     try {
       serve(res, 200, 'text/css', await fsp.readFile(cssFile, 'utf-8'))
     } catch {
-      serve(res, 404, 'text/css', '/* 读取应用样式失败 */')
+      serve(res, 404, 'text/css', '/* Failed to read app styles */')
     }
     return
   }
@@ -390,12 +390,12 @@ async function handle(req: http.IncomingMessage, res: http.ServerResponse): Prom
     const file = pathname.slice('/preview/'.length)
     const read = await readPreviewFile(file)
     if (!read.source) {
-      serve(res, 404, 'text/html', renderErrorPage('预览失败', read.error || '找不到文件'))
+      serve(res, 404, 'text/html', renderErrorPage('Preview failed', read.error || 'File not found'))
       return
     }
     const compiled = compileExternalTsx(read.source, file)
     if (compiled.error || !compiled.def) {
-      serve(res, 500, 'text/html', renderErrorPage('TSX 编译失败', compiled.error || '模块没有导出对象'))
+      serve(res, 500, 'text/html', renderErrorPage('TSX compile failed', compiled.error || 'The module exports no object'))
       return
     }
     const kind = kindOf(file) || 'doc-component'
@@ -408,7 +408,7 @@ async function handle(req: http.IncomingMessage, res: http.ServerResponse): Prom
 async function listen(port: number): Promise<http.Server> {
   const server = http.createServer((req, res) => {
     void handle(req, res).catch((err) => {
-      serve(res, 500, 'text/plain', `预览服务内部错误：${err instanceof Error ? err.message : String(err)}`)
+      serve(res, 500, 'text/plain', `Preview service internal error: ${err instanceof Error ? err.message : String(err)}`)
     })
   })
   await new Promise<void>((resolve, reject) => {
@@ -453,7 +453,7 @@ export async function startDesignPreview(): Promise<DesignPreviewStatus> {
       if (!lastError.includes('EADDRINUSE')) break
     }
   }
-  state.status = { running: false, port: 0, url: '', fileCount: 0, error: lastError || '启动失败' }
+  state.status = { running: false, port: 0, url: '', fileCount: 0, error: lastError || 'Startup failed' }
   return getDesignPreviewStatus()
 }
 

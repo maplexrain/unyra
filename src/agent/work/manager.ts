@@ -35,6 +35,12 @@ export { WORK_CONTEXT_LIMIT, workContextTokens } from './context'
 const NAME_PATTERN = /^[^\s/\\:*?"<>|]{1,32}$/
 /** Max times an unsubmitted task force-wakes its work */
 const MAX_TASK_FORCE_WAKES = 5
+/**
+ * Minimum interval between two forced wake-ups of the same task. Wakes used to fire at every run close,
+ * so a task whose model kept closing early burned all 5 wakes inside ~3 minutes (measured in a real
+ * process-feedback run) and got reported abnormal long before the 10-minute wait it was told to honor.
+ */
+const TASK_WAKE_GAP_MS = 120_000
 
 /** Add one run's usage snapshot onto the cumulative totals (requests +1, tokens summed). */
 export function addUsageTotals(base: WorkUsageTotals | undefined, usage: MessageUsage | null | undefined): WorkUsageTotals | undefined {
@@ -270,7 +276,50 @@ export function createWorkManager(deps: WorkManagerDeps): WorkManager {
     })
   }
 
+  /**
+   * Pending throttled force-wake per work: the wake is scheduled for `task.lastWakeAt + gap` instead of
+   * firing at every run close, and any real run start cancels it so the reminder never doubles up.
+   */
+  const wakeTimers = new Map<string, ReturnType<typeof setTimeout>>()
+  const clearWakeTimer = (workId: string): void => {
+    const timer = wakeTimers.get(workId)
+    if (timer === undefined) return
+    clearTimeout(timer)
+    wakeTimers.delete(workId)
+  }
+
+  /**
+   * Take one force wake for the work's still-open task: bump the counter, append the reminder as a new
+   * user message and run one more turn. Re-checks the ledger so a wake scheduled while idle never starts
+   * a second run on a work that already resumed, submitted, or disappeared.
+   */
+  const forceTaskWake = (workId: string): void => {
+    const latest = deps.getWorks().find((w) => w.id === workId)
+    if (!latest || running.has(latest.id)) return
+    // A pause / stop after the wake was scheduled belongs to the person; do not restart the loop behind it.
+    if (latest.status === 'paused' || latest.status === 'stopped') return
+    const task = latest.task
+    if (!task || task.status !== 'open') return
+    if (task.forceWakes >= MAX_TASK_FORCE_WAKES) return
+    const attempt = task.forceWakes + 1
+    const at = Date.now()
+    patch(workId, (w) =>
+      w.task && w.task.status === 'open'
+        ? { ...w, task: { ...w.task, forceWakes: attempt, lastWakeAt: at }, lastActiveAt: at }
+        : w,
+    )
+    appendMessage(workId, {
+      id: crypto.randomUUID(),
+      role: 'user',
+      parts: [{ type: 'text', text: taskWakeReminder(task, attempt, MAX_TASK_FORCE_WAKES) }],
+      ts: at,
+    })
+    const started = deps.getWorks().find((w) => w.id === workId)
+    if (started) startLoop(started)
+  }
+
   const startLoop = (work: WorkSession): void => {
+    clearWakeTimer(work.id)
     const cfg = turn
     if (!cfg) {
       patch(work.id, (w) => ({ ...w, status: 'error', lastIssue: 'No usable turn configuration (model/sandbox not ready)' }))
@@ -312,6 +361,7 @@ export function createWorkManager(deps: WorkManagerDeps): WorkManager {
         ...(cfg.effort ? { effort: cfg.effort } : {}),
         contextWindow: cfg.contextWindow,
         signal: handle.ctrl.signal,
+        ...(deps.pauseRequested ? { pauseRequested: deps.pauseRequested } : {}),
         onEvent: (e) => {
           if (e.type === 'tool-call' && e.name === 'execute') {
             const title = executeTitleOf(e.args)
@@ -377,9 +427,15 @@ export function createWorkManager(deps: WorkManagerDeps): WorkManager {
       deps.onRunEnd?.(work.id, handle.runId)
       return
     }
+    /*
+     * Parked on purpose (browser handoff): the run ended because the page went to the person, not
+     * because the model finished or failed. Reported as `paused`, so the session offers "start again"
+     * instead of looking like a half-finished delivery.
+     */
+    const parked = handle.pauseRequested || Boolean(deps.pauseRequested?.())
     const issue =
       outcome.error ??
-      (handle.pauseRequested
+      (parked
         ? 'Paused, waiting to be started again'
         : handle.stopRequested
           ? handle.stopStatement
@@ -390,7 +446,7 @@ export function createWorkManager(deps: WorkManagerDeps): WorkManager {
             : outcome.status === 'incomplete'
               ? 'Output ended early; delivery may be incomplete'
               : undefined)
-    const status: WorkStatus = handle.pauseRequested
+    const status: WorkStatus = parked
       ? 'paused'
       : handle.stopRequested
         ? 'stopped'
@@ -441,20 +497,25 @@ export function createWorkManager(deps: WorkManagerDeps): WorkManager {
     if (wakeDecision === 'wait-role') return
     if (openTask && wakeDecision !== 'none') {
       if (openTask.forceWakes < MAX_TASK_FORCE_WAKES) {
-        const attempt = openTask.forceWakes + 1
-        patch(work.id, (w) =>
-          w.task && w.task.status === 'open'
-            ? { ...w, task: { ...w.task, forceWakes: attempt }, lastActiveAt: Date.now() }
-            : w,
-        )
-        appendMessage(work.id, {
-          id: crypto.randomUUID(),
-          role: 'user',
-          parts: [{ type: 'text', text: taskWakeReminder(openTask, attempt, MAX_TASK_FORCE_WAKES) }],
-          ts: Date.now(),
-        })
-        const latest = deps.getWorks().find((w) => w.id === work.id)
-        if (latest) startLoop(latest)
+        /*
+         * Throttle: a wake right after the previous one just burns a turn with no new material. Record the
+         * decision now but start the turn only when the gap has elapsed; a real start (role message, user
+         * start) cancels this timer, and forceTaskWake re-checks the ledger before running.
+         */
+        const gap = deps.taskWakeGapMs ?? TASK_WAKE_GAP_MS
+        const wait = (openTask.lastWakeAt ?? 0) + gap - Date.now()
+        if (wait > 0) {
+          clearWakeTimer(work.id)
+          wakeTimers.set(
+            work.id,
+            setTimeout(() => {
+              wakeTimers.delete(work.id)
+              forceTaskWake(work.id)
+            }, wait),
+          )
+          return
+        }
+        forceTaskWake(work.id)
         return
       }
       patch(work.id, (w) => ({
@@ -864,6 +925,7 @@ export function createWorkManager(deps: WorkManagerDeps): WorkManager {
       turn = config
     },
     abortAll: () => {
+      for (const id of [...wakeTimers.keys()]) clearWakeTimer(id)
       for (const h of running.values()) {
         h.hostAborted = true
         h.ctrl.abort()

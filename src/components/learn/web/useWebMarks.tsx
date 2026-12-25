@@ -138,11 +138,11 @@ export function paintMarks(wv: WebviewTag | null | undefined, annotations: Annot
     if (body.trim()) {
       actions.push({
         id: 'followup',
-        label: t('追问'),
+        label: t('Follow up'),
         ...(followUps ? { text: t(FOLLOW_UP_COUNT_TEXT, followUps) } : {}),
       })
     }
-    actions.push({ id: 'edit', label: t(body.trim() ? '释义' : '写释义') })
+    actions.push({ id: 'edit', label: t(body.trim() ? 'Explanation' : 'Write explanation') })
     const highlight = annotationHighlightOf(a)
     return {
       term: a.term,
@@ -312,7 +312,7 @@ export function useWebMarks(deps: WebMarksDeps): ReactNode {
     annotations: annots ?? [],
     store,
     tabContext,
-    chatLabel: (tab) => `${tab.title} · 网页`,
+    chatLabel: (tab) => `${tab.title} · ${t('Web page')}`,
     saveMark,
     onToast: (msg) => webAnnotProvider()?.warn(msg),
     onMenuActiveChange: setGuestMenuActive,
@@ -486,7 +486,7 @@ export function useWebMarks(deps: WebMarksDeps): ReactNode {
     setPendingMark(null)
     const p = webAnnotProvider()
     if (!nodeId) {
-      p?.warn('没有创建节点，标记没有保存')
+      p?.warn(t('No node was created; the mark was not saved'))
       return
     }
     const style = styleForHighlight(target.highlight ?? 'theme')
@@ -499,7 +499,7 @@ export function useWebMarks(deps: WebMarksDeps): ReactNode {
       ...(style ? { style } : {}),
     })
     if (target.highlight !== undefined) {
-      p?.warn(t('已标记'))
+      p?.warn(t('Highlighted'))
       return
     }
     if (target.action === 'mark') {
@@ -508,8 +508,8 @@ export function useWebMarks(deps: WebMarksDeps): ReactNode {
     }
     p?.warn(
       target.action === 'understand'
-        ? t('已标记，正在让 AI 写释义')
-        : t('已标记，稍后可在释义面板里写释义'),
+        ? t('Marked; AI is writing an explanation')
+        : t('Marked; add an explanation later in the glossary panel'),
     )
     openTip(target.id, {
       mode: target.action === 'understand' ? 'ai' : 'browse',
@@ -610,18 +610,18 @@ export function useWebMarks(deps: WebMarksDeps): ReactNode {
     <>
       {pendingMark && (
         <ConfirmDialog
-          title={t('这张网页还没有节点')}
+          title={t('This web page has no node yet')}
           message={t(
-            '标记和注解要存在网页节点上。是否为当前网页创建节点？\n创建后会把这枚页签接到新节点上，标记随即可用。',
+            'Marks and annotations are stored on a web node. Create a node for this page?\nThis tab will be linked to the new node and marks become available immediately.',
           )}
-          confirmLabel={creatingNode ? t('正在创建…') : t('创建节点并标记')}
+          confirmLabel={creatingNode ? t('Creating…') : t('Create node and mark')}
           onConfirm={() => {
             if (!creatingNode) void confirmMarkWithNode()
           }}
           onCancel={() => {
             if (creatingNode) return
             setPendingMark(null)
-            webAnnotProvider()?.warn('没有创建节点，标记没有保存')
+            webAnnotProvider()?.warn(t('No node was created; the mark was not saved'))
           }}
         />
       )}

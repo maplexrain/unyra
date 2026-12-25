@@ -66,74 +66,74 @@ export const SHORTCUT_DEFS: ShortcutDef[] = [
 
   {
     id: 'learn.save',
-    label: '保存文档',
-    hint: '把当前这份文档保存下来：源码视图里的改动先进暂存区，这一下才写进文档（本地文件写回原文件）',
+    label: 'Save document',
+    hint: 'Save this document: changes in the source view first go to a staging area; this action writes them into the document (local files write back to the original file)',
     def: 'Ctrl+S',
   },
   {
     id: 'doc.find',
-    label: '文档内查找',
-    hint: '在文档区打开查找条，命中处会被标出来（预览与源码都支持）',
+    label: 'Find in document',
+    hint: 'Open the find bar in the document area; matches are highlighted (supported in preview and source view)',
     def: 'Ctrl+F',
   },
   {
     id: 'doc.replace',
-    label: '文档内替换',
-    hint: '打开查找条并展开替换行；替换只在源码视图里可用（预览是只读的）',
+    label: 'Replace in document',
+    hint: 'Open the find bar and expand the replace row; replace works in the source view only (preview is read-only)',
     def: 'Ctrl+H',
   },
   {
     id: 'doc.export',
-    label: '导出文档',
-    hint: '把当前这份文档导出成 Markdown 源文件、HTML 网页或 PDF',
+    label: 'Export document',
+    hint: 'Export this document as a Markdown source file, HTML page, or PDF',
     def: 'Ctrl+E',
   },
   {
     id: 'learn.closeTab',
-    label: '关闭当前标签页',
-    hint: '关掉焦点那一格里正看着的页签；有没保存的改动时照旧先问一声（同页签上那颗 ×）',
+    label: 'Close current tab',
+    hint: 'Close the tab currently in focus; unsaved changes are still asked about first (the × on the same tab)',
     def: 'Ctrl+W',
   },
   {
     id: 'learn.back',
-    label: '返回上一浏览页面',
-    hint: '按实际浏览顺序回到刚才看过的页签；连续按可一直往前退，不改变页签的排列',
+    label: 'Return to previous browsing page',
+    hint: 'Go back through the actual browsing order; pressing repeatedly keeps going back without rearranging the tabs',
     def: 'Ctrl+B',
   },
   {
     id: 'view.explorer',
-    label: '资源管理器',
-    hint: '开 / 关左侧全局浮动资源管理器；顶栏那三条杠按钮是同一个动作',
+    label: 'File explorer',
+    hint: 'Toggle the left global floating explorer; the hamburger button in the top bar does the same',
     def: 'Alt+R',
   },
   {
     id: 'tools.screenshot',
-    label: '屏幕截图',
-    hint: '快速唤出截图工具进行区域截屏、取色与批注',
+    label: 'Screenshot',
+    hint: 'Quickly summon the screenshot tool for region capture, color picking, and annotation',
     def: 'F1',
   },
   {
     id: 'learn.structPopout',
-    label: '弹出节点宇宙',
-    hint: '把当前目标的节点宇宙弹到文档区上方（浮层，不切页签）；按键或双击 Ctrl 唤出，Esc 收回',
+    label: 'Pop node universe',
+    hint: "Pop the current goal's node universe above the document area (overlay, no tab switch); summon with the hotkey or double-click Ctrl, Esc to dismiss",
     def: 'F2',
   },
   {
     id: 'web.newTab',
-    label: '新建网页页签',
-    hint: '在焦点格里开一个网页页签（内置浏览器）；焦点已经在网页页签上时，把光标挪到它的地址栏',
+    label: 'New web tab',
+    hint: 'Open a web tab in the focused pane (built-in browser); if focus is already on a web tab, move the cursor to its address bar',
     def: 'Ctrl+L',
   },
   {
     id: 'source.foldCurrent',
-    label: '折叠当前代码块',
-    hint: '折叠当前光标所在或包裹的最内层代码块',
+    label: 'Fold current code block',
+    hint: 'Fold the innermost code block containing or wrapping the caret',
     def: 'Ctrl+-',
   },
   {
     id: 'source.unfoldCurrent',
-    label: '展开当前代码块',
-    hint: '展开当前光标所在或覆盖的代码块',
+    label: 'Unfold current code block',
+    hint: 'Unfold the code block containing or covering the caret',
     def: 'Ctrl+=',
   },
 ]
@@ -143,22 +143,22 @@ export const SHORTCUT_DEFS: ShortcutDef[] = [
  * Without blocking this, the user would bind away copy and then think the program is broken.
  */
 const RESERVED: Array<{ combo: string; why: string }> = [
-  { combo: 'Ctrl+C', why: '复制' },
-  { combo: 'Ctrl+V', why: '粘贴' },
-  { combo: 'Ctrl+X', why: '剪切' },
-  { combo: 'Ctrl+A', why: '全选' },
-  { combo: 'Ctrl+Z', why: '撤销' },
-  { combo: 'Ctrl+Y', why: '重做' },
-  { combo: 'Ctrl+F', why: '查找' },
-  { combo: 'Ctrl+H', why: '替换' },
-  { combo: 'Ctrl+E', why: '导出文档' },
-  { combo: 'Ctrl+P', why: '打印' },
-  { combo: 'Ctrl+R', why: '重新加载窗口' },
-  { combo: 'Ctrl+Shift+R', why: '重新加载窗口' },
-  { combo: 'Ctrl+Shift+I', why: '开发者工具' },
-  { combo: 'F12', why: '开发者工具' },
-  { combo: 'Alt+F4', why: '关闭窗口' },
-  { combo: 'Escape', why: '关闭当前弹窗' },
+  { combo: 'Ctrl+C', why: 'Copy' },
+  { combo: 'Ctrl+V', why: 'Paste' },
+  { combo: 'Ctrl+X', why: 'Cut' },
+  { combo: 'Ctrl+A', why: 'Select all' },
+  { combo: 'Ctrl+Z', why: 'Undo' },
+  { combo: 'Ctrl+Y', why: 'Redo' },
+  { combo: 'Ctrl+F', why: 'Find' },
+  { combo: 'Ctrl+H', why: 'Replace' },
+  { combo: 'Ctrl+E', why: 'Export document' },
+  { combo: 'Ctrl+P', why: 'Print' },
+  { combo: 'Ctrl+R', why: 'Reload window' },
+  { combo: 'Ctrl+Shift+R', why: 'Reload window' },
+  { combo: 'Ctrl+Shift+I', why: 'Developer tools' },
+  { combo: 'F12', why: 'Developer tools' },
+  { combo: 'Alt+F4', why: 'Close window' },
+  { combo: 'Escape', why: 'Close current dialog' },
 ]
 
 /* ---------- State (memory + setting.yaml) ---------- */
@@ -272,14 +272,14 @@ export type SetShortcutResult = { ok: true } | { ok: false; error: string }
 /** Rebind. Conflicts and occupied combos are rejected on the spot — let the user pick another, rather than saving first and sorting later */
 export function setShortcut(id: string, raw: string): SetShortcutResult {
   const def = SHORTCUT_DEFS.find((d) => d.id === id)
-  if (!def) return { ok: false, error: t('没有这个快捷键') }
+  if (!def) return { ok: false, error: t('No such shortcut') }
   const combo = canonicalCombo(raw)
-  if (!combo) return { ok: false, error: t('至少要有一个主键，例如 Ctrl+K') }
+  if (!combo) return { ok: false, error: t('At least one main key is required, e.g. Ctrl+K') }
   const parsed = parseCombo(combo) as KeyCombo
   const hasMod = parsed.ctrl || parsed.alt || parsed.meta
   const fkey = /^F\d{1,2}$/.test(parsed.key)
   if (!hasMod && !fkey) {
-    return { ok: false, error: t('请带上 Ctrl / Alt / Win，或改用 F1~F12——单独一个字母会和打字冲突') }
+    return { ok: false, error: t('Include Ctrl / Alt / Win, or use F1-F12 — a lone letter would clash with typing') }
   }
   /*
    * An occupied combo cannot be bound — **unless it is its own default**:
@@ -291,9 +291,9 @@ export function setShortcut(id: string, raw: string): SetShortcutResult {
    */
   const why = reservedWith(combo)
   if (why && def.def !== combo)
-    return { ok: false, error: t('{0} 是「{1}」用的，换一个', comboLabel(combo), t(why)) }
+    return { ok: false, error: t('{0} is reserved for "{1}"; pick another', comboLabel(combo), t(why)) }
   const other = conflictWith(id, combo)
-  if (other) return { ok: false, error: t('和「{0}」撞了，换一个', t(other.label)) }
+  if (other) return { ok: false, error: t('Clashes with "{0}"; pick another', t(other.label)) }
   bindings = { ...bindings, [id]: combo }
   commit()
   return { ok: true }

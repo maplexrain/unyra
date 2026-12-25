@@ -11,28 +11,28 @@ export interface ClassroomSubtitleMenuProps {
 }
 
 const FONT_SIZE_OPTIONS = [
-  { label: '小', size: 18 },
-  { label: '中', size: 22 },
-  { label: '大', size: 26 },
-  { label: '特大', size: 32 },
+  { label: 'Small', size: 18 },
+  { label: 'Medium', size: 22 },
+  { label: 'Large', size: 26 },
+  { label: 'Extra large', size: 32 },
 ]
 
 const STROKE_OPTIONS = [
-  { label: '无', width: 0 },
-  { label: '细描边', width: 0.8 },
-  { label: '标准', width: 1.2 },
+  { label: 'No stroke', width: 0 },
+  { label: 'Thin stroke', width: 0.8 },
+  { label: 'Standard', width: 1.2 },
 ]
 
 const BG_OPTIONS: Array<{ label: string; mode: 'none' | 'translucent' | 'solid' }> = [
-  { label: '胶囊半透明 (推荐)', mode: 'translucent' },
-  { label: '纯描边无底', mode: 'none' },
-  { label: '深黑实底', mode: 'solid' },
+  { label: 'Translucent pill (recommended)', mode: 'translucent' },
+  { label: 'Outline only', mode: 'none' },
+  { label: 'Solid dark', mode: 'solid' },
 ]
 
 const COLOR_OPTIONS = [
-  { label: '纯白', value: '#ffffff' },
-  { label: '明黄', value: '#facc15' },
-  { label: '青蓝', value: '#38bdf8' },
+  { label: 'Pure white', value: '#ffffff' },
+  { label: 'Bright yellow', value: '#facc15' },
+  { label: 'Cyan blue', value: '#38bdf8' },
 ]
 
 export default function ClassroomSubtitleMenu({
@@ -48,7 +48,7 @@ export default function ClassroomSubtitleMenu({
         <button
           type="button"
           onClick={onToggleSubtitle}
-          title={showSubtitle ? t('关闭字幕') : t('开启字幕')}
+          title={showSubtitle ? t('Turn off subtitles') : t('Enable subtitles')}
           className={`flex h-8 items-center gap-1.5 px-2.5 rounded-lg border text-[12px] font-medium transition cursor-pointer ${
             showSubtitle
               ? 'bg-seal/15 border-seal text-seal font-bold'
@@ -56,18 +56,18 @@ export default function ClassroomSubtitleMenu({
           }`}
         >
           <Subtitles size={15} />
-          <span>{t('字幕')}</span>
+          <span>{t('Subtitles')}</span>
         </button>
       }
     >
       <div className="flex items-center justify-between border-b border-line/40 pb-2">
-        <span className="text-[13px] font-bold text-ink-strong">{t('字幕显示与样式')}</span>
+        <span className="text-[13px] font-bold text-ink-strong">{t('Subtitle display and style')}</span>
         <span
           className={`px-2 py-0.5 rounded text-[11px] font-semibold ${
             showSubtitle ? 'bg-seal text-white' : 'bg-line text-ink-soft'
           }`}
         >
-          {showSubtitle ? t('已开启') : t('已关闭')}
+          {showSubtitle ? t('On') : t('Off')}
         </span>
       </div>
 
@@ -89,13 +89,13 @@ export default function ClassroomSubtitleMenu({
           }}
           className="font-bold tracking-wide"
         >
-          {t('Aa 白字清晰字幕预览')}
+          {t('Aa Clear White Subtitle Preview')}
         </span>
       </div>
 
       {/* Font size picker */}
       <div className="space-y-1.5">
-        <span className="text-[11px] text-ink-faint font-medium">{t('字号大小')}</span>
+        <span className="text-[11px] text-ink-faint font-medium">{t('Font size')}</span>
         <div className="grid grid-cols-4 gap-1.5">
           {FONT_SIZE_OPTIONS.map((opt) => (
             <button
@@ -116,7 +116,7 @@ export default function ClassroomSubtitleMenu({
 
       {/* Stroke width */}
       <div className="space-y-1.5">
-        <span className="text-[11px] text-ink-faint font-medium">{t('文字描边')}</span>
+        <span className="text-[11px] text-ink-faint font-medium">{t('Text outline')}</span>
         <div className="grid grid-cols-3 gap-1.5">
           {STROKE_OPTIONS.map((opt) => (
             <button
@@ -137,7 +137,7 @@ export default function ClassroomSubtitleMenu({
 
       {/* Background mode */}
       <div className="space-y-1.5">
-        <span className="text-[11px] text-ink-faint font-medium">{t('背景模式')}</span>
+        <span className="text-[11px] text-ink-faint font-medium">{t('Background mode')}</span>
         <div className="grid grid-cols-3 gap-1.5">
           {BG_OPTIONS.map((opt) => (
             <button
@@ -158,7 +158,7 @@ export default function ClassroomSubtitleMenu({
 
       {/* Text color */}
       <div className="space-y-1.5">
-        <span className="text-[11px] text-ink-faint font-medium">{t('文字颜色')}</span>
+        <span className="text-[11px] text-ink-faint font-medium">{t('Text color')}</span>
         <div className="flex items-center gap-2">
           {COLOR_OPTIONS.map((opt) => (
             <button

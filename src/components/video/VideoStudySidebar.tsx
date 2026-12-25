@@ -95,7 +95,7 @@ export default function VideoStudySidebar({
           <div className="flex items-center gap-1.5 min-w-0">
             <ListVideo size={14} className="text-pink-400 shrink-0" />
             <span className="text-[12px] font-semibold text-white/95 truncate">
-              {source?.collection ? t('合集 / 选集') : t('选集列表')}
+              {source?.collection ? t('Collection / episodes') : t('Episode list')}
             </span>
             {source?.pages && (
               <span className="rounded bg-white/10 px-1.5 py-0.2 text-[10px] text-white/60 shrink-0">
@@ -106,7 +106,7 @@ export default function VideoStudySidebar({
           <button
             type="button"
             onClick={() => onClose()}
-            title={t('收起列表 (Tab)')}
+            title={t('Collapse list (Tab)')}
             className="rounded p-1 text-white/50 hover:bg-white/10 hover:text-white transition cursor-pointer"
           >
             <X size={13} />
@@ -117,7 +117,7 @@ export default function VideoStudySidebar({
           {source?.collection && (
             <div className="pb-2">
               <div className="px-2 pb-0.5 pt-1 text-[10.5px] font-medium text-white/50">
-                {t('合集')} · {source.collection.name}
+                {t('Collection')} · {source.collection.name}
               </div>
               {source.collection.items.map((item) => (
                 <button
@@ -149,7 +149,7 @@ export default function VideoStudySidebar({
             <div>
               {source.collection && (
                 <div className="px-2 pb-0.5 pt-1 text-[10.5px] font-medium text-white/50">
-                  {t('选集')} · {source.pages.length}
+                  {t('Pages')} · {source.pages.length}
                 </div>
               )}
               {source.pages.map((item) => (
@@ -181,7 +181,7 @@ export default function VideoStudySidebar({
 
           {!source?.collection && !source?.pages && (
             <div className="flex h-full flex-col items-center justify-center p-3 text-center text-[11.5px] text-white/45">
-              <span className="truncate max-w-[280px]">{source?.title ?? t('单视频')}</span>
+              <span className="truncate max-w-[280px]">{source?.title ?? t('Single video')}</span>
             </div>
           )}
         </div>
@@ -192,7 +192,7 @@ export default function VideoStudySidebar({
         <div className="flex shrink-0 items-center justify-between px-3 pt-2 pb-1 bg-white/[0.02]">
           <div className="flex items-center gap-1.5 min-w-0">
             <Captions size={14} className="text-pink-400 shrink-0" />
-            <span className="text-[12px] font-semibold text-white/95 truncate">{t('字幕列表')}</span>
+            <span className="text-[12px] font-semibold text-white/95 truncate">{t('Subtitle list')}</span>
             {segments.length > 0 && (
               <span className="rounded bg-white/10 px-1.5 py-0.2 text-[10px] text-white/60 shrink-0">
                 {segments.length}
@@ -234,7 +234,7 @@ export default function VideoStudySidebar({
             ))
           ) : (
             <div className="flex h-full items-center justify-center p-3 text-center text-[11.5px] text-white/50">
-              {transcriptNote ?? t('这条来源没有可用的转录。')}
+              {transcriptNote ?? t('No transcript available for this source.')}
             </div>
           )}
         </div>
@@ -245,7 +245,7 @@ export default function VideoStudySidebar({
         <div className="flex shrink-0 items-center justify-between px-3 pt-2 pb-1 bg-white/[0.02]">
           <div className="flex items-center gap-1.5 min-w-0">
             <ListTree size={14} className="text-pink-400 shrink-0" />
-            <span className="text-[12px] font-semibold text-white/95 truncate">{t('视频分段')}</span>
+            <span className="text-[12px] font-semibold text-white/95 truncate">{t('Chapters')}</span>
             {chapterRows.length > 0 && (
               <span className="rounded bg-white/10 px-1.5 py-0.2 text-[10px] text-white/60 shrink-0">
                 {chapterRows.length}
@@ -255,7 +255,7 @@ export default function VideoStudySidebar({
           {chaptersBusy ? (
             <span className="flex items-center gap-1 text-[10.5px] text-pink-300">
               <Loader2 size={11} className="animate-spin" />
-              {t('生成中…')}
+              {t('Generating…')}
             </span>
           ) : hasTranscript && chapterRows.length > 0 ? (
             <button
@@ -264,11 +264,11 @@ export default function VideoStudySidebar({
                 spawnInkRipple(e)
                 onRunChapters(true)
               }}
-              title={t('重新生成 AI 视频分段')}
+              title={t('Regenerate AI video chapters')}
               className="flex items-center gap-1 rounded px-1.5 py-0.5 text-[10.5px] text-white/70 hover:text-white hover:bg-white/10 transition moji-press cursor-pointer"
             >
               <RotateCcw size={11} className="transition-transform" />
-              <span>{t('重新分段')}</span>
+              <span>{t('Re-segment')}</span>
             </button>
           ) : null}
         </div>
@@ -307,37 +307,37 @@ export default function VideoStudySidebar({
           ) : chaptersBusy ? (
             <div className="flex h-full flex-col items-center justify-center gap-2 p-3 text-center text-[11.5px] text-white/60">
               <Loader2 size={16} className="animate-spin text-pink-400" />
-              <span>{t('正在生成视频语义分段…')}</span>
+              <span>{t('Generating semantic video chapters…')}</span>
             </div>
           ) : !hasTranscript ? (
             <div className="flex h-full items-center justify-center p-3 text-center text-[11.5px] text-white/40">
-              {t('暂无可用字幕，无法分段')}
+              {t('No subtitles available for segmentation')}
             </div>
           ) : totalTranscriptChars > 50000 ? (
             <div className="flex h-full flex-col items-center justify-center gap-2 p-3 text-center">
               <p className="text-[11.5px] leading-relaxed text-amber-300">
-                {t('字幕共 {0} 字符（超出 50,000 字符限制）', totalTranscriptChars.toLocaleString())}
+                {t('Transcript has {0} characters (exceeds 50,000 character limit)', totalTranscriptChars.toLocaleString())}
               </p>
               <p className="text-[10.5px] text-white/50">
-                {t('为避免超出上下文窗口，长视频需手动生成')}
+                {t('Manual generation required for long videos to prevent exceeding context window')}
               </p>
               <button
                 type="button"
                 onClick={() => onRunChapters()}
                 className="mt-1 rounded-md bg-pink-600 px-3 py-1.5 text-[11.5px] font-medium text-white shadow transition hover:bg-pink-700 cursor-pointer"
               >
-                {t('手动生成分段')}
+                {t('Manually generate chapters')}
               </button>
             </div>
           ) : (
             <div className="flex h-full flex-col items-center justify-center gap-2 p-3 text-center text-[11.5px] text-white/50">
-              <span>{t('播放视频时将自动生成分段')}</span>
+              <span>{t('Chapters will be generated automatically during playback')}</span>
               <button
                 type="button"
                 onClick={() => onRunChapters()}
                 className="rounded-md bg-white/10 px-2.5 py-1 text-[11px] font-medium text-white/80 hover:bg-white/20 transition cursor-pointer"
               >
-                {t('立即生成分段')}
+                {t('Generate chapters now')}
               </button>
             </div>
           )}

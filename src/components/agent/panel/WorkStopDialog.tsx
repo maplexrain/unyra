@@ -35,7 +35,7 @@ export function WorkStopDialog({
       <div
         role="dialog"
         aria-modal="true"
-        aria-label={t('终止 work「{0}」', workName)}
+        aria-label={t('Stop work “{0}”', workName)}
         className="w-full max-w-[560px] rounded-2xl border border-line-strong bg-paper shadow-[0_24px_64px_rgba(31,27,23,0.3)] moji-dialog-in"
       >
         <div className="flex items-start gap-3 border-b border-line px-6 py-4">
@@ -43,14 +43,14 @@ export function WorkStopDialog({
             <AlertTriangle size={16} />
           </span>
           <div className="min-w-0 flex-1">
-            <h2 className="text-[16px] font-semibold text-ink-strong">{t('终止 work「{0}」', workName)}</h2>
+            <h2 className="text-[16px] font-semibold text-ink-strong">{t('Stop work “{0}”', workName)}</h2>
             <p className="mt-1 text-[12px] leading-relaxed text-ink-soft">
-              {t('带声明的终止会关闭 loop，并把声明发给 role、重新激活它；不写声明只能强制终止，role 不会收到消息。')}
+              {t('Stopping with a statement closes the loop, sends the statement to role, and reactivates it; without one it force-stops and role receives nothing.')}
             </p>
           </div>
           <button
             type="button"
-            title={t('关闭')}
+            title={t('Close')}
             onClick={onCancel}
             className="flex h-7 w-7 items-center justify-center rounded-md text-ink-soft transition hover:bg-line/70 hover:text-ink"
           >
@@ -60,7 +60,7 @@ export function WorkStopDialog({
 
         <div className="px-6 py-5">
           <label className="mb-1.5 block text-[12px] font-medium text-ink-strong" htmlFor="work-stop-statement">
-            {t('终止声明（可选）')}
+            {t('Stop note (optional)')}
           </label>
           <textarea
             id="work-stop-statement"
@@ -69,11 +69,11 @@ export function WorkStopDialog({
             rows={4}
             value={statement}
             onChange={(e) => setStatement(e.target.value)}
-            placeholder={t('例如：这个方向先停，保留已有材料；后续改从另一条线索继续。')}
+            placeholder={t('Example: stop this direction, keep existing material; continue from another thread later.')}
             className="w-full resize-y rounded-xl border border-line bg-card px-3 py-2.5 text-[13px] leading-relaxed text-ink outline-none transition placeholder:text-ink-faint focus:border-seal/60 focus:ring-2 focus:ring-seal/10"
           />
           <p className="mt-2 text-[11px] leading-relaxed text-ink-faint">
-            {t('声明会作为一条 Work 通道消息进入 role 的上下文；强制终止不会。')}
+            {t('The statement enters the role context as a Work channel message; a forced stop does not.')}
           </p>
         </div>
 
@@ -83,7 +83,7 @@ export function WorkStopDialog({
             onClick={onCancel}
             className="rounded-lg px-4 py-2 text-[13px] text-ink-soft transition hover:bg-line/60 hover:text-ink"
           >
-            {t('取消')}
+            {t('Cancel')}
           </button>
           <button
             type="button"
@@ -91,7 +91,7 @@ export function WorkStopDialog({
             onClick={onForceStop}
             className="rounded-lg border border-line-strong bg-card px-4 py-2 text-[13px] font-medium text-ink transition hover:bg-line/50"
           >
-            {t('强制终止')}
+            {t('Force stop')}
           </button>
           <button
             type="button"
@@ -100,7 +100,7 @@ export function WorkStopDialog({
             onClick={() => onStopWithStatement?.(statement.trim())}
             className="rounded-lg bg-seal px-4 py-2 text-[13px] font-medium text-white shadow-sm transition hover:bg-seal-deep disabled:cursor-not-allowed disabled:bg-line disabled:text-ink-faint"
           >
-            {t('终止并通知 role')}
+            {t('Stop and notify role')}
           </button>
         </div>
       </div>

@@ -68,12 +68,12 @@ export function SelectionMenuPopup({ menu, menuRef, menuClosing, runAction, onCl
     label: m.hasMark && def.key === 'mark' ? t(def.labelMarked ?? def.label) : t(def.label),
     title:
       def.key === 'understand'
-        ? t('标记选中文本「{0}」，并让 AI 写一条释义', titlePreview(m.text))
+        ? t('Mark "{0}" and have AI write a definition', titlePreview(m.text))
         : def.key === 'note'
-          ? t('标记选中文本「{0}」，并打开释义管理', titlePreview(m.text))
+          ? t('Mark "{0}" and open definition manager', titlePreview(m.text))
           : m.hasMark
-            ? t('取消选区内已有的标记')
-            : t('标记选中文本「{0}」，之后悬停可以加释义', titlePreview(m.text)),
+            ? t('Remove existing marks in selection')
+            : t('Mark "{0}"; hover later to add a definition', titlePreview(m.text)),
     icon: <SelectionIcon paths={def.paths} />,
     hotkey: def.hotkey,
     ...(def.key === 'mark'

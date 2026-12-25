@@ -31,7 +31,7 @@ export function MessageSuggestions({
             e.stopPropagation()
             onPick(text)
           }}
-          title={t('填入输入框并发送')}
+          title={t('Fill input and send')}
           className="group/suggest flex max-w-full items-start gap-1 rounded-md border border-line/60 bg-card/55 px-2.5 py-1 text-left text-[11.5px] leading-snug text-ink-soft transition hover:border-seal/45 hover:bg-seal/5 hover:text-seal-deep"
         >
           <CornerDownRight

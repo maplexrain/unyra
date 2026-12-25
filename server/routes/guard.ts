@@ -25,8 +25,10 @@ const CACHE_TTL_MS = 2500
 
 function makeFallbackSvg(kind: string, app?: string): string {
   const isCam = kind === 'camera'
-  const title = isCam ? 'AI 守卫 · 摄像头待命' : 'AI 守卫 · 桌面监控就绪'
-  const sub = isCam ? '摄像头就绪 · 专注时段智能抽帧' : `当前焦点: ${app || '系统前台'} · 桌面巡检中`
+  const title = isCam ? 'AI Guard · Camera standing by' : 'AI Guard · Desktop monitoring ready'
+  const sub = isCam
+    ? 'Camera ready · Smart frame sampling during focus sessions'
+    : `Focus: ${app || 'system foreground'} · Desktop patrol running`
   const icon = isCam ? '📷' : '🖥️'
 
   return `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="360" viewBox="0 0 640 360">
@@ -55,7 +57,7 @@ function makeFallbackSvg(kind: string, app?: string): string {
   <text x="320" y="196" font-family="system-ui, sans-serif" font-size="16" font-weight="bold" fill="#f8fafc" text-anchor="middle">${title}</text>
   <text x="320" y="222" font-family="system-ui, sans-serif" font-size="12" fill="#94a3b8" text-anchor="middle">${sub}</text>
   <rect x="250" y="242" width="140" height="22" rx="11" fill="#059669" fill-opacity="0.25" stroke="#10b981" stroke-width="1"/>
-  <text x="320" y="257" font-family="system-ui, sans-serif" font-size="11" font-weight="600" fill="#34d399" text-anchor="middle">● 守卫核心运行中</text>
+  <text x="320" y="257" font-family="system-ui, sans-serif" font-size="11" font-weight="600" fill="#34d399" text-anchor="middle">● Guard core running</text>
 </svg>`
 }
 

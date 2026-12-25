@@ -23,19 +23,19 @@ export function GroupKnowledgeTab({
   const removeKnowledgeItem = (item: GoalKnowledgeItem) => {
     if (!goalId) return
     set(removeKnowledgeAnnotation(getLatest(), goalId, item.id))
-    onToast(t('已从释义删除，原文标记同步移除'))
+    onToast(t('Removed from definitions; source mark removed too'))
   }
 
   const locateKnowledgeSource = (item: GoalKnowledgeItem) => {
     const sourceId = item.sourceNodeId
     const annotation = item.annotation
     if (!sourceId || !annotation) {
-      onToast(t('来源节点已删除，无法定位'))
+      onToast(t('Source node was deleted; cannot locate'))
       return
     }
     const source = store.nodes[sourceId]
     if (!source) {
-      onToast(t('来源节点已删除，无法定位'))
+      onToast(t('Source node was deleted; cannot locate'))
       return
     }
     if (source.kind === 'doc') {
@@ -47,10 +47,10 @@ export function GroupKnowledgeTab({
       const target = source.kind === 'web' ? 'web' : 'file'
       requestAnnotationJump(sourceId, annotation, target, 'locate')
       if (canvasChannel.onOpenFileNode) canvasChannel.onOpenFileNode(sourceId)
-      else onToast(t('无法打开来源节点'))
+      else onToast(t('Cannot open source node'))
       return
     }
-    onToast(t('暂不支持打开这种来源'))
+    onToast(t('Opening this source type is not supported yet'))
   }
 
   return (

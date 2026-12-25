@@ -153,7 +153,7 @@ export function convertV3(snapshot: V3Snapshot): ConvertResult {
     function addExam(exam: Exam, host?: string): void {
       const nid = id(text(exam.id))
       const data = examDataFrom(exam) ?? { examKind: 'quiz' as const, level: 'medium' as const, minutes: 0, questions: [], attempts: list(exam.attempts) }
-      make('exam', nid, text(exam.title, '试卷'), data, num(exam.createdAt, goal.createdAt), num(exam.createdAt, goal.updatedAt))
+      make('exam', nid, text(exam.title, 'Exam'), data, num(exam.createdAt, goal.createdAt), num(exam.createdAt, goal.updatedAt))
       if (host) rawEdges.push({ from: host, to: nid, createdAt: num(exam.createdAt, 0) })
     }
 
@@ -216,7 +216,7 @@ export function convertV3(snapshot: V3Snapshot): ConvertResult {
 
     for (const c of recs(ledger('classrooms')?.classrooms)) {
       const nid = id(text(c.id))
-      make('classroom', nid, text(c.title, '课堂'), { course: isRecord(c.course) ? c.course : null }, num(c.createdAt, goal.createdAt), num(c.updatedAt, goal.updatedAt))
+      make('classroom', nid, text(c.title, 'Classroom'), { course: isRecord(c.course) ? c.course : null }, num(c.createdAt, goal.createdAt), num(c.updatedAt, goal.updatedAt))
     }
 
     for (const name of ['outlines', 'video-nodes', 'file-nodes', 'classrooms'] as const) {
@@ -292,7 +292,7 @@ export function convertV3(snapshot: V3Snapshot): ConvertResult {
       id: nid,
       goalId,
       kind: 'exam',
-      title: text(exam.title, '试卷'),
+      title: text(exam.title, 'Exam'),
       createdAt: num(raw.createdAt, 0),
       updatedAt: num(raw.updatedAt, 0),
       data: examDataFrom(exam) ?? { examKind: 'quiz', level: 'medium', minutes: 0, questions: [], attempts: [] },

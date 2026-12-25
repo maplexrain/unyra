@@ -26,14 +26,14 @@ export function buildScheduleInjectionText(schedule: AgentSchedule, now: number)
   const step = schedule.runs + 1
   const progress =
     schedule.mode === 'interval'
-      ? `第 ${step}/${schedule.count ?? 1} 次`
-      : '单次任务'
-  const when = new Date(now).toLocaleString('zh-CN', { hour12: false })
+      ? `Run ${step}/${schedule.count ?? 1}`
+      : 'One-off task'
+  const when = new Date(now).toLocaleString('en-US', { hour12: false })
   return [
-    '【定时启动】',
-    `你之前设置了这次定时启动，现在到时间了（${progress}，触发时间 ${when}）。`,
-    `启动目的：${schedule.purpose}`,
-    '请直接围绕上述目的开始工作，不要重复创建同一个定时任务。需要让用户知道结果时，按你正常的工作方式通过聊天通道告知用户；不需要用户知晓时直接完成即可。',
+    '[Scheduled start]',
+    `You set this scheduled start earlier; its time has come (${progress}, fired at ${when}).`,
+    `Purpose: ${schedule.purpose}`,
+    'Work directly on the purpose above; do not create another copy of the same scheduled task. If the user needs to know the result, tell them through the normal chat channel; otherwise finish directly.',
   ].join('\n')
 }
 
@@ -91,7 +91,7 @@ export function tickAgentSchedules(now = Date.now()): ScheduleTickResult {
         status: 'cancelled',
         nextAt: null,
         cancelledAt: now,
-        lastError: '目标或会话已不存在，定时启动已自动取消',
+        lastError: 'The goal or conversation no longer exists; the scheduled start was cancelled automatically',
       })
       result.failed += 1
       continue
@@ -100,7 +100,7 @@ export function tickAgentSchedules(now = Date.now()): ScheduleTickResult {
     if (!dispatcher?.startInjectedRoleTurn) {
       patchAgentSchedule(schedule.agentId, schedule.id, {
         lastAttemptAt: now,
-        lastError: '桌面端智能体尚未就绪，稍后会自动重试',
+        lastError: 'The desktop agent is not ready yet; it will retry automatically later',
       })
       result.failed += 1
       continue
@@ -109,12 +109,12 @@ export function tickAgentSchedules(now = Date.now()): ScheduleTickResult {
     const accepted = dispatcher.startInjectedRoleTurn({
       conversationId: schedule.conversationId,
       text: buildScheduleInjectionText(schedule, now),
-      mark: '定时启动',
+      mark: 'Scheduled start',
     })
     if (!accepted) {
       patchAgentSchedule(schedule.agentId, schedule.id, {
         lastAttemptAt: now,
-        lastError: '暂时无法启动智能体（请检查 AI 配置或目标会话是否存在）',
+        lastError: 'Unable to start the agent for now (check the AI configuration or whether the goal conversation exists)',
       })
       result.failed += 1
       continue

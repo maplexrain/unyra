@@ -20,38 +20,38 @@ import { registerSettingModule } from '../registry'
 import { noopToast } from './appearanceShared'
 
 const TTS_MODES: Array<{ value: TtsMode; label: string }> = [
-  { value: 'system', label: '系统朗读' },
-  { value: 'off', label: '关闭' },
-  { value: 'deepseek', label: 'DeepSeek 官方' },
-  { value: 'local', label: '本地适配器' },
+  { value: 'system', label: 'System speech' },
+  { value: 'off', label: 'Off' },
+  { value: 'deepseek', label: 'DeepSeek Official' },
+  { value: 'local', label: 'Local adapter' },
 ]
 
 const STT_MODES: Array<{ value: CapabilityMode; label: string }> = [
-  { value: 'off', label: '关闭' },
-  { value: 'deepseek', label: 'DeepSeek 官方' },
-  { value: 'local', label: '本地适配器' },
+  { value: 'off', label: 'Off' },
+  { value: 'deepseek', label: 'DeepSeek Official' },
+  { value: 'local', label: 'Local adapter' },
 ]
 
 const OCR_MODES: Array<{ value: OcrMode; label: string }> = [
-  { value: 'off', label: '关闭' },
-  { value: 'system', label: '系统内置' },
-  { value: 'deepseek', label: 'DeepSeek 官方' },
-  { value: 'local', label: '本地适配器' },
-  { value: 'paddle', label: 'PaddleOCR 本地模型' },
+  { value: 'off', label: 'Off' },
+  { value: 'system', label: 'System built-in' },
+  { value: 'deepseek', label: 'DeepSeek Official' },
+  { value: 'local', label: 'Local adapter' },
+  { value: 'paddle', label: 'PaddleOCR local model' },
 ]
 
 const STT_LANGUAGE_LABEL: Record<string, string> = {
-  auto: '自动检测',
-  zh: '中文',
-  en: '英语',
-  ja: '日语',
-  ko: '韩语',
-  yue: '粤语',
+  auto: 'Auto detect',
+  zh: 'Chinese',
+  en: 'English',
+  ja: 'Japanese',
+  ko: 'Korean',
+  yue: 'Cantonese',
 }
 
 const OCR_PURPOSE_LABEL: Record<string, string> = {
-  text_recognition: '快速识别（纯文字抽取，不可选区）',
-  rich_layout_recognition: '版面识别（带定位坐标，可选区复制）',
+  text_recognition: 'Fast (plain text, no selection layer)',
+  rich_layout_recognition: 'Layout-aware (positioned text, selectable & copyable)',
 }
 
 function CapabilitiesForm() {
@@ -60,56 +60,56 @@ function CapabilitiesForm() {
 
 registerSettingModule({
   id: 'ai.capabilities',
-  title: '能力接入与语音输入',
-  description: '文字转语音（TTS）、语音转文字（STT）、图文识别（OCR）的接入方式，以及麦克风降噪强度。',
+  title: 'Capabilities & voice input',
+  description: 'How TTS, STT, and OCR are integrated, plus microphone noise reduction.',
   fields: [
     {
       key: 'ttsMode',
       type: 'select',
-      label: '文字转语音模式',
-      description: '朗读 / 听讲解使用的语音合成方式',
+      label: 'Text-to-speech mode',
+      description: 'Speech synthesis used for reading aloud / listening',
       options: TTS_MODES.map((m) => ({ value: m.value, label: m.label })),
     },
     {
       key: 'ttsVoiceId',
       type: 'select',
-      label: 'DeepSeek 音色',
-      description: 'DeepSeek 官方 TTS 使用的音色',
+      label: 'DeepSeek voice',
+      description: 'Voice used by the official DeepSeek TTS',
       options: DEEPSEEK_TTS_VOICES.map((v) => ({ value: v.id, label: v.label })),
     },
     {
       key: 'sttMode',
       type: 'select',
-      label: '语音转文字模式',
-      description: '语音输入使用的识别方式',
+      label: 'Speech-to-text mode',
+      description: 'Recognition engine used for voice input',
       options: STT_MODES.map((m) => ({ value: m.value, label: m.label })),
     },
     {
       key: 'sttLanguage',
       type: 'select',
-      label: '识别语言',
-      description: '语音识别的语言提示',
+      label: 'Recognition language',
+      description: 'Language hint for speech recognition',
       options: CAPS_STT_LANGUAGES.map((l) => ({ value: l, label: STT_LANGUAGE_LABEL[l] ?? l })),
     },
     {
       key: 'ocrMode',
       type: 'select',
-      label: '图文识别模式',
-      description: '图片文字 / 版面识别使用的引擎',
+      label: 'OCR mode',
+      description: 'Engine used for image text / layout recognition',
       options: OCR_MODES.map((m) => ({ value: m.value, label: m.label })),
     },
     {
       key: 'ocrPurpose',
       type: 'select',
-      label: 'OCR 识别档位',
-      description: 'DeepSeek OCR 的识别方式',
+      label: 'OCR level',
+      description: 'Recognition mode for the official DeepSeek OCR',
       options: CAPS_OCR_PURPOSES.map((p) => ({ value: p, label: OCR_PURPOSE_LABEL[p] ?? p })),
     },
     {
       key: 'noiseGate',
       type: 'number',
-      label: '麦克风降噪强度',
-      description: '0–100，越高越不容易把环境噪音当成说话',
+      label: 'Microphone noise reduction',
+      description: '0–100; higher values are less likely to treat ambient noise as speech',
       min: 0,
       max: 100,
       step: 1,

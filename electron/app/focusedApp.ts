@@ -1,4 +1,5 @@
 import { execFile } from 'node:child_process'
+import { t } from '../i18n'
 
 /**
  * Get the name of the app currently focused by the system (window / process name).
@@ -16,7 +17,7 @@ export async function getFocusedAppName(): Promise<string> {
     const electron = require('electron')
     const focusedWin = electron?.BrowserWindow?.getFocusedWindow?.()
     if (focusedWin && !focusedWin.isDestroyed?.()) {
-      return 'Unyra (当前学习应用)'
+      return t('Unyra (current learning app)')
     }
   } catch {
     // not running in electron or no window
@@ -36,7 +37,7 @@ public static extern int GetWindowText(IntPtr hWnd, System.Text.StringBuilder lp
 try {
   $type = Add-Type -MemberDefinition $sig -Name ("Win" + (Get-Random)) -Namespace Win32 -PassThru
   $hwnd = $type::GetForegroundWindow()
-  if ($hwnd -eq [IntPtr]::Zero) { '未知应用' ; exit }
+  if ($hwnd -eq [IntPtr]::Zero) { '${t('Unknown app')}' ; exit }
   $pidVal = 0
   $type::GetWindowThreadProcessId($hwnd, [ref]$pidVal)
   $proc = Get-Process -Id $pidVal -ErrorAction SilentlyContinue
@@ -47,9 +48,9 @@ try {
   if ($pName -and $wTitle) { "$pName ($wTitle)" }
   elseif ($pName) { $pName }
   elseif ($wTitle) { $wTitle }
-  else { '未知应用' }
+  else { '${t('Unknown app')}' }
 } catch {
-  '未知应用'
+  '${t('Unknown app')}'
 }
 `
       execFile(
@@ -58,10 +59,10 @@ try {
         { timeout: 3000, windowsHide: true },
         (err, stdout) => {
           if (err || !stdout) {
-            resolve('未知应用')
+            resolve(t('Unknown app'))
           } else {
             const res = stdout.trim()
-            resolve(res || '未知应用')
+            resolve(res || t('Unknown app'))
           }
         },
       )
@@ -76,14 +77,14 @@ try {
         { timeout: 2000 },
         (err, stdout) => {
           if (err || !stdout) {
-            resolve('未知应用')
+            resolve(t('Unknown app'))
           } else {
-            resolve(stdout.trim() || '未知应用')
+            resolve(stdout.trim() || t('Unknown app'))
           }
         },
       )
     })
   }
 
-  return '外部应用'
+  return t('External app')
 }

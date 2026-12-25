@@ -463,7 +463,7 @@ export default function CalculatorWindow() {
       >
         <div className="flex items-center gap-2">
           <Calculator size={15} className="text-seal shrink-0" />
-          <span className="text-[13px] font-semibold text-ink-strong">{t('计算器')}</span>
+          <span className="text-[13px] font-semibold text-ink-strong">{t('Calculator')}</span>
           <Move size={12} className="text-ink-faint opacity-50" />
         </div>
 
@@ -476,7 +476,7 @@ export default function CalculatorWindow() {
               mode === 'standard' ? 'bg-card font-semibold text-seal shadow-2xs' : 'text-ink-soft hover:text-ink'
             }`}
           >
-            {t('标准')}
+            {t('Standard')}
           </button>
           <button
             type="button"
@@ -485,7 +485,7 @@ export default function CalculatorWindow() {
               mode === 'scientific' ? 'bg-card font-semibold text-seal shadow-2xs' : 'text-ink-soft hover:text-ink'
             }`}
           >
-            {t('科学')}
+            {t('Scientific')}
           </button>
           <button
             type="button"
@@ -494,7 +494,7 @@ export default function CalculatorWindow() {
               mode === 'programmer' ? 'bg-card font-semibold text-seal shadow-2xs' : 'text-ink-soft hover:text-ink'
             }`}
           >
-            {t('程序员')}
+            {t('Programmer')}
           </button>
         </div>
 
@@ -502,7 +502,7 @@ export default function CalculatorWindow() {
         <button
           type="button"
           onClick={closeCalculator}
-          title={t('关闭计算器 (:calc)')}
+          title={t('Close calculator (:calc)')}
           className="rounded-md p-1 text-ink-soft transition hover:bg-line/60 hover:text-ink"
         >
           <X size={14} />

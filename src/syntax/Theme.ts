@@ -134,7 +134,7 @@ const VAR_OF: Record<TokenType, string> = {
 }
 
 /** Default theme: follows the app (all colors come from index.css variables; light/dark follow automatically) */
-export const AUTO_THEME: CodeTheme = { id: 'auto', name: '跟随应用主题', colors: {} }
+export const AUTO_THEME: CodeTheme = { id: 'auto', name: 'Follow app theme', colors: {} }
 
 /**
  * Two built-in palettes (One Light / One Dark tones). They are **not** the default —
@@ -143,7 +143,7 @@ export const AUTO_THEME: CodeTheme = { id: 'auto', name: '跟随应用主题', c
  */
 export const LIGHT_THEME: CodeTheme = {
   id: 'light',
-  name: '浅色',
+  name: 'Light',
   colors: {
     comment: '#a0a1a7',
     string: '#50a14f',
@@ -162,7 +162,7 @@ export const LIGHT_THEME: CodeTheme = {
 
 export const DARK_THEME: CodeTheme = {
   id: 'dark',
-  name: '深色',
+  name: 'Dark',
   colors: {
     comment: '#5c6370',
     string: '#98c379',

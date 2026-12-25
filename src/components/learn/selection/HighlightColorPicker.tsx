@@ -17,7 +17,7 @@ interface SwatchesProps {
 export function HighlightSwatches({ value, onChange, size = 'md', className }: SwatchesProps) {
   const active = value === undefined ? undefined : highlightColorValue(value)
   return (
-    <div className={`moji-hl-swatches ${className ?? ''}`} role="group" aria-label={t('标记颜色')} data-highlight-swatches>
+    <div className={`moji-hl-swatches ${className ?? ''}`} role="group" aria-label={t('Highlight color')} data-highlight-swatches>
       {HIGHLIGHT_COLORS.map((def) => {
         const selected = active === def.key
         const swatch = def.key === 'theme' ? undefined : highlightSwatchColor(def.key)
@@ -47,7 +47,7 @@ export function HighlightSwatches({ value, onChange, size = 'md', className }: S
 export function HighlightColorMenu({ onPick }: { onPick: (color: HighlightColorKey) => void }) {
   return (
     <div className="moji-hl-menu flex items-center gap-2" data-highlight-submenu>
-      <span className="moji-hl-menu-label">{t('标记颜色')}</span>
+      <span className="moji-hl-menu-label">{t('Highlight color')}</span>
       <HighlightSwatches size="sm" onChange={onPick} />
     </div>
   )
@@ -63,7 +63,7 @@ export function HighlightTipRow({
 }) {
   return (
     <div className="moji-tip-hl-row" data-tip-highlight-row>
-      <span className="moji-tip-hl-label">{t('标记颜色')}</span>
+      <span className="moji-tip-hl-label">{t('Highlight color')}</span>
       <HighlightSwatches value={value ?? 'theme'} onChange={onChange} />
     </div>
   )

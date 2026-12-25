@@ -69,7 +69,7 @@ const UnifiedHandwrittenSheetsCard = forwardRef<HTMLDivElement, Props>(function 
     setSnapping(true)
     try {
       const res = await requestDeviceFile({
-        prompt: t('请拍摄第 {0} 页手写答卷/答题卡', images.length + 1),
+        prompt: t('Photograph page {0} of your handwritten answers', images.length + 1),
         accept: 'image/*',
       })
       if (res.ok && res.file) {
@@ -120,9 +120,9 @@ const UnifiedHandwrittenSheetsCard = forwardRef<HTMLDivElement, Props>(function 
             <FileImage size={14} />
           </div>
           <div>
-            <h3 className="text-[13px] font-bold text-ink-strong">{t('手写答卷统一上传')}</h3>
+            <h3 className="text-[13px] font-bold text-ink-strong">{t('Handwritten answer upload')}</h3>
             <p className="text-[11px] text-ink-faint">
-              {t('纸笔作答请在此上传答卷照片（可上传多份答题纸，如第 1 页、第 2 页）')}
+              {t('Upload answer photos for handwritten responses (multiple sheets allowed, e.g. page 1, page 2)')}
             </p>
           </div>
         </div>
@@ -138,19 +138,19 @@ const UnifiedHandwrittenSheetsCard = forwardRef<HTMLDivElement, Props>(function 
             {snapping ? (
               <>
                 <Loader2 size={12} className="animate-spin" />
-                <span>{t('等待手机拍照上传…')}</span>
+                <span>{t('Waiting for phone photo…')}</span>
               </>
             ) : (
               <>
                 <Camera size={12} />
-                <span>{t('手机扫码拍照')}</span>
+                <span>{t('Scan with phone to photograph')}</span>
               </>
             )}
           </button>
 
           <label className="flex items-center gap-1 rounded-md border border-line bg-paper/60 hover:bg-line/50 px-2.5 py-1 text-[11.5px] font-medium text-ink-soft hover:text-ink transition cursor-pointer">
             <ImagePlus size={12} />
-            <span>{t('本地上传照片')}</span>
+            <span>{t('Upload photo locally')}</span>
             <input
               type="file"
               multiple
@@ -177,7 +177,7 @@ const UnifiedHandwrittenSheetsCard = forwardRef<HTMLDivElement, Props>(function 
                 >
                   <HandwrittenImagePreview
                     src={img}
-                    alt={t('答卷第 {0} 页', idx + 1)}
+                    alt={t('Answer sheet page {0}', idx + 1)}
                     showZoomIcon={false}
                     className="h-full w-full object-contain"
                   />
@@ -187,7 +187,7 @@ const UnifiedHandwrittenSheetsCard = forwardRef<HTMLDivElement, Props>(function 
                 </div>
 
                 <div className="mt-1.5 flex items-center justify-between px-0.5 text-[11px]">
-                  <span className="font-medium text-ink-soft">{t('答卷 {0}', idx + 1)}</span>
+                  <span className="font-medium text-ink-soft">{t('Answer sheet {0}', idx + 1)}</span>
                   <div className="flex items-center gap-1">
                     <button
                       type="button"
@@ -196,7 +196,7 @@ const UnifiedHandwrittenSheetsCard = forwardRef<HTMLDivElement, Props>(function 
                         e.stopPropagation()
                         handleRotate(idx)
                       }}
-                      title={t('顺时针旋转 90°')}
+                      title={t('Rotate 90° clockwise')}
                       className="rounded p-0.5 text-ink-faint hover:text-seal transition cursor-pointer disabled:opacity-50"
                     >
                       <RotateCw size={12} className={rotatingIndex === idx ? 'animate-spin' : ''} />
@@ -207,7 +207,7 @@ const UnifiedHandwrittenSheetsCard = forwardRef<HTMLDivElement, Props>(function 
                         e.stopPropagation()
                         onRemoveImage(idx)
                       }}
-                      title={t('移除这张答卷')}
+                      title={t('Remove this answer sheet')}
                       className="rounded p-0.5 text-ink-faint hover:text-rose-600 transition cursor-pointer"
                     >
                       <Trash2 size={12} />
@@ -222,7 +222,7 @@ const UnifiedHandwrittenSheetsCard = forwardRef<HTMLDivElement, Props>(function 
             <Smartphone size={11} className="text-seal" />
             <span>
               {t(
-                '已上传 {0} 份答卷照片。若照片角度倾斜可点 ↻ 旋转；交卷后 AI 导师将亲自审卷判分并裁切贴题，请在交卷前自行检查确认作答完整。',
+                'Uploaded {0} answer photos. Click ↻ to rotate tilted photos; after submission the tutor grades and crops them—check completeness before submitting.',
                 images.length,
               )}
             </span>
@@ -232,7 +232,7 @@ const UnifiedHandwrittenSheetsCard = forwardRef<HTMLDivElement, Props>(function 
         <div className="mt-2.5 rounded border border-dashed border-line/60 bg-paper/20 px-3 py-2 text-[11px] text-ink-faint">
           <span>
             {t(
-              '💡 提示：纯电脑端打字或选择作答无需上传照片；若你使用草稿纸/答题卡手写，可随时在此拍摄上传，交卷后 AI 导师会亲自审卷。',
+              '💡 Tip: no photos needed for typed or multiple-choice answers; if you write on paper or an answer sheet, photograph and upload here anytime; the tutor reviews after submission.',
             )}
           </span>
         </div>

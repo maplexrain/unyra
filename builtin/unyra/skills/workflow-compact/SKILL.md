@@ -1,7 +1,7 @@
 ---
 name: Compact context
 description: Fold the preceding conversation into a high-fidelity handoff summary.
-aliases: compact, 压缩上下文, 会话总结
+aliases: compact
 ---
 
 1. Write only what actually appeared in the conversation: no speculation, no added common knowledge, no fabrication; spell out concept names, formulas, and file names in full.

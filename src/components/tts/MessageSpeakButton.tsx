@@ -32,7 +32,7 @@ export const MessageSpeakButton = memo(function MessageSpeakButton({ text }: Pro
     try {
       await speak(text)
     } catch (err) {
-      console.warn('[TTS] 朗读失败：', err)
+      console.warn('[TTS] Speak failed:', err)
     }
   }
 
@@ -41,7 +41,7 @@ export const MessageSpeakButton = memo(function MessageSpeakButton({ text }: Pro
   return (
     <button
       type="button"
-      title={isPlaying ? t('停止朗读') : isLoading ? t('准备语音中...') : t('语音朗读')}
+      title={isPlaying ? t('Stop reading') : isLoading ? t('Preparing audio...') : t('Read aloud')}
       onClick={handleClick}
       className={`flex h-6 items-center justify-center rounded px-1.5 transition cursor-pointer ${
         isPlaying

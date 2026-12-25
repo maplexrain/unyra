@@ -29,13 +29,13 @@ function bad(message: string): never {
 
 function safePath(raw: string): string {
   const path = raw.replace(/\\/g, '/')
-  if (!path || path.includes('\u0000')) bad('插件包里有空路径')
-  if (/^[a-zA-Z]:/.test(path) || path.startsWith('/')) bad('插件包路径不能是绝对路径')
-  if (path.split('/').some((part) => part === '..' || part === '.' || !part)) bad('插件包路径不合法')
+  if (!path || path.includes('\u0000')) bad('Empty path in the plugin package')
+  if (/^[a-zA-Z]:/.test(path) || path.startsWith('/')) bad('Plugin package paths must be relative')
+  if (path.split('/').some((part) => part === '..' || part === '.' || !part)) bad('Invalid plugin package path')
   if (path === 'manifest.json' || path === 'main.js' || COVER_RE.test(path) || path.startsWith('assets/')) {
     return path
   }
-  bad('插件包只能包含 manifest.json、main.js、cover.* 和 assets/')
+  bad('The plugin package may only contain manifest.json, main.js, cover.* and assets/')
 }
 
 function findEocd(buffer: Buffer): number {
@@ -48,13 +48,13 @@ function findEocd(buffer: Buffer): number {
 
 /** Parse the ZIP; do not write to disk. */
 export function readUxt(buffer: Buffer): UxtPackage {
-  if (buffer.length < 22) bad('插件包太小')
+  if (buffer.length < 22) bad('Plugin package is too small')
   const eocd = findEocd(buffer)
-  if (eocd < 0) bad('不是有效的 .uxt（找不到 ZIP 目录）')
+  if (eocd < 0) bad('Not a valid .uxt file (ZIP central directory not found)')
   const count = buffer.readUInt16LE(eocd + 10)
   const dirOffset = buffer.readUInt32LE(eocd + 16)
-  if (count > MAX_ENTRIES) bad('插件包文件太多')
-  if (dirOffset >= buffer.length) bad('插件包目录偏移不合法')
+  if (count > MAX_ENTRIES) bad('Too many files in the plugin package')
+  if (dirOffset >= buffer.length) bad('Invalid plugin package directory offset')
 
   const files: UxtFile[] = []
   const seen = new Set<string>()
@@ -64,7 +64,7 @@ export function readUxt(buffer: Buffer): UxtPackage {
 
   for (let i = 0; i < count; i += 1) {
     if (cursor + 46 > buffer.length || buffer.readUInt32LE(cursor) !== 0x02014b50) {
-      bad('插件包目录损坏')
+      bad('Plugin package directory is corrupted')
     }
     const method = buffer.readUInt16LE(cursor + 10)
     const compressed = buffer.readUInt32LE(cursor + 20)
@@ -75,44 +75,44 @@ export function readUxt(buffer: Buffer): UxtPackage {
     const localOffset = buffer.readUInt32LE(cursor + 42)
     const name = buffer.toString('utf8', cursor + 46, cursor + 46 + nameLen)
     cursor += 46 + nameLen + extraLen + commentLen
-    if (uncompressed > MAX_FILE) bad('插件包里有文件太大')
+    if (uncompressed > MAX_FILE) bad('A file in the plugin package is too large')
     total += uncompressed
-    if (total > MAX_TOTAL) bad('插件包解压后太大')
+    if (total > MAX_TOTAL) bad('Extracted plugin package is too large')
     if (name.endsWith('/')) continue
 
     const clean = safePath(name)
-    if (seen.has(clean)) bad('插件包里有重复路径')
+    if (seen.has(clean)) bad('Duplicate path in the plugin package')
     seen.add(clean)
     if (localOffset + 30 > buffer.length || buffer.readUInt32LE(localOffset) !== 0x04034b50) {
-      bad('插件包本地文件头损坏')
+      bad('Plugin package local file header is corrupted')
     }
     const localNameLen = buffer.readUInt16LE(localOffset + 26)
     const localExtraLen = buffer.readUInt16LE(localOffset + 28)
     const dataStart = localOffset + 30 + localNameLen + localExtraLen
-    if (dataStart + compressed > buffer.length) bad('插件包数据越界')
+    if (dataStart + compressed > buffer.length) bad('Plugin package data is out of bounds')
     const raw = buffer.subarray(dataStart, dataStart + compressed)
     let data: Buffer
     try {
-      data = method === 8 ? inflateRawSync(raw) : method === 0 ? Buffer.from(raw) : bad('插件包使用了不支持的压缩方式')
+      data = method === 8 ? inflateRawSync(raw) : method === 0 ? Buffer.from(raw) : bad('Unsupported compression method in the plugin package')
     } catch (err) {
-      bad('插件包解压失败：' + (err instanceof Error ? err.message : String(err)))
+      bad('Failed to extract the plugin package: ' + (err instanceof Error ? err.message : String(err)))
     }
-    if (data.length !== uncompressed) bad('插件包文件长度不一致')
+    if (data.length !== uncompressed) bad('Plugin package file length does not match')
     if (clean === 'manifest.json') manifestRaw = data.toString('utf8')
     files.push({ path: clean, data })
   }
 
-  if (!manifestRaw) bad('插件包缺少 manifest.json')
-  if (!seen.has('main.js')) bad('插件包缺少 main.js')
+  if (!manifestRaw) bad('The plugin package is missing manifest.json')
+  if (!seen.has('main.js')) bad('The plugin package is missing main.js')
   let manifest: PluginManifest
   try {
     manifest = JSON.parse(manifestRaw) as PluginManifest
   } catch {
-    bad('插件包 manifest.json 解析失败')
+    bad('Failed to parse the plugin package manifest.json')
   }
-  if (!manifest || typeof manifest !== 'object' || Array.isArray(manifest)) bad('manifest.json 必须是一个对象')
+  if (!manifest || typeof manifest !== 'object' || Array.isArray(manifest)) bad('manifest.json must be an object')
   if (typeof manifest.main !== 'string' || manifest.main !== 'main.js') {
-    bad('插件包 manifest.main 必须指向 main.js')
+    bad('The plugin package manifest.main must point to main.js')
   }
   return { manifest, files }
 }

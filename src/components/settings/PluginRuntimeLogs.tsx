@@ -33,22 +33,22 @@ export default function PluginRuntimeLogs({ pluginId }: { pluginId: string }) {
     <section className="rounded-xl border border-line bg-card/60 p-3.5">
       <div className="mb-2 flex items-center gap-1.5 text-[12px] font-medium text-seal-deep">
         <ScrollText size={14} />
-        {t('运行日志')}
-        <span className="text-[10px] font-normal text-ink-faint">{t('仅保存在内存，重启后清空')}</span>
+        {t('Runtime logs')}
+        <span className="text-[10px] font-normal text-ink-faint">{t('Memory only; cleared on restart')}</span>
         <button
           type="button"
           onClick={() => clearPluginLogs(pluginId)}
           disabled={!logs.length}
           className="ml-auto flex h-6 items-center gap-1 border-0 bg-transparent px-1 text-[10.5px] text-ink-faint transition hover:text-ink disabled:opacity-40"
-          title={t('清空日志')}
+          title={t('Clear logs')}
         >
           <Eraser size={11} />
-          {t('清空')}
+          {t('Clear')}
         </button>
       </div>
 
       {!logs.length ? (
-        <div className="text-[11px] text-ink-faint">{t('还没有日志。插件调用 unyra.log 后会出现在这里。')}</div>
+        <div className="text-[11px] text-ink-faint">{t('No logs yet. Entries appear here after the plugin calls unyra.log.')}</div>
       ) : (
         <div className="max-h-64 overflow-auto rounded-lg border border-line bg-paper">
           {logs

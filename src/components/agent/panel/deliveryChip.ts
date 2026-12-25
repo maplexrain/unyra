@@ -41,7 +41,7 @@ function nodeGoalOf(store: LearnStore | null, nodeId: string): string | undefine
 }
 
 function invalidPathProblem(): string {
-  return t('交付路径要使用绝对路径，或 @files/… / @docs/… / @goal/… 别名')
+  return t('Delivery paths must be an absolute path or a @files/… / @docs/… / @goal/… alias')
 }
 
 export function deliveryTargetOf(file: DeliveryFile, fallbackGoalId?: string): DeliveryTarget {
@@ -74,7 +74,7 @@ export function deliveryTargetOf(file: DeliveryFile, fallbackGoalId?: string): D
       if (nodeGoal) goalId = nodeGoal
     }
     if (!goalId) {
-      return { payload: null, problem: t('缺少目标信息，无法解析这个路径别名'), absPath: null, title: null }
+      return { payload: null, problem: t('Missing goal context; cannot resolve this path alias'), absPath: null, title: null }
     }
     const ref = resolveFileUrlRef(canonicalAliasPath(raw), { goalId })
     if (!ref) {

@@ -16,7 +16,7 @@ const HTTP_URL_RE = /^https?:\/\//i
 
 function normalizeHttpUrl(raw: string): string {
   const url = String(raw ?? '').trim()
-  if (!HTTP_URL_RE.test(url)) throw new Error(t('只能打开 http(s) 网页'))
+  if (!HTTP_URL_RE.test(url)) throw new Error(t('Only http(s) pages can be opened'))
   return url
 }
 
@@ -55,15 +55,15 @@ export function createPluginWebView(pluginId: string): PluginWebViewComponent {
         },
         async getCookies(cookieUrl?: string) {
           const webview = webviewRef.current
-          if (!webview) throw new Error(t('网页还没有挂载，稍等再试'))
+          if (!webview) throw new Error(t('The page is not attached yet — try again in a moment'))
 
           let webContentsId: number
           try {
             webContentsId = webview.getWebContentsId()
           } catch {
-            throw new Error(t('网页还没有挂载，稍等再试'))
+            throw new Error(t('The page is not attached yet — try again in a moment'))
           }
-          if (!webContentsId) throw new Error(t('网页还没有挂载，稍等再试'))
+          if (!webContentsId) throw new Error(t('The page is not attached yet — try again in a moment'))
 
           const result = await native().plugins.webviewCookies(pluginId, webContentsId, cookieUrl)
           if (!result.ok) throw new Error(result.error)
@@ -79,7 +79,7 @@ export function createPluginWebView(pluginId: string): PluginWebViewComponent {
         className={className}
         partition={partition}
         src={url}
-        title={title ?? t('插件网页')}
+        title={title ?? t('Plugin web page')}
         style={{ width: '100%', height: '100%', ...style, display: 'flex' }}
       />
     )

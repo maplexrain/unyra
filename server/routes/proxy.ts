@@ -33,11 +33,11 @@ proxyRouter.all('/*', async (c) => {
   const queryStr = restParams.toString()
 
   if (!origin) {
-    return c.json({ error: '缺少或不合法的代理目标源 (__moji_origin)' }, 400)
+    return c.json({ error: 'Missing or invalid proxy target origin (__moji_origin)' }, 400)
   }
 
   if (!isServerOriginAllowed(origin)) {
-    return c.json({ error: `代理目标未在放行白名单内: ${origin}` }, 403)
+    return c.json({ error: `Proxy target is not in the allowlist: ${origin}` }, 403)
   }
 
   const targetUrl = origin + (subPath || '/') + (queryStr ? '?' + queryStr : '')
@@ -70,6 +70,6 @@ proxyRouter.all('/*', async (c) => {
     })
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err)
-    return c.json({ error: `代理转发失败: ${msg}` }, 502)
+    return c.json({ error: `Proxy forwarding failed: ${msg}` }, 502)
   }
 })

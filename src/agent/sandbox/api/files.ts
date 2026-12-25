@@ -36,8 +36,8 @@ import { validateFileContent, type FileContentValidation } from '../../../learn/
 import type { FileContentSpecId } from '../../../learn/fileContent/specs'
 import type { SandboxCall, SandboxOptions } from '../types'
 
-/** The v2-era "笔记/" / "notes/" shortcut paths were retired in Phase 2 (body goes only through api.node.*) */
-const legacyNotePrefix = (raw: string): boolean => /^(?:笔记|notes)\//.test(raw.trim().replace(/\\/g, '/'))
+/** The v2-era "notes/" shortcut paths were retired in Phase 2 (body goes only through api.node.*) */
+const legacyNotePrefix = (raw: string): boolean => /^notes\//.test(raw.trim().replace(/\\/g, '/'))
 
 /** Bytes to base64 (assembled in chunks, avoiding large files blowing up String.fromCharCode's argument table) */
 function toBase64(bytes: Uint8Array): string {
@@ -58,7 +58,7 @@ function fromBase64(base64: string): Uint8Array {
 }
 
 const LEGACY_NOTE_HINT =
-  'Legacy "笔记/…" / "notes/…" shortcut paths are retired: notes are now file nodes; use api.node.search to find the file node, or read/write @files/… directly'
+  'Legacy "Notes/…" / "notes/…" shortcut paths are retired: notes are now file nodes; use api.node.search to find the file node, or read/write @files/… directly'
 
 /** Content-generation spec inferred from the target extension (same set the canvas registers) */
 function contentSpecIdOfPath(p: string, content: string): FileContentSpecId | null {

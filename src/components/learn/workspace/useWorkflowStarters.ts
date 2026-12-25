@@ -67,7 +67,7 @@ export function useWorkflowStarters(deps: WorkflowStartersDeps) {
     const nid = named?.id ?? activeNodeId ?? activeGoal?.rootNodeId ?? null
     if (!nid) return
     if (!hasKey) {
-      onToast(t('浏览器操作要先在设置中填写「{0}」的 API Key', providerName))
+      onToast(t('Browser use needs an API — set the {0} API Key in Settings first', providerName))
       onOpenSettings()
       return
     }
@@ -85,12 +85,12 @@ export function useWorkflowStarters(deps: WorkflowStartersDeps) {
     const target = nodeId ? nodeById(getLatest(), nodeId) : activeNode
     if (!target) return
     if (!hasKey) {
-      onToast(t('出题需要 AI，请先在设置中填写「{0}」的 API Key', providerName))
+      onToast(t('Generating an exam needs AI — set the {0} API Key in Settings first', providerName))
       onOpenSettings()
       return
     }
     if (examNeedingWork(getLatest(), target.id)) {
-      onToast(t('有一次考试还没判分、或还没写错题讲解，先让导师把它收尾'))
+      onToast(t('An exam is still awaiting grading or explanations — let the tutor wrap that up first'))
       return
     }
     setCreating(false)
@@ -110,12 +110,12 @@ export function useWorkflowStarters(deps: WorkflowStartersDeps) {
     const target = nodeId ? nodeById(getLatest(), nodeId) : activeNode
     if (!target) return
     if (!hasKey) {
-      onToast(t('判分与讲解需要 AI，请先在设置中填写「{0}」的 API Key', providerName))
+      onToast(t('Grading and explanations need AI — set the {0} API Key in Settings first', providerName))
       onOpenSettings()
       return
     }
     if (!examNeedingWork(getLatest(), target.id)) {
-      onToast(t('这个节点没有等着判分或讲解的考试'))
+      onToast(t('No exam on this node is waiting for grading or explanations'))
       return
     }
     agent.runWorkflow('exam-grade', {
@@ -134,11 +134,11 @@ export function useWorkflowStarters(deps: WorkflowStartersDeps) {
     // Same as newExam: the optional nodeId lets 'create from right-clicking a node' land on that node.
     const target = nodeId ? nodeById(getLatest(), nodeId) : activeNode
     if (!target) {
-      onToast(t('超级实验室的实验要绑在一个知识点上，先选一个节点'))
+      onToast(t('A Super Lab experiment needs a knowledge node — pick one first'))
       return
     }
     if (!hasKey) {
-      onToast(t('超级实验室需要 AI，请先在设置中填写「{0}」的 API Key', providerName))
+      onToast(t('Super Lab needs AI — set the {0} API Key in Settings first', providerName))
       onOpenSettings()
       return
     }
@@ -154,7 +154,7 @@ export function useWorkflowStarters(deps: WorkflowStartersDeps) {
       claimNodeId: shellUuid ?? target.id,
       params: { target: target.id, ...(shellUuid ? { shell: shellUuid } : {}) },
     })
-    onToast(t('已启动超级实验室：分发器会按认领关系派给承接 Agent，确认表单在角色阵容里'))
+    onToast(t('Super lab started: the dispatcher routes it to the agent that claimed it; confirm the form in the roster.'))
   }
 
   /**
@@ -169,12 +169,12 @@ export function useWorkflowStarters(deps: WorkflowStartersDeps) {
     const target = nodeId ? nodeById(getLatest(), nodeId) : activeNode
     if (!target) return
     if (!hasKey) {
-      onToast(t('规划大纲需要 AI，请先在设置中填写「{0}」的 API Key', providerName))
+      onToast(t('Planning the outline needs AI — set the {0} API Key in Settings first', providerName))
       onOpenSettings()
       return
     }
     agent.runWorkflow('outline', { nodeId: target.id, claimNodeId: target.id, params: { target: target.id } })
-    onToast(t('已请导师规划「{0}」的大纲，大纲页会随写入更新', target.title))
+    onToast(t('Asked the tutor to plan the outline of "{0}"; the outline page updates as it writes', target.title))
   }
 
   /**
@@ -183,7 +183,7 @@ export function useWorkflowStarters(deps: WorkflowStartersDeps) {
    */
   const startGenerateClassroom = (classroomNodeUuid: string) => {
     if (!hasKey) {
-      onToast(t('生成课堂需要 AI，请先在设置中填写「{0}」的 API Key', providerName))
+      onToast(t('Generating a classroom needs AI: set the API key for "{0}" in Settings first', providerName))
       onOpenSettings()
       return
     }
@@ -194,7 +194,7 @@ export function useWorkflowStarters(deps: WorkflowStartersDeps) {
       classroom?.kind === 'classroom' ||
       (classroom?.kind === 'file' && (classroom.data as { viewer?: string }).viewer === 'classroom')
     if (!classroom || !isClassroom) {
-      onToast(t('未找到关联节点，无法生成课堂'))
+      onToast(t('No related node found; cannot generate classroom'))
       return
     }
     // The source doc traces the nearest real document by edge first (supports the two-hop doc → outline → classroom);
@@ -207,7 +207,7 @@ export function useWorkflowStarters(deps: WorkflowStartersDeps) {
       (rootNode?.kind === 'doc' ? rootNode.id : undefined) ||
       (activeRaw?.kind === 'doc' && activeRaw.id !== classroom.id ? activeRaw.id : undefined)
     if (!docId) {
-      onToast(t('未找到课堂依据的教学文档，无法生成课堂'))
+      onToast(t('No lesson document found to build the classroom; cannot generate'))
       return
     }
     agent.runWorkflow('classroom', {
@@ -215,7 +215,7 @@ export function useWorkflowStarters(deps: WorkflowStartersDeps) {
       claimNodeId: classroom.id,
       params: { docId, classroomId: classroom.id },
     })
-    onToast(t('已为课堂启动课件生成工作流，设计师正在规划连续播放的画面与讲解…'))
+    onToast(t('Started lesson generation workflow; the designer is planning scenes and narration…'))
   }
 
   /**
@@ -226,22 +226,22 @@ export function useWorkflowStarters(deps: WorkflowStartersDeps) {
   const workflowRows = useMemo(() => listWorkflowRows(store, activeGoalId), [store, activeGoalId])
   const runWorkflowRow = (row: WorkflowRow) => {
     if (!hasKey) {
-      onToast(t('运行工作流需要 AI，请先在设置中填写「{0}」的 API Key', providerName))
+      onToast(t('Running a workflow needs AI — set the {0} API Key in Settings first', providerName))
       onOpenSettings()
       return
     }
     if (!activeNode) {
-      onToast(t('先选一个知识点：工作流要在它的上下文里跑'))
+      onToast(t('Pick a knowledge node first: the workflow runs in its context'))
       return
     }
     // External triggers go to the workflow dispatcher in runWorkflow, dispatched by the global registry's claim relation.
     agent.runWorkflow(row.id, { nodeId: activeNode.id })
-    onToast(t('已启动「{0}」', t(row.name)))
+    onToast(t('Started "{0}"', t(row.name)))
   }
   /** Delete in settings (FlowTab shows the confirmation dialog first): only registered entries are deleted; built-ins cannot reach here. */
   const removeWorkflowRow = (row: WorkflowRow) => {
     set(removeWorkflow(getLatest(), row.id))
-    onToast(t('已删除工作流「{0}」', t(row.name)))
+    onToast(t('Deleted workflow "{0}"', t(row.name)))
   }
 
   return {

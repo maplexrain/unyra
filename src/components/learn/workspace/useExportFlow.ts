@@ -61,12 +61,12 @@ export function useExportFlow(deps: ExportFlowDeps) {
     if (activeTab?.ref.kind === 'local') lines.push(activeTab.ref.path)
     else if (docNode) lines.push(nodePathOf(store, docNode.goalId, docNode.id))
     if (activeTab?.ref.kind === 'super') {
-      lines.push(t('超级文档「{0}」', superDoc?.name ?? ''))
-      if (superDoc?.html.length) lines.push(t('{0} 字符', superDoc.html.length))
+      lines.push(t('Super doc "{0}"', superDoc?.name ?? ''))
+      if (superDoc?.html.length) lines.push(t('{0} characters', superDoc.html.length))
     } else if (docSource) {
-      lines.push(docSource.kind === 'note' ? t('笔记「{0}」', docSource.note ?? '') : t('教学文档'))
+      lines.push(docSource.kind === 'note' ? t('Note "{0}"', docSource.note ?? '') : t('Study document'))
       const chars = (docSource?.content ?? '').replace(/\s/g, '').length
-      if (chars) lines.push(t('{0} 字', chars))
+      if (chars) lines.push(t('{0} characters', chars))
     }
     return lines.filter(Boolean)
   }, [activeTab, docNode, docSource, store, superDoc])
@@ -86,7 +86,7 @@ export function useExportFlow(deps: ExportFlowDeps) {
       const g = groupOf(s.docArea, groupId)
       const tab = g ? (g.tabs.find((t) => t.id === g.active) ?? null) : null
       if (!tab) {
-        onToast(t('没有打开的文档'))
+        onToast(t('No documents open'))
         return
       }
       // System pages have no exportable body: saying one line beats popping an empty export frame
@@ -98,11 +98,10 @@ export function useExportFlow(deps: ExportFlowDeps) {
         tab.ref.kind === 'usage' ||
         tab.ref.kind === 'schedule' ||
         tab.ref.kind === 'mind' ||
-        tab.ref.kind === 'agentProfile' ||
         tab.ref.kind === 'agentTeam' ||
         tab.ref.kind === 'blank'
       ) {
-        onToast(t('这一页没有可以导出的内容'))
+        onToast(t('Nothing to export on this page'))
         return
       }
       // Capture only the slice shown in **this slot**: resident hidden tabs also have images; mixed in, the count no longer matches the body
@@ -155,7 +154,7 @@ export function useExportFlow(deps: ExportFlowDeps) {
   const runExport = useCallback(
     async (opts: ExportOptions): Promise<ExportResult> => {
       const tab = activeTab
-      if (!tab) return { ok: false, error: t('没有打开的文档') }
+      if (!tab) return { ok: false, error: t('No documents open') }
       /*
        * A super document is already a complete HTML itself (scripts only run in the
        * sandbox iframe and do not run in the artifact); storing it as-is in .html is the
@@ -163,16 +162,16 @@ export function useExportFlow(deps: ExportFlowDeps) {
        */
       if (tab.ref.kind === 'super') {
         if (opts.format !== 'html') {
-          return { ok: false, error: t('超级文档只支持导出为 HTML（它本身就是一份完整网页）') }
+          return { ok: false, error: t('Super docs can only be exported as HTML (they are already complete web pages)') }
         }
         const html = superDoc?.html ?? ''
-        if (!html.trim()) return { ok: false, error: t('这份超级文档还是空的，没有可导出的内容') }
+        if (!html.trim()) return { ok: false, error: t('This super doc is still empty — nothing to export') }
         const saved = await native().saveText({
-          suggestedName: exportFileName(docTitle || t('超级文档'), 'html'),
+          suggestedName: exportFileName(docTitle || t('Super document'), 'html'),
           // Built-in markdown elements are also rendered in the artifact (see lib/superdocHtml): what comes out should be a finished piece openable directly
           content: renderEmbeddedMarkdown(html),
-          title: t('导出超级文档（HTML）'),
-          filters: [{ name: t('HTML 网页'), extensions: ['html', 'htm'] }],
+          title: t('Export super doc (HTML)'),
+          filters: [{ name: t('HTML page'), extensions: ['html', 'htm'] }],
         })
         if (saved.ok) return { ok: true, path: saved.path }
         return saved.canceled ? { ok: false, canceled: true } : { ok: false, error: saved.error }
@@ -195,19 +194,19 @@ export function useExportFlow(deps: ExportFlowDeps) {
         // For the node document path, docSource has already folded the draft on top (see its note)
         source = docSource?.content ?? ''
       }
-      if (!source.trim()) return { ok: false, error: t('这份文档还是空的，没有可导出的内容') }
+      if (!source.trim()) return { ok: false, error: t('This document is still empty — nothing to export') }
 
-      const title = docTitle || t('未命名文档')
+      const title = docTitle || t('Untitled document')
       const fileName = exportFileName(title, opts.format)
 
       if (opts.format === 'md') {
         const saved = await native().saveText({
           suggestedName: fileName,
           content: source,
-          title: t('导出 Markdown 源文件'),
+          title: t('Export Markdown source'),
           filters: [
             { name: 'Markdown', extensions: ['md', 'markdown'] },
-            { name: t('文本文件'), extensions: ['txt'] },
+            { name: t('Text files'), extensions: ['txt'] },
           ],
         })
         if (saved.ok) return { ok: true, path: saved.path }
@@ -248,8 +247,8 @@ export function useExportFlow(deps: ExportFlowDeps) {
         const saved = await native().saveText({
           suggestedName: fileName,
           content: html,
-          title: t('导出 HTML 网页'),
-          filters: [{ name: t('HTML 网页'), extensions: ['html', 'htm'] }],
+          title: t('Export HTML page'),
+          filters: [{ name: t('HTML page'), extensions: ['html', 'htm'] }],
         })
         if (saved.ok) return { ok: true, path: saved.path }
         return saved.canceled ? { ok: false, canceled: true } : { ok: false, error: saved.error }

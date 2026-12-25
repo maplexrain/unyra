@@ -147,7 +147,7 @@ export function VideoControlBar({
         <button
           type="button"
           onClick={togglePlay}
-          title={isPlaying ? t('暂停 (空格)') : t('播放 (空格)')}
+          title={isPlaying ? t('Pause (Space)') : t('Play (Space)')}
           className="flex h-8 w-8 items-center justify-center rounded-lg text-white/90 transition hover:bg-white/20 hover:text-white"
         >
           {isPlaying ? <Pause size={17} className="fill-white" /> : <Play size={17} className="ml-0.5 fill-white" />}
@@ -167,7 +167,7 @@ export function VideoControlBar({
           <button
             type="button"
             onClick={onToggleLeftOverlay}
-            title={leftOverlayOpen ? t('收起列表面板 (Tab)') : t('展开列表面板 (Tab)')}
+            title={leftOverlayOpen ? t('Collapse list panel (Tab)') : t('Expand list panel (Tab)')}
             aria-expanded={leftOverlayOpen}
             className={
               'flex h-8 items-center gap-1.5 px-2.5 rounded-lg text-[11.5px] transition hover:bg-white/20 ' +
@@ -175,7 +175,7 @@ export function VideoControlBar({
             }
           >
             <ListTree size={15} />
-            <span>{t('选集/字幕/分段')}</span>
+            <span>{t('Episodes / subtitles / segments')}</span>
             <kbd className="hidden sm:inline rounded bg-white/10 px-1 py-0.5 text-[9px] font-mono text-white/60">Tab</kbd>
           </button>
         )}
@@ -185,7 +185,7 @@ export function VideoControlBar({
           <button
             type="button"
             onClick={onToggleRightOverlay}
-            title={rightOverlayOpen ? t('收起笔记 (双击 Shift)') : t('展开笔记 (双击 Shift)')}
+            title={rightOverlayOpen ? t('Collapse notes (double-tap Shift)') : t('Expand notes (double-tap Shift)')}
             aria-expanded={rightOverlayOpen}
             className={
               'flex h-8 items-center gap-1.5 px-2.5 rounded-lg text-[11.5px] transition hover:bg-white/20 ' +
@@ -193,7 +193,7 @@ export function VideoControlBar({
             }
           >
             <BookOpen size={15} />
-            <span>{t('笔记')}</span>
+            <span>{t('Note')}</span>
             <kbd className="hidden sm:inline rounded bg-white/10 px-1 py-0.5 text-[9px] font-mono text-white/60">Shift ×2</kbd>
           </button>
         )}
@@ -207,7 +207,7 @@ export function VideoControlBar({
           <button
             type="button"
             onClick={toggleMute}
-            title={isMuted ? t('取消静音 (M)') : t('静音 (M)')}
+            title={isMuted ? t('Unmute (M)') : t('Mute (M)')}
             className="flex h-8 w-8 items-center justify-center rounded-lg text-white/80 transition hover:bg-white/20 hover:text-white"
           >
             {isMuted || volume === 0 ? (
@@ -233,7 +233,7 @@ export function VideoControlBar({
               value={isMuted ? 0 : volume}
               onChange={(e) => changeVolume(parseFloat(e.target.value))}
               className="h-1 w-20 cursor-pointer accent-seal"
-              title={t('音量 {0}%', String(Math.round((isMuted ? 0 : volume) * 100)))}
+              title={t('Volume {0}%', String(Math.round((isMuted ? 0 : volume) * 100)))}
             />
           </div>
         </div>
@@ -249,20 +249,20 @@ export function VideoControlBar({
         >
           <button
             type="button"
-            title={t('字幕设置')}
+            title={t('Subtitle settings')}
             className={`flex h-8 items-center gap-1 rounded-lg px-2 text-[12px] font-medium transition hover:bg-white/20 ${
               subtitleTrack !== 'off' ? 'bg-white/15 text-seal font-semibold' : 'text-white/80'
             }`}
           >
             <Captions size={15} />
-            <span>{subtitleTrack === 'off' ? t('字幕') : t('字幕开')}</span>
+            <span>{subtitleTrack === 'off' ? t('Subtitles') : t('CC On')}</span>
           </button>
 
           {/* Subtitle menu panel */}
           {subtitleMenuOpen && (
             <div className="absolute right-0 bottom-full mb-2 w-52 rounded-xl border border-white/15 bg-card/95 p-2 text-ink shadow-2xl backdrop-blur-md animate-in fade-in zoom-in-95">
               <div className="px-2 py-1 text-[11px] font-semibold text-ink-faint">
-                {t('字幕轨道')}
+                {t('Subtitle tracks')}
               </div>
 
               <button
@@ -273,7 +273,7 @@ export function VideoControlBar({
                 }}
                 className="flex w-full items-center justify-between rounded-lg px-2 py-1.5 text-left text-[12px] text-ink hover:bg-line/50"
               >
-                <span>{t('关闭字幕')}</span>
+                <span>{t('Turn off subtitles')}</span>
                 {subtitleTrack === 'off' && <Check size={13} className="text-seal" />}
               </button>
 
@@ -287,7 +287,7 @@ export function VideoControlBar({
                   className="flex w-full items-center justify-between rounded-lg px-2 py-1.5 text-left text-[12px] text-ink hover:bg-line/50"
                 >
                   <span className="truncate">
-                    {t('内置/转录字幕')}
+                    {t('Built-in / Transcript subtitles')}
                     {transcript.language ? ` (${transcript.language})` : ''}
                   </span>
                   {subtitleTrack === 'builtin' && <Check size={13} className="text-seal" />}
@@ -304,7 +304,7 @@ export function VideoControlBar({
                   className="flex w-full items-center justify-between rounded-lg px-2 py-1.5 text-left text-[12px] text-ink hover:bg-line/50"
                 >
                   <span className="truncate" title={externalName}>
-                    {t('外挂：{0}', externalName || t('自定义字幕'))}
+                    {t('External: {0}', externalName || t('Custom subtitles'))}
                   </span>
                   {subtitleTrack === 'external' && <Check size={13} className="text-seal" />}
                 </button>
@@ -319,14 +319,14 @@ export function VideoControlBar({
                 className="flex w-full items-center gap-1.5 rounded-lg px-2 py-1.5 text-left text-[12px] font-medium text-seal hover:bg-seal/10"
               >
                 <Upload size={13} />
-                <span>{t('导入外挂字幕 (.srt/.vtt)')}</span>
+                <span>{t('Import external subtitles (.srt/.vtt)')}</span>
               </button>
 
               {/* Timeline sync offset */}
               {subtitleTrack !== 'off' && (
                 <div className="mt-1 pt-1 border-t border-line/60">
                   <div className="flex items-center justify-between px-2 text-[10.5px] text-ink-faint">
-                    <span>{t('时间轴微调')}</span>
+                    <span>{t('Offset adjustment')}</span>
                     <span className="font-mono text-seal">
                       {subtitleOffsetMs > 0 ? `+${subtitleOffsetMs}ms` : `${subtitleOffsetMs}ms`}
                     </span>
@@ -343,7 +343,7 @@ export function VideoControlBar({
                       type="button"
                       onClick={() => setSubtitleOffsetMs(0)}
                       className="flex items-center justify-center rounded bg-line/40 py-0.5 text-center font-mono text-[10px] text-ink hover:bg-line"
-                      title={t('复位')}
+                      title={t('Reset')}
                     >
                       <RotateCcw size={10} />
                     </button>
@@ -369,15 +369,15 @@ export function VideoControlBar({
               {subtitleTrack !== 'off' && (
                 <div className="mt-1 pt-1 border-t border-line/60">
                   <div className="flex items-center justify-between px-2 text-[10.5px] text-ink-faint">
-                    <span>{t('字幕字号')}</span>
+                    <span>{t('Subtitle size')}</span>
                     <span className="font-mono text-seal font-medium">{subtitleScale}x</span>
                   </div>
                   <div className="mt-1 grid grid-cols-4 gap-1 px-1">
                     {[
-                      { label: t('小'), scale: 0.8 },
-                      { label: t('标准'), scale: 1.0 },
-                      { label: t('大'), scale: 1.25 },
-                      { label: t('特大'), scale: 1.5 },
+                      { label: t('Small'), scale: 0.8 },
+                      { label: t('Standard'), scale: 1.0 },
+                      { label: t('Large'), scale: 1.25 },
+                      { label: t('Extra large'), scale: 1.5 },
                     ].map((item) => (
                       <button
                         key={item.scale}
@@ -409,14 +409,14 @@ export function VideoControlBar({
                 setSubtitleMenuOpen(false)
               }
             }}
-            title={t('倍速调节')}
+            title={t('Playback rate')}
             className={`flex h-8 min-w-[42px] items-center justify-center rounded-lg px-2 text-[12px] font-medium transition cursor-pointer select-none ${
               speedMenuOpen
                 ? 'bg-white/25 text-seal font-semibold'
                 : 'text-white/80 hover:bg-white/20 hover:text-white'
             }`}
           >
-            <span>{playbackRate === 1.0 ? t('倍速') : `${playbackRate}x`}</span>
+            <span>{playbackRate === 1.0 ? t('Speed') : `${playbackRate}x`}</span>
           </button>
 
           {/* Speed selection panel */}
@@ -425,7 +425,7 @@ export function VideoControlBar({
               <div className="flex items-center justify-between px-1 pb-2 border-b border-line/60">
                 <div className="flex items-center gap-1.5 text-[11.5px] font-semibold text-ink-soft">
                   <Gauge size={13} className="text-seal" />
-                  <span>{t('播放倍速')}</span>
+                  <span>{t('Speed')}</span>
                 </div>
                 <span className="font-mono text-[11.5px] font-bold text-seal bg-seal/10 dark:bg-seal/25 px-1.5 py-0.5 rounded">
                   {playbackRate}x
@@ -462,7 +462,7 @@ export function VideoControlBar({
                   onClick={() => changePlaybackRate(playbackRate - 0.1)}
                   disabled={playbackRate <= 0.25}
                   className="flex-1 rounded-md py-1 text-center font-mono text-[11px] text-ink-soft hover:bg-line/60 hover:text-ink disabled:opacity-30 disabled:pointer-events-none transition cursor-pointer"
-                  title={t('降低 0.1x')}
+                  title={t('Decrease 0.1x')}
                 >
                   -0.1
                 </button>
@@ -473,16 +473,16 @@ export function VideoControlBar({
                     setSpeedMenuOpen(false)
                   }}
                   className="flex-1 rounded-md py-1 text-center text-[11px] text-ink-soft hover:bg-line/60 hover:text-ink transition cursor-pointer"
-                  title={t('重置为 1.0x 正常速度')}
+                  title={t('Reset to 1.0x speed')}
                 >
-                  {t('正常')}
+                  {t('Normal')}
                 </button>
                 <button
                   type="button"
                   onClick={() => changePlaybackRate(playbackRate + 0.1)}
                   disabled={playbackRate >= 3.0}
                   className="flex-1 rounded-md py-1 text-center font-mono text-[11px] text-ink-soft hover:bg-line/60 hover:text-ink disabled:opacity-30 disabled:pointer-events-none transition cursor-pointer"
-                  title={t('提高 0.1x')}
+                  title={t('Increase 0.1x')}
                 >
                   +0.1
                 </button>
@@ -495,7 +495,7 @@ export function VideoControlBar({
         <button
           type="button"
           onClick={takeScreenshot}
-          title={t('截图 (保存当前帧并复制到剪贴板)')}
+          title={t('Screenshot (save frame & copy to clipboard)')}
           className="flex h-8 w-8 items-center justify-center rounded-lg text-white/80 transition hover:bg-white/20 hover:text-white"
         >
           <Camera size={16} />
@@ -505,7 +505,7 @@ export function VideoControlBar({
         <button
           type="button"
           onClick={toggleMirror}
-          title={isMirrored ? t('关闭镜像翻转') : t('水平镜像翻转')}
+          title={isMirrored ? t('Disable mirror') : t('Flip horizontally')}
           className={`flex h-8 w-8 items-center justify-center rounded-lg transition hover:bg-white/20 ${
             isMirrored ? 'bg-white/20 text-seal' : 'text-white/80 hover:text-white'
           }`}
@@ -517,7 +517,7 @@ export function VideoControlBar({
         <button
           type="button"
           onClick={toggleFullscreen}
-          title={isFullscreen ? t('退出全屏 (F)') : t('全屏 (F)')}
+          title={isFullscreen ? t('Exit fullscreen (F)') : t('Fullscreen (F)')}
           className="flex h-8 w-8 items-center justify-center rounded-lg text-white/80 transition hover:bg-white/20 hover:text-white"
         >
           {isFullscreen ? <Minimize size={16} /> : <Maximize size={16} />}

@@ -99,21 +99,21 @@ export interface ResolvedProvider {
 
 /** Translate the HTTP status code and body into a user-readable prompt; anything else is thrown as-is */
 function toMessage(label: string, status: number, body: string): string {
-  if (status === 401 || status === 403) return t('API Key 无效或没有访问权限')
-  if (status === 402) return t('账户余额不足')
-  if (status === 404) return t('接口地址或模型名不存在，请检查提供商设置')
-  if (status === 413) return t('请求内容过长，超出模型上下文上限')
-  if (status === 422) return t('请求参数错误')
-  if (status === 429) return t('请求过于频繁或额度已用尽，请稍后再试')
+  if (status === 401 || status === 403) return t('The API key is invalid or has no access')
+  if (status === 402) return t('Insufficient account balance')
+  if (status === 404) return t('The endpoint or model name does not exist; check the provider settings')
+  if (status === 413) return t('The request is too long for the model context window')
+  if (status === 422) return t('Invalid request parameters')
+  if (status === 429) return t('Rate limited or quota used up; try again later')
   if (status === 500 || status === 502 || status === 503 || status === 504)
-    return t('{0} 服务暂时不可用', label)
+    return t('The {0} service is temporarily unavailable', label)
   try {
     const msg = (JSON.parse(body) as { error?: { message?: string } }).error?.message
-    if (msg) return t('请求失败：{0}', msg)
+    if (msg) return t('Request failed: {0}', msg)
   } catch {
     // Non-JSON body, fall back to the default prompt
   }
-  return t('请求失败（HTTP {0}）', status)
+  return t('Request failed (HTTP {0})', status)
 }
 
 /**
@@ -415,16 +415,16 @@ function logUsageLine(
   const head = `[AI] ${provider.label} · ${model}`
   const secs = (ms / 1000).toFixed(1) + 's'
   if (!usage || usage.estimated) {
-    console.log(`${head} · 服务端未回报用量，命中率未知 · ${secs}`)
+    console.log(`${head} · no usage reported by the server; hit rate unknown · ${secs}`)
     return
   }
   const rate = cacheHitRate(usage)
   const pct = rate === null ? '—' : (rate * 100).toFixed(1) + '%'
   const tok = (n: number): string => n.toLocaleString('en-US')
   console.log(
-    `${head} · 缓存命中 ${pct}（${tok(usage.cacheRead)} / ${tok(usage.input)} tok）` +
-      (usage.cacheWrite > 0 ? ` · 写缓存 ${tok(usage.cacheWrite)} tok` : '') +
-      ` · 输出 ${tok(usage.output)} tok · ${secs}`,
+    `${head} · cache hit ${pct} (${tok(usage.cacheRead)} / ${tok(usage.input)} tok)` +
+      (usage.cacheWrite > 0 ? ` · cache write ${tok(usage.cacheWrite)} tok` : '') +
+      ` · output ${tok(usage.output)} tok · ${secs}`,
   )
 }
 
@@ -535,13 +535,13 @@ async function openAiStream(
     })
   } catch (err) {
     if (opts.signal?.aborted) throw err
-    throw new AiRequestError(t('网络请求失败，请检查网络连接'))
+    throw new AiRequestError(t('The network request failed; check your connection'))
   }
   if (!res.ok) {
     const body = await res.text().catch(() => '')
     throw new AiRequestError(toMessage(provider.label, res.status, body), res.status)
   }
-  if (!res.body) throw new AiRequestError(t('服务未返回数据流'))
+  if (!res.body) throw new AiRequestError(t('The service returned no data stream'))
 
   // SSE idle timeout: when the connection drops mid-way, reader.read() may hang without returning,
   // instead of throwing; old code would stay stuck on 'thinking' forever. Here each data chunk gets a cap,
@@ -708,7 +708,7 @@ async function openAiStream(
       const chunk = await Promise.race([
         reader.read(),
         new Promise<never>((_, reject) => {
-          idle = setTimeout(() => reject(new AiRequestError(t('响应超时，连接可能已中断'))), IDLE_TIMEOUT_MS)
+          idle = setTimeout(() => reject(new AiRequestError(t('The response timed out; the connection may have dropped'))), IDLE_TIMEOUT_MS)
         }),
       ])
       if (idle) {
@@ -727,7 +727,7 @@ async function openAiStream(
     if (opts.signal?.aborted) throw err
     if (err instanceof AiRequestError)
       throw new AiRequestError(
-        t('{0}（已接收 {1} 字后就断了）', err.message, content.length),
+        t('{0} (the stream broke after {1} characters)', err.message, content.length),
         err.status,
       )
     throw err
@@ -790,22 +790,33 @@ export async function chatCompleteWith(
     signal?: AbortSignal
     /** Purpose of this request (goes only into the usage ledger, not sent to the server) */
     purpose?: UsagePurpose
+    /**
+     * Reports this request's usage to the caller (cache read / input / output). One-shot callers
+     * that show a token ledger of their own (group dispatch notice) read the cache rate from here
+     * instead of re-deriving it from the usage log.
+     */
+    onUsage?: (usage: ChatUsage) => void
   },
 ): Promise<string> {
   const startedAt = Date.now()
+  /** Hand the usage to the caller and to the ledger in one place, so no branch forgets one of them */
+  const settle = (usage: ChatUsage) => {
+    opts.onUsage?.(usage)
+    return usage
+  }
   if (provider.protocol === 'commandcode') {
     const result = await commandCodeStream(provider, model, opts)
-    recordRequest(provider, model, opts.purpose, result.usage ?? estimateUsage(opts.messages, undefined, result.content), Date.now() - startedAt)
+    recordRequest(provider, model, opts.purpose, settle(result.usage ?? estimateUsage(opts.messages, undefined, result.content)), Date.now() - startedAt)
     return result.content
   }
   if (provider.protocol === 'anthropic') {
     const result = await anthropicStream(provider, model, opts)
-    recordRequest(provider, model, opts.purpose, result.usage ?? estimateUsage(opts.messages, undefined, result.content), Date.now() - startedAt)
+    recordRequest(provider, model, opts.purpose, settle(result.usage ?? estimateUsage(opts.messages, undefined, result.content)), Date.now() - startedAt)
     return result.content
   }
   if (provider.protocol === 'responses') {
     const result = await responsesStream(provider, model, opts)
-    recordRequest(provider, model, opts.purpose, result.usage ?? estimateUsage(opts.messages, undefined, result.content), Date.now() - startedAt)
+    recordRequest(provider, model, opts.purpose, settle(result.usage ?? estimateUsage(opts.messages, undefined, result.content)), Date.now() - startedAt)
     return result.content
   }
   const url = endpoint(rootOf(provider.baseUrl), '/chat/completions')
@@ -819,7 +830,7 @@ export async function chatCompleteWith(
     })
   } catch (err) {
     if (opts.signal?.aborted) throw err // Normal cancellation, handed to the caller to swallow
-    throw new AiRequestError(t('网络请求失败，请检查网络连接'))
+    throw new AiRequestError(t('The network request failed; check your connection'))
   }
   if (!res.ok) {
     const body = await res.text().catch(() => '')
@@ -834,7 +845,13 @@ export async function chatCompleteWith(
     content = content.replace(/<think>[\s\S]*?<\/think>/gi, '').trim()
   }
   // The non-streaming response's usage is in the envelope (OpenAI-compatible convention); fall back to an estimate when absent
-  recordRequest(provider, model, opts.purpose, data.usage ? translateUsage(data.usage) : estimateUsage(opts.messages, undefined, content), Date.now() - startedAt)
+  recordRequest(
+    provider,
+    model,
+    opts.purpose,
+    settle(data.usage ? translateUsage(data.usage) : estimateUsage(opts.messages, undefined, content)),
+    Date.now() - startedAt,
+  )
   return content
 }
 
@@ -875,7 +892,7 @@ export async function listModelsWith(provider: ResolvedProvider): Promise<string
       }
     }
   } catch {
-    throw new AiRequestError(t('网络请求失败，请检查网络连接'))
+    throw new AiRequestError(t('The network request failed; check your connection'))
   }
   if (!res.ok) {
     const body = await res.text().catch(() => '')

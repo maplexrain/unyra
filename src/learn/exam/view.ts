@@ -70,30 +70,30 @@ export const EXAM_KINDS: ExamKind[] = ['quiz', 'test', 'exam', 'openbook']
 export const EXAM_LEVELS: ExamLevel[] = ['easy', 'medium', 'hard', 'extreme']
 
 export const EXAM_KIND_LABEL: Record<ExamKind, string> = {
-  quiz: '随堂小测',
-  test: '小考',
-  exam: '大考',
-  openbook: '开卷考试',
+  quiz: 'Quiz',
+  test: 'Test',
+  exam: 'Major exam',
+  openbook: 'Open-book exam',
 }
 
 /** Question-count scale per kind (written into the prompt for the Agent to gauge) */
 export const EXAM_KIND_SIZE: Record<ExamKind, string> = {
-  quiz: '10 题左右',
-  test: '20~30 题',
-  exam: '40 题以上',
-  openbook: '10~20 题',
+  quiz: 'Around 10 questions',
+  test: '20–30 questions',
+  exam: '40+ questions',
+  openbook: '10–20 questions',
 }
 
 export const EXAM_LEVEL_LABEL: Record<ExamLevel, string> = {
-  easy: '简易',
-  medium: '中等',
-  hard: '难',
-  extreme: '极难',
+  easy: 'Easy',
+  medium: 'Medium level',
+  hard: 'Hard',
+  extreme: 'Extreme',
 }
 
 /** The paper's row in the list: kind · level · time limit (used by list, copy tab, status bar; the single source of shape) */
 export function examMetaLine(exam: Exam): string {
-  const limit = exam.minutes > 0 ? t('{0} 分钟', exam.minutes) : t('不限时')
+  const limit = exam.minutes > 0 ? t('{0} min', exam.minutes) : t('No time limit')
   return t(EXAM_KIND_LABEL[exam.kind]) + ' · ' + t(EXAM_LEVEL_LABEL[exam.level]) + ' · ' + limit
 }
 
@@ -102,7 +102,7 @@ export function formatDuration(ms: number): string {
   const total = Math.max(0, Math.round(ms / 1000))
   const min = Math.floor(total / 60)
   const sec = total % 60
-  return min > 0 ? t('{0} 分 {1} 秒', min, sec) : t('{0} 秒', sec)
+  return min > 0 ? t('{0}m {1}s', min, sec) : t('{0}s', sec)
 }
 
 /** What a paper presents as in the UI (decided by the **latest attempt**) */
@@ -114,11 +114,11 @@ export function examPhase(exam: Exam): ExamPhase {
 }
 
 export const EXAM_PHASE_LABEL: Record<ExamPhase, string> = {
-  unattempted: '未考',
-  ongoing: '正在考',
-  submitted: '待判分',
-  graded: '已判分',
-  abandoned: '已放弃',
+  unattempted: 'Not taken',
+  ongoing: 'In progress',
+  submitted: 'Awaiting grade',
+  graded: 'Graded',
+  abandoned: 'Abandoned',
 }
 
 /** Whether an attempt exists — decides the confirm tier on delete (an attempted one must list what gets deleted along with it) */
@@ -495,11 +495,11 @@ export function examReadPayload(input: {
   )
 }
 export const QUESTION_TYPE_LABEL: Record<ExamQuestionType, string> = {
-  single: '单选题',
-  multiple: '多选题',
-  truefalse: '对错题',
-  fill: '填空题',
-  short: '简答题',
+  single: 'Single choice',
+  multiple: 'Multiple choice',
+  truefalse: 'True / false',
+  fill: 'Fill in the blank',
+  short: 'Short answer',
 }
 
 /**

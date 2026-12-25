@@ -30,9 +30,9 @@ export interface MobileSendOutcome {
 }
 
 function runtimeReady(): string | null {
-  if (!hasRoleWorkDispatcher()) return t('电脑端 Agent 运行时尚未就绪，请保持电脑端应用打开')
+  if (!hasRoleWorkDispatcher()) return t('Desktop agent runtime is not ready — keep the desktop app open')
   if (hasApiKey(loadAiSettings())) return null
-  return t('电脑端尚未配置 AI API Key，暂时无法运行 Agent')
+  return t('Desktop has no AI API key configured, so the agent cannot run yet')
 }
 
 let triageQueue: Promise<void> = Promise.resolve()
@@ -151,7 +151,7 @@ function triageGroupMessage(message: ChannelMessage, agents: MobileAgentMember[]
         .filter((m) => m.kind === 'group' && m.goalId === goalId && m.id !== message.id)
       try {
         const triageInput = {
-          text: message.text.trim() || t('（用户发来了附件）'),
+          text: message.text.trim() || t('(User sent an attachment)'),
           agents: triageAgents,
           history,
           goalId,
@@ -166,14 +166,14 @@ function triageGroupMessage(message: ChannelMessage, agents: MobileAgentMember[]
           return
         }
       } catch (err) {
-        console.warn('[mobile-chat] 群消息调度失败，回退到默认成员', err)
+        console.warn('[mobile-chat] Group message dispatch failed, falling back to default member', err)
       }
       // Mobile has no "pick a taker" popup: fall back to the tutor (or the first member) so the message is not left unanswered.
       const fallback = agents.find((a) => a.id === 'tutor') ?? agents[0]
       if (fallback) await deliverGroupInbound(message, fallback, true)
     })
     .catch((err) => {
-      console.warn('[mobile-chat] 群消息调度队列异常', err)
+      console.warn('[mobile-chat] Group message dispatch queue error', err)
     })
 }
 
@@ -185,11 +185,11 @@ async function sendGroupMessage(text: string, goalId: string, rawUploads?: unkno
   const readyError = runtimeReady()
   if (readyError) return { ok: false, error: readyError }
   const trimmed = text.trim()
-  if (!trimmed && !hasUploadPayload(rawUploads)) return { ok: false, error: t('消息内容不能为空') }
+  if (!trimmed && !hasUploadPayload(rawUploads)) return { ok: false, error: t('Message cannot be empty') }
   const store = liveLearnStore()
-  if (!store?.goals.some((g) => g.id === goalId)) return { ok: false, error: t('电脑端找不到这个群聊对应的目标') }
+  if (!store?.goals.some((g) => g.id === goalId)) return { ok: false, error: t('Desktop could not find the goal for this group chat') }
   const uploaded = await resolveMobileUploads(rawUploads, goalId)
-  if (!uploaded.ok) return { ok: false, error: uploaded.error || t('消息发送失败') }
+  if (!uploaded.ok) return { ok: false, error: uploaded.error || t('Failed to send message') }
   const attachments =
     uploaded.images.length || uploaded.files.length
       ? {
@@ -199,7 +199,7 @@ async function sendGroupMessage(text: string, goalId: string, rawUploads?: unkno
       : undefined
 
   const agents = getMobileAgentMembers()
-  if (!agents.length) return { ok: false, error: t('群聊里还没有可调度的 Agent') }
+  if (!agents.length) return { ok: false, error: t('No agents are available in this group chat') }
   const body = !trimmed ? '' : /[ \u3000]$/.test(text) ? trimmed + ' ' : trimmed
 
   const mentionRoles: MentionRole[] = agents.map((agent) => ({
@@ -209,7 +209,7 @@ async function sendGroupMessage(text: string, goalId: string, rawUploads?: unkno
   const mentionedIds = mentionedRoleIdsOf(body, mentionRoles)
   const explicitMentions = mentionedIds.length > 0
   if (!explicitMentions && body.includes('@')) {
-    return { ok: false, error: t('没有找到被 @ 的群成员，请检查名字或改用普通消息') }
+    return { ok: false, error: t('No group member matched that @ mention — check the name or send without @') }
   }
 
   const targets = explicitMentions ? agents.filter((a) => mentionedIds.includes(a.id as AgentProfileId)) : []
@@ -252,7 +252,7 @@ async function sendPrivateMessage(
   const readyError = runtimeReady()
   if (readyError) return { ok: false, error: readyError }
   const trimmed = text.trim()
-  if (!trimmed && !hasUploadPayload(opts?.uploads)) return { ok: false, error: t('消息内容不能为空') }
+  if (!trimmed && !hasUploadPayload(opts?.uploads)) return { ok: false, error: t('Message cannot be empty') }
 
   const agents = getMobileAgentMembers()
   const holder: {
@@ -295,12 +295,12 @@ async function sendPrivateMessage(
     const roleId = roleOfConversation(conv)
     holder.convId = conv.id
     holder.roleId = roleId
-    holder.roleName = memberNameOf(agents, roleId, conv.voice) || t('未知成员')
+    holder.roleName = memberNameOf(agents, roleId, conv.voice) || t('Unknown member')
     holder.goalId = conv.goalId
     return next
   })
   if (!updated || !holder.convId) {
-    return { ok: false, error: t('电脑端找不到这个私聊会话，请刷新会话列表后重试') }
+    return { ok: false, error: t('Desktop could not find this private chat — refresh the chat list and try again') }
   }
   if (holder.created) {
     // Let the live store commit before the dispatcher reads getLatest() to append the envelope.
@@ -308,7 +308,7 @@ async function sendPrivateMessage(
   }
   const uploadGoalId = holder.goalId || liveLearnStore()?.activeGoalId || ''
   const uploaded = await resolveMobileUploads(opts?.uploads, uploadGoalId)
-  if (!uploaded.ok) return { ok: false, error: uploaded.error || t('消息发送失败') }
+  if (!uploaded.ok) return { ok: false, error: uploaded.error || t('Failed to send message') }
   const attachments =
     uploaded.images.length || uploaded.files.length
       ? {
@@ -355,7 +355,7 @@ export async function sendMobileMessage(params: {
   uploads?: unknown
 }): Promise<MobileSendOutcome> {
   const parsed = parseChatId(params.chatId)
-  if (!parsed) return { ok: false, error: t('未知会话') }
+  if (!parsed) return { ok: false, error: t('Unknown chat') }
   const text = typeof params.text === 'string' ? params.text : ''
   if (parsed.kind === 'group') return await sendGroupMessage(text, parsed.goalId, params.uploads)
   return await sendPrivateMessage(parsed.conversationId, text, {

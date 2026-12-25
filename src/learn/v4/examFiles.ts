@@ -31,7 +31,7 @@ export function safeExamStem(raw: string): string {
     .replace(/^\.+/, '')
     .replace(/[. ]+$/g, '')
     .trim()
-  return (cleaned || '未命名试卷').slice(0, 72)
+  return (cleaned || 'Untitled exam').slice(0, 72)
 }
 
 /** Filename for paper-making / migration: title + short random tail, so two papers with the same title do not overwrite each other. */
@@ -69,7 +69,7 @@ export async function writeExamFile(
   const fileName = examFileNameOfUrl(node.data.url)
   const dir = goalFilesDir(store, node.goalId)
   if (!fileName || !dir) {
-    console.warn('[exam] 试卷文件路径不是目标 files 区，跳过落盘：', node.data.url)
+    console.warn('[exam] Exam paper path is outside the target files area; skipping disk write:', node.data.url)
     return false
   }
 
@@ -78,7 +78,7 @@ export async function writeExamFile(
   const dataUrl = arrayBufferToDataUrl(bytes, 'application/xml')
   const ok = await writeUserBinary(`${dir}/${fileName}`, dataUrl)
   if (!ok) {
-    console.warn('[exam] 试卷写入失败：', `${dir}/${fileName}`)
+    console.warn('[exam] Failed to write exam paper:', `${dir}/${fileName}`)
     return false
   }
 
@@ -108,7 +108,7 @@ export async function createExamFile(
   paper: ExamPaper,
 ): Promise<{ fileName: string; url: string } | { error: string }> {
   const dir = goalFilesDir(store, goalId)
-  if (!dir) return { error: '目标目录不存在' }
+  if (!dir) return { error: 'Target directory does not exist' }
   const fileName = newExamFileName(
     title,
     undefined,
@@ -117,7 +117,7 @@ export async function createExamFile(
   const content = serializeExamXml(paper)
   const bytes = new TextEncoder().encode(content)
   const ok = await writeUserBinary(`${dir}/${fileName}`, arrayBufferToDataUrl(bytes, 'application/xml'))
-  if (!ok) return { error: '写入试卷文件失败' }
+  if (!ok) return { error: 'Failed to write the exam paper file' }
 
   const manifest = await readGoalFilesManifest(store, goalId)
   const createdAt = Date.now()
@@ -133,6 +133,6 @@ export async function createExamFile(
     version: 1,
     files: [...manifest.files, entry],
   })
-  if (!written) return { error: '更新文件清单失败' }
+  if (!written) return { error: 'Failed to update the file manifest' }
   return { fileName, url: examFileUrl(fileName) }
 }

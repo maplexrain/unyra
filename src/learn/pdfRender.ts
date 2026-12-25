@@ -82,7 +82,7 @@ export async function renderPdfPages(
       const out: PdfPageImage[] = []
       for (const n of pages) {
         if (n < 1 || n > doc.numPages) {
-          return { ok: false, error: `第 ${n} 页不存在：这份 PDF 共 ${doc.numPages} 页。` }
+          return { ok: false, error: `Page ${n} does not exist: this PDF has ${doc.numPages} pages.` }
         }
         const page = await doc.getPage(n)
         const base = page.getViewport({ scale: 1 })
@@ -93,7 +93,7 @@ export async function renderPdfPages(
         canvas.width = Math.max(1, Math.ceil(viewport.width))
         canvas.height = Math.max(1, Math.ceil(viewport.height))
         const ctx = canvas.getContext('2d')
-        if (!ctx) return { ok: false, error: '当前环境无法渲染 PDF 页面（拿不到 2D 画布）' }
+        if (!ctx) return { ok: false, error: 'The current environment cannot render PDF pages (no 2D canvas available)' }
         // pdf.js renders blank areas transparent; PNG with alpha shows as a black background in some consumers — paint white first
         ctx.fillStyle = '#ffffff'
         ctx.fillRect(0, 0, canvas.width, canvas.height)
@@ -101,7 +101,7 @@ export async function renderPdfPages(
         const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'))
         canvas.width = 0
         canvas.height = 0
-        if (!blob) return { ok: false, error: `第 ${n} 页渲染失败（画布导不出图片）` }
+        if (!blob) return { ok: false, error: `Page ${n} failed to render (the canvas could not produce an image)` }
         out.push({ page: n, bytes: new Uint8Array(await blob.arrayBuffer()) })
       }
       return { ok: true, pages: out, total: doc.numPages }
@@ -112,8 +112,8 @@ export async function renderPdfPages(
   } catch (err) {
     return {
       ok: false,
-      error: 'PDF 解析失败：' + (err instanceof Error ? err.message : String(err)) +
-        '（可能是损坏的文件、加密文档，或这份文件其实不是 PDF）',
+      error: 'PDF parsing failed: ' + (err instanceof Error ? err.message : String(err)) +
+        ' (possibly a corrupted file, encrypted document, or the file is not actually a PDF)',
     }
   }
 }

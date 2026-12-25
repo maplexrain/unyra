@@ -106,7 +106,7 @@ export function PaddleOcrPanel({
         rememberDir(targetDir)
         if (!announcedRef.current) {
           announcedRef.current = true
-          if (announce) onToast(t('PaddleOCR-VL-1.8 已安装，本地 OCR 服务已启动'))
+          if (announce) onToast(t('PaddleOCR-VL-1.8 is installed and the local OCR service is running'))
         }
         return
       }
@@ -118,9 +118,9 @@ export function PaddleOcrPanel({
         setProgress(null)
         if (cancelRequestedRef.current) {
           cancelRequestedRef.current = false
-          if (announce) onToast(t('已取消下载'))
+          if (announce) onToast(t('Download cancelled'))
         } else {
-          setError(next.downloadError || t('下载已中断，请重试'))
+          setError(next.downloadError || t('Download interrupted; try again'))
           return
         }
       }
@@ -205,7 +205,7 @@ export function PaddleOcrPanel({
 
   const download = async (nextDir: string): Promise<void> => {
     if (!paddleApi) {
-      setError(t('Paddle 下载桥未加载：请完全退出应用后重开；开发模式请重启 npm run dev'))
+      setError(t('Paddle download bridge is not loaded: fully quit and reopen the app; in dev mode restart npm run dev'))
       return
     }
     setError('')
@@ -223,7 +223,7 @@ export function PaddleOcrPanel({
       received: 0,
       total: PADDLE_OCR_TOTAL_BYTES,
       percent: 0,
-      note: t('准备安装模型与运行环境'),
+      note: t('Preparing model and runtime installation'),
     })
     try {
       const res = await paddleApi.download(nextDir)
@@ -232,20 +232,21 @@ export function PaddleOcrPanel({
         if (res.status.installed) rememberDir(nextDir)
       }
       if (!res.ok) {
-        if (res.error === '已取消下载') {
-          onToast(t('已取消下载'))
+        // The main process reports cancellation with the English string 'Download canceled'.
+        if (res.error === 'Download canceled') {
+          onToast(t('Download cancelled'))
           return
         }
-        setError(res.error || t('安装失败'))
+        setError(res.error || t('Installation failed'))
         return
       }
       rememberDir(nextDir)
       if (!announcedRef.current) {
         announcedRef.current = true
-        onToast(t('PaddleOCR-VL-1.8 已安装，本地 OCR 服务已启动'))
+        onToast(t('PaddleOCR-VL-1.8 is installed and the local OCR service is running'))
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : t('安装失败'))
+      setError(err instanceof Error ? err.message : t('Installation failed'))
     } finally {
       busyRef.current = false
       sawDownloadRef.current = false
@@ -260,13 +261,13 @@ export function PaddleOcrPanel({
       const canceled = await paddleApi.cancel()
       if (!canceled) {
         cancelRequestedRef.current = false
-        onToast(t('下载已结束'))
+        onToast(t('Download finished'))
         return
       }
-      onToast(t('正在取消下载…'))
+      onToast(t('Cancelling download…'))
     } catch (err) {
       cancelRequestedRef.current = false
-      setError(err instanceof Error ? err.message : t('取消下载失败'))
+      setError(err instanceof Error ? err.message : t('Failed to cancel download'))
     }
   }
 
@@ -280,12 +281,12 @@ export function PaddleOcrPanel({
       const res = await paddleApi.start(dir)
       if (res.status) setStatus(res.status)
       if (!res.ok) {
-        setError(res.error || t('本地 OCR 服务启动失败'))
+        setError(res.error || t('Failed to start local OCR service'))
         return
       }
-      onToast(t('本地 OCR 服务已启动'))
+      onToast(t('Local OCR service started'))
     } catch (err) {
-      setError(err instanceof Error ? err.message : t('本地 OCR 服务启动失败'))
+      setError(err instanceof Error ? err.message : t('Failed to start local OCR service'))
     } finally {
       setServiceBusy(false)
     }
@@ -298,9 +299,9 @@ export function PaddleOcrPanel({
       const res = await paddleApi.stop()
       if (res.status) setStatus(res.status)
       else if (dir) setStatus(await paddleApi.status(dir))
-      if (!res.ok) setError(res.error || t('停止本地 OCR 服务失败'))
+      if (!res.ok) setError(res.error || t('Failed to stop local OCR service'))
     } catch (err) {
-      setError(err instanceof Error ? err.message : t('停止本地 OCR 服务失败'))
+      setError(err instanceof Error ? err.message : t('Failed to stop local OCR service'))
     } finally {
       setServiceBusy(false)
     }
@@ -309,7 +310,7 @@ export function PaddleOcrPanel({
   const chooseAndDownload = async (): Promise<void> => {
     if (!desktop) return
     if (!paddleApi) {
-      setError(t('Paddle 下载桥未加载：请完全退出应用后重开；开发模式请重启 npm run dev'))
+      setError(t('Paddle download bridge is not loaded: fully quit and reopen the app; in dev mode restart npm run dev'))
       return
     }
     setError('')
@@ -322,7 +323,7 @@ export function PaddleOcrPanel({
       dirRef.current = picked.dir
       await download(picked.dir)
     } catch (err) {
-      setError(err instanceof Error ? err.message : t('无法打开目录选择器'))
+      setError(err instanceof Error ? err.message : t('Cannot open directory picker'))
     }
   }
 
@@ -348,27 +349,27 @@ export function PaddleOcrPanel({
             ) : (
               <Download size={13} className="text-ink-soft" />
             )}
-            <span>{t('本地安装')}</span>
+            <span>{t('Local installation')}</span>
             <span className="rounded bg-line/60 px-1.5 py-px text-[10px] font-normal text-ink-soft">
-              {running ? t('运行中') : ready ? t('已就绪') : installed ? t('待装运行环境') : t('未安装')}
+              {running ? t('Running') : ready ? t('Ready') : installed ? t('Runtime to install') : t('Not installed')}
             </span>
           </div>
           <div className="mt-1 max-w-[460px] truncate font-mono text-[10.5px] text-ink-faint" title={dir || undefined}>
-            {dir || t('尚未选择安装位置')}
+            {dir || t('No install location selected')}
           </div>
           <div className="mt-1 text-[10.5px] text-ink-faint">
-            {t('模型 {0} + 运行环境 {1}；只需选目录，应用自动下载和启动。', formatBytes(PADDLE_OCR_TOTAL_BYTES), formatBytes(PADDLE_RUNTIME_TOTAL_BYTES))}
-            {status && !installed && status.bytes > 0 ? ` ${t('已完成')} ${percent}%` : ''}
+            {t('Model {0} + runtime {1}; just choose a directory and the app downloads and starts automatically.', formatBytes(PADDLE_OCR_TOTAL_BYTES), formatBytes(PADDLE_RUNTIME_TOTAL_BYTES))}
+            {status && !installed && status.bytes > 0 ? ` ${t('Done')} ${percent}%` : ''}
           </div>
           <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[10.5px]">
             <span className={installed ? 'text-seal' : 'text-ink-faint'}>
-              {t('模型')} {installed ? '✓' : t('未安装')}
+              {t('Model')} {installed ? '✓' : t('Not installed')}
             </span>
             <span className={runtimeInstalled ? 'text-seal' : 'text-ink-faint'}>
-              {t('运行环境')} {runtimeInstalled ? runtimeLabel || '✓' : t('未安装')}
+              {t('Runtime')} {runtimeInstalled ? runtimeLabel || '✓' : t('Not installed')}
             </span>
             <span className={running ? 'text-seal' : 'text-ink-faint'}>
-              {t('服务')} {running ? t('运行中') : t('已停止')}
+              {t('Service')} {running ? t('Running') : t('Stopped')}
             </span>
           </div>
         </div>
@@ -380,7 +381,7 @@ export function PaddleOcrPanel({
               className="inline-flex items-center gap-1 rounded-md border border-line bg-card px-2 py-1 text-[11px] text-ink-soft transition hover:border-seal/40 hover:text-seal"
             >
               <X size={12} />
-              {t('取消')}
+              {t('Cancel')}
             </button>
           ) : running ? (
             <button
@@ -390,7 +391,7 @@ export function PaddleOcrPanel({
               className="inline-flex items-center gap-1 rounded-md border border-line bg-card px-2 py-1 text-[11px] text-ink-soft transition hover:border-warn/40 hover:text-warn-deep disabled:opacity-50"
             >
               <Square size={11} />
-              {serviceBusy ? t('停止中…') : t('停止服务')}
+              {serviceBusy ? t('Stopping…') : t('Stop service')}
             </button>
           ) : ready ? (
             <button
@@ -400,7 +401,7 @@ export function PaddleOcrPanel({
               className="inline-flex items-center gap-1 rounded-md bg-seal px-2 py-1 text-[11px] font-medium text-white transition hover:bg-seal-deep disabled:cursor-not-allowed disabled:opacity-50"
             >
               <Play size={12} />
-              {serviceBusy ? t('启动中…') : t('启动本地服务')}
+              {serviceBusy ? t('Starting…') : t('Start local service')}
             </button>
           ) : (
             <button
@@ -410,7 +411,7 @@ export function PaddleOcrPanel({
               className="inline-flex items-center gap-1 rounded-md bg-seal px-2 py-1 text-[11px] font-medium text-white transition hover:bg-seal-deep disabled:cursor-not-allowed disabled:opacity-50"
             >
               {desktop ? <Download size={12} /> : <FolderOpen size={12} />}
-              {dir ? (installed ? t('安装运行环境') : t('继续安装')) : t('选择位置并一键安装')}
+              {dir ? (installed ? t('Install runtime') : t('Continue installation')) : t('Choose location and install')}
             </button>
           )}
           {dir && !busy && !serviceBusy && (
@@ -420,7 +421,7 @@ export function PaddleOcrPanel({
               onClick={() => void chooseAndDownload()}
               className="rounded-md border border-line bg-card px-2 py-1 text-[11px] text-ink-soft transition hover:border-seal/40 hover:text-seal disabled:opacity-50"
             >
-              {t('换目录')}
+              {t('Change directory')}
             </button>
           )}
         </div>
@@ -439,14 +440,14 @@ export function PaddleOcrPanel({
         <div className="mt-2 flex items-center gap-1.5 rounded-md border border-warn/30 bg-warn/[0.05] px-2 py-1.5 text-[10.5px] text-warn-deep">
           <AlertCircle size={12} className="shrink-0" />
           <span className="min-w-0 break-words">
-            {t('Paddle 下载桥未加载：请完全退出应用后重开；开发模式请重启 npm run dev。')}
+            {t('Paddle download bridge not loaded: fully quit and reopen the app, or restart npm run dev in development.')}
           </span>
         </div>
       )}
       {!desktop && (
         <div className="mt-2 flex items-center gap-1.5 text-[10.5px] text-ink-faint">
           <AlertCircle size={12} />
-          {t('一键安装只在桌面端可用。')}
+          {t('One-click install is only available on desktop.')}
         </div>
       )}
       {error && (
@@ -465,7 +466,7 @@ export function PaddleOcrPanel({
       <div className="mt-2 flex items-start gap-1.5 text-[10px] leading-relaxed text-ink-faint">
         <Info size={11} className="mt-0.5 shrink-0" />
         <span>
-          {t('应用会自动下载模型和 llama.cpp 运行环境并启动本地服务；服务地址 {0}、模型名 {1} 均已自动填好，无需手动配置。', baseUrl, model)}
+          {t('The app downloads the model and llama.cpp runtime and starts the service; endpoint {0} and model {1} are prefilled.', baseUrl, model)}
         </span>
       </div>
     </div>

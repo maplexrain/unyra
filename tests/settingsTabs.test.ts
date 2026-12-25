@@ -29,7 +29,7 @@ describe('设置页分组', () => {
     const keys = TABS.map((t) => t.key)
     expect(keys).not.toContain('reminder')
     const merged = TABS.find((t) => t.key === 'notify')
-    expect(merged?.label).toBe('提醒与通知')
+    expect(merged?.label).toBe('Reminders & notifications')
     expect(keys.filter((k) => k === 'notify')).toHaveLength(1)
   })
 

@@ -77,16 +77,16 @@ describe('设计预览内置 HTTP 服务', () => {
     expect(list.files.every((item) => item.kind === 'doc-component')).toBe(true)
 
     const page = await (await fetch(status.url)).text()
-    expect(page).toContain('设计预览')
+    expect(page).toContain('Design Preview')
     expect(page).toContain('doc-component--server-card.tsx')
 
     const preview = await (await fetch(`${status.url}preview/doc-component--server-card.tsx`)).text()
     expect(preview).toContain('server-card')
-    expect(preview).toContain('组件预览')
+    expect(preview).toContain('Component preview')
 
     const article = await (await fetch(`${status.url}preview/doc-component--article.tsx`)).text()
     expect(article).toContain('article-card')
-    expect(article).toContain('组件预览')
+    expect(article).toContain('Component preview')
 
     const css = await fetch(`${status.url}app.css`)
     expect(css.status).toBe(200)

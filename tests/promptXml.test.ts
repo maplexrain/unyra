@@ -19,7 +19,7 @@ describe('parsePromptXml', () => {
       ].join('\n'),
     )
     expect(blocks.map((b) => b.tag)).toEqual(['agent_common', 'tool_capabilities'])
-    expect(blocks.map((b) => b.title)).toEqual(['通用基座', 'API 能力'])
+    expect(blocks.map((b) => b.title)).toEqual(['Common base', 'API capabilities'])
     expect(blocks[0]!.body).toBe('通用规则')
     expect(blocks[1]!.raw).toContain('<tool_capabilities>')
   })
@@ -44,6 +44,6 @@ describe('parsePromptXml', () => {
   it('没有标签时整篇作为全文一块', () => {
     const blocks = parsePromptXml('只有 Markdown 的一篇提示词')
     expect(blocks).toHaveLength(1)
-    expect(blocks[0]).toMatchObject({ tag: '', title: '全文' })
+    expect(blocks[0]).toMatchObject({ tag: '', title: 'Full text' })
   })
 })

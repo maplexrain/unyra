@@ -17,8 +17,7 @@ import { updateNodeInStore } from './storeOps'
 import { renameFileNodeInStore } from './fileRename'
 import { attemptNodesOf } from './attemptNodes'
 
-const PLACEHOLDER_TITLE =
-  /^(未命名(试卷|课堂|超级文档|文件)?|新(试卷|课堂|超级文档)|新建(试卷|课堂|超级文档)|untitled(\s|$))/i
+const PLACEHOLDER_TITLE = /^(untitled(\s|$)|new document|new classroom|new super\s*(document|doc)?)/i
 
 export interface ExamFileSyncOk {
   ok: true
@@ -57,16 +56,16 @@ function samePaper(a: NodeRecord<'file'>['data']['exam'], b: NodeRecord<'file'>[
 
 export async function syncExamFileNode(store: LearnStore, nodeId: string): Promise<ExamFileSyncResult> {
   const node = examFileNode(store, nodeId)
-  if (!node) return { ok: false, error: '这个节点不是试卷文件' }
+  if (!node) return { ok: false, error: 'This node is not an exam paper file' }
   const ref = resolveFileUrlRef(node.data.url, { goalId: node.goalId })
-  if (!ref) return { ok: false, error: '试卷路径解析不出来；请重新选择文件' }
+  if (!ref) return { ok: false, error: 'The exam paper path could not be resolved; please re-select the file' }
   const absPath = ref.kind === 'absolute' ? ref.path : userAbsPath(ref.path)
-  if (!absPath) return { ok: false, error: '找不到试卷文件在磁盘上的位置' }
+  if (!absPath) return { ok: false, error: 'The exam paper file could not be located on disk' }
 
   const read = await readLocalFile(absPath)
-  if (!read.ok) return { ok: false, error: read.error || '读取试卷文件失败' }
+  if (!read.ok) return { ok: false, error: read.error || 'Failed to read the exam paper file' }
   const parsed = parseExamXml(read.content)
-  if (!parsed.ok) return { ok: false, error: `试卷 XML 解析失败：${parsed.error}` }
+  if (!parsed.ok) return { ok: false, error: `Exam XML parse failed: ${parsed.error}` }
 
   // The answer record is a standalone HTML node under the paper node; paper data is no longer written back — here only the count feeds the summary
   const attempts = attemptNodesOf(store, node.id).length
@@ -124,7 +123,7 @@ export async function syncExamFileNode(store: LearnStore, nodeId: string): Promi
       if (r.warnings?.length) warnings.push(...r.warnings)
     } else {
       // A failed rename must not count as "synced": the node still points at the old name, and next open reports a missing path
-      warnings.push(`卷面已写入，但改名没成功：${r.error}`)
+      warnings.push(`Paper was written, but renaming failed: ${r.error}`)
     }
   }
   const afterUrl = (nextStore.nodes[node.id] as NodeRecord<'file'> | undefined)?.data.url

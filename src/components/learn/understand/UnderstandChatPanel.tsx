@@ -185,7 +185,7 @@ export default function UnderstandChatPanel({
         if (!aliveRef.current || ac.signal.aborted) return
         setBusy(false)
         setStreaming('')
-        setError(err instanceof Error ? err.message : t('追问失败，请重试'))
+        setError(err instanceof Error ? err.message : t('Follow-up failed, please retry'))
       })
       .finally(() => {
         if (!aliveRef.current) return
@@ -200,7 +200,7 @@ export default function UnderstandChatPanel({
       className="fixed z-[70] flex flex-col overflow-hidden rounded-xl border border-line-strong bg-card text-ink shadow-[0_18px_48px_rgba(0,0,0,0.28)]"
       style={{ left: pos.left, top: pos.top, width: pos.width, height: pos.maxHeight, maxHeight: pos.maxHeight }}
       role="dialog"
-      aria-label={t('释义 · {0}', term)}
+      aria-label={t('Explanation · {0}', term)}
       onClick={(e) => e.stopPropagation()}
     >
       <div
@@ -212,17 +212,17 @@ export default function UnderstandChatPanel({
         onPointerCancel={onDragEnd}
       >
         <div className="min-w-0 flex-1">
-          <div className="truncate text-[13px] font-medium text-ink">{t('释义 · {0}', term)}</div>
+          <div className="truncate text-[13px] font-medium text-ink">{t('Explanation · {0}', term)}</div>
           <div className="mt-0.5 truncate text-[10.5px] text-ink-faint">
             {tabLabel}
-            {followCount > 0 ? ` · ${t('{0} 条追问', followCount)}` : ''}
+            {followCount > 0 ? ` · ${t('{0} follow-ups', followCount)}` : ''}
           </div>
         </div>
         <button
           type="button"
           className="inline-flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded text-ink-faint hover:bg-line hover:text-ink"
-          title={t('关闭')}
-          aria-label={t('关闭')}
+          title={t('Close')}
+          aria-label={t('Close')}
           onClick={onClose}
         >
           <svg viewBox="0 0 16 16" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="1.4">
@@ -274,7 +274,7 @@ export default function UnderstandChatPanel({
               ) : (
                 <div className="flex items-center gap-1.5 text-[11px] text-ink-faint">
                   <span className="inline-block h-1.5 w-1.5 animate-pulse rounded-full bg-seal" />
-                  {t('正在回答…')}
+                  {t('Answering…')}
                 </div>
               )}
               {streaming.trim() && (
@@ -293,7 +293,7 @@ export default function UnderstandChatPanel({
             rows={2}
             value={draft}
             disabled={busy}
-            placeholder={t('输入追问，Enter 发送，Shift+Enter 换行')}
+            placeholder={t('Type a follow-up; Enter to send, Shift+Enter for a new line')}
             className="max-h-24 min-h-[46px] min-w-0 flex-1 resize-none rounded-lg border border-line bg-paper px-2.5 py-2 text-[12px] leading-relaxed text-ink outline-none placeholder:text-ink-faint focus:border-seal/50 disabled:opacity-60"
             onChange={(e) => setDraft(e.target.value)}
             onKeyDown={(e) => {
@@ -309,10 +309,10 @@ export default function UnderstandChatPanel({
             onClick={send}
             className="h-[30px] shrink-0 rounded-md bg-seal px-3 text-[11.5px] font-medium text-white transition-colors hover:bg-seal-deep disabled:cursor-not-allowed disabled:opacity-45"
           >
-            {t('发送')}
+            {t('Send')}
           </button>
         </div>
-        <div className="mt-1.5 text-[10px] text-ink-faint">{t('基于当前页签追问')}</div>
+        <div className="mt-1.5 text-[10px] text-ink-faint">{t('Follow up in this tab')}</div>
       </div>
     </div>
   )

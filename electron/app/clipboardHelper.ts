@@ -35,6 +35,6 @@ export async function copyDataUrlToClipboard(dataUrl: string): Promise<{ ok: boo
 
     return { ok: true }
   } catch (err) {
-    return { ok: false, error: err instanceof Error ? err.message : t('写入剪贴板失败') }
+    return { ok: false, error: err instanceof Error ? err.message : t('Failed to write clipboard') }
   }
 }

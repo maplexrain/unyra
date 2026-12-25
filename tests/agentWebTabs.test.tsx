@@ -44,7 +44,7 @@ describe('智能体浏览器作用域', () => {
     expect(isAgentWebPartition('persist:agent-')).toBe(false)
     expect(isAgentWebPartition('persist:agent-a/b')).toBe(false)
     expect(isSafeAgentBrowserScope('调研龟')).toBe(false)
-    expect(() => agentWebPartition('调研龟')).toThrow(/不合法/)
+    expect(() => agentWebPartition('调研龟')).toThrow(/Invalid agent id/)
   })
 
   it('agent 页签身份带作用域，不同 agent / 用户页签互不撞', () => {

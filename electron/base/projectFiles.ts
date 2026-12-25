@@ -36,18 +36,18 @@ function withinRoots(resolved: string, roots: string[]): boolean {
 
 /** Main entry: validate and dispatch by op. All fs operations accept only resolved paths; raw strings never reach fs. */
 export async function projectFsRun(req: unknown): Promise<ProjectFsResult> {
-  if (!req || typeof req !== 'object') return { ok: false, error: 'project:fs 请求为空' }
+  if (!req || typeof req !== 'object') return { ok: false, error: 'The project:fs request is empty' }
   const o = req as Record<string, unknown>
   const roots = Array.isArray(o.roots) ? o.roots.map(String).filter((x) => x.trim()) : []
   if (!roots.length) {
-    return { ok: false, error: '没有已声明的项目路径（roots 为空）：先在节点宇宙里建一枚 project 节点并设置路径' }
+    return { ok: false, error: 'No declared project paths (roots is empty): create a project node in the graph and set its path first' }
   }
   const op = String(o.op ?? '')
   const rawPath = String(o.path ?? '')
-  if (!rawPath) return { ok: false, error: 'path 不能为空' }
+  if (!rawPath) return { ok: false, error: 'path cannot be empty' }
   const resolved = path.resolve(rawPath)
   if (!withinRoots(resolved, roots)) {
-    return { ok: false, error: '路径越出了已声明的项目根（' + roots.join('、') + '）：' + resolved }
+    return { ok: false, error: 'The path is outside the declared project roots (' + roots.join(', ') + '): ' + resolved }
   }
 
   try {
@@ -72,7 +72,7 @@ export async function projectFsRun(req: unknown): Promise<ProjectFsResult> {
       case 'delete':
         return await deleteOp(resolved)
       default:
-        return { ok: false, error: '未知操作「' + op + '」：支持 list / stat / read / write / edit / mkdir / move / copy / delete' }
+        return { ok: false, error: 'Unknown operation "' + op + '": supported: list / stat / read / write / edit / mkdir / move / copy / delete' }
     }
   } catch (err) {
     return { ok: false, error: errText(err) }
@@ -120,7 +120,7 @@ async function statOp(target: string): Promise<ProjectFsResult> {
 
 async function readOp(file: string, o: Record<string, unknown>): Promise<ProjectFsResult> {
   const stat = await fsp.stat(file)
-  if (!stat.isFile()) return { ok: false, error: '目标路径不是文件：' + file }
+  if (!stat.isFile()) return { ok: false, error: 'The target path is not a file: ' + file }
   const encoding = o.encoding === 'base64' ? 'base64' : 'utf8'
   const offset = typeof o.offset === 'number' && Number.isFinite(o.offset) ? Math.max(0, Math.floor(o.offset)) : 0
   const maxBytes = typeof o.maxBytes === 'number' && Number.isFinite(o.maxBytes) ? Math.max(0, Math.floor(o.maxBytes)) : undefined
@@ -145,26 +145,26 @@ async function readOp(file: string, o: Record<string, unknown>): Promise<Project
 async function writeOp(file: string, o: Record<string, unknown>, roots: string[]): Promise<ProjectFsResult> {
   // A root cannot be overwritten as a file: roots carry directory semantics in the declaration; writing through one would leave the whole authorized tree without an anchor
   if (roots.some((r) => path.resolve(r) === file)) {
-    return { ok: false, error: '目标路径是一个已声明的项目根本身，不能当文件写：写到它下面的某个文件' }
+    return { ok: false, error: 'The target path is a declared project root itself; it cannot be written as a file: write to a file under it' }
   }
   const content = o.content
-  if (content === undefined || content === null) return { ok: false, error: 'write 缺少 content' }
+  if (content === undefined || content === null) return { ok: false, error: 'write is missing content' }
   await fsp.mkdir(path.dirname(file), { recursive: true })
   const encoding = o.encoding === 'base64' ? 'base64' : 'utf8'
   if (encoding === 'base64') {
     const buf = Buffer.from(String(content), 'base64')
-    if (o.overwrite === false && fs.existsSync(file)) return { ok: false, error: '目标文件已存在且 overwrite=false：' + file }
+    if (o.overwrite === false && fs.existsSync(file)) return { ok: false, error: 'The target file already exists and overwrite=false: ' + file }
     await fsp.writeFile(file, buf)
     return { ok: true, op: 'write', path: file, bytesWritten: buf.length }
   }
-  if (o.overwrite === false && fs.existsSync(file)) return { ok: false, error: '目标文件已存在且 overwrite=false：' + file }
+  if (o.overwrite === false && fs.existsSync(file)) return { ok: false, error: 'The target file already exists and overwrite=false: ' + file }
   await fsp.writeFile(file, String(content), 'utf-8')
   return { ok: true, op: 'write', path: file, bytesWritten: Buffer.byteLength(String(content), 'utf-8') }
 }
 
 async function editOp(file: string, o: Record<string, unknown>): Promise<ProjectFsResult> {
   const edit = (o.edit ?? {}) as Record<string, unknown>
-  if (!fs.existsSync(file)) return { ok: false, error: '文件不存在：' + file }
+  if (!fs.existsSync(file)) return { ok: false, error: 'File does not exist: ' + file }
   const original = await fsp.readFile(file, 'utf-8')
   let next = original
   if (typeof edit.content === 'string') {
@@ -173,13 +173,13 @@ async function editOp(file: string, o: Record<string, unknown>): Promise<Project
     const r = edit.replace as Record<string, unknown>
     const target = typeof r.target === 'string' ? r.target : ''
     const replacement = typeof r.replacement === 'string' ? r.replacement : ''
-    if (!target) return { ok: false, error: 'edit.replace 缺少 target' }
-    if (!original.includes(target)) return { ok: false, error: '未能在文件里找到要替换的片段：「' + target.slice(0, 60) + '」' }
+    if (!target) return { ok: false, error: 'edit.replace is missing target' }
+    if (!original.includes(target)) return { ok: false, error: 'The replacement fragment was not found in the file: "' + target.slice(0, 60) + '"' }
     next = r.all === true ? original.split(target).join(replacement) : original.replace(target, replacement)
   } else if (typeof edit.append === 'string') {
     next = original + edit.append
   } else {
-    return { ok: false, error: 'edit 需要content / replace / append 之一' }
+    return { ok: false, error: 'edit needs one of content / replace / append' }
   }
   await fsp.writeFile(file, next, 'utf-8')
   return { ok: true, op: 'edit', path: file, modified: next !== original }
@@ -188,10 +188,10 @@ async function editOp(file: string, o: Record<string, unknown>): Promise<Project
 /** The other end of move/copy: must likewise fall inside an authorized root (moving within or into a root is fine; moving out is not) */
 async function resolveDest(o: Record<string, unknown>, roots: string[]): Promise<string | { error: string }> {
   const to = String(o.to ?? '')
-  if (!to) return { error: '缺少目标路径 to' }
+  if (!to) return { error: 'Missing target path to' }
   const dest = path.resolve(to)
   if (!withinRoots(dest, roots)) {
-    return { error: '目标路径越出了已声明的项目根：' + dest }
+    return { error: 'The target path is outside the declared project root: ' + dest }
   }
   return dest
 }
@@ -199,7 +199,7 @@ async function resolveDest(o: Record<string, unknown>, roots: string[]): Promise
 async function moveOp(from: string, o: Record<string, unknown>, roots: string[]): Promise<ProjectFsResult> {
   const dest = await resolveDest(o, roots)
   if (typeof dest === 'object') return { ok: false, error: dest.error }
-  if (!fs.existsSync(from)) return { ok: false, error: '源路径不存在：' + from }
+  if (!fs.existsSync(from)) return { ok: false, error: 'The source path does not exist: ' + from }
   await fsp.mkdir(path.dirname(dest), { recursive: true })
   await fsp.rename(from, dest)
   return { ok: true, op: 'move', path: dest }
@@ -208,14 +208,14 @@ async function moveOp(from: string, o: Record<string, unknown>, roots: string[])
 async function copyOp(from: string, o: Record<string, unknown>, roots: string[]): Promise<ProjectFsResult> {
   const dest = await resolveDest(o, roots)
   if (typeof dest === 'object') return { ok: false, error: dest.error }
-  if (!fs.existsSync(from)) return { ok: false, error: '源路径不存在：' + from }
+  if (!fs.existsSync(from)) return { ok: false, error: 'The source path does not exist: ' + from }
   await fsp.mkdir(path.dirname(dest), { recursive: true })
   await fsp.cp(from, dest, { recursive: true, force: o.overwrite !== false })
   return { ok: true, op: 'copy', path: dest }
 }
 
 async function deleteOp(target: string): Promise<ProjectFsResult> {
-  if (!fs.existsSync(target)) return { ok: false, error: '目标不存在，无法删除：' + target }
+  if (!fs.existsSync(target)) return { ok: false, error: 'The target does not exist, cannot delete: ' + target }
   await fsp.rm(target, { recursive: true, force: true })
   return { ok: true, op: 'delete', path: target }
 }

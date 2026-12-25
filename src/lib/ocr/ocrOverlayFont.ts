@@ -18,7 +18,7 @@ import { fitInkFontSize } from './ocrInkSnap'
  * prevents overflow is real measurement plus letter-spacing tuning — the font only handles
  * glyph similarity.
  */
-export const OCR_FONT_FAMILY = '"SimSun", "宋体", "Songti SC", "Noto Serif CJK SC", serif'
+export const OCR_FONT_FAMILY = '"SimSun", "Songti SC", "Noto Serif CJK SC", serif'
 
 let measureCtx: CanvasRenderingContext2D | null | undefined
 

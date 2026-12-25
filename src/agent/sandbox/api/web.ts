@@ -114,5 +114,30 @@ export function installWeb(api: Record<string, unknown>, opts: SandboxOptions, l
         log,
       )
     }
+
+    // web.images: find pictures and download them into the goal library (see learn/webImages)
+    if (web.images) {
+      const webImages = web.images
+      wrapApi(
+        api,
+        'web.images',
+        (args) => {
+          const first = args[0]
+          if (typeof first === 'string') {
+            return webImages(first)
+          }
+          if (first && typeof first === 'object') {
+            return webImages(first)
+          }
+          return {
+            ok: false,
+            found: [],
+            error:
+              'web.images needs a query, a page or a picture: api.web.images({ query: "diagram of …" }), api.web.images({ url: "https://…" }), api.web.images({ image: "https://…/a.png" })',
+          }
+        },
+        log,
+      )
+    }
   }
 }

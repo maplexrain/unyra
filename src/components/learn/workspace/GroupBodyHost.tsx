@@ -35,6 +35,7 @@ import {
   subscribeAgentPane,
 } from './agentPane'
 import { openIntoSidePane } from './openIntoSidePane'
+import { embeddedWebPagesSnapshot, subscribeEmbeddedWebPages } from '../../../learn/web/embeddedWebPages'
 import { renderGroupBody } from './GroupBody'
 
 /**
@@ -46,6 +47,14 @@ const PANE_OPEN_GRACE_MS = 600
 
 export function GroupBodyHost({ ctx }: { ctx: GroupBodyCtx }) {
   const pane = useSyncExternalStore(subscribeAgentPane, getAgentPane, getAgentPane)
+  /*
+   * Pages the agent opened now arrive as conversation messages, so the hidden tab that keeps
+   * `api.browser.*` alive must not show up on the strip (see embeddedWebPages). Subscribed here
+   * because renderGroupBody is hook-free; the body only reads the filtered id set.
+   */
+  const embeddedPages = useSyncExternalStore(subscribeEmbeddedWebPages, embeddedWebPagesSnapshot)
+  const embeddedTabIds = new Set<string>()
+  for (const page of embeddedPages) if (page.tabId) embeddedTabIds.add(page.tabId)
   const group = groupOf(ctx.docs, ctx.groupId)
   const activeTab = group?.tabs.find((t) => t.id === group.active) ?? null
   const activeKind = activeTab?.ref.kind ?? null
@@ -82,24 +91,6 @@ export function GroupBodyHost({ ctx }: { ctx: GroupBodyCtx }) {
   }, [pane.open, activeKind, paneTabAlive, group, pane.tabId, ctx.shownTabIds])
 
   /*
-   * Invariant 3 (set by the user 2026-12-15): **single-agent settings pages (kind = agentProfile)
-   * can only be viewed in the side-pane layout**.
-   *
-   * When switching back to the top-bar layout (pane closed), these tabs must close on their
-   * own — if left in the pane they fall into the body area, becoming an "agent's settings"
-   * page occupying a document slot; that is the only kind of tab that makes no sense in the
-   * top-bar layout. The opening direction is guaranteed by AgentSlot (via
-   * openDeliveryInSidePane: switch to the side pane first, then open); this layer only covers
-   * the "already out of the side-pane layout" half: layout switches, pane dragging, and tabs
-   * left over from legacy data.
-   */
-  useEffect(() => {
-    if (pane.open) return
-    const profiles = (group?.tabs ?? []).filter((tab) => tab.ref.kind === 'agentProfile')
-    for (const tab of profiles) ctx.closeTab(ctx.groupId, tab.id, 'self', { confirm: false })
-  }, [pane.open, group, ctx.closeTab, ctx.groupId])
-
-  /*
    * In the side-pane layout, references opened from the body (relations, outline jumps,
    * hyperlinks…) **open into the side pane**: the pane's own active switches to the new tab,
    * while the global active stays on the chat page. In non-pane layout they pass through as-is.
@@ -116,6 +107,7 @@ export function GroupBodyHost({ ctx }: { ctx: GroupBodyCtx }) {
     openIntoSidePane({ getLatest: ctx.getLatest, set: ctx.set }, { groupId: ctx.groupId, chatTabId, open })
   const paneCtx: GroupBodyCtx = {
     ...ctx,
+    embeddedTabIds,
     agentPane: pane,
     openTab: (ref, view, opts) => (paneReady ? intoPane(() => ctx.openTab(ref, view, opts)) : ctx.openTab(ref, view, opts)),
     openBlankTab: () => {

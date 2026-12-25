@@ -74,7 +74,7 @@ function WebPreview({ url, title }: { url: string; title?: string }) {
       }
       if (detail.errorCode === -3 || detail.isMainFrame === false) return
       setLoading(false)
-      setError(detail.errorDescription || t('无法打开这个地址'))
+      setError(detail.errorDescription || t('This page could not be loaded'))
     }
     wv.addEventListener('did-start-loading', onStart)
     wv.addEventListener('did-stop-loading', onStop)
@@ -120,7 +120,7 @@ function WebPreview({ url, title }: { url: string; title?: string }) {
             }}
             className="rounded-md border border-line px-3 py-1 text-[12px] text-ink transition hover:bg-line/50"
           >
-            {t('重试')}
+            {t('Retry')}
           </button>
         </div>
       )}
@@ -208,7 +208,7 @@ function TeachingPreview({
     [nodeId],
   )
 
-  if (!node) return <FallbackPane text={t('这份教学文档已经不在了。')} />
+  if (!node) return <FallbackPane text={t('This teaching document is no longer available.')} />
   return (
     <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
       <NodeNote
@@ -246,7 +246,7 @@ function PreviewBody({
   title: string
 }) {
   if (!ref) {
-    return <FallbackPane text={t('这份内容暂时无法内嵌预览，可点击右上角在标签页打开。')} />
+    return <FallbackPane text={t('This content cannot be previewed inline yet. Use the button at the top right to open it in a tab.')} />
   }
   switch (ref.kind) {
     case 'teach':
@@ -306,7 +306,7 @@ function PreviewBody({
     case 'web':
       return <WebPreview key={'web:' + ref.url} url={ref.url} title={title} />
     default:
-      return <FallbackPane text={t('这份内容暂时无法内嵌预览，可点击右上角在标签页打开。')} />
+      return <FallbackPane text={t('This content cannot be previewed inline yet. Use the button at the top right to open it in a tab.')} />
   }
 }
 
@@ -376,7 +376,7 @@ export function DeliveryPreview({
   }, [store, payload, webUrl])
   let body: ReactNode
   if (webUrl) body = <WebPreview key={'web:' + webUrl} url={webUrl} title={title} />
-  else if (!store) body = <FallbackPane text={t('数据还没有准备好，可点击右上角在标签页打开。')} />
+  else if (!store) body = <FallbackPane text={t('Data is not ready yet. Use the button at the top right to open it in a tab.')} />
   else body = <PreviewBody store={store} ref={ref} payloadKey={payloadKey} title={title} />
 
   useEffect(
@@ -419,14 +419,14 @@ export function DeliveryPreview({
       const rel = store ? fileChipUserRel(store, p, payload.goalId) : null
       ok = rel ? await revealUserPath(rel) : await revealUserPath(p)
     }
-    if (!ok) showNotice(t('未能在资源管理器中定位这个文件'))
+    if (!ok) showNotice(t('Could not locate this file in the file manager'))
   }
 
   const startTheExam = () => {
     if (!examNodeId) return
     const result = startExam(examNodeId)
-    if (result === 'busy') showNotice(t('有一场考试正在进行，先把它考完或放弃'))
-    else if (result === 'unavailable') showNotice(t('这里无法直接开考，请在标签页打开'))
+    if (result === 'busy') showNotice(t('An exam is already in progress — finish or abandon it first'))
+    else if (result === 'unavailable') showNotice(t('The exam cannot be started from here; open it in a tab'))
   }
 
   return (
@@ -443,7 +443,7 @@ export function DeliveryPreview({
           if ((e.target as HTMLElement).closest('button')) return
           centerPreviewInList(rootRef.current)
         }}
-        title={t('单击标题栏居中')}
+        title={t('Click the title bar to center')}
         className="delivery-preview-head flex shrink-0 cursor-pointer items-center gap-2 border-b border-line/60 bg-paper/60 px-3 py-1.5"
       >
         <span className="min-w-0 flex-1 truncate text-[12px] font-medium text-ink-soft" title={title}>
@@ -454,12 +454,12 @@ export function DeliveryPreview({
             type="button"
             data-delivery-reveal="1"
             onClick={() => void reveal()}
-            title={t('在资源管理器中打开')}
-            aria-label={t('在资源管理器中打开')}
+            title={t('Reveal in explorer')}
+            aria-label={t('Reveal in explorer')}
             className={HEAD_BUTTON}
           >
             <FolderOpen size={12} aria-hidden="true" />
-            <span>{t('在资源管理器中打开')}</span>
+            <span>{t('Reveal in explorer')}</span>
           </button>
         )}
         {examNodeId && (
@@ -468,24 +468,24 @@ export function DeliveryPreview({
             data-delivery-start-exam="1"
             disabled={examEmpty}
             onClick={startTheExam}
-            title={examEmpty ? t('这份试卷还没有题目') : t('开始考试')}
-            aria-label={t('开始考试')}
+            title={examEmpty ? t('This exam has no questions yet') : t('Start the exam')}
+            aria-label={t('Start the exam')}
             className="inline-flex shrink-0 items-center gap-1 rounded-md bg-seal px-2 py-1 text-[11px] font-semibold text-paper transition hover:bg-seal-deep disabled:cursor-not-allowed disabled:opacity-45"
           >
             <Play size={11} fill="currentColor" aria-hidden="true" />
-            <span>{t('开始考试')}</span>
+            <span>{t('Start the exam')}</span>
           </button>
         )}
         <button
           type="button"
           data-delivery-open-in-tab="1"
           onClick={onOpenInTab}
-          title={t('在标签页打开')}
-          aria-label={t('在标签页打开')}
+          title={t('Open in tab')}
+          aria-label={t('Open in tab')}
           className={HEAD_BUTTON}
         >
           <ExternalLink size={12} aria-hidden="true" />
-          <span>{t('在标签页打开')}</span>
+          <span>{t('Open in tab')}</span>
         </button>
       </div>
       <div className="delivery-preview-body flex min-h-0 min-w-0 flex-none flex-col bg-card">{body}</div>

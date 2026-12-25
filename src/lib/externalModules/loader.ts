@@ -87,22 +87,22 @@ export function findExternalModuleByFile(fileName: string): ExternalModuleRecord
 function compileOne(fileName: string, source: string): { record?: ExternalModuleRecord; error?: ExternalModuleError } {
   const result = compileExternalTsx(source, fileName)
   if (result.error || !result.def) {
-    return { error: { fileName, message: result.error || '模块没有导出对象' } }
+    return { error: { fileName, message: result.error || 'The module has no exported object' } }
   }
   const raw = result.def
   if (!isKind(raw.kind)) {
     return {
       error: {
         fileName,
-        message: `kind 必须是 ${KINDS.join(' / ')} 之一（当前：${String(raw.kind ?? '缺失')}）`,
+        message: `kind must be one of ${KINDS.join(' / ')} (received: ${String(raw.kind ?? 'missing')})`,
       },
     }
   }
   if (raw.component != null && typeof raw.component !== 'function') {
-    return { error: { fileName, message: 'component 必须是 React 组件函数' } }
+    return { error: { fileName, message: 'component must be a React component function' } }
   }
   if ((raw.kind === 'doc-component' || raw.kind === 'classroom-component') && typeof raw.component !== 'function') {
-    return { error: { fileName, message: `${raw.kind} 必须导出 component React 组件` } }
+    return { error: { fileName, message: `${raw.kind} must export a component React component` } }
   }
 
   let id = ''
@@ -112,7 +112,7 @@ function compileOne(fileName: string, source: string): { record?: ExternalModule
   else id = String(raw.name ?? '')
   id = id.trim()
   if (!id) {
-    return { error: { fileName, message: `${raw.kind} 缺少 id / tag / verb / name` } }
+    return { error: { fileName, message: `${raw.kind} is missing id / tag / verb / name` } }
   }
 
   return {
@@ -164,7 +164,7 @@ async function readAllModules(): Promise<{
   for (const fileName of files) {
     const source = await readUserText(`${EXTERNAL_MODULES_DIR}/${fileName}`)
     if (source == null) {
-      nextErrors.push({ fileName, message: '读不到文件内容' })
+      nextErrors.push({ fileName, message: 'Could not read file content' })
       changed = true
       continue
     }
@@ -179,7 +179,7 @@ async function readAllModules(): Promise<{
     const record = result.record!
     const duplicateKey = `${record.kind}:${record.id.toLowerCase()}`
     if (seen.has(duplicateKey)) {
-      nextErrors.push({ fileName, message: `与 ${seen.get(duplicateKey)} 的 ${record.kind} id 重复：${record.id}` })
+      nextErrors.push({ fileName, message: `Duplicate ${record.kind} id with ${seen.get(duplicateKey)}: ${record.id}` })
       continue
     }
     seen.set(duplicateKey, fileName)
@@ -265,9 +265,9 @@ export async function writeExternalModuleFile(
   source: string,
 ): Promise<{ ok: boolean; file?: string; error?: string }> {
   const safe = fileName.replace(/[\\/]/g, '_').trim()
-  if (!safe.toLowerCase().endsWith('.tsx')) return { ok: false, error: '外部组件必须是 .tsx 文件' }
+  if (!safe.toLowerCase().endsWith('.tsx')) return { ok: false, error: 'External components must be .tsx files' }
   const ok = await writeUserText(`${EXTERNAL_MODULES_DIR}/${safe}`, source)
-  if (!ok) return { ok: false, error: '写入外部组件文件失败（可能未登录或数据目录不可写）' }
+  if (!ok) return { ok: false, error: 'Failed to write the external component file (not signed in or data directory not writable)' }
   await refreshExternalModules(true)
   const error = errors.find((e) => e.fileName === safe)
   if (error) return { ok: false, error: error.message, file: `${EXTERNAL_MODULES_DIR}/${safe}` }
@@ -278,7 +278,7 @@ export async function writeExternalModuleFile(
 export async function deleteExternalModuleFile(fileName: string): Promise<{ ok: boolean; error?: string }> {
   const safe = fileName.replace(/[\\/]/g, '_').trim()
   const ok = await removeUserPath(`${EXTERNAL_MODULES_DIR}/${safe}`)
-  if (!ok) return { ok: false, error: '删除外部组件文件失败' }
+  if (!ok) return { ok: false, error: 'Failed to delete the external component file' }
   await refreshExternalModules(true)
   return { ok: true }
 }

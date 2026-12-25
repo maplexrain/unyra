@@ -147,8 +147,8 @@ describe('导师 Agent 反馈修复与防护套件', () => {
 
         expect(res.ok).toBe(false)
         if (!res.ok) {
-          expect(res.error).toContain('工作目录不存在')
-          expect(res.error).toContain('goals/<目标>/files/')
+          expect(res.error).toContain('Working directory does not exist')
+          expect(res.error).toContain('goals/<goal>/files/')
           expect(res.error).not.toContain('/workspace/ 层级')
         }
       } finally {

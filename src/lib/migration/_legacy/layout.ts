@@ -60,7 +60,7 @@ export function nodeLayout(store: LearnStore): Map<string, NodeLayout> {
 
   for (const goal of store.goals) {
     const root = goal.rootNodeId ? byId.get(goal.rootNodeId) : undefined
-    const goalSeg = sanitizeSegment(root?.title || goal.title || goal.question || '未命名目标')
+    const goalSeg = sanitizeSegment(root?.title || goal.title || goal.question || 'Untitled goal')
     const goalNodes = store.nodes.filter((n) => n.goalId === goal.id)
     if (!goalNodes.length) continue
 

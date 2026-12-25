@@ -135,10 +135,10 @@ export function renderPaneToggle(
   }
 
   const label = !enabled
-    ? t('当前格不可切换页签栏形态')
+    ? t('This pane cannot switch tab bar mode')
     : on
-      ? t('切换为顶栏形态')
-      : t('切换到副栏形态')
+      ? t('Switch to top bar')
+      : t('Switch to side pane')
   return (
     <div className="flex shrink-0 items-center">
       <button
@@ -201,7 +201,7 @@ export function renderPaneToggle(
  */
 export function renderPaneClose(args: { enabled: boolean; onClose: () => void }): ReactNode {
   const { enabled, onClose } = args
-  const label = enabled ? t('收起副栏') : t('当前格不可收起副栏')
+  const label = enabled ? t('Collapse side pane') : t('This pane cannot collapse the side pane')
   return (
     <div className="flex shrink-0 items-center">
       <button
@@ -210,7 +210,7 @@ export function renderPaneClose(args: { enabled: boolean; onClose: () => void })
           if (enabled) onClose()
         }}
         title={label}
-        aria-label={t('收起副栏')}
+        aria-label={t('Collapse side pane')}
         data-pane-close=""
         className={
           'flex size-7 shrink-0 items-center justify-center rounded-md text-ink-faint transition ' +

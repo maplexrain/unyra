@@ -59,7 +59,7 @@ export function scanRefs(store: LearnStore, uuid: string): ResourceRef[] {
         path: nodePathOf(store, node.goalId, node.id),
         title: node.title,
         doc: entry.kind,
-        docLabel: entry.note ? '笔记「' + entry.note + '」' : '教学文档',
+        docLabel: entry.note ? 'Note "' + entry.note + '"' : 'Teaching document',
         count,
         foreign: ownerGoal !== null && node.goalId !== ownerGoal,
       })

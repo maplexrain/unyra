@@ -47,8 +47,8 @@ function unreadTooltip(info: TrayUnreadInfo): string {
     .filter(Boolean)
     .join('、')
   return names
-    ? `归一 Unyra · ${info.count} 条未读 · ${names}`
-    : `归一 Unyra · ${info.count} 条未读`
+    ? t('Unyra · {0} unread · {1}', info.count, names)
+    : t('Unyra · {0} unread', info.count)
 }
 
 /** Tray-only update: unread icon / normal icon and matching tooltip; restore the brand tooltip when count=0 */
@@ -57,7 +57,7 @@ export function setTrayUnread(image: Electron.NativeImage, info: TrayUnreadInfo 
   trayUnreadImage = trayUnread ? image : null
   if (!tray) return
   tray.setImage(trayUnread ? image.resize({ width: 16, height: 16 }) : image.resize({ width: 16, height: 16 }))
-  tray.setToolTip(trayUnread ? unreadTooltip(trayUnread) : '归一 Unyra')
+  tray.setToolTip(trayUnread ? unreadTooltip(trayUnread) : t('Unyra'))
   rebuildTrayMenu()
 }
 
@@ -80,7 +80,7 @@ export function createTray(): void {
   // The notification area renders at 16px; downscale once ourselves for a sharper result than letting the system scale; the tray uses the badge variant with rounded plate
   const small = initialTrayImage()
   tray = new Tray(small)
-  tray.setToolTip(trayUnread ? unreadTooltip(trayUnread) : '归一 Unyra')
+  tray.setToolTip(trayUnread ? unreadTooltip(trayUnread) : t('Unyra'))
   rebuildTrayMenu()
   // Both single-click and double-click restore the window: both habits exist on Windows
   tray.on('click', () => showMainWindow())
@@ -107,10 +107,10 @@ export function rebuildTrayMenu(): void {
   if (!tray) return
   const unreadItems: Electron.MenuItemConstructorOptions[] = []
   if (trayUnread) {
-    unreadItems.push({ label: t('{0} 条智能体未读消息', trayUnread.count), enabled: false })
+    unreadItems.push({ label: t('{0} agents unread', trayUnread.count), enabled: false })
     for (const entry of trayUnread.entries.slice(0, 5)) {
       unreadItems.push({
-        label: `${entry.name || t('智能体')} · ${t('{0} 条', entry.count)}`,
+        label: `${entry.name || t('Agents')} · ${t('{0}', entry.count)}`,
         enabled: false,
       })
     }
@@ -119,10 +119,10 @@ export function rebuildTrayMenu(): void {
   tray.setContextMenu(
     Menu.buildFromTemplate([
       ...unreadItems,
-      { label: t('显示主窗口'), click: () => showMainWindow() },
-      { label: t('收进托盘'), click: () => hideToTray() },
+      { label: t('Show main window'), click: () => showMainWindow() },
+      { label: t('Hide to tray'), click: () => hideToTray() },
       { type: 'separator' },
-      { label: t('退出'), click: () => quitApp() },
+      { label: t('Quit'), click: () => quitApp() },
     ]),
   )
 }
@@ -188,8 +188,8 @@ export function hideToTray(targetWin?: BrowserWindow): void {
   trayHintShown = true
   try {
     tray?.displayBalloon({
-      title: t('归一仍在后台运行'),
-      content: t('点托盘图标可以重新打开窗口；右键菜单里可以退出。'),
+      title: t('Unyra is still running in the background'),
+      content: t('Click the tray icon to reopen the window; right-click it to quit.'),
       icon: appIcon().resize({ width: 32, height: 32 }),
     })
   } catch {
@@ -237,7 +237,7 @@ export function attachCloseGuard(win: BrowserWindow): void {
     const now = Date.now()
     // Safety valve 1: if the same window receives close requests twice within 1.5 s (double-click X), treat as emergency force quit
     if (now - (lastCloseAt.get(win) ?? 0) < 1500) {
-      console.warn('[tray] 用户快速连击关闭按钮：触发安全阀强制退出')
+      console.warn('[tray] User double-clicked the close button quickly: safety valve forced quit')
       quitApp()
       return
     }
@@ -269,12 +269,12 @@ export function attachCloseGuard(win: BrowserWindow): void {
       try {
         const choice = dialog.showMessageBoxSync(win, {
           type: 'question',
-          buttons: [t('退出应用'), t('收进托盘'), t('取消')],
+          buttons: [t('Quit the app'), t('Hide to tray'), t('Cancel')],
           defaultId: 0,
           cancelId: 2,
-          title: t('关闭应用'),
-          message: t('是否关闭 归一 Unyra？'),
-          detail: t('界面未能及时响应关闭请求，您可以直接退出或收进托盘后台运行。'),
+          title: t('Close the app'),
+          message: t('Close Unyra?'),
+          detail: t('The interface did not respond to the close request in time. You can quit directly, or keep running in the tray.'),
         })
         if (choice === 0) {
           quitApp()

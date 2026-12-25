@@ -94,6 +94,6 @@ export function flushStartupTrace(note?: string): void {
       'utf-8',
     )
   } catch (err) {
-    console.error('[startup] 追踪结果写不进去：', err)
+    console.error('[startup] Failed to write trace result:', err)
   }
 }

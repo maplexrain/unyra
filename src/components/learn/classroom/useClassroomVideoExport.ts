@@ -36,7 +36,7 @@ export function classroomVideoExtension(mime: string): 'mp4' | 'webm' {
 
 function safeFileName(title: string): string {
   const cleaned = title.replace(/[\\/:*?"<>|]/g, '').replace(/\s+/g, ' ').trim()
-  return cleaned || '课堂视频'
+  return cleaned || t('Classroom video')
 }
 
 /** Mix the TTS and sound-effect audio streams into one; use a single stream directly, without creating an extra AudioContext */
@@ -169,31 +169,31 @@ export function useClassroomVideoExport({
       const filters =
         ext === 'mp4'
           ? [
-              { name: 'MP4 视频', extensions: ['mp4'] },
-              { name: t('全部文件'), extensions: ['*'] },
+              { name: t('MP4 video'), extensions: ['mp4'] },
+              { name: t('All files'), extensions: ['*'] },
             ]
           : [
-              { name: 'WebM 视频', extensions: ['webm'] },
-              { name: t('全部文件'), extensions: ['*'] },
+              { name: t('WebM video'), extensions: ['webm'] },
+              { name: t('All files'), extensions: ['*'] },
             ]
       const res = await native().saveBinary({
         suggestedName: `${safeFileName(optionsRef.current.title)}.${ext}`,
         data: bytes,
-        title: t('导出课堂视频'),
+        title: t('Export classroom video'),
         filters,
       })
       if (!res.ok) {
         if (res.canceled) {
-          optionsRef.current.onToast(t('已取消导出'))
+          optionsRef.current.onToast(t('Export cancelled'))
         } else {
-          optionsRef.current.onToast(t('导出视频失败：{0}', res.error || t('未知错误')))
+          optionsRef.current.onToast(t('Video export failed: {0}', res.error || t('Unknown error')))
         }
         return
       }
       optionsRef.current.onToast(
         ext === 'mp4'
-          ? t('课堂视频已导出为 MP4')
-          : t('当前环境不支持 MP4 编码，已导出为 WebM 视频'),
+          ? t('Classroom video exported as MP4')
+          : t('MP4 encoding is unavailable; exported as WebM'),
       )
     },
     [],
@@ -220,24 +220,24 @@ export function useClassroomVideoExport({
   const start = useCallback(async () => {
     if (stateRef.current !== 'idle') return
     if (typeof MediaRecorder === 'undefined' || typeof HTMLCanvasElement === 'undefined') {
-      optionsRef.current.onToast(t('当前环境不支持录制视频'))
+      optionsRef.current.onToast(t('Video recording is unavailable in this environment'))
       return
     }
     const scheduler = getScheduler()
     const stage = optionsRef.current.getStageElement()
     if (!scheduler || !stage) {
-      optionsRef.current.onToast(t('课堂还没有准备好，无法导出视频'))
+      optionsRef.current.onToast(t('Classroom is not ready; cannot export video'))
       return
     }
     const mime = pickClassroomVideoMime()
     if (!mime) {
-      optionsRef.current.onToast(t('当前环境没有可用的视频编码器'))
+      optionsRef.current.onToast(t('No video encoder available in this environment'))
       return
     }
 
     const rect = stage.getBoundingClientRect()
     if (rect.width < 32 || rect.height < 32) {
-      optionsRef.current.onToast(t('课堂画面太小，无法录制'))
+      optionsRef.current.onToast(t('Classroom view is too small to record'))
       return
     }
 
@@ -259,7 +259,7 @@ export function useClassroomVideoExport({
       [ttsAudio, sfxAudio].filter((stream): stream is MediaStream => !!stream),
     )
     mixCtxRef.current = mixed?.ctx ?? null
-    if (!mixed) optionsRef.current.onToast(t('未捕获到课堂音频，视频可能只有画面'))
+    if (!mixed) optionsRef.current.onToast(t('No classroom audio captured; video may be silent'))
 
     const videoStream = canvas.captureStream(20)
     const tracks = [
@@ -278,7 +278,7 @@ export function useClassroomVideoExport({
       videoStream.getVideoTracks().forEach((track) => track.stop())
       reset()
       optionsRef.current.onToast(
-        t('无法开始录制：{0}', err instanceof Error ? err.message : t('未知错误')),
+        t('Could not start recording: {0}', err instanceof Error ? err.message : t('Unknown error')),
       )
       return
     }
@@ -300,14 +300,14 @@ export function useClassroomVideoExport({
       videoStream.getVideoTracks().forEach((track) => track.stop())
       if (canceled) {
         reset()
-        optionsRef.current.onToast(t('已取消导出'))
+        optionsRef.current.onToast(t('Export cancelled'))
         return
       }
       const blob = new Blob(chunks, { type: stoppedMime })
       void saveBlob(blob, stoppedMime)
         .catch((err) => {
           optionsRef.current.onToast(
-            t('导出视频失败：{0}', err instanceof Error ? err.message : t('未知错误')),
+            t('Video export failed: {0}', err instanceof Error ? err.message : t('Unknown error')),
           )
         })
         .finally(() => reset())
@@ -315,7 +315,7 @@ export function useClassroomVideoExport({
     recorder.onerror = () => {
       if (settled) return
       settled = true
-      optionsRef.current.onToast(t('录制视频失败'))
+      optionsRef.current.onToast(t('Video recording failed'))
       reset()
     }
 
@@ -324,13 +324,13 @@ export function useClassroomVideoExport({
     } catch (err) {
       reset()
       optionsRef.current.onToast(
-        t('无法开始录制：{0}', err instanceof Error ? err.message : t('未知错误')),
+        t('Could not start recording: {0}', err instanceof Error ? err.message : t('Unknown error')),
       )
       return
     }
 
     setExportState('recording')
-    optionsRef.current.onToast(t('开始录制课堂视频，请保持课堂窗口在前台'))
+    optionsRef.current.onToast(t('Recording classroom video; keep the classroom window in front'))
     frameTimerRef.current = window.setInterval(() => void drawFrame(), FRAME_INTERVAL_MS)
     scheduler.seekTo(0, 0)
   }, [drawFrame, getScheduler, reset, saveBlob, setExportState, stopFrameLoop])
@@ -362,7 +362,7 @@ export function useClassroomVideoExport({
       void start().catch((err) => {
         reset()
         optionsRef.current.onToast(
-          t('无法开始录制：{0}', err instanceof Error ? err.message : t('未知错误')),
+          t('Could not start recording: {0}', err instanceof Error ? err.message : t('Unknown error')),
         )
       })
     },

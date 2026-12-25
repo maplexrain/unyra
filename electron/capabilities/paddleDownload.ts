@@ -101,7 +101,7 @@ export async function streamToFile(opts: StreamToFileOpts): Promise<number> {
     await handle.close()
   }
 
-  if (received < expected) throw new Error(`下载不完整：${path.basename(destPath)}`)
+  if (received < expected) throw new Error(`Incomplete download: ${path.basename(destPath)}`)
   await fsp.rename(partPath, destPath)
   return received
 }

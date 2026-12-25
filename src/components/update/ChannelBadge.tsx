@@ -29,7 +29,7 @@ export default function ChannelBadge({ version, size = 'md' }: Props) {
     <span
       className={`inline-flex shrink-0 items-center rounded-full border font-medium ${dims} ${tone}`}
     >
-      {beta ? t('尝鲜版') : t('正式版')}
+      {beta ? t('Beta') : t('Stable')}
     </span>
   )
 }

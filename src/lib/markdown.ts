@@ -4,6 +4,8 @@ import markedKatex from 'marked-katex-extension'
 import { hasDocumentFence, renderDocumentFence } from './documentFences'
 import { sanitizeHtml } from './sanitize'
 import { isLocalPendingImageSrc } from './docImages'
+import { localPathFromHref, LOCAL_FILE_SCHEME } from './localUrl'
+import { aliasFromMarkdownHref, aliasHref } from './aliasLink'
 
 /**
  * Characters without glyph metrics in KaTeX → equivalent LaTeX notation.
@@ -178,6 +180,16 @@ marked.use({
      */
     image(token) {
       const href = (token.href ?? '').trim()
+      // An `@files/…` picture cannot become bytes at render time (it needs the goal store), and a
+      // broken <img> is worse than an honest link: render it as the file link it actually is.
+      const alias = aliasFromMarkdownHref(href)
+      if (alias) {
+        return (
+          '<a href="' + attrEscape(aliasHref(alias)) + '"' +
+          (token.title ? ' title="' + attrEscape(token.title) + '"' : '') +
+          '>' + textEscape((token.text ?? '').trim() || alias) + '</a>'
+        )
+      }
       if (!isLocalPendingImageSrc(href)) return false
       return (
         '<img data-moji-local-src="' + attrEscape(href) + '" alt="' + attrEscape(token.text ?? '') + '"' +
@@ -196,6 +208,34 @@ marked.use({
       return token.raw.startsWith('~~') ? '<del>' + inner + '</del>' : '~' + inner + '~'
     },
     /**
+     * Inline links to a local file (`[x](C:/Users/…/a.jpg)`, `[x](file:///C:/…)`): the
+     * absolute path is carried as an in-app `unyra:file/…` href instead of being handed to
+     * the browser as a navigable local path (file: navigation is blocked by Chromium / CSP).
+     * Every other link falls back to marked's default renderer.
+     */
+    link(token) {
+      const href = (token.href ?? '').trim()
+      // Path aliases (`@files/…`, `@goal/…`, `@docs/…`) carry an in-app href and are resolved on
+      // click; the resolution cannot live here (pure, cached by source — see lib/aliasLink).
+      const alias = aliasFromMarkdownHref(href)
+      if (alias) {
+        const titleAttr = token.title ? ` title="${attrEscape(token.title)}"` : ''
+        return (
+          `<a href="${attrEscape(aliasHref(alias))}"${titleAttr}>` +
+          this.parser.parseInline(token.tokens) +
+          '</a>'
+        )
+      }
+      const abs = localPathFromHref(href)
+      if (!abs) return false
+      const titleAttr = token.title ? ` title="${attrEscape(token.title)}"` : ''
+      return (
+        `<a href="${attrEscape(`${LOCAL_FILE_SCHEME}/${encodeURIComponent(abs)}`)}"${titleAttr}>` +
+        this.parser.parseInline(token.tokens) +
+        '</a>'
+      )
+    },
+    /**
      * Formulas inside hand-written HTML blocks (see 'formulas in HTML blocks' above): without a
      * $ they return verbatim, matching marked's default render character for character — most
      * HTML blocks have zero overhead on this path.
@@ -209,6 +249,11 @@ marked.use({
 /** Escape attribute values (used for the inline image marker; body escaping goes through marked's own mechanism) */
 function attrEscape(s: string): string {
   return s.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+}
+
+/** Escape a text node we build by hand (the label of an alias picture link) */
+function textEscape(s: string): string {
+  return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
 }
 
 /** Normalize formulas for body text only; inside fences (```plot JSON, code blocks) keep as-is */

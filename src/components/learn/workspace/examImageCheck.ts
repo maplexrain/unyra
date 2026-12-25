@@ -45,13 +45,13 @@ export function figureSelfCheckNote(questions: ExamQuestion[]): string {
   if (!n) return ''
   if (!supportsImage()) {
     return (
-      `题目里带了 ${n} 张插图；当前模型不支持视觉输入，宿主没有做渲染自检——` +
-      '如果图有问题，用户会直接告诉你。'
+      `The paper includes ${n} illustrations; the current model does not support visual input, and the host did not run a render self-check —` +
+      ' if the images have problems, the user will tell you directly.'
     )
   }
   return (
-    `题目里带了 ${n} 张插图：宿主正在后台用视觉自检渲染质量（发现坏图会自动重画修复），` +
-    '你不必检查图像，也不要为此重出卷。'
+    `The paper includes ${n} illustrations: the host is running a background visual self-check on render quality (broken images are redrawn and fixed automatically).` +
+    ' You do not need to inspect the images, and should not regenerate the paper for this.'
   )
 }
 
@@ -124,16 +124,16 @@ function buildCheckMessages(figures: Figure[]): ChatMessage[] {
     {
       type: 'text',
       text:
-        '一份试卷里有若干道带 SVG 配图的题。下面按顺序给出每张图渲染成位图后的样子与题干。' +
-        '对每一张判断两点：① 图形是否完整正常（没有截断、大面积空白、错位、乱码，坐标轴与文字可读）；' +
-        '② 图的内容与题干相符。只回复 JSON，不要别的文字：' +
-        '{"results":[{"i":0,"ok":true},{"i":1,"ok":false,"reason":"坏在哪"}]}，i 从 0 起，每张都必须给结论。',
+        'An exam paper has several questions with SVG illustrations. Below, in order, are each image rendered to a bitmap along with its question stem. ' +
+        'For each image, judge two things: ① whether the figure is complete and normal (no truncation, large blank area, misalignment, garbled characters; axes and text are legible); ' +
+        '② whether the image content matches the question stem. Reply with JSON only, no other text: ' +
+        '{"results":[{"i":0,"ok":true},{"i":1,"ok":false,"reason":"what went wrong"}]}, i starts at 0, and every image must get a verdict.',
     },
   ]
   for (const f of figures) {
-    parts.push({ type: 'text', text: `【第 ${f.index + 1} 张】题干：${f.stem}` })
+    parts.push({ type: 'text', text: `[Image #${f.index + 1}] Stem: ${f.stem}` })
     if (f.png) parts.push(dataUrlPart(f.png))
-    else parts.push({ type: 'text', text: '（这张图在浏览器里渲染不出来：源码多半不是合法 SVG，或引用了外部资源）' })
+    else parts.push({ type: 'text', text: '(This image could not be rendered in the browser: the source is likely not valid SVG, or it references an external resource)' })
   }
   return [{ role: 'user', content: parts }]
 }
@@ -144,13 +144,13 @@ function buildFixMessages(broken: Array<Figure & { reason: string }>): ChatMessa
     {
       type: 'text',
       text:
-        '下面这些试卷配图渲染有问题。请重画每一张：修掉给出的坏因、保持题意不变，' +
-        '输出完整的 SVG 源码（以 <svg 开头、</svg> 结尾，含 viewBox，不要引用外部资源）。' +
-        '只回复 JSON，不要别的文字：{"fixes":[{"i":0,"svg":"<svg …</svg>"}]}，i 对应下面的编号，每张都必须重画。',
+        'The following exam illustrations render with problems. Redraw each one: fix the given reason while keeping the question meaning unchanged, ' +
+        'and output the complete SVG source (starting with <svg, ending with </svg>, including viewBox, no external resources referenced). ' +
+        'Reply with JSON only, no other text: {"fixes":[{"i":0,"svg":"<svg …</svg>"}]}, i matches the number below, and every broken image must be redrawn.',
     },
   ]
   for (const f of broken) {
-    parts.push({ type: 'text', text: `【第 ${f.index + 1} 张】坏因：${f.reason}\n题干：${f.stem}\n原 SVG：\n${f.svg}` })
+    parts.push({ type: 'text', text: `[Image #${f.index + 1}] Problem: ${f.reason}\nStem: ${f.stem}\nOriginal SVG:\n${f.svg}` })
   }
   return [{ role: 'user', content: parts }]
 }
@@ -201,17 +201,17 @@ export async function selfCheckExamFigures(
         const r = item as Record<string, unknown>
         const i = typeof r.i === 'number' ? r.i : Number(r.i)
         if (!Number.isInteger(i) || i < 0 || i >= figures.length) continue
-        if (r.ok === false) verdicts.set(i, typeof r.reason === 'string' && r.reason ? r.reason : '质检说渲染有问题')
+        if (r.ok === false) verdicts.set(i, typeof r.reason === 'string' && r.reason ? r.reason : 'Self-check reported a render problem')
       }
     }
     // An image the browser cannot render: the model never saw a bitmap — count it as bad regardless of the QA verdict
     const broken: Array<Figure & { reason: string }> = figures.map((f) => ({
       ...f,
-      reason: f.png ? (verdicts.get(f.index) ?? '') : '浏览器渲染失败：源码不是合法 SVG 或引用了外部资源',
+      reason: f.png ? (verdicts.get(f.index) ?? '') : 'Browser render failed: the source is not valid SVG or references an external resource',
     })).filter((f) => !!f.reason)
 
     if (!broken.length) {
-      host.onToast(t('插图自检：{0} 张全部正常', figures.length))
+      host.onToast(t('Figure self-check: all {0} render fine', figures.length))
       return
     }
 
@@ -240,17 +240,17 @@ export async function selfCheckExamFigures(
     }
 
     if (!Object.keys(fixed).length) {
-      host.onToast(t('插图自检：{0} 张异常，自动修复没有成功——可以让导师在对话里修图', broken.length))
+      host.onToast(t('Figure self-check: {0} broken; auto-fix failed — ask the tutor to fix them in chat', broken.length))
       return
     }
     host.set(replaceQuestionImages(host.getLatest(), examId, fixed))
     const repaired = Object.keys(fixed).length
     host.onToast(
       repaired === broken.length
-        ? t('插图自检：{0} 张异常，已修复', broken.length)
-        : t('插图自检：{0} 张异常，修复了 {1} 张', broken.length, repaired),
+        ? t('Figure self-check: {0} were broken and have been fixed', broken.length)
+        : t('Figure self-check: {0} were broken; {1} fixed', broken.length, repaired),
     )
   } catch (err) {
-    host.onToast(t('插图自检没有完成：{0}', err instanceof Error ? err.message : String(err)))
+    host.onToast(t('Figure self-check did not finish: {0}', err instanceof Error ? err.message : String(err)))
   }
 }

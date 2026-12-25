@@ -19,7 +19,7 @@ function toData(raw: unknown, prev: SuperdocData | null): SuperdocData {
 
 export const superdocKind: NodeKindSpec<'superdoc'> = {
   kind: 'superdoc',
-  label: '超级文档',
+  label: 'Super document',
 
   createData(input) {
     const src = isRecord(input) ? input : {}
@@ -77,11 +77,11 @@ export const superdocKind: NodeKindSpec<'superdoc'> = {
         title: node.title,
         subtitle: detached
           ? html
-            ? t('{0} 字符 · 游离', html.length)
-            : t('游离 · 还是空的')
+            ? t('{0} characters · Detached', html.length)
+            : t('Detached · Empty')
           : html
-            ? t('{0} 字符', html.length)
-            : t('还是空的'),
+            ? t('{0} characters', html.length)
+            : t('Empty'),
         ...(html ? {} : { blank: true }),
       }
     },

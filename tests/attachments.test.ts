@@ -32,7 +32,7 @@ describe('附件怎么进上下文', () => {
   it('文本附件带围栏与语言提示，正文原样在里面', () => {
     const texts = new Map([['u1', 'const a = 1']])
     const block = fileBlock([file()], texts)
-    expect(block).toContain('【附件 1：a.ts · 共 40 字 · 路径：docs/g/static/u1.ts】')
+    expect(block).toContain('Attachment 1: a.ts · 40 chars · Path: docs/g/static/u1.ts')
     expect(block).toContain('\n```ts\nconst a = 1\n```')
   })
 
@@ -46,16 +46,16 @@ describe('附件怎么进上下文', () => {
 
   it('读不到正文时只留一行说明（资源被删了也不该让整轮请求变形）', () => {
     const block = fileBlock([file()], new Map())
-    expect(block).toBe('【附件 1：a.ts · 共 40 字 · 路径：docs/g/static/u1.ts】')
+    expect(block).toBe('Attachment 1: a.ts · 40 chars · Path: docs/g/static/u1.ts')
   })
 
   it('二进制附件只说名字与体积，且不带正文', () => {
     const block = fileBlock([file({ uuid: undefined, rel: undefined, chars: undefined, binary: true, bytes: 2048 })], new Map())
-    expect(block).toBe('【附件 1：a.ts · 2 KB，二进制文件，没有文本内容】')
+    expect(block).toBe('Attachment 1: a.ts · 2 KB binary file, no text content')
   })
 
   it('截断过的附件在说明里写清楚「只附上了开头一部分」', () => {
-    expect(attachHead(file({ truncated: true }))).toContain('只附上了开头一部分')
+    expect(attachHead(file({ truncated: true }))).toContain('(only the leading part is attached)')
   })
 
   it('多个附件各自成段并包含数量序号', () => {
@@ -66,8 +66,8 @@ describe('附件怎么进上下文', () => {
         ['u2', 'two'],
       ]),
     )
-    expect(block).toContain('【附件 1（共 2 份）：a.ts')
-    expect(block).toContain('【附件 2（共 2 份）：b.csv')
+    expect(block).toContain('Attachment 1 of 2: a.ts')
+    expect(block).toContain('Attachment 2 of 2: b.csv')
     expect(block).toContain('one')
     expect(block).toContain('two')
     expect(block.indexOf('a.ts')).toBeLessThan(block.indexOf('b.csv'))

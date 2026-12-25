@@ -5,7 +5,7 @@
  * card body; a standalone message still lays directly in the list. This component draws the
  * message only, not grouping or scrolling.
  */
-import { memo } from 'react'
+import { memo, useMemo } from 'react'
 import type { MouseEvent as ReactMouseEvent, ReactNode } from 'react'
 import { MessageSquare, UserRound, Workflow } from 'lucide-react'
 import type { ChannelMessage } from '../../../agent/types'
@@ -21,6 +21,9 @@ import { currentRoleIdOf, peerNameOf } from './agentDisplayName'
 import { BubbleBody } from './BubbleBody'
 import { AskBubble } from './AskBubble'
 import { SettingBubble } from './SettingBubble'
+import { useAgentSettingsCardRenderer } from './agentSettingsMessage'
+import { WebPageMessageCard } from './webPageMessage'
+import { userMentionLabels } from './mentionNames'
 import { ChannelAttachments, ChannelExtraBlock } from './ChannelExtras'
 import { ChannelQuoteChip, quoteInfoOf, stripChannelQuoteBlock } from './ChannelQuoteChip'
 import { DeliveryBlock } from './DeliveryBlock'
@@ -54,6 +57,10 @@ export interface GroupChatMessageRowHandlers {
   onNodeRef: (id: string, el: HTMLDivElement | null) => void
   /** Click the next-step suggestion under the bubble: fill the composer and auto-send along the group channel (target is the role that sent this message) */
   onSuggest?: (m: ChannelMessage, text: string) => void
+  /** Open an embedded web page (agent-browser bubble) in the document-area tab */
+  onOpenWebPage?: (url: string) => void
+  /** Any agent in this group is mid-turn (a browser takeover request is held until it ends) */
+  agentBusy?: () => boolean
 }
 
 export interface GroupChatMessageRowProps {
@@ -108,6 +115,12 @@ function GroupChatMessageRowView({
     onSuggest,
   } = handlers
   const fromRole = m.from.kind === 'role'
+  /*
+   * `@user` is a placeholder, not a name: the mention token is rewritten to the reader's nickname
+   * before rendering (see mentionNames). Memoized because the body memo depends on its identity.
+   */
+  const mentionLabels = useMemo(() => userMentionLabels(userName), [userName])
+  const renderAgentSettings = useAgentSettingsCardRenderer()
   const roleId = fromRole ? (currentRoleIdOf(m.from.id) as AgentTeamMode) : undefined
   const meta = roleId ? AGENT_ROSTER_META[roleId] : undefined
   const senderAgent = roleId ? agents.find((a) => a.id === roleId) : undefined
@@ -119,7 +132,7 @@ function GroupChatMessageRowView({
    */
   const dispatch = mine ? workflowDispatchOf(m.text) : null
   const systemDispatch = dispatch !== null
-  const dispatchLabel = dispatch?.label || t('工作流')
+  const dispatchLabel = dispatch?.label || t('Workflows')
   const commentEntry = canComment && commentCount > 0 ? (
     <button
       type="button"
@@ -128,7 +141,7 @@ function GroupChatMessageRowView({
       className="flex w-full items-center gap-1 rounded-md px-1.5 py-0.5 text-left text-[10.5px] text-ink-faint transition-colors hover:bg-line/25 hover:text-ink-soft"
     >
       <MessageSquare size={11} />
-      {t('评论 {0}', commentCount)}
+      {t('Comments {0}', commentCount)}
     </button>
   ) : null
   const hasMedia = Boolean(
@@ -153,8 +166,18 @@ function GroupChatMessageRowView({
       onExpire={onAskExpire ? () => onAskExpire(m.ask!.id) : undefined}
       onHover={onAskHover ? (hovering) => onAskHover(m.ask!.id, hovering) : undefined}
     />
+  ) : m.agentSettings ? (
+    <div data-agent-settings-row className="w-full">
+      {renderAgentSettings ? renderAgentSettings(m.agentSettings.agentId) : null}
+    </div>
   ) : m.setting ? (
     <SettingBubble setting={m.setting} actorName={nameOfPeer(m, agents)} />
+  ) : m.web ? (
+    // A page the agent opened in this group, persisted here: scaled canvas, expandable on click,
+// alive pages pinned to the bottom of the group feed.
+    <div data-web-page-row className="w-full">
+      <WebPageMessageCard message={m} onOpenExternal={handlers.onOpenWebPage} agentBusy={handlers.agentBusy} />
+    </div>
   ) : bubbleVisible ? (
     <div
       data-role-bubble
@@ -185,15 +208,15 @@ function GroupChatMessageRowView({
         <div data-workflow-dispatch-body className="space-y-1.5">
           <div className="flex items-center gap-1.5 text-[10px] font-medium text-seal-deep">
             <Workflow size={11} aria-hidden="true" />
-            {t('系统任务派发')}
+            {t('System task dispatch')}
           </div>
           <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1">
-            <span className="text-[13px] font-medium text-ink-strong">{t('已触发工作流')}</span>
+            <span className="text-[13px] font-medium text-ink-strong">{t('Workflow started')}</span>
             <span className="max-w-[14rem] truncate rounded-full bg-seal/10 px-2 py-0.5 text-[11px] font-medium text-seal">
               {dispatchLabel}
             </span>
           </div>
-          <p className="text-[12px] leading-relaxed text-ink-soft">{t('任务已派发，正在准备执行。')}</p>
+          <p className="text-[12px] leading-relaxed text-ink-soft">{t('Task dispatched; preparing to run.')}</p>
         </div>
       ) : (
         <>
@@ -210,7 +233,7 @@ function GroupChatMessageRowView({
           <BubbleBody
             text={m.delivery ? stripDeliveryManifest(m.quoteMessageId ? stripChannelQuoteBlock(m.text) : m.text) : m.quoteMessageId ? stripChannelQuoteBlock(m.text) : m.text}
             names={mentionNames}
-            labels={{ 用户: userName, [t('用户')]: userName }}
+            labels={mentionLabels}
             tone={mine ? 'user' : 'agent'}
           />
           <MessageMediaGrid images={m.attachments?.images} files={m.attachments?.files} />
@@ -288,18 +311,18 @@ function GroupChatMessageRowView({
                   'h-1.5 w-1.5 rounded-full ' + (senderAgent.running ? 'animate-pulse bg-seal' : 'bg-ink-faint/45')
                 }
               />
-              {senderAgent.running ? t('工作中') : t('空闲')}
+              {senderAgent.running ? t('Working') : t('Idle')}
             </span>
           ) : null}
           <span className="text-ink-faint">
             {new Date(m.ts).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })}
           </span>
           <span className="text-ink-faint/80">
-            {ccNames.length ? ccNames.map((name) => '@' + name).join('、') : t('群聊')}
+            {ccNames.length ? ccNames.map((name) => '@' + name).join('、') : t('Group')}
           </span>
           {isThreadRoot ? (
             <span className="rounded-full bg-seal/12 px-1.5 py-0.5 text-[9.5px] font-medium text-seal">
-              {t('原消息')}
+              {t('Original')}
             </span>
           ) : null}
         </div>

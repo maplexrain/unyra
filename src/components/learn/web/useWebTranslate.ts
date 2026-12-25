@@ -141,15 +141,15 @@ export function useWebTranslate({ tabs, active }: WebTranslateDeps) {
 
       if (!current() || !wv.isConnected) return
       if (!extractRes || !extractRes.ok) {
-        const error = extractRes?.error || t('未知原因')
+        const error = extractRes?.error || t('Unknown reason')
         if (fallback()) return
         patchPageProgress(tabId, { phase: 'error', error, done: 0, total: 0 })
-        if (!options.silent) showToast(t('提取网页内容失败：{0}', error))
+        if (!options.silent) showToast(t('Failed to extract page content: {0}', error))
         return
       }
 
       const candidates = extractRes.candidates || []
-      if (candidates.length === 0 && !options.silent) showToast(t('未检测到需要翻译的外文内容'))
+      if (candidates.length === 0 && !options.silent) showToast(t('No foreign-language content to translate'))
       patchPageProgress(tabId, {
         phase: candidates.length > 0 ? 'translating' : 'done',
         done: 0,
@@ -197,7 +197,7 @@ export function useWebTranslate({ tabs, active }: WebTranslateDeps) {
       const msg = err instanceof Error ? err.message : String(err)
       if (fallback()) return
       patchPageProgress(tabId, { phase: 'error', error: msg })
-      if (!options.silent) showToast(t('翻译失败：{0}', msg))
+      if (!options.silent) showToast(t('Translation failed: {0}', msg))
     } finally {
       if (current()) setTranslatingTabId(null)
     }
@@ -216,7 +216,7 @@ export function useWebTranslate({ tabs, active }: WebTranslateDeps) {
       const targetLang = getLocale() === 'zh' ? 'zh-CN' : getLocale()
       const translation = await translateSingle(text, engine, targetLang)
       if (!translation) {
-        showToast(t('未能获得译文'))
+        showToast(t('No translation obtained'))
         return
       }
       const shown = await runGuestScript(
@@ -229,10 +229,10 @@ export function useWebTranslate({ tabs, active }: WebTranslateDeps) {
           y: y ?? 120,
         }),
       )
-      if (shown === null) showToast(t('页面尚未准备好，请稍后再试'))
+      if (shown === null) showToast(t('Page not ready; try again later'))
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : String(err)
-      showToast(t('翻译失败：{0}', msg))
+      showToast(t('Translation failed: {0}', msg))
     }
   }
 
@@ -242,9 +242,9 @@ export function useWebTranslate({ tabs, active }: WebTranslateDeps) {
     const res = await runGuestScript(wv, buildToggleTranslationsScript())
     if (res === null) return
     if (res === 'hidden') {
-      showToast(t('已隐藏双语对照'))
+      showToast(t('Bilingual view hidden'))
     } else {
-      showToast(t('已恢复显示双语对照'))
+      showToast(t('Bilingual view restored'))
     }
   }
 
@@ -259,7 +259,7 @@ export function useWebTranslate({ tabs, active }: WebTranslateDeps) {
     await runGuestScript(wv, buildStopDomObserverScript())
     const count = (await runGuestScript(wv, buildClearTranslationsScript())) as number | null
     if (count === null) return
-    showToast(t('已清除 {0} 处译文并停止动态监听', count || 0))
+    showToast(t('Cleared {0} translations and stopped dynamic observer', count || 0))
   }
 
   const handleToggleObserver = async (tabId: string) => {
@@ -269,12 +269,12 @@ export function useWebTranslate({ tabs, active }: WebTranslateDeps) {
       observingMapRef.current.delete(tabId)
       setObservingTabIds(new Set(observingMapRef.current.keys()))
       await runGuestScript(wv, buildStopDomObserverScript())
-      showToast(t('已停止动态内容监听'))
+      showToast(t('Stopped dynamic content observer'))
     } else {
       observingMapRef.current.set(tabId, { engine: 'fast' })
       setObservingTabIds(new Set(observingMapRef.current.keys()))
       await runGuestScript(wv, buildStartDomObserverScript())
-      showToast(t('已开启动态内容监听'))
+      showToast(t('Started dynamic content observer'))
     }
   }
 

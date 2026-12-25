@@ -320,7 +320,7 @@ export function GlossPanel({
       .catch((err: unknown) => {
         if (!aliveRef.current || ac.signal.aborted || abortRef.current !== ac) return
         setPendingAiId(null)
-        setError(err instanceof Error ? err.message : t('生成释义失败，请重试'))
+        setError(err instanceof Error ? err.message : t('Failed to generate definition; try again'))
       })
       .finally(() => {
         // A superseded request (StrictMode's first simulated run) must not clear the live request's busy/controller
@@ -374,7 +374,7 @@ export function GlossPanel({
 
   const globalToggle =
     !readOnly && globalSupported ? (
-      <label className="moji-tip-head-check" title={t('全局标记：全文同词都会显示第一释义')}>
+      <label className="moji-tip-head-check" title={t('Global mark: every occurrence shows the primary definition')}>
         <input type="checkbox" checked={global} onChange={(e) => onToggleGlobal(e.target.checked)} />
       </label>
     ) : null
@@ -385,8 +385,8 @@ export function GlossPanel({
         <button
           type="button"
           className="moji-tip-back"
-          title={t('返回')}
-          aria-label={t('返回')}
+          title={t('Back')}
+          aria-label={t('Back')}
           onClick={() => setLevel(level === 3 ? 2 : 1)}
         >
           {icon(ICON.back)}
@@ -402,15 +402,15 @@ export function GlossPanel({
     if (level === 1) {
       const idx = shown ? glosses.findIndex((g) => g.id === shown.id) : -1
       return [
-        idx >= 0 ? t('第 {0} / {1} 条', idx + 1, glosses.length) : t('{0} 条释义', glosses.length),
-        global ? t('全局') : '',
+        idx >= 0 ? t('Definition {0} of {1}', idx + 1, glosses.length) : t('{0} explanations', glosses.length),
+        global ? t('Global') : '',
       ]
         .filter(Boolean)
         .join(' · ')
     }
-    if (level === 3) return editing ? t('编辑释义') : t('新增释义')
+    if (level === 3) return editing ? t('Edit definition') : t('New definition')
     const total = glosses.length + (pendingAiId ? 1 : 0)
-    return [t('{0} 条释义', total), global ? t('全局') : ''].filter(Boolean).join(' · ')
+    return [t('{0} explanations', total), global ? t('Global') : ''].filter(Boolean).join(' · ')
   }
 
   const highlightRow = !readOnly && onSetHighlight ? (
@@ -424,27 +424,27 @@ export function GlossPanel({
       {shown && shown.body.trim() ? (
         <div className="moji-tip-content" dangerouslySetInnerHTML={{ __html: renderNote(shown.body) }} />
       ) : (
-        <div className="moji-tip-empty">{t('还没有释义')}</div>
+        <div className="moji-tip-empty">{t('No explanation yet')}</div>
       )}
       {readOnly ? (
         <div className="moji-tip-foot">
-          <span className="moji-tip-note">{t('来自另一份文档的全局标记，只能查看')}</span>
+          <span className="moji-tip-note">{t('Global mark from another document; read-only')}</span>
         </div>
       ) : (
         <div className="moji-tip-more-row">
           <button type="button" className="moji-tip-more" onClick={() => setLevel(2)}>
             {icon(ICON.gear)}
-            <span>{glosses.length ? t('管理释义') : t('添加释义')}</span>
+            <span>{glosses.length ? t('Manage definitions') : t('Add definition')}</span>
           </button>
           {shown && (
             <button
               type="button"
               className="moji-tip-more"
-              title={t('追问')}
+              title={t('Follow up')}
               onClick={() => onFollowUp(shown, anchor)}
             >
               {icon(ICON.ask)}
-              <span>{t('追问')}</span>
+              <span>{t('Follow up')}</span>
             </button>
           )}
           {onUnmark && (
@@ -454,7 +454,7 @@ export function GlossPanel({
               onClick={askUnmark}
             >
               {icon(ICON.del)}
-              <span>{unmarkPending ? t('确认取消标记') : t('取消标记')}</span>
+              <span>{unmarkPending ? t('Confirm removing mark') : t('Remove highlight')}</span>
             </button>
           )}
         </div>
@@ -489,8 +489,8 @@ export function GlossPanel({
                   <span className="moji-tip-btns">
                     <button
                       type="button"
-                      title={isPrimary ? t(global ? '已是第一释义' : '已是当前释义') : t(global ? '设为第一释义' : '设为当前释义')}
-                      aria-label={t(global ? '设为第一释义' : '设为当前释义')}
+                      title={isPrimary ? t(global ? 'Already the primary explanation' : 'Already the current explanation') : t(global ? 'Set as primary explanation' : 'Set as current explanation')}
+                      aria-label={t(global ? 'Set as primary explanation' : 'Set as current explanation')}
                       className={isPrimary ? 'is-on' : undefined}
                       disabled={isPrimary}
                       onClick={() => onSetPrimary(gloss.id)}
@@ -499,16 +499,16 @@ export function GlossPanel({
                     </button>
                     <button
                       type="button"
-                      title={t('编辑')}
-                      aria-label={t('编辑')}
+                      title={t('Edit')}
+                      aria-label={t('Edit')}
                       onClick={() => openEditor(gloss)}
                     >
                       {icon(ICON.edit)}
                     </button>
                     <button
                       type="button"
-                      title={t('删除')}
-                      aria-label={t('删除')}
+                      title={t('Delete')}
+                      aria-label={t('Delete')}
                       onClick={() => onDeleteGloss(gloss.id)}
                     >
                       {icon(ICON.del)}
@@ -524,27 +524,27 @@ export function GlossPanel({
                 className="moji-tip-row moji-tip-row-manage is-pending"
                 data-gloss={pendingAiId}
                 aria-busy="true"
-                title={t('生成中…')}
+                title={t('Generating…')}
               >
-                <span className="moji-tip-text moji-tip-pending" role="status" aria-label={t('生成中…')}>
+                <span className="moji-tip-text moji-tip-pending" role="status" aria-label={t('Generating…')}>
                   <span className="moji-tip-spinner" aria-hidden="true" />
                 </span>
               </div>
             )}
           </>
         ) : (
-          <div className="moji-tip-empty">{t('还没有释义。可以点「手动释义」，或让 AI 生成。')}</div>
+          <div className="moji-tip-empty">{t('No definitions yet. Click "Manual definition" or let AI generate one.')}</div>
         )}
       </div>
       {!readOnly && (
         <div className="moji-tip-actions">
           <button type="button" className="moji-tip-action" disabled={busy || !tab} onClick={generate}>
             {icon(ICON.plus, 12)}
-            <span>{busy ? t('生成中…') : t('AI 释义')}</span>
+            <span>{busy ? t('Generating…') : t('AI definition')}</span>
           </button>
           <button type="button" className="moji-tip-action" onClick={() => openEditor(null)}>
             {icon(ICON.plus, 12)}
-            <span>{t('手动释义')}</span>
+            <span>{t('Manual definition')}</span>
           </button>
         </div>
       )}
@@ -556,7 +556,7 @@ export function GlossPanel({
             className={`moji-tip-unmark${unmarkPending ? ' is-danger' : ''}`}
             onClick={askUnmark}
           >
-            {unmarkPending ? t('确认取消标记') : t('取消标记')}
+            {unmarkPending ? t('Confirm removing mark') : t('Remove highlight')}
           </button>
         </div>
       )}
@@ -573,8 +573,8 @@ export function GlossPanel({
           autoFocus
           value={draft}
           disabled={busy}
-          placeholder={t('写一条释义，可多行')}
-          aria-label={t('释义')}
+          placeholder={t('Write a definition (multi-line allowed)')}
+          aria-label={t('Explanation')}
           onChange={(e) => setDraft(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
@@ -585,7 +585,7 @@ export function GlossPanel({
         />
         <div className="moji-tip-edit-actions">
           <button type="button" className="moji-tip-edit-btn" onClick={cancelEdit}>
-            {t('取消')}
+            {t('Cancel')}
           </button>
           <button
             type="button"
@@ -593,7 +593,7 @@ export function GlossPanel({
             disabled={!draft.trim()}
             onClick={saveManual}
           >
-            {t('保存')}
+            {t('Save')}
           </button>
         </div>
       </div>
@@ -608,7 +608,7 @@ export function GlossPanel({
       data-kind="note"
       style={style}
       role="dialog"
-      aria-label={t(global ? '全局释义 · {0}' : '释义 · {0}', term)}
+      aria-label={t(global ? 'Global explanation · {0}' : 'Explanation · {0}', term)}
       onMouseEnter={onMouseEnter}
       onMouseLeave={onMouseLeave}
       onMouseDown={(e) => {

@@ -94,4 +94,39 @@ describe('node claim', () => {
       avatarId: 'turtle-designer',
     })
   })
+
+  it('createMany 回执带 ids / nodes；release 接受数组一次放完（收尾不再一轮一个）', () => {
+    const { node, store, setActor } = makeApi(goalStore())
+    setActor({ id: 'designer', name: '设计师' })
+    const many = node.createMany({
+      items: [
+        { kind: 'doc', title: '路线' },
+        { kind: 'file', title: '教材', data: { fileKind: 'web', url: 'https://example.com/book' } },
+        { kind: 'group', title: '参考资料' },
+      ],
+    })
+    expect(many.ok).toBe(true)
+    expect(many.ids).toHaveLength(3)
+    expect(many.ids).toEqual(many.nodes.map((n: { id: string }) => n.id))
+    // 每个新建节点都被本次 agent 认领
+    for (const id of many.ids) expect(store().nodes[id].claim?.agentId).toBe('designer')
+
+    const released = node.release(many.ids)
+    expect(released).toMatchObject({ ok: true, releasedCount: 3 })
+    expect(released.released).toEqual(many.ids)
+    for (const id of many.ids) expect(store().nodes[id].claim).toBeUndefined()
+  })
+
+  it('数组释放部分失败时回 ok:false 并列出失败 id，成功项照旧释放', () => {
+    const { node, store, setActor } = makeApi(goalStore())
+    setActor({ id: 'designer', name: '设计师' })
+    const a = node.create({ kind: 'doc', title: 'A' })
+    const b = node.create({ kind: 'doc', title: 'B' })
+    const res = node.release([a.id, 'missing-id', b.id])
+    expect(res.ok).toBe(false)
+    expect(res.released).toEqual([a.id, b.id])
+    expect(res.failed).toEqual([{ id: 'missing-id', error: expect.stringContaining('No node with id') }])
+    expect(store().nodes[a.id].claim).toBeUndefined()
+    expect(store().nodes[b.id].claim).toBeUndefined()
+  })
 })

@@ -102,7 +102,7 @@ export function writeWorkflowRelay(input: WorkflowRelayInput): WorkflowRelayResu
   try {
     vars.put({
       name,
-      description: t('工作流「{0}」的启动数据', input.row.name),
+      description: t('Startup data for the "{0}" workflow', input.row.name),
       tags: [WORKFLOW_RELAY_TAG, input.row.id.slice(0, 32)],
       data: {
         workflow: input.row.id,
@@ -135,14 +135,14 @@ export function workflowDispatchText(input: {
   const lead = input.roleName ? `@${input.roleName} ` : ''
   return input.skill
     ? t(
-        '{0}用户触发了「{1}」工作流，启动数据在数据中转站 {2}：先 await api.relay.get({ name: "{2}" }) 读出 params / nodeId，再按 skill「{3}」执行。',
+        '{0}The user started the "{1}" workflow. Its startup data is in the relay under {2}: await api.relay.get({ name: "{2}" }) to read params / nodeId, then follow skill "{3}".',
         lead,
         input.label,
         input.name,
         input.skill,
       )
     : t(
-        '{0}用户触发了「{1}」工作流，启动数据在数据中转站 {2}：先 await api.relay.get({ name: "{2}" }) 读出 params / nodeId，再按对应流程执行。',
+        '{0}The user started the "{1}" workflow. Its startup data is in the relay under {2}: await api.relay.get({ name: "{2}" }) to read params / nodeId, then follow the matching procedure.',
         lead,
         input.label,
         input.name,

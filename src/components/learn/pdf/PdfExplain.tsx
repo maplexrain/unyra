@@ -254,7 +254,7 @@ export function usePdfExplain({
     const pageEl = root?.querySelector<HTMLElement>(`[data-page-number="${sel.pageNum}"]`)
     const canvas = pageEl?.querySelector('canvas')
     if (!pageEl || !canvas || !canvas.width || !canvas.height) {
-      setError(t('这一页还没有渲染完，请稍等再选一次'))
+      setError(t('This page is still rendering; wait and select again'))
       return
     }
     setBusy(true)
@@ -266,14 +266,14 @@ export function usePdfExplain({
       const sy = Math.max(0, Math.round(sel.top * scaleY))
       const sw = Math.min(canvas.width - sx, Math.round(sel.width * scaleX))
       const sh = Math.min(canvas.height - sy, Math.round(sel.height * scaleY))
-      if (sw < 2 || sh < 2) throw new Error(t('框选区域太小，请重新选取'))
+      if (sw < 2 || sh < 2) throw new Error(t('Selected area is too small; select again'))
 
       const out = document.createElement('canvas')
       const ratio = Math.min(1, MAX_CROP_EDGE / Math.max(sw, sh))
       out.width = Math.max(1, Math.round(sw * ratio))
       out.height = Math.max(1, Math.round(sh * ratio))
       const ctx = out.getContext('2d')
-      if (!ctx) throw new Error(t('无法读取选取的图片'))
+      if (!ctx) throw new Error(t('Cannot read selected image'))
       ctx.drawImage(canvas, sx, sy, sw, sh, 0, 0, out.width, out.height)
       const dataUrl = out.toDataURL('image/jpeg', 0.9)
 
@@ -292,7 +292,7 @@ export function usePdfExplain({
       ])
       reset()
     } catch (err) {
-      setError(err instanceof Error ? err.message : t('解释失败，请重试'))
+      setError(err instanceof Error ? err.message : t('Explanation failed; try again'))
     } finally {
       setBusy(false)
     }
@@ -311,13 +311,13 @@ export function usePdfExplain({
             reset()
           }
         }}
-        title={mode === 'idle' ? t('框选 PDF 上的一块内容，用轻量模型解释') : t('退出框选')}
+        title={mode === 'idle' ? t('Select a region on the PDF and explain it with a lightweight model') : t('Exit region select')}
         className={`flex h-7 items-center gap-1 rounded-none px-2 text-[11.5px] transition ${
           mode === 'idle' ? 'text-ink-soft hover:bg-card/70 hover:text-ink' : 'bg-seal/10 text-seal-deep'
         }`}
       >
         <ScanText size={13} />
-        <span>{t('了解')}</span>
+        <span>{t('Explain')}</span>
       </button>
     </div>
   )
@@ -351,7 +351,7 @@ export function usePdfExplain({
             className="flex h-7 items-center gap-1 px-2 text-[11.5px] text-ink-soft hover:bg-paper-deep/60 hover:text-ink"
           >
             <RotateCcw size={12} />
-            {t('重新选取')}
+            {t('Select again')}
           </button>
           <button
             type="button"
@@ -360,14 +360,14 @@ export function usePdfExplain({
             className="flex h-7 items-center gap-1 bg-seal px-2.5 text-[11.5px] font-medium text-white hover:bg-seal-deep disabled:opacity-60"
           >
             {busy ? <Loader2 size={12} className="animate-spin" /> : <Check size={12} />}
-            {busy ? t('正在解释…') : t('确定')}
+            {busy ? t('Explaining…') : t('OK')}
           </button>
         </div>
       )}
 
       {mode === 'select' && (
         <div className="pointer-events-none absolute bottom-5 left-1/2 z-30 -translate-x-1/2 border border-line bg-card/90 px-2.5 py-1 text-[11.5px] text-ink-soft shadow">
-          {t('在 PDF 上拖拽框选要了解的内容，松开后可确认')}
+          {t('Drag on the PDF to select content; release to confirm')}
         </div>
       )}
 

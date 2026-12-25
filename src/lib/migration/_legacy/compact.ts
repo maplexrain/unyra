@@ -76,13 +76,12 @@ export function buildSummary(
 ): { ok: true; summary: ContextSummary } | { ok: false; error: string } {
   const text = typeof input.summary === 'string' ? input.summary.trim() : ''
   if (!text) {
-    return { ok: false, error: 'compact 需要 summary（交接摘要正文，Markdown）；未完成的事请放进 tasks' }
+    return { ok: false, error: 'compact requires summary (the handoff summary body, Markdown); unfinished items go into tasks' }
   }
   if (text.length < MIN_SUMMARY_CHARS) {
     return {
       ok: false,
-      error: '摘要太短了（只有 ' + text.length + ' 字，至少 ' + MIN_SUMMARY_CHARS + ' 字）：压缩之后原始消息全部失活，摘要就是唯一的上下文。' +
-        '请按「学习目标与背景 / 已经讲清的内容 / 学习者的状态 / 约定与术语」把这一段重写一遍。',
+      error: 'Summary too short (only ' + text.length + ' chars, at least ' + MIN_SUMMARY_CHARS + '): after compaction the original messages are all retired, so the summary is the only context. Rewrite this section covering learning goal and background / what has been explained / the learner\'s state / agreed conventions and terms.',
     }
   }
   const tasks = (Array.isArray(input.tasks) ? input.tasks : [])
@@ -90,7 +89,7 @@ export function buildSummary(
     .filter(Boolean)
     .slice(0, MAX_TASKS)
     .map((t) => (t.length > MAX_TASK_CHARS ? t.slice(0, MAX_TASK_CHARS) + '…' : t))
-  const clipped = text.length > MAX_SUMMARY_CHARS ? text.slice(0, MAX_SUMMARY_CHARS) + '\n…（摘要过长，已截断）' : text
+  const clipped = text.length > MAX_SUMMARY_CHARS ? text.slice(0, MAX_SUMMARY_CHARS) + '\n… (summary too long, truncated)' : text
   return { ok: true, summary: { at: now, text: clipped, tasks, messages: 0, chars: 0, pending: true } }
 }
 
@@ -126,11 +125,11 @@ export function applyCompaction(conv: Conversation): { conv: Conversation; label
  */
 export function summaryBlock(s: ContextSummary): string {
   const head =
-    '【先前对话的压缩摘要】\n' +
-    '下面这段是本段对话早先内容的摘要。那些原始消息**已不再随本次请求提供**，' +
-    '但它们的内容与结论以下面的摘要为准，请当作你已经知道：'
+    '【Compressed summary of the previous conversation】\n' +
+    'The following is a summary of the earlier content of this conversation. The original messages are **no longer provided with this request**, ' +
+    'but their content and conclusions below are authoritative; treat them as something you already know:'
   const tasks = s.tasks.length
-    ? '\n\n## 还没做完的事（按原样接着做，不要重新开始）\n' + s.tasks.map((t) => '- ' + t).join('\n')
+    ? '\n\n## Unfinished work (continue as it is; do not start over)\n' + s.tasks.map((t) => '- ' + t).join('\n')
     : ''
   return head + tasks + '\n\n' + s.text.trim()
 }
@@ -138,8 +137,8 @@ export function summaryBlock(s: ContextSummary): string {
 /** The UI note (used by the summary card at the top of the chat and the compaction-complete prompt) */
 export function compactLabel(s: ContextSummary): string {
   const k = Math.max(1, Math.round(s.chars / 1000))
-  const head = t('上下文已压缩：前面 {0} 条消息（约 {1}k 字）已折进摘要，只在对话里留作查看', s.messages, k)
-  return head + (s.tasks.length ? t('；未完成的 {0} 件事按原样保留', s.tasks.length) : '')
+  const head = t('Context compacted: the previous {0} messages (about {1}k characters) were folded into the summary, kept in the conversation for reference only', s.messages, k)
+  return head + (s.tasks.length ? t('; {0} unfinished tasks kept as they are', s.tasks.length) : '')
 }
 
 /**
@@ -157,11 +156,11 @@ const CV_VOICE_RE = /^cv:([a-z]+):/
 
 /** Carries the role line from the persisted prompt: old sessions missing the voice tag are fixed once from this */
 const VOICE_ROLE_MARKERS: ReadonlyArray<readonly [RegExp, AgentVoice]> = [
-  [/的命题官（examiner）：专精试卷命题/, 'examiner'],
+  [/examiner/, 'examiner'],
   // The grader has merged into the examiner: old sessions' persisted prompt signature maps to the successor
-  [/的判卷官（grader）：专精判分/, 'examiner'],
+  [/grader/, 'examiner'],
   // The researcher merged into the tutor on 2026-12-04: old sessions' persisted prompt signature maps to the successor
-  [/的资料员（researcher）：专精联网调研/, 'tutor'],
+  [/researcher/, 'tutor'],
 ]
 
 function voiceFromId(id: string): AgentVoice | undefined {

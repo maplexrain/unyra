@@ -41,7 +41,7 @@ export async function readLocalFile(path: string): Promise<LocalReadResult> {
     const r = await native().local.read(path)
     return r.ok ? { ok: true, content: r.content } : { ok: false, content: '', error: r.error }
   } catch {
-    return { ok: false, content: '', error: t('读不到这个文件：应用没有跑在 Electron 里') }
+    return { ok: false, content: '', error: t('Cannot read this file: the app is not running inside Electron') }
   }
 }
 
@@ -59,7 +59,7 @@ export async function readLocalMediaFile(path: string): Promise<LocalMediaRead> 
     const r = await native().local.readMedia(path)
     return r.ok ? { ok: true, mime: r.mime, dataUrl: r.dataUrl } : { ok: false, error: r.error }
   } catch {
-    return { ok: false, error: t('读不到这个文件：应用没有跑在 Electron 里') }
+    return { ok: false, error: t('Cannot read this file: the app is not running inside Electron') }
   }
 }
 
@@ -74,16 +74,16 @@ export async function readLocalFileBytes(
 ): Promise<{ ok: true; bytes: Uint8Array; mime?: string } | { ok: false; error?: string }> {
   const media = await native().local.readBytes(path)
   if (!media.ok) return { ok: false, error: media.error }
-  if (!media.dataUrl) return { ok: false, error: t('这个文件读不出内容') }
+  if (!media.dataUrl) return { ok: false, error: t('Could not read this file') }
   const comma = media.dataUrl.indexOf(',')
-  if (comma === -1) return { ok: false, error: t('这个文件读不出内容') }
+  if (comma === -1) return { ok: false, error: t('Could not read this file') }
   try {
     const bin = atob(media.dataUrl.slice(comma + 1))
     const bytes = new Uint8Array(bin.length)
     for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i)
     return { ok: true, bytes, mime: media.mime }
   } catch {
-    return { ok: false, error: t('这个文件读不出内容') }
+    return { ok: false, error: t('Could not read this file') }
   }
 }
 
@@ -111,11 +111,11 @@ export async function readLocalImage(path: string): Promise<string | null> {
 export async function writeLocalFile(path: string, content: string): Promise<string | null> {
   try {
     const r = await native().local.write(path, content)
-    if (!r.ok) return r.error ?? t('保存失败')
+    if (!r.ok) return r.error ?? t('Save failed')
     for (const listener of localFileWrittenListeners) listener(path)
     return null
   } catch {
-    return t('保存失败：应用没有跑在 Electron 里')
+    return t('Save failed: the app is not running inside Electron')
   }
 }
 
@@ -126,11 +126,11 @@ export async function writeLocalFile(path: string, content: string): Promise<str
 export async function writeLocalFileBytes(path: string, bytes: Uint8Array): Promise<string | null> {
   try {
     const r = await native().local.writeBytes(path, bytes)
-    if (!r.ok) return r.error ?? t('保存失败')
+    if (!r.ok) return r.error ?? t('Save failed')
     for (const listener of localFileWrittenListeners) listener(path)
     return null
   } catch {
-    return t('保存失败：应用没有跑在 Electron 里')
+    return t('Save failed: the app is not running inside Electron')
   }
 }
 

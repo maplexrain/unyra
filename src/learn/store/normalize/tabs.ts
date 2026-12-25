@@ -130,11 +130,9 @@ function normalizeTabRef(raw: unknown, byId: Map<string, KnowledgeNode>): TabRef
   }
   // Legacy 'agent settings' tab (the global super-tutor settings, kind deleted): merged into the unified settings page's agent subsection
   if (r.kind === 'agentSettings') return { kind: 'settings' }
-  // Single-agent settings tab: agentId is the whole identity to claim it; without it the settings' owner cannot be shown, dropped
-  if (r.kind === 'agentProfile') {
-    const agentId = typeof r.agentId === 'string' ? r.agentId.trim() : ''
-    return agentId ? { kind: 'agentProfile', agentId: agentId as AgentProfileId } : null
-  }
+  // Retired single-agent settings tab: the per-agent settings now live as an in-memory message-list
+  // bubble (no persisted kind). Any legacy copy still on disk is dropped here, never revived.
+  if (r.kind === 'agentProfile') return null
   if (r.kind === 'classroom') {
     const nodeId =
       typeof r.nodeId === 'string' && r.nodeId.trim()

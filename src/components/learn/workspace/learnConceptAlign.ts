@@ -15,6 +15,7 @@ import { getNode, getNodesByGoal, getParent } from '../../../learn/v4/selectors'
 import { normalizeKey } from '../../../learn/v4/view'
 import { alignConceptInStore } from '../../../learn/v4/storeOps'
 import { learnLinksInMarkdown } from '../../../lib/nodeLink'
+import { t } from '../../../i18n'
 
 export interface LearnAlignResult {
   store: LearnStore
@@ -93,7 +94,7 @@ export function alignLearnToHostDoc(
   hint?: string,
 ): LearnAlignResult | { error: string } {
   const host = getNode(store, hostId)
-  if (!host) return { error: '宿主文档不存在' }
+  if (!host) return { error: t('Host document does not exist') }
   const res = alignConceptInStore(store, hostId, term, hint)
   if (!res.ok) return { error: res.error }
   return {

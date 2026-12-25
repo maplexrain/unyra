@@ -7,6 +7,7 @@
  */
 import { useState } from 'react'
 import { ChevronDown } from 'lucide-react'
+import { formatPercent } from '../../../lib/usage'
 import { t } from '../../../i18n'
 import type { ChannelMessage } from '../../../agent/types'
 import { AgentAvatarGlyph } from '../../learn/agent-team/AgentAvatarGlyph'
@@ -35,6 +36,15 @@ export function GroupDelegationNotice({
   const agentName = agent?.name || d.agentName || d.agentId
   const meta = AGENT_ROSTER_META[agent?.id as keyof typeof AGENT_ROSTER_META]
   const tokens = formatKiloTokens(d.contextTokens)
+  /**
+   * Cache hit rate of the dispatcher request itself, counted the same way the context panel counts
+   * it (cacheRead / input). Shown only when the server actually reported usage: an estimate would
+   * print a made-up rate, and 'no data' is not 'zero hits'.
+   */
+  const cacheRate =
+    typeof d.cacheReadTokens === 'number' && typeof d.inputTokens === 'number' && d.inputTokens > 0
+      ? d.cacheReadTokens / d.inputTokens
+      : null
 
   return (
     <div
@@ -50,7 +60,7 @@ export function GroupDelegationNotice({
         onClick={() => setExpanded((value) => !value)}
         className="inline-flex max-w-full items-center justify-center gap-1.5 rounded-full px-2 py-0.5 text-[10.5px] leading-[16px] text-ink-faint transition-colors hover:bg-line/20 hover:text-ink-soft"
       >
-        <span className="shrink-0">{t('消息派发给')}</span>
+        <span className="shrink-0">{t('Delegated to')}</span>
         <span
           className={
             'flex h-4 w-4 shrink-0 items-center justify-center overflow-hidden rounded-full border ' +
@@ -69,6 +79,15 @@ export function GroupDelegationNotice({
         <span data-delegation-usage className="shrink-0 tabular-nums">
           · {tokens} ktokens
         </span>
+        {cacheRate !== null ? (
+          <span
+            data-delegation-cache={formatPercent(cacheRate)}
+            title={t('Dispatcher prompt cache hit rate')}
+            className="shrink-0 tabular-nums text-ink-faint/85"
+          >
+            · {t('cache {0}', formatPercent(cacheRate))}
+          </span>
+        ) : null}
         <ChevronDown
           size={11}
           aria-hidden="true"
@@ -82,7 +101,7 @@ export function GroupDelegationNotice({
           title={d.reply}
           className="max-w-[460px] whitespace-pre-wrap break-words text-center text-[11px] leading-relaxed text-ink-faint"
         >
-          {t('指派原因：{0}', d.reply)}
+          {t('Reason: {0}', d.reply)}
         </div>
       ) : null}
     </div>

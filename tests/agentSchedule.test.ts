@@ -50,8 +50,8 @@ describe('agentSchedule 参数校验与存储', () => {
     expect(ok.schedule?.mode).toBe('interval')
     expect(ok.schedule?.runs).toBe(0)
     expect(ok.schedule?.nextAt).toBe(now + 60 * 60_000)
-    expect(ok.summary).toContain('共 3 次')
-    expect(describeSchedule(ok.schedule!)).toContain('每 60 分钟启动一次')
+    expect(ok.summary).toContain('3 time(s)')
+    expect(describeSchedule(ok.schedule!)).toContain('every 60 minutes')
   })
 
   it('指定时间单次启动支持 date + time 或 at，过去时间拒绝', () => {
@@ -117,7 +117,7 @@ describe('agentSchedule 到点触发', () => {
     expect(injected).toHaveLength(1)
     expect(injected[0]!.conversationId).toBe('c1')
     expect(injected[0]!.text).toContain('检查今日计划')
-    expect(injected[0]!.mark).toBe('定时启动')
+    expect(injected[0]!.mark).toBe('Scheduled start')
     const afterFirst = getAgentSchedules('tutor')[0]!
     expect(afterFirst.runs).toBe(1)
     expect(afterFirst.status).toBe('active')
@@ -145,6 +145,6 @@ describe('agentSchedule 到点触发', () => {
     const res = tickAgentSchedules(now)
     expect(res.failed).toBe(1)
     expect(getAgentSchedules('tutor')[0]).toMatchObject({ status: 'cancelled', nextAt: null })
-    expect(getAgentSchedules('tutor')[0]?.lastError).toContain('不存在')
+    expect(getAgentSchedules('tutor')[0]?.lastError).toContain('no longer exists')
   })
 })

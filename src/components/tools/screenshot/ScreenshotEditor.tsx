@@ -135,9 +135,9 @@ export default function ScreenshotEditor({
       {/* Operation guidance before anything is selected */}
       {!selection && assets.isLoaded && (
         <div className="pointer-events-none absolute top-6 left-1/2 -translate-x-1/2 z-20 flex items-center gap-2 rounded-full border border-white/20 bg-black/85 px-4 py-1.5 text-xs text-white/95 shadow-2xl backdrop-blur-md">
-          <span>{t('单击选取窗口 · 拖拽自由框选 · 双击复制 · 右键退出')}</span>
+          <span>{t('Click a window · drag to select · double-click to copy · right-click to exit')}</span>
           <span className="text-white/40">|</span>
-          <span className="text-white/60">{t('Shift 换色 · 快捷键唤出')}</span>
+          <span className="text-white/60">{t('Shift to switch color · press the shortcut to open')}</span>
         </div>
       )}
 
@@ -194,7 +194,7 @@ export default function ScreenshotEditor({
               }
             }}
             onBlur={handleCommitEditing}
-            placeholder={editingTarget.type === 'arrowTail' ? t('输入箭头说明...') : t('输入文字...')}
+            placeholder={editingTarget.type === 'arrowTail' ? t('Enter arrow label...') : t('Enter text...')}
             style={{
               borderColor: activeColor,
               color: editingTarget.type === 'arrowTail' ? '#ffffff' : activeColor,
@@ -232,9 +232,9 @@ export default function ScreenshotEditor({
           </div>
 
           <div className="mt-1 border-t border-white/10 pt-0.5 flex w-full justify-between text-[8px] text-zinc-400">
-            <span>Shift 换模式</span>
+            <span>{t('Shift to switch mode')}</span>
             <span className={copiedNotice ? 'text-green-400 font-bold' : ''}>
-              {copiedNotice ? t('已复制!') : 'Ctrl+C 复制'}
+              {copiedNotice ? t('Copied!') : t('Ctrl+C to copy')}
             </span>
           </div>
         </div>

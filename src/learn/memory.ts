@@ -90,7 +90,7 @@ export function findMemory(
 /* ---------- Normalize ---------- */
 
 export function normalizeKeys(raw: unknown): string[] {
-  const list = Array.isArray(raw) ? raw : typeof raw === 'string' ? raw.split(/[,，、;；\n]/) : []
+  const list = Array.isArray(raw) ? raw : typeof raw === 'string' ? raw.split(/[,;\n]/) : []
   const out: string[] = []
   for (const item of list) {
     if (typeof item !== 'string') continue
@@ -106,7 +106,7 @@ export function normalizeTitle(raw: unknown, content: string): string {
   const title = typeof raw === 'string' ? raw.replace(/\s+/g, ' ').trim().slice(0, MEMORY_TITLE_MAX) : ''
   if (title) return title
   const firstLine = content.split('\n').find((line) => line.trim()) ?? ''
-  return firstLine.trim().slice(0, MEMORY_TITLE_MAX) || '未命名记忆'
+  return firstLine.trim().slice(0, MEMORY_TITLE_MAX) || 'Untitled memo'
 }
 
 export const normalizeContent = (raw: unknown): string =>
@@ -397,16 +397,16 @@ export function createMemoryOps(deps: MemoryDeps): MemoryOps {
         agentId: agent(),
         note:
           items.length === 0
-            ? '还没有记忆。这个 Agent 自己的跨目标记忆用 type:"long"；当前目标的过程与待办用 type:"work"。'
-            : '记忆不会自动出现在上下文里；需要时用 api.memory.get(uuid) 读全文。记忆只属于当前 Agent 实体。',
+            ? 'No memories yet. This Agent\'s cross-goal memories use type:"long"; notes and to-dos for the current goal use type:"work".'
+            : 'Memories do not appear in context automatically; use api.memory.get(uuid) to read the full entry when needed. Memories belong only to this Agent entity.',
         items: items.map((m) => memoryView(m, false)),
       }
     },
 
     get: (uuid) => {
-      if (!uuid) return { error: '要给出 uuid；先用 api.memory.list() 看有哪些记忆' }
+      if (!uuid) return { error: 'Provide a uuid; see api.memory.list() for available memories' }
       const hit = visible(uuid)
-      if (!hit) return { error: '没有这条记忆（uuid 对不上，或者它属于别的 Agent / 目标）：' + uuid + '。用 api.memory.list() 核对。' }
+      if (!hit) return { error: 'No such memory (uuid does not match, or it belongs to another Agent / goal): ' + uuid + '. Verify with api.memory.list().' }
       return memoryView(hit.item, true)
     },
 
@@ -416,13 +416,13 @@ export function createMemoryOps(deps: MemoryDeps): MemoryOps {
       if (!content) {
         return {
           error:
-            'api.memory.create 需要 content。写成 api.memory.create({ type, title, keys?, content })。' +
-            'type 只能是 "long"（本 Agent 跨目标）或 "work"（本 Agent 当前目标）。',
+            'api.memory.create needs content. Call api.memory.create({ type, title, keys?, content }). ' +
+            'type must be "long" (this Agent, cross-goal) or "work" (this Agent, current goal).',
         }
       }
       const type: MemoryType = p.type === 'long' ? 'long' : 'work'
       const goalId = goal()
-      if (type === 'work' && !goalId) return { error: '当前会话没有所属目标，工作记忆无处可放；跨目标请用 type:"long"' }
+      if (type === 'work' && !goalId) return { error: 'The current session has no owning goal; there is nowhere to store a work memory. Use type:"long" for cross-goal memories' }
       const store = createMemory(
         deps.getLatest(),
         {
@@ -448,14 +448,14 @@ export function createMemoryOps(deps: MemoryDeps): MemoryOps {
         count,
         note:
           type === 'long'
-            ? '已记为本 Agent 的长期记忆（本 Agent 所有目标可见，删除要显式确认）。共 ' + count + ' 条。'
-            : '已记为本 Agent 在当前目标的工作记忆（只有本 Agent 在当前目标读得到）。共 ' + count + ' 条。',
+            ? 'Saved as this Agent\'s long-term memory (visible across all of this Agent\'s goals; deletion requires explicit confirmation). Total: ' + count + '.'
+            : 'Saved as this Agent\'s work memory for the current goal (visible only to this Agent in the current goal). Total: ' + count + '.',
       }
     },
 
     update: (uuid, patch) => {
-      if (!uuid) return { error: '要给出要更新的 uuid' }
-      if (!visible(uuid)) return { error: '没有这条记忆：' + uuid + '。用 api.memory.list() 核对。' }
+      if (!uuid) return { error: 'Provide the uuid of the memory to update' }
+      if (!visible(uuid)) return { error: 'No such memory: ' + uuid + '. Verify with api.memory.list().' }
       const p = (patch ?? {}) as Record<string, unknown>
       const type = p.type === 'long' || p.type === 'work' ? p.type : undefined
       const next = updateMemory(deps.getLatest(), uuid, {
@@ -466,22 +466,22 @@ export function createMemoryOps(deps: MemoryDeps): MemoryOps {
         agentId: agent(),
         goalId: goal(),
       })
-      if (next === deps.getLatest()) return { error: '没有可更新的内容（正文不能为空）' }
+      if (next === deps.getLatest()) return { error: 'Nothing to update (the body must not be empty)' }
       deps.set(next)
-      return { ok: true, uuid, note: '已更新。' }
+      return { ok: true, uuid, note: 'Updated.' }
     },
 
     remove: (uuid, opts) => {
-      if (!uuid) return { error: '要给出要删除的 uuid' }
+      if (!uuid) return { error: 'Provide the uuid of the memory to delete' }
       const hit = findMemory(deps.getLatest(), uuid)
       const allowed = hit && hit.agentId === agent() && (hit.item.type === 'long' || hit.goalId === goal())
       if (!hit || !allowed) {
-        return { error: '没有这条记忆：' + uuid + '。用 api.memory.list() 核对。' }
+        return { error: 'No such memory: ' + uuid + '. Verify with api.memory.list().' }
       }
       if (hit.item.type === 'long' && !(opts && opts.confirm === true)) {
         return {
           error:
-            '长期记忆是跨目标的底账，不能随手删。确认要删就再调一次：' +
+            'Long-term memory is the cross-goal ledger and must not be deleted casually. To confirm deletion, call again: ' +
             'api.memory.delete(' + JSON.stringify(uuid) + ', { confirm: true })',
         }
       }

@@ -7,6 +7,7 @@ import QRCode from 'qrcode'
 import { getUserDataDir } from '../storage/userData'
 import { getLanIpList } from './netInfo'
 import { getMobileHtml } from './mobileHtml'
+import { t } from '../i18n'
 import type {
   LanDeviceInfo,
   LanRequestFileOptions,
@@ -204,7 +205,7 @@ class LanTransferServer {
     // Clear all pending intent requests
     for (const [, pending] of this.pendingRequests.entries()) {
       clearTimeout(pending.timer)
-      pending.resolve({ ok: false, error: '服务已停止' })
+      pending.resolve({ ok: false, error: t('The service has stopped') })
     }
     this.pendingRequests.clear()
 
@@ -248,13 +249,13 @@ class LanTransferServer {
       try {
         client.ws.send(JSON.stringify(msg))
       } catch (err) {
-        console.error('[LanServer] 发送保留意图失败:', err)
+        console.error('[LanServer] Failed to send retained intent:', err)
       }
     }
   }
 
   /** Cancel all retained / pending intent requests */
-  public cancelPendingRequests(reason = '用户已取消请求'): void {
+  public cancelPendingRequests(reason = t('The user canceled the request')): void {
     for (const [, pending] of this.pendingRequests.entries()) {
       clearTimeout(pending.timer)
       pending.resolve({ ok: false, error: reason })
@@ -271,7 +272,7 @@ class LanTransferServer {
 
     const onlineDevices = Array.from(this.devices.values())
     if (onlineDevices.length === 0 && !options.waitForDevice) {
-      return { ok: false, error: '当前没有手机设备连接，请先用手机扫码连接' }
+      return { ok: false, error: t('No phone device is connected. Scan the QR code with your phone first.') }
     }
 
     const requestId = 'req_' + Date.now() + '_' + Math.random().toString(36).slice(2, 8)
@@ -280,7 +281,7 @@ class LanTransferServer {
     return new Promise<LanRequestFileResult>((resolve, reject) => {
       const timer = setTimeout(() => {
         this.pendingRequests.delete(requestId)
-        resolve({ ok: false, error: '等待手机端上传超时' })
+        resolve({ ok: false, error: t('Timed out waiting for the phone to upload') })
       }, timeoutMs)
 
       this.pendingRequests.set(requestId, {
@@ -312,7 +313,7 @@ class LanTransferServer {
       if (sentCount === 0 && !options.waitForDevice) {
         clearTimeout(timer)
         this.pendingRequests.delete(requestId)
-        resolve({ ok: false, error: '目标设备未在线或无法发送消息' })
+        resolve({ ok: false, error: t('The target device is offline or the message could not be sent') })
       }
     })
   }
@@ -363,7 +364,7 @@ class LanTransferServer {
         return
       }
       res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' })
-      res.end('文件不存在')
+      res.end(t('The file does not exist'))
       return
     }
 
@@ -452,7 +453,7 @@ class LanTransferServer {
       res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' })
       res.end(JSON.stringify({ ok: true, file: uploadedFile }))
     } catch (err: unknown) {
-      console.error('[LanServer] 文件上传失败:', err)
+      console.error('[LanServer] File upload failed:', err)
       res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' })
       res.end(JSON.stringify({ ok: false, error: String(err) }))
     }
@@ -471,7 +472,7 @@ class LanTransferServer {
             currentDeviceId = msg.deviceId
             const devInfo: LanDeviceInfo = {
               id: msg.deviceId,
-              name: msg.deviceName || '移动设备',
+              name: msg.deviceName || t('Mobile device'),
               ip: clientIp.replace(/^.*:/, ''), // Strip the IPv6 prefix
               userAgent: msg.userAgent || '',
               joinedAt: Date.now(),
@@ -482,7 +483,7 @@ class LanTransferServer {
 
             const welcome: LanWsServerMessage = {
               type: 'device_welcome',
-              serverName: '归一 Unyra',
+              serverName: t('Unyra'),
               deviceId: msg.deviceId,
             }
             ws.send(JSON.stringify(welcome))
@@ -498,11 +499,11 @@ class LanTransferServer {
               const pending = this.pendingRequests.get(msg.requestId)!
               clearTimeout(pending.timer)
               this.pendingRequests.delete(msg.requestId)
-              pending.resolve({ ok: false, error: msg.reason || '移动端用户已取消上传' })
+              pending.resolve({ ok: false, error: msg.reason || t('The mobile user canceled the upload') })
             }
           }
         } catch (err) {
-          console.error('[LanServer] WS 消息解析异常:', err)
+          console.error('[LanServer] WS message parse error:', err)
         }
       })
 

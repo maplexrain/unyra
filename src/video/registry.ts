@@ -17,8 +17,8 @@ import type { VideoSource } from './types'
 /** Register a plugin's stream URL as a media-relay relay address (called before every playback) */
 export async function openRelayStream(source: VideoSource): Promise<string> {
   const stream = source.stream
-  if (!stream) throw new Error(t('这个来源没有可播放的流'))
-  if (stream.kind === 'file') throw new Error(t('本地文件流还没有接进播放通道'))
+  if (!stream) throw new Error(t('This source has no playable stream'))
+  if (stream.kind === 'file') throw new Error(t('Local file streams are not wired into the player yet'))
   const res = await native().video.openStream(stream.url, stream.headers)
   if (!res.ok) throw new Error(res.error)
   return res.relayUrl

@@ -10,5 +10,5 @@ export function examTabTitleFor(store: LearnStore, examId: string, _attemptId?: 
   const rec = examRecordOf(store, examId)
   if (!rec) return undefined
   if (rec.title.trim()) return rec.title
-  return t(toExam(store, rec).kind === 'openbook' ? '未命名开卷考试' : '未命名试卷')
+  return t(toExam(store, rec).kind === 'openbook' ? 'Untitled open-book exam' : 'Untitled exam')
 }

@@ -220,10 +220,10 @@ describe('视频重构与 Tab 键浮层、分段生成规范', () => {
     // 2. Top bar buttons are pure SVG (no text, no extra background or border)
     expect(code).not.toContain(">{t('插入时间戳')}<")
     expect(code).not.toContain(">{t('新建笔记')}<")
-    expect(code).toContain('title={t(\'返回笔记列表\')}')
-    expect(code).toContain('title={t(\'在光标处插入当前时间戳跳转链接\')}')
-    expect(code).toContain('title={t(\'新建笔记\')}')
-    expect(code).toContain('title={t(\'收起笔记 (双击 Shift)\')}')
+    expect(code).toContain('title={t(\'Back to notes list\')}')
+    expect(code).toContain('title={t(\'Insert timestamp link at cursor\')}')
+    expect(code).toContain('title={t(\'New note\')}')
+    expect(code).toContain('title={t(\'Collapse notes (double-tap Shift)\')}')
 
     // 3. The top-level list page supports inline renaming
     expect(code).toContain('onRenameNote')
@@ -248,7 +248,7 @@ describe('视频重构与 Tab 键浮层、分段生成规范', () => {
     expect(windowCode).toContain('data-no-drag onPointerDown={(e) => e.stopPropagation()}')
 
     // 3. Empty state supports one-click note creation
-    expect(windowCode).toContain('新建第一份笔记')
+    expect(windowCode).toContain("t('Create first note')")
 
     // 4. VideoStudyTab supports instant second-level page switch via activeEditingNote
     expect(tabCode).toContain('activeEditingNote')
@@ -309,8 +309,8 @@ describe('视频重构与 Tab 键浮层、分段生成规范', () => {
 
     // 1. VideoStudySidebar renders the re-chapter button
     expect(sidebarCode).toContain('onRunChapters(true)')
-    expect(sidebarCode).toContain('重新分段')
-    expect(sidebarCode).toContain('重新生成 AI 视频分段')
+    expect(sidebarCode).toContain("t('Re-segment')")
+    expect(sidebarCode).toContain("t('Regenerate AI video chapters')")
     expect(sidebarCode).toContain('RotateCcw')
 
     // 2. useVideoStudy supports force to regenerate unconditionally, bypassing the existing-chapter check

@@ -20,14 +20,14 @@ function CloseBehaviorForm() {
 
 registerSettingModule({
   id: 'window.closeBehavior',
-  title: '窗口关闭行为',
-  description: '点击关闭按钮时的行为：每次询问、直接关闭程序，或最小化到系统托盘继续后台运行。',
+  title: 'Window close behavior',
+  description: 'What happens when clicking close: ask every time, quit directly, or minimize to tray and keep running.',
   fields: [
     {
       key: 'behavior',
       type: 'select',
-      label: '关闭窗口时',
-      description: '关闭主窗口时的处理方式',
+      label: 'When closing the window',
+      description: 'How closing the main window is handled',
       options: CLOSE_BEHAVIORS.map((m) => ({ value: m, label: CLOSE_BEHAVIOR_LABEL[m] })),
     },
   ],
@@ -35,10 +35,10 @@ registerSettingModule({
   set: async (patch) => {
     const value = patch.behavior
     if (typeof value !== 'string' || !CLOSE_BEHAVIORS.includes(value as CloseBehavior)) {
-      return { ok: false, error: 'behavior 必须是 ask / close / tray 之一' }
+      return { ok: false, error: 'behavior must be ask, close, or tray' }
     }
     const next = await setCloseBehavior(value as CloseBehavior)
-    if (next !== value) return { ok: false, error: '当前环境无法修改窗口关闭行为' }
+    if (next !== value) return { ok: false, error: 'Window close behavior cannot be changed in this environment' }
     return { ok: true }
   },
   form: CloseBehaviorForm,

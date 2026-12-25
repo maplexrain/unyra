@@ -145,7 +145,7 @@ function headingLevelOf(chunk: string): number {
   const style = /<w:pStyle\s+w:val="([^"]+)"/i.exec(chunk)?.[1]?.trim() ?? ''
   const heading = /^heading\s*([1-6])$/i.exec(style) ?? /^([1-6])$/.exec(style)
   if (heading) return Number(heading[1])
-  if (/^(title|标题)$/i.test(style)) return 1
+  if (/^title$/i.test(style)) return 1
   return 0
 }
 
@@ -198,7 +198,7 @@ function paragraphsToMarkdown(xml: string): string {
       blocks.push(`${'#'.repeat(level)} ${text.replace(/\n+/g, ' ')}`)
       continue
     }
-    if (/<w:pStyle\s+w:val="(?:Quote|IntenseQuote|引用)"/i.test(chunk)) {
+    if (/<w:pStyle\s+w:val="(?:Quote|IntenseQuote)"/i.test(chunk)) {
       blocks.push(
         text
           .split('\n')

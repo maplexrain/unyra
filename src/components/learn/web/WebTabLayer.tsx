@@ -1,4 +1,4 @@
-import { useMemo, useState, useEffect, useRef } from 'react'
+import { useMemo, useState, useEffect, useRef, useSyncExternalStore } from 'react'
 import type { WebviewTag } from 'electron'
 import { Loader2 } from 'lucide-react'
 import type { LearnTab, TabRef, WebTabMeta, Annotation } from '../../../learn/types'
@@ -7,6 +7,10 @@ import { buildApplyPureModeScript } from '../../../learn/web/guestPureMode'
 import { buildInspectElementPickerScript } from '../../../learn/web/guestInspectPicker'
 import { t } from '../../../i18n'
 import { webviewOf } from '../../../learn/web/webviewRegistry'
+import {
+  embeddedWebPagesSnapshot,
+  subscribeEmbeddedWebPages,
+} from '../../../learn/web/embeddedWebPages'
 import WebToolbar from './WebAddressBar'
 import WebPage, { type BoundWebNode, type WebNodeAutoPatch } from './WebPage'
 import { useGuestInputBridge } from './useGuestInputBridge'
@@ -111,6 +115,19 @@ export default function WebTabLayer({
   }, [activeId, tabs])
 
   const active = tabs.find((x) => x.id === activeId) ?? null
+
+  /*
+   * Pages the agent opened are posted into the conversation as messages; the message card hosts
+   * their guest (it registers the same tab id in the webview registry). Mounting a second guest
+   * here would silently steal the registry entry and leave the visible card frozen, so the
+   * document area skips them while a card is showing the page.
+   */
+  const embeddedPages = useSyncExternalStore(subscribeEmbeddedWebPages, embeddedWebPagesSnapshot)
+  const embeddedTabIds = useMemo(() => {
+    const set = new Set<string>()
+    for (const page of embeddedPages) if (page.tabId) set.add(page.tabId)
+    return set
+  }, [embeddedPages])
   /**
    * Tab → the card behind it: `fileNodeId` is 'this tab is the page of the node',
    * `cacheNodeId` is 'also write the body snapshot into this card' (after right-click
@@ -177,15 +194,15 @@ export default function WebTabLayer({
           if (pickMode === 'blacklist') {
             const next = activeBlacklist.includes(sel) ? activeBlacklist : [...activeBlacklist, sel]
             handleUpdateFilterConfig(activeWhitelist, next)
-            showToast(t('已将元素加入黑名单隐藏: {0}', sel))
+            showToast(t('Added element to blacklist: {0}', sel))
           } else {
             const next = activeWhitelist.includes(sel) ? activeWhitelist : [...activeWhitelist, sel]
             handleUpdateFilterConfig(next, activeBlacklist)
-            showToast(t('已将元素加入白名单显示: {0}', sel))
+            showToast(t('Added element to whitelist: {0}', sel))
           }
         }
       } catch (e) {
-        console.warn('[web] 元素拾取失败:', e)
+        console.warn('[web] Element pick failed:', e)
       }
     })
   }
@@ -306,6 +323,7 @@ export default function WebTabLayer({
       )}
       <div className="relative min-h-0 flex-1">
         {tabs.map((tab) => {
+          if (embeddedTabIds.has(tab.id)) return null
           const isMounted =
             tab.ref.owner === 'agent' || tab.id === activeId || mountedIds.includes(tab.id)
           if (!isMounted) return null

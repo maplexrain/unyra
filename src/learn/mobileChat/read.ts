@@ -50,7 +50,7 @@ export function groupTitleOf(goal: GoalRecord | undefined, goalId: string): stri
   const custom = getGroupName(goalId).trim()
   if (custom) return custom
   const title = goal?.title?.trim()
-  return title || t('群聊')
+  return title || t('Group')
 }
 
 function compactPreview(text: string): string {
@@ -58,8 +58,8 @@ function compactPreview(text: string): string {
 }
 
 function previewOfMessage(m: LinkChatMessage): string {
-  const prefix = m.kind === 'setting' ? `[${t('设置变更')}] ` : m.kind === 'ask' ? `[${t('需要确认')}] ` : m.kind === 'delivery' ? `[${t('工作交付')}] ` : ''
-  const body = m.text || m.title || (m.images?.length ? `[${t('图片')}]` : m.files?.length ? `[${t('文件')}]` : '')
+  const prefix = m.kind === 'setting' ? `[${t('Setting changed')}] ` : m.kind === 'ask' ? `[${t('Needs confirmation')}] ` : m.kind === 'delivery' ? `[${t('Work delivery')}] ` : ''
+  const body = m.text || m.title || (m.images?.length ? `[${t('Image')}]` : m.files?.length ? `[${t('File')}]` : '')
   return compactPreview(prefix + body)
 }
 
@@ -124,7 +124,7 @@ function lastGroupPreview(messages: ChannelMessage[], agents: readonly MobileAge
     if (!m.text.trim() && !m.attachments?.images?.length && !m.attachments?.files?.length && !m.ask && !m.setting) continue
     const formatted = formatChannelMessage('', m, agents)
     ts = m.ts
-    const sender = m.from.kind === 'user' ? t('我') : memberNameOf(agents, m.from.id, m.from.name) || t('未知成员')
+    const sender = m.from.kind === 'user' ? t('Me') : memberNameOf(agents, m.from.id, m.from.name) || t('Unknown member')
     return { preview: previewOfMessage(formatted), sender, ts, count }
   }
   if (count) ts = messages[messages.length - 1]!.ts
@@ -132,7 +132,7 @@ function lastGroupPreview(messages: ChannelMessage[], agents: readonly MobileAge
 }
 
 function privateTitle(roleId: string, agents: readonly MobileAgentMember[]): string {
-  return memberNameOf(agents, roleId) || t('未知成员')
+  return memberNameOf(agents, roleId) || t('Unknown member')
 }
 
 function goalRunning(store: LearnStore, goalId: string): boolean {
@@ -154,7 +154,7 @@ export function buildChatList(store: LearnStore, goalId?: string | null): LinkCh
   const memberAvatarIds = agents.slice(0, 4).map((a) => a.avatarId).filter(Boolean)
 
   for (const goal of goals) {
-    const goalTitle = goal.title?.trim() || t('未命名目标')
+    const goalTitle = goal.title?.trim() || t('Untitled goal')
     const groupMessages = groupMessagesOf(goal.id)
     const last = lastGroupPreview(groupMessages, agents)
     out.push({
@@ -165,7 +165,7 @@ export function buildChatList(store: LearnStore, goalId?: string | null): LinkCh
       goalTitle,
       ...(memberAvatarIds.length ? { memberAvatarIds } : {}),
       memberCount: agents.length,
-      preview: last.preview || t('还没有群消息，发一条消息调度 Agent 团队'),
+      preview: last.preview || t('No group messages yet — send one to dispatch the agent team'),
       ...(last.sender && last.preview ? { previewSender: last.sender } : {}),
       lastMessageAt: last.ts || 0,
       messageCount: last.count,
@@ -200,7 +200,7 @@ export function buildChatList(store: LearnStore, goalId?: string | null): LinkCh
         roleId,
         conversationId,
         ...(member?.avatarId ? { avatarId: member.avatarId } : {}),
-        preview: lastMsg ? previewOfMessage(lastMsg) : t('还没有消息，打个招呼吧'),
+        preview: lastMsg ? previewOfMessage(lastMsg) : t('No messages yet — say hello'),
         ...(lastMsg && lastMsg.sender !== 'user' ? { previewSender: lastMsg.senderName } : {}),
         lastMessageAt: lastMsg?.ts ?? 0,
         messageCount,
@@ -283,7 +283,7 @@ export function buildThread(
   const runtime = getMobileAgentRuntime()
 
   if (!parsed) {
-    return { chatId, kind: 'private', title: t('未知会话'), messages: [], running: false, updatedAt: 0, hasMore: false }
+    return { chatId, kind: 'private', title: t('Unknown chat'), messages: [], running: false, updatedAt: 0, hasMore: false }
   }
 
   if (parsed.kind === 'group') {

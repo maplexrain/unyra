@@ -153,7 +153,7 @@ export function newGlossId(): string {
 export function guessGlossKind(term: string): GlossKind {
   const flat = term.replace(/\s+/g, ' ').trim()
   if (!flat) return 'word'
-  if (/[。！？；!?;，,]/.test(flat)) return 'sentence'
+  if (/[.!?;,!]/.test(flat)) return 'sentence'
   return flat.length > 12 ? 'sentence' : 'word'
 }
 

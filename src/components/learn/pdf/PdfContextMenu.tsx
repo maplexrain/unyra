@@ -116,7 +116,7 @@ export function PdfContextMenu({
           className={MENU_ITEM + ' text-ink hover:bg-line/60'}
         >
           <Copy size={13} className="shrink-0 text-ink-soft" />
-          {t('复制')}
+          {t('Copy')}
         </button>
       )}
 
@@ -130,7 +130,7 @@ export function PdfContextMenu({
         className={MENU_ITEM + ' text-ink hover:bg-line/60'}
       >
         <FolderPlus size={13} className="shrink-0 text-seal" />
-        {t('创建节点')}
+        {t('Create node')}
       </button>
 
       <span aria-hidden="true" className="my-1 block h-px bg-line" />
@@ -145,7 +145,7 @@ export function PdfContextMenu({
           className={MENU_ITEM + ` text-ink hover:bg-line/60 ${ocrOpen ? 'bg-line/50' : ''}`}
         >
           <ScanSearch size={13} className="shrink-0 text-ink-soft" />
-          {t('OCR 与文字层')}
+          {t('OCR and text layer')}
           <ChevronRight size={13} className="ml-auto shrink-0 text-ink-faint" />
         </button>
 
@@ -165,7 +165,7 @@ export function PdfContextMenu({
               className={MENU_ITEM + ' text-ink hover:bg-line/60'}
             >
               <ScanSearch size={13} className="shrink-0 text-ink-soft" />
-              {t('查看本页 OCR 识别详情')}
+              {t('Inspect OCR result of this page')}
             </button>
             <button
               type="button"
@@ -177,7 +177,7 @@ export function PdfContextMenu({
               className={MENU_ITEM + ' text-ink hover:bg-line/60'}
             >
               <Tags size={13} className="shrink-0 text-ink-soft" />
-              {showOcrText ? t('隐藏挂贴文字') : t('显示挂贴文字（对齐调试）')}
+              {showOcrText ? t('Hide attached text') : t('Show attached text (alignment debug)')}
             </button>
             <span aria-hidden="true" className="my-1 block h-px bg-line" />
             <button
@@ -190,7 +190,7 @@ export function PdfContextMenu({
               className={MENU_ITEM + ' text-ink hover:bg-line/60'}
             >
               <Eraser size={13} className="shrink-0 text-ink-soft" />
-              {t('清除本文档 OCR 缓存')}
+              {t('Clear the OCR cache of this document')}
             </button>
           </div>
         )}

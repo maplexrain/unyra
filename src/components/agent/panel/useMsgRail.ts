@@ -119,7 +119,7 @@ export function useMsgRail(
       if (!el) continue
       rows.push({
         id: m.id,
-        text: m.hidden ? t(m.mark ?? '导师动作') : messagePreview(m),
+        text: m.hidden ? t(m.mark ?? 'Tutor action') : messagePreview(m),
         top: el.getBoundingClientRect().top - boxTop + box.scrollTop,
       })
     }

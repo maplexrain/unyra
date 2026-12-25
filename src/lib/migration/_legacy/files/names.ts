@@ -4,9 +4,6 @@
 import { NOTES_SUFFIX } from '../layout'
 import { sanitizeSegment } from '../segments'
 
-/** Suffix for legacy-layout note documents (`{node}.笔记.md`). Only used to read back old data; no longer written */
-export const LEGACY_NOTE_SUFFIX = '.笔记'
-
 /**
  * Filename for a teaching document in that directory (`{node}.md`).
  *

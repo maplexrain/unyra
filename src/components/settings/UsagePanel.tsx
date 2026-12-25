@@ -37,14 +37,14 @@ import { t } from '../../i18n'
 
 /** Display name for a purpose (the ledger stores the key; the human-readable name lives here) */
 const PURPOSE_LABEL: Record<UsagePurpose, string> = {
-  chat: '导师对话',
-  guard: '专注守卫',
-  title: '会话标题',
-  annotate: '注解释义',
-  exam: '试卷',
-  test: '连接测试',
-  translate: '双语翻译',
-  other: '其他',
+  chat: 'Tutor chat',
+  guard: 'Focus guard',
+  title: 'Conversation titles',
+  annotate: 'Annotations & glosses',
+  exam: 'Exam',
+  test: 'Connection tests',
+  translate: 'Bilingual translation',
+  other: 'Other',
 }
 
 /** Theme color for the purpose tag (adapted to theme.css semantic colors) */
@@ -73,7 +73,7 @@ const PURPOSE_COLOR: Record<UsagePurpose, string> = {
 
 /** Time-range granularity and zero-filled days for the daily chart (null = 'all', only days with data are drawn) */
 type Range = 'today' | '7d' | '30d' | 'all'
-const RANGE_LABEL: Record<Range, string> = { today: '今天', '7d': '近 7 天', '30d': '近 30 天', all: '全部' }
+const RANGE_LABEL: Record<Range, string> = { today: 'Today', '7d': 'Last 7 days', '30d': 'Last 30 days', all: 'All' }
 const RANGE_DAYS: Record<Range, number | null> = { today: 1, '7d': 7, '30d': 30, all: null }
 
 /** 'Today' = from local-midnight; 'last N days' counts N days back including today (same zero-fill definition as the daily chart) */
@@ -216,9 +216,9 @@ export default function UsagePanel() {
         <div className="flex h-14 w-14 items-center justify-center rounded-2xl border border-line bg-card/60 shadow-xs">
           <Coins size={26} className="text-seal/60" />
         </div>
-        <p className="text-[13.5px] font-medium text-ink-strong">{t('还没有用量记录')}</p>
+        <p className="text-[13.5px] font-medium text-ink-strong">{t('No usage recorded yet')}</p>
         <p className="max-w-[420px] text-[11.5px] leading-relaxed text-ink-faint">
-          {t('从这一版开始，每次 AI 请求的 token 数、缓存命中率与耗时都会记在这里（跟着当前用户走）。')}
+          {t('From this version on, every AI request logs its tokens, cache hit rate and duration here (tracked per user).')}
         </p>
       </div>
     )
@@ -255,7 +255,7 @@ export default function UsagePanel() {
             onChange={(e) => pickProvider(e.target.value)}
             className="h-7.5 max-w-[150px] rounded-lg border border-line bg-paper/90 px-2.5 text-[11.5px] text-ink outline-none transition-all hover:border-line-strong focus:border-seal/60"
           >
-            <option value="">{t('全部提供商')}</option>
+            <option value="">{t('All providers')}</option>
             {providers.map(([id, label]) => (
               <option key={id} value={id}>
                 {label}
@@ -269,7 +269,7 @@ export default function UsagePanel() {
             onChange={(e) => pickModel(e.target.value)}
             className="h-7.5 max-w-[180px] rounded-lg border border-line bg-paper/90 px-2.5 text-[11.5px] text-ink outline-none transition-all hover:border-line-strong focus:border-seal/60"
           >
-            <option value="">{t('全部模型')}</option>
+            <option value="">{t('All models')}</option>
             {models.map((m) => (
               <option key={m} value={m}>
                 {m}
@@ -283,7 +283,7 @@ export default function UsagePanel() {
             onChange={(e) => pickPurpose(e.target.value as '' | UsagePurpose)}
             className="h-7.5 max-w-[130px] rounded-lg border border-line bg-paper/90 px-2.5 text-[11.5px] text-ink outline-none transition-all hover:border-line-strong focus:border-seal/60"
           >
-            <option value="">{t('全部用途')}</option>
+            <option value="">{t('All purposes')}</option>
             {(Object.keys(PURPOSE_LABEL) as UsagePurpose[]).map((p) => (
               <option key={p} value={p}>
                 {t(PURPOSE_LABEL[p])}
@@ -310,13 +310,13 @@ export default function UsagePanel() {
             }
           >
             <Trash2 size={12} className={confirmClear ? 'animate-pulse' : ''} />
-            {confirmClear ? t('再点一次确认清空') : t('清空记录')}
+            {confirmClear ? t('Click again to confirm') : t('Clear records')}
           </button>
         </header>
 
         {recent.length === 0 && records.length > 0 ? (
           <div className="flex min-h-0 flex-1 items-center justify-center text-[13px] text-ink-faint">
-            {t('这个过滤条件下没有请求')}
+            {t('No requests match these filters')}
           </div>
         ) : (
           <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-6 py-5">
@@ -325,30 +325,30 @@ export default function UsagePanel() {
               <Stat
                 icon={<Layers size={16} className="text-seal" />}
                 iconBg="bg-seal/10"
-                label={t('请求数')}
+                label={t('Requests')}
                 value={totals.requests.toLocaleString()}
-                sub={totals.estimated > 0 ? t('{0} 条为估算', totals.estimated) : undefined}
+                sub={totals.estimated > 0 ? t('{0} estimated', totals.estimated) : undefined}
               />
               <Stat
                 icon={<Coins size={16} className="text-amber-500 dark:text-amber-400" />}
                 iconBg="bg-amber-500/10"
-                label={t('总 token')}
+                label={t('Total tokens')}
                 value={fmtTok(totals.tokens)}
-                sub={t('输入 {0} · 输出 {1}', fmtTok(totals.input), fmtTok(totals.output))}
+                sub={t('Input {0} · Output {1}', fmtTok(totals.input), fmtTok(totals.output))}
               />
               <Stat
                 icon={<Zap size={16} className="text-emerald-500 dark:text-emerald-400" />}
                 iconBg="bg-emerald-500/10"
-                label={t('缓存命中率')}
+                label={t('Cache hit rate')}
                 value={fmtPct(totals.hitRate)}
                 sub={`${fmtTok(totals.cacheRead)} / ${fmtTok(totals.input)}`}
               />
               <Stat
                 icon={<Clock size={16} className="text-sky-500 dark:text-sky-400" />}
                 iconBg="bg-sky-500/10"
-                label={t('总耗时')}
+                label={t('Total time')}
                 value={fmtMs(totals.ms)}
-                sub={totals.requests ? t('平均 {0}', fmtMs(totals.ms / totals.requests)) : undefined}
+                sub={totals.requests ? t('avg. {0}', fmtMs(totals.ms / totals.requests)) : undefined}
               />
             </div>
 
@@ -357,12 +357,12 @@ export default function UsagePanel() {
               <header className="mb-3.5 flex flex-wrap items-center justify-between gap-3">
                 <div className="flex items-center gap-2">
                   <Activity size={15} className="text-seal" />
-                  <h3 className="text-[13px] font-semibold text-ink-strong">{t('每日用量')}</h3>
+                  <h3 className="text-[13px] font-semibold text-ink-strong">{t('Daily usage')}</h3>
                 </div>
                 <div className="flex items-center gap-3">
-                  <Legend color="#10b981" label={t('缓存命中')} />
-                  <Legend color="#98928a" label={t('新算输入')} />
-                  <Legend color="seal" label={t('输出')} />
+                  <Legend color="#10b981" label={t('Cache hit')} />
+                  <Legend color="#98928a" label={t('Fresh input')} />
+                  <Legend color="seal" label={t('Output')} />
                 </div>
               </header>
               <DayChart buckets={buckets} />
@@ -374,7 +374,7 @@ export default function UsagePanel() {
               <section className="rounded-2xl border border-line bg-card/80 p-4.5 shadow-2xs">
                 <div className="flex items-center gap-2 mb-3">
                   <Cpu size={15} className="text-seal" />
-                  <h3 className="text-[13px] font-semibold text-ink-strong">{t('按模型')}</h3>
+                  <h3 className="text-[13px] font-semibold text-ink-strong">{t('By model')}</h3>
                 </div>
                 <div className="flex flex-col gap-2">
                   {topModels.slice(0, 8).map((r) => {
@@ -384,7 +384,7 @@ export default function UsagePanel() {
                       <button
                         key={r.providerId + ':' + r.model}
                         type="button"
-                        title={t('点按只看这个模型，再点一次取消')}
+                        title={t('Click to show only this model; click again to clear')}
                         onClick={() => pickModel(isPicked ? '' : r.model)}
                         className={`group flex items-center gap-2.5 rounded-lg px-2 py-1.5 text-left transition-all ${
                           isPicked
@@ -424,7 +424,7 @@ export default function UsagePanel() {
               <section className="rounded-2xl border border-line bg-card/80 p-4.5 shadow-2xs">
                 <div className="flex items-center gap-2 mb-3">
                   <Sparkles size={15} className="text-seal" />
-                  <h3 className="text-[13px] font-semibold text-ink-strong">{t('按用途')}</h3>
+                  <h3 className="text-[13px] font-semibold text-ink-strong">{t('By purpose')}</h3>
                 </div>
                 <div className="flex flex-col gap-2">
                   {purposes.map((p) => {
@@ -460,7 +460,7 @@ export default function UsagePanel() {
             {/* Model detail table */}
             <section className="shrink-0 overflow-hidden rounded-2xl border border-line bg-card/80 shadow-2xs">
               <header className="border-b border-line/70 bg-card/50 px-4.5 py-3">
-                <h3 className="text-[13px] font-semibold text-ink-strong">{t('模型明细')}</h3>
+                <h3 className="text-[13px] font-semibold text-ink-strong">{t('Model breakdown')}</h3>
               </header>
               <div className="overflow-x-auto p-1.5">
                 <table className="w-full min-w-[580px] border-collapse text-[12px]">
@@ -515,17 +515,17 @@ export default function UsagePanel() {
             <section className="shrink-0 overflow-hidden rounded-2xl border border-line bg-card/80 shadow-2xs">
               <header className="flex flex-wrap items-center justify-between gap-2 border-b border-line/70 bg-card/50 px-4.5 py-3">
                 <div className="flex items-center gap-2">
-                  <h3 className="text-[13px] font-semibold text-ink-strong">{t('最近请求')}</h3>
+                  <h3 className="text-[13px] font-semibold text-ink-strong">{t('Recent requests')}</h3>
                   <span className="rounded-full border border-line/60 bg-paper/60 px-2 py-0.5 text-[10.5px] font-medium tabular-nums text-ink-soft">
-                    {t('共 {0} 条', totalRecent)}
+                    {t('{0} in total', totalRecent)}
                   </span>
                   <span className="text-[10.5px] text-ink-faint">
-                    {t('（每页 {0} 条，新的在前）', PAGE_SIZE)}
+                    {t('({0} per page, newest first)', PAGE_SIZE)}
                   </span>
                 </div>
                 {totalPages > 1 && (
                   <div className="flex items-center gap-1.5 text-[11px] tabular-nums text-ink-faint">
-                    <span>{t('第 {0} / {1} 页', currentPage, totalPages)}</span>
+                    <span>{t('Page {0} of {1}', currentPage, totalPages)}</span>
                   </div>
                 )}
               </header>
@@ -534,13 +534,13 @@ export default function UsagePanel() {
                 <table className="w-full min-w-[620px] border-collapse text-[12px]">
                   <thead>
                     <tr className="border-b border-line text-left text-[11px] text-ink-faint font-medium">
-                      <th className="py-2 pl-4 pr-3">{t('时间')}</th>
-                      <th className="py-2 pr-3">{t('用途')}</th>
-                      <th className="py-2 pr-3">{t('模型')}</th>
-                      <th className="py-2 pr-3">{t('输入')}</th>
-                      <th className="py-2 pr-3">{t('输出')}</th>
-                      <th className="py-2 pr-3">{t('缓存')}</th>
-                      <th className="py-2 pr-4 text-right">{t('耗时')}</th>
+                      <th className="py-2 pl-4 pr-3">{t('Time')}</th>
+                      <th className="py-2 pr-3">{t('Purpose')}</th>
+                      <th className="py-2 pr-3">{t('Model')}</th>
+                      <th className="py-2 pr-3">{t('Input')}</th>
+                      <th className="py-2 pr-3">{t('Output')}</th>
+                      <th className="py-2 pr-3">{t('Cache')}</th>
+                      <th className="py-2 pr-4 text-right">{t('Time')}</th>
                     </tr>
                   </thead>
                   <tbody className="tabular-nums">
@@ -568,13 +568,13 @@ export default function UsagePanel() {
 
 /** Header text collected here: sort keys and display-only columns like 'Total' share one table */
 const SORT_LABEL: Record<ModelSortKey, string> = {
-  model: '模型',
-  requests: '请求数',
-  input: '输入',
-  output: '输出',
-  tokens: '总计',
-  hitRate: '命中率',
-  ms: '平均耗时',
+  model: 'Model',
+  requests: 'Requests',
+  input: 'Input',
+  output: 'Output',
+  tokens: 'Total',
+  hitRate: 'Hit rate',
+  ms: 'Avg. time',
 }
 
 function Stat({
@@ -644,7 +644,7 @@ function DayChart({ buckets }: { buckets: DayBucket[] }) {
             <div key={b.day} className="flex min-w-0 max-w-[48px] flex-1 flex-col">
               <div
                 className="group flex h-40 cursor-default items-end rounded-t-sm transition-all hover:bg-line/20"
-                title={t('{0} · 输入 {1}（缓存 {2}）· 输出 {3}',
+                title={t('{0} · Input {1} (Cache {2}) · Output {3}',
                   fmtDay(b.day),
                   fmtTok(b.cacheRead + b.inputFresh),
                   fmtTok(b.cacheRead),
@@ -689,7 +689,7 @@ function RecentRow({ r }: { r: UsageRecord }) {
       <td className="py-2.5 pr-3 font-mono text-[11.5px] text-ink-soft">
         {fmtTok(r.input)}
         {r.estimated && (
-          <span className="ml-0.5 cursor-help text-ink-faint" title={t('本地估算 token')}>
+          <span className="ml-0.5 cursor-help text-ink-faint" title={t('Locally estimated tokens')}>
             ≈
           </span>
         )}
@@ -730,7 +730,7 @@ function Pagination({ page, totalPages, totalItems, pageSize, onChange }: Pagina
   return (
     <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line/60 bg-card/40 px-4.5 py-3">
       <div className="text-[11.5px] tabular-nums font-mono text-ink-faint">
-        {t('显示第 {0} - {1} 条，共 {2} 条', startItem, endItem, totalItems)}
+        {t('Showing {0}-{1} of {2}', startItem, endItem, totalItems)}
       </div>
 
       {totalPages > 1 && (
@@ -740,10 +740,10 @@ function Pagination({ page, totalPages, totalItems, pageSize, onChange }: Pagina
             disabled={page <= 1}
             onClick={() => onChange(page - 1)}
             className="flex h-7 items-center gap-1 rounded-lg border border-line bg-card px-2.5 text-[11.5px] text-ink-soft transition hover:border-line-strong hover:bg-line/40 hover:text-ink disabled:pointer-events-none disabled:opacity-35"
-            title={t('上一页')}
+            title={t('Previous page')}
           >
             <ChevronLeft size={13} />
-            <span>{t('上一页')}</span>
+            <span>{t('Previous page')}</span>
           </button>
 
           {pageNumbers.map((p, idx) =>
@@ -775,15 +775,15 @@ function Pagination({ page, totalPages, totalItems, pageSize, onChange }: Pagina
             disabled={page >= totalPages}
             onClick={() => onChange(page + 1)}
             className="flex h-7 items-center gap-1 rounded-lg border border-line bg-card px-2.5 text-[11.5px] text-ink-soft transition hover:border-line-strong hover:bg-line/40 hover:text-ink disabled:pointer-events-none disabled:opacity-35"
-            title={t('下一页')}
+            title={t('Next page')}
           >
-            <span>{t('下一页')}</span>
+            <span>{t('Next page')}</span>
             <ChevronRight size={13} />
           </button>
 
           {totalPages > 7 && (
             <div className="ml-1.5 flex items-center gap-1 text-[11.5px] text-ink-faint">
-              <span>{t('前往')}</span>
+              <span>{t('Go to')}</span>
               <input
                 type="text"
                 inputMode="numeric"
@@ -796,7 +796,7 @@ function Pagination({ page, totalPages, totalItems, pageSize, onChange }: Pagina
                 placeholder={String(page)}
                 className="h-7 w-11 rounded-lg border border-line bg-card px-1 text-center text-[11.5px] tabular-nums font-mono text-ink outline-none transition focus:border-seal"
               />
-              <span>{t('页')}</span>
+              <span>{t('page')}</span>
             </div>
           )}
         </div>

@@ -31,7 +31,7 @@ export interface PromptModule {
 export const PROMPT_MODULES: PromptModule[] = [
   {
     key: 'rich-animation',
-    title: '富媒体动画写法',
+    title: 'Rich media animation',
     text: `Rich-media animation (built-in document animations, SVG SMIL, and inline CSS animations). Keep motion restrained: at most one or two per screen, serving explanation itself, never decorative noise.
 - Use the four built-ins first (write them as utility classes in body text): animate-doc-fade, animate-doc-rise, animate-doc-grow (with origin-bottom, grows and fades in from small), animate-doc-draw (with pathLength="1" and stroke-dasharray="1" for line growth). Ninety percent of "you need motion to understand it" cases are covered by these four.
 - Inline SVG animation (use SMIL for processes that need motion to be understood: wave propagation, vector rotation, limit approximation): <animate>, <animateTransform>, <animateMotion>, <set> are available; add repeatCount="indefinite" to loop:
@@ -47,7 +47,7 @@ export const PROMPT_MODULES: PromptModule[] = [
   },
   {
     key: 'doc-html',
-    title: '文档排版与视觉呈现',
+    title: 'Document layout and visual presentation',
     text: `## Document layout and visual presentation (teaching handout layout and component spec)
 
 > A document with only headings and paragraphs is not a handout (the renderer only gives bare tags fallback styling). Every teaching document should include at least 3–4 structured visual components (using \`\`\`component fences, supplemented by native tables and formulas). Charts, function plots, AIQA, video collections, source quotes, and PISC are built into the component catalog — check \`api.design.component.list/get\` before writing; never hand-write elaborate inline SVG or native HTML charts.
@@ -87,7 +87,7 @@ export function promptModuleMessage(mod: PromptModule, uuid: string, at: number)
     parts: [{ type: 'text', text: mod.text }],
     ts: at,
     hidden: true,
-    mark: t('提示词模块 · {0}', t(mod.title)),
+    mark: t('Prompt module · {0}', t(mod.title)),
     promptModule: mod.key,
     inject: 'prompt',
   }
@@ -125,13 +125,13 @@ export function missingPromptModules(messages: ConversationMessage[], keys: stri
  * learn/workflows's workflowModules).
  */
 export function promptModuleTitleOf(key: string): string | null {
-  if (key.startsWith('wf:')) return '工作流规程'
+  if (key.startsWith('wf:')) return 'Workflow procedure'
   return PROMPT_MODULES.find((m) => m.key === key)?.title ?? null
 }
 
 /** Fetch one module's full text (throws when not found) */
 export function moduleTextOf(key: string): string {
   const mod = PROMPT_MODULES.find((m) => m.key === key)
-  if (!mod) throw new Error('未知的提示词模块：' + key)
+  if (!mod) throw new Error('Unknown prompt module: ' + key)
   return mod.text
 }

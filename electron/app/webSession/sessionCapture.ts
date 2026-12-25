@@ -92,10 +92,10 @@ function okResult(img: NativeImage): WebCaptureResult {
 export function registerCaptureIpc(): void {
   rpcMain.handle('web:capture', async (_e, wcId: unknown, rect: unknown): Promise<WebCaptureResult> => {
     if (typeof wcId !== 'number' || !Number.isInteger(wcId) || wcId <= 0) {
-      return { ok: false, error: '网页进程 id 不合法' }
+      return { ok: false, error: 'Invalid page process id' }
     }
     const wc = guestOf(wcId)
-    if (!wc) return { ok: false, error: '这一页签的网页已经不在了' }
+    if (!wc) return { ok: false, error: 'The web page for this tab is no longer available' }
     const r = isRect(rect) ? rect : undefined
 
     // CDP first: it is the only path that guarantees a frame for background pages
@@ -115,7 +115,7 @@ export function registerCaptureIpc(): void {
 
     return {
       ok: false,
-      error: '这张网页抓不到画面：页面没有渲染帧（页签还没出帧，请稍后重试，或切到智能体页把副栏打开看它一眼）',
+      error: 'No frame could be captured for this page: it has not rendered a frame yet (retry shortly, or switch to the agent tab and open the side panel to take a look)',
     }
   })
 }

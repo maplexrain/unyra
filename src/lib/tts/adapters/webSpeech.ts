@@ -9,12 +9,13 @@
  */
 
 import { cleanTextForSpeech } from '../cleanText'
+import { t } from '../../../i18n'
 import type { TTSAdapter, TTSSpeakOptions, TTSVoice } from '../types'
 
 export class WebSpeechAdapter implements TTSAdapter {
   readonly id = 'web-speech'
-  readonly name = '系统原生语音 (Web Speech)'
-  readonly description = '调用操作系统内置语音合成引擎，零流量、零门槛免配置开箱即用。'
+  readonly name = 'System native speech (Web Speech)'
+  readonly description = 'Calls the OS built-in speech synthesis engine: zero traffic, zero setup, works out of the box.'
 
   private currentUtterance: SpeechSynthesisUtterance | null = null
   private isSpeaking = false
@@ -61,7 +62,7 @@ export class WebSpeechAdapter implements TTSAdapter {
 
   async speak(text: string, options?: TTSSpeakOptions): Promise<void> {
     if (!this.isAvailable()) {
-      throw new Error('当前环境不支持 Web Speech API')
+      throw new Error(t('Web Speech API is not supported in this environment'))
     }
 
     this.stop()
@@ -118,7 +119,7 @@ export class WebSpeechAdapter implements TTSAdapter {
         }
         this.isSpeaking = false
         this.currentUtterance = null
-        const err = new Error(`Web Speech 合成失败: ${e.error}`)
+        const err = new Error(`Web Speech synthesis failed: ${e.error}`)
         options?.onError?.(err)
         reject(err)
       }

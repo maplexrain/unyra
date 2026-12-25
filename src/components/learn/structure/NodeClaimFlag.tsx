@@ -340,7 +340,7 @@ export function NodeClaimFlag({ agentId, agentName, avatarId }: NodeClaimFlagPro
   const poleGradId = `pole-grad-${uid}`
   const ballGradId = `pole-ball-${uid}`
   const collarGradId = `pole-collar-${uid}`
-  const label = t('{0} 正在编辑这个节点；编辑完成后会释放', agentName)
+  const label = t('{0} is editing this node; it will be released when the edit finishes.', agentName)
 
   useEffect(() => {
     const canvas = canvasRef.current

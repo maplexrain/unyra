@@ -18,7 +18,7 @@ describe('classroom course audit（写入校验 + 静态体检）', () => {
     expect(JSON.stringify(CLASSROOM_COURSE_EXAMPLE)).not.toContain('checkpoint')
     const lastScene = CLASSROOM_COURSE_EXAMPLE.scenes.at(-1)!
     expect(lastScene.actions.at(-1)).toMatchObject({ type: 'speak' })
-    expect((lastScene.actions.at(-1) as { text: string }).text).toContain('下次见')
+    expect((lastScene.actions.at(-1) as { text: string }).text).toContain('see you next time')
   })
 
   it('自造 beats 字段（缺 actions）被点名纠错', () => {

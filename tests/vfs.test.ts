@@ -83,12 +83,12 @@ describe('VFS 声明式实体注册与路由匹配', () => {
 
   it('自动派生给 Agent 的 Data Manifest 契约提示词完整有效', () => {
     const manifest = generateDataManifestPrompt()
-    expect(manifest).toContain('数据资产契约与文件存储规范')
+    expect(manifest).toContain('Data Asset Contract and File Storage Spec')
     expect(manifest).toContain('node-doc')
     expect(manifest).toContain('node-meta')
     expect(manifest).not.toContain('node-outline')
     expect(manifest).toContain('JSON.parse')
-    expect(manifest).toContain('反序列化数据结构')
+    expect(manifest).toContain('Deserialized data structure')
   })
 })
 

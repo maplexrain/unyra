@@ -75,10 +75,10 @@ async function httpInvoke<T>(method: string, params: unknown[]): Promise<T> {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
   })
-  if (!res.ok) throw new Error(`服务端请求失败: ${res.status} ${res.statusText}`)
+  if (!res.ok) throw new Error(`Server request failed: ${res.status} ${res.statusText}`)
   const json = (await res.json()) as RpcResponse<T>
   if (!json || json.ok !== true) {
-    throw new Error(json && !json.ok ? json.error : 'RPC 响应格式无效')
+    throw new Error(json && !json.ok ? json.error : 'Invalid RPC response format')
   }
   return json.result
 }

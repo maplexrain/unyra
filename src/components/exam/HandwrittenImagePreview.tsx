@@ -18,7 +18,7 @@ interface Props {
  */
 export default function HandwrittenImagePreview({
   src,
-  alt = '手写答案图片',
+  alt = 'Handwritten answer image',
   className = '',
   onClick,
   showZoomIcon = true,
@@ -52,8 +52,9 @@ export default function HandwrittenImagePreview({
           setDataUrl(url)
           setLoading(false)
         } else {
-          // On non-Electron environments, or when the file could not be read, fall back to the original path
-          setDataUrl(src.startsWith('file://') ? src : `file:///${src.replace(/\\/g, '/')}`)
+          // On non-Electron environments, or when the file could not be read, show the error state:
+          // do not write a file: URL into <img src> — CSP blocks it and Chromium logs the local-resource error
+          setLoadError(true)
           setLoading(false)
         }
       })
@@ -73,7 +74,7 @@ export default function HandwrittenImagePreview({
     return (
       <div className="flex min-h-[90px] w-full items-center justify-center rounded border border-line/60 bg-paper/40 text-[11px] text-ink-faint">
         <Loader2 size={13} className="mr-1.5 animate-spin text-seal" />
-        <span>{t('正在载入图片…')}</span>
+        <span>{t('Loading image…')}</span>
       </div>
     )
   }
@@ -82,7 +83,7 @@ export default function HandwrittenImagePreview({
     return (
       <div className="flex min-h-[70px] w-full items-center justify-center gap-1.5 rounded border border-red-500/20 bg-red-500/[0.04] p-2 text-[11px] text-red-600 dark:text-red-400">
         <FileWarning size={14} className="shrink-0" />
-        <span className="truncate" title={src}>{t('无法读取手写图片')}</span>
+        <span className="truncate" title={src}>{t('Could not read handwritten image')}</span>
       </div>
     )
   }
@@ -96,7 +97,7 @@ export default function HandwrittenImagePreview({
     >
       <img
         src={dataUrl}
-        alt={alt}
+        alt={t(alt)}
         className={className}
         onError={() => setLoadError(true)}
       />

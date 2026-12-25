@@ -18,21 +18,21 @@ export default function LoginHero({ pulse }: { pulse: number }) {
         <div className="login-brand">
           <span className="login-brand__name">Unyra</span>
           <span className="login-brand__dot" aria-hidden="true" />
-          <span className="login-brand__sub">{t('探索式学习')}</span>
+          <span className="login-brand__sub">{t('Exploratory learning')}</span>
         </div>
       </div>
 
       <div className="login-pitch">
         <p className="login-tagline">
           <span className="login-tagline__line" style={{ '--i': 0 } as CSSProperties}>
-            {t('从一个问题出发，')}
+            {t('Start from a question,')}
           </span>
           <span className="login-tagline__line" style={{ '--i': 1 } as CSSProperties}>
-            {t('把知识连成网。')}
+            {t('and grow a network of knowledge.')}
           </span>
         </p>
         <p className="login-sub">
-          {t('目标、概念、讲义、练习与课堂，一步步连成属于你的知识网络。')}
+          {t('Goals, concepts, lecture notes, practice and classroom — step by step they grow into a knowledge network of your own.')}
         </p>
       </div>
 
@@ -41,15 +41,15 @@ export default function LoginHero({ pulse }: { pulse: number }) {
       <ul className="login-features">
         <li className="login-feature">
           <Bullseye size={13} />
-          <span>{t('目标驱动')}</span>
+          <span>{t('Goal-driven')}</span>
         </li>
         <li className="login-feature">
           <Waypoints size={13} />
-          <span>{t('知识网络')}</span>
+          <span>{t('Knowledge network')}</span>
         </li>
         <li className="login-feature">
           <ShieldCheck size={13} />
-          <span>{t('本地优先')}</span>
+          <span>{t('Local-first')}</span>
         </li>
       </ul>
     </section>

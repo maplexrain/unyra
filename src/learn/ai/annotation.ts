@@ -26,7 +26,7 @@ export async function generateShortAnnotation(opts: {
 }): Promise<string> {
   const settings = loadAiSettings()
   if (!hasApiKey(settings)) {
-    throw new AiRequestError(`尚未配置「${activeLabel(settings)}」的 API Key，请在设置中填写`)
+    throw new AiRequestError(`API Key not configured for "${activeLabel(settings)}"; please add it in Settings`)
   }
 
   const term = opts.term.trim()
@@ -67,7 +67,7 @@ export async function generateShortAnnotation(opts: {
     purpose: 'annotate',
   })
   const text2 = text.trim()
-  if (!text2) throw new AiRequestError('AI 未能生成释义，请重试')
+  if (!text2) throw new AiRequestError('The AI did not produce a gloss; please try again')
   return text2
 }
 
@@ -82,13 +82,13 @@ export async function generateShortAnnotation(opts: {
 export async function explainImageRegion(dataUrl: string): Promise<string> {
   const settings = loadAiSettings()
   if (!hasApiKey(settings)) {
-    throw new AiRequestError(`尚未配置「${activeLabel(settings)}」的 API Key，请在设置中填写`)
+    throw new AiRequestError(`API Key not configured for "${activeLabel(settings)}"; please add it in Settings`)
   }
   const comma = dataUrl.indexOf(',')
   const meta = dataUrl.slice(5, comma)
   const mime = meta.startsWith('image/png') ? 'image/png' : 'image/jpeg'
   const data = dataUrl.slice(comma + 1)
-  if (!data) throw new AiRequestError('选取的图片为空，请重新框选')
+  if (!data) throw new AiRequestError('The selected image is empty; please re-frame the selection')
 
   const { provider, model, effort } = resolveGlobal(settings)
   const text = await chatCompleteWith(provider, model, {
@@ -113,6 +113,6 @@ export async function explainImageRegion(dataUrl: string): Promise<string> {
     purpose: 'annotate',
   })
   const answer = text.trim()
-  if (!answer) throw new AiRequestError('AI 未能生成解释，请重试')
+  if (!answer) throw new AiRequestError('The AI did not produce an explanation; please try again')
   return answer
 }

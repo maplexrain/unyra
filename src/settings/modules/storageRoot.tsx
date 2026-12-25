@@ -14,21 +14,21 @@ function StorageRootForm() {
 
 registerSettingModule({
   id: 'storage.root',
-  title: '数据存储目录',
-  description: '个人画像、文档笔记、对话记录与学习图谱所在的物理存储根目录；留空表示恢复默认目录。',
+  title: 'Data storage directory',
+  description: 'Physical root directory for profile, docs, chats and learning graphs; empty restores the default directory.',
   fields: [
     {
       key: 'root',
       type: 'string',
-      label: '存储目录',
-      description: '数据根目录的绝对路径；空字符串表示恢复默认目录（切换后应用会按新目录重新加载，旧目录数据不会被删除）',
+      label: 'Storage directory',
+      description: 'Absolute path of the data root; empty restores the default directory (the app reloads from the new directory; old data is kept)',
     },
   ],
   get: () => ({ root: storageRoot() ?? '' }),
   set: async (patch) => {
-    if (typeof patch.root !== 'string') return { ok: false, error: 'root 必须是字符串路径' }
+    if (typeof patch.root !== 'string') return { ok: false, error: 'root must be a string path' }
     const res = await switchRoot(patch.root.trim() || undefined)
-    if (!res.ok) return { ok: false, error: res.error ?? '切换失败' }
+    if (!res.ok) return { ok: false, error: res.error ?? 'Switch failed' }
     return { ok: true }
   },
   form: StorageRootForm,

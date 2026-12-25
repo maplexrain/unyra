@@ -41,12 +41,12 @@ export function createAgentScheduleOps(deps: AgentScheduleOpsDeps): AgentSchedul
       const store = getLatest()
       const conv = store.conversations.find((c) => c.id === conversationId)
       const resolvedGoal = conv?.goalId ?? goalId ?? ''
-      if (!resolvedGoal) return { ok: false, error: '当前没有可用的目标归属，无法设置定时启动。' }
+      if (!resolvedGoal) return { ok: false, error: 'No current goal to attach this to; cannot set the scheduled start.' }
       const built = buildAgentSchedule(
         { agentId, goalId: resolvedGoal, conversationId },
         asInput(raw),
       )
-      if (!built.ok || !built.schedule) return { ok: false, error: built.error ?? '定时启动参数无效。' }
+      if (!built.ok || !built.schedule) return { ok: false, error: built.error ?? 'Invalid scheduled start parameters.' }
       addAgentSchedule(built.schedule)
       return {
         ok: true,
@@ -57,10 +57,10 @@ export function createAgentScheduleOps(deps: AgentScheduleOpsDeps): AgentSchedul
     },
     cancel: (id) => {
       const trimmed = typeof id === 'string' ? id.trim() : ''
-      if (!trimmed) return { ok: false, error: 'agentSchedule.cancel 需要定时任务 id。' }
+      if (!trimmed) return { ok: false, error: 'agentSchedule.cancel requires a scheduled task id.' }
       const cancelled = cancelAgentSchedule(agentId, trimmed)
-      if (!cancelled) return { ok: false, error: `没有找到当前智能体名下 id 为 "${trimmed}" 的定时启动。` }
-      return { ok: true, schedule: { ...cancelled, summary: describeSchedule(cancelled) }, summary: '已取消该定时启动。' }
+      if (!cancelled) return { ok: false, error: `No scheduled start with id "${trimmed}" was found under this agent.` }
+      return { ok: true, schedule: { ...cancelled, summary: describeSchedule(cancelled) }, summary: 'The scheduled start has been cancelled.' }
     },
   }
 }

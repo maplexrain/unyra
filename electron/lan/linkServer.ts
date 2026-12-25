@@ -16,6 +16,7 @@ import crypto from 'node:crypto'
 import http from 'node:http'
 import { WebSocketServer, WebSocket } from 'ws'
 import { getUserDataDir } from '../storage/userData'
+import { t } from '../i18n'
 import { getLanIpList } from './netInfo'
 import { LinkStore, newLinkToken } from './linkStore'
 import { handleLinkResourceHttp } from './linkMobileHttp'
@@ -159,7 +160,7 @@ export class LinkServer {
     this.options = options
     this.port = options.port ?? LINK_DEFAULT_PORT
     this.version = options.version ?? '0.9.0'
-    this.serverName = options.serverName ?? '归一 Unyra'
+    this.serverName = options.serverName ?? t('Unyra')
   }
 
   /** Main process cannot reach renderer Agent stores directly: install the RPC bridge that does. */
@@ -269,7 +270,7 @@ export class LinkServer {
 
     const server = http.createServer((req, res) => {
       void this.handleHttp(req, res).catch((err) => {
-        console.error('[LinkServer] HTTP 处理异常:', err)
+        console.error('[LinkServer] HTTP handler error:', err)
         sendJson(res, 500, { ok: false, error: 'internal_error' })
       })
     })
@@ -305,7 +306,7 @@ export class LinkServer {
     this.lastError = undefined
     server.on('error', (err) => {
       this.lastError = err.message
-      console.error('[LinkServer] 服务错误:', err)
+      console.error('[LinkServer] Service error:', err)
       this.notifyStatus()
     })
     this.notifyStatus()
@@ -356,7 +357,7 @@ export class LinkServer {
   startPairing(deviceId: string): LinkPairingStartResult {
     const conn = this.devices.get(deviceId)
     if (!conn || conn.ws.readyState !== WebSocket.OPEN) {
-      return { ok: false, error: '设备不在线，请确认手机端已打开应用并处于同一局域网' }
+      return { ok: false, error: t('The device is offline. Make sure the phone app is open and on the same network.') }
     }
     if (this.session) this.cancelPairingInternal('replaced')
     const code = crypto.randomInt(0, 10000).toString().padStart(4, '0')
@@ -480,7 +481,7 @@ export class LinkServer {
         const deviceName =
           typeof msg.deviceName === 'string' && msg.deviceName.trim()
             ? msg.deviceName.trim().slice(0, 48)
-            : '移动设备'
+            : t('Mobile device')
         const platform = normalizePlatform(msg.platform)
         const model = typeof msg.model === 'string' && msg.model.trim() ? msg.model.trim().slice(0, 48) : undefined
         const store = this.ensureStore()
@@ -565,7 +566,7 @@ export class LinkServer {
         type: 'pairing_result',
         sessionId: String(sessionId ?? ''),
         ok: false,
-        error: '配对请求不存在或已失效',
+        error: t('The pairing request does not exist or has expired'),
         code: 'unknown_session',
       })
       return
@@ -575,7 +576,7 @@ export class LinkServer {
         type: 'pairing_result',
         sessionId,
         ok: false,
-        error: '设备与配对请求不匹配',
+        error: t('The device does not match the pairing request'),
         code: 'device_mismatch',
       })
       return
@@ -586,7 +587,7 @@ export class LinkServer {
         type: 'pairing_result',
         sessionId,
         ok: false,
-        error: '验证码已过期，请在电脑端重新发起连接',
+        error: t('The pairing code has expired. Start the connection again on the computer.'),
         code: 'expired',
       })
       this.notifyStatus()
@@ -601,7 +602,7 @@ export class LinkServer {
           type: 'pairing_result',
           sessionId,
           ok: false,
-          error: '验证码错误次数过多，请在电脑端重新发起连接',
+          error: t('Too many wrong pairing-code attempts. Start the connection again on the computer.'),
           code: 'too_many_attempts',
           attemptsLeft: 0,
         })
@@ -612,7 +613,7 @@ export class LinkServer {
           type: 'pairing_result',
           sessionId,
           ok: false,
-          error: '验证码不正确',
+          error: t('The pairing code is incorrect'),
           code: 'invalid_code',
           attemptsLeft: session.attemptsLeft,
         })
@@ -900,7 +901,7 @@ export class LinkServer {
 
   private async handlePairQrScan(req: http.IncomingMessage, res: http.ServerResponse): Promise<void> {
     if (!this.running) {
-      sendJson(res, 503, { ok: false, error: '配对服务尚未启动', code: 'not_running' })
+      sendJson(res, 503, { ok: false, error: t('The pairing service is not running yet'), code: 'not_running' })
       return
     }
     let body: Record<string, unknown>
@@ -913,21 +914,21 @@ export class LinkServer {
     const token = typeof body.token === 'string' ? body.token.trim() : ''
     const deviceId = typeof body.deviceId === 'string' ? body.deviceId.trim() : ''
     if (!deviceId || !/^[A-Za-z0-9_-]{8,80}$/.test(deviceId) || !token) {
-      sendJson(res, 400, { ok: false, error: '缺少设备信息或二维码令牌', code: 'bad_request' })
+      sendJson(res, 400, { ok: false, error: t('Missing device info or QR code token'), code: 'bad_request' })
       return
     }
     if (!this.pairQrToken || Date.now() > this.pairQrExpiresAt) {
-      sendJson(res, 401, { ok: false, error: '二维码已过期，请在电脑端刷新后重新扫码', code: 'expired' })
+      sendJson(res, 401, { ok: false, error: t('The QR code has expired. Refresh it on the computer and scan again.'), code: 'expired' })
       return
     }
     if (!codesEqual(token, this.pairQrToken)) {
-      sendJson(res, 401, { ok: false, error: '二维码无效，请重新扫码', code: 'invalid_token' })
+      sendJson(res, 401, { ok: false, error: t('The QR code is invalid. Scan again.'), code: 'invalid_token' })
       return
     }
     const deviceName =
       typeof body.deviceName === 'string' && body.deviceName.trim()
         ? body.deviceName.trim().slice(0, 48)
-        : '移动设备'
+        : t('Mobile device')
     const platform = normalizePlatform(body.platform)
     const store = this.ensureStore()
     const newToken = newLinkToken()

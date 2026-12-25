@@ -58,7 +58,7 @@ try {
     $engine = [Windows.Media.Ocr.OcrEngine]::TryCreateFromLanguage([Windows.Globalization.Language]::new($Lang))
   }
   if (-not $engine) {
-    # 中文优先（学习应用的主场景），再退回用户首选语言
+    # Prefer Chinese (the main learning scenario), then fall back to the user's preferred language
     foreach ($name in @('zh-Hans-CN', 'zh-CN')) {
       $engine = [Windows.Media.Ocr.OcrEngine]::TryCreateFromLanguage([Windows.Globalization.Language]::new($name))
       if ($engine) { break }
@@ -68,7 +68,7 @@ try {
     $engine = [Windows.Media.Ocr.OcrEngine]::TryCreateFromUserProfileLanguages()
   }
   if (-not $engine) {
-    Write-Output '{"ok":false,"error":"系统没有可用的 OCR 语言包（设置 → 时间和语言 → 语言 中添加）"}'
+    Write-Output '{"ok":false,"error":"No OCR language pack is available (add one under Settings -> Time & Language -> Language)"}'
     exit 0
   }
 
@@ -78,8 +78,8 @@ try {
   $pixelH = [double]$bitmap.PixelHeight
   $lines = @()
   foreach ($line in $ocrResult.Lines) {
-    # 行盒**只用词框并集**：WinRT 的 OcrLine.BoundingRect 实测不可信（一个 26px 高的
-    # 标题行能给 111px 的盒），用它行盒高度会被污染数倍 → 渲染字号随之爆炸
+    # The line box uses only the union of word boxes: WinRT's OcrLine.BoundingRect is unreliable in
+    # practice (a 26px title line can yield a 111px box), and using it pollutes the line box height
     $minX = [double]::MaxValue
     $minY = [double]::MaxValue
     $maxX = [double]::MinValue
@@ -99,7 +99,7 @@ try {
       if (([double]$w.BoundingRect.Y + [double]$w.BoundingRect.Height) -gt $maxY) { $maxY = [double]$w.BoundingRect.Y + [double]$w.BoundingRect.Height }
     }
     if ($words.Count -eq 0) {
-      # 无词的行回退 Line.BoundingRect（至少保住文本）
+      # A word-less line falls back to Line.BoundingRect (keeps the text at least)
       $minX = [double]$line.BoundingRect.X
       $minY = [double]$line.BoundingRect.Y
       $maxX = $minX + [double]$line.BoundingRect.Width
@@ -155,10 +155,10 @@ const OCR_TIMEOUT_MS = 15_000
 /** Run one Windows OCR pass: imageDataUrl → line-level results (bbox normalized) */
 export async function systemOcr(imageDataUrl: string, lang?: string): Promise<OcrPageResult> {
   if (process.platform !== 'win32') {
-    return { page: 0, lines: [], fullText: '', modelId: 'system-ocr', createdAt: 0, rawOcrText: '仅 Windows 支持系统自带 OCR' }
+    return { page: 0, lines: [], fullText: '', modelId: 'system-ocr', createdAt: 0, rawOcrText: 'Only Windows supports the built-in system OCR' }
   }
   if (!/^data:image\/\w+;base64,/.test(imageDataUrl)) {
-    return { page: 0, lines: [], fullText: '', modelId: 'system-ocr', createdAt: 0, rawOcrText: 'OCR 请求缺少图像' }
+    return { page: 0, lines: [], fullText: '', modelId: 'system-ocr', createdAt: 0, rawOcrText: 'The OCR request is missing an image' }
   }
 
   // The script stays in userData (written on first run, reused afterward)
@@ -170,7 +170,7 @@ export async function systemOcr(imageDataUrl: string, lang?: string): Promise<Oc
       await fsp.writeFile(scriptPath, PS_SCRIPT, 'utf-8')
     }
   } catch {
-    return { page: 0, lines: [], fullText: '', modelId: 'system-ocr', createdAt: 0, rawOcrText: '写入 OCR 脚本失败' }
+    return { page: 0, lines: [], fullText: '', modelId: 'system-ocr', createdAt: 0, rawOcrText: 'Failed to write the OCR script' }
   }
 
   const bytes = Buffer.from(imageDataUrl.slice(imageDataUrl.indexOf(',') + 1), 'base64')
@@ -194,7 +194,7 @@ export async function systemOcr(imageDataUrl: string, lang?: string): Promise<Oc
         try {
           child.kill()
         } catch {}
-        reject(new Error('系统 OCR 超时'))
+        reject(new Error('System OCR timed out'))
       }, OCR_TIMEOUT_MS)
       child.stdout.on('data', (d: Buffer) => {
         out += d.toString('utf-8')
@@ -218,7 +218,7 @@ export async function systemOcr(imageDataUrl: string, lang?: string): Promise<Oc
     }
     const parsed = JSON.parse(stdout.slice(start)) as { ok?: boolean; error?: string; lines?: unknown }
     if (parsed.ok !== true) {
-      return { page: 0, lines: [], fullText: '', modelId: 'system-ocr', createdAt: 0, rawOcrText: parsed.error ?? '系统 OCR 失败' }
+      return { page: 0, lines: [], fullText: '', modelId: 'system-ocr', createdAt: 0, rawOcrText: parsed.error ?? 'System OCR failed' }
     }
     const lines = psLinesToOcrLines(parsed as never)
     return {
@@ -236,7 +236,7 @@ export async function systemOcr(imageDataUrl: string, lang?: string): Promise<Oc
       fullText: '',
       modelId: 'system-ocr',
       createdAt: 0,
-      rawOcrText: err instanceof Error ? err.message : '系统 OCR 失败',
+      rawOcrText: err instanceof Error ? err.message : 'System OCR failed',
     }
   } finally {
     await fsp.unlink(imagePathFull).catch(() => undefined)

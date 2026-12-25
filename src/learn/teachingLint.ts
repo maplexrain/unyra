@@ -73,6 +73,22 @@ function lineOf(text: string, index: number): number {
   return line
 }
 
+/**
+ * Repair fence markers damaged by hand-escaping inside `String.raw`: the body stores a literal
+ * backslash before the backticks (`\`\`\`component`), so no fence is recognized, every component
+ * tag inside turns into a bare tag, and the write still reports ok:true. Fix the marker instead of
+ * asking the model to re-send a 7k-character body; only line-leading fences are touched, so an
+ * inline code sample that legitimately shows an escaped backtick is left alone.
+ */
+export function normalizeEscapedFences(teaching: string): { text: string; count: number } {
+  let count = 0
+  const text = teaching.replace(/^([ \t]*)(\\{1,3}`{3,})/gm, (_m, indent: string, marker: string) => {
+    count++
+    return indent + marker.replace(/\\/g, '')
+  })
+  return { text, count: count }
+}
+
 /** Warnings shown back to the agent; an empty array means no obvious format issue found */
 export function teachingWarnings(teaching: string): string[] {
   if (!teaching.trim()) return []
@@ -88,8 +104,8 @@ export function teachingWarnings(teaching: string): string[] {
   }
   for (const [tag, line] of bareTags) {
     warnings.push(
-      `第 ${line} 行 <${tag}> 没有包在 \`\`\`component 围栏里；裸标签不会渲染成组件。` +
-        '用 ```component 包住整段组件标签后再写入。',
+      `Line ${line}: <${tag}> is not wrapped in a \`\`\`component fence; a bare tag will not render as a component.` +
+        ' Wrap the whole component tag block in ```component before writing.',
     )
   }
 
@@ -97,7 +113,7 @@ export function teachingWarnings(teaching: string): string[] {
   const latexDelim = text.match(/\\[\[(]/)
   if (latexDelim) {
     warnings.push(
-      `第 ${lineOf(text, latexDelim.index ?? 0)} 行出现 \\[ 或 \\( 公式定界符；本项目只认 $...$（行内）与 $$...$$（独立成行）。`,
+      `Line ${lineOf(text, latexDelim.index ?? 0)} contains a \\[ or \\( formula delimiter; this project only recognizes $...$ (inline) and $$...$$ (standalone).`,
     )
   }
 
@@ -116,10 +132,10 @@ export function teachingWarnings(teaching: string): string[] {
     }
   }
   if (doubleDollarCount % 2 === 1) {
-    warnings.push('正文里的 $$ 块没有闭合：独立公式必须成对出现。')
+    warnings.push('The $$ block in the body is not closed: standalone formulas must be paired.')
   }
   if (dollarCount % 2 === 1) {
-    warnings.push(`正文里未转义的 $ 共 ${dollarCount} 个，数量为奇数；行内公式必须成对。`)
+    warnings.push(`The body has ${dollarCount} unescaped $ characters, an odd number; inline formulas must be paired.`)
   }
 
   return [...new Set(warnings)]

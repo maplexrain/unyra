@@ -55,10 +55,10 @@ export function plainPreview(text: string): string {
   // Fenced code blocks: split on ```; odd segments are code (an unclosed tail counts as code too)
   s = s
     .split(/```/)
-    .map((seg, i) => (i % 2 === 1 ? ` ${t('[代码]')} ` : seg))
+    .map((seg, i) => (i % 2 === 1 ? ` ${t('[Code]')} ` : seg))
     .join(' ')
-  s = s.replace(/<svg[\s\S]*?<\/svg\s*>/gi, ` ${t('[图]')} `)
-  s = s.replace(/!\[[^\]]*\]\([^)]*\)/g, ` ${t('[图]')} `)
+  s = s.replace(/<svg[\s\S]*?<\/svg\s*>/gi, ` ${t('[Image]')} `)
+  s = s.replace(/!\[[^\]]*\]\([^)]*\)/g, ` ${t('[Image]')} `)
   s = s.replace(/\[([^\]]*)\]\(([^)]*)\)/g, '$1')
   s = s.replace(/<!--[\s\S]*?-->/g, ' ')
   s = s.replace(/<\/?[a-zA-Z][^>]*>/g, ' ')
@@ -96,7 +96,7 @@ export function displayConversationTitle(conv: Conversation): string {
     if (mark) return t(mark)
   }
 
-  return t('新对话')
+  return t('New conversation')
 }
 
 /** Extract the latest visible message summary for the contact card subtitle */
@@ -125,7 +125,7 @@ function pad2(n: number): string {
 export function formatConversationTime(ts: number, now = Date.now()): string {
   if (!Number.isFinite(ts) || ts <= 0) return ''
   const diff = now - ts
-  if (diff >= 0 && diff < 60_000) return t('刚刚')
+  if (diff >= 0 && diff < 60_000) return t('Just now')
 
   const d = new Date(ts)
   const cur = new Date(now)
@@ -141,7 +141,7 @@ export function formatConversationTime(ts: number, now = Date.now()): string {
     d.getFullYear() === yesterday.getFullYear() &&
     d.getMonth() === yesterday.getMonth() &&
     d.getDate() === yesterday.getDate()
-  if (isYesterday) return `${t('昨天')} ${hhmm}`
+  if (isYesterday) return `${t('Yesterday')} ${hhmm}`
 
   if (sameYear) return `${pad2(d.getMonth() + 1)}/${pad2(d.getDate())} ${hhmm}`
   return `${d.getFullYear()}/${pad2(d.getMonth() + 1)}/${pad2(d.getDate())}`

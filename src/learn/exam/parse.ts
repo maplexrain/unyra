@@ -48,36 +48,36 @@ export function validateOpenBookQuestions(
   opts: { allowEmpty?: boolean } = {},
 ): string[] {
   const errors: string[] = []
-  if (!questions.length && !opts.allowEmpty) errors.push('开卷考试至少需要 1 道题')
+  if (!questions.length && !opts.allowEmpty) errors.push('An open-book paper needs at least 1 question')
   questions.forEach((q, i) => {
     const no = i + 1
     if (q.type !== 'fill') {
-      errors.push(`第 ${no} 题是 ${q.type}，开卷考试只能使用填空题（type:"fill"）`)
+      errors.push(`Question ${no} is ${q.type}; open-book papers may only use fill questions (type:"fill")`)
     }
     const blanks = q.stem.match(OPEN_BOOK_BLANK_RE)?.length ?? 0
     if (blanks !== 1) {
-      errors.push(`第 ${no} 题题干里有 ${blanks} 个空：每道题必须且只能有一个 ${OPEN_BOOK_BLANK} 空位`)
+      errors.push(`Question ${no} stem has ${blanks} blank(s); each question must have exactly one ${OPEN_BOOK_BLANK} blank`)
     }
     if (!q.answer?.length) {
-      errors.push(`第 ${no} 题没有参考答案：开卷考试必须写 answer，且答案要来自资料原文`)
+      errors.push(`Question ${no} has no reference answer: open-book papers must provide an answer taken verbatim from the material`)
       return
     }
     for (const answer of q.answer) {
       const text = answer.trim()
       if (text.length < 2) {
-        errors.push(`第 ${no} 题的答案「${text}」太短：至少 2 个字符，避免在资料里到处命中`)
+        errors.push(`Question ${no} answer "${text}" is too short: at least 2 characters so it does not match everywhere in the material`)
       }
       if (/[\n\r]/.test(text)) {
-        errors.push(`第 ${no} 题的答案包含换行：请选资料中同一段连续文字，不要跨段落`)
+        errors.push(`Question ${no} answer contains a line break: pick one continuous passage from the material, not across paragraphs`)
       }
       if (/[$*`]|\\[a-zA-Z]+/.test(text)) {
-        errors.push(`第 ${no} 题的答案「${text}」含有 Markdown / LaTeX 标记：请填资料里直接显示的纯文本原文`)
+        errors.push(`Question ${no} answer "${text}" contains Markdown / LaTeX markup: use the plain original text shown in the material`)
       }
       if (q.stem.includes(text)) {
-        errors.push(`第 ${no} 题的题干已经写出了答案「${text}」：请删掉题干里的答案，只留 ${OPEN_BOOK_BLANK} 空位`)
+        errors.push(`Question ${no} stem already gives the answer "${text}": remove the answer from the stem, leaving only the ${OPEN_BOOK_BLANK} blank`)
       }
       if (text.includes(OPEN_BOOK_BLANK)) {
-        errors.push(`第 ${no} 题的答案包含空位标记：答案必须是资料里实际出现的原文，不能是 ${OPEN_BOOK_BLANK}`)
+        errors.push(`Question ${no} answer contains the blank marker: the answer must be the original text actually in the material, not ${OPEN_BOOK_BLANK}`)
       }
     }
   })
@@ -93,38 +93,23 @@ const TYPE_ALIASES: Record<string, ExamQuestionType> = {
   onechoice: 'single',
   choice: 'single',
   radio: 'single',
-  '单选': 'single',
-  '单选题': 'single',
-  '单项选择题': 'single',
   multiple: 'multiple',
   multiplechoice: 'multiple',
   multichoice: 'multiple',
   multi: 'multiple',
   checkbox: 'multiple',
-  '多选': 'multiple',
-  '多选题': 'multiple',
-  '多项选择题': 'multiple',
   truefalse: 'truefalse',
   boolean: 'truefalse',
   bool: 'truefalse',
   judge: 'truefalse',
   tf: 'truefalse',
   yesno: 'truefalse',
-  '判断': 'truefalse',
-  '判断题': 'truefalse',
-  '对错': 'truefalse',
-  '是非题': 'truefalse',
   fill: 'fill',
   blank: 'fill',
-  '填空': 'fill',
-  '填空题': 'fill',
   short: 'short',
   shortanswer: 'short',
   essay: 'short',
   qa: 'short',
-  '简答': 'short',
-  '简答题': 'short',
-  '问答': 'short',
 }
 
 /** Forms like single_choice / true-false / judge are first folded into one key before lookup */
@@ -190,7 +175,7 @@ function parseOptions(
 
   for (const item of items) {
     if (typeof item === 'string') {
-      const m = item.match(/^\s*([A-Za-z])\s*[.、)）:：]\s*(.+)$/)
+      const m = item.match(/^\s*([A-Za-z])\s*[.)::]\s*(.+)$/)
       push(m ? m[1].toUpperCase() : '', m ? m[2].trim() : item.trim())
       continue
     }
@@ -214,8 +199,8 @@ function parseOptions(
 function matchOption(token: string, type: ExamQuestionType, options: ExamOption[]): string | null {
   const lower = token.toLowerCase()
   if (type === 'truefalse') {
-    if (['true', 't', 'yes', 'y', '1', '正确', '对', '是', '√'].includes(lower)) return 'true'
-    if (['false', 'f', 'no', 'n', '0', '错误', '错', '否', '×', 'x'].includes(lower)) return 'false'
+    if (['true', 't', 'yes', 'y', '1'].includes(lower)) return 'true'
+    if (['false', 'f', 'no', 'n', '0', 'x'].includes(lower)) return 'false'
     return null
   }
   const byId = options.find((o) => o.id.toLowerCase() === lower)
@@ -262,7 +247,7 @@ function parseAnswer(
       if (item.trim()) tokens.push(item.trim())
       continue
     }
-    for (const piece of item.split(/[,，、;；/|]+/)) {
+    for (const piece of item.split(/[,;/|]+/)) {
       if (piece.trim()) tokens.push(piece.trim())
     }
   }
@@ -348,8 +333,8 @@ function parseOneQuestion(
   if (type === 'truefalse') {
     // A true/false question's options are the fixed two; the model need not (and must not) supply its own
     options = [
-      { id: 'true', text: '正确' },
-      { id: 'false', text: '错误' },
+      { id: 'true', text: 'True' },
+      { id: 'false', text: 'False' },
     ]
   } else if (rawOptions !== undefined && rawOptions !== null) {
     const parsed = parseOptions(rawOptions)

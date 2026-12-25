@@ -38,6 +38,9 @@ import { MessageCardStack } from './MessageCardStack'
 import { type WorkInlineSource } from '../../../lib/workInline'
 import type { AgentTeamMode } from '../../learn/agent-team/conversationList'
 import { WorkDock, type WorkDockActions } from './WorkDock'
+import { useAgentSettingsCardRenderer } from './agentSettingsMessage'
+import { WebPageMessageCard } from './webPageMessage'
+import { userMentionLabels, userMentionNames } from './mentionNames'
 
 function peerName(peer: ChannelPeer | undefined, fallback: string): string {
   return peer?.name?.trim() || fallback
@@ -59,6 +62,7 @@ export function RoleChatView({
   onAskHover,
   onOpenFile,
   onSuggest,
+  onOpenWebPage,
   work,
   workActions,
 }: {
@@ -85,17 +89,19 @@ export function RoleChatView({
   onOpenFile?: (pathOrRel: string, title?: string) => void
   /** Click the next-step suggestion under the bubble: fill the composer and auto-send along the current private-chat channel */
   onSuggest?: (text: string) => void
+  /** Open an embedded web page (agent-browser bubble) in the document-area tab */
+  onOpenWebPage?: (url: string) => void
   /** All works and live output under the current role conversation: data source for the WorkDock at the message list end */
   work?: WorkInlineSource
   /** WorkDock pause / stop / start / delete */
   workActions?: WorkDockActions
 }) {
   const user = activeUser()
-  const userName = user ? displayName(user.profile, t('未命名用户')) : t('未命名用户')
+  const userName = user ? displayName(user.profile, t('Unnamed user')) : t('Unnamed user')
 
   /** Resolution roster for @ in the bubble: current role real name + all roles' profiles / default names */
   const mentionNames = useMemo(() => {
-    const names: string[] = ['用户', agentName.trim(), userName.trim()]
+    const names: string[] = [...userMentionNames(userName), agentName.trim()]
     for (const id of AGENT_ROLE_IDS) {
       const custom = agentNames?.[id]?.trim()
       if (custom) names.push(custom)
@@ -103,6 +109,8 @@ export function RoleChatView({
     }
     return [...new Set(names.filter(Boolean))]
   }, [agentName, agentNames, userName])
+  /** `@user` is the placeholder the prompts use: the bubble shows the nickname instead of the token */
+  const mentionLabels = useMemo(() => userMentionLabels(userName), [userName])
 
   const rootRef = useRef<HTMLDivElement>(null)
   const quoteFlashTimer = useRef<number | null>(null)
@@ -118,6 +126,7 @@ export function RoleChatView({
   )
   const visible = allVisible.slice(start)
   const channelById = useMemo(() => new Map(allVisible.map((m) => [m.id, m])), [allVisible])
+  const renderAgentSettings = useAgentSettingsCardRenderer()
 
   useEffect(() => () => {
     if (quoteFlashTimer.current !== null) window.clearTimeout(quoteFlashTimer.current)
@@ -218,9 +227,9 @@ export function RoleChatView({
     if (m.to.kind === 'role') {
       if (m.to.id === agentVoice) return agentName
       const id = m.to.id as AgentTeamMode
-      return agentNames?.[id]?.trim() || peerName(m.to, t('另一位角色'))
+      return agentNames?.[id]?.trim() || peerName(m.to, t('Another role'))
     }
-    return peerName(m.to, t('群聊'))
+    return peerName(m.to, t('Group'))
   }
 
   const renderMessageRow = (m: ChannelMessage, stacked = false, footer?: ReactNode) => {
@@ -239,8 +248,20 @@ export function RoleChatView({
         onExpire={onAskExpire ? () => onAskExpire(m.ask!.id) : undefined}
         onHover={onAskHover ? (hovering) => onAskHover(m.ask!.id, hovering) : undefined}
       />
+    // Agent settings ride in as a render-only message: the row supplies avatar + name, the card
+    // supplies the panel. No store, no model context, gone as soon as the host closes it.
+    ) : m.agentSettings ? (
+      <div data-agent-settings-row className="w-full">
+        {renderAgentSettings ? renderAgentSettings(m.agentSettings.agentId) : null}
+      </div>
     ) : m.setting ? (
       <SettingBubble setting={m.setting} actorName={nameOf(m)} />
+    ) : m.web ? (
+      // A page the agent opened, persisted in this channel: scaled canvas by default, one click
+      // expands. Alive pages stay pinned at the bottom; a dead one keeps only its last frame.
+      <div data-web-page-row className="w-full">
+        <WebPageMessageCard message={m} onOpenExternal={onOpenWebPage} agentBusy={() => Boolean(agentRunning)} />
+      </div>
     ) : bubbleVisible ? (
       <div
         data-role-bubble
@@ -275,7 +296,7 @@ export function RoleChatView({
         <BubbleBody
           text={m.delivery ? stripDeliveryManifest(m.quoteMessageId ? stripChannelQuoteBlock(m.text) : m.text) : m.quoteMessageId ? stripChannelQuoteBlock(m.text) : m.text}
           names={mentionNames}
-          labels={{ 用户: userName, [t('用户')]: userName }}
+          labels={mentionLabels}
           tone={mine ? 'user' : 'agent'}
         />
         <MessageMediaGrid images={m.attachments?.images} files={m.attachments?.files} />
@@ -326,16 +347,16 @@ export function RoleChatView({
                     (agentRunning ? 'animate-pulse bg-seal' : 'bg-ink-faint/45')
                   }
                 />
-                {agentRunning ? t('工作中') : t('空闲')}
+                {agentRunning ? t('Working') : t('Idle')}
               </span>
             ) : null}
             <span className="text-ink-faint">
               {new Date(m.ts).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })}
             </span>
-            <span className="text-ink-faint/80" title={t('收件人')}>
+            <span className="text-ink-faint/80" title={t('Recipient')}>
               {'>'} {recipientOf(m)}
             </span>
-            {m.auto ? <span className="text-amber-600">{t('自动')}</span> : null}
+            {m.auto ? <span className="text-amber-600">{t('Auto')}</span> : null}
           </div>
           {bubble}
           <MessageTags tags={m.tags} className="mt-1.5 px-1" />
@@ -356,16 +377,23 @@ export function RoleChatView({
   if (!visible.length) {
     return (
       <div className="flex h-full flex-col items-center justify-center gap-2 text-center text-ink-faint">
-        <div className="text-[13px]">{t('这里只有你和当前 agent 的私聊')}</div>
+        <div className="text-[13px]">{t('This is the private chat between you and the current agent')}</div>
         <div className="max-w-[320px] text-[11.5px] leading-relaxed">
-          {t('内部转交、工具调用与思考过程在「思维」层；群聊在独立的群聊页。')}
+          {t('Internal handoffs, tool calls, and reasoning live in the "Thinking" layer; group chat has its own page.')}
         </div>
       </div>
     )
   }
 
+  /*
+   * The work dock hangs under the last real reply. Render-only messages (agent settings, an
+   * embedded web page the agent opened) look like replies to the row builder but are not part of
+   * the conversation, so the dock never moves under them.
+   */
   const lastAgentId =
-    [...visible].reverse().find((m) => m.kind === 'user' && m.direction === 'out' && !m.ask)?.id ?? null
+    [...visible]
+      .reverse()
+      .find((m) => m.kind === 'user' && m.direction === 'out' && !m.ask && !m.agentSettings && !m.web)?.id ?? null
   const dock = <WorkDock source={work} actions={workActions} />
   const rows = groupAgentMessages(visible).map((group) => {
     if (group.kind === 'single') {
@@ -400,7 +428,7 @@ export function RoleChatView({
                       (agentRunning ? 'animate-pulse bg-seal' : 'bg-ink-faint/45')
                     }
                   />
-                  {agentRunning ? t('工作中') : t('空闲')}
+                  {agentRunning ? t('Working') : t('Idle')}
                 </span>
               ) : null}
               <span className="tabular-nums text-ink-faint">
@@ -427,7 +455,7 @@ export function RoleChatView({
         <>
           {hasOlder ? (
             <div className="flex items-center justify-center py-2 text-[10.5px] text-ink-faint">
-              向上滚动加载更早的消息…
+              {t('Scroll up to load earlier messages…')}
             </div>
           ) : null}
           <div ref={sentinelRef} aria-hidden="true" className="h-px w-full" />
@@ -438,9 +466,9 @@ export function RoleChatView({
         </>
       ) : (
         <div className="flex flex-1 flex-col items-center justify-center gap-2 text-center text-ink-faint">
-          <div className="text-[13px]">{t('这里只有你和当前 agent 的私聊')}</div>
+          <div className="text-[13px]">{t('This is the private chat between you and the current agent')}</div>
           <div className="max-w-[320px] text-[11.5px] leading-relaxed">
-            {t('内部转交、工具调用与思考过程在「思维」层；群聊在独立的群聊页。')}
+            {t('Internal handoffs, tool calls, and reasoning live in the "Thinking" layer; group chat has its own page.')}
           </div>
         </div>
       )}

@@ -25,18 +25,18 @@ describe('历史结构迁移（已退役的占位）', () => {
     const logs1: string[] = []
     const r1 = await migrateOutlineToStructure(fakeContext(logs1))
     expect(r1).toMatchObject({ ok: true, modifiedFiles: [] })
-    expect(logs1.join('\n')).toContain('自动铺排')
+    expect(logs1.join('\n')).toContain('auto layout')
 
     const logs2: string[] = []
     const r2 = await migrateStructureTopology(fakeContext(logs2))
     expect(r2).toMatchObject({ ok: true, modifiedFiles: [] })
-    expect(logs2.join('\n')).toContain('派生')
+    expect(logs2.join('\n')).toContain('derived')
   })
 
   it('注册条目还在（迁移表要它们在场），说明写明已退役', () => {
     expect(outlineToStructure.id).toBe('m1-outline-to-structure')
-    expect(outlineToStructure.changes.join()).toContain('退役')
+    expect(outlineToStructure.changes.join()).toContain('retired')
     expect(structureTopology.id).toBe('m2-structure-topology')
-    expect(structureTopology.changes.join()).toContain('退役')
+    expect(structureTopology.changes.join()).toContain('retired')
   })
 })

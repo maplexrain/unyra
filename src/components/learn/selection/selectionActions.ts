@@ -9,7 +9,7 @@
  */
 export type SelectionMenuActionKey = 'understand' | 'note' | 'mark'
 
-export const GLOSS_EMPTY_HINT = '已标记，鼠标移上去可以写释义'
+export const GLOSS_EMPTY_HINT = 'Marked; hover over it to write an explanation'
 
 export interface SelectionActionInput {
   key: SelectionMenuActionKey

@@ -217,7 +217,7 @@ export function useGroupChatBridge({
       duty: agent.duty?.trim() || agent.name,
     }))
     if (!targetGoalId || !triageAgents.length) return
-    const triageText = ask.message.text.trim() || '（用户发来了附件）'
+    const triageText = ask.message.text.trim() || '(the user sent an attachment)'
     const messageId = ask.message.id
     triageQueue.current = triageQueue.current
       .then(async () => {
@@ -235,7 +235,7 @@ export function useGroupChatBridge({
       })
       .catch((err: unknown) => {
         // Three retries still failed: do not fabricate a group message; pop an explicit selection for the user to name the taker.
-        console.warn('[group-triage] 无 @ 群消息调度失败，等待用户手动指定', err)
+        console.warn('[group-triage] Failed to dispatch the un-@ed group message; waiting for manual selection', err)
         setTriageFallback({ message: ask.message, agents: triageAgents })
       })
   }

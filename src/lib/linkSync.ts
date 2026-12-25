@@ -17,7 +17,7 @@ const DEFAULT_STATUS: LinkServerStatus = {
   ips: ['127.0.0.1'],
   primaryIp: '127.0.0.1',
   serverId: '',
-  serverName: '归一 Unyra',
+  serverName: 'Unyra',
   version: '',
   protocol: 'unyra-link/1',
   devices: [],
@@ -39,7 +39,7 @@ export async function searchLinkDevices(): Promise<LinkServerStatus | null> {
 
 export async function startLinkPairing(deviceId: string): Promise<LinkPairingStartResult> {
   const bridge = native().link
-  if (!bridge) return { ok: false, error: '当前环境不支持局域网配对服务' }
+  if (!bridge) return { ok: false, error: 'LAN pairing service is not supported in this environment' }
   return await bridge.startPairing(deviceId)
 }
 

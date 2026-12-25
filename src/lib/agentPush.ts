@@ -30,7 +30,7 @@ export function agentPushPreview(raw: string): string {
     .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
     .replace(/\s+/g, ' ')
     .trim()
-  if (!text) return t('发来一条新消息')
+  if (!text) return t('Sent a new message')
   let columns = 0
   let out = ''
   for (const ch of text) {
@@ -79,9 +79,9 @@ export function buildAgentPushPayload({
   text: string
   target?: AgentUnreadTarget
 }): AgentPushPayload {
-  const speaker = name.trim() || t('某位智能体')
+  const speaker = name.trim() || t('An agent')
   const title =
-    target?.kind === 'group' ? t('{0} 在群聊里 @了你', speaker) : t('{0} 发来新消息', speaker)
+    target?.kind === 'group' ? t('{0} mentioned you in group chat', speaker) : t('{0} sent a new message', speaker)
   return {
     title,
     body: agentPushPreview(text),

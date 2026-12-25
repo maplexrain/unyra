@@ -26,7 +26,7 @@ export function PdfOcrBanner({ enabled, dismissed, onDismiss }: Props) {
       <div className="flex items-center gap-2 min-w-0">
         <Sparkles size={14} className="text-amber-500 shrink-0" />
         <span className="truncate">
-          {t('当前未接入 OCR 文字识别，扫描件页面文字暂无法直接框选与复制。可在「设置 → 模型 → 能力接入」中启用（DeepSeek 或本地服务）。')}
+          {t('OCR is not set up, so text on scanned pages cannot be selected or copied yet. Enable it under Settings → Model → Capabilities (DeepSeek or a local service).')}
         </span>
       </div>
       <div className="flex items-center gap-2 shrink-0 ml-3">
@@ -35,12 +35,12 @@ export function PdfOcrBanner({ enabled, dismissed, onDismiss }: Props) {
           onClick={handleOpenOcrConfig}
           className="rounded-none bg-seal px-2.5 py-1 text-[11px] font-medium text-white hover:bg-seal-deep transition"
         >
-          {t('接入 OCR')}
+          {t('Set up OCR')}
         </button>
         <button
           type="button"
           onClick={onDismiss}
-          title={t('关闭提示')}
+          title={t('Dismiss')}
           className="p-1 text-ink-soft hover:text-ink transition"
         >
           <X size={13} />

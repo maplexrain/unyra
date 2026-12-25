@@ -108,7 +108,7 @@ export function useStructOverlay({
     const tabNode = nid ? nodeById(store, nid) : null
     const gid = tabNode?.goalId ?? activeGoalId
     if (!gid) {
-      onToast(t('先建一个学习目标，才有节点宇宙可看'))
+      onToast(t('Create a learning goal first — the node universe needs one'))
       return
     }
     openGoal(gid, tabNode?.goalId === gid && nid ? nid : null)

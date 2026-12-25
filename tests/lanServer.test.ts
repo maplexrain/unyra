@@ -99,7 +99,7 @@ describe('局域网服务器与文件传输系统', () => {
     // 1. Calling requestDeviceFile with no device should report a friendly error
     const noDeviceRes = await lanServer.requestDeviceFile({ prompt: '无设备测试' })
     expect(noDeviceRes.ok).toBe(false)
-    expect(noDeviceRes.error).toContain('没有手机设备连接')
+    expect(noDeviceRes.error).toContain('No phone device is connected')
 
     // 2. Simulate the phone establishing a WebSocket connection
     const ws = new WebSocket(`ws://127.0.0.1:${port}/ws`)

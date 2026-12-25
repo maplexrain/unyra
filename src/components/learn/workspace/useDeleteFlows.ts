@@ -68,7 +68,7 @@ export function useDeleteFlows({
     if (entry) pushUndo(entry)
     const del = deleteNodeInStore(getLatest(), exam.id)
     set(del.ok ? del.store : getLatest())
-    onToast(t('已删除《{0}》，可按 Ctrl+Z 撤回', exam.title))
+    onToast(t('Deleted "{0}". Press Ctrl+Z to undo.', exam.title))
   }
 
   /** Show a confirm dialog before deleting to avoid accidental deletion: glance at 'which is deleted and how much goes with it' before agreeing */
@@ -77,7 +77,7 @@ export function useDeleteFlows({
     // Node first: when the same id is both a node and a goal, delete this node, not the whole course
     const goal = s.nodes[nodeId] ? undefined : s.goals.find((g) => g.id === nodeId)
     if (goal) {
-      const goalTitle = goal.title || goal.question || t('未命名目标')
+      const goalTitle = goal.title || goal.question || t('Untitled goal')
       setPendingDelete({ nodeId: goal.id, title: goalTitle, kind: 'goal', count: goalSubtreeSize(goal.id) })
       return
     }
@@ -97,7 +97,7 @@ export function useDeleteFlows({
     const entry = captureNodeDelete(s, goal.id)
     if (entry) pushUndo(entry)
     set(fixAgentTabsAfter(deleteGoalInStore(s, goal.id)))
-    onToast(t('已删除该学习目标，可按 Ctrl+Z 撤回'))
+    onToast(t('Learning goal deleted. Press Ctrl+Z to undo.'))
   }
 
   /** Delete study goal / node: a goal contains all subordinate knowledge points, conversations, and exams; a node deletes only itself. Confirm before deleting; Ctrl+Z undoes */
@@ -116,7 +116,7 @@ export function useDeleteFlows({
           return del.ok ? del.store : getLatest()
         })()
     set(fixAgentTabsAfter(nextStore))
-    onToast(pending.kind === 'goal' ? t('已删除该学习目标，可按 Ctrl+Z 撤回') : t('已删除该节点，可按 Ctrl+Z 撤回'))
+    onToast(pending.kind === 'goal' ? t('Learning goal deleted. Press Ctrl+Z to undo.') : t('Node deleted. Press Ctrl+Z to undo.'))
   }
 
   return {

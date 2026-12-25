@@ -32,21 +32,21 @@ function AiSearchForm() {
 
 registerSettingModule({
   id: 'ai.search',
-  title: '网络搜索配置',
-  description: '联网搜索服务配置：当前支持 DeepSeek 官方搜索，可填独立 API Key 或复用已配置的 DeepSeek 提供商密钥。',
+  title: 'Web search configuration',
+  description: 'Web search service settings: currently DeepSeek official search; provide a separate API key or reuse the configured DeepSeek provider key.',
   fields: [
     {
       key: 'provider',
       type: 'select',
-      label: '搜索服务',
-      description: '搜索引擎厂商',
-      options: [{ value: 'deepseek', label: 'DeepSeek 官方搜索' }],
+      label: 'Search service',
+      description: 'Search engine vendor',
+      options: [{ value: 'deepseek', label: 'DeepSeek official search' }],
     },
     {
       key: 'apiKey',
       type: 'string',
-      label: '独立 API Key',
-      description: '留空表示自动复用已配置的 DeepSeek 提供商密钥',
+      label: 'Separate API key',
+      description: 'Empty reuses the configured DeepSeek provider key automatically',
       placeholder: 'sk-...',
     },
   ],
@@ -57,7 +57,7 @@ registerSettingModule({
   set: (patch) => {
     const cur = loadAiSettings()
     const provider = patch.provider !== undefined ? patch.provider : (cur.search?.provider ?? 'deepseek')
-    if (provider !== 'deepseek') return { ok: false, error: 'provider 目前只支持 deepseek' }
+    if (provider !== 'deepseek') return { ok: false, error: 'provider only supports deepseek for now' }
     const apiKey = patch.apiKey !== undefined ? String(patch.apiKey).trim() : (cur.search?.apiKey ?? '').trim()
     const next: WebSearchSettings = { provider: 'deepseek', ...(apiKey ? { apiKey } : {}) }
     saveAiSettings({ ...cur, search: next })

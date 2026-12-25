@@ -151,7 +151,7 @@ export function useWebNodeFromTab({ getLatest, set, onToast, openOverlay }: WebN
       if (r.store !== before) set(r.store)
       captureNow(tab.id, r.nodeId)
       const name = r.store.nodes[r.nodeId]?.title ?? title
-      onToast(r.created ? t('已把「{0}」放进节点宇宙', name) : t('这一页已经是节点「{0}」', name))
+      onToast(r.created ? t('Added "{0}" to the node universe', name) : t('This page already is the node "{0}"', name))
       // quiet: entered through the 'create node before binding' gate. The user is about to select on this page; do not grab the overlay open.
       if (!opts?.quiet) openOverlay(r.goalId)
       requestStructFocus(r.goalId, r.nodeId)

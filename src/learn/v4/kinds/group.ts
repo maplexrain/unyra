@@ -49,7 +49,7 @@ function toData(raw: unknown, prev: GroupData | null): GroupData {
 
 export const groupKind: NodeKindSpec<'group'> = {
   kind: 'group',
-  label: '归纳',
+  label: 'Group node',
 
   createData(input) {
     return { ok: true, data: toData(input, null) }
@@ -99,7 +99,7 @@ export const groupKind: NodeKindSpec<'group'> = {
         const web = ctx.webOf?.(uuid)
         return [{
           uuid,
-          title: ctx.titleOf(uuid) || t('未命名节点'),
+          title: ctx.titleOf(uuid) || t('Untitled node'),
           kind,
           childCount: ctx.linksOf?.(uuid).length ?? ctx.childCount(uuid),
           ...(file ? { fileUrl: file.url } : {}),
@@ -110,10 +110,10 @@ export const groupKind: NodeKindSpec<'group'> = {
         }]
       })
       return {
-        title: node.title || t('归纳'),
+        title: node.title || t('Group'),
         subtitle: members.length
-          ? t('归纳了 {0} 个节点', members.length)
-          : t('把其他节点拖进来'),
+          ? t('Grouped {0} nodes', members.length)
+          : t('Drag other nodes in'),
         members,
         blank: members.length === 0,
       }

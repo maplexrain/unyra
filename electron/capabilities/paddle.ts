@@ -31,6 +31,7 @@ import type {
   CapsPaddleProgress,
 } from '../../shared/ipc/capabilities'
 import { fileSize, streamToFile } from './paddleDownload'
+import { t } from '../i18n'
 import {
   ensurePaddleServer,
   installPaddleRuntime,
@@ -40,7 +41,7 @@ import {
 
 function normalizeDir(raw: unknown): string {
   const dir = typeof raw === 'string' ? raw.trim() : ''
-  if (!dir || !path.isAbsolute(dir)) throw new Error('请选择有效的模型下载目录')
+  if (!dir || !path.isAbsolute(dir)) throw new Error(t('Please choose a valid model download directory'))
   return path.resolve(dir)
 }
 
@@ -83,7 +84,7 @@ export async function paddleModelStatus(rawDir: unknown): Promise<CapsPaddleMode
 
 export async function pickPaddleModelDir(): Promise<CapsPaddlePickResult> {
   const opts: OpenDialogOptions = {
-    title: '选择 PaddleOCR-VL-1.8 模型下载位置',
+    title: t('Choose where to download the PaddleOCR-VL-1.8 model'),
     properties: ['openDirectory', 'createDirectory'],
   }
   const win = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0] ?? null
@@ -119,10 +120,10 @@ export async function downloadPaddleModel(
     dir = normalizeDir(rawDir)
     await fsp.mkdir(dir, { recursive: true })
   } catch (err) {
-    return { ok: false, error: err instanceof Error ? err.message : '模型目录不可用' }
+    return { ok: false, error: err instanceof Error ? err.message : t('The model directory is unavailable') }
   }
 
-  if (inflight) return { ok: false, error: '已有模型正在下载中，请稍候' }
+  if (inflight) return { ok: false, error: t('A model download is already in progress. Please wait.') }
 
   const controller = new AbortController()
   const initial: CapsPaddleProgress = {
@@ -131,7 +132,7 @@ export async function downloadPaddleModel(
     received: 0,
     total: PADDLE_OCR_TOTAL_BYTES + PADDLE_RUNTIME_TOTAL_BYTES,
     percent: 0,
-    note: '准备安装模型与运行环境',
+    note: t('Preparing to install the model and runtime'),
   }
   inflight = { controller, dir, progress: initial }
   lastDownloadError = null
@@ -140,7 +141,7 @@ export async function downloadPaddleModel(
 
   try {
     for (const spec of PADDLE_OCR_FILES) {
-      if (controller.signal.aborted) return { ok: false, error: '已取消下载' }
+      if (controller.signal.aborted) return { ok: false, error: t('Download canceled') }
       const finalPath = path.join(dir, spec.name)
       if (await fileComplete(finalPath, spec.bytes)) {
         doneBytes += spec.bytes
@@ -170,7 +171,7 @@ export async function downloadPaddleModel(
                 received: doneBytes + received,
                 total: PADDLE_OCR_TOTAL_BYTES + PADDLE_RUNTIME_TOTAL_BYTES,
                 percent: Math.min(97, Math.round(((doneBytes + received) / (PADDLE_OCR_TOTAL_BYTES + PADDLE_RUNTIME_TOTAL_BYTES)) * 100)),
-                note: `正在下载 ${spec.name}`,
+                note: t('Downloading {0}', spec.name),
               })
             },
           })
@@ -182,8 +183,8 @@ export async function downloadPaddleModel(
           lastError = err instanceof Error ? err.message : String(err)
         }
       }
-      if (controller.signal.aborted) return { ok: false, error: '已取消下载' }
-      if (!downloaded) throw new Error(`下载 ${spec.name} 失败${lastError ? `：${lastError}` : ''}`)
+      if (controller.signal.aborted) return { ok: false, error: t('Download canceled') }
+      if (!downloaded) throw new Error(lastError ? t('Failed to download {0}: {1}', spec.name, lastError) : t('Failed to download {0}', spec.name))
 
       emitProgress({
         dir,
@@ -191,7 +192,7 @@ export async function downloadPaddleModel(
         received: doneBytes,
         total: PADDLE_OCR_TOTAL_BYTES + PADDLE_RUNTIME_TOTAL_BYTES,
         percent: Math.round((doneBytes / (PADDLE_OCR_TOTAL_BYTES + PADDLE_RUNTIME_TOTAL_BYTES)) * 100),
-        note: `已完成 ${spec.name}`,
+        note: t('Completed {0}', spec.name),
       })
     }
 
@@ -201,18 +202,18 @@ export async function downloadPaddleModel(
       received: PADDLE_OCR_TOTAL_BYTES,
       total: PADDLE_OCR_TOTAL_BYTES + PADDLE_RUNTIME_TOTAL_BYTES,
       percent: Math.round((PADDLE_OCR_TOTAL_BYTES / (PADDLE_OCR_TOTAL_BYTES + PADDLE_RUNTIME_TOTAL_BYTES)) * 100),
-      note: '模型下载完成，正在安装运行环境',
+      note: t('Model downloaded; installing the runtime'),
     })
 
     const runtime = await installPaddleRuntime(dir, controller.signal, (p) =>
       emitProgress(p),
     )
     if (!runtime.installed) {
-      lastDownloadError = { dir, error: '运行环境不完整；当前平台暂不支持自动安装 llama.cpp' }
+      lastDownloadError = { dir, error: t('The runtime is incomplete; automatic llama.cpp installation is not supported on this platform.') }
       return {
         ok: false,
         status: await paddleModelStatus(dir),
-        error: '运行环境不完整；当前平台暂不支持自动安装 llama.cpp',
+        error: t('The runtime is incomplete; automatic llama.cpp installation is not supported on this platform.'),
       }
     }
 
@@ -222,7 +223,7 @@ export async function downloadPaddleModel(
       received: 1,
       total: 1,
       percent: 100,
-      note: '运行环境就绪，正在启动本地 OCR 服务',
+      note: t('Runtime ready; starting the local OCR service'),
     })
     const started = await ensurePaddleServer(dir)
     const status = await paddleModelStatus(dir)
@@ -247,7 +248,7 @@ export async function downloadPaddleModel(
       .catch(() => {})
 
     if (!started.ok) {
-      const message = started.error || '本地 OCR 服务启动失败'
+      const message = started.error || t('The local OCR service failed to start')
       lastDownloadError = { dir, error: message }
       return { ok: false, status, error: message }
     }
@@ -257,11 +258,11 @@ export async function downloadPaddleModel(
       received: 1,
       total: 1,
       percent: 100,
-      note: '本地 OCR 服务已启动',
+      note: t('The local OCR service is running'),
     })
     return { ok: true, status: await paddleModelStatus(dir) }
   } catch (err) {
-    const message = err instanceof Error ? err.message : '模型下载失败'
+    const message = err instanceof Error ? err.message : t('Model download failed')
     if (!controller.signal.aborted) lastDownloadError = { dir, error: message }
     return {
       ok: false,

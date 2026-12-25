@@ -282,7 +282,7 @@ export function useExamBridge(opts: {
           set(submitExamAttemptInStore(store, examId, attemptId, ev.at))
           liveRef.current = null
           setLive(null)
-          push({ ...shapeState(exam, undefined), phase: 'settled', notice: t('已交卷，导师正在判分与讲解…') })
+          push({ ...shapeState(exam, undefined), phase: 'settled', notice: t('Submitted; the tutor is grading and writing explanations...') })
           // Let the UI show that message first, then close the window
           window.setTimeout(() => host.close(), 900)
           onSubmitted(examId, attemptId)
@@ -295,7 +295,7 @@ export function useExamBridge(opts: {
           set(abandonExamAttemptInStore(store, examId, attemptId, ev.at))
           liveRef.current = null
           setLive(null)
-          push({ ...shapeState(exam, undefined), phase: 'settled', notice: t('已放弃这次考试（记 0 分）。') })
+          push({ ...shapeState(exam, undefined), phase: 'settled', notice: t('This exam was abandoned (scored 0).') })
           window.setTimeout(() => host.close(), 900)
           return
         }

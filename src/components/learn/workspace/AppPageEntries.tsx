@@ -136,12 +136,12 @@ export function AppPageEntries({
           type="button"
           role="tab"
           aria-selected={active === 'settings'}
-          title={t('设置')}
+          title={t('Settings')}
           onClick={onOpenSettings}
           className={entryClass(active === 'settings')}
         >
           <span className="shrink-0"><Settings2 size={14} className="shrink-0" /></span>
-          <span className="truncate">{t('设置')}</span>
+          <span className="truncate">{t('Settings')}</span>
         </button>
         {hasGoal && (
           <button
@@ -150,8 +150,8 @@ export function AppPageEntries({
             aria-selected={active === 'agentTeam'}
             title={
               canShowTip
-                ? t('智能体 · {0} 条未读消息', unreadTotal)
-                : t('智能体')
+                ? t('Agents · {0} unread', unreadTotal)
+                : t('Agents')
             }
             onClick={onOpenAgentTeam}
             onMouseEnter={(event) => openTip(event.currentTarget)}
@@ -169,7 +169,7 @@ export function AppPageEntries({
                 </span>
               )}
             </span>
-            <span className="truncate">{t('智能体')}</span>
+            <span className="truncate">{t('Agents')}</span>
           </button>
         )}
         {hasGoal && onOpenKnowledge && (
@@ -177,12 +177,12 @@ export function AppPageEntries({
             type="button"
             role="tab"
             aria-selected={active === 'knowledge'}
-            title={t('释义')}
+            title={t('Explanation')}
             onClick={onOpenKnowledge}
             className={knowledgeEntryClass(active === 'knowledge')}
           >
             <span className="shrink-0"><Library size={14} className="shrink-0" /></span>
-            <span className="truncate">{t('释义')}</span>
+            <span className="truncate">{t('Explanation')}</span>
           </button>
         )}
 
@@ -203,9 +203,9 @@ export function AppPageEntries({
                 </span>
                 <div className="min-w-0">
                   <div className="text-[11.5px] font-semibold text-ink-strong">
-                    {t('{0} 条未读消息', unreadTotal)}
+                    {t('{0} unread messages', unreadTotal)}
                   </div>
-                  <div className="text-[10px] text-ink-faint">{t('智能体正在找你')}</div>
+                  <div className="text-[10px] text-ink-faint">{t('An agent is looking for you')}</div>
                 </div>
                 <span className="ml-auto h-2 w-2 shrink-0 rounded-full bg-red-500 animate-pulse" />
               </div>
@@ -230,15 +230,15 @@ export function AppPageEntries({
                         imgClassName="h-6 w-6 rounded-full"
                       />
                     </span>
-                    <span className="min-w-0 flex-1 truncate">{entry.name || t('智能体')}</span>
+                    <span className="min-w-0 flex-1 truncate">{entry.name || t('Agents')}</span>
                     <span className="shrink-0 rounded-full bg-red-500/10 px-1.5 text-[10px] font-medium text-red-500">
-                      {t('{0} 条', entry.count)}
+                      {t('{0}', entry.count)}
                     </span>
                   </button>
                 ))}
                 {unreadEntries.length > 8 && (
                   <div className="px-2 py-1.5 text-[10px] text-ink-faint">
-                    {t('还有 {0} 位发送者', unreadEntries.length - 8)}
+                    {t('{0} more senders', unreadEntries.length - 8)}
                   </div>
                 )}
               </div>

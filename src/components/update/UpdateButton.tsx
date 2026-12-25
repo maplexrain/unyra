@@ -73,7 +73,7 @@ export default function UpdateButton({ onOpenUpdate }: Props) {
     <div className="no-drag relative shrink-0" onMouseEnter={openNow} onMouseLeave={closeSoon}>
       <button
         type="button"
-        title={t('新版本 {0} 已下载完成，点击更新', state.version ?? '')}
+        title={t('New version {0} downloaded; click to update', state.version ?? '')}
         onClick={() => {
           setOpen(false)
           onOpenUpdate()
@@ -90,7 +90,7 @@ export default function UpdateButton({ onOpenUpdate }: Props) {
             <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-seal" />
           </span>
         </div>
-        <span className="font-semibold">{t('新版本')}</span>
+        <span className="font-semibold">{t('New version')}</span>
         <span className="rounded-md bg-seal/15 px-1 py-0.2 font-mono text-[10.5px] font-medium text-seal">
           v{state.version}
         </span>
@@ -111,7 +111,7 @@ export default function UpdateButton({ onOpenUpdate }: Props) {
                 </span>
                 <div>
                   <div className="text-[13px] font-semibold text-ink-strong truncate max-w-[190px]">
-                    {state.releaseName?.trim() || t('归一 v{0}', state.version ?? '')}
+                    {state.releaseName?.trim() || t('Unyra v{0}', state.version ?? '')}
                   </div>
                   <div className="mt-0.5 flex items-center gap-1.5 text-[10.5px] text-ink-faint">
                     <span>v{state.current}</span>
@@ -123,7 +123,7 @@ export default function UpdateButton({ onOpenUpdate }: Props) {
               </div>
 
               <span className="rounded-full border border-ok/30 bg-ok/10 px-2 py-0.5 text-[10.5px] font-medium text-ok-deep shrink-0">
-                {t('已就绪 · 可直接安装')}
+                {t('Ready · install now')}
               </span>
             </div>
 
@@ -132,7 +132,7 @@ export default function UpdateButton({ onOpenUpdate }: Props) {
               {html ? (
                 <div className="moji-agent-md text-[12px]" dangerouslySetInnerHTML={{ __html: html }} />
               ) : (
-                <p className="text-[11.5px] leading-relaxed text-ink-faint">{t('这次发布没有附加更新说明。')}</p>
+                <p className="text-[11.5px] leading-relaxed text-ink-faint">{t('This release has no release notes.')}</p>
               )}
             </div>
 
@@ -156,20 +156,20 @@ export default function UpdateButton({ onOpenUpdate }: Props) {
               className="mt-2.5 flex h-8.5 w-full items-center justify-center gap-1.5 rounded-lg bg-seal text-[12.5px] font-medium text-white shadow-sm transition-all hover:bg-seal-deep active:scale-[0.99]"
             >
               <CheckCircle2 size={13} />
-              <span>{t('立即安装并重启')}</span>
+              <span>{t('Install and restart now')}</span>
             </button>
 
             {/* Bottom footnote and release-page link */}
             <div className="mt-2 flex items-center justify-between border-t border-line/30 pt-2 text-[10.5px] text-ink-faint">
-              <span>{t('当前会话与笔记已实时就绪')}</span>
+              <span>{t('Current sessions and notes are ready in real time')}</span>
               {state.releaseUrl && (
                 <button
                   type="button"
-                  title={t('在浏览器里打开这次发布的页面')}
+                  title={t('Open this release page in the browser')}
                   onClick={() => void openReleasePage()}
                   className="flex items-center gap-1 rounded px-1.5 py-0.5 text-[10.5px] text-ink-soft transition hover:bg-line/60 hover:text-ink"
                 >
-                  <ExternalLink size={10} /> {t('GitHub 发布页')}
+                  <ExternalLink size={10} /> {t('GitHub releases')}
                 </button>
               )}
             </div>

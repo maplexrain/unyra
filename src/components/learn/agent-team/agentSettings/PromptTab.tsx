@@ -26,7 +26,7 @@ export function PromptTab({
 }) {
   return (
     <section className="py-4">
-      <SectionHead title={t('系统提示词')} />
+      <SectionHead title={t('System prompt')} />
       <PromptFilesView
         agentId={agentId}
         builtinAgent={builtinAgent}

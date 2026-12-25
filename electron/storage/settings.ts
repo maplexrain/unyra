@@ -106,7 +106,7 @@ function readGlobalFile(): Partial<GlobalSettings> | null {
     text = fs.readFileSync(globalPath(), 'utf-8')
   } catch (err) {
     // A missing file (first run) is not broken; an unreadable one (permissions / bad sector) leaves evidence
-    if (!isMissing(err)) globalUnreadable = '[无法读取] ' + errText(err)
+    if (!isMissing(err)) globalUnreadable = '[Unreadable] ' + errText(err)
     return readGlobalBackup()
   }
   if (!text.trim()) {
@@ -377,14 +377,14 @@ export async function setRoot(dir: unknown): Promise<{ ok: boolean; root: string
     return {
       ok: false,
       root: currentRoot(),
-      error: t('数据目录不能放在软件安装目录里：更新软件时安装目录会被整个清空，数据会一并删除。请选择安装目录之外的位置。'),
+      error: t('The data directory cannot be inside the installation folder: updates wipe that folder and your data with it. Pick a location outside it.'),
     }
   }
   if (risk === 'contains-install-dir') {
     return {
       ok: false,
       root: currentRoot(),
-      error: t('数据目录不能包含软件安装目录：更新时安装目录会被整个清空，数据同样危在旦夕。请把两者分开存放。'),
+      error: t('The data directory cannot contain the installation folder: updates wipe that folder. Keep them separate.'),
     }
   }
   try {
@@ -393,14 +393,14 @@ export async function setRoot(dir: unknown): Promise<{ ok: boolean; root: string
     await fsp.writeFile(probe, 'ok', 'utf-8')
     await fsp.rm(probe, { force: true })
   } catch (err) {
-    return { ok: false, root: currentRoot(), error: t('目录不可写：{0}', errText(err)) }
+    return { ok: false, root: currentRoot(), error: t('The directory isn\'t writable: {0}', errText(err)) }
   }
   // A wholesale replacement would lose other global settings (e.g. close behavior); change only this one field
   globalCache = { ...loadGlobal(), root: wanted }
   try {
     persistGlobal()
   } catch (err) {
-    return { ok: false, root: next, error: t('设置未能保存：{0}', errText(err)) }
+    return { ok: false, root: next, error: t('The settings couldn\'t be saved: {0}', errText(err)) }
   }
   return { ok: true, root: next }
 }
@@ -541,7 +541,7 @@ async function pickDirectoryNativeOS(defaultPath?: string): Promise<{ ok: boolea
       const script = `
 Add-Type -AssemblyName System.Windows.Forms
 $d = New-Object System.Windows.Forms.FolderBrowserDialog
-$d.Description = '选择用户数据存储位置'
+$d.Description = '${t('Choose where your user data is stored')}'
 $d.ShowNewFolderButton = $true
 ${defaultPath ? `$d.SelectedPath = '${defaultPath.replace(/'/g, "''")}'` : ''}
 if ($d.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {
@@ -560,7 +560,7 @@ if ($d.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {
     })
   } else if (process.platform === 'darwin') {
     return new Promise((resolve) => {
-      const script = 'POSIX path of (choose folder with prompt "选择用户数据存储位置")'
+      const script = `POSIX path of (choose folder with prompt ${JSON.stringify(t('Choose where to store your data'))})`
       execFile('osascript', ['-e', script], { timeout: 120000 }, (err, stdout) => {
         if (err) {
           resolve({ ok: false, canceled: true })
@@ -572,7 +572,7 @@ if ($d.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {
       })
     })
   }
-  return { ok: false, error: t('当前服务端环境不支持调用系统原生目录弹窗') }
+  return { ok: false, error: t('The current service-side environment does not support the native directory dialog') }
 }
 
 export async function pickRoot(): Promise<{ ok: boolean; canceled?: boolean; root?: string; error?: string }> {
@@ -582,7 +582,7 @@ export async function pickRoot(): Promise<{ ok: boolean; canceled?: boolean; roo
     if (electron?.dialog?.showOpenDialog) {
       const win = electron.BrowserWindow?.getFocusedWindow?.() ?? electron.BrowserWindow?.getAllWindows?.()[0] ?? undefined
       const { canceled, filePaths } = await electron.dialog.showOpenDialog(win!, {
-        title: t('选择用户数据存储位置'),
+        title: t('Choose where to store your data'),
         defaultPath: currentRoot(),
         properties: ['openDirectory', 'createDirectory'],
       })

@@ -25,7 +25,7 @@ Conventions:
   test/exam require minutes >= question count × 2; title is the paper title (optional; when present the canvas renames "Untitled paper" to it)
 - Questions may sit directly under root or be wrapped in questions / sections / part; the parser strips wrappers
 - question type accepts only single literals: single | multiple | truefalse | fill | short
-  (Chinese aliases "单选 / 多选 / 判断 / 填空 / 简答" also parse; do not use values the parser does not recognize such as listening / reading / choice / 主观题).
+  (Do not use values the parser does not recognize, such as listening / reading / choice.)
   Defaults to single when omitted; points optional; stem goes in stem (aliases title/text)
 - Options use option, directly under question or wrapped in options; missing ids are filled as A/B/C…
 - Answers use one or more answer tags; true/false questions write true / false
@@ -40,18 +40,18 @@ Conventions:
 - Do not write attempt records into XML — attempt records are independent HTML nodes (.html) attached under the exam node.
 
 - Multiple-choice options need at least 2 items with unique ids; single-choice answer includes only one; give a rubric for every question.
-- Objective questions (single / multiple / truefalse) are auto-graded by exact match, all-or-nothing: their rubric must say "全部选对得分，漏选/错选/多选不得分" in the paper language and must never promise partial credit. Reserve step/partial-credit rubrics for subjective fill / short questions.
+- Objective questions (single / multiple / truefalse) are auto-graded by exact match, all-or-nothing: their rubric must state "Full score only when every selection is correct; no credit for missed, wrong, or extra selections" and must never promise partial credit. Reserve step/partial-credit rubrics for subjective fill / short questions.
 
 ## Example
 
-<exam version="1" kind="quiz" level="medium" minutes="0" title="重要极限小测">
+<exam version="1" kind="quiz" level="medium" minutes="0" title="Key limits quiz">
   <question id="q1" type="single" points="1">
-    <stem><![CDATA[$\lim_{x\to 0}\frac{\sin x}{x}$ 等于？]]></stem>
+    <stem><![CDATA[What is $\lim_{x\to 0}\frac{\sin x}{x}$?]]></stem>
     <option id="A"><![CDATA[0]]></option>
     <option id="B"><![CDATA[1]]></option>
-    <option id="C"><![CDATA[不存在]]></option>
+    <option id="C"><![CDATA[Does not exist]]></option>
     <answer>B</answer>
-    <rubric><![CDATA[重要极限，直接代入得 1。]]></rubric>
+    <rubric><![CDATA[Standard limit; direct substitution gives 1.]]></rubric>
   </question>
 </exam>
 

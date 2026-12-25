@@ -11,7 +11,7 @@ export function cleanTextForSpeech(raw: string): string {
 
   // 1. Remove multi-line code blocks and chain-of-thought tags
   text = text.replace(/<think>[\s\S]*?<\/think>/gi, '')
-  text = text.replace(/```[\s\S]*?```/g, ' [代码块已略过] ')
+  text = text.replace(/```[\s\S]*?```/g, ' [code block omitted] ')
 
   // 2. Remove inline code `code`
   text = text.replace(/`([^`]+)`/g, '$1')
@@ -21,7 +21,7 @@ export function cleanTextForSpeech(raw: string): string {
   text = text.replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
 
   // 4. Clean LaTeX formula symbols: $$formula$$ or $formula$
-  text = text.replace(/\$\$([\s\S]*?)\$\$/g, ' 公式：$1 ')
+  text = text.replace(/\$\$([\s\S]*?)\$\$/g, ' Formula: $1 ')
   text = text.replace(/\$([^$]+)\$/g, '$1')
   text = text.replace(/\\\(|\\\)/g, '')
   text = text.replace(/\\\[|\\\]/g, '')

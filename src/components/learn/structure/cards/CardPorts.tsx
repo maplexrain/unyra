@@ -21,7 +21,7 @@ export const CardPorts = memo(function CardPorts({ card }: { card: CardView }) {
       {card.kind !== 'group' && (
         <div
           data-link-handle={card.uuid}
-          title={t('拖出去连到另一个节点')}
+          title={t('Drag out to connect to another node')}
           className="topo-port is-out"
           style={{ top: EDGE_ANCHOR_Y }}
         />

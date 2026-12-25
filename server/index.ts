@@ -70,9 +70,9 @@ export function startWebServer(port = PORT, host = HOST) {
     hostname: host,
   }, (info) => {
     console.log(`\n======================================================`)
-    console.log(`🚀 归一 Unyra · 本地 WebUI 微服务已启动`)
-    console.log(`👉 本地访问:    http://localhost:${info.port}`)
-    console.log(`📁 数据存储目录: ${getUserDataDir()}`)
+    console.log(`🚀 Unyra · local WebUI microservice started`)
+    console.log(`👉 Local access: http://localhost:${info.port}`)
+    console.log(`📁 Data directory: ${getUserDataDir()}`)
     console.log(`======================================================\n`)
   })
 

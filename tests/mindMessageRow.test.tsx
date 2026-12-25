@@ -134,7 +134,7 @@ describe('MindMessageRow', () => {
     expect(row?.getAttribute('data-mind-collapsible')).toBe('true')
     expect(row?.getAttribute('data-mind-expanded')).toBe('false')
     expect(row?.className).not.toContain('rounded-lg')
-    expect(row?.className).toContain('border-l-2')
+    expect(row?.className).not.toContain('border-l-')
     expect(row?.querySelector('.max-h-\\[400px\\]')).not.toBeNull()
     expect(row?.querySelector('.flex-1')).not.toBeNull()
     const toggle = Array.from(row?.querySelectorAll('button') ?? []).find((b) =>
@@ -248,16 +248,15 @@ describe('MindMessageRow', () => {
 
     const units = [...host.querySelectorAll<HTMLElement>('[data-mind-unit-id]')]
     expect(units).toHaveLength(2)
-    expect(units.every((row) => row.getAttribute('data-work-message') === 'w1')).toBe(true)
-    expect(units.every((row) => row.getAttribute('data-work-marker') === 'medium-tools-article')).toBe(true)
-    expect(units.every((row) => row.querySelector('[data-work-chip]')?.textContent?.includes('Work') ?? false)).toBe(true)
-    expect(units.every((row) => !row.className.includes('bg-amber-500/10'))).toBe(true)
-    expect(units.every((row) => row.style.filter === 'brightness(0.8)')).toBe(true)
-    expect(units.every((row) => row.getAttribute('data-mind-unit-ts') === '1700000000000')).toBe(true)
-    expect(units.every((row) => /\d{2}:\d{2}/.test(row.textContent ?? ''))).toBe(true)
+    // The work name is said once, in the entry's identity line; single rows no longer repeat a badge
+    const entry = host.querySelector<HTMLElement>('[data-work-message="w1"]')
+    expect(entry).not.toBeNull()
+    expect(entry?.getAttribute('data-work-marker')).toBe('medium-tools-article')
+    expect(host.querySelectorAll('[data-mind-channel="work"]')).toHaveLength(1)
+    expect(units.every((row) => row.querySelector('[data-work-chip]') === null)).toBe(true)
     expect(units[0].textContent).toContain('medium-tools-article')
-    expect(units[1].textContent).toContain('Work')
-    expect(units[1].textContent).toContain('medium-tools-article')
+    // Every unit still knows which work it belongs to, even though only the entry prints the name
+    expect(units.every((row) => row.getAttribute('data-work-marker') === 'medium-tools-article')).toBe(true)
     expect(units[1].querySelector('[data-mind-channel]')).toBeNull()
 
     act(() => {
@@ -321,12 +320,15 @@ describe('MindMessageRow', () => {
     })
     const inRow = host.querySelector('[data-mind-message-id="win"]')
     const outRow = host.querySelector('[data-mind-message-id="wout"]')
+    // Direction no longer paints a 3px left border; it tints the entry's rail
+    const inEntry = inRow?.closest('[data-mind-entry]')
+    const outEntry = outRow?.closest('[data-mind-entry]')
     expect(inRow?.getAttribute('data-work-transfer')).toBe('work-in')
-    expect(inRow?.className).toContain('border-l-amber-500/70')
+    expect(inEntry?.querySelector('.bg-amber-500\\/45')).not.toBeNull()
     expect(outRow?.getAttribute('data-work-transfer')).toBe('work-out')
-    expect(outRow?.className).toContain('border-l-violet-500/70')
-    expect((inRow as HTMLElement | null)?.style.filter).toBe('brightness(0.8)')
-    expect((outRow as HTMLElement | null)?.style.filter).toBe('brightness(0.8)')
+    expect(outEntry?.querySelector('.bg-violet-500\\/45')).not.toBeNull()
+    expect(inRow?.className).not.toContain('border-l-')
+    expect(outRow?.className).not.toContain('border-l-')
     act(() => {
       root.unmount()
     })

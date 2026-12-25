@@ -82,37 +82,37 @@ describe('.uxt 读取器', () => {
 
   it('拒绝路径穿越与包外文件', () => {
     expect(() => readUxt(storeZip([...validEntries(), { path: '../evil.js', data: 'x' }]))).toThrow(
-      '插件包路径不合法',
+      'Invalid plugin package path',
     )
     expect(() => readUxt(storeZip([...validEntries(), { path: 'secrets.txt', data: 'x' }]))).toThrow(
-      '插件包只能包含',
+      'may only contain',
     )
     expect(() => readUxt(storeZip([...validEntries(), { path: 'assets/../../x', data: 'x' }]))).toThrow(
-      '插件包路径不合法',
+      'Invalid plugin package path',
     )
     expect(() => readUxt(storeZip([...validEntries(), { path: '/main.js', data: 'x' }]))).toThrow(
-      '插件包路径不能是绝对路径',
+      'must be relative',
     )
     expect(() => readUxt(storeZip([...validEntries(), { path: 'C:/main.js', data: 'x' }]))).toThrow(
-      '插件包路径不能是绝对路径',
+      'must be relative',
     )
   })
 
   it('要求 manifest.main 指向 main.js 且包里有 main.js', () => {
     const entries = validEntries().filter((entry) => entry.path !== 'main.js')
-    expect(() => readUxt(storeZip(entries))).toThrow('插件包缺少 main.js')
+    expect(() => readUxt(storeZip(entries))).toThrow('missing main.js')
 
     const wrongMain = validEntries().map((entry) =>
       entry.path === 'manifest.json'
         ? { ...entry, data: JSON.stringify({ name: '示例插件', main: 'index.js' }) }
         : entry,
     )
-    expect(() => readUxt(storeZip(wrongMain))).toThrow('manifest.main 必须指向 main.js')
+    expect(() => readUxt(storeZip(wrongMain))).toThrow('manifest.main must point to main.js')
   })
 
   it('拒绝重复路径', () => {
     expect(() => readUxt(storeZip([...validEntries(), { path: 'main.js', data: 'x' }]))).toThrow(
-      '插件包里有重复路径',
+      'Duplicate path',
     )
   })
 })

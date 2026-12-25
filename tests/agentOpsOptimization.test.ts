@@ -17,17 +17,17 @@ describe('Agent 交互与数据抓取优化测试', () => {
     expect(diag1.warning).toBeUndefined()
 
     // Image missing but "as shown in the figure below" appears
-    const lostImageText = '我们对该系统进行重构，架构设计如下图所示，可以发现清晰的分层。'
+    const lostImageText = 'As shown in the figure below, the architecture has clear layering.'
     const diag2 = analyzeFetchContent(lostImageText)
     expect(diag2.images).toBe(0)
-    expect(diag2.danglingRefs).toContain('如下图所示')
-    expect(diag2.warning).toContain('配图可能已被服务丢弃')
+    expect(diag2.danglingRefs).toContain('As shown in the figure')
+    expect(diag2.warning).toContain('image references')
 
     // Broken-sentence signature (e.g. a formula or inline tag was dropped)
-    const brokenText = '在第二阶段我们将系统改造，改为异步的 和 ，提升吞吐。'
+    const brokenText = 'In stage two we refactor, switching to async and , improving throughput.'
     const diag3 = analyzeFetchContent(brokenText)
     expect(diag3.danglingRefs.length).toBeGreaterThan(0)
-    expect(diag3.warning).toContain('语法断裂或残句')
+    expect(diag3.warning).toContain('broken or incomplete sentence')
   })
 
   it('2. makeResource 完整透出 name, caption, order（静态资源清单层）', () => {

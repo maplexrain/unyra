@@ -40,7 +40,7 @@ interface Props {
 export default function ConfirmDialog({
   title,
   message,
-  confirmLabel = '删除',
+  confirmLabel = 'Delete',
   onConfirm,
   onCancel,
   extraLabel,
@@ -156,7 +156,7 @@ export default function ConfirmDialog({
           </h2>
           <button
             type="button"
-            title={t('关闭')}
+            title={t('Close')}
             onClick={close}
             className="flex h-7 w-7 items-center justify-center rounded-md text-ink-soft transition hover:bg-line/70 hover:text-ink"
           >
@@ -182,7 +182,7 @@ export default function ConfirmDialog({
                 : 'text-ink-soft hover:bg-line/60 hover:text-ink'
             }`}
           >
-            <span className="whitespace-nowrap">{t('取消')}</span>
+            <span className="whitespace-nowrap">{t('Cancel')}</span>
             <kbd
               className={`shrink-0 rounded border px-1.5 py-0.5 text-[10px] font-medium shadow-2xs ${
                 selected === 'cancel'

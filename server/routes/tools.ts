@@ -6,5 +6,5 @@ export const toolsRouter = new Hono()
 toolsRouter.get('/capture-screen', async (c) => c.json(await captureDesktopScreen()))
 
 toolsRouter.get('/record', (c) => {
-  return c.json({ ok: false, message: '录屏工具占位中' })
+  return c.json({ ok: false, message: 'The screen recorder is a placeholder and not implemented yet' })
 })

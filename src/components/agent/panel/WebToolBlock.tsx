@@ -26,23 +26,23 @@ function titleOf(call: ServerToolCall): string {
   const queries = call.action.queries?.filter(Boolean) ?? []
   if (queries.length) return queries.join(' · ')
   if (call.action.type === 'find_in_page') {
-    return t('在「{0}」里查找 {1}', call.page?.title || call.action.url || '', call.action.pattern || '')
+    return t('Find {1} in "{0}"', call.page?.title || call.action.url || '', call.action.pattern || '')
   }
-  if (call.action.type === 'open_page') return call.page?.title || call.action.url || t('打开网页')
-  if (call.action.type === 'read_link') return call.page?.title || call.action.url || t('阅读链接')
-  return call.page?.title || call.action.url || t('联网工具')
+  if (call.action.type === 'open_page') return call.page?.title || call.action.url || t('Open page')
+  if (call.action.type === 'read_link') return call.page?.title || call.action.url || t('Read links')
+  return call.page?.title || call.action.url || t('Web tools')
 }
 
 function kindLabel(call: ServerToolCall): string {
   if (isSearch(call)) {
-    if (call.kind === 'image_search' || call.kind === 'deep_image_search') return t('图片搜索')
-    if (call.kind === 'deep_search') return t('深度搜索')
-    return t('联网搜索')
+    if (call.kind === 'image_search' || call.kind === 'deep_image_search') return t('Image search')
+    if (call.kind === 'deep_search') return t('Deep search')
+    return t('Web search')
   }
-  if (call.action.type === 'find_in_page') return t('页内查找')
-  if (call.action.type === 'read_link') return t('阅读链接')
-  if (call.action.type === 'open_page') return t('打开网页')
-  return t('联网工具')
+  if (call.action.type === 'find_in_page') return t('Find in page')
+  if (call.action.type === 'read_link') return t('Read links')
+  if (call.action.type === 'open_page') return t('Open page')
+  return t('Web tools')
 }
 
 function hostOf(url?: string): string {
@@ -107,14 +107,14 @@ export function WebToolBlock({ call }: { call: ServerToolCall }) {
   const canExpand = sources.length > 0 || Boolean(call.page) || Boolean(call.error)
   const Icon = running ? Loader2 : failed ? AlertCircle : isSearch(call) ? Search : FileSearch
   const statusText = running
-    ? t('进行中')
+    ? t('Tool in progress')
     : failed
-      ? t('失败')
+      ? t('Failed')
       : sources.length
-        ? t('{0} 条来源', sources.length)
+        ? t('{0} sources', sources.length)
         : call.page
-          ? t('已打开')
-          : t('完成')
+          ? t('Opened')
+          : t('Done')
 
   return (
     <div
@@ -145,7 +145,7 @@ export function WebToolBlock({ call }: { call: ServerToolCall }) {
           <span className="mt-0.5 flex min-w-0 items-center gap-1.5 text-[10px] text-ink-faint">
             {isSearch(call) ? (
               <span className="flex items-center gap-1">
-                <Search size={9} /> {t('已检索')}
+                <Search size={9} /> {t('Searched')}
               </span>
             ) : call.page?.url || call.action.url ? (
               <span className="truncate font-mono">{hostOf(call.page?.url || call.action.url)}</span>
@@ -171,7 +171,7 @@ export function WebToolBlock({ call }: { call: ServerToolCall }) {
           {call.action.pattern || call.action.url ? (
             <div className="mb-1.5 rounded-md bg-line/25 px-2 py-1 text-[10.5px] text-ink-soft">
               {call.action.pattern ? (
-                <div>{t('查找：{0}', call.action.pattern)}</div>
+                <div>{t('Find: {0}', call.action.pattern)}</div>
               ) : null}
               {call.action.url ? (
                 <a
@@ -190,7 +190,7 @@ export function WebToolBlock({ call }: { call: ServerToolCall }) {
           {failed ? (
             <div className="flex items-center gap-1.5 text-[11px] text-warn-deep">
               <AlertCircle size={12} />
-              {call.error?.code ? t('请求失败（{0}）', call.error.code) : t('这次联网请求没有完成')}
+              {call.error?.code ? t('Request failed ({0})', call.error.code) : t('This web request did not complete')}
             </div>
           ) : sources.length ? (
             <div className="max-h-[260px] space-y-0.5 overflow-y-auto pr-0.5">
@@ -202,7 +202,7 @@ export function WebToolBlock({ call }: { call: ServerToolCall }) {
             <SourceRow source={call.page} />
           ) : (
             <div className="text-[10.5px] text-ink-faint">
-              {running ? t('正在等待结果…') : t('没有返回可见来源')}
+              {running ? t('Waiting for results…') : t('No visible sources returned')}
             </div>
           )}
         </div>

@@ -206,7 +206,7 @@ export default memo(function NodeNote({
       annotations,
       onLocate: (a: Annotation) => {
         if (!revealAnnotationById(bodyRef.current, annotationDomKey(a)))
-          onWarnRef.current?.(t('正文里找不到这一处了'))
+          onWarnRef.current?.(t('That spot is no longer in the document'))
       },
       onEdit: (a: Annotation) => editAnnotationRef.current(a),
       onDelete: (a: Annotation) => onDeleteAnnotationRef.current?.(annotationDomKey(a)),
@@ -320,7 +320,7 @@ export default memo(function NodeNote({
     onInsert: (text, loc) => onEditContent?.(content.slice(0, loc.start) + text + content.slice(loc.end)),
     onRevealSource,
     onError: onWarn,
-    onCopied: () => onWarn?.(t('已复制为 Markdown')),
+    onCopied: () => onWarn?.(t('Copied as Markdown')),
     onInsertNotepad: doc.kind === 'teaching' && onUpdateNotepads ? handleInsertNotepad : undefined,
   })
 
@@ -375,7 +375,7 @@ export default memo(function NodeNote({
       ) {
         finishAnnotationJump(jump)
       } else {
-        onWarn?.(t('正文里找不到这一处了'))
+        onWarn?.(t('That spot is no longer in the document'))
         finishAnnotationJump(jump)
       }
     })
@@ -458,8 +458,8 @@ export default memo(function NodeNote({
   /** Tab context for AI gloss / follow-up: context excerpt computed fresh from the annotated term */
   const aiContext = (term: string, occurrence = 0): UnderstandTabContext => ({
     kind: doc.kind === 'note' ? 'note' : 'doc',
-    title: doc.kind === 'note' ? `${node.title} · 笔记「${doc.note ?? ''}」` : node.title,
-    detail: doc.kind === 'note' ? '笔记文档' : '教学文档',
+    title: doc.kind === 'note' ? `${node.title} · ${t('Note "{0}"', doc.note ?? '')}` : node.title,
+    detail: doc.kind === 'note' ? t('Note document') : t('Study document'),
     surroundings: excerptAround(content, term, occurrence),
   })
 

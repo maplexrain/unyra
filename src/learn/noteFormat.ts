@@ -17,25 +17,25 @@ export const NOTE_FORMAT_META: Record<
   markdown: {
     label: 'Markdown',
     badge: 'MD',
-    desc: '富文本标记、LaTeX公式与图表',
+    desc: 'Rich-text markup, LaTeX formulas and charts',
     ext: '.md',
   },
   text: {
-    label: '普通文本',
+    label: 'Plain text',
     badge: 'TXT',
-    desc: '纯文本无格式、保留原有空格与换行',
+    desc: 'Plain text without formatting; original spaces and line breaks are preserved',
     ext: '.txt',
   },
   html: {
     label: 'HTML',
     badge: 'HTML',
-    desc: '网页标记语言、交互式组件',
+    desc: 'Web markup language; interactive components',
     ext: '.html',
   },
   typst: {
     label: 'Typst',
     badge: 'TYP',
-    desc: '现代科学排版系统与高精度学术公式',
+    desc: 'Modern scientific typesetting with high-precision academic formulas',
     ext: '.typ',
   },
 }

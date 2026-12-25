@@ -61,9 +61,9 @@ export interface V4HostDeps {
   knownResourceIds?: () => ReadonlySet<string> | undefined
 }
 
-const NO_CONTENT = '内容为空，未做修改'
+const NO_CONTENT = 'Content is empty; no changes were made'
 
-export const NO_NODE_HOST = '这一轮没有节点能力（宿主未注入节点通道）'
+export const NO_NODE_HOST = 'No node capability this turn (the host did not inject a node channel)'
 
 export function createV4NodeHost(deps: V4HostDeps): V4NodeHost {
   const slice = (): V4GraphSlice => graphOf(deps.getLatest())
@@ -109,10 +109,10 @@ export function createV4NodeHost(deps: V4HostDeps): V4NodeHost {
       const actor = deps.actor?.() ?? null
       if (actor) {
         if (!rec.claim) {
-          return { ok: false, content: `节点「${rec.title}」还没有被认领：先调用 api.node.claim(id="${nodeId}") 再写。` }
+          return { ok: false, content: `Node "${rec.title}" has not been claimed yet: call api.node.claim(id="${nodeId}") before writing.` }
         }
         if (rec.claim.agentId !== actor.id) {
-          return { ok: false, content: `节点「${rec.title}」已被 ${rec.claim.agentName} 认领，不能写入；请先私聊该 agent 协商。` }
+          return { ok: false, content: `Node "${rec.title}" is claimed by ${rec.claim.agentName} and cannot be written; contact that agent in private chat first.` }
         }
       }
       const reason = deps.guard?.('update', 'doc', { content })

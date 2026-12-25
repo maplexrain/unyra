@@ -66,7 +66,7 @@ describe('提示词文件归一化', () => {
     })
     expect(settings.profiles?.tutor?.prompts).toEqual([
       { id: 'p1', name: '角色补充', layer: 'role', content: 'ROLE' },
-      { id: 'p2', name: '专属提示词', layer: 'work', content: 'WORK' },
+      { id: 'p2', name: 'Exclusive prompts', layer: 'work', content: 'WORK' },
     ])
   })
 

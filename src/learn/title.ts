@@ -75,7 +75,7 @@ const TAIL_PUNCT = /[。．.！!？?；;，,、：:~～\-—\s]+$/
 export function cleanTitle(raw: string, max = TITLE_MAX_CHARS): string {
   let text = (raw.split('\n').find((l) => l.trim()) ?? '').trim()
   // Prefixes such as 'Title: xxx'
-  text = text.replace(/^(标题|题目|title)\s*[:：]\s*/i, '').trim()
+  text = text.replace(/^(?:title)\s*[::]\s*/i, '').trim()
   let changed = true
   while (changed && text.length > 1) {
     changed = false
@@ -146,7 +146,7 @@ async function generateShortTitle(opts: {
 }): Promise<string> {
   const settings = loadAiSettings()
   if (!hasApiKey(settings)) {
-    throw new AiRequestError(`尚未配置「${activeLabel(settings)}」的 API Key，请在设置中填写`)
+    throw new AiRequestError(`No API key configured for "${activeLabel(settings)}"; add it in Settings`)
   }
   const { provider, model } = resolveGlobal(settings)
   const raw = await chatCompleteWith(provider, model, {
@@ -175,7 +175,7 @@ async function generateShortTitle(opts: {
     purpose: 'title',
   })
   const title = cleanTitle(raw, opts.maxChars)
-  if (!title) throw new AiRequestError('AI 未能生成标题')
+  if (!title) throw new AiRequestError('The AI could not generate a title')
   return title
 }
 

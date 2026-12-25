@@ -30,11 +30,11 @@ interface StageChip {
 }
 
 const CHIPS: StageChip[] = [
-  { key: 'goal', label: '目标', cls: 'goal', icon: <Bullseye size={13} /> },
-  { key: 'concept', label: '概念', cls: 'concept', icon: <Lightbulb size={13} /> },
-  { key: 'notes', label: '讲义', cls: 'notes', icon: <BookOpen size={13} /> },
-  { key: 'practice', label: '练习', cls: 'practice', icon: <SquarePen size={13} /> },
-  { key: 'classroom', label: '课堂', cls: 'classroom', icon: <Presentation size={13} /> },
+  { key: 'goal', label: 'Goal', cls: 'goal', icon: <Bullseye size={13} /> },
+  { key: 'concept', label: 'Concept', cls: 'concept', icon: <Lightbulb size={13} /> },
+  { key: 'notes', label: 'Lecture notes', cls: 'notes', icon: <BookOpen size={13} /> },
+  { key: 'practice', label: 'Practice', cls: 'practice', icon: <SquarePen size={13} /> },
+  { key: 'classroom', label: 'Classroom', cls: 'classroom', icon: <Presentation size={13} /> },
 ]
 
 /** Which chips connect to which, and how much the connecting curve bows out of the straight line */

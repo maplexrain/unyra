@@ -104,9 +104,9 @@ export function useShotLoupe(deps: ShotLoupeDeps): ShotLoupeState {
     void navigator.clipboard.writeText(val).then(() => {
       setCopiedNotice(true)
       setTimeout(() => setCopiedNotice(false), 1200)
-      onToast(t('已复制颜色: {0}', val))
+      onToast(t('Copied color: {0}', val))
     }).catch(() => {
-      onToast(t('复制失败'))
+      onToast(t('Copy failed'))
     })
   }, [currentColor, onToast])
 

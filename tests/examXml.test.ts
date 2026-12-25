@@ -41,8 +41,8 @@ const paper: ExamPaper = {
       type: 'truefalse',
       stem: '极限若存在则唯一。',
       options: [
-        { id: 'true', text: '正确' },
-        { id: 'false', text: '错误' },
+        { id: 'true', text: 'True' },
+        { id: 'false', text: 'False' },
       ],
       answer: ['true'],
       points: 2,

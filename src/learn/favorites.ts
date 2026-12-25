@@ -52,7 +52,6 @@ export function favoriteKeyOfTab(ref: TabRef): string | null {
     ref.kind === 'usage' ||
     ref.kind === 'schedule' ||
     ref.kind === 'mind' ||
-    ref.kind === 'agentProfile' ||
     ref.kind === 'prompt' ||
     ref.kind === 'blank' ||
     ref.kind === 'draft' ||
@@ -79,7 +78,6 @@ export function favoriteRefOfTab(ref: TabRef): FavoriteRef | null {
     ref.kind === 'usage' ||
     ref.kind === 'schedule' ||
     ref.kind === 'mind' ||
-    ref.kind === 'agentProfile' ||
     ref.kind === 'prompt' ||
     ref.kind === 'blank' ||
     ref.kind === 'draft' ||
@@ -206,14 +204,14 @@ export function favoriteTitle(
   nodeTitle: (nodeId: string) => string | undefined,
   examTitle?: (examId: string, attemptId: string) => string | undefined,
 ): string {
-  if (ref.kind === 'teach') return nodeTitle(ref.nodeId) ?? t('已删除的节点')
-  if (ref.kind === 'note') return nodeTitle(ref.nodeId) ?? t('已删除的笔记')
-  if (ref.kind === 'super') return nodeTitle(ref.nodeId) ?? t('已删除的超级文档')
+  if (ref.kind === 'teach') return nodeTitle(ref.nodeId) ?? t('Deleted node')
+  if (ref.kind === 'note') return nodeTitle(ref.nodeId) ?? t('Deleted notes')
+  if (ref.kind === 'super') return nodeTitle(ref.nodeId) ?? t('Deleted super docs')
   if (ref.kind === 'exam') {
     const tVal = examTitle?.(ref.nodeId, ref.attemptId ?? '')
-    return tVal ?? (ref.attemptId ? t('试卷副本') : t('试卷'))
+    return tVal ?? (ref.attemptId ? t('Exam attempt copy') : t('Exam'))
   }
-  if (ref.kind === 'outline') return (nodeTitle(ref.nodeId) ?? t('已删除的节点')) + t(' · 结构')
+  if (ref.kind === 'outline') return (nodeTitle(ref.nodeId) ?? t('Deleted node')) + t(' · Structure')
   if (ref.kind === 'web') {
     // Page title recorded at favoriting time wins; if not recorded (page still loading then), fall back to the domain
     if (ref.title) return ref.title

@@ -94,7 +94,7 @@ async function uniqueTargetPath(absPath: string): Promise<string> {
     if (await targetNameIsFree(candidate)) return candidate
     candidate = `${dir ? dir + (absPath.includes('\\') ? '\\' : '/') : ''}${withSuffix(name, n)}`
   }
-  throw new Error('同名文件太多，无法改名')
+  throw new Error('Too many files with the same name; cannot rename')
 }
 
 function joinDir(absPath: string, fileName: string): string {
@@ -156,20 +156,20 @@ export async function renameFileNodeInStore(
   title: string,
 ): Promise<RenameFileNodeResult> {
   const node = store.nodes[nodeId] as NodeRecord<'file'> | undefined
-  if (!node || node.kind !== 'file') return { ok: false, error: '这个文件节点已经不在了' }
+  if (!node || node.kind !== 'file') return { ok: false, error: 'This file node no longer exists' }
   const value = title.trim()
-  if (!value) return { ok: false, error: '节点标题不能为空' }
+  if (!value) return { ok: false, error: 'Node title cannot be empty' }
   if (node.data.fileKind === 'web') {
-    return { ok: false, error: '网页节点不移动磁盘文件，只改标题' }
+    return { ok: false, error: 'Web nodes do not move the on-disk file; only the title changes' }
   }
 
   const url = canonicalFileUrl(node.data.url)
-  if (!url) return { ok: false, error: '这个文件节点还没有绑定路径' }
+  if (!url) return { ok: false, error: 'This file node has no bound path yet' }
   const ref = resolveFileUrlRef(url, { goalId: node.goalId })
-  if (!ref) return { ok: false, error: '这个文件节点的路径解析不出来；请重新设置路径' }
+  if (!ref) return { ok: false, error: 'This file node path could not be resolved; please set the path again' }
 
   const oldAbs = ref.kind === 'absolute' ? ref.path : userAbsPath(ref.path)
-  if (!oldAbs) return { ok: false, error: '找不到这个文件在磁盘上的位置' }
+  if (!oldAbs) return { ok: false, error: 'The file could not be located on disk' }
 
   const oldName = fileNameFromPath(url) || (oldAbs.split(/[\\/]/).pop() ?? '')
   const desiredName = renameTitleToFileName(value, oldName)
@@ -187,7 +187,7 @@ export async function renameFileNodeInStore(
         // A concurrent sync may already have completed the same rename. If the destination exists,
         // adopt it instead of failing with a misleading "file is gone" error.
         if (!destExists) {
-          return { ok: false, error: '磁盘上的文件已经不在了，无法改名；请重新选择文件' }
+          return { ok: false, error: 'The file on disk no longer exists and cannot be renamed; please re-select the file' }
         }
       } else {
         if (destExists) newAbs = await uniqueTargetPath(newAbs)
@@ -201,12 +201,12 @@ export async function renameFileNodeInStore(
           const oldGone = !afterOld.ok || afterOld.exists === false
           const destThere = afterDest.ok && afterDest.exists !== false
           if (!(oldGone && destThere)) {
-            return { ok: false, error: `改名失败：无法移动「${oldName}」${moved.error ? '：' + moved.error : ''}` }
+            return { ok: false, error: `Rename failed: could not move "${oldName}"${moved.error ? ': ' + moved.error : ''}` }
           }
         }
       }
     } catch (err) {
-      return { ok: false, error: err instanceof Error ? err.message : '无法生成新文件名' }
+      return { ok: false, error: err instanceof Error ? err.message : 'Could not generate a new file name' }
     }
   }
   const newName = newAbs.split(/[\\/]/).pop() ?? desiredName
@@ -235,7 +235,7 @@ export async function renameFileNodeInStore(
       const written = await writeGoalFilesManifest(store, node.goalId, next)
       if (!written) {
         if (normalizedPath(newAbs) !== normalizedPath(oldAbs)) await native().files.move(newAbs, oldAbs)
-        return { ok: false, error: '更新文件清单失败，改名已回滚' }
+        return { ok: false, error: 'Failed to update the file manifest; rename rolled back' }
       }
     }
   }
@@ -274,7 +274,7 @@ export async function renameFileNodeInStore(
        * opens it to 'path problem, not found'). So only skip this one card and leave a trace; the move
        * already done must not be thrown away.
        */
-      warnings.push(`文件已改名为「${newName}」，但节点 ${rec.id} 的路径没跟上：${r.error}`)
+      warnings.push(`File was renamed to "${newName}", but node ${rec.id} did not follow its path: ${r.error}`)
       continue
     }
     state = r.state
@@ -286,7 +286,7 @@ export async function renameFileNodeInStore(
     // Even the renamed card did not catch up: the file has moved, and the caller must see the real error, not a fake success
     return {
       ok: false,
-      error: `文件已移动到「${newAbs}」，但节点路径没更新（${warnings[0] ?? '节点写入被拒'}）；请重新选择文件或手动修正路径`,
+      error: `The file was moved to "${newAbs}", but the node path did not update (${warnings[0] ?? 'Node write was rejected'}); please re-select the file or fix the path manually`,
     }
   }
 

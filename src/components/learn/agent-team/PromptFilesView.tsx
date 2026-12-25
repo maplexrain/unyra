@@ -60,7 +60,7 @@ function withDisabled(
 }
 
 function scopeBadge(scope: PromptFileScope | undefined): string {
-  return scope === 'agent' ? t('旧专属') : t('公共')
+  return scope === 'agent' ? t('Legacy exclusive') : t('Shared')
 }
 
 export function PromptFilesView({
@@ -147,7 +147,7 @@ export function PromptFilesView({
     const created = await createPromptFile(name, { scope: 'common' })
     setBusy(false)
     if (!created) {
-      setError(t('新建公共提示词失败，请重试'))
+      setError(t('Failed to create shared prompt; try again'))
       return
     }
     setDraftName('')
@@ -188,7 +188,7 @@ export function PromptFilesView({
                 : 'bg-line/40 text-ink-soft hover:bg-line/60'
             }`}
           >
-            {item === 'role' ? t('role 层') : t('work 层')}
+            {item === 'role' ? t('role layer') : t('Work layer')}
           </button>
         ))}
         <button
@@ -201,7 +201,7 @@ export function PromptFilesView({
           className="ml-auto inline-flex items-center gap-1 rounded-md border border-line/70 px-2 py-1 text-[12px] text-ink-soft hover:bg-line/35"
         >
           <FolderOpen size={13} />
-          {t('从公共提示词添加')}
+          {t('Add from shared prompts')}
         </button>
         <button
           type="button"
@@ -213,7 +213,7 @@ export function PromptFilesView({
           className="inline-flex items-center gap-1 rounded-md border border-line/70 px-2 py-1 text-[12px] text-ink-soft hover:bg-line/35"
         >
           <FilePlus2 size={13} />
-          {t('新建公共提示词')}
+          {t('New shared prompt')}
         </button>
       </div>
 
@@ -227,13 +227,13 @@ export function PromptFilesView({
       {picking && (
         <div className="flex flex-col gap-1.5 rounded-lg border border-line/70 bg-paper-deep/30 p-2.5">
           <div className="flex items-center justify-between">
-            <span className="text-[11px] font-semibold text-ink-soft">{t('公共提示词')}</span>
+            <span className="text-[11px] font-semibold text-ink-soft">{t('Shared prompts')}</span>
             <button type="button" onClick={() => setPicking(false)} className="rounded p-0.5 text-ink-faint hover:bg-line/35">
               <X size={13} />
             </button>
           </div>
           {available.length === 0 ? (
-            <p className="px-1 py-1.5 text-[11.5px] text-ink-faint">{t('没有可添加的公共提示词')}</p>
+            <p className="px-1 py-1.5 text-[11.5px] text-ink-faint">{t('No shared prompts to add')}</p>
           ) : (
             <ul className="flex flex-col gap-1">
               {available.map((file) => (
@@ -272,13 +272,13 @@ export function PromptFilesView({
 
       {creating && (
         <div className="flex flex-col gap-2 rounded-lg border border-line/70 bg-paper-deep/30 p-2.5">
-          <span className="text-[11px] font-semibold text-ink-soft">{t('新建公共提示词')}</span>
+          <span className="text-[11px] font-semibold text-ink-soft">{t('New shared prompt')}</span>
           <input
             autoFocus
             value={draftName}
             onChange={(e) => setDraftName(e.target.value)}
             onKeyDown={createWithKeyboard}
-            placeholder={t('提示词名称，例如「审题检查清单」')}
+            placeholder={t('Prompt name, e.g. "Question review checklist"')}
             className="rounded-md border border-line/70 bg-paper px-2 py-1.5 text-[12px] text-ink-strong outline-none focus:border-line-strong"
           />
           {error && <p className="text-[11px] text-rose-500">{error}</p>}
@@ -288,7 +288,7 @@ export function PromptFilesView({
               onClick={() => setCreating(false)}
               className="rounded-md px-2 py-1 text-[11px] text-ink-faint hover:bg-line/35"
             >
-              {t('取消')}
+              {t('Cancel')}
             </button>
             <button
               type="button"
@@ -296,15 +296,15 @@ export function PromptFilesView({
               disabled={!draftName.trim() || busy}
               className="rounded-md bg-ink-strong px-2.5 py-1 text-[11px] font-medium text-paper disabled:opacity-40"
             >
-              {busy ? t('创建中…') : t('创建并打开')}
+              {busy ? t('Creating…') : t('Create and open')}
             </button>
           </div>
         </div>
       )}
 
       <div className="flex items-center gap-2">
-        <span className="text-[11.5px] font-semibold text-ink-strong">{t('公共提示词文件')}</span>
-        <span className="text-[10.5px] text-ink-faint">{t('按顺序注入当前层')}</span>
+        <span className="text-[11.5px] font-semibold text-ink-strong">{t('Shared prompt files')}</span>
+        <span className="text-[10.5px] text-ink-faint">{t('Injected into this layer in order')}</span>
       </div>
       <ul className="flex flex-col divide-y divide-line/50 rounded-lg border border-line/70 bg-paper-deep/30">
         {files.map((file, idx) => (
@@ -337,14 +337,14 @@ export function PromptFilesView({
               {file.builtin ? t(file.name) : file.name}
             </span>
             <span className="inline-flex shrink-0 items-center rounded bg-line/55 px-1.5 py-px text-[10px] text-ink-faint">
-              {file.pinned ? t('基座 · 置顶') : file.builtin ? t('内置') : scopeBadge(file.scope)}
+              {file.pinned ? t('Base · pinned') : file.builtin ? t('Built-in') : scopeBadge(file.scope)}
             </span>
             <span
               data-prompt-file-words
               className="shrink-0 whitespace-nowrap text-[10.5px] tabular-nums text-ink-faint"
-              title={t('这份提示词的词数')}
+              title={t('Word count of this prompt')}
             >
-              {t('{0} 词', countPromptWords(file.content))}
+              {t('{0} words', countPromptWords(file.content))}
             </span>
             {!file.pinned && (
               <>
@@ -356,7 +356,7 @@ export function PromptFilesView({
                   }}
                   disabled={idx === 0}
                   className="rounded p-0.5 text-ink-faint hover:bg-line/40 disabled:opacity-25"
-                  title={t('上移')}
+                  title={t('Move up')}
                 >
                   <ArrowUp size={13} />
                 </button>
@@ -368,7 +368,7 @@ export function PromptFilesView({
                   }}
                   disabled={idx === files.length - 1}
                   className="rounded p-0.5 text-ink-faint hover:bg-line/40 disabled:opacity-25"
-                  title={t('下移')}
+                  title={t('Move down')}
                 >
                   <ArrowDown size={13} />
                 </button>
@@ -379,7 +379,7 @@ export function PromptFilesView({
                     toggle(file.id)
                   }}
                   className={`rounded p-0.5 hover:bg-line/40 ${file.enabled ? 'text-ink-soft' : 'text-ink-faint'}`}
-                  title={file.enabled ? t('停用') : t('启用')}
+                  title={file.enabled ? t('Disable') : t('Enable')}
                 >
                   {file.enabled ? <Eye size={13} /> : <EyeOff size={13} />}
                 </button>
@@ -393,7 +393,7 @@ export function PromptFilesView({
                   removeSelected(file)
                 }}
                 className="rounded p-0.5 text-ink-faint hover:bg-line/40"
-                title={t('从当前提示词移除')}
+                title={t('Remove from current prompts')}
               >
                 <X size={13} />
               </button>
@@ -406,7 +406,7 @@ export function PromptFilesView({
                   void removeFile(file)
                 }}
                 className="rounded p-0.5 text-ink-faint hover:bg-rose-500/10 hover:text-rose-500"
-                title={t('删除文件')}
+                title={t('Delete file')}
               >
                 <Trash2 size={13} />
               </button>
@@ -418,18 +418,18 @@ export function PromptFilesView({
       {/* Below the list: the whole prompt actually assembled at runtime — order, enabled state and blank lines match the next injection. */}
       <div
         data-prompt-preview
-        aria-label={t('拼接后的提示词预览')}
+        aria-label={t('Assembled prompt preview')}
         className="mt-3 rounded-lg border border-line/70 bg-paper-deep/30 px-2.5 py-2"
       >
         <div className="flex min-w-0 items-center gap-1.5">
           <FileText size={12} className="shrink-0 text-seal/75" />
-          <span className="text-[11.5px] font-medium text-ink-strong">{t('拼接后的提示词预览')}</span>
+          <span className="text-[11.5px] font-medium text-ink-strong">{t('Assembled prompt preview')}</span>
           <span className="ml-auto shrink-0 text-[10.5px] tabular-nums text-ink-faint">
-            {t('{0} 词', countPromptWords(preview))}
+            {t('{0} words', countPromptWords(preview))}
           </span>
         </div>
         <pre className="mt-2 max-h-[420px] overflow-auto whitespace-pre-wrap break-words rounded-md bg-paper px-3 py-2.5 font-mono text-[11px] leading-relaxed text-ink-soft">
-          {preview.trim() ? preview : t('这一层还没有启用的提示词。')}
+          {preview.trim() ? preview : t('No enabled prompts in this layer yet.')}
         </pre>
       </div>
     </div>

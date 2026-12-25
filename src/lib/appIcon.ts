@@ -69,7 +69,7 @@ function tintedIcon(color: string, plate: string): Promise<string> {
     const canvas = document.createElement('canvas')
     canvas.width = canvas.height = ICON_PX
     const ctx = canvas.getContext('2d')
-    if (!ctx) throw new Error('canvas 不可用')
+    if (!ctx) throw new Error('Canvas 2D context is unavailable')
     /*
      * The taskbar / tray carries a rounded backing plate: the plate follows the current theme's paper
      * color (not a fixed white), so it does not flash a white block in the taskbar under a dark theme.

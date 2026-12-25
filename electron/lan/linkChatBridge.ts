@@ -10,6 +10,7 @@
 import crypto from 'node:crypto'
 import { BrowserWindow } from 'electron'
 import type { LinkChatProvider, LinkChatRequest, LinkChatResponse } from '../../shared/link'
+import { t } from '../i18n'
 
 const CHAT_REQUEST_TIMEOUT_MS = 15_000
 
@@ -27,12 +28,12 @@ export const rendererChatProvider: LinkChatProvider = {
       const id = crypto.randomUUID()
       const windows = BrowserWindow.getAllWindows().filter((win) => !win.isDestroyed())
       if (!windows.length) {
-        reject(new Error('电脑端界面尚未打开'))
+        reject(new Error(t('The desktop app window is not open yet')))
         return
       }
       const timer = setTimeout(() => {
         pending.delete(id)
-        reject(new Error('电脑端响应超时，请确认电脑端应用保持在前台并已加载完成'))
+        reject(new Error(t('The desktop app did not respond in time; keep it in the foreground and fully loaded')))
       }, CHAT_REQUEST_TIMEOUT_MS)
       pending.set(id, { resolve, reject, timer })
       const request: LinkChatRequest = { id, method, ...(params !== undefined ? { params } : {}) }
@@ -48,7 +49,7 @@ export const rendererChatProvider: LinkChatProvider = {
       if (!sent) {
         clearTimeout(timer)
         pending.delete(id)
-        reject(new Error('电脑端界面尚未就绪'))
+        reject(new Error(t('The desktop app window is not ready yet')))
       }
     })
   },

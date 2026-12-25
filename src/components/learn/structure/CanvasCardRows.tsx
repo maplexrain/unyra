@@ -119,8 +119,8 @@ export const VideoCardRow = memo(function VideoCardRow({
           onBlur={handleBlur}
           onPointerDown={(e) => e.stopPropagation()}
           onDoubleClick={(e) => e.stopPropagation()}
-          placeholder={t('输入视频链接或BV号...')}
-          title={val || t('输入视频链接或BV号...')}
+          placeholder={t('Enter a video URL or BV id...')}
+          title={val || t('Enter a video URL or BV id...')}
           className="w-full rounded border px-2 py-1 text-[11px] outline-none transition border-line/70 bg-card text-ink placeholder:text-ink-faint focus:border-pink-500/50 focus:ring-1 focus:ring-pink-500/20"
         />
       </div>
@@ -156,8 +156,8 @@ export function FilePathBar({
     e.stopPropagation()
     void navigator.clipboard
       .writeText(path)
-      .then(() => onToast?.(t('已复制绝对路径')))
-      .catch(() => onToast?.(t('复制失败：剪贴板不可用')))
+      .then(() => onToast?.(t('Absolute path copied')))
+      .catch(() => onToast?.(t('Copy failed: the clipboard is unavailable')))
   }
   return (
     <div
@@ -171,8 +171,8 @@ export function FilePathBar({
         type="button"
         onClick={copy}
         onPointerDown={(e) => e.stopPropagation()}
-        title={t('复制绝对路径')}
-        aria-label={t('复制绝对路径')}
+        title={t('Copy absolute path')}
+        aria-label={t('Copy absolute path')}
         className="flex h-4 w-4 shrink-0 cursor-pointer items-center justify-center rounded text-ink-faint transition hover:bg-line/70 hover:text-seal"
       >
         <Copy size={10} />
@@ -346,8 +346,8 @@ export const FileCardRow = memo(function FileCardRow({
   }
 
   const defaultStem = () => {
-    const raw = (fileEntity?.title || card.title || '新建文件').trim()
-    return raw.replace(/(?:(?:\.open)?\.exam\.xml|\.lesson\.xml|\.md|\.markdown|\.txt|\.tex|\.docx|\.html?)$/i, '').trim() || '新建文件'
+    const raw = (fileEntity?.title || card.title || 'New File').trim()
+    return raw.replace(/(?:(?:\.open)?\.exam\.xml|\.lesson\.xml|\.md|\.markdown|\.txt|\.tex|\.docx|\.html?)$/i, '').trim() || 'New File'
   }
 
   /** Default extension for an empty file card: follows viewer / existing title; plain files stay .md */
@@ -441,8 +441,8 @@ export const FileCardRow = memo(function FileCardRow({
       })
       if (r && typeof r === 'object' && 'error' in r && typeof r.error === 'string') onToast?.(r.error)
     } catch (err) {
-      console.error('创建文件失败', err)
-      onToast?.(t('创建文件失败'))
+      console.error('Failed to create file', err)
+      onToast?.(t('Failed to create file'))
     } finally {
       setCreating(false)
     }
@@ -456,7 +456,7 @@ export const FileCardRow = memo(function FileCardRow({
     const name = customName.trim()
     const dot = name.lastIndexOf('.')
     if (dot <= 0 || dot === name.length - 1) {
-      onToast?.(t('请输入带后缀的完整文件名，例如 读书笔记.md'))
+      onToast?.(t('Enter a full filename with extension, e.g. notes.md'))
       return
     }
     void createNamedFile(name)
@@ -488,11 +488,11 @@ export const FileCardRow = memo(function FileCardRow({
           title: nextTitle,
         })
         if (res.isDuplicate) {
-          onToast?.(t('检测到相同文件已存在，已自动复用去重'))
+          onToast?.(t('An identical file already exists; reused to avoid duplication'))
         }
       } catch (err) {
-        console.error('上传文件失败', err)
-        onToast?.(t('文件上传失败'))
+        console.error('Failed to upload file', err)
+        onToast?.(t('File upload failed'))
       }
     }
     input.click()
@@ -503,15 +503,15 @@ export const FileCardRow = memo(function FileCardRow({
     const ref = resolveFileUrlRef(storedUrl, { goalId })
     const abs = ref?.kind === 'absolute' ? ref.path : ref ? userAbsPath(ref.path) : null
     if (!abs) {
-      onToast?.(t('文件路径还没准备好，暂时无法打开所在文件夹'))
+      onToast?.(t('File path not ready; cannot open containing folder yet'))
       return
     }
     void native()
       .local.reveal(abs)
       .then((r) => {
-        if (!r.ok) onToast?.(r.error || t('无法打开文件所在位置'))
+        if (!r.ok) onToast?.(r.error || t('Could not open file location'))
       })
-      .catch(() => onToast?.(t('无法打开文件所在位置')))
+      .catch(() => onToast?.(t('Could not open file location')))
   }
 
   const isBoundView = (!manualPath && bound) || (manualPath && bound)
@@ -532,11 +532,11 @@ export const FileCardRow = memo(function FileCardRow({
               e.stopPropagation()
               openCreateMenu()
             }}
-            title={t('创建文件')}
+            title={t('Create file')}
             className="flex h-6 items-center gap-1 rounded-md border border-line/70 bg-card px-2 text-[11px] text-ink-soft transition hover:border-seal/45 hover:bg-seal/6 hover:text-seal"
           >
             <Plus size={11} />
-            {t('创建文件')}
+            {t('Create file')}
           </button>
           <button
             type="button"
@@ -546,7 +546,7 @@ export const FileCardRow = memo(function FileCardRow({
             }}
             className="flex h-6 cursor-pointer items-center gap-1 text-[10px] text-ink-faint underline decoration-line/80 underline-offset-2 transition hover:text-seal"
           >
-            {t('从磁盘选择…')}
+            {t('Choose from disk…')}
           </button>
 
           {createOpen && menuPos && createPortal(
@@ -558,20 +558,20 @@ export const FileCardRow = memo(function FileCardRow({
                 onClick={(e) => e.stopPropagation()}
               >
               <div className="px-2 pb-1 pt-0.5 text-[10px] font-medium tracking-wide text-ink-faint">
-                {t('新建')}
+                {t('New')}
               </div>
               {onGenerateContent && (
               <button
                 type="button"
                 onClick={() => {
                   setCreateOpen(false)
-                  onToast?.(t('「内容生成的文件」占位：下一步接入按内容生成文件'))
+                  onToast?.(t('"Content-generated file" placeholder: wiring content-based file generation next'))
                 }}
                 className="topo-menu-item"
               >
                 <Sparkles size={12} />
-                <span className="min-w-0 flex-1 truncate">{t('内容生成的文件')}</span>
-                <span className="text-[10px] text-ink-faint">{t('占位')}</span>
+                <span className="min-w-0 flex-1 truncate">{t('Content-generated file')}</span>
+                <span className="text-[10px] text-ink-faint">{t('Placeholder')}</span>
               </button>
               )}
               <div className="flex items-center gap-1 px-1 pb-1">
@@ -583,7 +583,7 @@ export const FileCardRow = memo(function FileCardRow({
                     if (e.key === 'Enter') submitCustomName()
                   }}
                   autoFocus
-                  placeholder={t('完整文件名，含后缀')}
+                  placeholder={t('Full filename with extension')}
                   className="h-6 min-w-0 flex-1 rounded border border-line/70 bg-card px-1.5 text-[11px] outline-none focus:border-seal/50"
                 />
                 <button
@@ -592,7 +592,7 @@ export const FileCardRow = memo(function FileCardRow({
                   onClick={submitCustomName}
                   className="h-6 shrink-0 rounded bg-seal px-2 text-[10px] font-medium text-white transition hover:bg-seal-deep disabled:opacity-50"
                 >
-                  {t('创建')}
+                  {t('Create')}
                 </button>
               </div>
               <div className="my-1 border-t border-line/70" />
@@ -600,7 +600,9 @@ export const FileCardRow = memo(function FileCardRow({
                 { ext: '.md', label: 'Markdown' },
                 { ext: '.txt', label: 'TXT' },
                 { ext: '.tex', label: 'TeX' },
-                { ext: '.docx', label: 'Word' },
+                // 'Word document', not 'Word': the bare 'Word' key already means the vocabulary
+                // knowledge kind (词), and one English key carries a single Chinese value.
+                { ext: '.docx', label: 'Word document' },
               ].map((p) => (
                 <button
                   key={p.ext}
@@ -622,7 +624,7 @@ export const FileCardRow = memo(function FileCardRow({
                 className="topo-menu-item text-ink-soft"
               >
                 <FolderOpen size={12} />
-                {t('从磁盘选择已有文件…')}
+                {t('Choose existing file from disk…')}
               </button>
               </div>
             </WheelStop>,
@@ -649,11 +651,11 @@ export const FileCardRow = memo(function FileCardRow({
                 onGenerateContent(card.uuid)
               }}
               onPointerDown={(e) => e.stopPropagation()}
-              title={t('让 agent 查询这类文件的写法并生成内容')}
+              title={t('Ask the agent to look up this file format and generate content')}
               className="flex h-5 shrink-0 cursor-pointer items-center gap-0.5 rounded border border-seal/40 bg-seal/8 px-1.5 text-[10px] text-seal transition hover:bg-seal/15"
             >
               <Sparkles size={9} />
-              {t('内容生成')}
+              {t('Generate content')}
             </button>
           )}
           {canReveal && (
@@ -661,8 +663,8 @@ export const FileCardRow = memo(function FileCardRow({
               type="button"
               onClick={handleReveal}
               onPointerDown={(e) => e.stopPropagation()}
-              title={t('在系统资源管理器中打开')}
-              aria-label={t('在系统资源管理器中打开')}
+              title={t('Open in system file manager')}
+              aria-label={t('Open in system file manager')}
               className="flex h-5 w-5 shrink-0 cursor-pointer items-center justify-center rounded text-ink-faint transition hover:bg-line/70 hover:text-seal"
             >
               <FolderOpen size={11} />
@@ -671,7 +673,7 @@ export const FileCardRow = memo(function FileCardRow({
           <Lock
             size={10}
             className="shrink-0 text-ink-faint/50"
-            aria-label={t('路径已绑定：只有路径失效时才允许修改')}
+            aria-label={t('Path is bound: it can only be changed when invalid')}
           />
         </div>
       </div>
@@ -694,13 +696,13 @@ export const FileCardRow = memo(function FileCardRow({
           onKeyDown={(e) => {
             if (e.key === 'Enter') handleBlur()
           }}
-          placeholder={t('输入 @files/… 路径，或网址…')}
+          placeholder={t('Enter an @files/… path or a URL…')}
           title={
             pathCheck === 'invalid'
-              ? t('这个路径上的文件已经不在了：重新选择或修改路径后再点标题打开')
+              ? t('The file at this path is gone: choose or edit the path, then click the title to open')
               : validUnbound
-                ? t('路径有效；点节点标题打开一次即可完成绑定')
-                : urlVal || t('输入 @files/… 路径，或 http(s) 网址…')
+                ? t('Path is valid; click the node title once to open and finish linking')
+                : urlVal || t('Enter an @files/… path or http(s) URL…')
           }
           className={`w-full rounded-md border py-1 pl-7 pr-7 text-[11px] text-ink placeholder:text-ink-faint/45 transition focus:bg-card focus:outline-hidden ${
             pathCheck === 'invalid'
@@ -716,7 +718,7 @@ export const FileCardRow = memo(function FileCardRow({
           type="button"
           onClick={handlePickLocalFile}
           onPointerDown={(e) => e.stopPropagation()}
-          title={t('选择本地文件并复制到 @files/')}
+          title={t('Choose a local file and copy it to @files/')}
           className="absolute right-1 top-1/2 flex h-5 w-5 -translate-y-1/2 items-center justify-center rounded text-ink-faint transition hover:bg-line/70 hover:text-seal cursor-pointer"
         >
           <FolderOpen size={12} />

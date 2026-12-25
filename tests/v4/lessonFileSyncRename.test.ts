@@ -55,13 +55,13 @@ function storeWithLesson(): LearnStore {
     id: 'f1',
     goalId: 'g1',
     kind: 'file',
-    title: '新课堂',
+    title: 'New classroom',
     createdAt: 1,
     updatedAt: 1,
     data: {
       fileKind: 'local',
       // Placeholder name + absolute path: don't touch the @files listing; this case targets rename and url callback only
-      url: 'C:/tmp/新课堂.lesson.xml',
+      url: 'C:/tmp/New classroom.lesson.xml',
       viewer: 'classroom',
       viewerMeta: { scenes: 0 },
       contentEmpty: true,
@@ -76,7 +76,7 @@ beforeEach(() => {
   existing.clear()
   moves.length = 0
   moveFails = false
-  existing.add('C:/tmp/新课堂.lesson.xml')
+  existing.add('C:/tmp/New classroom.lesson.xml')
 })
 
 describe('syncLessonFileNode 的改名与 url 回传', () => {
@@ -89,7 +89,7 @@ describe('syncLessonFileNode 的改名与 url 回传', () => {
     expect(r.url).toBe('C:/tmp/函数与初等运算：先判范围再变形.lesson.xml')
     expect(r.warnings).toBeUndefined()
     expect(moves).toEqual([
-      { from: 'C:/tmp/新课堂.lesson.xml', to: 'C:/tmp/函数与初等运算：先判范围再变形.lesson.xml' },
+      { from: 'C:/tmp/New classroom.lesson.xml', to: 'C:/tmp/函数与初等运算：先判范围再变形.lesson.xml' },
     ])
 
     const node = r.store.nodes.f1 as unknown as NodeRecord<'file'>
@@ -106,13 +106,13 @@ describe('syncLessonFileNode 的改名与 url 回传', () => {
     if (!r.ok) return
 
     expect(r.renamed).toBe(false)
-    expect(r.warnings?.[0]).toContain('改名没成功')
+    expect(r.warnings?.[0]).toContain('renaming failed')
     expect(moves).toHaveLength(0)
 
     const node = r.store.nodes.f1 as unknown as NodeRecord<'file'>
     // If the file didn't move, the node must not move either: staying on the old path is correct
-    expect(node.data.url).toBe('C:/tmp/新课堂.lesson.xml')
-    expect(node.title).toBe('新课堂')
+    expect(node.data.url).toBe('C:/tmp/New classroom.lesson.xml')
+    expect(node.title).toBe('New classroom')
     // Scene count is a content summary, independent of renaming; it syncs as before
     expect(node.data.viewerMeta?.scenes).toBe(1)
   })

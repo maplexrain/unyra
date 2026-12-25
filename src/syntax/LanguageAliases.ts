@@ -103,7 +103,7 @@ export function languageIdForScope(scope: string): string | null {
 
 /** Human-readable language name; the original tag is returned when unrecognized */
 export function languageName(languageId: string | null): string {
-  if (!languageId) return '纯文本'
+  if (!languageId) return 'Plain text'
   return LANGUAGES.find((l) => l.id === languageId)?.name ?? languageId
 }
 

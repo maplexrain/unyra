@@ -190,20 +190,20 @@ export function useComposer({
     const pics = (files ?? []).filter((f) => f.type.startsWith('image/'))
     if (!pics.length) return
     if (!vision) {
-      onNotice(t('当前模型不支持图片输入：可在设置里给这个模型勾上「图像」'))
+      onNotice(t('The current model does not accept image input — enable "Image" for it in Settings'))
       return
     }
     const room = MAX_IMAGES - images.length
     if (room <= 0) {
-      onNotice(t('一条消息最多 {0} 张图', MAX_IMAGES))
+      onNotice(t('At most {0} images per message', MAX_IMAGES))
       return
     }
-    if (pics.length > room) onNotice(t('最多 {0} 张图，多出来的没有添加', MAX_IMAGES))
+    if (pics.length > room) onNotice(t('At most {0} images — the extras were not added', MAX_IMAGES))
     const added: PendingImage[] = []
     for (const [i, file] of pics.slice(0, room).entries()) {
       // Size is blocked here: waiting to report at send means the user has already written a long line
       if (file.size > MAX_SOURCE_BYTES) {
-        onNotice(t('「{0}」超过 12MB，没有添加', file.name || t('粘贴的图片')))
+        onNotice(t('"{0}" is over 12MB and was not added', file.name || t('Pasted image')))
         continue
       }
       added.push(makePendingImage(file, images.length + i))
@@ -237,10 +237,10 @@ export function useComposer({
     if (!docs.length) return
     const room = MAX_FILES - files.length
     if (room <= 0) {
-      onNotice(t('一条消息最多 {0} 个文件附件', MAX_FILES))
+      onNotice(t('At most {0} file attachments per message', MAX_FILES))
       return
     }
-    if (docs.length > room) onNotice(t('最多 {0} 个文件附件，多出来的没有添加', MAX_FILES))
+    if (docs.length > room) onNotice(t('At most {0} file attachments — the extras were not added', MAX_FILES))
     setFiles((prev) => [...prev, ...docs.slice(0, room)])
   }
 
@@ -268,7 +268,7 @@ export function useComposer({
     for (const p of res.paths) {
       const read = await native().local.readAttach(p)
       if (!read.ok) {
-        onNotice(t('「{0}」{1}', p.split(/[\\/]/).pop() ?? '', read.error ?? t('读取失败')))
+        onNotice(t('「{0}」{1}', p.split(/[\\/]/).pop() ?? '', read.error ?? t('Failed to read')))
         continue
       }
       const item = pendingFromRead(read, p)

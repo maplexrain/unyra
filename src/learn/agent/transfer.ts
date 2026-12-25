@@ -153,7 +153,7 @@ export async function transferFreePendingFiles(
     const rel = `free/static/${uuid}.${ext}`
     const ok = await writeUserText(rel, p.text)
     if (!ok) {
-      error = t('附件存盘失败')
+      error = t('Failed to save the attachment')
       continue
     }
     files.push({
@@ -190,14 +190,14 @@ export async function transferFreePendingImages(
     try {
       url = await blobToDataUrl(norm.blob)
     } catch {
-      error = t('读取图片失败')
+      error = t('Failed to read the image')
       continue
     }
     const uuid = crypto.randomUUID()
     const rel = `free/static/${uuid}.${ext}`
     const ok = await writeUserImage(rel, url)
     if (!ok) {
-      error = t('图片存盘失败')
+      error = t('Failed to save the image')
       continue
     }
     const comma = url.indexOf(',')
@@ -205,7 +205,7 @@ export async function transferFreePendingImages(
     images.push({
       id: uuid,
       rel,
-      name: p.name || '粘贴的图片 ' + (i + 1),
+      name: p.name || 'Pasted image ' + (i + 1),
       mime: norm.mime,
       bytes: norm.blob.size,
       width: norm.width,

@@ -80,7 +80,7 @@ export function OpenBookQuestionCard({
         e.preventDefault()
         onManualMode()
       }}
-      title={t('单击选中这个空，再点资料里的高亮原文；双击手动输入')}
+      title={t('Click to select this blank, then click highlighted text in the material; double-click to type')}
       className={
         'mx-1 inline-flex min-w-[96px] max-w-full items-center justify-center border-0 border-b bg-transparent px-1 py-0 align-baseline text-[12.5px] transition ' +
         (error
@@ -92,7 +92,7 @@ export function OpenBookQuestionCard({
               : 'border-ink-faint/60 text-ink-faint hover:border-seal/70 hover:text-ink')
       }
     >
-      {draft.text.trim() || t('点击选空')}
+      {draft.text.trim() || t('Click to fill')}
     </button>
   )
 
@@ -111,15 +111,15 @@ export function OpenBookQuestionCard({
           <span className="px-1.5 py-px text-[10.5px] font-medium text-ink-soft">
             {t(QUESTION_TYPE_LABEL.fill)}
           </span>
-          <span className="text-[10.5px] tabular-nums text-ink-faint">{t('（{0} 分）', question.points)}</span>
+          <span className="text-[10.5px] tabular-nums text-ink-faint">{t('({0} points)', question.points)}</span>
         </div>
         {done ? (
           <span className="flex items-center gap-1 text-[10.5px] font-medium text-ink-soft">
             <Check size={10} strokeWidth={2.5} />
-            {t('已填入')}
+            {t('Filled')}
           </span>
         ) : (
-          <span className="text-[10.5px] text-ink-faint">{t('待填空')}</span>
+          <span className="text-[10.5px] text-ink-faint">{t('Empty')}</span>
         )}
       </div>
 
@@ -151,7 +151,7 @@ export function OpenBookQuestionCard({
                 commit()
               }
             }}
-            placeholder={t('输入资料里的原文，按 Enter 判定')}
+            placeholder={t('Type the exact text from the material, press Enter to check')}
             spellCheck={false}
             className="min-w-0 flex-1 border-0 border-b border-line bg-transparent px-0 py-1 text-[12.5px] text-ink outline-none transition placeholder:text-ink-faint focus:border-seal"
           />
@@ -160,7 +160,7 @@ export function OpenBookQuestionCard({
             onClick={commit}
             className="shrink-0 px-2 py-1 text-[11.5px] font-semibold text-seal underline decoration-seal/40 underline-offset-2 transition hover:text-seal-deep"
           >
-            {t('判定')}
+            {t('Check')}
           </button>
         </div>
       )}
@@ -173,14 +173,14 @@ export function OpenBookQuestionCard({
 
       {revealed ? (
         <p className="mt-2 text-[11.5px] leading-relaxed text-ink-soft">
-          {t('同一处已经错超过 3 次，参考答案：')}
+          {t('More than 3 misses on this blank; reference answer: ')}
           <strong>{answers.join(' / ')}</strong>
         </p>
       ) : null}
 
       <p className="mt-2 flex items-center gap-1 text-[10.5px] text-ink-faint">
         <PenLine size={10} aria-hidden="true" />
-        {t('先点空，再点资料里的高亮原文；找不到时双击空处手动填写。')}
+        {t('Click the blank, then click the highlighted text in the material; double-click the blank to type if you cannot find it.')}
       </p>
     </div>
   )

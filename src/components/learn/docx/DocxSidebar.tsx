@@ -70,14 +70,14 @@ export default function DocxSidebar({
   const baseLevel = outline.reduce((min, h) => Math.min(min, h.level), 9)
 
   return (
-    <aside className="unyra-docx-rail" aria-label={t('导航')}>
+    <aside className="unyra-docx-rail" aria-label={t('Navigation')}>
       <button
         type="button"
         className="unyra-docx-rail__item"
         data-error={saveError ? 'true' : undefined}
         disabled={!editing || saving || (!dirty && !saveError)}
-        title={!editing ? t('先切换到编辑模式才能保存') : (saveError ?? t('保存'))}
-        aria-label={t('保存')}
+        title={!editing ? t('Switch to edit mode before saving') : (saveError ?? t('Save'))}
+        aria-label={t('Save')}
         onClick={onSave}
       >
         {saving ? (
@@ -87,7 +87,7 @@ export default function DocxSidebar({
         ) : (
           <Save size={16} />
         )}
-        <span>{saving ? t('保存中') : t('保存')}</span>
+        <span>{saving ? t('Saving') : t('Save')}</span>
         {dirty && !saving ? <i className="unyra-docx-rail__dot" aria-hidden /> : null}
       </button>
 
@@ -105,29 +105,29 @@ export default function DocxSidebar({
           data-active={navOpen ? 'true' : undefined}
           aria-haspopup="dialog"
           aria-expanded={navOpen}
-          aria-label={t('导航')}
-          title={t('导航')}
+          aria-label={t('Navigation')}
+          title={t('Navigation')}
           onFocus={openNav}
           onClick={openNav}
         >
           <ListTree size={16} />
-          <span>{t('导航')}</span>
+          <span>{t('Navigation')}</span>
         </button>
 
         {navOpen ? (
           <div
             className="unyra-docx-nav-tip"
             role="dialog"
-            aria-label={t('文档导航')}
+            aria-label={t('Document outline')}
             onMouseEnter={cancelClose}
             onMouseLeave={closeNavSoon}
           >
             <div className="unyra-docx-nav-tip__head">
-              <span>{t('文档导航')}</span>
+              <span>{t('Document outline')}</span>
               <span className="unyra-docx-nav-tip__count">{outline.length}</span>
             </div>
             {outline.length === 0 ? (
-              <p className="unyra-docx-nav-tip__empty">{t('这份文档没有标题')}</p>
+              <p className="unyra-docx-nav-tip__empty">{t('This document has no headings')}</p>
             ) : (
               <div className="unyra-docx-nav-tip__list">
                 {outline.map((h) => (

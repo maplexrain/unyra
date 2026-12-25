@@ -221,7 +221,7 @@ export function updateFileNode(
   },
 ): { store: LearnStore; entity: unknown } | { error: string } {
   const rec = getNode(store, id)
-  if (rec?.kind !== 'file') return { error: `找不到 ID 为「${id}」的文件节点` }
+  if (rec?.kind !== 'file') return { error: `No file node with ID "${id}" was found` }
   const nextTitle = patch.title?.trim() || rec.title
   const data = {
     ...rec.data,
@@ -283,7 +283,7 @@ export function updateWebNode(
   },
 ): { store: LearnStore; entity: unknown } | { error: string } {
   const rec = getNode(store, id)
-  if (rec?.kind !== 'web') return { error: `找不到 ID 为「${id}」的网页节点` }
+  if (rec?.kind !== 'web') return { error: `No web node with ID "${id}" was found` }
   const nextTitle = patch.title?.trim() || rec.title
   const data = {
     ...rec.data,

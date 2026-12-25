@@ -26,7 +26,7 @@ const components = new Map<string, { pluginId: string; def: DocumentComponentDef
 
 function normalizeTag(raw: unknown): string {
   const tag = typeof raw === 'string' ? raw.trim() : ''
-  if (!/^[A-Z][A-Za-z0-9_]*$/.test(tag)) throw new Error('组件 tag 必须以大写字母开头，只含字母/数字/下划线')
+  if (!/^[A-Z][A-Za-z0-9_]*$/.test(tag)) throw new Error('A component tag must start with an uppercase letter and contain only letters, digits, or underscores')
   return tag
 }
 
@@ -34,8 +34,8 @@ function normalizeTag(raw: unknown): string {
 export function registerPluginDocumentComponent(pluginId: string, raw: PluginDocComponentDef): () => void {
   const tag = normalizeTag(raw.tag)
   const key = tag.toLowerCase()
-  if (components.has(key)) throw new Error(`文档组件 tag 重复：${tag}`)
-  if (typeof raw.component !== 'function') throw new Error('文档组件必须提供 component React 组件')
+  if (components.has(key)) throw new Error(`Duplicate document component tag: ${tag}`)
+  if (typeof raw.component !== 'function') throw new Error('A document component must provide a component React component')
   const def: DocumentComponentDef = {
     id: `plugin:${pluginId}:${tag}`,
     tag,
@@ -47,7 +47,7 @@ export function registerPluginDocumentComponent(pluginId: string, raw: PluginDoc
     ...(raw.attrs ? { attrs: raw.attrs } : {}),
     markdown: raw.markdown ?? [],
     math: raw.math ?? [],
-    example: raw.example ?? `<${tag}>\n  <div #describe>内容</div>\n</${tag}>`,
+    example: raw.example ?? `<${tag}>\n  <div #describe>Content</div>\n</${tag}>`,
     component: raw.component,
   }
   components.set(key, { pluginId, def })

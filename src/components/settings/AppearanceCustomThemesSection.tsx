@@ -7,7 +7,19 @@
  */
 
 import { useState } from 'react'
-import { Check, Moon, Palette, Pencil, Plus, RotateCcw, Sun, Trash2, X } from 'lucide-react'
+import {
+  Check,
+  ClipboardPaste,
+  Copy,
+  Moon,
+  Palette,
+  Pencil,
+  Plus,
+  RotateCcw,
+  Sun,
+  Trash2,
+  X,
+} from 'lucide-react'
 import {
   CUSTOM_THEME_COLOR_KEYS,
   CUSTOM_THEME_MAX,
@@ -19,6 +31,12 @@ import {
   type CustomThemeColorKey,
   type CustomThemeColors,
 } from '../../lib/customTheme'
+import {
+  importThemeFromCode,
+  encodeTheme,
+  truncateThemeName,
+  THEME_CODEC_ERROR_MESSAGE,
+} from '../../lib/themeCodec'
 import type { Appearance } from '../../lib/appearance'
 import { t } from '../../i18n'
 
@@ -38,12 +56,12 @@ interface Props {
 }
 
 const COLOR_LABEL: Record<CustomThemeColorKey, string> = {
-  paper: '纸张底色',
-  card: '卡片底色',
-  ink: '正文颜色',
-  muted: '次要文字',
-  line: '边框颜色',
-  accent: '强调色',
+  paper: 'Paper background',
+  card: 'Card',
+  ink: 'Body text',
+  muted: 'Secondary text',
+  line: 'Borders',
+  accent: 'Accent',
 }
 
 function sameColors(a: CustomThemeColors, b: CustomThemeColors): boolean {
@@ -72,7 +90,7 @@ function ColorField({
           type="color"
           value={resolved}
           onChange={(e) => onChange(e.target.value)}
-          aria-label={label}
+          aria-label={t(label)}
           className="h-5 w-6 shrink-0 cursor-pointer rounded border border-line bg-transparent p-0"
         />
         <input
@@ -116,12 +134,14 @@ function ThemeCard({
   onSelect,
   onEdit,
   onDelete,
+  onCopy,
 }: {
   theme: CustomTheme
   selected: boolean
   onSelect: () => void
   onEdit: () => void
   onDelete: () => void
+  onCopy: () => void
 }) {
   return (
     <div
@@ -151,8 +171,17 @@ function ThemeCard({
       <div className="absolute right-1.5 top-1.5 flex items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
         <button
           type="button"
-          title={t('编辑主题')}
-          aria-label={t('编辑主题')}
+          title={t('Copy theme code')}
+          aria-label={t('Copy theme code')}
+          onClick={onCopy}
+          className="flex h-5 w-5 items-center justify-center rounded bg-card/90 text-ink-soft ring-1 ring-line/70 hover:text-ink"
+        >
+          <Copy size={10} />
+        </button>
+        <button
+          type="button"
+          title={t('Edit theme')}
+          aria-label={t('Edit theme')}
           onClick={onEdit}
           className="flex h-5 w-5 items-center justify-center rounded bg-card/90 text-ink-soft ring-1 ring-line/70 hover:text-ink"
         >
@@ -160,8 +189,8 @@ function ThemeCard({
         </button>
         <button
           type="button"
-          title={t('删除主题')}
-          aria-label={t('删除主题')}
+          title={t('Delete theme')}
+          aria-label={t('Delete theme')}
           onClick={onDelete}
           className="flex h-5 w-5 items-center justify-center rounded bg-card/90 text-ink-soft ring-1 ring-line/70 hover:text-seal-deep"
         >
@@ -180,6 +209,35 @@ export function AppearanceCustomThemesSection({
   onToast,
 }: Props) {
   const [draft, setDraft] = useState<Draft | null>(null)
+  const [importOpen, setImportOpen] = useState(false)
+  const [importText, setImportText] = useState('')
+
+  const copyThemeCode = async (item: CustomTheme) => {
+    const code = encodeTheme(item)
+    try {
+      await navigator.clipboard?.writeText(code)
+      onToast(t('Theme code copied to clipboard'))
+    } catch {
+      onToast(t('Copy failed: the clipboard is unavailable'))
+    }
+  }
+
+  const importThemeCode = () => {
+    const result = importThemeFromCode(customThemes, importText)
+    if (!result.ok) {
+      onToast(
+        result.kind === 'maxReached'
+          ? t('You can create at most {0} custom themes', CUSTOM_THEME_MAX)
+          : t(THEME_CODEC_ERROR_MESSAGE[result.kind]),
+      )
+      return
+    }
+    const id = newCustomThemeId()
+    const next = [...customThemes, { id, ...result.theme }]
+    onChange({ customThemes: next, theme: 'custom', customThemeId: id })
+    onToast(t('Imported theme "{0}"', result.theme.name))
+    setImportText('')
+  }
 
   const startCreate = () => {
     const dark = isDarkNow()
@@ -196,10 +254,10 @@ export function AppearanceCustomThemesSection({
         return value
       }
     }
-    let name = t('我的主题')
+    let name = t('My themes')
     let index = 2
     while (customThemes.some((item) => item.name === name)) {
-      name = `${t('我的主题')} ${index++}`
+      name = `${t('My themes')} ${index++}`
     }
     setDraft({
       name,
@@ -234,30 +292,30 @@ export function AppearanceCustomThemesSection({
   const save = () => {
     if (!draft) return
     if (!draft.id && customThemes.length >= CUSTOM_THEME_MAX) {
-      onToast(t('最多创建 {0} 个自定义主题', CUSTOM_THEME_MAX))
+      onToast(t('You can create at most {0} custom themes', CUSTOM_THEME_MAX))
       return
     }
     const colors = {} as CustomThemeColors
     for (const key of CUSTOM_THEME_COLOR_KEYS) {
       const value = normalizeHexColor(draft.colors[key], '')
       if (!value) {
-        onToast(t('请填写有效的十六进制颜色'))
+        onToast(t('Enter a valid hex color'))
         return
       }
       colors[key] = value
     }
-    const name = draft.name.trim().slice(0, 24) || t('未命名主题')
+    const name = truncateThemeName(draft.name) || t('Untitled theme')
     const item: CustomTheme = { id: draft.id ?? newCustomThemeId(), name, dark: draft.dark, colors }
     const next = draft.id
       ? customThemes.map((themeItem) => (themeItem.id === item.id ? item : themeItem))
       : [...customThemes, item]
     onChange({ customThemes: next, theme: 'custom', customThemeId: item.id })
-    onToast(draft.id ? t('已保存主题「{0}」', name) : t('已创建并应用主题「{0}」', name))
+    onToast(draft.id ? t('Saved theme "{0}"', name) : t('Created and applied theme "{0}"', name))
     setDraft(null)
   }
 
   const remove = (item: CustomTheme) => {
-    if (!window.confirm(t('删除主题「{0}」？', item.name))) return
+    if (!window.confirm(t('Delete theme "{0}"?', item.name))) return
     const next = customThemes.filter((themeItem) => themeItem.id !== item.id)
     const active = theme === 'custom' && customThemeId === item.id
     if (active) {
@@ -271,7 +329,7 @@ export function AppearanceCustomThemesSection({
       onChange({ customThemes: next })
     }
     if (draft?.id === item.id) setDraft(null)
-    onToast(t('已删除主题「{0}」', item.name))
+    onToast(t('Deleted theme "{0}"', item.name))
   }
 
   const draftContrast = draft ? contrastRatio(draft.colors.ink, draft.colors.paper) : 0
@@ -281,18 +339,28 @@ export function AppearanceCustomThemesSection({
       <div className="flex items-center justify-between gap-2">
         <div className="flex min-w-0 items-center gap-1.5 text-[11.5px]">
           <Palette size={12} className="text-seal" />
-          <span className="font-medium text-ink">{t('我的主题')}</span>
-          <span className="truncate text-ink-faint">{t('保存后立即应用，可随时编辑')}</span>
+          <span className="font-medium text-ink">{t('My themes')}</span>
+          <span className="truncate text-ink-faint">{t('Applied on save; editable anytime')}</span>
         </div>
         {!draft ? (
-          <button
-            type="button"
-            onClick={startCreate}
-            className="flex shrink-0 items-center gap-1 rounded-md border border-line bg-card px-2 py-1 text-[11px] text-ink-soft transition hover:border-line-strong hover:text-ink"
-          >
-            <Plus size={11} />
-            {t('新建主题')}
-          </button>
+          <div className="flex shrink-0 items-center gap-1.5">
+            <button
+              type="button"
+              onClick={startCreate}
+              className="flex items-center gap-1 rounded-md border border-line bg-card px-2 py-1 text-[11px] text-ink-soft transition hover:border-line-strong hover:text-ink"
+            >
+              <Plus size={11} />
+              {t('New theme')}
+            </button>
+            <button
+              type="button"
+              onClick={() => setImportOpen((open) => !open)}
+              className="flex items-center gap-1 rounded-md border border-line bg-card px-2 py-1 text-[11px] text-ink-soft transition hover:border-line-strong hover:text-ink"
+            >
+              <ClipboardPaste size={11} />
+              {t('Import theme')}
+            </button>
+          </div>
         ) : null}
       </div>
 
@@ -305,29 +373,55 @@ export function AppearanceCustomThemesSection({
               selected={theme === 'custom' && customThemeId === item.id}
               onSelect={() => {
                 onChange({ theme: 'custom', customThemeId: item.id })
-                onToast(t('已切换至「{0}」主题', item.name))
+                onToast(t('Switched to "{0}" theme', item.name))
               }}
               onEdit={() => startEdit(item)}
               onDelete={() => remove(item)}
+              onCopy={() => void copyThemeCode(item)}
             />
           ))}
         </div>
       ) : (
         <p className="rounded-lg border border-dashed border-line px-3 py-2.5 text-[11.5px] leading-relaxed text-ink-faint">
-          {t('还没有自定义主题。新建一套自己的纸墨和强调色，保存后会出现在这里。')}
+          {t('No custom themes yet. Create your own paper, ink and accent colors; saved themes appear here.')}
         </p>
       )}
+
+      {importOpen ? (
+        <div className="flex flex-wrap items-center gap-2 rounded-lg border border-line/70 bg-card/60 px-3 py-2.5">
+          <div className="flex min-w-0 flex-1 items-center gap-2">
+            <ClipboardPaste size={11} className="shrink-0 text-ink-faint" />
+            <input
+              value={importText}
+              onChange={(e) => setImportText(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') importThemeCode()
+              }}
+              placeholder={t('Paste a theme code')}
+              spellCheck={false}
+              className="h-7 min-w-0 flex-1 rounded-md border border-line bg-paper px-2 text-[12px] text-ink outline-none focus:border-seal/60"
+            />
+          </div>
+          <button
+            type="button"
+            onClick={importThemeCode}
+            className="flex shrink-0 items-center gap-1 rounded-md bg-seal px-2.5 py-1 text-[11px] font-medium text-white transition hover:bg-seal-deep"
+          >
+            {t('Import theme')}
+          </button>
+        </div>
+      ) : null}
 
       {draft ? (
         <div className="flex flex-col gap-3 rounded-lg border border-line bg-card p-3">
           <div className="flex items-center justify-between gap-2">
             <span className="text-[12px] font-medium text-ink-strong">
-              {draft.id ? t('编辑主题') : t('新建主题')}
+              {draft.id ? t('Edit theme') : t('New theme')}
             </span>
             <button
               type="button"
               onClick={() => setDraft(null)}
-              aria-label={t('取消')}
+              aria-label={t('Cancel')}
               className="flex h-6 w-6 items-center justify-center rounded text-ink-faint hover:bg-line/60 hover:text-ink"
             >
               <X size={13} />
@@ -339,7 +433,7 @@ export function AppearanceCustomThemesSection({
               value={draft.name}
               onChange={(e) => setDraft((prev) => (prev ? { ...prev, name: e.target.value } : prev))}
               maxLength={24}
-              placeholder={t('主题名称')}
+              placeholder={t('Theme name')}
               className="h-7 min-w-[160px] flex-1 rounded-md border border-line bg-paper px-2 text-[12px] text-ink outline-none focus:border-seal/60"
             />
             <div className="flex rounded-md border border-line bg-paper p-0.5">
@@ -351,7 +445,7 @@ export function AppearanceCustomThemesSection({
                 }`}
               >
                 <Sun size={10} />
-                {t('浅色基底')}
+                {t('Light base')}
               </button>
               <button
                 type="button"
@@ -361,7 +455,7 @@ export function AppearanceCustomThemesSection({
                 }`}
               >
                 <Moon size={10} />
-                {t('深色基底')}
+                {t('Dark base')}
               </button>
             </div>
           </div>
@@ -386,12 +480,12 @@ export function AppearanceCustomThemesSection({
             }}
           >
             <div className="flex items-center justify-between">
-              <span className="text-[12px] font-semibold">{t('主题预览')}</span>
+              <span className="text-[12px] font-semibold">{t('Theme preview')}</span>
               <span
                 className="rounded-full px-2 py-0.5 text-[10px] font-medium text-white"
                 style={{ backgroundColor: normalizeHexColor(draft.colors.accent, '#a8432f') }}
               >
-                {t('强调色')}
+                {t('Accent')}
               </span>
             </div>
             <div
@@ -401,19 +495,19 @@ export function AppearanceCustomThemesSection({
                 borderColor: normalizeHexColor(draft.colors.line, '#e4ddcd'),
               }}
             >
-              <div className="text-[11.5px] font-medium">{t('正文颜色')}</div>
+              <div className="text-[11.5px] font-medium">{t('Body text')}</div>
               <div
                 className="mt-0.5 text-[10.5px]"
                 style={{ color: normalizeHexColor(draft.colors.muted, '#6e665b') }}
               >
-                {t('次要文字')}
+                {t('Secondary text')}
               </div>
             </div>
           </div>
 
           {draftContrast < 4.5 ? (
             <p className="text-[10.5px] leading-relaxed text-amber-700 dark:text-amber-400">
-              {t('正文与纸张的对比度偏低（{0}:1），长时间阅读可能吃力。', draftContrast.toFixed(1))}
+              {t('Text/paper contrast is low ({0}:1); long reading may be tiring.', draftContrast.toFixed(1))}
             </p>
           ) : null}
 
@@ -424,7 +518,7 @@ export function AppearanceCustomThemesSection({
               className="flex items-center gap-1 text-[10.5px] text-ink-faint transition hover:text-ink"
             >
               <RotateCcw size={10} />
-              {t('恢复默认配色')}
+              {t('Restore defaults')}
             </button>
             <div className="flex items-center gap-2">
               <button
@@ -432,14 +526,14 @@ export function AppearanceCustomThemesSection({
                 onClick={() => setDraft(null)}
                 className="rounded-md px-2.5 py-1 text-[11px] text-ink-soft transition hover:bg-line/60"
               >
-                {t('取消')}
+                {t('Cancel')}
               </button>
               <button
                 type="button"
                 onClick={save}
                 className="rounded-md bg-seal px-2.5 py-1 text-[11px] font-medium text-white transition hover:bg-seal-deep"
               >
-                {t('保存并应用')}
+                {t('Save and apply')}
               </button>
             </div>
           </div>

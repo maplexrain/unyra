@@ -6,6 +6,7 @@
  * `goalId` and node ids are touched — no legacy sub-pool fields are read.
  */
 import type { LearnStore } from '../types'
+import { t } from '../../i18n'
 import { agentTabKey, removeAgentTabsOfGoals } from '../agentTabs'
 import { dropDrafts } from '../drafts'
 import { allStoredTabs, closeIds, dropTabs, withOwners } from '../groups'
@@ -28,7 +29,7 @@ export function createGoalInStore(
   input: { title: string; question?: string },
 ): GoalWriteResult<{ goal: GoalRecord }> {
   const title = input.title.trim()
-  if (!title) return { ok: false, error: 'Goal name cannot be empty' }
+  if (!title) return { ok: false, error: t('Goal name cannot be empty') }
   const now = Date.now()
   const goal: GoalRecord = {
     id: crypto.randomUUID(),
@@ -47,9 +48,9 @@ export function createGoalInStore(
 
 export function renameGoalInStore(store: LearnStore, goalId: string, title: string): GoalWriteResult<{ goal: GoalRecord }> {
   const clean = title.trim()
-  if (!clean) return { ok: false, error: 'Goal name cannot be empty' }
+  if (!clean) return { ok: false, error: t('Goal name cannot be empty') }
   const goal = graphOf(store).goals.find((g) => g.id === goalId)
-  if (!goal) return { ok: false, error: 'Goal does not exist' }
+  if (!goal) return { ok: false, error: t('Goal does not exist') }
   const nextGoal: GoalRecord = { ...goal, title: clean, updatedAt: Date.now() }
   let next = applyGraph(store, {
     ...graphOf(store),

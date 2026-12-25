@@ -107,7 +107,7 @@ function SelectionMenuAction({ item, hk }: { item: SelectionMenuItem; hk?: numbe
         data-hotkey={hk}
         {...(hk && item.hotkeyAlt ? { 'data-hotkey-alt': item.hotkeyAlt } : {})}
         {...(item.submenu ? { 'aria-haspopup': 'menu', 'aria-expanded': open } : {})}
-        title={item.title ? (hk ? t('{0}（按 {1}）', item.title, hk) : item.title) : undefined}
+        title={item.title ? (hk ? t('{0} (press {1})', item.title, hk) : item.title) : undefined}
         onMouseDown={(e) => e.preventDefault()}
         onClick={item.onClick}
         disabled={item.disabled}
@@ -120,7 +120,7 @@ function SelectionMenuAction({ item, hk }: { item: SelectionMenuItem; hk?: numbe
         <div
           ref={subRef}
           role="menu"
-          aria-label={t('标记颜色')}
+          aria-label={t('Highlight color')}
           data-selection-submenu
           className="moji-sel-submenu absolute z-20"
           onMouseDown={(e) => e.preventDefault()}
@@ -227,7 +227,7 @@ export function SelectionMenuCard({
           type="button"
           onClick={onClose}
           className="-mr-0.5 -mt-0.5 shrink-0 p-0.5 text-ink-faint transition hover:text-ink"
-          title={t('关闭')}
+          title={t('Close')}
         >
           <CloseIcon />
         </button>
@@ -282,7 +282,7 @@ export function SelectionMenuCard({
               }}
               className="text-ink-faint transition hover:text-ink"
             >
-              {t('返回')}
+              {t('Back')}
             </button>
             <button
               type="button"
@@ -315,14 +315,14 @@ export function SelectionMenuCard({
               onClick={result.onBack}
               className="h-7 px-1.5 text-[11px] text-ink-faint transition hover:text-ink"
             >
-              {t('返回')}
+              {t('Back')}
             </button>
             <button
               type="button"
               onClick={result.onDone}
               className="h-7 px-2 text-[11px] text-ink-soft transition hover:text-ink"
             >
-              {t('知道了')}
+              {t('Got it')}
             </button>
           </div>
         </div>

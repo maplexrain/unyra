@@ -17,6 +17,7 @@
 import { AVATAR_MAX_BYTES } from './types'
 import { ASSET_IMAGE_EXT, ASSETS_DIR, assetRelOf, assetUrl } from './assets'
 import { readUserImage, writeImage, writeUserImage } from '../lib/storage'
+import { t } from '../i18n'
 
 /** Target edge length after compression; an avatar displays at most 64px, so 256 leaves ample headroom for high-density screens */
 const MAX_EDGE = 256
@@ -29,13 +30,55 @@ const MIME_EXT = ASSET_IMAGE_EXT
 
 const DATA_URL_RE = /^data:([\w.+-]+\/[\w.+-]+);base64,([A-Za-z0-9+/=]+)$/
 
+/** base64 to bytes (chunked, so a large image does not blow up String.fromCharCode's argument table) */
+export function bytesFromBase64(base64: string): Uint8Array | null {
+  try {
+    const raw = atob(base64)
+    const bytes = new Uint8Array(raw.length)
+    for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i)
+    return bytes
+  } catch {
+    return null
+  }
+}
+
+/** bytes to base64 (chunked, same reason as the decode side) */
+function bytesToBase64(bytes: Uint8Array): string {
+  let out = ''
+  const chunk = 0x8000
+  for (let i = 0; i < bytes.length; i += chunk) out += btoa(String.fromCharCode(...bytes.subarray(i, i + chunk)))
+  return out
+}
+
+/** Recognize the image format from decoded bytes; null when the header matches none of the allowed types */
+export function sniffAvatarMime(head: Uint8Array): string | null {
+  const b = head instanceof Uint8Array ? head : new Uint8Array(head)
+  if (b.length >= 8 && b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47) return 'image/png'
+  if (b.length >= 3 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return 'image/jpeg'
+  if (b.length >= 6 && b[0] === 0x47 && b[1] === 0x49 && b[2] === 0x46) return 'image/gif'
+  if (
+    b.length >= 12 &&
+    b[0] === 0x52 && b[1] === 0x49 && b[2] === 0x46 && b[3] === 0x46 &&
+    b[8] === 0x57 && b[9] === 0x45 && b[10] === 0x42 && b[11] === 0x50
+  ) {
+    return 'image/webp'
+  }
+  if (b.length >= 2 && b[0] === 0x42 && b[1] === 0x4d) return 'image/bmp'
+  return null
+}
+
+/** Allowed image mime → file extension; null when the mime is not in the avatar allowlist */
+export function avatarExtForMime(mime: string): string | null {
+  return MIME_EXT[mime.toLowerCase()] ?? null
+}
+
 async function loadImage(file: File): Promise<HTMLImageElement> {
   const url = URL.createObjectURL(file)
   try {
     const img = new Image()
     await new Promise<void>((resolve, reject) => {
       img.onload = () => resolve()
-      img.onerror = () => reject(new Error('图片读取失败'))
+      img.onerror = () => reject(new Error(t('Image failed to load')))
       img.src = url
     })
     return img
@@ -51,7 +94,7 @@ async function loadImage(file: File): Promise<HTMLImageElement> {
  * the size fits within AVATAR_MAX_BYTES.
  */
 async function compressToDataUrl(file: File): Promise<string> {
-  if (!file.type.startsWith('image/')) throw new Error('请选择图片文件')
+  if (!file.type.startsWith('image/')) throw new Error(t('Please choose an image file'))
   const img = await loadImage(file)
 
   const scale = Math.min(1, MAX_EDGE / Math.max(img.naturalWidth, img.naturalHeight))
@@ -62,7 +105,7 @@ async function compressToDataUrl(file: File): Promise<string> {
   canvas.width = w
   canvas.height = h
   const ctx = canvas.getContext('2d')
-  if (!ctx) throw new Error('当前浏览器不支持处理图片')
+  if (!ctx) throw new Error(t('The current browser does not support processing images'))
   // Fill transparent areas of the avatar background with white, to avoid turning black after JPEG conversion
   ctx.fillStyle = '#ffffff'
   ctx.fillRect(0, 0, w, h)
@@ -76,7 +119,7 @@ async function compressToDataUrl(file: File): Promise<string> {
     const jpeg = canvas.toDataURL('image/jpeg', q)
     if (jpeg.length <= AVATAR_MAX_BYTES * 1.4) return jpeg
   }
-  throw new Error('图片过大，请换一张更小的图片')
+  throw new Error(t('Image is too large; please choose a smaller one'))
 }
 
 /**
@@ -93,8 +136,29 @@ export async function saveAvatarFile(file: File): Promise<string> {
   const ext = MIME_EXT[mime] ?? 'png'
   const name = `${AVATAR_FILE_PREFIX}${Date.now()}.${ext}`
   const ok = await writeUserImage(`${ASSETS_DIR}/${name}`, dataUrl)
-  if (!ok) throw new Error('头像保存失败')
+  if (!ok) throw new Error(t('Avatar save failed'))
   return assetUrl(name)
+}
+
+/**
+ * Canvas-free persistence for the agent avatar api (api.userInfo.setAvatar): bytes are already
+ * validated upstream, so they land on disk as-is — no Image / canvas normalization (those only
+ * exist in the DOM; this route must stay usable from the Node side).
+ *
+ * The file name follows the same timestamp rule as saveAvatarFile: a new name per write, so the
+ * old avatar file is an unreferenced orphan swept by pruneAvatarAssets; never delete it here.
+ * Returns the `asset:` URL and file name; null when there is no current user or the write failed.
+ */
+export async function saveAvatarBytes(input: {
+  bytes: Uint8Array
+  mime: string
+  ext: string
+}): Promise<{ url: string; name: string } | null> {
+  const name = `${AVATAR_FILE_PREFIX}${Date.now()}.${input.ext}`
+  const dataUrl = `data:${input.mime};base64,${bytesToBase64(input.bytes)}`
+  const ok = await writeUserImage(`${ASSETS_DIR}/${name}`, dataUrl)
+  if (!ok) return null
+  return { url: assetUrl(name), name }
 }
 
 /**

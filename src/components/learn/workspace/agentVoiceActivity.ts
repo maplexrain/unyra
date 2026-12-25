@@ -73,14 +73,14 @@ export function latestAgentVoiceActivity(args: {
         : liveActivityOfParts(run.parts, run.runId ?? `work:${run.workId}`)
       const text = activity?.text?.trim()
       if (!text) continue
-      const label = session?.name?.trim() || t('工作')
+      const label = session?.name?.trim() || t('Working')
       best = newer(best, { kind: 'work', text: `${label} · ${text}`, at: run.ts })
     }
 
     const stream = streams?.[conv.id]
     if (running?.[conv.id] || stream?.parts.length) {
       const activity = liveActivityOfParts(stream?.parts ?? [], `mind:${conv.id}`)
-      const text = activity?.text?.trim() || t('思考中…')
+      const text = activity?.text?.trim() || t('Thinking…')
       const at = conv.inflight?.startedAt ?? conv.updatedAt ?? 0
       best = newer(best, { kind: 'mind', text, at })
     }

@@ -198,7 +198,7 @@ export default function LocalDoc({
       if (!alive) return
       setLoading(false)
       if (!r.ok) {
-        setError(r.error ?? t('读取失败'))
+        setError(r.error ?? t('Failed to read'))
         missingRef.current()
         return
       }
@@ -247,7 +247,7 @@ export default function LocalDoc({
       if (!alive) return
       setLoading(false)
       if (!r.ok) {
-        setError(r.error ?? t('读取失败'))
+        setError(r.error ?? t('Failed to read'))
         return
       }
       setMediaSrc({ mime: r.mime ?? '', dataUrl: r.dataUrl ?? '' })
@@ -321,7 +321,7 @@ export default function LocalDoc({
     if (sameEditorText(prev.draft, base)) return
     const backup = draftBackupRef.current
     if (backup === undefined || sameEditorText(backup, base)) return
-    onToast?.(t('已恢复未保存的修改'))
+    onToast?.(t('Restored unsaved changes'))
     onDraftRef.current(backup)
   }, [draft, base, savedText, onToast])
 
@@ -419,7 +419,7 @@ export default function LocalDoc({
     onInsert: (snippet, loc) => edit(text.slice(0, loc.start) + snippet + text.slice(loc.end)),
     onRevealSource,
     onError: onToast,
-    onCopied: () => onToast?.(t('已复制为 Markdown')),
+    onCopied: () => onToast?.(t('Copied as Markdown')),
   })
 
   /*
@@ -506,7 +506,7 @@ export default function LocalDoc({
           return
         }
         if (revealAnnotation(bodyRef.current, a.term, a.occurrence ?? 0)) return
-        toastRef.current?.(t('正文里找不到这一处了'))
+        toastRef.current?.(t('That spot is no longer in the document'))
       },
       onEdit: (a: Annotation) => editAnnotationRef.current(a),
       onDelete: (a: Annotation) => deleteAnnotationRef.current(annotationDomKey(a)),
@@ -602,7 +602,7 @@ export default function LocalDoc({
     return (
       <div className="flex min-h-0 flex-1 items-center justify-center gap-2 text-[12.5px] text-ink-faint">
         <Loader2 size={14} className="animate-spin" />
-        {t('正在读取 {0}…', name)}
+        {t('Reading {0}…', name)}
       </div>
     )
   }
@@ -614,7 +614,7 @@ export default function LocalDoc({
         <FileWarning size={22} className="text-ink-faint" />
         <p className="text-[13px] text-ink">{error}</p>
         <p className="max-w-[380px] text-[11.5px] leading-relaxed text-ink-faint">
-          {t('归一只记录了这个文件的路径，不会把内容复制进数据目录。文件被移走或改名之后， 这里就再也读不到它了——它已经从这个列表里移除。')}
+          {t('Unyra only records the path of this file and does not copy its contents into the data directory. Once the file is moved or renamed it can no longer be read here — it has been removed from this list.')}
         </p>
       </div>
     )
@@ -626,7 +626,7 @@ export default function LocalDoc({
       return (
         <div className="flex min-h-0 flex-1 items-center justify-center gap-2 text-[12.5px] text-ink-faint">
           <Loader2 size={14} className="animate-spin" />
-          {t('正在读取 {0}…', name)}
+          {t('Reading {0}…', name)}
         </div>
       )
     }
@@ -634,7 +634,7 @@ export default function LocalDoc({
       return (
         <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-2 px-6 text-center">
           <FileWarning size={22} className="text-ink-faint" />
-          <p className="text-[13px] text-ink">{error ?? t('读取失败')}</p>
+          <p className="text-[13px] text-ink">{error ?? t('Failed to read')}</p>
         </div>
       )
     }

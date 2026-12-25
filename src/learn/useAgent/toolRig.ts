@@ -27,6 +27,7 @@ import { relayBookOf, withRelayBook } from '../../lib/relayStore'
 import { makeExamTool } from '../agentOps'
 import { saveScreenshot } from '../screenshots'
 import { makeBrowserOps, type BrowserDeps } from '../web/browserOps'
+import { groupPageScope, rolePageScope } from '../web/embeddedWebPages'
 import type { WorkManager } from '../../agent/work/manager'
 import { createChatOps } from '../ops/chat'
 import { resolveChatAttachments } from '../roleWork/attachments'
@@ -132,6 +133,19 @@ export function rigTurnTools(io: {
   const uiDeps = uiRef.current
   // browser dependency takes the latest fresh copy (webMeta live info changes with render, same note as uiRef)
   const browserDeps = browserFnRef.current?.()
+  /*
+   * Which channel this turn's runtime was started from — a page opened by api.browser.open is
+   * posted back there as an embedded message (see learn/web/embeddedWebPages). A group turn posts
+   * into that goal's group channel even if the person is currently looking at a direct chat.
+   */
+  const pageScope = (() => {
+    const stamp = io.channel
+    if (stamp?.channel === 'group') {
+      const goalId = stamp.goalId ?? target.goalId
+      return goalId ? groupPageScope(goalId) : undefined
+    }
+    return target.conversationId ? rolePageScope(target.conversationId) : undefined
+  })()
   /**
    * Global provider / model / thinking level: the common base for all AI features. Moved up here
    * because work must run on the same turn's model and level as the host (see the work/manager
@@ -227,6 +241,8 @@ export function rigTurnTools(io: {
         role: voice,
         roleName,
         ...(target.conversationId ? { conversationId: target.conversationId } : {}),
+        ...(pageScope ? { pageScope } : {}),
+        signal,
       })
     : undefined
   /*
@@ -636,7 +652,7 @@ export function rigTurnTools(io: {
         channel,
         from,
         to,
-        text: form.title || t('需要你确认一下'),
+        text: form.title || t('Confirmation needed'),
         ...(target.goalId && channel === 'group' ? { goalId: target.goalId } : {}),
         ...(askThreadId ? { threadId: askThreadId } : {}),
         ask: { id: askId, form, expiresAt, openedAt, expanded: false, status: 'pending' },
@@ -862,11 +878,11 @@ export function rigTurnTools(io: {
                 // Classroom node (not in nodes): uuid / #uuid / "Classroom/title" all recognized — otherwise the generated
                 // classroom workflow has no legal path to fill, and is always absent from the delivery ledger
                 const classroom = getNodesByKind(st, 'classroom').find(
-                  (cl) => cl.id === f.path || (f.path.startsWith('#') && cl.id === f.path.slice(1)) || f.path === '课堂/' + cl.title,
+                  (cl) => cl.id === f.path || (f.path.startsWith('#') && cl.id === f.path.slice(1)) || f.path === 'Classroom/' + cl.title,
                 )
                 if (classroom) {
                   f.nodeId = classroom.id
-                  f.path = '课堂/' + classroom.title
+                  f.path = 'Classroom/' + classroom.title
                   continue
                 }
                 const byId = getAllNodes(st).find((n) => n.id === f.path || (f.path.startsWith('#') && n.id === f.path.slice(1)))

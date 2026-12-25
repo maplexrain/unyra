@@ -12,16 +12,16 @@ import { t } from '../../i18n'
 import Switch from '../Switch'
 
 export const PRESET_FONTS = [
-  { label: '系统默认 (跟随系统)', value: '' },
-  { label: '微软雅黑 (Microsoft YaHei)', value: "'Microsoft YaHei', sans-serif" },
-  { label: '苹方 (PingFang SC)', value: "'PingFang SC', sans-serif" },
-  { label: '思源黑体 (Source Han Sans)', value: "'Source Han Sans SC', 'Noto Sans SC', sans-serif" },
-  { label: '鸿蒙字体 (HarmonyOS Sans)', value: "'HarmonyOS Sans SC', sans-serif" },
-  { label: '霞鹜文楷 (LXGW WenKai)', value: "'LXGW WenKai', cursive, sans-serif" },
-  { label: '思源宋体 (Source Han Serif)', value: "'Source Han Serif SC', 'Noto Serif SC', serif" },
-  { label: '楷体 (KaiTi)', value: "'KaiTi', 'STKaiti', serif" },
-  { label: '宋体 (SimSun)', value: "'SimSun', 'STSong', serif" },
-  { label: '仿宋 (FangSong)', value: "'FangSong', 'STFangsong', serif" },
+  { label: 'System default (follow system)', value: '' },
+  { label: 'Microsoft YaHei', value: "'Microsoft YaHei', sans-serif" },
+  { label: 'PingFang SC', value: "'PingFang SC', sans-serif" },
+  { label: 'Source Han Sans', value: "'Source Han Sans SC', 'Noto Sans SC', sans-serif" },
+  { label: 'HarmonyOS Sans', value: "'HarmonyOS Sans SC', sans-serif" },
+  { label: 'LXGW WenKai', value: "'LXGW WenKai', cursive, sans-serif" },
+  { label: 'Source Han Serif', value: "'Source Han Serif SC', 'Noto Serif SC', serif" },
+  { label: 'KaiTi', value: "'KaiTi', 'STKaiti', serif" },
+  { label: 'SimSun', value: "'SimSun', 'STSong', serif" },
+  { label: 'FangSong', value: "'FangSong', 'STFangsong', serif" },
   { label: 'Segoe UI', value: "'Segoe UI', sans-serif" },
   { label: 'Inter', value: "'Inter', sans-serif" },
   { label: 'Cascadia Mono', value: "'Cascadia Mono', monospace" },
@@ -82,17 +82,17 @@ export function AppearanceTypographySection({
           }`}
         >
           <Type size={14} className="text-seal" />
-          <span>{t('全局字体与排版')}</span>
+          <span>{t('Global font & typography')}</span>
         </div>
         <button
           type="button"
           onClick={onScanSystemFonts}
           disabled={scanningFonts}
           className="flex items-center gap-1 rounded-md border border-line bg-card px-2 py-0.5 text-[11px] text-ink-soft hover:border-seal hover:text-seal transition disabled:opacity-50"
-          title={t('扫描操作系统已安装的所有字体')}
+          title={t('Scan all fonts installed on the operating system')}
         >
           <RefreshCw size={11} className={scanningFonts ? 'animate-spin' : ''} />
-          <span>{scanningFonts ? t('扫描中…') : t('检测系统字体')}</span>
+          <span>{scanningFonts ? t('Scanning...') : t('Detect system fonts')}</span>
         </button>
       </div>
 
@@ -116,7 +116,7 @@ export function AppearanceTypographySection({
             }}
             className="flex-1 min-w-[200px] rounded-lg border border-line bg-card px-2.5 py-1.5 text-[12px] text-ink outline-none focus:border-seal"
           >
-            <optgroup label={t('精选字体预设')}>
+            <optgroup label={t('Curated font presets')}>
               {PRESET_FONTS.map((f) => (
                 <option key={f.value} value={f.value}>
                   {t(f.label)}
@@ -124,7 +124,7 @@ export function AppearanceTypographySection({
               ))}
             </optgroup>
             {systemFonts.length > 0 && (
-              <optgroup label={t('系统已安装字体 ({0})', systemFonts.length)}>
+              <optgroup label={t('System installed fonts ({0})', systemFonts.length)}>
                 {systemFonts.map((fam) => (
                   <option key={fam} value={`'${fam}', sans-serif`}>
                     {fam}
@@ -132,13 +132,13 @@ export function AppearanceTypographySection({
                 ))}
               </optgroup>
             )}
-            <option value="__custom__">{t('自定义字体名称…')}</option>
+            <option value="__custom__">{t('Custom font name...')}</option>
           </select>
 
           <div className="flex items-center gap-1.5 flex-1 min-w-[180px]">
             <input
               type="text"
-              placeholder={t('或直接输入本机字体名称，如 "楷体", "Fira Code"…')}
+              placeholder={t('Or enter local font name, e.g. "KaiTi", "Fira Code"...')}
               value={customFontInput}
               onChange={(e) => {
                 onCustomFontInputChange(e.target.value)
@@ -154,9 +154,9 @@ export function AppearanceTypographySection({
                   onChange({ fontFamily: '' })
                 }}
                 className="shrink-0 text-[11px] text-ink-faint hover:text-seal px-1.5 py-1"
-                title={t('恢复系统默认字体')}
+                title={t('Restore system default font')}
               >
-                {t('重置')}
+                {t('Reset')}
               </button>
             )}
           </div>
@@ -167,7 +167,7 @@ export function AppearanceTypographySection({
       <div className="flex flex-col gap-2 rounded-lg border border-line/60 bg-card/40 p-3 text-[11.5px]">
         <div className="flex items-center justify-between">
           <div>
-            <div className="text-[12.5px] font-medium text-ink-strong">{t('全局 UI 字体大小系数')}</div>
+            <div className="text-[12.5px] font-medium text-ink-strong">{t('Global UI font scale')}</div>
           </div>
           <div className="flex items-center gap-2">
             <span className="font-mono text-[12px] font-semibold text-seal">
@@ -178,9 +178,9 @@ export function AppearanceTypographySection({
                 type="button"
                 onClick={() => onChange({ uiFontScale: 1.0 })}
                 className="rounded border border-line bg-card px-2 py-0.5 text-[10.5px] text-ink-faint hover:border-seal hover:text-seal transition cursor-pointer"
-                title={t('恢复默认 1.00x 大小')}
+                title={t('Reset to default 1.00x')}
               >
-                {t('重置')}
+                {t('Reset')}
               </button>
             )}
           </div>
@@ -219,7 +219,7 @@ export function AppearanceTypographySection({
       <div className="mt-1 border-t border-line/50 pt-2.5 flex flex-col gap-2.5">
         <div className="flex items-center justify-between">
           <div>
-            <div className="text-[12.5px] font-medium text-ink-strong">{t('文字描边')}</div>
+            <div className="text-[12.5px] font-medium text-ink-strong">{t('Text outline')}</div>
           </div>
           <Switch
             on={Boolean(textStrokeEnabled)}
@@ -232,7 +232,7 @@ export function AppearanceTypographySection({
           <div className="flex flex-col gap-2.5 rounded-lg border border-line/60 bg-card/40 p-2.5 text-[11.5px]">
             {/* Stroke color picker */}
             <div className="flex flex-wrap items-center gap-3">
-              <span className="text-ink-soft shrink-0">{t('描边颜色')}：</span>
+              <span className="text-ink-soft shrink-0">{t('Outline color')}：</span>
               <div className="flex items-center gap-1.5">
                 <input
                   type="color"
@@ -256,9 +256,9 @@ export function AppearanceTypographySection({
                     type="button"
                     onClick={() => onCommitStrokeColor(strokeColorDraft)}
                     className="rounded bg-seal px-2 py-0.5 text-[10.5px] font-medium text-white shadow-xs transition hover:bg-seal-deep"
-                    title={t('立即应用')}
+                    title={t('Apply now')}
                   >
-                    {t('应用')}
+                    {t('Apply')}
                   </button>
                 )}
               </div>
@@ -283,7 +283,7 @@ export function AppearanceTypographySection({
 
             {/* Stroke width slider (0.0 - 1.0) */}
             <div className="flex items-center gap-3 border-t border-line/40 pt-2">
-              <span className="text-ink-soft shrink-0">{t('描边厚度')}：</span>
+              <span className="text-ink-soft shrink-0">{t('Outline width')}：</span>
               <div className="flex flex-1 items-center gap-2.5 max-w-xs">
                 <input
                   type="range"
@@ -330,12 +330,12 @@ export function AppearanceTypographySection({
         }}
       >
         <div className="text-[14px] font-medium text-ink">
-          {t('纸墨相发，研精覃思。')} The quick brown fox jumps over the lazy dog.
+          {t('Paper and ink harmonize, profound thoughts unfold.')} The quick brown fox jumps over the lazy dog.
         </div>
         <div className="mt-1 text-[11px] text-ink-soft">
-          {t('当前字体')}：{fontFamily || t('系统默认')}{` · ${t('UI字号')}：${Math.round((uiFontScale ?? 1.0) * 100)}% (${Number(uiFontScale ?? 1.0).toFixed(2)}x)`}
+          {t('Current font')}：{fontFamily || t('System default')}{` · ${t('UI font size')}：${Math.round((uiFontScale ?? 1.0) * 100)}% (${Number(uiFontScale ?? 1.0).toFixed(2)}x)`}
           {textStrokeEnabled &&
-            ` · ${t('已启用硬描边')} (${strokeWidthDraft.toFixed(2)}px · ${strokeColorDraft})`}
+            ` · ${t('Hard stroke enabled')} (${strokeWidthDraft.toFixed(2)}px · ${strokeColorDraft})`}
         </div>
       </div>
     </section>

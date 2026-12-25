@@ -24,14 +24,14 @@ interface Ctx {
 
 /** Default title for an empty node dragged out of the canvas (same card-creation convention as V3) */
 const DEFAULT_TITLE: Partial<Record<NodeKind, string>> = {
-  doc: '新文档',
-  superdoc: '超级文档',
-  exam: '试卷',
-  video: '未命名视频',
-  directory: '目录',
-  file: '文件',
-  classroom: '课堂',
-  group: '归纳',
+  doc: 'New document',
+  superdoc: 'Super document',
+  exam: 'Exam',
+  video: 'Untitled video',
+  directory: 'Folder',
+  file: 'File',
+  classroom: 'Classroom',
+  group: 'Group node',
 }
 
 /** Empty business data on node creation is left to the type's own blank fallback; no content field is pre-filled here */
@@ -129,7 +129,7 @@ export function canvasNodeOps({ getLatest, set }: Ctx) {
     },
 
     renameNote(_id: string, _title: string): ChannelResult {
-      return { error: '笔记节点已删除；文件节点改名请直接改节点标题' }
+      return { error: t('Note node has been deleted; to rename a file node, edit its title directly') }
     },
 
     /**
@@ -140,9 +140,9 @@ export function canvasNodeOps({ getLatest, set }: Ctx) {
     async renameNode(id: string, title: string): Promise<ChannelResult> {
       const slice = getV4Graph(getLatest())
       const node = slice.nodes[id]
-      if (!node) return { error: '这个节点已经不在了' }
+      if (!node) return { error: t('This node no longer exists') }
       const value = title.trim()
-      if (!value) return { error: '节点标题不能为空' }
+      if (!value) return { error: t('Node title cannot be empty') }
       if (node.kind === 'file') {
         const file = node as NodeRecord<'file'>
         /* Web cards and empty file cards with no bound path: no disk file to move, only the card title changes */
@@ -167,26 +167,26 @@ export function canvasNodeOps({ getLatest, set }: Ctx) {
 
     bindVideo(id: string, videoId: string | null): ChannelResult {
       const slice = getV4Graph(getLatest())
-      if (slice.nodes[id]?.kind !== 'video') return { error: '这个视频节点已经不在了' }
+      if (slice.nodes[id]?.kind !== 'video') return { error: t('This video node no longer exists') }
       return update(id, { data: { videoId } })
     },
 
     updateVideoNode(id: string, patch: { input?: string; title?: string; titleCustomized?: boolean }): ChannelResult {
       const slice = getV4Graph(getLatest())
-      if (slice.nodes[id]?.kind !== 'video') return { error: '这个视频节点已经不在了' }
+      if (slice.nodes[id]?.kind !== 'video') return { error: t('This video node no longer exists') }
       const { title, ...data } = patch
       return update(id, { ...(title !== undefined ? { title } : {}), data })
     },
 
     setProjectPath(id: string, path: string): ChannelResult {
       const slice = getV4Graph(getLatest())
-      if (slice.nodes[id]?.kind !== 'directory') return { error: '这个目录节点已经不在了' }
+      if (slice.nodes[id]?.kind !== 'directory') return { error: t('This folder node no longer exists') }
       return update(id, { data: { path } })
     },
 
     bindFile(id: string, patch: { fileKind?: string; url?: string; title?: string; pathBound?: boolean; manualPath?: boolean; contentEmpty?: boolean; viewerMeta?: Record<string, number> }): ChannelResult {
       const slice = getV4Graph(getLatest())
-      if (slice.nodes[id]?.kind !== 'file') return { error: '这个文件节点已经不在了' }
+      if (slice.nodes[id]?.kind !== 'file') return { error: t('This file node no longer exists') }
       const { title, ...data } = patch
       return update(id, { ...(title !== undefined ? { title } : {}), data })
     },

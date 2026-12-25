@@ -49,13 +49,13 @@ let fenceByLang: Map<string, DocumentFenceDef> | null = null
 function fences(): DocumentFenceDef[] {
   if (!fenceList) {
     fenceList = [
-      { lang: PLOT_LANG, name: '函数图像', render: (source, ctx) => plotBlock(source, ctx) },
-      { lang: MERMAID_LANG, name: '图表', render: (source, ctx) => mermaidBlock(source, ctx) },
-      { lang: VIDEOS_LANG, name: '视频选集链路', render: (source, ctx) => videosBlock(source, ctx) },
-      { lang: QUOTE_LANG, name: '原文引用', render: (source, ctx) => quoteBlock(source, ctx) },
-      { lang: AIQA_LANG, name: 'AI 问答考察', render: (source, ctx) => aiqaBlock(source, ctx) },
-      { lang: PISC_LANG, name: '参数化可交互仿真卡片', render: (source, ctx, info) => piscBlock(source, ctx, info) },
-      { lang: COMPONENT_LANG, name: '结构化教学排版组件', render: (source, ctx, info) => componentBlock(source, ctx, info) },
+      { lang: PLOT_LANG, name: 'Function plot', render: (source, ctx) => plotBlock(source, ctx) },
+      { lang: MERMAID_LANG, name: 'Chart', render: (source, ctx) => mermaidBlock(source, ctx) },
+      { lang: VIDEOS_LANG, name: 'Video episode chain', render: (source, ctx) => videosBlock(source, ctx) },
+      { lang: QUOTE_LANG, name: 'Source quote', render: (source, ctx) => quoteBlock(source, ctx) },
+      { lang: AIQA_LANG, name: 'AI Q&A assessment', render: (source, ctx) => aiqaBlock(source, ctx) },
+      { lang: PISC_LANG, name: 'Parameterized interactive simulation', render: (source, ctx, info) => piscBlock(source, ctx, info) },
+      { lang: COMPONENT_LANG, name: 'Structured teaching layout component', render: (source, ctx, info) => componentBlock(source, ctx, info) },
     ]
   }
   return fenceList
@@ -87,7 +87,7 @@ export function renderDocumentFence(lang: string, source: string, info = ''): st
     const html = def.render(source, RENDER_CTX, info)
     return typeof html === 'string' ? html : null
   } catch (err) {
-    console.warn(`内置围栏「${def.lang}」渲染失败`, err)
+    console.warn(`[fence] Built-in fence "${def.lang}" render failed:`, err)
     return null
   }
 }

@@ -314,7 +314,7 @@ describe('agent 那一组 api（api.schedule.*）', () => {
     const h = harness()
     const out = h.ops.create({ title: '早读', time: '08:00' }) as Record<string, unknown>
     expect(dayKeyOf(h.get().schedule!.items[0].startAt)).toBe('2026-10-20')
-    expect(String(out.note)).toContain('顺延到明天')
+    expect(String(out.note)).toContain('rolled to tomorrow')
   })
 
   it('标题或时间不合法时回 error，不写库', () => {
@@ -365,7 +365,7 @@ describe('agent 那一组 api（api.schedule.*）', () => {
     const item = seed(NOW + 10 * MIN).item
     const view = scheduleItemView(item, NOW + 10 * MIN + SCHEDULE_DUE_GRACE_MS + 1)
     expect(view).toMatchObject({ id: item.id, date: '2026-10-19', time: '20:10', done: false, missed: true })
-    expect(view.remind).toBe('准点')
+    expect(view.remind).toBe('On time')
   })
 
   it('空库的 list 给出下一步该怎么做', () => {

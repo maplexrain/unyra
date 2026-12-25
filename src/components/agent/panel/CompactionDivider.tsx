@@ -42,7 +42,7 @@ export function CompactionDivider({
           onClick={onToggle}
           className="shrink-0 rounded px-1.5 py-0.5 text-[11px] text-ink-soft transition hover:bg-line/60 hover:text-ink"
         >
-          {open ? t('收起摘要') : t('看摘要')}
+          {open ? t('Hide summary') : t('View summary')}
         </button>
       </div>
       {open && (

@@ -19,7 +19,7 @@ export function pluginHint(p: PluginStatus): string {
 }
 
 function pluginStateText(p: PluginStatus): string {
-  if (p.enabled && p.active) return t('已装载')
-  if (p.enabled) return p.error ? t('装载失败') : t('未启用')
-  return p.active ? t('已停用，热卸载中') : t('未启用')
+  if (p.enabled && p.active) return t('Loaded')
+  if (p.enabled) return p.error ? t('Failed to load') : t('Not enabled')
+  return p.active ? t('Disabled, unloading') : t('Not enabled')
 }

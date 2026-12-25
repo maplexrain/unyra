@@ -96,7 +96,7 @@ export function safePromptFileName(raw: string): string {
     .replace(/-+/g, '-')
     .replace(/^[-.]+|[-.]+$/g, '')
     .slice(0, 60)
-  return `${base || '提示词'}.xml`
+  return `${base || 'Prompts'}.xml`
 }
 
 async function scanPromptDir(

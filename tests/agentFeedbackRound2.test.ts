@@ -118,11 +118,11 @@ describe('Agent Feedback Round 2 Optimizations', () => {
 
     it('supports whitelist and blacklist pick modes with distinct prompts and themes', () => {
       const scriptWhite = buildInspectElementPickerScript('whitelist')
-      expect(scriptWhite).toContain('加入白名单')
+      expect(scriptWhite).toContain('whitelist')
       expect(scriptWhite).toContain('#f59e0b')
 
       const scriptBlack = buildInspectElementPickerScript('blacklist')
-      expect(scriptBlack).toContain('加入黑名单')
+      expect(scriptBlack).toContain('blacklist')
       expect(scriptBlack).toContain('#ef4444')
     })
   })

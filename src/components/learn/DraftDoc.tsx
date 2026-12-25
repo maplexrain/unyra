@@ -51,7 +51,7 @@ export default function DraftDoc({ draft, tabId, scale, onDraft, saving, saveErr
       <div className="flex shrink-0 items-center gap-2 border-b border-line bg-paper/70 px-3 py-1.5 text-[11.5px] text-ink-soft">
         <FilePlus size={13} className="shrink-0 text-seal" />
         <span className="min-w-0 flex-1 truncate">
-          {t('还没保存的新文件：按 Ctrl+S 选路径、文件名与后缀（默认 .txt），保存之后才定下它的类型')}
+          {t('Unsaved file: press Ctrl+S to choose path, name, and extension (default .txt); its type is fixed once saved')}
         </span>
         <button
           type="button"
@@ -59,7 +59,7 @@ export default function DraftDoc({ draft, tabId, scale, onDraft, saving, saveErr
           disabled={saving}
           className="shrink-0 rounded-md border border-line-strong px-2 py-0.5 text-[11px] text-ink-soft transition hover:border-seal hover:text-seal-deep disabled:opacity-40"
         >
-          {saving ? t('保存中…') : t('保存…')}
+          {saving ? t('Saving…') : t('Save…')}
         </button>
       </div>
       <SourceEditor
@@ -67,12 +67,12 @@ export default function DraftDoc({ draft, tabId, scale, onDraft, saving, saveErr
         onChange={onDraft}
         state={state}
         error={saveError}
-        label={t('未命名')}
+        label={t('Untitled')}
         historyKey={tabId ? 'draft:' + tabId : undefined}
         scale={scale}
         // No recognizable suffix yet: plain text (which language gets highlighted is decided by the file name only after save)
         ext=""
-        placeholder={t('在这里写点什么…')}
+        placeholder={t('Start writing…')}
       />
     </div>
   )

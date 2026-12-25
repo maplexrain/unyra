@@ -39,15 +39,15 @@ export async function saveScreenshot(
   set: (store: LearnStore) => void,
   goalId: string,
   dataUrl: string,
-  name = '文档区截图',
+  name = 'Document area screenshot',
 ): Promise<SaveScreenshotResult> {
   const bytes = dataUrlBytes(dataUrl)
-  if (!bytes) return { ok: false, error: '截图数据不是一张图片（PNG）' }
+  if (!bytes) return { ok: false, error: 'Screenshot bytes are not an image (PNG)' }
   if (bytes.length < MIN_PNG_BYTES) {
-    return { ok: false, error: '截出来是空白（文档区可能没有可见内容）' }
+    return { ok: false, error: 'The capture is blank (the document area may have no visible content)' }
   }
   const rel0 = goalStaticDir(getLatest(), goalId)
-  if (!rel0) return { ok: false, error: '找不到这个目标的目录，截图存不了' }
+  if (!rel0) return { ok: false, error: 'No directory for this goal; the screenshot cannot be stored' }
   const hash = await hashBytes(bytes)
   const resource = makeResource({ name, ext: 'png', bytes: bytes.length, hash })
   const rel = rel0 + '/' + resource.uuid + '.png'
@@ -60,7 +60,7 @@ export async function saveScreenshot(
    * diverged.
    */
   if (!(await writeUserBinary(rel, dataUrl))) {
-    return { ok: false, error: '截图写入失败：磁盘写入未成功（清单没有改动）' }
+    return { ok: false, error: 'Screenshot write failed: the disk write did not succeed (the manifest was not changed)' }
   }
   set(addResource(getLatest(), goalId, resource))
   return {

@@ -304,13 +304,13 @@ export async function anthropicStream(
     })
   } catch (err) {
     if (opts.signal?.aborted) throw err
-    throw new AiRequestError('网络请求失败，请检查网络连接与接口地址')
+    throw new AiRequestError('Network request failed; check the network connection and endpoint address')
   }
   if (!res.ok) {
     const raw = await res.text().catch(() => '')
     throw new AiRequestError(describeAnthropicError(res.status, raw), res.status)
   }
-  if (!res.body) throw new AiRequestError('服务未返回数据流')
+  if (!res.body) throw new AiRequestError('The service returned no data stream')
 
   const IDLE_TIMEOUT_MS = 90_000
   const reader = res.body.getReader()
@@ -391,8 +391,8 @@ export async function anthropicStream(
         break
       case 'error': {
         const err = isRecord(ev.error) ? ev.error : {}
-        const msg = typeof err.message === 'string' ? err.message : 'Anthropic 返回了未知错误'
-        throw new AiRequestError(`Anthropic 错误：${msg}`)
+        const msg = typeof err.message === 'string' ? err.message : 'Anthropic returned an unknown error'
+        throw new AiRequestError(`Anthropic error: ${msg}`)
       }
       case 'ping':
       default:
@@ -428,7 +428,7 @@ export async function anthropicStream(
       const chunk = await Promise.race([
         reader.read(),
         new Promise<never>((_, reject) => {
-          idle = setTimeout(() => reject(new AiRequestError('响应超时，连接可能已中断')), IDLE_TIMEOUT_MS)
+          idle = setTimeout(() => reject(new AiRequestError('The response timed out; the connection may have dropped')), IDLE_TIMEOUT_MS)
         }),
       ])
       if (idle) {
@@ -444,7 +444,7 @@ export async function anthropicStream(
   } catch (err) {
     if (opts.signal?.aborted) throw err
     if (err instanceof AiRequestError) {
-      throw new AiRequestError(`${err.message}（已接收 ${content.length} 字后就断了）`, err.status)
+      throw new AiRequestError(`${err.message} (stream broke after receiving ${content.length} characters)`, err.status)
     }
     throw err
   } finally {
@@ -478,12 +478,12 @@ export function describeAnthropicError(status: number, raw: string): string {
     // Non-JSON, ignored
   }
   const tail = detail ? `：${detail}` : ''
-  if (status === 401) return 'API Key 无效或已过期'
-  if (status === 403) return `没有访问权限${tail}`
-  if (status === 404) return '接口地址或模型名不存在，请检查提供商设置'
-  if (status === 400) return `请求参数被拒绝${tail}`
-  if (status === 413) return '请求内容过长，超出模型上下文上限'
-  if (status === 429) return '请求过于频繁或额度已用尽，请稍后再试'
-  if (status >= 500) return 'Anthropic 服务暂时不可用'
-  return `请求失败（HTTP ${status}${kind ? ` ${kind}` : ''}）${tail}`
+  if (status === 401) return 'The API key is invalid or has expired'
+  if (status === 403) return `No access permission${tail}`
+  if (status === 404) return 'The endpoint or model name does not exist; check the provider settings'
+  if (status === 400) return `Request parameters were rejected${tail}`
+  if (status === 413) return 'The request is too long for the model context window'
+  if (status === 429) return 'Rate limited or quota used up; try again later'
+  if (status >= 500) return 'The Anthropic service is temporarily unavailable'
+  return `Request failed (HTTP ${status}${kind ? ` ${kind}` : ''})${tail}`
 }

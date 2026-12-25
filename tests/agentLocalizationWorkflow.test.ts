@@ -24,15 +24,15 @@ describe('localized built-in agent names', () => {
 })
 
 describe('built-in strategy localization', () => {
-  it('keeps prompts in English while display metadata follows the UI language', () => {
+  it('keeps prompts and display metadata in English while the zh dictionary translates them', () => {
     const strategies = normalizeAgentSettings({}).profiles?.tutor?.strategies!
     const persona = strategies.role[0]
     const docFormat = strategies.work[0]
     const standard = persona.options.find((o) => o.id === 'standard')!
     const markdown = docFormat.options.find((o) => o.id === 'markdown')!
 
-    expect(persona.label).toBe('导师人格')
-    expect(persona.description).toBe('导师在对话里的性格、语气与教学方式')
+    expect(persona.label).toBe('Tutor persona')
+    expect(persona.description).toBe("The tutor's personality, tone, and teaching style in conversation")
     expect(standard.instruction).toContain('[Tutor persona · Standard | Patient explainer]')
     expect(markdown.instruction).toContain('[Document format · Plain Markdown]')
 

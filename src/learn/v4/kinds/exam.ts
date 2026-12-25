@@ -23,7 +23,7 @@ function parse(input: unknown): { ok: true; questions: ExamQuestion[] } | { ok: 
 
 export const examKindSpec: NodeKindSpec<'exam'> = {
   kind: 'exam',
-  label: '试卷',
+  label: 'Exam',
 
   createData(input) {
     const src = isRecord(input) ? input : {}
@@ -37,7 +37,7 @@ export const examKindSpec: NodeKindSpec<'exam'> = {
     if (!parsed.ok) return { ok: false, error: parsed.message }
     if (kind === 'openbook') {
       const problems = validateOpenBookQuestions(parsed.questions)
-      if (problems.length) return { ok: false, error: problems.join('；') }
+      if (problems.length) return { ok: false, error: problems.join('; ') }
     }
     const resolved = resolveExamMinutes(src.minutes ?? 0, kind, parsed.questions.length)
     if (!resolved.ok) return { ok: false, error: resolved.message }
@@ -65,7 +65,7 @@ export const examKindSpec: NodeKindSpec<'exam'> = {
       : prev.data.examKind
     if (kind === 'openbook') {
       const problems = validateOpenBookQuestions(questions)
-      if (problems.length) return { ok: false, error: problems.join('；') }
+      if (problems.length) return { ok: false, error: problems.join('; ') }
     }
     const resolved = resolveExamMinutes(src.minutes ?? prev.data.minutes, kind, questions.length)
     if (!resolved.ok) return { ok: false, error: resolved.message }
@@ -88,7 +88,7 @@ export const examKindSpec: NodeKindSpec<'exam'> = {
 
   agentDoc: {
     summary: 'Exam node — questions and attempts are separate; updating the paper does not overwrite past attempts.',
-    createFields: 'title、data.questions[]、data.examKind（quiz|test|exam|openbook）、data.level（easy|medium|hard|extreme）、data.minutes（quiz / openbook 默认 0）',
+    createFields: 'title, data.questions[], data.examKind (quiz|test|exam|openbook), data.level (easy|medium|hard|extreme), data.minutes (0 for quiz / openbook by default)',
     updateFields: 'title, data.questions, data.examKind, data.level, data.minutes (attempts read-only)',
   },
 
@@ -113,13 +113,13 @@ export const examKindSpec: NodeKindSpec<'exam'> = {
     present(node, ctx) {
       const count = node.data.questions.length
       const detached = ctx.isDetached?.(node.id) ?? false
-      const base = count ? t('{0} 题', count) : t('还没有题')
+      const base = count ? t('{0} questions', count) : t('No questions yet')
       return {
         title: node.title,
         subtitle: detached
           ? count
-            ? t('{0} · 游离', base)
-            : t('游离 · 还没有题')
+            ? t('{0} · Detached', base)
+            : t('Detached · No questions yet')
           : base,
         ...(count ? {} : { blank: true }),
         ...(node.data.attempts.length ? { attempts: attemptRows(node.data.attempts) } : {}),
@@ -129,10 +129,10 @@ export const examKindSpec: NodeKindSpec<'exam'> = {
 }
 
 const ATTEMPT_LABEL: Record<string, string> = {
-  ongoing: '进行中',
-  submitted: '待判分',
-  graded: '已判分',
-  abandoned: '已放弃',
+  ongoing: 'Tool in progress',
+  submitted: 'Awaiting grade',
+  graded: 'Graded',
+  abandoned: 'Abandoned',
 }
 
 /** Exam record row: one row per attempt; graded ones carry the score (same copy as the card face); reused by paper file nodes too */
@@ -141,7 +141,7 @@ export function attemptRows(attempts: ExamData['attempts']): AttemptRow[] {
     const score = a.status === 'graded' ? attemptScore(a) : null
     return {
       n: i + 1,
-      label: `${t(ATTEMPT_LABEL[a.status] ?? a.status)}${score !== null ? ' · ' + t('{0} 分', score) : ''}`,
+      label: `${t(ATTEMPT_LABEL[a.status] ?? a.status)}${score !== null ? ' · ' + t('{0} pts', score) : ''}`,
       attemptId: a.id,
     }
   })

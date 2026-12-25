@@ -444,7 +444,7 @@ export default function GlobalVimCommandBar() {
   return (
     <div
       role="dialog"
-      aria-label={t('全局 Vim 命令行')}
+      aria-label={t('Global Vim command bar')}
       data-command-bar="true"
       className="fixed inset-0 z-[99999] pointer-events-none flex flex-col items-center pt-[10vh]"
     >
@@ -505,14 +505,14 @@ export default function GlobalVimCommandBar() {
               onBlur={handleInputBlur}
               placeholder={
                 isSearchMode
-                  ? t('输入搜索内容或正则表达式 (支持拼音匹配，按 Enter 查找)...')
+                  ? t('Enter search text or regex (pinyin supported, press Enter to find)...')
                   : isOpenMode
-                  ? t('搜索打开目标：支持拼音缩写、全拼或中文名称...')
+                  ? t('Search open target: pinyin initials, full pinyin, or Chinese name...')
                   : isTerminalMode
-                  ? t('选择终端类型 (powershell, cmd, bash)...')
+                  ? t('Choose terminal type (powershell, cmd, bash)...')
                   : isCalcMode
-                  ? t('选择计算器类型 (standard, scientific, programmer)...')
-                  : t('输入命令 (例如 w, q, edit, view, browser, fullscreen, wrap, open, calc)...')
+                  ? t('Choose calculator type (standard, scientific, programmer)...')
+                  : t('Enter command (e.g. w, q, edit, view, browser, fullscreen, wrap, open, calc)...')
               }
               className="w-full bg-transparent text-ink placeholder:text-ink-faint/70 outline-none font-mono text-[14px] border-none p-0 focus:ring-0 leading-normal"
             />
@@ -584,7 +584,7 @@ export default function GlobalVimCommandBar() {
                     >
                       :{m.cmd}
                     </span>
-                    <span className="min-w-0 flex-1 truncate text-ink-soft">{m.desc}</span>
+                    <span className="min-w-0 flex-1 truncate text-ink-soft">{t(m.desc)}</span>
                     {m.aliases && m.aliases.length > 0 && (
                       <span className="shrink-0 font-mono text-[10.5px] text-ink-faint">
                         {m.aliases.map((a) => ':' + a).join(' ')}
@@ -603,14 +603,14 @@ export default function GlobalVimCommandBar() {
             <span>
               <kbd className="font-mono bg-paper/60 px-1 py-0.5 rounded border border-line/50">↑</kbd>{' '}
               <kbd className="font-mono bg-paper/60 px-1 py-0.5 rounded border border-line/50">↓</kbd>{' '}
-              <span className="opacity-60">或</span>{' '}
+              <span className="opacity-60">{t('or')}</span>{' '}
               <kbd className="font-mono bg-paper/60 px-1 py-0.5 rounded border border-line/50">Ctrl+J</kbd>{' '}
-              <kbd className="font-mono bg-paper/60 px-1 py-0.5 rounded border border-line/50">K</kbd> 切换
+              <kbd className="font-mono bg-paper/60 px-1 py-0.5 rounded border border-line/50">K</kbd> {t('Switch')}
             </span>
-            <span><kbd className="font-mono bg-paper/60 px-1 py-0.5 rounded border border-line/50">Tab</kbd> 补全</span>
-            <span><kbd className="font-mono bg-paper/60 px-1 py-0.5 rounded border border-line/50">↵</kbd> 执行</span>
+            <span><kbd className="font-mono bg-paper/60 px-1 py-0.5 rounded border border-line/50">Tab</kbd> {t('Complete')}</span>
+            <span><kbd className="font-mono bg-paper/60 px-1 py-0.5 rounded border border-line/50">↵</kbd> {t('Execute')}</span>
           </div>
-          <span><kbd className="font-mono bg-paper/60 px-1 py-0.5 rounded border border-line/50">Esc</kbd> 关闭</span>
+          <span><kbd className="font-mono bg-paper/60 px-1 py-0.5 rounded border border-line/50">Esc</kbd> {t('Close')}</span>
         </div>
       </div>
     </div>

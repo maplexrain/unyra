@@ -52,7 +52,7 @@ export function ExamBody({
     const exam = examRecordOf(current, card.uuid)
     const host = exam ? findUpstreamDoc(current, exam.id) : undefined
     if (exam && !host) {
-      onToast?.(t('这份试卷还没绑到文档上：拖线连到某张文档卡之后就能开考'))
+      onToast?.(t('This exam is not attached to a document yet: connect it to a document card to start'))
       return
     }
     if (exam && host) exams.onStart(host.id, exam.id)
@@ -72,10 +72,10 @@ export function ExamBody({
           <button
             type="button"
             className="topo-btn shrink-0"
-            title={t('让 agent 查询试卷文件写法，并把题目写进当前这份 XML')}
+            title={t('Have the agent look up exam format and write questions into this XML')}
             onClick={() => onGenerateFileContent(card.uuid)}
           >
-            {t('内容生成')}
+            {t('Generate content')}
           </button>
         )}
       </div>
@@ -91,11 +91,11 @@ export function ExamBody({
         </span>
         <button
           type="button"
-          title={t('开始考试（打开独立考试窗口）')}
+          title={t('Start exam (opens separate exam window)')}
           onClick={startExam}
           className="topo-btn shrink-0"
         >
-          {t('开始考试')}
+          {t('Start the exam')}
         </button>
       </div>
     )
@@ -121,7 +121,7 @@ export function ExamBody({
               : docs.onNewSuperDoc(leafOwnerNodeId, card.title)
           }
         >
-          {examLike ? t('生成试卷') : t('生成超级文档')}
+          {examLike ? t('Generate exam paper') : t('Generate super document')}
         </button>
       </div>
     )

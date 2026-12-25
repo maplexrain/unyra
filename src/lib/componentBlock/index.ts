@@ -127,7 +127,7 @@ function renderSingleComponent(node: ComponentNode, ctx: ComponentRenderCtx): st
       )
       if (out) return out
     } catch (err) {
-      console.warn('[componentBlock] 外部 React 组件渲染失败，退回通用卡片:', err)
+      console.warn('[componentBlock] External React component rendering failed, falling back to the generic card:', err)
     }
   }
 
@@ -207,7 +207,7 @@ export function componentBlock(source: string, ctx: FenceRenderContext, _info?: 
 
     return nodes.map((node) => renderSingleComponent(node, renderCtx)).join('\n\n')
   } catch (err) {
-    console.warn('[componentBlock] 解析失败，退回源码展示:', err)
+    console.warn('[componentBlock] Parsing failed, falling back to source display:', err)
     return (
       `<div class="moji-component-error border border-warn/40 bg-sunken/40 p-3 text-[0.85em]">` +
       `<pre><code>${ctx.escape(clean)}</code></pre>` +

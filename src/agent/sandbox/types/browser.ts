@@ -282,6 +282,33 @@ export interface BrowserToMarkdownResult {
   error?: string
 }
 
+/**
+ * Ask the person to do something in a live page (login, captcha, payment confirmation, a step only
+ * a human can do).
+ *
+ * Does **not** block: the request is posted under the page and the receipt comes back right away.
+ * The runtime then parks itself at the next hop boundary (nothing in flight is cut off) and stays
+ * parked until the person presses Continue or sends a message.
+ */
+export interface BrowserHandoffOpts {
+  /** Target tab; the agent's preferred tab when omitted */
+  tabId?: string
+  /** Very short label shown above the description (one line) */
+  title: string
+  /** What the user should do, step by step */
+  description: string
+}
+
+export interface BrowserHandoffResult {
+  ok: boolean
+  tabId?: string
+  /** The request is on screen; the run pauses before its next step and resumes on Continue */
+  waiting?: boolean
+  /** Handed back to the model as the tool receipt */
+  note?: string
+  error?: string
+}
+
 export interface BrowserEvalOpts {
   /** Optional: write the code execution result directly to a given file (e.g. '@files/result.json'); the receipt returns only char and line counts, keeping large text from flooding context */
   saveTo?: string
@@ -314,7 +341,12 @@ export interface BrowserOps {
   /** Mark one tab in this scope as the active tab; does not change the document area's current active tab */
   activate(tabId: string): { ok: true }
   /** Close tabs in this agent's scope (no confirm prompt); an array closes in batch; never close a user web tab */
-  close(tabId: string | string[]): { ok: true }
+  close(tabId: string | string[]): Promise<{ ok: true }>
+  /**
+   * Post a request for the person to act on a live page. Returns immediately; the run pauses at the
+   * next hop boundary and resumes when they press Continue or send a message.
+   */
+  handoff(opts: BrowserHandoffOpts): Promise<BrowserHandoffResult>
   /** Get the compressed semantic outline of the current page (with [id] numbering and Shadow DOM piercing) */
   index(tabId?: string, opts?: BrowserIndexOpts): Promise<BrowserIndexResult>
   /** Read collapsed body or a given node's text in depth (supports long text in segments) */

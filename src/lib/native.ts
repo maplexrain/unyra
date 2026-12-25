@@ -27,7 +27,7 @@ export const native = (): NativeBridge => {
     webBridgeInstance ??= createWebNativeBridge()
     return webBridgeInstance
   }
-  throw new Error(t('未检测到原生或 Web 桥运行环境：请启动桌面客户端或本地 Web 服务。'))
+  throw new Error(t('No native or web bridge runtime detected: start the desktop client or local web service.'))
 }
 
 /** Whether running inside the Electron native client container */

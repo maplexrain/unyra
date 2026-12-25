@@ -22,12 +22,13 @@
  * takes one row, overlong entries are ellipsized (full content in title); with neither
  * deliverables nor sources the whole block does not render.
  */
-import { memo, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
+import { memo, useCallback, useEffect, useId, useMemo, useRef, useState, type MouseEvent } from 'react'
 import { FilePenLine, FilePlus2, FileX2, Link2, PackageCheck } from 'lucide-react'
 import { hasDelivery, type DeliveryAction, type DeliveryFile, type DeliveryRecord } from '../../../agent/delivery'
 import { openChipRef } from '../../../lib/docChip'
 import type { ChipPayload } from '../../../lib/chipSyntax'
 import { openWebLink } from '../../../lib/externalLink'
+import { tryLocalFileFromEvent } from '../../../lib/nodeLink'
 import { t, useLocale } from '../../../i18n'
 import { renderInline } from '../../../lib/markdown'
 import { DeliveryPreview } from './DeliveryPreview'
@@ -57,7 +58,7 @@ function ActionIcon({ action }: { action: DeliveryAction }) {
 }
 
 const actionLabel = (action: DeliveryAction): string =>
-  action === 'created' ? t('新增') : action === 'deleted' ? t('删除') : t('修改')
+  action === 'created' ? t('New') : action === 'deleted' ? t('Delete') : t('Edit')
 
 /**
  * The landing point shown on a deliverable row is its human-readable title (the node title
@@ -139,9 +140,9 @@ function useResolvedTarget(targets: DeliveryTarget[]): { target: DeliveryTarget;
 function webProblemOf(url: string): string | null {
   try {
     const u = new URL(url)
-    return u.protocol === 'http:' || u.protocol === 'https:' ? null : '只支持 http(s) 链接'
+    return u.protocol === 'http:' || u.protocol === 'https:' ? null : t('Only http(s) links are supported')
   } catch {
-    return '链接格式不合法'
+    return t('Invalid link format')
   }
 }
 
@@ -161,6 +162,9 @@ function NoteText({ note, label }: { note?: string; label: string }) {
   if (!note || note === label) return null
   return (
     <span
+      onClick={(e: MouseEvent<HTMLSpanElement>) => {
+        if (tryLocalFileFromEvent(e)) e.preventDefault()
+      }}
       className="max-w-[45%] min-w-0 shrink-0 truncate text-ink-faint [&_strong]:font-semibold [&_strong]:text-ink-soft"
       title={note}
       dangerouslySetInnerHTML={{ __html: renderInline(note) }}
@@ -196,7 +200,7 @@ function DeliveryFileRow({
   const { target, missing } = useResolvedTarget(targets)
 
   const label = labelOf(file, target)
-  const blocked = target.problem ?? (missing ? '磁盘上已找不到这个文件' : null)
+  const blocked = target.problem ?? (missing ? t('This file no longer exists on disk') : null)
   const returnClass = returnHidden
     ? ' delivery-ledger-return-hidden'
     : returnVisible
@@ -244,8 +248,8 @@ function DeliveryFileRow({
       >
         <span
           className="flex min-w-0 flex-1 items-center gap-1.5 text-[11.5px] leading-5 text-ink-faint"
-          title={`${rowTooltipOf(file, label, target.absPath)} · ${blocked ?? t('打不开')}`}
-          aria-label={`${actionLabel(file.action)}：${label}（打不开）`}
+          title={`${rowTooltipOf(file, label, target.absPath)} · ${blocked ?? t('Can\'t open')}`}
+          aria-label={`${actionLabel(file.action)}: ${label} (${t("Can't open")})`}
         >
           <DeliveryTypeIcon path={file.path} title={file.title} goalId={file.goalId ?? goalId} />
           <span className="min-w-0 flex-1 truncate">{label}</span>
@@ -267,7 +271,7 @@ function DeliveryFileRow({
           onPreview(payload, label)
         }}
         title={rowTooltipOf(file, label, target.absPath)}
-        aria-label={`${actionLabel(file.action)}：${label}`}
+        aria-label={`${actionLabel(file.action)}: ${label}`}
         aria-expanded={previewing}
         data-delivery-row="1"
         data-delivery-key={file.path}
@@ -640,9 +644,9 @@ export const DeliveryBlock = memo(function DeliveryBlock({
                   }
                 >
                   <PackageCheck size={12} className="shrink-0 text-seal" />
-                  <span>{t('本轮交付')}</span>
+                  <span>{t('Delivered')}</span>
                   <span className="text-[11px] font-normal tabular-nums text-ink-faint">
-                    · {t('{0} 个文件', String(delivery.files.length))}
+                    · {t('{0} file(s)', String(delivery.files.length))}
                   </span>
                 </div>
                 <ul>
@@ -675,7 +679,7 @@ export const DeliveryBlock = memo(function DeliveryBlock({
                   }
                 >
                   <Link2 size={12} className="shrink-0 text-ink-faint" />
-                  <span>{t('参考来源')}</span>
+                  <span>{t('Sources')}</span>
                 </div>
                 <ul>
                   {delivery.sources.map((s, sourceIndex) => {

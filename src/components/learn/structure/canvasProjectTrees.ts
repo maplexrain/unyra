@@ -91,7 +91,7 @@ export function useProjectTrees({ store }: ProjectTreesDeps) {
       if (!root) {
         setProjTrees((m) => ({
           ...m,
-          [uuid]: { ...m[uuid], [dirPath]: { loading: false, error: t('路径解析失败：相对路径要落在用户目录内，或检查数据根是否就绪'), entries: [] } },
+          [uuid]: { ...m[uuid], [dirPath]: { loading: false, error: t('Path resolution failed: relative paths must stay inside the user directory; check the data root'), entries: [] } },
         }))
         return
       }
@@ -109,7 +109,7 @@ export function useProjectTrees({ store }: ProjectTreesDeps) {
         } else {
           setProjTrees((m) => ({
             ...m,
-            [uuid]: { ...m[uuid], [dirPath]: { loading: false, error: 'error' in r ? r.error : t('读取失败'), entries: [] } },
+            [uuid]: { ...m[uuid], [dirPath]: { loading: false, error: 'error' in r ? r.error : t('Failed to read'), entries: [] } },
           }))
         }
       } catch (err) {

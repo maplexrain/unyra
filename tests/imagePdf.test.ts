@@ -32,6 +32,6 @@ describe('散图合成文章级 PDF', () => {
     await expect(
       composeImagePdf([{ name: '截图.webp', bytes: Uint8Array.from([0x52, 0x49, 0x46, 0x46]) }]),
     ).rejects.toThrow(/PNG\/JPEG/)
-    await expect(composeImagePdf([])).rejects.toThrow(/至少需要一张图片/)
+    await expect(composeImagePdf([])).rejects.toThrow(/At least one image/)
   })
 })

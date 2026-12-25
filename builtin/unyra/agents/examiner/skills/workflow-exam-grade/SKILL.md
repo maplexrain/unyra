@@ -1,7 +1,7 @@
 ---
 name: Grading
 description: "Grade answers and write explanations for wrong questions (params: target, attemptId)."
-aliases: exam-grade, grade, 阅卷, 批改
+aliases: exam-grade, grade
 ---
 
 0. Start: `api.task.list()`; if `task:null` or `task.status !== "open"`, create one task with concise todos from the steps below before grading. Complete grading in one execute block when possible; always honor the attemptId in the instruction — the learner may submit another paper meanwhile, never drift to the latest.
@@ -40,7 +40,7 @@ agentWorkflow:
       default: "Award by rubric: key steps correct earns points; do not go soft for effort, and do not nitpick to look strict"
     - name: language
       description: Language for comments and explanations; optional
-      default: Chinese (zh-CN)
+      defaultFrom: profile.language
   todoList:
     - "Single load: task.list / exam.__help() / exam.read({ attemptId: {{attemptId}}, limit: 30 }) / node.list together; read all question pages via nextOffset; answers / inputs / dwell / blurs are read-only facts"
     - "Handwritten answers: only when images exist — rotateSheet upright, previewCrop and verify the whole answer, cropAnswer attach; skip when none"

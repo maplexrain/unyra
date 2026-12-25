@@ -1,11 +1,12 @@
 /**
  * UI language (global setting): the renderer-side entry point.
  *
- * Language follows the machine, not the user — stored in appdata's global.yaml, same
- * pattern as close behavior (see electron/storage/settings). The renderer's i18n module
- * still owns the language state: each change is pushed to the main process through the
- * bridge mounted by App (setUiLocale), which swaps its own t(), rebuilds the menu, and
- * writes global.yaml; this file only reads the saved setting once at startup and exposes
+ * The saved choice persists in appdata's global.yaml, same pattern as close behavior (see
+ * electron/storage/settings); nothing is inferred from the system locale — the UI is English
+ * by default and anyone who prefers Chinese (or another language) picks it in settings. The
+ * renderer's i18n module owns the language state: each change is pushed to the main process
+ * through the bridge mounted by App (setUiLocale), which swaps its own t(), rebuilds the menu,
+ * and writes global.yaml; this file only reads the saved setting once at startup and exposes
  * the language switching / AI pretranslation entry points.
  */
 import {
@@ -60,14 +61,16 @@ export async function loadUiLocale(): Promise<void> {
         pendingRestore = null
         return
       }
-      // Saved AI language has no complete cache yet: stay on the system default until the full
-      // translation is ready, then swap once (resumePendingAiLocale runs after user settings load).
+      // Saved AI language has no complete cache yet: stay on the built-in default (English)
+      // until the full translation is ready, then swap once (resumePendingAiLocale runs after
+      // user settings load).
       setLocale(defaultLocale())
       pendingRestore = saved
       return
     }
   } catch {
-    // If unreadable, guess by system language: this isn't an error worth interrupting startup for
+    // If unreadable, fall back to the default language: this isn't an error worth interrupting
+    // startup for
   }
   setLocale(defaultLocale())
 }

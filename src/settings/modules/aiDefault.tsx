@@ -42,26 +42,26 @@ function AiDefaultForm() {
 
 registerSettingModule({
   id: 'ai.default',
-  title: '默认模型与思考深度',
-  description: '默认使用的模型提供商、主用模型，以及全局思考程度（low / medium / high / max / none）。',
+  title: 'Default model & thinking depth',
+  description: 'Default model provider, main model, and global thinking effort (low / medium / high / max / none).',
   fields: [
     {
       key: 'providerId',
       type: 'string',
-      label: '默认提供商',
-      description: '已配置的提供商 id；留空表示使用第一个已配置的提供商',
+      label: 'Default provider',
+      description: 'Configured provider id; empty means the first configured provider',
     },
     {
       key: 'model',
       type: 'string',
-      label: '默认模型',
-      description: '主用模型 id；留空表示使用该提供商的第一个模型',
+      label: 'Default model',
+      description: 'Main model id; empty means the provider\'s first model',
     },
     {
       key: 'effort',
       type: 'select',
-      label: '思考程度',
-      description: '全局思考深度（推理力度）',
+      label: 'Thinking depth',
+      description: 'Global thinking effort (reasoning depth)',
       options: REASONING_EFFORTS.map((e) => ({ value: e, label: REASONING_LABEL[e] })),
     },
   ],
@@ -75,18 +75,18 @@ registerSettingModule({
     if (patch.providerId !== undefined) {
       const id = String(patch.providerId)
       if (id && !cur.providers.some((p) => p.id === id)) {
-        return { ok: false, error: `没有这个提供商：${id}` }
+        return { ok: false, error: `No such provider: ${id}` }
       }
       next.providerId = id
     }
     if (patch.model !== undefined) next.model = String(patch.model)
     if (patch.effort !== undefined) {
       if (!REASONING_EFFORTS.includes(patch.effort as ReasoningEffort)) {
-        return { ok: false, error: `effort 必须是 ${REASONING_EFFORTS.join(' / ')} 之一` }
+        return { ok: false, error: `effort must be one of ${REASONING_EFFORTS.join(' / ')}` }
       }
       next.effort = patch.effort as ReasoningEffort
     }
-    if (!Object.keys(next).length) return { ok: false, error: '没有可应用的选项' }
+    if (!Object.keys(next).length) return { ok: false, error: 'No applicable options' }
     patchGlobal(next)
     return { ok: true }
   },

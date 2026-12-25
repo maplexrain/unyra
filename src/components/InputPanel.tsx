@@ -110,7 +110,7 @@ export default function InputPanel({ onToast }: Props) {
       if (res.ok) {
         setRecordingId(null)
         setError('')
-        onToast(t('快捷键已改成 {0}', comboLabel(text)))
+        onToast(t('Shortcut changed to {0}', comboLabel(text)))
         refresh()
         return
       }
@@ -178,7 +178,7 @@ export default function InputPanel({ onToast }: Props) {
                 category === 'all' ? 'bg-seal/10 font-medium text-seal-deep' : 'text-ink-soft hover:text-ink'
               }`}
             >
-              {t('全部')} ({rows.length})
+              {t('All')} ({rows.length})
             </button>
             <button
               type="button"
@@ -187,7 +187,7 @@ export default function InputPanel({ onToast }: Props) {
                 category === 'doc' ? 'bg-seal/10 font-medium text-seal-deep' : 'text-ink-soft hover:text-ink'
               }`}
             >
-              {t('文档操作')}
+              {t('Document operations')}
             </button>
             <button
               type="button"
@@ -196,7 +196,7 @@ export default function InputPanel({ onToast }: Props) {
                 category === 'view' ? 'bg-seal/10 font-medium text-seal-deep' : 'text-ink-soft hover:text-ink'
               }`}
             >
-              {t('界面与视图')}
+              {t('Interface & views')}
             </button>
           </div>
 
@@ -208,12 +208,12 @@ export default function InputPanel({ onToast }: Props) {
                 setError('')
                 cancelRecording()
                 refresh()
-                onToast(t('快捷键已全部恢复默认'))
+                onToast(t('All shortcuts restored to defaults'))
               }}
               className="flex items-center gap-1.5 px-2 py-1 text-[11.5px] text-ink-soft transition hover:text-ink"
             >
               <RotateCcw size={12} />
-              <span>{t('全部恢复默认')}</span>
+              <span>{t('Reset all to defaults')}</span>
               <span className="text-[10px] text-ink-faint">{customCount}</span>
             </button>
           )}
@@ -225,7 +225,7 @@ export default function InputPanel({ onToast }: Props) {
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder={t('搜索快捷键或功能…')}
+            placeholder={t('Search shortcuts or actions...')}
             className="w-full rounded-md border border-line bg-card py-1.5 pl-7 pr-7 text-[12px] text-ink outline-none transition placeholder:text-ink-faint/70 focus:border-seal"
           />
           {search && (
@@ -244,16 +244,16 @@ export default function InputPanel({ onToast }: Props) {
       {filteredRows.length === 0 ? (
         <div className="flex flex-col items-center justify-center py-10 text-center text-ink-faint">
           <Keyboard size={24} className="mb-1.5 opacity-40" />
-          <p className="text-[12px]">{t('没有找到匹配的快捷键')}</p>
+          <p className="text-[12px]">{t('No matching shortcuts found')}</p>
         </div>
       ) : (
         <div className="min-w-0 overflow-x-auto">
           <table className="w-full min-w-[620px] border-collapse text-left">
             <thead>
               <tr className="border-b border-line text-[10.5px] uppercase tracking-wide text-ink-faint">
-                <th className="w-[28%] py-2 pr-3 font-medium">{t('名称')}</th>
-                <th className="w-[38%] py-2 pr-3 font-medium">{t('描述')}</th>
-                <th className="w-[34%] py-2 font-medium">{t('快捷键')}</th>
+                <th className="w-[28%] py-2 pr-3 font-medium">{t('Name')}</th>
+                <th className="w-[38%] py-2 pr-3 font-medium">{t('Description')}</th>
+                <th className="w-[34%] py-2 font-medium">{t('Shortcuts')}</th>
               </tr>
             </thead>
             <tbody>
@@ -270,12 +270,12 @@ export default function InputPanel({ onToast }: Props) {
                       <div className="flex flex-wrap items-center gap-1.5">
                         <span>{t(row.label)}</span>
                         {row.custom && !isRecording && (
-                          <span className="text-[10px] font-normal text-seal-deep">{t('已修改')}</span>
+                          <span className="text-[10px] font-normal text-seal-deep">{t('Modified')}</span>
                         )}
                         {row.conflict && (
                           <span className="flex items-center gap-1 text-[10px] font-normal text-warn-deep">
                             <AlertTriangle size={11} />
-                            <span>{t('与「{0}」冲突', row.conflict)}</span>
+                            <span>{t('Conflicts with "{0}"', row.conflict)}</span>
                           </span>
                         )}
                       </div>
@@ -285,7 +285,7 @@ export default function InputPanel({ onToast }: Props) {
                       {isRecording && (
                         <div className="mt-1 flex flex-col gap-1 text-[10.5px]">
                           <span className="text-ink-soft">
-                            {t('直接在键盘上按下新的组合键（包含 Ctrl / Alt / Win，或 F1~F12 单键）。')}
+                            {t('Press the new key combo directly on your keyboard (must include Ctrl / Alt / Win, or F1~F12).')}
                           </span>
                           {error && (
                             <span className="flex items-center gap-1 font-medium text-warn-deep">
@@ -317,7 +317,7 @@ export default function InputPanel({ onToast }: Props) {
                           ) : (
                             <span className="flex items-center gap-1.5 text-[11px] font-medium text-seal-deep">
                               <Keyboard size={12} className="animate-pulse" />
-                              <span>{t('按下组合键…')}</span>
+                              <span>{t('Press key combo...')}</span>
                             </span>
                           )}
                           <button
@@ -326,7 +326,7 @@ export default function InputPanel({ onToast }: Props) {
                             className="flex items-center gap-1 text-[11px] text-ink-soft transition hover:text-ink"
                           >
                             <X size={11} />
-                            <span>{t('取消')}</span>
+                            <span>{t('Cancel')}</span>
                             <kbd className="rounded border border-line px-1 py-0.2 font-mono text-[9.5px] text-ink-faint">
                               Esc
                             </kbd>
@@ -339,10 +339,10 @@ export default function InputPanel({ onToast }: Props) {
                             type="button"
                             onClick={() => startRecording(row.id)}
                             className="flex items-center gap-1 text-[11px] text-ink-soft transition hover:text-seal-deep"
-                            title={t('修改此快捷键')}
+                            title={t('Change shortcut')}
                           >
                             <Edit2 size={11} />
-                            <span>{t('改键')}</span>
+                            <span>{t('Change key')}</span>
                           </button>
                           {row.custom && (
                             <button
@@ -351,13 +351,13 @@ export default function InputPanel({ onToast }: Props) {
                                 resetShortcut(row.id)
                                 setError('')
                                 refresh()
-                                onToast(t('快捷键已恢复为默认值'))
+                                onToast(t('Shortcut restored to default'))
                               }}
                               className="flex items-center gap-1 text-[11px] text-ink-faint transition hover:text-ink"
-                              title={t('恢复默认 {0}', comboLabel(row.def))}
+                              title={t('Restore default {0}', comboLabel(row.def))}
                             >
                               <RotateCcw size={11} />
-                              <span>{t('重置')}</span>
+                              <span>{t('Reset')}</span>
                             </button>
                           )}
                         </div>
@@ -372,7 +372,7 @@ export default function InputPanel({ onToast }: Props) {
       )}
 
       <p className="text-[10.5px] leading-relaxed text-ink-faint">
-        {t('系统保留组合与输入框焦点规则仍然生效，避免关键操作失效或打字被拦截。')}
+        {t('Reserved system shortcuts and input focus rules still apply to keep key actions and typing working.')}
       </p>
     </div>
   )

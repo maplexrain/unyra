@@ -12,6 +12,7 @@
  *   overwrite each other.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { t } from '../../../i18n'
 import type { Annotation } from '../../../learn/types'
 import type { FileOcrCache, FileOcrPage } from '../../../learn/v4/model'
 import {
@@ -224,7 +225,7 @@ export function usePdfFileNode({
   const createNode = useCallback(
     async (seed?: PdfNodeSeed) => {
       if (!onCreateNode) {
-        onToast?.('当前页面还不能创建节点')
+        onToast?.(t('A node cannot be created on this page yet'))
         return null
       }
       try {
@@ -240,7 +241,7 @@ export function usePdfFileNode({
   const updateAnnotationBody = useCallback(
     (id: string, body: string) => {
       setAnnotations((prev) => prev.map((a) => (a.id === id ? { ...a, note: body } : a)))
-      onToast?.('已更新注解')
+      onToast?.(t('Annotation updated'))
     },
     [onToast],
   )
@@ -248,7 +249,7 @@ export function usePdfFileNode({
   const deleteAnnotation = useCallback(
     (id: string) => {
       setAnnotations((prev) => prev.filter((a) => a.id !== id))
-      onToast?.('已删除这一条')
+      onToast?.(t('This entry was deleted'))
     },
     [onToast],
   )

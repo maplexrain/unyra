@@ -110,7 +110,7 @@ export async function resolveQuoteTarget(
 
   for (const variant of pathVariants) {
     // 2. Check whether it is a note widget
-    const noteTarget = variant.replace(/^(?:note|notes|笔记)[\/:]/i, '').replace(/\.md$/i, '').trim()
+    const noteTarget = variant.replace(/^(?:note|notes)[\/:]/i, '').replace(/\.md$/i, '').trim()
     for (const nid of relevantNodeIds) {
       const n = nodeById(s, nid)
       if (!n) continue

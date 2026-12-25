@@ -50,14 +50,14 @@ export interface ResolvedDoc {
 export type ResolveResult<T> = { ok: true; value: T } | { ok: false; message: string }
 
 /** Spellings that refer to the "current node"; the model may write any of these, all recognized */
-const CURRENT_ALIASES = new Set(['当前', '当前节点', '本节点', 'this', 'current', '.', '@'])
+const CURRENT_ALIASES = new Set(['this', 'current', '.', '@'])
 
-/** Document name spellings: full Chinese name, short Chinese name, and English all recognized, case-insensitive */
+/** Document name spellings recognized case-insensitively */
 function docKindOfWord(word: string): DocKind | null {
   const w = word.trim().toLowerCase()
   if (isDocKind(w)) return w
-  if (w === '教学' || w === '教学文档' || w === '正文' || w === '大纲') return 'teaching'
-  if (w === '笔记' || w === '笔记文档' || w === '我的笔记' || w === 'notes') return 'note'
+  if (w === 'teaching' || w === 'body' || w === 'outline') return 'teaching'
+  if (w === 'note' || w === 'notes') return 'note'
   return null
 }
 
@@ -182,13 +182,13 @@ export function docPathOf(
   note?: string,
 ): string {
   const base = nodePathOf(store, goalId, nodeId)
-  if (kind === 'note') return base + '/笔记' + (note ? '/' + note : '')
-  return base + '/教学'
+  if (kind === 'note') return base + '/notes' + (note ? '/' + note : '')
+  return base + '/teaching'
 }
 
 /** Candidate list: listed when the path cannot be found, so the model fixes it in one turn */
 function candidatesText(store: LearnStore, goalId: string, from: KnowledgeNode | undefined): string {
-  const own = from ? '「' + from.title + '」' : '本目标'
+  const own = from ? '[' + from.title + ']' : 'this goal'
   const children = from
     ? prereqIds(store, from.id)
         .map((id) => nodeById(store, id))
@@ -196,13 +196,13 @@ function candidatesText(store: LearnStore, goalId: string, from: KnowledgeNode |
     : []
   if (!children.length) {
     const all = nodesOf(store).filter((n) => n.goalId === goalId)
-    if (!all.length) return own + '下还没有任何节点。'
+    if (!all.length) return own + ' has no nodes yet.'
     return (
-      own + '下没有子节点。本目标的全部节点：' + all.slice(0, 20).map((n) => n.title).join('、')
+      own + ' has no child nodes. All nodes in this goal: ' + all.slice(0, 20).map((n) => n.title).join(', ')
     )
   }
-  const head = children.slice(0, 20).map((n) => n.title + '（#' + n.id + '）')
-  return own + '现有的子节点：' + head.join('、') + (children.length > 20 ? ' 等' : '')
+  const head = children.slice(0, 20).map((n) => n.title + ' (#' + n.id + ')')
+  return own + ' existing children: ' + head.join(', ') + (children.length > 20 ? ' ...' : '')
 }
 
 /** path → node */
@@ -216,20 +216,20 @@ export function resolveNode(
 
   if (!segments.length) {
     if (current) return { ok: true, value: current }
-    return { ok: false, message: '没有指定节点，此刻也没有打开的节点；先 api.node.list() 看看有哪些节点' }
+    return { ok: false, message: 'No node specified and none is open right now; start with api.node.list() to see available nodes' }
   }
 
   if (segments.length === 1) {
     const only = segments[0]
     if (CURRENT_ALIASES.has(only.toLowerCase())) {
       if (current) return { ok: true, value: current }
-      return { ok: false, message: '「当前节点」此刻不存在，请用 api.node.list() 指名一个节点' }
+      return { ok: false, message: 'The "current node" does not exist right now; name a node with api.node.list()' }
     }
     const found = findNodeByRef(store, scope.goalId, only)
     if (found) return { ok: true, value: found }
     return {
       ok: false,
-      message: '本目标里没有「' + only + '」这个节点。' + candidatesText(store, scope.goalId, goalRoot(store, scope.goalId)),
+      message: 'No node named "' + only + '" in this goal. ' + candidatesText(store, scope.goalId, goalRoot(store, scope.goalId)),
     }
   }
 
@@ -250,7 +250,7 @@ export function resolveNode(
     if (fallback) return { ok: true, value: fallback }
     return {
       ok: false,
-      message: '路径「' + segments.join('/') + '」的起点找不到。' + candidatesText(store, scope.goalId, undefined),
+      message: 'Cannot find the start of path "' + segments.join('/') + '". ' + candidatesText(store, scope.goalId, undefined),
     }
   }
 
@@ -271,7 +271,7 @@ export function resolveNode(
       if (fallback) return { ok: true, value: fallback }
       return {
         ok: false,
-        message: '路径「' + segments.join('/') + '」走不通：' + candidatesText(store, scope.goalId, deepest),
+        message: 'Path "' + segments.join('/') + '" cannot be resolved: ' + candidatesText(store, scope.goalId, deepest),
       }
     }
     here = child
@@ -320,12 +320,12 @@ export interface DocInfo {
 export function docsInfoOf(node: KnowledgeNode): DocInfo[] {
   const teaching = node.docs?.teaching ?? ''
   const list: DocInfo[] = [
-    { doc: 'teaching', label: '教学文档', chars: teaching.length, empty: !teaching.trim() },
+    { doc: 'teaching', label: 'Teaching document', chars: teaching.length, empty: !teaching.trim() },
   ]
   const notes = notesOf(node)
   for (const n of notes) {
-    list.push({ doc: 'note', label: '笔记「' + n.name + '」', note: n.name, chars: n.content.length, empty: !n.content.trim() })
+    list.push({ doc: 'note', label: 'Note "' + n.name + '"', note: n.name, chars: n.content.length, empty: !n.content.trim() })
   }
-  if (!notes.length) list.push({ doc: 'note', label: '笔记（还没有，写入时自动新建一份）', chars: 0, empty: true })
+  if (!notes.length) list.push({ doc: 'note', label: 'Note (none yet; one is created automatically on first write)', chars: 0, empty: true })
   return list
 }

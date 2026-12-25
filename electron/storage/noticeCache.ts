@@ -63,7 +63,7 @@ export async function saveCachedNoticeImage(rawUrl: unknown, rawDataUrl: unknown
     void pruneNoticeCacheDir(dir).catch(() => {})
     return true
   } catch (err) {
-    console.warn('[notice-cache] 写入公告图片缓存失败：', err)
+    console.warn('[notice-cache] Failed to write announcement image cache:', err)
     return false
   }
 }

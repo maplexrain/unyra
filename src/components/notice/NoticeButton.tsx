@@ -34,7 +34,7 @@ export default function NoticeButton({ onOpen }: Props) {
   return (
     <button
       type="button"
-      title={unread > 0 ? t('公告：有 {0} 条没看过', unread) : t('公告')}
+      title={unread > 0 ? t('Announcements: {0} unread', unread) : t('Announcement')}
       onClick={onOpen}
       className="relative flex h-7 w-7 items-center justify-center rounded-md text-ink-soft transition-all hover:bg-line/60 hover:text-ink"
     >

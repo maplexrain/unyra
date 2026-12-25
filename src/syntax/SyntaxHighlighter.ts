@@ -116,7 +116,7 @@ export async function highlight(
   try {
     grammar = await reg.load(id)
   } catch (err) {
-    console.warn('[syntax] 语法加载失败', err)
+    console.warn('[syntax] Failed to load grammar', err)
     return plainResult(code, id)
   }
   if (!grammar) return plainResult(code, id)
@@ -128,7 +128,7 @@ export async function highlight(
     return result
   } catch (err) {
     // The grammar itself blew up (extreme input): fall back to plain text; do not take the whole document down with it
-    console.warn('[syntax] tokenize 失败', err)
+    console.warn('[syntax] Tokenize failed', err)
     return plainResult(code, id)
   }
 }

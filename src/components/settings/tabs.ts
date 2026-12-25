@@ -71,56 +71,56 @@ export const saveTab = (key: TabKey): void => {
 const ALL_TABS: SettingsTabItem[] = [
   {
     key: 'ai',
-    label: '模型',
+    label: 'Model',
     icon: Bot,
     subTabs: [
-      { key: 'providers', label: '提供商与模型' },
-      { key: 'search', label: '网络搜索' },
-      { key: 'caps', label: '能力接入' },
+      { key: 'providers', label: 'Providers & models' },
+      { key: 'search', label: 'Web search' },
+      { key: 'caps', label: 'Capabilities' },
     ],
   },
   {
     key: 'appearance',
-    label: '外观',
+    label: 'Appearance',
     icon: Palette,
     subTabs: [
-      { key: 'theme', label: '主题配色' },
-      { key: 'background', label: '全局壁纸' },
-      { key: 'cards', label: '消息卡牌' },
-      { key: 'typography', label: '字体与描边' },
-      { key: 'locale', label: '界面语言' },
+      { key: 'theme', label: 'Theme colors' },
+      { key: 'background', label: 'Wallpaper' },
+      { key: 'cards', label: 'Message cards' },
+      { key: 'typography', label: 'Font & stroke' },
+      { key: 'locale', label: 'Language' },
     ],
   },
   {
     key: 'doc-design',
-    label: '设计',
+    label: 'Design',
     icon: Layers,
   },
   // 'Input' = keyboard and microphone: rebinding, speech-to-text. Both are 'how words are fed into this app',
   // and grouping them together makes them findable (the tutoring-mode toggle lives in Appearance; it governs display)
-  { key: 'input', label: '输入', icon: Keyboard },
+  { key: 'input', label: 'Input', icon: Keyboard },
   /**
    * 'Reminders & notifications' = how the app calls for the person, once for both triggers: the
    * agreed schedule time arrived (user-level ringtone, also editable from the schedule page) and an
    * agent messaged in the background (this-device tone). Two tabs asked the same question twice and
    * each held a single row of options, so they were merged into one page.
    */
-  { key: 'notify', label: '提醒与通知', icon: BellRing },
+  { key: 'notify', label: 'Reminders & notifications', icon: BellRing },
   // 'Performance' = real-time monitoring of frame rate, JS heap memory, active DOM count and jank-cause diagnosis
-  { key: 'performance', label: '性能', icon: Activity },
+  { key: 'performance', label: 'Performance', icon: Activity },
   // 'Window' and 'Storage' are both **global** settings: follow the machine, belong to no user,
   // unlike the previous two (which follow the user, stored in the user directory), so they are listed separately afterward
-  { key: 'window', label: '窗口', icon: AppWindow },
-  { key: 'storage', label: '存储', icon: HardDrive },
-  { key: 'migration', label: '数据迁移', icon: Database },
+  { key: 'window', label: 'Window', icon: AppWindow },
+  { key: 'storage', label: 'Storage', icon: HardDrive },
+  { key: 'migration', label: 'Data migration', icon: Database },
   // Plugins are their own category: user plugins follow the data directory ({root}/plugins/{uuid}/).
   // This page is the plugin management list; a plugin's own config page is registered by the plugin, opened from the top-bar 'Plugins'.
-  { key: 'plugins', label: '插件', icon: PlugZap },
+  { key: 'plugins', label: 'Plugins', icon: PlugZap },
   // Update: toggle, manual check, installer and download progress all live here.
   // The top-bar entry appears **only after the download finishes**; ordinarily, to ask 'is there a newer version' you must come here
-  { key: 'update', label: '更新', icon: RefreshCw },
+  { key: 'update', label: 'Updates', icon: RefreshCw },
   // Version number and 'whose copy this is' both live here: when reporting a problem the user can state the exact version
-  { key: 'about', label: '关于', icon: Info },
+  { key: 'about', label: 'About', icon: Info },
 ]
 
 export const TABS: SettingsTabItem[] = isWeb()
@@ -134,6 +134,6 @@ export const TABS: SettingsTabItem[] = isWeb()
  */
 export const DEV_TAB: SettingsTabItem = {
   key: 'dev',
-  label: '开发者',
+  label: 'Developer',
   icon: Terminal,
 }

@@ -39,7 +39,7 @@ export interface PersistPlan {
 
 export function manifestOf(state: V4GraphSlice, goalId: string): GoalManifest {
   const goal = state.goals.find((g) => g.id === goalId)
-  if (!goal) throw new Error(`目标 ${goalId} 不存在`)
+  if (!goal) throw new Error(`Goal ${goalId} does not exist`)
   const ids = new Set(Object.values(state.nodes).filter((n) => n.goalId === goalId).map((n) => n.id))
   const edges = state.edges.filter((e) => ids.has(e.from) && ids.has(e.to))
   const positions = Object.fromEntries(Object.entries(state.positions).filter(([id]) => ids.has(id)))
@@ -128,7 +128,7 @@ export async function hydrateV4Goals(storage: V4Storage): Promise<V4GraphSlice> 
       // the right default (a half-deleted directory must not come back as a ghost goal), but it used to be
       // silent: after the 2026-12-23 zero-filled-file incident a whole course vanished with nothing in the
       // log pointing at its directory. One line makes the surviving data findable.
-      console.warn('[v4] 目标 manifest 不可用，已跳过该目标：', goalId)
+      console.warn('[v4] Goal manifest unavailable; skipping this goal:', goalId)
       continue
     }
     goals.push(manifest.goal)

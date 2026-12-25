@@ -20,10 +20,10 @@ export const RUNTIME_CAPTURE = `
     try {
       const el = window.__findAgentNode(target);
       if (!el) {
-        return { ok: false, error: '未找到目标 DOM 元素: ' + target };
+        return { ok: false, error: 'Target DOM element not found: ' + target };
       }
 
-      // 1. 如果是原生 CANVAS，直接提取最高清无损数据
+      // 1. Native CANVAS: extract the highest-quality lossless data directly
       if (el instanceof HTMLCanvasElement || el.tagName === 'CANVAS') {
         try {
           const dataUrl = el.toDataURL('image/png');
@@ -36,7 +36,7 @@ export const RUNTIME_CAPTURE = `
             slices: 1,
           };
         } catch (e) {
-          // 跨域污染画布继续走普通截图
+          // Cross-origin tainted canvas: fall back to ordinary capture
         }
       }
 
@@ -49,7 +49,7 @@ export const RUNTIME_CAPTURE = `
       const prevScrollX = window.scrollX || window.pageXOffset || 0;
       const prevScrollY = window.scrollY || window.pageYOffset || 0;
 
-      // 2. 消除遮挡（Anti-Occlusion Isolation）
+      // 2. Occlusion removal (Anti-Occlusion Isolation)
       if (isolate) {
         const ancestors = new Set();
         let curr = el;
@@ -58,7 +58,7 @@ export const RUNTIME_CAPTURE = `
           curr = curr.parentElement || (curr.getRootNode && curr.getRootNode().host);
         }
 
-        // 隐藏所有不在当前元素祖先链路上的 position: fixed / sticky 元素（如吸顶导航、悬浮球、遮罩层）
+        // Hide fixed/sticky elements outside the target's ancestor chain (e.g. sticky headers, floating balls, overlays)
         const allNodes = document.querySelectorAll('*');
         for (const node of allNodes) {
           if (ancestors.has(node) || el.contains(node)) continue;
@@ -72,7 +72,7 @@ export const RUNTIME_CAPTURE = `
           } catch (e) {}
         }
 
-        // 采样命中遮挡物：针对盖在当前元素上方的悬浮弹窗、蒙层
+        // Sample occlusion hit: floating popups/overlays above the target
         try {
           const b = el.getBoundingClientRect();
           if (b.width > 0 && b.height > 0) {
@@ -100,7 +100,7 @@ export const RUNTIME_CAPTURE = `
         } catch (e) {}
       }
 
-      // 3. 文章/长内容解除折叠与展开（如 max-height 折叠与阅读更多遮罩）
+      // 3. Unfold article/long-content collapse (e.g. max-height collapse, read-more overlays)
       if (full) {
         if (el.style && el.style.maxHeight && el.style.maxHeight !== 'none') {
           const prev = el.style.maxHeight;
@@ -112,7 +112,7 @@ export const RUNTIME_CAPTURE = `
           el.style.overflow = 'visible';
           restoreFns.push(() => { el.style.overflow = prev; });
         }
-        // 展开内部常见的折叠限高与渐变遮罩
+        // Unfold common internal height limits and gradient overlays
         try {
           const foldNodes = el.querySelectorAll('[style*="max-height"], [style*="maxHeight"], .collapse, .collapsed, .fold');
           for (const fn of foldNodes) {
@@ -125,7 +125,7 @@ export const RUNTIME_CAPTURE = `
         } catch (e) {}
       }
 
-      // 4. 计算元素在文档全局的绝对坐标与尺寸
+      // 4. Compute the element's absolute coordinates and size in the document
       const rect = el.getBoundingClientRect();
       const docLeft = Math.max(0, Math.floor(rect.left + (window.scrollX || window.pageXOffset || 0)));
       const docTop = Math.max(0, Math.floor(rect.top + (window.scrollY || window.pageYOffset || 0)));
@@ -173,15 +173,15 @@ export const RUNTIME_CAPTURE = `
   window.__agentGetCaptureSlice = function(token, offsetY) {
     try {
       const session = window.__captureTokens?.get(token);
-      if (!session) return { ok: false, error: '截图会话已失效或未找到 token' };
+      if (!session) return { ok: false, error: 'The capture session has expired or the token was not found' };
 
       const { el, docLeft, docTop, totalWidth, totalHeight, padding, viewportW, viewportH } = session;
       const targetY = docTop + offsetY;
 
-      // 视口精准定位到当前切片
+      // Viewport precise positioning to the current slice
       window.scrollTo({ left: docLeft, top: targetY, behavior: 'instant' });
 
-      // 计算当前元素在视口中的可见矩形
+      // Compute the visible rect of the element in the viewport
       const r = el.getBoundingClientRect();
       const clipX = Math.max(0, Math.floor(r.left - padding));
       const clipY = Math.max(0, Math.floor(r.top));
@@ -232,7 +232,7 @@ export const RUNTIME_CAPTURE = `
       if (prep.directDataUrl) {
         return { ok: true, dataUrl: prep.directDataUrl, width: prep.totalWidth, height: prep.totalHeight, tag: prep.tag };
       }
-      // 纯页面内 SVG foreignObject 快照兜底（用于测试或轻量无头提取）
+      // Pure in-page SVG foreignObject snapshot fallback (for tests or lightweight headless extraction)
       const el = window.__captureTokens?.get(prep.token)?.el || window.__findAgentNode(target);
       if (el) {
         try {

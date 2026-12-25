@@ -60,11 +60,11 @@ export interface AttachRead {
 
 export async function readAttach(raw: unknown): Promise<AttachRead> {
   const p = typeof raw === 'string' ? raw.trim() : ''
-  if (!p || !path.isAbsolute(p)) return { ok: false, error: t('路径无效') }
+  if (!p || !path.isAbsolute(p)) return { ok: false, error: t('Invalid path') }
   try {
     const stat = await fsp.stat(p)
-    if (!stat.isFile()) return { ok: false, error: t('这不是一个文件') }
-    if (stat.size > ATTACH_MAX_BYTES) return { ok: false, error: t('文件超过 32MB，压小一点再发') }
+    if (!stat.isFile()) return { ok: false, error: t('Not a file') }
+    if (stat.size > ATTACH_MAX_BYTES) return { ok: false, error: t('The file is over 32MB; make it smaller before sending') }
     const name = path.basename(p)
     const ext = path.extname(p).toLowerCase()
     const buf = await fsp.readFile(p)
@@ -105,7 +105,7 @@ export async function readAttach(raw: unknown): Promise<AttachRead> {
     }
   } catch (err) {
     const code = (err as NodeJS.ErrnoException).code
-    return { ok: false, error: code === 'ENOENT' ? t('文件不在了（可能已被移动或删除）') : t('读取失败') }
+    return { ok: false, error: code === 'ENOENT' ? t('The file is gone (it may have been moved or deleted)') : t('Failed to read') }
   }
 }
 
@@ -113,9 +113,9 @@ export async function readAttach(raw: unknown): Promise<AttachRead> {
 export async function pickAttach(): Promise<{ ok: boolean; canceled?: boolean; paths?: string[] }> {
   const win = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0] ?? undefined
   const { canceled, filePaths } = await dialog.showOpenDialog(win!, {
-    title: t('选择要发给超级导师的文件'),
+    title: t('Choose files to send to Super Tutor'),
     properties: ['openFile', 'multiSelections'],
-    filters: [{ name: t('全部文件'), extensions: ['*'] }],
+    filters: [{ name: t('All files'), extensions: ['*'] }],
   })
   if (canceled || !filePaths?.length) return { ok: false, canceled: true }
   return { ok: true, paths: filePaths }

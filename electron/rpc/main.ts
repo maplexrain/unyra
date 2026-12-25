@@ -46,11 +46,11 @@ export const rpcMain = {
 export function installRpcIpc(): void {
   ipcMain.handle('rpc:invoke', async (event, request: unknown): Promise<RpcResponse> => {
     if (!isRpcRequest(request)) {
-      return { ok: false, error: '无效的 RPC 请求格式' }
+      return { ok: false, error: 'Invalid RPC request format' }
     }
     const handler = invokeHandlers.get(request.method)
     if (!handler) {
-      return { ok: false, error: `未知 RPC 方法: ${request.method}` }
+      return { ok: false, error: `Unknown RPC method: ${request.method}` }
     }
     try {
       const result = await handler(event, ...request.params)

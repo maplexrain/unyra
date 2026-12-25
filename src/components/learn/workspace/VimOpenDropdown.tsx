@@ -67,7 +67,7 @@ export default function VimOpenDropdown({ targets, selectedIndex, onSelect }: Pr
   if (targets.length === 0) {
     return (
       <div className="p-4 text-center text-[12.5px] text-ink-faint">
-        {t('未找到匹配的可打开目标（支持输入拼音首字母或关键词）')}
+        {t('No matching open target (pinyin initials or keywords supported)')}
       </div>
     )
   }
@@ -76,7 +76,7 @@ export default function VimOpenDropdown({ targets, selectedIndex, onSelect }: Pr
     <div
       className="max-h-[360px] overflow-y-auto p-1.5 flex flex-col gap-0.5"
       role="listbox"
-      aria-label={t('可打开选项列表')}
+      aria-label={t('Openable options')}
     >
       {targets.slice(0, 40).map((item, idx) => {
         const active = idx === selectedIndex

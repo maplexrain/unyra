@@ -196,7 +196,7 @@ function migrateLegacyNodeAnnotations(
       const item: GoalKnowledgeItem = {
         id,
         term: withId.term,
-        summary: withId.kind === 'note' ? withId.body.trim() || '标记' : withId.body,
+        summary: withId.kind === 'note' ? withId.body.trim() || 'Highlight' : withId.body,
         sourceNodeId: node.id,
         sourceTitle: node.title,
         createdAt: prev?.createdAt ?? withId.createdAt ?? now,

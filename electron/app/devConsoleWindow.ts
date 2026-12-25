@@ -52,7 +52,7 @@ export async function openDevConsoleWindow(): Promise<DevConsoleOpenResult> {
     minWidth: 720,
     minHeight: 460,
     backgroundColor: '#0b0e14',
-    title: t('归一 Unyra · 开发者控制台'),
+    title: t('Unyra · Developer console'),
     icon: appTaskbarIcon(),
     show: false,
     ...(isMac
@@ -103,7 +103,7 @@ export async function openDevConsoleWindow(): Promise<DevConsoleOpenResult> {
     stopLogs()
     if (!win.isDestroyed()) win.destroy()
     devConsoleWindow = null
-    return { ok: false, error: err instanceof Error ? err.message : t('开发者控制台窗口打不开') }
+    return { ok: false, error: err instanceof Error ? err.message : t('Couldn\'t open the developer console window') }
   }
 }
 
@@ -112,7 +112,7 @@ export function registerDevConsoleIpc(): void {
   rpcMain.handle('dev:open', (event) => {
     const host = mainWindow()
     if (!host || host.isDestroyed() || event.sender !== host.webContents) {
-      return { ok: false, error: t('只能在主窗口打开开发者控制台') }
+      return { ok: false, error: t('The developer console can only be opened from the main window') }
     }
     return openDevConsoleWindow()
   })

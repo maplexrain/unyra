@@ -68,14 +68,14 @@ export function PluginsPanel({ onToast }: Props) {
       onToast(t(err))
       return
     }
-    onToast(on ? t('已启用并生效') : t('已停用并卸载'))
+    onToast(on ? t('Enabled and active') : t('Disabled and unloaded'))
   }
 
   const reloadPlugin = async (p: PluginStatus) => {
     setBusy(p.id)
     const err = await reloadUserPlugin(p.id)
     setBusy('')
-    onToast(err ? t(err) : t('已重新加载'))
+    onToast(err ? t(err) : t('Reloaded'))
   }
 
   const dir = pluginDir()
@@ -84,14 +84,14 @@ export function PluginsPanel({ onToast }: Props) {
     setBusy('*')
     const rows = await refreshPlugins()
     setBusy('')
-    onToast(t('已刷新，共 {0} 个插件', String(rows.length)))
+    onToast(t('Refreshed — {0} plugins', String(rows.length)))
   }
 
   const dropUxt = async (files: FileList) => {
     if (busy === 'install') return
     const picked = [...files].filter((file) => file.name.toLowerCase().endsWith('.uxt'))
     if (!picked.length) {
-      onToast(t('只支持 .uxt 插件包'))
+      onToast(t('Only .uxt plugin packages are supported'))
       return
     }
     setBusy('install')
@@ -99,19 +99,19 @@ export function PluginsPanel({ onToast }: Props) {
     for (const file of picked) {
       const filePath = native().pathForFile(file)
       if (!filePath) {
-        onToast(t('读不到「{0}」的本地路径', file.name))
+        onToast(t('Could not read the local path of "{0}"', file.name))
         continue
       }
       const res = await installUxtPlugin(filePath)
       if (!res.ok) {
-        onToast(t('安装「{0}」失败：{1}', file.name, res.error))
+        onToast(t('Could not install "{0}": {1}', file.name, res.error))
         continue
       }
       installed += 1
     }
     setBusy('')
     await refreshPlugins()
-    if (installed) onToast(t('已安装 {0} 个插件（默认未启用）', String(installed)))
+    if (installed) onToast(t('Installed {0} plugins (disabled by default)', String(installed)))
   }
 
   const createPlugin = async () => {
@@ -122,14 +122,14 @@ export function PluginsPanel({ onToast }: Props) {
       onToast(t(res.error))
       return
     }
-    onToast(t('已创建插件模板（默认未启用），可在插件目录里继续编辑'))
+    onToast(t('Plugin template created (disabled by default); edit it in the plugin folder'))
   }
 
   const writeTypes = async (p: PluginStatus) => {
     setBusy(p.id)
     const err = await writePluginTypes(p.id)
     setBusy('')
-    onToast(err ? t(err) : t('已写入 unyra.d.ts'))
+    onToast(err ? t(err) : t('unyra.d.ts written'))
   }
 
   if (selected) {
@@ -166,16 +166,16 @@ export function PluginsPanel({ onToast }: Props) {
       {dragOver && (
         <div className="pointer-events-none absolute inset-2 z-10 flex flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed border-seal/50 bg-paper/90 text-center">
           <PlugZap size={22} className="text-seal" />
-          <div className="text-[12px] font-medium text-seal-deep">{t('松手安装 .uxt 插件包')}</div>
+          <div className="text-[12px] font-medium text-seal-deep">{t('Release to install the .uxt package')}</div>
         </div>
       )}
       <div className="flex flex-col gap-2 border-b border-line pb-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <div className="flex items-center gap-2">
             <PlugZap size={16} className="text-seal" />
-            <h2 className="text-[14px] font-semibold text-ink-strong">{t('插件与扩展')}</h2>
+            <h2 className="text-[14px] font-semibold text-ink-strong">{t('Plugins & Extensions')}</h2>
           </div>
-          <p className="mt-1 text-[11.5px] text-ink-soft">{t('把 .uxt 插件包拖到本页即可安装。')}</p>
+          <p className="mt-1 text-[11.5px] text-ink-soft">{t('Drop a .uxt package anywhere on this page to install it.')}</p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -186,7 +186,7 @@ export function PluginsPanel({ onToast }: Props) {
             className="flex items-center gap-1.5 rounded-lg border border-seal/35 bg-seal/10 px-2.5 py-1.5 text-[11.5px] font-medium text-seal-deep transition hover:border-seal/55 hover:bg-seal/15 disabled:opacity-40"
           >
             <Plus size={13} />
-            <span>{t('创建插件')}</span>
+            <span>{t('Create plugin')}</span>
           </button>
           <button
             type="button"
@@ -195,7 +195,7 @@ export function PluginsPanel({ onToast }: Props) {
             className="flex items-center gap-1.5 rounded-lg border border-line bg-card px-2.5 py-1.5 text-[11.5px] font-medium text-ink transition hover:border-line-strong hover:bg-card/80 disabled:opacity-40"
           >
             <RefreshCw size={13} className="text-seal" />
-            <span>{t('刷新')}</span>
+            <span>{t('Reload')}</span>
           </button>
           <button
             type="button"
@@ -207,7 +207,7 @@ export function PluginsPanel({ onToast }: Props) {
             className="flex items-center gap-1.5 rounded-lg border border-line bg-card px-2.5 py-1.5 text-[11.5px] font-medium text-ink transition hover:border-line-strong hover:bg-card/80"
           >
             <FolderOpen size={13} className="text-seal" />
-            <span>{t('打开插件目录')}</span>
+            <span>{t('Open plugins folder')}</span>
           </button>
         </div>
       </div>
@@ -219,7 +219,7 @@ export function PluginsPanel({ onToast }: Props) {
         </div>
       ) : list.length === 0 ? (
         <div className="rounded-xl border border-dashed border-line bg-card/40 p-6 text-center text-[11.5px] leading-relaxed text-ink-faint">
-          {t('插件目录里还没有 uuid 子目录。放入一个插件目录后点「刷新」。')}
+          {t('No uuid subdirectories in the plugin folder. Add one, then click Refresh.')}
         </div>
       ) : (
         <div className="flex flex-col gap-2.5">
@@ -253,12 +253,12 @@ export function PluginsPanel({ onToast }: Props) {
                     {p.active ? (
                       <span className="flex items-center gap-1 rounded-full border border-ok/40 bg-ok/10 px-2 py-0.2 text-[10px] font-medium text-ok-deep">
                         <span className="h-1.5 w-1.5 rounded-full bg-ok" />
-                        {t('已就绪')}
+                        {t('Ready')}
                       </span>
                     ) : p.enabled ? (
                       <span className="flex items-center gap-1 rounded-full border border-warn/40 bg-warn/10 px-2 py-0.2 text-[10px] font-medium text-warn-deep">
                         <span className="h-1.5 w-1.5 rounded-full bg-warn" />
-                        {t('装载失败')}
+                        {t('Failed to load')}
                       </span>
                     ) : null}
                   </div>
@@ -277,8 +277,8 @@ export function PluginsPanel({ onToast }: Props) {
               <div className="flex shrink-0 items-center gap-2">
                 <button
                   type="button"
-                  title={t('写入 unyra.d.ts（升级类型提示）')}
-                  aria-label={t('写入 unyra.d.ts（升级类型提示）')}
+                  title={t('Write unyra.d.ts (refresh type hints)')}
+                  aria-label={t('Write unyra.d.ts (refresh type hints)')}
                   disabled={busy === p.id}
                   onClick={() => void writeTypes(p)}
                   className="flex h-7 w-7 items-center justify-center border-0 bg-transparent text-ink-soft transition hover:text-ink disabled:opacity-40"
@@ -288,8 +288,8 @@ export function PluginsPanel({ onToast }: Props) {
                 {p.enabled && (
                   <button
                     type="button"
-                    title={t('重新加载（改动立即生效）')}
-                    aria-label={t('重新加载（改动立即生效）')}
+                    title={t('Reload (changes apply immediately)')}
+                    aria-label={t('Reload (changes apply immediately)')}
                     disabled={busy === p.id}
                     onClick={() => void reloadPlugin(p)}
                     className="flex h-7 w-7 items-center justify-center border-0 bg-transparent text-ink-soft transition hover:text-ink disabled:opacity-40"
@@ -314,7 +314,7 @@ export function PluginsPanel({ onToast }: Props) {
 
       {dir && (
         <div className="rounded-lg border border-line bg-card/40 px-3 py-2 text-[11px] leading-relaxed text-ink-faint">
-          {t('插件目录结构：manifest.json、main.js / jsx / ts / tsx、src/ 等模块、unyra.d.ts、cover.*、assets/、data.jsonl。目录：')}
+          {t('Plugin folder layout: manifest.json, main.js / jsx / ts / tsx, src/ modules, unyra.d.ts, cover.*, assets/, data.jsonl. Path:')}
           <span className="break-all font-mono text-ink-soft">{dir}</span>
         </div>
       )}
@@ -322,10 +322,10 @@ export function PluginsPanel({ onToast }: Props) {
       <div className="rounded-xl border border-line bg-card/60 p-3.5 text-[11px] leading-relaxed text-ink-soft">
         <div className="flex items-center gap-1.5 font-medium text-seal-deep">
           <ShieldAlert size={14} />
-          <span>{t('插件运行安全机制')}</span>
+          <span>{t('Plugin security mechanism')}</span>
         </div>
         <p className="mt-1">
-          {t('插件代码在应用内执行，可读取当前用户的数据与访问本地磁盘。请仅安装来源可靠、内容清晰的插件。')}
+          {t('Plugin code runs in-app and can read user data and access local disk. Install only trusted, clear-sourced plugins.')}
         </p>
       </div>
     </div>

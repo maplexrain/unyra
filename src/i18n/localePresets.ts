@@ -1,9 +1,10 @@
 /**
  * Built-in vs AI-translated UI languages.
  *
- * Only Chinese and English ship with an embedded, hand-maintained dictionary. Every other
- * language is a selectable preset whose missing UI strings are translated on demand by the
- * embedded AI and cached locally (see aiLocale.ts).
+ * Only English and Chinese ship with an embedded, hand-maintained dictionary (English is the
+ * source copy; Chinese is a full translated dictionary). Every other language is a selectable
+ * preset whose missing UI strings are translated on demand by the embedded AI and cached locally
+ * (see aiLocale.ts).
  */
 
 export interface AiLocalePreset {
@@ -15,7 +16,7 @@ export interface AiLocalePreset {
   englishName: string
 }
 
-export const BUILTIN_LOCALE_LIST = ['zh', 'en'] as const
+export const BUILTIN_LOCALE_LIST = ['en', 'zh'] as const
 
 /** Built-in locales with hand-maintained native dictionaries */
 export const BUILTIN_LOCALES: readonly string[] = BUILTIN_LOCALE_LIST

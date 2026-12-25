@@ -3,6 +3,7 @@ import path from 'node:path'
 import fs from 'node:fs'
 import { app } from 'electron'
 import { parseScreenshotHotkey, type ScreenshotHotkey } from './screenshotHotkey'
+import { t } from '../i18n'
 
 let hookProcess: ChildProcess | null = null
 let triggerCallback: (() => void) | null = null
@@ -62,7 +63,7 @@ function sendHotkeyToHelper(proc: ChildProcess): void {
  */
 export function setGlobalScreenshotShortcut(combo: string): { ok: boolean; error?: string } {
   const parsed = parseScreenshotHotkey(combo)
-  if (!parsed) return { ok: false, error: '无法识别的截图快捷键' }
+  if (!parsed) return { ok: false, error: t('Unrecognized screenshot shortcut') }
   currentHotkey = parsed
   if (process.platform !== 'win32') return { ok: true }
   if (hookProcess) sendHotkeyToHelper(hookProcess)

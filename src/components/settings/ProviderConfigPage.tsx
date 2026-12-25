@@ -32,7 +32,7 @@ export function ProviderConfigPage({
   if (!cfg) {
     return (
       <p className="rounded-lg border border-dashed border-line px-3 py-6 text-center text-[12px] text-ink-faint">
-        {t('这条提供商配置已不存在。')}
+        {t('This provider configuration no longer exists.')}
       </p>
     )
   }

@@ -21,17 +21,17 @@ import { previewScheduleSound } from '../../lib/scheduleSound'
 import { t } from '../../i18n'
 
 const PRESET_LABEL: Record<ScheduleSoundPreset, string> = {
-  chime: '风铃',
-  bell: '钟声',
-  pulse: '提示音',
-  soft: '柔和',
+  chime: 'Chime',
+  bell: 'Bell',
+  pulse: 'Pulse',
+  soft: 'Soft',
 }
 
 const PRESET_HINT: Record<ScheduleSoundPreset, string> = {
-  chime: '清亮双音，最不容易漏听',
-  bell: '悠长有尾音，像老式座钟',
-  pulse: '三连短促，隔着房间也听得见',
-  soft: '低音慢起，安静环境不惊扰',
+  chime: 'Crisp two-tone; least easy to miss',
+  bell: 'Long with a tail, like an old wall clock',
+  pulse: 'Three short taps, audible across a room',
+  soft: 'Low and gentle onset, unobtrusive in quiet settings',
 }
 
 export function ScheduleSoundSettings({
@@ -52,12 +52,12 @@ export function ScheduleSoundSettings({
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <span className="flex items-center gap-1.5 text-[11.5px] text-ink-soft">
           <BellRing size={12} className="text-seal" />
-          {t('提醒铃声')}
+          {t('Reminder sound')}
         </span>
         <select
           value={sound.preset}
           onChange={(e) => onChange({ preset: e.target.value as ScheduleSoundPreset })}
-          aria-label={t('提醒铃声')}
+          aria-label={t('Reminder sound')}
           className="h-7 rounded-md border border-line bg-paper px-2 text-[11.5px] text-ink outline-none transition hover:border-line-strong focus:border-seal/60"
         >
           {SCHEDULE_SOUND_PRESETS.map((p) => (
@@ -72,7 +72,7 @@ export function ScheduleSoundSettings({
           className="flex h-7 items-center gap-1 rounded-md border border-line px-2 text-[11px] text-ink-soft transition hover:border-line-strong hover:text-ink"
         >
           <Play size={10} className="fill-current" />
-          {t('试听')}
+          {t('Preview')}
         </button>
         <label className="flex items-center gap-1.5 text-[11px] text-ink-faint">
           <VolumeIcon size={12} />
@@ -83,10 +83,10 @@ export function ScheduleSoundSettings({
             step={5}
             value={pct}
             onChange={(e) => onChange({ volume: Number(e.target.value) / 100 })}
-            aria-label={t('铃声音量')}
+            aria-label={t('Volume')}
             className="h-1.5 w-24 cursor-pointer appearance-none rounded-full bg-line/70 accent-[var(--color-seal)]"
           />
-          <span className="w-8 tabular-nums">{muted ? t('静音') : pct + '%'}</span>
+          <span className="w-8 tabular-nums">{muted ? t('Mute') : pct + '%'}</span>
         </label>
       </div>
     )
@@ -98,7 +98,7 @@ export function ScheduleSoundSettings({
         <div className="flex items-center justify-between">
           <h4 className="flex items-center gap-1.5 text-[12.5px] font-medium text-ink-strong">
             <BellRing size={13} className="text-seal" />
-            {t('提醒铃声')}
+            {t('Reminder sound')}
           </h4>
           <button
             type="button"
@@ -106,11 +106,11 @@ export function ScheduleSoundSettings({
             className="flex items-center gap-1 rounded-md border border-line px-2 py-1 text-[11px] text-ink-soft transition hover:border-line-strong hover:text-ink"
           >
             <Play size={10} className="fill-current" />
-            {t('试听当前铃声')}
+            {t('Preview current sound')}
           </button>
         </div>
         <p className="mt-1 text-[11px] leading-relaxed text-ink-faint">
-          {t('日程到点时响铃，同时顶栏会渐变呼吸并弹出事项。铃声由应用现场合成，不需要额外的音频文件。')}
+          {t('Rings when due, with top bar glow and a popup. Sounds are synthesized live; no audio files needed.')}
         </p>
       </div>
 
@@ -146,9 +146,9 @@ export function ScheduleSoundSettings({
         <div className="flex items-center justify-between text-[12px]">
           <span className="flex items-center gap-1.5 font-medium text-ink-strong">
             <VolumeIcon size={13} />
-            {t('铃声音量')}
+            {t('Volume')}
           </span>
-          <span className="tabular-nums text-ink-faint">{muted ? t('静音（只保留视觉提醒）') : pct + '%'}</span>
+          <span className="tabular-nums text-ink-faint">{muted ? t('Muted (visual reminder only)') : pct + '%'}</span>
         </div>
         <input
           type="range"
@@ -160,7 +160,7 @@ export function ScheduleSoundSettings({
           className="mt-2 h-1.5 w-full cursor-pointer appearance-none rounded-full bg-line/70 accent-[var(--color-seal)]"
         />
         <div className="mt-1 flex justify-between text-[10px] text-ink-faint">
-          <span>{t('静音')}</span>
+          <span>{t('Mute')}</span>
           <span>{t('100%')}</span>
         </div>
       </div>

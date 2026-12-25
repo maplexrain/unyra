@@ -96,7 +96,7 @@ async function makeCompiler(): Promise<TwCompiler> {
     base: '/',
     loadStylesheet: async (id: string) => {
       const content = id.includes('utilities') ? TW_UTILITIES_CSS : id.includes('theme') ? TW_THEME_CSS : null
-      if (content === null) throw new Error('文档 Tailwind 不认识这个 @import：' + id)
+      if (content === null) throw new Error('The document Tailwind bundle does not recognize this @import: ' + id)
       return { path: id, base: '/', content }
     },
   })) as TwCompiler
@@ -174,7 +174,7 @@ function flush(): void {
       }
     } catch (err) {
       // If styles cannot compile, the doc must not fail to render: the body still shows, just without the Tailwind layer
-      console.warn('[doc-tailwind] 文档 Tailwind 编译失败', err)
+      console.warn('[doc-tailwind] Document Tailwind compilation failed', err)
     } finally {
       flushing = false
     }

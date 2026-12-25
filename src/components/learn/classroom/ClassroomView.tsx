@@ -45,10 +45,10 @@ export default function ClassroomView({
   const rootRef = useRef<HTMLDivElement | null>(null)
   const entity = useMemo<ClassroomEntity>(() => {
     const rec = getNodeOfKind(store, classroomId, 'classroom')
-    const course = courseOverride ?? rec?.data.course ?? createDefaultLessonCourse('新课堂')
+    const course = courseOverride ?? rec?.data.course ?? createDefaultLessonCourse(t('New classroom'))
     return {
       id: classroomId,
-      title: titleOverride ?? rec?.title ?? '新课堂',
+      title: titleOverride ?? rec?.title ?? t('New classroom'),
       createdAt: rec?.createdAt ?? 0,
       updatedAt: rec?.updatedAt ?? 0,
       course,
@@ -258,7 +258,7 @@ export default function ClassroomView({
           </div>
           <div className="flex items-baseline gap-2 min-w-0">
             <h1 className="text-[14px] font-bold text-ink-strong truncate">
-              {course.title || t('课堂')}
+              {course.title || t('Classroom')}
             </h1>
             {currentScene && (
               <span className="text-[12px] text-ink-soft truncate opacity-85">
@@ -279,9 +279,9 @@ export default function ClassroomView({
                 <Presentation size={32} />
               </div>
               <div className="space-y-2">
-                <div className="text-[20px] font-bold text-ink-strong">{t('课堂尚未生成')}</div>
+                <div className="text-[20px] font-bold text-ink-strong">{t('Classroom not generated yet')}</div>
                 <div className="text-[13px] text-ink-soft leading-relaxed">
-                  {t('当前课堂暂无画面与动作。您可以让 AI 导师结合上游教学内容，生成 16:9 连续播放的课堂视频，或手动编写课件 DSL。')}
+                  {t('This classroom has no scenes or actions yet. Ask the AI tutor to generate a 16:9 continuous lesson from upstream content, or write the lesson DSL manually.')}
                 </div>
               </div>
               <div className="flex items-center gap-3 w-full pt-2">
@@ -291,7 +291,7 @@ export default function ClassroomView({
                   className="flex-1 flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl bg-seal hover:bg-seal-deep text-white font-bold text-[13.5px] shadow-lg shadow-seal/25 transition active:scale-98 cursor-pointer"
                 >
                   <Sparkles size={16} />
-                  <span>{t('生成课堂')}</span>
+                  <span>{t('Generate classroom')}</span>
                 </button>
                 <button
                   type="button"
@@ -299,7 +299,7 @@ export default function ClassroomView({
                   className="flex items-center justify-center gap-1.5 py-2.5 px-4 rounded-xl bg-card hover:bg-line/40 text-ink-soft hover:text-ink font-medium text-[13px] transition active:scale-98 cursor-pointer border border-line"
                 >
                   <FileCode size={15} />
-                  <span>{t('编写 DSL')}</span>
+                  <span>{t('Write DSL')}</span>
                 </button>
               </div>
             </div>

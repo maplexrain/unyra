@@ -14,7 +14,7 @@ const invoke = async <T>(method: string, ...params: unknown[]): Promise<T> => {
   const request: RpcRequest = { method, params }
   const response = (await ipcRenderer.invoke('rpc:invoke', request)) as RpcResponse<T>
   if (!response || response.ok !== true) {
-    throw new Error(response && !response.ok ? response.error : `RPC 失败: ${method}`)
+    throw new Error(response && !response.ok ? response.error : `RPC failed: ${method}`)
   }
   return response.result
 }

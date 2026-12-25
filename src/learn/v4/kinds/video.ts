@@ -25,7 +25,7 @@ function toData(raw: unknown, prev: VideoData | null): VideoData {
 
 export const videoKind: NodeKindSpec<'video'> = {
   kind: 'video',
-  label: '视频',
+  label: 'Video',
 
   createData(input) {
     // Empty shells are allowed: a video card dragged out on canvas starts as an empty 'source to fill' card, and is confirmed after the source identity is entered.
@@ -68,7 +68,7 @@ export const videoKind: NodeKindSpec<'video'> = {
       const video = node.data.videoId ? ctx.videoOf?.(node.data.videoId) : null
       const confirmed = !!node.data.confirmed
       return {
-        title: node.title || video?.title || t('未命名视频'),
+        title: node.title || video?.title || t('Untitled video'),
         subtitle: node.data.input || video?.input || '',
         ...(confirmed || video ? {} : { blank: true }),
         video: {

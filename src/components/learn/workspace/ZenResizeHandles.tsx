@@ -217,7 +217,7 @@ export default function ZenResizeHandles() {
         ref={leftHandleRef}
         onPointerDown={(e) => onPointerDown(e, 'left')}
         className="zen-resize-handle group/zen-l absolute -left-3 top-0 bottom-0 z-20 w-6 cursor-ew-resize select-none flex items-center justify-center"
-        title={t('拖拽调整阅读宽度（镜像对称）')}
+        title={t('Drag to adjust reading width (mirrored)')}
       >
         <div
           className={`h-full w-0 border-l border-dashed transition-colors ${
@@ -230,7 +230,7 @@ export default function ZenResizeHandles() {
       <div
         onPointerDown={(e) => onPointerDown(e, 'right')}
         className="zen-resize-handle group/zen-r absolute -right-3 top-0 bottom-0 z-20 w-6 cursor-ew-resize select-none flex items-center justify-center"
-        title={t('拖拽调整阅读宽度（镜像对称）')}
+        title={t('Drag to adjust reading width (mirrored)')}
       >
         <div
           className={`h-full w-0 border-r border-dashed transition-colors ${
@@ -245,7 +245,7 @@ export default function ZenResizeHandles() {
           <>
             <div className="fixed inset-0 z-[99] cursor-ew-resize select-none" />
             <div className="pointer-events-none fixed bottom-10 left-1/2 -translate-x-1/2 z-[100] flex items-center gap-2 rounded-lg border border-line-strong bg-card/95 px-3 py-1.5 shadow-[0_8px_24px_rgba(31,27,23,0.18)] text-[12px] tabular-nums text-ink-strong backdrop-blur-xs">
-              <span className="text-ink-faint">{t('阅读宽度')}</span>
+              <span className="text-ink-faint">{t('Reading width')}</span>
               <span ref={hudRef} className="font-semibold text-seal">
                 {hudWidth}px
               </span>

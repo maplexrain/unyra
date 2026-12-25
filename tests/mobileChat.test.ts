@@ -6,6 +6,7 @@ import { registerMobileAskWaiter, submitMobileAsk } from '../src/learn/mobileCha
 import { appendGroupMessage } from '../src/learn/groupChat'
 import { applyGoalUpdate } from '../src/learn/mobileChat/goals'
 import { listMobileGlosses } from '../src/learn/mobileChat/glosses'
+import { emptyLearnStore } from '../src/learn/store/empty'
 import type { MobileAgentMember } from '../src/learn/mobileChat/roster'
 import type { LearnStore } from '../src/learn/types'
 
@@ -218,6 +219,24 @@ describe('mobileChat group thread and incremental sync', () => {
     expect(goals).toHaveLength(2)
     expect(goals.find((g) => g.id === outcome.createdGoalId)?.title).toBe('移动端新目标')
     expect(applyGoalUpdate(store, { goalId: '', action: 'create', title: '   ' }).ok).toBe(false)
+  })
+
+  it('renames a goal through applyGoalUpdate; a blank rename keeps the original title', () => {
+    const store = {
+      ...emptyLearnStore(),
+      goals: [{ id: 'g1', title: '旧目标名', updatedAt: 1 }],
+      activeGoalId: 'g1',
+    } as unknown as LearnStore
+
+    const renamed = applyGoalUpdate(store, { goalId: 'g1', action: 'rename', title: '  高等数学  ' })
+    expect(renamed.ok).toBe(true)
+    if (!renamed.ok) return
+    expect((renamed.store.goals ?? []).find((g) => g.id === 'g1')?.title).toBe('高等数学')
+
+    // Blank / whitespace-only rename is rejected: the stored title is not wiped or replaced by a default name
+    const blank = applyGoalUpdate(renamed.store, { goalId: 'g1', action: 'rename', title: '   ' })
+    expect(blank.ok).toBe(false)
+    expect((renamed.store.goals ?? []).find((g) => g.id === 'g1')?.title).toBe('高等数学')
   })
 
   it('flattens goal knowledge into mobile gloss entries with threads and primary gloss', () => {

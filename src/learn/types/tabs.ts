@@ -153,25 +153,6 @@ export type TabRef =
    */
   | { kind: 'mind'; goalId: string }
   /**
-   * **One agent's own settings page**: one tab per agent (tabKey = `ap:` +
-   * agentId), seven pages being identity / model / policy / memory / Execute API /
-   * workflow / prompt (see components/learn/agent-team/AgentSettingsView).
-   *
-   * It and the 'global agent' page in the settings
-   * (components/AgentSettingsPanel) are **two datasets, two pages** — do not wire
-   * them together (the user reported 2026-12-02: clicking the avatar opened the
-   * global one):
-   * - here asks '**who it itself is, what it runs on**' — data is profiles[agentId]
-   *   in agent/settings;
-   * - there asks 'cross-agent mechanisms' — native file permissions, prompt file
-   *   library, whole-team memory overview.
-   *
-   * The entry is therefore split two places: roster avatar / context menu / policy
-   * entry in chat open here; the top-bar gear and the roster header gear open the
-   * settings page.
-   */
-  | { kind: 'agentProfile'; agentId: AgentProfileId }
-  /**
    * Built-in prompt file tab (read-only): opened when some built-in prompt section
    * in the settings page is clicked. External prompts are not here — they are plain
    * md under prompts/, edited directly with a local tab. title participates in

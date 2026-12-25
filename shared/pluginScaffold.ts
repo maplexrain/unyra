@@ -630,8 +630,8 @@ import { SettingsPage } from './src/settings'
 
 unyra.registerPage({
   id: 'settings',
-  title: unyra.manifest.name || '新插件',
-  description: '插件模板自带的配置页',
+  title: unyra.manifest.name || 'Untitled plugin',
+  description: 'Config page provided by the plugin template',
   component: SettingsPage,
 })
 
@@ -729,7 +729,7 @@ export function SettingsPage() {
     setNote('')
     try {
       await saveConfig(config)
-      setNote('已写入 data.jsonl。')
+      setNote('Saved to data.jsonl.')
     } catch (err) {
       setNote(err instanceof Error ? err.message : String(err))
     } finally {
@@ -739,18 +739,18 @@ export function SettingsPage() {
 
   return (
     <div style={ui.page}>
-      <h2 style={ui.title}>{unyra.manifest.name || '新插件'}</h2>
+      <h2 style={ui.title}>{unyra.manifest.name || 'Untitled plugin'}</h2>
       <p style={ui.subtitle}>
-        {unyra.manifest.description || '这是脚手架生成的配置页，直接改成你要的样子。'}
+        {unyra.manifest.description || 'This is the scaffold-generated config page; change it to whatever you need.'}
       </p>
 
       <div style={ui.card}>
-        <label style={ui.label} htmlFor="demo-greeting">一句配置</label>
+        <label style={ui.label} htmlFor="demo-greeting">One setting</label>
         <input
           id="demo-greeting"
           style={ui.input}
           value={config?.greeting ?? ''}
-          placeholder="写点什么，然后保存"
+          placeholder="Type something, then save"
           onChange={(e) => {
             setConfig((prev) => ({ ...(prev ?? { greeting: '', count: 0 }), greeting: e.target.value }))
           }}
@@ -758,16 +758,16 @@ export function SettingsPage() {
 
         <div style={{ display: 'flex', gap: 8, marginTop: 12, alignItems: 'center' }}>
           <button type="button" style={ui.button} disabled={busy || !config} onClick={() => void save()}>
-            {busy ? '保存中…' : '保存'}
+            {busy ? 'Saving…' : 'Save'}
           </button>
           <span style={ui.note}>
-            {config ? '已读取 ' + config.count + ' 条记录' : '读取中…'}
+            {config ? 'Read ' + config.count + ' records' : 'Reading…'}
           </span>
         </div>
 
         {note && <p style={ui.note}>{note}</p>}
         <p style={{ ...ui.note, color: c.textFaint }}>
-          配色全部来自 unyra.theme，切换应用主题时这里会一起变。
+          All colors come from unyra.theme; they change along with the app theme.
         </p>
       </div>
     </div>
@@ -800,86 +800,86 @@ export async function saveConfig(config: DemoConfig): Promise<void> {
 }
 `
 
-const README_MD = `# 插件骨架
+const README_MD = `# Plugin skeleton
 
-这个目录由应用的「设置 → 插件 → 创建插件」一键生成。
+This directory was generated in one click from **Settings → Plugins → Create plugin**.
 
-- \`manifest.json\`：名称、版本、入口文件、API 版本与权限
-- \`main.tsx\`：入口，只做注册
-- \`src/\`：自己的模块，可以继续拆任意层级
-- \`unyra.d.ts\`：宿主 \`unyra\` 模块的类型声明（完整 API 文档也在这里）
-- \`package.json\` / \`tsconfig.json\`：开发依赖与类型检查；先在插件目录执行 \`npm install\`
-- \`scripts/build.mjs\`：插件自带的 production 构建脚本，\`npm run build\` 调用
-- \`assets/\`：静态资源，用 \`unyra.asset('logo.png')\` 取地址
-- \`files/\`：插件私有文件目录（首次调用 \`unyra.files.home()\` 时自动创建，上限 20 MB / 单文件 5 MB）
-- \`data.jsonl\`：插件数据，用 \`unyra.storage\` 读写
-- \`kv.json\`：插件键值小存储，用 \`unyra.storage.kv\` 读写
-- \`cover.*\`：设置页与顶栏里的封面
+- \`manifest.json\`: name, version, entry file, API version, and permissions
+- \`main.tsx\`: entry, registration only
+- \`src/\`: your own modules; you may split into any nesting level
+- \`unyra.d.ts\`: type declarations for the host \`unyra\` module (the full API reference lives here too)
+- \`package.json\` / \`tsconfig.json\`: dev dependencies and type checking; run \`npm install\` in the plugin directory first
+- \`scripts/build.mjs\`: the plugin's own production build script, invoked by \`npm run build\`
+- \`assets/\`: static assets; address them with \`unyra.asset('logo.png')\`
+- \`files/\`: the plugin's private file directory (created on the first \`unyra.files.home()\` call; limit 20 MB total / 5 MB per file)
+- \`data.jsonl\`: plugin data, read/written via \`unyra.storage\`
+- \`kv.json\`: small key-value store, read/written via \`unyra.storage.kv\`
+- \`cover.*\`: the cover shown on the settings page and the top bar
 
-改完源码后在设置页点该插件的「重新加载」，不用重启应用。
+After editing the source, click **Reload** for this plugin on the settings page; no app restart needed.
 
-## 能注册什么
+## What can be registered
 
-- \`unyra.registerPage({ id, title, component })\`：插件页面，可多页；顶栏插件菜单打开第一页
-- \`unyra.commands.register({ id, title, run })\`：顶栏插件菜单里的命令
-- \`unyra.registerMediaSource(source)\`：音视频来源，最多一个
-- \`unyra.media.registerSource(source)\`：同上，旧接口的新名字
-- \`unyra.design.registerDocComponent({ tag, name, component })\`：文档组件，用在 component 围栏里
-- \`unyra.classroom.registerView({ tag, name, component })\`：课堂 \`<ui-*>\` / \`<x-*>\` 组件
-- \`unyra.classroom.registerAction({ verb, name, run })\`：课堂时间轴的自定义动作
+- \`unyra.registerPage({ id, title, component })\`: plugin pages; multiple allowed, the first one opens from the top-bar plugin menu
+- \`unyra.commands.register({ id, title, run })\`: commands in the top-bar plugin menu
+- \`unyra.registerMediaSource(source)\`: one audio/video source at most
+- \`unyra.media.registerSource(source)\`: same as above, the new name for the old API
+- \`unyra.design.registerDocComponent({ tag, name, component })\`: document components used inside component fences
+- \`unyra.classroom.registerView({ tag, name, component })\`: classroom \`<ui-*>\` / \`<x-*>\` components
+- \`unyra.classroom.registerAction({ verb, name, run })\`: custom actions on the classroom timeline
 
-旧接口 \`registerSettingsPage\` 仍然可用，等价于 \`registerPage\`。
+The legacy \`registerSettingsPage\` still works and is equivalent to \`registerPage\`.
 
-## 运行时能力
+## Runtime capabilities
 
-- \`unyra.storage\`：data.jsonl 的 read / write / append，\`storage.kv\` 是键值小存储
-- \`unyra.http.request({ url, method, headers, body })\`：通用 HTTP；需在 manifest 声明 \`network\`
-- \`unyra.ui.toast / notify / confirm / prompt / openExternal\`：应用内提示、系统通知、确认框、输入框、系统浏览器
-- \`unyra.files\`：私有目录 list / readText / writeText / mkdir / remove，以及用户选择文件句柄 \`pick / save\`
-- \`unyra.clipboard.writeText(text)\`：只写系统剪贴板
-- \`unyra.docs.active()\` / \`unyra.docs.insert(text)\`：当前焦点文档快照与插入（插入先确认，只进暂存区）
-- \`unyra.events.on(name, fn)\`：只读事件，现有 \`app:ready / theme:change / tab:open / tab:close / plugin:enable / plugin:disable / page:selection / page:navigate / page:ready / page:closed\`
-- \`unyra.page.active()\` / \`unyra.page.selection()\`：当前网页页签与最近一次划词（term 已归一化、occurrence 是第几次出现）
-- \`unyra.page.marks.add({ term, occurrence, body, card })\`：在正文里包一层自己的高亮；\`card.actions\` 的按钮点回 \`marks.onAction\`
-- \`unyra.ui.surface.toolButton / panel / selectionAction\`：左侧工具条按钮、页签右上角浮层、划词菜单项（内置三项之后顺延）
-- \`unyra.media.list / test / resolve\`：查询、测试并解析已注册的音视频来源
-- \`unyra.pages.open(id)\`：在自己的插件里跳转到另一页
-- \`unyra.theme\` / \`unyra.WebView\` / \`unyra.asset()\`：主题令牌、插件网页、静态资源
-- \`unyra.log\`（以及 \`log.debug / info / warn / error\`）：运行日志，同时出现在插件详情页的「运行日志」（仅内存，重启清空）
-- \`unyra.onDispose(fn)\`：卸载或重新加载时清理定时器、订阅与 WebView
+- \`unyra.storage\`: read / write / append for data.jsonl; \`storage.kv\` is the small key-value store
+- \`unyra.http.request({ url, method, headers, body })\`: generic HTTP; declare \`network\` in the manifest
+- \`unyra.ui.toast / notify / confirm / prompt / openExternal\`: in-app toast, system notification, confirm dialog, prompt dialog, system browser
+- \`unyra.files\`: list / readText / writeText / mkdir / remove on the private directory, plus user-picked file handles \`pick / save\`
+- \`unyra.clipboard.writeText(text)\`: write to the system clipboard only
+- \`unyra.docs.active()\` / \`unyra.docs.insert(text)\`: snapshot of and insertion into the focused document (insertion asks for confirmation first, goes to the staging area)
+- \`unyra.events.on(name, fn)\`: read-only events; available: \`app:ready / theme:change / tab:open / tab:close / plugin:enable / plugin:disable / page:selection / page:navigate / page:ready / page:closed\`
+- \`unyra.page.active()\` / \`unyra.page.selection()\`: current web tab and latest selection (term normalized, occurrence is which occurrence it is)
+- \`unyra.page.marks.add({ term, occurrence, body, card })\`: wrap your own highlight around the body; buttons in \`card.actions\` call back into \`marks.onAction\`
+- \`unyra.ui.surface.toolButton / panel / selectionAction\`: left toolbar button, tab top-right panel, selection menu item (ordered after the three built-ins)
+- \`unyra.media.list / test / resolve\`: list, test, and resolve registered audio/video sources
+- \`unyra.pages.open(id)\`: navigate to another page in your own plugin
+- \`unyra.theme\` / \`unyra.WebView\` / \`unyra.asset()\`: theme tokens, plugin web page, static assets
+- \`unyra.log\` (and \`log.debug / info / warn / error\`): runtime logs, also shown on the plugin detail page under **Run log** (in-memory only, cleared on restart)
+- \`unyra.onDispose(fn)\`: clean up timers, subscriptions, and WebViews on unload or reload
 
-## manifest 的权限
+## Manifest permissions
 
-\`permissions\` 控制以下能力：
+\`permissions\` control the following capabilities:
 
-- \`network\`：\`unyra.http.request\`
-- \`notifications\`：\`unyra.ui.notify\`
-- \`openExternal\`：\`unyra.ui.openExternal\`
-- \`files\`：\`unyra.files\`
-- \`clipboard\`：\`unyra.clipboard.writeText\`
-- \`docs\`：\`unyra.docs.active / insert\`
-- \`page\`：\`unyra.page\`、\`unyra.ui.surface\`（网页页签的选区/标记/插槽）
-- \`speech\`：\`unyra.speech\`（宿主朗读管线）
+- \`network\`: \`unyra.http.request\`
+- \`notifications\`: \`unyra.ui.notify\`
+- \`openExternal\`: \`unyra.ui.openExternal\`
+- \`files\`: \`unyra.files\`
+- \`clipboard\`: \`unyra.clipboard.writeText\`
+- \`docs\`: \`unyra.docs.active / insert\`
+- \`page\`: \`unyra.page\`, \`unyra.ui.surface\` (selection / marks / slots on the web tab)
+- \`speech\`: \`unyra.speech\` (the host read-aloud pipeline)
 
-未声明就调用会当场抛错。插件仍与应用同渲染上下文，权限是产品边界与告知，
-不是恶意代码沙箱；不要安装来路不明的插件。
+Calling an undeclared capability throws immediately. Plugins still share the app's render context; permissions are a product boundary and disclosure,
+not a malicious-code sandbox. Do not install plugins from untrusted sources.
 
-## 生产构建
+## Production build
 
 \`\`\`bash
 npm install
 npm run build
 \`\`\`
 
-产物是 \`dist/<name>-<version>.uxt\`：里面是合并后的 \`main.js\`、
-\`assets/\`、\`cover.*\` 和写入了 \`main: "main.js"\` 的 \`manifest.json\`。
-构建脚本用插件自己的 \`node_modules\`，不依赖应用仓库路径。把 \`.uxt\` 拖进
-应用的「设置 → 插件」页即可安装。
+The output is \`dist/<name>-<version>.uxt\`: it contains the bundled \`main.js\`,
+\`assets/\`, \`cover.*\`, and a \`manifest.json\` with \`main: "main.js"\` written in.
+The build script uses the plugin's own \`node_modules\` and does not depend on the app repository path.
+Drop the \`.uxt\` onto the app's **Settings → Plugins** page to install it.
 
-> \`tsconfig.json\` 里的 \`include\` 必须把 \`unyra.d.ts\` 包进去，否则 IDE 的
-> TypeScript 程序根本不会加载这份环境声明。\`package.json\` 只用于安装开发
-> 依赖和提供构建命令——运行时 React 与 \`unyra\` 都由宿主注入，应用不会加载
-> 插件自己的 \`node_modules\`。
+> The \`include\` in \`tsconfig.json\` must cover \`unyra.d.ts\`, otherwise the IDE's
+> TypeScript program will not load this environment declaration at all. \`package.json\` is only for installing dev
+> dependencies and providing the build command — at runtime React and \`unyra\` are injected by the host, and the app does not load
+> the plugin's own \`node_modules\`.
 `
 
 const TSCONFIG_JSON = `{
@@ -906,7 +906,7 @@ const PACKAGE_JSON = `{
   "name": "unyra-plugin",
   "private": true,
   "version": "0.1.0",
-  "description": "开发依赖与构建脚本；运行时 React 与 unyra 由宿主注入。",
+  "description": "Dev dependencies and build scripts; React and unyra are injected by the host at runtime.",
   "scripts": {
     "typecheck": "tsc --noEmit",
     "build": "node scripts/build.mjs"
@@ -930,7 +930,7 @@ const COVER_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="720" height="2
   <rect x="64" y="72" width="78" height="78" rx="19" fill="#2b241c"/>
   <path d="M88 94h10v20h20v10H98v20H88V96z" fill="#fffdfa"/>
   <text x="170" y="124" font-family="Georgia, 'Times New Roman', serif" font-size="48" font-weight="600" fill="#2b241c">Plugin</text>
-  <text x="172" y="163" font-family="-apple-system, 'Segoe UI', sans-serif" font-size="16" fill="#7c7167">unyra 模块化插件骨架</text>
+  <text x="172" y="163" font-family="-apple-system, 'Segoe UI', sans-serif" font-size="16" fill="#7c7167">unyra modular plugin skeleton</text>
 </svg>
 `
 
@@ -942,11 +942,11 @@ export interface ScaffoldFile {
 
 /** Generate a minimal plugin skeleton that runs as-is (disabled until the user flips the switch). */
 export function scaffoldPluginFiles(name: string): ScaffoldFile[] {
-  const display = name.trim().slice(0, 60) || '新插件'
+  const display = name.trim().slice(0, 60) || 'Untitled plugin'
   const manifest = {
     name: display,
     version: '0.1.0',
-    description: '脚手架生成的示例插件',
+    description: 'Sample plugin generated by the scaffold',
     main: 'main.tsx',
     apiVersion: '4',
   }

@@ -110,10 +110,10 @@ export function resolveCdTarget(
 /** Format the native Shell error message when cd fails */
 export function formatCdError(target: string, shell: 'powershell' | 'cmd' | 'bash'): string {
   if (shell === 'powershell') {
-    return `Set-Location : 找不到路径“${target}”，因为该路径不存在。`
+    return `Set-Location : Cannot find path "${target}" because it does not exist.`
   }
   if (shell === 'cmd') {
-    return '系统找不到指定的路径。'
+    return 'The system cannot find the path specified.'
   }
   return `bash: cd: ${target}: No such file or directory`
 }

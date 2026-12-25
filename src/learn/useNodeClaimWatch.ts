@@ -84,7 +84,7 @@ export function useNodeClaimWatch(opts: {
         lastWake.current.set(node.id, now)
         agentRef.current.send(
           t(
-            '系统唤醒：你认领的节点「{0}」还没有释放，本次唤醒就是因为这个未释放的节点。请立刻检查是否需要收尾，并调用 api.node.release("{1}") 释放它；如果还要继续编辑，也请在结束时释放。',
+            'System wake-up: the node “{0}” you claimed is still not released, and this wake-up exists because of that unreleased node. Check whether you need to finish up and call api.node.release("{1}") now; if you still need to edit, release it when you finish.',
             node.title,
             node.id,
           ),

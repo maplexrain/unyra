@@ -14,7 +14,8 @@ import {
   type MouseEvent as ReactMouseEvent,
   type ReactNode,
 } from 'react'
-import { ArrowLeft, AtSign, Copy, MessageSquare, Paperclip, Send } from 'lucide-react'
+import { AtSign, Copy, MessageSquare, Paperclip, Send } from 'lucide-react'
+import { revealMessageRow } from './messageFocus'
 import type { ChannelMessage, PendingFile, PendingImage } from '../../../agent/types'
 import type { AskAnswers } from '../../../agent/tools'
 import { AGENT_ROLE_IDS, DEFAULT_AGENT_NAME, type AgentProfileId } from '../../../agent/agentProfile'
@@ -44,8 +45,9 @@ import { useRecentWindow } from './useRecentWindow'
 import { useChatReadIndex } from './messageReadIndex'
 import { useScrollFollow } from './useScrollFollow'
 import { mentionedAgentsOf } from './groupMentions'
+import { userMentionNames } from './mentionNames'
 import { agentMatchesMentionQuery, isMentionAcceptKey } from './agentMentionMatch'
-import { WorkingAgentStack } from './WorkingAgentStack'
+import { GroupThreadHeader } from './GroupThreadHeader'
 import { useGroupComposerPushToTalk, useGroupVoiceSink } from './useGroupComposerVoice'
 import { GroupTriageFallbackDialog } from './GroupTriageFallbackDialog'
 import { GroupDispatchTip } from './GroupDispatchTip'
@@ -83,7 +85,7 @@ export function mentionContextAt(text: string, caret: number): { start: number; 
 }
 
 function nameOfPeer(m: ChannelMessage, agents: GroupChatAgent[]): string {
-  return peerNameOf(m.from, agents, t('用户'), t('群聊'))
+  return peerNameOf(m.from, agents, t('User'), t('Group'))
 }
 
 /** Group chat has no message locator bar: useScrollFollow's highlight callback gets a stable empty implementation */
@@ -110,6 +112,7 @@ export function GroupChatPanel({
   onAskExpire,
   onAskHover,
   onOpenFile,
+  onOpenWebPage,
   triageFallback,
   onAssignTriageFallback,
   onDismissTriageFallback,
@@ -145,6 +148,7 @@ export function GroupChatPanel({
   onAskHover?: (askId: string, hovering: boolean) => void
   /** Open a local file in the delivery component; when omitted, only node / workspace paths are handled */
   onOpenFile?: (pathOrRel: string, title?: string) => void
+  onOpenWebPage?: (url: string) => void
   /** Retry after the no-@ dispatch still fails: pop candidates so the user picks the receiver */
   triageFallback?: { message: ChannelMessage; agents: GroupChatAgent[] } | null
   onAssignTriageFallback?: (agentId: AgentProfileId) => void
@@ -190,12 +194,14 @@ export function GroupChatPanel({
   const [flashId, setFlashId] = useState<string | null>(null)
   const attach = useGroupAttachments({ onNotice: (msg) => onToast?.(msg) })
   const inputRef = useRef<HTMLTextAreaElement | null>(null)
+  /** The composer box: the @ picker is portaled to body and hangs above it (see GroupMentionMenu) */
+  const composerBoxRef = useRef<HTMLDivElement | null>(null)
   /** Voice text replacement range: replace a whole segment, not append character by character */
   const voiceSpanRef = useRef<{ start: number; end: number } | null>(null)
   const textRef = useRef('')
   const caretRef = useRef(0)
   const user = activeUser()
-  const userName = user ? displayName(user.profile, t('未命名用户')) : t('未命名用户')
+  const userName = user ? displayName(user.profile, t('Unnamed user')) : t('Unnamed user')
   const [threadRootId, setThreadRootId] = useState<string | null>(null)
   const workingAgents = useMemo(() => agents.filter((a) => a.running), [agents])
   /** First-level group chat: replies in a comment thread (with threadRootId) do not reappear in the main list */
@@ -243,12 +249,16 @@ export function GroupChatPanel({
   const lastMessageOfRole = new Map<string, string>()
   for (const m of rendered) {
     if (m.from.kind !== 'role') continue
+    // Render-only messages (agent settings, an embedded page the agent opened) are not part of the
+    // conversation: the work panel belongs to the last real reply, never to one of these.
+    if (m.agentSettings || m.web) continue
     const roleId = m.from.id
     if (roleId) lastMessageOfRole.set(roleId, m.id)
   }
   /** Whether this message is that role's last; if so, attach its work panel after it */
   const workDockAfter = (m: ChannelMessage) => {
     if (!workDockOf || m.from.kind !== 'role' || !m.from.id) return null
+    if (m.agentSettings || m.web) return null
     if (lastMessageOfRole.get(m.from.id) !== m.id) return null
     const dock = workDockOf(m.from.id)
     if (!dock) return null
@@ -326,7 +336,7 @@ export function GroupChatPanel({
     if (!el) return
     focusDoneRef.current = focusMessageId
     const raf = requestAnimationFrame(() => {
-      el.scrollIntoView?.({ block: 'center' })
+      revealMessageRow(scrollRef.current, el)
       setFlashId(focusMessageId)
       window.setTimeout(() => setFlashId(null), 1400)
       onFocusMessageHandled?.()
@@ -395,9 +405,15 @@ export function GroupChatPanel({
   const pickIndex = Math.min(activePick, Math.max(0, filteredAgents.length - 1))
   const canSend = (Boolean(text.trim()) || attach.hasAttachments) && !disabledReason
 
-  /** Resolved @ roster in a bubble: members' real names + every role's default name, recognized before and after renaming */
+  /**
+   * Resolved @ roster in a bubble: members' real names + every role's default name, recognized
+   * before and after renaming, plus the `@user` placeholder the prompts use for the person.
+   */
   const mentionNames = useMemo(() => {
-    const names = [t('用户'), '用户', userName, ...agents.flatMap((a) => [a.name.trim(), ...(a.aliases ?? []).map((x) => x.trim())])]
+    const names = [
+      ...userMentionNames(userName),
+      ...agents.flatMap((a) => [a.name.trim(), ...(a.aliases ?? []).map((x) => x.trim())]),
+    ]
     for (const id of AGENT_ROLE_IDS) names.push(t(DEFAULT_AGENT_NAME[id]), DEFAULT_AGENT_NAME[id])
     return [...new Set(names.filter(Boolean))]
   }, [agents, userName])
@@ -450,11 +466,11 @@ export function GroupChatPanel({
     // With no @, no target is specified: hand to the background group-message scheduling agent to decide; same in comment threads.
     const targets: AgentProfileId[] = override?.targets ?? (mentioned.length ? mentioned.map((a) => a.id) : [])
     if (!targets.length && !agents.length) {
-      setError(t('当前群聊里没有可调度的 agent'))
+      setError(t('No agent is available to route this message in the current group'))
       return
     }
     if (!override && body.includes('@') && !mentioned.length) {
-      setError(t('@ 没有匹配到成员：请写完整名字，并在 `@名字 ` 后留一个空格'))
+      setError(t('No member matched: write the full name and keep one space after `@name `'))
       return
     }
     setSending(true)
@@ -467,7 +483,7 @@ export function GroupChatPanel({
           })
         : await onSend(body, targets, threadId ?? undefined)
       if (!ok) {
-        setError(t('发送失败，请稍后再试'))
+        setError(t('Send failed; try again later'))
         return
       }
       setText('')
@@ -483,7 +499,7 @@ export function GroupChatPanel({
       restoreFollow()
     } catch (err) {
       // When attachment transfer fails the bridge rejects with the real reason; do not paper over it with an information-free "try again later"
-      setError(err instanceof Error && err.message ? err.message : t('发送失败，请稍后再试'))
+      setError(err instanceof Error && err.message ? err.message : t('Send failed; try again later'))
     } finally {
       setSending(false)
     }
@@ -547,9 +563,9 @@ export function GroupChatPanel({
     if (!body) return
     try {
       await navigator.clipboard.writeText(body)
-      onToast?.(t('已复制消息'))
+      onToast?.(t('Message copied'))
     } catch {
-      onToast?.(t('复制失败，请手动选中后复制'))
+      onToast?.(t('Copy failed; please select and copy manually'))
     }
   }
 
@@ -557,7 +573,7 @@ export function GroupChatPanel({
     ? [
         {
           key: 'copy',
-          label: t('复制'),
+          label: t('Copy'),
           icon: <Copy size={13} />,
           onSelect: () => {
             void copyMessage(menu.message)
@@ -567,7 +583,7 @@ export function GroupChatPanel({
           ? [
               {
                 key: 'comment',
-                label: t('评论'),
+                label: t('Comment'),
                 icon: <MessageSquare size={13} />,
                 onSelect: () => {
                   setThreadRootId(menu.message.id)
@@ -601,6 +617,9 @@ export function GroupChatPanel({
     onAskExpire,
     onAskHover,
     onOpenFile,
+    onOpenWebPage,
+    // A browser takeover asked for mid-turn waits: any working agent keeps the request held.
+    agentBusy: () => agents.some((a) => a.running),
     onContextMenu: openMessageMenu,
     onJumpQuote: jumpToQuote,
     onComment: (id) => {
@@ -640,36 +659,16 @@ export function GroupChatPanel({
         className="pointer-events-none absolute inset-x-0 top-0 z-20 flex items-center gap-2 px-4 py-3"
       >
         {threadRoot ? (
-          <>
-            <button
-              type="button"
-              onClick={() => {
-                setThreadRootId(null)
-                setError('')
-              }}
-              title={t('返回群聊')}
-              className="pointer-events-auto flex h-8 w-8 items-center justify-center rounded-full text-ink-soft transition-colors hover:bg-line/30 hover:text-ink"
-            >
-              <ArrowLeft size={17} />
-            </button>
-            <span className="flex h-9 w-9 items-center justify-center rounded-full bg-seal/10 text-seal">
-              <MessageSquare size={17} />
-            </span>
-            <div className="min-w-0 flex-1">
-              <div className="text-[14px] font-semibold text-ink">{t('评论串')}</div>
-              <div className="truncate text-[11px] text-ink-faint" title={threadId ?? undefined}>
-                {t('{0} 条评论 · 原消息来自 {1}', threadComments.length, nameOfPeer(threadRoot, agents))}
-              </div>
-            </div>
-            <span className="hidden max-w-[180px] truncate rounded-full bg-line/30 px-2 py-0.5 text-[9.5px] text-ink-faint sm:inline" title={threadId ?? undefined}>
-              {threadId ?? ''}
-            </span>
-            {workingAgents.length ? (
-              <div className="ml-auto shrink-0">
-                <WorkingAgentStack agents={workingAgents} />
-              </div>
-            ) : null}
-          </>
+          <GroupThreadHeader
+            threadId={threadId ?? undefined}
+            rootName={nameOfPeer(threadRoot, agents)}
+            commentCount={threadComments.length}
+            workingAgents={workingAgents}
+            onBack={() => {
+              setThreadRootId(null)
+              setError('')
+            }}
+          />
         ) : (
           <>
             <GroupChatTitle
@@ -696,7 +695,7 @@ export function GroupChatPanel({
           <div className="flex flex-col gap-3">
             {hasOlder ? (
               <div className="flex items-center justify-center py-1 text-[10.5px] text-ink-faint">
-                {t('向上滚动加载更早的消息…')}
+                {t('Scroll up to load earlier messages…')}
               </div>
             ) : null}
             <div ref={sentinelRef} aria-hidden="true" className="h-px w-full" />
@@ -764,7 +763,7 @@ export function GroupChatPanel({
                                 (senderAgent.running ? 'animate-pulse bg-seal' : 'bg-ink-faint/45')
                               }
                             />
-                            {senderAgent.running ? t('工作中') : t('空闲')}
+                            {senderAgent.running ? t('Working') : t('Idle')}
                           </span>
                         ) : null}
                         <span className="tabular-nums text-ink-faint">
@@ -824,9 +823,11 @@ export function GroupChatPanel({
               mentionedIds={mentioned.map((a) => a.id)}
               pickIndex={pickIndex}
               onPick={insertMention}
+              anchor={composerBoxRef}
             />
           ) : null}
           <div
+            ref={composerBoxRef}
             data-group-composer
             className="rounded-2xl border border-line bg-transparent shadow-sm transition focus-within:border-seal/50 focus-within:ring-2 focus-within:ring-seal/10"
           >
@@ -927,10 +928,10 @@ export function GroupChatPanel({
               }}
               placeholder={
                 disabledReason
-                  ? t('先选择学习目标后再群聊')
+                  ? t('Select a learning goal before group chat')
                   : threadRoot
-                    ? t('回复这条评论串，可不 @ 直接发…')
-                    : t('输入消息，可不 @ 直接发；@ 可点名指定成员…')
+                    ? t('Reply to this thread; send without @ if you like…')
+                    : t('Type a message; send without @, or @ a specific member…')
               }
               disabled={Boolean(disabledReason)}
               className="max-h-[160px] min-h-[52px] w-full resize-none bg-transparent px-3.5 pb-1.5 pt-2 text-[13px] leading-relaxed text-ink outline-none placeholder:text-ink-faint/70 disabled:opacity-60"
@@ -940,7 +941,7 @@ export function GroupChatPanel({
                 type="button"
                 onClick={() => void attach.pickAttachment()}
                 disabled={Boolean(disabledReason)}
-                title={t('添加附件')}
+                title={t('Add attachment')}
                 className="flex h-8 w-8 items-center justify-center rounded-lg text-ink-faint transition hover:bg-line/25 hover:text-ink disabled:opacity-40"
               >
                 <Paperclip size={15} />
@@ -951,7 +952,7 @@ export function GroupChatPanel({
                   type="button"
                   onClick={openMentionPicker}
                   disabled={Boolean(disabledReason)}
-                  title={t('@ 指定 agent')}
+                  title={t('@ mention an agent')}
                   className="flex h-8 w-8 items-center justify-center rounded-lg text-ink-faint transition hover:bg-line/25 hover:text-ink disabled:opacity-40"
                 >
                   <AtSign size={16} />
@@ -961,7 +962,7 @@ export function GroupChatPanel({
                   onClick={() => void submit()}
                   disabled={!canSend || sending}
                   className="flex h-8 w-8 items-center justify-center rounded-lg bg-seal text-white transition hover:bg-seal-deep disabled:bg-line disabled:text-ink-faint"
-                  title={t('发送')}
+                  title={t('Send')}
                 >
                   <Send size={15} />
                 </button>

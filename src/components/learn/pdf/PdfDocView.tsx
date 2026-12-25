@@ -299,7 +299,7 @@ export const PdfDocView = memo(function PdfDocView({
     async (text: string) => {
       try {
         await navigator.clipboard.writeText(text)
-        onToast?.(t('已复制'))
+        onToast?.(t('Copied'))
       } catch {
         // Fall back to execCommand once when clipboard permission is blocked: after the menu closes the selection is already gone, so it can only be written into a temporary textarea
         try {
@@ -311,9 +311,9 @@ export const PdfDocView = memo(function PdfDocView({
           ta.select()
           document.execCommand('copy')
           ta.remove()
-          onToast?.(t('已复制'))
+          onToast?.(t('Copied'))
         } catch {
-          onToast?.(t('复制失败'))
+          onToast?.(t('Copy failed'))
         }
       }
     },
@@ -329,7 +329,7 @@ export const PdfDocView = memo(function PdfDocView({
           setAnnotations((prev) =>
             pdfGlossPatch(prev, existing.id, (anno) => withAnnotationHighlight(anno, color)),
           )
-          onToast?.(t('已更新标记颜色'))
+          onToast?.(t('Highlight color updated'))
           return
         }
         if (!fileNodeId) {
@@ -348,7 +348,7 @@ export const PdfDocView = memo(function PdfDocView({
           createdAt: Date.now(),
         }
         setAnnotations((prev) => [...prev, created])
-        onToast?.(t('已标记'))
+        onToast?.(t('Highlighted'))
         return
       }
       const plan = planSelectionAction({
@@ -387,7 +387,7 @@ export const PdfDocView = memo(function PdfDocView({
         onToast?.(t(plan.toast))
         return
       }
-      onToast?.(plan.ai ? t('已标记，正在让 AI 写释义') : t('已标记，稍后可在释义面板里写释义'))
+      onToast?.(plan.ai ? t('Marked; AI is writing an explanation') : t('Marked; add an explanation later in the glossary panel'))
       // This newly created entry is not in annotations yet (only next setState round); the page number is given directly, the panel does not rely on a lookup
       openGloss(
         created.id,
@@ -432,8 +432,8 @@ export const PdfDocView = memo(function PdfDocView({
     })
     setCreatingNode(false)
     setPendingMark(null)
-    if (!ready) onToast?.(t('没有创建节点，标记没有保存'))
-    else if (target.highlight !== undefined) onToast?.(t('已标记'))
+    if (!ready) onToast?.(t('No node was created; the mark was not saved'))
+    else if (target.highlight !== undefined) onToast?.(t('Highlighted'))
   }, [pendingMark, creatingNode, annotations, ocrCache, createNode, onToast])
 
   const deleteAnnotation = useCallback(
@@ -625,7 +625,7 @@ export const PdfDocView = memo(function PdfDocView({
     return (
       <div className="flex h-full min-h-0 w-full min-w-0 flex-1 flex-col items-center justify-center gap-2.5 bg-paper select-none">
         <Loader2 size={22} className="animate-spin text-seal" />
-        <span className="text-[13px] text-ink-soft">{t('正在载入 PDF 文档《{0}》…', name)}</span>
+        <span className="text-[13px] text-ink-soft">{t('Loading PDF "{0}"…', name)}</span>
       </div>
     )
   }
@@ -633,7 +633,7 @@ export const PdfDocView = memo(function PdfDocView({
     return (
       <div className="flex h-full min-h-0 w-full min-w-0 flex-1 flex-col items-center justify-center gap-2 p-6 text-center bg-paper select-none">
         <TriangleAlert size={26} className="text-warn-deep" />
-        <h3 className="text-[14px] font-semibold text-ink-strong">{t('无法预览该 PDF 文件')}</h3>
+        <h3 className="text-[14px] font-semibold text-ink-strong">{t('Cannot preview this PDF file')}</h3>
         <p className="max-w-[420px] text-[12px] leading-relaxed text-ink-faint">{error}</p>
       </div>
     )
@@ -649,7 +649,7 @@ export const PdfDocView = memo(function PdfDocView({
             {name}
           </span>
           <span className="text-[11px] text-ink-faint ml-1">
-            ({t('只读预览')})
+            ({t('Read-only preview')})
           </span>
         </div>
 
@@ -662,7 +662,7 @@ export const PdfDocView = memo(function PdfDocView({
             type="button"
             disabled={currentPage <= 1}
             onClick={() => scrollToPage(currentPage - 1)}
-            title={t('上一页')}
+            title={t('Previous page')}
             className="flex h-7 w-7 items-center justify-center rounded-none text-ink-soft hover:text-ink hover:bg-card/70 disabled:opacity-40 transition"
           >
             <ChevronLeft size={15} />
@@ -690,7 +690,7 @@ export const PdfDocView = memo(function PdfDocView({
                 setPageInput(String(currentPage))
                 setIsEditingPage(true)
               }}
-              title={t('点击输入页码快速跳转')}
+              title={t('Click to enter page number')}
               className="px-1.5 py-0.5 text-[11.5px] tabular-nums text-ink hover:bg-card/70 hover:text-seal transition rounded-none"
             >
               {t('{0} / {1}', currentPage, numPages)}
@@ -702,7 +702,7 @@ export const PdfDocView = memo(function PdfDocView({
             type="button"
             disabled={currentPage >= numPages}
             onClick={() => scrollToPage(currentPage + 1)}
-            title={t('下一页')}
+            title={t('Next page')}
             className="flex h-7 w-7 items-center justify-center rounded-none text-ink-soft hover:text-ink hover:bg-card/70 disabled:opacity-40 transition"
           >
             <ChevronRight size={15} />
@@ -714,7 +714,7 @@ export const PdfDocView = memo(function PdfDocView({
           <button
             type="button"
             onClick={() => handleZoom(-0.15)}
-            title={t('缩小 (亦可 Ctrl+滚轮)')}
+            title={t('Zoom out (or Ctrl+wheel)')}
             className="flex h-7 w-7 items-center justify-center rounded-none text-ink-soft hover:bg-card/70 transition"
           >
             <ZoomOut size={14} />
@@ -724,7 +724,7 @@ export const PdfDocView = memo(function PdfDocView({
           <button
             type="button"
             onClick={() => setZoom(1.0)}
-            title={t('重置为 100%')}
+            title={t('Reset to 100%')}
             className="px-1.5 py-0.5 text-[11px] tabular-nums text-ink-soft hover:bg-card/70 rounded-none transition"
           >
             {Math.round(zoom * 100)}%
@@ -734,7 +734,7 @@ export const PdfDocView = memo(function PdfDocView({
           <button
             type="button"
             onClick={() => handleZoom(0.15)}
-            title={t('放大 (亦可 Ctrl+滚轮)')}
+            title={t('Zoom in (or Ctrl+wheel)')}
             className="flex h-7 w-7 items-center justify-center rounded-none text-ink-soft hover:bg-card/70 transition"
           >
             <ZoomIn size={14} />
@@ -744,11 +744,11 @@ export const PdfDocView = memo(function PdfDocView({
           <button
             type="button"
             onClick={handleFitWidth}
-            title={t('自适应宽度')}
+            title={t('Fit width')}
             className="flex items-center gap-1 px-1.5 py-0.5 text-[11px] text-ink-soft hover:bg-card/70 rounded-none transition"
           >
             <Maximize2 size={12} />
-            <span>{t('自适应')}</span>
+            <span>{t('Fit')}</span>
           </button>
 
           <span aria-hidden="true" className="mx-1 h-3.5 w-px bg-line" />
@@ -757,7 +757,7 @@ export const PdfDocView = memo(function PdfDocView({
           <button
             type="button"
             onClick={find.openBar}
-            title={t('在本文档中查找 (Ctrl+F)')}
+            title={t('Find in document (Ctrl+F)')}
             className="flex h-7 w-7 items-center justify-center rounded-none text-ink-soft hover:bg-card/70 hover:text-ink transition"
           >
             <Search size={14} />
@@ -879,18 +879,18 @@ export const PdfDocView = memo(function PdfDocView({
       {/* "Mark" clicked with no bound node: first ask whether to create a node for this file; cancel does not write */}
       {pendingMark && (
         <ConfirmDialog
-          title={t('这个文件还没有节点')}
+          title={t('This file has no node yet')}
           message={t(
-            '标记和注解要存在文件节点上。是否为当前文件创建节点？\n创建后会把文件复制进目标的 files 目录，并自动打开节点页签。',
+            'Marks and annotations are stored on a file node. Create a node for this file?\nThe file will be copied into the goal\'s files directory and its node tab opened.',
           )}
-          confirmLabel={creatingNode ? t('正在创建…') : t('创建节点并标记')}
+          confirmLabel={creatingNode ? t('Creating…') : t('Create node and mark')}
           onConfirm={() => {
             if (!creatingNode) void confirmMarkWithNode()
           }}
           onCancel={() => {
             if (creatingNode) return
             setPendingMark(null)
-            onToast?.(t('没有创建节点，标记没有保存'))
+            onToast?.(t('No node was created; the mark was not saved'))
           }}
         />
       )}

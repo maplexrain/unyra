@@ -183,13 +183,13 @@ export default function ExamWindow() {
         <div className="flex flex-col items-center gap-3">
           <div className="flex items-center gap-2">
           <Clock size={15} className="animate-spin text-seal" />
-          <span>{t('正在打开试卷…')}</span>
+          <span>{t('Opening the exam...')}</span>
           </div>
           <button
             onClick={() => guest?.emit({ type: 'ready' })}
             className="rounded border border-line bg-card px-2.5 py-1 text-[11px] text-ink-soft hover:bg-paper hover:text-ink transition-colors cursor-pointer"
           >
-            {t('若长时间未加载，点击重试')}
+            {t('If not loading, click to retry')}
           </button>
         </div>
       </div>
@@ -224,7 +224,7 @@ export default function ExamWindow() {
             <span className="rounded bg-line/60 px-1.5 py-px text-ink-soft">{t(EXAM_KIND_LABEL[state.kind])}</span>
             <span className="rounded bg-line/60 px-1.5 py-px text-ink-soft">{t(EXAM_LEVEL_LABEL[state.level])}</span>
             <span className="text-ink-faint tabular-nums ml-0.5">
-              {t('{0} 题 · 满分 {1}', questions.length, state.totalPoints)}
+              {t('{0} questions · {1} points total', questions.length, state.totalPoints)}
             </span>
           </div>
         </div>
@@ -236,35 +236,35 @@ export default function ExamWindow() {
               past ? (
                 <div
                   className="flex items-center gap-1.5 rounded-md border border-red-500/40 bg-red-500/10 px-2.5 py-0.5 text-[11.5px] font-semibold tabular-nums text-red-600 dark:text-red-400 animate-pulse"
-                  title={t('到点后是否强制交卷由你在开考前选')}
+                  title={t('Whether to force-submit at the deadline was your choice before starting')}
                 >
                   <Clock size={12} />
-                  <span>{t('超时 {0}', formatDuration(overtimeMs))}</span>
+                  <span>{t('Overtime {0}', formatDuration(overtimeMs))}</span>
                 </div>
               ) : remainingMs < 300_000 ? (
                 <div
                   className="flex items-center gap-1.5 rounded-md border border-amber-500/40 bg-amber-500/10 px-2.5 py-0.5 text-[11.5px] font-semibold tabular-nums text-amber-700 dark:text-amber-400"
-                  title={t('到点后是否强制交卷由你在开考前选')}
+                  title={t('Whether to force-submit at the deadline was your choice before starting')}
                 >
                   <Clock size={12} />
-                  <span>{t('剩余 {0}', formatDuration(remainingMs))}</span>
+                  <span>{t('{0} left', formatDuration(remainingMs))}</span>
                 </div>
               ) : (
                 <div
                   className="flex items-center gap-1.5 rounded-md border border-line bg-paper/70 px-2.5 py-0.5 text-[11.5px] font-medium tabular-nums text-ink-strong"
-                  title={t('到点后是否强制交卷由你在开考前选')}
+                  title={t('Whether to force-submit at the deadline was your choice before starting')}
                 >
                   <Clock size={12} className="text-seal" />
-                  <span>{t('剩余 {0}', formatDuration(remainingMs))}</span>
+                  <span>{t('{0} left', formatDuration(remainingMs))}</span>
                 </div>
               )
             ) : (
               <div
                 className="flex items-center gap-1.5 rounded-md border border-line bg-paper/70 px-2.5 py-0.5 text-[11.5px] font-medium tabular-nums text-ink-strong"
-                title={t('这份卷子不限时')}
+                title={t('This exam has no time limit')}
               >
                 <Clock size={12} className="text-seal" />
-                <span>{t('计时 {0}', formatDuration(now - (startedAt ?? now)))}</span>
+                <span>{t('Elapsed {0}', formatDuration(now - (startedAt ?? now)))}</span>
               </div>
             )}
           </div>
@@ -285,10 +285,10 @@ export default function ExamWindow() {
                         ? 'border-seal/40 bg-seal/10 text-seal-deep font-semibold'
                         : 'border-dashed border-line text-ink-soft hover:border-line-strong hover:text-ink')
                     }
-                    title={t('统一上传手写答卷照片')}
+                    title={t('Upload handwritten answer photos')}
                   >
                     <Camera size={12} className={handwrittenImages.length > 0 ? 'text-seal' : ''} />
-                    <span>{t('手写答卷')}</span>
+                    <span>{t('Handwritten answers')}</span>
                     {handwrittenImages.length > 0 && (
                       <span className="rounded-full bg-seal px-1.5 py-px text-[10px] text-white font-bold tabular-nums">
                         {handwrittenImages.length}
@@ -301,13 +301,13 @@ export default function ExamWindow() {
               {openBook && (
                 <div
                   className="hidden max-w-[280px] items-center gap-1 rounded border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 text-[10.5px] leading-tight text-amber-800 dark:text-amber-300 sm:flex"
-                  title={t('先点题中的空，再点主窗口资料里的高亮原文；双击空可手动输入')}
+                  title={t('Click a blank first, then click highlighted text in the main window; double-click a blank to type')}
                 >
-                  <span className="truncate">{match.notice ?? t('开卷：点空 → 点资料高亮原文')}</span>
+                  <span className="truncate">{match.notice ?? t('Open book: click a blank → click highlighted text')}</span>
                 </div>
               )}
               <div className="flex items-center gap-1 rounded border border-line bg-paper/60 px-2 py-0.5 text-[11px] tabular-nums text-ink-soft">
-                <span>{t('已答 {0}/{1}', answeredCount, questions.length)}</span>
+                <span>{t('Answered {0}/{1}', answeredCount, questions.length)}</span>
                 <span className="text-[10px] text-ink-faint">({answeredPercent}%)</span>
               </div>
               <button
@@ -315,7 +315,7 @@ export default function ExamWindow() {
                 onClick={() => setConfirm('abandon')}
                 className="rounded px-2 py-1 text-[11px] text-ink-soft transition hover:bg-line/60 hover:text-ink"
               >
-                {t('放弃考试')}
+                {t('Abandon exam')}
               </button>
               <button
                 type="button"
@@ -323,7 +323,7 @@ export default function ExamWindow() {
                 className="flex items-center gap-1 rounded bg-seal px-3 py-1 text-[11.5px] font-semibold text-paper shadow-2xs hover:bg-seal-deep transition moji-press cursor-pointer"
               >
                 <Flag size={11} />
-                <span>{t('交卷')}</span>
+                <span>{t('Submit')}</span>
               </button>
             </>
           )}
@@ -358,7 +358,7 @@ export default function ExamWindow() {
             <Check size={22} strokeWidth={2.5} />
           </div>
           <p className="text-[14px] font-semibold text-ink-strong">{state.notice}</p>
-          <p className="text-[11.5px] text-ink-faint">{t('这个窗口马上会关掉；试卷列表里能看到这一次的记录。')}</p>
+          <p className="text-[11.5px] text-ink-faint">{t('This window will close soon; this attempt shows in the exam list.')}</p>
         </div>
       )}
 
@@ -434,8 +434,8 @@ export default function ExamWindow() {
                         type="button"
                         onClick={() => gotoQuestion(q.id)}
                         title={
-                          t('{0} · {1} 分 · {2}', t(QUESTION_TYPE_LABEL[q.type]), q.points,
-                            (done ? t('已作答') : t('还没答')) + (current ? ' · ' + t('刚答过这题') : ''))
+                          t('{0} · {1} points · {2}', t(QUESTION_TYPE_LABEL[q.type]), q.points,
+                            (done ? t('Answered') : t('Not answered')) + (current ? ' · ' + t('just answered this one') : ''))
                         }
                         className={
                           'flex h-6 min-w-6 items-center justify-center rounded border px-1 text-[11px] tabular-nums transition cursor-pointer ' +
@@ -458,20 +458,20 @@ export default function ExamWindow() {
                   type="button"
                   onClick={gotoPrev}
                   disabled={activeIdx <= 0}
-                  title={t('上一题')}
+                  title={t('Previous question')}
                   className="flex items-center gap-1 rounded border border-line bg-paper/60 px-2 py-1 text-[11.5px] font-medium text-ink-soft transition hover:bg-line/50 hover:text-ink disabled:opacity-30 disabled:hover:bg-transparent cursor-pointer"
                 >
                   <ChevronLeft size={12} />
-                  <span>{t('上一题')}</span>
+                  <span>{t('Previous question')}</span>
                 </button>
                 <button
                   type="button"
                   onClick={gotoNext}
                   disabled={activeIdx >= questions.length - 1}
-                  title={t('下一题')}
+                  title={t('Next question')}
                   className="flex items-center gap-1 rounded border border-line bg-paper/60 px-2 py-1 text-[11.5px] font-medium text-ink-soft transition hover:bg-line/50 hover:text-ink disabled:opacity-30 disabled:hover:bg-transparent cursor-pointer"
                 >
-                  <span>{t('下一题')}</span>
+                  <span>{t('Next question')}</span>
                   <ChevronRight size={12} />
                 </button>
               </div>
@@ -479,10 +479,10 @@ export default function ExamWindow() {
               <button
                 type="button"
                 onClick={() => setStripOpen((v) => !v)}
-                title={stripOpen ? t('收起题号条') : t('展开题号条')}
+                title={stripOpen ? t('Collapse the question strip') : t('Expand the question strip')}
                 className="flex items-center gap-1.5 rounded-full border border-line-strong/80 bg-paper/70 px-3 py-1 text-[11.5px] font-medium text-ink-strong shadow-2xs backdrop-blur transition hover:bg-paper hover:border-line cursor-pointer"
               >
-                <span>{t('答题卡')}</span>
+                <span>{t('Answer sheet')}</span>
                 <span className="text-[11px] text-ink-faint tabular-nums">({answeredCount}/{questions.length})</span>
                 <ChevronDown
                   size={11}
@@ -491,7 +491,7 @@ export default function ExamWindow() {
               </button>
 
               <div className="text-[11px] tabular-nums text-ink-faint">
-                <span>{t('已完成 {0}%', answeredPercent)}</span>
+                <span>{t('{0}% completed', answeredPercent)}</span>
               </div>
             </div>
           </footer>
@@ -505,7 +505,7 @@ export default function ExamWindow() {
 
       <ImageLightboxModal
         src={previewImage}
-        title={t('手写答卷原图预览')}
+        title={t('Handwritten answer photo preview')}
         onClose={() => setPreviewImage(null)}
       />
 
@@ -522,20 +522,20 @@ export default function ExamWindow() {
                 {confirm === 'submit' ? <Flag size={14} /> : <AlertTriangle size={14} />}
               </div>
               <h3 className="text-[14px] font-bold text-ink-strong">
-                {confirm === 'submit' ? t('现在交卷？') : t('放弃这次考试？')}
+                {confirm === 'submit' ? t('Submit now?') : t('Abandon this exam?')}
               </h3>
             </div>
 
             <div className="mt-2.5 text-[12px] leading-relaxed text-ink-soft">
               {confirm === 'submit' ? (
                 <>
-                  <p>{t('交卷后导师会判分并写错题讲解。')}</p>
+                  <p>{t('After submitting, the tutor grades it and writes explanations for mistakes.')}</p>
                   {handwrittenImages.length > 0 ? (
                     <div className="mt-2 flex items-start gap-1.5 rounded border border-seal/30 bg-seal/10 p-2 text-seal-deep text-[11.5px]">
                       <Camera size={13} className="mt-0.5 shrink-0 text-seal" />
                       <span>
                         {t(
-                          '已上传 {0} 份手写答卷照片。导师将根据手写内容审阅判分并裁切贴题，请自行检查确认作答完整。',
+                          'Uploaded {0} handwritten answer photos. The tutor will review, grade, and crop them onto questions; check that your answers are complete.',
                           handwrittenImages.length,
                         )}
                       </span>
@@ -543,18 +543,18 @@ export default function ExamWindow() {
                   ) : answeredCount < questions.length ? (
                     <div className="mt-2 flex items-start gap-1.5 rounded border border-amber-500/30 bg-amber-500/10 p-2 text-amber-800 dark:text-amber-300 text-[11.5px]">
                       <AlertTriangle size={13} className="mt-0.5 shrink-0" />
-                      <span>{t('还有 {0} 题没作答，它们会记 0 分。', questions.length - answeredCount)}</span>
+                      <span>{t('{0} question(s) are unanswered and will be scored 0.', questions.length - answeredCount)}</span>
                     </div>
                   ) : (
                     <div className="mt-2 flex items-center gap-1.5 rounded border border-emerald-500/30 bg-emerald-500/10 p-2 text-emerald-800 dark:text-emerald-300 text-[11.5px]">
                       <Check size={13} className="shrink-0" />
-                      <span>{t('所有题目均已完成作答。')}</span>
+                      <span>{t('All questions have been answered.')}</span>
                     </div>
                   )}
                 </>
               ) : (
                 <div className="rounded border border-red-500/30 bg-red-500/10 p-2.5 text-red-800 dark:text-red-300 text-[11.5px]">
-                  <p>{t('放弃会**直接记 0 分**，导师不会判分、也不会写错题讲解。这份卷子以后还能重考。')}</p>
+                  <p>{t('Abandoning records a **straight 0**; the tutor will not grade it or write explanations. You can retake this exam later.')}</p>
                 </div>
               )}
             </div>
@@ -565,7 +565,7 @@ export default function ExamWindow() {
                 onClick={() => setConfirm(null)}
                 className="rounded border border-line bg-paper/60 px-3 py-1.5 text-[11.5px] font-medium text-ink-soft transition hover:bg-line/60 hover:text-ink"
               >
-                {t('继续作答')}
+                {t('Keep answering')}
               </button>
               <button
                 type="button"
@@ -575,7 +575,7 @@ export default function ExamWindow() {
                   (confirm === 'submit' ? 'bg-seal hover:bg-seal-deep' : 'bg-red-600 hover:bg-red-700')
                 }
               >
-                {confirm === 'submit' ? t('确认交卷') : t('放弃并记 0 分')}
+                {confirm === 'submit' ? t('Confirm Submit') : t('Abandon and score 0')}
               </button>
             </div>
           </div>

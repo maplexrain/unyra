@@ -116,6 +116,14 @@ export interface AgentRunOptions {
    * continues, insertion happens only after a message is complete.
    */
   injections?: () => Promise<AgentInjection | null>
+  /**
+   * Parked-on-purpose check, asked at the same boundary as `signal.aborted`: before every hop.
+   *
+   * Used by handoff: the page is handed to the person and the run must **stop before the next step**
+   * instead of either blocking inside the tool call or burning turns while nobody is there. Ending
+   * here is a normal end of turn (no error, nothing cut off — the current hop already finished).
+   */
+  pauseRequested?: () => boolean
 }
 
 /** Insufficient server resources count as a transient fault: number of automatic retries allowed for an "empty result" */
@@ -126,15 +134,15 @@ const PACE_WINDOW_MS = 3000
 
 /** Explanation of non-normal finish reasons; stop / tool_calls / null mean normal */
 const ABNORMAL_REASON: Record<string, string> = {
-  length: '模型输出达到长度上限被截断',
-  content_filter: '内容触发安全策略被截断',
-  insufficient_system_resource: '服务端资源不足，输出被中断',
+  length: 'The model output hit the length limit and was truncated',
+  content_filter: 'The output was truncated by a content safety policy',
+  insufficient_system_resource: 'The server ran short of resources and the output was interrupted',
 }
 
 function describeReason(reason: string | null): string | null {
   if (!reason || reason === 'stop' || reason === 'tool_calls') return null
   const known = ABNORMAL_REASON[reason]
-  return known ? t(known) : t('生成提前结束（finish_reason={0}）', reason)
+  return known ? t(known) : t('Generation ended early (finish_reason={0})', reason)
 }
 
 /**
@@ -234,6 +242,11 @@ export async function runAgent(opts: AgentRunOptions): Promise<void> {
   try {
     for (;;) {
       if (signal?.aborted) {
+        onEvent({ type: 'done' })
+        return
+      }
+      // Handed the page to the person: stop before the next step rather than talk to nobody.
+      if (opts.pauseRequested?.()) {
         onEvent({ type: 'done' })
         return
       }
@@ -340,7 +353,7 @@ export async function runAgent(opts: AgentRunOptions): Promise<void> {
         } catch (err) {
           // The user clicked "stop": do not retry, hand off to the outermost layer to close as cancelled
           if (signal?.aborted) throw err
-          const why = err instanceof Error ? err.message : t('AI 请求失败')
+          const why = err instanceof Error ? err.message : t('The AI request failed')
           if (retriesUsed >= MAX_REQUEST_RETRIES || !isRetryable(err)) throw err
           retriesUsed++
           /*
@@ -353,7 +366,7 @@ export async function runAgent(opts: AgentRunOptions): Promise<void> {
             type: 'notice',
             level: 'info',
             message: t(
-              '请求失败：{0}，正在重试（第 {1}/{2} 次）…',
+              'The request failed: {0}; retrying (attempt {1}/{2})...',
               why,
               retriesUsed,
               MAX_REQUEST_RETRIES,
@@ -378,7 +391,7 @@ export async function runAgent(opts: AgentRunOptions): Promise<void> {
           onEvent({
             type: 'notice',
             level: 'info',
-            message: t('{0}，正在自动重试（第 {1} 次）…', abnormal, resourceRetries),
+            message: t('{0}; retrying automatically (attempt {1})...', abnormal, resourceRetries),
           })
           continue
         }
@@ -386,9 +399,9 @@ export async function runAgent(opts: AgentRunOptions): Promise<void> {
           type: 'notice',
           level: 'warn',
           message: t(
-            '{0}。本轮内容可能不完整{1}，可回复「继续」让我接着完成。',
+            '{0}. This turn may be incomplete{1}; reply "Continue" and I will pick it up from there.',
             abnormal,
-            result.toolCalls.length ? t('（未执行的工具调用已丢弃）') : '',
+            result.toolCalls.length ? t(' (pending tool calls were discarded)') : '',
           ),
         })
         onEvent({ type: 'done' })
@@ -540,12 +553,12 @@ export async function runAgent(opts: AgentRunOptions): Promise<void> {
       onEvent({ type: 'done' })
       return
     }
-    const why = err instanceof Error ? err.message : t('AI 请求失败')
+    const why = err instanceof Error ? err.message : t('The AI request failed')
     onEvent({
       type: 'error',
       // If retries were used, say how many: otherwise the user only sees the last error,
       // not knowing they already waited five rounds in vain (and whether to check the network or the Key)
-      message: retriesUsed > 0 ? t('已重试 {0} 次仍然失败：{1}', retriesUsed, why) : why,
+      message: retriesUsed > 0 ? t('Still failing after {0} retries: {1}', retriesUsed, why) : why,
     })
   }
 }

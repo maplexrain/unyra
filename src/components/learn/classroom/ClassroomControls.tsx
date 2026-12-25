@@ -58,7 +58,7 @@ export default function ClassroomControls({
         <button
           type="button"
           onClick={onPrevBeat}
-          title={t('上一节拍')}
+          title={t('Previous beat')}
           className="flex h-8 w-8 items-center justify-center rounded-lg text-ink-soft hover:bg-line/60 hover:text-ink transition cursor-pointer"
         >
           <SkipBack size={16} />
@@ -68,7 +68,7 @@ export default function ClassroomControls({
           <button
             type="button"
             onClick={onReplay}
-            title={t('重新开讲')}
+            title={t('Restart lesson')}
             className="flex h-8.5 w-8.5 items-center justify-center rounded-lg bg-seal text-white hover:bg-seal-deep shadow-xs transition cursor-pointer"
           >
             <RotateCcw size={16} />
@@ -77,7 +77,7 @@ export default function ClassroomControls({
           <button
             type="button"
             onClick={onTogglePlay}
-            title={isPlaying ? t('暂停 (空格)') : t('播放 (空格)')}
+            title={isPlaying ? t('Pause (Space)') : t('Play (Space)')}
             className="flex h-8.5 w-8.5 items-center justify-center rounded-lg bg-seal text-white hover:bg-seal-deep shadow-xs transition cursor-pointer"
           >
             {isPlaying ? <Pause size={17} /> : <Play size={17} className="ml-0.5" />}
@@ -87,7 +87,7 @@ export default function ClassroomControls({
         <button
           type="button"
           onClick={onNextBeat}
-          title={t('下一节拍')}
+          title={t('Next beat')}
           className="flex h-8 w-8 items-center justify-center rounded-lg text-ink-soft hover:bg-line/60 hover:text-ink transition cursor-pointer"
         >
           <SkipForward size={16} />
@@ -96,12 +96,12 @@ export default function ClassroomControls({
         {/* Status indicator caption */}
         <div className="ml-2 text-[12px] font-mono text-ink-faint">
           {status === 'playing'
-            ? t('正在演播...')
+            ? t('Playing...')
             : status === 'paused'
-            ? t('已暂停')
+            ? t('Paused')
             : status === 'ended'
-            ? t('演播完毕')
-            : t('就绪')}
+            ? t('Finished')
+            : t('Ready')}
         </div>
       </div>
 
@@ -113,8 +113,8 @@ export default function ClassroomControls({
           trigger={
             <button
               type="button"
-              title={t('播放速度')}
-              aria-label={t('播放速度')}
+              title={t('Playback speed')}
+              aria-label={t('Playback speed')}
               className="flex h-8 items-center gap-1.5 px-2.5 rounded-lg border border-line/40 text-[12px] font-semibold text-ink-soft hover:bg-line/50 hover:text-ink transition cursor-pointer"
             >
               <Gauge size={14} />
@@ -157,7 +157,7 @@ export default function ClassroomControls({
         <button
           type="button"
           onClick={onToggleFullscreen}
-          title={isFullscreen ? t('退出全屏') : t('全屏呈现')}
+          title={isFullscreen ? t('Exit fullscreen') : t('Fullscreen')}
           className="flex h-8 w-8 items-center justify-center rounded-lg border border-line/40 text-ink-soft hover:bg-line/50 hover:text-ink transition cursor-pointer"
         >
           {isFullscreen ? <Minimize size={15} /> : <Maximize size={15} />}

@@ -48,27 +48,27 @@ Hard constraints (same standard as the classroom workflow):
 
 ## Example
 
-<lesson version="1" id="course_demo" title="极限的定义">
-  <scene id="s1" title="开场">
+<lesson version="1" id="course_demo" title="Definition of a limit">
+  <scene id="s1" title="Opening">
     <board><![CDATA[
       <div id="stage">
-        <div id="cover" data-hidden>无限接近，是什么意思？</div>
+        <div id="cover" data-hidden>What does approaching ever closer mean?</div>
       </div>
     ]]></board>
     <actions>
       <visual verb="appear" target="cover"/>
       <wait duration="600"/>
-      <speak>先看一个反直觉的例子</speak>
+      <speak>Start with a counterintuitive example.</speak>
     </actions>
   </scene>
-  <scene id="s2" title="收束">
+  <scene id="s2" title="Wrap-up">
     <board><![CDATA[
-      <div id="stage"><div id="end" data-hidden>极限描述的是趋势，不是终点</div></div>
+      <div id="stage"><div id="end" data-hidden>A limit describes a trend, not an endpoint.</div></div>
     ]]></board>
     <actions>
       <visual verb="appear" target="end"/>
       <wait duration="500"/>
-      <speak>本次课堂到这里，我们下次见</speak>
+      <speak>That's all for this lesson; see you next time.</speak>
     </actions>
   </scene>
 </lesson>

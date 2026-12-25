@@ -114,7 +114,7 @@ export function useOpenBookMatch({
       setAnswer(question, { ...draft, value: [], text: '' }, false)
       showError(
         questionId,
-        t('「{0}」和这道题的空不匹配，已清空。再点资料里的高亮原文，或双击空手动填写。', values[0]),
+        t('"{0}" does not match this blank and was cleared. Click the highlighted text again, or double-click the blank to type.', values[0]),
       )
       return false
     },
@@ -134,7 +134,7 @@ export function useOpenBookMatch({
       if (!values.length) return
       const target = activeId
       if (!target) {
-        showNotice(t('先点题目里的空，再点资料里的高亮原文。'))
+        showNotice(t('Click a blank in the question first, then click the highlighted text in the material.'))
         return
       }
       commit(target, values)

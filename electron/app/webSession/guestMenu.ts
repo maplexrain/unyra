@@ -57,22 +57,22 @@ const ACTIONS = new Set<string>([
 
 function labels(): GuestMenuLabels {
   return {
-    translateSelection: t('翻译选中文本'),
-    mark: t('标记'),
-    note: t('注解'),
-    learn: t('了解'),
-    fastSelection: t('极速翻译（免费公用）'),
-    aiSelection: t('AI 深度翻译'),
-    copy: t('复制'),
-    paste: t('粘贴'),
-    translatePage: t('整页双语翻译'),
-    fastPage: t('极速双语翻译（免费公用）'),
-    aiPage: t('AI 深度双语翻译'),
-    toggleBilingual: t('隐藏 / 显示双语对照'),
-    clearPage: t('清除网页译文'),
-    reload: t('刷新'),
-    makeNode: t('生成节点'),
-    inspect: t('检查元素'),
+    translateSelection: t('Translate selection'),
+    mark: t('Highlight'),
+    note: t('Annotate'),
+    learn: t('Explain'),
+    fastSelection: t('Fast translation (free shared)'),
+    aiSelection: t('AI deep translation'),
+    copy: t('Copy'),
+    paste: t('Paste'),
+    translatePage: t('Bilingual page translation'),
+    fastPage: t('Fast bilingual translation (free shared)'),
+    aiPage: t('AI deep bilingual translation'),
+    toggleBilingual: t('Hide / show bilingual view'),
+    clearPage: t('Clear page translation'),
+    reload: t('Refresh'),
+    makeNode: t('Create node'),
+    inspect: t('Inspect element'),
   }
 }
 

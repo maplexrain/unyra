@@ -16,6 +16,7 @@ import { ASSET_IMAGE_EXT, ASSETS_DIR, assetRelOf, assetUrl } from './assets'
 import { getAppearance, setAppearance } from '../lib/appearance'
 import { presetSrcOf, type CustomBackgroundConfig } from '../lib/customBackground'
 import { listUserDir, readUserImage, removeUserPath, writeUserImage } from '../lib/storage'
+import { t } from '../i18n'
 
 /** Prefix of generated file names; used to recognize them when sweeping orphan files (see reconcileBackgroundAssets) */
 export const BG_FILE_PREFIX = 'bg-'
@@ -53,9 +54,9 @@ function readAsDataUrl(file: File): Promise<string> {
     const reader = new FileReader()
     reader.onload = () => {
       if (typeof reader.result === 'string') resolve(reader.result)
-      else reject(new Error('图片读取失败'))
+      else reject(new Error(t('Image failed to load')))
     }
-    reader.onerror = () => reject(new Error('图片读取失败'))
+    reader.onerror = () => reject(new Error(t('Image failed to load')))
     reader.readAsDataURL(file)
   })
 }
@@ -64,7 +65,7 @@ async function loadImage(dataUrl: string): Promise<HTMLImageElement> {
   const img = new Image()
   await new Promise<void>((resolve, reject) => {
     img.onload = () => resolve()
-    img.onerror = () => reject(new Error('图片读取失败'))
+    img.onerror = () => reject(new Error(t('Image failed to load')))
     img.src = dataUrl
   })
   return img
@@ -81,7 +82,7 @@ async function shrinkToFit(dataUrl: string): Promise<string> {
   canvas.width = w
   canvas.height = h
   const ctx = canvas.getContext('2d')
-  if (!ctx) throw new Error('当前浏览器不支持处理图片')
+  if (!ctx) throw new Error(t('The current browser does not support processing images'))
   ctx.fillStyle = '#ffffff'
   ctx.fillRect(0, 0, w, h)
   ctx.drawImage(img, 0, 0, w, h)
@@ -90,7 +91,7 @@ async function shrinkToFit(dataUrl: string): Promise<string> {
     const jpeg = canvas.toDataURL('image/jpeg', q)
     if (jpeg.length <= DIRECT_MAX_BYTES * 1.4) return jpeg
   }
-  throw new Error('图片过大，请换一张更小的图片')
+  throw new Error(t('Image is too large; please choose a smaller one'))
 }
 
 /** Land a chunk of image bytes under assets/, return its `asset:` address; null if it cannot be written */
@@ -116,9 +117,9 @@ async function storeImage(dataUrl: string): Promise<string | null> {
  * failure (the caller prompts the user).
  */
 export async function saveBackgroundImage(file: File): Promise<string> {
-  if (!file.type.startsWith('image/')) throw new Error('请选择图片格式文件')
+  if (!file.type.startsWith('image/')) throw new Error(t('Please choose an image file'))
   const url = await storeImage(await readAsDataUrl(file))
-  if (!url) throw new Error('背景图保存失败')
+  if (!url) throw new Error(t('Background image save failed'))
   return url
 }
 

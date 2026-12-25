@@ -60,7 +60,7 @@ describe('webLogs：清单折叠与过滤', () => {
     expect(v.lines).toHaveLength(3)
     expect(v.lines[0]).toBe('[n4] GET https://api.x.com/feed?cursor=2&limit=20 → 200 · 82KB ×2')
     expect(v.lines[1]).toBe('[n6] POST https://api.x.com/like → 429')
-    expect(v.lines[2]).toBe('[static] 静态资源 ×1（已折叠，不看）')
+    expect(v.lines[2]).toBe('[static] static assets ×1 (folded, hidden)')
     expect(v.totalNetwork).toBe(4)
   })
 
@@ -108,7 +108,7 @@ describe('webLogs：清单折叠与过滤', () => {
     expect(queryWebLogs(buf, { kind: 'network' }).lines).toEqual([
       '[n2] GET https://api.x.com/SearchTimeline?query=AI → 200 · 64KB',
       '[n3] POST https://api.x.com/like → 429',
-      '[static] 静态资源 ×1（已折叠，不看）',
+      '[static] static assets ×1 (folded, hidden)',
     ])
     // only:'api' narrows by type only (XHR/Fetch, including their failures — a 429 is still an API call)
     expect(queryWebLogs(buf, { kind: 'network', only: 'api' }).lines).toEqual([

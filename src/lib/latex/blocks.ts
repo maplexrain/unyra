@@ -24,30 +24,31 @@ import {
   skipWhitespace,
 } from './scanner'
 import { renderTable } from './table'
+import { t } from '../../i18n'
 
 /** Section commands; the subscript is the level (part coarsest, subparagraph finest) */
 const HEADING_NAMES = ['part', 'chapter', 'section', 'subsection', 'subsubsection', 'paragraph', 'subparagraph'] as const
 
-/** Theorem-like environment → Chinese name. Unlisted environments are treated as ordinary containers, not forced to a name */
+/** Theorem-like environment → English label (env names are parse keys; values are pure render labels) */
 const THEOREM_LABELS: Record<string, string> = {
-  theorem: '定理',
-  thm: '定理',
-  lemma: '引理',
-  proposition: '命题',
-  corollary: '推论',
-  definition: '定义',
-  defn: '定义',
-  example: '例',
-  exercise: '习题',
-  problem: '问题',
-  solution: '解答',
-  remark: '注',
-  note: '说明',
-  claim: '断言',
-  assumption: '假设',
-  conclusion: '结论',
-  conjecture: '猜想',
-  axiom: '公理',
+  theorem: 'Theorem',
+  thm: 'Theorem',
+  lemma: 'Lemma',
+  proposition: 'Proposition',
+  corollary: 'Corollary',
+  definition: 'Definition',
+  defn: 'Definition',
+  example: 'Example (theorem)',
+  exercise: 'Exercise',
+  problem: 'Problem',
+  solution: 'Solution',
+  remark: 'Remark',
+  note: 'Note (remark)',
+  claim: 'Claim',
+  assumption: 'Assumption',
+  conclusion: 'Conclusion',
+  conjecture: 'Conjecture',
+  axiom: 'Axiom',
 }
 
 /** Numbered theorem-like environments (proof and similar are unnumbered) */
@@ -242,7 +243,7 @@ function renderBlockCommand(name: string, src: string, from: number, ctx: Ctx): 
       const group = readGroup(src, skipWhitespace(src, from))
       if (!group) return null
       return {
-        html: `<p class="latex-include my-2 text-[12px] text-ink-faint">（此处引用 <code class="font-mono">${escapeHtml(group.value.trim())}</code>，内置阅读不展开子文件）</p>`,
+        html: `<p class="latex-include my-2 text-[12px] text-ink-faint">${t('(Referenced in {0}; the built-in reader does not expand subfiles)', `<code class="font-mono">${escapeHtml(group.value.trim())}</code>`)}</p>`,
         end: group.end,
       }
     }
@@ -308,7 +309,7 @@ function pendingHeadingNumber(name: string, ctx: Ctx): string {
   ctx.counters[level]++
   for (let i = level + 1; i < ctx.counters.length; i++) ctx.counters[i] = 0
   if (level === 0) return ''
-  if (level === 1) return ctx.appendix ? letterOf(ctx.counters[1]) : `第 ${ctx.counters[1]} 章`
+  if (level === 1) return ctx.appendix ? letterOf(ctx.counters[1]) : t('Chapter {0}', ctx.counters[1])
   if (level === 2) {
     if (ctx.appendix) return `${letterOf(ctx.counters[1])}.${ctx.counters[2]}`
     return ctx.hasChapter ? `${ctx.counters[1]}.${ctx.counters[2]}` : `${ctx.counters[2]}`
@@ -405,13 +406,13 @@ function renderEnvironment(name: string, option: string, inner: string, ctx: Ctx
     case 'flushright':
       return `<div class="latex-flushright my-3 text-right">${renderBlocks(inner, ctx)}</div>`
     case 'abstract':
-      return renderTheorem('abstract', option, inner, ctx, '摘要')
+      return renderTheorem('abstract', option, inner, ctx, 'Abstract')
     case 'proof':
       return renderProof(inner, ctx)
     case 'thebibliography':
       return renderBibliography(inner, ctx)
     case 'tikzpicture':
-      return '<p class="latex-unsupported my-3 text-[12px] text-ink-faint">（TikZ 绘图未渲染）</p>'
+      return `<p class="latex-unsupported my-3 text-[12px] text-ink-faint">${t('(TikZ drawing is not rendered)')}</p>`
     case 'comment':
       return ''
     default:
@@ -510,7 +511,7 @@ function renderFloat(kind: 'figure' | 'table', inner: string, ctx: Ctx): string 
     }
   }
   const number = kind === 'figure' ? ++ctx.figures : ++ctx.tables
-  const labelName = kind === 'figure' ? '图' : '表'
+  const labelName = kind === 'figure' ? t('Figure') : t('Table')
   const captionHtml = caption
     ? `<figcaption class="latex-caption mt-2.5 text-center text-[12px] leading-relaxed text-ink-faint"><span class="font-semibold text-ink-soft">${labelName} ${number}</span><span class="mx-1.5 text-ink-faint/70">·</span>${renderInline(caption, ctx)}</figcaption>`
     : ''
@@ -525,13 +526,13 @@ function renderTheorem(name: string, option: string, inner: string, ctx: Ctx, la
     ctx.theoremCounters.set(name, next)
     number = String(next)
   }
-  const head = `${label}${number ? ' ' + number : ''}${option ? `<span class="ml-1 font-normal text-ink-soft">（${renderInline(option, ctx)}）</span>` : ''}`
+  const head = `${t(label)}${number ? ' ' + number : ''}${option ? `<span class="ml-1 font-normal text-ink-soft">（${renderInline(option, ctx)}）</span>` : ''}`
   const envClass = name === 'theorem' ? 'latex-theorem' : `latex-theorem latex-${name}`
   return `<div class="${envClass} my-3 rounded-md border-l-[3px] border-seal/45 bg-line/20 px-3.5 py-2.5"><div class="latex-theorem-head mb-1 text-[12.5px] font-bold text-ink-strong">${head}</div><div class="latex-theorem-body text-[13px] leading-[1.9] text-ink [&>p]:my-1.5 [&>p:first-child]:mt-0 [&>p:last-child]:mb-0">${renderBlocks(inner, ctx)}</div></div>`
 }
 
 function renderProof(inner: string, ctx: Ctx): string {
-  return `<div class="latex-proof my-3 text-[13px] leading-[1.9] text-ink"><span class="latex-proof-head font-semibold italic text-ink-soft">证明</span><span class="mx-1 text-ink-faint">.</span>${renderBlocks(inner, ctx)}<div class="latex-qed mt-0.5 text-right text-ink-faint">∎</div></div>`
+  return `<div class="latex-proof my-3 text-[13px] leading-[1.9] text-ink"><span class="latex-proof-head font-semibold italic text-ink-soft">${t('Proof')}</span><span class="mx-1 text-ink-faint">.</span>${renderBlocks(inner, ctx)}<div class="latex-qed mt-0.5 text-right text-ink-faint">∎</div></div>`
 }
 
 function renderBibliography(inner: string, ctx: Ctx): string {
@@ -563,5 +564,5 @@ function renderBibliography(inner: string, ctx: Ctx): string {
     i++
   }
   if (!items.length) return ''
-  return `<section class="latex-bib my-5 border-t border-line/60 pt-3"><h3 class="latex-bib-title mb-2 text-[13px] font-bold text-ink-strong">参考文献</h3><ol class="list-none" style="list-style:none;padding-left:0">${items.join('')}</ol></section>`
+  return `<section class="latex-bib my-5 border-t border-line/60 pt-3"><h3 class="latex-bib-title mb-2 text-[13px] font-bold text-ink-strong">${t('References')}</h3><ol class="list-none" style="list-style:none;padding-left:0">${items.join('')}</ol></section>`
 }

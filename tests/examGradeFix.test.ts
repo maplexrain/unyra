@@ -23,11 +23,11 @@ describe('客观题判分容错与归一化 (normalizeOptionToken & gradeObjecti
     ],
   }
 
-  it('normalizeOptionToken 支持标准 id、带点/顿号/冒号前缀与文本全文', () => {
+  it('normalizeOptionToken 支持标准 id、点/括号/冒号前缀与文本全文', () => {
     expect(normalizeOptionToken('A', singleQ)).toBe('A')
     expect(normalizeOptionToken('a', singleQ)).toBe('A')
     expect(normalizeOptionToken('A. 介词', singleQ)).toBe('A')
-    expect(normalizeOptionToken('A、介词', singleQ)).toBe('A')
+    expect(normalizeOptionToken('A) 介词', singleQ)).toBe('A')
     expect(normalizeOptionToken('A: 介词', singleQ)).toBe('A')
     expect(normalizeOptionToken('A 介词', singleQ)).toBe('A')
     expect(normalizeOptionToken('介词', singleQ)).toBe('A')
@@ -72,10 +72,10 @@ describe('客观题判分容错与归一化 (normalizeOptionToken & gradeObjecti
       answer: ['true'],
     }
     expect(gradeObjective(tfQ, { questionId: 'qtf', value: ['true'] })).toBe(true)
-    expect(gradeObjective(tfQ, { questionId: 'qtf', value: ['对'] })).toBe(true)
-    expect(gradeObjective(tfQ, { questionId: 'qtf', value: ['正确'] })).toBe(true)
+    expect(gradeObjective(tfQ, { questionId: 'qtf', value: ['yes'] })).toBe(true)
+    expect(gradeObjective(tfQ, { questionId: 'qtf', value: ['y'] })).toBe(true)
     expect(gradeObjective(tfQ, { questionId: 'qtf', value: ['false'] })).toBe(false)
-    expect(gradeObjective(tfQ, { questionId: 'qtf', value: ['错'] })).toBe(false)
+    expect(gradeObjective(tfQ, { questionId: 'qtf', value: ['no'] })).toBe(false)
   })
 })
 

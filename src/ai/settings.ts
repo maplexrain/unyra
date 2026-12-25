@@ -467,9 +467,9 @@ export function newCustomProvider(opts: {
 }
 
 const COMPAT_LABEL_FALLBACK: Record<ProviderProtocol, string> = {
-  openai: 'OpenAI 兼容服务',
-  anthropic: 'Anthropic 兼容服务',
-  responses: 'Responses 兼容服务',
+  openai: 'OpenAI-compatible service',
+  anthropic: 'Anthropic-compatible service',
+  responses: 'Responses-compatible service',
   commandcode: 'Command Code',
 }
 
@@ -512,7 +512,7 @@ const COMPAT_META_BASE: Record<ProviderProtocol, string> = {
 export function labelOf(c: ProviderConfig): string {
   const custom = c.label.trim()
   if (custom) return custom
-  return presetOf(c.id)?.label ?? (isCustomConfig(c) ? '自定义' : c.id)
+  return presetOf(c.id)?.label ?? (isCustomConfig(c) ? 'Custom' : c.id)
 }
 
 /**
@@ -838,12 +838,12 @@ export function supportsImage(settings: AiSettings = loadAiSettings()): boolean 
 /** Display name of the global provider; give a neutral phrase when no provider is configured yet */
 export const activeLabel = (settings: AiSettings = loadAiSettings()): string => {
   const p = globalProvider(settings)
-  return p ? labelOf(p) : '未配置提供商'
+  return p ? labelOf(p) : 'No provider configured'
 }
 
 /** One-line 'provider · model' summary, for the selector in the agent bar */
 export function globalSummary(settings: AiSettings = loadAiSettings()): string {
-  return `${activeLabel(settings)} · ${globalModel(settings) || '未选模型'}`
+  return `${activeLabel(settings)} · ${globalModel(settings) || 'no model'}`
 }
 
 /**
@@ -866,7 +866,7 @@ export function resolveProvider(
 
 /** Resolve one provider config into a request-ready form (shared by resolveProvider and the global override path) */
 function resolveProviderConfig(cfg: ProviderConfig | undefined): ResolvedProvider {
-  if (!cfg) throw new AiRequestError('尚未配置任何 AI 提供商，请先在设置里创建')
+  if (!cfg) throw new AiRequestError('No AI provider configured yet; create one in Settings first')
   const preset = isCustomConfig(cfg) ? undefined : presetOf(cfg.id)
   const quirks = preset?.quirks || cfg.quirks ? { ...preset?.quirks, ...cfg.quirks } : undefined
   const effortMap = preset?.effortMap || cfg.effortMap ? { ...preset?.effortMap, ...cfg.effortMap } : undefined

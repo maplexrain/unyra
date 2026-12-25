@@ -179,18 +179,18 @@ export default function WebToolbar({
 
   return (
     <div className="relative flex shrink-0 items-center gap-0.5 border-b border-line px-1.5 py-1">
-      <button type="button" title={t('后退')} aria-label={t('后退')} disabled={!m?.canBack} onClick={onBack} className={BTN}>
+      <button type="button" title={t('Back')} aria-label={t('Back')} disabled={!m?.canBack} onClick={onBack} className={BTN}>
         <ArrowLeft size={14} />
       </button>
-      <button type="button" title={t('前进')} aria-label={t('前进')} disabled={!m?.canFwd} onClick={onForward} className={BTN}>
+      <button type="button" title={t('Forward')} aria-label={t('Forward')} disabled={!m?.canFwd} onClick={onForward} className={BTN}>
         <ArrowRight size={14} />
       </button>
       {loading ? (
-        <button type="button" title={t('停止加载')} aria-label={t('停止加载')} onClick={onStop} className={BTN}>
+        <button type="button" title={t('Stop loading')} aria-label={t('Stop loading')} onClick={onStop} className={BTN}>
           <X size={14} />
         </button>
       ) : (
-        <button type="button" title={t('刷新')} aria-label={t('刷新')} onClick={onReload} className={BTN}>
+        <button type="button" title={t('Reload')} aria-label={t('Reload')} onClick={onReload} className={BTN}>
           <RotateCw size={13} />
         </button>
       )}
@@ -245,7 +245,7 @@ export default function WebToolbar({
               if (target) onAddress(target)
             }
           }}
-          placeholder={t('搜索或输入网址')}
+          placeholder={t('Search or enter address')}
           className="h-7 w-full rounded-md border border-line bg-paper/60 px-2.5 text-[12px] text-ink outline-none transition placeholder:text-ink-faint focus:border-seal/60"
         />
 
@@ -253,8 +253,8 @@ export default function WebToolbar({
         {openSuggestions && suggestions.length > 0 && (
           <div className="absolute left-0 right-0 top-full z-50 mt-1 max-h-72 overflow-y-auto rounded-xl border border-line-strong/60 bg-card p-1 shadow-[0_12px_28px_rgba(31,27,23,0.18)]">
             <div className="flex items-center justify-between px-2 py-1 text-[10px] font-medium text-ink-faint">
-              <span>{t('历史访问记录')}</span>
-              <span>{t('↑↓ 键切换 · 回车打开')}</span>
+              <span>{t('Browsing history')}</span>
+              <span>{t('↑↓ to navigate · Enter to open')}</span>
             </div>
             {suggestions.map((item, idx) => {
               const isSelected = idx === selectedIndex
@@ -288,12 +288,12 @@ export default function WebToolbar({
                   </div>
                   {item.visitCount > 1 && (
                     <span className="shrink-0 rounded bg-line/60 px-1 py-0.2 text-[9.5px] text-ink-faint">
-                      {t('{0}次', item.visitCount)}
+                      {t('{0} times', item.visitCount)}
                     </span>
                   )}
                   <button
                     type="button"
-                    title={t('删除此条历史')}
+                    title={t('Delete this history entry')}
                     onClick={(e) => removeSuggestion(e, item.url)}
                     className="flex h-5 w-5 shrink-0 items-center justify-center rounded text-ink-faint opacity-0 group-hover:opacity-100 hover:bg-line hover:text-ink transition"
                   >
@@ -310,8 +310,8 @@ export default function WebToolbar({
       <div ref={translateMenuRef} className="relative">
         <button
           type="button"
-          title={translating ? t('正在翻译中...') : t('双语翻译')}
-          aria-label={t('双语翻译')}
+          title={translating ? t('Translating...') : t('Bilingual translation')}
+          aria-label={t('Bilingual translation')}
           disabled={!url || translating}
           onClick={() => setOpenTranslateMenu((v) => !v)}
           className={BTN}
@@ -329,7 +329,7 @@ export default function WebToolbar({
               className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-ink hover:bg-line/50 transition cursor-pointer"
             >
               <Bot size={14} className="text-seal shrink-0" />
-              <span>{t('AI 深度双语翻译')}</span>
+              <span>{t('AI deep bilingual translation')}</span>
             </button>
             <button
               type="button"
@@ -340,7 +340,7 @@ export default function WebToolbar({
               className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-ink hover:bg-line/50 transition cursor-pointer"
             >
               <Zap size={14} className="text-amber-500 shrink-0" />
-              <span>{t('极速双语翻译（免费）')}</span>
+              <span>{t('Fast bilingual translation (free)')}</span>
             </button>
             <div className="my-1 border-t border-line/60" />
             {isObserving && (
@@ -353,7 +353,7 @@ export default function WebToolbar({
                 className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-seal hover:bg-seal/10 transition cursor-pointer font-medium"
               >
                 <span className="inline-block h-2 w-2 rounded-full bg-emerald-500 animate-pulse shrink-0" />
-                <span>{t('动态监听中（点击停止）')}</span>
+                <span>{t('Observing changes (click to stop)')}</span>
               </button>
             )}
             <button
@@ -365,7 +365,7 @@ export default function WebToolbar({
               className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-ink-soft hover:bg-line/50 hover:text-ink transition cursor-pointer"
             >
               <Eye size={14} className="text-ink-soft shrink-0" />
-              <span>{t('隐藏 / 显示双语对照')}</span>
+              <span>{t('Hide / show bilingual view')}</span>
             </button>
             <button
               type="button"
@@ -376,7 +376,7 @@ export default function WebToolbar({
               className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-danger hover:bg-danger/10 transition cursor-pointer"
             >
               <Trash2 size={14} className="text-danger shrink-0" />
-              <span>{t('清除网页译文')}</span>
+              <span>{t('Clear page translation')}</span>
             </button>
           </div>
         )}
@@ -386,8 +386,8 @@ export default function WebToolbar({
       <div ref={pureMenuRef} className="relative">
         <button
           type="button"
-          title={pureMode ? t('纯净阅读（已开启）') : t('原网页阅读')}
-          aria-label={t('纯净阅读')}
+          title={pureMode ? t('Reader mode (on)') : t('Original page view')}
+          aria-label={t('Reader mode')}
           disabled={!url}
           onClick={() => setOpenPureMenu((v) => !v)}
           className={`${BTN} ${pureMode ? 'text-seal font-semibold' : ''}`}
@@ -400,7 +400,7 @@ export default function WebToolbar({
             <div className="flex items-center justify-between pb-2 border-b border-line/60">
               <div className="flex items-center gap-1.5">
                 <Sparkles size={14} className={pureMode ? 'text-seal' : 'text-ink-soft'} />
-                <span className="font-semibold text-ink-strong">{t('纯净阅读模式')}</span>
+                <span className="font-semibold text-ink-strong">{t('Zen reading mode')}</span>
               </div>
               <button
                 type="button"
@@ -409,7 +409,7 @@ export default function WebToolbar({
                   pureMode ? 'bg-seal text-white shadow-xs' : 'bg-line text-ink-soft hover:bg-line-strong hover:text-ink'
                 }`}
               >
-                {pureMode ? t('已开启') : t('已关闭')}
+                {pureMode ? t('On') : t('Off')}
               </button>
             </div>
 
@@ -425,7 +425,7 @@ export default function WebToolbar({
                 }`}
               >
                 <ListFilter size={12} />
-                <span>{t('白名单 (仅显示)')}</span>
+                <span>{t('Whitelist (show only)')}</span>
                 {curWhitelist.length > 0 && (
                   <span className="ml-0.5 rounded-full bg-seal/15 px-1.5 text-[9.5px] font-bold text-seal">
                     {curWhitelist.length}
@@ -442,7 +442,7 @@ export default function WebToolbar({
                 }`}
               >
                 <EyeOff size={12} />
-                <span>{t('黑名单 (隐藏)')}</span>
+                <span>{t('Blacklist (hide)')}</span>
                 {curBlacklist.length > 0 && (
                   <span className="ml-0.5 rounded-full bg-danger/15 px-1.5 text-[9.5px] font-bold text-danger">
                     {curBlacklist.length}
@@ -454,15 +454,15 @@ export default function WebToolbar({
             {/* Helper note */}
             <div className="mt-1.5 text-[10.5px] text-ink-faint leading-normal">
               {filterTab === 'whitelist'
-                ? t('仅保留所选元素显示；若列表为空则显示全文（仅执行黑名单过滤）')
-                : t('在页面中隐藏所选元素（消除广告、侧边栏、页眉等干扰）')}
+                ? t('Show only selected elements; if empty show full page (blacklist filtering still applies)')
+                : t('Hide selected elements (remove ads, sidebars, headers, etc.)')}
             </div>
 
             {/* Selector list */}
             <div className="mt-2 max-h-32 overflow-y-auto rounded-lg border border-line/60 bg-line/10 p-1.5 space-y-1">
               {(filterTab === 'whitelist' ? curWhitelist : curBlacklist).length === 0 ? (
                 <div className="py-2 text-center text-[11px] text-ink-faint">
-                  {filterTab === 'whitelist' ? t('暂无白名单（显示全文）') : t('暂无黑名单项')}
+                  {filterTab === 'whitelist' ? t('No whitelist entries (show full page)') : t('No blacklist entries')}
                 </div>
               ) : (
                 (filterTab === 'whitelist' ? curWhitelist : curBlacklist).map((sel) => (
@@ -478,7 +478,7 @@ export default function WebToolbar({
                           ? handleRemoveWhitelistItem(sel)
                           : handleRemoveBlacklistItem(sel)
                       }
-                      title={t('删除此项')}
+                      title={t('Delete this item')}
                       className="text-ink-faint hover:text-red-500 transition cursor-pointer shrink-0"
                     >
                       <X size={12} />
@@ -506,7 +506,7 @@ export default function WebToolbar({
                 className="shrink-0 flex items-center gap-1 rounded-md bg-line px-2 py-1 text-[11px] font-medium text-ink-soft hover:bg-line-strong hover:text-ink transition cursor-pointer"
               >
                 <Plus size={11} />
-                <span>{t('添加')}</span>
+                <span>{t('Add')}</span>
               </button>
             </div>
 
@@ -526,8 +526,8 @@ export default function WebToolbar({
               <Crosshair size={13} />
               <span>
                 {filterTab === 'whitelist'
-                  ? t('检查元素拾取加入白名单')
-                  : t('检查元素拾取加入黑名单')}
+                  ? t('Inspect/pick element to add to whitelist')
+                  : t('Inspect/pick element to add to blacklist')}
               </span>
             </button>
           </div>
@@ -541,8 +541,8 @@ export default function WebToolbar({
       */}
       <button
         type="button"
-        title={favorited ? t('取消收藏') : t('收藏此页')}
-        aria-label={favorited ? t('取消收藏') : t('收藏此页')}
+        title={favorited ? t('Unfavorite') : t('Favorite this page')}
+        aria-label={favorited ? t('Unfavorite') : t('Favorite this page')}
         disabled={!url}
         onClick={onToggleFavorite}
         className={BTN}
@@ -551,8 +551,8 @@ export default function WebToolbar({
       </button>
       <button
         type="button"
-        title={t('在系统浏览器打开')}
-        aria-label={t('在系统浏览器打开')}
+        title={t('Open in system browser')}
+        aria-label={t('Open in system browser')}
         disabled={!url}
         onClick={() => {
           void openExternalLink(url)

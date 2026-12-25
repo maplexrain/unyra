@@ -11,7 +11,7 @@ interface Props {
   onClose: () => void
 }
 
-export default function ImageLightboxModal({ src, title = t('手写答案预览'), onClose }: Props) {
+export default function ImageLightboxModal({ src, title = t('Handwritten answer preview'), onClose }: Props) {
   const [rotation, setRotation] = useState(0)
 
   useEscapeKey(() => {
@@ -32,11 +32,11 @@ export default function ImageLightboxModal({ src, title = t('手写答案预览'
             <button
               type="button"
               onClick={() => setRotation((r) => (r + 90) % 360)}
-              title={t('顺时针旋转 90°')}
+              title={t('Rotate 90° clockwise')}
               className="flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-medium text-ink-soft hover:bg-line/60 hover:text-ink transition cursor-pointer"
             >
               <RotateCw size={13} />
-              <span>{rotation !== 0 ? `${rotation}°` : t('旋转')}</span>
+              <span>{rotation !== 0 ? `${rotation}°` : t('Rotate')}</span>
             </button>
             <button
               type="button"

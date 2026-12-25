@@ -5,12 +5,21 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
   type CSSProperties,
 } from 'react'
 import type { AgentPart, Conversation, MessageImage, MessageUsage, PendingFile, PendingImage, WorkSession } from '../../agent/types'
 import type { AskAnswers, AskFormPayload } from '../../agent/tools'
 import type { QueuedMessage, SendOutcome } from '../../learn/agentQueue'
+import type { AgentTeamMode } from '../learn/agent-team/conversationList'
 import StrategyPicker from './StrategyPicker'
+import { buildAgentSettingsMessage, scrollToAgentSettingsMessage, REVEAL_MS } from './panel/agentSettingsMessage'
+import {
+  embeddedWebPagesSnapshot,
+  subscribeEmbeddedWebPages,
+} from '../../learn/web/embeddedWebPages'
+import { pinLiveWebPages } from '../../learn/web/webPageMessages'
+import { browserControlVersion, subscribeBrowserControl } from '../../learn/web/browserControl'
 import { ImageLightbox, PendingLightbox } from './panel/Images'
 import { MsgRail } from './panel/MsgRail'
 import type { MsgAnchor } from './panel/types'
@@ -93,7 +102,7 @@ interface Props {
   queue: QueuedMessage[]
   onQueueDrop: (id: string) => void
   onQueueSendNow: (id: string) => void
-  /** Open the super-mentor's own settings tab (not the global settings one); the strategy entry uses it too */
+  /** Open this agent's own settings bubble in the message list (not the global settings one); the strategy entry uses it too */
   onOpenAgentSettings: () => void
   /** Hint line (image unsuitable, model does not accept image input, etc.) */
   onNotice: (message: string) => void
@@ -161,7 +170,17 @@ interface Props {
   onDeleteWork?: (workId: string) => void
   /** Open file attachments in a tab when clicked */
   onOpenFile?: (pathOrRel: string, title?: string) => void
+  /** Open an embedded web page (agent-browser bubble) in the document-area tab */
+  onOpenWebPage?: (url: string) => void
   onOpenSettings?: () => void
+  /**
+   * In-memory settings message: which agent's settings are posted as one message inside this
+   * channel's list. Null = closed. State lives in the host AgentSlot; nothing here persists to the
+   * store, tabs, or localStorage, and the message never reaches the model.
+   */
+  settingsBubbleAgentId?: AgentTeamMode | null
+  /** Which channel the bubble belongs to: it is drawn as a message in that channel's list */
+  settingsBubbleChannel?: 'user' | 'group'
 }
 
 export default function AgentPanel({
@@ -207,7 +226,10 @@ export default function AgentPanel({
   onDeleteWork,
   active = true,
   onOpenFile,
+  onOpenWebPage,
   onOpenSettings,
+  settingsBubbleAgentId = null,
+  settingsBubbleChannel = 'user',
 }: Props) {
   /** Attachments opened for a large preview. One state per source: already-in-library bubble images and in-memory pending images */
   const [preview, setPreview] = useState<PendingImage | null>(null)
@@ -454,6 +476,38 @@ export default function AgentPanel({
     else stickToBottom()
   }, [chatMessages, messages, restoreFollow, stickToBottom, streaming, running, viewMode, workMessages])
 
+  /*
+   * Opening the agent-settings row brings that row into view, centered.
+   *
+   * The row is appended at the end, so the 'new message' rule above would drop to the bottom — for
+   * a card this tall that shows it glued to the bottom edge. Centering means scrolling **up**,
+   * which the follow hook already reads as 'reading above' and detaches on, so the 320ms reveal
+   * growth cannot drag the view back down. Two frames in, the row has mounted and the reveal has
+   * reached its collapsed size; one pass after the reveal ends absorbs the few pixels the collapse
+   * left behind. Closing is handled inside the card itself (it glides the list as it collapses), so
+   * there is nothing to undo here.
+   *
+   * Group chat does this through GroupChatPanel's focusMessageId instead (that list owns its own
+   * scroll and window start).
+   */
+  const settingsRow = settingsBubbleChannel === 'user' ? settingsBubbleAgentId : null
+  useEffect(() => {
+    if (!settingsRow) return
+    let second = 0
+    let settle = 0
+    const first = requestAnimationFrame(() => {
+      second = requestAnimationFrame(() => scrollToAgentSettingsMessage(scrollRef.current, settingsRow))
+      settle = window.setTimeout(() => {
+        scrollToAgentSettingsMessage(scrollRef.current, settingsRow)
+      }, REVEAL_MS + 80)
+    })
+    return () => {
+      cancelAnimationFrame(first)
+      cancelAnimationFrame(second)
+      window.clearTimeout(settle)
+    }
+  }, [settingsRow])
+
   // Rail comes after: whether its useLayoutEffect and the 'pin to bottom' above run first matches pre-split order (see each comment)
   const { anchors, measureAnchors } = useMsgRail(
     messages,
@@ -558,10 +612,10 @@ export default function AgentPanel({
   const lastStreaming = streaming?.[streaming.length - 1]
   const loopLabel =
     lastStreaming && lastStreaming.type === 'tool' && lastStreaming.status === 'running'
-      ? t('正在{0}…', toolLabel(lastStreaming.name, lastStreaming.args))
+      ? t('{0}…', toolLabel(lastStreaming.name, lastStreaming.args))
       : streaming?.length
-        ? t('角色正在准备')
-        : t('思考中…')
+        ? t('Role is getting ready')
+        : t('Thinking…')
 
   const handleSelectPrompt = useCallback(
     (prompt: string) => {
@@ -593,6 +647,35 @@ export default function AgentPanel({
   }, [])
 
   // That JSX segment of the message list: state and callbacks are above, here it only renders it out
+  /**
+   * Agent settings open for one agent: inject a render-only message at the end of this channel's
+   * list so it draws like any other message (avatar + name + bubble). It is never appended to the
+   * stored conversation, so it cannot reach the model and vanishes on reload.
+   */
+  const settingsMessage = useMemo(
+    () =>
+      settingsBubbleAgentId && settingsBubbleChannel === 'user'
+        ? buildAgentSettingsMessage({
+            agentId: settingsBubbleAgentId,
+            channel: 'user',
+            name: agentNames?.[settingsBubbleAgentId]?.trim() || settingsBubbleAgentId,
+          })
+        : null,
+    [settingsBubbleAgentId, settingsBubbleChannel, agentNames],
+  )
+  /*
+   * Pages this role opened with api.browser.open are **persisted** channel messages (see
+   * learn/web/webPageMessages); a live one keeps its guest mounted and is pinned to the bottom so the
+   * reader watches it while the conversation grows above. The snapshot subscription only tells us
+   * which page messages are still alive — it no longer supplies the messages themselves.
+   */
+  const pageStore = useSyncExternalStore(subscribeEmbeddedWebPages, embeddedWebPagesSnapshot)
+  const cellStore = useSyncExternalStore(subscribeBrowserControl, browserControlVersion)
+  const chatChannels = useMemo(
+    () => pinLiveWebPages([...(conversation?.channels ?? []), ...(settingsMessage ? [settingsMessage] : [])]),
+    [conversation?.channels, settingsMessage, pageStore, cellStore],
+  )
+
   const messageList = useMessageList({
     messages,
     goalId: conversation?.goalId,
@@ -621,7 +704,12 @@ export default function AgentPanel({
   return (
     // relative: the rail hangs against this block's right edge (it wants the whole panel's coordinates, not the message column's)
     <DeliveryPreviewScopeProvider>
-    <div ref={rootRef} data-chat-panel className="relative flex h-full min-h-0 flex-col bg-card/45">
+    <div
+      ref={rootRef}
+      data-chat-panel
+      data-view-mode={viewMode}
+      className="relative flex h-full min-h-0 flex-col bg-card/45"
+    >
       <AgentViewTabs active={activeTab} onSelect={selectTab} />
       {/* The work entry lives in the composer; messages already merged into the mind timeline by timestamp, so it takes no shell row here */}
       {/*
@@ -672,8 +760,8 @@ export default function AgentPanel({
             >
               {viewMode === 'chat' ? (
                 <RoleChatView
-                  channels={conversation?.channels ?? []}
-                  agentName={emptyName ?? t('智能体')}
+                  channels={chatChannels}
+                  agentName={emptyName ?? t('Agents')}
                   agentAvatarId={agentAvatarId}
                   agentNames={agentNames}
                   agentAvatars={agentAvatars}
@@ -686,6 +774,7 @@ export default function AgentPanel({
                   onAskHover={onAskHoverById}
                   onOpenFile={onOpenFile}
                   onSuggest={handleSuggest}
+                  {...(onOpenWebPage ? { onOpenWebPage } : {})}
                   work={work}
                   workActions={{
                     ...(onPauseWork ? { onPause: onPauseWork } : {}),
@@ -697,7 +786,7 @@ export default function AgentPanel({
               ) : (
                 messageList
               )}
-            </div>
+              </div>
           </div>
         </div>
 
@@ -710,7 +799,7 @@ export default function AgentPanel({
             (zoomHud ? 'opacity-100' : 'opacity-0')
           }
         >
-          <span className="text-[10.5px] text-ink-faint">{t('字号')}</span>
+          <span className="text-[10.5px] text-ink-faint">{t('Font size')}</span>
           <span className="text-[13px] font-medium tabular-nums text-ink-strong">{zoomPct}%</span>
         </div>
 

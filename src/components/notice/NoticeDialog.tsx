@@ -132,7 +132,7 @@ export default function NoticeDialog({ onClose }: Props) {
       <div
         role="dialog"
         aria-modal="true"
-        aria-label={t('公告')}
+        aria-label={t('Announcement')}
         style={{ width: PANEL_W, height: PANEL_H }}
         className={
           'relative flex flex-col overflow-hidden rounded-[20px] border border-line-strong bg-paper ' +
@@ -178,15 +178,15 @@ function NoticeHeader({ count, onClose }: { count: number; onClose: () => void }
         <span className="flex h-6 w-6 items-center justify-center rounded-full bg-seal/15 text-seal">
           <Megaphone size={13} />
         </span>
-        <span className="text-[11px] font-medium tracking-[0.22em] text-seal-deep">{t('公告')}</span>
+        <span className="text-[11px] font-medium tracking-[0.22em] text-seal-deep">{t('Announcement')}</span>
         {count > 1 && (
           <span className="rounded-full bg-seal/12 px-1.5 py-0.5 text-[10.5px] text-seal-deep">
-            {t('{0} 条公告', count)}
+            {t('{0} notices', count)}
           </span>
         )}
         <button
           type="button"
-          title={t('关闭')}
+          title={t('Close')}
           onClick={(e) => { spawnInkRipple(e); onClose(); }}
           className="ml-auto flex h-7 w-7 items-center justify-center rounded-lg text-ink-soft transition hover:bg-line/70 hover:text-ink"
         >
@@ -264,7 +264,7 @@ function NoticeBody({
       if (target && target.tagName === 'IMG') {
         target.dataset.noticeImgFailed = '1'
         target.classList.add('opacity-40', 'grayscale')
-        if (!target.title) target.title = t('图片加载失败，请检查网络')
+        if (!target.title) target.title = t('Image failed to load; check your network')
       }
     }
     el.addEventListener('error', onImgError, true)
@@ -275,7 +275,7 @@ function NoticeBody({
     return (
       <div className="flex h-full flex-col items-center justify-center gap-2 text-ink-faint">
         <Loader2 size={18} className="animate-spin" />
-        <span className="text-[12px]">{t('正在获取公告…')}</span>
+        <span className="text-[12px]">{t('Loading announcement…')}</span>
       </div>
     )
   }
@@ -296,13 +296,13 @@ function NoticeBody({
               className="inline-flex items-center gap-1.5 rounded-lg border border-line px-2.5 py-1.5 text-[11.5px] text-ink-soft transition hover:border-line-strong hover:text-ink"
             >
               <RefreshCw size={12} />
-              {t('重试')}
+              {t('Retry')}
             </button>
           </>
         ) : (
           <>
-            <p className="text-[13px] font-medium text-ink-soft">{t('暂时没有新的公告')}</p>
-            <p className="text-[11.5px] leading-relaxed text-ink-faint">{t('有新的消息时会在这里显示。')}</p>
+            <p className="text-[13px] font-medium text-ink-soft">{t('No new announcements right now')}</p>
+            <p className="text-[11.5px] leading-relaxed text-ink-faint">{t('New messages will show up here.')}</p>
           </>
         )}
       </div>
@@ -321,7 +321,7 @@ function NoticeBody({
         )}
         {current.minVersion && (
           <span className="rounded-full bg-line/60 px-1.5 py-0.5 text-[10.5px] text-ink-soft">
-            {t('适用 v{0} 及以上', current.minVersion)}
+            {t('For v{0} and above', current.minVersion)}
           </span>
         )}
       </div>
@@ -350,7 +350,7 @@ function NoticeFooter({
     <div className="shrink-0 border-t border-line bg-card/60 px-4 py-3">
       {hasNotice && (
         <label
-          title={t('勾选后启动时不再自动弹出公告；更新到新版本后仍会提示一次。')}
+          title={t('When checked, announcements will not auto-open on launch; new versions still show once.')}
           className="mb-2.5 flex cursor-pointer select-none items-center gap-2 text-[11.5px] text-ink-soft transition hover:text-ink"
         >
           <input
@@ -362,21 +362,21 @@ function NoticeFooter({
           <span className="flex h-4 w-4 shrink-0 items-center justify-center rounded-[5px] border border-line-strong bg-paper text-transparent transition peer-checked:border-seal peer-checked:bg-seal peer-checked:text-white peer-focus-visible:ring-2 peer-focus-visible:ring-seal/40">
             <Check size={11} strokeWidth={3.5} />
           </span>
-          {t('不再自动弹出')}
+          {t('Don’t open automatically')}
         </label>
       )}
 
       <div className="flex items-center gap-2">
         <span className="inline-flex items-center gap-1 text-[10.5px] text-ink-faint">
           <Info size={11} />
-          {t('更新到新版本后仍会提示一次')}
+          {t('Still shows once after an update')}
         </span>
         <button
           type="button"
           onClick={(e) => { spawnInkRipple(e); onClose(); }}
           className="ml-auto rounded-lg bg-seal px-4 py-1.5 text-[12px] font-medium text-white shadow-sm transition moji-press hover:bg-seal-deep"
         >
-          {t('知道了')}
+          {t('Got it')}
         </button>
       </div>
     </div>

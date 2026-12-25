@@ -138,8 +138,8 @@ export function Topbar({
           {onToggleExplorer && (
             <button
               type="button"
-              title={t('资源管理器（Alt+R）')}
-              aria-label={t('资源管理器')}
+              title={t('File explorer (Alt+R)')}
+              aria-label={t('File explorer')}
               aria-pressed={explorerOpen}
               onClick={onToggleExplorer}
               className={
@@ -150,14 +150,14 @@ export function Topbar({
               }
             >
               <span><Menu size={15} /></span>
-              <span className="topbar-toggle-label text-[11px]">{t('资源')}</span>
+              <span className="topbar-toggle-label text-[11px]">{t('Resources')}</span>
             </button>
           )}
           {hasActiveGoal && onToggleTopology && (
             <button
               type="button"
-              title={t('拓扑图（双击 Ctrl）')}
-              aria-label={t('拓扑图')}
+              title={t('Topology (double-tap Ctrl)')}
+              aria-label={t('Topology graph')}
               aria-pressed={topologyOpen}
               data-new-nodes={hasNewNodes || undefined}
               onClick={onToggleTopology}
@@ -169,7 +169,7 @@ export function Topbar({
               }
             >
               <span><Network size={14} /></span>
-              <span className="topbar-toggle-label text-[11px]">{t('拓扑')}</span>
+              <span className="topbar-toggle-label text-[11px]">{t('Topology')}</span>
               {hasNewNodes && (
                 <span
                   data-topo-new-badge="true"
@@ -242,7 +242,7 @@ export function Topbar({
 
         <button
           type="button"
-          title={t('主题：{0}（点击切换，右键看全部主题）', t(THEME_LABEL[appearance.theme]))}
+          title={t('Theme: {0} (click to cycle; right-click for all themes)', t(THEME_LABEL[appearance.theme]))}
           onContextMenu={(e) => {
             // Right-click does not open the system menu; it opens the full theme list (low-frequency
             // extended schemes go this way; left click stays the three-tier quick cycle)
@@ -488,10 +488,10 @@ export function EmptyDoc({
 
         {/* Title and subtitle */}
         <h3 className="mt-4 text-[16px] font-medium tracking-wide text-ink-strong">
-          {t('书卷未启 · 随思落墨')}
+          {t('Scrolls unopened · Ink follows thought')}
         </h3>
         <p className="mt-1.5 max-w-[400px] text-[12px] leading-relaxed text-ink-soft">
-          {t('点选左侧目录知识点开启研读，或通过下方快捷入口探索文件与网络。')}
+          {t('Select a knowledge node from the explorer to begin, or use the shortcuts below to explore files and web.')}
         </p>
 
         {/* Quick-action group: icons larger, borderless and backgroundless; hover feedback on icon and
@@ -504,8 +504,8 @@ export function EmptyDoc({
           {onNewGoal && (
             <QuickEntry
               icon={<Compass size={22} className="stroke-[1.75]" />}
-              label={t('新建目标')}
-              hint={t('创建学习体系与节点宇宙')}
+              label={t('New goal')}
+              hint={t('Build a knowledge network & node universe')}
               highlighted={!hasGoals}
               onClick={onNewGoal}
             />
@@ -513,22 +513,22 @@ export function EmptyDoc({
           {onNewFile && (
             <QuickEntry
               icon={<FilePlus size={22} className="stroke-[1.75]" />}
-              label={t('新建文件')}
-              hint={t('空白编辑页 · 保存时定类型')}
+              label={t('New file')}
+              hint={t('Blank page · type set when saved')}
               onClick={onNewFile}
             />
           )}
           <QuickEntry
             icon={<FolderOpen size={22} className="stroke-[1.75]" />}
-            label={t('本地文件')}
+            label={t('Local files')}
             hint={t('Markdown / TXT / DOCX / EPUB')}
             onClick={onPickLocal}
           />
           {onOpenWeb && (
             <QuickEntry
               icon={<Globe size={22} className="stroke-[1.75]" />}
-              label={t('浏览网页')}
-              hint={t('双链速记与知识批注')}
+              label={t('Browse web')}
+              hint={t('Bi-directional notes & annotations')}
               onClick={onOpenWeb}
             />
           )}
@@ -536,7 +536,7 @@ export function EmptyDoc({
 
         {/* Favorites / recently-opened two columns (user decision: the sidebar's 'recently opened' area moved to the blank page, stacked top-bottom, favorites above, recently opened below). */}
         <div className="mt-8 flex w-full flex-col gap-5 text-left">
-          <BlankColumn title={t('收藏')} icon={<Star size={12} />}>
+          <BlankColumn title={t('Favorites')} icon={<Star size={12} />}>
             {favs.length ? (
               <div className="max-h-[196px] overflow-y-auto">
                 {favs.map((f) => (
@@ -549,10 +549,10 @@ export function EmptyDoc({
                 ))}
               </div>
             ) : (
-              <BlankColumnEmpty text={t('还没有收藏：在页签上右键即可收藏文档与网页')} />
+              <BlankColumnEmpty text={t('No favorites yet — right-click a tab to add documents or pages')} />
             )}
           </BlankColumn>
-          <BlankColumn title={t('最近打开')} icon={<History size={12} />}>
+          <BlankColumn title={t('Recently opened')} icon={<History size={12} />}>
             {recents.length ? (
               <div className="max-h-[196px] overflow-y-auto">
                 {recents.map((item) => (
@@ -566,7 +566,7 @@ export function EmptyDoc({
                 ))}
               </div>
             ) : (
-              <BlankColumnEmpty text={t('还没有最近打开：读过的文档会记在这里')} />
+              <BlankColumnEmpty text={t('Nothing opened recently — documents you read will show up here')} />
             )}
           </BlankColumn>
         </div>
@@ -574,7 +574,7 @@ export function EmptyDoc({
         {/* Bottom drag-and-drop and quick-action hint */}
         <div className="mt-6 flex items-center gap-1.5 text-[11px] text-ink-faint">
           <Sparkles size={11} className="text-seal/70" />
-          <span>{t('小提示：可直接拖动外部文档或图片至窗口中任意位置查看')}</span>
+          <span>{t('Tip: You can drag and drop external documents or images anywhere to open')}</span>
         </div>
       </div>
     </div>
@@ -607,7 +607,7 @@ function QuickEntry({
     >
       {highlighted && (
         <span className="absolute -top-2.5 rounded-full bg-seal px-2 py-0.5 text-[9.5px] font-medium tracking-wider text-white shadow-sm">
-          {t('推荐首选')}
+          {t('Recommended first')}
         </span>
       )}
       <span className={`transition-colors ${highlighted ? 'text-seal' : 'text-ink-soft group-hover:text-seal'}`}>

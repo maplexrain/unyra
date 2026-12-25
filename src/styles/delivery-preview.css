@@ -9,6 +9,21 @@
   transition: max-width 320ms cubic-bezier(0.22, 0.8, 0.3, 1);
 }
 
+/*
+ * The mind page is a reading surface, not a conversation: it carries a rail, per-hop token
+ * accounting and work episodes, so the 800px conversation column was leaving the content squeezed
+ * between the rail and the status panel. It gets its own, wider measure; the chat page keeps 800px
+ * so the composer still lines up with the bubbles.
+ */
+[data-chat-panel][data-view-mode='mind'] .moji-chat-column {
+  max-width: 1040px;
+}
+
+[data-chat-panel][data-view-mode='mind'] [data-mind-timeline] {
+  /* A hair of extra leading keeps a dense timeline readable without changing the chat's rhythm */
+  line-height: 1.55;
+}
+
 /* Only while a bubble preview is open does the message list widen from 800px to 1000px. */
 [data-chat-panel]:has([data-delivery-preview-reveal][data-open='1']) .moji-chat-column {
   max-width: 1000px;
@@ -26,6 +41,37 @@
 .chat-msg-col:has([data-delivery-preview-reveal][data-open='1']) [data-role-bubble] {
   width: 100%;
   max-width: none;
+}
+
+/*
+ * An expanded embedded web page (a page the agent opened, posted into the channel as a message)
+ * widens exactly like a delivery preview: the conversation column grows to 1000px and the bubble
+ * fills it, so expanding is a real reading surface rather than a taller thumbnail. Collapsing
+ * returns to the 450px message column on the same 320ms transition.
+ */
+[data-chat-panel]:has([data-web-page-bubble][data-web-page-expanded='true']) .moji-chat-column {
+  max-width: 1000px;
+}
+
+.chat-msg-col:has([data-web-page-bubble][data-web-page-expanded='true']) {
+  max-width: 1000px !important;
+  width: 100%;
+}
+
+.chat-msg-col:has([data-web-page-bubble][data-web-page-expanded='true']) [data-web-page-row] {
+  width: 100%;
+}
+
+/* Expanding a page is a reading mode, exactly like an open delivery preview: the composer folds
+ * away and comes back when the page is collapsed, so the page gets the whole conversation area. */
+[data-chat-panel]:has([data-web-page-bubble][data-web-page-expanded='true']) .chat-composer-slot {
+  grid-template-rows: 0fr;
+  pointer-events: none;
+}
+
+[data-chat-panel]:has([data-web-page-bubble][data-web-page-expanded='true']) .chat-composer-inner {
+  transform: translateY(100%);
+  opacity: 0;
 }
 
 .delivery-preview-reveal {
@@ -167,6 +213,97 @@
 [data-chat-panel]:has([data-delivery-preview-reveal][data-open='1']) .chat-composer-inner {
   transform: translateY(100%);
   opacity: 0;
+}
+
+/* ── Agent settings message ────────────────────────────────────────────────
+ * One agent's settings arrive as a message in the channel it was opened from. The bubble grows
+ * the same way the file preview does: a 0fr grid that expands to 1fr (rows and columns), taking
+ * the message column out to its wide layout, and holds the same tall body so the panel reads like
+ * a file preview instead of a cramped card. Closing reverses the transition; the host only drops
+ * the message after it finishes (panel/agentSettingsMessage owns the timing).
+ */
+/*
+ * The settings card is a normal message body: avatar, name, then the card right under the name.
+ *
+ * It is deliberately **not** centered in the viewport any more. Centering needed slack under the
+ * card, and any way of providing it (padding on the row, a spacer, a viewport-tall row) left a
+ * band of empty space that read as a hole in the conversation — and pushed the name/avatar far
+ * away from the card they belong to. The card is a fixed 80vh reading surface (see
+ * .agent-settings-body) hanging right under its name, nothing more.
+ */
+[data-agent-settings-row] {
+  width: 100%;
+}
+
+.agent-settings-reveal {
+  width: 100%;
+  display: grid;
+  grid-template-rows: 0fr;
+  grid-template-columns: 0fr;
+  margin-top: 0;
+  transition:
+    grid-template-rows 320ms cubic-bezier(0.22, 0.8, 0.3, 1),
+    grid-template-columns 320ms cubic-bezier(0.22, 0.8, 0.3, 1),
+    margin-top 320ms cubic-bezier(0.22, 0.8, 0.3, 1);
+}
+
+.agent-settings-reveal[data-open='1'] {
+  grid-template-rows: 1fr;
+  grid-template-columns: 1fr;
+  margin-top: 0.5rem;
+}
+
+.agent-settings-reveal-inner {
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  opacity: 1;
+  transition: opacity 320ms cubic-bezier(0.22, 0.8, 0.3, 1);
+}
+
+/* Exit: fade while the grid collapses, so the card recedes instead of being sliced away. */
+.agent-settings-reveal[data-open='0'] .agent-settings-reveal-inner {
+  opacity: 0;
+}
+
+/* The card is as tall as its content, capped at the reading height of a file preview: the short
+ * settings (a name and a description) should not stretch into a half-empty white panel, and the
+ * long ones scroll inside the body instead of growing past the viewport. */
+/* The panel is a fixed 80vh reading surface: the settings forms are long and jumpy when the card
+ * keeps resizing as you switch sections, and a stable height makes the reveal animation read as
+ * one motion. The body scrolls inside (see .agent-settings-body). */
+.agent-settings-body {
+  height: 80vh;
+  max-height: 80vh;
+  overscroll-behavior: auto;
+}
+
+/* While the settings bubble is open the composer folds away, exactly like an open delivery
+ * preview: the panel owns the reading area, the input comes back when the card closes. */
+[data-chat-panel]:has([data-agent-settings-reveal][data-open='1']) .chat-composer-slot {
+  grid-template-rows: 0fr;
+  pointer-events: none;
+}
+
+[data-chat-panel]:has([data-agent-settings-reveal][data-open='1']) .chat-composer-inner {
+  transform: translateY(100%);
+  opacity: 0;
+}
+
+/* While the settings bubble is open, the message column widens exactly like a preview: bubble
+ * content needs the room, and the ledger-style 450px cap would squeeze the forms. */
+[data-chat-panel]:has([data-agent-settings-reveal][data-open='1']) .moji-chat-column {
+  max-width: 1000px;
+}
+
+.chat-msg-col:has([data-agent-settings-reveal][data-open='1']) {
+  max-width: 1000px !important;
+  width: 100%;
+}
+
+.chat-msg-col:has([data-agent-settings-reveal][data-open='1']) [data-role-bubble] {
+  width: 100%;
+  max-width: none;
 }
 
 /* ── Flown-out deliverable switcher dock ───────────────────────────────────

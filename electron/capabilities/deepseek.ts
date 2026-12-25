@@ -35,6 +35,7 @@ import type {
   CapsTtsRequest,
   CapsTtsResult,
 } from '../../shared/ipc/capabilities'
+import { t } from '../i18n'
 
 const BASE = 'https://api.deepseek.com'
 
@@ -48,7 +49,7 @@ function headers(engine: CapsDeepseekEngine): Record<string, string> {
  * the DeepSeek engine.
  */
 function dsEngine(engine: CapsEngine): CapsDeepseekEngine {
-  if (engine.kind !== 'deepseek') throw new Error('引擎类型错误：此处只接受 DeepSeek')
+  if (engine.kind !== 'deepseek') throw new Error('Wrong engine type: only DeepSeek is accepted here')
   return engine
 }
 
@@ -118,7 +119,7 @@ export async function deepseekOcr(req: CapsOcrRequest): Promise<CapsOcrResult> {
   try {
     res = await fetch(`${BASE}/v1/tools/ocr`, { method: 'POST', headers: headers(engine), body: form })
   } catch (err) {
-    return { ok: false, error: err instanceof Error ? err.message : '网络请求失败' }
+    return { ok: false, error: err instanceof Error ? err.message : t('The network request failed') }
   }
   if (!res.ok) return { ok: false, error: await errorText(res) }
   const parsed = (await res.json().catch(() => null)) as {
@@ -126,7 +127,7 @@ export async function deepseekOcr(req: CapsOcrRequest): Promise<CapsOcrResult> {
     page_count?: number
   } | null
   const pages = parsed?.pages ?? []
-  if (pages.length === 0) return { ok: false, error: 'OCR 未返回任何页面文本' }
+  if (pages.length === 0) return { ok: false, error: t('OCR returned no page text') }
   // Page text with finish_reason === 'length' is incomplete (hit the cap and was truncated): keep it verbatim when assembling; the cache layer records it
   const text = pages.map((p) => (p.text ?? '').trim()).filter(Boolean).join('\n')
   return { ok: text.length > 0, text: text || undefined }
@@ -150,11 +151,11 @@ export async function deepseekTts(req: CapsTtsRequest): Promise<CapsTtsResult> {
       }),
     })
   } catch (err) {
-    return { ok: false, error: err instanceof Error ? err.message : '网络请求失败' }
+    return { ok: false, error: err instanceof Error ? err.message : t('The network request failed') }
   }
   if (!res.ok) return { ok: false, error: await errorText(res) }
   const buf = Buffer.from(await res.arrayBuffer())
-  if (buf.length === 0) return { ok: false, error: 'TTS 返回了空音频' }
+  if (buf.length === 0) return { ok: false, error: t('The TTS returned an empty audio') }
   return { ok: true, audioBase64: buf.toString('base64'), mime: 'audio/wav' }
 }
 
@@ -168,7 +169,7 @@ export async function deepseekAsr(req: CapsSttRequest, wav: Buffer): Promise<Cap
   try {
     res = await fetch(`${BASE}/v1/tools/asr`, { method: 'POST', headers: headers(engine), body: form })
   } catch (err) {
-    return { ok: false, error: err instanceof Error ? err.message : '网络请求失败' }
+    return { ok: false, error: err instanceof Error ? err.message : t('The network request failed') }
   }
   if (!res.ok) return { ok: false, error: await errorText(res) }
   const parsed = (await res.json().catch(() => null)) as { text?: string; duration_ms?: number } | null
@@ -191,12 +192,12 @@ export async function deepseekFilesCreate(req: CapsFilesCreateRequest): Promise<
   try {
     res = await fetch(`${BASE}/files`, { method: 'POST', headers: headers(req.engine), body: form })
   } catch (err) {
-    return { ok: false, error: err instanceof Error ? err.message : '网络请求失败' }
+    return { ok: false, error: err instanceof Error ? err.message : t('The network request failed') }
   }
   if (!res.ok) return { ok: false, error: await errorText(res) }
   const parsed = (await res.json().catch(() => null)) as DsFileEntry | null
   const file = toFileEntry(parsed)
-  if (!file) return { ok: false, error: '上传响应缺少文件 ID' }
+  if (!file) return { ok: false, error: t('The upload response is missing the file ID') }
   return { ok: true, file }
 }
 
@@ -209,7 +210,7 @@ export async function deepseekFilesList(req: CapsFilesListRequest): Promise<Caps
   try {
     res = await fetch(`${BASE}/files?${q.toString()}`, { headers: headers(req.engine) })
   } catch (err) {
-    return { ok: false, error: err instanceof Error ? err.message : '网络请求失败' }
+    return { ok: false, error: err instanceof Error ? err.message : t('The network request failed') }
   }
   if (!res.ok) return { ok: false, error: await errorText(res) }
   const parsed = (await res.json().catch(() => null)) as { data?: DsFileEntry[]; has_more?: boolean } | null
@@ -225,7 +226,7 @@ export async function deepseekFilesDelete(req: CapsFilesDeleteRequest): Promise<
       headers: headers(req.engine),
     })
   } catch (err) {
-    return { ok: false, error: err instanceof Error ? err.message : '网络请求失败' }
+    return { ok: false, error: err instanceof Error ? err.message : t('The network request failed') }
   }
   if (!res.ok) return { ok: false, error: await errorText(res) }
   const parsed = (await res.json().catch(() => null)) as { deleted?: boolean } | null
@@ -241,11 +242,11 @@ export async function deepseekFilesRetrieve(
       headers: headers(req.engine),
     })
   } catch (err) {
-    return { ok: false, error: err instanceof Error ? err.message : '网络请求失败' }
+    return { ok: false, error: err instanceof Error ? err.message : t('The network request failed') }
   }
   if (!res.ok) return { ok: false, error: await errorText(res) }
   const parsed = (await res.json().catch(() => null)) as DsFileEntry | null
   const file = toFileEntry(parsed)
-  if (!file) return { ok: false, error: '响应缺少文件对象' }
+  if (!file) return { ok: false, error: t('The response is missing the file object') }
   return { ok: true, file }
 }

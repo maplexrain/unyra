@@ -274,7 +274,7 @@ export function startSfx(name: string | undefined | null, opts: PlaySfxOptions =
     }
     return handle
   } catch (e) {
-    console.warn('[sfx] 合成失败', name, e)
+    console.warn('[sfx] Synthesis failed', name, e)
     return null
   }
 }

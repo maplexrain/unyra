@@ -124,9 +124,9 @@ export default function LoginPage({ users, onSignIn, onCreate, hint }: Props) {
           <div className="login-gate" onPointerMove={handleGateMove}>
             <div className="login-gate__head">
               <div className="login-gate__title">
-                <h2 className="login-gate__h">{t('进入 Unyra')}</h2>
+                <h2 className="login-gate__h">{t('Enter Unyra')}</h2>
                 <p className="login-gate__sub">
-                  {t('选择一个探索者继续，或开启新的旅程。')}
+                  {t('Pick an explorer to continue, or start a new journey.')}
                 </p>
               </div>
               <LoginLanguageMenu />
@@ -140,7 +140,7 @@ export default function LoginPage({ users, onSignIn, onCreate, hint }: Props) {
             )}
 
             {users.length > 0 && (
-              <div className="login-seg" role="tablist" aria-label={t('登录方式')}>
+              <div className="login-seg" role="tablist" aria-label={t('Sign-in method')}>
                 <span
                   className={`login-seg__thumb${mode === 'create' ? ' is-create' : ''}`}
                   aria-hidden="true"
@@ -153,7 +153,7 @@ export default function LoginPage({ users, onSignIn, onCreate, hint }: Props) {
                   onClick={() => switchMode('pick')}
                 >
                   <Users size={13} />
-                  <span>{t('选择已有用户')}</span>
+                  <span>{t('Choose existing user')}</span>
                   <span className="login-seg__count">{users.length}</span>
                 </button>
                 <button
@@ -164,7 +164,7 @@ export default function LoginPage({ users, onSignIn, onCreate, hint }: Props) {
                   onClick={() => switchMode('create')}
                 >
                   <UserPlus size={13} />
-                  <span>{t('新建探索者')}</span>
+                  <span>{t('New explorer')}</span>
                 </button>
               </div>
             )}
@@ -191,7 +191,7 @@ export default function LoginPage({ users, onSignIn, onCreate, hint }: Props) {
             <div className="login-privacy">
               <ShieldCheck size={13} />
               <span>
-                {t('目前是本地账号：用户与数据都只保存在这台浏览器里，不会上传。')}
+                {t('Local accounts for now: users and data are saved only in this browser and never uploaded.')}
               </span>
             </div>
           </div>

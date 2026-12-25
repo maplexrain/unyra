@@ -262,6 +262,7 @@ export function normalizeWorkTask(raw: unknown): WorkTask | undefined {
     ...(Object.keys(params).length ? { params } : {}),
     ...(Object.keys(paramSources).length ? { paramSources } : {}),
     forceWakes: typeof r.forceWakes === 'number' && Number.isFinite(r.forceWakes) ? Math.max(0, Math.floor(r.forceWakes)) : 0,
+    ...(typeof r.lastWakeAt === 'number' && Number.isFinite(r.lastWakeAt) ? { lastWakeAt: r.lastWakeAt } : {}),
     ...(typeof r.submittedAt === 'number' ? { submittedAt: r.submittedAt } : {}),
     ...(r.forced === true ? { forced: true } : {}),
   }
@@ -420,7 +421,7 @@ export function createTaskOps(
        * block submit. The auto-close is recorded in the todo comment and receipt.
        */
       const finalDeliveryPattern =
-        /(?:交付|收尾|汇报|deliver|host\.send|close\s*(?:and|&)?\s*(?:deliver|send)|wrap\s*up.*(?:deliver|send))/i
+        /(?:deliver|report|host\.send|close\s*(?:and|&)?\s*(?:deliver|send|report)|wrap\s*up.*(?:deliver|send|report)|final\s+(?:report|delivery))/i
       const soleTrailingDelivery =
         pendingTodos.length === 1 &&
         pendingTodos[0]!.index === task.todos.length - 1 &&

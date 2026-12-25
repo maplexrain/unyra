@@ -12,31 +12,32 @@
  */
 
 import type { MigrationContext, MigrationScript, MigrationStepResult } from './types'
+import { t } from '../../i18n'
 
 export async function migrateOutlineToStructure(ctx: MigrationContext): Promise<MigrationStepResult> {
-  ctx.log('结构图已是 v2（坐标表 + 自动铺排）：这一步没有要搬的东西')
-  return { ok: true, step: 1, modifiedFiles: [], details: '结构图由画布自动铺排，无需迁移' }
+  ctx.log('Canvas is already v2 (coordinate table + auto layout); nothing to migrate here')
+  return { ok: true, step: 1, modifiedFiles: [], details: t('The canvas lays out automatically, no migration needed') }
 }
 
 export async function migrateStructureTopology(ctx: MigrationContext): Promise<MigrationStepResult> {
-  ctx.log('结构图已是 v2（连线全部派生）：这一步没有要重建的东西')
-  return { ok: true, step: 2, modifiedFiles: [], details: '连线由 store 派生，无需重建' }
+  ctx.log('Canvas is already v2 (edges all derived); nothing to rebuild here')
+  return { ok: true, step: 2, modifiedFiles: [], details: t('Edges derive from the store, no rebuild needed') }
 }
 
 export const outlineToStructure: MigrationScript = {
   step: 1,
   id: 'm1-outline-to-structure',
-  title: '大纲树 → 结构图',
-  summary: '历史迁移（已退役）：结构页从「算出来的大纲树」改成「拖出来的节点图」。',
-  changes: ['v2 起画布坐标由 deriveCanvas 自动铺排，本迁移（已退役）不再产出 structure.json'],
+  title: 'Outline tree → structure graph',
+  summary: 'Legacy migration (retired): structure view moved from a computed outline tree to a dragged node graph.',
+  changes: ['Since v2, canvas coordinates are laid out by deriveCanvas; this retired migration no longer writes structure.json'],
   migrate: migrateOutlineToStructure,
 }
 
 export const structureTopology: MigrationScript = {
   step: 2,
   id: 'm2-structure-topology',
-  title: '结构图拓扑重建',
-  summary: '历史迁移（已退役）：按「先文档再大纲」的拓扑重建存盘的图。',
-  changes: ['v2 起连线全部由 store 派生（树边 / 归属 / 目标绑定），本迁移（已退役）不再重建'],
+  title: 'Rebuild structure topology',
+  summary: 'Legacy migration (retired): rebuilt persisted graphs using a document-then-outline topology.',
+  changes: ['Since v2 all edges derive from the store (tree / ownership / goal binding); this retired migration no longer rebuilds'],
   migrate: migrateStructureTopology,
 }

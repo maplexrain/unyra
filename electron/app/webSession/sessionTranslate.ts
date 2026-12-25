@@ -10,6 +10,7 @@ import { ProxyAgent } from 'undici'
 import { detectSourceLanguage, isMyMemoryError, normalizeLangForMyMemory } from '../../../shared/translation'
 import type { WebFastTranslateResult } from '../../../shared/ipc'
 import { WEB_PARTITION } from './sessionPartition'
+import { t } from '../../i18n'
 
 let cachedProxyUrl = ''
 let cachedProxyAgent: ProxyAgent | undefined
@@ -152,5 +153,5 @@ export async function fastTranslateCore(text: string, targetLang = 'zh-CN'): Pro
     return { ok: false, error: msg }
   }
 
-  return { ok: false, error: '极速翻译接口暂时不可用，请稍后重试或切换为 AI 翻译' }
+  return { ok: false, error: t('The fast translation service is temporarily unavailable. Try again later or switch to AI translation.') }
 }

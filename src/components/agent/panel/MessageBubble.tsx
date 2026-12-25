@@ -216,7 +216,7 @@ function QuoteChip({ quote }: { quote: MessageQuote }) {
       <button
         type="button"
         onClick={jump}
-        title={t('点击回到文档，高亮这段文字')}
+        title={t('Click to jump back to the document and highlight this passage')}
         onMouseDown={(e) => e.preventDefault()}
         className={`group/quote flex max-w-full items-start gap-1.5 rounded-none border px-2 py-1 text-left text-[12.5px] leading-snug transition ${
           missed
@@ -228,7 +228,7 @@ function QuoteChip({ quote }: { quote: MessageQuote }) {
         <span className="min-w-0 flex-1">
           <span className="line-clamp-2 break-words">{excerpt}</span>
           <span className="mt-0.5 block text-[11px] opacity-70">
-            {missed ? t('暂时无法定位这段文字（视图已切换或内容有改动）') : t('选自文档 · 点击定位')}
+            {missed ? t('Cannot locate this passage right now (the view has changed or the content was edited)') : t('From the document · click to locate')}
           </span>
         </span>
       </button>
@@ -247,7 +247,7 @@ function MessageActions({ text }: { text: string }) {
       setCopied(true)
       setTimeout(() => setCopied(false), 1500)
     } catch (err) {
-      console.warn('[MessageActions] 复制失败：', err)
+      console.warn('[MessageActions] Copy failed:', err)
     }
   }
 
@@ -255,7 +255,7 @@ function MessageActions({ text }: { text: string }) {
     <div className="flex shrink-0 items-center gap-0.5 opacity-0 transition group-hover:opacity-100">
       <button
         type="button"
-        title={copied ? t('已复制') : t('复制内容')}
+        title={copied ? t('Copied') : t('Copy content')}
         onClick={handleCopy}
         className={`flex h-6 items-center justify-center rounded px-1.5 transition text-ink-faint hover:bg-line/70 hover:text-ink cursor-pointer ${
           copied ? 'text-ok font-medium' : ''
@@ -264,7 +264,7 @@ function MessageActions({ text }: { text: string }) {
         {copied ? (
           <span className="flex items-center gap-1 text-[11px] text-ok">
             <Check size={12} />
-            <span>{t('已复制')}</span>
+            <span>{t('Copied')}</span>
           </span>
         ) : (
           <Copy size={12} />
@@ -379,7 +379,7 @@ function ThinkingBlock({ text }: { text?: string }) {
       >
         {open ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
         <Brain size={12} className="shrink-0" />
-        <span className="shrink-0">{t('思考过程')}</span>
+        <span className="shrink-0">{t('Thinking')}</span>
         {!open && (
           <span className="flex min-w-0 flex-1 justify-end overflow-hidden">
             <span className="shrink-0 whitespace-nowrap opacity-75">{tail || '…'}</span>
@@ -405,7 +405,7 @@ function ThinkingBlock({ text }: { text?: string }) {
                 onClick={toggle}
                 className="text-[12px] text-ink-faint transition hover:text-ink-soft"
               >
-                {t('收起')}
+                {t('Collapse')}
               </button>
             </>
           )}
@@ -444,10 +444,10 @@ function NoticeBlock({
         <button
           type="button"
           onClick={onResume}
-          title={t('接着没跑完的地方继续这一轮')}
+          title={t('Resume this turn from where it stopped')}
           className="ml-0.5 mt-[1px] shrink-0 rounded border border-warn/50 px-1.5 py-0.5 text-[11px] leading-none text-warn-deep transition hover:bg-warn/15"
         >
-          {t('继续')}
+          {t('Resume')}
         </button>
       )}
     </div>
@@ -513,14 +513,14 @@ export function HiddenDivider({
         <span aria-hidden="true" className="mt-[7px] h-px min-w-4 flex-1 bg-line" />
         <span className="flex min-w-0 flex-wrap items-center justify-center gap-x-2 gap-y-1">
           {msgs.map((m, i) => {
-            const label = t(m.mark ?? '导师动作')
+            const label = t(m.mark ?? 'Tutor action')
             return (
               <span key={m.id} className="flex min-w-0 items-center gap-2">
                 {i > 0 && <span aria-hidden="true" className="h-2.5 w-px shrink-0 bg-line-strong" />}
                 <button
                   type="button"
                   onClick={() => setOpenId(openId === m.id ? null : m.id)}
-                  title={t('点开看这次工作流的参数与完整指令')}
+                  title={t('Click to view this workflow\'s parameters and full instructions')}
                   className={`flex min-w-0 max-w-[16rem] items-center gap-1 truncate transition hover:text-ink-soft ${
                     openId === m.id ? 'text-ink' : ''
                   }`}
@@ -557,7 +557,7 @@ function WorkflowDetail({ msg }: { msg: ConversationMessage }) {
     <div className="rounded border border-line bg-card/70 px-3 py-2">
       {params.length > 0 && (
         <div className="mb-1.5 flex flex-wrap items-center gap-x-2 gap-y-0.5">
-          <span className="text-ink-faint">{t('参数')}</span>
+          <span className="text-ink-faint">{t('Parameters')}</span>
           {params.map(([key, value]) => (
             <span key={key} className="rounded bg-seal/10 px-1.5 py-[1px] text-seal-deep">
               {key} = {String(value)}
@@ -627,12 +627,12 @@ function PromptModuleBlock({ part }: { part: Extract<AgentPart, { type: 'prompt-
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
-        title={open ? t('收起模块全文') : t('点开查看注入的完整提示词')}
+        title={open ? t('Collapse module text') : t('Click to view the full injected prompt')}
         className="flex w-full items-center gap-1.5 text-left text-[12.5px] text-ink-faint transition hover:text-ink-soft"
       >
         {open ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
-        <span className="shrink-0">{t('提示词模块 · {0}', title)}</span>
-        <span className="shrink-0 opacity-75">{t('已注入上下文')}</span>
+        <span className="shrink-0">{t('Prompt module · {0}', title)}</span>
+        <span className="shrink-0 opacity-75">{t('injected into context')}</span>
       </button>
       {open && (
         /*
@@ -661,12 +661,12 @@ function ChannelMessageBlock({ part }: { part: Extract<AgentPart, { type: 'chann
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
-        title={open ? t('收起通道消息') : t('点开查看通道消息全文')}
+        title={open ? t('Collapse channel message') : t('Click to view the full channel message')}
         className="flex w-full items-center gap-1.5 text-left text-[12.5px] text-ink-faint transition hover:text-ink-soft"
       >
         {open ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
-        <span className="shrink-0">{t('通道消息 · {0}', part.channelId.slice(0, 8))}</span>
-        <span className="shrink-0 opacity-75">{t('已注入上下文')}</span>
+        <span className="shrink-0">{t('Channel message · {0}', part.channelId.slice(0, 8))}</span>
+        <span className="shrink-0 opacity-75">{t('injected into context')}</span>
       </button>
       {open && (
         <div className="moji-in-soft moji-scroll-thin mt-1.5 max-h-80 overflow-auto rounded border border-line bg-card/70 p-2.5 text-left text-[11.5px] leading-relaxed text-ink-soft">
@@ -700,14 +700,14 @@ export function InjectBlock({ item }: { item: InjectItem }) {
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
-        title={open ? t('收起模块全文') : t('点开查看注入的完整提示词')}
+        title={open ? t('Collapse module text') : t('Click to view the full injected prompt')}
         className="flex w-full min-w-0 items-center gap-1.5 text-left text-[12.5px] text-ink-faint transition hover:text-ink-soft"
       >
         {open ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
         <span className="min-w-0 truncate" title={item.label}>
           {item.label}
         </span>
-        <span className="shrink-0 opacity-75">{t('已注入上下文')}</span>
+        <span className="shrink-0 opacity-75">{t('injected into context')}</span>
       </button>
       {open && (
         <div className="moji-in-soft moji-scroll-thin mt-1.5 max-h-80 overflow-auto rounded border border-line bg-card/70 p-2.5 text-left text-[11.5px] leading-relaxed text-ink-soft">
@@ -742,7 +742,7 @@ export function FollowLatestButton({
   className?: string
 }) {
   const badge = unread > 99 ? '99+' : String(unread)
-  const label = unread > 0 ? t('回到最新消息（{0} 条新消息）', unread) : t('回到最新消息（恢复自动滚动）')
+  const label = unread > 0 ? t('Back to the latest message ({0} new)', unread) : t('Back to the latest message (resume auto-scroll)')
   return (
     <button
       type="button"

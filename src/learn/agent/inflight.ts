@@ -31,7 +31,7 @@ const INTERRUPTED_RESULT = '(This execution did not complete: the app exited whi
  * button's gate in the message list — only an interrupted notice qualifies for that button
  * (see isInterruptedNotice).
  */
-export const INTERRUPTED_NOTICE = '这一轮回复在应用退出时被中断，以上是中断前保存的进度。'
+export const INTERRUPTED_NOTICE = 'This reply was interrupted when the app exited; the above is the progress saved before the interruption.'
 
 /**
  * Whether this notice is the "interrupted when the app exited" message.
@@ -40,7 +40,7 @@ export const INTERRUPTED_NOTICE = '这一轮回复在应用退出时被中断，
  * lose the button.
  */
 export function isInterruptedNotice(text: string): boolean {
-  return text.includes('应用退出时被中断') || text.includes('interrupted when the app exited')
+  return text.includes('interrupted when the app exited')
 }
 
 /**

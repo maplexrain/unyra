@@ -73,7 +73,7 @@ export class LinkStore {
       fs.writeFileSync(tmp, JSON.stringify(this.data, null, 2), { encoding: 'utf8', mode: 0o600 })
       fs.renameSync(tmp, this.file)
     } catch (err) {
-      console.error('[LinkStore] 保存配对数据失败:', err)
+      console.error('[LinkStore] Failed to save pairing data:', err)
     }
   }
 

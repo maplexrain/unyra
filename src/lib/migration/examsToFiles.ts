@@ -11,6 +11,7 @@
  */
 
 import type { MigrationContext, MigrationScript, MigrationStepResult } from './types'
+import { t } from '../../i18n'
 import type { NodeRecord, V4GraphSlice } from '../../learn/v4/types'
 import type { ExamData } from '../../learn/v4/model'
 import { diffPersistOps, hydrateV4Goals } from '../../learn/v4/persist'
@@ -43,7 +44,7 @@ function safeStem(raw: string): string {
     .replace(/^\.+/, '')
     .replace(/[. ]+$/g, '')
     .trim()
-  return (cleaned || '未命名试卷').slice(0, 72)
+  return (cleaned || 'Untitled exam').slice(0, 72)
 }
 
 function usedNamesOf(state: V4GraphSlice, goalId: string): Set<string> {
@@ -160,31 +161,31 @@ async function sha256(text: string): Promise<string> {
 export const examsToFilesMigration: MigrationScript = {
   step: 9,
   id: 'm9-exams-to-files',
-  title: '试卷转 XML 文件',
+  title: 'Exams to XML files',
   summary:
-    '把试卷卷面写入 goals/{goalId}/files/*.exam.xml，原 exam 节点原地改成 file + viewer exam；id / 边 / 坐标 / 作答记录保持不变。',
+    'Write exam papers to goals/{goalId}/files/*.exam.xml, turning original exam nodes in place into file + viewer exam; ids / edges / positions / answer records stay unchanged.',
   changes: [
-    'exam 节点 kind=exam → file，data.viewer=exam',
-    '卷面写入 files/*.exam.xml（专属 XML 语法；attempts 仍留在节点缓存）',
-    '旧 exam 页签、作答记录和 agent 仍按原节点 id 工作',
+    'exam node kind=exam → file, data.viewer=exam',
+    'Paper written to files/*.exam.xml (dedicated XML syntax; attempts stay in node cache)',
+    'Old exam tabs, answer records, and agents keep working by original node id',
   ],
   async migrate(ctx: MigrationContext): Promise<MigrationStepResult> {
     const modifiedFiles: string[] = []
     const before = await hydrateV4Goals(storageOf(ctx))
     const result = migrateExamsToFiles(before)
     if (!result.exams) {
-      ctx.log('没有 exam 节点，本步跳过')
+      ctx.log('No exam nodes; skipping this step')
       return {
         ok: true,
         step: 9,
         modifiedFiles,
-        details: '没有试卷节点，跳过（幂等）',
+        details: t('No exam nodes, skipped (idempotent)'),
       }
     }
 
     for (const file of result.files) {
       const ok = await ctx.storage.writeText(`${ctx.userDir}/${file.rel}`, file.content)
-      if (!ok) return { ok: false, step: 9, modifiedFiles, error: `写入文件失败：${file.rel}` }
+      if (!ok) return { ok: false, step: 9, modifiedFiles, error: t('Failed to write file: {0}', file.rel) }
       modifiedFiles.push(file.rel)
     }
 
@@ -214,28 +215,28 @@ export const examsToFilesMigration: MigrationScript = {
         taken.add(plan.fileName.toLowerCase())
       }
       const ok = await ctx.storage.writeJson(`${ctx.userDir}/${rel}`, { version: 1, files: entries })
-      if (!ok) return { ok: false, step: 9, modifiedFiles, error: `更新 ${rel} 失败` }
+      if (!ok) return { ok: false, step: 9, modifiedFiles, error: t('Failed to update {0}', rel) }
       modifiedFiles.push(rel)
     }
 
     const plan = diffPersistOps(before, result.state)
     for (const op of plan.writes) {
       const ok = await ctx.storage.writeJson(`${ctx.userDir}/${op.rel}`, op.json)
-      if (!ok) return { ok: false, step: 9, modifiedFiles, error: `写入 ${op.rel} 失败` }
+      if (!ok) return { ok: false, step: 9, modifiedFiles, error: t('Failed to write {0}', op.rel) }
       modifiedFiles.push(op.rel)
     }
     for (const rel of plan.removes) {
       const ok = await ctx.storage.removePath(`${ctx.userDir}/${rel}`)
-      if (!ok) return { ok: false, step: 9, modifiedFiles, error: `删除 ${rel} 失败` }
+      if (!ok) return { ok: false, step: 9, modifiedFiles, error: t('Failed to delete {0}', rel) }
       modifiedFiles.push(rel)
     }
 
-    ctx.log(`试卷转文件 ${result.exams} 个`)
+    ctx.log(`Converted ${result.exams} exam(s) to files`)
     return {
       ok: true,
       step: 9,
       modifiedFiles,
-      details: `试卷转文件 ${result.exams} 个`,
+      details: t('Converted {0} exams to files', result.exams),
     }
   },
 }

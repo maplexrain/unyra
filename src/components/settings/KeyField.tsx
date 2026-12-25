@@ -36,7 +36,7 @@ export function KeyField({
       />
       <button
         type="button"
-        title={show ? t('隐藏') : t('显示')}
+        title={show ? t('Hide') : t('Show')}
         onClick={() => setShow((v) => !v)}
         className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-line bg-card text-ink-soft transition hover:text-ink"
       >

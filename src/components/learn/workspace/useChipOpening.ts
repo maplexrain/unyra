@@ -100,7 +100,6 @@ export function useChipOpening({
       ref.kind === 'usage' ||
       ref.kind === 'schedule' ||
       ref.kind === 'mind' ||
-      ref.kind === 'agentProfile' ||
       ref.kind === 'prompt' ||
       ref.kind === 'blank' ||
       ref.kind === 'draft'
@@ -185,7 +184,7 @@ export function useChipOpening({
               file path / @docs/<nodeId> in tabRefFromChip → tabRefForPath.
             */
       if (p.type === 'doc' && p.path) {
-        const wanted = p.path.replace(/\/(教学|讲义|笔记|大纲|试卷|考试|试卷记录|作答记录)$/, '')
+        const wanted = p.path.replace(/\/(teaching|handout|notes|outline|exam|exam-record|attempt-record)$/i, '')
         const normPathStr = (v: string): string => v.replace(/\\/g, '/').trim().replace(/\/+$/, '')
         const targetGoalId = p.goalId || s.activeGoalId
         // 1. If a clear goal scope exists (or the current active goal), search within it first to avoid pointer confusion among same-named nodes across goals
@@ -260,14 +259,14 @@ export function useChipOpening({
         }
       }
       if (p.type === 'attempt') {
-        onToast(t('这次考试记录已经不在了'))
+        onToast(t('This exam record no longer exists'))
         return null
       }
       if (p.type === 'exam') {
-        onToast(t('这场试卷已经不在了'))
+        onToast(t('This exam no longer exists'))
         return null
       }
-      onToast(t('这条引用对应的文档已经不在了'))
+      onToast(t('The document this reference points to no longer exists'))
       return null
     },
     [getLatest, openTab, openWebTab, activateTab, onToast],

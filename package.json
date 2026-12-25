@@ -2,7 +2,7 @@
   "name": "unyra",
   "private": true,
   "version": "0.9.3",
-  "description": "归一 Unyra · 探索式学习：本地优先的 AI 学习辅助桌面应用",
+  "description": "Unyra · Exploratory learning: a local-first AI learning desktop app",
   "author": "maplexrain",
   "type": "module",
   "main": "dist-electron/main.cjs",
@@ -89,6 +89,7 @@
     "yjs": "^13.6.33"
   },
   "devDependencies": {
+    "@babel/parser": "^7.29.9",
     "@codemirror/lang-javascript": "^6.2.5",
     "@types/katex": "^0.16.8",
     "@types/node": "^26.6.3",

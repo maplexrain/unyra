@@ -2,7 +2,7 @@
 name: Browser operations
 description: "Operate the agent browser tab on behalf of the user — follow the
   closed-loop discipline of the api.browser group (params: target)."
-aliases: browser-use, browser, 浏览器操作, 网页操作
+aliases: browser-use, browser
 ---
 
 ## Browser operation discipline

@@ -51,9 +51,9 @@ export function attachmentMetaLines(
 
 export function tempAttachmentToolHint(mode: 'role' | 'work', messageId?: string): string {
   const base =
-    '附件保存在临时目录，内容没有直接挂载：读取文本/数据请调用 api.files.read(path)，查看图片或 PDF 请调用 api.see(path)。'
+    'Attachments are stored in a temp directory and are not mounted directly: read text/data via api.files.read(path); view images or PDFs via api.see(path).'
   if (mode === 'role' && messageId) {
-    return `${base}需要交给工作层处理时也可以调用 api.work.send 并传 messageId="${messageId}"。`
+    return `${base}When handing off to the work layer, you may also call api.work.send with messageId="${messageId}".`
   }
   return base
 }

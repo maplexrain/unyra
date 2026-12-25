@@ -35,7 +35,7 @@ export function captureNodeDelete(store: LearnStore, nodeId: string): ExplorerUn
   // the undo entry must not be captured as a whole goal — otherwise Ctrl+Z would roll another course back in too.
   if (!store.nodes[nodeId] && store.goals.some((g) => g.id === nodeId)) {
     const goal = store.goals.find((g) => g.id === nodeId)!
-    return { kind: 'store', label: t('删除目标「{0}」', goal.title || goal.question || t('未命名目标')), before: store }
+    return { kind: 'store', label: t('Deleted goal "{0}"', goal.title || goal.question || t('Untitled goal')), before: store }
   }
   const slice = graphOf(store)
   const node = slice.nodes[nodeId]
@@ -66,7 +66,7 @@ export function captureExamDelete(store: LearnStore, examId: string): ExplorerUn
 /** Backup before removing an entry from the local file list (the file on disk is untouched; undo only re-attaches it to the list) */
 export function captureLocalRemove(store: LearnStore, path: string): ExplorerUndo | null {
   const file = store.localFiles.find((f) => f.path === path)
-  return file ? { kind: 'local', label: t('移除本地文件「{0}」', file.name), file: { ...file } } : null
+  return file ? { kind: 'local', label: t('Removed local file "{0}"', file.name), file: { ...file } } : null
 }
 
 /* ---------- Restore (called on Ctrl+Z) ---------- */
@@ -75,13 +75,13 @@ export function captureLocalRemove(store: LearnStore, path: string): ExplorerUnd
 export function applyUndo(store: LearnStore, entry: ExplorerUndo): { store: LearnStore; ok: boolean; message: string } {
   if (entry.kind === 'local') {
     if (store.localFiles.some((f) => f.path === entry.file.path)) {
-      return { store, ok: false, message: t('撤回失败：这条文件已经在列表里了') }
+      return { store, ok: false, message: t('Undo failed: this file is already in the list') }
     }
-    return { store: { ...store, localFiles: [...store.localFiles, entry.file] }, ok: true, message: t('已撤回：{0}', entry.label) }
+    return { store: { ...store, localFiles: [...store.localFiles, entry.file] }, ok: true, message: t('Undone: {0}', entry.label) }
   }
 
   if (entry.kind === 'store') {
-    return { store: entry.before, ok: true, message: t('已撤回：{0}', entry.label) }
+    return { store: entry.before, ok: true, message: t('Undone: {0}', entry.label) }
   }
 
   const slice = graphOf(store)
@@ -89,7 +89,7 @@ export function applyUndo(store: LearnStore, entry: ExplorerUndo): { store: Lear
   const nodesPresent = entry.snapshot.nodes.every((n) => !!slice.nodes[n.id])
   const edgesPresent = entry.snapshot.edges.every((e) => slice.edges.some((x) => x.from === e.from && x.to === e.to && (x.slot ?? '') === (e.slot ?? '')))
   if (nodesPresent && edgesPresent) {
-    return { store, ok: false, message: t('撤回失败：这条数据已经存在（可能重复撤回）') }
+    return { store, ok: false, message: t('Undo failed: this item already exists (possibly duplicate undo)') }
   }
   const next = applyDeleteUndo(slice, entry.snapshot)
   const restored = applyGraph(store, next)
@@ -98,6 +98,6 @@ export function applyUndo(store: LearnStore, entry: ExplorerUndo): { store: Lear
   return {
     store: { ...restored, activeNodeId: focus ?? restored.activeNodeId },
     ok: true,
-    message: t('已撤回：{0}', entry.label || t('删除内容')),
+    message: t('Undone: {0}', entry.label || t('Delete content')),
   }
 }

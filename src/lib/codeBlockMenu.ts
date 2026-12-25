@@ -41,10 +41,10 @@ function flash(label: HTMLElement, text: string): void {
 async function doCopy(b: Block): Promise<void> {
   try {
     await navigator.clipboard.writeText(b.text)
-    flash(b.label, t('已复制'))
+    flash(b.label, t('Copied'))
     popScale(b.label)
   } catch {
-    flash(b.label, t('复制失败'))
+    flash(b.label, t('Copy failed'))
   }
 }
 
@@ -52,11 +52,11 @@ function mount(pre: HTMLElement, code: HTMLElement): Block {
   const wrap = el('div', 'moji-run-block')
   const menu = el('div', 'moji-run-menu')
   menu.setAttribute('role', 'toolbar')
-  menu.setAttribute('aria-label', t('代码块操作'))
+  menu.setAttribute('aria-label', t('Code block actions'))
   const btn = el('button', 'moji-run-btn moji-press')
   btn.type = 'button'
   btn.dataset.act = 'copy'
-  const label = el('span', 'moji-run-label', t('复制'))
+  const label = el('span', 'moji-run-label', t('Copy'))
   btn.append(label)
   menu.append(btn)
 
@@ -83,7 +83,7 @@ export function hydrateCodeRun(root: HTMLElement): () => void {
     try {
       blocks.push(mount(pre, code as HTMLElement))
     } catch (err) {
-      console.warn('[coderun] 代码块菜单挂不上', err)
+      console.warn('[coderun] Code block menu could not be attached', err)
     }
   }
   return () => {

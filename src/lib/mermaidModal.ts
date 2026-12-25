@@ -21,7 +21,7 @@ export function openMermaidModal(svgHtml: string): void {
   modal.tabIndex = -1
   modal.setAttribute('role', 'dialog')
   modal.setAttribute('aria-modal', 'true')
-  modal.setAttribute('aria-label', t('查看图表完整视图'))
+  modal.setAttribute('aria-label', t('View full diagram'))
 
   // 2. State variables
   let translateX = 0
@@ -41,24 +41,24 @@ export function openMermaidModal(svgHtml: string): void {
       </div>
     </div>
     <div class="moji-mermaid-toolbar no-print absolute top-4 right-4 z-10 flex items-center gap-1.5 border border-line-strong/80 bg-card/90 px-2 py-1 shadow-lg backdrop-blur select-none rounded-none text-ink">
-      <span class="moji-mermaid-pct px-2 text-xs font-mono font-medium tabular-nums text-ink-strong cursor-pointer hover:text-seal" title="${t('点击切换比例')}">100%</span>
+      <span class="moji-mermaid-pct px-2 text-xs font-mono font-medium tabular-nums text-ink-strong cursor-pointer hover:text-seal" title="${t('Click to toggle scale')}">100%</span>
       <span aria-hidden="true" class="h-3.5 w-px bg-line-strong/60"></span>
-      <button type="button" class="moji-mermaid-btn-zoom-out flex h-7 w-7 items-center justify-center text-ink-soft hover:bg-line/60 hover:text-ink rounded-none transition" title="${t('缩小 (滚轮向下)')}">
+      <button type="button" class="moji-mermaid-btn-zoom-out flex h-7 w-7 items-center justify-center text-ink-soft hover:bg-line/60 hover:text-ink rounded-none transition" title="${t('Zoom out (wheel down)')}">
         <svg viewBox="0 0 24 24" width="14" height="14" stroke="currentColor" fill="none" stroke-width="2" stroke-linecap="round"><line x1="5" y1="12" x2="19" y2="12"></line></svg>
       </button>
-      <button type="button" class="moji-mermaid-btn-zoom-in flex h-7 w-7 items-center justify-center text-ink-soft hover:bg-line/60 hover:text-ink rounded-none transition" title="${t('放大 (滚轮向上)')}">
+      <button type="button" class="moji-mermaid-btn-zoom-in flex h-7 w-7 items-center justify-center text-ink-soft hover:bg-line/60 hover:text-ink rounded-none transition" title="${t('Zoom in (wheel up)')}">
         <svg viewBox="0 0 24 24" width="14" height="14" stroke="currentColor" fill="none" stroke-width="2" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
       </button>
-      <button type="button" class="moji-mermaid-btn-reset flex h-7 w-7 items-center justify-center text-ink-soft hover:bg-line/60 hover:text-ink rounded-none transition" title="${t('居中重置')}">
+      <button type="button" class="moji-mermaid-btn-reset flex h-7 w-7 items-center justify-center text-ink-soft hover:bg-line/60 hover:text-ink rounded-none transition" title="${t('Center and reset')}">
         <svg viewBox="0 0 24 24" width="14" height="14" stroke="currentColor" fill="none" stroke-width="2" stroke-linecap="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"></path><path d="M3 3v5h5"></path></svg>
       </button>
       <span aria-hidden="true" class="h-3.5 w-px bg-line-strong/60"></span>
-      <button type="button" class="moji-mermaid-btn-close flex h-7 w-7 items-center justify-center text-ink-soft hover:bg-warn/15 hover:text-warn-deep rounded-none transition" title="${t('退出 (Esc 或点击空白处)')}">
+      <button type="button" class="moji-mermaid-btn-close flex h-7 w-7 items-center justify-center text-ink-soft hover:bg-warn/15 hover:text-warn-deep rounded-none transition" title="${t('Exit (Esc or click outside)')}">
         <svg viewBox="0 0 24 24" width="15" height="15" stroke="currentColor" fill="none" stroke-width="2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
       </button>
     </div>
     <div class="pointer-events-none absolute bottom-4 left-1/2 -translate-x-1/2 border border-line/60 bg-card/75 px-3 py-1 text-[11px] text-ink-faint shadow-xs backdrop-blur-xs select-none rounded-none">
-      ${t('滚轮缩放 · 拖拽平移 · 点击空白或 Esc 退出')}
+      ${t('Wheel to zoom · drag to pan · click outside or Esc to exit')}
     </div>
   `
 

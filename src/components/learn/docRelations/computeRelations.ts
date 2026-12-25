@@ -40,12 +40,12 @@ export interface NodeRelations {
 
 export function kindToBadgeLabel(kind: RelationKind): string {
   const label: Record<RelationKind, string> = {
-    doc: '文档',
-    note: '笔记',
-    super: '超级文档',
-    exam: '试卷',
-    video: '视频',
-    file: '文件',
+    doc: 'Doc',
+    note: 'Note',
+    super: 'Super document',
+    exam: 'Exam',
+    video: 'Video',
+    file: 'File',
   }
   return label[kind]
 }
@@ -58,7 +58,7 @@ function resolveRealNode(store: LearnStore, id: string): RelationItem | null {
     const video = node as NodeRecord<'video'>
     return {
       id: video.id,
-      title: video.title || '未命名视频',
+      title: video.title || 'Untitled video',
       kind: 'video',
       tabRef: { kind: 'video', nodeId: video.id, ...(video.data.videoId ? { videoId: video.data.videoId } : {}) },
       badgeLabel: kindToBadgeLabel('video'),
@@ -69,7 +69,7 @@ function resolveRealNode(store: LearnStore, id: string): RelationItem | null {
     const file = node as NodeRecord<'file'>
     return {
       id: file.id,
-      title: file.title || '未命名文件',
+      title: file.title || 'Untitled file',
       kind: 'file',
       tabRef: file.data.fileKind === 'local'
         ? { kind: 'local', path: file.data.url }

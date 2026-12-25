@@ -52,7 +52,7 @@ export function VideoAudioButton({ tabId }: { tabId: string }) {
   return (
     <button
       type="button"
-      title={muted ? t('取消静音') : t('静音')}
+      title={muted ? t('Unmute') : t('Mute')}
       onPointerDown={(e) => e.stopPropagation()}
       onClick={(e) => {
         e.stopPropagation()

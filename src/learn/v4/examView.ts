@@ -62,11 +62,11 @@ function patchAttempt(
 
 export function applyExplanation(store: LearnStore, examId: string, attemptId: string, content: string): { store: LearnStore; ok: boolean; message: string } {
   const attempt = findAttempt(store, examId, attemptId)
-  if (!attempt) return { store, ok: false, message: '找不到这一次考试' }
+  if (!attempt) return { store, ok: false, message: 'This attempt was not found' }
   const text = content.trim()
-  if (!text) return { store, ok: false, message: '错题讲解是空的' }
-  if (attempt.status === 'abandoned') return { store, ok: false, message: '这一次是放弃的，不做错题讲解（这是用户的选择）' }
-  if (attempt.status === 'ongoing') return { store, ok: false, message: '这一次还在考，别急着讲解' }
+  if (!text) return { store, ok: false, message: 'The mistake explanation is empty' }
+  if (attempt.status === 'abandoned') return { store, ok: false, message: 'This attempt was abandoned; no mistake explanation is produced (the user chose this)' }
+  if (attempt.status === 'ongoing') return { store, ok: false, message: 'This attempt is still in progress; hold off on the explanation' }
   return {
     store: patchAttempt(store, examId, attemptId, (a) => ({ ...a, explanation: text })),
     ok: true,

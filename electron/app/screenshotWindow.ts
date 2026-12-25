@@ -180,7 +180,7 @@ export async function openScreenshotWindow(): Promise<{ ok: boolean; error?: str
 
     if (!imgData) {
       isCapturing = false
-      return { ok: false, error: t('未能获取屏幕截图画面') }
+      return { ok: false, error: t("Couldn't capture the screen") }
     }
 
     capturedImageDataUrl = imgData
@@ -244,7 +244,7 @@ export async function openScreenshotWindow(): Promise<{ ok: boolean; error?: str
     return { ok: true }
   } catch (err) {
     isCapturing = false
-    return { ok: false, error: err instanceof Error ? err.message : t('截图窗口创建失败') }
+    return { ok: false, error: err instanceof Error ? err.message : t('Failed to create the screenshot window') }
   }
 }
 
@@ -338,7 +338,7 @@ export function registerScreenshotIpc(): void {
       const win = hostWindow()
       const defPath = payload.suggestedName || `Screenshot_${Date.now()}.png`
       const res = await dialog.showSaveDialog(screenshotWindow || (win as BrowserWindow), {
-        title: t('保存截图'),
+        title: t('Save screenshot'),
         defaultPath: defPath,
         filters: [{ name: 'PNG Image', extensions: ['png'] }],
       })
@@ -348,7 +348,7 @@ export function registerScreenshotIpc(): void {
       closeScreenshotWindow()
       return { ok: true, path: res.filePath }
     } catch (err) {
-      return { ok: false, error: err instanceof Error ? err.message : t('保存截图失败') }
+      return { ok: false, error: err instanceof Error ? err.message : t('Failed to save the screenshot') }
     }
   })
 }

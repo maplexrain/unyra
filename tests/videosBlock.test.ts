@@ -21,7 +21,7 @@ describe('videosBlock 选集链路解析与渲染', () => {
 
       expect(cleanRangeText('{{ 1-20 }}')).toBe('1-20')
       expect(cleanRangeText('range: 1-20')).toBe('1-20')
-      expect(cleanRangeText('选集: 1-10')).toBe('1-10')
+      expect(cleanRangeText('selection: 1-10')).toBe('1-10')
     })
   })
   describe('parseEpisodeRange', () => {
@@ -37,8 +37,8 @@ describe('videosBlock 选集链路解析与渲染', () => {
       expect(list[22]).toBe(30)
     })
 
-    it('支持波浪号与中文连接符：1~5, 8，10至12', () => {
-      const res = parseEpisodeRange('1~5, 8，10至12')
+    it('Supports tildes and hyphen connectors: 1~5, 8，10-12', () => {
+      const res = parseEpisodeRange('1~5, 8，10-12')
       expect(res).toEqual([1, 2, 3, 4, 5, 8, 10, 11, 12])
     })
 

@@ -16,7 +16,7 @@ export function DocZoomHud({ visible, pct }: { visible: boolean; pct: number }) 
         visible ? 'opacity-100' : 'opacity-0'
       }`}
     >
-      <span className="text-[10.5px] text-ink-faint">{t('字号')}</span>
+      <span className="text-[10.5px] text-ink-faint">{t('Font size')}</span>
       <span className="text-[13px] font-medium tabular-nums text-ink-strong">{pct}%</span>
     </div>
   )

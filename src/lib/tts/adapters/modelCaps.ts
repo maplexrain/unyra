@@ -27,8 +27,8 @@ interface CachedAudio {
 
 export class ModelCapsTTSAdapter implements TTSAdapter {
   readonly id = 'model-caps'
-  readonly name = '模型能力 (DeepSeek / 本地服务)'
-  readonly description = '由「设置 → 模型 → 能力接入」决定：DeepSeek 官方音色或本地 OpenAI 兼容服务，结果本地缓存。'
+  readonly name = 'Model capabilities (DeepSeek / local service)'
+  readonly description = 'Decided by Settings → Model → Capabilities: official DeepSeek voices or a local OpenAI-compatible service; results are cached locally.'
 
   private currentAudio: HTMLAudioElement | null = null
   private abortController: AbortController | null = null
@@ -50,7 +50,7 @@ export class ModelCapsTTSAdapter implements TTSAdapter {
     return [
       {
         id: voice || 'alloy',
-        name: voice ? t(`本地音色 {0}`, voice) : t('本地适配器默认音色'),
+        name: voice ? t('Local voice {0}', voice) : t('Local adapter default voice'),
         lang: 'zh/en',
         localService: true,
       },
@@ -60,7 +60,7 @@ export class ModelCapsTTSAdapter implements TTSAdapter {
   async speak(text: string, options?: TTSSpeakOptions): Promise<void> {
     const engineCfg = ttsEngineOf()
     if (!engineCfg) {
-      throw new Error('TTS 尚未接入：到「设置 → 模型 → 能力接入」选择 DeepSeek 或本地服务')
+      throw new Error(t('TTS is not set up: pick DeepSeek or a local service under Settings → Model → Capabilities'))
     }
 
     this.stop()
@@ -94,7 +94,7 @@ export class ModelCapsTTSAdapter implements TTSAdapter {
       })
       if (abort.signal.aborted) return null
       if (!res.ok || !res.audioBase64) {
-        throw new Error(res.error || `句子合成失败：${chunk.slice(0, 15)}…`)
+        throw new Error(res.error || `Speech synthesis failed for: ${chunk.slice(0, 15)}…`)
       }
       const value: CachedAudio = { audioBase64: res.audioBase64, mime: res.mime || 'audio/wav' }
       await capsCacheSet(key, value)
@@ -171,7 +171,7 @@ export class ModelCapsTTSAdapter implements TTSAdapter {
 
             audio.onerror = () => {
               cleanup()
-              const err = new Error('音频解码播放失败')
+              const err = new Error(t('Audio decode playback failed'))
               options?.onError?.(err)
               playReject(err)
             }

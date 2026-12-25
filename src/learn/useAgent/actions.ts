@@ -239,7 +239,7 @@ export function useAgentActions(deps: {
       const baseTarget = target
       const found = findWorkflow(getLatest(), baseTarget.goalId, ref)
       if (!found) {
-        onNoticeRef.current?.(t('没有叫「{0}」的工作流（列表见超级导师设置）', ref))
+        onNoticeRef.current?.(t('No workflow named "{0}" (see the list in Super Tutor settings)', ref))
         return
       }
       // Bell: ring once if workflowPrep says so (remind the user "the mentor has something to ask you")
@@ -278,7 +278,7 @@ export function useAgentActions(deps: {
        */
       const dispatched = external ? resolveWorkflowDispatch(found.id, undefined, opts?.dispatchAgent) : null
       if (external && !dispatched) {
-        onNoticeRef.current?.(t('工作流「{0}」没有注册或无人认领，无法分派', found.name))
+        onNoticeRef.current?.(t('Workflow "{0}" is not registered or has no owner, so it cannot be dispatched.', found.name))
         return
       }
       const groupVoice = dispatched?.agentId ?? opts?.voice ?? 'dispatcher'
@@ -324,7 +324,7 @@ export function useAgentActions(deps: {
           hint: opts?.hint,
         })
         if ('error' in relay) {
-          onNoticeRef.current?.(t('工作流启动数据没能写入数据中转站：{0}', relay.error))
+          onNoticeRef.current?.(t('Could not write the workflow startup data into the relay: {0}', relay.error))
           return
         }
         if (relay.store !== getLatest()) set(relay.store)
@@ -423,7 +423,7 @@ export function useAgentActions(deps: {
     const id = convId ?? conversationId
     if (!id) return
     if (running[id]) {
-      onNoticeRef.current?.(t('导师正在回答，等这一轮结束再压缩'))
+      onNoticeRef.current?.(t('The tutor is still answering; wait for this turn to finish before compacting'))
       return
     }
     const latest = getLatest()
@@ -433,11 +433,11 @@ export function useAgentActions(deps: {
       (work) => work.status === 'running' || work.task?.status === 'open',
     )
     if (busyWork) {
-      onNoticeRef.current?.(t('还有任务或 work 正在运行，等它空闲后再压缩'))
+      onNoticeRef.current?.(t('A task or work is still running; wait until it is idle before compacting'))
       return
     }
     if (activeMessages(conv.messages).length < MIN_ACTIVE_MESSAGES) {
-      onNoticeRef.current?.(t('这一段对话还很短，现在压缩省不下什么'))
+      onNoticeRef.current?.(t('This conversation is still short; compacting now would not save much'))
       return
     }
     const goal = latest.goals.find((item) => item.id === conv.goalId)
@@ -457,7 +457,7 @@ export function useAgentActions(deps: {
         undefined,
         undefined,
         undefined,
-        t('压缩上下文'),
+        t('Compact context'),
         true,
         undefined,
         undefined,
@@ -476,7 +476,7 @@ export function useAgentActions(deps: {
   // so the earlier closure cannot reach it — attaching to a ref refreshed per render is exactly for this).
   useEffect(() => {
     autoCompactRef.current = (ratio: number, target?: AgentRunTarget) => {
-      onNoticeRef.current?.(t('上下文已用到 {0}%，正在压缩前面的对话…', Math.round(ratio * 100)))
+      onNoticeRef.current?.(t('Context is {0}% used; compacting the earlier conversation...', Math.round(ratio * 100)))
       // target = the just-closed turn: the carrying-voice conversation compacts its own (target.voice follows the goal),
       // no target given = the segment the mentor currently displays (legacy line)
       void runWorkflow('compact', target ? { target } : {})
@@ -615,18 +615,18 @@ export function useAgentActions(deps: {
           : null)
       if (!tgt) return
       if (running[tgt.conversationId]) {
-        onNoticeRef.current?.(t('导师正在回答，等这一轮结束再继续'))
+        onNoticeRef.current?.(t('The tutor is still answering; wait for this turn to finish before resuming'))
         return
       }
       void runTurn(
         tgt,
-        t('上一轮回复在应用退出时被中断，以上是中断前保存的进度。请从中断处接着做，把没完成的部分完成；已经完成的部分不要重做。'),
+        t('The previous reply was interrupted when the app exited; the progress above is what was saved. Pick up where it left off and finish what remains — do not redo what is already done.'),
         true,
         undefined,
         undefined,
         undefined,
         undefined,
-        t('继续'),
+        t('Resume'),
       )
     },
     // onNoticeRef is a cross-render stable ref: listing it in deps does not change memoization behavior

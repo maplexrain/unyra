@@ -124,8 +124,13 @@ export default function MemoryManager({
   const [expanded, setExpanded] = useState<string | null>(null)
 
   const goalTitle = useMemo(() => {
-    const map = new Map(goals.map((g) => [g.id, g.question]))
-    return (id: string): string => map.get(id) ?? t('未知目标')
+    const map = new Map(goals.map((g) => [g.id, g.question?.trim() || g.title?.trim() || '']))
+    return (id: string): string => {
+      const known = map.get(id)
+      if (known === undefined) return t('Unknown goal')
+      // A goal whose title and question are both empty still shows a label, never a blank slot
+      return known || t('Untitled goal')
+    }
   }, [goals])
 
   /** Expanded into a 'with owner' entry: each memory belongs to one Agent entity */
@@ -199,15 +204,15 @@ export default function MemoryManager({
   const submit = () => {
     const content = draft.content.trim()
     if (!content) {
-      onToast(t('记忆内容不能为空'))
+      onToast(t('Memory content cannot be empty'))
       return
     }
     if (draft.type === 'work' && !draft.goalId) {
-      onToast(t('请先选择一个学习目标'))
+      onToast(t('Pick a learning goal first'))
       return
     }
     if (!draft.agentId.trim()) {
-      onToast(t('请填写归属智能体'))
+      onToast(t('Select the owning agent'))
       return
     }
     if (editing === 'new') {
@@ -219,7 +224,7 @@ export default function MemoryManager({
         keys: draft.keys,
         content,
       })
-      onToast(t('已新建一条记忆'))
+      onToast(t('Memory created'))
     } else if (editing) {
       onUpdate(editing, {
         type: draft.type,
@@ -229,7 +234,7 @@ export default function MemoryManager({
         keys: draft.keys,
         content,
       })
-      onToast(t('记忆已更新'))
+      onToast(t('Memory updated'))
     }
     setEditing(null)
   }
@@ -243,7 +248,7 @@ export default function MemoryManager({
     }
     setConfirmDel(null)
     onDelete(item.uuid)
-    onToast(item.type === 'long' ? t('长期记忆已删除') : t('工作记忆已删除'))
+    onToast(item.type === 'long' ? t('Long-term memory deleted') : t('Working memory deleted'))
   }
 
   const draftKeys = normalizeKeys(draft.keys)
@@ -257,12 +262,12 @@ export default function MemoryManager({
     <section className={bare ? '' : 'rounded-xl border border-seal/30 bg-seal/5 p-3.5'}>
       <div className="flex items-center gap-2 pb-2.5 text-[12.5px] font-semibold text-ink-strong">
         <Sparkles size={13} className="text-seal" />
-        {editing === 'new' ? t('新建一条记忆') : t('编辑这条记忆')}
+        {editing === 'new' ? t('New memory') : t('Edit this memory')}
         <button
           type="button"
           onClick={() => setEditing(null)}
           className="ml-auto flex h-6 w-6 items-center justify-center rounded text-ink-faint transition hover:bg-line/60 hover:text-ink"
-          title={t('取消')}
+          title={t('Cancel')}
         >
           <X size={13} />
         </button>
@@ -284,7 +289,7 @@ export default function MemoryManager({
               }`}
             >
               {type === 'work' ? <Target size={12} /> : <Brain size={12} />}
-              {type === 'long' ? t('长期记忆') : t('工作记忆')}
+              {type === 'long' ? t('Long-term memory') : t('Working memory')}
             </button>
           )
         })}
@@ -306,27 +311,27 @@ export default function MemoryManager({
         <input
           value={draft.agentId}
           onChange={(e) => setDraft((d) => ({ ...d, agentId: e.target.value }))}
-          placeholder={t('归属智能体 id（如 tutor、examiner）')}
+          placeholder={t('Owner agent id (e.g. tutor, examiner)')}
           className="mt-1.5 w-full rounded-lg border border-line bg-paper px-2.5 py-1.5 text-[11.5px] text-ink-strong outline-none transition placeholder:text-ink-faint focus:border-seal/60"
         />
       )}
       <p className="mt-1.5 text-[10.5px] leading-relaxed text-ink-faint">
         {draft.type === 'long'
-          ? t('长期记忆：只属于这个 Agent 实体，但它的所有目标都读得到；删除需要二次确认。')
-          : t('工作记忆：只属于这个 Agent 实体，并且只在当前目标里可见，可随时删。')}
+          ? t('Long-term memory belongs to this agent entity and is visible across all its goals; deletion needs confirmation.')
+          : t('Working memory belongs to this agent entity and is visible only in the current goal; it can be deleted freely.')}
       </p>
 
       <input
         value={draft.title}
         onChange={(e) => setDraft((d) => ({ ...d, title: e.target.value }))}
-        placeholder={t('标题：一行说清这条记忆是什么')}
+        placeholder={t('Title: one line saying what this memory is')}
         maxLength={MEMORY_TITLE_MAX}
         className="mt-2.5 w-full rounded-lg border border-line bg-paper px-2.5 py-1.5 text-[12px] text-ink-strong outline-none transition placeholder:text-ink-faint focus:border-seal/60"
       />
       <input
         value={draft.keys}
         onChange={(e) => setDraft((d) => ({ ...d, keys: e.target.value }))}
-        placeholder={t('关键词（逗号分隔，最多 {0} 个）', MEMORY_KEYS_MAX)}
+        placeholder={t('Keywords (comma-separated, up to {0})', MEMORY_KEYS_MAX)}
         className="mt-1.5 w-full rounded-lg border border-line bg-paper px-2.5 py-1.5 text-[12px] text-ink-strong outline-none transition placeholder:text-ink-faint focus:border-seal/60"
       />
       {draftKeys.length > 0 && (
@@ -341,14 +346,14 @@ export default function MemoryManager({
       <textarea
         value={draft.content}
         onChange={(e) => setDraft((d) => ({ ...d, content: e.target.value }))}
-        placeholder={t('详细内容：发生了什么 / 要做什么 / 怎么做 / 结果怎么样，或者你对用户的印象与约定')}
+        placeholder={t('Details: what happened / what to do / how / the result — or your impressions and agreements about the user')}
         rows={5}
         maxLength={MEMORY_CONTENT_MAX}
         className="mt-1.5 w-full resize-y rounded-lg border border-line bg-paper px-2.5 py-2 text-[12px] leading-relaxed text-ink-strong outline-none transition placeholder:text-ink-faint focus:border-seal/60"
       />
       <div className="mt-2 flex items-center gap-2">
         <span className="text-[10.5px] text-ink-faint">
-          {t('{0} / {1} 字符', draft.content.length, MEMORY_CONTENT_MAX)}
+          {t('{0} / {1} characters', draft.content.length, MEMORY_CONTENT_MAX)}
         </span>
         <button
           type="button"
@@ -357,7 +362,7 @@ export default function MemoryManager({
           className="ml-auto flex items-center gap-1 rounded-lg bg-seal px-3 py-1.5 text-[11.5px] font-medium text-white transition hover:bg-seal-deep disabled:pointer-events-none disabled:opacity-40"
         >
           <Check size={12} />
-          {editing === 'new' ? t('保存') : t('保存修改')}
+          {editing === 'new' ? t('Save') : t('Save changes')}
         </button>
       </div>
     </section>
@@ -376,7 +381,7 @@ export default function MemoryManager({
             }`}
           >
             {shared ? <Brain size={10} /> : <Target size={10} />}
-            {item.type === 'long' ? t('长期') : t('工作')}
+            {item.type === 'long' ? t('Long-term') : t('Working')}
           </span>
           <h4 className="min-w-0 flex-1 truncate text-[12.5px] font-semibold text-ink-strong" title={item.title}>
             {item.title}
@@ -386,7 +391,7 @@ export default function MemoryManager({
             <>
               <button
                 type="button"
-                title={t('编辑')}
+                title={t('Edit')}
                 onClick={() => startEdit(item, goalId, agentId)}
                 className="flex h-6 w-6 shrink-0 items-center justify-center rounded text-ink-faint transition hover:bg-line/60 hover:text-ink"
               >
@@ -394,7 +399,7 @@ export default function MemoryManager({
               </button>
               <button
                 type="button"
-                title={confirmDel === item.uuid ? t('再点一次确认删除') : shared ? t('删除（需要二次确认）') : t('删除')}
+                title={confirmDel === item.uuid ? t('Click again to confirm deletion') : shared ? t('Delete (needs confirmation)') : t('Delete')}
                 onClick={() => remove(item)}
                 onBlur={() => setConfirmDel((cur) => (cur === item.uuid ? null : cur))}
                 className={`flex h-6 shrink-0 items-center justify-center rounded transition ${
@@ -403,7 +408,7 @@ export default function MemoryManager({
                     : 'w-6 text-ink-faint hover:bg-line/60 hover:text-warn-deep'
                 }`}
               >
-                {confirmDel === item.uuid ? t('确认删除') : <Trash2 size={12} />}
+                {confirmDel === item.uuid ? t('Confirm deletion') : <Trash2 size={12} />}
               </button>
             </>
           )}
@@ -412,12 +417,12 @@ export default function MemoryManager({
         <div className="mt-1 flex flex-wrap items-center gap-1.5">
           {agentId && (
             <span className="text-[10.5px] text-ink-faint">
-              {t('智能体')}: {agentId}
+              {t('Agents')}: {agentId}
             </span>
           )}
           {goalId && (
             <span className="text-[10.5px] text-ink-faint">
-              {t('归属')}: {goalTitle(goalId)}
+              {t('Belongs to')}: {goalTitle(goalId)}
             </span>
           )}
           {item.keys.map((k) => (
@@ -445,7 +450,7 @@ export default function MemoryManager({
                 className="mt-1 flex items-center gap-1 text-[10.5px] text-ink-faint transition hover:text-ink-soft"
               >
                 {open ? <ChevronDown size={11} /> : <ChevronRight size={11} />}
-                {open ? t('收起') : t('展开全文')}
+                {open ? t('Collapse') : t('Show all')}
               </button>
             )}
           </>
@@ -465,19 +470,19 @@ export default function MemoryManager({
           <div className="flex flex-wrap items-center gap-2">
             {/* The tab shell's top bar already says 'Memory management', no repeat here */}
             <h3 className="text-[13.5px] font-bold text-ink-strong">
-              {variant === 'page' ? t('概览') : t('记忆管理')}
+              {variant === 'page' ? t('Overview') : t('Memory manager')}
             </h3>
             <span className="rounded-full bg-seal/15 px-2 py-0.5 text-[10.5px] font-semibold text-seal-deep">
-              {t('长期 {0} · 工作 {1}', longCount, workCount)}
+              {t('Long-term {0} · Working {1}', longCount, workCount)}
             </span>
             {activeGoalId && (
               <span className="rounded-full bg-line/60 px-2 py-0.5 text-[10.5px] text-ink-soft">
-                {t('当前目标 {0} 条', activeWorkCount)}
+                {t('{0} in this goal', activeWorkCount)}
               </span>
             )}
           </div>
           <p className="mt-0.5 text-[11px] leading-relaxed text-ink-faint">
-            {t('记忆挂在 Agent 实体上，按实体分开，再分长期与工作。它们不会自动进上下文，需要时 agent 自己来翻。')}
+            {t('Memory lives on each agent entity, split into long-term and working scopes. It is never injected automatically; the agent reads it when needed.')}
           </p>
         </div>
         <button
@@ -486,7 +491,7 @@ export default function MemoryManager({
           className="flex items-center gap-1.5 rounded-xl bg-seal px-3.5 py-1.5 text-[12px] font-medium text-white transition hover:bg-seal-deep"
         >
           <Plus size={14} />
-          {editing === 'new' ? t('收起表单') : t('新建记忆')}
+          {editing === 'new' ? t('Hide form') : t('New memory')}
         </button>
       </section>
 
@@ -500,16 +505,16 @@ export default function MemoryManager({
           <input
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder={t('搜索标题、内容或关键词')}
+            placeholder={t('Search title, content or keywords')}
             className="w-full rounded-lg border border-line bg-paper py-1.5 pl-7 pr-2.5 text-[11.5px] text-ink-strong outline-none transition placeholder:text-ink-faint focus:border-seal/60"
           />
         </div>
         <div className="flex items-center gap-0.5 rounded-lg border border-line bg-paper p-0.5">
           {(
             [
-              ['all', t('全部')],
-              ['long', t('长期')],
-              ['work', t('工作')],
+              ['all', t('All')],
+              ['long', t('Long-term')],
+              ['work', t('Working')],
             ] as Array<[MemoryFilter, string]>
           ).map(([key, label]) => (
             <button
@@ -530,7 +535,7 @@ export default function MemoryManager({
             onChange={(e) => setGoalFilter(e.target.value)}
             className="rounded-lg border border-line bg-paper px-2 py-1.5 text-[11.5px] text-ink-soft outline-none focus:border-seal/60"
           >
-            <option value="">{t('全部目标')}</option>
+            <option value="">{t('All goals')}</option>
             {goals.map((g) => (
               <option key={g.id} value={g.id}>
                 {g.question}
@@ -550,7 +555,7 @@ export default function MemoryManager({
               }
               setConfirmClear(null)
               onClearWork(goalFilter)
-              onToast(t('已清空这个目标的工作记忆'))
+              onToast(t('Working memory of this goal cleared'))
             }}
             onBlur={() => setConfirmClear((cur) => (cur === goalFilter ? null : cur))}
             className={`flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] transition ${
@@ -560,7 +565,7 @@ export default function MemoryManager({
             }`}
           >
             <Trash2 size={11} />
-            {confirmClear === goalFilter ? t('再点一次确认清空') : t('清空该目标的工作记忆')}
+            {confirmClear === goalFilter ? t('Click again to confirm') : t('Clear working memory of this goal')}
           </button>
         )}
       </section>
@@ -570,16 +575,16 @@ export default function MemoryManager({
         <section className="flex flex-col gap-2">
           <div className="flex items-center gap-1.5 text-[11.5px] font-semibold text-ink-soft">
             <Brain size={12} className="text-seal" />
-            {t('长期记忆')}
+            {t('Long-term memory')}
             <span className="font-normal text-ink-faint">
-              {t('· 每个 Agent 实体自己的跨目标记忆，{0} 条', longRows.length)}
+              {t('· Cross-goal memory owned by each agent entity, {0} entries', longRows.length)}
             </span>
           </div>
           {longRows.length ? (
             <ul className="flex flex-col gap-2">{longRows.map(card)}</ul>
           ) : (
             <p className="rounded-lg border border-dashed border-line px-3 py-2.5 text-[11px] text-ink-faint">
-              {t('还没有长期记忆。某个 Agent 对用户的印象、作息、约定可以放在这里——它的所有目标都读得到。')}
+              {t('No long-term memory yet. Impressions, routines, and agreements an agent has about the user go here—all its goals can read them.')}
             </p>
           )}
         </section>
@@ -590,18 +595,18 @@ export default function MemoryManager({
         <section className="flex flex-col gap-2">
           <div className="flex items-center gap-1.5 text-[11.5px] font-semibold text-ink-soft">
             <Target size={12} className="text-ink-soft" />
-            {t('工作记忆')}
+            {t('Working memory')}
             <span className="font-normal text-ink-faint">
               {goalFilter
-                ? t('· {0}，{1} 条', goalTitle(goalFilter), workRows.length)
-                : t('· 目标级，{0} 条', workRows.length)}
+                ? t('· {0}, {1}', goalTitle(goalFilter), workRows.length)
+                : t('· goal-scoped, {0}', workRows.length)}
             </span>
           </div>
           {workRows.length ? (
             <ul className="flex flex-col gap-2">{workRows.map(card)}</ul>
           ) : (
             <p className="rounded-lg border border-dashed border-line px-3 py-2.5 text-[11px] text-ink-faint">
-              {t('这个范围还没有工作记忆。某个 Agent 做一段活之后记下「做到哪、下一步做什么」，下轮就不用重复交代。')}
+              {t('No working memory in this scope yet. After a stretch of work, an agent records where it got and what is next so it need not be restated.')}
             </p>
           )}
         </section>
@@ -611,9 +616,9 @@ export default function MemoryManager({
       <section className="flex items-start gap-2 rounded-xl border border-line/60 bg-paper-deep/40 p-3 text-[10.5px] leading-relaxed text-ink-faint">
         <Lightbulb size={13} className="mt-0.5 shrink-0 text-seal" />
         <div>
-          <span className="font-semibold text-ink-soft">{t('为什么不自动注入：')}</span>
+          <span className="font-semibold text-ink-soft">{t('Why it is not injected automatically:')}</span>
           {t(
-            '记忆一旦拼进系统提示词，前缀缓存每一轮都会失效、上下文也会逐轮漂移。所以这里写下的内容不会立刻改变导师的行为——等他下一次主动 api.memory.list / get 时生效。',
+            'Once memory is spliced into the system prompt, the prefix cache misses every turn and the context drifts. So what you write here does not change the tutor’s behaviour right away — it takes effect the next time it calls api.memory.list / get.',
           )}
         </div>
       </section>
@@ -626,9 +631,9 @@ export default function MemoryManager({
     <div className="flex h-full min-h-0 w-full min-w-0 flex-col bg-paper">
       <header className="flex shrink-0 items-center gap-2 border-b border-line px-5 py-3">
         <Brain size={15} className="text-seal" />
-        <h2 className="text-[15px] font-semibold text-ink-strong">{t('记忆管理')}</h2>
+        <h2 className="text-[15px] font-semibold text-ink-strong">{t('Memory manager')}</h2>
         <span className="min-w-0 flex-1 truncate text-[11.5px] text-ink-faint">
-          {initialGoalId ? `${t('当前目标')}: ${goalTitle(initialGoalId)}` : t('长期记忆跨目标共享')}
+          {initialGoalId ? `${t('Current goal')}: ${goalTitle(initialGoalId)}` : t('Long-term memory is shared across goals')}
         </span>
       </header>
       <div className={pane(4)}>{body}</div>

@@ -8,6 +8,7 @@ import { app, BrowserWindow, desktopCapturer, screen, session, shell, type WebCo
 import path from 'node:path'
 import { fitWindowBoundsToWorkAreas, type WorkArea } from './windowBounds'
 import { canOpenExternal, linkAction } from '../link-core'
+import { t } from '../i18n'
 import { startupBackground } from '../storage'
 import { DEV_SERVER_URL, flushStartupTrace, isDev, lap, setRendererMarks, startupTraced } from './startup'
 import { attachWindowStatePersistence, loadWindowState } from './windowState'
@@ -47,7 +48,7 @@ function attachLoopbackAudio(): void {
         })
       })
       .catch((err) => {
-        console.warn('[main] desktopCapturer.getSources 异常：', err)
+        console.warn('[main] desktopCapturer.getSources error:', err)
         callback({})
       })
   })
@@ -81,7 +82,7 @@ export async function createWindow(): Promise<void> {
     minHeight: Math.min(640, fitted.height),
     // Background color applied before the first frame: themed to the saved theme, so dark themes (especially pure black) no longer flash white on startup
     backgroundColor: startupBackground(),
-    title: '归一 Unyra',
+    title: t('Unyra'),
     // Window icon: what shows in the taskbar and Alt+Tab. A frameless window has no system title bar,
     // this is the only logo on the shell; otherwise Electron's default atom icon shows.
     // The taskbar uses the badge variant with rounded plate; the UI wordmark and notifications are unaffected.
@@ -198,7 +199,7 @@ function captureRendererStartup(win: BrowserWindow): void {
         )) as string | null
         if (raw) setRendererMarks(JSON.parse(raw))
       } catch (err) {
-        console.error('[startup] 渲染层打点没取到：', err)
+        console.error('[startup] Renderer marks unavailable:', err)
       }
       lap('main:trace-end')
       flushStartupTrace()

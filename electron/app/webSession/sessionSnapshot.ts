@@ -37,20 +37,20 @@ async function backendOf(
 ): Promise<{ backendNodeId: number; label: string } | { error: string }> {
   if (typeof target?.ref === 'number') {
     const hit = snapshotRefs.get(wcId)?.get(target.ref)
-    if (!hit) return { error: 'ref 不存在或已过期（页面变了）——重新 api.browser.snapshot' }
-    return { backendNodeId: hit.backendNodeId, label: hit.name ? '（' + hit.role + '「' + hit.name + '」）' : '' }
+    if (!hit) return { error: 'The ref does not exist or has expired (the page changed) — call api.browser.snapshot again' }
+    return { backendNodeId: hit.backendNodeId, label: hit.name ? ' (' + hit.role + ' "' + hit.name + '")' : '' }
   }
   if (typeof target?.selector === 'string' && target.selector.trim()) {
     const sel = target.selector.trim()
     const { root } = await cdp<{ root?: { nodeId?: number } }>(dbg, 'DOM.getDocument', { depth: 0 })
-    if (!root?.nodeId) return { error: '拿不到页面的 DOM 树根（页面可能还没挂好）' }
+    if (!root?.nodeId) return { error: 'The DOM root node is unavailable (the page may not be mounted yet)' }
     const { nodeId } = await cdp<{ nodeId?: number }>(dbg, 'DOM.querySelector', { nodeId: root.nodeId, selector: sel })
     if (!nodeId) {
-      return { error: '页面上找不到这个选择器：' + sel + '（跨源 iframe 里的元素定位不到——先 snapshot 换 { ref }）' }
+      return { error: 'The selector was not found on the page: ' + sel + ' (elements inside a cross-origin iframe cannot be located — snapshot first and use a { ref })' }
     }
     return { backendNodeId: nodeId, label: '' }
   }
-  return { error: '定位目标要给 { ref } 或 { selector }' }
+  return { error: 'The target must be given as { ref } or { selector }' }
 }
 
 /** Fixed functions for controlled DOM ops (browser.dom): op → JS run on the element.
@@ -71,7 +71,7 @@ const DOM_OPS: Record<string, { fn: string; takesArg: boolean }> = {
     takesArg: false,
   },
   submit: {
-    fn: 'function () { const f = this.closest("form"); if (!f) return { error: "这个元素不在任何表单里——直接对提交按钮用 click，或对输入框 submit" }; f.requestSubmit(); return true }',
+    fn: 'function () { const f = this.closest("form"); if (!f) return { error: "This element is not in any form — use click on the submit button, or submit on the input field" }; f.requestSubmit(); return true }',
     takesArg: false,
   },
   text: {
@@ -120,9 +120,9 @@ const PAGE_SCROLL_FN =
   'function (arg) {' +
   '  if (arg.to === "top") { window.scrollTo({ top: 0, behavior: "instant" }); return { ok: true }; }' +
   '  if (arg.to === "bottom") { window.scrollTo({ top: document.documentElement.scrollHeight, behavior: "instant" }); return { ok: true }; }' +
-  '  if (typeof arg.to === "string" && arg.to) { const el = document.querySelector(arg.to); if (!el) return { error: "页面上找不到这个选择器：" + arg.to }; el.scrollIntoView({ block: "center", behavior: "instant" }); return { ok: true }; }' +
+  '  if (typeof arg.to === "string" && arg.to) { const el = document.querySelector(arg.to); if (!el) return { error: "The selector was not found on the page: " + arg.to }; el.scrollIntoView({ block: "center", behavior: "instant" }); return { ok: true }; }' +
   '  if (typeof arg.by === "number") { window.scrollBy({ top: arg.by, behavior: "instant" }); return { ok: true }; }' +
-  '  return { error: "要给 { by: 像素 } 或 { to: \\"top\\" | \\"bottom\\" | 选择器 }" };' +
+  '  return { error: "Provide { by: pixels } or { to: \\"top\\" | \\"bottom\\" | selector }" };' +
   '}'
 
 /** Page geometry after scrolling (both scroll paths return it) */
@@ -137,14 +137,14 @@ async function callOnElement<T>(
   args: Array<{ value: string }> = [],
 ): Promise<T> {
   const { object } = await cdp<{ object?: { objectId?: string } }>(dbg, 'DOM.resolveNode', { backendNodeId })
-  if (!object?.objectId) throw new Error('这个元素的运行时对象拿不到了')
+  if (!object?.objectId) throw new Error('The runtime object for this element is unavailable')
   const r = await cdp<{
     result?: { value?: unknown }
     exceptionDetails?: { exception?: { description?: string } }
   }>(dbg, 'Runtime.callFunctionOn', { objectId: object.objectId, functionDeclaration: fn, arguments: args, returnByValue: true })
   if (r.exceptionDetails) {
     throw new Error(
-      '页面里执行失败：' + (r.exceptionDetails.exception?.description ?? '未知异常').slice(0, 200),
+      'The in-page execution failed: ' + (r.exceptionDetails.exception?.description ?? 'unknown exception').slice(0, 200),
     )
   }
   return (r.result?.value ?? true) as T
@@ -153,7 +153,7 @@ async function callOnElement<T>(
 export function registerSnapshotIpc(): void {
   rpcMain.handle('web:snapshot', async (_e, wcId: number): Promise<WebSnapshotResult> => {
     const wc = guestOf(wcId)
-    if (!wc) return { error: '这一页签的网页已经不在了' }
+    if (!wc) return { error: 'The web page for this tab is no longer available' }
     try {
       const dbg = await ensureDebugger(wc)
       // Only computed once the Accessibility domain tree is on; errors from repeated enable can be swallowed
@@ -177,7 +177,7 @@ export function registerSnapshotIpc(): void {
         ...(truncated ? { truncated: true } : {}),
       }
     } catch (err) {
-      return { error: err instanceof Error ? err.message : '页面快照失败' }
+      return { error: err instanceof Error ? err.message : 'The page snapshot failed' }
     }
   })
 
@@ -190,7 +190,7 @@ export function registerSnapshotIpc(): void {
       target: { ref?: number; selector?: string },
     ): Promise<WebPointResult> => {
       const wc = guestOf(wcId)
-      if (!wc) return { error: '这一页签的网页已经不在了' }
+      if (!wc) return { error: 'The web page for this tab is no longer available' }
       let label = ''
       try {
         const dbg = ensureDebugger(wc)
@@ -201,7 +201,7 @@ export function registerSnapshotIpc(): void {
         await callOnElement(dbg, hit.backendNodeId, POINT_FN)
         return { ok: true }
       } catch (err) {
-        return { error: '定位失败' + label + '：' + (err instanceof Error ? err.message : '页面可能已经变了——重新 api.browser.snapshot') }
+        return { error: 'Location failed' + label + ': ' + (err instanceof Error ? err.message : 'the page may have changed — call api.browser.snapshot again') }
       }
     },
   )
@@ -212,12 +212,12 @@ export function registerSnapshotIpc(): void {
     async (_e, wcId: number, ref: number, op: string, arg?: string): Promise<WebDomOpResult> => {
       const spec = DOM_OPS[String(op ?? '')]
       if (!spec) {
-        return { error: '不认识的 dom 操作：' + String(op) + '。可用：' + Object.keys(DOM_OPS).join(' / ') }
+        return { error: 'Unrecognized dom operation: ' + String(op) + '. Available: ' + Object.keys(DOM_OPS).join(' / ') }
       }
       const hit = snapshotRefs.get(wcId)?.get(Number(ref))
-      if (!hit) return { error: 'ref 不存在或已过期（页面变了）——重新 api.browser.snapshot' }
+      if (!hit) return { error: 'The ref does not exist or has expired (the page changed) — call api.browser.snapshot again' }
       const wc = guestOf(wcId)
-      if (!wc) return { error: '这一页签的网页已经不在了' }
+      if (!wc) return { error: 'The web page for this tab is no longer available' }
       try {
         const dbg = ensureDebugger(wc)
         await cdp(dbg, 'DOM.enable').catch(() => {})
@@ -233,15 +233,15 @@ export function registerSnapshotIpc(): void {
         }
         return { ok: true, ...(result !== undefined && result !== true ? { result } : {}) }
       } catch (err) {
-        const label = hit.name ? '（' + hit.role + '「' + hit.name + '」）' : ''
+        const label = hit.name ? ' (' + hit.role + ' "' + hit.name + '")' : ''
         return {
           error:
             'dom.' +
             String(op) +
-            ' 失败' +
+            ' failed' +
             label +
-            '：' +
-            (err instanceof Error ? err.message : '页面可能已经变了——重新 api.browser.snapshot'),
+            ': ' +
+            (err instanceof Error ? err.message : 'the page may have changed — call api.browser.snapshot again'),
         }
       }
     },
@@ -250,7 +250,7 @@ export function registerSnapshotIpc(): void {
   // Whole-page HTML (first step of browser.read): the renderer runs it through the same markdown pipeline as webFetch
   rpcMain.handle('web:readHtml', async (_e, wcId: number): Promise<WebReadHtmlResult> => {
     const wc = guestOf(wcId)
-    if (!wc) return { error: '这一页签的网页已经不在了' }
+    if (!wc) return { error: 'The web page for this tab is no longer available' }
     try {
       const dbg = ensureDebugger(wc)
       await cdp(dbg, 'DOM.enable').catch(() => {})
@@ -258,12 +258,12 @@ export function registerSnapshotIpc(): void {
         root?: { nodeId?: number; children?: Array<{ nodeId?: number; nodeName?: string }> }
       }>(dbg, 'DOM.getDocument', { depth: 1 })
       const htmlNode = root?.children?.find((c) => (c.nodeName ?? '').toUpperCase() === 'HTML')
-      if (!htmlNode?.nodeId) return { error: '拿不到页面的 DOM（页面可能还没挂好）' }
+      if (!htmlNode?.nodeId) return { error: 'The page DOM is unavailable (the page may not be mounted yet)' }
       const { outerHTML } = await cdp<{ outerHTML?: string }>(dbg, 'DOM.getOuterHTML', { nodeId: htmlNode.nodeId })
-      if (!outerHTML) return { error: '这一页拿不到 DOM 内容' }
+      if (!outerHTML) return { error: 'The DOM content is unavailable for this page' }
       return { html: outerHTML, url: wc.getURL(), title: wc.getTitle() }
     } catch (err) {
-      return { error: err instanceof Error ? err.message : '读取页面 DOM 失败' }
+      return { error: err instanceof Error ? err.message : 'Failed to read the page DOM' }
     }
   })
 
@@ -271,7 +271,7 @@ export function registerSnapshotIpc(): void {
   // when the extraction pipeline cannot handle a pure-frontend page (web:readHtml path), rely on it rather than screenshots
   rpcMain.handle('web:text', async (_e, wcId: number, target: unknown): Promise<WebTextResult> => {
     const wc = guestOf(wcId)
-    if (!wc) return { error: '这一页签的网页已经不在了' }
+    if (!wc) return { error: 'The web page for this tab is no longer available' }
     const t = (target ?? {}) as { ref?: unknown; selector?: unknown; maxChars?: unknown }
     const maxChars =
       typeof t.maxChars === 'number' && Number.isFinite(t.maxChars)
@@ -295,7 +295,7 @@ export function registerSnapshotIpc(): void {
       }
     } catch (err) {
       return {
-        error: '取文本失败' + label + '：' + (err instanceof Error ? err.message : '页面可能已经变了——重新 api.browser.snapshot'),
+        error: 'Reading text failed' + label + ': ' + (err instanceof Error ? err.message : 'the page may have changed — call api.browser.snapshot again'),
       }
     }
   })
@@ -303,7 +303,7 @@ export function registerSnapshotIpc(): void {
   // Scroll the page (browser.scroll): the infinite-scroll feed engine; refs go through the ledger, by/to through evaluate fixed functions
   rpcMain.handle('web:scroll', async (_e, wcId: number, raw: unknown): Promise<WebScrollResult> => {
     const wc = guestOf(wcId)
-    if (!wc) return { error: '这一页签的网页已经不在了' }
+    if (!wc) return { error: 'The web page for this tab is no longer available' }
     const req = (raw ?? {}) as WebScrollReq
     try {
       const dbg = ensureDebugger(wc)
@@ -318,7 +318,7 @@ export function registerSnapshotIpc(): void {
           to: typeof req.to === 'string' && req.to.trim() ? req.to.trim() : undefined,
         }
         if (arg.by === undefined && arg.to === undefined) {
-          return { error: '要给 { by: 像素 } 或 { to: "top" | "bottom" | 选择器 }（或 snapshot 清单里的 { ref }）' }
+          return { error: 'Provide { by: pixels } or { to: "top" | "bottom" | selector } (or a { ref } from the snapshot list)' }
         }
         const r = await cdp<{
           result?: { value?: { error?: string } }
@@ -329,7 +329,7 @@ export function registerSnapshotIpc(): void {
           returnByValue: true,
         })
         if (r.exceptionDetails) {
-          return { error: '页面里滚动失败：' + (r.exceptionDetails.exception?.description ?? '未知异常').slice(0, 200) }
+          return { error: 'The in-page scroll failed: ' + (r.exceptionDetails.exception?.description ?? 'unknown exception').slice(0, 200) }
         }
         if (r.result?.value?.error) return { error: r.result.value.error }
       }
@@ -351,7 +351,7 @@ export function registerSnapshotIpc(): void {
         atTop: y <= 2,
       }
     } catch (err) {
-      return { error: err instanceof Error ? err.message : '滚动失败' }
+      return { error: err instanceof Error ? err.message : 'Scroll failed' }
     }
   })
 }

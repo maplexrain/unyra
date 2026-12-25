@@ -165,7 +165,7 @@ export function AppearancePanel({
   }
 
   const handleCreateGroup = () => {
-    const name = newGroupName.trim() || t('未命名图组')
+    const name = newGroupName.trim() || t('Untitled group')
     const newGroup: BackgroundGroup = {
       id: `group-${Date.now()}`,
       name,
@@ -175,19 +175,19 @@ export function AppearancePanel({
     updateCustomBg({ groups: nextGroups, activeGroupId: newGroup.id })
     setNewGroupName('')
     setIsCreatingGroup(false)
-    onToast(t('已创建图组「{0}」', name))
+    onToast(t('Created image group "{0}"', name))
   }
 
   const handleDeleteGroup = (groupId: string) => {
     if (customBg.groups.length <= 1) {
-      onToast(t('至少保留一个图组'))
+      onToast(t('Keep at least one image group'))
       return
     }
     const nextGroups = customBg.groups.filter((g) => g.id !== groupId)
     const nextActiveId =
       customBg.activeGroupId === groupId ? nextGroups[0].id : customBg.activeGroupId
     updateCustomBg({ groups: nextGroups, activeGroupId: nextActiveId })
-    onToast(t('已删除图组'))
+    onToast(t('Image group deleted'))
   }
 
   const handleAddImage = (groupId: string, img: { name: string; url: string; isPreset?: boolean }) => {
@@ -207,7 +207,7 @@ export function AppearancePanel({
       groups: nextGroups,
       singleImageUrl: customBg.singleImageUrl || newItem.url,
     })
-    onToast(t('已添加图片「{0}」', t(img.name)))
+    onToast(t('Added image "{0}"', t(img.name)))
   }
 
   const handleRemoveImage = (groupId: string, imageId: string) => {
@@ -228,7 +228,7 @@ export function AppearancePanel({
     const file = e.target.files?.[0]
     if (!file) return
     if (!file.type.startsWith('image/')) {
-      onToast(t('请选择图片格式文件'))
+      onToast(t('Please choose an image file'))
       return
     }
     try {
@@ -236,7 +236,7 @@ export function AppearancePanel({
       const targetId = uploadTargetGroupId || activeGroup.id
       handleAddImage(targetId, { name: file.name.replace(/\.[^/.]+$/, ''), url })
     } catch (err) {
-      onToast(err instanceof Error ? err.message : t('背景图处理失败'))
+      onToast(err instanceof Error ? err.message : t('Could not process the background image'))
     } finally {
       e.target.value = ''
     }
@@ -251,11 +251,11 @@ export function AppearancePanel({
      * base64' path (to use a local image, go through the upload above).
      */
     if (url.startsWith('data:')) {
-      onToast(t('这里只能填图片地址（http / https）。本地图片请用上面的「上传图片」'))
+      onToast(t('Only image URLs (http/https) are allowed here. Use "Upload image" above for local files.'))
       return
     }
     handleAddImage(activeGroup.id, {
-      name: t('网络壁纸') + ' ' + (activeGroup.images.length + 1),
+      name: t('Web wallpaper') + ' ' + (activeGroup.images.length + 1),
       url,
     })
     setImageUrlInput('')
@@ -274,14 +274,14 @@ export function AppearancePanel({
         }
         const list = Array.from(names).sort()
         setSystemFonts(list)
-        onToast(t('已成功获取 {0} 个系统可用字体', list.length))
+        onToast(t('Successfully retrieved {0} available system fonts', list.length))
       } catch {
-        onToast(t('获取系统字体未授权或当前环境受限'))
+        onToast(t('Access to system fonts denied or restricted'))
       } finally {
         setScanningFonts(false)
       }
     } else {
-      onToast(t('当前环境不支持枚举系统字体，可在下方输入框直接填写本机字体名称'))
+      onToast(t('Local font enumeration not supported in this environment; enter font name manually below'))
     }
   }
 
@@ -292,7 +292,7 @@ export function AppearancePanel({
         <div>
           <div className="flex items-center gap-2">
             <Palette size={16} className="text-seal" />
-            <h2 className="text-[14px] font-semibold text-ink-strong">{t('外观与主题')}</h2>
+            <h2 className="text-[14px] font-semibold text-ink-strong">{t('Appearance & themes')}</h2>
           </div>
         </div>
       </div>

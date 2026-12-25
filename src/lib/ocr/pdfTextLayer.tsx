@@ -491,7 +491,7 @@ export async function extractOrOcrPageText(
       }
     }
   } catch (err) {
-    console.warn(`[pdf-text] 提取第 ${pageNum} 页原生文本异常:`, err)
+    console.warn(`[pdf-text] Failed to extract native text from page ${pageNum}:`, err)
   }
 
   // 3. Only after confirming no native text may the OCR cache be reused
@@ -537,7 +537,7 @@ export async function extractOrOcrPageText(
             await capsCacheSet(ocrKey, pageResult)
             return { lines, isScanned: true, fromCache: false }
           }
-          return { lines: [], isScanned: true, fromCache: false, rawOcrText: res.error ?? '系统 OCR 未识别出文字' }
+          return { lines: [], isScanned: true, fromCache: false, rawOcrText: res.error ?? 'System OCR recognized no text' }
         }
         if (res.ok && res.text) {
           // Paddle Spotting is a row-level four-point box: snap to canvas ink before overlay (the model box's top/bottom
@@ -568,7 +568,7 @@ export async function extractOrOcrPageText(
           return { lines: [], isScanned: true, fromCache: false, rawOcrText: res.text }
         }
       } catch (err) {
-        console.warn(`[ocr] 识别第 ${pageNum} 页失败:`, err)
+        console.warn(`[ocr] Failed to recognize page ${pageNum}:`, err)
       }
     }
   }

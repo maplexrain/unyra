@@ -119,7 +119,7 @@ export function normalizeAgentSettings(raw: unknown): AgentSettings {
           seenIds.add(id)
           prompts.push({
             id,
-            name: typeof item.name === 'string' && item.name.trim() ? item.name.trim() : '专属提示词',
+            name: typeof item.name === 'string' && item.name.trim() ? item.name.trim() : 'Exclusive prompts',
             layer: item.layer === 'work' ? 'work' : 'role',
             content,
           })

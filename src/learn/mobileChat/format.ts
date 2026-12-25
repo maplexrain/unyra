@@ -53,10 +53,10 @@ function settingDetail(m: ChannelMessage): string | undefined {
   const lines: string[] = []
   const entries = Object.entries(setting.patch ?? {})
   if (entries.length) {
-    lines.push(t('本次修改'))
+    lines.push(t('Changes'))
     for (const [key, value] of entries) lines.push(`· ${key}: ${patchValueText(value)}`)
   }
-  if (setting.error) lines.push(`${t('失败原因')}: ${setting.error}`)
+  if (setting.error) lines.push(`${t('Reason')}: ${setting.error}`)
   return lines.length ? lines.join('\n') : undefined
 }
 
@@ -77,7 +77,7 @@ function normalizeAsk(m: ChannelMessage): LinkChatAsk | undefined {
   const form = ask.form
   return {
     id: ask.id,
-    title: form.title?.trim() || t('需要确认'),
+    title: form.title?.trim() || t('Needs confirmation'),
     status: ask.status,
     ...(typeof ask.expiresAt === 'number' ? { expiresAt: ask.expiresAt } : {}),
     ...(typeof ask.openedAt === 'number' ? { openedAt: ask.openedAt } : {}),
@@ -124,10 +124,10 @@ function avatarIdFor(agents: readonly MobileAgentMember[], roleId: string | unde
 }
 
 function askBadge(status: ChannelAskStatus): string {
-  if (status === 'answered') return t('已回答')
-  if (status === 'cancelled') return t('已取消')
-  if (status === 'expired') return t('已过期')
-  return t('需要确认')
+  if (status === 'answered') return t('Answered')
+  if (status === 'cancelled') return t('Cancelled')
+  if (status === 'expired') return t('Expired')
+  return t('Needs confirmation')
 }
 
 export function formatChannelMessage(
@@ -136,7 +136,7 @@ export function formatChannelMessage(
   agents: readonly MobileAgentMember[],
 ): LinkChatMessage {
   const isUser = m.from.kind === 'user'
-  const senderName = isUser ? m.from.name?.trim() || t('用户') : memberNameOf(agents, m.from.id, m.from.name)
+  const senderName = isUser ? m.from.name?.trim() || t('User') : memberNameOf(agents, m.from.id, m.from.name)
   const parts = splitChatText(m.text ?? '')
   const brief = parts.brief.trim()
   const detail = parts.detail.trim()
@@ -144,7 +144,7 @@ export function formatChannelMessage(
   const files = normalizeFiles(m.attachments?.files)
   const extra = m.extra?.text?.trim()
     ? {
-        title: m.extra.title?.trim() || t('附加内容'),
+        title: m.extra.title?.trim() || t('Additional content'),
         text: m.extra.text,
         ...(m.extra.format ? { format: m.extra.format } : {}),
       }
@@ -156,7 +156,7 @@ export function formatChannelMessage(
     id: m.id,
     sender: isUser ? 'user' : 'agent',
     senderId: isUser ? 'user' : m.from.id || 'agent',
-    senderName: senderName || t('未知成员'),
+    senderName: senderName || t('Unknown member'),
     ...(isUser ? {} : { roleId: m.from.id }),
     ...(roleAvatarId ? { avatarId: roleAvatarId } : {}),
     ts: m.ts,
@@ -171,20 +171,20 @@ export function formatChannelMessage(
   }
 
   if (m.setting) {
-    const title = m.setting.moduleTitle?.trim() || t('设置变更')
+    const title = m.setting.moduleTitle?.trim() || t('Setting changed')
     return {
       ...base,
       kind: 'setting',
       title,
-      badge: t('设置变更'),
+      badge: t('Setting changed'),
       status: m.setting.status,
-      text: m.setting.description?.trim() || t('设置已更新'),
+      text: m.setting.description?.trim() || t('Settings updated'),
       detail: settingDetail(m),
     }
   }
 
   if (m.ask) {
-    const title = m.ask.form.title?.trim() || t('需要确认')
+    const title = m.ask.form.title?.trim() || t('Needs confirmation')
     const formDetail = askDetail(m)
     const chosenDetail = formDetail || detail
     return {
@@ -193,7 +193,7 @@ export function formatChannelMessage(
       title,
       badge: askBadge(m.ask.status),
       status: m.ask.status,
-      text: brief || m.ask.form.questions?.[0]?.prompt || t('请确认以下内容'),
+      text: brief || m.ask.form.questions?.[0]?.prompt || t('Please confirm the following'),
       ...(chosenDetail ? { detail: chosenDetail } : {}),
       ask: normalizeAsk(m),
     }
@@ -203,7 +203,7 @@ export function formatChannelMessage(
     return {
       ...base,
       kind: 'delivery',
-      badge: m.workKind === 'discuss' ? t('工作商量') : m.workKind === 'handoff' ? t('能力转交') : t('工作交付'),
+      badge: m.workKind === 'discuss' ? t('Work discussion') : m.workKind === 'handoff' ? t('Capability handoff') : t('Work delivery'),
       delivery: {
         files: (m.delivery.files ?? []).map((f) => ({ path: f.path, action: f.action, ...(f.note ? { note: f.note } : {}) })),
         sources: (m.delivery.sources ?? []).map((s) => ({ title: s.title, url: s.url })),
@@ -235,7 +235,7 @@ export function formatLegacyMessage(
     id: msg.id,
     sender: isUser ? 'user' : 'agent',
     senderId: isUser ? 'user' : roleId,
-    senderName: isUser ? t('用户') : roleName,
+    senderName: isUser ? t('User') : roleName,
     ...(isUser ? {} : { roleId }),
     ...(roleAvatarId ? { avatarId: roleAvatarId } : {}),
     ts: msg.ts,

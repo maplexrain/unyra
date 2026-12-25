@@ -23,35 +23,35 @@ export function buildTimelineBeats(course: LessonCourse): TimelineBeat[] {
       if (action.type === 'visual') {
         visualCount++
         const verbMap: Record<string, string> = {
-          appear: '淡入',
-          disappear: '淡出',
-          highlight: '高亮',
-          unhighlight: '取消高亮',
-          dimOthers: '聚光',
-          resetFocus: '重置焦点',
-          move: '移动',
-          scale: '缩放',
-          drawSvg: '绘制SVG',
-          updateText: '更新文本',
-          pulse: '脉冲',
-          riseIn: '浮升',
-          unfold: '展开',
-          stamp: '落印',
-          blurIn: '景深聚焦',
-          popIn: '微弹登场',
-          zoomIn: '推镜聚焦',
-          spotlight: '追光抬升',
-          shimmer: '流光掠影',
-          ripple: '涟漪聚焦',
-          glow: '光晕呼吸',
-          slideInLeft: '左滑入',
-          slideInRight: '右滑入',
-          slideInTop: '上降落',
-          slideInBottom: '下浮现',
-          countUp: '数字滚动',
-          typewriter: '逐字板书',
-          shake: '警示震颤',
-          tada: '欢庆绽放',
+          appear: 'Fade in',
+          disappear: 'Fade out',
+          highlight: 'Highlight element',
+          unhighlight: 'Unhighlight',
+          dimOthers: 'Dim others',
+          resetFocus: 'Reset focus',
+          move: 'Move',
+          scale: 'Scale',
+          drawSvg: 'Draw SVG',
+          updateText: 'Update text',
+          pulse: 'Pulse beat',
+          riseIn: 'Rise in',
+          unfold: 'Unfold',
+          stamp: 'Stamp',
+          blurIn: 'Blur in',
+          popIn: 'Pop in',
+          zoomIn: 'Push-in zoom',
+          spotlight: 'Spotlight lift',
+          shimmer: 'Shimmer',
+          ripple: 'Ripple',
+          glow: 'Glow',
+          slideInLeft: 'Slide in left',
+          slideInRight: 'Slide in right',
+          slideInTop: 'Slide in top',
+          slideInBottom: 'Slide in bottom',
+          countUp: 'Count up',
+          typewriter: 'Typewriter',
+          shake: 'Shake',
+          tada: 'Tada bloom',
         }
         const vName = verbMap[action.verb] || action.verb
         currentVisuals.push(`${vName} #${action.target}`)
@@ -67,17 +67,17 @@ export function buildTimelineBeats(course: LessonCourse): TimelineBeat[] {
           label = action.text.slice(0, 18) + (action.text.length > 18 ? '...' : '')
           snippet = action.subtitle || action.text
         } else if (action.type === 'wait') {
-          label = `停顿 (${action.duration}ms)`
-          snippet = `画面气口留白停顿 ${action.duration}ms`
+          label = `Pause beat (${action.duration}ms)`
+          snippet = `Breather hold in the scene (${action.duration}ms)`
         } else {
-          label = `画面呈现 (${visualCount}项动作)`
-          snippet = currentVisuals.join('、') || '视觉动画推进'
+          label = `Visuals (${visualCount} actions)`
+          snippet = currentVisuals.join(', ') || 'Visual animation advancing'
         }
 
         beats.push({
           beatId: `${scene.id}_beat_${beats.length}`,
           sceneIndex: sceneIdx,
-          sceneTitle: scene.title || `画面 ${sceneIdx + 1}`,
+          sceneTitle: scene.title || `Scene ${sceneIdx + 1}`,
           startActionIndex: batchStart,
           endActionIndex: actIdx,
           label,

@@ -43,14 +43,14 @@ export function useGroupAttachments({
     if (!pics.length) return
     const room = MAX_IMAGES - images.length
     if (room <= 0) {
-      onNotice(t('一条消息最多 {0} 张图', MAX_IMAGES))
+      onNotice(t('At most {0} images per message', MAX_IMAGES))
       return
     }
-    if (pics.length > room) onNotice(t('最多 {0} 张图，多出来的没有添加', MAX_IMAGES))
+    if (pics.length > room) onNotice(t('At most {0} images — the extras were not added', MAX_IMAGES))
     const added: PendingImage[] = []
     for (const [i, file] of pics.slice(0, room).entries()) {
       if (file.size > MAX_SOURCE_BYTES) {
-        onNotice(t('「{0}」超过 12MB，没有添加', file.name || t('粘贴的图片')))
+        onNotice(t('"{0}" is over 12MB and was not added', file.name || t('Pasted image')))
         continue
       }
       added.push(makePendingImage(file, images.length + i))
@@ -67,10 +67,10 @@ export function useGroupAttachments({
     if (!docs.length) return
     const room = MAX_FILES - files.length
     if (room <= 0) {
-      onNotice(t('一条消息最多 {0} 个文件附件', MAX_FILES))
+      onNotice(t('At most {0} file attachments per message', MAX_FILES))
       return
     }
-    if (docs.length > room) onNotice(t('最多 {0} 个文件附件，多出来的没有添加', MAX_FILES))
+    if (docs.length > room) onNotice(t('At most {0} file attachments — the extras were not added', MAX_FILES))
     setFiles((prev) => [...prev, ...docs.slice(0, room)])
   }
 
@@ -99,7 +99,7 @@ export function useGroupAttachments({
     for (const path of res.paths) {
       const read = await native().local.readAttach(path)
       if (!read.ok) {
-        onNotice(t('「{0}」{1}', path.split(/[\\/]/).pop() ?? '', read.error ?? t('读取失败')))
+        onNotice(t('「{0}」{1}', path.split(/[\\/]/).pop() ?? '', read.error ?? t('Failed to read')))
         continue
       }
       const item = pendingFromRead(read, path)

@@ -1,50 +1,57 @@
-# 归一 (unyra) · 特别致谢与赞助者名单
+# Unyra · Acknowledgements and Sponsors
 
-衷心感谢每一位认可「归一 (unyra)」、并用实际行动支持这个项目的朋友！
+Thank you to everyone who believes in Unyra and backs it with real support.
 
-「归一」由作者 Maxwell 独立设计与开发。从第一行架构设计到如今的每一次性能调优与功能迭代，全凭个人全情投入。在漫长且专注的独立开发之路上，每一份真诚的鼓励与赞助支持，都是支撑这个项目走得更远、更踏实的动力。
+Unyra is designed and built independently by Maxwell — from the first line of architecture to every
+performance pass and feature iteration since. On a long solo road, each genuine word of encouragement
+and each sponsorship is what keeps the project moving further and on steadier ground.
 
-在此**特别感谢**首位赞助者 **瑞宝**，你的支持不仅是一份珍贵的心意，更是对归一巨大的肯定与鼓舞！这份温暖铭记于心，我会继续把归一打磨得更加纯粹、好用。
-
----
-
-## 赞助者名单
-
-| 赞助者 | 渠道 | 日期 |
-| :--- | :--- | :--- | 
-| **瑞宝** | 微信赞赏 | 2026-10-27 |
-| **ZN** | 微信赞赏 | 2026-10-29 |
-| **你房间的月亮** | 微信赞赏 | 2026-10-30 |
-| **陈继华**| 微信赞赏 | 2026-11-04 |
-| **xx** | 微信赞赏 | 2026-11-06 |
-| **bowen** | 微信赞赏 | 2026-11-07 |
-| **恋北风** | 微信赞赏 | 2026-11-08 |
-| ***14:55:44*** | 微信赞赏 | 2026-11-08 |
-| **落于ivi** | 微信赞赏 | 2026-11-10 |
-| **詩の酒** | 微信赞赏 | 2026-11-13 |
-| **17:17:26** | 微信赞赏 | 2026-11-16 |
-| **WωW** | 微信赞赏 | 2026-11-21 |
-| **荒** | 微信赞赏 | 2026-11-23 |
-| **.** | 微信赞赏 | 2026-11-23 |
-| **贝吉蒙Begimon** | 微信赞赏 | 2026-11-25 |
-| **14:53:49** | 微信赞赏 | 2026-12-01 |
-| **恋北风** | 微信赞赏 | 2026-12-04 |
-| **16:18:00** | 微信赞赏 | 2026-12-05 |
-| **半乳糖** | 微信赞赏 | 2026-12-06 |
-| **青叶城西** | 微信赞赏 | 2026-12-09 |
-| **壹加恩智能 张罗** | 微信赞赏 | 2026-12-15 |
-| **WωW** | 微信赞赏 | 2026-12-19 |
-| **21:43:29** | 微信赞赏 | 2026-12-23 |
-
-赞助的朋友麻烦留下联系方式或者称呼，**未留名**的朋友将通过**打赏时间**作为名称占位，如果要更改请添加作者QQ。
-*(按赞助时间先后排序，名单持续更新中。再次向所有默默关注、使用与支持归一的朋友致以由衷的敬意！)*
+**Special thanks** to the first sponsor, **瑞宝** — your support is not only a generous gesture but a
+huge vote of confidence in Unyra. I will keep polishing it to stay simple and genuinely useful.
 
 ---
 
-## 赞助方式与上榜说明
+## Sponsors
 
-如果你喜欢「归一」，并希望支持作者持续维护与迭代，欢迎在应用顶栏点击【赞助】扫码支持。
+| Sponsor | Channel | Date |
+| :--- | :--- | :--- |
+| **瑞宝** | WeChat tip | 2026-10-27 |
+| **ZN** | WeChat tip | 2026-10-29 |
+| **你房间的月亮** | WeChat tip | 2026-10-30 |
+| **陈继华**| WeChat tip | 2026-11-04 |
+| **xx** | WeChat tip | 2026-11-06 |
+| **bowen** | WeChat tip | 2026-11-07 |
+| **恋北风** | WeChat tip | 2026-11-08 |
+| ***14:55:44*** | WeChat tip | 2026-11-08 |
+| **落于ivi** | WeChat tip | 2026-11-10 |
+| **詩の酒** | WeChat tip | 2026-11-13 |
+| **17:17:26** | WeChat tip | 2026-11-16 |
+| **WωW** | WeChat tip | 2026-11-21 |
+| **荒** | WeChat tip | 2026-11-23 |
+| **.** | WeChat tip | 2026-11-23 |
+| **贝吉蒙Begimon** | WeChat tip | 2026-11-25 |
+| **14:53:49** | WeChat tip | 2026-12-01 |
+| **恋北风** | WeChat tip | 2026-12-04 |
+| **16:18:00** | WeChat tip | 2026-12-05 |
+| **半乳糖** | WeChat tip | 2026-12-06 |
+| **青叶城西** | WeChat tip | 2026-12-09 |
+| **壹加恩智能 张罗** | WeChat tip | 2026-12-15 |
+| **WωW** | WeChat tip | 2026-12-19 |
+| **21:43:29** | WeChat tip | 2026-12-23 |
 
+Sponsors who prefer to stay anonymous keep the **tip timestamp** as a placeholder name. To change how
+you are listed, message the author on QQ.
+*(Sorted by tip time, newest entries added continuously. Thank you to everyone quietly reading, using and
+supporting Unyra.)*
 
-> 📌 **上榜说明**：  
-> 赞赏时请在**微信留言 / 备注**中留下您的【联系方式（微信/邮箱）】或【想留在本致谢名单上的称呼】。收到后作者会第一时间更新同步至此文档中。若赞赏时漏填备注，也可随时在交流群（851412626）联系作者补上。
+---
+
+## How to sponsor, and how the list works
+
+If Unyra is useful to you and you want to support continued maintenance and iteration, click
+**[Sponsor]** in the app's top bar and scan the code.
+
+> 📌 **Listing note**:
+> When tipping, leave your **contact (WeChat / email)** or the **name you want on this list** in the
+> WeChat note. The author updates this document as soon as the note arrives. If you forgot the note,
+> you can reach the author in the community group (851412626) any time and add it later.

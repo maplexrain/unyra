@@ -59,19 +59,19 @@ export function ServerToolsFields({
   const patch = (p: Partial<typeof current>) => patchProvider(cfg.id, { serverTools: { ...current, ...p } })
   return (
     <div className="rounded-xl border border-line bg-card/50 p-4">
-      <h4 className="mb-2 text-[12px] font-medium text-ink-strong">{t('服务端工具')}</h4>
+      <h4 className="mb-2 text-[12px] font-medium text-ink-strong">{t('Server-side tools')}</h4>
       <div className="flex flex-col gap-2.5">
         <SwitchRow
           checked={current.webSearch}
           onChange={(v) => patch({ webSearch: v })}
-          title={t('联网搜索')}
-          hint={t('只在 work 层生效：模型需要最新信息时自动搜索，结果与来源会显示在思维列表；role 层不注入，联网仍归 work')}
+          title={t('Web search')}
+          hint={t('Only applies in the work layer: searches when the model needs fresh info, with results shown in the trace; not injected into role')}
         />
         <SwitchRow
           checked={current.readUrl}
           onChange={(v) => patch({ readUrl: v })}
-          title={t('阅读链接')}
-          hint={t('消息里的 URL 由服务端抓取正文后再作答（deepseek_read_url）')}
+          title={t('Read links')}
+          hint={t('URLs in the message are fetched by the server before answering (deepseek_read_url)')}
         />
       </div>
     </div>
@@ -91,12 +91,12 @@ export function FilesApiFields({
   const current = cfg.files ?? preset?.files ?? { enabled: false }
   return (
     <div className="rounded-xl border border-line bg-card/50 p-4">
-      <h4 className="mb-2 text-[12px] font-medium text-ink-strong">{t('Files API（云端文件）')}</h4>
+      <h4 className="mb-2 text-[12px] font-medium text-ink-strong">{t('Files API (cloud files)')}</h4>
       <SwitchRow
         checked={current.enabled}
         onChange={(v) => patchProvider(cfg.id, { files: { enabled: v } })}
-        title={t('启用 Files API')}
-        hint={t('上传 / 列出 / 删除提供商侧的文件（DeepSeek：/files 端点，默认开箱即用）')}
+        title={t('Enable Files API')}
+        hint={t('Upload / list / delete files on the provider side (DeepSeek /files endpoint; works out of the box)')}
       />
     </div>
   )

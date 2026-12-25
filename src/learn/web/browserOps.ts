@@ -2,6 +2,8 @@ import type {
   BrowserClickResult,
   BrowserEvalResult,
   BrowserFillResult,
+  BrowserHandoffOpts,
+  BrowserHandoffResult,
   BrowserIndexResult,
   BrowserInspectOpts,
   BrowserInspectResult,
@@ -38,6 +40,16 @@ import {
   preferredAgentWebTab,
   type AgentBrowserOwner,
 } from './agentWebTabs'
+import { assertAgentControl, controlOf, postHandoff } from './browserControl'
+import {
+  closeWebPageInstance,
+  findWebPageMessageByTab,
+  openWebPageMessage,
+  patchWebPageMessage,
+  retireWebPageMessage,
+  reviveWebPageMessage,
+  webPageMessageIdOfTab,
+} from './webPageMessages'
 
 /**
  * Host implementation of browser.* (the real body of api.browser.* in the sandbox; see
@@ -69,9 +81,74 @@ export interface BrowserDeps {
   openAgentWebTab?: (agentId: string, url: string) => { tabId: string; revealed: boolean }
   /** Wait for the tab to mount guest; it works without it, but read/write right after open may hit an unmounted state */
   waitAgentWebTabReady?: (tabId: string) => Promise<boolean>
+  /**
+   * How long one page operation may take before it is reported as "the page did not answer".
+   * `executeJavaScript` on a guest blocked by a JS dialog / hung renderer never settles, and the
+   * turn would sit there forever (the model sees a tool call that never returns). Overridable so
+   * tests do not have to wait the real 30s.
+   */
+  execTimeoutMs?: number
+  /** Same idea for a screen capture: a guest that never paints also never resolves */
+  captureTimeoutMs?: number
+}
+
+/**
+ * A blocked guest must not stall a turn.
+ *
+ * Two host calls can hang without ever rejecting: `webview.executeJavaScript` (modal dialog, hung
+ * renderer) and `capturePage` (guest that never paints). Both get a deadline, plus the turn's abort
+ * signal so the person's "stop" is honoured instead of waiting out the timeout.
+ */
+function guardHostCall<T>(
+  run: Promise<T>,
+  ms: number,
+  what: string,
+  signal?: AbortSignal,
+): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    let settled = false
+    const finish = (fn: () => void) => {
+      if (settled) return
+      settled = true
+      clearTimeout(timer)
+      signal?.removeEventListener('abort', onAbort)
+      fn()
+    }
+    const onAbort = () => finish(() => reject(new Error(what + ' was stopped before the page answered.')))
+    const timer = setTimeout(
+      () =>
+        finish(() =>
+          reject(
+            new Error(
+              what +
+                ' did not answer within ' +
+                Math.round(ms / 1000) +
+                's. The page is probably blocked (a JS dialog, a full-screen player overlay, or a hung renderer). ' +
+                'Try api.browser.eval("document.title") to check it is alive, or api.browser.open the page again.',
+            ),
+          ),
+        ),
+      ms,
+    )
+    if (signal?.aborted) {
+      onAbort()
+      return
+    }
+    signal?.addEventListener('abort', onAbort, { once: true })
+    run.then(
+      (value) => finish(() => resolve(value)),
+      (err) => finish(() => reject(err)),
+    )
+  })
 }
 
 type WebTabRef = Extract<TabRef, { kind: 'web' }>
+
+/** Default deadlines; see BrowserDeps.execTimeoutMs */
+const DEFAULT_EXEC_TIMEOUT_MS = 30_000
+const DEFAULT_CAPTURE_TIMEOUT_MS = 5_000
+/** The dead-card placeholder is best-effort: never hold a close or a load for long */
+const PLACEHOLDER_CAPTURE_MS = 4_000
 
 function hostOf(url: string): string {
   try {
@@ -124,6 +201,111 @@ async function stitchSlicesToDataUrl(
   return slices[0].dataUrl
 }
 
+/**
+ * Is this frame a flat dark surface? A guest captured while it is detached, mid-resize, or already
+ * torn down paints solid black — persisting that as the placeholder makes a closed card look broken
+ * (a black band). Rejecting it keeps whatever real frame was captured earlier.
+ */
+async function isBlankFrame(dataUrl: string): Promise<boolean> {
+  if (typeof document === 'undefined' || typeof Image === 'undefined') return false
+  try {
+    const img = new Image()
+    img.src = dataUrl
+    await img.decode()
+    const w = Math.min(32, img.naturalWidth || 0)
+    const h = Math.min(32, img.naturalHeight || 0)
+    if (!w || !h) return true
+    const canvas = document.createElement('canvas')
+    canvas.width = w
+    canvas.height = h
+    const ctx = canvas.getContext('2d', { willReadFrequently: true })
+    if (!ctx) return false
+    ctx.drawImage(img, 0, 0, w, h)
+    const { data } = ctx.getImageData(0, 0, w, h)
+    let sum = 0
+    let sumSq = 0
+    for (let i = 0; i < data.length; i += 4) {
+      const l = 0.2126 * data[i] + 0.7152 * data[i + 1] + 0.0722 * data[i + 2]
+      sum += l
+      sumSq += l * l
+    }
+    const px = data.length / 4
+    const mean = sum / px
+    const variance = Math.max(0, sumSq / px - mean * mean)
+    // Dark *and* featureless: a night-mode page still has text, so variance saves it.
+    return mean < 12 && variance < 25
+  } catch {
+    return false
+  }
+}
+
+/**
+ * One downscaled JPEG frame for the dead placeholder.
+ *
+ * Stored inside the channel message, so it has to stay small (a raw 1280×800 PNG is ~1MB and the
+ * message would be rewritten on every patch). Scaled to ≤880px wide at quality 0.72 a page frame is
+ * well under 100KB. A flat black frame (unpainted guest) is reported as no frame at all.
+ */
+export async function capturePagePlaceholder(tabId: string): Promise<string | null> {
+  const wv = webviewOf(tabId)
+  if (!wv) return null
+  let raw: string | null = null
+  try {
+    if (typeof (wv as any).capturePage === 'function') {
+      const img = (await guardHostCall((wv as any).capturePage(), PLACEHOLDER_CAPTURE_MS, 'Capturing the page')) as any
+      if (img && typeof img.toDataURL === 'function' && !img.isEmpty?.()) raw = img.toDataURL()
+    }
+  } catch {
+    // Not painted (off-screen bubble) or blocked: fall through to CDP
+  }
+  if (!raw && isElectron() && typeof (wv as any).getWebContentsId === 'function') {
+    try {
+      const res = await guardHostCall(
+        native().web.capture((wv as any).getWebContentsId()),
+        PLACEHOLDER_CAPTURE_MS,
+        'Capturing the page',
+      )
+      if (res.ok) raw = res.dataUrl
+    } catch {
+      raw = null
+    }
+  }
+  if (!raw) return null
+  const shot = await shrinkShot(raw)
+  return (await isBlankFrame(shot)) ? null : shot
+}
+
+async function shrinkShot(dataUrl: string, maxWidth = 880, quality = 0.72): Promise<string> {
+  if (typeof document === 'undefined' || typeof Image === 'undefined') return dataUrl
+  try {
+    const img = new Image()
+    img.src = dataUrl
+    await img.decode()
+    if (!img.naturalWidth || !img.naturalHeight) return dataUrl
+    const scale = Math.min(1, maxWidth / img.naturalWidth)
+    const canvas = document.createElement('canvas')
+    canvas.width = Math.max(1, Math.round(img.naturalWidth * scale))
+    canvas.height = Math.max(1, Math.round(img.naturalHeight * scale))
+    const ctx = canvas.getContext('2d')
+    if (!ctx) return dataUrl
+    ctx.drawImage(img, 0, 0, canvas.width, canvas.height)
+    const out = canvas.toDataURL('image/jpeg', quality)
+    return out.length < dataUrl.length ? out : dataUrl
+  } catch {
+    return dataUrl
+  }
+}
+
+/**
+ * Persist one frame as the message's placeholder (`web.shot` = first load, `web.lastShot` = last
+ * moment before closing). Never throws: a missing frame only means a blank placeholder.
+ */
+export async function snapshotWebPageMessage(messageId: string, tabId: string, kind: 'first' | 'last'): Promise<void> {
+  const shot = await capturePagePlaceholder(tabId)
+  if (!shot) return
+  patchWebPageMessage(messageId, kind === 'first' ? { shot } : { lastShot: shot })
+}
+
 export function makeBrowserOps(deps: BrowserDeps, goalId?: string, owner?: AgentBrowserOwner): BrowserOps {
   /**
    * Agent mode and 'user viewing web' mode share the same batch of docArea web tabs; agent mode
@@ -135,9 +317,12 @@ export function makeBrowserOps(deps: BrowserDeps, goalId?: string, owner?: Agent
    */
   const agentMode = Boolean(owner)
   const agentId = owner?.agentId ?? ''
+  /** Deadlines for the two host calls that can hang (see guardHostCall) */
+  const execMs = deps.execTimeoutMs ?? DEFAULT_EXEC_TIMEOUT_MS
+  const captureMs = deps.captureTimeoutMs ?? DEFAULT_CAPTURE_TIMEOUT_MS
 
   const titleOf = (tabId: string, ref: WebTabRef): string =>
-    deps.webMeta?.[tabId]?.title ?? (ref.url ? hostOf(ref.url) : '（起始页）')
+    deps.webMeta?.[tabId]?.title ?? (ref.url ? hostOf(ref.url) : '(Start page)')
 
   /** User web tab: look up by tabId; without one, take the web tab the focus slot is currently viewing */
   const resolveUserTab = (tabId?: string): { tabId: string; ref: WebTabRef } => {
@@ -145,14 +330,14 @@ export function makeBrowserOps(deps: BrowserDeps, goalId?: string, owner?: Agent
     if (tabId) {
       const tab = findTab(s.docArea, tabId)
       if (!tab || tab.ref.kind !== 'web') {
-        throw new Error('没有这个网页页签：' + tabId + '。先 api.browser.tabs() 看一眼存活的页签。')
+        throw new Error('No such web tab: ' + tabId + '. Run api.browser.tabs() first to list the live tabs.')
       }
       return { tabId, ref: tab.ref }
     }
     const group = focusedGroup(s.docArea)
     const tab = group?.tabs.find((t) => t.id === group.active)
     if (!tab || tab.ref.kind !== 'web') {
-      throw new Error('当前焦点格中没有正在浏览的网页页签。先 api.browser.tabs() 查看存活页签，或显式传入 tabId。')
+      throw new Error('No web tab is open in the focus slot right now. Run api.browser.tabs() to list the live tabs, or pass tabId explicitly.')
     }
     return { tabId: tab.id, ref: tab.ref }
   }
@@ -164,16 +349,16 @@ export function makeBrowserOps(deps: BrowserDeps, goalId?: string, owner?: Agent
       const tab = findTab(s.docArea, tabId)
       if (!tab || tab.ref.kind !== 'web' || !isAgentWebTabOf(tab.ref, agentId)) {
         throw new Error(
-          '这不是当前智能体作用域的浏览器页签：' +
+          'This browser tab does not belong to the current agent scope: ' +
             tabId +
-            '。智能体只能管理自己 api.browser.open 出来的页签，先 api.browser.tabs() 看一眼。',
+            '. An agent can only manage tabs it opened with api.browser.open; run api.browser.tabs() first.',
         )
       }
       return { tabId, ref: tab.ref }
     }
     const preferred = preferredAgentWebTab(s, agentId)
     if (!preferred) {
-      throw new Error('还没有这个智能体的浏览器页签。先 api.browser.open("https://…") 开一个。')
+      throw new Error('This agent has no browser tab yet. Open one first with api.browser.open("https://…").')
     }
     return { tabId: preferred.tab.id, ref: preferred.tab.ref }
   }
@@ -186,14 +371,21 @@ export function makeBrowserOps(deps: BrowserDeps, goalId?: string, owner?: Agent
     const script = buildRuntimeExecScript(fnCall)
     try {
       const { tabId: resolvedId } = resolveTarget(tabId)
-      if (deps.execJs) return (await deps.execJs(resolvedId, script)) as T
+      // The person may be holding the page by hand; the agent must not type over them.
+      if (agentMode) assertAgentControl(resolvedId)
+      /*
+       * Bounded, and bound to the turn's abort: a guest blocked by a modal dialog or a hung
+       * renderer never settles `executeJavaScript`, and without a deadline the tool call — and the
+       * whole turn — would sit there forever.
+       */
+      if (deps.execJs) return (await guardHostCall(deps.execJs(resolvedId, script), execMs, 'The page', owner?.signal)) as T
 
       const wv = webviewOf(resolvedId)
       if (wv && typeof wv.executeJavaScript === 'function') {
-        return (await wv.executeJavaScript(script)) as T
+        return (await guardHostCall(wv.executeJavaScript(script), execMs, 'The page', owner?.signal)) as T
       }
 
-      throw new Error('未能连接到网页执行环境（网页页签未挂载或已销毁）：' + resolvedId)
+      throw new Error('Could not connect to the page execution context (the web tab is not mounted or has been destroyed): ' + resolvedId)
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : (typeof err === 'object' && err !== null ? JSON.stringify(err) : String(err))
       throw new Error(msg)
@@ -207,7 +399,8 @@ export function makeBrowserOps(deps: BrowserDeps, goalId?: string, owner?: Agent
     const wv = webviewOf(target.tabId)
     if (wv && typeof (wv as any).capturePage === 'function') {
       try {
-        const img = await (wv as any).capturePage(rect)
+        // A guest that never paints never resolves here either: same deadline, same abort.
+        const img = (await guardHostCall((wv as any).capturePage(rect), captureMs, 'Capturing the page', owner?.signal)) as any
         if (img && typeof img.toDataURL === 'function' && !img.isEmpty?.()) {
           const size = img.getSize?.() ?? { width: 0, height: 0 }
           return { dataUrl: img.toDataURL(), width: size.width, height: size.height }
@@ -218,28 +411,99 @@ export function makeBrowserOps(deps: BrowserDeps, goalId?: string, owner?: Agent
     }
     // Hidden / not painted: capturePage throws or returns an empty image; force a frame via main-process CDP
     if (!isElectron() || !wv || typeof (wv as any).getWebContentsId !== 'function') return null
-    const res = await native().web.capture((wv as any).getWebContentsId(), rect)
-    return res.ok ? { dataUrl: res.dataUrl, width: res.width, height: res.height } : null
+    try {
+      const res = await guardHostCall(
+        native().web.capture((wv as any).getWebContentsId(), rect),
+        captureMs,
+        'Capturing the page',
+        owner?.signal,
+      )
+      return res.ok ? { dataUrl: res.dataUrl, width: res.width, height: res.height } : null
+    } catch {
+      return null
+    }
   }
 
   return {
     async open(url) {
       const target = normalizeWebInput(url)
-      if (!target) throw new Error('要给出网址：api.browser.open("https://…")')
+      if (!target) throw new Error('A URL is required: api.browser.open("https://…")')
       if (agentMode) {
-        if (!deps.openAgentWebTab) throw new Error('当前宿主没有接上智能体浏览器页签通道')
+        if (!deps.openAgentWebTab) throw new Error('The host has not attached an agent browser tab channel')
         const opened = deps.openAgentWebTab(agentId, target)
         noteAgentWebTab(agentId, opened.tabId)
+        /*
+         * The page belongs to the channel this runtime was started from, not to a side panel: it is
+         * **persisted** as a channel message there (scaled-down canvas, opens on click). Posted before
+         * the readiness wait so the person sees the page appear the moment the agent asks for it.
+         *
+         * One card per tab: if this tab already owns a card (opened earlier by this runtime, by its
+         * work layer, or by a run resumed from a handoff), that card is reused — otherwise the same
+         * page would show up again in whatever channel this turn happens to be stamped with, and the
+         * handoff would land in the wrong conversation.
+         */
+        const found = findWebPageMessageByTab(opened.tabId)
+        /*
+         * The tab itself is reused per agent + URL (`openAgentWebTab`), so a tab first opened in
+         * yesterday's group can be handed back here by a run in a brand-new goal. Reusing *that*
+         * card would drive the page from a channel the person is not looking at — the exact
+         * "browser api opened nothing" report.
+         *
+         * Ownership is the **conversation**, not the channel stamp: a handoff / scheduled run is
+         * injected without a stamp, yet it is still the same task in the same conversation, so its
+         * page must stay in the card that channel already shows (that regression put the card in a
+         * private chat). Only a genuinely different conversation takes the tab over.
+         */
+        const ownConv = owner?.conversationId
+        const cardConv = found?.message.web?.conversationId
+        const sameOwner = found
+          ? cardConv && ownConv
+            ? cardConv === ownConv
+            : !owner?.pageScope || found.scope === owner.pageScope
+          : false
+        const existing = sameOwner ? found : null
+        if (found && !existing) retireWebPageMessage(found.message.id)
+        let messageId: string | null = existing?.message.id ?? null
+        if (existing) {
+          reviveWebPageMessage({
+            messageId: existing.message.id,
+            scope: existing.scope,
+            agentId,
+            agentName: owner?.roleName?.trim() || agentId,
+            tabId: opened.tabId,
+            url: target,
+            ...(owner?.conversationId ? { conversationId: owner.conversationId } : {}),
+            ...(owner?.role ? { role: owner.role } : {}),
+          })
+        } else if (owner?.pageScope) {
+          messageId = openWebPageMessage({
+            scope: owner.pageScope,
+            agentId,
+            agentName: owner.roleName?.trim() || agentId,
+            tabId: opened.tabId,
+            url: target,
+            ...(owner.conversationId ? { conversationId: owner.conversationId } : {}),
+            ...(owner.role ? { role: owner.role } : {}),
+          }).messageId
+        }
         const ready = deps.waitAgentWebTabReady ? await deps.waitAgentWebTabReady(opened.tabId) : true
+        // First frame as the dead placeholder: if the person closes the app later, the card still shows the page.
+        if (ready && messageId) {
+          void snapshotWebPageMessage(messageId, opened.tabId, 'first')
+        }
         return {
           tabId: opened.tabId,
           sessionId: opened.tabId,
           url: target,
-          note: !ready
-            ? '页签已落进页签栏，但页面还没加载完；稍等一下再 api.browser.tabs() / index() 取内容。'
-            : opened.revealed
-              ? '已在副栏打开这枚智能体浏览器页签。'
-              : '已静默开在页签栏，不打断当前阅读；切到智能体页就能看到。',
+          // Never claim a bubble that was not actually written: a runtime without a channel scope
+          // has nowhere to post, and the card must not be announced as if it existed.
+          note: !messageId
+            ? 'The page is open in a tab, but it could not be posted into a conversation (this runtime carries no channel scope). Do not tell the user a page message appeared.'
+            : !ready
+              ? 'The page is open in the conversation but has not finished loading; wait a moment and call api.browser.tabs() / index() for the content.'
+              : opened.revealed
+                ? 'The page is open in the conversation as a message.'
+                : 'The page is open in the conversation as a message, without interrupting the reading flow.',
         }
       }
       const tabId = deps.openWebTab(target)
@@ -261,6 +525,7 @@ export function makeBrowserOps(deps: BrowserDeps, goalId?: string, owner?: Agent
             group: groupId,
             source: 'agent' as const,
             agentId,
+            control: controlOf(tab.id),
             ...(tab.ref.goalId ? { goalId: tab.ref.goalId } : {}),
           })),
         }
@@ -293,23 +558,88 @@ export function makeBrowserOps(deps: BrowserDeps, goalId?: string, owner?: Agent
         return { ok: true }
       }
       if (!groupIdOfTab(deps.getLatest().docArea, tabId)) {
-        throw new Error('没有这个网页页签：' + tabId + '。先 api.browser.tabs() 看一眼存活的页签。')
+        throw new Error('No such web tab: ' + tabId + '. Run api.browser.tabs() first to list the live tabs.')
       }
       deps.activateTab(tabId)
       return { ok: true }
     },
-    close(tabId) {
+    async close(tabId) {
       const ids = Array.isArray(tabId) ? tabId : [tabId]
       for (const id of ids) {
         const { tabId: resolved } = resolveTarget(id)
         const group = groupIdOfTab(deps.getLatest().docArea, resolved)
         if (!group) {
-          throw new Error('没有这个网页页签：' + id + '。先 api.browser.tabs() 看一眼存活的页签。')
+          throw new Error('No such web tab: ' + id + '. Run api.browser.tabs() first to list the live tabs.')
+        }
+        if (agentMode) {
+          /*
+           * The page is about to die: take the last frame first, while the guest is still alive, so the
+           * dead message keeps a picture of where the work stopped. Then close and mark it dead — a dead
+           * page can never be revived (a fresh guest would not be the page the agent was on).
+           */
+          const messageId = webPageMessageIdOfTab(resolved)
+          const lastShot = messageId ? await capturePagePlaceholder(resolved).catch(() => null) : null
+          deps.closeTab(group, resolved, 'self', { confirm: false })
+          forgetAgentWebTab(agentId, resolved)
+          if (messageId) closeWebPageInstance(resolved, lastShot ?? undefined)
+          continue
         }
         deps.closeTab(group, resolved, 'self', { confirm: false })
-        if (agentMode) forgetAgentWebTab(agentId, resolved)
       }
       return { ok: true }
+    },
+    async handoff(opts: BrowserHandoffOpts): Promise<BrowserHandoffResult> {
+      if (!agentMode) {
+        return { ok: false, error: 'api.browser.handoff only works with the agent browser (api.browser.open), not on user tabs.' }
+      }
+      const title = opts?.title?.trim()
+      const description = opts?.description?.trim()
+      if (!title) return { ok: false, error: 'A short title is required: api.browser.handoff({ title, description })' }
+      if (!description) {
+        return { ok: false, error: 'Say what the user should do (description): api.browser.handoff({ title, description })' }
+      }
+      const resolved = resolveTarget(opts?.tabId)
+      const tabId = resolved.tabId
+      const resolvedUrl = resolved.ref.url
+      const messageId = webPageMessageIdOfTab(tabId)
+      const conversationId = owner?.conversationId
+      if (!messageId) {
+        return { ok: false, error: 'This browser tab is not posted in a conversation, so the user cannot be asked to act on it.' }
+      }
+      if (!conversationId) {
+        return {
+          ok: false,
+          error: 'Handoff is only available in a role conversation channel; this turn has no conversation to resume afterwards.',
+        }
+      }
+      const requestedAt = Date.now()
+      patchWebPageMessage(messageId, {
+        handoff: { title, description, status: 'pending', requestedAt },
+      })
+      /*
+       * Post and return. The run parks itself at the next hop boundary (the loop asks
+       * handoffPendingFor), so the tool neither blocks for minutes nor cuts off anything in flight;
+       * Continue or a message from the person wakes the runtime again.
+       */
+      postHandoff({
+        messageId,
+        tabId,
+        conversationId,
+        ...(goalId ? { goalId } : {}),
+        ...(owner?.role ? { role: owner.role } : {}),
+        ...(resolvedUrl ? { url: resolvedUrl } : {}),
+        title,
+        description,
+      })
+      return {
+        ok: true,
+        tabId,
+        waiting: true,
+        note:
+          'The request is on screen and the page is handed to the user. Your run pauses before the next step; ' +
+          'do not wait inside this call. When they press Continue or message you, you will be woken with a note — ' +
+          're-read the page (index/text) before acting because the user may have changed it.',
+      }
     },
     async index(tabId, opts) {
       return executeInPage<BrowserIndexResult>(tabId, `window.__agentIndex(${JSON.stringify(opts ?? {})})`)
@@ -390,7 +720,7 @@ export function makeBrowserOps(deps: BrowserDeps, goalId?: string, owner?: Agent
           const s = deps.getLatest()
           const saveGoalId = goalId || s.goals?.[0]?.id
           if (saveGoalId) {
-            const saved = await saveScreenshot(deps.getLatest, deps.set, saveGoalId, dataUrl, opts?.name || '网页截图')
+            const saved = await saveScreenshot(deps.getLatest, deps.set, saveGoalId, dataUrl, opts?.name || 'Web screenshot')
             if (saved.ok) {
               return {
                 ok: true,
@@ -404,7 +734,12 @@ export function makeBrowserOps(deps: BrowserDeps, goalId?: string, owner?: Agent
           }
           return { ok: true, url: dataUrl.slice(0, 50) + '...', width: nativeImg.width, height: nativeImg.height }
         }
-        return { ok: true, url: 'webview:captured' }
+        // Nothing could be captured (guest not painted / timed out): say so instead of a fake success
+        return {
+          ok: false,
+          error:
+            'No frame could be captured from this page. The web tab is probably not visible right now (the page message is scrolled away) or the guest is blocked.',
+        }
       } catch (err: unknown) {
         const msg = err instanceof Error ? err.message : String(err)
         return { ok: false, error: msg }
@@ -414,7 +749,7 @@ export function makeBrowserOps(deps: BrowserDeps, goalId?: string, owner?: Agent
       const resolved = resolveTarget(tabId)
       const pinnedId = resolved.tabId
       if (!webviewOf(resolved.tabId) && !deps.execJs) {
-        return { ok: false, error: '未找到网页视图实例（页签可能未激活或未渲染）' }
+        return { ok: false, error: 'Web view instance not found (the tab may be inactive or not rendered yet)' }
       }
 
       // 1. Prepare the capture session: penetrate Shadow DOM, remove occlusion (anti-occlusion), compute coordinates and size
@@ -435,12 +770,12 @@ export function makeBrowserOps(deps: BrowserDeps, goalId?: string, owner?: Agent
       }>(pinnedId, `window.__agentPrepareElementCapture(${JSON.stringify(target)}, ${JSON.stringify(opts ?? {})})`)
 
       if (!prep || !prep.ok) {
-        return { ok: false, error: prep?.error || '准备元素截图失败' }
+        return { ok: false, error: prep?.error || 'Preparing the element screenshot failed' }
       }
 
       const s = deps.getLatest()
       const saveGoalId = goalId || s.goals?.[0]?.id
-      const imgName = opts?.name || (prep.tag ? `DOM元素截图 [${prep.tag}]` : 'DOM元素长图')
+      const imgName = opts?.name || (prep.tag ? `DOM element screenshot [${prep.tag}]` : 'DOM element long image')
 
       // 2. If it is a canvas etc. that natively produces a lossless image
       if (prep.directDataUrl) {
@@ -549,7 +884,7 @@ export function makeBrowserOps(deps: BrowserDeps, goalId?: string, owner?: Agent
         }
 
         if (slices.length === 0) {
-          return { ok: false, error: '截取元素切片失败（未获得有效图像数据）' }
+          return { ok: false, error: 'Element slice capture failed (no valid image data obtained)' }
         }
 
         const stitchedDataUrl = await stitchSlicesToDataUrl(

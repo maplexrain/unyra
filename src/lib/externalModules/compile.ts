@@ -22,7 +22,7 @@ function externalRequire(id: string): unknown {
   if (id === 'react') return React
   if (id === 'react/jsx-runtime') return JSXRuntime
   if (id === 'react/jsx-dev-runtime') return JSXDevRuntime
-  throw new Error(`不支持的外部依赖：${id}（只允许 react / react/jsx-runtime）`)
+  throw new Error(`Unsupported external dependency: ${id} (only react / react/jsx-runtime are allowed)`)
 }
 
 /**
@@ -40,7 +40,7 @@ export function compileExternalTsx(source: string, fileName: string): CompiledEx
       production: true,
     }).code
   } catch (err) {
-    return { error: `TSX 编译失败：${err instanceof Error ? err.message : String(err)}` }
+    return { error: `TSX compile failed: ${err instanceof Error ? err.message : String(err)}` }
   }
 
   const mod = { exports: {} as Record<string, unknown> }
@@ -54,12 +54,12 @@ export function compileExternalTsx(source: string, fileName: string): CompiledEx
     )
     run(externalRequire, mod, mod.exports, React)
   } catch (err) {
-    return { error: `TSX 运行失败：${err instanceof Error ? err.message : String(err)}` }
+    return { error: `TSX run failed: ${err instanceof Error ? err.message : String(err)}` }
   }
 
   const raw = (mod.exports.default ?? mod.exports) as unknown
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
-    return { error: '模块必须 export default 一个对象' }
+    return { error: 'The module must export an object as default' }
   }
   return { def: raw as Record<string, unknown> }
 }

@@ -69,11 +69,11 @@ export function ProjectBody({
           <span className="min-w-0 flex-1 truncate text-[11px] text-ink-faint">{card.subtitle}</span>
           <button
             type="button"
-            title={t('声明这条路径（@files/… / @goal/…，或电脑绝对路径）')}
+            title={t('Declare this path (@files/… / @goal/…, or absolute path)')}
             className="topo-btn shrink-0"
             onClick={(e) => openPathForm(e, '')}
           >
-            {t('设置路径')}
+            {t('Set path')}
           </button>
         </div>
       </div>
@@ -85,7 +85,7 @@ export function ProjectBody({
       <div className="flex items-center gap-1.5 px-3" style={{ height: PROJ_PATH_ROW }}>
         <button
           type="button"
-          title={t('展开 / 收起这个目录')}
+          title={t('Expand / collapse this directory')}
           className="flex h-5 w-5 shrink-0 items-center justify-center rounded text-teal-700 transition-colors hover:bg-teal-500/15 dark:text-teal-300"
           onClick={() => toggleProjRoot(card.uuid)}
         >
@@ -99,11 +99,11 @@ export function ProjectBody({
           className="shrink-0 rounded bg-teal-500/15 px-1 py-[1px] text-[9px] font-semibold text-teal-700 dark:text-teal-300"
           title={
             card.project.resolved
-              ? t('解析到的真实路径') + '\n' + card.project.resolved
-              : t('路径此刻解析不出（相对路径越出了用户目录，或数据根未就绪）')
+              ? t('Resolved real path') + '\n' + card.project.resolved
+              : t('Path cannot be resolved (relative path leaves user directory or data root is not ready)')
           }
         >
-          {card.project.pathKind === 'relative' ? t('相对') : t('绝对')}
+          {card.project.pathKind === 'relative' ? t('Relative') : t('Absolute')}
         </span>
         <span
           className="min-w-0 flex-1 truncate text-[11px] text-ink-soft"
@@ -115,17 +115,17 @@ export function ProjectBody({
           <Lock
             size={10}
             className="shrink-0 text-ink-faint/50"
-            aria-label={t('路径已绑定：只有路径失效时才允许修改')}
+            aria-label={t('Path is bound: it can only be changed when invalid')}
           />
         )}
         {(card.project.pathBound === false || !card.project.resolved) && (
           <button
             type="button"
-            title={t('修改这条声明（路径或拼法）')}
+            title={t('Edit this declaration (path or kind)')}
             className="topo-btn shrink-0"
             onClick={(e) => openPathForm(e, card.project?.path ?? '')}
           >
-            {t('改路径')}
+            {t('Edit')}
           </button>
         )}
       </div>
@@ -136,7 +136,7 @@ export function ProjectBody({
         >
           {(() => {
             const tree = projTrees[card.uuid]?.['']
-            if (tree?.loading) return <div className="px-3 py-1.5 text-[11px] text-ink-faint">{t('读取中…')}</div>
+            if (tree?.loading) return <div className="px-3 py-1.5 text-[11px] text-ink-faint">{t('Reading...')}</div>
             if (tree?.error)
               return (
                 <div className="px-3 py-1.5 text-[11px] text-seal-deep" title={tree.error}>
@@ -144,14 +144,14 @@ export function ProjectBody({
                 </div>
               )
             const rows = projTreeRows(card.uuid)
-            if (!rows.length) return <div className="px-3 py-1.5 text-[11px] text-ink-faint">{t('（空目录）')}</div>
+            if (!rows.length) return <div className="px-3 py-1.5 text-[11px] text-ink-faint">{t('(empty directory)')}</div>
             return (
               <div className="flex flex-col py-0.5">
                 {rows.map((row) => (
                   <button
                     key={row.path}
                     type="button"
-                    title={row.isDirectory ? row.path : t('在新页签打开这个文件')}
+                    title={row.isDirectory ? row.path : t('Open this file in a new tab')}
                     className={
                       'flex w-full cursor-pointer items-center gap-1 text-left text-[11px] transition-colors hover:bg-teal-500/10 ' +
                       (row.isDirectory ? 'text-ink' : 'text-ink-soft hover:text-seal')

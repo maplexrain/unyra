@@ -76,7 +76,7 @@ export function createPlatformBridge(ops: BridgeOps): Pick<
     onMaximizeChange: (cb) => (isWeb ? () => {} : on<[boolean]>('window:maximizeChange', cb)),
     beep: () => (isWeb ? undefined : send('window:beep')),
     capture: (rect) =>
-      isWeb ? Promise.resolve({ ok: false, error: 'Web 模式下不支持全屏截图' }) : call('window:capture', rect),
+      isWeb ? Promise.resolve({ ok: false, error: 'Full-screen capture is not supported in Web mode' }) : call('window:capture', rect),
     logoSource: () => (isWeb ? Promise.resolve('') : call('app:logoSource')),
     setAppIcon: (dataUrl) => (isWeb ? Promise.resolve(true) : call('app:setAppIcon', dataUrl)),
     setTrayUnread: (payload) => (isWeb ? Promise.resolve(true) : call('app:setTrayUnread', payload)),
@@ -115,7 +115,7 @@ export function createPlatformBridge(ops: BridgeOps): Pick<
       try {
         return await call<string>('window:getFocusedApp')
       } catch {
-        return isWeb ? 'Unyra (Web 模式)' : 'Unyra'
+        return isWeb ? 'Unyra (Web mode)' : 'Unyra'
       }
     },
   }
@@ -173,7 +173,7 @@ export function createPlatformBridge(ops: BridgeOps): Pick<
 
   const devConsole: NativeBridge['devConsole'] = isWeb
     ? {
-        open: () => Promise.resolve({ ok: false, error: '开发者控制台仅桌面端可用' }),
+        open: () => Promise.resolve({ ok: false, error: 'The developer console is only available in the desktop app' }),
         logs: () => Promise.resolve([]),
         onEntry: () => () => {},
       }
@@ -189,7 +189,7 @@ export function createPlatformBridge(ops: BridgeOps): Pick<
       port: 0,
       url: '',
       fileCount: 0,
-      error: '设计预览服务仅桌面端可用',
+      error: 'Design preview is desktop-only',
     })
 
   const designPreview: NativeBridge['designPreview'] = {

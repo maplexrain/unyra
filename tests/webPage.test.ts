@@ -127,7 +127,7 @@ describe('按小节读', () => {
     const cut = sliceSection(doc, '没有这一节')
     expect(cut.ok).toBe(false)
     if (cut.ok) return
-    expect(cut.error).toContain('没有找到标题')
+    expect(cut.error).toContain('No heading')
     expect(cut.outline).toEqual(['# 一 - 3', '## 二 - 2', '# 三 - 1'])
   })
 
@@ -135,7 +135,7 @@ describe('按小节读', () => {
     const cut = sliceSection(doc, '  ')
     expect(cut.ok).toBe(false)
     if (cut.ok) return
-    expect(cut.error).toContain('path 是空的')
+    expect(cut.error).toContain('path is empty')
   })
 
   it('索引只在子树里找：同名的二级标题不会跑到别的章里', () => {

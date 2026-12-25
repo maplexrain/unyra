@@ -155,7 +155,7 @@ export const DocNotepadRow = memo(function DocNotepadRow({
           onPointerMove={handleResizeMove}
           onPointerUp={handleResizeEnd}
           onPointerCancel={handleResizeEnd}
-          title={t('拖动调节宽度')}
+          title={t('Drag to resize')}
           className={
             'absolute bottom-2 top-2 z-10 w-1.5 cursor-ew-resize rounded-full bg-seal/70 opacity-0 transition-opacity group-hover:opacity-70 ' +
             (floatSide === 'right' ? 'left-0' : 'right-0')
@@ -169,20 +169,20 @@ export const DocNotepadRow = memo(function DocNotepadRow({
           draggable
           onDragStart={(e) => onDragStart?.(e, item.id)}
           className="flex h-5 w-5 cursor-grab items-center justify-center text-ink-faint transition hover:text-ink active:cursor-grabbing"
-          title={inline ? t('按住拖动以换到其他段落') : t('按住拖动以改变便签插入位置')}
+          title={inline ? t('Drag to move to another paragraph') : t('Drag to change note anchor position')}
         >
           <GripVertical size={13} />
         </div>
 
         <StickyNote size={13} className="shrink-0 text-ink-soft/70" />
         {/* The inline card is narrow, so the title saves words: icon and buttons already show the identity */}
-        {!inline && <span className="text-[11px] font-medium text-ink-soft">{t('随文笔记')}</span>}
+        {!inline && <span className="text-[11px] font-medium text-ink-soft">{t('Inline notes')}</span>}
 
         {/* Block ⇄ inline mode toggle */}
         <button
           type="button"
           onClick={() => onPatch(item.id, { mode: inline ? 'block' : 'inline' })}
-          title={inline ? t('切换为块级（独占一行）') : t('切换为行内（正文环绕）')}
+          title={inline ? t('Switch to block (own line)') : t('Switch to inline (text wrap)')}
           className="flex h-5 w-5 items-center justify-center text-ink-faint opacity-60 transition hover:text-ink hover:opacity-100"
         >
           {inline ? <Square size={12} /> : <TextWrap size={12} />}
@@ -193,7 +193,7 @@ export const DocNotepadRow = memo(function DocNotepadRow({
           <button
             type="button"
             onClick={() => onPatch(item.id, { float: floatSide === 'right' ? 'left' : 'right' })}
-            title={floatSide === 'right' ? t('靠左浮动') : t('靠右浮动')}
+            title={floatSide === 'right' ? t('Float left') : t('Float right')}
             className="flex h-5 w-5 items-center justify-center text-ink-faint opacity-60 transition hover:text-ink hover:opacity-100"
           >
             {floatSide === 'right' ? <ArrowLeftToLine size={12} /> : <ArrowRightToLine size={12} />}
@@ -203,7 +203,7 @@ export const DocNotepadRow = memo(function DocNotepadRow({
         <button
           type="button"
           onClick={() => onDelete(item.id)}
-          title={t('删除此条便签')}
+          title={t('Delete this note')}
           className="ml-auto flex h-5 w-5 items-center justify-center text-ink-faint opacity-50 transition hover:text-red-500 hover:opacity-100"
         >
           <Trash2 size={12} />
@@ -216,7 +216,7 @@ export const DocNotepadRow = memo(function DocNotepadRow({
         value={content}
         onChange={handleChange}
         onBlur={handleBlur}
-        placeholder={t('在此记录随文笔记，支持实时编辑，数据完全独立记录在节点上…')}
+        placeholder={t('Write inline notes here with live editing; stored independently on the node…')}
         className="w-full resize-none bg-transparent px-0 text-[12.5px] leading-relaxed text-ink placeholder:text-ink-faint/40 focus:outline-hidden"
       />
     </div>

@@ -28,8 +28,8 @@ export type WorkSystemSectionId = keyof WorkSystemSections
 export const WORK_SYSTEM_SECTION_ORDER: readonly WorkSystemSectionId[] = ['base', 'capabilities']
 
 export const WORK_SYSTEM_SECTION_TITLES: Record<WorkSystemSectionId, string> = {
-  base: '执行基座',
-  capabilities: '能力规程',
+  base: 'Execution base',
+  capabilities: 'Procedures',
 }
 
 export function workSystemSections(role: AgentProfileId, opts?: PromptAssemblyOptions): WorkSystemSections {

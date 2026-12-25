@@ -133,7 +133,7 @@ export default function StrategyPicker({ agentId, onOpenSettings, onToast }: Pro
     }
     updateAgentProfile(agentId, { strategies })
     const picked = cls.options.find((o) => o.id === optionId)
-    onToast?.(t('已切换到「{0}」', picked ? t(picked.label) : ''))
+    onToast?.(t('Switched to "{0}"', picked ? t(picked.label) : ''))
     close()
   }
 
@@ -166,7 +166,7 @@ export default function StrategyPicker({ agentId, onOpenSettings, onToast }: Pro
               type="button"
               onClick={() => go({ kind: 'root' })}
               className="rounded p-1 text-ink-faint transition hover:bg-line/50 hover:text-ink"
-              title={t('返回')}
+              title={t('Back')}
             >
               <ChevronLeft size={13} />
             </button>
@@ -211,7 +211,7 @@ export default function StrategyPicker({ agentId, onOpenSettings, onToast }: Pro
           <>
             {workClasses.length > 0 && (
               <div className="px-2 pb-0.5 pt-1 text-[9.5px] font-medium uppercase tracking-wide text-ink-faint">
-                {t('Role 层')}
+                {t('Role layer')}
               </div>
             )}
             {roleClasses.map((cls) => renderClassRow('role', cls))}
@@ -221,7 +221,7 @@ export default function StrategyPicker({ agentId, onOpenSettings, onToast }: Pro
           <>
             {roleClasses.length > 0 && (
               <div className="px-2 pb-0.5 pt-1 text-[9.5px] font-medium uppercase tracking-wide text-ink-faint">
-                {t('Work 层')}
+                {t('Work layer')}
               </div>
             )}
             {workClasses.map((cls) => renderClassRow('work', cls))}
@@ -237,7 +237,7 @@ export default function StrategyPicker({ agentId, onOpenSettings, onToast }: Pro
             className="flex w-full items-center gap-1.5 rounded-md px-2 py-1.5 text-left text-[11px] text-ink-soft transition hover:bg-line/40 hover:text-ink"
           >
             <Settings2 size={11} className="shrink-0" />
-            <span className="truncate">{t('管理这位智能体的策略')}</span>
+            <span className="truncate">{t('Manage this agent’s strategies')}</span>
           </button>
         </div>
       </>
@@ -248,8 +248,8 @@ export default function StrategyPicker({ agentId, onOpenSettings, onToast }: Pro
     <div className="relative" data-strategy-picker {...wrapProps}>
       <button
         type="button"
-        title={t('切换智能体策略')}
-        aria-label={t('智能体策略')}
+        title={t('Switch agent strategy')}
+        aria-label={t('Agent strategy')}
         aria-expanded={open}
         onClick={() => {
           if (open) close()
@@ -265,7 +265,7 @@ export default function StrategyPicker({ agentId, onOpenSettings, onToast }: Pro
         }
       >
         <SlidersHorizontal size={12} className="shrink-0" />
-        <span className="truncate">{summary ? t(summary.short || summary.label) : t('策略')}</span>
+        <span className="truncate">{summary ? t(summary.short || summary.label) : t('Strategy')}</span>
         {total > 1 && <span className="shrink-0 text-[9.5px] text-ink-faint">{total}</span>}
       </button>
 

@@ -141,14 +141,14 @@ describe('外部文件页签 → 本地文件节点', () => {
       title: 'A',
     })
     expect(noGoal.ok).toBe(false)
-    if (!noGoal.ok) expect(noGoal.error).toContain('学习目标')
+    if (!noGoal.ok) expect(noGoal.error).toContain('learning goal')
 
     const blank = makeFileNodeFromPath(storeWith(), { path: '  ', storedUrl: '@files/a.pdf', title: 'A' })
     expect(blank.ok).toBe(false)
-    if (!blank.ok) expect(blank.error).toContain('文件')
+    if (!blank.ok) expect(blank.error).toContain('open file')
 
     const noCopy = makeFileNodeFromPath(storeWith(), { path: 'C:\\a.pdf', storedUrl: '', title: 'A' })
     expect(noCopy.ok).toBe(false)
-    if (!noCopy.ok) expect(noCopy.error).toContain('复制')
+    if (!noCopy.ok) expect(noCopy.error).toContain('copied')
   })
 })

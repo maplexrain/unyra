@@ -18,17 +18,17 @@ export function SettingBubble({ setting, actorName }: { setting: ChannelSetting;
     setting.moduleId === AGENT_STRATEGY_SETTING_ID ? setting.agentId?.trim() : undefined
   const statusText =
     setting.status === 'applied'
-      ? t('已生效')
+      ? t('Applied')
       : setting.status === 'failed'
-        ? t('应用失败')
-        : t('正在应用…')
+        ? t('Failed to apply')
+        : t('Applying…')
   return (
     <div className="w-full max-w-[450px] overflow-hidden" data-setting-bubble={setting.id}>
       <div className="w-full rounded-lg border border-seal/25 bg-bubble-agent px-3 py-2.5">
         <div className="flex items-center gap-1.5 px-0.5 pb-1.5 text-[11px]">
           <Settings2 size={12} className="shrink-0 text-seal" />
           <span className="min-w-0 flex-1 truncate font-medium text-ink-strong">
-            {t('{0} 调整了设置：{1}', actorName, title)}
+            {t('{0} changed setting: {1}', actorName, title)}
           </span>
           <span className="shrink-0 text-ink-faint">{statusText}</span>
         </div>

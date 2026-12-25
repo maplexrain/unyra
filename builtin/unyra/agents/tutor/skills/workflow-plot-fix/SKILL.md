@@ -3,7 +3,7 @@ name: Fix function plot
 description: "When a function plot fails to render, fix it in one pass using the
   error and range (params: target, nodeTitle, reason, range, start, end,
   source)."
-aliases: plot-fix, fix-render, 修复函数图像, 修复绘图
+aliases: plot-fix, fix-render
 ---
 
 Complete in one turn; there is no render channel, do not verify rendering — the acceptance standard is the hard requirements below.

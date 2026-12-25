@@ -16,6 +16,7 @@
 import { native } from './native'
 import { emitPluginEvent } from './pluginEvents'
 import { buildPaintScript, type PageSelectionPayload, type WebAnnotSpec } from '../../shared/webMarks'
+import { t } from '../i18n'
 
 export interface WebPageInfo {
   tabId: string
@@ -176,7 +177,7 @@ export function addMark(
   spec: Pick<WebAnnotSpec, 'term' | 'occurrence' | 'body' | 'card'>,
 ): string {
   const tab = activeTabId ? tabs.get(activeTabId) : undefined
-  if (!tab) throw new Error('当前没有打开的网页页签')
+  if (!tab) throw new Error(t('No web page tab is open'))
   const id = `m${++markSeq}`
   layerFor(tab.tabId, owner).set(id, { ...spec, owner, id, kind: 'note' })
   paintLayer(tab.tabId, owner)

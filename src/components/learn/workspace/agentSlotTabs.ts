@@ -7,6 +7,7 @@
  * limit (see AGENTS.md), so new logic must go in a new module.
  */
 import { promptFileAbsPath } from '../../../agent/promptFileStore'
+import { t } from '../../../i18n'
 import { setSettingsSection } from '../../settings/section'
 import type { LearnTab, TabRef, DocView } from '../../../learn/types'
 import type { AgentProfileId } from '../../../agent/agentProfile'
@@ -70,23 +71,11 @@ export function openSettingsTab(openTab: OpenTab): void {
  * Mind the convention (2026-12-02, a user reported cross-wiring): this one opens the
  * global copy in the `settings` tab — it governs cross-agent mechanisms (native file
  * permission whitelist, prompt file library, whole-team memory overview), **not one
- * agent's own settings**. The latter goes through openAgentProfileTab below.
+ * agent's own settings**. The latter opens as an in-message-list bubble (panel/AgentSettingsBubble).
  */
 export function openGlobalAgentSettingsTab(openTab: OpenTab): void {
   setSettingsSection('agent')
   openTab({ kind: 'settings' })
-}
-
-/**
- * Open **one agent's own** settings tab (kind = agentProfile, one per agent).
- *
- * Roster avatar, context menu, the strategy entry in chat, and the jump after
- * creating a new external agent all go here; the top-bar / roster-header gear goes
- * through the global copy above. The two are separate data; do not substitute one
- * for the other.
- */
-export function openAgentProfileTab(openTab: OpenTab, agentId: AgentProfileId): void {
-  openTab({ kind: 'agentProfile', agentId })
 }
 
 /** Open a prompt file: built-ins use the read-only prompt page; external ones open the local xml tab under prompts/ */
@@ -109,7 +98,7 @@ export function openPromptFileTab(
       ? promptFileAbsPath(file.fileName)
       : null
   if (!abs) {
-    onToast('找不到这份提示词文件的路径')
+    onToast(t('Cannot find the path of this prompt file'))
     return
   }
   openTab({ kind: 'local', path: abs, title: file.name }, 'source')

@@ -175,7 +175,7 @@ export function makeExamDeps(host: ExamToolHost, nodeId: string, pinned?: Pinned
       const questions = parsed.questions
       const s = getLatest()
       const node = nodeById(s, nodeId)
-      if (!node) return { ok: false, message: '节点不存在' }
+      if (!node) return { ok: false, message: 'Node does not exist' }
       const kind = normalizeKind(payload.kind)
       const level = normalizeLevel(payload.level)
       if (kind === 'openbook') {
@@ -184,9 +184,9 @@ export function makeExamDeps(host: ExamToolHost, nodeId: string, pinned?: Pinned
           return {
             ok: false,
             message:
-              '开卷考试格式不合格：' +
-              problems.join('；') +
-              '。开卷考试只能出填空题，每题一个 ____ 空位，答案必须是学习资料里连续出现的原文片段（至少 2 个字符，不带 Markdown / LaTeX 标记，也不能提前出现在题干里）。',
+              'Open-book exam format invalid: ' +
+              problems.join('; ') +
+              '. Open-book exams only allow fill-in-the-blank questions: one ____ blank per item, the answer must be a verbatim continuous excerpt from the study material (at least 2 characters, without Markdown / LaTeX markup, and must not already appear in the question stem).',
           }
         }
       }
@@ -228,7 +228,7 @@ export function makeExamDeps(host: ExamToolHost, nodeId: string, pinned?: Pinned
       set(upsertExam(s, exam))
       // After creating the paper, make it visible: close the goal creation page so it does not cover the panel
       setCreating(false)
-      onToast(t('已生成「{0}」，共 {1} 题', title, questions.length))
+      onToast(t('Generated "{0}" with {1} questions', title, questions.length))
       /*
        * Questions with figures: the host runs a background visual self-check (renders to a bitmap for
        * the model to inspect, broken figures are redrawn and fixed automatically). It runs after paper
@@ -239,13 +239,13 @@ export function makeExamDeps(host: ExamToolHost, nodeId: string, pinned?: Pinned
       if (hasExamFigures(questions)) void selfCheckExamFigures({ getLatest, set, onToast }, exam.id, questions)
       // Include the question-type mix in the receipt: the model can confirm how its written types were recognized (writing 'judge' counts as a true/false question)
       const mix = questionsMix(questions)
-      const limit = mins.minutes > 0 ? '时限 ' + mins.minutes + ' 分钟' : '不限时'
+      const limit = mins.minutes > 0 ? 'Time limit ' + mins.minutes + ' min' : 'No time limit'
       return {
         ok: true,
         message:
-          `已生成《${title}》，共 ${questions.length} 题（${mix}），${limit}，满分 ${examTotalPoints(exam)}。` +
-          '学习者会在文档区右侧的试卷列表里点「考试」进考试窗口作答——你不要替他开考，' +
-          '也不要在这里重复列出题目。' +
+          `Generated "${title}" with ${questions.length} questions (${mix}), ${limit}, full score ${examTotalPoints(exam)}. ` +
+          'The learner will click "Exam" in the paper list on the right side of the document area to enter the exam window and answer — do not start it on their behalf, ' +
+          'and do not repeat the questions here.' +
           (figureNote ? '\n' + figureNote : ''),
       }
     },
@@ -294,16 +294,16 @@ export function makeExamDeps(host: ExamToolHost, nodeId: string, pinned?: Pinned
     deleteExam: (examId?: string) => {
       const s = getLatest()
       const list = examsOfNode(s, nodeId)
-      if (!list.length) return { ok: false, message: '这个知识点没有试卷可删。' }
+      if (!list.length) return { ok: false, message: 'There are no papers for this topic to delete.' }
       const target = examId ? list.find((e) => e.id === examId) : list[list.length - 1]
       if (!target) {
         return {
           ok: false,
           message:
-            '没有 id 为「' +
+            'No paper found with id "' +
             examId +
-            '」的试卷。现有的：' +
-            list.map((e) => e.title + '（' + e.id + '，' + examPhase(e) + '）').join('；'),
+            '". Existing ones: ' +
+            list.map((e) => e.title + ' (' + e.id + ', ' + examPhase(e) + ')').join('; '),
         }
       }
       const blocked = examDeleteBlock(target)
@@ -314,7 +314,7 @@ export function makeExamDeps(host: ExamToolHost, nodeId: string, pinned?: Pinned
       return {
         ok: true,
         message:
-          '已删除《' + target.title + '》（' + target.questions.length + ' 题，还没考过）。现在可以重新出一份。',
+          'Deleted "' + target.title + '" (' + target.questions.length + ' questions, not yet attempted). A new paper can be generated now.',
       }
     },
 
@@ -323,12 +323,12 @@ export function makeExamDeps(host: ExamToolHost, nodeId: string, pinned?: Pinned
       const p = payload as GradePayload & { attemptId?: unknown }
       const attemptId = typeof p.attemptId === 'string' ? p.attemptId : undefined
       const found = pick(s, attemptId)
-      if (!found) return { ok: false, message: '这个知识点还没有可以判分的考试。' }
+      if (!found) return { ok: false, message: 'There is no gradable exam for this topic yet.' }
       const r = applyGradeResult(s, found.exam.id, found.attempt.id, p)
       if (!r.ok) return { ok: false, message: r.message }
       set(r.store)
       const passed = p.passed === true
-      onToast(passed ? t('AI 判定已完全掌握，节点已标记为已掌握') : t('AI 已判分，接着写错题讲解'))
+      onToast(passed ? t('AI judged it fully mastered; the node is now marked Mastered') : t('AI has graded the paper; next it writes the mistake explanations'))
       const afterExam = examsOfNode(r.store, nodeId).find((e) => e.id === found.exam.id) ?? found.exam
       const afterAttempt = findAttempt(r.store, found.exam.id, found.attempt.id) ?? found.attempt
       const score = attemptScore(afterAttempt)
@@ -337,8 +337,8 @@ export function makeExamDeps(host: ExamToolHost, nodeId: string, pinned?: Pinned
         ok: true,
         message:
           r.message +
-          '（这一次的 attemptId 是 ' + found.attempt.id + '，写错题讲解时带上它）' +
-          '下一步：看 api.exam.read() 里的 history 找反复错的点，然后 api.exam.explain({ content, attemptId }) 写讲解。',
+          ' (this attemptId is ' + found.attempt.id + '; carry it when writing the mistake explanation)' +
+          ' Next: check the history in api.exam.read() for recurring weak points, then call api.exam.explain({ content, attemptId }) to write the explanation.',
         result: {
           attemptId: found.attempt.id,
           examId: found.exam.id,
@@ -371,26 +371,26 @@ export function makeExamDeps(host: ExamToolHost, nodeId: string, pinned?: Pinned
       const s = getLatest()
       const found = pick(s, p.attemptId)
       if (!found) {
-        return { ok: false, message: '找不到对应的考试记录' }
+        return { ok: false, message: 'Matching exam record not found' }
       }
 
       const images = found.attempt.handwrittenImages ?? []
       if (!images.length || sheetIndex >= images.length) {
         return {
           ok: false,
-          message: `未找到第 ${sheetIndex + 1} 张手写答卷（当前共有 ${images.length} 张）`,
+          message: `Handwritten answer sheet #${sheetIndex + 1} not found (there are ${images.length} sheets currently)`,
         }
       }
 
       const src = images[sheetIndex]
       const bridge = native().examHost
       if (!bridge?.rotateSheet) {
-        return { ok: false, message: '当前运行环境不支持图片旋转功能' }
+        return { ok: false, message: 'The current runtime does not support image rotation' }
       }
 
       const res = await bridge.rotateSheet({ imagePath: src, degrees })
       if (!res.ok || (!res.rotatedPath && !res.dataUrl)) {
-        return { ok: false, message: '旋转答卷失败: ' + (res.error || '未知错误') }
+        return { ok: false, message: 'Failed to rotate the answer sheet: ' + (res.error || 'Unknown error') }
       }
 
       const newSrc = res.rotatedPath || res.dataUrl!
@@ -402,7 +402,7 @@ export function makeExamDeps(host: ExamToolHost, nodeId: string, pinned?: Pinned
         newSrc,
       )
       set(nextStore)
-      onToast(t('已顺时针旋转第 {0} 页答卷 {1}°', sheetIndex + 1, degrees))
+      onToast(t('Rotated answer sheet page {0} clockwise by {1}°', sheetIndex + 1, degrees))
 
       // Register in the MessageImage cache so it can be returned to the model as a visual attachment
       const imgId = 'rotated_sheet_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6)
@@ -426,7 +426,7 @@ export function makeExamDeps(host: ExamToolHost, nodeId: string, pinned?: Pinned
 
       return {
         ok: true,
-        message: `已成功将第 ${sheetIndex + 1} 张答卷顺时针旋转 ${degrees}° 并保存。转正后的答卷已附带在下方，请确认方向是否摆正。`,
+        message: `Answer sheet #${sheetIndex + 1} rotated ${degrees}° clockwise and saved. The straightened sheet is attached below; please confirm the orientation is correct.`,
         sheetIndex,
         degrees,
         images: [messageImage],
@@ -446,19 +446,19 @@ export function makeExamDeps(host: ExamToolHost, nodeId: string, pinned?: Pinned
         sheetRotate?: number
       }
       if (!p.questionId) {
-        return { ok: false, message: '必须指定题目 id (questionId)' }
+        return { ok: false, message: 'The question id (questionId) must be specified' }
       }
       if (!p.box) {
         return {
           ok: false,
-          message: '必须指定拟裁切区域 box: [ymin, xmin, ymax, xmax]（0~1000 范围，如 [120, 50, 480, 950]）',
+          message: 'The crop box must be specified: [ymin, xmin, ymax, xmax] (0–1000 range, e.g. [120, 50, 480, 950])',
         }
       }
 
       const s = getLatest()
       const found = pick(s, p.attemptId)
       if (!found) {
-        return { ok: false, message: '找不到对应的考试记录' }
+        return { ok: false, message: 'Matching exam record not found' }
       }
 
       let src: string | undefined
@@ -474,13 +474,13 @@ export function makeExamDeps(host: ExamToolHost, nodeId: string, pinned?: Pinned
       if (!src) {
         return {
           ok: false,
-          message: '未找到手写原图，请确认学习者已上传答题图片，或在 sourceImage 中指定图片路径',
+          message: 'Original handwritten image not found. Confirm the learner uploaded an answer image, or specify the image path in sourceImage',
         }
       }
 
       const bridge = native().examHost
       if (!bridge?.previewCrop) {
-        return { ok: false, message: '当前运行环境不支持裁切预检功能' }
+        return { ok: false, message: 'The current runtime does not support crop preview' }
       }
 
       const res = await bridge.previewCrop({
@@ -490,7 +490,7 @@ export function makeExamDeps(host: ExamToolHost, nodeId: string, pinned?: Pinned
         sheetRotate: p.sheetRotate,
       })
       if (!res.ok || (!res.previewPath && !res.dataUrl)) {
-        return { ok: false, message: '生成裁切预检图失败: ' + (res.error || '未知错误') }
+        return { ok: false, message: 'Failed to generate the crop preview image: ' + (res.error || 'Unknown error') }
       }
 
       // Register in the MessageImage cache and send it back to the model for visual inspection
@@ -516,13 +516,13 @@ export function makeExamDeps(host: ExamToolHost, nodeId: string, pinned?: Pinned
       return {
         ok: true,
         message:
-          `已为题目 ${p.questionId} 生成红框裁切预检图（当前 box: ${JSON.stringify(res.box ?? p.box)}）。\n` +
-          '【视觉审查要点】：请仔细审查附带的红框预检图：\n' +
-          '1. 该题目的解答是否被完整框在红框内部？\n' +
-          '2. 上/下/左/右是否有手写公式、文字被红框截断？\n' +
-          '3. 是否多截了上一题或下一题的无关内容？\n' +
-          '👉 若存在截断或偏差，请调整 box 的 [ymin, xmin, ymax, xmax] 坐标并再次调用 previewCrop；\n' +
-          '👉 若范围完美无误，请调用 api.exam.cropAnswer 正式裁切并贴在试卷上。',
+          `Red-box crop preview generated for question ${p.questionId} (current box: ${JSON.stringify(res.box ?? p.box)}).\n` +
+          '[Visual review checklist]: inspect the attached red-box preview carefully:\n' +
+          '1. Is the answer fully enclosed inside the red box?\n' +
+          '2. Were any handwritten formulas or text cut off on the top / bottom / left / right?\n' +
+          '3. Did it accidentally capture unrelated content from the previous or next question?\n' +
+          '👉 If there is any truncation or offset, adjust the box coordinates [ymin, xmin, ymax, xmax] and call previewCrop again;\n' +
+          '👉 If the range looks correct, call api.exam.cropAnswer to crop for real and attach it to the paper.',
         questionId: p.questionId,
         box: res.box,
         rect: res.rect,
@@ -543,19 +543,19 @@ export function makeExamDeps(host: ExamToolHost, nodeId: string, pinned?: Pinned
         sheetRotate?: number
       }
       if (!p.questionId) {
-        return { ok: false, message: '必须指定题目 id (questionId)' }
+        return { ok: false, message: 'The question id (questionId) must be specified' }
       }
       if (!p.box) {
         return {
           ok: false,
-          message: '必须指定裁切区域 box: [ymin, xmin, ymax, xmax]（0~1000 范围）或 { x, y, width, height }',
+          message: 'The crop region must be specified: box [ymin, xmin, ymax, xmax] (0–1000 range) or { x, y, width, height }',
         }
       }
 
       const s = getLatest()
       const found = pick(s, p.attemptId)
       if (!found) {
-        return { ok: false, message: '找不到对应的考试记录' }
+        return { ok: false, message: 'Matching exam record not found' }
       }
 
       let src: string | undefined
@@ -571,13 +571,13 @@ export function makeExamDeps(host: ExamToolHost, nodeId: string, pinned?: Pinned
       if (!src) {
         return {
           ok: false,
-          message: '未找到手写原图，请确认学习者已上传答题图片，或在 sourceImage 中指定图片路径',
+          message: 'Original handwritten image not found. Confirm the learner uploaded an answer image, or specify the image path in sourceImage',
         }
       }
 
       const bridge = native().examHost
       if (!bridge?.cropImage) {
-        return { ok: false, message: '当前运行环境不支持图片裁剪功能' }
+        return { ok: false, message: 'The current runtime does not support image cropping' }
       }
 
       const res = await bridge.cropImage({
@@ -587,7 +587,7 @@ export function makeExamDeps(host: ExamToolHost, nodeId: string, pinned?: Pinned
         sheetRotate: p.sheetRotate,
       })
       if (!res.ok || !res.croppedPath) {
-        return { ok: false, message: '裁切失败: ' + (res.error || '未知错误') }
+        return { ok: false, message: 'Failed to crop: ' + (res.error || 'Unknown error') }
       }
 
       const nextStore = attachCroppedAnswerImage(
@@ -598,11 +598,11 @@ export function makeExamDeps(host: ExamToolHost, nodeId: string, pinned?: Pinned
         res.croppedPath,
       )
       set(nextStore)
-      onToast(t('已为题目裁切出手写答案并贴在试卷上'))
+      onToast(t('Cropped handwritten answer and attached it to the question'))
 
       return {
         ok: true,
-        message: '已成功裁切出答案部分并贴在题目 ' + p.questionId + ' 上。',
+        message: 'Answer portion cropped successfully and attached to question ' + p.questionId + '.',
         croppedPath: res.croppedPath,
       }
     },
@@ -611,12 +611,12 @@ export function makeExamDeps(host: ExamToolHost, nodeId: string, pinned?: Pinned
       const p = payload && typeof payload === 'object' ? (payload as Record<string, unknown>) : {}
       const raw = typeof p.content === 'string' ? p.content : typeof p.markdown === 'string' ? p.markdown : typeof p.text === 'string' ? p.text : ''
       if (!raw.trim()) {
-        return { ok: false, message: '没给讲解正文：api.exam.explain({ content: "…markdown…", attemptId? })' }
+        return { ok: false, message: 'No explanation body provided: api.exam.explain({ content: "…markdown…", attemptId? })' }
       }
       const s = getLatest()
       const attemptId = typeof p.attemptId === 'string' ? p.attemptId : undefined
       const found = pick(s, attemptId)
-      if (!found) return { ok: false, message: '这个知识点还没有可以讲解的考试。' }
+      if (!found) return { ok: false, message: 'There is no exam for this topic to explain yet.' }
       const r = applyExplanation(s, found.exam.id, found.attempt.id, raw)
       if (!r.ok) return { ok: false, message: r.message }
       set(r.store)
@@ -637,9 +637,9 @@ export function makeExamDeps(host: ExamToolHost, nodeId: string, pinned?: Pinned
           fileNodeId: record.id,
           goalId: record.goalId,
         })
-        onToast(t('已写入错题讲解，作答记录已经打开'))
+        onToast(t('Mistake explanation written; attempt record opened'))
       } else {
-        onToast(t('已写入错题讲解；作答记录文件稍后生成'))
+        onToast(t('Mistake explanation written; attempt record will be generated later'))
       }
       return { ok: true, message: r.message }
     },

@@ -14,13 +14,13 @@ export const FILE_ENTITIES: FileEntityDef[] = [
     pattern: 'docs/:path*/:title.notes/:name.md',
     category: 'document',
     format: 'markdown',
-    title: '学习者个人笔记',
-    description: '针对特定知识点记录的专属笔记（如错题本、摘录、反思等）。',
+    title: 'Personal study note',
+    description: 'Private note attached to a specific knowledge point (e.g. mistake book, excerpts, reflections).',
     defaultValue: () => '',
     params: [
-      { name: 'path*', description: '所属节点路径', example: '高等数学/极限' },
-      { name: 'title', description: '知识点标题', example: '极限' },
-      { name: 'name', description: '笔记名称', example: '错题本' },
+      { name: 'path*', description: 'Owning node path', example: 'Calculus/Limit' },
+      { name: 'title', description: 'Knowledge point title', example: 'Limit' },
+      { name: 'name', description: 'Note name', example: 'Mistake book' },
     ],
   },
 
@@ -30,8 +30,8 @@ export const FILE_ENTITIES: FileEntityDef[] = [
     pattern: 'docs/:path*/:title.meta.json',
     category: 'data',
     format: 'json',
-    title: '知识点元数据与学习状态',
-    description: '包含知识点 ID、层级依赖、掌握度评估与错题记录。',
+    title: 'Knowledge point metadata and learning state',
+    description: 'Knowledge point ID, prerequisite dependencies, mastery assessment, and mistake records.',
     typeDefinition: `{
   version: number,
   id: string,
@@ -39,7 +39,7 @@ export const FILE_ENTITIES: FileEntityDef[] = [
   description: string,
   status: "learning" | "mastered",
   learning?: {
-    mastery: number, // 0~100 掌握度得分
+    mastery: number, // mastery score, 0~100
     selfRating: "mastered" | "familiar" | "unknown" | "unsure",
     mistakes: Array<{ pattern: string, count: number, cause?: string }>
   },
@@ -61,12 +61,12 @@ export const FILE_ENTITIES: FileEntityDef[] = [
     pattern: 'docs/:path*/:title.md',
     category: 'document',
     format: 'markdown',
-    title: '知识点教学文档正文',
-    description: '知识点的主体教学与讲解文档，包含 Markdown 格式与公式排版。',
+    title: 'Teaching document body',
+    description: 'The main teaching and explanation document for a knowledge point, including Markdown and formulas.',
     defaultValue: () => '',
     params: [
-      { name: 'path*', description: '所属目标或上级节点路径（可多层）', example: '高等数学/极限' },
-      { name: 'title', description: '知识点标题', example: '夹逼定理' },
+      { name: 'path*', description: 'Owning goal or parent node path (multi-level allowed)', example: 'Calculus/Limit' },
+      { name: 'title', description: 'Knowledge point title', example: 'Squeeze theorem' },
     ],
   },
 
@@ -76,8 +76,8 @@ export const FILE_ENTITIES: FileEntityDef[] = [
     pattern: 'mind/:key.json',
     category: 'data',
     format: 'json',
-    title: '长期跨轮记忆条目',
-    description: '保存用户的长期习惯、约定、薄弱概念等结论性知识。',
+    title: 'Long-term cross-session memory entry',
+    description: "Persisted conclusions about the user's long-term habits, conventions, and weak concepts.",
     typeDefinition: `{
   key: string,
   text: string,
@@ -93,8 +93,8 @@ export const FILE_ENTITIES: FileEntityDef[] = [
     pattern: 'user/profile.json',
     category: 'data',
     format: 'json',
-    title: '学习者画像与偏好档案',
-    description: '记录学习者的昵称、教育背景、专业、当前技能以及学习偏好。',
+    title: 'Learner profile and preferences',
+    description: "The learner's nickname, education, major, current skills, and study preferences.",
     typeDefinition: `{
   nickname: string,
   education?: string,
@@ -103,7 +103,7 @@ export const FILE_ENTITIES: FileEntityDef[] = [
   masteredSkills: string[],
   preferences?: Record<string, unknown>
 }`,
-    itemShape: 'masteredSkills 元素为 string',
+    itemShape: 'Each element of masteredSkills is a string',
     defaultValue: () => ({ nickname: '', masteredSkills: [] }),
   },
 
@@ -113,8 +113,8 @@ export const FILE_ENTITIES: FileEntityDef[] = [
     pattern: 'docs/:goal/relay.json',
     category: 'data',
     format: 'json',
-    title: '数据中转站（目标级共享）',
-    description: '同一目标下角色与各个 work 交接数据的中转台：按 name 索引，带描述、标签与自动读写日志；没有存活时间。',
+    title: 'Data relay station (goal-level shared)',
+    description: 'Hand-off station for role and each work under one goal: indexed by name, with description, tags, and auto read/write logs; no TTL.',
     typeDefinition: `{
   version: number,
   records: Record<string, {
@@ -136,7 +136,7 @@ export const FILE_ENTITIES: FileEntityDef[] = [
     }>
   }>
 }`,
-    itemShape: 'records 字典中每项为 { name, description, tags, data, createdAt, updatedAt, revision, logs }',
+    itemShape: 'Each record in the records dictionary is { name, description, tags, data, createdAt, updatedAt, revision, logs }',
     defaultValue: () => ({ version: 1, records: {} }),
   },
 
@@ -146,44 +146,44 @@ export const FILE_ENTITIES: FileEntityDef[] = [
     pattern: 'docs/:path*/exams/:examId.json',
     category: 'data',
     format: 'json',
-    title: '知识点独立试卷与考核记录',
-    description: '挂在特定知识点下的试卷定义、题库与历次答题批次记录。出卷写题目，阅卷写评分与错题讲解。',
+    title: 'Standalone exam paper and attempt records for a knowledge point',
+    description: 'Paper definition, question bank, and past attempt batches attached to a knowledge point. Questions are written when composing the paper; grading and mistake explanations are added when reviewing.',
     typeDefinition: `{
   id: string,
   nodeId: string,
   goalId?: string,
   title: string,
-  kind: "quiz" | "test" | "exam" | "openbook", // quiz(随堂测) | test(单元测) | exam(综合考) | openbook(开卷考试)
+  kind: "quiz" | "test" | "exam" | "openbook", // quiz (in-class quiz) | test (unit test) | exam (comprehensive exam) | openbook (open-book)
   level: "easy" | "medium" | "hard" | "extreme",
-  minutes: number, // 考试限时分钟数（0 为不限时；有题目时建议 >= 题目数 * 2）
+  minutes: number, // time limit in minutes (0 = unlimited; with questions, suggested >= questions * 2)
   createdAt: number,
   questions: Array<{
     id: string,
     type: "single" | "multiple" | "truefalse" | "fill" | "short",
-    stem: string, // Markdown 题干，支持公式
+    stem: string, // Markdown stem, formulas supported
     points: number,
     options?: Array<{ id: string, text: string }>,
-    answer?: string[], // 参考答案
+    answer?: string[], // reference answer
     rubric?: string,
-    image?: string // 可选 SVG 源码
+    image?: string // optional SVG source
   }>,
   attempts: Array<{
     id: string,
     startedAt: number,
     endedAt?: number,
     status: "ongoing" | "submitted" | "graded" | "abandoned",
-    answers: Array<{ questionId: string, value: string[], text?: string }>, // 用户答案（只读）
+    answers: Array<{ questionId: string, value: string[], text?: string }>, // user answer (read-only)
     results?: Array<{ questionId: string, correct: boolean | null, score: number, maxScore: number, comment?: string, by: "system" | "agent" }>,
     passed?: boolean,
     summary?: string,
-    explanation?: string // 深度错题剖析（Markdown）
+    explanation?: string // detailed mistake analysis (Markdown)
   }>
 }`,
-    itemShape: 'questions 列表为试题对象；attempts 列表为历次考试记录',
+    itemShape: 'questions entries are question objects; attempts entries are past attempt records',
     defaultValue: () => ({ id: '', nodeId: '', title: '', kind: 'quiz', level: 'easy', minutes: 15, questions: [], attempts: [] }),
     params: [
-      { name: 'path*', description: '所属节点路径，节点路径（api.node.list 回执里有）', example: '高等数学/极限' },
-      { name: 'examId', description: '试卷唯一标识（不要带 .json 后缀）', example: 'ex_limit_1' },
+      { name: 'path*', description: 'Owning node path (provided in the api.node.list receipt)', example: 'Calculus/Limit' },
+      { name: 'examId', description: 'Unique paper identifier (do not include the .json suffix)', example: 'ex_limit_1' },
     ],
   },
   // 8b. Global standalone exam
@@ -192,8 +192,8 @@ export const FILE_ENTITIES: FileEntityDef[] = [
     pattern: 'exams/:examId.json',
     category: 'data',
     format: 'json',
-    title: '独立试卷定义与考查题库',
-    description: '包含特定考卷的题目列表、试卷属性与分值。',
+    title: 'Standalone paper definition and question bank',
+    description: 'Question list, paper attributes, and scores for a specific paper.',
     typeDefinition: `{
   id: string,
   nodeId: string,
@@ -204,7 +204,7 @@ export const FILE_ENTITIES: FileEntityDef[] = [
   questions: Array<{ id: string, type: string, stem: string, points: number, answer?: string[] }>,
   attempts: Array<{ id: string, status: string, answers: any[], results?: any[] }>
 }`,
-    itemShape: 'questions 列表为试题对象；attempts 列表为历次作答记录',
+    itemShape: 'questions entries are question objects; attempts entries are past answer records',
     defaultValue: () => ({ id: '', nodeId: '', title: '', kind: 'quiz', level: 'easy', minutes: 15, questions: [], attempts: [] }),
   },
   // 9. Superdoc (interactive HTML page)
@@ -213,12 +213,12 @@ export const FILE_ENTITIES: FileEntityDef[] = [
     pattern: 'docs/:path*/superdocs/:name.html',
     category: 'document',
     format: 'html',
-    title: '节点超级可交互 HTML 文档',
-    description: '绑定知识点的可交互独立页面（HTML/SVG/JS），支持 var(--color-*) 主题变量、<moji-markdown> 标签及 api.method.call 持久化脚本调用。写入后用 api.ui.superdoc(path, name) 在界面展示。脚本与 agent 共用 execute 通道（能读写节点 / 文件），权限较高。',
+    title: 'Interactive HTML document for a node',
+    description: 'Standalone interactive page bound to a knowledge point (HTML/SVG/JS), supports var(--color-*) theme variables, <moji-markdown> tags, and api.method.call persisted script calls. After writing, display it in the UI with api.ui.superdoc(path, name). Scripts share the execute channel with the agent (can read/write nodes and files) and carry elevated permissions.',
     defaultValue: () => '<!DOCTYPE html><html><body></body></html>',
     params: [
-      { name: 'path*', description: '所属节点路径，节点路径（api.node.list 回执里有）', example: '高等数学/极限' },
-      { name: 'name', description: '超级文档名称，后缀统一写 .sdoc（落成 <name>.sdoc.html；普通网页是 .html，两者不要混用）', example: '极限收敛实验.sdoc' },
+      { name: 'path*', description: 'Owning node path (provided in the api.node.list receipt)', example: 'Calculus/Limit' },
+      { name: 'name', description: 'Superdoc name; use the .sdoc suffix uniformly (lands as <name>.sdoc.html; regular web pages are .html, do not mix the two)', example: 'limit-convergence-lab.sdoc' },
     ],
   },
   // 10. Goal static assets and multimedia resources
@@ -227,8 +227,8 @@ export const FILE_ENTITIES: FileEntityDef[] = [
     pattern: 'docs/:goal/static/:filename',
     category: 'document',
     format: 'binary',
-    title: '目标静态媒体与素材库',
-    description: '当前学习目标下的图片、音频、PDF 等文件，正文以标准 Markdown 语法直接引用。',
+    title: 'Goal static media and asset library',
+    description: 'Images, audio, PDFs, and other files under the current learning goal, referenced directly in the body with standard Markdown syntax.',
     defaultValue: () => '',
   },
   // 11. Goal-level persisted function source
@@ -237,8 +237,8 @@ export const FILE_ENTITIES: FileEntityDef[] = [
     pattern: 'docs/:goal/methods/:name.js',
     category: 'data',
     format: 'text',
-    title: '目标级持久化函数源码',
-    description: '跨对话复用的 JS 函数源码，第一个参数为 api，可由 method.call 或超级文档调用。',
+    title: 'Goal-level persisted function source',
+    description: 'JS function source reused across conversations; the first argument is api, callable from method.call or a superdoc.',
     defaultValue: () => '((api, ...args) => {})',
   },
   // 12. Workflow definitions and procedure templates
@@ -247,8 +247,8 @@ export const FILE_ENTITIES: FileEntityDef[] = [
     pattern: 'workflows/:name.json',
     category: 'data',
     format: 'json',
-    title: '工作流规程配置与任务指令',
-    description: '旧版工作流登记文件（只读兼容）；新工作流按 agent 注册，不再从这里触发。',
+    title: 'Workflow procedure config and task instruction',
+    description: 'Legacy workflow registry file (read-only compatibility); new workflows are registered per agent and no longer triggered from here.',
     typeDefinition: `{
   id: string,
   name: string,
@@ -265,8 +265,8 @@ export const FILE_ENTITIES: FileEntityDef[] = [
     pattern: 'docs/:goal/stats/reading.json',
     category: 'data',
     format: 'json',
-    title: '有效阅读事实与进展账本',
-    description: '记录当前目标下各知识点与小节的有效阅读时长、视口到达比例（reach ≥ 0.6）与阅读会话明细。',
+    title: 'Effective reading facts and progress ledger',
+    description: 'Effective reading time, viewport reach ratio (reach ≥ 0.6), and reading session details for each knowledge point and section under the current goal.',
     defaultValue: () => ({ sessions: [], sections: {} }),
   },
   // 14. Body selection annotation list
@@ -275,8 +275,8 @@ export const FILE_ENTITIES: FileEntityDef[] = [
     pattern: 'docs/:path*/annotations.json',
     category: 'data',
     format: 'json',
-    title: '知识点正文划词注解清单',
-    description: '记录在知识点文档正文上划词的术语解释（词条、出现序号、Markdown 说明）。',
+    title: 'Selection annotation list for the document body',
+    description: 'Term explanations for selections in the knowledge point body (term, occurrence index, Markdown explanation).',
     typeDefinition: `Array<{
   term: string,
   occurrence?: number,
@@ -377,7 +377,7 @@ export function matchEntity<T = unknown>(rawPath: string): EntityMatch<T> | null
  */
 export function resolveEntityPath(entityId: string, params: Record<string, string>): string {
   const entity = FILE_ENTITIES.find((e) => e.id === entityId)
-  if (!entity) throw new Error(`未知的实体 ID: ${entityId}`)
+  if (!entity) throw new Error(`Unknown entity ID: ${entityId}`)
 
   let resolved = entity.pattern
   for (const [k, v] of Object.entries(params)) {
@@ -391,30 +391,30 @@ export function resolveEntityPath(entityId: string, params: Record<string, strin
  */
 export function generateDataManifestPrompt(): string {
   const lines: string[] = [
-    '## 数据资产契约与文件存储规范（Data Manifest）',
-    '所有业务状态、诊断数据与学习文档均以真实文件存储。Agent 可直接使用 `files.*` 读写消费：',
+    '## Data Asset Contract and File Storage Spec (Data Manifest)',
+    'All business state, diagnostic data, and study documents are persisted as real files. The agent can read/write them directly via `files.*`:',
     '',
   ]
 
   for (const item of FILE_ENTITIES) {
-    lines.push(`### [${item.category === 'document' ? '文档文件' : '数据文件'}] ${item.title} (${item.id})`)
-    lines.push(`- 文件路径模式: \`${item.pattern}\``)
-    lines.push(`- 格式类型: \`${item.format.toUpperCase()}\``)
-    lines.push(`- 用途说明: ${item.description}`)
+    lines.push(`### [${item.category === 'document' ? 'Document' : 'Data'}] ${item.title} (${item.id})`)
+    lines.push(`- File path pattern: \`${item.pattern}\``)
+    lines.push(`- Format type: \`${item.format.toUpperCase()}\``)
+    lines.push(`- Purpose: ${item.description}`)
 
     if (item.category === 'data') {
-      lines.push('- 消费方式: 文本读取后执行 `JSON.parse((await files.read(path)).content)`')
+      lines.push('- Consumption: read the text and run `JSON.parse((await files.read(path)).content)`')
       if (item.typeDefinition) {
-        lines.push('- 反序列化数据结构:')
+        lines.push('- Deserialized data structure:')
         lines.push('```typescript')
         lines.push(item.typeDefinition)
         lines.push('```')
       }
       if (item.itemShape) {
-        lines.push(`- 列表元素形状: \`${item.itemShape}\``)
+        lines.push(`- List element shape: \`${item.itemShape}\``)
       }
     } else {
-      lines.push('- 消费方式: 直接作为 Markdown/纯文本读写（`files.read` / `files.write` / `files.edit`）')
+      lines.push('- Consumption: read/write directly as Markdown/plain text (`files.read` / `files.write` / `files.edit`)')
     }
     lines.push('')
   }

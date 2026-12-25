@@ -28,6 +28,7 @@ import { roleOfConversation } from '../roleWork/roles'
 import { conversationLink } from '../roleWork/binding'
 import { createWorkEventPublisher, type WorkRunSlot } from './workEventPublisher'
 import { mergeWorks, markWorksUpdate } from '../store/staleGuard'
+import { handoffPendingFor } from '../web/browserControl'
 
 /** Merge works / channels / group messages created concurrently by tools while a role turn streams stale snapshots. */
 function mergeConcurrentConversation(cur: Conversation, incoming: Conversation): Conversation {
@@ -157,7 +158,7 @@ export function useAgentSession(deps: {
           persist({ ...cur, title })
         })
         .catch((err: unknown) => {
-          console.warn('[agent] 对话起名失败', err)
+          console.warn('[agent] Failed to name the conversation', err)
         })
         .finally(() => namingRef.current.delete(conv.id))
     },
@@ -185,6 +186,8 @@ export function useAgentSession(deps: {
           roleName,
           roleConversationId: conversationId,
           goalId: stored?.goalId,
+          // Parked on purpose while a browser handoff waits for the person (see browserControl)
+          pauseRequested: () => handoffPendingFor(conversationId),
           getWorks: () => conversationById(getLatest(), conversationId)?.works?.sessions ?? [],
           setWorks: (update) => {
             const cur = conversationById(getLatest(), conversationId)
@@ -212,6 +215,20 @@ export function useAgentSession(deps: {
               // The work layer strategy selected at the moment is injected at work init; every later new work takes the latest choice
               strategyPromptOf(profile, 'work'),
               frontmatter,
+              /*
+               * Own identity: a skill that must name files after its work (process-feedback self /
+               * align reports) had no way to learn the id — the dispatch text never carried it.
+               * Constant for the whole work session, so it does not disturb prompt caching.
+               */
+              work
+                ? [
+                    '<work_identity>',
+                    'workId: ' + work.id,
+                    'workName: ' + work.name,
+                    'Use this workId verbatim when a skill asks to name files after the work; never invent an id.',
+                    '</work_identity>',
+                  ].join('\n')
+                : '',
             ]
               .filter(Boolean)
               .join('\n\n')

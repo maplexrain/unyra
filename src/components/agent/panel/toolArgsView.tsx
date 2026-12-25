@@ -17,6 +17,7 @@ import type { AgentPart } from '../../../agent/types'
 import { executeArgs, formatJs } from '../../../lib/toolView'
 import MarkdownView from '../../MarkdownView'
 import { renderNote } from '../../../lib/markdown'
+import { t } from '../../../i18n'
 
 /**
  * Tool-card arguments: execute shows that JS source; the rest (old tool names left over from
@@ -42,7 +43,7 @@ export function paramOf(part: Extract<AgentPart, { type: 'tool' }>): { text: str
           const flags = typeof parsed.flags === 'string' ? parsed.flags : 'g'
           const rep = typeof replacement === 'string' ? replacement : ''
           return {
-            text: `// 正则替换规则\ns/${pattern}/${rep}/${flags}`,
+            text: `// Regex replace rule\ns/${pattern}/${rep}/${flags}`,
             lang: 'javascript',
           }
         }
@@ -155,7 +156,7 @@ export function SoftLead({ text }: { text: string }) {
 }
 
 /** Tail summary line's format (whatHappened in sandbox/execute): what was called, how many times, how many did not take effect */
-const CALL_SUMMARY = /^本次调用：(.+?)（共 (\d+) 次(?:，其中 (\d+) 次没有生效)?）$/
+const CALL_SUMMARY = /^calls: (.+?) \((\d+) call\(s\)(?:, of which (\d+) did not take effect)?\)(?:; slowest: .*)?$/
 
 /**
  * The trailing call tally: 'what was called, how many times, how many did not take effect' is
@@ -165,7 +166,7 @@ const CALL_SUMMARY = /^本次调用：(.+?)（共 (\d+) 次(?:，其中 (\d+) �
  * fall back wholesale to ordinary rendering.
  */
 export function CallSummary({ text }: { text: string }) {
-  const line = text.split('\n').find((l) => l.trim().startsWith('本次调用：'))
+  const line = text.split('\n').find((l) => l.trim().startsWith('calls:'))
   const m = line ? CALL_SUMMARY.exec(line.trim()) : null
   if (!line || !m) return <MetaLines text={text} />
   const rest = text
@@ -173,6 +174,9 @@ export function CallSummary({ text }: { text: string }) {
     .filter((l) => l !== line)
     .join('\n')
     .trim()
+  const summary = m[3]
+    ? t('Called {0} ({1} call(s), of which {2} did not take effect)', m[1], m[2], m[3])
+    : t('Called {0} ({1} call(s))', m[1], m[2])
   return (
     <div className="mt-1.5">
       {/* This line is the model-visible receipt's original wording (whatHappened output); rearrange as-is, do not translate */}
@@ -180,20 +184,7 @@ export function CallSummary({ text }: { text: string }) {
         <span className="shrink-0 text-ink-faint">
           <WrenchGlyph />
         </span>
-        <span>
-          本次调用：<span className="font-semibold">{m[1]}</span>
-          {'（共 '}
-          <span className="font-semibold tabular-nums">{m[2]}</span>
-          {' 次'}
-          {m[3] && (
-            <>
-              {'，其中 '}
-              <span className="font-semibold text-warn-deep tabular-nums">{m[3]}</span>
-              {' 次没有生效'}
-            </>
-          )}
-          {'）'}
-        </span>
+        <span>{summary}</span>
       </div>
       {rest && <MetaLines text={rest} className="mt-0.5" />}
     </div>

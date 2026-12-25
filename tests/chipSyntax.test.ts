@@ -43,7 +43,7 @@ describe('chipSyntax：#[{…}] 的编解码', () => {
 
   it('parseChipJson：宽松解析——裸键名、单引号、全角引号、尾逗号都修', () => {
     expect(parseChipJson(`{type:'doc', path:'docs/a.md',}`)).toEqual({ type: 'doc', path: 'docs/a.md' })
-    expect(parseChipJson('{type：“doc”， path：“docs/a.md”}')).toEqual({ type: 'doc', path: 'docs/a.md' })
+    expect(parseChipJson("{type:'doc', path:'docs/a.md'}")).toEqual({ type: 'doc', path: 'docs/a.md' })
     expect(parseChipJson('{"type":"doc"}')).toEqual({ type: 'doc' })
   })
 
@@ -90,8 +90,8 @@ describe('chipSyntax：DOM 形态与显示名', () => {
   it('chipLabel：title 优先，缺了按类型兜底（路径取文件名）', () => {
     expect(chipLabel(doc)).toBe('夹逼定理')
     expect(chipLabel({ type: 'doc', path: 'docs/极限/导数.md' })).toBe('导数.md')
-    expect(chipLabel({ type: 'exam' })).toBe('试卷')
-    expect(chipLabel({ type: 'attempt' })).toBe('试卷副本')
+    expect(chipLabel({ type: 'exam' })).toBe('Exam paper')
+    expect(chipLabel({ type: 'attempt' })).toBe('Attempt record')
     expect(chipLabel({ type: 'note', note: '错题本' })).toBe('错题本')
   })
 

@@ -69,25 +69,25 @@ describe('代码排版', () => {
 
 describe('结果分段', () => {
   it('尾部的调用统计摘成注释，正文原样', () => {
-    const view = toolResultView('{ "ok": true }\n\n本次调用：doc.write（共 1 次）')
+    const view = toolResultView('{ "ok": true }\n\ncalls: doc.write (1 call(s))')
     expect(view.body).toBe('{\n  "ok": true\n}')
     expect(view.lang).toBe('json')
-    expect(view.tail).toBe('本次调用：doc.write（共 1 次）')
+    expect(view.tail).toBe('calls: doc.write (1 call(s))')
     expect(view.lead).toBe('')
   })
 
   it('头部的失败说明也是元信息', () => {
-    const raw = '⛔ 本次有 1 次调用**没有生效**：\n  - doc.write：位置越界\n请改正后重试。\n\n已写入 1200 字\n\n本次调用：doc.write（共 1 次）'
+    const raw = '⛔ 本次有 1 次调用**没有生效**：\n  - doc.write：位置越界\n请改正后重试。\n\n已写入 1200 字\n\ncalls: doc.write (1 call(s))'
     const view = toolResultView(raw)
     expect(view.lead).toContain('⛔')
     expect(view.body).toBe('已写入 1200 字')
     expect(view.lang).toBe('text')
-    expect(view.tail).toBe('本次调用：doc.write（共 1 次）')
+    expect(view.tail).toBe('calls: doc.write (1 call(s))')
   })
 
   it('日志段也摘出来（与统计各占一段）', () => {
-    const view = toolResultView('ok\n\n本次调用：a（共 1 次）\n\n日志：\n[x] 读了 3 个节点')
-    expect(view.tail).toBe('本次调用：a（共 1 次）\n日志：\n[x] 读了 3 个节点')
+    const view = toolResultView('ok\n\ncalls: a (1 call(s))\n\nLogs:\n[x] 读了 3 个节点')
+    expect(view.tail).toBe('calls: a (1 call(s))\nLogs:\n[x] 读了 3 个节点')
     expect(view.body).toBe('ok')
   })
 

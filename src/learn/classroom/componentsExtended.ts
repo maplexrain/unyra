@@ -244,8 +244,8 @@ export function transformExtendedElement(el: Element): Element | null {
     case 'ui-speech': {
       const role = el.getAttribute('role') || 'teacher'
       const isStudent = role === 'student'
-      const name = el.getAttribute('name') || (isStudent ? t('探索者') : t('导师'))
-      const avatarChar = el.getAttribute('avatar') || (isStudent ? t('问') : t('师'))
+      const name = el.getAttribute('name') || (isStudent ? t('Explorer') : t('Tutor'))
+      const avatarChar = el.getAttribute('avatar') || (isStudent ? t('Q') : t('T'))
       const attrs = getCommonAttributes(el, `speech-item ${isStudent ? 'speech-item-student' : ''}`)
       return htmlToElement(`
         <div ${attrs}>

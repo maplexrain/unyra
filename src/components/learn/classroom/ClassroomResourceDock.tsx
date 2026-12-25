@@ -30,11 +30,11 @@ export default function ClassroomResourceDock({
   const childItems = useMemo(() => {
     return childNodeIds.map((id) => {
       const node = getNode(store, id)
-      if (node?.kind === 'exam') return { id, title: node.title || '随堂考试', kind: 'exam' as const, desc: '随堂测验' }
-      if (node?.kind === 'file') return { id, title: node.title || '课件附件', kind: 'file' as const, desc: '配套文件' }
+      if (node?.kind === 'exam') return { id, title: node.title || 'Quiz exam', kind: 'exam' as const, desc: 'Quiz' }
+      if (node?.kind === 'file') return { id, title: node.title || 'Courseware attachment', kind: 'file' as const, desc: 'Courseware file' }
       // Documents / notes / other widgets display by title
-      if (node) return { id, title: node.title, kind: 'doc' as const, desc: '关联文档' }
-      return { id, title: id, kind: 'unknown' as const, desc: '关联节点' }
+      if (node) return { id, title: node.title, kind: 'doc' as const, desc: 'Related document' }
+      return { id, title: id, kind: 'unknown' as const, desc: 'Related nodes' }
     })
   }, [store, childNodeIds])
 
@@ -43,7 +43,7 @@ export default function ClassroomResourceDock({
       {/* Header */}
       <div className="flex items-center justify-between px-4 py-3 border-b border-line/40">
         <div className="flex items-center gap-2">
-          <span className="text-[13px] font-bold text-ink-strong">{t('课堂关联资源')}</span>
+          <span className="text-[13px] font-bold text-ink-strong">{t('Classroom resources')}</span>
           <span className="text-[11px] px-1.5 py-0.2 rounded-full bg-line/60 text-ink-soft">
             {childItems.length}
           </span>
@@ -51,7 +51,7 @@ export default function ClassroomResourceDock({
         <button
           type="button"
           onClick={onClose}
-          title={t('收起')}
+          title={t('Collapse')}
           className="rounded p-1 text-ink-soft hover:bg-line/60 hover:text-ink transition cursor-pointer"
         >
           <X size={15} />
@@ -62,9 +62,9 @@ export default function ClassroomResourceDock({
       <div className="flex-1 overflow-y-auto p-3 space-y-2">
         {childItems.length === 0 ? (
           <div className="flex flex-col items-center justify-center p-8 text-center text-ink-faint space-y-2">
-            <div className="text-[13px]">{t('暂无关联资源')}</div>
+            <div className="text-[13px]">{t('No linked resources')}</div>
             <div className="text-[11.5px] text-ink-faint/80 leading-relaxed">
-              {t('可在结构画布中将随堂笔记、测验或课件文件连接至此课堂')}
+              {t('Connect class notes, quizzes, or lesson files to this classroom from the structure canvas')}
             </div>
           </div>
         ) : (
@@ -88,9 +88,9 @@ export default function ClassroomResourceDock({
                 </div>
                 <div className="min-w-0">
                   <div className="text-[12.5px] font-medium text-ink-strong truncate group-hover:text-seal transition">
-                    {item.title}
+                    {t(item.title)}
                   </div>
-                  <div className="text-[10.5px] text-ink-faint truncate">{item.desc}</div>
+                  <div className="text-[10.5px] text-ink-faint truncate">{t(item.desc)}</div>
                 </div>
               </div>
 
@@ -103,7 +103,7 @@ export default function ClassroomResourceDock({
       {/* Bottom quick actions */}
       <div className="p-3 border-t border-line/40 bg-paper/30">
         <div className="text-[11px] text-ink-faint text-center">
-          {t('支持子级挂载：笔记 · 考试 · 超级文档 · 文件')}
+          {t('Supported children: notes · exams · super docs · files')}
         </div>
       </div>
     </div>

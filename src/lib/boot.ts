@@ -137,7 +137,7 @@ export type SwitchRootResult =
 export async function switchRoot(dir?: string): Promise<SwitchRootResult> {
   await flushCommits()
   const res = await setRoot(dir)
-  if (!res.ok) return { ok: false, root: res.root, error: res.error ?? t('切换失败') }
+  if (!res.ok) return { ok: false, root: res.root, error: res.error ?? t('Switch failed') }
   const boot = await bootApp()
   return { ok: true, root: res.root, boot }
 }
