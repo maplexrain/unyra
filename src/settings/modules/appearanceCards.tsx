@@ -15,15 +15,15 @@ import { registerSettingModule } from '../registry'
 import { fullAppearance, noopToast, patchAppearance } from './appearanceShared'
 
 const MOTIONS: Array<{ value: CardStackMotion; label: string }> = [
-  { value: 'arc', label: '弧线插底' },
-  { value: 'peel', label: '纵深掀翻' },
-  { value: 'fan', label: '扇形叠牌' },
+  { value: 'arc', label: 'Arc tuck' },
+  { value: 'peel', label: 'Depth flip' },
+  { value: 'fan', label: 'Fan shuffle' },
 ]
 
 const FEELS: Array<{ value: CardStackFeel; label: string }> = [
-  { value: 'soft', label: '柔和' },
-  { value: 'crisp', label: '清脆' },
-  { value: 'bouncy', label: '弹跳' },
+  { value: 'soft', label: 'Soft' },
+  { value: 'crisp', label: 'Crisp' },
+  { value: 'bouncy', label: 'Bouncy' },
 ]
 
 function CardsForm() {
@@ -33,14 +33,14 @@ function CardsForm() {
 
 registerSettingModule({
   id: 'appearance.cards',
-  title: '消息实体牌堆',
-  description: '连续消息叠成实体牌堆时的 3D 纵深、翻牌轨迹与弹性手感。',
+  title: 'Message deck',
+  description: '3D depth, flip trajectory, and bounce feel when consecutive messages stack into physical cards.',
   fields: [
     {
       key: 'cardStackDepth',
       type: 'number',
-      label: '牌堆纵深',
-      description: '连续消息叠放的纵深强度（倍率）',
+      label: 'Stack depth',
+      description: 'Depth strength of the message stack (multiplier)',
       min: CARD_STACK_DEPTH_MIN,
       max: CARD_STACK_DEPTH_MAX,
       step: 0.05,
@@ -48,15 +48,15 @@ registerSettingModule({
     {
       key: 'cardStackMotion',
       type: 'select',
-      label: '翻牌轨迹',
-      description: '翻牌时旧卡的抽离轨迹',
+      label: 'Flip path',
+      description: 'Exit trajectory of the old card during a flip',
       options: MOTIONS.map((m) => ({ value: m.value, label: m.label })),
     },
     {
       key: 'cardStackFeel',
       type: 'select',
-      label: '弹性手感',
-      description: '落位动画的速度与回弹手感',
+      label: 'Spring feel',
+      description: 'Speed and bounce feel of the landing animation',
       options: FEELS.map((m) => ({ value: m.value, label: m.label })),
     },
   ],
@@ -69,13 +69,13 @@ registerSettingModule({
     if (patch.cardStackDepth !== undefined) next.cardStackDepth = patch.cardStackDepth as number
     if (patch.cardStackMotion !== undefined) {
       if (!MOTIONS.some((m) => m.value === patch.cardStackMotion)) {
-        return { ok: false, error: 'cardStackMotion 必须是 arc / peel / fan 之一' }
+        return { ok: false, error: 'cardStackMotion must be arc, peel, or fan' }
       }
       next.cardStackMotion = patch.cardStackMotion as CardStackMotion
     }
     if (patch.cardStackFeel !== undefined) {
       if (!FEELS.some((f) => f.value === patch.cardStackFeel)) {
-        return { ok: false, error: 'cardStackFeel 必须是 soft / crisp / bouncy 之一' }
+        return { ok: false, error: 'cardStackFeel must be soft, crisp, or bouncy' }
       }
       next.cardStackFeel = patch.cardStackFeel as CardStackFeel
     }

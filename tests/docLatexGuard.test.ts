@@ -39,14 +39,14 @@ describe('findLatexDamage：认出 JS 转义吃反斜杠留下的指纹', () => 
     expect(finding.line).toBe(2)
     expect(finding.column).toBe(6)
     expect(finding.codePoint).toBe(0x0c)
-    expect(finding.fact).toContain('换页符 [FF]（U+000C）')
+    expect(finding.fact).toContain('Form feed character [FF] (U+000C)')
     expect(finding.guess).toContain('\\frac')
     expect(finding.reason).not.toContain('多半')
 
     const error = latexDamageError(damaged) ?? ''
-    expect(error).toContain('第 2 行第 6 列')
-    expect(error).toContain('推测：')
-    expect(error).toContain('按事实定位')
+    expect(error).toContain('Line 2, column 6')
+    expect(error).toContain('Likely:')
+    expect(error).toContain('locate by the fact')
   })
 
   it('正常公式不误伤：修好的扇出比、\\text 里的英文散文、\\alpha、货币 $', () => {

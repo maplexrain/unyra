@@ -215,6 +215,6 @@ describe('外部 TSX 动态组件', () => {
 `,
     )
     expect(result.ok).toBe(false)
-    expect(result.error).toContain('TSX 编译失败')
+    expect(result.error).toContain('TSX compile failed')
   })
 })

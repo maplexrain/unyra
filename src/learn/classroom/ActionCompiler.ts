@@ -170,7 +170,7 @@ export class ActionCompiler {
       })
       void Promise.resolve()
         .then(() => pluginAction.run(el, action.params as Record<string, unknown> | undefined))
-        .catch((err) => console.warn('[classroom] 插件动作执行失败:', err))
+        .catch((err) => console.warn('[classroom] Plugin action failed:', err))
       return {
         pause: () => {},
         resume: () => {},

@@ -15,6 +15,7 @@ import { applyCompaction } from '../../compact'
 import { recoverInterruptedTurn } from '../../agent/inflight'
 import { migrateLegacySubagents, normalizeChannels, normalizeWorks } from '../../../agent/roleWork/registry'
 import { backfillUserEnvelopeAttachments } from '../../roleWork/channels'
+import { livePageByTab } from '../../web/embeddedWebPages'
 import type { ChannelStamp } from '../../../agent/types'
 
 function normalizeQuote(raw: unknown): MessageQuote | null {
@@ -335,7 +336,7 @@ export function normalizeConversation(
    */
   const voice = typeof r.voice === 'string' && r.voice ? r.voice as Conversation['voice'] : 'tutor'
   const convId = typeof r.id === 'string' ? r.id : crypto.randomUUID()
-  let channels = normalizeChannels(r.channels)
+  let channels = normalizeChannels(r.channels, (tabId) => Boolean(livePageByTab(tabId)))
   channels = backfillUserEnvelopeAttachments(channels, messages)
   const works =
     normalizeWorks(r.works, voice ?? 'tutor', convId) ??

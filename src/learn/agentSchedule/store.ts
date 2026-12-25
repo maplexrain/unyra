@@ -190,28 +190,28 @@ function parseDateAndTime(dateRaw: unknown, timeRaw: unknown): number | null {
 
 function parsePurpose(raw: unknown): string | { error: string } {
   if (typeof raw !== 'string' || !raw.trim()) {
-    return { error: '启动目的不能为空：必须说明这次定时启动要做什么（purpose）。' }
+    return { error: 'Purpose cannot be empty: the purpose of this scheduled start must be stated (purpose).' }
   }
   const purpose = raw.trim()
   if (purpose.length > MAX_PURPOSE_CHARS) {
-    return { error: `启动目的太长了（最多 ${MAX_PURPOSE_CHARS} 字），请精简后再设置。` }
+    return { error: `The purpose is too long (max ${MAX_PURPOSE_CHARS} characters); please shorten it before setting.` }
   }
   return purpose
 }
 
 export function describeSchedule(schedule: AgentSchedule, now = Date.now()): string {
-  if (schedule.status === 'cancelled') return '已取消'
-  if (schedule.status === 'done') return '已完成'
+  if (schedule.status === 'cancelled') return 'Cancelled'
+  if (schedule.status === 'done') return 'Done'
   if (schedule.mode === 'at') {
-    return `于 ${formatLocalDateTime(schedule.at ?? schedule.nextAt ?? schedule.createdAt)} 启动一次`
+    return `Starts once at ${formatLocalDateTime(schedule.at ?? schedule.nextAt ?? schedule.createdAt)}`
   }
   const count = schedule.count ?? 1
   const interval = schedule.intervalMinutes ?? 0
-  const first = schedule.runs === 0 && schedule.nextAt ? `，首次 ${formatLocalDateTime(schedule.nextAt)}` : ''
+  const first = schedule.runs === 0 && schedule.nextAt ? `, first ${formatLocalDateTime(schedule.nextAt)}` : ''
   const due = schedule.nextAt && schedule.status === 'active' && schedule.nextAt > now
-    ? `，下次 ${formatLocalDateTime(schedule.nextAt)}`
+    ? `, next ${formatLocalDateTime(schedule.nextAt)}`
     : ''
-  return `每 ${interval} 分钟启动一次，共 ${count} 次（已启动 ${schedule.runs} 次${first}${due}）`
+  return `Starts every ${interval} minutes, ${count} time(s) (started ${schedule.runs} time(s)${first}${due})`
 }
 
 /**
@@ -236,11 +236,11 @@ export function buildAgentSchedule(
     if (at === null) {
       return {
         ok: false,
-        error: '定时启动时间无效：请提供 at（ISO 时间或毫秒时间戳）或 date（YYYY-MM-DD）+ time（HH:mm）。',
+        error: 'Invalid scheduled start time: provide at (ISO time or millisecond timestamp) or date (YYYY-MM-DD) + time (HH:mm).',
       }
     }
     if (at <= now) {
-      return { ok: false, error: `定时启动时间必须晚于当前时间（${formatLocalDateTime(now)}）。` }
+      return { ok: false, error: `The scheduled start time must be later than the current time (${formatLocalDateTime(now)}).` }
     }
     const schedule: AgentSchedule = {
       id: crypto.randomUUID(),
@@ -261,19 +261,19 @@ export function buildAgentSchedule(
   const countRaw = input.count ?? input.times
   const count = typeof countRaw === 'number' ? countRaw : Number(countRaw)
   if (!Number.isFinite(count) || count < 1 || count > MAX_COUNT || Math.floor(count) !== count) {
-    return { ok: false, error: `启动次数无效：count 必须是 1 到 ${MAX_COUNT} 之间的整数。` }
+    return { ok: false, error: `Invalid run count: count must be an integer between 1 and ${MAX_COUNT}.` }
   }
   const intervalRaw = input.intervalMinutes ?? input.everyMinutes
   const intervalMinutes = typeof intervalRaw === 'number' ? intervalRaw : Number(intervalRaw)
   const intervalMs = intervalMinutes * 60_000
   if (!Number.isFinite(intervalMinutes) || intervalMinutes <= 0 || intervalMs < MIN_INTERVAL_MS) {
-    return { ok: false, error: '启动间隔无效：intervalMinutes 必须大于 0（至少 1 秒）。' }
+    return { ok: false, error: 'Invalid start interval: intervalMinutes must be greater than 0 (at least 1 second).' }
   }
   let nextAt = now + intervalMs
   if (input.firstAt !== undefined) {
     const first = parseTimestamp(input.firstAt)
-    if (first === null) return { ok: false, error: '首次启动时间无效：firstAt 需要是未来时间。' }
-    if (first <= now) return { ok: false, error: '首次启动时间必须晚于当前时间。' }
+    if (first === null) return { ok: false, error: 'Invalid first start time: firstAt must be a future time.' }
+    if (first <= now) return { ok: false, error: 'The first start time must be later than the current time.' }
     nextAt = first
   }
   const schedule: AgentSchedule = {

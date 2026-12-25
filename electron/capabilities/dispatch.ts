@@ -20,7 +20,7 @@ export async function dispatchCapsOcr(req: CapsOcrRequest): Promise<CapsOcrResul
   if (req.engine.kind === 'system') {
     const r = await systemOcr(req.imageDataUrl)
     if (r.lines.length > 0) return { ok: true as const, text: r.fullText, lines: r.lines }
-    return { ok: false as const, error: r.rawOcrText ?? '系统 OCR 未识别出文字' }
+    return { ok: false as const, error: r.rawOcrText ?? 'The system OCR recognized no text' }
   }
   if (req.engine.kind === 'paddle') return paddleOcr(req)
   return req.engine.kind === 'deepseek' ? deepseekOcr(req) : localOcr(req)

@@ -65,7 +65,7 @@ export default function ClassroomStage({
       onClick={onTogglePlay}
       role="button"
       tabIndex={-1}
-      aria-label={status === 'playing' ? t('点击画布暂停') : t('点击画布播放')}
+      aria-label={status === 'playing' ? t('Click canvas to pause') : t('Click canvas to play')}
     >
       {/* 16:9 canvas host container (scaled to cover the whole stage edge-to-edge) */}
       <div ref={containerRef} className="w-full h-full" />

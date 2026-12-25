@@ -73,10 +73,10 @@ export default function DocxDocView({
     void readLocalFileBytes(path).then((result) => {
       if (cancelled || request !== requestRef.current) return
       if (!result.ok) {
-        const message = result.error ?? t('读取失败')
+        const message = result.error ?? t('Failed to read')
         setError(message)
         setLoading(false)
-        if (message.includes(t('文件不在了'))) missingRef.current()
+        if (message.includes(t('File is missing'))) missingRef.current()
         return
       }
       setLoaded({ bytes: result.bytes, at: Date.now() })
@@ -93,7 +93,7 @@ export default function DocxDocView({
     if (tick === lastTickRef.current) return
     lastTickRef.current = tick
     if (dirtyRef.current) {
-      onToast(t('文件在外部被修改；当前编辑仍保留，保存会覆盖外部版本'))
+      onToast(t('The file was changed outside Unyra. Your edits are kept; saving will overwrite the external version'))
       return
     }
     setLoaded(null)
@@ -110,7 +110,7 @@ export default function DocxDocView({
     return (
       <div className="flex min-h-0 flex-1 items-center justify-center gap-2 text-[12.5px] text-ink-faint">
         <Loader2 size={14} className="animate-spin" />
-        {t('正在读取 {0}…', name)}
+        {t('Reading {0}…', name)}
       </div>
     )
   }
@@ -130,7 +130,7 @@ export default function DocxDocView({
           }}
         >
           <RefreshCw size={12} />
-          {t('重试')}
+          {t('Retry')}
         </button>
       </div>
     )
@@ -143,7 +143,7 @@ export default function DocxDocView({
       fallback={
         <div className="flex min-h-0 flex-1 items-center justify-center gap-2 text-[12.5px] text-ink-faint">
           <Loader2 size={14} className="animate-spin" />
-          {t('正在加载 DOCX 编辑器…')}
+          {t('Loading DOCX editor…')}
         </div>
       }
     >

@@ -247,9 +247,9 @@ export const DocBody = memo(function DocBody({
 function EmptyNote() {
   return (
     <div className="moji-in-soft mb-6 rounded-none border border-dashed border-line-strong/70 bg-paper/40 px-4 py-3.5">
-      <div className="text-[13px] font-medium text-ink">{t('这里还没有笔记')}</div>
+      <div className="text-[13px] font-medium text-ink">{t('No notes here yet')}</div>
       <p className="mt-1 text-[11.5px] leading-relaxed text-ink-faint">
-        {t('在右侧对话里说一句「把刚才讲的要点整理进我的笔记」，导师就会写到这里； 选中正文里的词条写「注解」，那条批注会跟着正文显示，不会进这份文档。')}
+        {t('Ask in the conversation on the right to file the key points into my notes, and the tutor will write here; select a term in the document and write an Annotation — it shows attached to the text and does not enter this document.')}
       </p>
     </div>
   )
@@ -275,10 +275,10 @@ function EmptyTeachingDoc({ pending, onGenerate, onManualWrite }: EmptyTeachingD
         </div>
         <div className="flex items-center gap-2 text-[15px] font-semibold text-ink-strong">
           <WaveBars className="text-seal" />
-          <span>{t('超级导师正在编写教学文档…')}</span>
+          <span>{t('The AI tutor is writing the lesson material…')}</span>
         </div>
         <p className="mt-2 max-w-md text-[12.5px] leading-relaxed text-ink-faint">
-          {t('正在结合知识脉络与权威资料为当前节点编写系统化讲义；等待期间可在右侧对话中继续提问。')}
+          {t('Writing a systematic lesson for this node from the knowledge graph and authoritative sources; keep asking in the chat on the right while waiting.')}
         </p>
         {/* Polished static layout placeholder (no skeleton shimmer animation) */}
         <div
@@ -304,10 +304,10 @@ function EmptyTeachingDoc({ pending, onGenerate, onManualWrite }: EmptyTeachingD
         <BookOpen size={28} className="stroke-[1.75]" />
       </div>
       <div className="text-[16px] font-semibold text-ink-strong">
-        {t('这份教学文档还是空的')}
+        {t('This lesson material is empty')}
       </div>
       <p className="mt-2 max-w-md text-[12.5px] leading-relaxed text-ink-faint">
-        {t('当前知识节点暂无教学内容。你可以让超级导师根据知识树脉络与权威资料自动撰写，也可以自由手动编写。')}
+        {t('This knowledge node has no lesson content. Ask the AI tutor to write it from the knowledge tree and authoritative sources, or write it manually.')}
       </p>
 
       {/* Action button group: generate teaching doc / write it manually */}
@@ -319,7 +319,7 @@ function EmptyTeachingDoc({ pending, onGenerate, onManualWrite }: EmptyTeachingD
             className="flex items-center gap-2 rounded-xl bg-seal px-4 py-2 text-[13px] font-medium text-white shadow-xs transition hover:bg-seal-deep cursor-pointer active:scale-[0.98]"
           >
             <Sparkles size={15} />
-            <span>{t('生成教学文档')}</span>
+            <span>{t('Generate teaching document')}</span>
           </button>
         )}
         {onManualWrite && (
@@ -329,7 +329,7 @@ function EmptyTeachingDoc({ pending, onGenerate, onManualWrite }: EmptyTeachingD
             className="flex items-center gap-2 rounded-xl border border-line-strong/60 bg-paper px-4 py-2 text-[13px] font-medium text-ink shadow-xs transition hover:bg-line/40 hover:border-line-strong cursor-pointer active:scale-[0.98]"
           >
             <PenLine size={15} />
-            <span>{t('手动写教学文档')}</span>
+            <span>{t('Write lesson material manually')}</span>
           </button>
         )}
       </div>

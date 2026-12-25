@@ -80,12 +80,7 @@ const CHIP_TYPES = new Set(['doc', 'note', 'super', 'local', 'exam', 'attempt', 
 /** Loose repair: tutor-written JSON may carry bare key names, single quotes / fullwidth quotes / trailing commas — repair once when strict parse fails */
 function repairJson(s: string): string {
   return s
-    .replace(/[“”＂]/g, '"')
-    .replace(/[‘’]/g, "'")
     .replace(/'/g, '"')
-    // Fullwidth colon / comma: harmless inside a string value (colon and comma inside a string do not break JSON), in exchange for key positions returning to normal
-    .replace(/：/g, ':')
-    .replace(/，/g, ',')
     .replace(/([{,]\s*)([A-Za-z_][A-Za-z0-9_-]*)(\s*:)/g, '$1"$2"$3')
     .replace(/,(\s*[}\]])/g, '$1')
 }
@@ -182,8 +177,8 @@ export function restoreChipTokens(html: string, tokens: string[]): string {
 /** Display name: title first, otherwise the natural fallback by type (web without title shows the domain) */
 export function chipLabel(p: ChipPayload): string {
   if (p.title) return p.title
-  if (p.type === 'attempt') return '试卷副本'
-  if (p.type === 'exam') return '试卷'
+  if (p.type === 'attempt') return 'Attempt record'
+  if (p.type === 'exam') return 'Exam paper'
   if (p.type === 'web' && p.url) {
     try {
       return new URL(p.url).host

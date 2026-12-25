@@ -41,12 +41,12 @@ export function webUrlBlockReason(raw: string): string | null {
   try {
     u = new URL(String(raw ?? '').trim())
   } catch {
-    return t('这个地址读不出来——要写成 https://example.com/page 这样的完整地址')
+    return t('Couldn\'t parse this URL — use a complete address like https://example.com/page')
   }
-  if (u.protocol !== 'http:' && u.protocol !== 'https:') return t('只支持 http / https 地址')
+  if (u.protocol !== 'http:' && u.protocol !== 'https:') return t('Only http / https URLs are supported')
   const host = u.hostname.toLowerCase()
-  if (!host) return t('地址里没有主机名')
-  if (isPrivateHost(host)) return t('不能抓本机与内网地址（{0}）', host)
+  if (!host) return t('The URL has no host name')
+  if (isPrivateHost(host)) return t('Local and private-network addresses can\'t be fetched ({0})', host)
   return null
 }
 

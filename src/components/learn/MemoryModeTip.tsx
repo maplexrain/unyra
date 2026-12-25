@@ -22,12 +22,12 @@ export default function MemoryModeTip({ docKey, state }: { docKey: string; state
       className="absolute left-full top-0 ml-2 z-30 w-64 rounded-none border border-line-strong/80 bg-card/95 p-3 shadow-xl backdrop-blur select-none animate-in fade-in zoom-in-95 duration-150"
     >
       <div className="flex items-center justify-between border-b border-line/60 pb-2">
-        <span className="text-[12px] font-semibold tracking-wide text-ink-strong">{t('记忆模式')}</span>
+        <span className="text-[12px] font-semibold tracking-wide text-ink-strong">{t('Memory mode')}</span>
         <span className="font-mono text-[10.5px] text-seal">{view.percent}%</span>
       </div>
 
       <div className="py-2 text-[11px] leading-relaxed text-ink-faint">
-        {t('把正文切成词组盖住一部分，鼠标停在遮罩上显示原文。最左全显示，最右全覆盖。')}
+        {t('Splits text into chunks and masks some; hover a mask to reveal it. Left shows all, right masks all.')}
       </div>
 
       <input
@@ -38,22 +38,22 @@ export default function MemoryModeTip({ docKey, state }: { docKey: string; state
         value={view.percent}
         onChange={(e) => setMemoryPercent(docKey, Number(e.target.value))}
         className="w-full cursor-pointer accent-seal"
-        aria-label={t('覆盖范围')}
+        aria-label={t('Coverage')}
       />
       <div className="flex justify-between text-[10px] text-ink-faint">
-        <span>{t('不覆盖')}</span>
-        <span>{t('全覆盖')}</span>
+        <span>{t('No masking')}</span>
+        <span>{t('Full masking')}</span>
       </div>
 
       <button
         type="button"
         onClick={() => rerollMemorySeed(docKey)}
         className="mt-1 flex w-full items-center justify-between border border-line px-2.5 py-1.5 text-[11.5px] font-medium text-ink-soft transition hover:border-seal/60 hover:bg-seal/10 hover:text-ink-strong cursor-pointer"
-        title={t('换一颗随机种子重排遮罩（范围保持不变）')}
+        title={t('Reshuffle masks with a new random seed (same coverage)')}
       >
         <span className="flex items-center gap-1.5">
           <RefreshCw size={13} className="text-seal" />
-          <span>{t('刷新随机分布')}</span>
+          <span>{t('Reshuffle')}</span>
         </span>
         <span className="font-mono text-[10px] text-ink-faint">{view.seed.toString(16).padStart(8, '0').slice(0, 8)}</span>
       </button>

@@ -84,6 +84,12 @@ export interface WorkManagerDeps {
   roleName?: string
   roleConversationId: string
   goalId?: string
+  /**
+   * "Park the run" predicate, asked by the work loop before each hop (browser handoff: the page went
+   * to the person, so the work stops and waits to be started again). The host owns the decision —
+   * this layer only asks.
+   */
+  pauseRequested?: () => boolean
   getWorks: () => WorkSession[]
   setWorks: (update: (prev: WorkSession[]) => WorkSession[]) => void
   /** System prompt rebuilt each turn from the current prompt-file order (no persona); second arg is entity-added API groups; third is the work session (conditional blocks: file-content task / skills) */
@@ -114,6 +120,11 @@ export interface WorkManagerDeps {
   link?: () => ChannelLink | undefined
   onEvent?: (workId: string, runId: string, e: AgentEvent) => void
   onRunEnd?: (workId: string, runId: string) => void
+  /**
+   * Minimum interval between two forced wake-ups of the same unsubmitted task (ms). Defaults to two
+   * minutes; tests and instant schedulers pass 0 to keep wakes immediate.
+   */
+  taskWakeGapMs?: number
   stream?: StreamFn
 }
 

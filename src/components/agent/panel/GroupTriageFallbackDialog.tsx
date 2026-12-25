@@ -41,16 +41,16 @@ export function GroupTriageFallbackDialog({
           <AlertCircle size={17} className="mt-0.5 shrink-0 text-danger" />
           <div className="min-w-0 flex-1">
             <h2 id="group-triage-fallback-title" className="text-[14px] font-semibold text-ink-strong">
-              {t('群消息调度失败，请手动指定接手人')}
+              {t('Group message routing failed — choose who should take over')}
             </h2>
             <p className="mt-1 text-[11.5px] leading-relaxed text-ink-soft">
-              {t('系统已自动重试三次仍未成功。这条消息还在群里，选一位 agent 接手即可继续；也可以稍后补 @ 重发。')}
+              {t('Automatic retry failed three times. The message is still in the group; pick an agent to take over, or mention again later to resend.')}
             </p>
           </div>
           <button
             type="button"
             onClick={onClose}
-            aria-label={t('关闭')}
+            aria-label={t('Close')}
             className="rounded-md p-1 text-ink-faint transition-colors hover:bg-line/30 hover:text-ink"
           >
             <X size={15} />
@@ -62,7 +62,7 @@ export function GroupTriageFallbackDialog({
             {message}
           </p>
           <p className="mb-1.5 text-[10.5px] font-medium uppercase tracking-wide text-ink-faint">
-            {t('选择接手人')}
+            {t('Choose who takes over')}
           </p>
           <div className="max-h-[min(46vh,360px)] overflow-y-auto">
             {agents.map((agent) => (

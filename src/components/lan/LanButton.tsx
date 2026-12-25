@@ -17,10 +17,10 @@ export default function LanButton({ onOpen }: Props) {
   const onlineCount = status.devices.length
 
   const title = !status.running
-    ? t('局域网互联（服务未开启）')
+    ? t('LAN sharing (service off)')
     : onlineCount > 0
-    ? t('局域网互联：已连接 {0} 台设备', String(onlineCount))
-    : t('局域网互联：扫码连接手机')
+    ? t('LAN sharing: {0} connected devices', String(onlineCount))
+    : t('LAN sharing: scan QR code to connect a phone')
 
   return (
     <button

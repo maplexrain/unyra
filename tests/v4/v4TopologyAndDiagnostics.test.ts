@@ -72,18 +72,18 @@ describe('V4 标准拓扑：根 → 章节 → 课次', () => {
 
 describe('目标标题与文档标题彼此独立（不再同步）', () => {
   it('新建首个文档不会自动成为目标入口，也不改目标名', () => {
-    const store = makeV4Store([], [goalRecord(GOAL, '新目标 [11]', null)])
+    const store = makeV4Store([], [goalRecord(GOAL, 'Calculus [11]', null)])
     const res = create(store, { kind: 'doc', title: '高等数学', goalId: GOAL })
-    expect(res.store.goals[0].title).toBe('新目标 [11]')
+    expect(res.store.goals[0].title).toBe('Calculus [11]')
     expect(res.store.goals[0].rootNodeId ?? null).toBeNull()
   })
 
   it('修改任意文档标题不会改目标名', () => {
-    const store = base('新目标 [11]')
+    const store = base('Calculus [11]')
     const res = updateNodeInStore(store, 'root', { title: '高等数学' })
     expect(res.ok).toBe(true)
     if (!res.ok) return
-    expect(res.store.goals[0].title).toBe('新目标 [11]')
+    expect(res.store.goals[0].title).toBe('Calculus [11]')
   })
 
   it('用户自定义的目标名不被根文档改名覆盖', () => {

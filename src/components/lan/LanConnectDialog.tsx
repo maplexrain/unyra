@@ -113,10 +113,10 @@ export default function LanConnectDialog({ open, onClose, onToast }: Props) {
     try {
       await navigator.clipboard.writeText(status.qrUrl)
       setCopied(true)
-      onToast?.(t('已复制局域网直连地址到剪贴板'))
+      onToast?.(t('Copied LAN direct URL to clipboard'))
       setTimeout(() => setCopied(false), 2000)
     } catch {
-      onToast?.(t('复制失败，请手动选择复制'))
+      onToast?.(t('Copy failed; select and copy manually'))
     }
   }
 
@@ -129,7 +129,7 @@ export default function LanConnectDialog({ open, onClose, onToast }: Props) {
     <ModalScrim z="z-[60]" onClose={handleUserClose}>
       <div
         role="dialog"
-        aria-label={t('手机扫码连接')}
+        aria-label={t('Connect by phone QR code')}
         className="moji-dialog-in flex w-full max-w-[370px] flex-col overflow-hidden rounded-2xl border border-line-strong bg-paper p-5 shadow-[0_20px_50px_rgba(0,0,0,0.32)]"
       >
         {/* Top title bar */}
@@ -138,12 +138,12 @@ export default function LanConnectDialog({ open, onClose, onToast }: Props) {
             <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-sky-500/12 text-sky-500">
               <Smartphone size={16} />
             </span>
-            <h2 className="text-[15px] font-semibold text-ink-strong">{t('局域网互联')}</h2>
+            <h2 className="text-[15px] font-semibold text-ink-strong">{t('LAN interconnect')}</h2>
           </div>
 
           <button
             type="button"
-            title={t('关闭')}
+            title={t('Close')}
             onClick={handleUserClose}
             className="flex h-7 w-7 items-center justify-center rounded-lg text-ink-soft transition hover:bg-line/70 hover:text-ink"
           >
@@ -162,7 +162,7 @@ export default function LanConnectDialog({ open, onClose, onToast }: Props) {
                 tab === key ? 'bg-paper text-ink-strong shadow-sm' : 'text-ink-soft hover:text-ink'
               }`}
             >
-              {key === 'transfer' ? t('扫码传输') : t('设备配对')}
+              {key === 'transfer' ? t('QR transfer') : t('Device pairing')}
             </button>
           ))}
         </div>
@@ -177,13 +177,13 @@ export default function LanConnectDialog({ open, onClose, onToast }: Props) {
                 {qrCodeDataUrl ? (
                   <img
                     src={qrCodeDataUrl}
-                    alt="局域网直连二维码"
+                    alt={t('LAN direct connection QR code')}
                     className="h-[192px] w-[192px] object-contain"
                   />
                 ) : (
                   <div className="flex flex-col items-center justify-center gap-2 text-zinc-400">
                     <Loader2 className="animate-spin text-sky-500" size={24} />
-                    <span className="text-[11px]">{t('正在生成二维码...')}</span>
+                    <span className="text-[11px]">{t('Generating QR code...')}</span>
                   </div>
                 )}
               </div>
@@ -191,10 +191,10 @@ export default function LanConnectDialog({ open, onClose, onToast }: Props) {
               {/* Scan and network notice */}
               <div className="mt-4 space-y-1">
                 <p className="text-[13px] font-semibold text-ink-strong">
-                  {t('请使用手机系统相机、微信或浏览器扫码')}
+                  {t('Scan with your phone camera, WeChat, or a browser')}
                 </p>
                 <p className="text-[11px] text-ink-soft">
-                  {t('手机与电脑需保持在同一 WiFi 局域网下')}
+                  {t('Phone and computer must be on the same WiFi network')}
                 </p>
               </div>
 
@@ -206,7 +206,7 @@ export default function LanConnectDialog({ open, onClose, onToast }: Props) {
                       <Check size={11} className="stroke-[3]" />
                     </span>
                     <span>
-                      {t('已连接 {0}，即将开始传输', firstDevice.name || t('设备'))}
+                      {t('Connected to {0}; transfer is starting', firstDevice.name || t('Device'))}
                     </span>
                   </div>
                 ) : (
@@ -215,7 +215,7 @@ export default function LanConnectDialog({ open, onClose, onToast }: Props) {
                       <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-sky-400 opacity-75" />
                       <span className="relative inline-flex h-2 w-2 rounded-full bg-sky-500" />
                     </span>
-                    <span>{t('等待扫码连接中...')}</span>
+                    <span>{t('Waiting for QR scan...')}</span>
                   </div>
                 )}
               </div>
@@ -226,7 +226,7 @@ export default function LanConnectDialog({ open, onClose, onToast }: Props) {
                   <div className="flex items-center justify-between gap-1">
                     <span className="flex items-center gap-1">
                       <Wifi size={11} />
-                      {t('IP 网卡:')}
+                      {t('IP interface:')}
                     </span>
                     <select
                       value={status.selectedIp}
@@ -252,7 +252,7 @@ export default function LanConnectDialog({ open, onClose, onToast }: Props) {
                     className="ml-2 flex shrink-0 items-center gap-1 text-[11px] font-medium text-sky-500 hover:text-sky-600"
                   >
                     {copied ? <Check size={11} /> : <Copy size={11} />}
-                    {copied ? t('已复制') : t('复制链接')}
+                    {copied ? t('Copied') : t('Copy link')}
                   </button>
                 </div>
               </div>
@@ -262,17 +262,17 @@ export default function LanConnectDialog({ open, onClose, onToast }: Props) {
               {loading ? (
                 <>
                   <Loader2 size={28} className="animate-spin text-sky-500" />
-                  <p className="text-[12px]">{t('正在启动局域网服务...')}</p>
+                  <p className="text-[12px]">{t('Starting LAN service...')}</p>
                 </>
               ) : (
                 <>
-                  <p className="text-[12px]">{t('服务未启动')}</p>
+                  <p className="text-[12px]">{t('Service not started')}</p>
                   <button
                     type="button"
                     onClick={() => void start()}
                     className="mt-1 rounded-lg bg-sky-500 px-4 py-1.5 text-[12px] font-medium text-white shadow hover:bg-sky-600"
                   >
-                    {t('一键启动')}
+                    {t('Start')}
                   </button>
                 </>
               )}

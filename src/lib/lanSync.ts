@@ -76,7 +76,7 @@ export async function requestDeviceFile(
 ): Promise<LanRequestFileResult> {
   const bridge = native().lan
   if (!bridge) {
-    return { ok: false, error: '当前环境不支持局域网服务' }
+    return { ok: false, error: 'LAN service is not supported in this environment' }
   }
 
   // 1. Ensure the LAN service has started
@@ -91,7 +91,7 @@ export async function requestDeviceFile(
   if (!hasConnectedDevice) {
     // No connected device: keep the request pending and open the QR window; if the user closes it on their own, cancel the pending request
     openLanQrModal(() => {
-      void bridge.cancelRequests?.('用户关闭了扫码连接窗口')
+      void bridge.cancelRequests?.('User closed the QR pairing window')
     })
   }
 

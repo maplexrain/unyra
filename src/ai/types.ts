@@ -86,17 +86,17 @@ export interface CompatFormField {
 /** Shared 'extra request headers' field for custom providers */
 const headersField = (hint?: string): CompatFormField => ({
   key: 'extraHeaders',
-  label: '额外请求头',
+  label: 'Extra request headers',
   kind: 'textarea',
   optional: true,
   placeholder: '{ "X-Custom-Header": "value" }',
-  hint: hint ?? '选填，JSON 对象。部分网关要求 App 标识或版本号。',
+  hint: hint ?? 'Optional, a JSON object. Some gateways require an app ID or version header.',
 })
 
 export const COMPAT_META: Record<ProviderProtocol, CompatPreset> = {
   openai: {
-    label: 'OpenAI 兼容',
-    note: 'POST /chat/completions，最常见的格式，绝大多数服务与自建网关都是它',
+    label: 'OpenAI-compatible',
+    note: 'POST /chat/completions — the most common format; most services and self-hosted gateways speak it',
     defaultBaseUrl: 'https://api.openai.com/v1',
     chatPath: '/chat/completions',
     authHint: 'Authorization: Bearer <Key>',
@@ -106,20 +106,20 @@ export const COMPAT_META: Record<ProviderProtocol, CompatPreset> = {
         label: 'API Key',
         kind: 'password',
         placeholder: 'sk-…',
-        hint: '仅保存在本机，请求由主进程直发该服务。',
+        hint: 'Stored on this machine only; requests go straight to the service from the main process.',
       },
       {
         key: 'baseUrl',
-        label: '接口地址',
+        label: 'Base URL',
         kind: 'text',
-        hint: '该服务的根地址，通常到 /v1 为止。',
+        hint: 'The root address of the service, usually up to /v1.',
       },
       headersField(),
     ],
   },
   anthropic: {
-    label: 'Anthropic 兼容',
-    note: 'POST /v1/messages，Claude 官方格式；部分中转也提供这一路',
+    label: 'Anthropic-compatible',
+    note: 'POST /v1/messages — the official Claude format; some relays offer it too',
     defaultBaseUrl: 'https://api.anthropic.com',
     chatPath: '/v1/messages',
     authHint: 'x-api-key: <Key> + anthropic-version: 2023-06-01',
@@ -129,29 +129,29 @@ export const COMPAT_META: Record<ProviderProtocol, CompatPreset> = {
         label: 'API Key',
         kind: 'password',
         placeholder: 'sk-ant-…',
-        hint: 'Anthropic 用 x-api-key 而不是 Bearer，版本头由客户端自动带上。',
+        hint: 'Anthropic uses x-api-key instead of Bearer; the version header is added by the client automatically.',
       },
       {
         key: 'baseUrl',
-        label: '接口地址',
+        label: 'Base URL',
         kind: 'text',
-        warning: 'Anthropic 官方默认不允许浏览器直连，本应用经主进程转发，因此可用；若走中转请填中转地址。',
-        hint: '根地址即可，客户端会补 /v1/messages；填到 /v1 也可以。',
+        warning: 'The official Anthropic API disallows direct browser access by default; this app relays through the main process, so it works. For relays, enter the relay address.',
+        hint: 'The root address is enough; the client appends /v1/messages. Ending at /v1 also works.',
       },
       {
         key: 'apiVersion',
-        label: 'API 版本',
+        label: 'API version',
         kind: 'text',
         optional: true,
         placeholder: '2023-06-01',
-        hint: '留空用默认版本头 2023-06-01。中转要求特定版本时才需要改。',
+        hint: 'Leave empty for the default version header 2023-06-01. Change it only if a relay requires a specific version.',
       },
-      headersField('选填，JSON 对象。部分中转需要额外的鉴权或标识头。'),
+      headersField('Optional, a JSON object. Some relays need extra auth or identification headers.'),
     ],
   },
   responses: {
-    label: 'Responses 兼容',
-    note: 'POST /responses，OpenAI 新一代接口；只有明确支持的服务才选',
+    label: 'Responses-compatible',
+    note: 'POST /responses — the newer OpenAI interface; pick it only for services that explicitly support it',
     defaultBaseUrl: 'https://api.openai.com/v1',
     chatPath: '/responses',
     authHint: 'Authorization: Bearer <Key>',
@@ -161,31 +161,31 @@ export const COMPAT_META: Record<ProviderProtocol, CompatPreset> = {
         label: 'API Key',
         kind: 'password',
         placeholder: 'sk-…',
-        hint: '仅保存在本机，请求由主进程直发该服务。',
+        hint: 'Stored on this machine only; requests go straight to the service from the main process.',
       },
       {
         key: 'baseUrl',
-        label: '接口地址',
+        label: 'Base URL',
         kind: 'text',
-        hint: '填到 /v1 为止，客户端会补 /responses。与 Chat Completions 是不同端点，别填错。',
+        hint: 'Fill up to /v1; the client appends /responses. A different endpoint from Chat Completions — mind the difference.',
       },
       {
         key: 'apiVersion',
-        label: 'API 版本',
+        label: 'API version',
         kind: 'text',
         optional: true,
         placeholder: 'v1',
-        hint: '选填。部分中转用 openai-beta 或版本查询参数区分接口。',
+        hint: 'Optional. Some relays use openai-beta or a version query parameter to pick the interface.',
       },
-      headersField('选填，JSON 对象。部分服务要 OpenAI-Beta 之类的头。'),
+      headersField('Optional, a JSON object. Some services want headers like OpenAI-Beta.'),
     ],
   },
   commandcode: {
-    label: 'Command Code 网关',
-    note: 'Go 套餐专用私有协议，仅内置提供商使用',
+    label: 'Command Code gateway',
+    note: 'Private protocol for Go plans, used only by the built-in provider',
     defaultBaseUrl: 'https://api.commandcode.ai',
     chatPath: '/alpha/generate',
-    authHint: '请求由主进程按 CLI 指纹发出（含 x-command-code-version）',
+    authHint: 'Requests are sent by the main process with the CLI fingerprint (including x-command-code-version)',
     form: [],
   },
 }
@@ -300,7 +300,7 @@ const IMAGE_TOKEN_GUESS = 1100
 const estimateText = (content: ChatContent): string => {
   if (typeof content === 'string') return content
   if (!content) return ''
-  return content.map((p) => (p.type === 'text' ? p.text : '[图片]')).join('')
+  return content.map((p) => (p.type === 'text' ? p.text : '[image]')).join('')
 }
 
 const imageCount = (content: ChatContent): number =>
@@ -418,7 +418,9 @@ export type ReasoningEffort = 'none' | 'low' | 'medium' | 'high' | 'max'
 export const REASONING_EFFORTS: ReasoningEffort[] = ['none', 'low', 'medium', 'high', 'max']
 
 export const REASONING_LABEL: Record<ReasoningEffort, string> = {
-  none: 'None',
+  // Not 'None': that key is already taken by the workflow 'unclaimed' wording, and one English key
+  // can only carry one Chinese value (see src/i18n/zh); 'No reasoning' is also clearer in the slider.
+  none: 'No reasoning',
   low: 'Low',
   medium: 'Medium',
   high: 'High',
@@ -427,11 +429,11 @@ export const REASONING_LABEL: Record<ReasoningEffort, string> = {
 
 /** A plain-English line per tier, so users know which to pick (for UI display) */
 export const REASONING_HINT: Record<ReasoningEffort, string> = {
-  none: '非思考模式，极速直接回答',
-  low: '快，短问答与批注',
-  medium: '平衡，日常讲解',
-  high: '深，教学与出卷',
-  max: '最深，复杂推导与代码',
+  none: 'No reasoning — fastest direct responses',
+  low: 'Fast — short answers and quick notes',
+  medium: 'Balanced — everyday explanations',
+  high: 'Deep — teaching and exam generation',
+  max: 'Deepest — complex reasoning and code',
 }
 
 /**

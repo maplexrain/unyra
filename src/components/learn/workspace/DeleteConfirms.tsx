@@ -41,15 +41,15 @@ export function DeleteConfirms({
     <>
       {pendingExamDelete && (
         <ConfirmDialog
-          title={examDeleteStage === 'warn' ? t('这份试卷考过，删除会一并带走这些') : t('最后确认：删除这份试卷？')}
+          title={examDeleteStage === 'warn' ? t('This exam paper has been taken — deleting it takes the following with it') : t('Final confirmation: delete this exam paper?')}
           message={
             examDeleteStage === 'warn'
               ? examDeleteWarn(pendingExamDelete)
               : examAttempted(pendingExamDelete)
-                ? t('《{0}》与它的 {1} 次考试记录会被永久移除；删错了按 Ctrl+Z 可撤回。', pendingExamDelete.title, pendingExamDelete.attempts.length)
-                : t('《{0}》还没考过，删掉只是把这份题目丢掉，可以随时让导师重出一份。', pendingExamDelete.title)
+                ? t('"{0}" and its {1} exam records will be permanently removed; if this was a mistake, press Ctrl+Z to undo.', pendingExamDelete.title, pendingExamDelete.attempts.length)
+                : t('"{0}" has never been taken; deleting it just discards the questions, and you can ask the Super Tutor to write a new one anytime.', pendingExamDelete.title)
           }
-          confirmLabel={examDeleteStage === 'warn' ? t('我了解，继续') : t('删除试卷')}
+          confirmLabel={examDeleteStage === 'warn' ? t('I understand, continue') : t('Delete exam paper')}
           z="z-[90]"
           onConfirm={commitRemoveExam}
           onCancel={onCancelExam}
@@ -58,13 +58,13 @@ export function DeleteConfirms({
 
       {pendingNoteDelete && (
         <ConfirmDialog
-          title={t('删除这份笔记？')}
+          title={t('Delete this note?')}
           message={t(
-            '「{0}」是一个独立文件（{节点}.notes/{1}.md），删除后文件本体也会一并移除；删错了按 Ctrl+Z 可撤回。',
+            '"{0}" is a standalone file ({node}.notes/{1}.md); deleting it removes the file itself as well. If this was a mistake, press Ctrl+Z to undo.',
             pendingNoteDelete.name,
             pendingNoteDelete.name,
           )}
-          confirmLabel={t('删除笔记')}
+          confirmLabel={t('Delete note')}
           z="z-[90]"
           onConfirm={() => {
             const p = pendingNoteDelete
@@ -77,12 +77,12 @@ export function DeleteConfirms({
 
       {pendingSuperDelete && (
         <ConfirmDialog
-          title={t('删除这份超级文档？')}
+          title={t('Delete this Super Doc?')}
           message={t(
-            '「{0}」是一份可交互的 HTML 文档，删除后无法恢复（Ctrl+Z 可撤回）。配着它使用的持久化函数（method）仍会保留，需要时可在对话里让超级导师重新生成。',
+            '"{0}" is an interactive HTML document and cannot be recovered once deleted (Ctrl+Z undoes this). The persistence functions (methods) used with it are kept, and you can ask the Super Tutor in the conversation to regenerate them when needed.',
             pendingSuperDelete.name,
           )}
-          confirmLabel={t('删除超级文档')}
+          confirmLabel={t('Delete Super Doc')}
           z="z-[90]"
           onConfirm={() => {
             const p = pendingSuperDelete
@@ -95,13 +95,13 @@ export function DeleteConfirms({
 
       {pendingDelete && (
         <ConfirmDialog
-          title={pendingDelete.kind === 'goal' ? t('删除整个学习目标？') : t('删除这个文档节点？')}
+          title={pendingDelete.kind === 'goal' ? t('Delete the entire learning goal?') : t('Delete this document node?')}
           message={
             pendingDelete.kind === 'goal'
-              ? t('「{0}」是学习目标，删除后它及其下 {1} 个文档节点、所有对话与试卷都会一并移除。删错可按 Ctrl+Z 撤回。', pendingDelete.title, Math.max(0, pendingDelete.count))
-              : t('只删除「{0}」本身：与它相连的线一并解开，它的下级文档会留在画布上（成为没有上游的游离卡），挂在该文档上的笔记与超级文档解除绑定、仍留在画布上。删错可按 Ctrl+Z 撤回。', pendingDelete.title)
+              ? t('"{0}" is a learning goal; deleting it also removes its {1} document nodes, conversations, and exams. Press Ctrl+Z to undo.', pendingDelete.title, Math.max(0, pendingDelete.count))
+              : t('Delete only "{0}": its links are removed and its children stay on the canvas as roots; bound notes and super docs are unbound and stay. Press Ctrl+Z to undo.', pendingDelete.title)
           }
-          confirmLabel={pendingDelete.kind === 'goal' ? t('删除目标') : t('删除')}
+          confirmLabel={pendingDelete.kind === 'goal' ? t('Delete goal') : t('Delete')}
           z="z-[90]"
           onConfirm={commitRemoveNode}
           onCancel={onCancelRemoveNode}

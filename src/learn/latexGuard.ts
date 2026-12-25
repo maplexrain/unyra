@@ -89,36 +89,36 @@ function controlProblem(code: number): { fact: string; guess?: string; codePoint
   switch (code) {
     case 0x08:
       return {
-        fact: '出现退格符 [BS]（U+0008）',
-        guess: '原稿很可能写的是 \\beta 或 \\begin，\\b 被 JavaScript 当成退格',
+        fact: 'Backspace character [BS] (U+0008) present',
+        guess: 'The original source likely wrote \\beta or \\begin; \\b was treated as a backspace by JavaScript',
         codePoint: code,
       }
     case 0x09:
       return {
-        fact: '公式里出现制表符 [TAB]（U+0009）',
-        guess: '原稿很可能写的是 \\text、\\times、\\theta 或 \\tau，\\t 被当成制表符',
+        fact: 'Tab character [TAB] (U+0009) in the formula',
+        guess: 'The original source likely wrote \\text, \\times, \\theta, or \\tau; \\t was treated as a tab',
         codePoint: code,
       }
     case 0x0b:
       return {
-        fact: '出现垂直制表符 [VT]（U+000B）',
-        guess: '原稿很可能写的是 \\vec 或 \\varphi，\\v 被当成转义',
+        fact: 'Vertical tab character [VT] (U+000B) present',
+        guess: 'The original source likely wrote \\vec or \\varphi; \\v was treated as an escape',
         codePoint: code,
       }
     case 0x0c:
       return {
-        fact: '出现换页符 [FF]（U+000C）',
-        guess: '原稿很可能写的是 \\frac 或 \\phi，\\f 被当成换页符',
+        fact: 'Form feed character [FF] (U+000C) present',
+        guess: 'The original source likely wrote \\frac or \\phi; \\f was treated as a form feed',
         codePoint: code,
       }
     case 0x0d:
       return {
-        fact: '出现孤立的回车 [CR]（U+000D）',
-        guess: '原稿很可能写的是 \\rho，\\r 被当成回车',
+        fact: 'Stray carriage return [CR] (U+000D) present',
+        guess: 'The original source likely wrote \\rho; \\r was treated as a carriage return',
         codePoint: code,
       }
     default:
-      return { fact: `出现控制字符 [U+${hex(code)}]`, codePoint: code }
+      return { fact: `Control character [U+${hex(code)}] present`, codePoint: code }
   }
 }
 
@@ -271,7 +271,7 @@ export function findLatexDamage(teaching: string): LatexFinding[] {
       column: columnOf(teaching, index),
       fact,
       ...(guess ? { guess } : {}),
-      reason: guess ? `${fact}；推测：${guess}` : fact,
+      reason: guess ? `${fact}; Likely: ${guess}` : fact,
       snippet: snippetAt(teaching, index),
       ...(codePoint !== undefined ? { codePoint } : {}),
     })
@@ -301,8 +301,8 @@ export function findLatexDamage(teaching: string): LatexFinding[] {
     while ((m = NAKED_COMMAND_RE.exec(cleaned))) {
       add(
         span.start + m.index,
-        `公式里的 \`${m[0]}\` 前面没有反斜杠`,
-        `原稿很可能写的是 \`\\${m[0]}\`；反斜杠在 JavaScript 字符串里被吃掉了`,
+        `The \`${m[0]}\` in the formula has no backslash before it`,
+        `The original source likely wrote \`\\${m[0]}\`; the backslash was eaten by the JavaScript string`,
       )
     }
   }
@@ -320,22 +320,22 @@ export function latexDamageError(teaching: string): string | null {
   if (!findings.length) return null
   const shown = findings.slice(0, 3).map((f) =>
     [
-      `• 第 ${f.line} 行第 ${f.column} 列：${f.fact}`,
-      f.guess ? `  推测：${f.guess}` : '',
-      `  附近原文：${f.snippet}`,
+      `• Line ${f.line}, column ${f.column}: ${f.fact}`,
+      f.guess ? `  Likely: ${f.guess}` : '',
+      `  Nearby source: ${f.snippet}`,
     ]
       .filter(Boolean)
       .join('\n'),
   )
-  const more = findings.length > shown.length ? `\n…另有 ${findings.length - shown.length} 处同类问题。` : ''
+  const more = findings.length > shown.length ? `\n...${findings.length - shown.length} more similar issues.` : ''
   return [
-    `正文未写入：检测到 ${findings.length} 处疑似公式损坏。下面每条先给事实，再给推测；请按事实定位，不要只按推测改。`,
+    `Body not written: ${findings.length} suspected formula corruption issues found. Each entry gives the fact first, then a guess; locate by the fact, do not rely on the guess alone.`,
     ...shown,
     more,
-    '修法（按顺序试）：',
-    '1) 用 String.raw`…` 包住含 LaTeX 的正文；正文里本身有连续三个反引号的代码围栏时，拆成多段 String.raw 用 + 拼接，代码围栏用普通字符串单独放，不要把整篇塞进一个模板。',
-    '2) 或者把 LaTeX 的每个反斜杠都双写成 \\\\。',
-    '改完重新调用 api.node.update 写回。',
+    'Fixes (try in order):',
+    '1) Wrap the LaTeX body in String.raw`…`; if the body itself contains triple-backtick code fences, split into multiple String.raw segments joined with +, put the code fence in a plain string separately, and do not stuff the whole body into one template.',
+    '2) Or double every backslash in the LaTeX as \\\\.',
+    'After fixing, call api.node.update again to write back.',
   ]
     .filter(Boolean)
     .join('\n')

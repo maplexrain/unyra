@@ -65,6 +65,8 @@ export interface DeepSeekSearchResultItem {
   rerank_score: number
   authority?: number
   content?: string
+  /** Resource type inferred from the URL: only html can be fetched into Markdown */
+  kind?: 'html' | 'pdf' | 'document'
   [key: string]: unknown
 }
 
@@ -102,6 +104,8 @@ export interface DeepSeekFetchFailure {
   title: string
   content: string
   error: string
+  /** What the URL actually is, when the call was rejected before the network (non-HTML resources) */
+  kind?: 'pdf' | 'document'
 }
 
 export type DeepSeekFetchResponse = DeepSeekFetchSuccess | DeepSeekFetchFailure
@@ -224,6 +228,36 @@ export function normalizeFetchUrl(urlOrParams: unknown): string {
   return ''
 }
 
+const DOCUMENT_EXTENSIONS: Array<[RegExp, string]> = [
+  [/\.pdf$/i, 'PDF'],
+  [/\.(ps|eps|djvu|djvu\.txt)$/i, 'PostScript/DjVu'],
+  [/\.epub$/i, 'EPUB'],
+  [/\.docx?$/i, 'Word'],
+  [/\.pptx?$/i, 'PowerPoint'],
+  [/\.xlsx?$/i, 'Excel'],
+  [/\.(zip|gz|tgz|tar|rar|7z)$/i, 'archive'],
+]
+
+/**
+ * What kind of resource a URL points at. The fetch service only converts HTML to Markdown, so a
+ * PDF link is burned time: one real run sent 8 fetches, 4 failed, and the three PDF hits waited
+ * ~11s before the model gave up and switched to an HTML handbook. Search receipts carry this so
+ * the model never picks a PDF expecting prose.
+ */
+export function documentKindOf(url: string): 'html' | 'pdf' | 'document' {
+  let path = url
+  try {
+    path = new URL(url).pathname
+  } catch {
+    path = url.split(/[?#]/)[0]
+  }
+  for (const [pattern, label] of DOCUMENT_EXTENSIONS) {
+    if (!pattern.test(path)) continue
+    return label === 'PDF' ? 'pdf' : 'document'
+  }
+  return 'html'
+}
+
 /**
  * Call the DeepSeek official search API directly.
  * Always returns the unified { ok, results, error? } shape; results is always an array.
@@ -238,7 +272,7 @@ export async function callDeepSeekSearch(
       ok: false,
       results: [],
       error:
-        '尚未配置 DeepSeek API Key。请在「设置 - 模型 - 网络搜索」中配置 DeepSeek API Key，或添加已配置的 DeepSeek 提供商。',
+        'DeepSeek API key is not configured. Set it in Settings → Models → Web search, or add a DeepSeek provider that already has one.',
     }
   }
 
@@ -247,7 +281,7 @@ export async function callDeepSeekSearch(
     return {
       ok: false,
       results: [],
-      error: '搜索关键词 query 不能为空（1~128 个字符）。',
+      error: 'The search query must not be empty (1–128 characters).',
     }
   }
 
@@ -261,7 +295,7 @@ export async function callDeepSeekSearch(
 
   const controller = new AbortController()
   const timer = setTimeout(() => {
-    controller.abort(new Error('DeepSeek 搜索请求超时（超过 25 秒）'))
+    controller.abort(new Error('DeepSeek search request timed out (>25s)'))
   }, 25000)
 
   try {
@@ -281,18 +315,27 @@ export async function callDeepSeekSearch(
       const msg =
         (json?.error as { message?: string })?.message ||
         (typeof json?.message === 'string' ? json.message : '') ||
-        `HTTP ${res.status}: ${res.statusText || '请求异常'}`
-      return { ok: false, results: [], error: `DeepSeek 搜索服务调用失败：${msg}` }
+        `HTTP ${res.status}: ${res.statusText || 'Request failed'}`
+      return { ok: false, results: [], error: `DeepSeek search service call failed: ${msg}` }
     }
 
     if (json && typeof json.error === 'string') {
-      return { ok: false, results: [], error: `DeepSeek 搜索服务返回错误：${json.error}` }
+      return { ok: false, results: [], error: `DeepSeek search service returned an error: ${json.error}` }
     }
 
     const rawResults = (json?.results && Array.isArray(json.results)) ? json.results : []
+    /*
+     * Tag every hit with what it actually is: the snippet of a PDF looks like normal prose, so
+     * without this marker the model fetches three PDFs in a row, each waiting out the timeout
+     * before failing.
+     */
+    const results = (rawResults as DeepSeekSearchResultItem[]).map((item) => {
+      const url = typeof item?.url === 'string' ? item.url : ''
+      return { ...item, kind: documentKindOf(url) }
+    })
     return {
       ok: true,
-      results: rawResults as DeepSeekSearchResultItem[],
+      results,
     }
   } catch (err) {
     clearTimeout(timer)
@@ -300,7 +343,7 @@ export async function callDeepSeekSearch(
       ok: false,
       results: [],
       error:
-        'DeepSeek 搜索网络请求失败：' + (err instanceof Error ? err.message : String(err)),
+        'DeepSeek search network request failed: ' + (err instanceof Error ? err.message : String(err)),
     }
   }
 }
@@ -322,13 +365,10 @@ export function analyzeFetchContent(content: string): FetchDiagnostics {
   const formulas = (content.match(/\$\$[\s\S]+?\$\$|\$[^$\n]+\$|\\\([\s\S]+?\\\)|\\\[[\s\S]+?\\\]/g) || []).length
 
   const danglingPatterns = [
-    /如[上下]图(?:所示)?/g,
-    /见[上下]图/g,
-    /参考[上下]图/g,
-    /(?:改为|使用|结合|通过)\s*(?:和|与|及)\s*[，,]/g,
-    /[，,]\s*(?:和|与|及)\s*[，,]/g,
-    /(?:改为|变成|将)\s*[，,]/g,
-    /(?:和|与|及)\s*[，,]/g,
+    /as shown in (the )?(figure|image|picture)\b/gi,
+    /see (the )?(figure|image|picture)\b/gi,
+    /refer to (the )?(figure|image|picture)\b/gi,
+    /\b(and|with|also)\b/g,
   ]
 
   const danglingRefsSet = new Set<string>()
@@ -343,11 +383,11 @@ export function analyzeFetchContent(content: string): FetchDiagnostics {
 
   const danglingRefs = Array.from(danglingRefsSet)
   let warning: string | undefined
-  if (images === 0 && danglingRefs.some((r) => r.includes('图'))) {
-    warning = '抓取正文中包含配图指示词（如「如下图所示」），但未抓取到任何图片标签。原文中的配图可能已被服务丢弃。'
-  } else if (danglingRefs.some((r) => /和|与|及/.test(r))) {
-    const sample = danglingRefs.find((r) => /和|与|及/.test(r))
-    warning = `正文中检测到语法断裂或残句（如「${sample}」），原文中可能存在内联公式或特殊嵌入元素丢失。`
+  if (images === 0 && danglingRefs.some((r) => /figure|image|picture/i.test(r))) {
+    warning = 'The fetched body contains image references (e.g. "as shown in the figure below") but no image tags were captured. The images in the original may have been dropped by the service.'
+  } else if (danglingRefs.some((r) => /\b(and|with|also)\b/i.test(r))) {
+    const sample = danglingRefs.find((r) => /\b(and|with|also)\b/i.test(r))
+    warning = `The body contains a broken or incomplete sentence (e.g. "${sample}"); an inline formula or special embedded element may have been lost from the original.`
   }
 
   return {
@@ -362,6 +402,37 @@ export async function callDeepSeekFetch(
   params: DeepSeekFetchParams,
   apiKey?: string,
 ): Promise<DeepSeekFetchResponse> {
+  const url = normalizeFetchUrl(params)
+  if (!url || (!url.startsWith('http://') && !url.startsWith('https://'))) {
+    return {
+      ok: false,
+      title: '',
+      content: '',
+      error: 'fetch requires a valid http:// or https:// web address.',
+    }
+  }
+
+  /*
+   * Fast rejection for files the fetch service cannot convert: it only returns Markdown of HTML
+   * pages, so a PDF waits out the timeout and fails anyway. Answer in ~0 ms with what to do
+   * instead, instead of letting the model treat it as a flaky network and retry. Runs before the
+   * key check so an unconfigured search provider does not mask the real reason.
+   */
+  const docKind = documentKindOf(url)
+  if (docKind !== 'html') {
+    return {
+      ok: false,
+      title: '',
+      content: '',
+      kind: docKind,
+      error:
+        'Not an HTML page: this URL is a ' + (docKind === 'pdf' ? 'PDF' : 'document/archive') +
+        ' file, and the fetch service only converts HTML pages to Markdown. Do not retry this URL. ' +
+        'Use the search snippet, open an HTML version of the same material (publisher abstract page, HTML handbook chapter, university course page), ' +
+        'or render it with api.browser.open.',
+    }
+  }
+
   const key = (apiKey ?? resolveSearchApiKey()).trim()
   if (!key) {
     return {
@@ -369,17 +440,7 @@ export async function callDeepSeekFetch(
       title: '',
       content: '',
       error:
-        '尚未配置 DeepSeek API Key。请在「设置 - 模型 - 网络搜索」中配置 DeepSeek API Key，或添加已配置的 DeepSeek 提供商。',
-    }
-  }
-
-  const url = normalizeFetchUrl(params)
-  if (!url || (!url.startsWith('http://') && !url.startsWith('https://'))) {
-    return {
-      ok: false,
-      title: '',
-      content: '',
-      error: 'fetch 需要合法的 http:// 或 https:// 网页地址。',
+        'DeepSeek API key is not configured. Set it in Settings → Models → Web search, or add a DeepSeek provider that already has one.',
     }
   }
 
@@ -406,7 +467,7 @@ export async function callDeepSeekFetch(
   }
   const timeout = new Promise<never>((_, reject) => {
     timer = setTimeout(() => {
-      const err = new Error(`抓取超过 ${TIMEOUT_MS / 1000} 秒`, { cause: 'timeout' })
+      const err = new Error(`Fetch timed out after ${TIMEOUT_MS / 1000}s`, { cause: 'timeout' })
       controller.abort(err)
       reject(err)
     }, TIMEOUT_MS)
@@ -435,8 +496,8 @@ export async function callDeepSeekFetch(
       const msg =
         (json?.error as { message?: string })?.message ||
         (typeof json?.message === 'string' ? json.message : '') ||
-        `HTTP ${res.status}: ${res.statusText || '请求异常'}`
-      return { ok: false, title: '', content: '', error: `DeepSeek 抓取服务调用失败：${msg}` }
+        `HTTP ${res.status}: ${res.statusText || 'Request failed'}`
+      return { ok: false, title: '', content: '', error: `DeepSeek fetch service call failed: ${msg}` }
     }
 
     // The DeepSeek fetch service may return 200 with { error: "failed to fetch URL" } when fetching certain external sites fails
@@ -445,7 +506,7 @@ export async function callDeepSeekFetch(
         ok: false,
         title: String(json.title ?? ''),
         content: String(json.content ?? ''),
-        error: `DeepSeek 网页抓取失败：${json.error}`,
+        error: `DeepSeek web fetch failed: ${json.error}`,
       }
     }
 
@@ -457,18 +518,18 @@ export async function callDeepSeekFetch(
       title: String(json?.title ?? ''),
       content,
       diagnostics,
-      ...(diagnostics.warning ? { note: `【抓取诊断提示】：${diagnostics.warning} 若需完整内容与图表，请使用 api.browser.open 配合 browser 相关 API 查看。` } : {}),
+      ...(diagnostics.warning ? { note: `[Fetch diagnostics]: ${diagnostics.warning} For full content and charts, use api.browser.open with the browser APIs.` } : {}),
     }
   } catch (err) {
     stopTimer()
     const msg = err instanceof Error ? err.message : String(err)
     // State the timeout separately: let the agent switch source directly, instead of retrying the same page as a network fault
-    if ((err as { cause?: unknown } | null)?.cause === 'timeout' || msg.includes('抓取超过')) {
+    if ((err as { cause?: unknown } | null)?.cause === 'timeout') {
       return {
         ok: false,
         title: '',
         content: '',
-        error: `抓取超时（${TIMEOUT_MS / 1000} 秒）：这一页没能及时返回。换一个来源，或降级用搜索结果里的摘要；不要重试同一 URL。`,
+        error: `Fetch timed out (${TIMEOUT_MS / 1000}s): this page did not respond in time. Switch to another source, or fall back to search snippets; do not retry the same URL.`,
       }
     }
     return {
@@ -476,7 +537,7 @@ export async function callDeepSeekFetch(
       title: '',
       content: '',
       error:
-        'DeepSeek 抓取网络请求失败：' + msg,
+        'DeepSeek fetch network request failed: ' + msg,
     }
   }
 }
@@ -493,7 +554,7 @@ export async function searchForAgent(queryOrParams: unknown, opts?: unknown): Pr
       ok: false,
       results: [],
       error:
-        'web.search 需要有效的 query 搜索词，例如 api.web.search({ query: "知识点" }) 或 api.web.search("知识点", { count: 5 })',
+        'web.search needs a valid query, e.g. api.web.search({ query: "topic" }) or api.web.search("topic", { count: 5 })',
     }
   }
 
@@ -525,7 +586,7 @@ export async function fetchForAgent(urlOrParams: unknown): Promise<unknown> {
       title: '',
       content: '',
       error:
-        'fetch 需要有效的 url 参数，例如 api.fetch({ url: "https://..." }) 或 api.fetch("https://...")',
+        'fetch needs a valid url argument, e.g. api.fetch({ url: "https://..." }) or api.fetch("https://...")',
     }
   }
 

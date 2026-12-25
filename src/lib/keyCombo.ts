@@ -45,11 +45,11 @@ const KEY_ALIAS: Record<string, string> = {
 
 /** Short display name (read by the settings panel and hints) */
 const KEY_LABEL: Record<string, string> = {
-  Space: '空格',
+  Space: 'Space',
   Escape: 'Esc',
   Enter: 'Enter',
   Tab: 'Tab',
-  Backspace: '退格',
+  Backspace: 'Backspace',
   Delete: 'Del',
   ArrowUp: '↑',
   ArrowDown: '↓',

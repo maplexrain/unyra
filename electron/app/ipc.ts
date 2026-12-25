@@ -143,7 +143,7 @@ export function registerIpc(): void {
    */
   rpcMain.handle('notify', (_e, payload: unknown) => {
     const p = (payload ?? {}) as { title?: unknown; body?: unknown; silent?: unknown; tag?: unknown }
-    if (typeof p.title !== 'string' || !p.title.trim()) return { ok: false, error: t('通知标题缺失') }
+    if (typeof p.title !== 'string' || !p.title.trim()) return { ok: false, error: t('Missing notification title') }
     const title = p.title
     const body = typeof p.body === 'string' ? p.body : ''
     const silent = p.silent === true
@@ -157,7 +157,7 @@ export function registerIpc(): void {
       }
     }
     if (!showTrayBalloon(title, body, { silent, onClick })) {
-      if (!Notification.isSupported()) return { ok: false, error: t('此系统不支持通知') }
+      if (!Notification.isSupported()) return { ok: false, error: t('Notifications are not supported on this system') }
       const n = new Notification({ title, body, icon: appIcon(), silent })
       n.on('click', () => {
         showMainWindow()
@@ -246,7 +246,7 @@ export function registerIpc(): void {
    */
   rpcMain.handle('window:capture', async (event, rect: unknown) => {
     const win = targetWindow(event)
-      if (!win || win.isDestroyed()) return { ok: false as const, error: t('没有可用的窗口') }
+      if (!win || win.isDestroyed()) return { ok: false as const, error: t('No available window') }
     try {
       const r = (rect ?? {}) as { x?: unknown; y?: unknown; width?: unknown; height?: unknown }
       const num = (v: unknown): number | undefined => (typeof v === 'number' && Number.isFinite(v) ? v : undefined)
@@ -258,10 +258,10 @@ export function registerIpc(): void {
         x !== undefined && y !== undefined && width !== undefined && height !== undefined && width > 0 && height > 0
           ? await win.webContents.capturePage({ x, y, width, height })
           : await win.webContents.capturePage()
-      if (image.isEmpty()) return { ok: false as const, error: t('截出来是空的') }
+      if (image.isEmpty()) return { ok: false as const, error: t('The screenshot came out empty') }
       return { ok: true as const, dataUrl: image.toDataURL() }
     } catch (err) {
-      return { ok: false as const, error: err instanceof Error ? err.message : t('截图失败') }
+      return { ok: false as const, error: err instanceof Error ? err.message : t('Screenshot failed') }
     }
   })
 
@@ -291,7 +291,7 @@ export function registerIpc(): void {
           return { ok: true as const, dataUrl: image.toDataURL() }
         }
       }
-      return { ok: false as const, error: t('未能获取屏幕截图画面') }
+      return { ok: false as const, error: t("Couldn't capture the screen") }
     } catch (err) {
       try {
         const win = focusedWindow()
@@ -302,7 +302,7 @@ export function registerIpc(): void {
           }
         }
       } catch {}
-      return { ok: false as const, error: err instanceof Error ? err.message : t('截图失败') }
+      return { ok: false as const, error: err instanceof Error ? err.message : t('Screenshot failed') }
     }
   })
 
@@ -324,7 +324,7 @@ export function registerIpc(): void {
         payload.suggestedName || `Screenshot_${Date.now()}.png`,
       )
       const res = await dialog.showSaveDialog(win ? win : (undefined as unknown as BrowserWindow), {
-        title: t('保存截图'),
+        title: t('Save screenshot'),
         defaultPath: defPath,
         filters: [{ name: 'PNG Image', extensions: ['png'] }],
       })
@@ -333,7 +333,7 @@ export function registerIpc(): void {
       await fsp.writeFile(res.filePath, Buffer.from(base64Data, 'base64'))
       return { ok: true as const, path: res.filePath }
     } catch (err) {
-      return { ok: false as const, error: err instanceof Error ? err.message : t('保存截图失败') }
+      return { ok: false as const, error: err instanceof Error ? err.message : t('Failed to save the screenshot') }
     }
   })
 
@@ -341,7 +341,7 @@ export function registerIpc(): void {
    * Toolbox: screen-recorder placeholder.
    */
   rpcMain.handle('tools:record-screen', async () => {
-    return { ok: false as const, error: t('录屏工具占位中') }
+    return { ok: false as const, error: t('Screen recording tool is not available yet') }
   })
 
   /**
@@ -377,14 +377,14 @@ export function registerIpc(): void {
     ) => {
       const win = targetWindow(event)
       const suggestedName = String(payload?.suggestedName ?? 'unyra.json')
-      const title = typeof payload?.title === 'string' && payload.title.trim() ? payload.title.trim() : t('导出')
+      const title = typeof payload?.title === 'string' && payload.title.trim() ? payload.title.trim() : t('Export')
       const { canceled, filePath } = await dialog.showSaveDialog(win ?? undefined!, {
         title,
         defaultPath: suggestedName,
         // Extension filter comes from the caller (export docs want md / html); without it the result is still JSON, matching the old behavior
         filters: saveFilters(payload?.filters) ?? [
           { name: 'JSON', extensions: ['json'] },
-          { name: t('全部文件'), extensions: ['*'] },
+          { name: t('All files'), extensions: ['*'] },
         ],
       })
       if (canceled || !filePath) return { ok: false as const, canceled: true as const }
@@ -394,7 +394,7 @@ export function registerIpc(): void {
         markLocalOwnWrite(filePath)
         return { ok: true as const, path: filePath }
       } catch (err) {
-        return { ok: false as const, error: err instanceof Error ? err.message : t('写入失败') }
+        return { ok: false as const, error: err instanceof Error ? err.message : t('Write failed') }
       }
     },
   )
@@ -408,13 +408,13 @@ export function registerIpc(): void {
     ) => {
       const win = targetWindow(event)
       const suggestedName = String(payload?.suggestedName ?? 'goal.unr')
-      const title = typeof payload?.title === 'string' && payload.title.trim() ? payload.title.trim() : t('导出目标')
+      const title = typeof payload?.title === 'string' && payload.title.trim() ? payload.title.trim() : t('Export target')
       const { canceled, filePath } = await dialog.showSaveDialog(win ?? undefined!, {
         title,
         defaultPath: suggestedName,
         filters: saveFilters(payload?.filters) ?? [
           { name: 'Unyra Goal Package (*.unr)', extensions: ['unr'] },
-          { name: t('全部文件'), extensions: ['*'] },
+          { name: t('All files'), extensions: ['*'] },
         ],
       })
       if (canceled || !filePath) return { ok: false as const, canceled: true as const }
@@ -424,7 +424,7 @@ export function registerIpc(): void {
         markLocalOwnWrite(filePath)
         return { ok: true as const, path: filePath }
       } catch (err) {
-        return { ok: false as const, error: err instanceof Error ? err.message : t('写入失败') }
+        return { ok: false as const, error: err instanceof Error ? err.message : t('Write failed') }
       }
     },
   )
@@ -449,15 +449,15 @@ export function registerIpc(): void {
    */
   rpcMain.handle('file:exportPdf', async (event, payload: ExportPdfPayload) => {
     const html = typeof payload?.html === 'string' ? payload.html : ''
-    if (!html) return { ok: false as const, error: t('没有可导出的内容') }
+    if (!html) return { ok: false as const, error: t('Nothing to export') }
     const win = targetWindow(event)
     const suggestedName = String(payload?.suggestedName ?? 'unyra.pdf')
     const { canceled, filePath } = await dialog.showSaveDialog(win ?? undefined!, {
-      title: t('导出 PDF'),
+      title: t('Export PDF'),
       defaultPath: suggestedName,
       filters: [
-        { name: t('PDF 文档'), extensions: ['pdf'] },
-        { name: t('全部文件'), extensions: ['*'] },
+        { name: t('PDF document'), extensions: ['pdf'] },
+        { name: t('All files'), extensions: ['*'] },
       ],
     })
     if (canceled || !filePath) return { ok: false as const, canceled: true as const }
@@ -494,7 +494,7 @@ export function registerIpc(): void {
       await fsp.writeFile(filePath, data)
       return { ok: true as const, path: filePath, bytes: data.length }
     } catch (err) {
-      return { ok: false as const, error: err instanceof Error ? err.message : t('导出 PDF 失败') }
+      return { ok: false as const, error: err instanceof Error ? err.message : t('PDF export failed') }
     } finally {
       if (sheet && !sheet.isDestroyed()) sheet.destroy()
       await fsp.unlink(tmp).catch(() => undefined)

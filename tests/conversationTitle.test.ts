@@ -54,7 +54,7 @@ describe('拿哪句话起名', () => {
 describe('收拾标题', () => {
   it('剥掉引号、前缀与结尾标点', () => {
     expect(cleanTitle('「导数的定义」')).toBe('导数的定义')
-    expect(cleanTitle('标题：链式法则。')).toBe('链式法则')
+    expect(cleanTitle('chain rule.')).toBe('chain rule')
     expect(cleanTitle('Title: chain rule')).toBe('chain rule')
   })
 

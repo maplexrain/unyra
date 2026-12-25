@@ -27,15 +27,15 @@ function usagesOf(work: WorkSession): MessageUsage[] {
 
 function statusOf(work: WorkSession): { text: string; tone: string; dot: string } {
   if (work.status === 'running') {
-    return { text: t('运行中'), tone: 'text-seal-deep', dot: 'animate-pulse bg-seal' }
+    return { text: t('Running'), tone: 'text-seal-deep', dot: 'animate-pulse bg-seal' }
   }
   if (work.status === 'error') {
-    return { text: t('出错'), tone: 'text-warn-deep', dot: 'bg-warn' }
+    return { text: t('Error'), tone: 'text-warn-deep', dot: 'bg-warn' }
   }
   if (work.status === 'stopped' || work.status === 'interrupted') {
-    return { text: t('已停止'), tone: 'text-amber-700', dot: 'bg-amber-500' }
+    return { text: t('Stopped'), tone: 'text-amber-700', dot: 'bg-amber-500' }
   }
-  return { text: t('空闲'), tone: 'text-ink-faint', dot: 'bg-ink-faint/45' }
+  return { text: t('Idle'), tone: 'text-ink-faint', dot: 'bg-ink-faint/45' }
 }
 
 function timeOf(ts: number): string {
@@ -46,7 +46,7 @@ export function WorkDispatchList({
   works,
   onOpenWork,
   activeWorkId,
-  title = t('已派发的 work'),
+  title = t('Dispatched work'),
   onStopWork,
   onStopWorkWithStatement,
   onDeleteWork,
@@ -117,7 +117,7 @@ export function WorkDispatchList({
                 type="button"
                 data-work-id={work.id}
                 onClick={() => onOpenWork?.(work.id)}
-                title={t('展开 work 消息')}
+                title={t('Show work messages')}
                 className="flex min-w-0 flex-1 flex-col gap-0.5 rounded-lg px-2 py-1.5 text-left"
               >
                 <span className="flex min-w-0 items-center gap-1.5">
@@ -132,17 +132,17 @@ export function WorkDispatchList({
                   <ChevronRight size={11} className="shrink-0 opacity-0 transition group-hover/wk:opacity-55" />
                 </span>
                 <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 pl-3 text-[10.5px] tabular-nums text-ink-faint">
-                  <span>{t('{0} 次任务', work.runs)}</span>
+                  <span>{t('{0} runs', work.runs)}</span>
                   {totals ? (
                     <>
                       <span className="inline-flex items-center gap-0.5">
                         <GitBranch size={9} className="shrink-0" />
-                        {t('上下文 {0} · {1}', ratio === null ? '—' : Math.round(ratio * 100) + '%', formatTokens(totals.contextTokens))}
+                        {t('Context {0} · {1}', ratio === null ? '—' : Math.round(ratio * 100) + '%', formatTokens(totals.contextTokens))}
                       </span>
-                      <span>{t('累计 {0}', formatTokens(totals.input))}</span>
+                      <span>{t('Total {0}', formatTokens(totals.input))}</span>
                     </>
                   ) : (
-                    <span>{t('尚无上下文账')}</span>
+                    <span>{t('No context ledger yet')}</span>
                   )}
                   {preview && (
                     <span className="min-w-0 flex-1 truncate" title={preview}>
@@ -156,7 +156,7 @@ export function WorkDispatchList({
                       <>
                         <span className="flex min-w-0 items-center gap-1.5" title={task.title}>
                           <span className="shrink-0 text-[10px] tabular-nums text-ink-soft">
-                            {task.status === 'submitted' ? t('任务已完成 · {0} 项', taskTotal) : t('任务 {0}/{1}', taskDone, taskTotal)}
+                            {task.status === 'submitted' ? t('Task complete · {0} items', taskTotal) : t('Task {0}/{1}', taskDone, taskTotal)}
                           </span>
                           <span className="h-1 min-w-8 flex-1 overflow-hidden rounded-full bg-line/55">
                             <span
@@ -191,7 +191,7 @@ export function WorkDispatchList({
                         </ul>
                       </>
                     ) : (
-                      <span className="text-[10px] text-ink-faint">{t('尚未建立 todo')}</span>
+                      <span className="text-[10px] text-ink-faint">{t('No todos yet')}</span>
                     )}
                   </div>
                 )}
@@ -202,8 +202,8 @@ export function WorkDispatchList({
                     <button
                       type="button"
                       data-work-stop
-                      title={t('终止这个 work')}
-                      aria-label={t('终止 {0}', work.name)}
+                      title={t('Stop this work')}
+                      aria-label={t('Stop {0}', work.name)}
                       onClick={() => setStopTarget(work)}
                       className="flex h-7 w-7 items-center justify-center rounded-md text-ink-faint transition hover:bg-seal/10 hover:text-seal"
                     >
@@ -214,8 +214,8 @@ export function WorkDispatchList({
                     <button
                       type="button"
                       data-work-delete
-                      title={t('删除这个 work')}
-                      aria-label={t('删除 {0}', work.name)}
+                      title={t('Delete this work')}
+                      aria-label={t('Delete {0}', work.name)}
                       onClick={() => setDeleteTarget(work)}
                       className="flex h-7 w-7 items-center justify-center rounded-md text-ink-faint transition hover:bg-rose-500/10 hover:text-rose-600"
                     >
@@ -245,11 +245,11 @@ export function WorkDispatchList({
       )}
       {deleting && (
         <ConfirmDialog
-          title={t('删除 work「{0}」？', deleting.name)}
+          title={t('Delete work “{0}”?', deleting.name)}
           message={t(
-            '删除会终止正在跑的 loop，并移除这个 work 的会话与上下文，不可恢复。想保留上下文、以后还能续跑，请改用「终止」。',
+            'Deleting stops the running loop and removes this work\'s session and context permanently. To keep context for resuming later, use "Stop" instead.',
           )}
-          confirmLabel={t('删除 work')}
+          confirmLabel={t('Delete work')}
           onConfirm={() => {
             onDeleteWork?.(deleting.id)
             setDeleteTarget(null)

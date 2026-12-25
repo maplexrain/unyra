@@ -96,7 +96,7 @@ describe('makeBrowserOps：browser.* 基础生命周期与读写动作', () => {
     const r = await ops.open('example.com')
     expect(r).toEqual({ tabId: 'w:newkey', url: 'https://example.com' })
     expect(opened).toEqual(['https://example.com'])
-    await expect(ops.open('  ')).rejects.toThrow('要给出网址')
+    await expect(ops.open('  ')).rejects.toThrow('A URL is required')
 
     expect(ops.tabs()).toEqual({
       tabs: [
@@ -107,11 +107,12 @@ describe('makeBrowserOps：browser.* 基础生命周期与读写动作', () => {
 
     expect(ops.activate('w:a')).toEqual({ ok: true })
     expect(activated).toEqual(['w:a'])
-    expect(ops.close('w:a')).toEqual({ ok: true })
-    expect(ops.close(['w:a', 'w:b'])).toEqual({ ok: true })
+    // close is async: it grabs the last frame for the dead placeholder before the tab goes away
+    await expect(ops.close('w:a')).resolves.toEqual({ ok: true })
+    await expect(ops.close(['w:a', 'w:b'])).resolves.toEqual({ ok: true })
     expect(closed).toEqual([['g1', 'w:a'], ['g1', 'w:a'], ['g1', 'w:b']])
-    expect(() => ops.activate('w:ghost')).toThrow('没有这个网页页签')
-    expect(() => ops.close('w:ghost')).toThrow('没有这个网页页签')
+    expect(() => ops.activate('w:ghost')).toThrow('No such web tab')
+    await expect(ops.close('w:ghost')).rejects.toThrow('No such web tab')
   })
 
   it('基础读操作（index / text / inspect）正常派发并支持省略 tabId 取当前焦点页签', async () => {
@@ -199,7 +200,8 @@ describe('buildApi：browser.* 参数兼容性与宽容解析', () => {
       open: async () => ({ tabId: 'w:1', url: 'https://example.com' }),
       tabs: () => ({ tabs: [] }),
       activate: () => ({ ok: true as const }),
-      close: () => ({ ok: true as const }),
+      close: async () => ({ ok: true as const }),
+      handoff: async () => ({ ok: true, done: true }),
       index: async (tabId, opts) => { captured = { tabId, opts }; return { text: '', count: 0, title: '', url: '' } },
       text: async (tabId, target, opts) => { captured = { tabId, target, opts }; return { ok: true, id: target, text: '', totalChars: 0 } },
       inspect: async (tabId, target) => { captured = { tabId, target }; return { ok: true, id: target, tag: 'div' } },

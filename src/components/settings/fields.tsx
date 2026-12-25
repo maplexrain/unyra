@@ -17,11 +17,11 @@ export function parseHeaders(text: string): { value?: Record<string, string>; er
   try {
     parsed = JSON.parse(trimmed)
   } catch {
-    return { error: t('请求头不是合法 JSON') }
+    return { error: t('The headers are not valid JSON') }
   }
-  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return { error: t('请求头需要是一个 JSON 对象') }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return { error: t('The headers must be a JSON object') }
   const entries = Object.entries(parsed as Record<string, unknown>)
-  if (entries.some(([, v]) => typeof v !== 'string')) return { error: t('请求头的值必须是字符串') }
+  if (entries.some(([, v]) => typeof v !== 'string')) return { error: t('Header values must be strings') }
   return { value: Object.fromEntries(entries) as Record<string, string> }
 }
 
@@ -30,7 +30,7 @@ export const headersToText = (h?: Record<string, string>): string =>
 
 /** Context-window display: 120000 → 120K */
 export function formatContext(n: number): string {
-  if (!n) return t('未填')
+  if (!n) return t('Not set')
   if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(n % 1_000_000 ? 1 : 0)}M`
   if (n >= 1000) return `${Math.round(n / 1000)}K`
   return String(n)

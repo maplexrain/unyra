@@ -15,15 +15,15 @@ export function relativeTime(ts: number, now = Date.now()): string {
   const minute = 60_000
   const hour = 3_600_000
   const day = 86_400_000
-  if (diff < minute) return t('刚刚')
-  if (diff < hour) return t('{0} 分钟前', Math.floor(diff / minute))
-  if (diff < day) return t('{0} 小时前', Math.floor(diff / hour))
-  if (diff < 2 * day) return t('昨天')
+  if (diff < minute) return t('Just now')
+  if (diff < hour) return t('{0} min ago', Math.floor(diff / minute))
+  if (diff < day) return t('{0} h ago', Math.floor(diff / hour))
+  if (diff < 2 * day) return t('Yesterday')
   const d = new Date(ts)
   if (d.getFullYear() === new Date(now).getFullYear()) {
-    return t('{0} 月 {1} 日', d.getMonth() + 1, d.getDate())
+    return t('{0}/{1}', d.getMonth() + 1, d.getDate())
   }
-  return t('{0} 年 {1} 月 {2} 日', d.getFullYear(), d.getMonth() + 1, d.getDate())
+  return t('{0}/{1}/{2}', d.getFullYear(), d.getMonth() + 1, d.getDate())
 }
 
 /**

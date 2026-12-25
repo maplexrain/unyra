@@ -95,8 +95,21 @@ const ENTRY: PluginEntry = {
   enabled: true,
 }
 
-const load = async () => {
+/**
+ * Importing the plugin manager after `vi.resetModules()` builds a brand-new module graph, so the
+ * i18n instance in it starts at the app default (English) and the setup file's zh pin no longer
+ * applies. Pin zh on that fresh graph before anything builds user-facing strings, so the
+ * assertions below can keep checking the Chinese wording.
+ */
+const importPlugins = async () => {
   const mod = await import('../src/lib/plugins')
+  const { setLocale } = await import('../src/i18n')
+  setLocale('zh')
+  return mod
+}
+
+const load = async () => {
+  const mod = await importPlugins()
   await mod.loadPlugins()
   return mod
 }
@@ -194,7 +207,7 @@ describe('插件管理器', () => {
       unyra.registerPage({ id: 'dup', title: '二', component: Page })
     `
     vi.resetModules()
-    const mod2 = await import('../src/lib/plugins')
+    const mod2 = await importPlugins()
     await mod2.loadPlugins()
     expect(mod2.pluginStatuses()[0].active).toBe(false)
     expect(mod2.pluginStatuses()[0].error).toMatch(/页面 id 重复/)
@@ -327,7 +340,7 @@ describe('插件管理器', () => {
 
     vi.resetModules()
     h.entries = [{ ...ENTRY, manifest: { ...ENTRY.manifest, permissions: ['network'] } }]
-    const mod2 = await import('../src/lib/plugins')
+    const mod2 = await importPlugins()
     await mod2.loadPlugins()
     const res = await mod2.pluginApiOf(ENTRY.id).http.request({
       url: 'https://example.com/api',
@@ -382,7 +395,7 @@ describe('插件管理器', () => {
 
     vi.resetModules()
     h.entries = [{ ...ENTRY, manifest: { ...ENTRY.manifest, permissions: ['files', 'clipboard', 'docs'] } }]
-    const mod2 = await import('../src/lib/plugins')
+    const mod2 = await importPlugins()
     await mod2.loadPlugins()
     const freshDocs = await import('../src/lib/pluginDocs')
     const freshHost = await import('../src/lib/pluginHost')

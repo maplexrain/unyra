@@ -33,7 +33,7 @@ function ctxOf(plugin: VideoPlugin, extra?: Record<string, string | number | boo
 }
 
 const NO_PLUGIN_HINT = () =>
-  t('没有插件支持这个输入：{0}。音视频来源插件在「设置 → 插件」里安装并配置。')
+  t('No plugin supports this input: {0}. Install and configure a media source plugin in Settings → Plugins.')
 
 /**
  * Transcript/video **duration reconciliation**: when the transcript tail exceeds the video duration
@@ -50,7 +50,7 @@ function vetTranscript(source: VideoSource): VideoSource {
       ...source,
       transcript: undefined,
       transcriptError: t(
-        '字幕时间轴到 {0}，视频只有 {1}——平台侧字幕错配，已拦截不显示',
+        'Subtitles run to {0} but video is only {1}—platform subtitle mismatch blocked',
         formatClock(last.endMs),
         formatClock(source.durationMs),
       ),
@@ -97,6 +97,6 @@ export async function resolveVideoTranscript(
   const transcript = hit.plugin.resolveTranscript
     ? await hit.plugin.resolveTranscript(ctx, hit.matched)
     : (await hit.plugin.resolve(ctx, hit.matched)).transcript
-  if (!transcript) throw new Error(t('这条来源没有可用字幕'))
+  if (!transcript) throw new Error(t('This source has no usable subtitles'))
   return normalizeTranscript(transcript)
 }

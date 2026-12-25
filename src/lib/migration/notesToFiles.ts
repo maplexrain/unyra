@@ -21,6 +21,7 @@
  */
 
 import type { MigrationContext, MigrationScript, MigrationStepResult } from './types'
+import { t } from '../../i18n'
 import type { NodeRecord, V4GraphSlice } from '../../learn/v4/types'
 import { diffPersistOps, hydrateV4Goals } from '../../learn/v4/persist'
 import { goalDir } from '../../learn/v4/paths'
@@ -75,13 +76,13 @@ function safeStem(raw: string): string {
     .replace(/^\.+/, '')
     .replace(/[. ]+$/g, '')
     .trim()
-  return (cleaned || '笔记').slice(0, 80)
+  return (cleaned || 'Note').slice(0, 80)
 }
 
 function fileNameOfNote(node: LegacyNoteNode, ext: string, used: Set<string>): string {
-  const title = node.title.trim() || '笔记'
+  const title = node.title.trim() || 'Note'
   const base = title.toLowerCase().endsWith(ext) ? title.slice(0, -ext.length) : title
-  const stem = safeStem(base) || '笔记'
+  const stem = safeStem(base) || 'Note'
   let name = `${stem}${ext}`
   let i = 2
   while (used.has(name.toLowerCase())) {
@@ -180,27 +181,27 @@ async function sha256(text: string): Promise<string> {
 export const notesToFilesMigration: MigrationScript = {
   step: 7,
   id: 'm7-notes-to-files',
-  title: '笔记转文件、项目改名目录',
-  summary: '把笔记正文写入 files/notes，并把笔记节点原地改成文件节点；项目节点更名为目录节点。',
+  title: 'Notes to files, projects to directories',
+  summary: 'Write note bodies to files/notes and turn note nodes into file nodes in place; rename project nodes to directory nodes.',
   changes: [
-    '笔记节点 kind=note → file，正文写到 goals/{goalId}/files/notes/',
-    '节点 id / 边 / 画布位置 / 归纳引用保持不变',
-    '项目节点 kind=project → directory（用户可见名：目录）',
+    'Note node kind=note → file, body written to goals/{goalId}/files/notes/',
+    'Node ids, edges, canvas positions, and group references stay unchanged',
+    'Project node kind=project → directory (display name: Directory)',
   ],
   async migrate(ctx: MigrationContext): Promise<MigrationStepResult> {
     const modifiedFiles: string[] = []
     const before = await hydrateV4Goals(storageOf(ctx))
     const result = migrateNotesToFiles(before)
     if (!result.notes && !result.projects) {
-      ctx.log('没有笔记 / 项目节点，本步跳过')
-      return { ok: true, step: 7, modifiedFiles, details: '没有笔记 / 项目节点，跳过（幂等）' }
+      ctx.log('No note / project nodes; skipping this step')
+      return { ok: true, step: 7, modifiedFiles, details: t('No note / project nodes, skipped (idempotent)') }
     }
 
     // Write the body first: if the file write fails, the graph stays as-is and the next launch can retry.
     for (const file of result.files) {
       const ok = await ctx.storage.writeText(`${ctx.userDir}/${file.rel}`, file.content)
       if (!ok) {
-        return { ok: false, step: 7, modifiedFiles, error: `写入笔记文件失败：${file.rel}` }
+        return { ok: false, step: 7, modifiedFiles, error: t('Failed to write note file: {0}', file.rel) }
       }
       modifiedFiles.push(file.rel)
     }
@@ -233,28 +234,28 @@ export const notesToFilesMigration: MigrationScript = {
         taken.add(plan.fileName.toLowerCase())
       }
       const ok = await ctx.storage.writeJson(`${ctx.userDir}/${rel}`, { version: 1, files: entries })
-      if (!ok) return { ok: false, step: 7, modifiedFiles, error: `更新 ${rel} 失败` }
+      if (!ok) return { ok: false, step: 7, modifiedFiles, error: t('Failed to update {0}', rel) }
       modifiedFiles.push(rel)
     }
 
     const plan = diffPersistOps(before, result.state)
     for (const op of plan.writes) {
       const ok = await ctx.storage.writeJson(`${ctx.userDir}/${op.rel}`, op.json)
-      if (!ok) return { ok: false, step: 7, modifiedFiles, error: `写入 ${op.rel} 失败` }
+      if (!ok) return { ok: false, step: 7, modifiedFiles, error: t('Failed to write {0}', op.rel) }
       modifiedFiles.push(op.rel)
     }
     for (const rel of plan.removes) {
       const ok = await ctx.storage.removePath(`${ctx.userDir}/${rel}`)
-      if (!ok) return { ok: false, step: 7, modifiedFiles, error: `删除 ${rel} 失败` }
+      if (!ok) return { ok: false, step: 7, modifiedFiles, error: t('Failed to delete {0}', rel) }
       modifiedFiles.push(rel)
     }
 
-    ctx.log(`笔记转文件 ${result.notes} 个，项目改目录 ${result.projects} 个`)
+    ctx.log(`Converted ${result.notes} note(s) to files, ${result.projects} project(s) to directories`)
     return {
       ok: true,
       step: 7,
       modifiedFiles,
-      details: `笔记转文件 ${result.notes} 个；项目改目录 ${result.projects} 个`,
+      details: t('Converted {0} notes to files; renamed {1} projects to directories', result.notes, result.projects),
     }
   },
 }

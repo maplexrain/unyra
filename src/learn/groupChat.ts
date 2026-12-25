@@ -17,6 +17,7 @@ import { readJson, userRel, writeJson } from '../lib/storage'
 import { settingsUid } from '../lib/userSettings'
 import type { ChannelMessage } from '../agent/types'
 import { normalizeChannels } from '../agent/roleWork/registry'
+import { livePageByTab } from './web/embeddedWebPages'
 
 const FILE = 'group-chat.json'
 const CAP = 400
@@ -85,7 +86,7 @@ async function saveNow(): Promise<void> {
   const { uid, file } = pending
   pending = null
   const ok = await writeJson(userRel(uid, FILE), file)
-  if (!ok) console.warn('[groupChat] 写盘失败：', FILE)
+  if (!ok) console.warn('[groupChat] Failed to write to disk:', FILE)
 }
 
 function scheduleSave(): void {
@@ -149,7 +150,9 @@ export async function hydrateGroupChat(uid: string | null): Promise<void> {
   }
   const raw = await readJson<GroupChatFile>(userRel(uid, FILE))
   const list = raw?.version === 1 && Array.isArray(raw.messages) ? raw.messages : []
-  messages = normalizeChannels(list) ?? []
+  // A page card that still claims to be alive keeps its guest only if the tab is mounted right now;
+  // otherwise it is settled as closed at load (see normalizeChannelWeb).
+  messages = normalizeChannels(list, (tabId) => Boolean(livePageByTab(tabId))) ?? []
   groupNames =
     raw?.groupNames && typeof raw.groupNames === 'object'
       ? Object.fromEntries(

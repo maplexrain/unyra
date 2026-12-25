@@ -90,7 +90,7 @@ export function useHostWiring({
   // When the user switches tiers manually and a contextual conversation exists, remind that 'the next round recomputes at full price'
   useEffect(() => {
     setEffortNotice(() => {
-      onToast(t('思考档位已切换：已有上下文的对话下一轮将无法命中服务商缓存，将整段重算'))
+      onToast(t('Reasoning effort changed: conversations with context will miss provider cache next round and recompute'))
     })
     return () => setEffortNotice(null)
   }, [onToast])
@@ -135,7 +135,7 @@ export function useHostWiring({
         const s = getLatest()
         const res = findResource(s, goalId, uuid)
         if (!res) {
-          onToast(t('这个资源已不在清单里，可能已被删除'))
+          onToast(t('This resource is no longer in the manifest; it may have been deleted'))
           return
         }
         // revealResource completes a 'relative to current user' path into a full path under the data root
@@ -143,7 +143,7 @@ export function useHostWiring({
         // Location is async, but the file was persisted before registration; no need to wait for the debounced save.
         // Failures only notify, do not throw: disk matters should not interrupt the UI (consistent with node-document location)
         void revealResource(s, goalId, res).then((ok) => {
-          if (!ok) onToast(t('未能在资源管理器中定位该文件'))
+          if (!ok) onToast(t('Couldn\'t locate the file in the file manager'))
         })
       },
       subscribe: subscribeResources,
@@ -207,7 +207,7 @@ export function useHostWiring({
             episodes,
           }
         } catch (err) {
-          console.warn('[videosBlock] 解析视频选集失败', err)
+          console.warn('[videosBlock] Failed to parse video episodes', err)
           return null
         }
       },
@@ -255,7 +255,7 @@ export function useHostWiring({
           try {
             if (disp.includes('%')) disp = decodeURIComponent(disp)
           } catch {}
-          onToast(t('未找到引用的源文件（{0}）', disp || '未知路径'))
+          onToast(t('Referenced source file not found ({0})', disp || t('Unknown path')))
           return
         }
 
@@ -330,7 +330,7 @@ export function useHostWiring({
       const node = docNode
       const convId = node ? resolveDisplayedConversation(getLatest(), node.goalId) : null
       if (!node || !convId) {
-        onToast(t('这一页没有对应的导师会话，无法自动发送'))
+        onToast(t('This page has no matching tutor conversation, so it cannot be sent automatically'))
         return
       }
       /*
@@ -348,13 +348,13 @@ export function useHostWiring({
           nodeTitle: node.title,
           reason,
           path: nodePathOf(getLatest(), node.goalId, node.id),
-          range: range ? `[${range.start}, ${range.end})` : '[0, 0)（未能自动定位，文档可能刚被改过）',
+          range: range ? `[${range.start}, ${range.end})` : '[0, 0) (could not locate automatically; the document may have just changed)',
           start: range ? range.start : 0,
           end: range ? range.end : 0,
           source,
         },
       })
-      onToast(t('已把报错交给工作流分发器，按认领关系派给维修 Agent，请看角色阵容页签'))
+      onToast(t('The error was handed to the workflow dispatcher and routed to the repair agent; see the roster tab.'))
     })
     return () => setPlotFixHandler(null)
   }, [docNode, getLatest, agent, onToast])

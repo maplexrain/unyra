@@ -16,6 +16,7 @@
  */
 
 import { cleanTerminalText } from './ansi'
+import { t } from '../../i18n'
 import type { ShellKind } from '../../learn/types/tabs'
 
 export interface ProcessRunnerBridge {
@@ -119,7 +120,7 @@ export async function startStreamingCommand(
 ): Promise<StreamingExecutionHandle | null> {
   const np = getNativeProcess()
   if (!np || !np.create || !np.start) {
-    params.onError('[Web 演示模式] 终端原生系统进程执行需要运行在 Electron 桌面环境。')
+    params.onError(t('[Web demo mode] native terminal system-process execution requires the Electron desktop environment.'))
     return null
   }
 
@@ -144,7 +145,7 @@ export async function startStreamingCommand(
     })
 
     if (!createRes?.ok || !createRes.process_id) {
-      params.onError(createRes?.error || '无法创建子进程任务')
+      params.onError(createRes?.error || t('Failed to create subprocess task'))
       return null
     }
 
@@ -195,7 +196,7 @@ export async function startStreamingCommand(
     const startRes = await np.start(processId)
     if (!startRes?.ok) {
       cleanup()
-      params.onError(startRes?.error || '启动进程失败')
+      params.onError(startRes?.error || t('Failed to start process'))
       return null
     }
 

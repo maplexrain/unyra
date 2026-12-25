@@ -23,7 +23,7 @@ export function WorkingAgentStack({ agents }: { agents: WorkingAgent[] }) {
   return (
     <div
       data-working-agents
-      aria-label={t('{0} 位 agent 正在工作', agents.length)}
+      aria-label={t('{0} agents working', agents.length)}
       className="group/working pointer-events-auto flex items-center gap-1.5 rounded-full bg-line/20 py-0.5 pl-1 pr-2"
     >
       <div className="flex items-center">
@@ -56,7 +56,7 @@ export function WorkingAgentStack({ agents }: { agents: WorkingAgent[] }) {
         })}
       </div>
       <span className="whitespace-nowrap text-[10.5px] font-medium text-ink-soft">
-        {t('{0} 位工作中', agents.length)}
+        {t('{0} working', agents.length)}
       </span>
     </div>
   )

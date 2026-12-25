@@ -105,6 +105,8 @@ export type {
   BrowserToMarkdownResult,
   BrowserEvalOpts,
   BrowserEvalResult,
+  BrowserHandoffOpts,
+  BrowserHandoffResult,
   BrowserOps,
 } from './types/browser'
 

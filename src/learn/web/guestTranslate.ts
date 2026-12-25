@@ -524,7 +524,7 @@ export function buildSelectionPopupScript(payload: {
       card.style.boxShadow = '0 12px 28px -4px rgba(0, 0, 0, 0.6)';
     }
 
-    const engineLabel = p.engine === 'ai' ? '🤖 AI 深度翻译' : '⚡ 极速翻译';
+    const engineLabel = p.engine === 'ai' ? '🤖 AI deep translation' : '⚡ Fast translation';
     card.innerHTML = [
       '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;padding-bottom:6px;border-bottom:1px solid rgba(148,163,184,0.2);">',
       '  <span style="font-size:11px;font-weight:600;color:#6366f1;background:rgba(99,102,241,0.1);padding:2px 6px;border-radius:4px;">' + engineLabel + '</span>',
@@ -534,7 +534,7 @@ export function buildSelectionPopupScript(payload: {
       '  ' + p.translation,
       '</div>',
       '<div style="display:flex;align-items:center;justify-content:flex-end;gap:8px;">',
-      '  <button id="unyra-trans-copy-btn" style="background:rgba(148,163,184,0.15);border:none;border-radius:6px;padding:4px 10px;font-size:11px;cursor:pointer;color:inherit;">复制译文</button>',
+      '  <button id="unyra-trans-copy-btn" style="background:rgba(148,163,184,0.15);border:none;border-radius:6px;padding:4px 10px;font-size:11px;cursor:pointer;color:inherit;">Copy translation</button>',
       '</div>',
     ].join('');
 
@@ -542,8 +542,8 @@ export function buildSelectionPopupScript(payload: {
     card.querySelector('#unyra-trans-copy-btn').onclick = (e) => {
       const btn = e.currentTarget;
       navigator.clipboard.writeText(p.translation).then(() => {
-        btn.textContent = '已复制';
-        setTimeout(() => { btn.textContent = '复制译文'; }, 1500);
+        btn.textContent = 'Copied';
+        setTimeout(() => { btn.textContent = 'Copy translation'; }, 1500);
       });
     };
 

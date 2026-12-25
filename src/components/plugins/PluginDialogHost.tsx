@@ -56,7 +56,7 @@ export default function PluginDialogHost() {
       <ConfirmDialog
         title={current.opts.title}
         message={current.opts.message ?? ''}
-        confirmLabel={current.opts.confirmLabel ?? t('确认')}
+        confirmLabel={current.opts.confirmLabel ?? t('Confirm')}
         onConfirm={() => settle(true)}
         onCancel={() => settle(false)}
       />
@@ -114,14 +114,14 @@ function PromptDialog({ opts, onDone }: { opts: PluginPromptOptions; onDone: (va
             onClick={cancel}
             className="rounded-lg px-4 py-2 text-[13px] text-ink-soft transition hover:bg-line/60 hover:text-ink"
           >
-            {opts.cancelLabel ?? t('取消')}
+            {opts.cancelLabel ?? t('Cancel')}
           </button>
           <button
             type="button"
             onClick={submit}
             className="rounded-lg bg-seal px-4 py-2 text-[13px] font-medium text-white shadow-sm transition hover:bg-seal-deep"
           >
-            {opts.confirmLabel ?? t('确认')}
+            {opts.confirmLabel ?? t('Confirm')}
           </button>
         </div>
       </div>

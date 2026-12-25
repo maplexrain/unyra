@@ -9,6 +9,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { readFileSync } from 'node:fs'
 import { afterEach, describe, expect, it } from 'vitest'
 import { CanvasPalette } from '../src/components/learn/structure/CanvasChrome'
+import { PALETTE_FILE_ITEMS } from '../src/components/learn/structure/canvasTypes'
 
 let root: Root | null = null
 let host: HTMLDivElement | null = null
@@ -41,9 +42,11 @@ describe('拓扑图左侧节点菜单', () => {
 
     const subItems = host.querySelectorAll('[data-palette-sub="file"] [data-palette-kind]')
     expect(subItems.length).toBe(8)
-    expect(Array.from(subItems).map((item) => item.getAttribute('data-palette-label'))).toEqual([
-      '试卷', '开卷考试', '超级文档', '课堂', 'Markdown', 'TXT', 'Tex', 'Word',
-    ])
+    // data-palette-label carries the English source label (the visible text goes through t()); the
+// tour and the tests address these rows by that stable value.
+    expect(Array.from(subItems).map((item) => item.getAttribute('data-palette-label'))).toEqual(
+      PALETTE_FILE_ITEMS.map((item) => item.label),
+    )
     // Super doc / classroom are file nodes with a viewer, not the old standalone node types
     expect(subItems[2].getAttribute('data-palette-kind')).toBe('file')
     expect(subItems[2].getAttribute('data-palette-preset')).toBe('superdoc')

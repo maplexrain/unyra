@@ -285,7 +285,7 @@ export function useAgentTabActions({
   const removeConversation = useCallback(
     (conversationId: string) => {
       if (runningByConversation[conversationId]) {
-        onToast(t('这一段正在运行，先停止再删除'))
+        onToast(t('This conversation is running — stop it before deleting'))
         return
       }
       const before = getLatest()

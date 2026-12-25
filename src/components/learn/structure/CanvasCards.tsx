@@ -175,13 +175,13 @@ export const CanvasCards = memo(function CanvasCards({
       if (card.kind === 'web') {
         requestAnnotationJump(card.uuid, annotation, 'web', action)
         if (onOpenFileNode) onOpenFileNode(card.uuid)
-        else onToast?.(t('无法打开网页节点'))
+        else onToast?.(t('Cannot open web node'))
         return
       }
       if (card.kind === 'file' && card.file?.fileKind === 'local') {
         requestAnnotationJump(card.uuid, annotation, 'file', action)
         if (onOpenFileNode) onOpenFileNode(card.uuid)
-        else onToast?.(t('无法打开文件节点'))
+        else onToast?.(t('Could not open file node'))
         return
       }
       requestAnnotationJump(card.uuid, annotation, 'teaching', action)
@@ -286,8 +286,8 @@ export const CanvasCards = memo(function CanvasCards({
               {card.isNew && mustRender ? (
                 <span
                   className="topo-new-badge"
-                  aria-label={t('新节点')}
-                  title={t('新节点：进入视野并关闭拓扑图后自动标记为已读')}
+                  aria-label={t('New node')}
+                  title={t('New node: marked as read automatically after it enters view and you close the topology')}
                 >
                   NEW
                 </span>

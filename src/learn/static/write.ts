@@ -57,10 +57,10 @@ export async function saveStaticImage(
   file: File,
   index: number,
 ): Promise<SaveResourceResult> {
-  if (!file.type.startsWith('image/')) return { ok: false, error: t('只能添加图片文件') }
-  if (file.size > MAX_SOURCE_BYTES) return { ok: false, error: t('图片超过 12MB，请先压小一点') }
+  if (!file.type.startsWith('image/')) return { ok: false, error: t('Only image files can be added') }
+  if (file.size > MAX_SOURCE_BYTES) return { ok: false, error: t('The image is over 12MB; compress it first') }
   const dir = goalStaticDir(store, goalId)
-  if (!dir) return { ok: false, error: t('找不到这个目标的目录') }
+  if (!dir) return { ok: false, error: t('The folder for this goal could not be found') }
   const normalized = await normalizeImage(file)
   if ('error' in normalized) return { ok: false, error: normalized.error }
   const ext = MIME_EXT[normalized.mime] ?? 'png'
@@ -68,7 +68,7 @@ export async function saveStaticImage(
   try {
     url = await blobToDataUrl(normalized.blob)
   } catch {
-    return { ok: false, error: t('读取图片失败') }
+    return { ok: false, error: t('Failed to read the image') }
   }
   // Content fingerprint: the same image pasted again should not be stored a second copy in the library
   const bytes = new Uint8Array(await normalized.blob.arrayBuffer())
@@ -98,9 +98,9 @@ export async function saveStaticImage(
   }
   const uuid = crypto.randomUUID()
   const rel = dir + '/' + uuid + '.' + ext
-  if (!(await writeUserImage(rel, url))) return { ok: false, error: t('图片存盘失败') }
+  if (!(await writeUserImage(rel, url))) return { ok: false, error: t('Failed to save the image') }
 
-  const name = baseNameOf(file.name) || '粘贴的图片 ' + (index + 1)
+  const name = baseNameOf(file.name) || 'Pasted image ' + (index + 1)
   const resource = makeResource({
     uuid,
     name,
@@ -142,7 +142,7 @@ export async function saveStaticText(
   text: string,
 ): Promise<{ ok: true; resource: StaticResource; rel: string; file: MessageFile; reused?: boolean } | { ok: false; error: string }> {
   const dir = goalStaticDir(store, goalId)
-  if (!dir) return { ok: false, error: t('找不到这个目标的目录') }
+  if (!dir) return { ok: false, error: t('The folder for this goal could not be found') }
   const ext = extOf(name) || 'txt'
   const bytes = new TextEncoder().encode(text)
   const hash = await hashBytes(bytes)
@@ -153,8 +153,8 @@ export async function saveStaticText(
   }
   const uuid = crypto.randomUUID()
   const rel = dir + '/' + uuid + '.' + ext
-  if (!(await writeUserText(rel, text))) return { ok: false, error: t('附件存盘失败') }
-  const resource = makeResource({ uuid, name: baseNameOf(name) || '附件', ext, bytes: bytes.length, hash, type: 'text' })
+  if (!(await writeUserText(rel, text))) return { ok: false, error: t('Failed to save the attachment') }
+  const resource = makeResource({ uuid, name: baseNameOf(name) || 'Attachment', ext, bytes: bytes.length, hash, type: 'text' })
   return { ok: true, resource, rel, file: messageFileOf(resource, rel, name, text) }
 }
 

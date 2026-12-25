@@ -38,7 +38,7 @@ export function AgentViewTabs({
             }
           >
             {tab === 'chat' ? <MessageSquare size={12} className="shrink-0" /> : <Brain size={12} className="shrink-0" />}
-            {tab === 'chat' ? t('对话') : t('思维')}
+            {tab === 'chat' ? t('Chat') : t('Thinking')}
           </button>
         )
       })}

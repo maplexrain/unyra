@@ -79,7 +79,7 @@ export default function ShotToolbar({
         {/* 1. Rect */}
         <button
           type="button"
-          title={t('线框 (矩形)')}
+          title={t('Frame (rectangle)')}
           onClick={() => onToolToggle(tool === 'rect' ? 'none' : 'rect')}
           className={`flex h-8 w-8 items-center justify-center rounded-lg transition ${
             tool === 'rect' ? 'bg-seal text-white' : 'hover:bg-line/60 text-ink-soft hover:text-ink'
@@ -91,7 +91,7 @@ export default function ShotToolbar({
         {/* 2. Ellipse */}
         <button
           type="button"
-          title={t('圆框 (椭圆)')}
+          title={t('Ellipse')}
           onClick={() => onToolToggle(tool === 'circle' ? 'none' : 'circle')}
           className={`flex h-8 w-8 items-center justify-center rounded-lg transition ${
             tool === 'circle' ? 'bg-seal text-white' : 'hover:bg-line/60 text-ink-soft hover:text-ink'
@@ -103,7 +103,7 @@ export default function ShotToolbar({
         {/* 3. Arrow (with trailing note text box) */}
         <button
           type="button"
-          title={t('箭头标注（附带说明框）')}
+          title={t('Arrow (with label)')}
           onClick={() => onToolToggle(tool === 'arrow' ? 'none' : 'arrow')}
           className={`flex h-8 w-8 items-center justify-center rounded-lg transition ${
             tool === 'arrow' ? 'bg-seal text-white' : 'hover:bg-line/60 text-ink-soft hover:text-ink'
@@ -115,7 +115,7 @@ export default function ShotToolbar({
         {/* 4. Mosaic */}
         <button
           type="button"
-          title={t('马赛克框选')}
+          title={t('Mosaic')}
           onClick={() => onToolToggle(tool === 'mosaic' ? 'none' : 'mosaic')}
           className={`flex h-8 w-8 items-center justify-center rounded-lg transition ${
             tool === 'mosaic' ? 'bg-seal text-white' : 'hover:bg-line/60 text-ink-soft hover:text-ink'
@@ -127,7 +127,7 @@ export default function ShotToolbar({
         {/* 5. Text */}
         <button
           type="button"
-          title={t('文字批注')}
+          title={t('Text annotation')}
           onClick={() => onToolToggle(tool === 'text' ? 'none' : 'text')}
           className={`flex h-8 w-8 items-center justify-center rounded-lg transition ${
             tool === 'text' ? 'bg-seal text-white' : 'hover:bg-line/60 text-ink-soft hover:text-ink'
@@ -139,7 +139,7 @@ export default function ShotToolbar({
         {/* Undo */}
         <button
           type="button"
-          title={t('撤销 (Ctrl+Z)')}
+          title={t('Undo (Ctrl+Z)')}
           disabled={objectsCount === 0}
           onClick={() => onUndo()}
           className="flex h-8 w-8 items-center justify-center rounded-lg text-ink-soft hover:bg-line/60 hover:text-ink disabled:opacity-30 disabled:pointer-events-none"
@@ -152,7 +152,7 @@ export default function ShotToolbar({
         {/* 6. Download */}
         <button
           type="button"
-          title={t('下载 / 保存')}
+          title={t('Download / save')}
           onClick={() => onDownload()}
           className="flex h-8 w-8 items-center justify-center rounded-lg text-ink-soft hover:bg-line/60 hover:text-ink"
         >
@@ -162,7 +162,7 @@ export default function ShotToolbar({
         {/* 7. Pin / stick-on sticker */}
         <button
           type="button"
-          title={t('指定 / 置顶贴图')}
+          title={t('Select / pin image')}
           onClick={() => onPin()}
           className="flex h-8 w-8 items-center justify-center rounded-lg text-ink-soft hover:bg-line/60 hover:text-ink"
         >
@@ -172,7 +172,7 @@ export default function ShotToolbar({
         {/* Cancel / close */}
         <button
           type="button"
-          title={t('取消 (Esc)')}
+          title={t('Cancel (Esc)')}
           onClick={() => onCancel()}
           className="flex h-8 w-8 items-center justify-center rounded-lg text-ink-soft hover:bg-red-500/20 hover:text-red-500"
         >
@@ -182,12 +182,12 @@ export default function ShotToolbar({
         {/* 8. Confirm (copy to clipboard) */}
         <button
           type="button"
-          title={t('确定 (复制到剪贴板并退出)')}
+          title={t('Confirm (copy to clipboard and exit)')}
           onClick={() => onConfirm()}
           className="flex h-8 items-center gap-1 rounded-lg bg-seal px-2.5 text-[12px] font-semibold text-white shadow-sm transition hover:bg-seal/90"
         >
           <Check size={14} />
-          <span>{t('确定')}</span>
+          <span>{t('OK')}</span>
         </button>
       </div>
 

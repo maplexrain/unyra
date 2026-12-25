@@ -3,10 +3,10 @@
  * exports only the component, and tests can reference the same line copy directly.
  */
 export const GROUP_CHAT_EMPTY_LINE_KEYS = [
-  '发消息到群聊里，会有 agent 主动接取你的任务',
-  '比如「我想学习高数」',
-  '如果觉得高数太 General，可以试试「如何制造曲率引擎」',
-  '能接到什么程度，主要取决于你接入的 AI',
+  'Send a message to the group; an agent will pick up your task.',
+  'Try "I want to learn advanced math."',
+  'Too general? Try "How do I build a curvature engine?"',
+  'How far it gets depends on the AI you have connected.',
 ] as const
 
 /** Interval between each typed character */

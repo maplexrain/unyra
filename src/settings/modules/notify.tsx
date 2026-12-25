@@ -22,23 +22,23 @@ function AgentNotifyForm() {
 
 registerSettingModule({
   id: 'notify.agent',
-  title: '智能体消息提示音',
-  description: '智能体页不在前台时，收到私聊回复或群里 @ 你的消息是否响铃、使用的音色与音量。',
+  title: 'Agent message sound',
+  description: 'Whether to play a sound when the agent page is in the background and you get a direct reply or a group mention, plus its tone and volume.',
   fields: [
-    { key: 'enabled', type: 'boolean', label: '开启提示音', description: '总开关：关闭后收到消息不响铃' },
-    { key: 'volume', type: 'number', label: '音量', description: '0 到 1 之间的音量，0 为静音', min: 0, max: 1, step: 0.05 },
+    { key: 'enabled', type: 'boolean', label: 'Enable sound', description: 'Master switch: no sound when off' },
+    { key: 'volume', type: 'number', label: 'Volume', description: 'Volume from 0 to 1; 0 is muted', min: 0, max: 1, step: 0.05 },
     {
       key: 'preset',
       type: 'select',
-      label: '提示音音色',
-      description: '内置音色，或 custom 自定义音频',
+      label: 'Sound tone',
+      description: 'Built-in tone, or custom audio',
       options: AGENT_NOTIFY_PRESETS.map((p) => ({
         value: p,
-        label: p === 'custom' ? '自定义音频' : AGENT_NOTIFY_LABEL[p],
+        label: p === 'custom' ? 'Custom audio' : AGENT_NOTIFY_LABEL[p],
       })),
     },
-    { key: 'customPath', type: 'string', label: '自定义音频路径', description: 'preset 为 custom 时播放的本地音频文件路径' },
-    { key: 'customName', type: 'string', label: '自定义音频名称', description: '自定义音频在界面上的显示名' },
+    { key: 'customPath', type: 'string', label: 'Custom audio path', description: 'Local audio file path played when preset is custom' },
+    { key: 'customName', type: 'string', label: 'Custom audio name', description: 'Display name of the custom audio' },
   ],
   get: () => {
     const s = loadAgentNotifySettings()
@@ -59,7 +59,7 @@ registerSettingModule({
     }
     if (typeof patch.customPath === 'string') next.customPath = patch.customPath
     if (typeof patch.customName === 'string') next.customName = patch.customName
-    if (!Object.keys(next).length) return { ok: false, error: '没有可应用的选项' }
+    if (!Object.keys(next).length) return { ok: false, error: 'No applicable options' }
     setAgentNotifySettings(next)
     return { ok: true }
   },

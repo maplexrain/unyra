@@ -54,8 +54,8 @@ export default function ToolsButton({ onScreenshot, schedule }: ToolsButtonProps
         type="button"
         title={
           ringing
-            ? t('日程提醒：{0}', ringing.title)
-            : t('工具箱：截图、日程、计算器')
+            ? t('Schedule reminder: {0}', ringing.title)
+            : t('Toolbox: screenshot, schedule, calculator')
         }
         {...buttonProps}
         aria-expanded={open || Boolean(ringing)}
@@ -88,7 +88,7 @@ export default function ToolsButton({ onScreenshot, schedule }: ToolsButtonProps
             </span>
           )}
         </span>
-        <span className="shrink-0 text-[12px]">{t('工具')}</span>
+        <span className="shrink-0 text-[12px]">{t('tool')}</span>
       </button>
 
       {/* Hover dropdown tip: utility tools list (border radius shrunk to rounded-lg) */}
@@ -98,7 +98,7 @@ export default function ToolsButton({ onScreenshot, schedule }: ToolsButtonProps
             className={`w-[260px] rounded-lg border border-line-strong/70 bg-card/95 p-2 shadow-2xl backdrop-blur-md ${panelProps.className}`}
           >
             <div className="mb-1.5 flex items-center justify-between px-2 py-0.5 text-[11px] font-medium text-ink-faint">
-              <span>{t('实用工具')}</span>
+              <span>{t('Utilities')}</span>
             </div>
 
             <div className="flex flex-col gap-1">
@@ -109,7 +109,7 @@ export default function ToolsButton({ onScreenshot, schedule }: ToolsButtonProps
                   setOpen(false)
                   onScreenshot()
                 }}
-                title={t('截图（{0} 键快速唤出）', screenshotCombo)}
+                title={t('Screenshot (press {0})', screenshotCombo)}
                 className="group/item flex w-full items-center gap-2.5 rounded-md px-2.5 py-2 text-left transition hover:bg-line/60"
               >
                 <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-seal/10 text-seal transition group-hover/item:bg-seal group-hover/item:text-white">
@@ -117,13 +117,13 @@ export default function ToolsButton({ onScreenshot, schedule }: ToolsButtonProps
                 </span>
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center justify-between">
-                    <span className="text-[13px] font-medium text-ink-strong">{t('截图')}</span>
+                    <span className="text-[13px] font-medium text-ink-strong">{t('Screenshot')}</span>
                     <kbd className="rounded border border-line-strong/60 bg-paper-deep/70 px-1.5 py-0.5 font-mono text-[10px] text-ink-soft shadow-xs">
                       {screenshotCombo}
                     </kbd>
                   </div>
                   <div className="truncate text-[11px] text-ink-faint">
-                    {t('区域截屏、取色与批注')}
+                    {t('Region capture, color picker, and annotations')}
                   </div>
                 </div>
               </button>
@@ -136,7 +136,7 @@ export default function ToolsButton({ onScreenshot, schedule }: ToolsButtonProps
                     setOpen(false)
                     schedule.onOpen()
                   }}
-                  title={t('日程安排（点开查看今日事项与排程）')}
+                  title={t('Schedule (click to view today\'s items and schedule)')}
                   className="group/item flex w-full items-center gap-2.5 rounded-md px-2.5 py-2 text-left transition hover:bg-line/60"
                 >
                   <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-amber-500/10 text-amber-600 dark:text-amber-400 transition group-hover/item:bg-amber-600 group-hover/item:text-white">
@@ -144,15 +144,15 @@ export default function ToolsButton({ onScreenshot, schedule }: ToolsButtonProps
                   </span>
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center justify-between">
-                      <span className="text-[13px] font-medium text-ink-strong">{t('日程安排')}</span>
+                      <span className="text-[13px] font-medium text-ink-strong">{t('Schedule')}</span>
                       {pendingCount > 0 && (
                         <span className="rounded-full bg-seal/15 px-1.5 py-0.2 text-[10px] font-semibold text-seal">
-                          {t('待办 {0}', pendingCount)}
+                          {t('Todo {0}', pendingCount)}
                         </span>
                       )}
                     </div>
                     <div className="truncate text-[11px] text-ink-faint">
-                      {t('今日日程与提醒排程')}
+                      {t('Today\'s schedule and reminders')}
                     </div>
                   </div>
                 </button>
@@ -165,7 +165,7 @@ export default function ToolsButton({ onScreenshot, schedule }: ToolsButtonProps
                   setOpen(false)
                   toggleCalculator()
                 }}
-                title={t('计算器（:calc 快速切换）')}
+                title={t('Calculator (:calc to toggle)')}
                 className="group/item flex w-full items-center gap-2.5 rounded-md px-2.5 py-2 text-left transition hover:bg-line/60"
               >
                 <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-sky-500/10 text-sky-600 dark:text-sky-400 transition group-hover/item:bg-sky-600 group-hover/item:text-white">
@@ -173,13 +173,13 @@ export default function ToolsButton({ onScreenshot, schedule }: ToolsButtonProps
                 </span>
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center justify-between">
-                    <span className="text-[13px] font-medium text-ink-strong">{t('计算器')}</span>
+                    <span className="text-[13px] font-medium text-ink-strong">{t('Calculator')}</span>
                     <kbd className="rounded border border-line-strong/60 bg-paper-deep/70 px-1.5 py-0.5 font-mono text-[10px] text-ink-soft shadow-xs">
                       :calc
                     </kbd>
                   </div>
                   <div className="truncate text-[11px] text-ink-faint">
-                    {t('标准 / 科学 / 程序员模式')}
+                    {t('Standard / scientific / programmer modes')}
                   </div>
                 </div>
               </button>
@@ -196,7 +196,7 @@ export default function ToolsButton({ onScreenshot, schedule }: ToolsButtonProps
               <span className="flex h-5 w-5 animate-pulse items-center justify-center rounded-md bg-seal/15 text-seal">
                 <BellRing size={12} />
               </span>
-              <span className="text-[12.5px] font-semibold text-seal-deep">{t('日程提醒')}</span>
+              <span className="text-[12.5px] font-semibold text-seal-deep">{t('Schedule reminder')}</span>
               <span className="ml-auto flex items-center gap-1 text-[10.5px] tabular-nums text-ink-faint">
                 <Clock size={10} />
                 {timeTextOf(ringing.startAt)}
@@ -219,7 +219,7 @@ export default function ToolsButton({ onScreenshot, schedule }: ToolsButtonProps
                   onClick={() => setSnoozeOpen(!snoozeOpen)}
                   className="rounded-md border border-line px-2 py-1 text-[11.5px] font-medium text-ink-soft transition hover:bg-line/60 hover:text-ink"
                 >
-                  {t('稍后提醒')}
+                  {t('Remind me later')}
                 </button>
                 {snoozeOpen && (
                   <div className="absolute bottom-full right-0 mb-1 z-50 w-28 rounded-md border border-line-strong bg-card py-1 shadow-lg text-[11.5px]">
@@ -233,7 +233,7 @@ export default function ToolsButton({ onScreenshot, schedule }: ToolsButtonProps
                         }}
                         className="flex w-full items-center px-3 py-1 text-left text-ink hover:bg-seal/10 hover:text-seal transition"
                       >
-                        {t('{0} 分钟后', min)}
+                        {t('In {0} min', min)}
                       </button>
                     ))}
                   </div>
@@ -246,7 +246,7 @@ export default function ToolsButton({ onScreenshot, schedule }: ToolsButtonProps
                 className="flex items-center gap-1 rounded-md bg-seal px-3 py-1 text-[11.5px] font-medium text-white transition hover:bg-seal-deep shadow-xs"
               >
                 <Check size={12} />
-                <span>{t('知道了')}</span>
+                <span>{t('Got it')}</span>
               </button>
             </div>
           </div>

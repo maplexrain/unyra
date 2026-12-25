@@ -60,7 +60,7 @@ export function hasMentionOf(text: string, names: readonly string[]): boolean {
  * is an @ but no role resolved', nor fall back to the default assistant turtle.
  */
 export function mentionsUserInGroup(text: string, userName?: string): boolean {
-  if (hasMentionOf(text, ['用户'])) return true
+  if (hasMentionOf(text, ['user'])) return true
   const name = userName?.trim()
   return Boolean(name && mentionIndexAt(text, name) >= 0)
 }

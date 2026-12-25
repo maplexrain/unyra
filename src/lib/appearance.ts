@@ -169,22 +169,22 @@ export const THEME_MODES: BuiltinThemeMode[] = [
 ]
 
 export const THEME_LABEL: Record<ThemeMode, string> = {
-  system: '跟随系统',
-  light: '浅色',
-  dark: '深色',
-  sepia: '暖纸',
-  amber: '琥珀',
-  pink: '樱花粉',
-  blue: '静谧蓝',
-  green: '清新绿',
-  purple: '雾紫',
-  white: '纯白',
-  graphite: '石墨',
-  navy: '夜航蓝',
-  contrast: '高对比',
-  black: '纯黑',
+  system: 'Follow system',
+  light: 'Light',
+  dark: 'Dark',
+  sepia: 'Warm paper',
+  amber: 'Amber',
+  pink: 'Sakura pink',
+  blue: 'Calm blue',
+  green: 'Fresh green',
+  purple: 'Misty purple',
+  white: 'Pure white',
+  graphite: 'Graphite',
+  navy: 'Night navy',
+  contrast: 'High contrast',
+  black: 'Pure black',
   cyber: 'Cyber',
-  custom: '自定义',
+  custom: 'Custom',
 }
 
 /** Values in the dark family: light-on-dark (decides display semantics such as top-bar icons; in CSS they share one set of accompanying rules) */

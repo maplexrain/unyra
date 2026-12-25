@@ -39,29 +39,29 @@ export function registerCapabilitiesRpc(register: RpcRegister, host: Capabilitie
 
   register('caps:ocr', async (req: CapsOcrRequest): Promise<CapsOcrResult> => {
     try {
-      if (!req?.engine || !req.imageDataUrl) return { ok: false, error: 'OCR 请求缺少引擎或图像' }
+      if (!req?.engine || !req.imageDataUrl) return { ok: false, error: 'OCR request is missing the engine or the image' }
       if (req.engine.kind === 'paddle' && host.ensurePaddle) {
         const started = await host.ensurePaddle(req.engine.modelDir)
-        if (!started.ok) return { ok: false, error: started.error || '本地 OCR 服务未启动' }
+        if (!started.ok) return { ok: false, error: started.error || 'The local OCR service is not running' }
       }
       if (req.engine.kind === 'deepseek' && !req.engine.apiKey) {
-        return { ok: false, error: '尚未配置 DeepSeek API Key（设置 → 模型 → 提供商与模型）' }
+        return { ok: false, error: 'DeepSeek API key is not configured (Settings → Models → Providers and models)' }
       }
       return await dispatchCapsOcr(req)
     } catch (err) {
-      return { ok: false, error: err instanceof Error ? err.message : 'OCR 失败' }
+      return { ok: false, error: err instanceof Error ? err.message : 'OCR failed' }
     }
   })
 
   register('caps:tts', async (req: CapsTtsRequest): Promise<CapsTtsResult> => {
     try {
-      if (!req?.engine || !req.text?.trim()) return { ok: false, error: 'TTS 请求缺少引擎或文本' }
+      if (!req?.engine || !req.text?.trim()) return { ok: false, error: 'TTS request is missing the engine or the text' }
       if (req.engine.kind === 'deepseek' && !req.engine.apiKey) {
-        return { ok: false, error: '尚未配置 DeepSeek API Key（设置 → 模型 → 提供商与模型）' }
+        return { ok: false, error: 'DeepSeek API key is not configured (Settings → Models → Providers and models)' }
       }
       return await dispatchCapsTts(req)
     } catch (err) {
-      return { ok: false, error: err instanceof Error ? err.message : 'TTS 失败' }
+      return { ok: false, error: err instanceof Error ? err.message : 'TTS failed' }
     }
   })
 
@@ -74,14 +74,14 @@ export function registerCapabilitiesRpc(register: RpcRegister, host: Capabilitie
             ? Float32Array.from(req.samples as unknown as number[])
             : null
       if (!req?.engine || !samples || samples.length === 0) {
-        return { ok: false, error: '识别请求缺少引擎或音频' }
+        return { ok: false, error: 'Transcription request is missing the engine or the audio' }
       }
       if (req.engine.kind === 'deepseek' && !req.engine.apiKey) {
-        return { ok: false, error: '尚未配置 DeepSeek API Key（设置 → 模型 → 提供商与模型）' }
+        return { ok: false, error: 'DeepSeek API key is not configured (Settings → Models → Providers and models)' }
       }
       return await dispatchCapsStt({ ...req, samples })
     } catch (err) {
-      return { ok: false, error: err instanceof Error ? err.message : '识别失败' }
+      return { ok: false, error: err instanceof Error ? err.message : 'Transcription failed' }
     }
   })
 
@@ -92,7 +92,7 @@ export function registerCapabilitiesRpc(register: RpcRegister, host: Capabilitie
 
   register('caps:cacheSet', async (key: unknown, value: unknown): Promise<CapsCacheSetResult> => {
     if (typeof key !== 'string' || !/^[0-9a-f]{64}$/.test(key)) {
-      return { ok: false, error: '缓存键必须是 hashKey 的产物' }
+      return { ok: false, error: 'The cache key must be a hashKey digest' }
     }
     await cacheSet(root, key, value)
     return { ok: true }
@@ -100,19 +100,19 @@ export function registerCapabilitiesRpc(register: RpcRegister, host: Capabilitie
 
   register('caps:files:list', async (req: CapsFilesListRequest): Promise<CapsFilesListResult> => {
     try {
-      if (!req?.engine?.apiKey) return { ok: false, error: '尚未配置 DeepSeek API Key' }
+      if (!req?.engine?.apiKey) return { ok: false, error: 'DeepSeek API key is not configured' }
       return await deepseekFilesList(req)
     } catch (err) {
-      return { ok: false, error: err instanceof Error ? err.message : '列出文件失败' }
+      return { ok: false, error: err instanceof Error ? err.message : 'Listing files failed' }
     }
   })
 
   register('caps:files:create', async (req: CapsFilesCreateRequest): Promise<CapsFilesCreateResult> => {
     try {
-      if (!req?.engine?.apiKey) return { ok: false, error: '尚未配置 DeepSeek API Key' }
+      if (!req?.engine?.apiKey) return { ok: false, error: 'DeepSeek API key is not configured' }
       return await deepseekFilesCreate(req)
     } catch (err) {
-      return { ok: false, error: err instanceof Error ? err.message : '上传文件失败' }
+      return { ok: false, error: err instanceof Error ? err.message : 'Uploading the file failed' }
     }
   })
 
@@ -120,21 +120,21 @@ export function registerCapabilitiesRpc(register: RpcRegister, host: Capabilitie
     'caps:files:retrieve',
     async (req: CapsFilesRetrieveRequest): Promise<CapsFilesRetrieveResult> => {
       try {
-        if (!req?.engine?.apiKey) return { ok: false, error: '尚未配置 DeepSeek API Key' }
-        if (!req.fileId) return { ok: false, error: '缺少文件 ID' }
+        if (!req?.engine?.apiKey) return { ok: false, error: 'DeepSeek API key is not configured' }
+        if (!req.fileId) return { ok: false, error: 'Missing file id' }
         return await deepseekFilesRetrieve(req)
       } catch (err) {
-        return { ok: false, error: err instanceof Error ? err.message : '查询文件失败' }
+        return { ok: false, error: err instanceof Error ? err.message : 'Querying the file failed' }
       }
     },
   )
 
   register('caps:files:delete', async (req: CapsFilesDeleteRequest): Promise<CapsFilesDeleteResult> => {
     try {
-      if (!req?.engine?.apiKey) return { ok: false, error: '尚未配置 DeepSeek API Key' }
+      if (!req?.engine?.apiKey) return { ok: false, error: 'DeepSeek API key is not configured' }
       return await deepseekFilesDelete(req)
     } catch (err) {
-      return { ok: false, error: err instanceof Error ? err.message : '删除文件失败' }
+      return { ok: false, error: err instanceof Error ? err.message : 'Deleting the file failed' }
     }
   })
 }

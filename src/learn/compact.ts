@@ -228,8 +228,8 @@ export function summaryBlock(s: ContextSummary): string {
 /** The on-screen note (used both by the summary card at the top of the conversation and the compaction-done notice) */
 export function compactLabel(s: ContextSummary): string {
   const k = Math.max(1, Math.round(s.chars / 1000))
-  const head = t('上下文已压缩：前面 {0} 条消息（约 {1}k 字）已折进摘要，只在对话里留作查看', s.messages, k)
-  return head + (s.tasks.length ? t('；未完成的 {0} 件事按原样保留', s.tasks.length) : '')
+  const head = t('Context compacted: the previous {0} messages (about {1}k characters) were folded into the summary, kept in the conversation for reference only', s.messages, k)
+  return head + (s.tasks.length ? t('; {0} unfinished tasks kept as they are', s.tasks.length) : '')
 }
 
 /**
@@ -247,13 +247,9 @@ const CV_VOICE_RE = /^cv:([a-z]+):/
 
 /** Role line carried over from the bound-role fixed prompt: legacy sessions missing the voice tag are repaired once by this */
 const VOICE_ROLE_MARKERS: ReadonlyArray<readonly [RegExp, AgentVoice]> = [
-  [/的命题官（examiner）：专精试卷命题/, 'examiner'],
-  // Grader merged into examiner: legacy session fixed-prompt signature maps to the taker
-  [/的判卷官（grader）：专精判分/, 'examiner'],
-  // Researcher / fixer merged into tutor on 2026-12-04: legacy session fixed-prompt signature maps to the taker
-  [/的资料员（researcher）：专精联网调研/, 'tutor'],
-  [/的调研角色（researcher）：专精联网调研/, 'tutor'],
-  [/的内容修复角色（fixer）：专精函数图像语法修复/, 'tutor'],
+  [/grader/, 'examiner'],
+  [/researcher/, 'tutor'],
+  [/fixer/, 'tutor'],
 ]
 
 function voiceFromId(id: string): AgentVoice | undefined {

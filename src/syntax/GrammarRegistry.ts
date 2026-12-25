@@ -139,7 +139,7 @@ function loadOniguruma(): Promise<vsctm.IOnigLib> {
     onigLibPromise = (async () => {
       const url = typeof document === 'undefined' ? onigWasmUrl : new URL(onigWasmUrl, document.baseURI).href
       const res = await fetch(url)
-      if (!res.ok) throw new Error(`取不到 oniguruma 的 wasm（HTTP ${res.status}）`)
+      if (!res.ok) throw new Error(`Could not fetch the oniguruma WASM (HTTP ${res.status})`)
       await oniguruma.loadWASM(await res.arrayBuffer())
       return {
         createOnigScanner: (patterns: string[]) => new oniguruma.OnigScanner(patterns),
@@ -200,7 +200,7 @@ export function createTextMateRegistry(): GrammarRegistry {
     })().catch((err: unknown) => {
       // Do not keep a cache entry on failure: it may be a brief invalidation from a dev-time dependency re-prepackage; retry next time
       pending.delete(languageId)
-      console.warn(`[syntax] ${languageId} 的语法加载失败`, err)
+      console.warn(`[syntax] Failed to load grammar for ${languageId}`, err)
       return null
     })
     pending.set(languageId, task)

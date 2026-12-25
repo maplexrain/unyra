@@ -12,7 +12,7 @@ Use for retrospective reports on misleading prompts/schemas/receipts, contract c
 
 1. Cite message/tool/receipt/file/node/timestamp; copy timestamps verbatim from receipts/files — never retype from memory or convert timezones by hand; label guesses with basis.
 2. N works → N `self/<workId>.md` + N `align/<workId>.md`; exclude this work unless it ran the reviewed task; never merge/rename/fabricate; missing works get exact id + reason.
-3. Work-layer lacks `api.work`: role writes the exact target `workId` in every `work.send`; work copies it verbatim into its header and both filenames (no `work-main`).
+3. Work ids: this work's own `<work_identity>` block (workId / workName) is authoritative for its own files; for other works take the exact id from the role reply or from the role's dispatch text. Never guess an id and never use `work-main`.
 4. Each work writes its self-report, then an alignment file after a dedicated role alignment reply (dispatch ≠ alignment); role writes no files; keep work/role claims separate and preserve conflicts.
 5. No double-asterisk bold; quote code/components with real triple-backtick fences, never `@@BT@@` placeholders.
 6. Never hijack an open task: follow it first or add a feedback todo; create a task only when none is open.
@@ -31,7 +31,7 @@ Read `references/role-request.md`, replace its placeholders, send one `api.host.
 ### 2. Collect self-reports and alignment files
 
 Store `feedback.works` in `api.relay`: `{id,name,role,did,selfPath,alignPath,status}` using exact ids from the role reply or `api.work.*`. Verify `self/` and `align/` with `api.files.list` + `api.files.stat` (exists, >0 bytes). Missing slot → one chase `host.send({kind:"discuss",text})` naming missing ids/paths, end turn. A file without a dedicated role alignment reply is `alignment_missing`, not `aligned`; never fabricate.
-Forced wake ≠ reply: on a wake only compare file mtimes / message ids for newer material; no new material → end the turn again. Never run fixed `api.wait` sleep loops (api.wait now ends early on a new message, but a long sleep still blocks the report; a real run lost ~90 s this way). Synthesize only when ≥10 minutes have passed since your discuss send / last chase (compare timestamps, no sleeping), or on the 5/5 wake cap; if nothing arrived, synthesize existing files, mark the rest unavailable, record gaps, deliver.
+Forced wake ≠ reply: on a wake only compare file mtimes / message ids for newer material; no new material → end the turn again. Never run fixed `api.wait` sleep loops (api.wait now ends early on a new message, but a long sleep still blocks the report; a real run lost ~90 s this way). Synthesize only when ≥10 minutes have passed since your discuss send / last chase (compare timestamps, no sleeping). The wake counter is a safety net, not a deadline: an early wake burns a turn but must not shorten the wait (a real run reached 5/5 inside 2.8 minutes and summarized early for nothing). Summarize straight away only when more material cannot arrive — the host reports the task's forced-wake cap exhausted (task status error, `lastIssue` mentions forced wake-ups) — then mark the missing slots unavailable, record the gaps and deliver.
 
 Summary independence: if this work also ran the reviewed task, do not write the final report here — write only its self-report and alignment, and say the role must dispatch a fresh work to aggregate. If forced to aggregate anyway, disclose the overlap in the coverage notes.
 

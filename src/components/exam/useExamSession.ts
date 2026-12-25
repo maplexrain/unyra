@@ -214,7 +214,7 @@ export function useExamSession({ forceSubmit, gotoQuestion }: ExamSessionDeps) {
       guest?.emit(kind === 'submit' ? { type: 'submit', at: Date.now() } : { type: 'abandon', at: Date.now() })
       setConfirm(null)
       setState((s) =>
-        s ? { ...s, phase: 'settled', notice: kind === 'submit' ? t('已交卷，导师正在判分与讲解…') : t('已放弃这次考试（记 0 分）。') } : s,
+        s ? { ...s, phase: 'settled', notice: kind === 'submit' ? t('Submitted; the tutor is grading and writing explanations...') : t('This exam was abandoned (scored 0).') } : s,
       )
     },
     [guest],

@@ -101,7 +101,7 @@ export default function DevConsoleWindow() {
     if (el && stickToBottom.current) el.scrollTop = el.scrollHeight
   }, [entries])
 
-  const countText = useMemo(() => t('{0} 条日志', entries.length), [entries.length])
+  const countText = useMemo(() => t('{0} logs', entries.length), [entries.length])
 
   return (
     <div className="flex h-screen flex-col overflow-hidden bg-[#0b0e14] text-[#c9d1d9]">
@@ -114,13 +114,13 @@ export default function DevConsoleWindow() {
         <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded bg-[#39c5cf]/10 text-[#56d4dd]">
           <Terminal size={13} />
         </span>
-        <span className="shrink-0 text-[12px] font-semibold text-[#e6edf3]">{t('开发者控制台')}</span>
+        <span className="shrink-0 text-[12px] font-semibold text-[#e6edf3]">{t('Developer console')}</span>
         <span className="min-w-0 truncate text-[10.5px] text-[#7d8590]">
-          {t('主进程 + 主窗口渲染进程')}
+          {t('Main process + main window renderer')}
         </span>
         <span className="ml-auto flex shrink-0 items-center gap-1.5 rounded-full border border-[#3fb950]/30 bg-[#3fb950]/10 px-2 py-0.5 text-[10px] text-[#7ee787]">
           <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-[#3fb950]" />
-          {t('实时')}
+          {t('Live')}
         </span>
         {nativeApi && !mac && (
           <div className="no-drag flex shrink-0 items-center">
@@ -128,7 +128,7 @@ export default function DevConsoleWindow() {
               type="button"
               onClick={() => nativeApi.window.minimize()}
               className="flex h-10 w-11 items-center justify-center text-[#8b949e] transition hover:bg-white/[0.06] hover:text-[#e6edf3]"
-              aria-label={t('最小化')}
+              aria-label={t('Minimize')}
             >
               <Minus size={14} />
             </button>
@@ -136,7 +136,7 @@ export default function DevConsoleWindow() {
               type="button"
               onClick={() => nativeApi.window.toggleMaximize()}
               className="flex h-10 w-11 items-center justify-center text-[#8b949e] transition hover:bg-white/[0.06] hover:text-[#e6edf3]"
-              aria-label={maximized ? t('还原') : t('最大化')}
+              aria-label={maximized ? t('Restore') : t('Maximize')}
             >
               {maximized ? <Copy size={11} /> : <Square size={11} />}
             </button>
@@ -144,7 +144,7 @@ export default function DevConsoleWindow() {
               type="button"
               onClick={() => nativeApi.window.close()}
               className="flex h-10 w-11 items-center justify-center text-[#8b949e] transition hover:bg-[#f85149] hover:text-white"
-              aria-label={t('关闭')}
+              aria-label={t('Close')}
             >
               <X size={15} />
             </button>
@@ -159,7 +159,7 @@ export default function DevConsoleWindow() {
             ref={scrollerRef}
             role="log"
             aria-live="polite"
-            aria-label={t('开发者控制台日志')}
+            aria-label={t('Developer console logs')}
             className="min-h-0 flex-1 select-text overflow-auto font-mono text-[11.5px] leading-[1.55]"
             onScroll={() => {
               const el = scrollerRef.current
@@ -170,9 +170,9 @@ export default function DevConsoleWindow() {
             {entries.length === 0 ? (
               <div className="flex h-full flex-col items-center justify-center gap-2 text-[#7d8590]">
                 <Terminal size={22} className="text-[#39c5cf]/70" />
-                <div className="text-[12px]">{t('等待日志…')}</div>
+                <div className="text-[12px]">{t('Waiting for logs…')}</div>
                 <div className="text-[10.5px] text-[#58606b]">
-                  {t('主进程和主窗口渲染进程的日志会实时出现在这里。')}
+                  {t('Logs from the main process and the main window renderer will appear here in real time.')}
                 </div>
               </div>
             ) : (
@@ -183,7 +183,7 @@ export default function DevConsoleWindow() {
                 >
                   <span className="w-[74px] shrink-0 text-[#5b6472]">{timeText(entry.ts)}</span>
                   <span
-                    title={entry.source === 'main' ? t('主进程') : t('渲染进程')}
+                    title={entry.source === 'main' ? t('Main process') : t('Renderer')}
                     className={`w-[52px] shrink-0 rounded border px-1 py-[0.5px] text-center text-[9.5px] tracking-wide ${sourceBadge(entry)}`}
                   >
                     {entry.source === 'main' ? 'MAIN' : 'RENDER'}
@@ -206,7 +206,7 @@ export default function DevConsoleWindow() {
 
           <footer className="flex h-7 shrink-0 items-center gap-2 border-t border-white/[0.07] bg-[#11151c] px-3 text-[10px] text-[#7d8590]">
             <span className="h-1.5 w-1.5 rounded-full bg-[#39c5cf]/70" />
-            <span>{t('主进程 + 主窗口渲染进程')}</span>
+            <span>{t('Main process + main window renderer')}</span>
             <span className="ml-auto tabular-nums text-[#58606b]">{countText}</span>
           </footer>
         </div>

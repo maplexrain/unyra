@@ -278,7 +278,10 @@ function applyInlineCommand(name: string, s: string, from: number, ctx: Ctx): { 
   }
   if (name === 'today') {
     const d = new Date()
-    return { html: `${d.getFullYear()} 年 ${d.getMonth() + 1} 月 ${d.getDate()} 日`, end: from }
+    return {
+      html: `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`,
+      end: from,
+    }
   }
   if (name === 'LaTeX' || name === 'TeX') {
     return {

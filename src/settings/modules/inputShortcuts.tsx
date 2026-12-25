@@ -14,8 +14,10 @@ function ShortcutsForm() {
 
 registerSettingModule({
   id: 'input.shortcuts',
-  title: '快捷键',
-  description: '全局快捷键绑定（保存文档、查找、截图、资源管理器等），值为组合键字符串，如 Ctrl+K。',
+  title: 'Shortcuts',
+  description: 'Global shortcut bindings (save, find, screenshot, explorer, etc.); values are combo strings like Ctrl+K.',
+  // Labels/hints stay English source here; translation is applied at registry emission
+  // (settingModuleInfo) so it reads the locale at call time instead of freezing it at module load.
   fields: SHORTCUT_DEFS.map((def) => ({
     key: def.id,
     type: 'string' as const,
@@ -30,7 +32,7 @@ registerSettingModule({
   },
   set: (patch) => {
     for (const [id, raw] of Object.entries(patch)) {
-      if (!SHORTCUT_DEFS.some((d) => d.id === id)) return { ok: false, error: `没有这个快捷键：${id}` }
+      if (!SHORTCUT_DEFS.some((d) => d.id === id)) return { ok: false, error: `No such shortcut: ${id}` }
       const res = setShortcut(id, String(raw))
       if (!res.ok) return { ok: false, error: res.error }
     }

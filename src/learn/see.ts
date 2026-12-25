@@ -99,7 +99,7 @@ function isPdfBytes(head: Uint8Array): boolean {
   return head.length >= 5 && head[0] === 0x25 && head[1] === 0x50 && head[2] === 0x44 && head[3] === 0x46
 }
 
-function base64ToBytes(b64: string): Uint8Array | null {
+export function base64ToBytes(b64: string): Uint8Array | null {
   try {
     const raw = atob(b64)
     const bytes = new Uint8Array(raw.length)
@@ -123,10 +123,22 @@ function nameFromUrl(url: string): string {
 }
 
 /** see's persistence pipeline: normalize → fingerprint dedup → write disk → register → enter cache. Images and PDF pages share this segment */
-async function saveSeenImage(
+export async function saveSeenImage(
   deps: { getLatest: () => LearnStore; set: (store: LearnStore) => void; goalId: () => string },
-  input: { bytes: Uint8Array; mime: string; name: string; caption?: string; order?: number },
-): Promise<{ ok: true; image: MessageImage; reused: boolean } | { ok: false; error: string }> {
+  input: {
+    bytes: Uint8Array
+    mime: string
+    name: string
+    caption?: string
+    order?: number
+    /**
+     * Minimum acceptable edges (only used by `web.images` when picking pictures off the web):
+     * icons, tracking pixels and thumbnails are rejected before anything is written to disk.
+     */
+    minWidth?: number
+    minHeight?: number
+  },
+): Promise<{ ok: true; image: MessageImage; reused: boolean } | { ok: false; error: string; code?: 'tooSmall' }> {
   let blob: Blob
   let dataUrl: string
   let mime = input.mime
@@ -141,20 +153,32 @@ async function saveSeenImage(
     width = normalized.width
     height = normalized.height
   } catch (err) {
-    return { ok: false, error: t('图片处理失败：{0}', err instanceof Error ? err.message : String(err)) }
+    return { ok: false, error: t('Processing the image failed: {0}', err instanceof Error ? err.message : String(err)) }
+  }
+  // Size gate runs on the normalized dimensions (before any disk write), so a 40×40 icon never
+  // ends up in the goal library
+  if (
+    (input.minWidth !== undefined && (width ?? 0) < input.minWidth) ||
+    (input.minHeight !== undefined && (height ?? 0) < input.minHeight)
+  ) {
+    return {
+      ok: false,
+      code: 'tooSmall',
+      error: `The image is too small to be an illustration (${width ?? '?'}×${height ?? '?'})`,
+    }
   }
   const finalBytes = new Uint8Array(await blob.arrayBuffer())
 
   const store0 = deps.getLatest()
   const goalId = deps.goalId()
   const dir = goalStaticDir(store0, goalId)
-  if (!dir) return { ok: false, error: t('找不到这个目标的目录，图片存不了') }
+  if (!dir) return { ok: false, error: t('The folder for this goal could not be found; the image cannot be saved') }
 
   const hash = await hashBytes(finalBytes)
   const dup = findByHash(store0, goalId, hash)
   if (dup) {
     const rel = resourceRel(store0, goalId, dup)
-    if (!rel) return { ok: false, error: t('图片与已有资源「{0}」内容相同，但它的文件读不到，请重试或换一张', dup.name) }
+    if (!rel) return { ok: false, error: t('The image matches the existing resource "{0}" but its file cannot be read; try again or use another image', dup.name) }
     // Same bytes already in hand: enter the cache along the way, so the next hop fetching the image need not read disk again
     if ((input.caption !== undefined || input.order !== undefined) && (!dup.caption || dup.order === undefined)) {
       deps.set(patchResource(store0, goalId, dup.uuid, {
@@ -175,7 +199,7 @@ async function saveSeenImage(
   const ext = MIME_EXT[mime] ?? 'png'
   const rel = dir + '/' + uuid + '.' + ext
   if (!(await writeUserImage(rel, dataUrl))) {
-    return { ok: false, error: t('图片存盘失败（清单没有改动）') }
+    return { ok: false, error: t('Failed to save the image (the manifest is unchanged)') }
   }
   const resource = makeResource({ uuid, name: input.name, ext, bytes: blob.size, hash, type: 'binary', caption: input.caption, order: input.order })
   deps.set(addResource(store0, goalId, resource))
@@ -230,16 +254,16 @@ async function seeImage(
       const res = await native().web.fetchBinary(target)
       if (!res.ok) return { ok: false, error: res.error }
       bytes = base64ToBytes(res.dataUrl.slice(res.dataUrl.indexOf(',') + 1))
-      if (!bytes) return { ok: false, error: t('图片字节解码失败') }
+      if (!bytes) return { ok: false, error: t('Failed to decode the image bytes') }
       if (!label) label = nameFromUrl(res.finalUrl)
     } else if (/^data:image\//i.test(raw) || /^data:image\//i.test(url)) {
       // data URL: mime is in the prefix
       const target = /^data:image\//i.test(raw) ? raw : url
       const comma = target.indexOf(',')
-      if (comma < 0) return { ok: false, error: t('这不是一张合法的 data URL') }
+      if (comma < 0) return { ok: false, error: t('This is not a valid data URL') }
       if (!mime) mime = target.slice(5, target.indexOf(';') < 0 ? comma : target.indexOf(';')).trim()
       bytes = base64ToBytes(target.slice(comma + 1))
-      if (!bytes) return { ok: false, error: t('图片数据不是合法的 base64') }
+      if (!bytes) return { ok: false, error: t('The image data is not valid base64') }
     } else if (
       raw.startsWith('moji:static/') ||
       url.startsWith('moji:static/') ||
@@ -267,7 +291,7 @@ async function seeImage(
       if (!dataUrl) return { ok: false, error: `Cannot read file for resource "${res.name}" (no data on disk).` }
       const comma = dataUrl.indexOf(',')
       bytes = comma >= 0 ? base64ToBytes(dataUrl.slice(comma + 1)) : null
-      if (!bytes) return { ok: false, error: t('图片字节解码失败') }
+      if (!bytes) return { ok: false, error: t('Failed to decode the image bytes') }
       const sniffedMime = sniffImageMime(bytes) || (res.ext ? `image/${res.ext}` : 'image/png')
       if (!mime) mime = sniffedMime
       if (!label) label = res.name
@@ -317,16 +341,16 @@ async function seeImage(
       if (diskDataUrl) {
         const comma = diskDataUrl.indexOf(',')
         bytes = comma >= 0 ? base64ToBytes(diskDataUrl.slice(comma + 1)) : null
-        if (!bytes) return { ok: false, error: t('图片字节解码失败') }
+        if (!bytes) return { ok: false, error: t('Failed to decode the image bytes') }
         if (!label) label = candidatePath.split('/').pop() || 'Local image'
       } else {
         // Bare base64: block size first (avoid decoding tens of millions of chars only to find the limit exceeded)
         const payload = b64 || raw.slice(raw.indexOf(',') + 1)
         if (payload.length > MAX_BASE64_CHARS) {
-          return { ok: false, error: t('图片超过 12MB，先换一张小一点的或压缩后再试') }
+          return { ok: false, error: t('The image is over 12 MB — use a smaller one or compress it first') }
         }
         bytes = base64ToBytes(payload)
-        if (!bytes) return { ok: false, error: t('图片数据不是合法的 base64') }
+        if (!bytes) return { ok: false, error: t('The image data is not valid base64') }
       }
       if (!mime || !mime.startsWith('image/')) mime = sniffImageMime(bytes) ?? ''
     } else {
@@ -338,14 +362,14 @@ async function seeImage(
       }
     }
   } catch (err) {
-    return { ok: false, error: t('取图失败：{0}', err instanceof Error ? err.message : String(err)) }
+    return { ok: false, error: t('Fetching the image failed: {0}', err instanceof Error ? err.message : String(err)) }
   }
 
-  if (!bytes || !bytes.byteLength) return { ok: false, error: t('图片数据是空的') }
+  if (!bytes || !bytes.byteLength) return { ok: false, error: t('The image data is empty') }
   if (!mime || !mime.startsWith('image/')) mime = sniffImageMime(bytes) ?? ''
-  if (!mime) return { ok: false, error: t('这不是一张能识别的图片') }
+  if (!mime) return { ok: false, error: t('This is not a recognizable image') }
   if (bytes.byteLength > MAX_SOURCE_BYTES) {
-    return { ok: false, error: t('图片超过 12MB，先换一张小一点的或压缩后再试') }
+    return { ok: false, error: t('The image is over 12 MB — use a smaller one or compress it first') }
   }
   if (!label) label = 'Base64 image'
 
@@ -399,7 +423,7 @@ async function seePdf(
       const res = await native().web.fetchBinary(pdfRef)
       if (!res.ok) return { ok: false, error: res.error }
       bytes = base64ToBytes(res.dataUrl.slice(res.dataUrl.indexOf(',') + 1))
-      if (!bytes) return { ok: false, error: t('图片字节解码失败') }
+      if (!bytes) return { ok: false, error: t('Failed to decode the image bytes') }
       if (!label) label = nameFromUrl(res.finalUrl)
     } else {
       // moji:static/<uuid>, bare uuid, or a "relative to current user" path (workspaceDir from node.paths(), etc.)
@@ -427,11 +451,11 @@ async function seePdf(
       }
     }
   } catch (err) {
-    return { ok: false, error: t('取图失败：{0}', err instanceof Error ? err.message : String(err)) }
+    return { ok: false, error: t('Fetching the image failed: {0}', err instanceof Error ? err.message : String(err)) }
   }
   if (!bytes || !bytes.byteLength) return { ok: false, error: 'PDF data is empty' }
   if (!isPdfBytes(bytes)) {
-    return { ok: false, error: t('这不是一份 PDF（{0}）', '文件头不是 %PDF-') }
+    return { ok: false, error: t('This is not a PDF (header is not %PDF-)') }
   }
   if (!label) label = 'PDF'
 

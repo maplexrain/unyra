@@ -234,8 +234,6 @@ export function revealOfTab(
     case 'usage':
     case 'schedule':
     case 'mind':
-    // Per-agent settings page: the entry is on the roster avatar; there is no corresponding row in the sidebar.
-    case 'agentProfile':
     case 'prompt':
     case 'agentTeam':
     case 'blank':

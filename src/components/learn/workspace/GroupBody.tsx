@@ -53,7 +53,6 @@ import { GroupKnowledgeTab } from './GroupKnowledgeTab'
 import { effectiveAgentPanePct, setAgentPaneTab } from './agentPane'
 import { PaneStrip } from './PaneStrip'
 import { renderWorkspaceTabBar } from './workspaceTabBar'
-import { AgentProfileTab } from './AgentProfileTab'
 /**
  * Full body for one cell: tab bar (collapse transition), type dispatch, resident body /
  * outline / video / web layers, find bar, floating group, drop-target highlight.
@@ -238,7 +237,7 @@ export function renderGroupBody(ctx: GroupBodyCtx) {
    * Strip batches: **Settings and Agent split out** (two top-bar entries, TopbarPageEntries).
    * Top-bar and side-pane share batch and component (groupTabBar); only landing and lit entry differ.
    */
-  const strip = stripAppPages(gVisibleTabs)
+  const strip = stripAppPages(gVisibleTabs).filter((t) => !ctx.embeddedTabIds?.has(t.id))
 
   /** This cell's body layer: the tab-switch transition, find bar, and data attributes all hang on it */
   const boxProps = {
@@ -518,9 +517,6 @@ export function renderGroupBody(ctx: GroupBodyCtx) {
               boundary; the tab title comes from the title registered with the plugin.
             */
             <PluginPage pluginId={gTab.ref.pluginId} pageId={gTab.ref.pageId} />
-          ) : gTab?.ref.kind === 'agentProfile' ? (
-            /* Single-agent settings page (who it is, what it runs on; two separate datasets from the settings page's "global agent" tab) */
-            <AgentProfileTab ctx={ctx} agentId={gTab.ref.agentId} />
           ) : gTab?.ref.kind === 'prompt' ? (
             /* Built-in prompt read-only page: content shares a source with the settings list; external files go through the ordinary local md tab */
             <PromptFileView
@@ -949,7 +945,7 @@ export function renderGroupBody(ctx: GroupBodyCtx) {
             annotScope={gTabId}
             previewKey={gPreviewKey}
             previewHint={
-              dg.emptyNote ? t('这份笔记还是空的：先切到编辑模式写点东西，才有得预览') : undefined
+              dg.emptyNote ? t('This note is empty: switch to edit mode and write something to preview') : undefined
             }
             onSwitchView={(v) => {
               // Switch mode in place on the same tab (reading ↔ editing): no paired tab is

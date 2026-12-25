@@ -35,23 +35,23 @@ function formatRuntime(ms: number): string {
 
 function statusOf(session: WorkSession, live: boolean): { text: string; tone: string; dot: string } {
   if (session.status === 'running' || live) {
-    return { text: t('运行中'), tone: 'text-seal-deep', dot: 'animate-pulse bg-seal' }
+    return { text: t('Running'), tone: 'text-seal-deep', dot: 'animate-pulse bg-seal' }
   }
   if (session.status === 'error') {
-    return { text: t('出错'), tone: 'text-warn-deep', dot: 'bg-warn' }
+    return { text: t('Error'), tone: 'text-warn-deep', dot: 'bg-warn' }
   }
   if (session.status === 'paused') {
-    return { text: t('已暂停'), tone: 'text-amber-700', dot: 'bg-amber-500' }
+    return { text: t('Paused'), tone: 'text-amber-700', dot: 'bg-amber-500' }
   }
   if (session.status === 'interrupted') {
-    return { text: t('已中断'), tone: 'text-amber-700', dot: 'bg-amber-500' }
+    return { text: t('Interrupted'), tone: 'text-amber-700', dot: 'bg-amber-500' }
   }
   if (session.status === 'stopped') {
-    return { text: t('已停止'), tone: 'text-amber-700', dot: 'bg-amber-500' }
+    return { text: t('Stopped'), tone: 'text-amber-700', dot: 'bg-amber-500' }
   }
   return session.runs > 0
-    ? { text: t('已完成'), tone: 'text-ink-soft', dot: 'bg-ink-faint/45' }
-    : { text: t('空闲'), tone: 'text-ink-faint', dot: 'bg-ink-faint/45' }
+    ? { text: t('Done'), tone: 'text-ink-soft', dot: 'bg-ink-faint/45' }
+    : { text: t('Idle'), tone: 'text-ink-faint', dot: 'bg-ink-faint/45' }
 }
 
 function useNow(running: boolean): number {
@@ -213,7 +213,7 @@ export function WorkInline({
       }
       data-work-inline={session?.id ?? workRef}
       data-work-inline-name={session?.name ?? workRef}
-      title={session ? t('打开 {0} 的思维消息列表', session.name) : undefined}
+      title={session ? t('Open thinking message list for {0}', session.name) : undefined}
       onClick={() => actions?.onOpen()}
     >
       <div className="flex min-w-0 items-center gap-1.5 text-[10.5px] leading-4">
@@ -236,26 +236,26 @@ export function WorkInline({
               <span className={status.tone}>{status.text}</span>
             </>
           ) : (
-            <span className="text-amber-700">{t('未找到')}</span>
+            <span className="text-amber-700">{t('Not found')}</span>
           )}
         </span>
         {session ? (
-          <span className="shrink-0 tabular-nums text-ink-faint" title={t('累计耗时')}>
+          <span className="shrink-0 tabular-nums text-ink-faint" title={t('Elapsed')}>
             {formatRuntime(runtime)}
           </span>
         ) : null}
         {session && actions ? (
           <span className="flex shrink-0 items-center" data-work-actions>
             {running ? (
-              <ActionButton label={t('暂停')} icon={Pause} onClick={() => actions.onPause?.()} />
+              <ActionButton label={t('Pause this work')} icon={Pause} onClick={() => actions.onPause?.()} />
             ) : paused ? (
-              <ActionButton label={t('启动')} icon={Play} onClick={() => actions.onStart?.()} />
+              <ActionButton label={t('Start')} icon={Play} onClick={() => actions.onStart?.()} />
             ) : (
-              <ActionButton label={t('启动')} icon={Play} onClick={() => actions.onStart?.()} />
+              <ActionButton label={t('Start')} icon={Play} onClick={() => actions.onStart?.()} />
             )}
             {running || paused ? (
               <ActionButton
-                label={t('停止')}
+                label={t('Stop the work')}
                 icon={Square}
                 tone="danger"
                 onClick={() => actions.onStop?.()}
@@ -263,7 +263,7 @@ export function WorkInline({
             ) : null}
             {!running ? (
               <ActionButton
-                label={t('删除')}
+                label={t('Delete')}
                 icon={Trash2}
                 tone="danger"
                 onClick={() => actions.onDelete?.()}
@@ -276,7 +276,7 @@ export function WorkInline({
         <FlipLine activity={activity} />
       ) : (
         <div className="h-[17px] truncate text-ink-faint">
-          {t('未找到 work「{0}」', workRef)}
+          {t('Work “{0}” not found', workRef)}
         </div>
       )}
     </div>

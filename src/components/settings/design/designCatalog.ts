@@ -113,18 +113,18 @@ export function buildDesignItems(kind: DesignKind, query = ''): DesignItem[] {
 
 export function designKindLabel(kind: DesignKind): string {
   return {
-    doc: '文档组件',
-    'classroom-component': '课堂组件',
-    'classroom-animation': '课堂动效',
-    'classroom-sound': '课堂音效',
+    doc: 'Doc components',
+    'classroom-component': 'Classroom components',
+    'classroom-animation': 'Classroom animations',
+    'classroom-sound': 'Classroom sounds',
   }[kind]
 }
 
 export function designKindShort(kind: DesignKind): string {
   return {
-    doc: '文档',
-    'classroom-component': '组件',
-    'classroom-animation': '动效',
-    'classroom-sound': '音效',
+    doc: 'Doc',
+    'classroom-component': 'Component',
+    'classroom-animation': 'Animation',
+    'classroom-sound': 'Sound',
   }[kind]
 }

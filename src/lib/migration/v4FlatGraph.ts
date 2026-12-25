@@ -21,6 +21,7 @@
  */
 
 import type { MigrationContext, MigrationScript, MigrationStepResult } from './types'
+import { t } from '../../i18n'
 import { readV3 } from './v3Source'
 import { convertV3 } from './v3Convert'
 import { GOALS_DIR, NODES_DIR, goalDir, goalManifestPath, goalStaticManifestPath } from '../../learn/v4/paths'
@@ -108,21 +109,21 @@ async function safeReadJson<T>(ctx: MigrationContext, rel: string): Promise<T | 
 export const v4FlatGraph: MigrationScript = {
   step: 5,
   id: 'm5-v4-flat-graph',
-  title: 'V4 扁平全图底座',
-  summary: '把标题树 + 分账本的 V3 数据搬到 goals/{goalId}/{nodes}/*.json：统一 nodes/edges、UUID 单文件、按 UUID 归档资源。',
+  title: 'V4 flat graph foundation',
+  summary: 'Move V3 heading-tree + per-ledger data to goals/{goalId}/{nodes}/*.json: unified nodes/edges, one UUID file, and UUID-keyed resources.',
   changes: [
-    'docs/{目标}/{节点}/{节点}.node.json → goals/{goalId}/nodes/{nodeId}.json',
-    '嵌套 notes[] / superdocs[] / outline / exam.nodeId → 统一 edges',
-    'o: 前缀换成纯 UUID（映射记进 manifest.legacyIdMap）',
-    '分账本 edges 合并成一张边表；坐标键按 id 映射',
-    'static / images / files 与遗留产物文件搬到 UUID 目录',
+    'docs/{goal}/{node}/{node}.node.json → goals/{goalId}/nodes/{nodeId}.json',
+    'Nested notes[] / superdocs[] / outline / exam.nodeId → unified edges',
+    'o: prefixes become pure UUIDs (mapping recorded in manifest.legacyIdMap)',
+    'Per-ledger edges merged into one edge table; coordinate keys mapped by id',
+    'static / images / files and legacy artifact files moved into UUID directories',
   ],
   async migrate(ctx: MigrationContext): Promise<MigrationStepResult> {
     const modifiedFiles: string[] = []
 
     if (await hasV4Data(ctx)) {
-      ctx.log('已是 V4 数据，本步跳过')
-      return { ok: true, step: 5, modifiedFiles, details: '已有 V4 数据，跳过（幂等）' }
+      ctx.log('V4 data already exists; skipping this step')
+      return { ok: true, step: 5, modifiedFiles, details: t('V4 data already exists, skipped (idempotent)') }
     }
 
     const snapshot = await readV3({
@@ -136,12 +137,12 @@ export const v4FlatGraph: MigrationScript = {
       },
     })
     if (!snapshot.goals.length) {
-      ctx.log('没有可迁移的 V3 目标')
-      return { ok: true, step: 5, modifiedFiles, details: '没有 V3 目标，未写入任何文件' }
+      ctx.log('No V3 goals to migrate')
+      return { ok: true, step: 5, modifiedFiles, details: t('No V3 goals, no files written') }
     }
 
     const { slice, moves } = convertV3(snapshot)
-    ctx.log(`转换完成：${slice.goals.length} 个目标、${Object.keys(slice.nodes).length} 个节点、${slice.edges.length} 条边`)
+    ctx.log(`Conversion done: ${slice.goals.length} goal(s), ${Object.keys(slice.nodes).length} node(s), ${slice.edges.length} edge(s)`)
 
     // One node per file; target-level things go into the manifest. prev = null: the whole graph is new.
     const plan = diffPersistOps(null, slice)
@@ -155,7 +156,7 @@ export const v4FlatGraph: MigrationScript = {
       modifiedFiles.push(op.rel)
     }
     if (failed) {
-      return { ok: false, step: 5, modifiedFiles, error: `${failed} 个文件写入失败（磁盘只读或被占用？）` }
+      return { ok: false, step: 5, modifiedFiles, error: t('{0} files failed to write (disk read-only or occupied?)', failed) }
     }
 
     // Binary directories: move by UUID (if unmovable, keep the old directory; it doesn't affect V4 disk reads)
@@ -192,7 +193,7 @@ export const v4FlatGraph: MigrationScript = {
       if (files.filter((f) => !f.dir).length < expected) missing.push(`${goalDir(goal.id)}/${NODES_DIR}`)
     }
     if (missing.length) {
-      return { ok: false, step: 5, modifiedFiles, error: `迁移不完整：${missing.join('、')}` }
+      return { ok: false, step: 5, modifiedFiles, error: t('Incomplete migration: {0}', missing.join(', ')) }
     }
 
     const edgeCount = slice.goals.reduce((sum, g) => sum + manifestOf(slice, g.id).edges.length, 0)
@@ -200,7 +201,7 @@ export const v4FlatGraph: MigrationScript = {
       ok: true,
       step: 5,
       modifiedFiles,
-      details: `${slice.goals.length} 个目标 / ${Object.keys(slice.nodes).length} 个节点 / ${edgeCount} 条边；资源目录搬 ${moved} 个、跳过 ${skipped} 个；附属文件 ${sidecars} 份；旧 docs/ 原样保留`,
+      details: t('{0} goals / {1} nodes / {2} edges; moved {3} resource dirs, skipped {4}; {5} sidecar files; old docs/ kept as-is', slice.goals.length, Object.keys(slice.nodes).length, edgeCount, moved, skipped, sidecars),
     }
   },
 }

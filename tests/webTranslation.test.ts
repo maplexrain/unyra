@@ -143,7 +143,7 @@ describe('网页双语/划词翻译及缓存系统单元测试', () => {
       })
 
       expect(script).toContain('unyra-selection-trans-card')
-      expect(script).toContain('AI 深度翻译')
+      expect(script).toContain('AI deep translation')
       // HTML escaping check
       expect(script).toContain('&lt;script&gt;')
       expect(script).not.toContain('<script>alert(1)</script>')
@@ -156,7 +156,7 @@ describe('网页双语/划词翻译及缓存系统单元测试', () => {
         x: 100,
         y: 100,
       })
-      expect(fastScript).toContain('极速翻译')
+      expect(fastScript).toContain('Fast translation')
     })
 
     it('buildExtractBlocksScript 与 buildInsertTranslationsScript 具备交互控件与超链接占位保护及点击透传，且彻底剔除脚本杂质', () => {
@@ -236,8 +236,8 @@ describe('网页双语/划词翻译及缓存系统单元测试', () => {
   describe('非思考模式与批量并发翻译调度', () => {
     it('ReasoningEffort 包含 none 档位，且有对应的标签与提示', () => {
       expect(REASONING_EFFORTS).toContain('none')
-      expect(REASONING_LABEL.none).toBe('None')
-      expect(REASONING_HINT.none).toContain('非思考模式')
+      expect(REASONING_LABEL.none).toBe('No reasoning')
+      expect(REASONING_HINT.none).toContain('No reasoning')
     })
 
     it('translateBatch 在命中本地缓存时即刻通过 onChunkReady 分发，不延迟等待', async () => {

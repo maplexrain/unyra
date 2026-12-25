@@ -86,7 +86,7 @@ export async function deleteFileOfNode(store: LearnStore, node: NodeRecord): Pro
     }
     return true
   } catch (err) {
-    console.warn('[file] 删除节点文件失败：', fileName, err)
+    console.warn('[file] Failed to delete the node file:', fileName, err)
     return false
   }
 }

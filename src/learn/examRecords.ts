@@ -226,9 +226,9 @@ export function inputTimeline(attempt: ExamAttempt, labelOf: (questionId: string
     const when = new Date(x.updatedAt ?? x.at)
     const clock = String(when.getHours()).padStart(2, '0') + ':' + String(when.getMinutes()).padStart(2, '0') + ':' + String(when.getSeconds()).padStart(2, '0')
     return (
-      '第 ' + (i + 1) + ' 笔 · ' + labelOf(x.questionId) + ' · ' + clock +
-      (x.updatedAt ? '（连续输入，起于 ' + new Date(x.at).toTimeString().slice(0, 8) + '）' : '') +
-      (x.overtime ? ' · 超时作答' : '')
+      'Entry ' + (i + 1) + ' · ' + labelOf(x.questionId) + ' · ' + clock +
+      (x.updatedAt ? ' (continuous input, starting ' + new Date(x.at).toTimeString().slice(0, 8) + ')' : '') +
+      (x.overtime ? ' · overtime' : '')
     )
   })
 }

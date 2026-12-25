@@ -80,7 +80,7 @@ export function DocContextMenu({
           className={MENU_ITEM + ' text-ink hover:bg-line/60 cursor-pointer'}
         >
           <StickyNote size={13} className="shrink-0 text-amber-500" />
-          {t('插入笔记')}
+          {t('Insert note')}
         </button>
       </div>,
       document.body
@@ -127,7 +127,7 @@ export function DocContextMenu({
         className={MENU_ITEM + ' text-ink hover:bg-line/60'}
       >
         <Copy size={13} className="shrink-0 text-ink-soft" />
-        {t('复制')}
+        {t('Copy')}
         <span className="ml-auto pl-3 text-[10.5px] tabular-nums text-ink-faint">Ctrl+C</span>
       </button>
 
@@ -137,11 +137,11 @@ export function DocContextMenu({
         disabled={!canPaste || !located}
         onMouseDown={(e) => e.preventDefault()}
         onClick={onPaste}
-        title={located ? t('把剪贴板里的内容替换掉选中的这一段') : t('这一段没能映射回源文，粘贴没有落点')}
+        title={located ? t('Replace the selected passage with the clipboard contents') : t('This passage could not be mapped back to the source, so there is nothing to paste over')}
         className={MENU_ITEM + ' text-ink hover:bg-line/60 disabled:pointer-events-none disabled:opacity-40'}
       >
         <ClipboardPaste size={13} className="shrink-0 text-ink-soft" />
-        {t('粘贴')}
+        {t('Paste')}
       </button>
 
       <span aria-hidden="true" className="my-1 block h-px bg-line" />
@@ -152,11 +152,11 @@ export function DocContextMenu({
         disabled={!canReveal || !located}
         onMouseDown={(e) => e.preventDefault()}
         onClick={onReveal}
-        title={t('切到源码视图，并选中这段文字在源文里的位置')}
+        title={t('Switch to the source view and select this passage there')}
         className={MENU_ITEM + ' text-ink hover:bg-line/60 disabled:pointer-events-none disabled:opacity-40'}
       >
         <Code2 size={13} className="shrink-0 text-ink-soft" />
-        {t('定位源码')}
+        {t('Reveal source')}
       </button>
     </div>,
     document.body

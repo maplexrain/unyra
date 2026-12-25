@@ -181,7 +181,7 @@ export function settleTurn(io: {
       persist(compressed)
       onNoticeRef.current?.(compactLabel(compressed.summary))
     } else {
-      onNoticeRef.current?.(t('压缩失败：模型没有输出足够长的正文快照，上下文保持不变'))
+      onNoticeRef.current?.(t('Compaction failed: the model did not return a long enough body snapshot; context is unchanged'))
     }
     return
   }

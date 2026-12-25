@@ -101,8 +101,8 @@ async function fetchPage(raw: unknown): Promise<WebFetchResult> {
     }
     const contentType = res.headers.get('content-type') ?? ''
     const kind = kindOfContentType(contentType)
-    if (!res.ok) return { ok: false, error: t('这个地址回了 {0}（{1}）', res.status, res.statusText) }
-    if (kind === 'other') return { ok: false, error: t('这不是能读的网页（{0}）：只读 HTML 与纯文本', contentType) }
+    if (!res.ok) return { ok: false, error: t('The address returned {0} ({1})', res.status, res.statusText) }
+    if (kind === 'other') return { ok: false, error: t('This isn\'t a readable web page ({0}): only HTML and plain text', contentType) }
 
     const { bytes, truncated, body } = await readCapped(res)
     const text = decodeBody(body, contentType, kind)
@@ -119,8 +119,8 @@ async function fetchPage(raw: unknown): Promise<WebFetchResult> {
     }
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err)
-    if (ac.signal.aborted) return { ok: false, error: t('抓取超时（超过 {0} 秒）：这个站点太慢或连不上', Math.round(WEB_TIMEOUT_MS / 1000)) }
-    return { ok: false, error: t('抓取失败：{0}', msg) }
+    if (ac.signal.aborted) return { ok: false, error: t('Fetching timed out (over {0} s): the site is too slow or unreachable', Math.round(WEB_TIMEOUT_MS / 1000)) }
+    return { ok: false, error: t('Fetching failed: {0}', msg) }
   } finally {
     clearTimeout(timer)
   }
@@ -219,7 +219,7 @@ async function fetchBinary(raw: unknown): Promise<WebBinaryFetchResult> {
     if (shouldRetryWithAlt(res.status)) {
       res = await attempt(url, 'firefox', ac.signal).catch(() => res)
     }
-    if (!res.ok) return { ok: false, error: t('这个地址回了 {0}（{1}）', res.status, res.statusText) }
+    if (!res.ok) return { ok: false, error: t('The address returned {0} ({1})', res.status, res.statusText) }
 
     // Count while reading, stop on the spot over the cap — 32MB matches the resource library per-file basis; anything larger should not enter this channel
     const reader = res.body?.getReader()
@@ -247,7 +247,7 @@ async function fetchBinary(raw: unknown): Promise<WebBinaryFetchResult> {
       chunks.push(over ? buf.subarray(0, BINARY_MAX_BYTES) : buf)
       bytes = Math.min(buf.byteLength, BINARY_MAX_BYTES)
     }
-    if (over) return { ok: false, error: t('抓取的内容超过 {0}MB 上限', Math.round(BINARY_MAX_BYTES / 1024 / 1024)) }
+    if (over) return { ok: false, error: t('The fetched content is over the {0} MB limit', Math.round(BINARY_MAX_BYTES / 1024 / 1024)) }
 
     const body = new Uint8Array(bytes)
     let at = 0
@@ -267,7 +267,7 @@ async function fetchBinary(raw: unknown): Promise<WebBinaryFetchResult> {
     } catch {
       base64 = ''
     }
-    if (!base64) return { ok: false, error: t('内容字节编码失败') }
+    if (!base64) return { ok: false, error: t('Failed to encode the fetched bytes') }
 
     return {
       ok: true,
@@ -281,8 +281,8 @@ async function fetchBinary(raw: unknown): Promise<WebBinaryFetchResult> {
     }
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err)
-    if (ac.signal.aborted) return { ok: false, error: t('抓取超时（超过 {0} 秒）：这个站点太慢或连不上', Math.round(WEB_TIMEOUT_MS / 1000)) }
-    return { ok: false, error: t('抓取失败：{0}', msg) }
+    if (ac.signal.aborted) return { ok: false, error: t('Fetching timed out (over {0} s): the site is too slow or unreachable', Math.round(WEB_TIMEOUT_MS / 1000)) }
+    return { ok: false, error: t('Fetching failed: {0}', msg) }
   } finally {
     clearTimeout(timer)
   }

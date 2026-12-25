@@ -7,14 +7,15 @@
  * layout assembly.
  */
 import { BRAND_MARK_SVG } from './brandMark'
+import { t } from '../i18n'
 
-export function getMobileHtml(serverName = '归一 Unyra'): string {
+export function getMobileHtml(serverName = t('Unyra')): string {
   return `<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-  <title>${serverName} · 局域网互联传输</title>
+  <title>${serverName} · ${t('LAN file transfer')}</title>
   <style>
     :root {
       --bg: #0f172a;
@@ -354,12 +355,12 @@ export function getMobileHtml(serverName = '归一 Unyra'): string {
 <body>
   <header>
     <div class="brand">
-      <div class="logo-icon" role="img" aria-label="归一 Unyra">${BRAND_MARK_SVG}</div>
-      <div class="brand-title">${serverName} 传输</div>
+      <div class="logo-icon" role="img" aria-label="${t('Unyra')}">${BRAND_MARK_SVG}</div>
+      <div class="brand-title">${serverName} ${t('Transfer')}</div>
     </div>
     <div class="status-badge">
       <div id="statusDot" class="status-dot"></div>
-      <span id="statusText">连接中...</span>
+      <span id="statusText">${t('Connecting...')}</span>
     </div>
   </header>
 
@@ -375,27 +376,27 @@ export function getMobileHtml(serverName = '归一 Unyra'): string {
           </svg>
         </div>
       </div>
-      <h3 class="idle-title">暂未收到服务端资源请求</h3>
-      <p class="idle-desc">设备已与电脑成功连接。<br>需要等服务端发送资源请求才能上传文件。</p>
+      <h3 class="idle-title">${t('No resource request from the desktop yet')}</h3>
+      <p class="idle-desc">${t('Connected to the desktop.<br>Wait for a resource request before uploading files.')}</p>
     </div>
 
     <!-- 收到请求时的上传操作视图 -->
     <div class="request-view" id="requestView">
       <div class="req-header-badge">
-        <span>⚡ 资源请求</span>
+        <span>⚡ ${t('Resource request')}</span>
       </div>
-      <h3 class="req-title">电脑端请求上传文件</h3>
-      <div class="prompt-box" id="intentPrompt">请拍摄或选取文件</div>
+      <h3 class="req-title">${t('The desktop requests a file upload')}</h3>
+      <div class="prompt-box" id="intentPrompt">${t('Take a photo or pick a file')}</div>
 
       <div class="action-group" id="actionGroup">
-        <button class="btn btn-primary" id="btnIntentCamera">📷 拍照 / 相册</button>
-        <button class="btn" id="btnIntentFile">📁 选择文件</button>
-        <button class="btn btn-danger" id="btnIntentReject">暂不上传</button>
+        <button class="btn btn-primary" id="btnIntentCamera">📷 ${t('Camera / Photos')}</button>
+        <button class="btn" id="btnIntentFile">📁 ${t('Choose file')}</button>
+        <button class="btn btn-danger" id="btnIntentReject">${t('Skip upload')}</button>
       </div>
 
       <div class="progress-box" id="progressBox">
         <div class="progress-info">
-          <span id="progressName">准备上传...</span>
+          <span id="progressName">${t('Preparing upload...')}</span>
           <span id="progressPercent">0%</span>
         </div>
         <div class="progress-bar-bg">
@@ -407,8 +408,8 @@ export function getMobileHtml(serverName = '归一 Unyra'): string {
 
   <div class="history-card" id="historyCard">
     <div class="history-title">
-      <span>传输记录</span>
-      <span id="historyCount">0 项</span>
+      <span>${t('Transfer history')}</span>
+      <span id="historyCount">0 items</span>
     </div>
     <ul class="history-list" id="historyList">
     </ul>
@@ -428,12 +429,12 @@ export function getMobileHtml(serverName = '归一 Unyra'): string {
 
       function getDeviceName() {
         const ua = navigator.userAgent;
-        if (/iPhone/i.test(ua)) return 'iPhone 手机';
-        if (/iPad/i.test(ua)) return 'iPad 平板';
-        if (/Android/i.test(ua)) return 'Android 移动设备';
-        if (/Mac/i.test(ua)) return 'Mac 电脑';
-        if (/Windows/i.test(ua)) return 'Windows 电脑';
-        return '移动设备';
+        if (/iPhone/i.test(ua)) return ${JSON.stringify(t('iPhone phone'))};
+        if (/iPad/i.test(ua)) return ${JSON.stringify(t('iPad tablet'))};
+        if (/Android/i.test(ua)) return ${JSON.stringify(t('Android mobile device'))};
+        if (/Mac/i.test(ua)) return ${JSON.stringify(t('Mac computer'))};
+        if (/Windows/i.test(ua)) return ${JSON.stringify(t('Windows computer'))};
+        return ${JSON.stringify(t('Mobile device'))};
       }
 
       const statusDot = document.getElementById('statusDot');
@@ -462,10 +463,10 @@ export function getMobileHtml(serverName = '归一 Unyra'): string {
       function updateStatus(online) {
         if (online) {
           statusDot.className = 'status-dot online';
-          statusText.textContent = '已连接电脑';
+          statusText.textContent = ${JSON.stringify(t('Connected to the desktop'))};
         } else {
           statusDot.className = 'status-dot offline';
-          statusText.textContent = '连接中断，重连中...';
+          statusText.textContent = ${JSON.stringify(t('Disconnected; reconnecting...'))};
         }
       }
 
@@ -477,7 +478,7 @@ export function getMobileHtml(serverName = '归一 Unyra'): string {
 
       function showRequest(req) {
         currentIntent = req;
-        intentPrompt.textContent = req.prompt || '电脑端请求您上传一份文件';
+        intentPrompt.textContent = req.prompt || ${JSON.stringify(t('The desktop asked you to upload a file'))};
 
         if (req.accept) {
           intentFileInput.accept = req.accept;
@@ -553,7 +554,7 @@ export function getMobileHtml(serverName = '归一 Unyra'): string {
           ws.send(JSON.stringify({
             type: 'intent_rejected',
             requestId: currentIntent.requestId,
-            reason: '用户在移动端取消了上传'
+            reason: ${JSON.stringify(t('The mobile user canceled the upload'))}
           }));
         }
         showIdle();
@@ -596,7 +597,7 @@ export function getMobileHtml(serverName = '归一 Unyra'): string {
 
       function renderHistory() {
         if (!historyCard) return;
-        historyCount.textContent = historyItems.length + ' 项';
+        historyCount.textContent = historyItems.length + ' items';
         if (historyItems.length === 0) {
           historyCard.style.display = 'none';
           historyList.innerHTML = '';
@@ -606,7 +607,7 @@ export function getMobileHtml(serverName = '归一 Unyra'): string {
         historyList.innerHTML = historyItems.map(function(item) {
           const time = new Date(item.uploadTime || Date.now()).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
           return '<li class="history-item">' +
-            '<div class="history-item-name">' + (item.name || '未命名') + '</div>' +
+            '<div class="history-item-name">' + (item.name || ${JSON.stringify(t('Untitled'))}) + '</div>' +
             '<div class="history-item-meta">' + formatSize(item.size || 0) + ' · ' + time + '</div>' +
           '</li>';
         }).join('');
@@ -629,7 +630,7 @@ export function getMobileHtml(serverName = '归一 Unyra'): string {
           index++;
 
           progressBox.classList.add('show');
-          progressName.textContent = '正在上传：' + file.name;
+          progressName.textContent = 'Uploading: ' + file.name;
           progressPercent.textContent = '0%';
           progressBar.style.width = '0%';
 
@@ -660,18 +661,18 @@ export function getMobileHtml(serverName = '归一 Unyra'): string {
                   addHistory(res.file);
                 }
               } catch (e) {}
-              progressPercent.textContent = '100% 完成';
+              progressPercent.textContent = ${JSON.stringify(t('100% done'))};
               progressBar.style.width = '100%';
               next();
             } else {
-              alert('上传失败，状态码：' + xhr.status);
+              alert('Upload failed: status ' + xhr.status);
               progressBox.classList.remove('show');
               showIdle();
             }
           };
 
           xhr.onerror = function() {
-            alert('上传遇到网络错误');
+            alert(${JSON.stringify(t('Upload failed with a network error'))});
             progressBox.classList.remove('show');
             showIdle();
           };

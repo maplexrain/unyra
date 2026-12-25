@@ -26,7 +26,7 @@ export const SEARCH_ENGINES: SearchEngine[] = [
   {
     id: 'google',
     name: 'Google',
-    desc: '全球探索与学术',
+    desc: 'Global search and academia',
     homeUrl: 'https://www.google.com',
     searchUrl: (q) => `https://www.google.com/search?q=${encodeURIComponent(q)}`,
     badgeColor: '#4285F4',
@@ -54,7 +54,7 @@ export const SEARCH_ENGINES: SearchEngine[] = [
   {
     id: 'bing',
     name: 'Bing',
-    desc: '微软必应智能搜索',
+    desc: 'Microsoft Bing smart search',
     homeUrl: 'https://www.bing.com',
     searchUrl: (q) => `https://www.bing.com/search?q=${encodeURIComponent(q)}`,
     badgeColor: '#008373',
@@ -69,8 +69,8 @@ export const SEARCH_ENGINES: SearchEngine[] = [
   },
   {
     id: 'baidu',
-    name: '百度',
-    desc: '中文资讯与检索',
+    name: 'Baidu',
+    desc: 'Chinese news and search',
     homeUrl: 'https://www.baidu.com',
     searchUrl: (q) => `https://www.baidu.com/s?wd=${encodeURIComponent(q)}`,
     badgeColor: '#2932E1',
@@ -83,7 +83,7 @@ export const SEARCH_ENGINES: SearchEngine[] = [
   {
     id: 'duckduckgo',
     name: 'DuckDuckGo',
-    desc: '注重隐私的安全搜索',
+    desc: 'Privacy-focused search',
     homeUrl: 'https://duckduckgo.com',
     searchUrl: (q) => `https://duckduckgo.com/?q=${encodeURIComponent(q)}`,
     badgeColor: '#DE5833',
@@ -102,7 +102,7 @@ export const SEARCH_ENGINES: SearchEngine[] = [
   {
     id: 'github',
     name: 'GitHub',
-    desc: '开源技术与代码仓库',
+    desc: 'Open-source code and repositories',
     homeUrl: 'https://github.com',
     searchUrl: (q) => `https://github.com/search?q=${encodeURIComponent(q)}`,
     badgeColor: '#24292F',
@@ -118,8 +118,8 @@ export const SEARCH_ENGINES: SearchEngine[] = [
   },
   {
     id: 'wikipedia',
-    name: '维基百科',
-    desc: '多语言自由知识宝库',
+    name: 'Wikipedia',
+    desc: 'Free multilingual knowledge base',
     homeUrl: 'https://zh.wikipedia.org',
     searchUrl: (q) => `https://zh.wikipedia.org/w/index.php?search=${encodeURIComponent(q)}`,
     badgeColor: '#636466',
@@ -132,7 +132,7 @@ export const SEARCH_ENGINES: SearchEngine[] = [
   {
     id: 'arxiv',
     name: 'arXiv',
-    desc: '前沿科学与AI预印论文',
+    desc: 'Frontier science and AI preprints',
     homeUrl: 'https://arxiv.org',
     searchUrl: (q) => `https://arxiv.org/search/?query=${encodeURIComponent(q)}&searchtype=all`,
     badgeColor: '#B31B1B',
@@ -149,7 +149,7 @@ export const SEARCH_ENGINES: SearchEngine[] = [
   {
     id: 'deepl',
     name: 'DeepL',
-    desc: '高质精准学术机器翻译',
+    desc: 'High-quality academic machine translation',
     homeUrl: 'https://www.deepl.com/translator',
     searchUrl: (q) => `https://www.deepl.com/translator#zh/en/${encodeURIComponent(q)}`,
     badgeColor: '#0F2B46',
@@ -231,10 +231,10 @@ export default function BlankWebPage({
         </div>
 
         <h1 className="mt-4 text-[21px] font-semibold tracking-tight text-ink-strong">
-          {t('探索互联网')}
+          {t('Explore the web')}
         </h1>
         <p className="mt-1 text-[12.5px] text-ink-soft">
-          {t('输入网址直接直达，或点击快捷入口快速开启学术与知识探索')}
+          {t('Enter a URL directly or use shortcuts for academic and knowledge exploration')}
         </p>
 
         {/* Main search input */}
@@ -245,7 +245,7 @@ export default function BlankWebPage({
               <button
                 type="button"
                 onClick={() => setEngineMenuOpen((v) => !v)}
-                title={t('切换搜索引擎（当前：{0}）', currentEngine.name)}
+                title={t('Switch search engine (current: {0})', currentEngine.name)}
                 className="flex items-center gap-1.5 rounded-l-2xl border-r border-line/70 px-3 py-2.5 text-[12px] font-medium text-ink transition hover:bg-line/40"
               >
                 <span className="shrink-0">{currentEngine.icon}</span>
@@ -262,7 +262,7 @@ export default function BlankWebPage({
                   className="absolute left-0 top-full z-30 mt-1.5 w-48 rounded-xl border border-line-strong/60 bg-card p-1 shadow-[0_12px_28px_rgba(31,27,23,0.22)]"
                 >
                   <div className="px-2 py-1 text-[10.5px] font-medium text-ink-faint">
-                    {t('选择搜索引擎')}
+                    {t('Choose search engine')}
                   </div>
                   {SEARCH_ENGINES.slice(0, 4).map((eng) => (
                     <button
@@ -301,7 +301,7 @@ export default function BlankWebPage({
                     handleSubmit()
                   }
                 }}
-                placeholder={t('在 {0} 中搜索，或输入网址回车直达…', currentEngine.name)}
+                placeholder={t('Search with {0}, or enter a URL and press Enter…', currentEngine.name)}
                 className="w-full bg-transparent px-2.5 py-2.5 text-[13.5px] text-ink outline-none placeholder:text-ink-faint"
               />
             </div>
@@ -312,7 +312,7 @@ export default function BlankWebPage({
                 type="button"
                 onClick={() => handleSubmit()}
                 disabled={!query.trim()}
-                title={t('开始搜索（Enter）')}
+                title={t('Search (Enter)')}
                 className="flex h-8 w-8 items-center justify-center rounded-xl bg-ink text-paper shadow-xs transition hover:bg-ink-strong disabled:pointer-events-none disabled:opacity-30"
               >
                 <ArrowUp size={15} />
@@ -324,9 +324,9 @@ export default function BlankWebPage({
         {/* Quick-jump matrix for search engines and academic/code sources */}
         <div className="mt-8 w-full">
           <div className="flex items-center justify-between px-1 text-[11px] font-medium text-ink-faint">
-            <span>{t('快捷入口 & 常用检索')}</span>
+            <span>{t('Shortcuts & frequent searches')}</span>
             <span className="text-[10px] text-ink-faint/80">
-              {query.trim() ? t('点击卡片以该引擎搜索“{0}”', query.trim()) : t('点击直接直达官方主页')}
+              {query.trim() ? t('Click to search "{0}" with this engine', query.trim()) : t('Click to open the official site')}
             </span>
           </div>
 
@@ -338,8 +338,8 @@ export default function BlankWebPage({
                 onClick={() => handleDialClick(engine)}
                 title={
                   query.trim()
-                    ? t('使用 {0} 搜索：{1}', engine.name, query.trim())
-                    : t('打开 {0} 首页', engine.name)
+                    ? t('Search {1} with {0}', engine.name, query.trim())
+                    : t('Open {0} home', engine.name)
                 }
                 className="group flex items-center gap-2.5 rounded-xl border border-line/60 bg-paper/40 p-2.5 text-left transition-all hover:-translate-y-0.5 hover:border-seal/40 hover:bg-paper hover:shadow-xs active:translate-y-0"
               >
@@ -364,7 +364,7 @@ export default function BlankWebPage({
           <div className="mt-7 w-full border-t border-line/60 pt-5">
             <div className="flex items-center gap-1.5 px-1 text-[11px] font-medium text-ink-faint">
               <Clock size={12} />
-              <span>{t('最近访问')}</span>
+              <span>{t('Recently visited')}</span>
             </div>
             <div className="mt-2 flex flex-wrap gap-2">
               {recentHistories.map((item) => (
@@ -398,11 +398,11 @@ export default function BlankWebPage({
 
         {/* Bottom shortcut hints */}
         <div className="mt-9 flex items-center justify-center gap-5 text-[11px] text-ink-faint">
-          <span>{t('Ctrl + L 聚焦顶部地址栏')}</span>
+          <span>{t('Ctrl + L focuses the address bar')}</span>
           <span className="text-line-strong">·</span>
-          <span>{t('输入网址直接回车')}</span>
+          <span>{t('Enter URL and press Enter')}</span>
           <span className="text-line-strong">·</span>
-          <span>{t('快捷卡片即点即搜')}</span>
+          <span>{t('Click a shortcut card to search')}</span>
         </div>
       </div>
     </div>

@@ -84,7 +84,7 @@ function fileNameOf(doc: AttemptDoc, ordinal: number): string {
     .replace(/\s+/g, ' ')
     .replace(/[. ]+$/g, '')
     .slice(0, 64)
-  return t('{0}-第{1}次作答.html', stem || t('未命名试卷'), ordinal)
+  return t('{0}-attempt-{1}.html', stem || t('Untitled exam'), ordinal)
 }
 
 /** Write the document tree's HTML to the file pointed to by the node URL (failure only warns: node data is already readable, the on-disk file can be rewritten) */
@@ -92,14 +92,14 @@ export async function writeAttemptHtml(store: LearnStore, node: NodeRecord<'file
   const dir = goalFilesDir(store, node.goalId)
   const name = node.data.url.replace(/^@files\//i, '')
   if (!dir || !/^@files\//i.test(node.data.url)) {
-    console.warn('[exam] 作答记录不在目标 files 区，跳过落盘：', node.data.url)
+    console.warn('[exam] Attempt record is outside the target files area; skipping disk write:', node.data.url)
     return false
   }
   const html = attemptDocToHtml(doc)
   const bytes = new TextEncoder().encode(html)
   const ok = await writeUserBinary(`${dir}/${name}`, arrayBufferToDataUrl(bytes, 'text/html'))
   if (!ok) {
-    console.warn('[exam] 作答记录写入失败：', `${dir}/${name}`)
+    console.warn('[exam] Failed to write attempt record:', `${dir}/${name}`)
     return false
   }
   const manifest = await readGoalFilesManifest(store, node.goalId)
@@ -144,14 +144,14 @@ export function saveAttemptDocInStore(
     attemptId: doc.attemptId,
     attemptDoc: doc,
   }
-  const title = t('{0} · 第{1}次作答', doc.title, ordinal)
+  const title = t('{0} · Attempt {1}', doc.title, ordinal)
 
   if (existing) {
     const res = updateNode(sliceOf(store), id, { data: payload, title })
     if (!res.ok) return { ok: false, error: res.error }
     const next = applyGraph(store, res.state)
     const node = next.nodes[id]
-    return node ? { ok: true, store: next, node: node as NodeRecord<'file'> } : { ok: false, error: '作答节点写入后丢失' }
+    return node ? { ok: true, store: next, node: node as NodeRecord<'file'> } : { ok: false, error: 'Attempt record was lost after being written' }
   }
 
   const input: CreateNodeInput = {

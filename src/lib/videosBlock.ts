@@ -79,14 +79,14 @@ export function cleanVideoNodeUuid(raw: string): string {
 export function cleanRangeText(raw: string): string {
   let s = (raw ?? '').trim()
   s = s.replace(/^\{\{\s*|\s*\}\}$/g, '').replace(/^\{\s*|\s*\}$/g, '')
-  s = s.replace(/^(?:range|ranges|episodes|选集|范围)\s*[:：]\s*/i, '')
+  s = s.replace(/^(?:range|ranges|episodes|selection)\s*[:：]\s*/i, '')
   return s.trim()
 }
 
 function isRangeOnly(str: string): boolean {
   const s = cleanRangeText(str).toLowerCase()
   if (!s || s === 'all' || s === '*') return true
-  return /^[pp\d\s,~至到\-;；，]+$/i.test(s)
+  return /^[pp\d\s,~\-;；]+$/i.test(s)
 }
 
 /**
@@ -102,7 +102,7 @@ export function parseEpisodeRange(rangeText: string): number[] | 'all' {
 
   for (const token of tokens) {
     // Match range expressions such as 1-20, 1~20, 1 to 20, 1 through 20, P1-P20
-    const rangeMatch = token.match(/^[Pp]?(\d+)\s*[-~至到]\s*[Pp]?(\d+)$/)
+    const rangeMatch = token.match(/^[Pp]?(\d+)\s*[-~]\s*[Pp]?(\d+)$/)
     if (rangeMatch) {
       const start = parseInt(rangeMatch[1], 10)
       const end = parseInt(rangeMatch[2], 10)
@@ -175,7 +175,7 @@ export function videosBlock(source: string, ctx: FenceRenderContext): string {
     `<circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>` +
     `<path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path>` +
     `</svg>` +
-    `<span>${ctx.escape(t('正在加载视频选集链路…'))}</span>` +
+    `<span>${ctx.escape(t('Loading video episode chain…'))}</span>` +
     `</div>` +
     `</div>`
   )
@@ -225,7 +225,7 @@ export function hydrateVideos(root: HTMLElement): () => void {
           block.innerHTML =
             `<div class="flex items-center gap-2 text-xs text-ink-faint">` +
             `<svg class="w-4 h-4 text-ink-faint shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor"><circle cx="12" cy="12" r="10" stroke-width="1.5"/><path stroke-width="1.5" d="m15 9-6 6m0-6 6 6"/></svg>` +
-            `<span>${t('未找到绑定的视频资源或该视频暂无选集（节点：{0}）', (videoNodeUuid || '自动匹配').slice(0, 8))}</span>` +
+            `<span>${t('No bound video resource or no episodes (node: {0})', (videoNodeUuid || 'auto-matched').slice(0, 8))}</span>` +
             `</div>`
           return
         }
@@ -239,8 +239,8 @@ export function hydrateVideos(root: HTMLElement): () => void {
         if (!matched.length) {
           block.innerHTML =
             `<div class="flex flex-col gap-1 text-xs text-ink-soft">` +
-            `<div class="font-medium text-ink">${t('视频：{0}', data.videoTitle)}</div>` +
-            `<div class="text-[11px] text-ink-faint">${t('范围「{0}」未匹配到有效选集（该视频共 {1} 集）', rangeText || '全部', allEpisodes.length)}</div>` +
+            `<div class="font-medium text-ink">${t('Video: {0}', data.videoTitle)}</div>` +
+            `<div class="text-[11px] text-ink-faint">${t('Range "{0}" matched no valid episode (video has {1} episodes)', rangeText || 'all', allEpisodes.length)}</div>` +
             `</div>`
           return
         }
@@ -255,7 +255,7 @@ export function hydrateVideos(root: HTMLElement): () => void {
           `<span class="truncate text-xs font-semibold text-ink" title="${data.videoTitle}">${data.videoTitle}</span>` +
           `</div>` +
           `<span class="shrink-0 rounded bg-line/60 px-1.5 py-0.5 text-[10px] font-medium text-ink-soft">` +
-          `${t('包含 {0} 讲', matched.length)}` +
+          `${t('{0} lectures', matched.length)}` +
           `</span>` +
           `</div>`
 
@@ -268,7 +268,7 @@ export function hydrateVideos(root: HTMLElement): () => void {
           btn.type = 'button'
           btn.className =
             'group flex items-center gap-2 rounded-lg border border-line/60 bg-surface/80 px-2.5 py-1.5 text-left text-xs text-ink transition hover:border-seal/50 hover:bg-seal/[0.07] hover:text-seal-deep cursor-pointer'
-          btn.title = t('点击播放：{0}', ep.title)
+          btn.title = t('Click to play: {0}', ep.title)
 
           const badge = document.createElement('span')
           badge.className =
@@ -317,7 +317,7 @@ export function hydrateVideos(root: HTMLElement): () => void {
             return res
           })
           .catch((err) => {
-            console.warn('[videosBlock] 加载选集失败', err)
+            console.warn('[videosBlock] Failed to load episode list:', err)
             videoDataCache.set(videoNodeUuid, { data: null, at: Date.now() })
             return null
           })

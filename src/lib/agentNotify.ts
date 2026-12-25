@@ -32,10 +32,10 @@ export interface AgentNotifySettings {
 export const AGENT_NOTIFY_PRESETS: AgentNotifyPreset[] = ['pulse', 'chime', 'soft', 'bell', 'custom']
 
 export const AGENT_NOTIFY_LABEL: Record<Exclude<AgentNotifyPreset, 'custom'>, string> = {
-  pulse: '清铃',
-  chime: '风铃',
-  soft: '柔和',
-  bell: '钟声',
+  pulse: 'Bright',
+  chime: 'Chime',
+  soft: 'Soft',
+  bell: 'Bell',
 }
 
 export const DEFAULT_AGENT_NOTIFY: AgentNotifySettings = {

@@ -16,12 +16,21 @@ import type { LearnStore } from './types'
 import { renameGoalInStore } from './v4/storeOps'
 import { cleanTitle, GOAL_TITLE_MAX_CHARS, generateGoalTitle } from './title'
 
-/** Placeholder goal names: empty string, bare "New goal", and default numbering "New goal [n] / (n)" */
+/**
+ * Placeholder goal titles: empty string, a bare placeholder, and default numbering
+ * "Name [n] / （n）". Only the English defaults are recognized; legacy Chinese default
+ * names (`新目标`, `未命名目标`, `新目标 [n]`) are intentionally no longer treated as
+ * placeholders — approved breaking change.
+ */
+const PLACEHOLDER_BARE = ['New goal', 'Untitled goal', 'Untitled']
+const PLACEHOLDER_NUMBERED =
+  /^(?:New goal|Untitled goal|Untitled)\s*[\[(（]\s*\d+\s*[\])）]$/
+
 export function isUntitledGoalTitle(title: string | undefined | null): boolean {
   const text = (title ?? '').trim()
   if (!text) return true
-  if (text === '新目标') return true
-  return /^新目标\s*[\[(（]\s*\d+\s*[\])）]$/.test(text)
+  if (PLACEHOLDER_BARE.includes(text)) return true
+  return PLACEHOLDER_NUMBERED.test(text)
 }
 
 /** Fallback when the model is unavailable: tidy the first message into one line of at most 40 chars */

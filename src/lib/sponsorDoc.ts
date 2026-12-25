@@ -9,6 +9,7 @@
  */
 
 import defaultSponsorsMarkdown from '../../docs/sponsors.md?raw'
+import { t } from '../i18n'
 import { native } from './native'
 
 /** Authoritative fetch locations for the sponsors list in the remote repo (primary + mirror) */
@@ -37,7 +38,7 @@ export function isValidSponsorMarkdown(text: unknown): boolean {
   const trimmed = text.trim()
   return (
     trimmed.length > 20 &&
-    (trimmed.includes('赞助者名单') || trimmed.includes('赞助者') || trimmed.includes('特别致谢'))
+    (trimmed.includes('Sponsors') || trimmed.includes('Sponsor') || trimmed.includes('Acknowledgements'))
   )
 }
 
@@ -129,7 +130,7 @@ export async function fetchLatestSponsorsMarkdown(customUrls?: string[]): Promis
     ok: false,
     content: fallback,
     fromRemote: false,
-    error: '远程拉取失败，已使用本地缓存',
+    error: t('Remote fetch failed; showing the local cache'),
   }
 }
 
@@ -166,11 +167,11 @@ export function parseSponsorsMarkdown(md: string): SponsorItem[] {
       const rawCells = trimmed.replace(/^\||\|$/g, '').split('|').map((c) => c.trim())
       if (rawCells.length >= 2) {
         // Check whether this is the header row
-        if (rawCells.some((c) => c.includes('赞助') || c.includes('特别致谢') || c.includes('姓名'))) {
+        if (rawCells.some((c) => c.includes('Sponsor') || c.includes('Acknowledgements') || c.includes('Name'))) {
           tableStarted = true
-          const idxName = rawCells.findIndex((c) => c.includes('赞助') || c.includes('名') || c.includes('称呼'))
-          const idxChan = rawCells.findIndex((c) => c.includes('渠道') || c.includes('平台') || c.includes('方式'))
-          const idxDate = rawCells.findIndex((c) => c.includes('日') || c.includes('时间'))
+          const idxName = rawCells.findIndex((c) => c.includes('Sponsor') || c.includes('Name') || c.includes('Nickname'))
+          const idxChan = rawCells.findIndex((c) => c.includes('Channel') || c.includes('Platform') || c.includes('Method'))
+          const idxDate = rawCells.findIndex((c) => c.includes('Date') || c.includes('Time'))
           if (idxName !== -1) nameCol = idxName
           if (idxChan !== -1) channelCol = idxChan
           if (idxDate !== -1) dateCol = idxDate
@@ -187,7 +188,7 @@ export function parseSponsorsMarkdown(md: string): SponsorItem[] {
             (val || '').replace(/^\*+|\*+$/g, '').replace(/\[(.*?)\]\(.*?\)/g, '$1').trim()
           const name = clean(rawCells[nameCol])
           if (!name) continue
-          const channel = clean(rawCells[channelCol]) || '微信赞赏'
+          const channel = clean(rawCells[channelCol]) || 'WeChat Appreciation'
           const date = clean(rawCells[dateCol]) || ''
           items.push({ name, channel, date })
         }

@@ -77,11 +77,12 @@ describe('StructureCanvas 节点宇宙 UI 优化测试', () => {
 
     // 3. File group expanded by default: exam, open book, superdoc, class, Markdown, TXT, Tex, Word
     const subItems = Array.from(palette?.querySelectorAll('[data-palette-sub="file"] [data-palette-kind]') ?? [])
+    // data-palette-label carries the English source label (visible text goes through t())
     expect(subItems.map((item) => item.getAttribute('data-palette-label'))).toEqual([
-      '试卷',
-      '开卷考试',
-      '超级文档',
-      '课堂',
+      'Exam',
+      'Open-book exam',
+      'Super document',
+      'Classroom',
       'Markdown',
       'TXT',
       'Tex',

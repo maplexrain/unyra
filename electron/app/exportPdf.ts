@@ -32,14 +32,14 @@ export function saveFilters(raw: unknown): Electron.FileFilter[] | null {
   const out: Electron.FileFilter[] = []
   for (const item of raw) {
     const f = item as { name?: unknown; extensions?: unknown } | null
-    const name = typeof f?.name === 'string' && f.name.trim() ? f.name.trim() : t('文件')
+    const name = typeof f?.name === 'string' && f.name.trim() ? f.name.trim() : t('File')
     const extensions = Array.isArray(f?.extensions)
       ? f.extensions.map((x) => String(x).replace(/[^a-z0-9]/gi, '')).filter(Boolean)
       : []
     if (extensions.length) out.push({ name, extensions })
   }
   if (!out.length) return null
-  out.push({ name: t('全部文件'), extensions: ['*'] })
+  out.push({ name: t('All files'), extensions: ['*'] })
   return out
 }
 
@@ -62,7 +62,7 @@ export function pdfFooter(): string {
     'color:#9a9186;display:flex;justify-content:space-between;">' +
     '<span class="title"></span>' +
     '<span>' +
-    t('第 <span class="pageNumber"></span> / 共 <span class="totalPages"></span> 页') +
+    t('Page <span class="pageNumber"></span> of <span class="totalPages"></span>') +
     '</span>' +
     '</div>'
   )

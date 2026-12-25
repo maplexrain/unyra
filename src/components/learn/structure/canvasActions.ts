@@ -188,7 +188,7 @@ export function useCanvasActions({
   const removeNode = useCallback(
     (uuid: string) => {
       if (!onDeleteNode) {
-        onToast?.(t('这个画布没有接入删除通道'))
+        onToast?.(t('This canvas has no delete channel'))
         return
       }
       // A node has no 'root' identity: deleting one card deletes only that node, never the goal along with it; goal deletion goes through the explicit goal entry.
@@ -223,7 +223,7 @@ export function useCanvasActions({
         return
       }
       if (card.kind === 'group') {
-        onToast?.(t('归纳节点没有自己的页签：点其中一行打开对应的节点'))
+        onToast?.(t('Summary nodes have no tab of their own: click a row to open that node'))
         return
       }
       const rec = getNode(store, card.uuid)
@@ -232,7 +232,7 @@ export function useCanvasActions({
       const docHost = findUpstreamDoc(store, card.uuid) ?? (host?.kind === 'doc' ? host : null)
       // The tab shape of loose entities (super doc / paper) depends on the host; give a direction line first.
       if (rec && (rec.kind === 'superdoc' || rec.kind === 'exam') && !docHost) {
-        onToast?.(t('这份{0}还没绑到文档上：拖线连到某张文档卡（或把它拖到文档卡上）之后就能打开', card.kind === 'exam' ? t('试卷') : t('超级文档')))
+        onToast?.(t('This {0} is not linked to a document: connect it to a document card (or drag it onto one) to open', card.kind === 'exam' ? t('Exam') : t('Super document')))
         return
       }
       if (card.kind === 'superdoc' && rec && docHost) {
@@ -252,21 +252,21 @@ export function useCanvasActions({
         }
         const bound = getNodeOfKind(store, card.uuid, 'video')?.data.videoId ?? null
         if (bound && onOpenVideo) onOpenVideo(bound)
-        else onToast?.(t('这张视频卡还没有绑定视频'))
+        else onToast?.(t('This video card has no video bound yet'))
         return
       }
       if (card.kind === 'directory') {
         // Directory cards have no openable tab: those with a path expand (the tree is its body), those without point to settings.
         if (card.project?.path) toggleProjRoot(card.uuid)
-        else onToast?.(t('这枚目录节点还没有设置路径：右键卡片 →「设置路径」'))
+        else onToast?.(t('This directory node has no path: right-click the card → "Set path"'))
         return
       }
       if (card.kind === 'file' || card.kind === 'web') {
         if (onOpenFileNode) onOpenFileNode(card.uuid)
-        else onToast?.(t('无法打开文件节点'))
+        else onToast?.(t('Could not open file node'))
         return
       }
-      onToast?.(t('大纲节点就在这张画布上，没有另一份页签'))
+      onToast?.(t('Outline nodes live on this canvas and have no separate tab'))
     },
     [docs, onToast, onOpenVideo, onOpenVideoNode, onOpenFileNode, onOpenClassroom, store, toggleProjRoot],
   )
@@ -363,7 +363,7 @@ export function useCanvasActions({
       const world = toWorld(e.clientX, e.clientY)
       const goalDir = goalDirOf(store, goalId)
       if (!goalDir) {
-        onToast?.(t('找不到当前目标目录，无法保存文件'))
+        onToast?.(t('Goal directory not found; cannot save file'))
         return
       }
 
@@ -377,13 +377,13 @@ export function useCanvasActions({
           const dataUrl = await new Promise<string>((resolve, reject) => {
             const reader = new FileReader()
             reader.onload = () => resolve(String(reader.result))
-            reader.onerror = () => reject(new Error('读取文件失败'))
+            reader.onerror = () => reject(new Error('Failed to read file'))
             reader.readAsDataURL(file)
           })
 
           const written = await writeUserBinary(relPath, dataUrl)
           if (!written) {
-            onToast?.(t('保存文件「{0}」失败', file.name))
+            onToast?.(t('Failed to save file "{0}"', file.name))
             continue
           }
 
@@ -407,9 +407,9 @@ export function useCanvasActions({
               offsetY += 24
             }
           }
-          onToast?.(t('已添加文件节点「{0}」', file.name))
+          onToast?.(t('Added file node "{0}"', file.name))
         } catch (err) {
-          onToast?.(t('导入文件失败: {0}', err instanceof Error ? err.message : String(err)))
+          onToast?.(t('File import failed: {0}', err instanceof Error ? err.message : String(err)))
         }
       }
     },

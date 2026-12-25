@@ -86,24 +86,24 @@ const sameFields = (a: readonly RelayField[], b: readonly RelayField[]): boolean
 /** name：非空、≤64、不含换行与控制字符（它是 book 的键，也是日志里的引用） */
 export function normalizeRelayName(raw: unknown): string {
   const name = typeof raw === 'string' ? raw.trim() : ''
-  if (!name) throw new RelayError('RELAY_NAME_REQUIRED', 'name 不能为空：它是这条中转数据的标识符')
+  if (!name) throw new RelayError('RELAY_NAME_REQUIRED', 'Name must not be empty: it identifies this relay entry')
   if (name.length > RELAY_NAME_MAX_CHARS) {
-    throw new RelayError('RELAY_NAME_TOO_LONG', `name 太长（${name.length} 字符，上限 ${RELAY_NAME_MAX_CHARS}）`)
+    throw new RelayError('RELAY_NAME_TOO_LONG', `Name too long (${name.length} chars, limit ${RELAY_NAME_MAX_CHARS})`)
   }
   // eslint-disable-next-line no-control-regex
-  if (/[\u0000-\u001f]/.test(name)) throw new RelayError('RELAY_NAME_INVALID', 'name 不能包含换行或控制字符')
+  if (/[\u0000-\u001f]/.test(name)) throw new RelayError('RELAY_NAME_INVALID', 'Name must not contain line breaks or control characters')
   return name
 }
 
 /** description：可省略；给了就必须是字符串且不超长 */
 export function normalizeRelayDescription(raw: unknown): string | undefined {
   if (raw === undefined || raw === null) return undefined
-  if (typeof raw !== 'string') throw new RelayError('RELAY_DESCRIPTION_INVALID', 'description 必须是字符串')
+  if (typeof raw !== 'string') throw new RelayError('RELAY_DESCRIPTION_INVALID', 'description must be a string')
   const text = raw.trim()
   if (text.length > RELAY_DESCRIPTION_MAX_CHARS) {
     throw new RelayError(
       'RELAY_DESCRIPTION_TOO_LONG',
-      `description 太长（${text.length} 字符，上限 ${RELAY_DESCRIPTION_MAX_CHARS}）；写要点，正文放 data`,
+      `Description too long (${text.length} chars, limit ${RELAY_DESCRIPTION_MAX_CHARS}); keep it to bullet points, put the body in data`,
     )
   }
   return text
@@ -112,19 +112,19 @@ export function normalizeRelayDescription(raw: unknown): string | undefined {
 /** tags：可省略；去重、去空，数量与长度都设上限 */
 export function normalizeRelayTags(raw: unknown): string[] | undefined {
   if (raw === undefined || raw === null) return undefined
-  if (!Array.isArray(raw)) throw new RelayError('RELAY_TAGS_INVALID', 'tags 必须是字符串数组')
+  if (!Array.isArray(raw)) throw new RelayError('RELAY_TAGS_INVALID', 'tags must be a string array')
   const out: string[] = []
   for (const item of raw) {
-    if (typeof item !== 'string') throw new RelayError('RELAY_TAGS_INVALID', 'tags 必须是字符串数组')
+    if (typeof item !== 'string') throw new RelayError('RELAY_TAGS_INVALID', 'tags must be a string array')
     const tag = item.trim()
     if (!tag) continue
     if (tag.length > RELAY_TAG_MAX_CHARS) {
-      throw new RelayError('RELAY_TAG_TOO_LONG', `单个 tag 太长（${tag.length} 字符，上限 ${RELAY_TAG_MAX_CHARS}）`)
+      throw new RelayError('RELAY_TAG_TOO_LONG', `Tag too long (${tag.length} chars, limit ${RELAY_TAG_MAX_CHARS})`)
     }
     if (!out.includes(tag)) out.push(tag)
   }
   if (out.length > RELAY_TAG_LIMIT) {
-    throw new RelayError('RELAY_TAGS_TOO_MANY', `tags 最多 ${RELAY_TAG_LIMIT} 个（收到 ${out.length} 个）`)
+    throw new RelayError('RELAY_TAGS_TOO_MANY', `At most ${RELAY_TAG_LIMIT} tags (received ${out.length})`)
   }
   return out
 }
@@ -132,11 +132,11 @@ export function normalizeRelayTags(raw: unknown): string[] | undefined {
 /** data：必须可 JSON 序列化，且不超上限；返回字符数 */
 export function normalizeRelayData(raw: unknown): number {
   const chars = relaySizeOf(raw)
-  if (chars < 0) throw new RelayError('RELAY_DATA_NOT_SERIALIZABLE', 'data 必须是可 JSON 序列化的数据（不能含函数 / 循环引用）')
+  if (chars < 0) throw new RelayError('RELAY_DATA_NOT_SERIALIZABLE', 'data must be JSON-serializable (no functions / circular references)')
   if (chars > RELAY_DATA_MAX_CHARS) {
     throw new RelayError(
       'RELAY_DATA_TOO_LARGE',
-      `data 太大（${chars} 字符，上限 ${RELAY_DATA_MAX_CHARS}）；请用 api.files.write 写到 @files，中转站只放路径与摘要`,
+      `data too large (${chars} chars, limit ${RELAY_DATA_MAX_CHARS}); write it to @files with api.files.write, keep only the path and summary in the relay`,
     )
   }
   return chars
@@ -275,7 +275,7 @@ export class RelayBookVars {
     if (!prev && Object.keys(this.records).length >= RELAY_RECORD_LIMIT) {
       throw new RelayError(
         'RELAY_FULL',
-        `中转站已满（上限 ${RELAY_RECORD_LIMIT} 条）；先 api.relay.remove 掉不再需要的条目，或把大内容写进 @files`,
+        `Relay is full (limit ${RELAY_RECORD_LIMIT}); remove entries you no longer need with api.relay.remove, or write large content into @files`,
       )
     }
     const now = this.now()
@@ -311,7 +311,7 @@ export class RelayBookVars {
   } {
     const name = normalizeRelayName(patch.name)
     const prev = this.records[name]
-    if (!prev) throw new RelayError('RELAY_NOT_FOUND', `中转站里没有 "${name}"；要新建请用 api.relay.put`)
+    if (!prev) throw new RelayError('RELAY_NOT_FOUND', `No record "${name}" in the relay; use api.relay.put to create one`)
     const description = normalizeRelayDescription(patch.description)
     const tags = normalizeRelayTags(patch.tags)
     const hasData = patch.data !== undefined

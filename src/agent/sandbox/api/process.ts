@@ -66,7 +66,7 @@ export function installProcess(api: Record<string, unknown>, log: SandboxCall[])
       return {
         ok: false,
         error: message,
-        hint: /timeout|超时/i.test(message)
+        hint: /timeout/i.test(message)
           ? 'This command exceeded process.run\'s wait limit. Use process.create + process.start, then fetch output in chunks with process.wait / process.output.'
           : undefined,
       }

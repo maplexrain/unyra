@@ -67,9 +67,9 @@ function formatDuration(ms: number): string {
   const hours = Math.floor(sec / 3600)
   const minutes = Math.floor((sec % 3600) / 60)
   if (hours > 0) {
-    return `${hours} 小时 ${minutes} 分钟`
+    return t('{0} h {1} min', hours, minutes)
   }
-  return `${minutes} 分钟 ${sec % 60} 秒`
+  return t('{0} min {1} s', minutes, sec % 60)
 }
 
 export function PerformancePanel({ onToast }: { onToast: (msg: string) => void }) {
@@ -126,7 +126,7 @@ export function PerformancePanel({ onToast }: { onToast: (msg: string) => void }
   const handleClearResidentTabs = () => {
     clearResidentTabs()
     setResidentStats(getResidentStats())
-    onToast(t('已释放后台常驻页签，隐藏 DOM 节点已回收'))
+    onToast(t('Released background tabs and reclaimed hidden DOM nodes'))
   }
 
   // One-click clear of memory cache
@@ -134,7 +134,7 @@ export function PerformancePanel({ onToast }: { onToast: (msg: string) => void }
     clearCodeBlockCache()
     vfsBus.clearAllCache()
     setVfsCacheStats(vfsBus.getCacheStats())
-    onToast(t('已清空代码高亮与 VFS 内存缓存'))
+    onToast(t('Cleared syntax highlight and VFS memory caches'))
   }
 
   // Soft reload
@@ -156,7 +156,7 @@ export function PerformancePanel({ onToast }: { onToast: (msg: string) => void }
         {/* 1. FPS real-time frame rate */}
         <div className="flex flex-col border-t border-line/50 pt-3">
           <div className="flex items-center justify-between text-ink-soft">
-            <span className="text-[12px] font-medium">{t('实时帧率')}</span>
+            <span className="text-[12px] font-medium">{t('Live FPS')}</span>
             <Activity
               size={15}
               className={
@@ -175,7 +175,7 @@ export function PerformancePanel({ onToast }: { onToast: (msg: string) => void }
               }`}
             />
             <span className="text-ink-faint">
-              {fpsStatus === 'good' ? t('流畅运行') : fpsStatus === 'warn' ? t('偶有掉帧') : t('明显卡顿')}
+              {fpsStatus === 'good' ? t('Smooth') : fpsStatus === 'warn' ? t('Occasional drops') : t('Noticeable lag')}
             </span>
           </div>
         </div>
@@ -183,7 +183,7 @@ export function PerformancePanel({ onToast }: { onToast: (msg: string) => void }
         {/* 2. JS heap memory */}
         <div className="flex flex-col border-t border-line/50 pt-3">
           <div className="flex items-center justify-between text-ink-soft">
-            <span className="text-[12px] font-medium">{t('JS 堆内存')}</span>
+            <span className="text-[12px] font-medium">{t('JS heap memory')}</span>
             <MemoryStick
               size={15}
               className={
@@ -213,7 +213,7 @@ export function PerformancePanel({ onToast }: { onToast: (msg: string) => void }
         {/* 3. Active DOM node count */}
         <div className="flex flex-col border-t border-line/50 pt-3">
           <div className="flex items-center justify-between text-ink-soft">
-            <span className="text-[12px] font-medium">{t('DOM 节点总数')}</span>
+            <span className="text-[12px] font-medium">{t('Total DOM nodes')}</span>
             <Layers
               size={15}
               className={
@@ -223,7 +223,7 @@ export function PerformancePanel({ onToast }: { onToast: (msg: string) => void }
           </div>
           <div className="mt-2 flex items-baseline gap-1.5">
             <span className="text-[26px] font-bold tracking-tight text-ink-strong">{domCount.toLocaleString()}</span>
-            <span className="text-[11px] text-ink-faint">{t('个')}</span>
+            <span className="text-[11px] text-ink-faint">{t('items')}</span>
           </div>
           <div className="mt-1 flex items-center gap-1 text-[11px]">
             <span
@@ -232,7 +232,7 @@ export function PerformancePanel({ onToast }: { onToast: (msg: string) => void }
               }`}
             />
             <span className="text-ink-faint">
-              {domStatus === 'good' ? t('树结构健康') : domStatus === 'warn' ? t('DOM 较多') : t('DOM 过载')}
+              {domStatus === 'good' ? t('Tree healthy') : domStatus === 'warn' ? t('Many DOM nodes') : t('DOM overloaded')}
             </span>
           </div>
         </div>
@@ -240,20 +240,20 @@ export function PerformancePanel({ onToast }: { onToast: (msg: string) => void }
         {/* 4. Continuous uptime */}
         <div className="flex flex-col border-t border-line/50 pt-3">
           <div className="flex items-center justify-between text-ink-soft">
-            <span className="text-[12px] font-medium">{t('连续运行时间')}</span>
+            <span className="text-[12px] font-medium">{t('Uptime')}</span>
             <Clock size={15} className="text-seal" />
           </div>
           <div className="mt-2.5 text-[15px] font-bold tracking-tight text-ink-strong truncate" title={uptimeStr}>
-            {uptimeStr || t('刚刚启动')}
+            {uptimeStr || t('Just started')}
           </div>
           <div className="mt-1.5 text-[11px] text-ink-faint">
             {Date.now() - BOOT_TIME > 3 * 3600 * 1000 ? (
               <span className="text-amber-600 flex items-center gap-1">
                 <AlertTriangle size={12} />
-                {t('运行时间较长，建议定期清理')}
+                {t('Long uptime; periodic cleanup recommended')}
               </span>
             ) : (
-              t('状态良好')
+              t('Healthy')
             )}
           </div>
         </div>
@@ -263,7 +263,7 @@ export function PerformancePanel({ onToast }: { onToast: (msg: string) => void }
       <section className="flex flex-col gap-3 border-t border-line/60 pt-4">
         <h3 className="text-[14px] font-bold text-ink-strong flex items-center gap-2">
           <Zap size={16} className="text-seal" />
-          {t('卡顿诱因深度监控指标')}
+          {t('Deep lag diagnostics')}
         </h3>
 
         <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -273,24 +273,24 @@ export function PerformancePanel({ onToast }: { onToast: (msg: string) => void }
               <div className="flex items-center justify-between">
                 <span className="text-[12.5px] font-semibold text-ink-strong flex items-center gap-1.5">
                   <Cpu size={14} className="text-seal" />
-                  {t('VFS 响应式总线调度')}
+                  {t('VFS reactive bus scheduling')}
                 </span>
                 <span className="rounded-full bg-seal/10 px-2 py-0.5 text-[10.5px] font-medium text-seal">
-                  {t('微批处理已启用')}
+                  {t('Micro-batching enabled')}
                 </span>
               </div>
             </div>
             <div className="mt-3 grid grid-cols-3 gap-2 border-t border-line/60 pt-2.5 text-center">
               <div>
-                <div className="text-[10px] text-ink-faint">{t('总文件事件')}</div>
+                <div className="text-[10px] text-ink-faint">{t('Total file events')}</div>
                 <div className="text-[13px] font-bold text-ink-strong">{vfsStats.totalEvents}</div>
               </div>
               <div>
-                <div className="text-[10px] text-ink-faint">{t('聚合批次')}</div>
+                <div className="text-[10px] text-ink-faint">{t('Aggregated batches')}</div>
                 <div className="text-[13px] font-bold text-ink-strong">{vfsStats.totalBatches}</div>
               </div>
               <div>
-                <div className="text-[10px] text-ink-faint">{t('消峰吸收率')}</div>
+                <div className="text-[10px] text-ink-faint">{t('Peak absorption')}</div>
                 <div className="text-[13px] font-bold text-ok-deep">
                   {vfsStats.totalEvents > 0
                     ? `${Math.round((vfsStats.coalescedCount / vfsStats.totalEvents) * 100)}%`
@@ -306,24 +306,24 @@ export function PerformancePanel({ onToast }: { onToast: (msg: string) => void }
               <div className="flex items-center justify-between">
                 <span className="text-[12.5px] font-semibold text-ink-strong flex items-center gap-1.5">
                   <Boxes size={14} className="text-seal" />
-                  {t('结构画布视口裁剪')}
+                  {t('Structure canvas viewport culling')}
                 </span>
                 <span className="rounded-full bg-ok-deep/10 px-2 py-0.5 text-[10.5px] font-medium text-ok-deep">
-                  {t('视口虚拟化已启用')}
+                  {t('Viewport virtualization enabled')}
                 </span>
               </div>
             </div>
             <div className="mt-3 grid grid-cols-3 gap-2 border-t border-line/60 pt-2.5 text-center">
               <div>
-                <div className="text-[10px] text-ink-faint">{t('图谱总卡片')}</div>
+                <div className="text-[10px] text-ink-faint">{t('Total graph cards')}</div>
                 <div className="text-[13px] font-bold text-ink-strong">{canvasStats.totalCards}</div>
               </div>
               <div>
-                <div className="text-[10px] text-ink-faint">{t('当前视口内')}</div>
+                <div className="text-[10px] text-ink-faint">{t('In viewport')}</div>
                 <div className="text-[13px] font-bold text-seal">{canvasStats.visibleCards}</div>
               </div>
               <div>
-                <div className="text-[10px] text-ink-faint">{t('已裁剪离屏')}</div>
+                <div className="text-[10px] text-ink-faint">{t('Culled off-screen')}</div>
                 <div className="text-[13px] font-bold text-ink-soft">
                   {Math.max(0, canvasStats.totalCards - canvasStats.visibleCards)}
                 </div>
@@ -337,16 +337,16 @@ export function PerformancePanel({ onToast }: { onToast: (msg: string) => void }
               <div className="flex items-center justify-between">
                 <span className="text-[12.5px] font-semibold text-ink-strong flex items-center gap-1.5">
                   <Layers size={14} className="text-seal" />
-                  {t('页签常驻 DOM 负荷')}
+                  {t('Persistent tab DOM load')}
                 </span>
                 <span className="text-[11px] text-ink-faint">
-                  {t('常驻上限：{0} 片', String(residentStats.max))}
+                  {t('Persistent limit: {0}', String(residentStats.max))}
                 </span>
               </div>
             </div>
             <div className="mt-3 flex items-center justify-between border-t border-line/60 pt-2.5">
               <span className="text-[11px] text-ink-soft">
-                {t('当前常驻数量：')} <b className="text-ink-strong">{residentStats.count}</b> / {residentStats.max}
+                {t('Current persistent count:')} <b className="text-ink-strong">{residentStats.count}</b> / {residentStats.max}
               </span>
               <button
                 type="button"
@@ -354,7 +354,7 @@ export function PerformancePanel({ onToast }: { onToast: (msg: string) => void }
                 className="flex items-center gap-1 text-[11px] font-medium text-seal transition hover:text-seal-deep cursor-pointer"
               >
                 <Trash2 size={12} />
-                <span>{t('一键释放')}</span>
+                <span>{t('Release now')}</span>
               </button>
             </div>
           </div>
@@ -365,20 +365,20 @@ export function PerformancePanel({ onToast }: { onToast: (msg: string) => void }
               <div className="flex items-center justify-between">
                 <span className="text-[12.5px] font-semibold text-ink-strong flex items-center gap-1.5">
                   <MemoryStick size={14} className="text-seal" />
-                  {t('内存缓存池治理')}
+                  {t('Memory cache pool')}
                 </span>
                 <span className="text-[10.5px] text-ink-faint">
-                  {t('上限 {0} 条 (LRU)', String(vfsCacheStats.maxEntries))}
+                  {t('Limit {0} entries (LRU)', String(vfsCacheStats.maxEntries))}
                 </span>
               </div>
             </div>
             <div className="mt-3 flex items-center justify-between border-t border-line/60 pt-2.5">
               <span className="text-[11px] text-ink-soft">
-                {t('VFS 缓存：')}{' '}
+                {t('VFS cache:')}{' '}
                 <b className="text-ink-strong">
                   {vfsCacheStats.dataCount + vfsCacheStats.rawCount}
                 </b>{' '}
-                {t('条')}
+                {t('items')}
               </span>
               <button
                 type="button"
@@ -386,7 +386,7 @@ export function PerformancePanel({ onToast }: { onToast: (msg: string) => void }
                 className="flex items-center gap-1 text-[11px] font-medium text-seal transition hover:text-seal-deep cursor-pointer"
               >
                 <Trash2 size={12} />
-                <span>{t('清空缓存')}</span>
+                <span>{t('Clear cache')}</span>
               </button>
             </div>
           </div>
@@ -397,7 +397,7 @@ export function PerformancePanel({ onToast }: { onToast: (msg: string) => void }
       <section className="flex flex-col gap-3 border-t border-line/60 pt-4">
         <h3 className="text-[14px] font-bold text-ink-strong flex items-center gap-2">
           <Sparkles size={16} className="text-seal" />
-          {t('性能急救与快速恢复工具箱')}
+          {t('Performance recovery toolbox')}
         </h3>
 
         <div className="flex flex-wrap items-center gap-3">
@@ -407,7 +407,7 @@ export function PerformancePanel({ onToast }: { onToast: (msg: string) => void }
             className="flex items-center gap-1.5 text-[12px] font-medium text-ink transition hover:text-seal cursor-pointer"
           >
             <Layers size={14} />
-            <span>{t('立即释放后台常驻页签')}</span>
+            <span>{t('Release background tabs now')}</span>
           </button>
 
           <button
@@ -416,7 +416,7 @@ export function PerformancePanel({ onToast }: { onToast: (msg: string) => void }
             className="flex items-center gap-1.5 text-[12px] font-medium text-ink transition hover:text-seal cursor-pointer"
           >
             <Trash2 size={14} />
-            <span>{t('深度清理内存缓存池')}</span>
+            <span>{t('Deep-clean memory caches')}</span>
           </button>
 
           <button
@@ -425,7 +425,7 @@ export function PerformancePanel({ onToast }: { onToast: (msg: string) => void }
             className="flex items-center gap-1.5 text-[12px] font-medium text-ink transition hover:text-seal cursor-pointer"
           >
             <RefreshCw size={14} />
-            <span>{t('软重载渲染页面')}</span>
+            <span>{t('Soft reload renderer')}</span>
           </button>
         </div>
       </section>

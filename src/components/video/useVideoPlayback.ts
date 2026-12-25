@@ -282,7 +282,7 @@ export function useVideoPlayback(
     } catch {
       // ignore
     }
-    showToast(t('播放倍速：{0}x', String(clamped)))
+    showToast(t('Playback rate: {0}x', String(clamped)))
     setSpeedMenuOpen(false)
   }, [showToast, videoRef])
 
@@ -319,7 +319,7 @@ export function useVideoPlayback(
     if (!nextMuted && volume === 0) {
       changeVolume(0.5)
     }
-    showToast(nextMuted ? t('已静音') : t('已取消静音'))
+    showToast(nextMuted ? t('Muted') : t('Unmuted'))
   }, [changeVolume, volume, showToast, videoRef])
 
   // Fullscreen toggle
@@ -357,7 +357,7 @@ export function useVideoPlayback(
   const toggleMirror = useCallback(() => {
     setIsMirrored((v) => {
       const next = !v
-      showToast(next ? t('画面已开启水平镜像') : t('画面已恢复正常'))
+      showToast(next ? t('Horizontal mirror enabled') : t('Normal display restored'))
       return next
     })
   }, [showToast])
@@ -366,7 +366,7 @@ export function useVideoPlayback(
   const takeScreenshot = useCallback(() => {
     const video = videoRef.current
     if (!video || !video.videoWidth || !video.videoHeight) {
-      showToast(t('视频尚未就绪，无法截图'))
+      showToast(t('Video not ready for screenshot'))
       return
     }
 
@@ -410,10 +410,10 @@ export function useVideoPlayback(
       a.click()
       document.body.removeChild(a)
 
-      showToast(t('截图已保存并复制到剪贴板'))
+      showToast(t('Screenshot saved and copied to clipboard'))
     } catch (err) {
       console.warn('Screenshot error', err)
-      showToast(t('截图失败：{0}', String(err)))
+      showToast(t('Screenshot failed: {0}', String(err)))
     }
   }, [currentTime, isMirrored, showToast, title, videoRef])
 
@@ -526,12 +526,12 @@ export function useVideoPlayback(
         case 'ArrowLeft':
           e.preventDefault()
           video.currentTime = Math.max(0, video.currentTime - 5)
-          showToast(t('快退 5 秒'))
+          showToast(t('Rewind 5s'))
           break
         case 'ArrowRight':
           e.preventDefault()
           video.currentTime = Math.min(video.duration || effectiveDuration, video.currentTime + 5)
-          showToast(t('快进 5 秒'))
+          showToast(t('Fast forward 5s'))
           break
         case 'ArrowUp':
           e.preventDefault()

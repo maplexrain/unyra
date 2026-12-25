@@ -30,19 +30,19 @@ function StatusIcon({ progress }: { progress: PageTranslateProgress | null }): R
 }
 
 function statusText(progress: PageTranslateProgress | null): string {
-  if (!progress) return t('本页还没有开始整页翻译')
-  if (progress.phase === 'extracting') return t('正在提取网页内容…')
-  if (progress.phase === 'translating') return t('正在翻译 {0} / {1} 段', progress.done, progress.total)
-  if (progress.phase === 'error') return t('翻译失败')
-  if (progress.total === 0) return t('本页没有需要翻译的外文内容')
-  return t('已翻译 {0} 段', progress.total)
+  if (!progress) return t('Full-page translation has not started')
+  if (progress.phase === 'extracting') return t('Extracting page content…')
+  if (progress.phase === 'translating') return t('Translating paragraph {0} / {1}', progress.done, progress.total)
+  if (progress.phase === 'error') return t('Translation failed')
+  if (progress.total === 0) return t('No foreign-language content on this page')
+  return t('{0} paragraphs translated', progress.total)
 }
 
 function statusLabel(progress: PageTranslateProgress | null): string {
-  if (!progress) return t('未开始')
-  if (progress.phase === 'extracting' || progress.phase === 'translating') return t('正在翻译中')
-  if (progress.phase === 'error') return t('失败')
-  return t('已完成')
+  if (!progress) return t('Not started')
+  if (progress.phase === 'extracting' || progress.phase === 'translating') return t('Translating')
+  if (progress.phase === 'error') return t('Failed')
+  return t('Translation completed')
 }
 
 export function WebTranslateButton({
@@ -84,8 +84,8 @@ export function WebTranslateButton({
   }
 
   const title = progress
-    ? t('整页翻译：{0}', statusText(progress))
-    : t('整页翻译：未开始')
+    ? t('Full-page translation: {0}', statusText(progress))
+    : t('Full-page translation: not started')
 
   const start = (engine: TranslationEngine) => {
     onTranslate(engine)
@@ -141,7 +141,7 @@ export function WebTranslateButton({
           className="absolute left-full top-0 z-30 ml-2 flex w-[286px] flex-col rounded-none border border-line-strong/80 bg-card/95 shadow-xl backdrop-blur select-none animate-in fade-in zoom-in-95 duration-150"
         >
           <div className="flex shrink-0 items-center gap-2 border-b border-line/60 px-3 py-2">
-            <span className="text-[12px] font-semibold tracking-wide text-ink-strong">{t('整页翻译')}</span>
+            <span className="text-[12px] font-semibold tracking-wide text-ink-strong">{t('Full-page translation')}</span>
             <span
               className={`ml-auto inline-flex items-center gap-1 text-[10.5px] ${
                 active ? 'text-seal-deep' : progress?.phase === 'error' ? 'text-seal-deep' : 'text-ink-faint'
@@ -173,7 +173,7 @@ export function WebTranslateButton({
             {isObserving && (
               <p className="mt-2 flex items-center gap-1.5 text-[10.5px] text-emerald-600">
                 <Eye className="h-3 w-3" />
-                {t('动态监听已开启，新内容会继续翻译')}
+                {t('Dynamic observer enabled; new content will be translated')}
               </p>
             )}
           </div>
@@ -186,7 +186,7 @@ export function WebTranslateButton({
               className="flex h-7 items-center gap-2 px-2 text-left text-[11.5px] text-ink-soft transition hover:bg-seal/[0.06] hover:text-ink disabled:opacity-40"
             >
               <Bot className="h-3.5 w-3.5 shrink-0" />
-              {t('AI 深度双语翻译')}
+              {t('AI deep bilingual translation')}
             </button>
             <button
               type="button"
@@ -195,7 +195,7 @@ export function WebTranslateButton({
               className="flex h-7 items-center gap-2 px-2 text-left text-[11.5px] text-ink-soft transition hover:bg-seal/[0.06] hover:text-ink disabled:opacity-40"
             >
               <Zap className="h-3.5 w-3.5 shrink-0" />
-              {t('极速双语翻译（免费公用）')}
+              {t('Fast bilingual translation (free shared)')}
             </button>
             {(progress || isObserving) && (
               <button
@@ -207,7 +207,7 @@ export function WebTranslateButton({
                 className="flex h-7 items-center gap-2 px-2 text-left text-[11.5px] text-ink-faint transition hover:bg-seal/[0.06] hover:text-seal-deep"
               >
                 <Trash2 className="h-3.5 w-3.5 shrink-0" />
-                {t('清除网页译文')}
+                {t('Clear page translation')}
               </button>
             )}
           </div>
@@ -220,13 +220,13 @@ export function WebTranslateButton({
                 className="flex h-7 w-full items-center gap-2 px-2 text-left text-[11.5px] text-ink-soft transition hover:bg-seal/[0.06] hover:text-ink"
               >
                 <Wand2 className="h-3.5 w-3.5 shrink-0" />
-                <span className="min-w-0 flex-1 truncate">{t('打开网页时自动翻译')}</span>
+                <span className="min-w-0 flex-1 truncate">{t('Auto-translate pages when opened')}</span>
                 <span
                   className={`shrink-0 rounded-full px-1.5 py-0.5 text-[10px] ${
                     autoEnabled ? 'bg-seal/10 text-seal-deep' : 'bg-line/60 text-ink-faint'
                   }`}
                 >
-                  {autoEnabled ? t('已开启') : t('已关闭')}
+                  {autoEnabled ? t('On') : t('Off')}
                 </span>
               </button>
             </div>

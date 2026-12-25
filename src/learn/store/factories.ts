@@ -12,7 +12,7 @@ export function makeGoal(rootNodeId: string, question: string, id?: string): Goa
   const now = Date.now()
   return {
     id: id ?? crypto.randomUUID(),
-    title: question || '学习目标',
+    title: question || 'Learning goal',
     rootNodeId: rootNodeId || null,
     question,
     createdAt: now,

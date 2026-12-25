@@ -22,7 +22,7 @@ export function useScreenshotTool({ onToast }: ScreenshotToolDeps) {
       if (bridge.tools?.openScreenshot) {
         const res = await bridge.tools.openScreenshot()
         if (!res.ok) {
-          onToast(res.error || t('未能启动截图'))
+          onToast(res.error || t('Could not start screenshot'))
         }
         return
       }
@@ -33,13 +33,13 @@ export function useScreenshotTool({ onToast }: ScreenshotToolDeps) {
         if (res.ok) {
           setScreenshotImage(res.dataUrl)
         } else {
-          onToast(res.error || t('未能获取截图画面'))
+          onToast(res.error || t('Could not capture screenshot'))
         }
       } else {
-        onToast(t('当前环境不支持屏幕截图'))
+        onToast(t('Screen capture is not supported in this environment'))
       }
     } catch (err) {
-      onToast(err instanceof Error ? err.message : t('截图启动失败'))
+      onToast(err instanceof Error ? err.message : t('Screenshot failed to start'))
     } finally {
       setIsCapturing(false)
     }

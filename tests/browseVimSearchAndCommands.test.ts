@@ -72,13 +72,16 @@ describe('浏览模式 Vim 光标与搜索功能增强', () => {
       expect(editMatch.some((c) => c.cmd === 'edit')).toBe(true)
     })
 
-    it('支持通过拼音首字母或全拼匹配中文功能命令', () => {
-      // "baocun" matches "保存文档" (:w)
-      const pinyinHits = matchVimCommands(':baocun')
-      expect(pinyinHits.some((c) => c.cmd === 'w')).toBe(true)
+    // The catalog's names/descriptions are English source strings now (UI copy flipped to English),
+    // so the fuzzy match runs over English words; pinyin still applies to Chinese user text such as
+    // file names and document bodies (covered by findSearchMatches below).
+    it('支持按英文命令名 / 说明做模糊匹配', () => {
+      // "save" matches "Save document" (:w)
+      const saveHits = matchVimCommands(':save')
+      expect(saveHits.some((c) => c.cmd === 'w')).toBe(true)
 
-      // "bianji" matches "编辑文档" (:edit)
-      const editHits = matchVimCommands(':bianji')
+      // "edit mode" matches "Switch to edit mode" (:edit)
+      const editHits = matchVimCommands(':edit mode')
       expect(editHits.some((c) => c.cmd === 'edit')).toBe(true)
     })
   })

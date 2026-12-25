@@ -94,7 +94,7 @@ async function flushNow(): Promise<void> {
   pending = null
   const file: UsageFile = { version: 1, records: list }
   const ok = await writeJson(userRel(uid, FILE), file)
-  if (!ok) console.warn('[usageLog] 写盘失败：', FILE)
+  if (!ok) console.warn('[usageLog] Write failed:', FILE)
 }
 
 /** Load a user's ledger; clears it when uid is null (signed out). Before switching users, flush the pending write owed to the old user */

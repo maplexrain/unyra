@@ -60,8 +60,8 @@ export const DOC_KINDS = ['teaching', 'note'] as const
 export type DocKind = (typeof DOC_KINDS)[number]
 
 export const DOC_LABEL: Record<DocKind, string> = {
-  teaching: '教学文档',
-  note: '笔记',
+  teaching: 'Study document',
+  note: 'Note',
 }
 
 /**
@@ -468,8 +468,8 @@ export interface LearningGoal {
 }
 
 export const MASTERY_LABEL: Record<MasteryStatus, string> = {
-  learning: '学习中',
-  mastered: '已掌握',
+  learning: 'Learning',
+  mastered: 'Mastered',
 }
 
 

@@ -139,16 +139,16 @@ function createDocs(deps: PluginExtrasDeps): PluginDocs {
     async insert(text, opts) {
       deps.requirePermission('docs')
       const snapshot = pluginDocActive()
-      if (!snapshot) throw new Error(t('当前没有打开的文档'))
-      if (!snapshot.canInsert) throw new Error(t('当前文档不支持插入'))
+      if (!snapshot) throw new Error(t('No document is open'))
+      if (!snapshot.canInsert) throw new Error(t('The current document does not support insertion'))
       const value = String(text)
       if (!value.trim()) return false
-      if (value.length > 200_000) throw new Error(t('插入内容太长（上限 200000 字符）'))
+      if (value.length > 200_000) throw new Error(t('The inserted content is too long (limit 200,000 characters)'))
       const preview = value.length > 400 ? value.slice(0, 400) + '…' : value
       const ok = await pluginConfirm({
-        title: t('插件「{0}」要修改当前文档', deps.entry.name),
-        message: t('文档：{0}\n\n{1}', snapshot.title, preview),
-        confirmLabel: t('插入'),
+        title: t('Plugin "{0}" wants to modify the current document', deps.entry.name),
+        message: t('Document: {0}\n\n{1}', snapshot.title, preview),
+        confirmLabel: t('Insert'),
       })
       if (!ok) return false
       return pluginDocInsert(value, opts?.position === 'start' ? 'start' : 'end')
@@ -159,7 +159,7 @@ function createDocs(deps: PluginExtrasDeps): PluginDocs {
 function createEvents(deps: PluginExtrasDeps): PluginEvents {
   return {
     on(name, listener) {
-      if (typeof listener !== 'function') throw new Error(t('events.on 需要一个函数'))
+      if (typeof listener !== 'function') throw new Error(t('events.on expects a function'))
       // Page-type events carry selection text and address; allowed by the page permission (same gate as unyra.page)
       if (name.startsWith('page:')) deps.requirePermission('page')
       const off = onPluginEventFor(deps.entry.id, name, listener)
@@ -177,10 +177,10 @@ function createEvents(deps: PluginExtrasDeps): PluginEvents {
 function createDesign(deps: PluginExtrasDeps): PluginDesign {
   return {
     registerDocComponent(def) {
-      if (!def || typeof def !== 'object') throw new Error(t('design.registerDocComponent 需要一个对象'))
+      if (!def || typeof def !== 'object') throw new Error(t('design.registerDocComponent expects an object'))
       const tag = typeof def.tag === 'string' ? def.tag.trim() : ''
-      if (!tag) throw new Error(t('文档组件缺少 tag'))
-      if (getDocumentComponent(tag)) throw new Error(t('文档组件 tag 已存在：{0}', tag))
+      if (!tag) throw new Error(t('A document component needs a tag'))
+      if (getDocumentComponent(tag)) throw new Error(t('Document component tag already exists: {0}', tag))
       const remove = registerPluginDocumentComponent(deps.entry.id, def)
       deps.host?.onDispose(deps.entry.id, remove)
       return remove
@@ -191,22 +191,22 @@ function createDesign(deps: PluginExtrasDeps): PluginDesign {
 function createClassroom(deps: PluginExtrasDeps): PluginClassroom {
   return {
     registerView(def) {
-      if (!def || typeof def !== 'object') throw new Error(t('classroom.registerView 需要一个对象'))
-      if (getClassroomComponent(String(def.tag ?? ''))) throw new Error(t('课堂组件 tag 已存在：{0}', String(def.tag ?? '')))
+      if (!def || typeof def !== 'object') throw new Error(t('classroom.registerView expects an object'))
+      if (getClassroomComponent(String(def.tag ?? ''))) throw new Error(t('Classroom component tag already exists: {0}', String(def.tag ?? '')))
       const remove = registerPluginClassroomView(deps.entry.id, def)
       deps.host?.onDispose(deps.entry.id, remove)
       return remove
     },
     registerAction(def) {
-      if (!def || typeof def !== 'object') throw new Error(t('classroom.registerAction 需要一个对象'))
+      if (!def || typeof def !== 'object') throw new Error(t('classroom.registerAction expects an object'))
       const verb = String(def.verb ?? '').trim()
-      if (!verb) throw new Error(t('课堂动作缺少 verb'))
+      if (!verb) throw new Error(t('A classroom action needs a verb'))
       // Verbs are looked up lowercase at compile time, but the whitelist keeps its case; comparison must be lowercase,
       // otherwise a plugin registering `fadein` silently overrides the built-in `fadeIn`.
       const lower = verb.toLowerCase()
       const taken = [...VISUAL_VERB_WHITELIST].some((item) => item.toLowerCase() === lower)
       if (taken || getPluginClassroomAction(verb)) {
-        throw new Error(t('课堂动作 verb 已存在：{0}', verb))
+        throw new Error(t('Classroom action verb already exists: {0}', verb))
       }
       const remove = registerPluginClassroomAction(deps.entry.id, def)
       addPluginActionVerb(verb)

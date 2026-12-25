@@ -29,13 +29,13 @@ export function examDeleteWarn(exam: Exam): string {
   const explained = exam.attempts.filter((a) => a.explanation).length
   const abandoned = exam.attempts.filter((a) => a.status === 'abandoned').length
   return [
-    t('《{0}》考过 {1} 次，删除会一并移除：', exam.title, attempts),
-    t('· 这 {0} 次考试的作答、输入顺序、单题耗时与切屏记录', attempts),
-    graded ? t('· {0} 份判分结果与导师写的错题讲解（{1} 份）', graded, explained) : '',
-    abandoned ? t('· {0} 次放弃考试的记录', abandoned) : '',
-    t('· 试卷本身（{0} 题，{1}）', exam.questions.length, examMetaLine(exam)),
+    t('"{0}" has been taken {1} times; deleting it also removes:', exam.title, attempts),
+    t('· the answers, input order, per-question timing and blur records of these {0} attempts', attempts),
+    graded ? t('· {0} graded results and {1} tutor-written mistake explanations', graded, explained) : '',
+    abandoned ? t('· the records of {0} abandoned attempts', abandoned) : '',
+    t('· the exam paper itself ({0} questions, {1})', exam.questions.length, examMetaLine(exam)),
     '',
-    t('这些都无法恢复。点「我了解」之后还会再问你一次。'),
+    t('None of this can be recovered. After you click "I understand" you will be asked once more.'),
   ]
     .filter((line) => line !== '')
     .join('\n')
@@ -69,7 +69,6 @@ export function savedTextOf(store: LearnStore, ref: TabRef): string {
     ref.kind === 'usage' ||
     ref.kind === 'schedule' ||
     ref.kind === 'mind' ||
-    ref.kind === 'agentProfile' ||
     ref.kind === 'prompt' ||
     ref.kind === 'agentTeam' ||
     ref.kind === 'knowledge' ||

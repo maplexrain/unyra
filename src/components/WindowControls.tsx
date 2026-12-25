@@ -45,12 +45,12 @@ export default function WindowControls({ onlyClose = false }: { onlyClose?: bool
     <div className="no-drag ml-0.5 flex shrink-0 items-center gap-0.5">
       {!onlyClose && (
         <>
-          <button type="button" title={t('最小化')} onClick={() => w.minimize()} className={btn}>
+          <button type="button" title={t('Minimize')} onClick={() => w.minimize()} className={btn}>
             <Minus size={14} />
           </button>
           <button
             type="button"
-            title={maximized ? t('还原') : t('最大化')}
+            title={maximized ? t('Restore') : t('Maximize')}
             onClick={() => w.toggleMaximize()}
             className={btn}
           >
@@ -60,7 +60,7 @@ export default function WindowControls({ onlyClose = false }: { onlyClose?: bool
       )}
       <button
         type="button"
-        title={t('关闭')}
+        title={t('Close')}
         onClick={() => w.close()}
         className="no-drag flex h-7 w-8 items-center justify-center rounded-md text-ink-soft transition hover:bg-seal hover:text-paper"
       >

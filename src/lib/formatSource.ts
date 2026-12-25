@@ -149,10 +149,10 @@ async function loadRecipe(
  */
 export async function formatSourceText(text: string, extOrPath?: string): Promise<FormatSourceResult> {
   const ext = normalizeExt(extOrPath) || extOfPath(extOrPath)
-  if (!recipeFor(ext)) return { ok: false, error: `暂不支持格式化 ${ext || '该类型'} 文件` }
+  if (!recipeFor(ext)) return { ok: false, error: `Formatting ${ext || 'this file type'} is not supported yet` }
   try {
     const loaded = await loadRecipe(ext)
-    if (!loaded) return { ok: false, error: `暂不支持格式化 ${ext || '该类型'} 文件` }
+    if (!loaded) return { ok: false, error: `Formatting ${ext || 'this file type'} is not supported yet` }
     const formatted = await loaded.prettier.format(text, {
       parser: loaded.recipe.parser,
       plugins: loaded.plugins,

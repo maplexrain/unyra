@@ -2,7 +2,7 @@
 name: Superlab
 description: "Clarify what experiment is wanted, then generate an interactive
   superdoc (params: target, shell)."
-aliases: superlab, superdoc, 超级实验室, 交互实验
+aliases: superlab, superdoc
 ---
 
 1. Ask requirements: one short-answer question via api.ask, with two or three example options fitting the current node topic to spark ideas. Empty submission means "you decide": pick the knowledge point in the current node that best aids understanding and design an experiment yourself — no need to ask again.
@@ -53,7 +53,7 @@ agentWorkflow:
       default: Let the learner operate hands-on and observe patterns
     - name: language
       description: UI copy language; optional
-      default: Chinese (zh-CN)
+      defaultFrom: profile.language
   todoList:
     - 'Single load: concurrently call task.list / node.list / node.help("file")
       / method.list() / userInfo.get; component signature queries

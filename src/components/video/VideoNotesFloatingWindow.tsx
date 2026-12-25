@@ -355,7 +355,7 @@ export default function VideoNotesFloatingWindow({
               <button
                 type="button"
                 onClick={onBackToList}
-                title={t('返回笔记列表')}
+                title={t('Back to notes list')}
                 className="p-1 text-white/70 hover:text-white transition cursor-pointer"
               >
                 <ChevronLeft size={17} />
@@ -369,7 +369,7 @@ export default function VideoNotesFloatingWindow({
               <button
                 type="button"
                 onClick={onCreateNote}
-                title={t('新建笔记')}
+                title={t('New note')}
                 className="p-1 text-white/80 hover:text-white transition cursor-pointer"
               >
                 <Plus size={16} />
@@ -377,7 +377,7 @@ export default function VideoNotesFloatingWindow({
               <button
                 type="button"
                 onClick={onInsertTimestamp}
-                title={t('在光标处插入当前时间戳跳转链接')}
+                title={t('Insert timestamp link at cursor')}
                 className="p-1 text-pink-400 hover:text-pink-300 transition cursor-pointer"
               >
                 <Clock size={16} />
@@ -386,7 +386,7 @@ export default function VideoNotesFloatingWindow({
               <button
                 type="button"
                 onClick={onClose}
-                title={t('收起笔记 (双击 Shift)')}
+                title={t('Collapse notes (double-tap Shift)')}
                 className="p-1 text-white/60 hover:text-white transition cursor-pointer"
               >
                 <X size={16} />
@@ -398,7 +398,7 @@ export default function VideoNotesFloatingWindow({
           <>
             <div className="flex items-center gap-2 min-w-0" data-no-drag onPointerDown={(e) => e.stopPropagation()}>
               <BookOpen size={16} className="text-pink-400 shrink-0" />
-              <span className="text-[12.5px] font-semibold text-white/95 truncate">{t('视频笔记')}</span>
+              <span className="text-[12.5px] font-semibold text-white/95 truncate">{t('Video notes')}</span>
               {videoNotes.length > 0 && (
                 <span className="text-[11px] text-white/50 font-mono">
                   ({videoNotes.length})
@@ -410,7 +410,7 @@ export default function VideoNotesFloatingWindow({
               <button
                 type="button"
                 onClick={onCreateNote}
-                title={t('新建笔记')}
+                title={t('New note')}
                 className="p-1 text-white/80 hover:text-white transition cursor-pointer"
               >
                 <Plus size={18} />
@@ -419,7 +419,7 @@ export default function VideoNotesFloatingWindow({
               <button
                 type="button"
                 onClick={onClose}
-                title={t('收起笔记 (双击 Shift)')}
+                title={t('Collapse notes (double-tap Shift)')}
                 className="p-1 text-white/60 hover:text-white transition cursor-pointer"
               >
                 <X size={16} />
@@ -438,7 +438,7 @@ export default function VideoNotesFloatingWindow({
               ref={noteTextareaRef}
               value={draftContent}
               onChange={(e) => onContentChange(e.target.value)}
-              placeholder={t('记录你的思考、问题或随堂笔记（支持 Markdown，点上方时钟图标可插入时间戳超链接）…')}
+              placeholder={t('Record thoughts, questions, or notes (Markdown supported; click the clock icon above to insert timestamp links)…')}
               className="h-full w-full resize-none bg-transparent font-sans text-[12.5px] leading-relaxed text-white/90 placeholder:text-white/30 outline-none"
             />
           </div>
@@ -476,7 +476,7 @@ export default function VideoNotesFloatingWindow({
                       <span
                         className="truncate text-[12.5px] font-medium text-white/95"
                         onDoubleClick={(e) => handleStartRename(note, e)}
-                        title={t('双击或点右侧铅笔可修改标题')}
+                        title={t('Double-click or click the pencil on the right to edit the title')}
                       >
                         {note.name}
                       </span>
@@ -486,7 +486,7 @@ export default function VideoNotesFloatingWindow({
                       <button
                         type="button"
                         onClick={(e) => handleStartRename(note, e)}
-                        title={t('修改标题')}
+                        title={t('Edit title')}
                         className="p-1 text-white/40 hover:text-white transition cursor-pointer"
                       >
                         <Pencil size={13} />
@@ -494,7 +494,7 @@ export default function VideoNotesFloatingWindow({
                       <button
                         type="button"
                         onClick={(e) => onDeleteNote(note.id, e)}
-                        title={t('删除笔记')}
+                        title={t('Delete note')}
                         className="p-1 text-white/40 hover:text-red-400 transition cursor-pointer"
                       >
                         <Trash2 size={13} />
@@ -507,7 +507,7 @@ export default function VideoNotesFloatingWindow({
                       {note.content.replace(/^#+\s+/gm, '')}
                     </p>
                   ) : (
-                    <p className="text-[11px] italic text-white/30">{t('（空笔记）')}</p>
+                    <p className="text-[11px] italic text-white/30">{t('(Empty note)')}</p>
                   )}
 
                   <span className="text-[10px] text-white/40 font-mono">
@@ -520,7 +520,7 @@ export default function VideoNotesFloatingWindow({
             <div className="flex h-full flex-col items-center justify-center gap-3 p-6 text-center">
               <Pencil size={24} className="text-white/20" />
               <p className="max-w-[340px] text-[12px] leading-relaxed text-white/45">
-                {t('还没有笔记：点击上方加号或下方按钮即可记录学习要点，并实时挂在视频节点下。')}
+                {t('No notes yet: click + above or the button below to record key points, attached live under the video node.')}
               </p>
               <button
                 type="button"
@@ -528,7 +528,7 @@ export default function VideoNotesFloatingWindow({
                 className="mt-1 flex items-center gap-1.5 rounded-lg bg-pink-600 px-3.5 py-1.5 text-[12px] font-medium text-white transition hover:bg-pink-700 cursor-pointer shadow-md"
               >
                 <Plus size={14} />
-                <span>{t('新建第一份笔记')}</span>
+                <span>{t('Create first note')}</span>
               </button>
             </div>
           )}
@@ -541,7 +541,7 @@ export default function VideoNotesFloatingWindow({
         onPointerMove={handleResizePointerMove}
         onPointerUp={handleResizePointerUp}
         onPointerCancel={handleResizePointerUp}
-        title={t('拖拽调节窗口大小')}
+        title={t('Drag to resize window')}
         className="absolute bottom-0 right-0 h-4 w-4 cursor-nwse-resize select-none flex items-center justify-center text-white/25 hover:text-white/70 transition"
       >
         <svg width="10" height="10" viewBox="0 0 10 10" className="pointer-events-none">

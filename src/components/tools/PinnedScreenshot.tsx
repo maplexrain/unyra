@@ -73,9 +73,9 @@ export default function PinnedScreenshot({ item, onClose, onToast }: PinnedScree
           await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })])
         }
       }
-      onToast(t('截图已复制到剪贴板'))
+      onToast(t('Screenshot copied to clipboard'))
     } catch {
-      onToast(t('复制失败'))
+      onToast(t('Copy failed'))
     }
   }
 
@@ -93,9 +93,9 @@ export default function PinnedScreenshot({ item, onClose, onToast }: PinnedScree
         a.click()
         document.body.removeChild(a)
       }
-      onToast(t('截图已保存'))
+      onToast(t('Screenshot saved'))
     } catch {
-      onToast(t('保存失败'))
+      onToast(t('Save failed'))
     }
   }
 
@@ -104,13 +104,13 @@ export default function PinnedScreenshot({ item, onClose, onToast }: PinnedScree
       style={{ left: `${pos.x}px`, top: `${pos.y}px` }}
       onMouseDown={handleMouseDown}
       onDoubleClick={handleCopy}
-      title={t('双击复制，按住拖动')}
+      title={t('Double-click to copy; drag to move')}
       className="group fixed z-50 cursor-move select-none rounded-lg border border-line-strong/80 bg-card shadow-2xl overflow-hidden transition-shadow hover:shadow-cyan-500/10"
     >
       <div className="relative">
         <img
           src={item.dataUrl}
-          alt={t('置顶贴图')}
+          alt={t('Pinned image')}
           style={{ width: `${item.width}px`, height: `${item.height}px` }}
           className="block max-h-[80vh] max-w-[80vw] object-contain pointer-events-none"
         />
@@ -119,7 +119,7 @@ export default function PinnedScreenshot({ item, onClose, onToast }: PinnedScree
         <div className="absolute right-1.5 top-1.5 flex items-center gap-1 rounded-md bg-black/70 p-1 opacity-0 backdrop-blur-sm transition-opacity group-hover:opacity-100">
           <button
             type="button"
-            title={t('复制到剪贴板')}
+            title={t('Copy to clipboard')}
             onClick={(e) => {
               e.stopPropagation()
               handleCopy()
@@ -130,7 +130,7 @@ export default function PinnedScreenshot({ item, onClose, onToast }: PinnedScree
           </button>
           <button
             type="button"
-            title={t('保存到文件')}
+            title={t('Save to file')}
             onClick={(e) => {
               e.stopPropagation()
               handleDownload()
@@ -141,7 +141,7 @@ export default function PinnedScreenshot({ item, onClose, onToast }: PinnedScree
           </button>
           <button
             type="button"
-            title={t('关闭置顶')}
+            title={t('Close pinned image')}
             onClick={(e) => {
               e.stopPropagation()
               onClose(item.id)

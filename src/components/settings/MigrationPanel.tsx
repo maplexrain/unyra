@@ -38,10 +38,10 @@ const fmtTime = (ts: number): string =>
 /** Old history records only carry version ranges; new records carry a serial number */
 const historyLabel = (h: { step?: number; fromVersion?: string; toVersion?: string }): string =>
   typeof h.step === 'number'
-    ? t('第 {0} 次', String(h.step))
+    ? t('Attempt {0}', String(h.step))
     : h.fromVersion && h.toVersion
       ? `v${h.fromVersion} → v${h.toVersion}`
-      : t('早期迁移')
+      : t('Early migration')
 
 export function MigrationPanel({ onToast }: Props) {
   const uid = activeUserId() || 'default'
@@ -90,7 +90,7 @@ export function MigrationPanel({ onToast }: Props) {
     }
     setMeta(nextMeta)
     await saveSchemaMeta(uid, nextMeta)
-    onToast(enabled ? t('已开启启动期自动数据迁移') : t('已关闭自动迁移（升级后需手动进入此页面执行）'))
+    onToast(enabled ? t('Startup auto-migration enabled') : t('Auto-migration disabled (run manually here after upgrading)'))
   }
 
   // Run a single-step migration
@@ -98,15 +98,15 @@ export function MigrationPanel({ onToast }: Props) {
     if (running) return
     setRunning(true)
     setActiveStepId(script.id)
-    appendLog(`>>> 单步触发第 ${script.step} 次迁移：${script.title}`)
+    appendLog(t('>>> Running migration step {0}: {1}', script.step, script.title))
 
     try {
       const res = await runSingleScript(uid, script, appendLog)
       if (res.ok) {
-        onToast(t('迁移脚本「{0}」执行成功', script.title))
+        onToast(t('Migration script "{0}" succeeded', script.title))
         await refreshStatus()
       } else {
-        onToast(t('迁移失败：{0}', res.error || t('未知错误')))
+        onToast(t('Migration failed: {0}', res.error || t('Unknown error')))
       }
     } finally {
       setRunning(false)
@@ -118,12 +118,12 @@ export function MigrationPanel({ onToast }: Props) {
   const handleRunChain = async () => {
     if (running) return
     if (chainPlan.scripts.length === 0) {
-      onToast(t('当前数据已是最新，无需链式迁移'))
+      onToast(t('Data is up to date; no chained migration needed'))
       return
     }
 
     setRunning(true)
-    appendLog(`>>> 开始链式数据迁移（第 ${chainPlan.currentStep} 次 → 第 ${chainPlan.targetStep} 次）`)
+    appendLog(t('>>> Starting chained data migration (step {0} → step {1})', chainPlan.currentStep, chainPlan.targetStep))
 
     try {
       const res = await runChain(
@@ -131,16 +131,16 @@ export function MigrationPanel({ onToast }: Props) {
         chainPlan.scripts,
         (cur, total, script) => {
           setActiveStepId(script.id)
-          appendLog(`--- [阶段 ${cur}/${total}] 第 ${script.step} 次迁移：${script.title} ---`)
+          appendLog(t('--- [Stage {0}/{1}] Migration step {2}: {3} ---', cur, total, script.step, script.title))
         },
         appendLog,
       )
 
       if (res.ok) {
-        onToast(t('链式数据迁移完成！数据已升级到第 {0} 次', String(LATEST_SCHEMA_STEP)))
+        onToast(t('Chained migration complete! Data is now at step {0}', String(LATEST_SCHEMA_STEP)))
         await refreshStatus()
       } else {
-        onToast(t('迁移中断：{0}', res.error || t('未知错误')))
+        onToast(t('Migration interrupted: {0}', res.error || t('Unknown error')))
       }
     } finally {
       setRunning(false)
@@ -166,7 +166,7 @@ export function MigrationPanel({ onToast }: Props) {
         <div>
           <div className="flex items-center gap-2">
             <Database size={16} className="text-seal" />
-            <h2 className="text-[14px] font-semibold text-ink-strong">{t('数据迁移')}</h2>
+            <h2 className="text-[14px] font-semibold text-ink-strong">{t('Data migration')}</h2>
           </div>
         </div>
         <div className="flex items-center gap-2">
@@ -175,14 +175,14 @@ export function MigrationPanel({ onToast }: Props) {
             disabled={loading || running}
             onClick={() => void refreshStatus()}
             className="flex items-center gap-1.5 rounded-lg border border-line bg-paper px-2.5 py-1 text-[11px] font-medium text-ink-soft transition hover:bg-paper-deep hover:text-ink disabled:opacity-40 shadow-2xs"
-            title={t('重新检查当前数据序号')}
+            title={t('Recheck current migration index')}
           >
             <RefreshCw size={12} className={loading ? 'animate-spin' : ''} />
-            <span>{t('刷新状态')}</span>
+            <span>{t('Refresh status')}</span>
           </button>
           <div className="flex items-center gap-1.5 rounded-full border border-seal/30 bg-seal/10 px-2.5 py-1 text-[11px] text-seal-deep">
-            <span className="font-mono font-bold">{t('第 {0} 次', String(LATEST_SCHEMA_STEP))}</span>
-            <span>{t('最新迁移序号')}</span>
+            <span className="font-mono font-bold">{t('Attempt {0}', String(LATEST_SCHEMA_STEP))}</span>
+            <span>{t('Latest migration index')}</span>
           </div>
         </div>
       </div>
@@ -193,11 +193,11 @@ export function MigrationPanel({ onToast }: Props) {
           <div>
             <div className="flex items-center gap-2">
               <FileCode2 size={15} className="text-seal" />
-              <h3 className="text-[13px] font-medium text-ink-strong">{t('数据迁移序号')}</h3>
+              <h3 className="text-[13px] font-medium text-ink-strong">{t('Data migration index')}</h3>
             </div>
             <p className="mt-1 text-[11.5px] text-ink-faint">
               {t(
-                '用户目录里的 schema.json 只记「已应用到第几次迁移」，不再记版本号；版本号从此只属于应用发版。',
+                'schema.json records only the last applied migration, not a version; versions now belong to app releases.',
               )}
             </p>
           </div>
@@ -214,7 +214,7 @@ export function MigrationPanel({ onToast }: Props) {
               title={
                 ahead
                   ? t(
-                      '数据序号比当前代码还新：可能是装回了旧版本，或本机跑过尚未发布的迁移。代码可能读不懂这份数据。',
+                      'Data index is newer than this code: you may have downgraded or run an unreleased migration. This code may not read the data.',
                     )
                   : undefined
               }
@@ -222,10 +222,10 @@ export function MigrationPanel({ onToast }: Props) {
               <CheckCircle2 size={12} />
               <span>
                 {ahead
-                  ? t('数据序号高于当前代码（第 {0} 次 > 第 {1} 次）', String(currentStep), String(LATEST_SCHEMA_STEP))
+                  ? t('Data index is ahead of code (step {0} > step {1})', String(currentStep), String(LATEST_SCHEMA_STEP))
                   : upToDate
-                    ? t('数据已是最新（第 {0} 次）', String(currentStep))
-                    : t('待迁移：第 {0} 次 → 第 {1} 次', String(currentStep), String(LATEST_SCHEMA_STEP))}
+                    ? t('Data is up to date (step {0})', String(currentStep))
+                    : t('Pending migration: step {0} → step {1}', String(currentStep), String(LATEST_SCHEMA_STEP))}
               </span>
             </span>
           </div>
@@ -234,23 +234,23 @@ export function MigrationPanel({ onToast }: Props) {
         {/* Detailed metrics row */}
         <div className="mt-3 grid grid-cols-1 md:grid-cols-3 gap-2.5 pt-3 border-t border-line/60">
           <div className="rounded-lg border border-line bg-paper-deep/50 p-2.5">
-            <span className="text-[10.5px] text-ink-faint">{t('当前数据序号')}</span>
+            <span className="text-[10.5px] text-ink-faint">{t('Current data index')}</span>
             <div className="mt-0.5 font-mono text-[13px] font-bold text-ink-strong">
-              {t('第 {0} 次', String(currentStep))}
+              {t('Attempt {0}', String(currentStep))}
             </div>
           </div>
 
           <div className="rounded-lg border border-line bg-paper-deep/50 p-2.5">
-            <span className="text-[10.5px] text-ink-faint">{t('标识文件')}</span>
+            <span className="text-[10.5px] text-ink-faint">{t('Marker file')}</span>
             <div className="mt-0.5 truncate font-mono text-[11.5px] text-ink-soft" title="schema.json">
               users/{uid}/schema.json
             </div>
           </div>
 
           <div className="rounded-lg border border-line bg-paper-deep/50 p-2.5">
-            <span className="text-[10.5px] text-ink-faint">{t('最近更新时间')}</span>
+            <span className="text-[10.5px] text-ink-faint">{t('Last updated')}</span>
             <div className="mt-0.5 font-mono text-[11.5px] text-ink-soft">
-              {meta?.updatedAt ? fmtTime(meta.updatedAt) : t('已记录')}
+              {meta?.updatedAt ? fmtTime(meta.updatedAt) : t('Recorded')}
             </div>
           </div>
         </div>
@@ -260,8 +260,8 @@ export function MigrationPanel({ onToast }: Props) {
           <Switch
             on={meta?.autoMigrate !== false}
             onChange={(next) => void toggleAutoMigrate(next)}
-            label={t('应用启动时自动检测并升级数据结构')}
-            hint={t('开启后，后续版本升级若存在待执行的迁移序号，将在启动载入前自动按序执行，无需手动点击。')}
+            label={t('Detect and upgrade data schema automatically on launch')}
+            hint={t('When on, pending migrations run in order before startup loading on future upgrades—no manual click needed.')}
           />
         </div>
       </section>
@@ -271,7 +271,7 @@ export function MigrationPanel({ onToast }: Props) {
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <Database size={15} className="text-seal" />
-            <h3 className="text-[13px] font-semibold text-ink-strong">{t('数据迁移脚本库')}</h3>
+            <h3 className="text-[13px] font-semibold text-ink-strong">{t('Migration script library')}</h3>
           </div>
 
           {chainPlan.scripts.length > 0 && (
@@ -282,7 +282,7 @@ export function MigrationPanel({ onToast }: Props) {
               className="flex items-center gap-1.5 rounded-xl bg-seal px-3.5 py-1.5 text-[11.5px] font-medium text-white shadow-2xs hover:bg-seal-deep disabled:opacity-40"
             >
               <Play size={12} className={running ? 'animate-pulse' : ''} />
-              <span>{t('一键迁移到第 {0} 次', String(LATEST_SCHEMA_STEP))}</span>
+              <span>{t('Migrate to step {0} in one click', String(LATEST_SCHEMA_STEP))}</span>
             </button>
           )}
         </div>
@@ -293,11 +293,11 @@ export function MigrationPanel({ onToast }: Props) {
               <CheckCircle2 size={20} />
             </div>
             <h4 className="mt-3 text-[13px] font-semibold text-ink-strong">
-              {t('暂无待执行的迁移脚本')}
+              {t('No pending migration scripts')}
             </h4>
             <p className="mt-1 text-[11.5px] leading-relaxed text-ink-faint max-w-[480px] mx-auto">
               {t(
-                '当前数据已应用到第 {0} 次迁移。以后每改一次数据形状就在 scripts.ts 里接一个序号，脚本会自动出现在这里。',
+                'Data is at migration step {0}. Add a numbered step in scripts.ts whenever the data shape changes; it appears here automatically.',
                 String(LATEST_SCHEMA_STEP),
               )}
             </p>
@@ -324,15 +324,15 @@ export function MigrationPanel({ onToast }: Props) {
                   <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line/60 pb-2.5">
                     <div className="flex items-center gap-2">
                       <span className="rounded-md bg-paper-deep px-2 py-0.5 font-mono text-[11px] font-bold text-ink-strong">
-                        {t('第 {0} 次', String(script.step))}
+                        {t('Attempt {0}', String(script.step))}
                       </span>
                       <h5 className="text-[12.5px] font-bold text-ink-strong">{t(script.title)}</h5>
                       {isDraft && (
                         <span
                           className="rounded-full bg-sky-500/15 px-1.5 py-0.5 text-[10px] font-medium text-sky-700"
-                          title={t('这个序号还没随公开版本发出去，上线前可以并进前一次迁移')}
+                          title={t('This step has not shipped publicly; it can be merged into the previous migration before release')}
                         >
-                          {t('未发布 · 可合并')}
+                          {t('Unreleased · mergeable')}
                         </span>
                       )}
                     </div>
@@ -347,7 +347,7 @@ export function MigrationPanel({ onToast }: Props) {
                               : 'bg-line/60 text-ink-faint'
                         }`}
                       >
-                        {isApplied ? t('已应用') : isPending ? t('待执行') : t('可重跑')}
+                        {isApplied ? t('Applied') : isPending ? t('Pending') : t('Rerunnable')}
                       </span>
 
                       <button
@@ -357,7 +357,7 @@ export function MigrationPanel({ onToast }: Props) {
                         className="flex items-center gap-1 rounded-lg border border-line bg-paper px-2.5 py-1 text-[11px] font-medium text-ink-soft transition hover:bg-paper-deep hover:text-ink disabled:opacity-40 shadow-2xs"
                       >
                         <Play size={10} className={isStepActive ? 'animate-spin' : ''} />
-                        <span>{isStepActive ? t('执行中…') : isApplied ? t('重新执行') : t('单步执行')}</span>
+                        <span>{isStepActive ? t('Running…') : isApplied ? t('Run again') : t('Run step')}</span>
                       </button>
                     </div>
                   </div>
@@ -383,7 +383,7 @@ export function MigrationPanel({ onToast }: Props) {
       <section className="shrink-0 rounded-xl border border-line bg-card/60 p-4 shadow-2xs">
         <div className="flex items-center gap-2 mb-2">
           <History size={14} className="text-seal" />
-          <h3 className="text-[13px] font-medium text-ink-strong">{t('迁移历史履历')}</h3>
+          <h3 className="text-[13px] font-medium text-ink-strong">{t('Migration history')}</h3>
         </div>
 
         {meta?.history && meta.history.length > 0 ? (
@@ -392,7 +392,7 @@ export function MigrationPanel({ onToast }: Props) {
               <li key={idx} className="flex items-center justify-between py-2 text-ink-soft">
                 <div className="flex items-center gap-2">
                   <span className="font-mono text-ink-strong">{historyLabel(h)}</span>
-                  <span className="text-ink-faint">{h.details ? t(h.details) : t('迁移完成')}</span>
+                  <span className="text-ink-faint">{h.details ? t(h.details) : t('Migration complete')}</span>
                 </div>
                 <span className="font-mono text-[10.5px] text-ink-faint">{fmtTime(h.migratedAt)}</span>
               </li>
@@ -400,7 +400,7 @@ export function MigrationPanel({ onToast }: Props) {
           </ul>
         ) : (
           <p className="text-[11.5px] text-ink-faint">
-            {t('暂无历史迁移记录（当前数据直接初始化在第 {0} 次）。', String(currentStep))}
+            {t('No migration history (data initialized at step {0}).', String(currentStep))}
           </p>
         )}
       </section>
@@ -411,7 +411,7 @@ export function MigrationPanel({ onToast }: Props) {
           <div className="flex items-center justify-between pb-2 border-b border-line/60">
             <div className="flex items-center gap-2 text-[12px] font-semibold text-ink-strong">
               <Terminal size={13} className="text-seal" />
-              <span>{t('迁移运行日志 (Console)')}</span>
+              <span>{t('Migration logs (Console)')}</span>
             </div>
 
             <div className="flex items-center gap-1.5">
@@ -419,19 +419,19 @@ export function MigrationPanel({ onToast }: Props) {
                 type="button"
                 onClick={handleCopyLogs}
                 className="flex items-center gap-1 rounded-md border border-line bg-paper px-2 py-0.5 text-[10.5px] text-ink-soft hover:bg-paper-deep"
-                title={t('复制日志')}
+                title={t('Copy logs')}
               >
                 {copiedLog ? <Check size={11} className="text-emerald-500" /> : <Copy size={11} />}
-                <span>{copiedLog ? t('已复制') : t('复制')}</span>
+                <span>{copiedLog ? t('Copied') : t('Copy')}</span>
               </button>
               <button
                 type="button"
                 onClick={() => setLogs([])}
                 className="flex items-center gap-1 rounded-md border border-line bg-paper px-2 py-0.5 text-[10.5px] text-ink-soft hover:bg-paper-deep"
-                title={t('清空日志')}
+                title={t('Clear logs')}
               >
                 <Trash2 size={11} />
-                <span>{t('清空')}</span>
+                <span>{t('Clear')}</span>
               </button>
             </div>
           </div>

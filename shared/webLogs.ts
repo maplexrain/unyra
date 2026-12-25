@@ -272,7 +272,7 @@ export function queryWebLogs(buf: WebLogBuffer, q: WebLogsQuery = {}): WebLogsVi
       const verdict =
         e.status !== null && e.errorText === undefined
           ? String(e.status)
-          : 'ERR ' + (e.errorText ?? '失败')
+          : 'ERR ' + (e.errorText ?? 'Failed')
       netLines.push({
         seq: e.seq,
         line: '[n' + e.seq + '] ' + e.method + ' ' + shortUrl(e.url) + ' → ' + verdict.trim(),
@@ -312,7 +312,7 @@ export function queryWebLogs(buf: WebLogBuffer, q: WebLogsQuery = {}): WebLogsVi
     lines.push(...netLines)
     if (staticCount > 0) {
       // static summary sits at the end of the listing (kept even when truncated — it is the cheapest row); it is not seq-ordered and has no structured entry
-      lines.push({ seq: Number.MAX_SAFE_INTEGER, line: '[static] 静态资源 ×' + staticCount + '（已折叠，不看）' })
+      lines.push({ seq: Number.MAX_SAFE_INTEGER, line: '[static] static assets ×' + staticCount + ' (folded, hidden)' })
     }
   }
 
@@ -439,7 +439,7 @@ export function flattenStack(frames: unknown): string | undefined {
   for (const raw of list.slice(0, 5)) {
     const f = (raw ?? {}) as { functionName?: string; url?: string; lineNumber?: number; columnNumber?: number }
     const where = (f.url ?? '').replace(/^https?:\/\/[^/]+/, '')
-    rows.push((f.functionName || '(匿名)') + ' @ ' + where + ':' + (f.lineNumber ?? 0) + ':' + (f.columnNumber ?? 0))
+    rows.push((f.functionName || '(anonymous)') + ' @ ' + where + ':' + (f.lineNumber ?? 0) + ':' + (f.columnNumber ?? 0))
   }
   if (!rows.length) return undefined
   const stack = rows.join('\n')

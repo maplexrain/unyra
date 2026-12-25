@@ -74,7 +74,7 @@ export function PaneStrip({ children }: PaneStripArgs) {
        */}
       <div
         data-doc-pane-grab=""
-        title={t('拖动调整副栏宽度')}
+        title={t('Drag to resize side pane')}
         className="absolute top-0 bottom-0 z-20 w-1.5 cursor-col-resize hover:bg-seal/30"
         style={{ left: 'calc(var(--moji-pane-left) - 0.1875rem)' }}
         onPointerDown={(e) => {

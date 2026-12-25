@@ -38,7 +38,7 @@ export function NotifySection({
   const pickCustom = async (): Promise<void> => {
     if (pickingRef.current) return
     if (!isElectron()) {
-      onToast(t('网页版不能选择本地音频，请用桌面版'))
+      onToast(t('Web version cannot choose local audio; use the desktop app'))
       return
     }
     pickingRef.current = true
@@ -48,12 +48,12 @@ export function NotifySection({
       if (!path) return
       const media = await native().local.readMedia(path)
       if (!media.ok) {
-        onToast(t('这个音频文件读不了：{0}', media.error))
+        onToast(t('Cannot read this audio file: {0}', media.error))
         return
       }
-      const name = path.split(/[\\/]/).pop() || t('自定义音频')
+      const name = path.split(/[\\/]/).pop() || t('Custom audio')
       onChange({ preset: 'custom', customPath: path, customName: name })
-      onToast(t('已选择提示音：{0}', name))
+      onToast(t('Sound selected: {0}', name))
     } finally {
       pickingRef.current = false
     }
@@ -65,10 +65,10 @@ export function NotifySection({
         <div>
           <div className="flex items-center gap-2">
             <Bell size={16} className="text-seal" />
-            <h2 className="text-[14px] font-semibold text-ink-strong">{t('智能体消息提示音')}</h2>
+            <h2 className="text-[14px] font-semibold text-ink-strong">{t('Agent message sound')}</h2>
           </div>
           <p className="mt-1 text-[11.5px] text-ink-soft">
-            {t('智能体页不在前台时，收到私聊回复或群里 @ 你的消息会响一声。')}
+            {t('Play a sound for direct replies or group @mentions when the Agents page is not in front.')}
           </p>
         </div>
         <button
@@ -91,15 +91,15 @@ export function NotifySection({
               }`}
             />
           </span>
-          {settings.enabled ? t('已开启') : t('已关闭')}
+          {settings.enabled ? t('On') : t('Off')}
         </button>
       </div>
 
       <section className="rounded-xl border border-line/70 bg-card/50 p-3.5">
         <div className="flex items-center justify-between gap-3">
           <div>
-            <div className="text-[12px] font-medium text-ink-strong">{t('提示音')}</div>
-            <p className="mt-0.5 text-[10.5px] text-ink-faint">{t('内置音色现场合成，不占用磁盘。')}</p>
+            <div className="text-[12px] font-medium text-ink-strong">{t('Pulse')}</div>
+            <p className="mt-0.5 text-[10.5px] text-ink-faint">{t('Built-in tones are synthesized on the fly and take no disk space.')}</p>
           </div>
           <button
             type="button"
@@ -108,7 +108,7 @@ export function NotifySection({
             className="flex h-7 items-center gap-1.5 rounded-md border border-line px-2.5 text-[11px] text-ink-soft transition hover:border-seal/35 hover:text-seal-deep disabled:opacity-40"
           >
             <Play size={12} />
-            {t('试听')}
+            {t('Preview')}
           </button>
         </div>
 
@@ -149,16 +149,16 @@ export function NotifySection({
             </span>
             <div className="min-w-0 flex-1">
               <div className="truncate text-[11.5px] text-ink-strong">
-                {settings.customPath ? settings.customName || t('自定义音频') : t('自定义音频')}
+                {settings.customPath ? settings.customName || t('Custom audio') : t('Custom audio')}
               </div>
               <div className="truncate text-[10px] text-ink-faint">
-                {settings.customPath || t('支持 mp3 / wav / ogg / m4a / flac 等常见格式')}
+                {settings.customPath || t('Supports mp3, wav, ogg, m4a, flac and similar formats')}
               </div>
             </div>
             {settings.preset === 'custom' && settings.customPath ? (
               <button
                 type="button"
-                aria-label={t('移除自定义音频')}
+                aria-label={t('Remove custom audio')}
                 onClick={() => onChange({ preset: 'pulse', customPath: '', customName: '' })}
                 className="rounded p-1 text-ink-faint transition hover:bg-line/40 hover:text-ink"
               >
@@ -170,7 +170,7 @@ export function NotifySection({
               onClick={() => void pickCustom()}
               className="flex h-7 shrink-0 items-center gap-1 rounded-md border border-line px-2 text-[10.5px] text-ink-soft transition hover:border-seal/35 hover:text-seal-deep"
             >
-              {t('选择文件')}
+              {t('Choose file')}
             </button>
           </div>
           {settings.preset === 'custom' && settings.customPath ? (
@@ -180,7 +180,7 @@ export function NotifySection({
               className="mt-2 flex items-center gap-1 text-[10.5px] text-seal-deep hover:underline"
             >
               <Play size={10} />
-              {t('试听自定义提示音')}
+              {t('Preview custom sound')}
             </button>
           ) : null}
         </div>
@@ -194,7 +194,7 @@ export function NotifySection({
             step={5}
             value={pct}
             onChange={(e) => onChange({ volume: Number(e.target.value) / 100 })}
-            aria-label={t('提示音音量')}
+            aria-label={t('Sound volume')}
             className="h-1.5 min-w-0 flex-1 accent-[var(--color-seal)]"
           />
           <span className="w-9 text-right text-[10.5px] tabular-nums text-ink-faint">{pct}%</span>
@@ -204,12 +204,12 @@ export function NotifySection({
       <section className="rounded-xl border border-line/60 bg-paper/50 p-3.5 text-[11.5px] leading-relaxed text-ink-soft dark:bg-paper/20">
         <div className="flex items-center gap-1.5 text-[12px] font-medium text-ink-strong">
           <Bell size={12} className="text-seal" />
-          {t('什么时候会响')}
+          {t('When it plays')}
         </div>
         <ul className="mt-2 list-disc space-y-1 pl-4">
-          <li>{t('只在你不在智能体页时提醒；正看着智能体页不会重复响。')}</li>
-          <li>{t('群聊只有 agent 在正文里 @ 你才会响，普通群消息不打扰。')}</li>
-          <li>{t('提示音偏好只保存在这台设备，不影响其他电脑。')}</li>
+          <li>{t('Only alerts when you are away from the Agents page; silent while viewing it.')}</li>
+          <li>{t('Group chats ring only when an agent @mentions you in the message body.')}</li>
+          <li>{t('Sound preferences are saved on this device only.')}</li>
         </ul>
       </section>
     </>

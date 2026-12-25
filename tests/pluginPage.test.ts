@@ -47,6 +47,7 @@ import {
   updateWebTab,
 } from '../src/lib/pluginPage'
 import { onPluginEvent } from '../src/lib/pluginEvents'
+import { t } from '../src/i18n'
 import type { WebAnnotSpec } from '../shared/webMarks'
 
 interface Paint {
@@ -78,7 +79,7 @@ afterEach(() => {
 
 describe('pluginPage 登记表', () => {
   it('没有网页页签时加标记直接抛错（插件不该静默成功）', () => {
-    expect(() => addMark('plugin:a', { term: 'alpha', body: '' })).toThrow(/没有打开的网页页签/)
+    expect(() => addMark('plugin:a', { term: 'alpha', body: '' })).toThrow(t('No web page tab is open'))
   })
 
   it('登记页签后 active() 给出地址与标题，navigate 时广播 page:navigate', () => {

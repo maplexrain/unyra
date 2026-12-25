@@ -555,6 +555,35 @@
 .moji-static-imgwrap.moji-static-loading img {
   display: none;
 }
+/*
+ * Settled illustration: the shell turns into a centered block, the picture sits in the middle and
+ * its name runs underneath in small type. Block flow (not inline-flex) because a caption needs a
+ * line of its own; `margin-inline:auto` does the centering, so a narrow picture is centered too.
+ */
+.moji-static-imgwrap.moji-static-figure {
+  display: block;
+  min-width: 0;
+  min-height: 0;
+  margin: 1.05em auto 1.15em;
+  text-align: center;
+}
+.note-preview .moji-static-figure img.moji-static-img,
+.moji-agent-md .moji-static-figure img.moji-static-img {
+  display: block;
+  margin: 0 auto;
+  max-width: 100%;
+  height: auto;
+}
+.moji-static-caption {
+  display: block;
+  margin-top: 0.42em;
+  color: var(--color-ink-faint);
+  font-size: 0.78em;
+  line-height: 1.55;
+  text-align: center;
+  /* A caption is a label, not content: it must not be draggable or look selectable-heavy */
+  user-select: none;
+}
 .moji-static-hint {
   color: var(--color-ink-faint);
   font-size: 0.85em;

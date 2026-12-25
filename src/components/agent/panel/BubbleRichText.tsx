@@ -18,6 +18,8 @@ import type { MouseEvent } from 'react'
 import { isExternalHref, openWebLink } from '../../../lib/externalLink'
 import { bubbleMarkdownSource, MENTION_SCHEME } from '../../../lib/bubbleMarkdown'
 import { renderNote } from '../../../lib/markdown'
+import { tryLocalFileFromEvent } from '../../../lib/nodeLink'
+import { tryAliasLinkFromEvent } from '../../../lib/aliasLink'
 
 /** Rich text rendering of the bubble body */
 export function BubbleRichText({
@@ -46,6 +48,13 @@ export function BubbleRichText({
     if (href.startsWith(MENTION_SCHEME)) {
       e.preventDefault()
       onMention?.(decodeURIComponent(href.slice(MENTION_SCHEME.length)))
+      return
+    }
+    // Local absolute-path links render as `unyra:file/…`: hand the path to the registered
+    // handler (opens a local tab / media preview), same as the document body. `@files` / `@docs`
+    // aliases arrive as `unyra:alias/…` and are resolved by the same host wiring.
+    if (tryAliasLinkFromEvent(e) || tryLocalFileFromEvent(e)) {
+      e.preventDefault()
       return
     }
     if (isExternalHref(href)) {

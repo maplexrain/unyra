@@ -285,8 +285,8 @@ export function addScheduleItem(
   now = Date.now(),
 ): { store: LearnStore; item: ScheduleItem } | { error: string } {
   const title = cleanTitle(input.title)
-  if (!title) return { error: '日程要有标题（做什么）' }
-  if (!usableAt(input.startAt)) return { error: '日程要有开始时间' }
+  if (!title) return { error: 'The schedule item needs a title (what to do)' }
+  if (!usableAt(input.startAt)) return { error: 'The schedule item needs a start time' }
   const endAt = usableAt(input.endAt) && input.endAt > input.startAt ? input.endAt : undefined
   const remindAt = usableAt(input.remindAt) ? input.remindAt : input.startAt
   const item: ScheduleItem = {
@@ -475,7 +475,7 @@ export function scheduleItemView(item: ScheduleItem, now = Date.now()): Record<s
     title: item.title,
     ...(item.note ? { note: item.note } : {}),
     done: !!item.doneAt,
-    remind: remindLeadMinutes(item) ? '提前 ' + remindLeadMinutes(item) + ' 分钟' : '准点',
+    remind: remindLeadMinutes(item) ? remindLeadMinutes(item) + ' min early' : 'On time',
     ...(item.doneAt ? { doneAt: stamp(item.doneAt) } : {}),
     ...(item.snoozeCount ? { snoozed: item.snoozeCount } : {}),
     ...(isMissed(item, now) ? { missed: true } : {}),
@@ -516,10 +516,10 @@ function resolveStart(
 ): { at: number; rolled: boolean } | { error: string } {
   const time = asText(timeRaw)
   const parsed = parseTimeText(time)
-  if (!parsed) return { error: '时间要写成 "HH:mm"（例如 "19:30"）' }
+  if (!parsed) return { error: 'time must be written as "HH:mm" (e.g. "19:30")' }
   const explicitDay = isDayKey(dateRaw) ? dateRaw : ''
   if (dateRaw !== undefined && dateRaw !== null && dateRaw !== '' && !explicitDay) {
-    return { error: 'date 要写成 "YYYY-MM-DD"（例如 "2026-10-20"）' }
+    return { error: 'date must be written as "YYYY-MM-DD" (e.g. "2026-10-20")' }
   }
   const day = explicitDay || dayKeyOf(now)
   let at = atDayTime(day, time)
@@ -563,8 +563,8 @@ export function createScheduleOps(deps: ScheduleDeps): ScheduleOps {
         today: items.filter((it) => dayKeyOf(it.startAt) === dayKeyOf(now)).map((it) => scheduleItemView(it, now)),
         items: items.map((it) => scheduleItemView(it, now)),
         note: items.length
-          ? '按开始时间排序。id 用于 update / complete / remove；到点提醒由宿主负责，你不要自己 sleep 等着。'
-          : '这个区间里没有日程。要安排就用 api.schedule.create({ title, date, time, ... })。',
+          ? 'Sorted by start time. Use id for update / complete / remove; the host handles reminders, do not sleep waiting yourself.'
+          : 'No schedule items in this range. To add one, use api.schedule.create({ title, date, time, ... }).',
       }
     },
 
@@ -574,8 +574,8 @@ export function createScheduleOps(deps: ScheduleDeps): ScheduleOps {
       if (!title) {
         return {
           error:
-            'api.schedule.create 需要 title（做什么）。写成 api.schedule.create({ title, date, time, minutes?, remindBefore?, note? })，' +
-            '时间用 "HH:mm"，date 省略就是今天。',
+            'api.schedule.create needs a title (what to do). Call api.schedule.create({ title, date, time, minutes?, remindBefore?, note? }); ' +
+            'time uses "HH:mm"; omitting date defaults to today.',
         }
       }
       const now = Date.now()
@@ -617,18 +617,18 @@ export function createScheduleOps(deps: ScheduleDeps): ScheduleOps {
         ...(item.endAt ? { endTime: timeTextOf(item.endAt) } : {}),
         remindAt: stamp(item.remindAt),
         note:
-          (rolled ? '那个时间今天已经过了，已顺延到明天。' : '') +
-          (remindAt > startAt - before * 60_000 ? '提前量比离开始的时间还长，提醒时刻已夹到此刻。' : '') +
-          '已写进日程，到点会响铃提醒用户。',
+          (rolled ? 'That time has already passed today; it has been rolled to tomorrow.' : '') +
+          (remindAt > startAt - before * 60_000 ? 'The lead time is longer than the time until start, so the reminder is clamped to now.' : '') +
+          'Written to the schedule; the user will be reminded at the scheduled time.',
       }
     },
 
     update: (id, patch) => {
       const key = asText(id)
-      if (!key) return { error: '要给出要修改的日程 id（先用 api.schedule.list() 看有哪些）' }
+      if (!key) return { error: 'Provide the id of the schedule item to update (see api.schedule.list() for what exists)' }
       const store = deps.getLatest()
       const prev = scheduleOf(store).items.find((it) => it.id === key)
-      if (!prev) return { error: '没有这条日程：' + key + '。用 api.schedule.list() 核对。' }
+      if (!prev) return { error: 'No such schedule item: ' + key + '. Verify with api.schedule.list().' }
       const p = (patch ?? {}) as Record<string, unknown>
       const now = Date.now()
       // Time: recompute when any of date / time / startAt is given; when only time is given, keep the original day
@@ -668,7 +668,7 @@ export function createScheduleOps(deps: ScheduleDeps): ScheduleOps {
         },
         now,
       )
-      if (next === store) return { error: '没有可更新的内容（标题不能为空）' }
+      if (next === store) return { error: 'Nothing to update (the title must not be empty)' }
       deps.set(next)
       const item = scheduleOf(next).items.find((it) => it.id === key)!
       return { ok: true, id: key, when: stamp(item.startAt), remindAt: stamp(item.remindAt) }
@@ -676,24 +676,24 @@ export function createScheduleOps(deps: ScheduleDeps): ScheduleOps {
 
     complete: (id) => {
       const key = asText(id)
-      if (!key) return { error: '要给出日程 id' }
+      if (!key) return { error: 'Provide the schedule item id' }
       const store = deps.getLatest()
       if (!scheduleOf(store).items.some((it) => it.id === key)) {
-        return { error: '没有这条日程：' + key + '。用 api.schedule.list() 核对。' }
+        return { error: 'No such schedule item: ' + key + '. Verify with api.schedule.list().' }
       }
       deps.set(completeScheduleItem(store, key))
-      return { ok: true, id: key, note: '已标记完成，不会再提醒。' }
+      return { ok: true, id: key, note: 'Marked complete; no further reminder.' }
     },
 
     remove: (id) => {
       const key = asText(id)
-      if (!key) return { error: '要给出日程 id' }
+      if (!key) return { error: 'Provide the schedule item id' }
       const store = deps.getLatest()
       if (!scheduleOf(store).items.some((it) => it.id === key)) {
-        return { error: '没有这条日程：' + key + '。用 api.schedule.list() 核对。' }
+        return { error: 'No such schedule item: ' + key + '. Verify with api.schedule.list().' }
       }
       deps.set(removeScheduleItem(store, key))
-      return { ok: true, id: key, note: '已删除。' }
+      return { ok: true, id: key, note: 'Deleted.' }
     },
   }
 }

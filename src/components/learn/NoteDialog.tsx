@@ -104,7 +104,7 @@ export default function NoteDialog({
     >
       <div
         role="dialog"
-        aria-label={t('注解：{0}', term)}
+        aria-label={t('Annotation: {0}', term)}
         className="relative flex max-h-[calc(100vh-24px)] w-full flex-col overflow-y-auto rounded-2xl border border-line-strong/60 bg-[color-mix(in_srgb,var(--color-card,#1a1b26)_95%,transparent)] shadow-[0_20px_50px_rgba(0,0,0,0.28),0_0_0_1px_rgba(255,255,255,0.06)] backdrop-blur-2xl"
       >
         <div className="flex items-center justify-between gap-3 border-b border-line/40 px-4 pb-2.5 pt-3">
@@ -113,7 +113,7 @@ export default function NoteDialog({
               <StickyNote size={13} />
             </span>
             <h2 className="whitespace-nowrap text-[13px] font-semibold tracking-tight text-ink">
-              {editing ? t('修改注解') : t('添加注解')}
+              {editing ? t('Edit annotation') : t('Add annotation')}
             </h2>
             <span
               className="max-w-[220px] truncate rounded-full border border-seal/20 bg-seal/10 px-2 py-0.5 text-[11px] font-medium text-seal"
@@ -131,7 +131,7 @@ export default function NoteDialog({
                 className="flex items-center gap-1 rounded-lg px-2 py-1 text-[11.5px] text-rose-500/90 transition hover:bg-rose-500/10 hover:text-rose-500"
               >
                 <Trash2 size={12} />
-                <span>{t('删除')}</span>
+                <span>{t('Delete')}</span>
               </button>
             )}
             <button
@@ -139,7 +139,7 @@ export default function NoteDialog({
               onClick={close}
               className="rounded-lg px-2.5 py-1 text-[12px] text-ink-soft transition hover:bg-line/50 hover:text-ink"
             >
-              {t('取消')}
+              {t('Cancel')}
             </button>
             <button
               type="button"
@@ -147,11 +147,11 @@ export default function NoteDialog({
               disabled={!canSubmit}
               className="rounded-lg bg-seal px-3.5 py-1 text-[12px] font-medium text-white shadow-sm transition hover:brightness-105 active:scale-95 disabled:pointer-events-none disabled:opacity-40"
             >
-              {editing ? t('保存') : t('添加')}
+              {editing ? t('Save') : t('Add')}
             </button>
             <button
               type="button"
-              title={t('关闭（Esc）')}
+              title={t('Close (Esc)')}
               onClick={close}
               className="flex h-6 w-6 items-center justify-center rounded-md text-ink-faint transition hover:bg-line/60 hover:text-ink"
             >
@@ -172,13 +172,13 @@ export default function NoteDialog({
               }
             }}
             rows={5}
-            placeholder={t('写下你的批注与思考…支持 Markdown 语法与 $LaTeX$ 公式')}
+            placeholder={t('Write annotations and thoughts… Markdown and $LaTeX$ supported')}
             className="w-full resize-none rounded-xl border border-line/60 bg-paper/60 px-3 py-2.5 text-[13px] leading-relaxed text-ink outline-none transition placeholder:text-ink-faint focus:border-seal/60 focus:bg-paper/90 focus:ring-2 focus:ring-seal/15"
             {...NO_AUTOFILL}
           />
           <div className="mt-1.5 flex items-center justify-between text-[10px] text-ink-faint">
-            <span>{t('Ctrl+Enter 保存')}</span>
-            <span>{t('Esc 关闭')}</span>
+            <span>{t('Ctrl+Enter to save')}</span>
+            <span>{t('Esc to close')}</span>
           </div>
         </div>
       </div>

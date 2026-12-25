@@ -45,7 +45,7 @@ export function LearnConceptIndex({ entries, knownConceptKeys, onOpen, variant =
     return (
       <section
         className="moji-learn-index moji-learn-index--topo border-t border-line/60 px-3"
-        aria-label={t('概念索引')}
+        aria-label={t('Concept index')}
         style={{ marginTop: TOPO_LEARN_MT, paddingTop: TOPO_LEARN_PAD_T, paddingBottom: TOPO_LEARN_PAD_B }}
       >
         <div
@@ -53,7 +53,7 @@ export function LearnConceptIndex({ entries, knownConceptKeys, onOpen, variant =
           style={{ height: TOPO_LEARN_HEAD }}
         >
           <ListTree size={10} className="shrink-0 text-seal" />
-          <span className="text-[9px] font-semibold tracking-[0.06em]">{t('概念')}</span>
+          <span className="text-[9px] font-semibold tracking-[0.06em]">{t('Concept')}</span>
           <span className="rounded-full bg-seal/10 px-1 text-[8.5px] font-medium tabular-nums text-seal">
             {entries.length}
           </span>
@@ -93,14 +93,14 @@ export function LearnConceptIndex({ entries, knownConceptKeys, onOpen, variant =
   }
 
   return (
-    <section className="moji-learn-index mt-7 border-t border-line/70 pt-4" aria-label={t('概念索引')}>
+    <section className="moji-learn-index mt-7 border-t border-line/70 pt-4" aria-label={t('Concept index')}>
       <div className="mb-2.5 flex flex-wrap items-center gap-x-2 gap-y-1">
         <ListTree size={14} className="text-seal" />
-        <span className="text-[11px] font-semibold tracking-[0.08em] text-ink-soft">{t('概念索引')}</span>
+        <span className="text-[11px] font-semibold tracking-[0.08em] text-ink-soft">{t('Concept index')}</span>
         <span className="rounded-full bg-seal/10 px-1.5 py-0.5 text-[10px] font-medium text-seal">
           {entries.length}
         </span>
-        <span className="ml-auto text-[10.5px] text-ink-faint">{t('点击在节点宇宙里定位或创建')}</span>
+        <span className="ml-auto text-[10.5px] text-ink-faint">{t('Click to locate or create in the node universe')}</span>
       </div>
       <ol className="grid grid-cols-1 gap-1.5 md:grid-cols-2">
         {entries.map((entry, index) => {
@@ -138,7 +138,7 @@ export function LearnConceptIndex({ entries, knownConceptKeys, onOpen, variant =
                       : 'mt-0.5 shrink-0 rounded-full bg-seal/10 px-1.5 py-0.5 text-[9.5px] font-medium text-seal'
                   }
                 >
-                  {known ? t('已创建') : t('待创建')}
+                  {known ? t('Created') : t('To create')}
                 </span>
                 <Crosshair
                   size={12}

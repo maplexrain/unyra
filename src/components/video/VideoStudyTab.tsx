@@ -197,9 +197,9 @@ export default function VideoStudyTab({
     return (
       <div className="flex h-full w-full flex-col items-center justify-center gap-3 bg-card p-6 text-center select-none">
         <MonitorPlay size={32} className="text-seal/70" />
-        <div className="text-[14px] font-semibold text-ink-strong">{t('视频学习仅桌面端可用')}</div>
+        <div className="text-[14px] font-semibold text-ink-strong">{t('Video study is desktop-only')}</div>
         <p className="max-w-md text-[12px] leading-relaxed text-ink-faint">
-          {t('视频流由主进程的本地媒体通道转发（防盗链头 `<video>` 发不出来），浏览器模式里没有这条通道。')}
+          {t('Video streams are proxied by a local media channel in the main process (needed for anti-hotlink headers); browser mode lacks this channel.')}
         </p>
       </div>
     )
@@ -308,13 +308,13 @@ export default function VideoStudyTab({
           {busy ? (
             <>
               <Loader2 size={26} className="animate-spin text-seal/70" />
-              <p className="text-[12px] text-ink-faint">{t('正在解析视频来源…')}</p>
+              <p className="text-[12px] text-ink-faint">{t('Resolving the video source…')}</p>
             </>
           ) : (
             <>
               <MonitorPlay size={30} className="text-seal/50" />
               <p className="max-w-[420px] text-[12px] leading-relaxed text-ink-faint">
-                {t('这个视频还没有解析出来：检查插件是否已启用、凭据是否配好，然后重新打开本页签。')}
+                {t('This video has not resolved yet: check the plugin is enabled and credentials set, then reopen this tab.')}
               </p>
             </>
           )}

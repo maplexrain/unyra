@@ -128,7 +128,7 @@ function HtmlPreviewFrame({ html }: { html: string }) {
     <iframe
       ref={frameRef}
       srcDoc={bootHtml}
-      title={t('HTML 实时预览')}
+      title={t('HTML live preview')}
       sandbox="allow-same-origin"
       className="h-full w-full border-none bg-white dark:bg-card"
     />
@@ -505,7 +505,7 @@ export default function LiveSplitPreview({
       <div
         role="separator"
         aria-orientation={isVertical ? 'horizontal' : 'vertical'}
-        title={t('拖拽调整分栏大小，双击对调两列位置')}
+        title={t('Drag to resize panes; double-click to swap columns')}
         onPointerDown={handlePointerDown}
         onDoubleClick={handleDoubleClick}
         className={`group relative z-30 shrink-0 touch-none transition-colors select-none ${

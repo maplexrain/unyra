@@ -55,7 +55,7 @@ import { ScheduleSoundSettings } from './ScheduleSoundSettings'
 const DURATION_CHOICES = [0, 15, 30, 45, 60, 90, 120]
 
 /** Weekday name (0 = Sunday) */
-const WEEKDAY = ['周日', '周一', '周二', '周三', '周四', '周五', '周六']
+const WEEKDAY = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
 
 export interface ScheduleActions {
   create: (input: ScheduleInput) => boolean
@@ -153,12 +153,12 @@ export function SchedulePage({
     if (!draft) return
     const title = draft.title.trim()
     if (!title) {
-      onToast(t('先写一句「要做什么」'))
+      onToast(t('Start with what you want to do'))
       return
     }
     const startAt = atDayTime(draft.day, draft.time)
     if (!Number.isFinite(startAt)) {
-      onToast(t('时间格式不对，请写成 09:30 这样'))
+      onToast(t('Invalid time — write it like 09:30'))
       return
     }
     const endAt = draft.minutes > 0 ? startAt + draft.minutes * 60_000 : null
@@ -174,14 +174,14 @@ export function SchedulePage({
     const remindAt = startAt > nowAt ? Math.max(nowAt, startAt - draft.remindBefore * 60_000) : startAt
     if (draft.id) {
       actions.update(draft.id, { title, startAt, endAt, remindAt, note: draft.note })
-      onToast(t('日程已更新'))
+      onToast(t('Schedule updated'))
     } else {
       const ok = actions.create({ title, startAt, endAt, remindAt, note: draft.note })
       if (!ok) {
-        onToast(t('没排上：标题或时间不合法'))
+        onToast(t('Could not save: title or time is invalid'))
         return
       }
-      onToast(t('已安排：{0}', timeTextOf(startAt) + ' ' + title))
+      onToast(t('Scheduled: {0}', timeTextOf(startAt) + ' ' + title))
     }
     setDay(draft.day)
     setDraft(null)
@@ -189,9 +189,9 @@ export function SchedulePage({
 
   const dayLabel = (key: string): string => {
     const diff = Math.round((dayStartOf(key) - dayStartOf(today)) / 86_400_000)
-    if (diff === 0) return t('今天')
-    if (diff === 1) return t('明天')
-    if (diff === -1) return t('昨天')
+    if (diff === 0) return t('Today')
+    if (diff === 1) return t('Tomorrow')
+    if (diff === -1) return t('Yesterday')
     return t(WEEKDAY[new Date(dayStartOf(key)).getDay()])
   }
 
@@ -204,9 +204,9 @@ export function SchedulePage({
             <CalendarClock size={15} />
           </span>
           <div className="mr-1 min-w-0 max-w-[11rem]">
-            <h2 className="text-[13px] font-semibold leading-tight text-ink-strong">{t('日程安排')}</h2>
+            <h2 className="text-[13px] font-semibold leading-tight text-ink-strong">{t('Schedule')}</h2>
             <p className="truncate text-[10.5px] leading-tight text-ink-faint">
-              {t('到点响铃提醒，也可以在顶栏悬停查看今天')}
+              {t('Rings when due — hover the top bar to see today')}
             </p>
           </div>
 
@@ -214,7 +214,7 @@ export function SchedulePage({
             <button
               type="button"
               onClick={() => setDay(shiftDay(day, -1))}
-              title={t('前一天')}
+              title={t('Previous day')}
               className="flex h-6 w-6 items-center justify-center rounded-md text-ink-soft transition hover:bg-line/60 hover:text-ink"
             >
               <ChevronLeft size={13} />
@@ -226,7 +226,7 @@ export function SchedulePage({
             <button
               type="button"
               onClick={() => setDay(shiftDay(day, 1))}
-              title={t('后一天')}
+              title={t('Next day')}
               className="flex h-6 w-6 items-center justify-center rounded-md text-ink-soft transition hover:bg-line/60 hover:text-ink"
             >
               <ChevronRight size={13} />
@@ -238,13 +238,13 @@ export function SchedulePage({
               onClick={() => setDay(today)}
               className="h-7 rounded-lg border border-line px-2.5 text-[11.5px] text-ink-soft transition hover:border-line-strong hover:text-ink"
             >
-              {t('回到今天')}
+              {t('Back to today')}
             </button>
           )}
 
           <div className="ml-auto flex items-center gap-2">
             <span className="hidden text-[11px] text-ink-faint sm:inline">
-              {items.length ? t('待办 {0} · 已完成 {1}', pending.length, done) : ''}
+              {items.length ? t('{0} to do · {1} done', pending.length, done) : ''}
             </span>
             <button
               type="button"
@@ -252,7 +252,7 @@ export function SchedulePage({
               className="flex h-7.5 items-center gap-1.5 rounded-lg bg-seal px-3 text-[11.5px] font-medium text-white shadow-sm transition hover:bg-seal-deep active:scale-[0.99]"
             >
               <CalendarPlus size={13} />
-              {t('手动安排日程')}
+              {t('Schedule something')}
             </button>
           </div>
         </header>
@@ -263,14 +263,14 @@ export function SchedulePage({
             {next ? (
               <div className="mb-3 flex items-center gap-2 rounded-xl border border-seal/25 bg-seal/5 px-3 py-2 text-[11.5px] text-ink">
                 <Clock size={12} className="shrink-0 text-seal" />
-                <span className="text-ink-faint">{t('下一项')}</span>
+                <span className="text-ink-faint">{t('Next up')}</span>
                 <span className="font-medium tabular-nums text-seal-deep">{timeTextOf(next.startAt)}</span>
                 <span className="min-w-0 flex-1 truncate">{next.title}</span>
               </div>
             ) : overdue > 0 ? (
               <div className="mb-3 flex items-center gap-2 rounded-xl border border-warn/30 bg-warn/5 px-3 py-2 text-[11.5px] text-ink">
                 <Clock size={12} className="shrink-0 text-warn-deep" />
-                <span className="min-w-0 flex-1">{t('还有 {0} 项没完成（时间已过）', overdue)}</span>
+                <span className="min-w-0 flex-1">{t('{0} still undone (time has passed)', overdue)}</span>
               </div>
             ) : null}
 
@@ -288,9 +288,9 @@ export function SchedulePage({
                 <div className="flex h-14 w-14 items-center justify-center rounded-2xl border border-line bg-card/60 shadow-xs">
                   <CalendarClock size={26} className="text-seal/60" />
                 </div>
-                <p className="text-[13.5px] font-medium text-ink-strong">{t('这一天还没有安排')}</p>
+                <p className="text-[13.5px] font-medium text-ink-strong">{t('Nothing planned for this day')}</p>
                 <p className="max-w-[420px] text-[11.5px] leading-relaxed text-ink-faint">
-                  {t('把要做的写下来，到点应用会响铃提醒你。也可以直接让导师帮你排——它有 api.schedule。')}
+                  {t('Write down tasks and the app will ring when due. You can also let the tutor schedule them via api.schedule.')}
                 </p>
                 <button
                   type="button"
@@ -298,7 +298,7 @@ export function SchedulePage({
                   className="mt-1 flex h-8 items-center gap-1.5 rounded-lg bg-seal px-3 text-[12px] font-medium text-white shadow-sm transition hover:bg-seal-deep"
                 >
                   <CalendarPlus size={13} />
-                  {t('手动安排日程')}
+                  {t('Schedule something')}
                 </button>
               </div>
             ) : (
@@ -312,7 +312,7 @@ export function SchedulePage({
                       confirm={confirmId === item.id}
                       onComplete={() => {
                         actions.complete(item.id)
-                        onToast(t('已完成：{0}', item.title))
+                        onToast(t('Done: {0}', item.title))
                       }}
                       onEdit={() => startEdit(item)}
                       onAskDelete={() => setConfirmId(item.id)}
@@ -320,7 +320,7 @@ export function SchedulePage({
                       onDelete={() => {
                         actions.remove(item.id)
                         setConfirmId(null)
-                        onToast(t('已删除：{0}', item.title))
+                        onToast(t('Deleted: {0}', item.title))
                       }}
                     />
                   </li>
@@ -337,7 +337,7 @@ export function SchedulePage({
               />
               <p className="mt-2 flex items-center gap-1.5 text-[10.5px] leading-relaxed text-ink-faint">
                 <BellRing size={10} className="shrink-0" />
-                {t('到点时：持续响铃 + 顶栏渐变呼吸，弹出事项让你确认或稍后再提醒。')}
+                {t('When due: continuous ring + top bar glow, with a popup to confirm or snooze.')}
               </p>
             </section>
           </div>
@@ -408,24 +408,24 @@ function ItemRow({
           {ringing && (
             <span className="flex items-center gap-1 rounded-full bg-seal/15 px-1.5 py-px text-[10px] font-medium text-seal-deep">
               <BellRing size={9} />
-              {t('提醒中')}
+              {t('Ringing')}
             </span>
           )}
           {done && (
             <span className="flex items-center gap-1 rounded-full bg-ok/15 px-1.5 py-px text-[10px] text-ok-deep">
               <Check size={9} />
-              {t('已完成')}
+              {t('Done')}
             </span>
           )}
           {!done && missed && (
-            <span className="rounded-full bg-warn/15 px-1.5 py-px text-[10px] text-warn-deep">{t('已错过')}</span>
+            <span className="rounded-full bg-warn/15 px-1.5 py-px text-[10px] text-warn-deep">{t('Missed')}</span>
           )}
           {!done && !missed && late && (
-            <span className="rounded-full bg-warn/10 px-1.5 py-px text-[10px] text-warn-deep">{t('进行中')}</span>
+            <span className="rounded-full bg-warn/10 px-1.5 py-px text-[10px] text-warn-deep">{t('In progress')}</span>
           )}
           {snoozed && !done && (
             <span className="rounded-full bg-line/60 px-1.5 py-px text-[10px] text-ink-faint">
-              {t('稍后提醒过 {0} 次', item.snoozeCount ?? 0)}
+              {t('Snoozed {0}×', item.snoozeCount ?? 0)}
             </span>
           )}
         </div>
@@ -434,8 +434,8 @@ function ItemRow({
         )}
         <div className="mt-0.5 text-[10px] text-ink-faint">
           {item.remindAt < item.startAt
-            ? t('提前 {0} 分钟提醒', Math.round((item.startAt - item.remindAt) / 60_000))
-            : t('准点提醒')}
+            ? t('Remind {0} min before', Math.round((item.startAt - item.remindAt) / 60_000))
+            : t('Remind on time')}
         </div>
       </div>
 
@@ -448,13 +448,13 @@ function ItemRow({
               onClick={onDelete}
               className="h-6.5 rounded-md bg-warn/15 px-2 text-[11px] font-medium text-warn-deep transition hover:bg-warn/25"
             >
-              {t('确认删除')}
+              {t('Confirm deletion')}
             </button>
             <button
               type="button"
               onClick={onCancelDelete}
               className="flex h-6.5 w-6.5 items-center justify-center rounded-md text-ink-faint transition hover:bg-line/60 hover:text-ink"
-              title={t('取消')}
+              title={t('Cancel')}
             >
               <X size={12} />
             </button>
@@ -465,7 +465,7 @@ function ItemRow({
               <button
                 type="button"
                 onClick={onComplete}
-                title={t('标记完成')}
+                title={t('Mark done')}
                 className="flex h-6.5 w-6.5 items-center justify-center rounded-md text-ink-faint transition hover:bg-ok/15 hover:text-ok-deep"
               >
                 <Check size={13} />
@@ -474,7 +474,7 @@ function ItemRow({
             <button
               type="button"
               onClick={onEdit}
-              title={t('编辑')}
+              title={t('Edit')}
               className="flex h-6.5 w-6.5 items-center justify-center rounded-md text-ink-faint transition hover:bg-line/60 hover:text-ink"
             >
               <Pencil size={12} />
@@ -482,7 +482,7 @@ function ItemRow({
             <button
               type="button"
               onClick={onAskDelete}
-              title={t('删除')}
+              title={t('Delete')}
               className="flex h-6.5 w-6.5 items-center justify-center rounded-md text-ink-faint transition hover:bg-warn/15 hover:text-warn-deep"
             >
               <Trash2 size={12} />
@@ -515,13 +515,13 @@ function DraftCard({
           {draft.id ? <Pencil size={11} /> : <CalendarPlus size={11} />}
         </span>
         <span className="text-[12px] font-semibold text-ink-strong">
-          {draft.id ? t('编辑日程') : t('安排一条日程')}
+          {draft.id ? t('Edit schedule item') : t('New schedule item')}
         </span>
         <button
           type="button"
           onClick={onCancel}
           className="ml-auto flex h-6 w-6 items-center justify-center rounded-md text-ink-faint transition hover:bg-line/60 hover:text-ink"
-          title={t('取消')}
+          title={t('Cancel')}
         >
           <X size={12} />
         </button>
@@ -537,13 +537,13 @@ function DraftCard({
             onSave()
           }
         }}
-        placeholder={t('要做什么？（例如：复习夹逼定理）')}
+        placeholder={t('What are you going to do? (e.g. review the squeeze theorem)')}
         className="mt-2.5 w-full rounded-lg border border-line bg-paper px-2.5 py-1.5 text-[12.5px] text-ink outline-none transition placeholder:text-ink-faint focus:border-seal/60"
       />
 
       <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
         <label className="flex flex-col gap-1 text-[10.5px] text-ink-faint">
-          {t('日期')}
+          {t('Date')}
           <input
             type="date"
             value={draft.day}
@@ -552,7 +552,7 @@ function DraftCard({
           />
         </label>
         <label className="flex flex-col gap-1 text-[10.5px] text-ink-faint">
-          {t('开始时间')}
+          {t('Start time')}
           <input
             type="time"
             value={draft.time}
@@ -561,7 +561,7 @@ function DraftCard({
           />
         </label>
         <label className="flex flex-col gap-1 text-[10.5px] text-ink-faint">
-          {t('时长')}
+          {t('Duration')}
           <select
             value={draft.minutes}
             onChange={(e) => patch({ minutes: Number(e.target.value) })}
@@ -569,13 +569,13 @@ function DraftCard({
           >
             {DURATION_CHOICES.map((m) => (
               <option key={m} value={m}>
-                {m === 0 ? t('不设') : t('{0} 分钟', m)}
+                {m === 0 ? t('None') : t('{0} min', m)}
               </option>
             ))}
           </select>
         </label>
         <label className="flex flex-col gap-1 text-[10.5px] text-ink-faint">
-          {t('提前提醒')}
+          {t('Remind before')}
           <select
             value={draft.remindBefore}
             onChange={(e) => patch({ remindBefore: Number(e.target.value) })}
@@ -583,7 +583,7 @@ function DraftCard({
           >
             {SCHEDULE_REMIND_CHOICES.map((m) => (
               <option key={m} value={m}>
-                {m === 0 ? t('准点') : t('提前 {0} 分钟', m)}
+                {m === 0 ? t('On time') : t('{0} min before', m)}
               </option>
             ))}
           </select>
@@ -594,7 +594,7 @@ function DraftCard({
         value={draft.note}
         onChange={(e) => patch({ note: e.target.value })}
         rows={2}
-        placeholder={t('备注（可选）：在哪儿、带什么、为什么约这一场')}
+        placeholder={t('Notes (optional): where, what to bring, why')}
         className="mt-2 w-full resize-none rounded-lg border border-line bg-paper px-2.5 py-1.5 text-[11.5px] leading-relaxed text-ink outline-none transition placeholder:text-ink-faint focus:border-seal/60"
       />
 
@@ -604,7 +604,7 @@ function DraftCard({
           onClick={onCancel}
           className="h-7.5 rounded-lg border border-line px-3 text-[11.5px] text-ink-soft transition hover:border-line-strong hover:text-ink"
         >
-          {t('取消')}
+          {t('Cancel')}
         </button>
         <button
           type="button"
@@ -612,7 +612,7 @@ function DraftCard({
           className="flex h-7.5 items-center gap-1.5 rounded-lg bg-seal px-3.5 text-[11.5px] font-medium text-white shadow-sm transition hover:bg-seal-deep active:scale-[0.99]"
         >
           <Check size={12} />
-          {draft.id ? t('保存修改') : t('排进日程')}
+          {draft.id ? t('Save changes') : t('Add to schedule')}
         </button>
       </div>
     </div>

@@ -96,23 +96,23 @@ const HTML = [
 export const DOC_FORMATS: DocFormat[] = [
   {
     id: 'hybrid',
-    label: '混合（Markdown 为主）',
-    short: '混合',
-    desc: 'Markdown 优先，HTML 只做交互与复杂结构',
+    label: 'Hybrid (Markdown-first)',
+    short: 'Hybrid',
+    desc: 'Markdown first — HTML only for interaction and complex structure',
     instruction: HYBRID,
   },
   {
     id: 'markdown',
-    label: '纯 Markdown',
+    label: 'Markdown only',
     short: 'Markdown',
-    desc: '只用 Markdown 语法（含 LaTeX / plot），最大兼容',
+    desc: 'Markdown syntax only (including LaTeX / plot), maximum compatibility',
     instruction: MARKDOWN,
   },
   {
     id: 'html',
-    label: '纯 HTML',
+    label: 'HTML only',
     short: 'HTML',
-    desc: '整篇 HTML 表达，仅公式保留 $$',
+    desc: 'HTML throughout, formulas stay as $$',
     instruction: HTML,
   },
 ]
@@ -166,7 +166,7 @@ export function docFormatMessage(
     parts: [{ type: 'text', text: format.instruction }],
     ts: at,
     hidden: true,
-    mark: t('文档格式 · {0}', t(format.label)),
+    mark: t('Document format · {0}', t(format.label)),
     docFormat: format.id,
     inject: 'prompt',
   }

@@ -32,11 +32,6 @@ export interface PaneOpenTarget {
   chatTabId: string
 }
 
-/** Tabs that natively belong in the side pane: the per-agent settings page (user rule above). */
-export function wantsPaneByKind(ref: TabRef): boolean {
-  return ref.kind === 'agentProfile'
-}
-
 export function paneOpenTarget(
   docArea: DocWorkspace,
   ref: TabRef,
@@ -50,6 +45,6 @@ export function paneOpenTarget(
   if (!group || !group.active) return null
   const active = group.tabs.find((t) => t.id === group.active)
   if (!active || active.ref.kind !== 'agentTeam') return null
-  if (!paneOpen && !wantsPaneByKind(ref)) return null
+  if (!paneOpen) return null
   return { groupId, chatTabId: active.id }
 }

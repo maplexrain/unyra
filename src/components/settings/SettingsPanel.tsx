@@ -249,7 +249,7 @@ export default function SettingsPanel({
   const createFromPreset = (preset: ProviderPreset) => {
     const exists = draft.providers.find((p) => p.id === preset.id)
     if (exists) {
-      setStatus({ kind: 'ok', msg: t('{0} 已经在列表中，已打开它的配置', preset.label) })
+      setStatus({ kind: 'ok', msg: t('{0} is already in the list; opened its configuration', preset.label) })
       setPage({ view: 'config', providerId: exists.id })
       return
     }
@@ -351,7 +351,7 @@ export default function SettingsPanel({
             {tab === 'ai' && page.view === 'config' && (
               <button
                 type="button"
-                title={t('返回提供商列表')}
+                title={t('Back to provider list')}
                 onClick={() => {
                   setPage({ view: 'list' })
                   setStatus({ kind: 'idle' })
@@ -363,30 +363,30 @@ export default function SettingsPanel({
             )}
             <h2 className="min-w-0 truncate text-[15px] font-semibold text-ink-strong">
               {tab === 'appearance'
-                ? t('外观')
+                ? t('Appearance')
                 : tab === 'doc-design'
-                  ? t('设计')
+                  ? t('Design')
                   : tab === 'notify'
-                    ? t('提醒与通知')
+                    ? t('Reminders & notifications')
                     : tab === 'performance'
-                      ? t('性能')
+                      ? t('Performance')
                       : tab === 'window'
-                        ? t('窗口')
+                        ? t('Window')
                         : tab === 'storage'
-                          ? t('数据存储')
+                          ? t('Data Storage')
                           : tab === 'migration'
-                            ? t('数据迁移')
+                            ? t('Data migration')
                             : tab === 'plugins'
-                              ? t('插件')
+                              ? t('Plugins')
                               : tab === 'update'
-                                ? t('更新')
+                                ? t('Updates')
                                 : tab === 'about'
-                                  ? t('关于')
+                                  ? t('About')
                                   : tab === 'dev'
-                                    ? t('开发者')
+                                    ? t('Developer')
                                     : page.view === 'list'
-                                      ? t('模型设置')
-                                      : t('提供商配置')}
+                                      ? t('Model settings')
+                                      : t('Provider settings')}
             </h2>
           </div>
 
@@ -455,7 +455,7 @@ export default function SettingsPanel({
 
             <div className="flex items-center justify-between gap-2 border-t border-line px-5 py-2.5">
               <p className="min-w-0 truncate text-[11px] text-ink-faint">
-                {t('默认：')}{gp ? labelOf(gp) : t('未创建')} · {globalModelName || t('未选模型')} ·{' '}
+                {t('Default: ')}{gp ? labelOf(gp) : t('none yet')} · {globalModelName || t('no model')} ·{' '}
                 {t(REASONING_LABEL[draft.global.effort])}
               </p>
             </div>

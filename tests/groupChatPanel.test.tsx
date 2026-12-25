@@ -306,7 +306,8 @@ describe('GroupChatPanel', () => {
       textarea!.setSelectionRange(4, 4)
       textarea!.dispatchEvent(new Event('select', { bubbles: true }))
     })
-    expect(host.textContent).toContain('导师龟')
+    // The @ picker is portaled to document.body (it must not be clipped by the composer column)
+    expect(document.querySelector('[role="listbox"]')?.textContent ?? '').toContain('导师龟')
     act(() => {
       textarea!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }))
     })

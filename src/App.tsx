@@ -127,7 +127,7 @@ export default function App({ boot }: Props) {
       .then((r) => {
         if (alive && r.show) setNoticeOpen(true)
       })
-      .catch((err: unknown) => console.warn('[notice] 启动时获取公告失败：', err))
+      .catch((err: unknown) => console.warn('[notice] Failed to fetch notice at startup:', err))
     // The startup fetch hands over to polling afterwards (the poll itself handles 'only one in flight at a time')
     const stopPolling = startNoticePolling()
     return () => {
@@ -281,12 +281,12 @@ export default function App({ boot }: Props) {
       },
       update: async (userId, patch) => {
         const updated = await handleUpdateUser(userId, patch as Partial<UserProfile>)
-        if (!updated) throw new Error(t('用户不存在'))
+        if (!updated) throw new Error(t('User not found'))
         const profile = profileToDto(updated, await resolveAvatar(updated.profile.avatar))
         return { profile, activeUserId: activeUserIdRef.current }
       },
       switchUser: async (userId) => {
-        if (!users.some((u) => u.id === userId)) throw new Error(t('用户不存在'))
+        if (!users.some((u) => u.id === userId)) throw new Error(t('User not found'))
         await handleSignIn(userId)
         return activeUserIdRef.current
       },
@@ -309,7 +309,7 @@ export default function App({ boot }: Props) {
           onSignIn={handleSignIn}
           onCreate={handleCreateUser}
           // Hint when blocked by the guard (wants a protected page but not signed in)
-          hint={!signedIn && wanted !== 'login' ? t('请先登录后再使用') : undefined}
+          hint={!signedIn && wanted !== 'login' ? t('Please sign in first') : undefined}
         />
         {closeAsk && <CloseDialog onDecide={handleCloseDecision} />}
         {/* The notice dialog hangs on the login page too: app-level messages (new release, service changes) are independent of sign-in */}

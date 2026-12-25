@@ -74,7 +74,7 @@ class McpConnection {
   /** Capability names declared in initialize, joined into one line for error messages */
   get capabilityNames(): string {
     const names = Object.keys(this.capabilities)
-    return names.length ? names.join(' / ') : '无'
+    return names.length ? names.join(' / ') : 'none'
   }
 
   /** Did this server declare a given capability (tools / resources / prompts) */
@@ -111,7 +111,7 @@ class McpConnection {
 
   private spawnStdio(): void {
     const command = String(this.cfg.command ?? '').trim()
-    if (!command) throw new Error('stdio 服务器缺少 command')
+    if (!command) throw new Error('The stdio server is missing command')
     const child = spawn(command, this.cfg.args ?? [], {
       env: { ...process.env, ...(this.cfg.env ?? {}) },
       stdio: ['pipe', 'pipe', 'pipe'],
@@ -127,13 +127,13 @@ class McpConnection {
       if (this.stderrTail.length > 6) this.stderrTail.shift()
     })
     child.on('exit', (code) => {
-      this.failAll(new Error('MCP 服务器已退出（code=' + String(code) + '）' + this.stderrHint()))
+      this.failAll(new Error('The MCP server exited (code=' + String(code) + ')' + this.stderrHint()))
     })
     child.on('error', (err) => this.failAll(err))
   }
 
   private stderrHint(): string {
-    return this.stderrTail.length ? '：' + this.stderrTail.slice(-2).join(' | ') : ''
+    return this.stderrTail.length ? ': ' + this.stderrTail.slice(-2).join(' | ') : ''
   }
 
   private onStdout(text: string): void {
@@ -156,7 +156,7 @@ class McpConnection {
     }
     // Reverse requests from the server (sampling etc.): this client does not support them; reply with an explicit error rather than letting it wait
     if (msg.method && typeof msg.id === 'number') {
-      this.post({ jsonrpc: '2.0', id: msg.id, error: { code: -32601, message: '客户端不支持该方法' } }).catch(() => {})
+      this.post({ jsonrpc: '2.0', id: msg.id, error: { code: -32601, message: 'The client does not support this method' } }).catch(() => {})
       return
     }
     if (typeof msg.id !== 'number') return
@@ -174,9 +174,9 @@ class McpConnection {
    * field feedback was this bare error).
    */
   private describeRpcError(message: string | undefined, method: string): string {
-    const text = message || 'MCP 调用失败'
+    const text = message || 'MCP call failed'
     if (text.trim() === 'Method not found') {
-      return `服务器「${this.id}」不支持 ${method}（JSON-RPC -32601；initialize 声明的能力：${this.capabilityNames}）`
+      return `Server "${this.id}" does not support ${method} (JSON-RPC -32601; declared capabilities: ${this.capabilityNames})`
     }
     return text
   }
@@ -184,12 +184,12 @@ class McpConnection {
   private async post(message: JsonRpcMessage): Promise<void> {
     if (this.cfg.transport === 'stdio') {
       const child = this.child
-      if (!child?.stdin || child.stdin.destroyed) throw new Error('MCP 服务器进程不在了' + this.stderrHint())
+      if (!child?.stdin || child.stdin.destroyed) throw new Error('The MCP server process is gone' + this.stderrHint())
       child.stdin.write(JSON.stringify(message) + '\n')
       return
     }
     const url = String(this.cfg.url ?? '').trim()
-    if (!url) throw new Error('http 服务器缺少 url')
+    if (!url) throw new Error('The HTTP server is missing url')
     const headers: Record<string, string> = {
       'content-type': 'application/json',
       accept: 'application/json, text/event-stream',
@@ -202,7 +202,7 @@ class McpConnection {
     if (sid) this.sessionId = sid
     if (message.id === undefined) return // Notifications have no reply
     const type = res.headers.get('content-type') ?? ''
-    if (!res.ok) throw new Error('MCP HTTP 请求失败（' + String(res.status) + '）')
+    if (!res.ok) throw new Error('MCP HTTP request failed (' + String(res.status) + ')')
     if (type.includes('text/event-stream')) {
       const body = await res.text()
       for (const chunk of body.split('\n')) {
@@ -218,7 +218,7 @@ class McpConnection {
           // Non-JSON fragments in events are ignored
         }
       }
-      throw new Error('MCP HTTP 响应里没有找到回包')
+      throw new Error('No reply packet found in the MCP HTTP response')
     }
     const json = (await res.json()) as JsonRpcMessage
     this.onMessage(JSON.stringify(json))
@@ -229,13 +229,13 @@ class McpConnection {
   }
 
   async request(method: string, params?: unknown): Promise<unknown> {
-    if (this.closed) throw new Error('MCP 连接已关闭')
+    if (this.closed) throw new Error('The MCP connection is closed')
     const id = this.nextId++
     this.lastUsed = Date.now()
     return await new Promise<unknown>((resolve, reject) => {
       const timer = setTimeout(() => {
         this.pending.delete(id)
-        reject(new Error('MCP 调用超时（' + String(REQUEST_TIMEOUT_MS) + 'ms）：' + method))
+        reject(new Error('MCP call timed out (' + String(REQUEST_TIMEOUT_MS) + 'ms): ' + method))
       }, REQUEST_TIMEOUT_MS)
       this.pending.set(id, { resolve, reject, timer, method })
       this.post({ jsonrpc: '2.0', id, method, params }).catch((err: unknown) => {
@@ -258,7 +258,7 @@ class McpConnection {
 
   close(): void {
     this.closed = true
-    this.failAll(new Error('MCP 连接已关闭'))
+    this.failAll(new Error('The MCP connection is closed'))
     const child = this.child
     this.child = null
     try {
@@ -300,7 +300,7 @@ function connOf(cfg: McpServerConfig): McpConnection {
 function requireCapability(conn: McpConnection, cap: 'resources' | 'prompts', method: string): void {
   if (conn.supports(cap)) return
   throw new Error(
-    `服务器「${conn.id}」未声明 ${cap} 能力（initialize 声明的能力：${conn.capabilityNames}），不能 ${method}`,
+    `Server "${conn.id}" did not declare the ${cap} capability (declared capabilities: ${conn.capabilityNames}); cannot ${method}`,
   )
 }
 
@@ -327,7 +327,7 @@ async function dispatch(conn: McpConnection, method: McpCallRequest['method'], p
     }
     case 'callTool': {
       const name = String(p.name ?? '').trim()
-      if (!name) throw new Error('callTool 缺少 name')
+      if (!name) throw new Error('callTool is missing name')
       return await conn.request('tools/call', {
         name,
         arguments: (p.arguments ?? {}) as Record<string, unknown>,
@@ -341,7 +341,7 @@ async function dispatch(conn: McpConnection, method: McpCallRequest['method'], p
     case 'readResource': {
       requireCapability(conn, 'resources', 'resources/read')
       const uri = String(p.uri ?? '').trim()
-      if (!uri) throw new Error('readResource 缺少 uri')
+      if (!uri) throw new Error('readResource is missing uri')
       return await conn.request('resources/read', { uri })
     }
     case 'prompts': {
@@ -352,7 +352,7 @@ async function dispatch(conn: McpConnection, method: McpCallRequest['method'], p
     case 'getPrompt': {
       requireCapability(conn, 'prompts', 'prompts/get')
       const name = String(p.name ?? '').trim()
-      if (!name) throw new Error('getPrompt 缺少 name')
+      if (!name) throw new Error('getPrompt is missing name')
       return await conn.request('prompts/get', {
         name,
         arguments: (p.arguments ?? {}) as Record<string, string>,
@@ -361,34 +361,34 @@ async function dispatch(conn: McpConnection, method: McpCallRequest['method'], p
     case 'raw': {
       // Escape hatch: pass through one JSON-RPC verbatim (see api.mcp.raw). Handshake and notifications do not go through this, to avoid corrupting connection state
       const m = String(p.method ?? '').trim()
-      if (!m) throw new Error('raw 缺少 method')
+      if (!m) throw new Error('raw is missing method')
       if (m === 'initialize' || m.startsWith('notifications/')) {
-        throw new Error('raw 不能用 ' + m + '：握手与通知会破坏连接状态')
+        throw new Error('raw cannot use ' + m + ': handshake and notifications corrupt the connection state')
       }
       return await conn.request(m, p.params ?? {})
     }
     case 'close':
       return { closed: true }
     default:
-      throw new Error('不支持的 MCP 方法：' + String(method))
+      throw new Error('Unsupported MCP method: ' + String(method))
   }
 }
 
 /** IPC entry: one call = one action on one server */
 export async function mcpCall(req: McpCallRequest): Promise<McpCallResult> {
   const cfg = req?.config
-  if (!cfg || !cfg.id || !cfg.transport) return { ok: false, error: 'MCP 配置不完整（缺 id / transport）' }
+  if (!cfg || !cfg.id || !cfg.transport) return { ok: false, error: 'Incomplete MCP config (missing id / transport)' }
   if (cfg.transport === 'stdio' && !String(cfg.command ?? '').trim()) {
-    return { ok: false, error: 'stdio 服务器缺少 command' }
+    return { ok: false, error: 'The stdio server is missing command' }
   }
   if (cfg.transport === 'http' && !String(cfg.url ?? '').trim()) {
-    return { ok: false, error: 'http 服务器缺少 url' }
+    return { ok: false, error: 'The HTTP server is missing url' }
   }
   if (req.method === 'close') {
     // Be honest about whether it really closed: do not return closed:true when the connection is not in the pool (user field test B4's empty close)
     const conn = connections.get(keyOf(cfg))
     if (!conn) {
-      return { ok: true, result: { closed: false, note: '当前没有在跑的连接，下次调用会重新握手' } }
+      return { ok: true, result: { closed: false, note: 'No connection is running; the next call will re-handshake' } }
     }
     conn.close()
     connections.delete(keyOf(cfg))

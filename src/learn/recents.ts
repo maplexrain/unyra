@@ -67,7 +67,7 @@ export function recentOpens(store: LearnStore, limit = RECENT_LIMIT): RecentOpen
       open: {
         kind: 'node',
         id: node.id,
-        title: node.title || '未命名',
+        title: node.title || 'Untitled',
         status: node.status,
         hint: '',
         tip: '',

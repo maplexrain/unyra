@@ -49,13 +49,13 @@ export function makeFileNodeFromPath(
 ): FileNodeResult {
   const source = path.trim()
   const url = storedUrl.trim()
-  if (!source) return { ok: false, error: '这个页签还没有打开文件' }
-  if (!url) return { ok: false, error: '文件还没有复制进目标目录' }
+  if (!source) return { ok: false, error: 'This tab has no open file yet' }
+  if (!url) return { ok: false, error: 'The file has not been copied into the goal directory yet' }
 
   const goalId = wantedGoalId ?? store.activeGoalId
-  if (!goalId) return { ok: false, error: '先建一个学习目标，才有节点宇宙可看' }
+  if (!goalId) return { ok: false, error: 'Create a learning goal first, so the node graph has somewhere to live' }
   const goal = store.goals.find((g) => g.id === goalId)
-  if (!goal) return { ok: false, error: '这个页签所属的目标已经不在了' }
+  if (!goal) return { ok: false, error: 'The goal this tab belongs to no longer exists' }
 
   const sourceKey = normalizePath(source)
   const urlKey = normalizePath(canonicalFileUrl(url))

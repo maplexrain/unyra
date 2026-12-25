@@ -25,20 +25,20 @@ const OVERLAP_EPS_MS = 1
  * what the UI shows).
  */
 export function normalizeTranscript(raw: Transcript): Transcript {
-  if (!raw || typeof raw !== 'object') throw new Error(t('转录稿不是合法对象'))
-  if (raw.version !== 1) throw new Error(t('转录稿版本不支持：{0}', String(raw.version)))
-  if (raw.origin !== 'stt' && raw.origin !== 'subtitle') throw new Error(t('转录稿来源未知：{0}', String(raw.origin)))
-  if (!Array.isArray(raw.segments)) throw new Error(t('转录稿缺少段列表'))
+  if (!raw || typeof raw !== 'object') throw new Error(t('Transcript is not a valid object'))
+  if (raw.version !== 1) throw new Error(t('Unsupported transcript version: {0}', String(raw.version)))
+  if (raw.origin !== 'stt' && raw.origin !== 'subtitle') throw new Error(t('Unknown transcript origin: {0}', String(raw.origin)))
+  if (!Array.isArray(raw.segments)) throw new Error(t('Transcript has no segment list'))
 
   const segments: TranscriptSegment[] = raw.segments
     .map((s, i) => {
-      if (!s || typeof s !== 'object') throw new Error(t('第 {0} 条转录段不是合法对象', String(i + 1)))
+      if (!s || typeof s !== 'object') throw new Error(t('Segment {0} is not a valid object', String(i + 1)))
       const startMs = toMs(s.startMs)
       const endMs = toMs(s.endMs)
-      if (endMs <= startMs) throw new Error(t('第 {0} 条转录段时间倒挂：{1} → {2}', String(i + 1), String(s.startMs), String(s.endMs)))
+      if (endMs <= startMs) throw new Error(t('Segment {0} has inverted times: {1} → {2}', String(i + 1), String(s.startMs), String(s.endMs)))
       const text = typeof s.text === 'string' ? s.text : ''
       if (/[<>]|&#?\w+;|\r?\n|\r/.test(text)) {
-        throw new Error(t('第 {0} 条转录段带着标签或换行：插件必须交纯文本', String(i + 1)))
+        throw new Error(t('Segment {0} contains tags or line breaks: plugins must submit plain text', String(i + 1)))
       }
       const clean = text.trim()
       if (!clean) return null
@@ -51,7 +51,7 @@ export function normalizeTranscript(raw: Transcript): Transcript {
 
   for (let i = 1; i < segments.length; i++) {
     if (segments[i].startMs < segments[i - 1].endMs - OVERLAP_EPS_MS) {
-      throw new Error(t('转录段互相重叠（{0} 与 {1}）：插件必须自己合并或选主语言', String(i), String(i + 1)))
+      throw new Error(t('Transcript segments overlap ({0} and {1}): plugin must merge or choose a primary language', String(i), String(i + 1)))
     }
   }
 
@@ -63,7 +63,7 @@ export function normalizeTranscript(raw: Transcript): Transcript {
 /** Time fields are collected as integer milliseconds: float seconds (1.23) and millisecond counts are accepted; other shapes are rejected */
 function toMs(v: unknown): number {
   const n = typeof v === 'number' ? v : typeof v === 'string' && v.trim() !== '' ? Number(v) : NaN
-  if (!Number.isFinite(n) || n < 0) throw new Error(t('转录段时间不是合法毫秒数：{0}', String(v)))
+  if (!Number.isFinite(n) || n < 0) throw new Error(t('Segment time is not a valid millisecond value: {0}', String(v)))
   return Math.round(n)
 }
 

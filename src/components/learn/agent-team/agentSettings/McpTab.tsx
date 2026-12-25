@@ -47,7 +47,7 @@ function newServer(): McpServerConfig {
   // The id must be unique and stable: it is the first addressing argument of `mcp.call`, and renaming must not change the id
   return {
     id: `mcp-${Date.now().toString(36)}`,
-    name: t('新 MCP 服务器'),
+    name: t('New MCP server'),
     enabled: true,
     transport: 'stdio',
     // Pre-fill npx: persistence normalization requires stdio to have a command; a new entry with an empty command is dropped as an empty shell
@@ -119,10 +119,10 @@ export function McpTab({
   return (
     <div className="flex flex-col divide-y divide-line/60">
       <section className="py-4">
-        <SectionHead title={t('MCP 服务器')} />
+        <SectionHead title={t('MCP servers')} />
         <p className="mb-2 text-[11.5px] leading-relaxed text-ink-faint">
           {t(
-            '清单存成 agent 目录下的一份 json，改完即生效。work 会话拿到固定 api.mcp（列服务器 / 列工具 / 调工具 / 读资源 / 取提示词 / 探活）；role 层没有这一组。连接由主进程按配置现建并复用，空闲 10 分钟自动关。',
+            'Saved as a JSON manifest in the agent directory and applied immediately. Work sessions get api.mcp (list servers / tools, call tools, read resources, get prompts, ping); the role layer has no such group. The main process creates and reuses connections, closing them after 10 minutes idle.',
           )}
         </p>
         <div className="mb-3 flex items-center gap-2 rounded-lg border border-line/70 bg-paper-deep/40 px-3 py-2">
@@ -131,7 +131,7 @@ export function McpTab({
         </div>
 
         {loadedFor === agentId && servers.length === 0 && (
-          <EmptyHint>{t('还没有配置任何 MCP 服务器；没有时 api.mcp 各调用回 ok:false。')}</EmptyHint>
+          <EmptyHint>{t('No MCP servers configured yet; without one, api.mcp calls return ok:false.')}</EmptyHint>
         )}
 
         <div className="flex flex-col gap-2.5">
@@ -142,7 +142,7 @@ export function McpTab({
                 <input
                   value={server.name ?? ''}
                   onChange={(e) => patchOf(server.id, { name: e.target.value })}
-                  placeholder={t('显示名')}
+                  placeholder={t('Display name')}
                   className={inputClass}
                 />
                 <select
@@ -164,11 +164,11 @@ export function McpTab({
                     checked={server.enabled !== false}
                     onChange={(e) => patchOf(server.id, { enabled: e.target.checked })}
                   />
-                  {t('启用')}
+                  {t('Enable')}
                 </label>
                 <button
                   type="button"
-                  title={t('删除这台服务器')}
+                  title={t('Remove this server')}
                   onClick={() => write(servers.filter((s) => s.id !== server.id))}
                   className="shrink-0 rounded-lg p-1 text-ink-faint transition hover:text-seal-deep"
                 >
@@ -179,7 +179,7 @@ export function McpTab({
               {server.transport === 'stdio' ? (
                 <div className="flex flex-col gap-1.5">
                   <div className="flex items-center gap-2">
-                    <span className="w-12 shrink-0 text-[11.5px] text-ink-soft">{t('命令')}</span>
+                    <span className="w-12 shrink-0 text-[11.5px] text-ink-soft">{t('Command')}</span>
                     <input
                       value={server.command ?? ''}
                       onChange={(e) => patchOf(server.id, { command: e.target.value })}
@@ -188,13 +188,13 @@ export function McpTab({
                     />
                   </div>
                   <div className="flex items-start gap-2">
-                    <span className="w-12 shrink-0 pt-1.5 text-[11.5px] text-ink-soft">{t('参数')}</span>
+                    <span className="w-12 shrink-0 pt-1.5 text-[11.5px] text-ink-soft">{t('Parameters')}</span>
                     <textarea
                       value={(server.args ?? []).join('\n')}
                       onChange={(e) =>
                         patchOf(server.id, { args: e.target.value.split('\n').filter((line) => line.trim()) })
                       }
-                      placeholder={t('每行一个参数')}
+                      placeholder={t('One argument per line')}
                       rows={3}
                       className={inputClass + ' resize-y font-mono text-[11.5px]'}
                     />
@@ -214,7 +214,7 @@ export function McpTab({
 
               <div className="mt-1.5 flex items-start gap-2">
                 <span className="w-12 shrink-0 pt-1.5 text-[11.5px] text-ink-soft">
-                  {server.transport === 'stdio' ? t('环境变量') : t('请求头')}
+                  {server.transport === 'stdio' ? t('Environment variables') : t('Headers')}
                 </span>
                 <textarea
                   value={pairsText(server.transport === 'stdio' ? server.env : server.headers)}
@@ -229,7 +229,7 @@ export function McpTab({
               </div>
               <p className="mt-1.5 text-[11px] text-ink-faint">
                 {t('id')}: <span className="font-mono text-ink-soft">{server.id}</span>
-                {t('（api.mcp 用 id 寻址，别删改）')}
+                {t('(api.mcp addresses servers by id; do not edit it)')}
               </p>
             </div>
           ))}
@@ -241,7 +241,7 @@ export function McpTab({
           className="mt-3 flex items-center gap-1 rounded-lg border border-line bg-card px-2.5 py-1.5 text-[11.5px] text-ink-soft transition hover:border-line-strong hover:text-ink"
         >
           <Plus size={12} />
-          <span>{t('添加服务器')}</span>
+          <span>{t('Add server')}</span>
         </button>
       </section>
     </div>

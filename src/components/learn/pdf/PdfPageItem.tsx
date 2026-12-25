@@ -312,7 +312,7 @@ export const PdfPageItem = memo(function PdfPageItem({
       if (err && typeof err === 'object' && 'name' in err && (err as { name: string }).name === 'RenderingCancelledException') {
         // Normal cancellation, ignore
       } else {
-        console.warn(`[pdf] 渲染第 ${pageNum} 页失败:`, err)
+        console.warn(`[pdf] Failed to render page ${pageNum}:`, err)
       }
     } finally {
       loadingRef.current = false

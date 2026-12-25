@@ -81,7 +81,7 @@ export function ProviderListPage({
       <section id="settings-section-providers" className="scroll-mt-4">
         <div className="mb-2 flex items-center justify-between">
           <span className="text-[12.5px] font-medium text-ink-strong">
-            {t('已添加的提供商')}
+            {t('Added providers')}
           </span>
           <button
             type="button"
@@ -89,14 +89,14 @@ export function ProviderListPage({
             className="flex items-center gap-1 rounded-lg border border-line bg-card px-2.5 py-1 text-[11.5px] font-medium text-ink transition hover:border-seal/50 hover:bg-seal/5 hover:text-seal-deep"
           >
             <Plus size={12} />
-            {t('添加新提供商')}
+            {t('Add new provider')}
           </button>
         </div>
 
         {draft.providers.length === 0 ? (
           <div className="rounded-xl border border-dashed border-line bg-card/40 px-4 py-8 text-center">
             <p className="text-[12.5px] font-medium text-ink-strong">
-              {t('尚未添加任何模型提供商')}
+              {t('No model providers added yet')}
             </p>
           </div>
         ) : (
@@ -127,12 +127,12 @@ export function ProviderListPage({
                           p.id === draft.global.providerId && (
                             <span className="flex shrink-0 items-center gap-0.5 rounded bg-seal/10 px-1.5 py-0.5 text-[10.5px] font-medium text-seal-deep">
                               <Star size={9} />
-                              {t('默认')}
+                              {t('Default')}
                             </span>
                           )
                         ) : (
                           <span className="flex shrink-0 items-center gap-0.5 rounded bg-warn/15 px-1.5 py-0.5 text-[10.5px] font-medium text-warn-deep">
-                            {t('未完成配置')}
+                            {t('Configuration incomplete')}
                           </span>
                         )}
                       </div>
@@ -141,11 +141,11 @@ export function ProviderListPage({
                           <span className="truncate font-mono">
                             {entries.length
                               ? entries.map((m) => m.id).join(' · ')
-                              : t('未配置模型（点击添加）')}
+                              : t('No models configured (click to add)')}
                           </span>
                         ) : (
                           <span className="truncate text-warn-deep/90">
-                            {t('未填写 API Key，点击继续配置')}
+                            {t('API Key not set, click to continue configuration')}
                           </span>
                         )}
                       </div>
@@ -155,7 +155,7 @@ export function ProviderListPage({
                     {onDelete && (
                       <button
                         type="button"
-                        title={t('删除提供商')}
+                        title={t('Delete provider')}
                         onClick={() => onDelete(p.id)}
                         className="flex h-7 w-7 items-center justify-center rounded-lg text-ink-faint opacity-50 transition hover:bg-danger/10 hover:text-danger hover:opacity-100"
                       >
@@ -164,7 +164,7 @@ export function ProviderListPage({
                     )}
                     <button
                       type="button"
-                      title={t('点击进入配置')}
+                      title={t('Click to configure')}
                       onClick={() => onOpen(p.id)}
                       className="flex h-7 w-7 items-center justify-center rounded-lg text-ink-faint transition hover:bg-line/70 hover:text-ink"
                     >
@@ -182,14 +182,14 @@ export function ProviderListPage({
           <div className="mt-3 rounded-2xl border border-seal/30 bg-card/90 p-4 shadow-sm">
             <div className="mb-2.5 flex items-center justify-between">
               <div>
-                <h4 className="text-[13px] font-semibold text-ink-strong">{t('选择要添加的模型提供商')}</h4>
+                <h4 className="text-[13px] font-semibold text-ink-strong">{t('Select model provider to add')}</h4>
               </div>
               <button
                 type="button"
                 onClick={() => setCreating(false)}
                 className="text-[11.5px] text-ink-faint hover:text-ink"
               >
-                {t('收起')}
+                {t('Collapse')}
               </button>
             </div>
 
@@ -204,7 +204,7 @@ export function ProviderListPage({
                       setCreating(false)
                       onPickPreset(p)
                     }}
-                    title={added ? t('该提供商已添加，点击查看或继续配置') : t(p.note)}
+                    title={added ? t('This provider is already added; click to view or configure') : t(p.note)}
                     className={`flex items-center gap-2.5 rounded-xl border p-2.5 text-left transition ${
                       added
                         ? 'border-seal/30 bg-seal/[0.04] hover:border-seal/60 hover:bg-seal/[0.08] hover:shadow-2xs'
@@ -221,12 +221,12 @@ export function ProviderListPage({
                         </span>
                         {added && (
                           <span className="shrink-0 rounded bg-seal/10 px-1 py-0.2 text-[9.5px] font-medium text-seal-deep">
-                            {t('已添加')}
+                            {t('Added')}
                           </span>
                         )}
                       </div>
                       <div className="truncate text-[10px] text-ink-faint">
-                        {added ? t('已添加 · 点击配置') : t(p.note)}
+                        {added ? t('Added · Click to configure') : t(p.note)}
                       </div>
                     </div>
                   </button>
@@ -247,10 +247,10 @@ export function ProviderListPage({
                 </div>
                 <div className="min-w-0 flex-1">
                   <div className="truncate text-[11.5px] font-medium text-ink-strong">
-                    {t('无预设自定义')}
+                    {t('Custom (No Preset)')}
                   </div>
                   <div className="truncate text-[10px] text-ink-faint">
-                    {t('自由切换协议')}
+                    {t('Freely switch protocols')}
                   </div>
                 </div>
               </button>
@@ -258,7 +258,7 @@ export function ProviderListPage({
 
             <div className="mt-3 flex items-center justify-between border-t border-line/70 pt-2.5">
               <span className="text-[11.5px] text-ink-soft">
-                {t('没有找到您使用的平台？')}
+                {t('Can\'t find your platform?')}
               </span>
               <button
                 type="button"
@@ -268,7 +268,7 @@ export function ProviderListPage({
                 }}
                 className="rounded-lg border border-line bg-paper px-3 py-1 text-[11.5px] font-medium text-ink-soft transition hover:border-seal/40 hover:text-seal-deep"
               >
-                {t('+ 自定义接入（OpenAI / Anthropic / Responses 兼容）')}
+                {t('+ Custom endpoint (OpenAI / Anthropic / Responses compatible)')}
               </button>
             </div>
           </div>
@@ -282,16 +282,16 @@ export function ProviderListPage({
       <section className="rounded-xl border border-seal/25 bg-seal/[0.03] p-4">
         <div className="mb-2.5 flex items-center gap-1.5">
           <Star size={13} className="text-seal" />
-          <span className="text-[12.5px] font-medium text-seal-deep">{t('默认提供商与主用模型')}</span>
+          <span className="text-[12.5px] font-medium text-seal-deep">{t('Default provider & primary model')}</span>
         </div>
         {configured.length === 0 ? (
           <p className="text-[11.5px] leading-relaxed text-ink-faint">
-            {t('还没有配置好的提供商。添加任意一家后将自动设为默认。')}
+            {t('No configured providers yet. Adding one will automatically make it default.')}
           </p>
         ) : (
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <label className="min-w-0">
-              <span className="mb-1 block text-[11.5px] text-ink-soft">{t('默认提供商')}</span>
+              <span className="mb-1 block text-[11.5px] text-ink-soft">{t('Default provider')}</span>
               <select
                 value={defaultId}
                 onChange={(e) => onPickDefault(e.target.value, '')}
@@ -305,7 +305,7 @@ export function ProviderListPage({
               </select>
             </label>
             <label className="min-w-0">
-              <span className="mb-1 block text-[11.5px] text-ink-soft">{t('默认模型')}</span>
+              <span className="mb-1 block text-[11.5px] text-ink-soft">{t('Default model')}</span>
               <select
                 value={defaultModel}
                 onChange={(e) => onPickDefault(defaultId, e.target.value)}
@@ -318,7 +318,7 @@ export function ProviderListPage({
                     </option>
                   ))}
                 {(!defaultProvider || !modelEntriesOf(defaultProvider).length) && (
-                  <option value="">{t('（尚未添加模型）')}</option>
+                  <option value="">{t('(No models added yet)')}</option>
                 )}
               </select>
             </label>
@@ -330,7 +330,7 @@ export function ProviderListPage({
       <section className="rounded-xl border border-line bg-card/60 p-4">
         <div className="mb-2 flex items-center gap-1.5">
           <Sparkles size={13} className="text-seal" />
-          <span className="text-[12.5px] font-medium text-ink-strong">{t('全局思考程度')}</span>
+          <span className="text-[12.5px] font-medium text-ink-strong">{t('Global reasoning effort')}</span>
         </div>
         <EffortSlider value={draft.global.effort} onChange={onEffort} />
       </section>
@@ -343,7 +343,7 @@ export function ProviderListPage({
         <div className="mb-3 flex items-center justify-between">
           <div className="flex items-center gap-1.5">
             <Globe size={14} className="text-seal" />
-            <span className="text-[12.5px] font-medium text-ink-strong">{t('网络搜索配置')}</span>
+            <span className="text-[12.5px] font-medium text-ink-strong">{t('Web search configuration')}</span>
           </div>
         </div>
 
@@ -356,25 +356,25 @@ export function ProviderListPage({
               <div>
                 <div className="flex items-center gap-2">
                   <span className="text-[13px] font-medium text-ink-strong">
-                    {t('DeepSeek 官方搜索 (Search & Fetch)')}
+                    {t('DeepSeek Official Search (Search & Fetch)')}
                   </span>
                   <span className="rounded bg-line/60 px-1.5 py-0.5 text-[10px] text-ink-soft">
-                    {t('官方服务')}
+                    {t('Official service')}
                   </span>
                   {hasCustomKey ? (
                     <span className="flex items-center gap-1 rounded bg-seal/10 px-1.5 py-0.5 text-[10.5px] font-medium text-seal-deep">
                       <KeyRound size={10} />
-                      {t('已配置独立密钥')}
+                      {t('Dedicated key configured')}
                     </span>
                   ) : hasReferencedKey ? (
                     <span className="flex items-center gap-1 rounded bg-seal/10 px-1.5 py-0.5 text-[10.5px] font-medium text-seal-deep">
                       <Check size={10} />
-                      {t('已自动复用提供商')}
+                      {t('Auto-reusing provider')}
                     </span>
                   ) : (
                     <span className="flex items-center gap-1 rounded bg-warn/15 px-1.5 py-0.5 text-[10.5px] font-medium text-warn-deep">
                       <AlertCircle size={10} />
-                      {t('未配置密钥')}
+                      {t('No key configured')}
                     </span>
                   )}
                 </div>
@@ -389,7 +389,7 @@ export function ProviderListPage({
                   <Check size={14} className="shrink-0 text-seal" />
                   <span>
                     {t(
-                      '已自动复用已配置的 DeepSeek 提供商（{0}）的 API Key，无需额外配置。',
+                      'Automatically reusing API key from configured DeepSeek provider ({0}); no extra setup needed.',
                       labelOf(dsRef.provider),
                     )}
                   </span>
@@ -400,7 +400,7 @@ export function ProviderListPage({
                     onClick={() => onUpdateSearch?.({ provider: 'deepseek', apiKey: '' })}
                     className="shrink-0 text-[11px] font-medium underline hover:text-seal-deep"
                   >
-                    {t('清除自定义 Key（恢复自动引用）')}
+                    {t('Clear custom key (restore auto-reference)')}
                   </button>
                 )}
               </div>
@@ -408,7 +408,7 @@ export function ProviderListPage({
               <div className="rounded-lg border border-warn/30 bg-warn/[0.05] px-3 py-2 text-[11.5px] text-warn-deep flex items-center gap-2">
                 <AlertCircle size={14} className="shrink-0 text-warn" />
                 <span>
-                  {t('尚未检测到已配置的 DeepSeek 提供商。请在此填入 DeepSeek API Key，或在上方添加 DeepSeek 官方提供商。')}
+                  {t('No configured DeepSeek provider detected. Enter a DeepSeek API key here or add a DeepSeek official provider above.')}
                 </span>
               </div>
             )}
@@ -416,7 +416,7 @@ export function ProviderListPage({
             <div className="flex flex-col gap-1">
               <div className="flex items-center justify-between">
                 <label className="text-[11.5px] font-medium text-ink-soft">
-                  {hasReferencedKey ? t('覆盖默认 API Key（选填）') : t('DeepSeek API Key')}
+                  {hasReferencedKey ? t('Override default API key (optional)') : t('DeepSeek API Key')}
                 </label>
                 <a
                   href="https://platform.deepseek.com/api_keys"
@@ -424,7 +424,7 @@ export function ProviderListPage({
                   rel="noreferrer"
                   className="flex items-center gap-1 text-[11px] text-ink-faint hover:text-seal hover:underline"
                 >
-                  <span>{t('前往 DeepSeek 开放平台获取 Key')}</span>
+                  <span>{t('Get a key from the DeepSeek platform')}</span>
                   <ExternalLink size={10} />
                 </a>
               </div>
@@ -434,7 +434,7 @@ export function ProviderListPage({
                 onChange={(e) => onUpdateSearch?.({ provider: 'deepseek', apiKey: e.target.value })}
                 placeholder={
                   hasReferencedKey
-                    ? t('已自动复用提供商密钥（如需覆盖可在此填入独立的 DeepSeek API Key）')
+                    ? t('Reusing provider key automatically (enter a dedicated DeepSeek API key here to override)')
                     : 'sk-...'
                 }
                 className="w-full rounded-lg border border-line bg-card px-2.5 py-1.5 font-mono text-[12px] text-ink-strong outline-none transition focus:border-seal/60 placeholder:font-sans placeholder:text-ink-faint/70"

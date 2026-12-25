@@ -39,18 +39,18 @@ export function PaceStrip({
   if (turns <= 0) return null
   return (
     <div className="flex shrink-0 items-center gap-3.5 text-[12px] leading-none text-ink-faint tabular-nums">
-      <span title={t('这个对话里导师回复的轮数')} className="flex items-center gap-1.5">
+      <span title={t('Tutor replies in this conversation')} className="flex items-center gap-1.5">
         <MessagesSquare size={12} className="shrink-0" />
-        {t('{0} 轮', turns)}
+        {t('{0} turns', turns)}
       </span>
       {tps !== null && (
-        <span title={t('当前输出速度：最近几秒的实时吞吐（请求结束后换成该跳的精确平均）')} className="flex items-center gap-1.5">
+        <span title={t('Current output speed: live throughput of the last few seconds (replaced by the exact average of that hop once the request ends)')} className="flex items-center gap-1.5">
           <Zap size={12} className="shrink-0 text-seal/70" />
           {tps} tok/s
         </span>
       )}
       {tokens > 0 && (
-        <span title={t('这个对话累计消耗的 token（输入 + 输出）')} className="flex items-center gap-1.5">
+        <span title={t('Tokens spent in this conversation so far (input + output)')} className="flex items-center gap-1.5">
           <Sigma size={12} className="shrink-0" />
           {formatTokens(tokens)}
         </span>

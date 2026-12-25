@@ -34,18 +34,18 @@ function UpdateForm() {
 
 registerSettingModule({
   id: 'update.preferences',
-  title: '更新设置',
-  description: '是否自动检查更新，以及接收稳定版还是测试版更新。',
+  title: 'Update settings',
+  description: 'Whether to check for updates automatically, and whether to receive stable or beta updates.',
   fields: [
-    { key: 'autoUpdate', type: 'boolean', label: '自动检查更新', description: '启动时与后台定时检查新版本' },
+    { key: 'autoUpdate', type: 'boolean', label: 'Check for updates automatically', description: 'Check for new versions at startup and periodically in the background' },
     {
       key: 'channel',
       type: 'select',
-      label: '更新通道',
-      description: '稳定版只接收正式版本，测试版接收预览版本',
+      label: 'Update channel',
+      description: 'Stable receives releases only; beta also receives previews',
       options: [
-        { value: 'stable', label: '稳定版' },
-        { value: 'beta', label: '测试版' },
+        { value: 'stable', label: 'Stable' },
+        { value: 'beta', label: 'Beta' },
       ],
     },
   ],
@@ -60,15 +60,15 @@ registerSettingModule({
     if (patch.autoUpdate !== undefined) {
       const v = await setAutoUpdate(!!patch.autoUpdate)
       cachedAuto = v
-      if (v !== !!patch.autoUpdate) return { ok: false, error: '当前环境无法修改自动更新开关' }
+      if (v !== !!patch.autoUpdate) return { ok: false, error: 'Auto-update cannot be changed in this environment' }
     }
     if (patch.channel !== undefined) {
       if (patch.channel !== 'stable' && patch.channel !== 'beta') {
-        return { ok: false, error: 'channel 必须是 stable / beta 之一' }
+        return { ok: false, error: 'channel must be stable or beta' }
       }
       const v = await setChannel(patch.channel)
       cachedChannel = v
-      if (v !== patch.channel) return { ok: false, error: '当前环境无法修改更新通道' }
+      if (v !== patch.channel) return { ok: false, error: 'Update channel cannot be changed in this environment' }
     }
     return { ok: true }
   },

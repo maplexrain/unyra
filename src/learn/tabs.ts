@@ -1,8 +1,6 @@
 import type { DocView, LearnTab, TabRef } from './types'
 import { t } from '../i18n'
 import { pluginPageTitle } from '../lib/plugins'
-import { agentNameOf, profileOf } from '../agent/agentProfile'
-import { loadAgentSettings } from '../agent/settings'
 import { typeOfExt } from './static/ext'
 
 /**
@@ -153,8 +151,6 @@ export function tabKey(ref: TabRef): string {
   if (ref.kind === 'schedule') return 'sc:schedule'
   // Super tutor settings: one global copy; memory is archived per goal, one tab per goal
   if (ref.kind === 'mind') return 'm:' + ref.goalId
-  // **Single-agent settings**: one per agent; opening the same spot a second time only switches back to the same tab (no second copy)
-  if (ref.kind === 'agentProfile') return 'ap:' + ref.agentId
   // Built-in prompt tab: one per agent, layer, and file (external ones are local tabs and are not counted here)
   if (ref.kind === 'prompt') return `pm:${ref.agentId}:${ref.layer}:${ref.fileId}`
   if (ref.kind === 'agentTeam') return ref.goalId ? 'team:' + ref.goalId : 'team:all'
@@ -262,7 +258,7 @@ export const DRAFT_DEFAULT_EXT = '.txt'
 
 /** Default file name in the save dialog for a new file (if the user changes it, that is their choice) */
 export function draftFileName(ext: string = DRAFT_DEFAULT_EXT): string {
-  return t('未命名') + ext
+  return t('Untitled') + ext
 }
 
 /** Whether this is a "new tab" (blank base page); new-file tabs do not count */
@@ -290,7 +286,6 @@ export function tabNodeId(ref: TabRef): string | null {
     ref.kind === 'schedule' ||
     ref.kind === 'knowledge' ||
     ref.kind === 'mind' ||
-    ref.kind === 'agentProfile' ||
     ref.kind === 'prompt' ||
     ref.kind === 'agentTeam' ||
     ref.kind === 'blank' ||
@@ -344,14 +339,14 @@ function rawTabTitle(
   videoTitle?: (videoId: string) => string | undefined,
   goalTitle?: (goalId: string) => string | undefined,
 ): string {
-  if (ref.kind === 'teach') return nodeTitle(ref.nodeId) ?? t('已删除的节点')
-  if (ref.kind === 'note') return nodeTitle(ref.nodeId) ?? t('已删除的笔记')
-  if (ref.kind === 'super') return nodeTitle(ref.nodeId) ?? t('已删除的超级文档')
+  if (ref.kind === 'teach') return nodeTitle(ref.nodeId) ?? t('Deleted node')
+  if (ref.kind === 'note') return nodeTitle(ref.nodeId) ?? t('Deleted notes')
+  if (ref.kind === 'super') return nodeTitle(ref.nodeId) ?? t('Deleted super docs')
   if (ref.kind === 'exam') {
     const tVal = examTitle?.(ref.nodeId, ref.attemptId ?? '')
-    return tVal ?? (ref.attemptId ? t('试卷副本') : t('试卷'))
+    return tVal ?? (ref.attemptId ? t('Exam attempt copy') : t('Exam'))
   }
-  if (ref.kind === 'outline') return (nodeTitle(ref.nodeId) ?? goalTitle?.(ref.nodeId) ?? t('已删除的节点')) + t(' · 结构')
+  if (ref.kind === 'outline') return (nodeTitle(ref.nodeId) ?? goalTitle?.(ref.nodeId) ?? t('Deleted node')) + t(' · Structure')
   if (ref.kind === 'web') {
     /*
      * The page opened from a web card (fileNodeId) identifies by node name first: the card's
@@ -361,7 +356,7 @@ function rawTabTitle(
     const bound = ref.fileNodeId ? nodeTitle(ref.fileNodeId) : undefined
     if (bound) return bound
     // The page's real title is live info (see WebTabMeta in types); here only a domain fallback is possible, and the start page has none
-    if (!ref.url) return t('新网页页签')
+    if (!ref.url) return t('New web tab')
     try {
       return new URL(ref.url).host
     } catch {
@@ -374,42 +369,33 @@ function rawTabTitle(
       const tVal = videoTitle(ref.nodeId)
       if (tVal) return tVal
     }
-    return ref.videoId ? (videoTitle?.(ref.videoId) ?? t('视频学习')) : t('视频学习')
+    return ref.videoId ? (videoTitle?.(ref.videoId) ?? t('Video study')) : t('Video study')
   }
-  if (ref.kind === 'sponsors') return t('赞助者名单')
-  if (ref.kind === 'vim') return t('Vim 命令大全')
-  if (ref.kind === 'settings') return t('设置')
+  if (ref.kind === 'sponsors') return t('Sponsor list')
+  if (ref.kind === 'vim') return t('Vim command reference')
+  if (ref.kind === 'settings') return t('Settings')
   if (ref.kind === 'pluginPage') return pluginPageTitle(ref.pluginId, ref.pageId)
-  if (ref.kind === 'user') return t('用户中心')
+  if (ref.kind === 'user') return t('User Center')
   if (ref.kind === 'terminal') {
     if (ref.title) return ref.title
-    if (!ref.termId && !ref.shell) return t('终端')
+    if (!ref.termId && !ref.shell) return t('Terminal')
     const shell = ref.shell ? (ref.shell === 'powershell' ? 'pwsh' : ref.shell) : 'pwsh'
     const idStr = ref.termId ? `${ref.termId}` : '1'
     return `${idStr}: ${shell}`
   }
-  if (ref.kind === 'usage') return t('用量统计')
-  if (ref.kind === 'knowledge') return t('释义')
-  if (ref.kind === 'schedule') return t('日程安排')
-  if (ref.kind === 'classroom') return t('课堂')
-  if (ref.kind === 'mind') return t('记忆管理')
-  /*
-   * The single-agent settings tab's name **carries that agent's display name** ("Tutor Turtle
-   * · Agent Settings"): when two or three are open at once, only "who it is about" tells them
-   * apart. The name comes from the profile, and the strip follows a rename immediately. This
-   * keeps it visually separate from the settings page's "global agents" section (titled
-   * "Settings") — two datasets, two pages.
-   */
-  if (ref.kind === 'agentProfile')
-    return agentNameOf(profileOf(loadAgentSettings(), ref.agentId), ref.agentId) + t(' · 智能体设置')
+  if (ref.kind === 'usage') return t('Usage stats')
+  if (ref.kind === 'knowledge') return t('Explanation')
+  if (ref.kind === 'schedule') return t('Schedule')
+  if (ref.kind === 'classroom') return t('Classroom')
+  if (ref.kind === 'mind') return t('Memory manager')
   if (ref.kind === 'prompt') return t(ref.title)
   // The tab is just called "agent": goal ownership is expressed by the tab group itself (each
   // goal's own group has one); the goal name is no longer spliced into the title (for cross-group
   // name collisions, trail gives it no suffix either, see tabTrail).
-  if (ref.kind === 'agentTeam') return t('智能体')
-  if (ref.kind === 'blank') return t('新页签')
+  if (ref.kind === 'agentTeam') return t('Agents')
+  if (ref.kind === 'blank') return t('New Tab')
   // New-file tab: has no file name yet, called "untitled" — after saving it becomes a local tab showing the real file name
-  if (ref.kind === 'draft') return t('未命名')
+  if (ref.kind === 'draft') return t('Untitled')
   return (ref.title ? fileNameOf(ref.title) : '') || fileNameOf(ref.path)
 }
 
@@ -457,8 +443,6 @@ export function tabTrail(
     ref.kind === 'usage' ||
     ref.kind === 'schedule' ||
     ref.kind === 'knowledge' ||
-    // Single-agent settings page: the name already carries "who it is"; no extra path segment needs to be appended
-    ref.kind === 'agentProfile' ||
     ref.kind === 'prompt' ||
     ref.kind === 'blank' ||
     ref.kind === 'draft'
@@ -602,17 +586,17 @@ export type TabCloseMode =
  * Context-menu labels.
  */
 export const TAB_CLOSE_LABEL: Record<TabCloseMode, string> = {
-  self: '关闭',
-  left: '关闭左侧',
-  right: '关闭右侧',
-  others: '关闭其他',
-  all: '全部关闭',
-  unrelated: '关闭无关联',
-  children: '关闭子级',
-  parents: '关闭父级',
-  nonDocs: '关闭非文档',
-  force: '关闭（强制）',
-  forceOthers: '关闭其他（强制）',
+  self: 'Close',
+  left: 'Close tabs to the left',
+  right: 'Close tabs to the right',
+  others: 'Close others',
+  all: 'Close all',
+  unrelated: 'Close unrelated',
+  children: 'Close children',
+  parents: 'Close parents',
+  nonDocs: 'Close non-docs',
+  force: 'Close (force)',
+  forceOthers: 'Close others (force)',
 }
 
 /**

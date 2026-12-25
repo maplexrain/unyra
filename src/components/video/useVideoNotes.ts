@@ -71,7 +71,7 @@ export function useVideoNotes({
     }
     return {
       id: editingNoteId,
-      name: t('未命名笔记'),
+      name: t('Untitled note'),
       content: draftContent,
       createdAt: Date.now(),
       updatedAt: Date.now(),

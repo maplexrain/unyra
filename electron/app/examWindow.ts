@@ -110,7 +110,7 @@ export async function openExamWindow(payload: unknown): Promise<{ ok: boolean; r
     minHeight: Math.min(600, fittedExam.height),
     // Same reason as the main window: lay down the background before the first frame, so dark themes no longer flash white on open
     backgroundColor: startupBackground(),
-    title: t('归一 Unyra · 考试'),
+    title: t('Unyra · Exam'),
     icon: appTaskbarIcon(),
     show: false,
     ...(isMac
@@ -206,7 +206,7 @@ export async function openExamWindow(payload: unknown): Promise<{ ok: boolean; r
     // and clicking "exam" does nothing, with no way to find the cause.
     if (!win.isDestroyed()) win.destroy()
     examWindow = null
-    return { ok: false, error: err instanceof Error ? err.message : t('考试窗口打不开') }
+    return { ok: false, error: err instanceof Error ? err.message : t('Couldn\'t open the exam window') }
   }
 }
 
@@ -299,7 +299,7 @@ export function registerExamIpc(): void {
       payload: { imagePath: string; box: CropBoxInput; rotate?: number; sheetRotate?: number },
     ) => {
       if (!payload || !payload.imagePath || !payload.box) {
-        return { ok: false, error: '缺少 imagePath 或 box 参数' }
+        return { ok: false, error: t('Missing imagePath or box parameter') }
       }
       return await cropExamAnswerImage(payload.imagePath, payload.box, payload.rotate, {
         sheetRotate: payload.sheetRotate,
@@ -315,7 +315,7 @@ export function registerExamIpc(): void {
       payload: { imagePath: string; box: CropBoxInput; rotate?: number; sheetRotate?: number },
     ) => {
       if (!payload || !payload.imagePath || !payload.box) {
-        return { ok: false, error: '缺少 imagePath 或 box 参数' }
+        return { ok: false, error: t('Missing imagePath or box parameter') }
       }
       return await previewExamCropBox(payload.imagePath, payload.box, {
         rotate: payload.rotate,
@@ -329,7 +329,7 @@ export function registerExamIpc(): void {
     'exam:rotateSheet',
     async (_event, payload: { imagePath: string; degrees: number }) => {
       if (!payload || !payload.imagePath) {
-        return { ok: false, error: '缺少 imagePath 参数' }
+        return { ok: false, error: t('Missing imagePath parameter') }
       }
       return await rotateExamSheet(payload.imagePath, payload.degrees ?? 90)
     },

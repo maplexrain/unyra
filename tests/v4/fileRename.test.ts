@@ -129,7 +129,7 @@ describe('renameFileNodeInStore', () => {
     const r = await renameFileNodeInStore(storeWith(a), 'f1', '新笔记')
     expect(r.ok).toBe(false)
     if (r.ok) return
-    expect(r.error).toContain('不在了')
+    expect(r.error).toContain('no longer exists')
   })
 
   it('并发同步已把源文件改到目标名时按幂等成功处理', async () => {

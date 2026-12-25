@@ -66,13 +66,13 @@ export function upsertMethod(
 ): { ok: true; store: LearnStore; name: string; updated: boolean } | { ok: false; error: string } {
   const name = typeof input.name === 'string' ? input.name.trim() : ''
   const code = typeof input.code === 'string' ? input.code.trim() : ''
-  if (!name) return { ok: false, error: 'method.create 需要 name（函数名，调用时就靠它指名）' }
-  if (name.length > METHOD_NAME_MAX) return { ok: false, error: `函数名最长 ${METHOD_NAME_MAX} 字（收到 ${name.length} 字）` }
-  if (!code) return { ok: false, error: 'method.create 需要 code（匿名函数源码，如 "((api, path) => { ... })"）' }
-  if (code.length > METHOD_CODE_MAX) return { ok: false, error: `函数体最长 ${METHOD_CODE_MAX} 字符（收到 ${code.length}），拆成几个小函数` }
+  if (!name) return { ok: false, error: 'method.create needs a name (the function name used to call it)' }
+  if (name.length > METHOD_NAME_MAX) return { ok: false, error: `Function name must be at most ${METHOD_NAME_MAX} chars (got ${name.length})` }
+  if (!code) return { ok: false, error: 'method.create needs code (anonymous function source, e.g. "((api, path) => { ... })")' }
+  if (code.length > METHOD_CODE_MAX) return { ok: false, error: `Function body must be at most ${METHOD_CODE_MAX} chars (got ${code.length}); split it into smaller functions` }
   // Syntax is checked at creation time: persisting a function that cannot compile only blows up when the superdoc button is clicked, and nobody would think it starts here
   const compiled = compileBody(code)
-  if (!compiled.ok) return { ok: false, error: 'code 编译不过：' + compiled.content }
+  if (!compiled.ok) return { ok: false, error: 'code failed to compile: ' + compiled.content }
   const list = methodsOf(store, goalId)
   const existing = list.find((m) => m.name.toLowerCase() === name.toLowerCase())
   const entry: MethodEntry = existing
@@ -112,19 +112,19 @@ export async function runMethodEntry(
   args: unknown[],
 ): Promise<unknown> {
   const compiled = compileBody(entry.code)
-  if (!compiled.ok) throw new Error('「' + entry.name + '」的代码编译不过：' + compiled.content)
+  if (!compiled.ok) throw new Error('The code for "' + entry.name + '" failed to compile: ' + compiled.content)
   const fn = new Function('api', 'return (' + compiled.body + ')')() as
     | ((...a: unknown[]) => unknown)
     | null
-  if (typeof fn !== 'function') throw new Error('「' + entry.name + '」不是一段函数源码')
+  if (typeof fn !== 'function') throw new Error('"' + entry.name + '" is not a function source')
   const value = await fn(api, ...args)
   try {
     structuredClone(value)
     return value
   } catch {
-    if (typeof value === 'function') return '[函数] ' + String(value).slice(0, 200)
+    if (typeof value === 'function') return '[Function] ' + String(value).slice(0, 200)
     if (value && typeof value === 'object') {
-      return '[返回值里有不可结构化克隆的成员（函数 / Promise / 节点对象）：method 只返回纯数据；节点请返回 uuid]'
+      return '[Return value contains a non-cloneable member (function / Promise / node object): method returns plain data only; return a uuid for nodes]'
     }
     return String(value)
   }

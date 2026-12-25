@@ -186,7 +186,7 @@ export default function LoginLogoAnimation({ className = '' }: { className?: str
       viewBox="80 65 440 270"
       className={`login-logo${className ? ` ${className}` : ''}`}
       role="img"
-      aria-label={t('Unyra 标志')}
+      aria-label={t('Unyra logo')}
     >
       <defs>
         <linearGradient id="lga-ribbon-grad" x1="120" y1="90" x2="460" y2="305" gradientUnits="userSpaceOnUse">

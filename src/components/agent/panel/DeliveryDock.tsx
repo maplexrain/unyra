@@ -575,7 +575,7 @@ export const DeliveryDock = memo(function DeliveryDock({
           ) : (
             <Link2 size={11} className="shrink-0" aria-hidden="true" />
           )}
-          <span className="min-w-0 truncate">{hasFiles ? t('本轮交付') : t('参考来源')}</span>
+          <span className="min-w-0 truncate">{hasFiles ? t('Delivered') : t('Sources')}</span>
           <span className="delivery-dock-count">
             {hasFiles ? fileItems.length : sourceItems.length}
           </span>
@@ -583,8 +583,8 @@ export const DeliveryDock = memo(function DeliveryDock({
             type="button"
             className="delivery-dock-collapse"
             data-delivery-dock-close="1"
-            aria-label={t('收起交付列表')}
-            title={t('收起交付列表')}
+            aria-label={t('Collapse deliverables')}
+            title={t('Collapse deliverables')}
             onClick={onClose}
           >
             <X size={12} aria-hidden="true" />
@@ -606,7 +606,7 @@ export const DeliveryDock = memo(function DeliveryDock({
               data-dock-source-visual={hasArrivedSources ? '1' : '0'}
             >
               <Link2 size={11} className="shrink-0" aria-hidden="true" />
-              <span className="min-w-0 truncate">{t('参考来源')}</span>
+              <span className="min-w-0 truncate">{t('Sources')}</span>
               <span className="delivery-dock-count">{sourceItems.length}</span>
             </div>
           )}

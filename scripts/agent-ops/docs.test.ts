@@ -146,6 +146,7 @@ export async function apiNameTests() {
     // Web search and page fetch (based on the official DeepSeek Search API and Fetch API)
     'fetch': "{ url: 'https://example.com/a' }",
     'web.search': "{ query: '勾股定理' }",
+    'web.images': "{ query: '勾股定理 图形' }",
     // Figure reading (top-level api): the host supplies a stub — only 'is the name really registered' is asked,
     // the real behavior of fetching / storing / hanging off the next hop lives in the renderer (learn/see, needs the DOM and native bridge; the Node probe can't run it)
     'see': "'https://example.com/pic.png'",
@@ -197,6 +198,7 @@ export async function apiNameTests() {
     'browser.elementImage': "1",
     'browser.elementScreenshot': "1",
     'browser.eval': "'document.title'",
+    'browser.handoff': "{ title: '请登录', description: '扫码登录后继续' }",
     // Base filesystem: real path operations (under the Node probe a fake stub returns; on a real device it goes through the main-process IPC)
     'files.read': "''",
     'files.write': "'', '内容'",
@@ -267,6 +269,7 @@ export async function apiNameTests() {
     'exam.delete': '{}',
     'userInfo.get': '',
     'userInfo.update': "{ nickname: '探针用户' }",
+    'userInfo.setAvatar': "'@files/avatar.png'",
     'reading.get': "''",
     'reading.list': '',
     'reading.day': "''",
@@ -358,6 +361,7 @@ export async function apiNameTests() {
       search: async (queryOrArgs: unknown) => ({
         results: [{ rank: 1, title: '勾股定理 - 百度百科', url: 'https://example.com/pyth', snippet: '直角三角形边长关系' }],
       }),
+      images: async () => ({ ok: false, found: [], error: '（桩）' }),
     },
     // Profile likewise gets a fake: the list check only asks 'is this name really registered'
     userInfo: {
@@ -480,6 +484,7 @@ export async function apiNameTests() {
       elementScreenshot: async () => ({ ok: true, url: 'moji:static/probe', tag: 'article', width: 800, height: 600 }),
       toMarkdown: async () => ({ ok: true, markdown: '# 示例', chars: 4, lines: 1 }),
       eval: async () => ({ ok: true, result: '示例' }),
+      handoff: async () => ({ ok: true, waiting: true }),
     },
     // Subagent management: stub (concurrency, waiting, and intervention behavior are pinned with a fake stream in tests/subagent.test.ts)
     subagent: {

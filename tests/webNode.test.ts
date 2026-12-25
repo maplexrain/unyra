@@ -96,7 +96,7 @@ describe('网页页签 → 节点', () => {
     const noGoal = storeWith(webTab(), { activeGoalId: null })
     const r1 = makeWebNode(noGoal, { tab: { id: 'w:k1', ref: webTab().ref as WebRef }, title: '示例文章' })
     expect(r1.ok).toBe(false)
-    if (!r1.ok) expect(r1.error).toContain('学习目标')
+    if (!r1.ok) expect(r1.error).toContain('study goal')
 
     const blank = storeWith(webTab({ url: '' }))
     const r2 = makeWebNode(blank, { tab: { id: 'w:k1', ref: webTab({ url: '' }).ref as WebRef }, title: '起始页' })

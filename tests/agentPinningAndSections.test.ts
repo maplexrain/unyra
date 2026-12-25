@@ -121,7 +121,7 @@ describe('提示词分段与共同提示词独立性', () => {
     expect(SHARED_AGENT_PREFIX).not.toContain('导师龟')
     // The identity section has indeed moved into the role layer's third section
     const roleSection = getAgentPromptSections('tutor').find((s) => s.id === 'tutor-role')
-    expect(roleSection?.title).toBe('角色分工')
+    expect(roleSection?.title).toBe('Role division')
     expect(roleSection?.content).toContain('Unyra')
     expect(roleSection?.content).toContain('api.agent.list()')
     // The old "state only what work has" delegation section has been merged into the pinned capability self-description
@@ -156,7 +156,7 @@ describe('提示词分段与共同提示词独立性', () => {
     // Tutor turtle: the role layer compresses into three sections "execution base + my capabilities + role division"
     const tutorSections = getAgentPromptSections('tutor')
     expect(tutorSections.length).toBeGreaterThanOrEqual(3)
-    expect(tutorSections.slice(0, 3).map((s) => s.title)).toEqual(['执行基座', '我的能力', '角色分工'])
+    expect(tutorSections.slice(0, 3).map((s) => s.title)).toEqual(['Execution base', 'My capabilities', 'Role division'])
     expect(tutorSections[0]!.pinned).toBe(true)
     expect(tutorSections[0]!.content.startsWith(SHARED_AGENT_PREFIX)).toBe(true)
     expect(tutorSections[0]!.content).toContain('<tool_capabilities>')
@@ -166,7 +166,7 @@ describe('提示词分段与共同提示词独立性', () => {
 
     // Examiner turtle
     const examinerSections = getAgentPromptSections('examiner')
-    expect(examinerSections[0]!.title).toBe('执行基座')
+    expect(examinerSections[0]!.title).toBe('Execution base')
     expect(examinerSections[0]!.content.startsWith(SHARED_AGENT_PREFIX)).toBe(true)
     expect(examinerSections[0]!.isCommon).toBe(true)
 

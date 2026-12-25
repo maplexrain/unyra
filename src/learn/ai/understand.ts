@@ -180,7 +180,7 @@ async function runUnderstandLoop(opts: {
 }): Promise<{ content: string; wrote: boolean }> {
   const settings = loadAiSettings()
   if (!hasApiKey(settings)) {
-    throw new AiRequestError(`尚未配置「${activeLabel(settings)}」的 API Key，请在设置中填写`)
+    throw new AiRequestError(`API Key not configured for "${activeLabel(settings)}"; please add it in Settings`)
   }
   const { provider, model, effort } = resolveGlobal(settings)
   const messages = [...opts.messages]
@@ -249,7 +249,7 @@ async function runUnderstandLoop(opts: {
       messages.push({ role: 'tool', tool_call_id: call.id, content: execute(call) })
     }
   }
-  throw new AiRequestError('AI 未能完成释义，请重试')
+  throw new AiRequestError('The AI could not complete the gloss; please try again')
 }
 
 /** The 'understand instruction' given to the model for the first gloss; also restored to context on follow-up so the task basis does not drift */
@@ -288,7 +288,7 @@ export async function generateUnderstandExplanation(opts: {
     signal: opts.signal,
   })
   const body = written.trim() || result.content.trim()
-  if (!body) throw new AiRequestError('AI 未能生成释义，请重试')
+  if (!body) throw new AiRequestError('The AI did not produce a gloss; please try again')
   // Fallback persist when the model did not use the tool, keeping UI and storage consistent
   if (!written) opts.onWrite(body)
   return body
@@ -324,7 +324,7 @@ export async function generateUnderstandGloss(opts: {
     signal: opts.signal,
   })
   const body = (written.trim() || result.content.trim()).trim()
-  if (!body) throw new AiRequestError('AI 未能生成释义，请重试')
+  if (!body) throw new AiRequestError('The AI did not produce a gloss; please try again')
   return { body, kind: writtenKind ?? guessGlossKind(opts.request.term) }
 }
 
@@ -344,7 +344,7 @@ export async function followUpUnderstand(opts: {
   onReset?: () => void
 }): Promise<UnderstandFollowUpResult> {
   const message = opts.message.trim()
-  if (!message) throw new AiRequestError('追问内容为空')
+  if (!message) throw new AiRequestError('The follow-up question is empty')
   let explanation = opts.explanation
   const system = buildUnderstandSystemPrompt(opts.request, opts.profile)
 
@@ -374,6 +374,6 @@ export async function followUpUnderstand(opts: {
     onReset: opts.onReset,
   })
   const reply = result.content.trim() || (result.wrote ? 'The gloss has been updated.' : '')
-  if (!reply) throw new AiRequestError('AI 未能回答这次追问，请重试')
+  if (!reply) throw new AiRequestError('The AI did not answer this follow-up; please try again')
   return { reply, explanation }
 }

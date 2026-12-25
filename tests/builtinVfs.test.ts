@@ -86,7 +86,7 @@ describe('@unyra 内置虚拟目录', () => {
 
     const read = await files.read('@unyra/README.md')
     expect(read.ok).toBe(true)
-    expect(String(read.content)).toContain('内置虚拟目录')
+    expect(String(read.content)).toContain('Built-in Virtual Directory')
 
     const list = await files.list('@unyra/agents/tutor/skills')
     expect(list.ok).toBe(true)

@@ -58,7 +58,7 @@ export function PromptFileView({
   if (!file) {
     return (
       <div className="flex min-h-0 flex-1 items-center justify-center bg-paper px-6 text-center text-[12.5px] leading-relaxed text-ink-faint">
-        {t('这份内置提示词文件已经不在当前提示词清单里了。')}
+        {t('This built-in prompt file is no longer in the prompt list.')}
       </div>
     )
   }
@@ -95,32 +95,32 @@ export function PromptFileView({
         </span>
         <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-line/45 px-2 py-0.5 text-[10.5px] text-ink-soft">
           <Lock size={10} />
-          {t('内置 · 只读')}
+          {t('Built-in · read-only')}
         </span>
         <span
           data-prompt-word-count
           className="shrink-0 whitespace-nowrap text-[10.5px] tabular-nums text-ink-faint"
-          title={t('这份提示词的词数')}
+          title={t('Word count of this prompt')}
         >
-          {t('{0} 词', wordCount)}
+          {t('{0} words', wordCount)}
         </span>
         <span className="hidden shrink-0 text-[11px] text-ink-faint lg:inline">
-          {agentName} · {layer === 'role' ? t('role 层') : t('work 层')}
+          {agentName} · {layer === 'role' ? t('role layer') : t('Work layer')}
         </span>
         <div data-prompt-actions className="ml-auto flex max-w-full shrink-0 flex-wrap items-center justify-end gap-1.5">
           <button
             type="button"
             data-prompt-copy
             onClick={copyAll}
-            title={copied ? t('已复制') : t('复制整份提示词')}
+            title={copied ? t('Copied') : t('Copy full prompt')}
             className="inline-flex shrink-0 items-center gap-1 rounded-md border border-line/70 bg-paper px-2 py-1 text-[10.5px] text-ink-soft transition hover:border-line-strong hover:bg-line/30 hover:text-ink-strong"
           >
             {copied ? <Check size={12} className="text-emerald-600 dark:text-emerald-400" /> : <Copy size={12} />}
-            {copied ? t('已复制') : t('复制')}
+            {copied ? t('Copied') : t('Copy')}
           </button>
           <div
             role="group"
-            aria-label={t('查看方式')}
+            aria-label={t('View mode')}
             className="inline-flex shrink-0 items-center overflow-hidden rounded-md border border-line/70 bg-paper-deep/40 p-0.5"
           >
             <button
@@ -134,7 +134,7 @@ export function PromptFileView({
                   : 'text-ink-faint hover:bg-line/35 hover:text-ink-strong'
               }`}
             >
-              {t('预览')}
+              {t('Preview')}
             </button>
             <button
               type="button"
@@ -147,7 +147,7 @@ export function PromptFileView({
                   : 'text-ink-faint hover:bg-line/35 hover:text-ink-strong'
               }`}
             >
-              {t('编辑（只读）')}
+              {t('Edit (read-only)')}
             </button>
           </div>
           {onBack && (
@@ -155,11 +155,11 @@ export function PromptFileView({
               type="button"
               data-prompt-back
               onClick={onBack}
-              title={t('返回智能体页面并关闭当前页面')}
+              title={t('Back to agent page and close this page')}
               className="inline-flex shrink-0 items-center gap-1 rounded-md border border-line/70 bg-paper px-2 py-1 text-[10.5px] text-ink-soft transition hover:border-line-strong hover:bg-line/30 hover:text-ink-strong"
             >
               <ArrowLeft size={12} />
-              {t('返回智能体页面并关闭当前页面')}
+              {t('Back to agent page and close this page')}
             </button>
           )}
         </div>
@@ -183,11 +183,11 @@ export function PromptFileView({
           >
             <div className="flex items-center gap-1.5 px-1.5 pb-2 text-[11px] font-semibold text-ink-soft">
               <ListTree size={12} className="text-seal/80" />
-              <span>{t('目录')}</span>
+              <span>{t('Folder')}</span>
               <span className="ml-auto tabular-nums text-ink-faint">{blocks.length}</span>
             </div>
             {blocks.length ? (
-              <nav aria-label={t('提示词目录')} className="flex flex-col gap-0.5">
+              <nav aria-label={t('Prompt outline')} className="flex flex-col gap-0.5">
                 {blocks.map((block, index) => (
                   <button
                     key={`${block.tag}-${index}`}
@@ -209,7 +209,7 @@ export function PromptFileView({
                 ))}
               </nav>
             ) : (
-              <p className="px-1.5 text-[11px] text-ink-faint">{t('没有可列出的块')}</p>
+              <p className="px-1.5 text-[11px] text-ink-faint">{t('No blocks to list')}</p>
             )}
           </aside>
           <div
@@ -236,12 +236,12 @@ export function PromptFileView({
                     {block.body ? (
                       <MarkdownView html={blockHtml[index] ?? ''} className="moji-agent-md" />
                     ) : (
-                      <p className="text-[12px] text-ink-faint">{t('这一块是空的。')}</p>
+                      <p className="text-[12px] text-ink-faint">{t('This block is empty.')}</p>
                     )}
                   </section>
                 ))
               ) : (
-                <p className="text-[12.5px] text-ink-faint">{t('这一份提示词是空的。')}</p>
+                <p className="text-[12.5px] text-ink-faint">{t('This prompt is empty.')}</p>
               )}
             </article>
           </div>

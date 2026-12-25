@@ -1,7 +1,7 @@
 ---
 name: Generate classroom
 description: "Generate a 16:9 canvas dynamic courseware — visuals, DOM actions, and spoken narration — saved as .lesson.xml in files plus a file node (params: target)."
-aliases: classroom, 生成课堂, 互动课堂, 课件
+aliases: classroom
 ---
 
 0. Start: `api.task.list()`; if `task:null` or `task.status !== "open"`, call `api.task.create` once with concise todos from the steps below (no `{{...}}` placeholders), then flag todos as you finish.
@@ -45,7 +45,7 @@ agentWorkflow:
       default: 6
     - name: language
       description: Subtitle/narration language; optional
-      default: Chinese (zh-CN)
+      defaultFrom: profile.language
   todoList:
     - 'Load: task.list / node.get({{docId}}) / node.help("file") / userInfo.get; classroom.schema() once; select 3–5 components then fetch examples; verbs/animations/sounds once; docId must be a real doc with teaching — walk parentId if shell; if classroomId != new read existing XML; store in api.relay'
     - 'Director script: design 5–7 scenes for "{{goal}}", {{sceneCount}} scenes, {{language}}; each scene has only 1 focus, ≥30% whitespace, adjacent layouts differ, 1–3 main components; visual before each speak; no checkpoints/quizzes/click-to-continue; include every must-memorize item; write scenes progressively to api.relay'

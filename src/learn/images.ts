@@ -191,7 +191,7 @@ export async function normalizeImage(
   try {
     bitmap = await createImageBitmap(file)
   } catch {
-    return { error: t('这个文件不是能识别的图片') }
+    return { error: t('This file is not a recognizable image') }
   }
   const width = bitmap.width
   const height = bitmap.height
@@ -210,7 +210,7 @@ export async function normalizeImage(
   const ctx = canvas.getContext('2d')
   if (!ctx) {
     bitmap.close()
-    return { error: t('当前环境无法缩放图片') }
+    return { error: t('Images cannot be scaled in this environment') }
   }
   ctx.drawImage(bitmap, 0, 0, w, h)
   bitmap.close()
@@ -226,7 +226,7 @@ export const blobToDataUrl = (blob: Blob): Promise<string> =>
   new Promise((resolve, reject) => {
     const reader = new FileReader()
     reader.onload = () => resolve(String(reader.result))
-    reader.onerror = () => reject(new Error(t('读取图片失败')))
+    reader.onerror = () => reject(new Error(t('Failed to read the image')))
     reader.readAsDataURL(blob)
   })
 
@@ -283,7 +283,7 @@ export function formatBytes(bytes: number): string {
 export function makePendingImage(file: File, index: number): PendingImage {
   return {
     id: crypto.randomUUID(),
-    name: file.name?.trim() || t('粘贴的图片 {0}', index + 1),
+    name: file.name?.trim() || t('Pasted image {0}', index + 1),
     bytes: file.size,
     file,
     previewUrl: URL.createObjectURL(file),

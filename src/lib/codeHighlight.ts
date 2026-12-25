@@ -155,7 +155,7 @@ export async function highlightCodeIn(
 export function hydrateCodeBlocks(root: HTMLElement, theme: CodeTheme = AUTO_THEME): () => void {
   let disposed = false
   void highlightCodeIn(root, theme, () => disposed).catch((err: unknown) => {
-    console.warn('[code] 代码块高亮失败', err)
+    console.warn('[code] Code block highlighting failed', err)
   })
   return () => {
     disposed = true

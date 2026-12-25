@@ -22,7 +22,7 @@ export default function ClassroomSfxMenu() {
         <button
           type="button"
           onClick={() => setSfxSettings({ enabled: !sfx.enabled })}
-          title={sfx.enabled ? t('关闭课堂音效') : t('开启课堂音效')}
+          title={sfx.enabled ? t('Mute classroom sound') : t('Enable classroom sound')}
           className={`flex h-8 items-center gap-1.5 px-2.5 rounded-lg border text-[12px] font-medium transition cursor-pointer ${
             sfx.enabled
               ? 'bg-seal/15 border-seal text-seal font-bold'
@@ -30,24 +30,24 @@ export default function ClassroomSfxMenu() {
           }`}
         >
           {sfx.enabled ? <Volume2 size={14} /> : <VolumeX size={14} />}
-          <span>{t('音效')}</span>
+          <span>{t('Sound')}</span>
         </button>
       }
     >
       <div className="flex items-center justify-between border-b border-line/40 pb-2">
-        <span className="text-[13px] font-bold text-ink-strong">{t('课堂伴音与音效')}</span>
+        <span className="text-[13px] font-bold text-ink-strong">{t('Classroom sound and effects')}</span>
         <span
           className={`px-2 py-0.5 rounded text-[11px] font-semibold ${
             sfx.enabled ? 'bg-seal text-white' : 'bg-line text-ink-soft'
           }`}
         >
-          {sfx.enabled ? t('已开启') : t('已静音')}
+          {sfx.enabled ? t('On') : t('Muted')}
         </span>
       </div>
 
       <div className="space-y-1.5">
         <div className="flex items-center justify-between text-[11px] text-ink-soft">
-          <span>{t('主音量')}</span>
+          <span>{t('Master volume')}</span>
           <span className="font-mono font-bold text-ink">{Math.round(sfx.volume * 100)}%</span>
         </div>
         <input
@@ -61,13 +61,13 @@ export default function ClassroomSfxMenu() {
       </div>
 
       <div className="flex items-center justify-between pt-1">
-        <span className="text-[11px] text-ink-faint">{t('WebAudio 实时合成')}</span>
+        <span className="text-[11px] text-ink-faint">{t('WebAudio real-time synthesis')}</span>
         <button
           type="button"
           onClick={() => playSfx('chime', { force: true })}
           className="px-2.5 py-1 rounded-lg bg-seal/15 text-seal hover:bg-seal/25 text-[11px] font-bold transition cursor-pointer"
         >
-          {t('试听铃音')}
+          {t('Preview chime')}
         </button>
       </div>
     </ClassroomHoverTip>

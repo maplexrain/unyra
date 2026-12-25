@@ -40,7 +40,7 @@ export default function Logo({ size = 36 }: { size?: number }) {
       width={width}
       height={size}
       role="img"
-      aria-label={t('归一标志')}
+      aria-label={t('Unyra logo')}
       className="moji-logo shrink-0 select-none"
     >
       {/* defs ids would duplicate when multiple instances coexist (top bar + empty state), but the four gradient definitions are identical; url(#…) resolves to the same color whichever one — so no useId for this. */}

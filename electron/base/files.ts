@@ -48,12 +48,12 @@ export async function baseFileRead(
 
   try {
     const stat = await fsp.stat(perm.normalized)
-    if (!stat.isFile()) return { ok: false, error: '目标路径不是文件' }
+    if (!stat.isFile()) return { ok: false, error: 'The target path is not a file' }
 
     const options = typeof opts === 'string' ? { encoding: opts } : opts || {}
     const encoding = options.encoding || 'utf8'
     if (options.encoding && !['utf8', 'utf-8', 'base64', 'binary'].includes(options.encoding)) {
-      return { ok: false, error: `不支持的读取编码「${options.encoding}」，仅支持 utf8, base64, binary` }
+      return { ok: false, error: `Unsupported read encoding "${options.encoding}"; only utf8, base64, binary are supported` }
     }
 
     const offset = typeof options.offset === 'number' ? Math.max(0, options.offset) : 0
@@ -61,7 +61,7 @@ export async function baseFileRead(
     const sliceLimit = typeof options.maxBytes === 'number' ? Math.max(0, options.maxBytes) : 30 * 1024 * 1024
 
     if (!hasSlice && stat.size > sliceLimit) {
-      return { ok: false, error: `文件体积 (${stat.size} 字节) 超过单次读取上限 (${sliceLimit} 字节)，请传入 { offset, maxBytes } 进行分片读取` }
+      return { ok: false, error: `File size (${stat.size} bytes) exceeds the single-read limit (${sliceLimit} bytes); pass { offset, maxBytes } to read in chunks` }
     }
 
     if (encoding === 'base64' || encoding === 'binary') {
@@ -123,12 +123,12 @@ export async function baseFileWrite(
     await fsp.mkdir(path.dirname(perm.normalized), { recursive: true })
 
     if (content === undefined || content === null) {
-      return { ok: false, error: 'files.write content 不能为空 (undefined/null)' }
+      return { ok: false, error: 'files.write content cannot be empty (undefined/null)' }
     }
 
     const encoding = opts?.encoding || 'utf8'
     if (opts?.encoding && !['utf8', 'utf-8', 'base64'].includes(opts.encoding)) {
-      return { ok: false, error: `不支持的写入编码「${opts.encoding}」，仅支持 utf8, base64` }
+      return { ok: false, error: `Unsupported write encoding "${opts.encoding}"; only utf8, base64 are supported` }
     }
     const rawStr =
       typeof content === 'string'
@@ -185,7 +185,7 @@ export async function baseFileEdit(
 
   try {
     const exists = fs.existsSync(perm.normalized)
-    if (!exists) return { ok: false, error: `文件不存在：${perm.normalized}` }
+    if (!exists) return { ok: false, error: `File does not exist: ${perm.normalized}` }
 
     const original = await fsp.readFile(perm.normalized, 'utf-8')
     let nextContent = original
@@ -217,7 +217,7 @@ export async function baseFileEdit(
           } else {
             return {
               ok: false,
-              error: `insert 操作未定位到定位锚点「${edit.after || edit.before || ''}」`,
+              error: `The insert operation could not locate its anchor "${edit.after || edit.before || ''}"`,
             }
           }
         } else if (target) {
@@ -232,22 +232,22 @@ export async function baseFileEdit(
         } else {
           return {
             ok: false,
-            error: `edits 项缺少有效编辑键（识别到未知键: ${Object.keys(edit).join(', ')}）。支持的键名: { target/old/search/find, replacement/new }, { append }, { prepend }, { insert, after/before }`,
+            error: `The edits entry has no valid edit key (unrecognized keys: ${Object.keys(edit).join(', ')}). Supported keys: { target/old/search/find, replacement/new }, { append }, { prepend }, { insert, after/before }`,
           }
         }
       }
       if (!matchedAny) {
-        return { ok: false, error: '未能匹配到任何要替换的目标片段，请检查原文本内容。' }
+        return { ok: false, error: 'No target fragment to replace was matched; check the original text.' }
       }
     } else if (opts?.replace) {
       const target = opts.replace.target ?? opts.replace.old ?? opts.replace.search ?? opts.replace.find ?? ''
       const replacement = opts.replace.replacement ?? opts.replace.new ?? opts.replace.replace ?? ''
       const all = opts.replace.all
       if (!target) {
-        return { ok: false, error: '未指定要替换的目标文本 target / old / search / find' }
+        return { ok: false, error: 'No target text specified: target / old / search / find' }
       }
       if (!nextContent.includes(target)) {
-        return { ok: false, error: `未能匹配到目标文本：「${target.slice(0, 50)}」，请检查原文件内容。` }
+        return { ok: false, error: `Target text not matched: "${target.slice(0, 50)}"; check the original file content.` }
       }
       if (all) {
         nextContent = original.split(target).join(replacement)
@@ -263,7 +263,7 @@ export async function baseFileEdit(
     } else if (typeof opts?.content === 'string') {
       nextContent = opts.content
     } else {
-      return { ok: false, error: '未提供有效的编辑参数（需要 replace、edits、append、prepend 或 content）' }
+      return { ok: false, error: 'No valid edit parameters provided (one of replace, edits, append, prepend, or content is required)' }
     }
 
     await fsp.writeFile(perm.normalized, nextContent, 'utf-8')
@@ -422,7 +422,7 @@ export async function baseFileDelete(rawPath: unknown): Promise<BaseFileOpResult
   try {
     const exists = fs.existsSync(perm.normalized)
     if (!exists) {
-      return { ok: false, error: `目标不存在，无法删除：${perm.normalized}` }
+      return { ok: false, error: `Target does not exist, cannot delete: ${perm.normalized}` }
     }
     await fsp.rm(perm.normalized, { recursive: true, force: true })
     return { ok: true }

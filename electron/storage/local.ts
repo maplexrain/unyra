@@ -90,18 +90,18 @@ export async function readLocalMedia(
   const p = typeof raw === 'string' ? raw.trim() : ''
   const ext = p ? path.extname(p).toLowerCase() : ''
   if (!p || !path.isAbsolute(p) || !LOCAL_MEDIA_EXTS.has(ext)) {
-    return { ok: false, error: t('这个文件类型不能在这里预览') }
+    return { ok: false, error: t('This file type can\'t be previewed here') }
   }
   try {
     const stat = await fsp.stat(p)
-    if (!stat.isFile()) return { ok: false, error: t('这不是一个文件') }
-    if (stat.size > MEDIA_MAX_BYTES) return { ok: false, error: t('文件太大（超过 200MB），用系统应用打开吧') }
+    if (!stat.isFile()) return { ok: false, error: t('Not a file') }
+    if (stat.size > MEDIA_MAX_BYTES) return { ok: false, error: t('The file is too large (over 200 MB); open it with your system app instead') }
     const mime = MEDIA_MIME[ext] ?? 'application/octet-stream'
     const buf = await fsp.readFile(p)
     return { ok: true, mime, dataUrl: `data:${mime};base64,${buf.toString('base64')}` }
   } catch (err) {
     const code = (err as NodeJS.ErrnoException).code
-    return { ok: false, error: code === 'ENOENT' ? t('文件不在了（可能已被移动或删除）') : t('读取失败') }
+    return { ok: false, error: code === 'ENOENT' ? t('The file is gone (it may have been moved or deleted)') : t('Failed to read') }
   }
 }
 
@@ -118,29 +118,29 @@ export async function readLocalBytes(
   raw: unknown,
 ): Promise<{ ok: boolean; mime?: string; dataUrl?: string; error?: string }> {
   const p = typeof raw === 'string' ? raw.trim() : ''
-  if (!p || !path.isAbsolute(p)) return { ok: false, error: t('这个文件类型不能在这里预览') }
+  if (!p || !path.isAbsolute(p)) return { ok: false, error: t('This file type can\'t be previewed here') }
   try {
     const stat = await fsp.stat(p)
-    if (!stat.isFile()) return { ok: false, error: t('这不是一个文件') }
-    if (stat.size > MEDIA_MAX_BYTES) return { ok: false, error: t('文件太大（超过 200MB），用系统应用打开吧') }
+    if (!stat.isFile()) return { ok: false, error: t('Not a file') }
+    if (stat.size > MEDIA_MAX_BYTES) return { ok: false, error: t('The file is too large (over 200 MB); open it with your system app instead') }
     const ext = path.extname(p).toLowerCase()
     const mime = MEDIA_MIME[ext] ?? 'application/octet-stream'
     const buf = await fsp.readFile(p)
     return { ok: true, mime, dataUrl: `data:${mime};base64,${buf.toString('base64')}` }
   } catch (err) {
     const code = (err as NodeJS.ErrnoException).code
-    return { ok: false, error: code === 'ENOENT' ? t('文件不在了（可能已被移动或删除）') : t('读取失败') }
+    return { ok: false, error: code === 'ENOENT' ? t('The file is gone (it may have been moved or deleted)') : t('Failed to read') }
   }
 }
 
 export async function readLocal(raw: unknown): Promise<{ ok: boolean; content?: string; error?: string }> {
   const p = localFile(raw)
-  if (!p) return { ok: false, error: t('这个文件类型不能在这里编辑（文本类：md / txt / 代码等；媒体文件会自动进预览）') }
+  if (!p) return { ok: false, error: t('This file type can\'t be edited here (text files like md / txt / code; media files open in preview automatically)') }
   try {
     return { ok: true, content: await fsp.readFile(p, 'utf-8') }
   } catch (err) {
     const code = (err as NodeJS.ErrnoException).code
-    return { ok: false, error: code === 'ENOENT' ? t('文件不在了（可能已被移动或删除）') : t('读取失败') }
+    return { ok: false, error: code === 'ENOENT' ? t('The file is gone (it may have been moved or deleted)') : t('Failed to read') }
   }
 }
 
@@ -150,7 +150,7 @@ export async function writeLocal(
   onWritten?: (p: string) => void,
 ): Promise<{ ok: boolean; error?: string }> {
   const p = localFile(raw)
-  if (!p) return { ok: false, error: t('这个文件类型不能在这里保存') }
+  if (!p) return { ok: false, error: t('This file type can\'t be saved here') }
   try {
     await fsp.writeFile(p, typeof content === 'string' ? content : '', 'utf-8')
     // Written by the app itself: record it, and the watcher ignores this file's changes for a short window,
@@ -159,7 +159,7 @@ export async function writeLocal(
     onWritten?.(p)
     return { ok: true }
   } catch {
-    return { ok: false, error: t('保存失败（文件可能被占用或没有写权限）') }
+    return { ok: false, error: t('Save failed (the file may be locked, or you lack write permission)') }
   }
 }
 
@@ -174,20 +174,20 @@ export async function writeLocalBytes(
   onWritten?: (p: string) => void,
 ): Promise<{ ok: boolean; error?: string }> {
   const p = localBinaryWriteFile(raw)
-  if (!p) return { ok: false, error: t('这个文件类型不能在这里保存') }
+  if (!p) return { ok: false, error: t('This file type can\'t be saved here') }
   try {
     let buf: Buffer
     if (bytes instanceof Uint8Array) buf = Buffer.from(bytes)
     else if (bytes instanceof ArrayBuffer) buf = Buffer.from(bytes)
     else if (typeof bytes === 'string') buf = Buffer.from(bytes, 'base64')
-    else return { ok: false, error: t('保存失败：没有拿到文档内容') }
-    if (buf.length > MEDIA_MAX_BYTES) return { ok: false, error: t('文件太大（超过 200MB），保存失败') }
+    else return { ok: false, error: t('Save failed: the document content wasn\'t received') }
+    if (buf.length > MEDIA_MAX_BYTES) return { ok: false, error: t('The file is too large (over 200 MB); save failed') }
     await fsp.writeFile(p, buf)
     markLocalOwnWrite(p)
     onWritten?.(p)
     return { ok: true }
   } catch (err) {
-    console.warn('[local] 写回失败：', p, err)
+    console.warn('[local] Write-back failed:', p, err)
     const failure = describeLocalWriteError(err)
     return { ok: false, error: t(failure.key, ...(failure.params ?? [])) }
   }
@@ -310,7 +310,7 @@ export function setLocalWatchList(raw: unknown): { ok: boolean } {
  */
 export async function revealLocal(raw: unknown): Promise<{ ok: boolean; error?: string }> {
   const p = typeof raw === 'string' ? raw.trim() : ''
-  if (!p || !path.isAbsolute(p)) return { ok: false, error: t('路径不对') }
+  if (!p || !path.isAbsolute(p)) return { ok: false, error: t('Invalid path') }
   shell.showItemInFolder(p)
   return { ok: true }
 }
@@ -319,9 +319,9 @@ export async function revealLocal(raw: unknown): Promise<{ ok: boolean; error?: 
 export async function pickLocal(): Promise<{ ok: boolean; canceled?: boolean; paths?: string[] }> {
   const win = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0] ?? undefined
   const { canceled, filePaths } = await dialog.showOpenDialog(win!, {
-    title: t('打开本地文件'),
+    title: t('Open local file'),
     properties: ['openFile', 'multiSelections'],
-    filters: [{ name: t('全部文件'), extensions: ['*'] }],
+    filters: [{ name: t('All files'), extensions: ['*'] }],
   })
   if (canceled || !filePaths?.length) return { ok: false, canceled: true }
   return { ok: true, paths: filePaths }
@@ -338,22 +338,22 @@ export async function ensureVimConfig(): Promise<{ ok: boolean; path: string; cr
       await fsp.access(vimrcPath)
     } catch {
       const template = `" ============================================================================
-" Vim 配置文件模板 (.vimrc)
+" Vim configuration template (.vimrc)
 " ============================================================================
 
-" 基础设置
-set number              " 显示行号
-set relativenumber      " 相对行号（按需开启）
-set tabstop=2           " Tab 宽度为 2 个空格
-set shiftwidth=2        " 缩进宽度为 2 个空格
-set expandtab           " 将 Tab 自动扩展为空格
-set smartindent         " 智能缩进
-set ignorecase          " 搜索忽略大小写
-set smartcase           " 若包含大写则区分大小写
-set incsearch           " 边输入边高亮搜索匹配
+" Basic settings
+set number              " Show line numbers
+set relativenumber      " Relative line numbers (optional)
+set tabstop=2           " Tab width in spaces
+set shiftwidth=2        " Indent width in spaces
+set expandtab           " Expand Tab to spaces automatically
+set smartindent         " Smart indent
+set ignorecase          " Ignore case when searching
+set smartcase           " Case-sensitive when the search has uppercase
+set incsearch           " Highlight matches incrementally
 
-" 键位映射示例
-" 将 jk 映射为退出 Insert 模式
+" Example key mappings
+" Map jk to exit Insert mode
 " inoremap jk <Esc>
 `
       await fsp.writeFile(vimrcPath, template, 'utf-8')

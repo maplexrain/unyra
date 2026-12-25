@@ -106,7 +106,7 @@ export default function DocxEditorRuntime({
       try {
         const buf = await editor.save()
         if (!buf) {
-          setSaveError(t('编辑器还没有准备好，稍后再试'))
+          setSaveError(t('The editor is not ready yet; try again in a moment'))
           return false
         }
         const error = await onSaveBytes(new Uint8Array(buf))
@@ -116,12 +116,12 @@ export default function DocxEditorRuntime({
           return false
         }
         markDirty(false)
-        onToast(t('已保存「{0}」', title))
+        onToast(t('Saved "{0}"', title))
         return true
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err)
-        setSaveError(message || t('保存失败'))
-        onToast(message || t('保存失败'))
+        setSaveError(message || t('Save failed'))
+        onToast(message || t('Save failed'))
         return false
       } finally {
         setSaving(false)
@@ -271,13 +271,13 @@ export default function DocxEditorRuntime({
               disabled={saving}
             >
               <RotateCw size={12} className={saving ? 'animate-spin' : undefined} />
-              {t('重试')}
+              {t('Retry')}
             </button>
             <button
               type="button"
               className="unyra-docx-save-error__close"
-              aria-label={t('关闭')}
-              title={t('关闭')}
+              aria-label={t('Close')}
+              title={t('Close')}
               onClick={() => setSaveError(null)}
             >
               <X size={12} />
@@ -290,11 +290,11 @@ export default function DocxEditorRuntime({
         type="button"
         className="unyra-docx-mode-toggle"
         aria-pressed={editing}
-        title={editing ? t('切换到预览模式') : t('切换到编辑模式')}
+        title={editing ? t('Switch to preview mode') : t('Switch to edit mode')}
         onClick={() => onViewChange(editing ? 'preview' : 'source')}
       >
         {editing ? <Eye size={14} /> : <Pencil size={14} />}
-        <span>{editing ? t('预览') : t('编辑')}</span>
+        <span>{editing ? t('Preview') : t('Edit')}</span>
       </button>
       {selection.overlay}
       {selection.tipPanel}

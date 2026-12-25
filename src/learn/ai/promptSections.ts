@@ -115,8 +115,8 @@ function roleSections(voice: AgentVoice, opts?: PromptAssemblyOptions): PromptSe
     {
       id: `${voice}-base`,
       index: 0,
-      title: '执行基座',
-      badge: '基座',
+      title: 'Execution base',
+      badge: 'Base',
       color: 'indigo',
       isCommon: true,
       pinned: true,
@@ -125,8 +125,8 @@ function roleSections(voice: AgentVoice, opts?: PromptAssemblyOptions): PromptSe
     {
       id: `${voice}-capabilities`,
       index: 0,
-      title: '我的能力',
-      badge: '能力',
+      title: 'My capabilities',
+      badge: 'Capability',
       color: 'teal',
       isCommon: false,
       pinned: true,
@@ -135,8 +135,8 @@ function roleSections(voice: AgentVoice, opts?: PromptAssemblyOptions): PromptSe
     {
       id: `${voice}-role`,
       index: 0,
-      title: '角色分工',
-      badge: '角色',
+      title: 'Role division',
+      badge: 'Role',
       color: 'rose',
       content: [
         promptBlock('identity', copy.role.join('\n')),
@@ -176,8 +176,8 @@ function externalAgentSections(agentId: string, opts?: PromptAssemblyOptions): P
     {
       id: `${agentId}-base`,
       index: 0,
-      title: '执行基座',
-      badge: '基座',
+      title: 'Execution base',
+      badge: 'Base',
       color: 'indigo',
       isCommon: true,
       pinned: true,

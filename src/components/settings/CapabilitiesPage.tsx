@@ -207,12 +207,12 @@ export function CapabilitiesPage({ onToast }: CapsPageProps) {
           {dsKeyMissing ? <AlertCircle size={14} className="shrink-0 text-warn" /> : <KeyRound size={14} className="shrink-0 text-seal" />}
           <span className="truncate">
             {dsKeyMissing
-              ? t('尚未配置 DeepSeek 提供商。「DeepSeek 官方」模式需复用其 API Key，请先到「提供商与模型」配置。')
-              : t('「DeepSeek 官方」接入自动复用提供商（{0}）的 API Key，无需重复填写。', labelOf(dsRef.provider))}
+              ? t('No DeepSeek provider configured. "DeepSeek Official" mode reuses its API key; configure it in Providers & Models first.')
+              : t('"DeepSeek Official" automatically reuses the provider ({0}) API key; no need to re-enter it.', labelOf(dsRef.provider))}
           </span>
         </div>
         <span className="shrink-0 text-[10.5px] font-medium opacity-80">
-          {dsKeyMissing ? t('未绑定') : t('已就绪')}
+          {dsKeyMissing ? t('Unbound') : t('Ready')}
         </span>
       </div>
 
@@ -225,15 +225,15 @@ export function CapabilitiesPage({ onToast }: CapsPageProps) {
             </div>
             <div>
               <div className="flex items-center gap-1.5">
-                <span className="text-[13px] font-bold text-ink-strong">{t('文字转语音 (TTS)')}</span>
+                <span className="text-[13px] font-bold text-ink-strong">{t('Text to speech (TTS)')}</span>
                 <span className="rounded bg-line/60 px-1.5 py-px text-[10px] text-ink-soft">
                   {caps.tts.mode === 'system'
-                    ? t('系统原生')
+                    ? t('System built-in')
                     : caps.tts.mode === 'deepseek'
-                      ? t('DeepSeek 官方')
+                      ? t('DeepSeek Official')
                       : caps.tts.mode === 'local'
-                        ? t('本地服务')
-                        : t('已关闭')}
+                        ? t('Local service')
+                        : t('Off')}
                 </span>
               </div>
             </div>
@@ -242,14 +242,14 @@ export function CapabilitiesPage({ onToast }: CapsPageProps) {
             value={caps.tts.mode}
             onChange={setTtsMode}
             options={[
-              { value: 'system', label: t('系统原生'), hint: t('Web Speech 免费离线') },
+              { value: 'system', label: t('System built-in'), hint: t('Web Speech, free offline') },
               {
                 value: 'deepseek',
-                label: t('DeepSeek 官方'),
-                hint: dsKeyMissing ? t('需先配置 DeepSeek') : t('按量计费，高清人声'),
+                label: t('DeepSeek Official'),
+                hint: dsKeyMissing ? t('Configure DeepSeek first') : t('Pay-as-you-go, HD voice'),
               },
-              { value: 'local', label: t('本地适配器'), hint: t('兼容 OpenAI /audio/speech') },
-              { value: 'off', label: t('关闭'), hint: t('隐藏朗读') },
+              { value: 'local', label: t('Local adapter'), hint: t('OpenAI-compatible /audio/speech') },
+              { value: 'off', label: t('Close'), hint: t('Hide read-aloud') },
             ]}
           />
         </div>
@@ -259,7 +259,7 @@ export function CapabilitiesPage({ onToast }: CapsPageProps) {
           <div className="mt-3 border-t border-line/50 pt-2.5">
             <div className="max-w-xs">
               <SelectField
-                label={t('音色')}
+                label={t('Voice')}
                 value={caps.tts.voiceId ?? 'stella'}
                 options={DEEPSEEK_TTS_VOICES.map((v) => ({ value: v.id, label: v.label }))}
                 onChange={(v) => update((c) => ({ ...c, tts: { ...c.tts, voiceId: v } }))}
@@ -271,25 +271,25 @@ export function CapabilitiesPage({ onToast }: CapsPageProps) {
         {caps.tts.mode === 'local' && (
           <div className="mt-3 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 border-t border-line/50 pt-2.5">
             <TextField
-              label={t('服务地址')}
+              label={t('Service URL')}
               value={caps.tts.local?.baseUrl ?? ''}
               placeholder="http://127.0.0.1:8000/v1"
               onChange={(v) => patchLocal('tts', { baseUrl: v })}
             />
             <TextField
-              label={t('模型 (选填)')}
+              label={t('Model (optional)')}
               value={caps.tts.local?.model ?? ''}
               placeholder="tts-1"
               onChange={(v) => patchLocal('tts', { model: v })}
             />
             <TextField
-              label={t('音色 (选填)')}
+              label={t('Voice (optional)')}
               value={caps.tts.local?.voice ?? ''}
               placeholder="alloy"
               onChange={(v) => patchLocal('tts', { voice: v })}
             />
             <TextField
-              label={t('API Key (选填)')}
+              label={t('API Key (optional)')}
               password
               value={caps.tts.local?.apiKey ?? ''}
               onChange={(v) => patchLocal('tts', { apiKey: v })}
@@ -307,13 +307,13 @@ export function CapabilitiesPage({ onToast }: CapsPageProps) {
             </div>
             <div>
               <div className="flex items-center gap-1.5">
-                <span className="text-[13px] font-bold text-ink-strong">{t('语音转文字 (STT)')}</span>
+                <span className="text-[13px] font-bold text-ink-strong">{t('Speech to text (STT)')}</span>
                 <span className="rounded bg-line/60 px-1.5 py-px text-[10px] text-ink-soft">
                   {caps.stt.mode === 'deepseek'
-                    ? t('DeepSeek 官方')
+                    ? t('DeepSeek Official')
                     : caps.stt.mode === 'local'
-                      ? t('本地服务')
-                      : t('已关闭')}
+                      ? t('Local service')
+                      : t('Off')}
                 </span>
               </div>
             </div>
@@ -324,11 +324,11 @@ export function CapabilitiesPage({ onToast }: CapsPageProps) {
             options={[
               {
                 value: 'deepseek',
-                label: t('DeepSeek 官方'),
-                hint: dsKeyMissing ? t('需先配置 DeepSeek') : t('按量计费，高识别率'),
+                label: t('DeepSeek Official'),
+                hint: dsKeyMissing ? t('Configure DeepSeek first') : t('Pay-as-you-go, high accuracy'),
               },
-              { value: 'local', label: t('本地适配器'), hint: t('兼容 OpenAI /audio/transcriptions') },
-              { value: 'off', label: t('关闭'), hint: t('隐藏麦克风') },
+              { value: 'local', label: t('Local adapter'), hint: t('OpenAI-compatible /audio/transcriptions') },
+              { value: 'off', label: t('Close'), hint: t('Hide microphone') },
             ]}
           />
         </div>
@@ -338,20 +338,20 @@ export function CapabilitiesPage({ onToast }: CapsPageProps) {
           <div className="mt-3 border-t border-line/50 pt-2.5 flex flex-col gap-2.5">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 max-w-lg">
               <SelectField
-                label={t('识别语言')}
+                label={t('Language')}
                 value={caps.stt.language ?? 'auto'}
                 options={[
-                  { value: 'auto', label: t('自动识别') },
+                  { value: 'auto', label: t('Auto detect') },
                   ...CAPS_STT_LANGUAGES.filter((l) => l !== 'auto').map((l) => ({
                     value: l,
-                    label: { zh: t('中文 (Mandarin)'), en: 'English', ja: '日本語', ko: '한국어', yue: t('粤语 (Cantonese)') }[l] ?? l,
+                    label: { zh: t('Mandarin'), en: 'English', ja: 'Japanese', ko: '한국어', yue: t('Cantonese') }[l] ?? l,
                   })),
                 ]}
                 onChange={(v) => update((c) => ({ ...c, stt: { ...c.stt, language: v } }))}
               />
               <label className="flex flex-col gap-1">
                 <div className="flex justify-between items-center text-[11px] font-medium text-ink-soft">
-                  <span>{t('录音门限降噪')}</span>
+                  <span>{t('Recording gate noise reduction')}</span>
                   <span className="tabular-nums font-mono text-[10px] text-ink-faint">{voice.noiseGate}</span>
                 </div>
                 <input
@@ -368,19 +368,19 @@ export function CapabilitiesPage({ onToast }: CapsPageProps) {
             {caps.stt.mode === 'local' && (
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-1">
                 <TextField
-                  label={t('服务地址')}
+                  label={t('Service URL')}
                   value={caps.stt.local?.baseUrl ?? ''}
                   placeholder="http://127.0.0.1:8000/v1"
                   onChange={(v) => patchLocal('stt', { baseUrl: v })}
                 />
                 <TextField
-                  label={t('模型 (选填)')}
+                  label={t('Model (optional)')}
                   value={caps.stt.local?.model ?? ''}
                   placeholder="whisper-1"
                   onChange={(v) => patchLocal('stt', { model: v })}
                 />
                 <TextField
-                  label={t('API Key (选填)')}
+                  label={t('API Key (optional)')}
                   password
                   value={caps.stt.local?.apiKey ?? ''}
                   onChange={(v) => patchLocal('stt', { apiKey: v })}
@@ -400,17 +400,17 @@ export function CapabilitiesPage({ onToast }: CapsPageProps) {
             </div>
             <div>
               <div className="flex items-center gap-1.5">
-                <span className="text-[13px] font-bold text-ink-strong">{t('文字识别 (OCR)')}</span>
+                <span className="text-[13px] font-bold text-ink-strong">{t('Text recognition (OCR)')}</span>
                 <span className="rounded bg-line/60 px-1.5 py-px text-[10px] text-ink-soft">
                   {caps.ocr.mode === 'system'
-                    ? t('系统自带')
+                    ? t('System built-in')
                     : caps.ocr.mode === 'deepseek'
-                      ? t('DeepSeek 官方')
+                      ? t('DeepSeek Official')
                       : caps.ocr.mode === 'paddle'
                         ? t('PaddleOCR-VL-1.8')
                         : caps.ocr.mode === 'local'
-                          ? t('本地服务')
-                          : t('已关闭')}
+                          ? t('Local service')
+                          : t('Off')}
                 </span>
               </div>
             </div>
@@ -423,23 +423,23 @@ export function CapabilitiesPage({ onToast }: CapsPageProps) {
                 ? [
                     {
                       value: 'system' as const,
-                      label: t('系统自带'),
-                      hint: t('Windows 原生 OCR，完全离线免费'),
+                      label: t('System built-in'),
+                      hint: t('Windows native OCR, fully offline and free'),
                     },
                   ]
                 : []),
               {
                 value: 'deepseek',
-                label: t('DeepSeek 官方'),
-                hint: dsKeyMissing ? t('需先配置 DeepSeek') : t('约 1.5 元/千页'),
+                label: t('DeepSeek Official'),
+                hint: dsKeyMissing ? t('Configure DeepSeek first') : t('about ¥1.5 per 1,000 pages'),
               },
               {
                 value: 'paddle',
                 label: t('PaddleOCR-VL-1.8'),
-                hint: t('本地模型 + 运行环境，一键安装约 1.8 GB；识别文字带坐标，可挂回 PDF 原文'),
+                hint: t('Local model + runtime, one-click install ~1.8 GB; text comes with coordinates for PDF overlay'),
               },
-              { value: 'local', label: t('本地适配器'), hint: t('自架 OpenAI 视觉模型') },
-              { value: 'off', label: t('关闭'), hint: t('关闭 OCR 识别') },
+              { value: 'local', label: t('Local adapter'), hint: t('Self-hosted OpenAI vision model') },
+              { value: 'off', label: t('Close'), hint: t('Disable OCR') },
             ]}
           />
         </div>
@@ -449,7 +449,7 @@ export function CapabilitiesPage({ onToast }: CapsPageProps) {
           <div className="mt-3 border-t border-line/50 pt-2.5">
             <div className="max-w-xs">
               <SelectField
-                label={t('识别档位')}
+                label={t('Recognition mode')}
                 value={caps.ocr.purpose}
                 options={CAPS_OCR_PURPOSES.map((p) => ({ value: p, label: CAPS_OCR_PURPOSE_LABEL[p] }))}
                 onChange={(v) => update((c) => ({ ...c, ocr: { ...c.ocr, purpose: v as CapsOcrPurposeSetting } }))}
@@ -465,19 +465,19 @@ export function CapabilitiesPage({ onToast }: CapsPageProps) {
         {caps.ocr.mode === 'local' && (
           <div className="mt-3 grid grid-cols-1 sm:grid-cols-3 gap-2.5 border-t border-line/50 pt-2.5">
             <TextField
-              label={t('服务地址')}
+              label={t('Service URL')}
               value={caps.ocr.local?.baseUrl ?? ''}
               placeholder="http://127.0.0.1:8000/v1"
               onChange={(v) => patchLocal('ocr', { baseUrl: v })}
             />
             <TextField
-              label={t('视觉模型 (选填)')}
+              label={t('Vision model (optional)')}
               value={caps.ocr.local?.model ?? ''}
               placeholder="glm-4v / qwen-vl"
               onChange={(v) => patchLocal('ocr', { model: v })}
             />
             <TextField
-              label={t('API Key (选填)')}
+              label={t('API Key (optional)')}
               password
               value={caps.ocr.local?.apiKey ?? ''}
               onChange={(v) => patchLocal('ocr', { apiKey: v })}
@@ -519,8 +519,8 @@ function FilesPanel({ onToast }: CapsPageProps) {
             </div>
             <div>
               <div className="flex items-center gap-1.5">
-                <span className="text-[13px] font-bold text-ink-strong">{t('云端文件 (Files API)')}</span>
-                <span className="rounded bg-line/60 px-1.5 py-px text-[10px] text-ink-soft">{t('未启用')}</span>
+                <span className="text-[13px] font-bold text-ink-strong">{t('Cloud files (Files API)')}</span>
+                <span className="rounded bg-line/60 px-1.5 py-px text-[10px] text-ink-soft">{t('Not enabled')}</span>
               </div>
             </div>
           </div>
@@ -561,13 +561,13 @@ function FilesPanel({ onToast }: CapsPageProps) {
         engine: { kind: 'deepseek', apiKey: engine.apiKey },
       })
       if (res.ok) {
-        onToast(t('已上传：{0}', file.name))
+        onToast(t('Uploaded: {0}', file.name))
         await listFiles()
       } else {
         setError(res.error)
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : t('上传失败'))
+      setError(err instanceof Error ? err.message : t('Upload failed'))
     } finally {
       setBusy('')
     }
@@ -580,7 +580,7 @@ function FilesPanel({ onToast }: CapsPageProps) {
       const res = await native().caps.filesDelete({ fileId: id, engine: { kind: 'deepseek', apiKey: engine.apiKey } })
       if (res.ok) {
         setFiles((prev) => prev?.filter((f) => f.id !== id) ?? null)
-        onToast(t('已删除：{0}', name))
+        onToast(t('Deleted: {0}', name))
       } else {
         setError(res.error)
       }
@@ -598,8 +598,8 @@ function FilesPanel({ onToast }: CapsPageProps) {
           </div>
           <div>
             <div className="flex items-center gap-1.5">
-              <span className="text-[13px] font-bold text-ink-strong">{t('云端文件 (Files API)')}</span>
-              <span className="rounded bg-seal/10 px-1.5 py-px text-[10px] font-medium text-seal-deep">{t('已启用')}</span>
+              <span className="text-[13px] font-bold text-ink-strong">{t('Cloud files (Files API)')}</span>
+              <span className="rounded bg-seal/10 px-1.5 py-px text-[10px] font-medium text-seal-deep">{t('Enabled')}</span>
             </div>
           </div>
         </div>
@@ -621,7 +621,7 @@ function FilesPanel({ onToast }: CapsPageProps) {
             className="flex items-center gap-1 rounded-lg bg-seal px-2.5 py-1 text-[11px] font-medium text-white transition hover:bg-seal-deep disabled:opacity-50"
           >
             {busy === 'upload' ? <Loader2 size={11} className="animate-spin" /> : <Upload size={11} />}
-            {t('上传文件')}
+            {t('Upload file')}
           </button>
           <button
             type="button"
@@ -630,7 +630,7 @@ function FilesPanel({ onToast }: CapsPageProps) {
             className="flex items-center gap-1 rounded-lg border border-line px-2.5 py-1 text-[11px] text-ink-soft transition hover:bg-card disabled:opacity-50"
           >
             {busy === 'list' ? <Loader2 size={11} className="animate-spin" /> : <RefreshCw size={11} />}
-            {t('刷新列表')}
+            {t('Refresh list')}
           </button>
         </div>
       </header>
@@ -643,9 +643,9 @@ function FilesPanel({ onToast }: CapsPageProps) {
       )}
 
       {files === null ? (
-        <p className="mt-2 text-[11px] text-ink-faint">{t('点击「刷新列表」拉取云端文件。')}</p>
+        <p className="mt-2 text-[11px] text-ink-faint">{t('Click "Refresh list" to fetch cloud files.')}</p>
       ) : files.length === 0 ? (
-        <p className="mt-2 text-[11px] text-ink-faint">{t('当前云端还没有已上传的文件。')}</p>
+        <p className="mt-2 text-[11px] text-ink-faint">{t('No files uploaded to the cloud yet.')}</p>
       ) : (
         <div className="mt-2.5 flex flex-col divide-y divide-line/50 rounded-lg border border-line/70 max-h-48 overflow-y-auto">
           {files.map((f) => (
@@ -657,7 +657,7 @@ function FilesPanel({ onToast }: CapsPageProps) {
                 type="button"
                 disabled={busy === f.id}
                 onClick={() => void removeFile(f.id, f.filename)}
-                title={t('删除云端文件')}
+                title={t('Delete cloud file')}
                 className="shrink-0 p-1 text-ink-faint transition hover:text-warn disabled:opacity-40"
               >
                 <Trash2 size={12} />

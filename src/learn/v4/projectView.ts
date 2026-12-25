@@ -57,7 +57,7 @@ function goalDirSeg(store: LearnStore, goalId: string): string | null {
   if (!goal) return null
   // Legacy goals keep the old root document directory; new goals (rootNodeId=null) use the goal name, and the goal is the workspace.
   const legacyRoot = goal.rootNodeId ? getNode(store, goal.rootNodeId) : null
-  return sanitizeSegment(legacyRoot?.title || goal.title || goal.question || '未命名目标')
+  return sanitizeSegment(legacyRoot?.title || goal.title || goal.question || 'Untitled goal')
 }
 
 function normalizeRelSegs(rel: string): string[] | null {

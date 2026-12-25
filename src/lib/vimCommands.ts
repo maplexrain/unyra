@@ -8,6 +8,7 @@ import { toggleExplorer } from './explorerFocus'
 import { EditorView } from '@codemirror/view'
 import { executeOpenTarget } from './vimOpenTargets'
 import { normalizeWebInput } from '../learn/webUrl'
+import { t } from '../i18n'
 
 export interface SyncResult {
   ok: boolean
@@ -248,26 +249,26 @@ export function registerVimExCommands(): void {
     const force = isForceCommand(params)
     if (activeBridge?.onSave) {
       void activeBridge.onSave(force)
-      showVimNotice(cm, '[已保存]')
+      showVimNotice(cm, t('[Saved]'))
       return
     }
     const ok = triggerShortcutAction('learn.save')
-    showVimNotice(cm, ok ? '[已保存]' : '[未能保存]')
+    showVimNotice(cm, ok ? t('[Saved]') : t('[Save failed]'))
   })
 
   // 2. :sync / :sync! manually sync with disk (re-read, not save)
   Vim.defineEx('sync', 'sync', (cm, params) => {
     const force = isForceCommand(params)
     if (!activeBridge?.onSync) {
-      showVimNotice(cm, '[当前文件不支持同步]')
+      showVimNotice(cm, t('[Sync is not supported for the current file]'))
       return
     }
     void Promise.resolve(activeBridge.onSync(force))
       .then((res) => {
-        showVimNotice(cm, res?.message ?? (res?.ok ? '[已同步]' : '[未同步]'))
+        showVimNotice(cm, res?.message ?? (res?.ok ? t('[Synced]') : t('[Not synced]')))
       })
       .catch(() => {
-        showVimNotice(cm, '[同步失败]')
+        showVimNotice(cm, t('[Sync failed]'))
       })
   })
 
@@ -319,26 +320,26 @@ export function registerVimExCommands(): void {
   Vim.defineEx('tabedit', 'tabe', (cm) => {
     if (activeBridge?.onNewTab) {
       activeBridge.onNewTab()
-      showVimNotice(cm, '[新建空白文件]')
+      showVimNotice(cm, t('[New blank file]'))
       return
     }
-    showVimNotice(cm, '[新建空白文件]')
+    showVimNotice(cm, t('[New blank file]'))
   })
   Vim.defineEx('tabnew', 'tabnew', (cm) => {
     if (activeBridge?.onNewTab) {
       activeBridge.onNewTab()
-      showVimNotice(cm, '[新建空白文件]')
+      showVimNotice(cm, t('[New blank file]'))
       return
     }
-    showVimNotice(cm, '[新建空白文件]')
+    showVimNotice(cm, t('[New blank file]'))
   })
   Vim.defineEx('new', 'new', (cm) => {
     if (activeBridge?.onNewTab) {
       activeBridge.onNewTab()
-      showVimNotice(cm, '[新建空白文件]')
+      showVimNotice(cm, t('[New blank file]'))
       return
     }
-    showVimNotice(cm, '[新建空白文件]')
+    showVimNotice(cm, t('[New blank file]'))
   })
 
   // 6. :tabclose / :tabc close the tab (:tabc! force-close)
@@ -357,38 +358,38 @@ export function registerVimExCommands(): void {
     const opts = force ? undefined : { skipDirty: true }
     if (globalTabOps?.closeOtherTabs) {
       globalTabOps.closeOtherTabs(force, opts)
-      showVimNotice(cm, '[已关闭其他页签]')
+      showVimNotice(cm, t('[Other tabs closed]'))
       return
     }
     if (activeBridge?.onCloseOthers) {
       activeBridge.onCloseOthers(force, opts)
-      showVimNotice(cm, '[已关闭其他页签]')
+      showVimNotice(cm, t('[Other tabs closed]'))
       return
     }
-    showVimNotice(cm, '[关闭其他页签]')
+    showVimNotice(cm, t('[Close other tabs]'))
   })
 
   // 8. :tabnext / :tabn / :bnext / :bn next tab
   Vim.defineEx('tabnext', 'tabn', (cm) => {
     if (globalTabOps?.nextTab) {
       globalTabOps.nextTab()
-      showVimNotice(cm, '[下一个页签]')
+      showVimNotice(cm, t('[Next tab]'))
       return
     }
     if (activeBridge?.onNextTab) {
       activeBridge.onNextTab()
-      showVimNotice(cm, '[下一个页签]')
+      showVimNotice(cm, t('[Next tab]'))
     }
   })
   Vim.defineEx('bnext', 'bn', (cm) => {
     if (globalTabOps?.nextTab) {
       globalTabOps.nextTab()
-      showVimNotice(cm, '[下一个页签]')
+      showVimNotice(cm, t('[Next tab]'))
       return
     }
     if (activeBridge?.onNextTab) {
       activeBridge.onNextTab()
-      showVimNotice(cm, '[下一个页签]')
+      showVimNotice(cm, t('[Next tab]'))
     }
   })
 
@@ -396,23 +397,23 @@ export function registerVimExCommands(): void {
   Vim.defineEx('tabprevious', 'tabp', (cm) => {
     if (globalTabOps?.prevTab) {
       globalTabOps.prevTab()
-      showVimNotice(cm, '[上一个页签]')
+      showVimNotice(cm, t('[Previous tab]'))
       return
     }
     if (activeBridge?.onPrevTab) {
       activeBridge.onPrevTab()
-      showVimNotice(cm, '[上一个页签]')
+      showVimNotice(cm, t('[Previous tab]'))
     }
   })
   Vim.defineEx('bprev', 'bp', (cm) => {
     if (globalTabOps?.prevTab) {
       globalTabOps.prevTab()
-      showVimNotice(cm, '[上一个页签]')
+      showVimNotice(cm, t('[Previous tab]'))
       return
     }
     if (activeBridge?.onPrevTab) {
       activeBridge.onPrevTab()
-      showVimNotice(cm, '[上一个页签]')
+      showVimNotice(cm, t('[Previous tab]'))
     }
   })
 
@@ -420,7 +421,7 @@ export function registerVimExCommands(): void {
   Vim.defineEx('split', 'sp', (cm) => {
     if (activeBridge?.onSplit) {
       activeBridge.onSplit('horizontal')
-      showVimNotice(cm, '[水平分屏]')
+      showVimNotice(cm, t('[Horizontal split]'))
     }
   })
 
@@ -428,14 +429,14 @@ export function registerVimExCommands(): void {
   Vim.defineEx('vsplit', 'vs', (cm) => {
     if (activeBridge?.onSplit) {
       activeBridge.onSplit('vertical')
-      showVimNotice(cm, '[垂直分屏]')
+      showVimNotice(cm, t('[Vertical split]'))
     }
   })
 
   // 12. :only keep the editor column (collapse the split preview)
   Vim.defineEx('only', 'on', (cm) => {
     toggleEditorPreview(false)
-    showVimNotice(cm, '[仅保留编辑栏]')
+    showVimNotice(cm, t('[Editor pane only]'))
   })
 
   // 13. :bdelete / :bd close the current buffer/tab
@@ -451,11 +452,11 @@ export function registerVimExCommands(): void {
   // 14. :vim / :cheat open the Vim command reference
   Vim.defineEx('vim', 'vim', (cm) => {
     openVimPage()
-    showVimNotice(cm, '[打开 Vim 命令大全]')
+    showVimNotice(cm, t('[Opening Vim command reference]'))
   })
   Vim.defineEx('cheat', 'ch', (cm) => {
     openVimPage()
-    showVimNotice(cm, '[打开 Vim 命令大全]')
+    showVimNotice(cm, t('[Opening Vim command reference]'))
   })
 
   // 15. :find find
@@ -473,7 +474,7 @@ export function registerVimExCommands(): void {
     const view = activeBridge?.getView?.() || cm?.cm6
     if (view) {
       const ok = foldCurrentScope(view)
-      showVimNotice(cm, ok ? '[代码块已折叠]' : '[无可折叠代码块]')
+      showVimNotice(cm, ok ? t('[Code block folded]') : t('[No foldable code block]'))
     }
   })
 
@@ -482,7 +483,7 @@ export function registerVimExCommands(): void {
     const view = activeBridge?.getView?.() || cm?.cm6
     if (view) {
       const ok = unfoldCurrentScope(view)
-      showVimNotice(cm, ok ? '[代码块已展开]' : '[无可展开代码块]')
+      showVimNotice(cm, ok ? t('[Code block unfolded]') : t('[No unfoldable code block]'))
     }
   })
 
@@ -491,7 +492,7 @@ export function registerVimExCommands(): void {
     const view = activeBridge?.getView?.() || cm?.cm6
     if (view) {
       foldAll(view)
-      showVimNotice(cm, '[已全部折叠]')
+      showVimNotice(cm, t('[All code blocks folded]'))
     }
   })
 
@@ -500,7 +501,7 @@ export function registerVimExCommands(): void {
     const view = activeBridge?.getView?.() || cm?.cm6
     if (view) {
       unfoldAll(view)
-      showVimNotice(cm, '[已全部展开]')
+      showVimNotice(cm, t('[All code blocks unfolded]'))
     }
   })
 
@@ -508,7 +509,7 @@ export function registerVimExCommands(): void {
   Vim.defineEx('help', 'h', (cm) => {
     showVimNotice(
       cm,
-      ':w 保存 | :q 关闭 (:q! 强退) | :preview 预览 | :resources 资源管理器 | :tabo 关其他 | :cheat 命令大全 | Ctrl-/= 折叠/展开',
+      t(':w Save | :q Close (:q! force quit) | :preview Preview | :resources Explorer | :tabo Close others | :cheat Command reference | Ctrl-/= Fold/unfold'),
     )
   })
 
@@ -517,11 +518,11 @@ export function registerVimExCommands(): void {
     const arg = params?.argString?.trim().toLowerCase() || ''
     if (arg === 'switch') {
       swapEditorPreview()
-      showVimNotice(cm, '[已对调编辑与预览位置]')
+      showVimNotice(cm, t('[Editor and preview swapped]'))
       return
     }
     toggleEditorPreview()
-    showVimNotice(cm, '[切换分栏预览]')
+    showVimNotice(cm, t('[Split preview toggled]'))
   })
 
   // 23. :resources / :res toggle the left explorer slim bar ↔ full bar
@@ -529,7 +530,7 @@ export function registerVimExCommands(): void {
     const expanded = toggleExplorer()
     showVimNotice(
       cm,
-      expanded === null ? '[当前没有资源管理器]' : expanded ? '[资源管理器已展开]' : '[资源管理器已收起]',
+      expanded === null ? t('[No explorer available]') : expanded ? t('[Explorer expanded]') : t('[Explorer collapsed]'),
     )
   })
 
@@ -538,7 +539,7 @@ export function registerVimExCommands(): void {
     const rawArg = params?.argString?.trim() || ''
     if (rawArg) {
       sendAgentMessage(rawArg)
-      showVimNotice(cm, `[已向导师发送: ${rawArg.slice(0, 16)}]`)
+      showVimNotice(cm, t('[Message sent to tutor: {0}]', rawArg.slice(0, 16)))
     } else {
       toggleAgentPanel()
     }
@@ -548,13 +549,13 @@ export function registerVimExCommands(): void {
   Vim.defineEx('center', 'ce', (cm) => {
     const view: EditorView | null = cm?.cm6 ?? activeBridge?.getView?.()
     if (view && scrollCursorToCenter(view)) {
-      showVimNotice(cm, '[光标行已居中]')
+      showVimNotice(cm, t('[Cursor line centered]'))
     }
   })
   Vim.defineEx('zz', 'zz', (cm) => {
     const view: EditorView | null = cm?.cm6 ?? activeBridge?.getView?.()
     if (view && scrollCursorToCenter(view)) {
-      showVimNotice(cm, '[光标行已居中]')
+      showVimNotice(cm, t('[Cursor line centered]'))
     }
   })
 
@@ -563,10 +564,10 @@ export function registerVimExCommands(): void {
     const view = activeBridge?.getView?.()
     if (view) {
       view.focus()
-      showVimNotice(cm, '[焦点已交给编辑器]')
+      showVimNotice(cm, t('[Focus returned to the editor]'))
       return
     }
-    showVimNotice(cm, '[当前没有编辑器]')
+    showVimNotice(cm, t('[No editor available]'))
   })
 
   // 25. :edit / :e switch to edit mode
@@ -593,17 +594,17 @@ export function registerVimExCommands(): void {
   const onWrap = (cm: any) => {
     if (activeBridge?.onSetWrap) {
       activeBridge.onSetWrap(true)
-      showVimNotice(cm, '[已开启自动换行]')
+      showVimNotice(cm, t('[Word wrap enabled]'))
     } else {
-      showVimNotice(cm, '[当前环境不支持设置换行]')
+      showVimNotice(cm, t('[Word wrap setting is not supported in the current environment]'))
     }
   }
   const onNoWrap = (cm: any) => {
     if (activeBridge?.onSetWrap) {
       activeBridge.onSetWrap(false)
-      showVimNotice(cm, '[已关闭自动换行]')
+      showVimNotice(cm, t('[Word wrap disabled]'))
     } else {
-      showVimNotice(cm, '[当前环境不支持设置换行]')
+      showVimNotice(cm, t('[Word wrap setting is not supported in the current environment]'))
     }
   }
   Vim.defineEx('wrap', 'wra', onWrap)
@@ -615,7 +616,7 @@ export function registerVimExCommands(): void {
     const url = rawUrl ? normalizeWebInput(rawUrl) : ''
     if (globalTabOps?.openWebTab) {
       globalTabOps.openWebTab(url)
-      showVimNotice(cm, url ? `[打开网页: ${url.slice(0, 20)}]` : '[打开浏览器页签]')
+      showVimNotice(cm, url ? t('[Opened web page: {0}]', url.slice(0, 20)) : t('[Browser tab opened]'))
     }
   }
   Vim.defineEx('browser', 'brow', onBrowser)

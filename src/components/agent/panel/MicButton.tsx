@@ -112,10 +112,10 @@ export default function MicButton({ makeSink, active = true }: Props) {
   if (!sttOn) return null
 
   const title = recording
-    ? t('正在录音（{0}）——按空格/回车或再点一下完成，Esc 丢弃剩余录音', clock(state.seconds))
+    ? t('Recording ({0}) — press Space/Enter or click again to finish, Esc to discard', clock(state.seconds))
     : working
-      ? t('识别处理中…')
-      : t('语音输入：点一下开始，边说边写进输入框；在输入框中长按空格也可说话')
+      ? t('Transcribing…')
+      : t('Voice input: click to start, or hold Space in the input box; speech is typed into the input box')
 
   return (
     <div className="relative flex items-center gap-1">
@@ -127,7 +127,7 @@ export default function MicButton({ makeSink, active = true }: Props) {
             type="button"
             onClick={clearVoiceMessage}
             className="shrink-0 p-0.5 text-ink-faint hover:text-ink transition"
-            title={t('关闭')}
+            title={t('Close')}
           >
             <X size={12} />
           </button>
@@ -142,7 +142,7 @@ export default function MicButton({ makeSink, active = true }: Props) {
         <button
           type="button"
           onClick={() => void stopRecording()}
-          title={t('完成（空格 / 回车）')}
+          title={t('Done (Space / Enter)')}
           className="flex h-7 items-center gap-1.5 rounded-md bg-seal/10 px-2 text-[11px] tabular-nums text-seal-deep transition moji-press hover:bg-seal/15"
         >
           <span className="relative flex h-1.5 w-1.5">

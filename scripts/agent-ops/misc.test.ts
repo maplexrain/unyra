@@ -131,7 +131,7 @@ export function shortcutTests(): void {
   ok(parseCombo('') === null, '空串不认')
   ok(formatCombo(parseCombo('Ctrl+Space') as KeyCombo) === 'Ctrl+Space', '空格键统一写成 Space（不写成一个看不见的空格）')
   ok(parseCombo('Ctrl+ ') === null, '只有修饰键、主键是空白的串不认（解析时会把空白 token 滤掉）')
-  ok(keyLabel('Space') === '空格' && keyLabel('ArrowUp') === '↑', '显示名：空格与方向键给人看的写法')
+  ok(keyLabel('Space') === 'Space' && keyLabel('ArrowUp') === '↑', '显示名：空格与方向键给人看的写法')
   ok(comboLabel('Ctrl+Shift+K') === 'Ctrl + Shift + K', '显示时修饰键之间留空格', comboLabel('Ctrl+Shift+K'))
   ok(normalizeKeyName('Control') === null, '纯修饰键不算主键（半截组合不该触发）')
   const ids = SHORTCUT_DEFS.map((d) => d.id)

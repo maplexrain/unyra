@@ -33,6 +33,14 @@ export interface AgentBrowserOwner {
   role?: string
   roleName?: string
   conversationId?: string
+  /**
+   * Channel scope this turn's runtime was started from (`role:<conversationId>` / `group:<goalId>`).
+   * Pages opened with api.browser.open are posted back into exactly that channel as an embedded
+   * message, never into whichever channel happens to be on screen.
+   */
+  pageScope?: string
+  /** Aborts the waiting handoff when the turn is stopped */
+  signal?: AbortSignal
 }
 
 export type AgentWebTab = LearnTab & { ref: AgentWebTabRef }

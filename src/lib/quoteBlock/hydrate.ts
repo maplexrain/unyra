@@ -237,14 +237,14 @@ export function hydrateQuotes(root: HTMLElement): () => void {
         if (!bodyEl) return
 
         if (content === null || content === undefined) {
-          const displayFailedPath = filePath || '未知路径'
+          const displayFailedPath = filePath || 'Unknown path'
           bodyEl.innerHTML =
             `<div class="flex items-start gap-2 text-xs text-ink-faint rounded-none whitespace-pre-wrap break-words break-all">` +
             `<svg class="w-4 h-4 text-ink-faint shrink-0 mt-0.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">` +
             `<circle cx="12" cy="12" r="10" stroke-width="1.5"/>` +
             `<path stroke-width="1.5" d="m15 9-6 6m0-6 6 6"/>` +
             `</svg>` +
-            `<span>${t('无法读取引用的源文件（{0}）', displayFailedPath)}</span>` +
+            `<span>${t('Cannot read referenced source file ({0})', displayFailedPath)}</span>` +
             `</div>`
           return
         }
@@ -284,7 +284,7 @@ export function hydrateQuotes(root: HTMLElement): () => void {
         if (!renderedSections.length) {
           bodyEl.innerHTML =
             `<div class="text-xs text-ink-faint rounded-none">` +
-            `<span>${t('指定行区间无内容（文件共 {0} 行）', content.split(/\r?\n/).length)}</span>` +
+            `<span>${t('No content in the specified line range (file has {0} lines)', content.split(/\r?\n/).length)}</span>` +
             `</div>`
           return
         }
@@ -311,7 +311,7 @@ export function hydrateQuotes(root: HTMLElement): () => void {
             rawLinesText.push(line.raw)
             linesHtml +=
               `<div class="moji-quote-line flex items-start hover:bg-surface/50 transition-colors rounded-none">` +
-              `<button type="button" class="moji-quote-line-no select-none text-right font-sans tabular-nums text-[11px] text-ink-faint/60 hover:text-seal hover:bg-seal/10 min-w-[2.25rem] pr-2 mr-2.5 border-r border-line/40 shrink-0 rounded-none pt-0.5 cursor-pointer transition-colors" title="${t('跳转到第 {0} 行', line.lineNum)}" data-line="${line.lineNum}">` +
+              `<button type="button" class="moji-quote-line-no select-none text-right font-sans tabular-nums text-[11px] text-ink-faint/60 hover:text-seal hover:bg-seal/10 min-w-[2.25rem] pr-2 mr-2.5 border-r border-line/40 shrink-0 rounded-none pt-0.5 cursor-pointer transition-colors" title="${t('Jump to line {0}', line.lineNum)}" data-line="${line.lineNum}">` +
               `${line.lineNum}` +
               `</button>` +
               `<span class="moji-quote-line-code font-sans text-xs text-ink whitespace-pre-wrap break-words break-all min-w-0 flex-1 rounded-none leading-5">${line.html}</span>` +
@@ -341,7 +341,7 @@ export function hydrateQuotes(root: HTMLElement): () => void {
             const textToCopy = rawLinesText.join('\n')
             void navigator.clipboard.writeText(textToCopy).then(() => {
               const prev = copyBtn.textContent
-              copyBtn.textContent = t('已复制')
+              copyBtn.textContent = t('Copied')
               setTimeout(() => {
                 copyBtn.textContent = prev
               }, 1500)

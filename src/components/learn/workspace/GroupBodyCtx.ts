@@ -72,6 +72,11 @@ export interface GroupBodyCtx {
   activeGoalId: string | null
   activeTab: LearnTab | null
   docView: DocView
+  /**
+   * Agent browser tabs that are currently shown as conversation messages: they keep their doc in
+   * the tab model (so `api.browser.*` still works) but stay off the visible strip.
+   */
+  embeddedTabIds?: Set<string>
   docSource: DocSource | null
   docPending: boolean
   unsavedIds: ComponentTabBarUnsaved

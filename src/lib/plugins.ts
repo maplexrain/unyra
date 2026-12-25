@@ -152,7 +152,7 @@ export function pluginPageTitle(pluginId: string, pageId?: string): string {
   const page = pluginPageOf(pluginId, pageId)
   if (page) return page.title
   const plugin = pluginById(pluginId)
-  return plugin?.name ?? t('插件配置')
+  return plugin?.name ?? t('Plugin settings')
 }
 
 /** All commands registered by loaded plugins; the top-bar plugin menu renders from this. */
@@ -167,7 +167,7 @@ export function pluginCommands(): PluginCommand[] {
 export async function runPluginCommand(pluginId: string, commandId: string): Promise<string | null> {
   const loaded = registry.get(pluginId)
   const command = loaded?.commands.find((item) => item.id === commandId)
-  if (!command) return t('插件命令不存在：{0}', commandId)
+  if (!command) return t('Plugin command not found: {0}', commandId)
   try {
     await command.run()
     return null
@@ -184,7 +184,7 @@ export function pluginMediaSources(): PluginMediaSource[] {
 /** Take the runtime API for a plugin; the audio/video resolve may carry the current video fields. */
 export function pluginApiOf(pluginId: string, fields?: Record<string, string | number | boolean>): UnyraApi {
   const loadedPlugin = registry.get(pluginId)
-  if (!loadedPlugin) throw new Error(t('插件「{0}」没有装载上下文（检查插件是否启用）', pluginId))
+  if (!loadedPlugin) throw new Error(t('Plugin "{0}" has no loaded context (check that it is enabled)', pluginId))
   if (!fields || !Object.keys(fields).length) return loadedPlugin.api
   return makePluginApi(loadedPlugin.entry, loadedPlugin.api, fields)
 }
@@ -197,26 +197,26 @@ function pluginRequire(id: string, api: UnyraApi): unknown {
   if (id === 'react') return React
   if (id === 'react/jsx-runtime') return JSXRuntime
   if (id === 'react/jsx-dev-runtime') return JSXDevRuntime
-  throw new Error(t('插件不支持依赖「{0}」（只允许 unyra / react / react/jsx-runtime）', id))
+  throw new Error(t('Plugin dependency "{0}" is not supported (only unyra / react / react/jsx-runtime)', id))
 }
 
 const SETTING_TYPES: PluginSettingType[] = ['text', 'password', 'number', 'select', 'boolean', 'textarea', 'static']
 
 function normalizeSettings(raw: unknown, fieldName: string): PluginSettingField[] {
   if (raw === undefined) return []
-  if (!Array.isArray(raw)) throw new Error(t('插件的 {0} 必须是数组', fieldName))
+  if (!Array.isArray(raw)) throw new Error(t('The plugin\'s {0} must be an array', fieldName))
   const out: PluginSettingField[] = []
   const seen = new Set<string>()
   for (const item of raw) {
-    if (!item || typeof item !== 'object') throw new Error(t('{0} 里的每一项都必须是对象', fieldName))
+    if (!item || typeof item !== 'object') throw new Error(t('Each entry in {0} must be an object', fieldName))
     const f = item as Record<string, unknown>
     const key = typeof f.key === 'string' ? f.key.trim() : ''
     const type = typeof f.type === 'string' ? (f.type as PluginSettingType) : null
     const label = typeof f.label === 'string' ? f.label : ''
-    if (!key) throw new Error(t('{0} 字段缺少 key', fieldName))
-    if (seen.has(key)) throw new Error(t('{0} 字段 key 重复：{1}', fieldName, key))
-    if (!type || !SETTING_TYPES.includes(type)) throw new Error(t('{0} 字段「{1}」的 type 不认识', fieldName, key))
-    if (!label) throw new Error(t('{0} 字段「{1}」缺少 label', fieldName, key))
+    if (!key) throw new Error(t('Field in {0} is missing key', fieldName))
+    if (seen.has(key)) throw new Error(t('Duplicate field key in {0}: {1}', fieldName, key))
+    if (!type || !SETTING_TYPES.includes(type)) throw new Error(t('Unknown type for field "{1}" in {0}', fieldName, key))
+    if (!label) throw new Error(t('Field "{1}" in {0} is missing label', fieldName, key))
     seen.add(key)
     const field: PluginSettingField = { key, type, label }
     if (typeof f.placeholder === 'string') field.placeholder = f.placeholder
@@ -227,7 +227,7 @@ function normalizeSettings(raw: unknown, fieldName: string): PluginSettingField[
     if (f.required === true) field.required = true
     if (type === 'select') {
       if (!Array.isArray(f.options) || !f.options.length) {
-        throw new Error(t('{0} 字段「{1}」是 select，必须给 options', fieldName, key))
+        throw new Error(t('Field "{1}" in {0} is a select and requires options', fieldName, key))
       }
       field.options = f.options
         .filter((o): o is Record<string, unknown> => !!o && typeof o === 'object')
@@ -239,12 +239,12 @@ function normalizeSettings(raw: unknown, fieldName: string): PluginSettingField[
 }
 
 function pageOf(raw: unknown, pluginId: string): PluginSettingsPage {
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new Error(t('registerPage 需要一个对象'))
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new Error(t('registerPage expects an object'))
   const o = raw as Record<string, unknown>
   const title = typeof o.title === 'string' ? o.title.trim() : ''
-  if (!title) throw new Error(t('插件页面缺少 title'))
+  if (!title) throw new Error(t('A plugin page needs a title'))
   if (typeof o.component !== 'function') {
-    throw new Error(t('插件页面必须提供 component React 组件（可以用 JSX 写）'))
+    throw new Error(t('Plugin pages must provide a component React component (JSX allowed)'))
   }
   return {
     pluginId,
@@ -256,13 +256,13 @@ function pageOf(raw: unknown, pluginId: string): PluginSettingsPage {
 }
 
 function commandOf(raw: unknown, pluginId: string, pluginName: string): PluginCommand {
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new Error(t('commands.register 需要一个对象'))
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new Error(t('commands.register expects an object'))
   const o = raw as Record<string, unknown>
   const id = typeof o.id === 'string' ? o.id.trim() : ''
   const title = typeof o.title === 'string' ? o.title.trim() : ''
-  if (!id) throw new Error(t('插件命令缺少 id'))
-  if (!title) throw new Error(t('插件命令「{0}」缺少 title', id))
-  if (typeof o.run !== 'function') throw new Error(t('插件命令「{0}」缺少 run() 函数', id))
+  if (!id) throw new Error(t('A plugin command needs an id'))
+  if (!title) throw new Error(t('Plugin command "{0}" needs a title', id))
+  if (typeof o.run !== 'function') throw new Error(t('Plugin command "{0}" needs a run() function', id))
   return {
     pluginId,
     pluginName,
@@ -277,18 +277,18 @@ const KINDS: PluginMediaSourceKind[] = ['video', 'audio']
 const PROVIDES: PluginMediaProvides[] = ['stream', 'transcript']
 
 function mediaSourceOf(raw: unknown, pluginId: string, pluginName: string, version?: string): PluginMediaSource {
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new Error(t('registerMediaSource 需要一个对象'))
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new Error(t('registerMediaSource requires an object'))
   const o = raw as Record<string, unknown>
-  if (typeof o.match !== 'function') throw new Error(t('音视频来源缺少 match(input) 函数'))
-  if (typeof o.resolve !== 'function') throw new Error(t('音视频来源缺少 resolve(api, matched) 函数'))
+  if (typeof o.match !== 'function') throw new Error(t('Media source is missing match(input)'))
+  if (typeof o.resolve !== 'function') throw new Error(t('Media source is missing resolve(api, matched)'))
   const kinds = (Array.isArray(o.kinds) ? o.kinds : ['video']).filter((k): k is PluginMediaSourceKind =>
     typeof k === 'string' && (KINDS as string[]).includes(k),
   )
-  if (!kinds.length) throw new Error(t('音视频来源的 kinds 必须是 video / audio 之一'))
+  if (!kinds.length) throw new Error(t('Media source kinds must be video or audio'))
   const provides = (Array.isArray(o.provides) ? o.provides : ['stream']).filter((p): p is PluginMediaProvides =>
     typeof p === 'string' && (PROVIDES as string[]).includes(p),
   )
-  if (!provides.length) throw new Error(t('音视频来源的 provides 必须是 stream / transcript 之一'))
+  if (!provides.length) throw new Error(t('Media source provides must be stream or transcript'))
   const createFields = normalizeSettings(o.createFields, 'createFields')
   return {
     pluginId,
@@ -316,7 +316,7 @@ function hasPermission(entry: PluginEntry, permission: PluginPermission): boolea
 function requirePermission(entry: PluginEntry, permission: PluginPermission): void {
   if (hasPermission(entry, permission)) return
   throw new Error(
-    t('插件没有声明权限「{0}」，请在 manifest.json 的 permissions 里加上后重新加载', permission),
+    t('Plugin did not declare permission "{0}"; add it to manifest.json permissions and reload', permission),
   )
 }
 
@@ -342,15 +342,15 @@ function makePluginApi(
     },
     async set(key, value) {
       const res = await native().plugins.kvSet(pluginId, key, value)
-      if (!res.ok) throw new Error(res.error ?? t('插件 KV 写不进去'))
+      if (!res.ok) throw new Error(res.error ?? t('Could not write plugin KV'))
     },
     async delete(key) {
       const res = await native().plugins.kvDelete(pluginId, key)
-      if (!res.ok) throw new Error(res.error ?? t('插件 KV 写不进去'))
+      if (!res.ok) throw new Error(res.error ?? t('Could not write plugin KV'))
     },
     async keys() {
       const res = await native().plugins.kvKeys(pluginId)
-      if (!res.ok) throw new Error(res.error ?? t('插件 KV 读不出来'))
+      if (!res.ok) throw new Error(res.error ?? t('Could not read plugin KV'))
       return res.keys
     },
   }
@@ -358,15 +358,15 @@ function makePluginApi(
     read: readData,
     async append(value) {
       const res = await native().plugins.dataAppend(pluginId, value)
-      if (!res.ok) throw new Error(res.error ?? t('插件数据写不进去'))
+      if (!res.ok) throw new Error(res.error ?? t('Could not write plugin data'))
     },
     async replace(values) {
       const res = await native().plugins.dataReplace(pluginId, values)
-      if (!res.ok) throw new Error(res.error ?? t('插件数据写不进去'))
+      if (!res.ok) throw new Error(res.error ?? t('Could not write plugin data'))
     },
     async write(values) {
       const res = await native().plugins.dataReplace(pluginId, values)
-      if (!res.ok) throw new Error(res.error ?? t('插件数据写不进去'))
+      if (!res.ok) throw new Error(res.error ?? t('Could not write plugin data'))
     },
     kv,
   }
@@ -409,7 +409,7 @@ function makePluginApi(
     },
     commands: {
       register(command) {
-        if (!host) throw new Error(t('commands.register 只能在插件入口装载期调用'))
+        if (!host) throw new Error(t('commands.register can only be called while loading the plugin entry'))
         host.registerCommand(pluginId, command)
       },
       async execute(id) {
@@ -447,7 +447,7 @@ function makePluginApi(
       async openExternal(url) {
         requirePermission(entry, 'openExternal')
         const ok = await native().shell.openExternal(String(url))
-        if (!ok) throw new Error(t('系统拒绝打开这个地址：{0}', String(url)))
+        if (!ok) throw new Error(t('The system refused to open this URL: {0}', String(url)))
       },
       surface: webApi.surface,
     },
@@ -468,8 +468,8 @@ function makePluginApi(
         const source = pluginMediaSources().find((item) =>
           sourceId ? item.id === sourceId : item.pluginId === pluginId,
         )
-        if (!source) return { ok: false, message: t('没有找到音视频来源') }
-        if (!source.onTest) return { ok: false, message: t('这个来源没有提供测试') }
+        if (!source) return { ok: false, message: t('No media source found') }
+        if (!source.onTest) return { ok: false, message: t('This source does not provide a test') }
         try {
           return await source.onTest(pluginApiOf(source.pluginId))
         } catch (err) {
@@ -521,7 +521,7 @@ function makePluginApi(
     },
     log: createPluginLogger(pluginId),
     registerPage(def) {
-      if (!host) throw new Error(t('registerPage 只能在插件入口装载期调用'))
+      if (!host) throw new Error(t('registerPage can only be called while loading the plugin entry'))
       host.registerPage(pluginId, def)
       const pageId = pageOf(def, pluginId).id
       return () => host.unregisterPage?.(pluginId, pageId)
@@ -530,14 +530,14 @@ function makePluginApi(
       api.registerPage(def)
     },
     registerMediaSource(def) {
-      if (!host) throw new Error(t('registerMediaSource 只能在插件入口装载期调用'))
-      if (mediaRegistered) throw new Error(t('一个插件只能注册一个音视频来源'))
+      if (!host) throw new Error(t('registerMediaSource can only be called while loading the plugin entry'))
+      if (mediaRegistered) throw new Error(t('A plugin can register only one media source'))
       host.registerMediaSource(pluginId, def)
       mediaRegistered = true
     },
     onDispose(fn) {
-      if (!host) throw new Error(t('onDispose 只能在插件入口装载期调用'))
-      if (typeof fn !== 'function') throw new Error(t('onDispose 需要一个函数'))
+      if (!host) throw new Error(t('onDispose can only be called while loading the plugin entry'))
+      if (typeof fn !== 'function') throw new Error(t('onDispose expects a function'))
       host.onDispose(pluginId, fn)
       return () => host.removeDisposer?.(pluginId, fn)
     },
@@ -572,7 +572,7 @@ function compilePluginBundle(
     registerPage(pluginId, def) {
       const page = pageOf(def, pluginId)
       if (pages.some((item) => item.id === page.id)) {
-        throw new Error(t('插件页面 id 重复：{0}', page.id))
+        throw new Error(t('Duplicate plugin page id: {0}', page.id))
       }
       pages.push(page)
     },
@@ -585,7 +585,7 @@ function compilePluginBundle(
     },
     registerCommand(pluginId, def) {
       const command = commandOf(def, pluginId, entry.name)
-      if (commands.has(command.id)) throw new Error(t('插件命令 id 重复：{0}', command.id))
+      if (commands.has(command.id)) throw new Error(t('Duplicate plugin command id: {0}', command.id))
       commands.set(command.id, command)
     },
     unregisterCommand(_pluginId, commandId) {
@@ -626,15 +626,15 @@ function compilePluginBundle(
 }
 
 async function loadEntry(entry: PluginEntry): Promise<LoadedPlugin> {
-  if (!entry.enabled) throw new Error(t('插件没有启用'))
+  if (!entry.enabled) throw new Error(t('The plugin is not enabled'))
   // Do not read entry.error: it may just be a stale conclusion from the last compile (statuses mixes runtime errors),
   // reload must re-read the source; structural problems are reported on the spot by readPluginSource.
-  if (!entry.main) throw new Error(entry.error ?? t('插件缺少入口'))
+  if (!entry.main) throw new Error(entry.error ?? t('Plugin entry missing'))
   const required = Number.parseInt(entry.manifest.apiVersion ?? entry.apiVersion ?? '0', 10)
   const hostVersion = Number.parseInt(PLUGIN_API_VERSION, 10)
   if (Number.isFinite(required) && required > hostVersion) {
     throw new Error(
-      t('插件要求 unyra API {0}，当前应用只提供 {1}，请先升级应用', required, PLUGIN_API_VERSION),
+      t('Plugin requires unyra API {0} but this app provides {1}; update the app', required, PLUGIN_API_VERSION),
     )
   }
   const res = await native().plugins.read(entry.id)
@@ -681,14 +681,14 @@ function summaryOf(loaded: LoadedPlugin): string[] {
   if (loaded.pages.length) {
     out.push(
       loaded.pages.length === 1
-        ? t('页面：{0}', loaded.pages[0].title)
-        : t('页面 {0} 个：{1}', loaded.pages.length, loaded.pages.map((page) => page.title).join(' / ')),
+        ? t('Page: {0}', loaded.pages[0].title)
+        : t('{0} pages: {1}', loaded.pages.length, loaded.pages.map((page) => page.title).join(' / ')),
     )
   }
-  if (loaded.commands.length) out.push(t('命令 {0} 个', loaded.commands.length))
+  if (loaded.commands.length) out.push(t('{0} commands', loaded.commands.length))
   if (loaded.media) {
-    const kind = loaded.media.kinds.includes('audio') ? t('音频来源') : t('视频来源')
-    const caps = loaded.media.provides.map((x) => (x === 'stream' ? t('播放流') : t('字幕直取'))).join('、')
+    const kind = loaded.media.kinds.includes('audio') ? t('Audio source') : t('Video source')
+    const caps = loaded.media.provides.map((x) => (x === 'stream' ? t('stream') : t('transcript'))).join('、')
     out.push(kind + (caps ? ' · ' + caps : ''))
   }
   return out
@@ -733,7 +733,7 @@ export async function refreshPlugins(): Promise<PluginStatus[]> {
       listError = res.error
     }
   } catch {
-    listError = t('列不出插件目录：应用没有跑在 Electron 里')
+    listError = t('Cannot list the plugin folder: the app is not running inside Electron')
   }
   if (listError) {
     statuses = []
@@ -783,7 +783,7 @@ export async function loadPlugins(): Promise<void> {
   emit()
   const active = statuses.filter((s) => s.active).length
   const failed = statuses.filter((s) => s.enabled && !s.active).length
-  console.info(`[plugins] 已启用 ${active} 个插件${failed ? `，${failed} 个没装成` : ''}`)
+  console.info(`[plugins] ${active} plugin(s) enabled${failed ? `; ${failed} failed to install` : ''}`)
 }
 
 /**
@@ -792,7 +792,7 @@ export async function loadPlugins(): Promise<void> {
  */
 export async function reloadUserPlugin(id: string): Promise<string | null> {
   const entry = statuses.find((s) => s.id === id)
-  if (!entry) return t('插件不在了')
+  if (!entry) return t('The plugin is gone')
   unloadPlugin(id)
   const error = await loadOne(entry)
   statuses = statuses.map((s) => (s.id === id ? rowOf(entry) : s))
@@ -804,13 +804,13 @@ export async function reloadUserPlugin(id: string): Promise<string | null> {
 export async function setPluginEnabled(id: string, enabled: boolean): Promise<string | null> {
   try {
     const res = await native().plugins.setEnabled(id, enabled)
-    if (!res.ok) return res.error ?? t('没能保存')
+    if (!res.ok) return res.error ?? t('Could not save')
   } catch {
-    return t('应用没有跑在 Electron 里')
+    return t('The app is not running in Electron')
   }
   await refreshPlugins()
   const entry = statuses.find((s) => s.id === id)
-  if (!entry) return t('插件不在了')
+  if (!entry) return t('The plugin is gone')
   if (enabled) {
     const error = await loadOne(entry)
     statuses = statuses.map((s) => (s.id === id ? rowOf(entry) : s))
@@ -834,9 +834,9 @@ export async function setPluginEnabled(id: string, enabled: boolean): Promise<st
 export async function revealPluginDir(id?: string): Promise<string | null> {
   try {
     const res = await native().plugins.reveal(id)
-    return res.ok ? null : (res.error ?? t('打不开插件目录'))
+    return res.ok ? null : (res.error ?? t('Could not open the plugins folder'))
   } catch {
-    return t('应用没有跑在 Electron 里')
+    return t('The app is not running in Electron')
   }
 }
 
@@ -845,7 +845,7 @@ export async function pluginEnvironment(id: string): Promise<PluginEnvironmentRe
   try {
     return await native().plugins.detail(id)
   } catch {
-    return { ok: false, error: t('应用没有跑在 Electron 里') }
+    return { ok: false, error: t('The app is not running in Electron') }
   }
 }
 
@@ -854,7 +854,7 @@ export async function runPluginScript(id: string, name: string): Promise<PluginS
   try {
     return await native().plugins.runScript(id, name)
   } catch {
-    return { ok: false, code: -1, output: '', error: t('应用没有跑在 Electron 里') }
+    return { ok: false, code: -1, output: '', error: t('The app is not running in Electron') }
   }
 }
 
@@ -863,7 +863,7 @@ export async function installPluginDeps(id: string): Promise<PluginScriptRunResu
   try {
     return await native().plugins.installDeps(id)
   } catch {
-    return { ok: false, code: -1, output: '', error: t('应用没有跑在 Electron 里') }
+    return { ok: false, code: -1, output: '', error: t('The app is not running in Electron') }
   }
 }
 
@@ -872,7 +872,7 @@ export async function installUxtPlugin(filePath: string): Promise<PluginInstallR
   try {
     return await native().plugins.installUxt(filePath)
   } catch {
-    return { ok: false, error: t('应用没有跑在 Electron 里') }
+    return { ok: false, error: t('The app is not running in Electron') }
   }
 }
 
@@ -881,7 +881,7 @@ export async function deletePlugin(id: string): Promise<PluginDeleteResult> {
   try {
     return await native().plugins.delete(id)
   } catch {
-    return { ok: false, error: t('应用没有跑在 Electron 里') }
+    return { ok: false, error: t('The app is not running in Electron') }
   }
 }
 
@@ -893,7 +893,7 @@ export async function createPluginTemplate(name?: string): Promise<{ id?: string
     await refreshPlugins()
     return { id: res.id }
   } catch {
-    return { error: t('应用没有跑在 Electron 里') }
+    return { error: t('The app is not running in Electron') }
   }
 }
 
@@ -903,7 +903,7 @@ export async function writePluginTypes(id: string): Promise<string | null> {
     const res = await native().plugins.writeTypes(id)
     return res.ok ? null : res.error
   } catch {
-    return t('应用没有跑在 Electron 里')
+    return t('The app is not running in Electron')
   }
 }
 

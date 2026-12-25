@@ -68,7 +68,7 @@ function parseCoordinates(inner: string): { startLine: number; startCol: number;
   if (!s) return null
 
   // A. Row:col to row:col (e.g. 15:5, 16:7 or 15:5 - 16:7 or 15:5 ~ 16:7 or 15:5 to 16:7)
-  const mColonBoth = s.match(/^(\d+)\s*:\s*(\d+)\s*(?:[,\-~至到]|\s+to\s+)\s*(\d+)\s*:\s*(\d+)$/i)
+  const mColonBoth = s.match(/^(\d+)\s*:\s*(\d+)\s*(?:[,\-~]|\s+to\s+)\s*(\d+)\s*:\s*(\d+)$/i)
   if (mColonBoth) {
     return normalizeCoords(
       parseInt(mColonBoth[1], 10),
@@ -79,7 +79,7 @@ function parseCoordinates(inner: string): { startLine: number; startCol: number;
   }
 
   // B. Column range within one line: row:startCol, endCol (e.g. 15:5, 20 or 15:5 - 20)
-  const mColonCol = s.match(/^(\d+)\s*:\s*(\d+)\s*(?:[,\-~至到]|\s+to\s+)\s*(\d+)$/i)
+  const mColonCol = s.match(/^(\d+)\s*:\s*(\d+)\s*(?:[,\-~]|\s+to\s+)\s*(\d+)$/i)
   if (mColonCol) {
     const line = parseInt(mColonCol[1], 10)
     return normalizeCoords(
@@ -99,7 +99,7 @@ function parseCoordinates(inner: string): { startLine: number; startCol: number;
   }
 
   // D. Pure row range: row-row (e.g. 15-20 or 15, 20)
-  const mLineRange = s.match(/^(\d+)\s*(?:[,\-~至到]|\s+to\s+)\s*(\d+)$/i)
+  const mLineRange = s.match(/^(\d+)\s*(?:[,\-~]|\s+to\s+)\s*(\d+)$/i)
   if (mLineRange) {
     return normalizeCoords(
       parseInt(mLineRange[1], 10),
@@ -296,7 +296,7 @@ export function parseQuoteBlock(source: string): ParsedQuoteBlock {
 
         // Match @path(10-34) or @path(10-34){ ... }
         // Path supports absolute/relative, with spaces allowed
-        const match = trimmed.match(/^@([^(]+)\(\s*(\d+)\s*(?:[,\-~至到]\s*(\d+))?\s*\)(?:\s*\{([\s\S]*))?$/)
+        const match = trimmed.match(/^@([^(]+)\(\s*(\d+)\s*(?:[,\-~]\s*(\d+))?\s*\)(?:\s*\{([\s\S]*))?$/)
         if (match) {
           const filePath = match[1].trim()
           const startNum = parseInt(match[2], 10)

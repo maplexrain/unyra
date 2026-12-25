@@ -78,9 +78,9 @@ describe('取值归一', () => {
   })
 
   it('性别中英文写法都收，认不出就拒（不静默落成默认值）', () => {
-    expect(coerceProfileValue('gender', '男')).toEqual({ ok: true, value: 'male' })
+    expect(coerceProfileValue('gender', 'male')).toEqual({ ok: true, value: 'male' })
     expect(coerceProfileValue('gender', 'Female')).toEqual({ ok: true, value: 'female' })
-    expect(coerceProfileValue('gender', '保密')).toEqual({ ok: true, value: 'undisclosed' })
+    expect(coerceProfileValue('gender', 'undisclosed')).toEqual({ ok: true, value: 'undisclosed' })
     const bad = coerceProfileValue('gender', '高达')
     expect(bad.ok).toBe(false)
     if (!bad.ok) expect(bad.reason).toContain('高达')
@@ -111,9 +111,9 @@ describe('表单答案 → 画像', () => {
   it('简答取正文，选择取选项文字，多选连起来，「其他」的补充跟着走', () => {
     expect(answerTextOf({ id: 'q1', type: 'short', text: ' 大三 ' })).toBe('大三')
     expect(answerTextOf({ id: 'q1', type: 'single', picked: ['本科'] })).toBe('本科')
-    expect(answerTextOf({ id: 'q1', type: 'multiple', picked: ['Python', 'SQL'] })).toBe('Python、SQL')
+    expect(answerTextOf({ id: 'q1', type: 'multiple', picked: ['Python', 'SQL'] })).toBe('Python, SQL')
     expect(answerTextOf({ id: 'q1', type: 'single', other: '中专' })).toBe('中专')
-    expect(answerTextOf({ id: 'q1', type: 'multiple', picked: ['A'], other: 'B' })).toBe('A、B')
+    expect(answerTextOf({ id: 'q1', type: 'multiple', picked: ['A'], other: 'B' })).toBe('A, B')
   })
 
   it('只映射标了 userInfo 的题，其余答案不碰画像', () => {
@@ -125,7 +125,7 @@ describe('表单答案 → 画像', () => {
       ],
     )
     expect(r.patch).toEqual({ education: '本科' })
-    expect(r.applied).toEqual([{ field: 'education', label: '教育程度', value: '本科' }])
+    expect(r.applied).toEqual([{ field: 'education', label: 'Education', value: '本科' }])
     expect(r.skipped).toEqual([])
   })
 

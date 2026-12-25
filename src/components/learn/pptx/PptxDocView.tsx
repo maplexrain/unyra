@@ -58,10 +58,10 @@ export default function PptxDocView({
     void readLocalFileBytes(path).then((result) => {
       if (cancelled) return
       if (!result.ok) {
-        const message = result.error ?? t('读取失败')
+        const message = result.error ?? t('Failed to read')
         setError(message)
         setLoading(false)
-        if (message.includes(t('文件不在了'))) missingRef.current()
+        if (message.includes(t('File is missing'))) missingRef.current()
         return
       }
       setLoaded({ bytes: result.bytes, at: Date.now() })
@@ -87,7 +87,7 @@ export default function PptxDocView({
     return (
       <div className="flex min-h-0 flex-1 items-center justify-center gap-2 text-[12.5px] text-ink-faint">
         <Loader2 size={14} className="animate-spin" />
-        {t('正在读取 {0}…', name)}
+        {t('Reading {0}…', name)}
       </div>
     )
   }
@@ -107,7 +107,7 @@ export default function PptxDocView({
           }}
         >
           <RefreshCw size={12} />
-          {t('重试')}
+          {t('Retry')}
         </button>
       </div>
     )
@@ -120,7 +120,7 @@ export default function PptxDocView({
       fallback={
         <div className="flex min-h-0 flex-1 items-center justify-center gap-2 text-[12.5px] text-ink-faint">
           <Loader2 size={14} className="animate-spin" />
-          {t('正在加载 PPTX 浏览页…')}
+          {t('Loading PPTX viewer…')}
         </div>
       }
     >

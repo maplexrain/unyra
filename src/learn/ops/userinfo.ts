@@ -16,6 +16,31 @@ import {
   type ProfileField,
 } from '../../user/fields'
 import type { UserProfile } from '../../user/types'
+import { AVATAR_MAX_BYTES } from '../../user/types'
+import { ASSET_IMAGE_EXT } from '../../user/assets'
+import { avatarExtForMime, bytesFromBase64, sniffAvatarMime } from '../../user/avatar'
+import { t } from '../../i18n'
+
+const DATA_URL_RE = /^data:([\w.+-]+\/[\w.+-]+);base64,([A-Za-z0-9+/=]+)$/
+
+/** Pull mime + bytes out of a data URL; null when it is not a decodable base64 data URL */
+function decodeAvatarDataUrl(dataUrl: string): { bytes: Uint8Array; mime: string } | null {
+  const m = DATA_URL_RE.exec(dataUrl.trim())
+  if (!m) return null
+  const bytes = bytesFromBase64(m[2]!)
+  return bytes ? { bytes, mime: m[1]!.toLowerCase() } : null
+}
+
+/** Accept a plain string or an object carrying the path under path / file */
+function avatarRefOf(raw: unknown): string {
+  if (typeof raw === 'string') return raw.trim()
+  if (raw && typeof raw === 'object') {
+    const r = raw as Record<string, unknown>
+    const v = typeof r.path === 'string' ? r.path : typeof r.file === 'string' ? r.file : ''
+    return v.trim()
+  }
+  return ''
+}
 
 /**
  * Host implementation for the learner profile (userInfo.*) (see user/fields).
@@ -95,6 +120,62 @@ export function createUserInfoOps(io: UserInfoIo): UserInfoOps {
           (missing.length
             ? 'Still missing: ' + missing.join(', ') + ' — if truly needed this time, ask with api.ask (add userInfo: \'fieldName\' to the question; saved on submit).'
             : 'The profile is now complete.'),
+      }
+    },
+
+    setAvatar: async (raw) => {
+      if (!io.readAvatarSource || !io.saveAvatar) {
+        return { error: t('Avatar setting is not available in this environment.') }
+      }
+      const profile = io.read()
+      if (!profile) {
+        return {
+          error: t('Cannot set the avatar: there is no current user (not logged in, or user data not loaded yet).'),
+        }
+      }
+      const ref = avatarRefOf(raw)
+      if (!ref) {
+        return {
+          error: t(
+            'No avatar file path given. Usage: api.userInfo.setAvatar("C:/…/photo.png") or an @files/… path.',
+          ),
+        }
+      }
+      const dataUrl = await io.readAvatarSource(ref)
+      if (!dataUrl) {
+        return { error: t('Avatar file not found or unreadable: {0}', ref) }
+      }
+      const decoded = decodeAvatarDataUrl(dataUrl)
+      if (!decoded) {
+        return { error: t('The avatar file is not a readable image.') }
+      }
+      // Trust the data URL mime first, fall back to magic-byte sniff when the source labels it loosely
+      const mime = ASSET_IMAGE_EXT[decoded.mime] ? decoded.mime : sniffAvatarMime(decoded.bytes)
+      const ext = mime ? avatarExtForMime(mime) : null
+      if (!mime || !ext) {
+        return { error: t('Only PNG, JPEG, WebP, GIF and BMP images can be set as the avatar.') }
+      }
+      if (decoded.bytes.byteLength > AVATAR_MAX_BYTES) {
+        return {
+          error: t(
+            'The image is larger than the {0}-byte avatar limit; choose a smaller file.',
+            String(AVATAR_MAX_BYTES),
+          ),
+        }
+      }
+      const saved = await io.saveAvatar({ bytes: decoded.bytes, mime, ext })
+      if (!saved) {
+        return { error: t('Avatar could not be written to disk (no current user, or the write failed).') }
+      }
+      const next = await io.update({ avatar: saved.url })
+      if (!next) {
+        return { error: t('The profile could not be saved after the avatar was set.') }
+      }
+      return {
+        ok: true,
+        url: saved.url,
+        name: saved.name,
+        note: t('Avatar updated; the previous avatar file is cleaned up automatically.'),
       }
     },
   }

@@ -7,8 +7,8 @@
  * Panels fill the available width; the actual control column is width-limited by the panel itself.
  *
  * Note: the 'global agent' here is the cross-agent mechanism (native file permissions, prompt
- * library, whole-team memory overview); **a single agent's own settings** are a different tab
- * (kind = agentProfile, see workspace/AgentProfileTab), entered from the agent roster avatar —
+ * library, whole-team memory overview); **a single agent's own settings** are posted as one
+ * message in the chat list (see panel/agentSettingsMessage), entered from the agent roster avatar —
  * do not wire the two together (reported by a user on 2026-12-02).
  */
 
@@ -30,7 +30,7 @@ export function SettingsPage({ ctx }: { ctx: GroupBodyCtx }) {
   const openFile = (rel: string, title?: string) => {
     const abs = userAbsPath(rel)
     if (!abs) {
-      ctx.onToast(t('找不到这个外部文件，刷新页面后再试'))
+      ctx.onToast(t('External file not found; refresh and try again'))
       return
     }
     ctx.openTab({ kind: 'local', path: abs, title })
@@ -57,7 +57,7 @@ export function SettingsPage({ ctx }: { ctx: GroupBodyCtx }) {
               model={globalSummary()}
               onChange={(next) => {
                 saveAgentSettings(next)
-                ctx.onToast(t('超级导师设置已保存'))
+                ctx.onToast(t('Super Tutor settings saved'))
               }}
               goals={ctx.store.goals}
               memory={ctx.store.memory ?? { personal: {} }}

@@ -20,15 +20,15 @@ export function SettingCenterPanel() {
       <div className="flex flex-col gap-2 border-b border-line pb-3">
         <div className="flex items-center gap-2">
           <SlidersHorizontal size={16} className="text-seal" />
-          <h2 className="text-[14px] font-semibold text-ink-strong">{t('设置中心')}</h2>
+          <h2 className="text-[14px] font-semibold text-ink-strong">{t('Setting center')}</h2>
         </div>
         <p className="text-[11.5px] leading-relaxed text-ink-soft">
-          {t('这里是所有已注册的设置模块：每个模块都有稳定的 id、可被智能体调用的接口签名，以及同一套设置表单。智能体通过 api.setting.list / search 找到模块，再用 api.setting.set 修改时，会在当前聊天里弹出带表单的设置气泡，你也可以直接在气泡里调节。')}
+          {t('Every registered setting module is listed here: each has a stable id, a callable interface signature for agents, and one shared settings form. Agents find modules with api.setting.list / search and change them with api.setting.set — a setting bubble with the form pops up in the current chat, where you can also adjust it directly.')}
         </p>
       </div>
 
       {modules.length === 0 ? (
-        <p className="text-[12px] text-ink-faint">{t('还没有注册任何设置模块。')}</p>
+        <p className="text-[12px] text-ink-faint">{t('No setting modules are registered yet.')}</p>
       ) : (
         modules.map((module) => {
           const Form = module.form
@@ -43,7 +43,7 @@ export function SettingCenterPanel() {
                 <Form />
               </div>
               <div className="mt-2.5">
-                <div className="text-[10.5px] font-medium text-ink-faint">{t('调用接口')}</div>
+                <div className="text-[10.5px] font-medium text-ink-faint">{t('Callable interface')}</div>
                 <code className="mt-1 block break-all rounded-md bg-line/25 px-2 py-1.5 text-[10.5px] leading-relaxed text-ink-soft">
                   {settingModuleSignature(module)}
                 </code>

@@ -33,8 +33,8 @@ function result(
   const ok = errors.length === 0
   const summary = ok
     ? warnings.length
-      ? `格式检查通过，有 ${warnings.length} 条提醒`
-      : '格式检查通过'
+      ? `Format check passed, ${warnings.length} warning(s)`
+      : 'Format check passed'
     : `Format check failed: ${errors.length} error(s)`
   return { specId, ok, errors, warnings, stats, summary }
 }
@@ -60,7 +60,7 @@ function validateSuperdoc(content: string): FileContentValidation {
     errors.push('File content is empty')
     return result(specId, errors, warnings, stats)
   }
-  if (!/<!doctype\s+html/i.test(source)) warnings.push('缺少 <!doctype html>，浏览器可能按怪异模式渲染')
+  if (!/<!doctype\s+html/i.test(source)) warnings.push('Missing <!doctype html>; the browser may render in quirks mode')
   if (!/<html\b/i.test(source) || !/<\/html\s*>/i.test(source)) errors.push('Incomplete HTML document: missing <html> or </html>')
   if (!/<head\b/i.test(source) || !/<\/head\s*>/i.test(source)) errors.push('Incomplete HTML document: missing <head> or </head>')
   if (!/<body\b/i.test(source) || !/<\/body\s*>/i.test(source)) errors.push('Incomplete HTML document: missing <body> or </body>')
@@ -73,7 +73,7 @@ function validateSuperdoc(content: string): FileContentValidation {
 
   if (!isSuperdocHtml(source)) errors.push('Missing <meta name="unyra-viewer" content="superdoc"> marker')
   if (/\b(?:src|href)\s*=\s*["'](?:https?:)?\/\//i.test(source)) {
-    warnings.push('引用了外部 http(s) 资源；超级文档应离线自包含')
+    warnings.push('References external http(s) resources; a superdoc should be offline self-contained')
   }
 
   return result(specId, errors, warnings, stats)

@@ -8,7 +8,7 @@
  */
 
 import { latexDamageError } from '../../latexGuard'
-import { teachingWarnings } from '../../teachingLint'
+import { normalizeEscapedFences, teachingWarnings } from '../../teachingLint'
 import type { DocData, NodeKindSpec, ValidateResult } from '../types'
 import { CARD_W, docCardHeight } from '../canvasMetrics'
 import { bodyExcerpt } from '../canvasText'
@@ -33,7 +33,7 @@ function quoteWarnings(teaching: string): string[] {
         bad.push(`${line.trim()} (empty file path)`)
         continue
       }
-      const r = range.match(/^(\d+)(?:\s*(?:-|~|至|到)\s*(\d+))?$/)
+      const r = range.match(/^(\d+)(?:\s*(?:-|~)\s*(\d+))?$/)
       if (!r) {
         bad.push(`${line.trim()} (invalid line range "${range}")`)
         continue
@@ -46,6 +46,22 @@ function quoteWarnings(teaching: string): string[] {
   return bad
 }
 
+/** Raw teaching string of a create/update payload, for the fence-repair diagnostic (toData already repaired the stored copy). */
+function teachingOf(raw: unknown): string {
+  const src = isRecord(raw) ? raw : {}
+  return typeof src.teaching === 'string' ? src.teaching : ''
+}
+
+function repairedFenceNote(count: number): string {
+  const escaped = '\\`\\`\\`'
+  const fence = '```'
+  return (
+    'Repaired ' + count + ' hand-escaped fence marker(s) (' + escaped + ' -> ' + fence + ') before writing: '
+    + 'a literal backslash before the backticks came from escaping inside String.raw, and with it no component fence parses. '
+    + 'Nothing else changed; do not re-send the body.'
+  )
+}
+
 function toData(raw: unknown, prev: DocData | null): DocData {
   const src = isRecord(raw) ? raw : {}
   const rawIds = Array.isArray(src.annotationIds) ? src.annotationIds : prev?.annotationIds
@@ -56,7 +72,8 @@ function toData(raw: unknown, prev: DocData | null): DocData {
     ? (text(src.status) as DocData['status'])
     : (prev?.status ?? 'learning')
   return {
-    teaching: typeof src.teaching === 'string' ? src.teaching : (prev?.teaching ?? ''),
+    // Fences hand-escaped inside String.raw arrive as `\`\`\``; repairing here keeps every write path (create / update / edit) consistent.
+    teaching: typeof src.teaching === 'string' ? normalizeEscapedFences(src.teaching).text : (prev?.teaching ?? ''),
     description: typeof src.description === 'string' ? src.description : (prev?.description ?? ''),
     status,
     ...(annotationIds.length ? { annotationIds } : {}),
@@ -72,11 +89,13 @@ function toData(raw: unknown, prev: DocData | null): DocData {
 
 export const docKind: NodeKindSpec<'doc'> = {
   kind: 'doc',
-  label: '文档',
+  label: 'Doc',
 
   createData(input) {
     const data = toData(input, null)
     const diagnostics = teachingWarnings(data.teaching)
+    const repaired = normalizeEscapedFences(teachingOf(input)).count
+    if (repaired) diagnostics.unshift(repairedFenceNote(repaired))
     return { ok: true, data, ...(diagnostics.length ? { diagnostics } : {}) }
   },
 
@@ -95,6 +114,8 @@ export const docKind: NodeKindSpec<'doc'> = {
     }
     if (teachingProvided) {
       diagnostics.push(...teachingWarnings(next.teaching))
+      const repaired = normalizeEscapedFences(teachingOf(patch.data)).count
+      if (repaired) diagnostics.unshift(repairedFenceNote(repaired))
       const bad = quoteWarnings(next.teaching)
       if (bad.length) diagnostics.push(`${bad.length} malformed quote citation(s): ${bad.join('; ')}`)
       const refs = [...new Set([...next.teaching.matchAll(/moji:static\/([a-zA-Z0-9_-]+)/g)].map((m) => m[1]))]
@@ -118,7 +139,7 @@ export const docKind: NodeKindSpec<'doc'> = {
   agentDoc: {
     summary: 'Document node — a lecture page in the knowledge tree and a host for widgets. node.get body is in res.data.teaching (not res.node.data.teaching); use node.edit for partial edits and node.update({ data }) for full rewrites.',
     createFields: 'title (required), data.teaching (initial body), data.description (150-300 char concept summary)',
-    updateFields: 'title、data.teaching、data.description、data.status（learning|mastered）、data.notepads',
+    updateFields: 'title, data.teaching, data.description, data.status (learning|mastered), data.notepads',
   },
 
   toAgentView(node, state) {
@@ -129,7 +150,7 @@ export const docKind: NodeKindSpec<'doc'> = {
       teaching: node.data.teaching,
       description: node.data.description,
       status: node.data.status,
-      annotations: annotationsFromKnowledge(state.knowledge[node.goalId], node.data.annotationIds ?? []),
+      annotations: annotationsFromKnowledge(state.knowledge?.[node.goalId], node.data.annotationIds ?? []),
       children: state.edges.filter((e) => e.from === node.id).map((e) => ({ uuid: e.to })),
     }
   },
@@ -145,12 +166,12 @@ export const docKind: NodeKindSpec<'doc'> = {
       const body = node.data.teaching.trim()
       // A document that claimed a parent goal item: still showing its placeholder name ("New document / New document 2") falls back to the interface name
       const claim = ctx.claimLabelOf?.(node.id) ?? ''
-      const title = /^新文档( \d+)?$/.test(node.title) && claim ? claim : node.title
+      const title = /^New document( \d+)?$/i.test(node.title) && claim ? claim : node.title
       const excerpt = body ? bodyExcerpt(body) : ''
       const learn = ctx.learnOf?.(node.id) ?? learnLinksInMarkdown(body)
       return {
         title,
-        subtitle: body ? t('{0} 字', body.length) : t('还没有正文'),
+        subtitle: body ? t('{0} characters', body.length) : t('No content yet'),
         ...(excerpt ? { excerpt } : {}),
         ...(learn.length ? { learn } : {}),
         ...(body ? {} : { blank: true }),

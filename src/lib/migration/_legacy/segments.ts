@@ -30,7 +30,7 @@ export function sanitizeSegment(title: string): string {
   s = s.replace(ILLEGAL_IN_NAME, '_').replace(/\s+/g, ' ').trim()
   s = s.replace(/[. ]+$/, '')
   if (s.length > MAX_SEGMENT) s = s.slice(0, MAX_SEGMENT).replace(/[. ]+$/, '')
-  if (!s) s = '未命名'
+  if (!s) s = 'Untitled'
   if (WINDOWS_RESERVED.test(s)) s = '_' + s
   return s
 }

@@ -45,8 +45,8 @@ export function QuestionBlock({
   const isJudgement = question.type === 'truefalse'
   const options = isJudgement
     ? [
-        { id: 'true', text: t('对') },
-        { id: 'false', text: t('错') },
+        { id: 'true', text: t('True') },
+        { id: 'false', text: t('False') },
       ]
     : (question.options ?? [])
 
@@ -78,18 +78,18 @@ export function QuestionBlock({
             {t(QUESTION_TYPE_LABEL[question.type])}
           </span>
           <span className="text-[10.5px] tabular-nums text-ink-faint">
-            {t('（{0} 分）', question.points)}
+            {t('({0} points)', question.points)}
           </span>
         </div>
         <div>
           {isDone ? (
             <span className="flex items-center gap-1 text-[10.5px] font-medium text-ink-soft">
               <Check size={10} strokeWidth={2.5} />
-              {t('已作答')}
+              {t('Answered')}
             </span>
           ) : (
             <span className="text-[10.5px] text-ink-faint">
-              {t('待作答')}
+              {t('Unanswered')}
             </span>
           )}
         </div>
@@ -108,7 +108,7 @@ export function QuestionBlock({
           <input
             value={draft.text}
             onChange={(e) => onChange({ ...draft, value: [], text: e.target.value })}
-            placeholder={t('在这里填写答案（手写在答卷上的可在顶部统一拍照上传）')}
+            placeholder={t('Enter your answer here (handwritten answers can be photographed at the top)')}
             spellCheck={false}
             className="w-full border-0 border-b border-line bg-transparent px-0 py-1.5 text-[13px] text-ink outline-none transition placeholder:text-ink-faint focus:border-seal"
           />
@@ -119,7 +119,7 @@ export function QuestionBlock({
             value={draft.text}
             onChange={(e) => onChange({ ...draft, value: [], text: e.target.value })}
             rows={3}
-            placeholder={t('在这里作答（手写在答卷上的可在顶部统一拍照上传）')}
+            placeholder={t('Answer here (handwritten answers can be photographed at the top)')}
             spellCheck={false}
             className="w-full resize-y border-0 border-b border-line bg-transparent px-0 py-1.5 text-[13px] leading-relaxed text-ink outline-none transition placeholder:text-ink-faint focus:border-seal"
           />

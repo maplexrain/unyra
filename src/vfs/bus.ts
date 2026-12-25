@@ -353,7 +353,7 @@ export class ReactiveVfsBus {
           try {
             cb(event)
           } catch (e) {
-            console.error('[VfsBus] 实体监听器执行异常:', e)
+            console.error('[VfsBus] Entity listener threw:', e)
           }
         }
       }
@@ -366,7 +366,7 @@ export class ReactiveVfsBus {
         try {
           cb(event)
         } catch (e) {
-          console.error('[VfsBus] 路径监听器执行异常:', e)
+          console.error('[VfsBus] Path listener threw:', e)
         }
       }
     }
@@ -376,7 +376,7 @@ export class ReactiveVfsBus {
       try {
         cb(event)
       } catch (e) {
-        console.error('[VfsBus] 全局监听器执行异常:', e)
+        console.error('[VfsBus] Global listener threw:', e)
       }
     }
   }

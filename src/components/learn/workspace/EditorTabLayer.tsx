@@ -127,7 +127,7 @@ export function EditorTabLayer({
           if (tab.id !== activeSourceTabId) return null
           return (
             <div key={tab.id} className="flex min-h-0 flex-1 items-center justify-center text-[12.5px] text-ink-faint">
-              {t('这份文档已经不在了')}
+              {t('This document no longer exists')}
             </div>
           )
         }

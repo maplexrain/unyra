@@ -53,22 +53,22 @@ export async function composeImagePdf(
   images: readonly ImagePdfPageInput[],
   opts: ComposeImagePdfOptions = {},
 ): Promise<ComposeImagePdfResult> {
-  if (!images.length) throw new Error('至少需要一张图片才能合成 PDF')
+  if (!images.length) throw new Error('At least one image is required to compose the PDF')
   const margin = opts.margin ?? DEFAULT_MARGIN
-  if (!Number.isFinite(margin) || margin < 0) throw new Error('页边距必须是非负数')
+  if (!Number.isFinite(margin) || margin < 0) throw new Error('Margin must be a non-negative number')
 
   const { PDFDocument } = await import('pdf-lib')
   const pdf = await PDFDocument.create()
   if (opts.title?.trim()) pdf.setTitle(opts.title.trim())
   pdf.setProducer('Unyra')
-  pdf.setCreator('Unyra 导师')
+  pdf.setCreator('Unyra')
 
   for (let i = 0; i < images.length; i++) {
     const image = images[i]
     const format = imageFormatOf(image.bytes)
     if (!format) {
       throw new Error(
-        `第 ${i + 1} 张图片「${image.name}」不是 PNG/JPEG，无法直接嵌入 PDF；请先转成 PNG 或 JPEG 再合成`,
+        `Image ${i + 1} "${image.name}" is not PNG/JPEG and cannot be embedded directly; convert it to PNG or JPEG first`,
       )
     }
     let embedded: PDFImage
@@ -76,7 +76,7 @@ export async function composeImagePdf(
       embedded = format === 'png' ? await pdf.embedPng(image.bytes) : await pdf.embedJpg(image.bytes)
     } catch (err) {
       const reason = err instanceof Error ? err.message : String(err)
-      throw new Error(`第 ${i + 1} 张图片「${image.name}」解析失败：${reason}`)
+      throw new Error(`Image ${i + 1} "${image.name}" failed to parse: ${reason}`)
     }
 
     const landscape = embedded.width > embedded.height
@@ -84,7 +84,7 @@ export async function composeImagePdf(
     const pageHeight = landscape ? A4_SHORT : A4_LONG
     const maxWidth = pageWidth - margin * 2
     const maxHeight = pageHeight - margin * 2
-    if (maxWidth <= 0 || maxHeight <= 0) throw new Error('页边距过大：页面没有可放图片的空间')
+    if (maxWidth <= 0 || maxHeight <= 0) throw new Error('Margin too large: there is no room for the image on the page')
 
     const scale = Math.min(maxWidth / embedded.width, maxHeight / embedded.height)
     const width = embedded.width * scale

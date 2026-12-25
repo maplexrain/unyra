@@ -39,15 +39,15 @@ export function SkillTab({ agentId }: { agentId: AgentProfileId }) {
   return (
     <div className="flex flex-col divide-y divide-line/60">
       <section className="py-4">
-        <SectionHead title={t('技能（skills）')} />
+        <SectionHead title={t('Skills')} />
         <p className="mb-2 text-[11.5px] leading-relaxed text-ink-faint">
           {t(
-            'role 层只注入轻量技能索引（id、名称、别名、短描述），用来判断该不该派给 work；启动 work 时系统再注入每个 skill 的 YAML frontmatter（名字、描述、目录），正文不进上下文。work 判断要用时，按注入的目录读 SKILL.md 正文，再按正文读 references / 跑 scripts。',
+            'The role layer injects only a lightweight skill index (id, name, aliases, short description) to decide whether to dispatch to work. Starting work also injects each skill\'s YAML frontmatter (name, description, directory) without the body. When work needs it, it reads SKILL.md from the injected directory, then reads references and runs scripts as instructed.',
           )}
         </p>
         <p className="mb-3 text-[11.5px] leading-relaxed text-ink-faint">
           {t(
-            '这里列出这位智能体可用的全部技能：外部 skills 目录中的技能，以及随应用打包的只读内置技能（@unyra/skills）。',
+            'Every skill available to this agent is listed here: skills in the external skills directory plus the read-only built-in skills packaged with the app (@unyra/skills).',
           )}
         </p>
         <div className="mb-3 flex items-center gap-2 rounded-lg border border-line/70 bg-paper-deep/40 px-3 py-2">
@@ -62,13 +62,13 @@ export function SkillTab({ agentId }: { agentId: AgentProfileId }) {
             className="flex shrink-0 items-center gap-1 rounded-lg border border-line bg-card px-2 py-1 text-[11.5px] text-ink-soft transition hover:border-line-strong hover:text-ink disabled:opacity-50"
           >
             <RefreshCw size={11} className={busy ? 'animate-spin' : ''} />
-            <span>{t('重新扫描')}</span>
+            <span>{t('Rescan')}</span>
           </button>
         </div>
 
         {mine.length === 0 ? (
           <EmptyHint>
-            {t('这位智能体还没有技能。把 skill 目录放进去（每个目录一份 SKILL.md，开头是 YAML frontmatter），再点「重新扫描」。')}
+            {t('This agent has no skills yet. Add skill directories (each with a SKILL.md starting with YAML frontmatter), then click Rescan.')}
           </EmptyHint>
         ) : (
           <div className="flex flex-col gap-2">
@@ -88,7 +88,7 @@ export function SkillTab({ agentId }: { agentId: AgentProfileId }) {
                         : 'bg-line/60 text-ink-faint')
                     }
                   >
-                    {skill.builtin ? t('内置 · 只读') : t('外部')}
+                    {skill.builtin ? t('Built-in · read-only') : t('External')}
                   </span>
                 </div>
                 <div className="mt-1 truncate font-mono text-[10.5px] text-ink-faint">
@@ -98,7 +98,7 @@ export function SkillTab({ agentId }: { agentId: AgentProfileId }) {
                   <p className="mt-1 text-[11.5px] leading-relaxed text-ink-soft">{skill.description}</p>
                 )}
                 <pre className="mt-1.5 max-h-40 overflow-auto whitespace-pre-wrap break-words rounded-lg bg-paper-deep/50 px-2 py-1.5 font-mono text-[11px] leading-relaxed text-ink-faint">
-                  {skill.frontmatter || t('（没有 YAML frontmatter：不会注入，只按目录名列出）')}
+                  {skill.frontmatter || t('(No YAML frontmatter: not injected, listed by directory name only)')}
                 </pre>
               </div>
             ))}

@@ -43,7 +43,7 @@ export function useVideoSubtitles({ showToast, onExternalSubtitleLoaded }: Video
     } catch {
       // Ignore the error
     }
-    showToast(t('字幕大小：{0}x', String(scale)))
+    showToast(t('Subtitle size: {0}x', String(scale)))
   }, [showToast])
 
   // Import external subtitle file (.srt / .vtt / .json)
@@ -54,21 +54,21 @@ export function useVideoSubtitles({ showToast, onExternalSubtitleLoaded }: Video
         const content = String(e.target?.result ?? '')
         const parsed = parseSubtitleFile(content, file.name)
         if (!parsed.length) {
-          showToast(t('未从文件中解析出有效字幕'))
+          showToast(t('No valid subtitles parsed from file'))
           return
         }
         setExternalSegments(parsed)
         setExternalName(file.name)
         setSubtitleTrack('external')
         setSubtitleOffsetMs(0)
-        showToast(t('成功载入外挂字幕：共 {0} 条', String(parsed.length)))
+        showToast(t('Loaded external subtitles: {0} cues in total', String(parsed.length)))
 
         if (onExternalSubtitleLoaded) {
           onExternalSubtitleLoaded(toTranscript(parsed, file.name))
         }
       }
       reader.onerror = () => {
-        showToast(t('读取字幕文件失败'))
+        showToast(t('Failed to read subtitle file'))
       }
       reader.readAsText(file, 'utf-8')
     },

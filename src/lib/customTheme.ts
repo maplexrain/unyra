@@ -13,6 +13,8 @@
  * are overridden by the custom block.
  */
 
+import { t } from '../i18n'
+
 export interface CustomThemeColors {
   /** Page background / the paper the app is printed on */
   paper: string
@@ -47,6 +49,31 @@ export const CUSTOM_THEME_COLOR_KEYS = [
 
 /** Keep the settings file and the theme grid bounded. */
 export const CUSTOM_THEME_MAX = 32
+
+/**
+ * Name budget for a custom theme: 24 **UTF-8 bytes**, not characters.
+ *
+ * The unit matters because a share code (lib/themeCodec) carries the name as raw bytes: 24 CJK
+ * characters are 72 bytes and would stretch a code to ~127 characters, while 24 ASCII letters
+ * stay around 63. Cutting here keeps the editor, the stored value and the code in agreement.
+ */
+export const THEME_NAME_MAX_BYTES = 24
+
+/** Trim a theme name to `THEME_NAME_MAX_BYTES`, cutting on a code-point boundary so UTF-8 stays valid. */
+export function truncateThemeName(name: string): string {
+  const trimmed = name.trim()
+  const encoder = new TextEncoder()
+  if (encoder.encode(trimmed).length <= THEME_NAME_MAX_BYTES) return trimmed
+  let out = ''
+  let used = 0
+  for (const char of trimmed) {
+    const size = encoder.encode(char).length
+    if (used + size > THEME_NAME_MAX_BYTES) break
+    out += char
+    used += size
+  }
+  return out
+}
 
 export type CustomThemeColorKey = (typeof CUSTOM_THEME_COLOR_KEYS)[number]
 
@@ -161,7 +188,7 @@ export function normalizeCustomThemes(raw: unknown): CustomTheme[] {
     seen.add(id)
     out.push({
       id,
-      name: textOf(record.name, '未命名主题', 24),
+      name: truncateThemeName(textOf(record.name, t('Untitled theme'), 24)),
       dark,
       colors: {
         paper: normalizeHexColor(rawColors.paper, fallback.paper),

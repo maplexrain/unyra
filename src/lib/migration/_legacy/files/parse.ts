@@ -22,7 +22,7 @@ import type { StaticResource } from '../static/types'
 const parseManifest = (raw: any): any[] => { try { const v = typeof raw === 'string' ? JSON.parse(raw) : raw; return Array.isArray(v?.resources) ? v.resources : [] } catch { return [] } }
 import type { StructureMap } from '../structure'
 import { DOCS_DIR, MANIFEST_FILE, NOTES_SUFFIX, STATIC_DIR } from '../layout'
-import { LEGACY_NOTE_SUFFIX, docFileName, outlineFileName } from './names'
+import { docFileName, outlineFileName } from './names'
 import { at, parseJson, type MetaFile } from './meta'
 import { NODE_FILE_SUFFIX, contentOfParts, type NodeFile } from './nodeFile'
 import type { LearnState } from './state'
@@ -729,10 +729,6 @@ function readNotes(
     notes.push({ id: crypto.randomUUID(), name, content: bodies.get(name) ?? '', createdAt: meta.createdAt, updatedAt: meta.createdAt })
   }
 
-  const legacy = files.get(dir + '/' + base + LEGACY_NOTE_SUFFIX + '.md')
-  if (legacy && !seen.has('笔记')) {
-    notes.push({ id: crypto.randomUUID(), name: '笔记', content: legacy, createdAt: meta.createdAt, updatedAt: meta.updatedAt })
-  }
   return notes
 }
 

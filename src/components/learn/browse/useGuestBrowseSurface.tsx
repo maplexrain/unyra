@@ -281,7 +281,7 @@ export function useGuestBrowseSurface(opts: GuestBrowseSurfaceOptions): GuestBro
         const color = opts.highlight
         if (existing) {
           latest.store.update(withAnnotationHighlight(existing, color))
-          latest.onToast?.(t('已更新标记颜色'))
+          latest.onToast?.(t('Highlight color updated'))
           return
         }
         const id = newAnnotationId()
@@ -296,7 +296,7 @@ export function useGuestBrowseSurface(opts: GuestBrowseSurfaceOptions): GuestBro
           highlight: color,
           ...(style ? { style } : {}),
         })
-        if (saved) latest.onToast?.(t('已标记'))
+        if (saved) latest.onToast?.(t('Highlighted'))
         return
       }
       const plan = planSelectionAction({
@@ -310,7 +310,7 @@ export function useGuestBrowseSurface(opts: GuestBrowseSurfaceOptions): GuestBro
         let mode: GlossOpenMode = 'browse'
         if (plan.ai) {
           if (latest.tabContext(existing?.term ?? term, existing?.occurrence ?? occurrence)) mode = 'ai'
-          else latest.onToast?.(t('这里暂不能 AI 释义'))
+          else latest.onToast?.(t('AI explanation is unavailable here'))
         }
         openTip(plan.id, {
           mode,
@@ -333,7 +333,7 @@ export function useGuestBrowseSurface(opts: GuestBrowseSurfaceOptions): GuestBro
         latest.onToast?.(t(plan.toast))
         return
       }
-      latest.onToast?.(t(plan.ai ? '已标记，正在让 AI 写释义' : '已标记，稍后可在释义面板里写释义'))
+      latest.onToast?.(t(plan.ai ? 'Marked; AI is writing an explanation' : 'Marked; add an explanation later in the glossary panel'))
       openTip(id, {
         mode: plan.ai ? 'ai' : 'browse',
         ...(plan.level === 2 && !plan.ai ? { initialLevel: 2 } : {}),
@@ -573,14 +573,14 @@ export function useGuestBrowseSurface(opts: GuestBrowseSurfaceOptions): GuestBro
           const latest = annoOf(tip.id)
           dismissTip()
           if (latest) latestRef.current.store.remove(annotationDomKey(latest))
-          latestRef.current.onToast?.(t('已取消标记'))
+          latestRef.current.onToast?.(t('Removed highlight'))
         }}
         onFollowUp={(gloss: Gloss, at?: { x: number; y: number }) => {
           const latest = annoOf(tip.id)
           if (!latest) return
           const tab = latestRef.current.tabContext(latest.term, latest.occurrence ?? 0)
           if (!tab) {
-            latestRef.current.onToast?.(t('这里暂不能追问'))
+            latestRef.current.onToast?.(t('Follow-up is unavailable here'))
             return
           }
           clearTipHide()

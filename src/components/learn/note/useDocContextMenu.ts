@@ -172,7 +172,7 @@ export function useDocContextMenu({ bodyRef, content, onInsert, onRevealSource, 
     void navigator.clipboard
       .writeText(md)
       .then(() => onCopied?.())
-      .catch(() => onError?.(t('复制失败：剪贴板不可用')))
+      .catch(() => onError?.(t('Copy failed: the clipboard is unavailable')))
   }, [menu, content, close, onCopied, onError])
 
   /**
@@ -187,7 +187,7 @@ export function useDocContextMenu({ bodyRef, content, onInsert, onRevealSource, 
     if (!m) return
     close()
     if (!m.loc) {
-      onError?.(t('没能在源文里定位到这一段，先选中一段正文再粘贴'))
+      onError?.(t('Could not locate this passage in the source — select some text first'))
       return
     }
     const loc = m.loc
@@ -196,7 +196,7 @@ export function useDocContextMenu({ bodyRef, content, onInsert, onRevealSource, 
       .catch(() => '')
       .then((text) => {
         if (!text) {
-          onError?.(t('读不到剪贴板里的文字'))
+          onError?.(t('Could not read text from the clipboard'))
           return
         }
         onInsert?.(text, loc)
@@ -209,7 +209,7 @@ export function useDocContextMenu({ bodyRef, content, onInsert, onRevealSource, 
     if (!m) return
     close()
     if (!m.loc) {
-      onError?.(t('没能在源码里定位到这一段'))
+      onError?.(t('Could not locate this passage in the source'))
       return
     }
     onRevealSource?.(m.loc)

@@ -24,19 +24,19 @@ export function useUnrTransfer({ getLatest, set, flush, openTab, onToast }: UnrT
         const s = getLatest()
         const goal = s.goals.find((g) => g.id === goalId)
         if (!goal) {
-          onToast(t('未找到目标'))
+          onToast(t('Goal not found'))
           return
         }
         const bytes = await exportGoalToUnr(s, goalId)
-        const suggestedName = `${goal.title || t('未命名目标')}.unr`
+        const suggestedName = `${goal.title || t('Untitled goal')}.unr`
         const res = await saveUnrFile(bytes, suggestedName)
         if (res.ok) {
-          onToast(t('已成功导出目标「{0}」', goal.title || ''))
+          onToast(t('Exported goal "{0}"', goal.title || ''))
         } else if (res.error) {
-          onToast(t('导出失败: {0}', res.error || ''))
+          onToast(t('Export failed: {0}', res.error || ''))
         }
       } catch (err) {
-        onToast(t('导出失败: {0}', err instanceof Error ? err.message : String(err)))
+        onToast(t('Export failed: {0}', err instanceof Error ? err.message : String(err)))
       }
     },
     [getLatest, onToast],
@@ -53,9 +53,9 @@ export function useUnrTransfer({ getLatest, set, flush, openTab, onToast }: UnrT
       set(nextStore)
       await flush()
       openTab({ kind: 'outline', nodeId: goal.rootNodeId || goal.id, goalId: goal.id })
-      onToast(t('已成功导入目标「{0}」', goal.title || ''))
+      onToast(t('Imported goal "{0}"', goal.title || ''))
     } catch (err) {
-      onToast(t('导入目标失败: {0}', err instanceof Error ? err.message : String(err)))
+      onToast(t('Failed to import goal: {0}', err instanceof Error ? err.message : String(err)))
     }
   }, [flush, getLatest, onToast, openTab, set])
 

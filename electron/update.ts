@@ -236,7 +236,7 @@ function configureUpdater(): void {
       )
       autoUpdater.updateConfigPath = file
     } catch (err) {
-      console.error('[update] 写测试源配置失败：', err)
+      console.error('[update] Failed to write test source config:', err)
     }
     // Dev runs can use this chain too (otherwise isUpdaterActive skips the check outright)
     autoUpdater.forceDevUpdateConfig = true
@@ -287,7 +287,7 @@ function configureUpdater(): void {
      * beta channel does no filtering: all updates accepted.
      */
     if (!channelAllowsVersion(channelSetting(), info.version)) {
-      console.warn('[update] 按当前策略忽略版本 ' + info.version + '（正式版策略不接收预发布版本）')
+      console.warn('[update] Ignoring version ' + info.version + ' under the current policy (stable channel does not accept prereleases)')
       setState({ ...clearedInfo(), phase: 'idle', checkedAt: Date.now() })
       return
     }
@@ -352,7 +352,7 @@ function configureUpdater(): void {
   autoUpdater.on('error', (err) => {
     const reason = failReasonOf(err)
     const detail = failDetailOf(err)
-    console.error('[update] 更新失败（' + reason + '）：', detail)
+    console.error('[update] Update failed (' + reason + '):', detail)
     setState({
       phase: 'error',
       reason,
@@ -480,7 +480,7 @@ export function installNow(): { ok: boolean } {
     setState({
       phase: 'error',
       reason: 'install',
-      detail: t('数据目录在软件安装目录内，更新会把它一并删除。请先到「设置 → 存储」把数据目录迁出安装目录，再回来更新。'),
+      detail: t('Your data directory is inside the installation folder and an update would delete it. Move it out (Settings → Storage) first, then update.'),
       checkedAt: Date.now(),
     })
     return { ok: false }
@@ -521,7 +521,7 @@ async function openReleasePage(): Promise<boolean> {
     await shell.openExternal(url)
     return true
   } catch (err) {
-    console.error('[update] 打开发布页失败：', err)
+    console.error('[update] Failed to open the release page:', err)
     return false
   }
 }

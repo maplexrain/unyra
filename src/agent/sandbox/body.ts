@@ -333,11 +333,22 @@ function compileJsBody(raw: string): CompileBodyResult {
   const syntaxLike =
     /Unexpected|SyntaxError|Invalid or unexpected|Unterminated|missing \)|missing \}/i.test(problem)
   const location = syntaxLike ? locateSyntaxError(raw.trim()) : ''
+  /*
+   * The most common long-payload break is not a missing wrapper: a template literal closes early
+   * on an inner backtick, and the Markdown after it is parsed as code until the parser trips on a
+   * word such as `const`. Say it, because "Unexpected token 'const'" reads like a shape error and
+   * the model re-sends the whole 5k-character document.
+   */
+  const backticks = (raw.match(/`/g) ?? []).length
+  const fenceHint =
+    syntaxLike && backticks % 2 === 1
+      ? '\nThere is an odd number of backticks in this body (' + backticks + '): a template literal was closed early by an unescaped inner backtick, so the Markdown after it was read as code. Escape inner backticks as \\` inside a normal template string, or keep the long Markdown in api.relay and compose it from there.'
+      : ''
   return {
     ok: false,
     content:
-      'body is invalid' + (problem ? ' (' + problem + ')' : '') + location + hint +
-      '\nWrite an anonymous function like ((api)=>{ ... return result }): the parameter is api, and you can use await directly in the body.',
+      'body is invalid' + (problem ? ' (' + problem + ')' : '') + location + hint + fenceHint +
+      '\nPlain statement bodies are already auto-wrapped, so this is a real syntax problem at the place above, not a missing wrapper: fix that spot (or split the work into smaller execute blocks) and submit again.',
   }
 }
 

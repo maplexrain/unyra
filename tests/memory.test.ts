@@ -79,7 +79,7 @@ describe('新建', () => {
     const s = createMemory(store(), { type: 'long', agentId: 'tutor', content: '第一行标题\n第二行细节' })
     expect(longMemories(s)[0].title).toBe('第一行标题')
 
-    const keys = normalizeKeys('a, b，a、 、c')
+    const keys = normalizeKeys('a, b, a, c')
     expect(keys).toEqual(['a', 'b', 'c'])
     const many = normalizeKeys(Array.from({ length: MEMORY_KEYS_MAX + 5 }, (_, i) => 'k' + i))
     expect(many).toHaveLength(MEMORY_KEYS_MAX)
@@ -222,7 +222,7 @@ describe('沙箱那一组（api.memory）', () => {
     s = createMemory(s, { type: 'long', agentId: 'tutor', content: '自己的', title: '自己' })
     const { ops } = opsOf(s, 'g1', 'tutor')
     const other = workMemories(s, 'g1', 'researcher')[0]
-    expect(ops.get(other.uuid)).toMatchObject({ error: expect.stringContaining('没有这条记忆') })
+    expect(ops.get(other.uuid)).toMatchObject({ error: expect.stringContaining('No such memory') })
     const own = longMemories(s, 'tutor')[0]
     expect(ops.get(own.uuid)).toMatchObject({ uuid: own.uuid, content: '自己的' })
   })

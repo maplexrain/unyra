@@ -175,7 +175,7 @@ export default function PinWindowApp({ pinId }: PinWindowAppProps) {
       >
         <button
           type="button"
-          title={t('复制到剪贴板 (Ctrl+C)')}
+          title={t('Copy to clipboard (Ctrl+C)')}
           onClick={(e) => {
             e.stopPropagation()
             void handleCopy()
@@ -187,7 +187,7 @@ export default function PinWindowApp({ pinId }: PinWindowAppProps) {
 
         <button
           type="button"
-          title={t('保存图片 (Ctrl+S)')}
+          title={t('Save image (Ctrl+S)')}
           onClick={(e) => {
             e.stopPropagation()
             void handleSave()
@@ -199,7 +199,7 @@ export default function PinWindowApp({ pinId }: PinWindowAppProps) {
 
         <button
           type="button"
-          title={t('关闭贴图 (Esc / 双击)')}
+          title={t('Close pinned image (Esc / double-click)')}
           onClick={(e) => {
             e.stopPropagation()
             handleClose()

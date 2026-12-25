@@ -21,37 +21,37 @@ export interface AnnoColor {
 export const ANNO_COLORS: AnnoColor[] = [
   {
     key: 'seal',
-    label: '印章红',
+    label: 'Seal red',
     fg: 'var(--color-seal-deep)',
     bg: 'rgba(249, 115, 22, 0.38)',
   },
   {
     key: 'ink',
-    label: '墨色',
+    label: 'Ink',
     fg: 'var(--color-ink-strong)',
     bg: 'rgba(120, 113, 108, 0.3)',
   },
   {
     key: 'ok',
-    label: '苔绿',
+    label: 'Moss green',
     fg: 'var(--color-ok-text)',
     bg: 'rgba(163, 230, 53, 0.45)',
   },
   {
     key: 'warn',
-    label: '赭黄',
+    label: 'Ochre',
     fg: 'var(--color-warn-deep)',
     bg: 'rgba(234, 179, 8, 0.42)',
   },
   {
     key: 'blue',
-    label: '靛蓝',
+    label: 'Indigo blue',
     fg: 'var(--color-anno-blue)',
     bg: 'rgba(56, 189, 248, 0.4)',
   },
   {
     key: 'purple',
-    label: '紫',
+    label: 'Purple',
     fg: 'var(--color-anno-purple)',
     bg: 'rgba(168, 85, 247, 0.35)',
   },

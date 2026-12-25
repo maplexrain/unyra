@@ -85,7 +85,7 @@ export function ImageThumb({
       <button
         type="button"
         onClick={onRemove}
-        title={t('移除这张图')}
+        title={t('Remove this image')}
         className="absolute right-0.5 top-0.5 flex h-4 w-4 items-center justify-center rounded-full bg-ink/70 text-paper opacity-0 transition group-hover:opacity-100 hover:bg-seal"
       >
         <X size={10} />
@@ -104,9 +104,9 @@ export function ImageThumb({
  */
 export function FileChip({ file, onRemove }: { file: PendingFile; onRemove: () => void }) {
   const note = file.binary
-    ? t('{0} · 二进制', formatBytes(file.bytes))
+    ? t('{0} · binary', formatBytes(file.bytes))
     : file.truncated
-      ? t('已截断 · 约 {0} 字节', file.bytes.toLocaleString())
+      ? t('Truncated · about {0} bytes', file.bytes.toLocaleString())
       : formatBytes(file.bytes)
   return (
     <div
@@ -120,7 +120,7 @@ export function FileChip({ file, onRemove }: { file: PendingFile; onRemove: () =
       </span>
       <button
         type="button"
-        title={t('移除')}
+        title={t('Remove')}
         onClick={onRemove}
         className="flex h-5 w-5 shrink-0 items-center justify-center rounded text-ink-faint opacity-0 transition hover:bg-line/70 hover:text-ink group-hover:opacity-100"
       >
@@ -154,9 +154,9 @@ export function BubbleImage({ image, onOpen }: { image: MessageImage; onOpen: ()
  */
 export function BubbleFile({ file, onOpen }: { file: MessageFile; onOpen: () => void }) {
   const note = file.binary
-    ? t('{0} · 二进制', formatBytes(file.bytes))
+    ? t('{0} · binary', formatBytes(file.bytes))
     : file.chars
-      ? `${formatBytes(file.bytes)} · ${t('共 {0} 字', file.chars.toLocaleString())}`
+      ? `${formatBytes(file.bytes)} · ${t('{0} chars total', file.chars.toLocaleString())}`
       : formatBytes(file.bytes)
 
   return (
@@ -165,8 +165,8 @@ export function BubbleFile({ file, onOpen }: { file: MessageFile; onOpen: () => 
       onClick={onOpen}
       title={
         file.path
-          ? t('点击在标签页中打开本地文件：\n{0}', file.path)
-          : t('点击在标签页中打开「{0}」', file.name)
+          ? t('Click to open local file in a tab:\n{0}', file.path)
+          : t('Click to open "{0}" in a tab', file.name)
       }
       className="group/file flex max-w-[280px] items-center gap-2.5 rounded-xl border border-line bg-card/85 px-3 py-2 text-left transition-all hover:border-seal/45 hover:bg-card active:scale-[0.98]"
     >
@@ -179,7 +179,7 @@ export function BubbleFile({ file, onOpen }: { file: MessageFile; onOpen: () => 
         </div>
         <div className="truncate text-[10.5px] text-ink-faint">
           {note}
-          {file.truncated ? t('（已截断）') : ''}
+          {file.truncated ? t('(truncated)') : ''}
         </div>
       </div>
       <ExternalLink
@@ -250,7 +250,7 @@ function LightboxFrame({
           {width && height ? `${width}×${height} · ` : ''}
           {formatBytes(bytes)}
         </span>
-        <span className="text-ink-faint">{t('点击任意处关闭')}</span>
+        <span className="text-ink-faint">{t('Click anywhere to close')}</span>
       </div>
     </div>
   )

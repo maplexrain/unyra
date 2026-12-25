@@ -246,11 +246,11 @@ describe('browserRuntimeScript：页面内运行时深度穿透与动作仿真',
   it('错误返回健全且区分选择器未匹配与节点脱离 DOM', async () => {
     const selectorFail = (window as any).__agentInspect('.not-found-class')
     expect(selectorFail.ok).toBe(false)
-    expect(selectorFail.error).toContain('选择器未匹配到任何节点')
+    expect(selectorFail.error).toContain('Selector did not match any node')
 
     const idFail = (window as any).__agentInspect(88888)
     expect(idFail.ok).toBe(false)
-    expect(idFail.error).toContain('未找到节点编号 [88888]')
+    expect(idFail.error).toContain('Node ID [88888] not found')
   })
 
   it('DOM 元素转图片：消除浮动遮罩、解除长文章限高折叠，并在清理后恢复 DOM', async () => {

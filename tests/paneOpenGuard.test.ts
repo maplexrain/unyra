@@ -8,7 +8,7 @@
 import { describe, expect, it } from 'vitest'
 import type { DocWorkspace } from '../src/learn/groups'
 import type { LearnTab, TabRef } from '../src/learn/types'
-import { paneOpenTarget, wantsPaneByKind } from '../src/components/learn/workspace/paneOpenGuard'
+import { paneOpenTarget } from '../src/components/learn/workspace/paneOpenGuard'
 
 function tab(ref: TabRef, at = 1): LearnTab {
   const id =
@@ -16,11 +16,9 @@ function tab(ref: TabRef, at = 1): LearnTab {
       ? 'team:' + (ref.goalId ?? 'public')
       : ref.kind === 'settings'
         ? 'set:settings'
-        : ref.kind === 'agentProfile'
-          ? 'ap:' + ('agentId' in ref ? ref.agentId : 'a1')
-          : ref.kind === 'note'
-            ? 't:' + ('nodeId' in ref ? ref.nodeId : '')
-            : 'l:' + ('path' in ref ? ref.path : 'x')
+        : ref.kind === 'note'
+          ? 't:' + ('nodeId' in ref ? ref.nodeId : '')
+          : 'l:' + ('path' in ref ? ref.path : 'x')
   return { id, ref, ts: at, activity: false } as unknown as LearnTab
 }
 
@@ -46,16 +44,6 @@ describe('paneOpenTarget', () => {
 
   it('副栏没开：普通开页签保持原样（顶栏形态照旧激活新页签）', () => {
     expect(paneOpenTarget(docs('team'), { kind: 'local', path: 'b.md' } as TabRef, false)).toBeNull()
-  })
-
-  it('单智能体设置页天生该进副栏：副栏没开也自动拉开', () => {
-    const profile = { kind: 'agentProfile', agentId: 'a1' } as unknown as TabRef
-    expect(paneOpenTarget(docs('team'), profile, false)).toEqual({
-      groupId: 'g1',
-      chatTabId: 'team:g1',
-    })
-    expect(wantsPaneByKind(profile)).toBe(true)
-    expect(wantsPaneByKind({ kind: 'local', path: 'a.md' } as TabRef)).toBe(false)
   })
 
   it('设置页 / 聊天页 / 知识库：直通，不守栏（全局应用页本来就该顶掉副栏）', () => {

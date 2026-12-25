@@ -23,7 +23,7 @@ export function isSafeAgentBrowserScope(agentId: string): boolean {
 /** agent id → its dedicated persistent partition; invalid ids throw instead of falling back to the user partition. */
 export function agentWebPartition(agentId: string): string {
   if (!isSafeAgentBrowserScope(agentId)) {
-    throw new Error('智能体 id 不合法，不能建立专属浏览器作用域：' + agentId)
+    throw new Error('Invalid agent id; a dedicated browser scope cannot be established: ' + agentId)
   }
   return AGENT_WEB_PARTITION_PREFIX + agentId
 }

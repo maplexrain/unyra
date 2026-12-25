@@ -85,8 +85,8 @@ function topLevelEntry(names: readonly string[]): ApiEntry {
   return {
     key: 'core',
     name: 'api',
-    label: '顶层函数',
-    summary: '不挂组名，直接写在 api 上（help / see / ask / compact / fetch 等）。',
+    label: 'Top-level functions',
+    summary: 'Top-level helpers on api (help / see / ask / compact / fetch, etc.) without a group prefix.',
     methods,
   }
 }
@@ -153,7 +153,7 @@ function MethodDetail({ method }: { method: MethodEntry }) {
   const doc = method.doc
   return (
     <div data-api-method-detail className="mt-1.5 flex flex-col gap-2 rounded-md border border-seal/20 bg-seal/[0.035] p-2.5">
-      <CodeSnippet code={method.signature} label={t('签名')} />
+      <CodeSnippet code={method.signature} label={t('Signature')} />
       <p className="whitespace-pre-wrap text-[11.5px] leading-relaxed text-ink">{doc.usage}</p>
       {doc.trap ? (
         <div className="rounded-md border border-warn/25 bg-warn/[0.05] px-2.5 py-1.5 text-[11px] leading-relaxed text-warn">
@@ -164,21 +164,21 @@ function MethodDetail({ method }: { method: MethodEntry }) {
         <div className="grid gap-2 md:grid-cols-2">
           {doc.params ? (
             <div className="rounded-md border border-line/60 bg-paper-deep/30 px-2.5 py-1.5">
-              <div className="text-[10.5px] font-semibold text-ink-faint">{t('参数')}</div>
+              <div className="text-[10.5px] font-semibold text-ink-faint">{t('Parameters')}</div>
               <div className="mt-0.5 whitespace-pre-wrap text-[11px] leading-relaxed text-ink-soft">{doc.params}</div>
             </div>
           ) : null}
           {doc.returns ? (
             <div className="rounded-md border border-line/60 bg-paper-deep/30 px-2.5 py-1.5">
-              <div className="text-[10.5px] font-semibold text-ink-faint">{t('返回结构')}</div>
+              <div className="text-[10.5px] font-semibold text-ink-faint">{t('Returns')}</div>
               <div className="mt-0.5 whitespace-pre-wrap text-[11px] leading-relaxed text-ink-soft">{doc.returns}</div>
             </div>
           ) : null}
         </div>
       ) : null}
-      <CodeSnippet code={doc.example} label={t('示例')} />
+      <CodeSnippet code={doc.example} label={t('Example')} />
       {(doc.examples ?? []).map((example, index) => (
-        <CodeSnippet key={index} code={example} label={t('示例 {0}', String(index + 2))} />
+        <CodeSnippet key={index} code={example} label={t('Example {0}', String(index + 2))} />
       ))}
     </div>
   )
@@ -257,7 +257,7 @@ export function ExecuteApiTab({
             {t('Execute API')}
           </h2>
           <p className="mt-1 text-[11px] leading-relaxed text-ink-faint">
-            {t('按 role / work 两层查看这位 Agent 的执行面。点 api 展开方法，点方法查看签名与说明。')}
+            {t('View this agent\'s execution surface by role / work layer. Click an API to expand methods; click a method for its signature and notes.')}
           </p>
         </div>
         <div className="ml-auto flex shrink-0 rounded-lg border border-line/70 bg-paper-deep/40 p-0.5" role="tablist">
@@ -275,7 +275,7 @@ export function ExecuteApiTab({
               }`}
             >
               <Layers size={11} />
-              {item === 'role' ? t('role 层') : t('work 层')}
+              {item === 'role' ? t('role layer') : t('work layer')}
             </button>
           ))}
         </div>
@@ -284,8 +284,8 @@ export function ExecuteApiTab({
       <div className="flex flex-wrap items-center gap-2">
         <div className="min-w-0 flex-1 rounded-lg border border-line/60 bg-paper-deep/25 px-3 py-2 text-[11px] leading-relaxed text-ink-soft">
           {layer === 'role'
-            ? t('role 面由架构固定：对外沟通、调度、记忆与固定联网；领域执行能力在 work 层。api.node 只开放只读 list / get / search。')
-            : t('work 没有人格、不共享 role 对话；由 role 用 work.create / work.send 派出。这里只列它能拿到的执行面。')}
+            ? t('The role surface is fixed by architecture: communication, dispatch, memory, and fixed web access; domain execution lives in the work layer. api.node exposes only read-only list / get / search.')
+            : t('Work has no persona and does not share the role conversation; it is dispatched by role via work.create / work.send. Only its execution surface is shown here.')}
         </div>
         {onChange && (
           <button
@@ -296,7 +296,7 @@ export function ExecuteApiTab({
             className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-line bg-card px-2.5 py-1.5 text-[11.5px] text-ink-soft transition hover:border-line-strong hover:text-ink disabled:cursor-not-allowed disabled:opacity-45"
           >
             <Plus size={11} />
-            {t('添加 API')}
+            {t('Add API')}
           </button>
         )}
       </div>
@@ -304,10 +304,10 @@ export function ExecuteApiTab({
       {pickerOpen && (
         <div data-api-picker className="rounded-lg border border-seal/25 bg-seal/[0.025] p-2.5">
           <p className="mb-2 text-[11px] text-ink-faint">
-            {t('选择已全局注册、但不在 {0} 层固有面上的 API 组；添加后整组方法对本 Agent 放行。', layer === 'role' ? 'role' : 'work')}
+            {t('Select a globally registered API group not built into the {0} layer; adding it allows all methods for this agent.', layer === 'role' ? 'role' : 'work')}
           </p>
           {candidates.length === 0 ? (
-            <p className="text-[11px] text-ink-faint">{t('当前层已经没有可添加的 API 组。')}</p>
+            <p className="text-[11px] text-ink-faint">{t('No more API groups can be added to this layer.')}</p>
           ) : (
             <ul className="flex max-h-56 flex-col gap-1 overflow-auto pr-1">
               {candidates.map((group) => (
@@ -323,7 +323,7 @@ export function ExecuteApiTab({
                       <span className="block truncate text-[10.5px] text-ink-faint">{group.intro}</span>
                     </span>
                     <span className="shrink-0 text-[10px] tabular-nums text-ink-faint">
-                      {t('{0} 个方法', String(group.apis.length))}
+                      {t('{0} methods', String(group.apis.length))}
                     </span>
                   </button>
                 </li>
@@ -362,11 +362,11 @@ export function ExecuteApiTab({
                       <span className="text-[11.5px] font-medium text-ink-strong">{t(entry.label)}</span>
                       {entry.extra && (
                         <span className="rounded bg-emerald-500/10 px-1.5 py-px text-[10px] font-medium text-emerald-600 dark:text-emerald-400">
-                          {t('追加')}
+                          {t('Add')}
                         </span>
                       )}
                       <span className="rounded bg-line/55 px-1.5 py-px text-[10px] tabular-nums text-ink-faint">
-                        {t('{0} 个方法', String(entry.methods.length))}
+                        {t('{0} methods', String(entry.methods.length))}
                       </span>
                     </div>
                     <p className="mt-0.5 truncate text-[10.5px] text-ink-faint">{t(entry.summary)}</p>
@@ -375,7 +375,7 @@ export function ExecuteApiTab({
                 {entry.extra && onChange && (
                   <button
                     type="button"
-                    title={t('移除此追加 API')}
+                    title={t('Remove this added API')}
                     onClick={() => removeGroup(entry.key)}
                     className="mr-2 mt-2 flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-ink-faint transition hover:bg-warn/10 hover:text-warn"
                   >
@@ -413,7 +413,7 @@ export function ExecuteApiTab({
                   </ul>
                 ) : (
                   <div className="border-t border-line/50 px-3 py-2 text-[11px] text-ink-faint">
-                    {t('这个 api 在当前层没有放行的方法。')}
+                    {t('This API has no allowed methods in this layer.')}
                   </div>
                 )
               ) : null}
@@ -422,7 +422,7 @@ export function ExecuteApiTab({
         })}
       </div>
 
-      {entries.length === 0 ? <EmptyHint>{t('当前层没有可展示的 api。')}</EmptyHint> : null}
+      {entries.length === 0 ? <EmptyHint>{t('No APIs to show in this layer.')}</EmptyHint> : null}
     </section>
   )
 }

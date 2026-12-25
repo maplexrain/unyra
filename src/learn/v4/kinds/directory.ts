@@ -47,7 +47,7 @@ function toData(raw: unknown, prev: ProjectData | null): ProjectData {
 
 export const directoryKind: NodeKindSpec<'directory'> = {
   kind: 'directory',
-  label: '目录',
+  label: 'Directory',
 
   createData(input) {
     const src = isRecord(input) ? input : {}
@@ -106,10 +106,10 @@ export const directoryKind: NodeKindSpec<'directory'> = {
         title: node.title,
         subtitle: path
           ? t(
-              node.data.pathKind === 'relative' ? '相对 · {0}' : '绝对 · {0}',
+              node.data.pathKind === 'relative' ? 'Relative · {0}' : 'Absolute · {0}',
               clip(path, 42),
             )
-          : t('声明一条真实路径，把一个目录交给 agent'),
+          : t('Declare a real path and hand a directory to the agent'),
         ...(path ? {} : { blank: true }),
         project: { path, pathKind: node.data.pathKind, resolved, ...(node.data.pathBound === true ? { pathBound: true } : {}) },
       }

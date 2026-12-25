@@ -27,9 +27,9 @@ export type InputModality = 'text' | 'image' | 'audio'
 export const ALL_MODALITIES: InputModality[] = ['text', 'image', 'audio']
 
 export const MODALITY_LABEL: Record<InputModality, string> = {
-  text: '文本',
-  image: '图像',
-  audio: '音频',
+  text: 'Text input',
+  image: 'Image input',
+  audio: 'Audio',
 }
 
 /**
@@ -225,18 +225,18 @@ const keyField = (patch: Partial<PresetField> = {}): PresetField => ({
  * Address and endpoint are decided by the preset; picking a preset means no address to fill.
  */
 const presetForm = (opts: { keyHint?: string; extra?: PresetField[] } = {}): PresetField[] => [
-  keyField({ hint: opts.keyHint ?? '仅保存在本机，请求由主进程直发该服务。' }),
+  keyField({ hint: opts.keyHint ?? 'Stored on this machine only; requests go straight to the service from the main process.' }),
   ...(opts.extra ?? []),
 ]
 
 /** Shared 'extra request headers' field for custom providers */
 const extraHeadersField = (): PresetField => ({
   key: 'extraHeaders',
-  label: '额外请求头',
+  label: 'Extra request headers',
   kind: 'textarea',
   optional: true,
   placeholder: '{ "HTTP-Referer": "https://my-app.local" }',
-  hint: '选填，JSON 对象。部分网关要求 App 标识或版本号。',
+  hint: 'Optional, a JSON object. Some gateways require an app identifier or version number.',
 })
 
 /**
@@ -302,8 +302,8 @@ const known = (
 export const PROVIDERS: ProviderPreset[] = [
   {
     id: 'deepseek',
-    label: 'DeepSeek 官方',
-    note: '中文与推理能力强，支持工具调用。',
+    label: 'DeepSeek Official',
+    note: 'Strong Chinese and reasoning; supports tool calls.',
     baseUrl: 'https://api.deepseek.com',
     knownModels: [
       known('deepseek-flash', 1_000_000, true, 'DeepSeek Flash'),
@@ -322,13 +322,13 @@ export const PROVIDERS: ProviderPreset[] = [
     authHint: 'Authorization: Bearer <Key>',
     form: presetForm({
       extra: [extraHeadersField()],
-      keyHint: '到 platform.deepseek.com 创建；仅保存在本机。',
+      keyHint: 'Create at platform.deepseek.com; stored on this machine only.',
     }),
   },
   {
     id: 'moonshot',
-    label: '月之暗面 Kimi',
-    note: '长上下文见长，Kimi K2 系列支持工具调用。',
+    label: 'Moonshot Kimi',
+    note: 'Known for long context; the Kimi K2 series supports tool calls.',
     baseUrl: 'https://api.moonshot.cn/v1',
     knownModels: [
       known('kimi-k2.5', 256_000, true, 'Kimi K2.5'),
@@ -345,8 +345,8 @@ export const PROVIDERS: ProviderPreset[] = [
   },
   {
     id: 'zhipu',
-    label: '智谱 GLM',
-    note: 'GLM 系列，工具调用稳定，国内直连。',
+    label: 'Zhipu GLM',
+    note: 'GLM series; stable tool calls, direct connection within China.',
     baseUrl: 'https://open.bigmodel.cn/api/paas/v4',
     knownModels: [
       known('glm-4-plus', 128_000, false, 'GLM-4 Plus'),
@@ -363,8 +363,8 @@ export const PROVIDERS: ProviderPreset[] = [
   },
   {
     id: 'dashscope',
-    label: '阿里云百炼（通义千问）',
-    note: '百炼平台的 OpenAI 兼容模式，Qwen 系列支持工具调用。',
+    label: 'Alibaba Bailian (Qwen)',
+    note: 'The OpenAI-compatible mode of the Bailian platform; the Qwen series supports tool calls.',
     baseUrl: 'https://dashscope.aliyuncs.com/compatible-mode/v1',
     knownModels: [
       known('qwen-plus', 1_000_000, false, 'Qwen Plus'),
@@ -383,8 +383,8 @@ export const PROVIDERS: ProviderPreset[] = [
   },
   {
     id: 'volcengine',
-    label: '火山方舟（豆包）',
-    note: '字节跳动方舟平台，支持推理接入点与常用大模型。',
+    label: 'Volcengine Ark (Doubao)',
+    note: 'ByteDance Ark platform; supports inference endpoints and common LLMs.',
     baseUrl: 'https://ark.cn-beijing.volces.com/api/v3',
     knownModels: [
       known('doubao-1.5-pro-256k', 256_000, false, 'Doubao 1.5 Pro 256K'),
@@ -401,8 +401,8 @@ export const PROVIDERS: ProviderPreset[] = [
   },
   {
     id: 'siliconflow',
-    label: '硅基流动 SiliconFlow',
-    note: '托管多家开源大模型的聚合平台，性价比高。',
+    label: 'SiliconFlow',
+    note: 'Aggregator hosting many open-source models; good value.',
     baseUrl: 'https://api.siliconflow.cn/v1',
     knownModels: [
       known('deepseek-ai/DeepSeek-V3', 128_000, false, 'DeepSeek V3'),
@@ -421,7 +421,7 @@ export const PROVIDERS: ProviderPreset[] = [
   {
     id: 'openrouter',
     label: 'OpenRouter',
-    note: '聚合网关，一个 Key 调用全球主流模型；模型名形如 vendor/model。',
+    note: 'Aggregate gateway: one Key calls mainstream global models; model names look like vendor/model.',
     baseUrl: 'https://openrouter.ai/api/v1',
     knownModels: [
       known('deepseek/deepseek-chat', 128_000, false, 'DeepSeek Chat'),
@@ -439,23 +439,23 @@ export const PROVIDERS: ProviderPreset[] = [
     chatPath: '/chat/completions',
     authHint: 'Authorization: Bearer <Key>',
     form: presetForm({
-      keyHint: 'OpenRouter 用它做应用归因时可另填请求头，选填。',
+      keyHint: 'OpenRouter can take extra headers for app attribution; optional.',
       extra: [
         {
           key: 'extraHeaders',
-          label: '应用标识请求头',
+          label: 'App identification header',
           kind: 'textarea',
           optional: true,
-          placeholder: '{\n  "HTTP-Referer": "https://my-app.local",\n  "X-Title": "归一"\n}',
-          hint: '选填，JSON 对象。',
+          placeholder: '{\n  "HTTP-Referer": "https://my-app.local",\n  "X-Title": "Unyra"\n}',
+          hint: 'Optional, a JSON object.',
         },
       ],
     }),
   },
   {
     id: 'openai',
-    label: 'OpenAI 官方',
-    note: 'GPT-4o、o1、o3 等官方模型，新版推理模型走 max_completion_tokens。',
+    label: 'OpenAI Official',
+    note: 'Official models such as GPT-4o, o1, and o3; newer reasoning models use max_completion_tokens.',
     baseUrl: 'https://api.openai.com/v1',
     knownModels: [
       known('gpt-4o', 128_000, true, 'GPT-4o'),
@@ -475,11 +475,11 @@ export const PROVIDERS: ProviderPreset[] = [
       extra: [
         {
           key: 'extraHeaders',
-          label: '组织 / 项目请求头',
+          label: 'Organization / project header',
           kind: 'textarea',
           optional: true,
           placeholder: '{\n  "OpenAI-Organization": "org-xxxx",\n  "OpenAI-Project": "proj_xxxx"\n}',
-          hint: '选填。属于组织或多项目时用来指定归属；JSON 对象。',
+          hint: 'Optional. Set when belonging to an organization or multiple projects; a JSON object.',
         },
       ],
     }),
@@ -487,7 +487,7 @@ export const PROVIDERS: ProviderPreset[] = [
   {
     id: 'anthropic',
     label: 'Anthropic Claude',
-    note: 'Claude 系列模型官方 API，长文本与代码推理能力强。',
+    note: 'Official API for Claude models; strong in long text and code reasoning.',
     baseUrl: 'https://api.anthropic.com',
     knownModels: [
       known('claude-3-7-sonnet-20250219', 200_000, true, 'Claude 3.7 Sonnet'),
@@ -501,13 +501,13 @@ export const PROVIDERS: ProviderPreset[] = [
     chatPath: '/v1/messages',
     authHint: 'x-api-key: <Key> + anthropic-version: 2023-06-01',
     form: presetForm({
-      keyHint: '到 console.anthropic.com 申请；仅保存在本机。',
+      keyHint: 'Apply at console.anthropic.com; stored on this machine only.',
     }),
   },
   {
     id: 'gemini',
     label: 'Google Gemini',
-    note: 'Gemini 系列模型，走 Gemini 的 OpenAI 兼容端点。',
+    note: 'Gemini models via Gemini\'s OpenAI-compatible endpoint.',
     baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai',
     knownModels: [
       known('gemini-2.5-pro', 1_000_000, true, 'Gemini 2.5 Pro'),
@@ -520,13 +520,13 @@ export const PROVIDERS: ProviderPreset[] = [
     effortMap: { none: 'omit' },
     consoleUrl: 'https://aistudio.google.com/apikey',
     chatPath: '/chat/completions',
-    authHint: 'Authorization: Bearer <Key>（Google AI Studio 的 Key）',
+    authHint: 'Authorization: Bearer <Key> (the Google AI Studio Key)',
     form: presetForm(),
   },
   {
     id: 'xai',
     label: 'xAI Grok',
-    note: 'xAI Grok 系列，OpenAI 兼容协议。',
+    note: 'xAI Grok series; OpenAI-compatible protocol.',
     baseUrl: 'https://api.x.ai/v1',
     knownModels: [
       known('grok-2-1212', 128_000, false, 'Grok 2'),
@@ -542,8 +542,8 @@ export const PROVIDERS: ProviderPreset[] = [
   },
   {
     id: 'ollama',
-    label: 'Ollama 本地模型',
-    note: '本地离线运行的开源模型服务，默认端口 11434。',
+    label: 'Ollama local models',
+    note: 'Local offline open-source model service; default port 11434.',
     baseUrl: 'http://localhost:11434/v1',
     knownModels: [
       known('qwen2.5:latest', 32_000, false, 'Qwen 2.5'),
@@ -555,15 +555,15 @@ export const PROVIDERS: ProviderPreset[] = [
     quirks: { thinkingStyle: 'think', thinkParam: true, omitReasoningEffort: true },
     effortMap: { none: 'omit' },
     chatPath: '/chat/completions',
-    authHint: '本地通常无需 API Key（留空即可）',
+    authHint: 'Usually no API Key needed locally (leave empty)',
     form: presetForm({
-      keyHint: '本地运行默认留空；若配置了反代鉴权则在此填写。',
+      keyHint: 'Leave empty by default for local runs; fill in if reverse-proxy auth is configured.',
     }),
   },
   {
     id: 'commandcode',
-    label: 'Command Code Go 套餐',
-    note: 'Go 订阅专用：官方限制第三方接入，Go 套餐调标准端点会返回 403，必须走 CLI 私有网关。',
+    label: 'Command Code Go plan',
+    note: 'For Go subscriptions only: third-party access is restricted and standard endpoints return 403 for Go plans, so the CLI private gateway is required.',
     baseUrl: COMMANDCODE_BASE_URL,
     knownModels: [
       known('deepseek/deepseek-v4.1-flash', 1_000_000, true, 'DeepSeek V4.1 Flash'),
@@ -576,19 +576,19 @@ export const PROVIDERS: ProviderPreset[] = [
     protocol: 'commandcode',
     modelsPath: COMMANDCODE_MODELS_PATH,
     maxTokens: 64_000,
-    setupHint: 'Go 套餐用官方 CLI 登录后得到的 Key（形如 user_…）。',
+    setupHint: 'The Key from signing in with the official CLI on a Go plan (looks like user_...).',
     chatPath: '/alpha/generate',
-    authHint: '请求由主进程按 CLI 指纹发出（含 x-command-code-version）',
+    authHint: 'Requests are sent by the main process with the CLI fingerprint (including x-command-code-version)',
     form: presetForm({
-      keyHint: 'Go 套餐的 Key 形如 user_…，由官方 CLI 登录后取得。',
+      keyHint: 'A Go plan Key looks like user_... and comes from signing in with the official CLI.',
       extra: [
         {
           key: 'maxTokens',
-          label: '单轮输出上限',
+          label: 'Max output per turn',
           kind: 'number',
           optional: true,
           placeholder: '64000',
-          hint: '网关硬上限是 64000，超过会被拒。留空即用 64000。',
+          hint: 'The gateway hard limit is 64000; more is rejected. Leave empty to use 64000.',
         },
       ],
     }),

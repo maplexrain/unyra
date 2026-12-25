@@ -6,6 +6,7 @@
  */
 
 import { sanitizeHtml } from '../sanitize'
+import { t } from '../../i18n'
 import { convertTypstMathToLatex, escapeHtml, renderTypstMath } from './math'
 import { findMatchingBracket } from './scanner'
 import { renderTypstFunction } from './functions'
@@ -67,7 +68,7 @@ export function renderInlineTypst(text: string): string {
 /** Main render entry: convert Typst source text to publication-grade layout HTML */
 export function renderTypst(source: string): string {
   if (!source || !source.trim()) {
-    return '<div class="typst-empty text-ink-faint text-[12px] italic p-4 text-center">空文档</div>'
+    return '<div class="typst-empty text-ink-faint text-[12px] italic p-4 text-center">' + t('Empty document') + '</div>'
   }
 
   const codeSlots: string[] = []

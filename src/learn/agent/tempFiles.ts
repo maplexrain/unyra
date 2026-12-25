@@ -142,7 +142,7 @@ async function writeTempBytes(
   const storedName = uniqueTempName(cleanName)
   const rel = `${goalFilesDir(goalId)}/${TEMP_DIR}/${storedName}`
   const ok = await writeUserBinary(rel, bytesToDataUrl(bytes, cleanMime))
-  if (!ok) return { ok: false, error: `无法保存附件：${cleanName}` }
+  if (!ok) return { ok: false, error: `Could not save attachment: ${cleanName}` }
   const measured = dims?.width && dims?.height ? dims : await imageDimensions(bytes, cleanMime)
   return {
     ok: true,
@@ -193,10 +193,10 @@ export async function saveUploadToTemp(
   try {
     bytes = base64ToBytes(raw)
   } catch {
-    return { error: `附件数据无效：${item.name}` }
+    return { error: `Invalid attachment data: ${item.name}` }
   }
-  if (!bytes.length) return { error: `附件为空：${item.name}` }
-  if (bytes.length > 32 * 1024 * 1024) return { error: `附件超过 32MB：${item.name}` }
+  if (!bytes.length) return { error: `Attachment is empty: ${item.name}` }
+  if (bytes.length > 32 * 1024 * 1024) return { error: `Attachment exceeds 32MB: ${item.name}` }
   const mime = item.mime.trim() || mimeFromName(item.name)
   const saved = await writeTempBytes(goalId, item.name, mime, bytes)
   if (!saved.ok) return { error: saved.error }
@@ -257,7 +257,7 @@ export async function savePendingToTemp(
       }
       const bytes = await bytesOfPendingFile(p)
       if (!bytes) {
-        error = `无法读取附件：${p.name}`
+        error = `Could not read attachment: ${p.name}`
         continue
       }
       const mime = p.blob?.type || mimeFromName(p.name)

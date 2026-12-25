@@ -3,7 +3,7 @@ name: Generate File Content
 description: "Generate content for an empty file node from its registered
   content-generation spec: follow the content-generation skill, write back to
   the same file, validate, then deliver."
-aliases: file-content, content generation, 生成文件内容, 文件内容生成
+aliases: file-content, content generation
 ---
 
 # Generate File Content

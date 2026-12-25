@@ -136,8 +136,8 @@ export function CanvasFlagButton({ flag, containerRef, toWorld, onPlace, onJump,
         type="button"
         data-canvas-flag-button="true"
         data-has-flag={flag ? 'true' : 'false'}
-        title={flag ? t('点击跳转到红旗位置') : t('按住红旗拖到画布上放置')}
-        aria-label={flag ? t('跳转到红旗') : t('放置定位红旗')}
+        title={flag ? t('Click to jump to flag') : t('Drag the flag onto the canvas to place it')}
+        aria-label={flag ? t('Jump to flag') : t('Place bookmark flag')}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={(event) => endDrag(event, false)}
@@ -153,7 +153,7 @@ export function CanvasFlagButton({ flag, containerRef, toWorld, onPlace, onJump,
         <button
           type="button"
           data-canvas-flag-recall="true"
-          title={t('召回红旗')}
+          title={t('Recall flag')}
           onPointerDown={stop}
           onClick={(event) => {
             event.stopPropagation()
@@ -162,7 +162,7 @@ export function CanvasFlagButton({ flag, containerRef, toWorld, onPlace, onJump,
           className="flex h-7 cursor-pointer items-center gap-1 rounded-full border border-line/60 bg-card/90 px-2.5 text-[11px] text-ink-soft shadow-sm backdrop-blur transition hover:border-line-strong hover:text-ink"
         >
           <Undo2 size={11} />
-          {t('召回')}
+          {t('Recall')}
         </button>
       )}
       {ghost &&
@@ -277,7 +277,7 @@ export function CanvasFlagMarker({ flag, toWorld, onChange }: FlagMarkerProps) {
     <div
       data-canvas-flag="true"
       data-picked={picked ? 'true' : 'false'}
-      title={t('拖动红旗可以改位置')}
+      title={t('Drag the flag to move it')}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
       onPointerUp={(event) => endDrag(event, false)}

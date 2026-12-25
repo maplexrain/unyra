@@ -21,6 +21,7 @@ import { GlossPanel, type GlossMarkerRect } from '../note/GlossPanel'
 import UnderstandChatPanel from '../understand/UnderstandChatPanel'
 import { pdfAsAnnotation, pdfGlossList, pdfGlossPatch, type PdfAnnotation } from './pdfAnnotations'
 import { annotationHighlightOf, withAnnotationHighlight } from '../../../learn/annotationHighlight'
+import { t } from '../../../i18n'
 
 interface Options {
   name: string
@@ -72,7 +73,7 @@ export function usePdfGlossPanel({ name, annotations, setAnnotations }: Options)
     (pageNum: number): UnderstandTabContext => ({
       kind: 'pdf',
       title: name,
-      detail: `第 ${pageNum} 页`,
+      detail: t('Page {0}', pageNum),
     }),
     [name],
   )

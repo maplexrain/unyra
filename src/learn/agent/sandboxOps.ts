@@ -14,12 +14,17 @@ import { createAgentOps, type AgentOps } from '../agentOps'
 import { examsOfNode } from '../v4/view'
 import type { LearnStore } from '../types'
 import { fetchForAgent, searchForAgent } from '../webSearch'
+import { createWebImageOps } from '../webImages'
 import { relayBookOf, withRelayBook } from '../../lib/relayStore'
 import type { RelayActor } from '../types'
 import { activeProfile, activeUser, updateUser } from '../../user/store'
 import { patchFromAnswers } from '../../user/fields'
+import { saveAvatarBytes } from '../../user/avatar'
+import { readUserBinary } from '../../lib/storage'
+import { native } from '../../lib/native'
 import { createSeeOps } from '../see'
 import type { PathListContext } from '../../agent/sandbox/pathRegistry'
+import { isAbsolutePath, resolveAliasUserRel } from '../pathAliases'
 
 export interface AgentRunTarget {
   /** Goal the context belongs to: one conversation per goal, shared by all nodes under it */
@@ -152,11 +157,31 @@ export function learnSandboxOps(deps: {
         const next = uid ? await updateUser(uid, patch) : null
         return next?.profile ?? null
       },
+      // Avatar source read: absolute paths go through the external-files channel; @-aliases resolve to
+      // a user-relative data-root path first. Failures fall back to null (the ops layer reports the reason).
+      readAvatarSource: async (ref) => {
+        try {
+          if (isAbsolutePath(ref)) {
+            const res = await native().local.readBytes(ref)
+            return res.ok ? res.dataUrl : null
+          }
+          const rel = resolveAliasUserRel(ref, { goalId: deps.goalId() })
+          return rel ? await readUserBinary(rel) : null
+        } catch {
+          return null
+        }
+      },
+      saveAvatar: (input) => saveAvatarBytes(input),
     },
     /**
      * Web search and page fetch: based on the DeepSeek official Search API and Fetch API.
+     * `images` is the picture-hunting entry (search / page → downloaded goal resources).
      */
-    web: { fetch: fetchForAgent, search: searchForAgent },
+    web: {
+      fetch: fetchForAgent,
+      search: searchForAgent,
+      images: createWebImageOps({ getLatest: deps.getLatest, set: deps.set, goalId: deps.goalId }),
+    },
     /**
      * Image viewing (top-level api.see): transfer the image address / base64 the model passes into
      * the goal asset library and attach it to the next hop. Same store/goalId fresh closure as the

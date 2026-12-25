@@ -57,13 +57,13 @@ export function externalModuleFileName(kind: ExternalModuleKind, id: string): st
 
 function header(kind: ExternalModuleKind): string {
   return `/**
- * 归一 Unyra 外部组件 · ${kind}
+ * Unyra external component · ${kind}
  *
- * 放在用户目录 users/<uid>/doc-design/ 下，应用运行时会动态加载；保存本文件后约 2 秒内热更新。
- * 只改这个文件即可，不需要重新打包应用。文件统一为 .tsx，按 React 组件动态编译。
+ * Saved under users/<uid>/doc-design/; the app loads it dynamically and hot-reloads about 2s after this file is saved.
+ * Edit this file only; no app rebuild is needed. Files are .tsx, compiled dynamically as React components.
  *
- * 约定：export default { kind: '${kind}', ... }
- * 保存失败时看设置 → 设计 里的错误提示，或开发者控制台。
+ * Convention: export default { kind: '${kind}', ... }
+ * If saving fails, check the error hint in Settings → Design, or the developer console.
  */`
 }
 
@@ -82,10 +82,10 @@ export function docComponentTemplate(def: {
 }): string {
   const example =
     def.example?.trim() ||
-    `<${def.tag}>\n  <div #title>${def.name}</div>\n  <div #describe>${t('把这里换成组件要展示的内容。')}</div>\n</${def.tag}>`
+    `<${def.tag}>\n  <div #title>${def.name}</div>\n  <div #describe>${t('Replace this with the content your component should display.')}</div>\n</${def.tag}>`
   const slots = def.slots ?? [
-    { name: 'title', description: t('组件标题') },
-    { name: 'describe', description: t('组件正文（支持内联 Markdown）') },
+    { name: 'title', description: t('Component title') },
+    { name: 'describe', description: t('Component body (supports inline Markdown)') },
   ]
 
   return `${header('doc-component')}
@@ -146,7 +146,7 @@ export function classroomComponentTemplate(def: {
 }): string {
   const example =
     def.example?.trim() ||
-    `<${def.tag} title="${def.name}">${t('把这里换成课堂画面内容。')}</${def.tag}>`
+    `<${def.tag} title="${def.name}">${t('Replace this with the classroom content to display.')}</${def.tag}>`
   const defaultProps = def.defaultProps ?? { title: def.name }
 
   return `${header('classroom-component')}
@@ -206,7 +206,7 @@ export default {
   duration: ${Number(def.duration) || 600},
   easing: ${q(def.easing || 'easeOutCubic')},
   recommendedSfx: ${q(def.recommendedSfx || '')},
-  example: ${multiline(def.example || `<div class="${def.verb}">${t('点「播放」预览这个动效')}</div>`)},
+  example: ${multiline(def.example || `<div class="${def.verb}">${t('Click "Play" to preview this animation')}</div>`)},
   // 直接写 Anime.js 的 keyframes：数值数组 = 起止关键帧
   keyframes: ${indentBlock(keyframes)},
 }
@@ -232,8 +232,8 @@ export default {
   label: ${q(def.label)},
   description: ${q(def.description)},
   category: ${q(def.category || 'feedback')},
-  mood: ${q(def.mood || t('干净'))},
-  use: ${q(def.use || t('按钮点击 / 正确反馈'))},
+  mood: ${q(def.mood || t('Clean'))},
+  use: ${q(def.use || t('Button click / correct feedback'))},
   recommended: ${def.recommended ? 'true' : 'false'},
   defaultDuration: ${Number(def.defaultDuration) || 420},
 

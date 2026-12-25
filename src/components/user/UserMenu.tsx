@@ -51,7 +51,7 @@ export default function UserMenu({
     <div className="no-drag relative shrink-0" {...wrapProps}>
       <button
         type="button"
-        title={user ? t('{0} · 账号', displayName(user.profile)) : t('账号')}
+        title={user ? t('{0} · Account', displayName(user.profile)) : t('Account')}
         {...buttonProps}
         aria-haspopup="menu"
         aria-expanded={open}
@@ -65,7 +65,7 @@ export default function UserMenu({
           </div>
         )}
         <span className="topbar-user-name hidden max-w-[7.5em] truncate text-[12px] font-medium text-ink-strong sm:inline">
-          {user ? displayName(user.profile) : t('账号')}
+          {user ? displayName(user.profile) : t('Account')}
         </span>
       </button>
 
@@ -107,7 +107,7 @@ export default function UserMenu({
                   <span className="flex h-6 w-6 items-center justify-center rounded-md bg-line/40 text-ink-soft">
                     <UserCog size={13} />
                   </span>
-                  <span>{t('用户画像')}</span>
+                  <span>{t('User profile')}</span>
                 </button>
               )}
               <button
@@ -122,7 +122,7 @@ export default function UserMenu({
                 <span className="flex h-6 w-6 items-center justify-center rounded-md bg-line/40 text-ink-soft">
                   <Settings size={13} />
                 </span>
-                <span>{t('设置')}</span>
+                <span>{t('Settings')}</span>
               </button>
               <button
                 type="button"
@@ -136,7 +136,7 @@ export default function UserMenu({
                 <span className="flex h-6 w-6 items-center justify-center rounded-md bg-line/40 text-ink-soft">
                   <ChartColumn size={13} />
                 </span>
-                <span>{t('用量统计')}</span>
+                <span>{t('Usage')}</span>
               </button>
               <button
                 type="button"
@@ -150,7 +150,7 @@ export default function UserMenu({
                 <span className="flex h-6 w-6 items-center justify-center rounded-md bg-line/40 text-ink-soft">
                   <Terminal size={13} />
                 </span>
-                <span>{t('终端控制台')}</span>
+                <span>{t('Terminal console')}</span>
               </button>
 
               <div className="my-1 border-t border-line/40" />
@@ -167,7 +167,7 @@ export default function UserMenu({
                 <span className="flex h-6 w-6 items-center justify-center rounded-md bg-line/30 text-ink-faint">
                   <LogOut size={13} />
                 </span>
-                <span>{t('退出登录')}</span>
+                <span>{t('Sign out')}</span>
               </button>
             </div>
           </div>

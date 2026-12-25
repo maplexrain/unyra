@@ -36,20 +36,20 @@ import { t } from '../../i18n'
 import Switch from '../Switch'
 
 const INTERVAL_OPTIONS = [
-  { label: '15 秒', value: 15 },
-  { label: '30 秒', value: 30 },
-  { label: '1 分钟', value: 60 },
-  { label: '5 分钟', value: 300 },
-  { label: '15 分钟', value: 900 },
-  { label: '30 分钟', value: 1800 },
-  { label: '1 小时', value: 3600 },
+  { label: '15 seconds', value: 15 },
+  { label: '30 seconds', value: 30 },
+  { label: '1 minute', value: 60 },
+  { label: '5 minutes', value: 300 },
+  { label: '15 minutes', value: 900 },
+  { label: '30 minutes', value: 1800 },
+  { label: '1 hour', value: 3600 },
 ]
 
 const FIT_OPTIONS: Array<{ key: BackgroundFit; label: string }> = [
-  { key: 'cover', label: '铺满裁剪' },
-  { key: 'contain', label: '完整包含' },
-  { key: 'center', label: '原始居中' },
-  { key: 'repeat', label: '平铺重复' },
+  { key: 'cover', label: 'Cover (crop)' },
+  { key: 'contain', label: 'Contain' },
+  { key: 'center', label: 'Center' },
+  { key: 'repeat', label: 'Tile' },
 ]
 
 interface Props {
@@ -133,10 +133,10 @@ export function AppearanceBackgroundSection({
                 highlighted ? 'moji-setting-highlight' : ''
               }`}
             >
-              <span className="text-[13px] font-medium text-ink-strong">{t('全局图片背景')}</span>
+              <span className="text-[13px] font-medium text-ink-strong">{t('Global image background')}</span>
               {customBg.enabled && (
                 <span className="rounded-full bg-seal/10 px-2 py-0.5 text-[10px] font-medium text-seal-deep">
-                  {customBg.mode === 'slideshow' ? t('幻灯片模式') : t('单图壁纸')}
+                  {customBg.mode === 'slideshow' ? t('Slideshow mode') : t('Single wallpaper')}
                 </span>
               )}
             </div>
@@ -147,7 +147,7 @@ export function AppearanceBackgroundSection({
             on={customBg.enabled}
             onChange={(enabled) => {
               updateCustomBg({ enabled })
-              onToast(enabled ? t('已启用全局图片背景') : t('已停用全局图片背景'))
+              onToast(enabled ? t('Global image background enabled') : t('Global image background disabled'))
             }}
             label=""
           />
@@ -159,7 +159,7 @@ export function AppearanceBackgroundSection({
           {/* 1. Play mode selector (single wallpaper vs image-group slideshow) */}
           <div className="flex flex-col gap-2">
             <div className="flex items-center justify-between text-[12px] font-medium text-ink-strong">
-              <span>{t('背景显示模式')}</span>
+              <span>{t('Background display mode')}</span>
             </div>
             <div className="grid grid-cols-2 gap-2">
               <button
@@ -172,7 +172,7 @@ export function AppearanceBackgroundSection({
                 }`}
               >
                 <Eye size={13} />
-                <span>{t('单张固定壁纸')}</span>
+                <span>{t('Single fixed wallpaper')}</span>
               </button>
               <button
                 type="button"
@@ -184,7 +184,7 @@ export function AppearanceBackgroundSection({
                 }`}
               >
                 <Play size={13} />
-                <span>{t('图组幻灯片播放')}</span>
+                <span>{t('Slideshow playback')}</span>
               </button>
             </div>
           </div>
@@ -194,7 +194,7 @@ export function AppearanceBackgroundSection({
             {/* UI opacity */}
             <div className="flex flex-col gap-1.5">
               <div className="flex items-center justify-between text-[11.5px]">
-                <span className="text-ink-soft">{t('界面不透明度')}</span>
+                <span className="text-ink-soft">{t('UI opacity')}</span>
                 <span className="font-mono text-[11px] font-medium text-seal">{customBg.uiOpacity ?? 70}%</span>
               </div>
               <input
@@ -211,7 +211,7 @@ export function AppearanceBackgroundSection({
             {/* Background blur */}
             <div className="flex flex-col gap-1.5">
               <div className="flex items-center justify-between text-[11.5px]">
-                <span className="text-ink-soft">{t('背景虚化模糊')}</span>
+                <span className="text-ink-soft">{t('Background blur')}</span>
                 <span className="font-mono text-[11px] font-medium text-seal">{customBg.blur ?? 0}px</span>
               </div>
               <input
@@ -228,7 +228,7 @@ export function AppearanceBackgroundSection({
 
           {/* 3. Fit strategy */}
           <div className="flex flex-col gap-1.5">
-            <span className="text-[11.5px] font-medium text-ink-soft">{t('填充策略')}</span>
+            <span className="text-[11.5px] font-medium text-ink-soft">{t('Fit strategy')}</span>
             <div className="grid grid-cols-4 gap-1.5">
               {FIT_OPTIONS.map((f) => (
                 <button
@@ -251,7 +251,7 @@ export function AppearanceBackgroundSection({
           {customBg.mode === 'slideshow' && (
             <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-seal/20 bg-seal/[0.03] p-2.5">
               <div className="flex items-center gap-2">
-                <span className="text-[11.5px] text-ink-soft">{t('切换间隔')}</span>
+                <span className="text-[11.5px] text-ink-soft">{t('Interval')}</span>
                 <select
                   value={customBg.slideshowInterval || 60}
                   onChange={(e) => updateCustomBg({ slideshowInterval: Number(e.target.value) })}
@@ -266,7 +266,7 @@ export function AppearanceBackgroundSection({
               </div>
 
               <div className="flex items-center gap-1.5">
-                <span className="text-[11.5px] text-ink-soft">{t('播放顺序')}</span>
+                <span className="text-[11.5px] text-ink-soft">{t('Playback order')}</span>
                 <div className="flex rounded-md border border-line bg-card p-0.5">
                   <button
                     type="button"
@@ -277,7 +277,7 @@ export function AppearanceBackgroundSection({
                         : 'text-ink-soft hover:text-ink'
                     }`}
                   >
-                    <span>{t('顺序')}</span>
+                    <span>{t('Sequential')}</span>
                   </button>
                   <button
                     type="button"
@@ -289,7 +289,7 @@ export function AppearanceBackgroundSection({
                     }`}
                   >
                     <Shuffle size={10} />
-                    <span>{t('随机')}</span>
+                    <span>{t('Random')}</span>
                   </button>
                 </div>
               </div>
@@ -324,11 +324,11 @@ export function AppearanceBackgroundSection({
                   <button
                     type="button"
                     onClick={() => onCreatingGroupChange(true)}
-                    title={t('新建图组')}
+                    title={t('New image group')}
                     className="flex items-center gap-1 rounded-lg border border-dashed border-line px-2 py-1 text-[11px] text-ink-soft transition hover:border-seal hover:text-seal"
                   >
                     <Plus size={11} />
-                    <span>{t('新建图组')}</span>
+                    <span>{t('New image group')}</span>
                   </button>
                 ) : (
                   <div className="flex items-center gap-1">
@@ -337,7 +337,7 @@ export function AppearanceBackgroundSection({
                       autoFocus
                       value={newGroupName}
                       onChange={(e) => onNewGroupNameChange(e.target.value)}
-                      placeholder={t('图组名称')}
+                      placeholder={t('Group name')}
                       onKeyDown={(e) => {
                         if (e.key === 'Enter') onCreateGroup()
                         if (e.key === 'Escape') onCreatingGroupChange(false)
@@ -349,14 +349,14 @@ export function AppearanceBackgroundSection({
                       onClick={onCreateGroup}
                       className="rounded bg-seal px-1.5 py-0.5 text-[10.5px] text-white"
                     >
-                      {t('确定')}
+                      {t('OK')}
                     </button>
                     <button
                       type="button"
                       onClick={() => onCreatingGroupChange(false)}
                       className="rounded border border-line px-1.5 py-0.5 text-[10.5px] text-ink-soft"
                     >
-                      {t('取消')}
+                      {t('Cancel')}
                     </button>
                   </div>
                 )}
@@ -367,11 +367,11 @@ export function AppearanceBackgroundSection({
                 <button
                   type="button"
                   onClick={() => onDeleteGroup(activeGroup.id)}
-                  title={t('删除当前图组')}
+                  title={t('Delete current group')}
                   className="flex items-center gap-1 text-[11px] text-ink-faint transition hover:text-seal-deep"
                 >
                   <Trash2 size={11} />
-                  <span>{t('删除图组')}</span>
+                  <span>{t('Delete group')}</span>
                 </button>
               )}
             </div>
@@ -393,7 +393,7 @@ export function AppearanceBackgroundSection({
                     <div
                       onClick={() => {
                         updateCustomBg({ singleImageUrl: img.url })
-                        onToast(t('已设为当前壁纸：{0}', t(img.name)))
+                        onToast(t('Set as current wallpaper: {0}', t(img.name)))
                       }}
                       className="relative h-20 w-full cursor-pointer overflow-hidden rounded-lg bg-cover bg-center shadow-inner transition group-hover:scale-[1.02]"
                       style={bgStyle(img.url)}
@@ -413,7 +413,7 @@ export function AppearanceBackgroundSection({
                       <button
                         type="button"
                         onClick={() => onRemoveImage(activeGroup.id, img.id)}
-                        title={t('从图组中移除')}
+                        title={t('Remove from group')}
                         className="opacity-0 transition-opacity group-hover:opacity-100 text-ink-faint hover:text-seal-deep"
                       >
                         <Trash2 size={11} />
@@ -431,7 +431,7 @@ export function AppearanceBackgroundSection({
                   className="flex flex-col items-center justify-center rounded-lg p-2 text-ink-soft transition hover:bg-card hover:text-seal"
                 >
                   <Upload size={15} />
-                  <span className="mt-1 text-[11px] font-medium">{t('上传本地图片')}</span>
+                  <span className="mt-1 text-[11px] font-medium">{t('Upload local image')}</span>
                 </button>
                 <button
                   type="button"
@@ -439,7 +439,7 @@ export function AppearanceBackgroundSection({
                   className="flex items-center justify-center gap-1 border-t border-line/40 pt-1 text-[10.5px] text-ink-faint hover:text-ink"
                 >
                   <LinkIcon size={10} />
-                  <span>{t('添加网络图片')}</span>
+                  <span>{t('Add image URL')}</span>
                 </button>
               </div>
             </div>
@@ -450,7 +450,7 @@ export function AppearanceBackgroundSection({
                 <input
                   type="text"
                   autoFocus
-                  placeholder={t('输入图片 URL 地址 (http/https)...')}
+                  placeholder={t('Enter image URL (http/https)...')}
                   value={imageUrlInput}
                   onChange={(e) => onImageUrlInputChange(e.target.value)}
                   onKeyDown={(e) => {
@@ -464,14 +464,14 @@ export function AppearanceBackgroundSection({
                   onClick={onAddUrlSubmit}
                   className="rounded bg-seal px-2.5 py-1 text-[11px] font-medium text-white shadow-xs"
                 >
-                  {t('添加')}
+                  {t('Add')}
                 </button>
                 <button
                   type="button"
                   onClick={() => onAddingUrlChange(false)}
                   className="rounded border border-line px-2 py-1 text-[11px] text-ink-soft"
                 >
-                  {t('取消')}
+                  {t('Cancel')}
                 </button>
               </div>
             )}
@@ -481,7 +481,7 @@ export function AppearanceBackgroundSection({
               <div className="flex items-center justify-between text-[11px] text-ink-faint mb-1.5">
                 <div className="flex items-center gap-1">
                   <Sparkles size={11} className="text-seal/80" />
-                  <span>{t('内置离线雅致壁纸库（随时一键添加）')}</span>
+                  <span>{t('Built-in offline elegant wallpapers (one-click add)')}</span>
                 </div>
               </div>
               <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-6">
@@ -500,7 +500,7 @@ export function AppearanceBackgroundSection({
                       onClick={() => {
                         if (alreadyInGroup) {
                           updateCustomBg({ singleImageUrl: ref })
-                          onToast(t('已设为当前壁纸：{0}', t(preset.name)))
+                          onToast(t('Set as current wallpaper: {0}', t(preset.name)))
                         } else {
                           // Pass the id, not the url: the body data URL is used as an image only in this file and does not enter the config
                           onAddImage(activeGroup.id, {
@@ -510,7 +510,7 @@ export function AppearanceBackgroundSection({
                           })
                         }
                       }}
-                      title={alreadyInGroup ? t('已在图组中，点击直接设为当前壁纸') : t('点击添加至当前图组')}
+                      title={alreadyInGroup ? t('Already in group; click to set as wallpaper') : t('Click to add to current group')}
                       className={`group relative flex flex-col items-center overflow-hidden rounded-lg border p-1 text-center transition ${
                         alreadyInGroup
                           ? 'border-seal/40 bg-seal/[0.04]'

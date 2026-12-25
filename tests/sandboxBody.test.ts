@@ -52,6 +52,17 @@ describe('语句体兜底', () => {
     expect(bad.content).toContain('const x = ;')
     expect(bad.content).toContain('^')
   })
+
+  it('长正文里漏转义的反引号：点名奇偶性和修法，不再误导成"没包匿名函数"', () => {
+    // One unescaped backtick opens a template that swallows the rest of the code
+    const bad = compileBody('const md = `第一段\nconst r = 1\nreturn r')
+    expect(bad.ok).toBe(false)
+    if (bad.ok) return
+    expect(bad.content).toContain('odd number of backticks')
+    expect(bad.content).toContain('api.relay')
+    expect(bad.content).toContain('auto-wrapped')
+    expect(bad.content).not.toContain('Write an anonymous function like')
+  })
 })
 
 describe('回执折节点对象', () => {

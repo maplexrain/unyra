@@ -1,125 +1,96 @@
 /**
- * One row in the mind layer: first answer 'who said what through which channel', then decide
- * whether to expand the process.
+ * One entry of the mind timeline, rewritten around a single idea: **a rail, not a stack of chips**.
  *
- * Post-refactor conventions:
- * - The header always exposes channel, sender, recipient, time and this hop's context
- *   usage; raw envelope metadata is kept only in the a11y layer (readable when debugging,
- *   but no visual noise);
- * - The body (reply text / deliverable / hint / attachment) always expands directly;
- * - Thinking / tool / body parts inside one message each split into independent rows, level
- *   with the message's other parts; only the first row of each message carries the sender
- *   header, so every tool row does not repeat 'research agent 00:13'.
+ * The old row put five different chrome elements on every line — a filled channel pill, a sender
+ * name, an arrow, a recipient, a timestamp, a token bubble, a coloured 3px edge — and then repeated
+ * a smaller copy of that for every part of the same message. Scanning a long list meant reading the
+ * same labels dozens of times while the content was squeezed into the middle.
  *
- * Shared by history messages and the work view: a work's messages are the task the role
- * assigned to it plus its execution process.
+ * The layout now is:
+ * - one **rail** on the left (a dot per entry, a hairline joining the parts) that encodes the
+ *   channel by colour instead of a pill that has to be read;
+ * - one **identity line** per message (who → whom, time, this hop's context), never repeated for the
+ *   following parts;
+ * - the body and its process parts (thinking / tools / injections) hang under that line in an
+ *   indent, each part keeping its own disclosure but no per-row labels;
+ * - work messages get no chrome here at all: they are grouped into a work episode (see
+ *   MindWorkEpisode), which prints the work name once.
+ *
+ * Data attributes are part of the contract with the locate rail, the flash effect and the tests:
+ * `data-mind-message-id` / `data-mind-ts` / `data-mind-channel` / `data-mind-unit-id` stay on the
+ * same nodes as before.
  */
 import { memo, useEffect, useMemo, useRef, useState } from 'react'
-import {
-  ArrowRight,
-  Bot,
-  MessagesSquare,
-  UserRound,
-  Users,
-  Wrench,
-} from 'lucide-react'
-import { channelMetaLineOf, currentUserName } from '../../../learn/roleWork/channels'
+import { ArrowRight } from 'lucide-react'
+import { channelMetaLineOf } from '../../../learn/roleWork/channels'
 import { contextRatio, formatTokens } from '../../../lib/usage'
 import { InjectBlock, MessageRow, type MessageRowProps } from './MessageBubble'
-import { flattenParts, type InjectItem, type PartItem } from './partGroups'
+import {
+  channelKeyOf,
+  fromNameOf,
+  isExternal,
+  MIND_CHANNEL_STYLE,
+  partOf,
+  toNameOf,
+  unitMessage,
+  unitsOf,
+  workTransferOf,
+  type MindChannelKey,
+  type MindUnitItem,
+  type MindWorkMessageMeta,
+  type WorkTransfer,
+} from './mindUnits'
 import { t, useLocale } from '../../../i18n'
-import type { AgentPart, ConversationMessage, MessageUsage } from '../../../agent/types'
+import type { ConversationMessage, MessageUsage } from '../../../agent/types'
+
+const COLLAPSED_MAX_HEIGHT = 400
 
 function timeOf(ts: number): string {
   return new Date(ts).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })
 }
 
-type ChannelKey = 'user' | 'agent' | 'group' | 'work' | 'reply'
-
-const CHANNEL_STYLE: Record<
-  ChannelKey,
-  { label: string; className: string; icon: typeof UserRound }
-> = {
-  user: { label: '用户', className: 'bg-sky-500/10 text-sky-700', icon: UserRound },
-  agent: { label: 'Agent', className: 'bg-violet-500/10 text-violet-700', icon: Bot },
-  group: { label: '群聊', className: 'bg-teal-500/10 text-teal-700', icon: Users },
-  work: { label: 'Work', className: 'bg-amber-500/10 text-amber-700', icon: Wrench },
-  reply: { label: '回复', className: 'bg-seal/10 text-seal-deep', icon: MessagesSquare },
-}
-
-/** Which work this message belongs to in the mind list; display marker only, not part of the context */
-export interface MindWorkMessageMeta {
-  id: string
-  name: string
-}
-
-const COLLAPSED_MAX_HEIGHT = 400
-
-function fromNameOf(m: ConversationMessage, agentName: string, work?: MindWorkMessageMeta): string {
-  return work
-    ? work.name
-    : m.channel?.from.name?.trim() ||
-      (m.role === 'user' ? currentUserName() : agentName || t('智能体'))
-}
-
-function toNameOf(m: ConversationMessage, agentName: string, work?: MindWorkMessageMeta): string {
-  return work ? agentName : m.channel?.to.name?.trim() || ''
-}
-
-function channelKeyOf(m: ConversationMessage, work?: MindWorkMessageMeta): ChannelKey {
-  return work ? 'work' : m.channel?.channel ?? (m.role === 'user' ? 'user' : 'reply')
-}
-
-function isExternal(m: ConversationMessage, work?: MindWorkMessageMeta): boolean {
-  return Boolean(work) || Boolean(m.channel && m.channel.from.kind !== 'user')
+function UsageChip({ usage }: { usage: MessageUsage }) {
+  const ratio = contextRatio(usage)
+  return (
+    <span
+      className="ml-auto inline-flex shrink-0 items-center gap-1 text-[9.5px] tabular-nums text-ink-faint"
+      title={t(
+        'This hop uses {0} / {1} context tokens; output {2} tokens',
+        formatTokens(usage.contextTokens),
+        usage.contextWindow ? formatTokens(usage.contextWindow) : '—',
+        formatTokens(usage.outputTokens),
+      )}
+    >
+      <span>↑{formatTokens(usage.contextTokens)}</span>
+      {ratio !== null && <span className="text-ink-faint/70">{Math.round(ratio * 100)}%</span>}
+      <span>↓{formatTokens(usage.outputTokens)}</span>
+    </span>
+  )
 }
 
 /**
- * Send/receive direction in the work channel. The task the role assigns to the work and the
- * deliverable the work sends back to the role must be separable at a glance: the former is
- * 'received', the latter 'sent'.
+ * The identity line: channel word, sender, recipient, time, context usage. Shown once per message,
+ * on its first row; parts that follow hang under it.
  */
-type WorkTransfer = 'work-in' | 'work-out'
-
-function workTransferOf(m: ConversationMessage): WorkTransfer | null {
-  const from = m.channel?.from.kind
-  const to = m.channel?.to.kind
-  if (from === 'role' && to === 'work') return 'work-in'
-  if (from === 'work' && to === 'role') return 'work-out'
-  return null
-}
-
-/** Smallest display unit split out of a message; `null` for messages with only attachments / deliverables and no part */
-type MindUnit = PartItem | null
-
-function unitsOf(m: ConversationMessage, prelude: InjectItem[] | undefined): MindUnit[] {
-  const items = flattenParts(m.parts, prelude)
-  return items.length ? items : [null]
-}
-
-function MindUnitHeader({
-  m,
-  agentName,
-  work,
+function MindIdentityLine({
+  fromName,
+  toName,
   channelKey,
   meta,
   usage,
-  ratio,
   hideTime,
+  ts,
 }: {
-  m: ConversationMessage
-  agentName: string
-  work?: MindWorkMessageMeta
-  channelKey: ChannelKey
+  /** Sender: the work's own name for a work step, otherwise the envelope's sender */
+  fromName: string
+  toName: string
+  channelKey: MindChannelKey
   meta: string
   usage?: MessageUsage
-  ratio: number | null
   hideTime?: boolean
+  ts: number
 }) {
-  const style = CHANNEL_STYLE[channelKey]
-  const Icon = style.icon
-  const fromName = fromNameOf(m, agentName, work)
-  const toName = toNameOf(m, agentName, work)
+  const style = MIND_CHANNEL_STYLE[channelKey]
   return (
     <>
       {meta && (
@@ -127,123 +98,93 @@ function MindUnitHeader({
           {meta}
         </span>
       )}
-      <div className="mb-0.5 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px]">
-        <span
-          data-mind-channel={channelKey}
-          data-work-chip={channelKey === 'work' ? work?.name || fromName : undefined}
-          className={
-            'inline-flex shrink-0 items-center gap-1 rounded-full px-1.5 py-0.5 text-[10px] font-medium ' +
-            style.className
-          }
-        >
-          <Icon size={10} className="shrink-0" />
+      <div className="mb-1 flex min-w-0 flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
+        <span data-mind-channel={channelKey} className={'shrink-0 text-[10px] font-medium ' + style.text}>
           {t(style.label)}
         </span>
-        <span className="min-w-0 max-w-[42%] truncate font-medium text-ink-strong" title={fromName}>
+        <span className="min-w-0 max-w-[45%] truncate text-[11.5px] font-medium text-ink-strong" title={fromName}>
           {fromName}
         </span>
         {toName && (
-          <span className="inline-flex min-w-0 items-center gap-1 text-[10.5px] text-ink-faint">
-            <ArrowRight size={10} className="shrink-0" />
-            <span className="max-w-[160px] truncate" title={toName}>
+          <span className="inline-flex min-w-0 items-center gap-0.5 text-[10.5px] text-ink-faint">
+            <ArrowRight size={9} className="shrink-0" aria-hidden="true" />
+            <span className="max-w-[150px] truncate" title={toName}>
               {toName}
             </span>
           </span>
         )}
-        {!hideTime && <span className="text-[10px] tabular-nums text-ink-faint">{timeOf(m.ts)}</span>}
-        {usage && (
-          <span
-            className="ml-auto inline-flex shrink-0 items-center gap-1 rounded-full bg-line/40 px-1.5 py-0.5 text-[10px] tabular-nums text-ink-soft"
-            title={t('这一跳的上下文占用 {0} / {1} token；输出 {2} token', formatTokens(usage.contextTokens), usage.contextWindow ? formatTokens(usage.contextWindow) : '—', formatTokens(usage.outputTokens))}
-          >
-            ↑{formatTokens(usage.contextTokens)}
-            {ratio !== null && <span className="text-ink-faint">· {Math.round(ratio * 100)}%</span>}
-            <span className="text-ink-faint">↓{formatTokens(usage.outputTokens)}</span>
-          </span>
+        {!hideTime && (
+          <span className="shrink-0 text-[9.5px] tabular-nums text-ink-faint/80">{timeOf(ts)}</span>
         )}
+        {usage && <UsageChip usage={usage} />}
       </div>
     </>
   )
 }
 
-function partOf(item: MindUnit): AgentPart | null {
-  return item && item.type !== 'inject' ? item : null
+/** Body props without the fields the row itself supplies, plus the role display name */
+export type UnitBody = Omit<MessageRowProps, 'm' | 'msgRefs' | 'flash' | 'streaming'> & {
+  agentName: string
 }
 
-function unitMessage(m: ConversationMessage, part: AgentPart | null, first: boolean, last: boolean): ConversationMessage {
-  return {
-    ...m,
-    parts: part ? [part] : [],
-    // Attachments and references appear only on the first row; the delivery marker hangs on the last row, so the parts of one message are not repeated.
-    images: first ? m.images : undefined,
-    files: first ? m.files : undefined,
-    quote: first ? m.quote : undefined,
-    delivery: last ? m.delivery : undefined,
-    // usage goes only into the header of this message's first row; it is not handed to the body renderer.
-    usage: undefined,
-  }
-}
-
-function MindUnitRow({
+/**
+ * One part of a message, drawn under the identity line.
+ *
+ * The first unit carries attachments / the quote; the last carries the delivery ledger. Process
+ * parts get a hairline inset so the boundary between 'what it said' and 'what it did' is visible
+ * without a second label.
+ */
+export function MindUnitRow({
   m,
   item,
   index,
   count,
-  agentName,
-  work,
   external,
   body,
   msgRefs,
   flash,
   streaming,
+  hideHeader,
+  showTime,
+  workMarker,
+  transfer,
+  channelKey,
   hideTime,
 }: {
   m: ConversationMessage
-  item: MindUnit
+  item: MindUnitItem
   index: number
   count: number
-  agentName: string
-  work?: MindWorkMessageMeta
   external: boolean
-  body: Omit<MessageRowProps, 'm' | 'msgRefs' | 'flash' | 'streaming'>
+  body: UnitBody
   msgRefs?: MessageRowProps['msgRefs']
   flash: boolean
   streaming: boolean
+  /** Work steps carry no identity line: their episode prints it once */
+  hideHeader?: boolean
+  /** Work steps print a small time on the line's right, since the episode header only spans a range */
+  showTime?: boolean
+  /** Which work this step belongs to (also set by the episode on its container) */
+  workMarker?: string
+  /** work-in (task handed to the work) / work-out (deliverable back): direction keeps its own colour */
+  transfer?: WorkTransfer
+  /** Channel as the owner sees it: a work step has no envelope of its own, only the work marker */
+  channelKey?: MindChannelKey
+  /** Streaming temp messages have no real persisted time */
   hideTime?: boolean
 }) {
   const first = index === 0
   const last = index === count - 1
   const part = partOf(item)
-  const channelKey = channelKeyOf(m, work)
-  const transfer = workTransferOf(m)
-  const isUser = m.role === 'user' || m.channel?.from.kind === 'user'
   const isBody = part?.type === 'text' || part?.type === 'notice' || item?.type === 'inject'
-  const isWorkRow = channelKey === 'work'
-  /** Every row split out of one work message carries the work marker: the first row uses the channel badge in the header, the rest use the small badge here */
-  const workLabel = work?.name || m.channel?.from.name?.trim() || m.channel?.to.name?.trim() || ''
-  /**
-   * Left edge bar:
-   * - one color each for work in / work out, so the two directions do not blur together in one timeline;
-   * - user messages and body get a lighter edge, so 'who is speaking' reads before the content;
-   * - tool rows add no border: they already have their own collapse shell.
+  const meta = first && !hideHeader && m.channel ? channelMetaLineOf(m.channel) : ''
+  const usage = first && !hideHeader ? m.usage : undefined
+  const isProcess = !isBody
+  /*
+   * Only external message bodies need the 400px collapse; thinking / tool rows already keep their
+   * own disclosure, and wrapping a second layer around them gives one tool two 'expand' buttons.
    */
-  const edgeClass = transfer
-    ? transfer === 'work-in'
-      ? 'border-l-[3px] border-l-amber-500/70 '
-      : 'border-l-[3px] border-l-violet-500/70 '
-    : isUser
-      ? 'border-l-2 border-l-sky-500/40 '
-      : isBody
-        ? 'border-l-2 border-l-seal/35 '
-        : ''
-  const meta = first && m.channel ? channelMetaLineOf(m.channel) : ''
-  const usage = first ? m.usage : undefined
-  const ratio = usage ? contextRatio(usage) : null
-  /**
-   * Only external message bodies need the 400px collapse; thinking / tool rows already have their
-   * own collapse shell, and wrapping another layer would give one tool two 'expand' buttons.
-   */
-  const collapseText = external && (part?.type === 'text' || part?.type === 'notice' || item?.type === 'inject')
+  const collapseText = external && isBody
   const [expanded, setExpanded] = useState(false)
   const [overflowing, setOverflowing] = useState(false)
   const measureRef = useRef<HTMLDivElement | null>(null)
@@ -272,59 +213,47 @@ function MindUnitRow({
       }}
       data-mind-unit-id={`${m.id}:${index}`}
       data-mind-message-id={first ? m.id : undefined}
-      data-mind-ts={m.ts}
-      data-mind-unit-ts={m.ts}
+      data-mind-ts={first ? m.ts : undefined}
       data-mind-part-type={item?.type ?? 'empty'}
-      data-work-message={work ? work.id : undefined}
-      data-work-marker={isWorkRow ? workLabel || 'work' : undefined}
-      data-work-transfer={transfer ?? undefined}
+      data-work-marker={workMarker}
+      data-work-transfer={transfer}
       data-mind-collapsible={collapseText ? 'true' : undefined}
       data-mind-expanded={collapseText ? (expanded ? 'true' : 'false') : undefined}
-      style={channelKey === 'work' ? { filter: 'brightness(0.8)' } : undefined}
       className={
-        'my-0.5 px-2.5 py-1.5 ' +
-        edgeClass +
-        (channelKey === 'work' ? '' : 'bg-card/55 ') +
+        'relative min-w-0 ' +
+        (isProcess ? 'pl-3 ' : '') +
+        (isProcess && first ? 'mt-0.5 ' : '') +
         (body.faded ? 'opacity-55 ' : '')
       }
     >
-      {first ? (
-        <MindUnitHeader
-          m={m}
-          agentName={agentName}
-          work={work}
-          channelKey={channelKey}
+      {isProcess && (
+        <span
+          aria-hidden="true"
+          className={
+            'absolute inset-y-0 left-0 w-px ' +
+            (transfer === 'work-in'
+              ? 'bg-amber-500/45 '
+              : transfer === 'work-out'
+                ? 'bg-violet-500/45 '
+                : 'bg-line/50 ')
+          }
+        />
+      )}
+      {!hideHeader && first && (
+        <MindIdentityLine
+          fromName={workMarker?.trim() || fromNameOf(m, body.agentName, t('Agents'))}
+          toName={workMarker?.trim() ? body.agentName : toNameOf(m, body.agentName)}
+          channelKey={channelKey ?? channelKeyOf(m)}
           meta={meta}
           usage={usage}
-          ratio={ratio}
           hideTime={hideTime}
+          ts={m.ts}
         />
-      ) : isWorkRow || !hideTime ? (
-        <div
-          data-work-row-label={isWorkRow ? 'true' : undefined}
-          className="mb-0.5 flex min-w-0 items-center gap-1.5 text-[10px] text-ink-faint"
-        >
-          {isWorkRow && (
-            <span
-              data-work-chip
-              className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-amber-500/10 px-1.5 py-0.5 text-[9.5px] font-medium text-amber-700"
-            >
-              <Wrench size={9} className="shrink-0" />
-              Work
-            </span>
-          )}
-          {isWorkRow && workLabel && (
-            <span className="min-w-0 max-w-[45%] truncate text-ink-soft" title={workLabel}>
-              {workLabel}
-            </span>
-          )}
-          {!hideTime && <span className="shrink-0 tabular-nums">{timeOf(m.ts)}</span>}
-        </div>
-      ) : null}
-      <div
-        ref={measureRef}
-        className={collapseText && !expanded ? 'max-h-[400px] overflow-hidden' : ''}
-      >
+      )}
+      {showTime && (
+        <span className="float-right ml-2 mt-0.5 text-[9px] tabular-nums text-ink-faint/70">{timeOf(m.ts)}</span>
+      )}
+      <div ref={measureRef} className={collapseText && !expanded ? 'max-h-[400px] overflow-hidden' : ''}>
         {item?.type === 'inject' ? (
           <InjectBlock item={item} />
         ) : (
@@ -344,9 +273,9 @@ function MindUnitRow({
           type="button"
           onClick={() => setExpanded((v) => !v)}
           aria-expanded={expanded}
-          className="mt-1.5 cursor-pointer text-[10.5px] text-ink-faint transition hover:text-seal"
+          className="mt-1 cursor-pointer text-[10.5px] text-ink-faint transition hover:text-seal"
         >
-          {expanded ? t('收起') : t('展开全文')}
+          {expanded ? t('Collapse') : t('Show all')}
         </button>
       )}
     </div>
@@ -366,7 +295,7 @@ export const MindMessageRow = memo(function MindMessageRow({
 }: MessageRowProps & {
   /** Display name of the current role; for user messages this is the user module's nickname */
   agentName: string
-  /** Work message: marks the owning work and distinguishes it from role messages with a separate background */
+  /** Work message: marks the owning work; the work episode normally renders these, not this row */
   work?: MindWorkMessageMeta
   /** Streaming temp messages have no real persisted time, so the header omits the timestamp */
   hideTime?: boolean
@@ -375,25 +304,51 @@ export const MindMessageRow = memo(function MindMessageRow({
   const { msgRefs, prelude, ...body } = rest
   const units = useMemo(() => unitsOf(m, prelude), [m, prelude])
   const external = isExternal(m, work)
+  const channelKey = channelKeyOf(m, work)
+  const style = MIND_CHANNEL_STYLE[channelKey]
+  const transfer = workTransferOf(m) ?? undefined
   return (
-    <>
-      {units.map((item, index) => (
-        <MindUnitRow
-          key={`${m.id}:unit:${index}`}
-          m={m}
-          item={item}
-          index={index}
-          count={units.length}
-          agentName={agentName}
-          work={work}
-          external={external}
-          body={{ ...body, faded, fill }}
-          msgRefs={msgRefs}
-          flash={flash}
-          streaming={streaming}
-          hideTime={hideTime}
+    <article
+      data-mind-entry={channelKey}
+      data-mind-ts={m.ts}
+      data-work-message={work?.id}
+      data-work-marker={work?.name}
+      data-work-transfer={transfer}
+      className="relative flex min-w-0 gap-2 px-1 py-1.5"
+    >
+      <span aria-hidden="true" className="relative flex w-2 shrink-0 justify-center">
+        <span className={'absolute top-[7px] h-[6px] w-[6px] rounded-full ' + style.dot} />
+        <span
+          className={
+            'absolute bottom-0 left-1/2 top-[15px] w-px -translate-x-1/2 ' +
+            (transfer === 'work-in'
+              ? 'bg-amber-500/45'
+              : transfer === 'work-out'
+                ? 'bg-violet-500/45'
+                : 'bg-line/45')
+          }
         />
-      ))}
-    </>
+      </span>
+      <div className={'min-w-0 flex-1 ' + (faded ? 'opacity-55' : '')}>
+        {units.map((item, index) => (
+          <MindUnitRow
+            key={`${m.id}:unit:${index}`}
+            m={m}
+            item={item}
+            index={index}
+            count={units.length}
+            external={external}
+            body={{ ...body, agentName, faded, fill }}
+            msgRefs={msgRefs}
+            flash={flash}
+            streaming={streaming}
+            workMarker={work?.name}
+            transfer={transfer}
+            channelKey={channelKey}
+            hideTime={hideTime}
+          />
+        ))}
+      </div>
+    </article>
   )
 })

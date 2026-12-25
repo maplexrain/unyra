@@ -91,9 +91,9 @@ export default function VideoTabLayer({
             {tab.ref.videoId && !resource && !resolvedVideoNodeId ? (
               <div className="flex h-full w-full flex-col items-center justify-center gap-3 bg-paper p-6 text-center select-none">
                 <MonitorPlay size={30} className="text-seal/50" />
-                <p className="text-[13px] font-medium text-ink-strong">{t('视频已删除')}</p>
+                <p className="text-[13px] font-medium text-ink-strong">{t('Video deleted')}</p>
                 <p className="max-w-[380px] text-[11.5px] leading-relaxed text-ink-faint">
-                  {t('这个页签绑定的视频资源已经不在了（可能被删除）：关掉页签即可。')}
+                  {t('The video resource bound to this tab is gone (possibly deleted); close the tab.')}
                 </p>
               </div>
             ) : (

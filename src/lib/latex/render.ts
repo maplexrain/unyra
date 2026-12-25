@@ -69,7 +69,7 @@ export function renderLatex(source: string): string {
 function renderLatexUncached(source: string): string {
   const raw = source.replace(/\r\n?/g, '\n')
   if (!raw.trim()) {
-    return '<div class="latex-document moji-latex-paper"><p class="text-[13px] text-ink-faint">空文档。</p></div>'
+    return '<div class="latex-document moji-latex-paper"><p class="text-[13px] text-ink-faint">' + t('Empty document.') + '</p></div>'
   }
   try {
     const ctx = createContext()
@@ -84,7 +84,7 @@ function renderLatexUncached(source: string): string {
     return sanitizeHtml(fillTokens(html, ctx))
   } catch (err) {
     // A renderer fault must not make the whole file unreadable: fall back to a source block so the content is still there
-    console.warn('[latex] 渲染失败，退回源码', err)
+    console.warn('[latex] Rendering failed, falling back to source', err)
     return `<pre class="latex-fallback overflow-x-auto rounded-lg bg-line/25 px-4 py-3 font-mono text-[12.5px] leading-relaxed text-ink-soft">${escapeHtml(raw)}</pre>`
   }
 }
@@ -318,7 +318,7 @@ function renderFootnotes(ctx: Ctx): string {
 }
 
 function renderToc(ctx: Ctx): string {
-  if (!ctx.headings.length) return '<p class="latex-toc-empty my-2 text-[12px] text-ink-faint">（没有可列出的标题）</p>'
+  if (!ctx.headings.length) return '<p class="latex-toc-empty my-2 text-[12px] text-ink-faint">' + t('(No headings to list)') + '</p>'
   const levels = ctx.headings.map((h) => h.level)
   const minLevel = Math.min(...levels)
   const rows = ctx.headings
@@ -328,7 +328,7 @@ function renderToc(ctx: Ctx): string {
       return `<li class="latex-toc-item" style="padding-left:${pad}px"><a class="latex-toc-link text-[12.5px] leading-[1.9] text-ink-soft hover:text-seal" href="#${h.id}">${number}${h.titleHtml}</a></li>`
     })
     .join('')
-  return `<nav class="latex-toc my-4 rounded-lg border border-line/70 bg-line/15 px-4 py-3"><div class="latex-toc-title mb-1.5 text-[11px] font-semibold tracking-wider text-ink-faint">目录</div><ol class="list-none" style="list-style:none;padding-left:0">${rows}</ol></nav>`
+  return `<nav class="latex-toc my-4 rounded-lg border border-line/70 bg-line/15 px-4 py-3"><div class="latex-toc-title mb-1.5 text-[11px] font-semibold tracking-wider text-ink-faint">${t('Contents')}</div><ol class="list-none" style="list-style:none;padding-left:0">${rows}</ol></nav>`
 }
 
 function fillTokens(html: string, ctx: Ctx): string {
@@ -346,13 +346,13 @@ function fillTokens(html: string, ctx: Ctx): string {
     const number = ctx.labels.get(key.trim())
     return number
       ? `<span class="latex-ref text-ink-soft">${escapeHtml(number)}</span>`
-      : `<span class="latex-ref text-ink-faint" title="${escapeHtml(t('未找到标签 {0}', key))}">??</span>`
+      : `<span class="latex-ref text-ink-faint" title="${escapeHtml(t('Label not found: {0}', key))}">??</span>`
   })
   out = out.replace(/@@LATEX_EQREF_([^@]+)@@/g, (_m, key: string) => {
     const number = ctx.labels.get(key.trim())
     return number
       ? `<span class="latex-ref text-ink-soft">(${escapeHtml(number)})</span>`
-      : `<span class="latex-ref text-ink-faint" title="${escapeHtml(t('未找到标签 {0}', key))}">(??)</span>`
+      : `<span class="latex-ref text-ink-faint" title="${escapeHtml(t('Label not found: {0}', key))}">(??)</span>`
   })
   out = out.replace(/@@LATEX_CITE_([^@]+)@@/g, (_m, keys: string) => {
     const parts = keys

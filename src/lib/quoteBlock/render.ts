@@ -332,10 +332,10 @@ export function quoteBlock(source: string, ctx: FenceRenderContext): string {
         `</div>` +
         `<div class="flex items-center gap-1.5 shrink-0">` +
         `<button type="button" class="moji-quote-btn moji-quote-copy px-2 py-0.5 text-[11px] text-ink-soft hover:text-ink hover:bg-surface border border-line/60 rounded-none transition-colors" data-action="copy">` +
-        `${ctx.escape(t('复制'))}` +
+        `${ctx.escape(t('Copy'))}` +
         `</button>` +
         `<button type="button" class="moji-quote-btn moji-quote-open px-2 py-0.5 text-[11px] text-ink-soft hover:text-ink hover:bg-surface border border-line/60 rounded-none transition-colors" data-action="open">` +
-        `${ctx.escape(t('打开'))}` +
+        `${ctx.escape(t('Open'))}` +
         `</button>` +
         `</div>` +
         `</div>` +
@@ -345,7 +345,7 @@ export function quoteBlock(source: string, ctx: FenceRenderContext): string {
         `<circle class="opacity-25" cx="12" cy="12" r="10" stroke-width="4"></circle>` +
         `<path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path>` +
         `</svg>` +
-        `<span>${ctx.escape(t('正在加载原文引用…'))}</span>` +
+        `<span>${ctx.escape(t('Loading source quote…'))}</span>` +
         `</div>` +
         `</div>` +
         `</div>`

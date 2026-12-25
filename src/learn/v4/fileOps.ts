@@ -153,7 +153,7 @@ export async function uploadGoalFileWithHash(
   file: { name: string; data: ArrayBuffer | Uint8Array; mimeType?: string },
 ): Promise<UploadGoalFileResult | { error: string }> {
   const filesDir = goalFilesDir(store, goalId)
-  if (!filesDir) return { error: '目标目录不存在' }
+  if (!filesDir) return { error: 'Target directory does not exist' }
   const hash = await computeSha256(file.data)
   const manifest = await readGoalFilesManifest(store, goalId)
   const existing = manifest.files.find((f) => f.hash === hash)
@@ -168,7 +168,7 @@ export async function uploadGoalFileWithHash(
     targetFileName = `${base}_${hash.slice(0, 8)}${ext}`
   }
   const dataUrl = arrayBufferToDataUrl(file.data, file.mimeType || 'application/octet-stream')
-  if (!(await writeUserBinary(`${filesDir}/${targetFileName}`, dataUrl))) return { error: '写入文件失败' }
+  if (!(await writeUserBinary(`${filesDir}/${targetFileName}`, dataUrl))) return { error: 'Failed to write the file' }
 
   const createdAt = Date.now()
   const entry: FileManifestEntry = {
@@ -210,11 +210,11 @@ export async function createGoalFile(
   mimeType = 'application/octet-stream',
 ): Promise<{ fileName: string; url: string } | { error: string }> {
   const filesDir = goalFilesDir(store, goalId)
-  if (!filesDir) return { error: '目标目录不存在' }
+  if (!filesDir) return { error: 'Target directory does not exist' }
   const manifest = await readGoalFilesManifest(store, goalId)
   const targetFileName = uniqueFileName(desiredName, manifest)
   const dataUrl = arrayBufferToDataUrl(data, mimeType)
-  if (!(await writeUserBinary(`${filesDir}/${targetFileName}`, dataUrl))) return { error: '写入文件失败' }
+  if (!(await writeUserBinary(`${filesDir}/${targetFileName}`, dataUrl))) return { error: 'Failed to write the file' }
   const hash = await computeSha256(data)
   const createdAt = Date.now()
   const entry: FileManifestEntry = {
@@ -226,7 +226,7 @@ export async function createGoalFile(
     createdAtISO: manifestIso(createdAt),
   }
   const ok = await writeGoalFilesManifest(store, goalId, { version: 1, files: [...manifest.files, entry] })
-  if (!ok) return { error: '更新文件清单失败' }
+  if (!ok) return { error: 'Failed to update the file manifest' }
   return { fileName: targetFileName, url: `@${FILES_DIR}/${targetFileName}` }
 }
 

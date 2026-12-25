@@ -1,6 +1,6 @@
 ---
 id: "openbook"
-label: "开卷考试"
+label: "Open-book exam"
 extensions: [".open.exam.xml"]
 summary: "Open-book paper XML: fill-only questions whose answers are verbatim snippets from the learner's materials."
 agent: "examiner"
@@ -10,9 +10,9 @@ agent: "examiner"
 
 <exam version="1" kind="openbook" level="medium" minutes="0" title="Paper title (optional, recommended)">
   <question id="q1" type="fill" points="2">
-    <stem><![CDATA[资料中，极限的 ε-δ 定义要求：对任意给定的____，都存在正数 δ。]]></stem>
-    <answer><![CDATA[正数 ε]]></answer>
-    <rubric><![CDATA[答案来自资料原文「对任意给定的正数 ε」，填空处应选到同一个连续片段。]]></rubric>
+    <stem><![CDATA[In the materials, the ε-δ definition of a limit requires: for every given ____, there exists a positive number δ.]]></stem>
+    <answer><![CDATA[positive number ε]]></answer>
+    <rubric><![CDATA[The answer comes verbatim from the material passage "for every given positive number ε"; the blank must match the same contiguous snippet.]]></rubric>
   </question>
 </exam>
 
@@ -34,7 +34,7 @@ Open-book-specific rules (these override the ordinary exam guidance when they co
 1. Read the actual learning materials before writing. If the instruction names a teaching document (`doc=`), read `data.teaching` and the file nodes under it. The answers must come from what the learner can open in the app, not from your general knowledge.
 2. Build a small source bank first: copy exact sentences / clauses from the materials into `api.relay` (or a local scratch note). Every question must point at one of those copied snippets. If you cannot find a clean snippet, skip the question.
 3. **Do not force questions.** If the materials only support 6 good blanks, write 6. Never invent a fact, pad with trivia, or turn a sentence into three artificial blanks just to hit a count. Tell the learner when the material is thin.
-4. One blank per question. Pick the smallest phrase that is unambiguous in the material (usually 2–12 characters; a full clause is acceptable when needed). Avoid words that appear everywhere (e.g. "的", "函数", "the") and avoid answers shorter than 2 characters.
+4. One blank per question. Pick the smallest phrase that is unambiguous in the material (usually 2–12 characters; a full clause is acceptable when needed). Avoid words that appear everywhere (e.g. "the", "function") and avoid answers shorter than 2 characters.
 5. The stem should make the blank answerable by reading the material: quote enough surrounding context, but do not include the answer itself in the stem. Use the material's language.
 6. `answer` may contain synonyms only when the material literally contains each variant; otherwise one exact string is best.
 7. Write the whole paper in one pass with `api.exam.create({ ..., kind: "openbook" })`. The host writes `.open.exam.xml`; never hand-write the node's `data.exam`.
@@ -42,16 +42,16 @@ Open-book-specific rules (these override the ordinary exam guidance when they co
 
 ## Example
 
-<exam version="1" kind="openbook" level="medium" minutes="0" title="极限定义开卷练习">
+<exam version="1" kind="openbook" level="medium" minutes="0" title="Open-book practice: definition of a limit">
   <question id="q1" type="fill" points="2">
-    <stem><![CDATA[资料中，极限的 ε-δ 定义要求：对任意给定的____，都存在正数 δ，使得当 0 < |x - x0| < δ 时，|f(x) - L| < ε。]]></stem>
-    <answer><![CDATA[正数 ε]]></answer>
-    <rubric><![CDATA[资料原文为「对任意给定的正数 ε，都存在正数 δ」，答案取其中的「正数 ε」。]]></rubric>
+    <stem><![CDATA[In the materials, the ε-δ definition of a limit requires: for every given ____, there exists a positive number δ such that 0 < |x - x0| < δ implies |f(x) - L| < ε.]]></stem>
+    <answer><![CDATA[positive number ε]]></answer>
+    <rubric><![CDATA[The material reads "for every given positive number ε there exists a positive number δ"; the answer takes "positive number ε" from it.]]></rubric>
   </question>
   <question id="q2" type="fill" points="2">
-    <stem><![CDATA[资料把「数列收敛」定义为：存在____，使得当 n 趋于无穷时，数列的项趋于它。]]></stem>
-    <answer><![CDATA[常数 A]]></answer>
-    <rubric><![CDATA[资料原文「存在常数 A，使得当 n 趋于无穷时，数列的项趋于 A」，答案取「常数 A」。]]></rubric>
+    <stem><![CDATA[The materials define "convergence of a sequence" as: there exists ____ such that as n tends to infinity, the sequence's terms approach it.]]></stem>
+    <answer><![CDATA[a constant A]]></answer>
+    <rubric><![CDATA[The material reads "there exists a constant A such that as n tends to infinity, the terms of the sequence approach A"; the answer takes "a constant A".]]></rubric>
   </question>
 </exam>
 

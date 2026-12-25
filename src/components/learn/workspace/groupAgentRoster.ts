@@ -63,7 +63,7 @@ export function groupPreviewOf(
     const m = messages[i]
     if (m.threadRootId || !m.text.trim()) continue
     const text = m.text.replace(/\s+/g, ' ').trim().slice(0, 80)
-    const sender = peerNameOf(m.from, agents, t('用户'), t('群聊'))
+    const sender = peerNameOf(m.from, agents, t('User'), t('Group'))
     return sender ? `${sender}：${text}` : text
   }
   return ''

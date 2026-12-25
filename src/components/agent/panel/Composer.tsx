@@ -307,7 +307,7 @@ export function Composer(props: ComposerProps) {
 
       {!hasKey && (
         <div className="mb-2 rounded-lg border border-seal/25 bg-seal/5 px-2.5 py-1.5 text-[11.5px] text-seal-deep">
-          {t('尚未配置「{0}」的 API Key，请到顶栏设置中填写（也可在那里更换提供商）。', providerLabel)}
+          {t('No API Key configured for "{0}" yet — fill it in under the top-bar Settings (you can switch providers there too).', providerLabel)}
         </div>
       )}
 
@@ -365,10 +365,10 @@ export function Composer(props: ComposerProps) {
             <button
               type="button"
               onClick={clearAttachments}
-              title={t('移除全部附件')}
+              title={t('Remove all attachments')}
               className="shrink-0 rounded-md px-1.5 py-1 text-[10.5px] text-ink-faint transition hover:bg-line/60 hover:text-ink"
             >
-              {t('清空')}
+              {t('Clear')}
             </button>
           </div>
         )}
@@ -387,13 +387,13 @@ export function Composer(props: ComposerProps) {
               className="pointer-events-none absolute left-3.5 top-2.5 max-w-full truncate text-[13px] leading-relaxed text-ink-faint"
             >
               {workMode
-                ? t('工作层只接受所属 role 的派单——回到 role 对话给它派任务。')
+                ? t('The work layer only accepts dispatches from its role—return to the role chat to assign tasks.')
                 : running
                   ? // Running: explain what sending now does — it queues, the user isn't holding a key
-                    t('导师正在回答…这条发出去会排进等待队列，等它答完自动发送')
+                    t('The tutor is replying… sending now puts this in the queue; it goes out once the reply finishes')
                   : locked
-                    ? t('工作会话：由工作流与 role 派单驱动，不直接对话')
-                    : t('向超级导师提问…（可拖入文件、页签、图片）')}
+                    ? t('Work session: driven by workflows and role dispatches, not direct chat')
+                    : t('Ask the Super Tutor… (drop files, tabs, or images)')}
             </span>
           )}
           <div
@@ -457,7 +457,7 @@ export function Composer(props: ComposerProps) {
             <span className="flex min-w-0 items-center gap-1.5 text-[11.5px] text-ink-faint">
               <Bot size={13} className="shrink-0 text-seal" />
               <span className="truncate font-medium text-ink-soft">{workMode.name}</span>
-              <span className="shrink-0">· {t('子会话只读')}</span>
+              <span className="shrink-0">· {t('sub-session is read-only')}</span>
             </span>
           )}
           <div className="ml-auto flex shrink-0 items-center gap-0.5">
@@ -485,7 +485,7 @@ export function Composer(props: ComposerProps) {
             {running && !workMode && hasDraft && !locked && (
               <button
                 type="button"
-                title={t('排进等待队列（当前回答结束后自动发送）')}
+                title={t('Add to the waiting queue (sent automatically after the current reply)')}
                 onClick={doSubmit}
                 className="ml-1 flex h-8 w-8 items-center justify-center rounded-lg border border-dashed border-seal/60 bg-seal/5 text-seal-deep shadow-none transition hover:border-seal hover:bg-seal/15 disabled:pointer-events-none disabled:opacity-35"
               >
@@ -495,7 +495,7 @@ export function Composer(props: ComposerProps) {
             {running ? (
               <button
                 type="button"
-                title={t('停止')}
+                title={t('Stop')}
                 onClick={onStop}
                 className="ml-1 flex h-8 w-8 items-center justify-center rounded-lg border border-line bg-paper text-ink-soft shadow-sm transition hover:border-seal/50 hover:text-seal"
               >
@@ -504,7 +504,7 @@ export function Composer(props: ComposerProps) {
             ) : !locked ? (
               <button
                 type="button"
-                title={t('发送（Enter）')}
+                title={t('Send (Enter)')}
                 onClick={doSubmit}
                 disabled={!!workMode || !hasDraft}
                 className="ml-1 flex h-8 w-8 items-center justify-center rounded-lg bg-ink text-paper shadow-sm transition hover:bg-ink-strong disabled:pointer-events-none disabled:opacity-35"

@@ -496,7 +496,7 @@ export default function LearnWorkspace({
   const captureDocForAgent = useCallback(
     async (): Promise<{ ok: true; dataUrl: string } | { ok: false; error: string }> => {
       const el = docAreaElement()
-      if (!el) return { ok: false, error: '文档区没有可截的内容（先打开一份文档）' }
+      if (!el) return { ok: false, error: 'Nothing in the document area to capture (open a document first)' }
       const r = el.getBoundingClientRect()
       const cap = await native().window.capture({
         x: Math.round(r.left),
@@ -504,7 +504,7 @@ export default function LearnWorkspace({
         width: Math.round(r.width),
         height: Math.round(r.height),
       })
-      if (!cap.ok || !cap.dataUrl) return { ok: false, error: cap.error ?? '截图失败' }
+      if (!cap.ok || !cap.dataUrl) return { ok: false, error: cap.error ?? 'Screenshot failed' }
       return { ok: true, dataUrl: cap.dataUrl }
     },
     [],
@@ -546,7 +546,7 @@ export default function LearnWorkspace({
     nodeId: agentView?.nodeId ?? null,
     conversationId: agentView?.conversationId ?? null,
     onNeedKey: () => {
-      onToast(t('请先在设置中填写「{0}」的 API Key', providerName))
+      onToast(t('Please fill in the API key for "{0}" in Settings first', providerName))
       onOpenSettings()
     },
     onNotice: onToast,
@@ -623,7 +623,7 @@ export default function LearnWorkspace({
       const goalId = docNode?.goalId ?? store.activeGoalId ?? ''
       const entry = findMethod(getLatest(), goalId, name)
       if (!entry) {
-        throw new Error(t('没有叫「{0}」的函数。它由超级导师用 api.method.create 创建；可以先回对话里让它写一个。', name))
+        throw new Error(t('There is no function called "{0}". It is created by the Super Tutor via api.method.create; go back to the conversation and ask it to write one first.', name))
       }
       return await runMethodEntry(entry, bridgeApi, args)
     },
@@ -789,7 +789,7 @@ export default function LearnWorkspace({
       execJs: async (tabId, script) => {
         const wv = webviewOf(tabId)
         if (!wv || typeof wv.executeJavaScript !== 'function') {
-          throw new Error('网页页签尚未挂载或已销毁：' + tabId)
+          throw new Error('The web tab has not mounted or has been destroyed: ' + tabId)
         }
         return await wv.executeJavaScript(script)
       },
@@ -924,7 +924,7 @@ export default function LearnWorkspace({
     const cur = loadAiSettings()
     saveAiSettings({ ...cur, global: { ...cur.global, effort: next } })
     setSettingsEpoch((n) => n + 1)
-    onToast(t('推理等级已设为「{0}」', REASONING_LABEL[next]))
+    onToast(t('Reasoning effort set to "{0}"', REASONING_LABEL[next]))
   }
 
   /* ---------- New learning goal ---------- */
@@ -934,7 +934,7 @@ export default function LearnWorkspace({
       const { store: nextStore, goal } = createGoalWorkspace(getLatest(), { title: name })
       set(nextStore)
       setSidebarOpen(false)
-      onToast(t('已创建目标「{0}」，可在节点宇宙中自由添加内容', goal.title))
+      onToast(t('Created goal "{0}"; add content freely in the node universe', goal.title))
     },
     [getLatest, set, onToast],
   )
@@ -1142,11 +1142,11 @@ export default function LearnWorkspace({
         : { kind: 'teaching' as DocKind }
     const rel = nodeDocRel(s, nodeId, target)
     if (!rel) {
-      onToast(t('这个节点还没有对应的文档文件'))
+      onToast(t('This node has no document file yet'))
       return
     }
     await flush()
-    if (!(await revealPath(rel))) onToast(t('未能在资源管理器中定位该文件'))
+    if (!(await revealPath(rel))) onToast(t('Couldn\'t locate the file in the file manager'))
   }
 
   /* ---------- Goal subtree size for delete confirmations ---------- */
@@ -1342,7 +1342,7 @@ export default function LearnWorkspace({
     () => ({
       onStart: (_nodeId, examId) => {
         if (exam.live && exam.live.examId !== examId) {
-          onToast(t('有一场考试正在进行，先把它考完或放弃'))
+          onToast(t('An exam is already in progress — finish or abandon it first'))
           exam.reveal()
           return
         }
@@ -1435,16 +1435,16 @@ export default function LearnWorkspace({
       */}
       {exam.live && exam.live.kind !== 'openbook' && (
         <div className="no-print fixed inset-0 z-[90] flex flex-col items-center justify-center gap-3 bg-black">
-          <p className="text-[15px] text-white/85">{t('考试进行中')}</p>
+          <p className="text-[15px] text-white/85">{t('Exam in progress')}</p>
           <p className="max-w-[440px] text-center text-[12px] leading-relaxed text-white/45">
-            {t('为了不让「翻文档」变成作弊，考试期间主窗口一直遮着。考试窗口是全屏的； 切出去会被记一次切屏，次数与时长都会留给导师看。')}
+            {t('To keep "consulting the docs" from becoming cheating, the main window stays covered for the whole exam. The exam window is full screen; switching away is recorded as a switch, and the count and duration are kept for the Super Tutor to see.')}
           </p>
           <button
             type="button"
             onClick={exam.reveal}
             className="mt-1 rounded-lg border border-white/25 px-3.5 py-1.5 text-[12.5px] text-white/85 transition hover:bg-white/10"
           >
-            {t('回到考试窗口')}
+            {t('Back to the exam window')}
           </button>
         </div>
       )}
@@ -1459,14 +1459,14 @@ export default function LearnWorkspace({
       {exportOpen && activeTab && (
         <ExportDialog
           key={activeTab.id}
-          title={docTitle || t('未命名文档')}
+          title={docTitle || t('Untitled document')}
           meta={exportMeta}
           hasAnnotations={!!docNode?.annotations.length}
           hasPlots={exportPlots.some(Boolean)}
           onExport={runExport}
           onReveal={(path) => {
             void revealLocalFile(path).then((ok) => {
-              if (!ok) onToast(t('没能在文件管理器里定位这个文件（可能已被移动或删除）'))
+              if (!ok) onToast(t('Couldn\'t locate this file in the file manager (it may have been moved or deleted)'))
             })
           }}
           onClose={() => setExportOpen(false)}
@@ -1497,14 +1497,14 @@ export default function LearnWorkspace({
       */}
       {pendingClose && (
         <ConfirmDialog
-          title={t('有未保存的改动')}
+          title={t('Unsaved changes')}
           message={
             pendingClose.names.length > 1
-              ? t('{0} 还没保存。可以先保存再关闭，也可以放弃这些改动直接关。', pendingClose.names.filter(Boolean).join('、'))
-              : t('「{0}」 还没保存。可以先保存再关闭，也可以放弃这些改动直接关。', pendingClose.names[0] ?? '')
+              ? t('{0} has not been saved yet. You can save before closing, or discard the changes and close.', pendingClose.names.filter(Boolean).join('、'))
+              : t('"{0}" has not been saved yet. You can save before closing, or discard the changes and close.', pendingClose.names[0] ?? '')
           }
-          confirmLabel={t('保存并关闭')}
-          extraLabel={t('放弃改动并关闭')}
+          confirmLabel={t('Save and close')}
+          extraLabel={t('Discard changes and close')}
           onConfirm={commitCloseSave}
           onExtra={commitCloseDiscard}
           onCancel={() => setPendingClose(null)}
@@ -1518,13 +1518,13 @@ export default function LearnWorkspace({
       */}
       {pendingConflict && (
         <ConfirmDialog
-          title={t('文件在外部被修改过')}
+          title={t('The file was modified externally')}
           message={t(
-            '「{0}」在你编辑期间被外部程序改动过。直接保存会以手上这一版覆盖外部的内容；也可以另存成一个新文件，两边都保留。',
+            '"{0}" was changed by another program while you were editing. Saving directly will overwrite the external changes with this version; you can also save it as a new file to keep both.',
             localFileNameOf(pendingConflict.path),
           )}
-          confirmLabel={t('覆盖保存')}
-          extraLabel={t('另存为…')}
+          confirmLabel={t('Overwrite and save')}
+          extraLabel={t('Save as…')}
           onConfirm={commitConflictOverwrite}
           onExtra={commitConflictSaveAs}
           onCancel={() => setPendingConflict(null)}
@@ -1560,9 +1560,9 @@ export default function LearnWorkspace({
                 '_blank',
                 `width=${Math.round(pinItem.width)},height=${Math.round(pinItem.height)},menubar=no,toolbar=no`,
               )
-              onToast(t('已生成独立置顶贴图窗口'))
+              onToast(t('Created a separate pinned picture window'))
             } catch {
-              onToast(t('已生成置顶贴图'))
+              onToast(t('Pinned screenshot created'))
             }
           }}
           onToast={onToast}
@@ -1576,8 +1576,8 @@ export default function LearnWorkspace({
         <div className="pointer-events-none fixed inset-0 z-[100] flex flex-col items-center justify-center bg-paper/85 backdrop-blur-sm border-2 border-dashed border-seal/60 m-4 rounded-2xl shadow-2xl transition-all">
           <div className="flex flex-col items-center gap-3 p-8 rounded-xl bg-card border border-line-strong shadow-xl">
             <Download size={38} className="text-seal animate-bounce" />
-            <div className="text-base font-semibold text-ink-strong">{t('释放鼠标导入目标 (.unr)')}</div>
-            <div className="text-xs text-ink-faint">{t('支持拖入 .unr 目标包')}</div>
+            <div className="text-base font-semibold text-ink-strong">{t('Release mouse to import goal (.unr)')}</div>
+            <div className="text-xs text-ink-faint">{t('Supports dropping .unr goal packages')}</div>
           </div>
         </div>
       )}

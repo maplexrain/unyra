@@ -37,20 +37,20 @@ export function WorkFlowStrip({
         ) : (
           <ChevronRight size={12} className="text-seal" />
         )}
-        <span className="font-semibold">{t('工作流程')}</span>
-        <span className="text-ink-faint">{trace.length ? t('{0} 步', trace.length) : t('等待第一步')}</span>
+        <span className="font-semibold">{t('Workflow')}</span>
+        <span className="text-ink-faint">{trace.length ? t('{0} steps', trace.length) : t('Waiting for first step')}</span>
         {running && (
           <span className="ml-auto flex items-center gap-2">
-            <span className="text-[10.5px] text-seal-deep">{t('执行中')}</span>
+            <span className="text-[10.5px] text-seal-deep">{t('Executing')}</span>
             {onStop && (
               <button
                 type="button"
                 onClick={() => setStopOpen(true)}
                 className="flex items-center gap-1 rounded-md border border-line/80 px-1.5 py-0.5 text-[10.5px] text-ink-soft transition-colors hover:border-seal/70 hover:bg-seal/10 hover:text-seal-deep"
-                title={t('终止这个 work 正在跑的这一轮')}
+                title={t('Stop the running turn of this work')}
               >
                 <Square size={9} className="shrink-0" />
-                {t('终止')}
+                {t('Stop')}
               </button>
             )}
           </span>

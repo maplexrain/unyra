@@ -217,8 +217,8 @@ export interface ToolResultView {
 }
 
 /** Those 'about this call' paragraphs in the result are all metadata (see failureHeader / whatHappened in tools.ts) */
-const LEAD_META = /^⛔ 本次有/
-const TAIL_META = /^(本次调用：|日志：|（这次附上了)/
+const LEAD_META = /^⛔/
+const TAIL_META = /^(calls:|Logs:|\(\d+ image\(s\) attached this time)/
 
 /** Split on blank lines, remembering each segment's position in the original — when several are stripped, the remaining characters do not move */
 function paragraphs(text: string): Array<{ text: string; start: number; end: number }> {

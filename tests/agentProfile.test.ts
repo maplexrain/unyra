@@ -385,7 +385,7 @@ describe('系统提示词：role 只说话与调度，work 才带领域规程', 
       messages: [],
       createdAt: 1,
       updatedAt: 1,
-      systemPrompt: '你是软件「归一 unyra」智能体团队的调研角色（researcher）：专精联网调研与内置浏览器实操。',
+      systemPrompt: 'You are the researcher role of the Unyra team (researcher): specialize in web research and built-in browser operations.',
     })
     expect(byResearchPrompt.voice).toBe('tutor')
     const byFixPrompt = migrateConversation({
@@ -394,7 +394,7 @@ describe('系统提示词：role 只说话与调度，work 才带领域规程', 
       messages: [],
       createdAt: 1,
       updatedAt: 1,
-      systemPrompt: '你是软件「归一 unyra」智能体团队的内容修复角色（fixer）：专精函数图像语法修复。',
+      systemPrompt: 'You are the content repair role of the team (fixer): specialize in function-image syntax repair.',
     })
     expect(byFixPrompt.voice).toBe('tutor')
     // An external agent's legacy baseRole must not silently drop to "no base"
@@ -432,7 +432,7 @@ describe('系统提示词：role 只说话与调度，work 才带领域规程', 
       messages: [],
       createdAt: 1,
       updatedAt: 1,
-      systemPrompt: '## 智能体团队协作你是软件「归一 unyra」智能体团队的判卷官（grader）：专精判分与错题讲解的阅卷声部。',
+      systemPrompt: '## Team collaboration You are the grader of the Unyra team (grader): specialize in scoring and wrong-question explanations.',
     })
     expect(byPrompt.voice).toBe('examiner')
   })

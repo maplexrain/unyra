@@ -10,6 +10,7 @@ import type { LearnStore, TabRef } from '../learn/types'
 import { nodeById, nodesOf, superDocsOf } from '../learn/v4/view'
 import { getNodesByKind, getParent } from '../learn/v4/selectors'
 import { toExam } from '../learn/v4/examOps'
+import { t } from '../i18n'
 
 const PinyinMatch: { match: (input: string, keys: string) => [number, number] | false } =
   (PinyinModule as any)?.default || PinyinModule
@@ -59,8 +60,8 @@ export function buildOpenTargets(params: BuildOpenTargetsParams): VimOpenTarget[
     targets.push({
       id: `teach:${node.id}`,
       title: node.title,
-      subtitle: `教学文档 · ${node.title}`,
-      badge: '教学文档',
+      subtitle: t('Study document · {0}', node.title),
+      badge: t('Study document'),
       kind: 'teaching',
       action: () => openTab({ kind: 'teach', nodeId: node.id }),
     })
@@ -80,9 +81,9 @@ export function buildOpenTargets(params: BuildOpenTargetsParams): VimOpenTarget[
       const dateStr = `${when.getMonth() + 1}/${when.getDate()}`
       targets.push({
         id: `exam-record:${att.id}`,
-        title: `${ex.title} 记录 (${dateStr})`.trim(),
-        subtitle: `考试记录 · ${nodeTitle}`,
-        badge: '考试记录',
+        title: `${ex.title} attempt (${dateStr})`.trim(),
+        subtitle: t('Exam record · {0}', nodeTitle),
+        badge: t('Exam record'),
         kind: 'examRecord',
         action: () => openExamCopy(ex.nodeId, ex.id, att.id),
       })
@@ -95,8 +96,8 @@ export function buildOpenTargets(params: BuildOpenTargetsParams): VimOpenTarget[
       targets.push({
         id: `super:${node.id}:${sd.name}`,
         title: sd.name,
-        subtitle: `超级文档 · ${node.title}`,
-        badge: '超级文档',
+        subtitle: t('Super document · {0}', node.title),
+        badge: t('Super document'),
         kind: 'superdoc',
         action: () => openTab({ kind: 'super', nodeId: sd.id }),
       })
@@ -107,8 +108,8 @@ export function buildOpenTargets(params: BuildOpenTargetsParams): VimOpenTarget[
     targets.push({
       id: `super:detached:${rec.title}`,
       title: rec.title,
-      subtitle: `游离超级文档`,
-      badge: '超级文档',
+      subtitle: t('Detached super document'),
+      badge: t('Super document'),
       kind: 'superdoc',
       action: () => openTab({ kind: 'super', nodeId: rec.id }),
     })
@@ -119,18 +120,18 @@ export function buildOpenTargets(params: BuildOpenTargetsParams): VimOpenTarget[
   for (const vn of vList) {
     targets.push({
       id: `video:${vn.id}`,
-      title: vn.title || '视频学习',
-      subtitle: `视频学习`,
-      badge: '视频',
+      title: vn.title || t('Video study'),
+      subtitle: t('Video study'),
+      badge: t('Video'),
       kind: 'video',
       action: () => openTab({ kind: 'video', videoId: vn.id, goalId: activeGoalId ?? undefined }),
     })
   }
   targets.push({
     id: `video:new`,
-    title: `新建视频学习`,
-    subtitle: `打开视频学习页签`,
-    badge: '视频',
+    title: t('New video study'),
+    subtitle: t('Open a video study tab'),
+    badge: t('Video'),
     kind: 'video',
     action: () => openTab({ kind: 'video' }),
   })
@@ -141,8 +142,8 @@ export function buildOpenTargets(params: BuildOpenTargetsParams): VimOpenTarget[
     targets.push({
       id: `filenode:${fn.id}`,
       title: fn.title,
-      subtitle: `文件 · ${fn.data.url}`,
-      badge: '文件',
+      subtitle: t('File · {0}', fn.data.url),
+      badge: t('File'),
       kind: 'file',
       action: () => openTab({ kind: 'local', path: fn.data.url, title: fn.title }),
     })
@@ -152,8 +153,8 @@ export function buildOpenTargets(params: BuildOpenTargetsParams): VimOpenTarget[
       targets.push({
         id: `file:${lf.path}`,
         title: lf.name,
-        subtitle: `本地文件 · ${lf.path}`,
-        badge: '文件',
+        subtitle: t('Local file · {0}', lf.path),
+        badge: t('File'),
         kind: 'file',
         action: () => (openLocalFile ? openLocalFile(lf.path) : openTab({ kind: 'local', path: lf.path, title: lf.name })),
       })
@@ -163,9 +164,9 @@ export function buildOpenTargets(params: BuildOpenTargetsParams): VimOpenTarget[
   // 8. Settings tab
   targets.push({
     id: 'settings',
-    title: '系统设置',
-    subtitle: '应用外观、快捷键与模型配置',
-    badge: '设置页签',
+    title: t('System settings'),
+    subtitle: t('Appearance, shortcuts, and model settings'),
+    badge: t('Settings tab'),
     kind: 'settings',
     action: () => (openSettings ? openSettings() : openTab({ kind: 'settings' })),
   })
@@ -173,9 +174,9 @@ export function buildOpenTargets(params: BuildOpenTargetsParams): VimOpenTarget[
   // 9.5 User center tab
   targets.push({
     id: 'user',
-    title: '用户中心',
-    subtitle: '多用户切换、资料修改与个人画像设置',
-    badge: '用户页签',
+    title: t('User Center'),
+    subtitle: t('Switch between users, edit profile, and personal preferences'),
+    badge: t('User tab'),
     kind: 'user',
     action: () => openTab({ kind: 'user' }),
   })
@@ -183,9 +184,9 @@ export function buildOpenTargets(params: BuildOpenTargetsParams): VimOpenTarget[
   // 9.8 Terminal console tab
   targets.push({
     id: 'terminal',
-    title: '终端控制台',
-    subtitle: '命令行控制台与受控进程执行器',
-    badge: '终端页签',
+    title: t('Terminal console'),
+    subtitle: t('Command console and controlled process runner'),
+    badge: t('Terminal tab'),
     kind: 'terminal',
     action: () => openTab({ kind: 'terminal' }),
   })
@@ -193,9 +194,9 @@ export function buildOpenTargets(params: BuildOpenTargetsParams): VimOpenTarget[
   // 10. Usage tab
   targets.push({
     id: 'usage',
-    title: '模型用量统计',
-    subtitle: 'Token 消耗与调用统计明细',
-    badge: '用量页签',
+    title: t('Model usage statistics'),
+    subtitle: t('Token usage and call statistics'),
+    badge: t('Usage tab'),
     kind: 'usage',
     action: () => openTab({ kind: 'usage' }),
   })
@@ -206,9 +207,9 @@ export function buildOpenTargets(params: BuildOpenTargetsParams): VimOpenTarget[
     const nodeTitle = parentNode?.title || ''
     targets.push({
       id: `exam-window:${ex.id}`,
-      title: `开考: ${ex.title}`,
-      subtitle: `进入考试独立窗口 · ${nodeTitle}`,
-      badge: '考试窗口',
+      title: t('Start: {0}', ex.title),
+      subtitle: t('Open in the standalone exam window · {0}', nodeTitle),
+      badge: t('Exam window'),
       kind: 'examWindow',
       action: () => openExam(ex.id),
     })
@@ -216,9 +217,9 @@ export function buildOpenTargets(params: BuildOpenTargetsParams): VimOpenTarget[
   if (goalExams.length === 0 && goalNodes[0]) {
     targets.push({
       id: `exam-window:new`,
-      title: `发起新考试`,
-      subtitle: `为当前目标生成测试题并进入考场`,
-      badge: '考试窗口',
+      title: t('Start a new exam'),
+      subtitle: t('Generate quiz questions for the current goal and enter the exam room'),
+      badge: t('Exam window'),
       kind: 'examWindow',
       action: () => newExam(goalNodes[0].id),
     })
@@ -307,13 +308,13 @@ export function getOpenTargets(query?: string): VimOpenTarget[] {
 export function executeOpenTarget(query: string): { success: boolean; message?: string } {
   const cleanQ = query.trim()
   if (!cleanQ) {
-    return { success: false, message: '[请输入要打开的目标关键词]' }
+    return { success: false, message: t('[Please enter a target keyword to open]') }
   }
   const list = getOpenTargets(cleanQ)
   if (list.length === 0) {
-    return { success: false, message: `[未找到匹配目标: ${cleanQ}]` }
+    return { success: false, message: t('[No matching target: {0}]', cleanQ) }
   }
   const picked = list[0]
   picked.action()
-  return { success: true, message: `[已打开: ${picked.title.slice(0, 16)}]` }
+  return { success: true, message: t('[Opened: {0}]', picked.title.slice(0, 16)) }
 }

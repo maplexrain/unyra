@@ -16,10 +16,10 @@ rpcRouter.post('/', async (c) => {
   try {
     body = await c.req.json()
   } catch {
-    return c.json<RpcResponse>({ ok: false, error: 'RPC 请求体不是合法 JSON' }, 400)
+    return c.json<RpcResponse>({ ok: false, error: 'RPC request body is not valid JSON' }, 400)
   }
   if (!isRpcRequest(body)) {
-    return c.json<RpcResponse>({ ok: false, error: '无效的 RPC 请求格式' }, 400)
+    return c.json<RpcResponse>({ ok: false, error: 'Invalid RPC request shape' }, 400)
   }
   try {
     const result = await dispatchServerRpc(body.method, body.params)

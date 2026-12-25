@@ -437,7 +437,7 @@ export function sliceSection(
     .split('/')
     .map((s) => headingPlain(s))
     .filter(Boolean)
-  if (!wanted.length) return { ok: false, error: 'web.read 的 path 是空的：要么不传（从头读），要么写「一级标题/二级标题」', outline }
+  if (!wanted.length) return { ok: false, error: 'The web.read path is empty: either omit it (read from the top) or write it as "Level 1 heading/Level 2 heading"', outline }
   let scope = heads
   let hit: WebHeading | null = null
   for (const want of wanted) {
@@ -445,7 +445,7 @@ export function sliceSection(
     if (!found) {
       return {
         ok: false,
-        error: '没有找到标题「' + want + '」。可用的章节见 outline（写成「一级/二级」这种路径）',
+        error: 'No heading "' + want + '" found. Available sections are listed in the outline (write the path as "Level 1/Level 2")',
         outline,
       }
     }
@@ -453,7 +453,7 @@ export function sliceSection(
     // The next segment can only be searched in its subtree: a same-name level-2 heading in another chapter is common
     scope = subtreeOf(heads, found)
   }
-  if (!hit) return { ok: false, error: '没有找到这一节', outline }
+  if (!hit) return { ok: false, error: 'Section not found', outline }
   const idx = heads.indexOf(hit)
   let end = markdown.length
   for (let j = idx + 1; j < heads.length; j++) {
@@ -512,8 +512,8 @@ export function needsFile(markdown: string): boolean {
 /** Body header of the persisted file: so 'open this md in Notepad' still shows which page it is */
 export function fileHeader(meta: { url: string; title: string; fetchedAt: number }): string {
   return (
-    '<!-- 归一 Unyra 抓取的网页正文：' + meta.title + ' -->\n' +
-    '<!-- 来源：' + meta.url + ' -->\n' +
-    '<!-- 抓取时间：' + new Date(meta.fetchedAt).toISOString() + ' -->\n\n'
+    '<!-- Unyra fetched page body: ' + meta.title + ' -->\n' +
+    '<!-- Source: ' + meta.url + ' -->\n' +
+    '<!-- Fetched at: ' + new Date(meta.fetchedAt).toISOString() + ' -->\n\n'
   )
 }

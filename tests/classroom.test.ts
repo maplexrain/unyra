@@ -105,7 +105,7 @@ describe('互动课堂 (Interactive Classroom) 核心逻辑与编译器测试', 
       // The second beat is the wait
       expect(beats[1].startActionIndex).toBe(3)
       expect(beats[1].visualActionCount).toBe(0)
-      expect(beats[1].label).toContain('停顿 (500ms)')
+      expect(beats[1].label).toContain('Pause beat (500ms)')
     })
 
     it('根据 (sceneIndex, actionIndex) 游标准确查找当前激活节拍索引', () => {
@@ -267,7 +267,7 @@ describe('互动课堂 (Interactive Classroom) 核心逻辑与编译器测试', 
       expect(beats[0].sceneTitle).toBe('第 1 幕：引言')
       expect(beats[0].snippet).toBe('大家好，欢迎来到互动课堂！')
       expect(beats[0].visualActionCount).toBe(2)
-      expect(beats[0].visualDetails).toEqual(['淡入 #box', '高亮 #box'])
+      expect(beats[0].visualDetails).toEqual(['Fade in #box', 'Highlight element #box'])
     })
 
     it('调度器维护 3 句话 TTS 预加载缓冲区', () => {

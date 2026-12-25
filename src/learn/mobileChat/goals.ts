@@ -13,7 +13,7 @@ function goalTitle(goal: GoalRecord): string {
   const title = goal.title?.trim()
   if (title) return title
   const question = (goal as GoalRecord & { question?: string }).question?.trim()
-  return question || t('未命名目标')
+  return question || t('Untitled goal')
 }
 
 export function listMobileGoals(store: LearnStore): LinkGoalSummary[] {
@@ -54,24 +54,24 @@ export function applyGoalUpdate(
 ): { ok: true; store: LearnStore; createdGoalId?: string } | { ok: false; error: string } {
   if (input.action === 'create') {
     const title = (input.title ?? '').trim()
-    if (!title) return { ok: false, error: t('目标名称不能为空') }
+    if (!title) return { ok: false, error: t('Goal title cannot be empty') }
     const result = createGoalInStore(store, { title })
-    if (!result.ok) return { ok: false, error: t('创建目标失败') }
+    if (!result.ok) return { ok: false, error: t('Failed to create goal') }
     return { ok: true, store: result.store, createdGoalId: result.goal.id }
   }
   const goalId = input.goalId.trim()
-  if (!goalId) return { ok: false, error: t('缺少目标标识') }
+  if (!goalId) return { ok: false, error: t('Missing goal identifier') }
   const exists = (store.goals ?? []).some((g) => g.id === goalId)
-  if (!exists) return { ok: false, error: t('电脑端找不到这个目标') }
+  if (!exists) return { ok: false, error: t('Desktop could not find this goal') }
   if (input.action === 'rename') {
     const title = (input.title ?? '').trim()
-    if (!title) return { ok: false, error: t('目标名称不能为空') }
+    if (!title) return { ok: false, error: t('Goal title cannot be empty') }
     const result = renameGoalInStore(store, goalId, title)
-    if (!result.ok) return { ok: false, error: t('重命名目标失败') }
+    if (!result.ok) return { ok: false, error: t('Failed to rename goal') }
     return { ok: true, store: result.store }
   }
   if (input.action === 'delete') {
     return { ok: true, store: deleteGoalInStore(store, goalId) }
   }
-  return { ok: false, error: t('不支持的目标操作') }
+  return { ok: false, error: t('Unsupported goal action') }
 }

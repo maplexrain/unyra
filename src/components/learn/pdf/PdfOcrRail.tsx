@@ -30,15 +30,15 @@ const RING_R = 12.5
 const RING_C = 2 * Math.PI * RING_R
 
 const PHASE_LABEL: Record<OcrPagePhase, string> = {
-  idle: '未处理',
-  vector: '原生文字',
-  queued: '排队中',
-  running: '识别中',
-  done: '已挂贴',
-  textOnly: '仅文本',
-  empty: '无文字',
-  error: '失败',
-  off: '未接入',
+  idle: 'Not processed',
+  vector: 'Native text',
+  queued: 'Queued',
+  running: 'Recognizing',
+  done: 'Attached',
+  textOnly: 'Text only',
+  empty: 'No text',
+  error: 'Failed',
+  off: 'Not connected',
 }
 
 const DOT_CLASS: Record<OcrPagePhase, string> = {
@@ -64,8 +64,8 @@ function phaseDetail(state: OcrPageState, now: number): string {
   if (state.phase === 'queued' && state.queuedAt) return formatMs(now - state.queuedAt)
   if (state.phase === 'running' && state.startedAt) return formatMs(now - state.startedAt)
   if (state.phase === 'done' || state.phase === 'vector') return formatMs(state.ms)
-  if (state.phase === 'textOnly') return t('无坐标')
-  if (state.phase === 'error') return t('失败')
+  if (state.phase === 'textOnly') return t('No coordinates')
+  if (state.phase === 'error') return t('Failed')
   return ''
 }
 
@@ -153,7 +153,7 @@ export function PdfOcrRail({
 
   const pct = summary.total > 0 ? Math.round((summary.settled / summary.total) * 100) : 0
   const pages = Array.from({ length: numPages }, (_, i) => i + 1)
-  const title = t('OCR 进度：{0}/{1} 页已处理', summary.settled, summary.total)
+  const title = t('OCR progress: {0}/{1} pages processed', summary.settled, summary.total)
 
   return (
     <SideRail variant="overlay" width={PDF_RAIL_W} attrs={{ 'data-pdf-ocr-rail': '' }}>
@@ -201,30 +201,30 @@ export function PdfOcrRail({
             className="absolute left-full top-0 z-40 ml-2 flex max-h-[min(560px,calc(100vh-120px))] w-[286px] flex-col rounded-none border border-line-strong/80 bg-card/95 shadow-xl backdrop-blur animate-in fade-in zoom-in-95 duration-150"
           >
             <div className="flex shrink-0 items-center gap-2 border-b border-line/60 px-3 py-2">
-              <span className="text-[12px] font-semibold tracking-wide text-ink-strong">{t('OCR 进度')}</span>
+              <span className="text-[12px] font-semibold tracking-wide text-ink-strong">{t('OCR progress')}</span>
               <span className="text-[10.5px] font-mono text-ink-faint">
                 {summary.settled}/{summary.total}
               </span>
               <span className="ml-auto text-[10.5px] text-ink-faint">
-                {summary.active > 0 ? t('{0} 页进行中', String(summary.active)) : t('队列空闲')}
+                {summary.active > 0 ? t('{0} pages in progress', String(summary.active)) : t('Queue idle')}
               </span>
             </div>
 
             <div className="shrink-0 border-b border-line/70 px-3 py-2.5">
               <div className="mb-1 flex items-center justify-between text-[10.5px] text-ink-faint">
-                <span>{t('已处理 {0}%', String(pct))}</span>
+                <span>{t('{0}% processed', String(pct))}</span>
                 <span>
-                  {t('第 {0} 页', String(currentPage))}
+                  {t('Page {0}', String(currentPage))}
                 </span>
               </div>
               <div className="h-1.5 w-full overflow-hidden bg-line/60">
                 <div className="h-full bg-seal transition-[width] duration-300" style={{ width: `${pct}%` }} />
               </div>
               <div className="mt-2 grid grid-cols-2 gap-1">
-                <Stat label={t('可复制')} value={summary.ready} tone="text-emerald-600" />
-                <Stat label={t('识别中')} value={summary.active} tone="text-seal" />
-                <Stat label={t('仅文本')} value={summary.textOnly} tone="text-amber-600" />
-                <Stat label={t('失败')} value={summary.error} tone="text-rose-500" />
+                <Stat label={t('Copyable')} value={summary.ready} tone="text-emerald-600" />
+                <Stat label={t('Recognizing')} value={summary.active} tone="text-seal" />
+                <Stat label={t('Text only')} value={summary.textOnly} tone="text-amber-600" />
+                <Stat label={t('Failed')} value={summary.error} tone="text-rose-500" />
               </div>
             </div>
 
@@ -244,8 +244,8 @@ export function PdfOcrRail({
                     }}
                     title={
                       state.note
-                        ? `${t('第 {0} 页', String(pageNum))} · ${t(PHASE_LABEL[state.phase])} · ${state.note}`
-                        : `${t('第 {0} 页', String(pageNum))} · ${t(PHASE_LABEL[state.phase])}`
+                        ? `${t('Page {0}', String(pageNum))} · ${t(PHASE_LABEL[state.phase])} · ${state.note}`
+                        : `${t('Page {0}', String(pageNum))} · ${t(PHASE_LABEL[state.phase])}`
                     }
                     className={`flex w-full items-center gap-2 border-l-2 px-3 py-1.5 text-left transition ${
                       pageNum === currentPage ? 'border-seal bg-seal/10' : 'border-transparent hover:bg-card/60'
@@ -289,12 +289,12 @@ export function PdfOcrRail({
                 className="flex h-7 w-full items-center gap-2 px-2 text-left text-[11.5px] text-ink-soft transition hover:bg-seal/[0.06] hover:text-ink"
               >
                 <ScanSearch size={13} className="shrink-0" />
-                {t('查看本页识别详情')}
+                {t('View page recognition details')}
               </button>
             </div>
 
             <div className="shrink-0 border-t border-line/70 px-3 py-2 text-[9.5px] leading-relaxed text-ink-faint">
-              {t('绿=文字层可用；黄=排队/仅文本无坐标；红=识别失败。点页码跳页。')}
+              {t('Green=text layer available; yellow=queued/text-only; red=failed. Click a page number to jump.')}
             </div>
           </div>
         )}
@@ -302,7 +302,7 @@ export function PdfOcrRail({
 
       <button
         type="button"
-        title={t('查看本页 OCR 识别详情')}
+        title={t('Inspect OCR result of this page')}
         onClick={() => onInspectOcr(currentPage)}
         className="flex h-7 w-7 items-center justify-center text-ink-soft transition hover:bg-line/60 hover:text-ink"
       >

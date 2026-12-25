@@ -64,9 +64,9 @@ export function MsgRail({
     <div ref={wrapRef} className="relative">
       <button
         type="button"
-        aria-label={t('消息列表')}
+        aria-label={t('Message list')}
         aria-expanded={open}
-        title={t('消息列表（共 {0} 条）', String(anchors.length))}
+        title={t('Message list ({0} total)', String(anchors.length))}
         onClick={() => setOpen((v) => !v)}
         className={
           'flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition ' +
@@ -81,10 +81,10 @@ export function MsgRail({
           <div className="flex items-center justify-between border-b border-line/60 bg-paper-deep/40 px-3 py-2 text-[11.5px] font-medium text-ink-soft">
             <div className="flex items-center gap-1.5">
               <List size={13} className="text-seal" />
-              <span>{t('消息列表')}</span>
+              <span>{t('Message list')}</span>
             </div>
             <span className="text-[10.5px] tabular-nums text-ink-faint">
-              {t('{0} 条消息', String(anchors.length))}
+              {t('{0} messages', String(anchors.length))}
             </span>
           </div>
 

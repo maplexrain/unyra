@@ -58,7 +58,7 @@ export function withSuperdocMarker(html: string): string {
 }
 
 /** Valid shell for an empty superdoc: opening shows a blank page, not a 404 */
-export function emptySuperdocHtml(title = '超级文档'): string {
+export function emptySuperdocHtml(title = 'Super Doc'): string {
   const safeTitle = title.replace(/[<>&]/g, (c) =>
     c === '<' ? '&lt;' : c === '>' ? '&gt;' : '&amp;',
   )

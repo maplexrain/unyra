@@ -122,7 +122,7 @@ function MediaVideo({ file }: { file: MessageFile }) {
     <div className="flex h-full w-full flex-col items-center justify-center gap-1.5 px-2 text-center text-paper">
       {failed ? <Play size={18} className="opacity-65" /> : <span className="h-4 w-4 animate-pulse rounded-full bg-paper/35" />}
       <span className="line-clamp-1 max-w-full text-[10.5px] text-paper/75">{file.name}</span>
-      <span className="text-[9.5px] text-paper/50">{failed ? t('浏览器里读不到这段视频') : t('载入视频…')}</span>
+      <span className="text-[9.5px] text-paper/50">{failed ? t('This video cannot be read in the browser') : t('Loading video…')}</span>
     </div>
   )
 }

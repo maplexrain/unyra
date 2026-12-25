@@ -117,7 +117,7 @@ export function findExamFromChip(store: LearnStore, p: ChipPayload): Exam | unde
     if (found) return found
   }
   if (p.path) {
-    const wanted = p.path.replace(/\/(教学|讲义|笔记|大纲|试卷|考试|考试记录|试卷记录)$/, '').replace(/\\/g, '/').trim().replace(/\/+$/, '')
+    const wanted = p.path.replace(/\/(teaching|notes|outline)$/i, '').replace(/\\/g, '/').trim().replace(/\/+$/, '')
     const targetGoalId = p.goalId || store.activeGoalId
     const candidateNodes = targetGoalId
       ? [
@@ -233,8 +233,8 @@ export function tabRefFromChip(store: LearnStore, p: ChipPayload): TabRef | null
       const titlePath = nodePathOf(store, n.goalId, n.id)
       const rels = [nodeFilePath(n.goalId, n.id), titlePath]
       // Tolerate legacy chips' "title path + type suffix" notation ("root/node" is common in the delivery ledger; old references may carry /教学)
-      if (p.type === 'doc') rels.push(titlePath + '/教学')
-      if (p.type === 'note' && p.note) rels.push(titlePath + '/笔记/' + p.note)
+      if (p.type === 'doc') rels.push(titlePath + '/teaching')
+      if (p.type === 'note' && p.note) rels.push(titlePath + '/notes/' + p.note)
       if (!rels.some((rel) => rel && normPath(rel) === want)) continue
       if (p.type === 'doc') return { kind: 'teach', nodeId: n.id }
       if (p.type === 'note' && p.note) {
@@ -262,39 +262,39 @@ export function tabRefFromChip(store: LearnStore, p: ChipPayload): TabRef | null
  */
 export function chipResolveProblem(store: LearnStore, p: ChipPayload): string | null {
   if (p.type === 'web') {
-    if (!p.url) return '缺 url（完整网址）'
+    if (!p.url) return 'Missing url (full web address)'
     try {
       const u = new URL(p.url)
-      if (u.protocol !== 'http:' && u.protocol !== 'https:') return 'url 只认 http/https'
+      if (u.protocol !== 'http:' && u.protocol !== 'https:') return 'url accepts only http/https'
     } catch {
-      return 'url 解析不开（要完整网址，如 https://…）'
+      return 'url cannot be parsed (provide a full web address, e.g. https://…)'
     }
     return null
   }
   if (p.type === 'local') {
-    if (!p.path) return '缺 path（本地文件的完整绝对路径）'
+    if (!p.path) return 'Missing path (full absolute path to a local file)'
     if (!/^(?:[A-Za-z]:[\\/]|\/|\\\\|goals\/|docs\/|users\/)/.test(p.path)) {
-      return '文件路径定位不到（请使用绝对路径或 @files/… / @docs/… / @goal/… 别名）'
+      return 'File path cannot be resolved (use an absolute path or a @files/… / @docs/… / @goal/… alias)'
     }
     return null
   }
   if (p.type === 'ws') {
-    if (p.dir) return p.nodeId && nodeById(store, p.nodeId) ? null : '目录 chip 要带所属节点的 nodeId'
+    if (p.dir) return p.nodeId && nodeById(store, p.nodeId) ? null : 'A directory chip must carry the nodeId of its owning node'
     return p.path && fileChipUserRel(store, p.path, p.goalId, p.nodeId)
       ? null
-      : '文件路径定位不到（请使用 @files/… 或 goals/…/files/…）'
+      : 'File path cannot be resolved (use @files/… or goals/…/files/…)'
   }
   if (p.type === 'exam' || p.type === 'attempt') {
     const exam = findExamFromChip(store, p)
-    if (!exam) return '没有这份试卷（examId 要从 exam.read 的回执里抄，或带 attemptId）'
+    if (!exam) return 'No such paper (copy examId from the exam.read receipt, or include attemptId)'
     if (p.type === 'attempt') {
       const attemptId = p.attemptId ?? (exam.attempts.length > 0 ? exam.attempts[exam.attempts.length - 1].id : undefined)
-      if (!attemptId) return '这份试卷还没有任何考试记录'
+      if (!attemptId) return 'This paper has no attempt records yet'
       if (!exam.attempts.some((a: ExamAttempt) => a.id === attemptId)) {
-        return '这份试卷里没有这一次考试（attemptId 从 exam.read 的 history 里抄）'
+        return 'This attempt does not exist in the paper (copy attemptId from the history in exam.read)'
       }
     }
     return null
   }
-  return tabRefFromChip(store, p) ? null : '定位不到这份引用（path 要是数据树里的真实文档路径——用 chip.build 生成，不要手写）'
+  return tabRefFromChip(store, p) ? null : 'Cannot resolve this reference (path must be a real document path in the data tree — generate it with chip.build, do not hand-write it)'
 }

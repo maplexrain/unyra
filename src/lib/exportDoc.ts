@@ -57,21 +57,21 @@ export interface ExportFormatInfo {
 export const EXPORT_FORMATS: ExportFormatInfo[] = [
   {
     id: 'md',
-    label: 'Markdown 源文件',
+    label: 'Markdown source',
     ext: 'md',
-    hint: '原样导出这份文档的源文：公式与图片引用都保持原样，适合再导入回来、或放进 Git 存档。',
+    hint: 'Export the document source verbatim, preserving formulas and image references—good for re-importing or Git archives.',
   },
   {
     id: 'html',
-    label: 'HTML 网页',
+    label: 'HTML page',
     ext: 'html',
-    hint: '单文件网页：排版、公式、图片全部内嵌在里面，双击就能用浏览器打开，也能直接发给别人。',
+    hint: 'Single-file web page with layout, formulas, and images embedded—open in a browser or share directly.',
   },
   {
     id: 'pdf',
-    label: 'PDF 文档',
+    label: 'PDF document',
     ext: 'pdf',
-    hint: '按纸张分页排好，适合打印或存档；公式用浏览器原生的 MathML 排，不依赖字体文件。',
+    hint: 'Paginated for print or archiving; formulas use native browser MathML with no font files required.',
   },
 ]
 
@@ -107,8 +107,8 @@ export function fileBaseName(title: string): string {
     // Trailing dots and spaces are silently dropped on Windows; strip them ourselves first, so the suggested filename matches what's actually saved
     .replace(/[. ]+$/, '')
   // 64 characters: a Chinese title character counts three bytes, longer and it approaches the path length limit
-  const name = (cleaned || t('未命名文档')).slice(0, 64).trim()
-  return RESERVED_NAME.test(name) ? t('文档-{0}', name) : name
+  const name = (cleaned || t('Untitled document')).slice(0, 64).trim()
+  return RESERVED_NAME.test(name) ? t('Document-{0}', name) : name
 }
 
 export const exportFileName = (title: string, format: ExportFormat): string =>
@@ -151,7 +151,7 @@ export function standaloneHtml(input: HtmlDocInput): string {
     '<head>',
     '<meta charset="utf-8">',
     '<meta name="viewport" content="width=device-width, initial-scale=1">',
-    '<meta name="generator" content="归一 Unyra">',
+    '<meta name="generator" content="Unyra">',
     '<title>' + escapeHtml(input.title) + '</title>',
     '<style>',
     EXPORT_CSS.trim(),
@@ -166,7 +166,7 @@ export function standaloneHtml(input: HtmlDocInput): string {
     '<body>',
     '<div class="page">',
     '<header class="export-head">',
-    '<div class="export-kicker">' + t('归一 UNYRA · 学习文档') + '</div>',
+    '<div class="export-kicker">' + t('Unyra · Study document') + '</div>',
     '<h1 class="export-title">' + escapeHtml(input.title) + '</h1>',
   )
   if (input.meta.length) {
@@ -177,7 +177,7 @@ export function standaloneHtml(input: HtmlDocInput): string {
   out.push(input.body)
   out.push('</main>')
   out.push('<footer class="export-foot">')
-  out.push('<span>' + t('由 归一 Unyra 导出') + '</span>')
+  out.push('<span>' + t('Exported by Unyra') + '</span>')
   out.push('<span>' + escapeHtml(input.stamp) + '</span>')
   out.push('</footer>')
   out.push('</div>')
@@ -304,13 +304,30 @@ export async function exportBody(input: BodyInput): Promise<ExportBody> {
     const hit = await assetOf(uuidFromHref(img.getAttribute('src') ?? ''))
     if (hit?.url && input.embedImages !== false) {
       img.setAttribute('src', hit.url)
+      /*
+       * Same figure form as the app (see lib/staticView): centered block + the picture's name in
+       * small type underneath. Static files are hydrated into that form in the preview but not
+       * here — the export renders straight from Markdown — so the wrapper is built by hand.
+       * A <span> keeps the export's <p> nesting valid.
+       */
+      const caption = (img.getAttribute('alt') ?? '').trim() || hit.name
+      const frame = document.createElement('span')
+      frame.className = 'moji-static-imgwrap moji-static-figure'
+      img.replaceWith(frame)
+      frame.appendChild(img)
+      if (caption) {
+        const name = document.createElement('span')
+        name.className = 'moji-static-caption'
+        name.textContent = caption
+        frame.appendChild(name)
+      }
       return
     }
     // Can't inline (switch off, resource missing, disk read failed): swap to a note instead of leaving a broken icon
     const alt = (img.getAttribute('alt') ?? '').trim()
     const note = document.createElement('span')
     note.className = 'moji-export-note'
-    note.textContent = hit ? t('［图片 {0} 未内嵌］', hit.name) : alt ? t('［图片不在：{0}］', alt) : t('［图片不在］')
+    note.textContent = hit ? t('[Image {0} not embedded]', hit.name) : alt ? t('[Image missing: {0}]', alt) : t('[Image missing]')
     img.replaceWith(note)
   }
 
@@ -321,14 +338,18 @@ export async function exportBody(input: BodyInput): Promise<ExportBody> {
     // The link's own text is the author's note, kept as-is; only append 'which file this is' after it
     const note = document.createElement('span')
     note.className = 'moji-export-note'
-    note.textContent = hit ? hit.name : t('资源不存在')
+    note.textContent = hit ? hit.name : t('Resource not found')
     a.appendChild(note)
   }
 
-  /* ③ Resource references. Images and links handled concurrently: a doc citing a dozen images is common */
+  /* ③ Resource references. Images and links handled concurrently: a doc citing a dozen images is common.
+   Both spellings count: documents are written with `moji:static/` (that is what the prompts and the
+   asset library hand out) while the canonical constant is `unyra:static/` — matching only one of them
+   leaves the other in the export as a src the browser cannot load. */
+  const refSelector = `[src^="${STATIC_SCHEME}"], [src^="moji:static/"]`
   await Promise.all([
-    ...Array.from(root.querySelectorAll<HTMLImageElement>('img[src^="' + STATIC_SCHEME + '"]')).map(embedImage),
-    ...Array.from(root.querySelectorAll<HTMLAnchorElement>('a[href^="' + STATIC_SCHEME + '"]')).map(markLink),
+    ...Array.from(root.querySelectorAll<HTMLImageElement>(`img${refSelector}`)).map(embedImage),
+    ...Array.from(root.querySelectorAll<HTMLAnchorElement>(`[href^="${STATIC_SCHEME}"], [href^="moji:static/"]`)).map(markLink),
   ])
 
   /* ④ Internal links (unyra:nodes / unyra:learn / unyra:super / legacy moji: protocols): they point at

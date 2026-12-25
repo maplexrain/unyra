@@ -33,7 +33,7 @@ export function ensureDebugger(wc: WebContents): Debugger {
   try {
     dbg.attach('1.3')
   } catch {
-    throw new Error('调试通道被占用（这个页签可能开着开发者工具），拿不到页面快照')
+    throw new Error('The debug channel is occupied (DevTools may be open on this tab); the page snapshot is unavailable')
   }
   return dbg
 }
@@ -41,7 +41,7 @@ export function ensureDebugger(wc: WebContents): Debugger {
 /** Fallback timeout for a single CDP command: a hung page must not hang the IPC call indefinitely */
 export function cdp<T>(dbg: Debugger, method: string, params?: object, ms = 12_000): Promise<T> {
   return new Promise<T>((resolve, reject) => {
-    const t = setTimeout(() => reject(new Error(method + ' 超时（页面可能没有响应）')), ms)
+    const t = setTimeout(() => reject(new Error(method + ' timed out (the page may be unresponsive)')), ms)
     dbg
       .sendCommand(method, params)
       .then(
@@ -112,7 +112,7 @@ export function startCapture(contents: WebContents): void {
         exception?: { description?: string }
         stackTrace?: { callFrames?: unknown }
       }
-      const text = d.exception?.description ?? [d.text, d.url].filter(Boolean).join(' （') + (d.url ? '）' : '')
+      const text = d.exception?.description ?? [d.text, d.url].filter(Boolean).join(' (') + (d.url ? ')' : '')
       pushConsoleLog(buf, at, {
         level: 'error',
         text: text.slice(0, 2000),
@@ -121,7 +121,7 @@ export function startCapture(contents: WebContents): void {
     } else if (method === 'Log.entryAdded') {
       const e = (p.entry ?? {}) as { source?: string; level?: string; text?: string; url?: string }
       const level = e.level === 'error' ? 'error' : e.level === 'warning' ? 'warn' : e.level === 'verbose' ? 'debug' : 'info'
-      const extra = e.url && !(e.text ?? '').includes(e.url) ? '（' + e.url + '）' : ''
+      const extra = e.url && !(e.text ?? '').includes(e.url) ? ' (' + e.url + ')' : ''
       pushConsoleLog(buf, at, {
         level,
         text: ((e.text ?? '') + extra).slice(0, 2000),
@@ -188,7 +188,7 @@ export function startCapture(contents: WebContents): void {
     } else if (method === 'Network.loadingFailed') {
       const entry = inflight.get(String(p.requestId))
       if (!entry) return
-      entry.errorText = String(p.errorText ?? '失败') + (p.canceled ? '（已取消）' : '')
+      entry.errorText = String(p.errorText ?? 'failed') + (p.canceled ? ' (canceled)' : '')
       entry.ms = at - entry.at
       inflight.delete(String(p.requestId))
     }

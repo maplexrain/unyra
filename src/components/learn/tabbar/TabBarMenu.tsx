@@ -53,7 +53,7 @@ export function BarMenu({
         <span className={ICON}>
           <Globe size={13} className="text-ink-soft" />
         </span>
-        {t('打开新浏览器标签页')}
+        {t('Open new browser tab')}
       </button>
       <span aria-hidden="true" className="my-1 block h-px bg-line" />
       <button
@@ -234,7 +234,7 @@ export function TabMenu({
             fill={favorited ? 'currentColor' : 'none'}
           />
         </span>
-        {favorited ? t('取消收藏') : t('收藏')}
+        {favorited ? t('Unfavorite') : t('Favorites')}
       </button>
 
       {onTogglePin && targetTab && !isAlwaysPinnedRef(targetTab.ref) && (
@@ -254,7 +254,7 @@ export function TabMenu({
               <Pin size={13} className="text-ink-soft" />
             )}
           </span>
-          {targetIsPinned ? t('取消固定标签页') : t('固定标签页')}
+          {targetIsPinned ? t('Unpin tab') : t('Pin tab')}
         </button>
       )}
 
@@ -266,8 +266,8 @@ export function TabMenu({
           role="menuitem"
           title={
             targetTab.ref.kind === 'web'
-              ? t('把这一页放进节点宇宙，并把内容存进这张卡（断网时仍可查看）')
-              : t('把这份文件放进节点宇宙，之后可从画布直接打开')
+              ? t('Add this page to the node universe and store its content on this card (viewable offline)')
+              : t('Add this file to the node universe; it can then be opened from the canvas')
           }
           onClick={() => {
             onMakeNode(targetTab)
@@ -278,7 +278,7 @@ export function TabMenu({
           <span className={ICON}>
             <Network size={13} className="text-seal" />
           </span>
-          {t('生成节点')}
+          {t('Make node')}
         </button>
       )}
 
@@ -287,7 +287,7 @@ export function TabMenu({
         <button
           type="button"
           role="menuitem"
-          title={t('在系统资源管理器里定位这份文件')}
+          title={t('Reveal this file in the system file manager')}
           onClick={() => {
             onReveal(targetTab)
             onClose()
@@ -297,7 +297,7 @@ export function TabMenu({
           <span className={ICON}>
             <FolderOpen size={13} className="text-ink-soft" />
           </span>
-          {t('在资源管理器中打开')}
+          {t('Reveal in explorer')}
         </button>
       )}
 
@@ -397,7 +397,7 @@ export function TabMenu({
           <button
             type="button"
             role="menuitem"
-            title={t('这一格里的页签全部关掉（不影响固定标签页）')}
+            title={t('Close all tabs in this pane (pinned tabs unaffected)')}
             onClick={() => onPick('all')}
             className={ROW + ' text-seal-deep hover:bg-seal/10'}
           >

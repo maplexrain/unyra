@@ -34,6 +34,7 @@ import type {
   CapsPaddleServiceStatus,
 } from '../../shared/ipc/capabilities'
 import { fileSize, sha256File, streamToFile } from './paddleDownload'
+import { t } from '../i18n'
 
 const execFileAsync = promisify(execFile)
 const RUNTIME_DIR = 'runtime'
@@ -48,7 +49,7 @@ export interface PaddleRuntimePaths {
 
 function normalizeDir(raw: unknown): string {
   const dir = typeof raw === 'string' ? raw.trim() : ''
-  if (!dir || !path.isAbsolute(dir)) throw new Error('请选择有效的模型目录')
+  if (!dir || !path.isAbsolute(dir)) throw new Error(t('Please choose a model directory'))
   return path.resolve(dir)
 }
 
@@ -106,7 +107,7 @@ function emitRuntimeProgress(
     received: PADDLE_OCR_TOTAL_BYTES + doneBytes + received,
     total,
     percent: Math.min(99, Math.round(((PADDLE_OCR_TOTAL_BYTES + doneBytes + received) / total) * 100)),
-    note: `正在下载运行环境（${asset.label}）`,
+    note: t('Downloading the runtime ({0})', asset.label),
   })
 }
 
@@ -146,13 +147,13 @@ async function downloadRuntimeAsset(
         lastError = err instanceof Error ? err.message : String(err)
       }
     }
-    if (lastError) throw new Error(`运行环境下载失败：${asset.label}（${lastError}）`)
+    if (lastError) throw new Error(t('Failed to download the runtime: {0} ({1})', asset.label, lastError))
   }
 
   const hash = await sha256File(zipPath)
   if (hash.toLowerCase() !== asset.sha256.toLowerCase()) {
     await fsp.rm(zipPath, { force: true })
-    throw new Error(`运行环境校验失败：${asset.label}`)
+    throw new Error(t('Runtime verification failed: {0}', asset.label))
   }
   return asset.bytes
 }
@@ -174,7 +175,7 @@ async function extractRuntimeZip(
   } catch (err) {
     await fsp.rm(tmp, { recursive: true, force: true }).catch(() => {})
     throw new Error(
-      `运行环境解压失败：${err instanceof Error ? err.message : String(err)}`,
+      t('Failed to extract the runtime: {0}', err instanceof Error ? err.message : String(err)),
     )
   }
 }
@@ -197,16 +198,16 @@ export async function installPaddleRuntime(
 
   let doneBytes = 0
   for (const asset of PADDLE_RUNTIME_ASSETS) {
-    if (signal.aborted) throw new Error('已取消下载')
+    if (signal.aborted) throw new Error(t('Download canceled'))
     if (await runtimeInstalled(dir, asset.kind)) {
       doneBytes += asset.bytes
       continue
     }
     const bytes = await downloadRuntimeAsset(dir, asset, doneBytes, signal, onProgress)
-    if (signal.aborted) throw new Error('已取消下载')
+    if (signal.aborted) throw new Error(t('Download canceled'))
     await extractRuntimeZip(dir, asset)
     if (!(await runtimeInstalled(dir, asset.kind))) {
-      throw new Error(`运行环境不完整：${asset.label}`)
+      throw new Error(t('The runtime is incomplete: {0}', asset.label))
     }
     doneBytes += bytes
     onProgress({
@@ -215,7 +216,7 @@ export async function installPaddleRuntime(
       received: PADDLE_OCR_TOTAL_BYTES + doneBytes,
       total: PADDLE_OCR_TOTAL_BYTES + PADDLE_RUNTIME_TOTAL_BYTES,
       percent: Math.round(((PADDLE_OCR_TOTAL_BYTES + doneBytes) / (PADDLE_OCR_TOTAL_BYTES + PADDLE_RUNTIME_TOTAL_BYTES)) * 100),
-      note: `运行环境已就绪（${asset.label}）`,
+      note: t('Runtime ready ({0})', asset.label),
     })
   }
   return paddleRuntimeStatus(dir)
@@ -257,7 +258,7 @@ function baseServiceStatus(
 export function paddleServiceStatus(): CapsPaddleServiceStatus {
   if (!running) return baseServiceStatus('stopped')
   if (running.child.exitCode !== null || running.child.killed) {
-    return baseServiceStatus('error', running.stderr.trim().slice(-800) || '推理服务已退出')
+    return baseServiceStatus('error', running.stderr.trim().slice(-800) || t('The inference service has exited'))
   }
   return baseServiceStatus('running')
 }
@@ -374,12 +375,12 @@ async function waitForHealthy(server: RunningServer): Promise<void> {
   while (Date.now() < deadline) {
     if (server.spawnError) throw new Error(server.spawnError)
     if (server.child.exitCode !== null) {
-      throw new Error(server.stderr.trim().slice(-1200) || '推理服务启动后退出')
+      throw new Error(server.stderr.trim().slice(-1200) || t('The inference service exited after starting'))
     }
     if (await healthOk(server.baseUrl)) return
     await new Promise((resolve) => setTimeout(resolve, RUNNING_POLL_MS))
   }
-  throw new Error('推理服务启动超时（可尝试重新启动或换 CPU 模式）')
+  throw new Error(t('The inference service timed out on startup (try restarting, or switch to CPU mode)'))
 }
 
 async function startWithKind(
@@ -389,7 +390,7 @@ async function startWithKind(
   model: string,
 ): Promise<CapsPaddleServiceResult> {
   if (!(await runtimeInstalled(dir, kind))) {
-    return { ok: false, error: '运行环境未安装，请先执行一键安装' }
+    return { ok: false, error: t('The runtime is not installed. Run the one-click install first.') }
   }
   const server = spawnServer(dir, kind, baseUrl, model)
   try {
@@ -399,9 +400,7 @@ async function startWithKind(
     await stopRunning()
     return {
       ok: false,
-      error: `${kind === 'vulkan' ? 'GPU' : 'CPU'} 推理服务启动失败：${
-        err instanceof Error ? err.message : String(err)
-      }`,
+      error: t('{0} inference service failed to start: {1}', kind === 'vulkan' ? 'GPU' : 'CPU', err instanceof Error ? err.message : String(err)),
     }
   }
 }
@@ -427,7 +426,7 @@ export async function ensurePaddleServer(rawDir: unknown): Promise<CapsPaddleSer
   try {
     dir = normalizeDir(rawDir)
   } catch (err) {
-    return { ok: false, error: err instanceof Error ? err.message : '模型目录不可用' }
+    return { ok: false, error: err instanceof Error ? err.message : t('The model directory is unavailable') }
   }
   if (starting) return starting
   if (running && running.dir === dir && (await healthOk(running.baseUrl))) {
@@ -445,16 +444,16 @@ export async function ensurePaddleServer(rawDir: unknown): Promise<CapsPaddleSer
     return { ok: true, status: await paddleStatusFor(dir) }
   }
   if (await portOpen(PADDLE_OCR_PORT)) {
-    return { ok: false, error: `端口 ${PADDLE_OCR_PORT} 已被占用，请关闭占用程序后重试` }
+    return { ok: false, error: t('Port {0} is already in use. Close the program using it and try again.', PADDLE_OCR_PORT) }
   }
   if (!(await modelFilesReady(dir))) {
-    return { ok: false, error: '模型文件还未下载完整，请先执行一键安装' }
+    return { ok: false, error: t('The model files are not fully downloaded yet. Run the one-click install first.') }
   }
 
   const work = (async (): Promise<CapsPaddleServiceResult> => {
     const runtime = await paddleRuntimeStatus(dir)
     if (!runtime.installed) {
-      return { ok: false, error: '运行环境未安装，请先执行一键安装' }
+      return { ok: false, error: t('The runtime is not installed. Run the one-click install first.') }
     }
     await stopRunning()
     const first = await startWithKind(dir, runtime.kind ?? 'vulkan', baseUrl, model)
@@ -462,7 +461,14 @@ export async function ensurePaddleServer(rawDir: unknown): Promise<CapsPaddleSer
     if ((runtime.kind ?? 'vulkan') === 'vulkan' && (await runtimeInstalled(dir, 'cpu'))) {
       const second = await startWithKind(dir, 'cpu', baseUrl, model)
       if (second.ok) return second
-      return { ok: false, error: `${first.error}；CPU 回落也失败：${second.error}` }
+      return {
+        ok: false,
+        error: t(
+          '{0}; CPU fallback also failed: {1}',
+          first.error ?? t('The runtime failed to start.'),
+          second.error ?? t('The runtime failed to start.'),
+        ),
+      }
     }
     return first
   })()

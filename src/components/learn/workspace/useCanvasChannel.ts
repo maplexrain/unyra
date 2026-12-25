@@ -93,7 +93,7 @@ export function useCanvasChannel({
   const generateTeachingDoc = useCallback(
     (targetNode: KnowledgeNode, hint?: string) => {
       if (!hasKey) {
-        onToast(t('生成教学文档需要 AI，请先在设置中填写「{0}」的 API Key', providerName))
+        onToast(t('Generating lesson material needs AI: set the API key for "{0}" in Settings first', providerName))
         onOpenSettings()
         return
       }
@@ -106,7 +106,7 @@ export function useCanvasChannel({
       }
       // hint is the intent context from the initiator (e.g. which goal item on the structure canvas to land on); it rides into the model this round
       agent.autoTeach({ goalId: targetNode.goalId, nodeId: targetNode.id, conversationId: convId }, false, hint)
-      onToast(t('已开始为「{0}」生成教学文档', targetNode.title))
+      onToast(t('Started generating lesson material for "{0}"', targetNode.title))
     },
     [hasKey, providerName, onToast, onOpenSettings, getLatest, set, agent],
   )
@@ -213,14 +213,14 @@ export function useCanvasChannel({
     ): Promise<{ uuid: string; title?: string; toast?: string } | { error: string }> => {
       const s = getLatest()
       const goalId = s.nodes[under ?? '']?.goalId ?? s.activeGoalId ?? ''
-      if (!goalId) return { error: t('还没有学习目标，无法建文件') }
+      if (!goalId) return { error: t('No learning goal yet; cannot create file') }
 
       let title = ''
       let url = ''
       let data: Record<string, unknown> = {}
       try {
         if (preset === 'word') {
-          title = '未命名.docx'
+          title = 'Untitled.docx'
           const bin = atob(EMPTY_DOCX_BASE64)
           const bytes = new Uint8Array(bin.length)
           for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i)
@@ -238,7 +238,7 @@ export function useCanvasChannel({
         } else if (preset === 'exam' || preset === 'openbook') {
           const openBook = preset === 'openbook'
           const examKind = openBook ? 'openbook' : 'quiz'
-          title = t(openBook ? '未命名开卷考试' : '未命名试卷')
+          title = t(openBook ? 'Untitled open-book exam' : 'Untitled exam')
           const made = await createExamFile(s, goalId, title, {
             examKind,
             level: 'medium',
@@ -247,7 +247,7 @@ export function useCanvasChannel({
           })
           if ('error' in made) return { error: made.error }
           // An exam's real filename carries a short suffix to avoid collisions, but the card title stays human-readable; the path row shows the actual .exam.xml / .open.exam.xml
-          title = t(openBook ? '未命名开卷考试' : '未命名试卷')
+          title = t(openBook ? 'Untitled open-book exam' : 'Untitled exam')
           url = made.url
           data = {
             viewer: 'exam',
@@ -257,14 +257,14 @@ export function useCanvasChannel({
         } else {
           const spec =
             preset === 'superdoc'
-              ? { title: t('新超级文档'), file: `${t('新超级文档')}.html`, mime: 'text/html;charset=utf-8', content: '' }
+              ? { title: t('New super document'), file: `${t('New super document')}.html`, mime: 'text/html;charset=utf-8', content: '' }
               : preset === 'classroom'
-                ? { title: t('新课堂'), file: `${t('新课堂')}.lesson.xml`, mime: 'application/xml', content: '' }
+                ? { title: t('New classroom'), file: `${t('New classroom')}.lesson.xml`, mime: 'application/xml', content: '' }
                 : preset === 'markdown'
-                  ? { title: t('未命名.md'), file: t('未命名.md'), mime: 'text/markdown;charset=utf-8', content: '' }
+                  ? { title: t('Untitled.md'), file: t('Untitled.md'), mime: 'text/markdown;charset=utf-8', content: '' }
                   : preset === 'tex'
-                    ? { title: t('未命名.tex'), file: t('未命名.tex'), mime: 'text/x-tex;charset=utf-8', content: '' }
-                    : { title: t('未命名.txt'), file: t('未命名.txt'), mime: 'text/plain;charset=utf-8', content: '' }
+                    ? { title: t('Untitled.tex'), file: t('Untitled.tex'), mime: 'text/x-tex;charset=utf-8', content: '' }
+                    : { title: t('Untitled.txt'), file: t('Untitled.txt'), mime: 'text/plain;charset=utf-8', content: '' }
           const content =
             preset === 'superdoc'
               ? emptySuperdocHtml(spec.title)
@@ -286,8 +286,8 @@ export function useCanvasChannel({
           }
         }
       } catch (err) {
-        console.error('创建预设文件失败', err)
-        return { error: t('创建文件失败') }
+        console.error('Failed to create preset file', err)
+        return { error: t('Failed to create file') }
       }
 
       const created = ops.create('file', under, {
@@ -306,10 +306,10 @@ export function useCanvasChannel({
         title: created.title,
         toast:
           preset === 'openbook'
-            ? t('已创建开卷试卷「{0}」：打开它让 AI 从资料里出填空题', created.title || title)
+            ? t('Open-book paper "{0}" created: open it and let the AI write fill-in questions from your materials', created.title || title)
             : preset === 'exam'
-              ? t('已创建试卷文件「{0}」：点卡片上的「生成试卷」让 AI 出题', created.title || title)
-              : t('已创建文件「{0}」', created.title || title),
+              ? t('Created exam file "{0}": click "Generate exam" on the card to have AI write questions', created.title || title)
+              : t('Created file "{0}"', created.title || title),
       }
     },
     [getLatest, ops],
@@ -337,7 +337,7 @@ export function useCanvasChannel({
       const target = rec ? toExam(latest, rec) : null
       if (target) {
         if (exam.live && exam.live.examId === uuid) {
-          onToast(t('有一场考试正在进行，先把它考完或放弃'))
+          onToast(t('An exam is already in progress — finish or abandon it first'))
           return { ok: true as const }
         }
         setPendingExamDelete(target)
@@ -427,24 +427,24 @@ export function useCanvasChannel({
   const generateFileContent = useCallback(
     (nodeUuid: string) => {
       if (!hasKey) {
-        onToast(t('内容生成需要 AI，请先在设置中填写「{0}」的 API Key', providerName))
+        onToast(t('Content generation needs AI: set the API key for "{0}" in Settings first', providerName))
         onOpenSettings()
         return
       }
       const s = getLatest()
       const node = getNodeOfKind(s, nodeUuid, 'file')
       if (!node) {
-        onToast(t('这个文件节点已经不在了'))
+        onToast(t('This file node no longer exists'))
         return
       }
       const specId = fileContentSpecIdOfNode(node)
       const spec = specId ? getFileContentSpec(specId) : null
       if (!specId || !spec) {
-        onToast(t('这类文件还没有内容生成说明，先手动编辑或换一种文件'))
+        onToast(t('No content generation spec for this file type; edit manually or choose another type'))
         return
       }
       if (!isFileContentEmpty(node)) {
-        onToast(t('这个文件已经有内容了，不需要再生成'))
+        onToast(t('This file already has content; no need to generate'))
         return
       }
       const role = fileContentAgentOf(specId)
@@ -463,7 +463,7 @@ export function useCanvasChannel({
       })
       onToast(
         t(
-          '已把「{0}」的内容生成任务发到群聊，@{1}',
+          'Posted content generation task for "{0}" to group chat, @{1}',
           spec.label,
           defaultAgentNameOf(role),
         ),
@@ -476,7 +476,7 @@ export function useCanvasChannel({
     async (nodeUuid: string): Promise<LearnStore | null> => {
       const r = await withFileSyncLock(nodeUuid, () => syncExamFileNode(getLatest(), nodeUuid))
       if (!r.ok) {
-        onToast(t('试卷解析失败：{0}', r.error))
+        onToast(t('Exam parsing failed: {0}', r.error))
         return null
       }
       if (r.changed) {
@@ -546,11 +546,11 @@ export function useCanvasChannel({
        */
       onBindWebUrl: (nodeUuid: string, raw: string) => {
         const url = normalizeWebInput(raw)
-        if (!url) return { error: t('这不是一个有效地址：要 http(s) 链接') }
+        if (!url) return { error: t('Not a valid address: an http(s) URL is required') }
         const r = updateWebNode(store, nodeUuid, { url })
         if ('error' in r) return { error: r.error }
         set(r.store)
-        onToast(t('网页卡已绑定：打开它就会补上标题、logo 与截图'))
+        onToast(t('Web card linked: opening it will fill in title, logo, and screenshot'))
         return { ok: true as const }
       },
       onOpenFileNode: (nodeUuid: string) => {
@@ -564,7 +564,7 @@ export function useCanvasChannel({
         if (webEntity) {
           // Pending binding (no address yet): do not open an empty page, state it plainly
           if (!webEntity.data.url) {
-            onToast(t('这张网页卡还没地址：先在卡上把地址填上'))
+            onToast(t('This web card has no address: fill one in on the card first'))
             return
           }
           openTab({
@@ -579,11 +579,11 @@ export function useCanvasChannel({
         const liveStore = getLatest()
         const fileEntity = getNodeOfKind(liveStore, nodeUuid, 'file')
         if (!fileEntity) {
-          onToast(t('这个文件节点已经不在了'))
+          onToast(t('This file node no longer exists'))
           return
         }
         if (!fileEntity.data.url) {
-          onToast(t('该文件节点尚未绑定文件或网址'))
+          onToast(t('This file node has no file or URL bound yet'))
           return
         }
         /*
@@ -662,7 +662,7 @@ export function useCanvasChannel({
       onOpenVideoNode: (videoNodeUuid: string) => {
         const vNode = getNodeOfKind(store, videoNodeUuid, 'video')
         if (!vNode) {
-          onToast(t('这个视频节点已经不在了'))
+          onToast(t('This video node no longer exists'))
           return
         }
         openTab({

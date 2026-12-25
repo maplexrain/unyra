@@ -61,7 +61,7 @@ export function makeResource(input: {
   const now = input.now ?? Date.now()
   return {
     uuid: input.uuid ?? crypto.randomUUID(),
-    name: input.name.trim() || '未命名',
+    name: input.name.trim() || 'Untitled',
     ext: input.ext.toLowerCase(),
     type: input.type ?? typeOfExt(input.ext),
     description: input.description ?? '',

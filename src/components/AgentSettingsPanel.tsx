@@ -52,14 +52,14 @@ type TabKey = 'memory' | 'api-docs'
 const TAB_KEY = 'moji:agent-settings:tab'
 
 const TABS: Array<{ key: TabKey; label: string; icon: typeof Brain }> = [
-  { key: 'memory', label: '记忆管理', icon: Brain },
+  { key: 'memory', label: 'Memory manager', icon: Brain },
   { key: 'api-docs', label: 'Execute API', icon: BookOpen },
 ]
 
 /** The heading line on each page (the body goes into finer detail per page) */
 const TITLE: Record<TabKey, string> = {
-  memory: '导师记忆管理 (Memory)',
-  'api-docs': 'Execute API 文档',
+  memory: 'Tutor memory (Memory)',
+  'api-docs': 'Execute API Docs',
 }
 
 const savedTab = (): TabKey => {
@@ -152,13 +152,13 @@ export default function AgentSettingsPanel({
                 <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
                 <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500" />
               </span>
-              <span>{t('当前生效模型')}</span>
+              <span>{t('Active model')}</span>
             </div>
-            <div className="mt-1 truncate text-[11.5px] font-semibold text-ink-strong" title={model || t('尚未选择模型')}>
-              {model || t('未配置模型')}
+            <div className="mt-1 truncate text-[11.5px] font-semibold text-ink-strong" title={model || t('No model selected')}>
+              {model || t('Model not configured')}
             </div>
             <p className="mt-0.5 text-[9.5px] text-ink-faint line-clamp-1">
-              {hasKey ? t('API Key 已就绪') : t('需在全局设置配置 Key')}
+              {hasKey ? t('API Key ready') : t('Configure Key in global settings')}
             </p>
           </div>
         </div>

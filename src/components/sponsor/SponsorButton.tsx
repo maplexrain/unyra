@@ -96,7 +96,7 @@ export default function SponsorButton() {
     <div className="no-drag relative shrink-0" {...wrapProps}>
       <button
         type="button"
-        title={t('赞助支持')}
+        title={t('Support')}
         {...buttonProps}
         aria-haspopup="dialog"
         aria-expanded={open}
@@ -104,14 +104,14 @@ export default function SponsorButton() {
         className="sponsor-trigger group relative flex h-7 items-center gap-1.5 rounded-md border-0 bg-transparent px-1.5 text-[12px] font-medium transition-all duration-150"
       >
         <Heart size={14} className="sponsor-heart" />
-        <span className="hidden font-medium sm:inline">{t('赞助')}</span>
+        <span className="hidden font-medium sm:inline">{t('Sponsor')}</span>
       </button>
 
       {mounted && (
         <div className="absolute right-0 top-full z-30 pt-1.5">
           <div
             role="dialog"
-            aria-label={t('赞助支持')}
+            aria-label={t('Support')}
             className={`sponsor-pop ${panelProps.className}`}
           >
             <div className="sponsor-pop__grid">
@@ -122,14 +122,14 @@ export default function SponsorButton() {
                     <Heart size={16} />
                   </span>
                   <div>
-                    <h3 className="sponsor-pop__title">{t('支持「归一 unyra」')}</h3>
-                    <p className="sponsor-pop__sub">{t('独立开发 · 一份长期打磨的心意')}</p>
+                    <h3 className="sponsor-pop__title">{t('Support "Unyra"')}</h3>
+                    <p className="sponsor-pop__sub">{t('Indie-built · a long, careful craft')}</p>
                   </div>
                 </header>
 
                 <p className="sponsor-pop__letter">
                   {t(
-                    '如果你觉得「归一」对你的学习和思考有所帮助，欢迎赞助支持后续的功能研发与维护。',
+                    'If Unyra helps your learning and thinking, consider sponsoring future development and maintenance.',
                   )}
                 </p>
 
@@ -138,19 +138,19 @@ export default function SponsorButton() {
                   <span className="sponsor-pop__qr-halo" aria-hidden="true" />
                   <span className="sponsor-pop__qr-glint" aria-hidden="true" />
                   <div className="sponsor-pop__qr-frame">
-                    <img src={sponsorQr} alt={t('Maxwell 的赞赏码')} loading="eager" />
+                    <img src={sponsorQr} alt={t('Maxwell\'s tip QR code')} loading="eager" />
                   </div>
-                  <span className="sponsor-pop__qr-cap">{t('微信扫一扫 · 赞助支持 ☕')}</span>
+                  <span className="sponsor-pop__qr-cap">{t('Scan with WeChat to sponsor ☕')}</span>
                 </div>
 
                 <p className="sponsor-pop__hint">
-                  {t('赞赏时可备注想留在致谢名单上的称呼或联系方式')}
+                  {t('Include a name or contact to be listed in the acknowledgments when sponsoring')}
                 </p>
 
                 <button
                   type="button"
                   className="sponsor-pop__more"
-                  title={t('在应用内打开赞助者名单文件')}
+                  title={t('Open the sponsor list inside the app')}
                   onClick={() => {
                     setOpen(false)
                     openSponsorsTab()
@@ -158,7 +158,7 @@ export default function SponsorButton() {
                 >
                   <span className="sponsor-pop__more-main">
                     <Heart size={12} className="sponsor-pop__more-heart" />
-                    <span>{t('查看赞助者名单与致谢记录')}</span>
+                    <span>{t('View the sponsor honor roll')}</span>
                   </span>
                   <span className="sponsor-pop__more-go" aria-hidden="true">
                     <ExternalLink size={11} />
@@ -173,7 +173,7 @@ export default function SponsorButton() {
                     <span className="sponsor-pop__honor-icon" aria-hidden="true">
                       <Sparkles size={13} />
                     </span>
-                    <h3>{t('赞助名单')}</h3>
+                    <h3>{t('Sponsors list')}</h3>
                     <span className="sponsor-pop__count">{sortedItems.length}</span>
                   </div>
 
@@ -183,10 +183,10 @@ export default function SponsorButton() {
                       className="sponsor-pop__tool"
                       onClick={syncFromGitHub}
                       disabled={syncing}
-                      title={t('从 GitHub 仓库重新获取最新赞助者名单')}
+                      title={t('Fetch the latest sponsor list from the GitHub repo')}
                     >
                       <RotateCw size={11} className={syncing ? 'sponsor-spin' : undefined} />
-                      <span>{syncing ? t('同步中...') : t('刷新')}</span>
+                      <span>{syncing ? t('Syncing…') : t('Refresh')}</span>
                     </button>
 
                     <button
@@ -195,12 +195,12 @@ export default function SponsorButton() {
                       onClick={() => setSortOrder((prev) => (prev === 'desc' ? 'asc' : 'desc'))}
                       title={
                         sortOrder === 'desc'
-                          ? t('当前：按日期降序（最新在上），点击切换升序')
-                          : t('当前：按日期升序（最早在上），点击切换降序')
+                          ? t('Now: newest first — click for oldest first')
+                          : t('Now: oldest first — click for newest first')
                       }
                     >
                       <ArrowUpDown size={11} />
-                      <span>{sortOrder === 'desc' ? t('最新在前') : t('最早在前')}</span>
+                      <span>{sortOrder === 'desc' ? t('Newest first') : t('Oldest first')}</span>
                     </button>
                   </div>
                 </header>
@@ -210,7 +210,7 @@ export default function SponsorButton() {
                   <span className="sponsor-pop__latest-label">
                     <span className="sponsor-pop__live" aria-hidden="true" />
                     <Calendar size={12} />
-                    <span>{t('最近赞助日期')}</span>
+                    <span>{t('Latest sponsorship')}</span>
                   </span>
                   <span className="sponsor-pop__latest-date">{latestDate || '—'}</span>
                 </div>
@@ -221,7 +221,7 @@ export default function SponsorButton() {
                     <div className="sponsor-pop__empty">
                       <Heart size={20} />
                       <span>
-                        {syncing ? t('正在从 GitHub 同步最新名单...') : t('暂无赞助记录')}
+                        {syncing ? t('Syncing the latest list from GitHub…') : t('No sponsors yet')}
                       </span>
                     </div>
                   ) : (
@@ -239,12 +239,12 @@ export default function SponsorButton() {
                         </span>
                         {item === earliest && (
                           <span className="sponsor-row__chip sponsor-row__chip--first">
-                            {t('首位')}
+                            {t('First')}
                           </span>
                         )}
                         {item.date !== '' && item.date === latestDate && (
                           <span className="sponsor-row__chip sponsor-row__chip--new">
-                            {t('最新')}
+                            {t('Latest')}
                           </span>
                         )}
                         <span className="sponsor-row__beat" aria-hidden="true">
@@ -257,14 +257,14 @@ export default function SponsorButton() {
                 </div>
 
                 <footer className="sponsor-pop__foot">
-                  <span>{t('源自 GitHub 官方仓库')}</span>
-                  <span>{t('持续同步更新中')}</span>
+                  <span>{t('From the official GitHub repo')}</span>
+                  <span>{t('Kept in sync')}</span>
                 </footer>
               </section>
             </div>
 
             <footer className="sponsor-pop__sign">
-              <span>{t('感谢相遇，愿好运常伴！')}</span>
+              <span>{t('Thank you for crossing paths — may luck stay with you!')}</span>
               <span className="sponsor-pop__sign-by">Made with ❤️ by Maxwell</span>
             </footer>
           </div>

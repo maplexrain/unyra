@@ -44,14 +44,14 @@ function cleanName(name: string, mime: string): string {
 
 function readItems(raw: unknown): LinkChatUpload[] | string {
   if (raw === undefined || raw === null) return []
-  if (!Array.isArray(raw)) return t('附件数据无效，请重新选择')
-  if (raw.length > MAX_UPLOADS) return t('附件过大或数量过多')
+  if (!Array.isArray(raw)) return t('Invalid attachment data — please choose again')
+  if (raw.length > MAX_UPLOADS) return t('Attachments are too large or too many')
   const items: LinkChatUpload[] = []
   for (const value of raw) {
-    if (!value || typeof value !== 'object') return t('附件数据无效，请重新选择')
+    if (!value || typeof value !== 'object') return t('Invalid attachment data — please choose again')
     const v = value as Record<string, unknown>
     const base64 = typeof v.base64 === 'string' ? v.base64 : ''
-    if (!base64) return t('附件数据无效，请重新选择')
+    if (!base64) return t('Invalid attachment data — please choose again')
     items.push({
       name: typeof v.name === 'string' ? v.name : 'file',
       mime: typeof v.mime === 'string' ? v.mime : '',
@@ -77,16 +77,16 @@ export async function resolveMobileUploads(raw: unknown, goalId: string): Promis
   let total = 0
   for (const item of items) {
     const len = decodedLength(item.base64)
-    if (len === null) return fail(t('附件数据无效，请重新选择'))
-    if (len > MAX_FILE_BYTES) return fail(t('附件过大或数量过多'))
+    if (len === null) return fail(t('Invalid attachment data — please choose again'))
+    if (len > MAX_FILE_BYTES) return fail(t('Attachments are too large or too many'))
     total += len
-    if (total > MAX_TOTAL_BYTES) return fail(t('附件过大或数量过多'))
+    if (total > MAX_TOTAL_BYTES) return fail(t('Attachments are too large or too many'))
   }
 
   const store = liveLearnStore()
-  if (!store) return fail(t('电脑端学习数据尚未加载'))
+  if (!store) return fail(t('Desktop learning data is not loaded yet'))
   const targetGoalId = goalId || liveLearnStore()?.activeGoalId || ''
-  if (!targetGoalId) return fail(t('电脑端找不到这个群聊对应的目标'))
+  if (!targetGoalId) return fail(t('Desktop could not find the goal for this group chat'))
 
   const images: MessageImage[] = []
   const files: MessageFile[] = []
@@ -103,7 +103,7 @@ export async function resolveMobileUploads(raw: unknown, goalId: string): Promis
     else if ('file' in saved && saved.file) files.push(saved.file)
   }
   if (!images.length && !files.length) {
-    return fail(t('附件处理失败，请重试') + (lastError ? `：${lastError}` : ''))
+    return fail(t('Failed to process the attachment — please try again') + (lastError ? `：${lastError}` : ''))
   }
   return { ok: true, images, files }
 }

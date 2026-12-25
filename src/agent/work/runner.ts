@@ -67,6 +67,11 @@ export interface WorkRunOptions {
   stream?: StreamFn
   /** Retry wait injection for deterministic runner tests and custom hosts. */
   sleep?: (ms: number, signal?: AbortSignal) => Promise<void>
+  /**
+   * "Park the run" predicate, asked by the loop before each hop. The work layer passes the browser
+   * handoff state here: the page went to the person, so the work stops instead of talking to nobody.
+   */
+  pauseRequested?: () => boolean
 }
 
 /** Delivery = the body of the last segment (after all tools have run) */
@@ -205,6 +210,7 @@ export async function runWorkTask(opts: WorkRunOptions): Promise<WorkRunOutcome>
     /** Networked server-side tools are exposed to work only; the main work no longer declares them, so the model does not take the wrong turn between execute and search */
     enableServerTools: false,
     injections: atBoundary,
+    ...(opts.pauseRequested ? { pauseRequested: opts.pauseRequested } : {}),
     ...(opts.stream ? { stream: opts.stream } : {}),
     sleep: opts.sleep,
     onEvent: (e) => {

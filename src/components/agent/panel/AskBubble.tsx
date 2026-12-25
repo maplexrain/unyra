@@ -122,11 +122,11 @@ export function AskBubble({
 
   const statusLine =
     ask.status === 'answered'
-      ? '✅ 已提交'
+      ? t('✅ Submitted')
       : ask.status === 'cancelled'
-        ? '已取消'
+        ? t('Cancelled')
         : ask.status === 'expired' || stalePending
-          ? '⌛ 已失效'
+          ? t('⌛ Expired')
           : ''
 
   return (
@@ -144,7 +144,7 @@ export function AskBubble({
         <div className="flex items-center gap-1.5 px-0.5 pb-1.5 text-[11px]">
           {pending ? <Clock3 size={12} className="shrink-0 text-seal" /> : <HelpCircle size={12} className="shrink-0 text-ink-faint" />}
           <span className="min-w-0 flex-1 truncate font-medium text-ink-strong">
-            {actorName} · {ask.form.title || '想先确认几件事'}
+            {actorName} · {ask.form.title || t('Just a few things to confirm first')}
           </span>
           {pending ? (
             <span className="shrink-0 tabular-nums text-ink-faint">{seconds}s</span>
@@ -180,11 +180,11 @@ export function AskBubble({
         ) : (
           <div className="flex items-center gap-1.5 rounded-lg bg-line/20 px-2.5 py-2 text-[11.5px] text-ink-soft">
             <XCircle size={13} className="text-ink-faint" />
-            <span>{t('表单已取消。')}</span>
+            <span>{t('Form cancelled.')}</span>
           </div>
         )}
         {pending ? (
-          <div className="mt-2 h-1 overflow-hidden rounded-full bg-line/50" aria-label="剩余时间">
+          <div className="mt-2 h-1 overflow-hidden rounded-full bg-line/50" aria-label={t('Time remaining')}>
             <div
               className="h-full rounded-full bg-seal/70 transition-[width] duration-1000 ease-linear"
               style={{ width: Math.round(ratio * 100) + '%' }}

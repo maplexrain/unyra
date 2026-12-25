@@ -20,25 +20,25 @@ export interface PromptXmlBlock {
 }
 
 const TAG_TITLES: Readonly<Record<string, string>> = {
-  agent_common: '通用基座',
-  collaboration_rules: '团队协作',
-  channel_rules: '通道纪律',
-  compaction_rules: '压缩规程',
-  tool_capabilities: 'API 能力',
-  identity: '角色定位',
-  duties: '专属分工',
-  delegated_capabilities: '可委派能力',
-  boundaries: '安全边界',
-  role: '工作身份',
-  execution_rules: '执行纪律',
-  sandbox_and_tools: '工具与沙箱',
-  delivery_rules: '交付规则',
-  work_role: '工作分工',
-  content_layout: '内容排版',
-  content_syntax: '领域语法',
-  workflow_procedures: '工作流',
-  work_discipline: '领域纪律',
-  user_extra: '附加提示',
+  agent_common: 'Common base',
+  collaboration_rules: 'Team collaboration',
+  channel_rules: 'Channel discipline',
+  compaction_rules: 'Compaction rules',
+  tool_capabilities: 'API capabilities',
+  identity: 'Role identity',
+  duties: 'Role duties',
+  delegated_capabilities: 'Delegatable capabilities',
+  boundaries: 'Boundaries',
+  role: 'Work identity',
+  execution_rules: 'Execution discipline',
+  sandbox_and_tools: 'Tools and sandbox',
+  delivery_rules: 'Delivery rules',
+  work_role: 'Work division',
+  content_layout: 'Content layout',
+  content_syntax: 'Domain syntax',
+  workflow_procedures: 'Workflow procedure',
+  work_discipline: 'Domain discipline',
+  user_extra: 'Extra instructions',
 }
 
 const OPEN_TAG = /^<([A-Za-z][A-Za-z0-9._:-]*)(?:\s[^<>]*)?>$/
@@ -93,7 +93,7 @@ export function parsePromptXml(content: string): PromptXmlBlock[] {
 
   if (!blocks.length) {
     const body = content.trim()
-    return body ? [{ tag: '', title: '全文', body, raw: content }] : []
+    return body ? [{ tag: '', title: 'Full text', body, raw: content }] : []
   }
   return blocks
 }

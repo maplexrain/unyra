@@ -32,20 +32,20 @@ export interface HighlightColorDef {
 }
 
 export const HIGHLIGHT_COLORS: readonly HighlightColorDef[] = [
-  { key: 'theme', label: '跟随应用主题' },
-  { key: 'amber', label: '暖黄', rgb: [246, 201, 69], alpha: 0.38 },
-  { key: 'rose', label: '樱粉', rgb: [244, 114, 182], alpha: 0.28 },
-  { key: 'sky', label: '天蓝', rgb: [96, 165, 250], alpha: 0.28 },
-  { key: 'mint', label: '薄荷', rgb: [74, 222, 128], alpha: 0.28 },
-  { key: 'violet', label: '淡紫', rgb: [167, 139, 250], alpha: 0.28 },
-  { key: 'orange', label: '杏橙', rgb: [251, 146, 60], alpha: 0.3 },
-  { key: 'coral', label: '珊瑚', rgb: [248, 113, 113], alpha: 0.28 },
-  { key: 'lime', label: '青柠', rgb: [163, 230, 53], alpha: 0.28 },
-  { key: 'teal', label: '青碧', rgb: [45, 212, 191], alpha: 0.24 },
-  { key: 'cobalt', label: '钴蓝', rgb: [59, 130, 246], alpha: 0.24 },
-  { key: 'indigo', label: '靛紫', rgb: [129, 140, 248], alpha: 0.24 },
-  { key: 'fuchsia', label: '玫紫', rgb: [217, 70, 239], alpha: 0.2 },
-  { key: 'slate', label: '墨灰', rgb: [120, 113, 108], alpha: 0.28 },
+  { key: 'theme', label: 'Follow app theme' },
+  { key: 'amber', label: 'Warm amber', rgb: [246, 201, 69], alpha: 0.38 },
+  { key: 'rose', label: 'Rose', rgb: [244, 114, 182], alpha: 0.28 },
+  { key: 'sky', label: 'Sky', rgb: [96, 165, 250], alpha: 0.28 },
+  { key: 'mint', label: 'Mint', rgb: [74, 222, 128], alpha: 0.28 },
+  { key: 'violet', label: 'Light violet', rgb: [167, 139, 250], alpha: 0.28 },
+  { key: 'orange', label: 'Apricot', rgb: [251, 146, 60], alpha: 0.3 },
+  { key: 'coral', label: 'Coral', rgb: [248, 113, 113], alpha: 0.28 },
+  { key: 'lime', label: 'Lime', rgb: [163, 230, 53], alpha: 0.28 },
+  { key: 'teal', label: 'Teal', rgb: [45, 212, 191], alpha: 0.24 },
+  { key: 'cobalt', label: 'Cobalt', rgb: [59, 130, 246], alpha: 0.24 },
+  { key: 'indigo', label: 'Indigo violet', rgb: [129, 140, 248], alpha: 0.24 },
+  { key: 'fuchsia', label: 'Fuchsia', rgb: [217, 70, 239], alpha: 0.2 },
+  { key: 'slate', label: 'Slate', rgb: [120, 113, 108], alpha: 0.28 },
 ]
 
 const EXPLICIT_KEYS: ReadonlySet<string> = new Set(

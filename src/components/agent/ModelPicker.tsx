@@ -186,7 +186,7 @@ export default function ModelPicker({ onChanged }: Props) {
     if (lv === 1) {
       return (
         <>
-          <div className="px-2.5 pb-1 pt-2 text-[10.5px] tracking-wide text-ink-faint">{t('思考等级')}</div>
+          <div className="px-2.5 pb-1 pt-2 text-[10.5px] tracking-wide text-ink-faint">{t('Reasoning effort')}</div>
           <div className="px-2.5 pb-1">
             <EffortSlider compact value={effort} onChange={pickEffort} />
           </div>
@@ -206,7 +206,7 @@ export default function ModelPicker({ onChanged }: Props) {
               className="shrink-0"
               fallback={<Server size={13} className="text-ink-faint" />}
             />
-            <span className="min-w-0 flex-1 truncate text-[12.5px] text-ink-strong">{t('切换提供商 · 模型')}</span>
+            <span className="min-w-0 flex-1 truncate text-[12.5px] text-ink-strong">{t('Switch provider · model')}</span>
             <ChevronRight size={13} className="shrink-0 text-ink-faint" />
           </button>
         </>
@@ -216,10 +216,10 @@ export default function ModelPicker({ onChanged }: Props) {
     if (lv === 2) {
       return (
         <>
-          <div className="px-2.5 py-1 text-[10.5px] tracking-wide text-ink-faint">{t('提供商')}</div>
+          <div className="px-2.5 py-1 text-[10.5px] tracking-wide text-ink-faint">{t('Providers')}</div>
           {settings.providers.length === 0 && (
             <p className="px-2.5 py-2 text-[11.5px] leading-relaxed text-ink-faint">
-              {t('还没有配置提供商，请先到设置里添加。')}
+              {t('No provider configured yet — add one in Settings first.')}
             </p>
           )}
           {settings.providers.map((p) => {
@@ -240,14 +240,14 @@ export default function ModelPicker({ onChanged }: Props) {
                   fallback={
                     <span
                       className={`h-2 w-2 shrink-0 rounded-full ${ready ? 'bg-ok' : 'bg-line-strong'}`}
-                      title={ready ? t('已配置 Key') : t('未配置 Key')}
+                      title={ready ? t('Key configured') : t('No Key')}
                     />
                   }
                 />
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-[12.5px] text-ink-strong">{labelOf(p)}</span>
                   <span className="block text-[10.5px] text-ink-faint">
-                    {compatLabel(protocolOf(p))} · {count ? t('{0} 个模型', count) : t('还没有模型')}
+                    {compatLabel(protocolOf(p))} · {count ? t('{0} models', count) : t('No models yet')}
                   </span>
                 </span>
                 {p.id === provider?.id && <Check size={13} className="shrink-0 text-seal" />}
@@ -262,11 +262,11 @@ export default function ModelPicker({ onChanged }: Props) {
     return (
       <>
         <div className="truncate px-2.5 py-1 text-[10.5px] tracking-wide text-ink-faint">
-          {t('{0} 的模型', provider ? labelOf(provider) : t('该提供商'))}
+          {t('Models of {0}', provider ? labelOf(provider) : t('This provider'))}
         </div>
         {noModels && (
           <p className="px-2.5 py-2 text-[11.5px] leading-relaxed text-ink-faint">
-            {t('该提供商还没有可用模型，请到设置里添加。')}
+            {t('This provider has no usable models yet — add one in Settings.')}
           </p>
         )}
         {(provider ? modelEntriesOf(provider) : []).map((entry) => (
@@ -299,7 +299,7 @@ export default function ModelPicker({ onChanged }: Props) {
           setLevel(1)
           setLeaving(null)
         }}
-        title={t('切换提供商与模型')}
+        title={t('Switch provider and model')}
         className="flex h-8 max-w-[240px] items-center gap-1.5 rounded-lg pl-2 pr-1 text-[11.5px] text-ink-soft transition hover:text-ink"
       >
         <ProviderLogo
@@ -310,7 +310,7 @@ export default function ModelPicker({ onChanged }: Props) {
           fallback={<Cpu size={12} className="shrink-0 text-ink-faint" />}
         />
         <span className="min-w-0 truncate font-mono leading-none" title={modelLabel || undefined}>
-          {shortLabel || t('未选模型')}
+          {shortLabel || t('no model')}
         </span>
         <span className="inline-flex h-[18px] shrink-0 items-center gap-1 rounded bg-line/70 px-1.5 text-[10.5px] leading-none text-ink-soft">
           {/* The dot and slider share color: even collapsed you can tell which tier it is on; color transitions smoothly */}
@@ -345,7 +345,7 @@ export default function ModelPicker({ onChanged }: Props) {
                 onClick={() => go(1)}
                 className={level === 1 ? 'font-medium text-ink-strong' : 'text-ink-soft hover:text-ink'}
               >
-                {t('思考等级')}
+                {t('Reasoning effort')}
               </button>
               {level >= 2 && (
                 <>
@@ -355,14 +355,14 @@ export default function ModelPicker({ onChanged }: Props) {
                     onClick={() => go(2)}
                     className={level === 2 ? 'font-medium text-ink-strong' : 'truncate text-ink-soft hover:text-ink'}
                   >
-                    {t('提供商')}
+                    {t('Providers')}
                   </button>
                 </>
               )}
               {level >= 3 && (
                 <>
                   <ChevronRight size={11} className="text-ink-faint" />
-                  <span className="truncate font-medium text-ink-strong">{t('模型')}</span>
+                  <span className="truncate font-medium text-ink-strong">{t('Model')}</span>
                 </>
               )}
             </div>

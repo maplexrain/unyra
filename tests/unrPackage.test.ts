@@ -137,15 +137,15 @@ describe('.unr 目标包导出与脱敏规范', () => {
   it('非 UNR 文件或版本不匹配时安全报错拒绝', async () => {
     // Corrupted file
     const invalidHeader = new Uint8Array([0x00, 0x01, 0x02, 0x03, 0x04])
-    await expect(parseUnrPackage(invalidHeader)).rejects.toThrow('文件头标识不匹配')
+    await expect(parseUnrPackage(invalidHeader)).rejects.toThrow('file header signature does not match')
 
     // File too short
     const shortFile = new Uint8Array([0x55, 0x4e])
-    await expect(parseUnrPackage(shortFile)).rejects.toThrow('文件损坏或过短')
+    await expect(parseUnrPackage(shortFile)).rejects.toThrow('corrupted or too short')
 
     // Unsupported version
     const wrongVersion = new Uint8Array([0x55, 0x4e, 0x52, 0x31, 0x09, 0x1f, 0x8b])
-    await expect(parseUnrPackage(wrongVersion)).rejects.toThrow('不支持的目标包格式版本: v9')
+    await expect(parseUnrPackage(wrongVersion)).rejects.toThrow('Unsupported goal package format version: v9')
   })
 })
 
@@ -161,7 +161,7 @@ describe('目标导入与 ID 重映射机制', () => {
     // Goal count goes from 1 to 2
     expect(nextStore.goals).toHaveLength(2)
     expect(importedGoal.id).not.toBe('g-calc-101') // A new UUID was assigned
-    expect(importedGoal.title).toBe('微积分导论 (导入)') // Title auto-deduplicated
+    expect(importedGoal.title).toBe('微积分导论 (Imported)') // Title auto-deduplicated
     expect(nextStore.activeGoalId).toBe(importedGoal.id) // Auto-switched to the new goal
 
     // Root node id remapped and matched

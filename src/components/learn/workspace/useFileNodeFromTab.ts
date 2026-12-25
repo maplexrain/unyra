@@ -137,7 +137,7 @@ export function useFileNodeFromTab({ getLatest, set, onToast, openTab, closeTab,
       if (ctx?.tabId) {
         const flushed = await saveTabDraft(ctx.tabId)
         if (!flushed.ok) {
-          onToast(flushed.error ?? t('这份文件还没保存，先保存再放进节点宇宙'))
+          onToast(flushed.error ?? t('Save this file before adding it to the node universe'))
           return null
         }
       }
@@ -155,7 +155,7 @@ export function useFileNodeFromTab({ getLatest, set, onToast, openTab, closeTab,
           : seed
       const goalId = before.activeGoalId
       if (!goalId) {
-        onToast(t('先建一个学习目标，才有节点宇宙可看'))
+        onToast(t('Create a learning goal first — the node universe needs one'))
         return null
       }
 
@@ -181,7 +181,7 @@ export function useFileNodeFromTab({ getLatest, set, onToast, openTab, closeTab,
           fileNodeId: merged.node.id,
           goalId: merged.node.goalId,
         })
-        onToast(t('这份文件已经是节点「{0}」', merged.node.title || title))
+        onToast(t('This file is already node "{0}"', merged.node.title || title))
         requestStructFocus(merged.node.goalId, merged.node.id)
         return {
           nodeId: merged.node.id,
@@ -197,7 +197,7 @@ export function useFileNodeFromTab({ getLatest, set, onToast, openTab, closeTab,
 
       const bytes = await readLocalFileBytes(path)
       if (!bytes.ok) {
-        onToast(bytes.error ?? t('读不到这个文件'))
+        onToast(bytes.error ?? t('Cannot read this file'))
         return null
       }
       const uploaded = await uploadGoalFileWithHash(before, goalId, {
@@ -206,7 +206,7 @@ export function useFileNodeFromTab({ getLatest, set, onToast, openTab, closeTab,
         mimeType: bytes.mime,
       })
       if ('error' in uploaded) {
-        onToast(t('复制到目标文件目录失败：{0}', uploaded.error))
+        onToast(t('Failed to copy to goal files directory: {0}', uploaded.error))
         return null
       }
 
@@ -240,8 +240,8 @@ export function useFileNodeFromTab({ getLatest, set, onToast, openTab, closeTab,
       openTab({ kind: 'local', path: absPath, title: name, fileNodeId: made.nodeId, goalId })
       onToast(
         made.created
-          ? t('已复制到目标文件目录，并把「{0}」放进节点宇宙', name)
-          : t('这份文件已经是节点「{0}」', name),
+          ? t('Copied to goal files directory and added "{0}" to the node universe', name)
+          : t('This file is already node "{0}"', name),
       )
       requestStructFocus(made.goalId, made.nodeId)
       return { nodeId: made.nodeId, goalId: made.goalId, absPath, title: name, created: made.created }

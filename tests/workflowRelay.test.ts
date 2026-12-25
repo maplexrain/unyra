@@ -106,7 +106,7 @@ describe('工作流启动数据走数据中转站', () => {
     }
     const out = writeWorkflowRelay({ store: { ...full, relay: { g1: book as never } }, goalId: 'g1', row: builtinRow })
     expect('error' in out).toBe(true)
-    if ('error' in out) expect(out.error).toContain('中转站')
+    if ('error' in out) expect(out.error).toContain('Relay is full')
   })
 
   it('消息只说：哪个工作流 + 哪个索引名 + 按哪个 skill 执行', () => {

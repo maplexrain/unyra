@@ -93,7 +93,7 @@ function parseXmlTree(text: string): { root: XmlNode | null; error?: string } {
 
   const pushText = (raw: string) => {
     if (!stack.length) {
-      if (raw.trim()) throw new Error('根元素之前有文本')
+      if (raw.trim()) throw new Error('Text before the root element')
       return
     }
     stack[stack.length - 1].text += decodeXmlEntities(raw)
@@ -124,49 +124,49 @@ function parseXmlTree(text: string): { root: XmlNode | null; error?: string } {
       }
       if (text.startsWith('<![CDATA[', i)) {
         const end = text.indexOf(']]>', i + 9)
-        if (end < 0) return { root, error: 'CDATA 没有闭合' }
-        if (!stack.length) return { root, error: '根元素之前有 CDATA' }
+        if (end < 0) return { root, error: 'Unclosed CDATA' }
+        if (!stack.length) return { root, error: 'CDATA before the root element' }
         stack[stack.length - 1].text += text.slice(i + 9, end)
         i = end + 3
         continue
       }
       if (text.startsWith('<!--', i)) {
         const end = text.indexOf('-->', i + 4)
-        if (end < 0) return { root, error: '注释没有闭合' }
+        if (end < 0) return { root, error: 'Unclosed comment' }
         i = end + 3
         continue
       }
       if (text.startsWith('<?', i)) {
         const end = text.indexOf('?>', i + 2)
-        if (end < 0) return { root, error: '处理指令没有闭合' }
+        if (end < 0) return { root, error: 'Unclosed processing instruction' }
         i = end + 2
         continue
       }
       if (text.startsWith('<!', i)) {
         const end = text.indexOf('>', i + 2)
-        if (end < 0) return { root, error: '声明没有闭合' }
+        if (end < 0) return { root, error: 'Unclosed declaration' }
         i = end + 1
         continue
       }
 
       const tagEnd = findTagEnd(i + 1)
-      if (tagEnd < 0) return { root, error: '标签没有闭合' }
+      if (tagEnd < 0) return { root, error: 'Unclosed tag' }
       const rawTag = text.slice(i, tagEnd + 1)
       i = tagEnd + 1
 
       const isClose = rawTag.startsWith('</')
       const body = rawTag.slice(isClose ? 2 : 1, -1).trim()
       const nameMatch = /^([A-Za-z_][\w:.-]*)/.exec(body)
-      if (!nameMatch) return { root, error: `无法识别的标签：${rawTag.slice(0, 40)}` }
+      if (!nameMatch) return { root, error: `Unrecognized tag: ${rawTag.slice(0, 40)}` }
       const name = nameMatch[1].toLowerCase()
       const rest = body.slice(nameMatch[0].length)
       const selfClosing = /\/\s*$/.test(body)
 
       if (isClose) {
-        if (!stack.length) return { root, error: `多余的结束标签 </${name}>` }
+        if (!stack.length) return { root, error: `Stray closing tag </${name}>` }
         const open = stack.pop()!
         if (open.name !== name) {
-          return { root, error: `标签不匹配：<${open.name}> 被 </${name}> 关闭` }
+          return { root, error: `Mismatched tag: <${open.name}> closed by </${name}>` }
         }
         continue
       }
@@ -181,13 +181,13 @@ function parseXmlTree(text: string): { root: XmlNode | null; error?: string } {
       const node: XmlNode = { name, attrs, children: [], text: '' }
       if (stack.length) stack[stack.length - 1].children.push(node)
       else if (!root) root = node
-      else return { root, error: 'XML 只能有一个根元素' }
+      else return { root, error: 'XML may have only one root element' }
 
       if (!selfClosing) stack.push(node)
     }
 
-    if (stack.length) return { root, error: `标签 <${stack[stack.length - 1].name}> 没有闭合` }
-    if (!root) return { root: null, error: 'XML 没有根元素' }
+    if (stack.length) return { root, error: `Tag <${stack[stack.length - 1].name}> is unclosed` }
+    if (!root) return { root: null, error: 'XML has no root element' }
     return { root }
   } catch (err) {
     return { root, error: err instanceof Error ? err.message : String(err) }
@@ -286,13 +286,13 @@ function questionOf(question: XmlNode, index: number): Record<string, unknown> {
 export function parseExamXml(raw: string): ExamXmlParseResult {
   const warnings: string[] = []
   const text = raw.replace(/^\uFEFF/, '').trim()
-  if (!text) return { ok: false, error: '试卷 XML 是空的', warnings }
+  if (!text) return { ok: false, error: 'The exam paper XML is empty', warnings }
 
   const parsedTree = parseXmlTree(text)
-  if (!parsedTree.root) return { ok: false, error: parsedTree.error || '试卷 XML 解析失败', warnings }
+  if (!parsedTree.root) return { ok: false, error: parsedTree.error || 'Exam paper XML parse failed', warnings }
   const root = parsedTree.root
   if (!['exam', 'unyra-exam', 'paper'].includes(root.name)) {
-    return { ok: false, error: `根标签应为 <exam>，收到 <${root.name}>`, warnings }
+    return { ok: false, error: `Root tag should be <exam>; received <${root.name}>`, warnings }
   }
 
   const questions = descendantsNamed(root, ['question', 'q']).map(questionOf)
@@ -309,7 +309,7 @@ export function parseExamXml(raw: string): ExamXmlParseResult {
     // A freshly dropped open-book shell is a valid 0-question XML; the create/update APIs still
     // require at least one question (see validateOpenBookQuestions callers).
     const errors = validateOpenBookQuestions(parsed.questions, { allowEmpty: true })
-    if (errors.length) return { ok: false, error: errors.join('；'), warnings }
+    if (errors.length) return { ok: false, error: errors.join('; '), warnings }
   }
   const resolved = resolveExamMinutes(minutes, kind, parsed.questions.length)
   if (!resolved.ok) return { ok: false, error: resolved.message, warnings }

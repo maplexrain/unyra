@@ -21,8 +21,8 @@ export function currentRoleIdOf(id: string): string {
 export function peerNameOf(
   from: ChannelMessage['from'],
   agents: readonly NamedAgent[],
-  userLabel = '用户',
-  groupLabel = '群聊',
+  userLabel = 'User',
+  groupLabel = 'Group',
 ): string {
   if (from.kind === 'user') return from.name?.trim() || userLabel
   if (from.kind !== 'role') return from.name?.trim() || groupLabel

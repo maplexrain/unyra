@@ -12,9 +12,9 @@ import type { AgentPart } from '../types'
 
 /** When these words appear in the task, assume a real server-side retrieval round is needed before the main work. */
 const WEB_INTENT =
- /(联网|服务端搜索|搜索|检索|查一下|查一查|查下|查找|最新|今天|今日|当前|实时|新闻|股价|行情|官网|网页|网址|来源|出处|核实|事实|资料|调研|是谁|多少|价格|发布)/
+ /(web|online|search|look up|lookup|latest|today|current|real-time|news|stock|price|quote|market|official|website|webpage|url|source|fact|research|who|how much|released|browse)/i
 
-const WEB_OPT_OUT = /(不用联网|不要联网|无需联网|不用搜索|不要搜索|无需搜索|不查资料)/
+const WEB_OPT_OUT = /(no web|no search|don't search|do not search|no lookup|don't look up|no need to search|without searching|don't browse)/i
 
 /** Only look at the latest user task, so the previous "look things up" round does not drag ordinary writing into retrieval too. */
 export function taskNeedsServerWeb(text: string): boolean {

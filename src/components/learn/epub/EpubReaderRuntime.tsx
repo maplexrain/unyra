@@ -238,7 +238,7 @@ export default function EpubReaderRuntime({
         if (disposed) return
         setLoading(false)
         const message = err instanceof Error ? err.message : String(err)
-        setError(message || t('这本 EPUB 打不开'))
+        setError(message || t('This EPUB can\'t be opened'))
       }
     }
 
@@ -293,7 +293,7 @@ export default function EpubReaderRuntime({
     return (
       <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-2 px-6 text-center">
         <FileWarning size={22} className="text-ink-faint" />
-        <p className="text-[13px] text-ink">{t('这本 EPUB 打不开')}</p>
+        <p className="text-[13px] text-ink">{t('This EPUB can\'t be opened')}</p>
         <p className="max-w-[420px] text-[11.5px] leading-relaxed text-ink-faint">{error}</p>
       </div>
     )
@@ -304,7 +304,7 @@ export default function EpubReaderRuntime({
       <div className="flex h-9 shrink-0 items-center gap-1 border-b border-line/70 bg-card/90 px-2 text-ink-soft backdrop-blur">
         <button
           type="button"
-          title={tocOpen ? t('收起目录') : t('展开目录')}
+          title={tocOpen ? t('Collapse contents') : t('Expand contents')}
           className="flex h-7 w-7 items-center justify-center rounded text-ink-soft transition hover:bg-line/50 hover:text-ink"
           onClick={() => setTocOpen((v) => !v)}
         >
@@ -317,7 +317,7 @@ export default function EpubReaderRuntime({
         <div className="flex shrink-0 items-center gap-0.5 rounded border border-line/70 px-0.5">
           <button
             type="button"
-            title={t('缩小字号')}
+            title={t('Decrease font size')}
             className="flex h-6 w-6 items-center justify-center rounded text-ink-faint hover:bg-line/40 hover:text-ink"
             onClick={() => setFont(fontSize - 1)}
           >
@@ -326,7 +326,7 @@ export default function EpubReaderRuntime({
           <span className="w-7 text-center text-[10px] tabular-nums text-ink-faint">{fontSize}</span>
           <button
             type="button"
-            title={t('放大字号')}
+            title={t('Increase font size')}
             className="flex h-6 w-6 items-center justify-center rounded text-ink-faint hover:bg-line/40 hover:text-ink"
             onClick={() => setFont(fontSize + 1)}
           >
@@ -335,7 +335,7 @@ export default function EpubReaderRuntime({
         </div>
         <button
           type="button"
-          title={t('上一页')}
+          title={t('Previous page')}
           className="flex h-7 w-7 items-center justify-center rounded text-ink-soft transition hover:bg-line/50 hover:text-ink disabled:opacity-30"
           disabled={atStart}
           onClick={goPrev}
@@ -347,7 +347,7 @@ export default function EpubReaderRuntime({
         </span>
         <button
           type="button"
-          title={t('下一页')}
+          title={t('Next page')}
           className="flex h-7 w-7 items-center justify-center rounded text-ink-soft transition hover:bg-line/50 hover:text-ink disabled:opacity-30"
           disabled={atEnd}
           onClick={goNext}
@@ -361,7 +361,7 @@ export default function EpubReaderRuntime({
           <aside className="flex w-[230px] shrink-0 flex-col border-r border-line/70 bg-card/80">
             <div className="flex h-8 shrink-0 items-center gap-1.5 border-b border-line/60 px-3 text-[10.5px] font-medium text-ink-soft">
               <ListTree size={12} />
-              {t('目录')}
+              {t('Folder')}
             </div>
             <div className="min-h-0 flex-1 overflow-y-auto py-1">
               {tocRows.length ? (
@@ -382,13 +382,13 @@ export default function EpubReaderRuntime({
                       style={{ paddingLeft: 8 + row.depth * 13 }}
                     >
                       <span className="mt-[3px] h-1 w-1 shrink-0 rounded-full bg-current opacity-35" />
-                      <span className="min-w-0 flex-1 break-words">{row.item.label || t('未命名章节')}</span>
+                      <span className="min-w-0 flex-1 break-words">{row.item.label || t('Untitled chapter')}</span>
                     </button>
                   )
                 })
               ) : (
                 <div className="px-3 py-4 text-[11px] leading-relaxed text-ink-faint">
-                  {t('这本 EPUB 没有目录')}
+                  {t('This EPUB has no table of contents')}
                 </div>
               )}
             </div>
@@ -435,7 +435,7 @@ export default function EpubReaderRuntime({
           {loading && (
             <div className="absolute inset-0 flex items-center justify-center gap-2 bg-card/80 text-[12.5px] text-ink-faint backdrop-blur-sm">
               <Loader2 size={14} className="animate-spin" />
-              {t('正在打开 EPUB…')}
+              {t('Opening EPUB…')}
             </div>
           )}
           <div className="pointer-events-none absolute bottom-2 left-1/2 h-1 w-[min(420px,70%)] -translate-x-1/2 overflow-hidden rounded-full bg-ink/10">

@@ -43,7 +43,7 @@ export function userInfoMessage(
     parts: [{ type: 'text', text: lines.join('\n') }],
     ts: at,
     hidden: true,
-    mark: t('学习者画像'),
+    mark: t('Learner profile'),
     userInfo: true,
     inject: 'prompt',
   }

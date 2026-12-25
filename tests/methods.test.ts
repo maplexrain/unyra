@@ -67,7 +67,7 @@ describe('method 的存储逻辑', () => {
   it('语法编不过当场被拒——存一个坏函数要等用户点按钮才炸', () => {
     const r = upsertMethod(store(), 'g1', { name: '坏的', code: '((api) => { await api.doc' }, AT)
     expect(r.ok).toBe(false)
-    if (!r.ok) expect(r.error).toContain('编译')
+    if (!r.ok) expect(r.error).toContain('code failed to compile')
   })
 
   it('同名覆盖：列表仍是一份、代码换新、updatedAt 变', () => {
@@ -135,7 +135,7 @@ describe('runMethodEntry 的执行语义', () => {
     const fnCode = '(async (api) => { await Promise.resolve(); return () => "fn" })'
     const value = await runMethodEntry({ ...entry, code: fnCode }, {}, [])
     expect(typeof value).toBe('string')
-    expect(String(value)).toContain('[函数]')
+    expect(String(value)).toContain('[Function]')
   })
 
   it('编译不过抛出带函数名的错误', async () => {

@@ -66,10 +66,10 @@ describe('模块注册表（内容形态规范）', () => {
 
 describe('promptModuleTitleOf（界面显示）', () => {
   it('已知模块给标题；登记工作流的 prompt 模块给通用名；未知 key 回 null', () => {
-    expect(promptModuleTitleOf('doc-html')).toBe('文档排版与视觉呈现')
+    expect(promptModuleTitleOf('doc-html')).toBe('Document layout and visual presentation')
     expect(promptModuleTitleOf('plot-forms')).toBeNull()
-    expect(promptModuleTitleOf('rich-animation')).toBe('富媒体动画写法')
-    expect(promptModuleTitleOf('wf:abc')).toBe('工作流规程')
+    expect(promptModuleTitleOf('rich-animation')).toBe('Rich media animation')
+    expect(promptModuleTitleOf('wf:abc')).toBe('Workflow procedure')
     // Legacy leftovers from old conversations (retired module keys) return null; the caller falls back to the key itself
     expect(promptModuleTitleOf('browser')).toBeNull()
     expect(promptModuleTitleOf('不存在的')).toBeNull()

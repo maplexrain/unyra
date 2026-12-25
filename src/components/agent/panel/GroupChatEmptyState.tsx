@@ -9,9 +9,9 @@ import {
 
 /** Prompt template in the empty state; `[]` is the placeholder for the user to replace. */
 const PROMPT_TEMPLATE_KEYS = [
-  '我想学习 []，帮我规划路线',
-  '我想简单了解 []',
-  '导入学习资料到拓扑图，资料来源：[]',
+  'I want to learn [], help me plan a learning path',
+  'I want a quick overview of []',
+  'Import study materials into the topology; sources: []',
 ] as const
 
 /**
@@ -73,7 +73,7 @@ export function GroupChatEmptyState({
         <span aria-hidden="true" className="absolute inset-1.5 rounded-full bg-seal/6" />
         <Users size={30} strokeWidth={1.7} />
       </div>
-      <div className="text-[15px] font-medium text-ink-soft">{t('当前还没有群消息')}</div>
+      <div className="text-[15px] font-medium text-ink-soft">{t('No group messages yet')}</div>
       <div className="flex min-h-8 w-full max-w-[680px] items-center justify-center overflow-hidden">
         {/* The invisible row holds the width: while typing the row width stays constant, text does not jump left/right from centering */}
         <span className="relative inline-block max-w-full text-[14px] leading-7">
@@ -91,7 +91,7 @@ export function GroupChatEmptyState({
         </span>
       </div>
       <div className="mt-1 flex w-full max-w-[680px] flex-col items-center gap-2">
-        <div className="text-[11px] text-ink-faint/80">{t('试试这些提示词模板')}</div>
+        <div className="text-[11px] text-ink-faint/80">{t('Try a prompt template')}</div>
         <div className="flex flex-wrap items-center justify-center gap-2">
           {templates.map((template) => (
             <button

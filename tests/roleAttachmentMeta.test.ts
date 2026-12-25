@@ -25,8 +25,8 @@ describe('role 附件分层', () => {
     const text = messages[0]!.content as string
     expect(text).toContain('猫.png')
     expect(text).toContain('说明.txt')
-    expect(text).toContain('只有附件元信息')
-    expect(text).toContain('交给 work')
+    expect(text).toContain('Attachment metadata only')
+    expect(text).toContain('forward the original message with attachments to work')
   })
 
   it('普通聊天仍把图片片段挂上（omit=false 的现状不变）', () => {
@@ -49,8 +49,8 @@ describe('role 附件分层', () => {
     }
     const messages = toChatHistory([groupMessage], new Map(), { omitUserAttachments: true })
     const text = messages[0]!.content as string
-    expect(text).toContain('id:g-abc')
-    expect(text).toContain('【原消息 id：g-abc')
+    expect(text).toContain('id: g-abc')
+    expect(text).toContain('[Original message id: g-abc')
     expect(text).toContain('messageId: "g-abc"')
   })
 

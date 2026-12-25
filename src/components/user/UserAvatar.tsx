@@ -57,7 +57,7 @@ export default function UserAvatar({ profile, size = 28, seed, className = '' }:
     return (
       <img
         src={src}
-        alt={t(displayName(profile, '未命名用户'))}
+        alt={t(displayName(profile, 'Unnamed user'))}
         width={size}
         height={size}
         style={{ width: px, height: px }}
@@ -69,7 +69,7 @@ export default function UserAvatar({ profile, size = 28, seed, className = '' }:
   return (
     <span
       aria-hidden="true"
-      title={t(displayName(profile, '未命名用户'))}
+      title={t(displayName(profile, 'Unnamed user'))}
       style={{
         width: px,
         height: px,

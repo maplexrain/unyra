@@ -25,7 +25,7 @@ export function DevPanel({ onUnlocked }: { onUnlocked: () => void }) {
       void native()
         .devConsole.open()
         .then((r) => {
-          if (!r.ok) setConsoleError(r.error ?? t('控制台打开失败'))
+          if (!r.ok) setConsoleError(r.error ?? t('Couldn\'t open the console'))
         })
     } catch (err) {
       setConsoleError(err instanceof Error ? err.message : String(err))
@@ -36,17 +36,17 @@ export function DevPanel({ onUnlocked }: { onUnlocked: () => void }) {
     try {
       void native()
         .window.notify({
-          title: t('归一通知测试'),
-          body: t('这是一条测试通知：看到它、听到提示音，说明系统通知链路是通的。'),
+          title: t('Unyra notification test'),
+          body: t('This is a test notification — seeing it and hearing the alert sound means the system notification path works.'),
         })
         .then((r) => {
           setNotifyResult(
             r.ok
               ? {
                   ok: true,
-                  text: t('系统已受理这条通知。屏幕上没看到的话，多半是 Windows 的专注助手（勿扰）或系统通知设置把它静默压掉了。'),
+                  text: t('The system accepted this notification. If nothing showed up on screen, Windows Focus Assist (Do Not Disturb) or the system notification settings most likely silenced it.'),
                 }
-              : { ok: false, text: r.error ?? t('未知错误') }
+              : { ok: false, text: r.error ?? t('Unknown error') }
           )
         })
     } catch (err) {
@@ -63,10 +63,10 @@ export function DevPanel({ onUnlocked }: { onUnlocked: () => void }) {
           </div>
 
           <h2 className="mt-3 text-[15px] font-semibold text-ink-strong">
-            {t('开发者模式解锁')}
+            {t('Unlock developer mode')}
           </h2>
           <p className="mt-1 max-w-md text-[11.5px] leading-relaxed text-ink-soft">
-            {t('这一页平时隐蔽。输入开发者口令解锁后凭据将存入本地，后续可直接打开调试工具与诊断项。')}
+            {t('This page is hidden normally. Entering developer passphrase stores credentials locally to access debugging and diagnostics.')}
           </p>
 
           <div className="mt-4 flex flex-col items-center gap-2">
@@ -80,7 +80,7 @@ export function DevPanel({ onUnlocked }: { onUnlocked: () => void }) {
           </div>
 
           <p className="mt-4 text-[10.5px] text-ink-faint">
-            {t('程序仅保存口令的 SHA-256 摘要进行校验，不会明文存盘。')}
+            {t('The app stores only the SHA-256 hash of passphrase for validation, never plaintext.')}
           </p>
         </section>
       </div>
@@ -94,16 +94,16 @@ export function DevPanel({ onUnlocked }: { onUnlocked: () => void }) {
         <div>
           <div className="flex items-center gap-2">
             <Terminal size={16} className="text-seal" />
-            <h2 className="text-[14px] font-semibold text-ink-strong">{t('开发者与诊断')}</h2>
+            <h2 className="text-[14px] font-semibold text-ink-strong">{t('Developer & Diagnostics')}</h2>
           </div>
           <p className="mt-1 text-[11.5px] text-ink-soft">
-            {t('唤起 Chromium 开发者工具、打开开发者控制台，诊断系统原生桥接、IPC 与通知链路。')}
+            {t('Open Chromium DevTools console to diagnose native bridge, IPC, and notification flow.')}
           </p>
         </div>
 
         <div className="flex items-center gap-1.5 rounded-full border border-ok/40 bg-ok/10 px-2.5 py-1 text-[11px] text-ok-deep">
           <ShieldCheck size={11} />
-          <span>{t('开发者模式已激活')}</span>
+          <span>{t('Developer mode activated')}</span>
         </div>
       </div>
 
@@ -115,9 +115,9 @@ export function DevPanel({ onUnlocked }: { onUnlocked: () => void }) {
               <Monitor size={15} />
             </div>
             <div>
-              <div className="text-[13px] font-medium text-ink-strong">{t('开发者控制台')}</div>
+              <div className="text-[13px] font-medium text-ink-strong">{t('Developer console')}</div>
               <p className="mt-0.5 text-[11px] leading-relaxed text-ink-faint">
-                {t('独立窗口实时显示主进程与主窗口渲染进程的日志，用于排查启动、IPC 与界面问题。')}
+                {t('Show main-process and renderer logs in a separate window for startup, IPC, and UI debugging.')}
               </p>
             </div>
           </div>
@@ -128,7 +128,7 @@ export function DevPanel({ onUnlocked }: { onUnlocked: () => void }) {
             className="flex shrink-0 items-center gap-1.5 rounded-lg border border-line bg-card px-3 py-1.5 text-[12px] font-medium text-ink transition hover:border-line-strong hover:bg-card/80"
           >
             <Monitor size={13} className="text-seal" />
-            <span>{t('打开控制台')}</span>
+            <span>{t('Open console')}</span>
           </button>
         </div>
 
@@ -147,9 +147,9 @@ export function DevPanel({ onUnlocked }: { onUnlocked: () => void }) {
               <Bug size={15} />
             </div>
             <div>
-              <div className="text-[13px] font-medium text-ink-strong">{t('Chromium 开发者工具')}</div>
+              <div className="text-[13px] font-medium text-ink-strong">{t('Chromium DevTools')}</div>
               <p className="mt-0.5 text-[11px] leading-relaxed text-ink-faint">
-                {t('打开审查 DOM、网络请求与控制台报错的 DevTools 独立窗口。已开着时会自动重置置顶。')}
+                {t('Opens DevTools to inspect DOM, network requests, and console errors. Focuses existing window if already open.')}
               </p>
             </div>
           </div>
@@ -160,7 +160,7 @@ export function DevPanel({ onUnlocked }: { onUnlocked: () => void }) {
             className="flex shrink-0 items-center gap-1.5 rounded-lg border border-line bg-card px-3 py-1.5 text-[12px] font-medium text-ink transition hover:border-line-strong hover:bg-card/80"
           >
             <Bug size={13} className="text-seal" />
-            <span>{t('打开 DevTools')}</span>
+            <span>{t('Open DevTools')}</span>
           </button>
         </div>
       </section>
@@ -173,9 +173,9 @@ export function DevPanel({ onUnlocked }: { onUnlocked: () => void }) {
               <Bell size={15} />
             </div>
             <div>
-              <div className="text-[13px] font-medium text-ink-strong">{t('系统原生通知测试')}</div>
+              <div className="text-[13px] font-medium text-ink-strong">{t('Native Notification Test')}</div>
               <p className="mt-0.5 text-[11px] leading-relaxed text-ink-faint">
-                {t('向操作系统发送一条模拟通知，检测专注守卫与分心警告的系统消息通道是否正常。')}
+                {t('Sends a test notification to verify system notification channels for focus guard and warnings.')}
               </p>
             </div>
           </div>
@@ -186,7 +186,7 @@ export function DevPanel({ onUnlocked }: { onUnlocked: () => void }) {
             className="flex shrink-0 items-center gap-1.5 rounded-lg border border-line bg-card px-3 py-1.5 text-[12px] font-medium text-ink transition hover:border-line-strong hover:bg-card/80"
           >
             <Bell size={13} className="text-seal" />
-            <span>{t('发送测试通知')}</span>
+            <span>{t('Send a test notification')}</span>
           </button>
         </div>
 
@@ -213,16 +213,16 @@ export function DevPanel({ onUnlocked }: { onUnlocked: () => void }) {
             <div>
               <div className="flex items-center gap-2">
                 <span className="text-[13px] font-medium text-ink-strong">
-                  {t('版本更新推送模拟')}
+                  {t('Mock update push')}
                 </span>
                 {isMock && (
                   <span className="rounded-full bg-seal/12 px-2 py-0.5 text-[10px] font-medium text-seal-deep">
-                    {t('模拟推送中')}
+                    {t('Mocking push...')}
                   </span>
                 )}
               </div>
               <p className="mt-0.5 text-[11px] leading-relaxed text-ink-faint">
-                {t('伪造一份新版本（v1.2.0）已下载就绪的状态。触发后顶栏将立即显现更新胶囊按钮，鼠标悬停可预览完整的富文本更新日志，点击可打开确认安装弹窗。')}
+                {t('Fakes a new version (v1.2.0) downloaded state. Topbar shows update pill button immediately, with hover changelog and click-to-install modal.')}
               </p>
             </div>
           </div>
@@ -235,7 +235,7 @@ export function DevPanel({ onUnlocked }: { onUnlocked: () => void }) {
                 className="flex items-center gap-1.5 rounded-lg border border-line bg-card px-3 py-1.5 text-[12px] font-medium text-ink-soft transition hover:border-line-strong hover:text-ink"
               >
                 <X size={13} />
-                <span>{t('清除模拟状态')}</span>
+                <span>{t('Clear mock state')}</span>
               </button>
             ) : (
               <button
@@ -244,7 +244,7 @@ export function DevPanel({ onUnlocked }: { onUnlocked: () => void }) {
                 className="flex items-center gap-1.5 rounded-lg bg-seal px-3 py-1.5 text-[12px] font-medium text-white shadow-2xs transition hover:bg-seal-deep active:scale-[0.98]"
               >
                 <Sparkles size={13} />
-                <span>{t('模拟新版本推送')}</span>
+                <span>{t('Mock new version push')}</span>
               </button>
             )}
           </div>
@@ -252,13 +252,13 @@ export function DevPanel({ onUnlocked }: { onUnlocked: () => void }) {
 
         {isMock && (
           <div className="mt-3 flex items-center justify-between rounded-lg border border-ok/30 bg-ok/5 px-3 py-2 text-[11px] text-ok-deep">
-            <span>{t('新版本 v1.2.0 模拟推送已激活！请查看右上角顶栏更新按钮或悬浮 Tip。')}</span>
+            <span>{t('Mock update v1.2.0 activated! Check topbar update button or hover tooltip.')}</span>
             <button
               type="button"
               onClick={clearMockUpdate}
               className="text-[11px] underline underline-offset-2 opacity-80 hover:opacity-100"
             >
-              {t('点击重置')}
+              {t('Click to reset')}
             </button>
           </div>
         )}
@@ -267,7 +267,7 @@ export function DevPanel({ onUnlocked }: { onUnlocked: () => void }) {
       {/* Footer hint */}
       <div className="flex items-center gap-1.5 rounded-lg border border-line bg-card/50 px-3 py-2 text-[11px] text-ink-soft">
         <Check size={12} className="text-ok-deep stroke-[2.5]" />
-        <span>{t('开发者功能仅在当前设备调试时使用，不影响常规笔记和文档。')}</span>
+        <span>{t('Developer features are for local debugging only and do not affect notes or documents.')}</span>
       </div>
     </div>
   )

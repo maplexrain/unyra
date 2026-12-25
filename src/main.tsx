@@ -129,7 +129,7 @@ if (inDevConsole) {
       reportStartupMarks()
     })
     .catch((err: unknown) => {
-      console.error('[boot] 启动失败：', err)
+      console.error('[boot] Startup failed:', err)
       root.render(<BootError error={err} />)
     })
 }

@@ -45,41 +45,41 @@ export const CLASSROOM_LAYOUT = {
 /** Minimal complete course sample: intro first, picture before speech, explicit ending; unique id / data-hidden / three action kinds / sfx punctuation */
 export const CLASSROOM_COURSE_EXAMPLE = {
   courseId: 'limit-intro',
-  title: '极限的直觉',
-  description: '从 0.999… 是不是 1 出发，理解无限逼近',
+  title: 'The Intuition of Limits',
+  description: 'From whether 0.999… equals 1, grasp infinite approximation',
   scenes: [
     {
       id: 'scene-1',
-      title: '开场：本次课堂要讲什么',
+      title: 'Opening: what this lesson covers',
       html:
         '<div class="stage-center">' +
-        '<div id="eyebrow" class="stage-eyebrow" data-hidden>本次课堂</div>' +
-        '<h2 id="topic" class="stage-title" data-hidden>极限的直觉</h2>' +
-        '<div id="question" data-hidden>0.999… 到底等不等于 1？</div>' +
+        '<div id="eyebrow" class="stage-eyebrow" data-hidden>This lesson</div>' +
+        '<h2 id="topic" class="stage-title" data-hidden>The Intuition of Limits</h2>' +
+        '<div id="question" data-hidden>Does 0.999… really equal 1?</div>' +
         '</div>',
       actions: [
         { type: 'visual', verb: 'appear', target: 'eyebrow', blocking: true },
         { type: 'visual', verb: 'appear', target: 'topic', blocking: true },
         { type: 'wait', duration: 400, blocking: true },
-        { type: 'speak', text: '大家好，今天来理解极限' },
-        { type: 'speak', text: '先看清无限逼近是什么意思' },
+        { type: 'speak', text: 'Hello, today we understand limits' },
+        { type: 'speak', text: 'First, let us see what infinite approximation means' },
         { type: 'visual', verb: 'appear', target: 'question', blocking: true, params: { sfx: 'chime' } },
         { type: 'wait', duration: 500, blocking: true },
-        { type: 'speak', text: '零点九九循环到底等不等于一' },
+        { type: 'speak', text: 'Does zero-point-nine-nine recurring really equal one?' },
       ],
     },
     {
       id: 'scene-2',
-      title: '收束：记住一句话',
+      title: 'Closing: remember one sentence',
       html:
         '<div class="stage-center">' +
-        '<ui-card id="answer" tone="seal" icon="sparkles" data-hidden>无限逼近，就是相等</ui-card>' +
+        '<ui-card id="answer" tone="seal" icon="sparkles" data-hidden>Infinite approximation means equality</ui-card>' +
         '</div>',
       actions: [
         { type: 'visual', verb: 'appear', target: 'answer', blocking: true },
         { type: 'wait', duration: 300, blocking: true },
-        { type: 'speak', text: '无限逼近，就是相等' },
-        { type: 'speak', text: '本次课堂到这里，我们下次见' },
+        { type: 'speak', text: 'Infinite approximation means equality' },
+        { type: 'speak', text: 'That is all for this lesson; see you next time' },
       ],
     },
   ],

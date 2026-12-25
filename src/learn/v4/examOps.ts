@@ -188,9 +188,9 @@ export function gradeExamAttemptInStore(
 ): { store: LearnStore; ok: boolean; message: string } {
   const rec = examRecordsOf(store).find((e) => e.id === examId)
   const attempt = rec?.data.attempts.find((a) => a.id === attemptId)
-  if (!rec || !attempt) return { store, ok: false, message: '找不到这一次考试' }
-  if (attempt.status === 'abandoned') return { store, ok: false, message: '这一次是放弃的，判 0 分、不判分（这是用户的选择）' }
-  if (attempt.status === 'ongoing') return { store, ok: false, message: '这一次还在考，等交卷之后再判分' }
+  if (!rec || !attempt) return { store, ok: false, message: 'This attempt was not found' }
+  if (attempt.status === 'abandoned') return { store, ok: false, message: 'This attempt was abandoned; it is scored 0 and not graded (the user chose this)' }
+  if (attempt.status === 'ongoing') return { store, ok: false, message: 'This attempt is still in progress; wait until it is submitted before grading' }
   if (typeof payload.passed !== 'boolean' || typeof payload.summary !== 'string') {
     return { store, ok: false, message: 'Missing passed or summary' }
   }

@@ -362,12 +362,12 @@ export default function EffortSlider({ value, onChange, compact = false, classNa
         ref={ref}
         role="slider"
         tabIndex={0}
-        aria-label={t('思考等级')}
+        aria-label={t('Reasoning effort')}
         aria-valuemin={0}
         aria-valuemax={n - 1}
         aria-valuenow={index}
-        aria-valuetext={REASONING_LABEL[value]}
-        title={t('思考等级：{0}（{1}）', REASONING_LABEL[value], t(REASONING_HINT[value]))}
+        aria-valuetext={t(REASONING_LABEL[value])}
+        title={t('Reasoning effort: {0} ({1})', REASONING_LABEL[value], t(REASONING_HINT[value]))}
         onPointerDown={(e) => {
           e.currentTarget.setPointerCapture(e.pointerId)
           pickAt(e.clientX)

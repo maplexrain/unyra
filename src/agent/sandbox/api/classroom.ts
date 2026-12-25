@@ -30,12 +30,15 @@ import type { SandboxCall, SandboxOptions } from '../types'
 
 const VALID_SFX_CATEGORIES = new Set<SfxCategory>(['transition', 'accent', 'rhythm', 'feedback'])
 
-/** Placeholder left by the new-component template: unnamed, description still template wording; it should not enter the agent's selection list. */
+/**
+ * Placeholder left by the new-component template: unnamed, description still template wording; it
+ * should not enter the agent's selection list. The `ui-new-` tag prefix is the stable signal;
+ * the English placeholder name is matched as a fallback.
+ */
+const PLACEHOLDER_NAMES = ['Untitled classroom component']
+
 function isPlaceholderComponent(component: ClassroomComponentDef): boolean {
-  return (
-    component.name.trim() === '未命名课堂组件' ||
-    (component.tag.startsWith('ui-new-') && component.description.includes('直接编辑这个 TSX 文件'))
-  )
+  return PLACEHOLDER_NAMES.includes(component.name.trim()) || component.tag.startsWith('ui-new-')
 }
 
 export function installClassroom(api: Record<string, unknown>, opts: SandboxOptions, log: SandboxCall[]): void {

@@ -3,6 +3,7 @@ import { normalizeProfile } from './profile'
 import { ASSETS_DIR, assetUrl } from './assets'
 import { AVATAR_FILE_PREFIX, migrateDataUrlAvatar } from './avatar'
 import { listDir, readYaml, removePath, userRel, writeYaml } from '../lib/storage'
+import { t } from '../i18n'
 
 /**
  * Persistence of user data and the 'data scope'.
@@ -169,7 +170,7 @@ export async function bootstrapUsers(): Promise<User[]> {
     return users
   }
 
-  const user = makeUser({ nickname: '本机用户' })
+  const user = makeUser({ nickname: t('Local user') })
   await writeUser(user)
   users = [user]
   return users

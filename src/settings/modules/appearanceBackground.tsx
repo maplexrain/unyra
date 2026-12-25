@@ -9,15 +9,15 @@ import { registerSettingModule } from '../registry'
 import { noopToast, patchAppearance, patchCustomBg } from './appearanceShared'
 
 const FITS: Array<{ value: BackgroundFit; label: string }> = [
-  { value: 'cover', label: '铺满裁剪' },
-  { value: 'contain', label: '完整包含' },
-  { value: 'center', label: '原始居中' },
-  { value: 'repeat', label: '平铺重复' },
+  { value: 'cover', label: 'Cover (crop)' },
+  { value: 'contain', label: 'Contain' },
+  { value: 'center', label: 'Center' },
+  { value: 'repeat', label: 'Tile' },
 ]
 
 const ORDERS: Array<{ value: SlideshowOrder; label: string }> = [
-  { value: 'sequence', label: '顺序播放' },
-  { value: 'random', label: '随机播放' },
+  { value: 'sequence', label: 'Sequential' },
+  { value: 'random', label: 'Random' },
 ]
 
 function BackgroundForm() {
@@ -34,39 +34,39 @@ function BackgroundForm() {
 
 registerSettingModule({
   id: 'appearance.background',
-  title: '全局图片背景',
-  description: '界面全局图片背景的开关、单张/轮播模式、图片选择、填充方式、模糊、界面透明度与轮播节奏。',
+  title: 'Global image background',
+  description: 'Global image background switch, single/slideshow mode, image selection, fill mode, blur, UI opacity, and slideshow pacing.',
   fields: [
-    { key: 'enabled', type: 'boolean', label: '启用全局图片背景', description: '是否显示全局图片背景' },
+    { key: 'enabled', type: 'boolean', label: 'Enable global image background', description: 'Whether the global image background is shown' },
     {
       key: 'mode',
       type: 'select',
-      label: '背景模式',
-      description: '单张图片或图片组轮播',
+      label: 'Background mode',
+      description: 'Single image or image group slideshow',
       options: [
-        { value: 'single', label: '单张图片' },
-        { value: 'slideshow', label: '图片组轮播' },
+        { value: 'single', label: 'Single image' },
+        { value: 'slideshow', label: 'Image group slideshow' },
       ],
     },
     {
       key: 'singleImageUrl',
       type: 'string',
-      label: '单张背景图',
-      description: '单张模式选中的图片引用（asset: 本地资源 / preset: 内置壁纸 / https: 网络地址）',
+      label: 'Single background image',
+      description: 'Image reference selected in single mode (asset: local asset / preset: built-in wallpaper / https: URL)',
     },
-    { key: 'activeGroupId', type: 'string', label: '轮播图片组', description: '轮播模式当前激活的图片组 id' },
+    { key: 'activeGroupId', type: 'string', label: 'Slideshow group', description: 'Active image group id in slideshow mode' },
     {
       key: 'fit',
       type: 'select',
-      label: '填充方式',
-      description: '背景图片的填充策略',
+      label: 'Fill mode',
+      description: 'Fill strategy for the background image',
       options: FITS.map((f) => ({ value: f.value, label: f.label })),
     },
     {
       key: 'blur',
       type: 'number',
-      label: '背景模糊',
-      description: '背景高斯模糊半径（px）',
+      label: 'Background blur',
+      description: 'Gaussian blur radius for the background (px)',
       min: 0,
       max: 30,
       step: 1,
@@ -74,8 +74,8 @@ registerSettingModule({
     {
       key: 'uiOpacity',
       type: 'number',
-      label: '界面透明度',
-      description: '界面不透明度（%），越低越能透出背景',
+      label: 'UI opacity',
+      description: 'UI opacity (%); lower values show more of the background',
       min: 30,
       max: 95,
       step: 1,
@@ -83,8 +83,8 @@ registerSettingModule({
     {
       key: 'slideshowInterval',
       type: 'number',
-      label: '轮播间隔',
-      description: '轮播时每张图片停留的秒数',
+      label: 'Slideshow interval',
+      description: 'Seconds each image stays during slideshow',
       min: 5,
       max: 3600,
       step: 5,
@@ -92,8 +92,8 @@ registerSettingModule({
     {
       key: 'slideshowOrder',
       type: 'select',
-      label: '轮播顺序',
-      description: '轮播播放顺序',
+      label: 'Slideshow order',
+      description: 'Slideshow playback order',
       options: ORDERS.map((o) => ({ value: o.value, label: o.label })),
     },
   ],

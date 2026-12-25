@@ -93,22 +93,22 @@ export function PluginButton({
   const runCommand = async (pluginId: string, commandId: string) => {
     setOpen(false)
     const error = await runPluginCommand(pluginId, commandId)
-    if (error) pluginToast(t('插件命令执行失败：{0}', error))
+    if (error) pluginToast(t('Plugin command failed: {0}', error))
   }
 
   return (
     <div className="no-drag relative shrink-0" {...wrapProps}>
       <button
         type="button"
-        title={t('插件')}
-        aria-label={t('插件')}
+        title={t('Plugins')}
+        aria-label={t('Plugins')}
         aria-haspopup="menu"
         aria-expanded={open}
         {...buttonProps}
         className="flex h-7 shrink-0 items-center gap-1.5 rounded-md px-2 text-ink-soft transition-all hover:bg-line/60 hover:text-ink"
       >
         <Puzzle size={14} />
-        <span className="text-[11px]">{t('插件')}</span>
+        <span className="text-[11px]">{t('Plugins')}</span>
       </button>
 
       {mounted && (
@@ -121,7 +121,7 @@ export function PluginButton({
             }
           >
             <div className="px-2 pb-1 pt-1.5 text-[10px] font-medium tracking-[0.08em] text-ink-faint">
-              {t('已启用的插件')}
+              {t('Enabled plugins')}
             </div>
             {list.length ? (
               list.map((plugin) => (
@@ -153,7 +153,7 @@ export function PluginButton({
               ))
             ) : (
               <div className="px-2 py-3 text-center text-[11px] leading-relaxed text-ink-faint">
-                {t('还没有启用的插件。到「设置 → 插件」打开插件目录，放入 uuid 目录后启用。')}
+                {t('No plugins enabled. Open Settings → Plugins, view the plugin folder, add uuid directories, then enable.')}
               </div>
             )}
             {onOpenSettings && (
@@ -171,9 +171,9 @@ export function PluginButton({
                   className="flex w-full items-center gap-2.5 rounded-md px-2 py-1.5 text-left text-[11.5px] text-ink-soft transition hover:bg-line/50 hover:text-ink"
                 >
                   <Settings2 size={13} className="shrink-0 text-seal" />
-                  <span className="min-w-0 flex-1 truncate">{t('管理插件')}</span>
+                  <span className="min-w-0 flex-1 truncate">{t('Manage plugins')}</span>
                   <span className="shrink-0 font-mono text-[9.5px] text-ink-faint">
-                    {t('设置 → 插件')}
+                    {t('Settings → Plugins')}
                   </span>
                 </button>
               </>

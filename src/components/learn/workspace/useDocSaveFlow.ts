@@ -303,7 +303,6 @@ export function useDocSaveFlow(deps: DocSaveFlowDeps) {
         tab.ref.kind === 'usage' ||
         tab.ref.kind === 'schedule' ||
         tab.ref.kind === 'mind' ||
-        tab.ref.kind === 'agentProfile' ||
         tab.ref.kind === 'agentTeam' ||
         tab.ref.kind === 'blank'
       )
@@ -326,27 +325,27 @@ export function useDocSaveFlow(deps: DocSaveFlowDeps) {
           saved = await native().saveText({
             suggestedName: draftFileName(),
             content: text,
-            title: t('保存新建文件'),
+            title: t('Save New File'),
             filters: [
-              { name: t('文本文件'), extensions: ['txt'] },
+              { name: t('Text files'), extensions: ['txt'] },
               { name: t('Markdown'), extensions: ['md', 'markdown'] },
-              { name: t('网页'), extensions: ['html', 'htm'] },
-              { name: t('全部文件'), extensions: ['*'] },
+              { name: t('Web page'), extensions: ['html', 'htm'] },
+              { name: t('All files'), extensions: ['*'] },
             ],
           })
         } catch {
           setDocSaving(false)
-          return { ok: false, error: t('保存失败：应用没有跑在 Electron 里') }
+          return { ok: false, error: t('Save failed: the app is not running inside Electron') }
         }
         if (!saved.ok) {
           setDocSaving(false)
           // Cancel isn't a failure: do nothing, leave the tab and draft as-is
-          return saved.canceled ? { ok: false, canceled: true } : { ok: false, error: saved.error ?? t('保存失败') }
+          return saved.canceled ? { ok: false, canceled: true } : { ok: false, error: saved.error ?? t('Save failed') }
         }
         const path = saved.path
         if (!path) {
           setDocSaving(false)
-          return { ok: false, error: t('没有拿到保存路径') }
+          return { ok: false, error: t('No save path was returned') }
         }
         /*
          * The new file learns its extension only at this step. Probe the format once against the
@@ -371,7 +370,7 @@ export function useDocSaveFlow(deps: DocSaveFlowDeps) {
             setDocSaving(false)
             return {
               ok: false,
-              error: t('已存到 {0}，但这个后缀归一打不开（只认文本类）。改个后缀再存一次吧', path),
+              error: t('Saved to {0}, but this extension cannot be opened (text types only). Change the extension and save again.', path),
             }
           }
         } catch {
@@ -403,7 +402,7 @@ export function useDocSaveFlow(deps: DocSaveFlowDeps) {
         const diskPath = ref.path
         if (!diskPath) {
           setDocSaving(false)
-          return { ok: false, error: t('「{0}」已经不在了，没能保存', title) }
+          return { ok: false, error: t('"{0}" is gone; it could not be saved', title) }
         }
         markSelfWritingPath(diskPath)
         /*
@@ -421,7 +420,7 @@ export function useDocSaveFlow(deps: DocSaveFlowDeps) {
         if (err) {
           setDocSaving(false)
           setDocSaveError(err)
-          return { ok: false, error: t('保存「{0}」失败：{1}', title, err) }
+          return { ok: false, error: t('Saving "{0}" failed: {1}', title, err) }
         }
         setDocSaveError(undefined)
         /*
@@ -487,7 +486,7 @@ export function useDocSaveFlow(deps: DocSaveFlowDeps) {
         ) {
           // These tabs don't point at a node and don't take part in document saving: reaching here means the entry took the wrong path; just don't save
           setDocSaving(false)
-          return { ok: false, error: t('这个页签没有可保存的内容') }
+          return { ok: false, error: t('This tab has nothing to save') }
         }
         const rec = getNode(s, tab.ref.nodeId)
         const gone =
@@ -496,7 +495,7 @@ export function useDocSaveFlow(deps: DocSaveFlowDeps) {
           (tab.ref.kind === 'teach' && rec.kind !== 'doc')
         if (gone) {
           setDocSaving(false)
-          return { ok: false, error: t('「{0}」已经不在了，没能保存', title) }
+          return { ok: false, error: t('"{0}" is gone; it could not be saved', title) }
         }
         let next: LearnStore | null = null
         if (rec.kind === 'superdoc') {
@@ -509,7 +508,7 @@ export function useDocSaveFlow(deps: DocSaveFlowDeps) {
         // The superdoc path returns null when the node disappears (gone was checked a beat above; the async entry still needs a fallback)
         if (!next) {
           setDocSaving(false)
-          return { ok: false, error: t('「{0}」已经不在了，没能保存', title) }
+          return { ok: false, error: t('"{0}" is gone; it could not be saved', title) }
         }
         set({ ...next, drafts: dropDraft(next.drafts, tab.id) })
       }
@@ -540,12 +539,12 @@ export function useDocSaveFlow(deps: DocSaveFlowDeps) {
     // The DOCX body isn't in drafts; its save is done by the editor instance (see learn/binaryDocs)
     if (isBinaryDocDirty(tab.id)) {
       const ok = await saveBinaryDoc(tab.id)
-      if (!ok) onToast(t('保存失败'))
+      if (!ok) onToast(t('Save failed'))
       return
     }
     if (draftOf(s.drafts, tab.id) === undefined) {
       await flush()
-      onToast(t('已是最新，没有未保存的改动'))
+      onToast(t('Everything is saved — no unsaved changes'))
       return
     }
     const conflictPath = diskPathOf(s, tab.ref)
@@ -560,7 +559,7 @@ export function useDocSaveFlow(deps: DocSaveFlowDeps) {
       return
     }
     // The new-file path switches identity after saving (draft → local): saying "saved 'Untitled'" with its old title right now would be wrong
-    onToast(tab.ref.kind === 'draft' ? t('已保存') : t('已保存「{0}」', docTitle))
+    onToast(tab.ref.kind === 'draft' ? t('Saved') : t('Saved "{0}"', docTitle))
   }, [docTitle, flush, getLatest, localConflicts, onToast, saveTab])
 
   /**
@@ -578,7 +577,7 @@ export function useDocSaveFlow(deps: DocSaveFlowDeps) {
       const tab = findTab(s.docArea, tabId)
       if (!tab) return { ok: true }
       if (isBinaryDocDirty(tab.id)) {
-        return (await saveBinaryDoc(tab.id)) ? { ok: true } : { ok: false, error: t('保存失败') }
+        return (await saveBinaryDoc(tab.id)) ? { ok: true } : { ok: false, error: t('Save failed') }
       }
       if (draftOf(s.drafts, tab.id) === undefined) return { ok: true }
       const conflictPath = diskPathOf(s, tab.ref)
@@ -586,13 +585,13 @@ export function useDocSaveFlow(deps: DocSaveFlowDeps) {
         setPendingConflict({ path: conflictPath, tabId: tab.id, phase: 'save' })
         return {
           ok: false,
-          error: t('「{0}」在外部被改过，先处理保存冲突再放进节点宇宙', localFileNameOf(conflictPath)),
+          error: t('"{0}" was changed externally; resolve the save conflict before adding it to the node universe', localFileNameOf(conflictPath)),
         }
       }
       const r = await saveTab(tab)
       if (r.ok) return { ok: true }
       if ('error' in r) return { ok: false, error: r.error }
-      return { ok: false, error: t('这份文件还没保存，先保存再放进节点宇宙') }
+      return { ok: false, error: t('Save this file before adding it to the node universe') }
     },
     [getLatest, localConflicts, saveBinaryDoc, saveTab],
   )
@@ -622,7 +621,7 @@ export function useDocSaveFlow(deps: DocSaveFlowDeps) {
         if (isBinaryDocDirty(tab.id)) {
           const ok = await saveBinaryDoc(tab.id)
           if (!ok) {
-            onToast(t('保存失败，先不关闭了'))
+            onToast(t('Save failed; keeping the tab open'))
             return
           }
           continue
@@ -643,7 +642,7 @@ export function useDocSaveFlow(deps: DocSaveFlowDeps) {
         }
         const r = await saveTab(tab)
         if (!r.ok) {
-          onToast('error' in r ? t('{0}，先不关闭了', r.error) : t('已取消保存，先不关闭了'))
+          onToast('error' in r ? t('{0} — holding off on closing', r.error) : t('Save canceled — not closing'))
           return
         }
       }
@@ -695,8 +694,8 @@ export function useDocSaveFlow(deps: DocSaveFlowDeps) {
       if (!tab) return
       const r = await saveTab(tab)
       if (!r.ok) {
-        if ('error' in r) onToast(p.phase === 'close' ? t('{0}，先不关闭了', r.error) : r.error)
-        else onToast(p.phase === 'close' ? t('已取消保存，先不关闭了') : t('已取消保存'))
+        if ('error' in r) onToast(p.phase === 'close' ? t('{0} — holding off on closing', r.error) : r.error)
+        else onToast(p.phase === 'close' ? t('Save canceled — not closing') : t('Save canceled'))
         return
       }
       if (p.phase === 'close' && p.rest && p.closingIds && p.group && p.id && p.mode) {
@@ -719,8 +718,8 @@ export function useDocSaveFlow(deps: DocSaveFlowDeps) {
         const r = await native().saveText({
           suggestedName: localFileNameOf(p.path),
           content: text,
-          title: t('另存为'),
-          filters: [{ name: t('文本文件'), extensions: ['md', 'markdown', 'txt', 'html', 'htm'] }],
+          title: t('Save as'),
+          filters: [{ name: t('Text files'), extensions: ['md', 'markdown', 'txt', 'html', 'htm'] }],
         })
         // User canceled the save-as dialog: nothing happens; tab and conflict marker stay as-is
         if (!r.ok) return
@@ -731,10 +730,10 @@ export function useDocSaveFlow(deps: DocSaveFlowDeps) {
             await closeSaveRemaining(p.rest, p.closingIds, p.group, p.id, p.mode)
           }
         } else {
-          onToast(t('已另存到 {0}', r.path ?? ''))
+          onToast(t('Saved to {0}', r.path ?? ''))
         }
       } catch {
-        onToast(t('另存失败：应用没有跑在 Electron 里'))
+        onToast(t('Save-as failed: the app is not running in Electron'))
       }
     })()
   }, [closeSaveRemaining, getLatest, onToast, pendingConflict, set])
@@ -771,14 +770,14 @@ export function useDocSaveFlow(deps: DocSaveFlowDeps) {
       const s = getLatest()
       const tab = findTab(s.docArea, tabId)
       if (!tab || tab.ref.kind !== 'local') {
-        return { ok: false, message: t('当前页签不是可同步的本地文件') }
+        return { ok: false, message: t('Current tab is not a syncable local file') }
       }
       if (draftOf(s.drafts, tab.id) !== undefined && !force) {
-        return { ok: false, message: t('当前文件有未保存改动，未同步（:sync! 可丢弃改动重读）') }
+        return { ok: false, message: t('Current file has unsaved changes; not synced (:sync! discards and reloads)') }
       }
       const ref = tab.ref
       const diskPath = ref.path
-      if (!diskPath) return { ok: false, message: t('这个文件已经不存在了') }
+      if (!diskPath) return { ok: false, message: t('This file no longer exists') }
 
       let text: string | null = null
       const local = await readLocalFile(diskPath)
@@ -794,14 +793,14 @@ export function useDocSaveFlow(deps: DocSaveFlowDeps) {
         if (userRel) text = await readUserText(userRel)
       }
       if (text === null) {
-        return { ok: false, message: t('读取磁盘文件失败，未同步') }
+        return { ok: false, message: t('Failed to read file from disk; not synced') }
       }
 
       // Reading from disk is async: the user may have typed more in the meantime; by default don't cover new input with the old disk copy
       const latest = getLatest()
       const hadDraft = draftOf(latest.drafts, tab.id) !== undefined
       if (hadDraft && !force) {
-        return { ok: false, message: t('文件刚出现了未保存改动，未同步') }
+        return { ok: false, message: t('File just got unsaved changes; not synced') }
       }
 
       const clean = normalizeEditorText(text)
@@ -826,8 +825,8 @@ export function useDocSaveFlow(deps: DocSaveFlowDeps) {
       }
       setLocalTicks((m) => ({ ...m, [diskPath]: (m[diskPath] ?? 0) + 1 }))
       const message = hadDraft
-        ? t('已丢弃未保存改动，并从磁盘同步「{0}」', localFileNameOf(diskPath))
-        : t('已从磁盘同步「{0}」', localFileNameOf(diskPath))
+        ? t('Discarded unsaved changes and synced "{0}" from disk', localFileNameOf(diskPath))
+        : t('Synced "{0}" from disk', localFileNameOf(diskPath))
       onToast(message)
       return { ok: true, message }
     },
@@ -850,7 +849,7 @@ export function useDocSaveFlow(deps: DocSaveFlowDeps) {
         if (!conflictsRef.current[key]) {
           // Set the ref first (writing a ref in an event handler doesn't violate render discipline): the two beats of one consecutive external save warn only once
           conflictsRef.current = { ...conflictsRef.current, [key]: true }
-          onToast(t('「{0}」在外部被改动过；保存时会请你选覆盖还是另存', localFileNameOf(key)))
+          onToast(t('"{0}" was changed outside the app; on save you will choose overwrite or save-as', localFileNameOf(key)))
         }
         setRawConflicts((m) => (m[key] ? m : { ...m, [key]: true }))
         return

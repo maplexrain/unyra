@@ -3,6 +3,7 @@
  * stable id. Provides lookup, regex search, schema validation and the interface signature
  * shown to agents via api.setting.list / search.
  */
+import { t } from '../i18n'
 import type {
   SettingApplyResult,
   SettingFieldSpec,
@@ -53,13 +54,23 @@ export function settingModuleSignature(module: SettingModule): string {
   return `api.setting.set(${JSON.stringify(module.id)}, { ${body} })`
 }
 
+function translateField(f: SettingFieldSpec): SettingFieldSpec {
+  return {
+    ...f,
+    label: t(f.label),
+    description: f.description ? t(f.description) : f.description,
+    placeholder: f.placeholder ? t(f.placeholder) : f.placeholder,
+    ...(f.options ? { options: f.options.map((o) => ({ ...o, label: t(o.label) })) } : {}),
+  }
+}
+
 export function settingModuleInfo(module: SettingModule): SettingModuleInfo {
   return {
     id: module.id,
-    title: module.title,
-    description: module.description,
+    title: t(module.title),
+    description: t(module.description),
     signature: settingModuleSignature(module),
-    fields: module.fields.map((f) => ({ ...f, ...(f.options ? { options: f.options.map((o) => ({ ...o })) } : {}) })),
+    fields: module.fields.map(translateField),
     current: module.get(),
   }
 }

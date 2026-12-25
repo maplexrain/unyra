@@ -36,11 +36,11 @@ export function AgentPromptsSection({
     const name = draft.name.trim()
     const content = draft.content.trim()
     if (!name) {
-      setError(t('先给这条专属提示词起个名字'))
+      setError(t('Give this exclusive prompt a name first'))
       return
     }
     if (!content) {
-      setError(t('提示词正文不能为空'))
+      setError(t('Prompt body cannot be empty'))
       return
     }
     const next = { ...draft, name, content, layer }
@@ -58,9 +58,9 @@ export function AgentPromptsSection({
   return (
     <div data-agent-prompts className="flex flex-col gap-2">
       <div className="flex items-center gap-2">
-        <span className="text-[11.5px] font-semibold text-ink-strong">{t('专属提示词')}</span>
+        <span className="text-[11.5px] font-semibold text-ink-strong">{t('Exclusive prompts')}</span>
         <span className="min-w-0 truncate text-[10.5px] text-ink-faint">
-          {t('直接挂在当前 Agent 实体上，随 role / work 层注入，不走公共文件库')}
+          {t('Attached directly to this agent entity and injected by role/work layer, outside the shared prompt library')}
         </span>
         <button
           type="button"
@@ -68,13 +68,13 @@ export function AgentPromptsSection({
           className="ml-auto inline-flex shrink-0 items-center gap-1 rounded-md border border-line/70 px-2 py-1 text-[12px] text-ink-soft hover:bg-line/35"
         >
           <Plus size={13} />
-          {t('新建专属提示词')}
+          {t('New exclusive prompt')}
         </button>
       </div>
 
       {visible.length === 0 && !draft ? (
         <p className="rounded-lg border border-dashed border-line/70 px-3 py-2 text-[11.5px] text-ink-faint">
-          {t('这一层还没有专属提示词。它们只属于这位 Agent，不会出现在公共提示词库里。')}
+          {t('No exclusive prompts in this layer yet. They belong only to this agent and do not appear in the shared prompt library.')}
         </p>
       ) : null}
 
@@ -90,15 +90,15 @@ export function AgentPromptsSection({
                   setDraft({ ...prompt, layer })
                 }}
                 className="min-w-0 flex-1 truncate text-left text-[12px] font-medium text-ink-strong hover:text-seal"
-                title={t('编辑这条专属提示词')}
+                title={t('Edit this exclusive prompt')}
               >
                 {prompt.name}
               </button>
               <span className="shrink-0 rounded bg-seal/10 px-1.5 py-px text-[10px] text-seal">
-                {t('专属')}
+                {t('Exclusive')}
               </span>
               <span className="shrink-0 whitespace-nowrap text-[10.5px] tabular-nums text-ink-faint">
-                {t('{0} 词', countPromptWords(prompt.content))}
+                {t('{0} words', countPromptWords(prompt.content))}
               </span>
               <button
                 type="button"
@@ -107,7 +107,7 @@ export function AgentPromptsSection({
                   setDraft({ ...prompt, layer })
                 }}
                 className="rounded p-0.5 text-ink-faint hover:bg-line/40 hover:text-ink"
-                title={t('编辑')}
+                title={t('Edit')}
               >
                 <PenLine size={13} />
               </button>
@@ -115,7 +115,7 @@ export function AgentPromptsSection({
                 type="button"
                 onClick={() => remove(prompt.id)}
                 className="rounded p-0.5 text-ink-faint hover:bg-rose-500/10 hover:text-rose-500"
-                title={t('删除')}
+                title={t('Delete')}
               >
                 <Trash2 size={13} />
               </button>
@@ -128,7 +128,7 @@ export function AgentPromptsSection({
         <div className="flex flex-col gap-2 rounded-lg border border-seal/30 bg-paper-deep/30 p-2.5">
           <div className="flex items-center gap-2">
             <span className="text-[11px] font-semibold text-ink-soft">
-              {prompts.some((prompt) => prompt.id === draft.id) ? t('编辑专属提示词') : t('新建专属提示词')}
+              {prompts.some((prompt) => prompt.id === draft.id) ? t('Edit exclusive prompt') : t('New exclusive prompt')}
             </span>
             <button
               type="button"
@@ -137,7 +137,7 @@ export function AgentPromptsSection({
                 setError('')
               }}
               className="ml-auto rounded p-0.5 text-ink-faint hover:bg-line/35"
-              title={t('关闭')}
+              title={t('Close')}
             >
               <X size={13} />
             </button>
@@ -146,20 +146,20 @@ export function AgentPromptsSection({
             autoFocus
             value={draft.name}
             onChange={(event) => setDraft({ ...draft, name: event.target.value })}
-            placeholder={t('提示词名称')}
+            placeholder={t('Prompt name')}
             className="rounded-md border border-line/70 bg-paper px-2 py-1.5 text-[12px] text-ink-strong outline-none focus:border-line-strong"
           />
           <textarea
             value={draft.content}
             onChange={(event) => setDraft({ ...draft, content: event.target.value })}
-            placeholder={t('写清这条专属指令：适用范围、必须遵守的规则、输出格式…')}
+            placeholder={t('Describe this instruction: scope, required rules, output format…')}
             rows={8}
             className="min-h-[150px] resize-y rounded-md border border-line/70 bg-paper px-2 py-1.5 font-mono text-[11.5px] leading-relaxed text-ink-strong outline-none focus:border-line-strong"
           />
           {error ? <p className="text-[11px] text-rose-500">{error}</p> : null}
           <div className="flex items-center justify-between gap-2">
             <span className="text-[10.5px] text-ink-faint">
-              {t('保存后从下一轮起进入 {0} 层系统提示词。', layer === 'role' ? t('role') : t('work'))}
+              {t('After saving, it joins the {0}-layer system prompt from the next round.', layer === 'role' ? t('role') : t('work'))}
             </span>
             <div className="flex gap-1.5">
               <button
@@ -170,7 +170,7 @@ export function AgentPromptsSection({
                 }}
                 className="rounded-md px-2 py-1 text-[11px] text-ink-faint hover:bg-line/35"
               >
-                {t('取消')}
+                {t('Cancel')}
               </button>
               <button
                 type="button"
@@ -178,7 +178,7 @@ export function AgentPromptsSection({
                 className="inline-flex items-center gap-1 rounded-md bg-ink-strong px-2.5 py-1 text-[11px] font-medium text-paper"
               >
                 <Check size={12} />
-                {t('保存')}
+                {t('Save')}
               </button>
             </div>
           </div>

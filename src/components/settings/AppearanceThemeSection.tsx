@@ -27,23 +27,23 @@ interface ThemeGroup {
 
 const THEME_GROUPS: ThemeGroup[] = [
   {
-    name: '系统与基础',
-    hint: '支持自动根据操作系统浅色/深色切换，或固定基础纸墨',
+    name: 'System & base',
+    hint: 'Follow OS light/dark automatically or pin a base paper-ink theme',
     modes: ['system', 'light', 'dark'],
   },
   {
-    name: '纸墨质感',
-    hint: '模拟经典暖调古纸与极简净白',
+    name: 'Paper & ink',
+    hint: 'Classic warm antique paper and minimal clean white',
     modes: ['sepia', 'amber', 'white'],
   },
   {
-    name: '雅致色调',
-    hint: '柔和舒缓的彩色雅致纸张氛围',
+    name: 'Elegant tones',
+    hint: 'Soft, soothing tinted paper atmospheres',
     modes: ['green', 'blue', 'purple', 'pink'],
   },
   {
-    name: '深邃暗色',
-    hint: '低眩光夜读、荧光赛博与高对比黑度',
+    name: 'Deep dark',
+    hint: 'Low-glare night reading, neon cyber, and high-contrast blacks',
     modes: ['graphite', 'navy', 'contrast', 'black', 'cyber'],
   },
 ]
@@ -71,7 +71,7 @@ export function AppearanceThemeSection({
 }: Props) {
   const handleThemeChange = (m: BuiltinThemeMode) => {
     onChange({ theme: m })
-    onToast(t('已切换至「{0}」主题', t(THEME_LABEL[m])))
+    onToast(t('Switched to "{0}" theme', t(THEME_LABEL[m])))
   }
 
   return (
@@ -83,7 +83,7 @@ export function AppearanceThemeSection({
             highlighted ? 'moji-setting-highlight' : ''
           }`}
         >
-          <span>{t('主题配色')}</span>
+          <span>{t('Theme colors')}</span>
         </div>
       </div>
 
@@ -121,8 +121,8 @@ export function AppearanceThemeSection({
                           }}
                         />
                         <div className="absolute inset-0 flex items-center justify-between px-2.5 text-[10.5px]">
-                          <span className="font-medium text-[#2e2a25]">{t('浅')}</span>
-                          <span className="font-medium text-[#e6e0d4]">{t('深')}</span>
+                          <span className="font-medium text-[#2e2a25]">{t('Light')}</span>
+                          <span className="font-medium text-[#e6e0d4]">{t('Dark')}</span>
                         </div>
                         <div className="absolute bottom-1 left-1/2 -translate-x-1/2 rounded bg-black/40 px-1 py-0.5 text-[9px] text-white backdrop-blur-xs">
                           OS

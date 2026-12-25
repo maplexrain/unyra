@@ -77,7 +77,7 @@ export async function examTests() {
     ok(qs[9].type === 'short' && (qs[9].answer?.length ?? 0) > 0, '简答题的参考答案没被丢掉（readExam 要拿它给阅卷的模型）', qs[9].answer)
     ok(qs.every((q) => q.points >= 1 && q.stem.length > 0), '每题都有题干与分值')
     ok(
-      questionsMix(qs) === '单选题 5 / 多选题 2 / 对错题 2 / 简答题 1',
+      questionsMix(qs) === 'Single choice 5 / Multiple choice 2 / True / false 2 / Short answer 1',
       '出题回执里的题型分布把 judge 显示成对错题',
       questionsMix(qs),
     )
@@ -529,7 +529,7 @@ export async function methodAndSdocTests() {
   ok(listed.ok && listed.content.includes('数句号'), 'method.list 列出函数名', listed.content.slice(0, 160))
 
   const bad = await h.run('((api)=>{ return await api.method.create({ name: "坏的", code: "((api) => { await api.doc" }) })')
-  ok(!bad.ok && bad.content.includes('编译'), '编译不过的函数当场被拒', bad.content.slice(0, 160))
+  ok(!bad.ok && bad.content.includes('failed to compile'), '编译不过的函数当场被拒', bad.content.slice(0, 160))
 
   const twice = await h.run('((api)=>{ return await api.method.create({ name: "数句号", code: "((api) => 42)" }) })')
   ok(twice.ok && twice.content.includes('Updated function'), '同名 create 是覆盖（更新函数）', twice.content.slice(0, 160))

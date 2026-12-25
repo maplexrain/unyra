@@ -81,17 +81,17 @@ export default function LinkDevicesPanel({ onToast }: Props) {
     try {
       await navigator.clipboard.writeText(address)
       setCopied(true)
-      onToast?.(t('已复制配对服务地址'))
+      onToast?.(t('Pairing service address copied'))
       setTimeout(() => setCopied(false), 2000)
     } catch {
-      onToast?.(t('复制失败，请手动选择复制'))
+      onToast?.(t('Copy failed; select and copy manually'))
     }
   }
 
   const handleStart = async (deviceId: string) => {
     setError('')
     const res = await startPairing(deviceId)
-    if (!res.ok) setError(res.error || t('发起连接失败'))
+    if (!res.ok) setError(res.error || t('Failed to start connection'))
   }
 
   const secondsLeft = pairing ? Math.max(0, Math.ceil((pairing.expiresAt - now) / 1000)) : 0
@@ -102,24 +102,24 @@ export default function LinkDevicesPanel({ onToast }: Props) {
         <div className="flex flex-col items-center rounded-xl border border-sky-400/30 bg-sky-500/[0.04] px-3 py-3 text-center">
           <div className="flex items-center gap-1.5 text-[12px] font-semibold text-ink-strong">
             <QrCode size={14} className="text-sky-500" />
-            {t('手机扫码快速连接')}
+            {t('Scan to connect quickly')}
           </div>
           <div className="mt-2 flex h-[168px] w-[168px] items-center justify-center rounded-xl border border-line/60 bg-white p-2 shadow-sm">
             {qrDataUrl ? (
-              <img src={qrDataUrl} alt={t('手机扫码快速连接')} className="h-[152px] w-[152px] object-contain" />
+              <img src={qrDataUrl} alt={t('Scan to connect quickly')} className="h-[152px] w-[152px] object-contain" />
             ) : (
               <Loader2 size={22} className="animate-spin text-sky-500" />
             )}
           </div>
-          <p className="mt-2 text-[11px] text-ink-soft">{t('打开手机端 Unyra 首页右上角的扫码入口')}</p>
-          <p className="mt-0.5 text-[10px] text-ink-soft/75">{t('二维码一次性有效，扫码成功后会自动刷新')}</p>
+          <p className="mt-2 text-[11px] text-ink-soft">{t('Open the scan entry at the top-right of the Unyra mobile home screen')}</p>
+          <p className="mt-0.5 text-[10px] text-ink-soft/75">{t('The QR code is single-use and refreshes automatically after a successful scan')}</p>
         </div>
       ) : null}
 
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-1.5 text-[12px] font-medium text-ink-strong">
           <Search size={13} className={searching ? 'animate-pulse text-sky-500' : 'text-ink-soft'} />
-          {t('附近暴露的设备')}
+          {t('Nearby exposed devices')}
         </div>
         <button
           type="button"
@@ -128,18 +128,18 @@ export default function LinkDevicesPanel({ onToast }: Props) {
           className="flex items-center gap-1 rounded-lg border border-line bg-layer-1/50 px-2.5 py-1 text-[11px] text-ink-soft transition hover:text-ink disabled:opacity-50"
         >
           <RefreshCw size={11} className={searching ? 'animate-spin' : ''} />
-          {t('搜索设备')}
+          {t('Search devices')}
         </button>
       </div>
 
       {status.error ? (
         <p className="rounded-lg border border-red-400/30 bg-red-500/10 px-2.5 py-1.5 text-[11px] text-red-500">
-          {t('配对服务未启动：{0}', status.error)}
+          {t('Pairing service not started: {0}', status.error)}
         </p>
       ) : (
         <div className="flex items-center justify-between gap-2 rounded-lg border border-line/70 bg-layer-1/40 px-2.5 py-1.5 text-[11px] text-ink-soft">
           <span className="truncate font-mono text-[10px]" title={address}>
-            {address || t('正在获取局域网地址...')}
+            {address || t('Getting LAN address...')}
           </span>
           {address && (
             <button
@@ -148,7 +148,7 @@ export default function LinkDevicesPanel({ onToast }: Props) {
               className="flex shrink-0 items-center gap-1 font-medium text-sky-500 hover:text-sky-600"
             >
               {copied ? <Check size={11} /> : <Copy size={11} />}
-              {copied ? t('已复制') : t('复制地址')}
+              {copied ? t('Copied') : t('Copy address')}
             </button>
           )}
         </div>
@@ -158,10 +158,10 @@ export default function LinkDevicesPanel({ onToast }: Props) {
         <div className="rounded-xl border border-sky-400/40 bg-sky-500/8 px-3 py-3 text-center">
           <div className="flex items-center justify-center gap-1.5 text-[12px] font-semibold text-ink-strong">
             <KeyRound size={13} className="text-sky-500" />
-            {t('请在手机端输入验证码')}
+            {t('Enter the code on your phone')}
           </div>
           <p className="mt-0.5 text-[11px] text-ink-soft">
-            {t('为 {0} 配对，剩余 {1} 秒', pairing.deviceName, String(secondsLeft))}
+            {t('Pairing with {0}, {1}s left', pairing.deviceName, String(secondsLeft))}
           </p>
           <div className="mt-2.5 flex items-center justify-center gap-2">
             {pairing.code.split('').map((digit, i) => (
@@ -178,7 +178,7 @@ export default function LinkDevicesPanel({ onToast }: Props) {
             onClick={() => void cancelPairing(pairing.sessionId)}
             className="mt-2.5 text-[11px] text-ink-soft underline-offset-2 hover:text-ink hover:underline"
           >
-            {t('取消配对')}
+            {t('Cancel pairing')}
           </button>
         </div>
       )}
@@ -190,9 +190,9 @@ export default function LinkDevicesPanel({ onToast }: Props) {
           <div className="flex flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-line/70 py-7 text-center text-ink-soft">
             <Smartphone size={22} className="opacity-50" />
             <div className="space-y-1 text-[11px] leading-relaxed">
-              <p>{t('暂未发现暴露的设备')}</p>
+              <p>{t('No exposed devices found yet')}</p>
               <p className="text-ink-soft/75">
-                {t('请先在手机上打开 Unyra，并确保手机与电脑连接同一 Wi-Fi')}
+                {t('Open Unyra on your phone and make sure it is on the same Wi-Fi as your computer')}
               </p>
             </div>
           </div>
@@ -213,7 +213,7 @@ export default function LinkDevicesPanel({ onToast }: Props) {
                     {paired && (
                       <span className="flex shrink-0 items-center gap-0.5 rounded-full bg-emerald-500/12 px-1.5 py-0.5 text-[10px] text-emerald-600 dark:text-emerald-400">
                         <ShieldCheck size={9} />
-                        {t('已配对')}
+                        {t('Paired')}
                       </span>
                     )}
                   </div>
@@ -226,7 +226,7 @@ export default function LinkDevicesPanel({ onToast }: Props) {
                   {paired && (
                     <button
                       type="button"
-                      title={t('解除配对')}
+                      title={t('Unpair')}
                       onClick={() => void unpair(device.deviceId)}
                       className="flex h-7 w-7 items-center justify-center rounded-lg text-ink-soft transition hover:bg-red-500/10 hover:text-red-500"
                     >
@@ -242,9 +242,9 @@ export default function LinkDevicesPanel({ onToast }: Props) {
                     {pairingBusy ? (
                       <Loader2 size={12} className="animate-spin" />
                     ) : paired ? (
-                      t('重新配对')
+                      t('Pair again')
                     ) : (
-                      t('发起连接')
+                      t('Connect')
                     )}
                   </button>
                 </div>
@@ -255,7 +255,7 @@ export default function LinkDevicesPanel({ onToast }: Props) {
       </div>
 
       <p className="text-center text-[10px] leading-relaxed text-ink-soft/75">
-        {t('配对成功后手机会获得登录令牌，之后所有请求都需要令牌鉴权')}
+        {t('After pairing, the phone receives a login token; all subsequent requests require token auth')}
       </p>
     </div>
   )

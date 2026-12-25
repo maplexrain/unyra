@@ -53,7 +53,7 @@ export function installDesign(
      */
     const usable = all.filter((c) => {
       const name = c.name.trim()
-      return !(c.source === 'external' && (!name || name.startsWith('未命名')))
+      return !(c.source === 'external' && (!name || name.startsWith('Untitled')))
     })
 
     // Strict size control: keep component id, tag, name, a short description, and only the

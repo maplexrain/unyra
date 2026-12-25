@@ -136,7 +136,7 @@ export function collectOutline(root: HTMLElement | null): OutlineNode[] {
     index,
     // tagName is H1…H6; take the numeric part as level; if unavailable (should not happen) count as level 1
     level: Number(el.tagName.slice(1)) || 1,
-    text: headingText(el) || t('未命名标题'),
+    text: headingText(el) || t('Untitled heading'),
   }))
   if (!items.length) return []
 

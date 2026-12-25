@@ -88,25 +88,25 @@ export function rebuildAppMenu(): void {
   Menu.setApplicationMenu(
     Menu.buildFromTemplate([
       {
-        label: t('编辑'),
+        label: t('Edit'),
         submenu: [
-          { role: 'undo', label: t('撤销') },
-          { role: 'redo', label: t('重做') },
+          { role: 'undo', label: t('Undo') },
+          { role: 'redo', label: t('Redo') },
           { type: 'separator' },
-          { role: 'cut', label: t('剪切') },
-          { role: 'copy', label: t('复制') },
-          { role: 'paste', label: t('粘贴') },
-          { role: 'selectAll', label: t('全选') },
+          { role: 'cut', label: t('Cut') },
+          { role: 'copy', label: t('Copy') },
+          { role: 'paste', label: t('Paste') },
+          { role: 'selectAll', label: t('Select All') },
         ],
       },
       {
-        label: t('视图'),
+        label: t('View'),
         submenu: [
-          { role: 'reload', label: t('重新加载') },
-          { role: 'forceReload', label: t('强制重新加载') },
-          { role: 'toggleDevTools', label: t('开发者工具') },
+          { role: 'reload', label: t('Reload') },
+          { role: 'forceReload', label: t('Force reload') },
+          { role: 'toggleDevTools', label: t('Developer tools') },
           { type: 'separator' },
-          { role: 'resetZoom', label: t('实际大小') },
+          { role: 'resetZoom', label: t('Actual size') },
           /*
            * Zoom in / out carry **no native accelerator**: the built-in Ctrl+= / Ctrl+- of role:
            * zoomIn / zoomOut are consumed first in the browser process, the renderer never receives
@@ -115,7 +115,7 @@ export function rebuildAppMenu(): void {
            * clicks only, and keyboard Ctrl+- / Ctrl+= are left to the renderer's current bindings.
            */
           {
-            label: t('放大'),
+            label: t('Zoom in'),
             click: (_item, win) => {
               if (win instanceof BrowserWindow) {
                 const wc = win.webContents
@@ -124,7 +124,7 @@ export function rebuildAppMenu(): void {
             },
           },
           {
-            label: t('缩小'),
+            label: t('Zoom out'),
             click: (_item, win) => {
               if (win instanceof BrowserWindow) {
                 const wc = win.webContents
@@ -145,7 +145,7 @@ export function rebuildAppMenu(): void {
              * and the item keeps the View group complete; window fullscreen/maximize still goes through
              * the top-right buttons.
              */
-            label: t('全屏'),
+            label: t('Full screen'),
             click: (_item, win) => {
               if (win) win.setFullScreen(!win.isFullScreen())
             },

@@ -6,11 +6,12 @@
  * only stretch those two thousand lines further.
  */
 
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type MouseEvent } from 'react'
 import { Check, ChevronLeft, ChevronRight, FileText, HelpCircle, Upload, X } from 'lucide-react'
 import type { AskAnswer, AskAnswers, AskFileAttachment, AskFormPayload, AskQuestion } from '../../../agent/tools'
 import { renderInline } from '../../../lib/markdown'
 import { NO_AUTOFILL } from '../../../lib/autofill'
+import { tryLocalFileFromEvent } from '../../../lib/nodeLink'
 import { t } from '../../../i18n'
 
 /* ---------- Structured form (api.ask) ---------- */
@@ -118,6 +119,10 @@ export function AskFormCard({
   )
 
   const draftOf = (id: string): AskDraft => drafts[id] ?? initDraft(form.questions.find((x) => x.id === id) ?? { id, type: 'short', prompt: '', options: [] })
+  /** Local file links (`unyra:file/…`) in the question stem open through the registered handler; otherwise the stem is plain text */
+  const onStemClick = (e: MouseEvent<HTMLSpanElement>) => {
+    if (tryLocalFileFromEvent(e)) e.preventDefault()
+  }
   const patch = (id: string, next: Partial<AskDraft>) =>
     setDrafts((prev) => ({ ...prev, [id]: { ...(prev[id] ?? initDraft(form.questions.find((x) => x.id === id) ?? { id, type: 'short', prompt: '', options: [] })), ...next } }))
 
@@ -252,13 +257,13 @@ export function AskFormCard({
           <>
             <HelpCircle size={13} className="shrink-0 text-seal" />
             <span className="min-w-0 flex-1 truncate text-[12px] font-medium text-ink-strong">
-              {form.title || t('导师想先确认几件事')}
+              {form.title || t('The tutor wants to confirm a few things first')}
             </span>
           </>
         )}
         {visible.length > 0 && (
           <span className={'shrink-0 tabular-nums text-[10.5px] text-ink-faint' + (hideTitle ? ' ml-auto' : '')}>
-            {t('第 {0} / {1} 题', idx + 1, visible.length)}
+            {t('Question {0} / {1}', idx + 1, visible.length)}
           </span>
         )}
       </div>
@@ -290,6 +295,7 @@ export function AskFormCard({
                   exactly the same rendering as options in the exam window (see components/exam/ExamWindow).
                   The original o.label / q.prompt is what goes back to the model; only the display changes here. */}
               <span
+                onClick={onStemClick}
                 className="text-[12px] font-medium leading-relaxed text-ink"
                 dangerouslySetInnerHTML={{ __html: renderInline(q.prompt) }}
               />
@@ -301,10 +307,10 @@ export function AskFormCard({
               */}
               {q.userInfo && (
                 <span
-                  title={t('这一题的答案会直接存进你的画像（头像菜单 →「用户」里能改、能清空），导师以后不用再问')}
+                  title={t('This answer is saved straight into your profile (view or clear it under the avatar menu → "User"); the tutor will not need to ask again')}
                   className="shrink-0 rounded bg-seal/10 px-1.5 py-px text-[10px] text-seal-deep"
                 >
-                  {t('存进我的资料')}
+                  {t('Save to my profile')}
                 </span>
               )}
             </div>
@@ -325,12 +331,12 @@ export function AskFormCard({
                         key={o.id}
                         type="button"
                         onClick={submit}
-                        title={t('再点一下就提交全部答案')}
+                        title={t('Click again to submit all answers')}
                         className="flex items-center gap-2 rounded-lg border border-seal bg-seal px-2.5 py-1.5 text-[12px] text-paper transition hover:bg-seal-deep"
                       >
                         <Check size={13} className="shrink-0" />
                         <span className="min-w-0 flex-1 text-left" dangerouslySetInnerHTML={{ __html: renderInline(o.label) }} />
-                        <span className="shrink-0 text-[10.5px] font-medium opacity-90">{t('提交')}</span>
+                        <span className="shrink-0 text-[10.5px] font-medium opacity-90">{t('Submit')}</span>
                       </button>
                     )
                   }
@@ -383,7 +389,7 @@ export function AskFormCard({
                     }}
                     className="accent-[var(--color-seal)]"
                   />
-                  <span className="shrink-0">{t('其他：')}</span>
+                  <span className="shrink-0">{t('Other: ')}</span>
                   <input
                     value={draftOf(q.id).other}
                     readOnly={readOnly}
@@ -391,7 +397,7 @@ export function AskFormCard({
                       if (!readOnly && !draftOf(q.id).picked.includes(OTHER_ID)) toggle(q, OTHER_ID)
                     }}
                     onChange={(e) => patch(q.id, { other: e.target.value })}
-                    placeholder={t('写在这里')}
+                    placeholder={t('Write here')}
                     className="min-w-0 flex-1 bg-transparent text-[12px] text-ink outline-none placeholder:text-ink-faint"
                     {...NO_AUTOFILL}
                   />
@@ -403,14 +409,14 @@ export function AskFormCard({
                 readOnly={readOnly}
                 onChange={(e) => patch(q.id, { text: e.target.value })}
                 rows={2}
-                placeholder={t('在这里回答…')}
+                placeholder={t('Answer here…')}
                 className="mt-1 w-full resize-y rounded-lg border border-line bg-paper/60 px-2.5 py-1.5 text-[12px] text-ink outline-none transition placeholder:text-ink-faint focus:border-seal/50"
                 {...NO_AUTOFILL}
               />
             ) : q.type === 'slider' ? (
               <div className="mt-1 rounded-lg border border-line bg-paper/50 p-3 space-y-2.5">
                 <div className="flex items-center justify-between">
-                  <span className="text-[11.5px] font-medium text-ink-soft">{t('当前值')}</span>
+                  <span className="text-[11.5px] font-medium text-ink-soft">{t('Current value')}</span>
                   <span className="inline-flex items-center gap-1 rounded bg-seal/10 px-2 py-0.5 text-[12px] font-bold text-seal-deep tabular-nums">
                     {draftOf(q.id).sliderValue ?? (q.min ?? 0)}
                     {q.unit && <span className="text-[10px] font-normal">{q.unit}</span>}
@@ -446,7 +452,7 @@ export function AskFormCard({
               return (
                 <div className="mt-1 rounded-lg border border-line bg-paper/50 p-3 space-y-2.5">
                   <div className="flex items-center justify-between">
-                    <span className="text-[11.5px] font-medium text-ink-soft">{t('选择范围')}</span>
+                    <span className="text-[11.5px] font-medium text-ink-soft">{t('Select range')}</span>
                     <span className="inline-flex items-center gap-1 rounded bg-seal/10 px-2 py-0.5 text-[12px] font-bold text-seal-deep tabular-nums">
                       <span>{low}</span>
                       <span className="text-ink-faint font-normal">~</span>
@@ -536,13 +542,13 @@ export function AskFormCard({
                     <Upload size={16} />
                   </div>
                   <div className="text-[12px] font-medium text-ink">
-                    {readOnly ? t('已提交，附件不可更改') : t('点击或拖拽文件到此处上传')}
+                    {readOnly ? t('Submitted; attachments cannot be changed') : t('Click or drag files here to upload')}
                   </div>
                   {!readOnly && (
                     <div className="text-[10.5px] text-ink-faint mt-0.5">
-                      {q.accept ? `${t('支持格式：{0}', q.accept)} · ` : ''}
-                      {t('最大 {0}MB', q.maxSizeMb ?? 32)}
-                      {q.multipleFiles ? ` · ${t('可选多个文件')}` : ''}
+                      {q.accept ? `${t('Supported formats: {0}', q.accept)} · ` : ''}
+                      {t('Max {0}MB', q.maxSizeMb ?? 32)}
+                      {q.multipleFiles ? ` · ${t('Multiple files allowed')}` : ''}
                     </div>
                   )}
                 </div>
@@ -550,7 +556,7 @@ export function AskFormCard({
                 {draftOf(q.id).files && draftOf(q.id).files!.length > 0 && (
                   <div className="space-y-1 mt-2">
                     <div className="text-[10.5px] font-semibold text-ink-soft">
-                      {t('已添加附件 ({0})', draftOf(q.id).files!.length)}
+                      {t('Attached files ({0})', draftOf(q.id).files!.length)}
                     </div>
                     <div className="space-y-1 max-h-36 overflow-y-auto">
                       {draftOf(q.id).files!.map((file, fIdx) => (
@@ -585,7 +591,7 @@ export function AskFormCard({
                               patch(q.id, { files: cur.filter((_, idx0) => idx0 !== fIdx) })
                             }}
                             className="flex h-6 w-6 items-center justify-center rounded text-ink-faint hover:text-rose-500 hover:bg-rose-500/10 transition cursor-pointer"
-                            title={t('移除附件')}
+                            title={t('Remove attachment')}
                           >
                             <X size={13} />
                           </button>
@@ -600,7 +606,7 @@ export function AskFormCard({
         </div>
       ) : (
         <div className="px-3 py-2.5 text-[11.5px] text-ink-faint">
-          {t('前面的选择让所有后续问题都跳过了，直接提交即可。')}
+          {t('Your earlier choices skipped all remaining questions — just submit.')}
         </div>
       )}
 
@@ -609,18 +615,18 @@ export function AskFormCard({
           type="button"
           onClick={() => go(idx - 1)}
           disabled={idx === 0}
-          title={t('回到上一题（答案都留着）')}
+          title={t('Previous question (answers are kept)')}
           className="flex shrink-0 items-center gap-0.5 rounded-lg px-2 py-1 text-[11.5px] text-ink-soft transition hover:bg-line/60 hover:text-ink disabled:pointer-events-none disabled:opacity-35"
         >
           <ChevronLeft size={12} />
-          {t('上一题')}
+          {t('Previous question')}
         </button>
         <span className="min-w-0 flex-1 truncate text-[10.5px] text-ink-faint">
           {expired
-            ? t('已失效 · 仅可翻看，不能再作答')
+            ? t('Expired · view only, no further answers')
             : readOnly
-              ? t('已提交 · 只读回看，答案都留在表单里')
-              : t('想答的答，懒得答的留空直接提交也可以；一分钟没有任何操作会自动收起')}
+              ? t('Submitted · read-only review, answers stay in the form')
+              : t('Answer what you like; leaving blanks and submitting directly is fine too — the form closes itself after a minute of no activity')}
         </span>
         {!readOnly && !expired && (
           <button
@@ -628,38 +634,38 @@ export function AskFormCard({
             onClick={onCancel}
             className="shrink-0 rounded-lg px-2.5 py-1 text-[11.5px] text-ink-soft transition hover:bg-line/60 hover:text-ink"
           >
-            {t('不回答了')}
+            {t('Not answering')}
           </button>
         )}
         {expired ? (
           last || !q ? (
             <span className="shrink-0 px-2.5 py-1 text-[11px] text-ink-faint">
-              {t('已失效')}
+              {t('Expired')}
             </span>
           ) : (
             <button
               type="button"
               onClick={() => go(idx + 1)}
-              title={t('下一题（答案都留着）')}
+              title={t('Next question (answers are kept)')}
               className="flex shrink-0 items-center gap-0.5 rounded-lg px-3 py-1.5 text-[11.5px] font-medium text-ink-soft transition hover:text-ink"
             >
-              {t('下一题')}
+              {t('Next question')}
               <ChevronRight size={12} />
             </button>
           )
         ) : readOnly ? (
           last || !q ? (
             <span className="shrink-0 rounded-lg bg-line/35 px-2.5 py-1 text-[11px] text-ink-faint">
-              {t('已提交')}
+              {t('Submitted')}
             </span>
           ) : (
             <button
               type="button"
               onClick={() => go(idx + 1)}
-              title={t('下一题（答案都留着）')}
+              title={t('Next question (answers are kept)')}
               className="flex shrink-0 items-center gap-0.5 rounded-lg px-3 py-1.5 text-[11.5px] font-medium text-ink-soft transition hover:text-ink"
             >
-              {t('下一题')}
+              {t('Next question')}
               <ChevronRight size={12} />
             </button>
           )
@@ -670,16 +676,16 @@ export function AskFormCard({
             className="flex shrink-0 items-center gap-1 rounded-lg bg-ink px-3 py-1.5 text-[11.5px] font-medium text-paper transition hover:bg-ink-strong"
           >
             <Check size={12} />
-            {t('提交')}
+            {t('Submit')}
           </button>
         ) : (
           <button
             type="button"
             onClick={() => go(idx + 1)}
-            title={t('下一题（答案都留着）')}
+            title={t('Next question (answers are kept)')}
             className="flex shrink-0 items-center gap-0.5 rounded-lg px-3 py-1.5 text-[11.5px] font-medium text-ink-soft transition hover:text-ink"
           >
-            {t('下一题')}
+            {t('Next question')}
             <ChevronRight size={12} />
           </button>
         )}

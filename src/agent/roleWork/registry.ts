@@ -15,6 +15,7 @@ import type {
   ChannelLink,
   ChannelMessage,
   ChannelPeer,
+  ChannelWebPage,
   Conversation,
   ConversationMessage,
   GroupDelegationRecord,
@@ -103,18 +104,29 @@ function normalizeGroupDelegation(raw: unknown): GroupDelegationRecord | undefin
     typeof d.contextWindow === 'number' && Number.isFinite(d.contextWindow) && d.contextWindow > 0
       ? Math.round(d.contextWindow)
       : undefined
+  const cacheReadTokens =
+    typeof d.cacheReadTokens === 'number' && Number.isFinite(d.cacheReadTokens)
+      ? Math.max(0, Math.round(d.cacheReadTokens))
+      : undefined
+  const inputTokens =
+    typeof d.inputTokens === 'number' && Number.isFinite(d.inputTokens) ? Math.max(0, Math.round(d.inputTokens)) : undefined
   return {
     agentId: d.agentId.trim() as GroupDelegationRecord['agentId'],
     ...(typeof d.agentName === 'string' && d.agentName.trim() ? { agentName: d.agentName.trim() } : {}),
     reply,
     contextTokens,
     ...(contextWindow ? { contextWindow } : {}),
+    ...(cacheReadTokens !== undefined && inputTokens !== undefined ? { cacheReadTokens, inputTokens } : {}),
     ...(d.compressed === true ? { compressed: true } : {}),
     ts: typeof d.ts === 'number' && Number.isFinite(d.ts) ? d.ts : Date.now(),
   }
 }
 
-export function normalizeChannels(raw: unknown): ChannelMessage[] | undefined {
+export function normalizeChannels(
+  raw: unknown,
+  /** Is this tab still mounted in this session? Without it, `alive` in a loaded log is stale by definition. */
+  webAlive?: (tabId: string) => boolean,
+): ChannelMessage[] | undefined {
   if (!Array.isArray(raw)) return undefined
   const out: ChannelMessage[] = []
   for (const item of raw) {
@@ -134,6 +146,7 @@ export function normalizeChannels(raw: unknown): ChannelMessage[] | undefined {
         : m.text
     const ask = normalizeChannelAsk(m.ask)
     const setting = normalizeChannelSetting(m.setting)
+    const web = normalizeChannelWeb(m.web, webAlive) ?? legacyPageCardOf(m.id, text)
     const delivery = normalizeDelivery(m.delivery)
     const suggest = normalizeSuggest(m.suggest)
     const tags = normalizeMessageTags(m.tags)
@@ -164,6 +177,7 @@ export function normalizeChannels(raw: unknown): ChannelMessage[] | undefined {
       ...(m.attachments ? { attachments: m.attachments } : {}),
       ...(ask ? { ask } : {}),
       ...(setting ? { setting } : {}),
+      ...(web ? { web } : {}),
       ...(m.quoteMessageId ? { quoteMessageId: m.quoteMessageId } : {}),
       ...(cc.length ? { cc } : {}),
       ...(mention ? { mention } : {}),
@@ -179,6 +193,82 @@ export function normalizeChannels(raw: unknown): ChannelMessage[] | undefined {
   }
   const kept = out.slice(-CHANNEL_CAP)
   return kept.length ? kept : undefined
+}
+
+/**
+ * A browser page card (`api.browser.open`) written into the channel log.
+ *
+ * This must survive a reload: unlike `agentSettings` (render-only, never stored), a page is a
+ * record of work, and dropping `web` here left an empty message row in the list — no canvas, no
+ * screenshot, nothing to click — which read as "the browser message is missing".
+ */
+function normalizeChannelWeb(
+  raw: unknown,
+  webAlive?: (tabId: string) => boolean,
+): ChannelWebPage | undefined {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined
+  const w = raw as Partial<ChannelWebPage>
+  if (typeof w.url !== 'string' || !w.url.trim()) return undefined
+  const handoff = normalizeChannelWebHandoff(w.handoff)
+  /*
+   * `alive` is a claim about a mounted guest, and guests do not survive a load. Keep the flag only
+   * when the caller can still see that tab in this session (switching goals back and forth must not
+   * kill a page that is genuinely open); otherwise the card died with the previous session, so it
+   * gets a close time — which also parks it at the end of the list instead of letting it snap back
+   * to the spot it was opened at.
+   */
+  const stillMounted = w.alive === true && w.tabId ? Boolean(webAlive?.(w.tabId)) : false
+  const closedAt =
+    typeof w.closedAt === 'number' && Number.isFinite(w.closedAt)
+      ? w.closedAt
+      : w.alive === true && !stillMounted
+        ? Date.now()
+        : undefined
+  return {
+    url: w.url,
+    ...(typeof w.title === 'string' && w.title.trim() ? { title: w.title.trim() } : {}),
+    ...(typeof w.tabId === 'string' && w.tabId ? { tabId: w.tabId } : {}),
+    ...(typeof w.agentId === 'string' && w.agentId ? { agentId: w.agentId } : {}),
+    ...(stillMounted ? { alive: true } : {}),
+    ...(typeof w.shot === 'string' && w.shot ? { shot: w.shot } : {}),
+    ...(typeof w.lastShot === 'string' && w.lastShot ? { lastShot: w.lastShot } : {}),
+    ...(typeof w.conversationId === 'string' && w.conversationId ? { conversationId: w.conversationId } : {}),
+    ...(typeof w.role === 'string' && w.role ? { role: w.role } : {}),
+    ...(typeof w.goalId === 'string' && w.goalId ? { goalId: w.goalId } : {}),
+    ...(closedAt ? { closedAt } : {}),
+    ...(handoff ? { handoff } : {}),
+  }
+}
+
+/**
+ * A page card written back when the normalizer still dropped `web`: only the id survived. The id is
+ * `web-page:<scope>:<url>`, so the url can be read back and the card restored as history instead of
+ * leaving a blank row in the channel.
+ */
+function legacyPageCardOf(id: string, text: string): ChannelWebPage | undefined {
+  if (text.trim() || !id.startsWith('web-page:')) return undefined
+  const rest = id.slice('web-page:'.length)
+  if (!rest.startsWith('group:') && !rest.startsWith('role:')) return undefined
+  // Conversation ids themselves contain ':' (`cv:<role>:<goal>`), so the url starts at the colon
+  // that opens the scheme, not at the first colon after the scope.
+  const at = rest.search(/:(?=https?:\/\/)/)
+  if (at < 0) return undefined
+  const url = rest.slice(at + 1)
+  return url ? { url, alive: false } : undefined
+}
+
+function normalizeChannelWebHandoff(raw: unknown): ChannelWebPage['handoff'] {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined
+  const h = raw as Partial<NonNullable<ChannelWebPage['handoff']>>
+  if (typeof h.title !== 'string' || typeof h.description !== 'string') return undefined
+  const status = h.status === 'done' || h.status === 'cancelled' ? h.status : 'pending'
+  return {
+    title: h.title,
+    description: h.description,
+    status,
+    requestedAt: typeof h.requestedAt === 'number' && Number.isFinite(h.requestedAt) ? h.requestedAt : Date.now(),
+    ...(typeof h.settledAt === 'number' && Number.isFinite(h.settledAt) ? { settledAt: h.settledAt } : {}),
+  }
 }
 
 /** Setting-change bubble (ChannelSetting): keep only well-formed entries across reloads. */

@@ -123,10 +123,10 @@ export default function VideoCreateForm({ video = null, onCreate, initialInput =
       <div className="mx-auto flex w-full max-w-[560px] flex-col gap-3 px-5 pt-[12vh]">
         <div className="flex items-center gap-2">
           <Clapperboard size={20} className="text-seal" />
-          <span className="text-[15px] font-semibold text-ink-strong">{t('新建视频')}</span>
+          <span className="text-[15px] font-semibold text-ink-strong">{t('New video')}</span>
         </div>
         <p className="text-[12px] leading-relaxed text-ink-faint">
-          {t('粘贴链接或输入编号，插件会认领它。视频创建后绑定插件与输入，打开页签即自动播放。')}
+          {t('Paste a link or enter an ID for the plugin to claim. The video binds the plugin and input, playing on tab open.')}
         </p>
 
         <div className="mt-1 flex items-center gap-2">
@@ -136,7 +136,7 @@ export default function VideoCreateForm({ video = null, onCreate, initialInput =
             onKeyDown={(e) => {
               if (e.key === 'Enter' && !e.nativeEvent.isComposing && ready) create()
             }}
-            placeholder={t('链接或编号（例如 B 站链接 / BV 号）')}
+            placeholder={t('Link or id (e.g. a Bilibili link / BV id)')}
             className="min-w-0 flex-1 rounded-lg border border-line bg-card px-3 py-2 text-[13px] text-ink outline-none transition placeholder:text-ink-faint focus:border-seal/50 focus:ring-2 focus:ring-seal/10"
           />
           <button
@@ -146,15 +146,15 @@ export default function VideoCreateForm({ video = null, onCreate, initialInput =
             className="flex h-[36px] shrink-0 items-center gap-1.5 rounded-lg bg-pink-600 px-3.5 text-[12px] font-medium text-white transition hover:bg-pink-700 disabled:pointer-events-none disabled:opacity-35 cursor-pointer shadow-sm"
           >
             <Plus size={13} />
-            {t('确定为视频资源')}
+            {t('Confirm as video resource')}
           </button>
         </div>
 
         {input.trim() && !matched && (
           <div className="rounded-xl border border-dashed border-line bg-card/50 px-3.5 py-3 text-[11.5px] leading-relaxed text-ink-soft">
             {installed.length
-              ? t('没有插件认领这段输入。已安装：{0}', installed.map((p) => p.name ?? p.id).join('、'))
-              : t('还没有安装任何视频来源插件：到「设置 → 插件 → 视频 / 音频来源」安装并启用。')}
+              ? t('No plugin claims this input. Installed: {0}', installed.map((p) => p.name ?? p.id).join('、'))
+              : t('No video source plugins installed: install and enable one in Settings → Plugins → Video / Audio Sources.')}
           </div>
         )}
         {matched && (
@@ -181,7 +181,7 @@ export default function VideoCreateForm({ video = null, onCreate, initialInput =
               </div>
             )}
             <p className="text-[10.5px] leading-relaxed text-ink-faint">
-              {t('上面填的是这个视频专属的数据；插件全局配置（如登录凭据）在「设置 → 插件」里。')}
+              {t('Fields above are per-video; plugin-wide settings such as credentials are in Settings → Plugins.')}
             </p>
           </div>
         )}

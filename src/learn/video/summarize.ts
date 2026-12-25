@@ -176,10 +176,10 @@ export async function summarizeVideoChapters(opts: {
   signal?: AbortSignal
 }): Promise<VideoChapter[]> {
   const lines = transcriptLines(opts.transcript.segments)
-  if (!lines.length) throw new AiRequestError('这份转录是空的，没有可分段的内容')
+  if (!lines.length) throw new AiRequestError('This transcript is empty; there is no content to segment')
   const settings = loadAiSettings()
   if (!hasApiKey(settings)) {
-    throw new AiRequestError(`尚未配置「${activeLabel(settings)}」的 API Key，请在设置中填写`)
+    throw new AiRequestError(`No API key configured for "${activeLabel(settings)}" yet; please add it in Settings`)
   }
   const { provider, model } = resolveGlobal(settings)
   const raw = await chatCompleteWith(provider, model, {
@@ -193,7 +193,7 @@ export async function summarizeVideoChapters(opts: {
     purpose: 'other',
   })
   const chapters = parseChapters(raw)
-  if (!chapters.length) throw new AiRequestError('AI 未能生成分段')
+  if (!chapters.length) throw new AiRequestError('AI did not produce chapters')
   return chapters
 }
 
@@ -203,10 +203,10 @@ export async function summarizeVideoRecap(opts: {
   signal?: AbortSignal
 }): Promise<VideoRecap> {
   const lines = transcriptLines(opts.transcript.segments)
-  if (!lines.length) throw new AiRequestError('这份转录是空的，没有可总结的内容')
+  if (!lines.length) throw new AiRequestError('This transcript is empty; there is no content to summarize')
   const settings = loadAiSettings()
   if (!hasApiKey(settings)) {
-    throw new AiRequestError(`尚未配置「${activeLabel(settings)}」的 API Key，请在设置中填写`)
+    throw new AiRequestError(`No API key configured for "${activeLabel(settings)}" yet; please add it in Settings`)
   }
   const { provider, model } = resolveGlobal(settings)
   const raw = await chatCompleteWith(provider, model, {
@@ -223,6 +223,6 @@ export async function summarizeVideoRecap(opts: {
     purpose: 'other',
   })
   const recap = parseRecap(raw)
-  if (!recap) throw new AiRequestError('AI 未能生成总结与分段')
+  if (!recap) throw new AiRequestError('AI did not produce a summary with chapters')
   return recap
 }

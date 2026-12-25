@@ -68,7 +68,7 @@ describe('terminalPath and ansi utils', () => {
 
   it('formatCdError returns shell-specific errors', () => {
     expect(formatCdError('non_exist', 'powershell')).toContain('Set-Location')
-    expect(formatCdError('non_exist', 'cmd')).toContain('系统找不到指定的路径')
+    expect(formatCdError('non_exist', 'cmd')).toContain('The system cannot find the path specified.')
     expect(formatCdError('non_exist', 'bash')).toContain('bash: cd')
   })
 

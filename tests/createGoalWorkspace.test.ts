@@ -52,4 +52,14 @@ describe('createGoalWorkspace', () => {
     expect(second.store.conversations).toHaveLength(2)
     expect(second.store.activeGoalId).toBe('goal-new')
   })
+
+  it('不传标题时落库英文编号默认名，question 同步镜像', () => {
+    const empty = createGoalWorkspace(emptyLearnStore(), { goalId: 'goal-auto', now: 1 })
+    expect(empty.goal.title).toBe('New goal [1]')
+    expect(empty.goal.question).toBe('New goal [1]')
+
+    const seeded = createGoalWorkspace(empty.store, { goalId: 'goal-next', now: 2 })
+    expect(seeded.goal.title).toBe('New goal [2]')
+    expect(seeded.goal.question).toBe('New goal [2]')
+  })
 })

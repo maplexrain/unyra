@@ -91,8 +91,8 @@ function WebBindRow({
             e.preventDefault()
             commit()
           }}
-          placeholder={t('粘贴网页地址…')}
-          title={t('这张网页卡还没有地址：写一次就绑定，之后不再改')}
+          placeholder={t('Paste web address…')}
+          title={t('This web card has no address: set once to bind permanently')}
           className="min-w-0 flex-1 rounded border border-line/70 bg-card px-2 py-1 text-[11px] text-ink outline-none transition placeholder:text-ink-faint focus:border-indigo-500/50 focus:ring-1 focus:ring-indigo-500/20"
         />
       </div>

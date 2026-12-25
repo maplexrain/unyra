@@ -17,6 +17,7 @@ import type { AgentRunTarget } from '../agent/sandboxOps'
 import { applyEvent, applyEventBatch } from '../agent/events'
 import { toChatHistory } from '../agent/history'
 import { loadImagesById, loadImagesFor } from '../images'
+import { handoffPendingFor } from '../web/browserControl'
 import type { StreamingSlot } from './slots'
 import { createStreamingPublisher } from './streamingPublisher'
 
@@ -151,6 +152,11 @@ export async function runTurnLoop(io: {
        * fragments, and the restore convention is unchanged (see agent/history).
        */
       injections,
+      /**
+       * A browser handoff parks this run: the page is in the person's hands, so the loop stops before
+       * the next hop instead of running on with nobody able to answer. Continue resumes it.
+       */
+      pauseRequested: () => handoffPendingFor(target.conversationId),
       onEvent: (e) => {
         if (e.type === 'text' || e.type === 'thinking') {
           pendingDeltas.push(e)

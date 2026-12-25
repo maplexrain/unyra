@@ -98,23 +98,23 @@ export function createWebBridge(ops: BridgeOps): Pick<
       isWeb
         ? Promise.resolve({
             ok: false as const,
-            error: 'Web 模式暂不支持抓取网络二进制（图片/PDF），可改用 base64 传入',
+            error: 'Fetching network binaries (images/PDF) is not supported in Web mode; pass them as base64 instead',
           })
         : call('web:fetchBinary', url),
     capture: (wcId: number, rect?: WebCaptureRect): Promise<WebCaptureResult> =>
       isWeb
-        ? Promise.resolve({ ok: false as const, error: 'Web 模式不支持后台抓图' })
+        ? Promise.resolve({ ok: false as const, error: 'Background image capture is not supported in Web mode' })
         : call('web:capture', wcId, rect ?? null),
   }
 
   const video: NativeBridge['video'] = {
     fetch: (url: string, headers?: Record<string, string>): Promise<VideoApiFetchResult> =>
       isWeb
-        ? Promise.resolve({ ok: false as const, error: '视频学习仅桌面端可用' })
+        ? Promise.resolve({ ok: false as const, error: 'Video learning is only available in the desktop app' })
         : call('video:fetch', url, headers ?? {}),
     openStream: (url: string, headers?: Record<string, string>): Promise<VideoStreamOpenResult> =>
       isWeb
-        ? Promise.resolve({ ok: false as const, error: '视频学习仅桌面端可用' })
+        ? Promise.resolve({ ok: false as const, error: 'Video learning is only available in the desktop app' })
         : call('video:openStream', url, headers ?? {}),
   }
 
@@ -163,17 +163,17 @@ export function createWebBridge(ops: BridgeOps): Pick<
     domOp: (wcId: number, ref: number, op: string, arg?: string): Promise<WebDomOpResult> =>
       isWeb ? Promise.resolve({ ok: true }) : call('web:domOp', wcId, ref, op, arg),
     readHtml: (wcId: number): Promise<WebReadHtmlResult> =>
-      isWeb ? Promise.resolve({ error: 'Web 模式下直接通过阅读视图呈现' }) : call('web:readHtml', wcId),
+      isWeb ? Promise.resolve({ error: 'Rendered directly through the reading view in Web mode' }) : call('web:readHtml', wcId),
     logs: (wcId: number, opts?: WebLogsOpts): Promise<WebLogsResult> =>
       isWeb
         ? Promise.resolve({ lines: [], shown: 0, totalConsole: 0, totalNetwork: 0, latestSeq: 0, truncated: false })
         : call('web:logs', wcId, opts ?? {}),
     logDetail: (wcId: number, seq: number, opts?: { maxBody?: number }): Promise<WebLogDetailResult> =>
-      isWeb ? Promise.resolve({ error: 'Web 模式下不支持' }) : call('web:logDetail', wcId, seq, opts ?? {}),
+      isWeb ? Promise.resolve({ error: 'Not supported in Web mode' }) : call('web:logDetail', wcId, seq, opts ?? {}),
     pageFetch: (wcId: number, req: WebPageFetchReq): Promise<WebPageFetchResult> =>
-      isWeb ? Promise.resolve({ error: 'Web 模式下不支持' }) : call('web:pageFetch', wcId, req),
+      isWeb ? Promise.resolve({ error: 'Not supported in Web mode' }) : call('web:pageFetch', wcId, req),
     record: (wcId: number, action: 'start' | 'stop', opts?: WebLogsOpts): Promise<WebRecordResult> =>
-      isWeb ? Promise.resolve({ error: 'Web 模式下不支持' }) : call('web:record', wcId, action, opts ?? {}),
+      isWeb ? Promise.resolve({ error: 'Not supported in Web mode' }) : call('web:record', wcId, action, opts ?? {}),
     text: (wcId: number, target: WebTextTarget): Promise<WebTextResult> =>
       isWeb ? Promise.resolve({ text: '', chars: 0 }) : call('web:text', wcId, target),
     scroll: (wcId: number, req: WebScrollReq): Promise<WebScrollResult> =>
@@ -233,14 +233,14 @@ export function createWebBridge(ops: BridgeOps): Pick<
   const mcp: NativeBridge['mcp'] = {
     call: (req: McpCallRequest): Promise<McpCallResult> =>
       isWeb
-        ? Promise.resolve({ ok: false, error: 'Web 模式不支持 MCP（stdio 需要本机主进程）：' + req.config.id })
+        ? Promise.resolve({ ok: false, error: 'MCP is not supported in Web mode (stdio needs the local main process): ' + req.config.id })
         : call('base:mcp:call', req),
   }
 
   const projectFs = (req: ProjectFsRequest): Promise<ProjectFsResult> => {
     const p = call<ProjectFsResult>('project:fs', req)
     return isWeb
-      ? p.catch(() => ({ ok: false, error: 'Web 模式暂不支持项目路径的文件操作（project:fs）' }) as ProjectFsResult)
+      ? p.catch(() => ({ ok: false, error: 'Project-path file operations (project:fs) are not supported in Web mode' }) as ProjectFsResult)
       : p
   }
 
@@ -302,10 +302,10 @@ export function createWebBridge(ops: BridgeOps): Pick<
         stream.getTracks().forEach((track) => track.stop())
         return { ok: true, dataUrl: canvas.toDataURL('image/png') }
       } catch (err) {
-        return { ok: false, error: err instanceof Error ? err.message : '获取屏幕画面被取消或失败' }
+        return { ok: false, error: err instanceof Error ? err.message : 'Capturing the screen was canceled or failed' }
       }
     }
-    return { ok: false, error: '当前环境不支持屏幕截图' }
+    return { ok: false, error: 'Screen capture is not supported in the current environment' }
   }
 
   const captureScreen = async (): Promise<ScreenCaptureResult> => {
@@ -330,9 +330,9 @@ export function createWebBridge(ops: BridgeOps): Pick<
           await navigator.clipboard.write([new ClipboardItem({ [blob.type || 'image/png']: blob })])
           return { ok: true }
         }
-        return { ok: false, error: '浏览器环境不支持写入剪贴板图片' }
+        return { ok: false, error: 'The browser environment does not support writing images to the clipboard' }
       } catch (err) {
-        return { ok: false, error: err instanceof Error ? err.message : '写入剪贴板失败' }
+        return { ok: false, error: err instanceof Error ? err.message : 'Failed to write to the clipboard' }
       }
     },
     saveImage: async (payload: ImageSavePayload): Promise<ImageSaveResult> => {
@@ -346,11 +346,11 @@ export function createWebBridge(ops: BridgeOps): Pick<
         document.body.removeChild(a)
         return { ok: true }
       } catch (err) {
-        return { ok: false, error: err instanceof Error ? err.message : '保存图片失败' }
+        return { ok: false, error: err instanceof Error ? err.message : 'Failed to save the image' }
       }
     },
     startRecord: (): Promise<ScreenRecordResult> =>
-      isWeb ? Promise.resolve({ ok: false, error: '录屏工具占位中' }) : call('tools:record-screen'),
+      isWeb ? Promise.resolve({ ok: false, error: 'Screen recording tool is a placeholder' }) : call('tools:record-screen'),
     onScreenshotUpdate: (cb) =>
       isWeb
         ? () => {}

@@ -72,7 +72,7 @@ function snapshot(): RendererStartup {
     spans,
     screen: {
       elements: document.getElementsByTagName('*').length,
-      login: text.includes('开始使用') || text.includes('选择一位学习者'),
+      login: text.includes('Choose existing user') || text.includes('New explorer'),
       text: text.length,
     },
   }

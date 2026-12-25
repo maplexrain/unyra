@@ -43,7 +43,7 @@ export function ToolCard({ part }: { part: Extract<AgentPart, { type: 'tool' }> 
       <button
         type="button"
         onClick={toggle}
-        title={soft ? t('这段代码跑完了，但其中有 api 调用没有生效') : undefined}
+        title={soft ? t('The code ran, but some api calls did not take effect') : undefined}
         className="flex w-full items-center gap-1.5 py-0.5 text-left text-[12.5px] text-ink-soft transition hover:text-ink"
       >
         {open ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
@@ -64,7 +64,7 @@ export function ToolCard({ part }: { part: Extract<AgentPart, { type: 'tool' }> 
             (soft ? 'text-warn' : failed ? 'text-seal' : 'text-ink-faint')
           }
         >
-          {running ? t('执行中') : failed ? t('失败') : t('完成')}
+          {running ? t('Running') : failed ? t('Failed') : t('Done')}
         </span>
       </button>
       {/* Images attached by the tool (the Agent attached an image via the image-reading / screenshot api). Shown even while collapsed: 'which image it actually looked at' is what this step most needs to show; hiding it in the expanded area means it is not shown at all. */}
@@ -82,14 +82,14 @@ export function ToolCard({ part }: { part: Extract<AgentPart, { type: 'tool' }> 
               {param && (
                 <div className="py-1.5">
                   <div className="mb-1 text-[11.5px] uppercase tracking-wider text-ink-faint">
-                    {part.name === 'execute' ? t('代码') : part.name === 'rexecute' ? t('替换规则') : t('参数')}
+                    {part.name === 'execute' ? t('Code') : part.name === 'rexecute' ? t('Replace rule') : t('Parameters')}
                   </div>
                   <CodePane text={param.text} lang={param.lang} />
                 </div>
               )}
               {!running && result && (
                 <div className="py-1.5">
-                  <div className="mb-1 text-[11.5px] uppercase tracking-wider text-ink-faint">{t('结果')}</div>
+                  <div className="mb-1 text-[11.5px] uppercase tracking-wider text-ink-faint">{t('Result')}</div>
                   {/* The ones that did not take effect: the head line is tinted warning with an octagon cross, no longer framed with a yellow background (the side note does not steal focus from the body) */}
                   {result.lead &&
                     (soft ? (
@@ -101,7 +101,7 @@ export function ToolCard({ part }: { part: Extract<AgentPart, { type: 'tool' }> 
                     <CodePane text={result.body} lang={result.lang} wrap={result.lang === 'text'} />
                   )}
                   {result.tail &&
-                    (result.tail.includes('本次调用：') ? (
+                    (result.tail.includes('calls:') ? (
                       <CallSummary text={result.tail} />
                     ) : (
                       <MetaLines text={result.tail} className="mt-1.5" />
@@ -113,7 +113,7 @@ export function ToolCard({ part }: { part: Extract<AgentPart, { type: 'tool' }> 
                 onClick={toggle}
                 className="py-0.5 text-[12px] text-ink-faint transition hover:text-ink-soft"
               >
-                {t('收起')}
+                {t('Collapse')}
               </button>
             </>
           )}

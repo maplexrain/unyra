@@ -12,6 +12,7 @@ import { getVimEditorBridge, getGlobalTabOperations, scrollCursorToCenter } from
 import { executeOpenTarget } from './vimOpenTargets'
 import { normalizeWebInput } from '../learn/webUrl'
 import { toggleCalculator, openCalculator, type CalculatorMode } from './calculatorState'
+import { t } from '../i18n'
 
 /**
  * Execute a Vim colon command uniformly (called by the global command bar or shortcuts)
@@ -37,17 +38,17 @@ export function executeVimCommand(rawCmd: string): { success: boolean; message?:
     case 'write': {
       if (activeBridge?.onSave) {
         void activeBridge.onSave(isForce)
-        return { success: true, message: '[已保存]' }
+        return { success: true, message: t('[Saved]') }
       }
       const ok = triggerShortcutAction('learn.save')
-      return { success: ok, message: ok ? '[已保存]' : '[未能保存]' }
+      return { success: ok, message: ok ? t('[Saved]') : t('[Save failed]') }
     }
     case 'sync': {
       if (activeBridge?.onSync) {
         void Promise.resolve(activeBridge.onSync(isForce))
-        return { success: true, message: isForce ? '[正在强制同步…]' : '[正在同步…]' }
+        return { success: true, message: isForce ? t('[Syncing (forced)…]') : t('[Syncing…]') }
       }
-      return { success: false, message: '[当前文件不支持同步]' }
+      return { success: false, message: t('[Sync is not supported for the current file]') }
     }
     case 'q':
     case 'quit': {
@@ -85,13 +86,13 @@ export function executeVimCommand(rawCmd: string): { success: boolean; message?:
     case 'new': {
       if (activeBridge?.onNewTab) {
         activeBridge.onNewTab()
-        return { success: true, message: '[新建空白文件]' }
+        return { success: true, message: t('[New blank file]') }
       }
       if (globalTabOps?.newTab) {
         globalTabOps.newTab()
-        return { success: true, message: '[新建空白文件]' }
+        return { success: true, message: t('[New blank file]') }
       }
-      return { success: false, message: '[当前环境不支持新建页签]' }
+      return { success: false, message: t('[New tabs are not supported in the current environment]') }
     }
     case 'term':
     case 'terminal': {
@@ -103,41 +104,41 @@ export function executeVimCommand(rawCmd: string): { success: boolean; message?:
 
       if (globalTabOps?.openTerminalTab) {
         globalTabOps.openTerminalTab(shell)
-        return { success: true, message: `[打开终端${shell ? ` (${shell})` : ''}]` }
+        return { success: true, message: t('[Terminal opened{0}]', shell ? ` (${shell})` : '') }
       }
       if (globalTabOps?.openTab) {
         globalTabOps.openTab({ kind: 'terminal' })
-        return { success: true, message: '[打开终端]' }
+        return { success: true, message: t('[Terminal opened]') }
       }
-      return { success: false, message: '[当前环境不支持打开终端]' }
+      return { success: false, message: t('[Opening a terminal is not supported in the current environment]') }
     }
     case 'focus':
     case 'termfocus':
     case 'tf': {
       if (typeof document === 'undefined') {
-        return { success: false, message: '[当前环境未发现活动终端]' }
+        return { success: false, message: t('[No active terminal in the current environment]') }
       }
       const termInput = document.querySelector<HTMLTextAreaElement>('[data-terminal-input]')
       if (termInput) {
         termInput.focus()
-        return { success: true, message: '[终端已获得焦点]' }
+        return { success: true, message: t('[Terminal focused]') }
       }
-      return { success: false, message: '[当前页签未发现活动终端]' }
+      return { success: false, message: t('[No active terminal in the current tab]') }
     }
     case 'calc':
     case 'calculator': {
       const arg = parts.slice(1).join(' ').toLowerCase().trim()
       let mode: CalculatorMode | undefined = undefined
-      if (arg.startsWith('sci') || arg.includes('科学')) mode = 'scientific'
-      else if (arg.startsWith('prog') || arg.includes('程序员') || arg.startsWith('bin') || arg.startsWith('hex')) mode = 'programmer'
-      else if (arg.startsWith('stan') || arg.includes('标准') || arg.startsWith('std')) mode = 'standard'
+      if (arg.startsWith('sci')) mode = 'scientific'
+      else if (arg.startsWith('prog') || arg.startsWith('bin') || arg.startsWith('hex')) mode = 'programmer'
+      else if (arg.startsWith('stan') || arg.startsWith('std')) mode = 'standard'
 
       if (mode) {
         openCalculator(mode)
-        return { success: true, message: `[计算器已打开 (${mode})]` }
+        return { success: true, message: t('[Calculator opened ({0})]', mode) }
       }
       const isNowOpen = toggleCalculator()
-      return { success: true, message: isNowOpen ? '[计算器已打开]' : '[计算器已关闭]' }
+      return { success: true, message: isNowOpen ? t('[Calculator opened]') : t('[Calculator closed]') }
     }
     case 'tabc':
     case 'tabclose':
@@ -159,11 +160,11 @@ export function executeVimCommand(rawCmd: string): { success: boolean; message?:
       const opts = isForce ? undefined : { skipDirty: true }
       if (globalTabOps?.closeOtherTabs) {
         globalTabOps.closeOtherTabs(isForce, opts)
-        return { success: true, message: '[已关闭其他页签]' }
+        return { success: true, message: t('[Other tabs closed]') }
       }
       if (activeBridge?.onCloseOthers) {
         activeBridge.onCloseOthers(isForce, opts)
-        return { success: true, message: '[已关闭其他页签]' }
+        return { success: true, message: t('[Other tabs closed]') }
       }
       return { success: false }
     }
@@ -199,7 +200,7 @@ export function executeVimCommand(rawCmd: string): { success: boolean; message?:
     case 'split': {
       if (activeBridge?.onSplit) {
         activeBridge.onSplit('horizontal')
-        return { success: true, message: '[水平分屏]' }
+        return { success: true, message: t('[Horizontal split]') }
       }
       return { success: false }
     }
@@ -207,44 +208,44 @@ export function executeVimCommand(rawCmd: string): { success: boolean; message?:
     case 'vsplit': {
       if (activeBridge?.onSplit) {
         activeBridge.onSplit('vertical')
-        return { success: true, message: '[垂直分屏]' }
+        return { success: true, message: t('[Vertical split]') }
       }
       return { success: false }
     }
     case 'only':
     case 'on': {
       toggleEditorPreview(false)
-      return { success: true, message: '[仅保留编辑栏]' }
+      return { success: true, message: t('[Editor pane only]') }
     }
     case 'preview':
     case 'prev': {
       const arg = clean.slice(baseCmd.length).trim().toLowerCase()
       if (arg === 'switch') {
         swapEditorPreview()
-        return { success: true, message: '[已对调编辑与预览位置]' }
+        return { success: true, message: t('[Editor and preview swapped]') }
       }
       toggleEditorPreview()
-      return { success: true, message: '[切换分栏预览]' }
+      return { success: true, message: t('[Split preview toggled]') }
     }
     case 'resources':
     case 'res': {
       const expanded = toggleExplorer()
-      if (expanded === null) return { success: false, message: '[当前没有资源管理器]' }
-      return { success: true, message: expanded ? '[资源管理器已展开]' : '[资源管理器已收起]' }
+      if (expanded === null) return { success: false, message: t('[No explorer available]') }
+      return { success: true, message: expanded ? t('[Explorer expanded]') : t('[Explorer collapsed]') }
     }
     case 'focus':
     case 'fo': {
       const view = activeBridge?.getView?.()
-      if (!view) return { success: false, message: '[当前没有编辑器]' }
+      if (!view) return { success: false, message: t('[No editor available]') }
       view.focus()
-      return { success: true, message: '[焦点已交给编辑器]' }
+      return { success: true, message: t('[Focus returned to the editor]') }
     }
     case 'agent':
     case 'ag': {
       const msg = clean.slice(cmd.length).trim()
       if (msg) {
         sendAgentMessage(msg)
-        return { success: true, message: `[已向导师发送: ${msg.slice(0, 16)}]` }
+        return { success: true, message: t('[Message sent to tutor: {0}]', msg.slice(0, 16)) }
       }
       toggleAgentPanel()
       return { success: true }
@@ -253,14 +254,14 @@ export function executeVimCommand(rawCmd: string): { success: boolean; message?:
     case 'zz': {
       const view = activeBridge?.getView?.()
       if (view && scrollCursorToCenter(view)) {
-        return { success: true, message: '[光标行已居中]' }
+        return { success: true, message: t('[Cursor line centered]') }
       }
-      return { success: false, message: '[当前无活动编辑器]' }
+      return { success: false, message: t('[No active editor]') }
     }
     case 'vim':
     case 'cheat': {
       openVimPage()
-      return { success: true, message: '[打开 Vim 命令大全]' }
+      return { success: true, message: t('[Opening Vim command reference]') }
     }
     case 'find': {
       triggerShortcutAction('doc.find')
@@ -275,7 +276,7 @@ export function executeVimCommand(rawCmd: string): { success: boolean; message?:
       if (globalTabOps?.switchToEdit) {
         return globalTabOps.switchToEdit()
       }
-      return { success: false, message: '[当前环境不支持切换编辑]' }
+      return { success: false, message: t('[Switching to edit is not supported in the current environment]') }
     }
     case 'view':
     case 'read':
@@ -284,39 +285,39 @@ export function executeVimCommand(rawCmd: string): { success: boolean; message?:
       if (globalTabOps?.switchToView) {
         return globalTabOps.switchToView()
       }
-      return { success: false, message: '[当前环境不支持切换浏览模式]' }
+      return { success: false, message: t('[Switching to view mode is not supported in the current environment]') }
     }
     case 'wrap': {
       if (activeBridge?.onSetWrap) {
         activeBridge.onSetWrap(true)
-        return { success: true, message: '[已开启自动换行]' }
+        return { success: true, message: t('[Word wrap enabled]') }
       }
-      return { success: false, message: '[当前环境不支持设置换行]' }
+      return { success: false, message: t('[Word wrap setting is not supported in the current environment]') }
     }
     case 'nowrap': {
       if (activeBridge?.onSetWrap) {
         activeBridge.onSetWrap(false)
-        return { success: true, message: '[已关闭自动换行]' }
+        return { success: true, message: t('[Word wrap disabled]') }
       }
-      return { success: false, message: '[当前环境不支持设置换行]' }
+      return { success: false, message: t('[Word wrap setting is not supported in the current environment]') }
     }
     case 'set': {
       const opt = clean.slice(baseCmd.length).trim().toLowerCase()
       if (opt === 'wrap') {
         if (activeBridge?.onSetWrap) {
           activeBridge.onSetWrap(true)
-          return { success: true, message: '[已开启自动换行]' }
+          return { success: true, message: t('[Word wrap enabled]') }
         }
-        return { success: false, message: '[当前环境不支持设置换行]' }
+        return { success: false, message: t('[Word wrap setting is not supported in the current environment]') }
       }
       if (opt === 'nowrap') {
         if (activeBridge?.onSetWrap) {
           activeBridge.onSetWrap(false)
-          return { success: true, message: '[已关闭自动换行]' }
+          return { success: true, message: t('[Word wrap disabled]') }
         }
-        return { success: false, message: '[当前环境不支持设置换行]' }
+        return { success: false, message: t('[Word wrap setting is not supported in the current environment]') }
       }
-      return { success: true, message: `[设置选项: ${opt}]` }
+      return { success: true, message: t('[Set option: {0}]', opt) }
     }
     case 'browser':
     case 'web': {
@@ -324,9 +325,9 @@ export function executeVimCommand(rawCmd: string): { success: boolean; message?:
       const url = rawUrl ? normalizeWebInput(rawUrl) : ''
       if (globalTabOps?.openWebTab) {
         globalTabOps.openWebTab(url)
-        return { success: true, message: url ? `[打开网页: ${url.slice(0, 24)}]` : '[打开浏览器页签]' }
+        return { success: true, message: url ? t('[Opened web page: {0}]', url.slice(0, 24)) : t('[Browser tab opened]') }
       }
-      return { success: false, message: '[当前环境不支持打开浏览器]' }
+      return { success: false, message: t('[Opening a browser is not supported in the current environment]') }
     }
     case 'open':
     case 'o': {
@@ -337,44 +338,44 @@ export function executeVimCommand(rawCmd: string): { success: boolean; message?:
       if (globalTabOps?.markSelection) {
         return globalTabOps.markSelection()
       }
-      return { success: false, message: '[当前环境不支持标记操作]' }
+      return { success: false, message: t('[Marking is not supported in the current environment]') }
     }
     case 'comment':
     case 'note': {
       if (globalTabOps?.commentSelection) {
         return globalTabOps.commentSelection()
       }
-      return { success: false, message: '[当前环境不支持注解操作]' }
+      return { success: false, message: t('[Annotation is not supported in the current environment]') }
     }
     case 'know':
     case 'understand': {
       if (globalTabOps?.knowSelection) {
         return globalTabOps.knowSelection()
       }
-      return { success: false, message: '[当前环境不支持了解操作]' }
+      return { success: false, message: t('[Understanding is not supported in the current environment]') }
     }
     case 'study':
     case 'learn': {
       if (globalTabOps?.studySelection) {
         return globalTabOps.studySelection()
       }
-      return { success: false, message: '[当前环境不支持深入学习操作]' }
+      return { success: false, message: t('[Deep learning is not supported in the current environment]') }
     }
     case 'ask': {
       const q = clean.slice(baseCmd.length).trim()
       if (globalTabOps?.askSelection) {
         return globalTabOps.askSelection(q)
       }
-      return { success: false, message: '[当前环境不支持提问操作]' }
+      return { success: false, message: t('[Asking is not supported in the current environment]') }
     }
     case 'help':
     case 'h': {
       return {
         success: true,
-        message: ':w 保存 | :q 关闭 | :edit 编辑 | :browser 浏览器 | :open 打开目标 | :sp/:vs 分屏',
+        message: t(':w Save | :q Close | :edit Edit | :browser Browser | :open Open target | :sp/:vs Split'),
       }
     }
     default:
-      return { success: false, message: `未知命令: :${baseCmd}` }
+      return { success: false, message: t('Unknown command: :{0}', baseCmd) }
   }
 }

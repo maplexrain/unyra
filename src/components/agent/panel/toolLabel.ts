@@ -15,29 +15,30 @@ import { t } from '../../../i18n'
  * still be readable.
  */
 const LEGACY_TOOL_LABEL: Record<string, string> = {
-  /* Chinese labels are translated at the use site via t() (the key is the Chinese original here, registered in src/i18n/en/agent-ui.ts) */
-  'note:read': '读取笔记',
-  'note:read_range': '读取笔记片段',
-  'note:replace': '更新笔记',
-  'note:append': '追加内容',
-  'description:read': '读取描述',
-  'description:update': '更新描述',
-  'exam:create': '生成试卷',
-  'exam:read': '读取试卷',
-  'exam:grade': '提交阅卷',
-  note: '笔记',
-  description: '描述',
-  exam: '试卷',
-  read_note: '读取笔记',
-  read_note_range: '读取笔记片段',
-  update_note: '更新笔记',
-  update_note_range: '局部修改笔记',
-  append_note: '追加内容',
-  read_description: '读取描述',
-  update_description: '更新描述',
-  create_exam: '生成试卷',
-  read_exam: '读取试卷',
-  grade_exam: '提交阅卷',
+  /* English source strings are the i18n keys (translated at the use site via t(); the Chinese
+     lives in src/i18n/zh/agent-ui.ts under the legacy-tool-name section) */
+  'note:read': 'Read note',
+  'note:read_range': 'Read note excerpt',
+  'note:replace': 'Update note',
+  'note:append': 'Append content',
+  'description:read': 'Read description',
+  'description:update': 'Update description',
+  'exam:create': 'Generate exam paper',
+  'exam:read': 'Read exam paper',
+  'exam:grade': 'Submit grading',
+  note: 'Note',
+  description: 'Description',
+  exam: 'Exam paper',
+  read_note: 'Read note',
+  read_note_range: 'Read note excerpt',
+  update_note: 'Update note',
+  update_note_range: 'Edit a note range',
+  append_note: 'Append content',
+  read_description: 'Read description',
+  update_description: 'Update description',
+  create_exam: 'Generate exam paper',
+  read_exam: 'Read exam paper',
+  grade_exam: 'Submit grading',
 }
 
 /** Tool arguments may still be incomplete mid-stream; treat a parse failure as none */
@@ -54,11 +55,11 @@ export function toolLabel(name: string, args: string): string {
   const parsed = toolArgs(args)
   if (name === 'execute') {
     const what = String(parsed.description ?? '').trim()
-    return what || t('执行代码')
+    return what || t('Execute code')
   }
   if (name === 'rexecute') {
     const what = String(parsed.description ?? '').trim()
-    return what || t('正则替换重试')
+    return what || t('Retry with regex replace')
   }
   const action = String(parsed.action ?? '')
   const key = action ? name + ':' + action : name

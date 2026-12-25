@@ -140,10 +140,10 @@ const recipes: SfxRecipe[] = [
   /* ---------- Transition and spatial motion (transition) ---------- */
   {
     name: 'whoosh',
-    label: '清风拂卷',
+    label: 'Gentle breeze',
     category: 'transition',
-    mood: '柔和丝滑的气流掠过，由沉转明',
-    use: '大块内容横向滑入、换场过渡（slideInLeft / slideInRight）',
+    mood: 'A soft silky airflow sweeping from dark to bright',
+    use: 'Large content sliding horizontally or scene transitions (slideInLeft / slideInRight)',
     play: (v) => {
       noise(v, { filter: 'bandpass', f: 340, f2: 2400, q: 1.0, a: 0.08, d: 0.28, peak: 0.36, wet: 0.32 })
       tone(v, { f: 140, f2: 260, a: 0.06, d: 0.22, peak: 0.06, wet: 0.25 })
@@ -151,18 +151,18 @@ const recipes: SfxRecipe[] = [
   },
   {
     name: 'swish',
-    label: '轻羽掠影',
+    label: 'Light feather flick',
     category: 'transition',
-    mood: '干净俐落的一抹轻响',
-    use: '轻巧卡片、标签或列表项快速切入',
+    mood: 'A clean, crisp light tap',
+    use: 'Quick entrances for light cards, tags, or list items',
     play: (v) => noise(v, { filter: 'highpass', f: 1900, f2: 5000, a: 0.014, d: 0.11, peak: 0.22, wet: 0.15 }),
   },
   {
     name: 'paper',
-    label: '展卷翻页',
+    label: 'Scroll page turn',
     category: 'transition',
-    mood: '纸纤维摩擦的细腻沙响',
-    use: '书卷展开（unfold）、卡片翻转（flip）、折叠展开',
+    mood: 'Fine paper-fiber rustle',
+    use: 'Scroll unfold, card flip, and accordion open',
     play: (v) => {
       ;[0, 0.038, 0.088].forEach((at, i) =>
         noise(v, {
@@ -180,10 +180,10 @@ const recipes: SfxRecipe[] = [
   },
   {
     name: 'swell',
-    label: '暮色铺陈',
+    label: 'Dusk overture',
     category: 'transition',
-    mood: '温润饱满的纯五度暖垫缓缓推开',
-    use: '章节横幅（ui-banner）登场、宏大主题序幕',
+    mood: 'A warm, full perfect fifth pad slowly opens',
+    use: 'Chapter banner (ui-banner) entrances and grand openings',
     play: (v) => {
       noise(v, { filter: 'lowpass', f: 360, f2: 1200, a: 0.36, d: 0.65, peak: 0.1, wet: 0.45 })
       tone(v, { f: 220, a: 0.36, d: 0.95, peak: 0.065, wet: 0.65 })
@@ -193,10 +193,10 @@ const recipes: SfxRecipe[] = [
   },
   {
     name: 'rise',
-    label: '晨光渐升',
+    label: 'Rising dawn',
     category: 'transition',
-    mood: '和声上滑带来的期待与蓄力感',
-    use: '进度条推进、关键数据或推导结论揭晓前的铺垫（riseIn）',
+    mood: 'A rising harmonic slide that builds anticipation',
+    use: 'Progress advances and lead-ins before key data or conclusions (riseIn)',
     play: (v) => {
       tone(v, { f: 329.63, f2: 659.25, a: 0.025, d: 0.36, peak: 0.18, wet: 0.35 })
       tone(v, { f: 493.88, f2: 987.77, type: 'triangle', a: 0.03, d: 0.34, peak: 0.05, wet: 0.35 })
@@ -204,10 +204,10 @@ const recipes: SfxRecipe[] = [
   },
   {
     name: 'drop',
-    label: '落定归位',
+    label: 'Settle in place',
     category: 'transition',
-    mood: '轻盈落入槽位的物理归位感',
-    use: '自上降落（slideInTop）、下降趋势或元素归位',
+    mood: 'A light physical click into place',
+    use: 'Top drop-ins (slideInTop), downward trends, or elements settling',
     play: (v) => {
       tone(v, { f: 680, f2: 240, a: 0.008, d: 0.22, peak: 0.2, wet: 0.25 })
       tone(v, { f: 240, at: 0.09, d: 0.12, peak: 0.08, wet: 0.2 })
@@ -217,10 +217,10 @@ const recipes: SfxRecipe[] = [
   /* ---------- Focus and insight emphasis (accent) ---------- */
   {
     name: 'pop',
-    label: '露珠轻启',
+    label: 'Dewdrop pop',
     category: 'accent',
-    mood: '圆润通透的一声轻啵，干净利落',
-    use: '核心卡片弹出（popIn）、徽标标签（ui-badge）现身',
+    mood: 'A rounded, clear light pop',
+    use: 'Core card pop-ins (popIn) and badge (ui-badge) appearances',
     play: (v) => {
       tone(v, { f: 380, f2: 880, a: 0.004, d: 0.085, peak: 0.42, wet: 0.18 })
       tone(v, { f: 1680, d: 0.025, peak: 0.055, wet: 0.2 })
@@ -228,10 +228,10 @@ const recipes: SfxRecipe[] = [
   },
   {
     name: 'chime',
-    label: '清泉玉磬',
+    label: 'Clear spring chime',
     category: 'accent',
-    mood: '温润明澈的钢片琴泛音，余韵悠长',
-    use: '顿悟时刻（Aha Moment）、核心概念与关键结论揭晓',
+    mood: 'Warm, clear celesta overtones with a long tail',
+    use: 'Aha moments and reveals of core concepts or key conclusions',
     play: (v) => {
       tone(v, { f: 1046.5, d: 1.2, peak: 0.18, wet: 0.55 })
       tone(v, { f: 1567.98, at: 0.055, d: 1.05, peak: 0.13, wet: 0.55 })
@@ -240,10 +240,10 @@ const recipes: SfxRecipe[] = [
   },
   {
     name: 'sparkle',
-    label: '星屑流光',
+    label: 'Stardust shimmer',
     category: 'accent',
-    mood: '五声音阶轻灵上扬的细碎光点',
-    use: '电影感景深揭示（blurIn）、灵感彩蛋与公式升华',
+    mood: 'Light rising pentatonic sparkles',
+    use: 'Cinematic blurIn reveals, Easter eggs, and formula highlights',
     play: (v) => {
       const notes = [1318.51, 1567.98, 1760, 2093, 2637.02]
       notes.forEach((f, i) =>
@@ -253,10 +253,10 @@ const recipes: SfxRecipe[] = [
   },
   {
     name: 'shimmer',
-    label: '流光掠过',
+    label: 'Shimmer sweep',
     category: 'accent',
-    mood: '如镜面高光扫过般晶透的泛音掠影',
-    use: '流光扫面动效（shimmer）、公式高光（ui-formula）',
+    mood: 'Crystal overtones like a mirrored highlight sweep',
+    use: 'Shimmer sweep effects and formula highlights (ui-formula)',
     play: (v) => {
       const notes = [880, 1318.51, 1975.53]
       notes.forEach((f, i) =>
@@ -267,10 +267,10 @@ const recipes: SfxRecipe[] = [
   },
   {
     name: 'glass',
-    label: '琉璃清叩',
+    label: 'Glass tap',
     category: 'accent',
-    mood: '清越不刺耳的高频晶点',
-    use: '高亮聚焦（highlight）、涟漪波纹（ripple）',
+    mood: 'Clear, non-harsh high-frequency crystal tap',
+    use: 'Highlight focus and ripple effects',
     play: (v) => {
       tone(v, { f: 2093, d: 0.48, peak: 0.11, wet: 0.52 })
       tone(v, { f: 3135.96, at: 0.012, d: 0.34, peak: 0.045, wet: 0.52 })
@@ -278,10 +278,10 @@ const recipes: SfxRecipe[] = [
   },
   {
     name: 'focus',
-    label: '聚光锁定',
+    label: 'Spotlight lock',
     category: 'accent',
-    mood: '沉稳精准的两声微上扬，引导视线聚焦',
-    use: '聚光灯（spotlight）、周边暗化聚焦（dimOthers / zoomIn）',
+    mood: 'Two calm, precise rising notes that guide focus',
+    use: 'Spotlight and dimmed-surround focus (dimOthers / zoomIn)',
     play: (v) => {
       tone(v, { f: 440, type: 'triangle', a: 0.008, d: 0.11, peak: 0.18, wet: 0.3 })
       tone(v, { f: 659.25, type: 'sine', at: 0.06, a: 0.01, d: 0.24, peak: 0.16, wet: 0.4 })
@@ -289,10 +289,10 @@ const recipes: SfxRecipe[] = [
   },
   {
     name: 'stamp',
-    label: '朱印落定',
+    label: 'Seal stamp',
     category: 'accent',
-    mood: '厚实沉稳的木印压纸落定声',
-    use: '印章落定动效（stamp 自带）、核心定理或 Q.E.D. 盖章定论',
+    mood: 'A solid, steady wooden seal pressing paper',
+    use: 'Stamp animations (built into stamp) and sealing core theorems or Q.E.D.',
     play: (v) => {
       tone(v, { f: 145, f2: 46, a: 0.003, d: 0.22, peak: 0.88, wet: 0.18 })
       noise(v, { filter: 'lowpass', f: 850, a: 0.002, d: 0.07, peak: 0.34, wet: 0.18 })
@@ -302,10 +302,10 @@ const recipes: SfxRecipe[] = [
   /* ---------- Rhythm and foley (rhythm) ---------- */
   {
     name: 'tick',
-    label: '木鱼轻叩',
+    label: 'Wooden knock',
     category: 'rhythm',
-    mood: '温润的木质共鸣节拍点',
-    use: '步骤（ui-step）、时间线（ui-timeline-item）与流水线节点逐条揭晓',
+    mood: 'Warm wooden resonant beats',
+    use: 'Steps (ui-step), timeline items (ui-timeline-item), and pipeline nodes revealing one by one',
     play: (v) => {
       tone(v, { f: 880, f2: 760, type: 'triangle', a: 0.002, d: 0.045, peak: 0.22, wet: 0.2 })
       tone(v, { f: 1760, a: 0.002, d: 0.022, peak: 0.08, wet: 0.15 })
@@ -314,10 +314,10 @@ const recipes: SfxRecipe[] = [
   },
   {
     name: 'tap',
-    label: '软键轻触',
+    label: 'Soft key press',
     category: 'rhythm',
-    mood: '带有毛毡阻尼的按键按压声',
-    use: '快捷键卡片（ui-keyboard）、测验选项（ui-option）点亮',
+    mood: 'A felt-damped key press',
+    use: 'Shortcut cards (ui-keyboard) and quiz options (ui-option) lighting up',
     play: (v) => {
       tone(v, { f: 310, f2: 205, a: 0.003, d: 0.065, peak: 0.36, wet: 0.12 })
       noise(v, { filter: 'lowpass', f: 1500, d: 0.018, peak: 0.12 })
@@ -325,10 +325,10 @@ const recipes: SfxRecipe[] = [
   },
   {
     name: 'typing',
-    label: '落笔板书',
+    label: 'Chalk writing',
     category: 'rhythm',
-    mood: '轻柔自然的逐字书写与键入质感（随时长）',
-    use: '打字机逐字显现（typewriter 自带）',
+    mood: 'Gentle natural writing and typing texture scaled by duration',
+    use: 'Typewriter reveals (built into typewriter)',
     defaultDuration: 1200,
     play: (v) => {
       const n = Math.min(36, Math.max(4, Math.round(v.dur / 0.08)))
@@ -343,10 +343,10 @@ const recipes: SfxRecipe[] = [
   },
   {
     name: 'count',
-    label: '算珠滚动',
+    label: 'Abacus roll',
     category: 'rhythm',
-    mood: '先密后疏、清脆上扬的计数滴答（随时长）',
-    use: '数字滚动（countUp 自带）',
+    mood: 'Dense-to-sparse crisp rising count ticks scaled by duration',
+    use: 'Number count-up (built into countUp)',
     defaultDuration: 1100,
     play: (v) => {
       const n = 13
@@ -361,10 +361,10 @@ const recipes: SfxRecipe[] = [
   /* ---------- Teaching emotion and feedback (feedback) ---------- */
   {
     name: 'bell',
-    label: '雅致课铃',
+    label: 'Elegant class bell',
     category: 'feedback',
-    mood: '讲堂铜铃的温暖泛音余韵',
-    use: '课程开篇、关键转场',
+    mood: 'Warm overtone tail of a lecture-hall bronze bell',
+    use: 'Course openings and key transitions',
     play: (v) => {
       tone(v, { f: 783.99, d: 1.75, peak: 0.18, wet: 0.58 })
       tone(v, { f: 1567.98, d: 0.9, peak: 0.065, wet: 0.55 })
@@ -373,10 +373,10 @@ const recipes: SfxRecipe[] = [
   },
   {
     name: 'heartbeat',
-    label: '深沉双拍',
+    label: 'Deep double beat',
     category: 'feedback',
-    mood: '低频沉稳的咚—咚双拍脉动',
-    use: '灵魂拷问、最关键命题登场（heartbeat）',
+    mood: 'Low, steady thump-thump double pulse',
+    use: 'Searching questions and crucial propositions (heartbeat)',
     play: (v) => {
       tone(v, { f: 96, f2: 48, a: 0.01, d: 0.13, peak: 0.8, wet: 0.15 })
       tone(v, { f: 88, f2: 46, at: 0.2, a: 0.01, d: 0.14, peak: 0.56, wet: 0.15 })
@@ -384,10 +384,10 @@ const recipes: SfxRecipe[] = [
   },
   {
     name: 'tension',
-    label: '悬念微颤',
+    label: 'Suspense quiver',
     category: 'feedback',
-    mood: '克制微妙的悬停张力感',
-    use: '揭示悖论、反直觉问题与认知冲突铺垫',
+    mood: 'A restrained subtle hovering tension',
+    use: 'Lead-ins for paradoxes, counterintuitive questions, and cognitive conflict',
     play: (v) => {
       tone(v, { f: 293.66, a: 0.08, d: 0.55, peak: 0.14, wet: 0.5 })
       tone(v, { f: 311.13, at: 0.03, a: 0.1, d: 0.52, peak: 0.11, wet: 0.5 })
@@ -395,10 +395,10 @@ const recipes: SfxRecipe[] = [
   },
   {
     name: 'success',
-    label: '证毕和弦',
+    label: 'Q.E.D. chord',
     category: 'feedback',
-    mood: '温暖通透的大九和弦上行琶音',
-    use: '证明完成、解题突破、礼花欢庆（tada 自带）',
+    mood: 'A warm, clear rising major-ninth arpeggio',
+    use: 'Completed proofs, breakthroughs, and confetti celebrations (built into tada)',
     play: (v) => {
       ;[523.25, 659.25, 783.99, 987.77, 1174.66].forEach((f, i) =>
         tone(v, { f, type: 'triangle', at: i * 0.065, a: 0.008, d: 0.62, peak: 0.13, wet: 0.48 }),
@@ -407,10 +407,10 @@ const recipes: SfxRecipe[] = [
   },
   {
     name: 'error',
-    label: '克制警示',
+    label: 'Restrained warning',
     category: 'feedback',
-    mood: '温和柔木的两声小三度下行，提醒而不刺耳',
-    use: '易错误区警示（shake）、反例对照高亮',
+    mood: 'Two soft wooden descending minor thirds—noticeable but never harsh',
+    use: 'Pitfall warnings (shake) and counterexample highlights',
     play: (v) => {
       tone(v, { f: 261.63, f2: 246.94, type: 'triangle', a: 0.006, d: 0.13, peak: 0.24, wet: 0.22 })
       tone(v, { f: 220.0, f2: 196.0, type: 'triangle', at: 0.13, a: 0.006, d: 0.22, peak: 0.24, wet: 0.25 })

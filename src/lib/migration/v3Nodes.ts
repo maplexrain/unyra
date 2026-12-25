@@ -31,6 +31,7 @@
  */
 
 import type { MigrationContext, MigrationScript, MigrationStepResult } from './types'
+import { t } from '../../i18n'
 import { isAssetBinary } from '../../learn/store/assets'
 import { DOCS_DIR } from './_legacy/layout'
 import { buildDocs } from './_legacy/files/build'
@@ -64,10 +65,10 @@ export async function migrateNodeFiles(ctx: MigrationContext): Promise<Migration
   const all = await listFiles(ctx, docsRoot)
   const textFiles = all.filter((rel) => !isAssetBinary(rel))
   if (!textFiles.length) {
-    return { ok: true, step: 3, modifiedFiles: [], details: '没有可迁移的数据' }
+    return { ok: true, step: 3, modifiedFiles: [], details: t('No data to migrate') }
   }
 
-  ctx.log(`发现 ${textFiles.length} 个文本文件，开始读取旧布局…`)
+  ctx.log(`Found ${textFiles.length} text file(s); reading the old layout…`)
   const files = new Map<string, string>()
   for (const rel of textFiles) {
     const text = await ctx.storage.readText(rel)
@@ -79,9 +80,9 @@ export async function migrateNodeFiles(ctx: MigrationContext): Promise<Migration
   const state = await ctx.storage.readJson<unknown>(`${ctx.userDir}/state.json`)
   const store = parseDocsV2(files, state)
   if (!store) {
-    return { ok: true, step: 3, modifiedFiles: [], details: '没有旧布局的节点（已迁移过）' }
+    return { ok: true, step: 3, modifiedFiles: [], details: t('No nodes in the old layout (already migrated)') }
   }
-  ctx.log(`读到 ${store.goals.length} 个目标、${store.nodes.length} 个节点`)
+  ctx.log(`Read ${store.goals.length} goal(s), ${store.nodes.length} node(s)`)
 
   // Same source as runtime: flatten into the new layout
   const desired = buildDocs(store)
@@ -90,28 +91,28 @@ export async function migrateNodeFiles(ctx: MigrationContext): Promise<Migration
   const modifiedFiles: string[] = []
   for (const [rel, text] of desired) {
     const ok = await ctx.storage.writeText(`${prefix}${rel}`, text)
-    if (!ok) return fail(`写入 ${rel} 失败`)
+    if (!ok) return fail(t('Failed to write {0}', rel))
     modifiedFiles.push(rel)
   }
-  ctx.log(`写出 ${modifiedFiles.length} 个新文件`)
+  ctx.log(`Wrote ${modifiedFiles.length} new file(s)`)
 
   // 2. Delete old files the new layout no longer produces (.md / .meta.json / .notes/ / superdocs/ / exams/ …)
   const keep = new Set(desired.keys())
   const stale = [...files.keys()].filter((rel) => !keep.has(rel))
   for (const rel of stale) {
     const ok = await ctx.storage.removePath(`${prefix}${rel}`)
-    if (!ok) ctx.log(`[注意] 删除旧文件失败（下次保存会再收一次）：${rel}`)
+    if (!ok) ctx.log(`[Note] Failed to delete old file (will be collected again on next save): ${rel}`)
   }
-  ctx.log(`清掉 ${stale.length} 个旧文件`)
+  ctx.log(`Removed ${stale.length} old file(s)`)
 
   // 3. Self-check: the new layout must be readable back, with no node missing.
   const written = new Map<string, string>()
   for (const rel of modifiedFiles) written.set(rel, desired.get(rel) ?? '')
   const reread = parseDocsV3(written, state)
-  if (!reread) return fail('迁移自查失败：写出去的文件读不回来（docs 目录不要动，先备份再反馈）')
+  if (!reread) return fail(t('Migration self-check failed: the written files cannot be read back (do not touch the docs directory; back up first, then report)'))
   if (reread.nodes.length !== store.nodes.length) {
     return fail(
-      `迁移自查失败：迁移前 ${store.nodes.length} 个节点，迁移后读到 ${reread.nodes.length} 个`,
+      t('Migration self-check failed: {0} nodes before migration, {1} read back afterward', store.nodes.length, reread.nodes.length),
     )
   }
 
@@ -119,25 +120,23 @@ export async function migrateNodeFiles(ctx: MigrationContext): Promise<Migration
     ok: true,
     step: 3,
     modifiedFiles,
-    details: `合并了 ${store.nodes.length} 个节点的文件（删除旧文件 ${stale.length} 个）`,
+    details: t('Merged files for {0} nodes (deleted {1} old files)', store.nodes.length, stale.length),
   }
 }
 
 export const nodeFiles: MigrationScript = {
   step: 3,
   id: 'm3-node-single-file',
-  title: '节点文件合并（一个节点一个文件）',
+  title: 'Merge node files (one file per node)',
   summary:
-    '旧布局里一个节点散成七份文件：正文 .md、大纲 .outline.json、.meta.json、notes/ 下的笔记、' +
-    'superdocs/ 下的超级文档、exams/ 下的试卷（试卷与超管还各有一份重复写在 meta 里）。' +
-    '这个脚本把它们合并成一个 {节点}.node.json，并删掉旧文件——加一种挂件从此只要在 parts 里加一条。',
+    'In the old layout a node was spread across seven files: body .md, outline .outline.json, .meta.json, notes under notes/, super docs under superdocs/, exams under exams/ (exams and super docs were also duplicated in meta). This script folds them into one {node}.node.json and deletes the old files; adding a widget only needs a parts entry going forward.',
   changes: [
-    '每个节点新增 {节点}.node.json：正文 / 大纲 / 笔记 / 试卷 / 超级文档全在里面',
-    '删掉旧的 .md / .meta.json / .outline.json / .notes/ / superdocs/ / exams/',
-    '试卷与超级文档不再双写（以前 meta.json 里还有一整份）',
-    '笔记的排列顺序改为「文件里的顺序」，不再依赖 meta 里另记一份名字清单',
-    '二进制（static / images / 遗留文件目录）原地不动，不经过这条通道',
-    '已经迁移过的目标跳过（可重复执行）',
+    'Each node gains {node}.node.json holding body / outline / notes / exams / super docs',
+    'Remove old .md / .meta.json / .outline.json / .notes/ / superdocs/ / exams/',
+    'Exams and super docs are no longer double-written (meta.json used to hold a full copy)',
+    'Note order now follows order inside the file, not a separate name list in meta',
+    'Binaries (static / images / legacy file directories) stay in place, untouched by this channel',
+    'Already-migrated goals are skipped (rerunnable)',
   ],
   migrate: migrateNodeFiles,
 }

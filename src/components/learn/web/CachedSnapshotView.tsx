@@ -16,14 +16,14 @@ import { t } from '../../../i18n'
 
 /** Short label of fetch time: month/day within the same year, year included only across years */
 function cachedAtLabel(at?: number): string {
-  if (!at) return t('抓取时间未知')
+  if (!at) return t('Capture time unknown')
   const d = new Date(at)
-  if (Number.isNaN(d.getTime())) return t('抓取时间未知')
+  if (Number.isNaN(d.getTime())) return t('Capture time unknown')
   const pad = (n: number) => String(n).padStart(2, '0')
   const md = `${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`
   return d.getFullYear() === new Date().getFullYear()
-    ? t('抓取于 {0}', md)
-    : t('抓取于 {0}', `${d.getFullYear()}-${md}`)
+    ? t('Captured {0}', md)
+    : t('Captured {0}', `${d.getFullYear()}-${md}`)
 }
 
 export default function CachedSnapshotView({
@@ -47,13 +47,13 @@ export default function CachedSnapshotView({
     <div className="absolute inset-0 flex flex-col bg-card">
       <div className="flex shrink-0 items-center gap-2.5 border-b border-line px-4 py-2">
         <span className="shrink-0 bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-medium tracking-wide text-amber-700 dark:text-amber-400">
-          {t('缓存')}
+          {t('Cache')}
         </span>
         <span
           className="min-w-0 flex-1 truncate text-[11.5px] text-ink-soft"
           title={[url, error].filter(Boolean).join('\n')}
         >
-          {t('页面打不开（{0}），先看上次抓取的内容', error)}
+          {t('Page failed to load ({0}) — showing the last captured copy', error)}
         </span>
         <span className="shrink-0 text-[10.5px] tabular-nums text-ink-faint">{cachedAtLabel(cachedAt)}</span>
         <button
@@ -62,7 +62,7 @@ export default function CachedSnapshotView({
           className="flex shrink-0 items-center gap-1 rounded-md border border-line px-2 py-0.5 text-[11.5px] text-ink transition hover:bg-line/50"
         >
           <RefreshCw size={11} />
-          {t('重试')}
+          {t('Retry')}
         </button>
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto">

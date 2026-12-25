@@ -49,7 +49,7 @@ export function WindowPanel({ onToast }: { onToast: (msg: string) => void }) {
   const pick = (value: CloseBehavior) => {
     void setCloseBehavior(value).then((v) => {
       setBehavior(v)
-      onToast(t('关闭窗口时：{0}', t(CLOSE_BEHAVIOR_LABEL[value])))
+      onToast(t('On window close: {0}', t(CLOSE_BEHAVIOR_LABEL[value])))
     })
   }
 
@@ -60,22 +60,22 @@ export function WindowPanel({ onToast }: { onToast: (msg: string) => void }) {
         <div>
           <div className="flex items-center gap-2">
             <AppWindow size={16} className="text-seal" />
-            <h2 className="text-[14px] font-semibold text-ink-strong">{t('窗口行为')}</h2>
+            <h2 className="text-[14px] font-semibold text-ink-strong">{t('Window behavior')}</h2>
           </div>
           <p className="mt-1 text-[11.5px] text-ink-soft">
-            {t('管理应用窗口关闭行为与系统托盘后台驻留方式。')}
+            {t('Manage window close behavior and system tray background residence.')}
           </p>
         </div>
         <div className="flex items-center gap-1.5 rounded-full border border-ok/40 bg-ok/10 px-2.5 py-1 text-[11px] text-ok-deep">
           <Sparkles size={11} />
-          <span>{t('全局设置 · 跟随机器')}</span>
+          <span>{t('Global settings · Per machine')}</span>
         </div>
       </div>
 
       {/* Close-behavior card group */}
       <section className="flex flex-col gap-2.5">
         <div className="text-[13px] font-medium text-ink-strong">
-          {t('关闭窗口时')}
+          {t('When closing the window')}
         </div>
 
         <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
@@ -135,7 +135,7 @@ export function WindowPanel({ onToast }: { onToast: (msg: string) => void }) {
               <Minimize2 size={15} />
             </div>
             <div>
-              <div className="text-[13px] font-medium text-ink-strong">{t('系统托盘控制')}</div>
+              <div className="text-[13px] font-medium text-ink-strong">{t('System tray control')}</div>
             </div>
           </div>
           <button
@@ -144,7 +144,7 @@ export function WindowPanel({ onToast }: { onToast: (msg: string) => void }) {
             className="flex shrink-0 items-center justify-center gap-1.5 px-1 py-1 text-[12px] font-medium text-ink transition hover:text-seal"
           >
             <Minimize2 size={13} className="text-seal" />
-            <span>{t('收进托盘')}</span>
+            <span>{t('Minimize to tray')}</span>
           </button>
         </div>
       </section>

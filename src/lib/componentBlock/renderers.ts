@@ -143,7 +143,7 @@ function toneColors(tone?: string): {
 /** 1. Recipe one: tip box with an eyebrow label (Notice / Callout) */
 export function renderNotice(node: ComponentNode, ctx: ComponentRenderCtx): string {
   const tone = toneColors(node.attrs.type || node.attrs.tone || 'seal')
-  const title = node.attrs.title || getSlotText(node, 'title', 'badge', 'eyebrow') || t('核心提示')
+  const title = node.attrs.title || getSlotText(node, 'title', 'badge', 'eyebrow') || t('Key note')
   const desc = getSlotText(node, 'describe', 'desc', 'content', 'body') || node.rawText
 
   const titleHtml = fmt(title, ctx, 'title')
@@ -169,13 +169,13 @@ export function renderCompare(node: ComponentNode, ctx: ComponentRenderCtx): str
   const leftNode = leftSlots[0] || items[0]
   const rightNode = rightSlots[0] || items[1]
 
-  const leftTitle = leftNode?.attrs.title || t('直觉误区')
-  const leftBadge = leftNode?.attrs.badge || t('✗ 常见错误')
+  const leftTitle = leftNode?.attrs.title || t('Common pitfall')
+  const leftBadge = leftNode?.attrs.badge || t('✗ Common mistake')
   const leftTone = toneColors(leftNode?.attrs.type || leftNode?.attrs.tone || 'warn')
   const leftContent = fmt(leftNode?.content || '', ctx, 'left')
 
-  const rightTitle = rightNode?.attrs.title || t('严格定义')
-  const rightBadge = rightNode?.attrs.badge || t('✓ 正确认知')
+  const rightTitle = rightNode?.attrs.title || t('Rigorous definition')
+  const rightBadge = rightNode?.attrs.badge || t('✓ Correct view')
   const rightTone = toneColors(rightNode?.attrs.type || rightNode?.attrs.tone || 'ok')
   const rightContent = fmt(rightNode?.content || '', ctx, 'right')
 
@@ -201,7 +201,7 @@ export function renderCompare(node: ComponentNode, ctx: ComponentRenderCtx): str
 
 /** 3. Recipe three: theorem / core formula anatomy card (Formula / Anatomy) */
 export function renderFormula(node: ComponentNode, ctx: ComponentRenderCtx): string {
-  const title = node.attrs.title || getSlotText(node, 'title', 'badge') || t('核心公式解剖')
+  const title = node.attrs.title || getSlotText(node, 'title', 'badge') || t('Core formula anatomy')
   const expr = node.attrs.expr || getSlotText(node, 'expr', 'formula') || node.rawText
   const items = node.slots.item || []
 
@@ -211,7 +211,7 @@ export function renderFormula(node: ComponentNode, ctx: ComponentRenderCtx): str
   const colCount = Math.max(1, Math.min(items.length, 4))
   const itemsHtml = items
     .map((item) => {
-      const name = item.attrs.name || item.attrs.label || item.attrs.title || t('项')
+      const name = item.attrs.name || item.attrs.label || item.attrs.title || t('Term')
       const tone = toneColors(item.attrs.tone || item.attrs.type || 'seal')
       const content = fmt(item.content, ctx, 'item')
       return (
@@ -244,7 +244,7 @@ export function renderSteps(node: ComponentNode, ctx: ComponentRenderCtx): strin
   const stepsHtml = steps
     .map((s, idx) => {
       const num = s.attrs.num || String(idx + 1)
-      const title = s.attrs.title || t('步骤 {0}', String(idx + 1).padStart(2, '0'))
+      const title = s.attrs.title || t('Step {0}', String(idx + 1).padStart(2, '0'))
       const tone = toneColors(s.attrs.tone || s.attrs.type || (idx === steps.length - 1 ? 'default' : 'seal'))
       const bgClass = s.attrs.tone === 'ink' || idx === steps.length - 1 ? 'bg-ink-strong' : tone.bg
       const content = fmt(s.content, ctx, 'step')
@@ -275,7 +275,7 @@ export function renderPipeline(node: ComponentNode, ctx: ComponentRenderCtx): st
   const stagesHtml = stages
     .map((s, idx) => {
       const label = s.attrs.label || `STAGE 0${idx + 1}`
-      const title = s.attrs.title || t('阶段 {0}', idx + 1)
+      const title = s.attrs.title || t('Stage {0}', idx + 1)
       const tone = toneColors(s.attrs.tone || s.attrs.type || (idx === 0 ? 'default' : idx === 1 ? 'seal' : 'ok'))
       const borderClass = s.attrs.tone ? tone.border : 'border-line'
       const labelColor = s.attrs.tone === 'seal' ? 'text-seal' : s.attrs.tone === 'ok' ? 'text-ok' : 'text-ink-faint'
@@ -309,7 +309,7 @@ export function renderStat(node: ComponentNode, ctx: ComponentRenderCtx): string
 
   const cardsHtml = items
     .map((item) => {
-      const label = item.attrs.label || item.attrs.title || t('指标')
+      const label = item.attrs.label || item.attrs.title || t('Metric')
       const val = item.attrs.value || item.attrs.val || item.content || '-'
       const tone = toneColors(item.attrs.tone || item.attrs.type || 'seal')
       const note = item.attrs.value ? fmt(item.content, ctx, 'item') : ''
@@ -333,7 +333,7 @@ export function renderStat(node: ComponentNode, ctx: ComponentRenderCtx): string
 
 /** 7. Recipe seven: dictionary-style term card (Concept / Term) */
 export function renderConcept(node: ComponentNode, ctx: ComponentRenderCtx): string {
-  const term = node.attrs.term || getSlotText(node, 'term', 'title') || t('概念术语')
+  const term = node.attrs.term || getSlotText(node, 'term', 'title') || t('Concept term')
   const en = node.attrs.en || getSlotText(node, 'en', 'subtitle') || ''
   const tag = node.attrs.tag || getSlotText(node, 'tag', 'badge') || ''
   const desc = getSlotText(node, 'describe', 'desc', 'content', 'def') || node.rawText
@@ -354,8 +354,8 @@ export function renderConcept(node: ComponentNode, ctx: ComponentRenderCtx): str
 
 /** 8. Recipe eight: segmented composition bar (Breakdown / Segments) */
 export function renderBreakdown(node: ComponentNode, ctx: ComponentRenderCtx): string {
-  const title = node.attrs.title || getSlotText(node, 'title') || t('构成比例拆解')
-  const total = node.attrs.total || getSlotText(node, 'total') || t('总计 100%')
+  const title = node.attrs.title || getSlotText(node, 'title') || t('Composition breakdown')
+  const total = node.attrs.total || getSlotText(node, 'total') || t('Total 100%')
   const items = node.slots.item || node.children
 
   const bars = items
@@ -369,7 +369,7 @@ export function renderBreakdown(node: ComponentNode, ctx: ComponentRenderCtx): s
 
   const legends = items
     .map((item) => {
-      const label = item.attrs.label || t('分类')
+      const label = item.attrs.label || t('Category')
       const val = item.attrs.value || item.attrs.val || ''
       const tone = toneColors(item.attrs.tone || item.attrs.type || 'seal')
       return (
@@ -395,7 +395,7 @@ export function renderBreakdown(node: ComponentNode, ctx: ComponentRenderCtx): s
 
 /** 9. Recipe nine: in-class micro quiz / self-check collapsible card (Quiz / Check) */
 export function renderQuiz(node: ComponentNode, ctx: ComponentRenderCtx): string {
-  const title = node.attrs.title || getSlotText(node, 'title') || t('快问快答 · 概念自检')
+  const title = node.attrs.title || getSlotText(node, 'title') || t('Quick check · Concept self-test')
   const question = getSlotText(node, 'question', 'q', 'stem') || node.rawText
   const answer = getSlotText(node, 'answer', 'a', 'explain', 'solution')
 
@@ -408,11 +408,11 @@ export function renderQuiz(node: ComponentNode, ctx: ComponentRenderCtx): string
     (answer
       ? `<details class="group border-t border-dashed border-line bg-sunken/60 px-5 py-3 text-[0.84em] leading-relaxed text-ink-soft">` +
         `<summary class="cursor-pointer select-none font-semibold text-seal/90 hover:text-seal transition-colors list-none flex items-center justify-between">` +
-        `<span>${t('▶ 点击展开：查看解析与思路揭晓')}</span>` +
-        `<span class="text-[0.75em] text-ink-faint group-open:hidden">${t('自检答案')}</span>` +
+        `<span>${t('▶ Click to expand: view reasoning and answer')}</span>` +
+        `<span class="text-[0.75em] text-ink-faint group-open:hidden">${t('Check answer')}</span>` +
         `</summary>` +
         `<div class="mt-2.5 pt-2 border-t border-line/40 text-ink">` +
-        `<strong class="text-ok">${t('✓ 答案：')}</strong>` +
+        `<strong class="text-ok">${t('✓ Answer: ')}</strong>` +
         ` ${fmt(answer, ctx, 'answer')}` +
         `</div>` +
         `</details>`

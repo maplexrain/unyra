@@ -56,16 +56,16 @@ export default function VimCheatSheetView() {
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder={t('搜索按键、命令或功能说明（如 ci", agent, zz, 替换, 移动）...')}
+              placeholder={t('Search keys, commands, or descriptions (e.g. ci, agent, zz, replace, move)...')}
               className="w-full rounded-none border border-line bg-transparent py-1 pl-8 pr-3 text-[12.5px] text-ink placeholder:text-ink-faint outline-none transition focus:border-seal"
             />
           </div>
           <div className="text-[12px] text-ink-faint">
-            {t('收录')} <strong className="font-mono text-ink-strong">{VIM_COMMANDS_DATA.length}</strong> {t('条指令')}
+            {t('Indexed')} <strong className="font-mono text-ink-strong">{VIM_COMMANDS_DATA.length}</strong> {t('commands')}
             {searchQuery.trim() && (
               <>
                 {' · '}
-                {t('匹配')} <strong className="font-mono text-seal">{filteredCommands.length}</strong> {t('条')}
+                {t('matches')} <strong className="font-mono text-seal">{filteredCommands.length}</strong> {t('items')}
               </>
             )}
           </div>
@@ -93,7 +93,7 @@ export default function VimCheatSheetView() {
       <div className="flex-1 overflow-y-auto px-6 pb-6">
         {filteredCommands.length === 0 ? (
           <div className="flex flex-col items-center justify-center py-16 text-center">
-            <p className="text-[13px] font-medium text-ink-soft">{t('未找到匹配的 Vim 命令')}</p>
+            <p className="text-[13px] font-medium text-ink-soft">{t('No matching Vim commands')}</p>
             <button
               type="button"
               onClick={() => {
@@ -102,16 +102,16 @@ export default function VimCheatSheetView() {
               }}
               className="mt-3 rounded-none border border-line bg-transparent px-3 py-1 text-[12px] text-ink-soft hover:border-seal hover:text-ink cursor-pointer"
             >
-              {t('重置筛选条件')}
+              {t('Reset filters')}
             </button>
           </div>
         ) : (
           <div>
             {/* Table header: one thin divider line, enough to tell the columns apart */}
             <div className="flex items-baseline gap-4 border-b border-line py-1.5 text-[11px] text-ink-faint">
-              <span className="w-44 shrink-0">{t('按键')}</span>
-              <span className="min-w-0 flex-1">{t('名称与说明')}</span>
-              <span className="hidden w-52 shrink-0 lg:block">{t('示例')}</span>
+              <span className="w-44 shrink-0">{t('Keys')}</span>
+              <span className="min-w-0 flex-1">{t('Name and description')}</span>
+              <span className="hidden w-52 shrink-0 lg:block">{t('Example')}</span>
             </div>
             {sections.map(({ cat, items }) => (
               <Fragment key={cat}>
@@ -130,12 +130,12 @@ export default function VimCheatSheetView() {
             {/* Combination pattern: a prose paragraph, no longer a card */}
             <div className="mt-6 border-t border-line pt-3 text-[12px] leading-relaxed text-ink-soft">
               <span className="font-semibold text-ink-strong">
-                {t('Vim 组合心法：动词 + 范围 + 宾语 (Verb + Text Object)')}
+                {t('Vim composition: Verb + Range + Object')}
               </span>
               {' — '}
-              {t('例如')} <Key>c</Key>（修改）+ <Key>i</Key>（内部）+ <Key>w</Key>（单词）=
-              {t('修改当前词')}；把最后换成 <Key>&quot;</Key> {t('则是修改双引号内部')}。
-              {t('搭配点号')} <Key>.</Key> {t('即可把刚才这一连串动作在下一个光标位置一键复现')}。
+              {t('Examples')} <Key>c</Key> {t('(change)')} + <Key>i</Key> {t('(inner)')} + <Key>w</Key> {t('(word)')} =
+              {t('Change current word')}; {t('replace the last with')} <Key>&quot;</Key> {t('edits inside double quotes')}.
+              {t('with dot repeat')} <Key>.</Key> {t('repeats the whole sequence at the next cursor position')}.
             </div>
           </div>
         )}
@@ -163,15 +163,15 @@ function CommandRow({ item }: { item: VimCommandItem }) {
         ))}
       </div>
       <div className="min-w-0 flex-1 text-[12.5px] leading-relaxed">
-        <span className="font-semibold text-ink-strong">{item.name}</span>
-        <span className="text-ink-soft">{item.desc ? ' — ' + item.desc : ''}</span>
+        <span className="font-semibold text-ink-strong">{t(item.name)}</span>
+        <span className="text-ink-soft">{item.desc ? ' — ' + t(item.desc) : ''}</span>
         {item.tag && (
           <span className="ml-2 shrink-0 font-mono text-[10px] text-ink-faint">{t(item.tag)}</span>
         )}
       </div>
       {item.example && (
-        <div className="hidden w-52 shrink-0 truncate text-right font-mono text-[11px] text-ink-faint lg:block" title={item.example}>
-          {item.example}
+        <div className="hidden w-52 shrink-0 truncate text-right font-mono text-[11px] text-ink-faint lg:block" title={t(item.example)}>
+          {t(item.example)}
         </div>
       )}
     </div>

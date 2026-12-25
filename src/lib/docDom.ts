@@ -315,7 +315,7 @@ export function domOp(root: Element, op: string, args: unknown[]): unknown {
       return { clicked: true }
     }
     default:
-      throw new Error('ui.dom 没有这个操作：' + op + '。可用的：exists / count / query / text / attr / html / rect / click')
+      throw new Error('Unknown ui.dom operation: ' + op + '. Available: exists / count / query / text / attr / html / rect / click')
   }
 }
 /* ---------- Line number → positioning text (shared by ui.point and doc jump syntax) ---------- */

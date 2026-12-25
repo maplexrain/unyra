@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type Dispatch, type RefObject, type SetStateAction } from 'react'
-import type { DocView, LearnStore, LearnTab, TabRef, WebTabMeta } from '../../../learn/types'
+import type { DocView, LearnStore, TabRef, WebTabMeta } from '../../../learn/types'
 import {
   PUBLIC_OWNER,
   activateIn,
@@ -7,7 +7,6 @@ import {
   claimTab,
   ensureGoalAgentTeamTab,
   findTab,
-  focusedGroup,
   focusedTab,
   groupIdOfTab,
   goalToFollow,
@@ -50,7 +49,7 @@ import { getNodesByKind } from '../../../learn/v4/selectors'
 import { goalConvByGoal, goalFocusByGoal } from './goalFocus'
 import { tabRefForPath } from '../../../learn/nodeTab'
 import { setVimPageOpener } from '../../../lib/vimPage'
-import { getAgentPane, openAgentPane, setAgentPaneTab } from './agentPane'
+import { getAgentPane, openAgentPane } from './agentPane'
 import { attachGuestKeyBridge } from './guestKeyBridge'
 import { paneOpenTarget } from './paneOpenGuard'
 import { openSettingsTab } from './agentSlotTabs'
@@ -81,21 +80,6 @@ function ownerOfTabId(s: LearnStore, tabId: string, owners: TabOwners): string {
   for (const [owner, ids] of Object.entries(owners)) if (ids.includes(tabId)) return owner
   const tab = findTab(s.docArea, tabId)
   return tab ? refOwner(tab.ref, (nodeId) => nodeById(s, nodeId)?.goalId ?? null) : PUBLIC_OWNER
-}
-
-/**
- * Whether the focus slot is currently on the agent page; returns that one chat
- * tab.
- *
- * When browser.* opens a tab this is the only thing checked: on the chat page →
- * switch the tab bar to the side-pane form and put this tab in it; not on the
- * chat page → land quietly in the tab bar, do not change activation, do not
- * interrupt reading.
- */
-function agentPageTabOf(s: LearnStore): LearnTab | null {
-  const g = focusedGroup(s.docArea)
-  const tab = g?.tabs.find((t) => t.id === g.active) ?? null
-  return tab?.ref.kind === 'agentTeam' ? tab : null
 }
 
 /**
@@ -569,7 +553,7 @@ export function useTabOpening({
       const specificGoal = (ref as { goalId?: string }).goalId || (node ? node.goalId : null) || freeNote?.goalId || null
       const derivedOwner = refOwner(ref, goalOf)
       /*
-       * Settings page, plugin page, **single-agent settings page**, and knowledge
+       * Settings page, plugin page, and knowledge
        * base belong to the public: they are configuration / app pages that follow
        * the person, not any goal — if hung under the current goal, one goal switch
        * makes it disappear from the bar and the user thinks it was closed.
@@ -577,7 +561,6 @@ export function useTabOpening({
       const owner =
         ref.kind === 'settings' ||
         ref.kind === 'pluginPage' ||
-        ref.kind === 'agentProfile' ||
         ref.kind === 'knowledge'
           ? PUBLIC_OWNER
           : specificGoal ||
@@ -858,25 +841,23 @@ export function useTabOpening({
   const openAgentWebTab = useCallback(
     (agentId: string, url: string): { tabId: string; revealed: boolean } => {
       if (!isSafeAgentBrowserScope(agentId)) {
-        throw new Error('智能体作用域 id 不合法，不能开浏览器页签：' + agentId)
+        throw new Error('Invalid agent scope id; cannot open a browser tab: ' + agentId)
       }
       const targetUrl = normalizeWebInput(url)
-      if (!targetUrl) throw new Error('要给出网址：api.browser.open("https://…")')
+      if (!targetUrl) throw new Error('A URL is required: api.browser.open("https://…")')
+      // The agent page no longer hosts a side pane: pages the agent opens are posted into the
+      // conversation as embedded messages (see learn/web/embeddedWebPages), so the tab is created
+      // quietly in the background and never steals the layout or the reading position.
       const s = getLatest()
-      const onAgentPage = Boolean(agentPageTabOf(s))
 
-      // One per scope + one per URL; if already open, reuse (and conveniently put it back in the side pane within the agent page)
+      // One per scope + one per URL; if already open, reuse it
       for (const g of s.docArea.groups) {
         const existing = g.tabs.find(
           (t) => isAgentWebTabOf(t.ref, agentId) && normalizeWebInput(t.ref.url) === targetUrl,
         )
         if (existing) {
           noteAgentWebTab(agentId, existing.id)
-          if (onAgentPage && g.id === s.docArea.focus) {
-            setAgentPaneTab(existing.id)
-            openAgentPane(existing.id)
-          }
-          return { tabId: existing.id, revealed: onAgentPage && g.id === s.docArea.focus }
+          return { tabId: existing.id, revealed: false }
         }
       }
 
@@ -895,13 +876,7 @@ export function useTabOpening({
       const withOwned = withOwners(silent, claimTab(silent.tabOwners, PUBLIC_OWNER, tabId))
       set({ ...s, docArea: withOwned })
       noteAgentWebTab(agentId, tabId)
-
-      // The side pane attaches to the chat page: open the right column first and place this tab there; non-chat pages never touch the layout
-      if (onAgentPage) {
-        setAgentPaneTab(tabId)
-        openAgentPane(tabId)
-      }
-      return { tabId, revealed: onAgentPage }
+      return { tabId, revealed: false }
     },
     [getLatest, set],
   )
@@ -941,7 +916,7 @@ export function useTabOpening({
         try {
           openAgentWebTab(guest.agentId, url)
         } catch (err) {
-          console.warn('[agent-web] 未能接住新页签', err)
+          console.warn('[agent-web] Failed to take over the new tab', err)
         }
         return
       }

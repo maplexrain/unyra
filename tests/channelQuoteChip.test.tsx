@@ -35,11 +35,11 @@ describe('ChannelQuoteChip', () => {
   })
 
   it('用户界面只保留引用条，气泡正文末尾的内部引用块要剪掉', () => {
-    expect(stripChannelQuoteBlock('一张网图，测通道用。\n\n【引用 【用户通道 · Maxwell · 2026-11-27 20:37:47】】\n继续啊？')).toBe(
+    expect(stripChannelQuoteBlock('一张网图，测通道用。\n\n【Quote 【用户通道 · Maxwell · 2026-11-27 20:37:47】】\n继续啊？')).toBe(
       '一张网图，测通道用。',
     )
-    expect(stripChannelQuoteBlock('正文里提到【引用】两个字，但不是块')).toBe('正文里提到【引用】两个字，但不是块')
-    expect(stripChannelQuoteBlock('【引用 【用户通道 · Maxwell · 2026-11-27 20:37:47】】\n只引用')).toBe('')
+    expect(stripChannelQuoteBlock('正文里提到【Quote】两个字，但不是块')).toBe('正文里提到【Quote】两个字，但不是块')
+    expect(stripChannelQuoteBlock('【Quote 【用户通道 · Maxwell · 2026-11-27 20:37:47】】\n只引用')).toBe('')
     expect(stripChannelQuoteBlock('一张网图，测通道用。\n\n【Quote 【群聊 · Maxwell · 2026-12-20 16:45:00】】\n继续啊？')).toBe(
       '一张网图，测通道用。',
     )

@@ -109,7 +109,7 @@ export async function openExternalLink(href: string): Promise<boolean> {
   try {
     return await native().shell.openExternal(href)
   } catch (err) {
-    console.warn('[link] 打开外链失败：', href, err)
+    console.warn('[link] Failed to open external link:', href, err)
     return false
   }
 }

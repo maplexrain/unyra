@@ -26,23 +26,23 @@ describe('SponsorDoc 动态致谢名单与数据拉取', () => {
     expect(isValidSponsorMarkdown('短文本')).toBe(false)
     expect(
       isValidSponsorMarkdown(
-        '# 归一 (unyra) · 特别致谢与赞助者名单\n\n| 赞助者 | 渠道 | 日期 |\n| 瑞宝 | 微信 | 2026-10-27 |',
+        '# Unyra · Acknowledgements and sponsors\n\n| Sponsor | Channel | Date |\n| Ruibao | WeChat | 2026-10-27 |',
       ),
     ).toBe(true)
   })
 
   it('getInitialSponsorsMarkdown 优先返回本地缓存，无缓存时回退至内置兜底', () => {
     const fallback = getInitialSponsorsMarkdown()
-    expect(fallback).toContain('赞助者名单')
+    expect(fallback).toContain('Sponsors')
 
-    const mockCustom = '# 归一 (unyra) · 特别致谢与赞助者名单\n\n新赞助者：测试用户A'
+    const mockCustom = '# Unyra · Acknowledgements and sponsors\n\nNew sponsor: Test User A'
     localStorage.setItem(SPONSORS_CACHE_KEY, mockCustom)
     expect(getInitialSponsorsMarkdown()).toBe(mockCustom)
   })
 
   it('fetchLatestSponsorsMarkdown 成功拉取远程名单并自动写入 localStorage 缓存', async () => {
     const remoteContent =
-      '# 归一 (unyra) · 特别致谢与赞助者名单\n\n| 赞助者 | 渠道 |\n| 远程新赞助者 | 微信 |'
+      '# Unyra · Acknowledgements and sponsors\n\n| Sponsor | Channel |\n| New remote sponsor | WeChat |'
 
     // Simulate the native web.fetch returning success
     const nativeSpy = vi.spyOn(nativeModule, 'native').mockReturnValue({
@@ -65,7 +65,7 @@ describe('SponsorDoc 动态致谢名单与数据拉取', () => {
 
   it('SponsorsDoc 组件渲染、挂载自动同步、手动刷新与导出 Markdown', async () => {
     const remoteContent =
-      '# 归一 (unyra) · 特别致谢与赞助者名单\n\n| 赞助者 | 渠道 |\n| 用户小明 | 微信 |'
+      '# Unyra · Acknowledgements and sponsors\n\n| Sponsor | Channel |\n| User Xiao Ming | WeChat |'
 
     vi.spyOn(nativeModule, 'native').mockReturnValue({
       web: {
@@ -90,7 +90,7 @@ describe('SponsorDoc 动态致谢名单与数据拉取', () => {
 
     // 1. Verify the title and rendered Markdown HTML contain the fetched sponsors
     expect(container.textContent).toContain('赞助者名单与特别鸣谢')
-    expect(container.textContent).toContain('用户小明')
+    expect(container.textContent).toContain('User Xiao Ming')
 
     // 2. Find the refresh and export buttons
     const buttons = Array.from(container.querySelectorAll('button'))
@@ -121,18 +121,18 @@ describe('SponsorDoc 动态致谢名单与数据拉取', () => {
 
   it('parseSponsorsMarkdown 能够正确提取表格中的赞助者、渠道与日期并去除加粗标记', () => {
     const md = `
-# 赞助者名单
+# Sponsors
 
-| 赞助者 | 渠道 | 日期 |
+| Sponsor | Channel | Date |
 | :--- | :--- | :--- |
-| **张三** | 微信赞赏 | 2026-10-01 |
-| 李四 | 支付宝 | 2026-10-05 |
-| **王五** | 微信赞赏 | 2026-11-01 |
+| **Zhang San** | WeChat Appreciation | 2026-10-01 |
+| Li Si | Alipay | 2026-10-05 |
+| **Wang Wu** | WeChat Appreciation | 2026-11-01 |
 `
     const parsed = parseSponsorsMarkdown(md)
     expect(parsed).toHaveLength(3)
-    expect(parsed[0]).toEqual({ name: '张三', channel: '微信赞赏', date: '2026-10-01' })
-    expect(parsed[1]).toEqual({ name: '李四', channel: '支付宝', date: '2026-10-05' })
-    expect(parsed[2]).toEqual({ name: '王五', channel: '微信赞赏', date: '2026-11-01' })
+    expect(parsed[0]).toEqual({ name: 'Zhang San', channel: 'WeChat Appreciation', date: '2026-10-01' })
+    expect(parsed[1]).toEqual({ name: 'Li Si', channel: 'Alipay', date: '2026-10-05' })
+    expect(parsed[2]).toEqual({ name: 'Wang Wu', channel: 'WeChat Appreciation', date: '2026-11-01' })
   })
 })

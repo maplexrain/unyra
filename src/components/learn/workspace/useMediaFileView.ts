@@ -13,6 +13,7 @@
  */
 
 import { useEffect, useMemo, useState } from 'react'
+import { t } from '../../../i18n'
 import type { LearnStore } from '../../../learn/types'
 import type { LessonCourse } from '../../../learn/classroom/types'
 import type { NodeRecord } from '../../../learn/v4/types'
@@ -40,7 +41,7 @@ function useFileText(store: LearnStore, nodeId: string): LoadedText {
 
   useEffect(() => {
     if (!path) {
-      setState({ text: '', path: null, loading: false, error: '这个文件节点没有可读取的本地路径' })
+      setState({ text: '', path: null, loading: false, error: t('This file node has no readable local path') })
       return
     }
     let alive = true
@@ -49,7 +50,7 @@ function useFileText(store: LearnStore, nodeId: string): LoadedText {
       const r = await readLocalFile(path)
       if (!alive) return
       if (!r.ok) {
-        setState({ text: '', path, loading: false, error: r.error || '读取文件失败' })
+        setState({ text: '', path, loading: false, error: r.error || t('Failed to read file') })
         return
       }
       setState({ text: r.content, path, loading: false })

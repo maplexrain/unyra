@@ -76,7 +76,7 @@ describe('node 通道契约', () => {
       data: { teaching: '<Notice type="warn">裸标签</Notice>\n\n公式 \\(x\\)' },
     })
     expect(created.ok).toBe(true)
-    expect(created.warnings.join('\n')).toContain('没有包在 ```component 围栏里')
+    expect(created.warnings.join('\n')).toContain('is not wrapped in a ```component fence')
     expect(created.diagnostics).toEqual(created.warnings)
   })
 

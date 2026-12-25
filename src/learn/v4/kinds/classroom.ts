@@ -26,7 +26,7 @@ function toData(raw: unknown, prev: ClassroomData | null): ClassroomData {
 
 export const classroomKind: NodeKindSpec<'classroom'> = {
   kind: 'classroom',
-  label: '课堂',
+  label: 'Classroom',
 
   createData(input) {
     const data = toData(input, null)
@@ -76,10 +76,10 @@ export const classroomKind: NodeKindSpec<'classroom'> = {
     present(node) {
       const scenes = node.data.course?.scenes.length ?? 0
       return {
-        title: node.title || t('课堂'),
+        title: node.title || t('Classroom'),
         subtitle: scenes
-          ? t('{0} 个画面 · 视频课堂', scenes)
-          : t('课件为空 · 待生成'),
+          ? t('{0} scenes · Video classroom', scenes)
+          : t('No scenes yet · Ready to generate'),
         blank: scenes === 0,
       }
     },

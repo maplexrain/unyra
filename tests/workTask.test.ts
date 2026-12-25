@@ -76,7 +76,7 @@ function scriptedStream(routes: Array<{ match: string; hops: Hop[] }>) {
   return { requests, stream }
 }
 
-function makeManager(stream: WorkManagerDeps['stream']) {
+function makeManager(stream: WorkManagerDeps['stream'], taskWakeGapMs = 0) {
   let works: WorkSession[] = []
   const deliveries: string[] = []
   const manager = createWorkManager({
@@ -93,6 +93,8 @@ function makeManager(stream: WorkManagerDeps['stream']) {
     stream,
     onEvent: () => {},
     onRunEnd: () => {},
+    // Wakes are throttled in production; these cases drive the counter, so keep every wake immediate by default.
+    taskWakeGapMs,
   })
   manager.setTurn({ sandbox: taskSandbox(), provider, model: 'test-model', contextWindow: 100_000 })
   return { manager, works: () => works, deliveries }
@@ -322,6 +324,36 @@ describe('未提交 task 强制唤醒', () => {
     expect(works()[0]?.task?.forceWakes).toBe(5)
     expect(works()[0]?.status).toBe('error')
     expect(deliveries.some((text) => text.includes('forced wake-ups'))).toBe(true)
+  })
+
+  it('两次唤醒之间留出间隔，不在同一次收口后连续烧 turn', async () => {
+    const { requests, stream } = scriptedStream([
+      {
+        match: '开始任务',
+        hops: [
+          {
+            content: '',
+            toolCalls: [
+              { id: 't1', name: 'execute', arguments: JSON.stringify({ description: '建任务', body: 'TASK_CREATE' }) },
+            ],
+          },
+          { content: '还没做完' },
+        ],
+      },
+      { match: 'forced wake-up', hops: [{ content: '还没做完' }] },
+    ])
+    // 60s gap: the first wake is immediate (no previous wake), the second one has to wait.
+    const { manager, works } = makeManager(stream, 60_000)
+    const created = manager.api.create({ name: '节流' }) as { id?: string }
+    await manager.api.send({ id: created.id!, text: '开始任务' })
+    await new Promise((r) => setTimeout(r, 150))
+    await tick()
+    expect(works()[0]?.task?.forceWakes).toBe(1)
+    expect(works()[0]?.task?.lastWakeAt).toBeTypeOf('number')
+    // The reminder is queued for later, not appended again now: no extra request, no abnormal close.
+    expect(requests).toHaveLength(3)
+    expect(works()[0]?.status).not.toBe('error')
+    manager.abortAll()
   })
 })
 

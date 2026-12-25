@@ -236,8 +236,6 @@ const NO_FLOAT_KINDS: ReadonlySet<TabRef['kind']> = new Set<TabRef['kind']>([
   'usage',
   'schedule',
   'mind',
-  // Single-agent settings page: it brings its own header and seven tabs; nothing for the strip to attach to
-  'agentProfile',
   'outline',
   // New-file page: that strip would cover the "Save…" button on the right of the header (reported by a user)
   'draft',

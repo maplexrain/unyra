@@ -105,7 +105,7 @@ function inlineParts(layer: PromptFileLayer, prompts: AgentPrompt[]): FilePart[]
     .filter((prompt) => (prompt.layer ?? 'role') === layer && prompt.content.trim())
     .map((prompt) => ({
       id: `inline:${prompt.id}`,
-      name: prompt.name.trim() || '专属提示词',
+      name: prompt.name.trim() || 'Exclusive prompts',
       content: prompt.content,
       inline: true,
     }))

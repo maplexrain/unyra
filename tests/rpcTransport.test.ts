@@ -130,11 +130,11 @@ describe('Electron main RPC dispatcher', () => {
     })
     await expect(invoke({}, { method: 'nope', params: [] })).resolves.toEqual({
       ok: false,
-      error: '未知 RPC 方法: nope',
+      error: 'Unknown RPC method: nope',
     })
     await expect(invoke({}, { method: 'x', params: null })).resolves.toEqual({
       ok: false,
-      error: '无效的 RPC 请求格式',
+      error: 'Invalid RPC request format',
     })
   })
 })
@@ -144,6 +144,6 @@ describe('server RPC registry', () => {
     const { registerServerRpc, dispatchServerRpc } = await import('../server/rpc/registry')
     registerServerRpc('test:server-add', (a: number, b: number) => a + b)
     await expect(dispatchServerRpc('test:server-add', [2, 3])).resolves.toBe(5)
-    await expect(dispatchServerRpc('test:missing', [])).rejects.toThrow('未知 RPC 方法')
+    await expect(dispatchServerRpc('test:missing', [])).rejects.toThrow('Unknown RPC method')
   })
 })

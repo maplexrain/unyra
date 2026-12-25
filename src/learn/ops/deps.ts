@@ -124,6 +124,18 @@ export interface AgentOpsDeps {
 export interface UserInfoIo {
   read: () => UserProfile | null
   update: (patch: Partial<UserProfile>) => Promise<UserProfile | null>
+  /**
+   * Read an agent-given avatar source (local absolute path or an @-alias under the data root) back
+   * as a data URL; null when the source does not exist or cannot be read. Optional: absent means
+   * setAvatar cannot run in this environment.
+   */
+  readAvatarSource?: (ref: string) => Promise<string | null>
+  /**
+   * Persist already-validated avatar bytes under the current user's assets/ dir as a new
+   * avatar-<timestamp>.<ext> file; returns the `asset:` URL + file name, null when there is no
+   * current user or the write failed.
+   */
+  saveAvatar?: (input: { bytes: Uint8Array; mime: string; ext: string }) => Promise<{ url: string; name: string } | null>
 }
 
 /**

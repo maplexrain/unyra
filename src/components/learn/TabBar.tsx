@@ -462,10 +462,10 @@ export default function TabBar({
       {tabs.length >= 25 && (
         <div
           className="flex items-center gap-1.5 px-2 py-0.5 mr-2 rounded-full text-[10.5px] font-medium bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20 select-none shrink-0"
-          title={t('当前打开了 {0} 个标签页。为了流畅体验，后台冷标签已自动休眠，点击即可唤醒', tabs.length)}
+          title={t('{0} tabs open. Background tabs are automatically suspended for performance; click to wake.', tabs.length)}
         >
           <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse" />
-          <span>{tabs.length} {t('标签 (休眠保活)')}</span>
+          <span>{tabs.length} {t('Tabs (sleep keep-alive)')}</span>
         </div>
       )}
 

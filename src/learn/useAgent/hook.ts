@@ -37,6 +37,7 @@ import { setEffortContextProbe } from '../effortGuard'
 import type { LearnStore } from '../types'
 import { conversationById, nodeById } from '../v4/view'
 import type { BrowserDeps } from '../web/browserOps'
+import { grantPendingControls, releaseIntervention } from '../web/browserControl'
 import { TURN_FLUSH_MS, upsertAssistantInFlight } from '../agent/inflight'
 import { savePendingToTemp } from '../agent/tempFiles'
 import type { AgentRunTarget, AgentUiDeps } from '../agent/sandboxOps'
@@ -509,7 +510,7 @@ export function useAgent(opts: {
         // runAgent emits an event. Persist a visible outcome and still settle inflight.
         if (!ctrl.signal.aborted) {
           const detail = err instanceof Error ? err.message : String(err)
-          parts.push({ type: 'notice', level: 'warn', text: t('本轮没有完成：{0}', detail) })
+          parts.push({ type: 'notice', level: 'warn', text: t('This turn did not complete: {0}', detail) })
         }
       } finally {
         // Remove only our own abort controller: under concurrency a later-started turn may have already swapped this slot
@@ -610,6 +611,12 @@ export function useAgent(opts: {
        * "image-only" — the gate only blocks the "nothing at all" entry.
        */
       if (!text.trim() && !(pending?.length || files?.length || known?.images?.length || known?.files?.length)) return
+      /*
+       * A message from the person ends any browser intervention: control goes back to the agent and a
+       * handoff still waiting is settled as cancelled with a note saying they typed instead. Hidden
+       * turns (schedule / silent report) never do this — only a real user message does.
+       */
+      if (!hidden) releaseIntervention(target.conversationId)
       if (!hasApiKey(loadAiSettings())) {
         if (!hidden) onNeedKeyRef.current()
         return
@@ -702,7 +709,15 @@ export function useAgent(opts: {
   useEffect(() => {
     const prev = prevRunningRef.current
     for (const id of Object.keys(prev)) {
-      if (prev[id] && !running[id]) flushChannelInbox(id)
+      if (prev[id] && !running[id]) {
+        flushChannelInbox(id)
+        /*
+         * The turn just closed: anyone who asked for the browser during it gets the page now. This is
+         * the "never cut a streaming response" rule for a voluntary takeover — the request is held
+         * until the hop is over, then granted.
+         */
+        grantPendingControls(id)
+      }
     }
     prevRunningRef.current = running
   }, [running])
@@ -759,7 +774,7 @@ export function useAgent(opts: {
           undefined,
           undefined,
           undefined,
-          req.mark ?? '定时启动',
+          req.mark ?? 'Scheduled start',
         )
         return true
       },

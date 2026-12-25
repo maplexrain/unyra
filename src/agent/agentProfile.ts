@@ -142,29 +142,29 @@ export interface AgentProfile {
  * is the built-in role's existing default image; the icon set is the alternative in settings.
  */
 export const AGENT_AVATARS: ReadonlyArray<{ id: string; label: string }> = [
-  { id: 'turtle-tutor', label: '导师龟' },
-  { id: 'turtle-dispatcher', label: '助理龟' },
-  { id: 'turtle-examiner', label: '做题龟' },
-  { id: 'turtle-designer', label: '设计龟' },
-  { id: 'chat', label: '对话气泡' },
-  { id: 'grad', label: '导师帽' },
-  { id: 'bot', label: '机器人' },
-  { id: 'book', label: '书本' },
-  { id: 'flask', label: '实验瓶' },
-  { id: 'compass', label: '指南针' },
-  { id: 'spark', label: '灵感' },
-  { id: 'brain', label: '思维' },
-  { id: 'wrench', label: '扳手' },
-  { id: 'palette', label: '调色盘' },
-  { id: 'route', label: '路线' },
+  { id: 'turtle-tutor', label: 'TutorTurtle' },
+  { id: 'turtle-dispatcher', label: 'AssistantTurtle' },
+  { id: 'turtle-examiner', label: 'QuizTurtle' },
+  { id: 'turtle-designer', label: 'DesignTurtle' },
+  { id: 'chat', label: 'Speech bubble' },
+  { id: 'grad', label: 'Tutor cap' },
+  { id: 'bot', label: 'Robot' },
+  { id: 'book', label: 'Book' },
+  { id: 'flask', label: 'Flask' },
+  { id: 'compass', label: 'Compass' },
+  { id: 'spark', label: 'Inspiration' },
+  { id: 'brain', label: 'Thought' },
+  { id: 'wrench', label: 'Wrench' },
+  { id: 'palette', label: 'Palette' },
+  { id: 'route', label: 'Route' },
 ]
 
 /** Default display name (the default address for each built-in role) */
 export const DEFAULT_AGENT_NAME: Record<AgentProfileId, string> = {
-  tutor: '导师龟',
-  dispatcher: '助理龟',
-  examiner: '做题龟',
-  designer: '设计龟',
+  tutor: 'TutorTurtle',
+  dispatcher: 'AssistantTurtle',
+  examiner: 'QuizTurtle',
+  designer: 'DesignTurtle',
 }
 export const DEFAULT_AGENT_AVATAR: Record<AgentProfileId, string> = {
   tutor: 'turtle-tutor',

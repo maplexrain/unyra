@@ -1,6 +1,7 @@
 import { streamChatWith } from '../../ai/client'
 import { hasApiKey, loadAiSettings, resolveGlobal } from '../../ai/settings'
 import type { ChatMessage } from '../../ai/types'
+import { t } from '../../i18n'
 
 export interface StreamAiqaAnswerOptions {
   systemPrompt: string
@@ -17,7 +18,7 @@ export interface StreamAiqaAnswerOptions {
 export async function streamAiqaAnswer(opts: StreamAiqaAnswerOptions): Promise<string> {
   const settings = loadAiSettings()
   if (!hasApiKey(settings)) {
-    throw new Error('尚未配置 API Key，请在「设置 - 模型」中配置')
+    throw new Error(t('No API key configured; add one in Settings - Models.'))
   }
 
   const { provider, model, effort } = resolveGlobal(settings)

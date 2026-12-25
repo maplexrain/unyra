@@ -20,10 +20,10 @@ window.__agentToMarkdown = function(target, opts = {}) {
         root = document.querySelector('article') || document.querySelector('main') || document.querySelector('[role="main"]') || document.body;
       }
       if (!root) {
-        return { ok: false, error: '未找到可转换的 DOM 元素' };
+        return { ok: false, error: 'No convertible DOM element found' };
       }
 
-      // A1: 转换前主动触发图片懒加载提升与 loading=eager
+      // A1: Proactively trigger image lazy loading and set loading=eager before conversion
       try {
         const imgs = root.querySelectorAll('img');
         for (const img of imgs) {
@@ -201,7 +201,7 @@ window.__agentToMarkdown = function(target, opts = {}) {
                            '';
             const src = resolveUrl(rawSrc);
 
-            // A2: 对「行内代码/公式被渲染成图片」的启发式处理
+            // A2: Heuristic handling for inline code/formulas rendered as images
             if (alt && (/mathjax|tex\b|\bformula\b|latex|equation/i.test(src) || el.classList.contains('math') || el.classList.contains('tex'))) {
               const isCode = /^[a-zA-Z_$][a-zA-Z0-9_$]*\(.*\)$/.test(alt) || /^[a-zA-Z0-9_$.-]+$/.test(alt);
               if (isCode) {
@@ -251,7 +251,7 @@ window.__agentToMarkdown = function(target, opts = {}) {
           }
 
           default: {
-            // 支持双图卡片或包含 background-image 的图片容器（如 .opus-para-pic）
+            // Supports two-image cards or image containers with background-image (e.g. .opus-para-pic)
             if (el.classList && el.classList.contains('opus-para-pic') && !el.querySelector('img')) {
               const bg = el.style && el.style.backgroundImage ? el.style.backgroundImage : '';
               const bgMatch = bg.match(/url\(['"]?(.*?)['"]?\)/);

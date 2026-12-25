@@ -38,7 +38,7 @@ export async function autoMigrateIfNeeded(
 
     // The user explicitly disabled auto-migration
     if (meta?.autoMigrate === false) {
-      logger(`用户已配置关闭自动迁移 (autoMigrate=false)，保持当前数据序号 #${currentStep}`)
+      logger(`User disabled auto-migration (autoMigrate=false); keeping current schema step #${currentStep}`)
       return { migrated: false, fromStep: currentStep, toStep: currentStep }
     }
 
@@ -52,8 +52,7 @@ export async function autoMigrateIfNeeded(
      */
     if (plan.dataAhead) {
       logger(
-        `[注意] 数据序号 (#${currentStep}) 比当前代码 (#${targetStep}) 还新：` +
-          `可能是装回了旧版本，或本机跑过尚未发布的迁移。不会自动处理，请确认数据形状。`,
+        `[Note] Schema step (#${currentStep}) is newer than this build (#${targetStep}): possibly downgraded to an older version, or this machine ran an unpublished migration. Not handled automatically; please verify the data shape.`,
       )
       return { migrated: false, fromStep: currentStep, toStep: currentStep }
     }
@@ -63,21 +62,21 @@ export async function autoMigrateIfNeeded(
     }
 
     logger(
-      `检测到数据落后 (第 ${currentStep} 次 → 第 ${targetStep} 次)，正在启动启动期自动链式迁移（共 ${plan.scripts.length} 个阶段）…`,
+      `Data is behind (step ${currentStep} → step ${targetStep}); starting startup chained auto-migration (${plan.scripts.length} stage(s))…`,
     )
 
     const res = await runChain(uid, plan.scripts, undefined, logger)
 
     if (res.ok) {
-      logger(`自动链式迁移成功完成，数据已对齐至第 ${targetStep} 次。`)
+      logger(`Chained auto-migration completed; data aligned to step ${targetStep}.`)
       return { migrated: true, fromStep: currentStep, toStep: targetStep }
     }
 
-    logger(`自动迁移执行遇到异常中断：${res.error}`)
+    logger(`Auto-migration aborted with an error: ${res.error}`)
     return { migrated: false, fromStep: currentStep, toStep: currentStep, error: res.error }
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err)
-    logger(`自动迁移探测失败：${msg}`)
+    logger(`Auto-migration probe failed: ${msg}`)
     return { migrated: false, error: msg }
   }
 }

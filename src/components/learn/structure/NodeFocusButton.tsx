@@ -22,9 +22,9 @@ export const NodeFocusButton = memo(function NodeFocusButton({
     <button
       type="button"
       data-node-focus={active ? 'true' : 'false'}
-      aria-label={t('聚焦这张节点的上下游')}
+      aria-label={t('Focus upstream and downstream of this node')}
       aria-pressed={active}
-      title={t('聚焦上下游：只保留这张节点及其上游、下游；点空白退出')}
+      title={t('Focus flow: keep only this node with its upstream and downstream; click empty space to exit')}
       className={`topo-node-focus ${active ? 'is-active' : ''}`}
       onPointerDown={(event) => event.stopPropagation()}
       onClick={(event) => {

@@ -82,7 +82,7 @@ export async function gzipDecompress(bytes: Uint8Array): Promise<Uint8Array> {
 export function sanitizeGoalForExport(store: LearnStore, goalId: string): UnrGoalPackage {
   const goal = store.goals.find((g) => g.id === goalId)
   if (!goal) {
-    throw new Error(`目标不存在: ${goalId}`)
+    throw new Error(`Goal not found: ${goalId}`)
   }
 
   // 1. Purify all knowledge nodes under this goal
@@ -243,16 +243,16 @@ export async function exportGoalToUnr(store: LearnStore, goalId: string): Promis
 /** Parse and decompress .unr binary file bytes; strictly validate the header magic and version */
 export async function parseUnrPackage(bytes: Uint8Array): Promise<UnrGoalPackage> {
   if (bytes.length < 5) {
-    throw new Error('不是有效的归一目标包 (.unr) 文件：文件损坏或过短')
+    throw new Error('Not a valid Unyra goal package (.unr) file: corrupted or too short')
   }
   for (let i = 0; i < 4; i++) {
     if (bytes[i] !== UNR_MAGIC[i]) {
-      throw new Error('不是有效的归一目标包 (.unr) 文件：文件头标识不匹配')
+      throw new Error('Not a valid Unyra goal package (.unr) file: file header signature does not match')
     }
   }
   const version = bytes[4]
   if (version !== UNR_VERSION) {
-    throw new Error(`不支持的目标包格式版本: v${version}`)
+    throw new Error(`Unsupported goal package format version: v${version}`)
   }
 
   const compressed = bytes.subarray(5)
@@ -261,10 +261,10 @@ export async function parseUnrPackage(bytes: Uint8Array): Promise<UnrGoalPackage
   const data = JSON.parse(jsonStr) as UnrGoalPackage
 
   if (!data || data.format !== 'unyra-goal' || !data.goal || typeof data.goal.id !== 'string') {
-    throw new Error('目标包损坏或缺少必要的根目标数据')
+    throw new Error('Package corrupted or missing required root goal data')
   }
   if (!Array.isArray(data.nodes) || !Array.isArray(data.edges)) {
-    throw new Error('目标包损坏：节点或边数据不是合法列表')
+    throw new Error('Package corrupted: node or edge data is not a valid list')
   }
 
   // Strictly ensure imported exam answer records are empty, avoiding externally constructed illegal data
@@ -279,14 +279,14 @@ export async function parseUnrPackage(bytes: Uint8Array): Promise<UnrGoalPackage
 
 /** Generate a unique non-colliding goal title */
 export function uniqueGoalTitle(store: LearnStore, base: string): string {
-  const trimmed = base.trim() || '学习目标'
+  const trimmed = base.trim() || 'Learning goal'
   const existing = new Set(store.goals.map((g) => g.title?.trim()).filter(Boolean))
   if (!existing.has(trimmed)) return trimmed
   let counter = 1
-  let candidate = `${trimmed} (导入)`
+  let candidate = `${trimmed} (Imported)`
   while (existing.has(candidate)) {
     counter++
-    candidate = `${trimmed} (导入 ${counter})`
+    candidate = `${trimmed} (Imported ${counter})`
   }
   return candidate
 }
@@ -331,7 +331,7 @@ export function importGoalFromPackage(
   const now = Date.now()
   const newGoal: LearningGoal = {
     id: newGoalId,
-    title: uniqueGoalTitle(store, pkg.goal.title || '学习目标'),
+    title: uniqueGoalTitle(store, pkg.goal.title || 'Learning goal'),
     rootNodeId: pkg.goal.rootNodeId ? newId(pkg.goal.rootNodeId) : null,
     question: pkg.goal.question ?? '',
     createdAt: now,
@@ -444,7 +444,7 @@ export async function saveUnrFile(
       const res = await native().saveBinary({
         suggestedName: safeName,
         data: bytes,
-        title: '导出目标',
+        title: 'Export goal',
         filters: [{ name: 'Unyra Goal Package (*.unr)', extensions: ['unr'] }],
       })
       return res
@@ -466,7 +466,7 @@ export async function saveUnrFile(
     URL.revokeObjectURL(url)
     return { ok: true }
   } catch (err) {
-    return { ok: false, error: err instanceof Error ? err.message : '下载失败' }
+    return { ok: false, error: err instanceof Error ? err.message : 'Download failed' }
   }
 }
 

@@ -13,10 +13,10 @@ export default function UsageLine({ usage }: { usage?: MessageUsage }) {
   if (!usage || !usage.totalTokens) return null
   const hit = hitRateOf(usage)
   return (
-    <span className="select-none text-[10.5px] text-ink-faint" title={usage.estimated ? t('服务端未返回用量，这里是按字数估算的') : undefined}>
+    <span className="select-none text-[10.5px] text-ink-faint" title={usage.estimated ? t('The server returned no usage; estimated from character counts') : undefined}>
       {`↑${formatTokens(usage.contextTokens)} ↓${formatTokens(usage.outputTokens)}`}
-      {hit !== null && t(' · 缓存 {0}', formatPercent(hit))}
-      {usage.estimated && t(' · 估算')}
+      {hit !== null && t(' · cache {0}', formatPercent(hit))}
+      {usage.estimated && t(' · estimated')}
     </span>
   )
 }

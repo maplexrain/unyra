@@ -349,9 +349,9 @@ export default function WebPage({
       const d = e as unknown as { errorCode?: number; errorDescription?: string; isMainFrame?: boolean }
       // -3 means 'interrupted' (address changed, loading stopped); a sub-frame load failure need not bother.
       if (d.errorCode === -3 || d.isMainFrame === false) return
-      onMeta(id, { loading: false, error: d.errorDescription || t('无法打开这个地址') })
+      onMeta(id, { loading: false, error: d.errorDescription || t('This page could not be loaded') })
     }
-    const onGone = (): void => onMeta(id, { loading: false, error: t('这个页面崩溃了') })
+    const onGone = (): void => onMeta(id, { loading: false, error: t('This page crashed') })
     /*
      * After the guest attaches, register the WebContents id in the agent-tab table: when the main
      * process pushes target=_blank it brings back only wcId; the render layer recognizes 'which
@@ -512,7 +512,7 @@ export default function WebPage({
                 onClick={() => wvRef.current?.reload()}
                 className="rounded-md border border-line px-3 py-1 text-[12px] text-ink transition hover:bg-line/50"
               >
-                {t('重试')}
+                {t('Retry')}
               </button>
             </div>
           ))}

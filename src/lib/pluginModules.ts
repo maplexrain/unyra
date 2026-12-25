@@ -53,17 +53,17 @@ export function runPluginModules({ pluginId, entry, files, requireExternal }: Ru
   const sources = new Map<string, string>()
   for (const file of files) {
     const path = normalizePath(file.path)
-    if (!path || path.startsWith('../')) throw new Error(t('插件模块路径不合法：{0}', file.path))
-    if (sources.has(path)) throw new Error(t('插件模块路径重复：{0}', path))
+    if (!path || path.startsWith('../')) throw new Error(t('Invalid plugin module path: {0}', file.path))
+    if (sources.has(path)) throw new Error(t('Duplicate plugin module path: {0}', path))
     sources.set(path, file.content)
   }
   const entryPath = normalizePath(entry)
-  if (!sources.has(entryPath)) throw new Error(t('插件入口不在源码里：{0}', entry))
+  if (!sources.has(entryPath)) throw new Error(t('Plugin entry is missing from its sources: {0}', entry))
   const cache = new Map<string, Record<string, unknown>>()
 
   const resolve = (from: string, id: string): string => {
     const base = normalizePath(from.includes('/') ? from.slice(0, from.lastIndexOf('/')) + '/' + id : id)
-    if (!base || base.startsWith('../')) throw new Error(t('插件模块不能离开插件目录：{0}', id))
+    if (!base || base.startsWith('../')) throw new Error(t('Plugin modules cannot leave the plugin folder: {0}', id))
     const candidates: string[] = [base]
     if (REPLACE_EXT.test(base)) {
       for (const ext of MODULE_EXT) candidates.push(base.replace(REPLACE_EXT, '.' + ext))
@@ -71,7 +71,7 @@ export function runPluginModules({ pluginId, entry, files, requireExternal }: Ru
     for (const ext of MODULE_EXT) candidates.push(base + '.' + ext)
     for (const ext of MODULE_EXT) candidates.push(base + '/index.' + ext)
     const hit = candidates.find((p) => sources.has(p))
-    if (!hit) throw new Error(t('插件模块找不到「{0}」（从 {1} 引入）', id, from))
+    if (!hit) throw new Error(t('Plugin module "{0}" not found (imported from {1})', id, from))
     return hit
   }
 
@@ -79,7 +79,7 @@ export function runPluginModules({ pluginId, entry, files, requireExternal }: Ru
     const cached = cache.get(path)
     if (cached) return cached
     const source = sources.get(path)
-    if (source === undefined) throw new Error(t('插件模块不在源码里：{0}', path))
+    if (source === undefined) throw new Error(t('Plugin module is missing from its sources: {0}', path))
     const module: { exports: Record<string, unknown> } = { exports: {} }
     cache.set(path, module.exports)
 
@@ -91,7 +91,7 @@ export function runPluginModules({ pluginId, entry, files, requireExternal }: Ru
         return module.exports
       } catch (err) {
         cache.delete(path)
-        throw new Error(t('插件 JSON 模块「{0}」解析失败：{1}', path, err instanceof Error ? err.message : String(err)))
+        throw new Error(t('Could not parse plugin JSON module "{0}": {1}', path, err instanceof Error ? err.message : String(err)))
       }
     }
 
@@ -105,7 +105,7 @@ export function runPluginModules({ pluginId, entry, files, requireExternal }: Ru
       }).code
     } catch (err) {
       cache.delete(path)
-      throw new Error(t('插件模块「{0}」编译失败：{1}', path, err instanceof Error ? err.message : String(err)))
+      throw new Error(t('Could not compile plugin module "{0}": {1}', path, err instanceof Error ? err.message : String(err)))
     }
 
     const req = (id: string): unknown => {
@@ -114,7 +114,7 @@ export function runPluginModules({ pluginId, entry, files, requireExternal }: Ru
           return requireExternal(id)
         } catch (err) {
           throw new Error(
-            t('插件模块「{0}」引入「{1}」失败：{2}', path, id, err instanceof Error ? err.message : String(err)),
+            t('Plugin module "{0}" could not import "{1}": {2}', path, id, err instanceof Error ? err.message : String(err)),
           )
         }
       }
@@ -133,8 +133,8 @@ export function runPluginModules({ pluginId, entry, files, requireExternal }: Ru
       fn(req, module, module.exports, React)
     } catch (err) {
       cache.delete(path)
-      if (err instanceof Error && err.message.startsWith('插件模块')) throw err
-      throw new Error(t('插件模块「{0}」执行失败：{1}', path, err instanceof Error ? err.message : String(err)))
+      if (err instanceof Error && err.message.startsWith('Plugin module')) throw err
+      throw new Error(t('Plugin module "{0}" failed to run: {1}', path, err instanceof Error ? err.message : String(err)))
     }
     cache.set(path, module.exports)
     return module.exports

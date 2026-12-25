@@ -66,19 +66,19 @@ export const PdfFindBar = memo(function PdfFindBar({
               onClose()
             }
           }}
-          placeholder={t('在本文档中查找')}
+          placeholder={t('Find in document')}
           className="h-6 min-w-0 flex-1 bg-transparent text-[12px] text-ink outline-none placeholder:text-ink-faint"
         />
         {query.trim() ? (
           <span className="shrink-0 tabular-nums text-[10.5px] text-ink-faint">
-            {total > 0 ? t('{0} / {1}', index || 1, total) : running ? t('查找中') : t('无结果')}
+            {total > 0 ? t('{0} / {1}', index || 1, total) : running ? t('Searching') : t('No results')}
           </span>
         ) : null}
         <button
           type="button"
           onClick={onPrev}
           disabled={total <= 0}
-          title={t('上一处 (Shift+Enter)')}
+          title={t('Previous (Shift+Enter)')}
           className="flex h-6 w-6 shrink-0 items-center justify-center text-ink-soft transition hover:text-ink disabled:opacity-35"
         >
           <ChevronUp size={13} />
@@ -87,7 +87,7 @@ export const PdfFindBar = memo(function PdfFindBar({
           type="button"
           onClick={onNext}
           disabled={total <= 0}
-          title={t('下一处 (Enter)')}
+          title={t('Next (Enter)')}
           className="flex h-6 w-6 shrink-0 items-center justify-center text-ink-soft transition hover:text-ink disabled:opacity-35"
         >
           <ChevronDown size={13} />
@@ -95,7 +95,7 @@ export const PdfFindBar = memo(function PdfFindBar({
         <button
           type="button"
           onClick={onClose}
-          title={t('关闭查找 (Esc)')}
+          title={t('Close find (Esc)')}
           className="flex h-6 w-6 shrink-0 items-center justify-center text-ink-faint transition hover:text-ink"
         >
           <X size={13} />
@@ -103,7 +103,7 @@ export const PdfFindBar = memo(function PdfFindBar({
       </div>
       {running && numPages > 0 ? (
         <span className="tabular-nums text-[10px] text-ink-faint">
-          {t('扫描 {0} / {1} 页', scanned, numPages)}
+          {t('Scanning page {0} / {1}', scanned, numPages)}
         </span>
       ) : null}
     </div>

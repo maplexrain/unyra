@@ -5,12 +5,19 @@
  * topic changes, and setting-change bubbles cut the current group. Setting bubbles are
  * configuration receipts, not conversation cards, so they always stand alone. Ask forms are
  * messages of the same agent and do not split the group.
+ *
+ * The agent-settings message stands alone for the same reason and a stronger one: it is a window
+ * (a full settings page several hundred pixels tall), so stacking it into a deck would shrink it to
+ * a title card and hide the thing the person just asked for.
  */
 export interface StackMessageLike {
   id: string
   from: { kind: string; id: string }
   ask?: unknown
   setting?: unknown
+  agentSettings?: unknown
+  /** A web page the agent opened: a browser canvas, never a title card in a deck */
+  web?: unknown
 }
 
 export interface SingleMessageGroup<T> {
@@ -48,7 +55,7 @@ export function groupAgentMessages<T extends StackMessageLike>(messages: T[]): M
 
   for (const message of messages) {
     const agentId = stackAgentIdOf(message)
-    if (!agentId || message.setting) {
+    if (!agentId || message.setting || message.agentSettings || message.web) {
       flush()
       out.push({ kind: 'single', message })
       continue

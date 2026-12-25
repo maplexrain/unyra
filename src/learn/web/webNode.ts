@@ -46,7 +46,7 @@ export function makeWebNode(store: LearnStore, { tab, title, now }: WebNodeReque
    */
   const stored = store.docArea.groups.flatMap((g) => g.tabs).find((t) => t.id === tab.id)
   const ref = stored?.ref.kind === 'web' ? stored.ref : tab.ref
-  if (!ref.url.trim()) return { ok: false, error: '这个页签还没有打开网页' }
+  if (!ref.url.trim()) return { ok: false, error: 'This tab has no web page open yet' }
 
   // A card already exists: reuse it directly (attach the tab; later, once loading succeeds, this card's cache refreshes)
   const boundId = ref.fileNodeId ?? ref.cacheNodeId
@@ -62,9 +62,9 @@ export function makeWebNode(store: LearnStore, { tab, title, now }: WebNodeReque
   }
 
   const goalId = ref.goalId ?? store.activeGoalId
-  if (!goalId) return { ok: false, error: '先建一个学习目标，才有节点宇宙可看' }
+  if (!goalId) return { ok: false, error: 'Create a study goal first to get a node space to view' }
   const goal = store.goals.find((g) => g.id === goalId)
-  if (!goal) return { ok: false, error: '这个页签所属的目标已经不在了' }
+  if (!goal) return { ok: false, error: 'The goal this tab belongs to no longer exists' }
 
   const input = {
     kind: 'web' as const,

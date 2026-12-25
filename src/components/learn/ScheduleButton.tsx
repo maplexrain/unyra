@@ -71,10 +71,10 @@ export default function ScheduleButton({
         type="button"
         title={
           ringing
-            ? t('日程提醒：{0}', ringing.title)
+            ? t('Schedule reminder: {0}', ringing.title)
             : pending.length
-              ? t('今天还有 {0} 项日程（悬停查看）', pending.length)
-              : t('日程：悬停查看今天，点开安排')
+              ? t('{0} schedule items left today (hover to view)', pending.length)
+              : t('Schedule: hover to see today, click to plan')
         }
         {...buttonProps}
         aria-expanded={open || !!ringing}
@@ -107,7 +107,7 @@ export default function ScheduleButton({
             </span>
           )}
         </span>
-        <span className="shrink-0 text-[12px]">{t('日程')}</span>
+        <span className="shrink-0 text-[12px]">{t('Schedule')}</span>
       </button>
 
       {/* ---------- Hover tip: today's list ---------- */}
@@ -121,10 +121,10 @@ export default function ScheduleButton({
                 <span className="flex h-5 w-5 items-center justify-center rounded-md bg-seal/10 text-seal">
                   <CalendarClock size={12} />
                 </span>
-                <span className="text-[13px] font-semibold text-ink-strong">{t('今日日程')}</span>
+                <span className="text-[13px] font-semibold text-ink-strong">{t('Today\'s schedule')}</span>
               </div>
               <span className="rounded-full bg-line/50 px-2 py-0.5 text-[10.5px] font-medium text-ink-faint">
-                {today.length ? t('待办 {0} · 共 {1}', pending.length, today.length) : t('空')}
+                {today.length ? t('{0} to do · {1} total', pending.length, today.length) : t('Empty')}
               </span>
             </div>
 
@@ -158,7 +158,7 @@ export default function ScheduleButton({
                       {done ? (
                         <Check size={11} className="shrink-0 text-ok" />
                       ) : missed ? (
-                        <span className="shrink-0 text-[9.5px] text-warn-deep">{t('已错过')}</span>
+                        <span className="shrink-0 text-[9.5px] text-warn-deep">{t('Missed')}</span>
                       ) : (
                         <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-seal/70" />
                       )}
@@ -168,7 +168,7 @@ export default function ScheduleButton({
               </ul>
             ) : (
               <p className="mt-2.5 rounded-lg bg-paper/60 px-2.5 py-3 text-center text-[11px] leading-relaxed text-ink-faint">
-                {t('今天还没有安排。把要做的事写下来，到点会提醒你。')}
+                {t('Nothing scheduled today. Write down tasks and you will be reminded on time.')}
               </p>
             )}
 
@@ -178,7 +178,7 @@ export default function ScheduleButton({
                 onClick={onOpen}
                 className="mt-1 flex w-full items-center justify-center gap-0.5 rounded-md py-1 text-[10.5px] text-ink-faint transition hover:text-ink"
               >
-                {t('还有 {0} 项', rest)}
+                {t('{0} more', rest)}
                 <ChevronRight size={10} />
               </button>
             )}
@@ -189,7 +189,7 @@ export default function ScheduleButton({
               className="mt-2.5 flex h-8 w-full items-center justify-center gap-1.5 rounded-lg bg-seal text-[12px] font-medium text-white shadow-sm transition hover:bg-seal-deep active:scale-[0.99]"
             >
               <CalendarPlus size={12} />
-              {t('手动安排日程')}
+              {t('Schedule something')}
             </button>
           </div>
         </div>
@@ -203,7 +203,7 @@ export default function ScheduleButton({
               <span className="flex h-5 w-5 animate-pulse items-center justify-center rounded-md bg-seal/15 text-seal">
                 <BellRing size={12} />
               </span>
-              <span className="text-[12.5px] font-semibold text-seal-deep">{t('日程提醒')}</span>
+              <span className="text-[12.5px] font-semibold text-seal-deep">{t('Schedule reminder')}</span>
               <span className="ml-auto flex items-center gap-1 text-[10.5px] tabular-nums text-ink-faint">
                 <Clock size={10} />
                 {timeTextOf(ringing.startAt)}
@@ -225,11 +225,11 @@ export default function ScheduleButton({
               className="mt-3 flex h-8.5 w-full items-center justify-center gap-1.5 rounded-lg bg-seal text-[12.5px] font-medium text-white shadow-sm transition hover:bg-seal-deep active:scale-[0.99]"
             >
               <Check size={13} />
-              {t('知道了（标记完成）')}
+              {t('Got it (mark done)')}
             </button>
 
             <div className="mt-2.5">
-              <div className="text-[10.5px] text-ink-faint">{t('稍后提醒')}</div>
+              <div className="text-[10.5px] text-ink-faint">{t('Remind me later')}</div>
               <div className="mt-1.5 grid grid-cols-3 gap-1.5">
                 {SCHEDULE_SNOOZE_CHOICES.map((m) => (
                   <button
@@ -238,7 +238,7 @@ export default function ScheduleButton({
                     onClick={() => onSnooze(ringing.id, m)}
                     className="h-7 rounded-lg border border-line/70 bg-paper/60 text-[11px] font-medium text-ink-soft transition hover:border-seal/40 hover:bg-seal/10 hover:text-seal-deep"
                   >
-                    {t('{0} 分钟后', m)}
+                    {t('In {0} min', m)}
                   </button>
                 ))}
               </div>
@@ -249,7 +249,7 @@ export default function ScheduleButton({
               onClick={onOpen}
               className="mt-2.5 flex w-full items-center justify-center gap-0.5 border-t border-line/40 pt-2 text-[10.5px] text-ink-faint transition hover:text-ink"
             >
-              {t('打开日程表')}
+              {t('Open schedule')}
               <ChevronRight size={10} />
             </button>
           </div>

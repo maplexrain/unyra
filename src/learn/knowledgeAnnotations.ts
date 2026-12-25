@@ -236,7 +236,7 @@ export function replaceNodeAnnotations<T extends AnnotationGraph>(
       id,
       term: annotation.term,
       // Gloss-library summary uses the gloss actually displayed here (global → primary gloss, local → current gloss)
-      summary: glossBodyOf(annotation).trim() || '标记',
+      summary: glossBodyOf(annotation).trim() || 'Highlight',
       sourceNodeId: rec.id,
       sourceTitle: rec.title,
       createdAt: prev?.createdAt ?? annotation.createdAt ?? now,
@@ -265,10 +265,16 @@ export function replaceNodeAnnotations<T extends AnnotationGraph>(
     updatedAt: now,
   } as NodeRecord
 
+  /*
+   * `knowledge` is always an object, never undefined: a graph slice's knowledge table is read
+   * unconditionally (`Object.entries(slice.knowledge)`, `slice.knowledge[goalId]`) all over v4, so
+   * emitting `knowledge: undefined` here used to blow up the very next commit with "Cannot convert
+   * undefined or null to object". An emptied table is `{}`; applyGraph projects it back to undefined.
+   */
   return {
     ...store,
     nodes: { ...store.nodes, [nodeId]: node },
-    ...(Object.keys(knowledge).length ? { knowledge } : { knowledge: undefined }),
+    knowledge,
   } as T
 }
 
@@ -337,6 +343,6 @@ export function removeKnowledgeAnnotation<T extends AnnotationGraph>(
   return {
     ...store,
     nodes,
-    ...(Object.keys(knowledge).length ? { knowledge } : { knowledge: undefined }),
+    knowledge,
   } as T
 }

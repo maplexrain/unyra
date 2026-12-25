@@ -51,7 +51,7 @@ export default function ContextRing({ usages }: { usages: MessageUsage[] }) {
       {/* The visible box is the ring's own 12px (same height as the row's icons, so the row is not stretched); the clickable area is extended to 24px by a transparent pseudo-element (before:-inset-1.5) — it takes no layout space and does not make the status row grow. */}
       <button
         type="button"
-        aria-label={ratio === null ? t('上下文占用未知') : t('上下文已用 {0}%', percent)}
+        aria-label={ratio === null ? t('Context usage unknown') : t('Context {0}% used', percent)}
         onFocus={() => setOpen(true)}
         onBlur={() => setOpen(false)}
         className="relative flex h-3 w-3 items-center justify-center text-ink-faint before:absolute before:-inset-1.5 before:content-['']"
@@ -82,9 +82,9 @@ export default function ContextRing({ usages }: { usages: MessageUsage[] }) {
           }
         >
           <div className="flex items-baseline justify-between">
-            <span className="text-[11.5px] font-medium text-ink-strong">{t('上下文占用')}</span>
+            <span className="text-[11.5px] font-medium text-ink-strong">{t('Context usage')}</span>
             <span className="text-[11.5px] text-ink-soft">
-              {ratio === null ? t('窗口未知') : formatPercent(ratio)}
+              {ratio === null ? t('window unknown') : formatPercent(ratio)}
             </span>
           </div>
           <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-line">
@@ -94,20 +94,20 @@ export default function ContextRing({ usages }: { usages: MessageUsage[] }) {
             />
           </div>
           <div className="mt-1 text-[10.5px] text-ink-faint">
-            {formatTokens(totals.contextTokens)} / {totals.contextWindow ? formatTokens(totals.contextWindow) : t('未设置')} token
+            {formatTokens(totals.contextTokens)} / {totals.contextWindow ? formatTokens(totals.contextWindow) : t('not set')} token
           </div>
 
           <div className="my-2 border-t border-line" />
 
-          <Line label={t('本对话输入')} value={formatTokens(totals.input) + ' token'} />
-          <Line label={t('本对话输出')} value={formatTokens(totals.output) + ' token'} />
-          <Line label={t('平均缓存命中')} value={avg === null ? '—' : formatPercent(avg)} />
+          <Line label={t('Input in this conversation')} value={formatTokens(totals.input) + ' token'} />
+          <Line label={t('Output in this conversation')} value={formatTokens(totals.output) + ' token'} />
+          <Line label={t('Avg. cache hit')} value={avg === null ? '—' : formatPercent(avg)} />
           <p className="mt-1 text-[10px] leading-relaxed text-ink-faint">
-            {t('按每次请求的输入量加权：一轮编排里的每一跳都各自计入（命中总量 ÷ 输入总量）， 不是只拿每轮最后一条回复来平均。')}
+            {t('Weighted by the input size of each request: every hop in an orchestration round counts (total hits ÷ total input), instead of averaging only the last reply of each round.')}
           </p>
           {totals.estimated && (
             <p className="mt-1.5 text-[10px] leading-relaxed text-ink-faint">
-              {t('部分数据是服务端未返回用量时的估算值')}
+              {t('Some figures are estimates from requests where the server returned no usage')}
             </p>
           )}
         </div>

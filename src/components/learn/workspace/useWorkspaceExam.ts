@@ -34,7 +34,7 @@ export function useWorkspaceExam(opts: {
   const onSubmitted = useCallback(
     (examId: string, attemptId: string) => {
       if (!hasKey) {
-        onToast(t('已交卷。判分与错题讲解需要 AI，请先在设置中填写「{0}」的 API Key', providerName))
+        onToast(t('Exam submitted. Grading and mistake explanations need AI — fill in the API key for "{0}" in Settings first.', providerName))
         onOpenSettings()
         return
       }

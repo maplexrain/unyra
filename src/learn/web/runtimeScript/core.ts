@@ -32,7 +32,7 @@ export const RUNTIME_CORE = `(() => {
   window.__agentNodeMap = new Map();
 
   function safeFormatError(err) {
-    if (!err) return '未知错误';
+    if (!err) return 'Unknown error';
     if (typeof err === 'string') return err;
     if (err.message) return String(err.message);
     try {
@@ -103,7 +103,7 @@ export const RUNTIME_CORE = `(() => {
     return title || text;
   }
 
-  /** 下钻解析可编辑核心节点（穿越自定义组件宿主与 Shadow DOM） */
+  /** Drill down to the editable core node (crosses custom component hosts and Shadow DOM) */
   function resolveEditableTarget(el, maxDepth = 3) {
     if (!el || maxDepth < 0) return el;
     const tag = el.tagName.toUpperCase();
@@ -135,7 +135,7 @@ export const RUNTIME_CORE = `(() => {
     return el;
   }
 
-  /** 下钻解析可点击按钮或链接核心节点 */
+  /** Drill down to the clickable button or link core node */
   function resolveClickableTarget(el) {
     if (!el) return el;
     const tag = el.tagName.toUpperCase();
@@ -149,7 +149,7 @@ export const RUNTIME_CORE = `(() => {
     return el;
   }
 
-  /** 统一的节点可编辑判定（index 与 inspect 严格保持口径一致） */
+  /** Unified node editability check (index and inspect stay strictly consistent) */
   function checkIsEditable(el) {
     if (!el || el.nodeType !== 1) return false;
     const tag = el.tagName.toUpperCase();
@@ -163,12 +163,12 @@ export const RUNTIME_CORE = `(() => {
     }
     if (el.getAttribute('role') === 'textbox') return true;
 
-    // 自定义组件：标签名包含输入语义（如 bili-comment-rich-textarea）
+    // Custom component: tag name carries input semantics (e.g. bili-comment-rich-textarea)
     if (tag.includes('-') && (tag.includes('TEXTAREA') || tag.includes('INPUT') || tag.includes('EDITOR') || tag.includes('SEARCH'))) {
       return true;
     }
 
-    // Shadow Host 且直接承载输入节点（排除整体容器）
+    // Shadow host that directly carries an input node (excludes whole containers)
     if (el.shadowRoot && !tag.includes('BOX') && !tag.includes('CONTAINER') && !tag.includes('WRAPPER') && !GENERIC_IDS.has(tag.toLowerCase())) {
       try {
         const directEditor = el.shadowRoot.querySelector('textarea, input, [contenteditable="true"], [role="textbox"]');
@@ -222,12 +222,12 @@ export const RUNTIME_CORE = `(() => {
     return raw.filter(c => c.nodeType === 1 && !IGNORE_TAGS.has(c.tagName) && isVisible(c));
   }
 
-  /** 递归穿透所有 ShadowRoot 与同源 iframe 的多项选择器查找（支持 >>>、::shadow 与空格后代） */
+  /** Recursive multi-selector lookup penetrating all ShadowRoots and same-origin iframes (supports >>>, ::shadow, and space-separated descendants) */
   function deepQuerySelectorAll(root, selector, maxCount = 50) {
     if (!root || !selector) return [];
     const results = [];
 
-    // 1. 处理 Pierce 组合符 >>> 或 ::shadow
+    // 1. Handle the Pierce combinator >>> or ::shadow
     if (selector.includes('>>>') || selector.includes('::shadow')) {
       const parts = selector.split(/\\s*>>>\\s*|\\s*::shadow\\s*/);
       let currentRoots = [root];
@@ -254,7 +254,7 @@ export const RUNTIME_CORE = `(() => {
       return results.slice(0, maxCount);
     }
 
-    // 2. 本地原生 querySelectorAll 匹配
+    // 2. Local native querySelectorAll match
     try {
       const direct = root.querySelectorAll(selector);
       for (const d of direct) {
@@ -263,7 +263,7 @@ export const RUNTIME_CORE = `(() => {
       }
     } catch {}
 
-    // 3. 处理带空格的后代组合器跨 Shadow 下钻（如 "bili-comment-box .brt-btn"）
+    // 3. Cross-shadow descendant drill-down for space combinators (e.g. "bili-comment-box .brt-btn")
     if (selector.includes(' ')) {
       const segments = selector.split(/\\s+/).filter(Boolean);
       if (segments.length >= 2) {
@@ -281,7 +281,7 @@ export const RUNTIME_CORE = `(() => {
       }
     }
 
-    // 4. 递归下钻所有 ShadowRoot 与同源 iframe
+    // 4. Recursively drill down all ShadowRoots and same-origin iframes
     const all = root.querySelectorAll('*');
     for (const el of all) {
       if (el.shadowRoot) {
@@ -315,7 +315,7 @@ export const RUNTIME_CORE = `(() => {
   window.__findAgentNode = function(agentId, root = document) {
     if (agentId === undefined || agentId === null) return null;
 
-    // 字符串且非纯数字：作为 CSS 选择器深度穿透查询
+    // String and non-numeric: treat as a CSS selector deep-penetration query
     if (typeof agentId === 'string' && isNaN(Number(agentId))) {
       return deepQuerySelector(root, agentId);
     }

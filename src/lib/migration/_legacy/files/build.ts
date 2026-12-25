@@ -68,7 +68,7 @@ function cacheReusable(
  */
 function writeGoalFiles(goal: LearnStore['goals'][number], store: LearnStore, files: Map<string, string>, byId: Map<string, KnowledgeNode>): void {
   const root = goal.rootNodeId ? byId.get(goal.rootNodeId) : undefined
-  const goalSeg = sanitizeSegment(root?.title || goal.title || goal.question || '未命名目标')
+  const goalSeg = sanitizeSegment(root?.title || goal.title || goal.question || 'Untitled goal')
   const path = `${DOCS_DIR}/${goalSeg}`
 
   files.set(

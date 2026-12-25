@@ -28,6 +28,7 @@ import type {
   CapsTtsResult,
 } from '../../shared/ipc/capabilities'
 import { PADDLE_OCR_SERVED_MODEL } from '../../shared/paddleOcr'
+import { t } from '../i18n'
 
 function headers(engine: CapsLocalEngine | CapsPaddleEngine): Record<string, string> {
   const out: Record<string, string> = {}
@@ -41,7 +42,7 @@ const rootOf = (baseUrl: string): string => baseUrl.trim().replace(/\/+$/, '')
 
 export async function localTts(req: CapsTtsRequest): Promise<CapsTtsResult> {
   const engine = req.engine as CapsLocalEngine
-  if (!/^https?:\/\//.test(engine.baseUrl)) return { ok: false, error: '本地适配器的 baseUrl 无效' }
+  if (!/^https?:\/\//.test(engine.baseUrl)) return { ok: false, error: t("The local adapter's baseUrl is invalid") }
   let res: Response
   try {
     res = await fetch(`${rootOf(engine.baseUrl)}/audio/speech`, {
@@ -55,14 +56,14 @@ export async function localTts(req: CapsTtsRequest): Promise<CapsTtsResult> {
       }),
     })
   } catch (err) {
-    return { ok: false, error: err instanceof Error ? err.message : '本地服务请求失败' }
+    return { ok: false, error: err instanceof Error ? err.message : t('The local service request failed') }
   }
   if (!res.ok) {
     const raw = await res.text().catch(() => '')
-    return { ok: false, error: `本地 TTS 失败 (HTTP ${res.status})${raw ? `：${raw.slice(0, 200)}` : ''}` }
+    return { ok: false, error: t('Local TTS failed (HTTP {0}): {1}', res.status, raw.slice(0, 200)) }
   }
   const buf = Buffer.from(await res.arrayBuffer())
-  if (buf.length === 0) return { ok: false, error: '本地 TTS 返回了空音频' }
+  if (buf.length === 0) return { ok: false, error: t('The local TTS returned an empty audio') }
   return { ok: true, audioBase64: buf.toString('base64'), mime: 'audio/wav' }
 }
 
@@ -70,7 +71,7 @@ export async function localTts(req: CapsTtsRequest): Promise<CapsTtsResult> {
 
 export async function localStt(req: CapsSttRequest, wav: Buffer): Promise<CapsSttResult> {
   const engine = req.engine as CapsLocalEngine
-  if (!/^https?:\/\//.test(engine.baseUrl)) return { ok: false, error: '本地适配器的 baseUrl 无效' }
+  if (!/^https?:\/\//.test(engine.baseUrl)) return { ok: false, error: t("The local adapter's baseUrl is invalid") }
   const form = new FormData()
   if (engine.model) form.append('model', engine.model)
   if (req.language && req.language !== 'auto') form.append('language', req.language)
@@ -83,11 +84,11 @@ export async function localStt(req: CapsSttRequest, wav: Buffer): Promise<CapsSt
       body: form,
     })
   } catch (err) {
-    return { ok: false, error: err instanceof Error ? err.message : '本地服务请求失败' }
+    return { ok: false, error: err instanceof Error ? err.message : t('The local service request failed') }
   }
   if (!res.ok) {
     const raw = await res.text().catch(() => '')
-    return { ok: false, error: `本地识别失败 (HTTP ${res.status})${raw ? `：${raw.slice(0, 200)}` : ''}` }
+    return { ok: false, error: t('Local recognition failed (HTTP {0}): {1}', res.status, raw.slice(0, 200)) }
   }
   const parsed = (await res.json().catch(() => null)) as { text?: string; duration_ms?: number } | null
   return { ok: true, text: parsed?.text ?? '' }
@@ -95,7 +96,7 @@ export async function localStt(req: CapsSttRequest, wav: Buffer): Promise<CapsSt
 
 /* ---------- OCR (vision chat) ---------- */
 
-const OCR_PROMPT = '提取图片中的全部文字，按原始阅读顺序与换行输出纯文本，不要翻译、不要添加任何说明。'
+const OCR_PROMPT = 'Extract all text from the image in its original reading order and line breaks; output plain text only. Do not translate and do not add any explanation.'
 /**
  * PaddleOCR-VL **Grounded OCR / Text Spotting** prompt: each text line is followed by 8
  * `<|LOC_n|>` location tokens (TL x/y, TR x/y, BR x/y, BL x/y, normalized to 1000).
@@ -192,7 +193,7 @@ async function visionOcr(
   label: string,
   grounded = false,
 ): Promise<CapsOcrResult> {
-  if (!/^https?:\/\//.test(engine.baseUrl)) return { ok: false, error: `${label}的 baseUrl 无效` }
+  if (!/^https?:\/\//.test(engine.baseUrl)) return { ok: false, error: t("{0}'s baseUrl is invalid", label) }
   let res: Response
   try {
     res = await fetch(`${rootOf(engine.baseUrl)}/chat/completions`, {
@@ -215,11 +216,11 @@ async function visionOcr(
       }),
     })
   } catch (err) {
-    return { ok: false, error: err instanceof Error ? err.message : `${label}请求失败` }
+    return { ok: false, error: err instanceof Error ? err.message : t('{0} request failed', label) }
   }
   if (!res.ok) {
     const raw = await res.text().catch(() => '')
-    return { ok: false, error: `${label}识别失败 (HTTP ${res.status})${raw ? `：${raw.slice(0, 200)}` : ''}` }
+    return { ok: false, error: t('{0} recognition failed (HTTP {1}): {2}', label, res.status, raw.slice(0, 200)) }
   }
   const parsed = (await res.json().catch(() => null)) as {
     choices?: Array<{
@@ -248,7 +249,7 @@ async function visionOcr(
 }
 
 export async function localOcr(req: CapsOcrRequest): Promise<CapsOcrResult> {
-  return visionOcr(req.engine as CapsLocalEngine, req.imageDataUrl, OCR_PROMPT, '本地 OCR')
+  return visionOcr(req.engine as CapsLocalEngine, req.imageDataUrl, OCR_PROMPT, 'Local OCR')
 }
 
 export async function paddleOcr(req: CapsOcrRequest): Promise<CapsOcrResult> {

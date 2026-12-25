@@ -6,7 +6,7 @@ export function buildJumpToElementScript(selector: string): string {
   return `(() => {
     try {
       const sel = ${JSON.stringify(selector)};
-      if (!sel) return { ok: false, error: '未指定选择器' };
+      if (!sel) return { ok: false, error: 'No selector provided' };
       let el = null;
       try {
         el = document.querySelector(sel);
@@ -21,7 +21,7 @@ export function buildJumpToElementScript(selector: string): string {
         el = window.__findAgentNode(sel);
       }
       if (!el) {
-        return { ok: false, error: '未找到元素: ' + sel };
+        return { ok: false, error: 'Element not found: ' + sel };
       }
 
       el.scrollIntoView({ behavior: 'smooth', block: 'center' });

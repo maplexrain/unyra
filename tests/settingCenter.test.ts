@@ -63,15 +63,15 @@ describe('setting registry', () => {
   })
 
   it('search 用正则匹配名称 / 说明 / 字段 / 选项', () => {
-    const byTitle = searchSettingModules('通知|提示音')
+    const byTitle = searchSettingModules('sound')
     expect(byTitle.ok).toBe(true)
     if (byTitle.ok) expect(byTitle.modules.map((m) => m.id)).toContain('notify.agent')
 
-    const byField = searchSettingModules('模糊')
+    const byField = searchSettingModules('blur')
     expect(byField.ok).toBe(true)
     if (byField.ok) expect(byField.modules.map((m) => m.id)).toContain('appearance.background')
 
-    const byOption = searchSettingModules('风铃')
+    const byOption = searchSettingModules('Chime')
     expect(byOption.ok).toBe(true)
     if (byOption.ok) expect(byOption.modules.map((m) => m.id)).toContain('notify.agent')
 
@@ -201,7 +201,7 @@ describe('api.setting sandbox surface', () => {
     expect(listed.modules.map((m) => m.id)).toContain('appearance.theme')
     expect(listed.modules.find((m) => m.id === 'appearance.theme')?.signature).toContain('api.setting.set')
 
-    const found = await setting.search('音量')
+    const found = await setting.search('volume')
     expect(found.ok).toBe(true)
     expect(found.modules.map((m) => m.id)).toEqual(expect.arrayContaining(['notify.agent', 'reminder.sound']))
 

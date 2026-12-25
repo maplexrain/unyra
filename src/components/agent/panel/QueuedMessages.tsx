@@ -30,10 +30,10 @@ export function QueuedMessages({ items, onDrop, onSendNow }: QueuedMessagesProps
     <div className="mb-2 overflow-hidden rounded-xl border border-line bg-card/85 shadow-xs backdrop-blur-md">
       <div className="flex items-center gap-1.5 border-b border-line/70 bg-paper-deep/60 px-2.5 py-1.5">
         <ListOrdered size={12} className="shrink-0 text-seal" />
-        <span className="shrink-0 text-[11px] font-medium text-ink-soft">{t('等待执行')}</span>
-        <span className="shrink-0 text-[10.5px] tabular-nums text-ink-faint">{t('{0} 条', items.length)}</span>
+        <span className="shrink-0 text-[11px] font-medium text-ink-soft">{t('Waiting to run')}</span>
+        <span className="shrink-0 text-[10.5px] tabular-nums text-ink-faint">{t('{0}', items.length)}</span>
         {/* This rule must be written out: the queue advances on its own, the user does not have to guess 'what it is still waiting for' */}
-        <span className="ml-auto min-w-0 truncate text-[10px] text-ink-faint">{t('当前回答结束后自动按顺序发送')}</span>
+        <span className="ml-auto min-w-0 truncate text-[10px] text-ink-faint">{t('Sent in order once the current reply finishes')}</span>
       </div>
       <div className="moji-scroll-none max-h-[168px] space-y-1 overflow-y-auto p-1.5">
         {items.map((m, i) => (
@@ -48,20 +48,20 @@ export function QueuedMessages({ items, onDrop, onSendNow }: QueuedMessagesProps
             <div className="min-w-0 flex-1">
               {/* Only when there is no body: the attachment-only message can be sent too (see submit in useComposer) */}
               <p className="line-clamp-2 text-[12px] leading-snug break-words whitespace-pre-wrap text-ink">
-                {m.text || t('（只有附件）')}
+                {m.text || t('(attachments only)')}
               </p>
               {(m.images.length > 0 || m.files.length > 0) && (
                 <div className="mt-1 flex items-center gap-2.5 text-[10.5px] text-ink-faint">
                   {m.images.length > 0 && (
                     <span className="flex items-center gap-1">
                       <ImageIcon size={11} />
-                      {t('{0} 张图', m.images.length)}
+                      {t('{0} image(s)', m.images.length)}
                     </span>
                   )}
                   {m.files.length > 0 && (
                     <span className="flex items-center gap-1">
                       <Paperclip size={11} />
-                      {t('{0} 个文件', m.files.length)}
+                      {t('{0} file(s)', m.files.length)}
                     </span>
                   )}
                 </div>
@@ -71,20 +71,20 @@ export function QueuedMessages({ items, onDrop, onSendNow }: QueuedMessagesProps
               <button
                 type="button"
                 onClick={() => onDrop(m.id)}
-                title={t('撤回：这条不再发送')}
+                title={t('Withdraw: this message will not be sent')}
                 className="flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10.5px] text-ink-faint transition hover:bg-line/60 hover:text-ink"
               >
                 <Undo2 size={11} />
-                {t('撤回')}
+                {t('Withdraw')}
               </button>
               <button
                 type="button"
                 onClick={() => onSendNow(m.id)}
-                title={t('立即发送：中止当前回答，先跑这条')}
+                title={t('Send now: stop the current reply and run this one first')}
                 className="flex items-center gap-1 rounded-md bg-seal/10 px-1.5 py-0.5 text-[10.5px] font-medium text-seal-deep transition hover:bg-seal/20"
               >
                 <SendHorizontal size={11} />
-                {t('立即发送')}
+                {t('Send now')}
               </button>
             </div>
           </div>

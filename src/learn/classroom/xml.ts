@@ -120,7 +120,7 @@ function paramsOf(el: XmlNode, warnings: string[], where: string): VisualParams 
     if (name === 'verb' || name === 'target' || name === 'blocking') continue
     if (NUMERIC_PARAMS.has(name)) {
       const n = parseNumber(raw)
-      if (n === undefined) warnings.push(`${where} 的参数 "${name}" 不是数字，已忽略`)
+      if (n === undefined) warnings.push(`${where} parameter "${name}" is not a number; ignored`)
       else {
         ;(out as Record<string, unknown>)[name] = n
         touched = true
@@ -129,27 +129,27 @@ function paramsOf(el: XmlNode, warnings: string[], where: string): VisualParams 
       ;(out as Record<string, unknown>)[name] = raw
       touched = true
     } else {
-      warnings.push(`${where} 有未知参数 "${name}"，已忽略`)
+      warnings.push(`${where} has unknown parameter "${name}"; ignored`)
     }
   }
   for (const child of childrenNamed(el, ['param'])) {
     const name = attr(child, 'name')
     if (!name) {
-      warnings.push(`${where} 有一项 <param> 没写 name，已忽略`)
+      warnings.push(`${where} has a <param> without a name; ignored`)
       continue
     }
     const raw = child.text
     if (NUMERIC_PARAMS.has(name)) {
       const n = parseNumber(raw)
       if (n === undefined) {
-        warnings.push(`${where} 的 <param name="${name}"> 不是数字，已忽略`)
+        warnings.push(`${where} <param name="${name}"> is not a number; ignored`)
         continue
       }
       ;(out as Record<string, unknown>)[name] = n
     } else if (STRING_PARAMS.has(name)) {
       ;(out as Record<string, unknown>)[name] = raw
     } else {
-      warnings.push(`${where} 有未知参数 "${name}"，已忽略`)
+      warnings.push(`${where} has unknown parameter "${name}"; ignored`)
       continue
     }
     touched = true
@@ -173,8 +173,8 @@ function parseAction(el: XmlNode, warnings: string[], where: string): LessonActi
   if (tag === 'visual') {
     const verb = attr(el, 'verb')
     const target = attr(el, 'target').replace(/^#/, '')
-    if (!verb) warnings.push(`${where} 的 <visual> 缺 verb，已跳过`)
-    if (!target) warnings.push(`${where} 的 <visual> 缺 target，已跳过`)
+    if (!verb) warnings.push(`${where} <visual> is missing verb; skipped`)
+    if (!target) warnings.push(`${where} <visual> is missing target; skipped`)
     if (!verb || !target) return null
     const params = paramsOf(el, warnings, where)
     const blockingRaw = attr(el, 'blocking')
@@ -190,7 +190,7 @@ function parseAction(el: XmlNode, warnings: string[], where: string): LessonActi
     const raw = attr(el, 'duration')
     const duration = parseNumber(raw)
     if (duration === undefined) {
-      warnings.push(`${where} 的 <wait> duration 不是数字，已跳过`)
+      warnings.push(`${where} <wait> duration is not a number; skipped`)
       return null
     }
     return { type: 'wait', duration, blocking: true }
@@ -205,7 +205,7 @@ function parseAction(el: XmlNode, warnings: string[], where: string): LessonActi
       blocking: true,
     }
   }
-  warnings.push(`${where} 有未知动作 <${tag}>，已忽略`)
+  warnings.push(`${where} has unknown action <${tag}>; ignored`)
   return null
 }
 
@@ -222,7 +222,7 @@ function parseXmlTree(text: string): { root: XmlNode | null; error?: string } {
 
   const pushText = (raw: string) => {
     if (!stack.length) {
-      if (raw.trim()) throw new Error('根元素之前有文本')
+      if (raw.trim()) throw new Error('Text before the root element')
       return
     }
     stack[stack.length - 1].text += decodeXmlEntities(raw)
@@ -253,49 +253,49 @@ function parseXmlTree(text: string): { root: XmlNode | null; error?: string } {
       }
       if (text.startsWith('<![CDATA[', i)) {
         const end = text.indexOf(']]>', i + 9)
-        if (end < 0) return { root, error: 'CDATA 没有闭合' }
-        if (!stack.length) return { root, error: '根元素之前有 CDATA' }
+        if (end < 0) return { root, error: 'Unclosed CDATA' }
+        if (!stack.length) return { root, error: 'CDATA before the root element' }
         stack[stack.length - 1].text += text.slice(i + 9, end)
         i = end + 3
         continue
       }
       if (text.startsWith('<!--', i)) {
         const end = text.indexOf('-->', i + 4)
-        if (end < 0) return { root, error: '注释没有闭合' }
+        if (end < 0) return { root, error: 'Unclosed comment' }
         i = end + 3
         continue
       }
       if (text.startsWith('<?', i)) {
         const end = text.indexOf('?>', i + 2)
-        if (end < 0) return { root, error: '处理指令没有闭合' }
+        if (end < 0) return { root, error: 'Unclosed processing instruction' }
         i = end + 2
         continue
       }
       if (text.startsWith('<!', i)) {
         const end = text.indexOf('>', i + 2)
-        if (end < 0) return { root, error: '声明没有闭合' }
+        if (end < 0) return { root, error: 'Unclosed declaration' }
         i = end + 1
         continue
       }
 
       const tagEnd = findTagEnd(i + 1)
-      if (tagEnd < 0) return { root, error: '标签没有闭合' }
+      if (tagEnd < 0) return { root, error: 'Unclosed tag' }
       const rawTag = text.slice(i, tagEnd + 1)
       i = tagEnd + 1
 
       const isClose = rawTag.startsWith('</')
       const body = rawTag.slice(isClose ? 2 : 1, -1).trim()
       const nameMatch = /^([A-Za-z_][\w:.-]*)/.exec(body)
-      if (!nameMatch) return { root, error: `无法识别的标签：${rawTag.slice(0, 40)}` }
+      if (!nameMatch) return { root, error: `Unrecognized tag: ${rawTag.slice(0, 40)}` }
       const name = nameMatch[1].toLowerCase()
       const rest = body.slice(nameMatch[0].length)
       const selfClosing = /\/\s*$/.test(body)
 
       if (isClose) {
-        if (!stack.length) return { root, error: `多余的结束标签 </${name}>` }
+        if (!stack.length) return { root, error: `Stray closing tag </${name}>` }
         const open = stack.pop()!
         if (open.name !== name) {
-          return { root, error: `标签不匹配：<${open.name}> 被 </${name}> 关闭` }
+          return { root, error: `Mismatched tag: <${open.name}> closed by </${name}>` }
         }
         continue
       }
@@ -310,13 +310,13 @@ function parseXmlTree(text: string): { root: XmlNode | null; error?: string } {
       const node: XmlNode = { name, attrs, children: [], text: '' }
       if (stack.length) stack[stack.length - 1].children.push(node)
       else if (!root) root = node
-      else return { root, error: 'XML 只能有一个根元素' }
+      else return { root, error: 'XML may have only one root element' }
 
       if (!selfClosing) stack.push(node)
     }
 
-    if (stack.length) return { root, error: `标签 <${stack[stack.length - 1].name}> 没有闭合` }
-    if (!root) return { root: null, error: 'XML 没有根元素' }
+    if (stack.length) return { root, error: `Tag <${stack[stack.length - 1].name}> is unclosed` }
+    if (!root) return { root: null, error: 'XML has no root element' }
     return { root }
   } catch (err) {
     return { root, error: err instanceof Error ? err.message : String(err) }
@@ -330,13 +330,13 @@ function parseXmlTree(text: string): { root: XmlNode | null; error?: string } {
 export function parseLessonXml(raw: string): LessonXmlParseResult {
   const warnings: string[] = []
   const text = raw.replace(/^\uFEFF/, '').trim()
-  if (!text) return { ok: false, error: '课堂 XML 是空的', warnings }
+  if (!text) return { ok: false, error: 'The classroom XML is empty', warnings }
 
   const parsedTree = parseXmlTree(text)
   if (parsedTree.error || !parsedTree.root) {
     return {
       ok: false,
-      error: `XML 格式错误：${parsedTree.error ?? '无法解析'}`,
+      error: `XML parse error: ${parsedTree.error ?? 'Unparseable'}`,
       warnings,
     }
   }
@@ -344,19 +344,19 @@ export function parseLessonXml(raw: string): LessonXmlParseResult {
   if (root.name !== 'lesson' && root.name !== 'unyra-lesson' && root.name !== 'classroom') {
     return {
       ok: false,
-      error: `根标签必须是 <lesson>（当前是 <${root.name || '空'}>）`,
+      error: `The root tag must be <lesson> (got <${root.name || 'empty'}>)`,
       warnings,
     }
   }
   const version = attr(root, 'version')
   if (version && version !== String(LESSON_XML_VERSION)) {
-    warnings.push(`课堂 XML 版本是 ${version}，当前解析器只认 version="${LESSON_XML_VERSION}"，按兼容模式读取`)
+    warnings.push(`Classroom XML version is ${version}; the current parser only recognizes version="${LESSON_XML_VERSION}", reading in compatibility mode`)
   }
 
   const sceneParent = childrenNamed(root, ['scene']).length ? root : firstChildNamed(root, ['scenes'])
   const sceneEls = sceneParent ? childrenNamed(sceneParent, ['scene']) : []
-  if (!sceneParent) warnings.push('没有找到 <scene> 画面')
-  if (sceneEls.length === 0) warnings.push('课堂里还没有任何画面')
+  if (!sceneParent) warnings.push('No <scene> found')
+  if (sceneEls.length === 0) warnings.push('The classroom has no scenes yet')
 
   const scenes: LessonScene[] = []
   const seenIds = new Set<string>()
@@ -364,21 +364,21 @@ export function parseLessonXml(raw: string): LessonXmlParseResult {
     let id = attr(sceneEl, 'id')
     if (!id) {
       id = `scene_${index + 1}`
-      warnings.push(`第 ${index + 1} 幕没有 id，临时用 ${id}`)
+      warnings.push(`Scene ${index + 1} has no id; using ${id} temporarily`)
     }
     if (seenIds.has(id)) {
       const next = `${id}_${index + 1}`
-      warnings.push(`画面 id "${id}" 重复，已改成 "${next}"`)
+      warnings.push(`Scene id "${id}" is duplicated; renamed to "${next}"`)
       id = next
     }
     seenIds.add(id)
 
-    const title = attr(sceneEl, 'title') || childText(sceneEl, ['title']) || `画面 ${index + 1}`
+    const title = attr(sceneEl, 'title') || childText(sceneEl, ['title']) || `Scene ${index + 1}`
     const sfx = attr(sceneEl, 'sfx')
     const board = firstChildNamed(sceneEl, ['board', 'html', 'stage'])
     const html = board ? board.text : ''
-    if (!board) warnings.push(`画面 "${title}" 没有 <board> 舞台`)
-    else if (!html.trim()) warnings.push(`画面 "${title}" 的 <board> 是空的`)
+    if (!board) warnings.push(`Scene "${title}" has no <board> stage`)
+    else if (!html.trim()) warnings.push(`Scene "${title}" <board> is empty`)
 
     const actionsParent = firstChildNamed(sceneEl, ['actions']) ?? sceneEl
     const actionEls = actionsParent.children.filter((el) =>
@@ -386,7 +386,7 @@ export function parseLessonXml(raw: string): LessonXmlParseResult {
     )
     const actions: LessonAction[] = []
     actionEls.forEach((actionEl, ai) => {
-      const action = parseAction(actionEl, warnings, `画面 "${title}" 第 ${ai + 1} 个动作`)
+      const action = parseAction(actionEl, warnings, `Scene "${title}" action ${ai + 1}`)
       if (action) actions.push(action)
     })
 
@@ -400,7 +400,7 @@ export function parseLessonXml(raw: string): LessonXmlParseResult {
   })
 
   const courseId = attr(root, 'id') || childText(root, ['id']) || `course_${Date.now()}`
-  const title = attr(root, 'title') || childText(root, ['title']) || '课堂'
+  const title = attr(root, 'title') || childText(root, ['title']) || 'Classroom'
   const description = attr(root, 'description') || childText(root, ['description'])
 
   return {
@@ -502,7 +502,7 @@ export function serializeLessonXml(course: LessonCourse): string {
 }
 
 /** Legal XML shell for an empty classroom: fallback for "new classroom file" and empty-course migration */
-export function emptyLessonXml(title = '课堂'): string {
+export function emptyLessonXml(title = 'Classroom'): string {
   return serializeLessonXml({
     courseId: `course_${Date.now()}`,
     title,

@@ -200,6 +200,26 @@ describe('消息内委派系统行', () => {
     expect(host.querySelector('[data-delegation-notice]')).toBeNull()
   })
 
+  it('派发行显示派发请求自己的缓存命中率；没有实测用量时不显示', () => {
+    const measured: ChannelMessage = {
+      ...delegated,
+      id: 'm-measured',
+      delegation: { ...delegated.delegation!, cacheReadTokens: 8700, inputTokens: 10000 },
+    }
+    const host = mount(
+      createElement(GroupDelegationNotice, { message: measured, agents: [{ id: 'tutor', name: '导师龟' }] }),
+    )
+    // 8700 / 10000, same basis as the context panel (cacheRead / input).
+    expect(host.querySelector('[data-delegation-cache]')?.textContent).toContain('缓存 87%')
+    expect(host.textContent).toContain('32.0 ktokens')
+
+    // No measurement (server reported nothing): show tokens only, never a made-up 0%.
+    const unmeasured = mount(
+      createElement(GroupDelegationNotice, { message: delegated, agents: [{ id: 'tutor', name: '导师龟' }] }),
+    )
+    expect(unmeasured.querySelector('[data-delegation-cache]')).toBeNull()
+  })
+
   it('在群聊消息列表内部渲染，不再存在左侧浮窗', () => {
     const reply: ChannelMessage = {
       id: 'm-reply',

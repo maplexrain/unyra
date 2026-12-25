@@ -31,7 +31,7 @@ export function useAgentPageUnread(
   user: { profile: UserProfile } | null | undefined,
   activeTab: { ref: { kind: string } } | null | undefined,
 ): AgentUnreadSummary {
-  const summary = useAgentUnread(store, user ? displayName(user.profile, t('用户')) : undefined)
+  const summary = useAgentUnread(store, user ? displayName(user.profile, t('User')) : undefined)
   useAgentUnreadEffects({ summary, agentPageActive: activeTab?.ref.kind === 'agentTeam' })
   return summary
 }

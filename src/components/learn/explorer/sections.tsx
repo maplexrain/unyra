@@ -78,8 +78,8 @@ export function RecentRow({
         <button
           type="button"
           data-recent-remove=""
-          aria-label={t('从最近打开中移除')}
-          title={t('从最近打开中移除')}
+          aria-label={t('Remove from recently opened')}
+          title={t('Remove from recently opened')}
           onClick={onRemove}
           className="flex h-5 w-5 shrink-0 cursor-pointer items-center justify-center rounded text-ink-faint opacity-50 transition hover:bg-line/70 hover:text-ink group-hover:opacity-100 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-seal/40"
         >
@@ -147,12 +147,12 @@ export function FavoriteSection({
   if (!items.length && !groups.length) return null
   return (
     <Section
-      title={t('收藏')}
+      title={t('Favorites')}
       count={items.length}
       open={open}
       onToggle={onToggle}
       action={
-        <SectionAction title={t('新建分组')} onClick={() => onCreateGroupClick()}>
+        <SectionAction title={t('New group')} onClick={() => onCreateGroupClick()}>
           <FolderPlus size={13} />
         </SectionAction>
       }
@@ -320,7 +320,7 @@ function FavoriteGroups({
       {creating && (
         <InlineName
           initial=""
-          placeholder={t('新分组名，回车确认')}
+          placeholder={t('New group name, Enter to confirm')}
           onCommit={(name) => {
             setCreating(false)
             if (name.trim()) onCreateGroup(name)
@@ -334,7 +334,7 @@ function FavoriteGroups({
           {renamingGroup === g.name ? (
             <InlineName
               initial={g.name}
-              placeholder={t('分组名，回车确认')}
+              placeholder={t('Group name, Enter to confirm')}
               onCommit={(name) => {
                 setRenamingGroup(null)
                 if (name.trim() && name.trim() !== g.name) onRenameGroup(g.name, name)
@@ -439,7 +439,7 @@ function FavRow({
     return (
       <InlineName
         initial={item.kind === 'web' ? (item.title ?? title) : title}
-        placeholder={t('收藏名，回车确认')}
+        placeholder={t('Favorite name, Enter to confirm')}
         onCommit={onRenameCommit}
         onCancel={onRenameCancel}
       />
@@ -560,7 +560,7 @@ function FavMenu({
         creating ? (
           <InlineName
             initial=""
-            placeholder={t('新分组名，回车确认')}
+            placeholder={t('New group name, Enter to confirm')}
             onCommit={(name) => {
               if (name.trim()) onSetGroup(name)
               else onClose()
@@ -574,7 +574,7 @@ function FavMenu({
                 <span className="flex w-[14px] shrink-0 items-center justify-center">
                   <FolderMinus size={13} className="text-ink-soft" />
                 </span>
-                {t('移出分组')}
+                {t('Remove from group')}
               </button>
             )}
             {groupNames
@@ -592,7 +592,7 @@ function FavMenu({
               <span className="flex w-[14px] shrink-0 items-center justify-center">
                 <FolderInput size={13} className="text-ink-soft" />
               </span>
-              {t('新建分组…')}
+              {t('New group…')}
             </button>
           </>
         )
@@ -602,15 +602,15 @@ function FavMenu({
             <span className="flex w-[14px] shrink-0 items-center justify-center">
               <ExternalLink size={13} className="text-ink-soft" />
             </span>
-            {t('打开')}
+            {t('Open')}
           </button>
           <button type="button" role="menuitem" onClick={() => setPicking(true)} className={MENU_ROW}>
             <span className="flex w-[14px] shrink-0 items-center justify-center">
               <FolderInput size={13} className="text-ink-soft" />
             </span>
             <span className="min-w-0 flex-1 truncate">
-              {t('移入分组')}
-              {item.group && <span className="text-ink-faint">（{t('现属：{0}', item.group)}）</span>}
+              {t('Move to group')}
+              {item.group && <span className="text-ink-faint">（{t('Currently in: {0}', item.group)}）</span>}
             </span>
           </button>
           {item.kind === 'web' && (
@@ -618,7 +618,7 @@ function FavMenu({
               <span className="flex w-[14px] shrink-0 items-center justify-center">
                 <Pencil size={13} className="text-ink-soft" />
               </span>
-              {t('重命名')}
+              {t('Rename')}
             </button>
           )}
           <span aria-hidden="true" className="my-1 block h-px bg-line" />
@@ -631,7 +631,7 @@ function FavMenu({
             <span className="flex w-[14px] shrink-0 items-center justify-center">
               <X size={13} />
             </span>
-            {t('从收藏里移除')}
+            {t('Remove from favorites')}
           </button>
         </>
       )}
@@ -670,19 +670,19 @@ function GroupMenu({
         <span className="flex w-[14px] shrink-0 items-center justify-center">
           <Pencil size={13} className="text-ink-soft" />
         </span>
-        {t('重命名分组')}
+        {t('Rename group')}
       </button>
       <button
         type="button"
         role="menuitem"
-        title={t('收藏回到顶层，分组本身删掉')}
+        title={t('Favorites return to the top level; the group itself is removed')}
         onClick={onRemove}
         className={MENU_ROW + ' text-seal-deep hover:bg-seal/10'}
       >
         <span className="flex w-[14px] shrink-0 items-center justify-center">
           <FolderMinus size={13} />
         </span>
-        {t('删除分组')}
+        {t('Delete group')}
       </button>
     </div>,
     document.body
@@ -773,21 +773,21 @@ export function VideoRow({
             onClick={onDelete}
             className="rounded px-1 py-0.5 text-[10.5px] font-medium text-seal-deep transition hover:bg-seal/10"
           >
-            {t('删除')}
+            {t('Delete')}
           </button>
           <button
             type="button"
             onClick={() => setConfirming(false)}
             className="rounded px-1 py-0.5 text-[10.5px] text-ink-faint transition hover:bg-line/60"
           >
-            {t('取消')}
+            {t('Cancel')}
           </button>
         </span>
       ) : (
         <button
           type="button"
           onClick={() => setConfirming(true)}
-          title={t('删除视频')}
+          title={t('Delete video')}
           className="shrink-0 rounded p-0.5 text-ink-faint opacity-0 transition group-hover:opacity-100 hover:text-ink"
         >
           <X size={12} />

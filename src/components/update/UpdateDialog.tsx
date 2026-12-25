@@ -40,7 +40,7 @@ export default function UpdateDialog({ onClose }: Props) {
     return () => window.removeEventListener('keydown', onKey)
   }, [close, installing])
 
-  const title = installing ? t('正在更新') : failed ? t('更新没有完成') : t('发现新版本')
+  const title = installing ? t('Updating') : failed ? t('The update did not finish') : t('New version found')
 
   return (
     <ModalScrim z="z-[60]" leaving={leaving} onClose={close} closeOnBackdrop={!installing}>
@@ -60,7 +60,7 @@ export default function UpdateDialog({ onClose }: Props) {
           {!installing && (
             <button
               type="button"
-              title={t('关闭')}
+              title={t('Close')}
               onClick={close}
               className="flex h-6 w-6 items-center justify-center rounded-md text-ink-soft transition hover:bg-line/70 hover:text-ink"
             >
@@ -72,7 +72,7 @@ export default function UpdateDialog({ onClose }: Props) {
         <div className="px-5 py-4 text-[13px] leading-relaxed text-ink">
           {installing ? (
             <p className="text-ink-soft">
-              {t('归一正在关闭并安装 v{0}，装好后会自动重新打开。稍等十几秒。', state?.version ?? '')}
+              {t('Unyra is closing to install v{0}; it reopens automatically when done. Give it a dozen seconds.', state?.version ?? '')}
             </p>
           ) : failed ? (
             <p className="text-warn-deep">{t(updateFailText(state?.reason, state?.detail))}</p>
@@ -89,7 +89,7 @@ export default function UpdateDialog({ onClose }: Props) {
                 <ChannelBadge version={state?.version} size="sm" />
               </div>
               <p className="mt-2 text-ink-soft">
-                {t('新版本已经下载完成，可以直接安装。归一会在安装前关闭，装好后自动重新打开。')}
+                {t('The new version is downloaded and ready to install. Unyra closes before installing and reopens automatically when done.')}
               </p>
 
               {html && (
@@ -108,18 +108,18 @@ export default function UpdateDialog({ onClose }: Props) {
               onClick={() => void openReleasePage()}
               className="mr-auto rounded-lg px-2 py-1.5 text-[11.5px] text-ink-faint transition hover:bg-line/60 hover:text-ink"
             >
-              {t('查看发布页')}
+              {t('View release page')}
             </button>
           )}
           {installing ? (
-            <span className="text-[11.5px] text-ink-faint">{t('正在切换版本…')}</span>
+            <span className="text-[11.5px] text-ink-faint">{t('Switching versions...')}</span>
           ) : failed ? (
             <button
               type="button"
               onClick={close}
               className="rounded-lg bg-seal px-3.5 py-1.5 text-[12px] font-medium text-white shadow-sm transition hover:bg-seal-deep"
             >
-              {t('知道了')}
+              {t('Got it')}
             </button>
           ) : (
             <>
@@ -128,14 +128,14 @@ export default function UpdateDialog({ onClose }: Props) {
                 onClick={close}
                 className="rounded-lg px-3.5 py-1.5 text-[12px] text-ink-soft transition hover:bg-line/60 hover:text-ink"
               >
-                {t('稍后')}
+                {t('Later')}
               </button>
               <button
                 type="button"
                 onClick={() => void installUpdate()}
                 className="rounded-lg bg-seal px-3.5 py-1.5 text-[12px] font-medium text-white shadow-sm transition hover:bg-seal-deep"
               >
-                {t('立即更新')}
+                {t('Update now')}
               </button>
             </>
           )}

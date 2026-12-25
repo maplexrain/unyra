@@ -79,8 +79,12 @@ const CARD_MISSING = 'moji-static-card-missing'
 const CARD_FILE = 'moji-static-file'
 /** The inline image itself */
 const IMG = 'moji-static-img'
-/** Outer shell during placeholder phase (the image sits inside) */
+/** Outer shell during placeholder phase (the image sits inside); after loading it becomes the figure shell */
 const IMG_WRAP = 'moji-static-imgwrap'
+/** Settled image: block-level, centered, name in small type underneath */
+const IMG_FIGURE = 'moji-static-figure'
+/** Small caption under a settled image */
+const IMG_CAPTION = 'moji-static-caption'
 /** Bytes still being read; removed when done */
 const IMG_LOADING = 'moji-static-loading'
 /** Placeholder text 'reading…' */
@@ -220,7 +224,7 @@ export function hydrateStaticFiles(root: HTMLElement): () => void {
     if (rec.kind === 'img' && res && isImageExt(res.ext) && !rec.failed) {
       const url = view.cachedUrl(rec.uuid)
       if (url) {
-        showImage(rec, url)
+        showImage(rec, url, res)
         return
       }
       showLoading(rec)
@@ -245,8 +249,26 @@ export function hydrateStaticFiles(root: HTMLElement): () => void {
 
   /* ---------- Three shapes ---------- */
 
+  /**
+   * Make sure the image sits inside its shell (`span.moji-static-imgwrap`) and return that shell.
+   *
+   * Idempotent: the placeholder phase already wrapped it, a cache hit wraps it here. The shell is
+   * a <span> because marked puts the image inside a <p> — a <figure> there would be invalid
+   * nesting and gets reparsed on export.
+   */
+  const ensureFrame = (rec: Rec, img: HTMLImageElement): HTMLElement => {
+    if (rec.node !== img && rec.node.contains(img)) return rec.node
+    const frame = doc.createElement('span')
+    frame.className = IMG_WRAP
+    img.replaceWith(frame)
+    frame.appendChild(img)
+    rec.wrapped = true
+    markRef(rec, frame)
+    return frame
+  }
+
   /** Inline image: attach directly if it is in the cache */
-  const showImage = (rec: Rec, url: string): void => {
+  const showImage = (rec: Rec, url: string, res: StaticResource | null): void => {
     if (rec.applied === 'img') return
     rec.applied = 'img'
     rec.appliedUrl = url
@@ -254,12 +276,21 @@ export function hydrateStaticFiles(root: HTMLElement): () => void {
     if (!img) return
     img.classList.add(IMG)
     img.src = url
-    // The placeholder shell (if any) finishes here: remove the dashed background and 'reading…', keep only the image
-    const wrap = rec.node === img ? null : rec.node
-    if (wrap) {
-      wrap.classList.remove(IMG_LOADING)
-      wrap.querySelector('.' + HINT)?.remove()
-    }
+
+    /*
+     * Settle into a figure: centered block + the picture's name in small type underneath.
+     *
+     * Why wrap the image instead of styling <img> directly: a caption needs a sibling (a
+     * replaced element cannot carry generated content), and the shell around a loading image is
+     * already the natural place for it. The wrapper is a <span> on purpose — marked puts the
+     * image inside a <p>, where a <figure>/<figcaption> would be invalid nesting and would get
+     * reparsed when the document is exported.
+     */
+    const frame = ensureFrame(rec, img)
+    frame.classList.remove(IMG_LOADING)
+    frame.classList.add(IMG_FIGURE)
+    frame.querySelector('.' + HINT)?.remove()
+    setCaption(doc, frame, captionOf(img, res))
   }
 
   /**
@@ -283,7 +314,7 @@ export function hydrateStaticFiles(root: HTMLElement): () => void {
     wrap.appendChild(img)
     const hint = doc.createElement('span')
     hint.className = HINT
-    hint.textContent = t('正在读取…')
+    hint.textContent = t('Reading...')
     wrap.appendChild(hint)
     rec.wrapped = true
     markRef(rec, wrap)
@@ -313,15 +344,15 @@ export function hydrateStaticFiles(root: HTMLElement): () => void {
       /** In the list but not on disk: this is 'file absent', a different case from 'uuid never registered' */
       box.appendChild(icon(doc, res.ext))
       box.appendChild(text(doc, NAME, res.name))
-      box.appendChild(text(doc, NOTE, t('文件缺失')))
-      box.title = [fileNameOf(res), alt, t('文件不在资源目录里')].filter(Boolean).join(' · ')
+      box.appendChild(text(doc, NOTE, t('File missing')))
+      box.title = [fileNameOf(res), alt, t('The file is not in the resource folder')].filter(Boolean).join(' · ')
     } else {
       box.appendChild(icon(doc, '?'))
       if (alt) box.appendChild(text(doc, NAME, alt))
-      box.appendChild(text(doc, NOTE, rec.uuid ? t('资源不存在 · {0}', rec.uuid) : t('资源不存在')))
+      box.appendChild(text(doc, NOTE, rec.uuid ? t('Resource not found · {0}', rec.uuid) : t('Resource not found')))
       box.title = rec.uuid
-        ? t('资源不存在：{0}（清单里没有这条引用）', rec.uuid)
-        : t('资源不存在（清单里没有这条引用）')
+        ? t('Resource not found: {0} (the manifest has no such reference)', rec.uuid)
+        : t('Resource not found (the manifest has no such reference)')
     }
     rec.node.replaceWith(box)
     markRef(rec, box)
@@ -354,7 +385,7 @@ export function hydrateStaticFiles(root: HTMLElement): () => void {
         a.title = [fileNameOf(res), res.description].filter(Boolean).join(' · ')
       }
     } else {
-      meta.appendChild(text(doc, NOTE, rec.uuid ? t('资源不存在 · {0}', rec.uuid) : t('资源不存在')))
+      meta.appendChild(text(doc, NOTE, rec.uuid ? t('Resource not found · {0}', rec.uuid) : t('Resource not found')))
     }
     a.appendChild(meta)
     rec.meta = meta
@@ -439,4 +470,30 @@ const text = (doc: Document, className: string, value: string): HTMLElement => {
   el.className = className
   el.textContent = value
   return el
+}
+
+/**
+ * What to print under a settled image: the author's own caption (the Markdown alt text) first —
+ * that is the sentence written for this spot — falling back to the resource's caption, then its
+ * display name. Always something, never an empty line.
+ */
+const captionOf = (img: HTMLImageElement, res: StaticResource | null): string => {
+  const alt = (img.getAttribute('alt') ?? '').replace(/\s+/g, ' ').trim()
+  if (alt) return alt.slice(0, 120)
+  const own = ((res?.caption ?? '') || (res?.name ?? '')).replace(/\s+/g, ' ').trim()
+  return own.slice(0, 120)
+}
+
+/** Attach or update the small caption line under an image (idempotent: repaint must not stack them) */
+const setCaption = (doc: Document, frame: HTMLElement, caption: string): void => {
+  if (!caption) return
+  const existing = frame.querySelector<HTMLElement>('.' + IMG_CAPTION)
+  if (existing) {
+    if (existing.textContent !== caption) existing.textContent = caption
+    return
+  }
+  const el = doc.createElement('span')
+  el.className = IMG_CAPTION
+  el.textContent = caption
+  frame.appendChild(el)
 }

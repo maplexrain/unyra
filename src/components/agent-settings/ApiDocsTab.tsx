@@ -66,10 +66,10 @@ function CopyButton({ text, label }: { text: string; label: string }) {
         })
       }}
       className="inline-flex shrink-0 items-center gap-1 rounded-md border border-line/70 bg-paper px-1.5 py-1 text-[10.5px] text-ink-faint transition-colors hover:border-seal/40 hover:text-seal"
-      title={t('复制 {0}', label)}
+      title={t('Copy {0}', label)}
     >
       {copied ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
-      {copied ? t('已复制') : t('复制')}
+      {copied ? t('Copied') : t('Copy')}
     </button>
   )
 }
@@ -117,13 +117,13 @@ function ApiCard({ group, api }: { group: ApiGroupDoc; api: ApiDoc }) {
             <h3 className="font-mono text-[12.5px] font-semibold text-ink-strong">{fullName}</h3>
             {api.trap ? (
               <span className="rounded-sm bg-warn/10 px-1.5 py-0.5 text-[10px] font-medium text-warn">
-                {t('有边界')}
+                {t('Boundary')}
               </span>
             ) : null}
           </div>
           <p className="mt-1 text-[11.5px] leading-relaxed text-ink-soft">{api.summary}</p>
         </div>
-        <CopyButton text={signature} label={t('签名')} />
+        <CopyButton text={signature} label={t('Signature')} />
       </div>
 
       <div className="space-y-3 px-4 py-3.5">
@@ -144,15 +144,15 @@ function ApiCard({ group, api }: { group: ApiGroupDoc; api: ApiDoc }) {
 
         {(api.params || api.returns) && (
           <div className="grid gap-2 md:grid-cols-2">
-            {api.params ? <Detail icon={<Filter className="h-3 w-3" />} title={t('参数')} body={api.params} /> : null}
-            {api.returns ? <Detail icon={<FileJson2 className="h-3 w-3" />} title={t('返回结构')} body={api.returns} /> : null}
+            {api.params ? <Detail icon={<Filter className="h-3 w-3" />} title={t('Parameters')} body={api.params} /> : null}
+            {api.returns ? <Detail icon={<FileJson2 className="h-3 w-3" />} title={t('Returns')} body={api.returns} /> : null}
           </div>
         )}
 
         <div className="space-y-2">
-          <CodeBlock code={api.example} label={t('示例')} />
+          <CodeBlock code={api.example} label={t('Example')} />
           {(api.examples ?? []).map((example, index) => (
-            <CodeBlock key={index} code={example} label={t('示例 {0}', String(index + 2))} />
+            <CodeBlock key={index} code={example} label={t('Example {0}', String(index + 2))} />
           ))}
         </div>
       </div>
@@ -181,14 +181,14 @@ function GroupNav({
   return (
     <nav className={vertical ? 'flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto pb-2 pr-1' : 'flex gap-1 overflow-x-auto pb-1'}>
       <button type="button" onClick={() => onSelect('all')} className={itemClass(selectedGroup === 'all')}>
-        <span>{t('全部 API')}</span>
+        <span>{t('All APIs')}</span>
         <span className="tabular-nums text-[10px] opacity-70">{totalApis}</span>
       </button>
       {GROUPS.map((group) => (
         <button key={group.key} type="button" onClick={() => onSelect(group.key)} className={itemClass(selectedGroup === group.key)}>
           <span className="flex min-w-0 items-center gap-1.5">
             <ChevronRight className="h-3 w-3 shrink-0 opacity-60" />
-            <span className="truncate">{group.key === 'core' ? t('顶层函数') : `api.${group.key}`}</span>
+            <span className="truncate">{group.key === 'core' ? t('Top-level functions') : `api.${group.key}`}</span>
           </span>
           <span className="tabular-nums text-[10px] opacity-60">{group.apis.length}</span>
         </button>
@@ -228,11 +228,11 @@ export function ApiDocsTab() {
         <div className="flex min-w-0 items-center gap-2">
           <BookOpen className="h-3.5 w-3.5 shrink-0 text-seal/80" />
           <h1 className="truncate text-[13px] font-semibold text-ink-strong">
-            {t('Execute API · 沙箱 API 文档')}
+            {t('Execute API · Sandbox API docs')}
           </h1>
           <span className="inline-flex shrink-0 items-center gap-1 rounded border border-line/60 bg-paper-deep/40 px-1.5 py-0.5 text-[10px] text-ink-faint">
             <Database className="h-3 w-3" />
-            <span className="tabular-nums text-ink-soft">{GROUPS.length}</span> {t('组')}
+            <span className="tabular-nums text-ink-soft">{GROUPS.length}</span> {t('Group')}
           </span>
           <span className="inline-flex shrink-0 items-center gap-1 rounded border border-line/60 bg-paper-deep/40 px-1.5 py-0.5 text-[10px] text-ink-faint">
             <Code2 className="h-3 w-3" />
@@ -245,7 +245,7 @@ export function ApiDocsTab() {
             <input
               value={query}
               onChange={(event) => setQuery(event.target.value)}
-              placeholder={t('搜索 API、签名、用法或示例…')}
+              placeholder={t('Search APIs, signatures, usage, or examples…')}
               className="w-full rounded-md border border-line/70 bg-paper py-1.5 pl-8 pr-8 text-[11.5px] text-ink outline-none transition-shadow placeholder:text-ink-faint focus:border-seal/50 focus:ring-2 focus:ring-seal/10"
             />
             {query ? (
@@ -254,12 +254,12 @@ export function ApiDocsTab() {
                 onClick={() => setQuery('')}
                 className="absolute right-2 top-1/2 -translate-y-1/2 rounded px-1 text-[10px] text-ink-faint hover:text-ink"
               >
-                {t('清空')}
+                {t('Clear')}
               </button>
             ) : null}
           </div>
           <span className="shrink-0 text-[10.5px] tabular-nums text-ink-faint">
-            {t('{0} / {1} 条', String(visibleApiCount), String(totalApis))}
+            {t('{0} / {1}', String(visibleApiCount), String(totalApis))}
           </span>
         </div>
       </header>
@@ -268,7 +268,7 @@ export function ApiDocsTab() {
         <aside className="hidden min-h-0 w-[226px] shrink-0 flex-col border-r border-line/60 pb-2 pr-3 xl:flex">
           <div className="mb-2 flex shrink-0 items-center gap-1.5 px-1 text-[10.5px] font-semibold uppercase tracking-[0.12em] text-ink-faint">
             <BookOpen className="h-3 w-3" />
-            {t('API 分组')}
+            {t('API groups')}
           </div>
           <GroupNav
             vertical
@@ -302,14 +302,14 @@ export function ApiDocsTab() {
                   </code>
                   <h2 className="text-[15px] font-bold text-ink-strong">{group.label}</h2>
                   <span className="text-[10.5px] tabular-nums text-ink-faint">
-                    {t('{0} 条', String(apis.length))}
+                    {t('{0}', String(apis.length))}
                   </span>
                 </div>
                 <p className="mt-1.5 whitespace-pre-wrap text-[11.5px] leading-relaxed text-ink-soft">{group.intro}</p>
                 {group.usage ? (
                   <details className="group/usage mt-2">
                     <summary className="cursor-pointer select-none text-[10.5px] font-medium text-ink-faint hover:text-ink-soft">
-                      {t('展开组说明')}
+                      {t('Show group notes')}
                     </summary>
                     <div className="mt-1.5 whitespace-pre-wrap rounded-md border border-line/50 bg-paper/60 px-3 py-2 text-[11px] leading-relaxed text-ink-soft">
                       {group.usage}
@@ -324,7 +324,7 @@ export function ApiDocsTab() {
               </div>
               {group.example ? (
                 <div className="border-t border-line/60 px-3 pb-3 pt-3 md:px-4">
-                  <CodeBlock code={group.example} label={t('组示例')} />
+                  <CodeBlock code={group.example} label={t('Group example')} />
                 </div>
               ) : null}
             </section>
@@ -333,8 +333,8 @@ export function ApiDocsTab() {
           {visibleGroups.length === 0 ? (
             <div className="rounded-xl border border-dashed border-line/70 px-6 py-12 text-center">
               <Search className="mx-auto h-6 w-6 text-ink-faint/70" />
-              <p className="mt-2 text-[12px] font-medium text-ink-soft">{t('没有匹配的 API')}</p>
-              <p className="mt-1 text-[11px] text-ink-faint">{t('换个关键词，或清空搜索查看全部注册项。')}</p>
+              <p className="mt-2 text-[12px] font-medium text-ink-soft">{t('No matching APIs')}</p>
+              <p className="mt-1 text-[11px] text-ink-faint">{t('Try another keyword, or clear the search to see every registered API.')}</p>
             </div>
           ) : null}
         </main>

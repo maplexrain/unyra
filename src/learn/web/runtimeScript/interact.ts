@@ -23,8 +23,8 @@ export const RUNTIME_INTERACT = `
         return {
           ok: false,
           error: isSelector
-            ? ('选择器未匹配到任何节点: "' + target + '"')
-            : ('未找到节点编号 [' + target + ']（页面可能已刷新或 DOM 节点已移除，请重新执行 index()）'),
+            ? ('Selector did not match any node: "' + target + '"')
+            : ('Node ID [' + target + '] not found (the page may have refreshed or the DOM node was removed; run index() again)'),
         };
       }
 
@@ -63,7 +63,7 @@ export const RUNTIME_INTERACT = `
         tag: el.tagName.toLowerCase(),
         resolvedTag: resolvedEl.tagName.toLowerCase(),
         visible: isVis,
-        warning: !isVis ? '节点尺寸为 0x0 或处于隐藏状态，点击可能未产生页面交互' : undefined,
+        warning: !isVis ? 'The node has a 0x0 size or is hidden; the click may not produce a page interaction' : undefined,
       };
     } catch (err) {
       return { ok: false, error: safeFormatError(err) };
@@ -78,8 +78,8 @@ export const RUNTIME_INTERACT = `
         return {
           ok: false,
           error: isSelector
-            ? \`选择器未匹配到任何节点: "\${target}"\`
-            : \`未找到节点编号 [\${target}]（页面可能已刷新或 DOM 节点已移除，请重新执行 index()）\`,
+            ? \`Selector did not match any node: "\${target}"\`
+            : \`Node ID [\${target}] not found (the page may have refreshed or the DOM node was removed; run index() again)\`,
         };
       }
 
@@ -191,7 +191,7 @@ export const RUNTIME_INTERACT = `
         }
       }
 
-      // 写入后自检比对（Readback），彻底防止假阳性
+      // Post-write self-check (readback) to fully prevent false positives
       const readbackVal = (isNativeInput ? resolvedEl.value : (resolvedEl.innerText || resolvedEl.textContent || '')).trim();
       const expectedSnippet = val.trim().slice(0, 15);
       if (expectedSnippet.length > 0 && !readbackVal.includes(expectedSnippet)) {
@@ -201,7 +201,7 @@ export const RUNTIME_INTERACT = `
           resolvedTag: resolvedEl.tagName.toLowerCase(),
           wrote: 0,
           readback: readbackVal.slice(0, 50),
-          hint: '文本未能成功写入目标编辑器（常因框架拦截合成事件导致），请改用 api.browser.type(target, text)',
+          hint: 'The text could not be written to the target editor (often because the framework intercepts synthetic events); use api.browser.type(target, text) instead',
         };
       }
 
@@ -218,11 +218,11 @@ export const RUNTIME_INTERACT = `
     }
   };
 
-  /** 逐字符按键仿真与 IME 模拟输入（为 B 站、知乎等 Shadow DOM 复杂富文本框量身定制的健壮输入通道） */
+  /** Per-character keystroke simulation and IME input (robust channel for Shadow DOM rich editors such as Bilibili, Zhihu) */
   window.__agentType = async function(target, text, opts = {}) {
     try {
       const el = target ? window.__findAgentNode(target) : document.activeElement || document.body;
-      if (!el) return { ok: false, error: '未找到输入目标节点' };
+      if (!el) return { ok: false, error: 'No input target node found' };
 
       const resolvedEl = resolveEditableTarget(el);
       try {
@@ -328,7 +328,7 @@ export const RUNTIME_INTERACT = `
   window.__agentPress = function(key, target) {
     try {
       const el = target ? window.__findAgentNode(target) : document.activeElement || document.body;
-      if (!el) return { ok: false, error: '未找到按键目标节点' };
+      if (!el) return { ok: false, error: 'No key-press target node found' };
 
       el.focus?.();
       const keyName = String(key);
@@ -344,7 +344,7 @@ export const RUNTIME_INTERACT = `
         ok: true,
         key: keyName,
         dispatched: true,
-        warning: '若页面依赖 isTrusted 原生快捷键，合成事件可能被忽略；若未生效建议优先调用 api.browser.click() 点击按钮',
+        warning: 'If the page relies on trusted native shortcuts, synthetic events may be ignored; if it does not take effect, prefer api.browser.click() to click the button',
       };
     } catch (err) {
       return { ok: false, error: safeFormatError(err) };
@@ -354,7 +354,7 @@ export const RUNTIME_INTERACT = `
   window.__agentScroll = function(opts = {}) {
     try {
       const container = opts.target ? window.__findAgentNode(opts.target) : window;
-      if (opts.target && !container) return { ok: false, error: '未找到滚动目标节点' };
+      if (opts.target && !container) return { ok: false, error: 'No scroll target node found' };
 
       const scrollEl = document.scrollingElement || document.documentElement || document.body;
       const getDocHeight = () => Math.max(
@@ -373,7 +373,7 @@ export const RUNTIME_INTERACT = `
         else if (opts.to === 'bottom') targetY = totalHeight;
         else if (typeof opts.by === 'number') targetY = curY + opts.by;
 
-        // 同步即时滚动，避免 smooth 异步动画导致当场读出未滚动的虚假坐标
+        // Synchronous instant scroll so smooth async animation does not read stale coordinates
         const behavior = opts.smooth ? 'smooth' : 'auto';
         window.scrollTo({ top: targetY, behavior });
         if (scrollEl && !opts.smooth) {
@@ -430,8 +430,8 @@ export const RUNTIME_INTERACT = `
         return {
           ok: false,
           error: isSelector
-            ? \`选择器未匹配到任何节点: "\${target}"\`
-            : \`未找到节点编号 [\${target}]（页面可能已刷新或 DOM 节点已移除，请重新执行 index()）\`,
+            ? \`Selector did not match any node: "\${target}"\`
+            : \`Node ID [\${target}] not found (the page may have refreshed or the DOM node was removed; run index() again)\`,
         };
       }
 
@@ -471,8 +471,8 @@ export const RUNTIME_INTERACT = `
       if (!el) {
         const isSelector = typeof target === 'string' && isNaN(Number(target));
         const errorMsg = isSelector
-          ? \`选择器未匹配到任何节点: "\${target}"\`
-          : ('未找到节点编号 [' + target + ']（页面可能已刷新或 DOM 节点已移除，请重新执行 index()）');
+          ? \`Selector did not match any node: "\${target}"\`
+          : ('Node ID [' + target + '] not found (the page may have refreshed or the DOM node was removed; run index() again)');
         return { ok: false, error: errorMsg };
       }
 
@@ -498,7 +498,7 @@ export const RUNTIME_INTERACT = `
         checked: (el instanceof HTMLInputElement) ? el.checked : undefined,
         disabled: Boolean(el.disabled || el.getAttribute('disabled')),
         visible: isVis,
-        warning: !isVis ? '节点尺寸为 0x0 或不可见，对其执行点击可能无效' : undefined,
+        warning: !isVis ? 'The node has a 0x0 size or is not visible; clicking it may be ineffective' : undefined,
         isEditable: checkIsEditable(el),
         rect: { x: Math.round(rect.x), y: Math.round(rect.y), width: Math.round(rect.width), height: Math.round(rect.height) },
       };

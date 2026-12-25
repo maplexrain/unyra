@@ -54,7 +54,7 @@ function toData(raw: unknown, prev: WebData | null): WebData {
 
 export const webKindSpec: NodeKindSpec<'web'> = {
   kind: 'web',
-  label: '网页',
+  label: 'Web page',
 
   createData(input) {
     const data = toData(input, null)

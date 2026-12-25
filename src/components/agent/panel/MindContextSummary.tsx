@@ -52,25 +52,25 @@ export function MindContextSummary({
       }
       title={
         subject
-          ? t('{0} 的上下文账：当前占用取最近一跳，累计消耗按每次请求的输入量加总', subject)
-          : t('当前占用取最近一跳，累计消耗按每次请求的输入量加总')
+          ? t('Context ledger for {0}: current usage from the latest hop, cumulative spend summed over every request', subject)
+          : t('Current usage comes from the latest hop; cumulative spend sums the input of every request')
       }
     >
       <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1">
         <Database size={12} className="shrink-0 text-seal/75" />
-        <span className="text-[11.5px] font-medium text-ink-strong">{t('上下文占用')}</span>
+        <span className="text-[11.5px] font-medium text-ink-strong">{t('Context usage')}</span>
         {percent === null ? (
-          <span className="text-[11px] text-ink-faint">{t('窗口未知')}</span>
+          <span className="text-[11px] text-ink-faint">{t('window unknown')}</span>
         ) : (
           <span className="text-[13px] font-semibold tabular-nums" style={{ color: ratioColor(ratio ?? 0) }}>
             {percent}%
           </span>
         )}
         <span className="text-[10.5px] tabular-nums text-ink-faint">
-          {formatTokens(totals.contextTokens)} / {totals.contextWindow ? formatTokens(totals.contextWindow) : t('未设置')} token
+          {formatTokens(totals.contextTokens)} / {totals.contextWindow ? formatTokens(totals.contextWindow) : t('not set')} token
         </span>
         <span className="ml-auto text-[10.5px] tabular-nums text-ink-faint">
-          {t('{0} 次请求', totals.messages)}
+          {t('{0} requests', totals.messages)}
         </span>
       </div>
       <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-line/70">
@@ -82,11 +82,11 @@ export function MindContextSummary({
       <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[10.5px] tabular-nums text-ink-faint">
         <span className="flex items-center gap-1">
           <Sigma size={10} className="shrink-0" />
-          {t('累计输入 {0}', formatTokens(totals.input))}
+          {t('Total input {0}', formatTokens(totals.input))}
         </span>
-        <span>{t('输出 {0}', formatTokens(totals.output))}</span>
-        {avg !== null && <span>{t('缓存命中 {0}', formatPercent(avg))}</span>}
-        {totals.estimated && <span>{t('含估算')}</span>}
+        <span>{t('Output {0}', formatTokens(totals.output))}</span>
+        {avg !== null && <span>{t('Cache hit {0}', formatPercent(avg))}</span>}
+        {totals.estimated && <span>{t('includes estimates')}</span>}
       </div>
     </div>
   )

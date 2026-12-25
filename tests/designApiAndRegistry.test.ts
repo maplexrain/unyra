@@ -71,8 +71,8 @@ describe('Document Component Registry & Storage', () => {
   it('视觉组件带着原围栏类型与正文格式说明，可由 get 动态查询', () => {
     const plot = getDocumentComponent('Plot')!
     expect(plot.builtinFence).toBe('plot')
-    expect(plot.payload).toContain('#插槽')
-    expect(plot.payload).not.toContain('直接写 JSON')
+    expect(plot.payload).toContain('#slots')
+    expect(plot.payload).not.toContain('write a JSON block directly')
     expect(plot.example).toContain('<Plot title=')
     expect(plot.example).toContain('<div #fn')
     expect(renderComponentPreview(plot.example)).toContain('moji-plot')
@@ -253,7 +253,8 @@ describe('内容生成声部（CONTENT_VOICES）排版指南与 API 持面一致
   it('设置中包含文档设计第一层页签 (doc-design)', () => {
     const docDesignTab = TABS.find((t) => t.key === 'doc-design')
     expect(docDesignTab).toBeDefined()
-    expect(docDesignTab?.label).toBe('设计')
+    // TABS holds the English source label; the panel renders t(label), so the raw constant is English
+    expect(docDesignTab?.label).toBe('Design')
 
     // The appearance tab no longer contains a doc-design subtab
     const appearanceTab = TABS.find((t) => t.key === 'appearance')
@@ -265,6 +266,6 @@ describe('内容生成声部（CONTENT_VOICES）排版指南与 API 持面一致
     const noticeDef = getDocumentComponent('Notice')!
     const html = renderComponentPreview(noticeDef.example)
     expect(html).toContain('border-l-warn')
-    expect(html).toContain('易错陷阱 · 边界条件')
+    expect(html).toContain('Common pitfall · boundary condition')
   })
 })

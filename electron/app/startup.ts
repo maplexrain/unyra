@@ -22,7 +22,7 @@ export function bootSingleInstance(start: () => void): void {
   if (!app.requestSingleInstanceLock()) {
     // The exit reason must be visible: in dev this line is the only clue for "Electron exited (code 0)",
     // without it it looks like "the startup script broke / first launch failed"
-    console.error('[startup] 单实例锁被占用：已有一份实例在运行，本份退出。')
+    console.error('[startup] The single-instance lock is held: another instance is already running; exiting this one.')
     app.quit()
   } else {
     start()

@@ -35,13 +35,13 @@ describe('DevWorkTestPanel', () => {
     act(() => (button as HTMLButtonElement).click())
     expect(host.textContent).toContain('下面这条 work 已完成：')
     expect(host.textContent).toContain('已完成')
-    expect(host.textContent).toContain('本轮已完成')
+    expect(host.textContent).toContain('Done this round')
     expect(host.querySelector('[data-dev-work-preview="done"]')).not.toBeNull()
 
     act(() => (button as HTMLButtonElement).click())
     expect(host.textContent).toContain('下面这条 work 执行出错：')
     expect(host.textContent).toContain('出错')
-    expect(host.textContent).toContain('工具执行失败')
+    expect(host.textContent).toContain('Tool failed')
     expect(host.querySelector('[data-dev-work-preview="error"]')).not.toBeNull()
 
     act(() => root.unmount())

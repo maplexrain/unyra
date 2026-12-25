@@ -153,12 +153,12 @@ export function useConceptActions(deps: ConceptActionsDeps) {
     setCreating(false)
 
     // at was set but the host was not found: the flow proceeds (fall back to the current document), the wording says so, and the AI writes it correctly next time
-    const fallbackNote = atMissed ? t('；链接指定的宿主「{0}」没找到，已挂在当前文档下', atMissed) : ''
+    const fallbackNote = atMissed ? t('; link host "{0}" not found, attached under current document', atMissed) : ''
     if (!r.createdDoc) {
       // A same-name node already exists under the host document: locate only, do not restart the lecture
-      onToast(t('已在节点宇宙里定位「{0}」', trimmed) + fallbackNote)
+      onToast(t('Located "{0}" in the node universe', trimmed) + fallbackNote)
     } else {
-      onToast(t('已创建子文档「{0}」，已在节点宇宙里定位', trimmed) + fallbackNote)
+      onToast(t('Created sub-document "{0}" and located it in the node universe', trimmed) + fallbackNote)
     }
     /*
      * Land first, then aim the camera: the overlay computes the card position from the **new
@@ -227,11 +227,11 @@ export function useConceptActions(deps: ConceptActionsDeps) {
     const node = nodeById(s, nodeId)
     if (!node) return
     if (!hasKey) {
-      onToast(t('生成释义需要 AI，请先在设置中填写「{0}」的 API Key', providerName))
+      onToast(t('Explaining needs AI — set the {0} API Key in Settings first', providerName))
       onOpenSettings()
       return
     }
-    onToast(t('正在了解「{0}」…', termLabel(term)))
+    onToast(t('Looking into "{0}"…', termLabel(term)))
     const request: UnderstandRequest = {
       term,
       tab: tab ?? {
@@ -277,10 +277,10 @@ export function useConceptActions(deps: ConceptActionsDeps) {
             }),
           )
         }
-        onToast(t('已为「{0}」添加 AI 释义', termLabel(term)))
+        onToast(t('Added AI definition for "{0}"', termLabel(term)))
       })
       .catch((err: unknown) => {
-        onToast(err instanceof Error ? err.message : t('释义失败，请重试'))
+        onToast(err instanceof Error ? err.message : t('Definition failed; try again'))
       })
   }
 
@@ -312,15 +312,15 @@ export function useConceptActions(deps: ConceptActionsDeps) {
       )
     }
     if (body) {
-      onToast(existing ? t('已更新「{0}」的注解', term) : t('已为「{0}」添加注解', term))
+      onToast(existing ? t('Updated the annotation on "{0}"', term) : t('Added an annotation on "{0}"', term))
     } else {
-      onToast(existing ? t('已更新「{0}」的标记', term) : t('已为「{0}」添加标记', term))
+      onToast(existing ? t('Updated highlight on "{0}"', term) : t('Highlighted "{0}"', term))
     }
   }
 
   const deleteAnnotation = (nodeId: string, id: string, silent = false, term = '') => {
     set(removeAnnotation(getLatest(), nodeId, id))
-    if (!silent) onToast(t('已删除「{0}」的注解', term || t('这一条')))
+    if (!silent) onToast(t('Removed the annotation on "{0}"', term || t('This entry')))
   }
 
   /** Follow-up window write-back: touch only this annotation (gloss list / primary gloss / global mark may all change) */
@@ -359,7 +359,7 @@ export function useConceptActions(deps: ConceptActionsDeps) {
   ) => {
     const { question, text, start, end } = payload
     if (!hasKey) {
-      onToast(t('提问需要 AI，请先在设置中填写「{0}」的 API Key', providerName))
+      onToast(t('Asking needs AI — set the {0} API Key in Settings first', providerName))
       onOpenSettings()
       return
     }
@@ -376,7 +376,7 @@ export function useConceptActions(deps: ConceptActionsDeps) {
     const kind: DocKind = docSource?.kind ?? 'teaching'
     const noteName = docSource?.note
     const docText = docSource?.content ?? ''
-    const docName = kind === 'note' ? (noteName ? '笔记「' + noteName + '」' : '笔记') : '教学文档'
+    const docName = kind === 'note' ? (noteName ? 'Note "' + noteName + '"' : 'Note') : 'Study document'
     const targetUuid = kind === 'note' && noteName ? getNoteNodesOfDoc(getLatest(), nodeId).find((x) => x.title === noteName)?.id : nodeId
     const located = typeof start === 'number' && typeof end === 'number' && end > start
     // The quote is stored into the message: shown as a citation in the bubble, clickable to return to the document and highlight this passage
@@ -385,17 +385,17 @@ export function useConceptActions(deps: ConceptActionsDeps) {
     if (located && targetUuid) {
       const line = offsetToLineCol(docText, start).line
       context =
-        `【选段位置】我在${docName}里选中了一段文字，它在源文中的字符区间是 ` +
-        `[${start}, ${end})（左闭右开，约第 ${line} 行，共 ${end - start} 字）。` +
-        `用 api.node.get('${targetUuid}') 取节点、await n.content 读全文，按行号与下面的引文定位这一段；` +
-        `如需修改，读改后用 api.node.update(uuid, { data }) 整份写回（先 await api.node.help(kind) 看这份节点的写法）。` +
-        `请针对这段内容回答我的疑问。`
+        `[Selected passage] I selected a passage in ${docName}; its character range in the source is ` +
+        `[${start}, ${end}) (left-closed, right-open, around line ${line}, ${end - start} chars in total). ` +
+        `Fetch the node with api.node.get('${targetUuid}') and await n.content to read the full text; locate this passage by line number and the quote below. ` +
+        `If you need to edit it, write back the whole document with api.node.update(uuid, { data }) after reading and changing it (first await api.node.help(kind) to see how this node type is written). ` +
+        `Please answer my question about this passage.`
     } else {
       context =
-        `【选段位置】我在${docName}里选中了一段渲染后的内容，但没能把它映射回源文` +
-        `（可能跨了代码块等结构）。请先用节点对象读一读${docName}` +
-        (targetUuid ? `（api.node.get('${targetUuid}') 后 await n.content）` : '（api.node.list 找到它，get 后 await n.content）') +
-        `再回答我的疑问。`
+        `[Selected passage] I selected rendered content in ${docName}, but it could not be mapped back to the source ` +
+        `(it may span structures such as code blocks). First read through ${docName} via the node object ` +
+        (targetUuid ? `(api.node.get('${targetUuid}'), then await n.content)` : '(api.node.list to find it, then get and await n.content)') +
+        ` before answering my question.`
     }
     const s = getLatest()
     const convId = resolveDisplayedConversation(s, node.goalId)
@@ -404,7 +404,7 @@ export function useConceptActions(deps: ConceptActionsDeps) {
       quote,
       ...(convId ? { target: { goalId: node.goalId, nodeId: node.id, conversationId: convId } } : {}),
     })
-    onToast(t('已就选段提问，回复见角色阵容页签'))
+    onToast(t('Asked about the selection; see the role roster tab for the reply'))
   }
 
   /* ---------- The same actions on the web tab (data lands on the web card's annotations) ---------- */
@@ -437,8 +437,8 @@ export function useConceptActions(deps: ConceptActionsDeps) {
         body: input.body,
         style: input.style ?? existing.style ?? null,
       }))
-      if (input.body) onToast(t('已更新「{0}」的注解', input.term))
-      else onToast(t('已更新「{0}」的标记', input.term))
+      if (input.body) onToast(t('Updated the annotation on "{0}"', input.term))
+      else onToast(t('Updated highlight on "{0}"', input.term))
       return
     }
     set(
@@ -451,7 +451,7 @@ export function useConceptActions(deps: ConceptActionsDeps) {
         ...(input.id ? { id: input.id } : {}),
       }),
     )
-    onToast(input.body ? t('已为「{0}」添加注解', input.term) : t('已标记'))
+    onToast(input.body ? t('Added an annotation on "{0}"', input.term) : t('Highlighted'))
   }
 
   /*

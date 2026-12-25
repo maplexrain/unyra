@@ -27,7 +27,7 @@ export const FOLLOW_UP_ICON_ATTRS =
   'viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linejoin="round" aria-hidden="true"'
 
 /** Label appended after the button when follow-ups exist (i18n key; contains a {0} placeholder) */
-export const FOLLOW_UP_COUNT_TEXT = '{0} 条追问'
+export const FOLLOW_UP_COUNT_TEXT = '{0} follow-ups'
 
 /** One turn in the follow-up thread (compatible with learn/types' AnnotationTurn; shared does not depend on src) */
 export interface FollowUpTurn {

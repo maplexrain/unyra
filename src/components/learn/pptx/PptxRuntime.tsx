@@ -74,7 +74,7 @@ export default function PptxRuntime({
       })
       .catch((err: unknown) => {
         if (disposed) return
-        setError(err instanceof Error ? err.message : t('这份 PPTX 解析失败'))
+        setError(err instanceof Error ? err.message : t('Failed to parse this PPTX'))
         setLoading(false)
       })
 
@@ -112,7 +112,7 @@ export default function PptxRuntime({
       {loading && (
         <div className="unyra-pptx__status" role="status">
           <Loader2 size={15} className="animate-spin" />
-          {t('正在排版「{0}」…', title)}
+          {t('Laying out "{0}"…', title)}
         </div>
       )}
       {error && (

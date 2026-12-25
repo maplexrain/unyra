@@ -22,6 +22,7 @@
  */
 
 import type { MigrationContext, MigrationScript, MigrationStepResult } from './types'
+import { t } from '../../i18n'
 import type { NodeRecord, V4GraphSlice } from '../../learn/v4/types'
 import type { ClassroomData, SuperdocData } from '../../learn/v4/model'
 import type { LessonAction, LessonCourse, LessonScene } from '../../learn/classroom/types'
@@ -65,7 +66,7 @@ function safeStem(raw: string): string {
     .replace(/^\.+/, '')
     .replace(/[. ]+$/g, '')
     .trim()
-  return (cleaned || '未命名').slice(0, 80)
+  return (cleaned || 'Untitled').slice(0, 80)
 }
 
 function fileNameOf(title: string, suffix: string, used: Set<string>, fallback: string): string {
@@ -151,7 +152,7 @@ function normalizeCourseForXml(raw: unknown, fallbackTitle: string): LessonCours
       title:
         typeof sceneRaw.title === 'string' && sceneRaw.title.trim()
           ? sceneRaw.title
-          : `画面 ${index + 1}`,
+          : `Scene ${index + 1}`,
       html: typeof sceneRaw.html === 'string' ? sceneRaw.html : '',
       ...(typeof sceneRaw.sfx === 'string' && sceneRaw.sfx ? { sfx: sceneRaw.sfx } : {}),
       actions,
@@ -207,7 +208,7 @@ export function migrateSuperdocsClassroomsToFiles(
       const content = rawHtml.trim()
         ? withSuperdocMarker(rawHtml)
         : emptySuperdocHtml(node.title)
-      const fileName = fileNameOf(node.title, '.html', used, '超级文档')
+      const fileName = fileNameOf(node.title, '.html', used, 'Superdoc')
       const rel = `${goalDir(node.goalId)}/files/superdocs/${fileName}`
       files.push({
         goalId: node.goalId,
@@ -229,7 +230,7 @@ export function migrateSuperdocsClassroomsToFiles(
     const legacy = node as unknown as LegacyClassroomNode
     const course = normalizeCourseForXml(legacy.data.course, node.title)
     const content = course.scenes.length ? serializeLessonXml(course) : emptyLessonXml(node.title)
-    const fileName = fileNameOf(node.title, LESSON_XML_EXT, used, '课堂')
+    const fileName = fileNameOf(node.title, LESSON_XML_EXT, used, 'Classroom')
     const rel = `${goalDir(node.goalId)}/files/classrooms/${fileName}`
     files.push({
       goalId: node.goalId,
@@ -283,25 +284,25 @@ async function sha256(text: string): Promise<string> {
 export const superdocsClassroomsToFilesMigration: MigrationScript = {
   step: 8,
   id: 'm8-superdocs-classrooms-to-files',
-  title: '超级文档 / 课堂转文件',
+  title: 'Superdocs / classrooms to files',
   summary:
-    '把超级文档 HTML 与课堂课件 XML 写入 goals/{goalId}/files，并把原节点原地改成带 viewer 的文件节点；id / 边 / 画布坐标保持不变。',
+    'Write superdoc HTML and classroom lesson XML to goals/{goalId}/files, and turn the original nodes in place into file nodes with a viewer; ids / edges / canvas positions stay unchanged.',
   changes: [
-    'superdoc 节点 kind=superdoc → file，内容写到 files/superdocs/*.html（带 unyra-viewer meta）',
-    'classroom 节点 kind=classroom → file，内容写到 files/classrooms/*.lesson.xml',
-    '旧页签仍按原节点 id 打开，由 file.viewer 路由到超级文档 / 课堂查看器',
+    'superdoc node kind=superdoc → file, content to files/superdocs/*.html (with unyra-viewer meta)',
+    'classroom node kind=classroom → file, content to files/classrooms/*.lesson.xml',
+    'Old tabs still open by original node id; file.viewer routes to the superdoc / classroom viewer',
   ],
   async migrate(ctx: MigrationContext): Promise<MigrationStepResult> {
     const modifiedFiles: string[] = []
     const before = await hydrateV4Goals(storageOf(ctx))
     const result = migrateSuperdocsClassroomsToFiles(before)
     if (!result.superdocs && !result.classrooms) {
-      ctx.log('没有超级文档 / 课堂节点，本步跳过')
+      ctx.log('No superdoc / classroom nodes; skipping this step')
       return {
         ok: true,
         step: 8,
         modifiedFiles,
-        details: '没有超级文档 / 课堂节点，跳过（幂等）',
+        details: t('No superdoc / classroom nodes, skipped (idempotent)'),
       }
     }
 
@@ -309,7 +310,7 @@ export const superdocsClassroomsToFilesMigration: MigrationScript = {
     for (const file of result.files) {
       const ok = await ctx.storage.writeText(`${ctx.userDir}/${file.rel}`, file.content)
       if (!ok) {
-        return { ok: false, step: 8, modifiedFiles, error: `写入文件失败：${file.rel}` }
+        return { ok: false, step: 8, modifiedFiles, error: t('Failed to write file: {0}', file.rel) }
       }
       modifiedFiles.push(file.rel)
     }
@@ -341,28 +342,28 @@ export const superdocsClassroomsToFilesMigration: MigrationScript = {
         taken.add(plan.fileName.toLowerCase())
       }
       const ok = await ctx.storage.writeJson(`${ctx.userDir}/${rel}`, { version: 1, files: entries })
-      if (!ok) return { ok: false, step: 8, modifiedFiles, error: `更新 ${rel} 失败` }
+      if (!ok) return { ok: false, step: 8, modifiedFiles, error: t('Failed to update {0}', rel) }
       modifiedFiles.push(rel)
     }
 
     const plan = diffPersistOps(before, result.state)
     for (const op of plan.writes) {
       const ok = await ctx.storage.writeJson(`${ctx.userDir}/${op.rel}`, op.json)
-      if (!ok) return { ok: false, step: 8, modifiedFiles, error: `写入 ${op.rel} 失败` }
+      if (!ok) return { ok: false, step: 8, modifiedFiles, error: t('Failed to write {0}', op.rel) }
       modifiedFiles.push(op.rel)
     }
     for (const rel of plan.removes) {
       const ok = await ctx.storage.removePath(`${ctx.userDir}/${rel}`)
-      if (!ok) return { ok: false, step: 8, modifiedFiles, error: `删除 ${rel} 失败` }
+      if (!ok) return { ok: false, step: 8, modifiedFiles, error: t('Failed to delete {0}', rel) }
       modifiedFiles.push(rel)
     }
 
-    ctx.log(`超级文档转文件 ${result.superdocs} 个，课堂转文件 ${result.classrooms} 个`)
+    ctx.log(`Converted ${result.superdocs} superdoc(s) to files, ${result.classrooms} classroom(s) to files`)
     return {
       ok: true,
       step: 8,
       modifiedFiles,
-      details: `超级文档转文件 ${result.superdocs} 个；课堂转文件 ${result.classrooms} 个`,
+      details: t('Converted {0} superdocs to files; {1} classrooms to files', result.superdocs, result.classrooms),
     }
   },
 }

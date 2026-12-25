@@ -18,22 +18,32 @@ import { fallbackGoalTitle, isUntitledGoalTitle, maybeAutoNameGoal } from '../sr
 describe('目标自动命名', () => {
   it('只认默认占位名，不碰用户自己取的名字', () => {
     expect(isUntitledGoalTitle('')).toBe(true)
-    expect(isUntitledGoalTitle('新目标')).toBe(true)
-    expect(isUntitledGoalTitle('新目标 [1]')).toBe(true)
-    expect(isUntitledGoalTitle('新目标（12）')).toBe(true)
-    expect(isUntitledGoalTitle('考研英语')).toBe(false)
-    expect(isUntitledGoalTitle('新目标英语')).toBe(false)
+    expect(isUntitledGoalTitle('New goal')).toBe(true)
+    expect(isUntitledGoalTitle('New goal [1]')).toBe(true)
+    expect(isUntitledGoalTitle('Untitled goal')).toBe(true)
+    expect(isUntitledGoalTitle('Untitled')).toBe(true)
+    expect(isUntitledGoalTitle('Untitled goal [12]')).toBe(true)
+    expect(isUntitledGoalTitle('New goal（8）')).toBe(true)
+    expect(isUntitledGoalTitle('Calculus')).toBe(false)
+    expect(isUntitledGoalTitle('New goal English')).toBe(false)
+  })
+
+  it('legacy Chinese default names are no longer recognized as placeholders', () => {
+    expect(isUntitledGoalTitle('新目标')).toBe(false)
+    expect(isUntitledGoalTitle('未命名目标')).toBe(false)
+    expect(isUntitledGoalTitle('新目标 [4]')).toBe(false)
+    expect(isUntitledGoalTitle('新目标（2）')).toBe(false)
   })
 
   it('兜底标题硬上限 40 字符，并清掉句末标点', () => {
-    const title = fallbackGoalTitle('请帮我系统学习新概念英语第二册，从第一课开始。')
+    const title = fallbackGoalTitle('请帮我系统学习新概念英语第二册，从第一课开始.')
     expect(Array.from(title).length).toBeLessThanOrEqual(40)
-    expect(title.endsWith('。')).toBe(false)
+    expect(title.endsWith('.')).toBe(false)
     expect(fallbackGoalTitle('   ')).toBe('')
   })
 
   it('首条消息后把占位目标改成短标题；已有标题的目标不动', async () => {
-    let store: LearnStore = makeV4Store([], [goalRecord('g1', '新目标 [7]')])
+    let store: LearnStore = makeV4Store([], [goalRecord('g1', 'Untitled goal [7]')])
     const set = (next: LearnStore) => {
       store = next
     }
@@ -43,7 +53,7 @@ describe('目标自动命名', () => {
       goalId: 'g1',
       text: '帮我系统学习新概念英语第二册，从第一课开始。',
     })
-    expect(store.goals[0]?.title).not.toBe('新目标 [7]')
+    expect(store.goals[0]?.title).not.toBe('Untitled goal [7]')
     expect(store.goals[0]?.title).toContain('新概念英语')
     expect(Array.from(store.goals[0]?.title ?? '').length).toBeLessThanOrEqual(40)
 

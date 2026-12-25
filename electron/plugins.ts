@@ -157,12 +157,12 @@ function pickMain(names: string[], manifest: PluginManifest): { main: string | n
   if (manifest.main) {
     const wanted = manifest.main.trim()
     if (!MAIN_RE.test(wanted) || !names.includes(wanted)) {
-      return { main: null, error: t('manifest.main 必须指向目录里存在的 main.js / jsx / ts / tsx') }
+      return { main: null, error: t('manifest.main must point to an existing main.js / jsx / ts / tsx in the folder') }
     }
     return { main: wanted }
   }
   const main = MAIN_PRIORITY.find((name) => names.includes(name)) ?? null
-  return main ? { main } : { main: null, error: t('插件目录缺少 main.js / jsx / ts / tsx') }
+  return main ? { main } : { main: null, error: t('The plugin folder has no main.js / jsx / ts / tsx entry') }
 }
 
 function coverMime(name: string): string {
@@ -229,7 +229,7 @@ async function listPlugins(): Promise<PluginListResult> {
   try {
     dir = await ensureDir()
   } catch (err) {
-    return { ok: false, error: t('插件目录建不出来：{0}', errText(err)) }
+    return { ok: false, error: t('Couldn\'t create the plugins directory: {0}', errText(err)) }
   }
   try {
     const ids = (await fsp.readdir(dir, { withFileTypes: true }))
@@ -244,7 +244,7 @@ async function listPlugins(): Promise<PluginListResult> {
     }
     return { ok: true, dir, entries }
   } catch (err) {
-    return { ok: false, error: t('插件目录读不出来：{0}', errText(err)) }
+    return { ok: false, error: t('Couldn\'t read the plugins directory: {0}', errText(err)) }
   }
 }
 
@@ -272,7 +272,7 @@ async function collectSources(
       entries = await fsp.readdir(path.join(dir, relDir), { withFileTypes: true })
     } catch (err) {
       if (isMissing(err)) return null
-      return t('插件目录读不出来：{0}', errText(err))
+      return t('Couldn\'t read the plugins directory: {0}', errText(err))
     }
     entries.sort((a, b) => a.name.localeCompare(b.name))
     for (const item of entries) {
@@ -288,15 +288,15 @@ async function collectSources(
       if (rel === main) continue
       if (relDir === '' && SKIP_FILES.has(item.name)) continue
       if (!isSourceName(item.name)) continue
-      if (files.length >= MAX_SOURCE_FILES) return t('插件源码文件太多（上限 {0} 个）', MAX_SOURCE_FILES)
+      if (files.length >= MAX_SOURCE_FILES) return t('Too many plugin source files (limit {0})', MAX_SOURCE_FILES)
       const full = path.join(dir, rel)
       const stat = await fsp.stat(full).catch(() => null)
       if (!stat || !stat.isFile()) continue
       if (stat.size > MAX_MODULE_BYTES) {
-        return t('插件模块「{0}」太大了（上限 {1} KB）', rel, MAX_MODULE_BYTES / 1024)
+        return t('Plugin module "{0}" is too large (limit {1} KB)', rel, MAX_MODULE_BYTES / 1024)
       }
       total += stat.size
-      if (total > MAX_SOURCE_TOTAL) return t('插件源码总量太大了（上限 {0} MB）', MAX_SOURCE_TOTAL / 1024 / 1024)
+      if (total > MAX_SOURCE_TOTAL) return t('Plugin sources are too large in total (limit {0} MB)', MAX_SOURCE_TOTAL / 1024 / 1024)
       files.push({ path: rel, content: await fsp.readFile(full, 'utf-8') })
     }
     return null
@@ -309,47 +309,47 @@ async function collectSources(
 
 async function readPluginSource(id: unknown): Promise<PluginSourceResult> {
   const dir = pluginDirOf(id)
-  if (!dir) return { ok: false, error: t('插件 id 不合法（必须是 uuid 目录名）') }
+  if (!dir) return { ok: false, error: t('Invalid plugin id (it must be a uuid folder name)') }
   const manifest = await readManifest(dir)
   let names: string[] = []
   try {
     names = (await fsp.readdir(dir, { withFileTypes: true })).filter((e) => e.isFile()).map((e) => e.name)
   } catch (err) {
-    if (isMissing(err)) return { ok: false, error: t('插件目录不在了') }
-    return { ok: false, error: t('插件目录读不出来：{0}', errText(err)) }
+    if (isMissing(err)) return { ok: false, error: t('The plugin folder is gone') }
+    return { ok: false, error: t('Couldn\'t read the plugins directory: {0}', errText(err)) }
   }
   const picked = pickMain(names, manifest)
-  if (!picked.main) return { ok: false, error: picked.error ?? t('插件入口不合法') }
+  if (!picked.main) return { ok: false, error: picked.error ?? t('Invalid plugin entry') }
   const full = path.join(dir, picked.main)
   try {
     const stat = await fsp.stat(full)
-    if (!stat.isFile()) return { ok: false, error: t('插件入口不是一个文件') }
+    if (!stat.isFile()) return { ok: false, error: t('The plugin entry is not a file') }
     if (stat.size > MAX_PLUGIN_BYTES) {
-      return { ok: false, error: t('插件入口太大了（{0} KB，上限 {1} KB）', Math.round(stat.size / 1024), MAX_PLUGIN_BYTES / 1024) }
+      return { ok: false, error: t('The plugin entry is too large ({0} KB; the limit is {1} KB)', Math.round(stat.size / 1024), MAX_PLUGIN_BYTES / 1024) }
     }
     const content = await fsp.readFile(full, 'utf-8')
     const collected = await collectSources(dir, picked.main, content)
     if (!collected.ok) return collected
     return { ok: true, content, files: collected.files }
   } catch (err) {
-    if (isMissing(err)) return { ok: false, error: t('插件入口不在了') }
-    return { ok: false, error: t('插件入口读不出来：{0}', errText(err)) }
+    if (isMissing(err)) return { ok: false, error: t('The plugin entry is gone') }
+    return { ok: false, error: t('Couldn\'t read the plugin entry: {0}', errText(err)) }
   }
 }
 
 /* ---------- Scaffold and type declarations ---------- */
 
 function pluginDisplayName(raw: unknown): string {
-  if (typeof raw !== 'string') return '新插件'
+  if (typeof raw !== 'string') return t('New plugin')
   const name = raw.replace(/[\r\n\t]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60)
-  return name || '新插件'
+  return name || t('New plugin')
 }
 
 async function createPlugin(rawName: unknown): Promise<PluginCreateResult> {
   await ensureDir()
   const id = randomUUID()
   const dir = pluginDirOf(id)
-  if (!dir) return { ok: false, error: t('插件 id 不合法（必须是 uuid 目录名）') }
+  if (!dir) return { ok: false, error: t('Invalid plugin id (it must be a uuid folder name)') }
   try {
     await fsp.mkdir(dir)
     await fsp.mkdir(path.join(dir, 'assets'))
@@ -361,22 +361,22 @@ async function createPlugin(rawName: unknown): Promise<PluginCreateResult> {
     return { ok: true, id, dir }
   } catch (err) {
     await fsp.rm(dir, { recursive: true, force: true }).catch(() => undefined)
-    return { ok: false, error: t('插件模板创建失败：{0}', errText(err)) }
+    return { ok: false, error: t('Could not create the plugin template: {0}', errText(err)) }
   }
 }
 
 async function writePluginTypes(id: unknown): Promise<PluginWriteTypesResult> {
   const dir = pluginDirOf(id)
-  if (!dir) return { ok: false, error: t('插件 id 不合法（必须是 uuid 目录名）') }
+  if (!dir) return { ok: false, error: t('Invalid plugin id (it must be a uuid folder name)') }
   try {
     const stat = await fsp.stat(dir)
-    if (!stat.isDirectory()) return { ok: false, error: t('插件目录不在了') }
+    if (!stat.isDirectory()) return { ok: false, error: t('The plugin folder is gone') }
     const full = path.join(dir, 'unyra.d.ts')
     await fsp.writeFile(full, UNYRA_DTS, 'utf-8')
     return { ok: true, path: full }
   } catch (err) {
-    if (isMissing(err)) return { ok: false, error: t('插件目录不在了') }
-    return { ok: false, error: t('插件类型声明写入失败：{0}', errText(err)) }
+    if (isMissing(err)) return { ok: false, error: t('The plugin folder is gone') }
+    return { ok: false, error: t('Could not write the plugin type declarations: {0}', errText(err)) }
   }
 }
 
@@ -384,7 +384,7 @@ async function writePluginTypes(id: unknown): Promise<PluginWriteTypesResult> {
 
 async function setPluginEnabled(id: unknown, enabled: unknown): Promise<Result> {
   const dir = pluginDirOf(id)
-  if (!dir) return { ok: false, error: t('插件 id 不合法（必须是 uuid 目录名）') }
+  if (!dir) return { ok: false, error: t('Invalid plugin id (it must be a uuid folder name)') }
   const name = path.basename(dir)
   const on = enabled === true
   if (on) {
@@ -400,10 +400,10 @@ async function setPluginEnabled(id: unknown, enabled: unknown): Promise<Result> 
 
 async function readPluginData(id: unknown): Promise<PluginDataResult> {
   const full = pluginFileOf(id, 'data.jsonl')
-  if (!full) return { ok: false, error: t('插件 id 不合法（必须是 uuid 目录名）') }
+  if (!full) return { ok: false, error: t('Invalid plugin id (it must be a uuid folder name)') }
   try {
     const stat = await fsp.stat(full)
-    if (stat.size > MAX_DATA_BYTES) return { ok: false, error: t('插件数据文件过大') }
+    if (stat.size > MAX_DATA_BYTES) return { ok: false, error: t('The plugin data file is too large') }
     const text = await fsp.readFile(full, 'utf-8')
     const values: unknown[] = []
     for (const line of text.split('\n')) {
@@ -417,7 +417,7 @@ async function readPluginData(id: unknown): Promise<PluginDataResult> {
     return { ok: true, values }
   } catch (err) {
     if (isMissing(err)) return { ok: true, values: [] }
-    return { ok: false, error: t('插件数据读不出来：{0}', errText(err)) }
+    return { ok: false, error: t("Couldn't read the plugin data: {0}", errText(err)) }
   }
 }
 
@@ -432,40 +432,40 @@ function jsonLine(value: unknown): string | null {
 
 async function appendPluginData(id: unknown, value: unknown): Promise<Result> {
   const full = pluginFileOf(id, 'data.jsonl')
-  if (!full) return { ok: false, error: t('插件 id 不合法（必须是 uuid 目录名）') }
+  if (!full) return { ok: false, error: t('Invalid plugin id (it must be a uuid folder name)') }
   const line = jsonLine(value)
-  if (line == null) return { ok: false, error: t('插件数据必须是可序列化的 JSON 值') }
+  if (line == null) return { ok: false, error: t('Plugin data must be a serializable JSON value') }
   try {
     const stat = await fsp.stat(full).catch(() => null)
-    if (stat && stat.size > MAX_DATA_BYTES) return { ok: false, error: t('插件数据文件过大') }
+    if (stat && stat.size > MAX_DATA_BYTES) return { ok: false, error: t('The plugin data file is too large') }
     await fsp.appendFile(full, line + '\n', 'utf-8')
     return { ok: true }
   } catch (err) {
-    return { ok: false, error: t('插件数据写不进去：{0}', errText(err)) }
+    return { ok: false, error: t("Couldn't write the plugin data: {0}", errText(err)) }
   }
 }
 
 async function replacePluginData(id: unknown, values: unknown): Promise<Result> {
   const full = pluginFileOf(id, 'data.jsonl')
-  if (!full) return { ok: false, error: t('插件 id 不合法（必须是 uuid 目录名）') }
-  if (!Array.isArray(values)) return { ok: false, error: t('插件数据必须是数组') }
+  if (!full) return { ok: false, error: t('Invalid plugin id (it must be a uuid folder name)') }
+  if (!Array.isArray(values)) return { ok: false, error: t('Plugin data must be an array') }
   const lines: string[] = []
   for (const value of values) {
     const line = jsonLine(value)
-    if (line == null) return { ok: false, error: t('插件数据必须是可序列化的 JSON 值') }
+    if (line == null) return { ok: false, error: t('Plugin data must be a serializable JSON value') }
     lines.push(line)
   }
   try {
     const text = lines.length ? lines.join('\n') + '\n' : ''
     if (Buffer.byteLength(text, 'utf-8') > MAX_DATA_BYTES) {
-      return { ok: false, error: t('插件数据文件过大') }
+      return { ok: false, error: t('The plugin data file is too large') }
     }
     const tmp = full + '.tmp'
     await fsp.writeFile(tmp, text, 'utf-8')
     await fsp.rename(tmp, full)
     return { ok: true }
   } catch (err) {
-    return { ok: false, error: t('插件数据写不进去：{0}', errText(err)) }
+    return { ok: false, error: t("Couldn't write the plugin data: {0}", errText(err)) }
   }
 }
 
@@ -514,14 +514,14 @@ async function readPackageEnvironment(
   } catch (err) {
     const code = (err as NodeJS.ErrnoException).code
     if (code === 'ENOENT') return { exists: false, path: file, scripts: [] }
-    return { exists: true, path: file, scripts: [], error: t('package.json 解析失败：{0}', errText(err)) }
+    return { exists: true, path: file, scripts: [], error: t('Could not parse package.json: {0}', errText(err)) }
   }
 }
 
 /** Environment probe for the plugin details page: node / npm / package.json scripts. */
 async function pluginEnvironment(id: unknown): Promise<PluginEnvironmentResult> {
   const dir = typeof id === 'string' ? pluginDirOf(id.trim()) : null
-  if (!dir) return { ok: false, error: t('插件 id 不合法') }
+  if (!dir) return { ok: false, error: t('Invalid plugin id') }
   const [node, npm, packageJson, nodeModules] = await Promise.all([
     probeTool('node', ['--version']),
     probeTool('npm', ['--version'], process.platform === 'win32'),
@@ -565,15 +565,15 @@ function runNpm(cwd: string, args: string[]): Promise<PluginScriptRunResult> {
     child.stdout?.on('data', append)
     child.stderr?.on('data', append)
     child.on('error', (err) => {
-      finish({ ok: false, code: -1, output, error: t('脚本启动失败：{0}', err.message) })
+      finish({ ok: false, code: -1, output, error: t('Could not start the script: {0}', err.message) })
     })
     child.on('close', (code) => {
       if (timedOut) {
-        finish({ ok: false, code: -1, output, error: t('脚本执行超时（10 分钟）') })
+        finish({ ok: false, code: -1, output, error: t('The script timed out (10 minutes)') })
         return
       }
       const exitCode = typeof code === 'number' ? code : -1
-      finish({ ok: exitCode === 0, code: exitCode, output, ...(exitCode === 0 ? {} : { error: t('脚本退出码：{0}', String(exitCode)) }) })
+      finish({ ok: exitCode === 0, code: exitCode, output, ...(exitCode === 0 ? {} : { error: t('Script exit code: {0}', String(exitCode)) }) })
     })
   })
 }
@@ -581,15 +581,15 @@ function runNpm(cwd: string, args: string[]): Promise<PluginScriptRunResult> {
 /** Allow only scripts that really exist in package.json; script names are restricted to common safe npm characters. */
 async function runPluginScript(id: unknown, scriptName: unknown): Promise<PluginScriptRunResult> {
   const dir = typeof id === 'string' ? pluginDirOf(id.trim()) : null
-  if (!dir) return { ok: false, code: -1, output: '', error: t('插件 id 不合法') }
+  if (!dir) return { ok: false, code: -1, output: '', error: t('Invalid plugin id') }
   const name = typeof scriptName === 'string' ? scriptName.trim() : ''
   if (!/^[A-Za-z0-9:_-]{1,64}$/.test(name)) {
-    return { ok: false, code: -1, output: '', error: t('脚本名不合法') }
+    return { ok: false, code: -1, output: '', error: t('Invalid script name') }
   }
   const pkg = await readPackageEnvironment(dir)
-  if (!pkg.exists) return { ok: false, code: -1, output: '', error: t('插件没有 package.json') }
+  if (!pkg.exists) return { ok: false, code: -1, output: '', error: t('The plugin has no package.json') }
   if (!pkg.scripts.some((script) => script.name === name)) {
-    return { ok: false, code: -1, output: '', error: t('package.json 里没有这个 script') }
+    return { ok: false, code: -1, output: '', error: t('package.json has no such script') }
   }
   return runNpm(dir, ['run', name])
 }
@@ -597,34 +597,34 @@ async function runPluginScript(id: unknown, scriptName: unknown): Promise<Plugin
 /** Details page "install dependencies": runs npm install only when package.json exists in the plugin directory. */
 async function installPluginDependencies(id: unknown): Promise<PluginScriptRunResult> {
   const dir = typeof id === 'string' ? pluginDirOf(id.trim()) : null
-  if (!dir) return { ok: false, code: -1, output: '', error: t('插件 id 不合法') }
+  if (!dir) return { ok: false, code: -1, output: '', error: t('Invalid plugin id') }
   const pkg = await readPackageEnvironment(dir)
-  if (!pkg.exists) return { ok: false, code: -1, output: '', error: t('插件没有 package.json') }
+  if (!pkg.exists) return { ok: false, code: -1, output: '', error: t('The plugin has no package.json') }
   return runNpm(dir, ['install'])
 }
 
 /** External .uxt: extract to a temp directory first; rename to plugins/{uuid}/ only after validation. Not enabled automatically. */
 async function installUxt(filePath: unknown): Promise<PluginInstallResult> {
   if (typeof filePath !== 'string' || !filePath.trim()) {
-    return { ok: false, error: t('没有选择插件包') }
+    return { ok: false, error: t('No plugin package selected') }
   }
   const source = path.resolve(filePath.trim())
-  if (path.extname(source).toLowerCase() !== '.uxt') return { ok: false, error: t('插件包必须是 .uxt 文件') }
+  if (path.extname(source).toLowerCase() !== '.uxt') return { ok: false, error: t('The plugin package must be a .uxt file') }
   let buffer: Buffer
   try {
     const stat = await fsp.stat(source)
-    if (!stat.isFile()) return { ok: false, error: t('插件包不是一个文件') }
-    if (stat.size > 64 * 1024 * 1024) return { ok: false, error: t('插件包太大了（上限 64 MB）') }
+    if (!stat.isFile()) return { ok: false, error: t('The plugin package is not a file') }
+    if (stat.size > 64 * 1024 * 1024) return { ok: false, error: t('The plugin package is too large (the limit is 64 MB)') }
     buffer = await fsp.readFile(source)
   } catch (err) {
-    return { ok: false, error: t('插件包读不出来：{0}', errText(err)) }
+    return { ok: false, error: t("Couldn't read the plugin package: {0}", errText(err)) }
   }
 
   let pkg: UxtPackage
   try {
     pkg = readUxt(buffer)
   } catch (err) {
-    return { ok: false, error: t('插件包不合法：{0}', errText(err)) }
+    return { ok: false, error: t('The plugin package is invalid: {0}', errText(err)) }
   }
 
   const root = await ensureDir()
@@ -641,7 +641,7 @@ async function installUxt(filePath: unknown): Promise<PluginInstallResult> {
     await fsp.rename(temp, dir)
   } catch (err) {
     await fsp.rm(temp, { recursive: true, force: true }).catch(() => undefined)
-    return { ok: false, error: t('插件安装失败：{0}', errText(err)) }
+    return { ok: false, error: t('Plugin installation failed: {0}', errText(err)) }
   }
   return {
     ok: true,
@@ -655,7 +655,7 @@ async function installUxt(filePath: unknown): Promise<PluginInstallResult> {
 /** Delete the plugin directory and remove it from enabled.json. */
 async function deletePlugin(id: unknown): Promise<PluginDeleteResult> {
   const dir = typeof id === 'string' ? pluginDirOf(id.trim()) : null
-  if (!dir) return { ok: false, error: t('插件 id 不合法') }
+  if (!dir) return { ok: false, error: t('Invalid plugin id') }
   const pluginId = path.basename(dir)
   try {
     const list = await readEnabled()
@@ -666,7 +666,7 @@ async function deletePlugin(id: unknown): Promise<PluginDeleteResult> {
     await fsp.rm(dir, { recursive: true, force: true })
     return { ok: true }
   } catch (err) {
-    return { ok: false, error: t('删除插件失败：{0}', errText(err)) }
+    return { ok: false, error: t('Failed to delete the plugin: {0}', errText(err)) }
   }
 }
 
@@ -674,7 +674,7 @@ async function deletePlugin(id: unknown): Promise<PluginDeleteResult> {
 async function revealPlugins(id?: unknown): Promise<Result> {
   try {
     const dir = typeof id === 'string' && id.trim() ? pluginDirOf(id.trim()) : await ensureDir()
-    if (!dir) return { ok: false, error: t('插件 id 不合法') }
+    if (!dir) return { ok: false, error: t('Invalid plugin id') }
     const err = await shell.openPath(dir)
     return err ? { ok: false, error: err } : { ok: true }
   } catch (err) {
@@ -697,14 +697,14 @@ async function readPluginWebviewCookies(
   url: unknown,
 ): Promise<PluginWebViewCookiesResult> {
   const pluginId = typeof id === 'string' ? id.trim() : ''
-  if (!pluginDirOf(pluginId)) return { ok: false, error: t('插件 id 不合法') }
+  if (!pluginDirOf(pluginId)) return { ok: false, error: t('Invalid plugin id') }
 
   const wcId = Number(webContentsId)
-  if (!Number.isInteger(wcId) || wcId <= 0) return { ok: false, error: t('网页进程 id 不合法') }
+  if (!Number.isInteger(wcId) || wcId <= 0) return { ok: false, error: t('Invalid page process id') }
 
   const wc = webContents.fromId(wcId)
-  if (!wc || wc.isDestroyed()) return { ok: false, error: t('网页已经关闭') }
-  if (wc.getType() !== 'webview') return { ok: false, error: t('只能读取插件网页的 Cookie') }
+  if (!wc || wc.isDestroyed()) return { ok: false, error: t('The page is already closed') }
+  if (wc.getType() !== 'webview') return { ok: false, error: t('Cookies can only be read from the plugin page') }
 
   const expected = session.fromPartition(pluginWebPartition(pluginId))
   const actual = wc.session
@@ -714,7 +714,7 @@ async function readPluginWebviewCookies(
       typeof expected.getStoragePath === 'function' &&
       actual.getStoragePath() !== null &&
       actual.getStoragePath() === expected.getStoragePath())
-  if (!sameSession) return { ok: false, error: t('这个网页不属于当前插件') }
+  if (!sameSession) return { ok: false, error: t('This page does not belong to the current plugin') }
 
   let filterUrl: string | undefined
   if (typeof url === 'string' && url.trim()) {
@@ -723,7 +723,7 @@ async function readPluginWebviewCookies(
       if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') throw new Error('protocol')
       filterUrl = parsed.href
     } catch {
-      return { ok: false, error: t('Cookie 地址必须是 http(s) 链接') }
+      return { ok: false, error: t('The cookie URL must be an http(s) link') }
     }
   } else {
     const current = wc.getURL()
@@ -745,7 +745,7 @@ async function readPluginWebviewCookies(
     }))
     return { ok: true, cookies }
   } catch (err) {
-    return { ok: false, error: err instanceof Error ? err.message : t('读取 Cookie 失败') }
+    return { ok: false, error: err instanceof Error ? err.message : t('Could not read cookies') }
   }
 }
 

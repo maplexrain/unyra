@@ -213,7 +213,7 @@ export default memo(function AiqaCard({ id, question, system, nodeId }: AiqaCard
       <div className="moji-aiqa-card rounded-none border border-line bg-surface/90 shadow-2xs font-sans transition-all duration-300 ease-in-out p-3.5 select-text">
         <div className="flex items-center gap-1.5 text-xs font-semibold text-seal mb-2 select-none">
           <MessageSquare className="w-3.5 h-3.5" />
-          <span>{t('问答考察')}</span>
+          <span>{t('Q&A check')}</span>
         </div>
         <div className="text-xs text-ink font-medium leading-relaxed mb-3 whitespace-pre-wrap select-text">
           {question}
@@ -227,13 +227,13 @@ export default memo(function AiqaCard({ id, question, system, nodeId }: AiqaCard
             value={input}
             onChange={(e) => setInput(e.target.value)}
             onKeyDown={handleKeyDown}
-            placeholder={isStreaming ? t('AI 正在回答中…') : t('输入你的回答...（Enter 发送，Shift+Enter 换行）')}
+            placeholder={isStreaming ? t('AI is answering…') : t('Type your answer... (Enter to send, Shift+Enter for new line)')}
             disabled={isStreaming}
             className="w-full resize-none bg-transparent px-3 pt-2.5 pb-1 text-xs text-ink placeholder:text-ink-faint focus:outline-none leading-relaxed"
           />
           <div className="flex items-center justify-between px-2 pb-1.5 pt-0.5 select-none">
             <span className="text-[10px] text-ink-faint pl-1 font-mono">
-              Enter {t('发送')} · Shift+Enter {t('换行')}
+              Enter {t('Send')} · Shift+Enter {t('New line')}
             </span>
             <div className="flex items-center gap-1 ml-auto">
               <MicButton active={!isStreaming} makeSink={makeVoiceSink} />
@@ -242,10 +242,10 @@ export default memo(function AiqaCard({ id, question, system, nodeId }: AiqaCard
                 onClick={(e) => { spawnInkRipple(e); void sendAnswer(input); }}
                 disabled={!input.trim() || isStreaming}
                 className="rounded-none bg-seal px-3 py-1 text-xs font-medium text-white hover:bg-seal-deep transition-colors moji-press disabled:opacity-40 cursor-pointer shrink-0 flex items-center gap-1 select-none"
-                title={t('发送（Enter）')}
+                title={t('Send (Enter)')}
               >
                 <SendHorizontal className="w-3 h-3" />
-                <span>{t('发送')}</span>
+                <span>{t('Send')}</span>
               </button>
             </div>
           </div>
@@ -268,16 +268,16 @@ export default memo(function AiqaCard({ id, question, system, nodeId }: AiqaCard
       <div className="flex items-center justify-between px-3.5 py-2 border-b border-line/60 bg-surface select-none shrink-0">
         <div className="flex items-center gap-1.5 text-xs font-semibold text-seal">
           <MessageSquare className="w-3.5 h-3.5" />
-          <span>{t('问答考察')}</span>
+          <span>{t('Q&A check')}</span>
         </div>
         <button
           type="button"
           onClick={handleReset}
           className="flex items-center gap-1 px-2 py-0.5 text-xs text-ink-soft hover:text-ink hover:bg-line/40 rounded-none border border-line/60 transition-colors moji-press cursor-pointer select-none"
-          title={t('清空问答记录，重新回答开场问题')}
+          title={t('Clear Q&A and answer the opening question again')}
         >
           <RotateCcw ref={resetIconRef} className="w-3 h-3 transition-transform" />
-          <span>{t('重新回答')}</span>
+          <span>{t('Answer again')}</span>
         </button>
       </div>
 
@@ -340,7 +340,7 @@ export default memo(function AiqaCard({ id, question, system, nodeId }: AiqaCard
             onClick={() => setError(null)}
             className="text-[11px] underline hover:no-underline ml-2 shrink-0 cursor-pointer"
           >
-            {t('关闭')}
+            {t('Close')}
           </button>
         </div>
       )}
@@ -354,13 +354,13 @@ export default memo(function AiqaCard({ id, question, system, nodeId }: AiqaCard
             value={input}
             onChange={(e) => setInput(e.target.value)}
             onKeyDown={handleKeyDown}
-            placeholder={isStreaming ? t('AI 正在回答中…') : t('继续回答或追问...（Enter 发送，Shift+Enter 换行）')}
+            placeholder={isStreaming ? t('AI is answering…') : t('Continue or ask a follow-up... (Enter to send, Shift+Enter for new line)')}
             disabled={isStreaming}
             className="w-full resize-none bg-transparent px-3 pt-2 pb-1 text-xs text-ink placeholder:text-ink-faint focus:outline-none leading-relaxed"
           />
           <div className="flex items-center justify-between px-2 pb-1.5 pt-0.5 select-none">
             <span className="text-[10px] text-ink-faint pl-1 font-mono">
-              Enter {t('发送')} · Shift+Enter {t('换行')}
+              Enter {t('Send')} · Shift+Enter {t('New line')}
             </span>
             <div className="flex items-center gap-1 ml-auto">
               <MicButton active={!isStreaming} makeSink={makeVoiceSink} />
@@ -369,10 +369,10 @@ export default memo(function AiqaCard({ id, question, system, nodeId }: AiqaCard
                 onClick={(e) => { spawnInkRipple(e); void sendAnswer(input); }}
                 disabled={!input.trim() || isStreaming}
                 className="rounded-none bg-seal px-3 py-1 text-xs font-medium text-white hover:bg-seal-deep transition-colors moji-press disabled:opacity-40 cursor-pointer shrink-0 flex items-center gap-1 select-none"
-                title={t('发送（Enter）')}
+                title={t('Send (Enter)')}
               >
                 <SendHorizontal className="w-3 h-3" />
-                <span>{t('发送')}</span>
+                <span>{t('Send')}</span>
               </button>
             </div>
           </div>

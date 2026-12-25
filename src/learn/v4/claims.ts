@@ -43,12 +43,12 @@ export function claimNodeInSlice(
   now = Date.now(),
 ): SliceClaimResult {
   const node = state.nodes[id]
-  if (!node) return { ok: false, error: `节点 ${id} 不存在` }
+  if (!node) return { ok: false, error: `Node ${id} does not exist` }
   if (node.claim) {
     if (node.claim.agentId === actor.id) return { ok: true, state, claim: node.claim }
     return {
       ok: false,
-      error: `节点「${node.title}」已被 ${node.claim.agentName} 认领，不能写入；请先私聊该 agent 协商，等它释放节点。`,
+      error: `Node "${node.title}" is already claimed by ${node.claim.agentName} and cannot be written; ask that agent in private chat and wait for it to release the node.`,
       claimedBy: node.claim,
     }
   }
@@ -74,12 +74,12 @@ export function releaseNodeInSlice(
   now = Date.now(),
 ): { ok: true; state: V4GraphSlice } | { ok: false; error: string; claimedBy?: NodeClaim } {
   const node = state.nodes[id]
-  if (!node) return { ok: false, error: `节点 ${id} 不存在` }
+  if (!node) return { ok: false, error: `Node ${id} does not exist` }
   if (!node.claim) return { ok: true, state }
   if (node.claim.agentId !== actor.id) {
     return {
       ok: false,
-      error: `节点「${node.title}」由 ${node.claim.agentName} 认领，只有它可以释放。`,
+      error: `Node "${node.title}" is claimed by ${node.claim.agentName}; only that agent can release it.`,
       claimedBy: node.claim,
     }
   }

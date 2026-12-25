@@ -34,8 +34,8 @@ const userMsg = (text: string, extra: Partial<ConversationMessage> = {}): Conver
 describe('三种格式', () => {
   it('三个，id 与短名都在，默认是混合（Markdown 为主）', () => {
     expect(DOC_FORMATS.map((f) => f.id)).toEqual(['hybrid', 'markdown', 'html'])
-    expect(DOC_FORMATS.map((f) => f.short)).toEqual(['混合', 'Markdown', 'HTML'])
-    expect(docFormatOf(DEFAULT_DOC_FORMAT).label).toBe('混合（Markdown 为主）')
+    expect(DOC_FORMATS.map((f) => f.short)).toEqual(['Hybrid', 'Markdown', 'HTML'])
+    expect(docFormatOf(DEFAULT_DOC_FORMAT).label).toBe('Hybrid (Markdown-first)')
   })
 
   it('认不出的 id 一律退回默认（老设置文件里根本没有这一项）', () => {

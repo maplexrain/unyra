@@ -46,8 +46,8 @@ export function normalizeOptionToken(token: string, q: ExamQuestion): string {
   if (!trimmed) return ''
   if (q.type === 'truefalse') {
     const lower = trimmed.toLowerCase()
-    if (['true', 't', 'yes', 'y', '1', '正确', '对', '是', '√'].includes(lower)) return 'true'
-    if (['false', 'f', 'no', 'n', '0', '错误', '错', '否', '×', 'x'].includes(lower)) return 'false'
+    if (['true', 't', 'yes', 'y', '1'].includes(lower)) return 'true'
+    if (['false', 'f', 'no', 'n', '0', 'x'].includes(lower)) return 'false'
     return trimmed
   }
   const options = q.options ?? []
@@ -55,7 +55,7 @@ export function normalizeOptionToken(token: string, q: ExamQuestion): string {
   const byId = options.find((o) => o.id.toLowerCase() === trimmed.toLowerCase())
   if (byId) return byId.id
   // 2. Match a punctuation/space prefix (e.g. "A. preposition", "A、preposition", "A: preposition", "A preposition")
-  const m = trimmed.match(/^\s*([A-Za-z0-9]+)\s*[.、)）:：\s]/)
+  const m = trimmed.match(/^\s*([A-Za-z0-9]+)\s*[.)::\s]/)
   if (m) {
     const byPrefix = options.find((o) => o.id.toLowerCase() === m[1].toLowerCase())
     if (byPrefix) return byPrefix.id

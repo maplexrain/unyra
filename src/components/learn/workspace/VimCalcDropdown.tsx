@@ -20,23 +20,23 @@ export interface CalcOption {
 export const CALC_OPTIONS: CalcOption[] = [
   {
     kind: 'standard',
-    label: t('标准模式 (Standard)'),
-    desc: t('四则运算、百分比、倒数与开方计算'),
-    aliases: ['standard', 'std', 'normal', '标准'],
+    label: t('Standard mode'),
+    desc: t('Basic arithmetic, percentages, reciprocal, and square root'),
+    aliases: ['standard', 'std', 'normal'],
     icon: Calculator,
   },
   {
     kind: 'scientific',
-    label: t('科学模式 (Scientific)'),
-    desc: t('三角函数、对数、指数、幂次、阶乘与角度/弧度'),
-    aliases: ['scientific', 'sci', '科学'],
+    label: t('Scientific mode'),
+    desc: t('Trig, logs, exponents, powers, factorial, degrees/radians'),
+    aliases: ['scientific', 'sci'],
     icon: Atom,
   },
   {
     kind: 'programmer',
-    label: t('程序员模式 (Programmer)'),
-    desc: t('HEX / DEC / OCT / BIN 进制互转与位逻辑运算 (AND/OR/XOR/Lsh/Rsh)'),
-    aliases: ['programmer', 'prog', 'bin', 'hex', '程序员'],
+    label: t('Programmer mode'),
+    desc: t('HEX / DEC / OCT / BIN conversion and bitwise ops (AND/OR/XOR/Lsh/Rsh)'),
+    aliases: ['programmer', 'prog', 'bin', 'hex'],
     icon: Binary,
   },
 ]
@@ -65,7 +65,7 @@ export default function VimCalcDropdown({ filter, selectedIndex, onSelect }: Pro
   if (options.length === 0) {
     return (
       <div className="px-4 py-6 text-center text-[12.5px] text-ink-faint">
-        {t('未找到匹配的计算器类型（可选 standard, scientific, programmer）')}
+        {t('No matching calculator type (standard, scientific, programmer)')}
       </div>
     )
   }

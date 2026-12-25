@@ -92,7 +92,7 @@ export function CanvasMenu({
               removeNode(menuCard.uuid)
             }}
           >
-            {t('删除')}
+            {t('Delete')}
           </button>
           <button
             type="button"
@@ -102,7 +102,7 @@ export function CanvasMenu({
               setMenu({ ...menu, mode: 'note' })
             }}
           >
-            {t('注释')}
+            {t('Comment')}
           </button>
           {menuCard.kind === 'video' && (
             <>
@@ -115,7 +115,7 @@ export function CanvasMenu({
                   else if (onOpenVideo && menuCard.video?.videoId) onOpenVideo(menuCard.video.videoId)
                 }}
               >
-                {t('打开视频')}
+                {t('Open video')}
               </button>
               <button
                 type="button"
@@ -125,7 +125,7 @@ export function CanvasMenu({
                   setMenu({ ...menu, mode: 'rename' })
                 }}
               >
-                {t('重命名')}
+                {t('Rename')}
               </button>
             </>
           )}
@@ -139,8 +139,8 @@ export function CanvasMenu({
               }}
             >
               {(menuCard.file?.fileKind === 'web' || /^(https?:\/\/|\/\/)/i.test(menuCard.file?.url ?? '') || (menuCard.file?.url ?? '').includes('://'))
-                ? t('打开网页')
-                : t('打开文件')}
+                ? t('Open page')
+                : t('Open file')}
             </button>
           )}
           {menuCard.kind === 'web' && (
@@ -152,7 +152,7 @@ export function CanvasMenu({
                 if (onOpenFileNode) onOpenFileNode(menuCard.uuid)
               }}
             >
-              {t('打开网页')}
+              {t('Open page')}
             </button>
           )}
           {menuCard.kind === 'directory' && (!menuCard.project?.path || menuCard.project.pathBound === false || !menuCard.project.resolved) && (
@@ -164,13 +164,13 @@ export function CanvasMenu({
                 setMenu({ ...menu, mode: 'projectPath' })
               }}
             >
-              {menuCard.project?.path ? t('修改路径') : t('设置路径')}
+              {menuCard.project?.path ? t('Edit path') : t('Set path')}
             </button>
           )}
         </>
       ) : menu.mode === 'fileEdit' ? (
         <div className="flex flex-col gap-2 p-2">
-          <div className="text-[12px] font-medium text-ink">{t('设置文件或网址')}</div>
+          <div className="text-[12px] font-medium text-ink">{t('Set file or URL')}</div>
           <div className="flex gap-2">
             <button
               type="button"
@@ -181,7 +181,7 @@ export function CanvasMenu({
               }`}
               onClick={() => setMenuFileKind('local')}
             >
-              {t('本地文件')}
+              {t('Local files')}
             </button>
             <button
               type="button"
@@ -192,14 +192,14 @@ export function CanvasMenu({
               }`}
               onClick={() => setMenuFileKind('web')}
             >
-              {t('网页文件')}
+              {t('Web file')}
             </button>
           </div>
           <div>
-            <label className="text-[10px] text-ink-faint">{t('标题')}</label>
+            <label className="text-[10px] text-ink-faint">{t('Title')}</label>
             <input
               type="text"
-              placeholder={t('节点标题...')}
+              placeholder={t('Node title...')}
               value={menuTitleText}
               onChange={(e) => setMenuTitleText(e.target.value.replace(/[\r\n]/g, ''))}
               className="w-full rounded border border-line bg-paper px-2 py-1 text-[11px] text-ink outline-none focus:border-seal dark:bg-card"
@@ -207,7 +207,7 @@ export function CanvasMenu({
           </div>
           <div>
             <label className="text-[10px] text-ink-faint">
-              {menuFileKind === 'local' ? t('文件路径（@files/… / 绝对路径）') : t('网页链接（URL）')}
+              {menuFileKind === 'local' ? t('File path (@files/… / absolute path)') : t('Web URL')}
             </label>
             <input
               type="text"
@@ -223,7 +223,7 @@ export function CanvasMenu({
               className="rounded px-2.5 py-1 text-[11px] text-ink-soft hover:bg-line/60 cursor-pointer"
               onClick={() => setMenu(null)}
             >
-              {t('取消')}
+              {t('Cancel')}
             </button>
             <button
               type="button"
@@ -240,7 +240,7 @@ export function CanvasMenu({
                 setMenu(null)
               }}
             >
-              {t('确定')}
+              {t('OK')}
             </button>
           </div>
         </div>
@@ -255,40 +255,40 @@ export function CanvasMenu({
         */
         <div className="flex flex-col gap-1.5 p-1">
           <div className="text-[10px] text-ink-faint">
-            {menuCard.project?.path ? t('修改这条目录声明（声明的路径及其子树对 agent 开放）') : t('声明一条真实路径：@files/… / @goal/…，或电脑上的绝对路径')}
+            {menuCard.project?.path ? t('Edit directory declaration (path and subtree are open to agents)') : t('Declare a real path: @files/… / @goal/…, or an absolute path on this computer')}
           </div>
           <div className="flex items-center gap-1.5">
             <span
               className="shrink-0 rounded bg-teal-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-teal-700 dark:text-teal-300"
               title={
                 inferPathKind(menuText) === 'absolute'
-                  ? t('电脑上的绝对路径（如 D:\\projects\\demo 或 /home/me/demo）')
-                  : t('相对别名：@files/… 目标文件区、@goal/… 目标根目录；裸相对路径仍按旧 docs 布局解析')
+                  ? t('Absolute path on this computer (e.g. D:\\projects\\demo or /home/me/demo)')
+                  : t('Relative aliases: @files/… maps to the files area, @goal/… maps to the goal root; bare relative paths still resolve with the legacy docs layout')
               }
             >
-              {inferPathKind(menuText) === 'absolute' ? t('绝对') : t('相对')}
+              {inferPathKind(menuText) === 'absolute' ? t('Absolute') : t('Relative')}
             </span>
             <input
               autoFocus
               value={menuText}
               onChange={(e) => setMenuText(e.target.value)}
-              placeholder={inferPathKind(menuText) === 'absolute' ? t('如：D:\\projects\\demo') : t('如：@files/资料')}
+              placeholder={inferPathKind(menuText) === 'absolute' ? t('e.g. D:\\projects\\demo') : t('e.g. @files/materials')}
               className="min-w-0 flex-1 rounded border border-line bg-paper/80 px-1.5 py-1 text-[12px] text-ink outline-none focus:border-teal-500/50"
             />
             <button
               type="button"
-              title={t('从系统目录选择器里挑一条真实路径')}
+              title={t('Pick a real path from the system directory picker')}
               className="shrink-0 rounded bg-line/60 px-2 py-1 text-[11px] text-ink-soft hover:bg-line/90 transition cursor-pointer"
               onClick={async () => {
                 try {
                   const r = await native().pickProjectDirectory()
                   if (!r.canceled && r.path) setMenuText(r.path)
                 } catch {
-                  onToast?.(t('这个环境打不开目录选择器：直接输入路径即可'))
+                  onToast?.(t('The directory picker is unavailable here: just type the path'))
                 }
               }}
             >
-              {t('浏览…')}
+              {t('Browse…')}
             </button>
           </div>
           <div className="flex justify-end gap-1">
@@ -297,7 +297,7 @@ export function CanvasMenu({
               className="rounded px-2 py-1 text-[11px] text-ink-soft hover:bg-line/60"
               onClick={() => setMenu(null)}
             >
-              {t('取消')}
+              {t('Cancel')}
             </button>
             <button
               type="button"
@@ -312,7 +312,7 @@ export function CanvasMenu({
                 report(r)
               }}
             >
-              {t('保存')}
+              {t('Save')}
             </button>
           </div>
         </div>
@@ -320,8 +320,8 @@ export function CanvasMenu({
         <div className="flex flex-col gap-1.5 p-1">
           <div className="text-[10px] text-ink-faint">
             {menu.mode === 'note'
-              ? t('写一句注释，贴在卡片底部')
-              : t('改标题（节点名与文件名一起改）')}
+              ? t('Write a comment shown at the bottom of the card')
+              : t('Rename (changes the node title and file name)')}
           </div>
           <textarea
             autoFocus
@@ -336,7 +336,7 @@ export function CanvasMenu({
               className="rounded px-2 py-1 text-[11px] text-ink-soft hover:bg-line/60"
               onClick={() => setMenu(null)}
             >
-              {t('取消')}
+              {t('Cancel')}
             </button>
             <button
               type="button"
@@ -346,7 +346,7 @@ export function CanvasMenu({
                 else if (menu.mode === 'rename') saveRename(menuCard, menuText)
               }}
             >
-              {t('保存')}
+              {t('Save')}
             </button>
           </div>
         </div>

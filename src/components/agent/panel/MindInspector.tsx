@@ -1,17 +1,38 @@
 /**
- * The fixed status panel on the right side of the mind page.
+ * The status column of the mind page.
  *
- * It is not part of the message list and does not scroll with it: when the page is wide
- * enough (>= 1400), it hangs to the right of the list. The top half shows the current role's
- * mind context tally; the bottom half lists the current agent's work states with their context
- * tallies. If the page is too narrow, the whole panel is hidden and the list returns to full
- * width.
+ * It is not part of the timeline and does not scroll with it: when the page is wide enough the
+ * column hangs on the right, showing this role's context ledger and the work states of this agent.
+ *
+ * Rewritten with the timeline so the two read as one surface: a single header naming the subject,
+ * then two labelled blocks on the same card background, each with its own counter — no more two
+ * icon+title rows floating above their content with a different rhythm each.
  */
 import { Database, ListTodo } from 'lucide-react'
 import type { MessageUsage, WorkSession } from '../../../agent/types'
 import { t, useLocale } from '../../../i18n'
 import { MindContextSummary } from './MindContextSummary'
 import { WorkDispatchList } from './WorkDispatchList'
+
+function SectionHead({
+  icon: Icon,
+  title,
+  count,
+}: {
+  icon: typeof Database
+  title: string
+  count?: number
+}) {
+  return (
+    <div className="mb-2 flex items-center gap-1.5">
+      <Icon size={11} className="shrink-0 text-ink-faint" aria-hidden="true" />
+      <span className="text-[10px] font-medium uppercase tracking-wide text-ink-faint">{title}</span>
+      {typeof count === 'number' && (
+        <span className="ml-auto text-[10px] tabular-nums text-ink-faint/80">{count}</span>
+      )}
+    </div>
+  )
+}
 
 export function MindInspector({
   usages,
@@ -36,28 +57,28 @@ export function MindInspector({
   return (
     <aside
       data-mind-inspector
-      className="flex h-full w-[clamp(260px,32vw,360px)] max-w-[55%] shrink-0 flex-col gap-4 overflow-y-auto bg-card/30 px-3 py-3"
+      className="flex h-full w-[clamp(248px,28vw,336px)] max-w-[52%] shrink-0 flex-col gap-3 overflow-y-auto border-l border-line/45 bg-card/25 px-3 py-3"
     >
-      <section className="min-w-0">
-        <div className="mb-2 flex items-center gap-1.5 text-[11px] font-medium text-ink-strong">
-          <Database size={12} className="shrink-0 text-seal/75" />
-          <span>{t('role 上下文')}</span>
+      {subject?.trim() ? (
+        <div className="px-1 pb-0.5">
+          <div className="text-[10px] uppercase tracking-wide text-ink-faint">{t('Mind')}</div>
+          <div className="truncate text-[12.5px] font-medium text-ink-strong" title={subject}>
+            {subject}
+          </div>
         </div>
+      ) : null}
+
+      <section className="min-w-0 rounded-lg border border-line/40 bg-card/45 px-2.5 py-2">
+        <SectionHead icon={Database} title={t('Role context')} />
         {usages.length ? (
           <MindContextSummary usages={usages} subject={subject} embedded />
         ) : (
-          <p className="px-1 text-[11px] leading-relaxed text-ink-faint">{t('尚无上下文账')}</p>
+          <p className="text-[11px] leading-relaxed text-ink-faint">{t('No context ledger yet')}</p>
         )}
       </section>
 
-      <section className="min-w-0">
-        <div className="mb-2 flex items-center gap-1.5 text-[11px] font-medium text-ink-strong">
-          <ListTodo size={12} className="shrink-0 text-seal/75" />
-          <span>{t('work 层')}</span>
-          <span className="ml-auto rounded-full bg-line/55 px-1.5 py-0.5 text-[10px] tabular-nums text-ink-soft">
-            {works.length}
-          </span>
-        </div>
+      <section className="min-w-0 rounded-lg border border-line/40 bg-card/45 px-2.5 py-2">
+        <SectionHead icon={ListTodo} title={t('work layer')} count={works.length} />
         {works.length ? (
           <WorkDispatchList
             works={works}
@@ -69,7 +90,7 @@ export function MindInspector({
             embedded
           />
         ) : (
-          <p className="px-1 text-[11px] leading-relaxed text-ink-faint">{t('暂无 work')}</p>
+          <p className="text-[11px] leading-relaxed text-ink-faint">{t('No work yet')}</p>
         )}
       </section>
     </aside>

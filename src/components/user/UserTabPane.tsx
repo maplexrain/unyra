@@ -111,7 +111,7 @@ export default function UserTabPane({
   const handleSave = () => {
     if (!editing) return
     onUpdate(editing.id, draft)
-    onToast(t('用户资料已保存，导师讲解将据此定制'))
+    onToast(t('Profile saved; the tutor will tailor explanations to it'))
   }
 
   // Ctrl+S quick save
@@ -131,9 +131,9 @@ export default function UserTabPane({
     try {
       const avatar = await saveAvatarFile(file)
       setField('avatar', avatar)
-      onToast(t('头像上传成功'))
+      onToast(t('Avatar uploaded'))
     } catch (err) {
-      onToast(err instanceof Error ? err.message : t('头像处理失败'))
+      onToast(err instanceof Error ? err.message : t('Could not process the avatar image'))
     } finally {
       setBusy(false)
     }
@@ -144,21 +144,21 @@ export default function UserTabPane({
     if (!nickname) return
     try {
       const created = await onCreate({ nickname }, newKey.trim() || undefined)
-      onToast(t('已创建并切换到新用户'))
+      onToast(t('Created and switched to new user'))
       setNewOpen(false)
       setNewNickname('')
       setNewKey('')
       setShowNewKey(false)
       if (created) pickUser(created)
     } catch (e) {
-      onToast(e instanceof Error ? e.message : t('创建用户失败'))
+      onToast(e instanceof Error ? e.message : t('Failed to create user'))
     }
   }
 
   const copyUserId = () => {
     if (!editing) return
     navigator.clipboard.writeText(editing.id).then(() => {
-      onToast(t('用户 ID 已复制到剪贴板'))
+      onToast(t('User ID copied to clipboard'))
     })
   }
 
@@ -179,14 +179,14 @@ export default function UserTabPane({
                 type="button"
                 onClick={() => fileRef.current?.click()}
                 disabled={busy}
-                title={t('点击更换头像')}
+                title={t('Click to change avatar')}
                 className="absolute inset-0 flex items-center justify-center rounded-full bg-black/45 opacity-0 backdrop-blur-[2px] transition group-hover:opacity-100 disabled:opacity-0"
               >
                 {busy ? <Loader2 size={18} className="animate-spin text-white" /> : <Upload size={18} className="text-white" />}
               </button>
               {isActive && (
                 <span
-                  title={t('当前登录会话')}
+                  title={t('Current session')}
                   className="absolute bottom-0 right-0 h-3.5 w-3.5 rounded-full border-2 border-paper bg-emerald-500 shadow-xs"
                 />
               )}
@@ -195,12 +195,12 @@ export default function UserTabPane({
             <div>
               <div className="flex items-center gap-2.5">
                 <h1 className="text-xl font-bold tracking-tight text-ink">
-                  {displayName(draft, t('未命名用户'))}
+                  {displayName(draft, t('Unnamed user'))}
                 </h1>
                 {isActive ? (
                   <span className="inline-flex items-center gap-1 rounded-md border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">
                     <UserCheck size={12} />
-                    {t('当前用户')}
+                    {t('Current user')}
                   </span>
                 ) : (
                   <button
@@ -208,12 +208,12 @@ export default function UserTabPane({
                     onClick={() => {
                       if (editing) {
                         onSelect(editing.id)
-                        onToast(t('已切换到「{0}」', displayName(editing.profile)))
+                        onToast(t('Switched to "{0}"', displayName(editing.profile)))
                       }
                     }}
                     className="inline-flex items-center gap-1 rounded-md border border-seal/40 bg-seal/10 px-2 py-0.5 text-[11px] font-medium text-seal-deep transition hover:bg-seal/20 cursor-pointer"
                   >
-                    {t('切换到此用户')}
+                    {t('Switch to this user')}
                   </button>
                 )}
               </div>
@@ -222,7 +222,7 @@ export default function UserTabPane({
                 <button
                   type="button"
                   onClick={copyUserId}
-                  title={t('点击复制 ID')}
+                  title={t('Click to copy ID')}
                   className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 font-mono text-[11px] text-ink-faint transition hover:bg-line/60 hover:text-ink cursor-pointer"
                 >
                   <Copy size={11} />
@@ -243,16 +243,16 @@ export default function UserTabPane({
               className="flex items-center gap-1.5 rounded-lg bg-seal px-3.5 py-2 text-[12.5px] font-medium text-white shadow-xs transition hover:bg-seal-deep active:scale-[0.98] disabled:pointer-events-none disabled:opacity-40 cursor-pointer"
             >
               <Save size={14} />
-              <span>{dirty ? t('保存修改') : t('已是最新')}</span>
+              <span>{dirty ? t('Save changes') : t('Up to date')}</span>
             </button>
             <button
               type="button"
               onClick={onSignOut}
-              title={t('退出登录并返回登录界面')}
+              title={t('Sign out and return to login')}
               className="flex items-center gap-1.5 rounded-lg border border-line bg-card/60 px-3 py-2 text-[12.5px] font-medium text-ink-soft shadow-xs transition hover:border-red-300 hover:bg-red-50 hover:text-red-600 dark:hover:border-red-900/60 dark:hover:bg-red-950/30 dark:hover:text-red-400 active:scale-[0.98] cursor-pointer"
             >
               <LogOut size={14} />
-              <span>{t('退出登录')}</span>
+              <span>{t('Sign out')}</span>
             </button>
           </div>
         </div>
@@ -266,7 +266,7 @@ export default function UserTabPane({
             <div className="mb-3 flex items-center justify-between pb-2 border-b border-line/50">
               <div className="flex items-center gap-2 text-[13px] font-semibold text-ink">
                 <Users size={15} className="text-seal" />
-                <span>{t('用户列表')}</span>
+                <span>{t('Users')}</span>
                 <span className="rounded bg-line/80 px-1.5 py-0.2 font-mono text-[10.5px] text-ink-soft">
                   {users.length}
                 </span>
@@ -281,7 +281,7 @@ export default function UserTabPane({
                 }`}
               >
                 <Plus size={13} />
-                <span>{t('新建')}</span>
+                <span>{t('New')}</span>
               </button>
             </div>
 
@@ -290,7 +290,7 @@ export default function UserTabPane({
               <div className="mb-3 rounded-lg border border-seal/30 bg-card p-3 shadow-xs animate-in fade-in">
                 <div className="mb-2 flex items-center gap-1.5 text-[11.5px] font-semibold text-ink">
                   <UserPlus size={13} className="text-seal" />
-                  <span>{t('创建新用户')}</span>
+                  <span>{t('Create new user')}</span>
                 </div>
                 <div className="space-y-2">
                   <input
@@ -300,7 +300,7 @@ export default function UserTabPane({
                     onKeyDown={(e) => {
                       if (e.key === 'Enter') submitNewUser()
                     }}
-                    placeholder={t('新用户昵称')}
+                    placeholder={t('New user nickname')}
                     className={INPUT_CLASS}
                     {...NO_AUTOFILL}
                   />
@@ -312,7 +312,7 @@ export default function UserTabPane({
                       onKeyDown={(e) => {
                         if (e.key === 'Enter') submitNewUser()
                       }}
-                      placeholder={t('API Key (选填)')}
+                      placeholder={t('API Key (optional)')}
                       spellCheck={false}
                       className={`${INPUT_CLASS} pr-8 font-mono text-[11px]`}
                       {...NO_AUTOFILL_SECRET}
@@ -336,7 +336,7 @@ export default function UserTabPane({
                     }}
                     className="rounded px-2.5 py-1 text-[11.5px] text-ink-soft hover:bg-line/50 hover:text-ink cursor-pointer"
                   >
-                    {t('取消')}
+                    {t('Cancel')}
                   </button>
                   <button
                     type="button"
@@ -345,7 +345,7 @@ export default function UserTabPane({
                     className="flex items-center gap-1 rounded bg-seal px-2.5 py-1 text-[11.5px] font-medium text-white shadow-xs hover:bg-seal-deep disabled:opacity-40 cursor-pointer"
                   >
                     <Check size={12} />
-                    <span>{t('创建')}</span>
+                    <span>{t('Create')}</span>
                   </button>
                 </div>
               </div>
@@ -374,27 +374,27 @@ export default function UserTabPane({
                         </span>
                         {isCurrentSession && (
                           <span className="shrink-0 rounded bg-emerald-500/15 px-1 py-0.1 font-mono text-[9.5px] font-semibold text-emerald-600 dark:text-emerald-400">
-                            {t('当前')}
+                            {t('Current')}
                           </span>
                         )}
                       </div>
                       <div className="truncate text-[11px] text-ink-faint">
-                        {[localizeProfileOption(u.profile.role), u.profile.major].filter(Boolean).join(' · ') || t('未设置角色')}
+                        {[localizeProfileOption(u.profile.role), u.profile.major].filter(Boolean).join(' · ') || t('No role set')}
                       </div>
                     </div>
 
                     {!isCurrentSession && (
                       <button
                         type="button"
-                        title={t('快速切换')}
+                        title={t('Quick switch')}
                         onClick={(e) => {
                           e.stopPropagation()
                           onSelect(u.id)
-                          onToast(t('已切换到「{0}」', displayName(u.profile)))
+                          onToast(t('Switched to "{0}"', displayName(u.profile)))
                         }}
                         className="rounded border border-line bg-paper px-1.5 py-0.5 text-[10.5px] text-ink-soft opacity-0 shadow-2xs transition group-hover:opacity-100 hover:border-seal/50 hover:text-seal-deep cursor-pointer"
                       >
-                        {t('切换')}
+                        {t('Switch')}
                       </button>
                     )}
                   </div>
@@ -406,9 +406,9 @@ export default function UserTabPane({
           <div className="mt-4 border-t border-line/40 pt-3 text-[11px] leading-relaxed text-ink-faint">
             <div className="mb-1 flex items-center gap-1.5 font-medium text-ink-soft">
               <IconShield className="h-3.5 w-3.5 text-seal" />
-              <span>{t('本地数据隔离')}</span>
+              <span>{t('Local data isolation')}</span>
             </div>
-            {t('每个用户的学习目标、知识图谱、做题记录与导师对话均完全隔离保存在本设备。')}
+            {t('Each user\'s goals, knowledge graph, practice records, and tutor chats are isolated on this device.')}
           </div>
         </aside>
 
@@ -420,23 +420,23 @@ export default function UserTabPane({
               <div className="mb-4 flex items-center justify-between border-b border-line/60 pb-2.5">
                 <div className="flex items-center gap-2">
                   <IconUserNickname className="h-4.5 w-4.5 text-seal" />
-                  <h2 className="text-[14.5px] font-bold text-ink">{t('基本资料')}</h2>
+                  <h2 className="text-[14.5px] font-bold text-ink">{t('Profile')}</h2>
                 </div>
-                <span className="text-[11.5px] text-ink-faint">{t('个人在界面中的展示基础')}</span>
+                <span className="text-[11.5px] text-ink-faint">{t('Basic display info in the app')}</span>
               </div>
 
               <div className="grid grid-cols-1 gap-x-6 gap-y-4 sm:grid-cols-2">
-                <Field icon={<IconUserNickname className="h-3.5 w-3.5 text-seal" />} label={t('用户昵称')} hint={t('称谓')}>
+                <Field icon={<IconUserNickname className="h-3.5 w-3.5 text-seal" />} label={t('Nickname')} hint={t('Name')}>
                   <input
                     value={draft.nickname}
                     onChange={(e) => setField('nickname', e.target.value)}
-                    placeholder={t('如：Maxwell')}
+                    placeholder={t('e.g. Maxwell')}
                     className={INPUT_CLASS}
                     {...NO_AUTOFILL}
                   />
                 </Field>
 
-                <Field icon={<IconAge className="h-3.5 w-3.5 text-seal" />} label={t('年龄')}>
+                <Field icon={<IconAge className="h-3.5 w-3.5 text-seal" />} label={t('Age')}>
                   <input
                     type="number"
                     min={1}
@@ -446,13 +446,13 @@ export default function UserTabPane({
                       const v = e.target.value
                       setField('age', v === '' ? null : Number(v))
                     }}
-                    placeholder={t('选填')}
+                    placeholder={t('Optional')}
                     className={INPUT_CLASS}
                     {...NO_AUTOFILL}
                   />
                 </Field>
 
-                <Field icon={<IconGender className="h-3.5 w-3.5 text-seal" />} label={t('性别')}>
+                <Field icon={<IconGender className="h-3.5 w-3.5 text-seal" />} label={t('Gender')}>
                   <div className="flex flex-wrap gap-1.5 pt-0.5">
                     {GENDER_OPTIONS.map((g: Gender) => (
                       <button
@@ -471,12 +471,12 @@ export default function UserTabPane({
                   </div>
                 </Field>
 
-                <Field icon={<IconLanguage className="h-3.5 w-3.5 text-seal" />} label={t('讲解语言')} hint={t('AI 导师优先交流语言')}>
+                <Field icon={<IconLanguage className="h-3.5 w-3.5 text-seal" />} label={t('Explanation language')} hint={t('Preferred tutor language')}>
                   <input
                     list="user-tab-languages"
                     value={draft.language}
                     onChange={(e) => setField('language', e.target.value)}
-                    placeholder={t('如：中文')}
+                    placeholder={t('e.g. Chinese')}
                     className={INPUT_CLASS}
                     {...NO_AUTOFILL}
                   />
@@ -494,25 +494,25 @@ export default function UserTabPane({
               <div className="mb-4 flex items-center justify-between border-b border-line/60 pb-2.5">
                 <div className="flex items-center gap-2">
                   <IconSparkles className="h-4.5 w-4.5 text-amber-500" />
-                  <h2 className="text-[14.5px] font-bold text-ink">{t('学习画像与导师定制')}</h2>
+                  <h2 className="text-[14.5px] font-bold text-ink">{t('Learning profile and tutor tailoring')}</h2>
                 </div>
                 <span className="flex items-center gap-1 rounded bg-amber-500/10 px-2 py-0.5 text-[11px] font-medium text-amber-600 dark:text-amber-400">
                   <IconEducation className="h-3 w-3" />
-                  {t('动态对齐理解能力')}
+                  {t('Align explanations dynamically')}
                 </span>
               </div>
 
               <div className="mb-4 border-l-2 border-amber-500/50 bg-amber-500/5 px-3 py-2 text-[12px] leading-relaxed text-ink-soft">
-                {t('超级导师将结合下方画像定制讲解深度与举例场景。背景与已有经验越详实，知识点讲解越直观深入。')}
+                {t('The AI tutor uses the profile below to tailor depth and examples; more detail makes explanations clearer and deeper.')}
               </div>
 
               <div className="grid grid-cols-1 gap-x-6 gap-y-4 sm:grid-cols-2">
-                <Field icon={<IconRole className="h-3.5 w-3.5 text-seal" />} label={t('当前角色 / 身份')}>
+                <Field icon={<IconRole className="h-3.5 w-3.5 text-seal" />} label={t('Current role / identity')}>
                   <input
                     list="user-tab-roles"
                     value={localizeProfileOption(draft.role)}
                     onChange={(e) => setField('role', canonicalProfileOption(e.target.value))}
-                    placeholder={t('如：全栈工程师 / 高中生 / 研究员')}
+                    placeholder={t('e.g. full-stack engineer / high-school student / researcher')}
                     className={INPUT_CLASS}
                     {...NO_AUTOFILL}
                   />
@@ -523,12 +523,12 @@ export default function UserTabPane({
                   </datalist>
                 </Field>
 
-                <Field icon={<IconEducation className="h-3.5 w-3.5 text-seal" />} label={t('教育程度')}>
+                <Field icon={<IconEducation className="h-3.5 w-3.5 text-seal" />} label={t('Education')}>
                   <input
                     list="user-tab-educations"
                     value={localizeProfileOption(draft.education)}
                     onChange={(e) => setField('education', canonicalProfileOption(e.target.value))}
-                    placeholder={t('如：本科 / 硕士')}
+                    placeholder={t('e.g. bachelor\'s / master\'s')}
                     className={INPUT_CLASS}
                     {...NO_AUTOFILL}
                   />
@@ -540,11 +540,11 @@ export default function UserTabPane({
                 </Field>
 
                 <div className="sm:col-span-2">
-                  <Field icon={<IconMajor className="h-3.5 w-3.5 text-seal" />} label={t('专业领域 / 核心方向')}>
+                  <Field icon={<IconMajor className="h-3.5 w-3.5 text-seal" />} label={t('Field / focus')}>
                     <input
                       value={draft.major}
                       onChange={(e) => setField('major', e.target.value)}
-                      placeholder={t('如：计算机科学与技术 / 理论物理 / 金融学')}
+                      placeholder={t('e.g. computer science / theoretical physics / finance')}
                       className={INPUT_CLASS}
                       {...NO_AUTOFILL}
                     />
@@ -554,14 +554,14 @@ export default function UserTabPane({
                 <div className="sm:col-span-2">
                   <Field
                     icon={<IconExperience className="h-3.5 w-3.5 text-seal" />}
-                    label={t('学习与实践经历')}
-                    hint={t('帮助导师举出贴近你实际工作生活的生动例子')}
+                    label={t('Learning and practice experience')}
+                    hint={t('Helps the tutor give examples close to your work and life')}
                   >
                     <textarea
                       rows={3}
                       value={draft.experience}
                       onChange={(e) => setField('experience', e.target.value)}
-                      placeholder={t('如：3 年前端开发经验，对底层渲染机制感兴趣，目前在自学 Rust 与计算机体系结构')}
+                      placeholder={t('e.g. 3 years of frontend experience, interested in rendering internals, self-studying Rust and computer architecture')}
                       className={`${INPUT_CLASS} resize-y leading-relaxed`}
                       {...NO_AUTOFILL}
                     />
@@ -571,14 +571,14 @@ export default function UserTabPane({
                 <div className="sm:col-span-2">
                   <Field
                     icon={<IconSkills className="h-3.5 w-3.5 text-seal" />}
-                    label={t('已掌握的技能')}
-                    hint={t('用逗号分隔，避免导师重复解释基础概念')}
+                    label={t('Skills you already have')}
+                    hint={t('Comma-separated so the tutor skips basic concepts')}
                   >
                     <textarea
                       rows={2}
                       value={draft.skills}
                       onChange={(e) => setField('skills', e.target.value)}
-                      placeholder={t('如：JavaScript, React, Node.js, Git, Linux')}
+                      placeholder={t('e.g. JavaScript, React, Node.js, Git, Linux')}
                       className={`${INPUT_CLASS} resize-y leading-relaxed`}
                       {...NO_AUTOFILL}
                     />
@@ -591,20 +591,20 @@ export default function UserTabPane({
             <section className="border-t border-line/60 pt-6">
               <div className="flex items-center justify-between gap-4">
                 <div>
-                  <h3 className="text-[13.5px] font-semibold text-red-600 dark:text-red-400">{t('危险区域')}</h3>
+                  <h3 className="text-[13.5px] font-semibold text-red-600 dark:text-red-400">{t('Danger zone')}</h3>
                   <p className="mt-0.5 text-[11.5px] text-ink-faint">
-                    {t('删除用户将彻底清空该用户的全部目标、知识图谱与对话数据，且无法恢复。')}
+                    {t('Deleting a user permanently removes all goals, knowledge graph, and chats; this cannot be undone.')}
                   </p>
                 </div>
                 <button
                   type="button"
                   disabled={users.length <= 1}
-                  title={users.length <= 1 ? t('至少保留一个用户') : t('删除该用户')}
+                  title={users.length <= 1 ? t('Keep at least one user') : t('Delete this user')}
                   onClick={() => setPendingDelete(editing)}
                   className="flex shrink-0 items-center gap-1.5 rounded-lg border border-red-300/80 bg-red-50/40 px-3 py-1.5 text-[12px] font-medium text-red-600 transition hover:bg-red-100 dark:border-red-900/60 dark:bg-red-950/20 dark:text-red-400 dark:hover:bg-red-950/40 disabled:pointer-events-none disabled:opacity-40 cursor-pointer"
                 >
                   <Trash2 size={13} />
-                  <span>{t('删除此用户')}</span>
+                  <span>{t('Delete this user')}</span>
                 </button>
               </div>
             </section>
@@ -628,16 +628,16 @@ export default function UserTabPane({
       {/* Delete confirmation dialog */}
       {pendingDelete && (
         <ConfirmDialog
-          title={t('确认删除用户？')}
+          title={t('Delete this user?')}
           message={t(
-            '「{0}」的学习目标、对话记录与个人画像都将被永久移除。此操作不可逆，请确认。',
+            '"{0}"\'s goals, chats, and profile will be permanently removed. This cannot be undone.',
             displayName(pendingDelete.profile)
           )}
-          confirmLabel={t('确认删除')}
+          confirmLabel={t('Confirm deletion')}
           onConfirm={() => {
             onDelete(pendingDelete.id)
             setPendingDelete(null)
-            onToast(t('用户已被删除'))
+            onToast(t('User deleted'))
           }}
           onCancel={() => setPendingDelete(null)}
         />

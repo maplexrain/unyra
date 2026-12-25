@@ -47,14 +47,14 @@ export function isTextName(name: string): boolean {
 
 /** The attachment's title line: the short explanation in context, with sequence number, file name, size, and the metadata path for locating it in the app */
 export function attachHead(f: MessageFile, index = 1, total = 1): string {
-  const prefix = total > 1 ? `附件 ${index}（共 ${total} 份）` : `附件 ${index}`
-  const size = f.chars ? '共 ' + f.chars + ' 字' + (f.truncated ? '，只附上了开头一部分' : '') : formatBytes(f.bytes)
+  const prefix = total > 1 ? `Attachment ${index} of ${total}` : `Attachment ${index}`
+  const size = f.chars ? f.chars + ' chars' + (f.truncated ? ' (only the leading part is attached)' : '') : formatBytes(f.bytes)
   const meta: string[] = [f.name]
-  if (f.binary) meta.push(formatBytes(f.bytes) + '，二进制文件，没有文本内容')
+  if (f.binary) meta.push(formatBytes(f.bytes) + ' binary file, no text content')
   else meta.push(size)
   const loc = f.path || f.rel
-  if (loc) meta.push('路径：' + loc)
-  return `${prefix}：${meta.join(' · ')}`
+  if (loc) meta.push('Path: ' + loc)
+  return `${prefix}: ${meta.join(' · ')}`
 }
 
 /**
@@ -85,7 +85,7 @@ export function fileBlock(files: MessageFile[], texts: Map<string, string>): str
   const total = files.length
   for (let i = 0; i < files.length; i++) {
     const f = files[i]
-    const header = '【' + attachHead(f, i + 1, total) + '】'
+    const header = attachHead(f, i + 1, total)
     const text = f.uuid ? texts.get(f.uuid) : undefined
     if (!text) {
       parts.push(header)
@@ -127,24 +127,24 @@ export function attachmentMetaBlock(
   const parts: string[] = []
   // What the model sees is the channel header id (g-... in group chat), not the uuid inside the session message.
   // Writing this id straight into the attachment block is how role knows what work.send should reference.
-  if (opts?.messageId) parts.unshift(`【原消息 id：${opts.messageId}（转给 work 时用这个）】`)
+  if (opts?.messageId) parts.unshift(`[Original message id: ${opts.messageId} (use this when forwarding to work)]`)
   parts.push(...attachmentMetaLines(images, files))
   const hasTempPath =
     images.some((img) => isTempAttachmentPath(img.path)) || files.some((f) => isTempAttachmentPath(f.path))
   if (hasTempPath) {
     parts.push(
-      '（以上只有附件元信息，内容未挂载进当前请求；' +
+      '(Attachment metadata only; the content is not mounted into the current request. ' +
         tempAttachmentToolHint(opts?.mode ?? 'role', opts?.messageId) +
-        '）',
+        ')',
     )
     return parts.join('\n')
   }
   parts.push(
     opts?.messageId
-      ? '（以上只有附件元信息，图片字节与文件正文都没有挂进 role 的请求；需要读取内容时，用 `api.work.send({ messageId: "' +
+      ? '(Attachment metadata only; neither image bytes nor file bodies are attached to the role request. To read content, hand the original message to work with `api.work.send({ messageId: "' +
           opts.messageId +
-          '", text: "读取附件并…" })` 把原消息交给 work。）'
-      : '（以上只有附件元信息，图片字节与文件正文都没有挂进 role 的请求；需要读取内容时，把带附件的原消息交给 work。）',
+          '", text: "Read the attachment…" })`.)'
+      : '(Attachment metadata only; neither image bytes nor file bodies are attached to the role request. To read content, forward the original message with attachments to work.)',
   )
   return parts.join('\n')
 }
@@ -167,7 +167,7 @@ function clip(text: string): { text: string; truncated: boolean } {
  */
 export async function pendingFromFile(file: File): Promise<PendingFile> {
   const id = crypto.randomUUID()
-  const name = file.name || '未命名文件'
+  const name = file.name || 'Untitled file'
   const path = typeof (file as { path?: unknown }).path === 'string' && (file as { path?: string }).path ? (file as { path?: string }).path : undefined
   if (file.type.startsWith('image/')) {
     return { id, name, bytes: file.size, image: file, blob: file, path }

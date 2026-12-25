@@ -71,6 +71,16 @@ describe('消息标题与卡牌堆叠', () => {
     ])
   })
 
+  it('智能体设置窗口不折叠成卡牌：整页窗体独立成行，前后卡组都被切断', () => {
+    const settings = { ...msg('settings', 'role-a'), agentSettings: { agentId: 'role-a' } } as ChannelMessage
+    const groups = groupAgentMessages([msg('a1', 'role-a'), msg('a2', 'role-a'), settings, msg('a3', 'role-a')])
+    expect(groups.map((g) => (g.kind === 'stack' ? g.messages.map((m) => m.id) : g.message.id))).toEqual([
+      ['a1', 'a2'],
+      'settings',
+      'a3',
+    ])
+  })
+
   it('chat.send 的 title 会落进用户通道消息，并在入口按 10 字截断', async () => {
     const appended: ChannelMessage[] = []
     const ops = createChatOps({

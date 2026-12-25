@@ -8,6 +8,7 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
 import type { EditorView } from '@codemirror/view'
 import { extOfPath, formatSourceText, isSourceFormattable } from '../../lib/formatSource'
+import { t } from '../../i18n'
 
 interface UseSourceFormatArgs {
   viewRef: RefObject<EditorView | null>
@@ -53,7 +54,7 @@ export function useSourceFormat({
     if (!view || readOnlyRef.current || formattingRef.current) return
     const currentExt = extRef.current || extOfPath(labelRef.current)
     if (!isSourceFormattable(currentExt)) {
-      showFormatNote(`${currentExt || '该类型'} 暂不支持格式化`, 'warn')
+      showFormatNote(t('{0}: formatting is not supported yet', currentExt || 'This type'), 'warn')
       return
     }
     formattingRef.current = true
@@ -62,17 +63,17 @@ export function useSourceFormat({
       const source = view.state.doc.toString()
       const result = await formatSourceText(source, currentExt)
       if (!result.ok || result.text === undefined) {
-        showFormatNote(result.error || '格式化失败', 'warn')
+        showFormatNote(result.error || t('Formatting failed'), 'warn')
         return
       }
       // Prettier's first parser load may take a second or two; if the user edits the body during that time,
       // do not overwrite the new input wholesale with the old snapshot.
       if (view.state.doc.toString() !== source) {
-        showFormatNote('格式化期间内容有变化，已取消', 'warn')
+        showFormatNote(t('Content changed during formatting; cancelled'), 'warn')
         return
       }
       if (result.text === source) {
-        showFormatNote('已是最新格式')
+        showFormatNote(t('Already up to date'))
         return
       }
       const head = Math.min(view.state.selection.main.head, result.text.length)
@@ -80,7 +81,7 @@ export function useSourceFormat({
         changes: { from: 0, to: view.state.doc.length, insert: result.text },
         selection: { anchor: head },
       })
-      showFormatNote(`已格式化 · ${result.parser ?? currentExt}`)
+      showFormatNote(t('Formatted · {0}', result.parser ?? currentExt))
     } catch (err) {
       showFormatNote(err instanceof Error ? err.message : String(err), 'warn')
     } finally {

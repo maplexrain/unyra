@@ -37,7 +37,7 @@ function RelationRow({
       type="button"
       style={{ animationDelay: `${Math.min(index * 20, 240)}ms` }}
       onClick={() => onSelect(item)}
-      title={`${item.badgeLabel} · ${item.title}`}
+      title={`${t(item.badgeLabel)} · ${t(item.title)}`}
       className="group/row moji-outline-row flex w-full items-center gap-2 rounded-none px-2 py-1.5 text-left transition hover:bg-line/45 active:scale-[0.99] cursor-pointer"
     >
       {/* Type badge: square-cornered and compact; leading icon + type label (e.g. document / note / super doc / exam) */}
@@ -50,13 +50,13 @@ function RelationRow({
 
       {/* Node title */}
       <span className="min-w-0 flex-1 truncate text-[12px] text-ink-soft transition-colors group-hover/row:text-ink font-sans">
-        {item.title}
+        {t(item.title)}
       </span>
 
       {/* Extra paper info (if any) */}
       {item.kind === 'exam' && item.attemptsCount !== undefined && (
         <span className="shrink-0 text-[10px] text-ink-faint">
-          {item.attemptsCount > 0 ? t('{0}次', item.attemptsCount) : t('未考')}
+          {item.attemptsCount > 0 ? t('{0} times', item.attemptsCount) : t('Not attempted')}
         </span>
       )}
     </button>
@@ -119,7 +119,7 @@ export default function DocRelations({ relations, closing = false, onSelect, onD
         {/* Header bar */}
         <header className="flex shrink-0 items-center gap-1.5 border-b border-line px-2.5 py-2 select-none">
           <Network size={13} className="shrink-0 text-seal" />
-          <span className="truncate text-[11.5px] font-medium tracking-wide text-ink">{t('关联节点')}</span>
+          <span className="truncate text-[11.5px] font-medium tracking-wide text-ink">{t('Related nodes')}</span>
           <span className="ml-auto rounded bg-line/40 px-1.5 py-0.2 text-[10px] font-mono text-ink-faint">
             {relations.totalCount}
           </span>
@@ -128,9 +128,9 @@ export default function DocRelations({ relations, closing = false, onSelect, onD
         {/* Relation group list (parent / child / sibling) */}
         <nav className="min-h-0 flex-1 overflow-y-auto px-1.5 py-1.5">
           <Section
-            title={t('上级')}
+            title={t('Parents')}
             items={relations.parents}
-            emptyText={t('无上级节点')}
+            emptyText={t('No parent nodes')}
             offsetIndex={0}
             onSelect={(item) => {
               onSelect(item)
@@ -138,9 +138,9 @@ export default function DocRelations({ relations, closing = false, onSelect, onD
             }}
           />
           <Section
-            title={t('下级')}
+            title={t('Children')}
             items={relations.children}
-            emptyText={t('无下级节点')}
+            emptyText={t('No child nodes')}
             offsetIndex={pCount}
             onSelect={(item) => {
               onSelect(item)
@@ -148,9 +148,9 @@ export default function DocRelations({ relations, closing = false, onSelect, onD
             }}
           />
           <Section
-            title={t('同级')}
+            title={t('Siblings')}
             items={relations.siblings}
-            emptyText={t('无同级节点')}
+            emptyText={t('No sibling nodes')}
             offsetIndex={pCount + cCount}
             onSelect={(item) => {
               onSelect(item)

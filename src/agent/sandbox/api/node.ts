@@ -39,7 +39,7 @@ const claimView = (claim: NodeClaim | undefined): NodeClaim | undefined => (clai
 function readBlocked(host: V4NodeHost, node: NodeRecord): string | null {
   const actor = actorOf(host)
   if (!actor || !node.claim || sameClaimActor(node.claim, actor)) return null
-  return `节点「${node.title}」已被 ${node.claim.agentName} 认领，当前 agent 不能读取其内容。若要读写，请先私聊该 agent 协商，等它释放节点。`
+  return `Node "${node.title}" is already claimed by ${node.claim.agentName}; the current agent cannot read it. To read or write, message that agent privately and wait until it releases the node.`
 }
 
 function parentWriteBlocked(host: V4NodeHost, state: V4GraphSlice, parentId: string): string | null {
@@ -53,10 +53,10 @@ function writeBlocked(host: V4NodeHost, node: NodeRecord): string | null {
   // No actor = host / legacy test path: keep the old permissive behaviour instead of inventing a claim.
   if (!actor) return null
   if (!node.claim) {
-    return `节点「${node.title}」还没有被认领：写之前先调用 api.node.claim("${node.id}")。只有写操作需要认领，读不需要。`
+    return `Node "${node.title}" has not been claimed: call api.node.claim("${node.id}") before writing. Only writes need a claim; reading does not.`
   }
   if (node.claim.agentId !== actor.id) {
-    return `节点「${node.title}」已被 ${node.claim.agentName} 认领，当前 agent 不能写入。请先私聊该 agent 协商，等它释放节点。`
+    return `Node "${node.title}" is already claimed by ${node.claim.agentName}; the current agent cannot write to it. Message that agent privately and wait until it releases the node.`
   }
   return null
 }
@@ -281,6 +281,12 @@ function helpText(kind: NodeKind): Record<string, unknown> {
     get: 'node.get(id) returns a flat object: { ok, id, kind, goalId, title, tags?, claim?, isRoot, isGoalRoot, detached, data, parents, children, path, updatedAt }. doc body is in res.data.teaching, not res.node.data.teaching; path is the title path array.',
     getExample:
       'const n = await api.node.get(id)\nconst teaching = n.data.teaching // ✅ doc body\nconst where = n.path.join(" / ") // goal / chapter / doc\n// ❌ n.node.data.teaching is undefined',
+    ...(kind === 'doc'
+      ? {
+          editVsUpdate:
+            'Small fixes go through node.edit({ replace: { find, with, all } }): it patches exactly the matched text and proves the change by the length delta. node.update({ data }) is a full write — everything you pass becomes the new body, description and annotation list, so spreading a data object that came back from node.get (it carries an annotations array) rewrites more than you meant. Use update for a real rewrite, edit for a repair.',
+        }
+      : {}),
     rootMeaning:
       'isRoot / isGoalRoot only means "whether this node is the root of the goal matching its own goalId", not "the root of the goal currently being worked on". New goals have no entry document; rootNodeId null is normal; parentIds:[] / parentId:null / detached:true just means a top-level node under a rootless goal — a normal state, not an error or missing delivery. node.list\'s rootPolicy explains this; do not create a root doc just to attach a root.',
     listShape:
@@ -519,7 +525,22 @@ export function registerV4NodeApi(api: Record<string, unknown>, host: V4NodeHost
       ok: true,
       persisted: true,
       id: res.node.id,
-      ...(actor ? { claimedBy: actor.id } : {}),
+      /*
+       * Creating claims it. Say so in the receipt: without the hint the claim only surfaces as a
+       * late forced wake-up ("node X is still claimed by you") after the work thinks it is done —
+       * one wake per leftover node, which is what happened when a route doc plus its source files
+       * were created and only the main doc was released.
+       */
+      ...(actor
+        ? {
+            claimedBy: actor.id,
+            mustRelease: true,
+            releaseHint:
+              'Creating a node claims it for you: call api.node.release("' +
+              res.node.id +
+              '") before you finish (every created node — doc, file, group — needs its own release; an unreleased node force-wakes you later).',
+          }
+        : {}),
       node: {
         id: res.node.id,
         kind: res.node.kind,
@@ -681,6 +702,7 @@ export function registerV4NodeApi(api: Record<string, unknown>, host: V4NodeHost
         persisted: false,
         lostIds: lost,
         created: created.filter((c) => !lost.includes(String(c.id))),
+        ids: created.filter((c) => !lost.includes(String(c.id))).map((c) => String(c.id)),
         failed,
         error:
           'node.createMany committed but ' +
@@ -692,7 +714,17 @@ export function registerV4NodeApi(api: Record<string, unknown>, host: V4NodeHost
       ok: failed.length === 0,
       ...(records.length ? { persisted: true } : {}),
       count: created.length,
+      // Flat id list: `const [a, b] = await node.createMany(...)` is not iterable and threw a TypeError in a real run; ids/ nodes are the documented shape.
+      ids: created.map((c) => String(c.id)),
       nodes: created,
+      ...(actor && created.length
+        ? {
+            claimedBy: actor.id,
+            mustRelease: true,
+            releaseHint:
+              'Every node created here is claimed by you: api.node.release each id (doc, file, group, sources) before you finish; an unreleased node force-wakes you later.',
+          }
+        : {}),
       ...(failed.length ? { partial: created.length > 0, failed } : {}),
       ...(failed.length && !created.length ? { error: failed[0].error } : {}),
     }
@@ -875,16 +907,47 @@ export function registerV4NodeApi(api: Record<string, unknown>, host: V4NodeHost
   }, log)
 
   wrapApi(api, 'node.release', (args) => {
-    const id = asText(args[0]).trim()
-    if (!id) return { ok: false, error: 'node.release needs a node id' }
+    const first = args[0]
+    const raw = Array.isArray(first)
+      ? first
+      : Array.isArray((first as Record<string, unknown> | null)?.ids)
+        ? ((first as Record<string, unknown>).ids as unknown[])
+        : [first]
+    const ids = raw.map((v) => asText(v).trim()).filter(Boolean)
+    if (!ids.length) return { ok: false, error: 'node.release needs a node id, or an array of ids' }
     const actor = actorOf(host)
     if (!actor) {
       return { ok: false, error: 'This host has no agent identity, so it cannot release claims.' }
     }
-    const r = releaseNodeInSlice(state(), id, actor)
-    if (!r.ok) return { ok: false, code: 'NODE_CLAIMED', claimedBy: claimView(r.claimedBy), error: r.error }
-    host.commit(r.state)
-    return { ok: true, id, released: true }
+    let working = state()
+    const released: string[] = []
+    const failed: Array<{ id: string; error: string; claimedBy?: unknown }> = []
+    for (const id of ids) {
+      if (!working.nodes[id]) {
+        failed.push({ id, error: 'No node with id "' + id + '" (it may have just been deleted)' })
+        continue
+      }
+      const r = releaseNodeInSlice(working, id, actor)
+      if (!r.ok) {
+        failed.push({ id, error: r.error, ...(r.claimedBy ? { claimedBy: claimView(r.claimedBy) } : {}) })
+        continue
+      }
+      working = r.state
+      released.push(id)
+    }
+    if (released.length) host.commit(working)
+    // One id keeps the original single-node receipt; a batch answers with the same fields plus the full list.
+    if (ids.length === 1) {
+      const only = failed[0]
+      if (only) return { ok: false, code: 'NODE_CLAIMED', claimedBy: only.claimedBy, error: only.error }
+      return { ok: true, id: ids[0], released: true }
+    }
+    return {
+      ok: failed.length === 0,
+      released,
+      releasedCount: released.length,
+      ...(failed.length ? { failed } : {}),
+    }
   }, log)
 
   wrapApi(api, 'node.help', (args) => {

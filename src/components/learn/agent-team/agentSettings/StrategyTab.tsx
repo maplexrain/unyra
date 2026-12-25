@@ -52,7 +52,7 @@ export function StrategyTab({ strategies, onChange }: Props) {
   const [editingClassId, setEditingClassId] = useState<string | null>(null)
   const [optionDraft, setOptionDraft] = useState<OptionDraft | null>(null)
 
-  const layerLabel = layer === 'role' ? t('Role 层策略') : t('Work 层策略')
+  const layerLabel = layer === 'role' ? t('Role-layer strategies') : t('Work-layer strategies')
   const total = useMemo(() => set.role.length + set.work.length, [set])
 
   const writeLayer = (next: AgentStrategyClass[]) => {
@@ -69,7 +69,7 @@ export function StrategyTab({ strategies, onChange }: Props) {
     if (!label || !instruction) return
     const option: AgentStrategyOption = {
       id: newId('opt'),
-      label: clean(classDraft?.firstLabel ?? '') || t('默认策略'),
+      label: clean(classDraft?.firstLabel ?? '') || t('Default strategy'),
       instruction,
     }
     writeLayer([
@@ -97,7 +97,7 @@ export function StrategyTab({ strategies, onChange }: Props) {
   }
 
   const deleteClass = (cls: AgentStrategyClass) => {
-    if (!window.confirm(t('删除策略类「{0}」及其下所有策略？', t(cls.label)))) return
+    if (!window.confirm(t('Delete strategy class “{0}” and all its strategies?', t(cls.label)))) return
     writeLayer(classes.filter((c) => c.id !== cls.id))
   }
 
@@ -150,7 +150,7 @@ export function StrategyTab({ strategies, onChange }: Props) {
 
   const deleteOption = (cls: AgentStrategyClass, option: AgentStrategyOption) => {
     if (cls.options.length <= 1) return
-    if (!window.confirm(t('删除策略「{0}」？', t(option.label)))) return
+    if (!window.confirm(t('Delete strategy “{0}”?', t(option.label)))) return
     const options = cls.options.filter((o) => o.id !== option.id)
     patchClass(cls.id, {
       options,
@@ -177,7 +177,7 @@ export function StrategyTab({ strategies, onChange }: Props) {
                 (layer === item ? 'bg-seal/10 font-medium text-seal-deep' : 'text-ink-soft hover:bg-line/50')
               }
             >
-              {item === 'role' ? t('Role 层策略') : t('Work 层策略')}
+              {item === 'role' ? t('Role-layer strategies') : t('Work-layer strategies')}
             </button>
           ))}
         </div>
@@ -190,14 +190,14 @@ export function StrategyTab({ strategies, onChange }: Props) {
           className="flex items-center gap-1 rounded-md px-2 py-1 text-[11.5px] text-ink-soft transition hover:bg-line/50 hover:text-ink-strong"
         >
           <Plus size={12} />
-          <span>{t('新增策略类')}</span>
+          <span>{t('New strategy class')}</span>
         </button>
       </div>
 
       <p className="text-[11.5px] text-ink-faint">
         {layer === 'role'
-          ? t('Role 层策略进入这位智能体的角色系统提示词，影响它怎么沟通与调度。')
-          : t('Work 层策略在它创建工作时注入，影响派出去的工作怎么执行。')}
+          ? t('Role-layer strategy enters this agent\'s role system prompt and shapes how it communicates and dispatches.')
+          : t('Work-layer strategy is injected when it creates work and shapes how dispatched work executes.')}
       </p>
 
       {(classDraft || editingClassId) && (
@@ -206,14 +206,14 @@ export function StrategyTab({ strategies, onChange }: Props) {
             autoFocus
             value={classDraft?.label ?? ''}
             onChange={(e) => setClassDraft((d) => (d ? { ...d, label: e.target.value } : d))}
-            placeholder={t('策略类名称，例如「文档格式」')}
+            placeholder={t('Strategy class name, e.g. “Document format”')}
             maxLength={40}
             className="w-full rounded border border-line bg-transparent px-2 py-1 text-[12.5px] outline-none focus:border-seal"
           />
           <input
             value={classDraft?.description ?? ''}
             onChange={(e) => setClassDraft((d) => (d ? { ...d, description: e.target.value } : d))}
-            placeholder={t('这一组策略解决什么问题（可选）')}
+            placeholder={t('What this class governs (optional)')}
             maxLength={160}
             className="w-full rounded border border-line bg-transparent px-2 py-1 text-[12px] outline-none focus:border-seal"
           />
@@ -222,14 +222,14 @@ export function StrategyTab({ strategies, onChange }: Props) {
               <input
                 value={classDraft?.firstLabel ?? ''}
                 onChange={(e) => setClassDraft((d) => (d ? { ...d, firstLabel: e.target.value } : d))}
-                placeholder={t('第一条策略名称，例如「纯 Markdown」')}
+                placeholder={t('First strategy name, e.g. “Pure Markdown”')}
                 maxLength={40}
                 className="w-full rounded border border-line bg-transparent px-2 py-1 text-[12px] outline-none focus:border-seal"
               />
               <textarea
                 value={classDraft?.firstInstruction ?? ''}
                 onChange={(e) => setClassDraft((d) => (d ? { ...d, firstInstruction: e.target.value } : d))}
-                placeholder={t('这条策略实际注入给模型的要求')}
+                placeholder={t('The instruction actually injected into the model')}
                 rows={4}
                 className="w-full resize-y rounded border border-line bg-transparent px-2 py-1 text-[12px] leading-5 outline-none focus:border-seal"
               />
@@ -246,7 +246,7 @@ export function StrategyTab({ strategies, onChange }: Props) {
               }}
               className="rounded-md bg-seal px-3 py-1 text-[11.5px] text-white transition hover:bg-seal-deep"
             >
-              {t('保存')}
+              {t('Save')}
             </button>
             <button
               type="button"
@@ -256,7 +256,7 @@ export function StrategyTab({ strategies, onChange }: Props) {
               }}
               className="rounded-md px-2 py-1 text-[11.5px] text-ink-soft transition hover:bg-line/50"
             >
-              {t('取消')}
+              {t('Cancel')}
             </button>
           </div>
         </div>
@@ -264,7 +264,7 @@ export function StrategyTab({ strategies, onChange }: Props) {
 
       {!classes.length && !classDraft && (
         <div className="rounded-md border border-dashed border-line/70 p-6 text-center text-[12px] text-ink-faint">
-          {t('还没有{0}，新增一个策略类开始。', layerLabel)}
+          {t('No {0} yet — start by adding a strategy class.', layerLabel)}
         </div>
       )}
 
@@ -278,7 +278,7 @@ export function StrategyTab({ strategies, onChange }: Props) {
             <div className="flex shrink-0 items-center gap-1">
               <button
                 type="button"
-                title={t('编辑策略类')}
+                title={t('Edit strategy class')}
                 onClick={() => {
                   setEditingClassId(cls.id)
                   setClassDraft({ label: cls.label, description: cls.description ?? '', firstLabel: '', firstInstruction: '' })
@@ -290,7 +290,7 @@ export function StrategyTab({ strategies, onChange }: Props) {
               </button>
               <button
                 type="button"
-                title={t('删除策略类')}
+                title={t('Delete strategy class')}
                 onClick={() => deleteClass(cls)}
                 className="rounded p-1 text-ink-faint transition hover:bg-line/50 hover:text-danger"
               >
@@ -302,7 +302,7 @@ export function StrategyTab({ strategies, onChange }: Props) {
                 className="flex items-center gap-1 rounded-md px-2 py-1 text-[11.5px] text-ink-soft transition hover:bg-line/50 hover:text-ink-strong"
               >
                 <Plus size={11} />
-                <span>{t('新增策略')}</span>
+                <span>{t('New strategy')}</span>
               </button>
             </div>
           </div>
@@ -314,7 +314,7 @@ export function StrategyTab({ strategies, onChange }: Props) {
                 <div key={opt.id} className="flex items-start gap-2 border-t border-line/40 py-2">
                   <button
                     type="button"
-                    title={t('选中这条策略')}
+                    title={t('Select this strategy')}
                     onClick={() => patchClass(cls.id, { selected: opt.id })}
                     className={
                       'mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full border transition ' +
@@ -337,7 +337,7 @@ export function StrategyTab({ strategies, onChange }: Props) {
                   <div className="flex shrink-0 items-center gap-1">
                     <button
                       type="button"
-                      title={t('编辑策略')}
+                      title={t('Edit strategy')}
                       onClick={() => startOption(cls.id, opt)}
                       className="rounded p-1 text-ink-faint transition hover:bg-line/50 hover:text-ink"
                     >
@@ -345,7 +345,7 @@ export function StrategyTab({ strategies, onChange }: Props) {
                     </button>
                     <button
                       type="button"
-                      title={t('删除策略')}
+                      title={t('Delete strategy')}
                       disabled={cls.options.length <= 1}
                       onClick={() => deleteOption(cls, opt)}
                       className="rounded p-1 text-ink-faint transition hover:bg-line/50 hover:text-danger disabled:opacity-30"
@@ -365,14 +365,14 @@ export function StrategyTab({ strategies, onChange }: Props) {
                   autoFocus
                   value={optionDraft.label}
                   onChange={(e) => setOptionDraft({ ...optionDraft, label: e.target.value })}
-                  placeholder={t('策略名称')}
+                  placeholder={t('Strategy name')}
                   maxLength={40}
                   className="rounded border border-line bg-transparent px-2 py-1 text-[12px] outline-none focus:border-seal"
                 />
                 <input
                   value={optionDraft.short}
                   onChange={(e) => setOptionDraft({ ...optionDraft, short: e.target.value })}
-                  placeholder={t('短名（可选）')}
+                  placeholder={t('Short name (optional)')}
                   maxLength={40}
                   className="rounded border border-line bg-transparent px-2 py-1 text-[12px] outline-none focus:border-seal"
                 />
@@ -380,14 +380,14 @@ export function StrategyTab({ strategies, onChange }: Props) {
               <input
                 value={optionDraft.description}
                 onChange={(e) => setOptionDraft({ ...optionDraft, description: e.target.value })}
-                placeholder={t('一句话说明（可选）')}
+                placeholder={t('One-line description (optional)')}
                 maxLength={160}
                 className="rounded border border-line bg-transparent px-2 py-1 text-[12px] outline-none focus:border-seal"
               />
               <textarea
                 value={optionDraft.instruction}
                 onChange={(e) => setOptionDraft({ ...optionDraft, instruction: e.target.value })}
-                placeholder={t('这条策略实际注入给模型的要求')}
+                placeholder={t('The instruction actually injected into the model')}
                 rows={5}
                 className="resize-y rounded border border-line bg-transparent px-2 py-1 text-[12px] leading-5 outline-none focus:border-seal"
               />
@@ -397,14 +397,14 @@ export function StrategyTab({ strategies, onChange }: Props) {
                   onClick={saveOption}
                   className="rounded-md bg-seal px-3 py-1 text-[11.5px] text-white transition hover:bg-seal-deep"
                 >
-                  {t('保存策略')}
+                  {t('Save strategy')}
                 </button>
                 <button
                   type="button"
                   onClick={() => setOptionDraft(null)}
                   className="rounded-md px-2 py-1 text-[11.5px] text-ink-soft transition hover:bg-line/50"
                 >
-                  {t('取消')}
+                  {t('Cancel')}
                 </button>
               </div>
             </div>
@@ -414,7 +414,7 @@ export function StrategyTab({ strategies, onChange }: Props) {
 
       {total > 0 && (
         <p className="text-[11px] text-ink-faint">
-          {t('共 {0} 个策略类。输入框只在当前智能体有策略时显示切换入口。', total)}
+          {t('{0} strategy classes. The switch appears in the input only when this agent has a strategy.', total)}
         </p>
       )}
     </section>

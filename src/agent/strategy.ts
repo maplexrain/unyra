@@ -69,8 +69,8 @@ export function defaultTutorStrategies(): AgentStrategySet {
     role: [
       {
         id: 'persona',
-        label: '导师人格',
-        description: '导师在对话里的性格、语气与教学方式',
+        label: 'Tutor persona',
+        description: 'The tutor\'s personality, tone, and teaching style in conversation',
         options: PERSONAS.map((p) => ({
           id: p.id,
           label: p.label,
@@ -84,8 +84,8 @@ export function defaultTutorStrategies(): AgentStrategySet {
     work: [
       {
         id: 'doc-format',
-        label: '文档格式',
-        description: '导师派出的 work 写教学文档时的排版方式',
+        label: 'Document format',
+        description: 'How teaching documents are laid out in work delegated by the tutor',
         options: DOC_FORMATS.map((f) => ({
           id: f.id,
           label: f.label,
@@ -418,7 +418,7 @@ export function agentStrategyMessage(
     parts: [{ type: 'text', text }],
     ts: at,
     hidden: true,
-    mark: t(layer === 'role' ? 'Role 层策略' : 'Work 层策略'),
+    mark: t(layer === 'role' ? 'Role-layer strategies' : 'Work-layer strategies'),
     agentStrategy: `${layer}:${digest}`,
     inject: 'prompt',
   }

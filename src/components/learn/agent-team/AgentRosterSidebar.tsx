@@ -147,7 +147,7 @@ export function AgentRosterSidebar({
   const createBusyRef = useRef(false)
   const [renamingGroup, setRenamingGroup] = useState(false)
   const [groupDraft, setGroupDraft] = useState('')
-  const displayGroupName = groupName?.trim() || t('群聊')
+  const displayGroupName = groupName?.trim() || t('Group')
   const startRenameGroup = () => {
     if (!onRenameGroup) return
     setGroupDraft(groupName?.trim() || '')
@@ -165,16 +165,16 @@ export function AgentRosterSidebar({
     setCreateBusy(true)
     setListMenu(null)
     try {
-      const created = await createExternalAgent(t('新智能体'))
+      const created = await createExternalAgent(t('New agent'))
       if (!created) {
-        onToast?.(t('创建外部智能体失败，请重试'))
+        onToast?.(t('Failed to create external agent; try again'))
         return
       }
       updateAgentProfile(created.id, {
         name: created.name,
         external: true,
       })
-      onToast?.(t('已创建外部智能体「{0}」', created.name))
+      onToast?.(t('Created external agent "{0}"', created.name))
       onSelectMode(created.id as unknown as AgentTeamMode)
       onOpenSettings?.(created.id as unknown as AgentTeamMode)
     } finally {
@@ -190,11 +190,11 @@ export function AgentRosterSidebar({
     setDeleteTarget(null)
     const ok = await deleteExternalAgent(target.id as string)
     if (!ok) {
-      onToast?.(t('删除外部智能体失败，请重试'))
+      onToast?.(t('Failed to delete external agent; try again'))
       return
     }
     resetAgentProfile(target.id as string)
-    onToast?.(t('已删除外部智能体「{0}」', target.name))
+    onToast?.(t('Deleted external agent "{0}"', target.name))
     onDeletedAgent?.(target.id)
   }
 
@@ -225,8 +225,8 @@ export function AgentRosterSidebar({
         id,
         label: agentNames?.[id]?.trim() || t(DEFAULT_AGENT_NAME[id]),
         subtitle: st.hasAsk
-          ? t('等待你的确认')
-          : activityText || (st.running ? t('正在执行…') : st.preview || idleSubtitle),
+          ? t('Waiting for confirmation')
+          : activityText || (st.running ? t('Running…') : st.preview || idleSubtitle),
         timeLabel: formatConversationTime(st.activity?.at ?? st.lastTime ?? 0),
         count: st.count,
         unread: Math.max(0, st.unread ?? 0),
@@ -250,8 +250,8 @@ export function AgentRosterSidebar({
         id,
         label: agentNames?.[id]?.trim() || agent.name,
         subtitle: st.hasAsk
-          ? t('等待你的确认')
-          : activityText || (st.running ? t('正在执行…') : st.preview || agent.bio || t('外部智能体')),
+          ? t('Waiting for confirmation')
+          : activityText || (st.running ? t('Running…') : st.preview || agent.bio || t('External agent')),
         timeLabel: formatConversationTime(st.activity?.at ?? st.lastTime ?? 0),
         count: st.count,
         unread: Math.max(0, st.unread ?? 0),
@@ -276,14 +276,14 @@ export function AgentRosterSidebar({
   const goalPicker =
     mode === 'tutor' && !goalLocked && (goals?.length ?? 0) > 1 && onSelectGoal ? (
       <select
-        aria-label={t('选择学习目标')}
+        aria-label={t('Select learning goal')}
         value={activeGoalId ?? ''}
         onChange={(e) => {
           if (e.target.value) onSelectGoal(e.target.value)
         }}
         className="w-full truncate rounded-lg border border-line/70 bg-card/60 px-1.5 py-1 text-[11px] text-ink-soft outline-none transition hover:border-line-strong focus:border-seal/60"
       >
-        {!activeGoalId && <option value="">{t('请选择学习目标')}</option>}
+        {!activeGoalId && <option value="">{t('Choose a learning goal')}</option>}
         {(goals ?? []).map((g) => (
           <option key={g.id} value={g.id}>
             {goalTitleOf?.(g.id) ?? g.id}
@@ -299,7 +299,7 @@ export function AgentRosterSidebar({
     <>
       <button
         type="button"
-        aria-label={t('关闭菜单')}
+        aria-label={t('Close menu')}
         className="fixed inset-0 z-[79] cursor-default bg-transparent"
         onClick={() => setListMenu(null)}
         onContextMenu={(e) => {
@@ -321,23 +321,23 @@ export function AgentRosterSidebar({
           <Plus size={14} className="mt-0.5 shrink-0 text-ink-soft" />
           <span className="min-w-0">
             <span className="block text-[12px] font-medium text-ink-strong">
-              {createBusy ? t('创建中…') : t('创建新智能体')}
+              {createBusy ? t('Creating…') : t('Create new agent')}
             </span>
             <span className="mt-0.5 block text-[10.5px] leading-snug text-ink-faint">
-              {t('外部智能体，跟随用户数据存储；基座提示词与固有 API 同内置智能体')}
+              {t('External agent stored with user data; shares base prompts and built-in APIs with built-in agents')}
             </span>
           </span>
         </button>
         <button
           type="button"
           disabled
-          title={t('暂未实现')}
+          title={t('Not implemented yet')}
           className="flex w-full items-start gap-2 px-3 py-2 text-left opacity-45"
         >
           <Download size={14} className="mt-0.5 shrink-0 text-ink-soft" />
           <span className="min-w-0">
-            <span className="block text-[12px] font-medium text-ink-strong">{t('导入智能体')}</span>
-            <span className="mt-0.5 block text-[10.5px] leading-snug text-ink-faint">{t('暂未实现')}</span>
+            <span className="block text-[12px] font-medium text-ink-strong">{t('Import agent')}</span>
+            <span className="mt-0.5 block text-[10.5px] leading-snug text-ink-faint">{t('Not implemented yet')}</span>
           </span>
         </button>
       </div>
@@ -366,7 +366,7 @@ export function AgentRosterSidebar({
     return (
       <aside
         ref={topBarRef}
-        aria-label={t('智能体列表')}
+        aria-label={t('Agent roster')}
         data-roster-top="true"
         onContextMenu={(e) => {
           e.preventDefault()
@@ -375,7 +375,7 @@ export function AgentRosterSidebar({
         className="moji-scroll-x flex h-10 shrink-0 items-center gap-1.5 overflow-x-auto overscroll-x-contain border-b border-line/70 bg-paper/65 px-2"
       >
         <span className="shrink-0 pr-0.5 text-[11px] font-semibold tracking-wide text-ink-soft">
-          {t('智能体')}
+          {t('Agent roster')}
         </span>
         {onOpenGroup ? (
           <button
@@ -428,7 +428,7 @@ export function AgentRosterSidebar({
                   />
                   {item.unread > 0 ? (
                     <span
-                      aria-label={t('有未读消息')}
+                      aria-label={t('Has unread messages')}
                       data-agent-unread={item.id}
                       className="pointer-events-none absolute -right-1 -top-1 z-20 h-1.5 w-1.5 rounded-full bg-rose-500 ring-1 ring-paper"
                     />
@@ -448,8 +448,8 @@ export function AgentRosterSidebar({
           <button
             type="button"
             data-agent-global-settings
-            aria-label={t('全局智能体设置')}
-            title={t('全局智能体设置')}
+            aria-label={t('Global agent settings')}
+            title={t('Global agent settings')}
             onClick={onOpenGlobalSettings}
             className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-ink-faint transition hover:bg-line/45 hover:text-ink"
           >
@@ -460,8 +460,8 @@ export function AgentRosterSidebar({
           <button
             type="button"
             data-agent-settings={mode}
-            aria-label={t('这位智能体的设置')}
-            title={t('这位智能体的设置')}
+            aria-label={t('This agent\'s settings')}
+            title={t('This agent\'s settings')}
             onClick={() => onOpenSettings(mode)}
             className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-ink-faint transition hover:bg-line/45 hover:text-ink"
           >
@@ -498,7 +498,7 @@ export function AgentRosterSidebar({
 
   return (
     <aside
-      aria-label={t('智能体列表')}
+      aria-label={t('Agent roster')}
       data-roster-collapsed={effectiveCollapsed ? 'true' : undefined}
       data-roster-locked={effectiveCollapsed && forceCollapsed ? 'true' : undefined}
       onContextMenu={(e) => {
@@ -518,8 +518,8 @@ export function AgentRosterSidebar({
             onClick={() => {
               if (!forceCollapsed) toggleCollapsed(false)
             }}
-            title={forceCollapsed ? t('当前页面宽度小于 800，智能体列表已收起且暂不可展开') : t('展开智能体列表')}
-            aria-label={t('展开智能体列表')}
+            title={forceCollapsed ? t('Roster stays collapsed below 800px width') : t('Expand agent list')}
+            aria-label={t('Expand agent list')}
             className={
               'flex h-8 w-8 items-center justify-center rounded-lg transition ' +
               (forceCollapsed
@@ -536,8 +536,8 @@ export function AgentRosterSidebar({
             <button
               type="button"
               onClick={onOpenGlobalSettings}
-              title={t('全局智能体设置')}
-              aria-label={t('全局智能体设置')}
+              title={t('Global agent settings')}
+              aria-label={t('Global agent settings')}
               data-agent-global-settings
               className="flex h-8 w-8 items-center justify-center rounded-lg text-ink-soft transition hover:bg-line/50 hover:text-ink"
             >
@@ -594,7 +594,7 @@ export function AgentRosterSidebar({
                   />
                   {item.unread > 0 ? (
                     <span
-                      aria-label={t('有未读消息')}
+                      aria-label={t('Has unread messages')}
                       data-agent-unread={item.id}
                       className="pointer-events-none absolute -right-0.5 -top-0.5 z-20 h-1.5 w-1.5 rounded-full bg-rose-500 ring-1 ring-paper"
                     />
@@ -620,7 +620,7 @@ export function AgentRosterSidebar({
       <header className="flex shrink-0 items-center justify-between border-b border-line/50 px-3.5 py-2.5">
         <div className="flex items-center gap-2">
           <span className="text-[12px] font-semibold tracking-wide text-ink-soft">
-            {t('智能体')}
+            {t('Agent roster')}
           </span>
           <span className="rounded-full bg-line/60 px-1.5 py-0.5 text-[10px] font-medium tabular-nums text-ink-faint">
             {agents.length}
@@ -631,8 +631,8 @@ export function AgentRosterSidebar({
             <button
               type="button"
               onClick={onOpenGlobalSettings}
-              title={t('全局智能体设置')}
-              aria-label={t('全局智能体设置')}
+              title={t('Global agent settings')}
+              aria-label={t('Global agent settings')}
               data-agent-global-settings
               className="flex h-6 w-6 items-center justify-center rounded-md text-ink-faint transition hover:bg-line/50 hover:text-ink"
             >
@@ -642,8 +642,8 @@ export function AgentRosterSidebar({
           <button
             type="button"
             onClick={() => toggleCollapsed(true)}
-            title={t('收起智能体列表')}
-            aria-label={t('收起智能体列表')}
+            title={t('Collapse agent list')}
+            aria-label={t('Collapse agent list')}
             className="flex h-6 w-6 items-center justify-center rounded-md text-ink-faint transition hover:bg-line/50 hover:text-ink"
           >
             <PanelLeftClose size={14} />
@@ -685,7 +685,7 @@ export function AgentRosterSidebar({
                     autoFocus
                     value={groupDraft}
                     maxLength={40}
-                    aria-label={t('群聊名称')}
+                    aria-label={t('Group chat name')}
                     onClick={(e) => e.stopPropagation()}
                     onChange={(e) => setGroupDraft(e.target.value)}
                     onFocus={(e) => e.currentTarget.select()}
@@ -710,7 +710,7 @@ export function AgentRosterSidebar({
                       startRenameGroup()
                     }}
                     className="min-w-0 flex-1 truncate text-left text-[13px] font-semibold text-ink-strong"
-                    title={t('双击重命名群聊')}
+                    title={t('Double-click to rename group chat')}
                   >
                     {displayGroupName}
                   </button>
@@ -718,8 +718,8 @@ export function AgentRosterSidebar({
                 {onRenameGroup && !renamingGroup ? (
                   <button
                     type="button"
-                    aria-label={t('重命名群聊')}
-                    title={t('重命名群聊')}
+                    aria-label={t('Rename group chat')}
+                    title={t('Rename group chat')}
                     onClick={(e) => {
                       e.stopPropagation()
                       startRenameGroup()
@@ -757,13 +757,13 @@ export function AgentRosterSidebar({
                     : 'border-transparent text-ink-soft hover:border-line/60 hover:bg-card/55 hover:text-ink')
                 }
               >
-                {/* Avatar is the settings entry: clicking it opens this agent's own settings tab (kind = agentProfile; separate data from the 'global agents' tab in the settings page) */}
+                {/* Avatar is the settings entry: clicking it opens this agent's own settings bubble in the message list (separate data from the 'global agents' tab in the settings page) */}
                 {onOpenSettings ? (
                   <button
                     type="button"
                     data-agent-avatar={item.id}
-                    aria-label={t('这位智能体的设置')}
-                    title={t('这位智能体的设置')}
+                    aria-label={t('This agent\'s settings')}
+                    title={t('This agent\'s settings')}
                     onClick={(e) => {
                       e.stopPropagation()
                       onOpenSettings(item.id)
@@ -782,7 +782,7 @@ export function AgentRosterSidebar({
                     />
                     {item.unread > 0 ? (
                       <span
-                        aria-label={t('有未读消息')}
+                        aria-label={t('Has unread messages')}
                         data-agent-unread={item.id}
                         className="pointer-events-none absolute -right-0.5 -top-0.5 z-20 h-2 w-2 rounded-full bg-rose-500 ring-2 ring-paper"
                       />
@@ -815,7 +815,7 @@ export function AgentRosterSidebar({
                     />
                     {item.unread > 0 ? (
                       <span
-                        aria-label={t('有未读消息')}
+                        aria-label={t('Has unread messages')}
                         data-agent-unread={item.id}
                         className="pointer-events-none absolute -right-0.5 -top-0.5 z-20 h-2 w-2 rounded-full bg-rose-500 ring-2 ring-paper"
                       />
@@ -851,7 +851,7 @@ export function AgentRosterSidebar({
                   <span className="flex items-center gap-1 shrink-0">
                     {pinnedAgents.has(item.id) && (
                       <span
-                        title={t('已置顶')}
+                        title={t('Pinned')}
                         className="text-seal/80 shrink-0"
                       >
                         <Pin size={10} className="fill-seal/20 -rotate-45" />
@@ -905,18 +905,18 @@ export function AgentRosterSidebar({
         canDelete={Boolean(contextMenu && externalAgents.some((agent) => agent.id === contextMenu.agentId))}
         onDelete={(agentId) => {
           const found = externalAgents.find((agent) => agent.id === agentId)
-          setDeleteTarget({ id: agentId, name: found?.name || t('外部智能体') })
+          setDeleteTarget({ id: agentId, name: found?.name || t('External agent') })
         }}
         onClose={() => setContextMenu(null)}
       />
       {deleteTarget && (
         <ConfirmDialog
-          title={t('删除外部智能体')}
+          title={t('Delete external agent')}
           message={t(
-            '确定要删除「{0}」吗？\n它的 agent.json、prompts/ 与 assets/ 会被一并移除，此操作不可恢复。',
+            'Delete "{0}"?\nIts agent.json, prompts/, and assets/ will be removed permanently.',
             deleteTarget.name,
           )}
-          confirmLabel={t('删除')}
+          confirmLabel={t('Delete')}
           onConfirm={() => void confirmDeleteAgent()}
           onCancel={() => setDeleteTarget(null)}
         />

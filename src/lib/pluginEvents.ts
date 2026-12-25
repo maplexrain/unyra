@@ -6,6 +6,8 @@
  * after the host mounts; late-subscribing plugins receive it immediately, so 'slow to load
  * means ready never arrives' does not happen.
  */
+import { t } from '../i18n'
+
 export type PluginEventName =
   | 'app:ready'
   | 'theme:change'
@@ -69,7 +71,7 @@ export function emitPluginEvent<K extends PluginEventName>(name: K, payload: Plu
 /** Subscribe to a read-only event; returns the unsubscribe function. */
 export function onPluginEvent(name: string, fn: Listener): () => void {
   const key = name.trim()
-  if (!key) throw new Error('事件名不能为空')
+  if (!key) throw new Error(t('Event name must not be empty'))
   let set = listeners.get(key)
   if (!set) {
     set = new Set()

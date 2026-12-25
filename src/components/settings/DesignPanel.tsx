@@ -142,29 +142,29 @@ export function DesignPanel({ onToast, onOpenFile }: Props) {
     if (!result.ok) {
       const failed = result as { error?: string; message?: string }
       const message = failed.error || failed.message
-      onToast(message || t('新建失败'))
+      onToast(message || t('Creation failed'))
       return
     }
     const file = result.file
-    onToast(t('已创建 {name}，正在用文件页签打开', fileNameOf(file) || t('新文件')))
+    onToast(t('Created {name}; opening in a file tab', fileNameOf(file) || t('New file')))
     setRevision((v) => v + 1)
     if (file) {
       if (onOpenFile) onOpenFile(file, fileNameOf(file))
-      else onToast(t('文件已创建；当前页面没有文件页签入口'))
+      else onToast(t('File created; no file tab entry on this page'))
     } else {
-      onToast(t('文件已创建'))
+      onToast(t('File created'))
     }
   }
 
   const openSource = () => {
     if (!selected?.file) return
     if (onOpenFile) onOpenFile(selected.file, fileNameOf(selected.file))
-    else onToast(t('当前页面没有文件页签入口'))
+    else onToast(t('No file tab entry on this page'))
   }
 
   const removeItem = async () => {
     if (!selected || selected.source !== 'external' || !selected.file) return
-    if (!window.confirm(t('删除 {name}？对应 TSX 文件会一起删除。', selected.name))) return
+    if (!window.confirm(t('Delete {name}? Its TSX file will be deleted too.', selected.name))) return
     const ok =
       selected.kind === 'doc'
         ? await deleteDocumentComponent(selected.id).then((r: { ok: boolean }) => r.ok)
@@ -174,10 +174,10 @@ export function DesignPanel({ onToast, onOpenFile }: Props) {
             ? await unregisterClassroomAnimation(selected.id)
             : await unregisterClassroomSound(selected.id)
     if (!ok) {
-      onToast(t('删除失败'))
+      onToast(t('Delete failed'))
       return
     }
-    onToast(t('已删除 {name}', selected.name))
+    onToast(t('Deleted {name}', selected.name))
     setSelectedId('')
     setRevision((v) => v + 1)
   }
@@ -189,7 +189,7 @@ export function DesignPanel({ onToast, onOpenFile }: Props) {
       setCopied(true)
       window.setTimeout(() => setCopied(false), 1500)
     } catch {
-      onToast(t('复制失败，请手动选择文本'))
+      onToast(t('Copy failed; select the text manually'))
     }
   }
 
@@ -218,7 +218,7 @@ export function DesignPanel({ onToast, onOpenFile }: Props) {
           <div className="flex items-center justify-between gap-2">
             <div className="flex min-w-0 items-center gap-2">
               <LayersMark />
-              <h2 className="truncate text-[13px] font-semibold text-ink-strong">{t('设计资源')}</h2>
+              <h2 className="truncate text-[13px] font-semibold text-ink-strong">{t('Design resources')}</h2>
             </div>
             <button
               type="button"
@@ -226,7 +226,7 @@ export function DesignPanel({ onToast, onOpenFile }: Props) {
               className="inline-flex shrink-0 items-center gap-1 rounded-md bg-seal px-2 py-1.5 text-[11px] font-medium text-white transition hover:opacity-90"
             >
               <Plus className="h-3 w-3" />
-              {t('新建')}
+              {t('New')}
             </button>
           </div>
           <div className="mt-2.5 grid grid-cols-2 gap-1.5">
@@ -251,7 +251,7 @@ export function DesignPanel({ onToast, onOpenFile }: Props) {
             <input
               value={query}
               onChange={(event) => setQuery(event.target.value)}
-              placeholder={t('搜索名称、标签或文件…')}
+              placeholder={t('Search names, tags, or files…')}
               className="w-full rounded-md border border-line/70 bg-paper py-1.5 pl-8 pr-2 text-[11.5px] text-ink outline-none placeholder:text-ink-faint focus:border-seal/50 focus:ring-2 focus:ring-seal/10"
             />
           </div>
@@ -260,7 +260,7 @@ export function DesignPanel({ onToast, onOpenFile }: Props) {
         <div className="min-h-0 flex-1 overflow-y-auto px-2 py-2">
           {externals.length > 0 && (
             <LibraryGroup
-              title={t('外部 · 可编辑')}
+              title={t('External · editable')}
               items={externals}
               selectedId={selected?.id ?? ''}
               onSelect={setSelectedId}
@@ -268,7 +268,7 @@ export function DesignPanel({ onToast, onOpenFile }: Props) {
           )}
           {builtins.length > 0 && (
             <LibraryGroup
-              title={t('内置 · 只读')}
+              title={t('Built-in · read-only')}
               items={builtins}
               selectedId={selected?.id ?? ''}
               onSelect={setSelectedId}
@@ -276,7 +276,7 @@ export function DesignPanel({ onToast, onOpenFile }: Props) {
           )}
           {items.length === 0 && (
             <div className="px-2 py-6 text-center text-[11.5px] leading-relaxed text-ink-faint">
-              {query ? t('没有匹配的资源') : t('这个分类还没有外部文件，点「新建」生成一个 TSX 模板。')}
+              {query ? t('No matching resources') : t('No external files in this category; click "New" to generate a TSX template.')}
             </div>
           )}
         </div>
@@ -288,14 +288,14 @@ export function DesignPanel({ onToast, onOpenFile }: Props) {
             />
             <span className="truncate text-ink-soft">
               {previewStatus?.running
-                ? t('预览服务 · {0} 个外部文件', String(previewStatus.fileCount))
-                : t('预览服务未运行')}
+                ? t('Preview service · {0} external files', String(previewStatus.fileCount))
+                : t('Preview service not running')}
             </span>
             <button
               type="button"
               onClick={() => void reloadPreviewStatus()}
               className="ml-auto rounded p-1 text-ink-faint hover:text-ink"
-              title={t('刷新状态')}
+              title={t('Refresh status')}
             >
               <RefreshCw className="h-3 w-3" />
             </button>
@@ -311,7 +311,7 @@ export function DesignPanel({ onToast, onOpenFile }: Props) {
           ) : (
             <div className="mt-1.5 flex items-center gap-2">
               <span className="min-w-0 flex-1 truncate text-ink-faint" title={previewStatus?.error}>
-                {previewStatus?.error || t('端口网页未启动')}
+                {previewStatus?.error || t('Preview web server not started')}
               </span>
               <button
                 type="button"
@@ -319,7 +319,7 @@ export function DesignPanel({ onToast, onOpenFile }: Props) {
                 onClick={() => void ensurePreview()}
                 className="shrink-0 rounded border border-line/60 px-1.5 py-1 text-[10px] text-ink-soft hover:text-ink disabled:opacity-50"
               >
-                {previewBusy ? t('启动中…') : t('启动')}
+                {previewBusy ? t('Starting…') : t('Start')}
               </button>
             </div>
           )}
@@ -343,7 +343,7 @@ export function DesignPanel({ onToast, onOpenFile }: Props) {
                         : 'bg-line/30 text-ink-faint'
                     }`}
                   >
-                    {selected.source === 'external' ? t('外部 TSX') : t('内置只读')}
+                    {selected.source === 'external' ? t('External TSX') : t('Built-in, read-only')}
                   </span>
                 </div>
                 <div className="mt-0.5 truncate text-[11px] text-ink-soft">{t(selected.description)}</div>
@@ -356,7 +356,7 @@ export function DesignPanel({ onToast, onOpenFile }: Props) {
                     className="inline-flex items-center gap-1.5 rounded-md border border-seal/40 bg-seal/5 px-2.5 py-1.5 text-[11px] font-medium text-seal transition hover:bg-seal/10"
                   >
                     <FileCode2 className="h-3.5 w-3.5" />
-                    {t('打开 TSX')}
+                    {t('Open TSX')}
                   </button>
                 )}
                 {selected.example && (
@@ -366,7 +366,7 @@ export function DesignPanel({ onToast, onOpenFile }: Props) {
                     className="inline-flex items-center gap-1.5 rounded-md border border-line/60 px-2 py-1.5 text-[11px] text-ink-soft transition hover:text-ink"
                   >
                     {copied ? <CheckMark /> : <Copy className="h-3.5 w-3.5" />}
-                    {copied ? t('已复制') : t('复制示例')}
+                    {copied ? t('Copied') : t('Copy example')}
                   </button>
                 )}
                 {selected.source === 'external' && (
@@ -376,7 +376,7 @@ export function DesignPanel({ onToast, onOpenFile }: Props) {
                     className="inline-flex items-center gap-1.5 rounded-md border border-line/60 px-2 py-1.5 text-[11px] text-ink-faint transition hover:border-red-300 hover:text-red-600"
                   >
                     <Trash2 className="h-3.5 w-3.5" />
-                    {t('删除')}
+                    {t('Delete')}
                   </button>
                 )}
               </div>
@@ -388,7 +388,7 @@ export function DesignPanel({ onToast, onOpenFile }: Props) {
                   <div className="flex items-center justify-between gap-2 border-b border-line/60 bg-paper-deep/30 px-4 py-2">
                     <div className="flex items-center gap-2 text-[11px] font-medium text-ink-soft">
                       <Sparkles className="h-3.5 w-3.5 text-seal/80" />
-                      {t('组件预览')}
+                      {t('Component preview')}
                     </div>
                     {selected.kind === 'classroom-animation' && (
                       <button
@@ -396,7 +396,7 @@ export function DesignPanel({ onToast, onOpenFile }: Props) {
                         onClick={() => setAnimateKey((v) => v + 1)}
                         className="rounded border border-line/60 px-2 py-1 text-[10.5px] text-ink-soft hover:text-ink"
                       >
-                        {t('播放动效')}
+                        {t('Play animation')}
                       </button>
                     )}
                     {selected.kind === 'classroom-sound' && (
@@ -406,7 +406,7 @@ export function DesignPanel({ onToast, onOpenFile }: Props) {
                         className="inline-flex items-center gap-1 rounded border border-line/60 px-2 py-1 text-[10.5px] text-ink-soft hover:text-ink"
                       >
                         <Volume2 className="h-3 w-3" />
-                        {t('播放音效')}
+                        {t('Play sound')}
                       </button>
                     )}
                   </div>
@@ -419,19 +419,19 @@ export function DesignPanel({ onToast, onOpenFile }: Props) {
               <div className="grid gap-4 px-5 py-5 xl:grid-cols-2">
                 <section className="rounded-lg border border-line/60 bg-paper-deep/20 p-4">
                   <h3 className="text-[11px] font-semibold uppercase tracking-[0.12em] text-ink-faint">
-                    {t('详细信息')}
+                    {t('Details')}
                   </h3>
                   <dl className="mt-3 space-y-2 text-[11.5px]">
-                    <DetailRow label={t('类型')} value={t(designKindLabel(selected.kind))} />
-                    <DetailRow label={t('标签')} value={selected.tag} mono />
-                    {selected.file && <DetailRow label={t('文件')} value={selected.file} mono />}
+                    <DetailRow label={t('Type')} value={t(designKindLabel(selected.kind))} />
+                    <DetailRow label={t('Tags')} value={selected.tag} mono />
+                    {selected.file && <DetailRow label={t('File')} value={selected.file} mono />}
                     <DetailRow
-                      label={t('来源')}
-                      value={selected.source === 'external' ? t('用户外部文件') : t('应用内置')}
+                      label={t('Source')}
+                      value={selected.source === 'external' ? t('User external file') : t('Built into app')}
                     />
                     {selected.doc?.slots && selected.doc.slots.length > 0 && (
                       <div className="pt-1">
-                        <dt className="text-ink-faint">{t('插槽')}</dt>
+                        <dt className="text-ink-faint">{t('Slots')}</dt>
                         <dd className="mt-1 flex flex-wrap gap-1">
                           {selected.doc.slots.map((slot) => (
                             <span key={slot.name} className="rounded bg-line/20 px-1.5 py-0.5 font-mono text-[10px] text-ink-soft" title={t(slot.description)}>
@@ -443,13 +443,13 @@ export function DesignPanel({ onToast, onOpenFile }: Props) {
                     )}
                     {selected.doc?.payload && (
                       <div className="pt-1">
-                        <dt className="text-ink-faint">{t('标签体格式')}</dt>
+                        <dt className="text-ink-faint">{t('Body format')}</dt>
                         <dd className="mt-1 text-[10.5px] leading-relaxed text-ink-soft">{t(selected.doc.payload)}</dd>
                       </div>
                     )}
                     {selected.doc?.attrs && selected.doc.attrs.length > 0 && (
                       <div className="pt-1">
-                        <dt className="text-ink-faint">{t('属性')}</dt>
+                        <dt className="text-ink-faint">{t('Props')}</dt>
                         <dd className="mt-1 flex flex-wrap gap-1">
                           {selected.doc.attrs.map((attr) => (
                             <span key={attr.name} className="rounded bg-line/20 px-1.5 py-0.5 font-mono text-[10px] text-ink-soft" title={t(attr.description)}>
@@ -461,15 +461,15 @@ export function DesignPanel({ onToast, onOpenFile }: Props) {
                     )}
                     {((selected.doc?.markdown?.length ?? 0) > 0 || (selected.doc?.math?.length ?? 0) > 0) && (
                       <div className="pt-1">
-                        <dt className="text-ink-faint">{t('文字解析')}</dt>
+                        <dt className="text-ink-faint">{t('Text parsing')}</dt>
                         <dd className="mt-1 flex flex-wrap gap-1">
                           {(selected.doc?.markdown ?? []).map((field) => (
-                            <span key={'md:' + field} className="rounded bg-seal/10 px-1.5 py-0.5 font-mono text-[10px] text-seal" title={t('按 Markdown 解析')}>
+                            <span key={'md:' + field} className="rounded bg-seal/10 px-1.5 py-0.5 font-mono text-[10px] text-seal" title={t('Parse as Markdown')}>
                               MD:{field}
                             </span>
                           ))}
                           {(selected.doc?.math ?? []).map((field) => (
-                            <span key={'math:' + field} className="rounded bg-ok/10 px-1.5 py-0.5 font-mono text-[10px] text-ok" title={t('按 LaTeX 公式解析')}>
+                            <span key={'math:' + field} className="rounded bg-ok/10 px-1.5 py-0.5 font-mono text-[10px] text-ok" title={t('Parse as LaTeX math')}>
                               TeX:{field}
                             </span>
                           ))}
@@ -478,7 +478,7 @@ export function DesignPanel({ onToast, onOpenFile }: Props) {
                     )}
                     {selected.component?.defaultProps && (
                       <div className="pt-1">
-                        <dt className="text-ink-faint">{t('默认属性')}</dt>
+                        <dt className="text-ink-faint">{t('Default props')}</dt>
                         <dd className="mt-1 font-mono text-[10.5px] leading-relaxed text-ink-soft">
                           {Object.entries(selected.component.defaultProps)
                             .map(([key, value]) => `${key}=${value}`)
@@ -488,14 +488,14 @@ export function DesignPanel({ onToast, onOpenFile }: Props) {
                     )}
                     {selected.animation && (
                       <>
-                        <DetailRow label={t('时长')} value={`${selected.animation.duration ?? 600} ms`} />
-                        <DetailRow label={t('缓动')} value={selected.animation.easing || 'easeOutCubic'} mono />
+                        <DetailRow label={t('Duration')} value={`${selected.animation.duration ?? 600} ms`} />
+                        <DetailRow label={t('Easing')} value={selected.animation.easing || 'easeOutCubic'} mono />
                       </>
                     )}
                     {selected.sound && (
                       <>
-                        <DetailRow label={t('情绪')} value={t(selected.sound.mood || '—')} />
-                        <DetailRow label={t('用途')} value={t(selected.sound.use || '—')} />
+                        <DetailRow label={t('Mood')} value={t(selected.sound.mood || '—')} />
+                        <DetailRow label={t('Purpose')} value={t(selected.sound.use || '—')} />
                       </>
                     )}
                   </dl>
@@ -503,7 +503,7 @@ export function DesignPanel({ onToast, onOpenFile }: Props) {
 
                 <section className="rounded-lg border border-line/60 bg-paper-deep/20 p-4">
                   <h3 className="text-[11px] font-semibold uppercase tracking-[0.12em] text-ink-faint">
-                    {t('使用示例')}
+                    {t('Usage example')}
                   </h3>
                   {selected.example ? (
                     <pre className="mt-2 max-h-[210px] overflow-auto whitespace-pre-wrap break-words rounded-md border border-line/50 bg-paper p-3 font-mono text-[10.5px] leading-relaxed text-ink-soft">
@@ -515,7 +515,7 @@ export function DesignPanel({ onToast, onOpenFile }: Props) {
                     </pre>
                   ) : (
                     <p className="mt-2 text-[11px] leading-relaxed text-ink-faint">
-                      {t('把这个音效名写进 data-sfx 或 params.sfx 即可。')}
+                      {t('Put this sound name in data-sfx or params.sfx.')}
                     </p>
                   )}
                 </section>
@@ -525,13 +525,13 @@ export function DesignPanel({ onToast, onOpenFile }: Props) {
         ) : (
           <div className="flex h-full flex-col items-center justify-center gap-2 text-center">
             <LayersMark large />
-            <p className="text-[13px] font-medium text-ink-soft">{t('还没有可管理的设计资源')}</p>
+            <p className="text-[13px] font-medium text-ink-soft">{t('No design resources to manage yet')}</p>
             <button
               type="button"
               onClick={() => void createItem()}
               className="mt-1 rounded-md bg-seal px-3 py-1.5 text-[11.5px] font-medium text-white"
             >
-              {t('新建一个 {kind}', t(designKindLabel(kind)))}
+              {t('New {kind}', t(designKindLabel(kind)))}
             </button>
           </div>
         )}
@@ -626,7 +626,7 @@ function DesignPreview({ item, animateKey }: { item: DesignItem; animateKey: num
         onClick={() => playSfx(item.id, { force: true })}
         className="rounded-md border border-line/60 px-3 py-1.5 text-[11px] text-ink-soft hover:text-ink"
       >
-        {t('播放音效')}
+        {t('Play sound')}
       </button>
     </div>
   )

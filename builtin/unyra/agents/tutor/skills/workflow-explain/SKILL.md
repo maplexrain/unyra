@@ -2,7 +2,7 @@
 name: Explain
 description: "Write a two-to-three-sentence annotation for selected text and
   mark it on the body (params: target, term, occurrence, snippet)."
-aliases: explain, 了解, 释义, 批注
+aliases: explain
 ---
 
 1. First see what it is saying: const v = await api.node.get(targetUuid), take v.data.teaching.slice(0, 2000) — the explanation must fit this document (what it means here, why it is said this way), not an encyclopedia entry.

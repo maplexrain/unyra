@@ -51,7 +51,7 @@ export default function DevUnlock({ inputClass, onUnlocked }: Props) {
               submit()
             }
           }}
-          placeholder={t('口令')}
+          placeholder={t('Passphrase')}
           spellCheck={false}
           className={inputClass}
           {...NO_AUTOFILL_SECRET}
@@ -62,10 +62,10 @@ export default function DevUnlock({ inputClass, onUnlocked }: Props) {
           disabled={!password}
           className="rounded-lg bg-ink px-3.5 py-1.5 text-[12px] font-medium text-paper shadow-sm transition hover:bg-ink-strong disabled:pointer-events-none disabled:opacity-40"
         >
-          {t('解锁')}
+          {t('Unlock')}
         </button>
       </div>
-      {failed && <p className="mt-2 text-[11.5px] text-seal-deep">{t('口令不正确')}</p>}
+      {failed && <p className="mt-2 text-[11.5px] text-seal-deep">{t('Incorrect passphrase')}</p>}
     </>
   )
 }

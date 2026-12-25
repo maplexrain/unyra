@@ -1,37 +1,33 @@
 /**
- * What this file owns: main-process UI locale (zh / en) and the message function t().
+ * What this file owns: main-process UI locale (en / zh) and the message function t().
  *
- * Same scheme as the renderer (src/i18n) — "**the Chinese source text is the key**": the Chinese
- * written in source is the key; under zh, t() returns it verbatim (no lookup, no dictionary, no
- * existing string needs changing); under en it looks up the dictionary in electron/i18n-strings, and
- * passes through verbatim if not found. Interpolation uses the same numeric {0} {1} placeholders,
- * logic identical to the renderer. The only difference: this side does not touch document /
- * navigator — the main process does not speak React's language. Locale changes are pushed from the
- * renderer through preload's setUiLocale (`ui-locale` channel; handler in app/ipc.ts, which calls
- * setLocale() and rebuilds the app menu on receipt).
+ * Same scheme as the renderer (src/i18n) — "**the English source text is the key**": the English
+ * written in source is the key; under en, t() returns it verbatim (no lookup, no dictionary, no
+ * existing string needs changing); under zh it looks up the dictionary in electron/i18n-strings,
+ * and passes through verbatim if not found. Interpolation uses the same numeric {0} {1}
+ * placeholders, logic identical to the renderer. The only difference: this side does not touch
+ * document / navigator — the main process does not speak React's language. Locale changes are
+ * pushed from the renderer through preload's setUiLocale (`ui-locale` channel; handler in
+ * app/ipc.ts, which calls setLocale() and rebuilds the app menu on receipt).
  *
- * The default locale is guessed from Electron's app.getLocale(): English for English systems,
- * Chinese for everything else (including Chinese). In packaged builds getLocale() is not reliable
- * before app ready, so the default is resolved **lazily** — probed on the first getLocale() call;
- * t() call sites (menu construction, dialogs) all run after ready.
+ * The default locale is English: Chinese is a translated language now, not the source. Nothing is
+ * sniffed from app.getLocale() — an English-first menu is the intended default for everyone, and
+ * the renderer pushes the user's actual preference once it is known.
  */
-import { app } from 'electron'
 import dict from './i18n-strings'
 
-/** UI locale. 'zh' is the source copy (Chinese is the key, no dictionary lookup); 'en' looks up the table */
-export type Locale = 'zh' | 'en' | (string & {})
+/** UI locale. 'en' is the source copy (English is the key, no dictionary lookup); 'zh' looks up the table */
+export type Locale = 'en' | 'zh' | (string & {})
 
 let current: Locale | null = null
 const listeners = new Set<() => void>()
 
-/** Before a renderer preference arrives, guess from the system locale: /^en/ prefix (en-US, en-GB…) → English; otherwise Chinese */
+/**
+ * Default: English, until the renderer pushes the saved preference. Nothing is sniffed from
+ * app.getLocale() — the main process must not pick a language on its own.
+ */
 function detectLocale(): Locale {
-  try {
-    return /^en/.test(app.getLocale()) ? 'en' : 'zh'
-  } catch {
-    // Probe failed (edge timing): fall back to Chinese, matching the source copy; it cannot be worse
-    return 'zh'
-  }
+  return 'en'
 }
 
 export function getLocale(): Locale {
@@ -54,12 +50,12 @@ export function subscribeLocale(fn: () => void): () => void {
 }
 
 /**
- * Message function: Chinese source text is the key. Same logic as the renderer's t():
- * zh returns verbatim; en looks up the table (pass-through on miss — user data naturally passes
+ * Message function: English source text is the key. Same logic as the renderer's t():
+ * en returns verbatim; zh looks up the table (pass-through on miss — user data naturally passes
  * through when traversing the display layer); arguments fill the {0} {1} placeholders in order.
  */
 export function t(s: string, ...params: Array<string | number>): string {
-  const raw = getLocale() === 'zh' ? s : (dict[s] ?? s)
+  const raw = getLocale() === 'zh' ? (dict[s] ?? s) : s
   if (params.length === 0) return raw
   return raw.replace(/\{(\d+)\}/g, (m, i: string) => {
     const v = params[Number(i)]

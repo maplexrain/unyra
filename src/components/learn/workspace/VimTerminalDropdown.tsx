@@ -24,21 +24,21 @@ export const TERMINAL_SHELL_OPTIONS: TerminalOption[] = [
     label: 'PowerShell',
     cmd: 'powershell',
     aliases: ['pwsh', 'ps'],
-    desc: t('Windows PowerShell / PowerShell 命令行环境'),
+    desc: t('Windows PowerShell command-line environment'),
   },
   {
     kind: 'cmd',
     label: 'Command Prompt (CMD)',
     cmd: 'cmd',
     aliases: ['prompt'],
-    desc: t('经典 Windows 命令提示符 (cmd.exe)'),
+    desc: t('Classic Windows command prompt (cmd.exe)'),
   },
   {
     kind: 'bash',
     label: 'Git Bash / Bash',
     cmd: 'bash',
     aliases: ['sh', 'git-bash', 'wsl'],
-    desc: t('Git Bash / Linux 兼容终端'),
+    desc: t('Git Bash / Linux-compatible terminal'),
   },
 ]
 
@@ -71,7 +71,7 @@ export default function VimTerminalDropdown({ filter, selectedIndex, onSelect }:
   if (options.length === 0) {
     return (
       <div className="p-4 text-center text-[12.5px] text-ink-faint">
-        {t('未找到匹配的终端类型（支持 powershell、cmd、bash）')}
+        {t('No matching terminal type (powershell, cmd, bash supported)')}
       </div>
     )
   }
@@ -80,7 +80,7 @@ export default function VimTerminalDropdown({ filter, selectedIndex, onSelect }:
     <div
       className="max-h-[320px] overflow-y-auto p-1.5 flex flex-col gap-0.5"
       role="listbox"
-      aria-label={t('可选终端类型列表')}
+      aria-label={t('Terminal type options')}
     >
       {options.map((item, idx) => {
         const active = idx === selectedIndex

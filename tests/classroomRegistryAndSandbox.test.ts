@@ -220,9 +220,9 @@ describe('Classroom Component & Animation Registry', () => {
     // Newly created, unnamed component templates stay in the editor repo only and are excluded from the agent picker list
     const placeholder = await createClassroomComponentFile()
     expect(placeholder.ok).toBe(true)
-    expect(listClassroomComponents().some((c) => c.name === '未命名课堂组件')).toBe(true)
+    expect(listClassroomComponents().some((c) => c.name === 'Untitled classroom component')).toBe(true)
     const filteredRes = await classroomApi.components()
-    expect(filteredRes.components.some((c: { name: string }) => c.name === '未命名课堂组件')).toBe(false)
+    expect(filteredRes.components.some((c: { name: string }) => c.name === 'Untitled classroom component')).toBe(false)
 
     const animsRes = await classroomApi.animations()
     expect(animsRes.ok).toBe(true)
@@ -248,3 +248,4 @@ describe('Classroom Component & Animation Registry', () => {
     expect(checkComp?.name).toBe('算法拓扑节点')
   })
 })
+

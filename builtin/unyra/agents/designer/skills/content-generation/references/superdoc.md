@@ -16,7 +16,7 @@ Otherwise the structure is free, but it must satisfy the super lab landing contr
 - <style> inline styles; html / body / main container backgrounds use host tokens var(--color-paper) / var(--color-sunken) / var(--color-card); every color — text, borders, fills, strokes, shadows, gradients, SVG/canvas — must derive from host theme variables (--color-paper / --color-card / --color-sunken / --color-ink / --color-line / --color-seal / --color-ok / --color-warn, etc.) via var() or color-mix(); never hard-code hex/rgb/rgba/hsl/named colors (including #fff / white / light gray)
 - <script> inline script; do not depend on external CDNs, file:// or local absolute paths; must work offline
 - Interactive elements use plain DOM + addEventListener; complex calculation functions: api.method.create first, then api.method.call
-- Design visuals for 16:9 or adaptive containers; avoid fixed 1920px; Chinese body text
+- Design visuals for 16:9 or adaptive containers; avoid fixed 1920px; body text in the document language
 - Formulas use static HTML / pre-rendered text; do not depend on external KaTeX
 
 ## Guide
@@ -34,11 +34,11 @@ Otherwise the structure is free, but it must satisfy the super lab landing contr
 ## Example
 
 <!doctype html>
-<html lang="zh-CN">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="unyra-viewer" content="superdoc">
-<title>极限实验</title>
+<title>Limit experiment</title>
 <style>
   html,body{margin:0;background:var(--color-paper);color:var(--color-ink);font-family:var(--font-sans,system-ui)}
   main{min-height:100vh;display:grid;place-items:center;padding:24px}
@@ -47,7 +47,7 @@ Otherwise the structure is free, but it must satisfy the super lab landing contr
 </head>
 <body>
 <main class="stage">
-  <h1>拖一拖，看极限</h1>
+  <h1>Drag to explore the limit</h1>
   <input id="x" type="range" min="0.01" max="2" step="0.01" value="1">
   <output id="y"></output>
 </main>

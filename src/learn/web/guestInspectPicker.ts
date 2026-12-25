@@ -15,8 +15,8 @@ export function buildInspectElementPickerScript(mode: 'whitelist' | 'blacklist' 
   const primaryColor = isBlacklist ? '#ef4444' : '#f59e0b'
   const overlayBg = isBlacklist ? 'rgba(239, 68, 68, 0.16)' : 'rgba(245, 158, 11, 0.16)'
   const promptText = isBlacklist
-    ? '点击网页元素加入黑名单（隐藏此元素）· 按 ESC 键退出'
-    : '点击网页元素加入白名单（仅显示此元素）· 按 ESC 键退出'
+    ? 'Click a web element to add to the blacklist (hide it) · Press ESC to exit'
+    : 'Click a web element to add to the whitelist (show only it) · Press ESC to exit'
 
   return `(function() {
     return new Promise((resolve) => {

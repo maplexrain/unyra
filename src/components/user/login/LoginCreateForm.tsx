@@ -37,12 +37,12 @@ export default function LoginCreateForm({ hasUsers, onCreate, onBack }: Props) {
     <div className="login-form">
       <div className="login-form__title">
         <Sparkles size={14} />
-        <span>{hasUsers ? t('开启新的探索旅程') : t('创建初始探索者')}</span>
+        <span>{hasUsers ? t('Start a new journey') : t('Create initial explorer')}</span>
       </div>
 
       <div className="login-field">
         <label htmlFor="moji-login-nickname" className="login-field__label">
-          <span className="login-field__label-main">{t('昵称')}</span>
+          <span className="login-field__label-main">{t('Nickname')}</span>
         </label>
         <div className="login-field__box">
           <UserRound size={15} className="login-field__icon" />
@@ -54,13 +54,13 @@ export default function LoginCreateForm({ hasUsers, onCreate, onBack }: Props) {
             onKeyDown={(e) => {
               if (e.key === 'Enter') void submitNew()
             }}
-            placeholder={t('例如：小明')}
+            placeholder={t('e.g. Xiao Ming')}
             className="login-field__input"
             {...NO_AUTOFILL}
           />
         </div>
         <p className="login-field__help">
-          {t('登录后可在「用户」里补全画像，AI 会据此调整讲解。')}
+          {t('After signing in you can complete the profile under User; the AI adapts its explanations accordingly.')}
         </p>
       </div>
 
@@ -70,7 +70,7 @@ export default function LoginCreateForm({ hasUsers, onCreate, onBack }: Props) {
             <KeyRound size={12} />
             <span>AI API Key</span>
           </span>
-          <span className="login-field__opt">{t('选填，填了超级导师才能工作')}</span>
+          <span className="login-field__opt">{t('Optional; the Super Tutor needs it to work')}</span>
         </label>
         <div className="login-field__box">
           <input
@@ -88,8 +88,8 @@ export default function LoginCreateForm({ hasUsers, onCreate, onBack }: Props) {
           />
           <button
             type="button"
-            title={showKey ? t('隐藏') : t('显示')}
-            aria-label={showKey ? t('隐藏') : t('显示')}
+            title={showKey ? t('Hide') : t('Show')}
+            aria-label={showKey ? t('Hide') : t('Show')}
             onClick={() => setShowKey((v) => !v)}
             className="login-field__reveal"
           >
@@ -98,7 +98,7 @@ export default function LoginCreateForm({ hasUsers, onCreate, onBack }: Props) {
         </div>
         <p className="login-field__help">
           {t(
-            '选填。填了会为你创建一条 DeepSeek 官方提供商配置（含 deepseek-flash 模型）；不填就什么都不创建，之后可以在设置里自己添加任意提供商与模型。Key 仅保存在本机。',
+            'Optional. Filling it in creates a DeepSeek Official provider for you (with the deepseek-flash model); leaving it empty creates nothing — you can add any provider and model in settings later. The Key is stored on this machine only.',
           )}
         </p>
       </div>
@@ -115,12 +115,12 @@ export default function LoginCreateForm({ hasUsers, onCreate, onBack }: Props) {
           ) : (
             <ArrowRight size={15} className="login-cta__arrow" />
           )}
-          <span>{t('进入 Unyra')}</span>
+          <span>{t('Enter Unyra')}</span>
         </button>
 
         {hasUsers && (
           <button type="button" className="login-ghost" onClick={onBack}>
-            {t('返回')}
+            {t('Back')}
           </button>
         )}
       </div>

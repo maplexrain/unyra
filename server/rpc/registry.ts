@@ -24,7 +24,7 @@ export function serverRpcMethods(): string[] {
 /** Dispatch one request; throws when the method is missing so the HTTP layer can return ok:false. */
 export async function dispatchServerRpc<T = unknown>(method: string, params: unknown[]): Promise<T> {
   const handler = handlers.get(method)
-  if (!handler) throw new Error(`未知 RPC 方法: ${method}`)
+  if (!handler) throw new Error(`Unknown RPC method: ${method}`)
   try {
     return (await handler(...params)) as T
   } catch (err) {

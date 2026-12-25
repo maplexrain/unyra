@@ -10,7 +10,7 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 export const PLUGIN_WEB_PARTITION_PREFIX = 'persist:plugin-'
 
 export function pluginWebPartition(pluginId: string): string {
-  if (!UUID_RE.test(pluginId)) throw new Error('插件 id 必须是 uuid 才能使用专属网页分区')
+  if (!UUID_RE.test(pluginId)) throw new Error('The plugin id must be a uuid to use a dedicated web session')
   return PLUGIN_WEB_PARTITION_PREFIX + pluginId
 }
 

@@ -252,9 +252,9 @@ export default function DocFloat({
             title={
               view === 'source'
                 ? previewable
-                  ? t('切换到阅读模式')
-                  : (previewHint ?? t('这份文件不能预览（只支持 Markdown 与 HTML），只能看源码'))
-                : t('切换到编辑模式')
+                  ? t('Switch to reading mode')
+                  : (previewHint ?? t('This file cannot be previewed (only Markdown and HTML are supported); source only'))
+                : t('Switch to edit mode')
             }
             onClick={() => onSwitchView(view === 'source' ? 'preview' : 'source')}
           >
@@ -290,8 +290,8 @@ export default function DocFloat({
             active={splitPreviewOpen && view === 'source'}
             title={
               splitPreviewOpen
-                ? t('关闭分栏预览 (:preview)')
-                : t('打开分栏实时预览 (:preview)')
+                ? t('Close split preview (:preview)')
+                : t('Open live split preview (:preview)')
             }
             onClick={() => {
               if (view !== 'source') {
@@ -320,7 +320,7 @@ export default function DocFloat({
           >
             <RailButton
               expanded={formatTipOpen}
-              title={t('笔记源码格式：当前为 {0}（鼠标停留展开切换或设置默认）', NOTE_FORMAT_META[noteFormat]?.label ?? noteFormat)}
+              title={t('Note source format: {0} (hover to switch or set default)', NOTE_FORMAT_META[noteFormat]?.label ?? noteFormat)}
               className="font-mono text-[10px] font-bold tracking-tight"
             >
               {NOTE_FORMAT_META[noteFormat]?.badge ?? noteFormat.toUpperCase()}
@@ -345,7 +345,7 @@ export default function DocFloat({
         >
           <RailButton
             expanded={vimTipOpen}
-            title={t('Vim 模式设置与配置')}
+            title={t('Vim mode settings')}
             active={vimEnabled}
             activeClassName="border-[#019833]/50 bg-[#019833]/15 text-[#019833] shadow-xs"
             className={vimEnabled ? '' : 'opacity-60 hover:opacity-100'}
@@ -398,7 +398,7 @@ export default function DocFloat({
           >
             <RailButton
               pressed={memOn}
-              title={t('记忆模式：遮住部分内容自测回忆（悬停调范围、换随机分布）')}
+              title={t('Memory mode: mask part of the text for self-testing (hover to adjust range, reshuffle)')}
               active={memOn}
               className={memOn ? '' : 'opacity-60 hover:opacity-100'}
               onClick={() => toggleMemoryMode(memoryKey)}
@@ -413,7 +413,7 @@ export default function DocFloat({
           <div className="relative" onMouseEnter={openRelationsNow} onMouseLeave={closeRelationsSoon}>
             <RailButton
               expanded={relPhase === 'open'}
-              title={t('关联节点：鼠标停留展开上级、下级与同级节点')}
+              title={t('Related nodes: hover to see parents, children, and siblings')}
             >
               <Network size={15} className="transition-colors" />
             </RailButton>
@@ -436,7 +436,7 @@ export default function DocFloat({
           <div className="relative" onMouseEnter={openNow} onMouseLeave={closeSoon}>
             <RailButton
               expanded={phase === 'open'}
-              title={t('标题大纲：鼠标停留展开，点一条跳到对应标题')}
+              title={t('Outline: hover to expand, click an entry to jump to that heading')}
             >
               <ListTree size={15} className="transition-colors" />
             </RailButton>

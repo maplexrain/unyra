@@ -16,6 +16,8 @@
  * changed, old users' config still held the old one. Now both sides keep only one reference.
  */
 
+import { t } from '../i18n'
+
 export type BackgroundFit = 'cover' | 'contain' | 'center' | 'repeat'
 export type SlideshowOrder = 'sequence' | 'random'
 
@@ -204,12 +206,12 @@ const SVG_STARRY_NIGHT = `data:image/svg+xml;utf8,${encodeURIComponent(`
 `)}`
 
 export const PRESET_IMAGES: BackgroundImageItem[] = [
-  { id: 'preset-xuan', name: '仿古宣纸', url: SVG_XUAN_PAPER, isPreset: true },
-  { id: 'preset-ink', name: '水墨江山', url: SVG_INK_MOUNTAINS, isPreset: true },
-  { id: 'preset-bamboo', name: '烟雨竹林', url: SVG_BAMBOO_MIST, isPreset: true },
-  { id: 'preset-indigo', name: '远山青黛', url: SVG_INDIGO_PEAKS, isPreset: true },
-  { id: 'preset-dawn', name: '晨曦微光', url: SVG_SERENE_DAWN, isPreset: true },
-  { id: 'preset-starry', name: '星野夜读', url: SVG_STARRY_NIGHT, isPreset: true },
+  { id: 'preset-xuan', name: 'Antique rice paper', url: SVG_XUAN_PAPER, isPreset: true },
+  { id: 'preset-ink', name: 'Ink wash landscape', url: SVG_INK_MOUNTAINS, isPreset: true },
+  { id: 'preset-bamboo', name: 'Misty bamboo grove', url: SVG_BAMBOO_MIST, isPreset: true },
+  { id: 'preset-indigo', name: 'Distant indigo hills', url: SVG_INDIGO_PEAKS, isPreset: true },
+  { id: 'preset-dawn', name: 'Morning glow', url: SVG_SERENE_DAWN, isPreset: true },
+  { id: 'preset-starry', name: 'Starry night reading', url: SVG_STARRY_NIGHT, isPreset: true },
 ]
 
 export const PRESET_WALLPAPERS = PRESET_IMAGES
@@ -275,7 +277,7 @@ function normalizeImageRef(raw: string): string {
 export const PRESET_GROUPS: BackgroundGroup[] = [
   {
     id: 'group-ink-aesthetic',
-    name: '纸墨雅集',
+    name: 'Paper & ink collection',
     images: [PRESET_IMAGES[0], PRESET_IMAGES[1], PRESET_IMAGES[2]].map((img) => ({
       ...img,
       url: presetRef(img.id),
@@ -284,7 +286,7 @@ export const PRESET_GROUPS: BackgroundGroup[] = [
   },
   {
     id: 'group-nature-scenery',
-    name: '山河天光',
+    name: 'Mountains & sky',
     images: [PRESET_IMAGES[3], PRESET_IMAGES[4], PRESET_IMAGES[5]].map((img) => ({
       ...img,
       url: presetRef(img.id),
@@ -328,14 +330,14 @@ export function normalizeCustomBackground(raw: unknown): CustomBackgroundConfig 
     groups = r.groups.map((g, idx) => {
       const gObj = g as Record<string, unknown>
       const gId = typeof gObj.id === 'string' && gObj.id.trim() ? gObj.id : `group-${idx}`
-      const gName = typeof gObj.name === 'string' && gObj.name.trim() ? gObj.name : `图组 ${idx + 1}`
+      const gName = typeof gObj.name === 'string' && gObj.name.trim() ? gObj.name : t('Group {0}', idx + 1)
       const images: BackgroundImageItem[] = Array.isArray(gObj.images)
         ? gObj.images.map((img, iIdx) => {
             const iObj = img as Record<string, unknown>
             const url = typeof iObj.url === 'string' ? normalizeImageRef(iObj.url.trim()) : ''
             return {
               id: typeof iObj.id === 'string' && iObj.id.trim() ? iObj.id : `img-${idx}-${iIdx}`,
-              name: typeof iObj.name === 'string' && iObj.name.trim() ? iObj.name : `图片 ${iIdx + 1}`,
+              name: typeof iObj.name === 'string' && iObj.name.trim() ? iObj.name : t('Image {0}', iIdx + 1),
               url,
               // Whether a wallpaper is built-in is decided by its address, not the stored flag:
               // when old config stored the whole SVG inline it may be empty, but once the address migrates to preset: it is built-in

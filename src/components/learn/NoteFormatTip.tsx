@@ -38,11 +38,11 @@ export default function NoteFormatTip({ currentFormat, onSelectFormat }: Props) 
         <div className="flex items-center gap-1.5">
           <FileCode size={15} className="text-seal" />
           <span className="text-[12px] font-semibold text-ink-strong tracking-wide">
-            {t('笔记源码类型')}
+            {t('Note source format')}
           </span>
         </div>
         <span className="text-[10.5px] text-ink-faint">
-          {t('默认: {0}', NOTE_FORMAT_META[defaultFormat].label)}
+          {t('Default: {0}', NOTE_FORMAT_META[defaultFormat].label)}
         </span>
       </div>
 
@@ -84,11 +84,11 @@ export default function NoteFormatTip({ currentFormat, onSelectFormat }: Props) 
 
                 <div className="min-w-0 flex flex-col">
                   <div className="flex items-center gap-1.5">
-                    <span className="text-[12px] font-medium leading-none">{meta.label}</span>
+                    <span className="text-[12px] font-medium leading-none">{t(meta.label)}</span>
                     {isCurrent && <Check size={12} className="text-seal shrink-0" />}
                   </div>
                   <span className="text-[10.5px] text-ink-faint truncate leading-tight mt-0.5">
-                    {meta.desc}
+                    {t(meta.desc)}
                   </span>
                 </div>
               </div>
@@ -97,20 +97,20 @@ export default function NoteFormatTip({ currentFormat, onSelectFormat }: Props) 
               <div className="shrink-0 ml-2">
                 {isDefault ? (
                   <span
-                    title={t('当前默认格式')}
+                    title={t('Current default format')}
                     className="flex items-center gap-0.5 px-1.5 py-0.5 text-[9.5px] font-semibold text-seal bg-seal/15 border border-seal/30"
                   >
                     <Star size={10} className="fill-seal text-seal" />
-                    {t('默认')}
+                    {t('Default')}
                   </span>
                 ) : (
                   <button
                     type="button"
-                    title={t('设为新建笔记的默认格式')}
+                    title={t('Set as default for new notes')}
                     onClick={(e) => handleSetDefault(e, fmt)}
                     className="px-1.5 py-0.5 text-[10px] text-ink-faint opacity-60 hover:opacity-100 hover:text-seal hover:bg-line/60 border border-transparent hover:border-line transition-all"
                   >
-                    {t('设为默认')}
+                    {t('Set as default')}
                   </button>
                 )}
               </div>
@@ -121,7 +121,7 @@ export default function NoteFormatTip({ currentFormat, onSelectFormat }: Props) 
 
       {/* Bottom hint */}
       <div className="mt-2.5 pt-2 border-t border-line/40 text-[10.5px] text-ink-faint flex items-center justify-between">
-        <span>{t('新建笔记将采用当前设置的默认格式')}</span>
+        <span>{t('New notes use the current default format')}</span>
       </div>
     </div>
   )

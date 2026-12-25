@@ -3,7 +3,7 @@ name: Images to PDF
 description: Combine scattered page images or scans of one article into one
   article-level PDF and create only one PDF file node (never one node per
   image).
-aliases: images-to-pdf, images pdf, 图片转PDF, 合并图片
+aliases: images-to-pdf, images pdf
 ---
 
 # Images to PDF
@@ -64,7 +64,7 @@ agentWorkflow:
       default: (standalone file node)
     - name: language
       description: Language for file node title and delivery notes; optional
-      default: Chinese (zh-CN)
+      defaultFrom: profile.language
   todoList:
     - "Load and group: first task.list / node.help(\"file\") / userInfo.get;
       split {{images}} by newline, files.stat each to confirm it is an image

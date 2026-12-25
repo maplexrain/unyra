@@ -251,16 +251,16 @@ export function useSurfaceSelection({
   const cannot = (term: string): boolean => {
     if (validateRef.current) {
       const ok = validateRef.current(term)
-      if (!ok) toast('选中的内容里没有可注解的文字')
+      if (!ok) toast(t('The selection contains no annotatable text'))
       return !ok
     }
     if (!term) {
-      toast('选中的内容里没有可注解的文字')
+      toast(t('The selection contains no annotatable text'))
       return true
     }
     const root = rootRef.current
     if (!root || !canAnnotate(root, term)) {
-      toast(t('该词已不在正文中，无法注解'))
+      toast(t('This term is no longer in the document, so it cannot be annotated'))
       return true
     }
     return false
@@ -496,7 +496,7 @@ export function useSurfaceSelection({
         ? (spans.find((el) => el.dataset.annoGlobal === '1') ?? spans[0])
         : (spans.find((el) => el.dataset.annoGlobal !== '1') ?? spans[0])
     if (!span) {
-      toast(t('这条标记不在当前视图里'))
+      toast(t('This mark is not in the current view'))
       return false
     }
     revealTipSpan(span, {
@@ -663,13 +663,13 @@ export function useSurfaceSelection({
         const span = spans.find((el) => el.dataset.annoGlobal !== '1') ?? spans[0]
         if (!span) {
           if (domTries++ < 30) window.requestAnimationFrame(waitDom)
-          else toast(t('这条标记不在当前视图里'))
+          else toast(t('This mark is not in the current view'))
           return
         }
         let mode: GlossOpenMode = 'browse'
         if (ai) {
           if (aiRef.current?.(anno.term, anno.occurrence ?? 0)) mode = 'ai'
-          else toast(t('这里暂不能 AI 释义'))
+          else toast(t('AI explanation is unavailable here'))
         }
         revealTipSpan(span, { level, mode })
       }
@@ -696,7 +696,7 @@ export function useSurfaceSelection({
           ? list.find((a) => annotationAnchorKey(annotationAnchorOf(a)) === annotationAnchorKey(target.anchor!))
           : undefined)
       if (!anno) {
-        toast(t('这条标记已经不在了，请重新划选'))
+        toast(t('This mark no longer exists; select again'))
         return
       }
       revealTipById(annotationDomKey(anno), { preserve: true })
@@ -726,12 +726,12 @@ export function useSurfaceSelection({
       const color = opts.highlight
       if (hit && !hitTarget?.globalFallback) {
         storeRef.current.update(withAnnotationHighlight(hit, color))
-        toast(t('已更新标记颜色'))
+        toast(t('Highlight color updated'))
         return
       }
       if (cannot(term)) return
       saveAnnotation(term, '', styleForHighlight(color), picked.occurrence ?? 0, picked.anchor)
-      toast(t('已标记'))
+      toast(t('Highlighted'))
       return
     }
     const plan = planSelectionAction({
@@ -745,7 +745,7 @@ export function useSurfaceSelection({
       let mode: GlossOpenMode = 'browse'
       if (plan.ai) {
         if (aiRef.current?.(hit?.term ?? term, hit?.occurrence ?? picked.occurrence ?? 0)) mode = 'ai'
-        else toast(t('这里暂不能 AI 释义'))
+        else toast(t('AI explanation is unavailable here'))
       }
       revealTipById(plan.id, {
         level: plan.level,
@@ -841,21 +841,21 @@ export function useSurfaceSelection({
           storeRef.current.update(next ? withGlobalMark(latest) : withoutGlobalMark(latest))
           toast(
             next
-              ? t('已开启全局标记：没有单独标记的同词都会显示第一释义')
-              : t('已关闭全局标记，只剩这一处'),
+              ? t('Global mark enabled: all occurrences without their own mark show the primary definition')
+              : t('Global mark disabled; only this occurrence remains'),
           )
         }}
         onUnmark={() => {
           storeRef.current.remove(tip.id)
           setTip(null)
-          toast(t('已取消标记'))
+          toast(t('Removed highlight'))
         }}
         onFollowUp={(gloss, at) => {
           const latest = annotationOf(tip.id)
           if (!latest) return
           const tab = aiRef.current?.(latest.term, latest.occurrence ?? 0)
           if (!tab) {
-            toast(t('这里暂不能追问'))
+            toast(t('Follow-up is unavailable here'))
             return
           }
           const anchor =

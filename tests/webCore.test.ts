@@ -9,6 +9,10 @@
  */
 import { describe, expect, it } from 'vitest'
 
+// The main process speaks its own locale (electron/i18n, English by default). Pin it to zh here
+// so the assertions below can keep checking the user-facing Chinese wording of each verdict.
+import { setLocale as setMainLocale } from '../electron/i18n'
+
 import {
   WEB_MAX_BYTES,
   WEB_TIMEOUT_MS,
@@ -19,6 +23,8 @@ import {
   shouldRetryWithAlt,
   webUrlBlockReason,
 } from '../electron/web-core'
+
+setMainLocale('zh')
 
 describe('403/429 换指纹重试的判据', () => {
   it('只认这两个状态码（别的一律不重试，不把时限烧在 hopeless 的地址上）', () => {

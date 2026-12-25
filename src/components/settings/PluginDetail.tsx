@@ -110,21 +110,21 @@ export function PluginDetail({ plugin, onBack, onDeleted, onToast }: Props) {
     setBusy('toggle')
     const err = await setPluginEnabled(plugin.id, on)
     setBusy('')
-    onToast(t(err ?? (on ? '已启用并生效' : '已停用并卸载')))
+    onToast(t(err ?? (on ? 'Enabled and active' : 'Disabled and unloaded')))
   }
 
   const reload = async () => {
     setBusy('reload')
     const err = await reloadUserPlugin(plugin.id)
     setBusy('')
-    onToast(t(err ?? '已重新加载'))
+    onToast(t(err ?? 'Reloaded'))
   }
 
   const types = async () => {
     setBusy('types')
     const err = await writePluginTypes(plugin.id)
     setBusy('')
-    onToast(t(err ?? '已写入 unyra.d.ts'))
+    onToast(t(err ?? 'unyra.d.ts written'))
   }
 
   const reveal = async () => {
@@ -138,7 +138,7 @@ export function PluginDetail({ plugin, onBack, onDeleted, onToast }: Props) {
     const res = await runPluginScript(plugin.id, name)
     setRunning('')
     setOutput(res.output || res.error || '')
-    onToast(res.ok ? t('「{0}」执行完成', name) : t('「{0}」执行失败', name))
+    onToast(res.ok ? t('"{0}" finished', name) : t('"{0}" failed', name))
   }
 
   const install = async () => {
@@ -148,7 +148,7 @@ export function PluginDetail({ plugin, onBack, onDeleted, onToast }: Props) {
     setOutput(res.output || res.error || '')
     if (res.ok) await inspect()
     setBusy('')
-    onToast(res.ok ? t('依赖已安装') : t('安装依赖失败'))
+    onToast(res.ok ? t('Dependencies installed') : t('Could not install dependencies'))
   }
 
   const remove = async () => {
@@ -159,7 +159,7 @@ export function PluginDetail({ plugin, onBack, onDeleted, onToast }: Props) {
       onToast(t(res.error))
       return
     }
-    onToast(t('已删除插件'))
+    onToast(t('Plugin deleted'))
     onDeleted()
   }
 
@@ -172,7 +172,7 @@ export function PluginDetail({ plugin, onBack, onDeleted, onToast }: Props) {
           className="flex items-center gap-1 border-0 bg-transparent p-0 text-[12px] text-ink-soft transition hover:text-ink"
         >
           <ArrowLeft size={14} />
-          {t('返回插件列表')}
+          {t('Back to plugins')}
         </button>
         <div className="flex flex-wrap items-center gap-2">
           <button
@@ -181,7 +181,7 @@ export function PluginDetail({ plugin, onBack, onDeleted, onToast }: Props) {
             className="flex items-center gap-1.5 rounded-lg border border-line bg-card px-2.5 py-1.5 text-[11px] font-medium text-ink transition hover:border-line-strong"
           >
             <FolderOpen size={13} className="text-seal" />
-            {t('打开插件目录')}
+            {t('Open plugins folder')}
           </button>
           <button
             type="button"
@@ -190,7 +190,7 @@ export function PluginDetail({ plugin, onBack, onDeleted, onToast }: Props) {
             className="flex items-center gap-1.5 rounded-lg border border-line bg-card px-2.5 py-1.5 text-[11px] font-medium text-ink transition hover:border-line-strong disabled:opacity-40"
           >
             <FileCode2 size={13} className="text-seal" />
-            {t('写入类型')}
+            {t('Write types')}
           </button>
           {plugin.enabled && (
             <button
@@ -200,7 +200,7 @@ export function PluginDetail({ plugin, onBack, onDeleted, onToast }: Props) {
               className="flex items-center gap-1.5 rounded-lg border border-line bg-card px-2.5 py-1.5 text-[11px] font-medium text-ink transition hover:border-line-strong disabled:opacity-40"
             >
               <RefreshCw size={13} className="text-seal" />
-              {t('重新加载')}
+              {t('Reload')}
             </button>
           )}
         </div>
@@ -224,20 +224,20 @@ export function PluginDetail({ plugin, onBack, onDeleted, onToast }: Props) {
             )}
             {plugin.active ? (
               <span className="rounded-full border border-ok/40 bg-ok/10 px-2 py-0.5 text-[10px] text-ok-deep">
-                {t('已就绪')}
+                {t('Ready')}
               </span>
             ) : plugin.enabled ? (
               <span className="rounded-full border border-warn/40 bg-warn/10 px-2 py-0.5 text-[10px] text-warn-deep">
-                {t('装载失败')}
+                {t('Failed to load')}
               </span>
             ) : (
               <span className="rounded-full border border-line px-2 py-0.5 text-[10px] text-ink-faint">
-                {t('未启用')}
+                {t('Not enabled')}
               </span>
             )}
           </div>
           <p className="mt-1 text-[11.5px] leading-relaxed text-ink-soft">
-            {plugin.description || t('没有 manifest 描述')}
+            {plugin.description || t('No manifest description')}
           </p>
           {plugin.error && (
             <div className="mt-2 flex items-start gap-1.5 text-[11px] leading-relaxed text-seal-deep">
@@ -247,7 +247,7 @@ export function PluginDetail({ plugin, onBack, onDeleted, onToast }: Props) {
           )}
         </div>
         <div className="flex shrink-0 items-center gap-2">
-          <span className="text-[11px] text-ink-faint">{plugin.enabled ? t('已启用') : t('已停用')}</span>
+          <span className="text-[11px] text-ink-faint">{plugin.enabled ? t('Enabled') : t('Disabled')}</span>
           <Switch
             bare
             on={plugin.enabled}
@@ -264,37 +264,37 @@ export function PluginDetail({ plugin, onBack, onDeleted, onToast }: Props) {
         <section className="rounded-xl border border-line bg-card/60 p-3.5">
           <div className="mb-2 flex items-center gap-1.5 text-[12px] font-medium text-seal-deep">
             <Package size={14} />
-            {t('插件信息')}
+            {t('Plugin details')}
           </div>
-          <DetailLine label={t('插件 id')} value={plugin.id} mono />
-          <DetailLine label={t('版本')} value={plugin.version ?? ''} />
-          <DetailLine label={t('API 版本')} value={plugin.apiVersion ?? t('兼容（未声明）')} />
+          <DetailLine label={t('Plugin id')} value={plugin.id} mono />
+          <DetailLine label={t('Version')} value={plugin.version ?? ''} />
+          <DetailLine label={t('API version')} value={plugin.apiVersion ?? t('Compatible (not declared)')} />
           <DetailLine
-            label={t('权限')}
-            value={plugin.permissions?.length ? plugin.permissions.join('、') : t('无额外权限')}
+            label={t('Permissions')}
+            value={plugin.permissions?.length ? plugin.permissions.join('、') : t('No extra permissions')}
           />
-          <DetailLine label={t('作者')} value={plugin.author ?? ''} />
-          <DetailLine label={t('入口')} value={plugin.main ?? t('没有可用入口')} mono />
-          <DetailLine label={t('入口大小')} value={plugin.bytes ? formatBytes(plugin.bytes) : ''} />
+          <DetailLine label={t('Author')} value={plugin.author ?? ''} />
+          <DetailLine label={t('Entry')} value={plugin.main ?? t('No usable entry')} mono />
+          <DetailLine label={t('Entry size')} value={plugin.bytes ? formatBytes(plugin.bytes) : ''} />
           <DetailLine
-            label={t('入口修改时间')}
+            label={t('Entry modified')}
             value={plugin.mtime ? new Date(plugin.mtime).toLocaleString() : ''}
           />
-          <DetailLine label={t('目录')} value={plugin.dir} mono />
-          <DetailLine label={t('已注册')} value={plugin.summary.join(' · ')} />
+          <DetailLine label={t('Folder')} value={plugin.dir} mono />
+          <DetailLine label={t('Registered')} value={plugin.summary.join(' · ')} />
         </section>
 
         <section className="rounded-xl border border-line bg-card/60 p-3.5">
           <div className="mb-2 flex items-center gap-1.5 text-[12px] font-medium text-seal-deep">
             <Terminal size={14} />
-            {t('本机开发环境')}
+            {t('Local dev environment')}
             <button
               type="button"
               onClick={() => void inspect()}
               disabled={envBusy}
               className="ml-auto flex h-6 w-6 items-center justify-center border-0 bg-transparent text-ink-soft transition hover:text-ink disabled:opacity-40"
-              title={t('重新检测')}
-              aria-label={t('重新检测')}
+              title={t('Detect again')}
+              aria-label={t('Detect again')}
             >
               <RefreshCw size={12} />
             </button>
@@ -306,21 +306,21 @@ export function PluginDetail({ plugin, onBack, onDeleted, onToast }: Props) {
               <span>{t(envError)}</span>
             </div>
           ) : !env ? (
-            <div className="text-[11px] text-ink-faint">{envBusy ? t('检测中…') : '—'}</div>
+            <div className="text-[11px] text-ink-faint">{envBusy ? t('Detecting…') : '—'}</div>
           ) : (
             <div className="flex flex-col gap-2">
               <div className="flex items-center gap-2 text-[11.5px]">
                 <EnvDot on={env.node.available} />
                 <span className="font-mono">node.exe</span>
                 <span className="text-ink-faint">
-                  {env.node.available ? env.node.version || t('可用') : t('不可用')}
+                  {env.node.available ? env.node.version || t('available') : t('unavailable')}
                 </span>
               </div>
               <div className="flex items-center gap-2 text-[11.5px]">
                 <EnvDot on={env.npm.available} />
                 <span className="font-mono">npm</span>
                 <span className="text-ink-faint">
-                  {env.npm.available ? env.npm.version || t('可用') : t('不可用')}
+                  {env.npm.available ? env.npm.version || t('available') : t('unavailable')}
                 </span>
               </div>
               <div className="flex items-start gap-2 text-[11.5px]">
@@ -340,7 +340,7 @@ export function PluginDetail({ plugin, onBack, onDeleted, onToast }: Props) {
               {env.packageJson.exists && !env.nodeModules && (
                 <div className="mt-1 flex flex-col gap-2 rounded-lg border border-line bg-paper p-2.5">
                   <div className="text-[11px] leading-relaxed text-ink-soft">
-                    {t('插件目录还没有 node_modules，先安装依赖才能运行 package.json 脚本。')}
+                    {t('Plugin folder has no node_modules; install dependencies before running package.json scripts.')}
                   </div>
                   <button
                     type="button"
@@ -349,7 +349,7 @@ export function PluginDetail({ plugin, onBack, onDeleted, onToast }: Props) {
                     className="flex w-fit items-center gap-1.5 rounded-lg border border-seal/35 bg-seal/10 px-2.5 py-1.5 text-[11px] font-medium text-seal-deep transition hover:border-seal/55 hover:bg-seal/15 disabled:opacity-40"
                   >
                     <PackagePlus size={12} />
-                    {busy === 'install' ? t('安装中…') : t('安装依赖')}
+                    {busy === 'install' ? t('Installing…') : t('Install dependencies')}
                   </button>
                 </div>
               )}
@@ -357,7 +357,7 @@ export function PluginDetail({ plugin, onBack, onDeleted, onToast }: Props) {
               {env.packageJson.exists && env.nodeModules && (
                 <div className="mt-1 flex flex-col gap-1.5">
                   <div className="text-[11px] text-ink-faint">
-                    {env.packageJson.scripts.length ? t('package.json 脚本') : t('没有 scripts')}
+                    {env.packageJson.scripts.length ? t('package.json scripts') : t('No scripts')}
                   </div>
                   {env.packageJson.scripts.map((script) => (
                     <div
@@ -375,7 +375,7 @@ export function PluginDetail({ plugin, onBack, onDeleted, onToast }: Props) {
                         className="flex shrink-0 items-center gap-1 rounded border border-line px-2 py-1 text-[10.5px] text-ink transition hover:border-seal/50 hover:text-seal-deep disabled:opacity-40"
                       >
                         <Play size={10} />
-                        {running === script.name ? t('执行中…') : t('运行')}
+                        {running === script.name ? t('Running…') : t('Run')}
                       </button>
                     </div>
                   ))}
@@ -399,10 +399,10 @@ export function PluginDetail({ plugin, onBack, onDeleted, onToast }: Props) {
           <div>
             <div className="flex items-center gap-1.5 text-[12px] font-medium text-danger">
               <Trash2 size={14} />
-              {t('删除插件')}
+              {t('Delete plugin')}
             </div>
             <p className="mt-1 text-[11px] leading-relaxed text-ink-soft">
-              {t('删除后插件目录会被永久移除，已启用的插件会立即卸载。')}
+              {t('Deleting permanently removes the plugin folder and unloads the plugin immediately.')}
             </p>
           </div>
           {!confirmDelete && (
@@ -413,7 +413,7 @@ export function PluginDetail({ plugin, onBack, onDeleted, onToast }: Props) {
               className="flex items-center gap-1.5 rounded-lg border border-danger/40 bg-danger/10 px-2.5 py-1.5 text-[11px] font-medium text-danger transition hover:border-danger/60 hover:bg-danger/15 disabled:opacity-40"
             >
               <Trash2 size={12} />
-              {t('删除插件')}
+              {t('Delete plugin')}
             </button>
           )}
         </div>
@@ -421,7 +421,7 @@ export function PluginDetail({ plugin, onBack, onDeleted, onToast }: Props) {
         {confirmDelete && (
           <div className="mt-2.5 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-danger/30 bg-paper px-3 py-2.5">
             <span className="text-[11px] leading-relaxed text-danger">
-              {t('确认删除「{0}」？此操作不可恢复。', plugin.name)}
+              {t('Delete "{0}"? This cannot be undone.', plugin.name)}
             </span>
             <div className="flex shrink-0 items-center gap-2">
               <button
@@ -430,7 +430,7 @@ export function PluginDetail({ plugin, onBack, onDeleted, onToast }: Props) {
                 disabled={busy === 'delete'}
                 className="rounded-lg border border-line bg-card px-2.5 py-1.5 text-[11px] text-ink transition hover:border-line-strong disabled:opacity-40"
               >
-                {t('取消')}
+                {t('Cancel')}
               </button>
               <button
                 type="button"
@@ -438,7 +438,7 @@ export function PluginDetail({ plugin, onBack, onDeleted, onToast }: Props) {
                 disabled={busy === 'delete'}
                 className="rounded-lg border border-danger/50 bg-danger/15 px-2.5 py-1.5 text-[11px] font-medium text-danger transition hover:bg-danger/20 disabled:opacity-40"
               >
-                {busy === 'delete' ? t('删除中…') : t('确认删除')}
+                {busy === 'delete' ? t('Deleting…') : t('Confirm deletion')}
               </button>
             </div>
           </div>

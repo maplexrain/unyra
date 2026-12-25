@@ -37,13 +37,13 @@ const DATA_URL_RE = /^data:([\w.+-]+\/[\w.+-]+);base64,([A-Za-z0-9+/=]*)$/
 export async function writeImage(rel: unknown, dataUrl: unknown): Promise<Result> {
   const t = target(rel)
   if ('error' in t) return { ok: false, error: t.error }
-  if (!IMAGE_MIME[path.extname(t.full).toLowerCase()]) return { ok: false, error: tr('只允许写入图片文件') }
-  if (typeof dataUrl !== 'string') return { ok: false, error: tr('图片内容不合法') }
+  if (!IMAGE_MIME[path.extname(t.full).toLowerCase()]) return { ok: false, error: tr('Only image files can be written here') }
+  if (typeof dataUrl !== 'string') return { ok: false, error: tr('Invalid image data') }
   const matched = DATA_URL_RE.exec(dataUrl.trim())
-  if (!matched) return { ok: false, error: tr('图片内容不是 base64 data URL') }
+  if (!matched) return { ok: false, error: tr('The image data is not a base64 data URL') }
   const buf = Buffer.from(matched[2], 'base64')
-  if (!buf.length) return { ok: false, error: tr('图片内容为空') }
-  if (buf.length > MAX_IMAGE_BYTES) return { ok: false, error: tr('图片超过 16MB') }
+  if (!buf.length) return { ok: false, error: tr('The image data is empty') }
+  if (buf.length > MAX_IMAGE_BYTES) return { ok: false, error: tr('The image is over 16MB') }
   try {
     await fsp.mkdir(path.dirname(t.full), { recursive: true })
     await fsp.writeFile(t.full, buf)
@@ -60,7 +60,7 @@ export async function readImage(
   const t = target(rel)
   if ('error' in t) return { ok: false, error: t.error }
   const mime = IMAGE_MIME[path.extname(t.full).toLowerCase()]
-  if (!mime) return { ok: false, error: tr('只允许读取图片文件') }
+  if (!mime) return { ok: false, error: tr('Only image files can be read here') }
   try {
     const buf = await fsp.readFile(t.full)
     return { ok: true, dataUrl: `data:${mime};base64,${buf.toString('base64')}` }
@@ -180,13 +180,13 @@ const FALLBACK_MIME = 'application/octet-stream'
 export async function writeBinary(rel: unknown, dataUrl: unknown): Promise<Result> {
   const t = target(rel)
   if ('error' in t) return { ok: false, error: t.error }
-  if (typeof dataUrl !== 'string') return { ok: false, error: tr('内容不合法') }
+  if (typeof dataUrl !== 'string') return { ok: false, error: tr('Invalid data') }
   const matched = DATA_URL_RE.exec(dataUrl.trim())
-  if (!matched) return { ok: false, error: tr('内容不是 base64 data URL') }
+  if (!matched) return { ok: false, error: tr('The data is not a base64 data URL') }
   const buf = Buffer.from(matched[2], 'base64')
   // Empty content is valid: a newly created Markdown / txt / tex is a 0-byte file to begin with.
   // This layer does not judge whether an empty file makes sense; otherwise blank-file nodes could never be created.
-  if (buf.length > MAX_BINARY_BYTES) return { ok: false, error: tr('文件超过 32MB') }
+  if (buf.length > MAX_BINARY_BYTES) return { ok: false, error: tr('The file is over 32MB') }
   try {
     await fsp.mkdir(path.dirname(t.full), { recursive: true })
     await fsp.writeFile(t.full, buf)

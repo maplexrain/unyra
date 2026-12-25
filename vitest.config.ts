@@ -14,6 +14,11 @@ export default defineConfig({
   test: {
     environment: 'node',
     include: ['tests/**/*.test.ts', 'tests/**/*.test.tsx'],
+    /*
+     * 默认界面语言是英文（英文是源码原文），但绝大多数用例断言的是中文界面文案；
+     * setupLocale 在用例前把语言钉在 zh，让断言语义保持不变。
+     */
+    setupFiles: ['tests/setupLocale.ts'],
     globals: false,
     /*
      * CSS handling: by default (css: false) every CSS import is replaced with an empty string, even ?raw ones.

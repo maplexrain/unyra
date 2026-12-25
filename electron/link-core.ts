@@ -28,8 +28,9 @@ function parse(raw: string): URL | null {
  *
  * current is the address of the page **initiating** the navigation (main or subframe); target is
  * where the link points. The order is deliberate: allow "the app itself" first, then "system
- * browser", block everything else — file:, data:, blob:, about:, llm-proxy: must not be carried off
- * by web navigation.
+ * browser", block everything else — file:, data:, blob:, about:, llm-proxy:, and in-app schemes
+ * such as unyra:file: must not be carried off by web navigation (the renderer intercepts those
+ * links itself; this is the fallback guard).
  */
 export function linkAction(current: string, target: string): LinkAction {
   const raw = String(target ?? '').trim()

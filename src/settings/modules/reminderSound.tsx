@@ -16,10 +16,10 @@ import { ReminderPanel } from '../../components/settings/ReminderPanel'
 import { registerSettingModule } from '../registry'
 
 export const SCHEDULE_SOUND_LABEL: Record<ScheduleSoundPreset, string> = {
-  chime: '清铃',
-  bell: '钟声',
-  pulse: '脉冲',
-  soft: '柔和',
+  chime: 'Bright',
+  bell: 'Bell',
+  pulse: 'Pulse ringtone',
+  soft: 'Soft',
 }
 
 function scheduleSoundPresetLabel(p: ScheduleSoundPreset): string {
@@ -41,17 +41,17 @@ function ReminderSoundForm() {
 
 registerSettingModule({
   id: 'reminder.sound',
-  title: '日程提醒铃声',
-  description: '日程到点提醒时播放的铃声与音量（日程页与设置页共用同一份配置）。',
+  title: 'Schedule reminder ringtone',
+  description: 'Ringtone and volume played when a schedule reminder is due (shared by the schedule page and settings).',
   fields: [
     {
       key: 'preset',
       type: 'select',
-      label: '提醒铃声',
-      description: '到点提醒使用的铃声音色',
+      label: 'Reminder sound',
+      description: 'Ringtone timbre used for due reminders',
       options: SCHEDULE_SOUND_PRESETS.map((p) => ({ value: p, label: scheduleSoundPresetLabel(p) })),
     },
-    { key: 'volume', type: 'number', label: '铃声音量', description: '0 到 1 之间的音量，0 为静音', min: 0, max: 1, step: 0.05 },
+    { key: 'volume', type: 'number', label: 'Ringtone volume', description: 'Volume from 0 to 1; 0 is muted', min: 0, max: 1, step: 0.05 },
   ],
   get: () => {
     const store = liveLearnStore()
@@ -62,13 +62,13 @@ registerSettingModule({
     const next: { preset?: ScheduleSoundPreset; volume?: number } = {}
     if (patch.preset !== undefined) {
       if (typeof patch.preset !== 'string' || !isScheduleSoundPreset(patch.preset)) {
-        return { ok: false, error: 'preset 必须是 SCHEDULE_SOUND_PRESETS 之一' }
+        return { ok: false, error: 'preset must be one of SCHEDULE_SOUND_PRESETS' }
       }
       next.preset = patch.preset
     }
     if (patch.volume !== undefined) next.volume = patch.volume as number
     const ok = updateLiveLearnStore((s) => setScheduleSound(s, next))
-    if (!ok) return { ok: false, error: '学习数据尚未加载，暂时无法修改提醒铃声' }
+    if (!ok) return { ok: false, error: 'Learning data is not loaded yet; cannot change the reminder ringtone' }
     return { ok: true }
   },
   form: ReminderSoundForm,

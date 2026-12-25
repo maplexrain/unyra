@@ -26,20 +26,20 @@ export function quoteInfoOf(m: {
   if (dispatch) {
     return {
       fromName: m.from.name,
-      text: dispatch.label ? t('已触发工作流「{0}」', dispatch.label) : t('已触发工作流'),
+      text: dispatch.label ? t('Workflow "{0}" started', dispatch.label) : t('Workflow started'),
     }
   }
   const compact = m.text.replace(/\s+/g, ' ').trim()
   const short = compact.length > 88 ? compact.slice(0, 88) + '…' : compact
   const fallback = m.setting
-    ? t('［设置］')
+    ? t('[Settings]')
     : m.ask
-    ? t('［表单］')
+    ? t('[Form]')
     : m.attachments?.images?.length
-      ? t('［图片］')
+      ? t('[Image attachment]')
       : m.attachments?.files?.length
-        ? t('［文件］')
-        : t('（空消息）')
+        ? t('[File]')
+        : t('(empty message)')
   return { fromName: m.from.name, text: short || fallback }
 }
 
@@ -53,7 +53,7 @@ export function quoteInfoOf(m: {
 export function stripChannelQuoteBlock(text: string): string {
   // Internal channels append the quote block with the English marker (`【Quote …】`); older
   // messages used the Chinese `【引用 …】` label — strip either form.
-  const match = text.match(/(?:\n\n|^)【(?:引用|Quote) [^\n]*】\n[\s\S]*$/)
+  const match = text.match(/(?:\n\n|^)【Quote [^\n]*】\n[\s\S]*$/)
   return match ? text.slice(0, match.index ?? 0).trimEnd() : text
 }
 
@@ -70,14 +70,14 @@ export function ChannelQuoteChip({
     <button
       type="button"
       onClick={() => onJump?.(quoteId)}
-      title={info ? `${info.fromName}：${info.text}` : t('原消息不在当前列表，尝试定位')}
+      title={info ? `${info.fromName}：${info.text}` : t('Original message is not in the current list; trying to locate')}
       data-quote-message-id={quoteId}
       className="group mb-1.5 flex w-full max-w-full items-center gap-1.5 rounded-none border-l-2 border-seal/45 bg-line/25 px-2 py-1 text-left text-[11px] text-ink-soft transition hover:bg-line/40 hover:text-ink"
     >
       <Quote size={11} className="shrink-0 text-seal/70" aria-hidden="true" />
-      <span className="shrink-0 font-medium text-ink-soft">{info?.fromName ?? t('原消息')}</span>
+      <span className="shrink-0 font-medium text-ink-soft">{info?.fromName ?? t('Original')}</span>
       <span className="min-w-0 flex-1 truncate text-ink-faint group-hover:text-ink-soft">
-        {info?.text ?? t('不在当前列表，点击尝试定位')}
+        {info?.text ?? t('Not in the current list; click to locate')}
       </span>
       <CornerDownRight size={11} className="shrink-0 text-ink-faint opacity-0 transition group-hover:opacity-100" aria-hidden="true" />
     </button>

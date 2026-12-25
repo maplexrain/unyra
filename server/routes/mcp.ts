@@ -8,7 +8,7 @@ registerAllServerRpc()
 
 mcpRouter.post('/discover', async (c) => {
   const body = (await c.req.json().catch(() => ({}))) as { server?: unknown }
-  if (!body.server) return c.json({ ok: false, error: '缺少 MCP 服务器配置' })
+  if (!body.server) return c.json({ ok: false, error: 'Missing MCP server config' })
   return c.json(await dispatchServerRpc('base:mcp:call', [{ config: body.server, method: 'tools' }]))
 })
 
@@ -18,7 +18,7 @@ mcpRouter.post('/call', async (c) => {
     tool?: string
     args?: unknown
   }
-  if (!body.server || !body.tool) return c.json({ ok: false, error: '缺少 MCP 服务器或工具名' })
+  if (!body.server || !body.tool) return c.json({ ok: false, error: 'Missing MCP server or tool name' })
   return c.json(
     await dispatchServerRpc('base:mcp:call', [
       {

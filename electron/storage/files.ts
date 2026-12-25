@@ -35,7 +35,7 @@ export function resolveInside(root: string, rel: unknown): string | null {
 /** Unified input validation: return an error result on invalid input instead of throwing at the IPC boundary */
 export function target(rel: unknown): { full: string } | { error: string } {
   const full = resolveInside(currentRoot(), rel)
-  return full ? { full } : { error: tr('路径不合法') }
+  return full ? { full } : { error: tr('Invalid path') }
 }
 
 /* ---------- Read / write ---------- */
@@ -169,12 +169,12 @@ export function moveTargets(
 ): { from: string; to: string; noop: boolean } | { error: string } {
   const from = resolveInside(currentRoot(), fromRel)
   const to = resolveInside(currentRoot(), toRel)
-  if (!from || !to) return { error: tr('路径不合法') }
+  if (!from || !to) return { error: tr('Invalid path') }
   const root = path.resolve(currentRoot())
-  if (from === root) return { error: tr('不能移动数据根目录') }
-  if (to === root) return { error: tr('不能移动到数据根目录') }
+  if (from === root) return { error: tr("The data root directory can't be moved") }
+  if (to === root) return { error: tr("The destination can't be the data root directory") }
   if (from === to) return { from, to, noop: true }
-  if (from.startsWith(to + path.sep)) return { error: tr('目标目录不能在源目录之内') }
+  if (from.startsWith(to + path.sep)) return { error: tr('The destination directory can\'t be inside the source directory') }
   return { from, to, noop: false }
 }
 
@@ -212,7 +212,7 @@ export async function movePath(fromRel: unknown, toRel: unknown): Promise<Result
       .access(m.to)
       .then(() => true)
       .catch(() => false)
-    if (taken) return { ok: false, error: tr('目标已存在') }
+    if (taken) return { ok: false, error: tr('The destination already exists') }
     // A rename creates a whole new directory level (the parent directory of the new title may not exist yet)
     await fsp.mkdir(path.dirname(m.to), { recursive: true })
     await fsp.rename(m.from, m.to)
@@ -231,13 +231,13 @@ export async function movePath(fromRel: unknown, toRel: unknown): Promise<Result
 export async function copyPath(fromRel: unknown, toRel: unknown): Promise<Result> {
   const m = moveTargets(fromRel, toRel)
   if ('error' in m) return { ok: false, error: m.error }
-  if (m.noop) return { ok: false, error: tr('源与目标是同一个文件') }
+  if (m.noop) return { ok: false, error: tr('The source and destination are the same file') }
   try {
     const taken = await fsp
       .access(m.to)
       .then(() => true)
       .catch(() => false)
-    if (taken) return { ok: false, error: tr('目标已存在') }
+    if (taken) return { ok: false, error: tr('The destination already exists') }
     await fsp.mkdir(path.dirname(m.to), { recursive: true })
     await fsp.cp(m.from, m.to, { recursive: true, errorOnExist: true, force: false })
     return { ok: true }
@@ -250,7 +250,7 @@ export async function removePath(rel: unknown): Promise<Result> {
   const t = target(rel)
   if ('error' in t) return { ok: false, error: t.error }
   // The root directory itself cannot be deleted
-  if (t.full === path.resolve(currentRoot())) return { ok: false, error: tr('不能删除数据根目录') }
+  if (t.full === path.resolve(currentRoot())) return { ok: false, error: tr("The data root directory can't be deleted") }
   try {
     await fsp.rm(t.full, { recursive: true, force: true })
     return { ok: true }
@@ -271,7 +271,7 @@ export async function mkdirPath(rel: unknown): Promise<Result> {
   if ('error' in t) return { ok: false, error: t.error }
   try {
     await fsp.access(t.full)
-    return { ok: false, error: tr('同名文件或目录已存在') }
+    return { ok: false, error: tr('A file or directory with the same name already exists') }
   } catch {
     // Proceed only if it does not exist
   }
@@ -336,7 +336,7 @@ export async function revealPath(rel: unknown): Promise<Result> {
     }
     dir = path.dirname(dir)
   }
-  return { ok: false, error: tr('文件尚未写入磁盘') }
+  return { ok: false, error: tr("The file hasn't been written to disk yet") }
 }
 
 /** Read YAML. Parsing stays in the main process: format details live in one place; the renderer gets a plain object */
@@ -347,7 +347,7 @@ export async function readYaml(rel: unknown): Promise<{ ok: true; data: unknown 
   try {
     return { ok: true, data: parseYaml(res.content) ?? null }
   } catch (err) {
-    return { ok: false, error: tr('YAML 解析失败：{0}', errText(err)) }
+    return { ok: false, error: tr("Couldn't parse the YAML: {0}", errText(err)) }
   }
 }
 
@@ -360,7 +360,7 @@ export async function writeYaml(rel: unknown, data: unknown): Promise<Result> {
   try {
     text = stringifyYaml(data ?? null, { lineWidth: 0 })
   } catch (err) {
-    return { ok: false, error: tr('YAML 序列化失败：{0}', errText(err)) }
+    return { ok: false, error: tr("Couldn't serialize the YAML: {0}", errText(err)) }
   }
   return writeText(rel, text)
 }

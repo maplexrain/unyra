@@ -13,6 +13,7 @@ import { openGlossPanel } from '../note/glossOpener'
 import { captureOrGetDocSelection, setDocSelectionSnapshot } from './docSelectionSnapshot'
 import { getNextTerminalSeq } from '../../terminal/terminalRegistry'
 import { isWindowsPlatform } from '../../terminal/terminalPath'
+import { t } from '../../../i18n'
 import { openSettingsTab } from './agentSlotTabs'
 
 interface Params {
@@ -145,20 +146,20 @@ export function useVimGlobalTabOps(params: Params): void {
         const s = getLatest()
         const group = focusedGroup(s.docArea)
         if (!group || !group.active) {
-          return { success: false, message: '[当前无活动页签]' }
+          return { success: false, message: t('[No active tab]') }
         }
         const tab = group.tabs.find((t) => t.id === group.active)
         if (!tab) {
-          return { success: false, message: '[当前无活动页签]' }
+          return { success: false, message: t('[No active tab]') }
         }
 
         if (!canTabSwitchToEdit(tab)) {
-          return { success: false, message: '[当前页面内容不可编辑]' }
+          return { success: false, message: t('[Current page content is not editable]') }
         }
 
         const curView = viewOf(tab, emptyNote(s, tab))
         if (curView === 'source') {
-          return { success: true, message: '[当前已是编辑模式]' }
+          return { success: true, message: t('[Already in edit mode]') }
         }
 
         if (setTabView) {
@@ -176,19 +177,19 @@ export function useVimGlobalTabOps(params: Params): void {
           requestAnimationFrame(scheduleFocus)
           setTimeout(scheduleFocus, 60)
           setTimeout(scheduleFocus, 180)
-          return { success: true, message: '[已切换至编辑模式]' }
+          return { success: true, message: t('[Switched to edit mode]') }
         }
-        return { success: false, message: '[无法切换视图]' }
+        return { success: false, message: t('[Cannot switch view]') }
       },
       switchToView: () => {
         const s = getLatest()
         const group = focusedGroup(s.docArea)
         if (!group || !group.active) {
-          return { success: false, message: '[当前无活动页签]' }
+          return { success: false, message: t('[No active tab]') }
         }
         const tab = group.tabs.find((t) => t.id === group.active)
         if (!tab) {
-          return { success: false, message: '[当前无活动页签]' }
+          return { success: false, message: t('[No active tab]') }
         }
 
         const kind = tab.ref.kind
@@ -201,72 +202,72 @@ export function useVimGlobalTabOps(params: Params): void {
         }
 
         if (!isPreviewable) {
-          return { success: false, message: '[当前页面不支持浏览模式]' }
+          return { success: false, message: t('[Current page does not support browse mode]') }
         }
 
         const curView = viewOf(tab, emptyNote(s, tab))
         if (curView === 'preview') {
-          return { success: true, message: '[当前已是浏览模式]' }
+          return { success: true, message: t('[Already in browse mode]') }
         }
 
         if (setTabView) {
           setTabView(tab.id, 'preview')
-          return { success: true, message: '[已切换至浏览模式]' }
+          return { success: true, message: t('[Switched to browse mode]') }
         }
-        return { success: false, message: '[无法切换视图]' }
+        return { success: false, message: t('[Cannot switch view]') }
       },
       markSelection: () => {
         const s = getLatest()
         const info = captureOrGetDocSelection(s)
-        if (!info) return { success: false, message: '[请先划选文字后再使用 :mark]' }
+        if (!info) return { success: false, message: t('[Select text before using :mark]') }
         const { nodeId, term, occurrence, hasMark, markId, anchor } = info
         if (hasMark && markId) {
           params.onDeleteAnnotation?.(nodeId, markId)
           setDocSelectionSnapshot({ ...info, hasMark: false, markId: undefined, timestamp: Date.now() })
-          return { success: true, message: `[已取消「${term}」的标记]` }
+          return { success: true, message: t('[Mark removed for "{0}"]', term) }
         } else {
           params.onSaveAnnotation?.(nodeId, term, '', undefined, occurrence, anchor)
           setDocSelectionSnapshot({ ...info, hasMark: true, timestamp: Date.now() })
-          return { success: true, message: `[已标记「${term}」]` }
+          return { success: true, message: t('[Marked "{0}"]', term) }
         }
       },
       commentSelection: () => {
         const s = getLatest()
         const info = captureOrGetDocSelection(s)
-        if (!info) return { success: false, message: '[请先划选文字后再使用 :comment]' }
+        if (!info) return { success: false, message: t('[Select text before using :comment]') }
         if (!openGlossPanel({ term: info.term, occurrence: info.occurrence, anchor: info.anchor, mode: 'manual' })) {
-          return { success: false, message: '[当前页签没有可写释义的正文]' }
+          return { success: false, message: t('[No body text to gloss in this tab]') }
         }
-        return { success: true, message: `[打开「${info.term}」的释义面板]` }
+        return { success: true, message: t('[Glossary panel opened for "{0}"]', info.term) }
       },
       knowSelection: () => {
         const s = getLatest()
         const info = captureOrGetDocSelection(s)
-        if (!info) return { success: false, message: '[请先划选文字后再使用 :know]' }
+        if (!info) return { success: false, message: t('[Select text before using :know]') }
         if (!openGlossPanel({ term: info.term, occurrence: info.occurrence, anchor: info.anchor, mode: 'ai' })) {
-          return { success: false, message: '[当前页签没有可释义的正文]' }
+          return { success: false, message: t('[No body text to gloss in this tab]') }
         }
-        return { success: true, message: `[已请 AI 释义「${info.term}」]` }
+        return { success: true, message: t('[AI asked to gloss "{0}"]', info.term) }
       },
       studySelection: () => {
         const s = getLatest()
         const info = captureOrGetDocSelection(s)
-        if (!info) return { success: false, message: '[请先划选文字后再使用 :study]' }
+        if (!info) return { success: false, message: t('[Select text before using :study]') }
         params.onLearnConcept?.(info.term, info.nodeId)
-        return { success: true, message: `[已发起「${info.term}」深入学习]` }
+        return { success: true, message: t('[Deep learning started for "{0}"]', info.term) }
       },
       askSelection: (query?: string) => {
         const s = getLatest()
         const info = captureOrGetDocSelection(s)
-        if (!info) return { success: false, message: '[请先划选文字后再使用 :ask]' }
+        if (!info) return { success: false, message: t('[Select text before using :ask]') }
         const q = query?.trim()
         if (q) {
           params.onAsk?.(info.nodeId, { question: q, text: info.text })
-          return { success: true, message: `[已向导师提问: ${q.slice(0, 16)}]` }
+          return { success: true, message: t('[Asked tutor: {0}]', q.slice(0, 16)) }
         } else {
           params.expandSide?.()
           focusAgentInput()
-          return { success: true, message: '[已打开导师提问窗口]' }
+          return { success: true, message: t('[Tutor ask window opened]') }
         }
       },
     })

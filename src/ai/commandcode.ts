@@ -460,8 +460,8 @@ export async function commandCodeStream(
   } catch (err) {
     if (opts.signal?.aborted) throw err
     throw new AiRequestError(
-      '请求没能发出去。若刚启动应用，请稍等片刻重试；' +
-        '若持续失败，请检查设置里的接口地址是否为合法地址（主进程只转发白名单内的主机）。',
+      'The request could not be sent. If the app just started, wait a moment and retry; ' +
+        'if it keeps failing, check that the endpoint in settings is a valid address (the main process relays only allowlisted hosts).',
     )
   }
 
@@ -469,7 +469,7 @@ export async function commandCodeStream(
     const raw = await res.text().catch(() => '')
     throw new AiRequestError(describeHttpError(res.status, raw, model), res.status)
   }
-  if (!res.body) throw new AiRequestError('服务未返回数据流')
+  if (!res.body) throw new AiRequestError('The service returned no data stream')
 
   const IDLE_TIMEOUT_MS = 90_000
   const reader = parseEventStream(res.body).getReader()
@@ -547,10 +547,10 @@ export async function commandCodeStream(
   /** Extract the terminal error's reason; return null when there is none */
   const terminalError = (event: CcEvent): AiRequestError | null => {
     if (event.type === 'error') {
-      const message = streamErrorText(event) ?? '网关返回了未知错误'
-      return new AiRequestError(`Command Code 网关错误：${message}`)
+      const message = streamErrorText(event) ?? 'The gateway returned an unknown error'
+      return new AiRequestError(`Command Code gateway error: ${message}`)
     }
-    if (event.type === 'abort') return new AiRequestError('Command Code 网关中止了本次流')
+    if (event.type === 'abort') return new AiRequestError('The Command Code gateway aborted this stream')
     return null
   }
 
@@ -559,7 +559,7 @@ export async function commandCodeStream(
       const chunk = await Promise.race([
         reader.read(),
         new Promise<never>((_, reject) => {
-          idle = setTimeout(() => reject(new AiRequestError('响应超时，连接可能已中断')), IDLE_TIMEOUT_MS)
+          idle = setTimeout(() => reject(new AiRequestError('The response timed out; the connection may have dropped')), IDLE_TIMEOUT_MS)
         }),
       ])
       if (idle) {
@@ -576,7 +576,7 @@ export async function commandCodeStream(
   } catch (err) {
     if (opts.signal?.aborted) throw err
     if (err instanceof AiRequestError) {
-      throw new AiRequestError(`${err.message}（已接收 ${content.length} 字后就断了）`, err.status)
+      throw new AiRequestError(`${err.message} (stream broke after receiving ${content.length} characters)`, err.status)
     }
     throw err
   } finally {
@@ -587,7 +587,7 @@ export async function commandCodeStream(
   // A complete answer must have a terminal event; otherwise it is a real truncation and must be reported, not faked as a clean finish
   if (!sawTerminal) {
     throw new AiRequestError(
-      `Command Code 流在收到 ${eventCount} 个事件后结束，没有 finish 标记（可能被截断）`,
+      `The Command Code stream ended after ${eventCount} events with no finish marker (possibly truncated)`,
     )
   }
 
@@ -602,7 +602,7 @@ export async function commandCodeStream(
 
 /** HTTP-layer error → a user-readable prompt */
 export function describeHttpError(status: number, raw: string, model?: string): string {
-  const suffix = model ? `（模型 ${model}）` : ''
+  const suffix = model ? ` (model: ${model})` : ''
   const detail = (() => {
     try {
       const parsed: unknown = JSON.parse(raw)
@@ -616,21 +616,21 @@ export function describeHttpError(status: number, raw: string, model?: string): 
     return ''
   })()
 
-  if (status === 401) return 'API Key 无效或已过期，请重新登录 Command Code 后更新 Key'
+  if (status === 401) return 'The API key is invalid or expired; sign in to Command Code again and update the key'
   if (status === 403) {
     // Three kinds of 403: plan does not include the model, standard endpoint rejected, CLI version gate.
     // After routing through the main process the version header is certainly attached, so hitting the version gate again usually means the gateway raised its minimum version.
     if (raw.includes('MODEL_NOT_IN_PLAN')) {
-      return `当前 Go 套餐不包含该模型${suffix}，请换一个套餐内的开源模型`
+      return `The current Go plan does not include this model${suffix}; pick an open-source model that is in the plan`
     }
     if (raw.includes('upgrade_required')) {
-      return `网关要求更高的 CLI 版本${suffix}：请把 src/ai/commandcode.ts 的 CC_VERSION 调到网关要求的值`
+      return `The gateway requires a newer CLI version${suffix}: set CC_VERSION in src/ai/commandcode.ts to the value the gateway requires`
     }
-    return `没有访问权限${suffix}${detail ? `：${detail}` : ''}`
+    return `No access permission${suffix}${detail ? `: ${detail}` : ''}`
   }
-  if (status === 404) return '网关地址或模型名不存在，请检查提供商设置'
-  if (status === 429) return '请求过于频繁或额度已用尽，请稍后再试'
-  if (status === 400) return `请求参数被网关拒绝${suffix}${detail ? `：${detail}` : ''}`
-  if (status >= 500) return 'Command Code 服务暂时不可用'
-  return `请求失败（HTTP ${status}）${detail ? `：${detail}` : ''}`
+  if (status === 404) return 'The gateway address or model name does not exist; check the provider settings'
+  if (status === 429) return 'Rate limited or quota used up; try again later'
+  if (status === 400) return `Request parameters were rejected by the gateway${suffix}${detail ? `: ${detail}` : ''}`
+  if (status >= 500) return 'The Command Code service is temporarily unavailable'
+  return `Request failed (HTTP ${status})${detail ? `: ${detail}` : ''}`
 }

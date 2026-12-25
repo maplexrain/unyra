@@ -125,9 +125,9 @@ export function createVideoTabBridge({ getLatest, set, openTab, activeGoalId, on
         ),
       })
       if (recap.chapters?.length) {
-        onToast(t('已生成总结与分段：{0} 段，分段点在进度条上', String(recap.chapters.length)))
+        onToast(t('Recap and chapters generated: {0} parts, shown as dots on the progress bar', String(recap.chapters.length)))
       } else {
-        onToast(t('已生成总结'))
+        onToast(t('Recap generated'))
       }
     },
   }

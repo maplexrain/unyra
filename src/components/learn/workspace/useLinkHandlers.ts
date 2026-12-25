@@ -16,8 +16,18 @@ import { focusedTab } from '../../../learn/groups'
 import { localPathOfFileNode } from '../../../learn/fileNodeCopy'
 import { tabRefForNode } from '../../../learn/nodeTab'
 import { needleForDoc, locateNeedle } from '../../../lib/docDom'
-import { setNodeLinkHandler, setSuperLinkHandler, setMarkdownPathHandler } from '../../../lib/nodeLink'
+import {
+  setLocalFileHandler,
+  setMarkdownPathHandler,
+  setNodeLinkHandler,
+  setSuperLinkHandler,
+} from '../../../lib/nodeLink'
+import { setAliasLinkHandler } from '../../../lib/aliasLink'
+import { parseAlias, resolveAliasUserRel } from '../../../learn/pathAliases'
+import { userAbsPath } from '../../../lib/storage'
+import { fileNodeForLocalPath } from '../../../learn/fileNodeCopy'
 import { resolveLocalPath } from '../../../lib/localFiles'
+import { fileNameOf } from '../../../learn/tabs'
 import { t } from '../../../i18n'
 
 /** Host capabilities needed by the link jump (openTab is the document area's single entry for 'what to look at now'). */
@@ -44,12 +54,12 @@ export function useLinkHandlers({ getLatest, openTab, onToast }: LinkHandlersDep
       const s = getLatest()
       const node = getNode(s, nodeId)
       if (!node) {
-        onToast(t('链接指向的节点已不存在'))
+        onToast(t('The node behind this link no longer exists'))
         return
       }
       const ref = tabRefForNode(s, node)
       if (!ref) {
-        onToast(t('链接指向的节点没有可直接打开的页签'))
+        onToast(t('The linked node has no directly openable tab'))
         return
       }
       const content = node.kind === 'doc' ? (node as NodeRecord<'doc'>).data.teaching : ''
@@ -87,7 +97,7 @@ export function useLinkHandlers({ getLatest, openTab, onToast }: LinkHandlersDep
       const curHost = curSuper ? getParent(s, curSuper.id) : undefined
       const owner = nodeId ?? curHost?.id ?? (cur?.kind === 'super' ? cur.nodeId : s.activeNodeId)
       if (!owner) {
-        onToast(t('链接要落在某个知识点上，先打开一个节点'))
+        onToast(t('This link needs a knowledge node — open one first'))
         return
       }
       // New links look up by nodeId first; old links carry 'host + name', and fall back to super-doc files in the same goal.
@@ -106,7 +116,7 @@ export function useLinkHandlers({ getLatest, openTab, onToast }: LinkHandlersDep
           )
       const superId = byId?.id ?? byName?.id
       if (!superId) {
-        onToast(t('没有叫「{0}」的超级文档', name))
+        onToast(t('No super doc named "{0}"', name))
         return
       }
       openTab({ kind: 'super', nodeId: superId })
@@ -124,6 +134,65 @@ export function useLinkHandlers({ getLatest, openTab, onToast }: LinkHandlersDep
    *   same-name note by filename; if no match, say so plainly — pretending it opens and ending up
    *   empty is the worst outcome.
    */
+  /**
+   * Register the click jump for local file links (`[x](C:/…/a.jpg)` rendered as `unyra:file/…`).
+   * Opens the file in a local tab; the local viewer routes images / audio / video to its media
+   * preview by extension, text and docs to their own viewers.
+   */
+  useEffect(() => {
+    setLocalFileHandler((path) => {
+      openTab({ kind: 'local', path, title: fileNameOf(path) })
+    })
+    return () => setLocalFileHandler(null)
+  }, [openTab])
+
+  /**
+   * Path-alias links (`[handout](@files/…/notes.pdf)`, `[paper](@docs/<nodeId>)`).
+   *
+   * The renderer cannot resolve these (it is pure and cached by source: the alias is relative to
+   * *the goal that is open*), so the click lands here with the raw alias. `@docs/…` opens the
+   * node's own tab; `@files/…` / `@goal/…` resolve to a disk path and open the local tab — with
+   * the owning file node attached when one exists, so PDF annotations and the viewer still work.
+   */
+  useEffect(() => {
+    setAliasLinkHandler((alias) => {
+      const s = getLatest()
+      const parsed = parseAlias(alias)
+      if (!parsed || !parsed.rest) {
+        onToast(t('This link has no target to open'))
+        return
+      }
+      if (parsed.alias === 'docs') {
+        const nodeId = parsed.rest.replace(/\.json$/i, '')
+        const node = nodeId ? getNode(s, nodeId) : undefined
+        if (!node) {
+          onToast(t('The node behind this link no longer exists'))
+          return
+        }
+        const ref = tabRefForNode(s, node)
+        if (!ref) {
+          onToast(t('The linked node has no directly openable tab'))
+          return
+        }
+        openTab(ref)
+        return
+      }
+      const rel = resolveAliasUserRel(alias, { goalId: s.activeGoalId })
+      const abs = rel ? userAbsPath(rel) : null
+      if (!abs) {
+        onToast(t('This link points at a goal file, but no goal is open'))
+        return
+      }
+      const file = fileNodeForLocalPath(s, abs)
+      openTab(
+        file
+          ? { kind: 'local', path: abs, title: file.title, fileNodeId: file.id, goalId: file.goalId }
+          : { kind: 'local', path: abs, title: fileNameOf(abs) },
+      )
+    })
+    return () => setAliasLinkHandler(null)
+  }, [getLatest, openTab, onToast])
+
   useEffect(() => {
     setMarkdownPathHandler((raw) => {
       const s = getLatest()
@@ -142,7 +211,7 @@ export function useLinkHandlers({ getLatest, openTab, onToast }: LinkHandlersDep
           return
         }
       }
-      onToast(t('没有找到「{0}」这份 Markdown 文件', name))
+      onToast(t('Could not find the Markdown file "{0}"', name))
     })
     return () => setMarkdownPathHandler(null)
   }, [getLatest, openTab, onToast])

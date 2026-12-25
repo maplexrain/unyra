@@ -708,7 +708,7 @@ export const TyporaLiveEditor = memo(function TyporaLiveEditor({
           EditorView.lineWrapping,
           readOnlyComp.of(EditorState.readOnly.of(readOnly)),
           markdown({ base: markdownLanguage, codeLanguages }),
-          cmPlaceholder(placeholder ?? t('写点笔记… (所见即所得实时编辑，支持 Markdown 语法)')),
+          cmPlaceholder(placeholder ?? t('Write a note… (WYSIWYG live editing, Markdown supported)')),
           syntaxHighlighting(markdownHighlight),
           typoraLinePlugin,
           typoraInlinePlugin,

@@ -25,7 +25,7 @@ import {
 import { changeUiLocale } from '../../lib/uiLocale'
 
 const LOCALE_INFO: Record<string, { sub: string }> = {
-  zh: { sub: '中文 (简体)' },
+  zh: { sub: 'Chinese (Simplified)' },
   en: { sub: 'English' },
 }
 
@@ -58,8 +58,8 @@ export function AppearanceLocaleSection({
     if (!res.ok) {
       onToast(
         res.error === 'unconfigured'
-          ? t('请先在设置中配置 AI 模型后再使用该语言')
-          : t('AI 翻译失败，请稍后重试'),
+          ? t('Configure an AI model in settings before using this language')
+          : t('AI translation failed, please try again later'),
       )
     }
   }
@@ -74,7 +74,7 @@ export function AppearanceLocaleSection({
           }`}
         >
           <Languages size={14} className="text-seal" />
-          <span>{t('界面语言')}</span>
+          <span>{t('Language')}</span>
         </div>
 
         <div className="flex items-center gap-2">
@@ -82,13 +82,13 @@ export function AppearanceLocaleSection({
             type="button"
             onClick={async () => {
               await openLocalesDir()
-              onToast(t('已打开语言包目录 (locales)'))
+              onToast(t('Opened locales directory'))
             }}
-            title={t('在系统文件管理器中打开语言包目录')}
+            title={t('Open locales directory in system file manager')}
             className="flex items-center gap-1 rounded-lg border border-line px-2 py-1 text-[11px] text-ink hover:border-line-strong hover:bg-card/90 transition cursor-pointer"
           >
             <FolderOpen size={12} className="text-seal" />
-            <span>{t('打开语言包目录')}</span>
+            <span>{t('Open locales directory')}</span>
           </button>
 
           <button
@@ -96,29 +96,29 @@ export function AppearanceLocaleSection({
             onClick={async () => {
               const res = await createEmptyLocaleTemplate()
               if (res.ok) {
-                onToast(t('已生成空白语言包模板 template.json，可填写后保存生效'))
+                onToast(t('Generated empty locale template template.json; fill it in and save to apply'))
               } else {
-                onToast(t('创建模板失败：{0}', res.error || '未知原因'))
+                onToast(t('Failed to create template: {0}', res.error || 'Unknown reason'))
               }
             }}
-            title={t('生成包含全部应用词条且译文为空的 JSON 模板')}
+            title={t('Generate JSON template with all app keys and empty translations')}
             className="flex items-center gap-1 rounded-lg border border-line px-2 py-1 text-[11px] text-ink hover:border-line-strong hover:bg-card/90 transition cursor-pointer"
           >
             <FilePlus size={12} className="text-seal" />
-            <span>{t('新建空白语言包')}</span>
+            <span>{t('New blank locale')}</span>
           </button>
 
           <button
             type="button"
             onClick={async () => {
               const list = await loadCustomLocalesFromDisk()
-              onToast(t('语言包已刷新，共加载 {0} 个扩展语言', list.length))
+              onToast(t('Locales refreshed; {0} extension languages loaded', list.length))
             }}
-            title={t('重新扫描 locales 目录并加载')}
+            title={t('Rescan locales directory and load')}
             className="flex items-center gap-1 rounded-lg border border-line px-2 py-1 text-[11px] text-ink hover:border-line-strong hover:bg-card/90 transition cursor-pointer"
           >
             <RefreshCw size={12} className="text-seal" />
-            <span>{t('刷新')}</span>
+            <span>{t('Reload')}</span>
           </button>
         </div>
       </div>
@@ -131,13 +131,13 @@ export function AppearanceLocaleSection({
           const isFailed = progress?.state === 'error'
           const preset = PRESET_BY_CODE.get(l)
           const info = LOCALE_INFO[l] || {
-            sub: preset && !isBuiltinLocale(l) ? t('AI 翻译') : t('自定义语言包 · {0}', l),
+            sub: preset && !isBuiltinLocale(l) ? t('AI translated') : t('Custom locales · {0}', l),
           }
           const subText = isTranslating
-            ? `${t('AI 翻译中…')} ${progress.done}/${progress.total}`
+            ? `${t('Translating with AI…')} ${progress.done}/${progress.total}`
             : isFailed
-              ? t('翻译失败')
-              : info?.sub
+              ? t('Translation failed')
+              : t(info?.sub ?? '')
           return (
             <button
               key={l}
@@ -189,7 +189,7 @@ export function AppearanceLocaleSection({
                 <div className="mb-1 flex items-center justify-between gap-2 text-[11px]">
                   <span className={isError ? 'text-danger' : 'text-ink-soft'}>
                     {LOCALE_LABEL[progress.locale] || progress.locale} ·{' '}
-                    {isError ? t('翻译失败') : t('AI 翻译中…')}
+                    {isError ? t('Translation failed') : t('Translating with AI…')}
                   </span>
                   <span className="tabular-nums text-ink-faint">
                     {progress.done}/{progress.total}
@@ -210,7 +210,7 @@ export function AppearanceLocaleSection({
       )}
 
       <p className="text-[11px] leading-relaxed text-ink-faint">
-        {t('中文、English 为内置语言；其他语言由 AI 全量翻译并缓存')}
+        {t('Chinese and English are built in; other languages are translated in full by AI and cached locally')}
       </p>
     </section>
   )

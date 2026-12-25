@@ -134,14 +134,6 @@ describe('页签的身份', () => {
     expect(tabNodeId(mind)).toBeNull()
     expect(tabTrail(mind, () => '极限', (gid) => '目标' + gid)).toBe('目标g1')
     expect(tabTitle(mind, () => '随便')).toBe('记忆管理')
-    // Per-agent settings: one tab per agent, titled with this agent's display name — clearly
-    // distinct from the "global agent" settings tab (that one is `set:settings`); on 2026-12-02
-    // the user reported the two being mixed up
-    const agentProfile: TabRef = { kind: 'agentProfile', agentId: 'tutor' }
-    expect(tabKey(agentProfile)).toBe('ap:tutor')
-    expect(tabNodeId(agentProfile)).toBeNull()
-    expect(tabTrail(agentProfile, () => '极限')).toBe('')
-    expect(tabTitle(agentProfile, () => '随便')).toBe('导师龟 · 智能体设置')
     const outlineGoal: TabRef = { kind: 'outline', nodeId: 'g1', goalId: 'g1' }
     expect(tabKey(outlineGoal)).toBe('o:g1')
     expect(tabNodeId(outlineGoal)).toBe('g1')
@@ -149,7 +141,7 @@ describe('页签的身份', () => {
     expect(tabTitle(outlineGoal, () => undefined, undefined, undefined, (gid) => '目标' + gid)).toBe('目标g1 · 结构')
 
     // Built-in prompt tab keeps the raw prompt name in ref.title, but its strip label follows the active UI language
-    const prompt: TabRef = { kind: 'prompt', agentId: 'tutor', layer: 'role', fileId: 'role-base', title: '执行基座' }
+    const prompt: TabRef = { kind: 'prompt', agentId: 'tutor', layer: 'role', fileId: 'role-base', title: 'Execution base' }
     expect(tabTitle(prompt, () => undefined)).toBe('执行基座')
     setLocale('en')
     try {

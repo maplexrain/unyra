@@ -56,12 +56,12 @@ function paletteExtraOf(
   const blank = { manualPath: true, pathBound: false }
   switch (preset) {
     case 'superdoc':
-      return { title: t('超级文档'), data: { ...blank, viewer: 'superdoc' } }
+      return { title: t('Super document'), data: { ...blank, viewer: 'superdoc' } }
     case 'classroom':
-      return { title: t('课堂'), data: { ...blank, viewer: 'classroom' } }
+      return { title: t('Classroom'), data: { ...blank, viewer: 'classroom' } }
     case 'exam':
       return {
-        title: t('未命名试卷'),
+        title: t('Untitled exam'),
         data: {
           ...blank,
           viewer: 'exam',
@@ -70,7 +70,7 @@ function paletteExtraOf(
       }
     case 'openbook':
       return {
-        title: t('未命名开卷考试'),
+        title: t('Untitled open-book exam'),
         data: {
           ...blank,
           viewer: 'exam',
@@ -79,15 +79,15 @@ function paletteExtraOf(
         },
       }
     case 'markdown':
-      return { title: t('未命名.md'), data: blank }
+      return { title: t('Untitled.md'), data: blank }
     case 'txt':
-      return { title: t('未命名.txt'), data: blank }
+      return { title: t('Untitled.txt'), data: blank }
     case 'tex':
-      return { title: t('未命名.tex'), data: blank }
+      return { title: t('Untitled.tex'), data: blank }
     case 'word':
-      return { title: t('未命名.docx'), data: blank }
+      return { title: t('Untitled.docx'), data: blank }
     default:
-      return { title: t('文件'), data: blank }
+      return { title: t('File'), data: blank }
   }
 }
 
@@ -774,18 +774,18 @@ export function useCanvasPointer({
             }
             onToast?.(
               g.kind === 'directory'
-                ? t('已建一枚目录节点：右键卡片 →「设置路径」声明一条真实路径，之后 agent 可以读写它下面的所有文件')
+                ? t('Created a directory node: right-click the card → "Set path" to declare a real path; agents can then access all files under it')
                 : g.kind === 'group'
-                  ? t('已建一张归纳卡：把非归纳节点拖进来，它只做视觉收纳')
+                  ? t('Created a group card: drag non-group nodes in for visual grouping only')
                   : g.kind === 'file'
                     ? g.preset === 'openbook'
-                      ? t('已创建开卷试卷「{0}」：打开它让 AI 从资料里出填空题', r.title || '')
+                      ? t('Open-book paper "{0}" created: open it and let the AI write fill-in questions from your materials', r.title || '')
                       : g.preset === 'exam'
-                        ? t('已创建试卷文件「{0}」：点卡片上的「生成试卷」让 AI 出题', r.title || '')
-                        : t('已创建文件「{0}」', r.title || '')
+                        ? t('Created exam file "{0}": click "Generate exam" on the card to have AI write questions', r.title || '')
+                        : t('Created file "{0}"', r.title || '')
                     : g.kind === 'exam'
-                      ? t('已放一份空试卷：点卡片上的「生成试卷」让 AI 出题')
-                      : t('已建文档「{0}」：点标题打开写正文', r.title || ''),
+                      ? t('Placed an empty exam: click "Generate exam" on the card to have AI write questions')
+                      : t('Created doc "{0}": click its title to open and write', r.title || ''),
             )
           }
 
@@ -796,8 +796,8 @@ export function useCanvasPointer({
                 else finish(r)
               })
               .catch((err: unknown) => {
-                console.error('创建文件失败', err)
-                onToast?.(t('创建文件失败'))
+                console.error('Failed to create file', err)
+                onToast?.(t('Failed to create file'))
               })
             return
           }

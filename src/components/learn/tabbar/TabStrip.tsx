@@ -94,7 +94,7 @@ export function TabItem({
       ? `${(tab.ref as any).termId || "1"}: ${termMeta.currentCommand}`
       : (termMeta?.title ?? realTitle)
   const title = struct
-    ? t('结构')
+    ? t('Structure')
     : tab.ref.kind === 'terminal'
       ? termTitle
       : ((tab.ref.kind === 'web' ? wmeta?.title : undefined) ?? realTitle)
@@ -121,22 +121,22 @@ export function TabItem({
   const relationTooltip =
     activeTab && relation.kind === 'parent'
       ? relation.depth === 1
-        ? t('（父节点文档，属于「{0}」）', activeTabTitle)
+        ? t('(Parent doc, belongs to "{0}")', activeTabTitle)
         : relation.depth === 2
-          ? t('（祖父节点文档，属于「{0}」）', activeTabTitle)
+          ? t('(Grandparent doc, belongs to "{0}")', activeTabTitle)
           : relation.depth === 3
-            ? t('（曾祖节点文档，属于「{0}」）', activeTabTitle)
-            : t('（上位第 {0} 级节点文档，属于「{1}」）', relation.depth, activeTabTitle)
+            ? t('(Great-grandparent doc, belongs to "{0}")', activeTabTitle)
+            : t('(Ancestor level {0} doc, belongs to "{1}")', relation.depth, activeTabTitle)
       : activeTab && relation.kind === 'child'
         ? relation.depth === 1
-          ? t('（子节点文档，属于「{0}」）', activeTabTitle)
+          ? t('(Child doc, belongs to "{0}")', activeTabTitle)
           : relation.depth === 2
-            ? t('（孙节点文档，属于「{0}」）', activeTabTitle)
+            ? t('(Grandchild doc, belongs to "{0}")', activeTabTitle)
             : relation.depth === 3
-              ? t('（曾孙节点文档，属于「{0}」）', activeTabTitle)
-              : t('（下位第 {0} 级节点文档，属于「{1}」）', relation.depth, activeTabTitle)
+              ? t('(Great-grandchild doc, belongs to "{0}")', activeTabTitle)
+              : t('(Descendant level {0} doc, belongs to "{1}")', relation.depth, activeTabTitle)
         : activeTab && relation.kind === 'same-node'
-          ? t('（同属节点「{0}」）', activeTabTitle)
+          ? t('(Also belongs to node "{0}")', activeTabTitle)
           : ''
 
   const cls =
@@ -168,12 +168,12 @@ export function TabItem({
       {...(leaving ? { inert: true } : { tabIndex: 0 })}
       title={
         (struct ? realTitle : trail ? trail + ' · ' + title : title) +
-        (isPinned ? t('（已固定）') : '') +
+        (isPinned ? t('(pinned)') : '') +
         relationTooltip +
-        (blank ? t('（空白页签：还没有打开任何文档）') : '') +
-        (tab.ref.kind === 'web' && tab.ref.owner === 'agent' ? t('（智能体浏览器页签）') : '') +
-        (tab.activity ? t('（预览页签：双击或在文档里操作后转为普通页签）') : '') +
-        (dirty ? t('（有未保存的改动，Ctrl+S 保存）') : '')
+        (blank ? t(' (blank tab: nothing opened yet)') : '') +
+        (tab.ref.kind === 'web' && tab.ref.owner === 'agent' ? t('(agent browser tab)') : '') +
+        (tab.activity ? t('(preview tab: double-click or interact to make it a regular tab)') : '') +
+        (dirty ? t(' (unsaved changes, Ctrl+S to save)') : '')
       }
       onClick={(e) => {
         if (justDragged.current) return
@@ -204,12 +204,12 @@ export function TabItem({
           className="flex h-4 w-4 shrink-0 items-center justify-center text-amber-500/80 dark:text-amber-400/80"
           title={
             relation.depth === 1
-              ? t('父级知识点文档')
+              ? t('Parent knowledge document')
               : relation.depth === 2
-                ? t('祖父级知识点文档')
+                ? t('Grandparent knowledge document')
                 : relation.depth === 3
-                  ? t('曾祖级知识点文档')
-                  : t('上位第 {0} 级祖先文档', relation.depth)
+                  ? t('Great-grandparent knowledge document')
+                  : t('Ancestor document, level {0} up', relation.depth)
           }
         >
           <StackedChevron
@@ -223,12 +223,12 @@ export function TabItem({
           className="flex h-4 w-4 shrink-0 items-center justify-center text-emerald-500/80 dark:text-emerald-400/80"
           title={
             relation.depth === 1
-              ? t('下级子知识点文档')
+              ? t('Child knowledge document')
               : relation.depth === 2
-                ? t('孙级知识点文档')
+                ? t('Grandchild knowledge document')
                 : relation.depth === 3
-                  ? t('曾孙级知识点文档')
-                  : t('下位第 {0} 级子孙文档', relation.depth)
+                  ? t('Great-grandchild knowledge document')
+                  : t('Descendant document, level {0} down', relation.depth)
           }
         >
           <StackedChevron
@@ -254,7 +254,7 @@ export function TabItem({
         {isPinned && !alwaysPinned && !dirty && (
           <span
             aria-hidden="true"
-            title={t('已固定')}
+            title={t('Pinned')}
             className="pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 text-seal/80 transition-opacity group-hover:opacity-0"
           >
             <Pin size={11} className="rotate-45" />
@@ -263,7 +263,7 @@ export function TabItem({
         {closable && (
           <button
             type="button"
-            title={t('关闭')}
+            title={t('Close')}
             onPointerDown={(e) => e.stopPropagation()}
             onClick={(e) => {
               e.stopPropagation()
@@ -440,13 +440,13 @@ export function TabStrip({
         {!tabs.length && (
           <div className="flex items-center gap-1.5 px-3 text-[11.5px] text-ink-faint select-none">
             <BookOpen size={12} className="opacity-50" />
-            <span>{t('暂无打开的页签')}</span>
+            <span>{t('No open tabs')}</span>
           </div>
         )}
         {onNewTab && !hasBlankTab && (
           <button
             type="button"
-            title={t('新页签')}
+            title={t('New Tab')}
             onClick={onNewTab}
             className="group/newtab flex h-full w-8 shrink-0 items-center justify-center rounded-md text-ink-faint transition moji-press hover:bg-line/50 hover:text-seal"
           >

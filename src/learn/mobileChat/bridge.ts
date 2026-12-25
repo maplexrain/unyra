@@ -33,7 +33,7 @@ let detach: (() => void) | null = null
 
 function errorText(err: unknown): string {
   if (err instanceof Error && err.message) return err.message
-  return typeof err === 'string' ? err : t('电脑端处理移动端请求失败')
+  return typeof err === 'string' ? err : t('Desktop failed to handle the mobile request')
 }
 
 function chatIdFromParams(params: unknown): string {
@@ -59,13 +59,13 @@ const IMAGE_REL_PATTERN = /\.(png|jpe?g|webp|gif|bmp|avif)$/i
 function assertSafeImageRel(rel: string): string {
   const clean = rel.trim()
   if (!clean || clean.length > 400 || clean.startsWith('/') || clean.includes('\\')) {
-    throw new Error(t('图片路径无效'))
+    throw new Error(t('Invalid image path'))
   }
   const segments = clean.split('/')
   if (segments.some((seg) => seg === '..' || seg === '.' || seg === '')) {
-    throw new Error(t('图片路径无效'))
+    throw new Error(t('Invalid image path'))
   }
-  if (!IMAGE_REL_PATTERN.test(clean)) throw new Error(t('不支持的图片格式'))
+  if (!IMAGE_REL_PATTERN.test(clean)) throw new Error(t('Unsupported image format'))
   return clean
 }
 
@@ -83,9 +83,9 @@ async function handleRequest(req: LinkChatRequest): Promise<unknown> {
 
   if (req.method === 'getMessages') {
     const store = liveLearnStore()
-    if (!store) throw new Error(t('电脑端学习数据尚未加载'))
+    if (!store) throw new Error(t('Desktop learning data is not loaded yet'))
     const chatId = chatIdFromParams(req.params)
-    if (!chatId) throw new Error(t('缺少会话标识'))
+    if (!chatId) throw new Error(t('Missing chat identifier'))
     const sinceRaw = paramField(req.params, 'since')
     const since = typeof sinceRaw === 'number' && Number.isFinite(sinceRaw) && sinceRaw > 0 ? sinceRaw : undefined
     const beforeRaw = paramField(req.params, 'beforeId')
@@ -110,7 +110,7 @@ async function handleRequest(req: LinkChatRequest): Promise<unknown> {
     }
     const chatId = typeof p.chatId === 'string' ? p.chatId : ''
     const text = typeof p.text === 'string' ? p.text : ''
-    if (!chatId) throw new Error(t('缺少会话标识'))
+    if (!chatId) throw new Error(t('Missing chat identifier'))
     const outcome = await sendMobileMessage({
       chatId,
       text,
@@ -118,7 +118,7 @@ async function handleRequest(req: LinkChatRequest): Promise<unknown> {
       ...(typeof p.goalId === 'string' ? { goalId: p.goalId } : {}),
       ...(p.uploads !== undefined ? { uploads: p.uploads } : {}),
     })
-    if (!outcome.ok) throw new Error(outcome.error || t('消息发送失败'))
+    if (!outcome.ok) throw new Error(outcome.error || t('Failed to send message'))
     const response: LinkChatSendResponse = { ok: true, chatId, ts: outcome.ts ?? Date.now() }
     return response
   }
@@ -126,22 +126,22 @@ async function handleRequest(req: LinkChatRequest): Promise<unknown> {
   if (req.method === 'answerAsk') {
     const askId = stringField(req.params, 'askId')
     const answers = paramField(req.params, 'answers')
-    if (!askId || !Array.isArray(answers)) throw new Error(t('确认表单参数无效'))
-    if (!submitMobileAsk(askId, answers)) throw new Error(t('这个确认卡片已失效或已在电脑端处理'))
+    if (!askId || !Array.isArray(answers)) throw new Error(t('Invalid confirmation form data'))
+    if (!submitMobileAsk(askId, answers)) throw new Error(t('This confirmation card expired or was already handled on the desktop'))
     return { ok: true }
   }
 
   if (req.method === 'cancelAsk') {
     const askId = stringField(req.params, 'askId')
-    if (!askId) throw new Error(t('确认表单参数无效'))
-    if (!cancelMobileAsk(askId)) throw new Error(t('这个确认卡片已失效或已在电脑端处理'))
+    if (!askId) throw new Error(t('Invalid confirmation form data'))
+    if (!cancelMobileAsk(askId)) throw new Error(t('This confirmation card expired or was already handled on the desktop'))
     return { ok: true }
   }
 
   if (req.method === 'getMedia') {
     const rel = assertSafeImageRel(stringField(req.params, 'rel'))
     const dataUrl = await readUserImage(rel)
-    if (!dataUrl) throw new Error(t('图片不存在或已失效'))
+    if (!dataUrl) throw new Error(t('Image is missing or no longer available'))
     return { ok: true, dataUrl }
   }
 
@@ -160,7 +160,7 @@ async function handleRequest(req: LinkChatRequest): Promise<unknown> {
     const p = (req.params ?? {}) as { goalId?: unknown; action?: unknown; title?: unknown }
     const action =
       p.action === 'create' || p.action === 'rename' || p.action === 'delete' ? p.action : null
-    if (!action) throw new Error(t('不支持的目标操作'))
+    if (!action) throw new Error(t('Unsupported goal action'))
     const input: GoalUpdateInput = {
       goalId: typeof p.goalId === 'string' ? p.goalId : '',
       action,
@@ -172,9 +172,9 @@ async function handleRequest(req: LinkChatRequest): Promise<unknown> {
       outcome = result
       return result.ok ? result.store : store
     })
-    if (!committed) throw new Error(t('电脑端学习数据尚未加载'))
+    if (!committed) throw new Error(t('Desktop learning data is not loaded yet'))
     const finalOutcome = outcome as ReturnType<typeof applyGoalUpdate> | null
-    if (!finalOutcome || !finalOutcome.ok) throw new Error(finalOutcome?.error || t('目标操作失败'))
+    if (!finalOutcome || !finalOutcome.ok) throw new Error(finalOutcome?.error || t('Goal action failed'))
     const latest = liveLearnStore() ?? finalOutcome.store
     const response: LinkGoalUpdateResponse = {
       ok: true,
@@ -187,10 +187,10 @@ async function handleRequest(req: LinkChatRequest): Promise<unknown> {
 
   if (req.method === 'listGlosses') {
     const store = liveLearnStore()
-    if (!store) throw new Error(t('电脑端学习数据尚未加载'))
+    if (!store) throw new Error(t('Desktop learning data is not loaded yet'))
     const goalId = stringField(req.params, 'goalId').trim()
-    if (!goalId) throw new Error(t('缺少目标标识'))
-    if (!(store.goals ?? []).some((goal) => goal.id === goalId)) throw new Error(t('电脑端找不到这个目标'))
+    if (!goalId) throw new Error(t('Missing goal identifier'))
+    if (!(store.goals ?? []).some((goal) => goal.id === goalId)) throw new Error(t('Desktop could not find this goal'))
     const response: LinkGlossListResponse = {
       ok: true,
       goalId,
@@ -202,15 +202,15 @@ async function handleRequest(req: LinkChatRequest): Promise<unknown> {
 
   if (req.method === 'listResources') {
     const store = liveLearnStore()
-    if (!store) throw new Error(t('电脑端学习数据尚未加载'))
+    if (!store) throw new Error(t('Desktop learning data is not loaded yet'))
     const goalId = stringField(req.params, 'goalId').trim()
-    if (!goalId) throw new Error(t('缺少目标标识'))
+    if (!goalId) throw new Error(t('Missing goal identifier'))
     const goal = (store.goals ?? []).find((item) => item.id === goalId)
-    if (!goal) throw new Error(t('电脑端找不到这个目标'))
+    if (!goal) throw new Error(t('Desktop could not find this goal'))
     const response: LinkResourceListResponse = {
       ok: true,
       goalId,
-      goalTitle: goal.title || t('未命名目标'),
+      goalTitle: goal.title || t('Untitled goal'),
       nodes: listMobileResources(store, goalId),
       desktopTime: Date.now(),
     }
@@ -219,17 +219,17 @@ async function handleRequest(req: LinkChatRequest): Promise<unknown> {
 
   if (req.method === 'readResource') {
     const store = liveLearnStore()
-    if (!store) throw new Error(t('电脑端学习数据尚未加载'))
+    if (!store) throw new Error(t('Desktop learning data is not loaded yet'))
     const goalId = stringField(req.params, 'goalId').trim()
     const nodeId = stringField(req.params, 'nodeId').trim()
-    if (!goalId) throw new Error(t('缺少目标标识'))
-    if (!nodeId) throw new Error(t('缺少资源标识'))
+    if (!goalId) throw new Error(t('Missing goal identifier'))
+    if (!nodeId) throw new Error(t('Missing resource identifier'))
     return readMobileResource(store, goalId, nodeId)
   }
 
   if (req.method === 'listProfiles') {
     const handlers = getMobileProfileHandlers()
-    if (!handlers) throw new Error(t('电脑端用户资料尚未就绪'))
+    if (!handlers) throw new Error(t('Desktop user profiles are not ready yet'))
     const data = await handlers.list()
     const response: LinkProfileListResponse = { ok: true, ...data }
     return response
@@ -237,9 +237,9 @@ async function handleRequest(req: LinkChatRequest): Promise<unknown> {
 
   if (req.method === 'updateProfile') {
     const handlers = getMobileProfileHandlers()
-    if (!handlers) throw new Error(t('电脑端用户资料尚未就绪'))
+    if (!handlers) throw new Error(t('Desktop user profiles are not ready yet'))
     const userId = stringField(req.params, 'userId')
-    if (!userId) throw new Error(t('缺少用户标识'))
+    if (!userId) throw new Error(t('Missing user identifier'))
     const patch = sanitizeProfilePatch(paramField(req.params, 'patch'))
     const result = await handlers.update(userId, patch)
     const response: LinkProfileUpdateResponse = { ok: true, ...result }
@@ -248,15 +248,15 @@ async function handleRequest(req: LinkChatRequest): Promise<unknown> {
 
   if (req.method === 'switchUser') {
     const handlers = getMobileProfileHandlers()
-    if (!handlers) throw new Error(t('电脑端用户资料尚未就绪'))
+    if (!handlers) throw new Error(t('Desktop user profiles are not ready yet'))
     const userId = stringField(req.params, 'userId')
-    if (!userId) throw new Error(t('缺少用户标识'))
+    if (!userId) throw new Error(t('Missing user identifier'))
     const activeUserId = await handlers.switchUser(userId)
     const response: LinkAccountSwitchResponse = { ok: true, activeUserId }
     return response
   }
 
-  throw new Error(t('未知的聊天请求类型'))
+  throw new Error(t('Unknown chat request type'))
 }
 
 export function installMobileChatBridge(): () => void {

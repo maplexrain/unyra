@@ -92,16 +92,16 @@ export interface AiCapabilities {
 
 /** Built-in DeepSeek TTS voices (official docs: only these two values are allowed) */
 export const DEEPSEEK_TTS_VOICES: Array<{ id: string; label: string }> = [
-  { id: 'stella', label: t('Stella（女声）') },
-  { id: 'tide', label: t('Tide（男声）') },
+  { id: 'stella', label: t('Stella (female)') },
+  { id: 'tide', label: t('Tide (male)') },
 ]
 
 /** STT recognition language (follows the old SenseVoice language list) */
 export const CAPS_STT_LANGUAGES = ['auto', 'zh', 'en', 'ja', 'ko', 'yue'] as const
 
 export const CAPS_OCR_PURPOSE_LABEL: Record<CapsOcrPurposeSetting, string> = {
-  text_recognition: t('快速识别（纯文字抽取，不可选区）'),
-  rich_layout_recognition: t('版面识别（带定位坐标，可选区复制）'),
+  text_recognition: t('Fast (plain text, no selection layer)'),
+  rich_layout_recognition: t('Layout-aware (positioned text, selectable & copyable)'),
 }
 
 /** Static fallback (most conservative form: non-Windows, no DeepSeek) */

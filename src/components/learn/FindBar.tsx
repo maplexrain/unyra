@@ -272,16 +272,16 @@ export default function FindBar({ boxRef, source, mode, onModeChange, focusTick,
           ref={inputRef}
           value={query}
           onChange={(e) => changeQuery(e.target.value)}
-          placeholder={source ? t('在源码里查找') : t('在文档里查找')}
+          placeholder={source ? t('Find in source') : t('Find in document')}
           spellCheck={false}
           className="min-w-0 flex-1 bg-transparent px-1 py-1 text-[12.5px] text-ink outline-none placeholder:text-ink-faint"
         />
         <span className="shrink-0 tabular-nums text-[11px] text-ink-faint">
-          {hits.total ? Math.min(index, hits.total - 1) + 1 + '/' + hits.total : query ? t('无匹配') : ''}
+          {hits.total ? Math.min(index, hits.total - 1) + 1 + '/' + hits.total : query ? t('No matches') : ''}
         </span>
         <button
           type="button"
-          title={t('上一个（Shift+Enter）')}
+          title={t('Previous (Shift+Enter)')}
           onClick={() => step(-1)}
           disabled={!hits.total}
           className="flex h-6 w-6 shrink-0 items-center justify-center rounded text-ink-soft transition hover:bg-line/60 hover:text-ink disabled:opacity-30"
@@ -290,7 +290,7 @@ export default function FindBar({ boxRef, source, mode, onModeChange, focusTick,
         </button>
         <button
           type="button"
-          title={t('下一个（Enter）')}
+          title={t('Next (Enter)')}
           onClick={() => step(1)}
           disabled={!hits.total}
           className="flex h-6 w-6 shrink-0 items-center justify-center rounded text-ink-soft transition hover:bg-line/60 hover:text-ink disabled:opacity-30"
@@ -299,7 +299,7 @@ export default function FindBar({ boxRef, source, mode, onModeChange, focusTick,
         </button>
         <button
           type="button"
-          title={caseSensitive ? t('区分大小写（已开）') : t('区分大小写')}
+          title={caseSensitive ? t('Match case (on)') : t('Match case')}
           aria-pressed={caseSensitive}
           onClick={() => {
             const next = !caseSensitive
@@ -316,7 +316,7 @@ export default function FindBar({ boxRef, source, mode, onModeChange, focusTick,
         </button>
         <button
           type="button"
-          title={canReplace ? t('替换（Ctrl+H）') : t('替换要在源码视图里用（预览是只读的）')}
+          title={canReplace ? t('Replace (Ctrl+H)') : t('Replace works in the source view only (preview is read-only)')}
           disabled={!canReplace}
           onClick={() => {
             onModeChange(mode === 'replace' ? 'find' : 'replace')
@@ -332,7 +332,7 @@ export default function FindBar({ boxRef, source, mode, onModeChange, focusTick,
         </button>
         <button
           type="button"
-          title={t('关闭（Esc）')}
+          title={t('Close (Esc)')}
           onClick={onClose}
           className="flex h-6 w-6 shrink-0 items-center justify-center rounded text-ink-soft transition hover:bg-line/60 hover:text-ink"
         >
@@ -346,27 +346,27 @@ export default function FindBar({ boxRef, source, mode, onModeChange, focusTick,
           <input
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
-            placeholder={t('替换为')}
+            placeholder={t('Replace with')}
             spellCheck={false}
             className="min-w-0 flex-1 bg-transparent px-1 py-1 text-[12.5px] text-ink outline-none placeholder:text-ink-faint"
           />
           <button
             type="button"
-            title={t('替换这一处（Alt+Enter）')}
+            title={t('Replace this one (Alt+Enter)')}
             onClick={replaceOne}
             disabled={!hits.total}
             className="shrink-0 rounded-md px-2 py-1 text-[11.5px] text-ink-soft transition hover:bg-line/60 hover:text-ink disabled:opacity-30"
           >
-            {t('替换')}
+            {t('Replace')}
           </button>
           <button
             type="button"
-            title={t('全部替换（Ctrl+Enter）')}
+            title={t('Replace all (Ctrl+Enter)')}
             onClick={replaceAll}
             disabled={!hits.total}
             className="shrink-0 rounded-md bg-seal/10 px-2 py-1 text-[11.5px] text-seal-deep transition hover:bg-seal/20 disabled:opacity-30"
           >
-            {t('全部')}
+            {t('All')}
           </button>
         </div>
       )}

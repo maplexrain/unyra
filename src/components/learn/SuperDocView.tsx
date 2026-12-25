@@ -122,7 +122,7 @@ const BRIDGE = `<script>(function(){
     if (!p) return
     delete pending[d.id]
     if (d.ok) p.resolve(d.value)
-    else p.reject(new Error(d.error || '调用失败'))
+    else p.reject(new Error(d.error || 'Call failed'))
   })
   window.api = {
     method: {
@@ -136,7 +136,7 @@ const BRIDGE = `<script>(function(){
       },
     },
   }
-  // moji:super 链接：捕获阶段拦下（文档自己的脚本没机会吃掉它），转回宿主开页签
+  // moji:super links: intercepted in the capture phase (the document's own script never gets a chance to consume it); hand back to the host to open the tab
   document.addEventListener(
     'click',
     function (ev) {
@@ -266,7 +266,7 @@ export default function SuperDocView({
   const selectionScript = useMemo(
     () =>
       buildSelectionWatcherScript(
-        { understand: t('了解'), note: t('注解'), mark: t('标记'), markMarked: t('取消标记') },
+        { understand: t('Explain'), note: t('Annotate'), mark: t('Highlight'), markMarked: t('Remove highlight') },
         { dark: isDarkTheme((document.documentElement.dataset.theme ?? 'light') as ThemeMode), hostMenu: true },
       ) + OPEN_BOOK_FRAME_SCRIPT,
     [],
@@ -428,7 +428,7 @@ export default function SuperDocView({
       const name = typeof d.name === 'string' ? d.name : ''
       const args = Array.isArray(d.args) ? d.args : []
       if (!name) {
-        reply(false, null, 'api.method.call 的第一个参数要是函数名')
+        reply(false, null, 'The first argument of api.method.call must be a function name')
         return
       }
       Promise.resolve()
@@ -455,7 +455,7 @@ export default function SuperDocView({
     <div className="h-full min-h-0 flex-1 overflow-hidden bg-card">
       <iframe
         ref={iframeRef}
-        title={t('超级文档')}
+        title={t('Super document')}
         sandbox="allow-scripts"
         srcDoc={srcDoc}
         className="h-full w-full border-0 bg-card"

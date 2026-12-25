@@ -117,17 +117,17 @@ function kvFileOf(id: unknown): string | null {
 
 function normalizeKey(raw: unknown): string {
   const key = typeof raw === 'string' ? raw.trim() : ''
-  if (!key) throw new Error(t('KV 键不能为空'))
-  if (key.length > MAX_KEY_LENGTH) throw new Error(t('KV 键太长（最多 {0} 个字符）', MAX_KEY_LENGTH))
+  if (!key) throw new Error(t('KV key cannot be empty'))
+  if (key.length > MAX_KEY_LENGTH) throw new Error(t('KV key is too long (max {0} characters)', MAX_KEY_LENGTH))
   if (key === '__proto__' || key === 'constructor' || key === 'prototype') {
-    throw new Error(t('KV 键名不合法：{0}', key))
+    throw new Error(t('Invalid KV key: {0}', key))
   }
   return key
 }
 
 async function readKv(id: unknown): Promise<Record<string, unknown>> {
   const file = kvFileOf(id)
-  if (!file) throw new Error(t('插件 id 不合法'))
+  if (!file) throw new Error(t('Invalid plugin id'))
   let text = ''
   try {
     text = await fsp.readFile(file, 'utf-8')
@@ -141,20 +141,20 @@ async function readKv(id: unknown): Promise<Record<string, unknown>> {
     if (err instanceof SyntaxError) {
       const salvaged = salvageJsonObject(text)
       if (salvaged) {
-        console.warn('[plugin:kv] 已从带尾部垃圾的 kv.json 恢复数据，等待下一次写入修复文件')
+        console.warn('[plugin:kv] Restored data from kv.json with trailing garbage; the file will be fixed on the next write')
         return salvaged
       }
     }
-    throw new Error(t('KV 文件损坏：{0}', errText(err)))
+    throw new Error(t('The KV file is corrupted: {0}', errText(err)))
   }
 }
 
 async function writeKv(id: unknown, values: Record<string, unknown>): Promise<void> {
   const file = kvFileOf(id)
-  if (!file) throw new Error(t('插件 id 不合法'))
+  if (!file) throw new Error(t('Invalid plugin id'))
   const text = JSON.stringify(values)
   if (Buffer.byteLength(text, 'utf-8') > MAX_KV_BYTES) {
-    throw new Error(t('KV 超过 {0} MB 上限，请改用 data.jsonl', Math.round(MAX_KV_BYTES / 1024 / 1024)))
+    throw new Error(t('KV exceeds the {0} MB limit; use data.jsonl instead', Math.round(MAX_KV_BYTES / 1024 / 1024)))
   }
   const temp = `${file}.${process.pid}.${randomUUID().slice(0, 8)}.tmp`
   try {
@@ -235,18 +235,18 @@ function httpHeaders(raw: unknown): Record<string, string> {
 
 async function pluginHttp(raw: unknown): Promise<PluginHttpResult> {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
-    return { ok: false, error: t('http.request 需要一个请求对象') }
+    return { ok: false, error: t('http.request expects a request object') }
   }
   const req = raw as PluginHttpRequest
   const target = typeof req.url === 'string' ? req.url.trim() : ''
   if (!/^https?:\/\//i.test(target)) {
-    return { ok: false, error: t('只支持 http(s) 地址') }
+    return { ok: false, error: t('Only http(s) URLs are supported') }
   }
   const method = (typeof req.method === 'string' ? req.method.trim().toUpperCase() : 'GET') as string
-  if (!METHODS.has(method)) return { ok: false, error: t('不支持的请求方法：{0}', method) }
+  if (!METHODS.has(method)) return { ok: false, error: t('Unsupported request method: {0}', method) }
   const body = typeof req.body === 'string' ? req.body : ''
   if (Buffer.byteLength(body, 'utf-8') > MAX_REQUEST_BODY) {
-    return { ok: false, error: t('请求体超过 {0} MB 上限', Math.round(MAX_REQUEST_BODY / 1024 / 1024)) }
+    return { ok: false, error: t('Request body exceeds the {0} MB limit', Math.round(MAX_REQUEST_BODY / 1024 / 1024)) }
   }
   const timeout =
     typeof req.timeoutMs === 'number' && Number.isFinite(req.timeoutMs)
@@ -272,7 +272,7 @@ async function pluginHttp(raw: unknown): Promise<PluginHttpResult> {
       ...(truncated ? { truncated: true } : {}),
     }
   } catch (err) {
-    if (ac.signal.aborted) return { ok: false, error: t('请求超时（{0} 秒）：{1}', Math.round(timeout / 1000), errText(err)) }
+    if (ac.signal.aborted) return { ok: false, error: t('Request timed out ({0} s): {1}', Math.round(timeout / 1000), errText(err)) }
     return { ok: false, error: errText(err) }
   } finally {
     clearTimeout(timer)
@@ -283,16 +283,16 @@ async function pluginHttp(raw: unknown): Promise<PluginHttpResult> {
 
 function filesRootOf(id: unknown): string {
   const dir = pluginDirOf(id)
-  if (!dir) throw new Error(t('插件 id 不合法'))
+  if (!dir) throw new Error(t('Invalid plugin id'))
   return path.join(dir, 'files')
 }
 
 /** Relative paths are allowed inside files/ only; empty string means the root directory */
 function cleanRelPath(raw: unknown): string {
   const rel = typeof raw === 'string' ? raw.replace(/\\/g, '/').trim() : ''
-  if (rel.startsWith('/') || /^[a-zA-Z]:/.test(rel)) throw new Error(t('文件路径必须是相对路径'))
+  if (rel.startsWith('/') || /^[a-zA-Z]:/.test(rel)) throw new Error(t('File paths must be relative'))
   const parts = rel.split('/').filter((part) => part && part !== '.')
-  if (parts.some((part) => part === '..')) throw new Error(t('文件路径不能越出插件目录'))
+  if (parts.some((part) => part === '..')) throw new Error(t('File paths cannot leave the plugin folder'))
   return parts.join('/')
 }
 
@@ -301,7 +301,7 @@ async function realInside(root: string, full: string): Promise<void> {
   try {
     const resolved = await fsp.realpath(full)
     if (resolved !== resolvedRoot && !resolved.startsWith(resolvedRoot + path.sep)) {
-      throw new Error(t('文件路径不能越出插件目录'))
+      throw new Error(t('File paths cannot leave the plugin folder'))
     }
   } catch (err) {
     if (typeof err === 'object' && err !== null && (err as NodeJS.ErrnoException).code === 'ENOENT') return
@@ -313,7 +313,7 @@ async function realInside(root: string, full: string): Promise<void> {
 async function ensureFilesRoot(root: string): Promise<void> {
   await fsp.mkdir(root, { recursive: true })
   const stat = await fsp.lstat(root)
-  if (stat.isSymbolicLink()) throw new Error(t('插件文件目录不能是符号链接'))
+  if (stat.isSymbolicLink()) throw new Error(t('The plugin folder cannot be a symlink'))
 }
 
 async function resolveFilesPath(
@@ -326,7 +326,7 @@ async function resolveFilesPath(
   if (createRoot) await ensureFilesRoot(root)
   const rel = cleanRelPath(raw)
   const full = path.resolve(root, rel)
-  if (full !== root && !full.startsWith(root + path.sep)) throw new Error(t('文件路径不能越出插件目录'))
+  if (full !== root && !full.startsWith(root + path.sep)) throw new Error(t('File paths cannot leave the plugin folder'))
   if (checkFinal) await realInside(root, full)
   return { root, full, rel }
 }
@@ -344,7 +344,7 @@ async function existingAncestorInside(root: string, target: string): Promise<voi
     try {
       const resolved = await fsp.realpath(probe)
       if (resolved !== resolvedRoot && !resolved.startsWith(resolvedRoot + path.sep)) {
-        throw new Error(t('文件路径不能越出插件目录'))
+        throw new Error(t('File paths cannot leave the plugin folder'))
       }
       return
     } catch (err) {
@@ -357,7 +357,7 @@ async function existingAncestorInside(root: string, target: string): Promise<voi
       throw err
     }
   }
-  throw new Error(t('文件路径不能越出插件目录'))
+  throw new Error(t('File paths cannot leave the plugin folder'))
 }
 
 async function dirBytes(root: string): Promise<number> {
@@ -406,8 +406,8 @@ async function filesRead(id: unknown, rel: unknown): Promise<PluginFilesTextResu
   try {
     const { full } = await resolveFilesPath(id, rel)
     const stat = await fsp.stat(full)
-    if (!stat.isFile()) throw new Error(t('这不是一个文件'))
-    if (stat.size > FILE_MAX_BYTES) throw new Error(t('文件超过 {0} MB 上限', Math.round(FILE_MAX_BYTES / 1024 / 1024)))
+    if (!stat.isFile()) throw new Error(t('Not a file'))
+    if (stat.size > FILE_MAX_BYTES) throw new Error(t('The file exceeds the {0} MB limit', Math.round(FILE_MAX_BYTES / 1024 / 1024)))
     return { ok: true, text: await fsp.readFile(full, 'utf-8') }
   } catch (err) {
     return { ok: false, error: errText(err) }
@@ -428,18 +428,18 @@ async function writeTextAtomic(target: string, text: string): Promise<void> {
 
 async function filesWrite(id: unknown, rel: unknown, text: unknown): Promise<{ ok: true } | { ok: false; error: string }> {
   try {
-    if (typeof text !== 'string') throw new Error(t('文件内容必须是字符串'))
+    if (typeof text !== 'string') throw new Error(t('File content must be a string'))
     const bytes = Buffer.byteLength(text, 'utf-8')
-    if (bytes > FILE_MAX_BYTES) throw new Error(t('文件超过 {0} MB 上限', Math.round(FILE_MAX_BYTES / 1024 / 1024)))
+    if (bytes > FILE_MAX_BYTES) throw new Error(t('The file exceeds the {0} MB limit', Math.round(FILE_MAX_BYTES / 1024 / 1024)))
     const { root, full, rel: pathRel } = await resolveFilesPath(id, rel)
-    if (!pathRel) throw new Error(t('不能写插件根目录'))
+    if (!pathRel) throw new Error(t('Cannot write to the plugin root'))
     const used = await dirBytes(root)
     let previous = 0
     try {
       previous = (await fsp.stat(full)).size
     } catch {}
     if (used - previous + bytes > FILES_MAX_BYTES) {
-      throw new Error(t('插件文件目录超过 {0} MB 上限', Math.round(FILES_MAX_BYTES / 1024 / 1024)))
+      throw new Error(t('The plugin files folder exceeds the {0} MB limit', Math.round(FILES_MAX_BYTES / 1024 / 1024)))
     }
     await existingAncestorInside(root, path.dirname(full))
     await fsp.mkdir(path.dirname(full), { recursive: true })
@@ -473,7 +473,7 @@ async function filesRemove(
     // The final target may be "a symlink pointing outside the disk": it itself still lies inside files/,
     // deleting the link is allowed; realpath target validation applies only when recursively deleting a real directory.
     const { root, full, rel: pathRel } = await resolveFilesPath(id, rel, true, false)
-    if (!pathRel) throw new Error(t('不能删除插件根目录'))
+    if (!pathRel) throw new Error(t('Cannot delete the plugin root'))
     await existingAncestorInside(root, path.dirname(full))
     const stat = await fsp.lstat(full)
     if (stat.isSymbolicLink()) await fsp.unlink(full)
@@ -514,7 +514,7 @@ function handlesOf(pluginId: string): HandleRecord[] {
 async function filesPick(id: unknown, raw: unknown): Promise<PluginFilesPickResult> {
   try {
     const pluginId = typeof id === 'string' ? id : ''
-    if (!pluginDirOf(pluginId)) throw new Error(t('插件 id 不合法'))
+    if (!pluginDirOf(pluginId)) throw new Error(t('Invalid plugin id'))
     const opts = (raw && typeof raw === 'object' ? raw : {}) as PluginFilePickerOptions
     const mode = opts.mode === 'save' ? 'save' : 'open'
     const filters = Array.isArray(opts.filters)
@@ -537,7 +537,7 @@ async function filesPick(id: unknown, raw: unknown): Promise<PluginFilesPickResu
           })
       if (result.canceled || !result.filePath) return { ok: true, handles: [] }
       pruneHandles()
-      if (handlesOf(pluginId).length >= MAX_HANDLES_PER_PLUGIN) throw new Error(t('未释放的文件句柄太多，请先 release()'))
+      if (handlesOf(pluginId).length >= MAX_HANDLES_PER_PLUGIN) throw new Error(t('Too many unreleased file handles; call release() first'))
       const token = randomUUID()
       const name = path.basename(result.filePath)
       handles.set(token, { pluginId, path: result.filePath, name, mode, at: Date.now() })
@@ -577,7 +577,7 @@ function handleOf(pluginId: unknown, token: unknown): HandleRecord {
   const id = typeof pluginId === 'string' ? pluginId : ''
   const key = typeof token === 'string' ? token : ''
   const record = handles.get(key)
-  if (!record || record.pluginId !== id) throw new Error(t('文件句柄无效或已过期'))
+  if (!record || record.pluginId !== id) throw new Error(t('The file handle is invalid or expired'))
   return record
 }
 
@@ -585,8 +585,8 @@ async function filesHandleRead(id: unknown, token: unknown): Promise<PluginFiles
   try {
     const record = handleOf(id, token)
     const stat = await fsp.stat(record.path)
-    if (!stat.isFile()) throw new Error(t('这不是一个文件'))
-    if (stat.size > FILE_MAX_BYTES) throw new Error(t('文件超过 {0} MB 上限', Math.round(FILE_MAX_BYTES / 1024 / 1024)))
+    if (!stat.isFile()) throw new Error(t('Not a file'))
+    if (stat.size > FILE_MAX_BYTES) throw new Error(t('The file exceeds the {0} MB limit', Math.round(FILE_MAX_BYTES / 1024 / 1024)))
     return { ok: true, text: await fsp.readFile(record.path, 'utf-8') }
   } catch (err) {
     return { ok: false, error: errText(err) }
@@ -599,9 +599,9 @@ async function filesHandleWrite(
   text: unknown,
 ): Promise<{ ok: true } | { ok: false; error: string }> {
   try {
-    if (typeof text !== 'string') throw new Error(t('文件内容必须是字符串'))
+    if (typeof text !== 'string') throw new Error(t('File content must be a string'))
     if (Buffer.byteLength(text, 'utf-8') > FILE_MAX_BYTES) {
-      throw new Error(t('文件超过 {0} MB 上限', Math.round(FILE_MAX_BYTES / 1024 / 1024)))
+      throw new Error(t('The file exceeds the {0} MB limit', Math.round(FILE_MAX_BYTES / 1024 / 1024)))
     }
     const record = handleOf(id, token)
     await writeTextAtomic(record.path, text)
@@ -630,7 +630,7 @@ function filesHandleRelease(id: unknown, token: unknown): { ok: true } {
 
 function clipboardWrite(text: unknown): { ok: true } | { ok: false; error: string } {
   try {
-    if (typeof text !== 'string') throw new Error(t('剪贴板内容必须是字符串'))
+    if (typeof text !== 'string') throw new Error(t('Clipboard content must be a string'))
     clipboard.writeText(text)
     return { ok: true }
   } catch (err) {

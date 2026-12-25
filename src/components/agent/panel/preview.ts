@@ -26,8 +26,8 @@ export function messagePreview(m: ConversationMessage): string {
     .replace(/\s+/g, ' ')
     .trim()
   const short = text.length > 70 ? text.slice(0, 70) + '…' : text
-  if (m.images?.length) return short ? short + t('［图］') : t('［图片］')
-  return short || t('（空消息）')
+  if (m.images?.length) return short ? short + t('[image]') : t('[image]')
+  return short || t('(empty message)')
 }
 
 /**

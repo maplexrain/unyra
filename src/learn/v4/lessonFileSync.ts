@@ -15,7 +15,7 @@ import { parseLessonXml } from '../classroom/xml'
 import { updateNodeInStore } from './storeOps'
 import { renameFileNodeInStore } from './fileRename'
 
-const PLACEHOLDER_TITLE = /^(未命名(课堂|文件)?|新课堂|新建课堂|new classroom|untitled(\s|$))/i
+const PLACEHOLDER_TITLE = /^(untitled(\s|$)|new classroom)/i
 
 function lessonFileNode(store: LearnStore, nodeId: string): NodeRecord<'file'> | null {
   const node = store.nodes[nodeId]
@@ -46,23 +46,23 @@ export async function syncLessonFileNode(
   nodeId: string,
 ): Promise<LessonFileSyncResult> {
   const node = lessonFileNode(store, nodeId)
-  if (!node) return { ok: false, error: '这个节点不是课堂文件' }
+  if (!node) return { ok: false, error: 'This node is not a classroom file' }
   const ref = resolveFileUrlRef(node.data.url, { goalId: node.goalId })
-  if (!ref) return { ok: false, error: '课堂路径解析不出来；请重新选择文件' }
+  if (!ref) return { ok: false, error: 'The classroom path could not be resolved; please re-select the file' }
   const absPath = ref.kind === 'absolute' ? ref.path : userAbsPath(ref.path)
-  if (!absPath) return { ok: false, error: '找不到课堂文件在磁盘上的位置' }
+  if (!absPath) return { ok: false, error: 'The classroom file could not be located on disk' }
 
   const read = await readLocalFile(absPath)
-  if (!read.ok) return { ok: false, error: read.error || '读取课堂文件失败' }
+  if (!read.ok) return { ok: false, error: read.error || 'Failed to read the classroom file' }
   const parsed = parseLessonXml(read.content)
-  if (!parsed.ok) return { ok: false, error: `课堂 XML 解析失败：${parsed.error}` }
+  if (!parsed.ok) return { ok: false, error: `Classroom XML parse failed: ${parsed.error}` }
 
   const scenes = parsed.course.scenes.length
   const empty = scenes === 0
   const xmlTitle = parsed.course.title?.trim()
   const shouldRename =
     Boolean(xmlTitle) &&
-    !/^(课堂|未命名课堂|新课堂|classroom|new classroom)$/i.test(xmlTitle) &&
+    !/^(classroom|new classroom)$/i.test(xmlTitle) &&
     PLACEHOLDER_TITLE.test(node.title.trim()) &&
     xmlTitle !== node.title.trim()
   const metaOutdated =
@@ -93,7 +93,7 @@ export async function syncLessonFileNode(
       if (r.warnings?.length) warnings.push(...r.warnings)
     } else {
       // A rename failure must not be counted as "synced": the node still points at the old name, so the next open fails to find the path
-      warnings.push(`课堂内容已写入，但改名没成功：${r.error}`)
+      warnings.push(`Classroom content was written, but renaming failed: ${r.error}`)
     }
   }
   const afterUrl = (nextStore.nodes[node.id] as NodeRecord<'file'> | undefined)?.data.url

@@ -61,11 +61,11 @@ function subtitleOf(node: NodeRecord): string {
     case 'doc': {
       const data = node.data as DocData
       const chars = String(data.teaching ?? '').replace(/\s+/g, '').length
-      return chars ? t('教学文档 · {0} 字', chars) : t('教学文档')
+      return chars ? t('Study document · {0} chars', chars) : t('Study document')
     }
     case 'file': {
       const ext = extOf(String((node.data as FileData).url ?? '')).toUpperCase()
-      return ext ? t('文档 · {0}', ext) : t('文档')
+      return ext ? t('Document · {0}', ext) : t('Doc')
     }
     case 'web': {
       const url = String((node.data as WebData).url ?? '')
@@ -77,27 +77,27 @@ function subtitleOf(node: NodeRecord): string {
     }
     case 'video': {
       const title = String((node.data as VideoData).input ?? '').trim()
-      return title ? title.slice(0, 80) : t('视频')
+      return title ? title.slice(0, 80) : t('Video')
     }
     case 'exam': {
       const data = node.data as ExamData
       const count = Array.isArray(data.questions) ? data.questions.length : 0
-      return t('试卷 · {0} 题', count)
+      return t('Exam · {0} questions', count)
     }
     case 'classroom': {
       const course = (node.data as ClassroomData).course
       const scenes = Array.isArray(course?.scenes) ? course.scenes.length : 0
-      return t('课堂 · {0} 幕', scenes)
+      return t('Classroom · {0} scenes', scenes)
     }
     case 'directory':
-      return t('目录')
+      return t('Folder')
     case 'group': {
       const data = node.data as GroupData
       const count = Array.isArray(data.memberIds) ? data.memberIds.length : 0
-      return t('归纳 · {0} 项', count)
+      return t('Summary · {0} items', count)
     }
     case 'superdoc':
-      return t('交互文档')
+      return t('Interactive document')
     default:
       return ''
   }
@@ -113,7 +113,7 @@ export function listMobileResources(store: LearnStore, goalId: string): LinkReso
       id: node.id,
       parentId: parent ? parent.id : null,
       kind: node.kind,
-      title: node.title || t('未命名'),
+      title: node.title || t('Untitled'),
       updatedAt: Number(node.updatedAt ?? node.createdAt ?? 0),
       childCount: children.length,
     }
@@ -156,13 +156,13 @@ function dataUrlToBytes(dataUrl: string): Uint8Array | null {
 
 function fileRelPath(store: LearnStore, goalId: string, node: NodeRecord): string {
   const dir = goalFilesDir(store, goalId)
-  if (!dir) throw new Error(t('电脑端找不到这个目标'))
+  if (!dir) throw new Error(t('Desktop could not find this goal'))
   const url = String((node.data as FileData).url ?? '').trim().replace(/\\/g, '/')
   const match = /(?:^|\/)@?files\/(.+)$/.exec(url)
-  if (!match) throw new Error(t('这个文件不在目标文件目录里，暂时无法在移动端打开'))
+  if (!match) throw new Error(t('This file is outside the goal folder and cannot be opened on mobile yet'))
   const name = match[1]!.split('/').pop() ?? ''
   if (!name || name === '.' || name === '..' || name.includes('\u0000')) {
-    throw new Error(t('文件路径无效'))
+    throw new Error(t('Invalid file path'))
   }
   return `${dir}/${name}`
 }
@@ -179,42 +179,42 @@ export async function readMobileResource(
   nodeId: string,
 ): Promise<LinkResourceContentResponse> {
   const node = getNodesByGoal(store, goalId).find((item) => item.id === nodeId)
-  if (!node) throw new Error(t('电脑端找不到这个资源'))
+  if (!node) throw new Error(t('Desktop could not find this resource'))
 
   if (node.kind === 'doc') {
     const body = truncate(String((node.data as DocData).teaching ?? ''))
     return {
       ok: true,
       nodeId: node.id,
-      title: node.title || t('未命名'),
+      title: node.title || t('Untitled'),
       format: 'markdown',
       ...body,
       desktopTime: Date.now(),
     }
   }
 
-  if (node.kind !== 'file') throw new Error(t('这个资源暂时不支持在移动端浏览'))
+  if (node.kind !== 'file') throw new Error(t('This resource cannot be browsed on mobile yet'))
 
   const rel = fileRelPath(store, goalId, node)
   const url = String((node.data as FileData).url ?? '')
   const ext = extOf(url)
   const format = FORMAT_BY_EXT[ext]
-  if (!format) throw new Error(t('这个文件类型暂时不支持在移动端浏览'))
+  if (!format) throw new Error(t('This file type cannot be browsed on mobile yet'))
 
-  const title = node.title || fileBaseName(url) || t('未命名')
+  const title = node.title || fileBaseName(url) || t('Untitled')
   if (format === 'docx') {
     const dataUrl = await readUserBinary(rel)
-    if (!dataUrl) throw new Error(t('文件不存在或已被移动'))
+    if (!dataUrl) throw new Error(t('The file is missing or was moved'))
     const bytes = dataUrlToBytes(dataUrl)
-    if (!bytes || !bytes.length) throw new Error(t('这个文件读取失败'))
-    if (bytes.length > MAX_DOCX_BYTES) throw new Error(t('文件太大，请在电脑端打开'))
+    if (!bytes || !bytes.length) throw new Error(t('Failed to read this file'))
+    if (bytes.length > MAX_DOCX_BYTES) throw new Error(t('The file is too large — open it on the desktop'))
     const markdown = await docxToMarkdown(bytes)
-    const body = truncate(markdown.trim() || t('这个文档没有可提取的正文'))
+    const body = truncate(markdown.trim() || t('No extractable text in this document'))
     return { ok: true, nodeId: node.id, title, format, ...body, desktopTime: Date.now() }
   }
 
   const text = await readUserText(rel)
-  if (text === null) throw new Error(t('文件不存在或已被移动'))
+  if (text === null) throw new Error(t('The file is missing or was moved'))
   const body = truncate(text)
   return { ok: true, nodeId: node.id, title, format, ...body, desktopTime: Date.now() }
 }

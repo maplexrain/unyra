@@ -92,12 +92,12 @@ const CONSTRAINT_SETS: MediaStreamConstraints[] = [
 /** Mic name and parameters, written to logs and the UI: these lines are most useful when something breaks */
 export function describeTrack(stream: MediaStream): string {
   const track = stream.getAudioTracks()[0]
-  if (!track) return t('没有音轨')
+  if (!track) return t('No audio track')
   const s = track.getSettings ? track.getSettings() : {}
   const parts = [
-    track.label || t('未知设备'),
+    track.label || t('Unknown device'),
     s.sampleRate ? s.sampleRate + ' Hz' : '',
-    s.channelCount ? t('{0} 声道', s.channelCount) : '',
+    s.channelCount ? t('{0} channels', s.channelCount) : '',
   ]
   return parts.filter(Boolean).join(' · ')
 }
@@ -107,7 +107,7 @@ async function openStream(): Promise<MediaStream> {
   for (const constraints of CONSTRAINT_SETS) {
     try {
       const stream = await navigator.mediaDevices.getUserMedia(constraints)
-      console.info('[voice] 话筒已打开：', JSON.stringify(constraints.audio), describeTrack(stream))
+      console.info('[voice] Mic opened:', JSON.stringify(constraints.audio), describeTrack(stream))
       return stream
     } catch (err) {
       last = err
@@ -116,11 +116,11 @@ async function openStream(): Promise<MediaStream> {
   const name = last instanceof Error ? last.name : ''
   if (name === 'NotAllowedError') {
     throw new Error(
-      t('麦克风权限被拒绝了：请在系统设置里允许本应用使用麦克风（Windows：设置 → 隐私和安全性 → 麦克风）'),
+      t('Microphone permission denied: allow microphone access in system settings (Windows: Settings → Privacy & security → Microphone)'),
     )
   }
-  if (name === 'NotFoundError') throw new Error(t('没有找到可用的麦克风设备'))
-  throw new Error(t('打不开麦克风：{0}', last instanceof Error ? last.message : String(last)))
+  if (name === 'NotFoundError') throw new Error(t('No usable microphone device was found'))
+  throw new Error(t('Could not open the microphone: {0}', last instanceof Error ? last.message : String(last)))
 }
 
 /** One capture node: worklet or ScriptProcessor, same interface (the outside need not care which) */
@@ -147,7 +147,7 @@ async function attach(ctx: AudioContext, push: (pcm: Float32Array) => void): Pro
       return { kind: 'worklet', node, sink, stop: () => node.port.close() }
     } catch (err) {
       // addModule may be rejected under file://; not fatal, fall back to ScriptProcessor
-      console.warn('[voice] AudioWorklet 不可用，退回 ScriptProcessor：', err)
+      console.warn('[voice] AudioWorklet unavailable, falling back to ScriptProcessor:', err)
     }
   }
 
@@ -199,7 +199,7 @@ async function openGraph(
  */
 export async function startMic(): Promise<MicSession> {
   if (!navigator.mediaDevices?.getUserMedia) {
-    throw new Error(t('这个运行环境拿不到麦克风（navigator.mediaDevices 不可用）'))
+    throw new Error(t('The microphone is unavailable in this environment (navigator.mediaDevices is missing)'))
   }
 
   let stream = await openStream()
@@ -216,7 +216,7 @@ export async function startMic(): Promise<MicSession> {
     ctx = new AudioContext({ sampleRate: SAMPLE_RATE })
   } catch (err) {
     for (const track of stream.getTracks()) track.stop()
-    throw new Error(t('打不开麦克风：{0}', err instanceof Error ? err.message : String(err)))
+    throw new Error(t('Could not open the microphone: {0}', err instanceof Error ? err.message : String(err)))
   }
   // Electron does not block autoplay by default (autoplayPolicy = no-user-gesture-required), but other shells may:
   // in the suspended state process / onaudioprocess never fires once; the symptom is likewise 'not a single word'
@@ -233,7 +233,7 @@ export async function startMic(): Promise<MicSession> {
     for (const track of stream.getTracks()) track.stop()
     void ctx.close().catch(() => undefined)
     throw new Error(
-      t('音频子系统没有启动（AudioContext 处于 {0}）：换个输入设备或重启应用再试', state),
+      t('The audio subsystem did not start (AudioContext is {0}); try another input device or restart the app', state),
     )
   }
 
@@ -279,7 +279,7 @@ export async function startMic(): Promise<MicSession> {
    */
   const switchTimer = window.setTimeout(() => {
     if (stopped || total > 0) return
-    console.warn('[voice] 1.5 秒内没收到任何采样，换最简约束重开话筒')
+    console.warn('[voice] No samples in 1.5s; reopening mic with minimal constraints')
     void (async () => {
       const previous = { source, capture, stream }
       let nextStream: MediaStream | null = null
@@ -317,11 +317,11 @@ export async function startMic(): Promise<MicSession> {
         source = nextGraph.source
         capture = nextGraph.capture
         stream = opened
-        console.info('[voice] 已改用最简约束，设备：', describeTrack(opened))
+        console.info('[voice] Switched to minimal constraints, device:', describeTrack(opened))
       } catch (err) {
         // The new channel did not attach: the old one is still running, not a single line may be torn; only return the just-obtained stream
         if (nextStream) for (const track of nextStream.getTracks()) track.stop()
-        console.warn('[voice] 换约束重开失败：', err)
+        console.warn('[voice] Reopen with constraints failed:', err)
       }
     })()
   }, SILENCE_SWITCH_MS)

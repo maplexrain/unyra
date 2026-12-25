@@ -190,8 +190,8 @@ export const CardHeader = memo(function CardHeader({
             type="button"
             data-title-edit={card.uuid}
             className="topo-title-edit shrink-0"
-            title={t('编辑标题')}
-            aria-label={t('编辑标题')}
+            title={t('Edit title')}
+            aria-label={t('Edit title')}
             onPointerDown={(e) => e.stopPropagation()}
             onClick={beginEdit}
             onDoubleClick={(e) => e.stopPropagation()}

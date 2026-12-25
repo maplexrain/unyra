@@ -63,13 +63,13 @@ export function AgentContextMenu({
           type="button"
           role="menuitem"
           disabled
-          title={t('已置顶')}
+          title={t('Pinned')}
           className={ROW}
         >
           <span className={ICON}>
             <Pin size={13} className="text-ink-faint" />
           </span>
-          <span className="flex-1">{t('已置顶')}</span>
+          <span className="flex-1">{t('Pinned')}</span>
         </button>
       ) : isPinned ? (
         <button
@@ -84,7 +84,7 @@ export function AgentContextMenu({
           <span className={ICON}>
             <PinOff size={13} className="text-ink-soft" />
           </span>
-          <span className="flex-1">{t('取消置顶')}</span>
+          <span className="flex-1">{t('Unpin')}</span>
         </button>
       ) : (
         <button
@@ -99,7 +99,7 @@ export function AgentContextMenu({
           <span className={ICON}>
             <Pin size={13} className="text-seal" />
           </span>
-          <span className="flex-1">{t('置顶')}</span>
+          <span className="flex-1">{t('Pin')}</span>
         </button>
       )}
 
@@ -119,7 +119,7 @@ export function AgentContextMenu({
             <span className={ICON}>
               <Settings2 size={13} className="text-ink-soft" />
             </span>
-            <span className="flex-1">{t('打开设置')}</span>
+            <span className="flex-1">{t('Open settings')}</span>
           </button>
         </>
       )}
@@ -139,7 +139,7 @@ export function AgentContextMenu({
             <span className={ICON}>
               <Trash2 size={13} className="text-warn" />
             </span>
-            <span className="flex-1">{t('删除外部智能体')}</span>
+            <span className="flex-1">{t('Delete external agent')}</span>
           </button>
         </>
       )}

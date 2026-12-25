@@ -1,7 +1,8 @@
 /**
- * **Single-agent settings page**: a tab in the document area (tab kind = `agentProfile`, one
- * per agent); the body is wired by workspace/AgentProfileTab and rendered by GroupBody per tab
- * type.
+ * **Single-agent settings view**: embedded as the body of the settings message
+ * (panel/agentSettingsMessage) drawn in the active message list — one bubble among messages, with
+ * the agent's avatar and name on the row. The host owns the open state, this view only renders the
+ * controls for one agent.
  *
  * The tabs are split by "this Agent entity itself":
  * - Info: identity profile (read-only);
@@ -94,15 +95,15 @@ type TabKey =
   | 'schedule'
 
 const TABS: Array<{ key: TabKey; label: string; icon: typeof Info }> = [
-  { key: 'info', label: '信息', icon: Info },
-  { key: 'model', label: '模型', icon: Cpu },
-  { key: 'strategy', label: '策略', icon: SlidersHorizontal },
-  { key: 'memory', label: '记忆', icon: Brain },
+  { key: 'info', label: 'Info', icon: Info },
+  { key: 'model', label: 'Model', icon: Cpu },
+  { key: 'strategy', label: 'Strategy', icon: SlidersHorizontal },
+  { key: 'memory', label: 'Memory', icon: Brain },
   { key: 'api', label: 'Execute API', icon: Code2 },
   { key: 'mcp', label: 'MCP', icon: Plug },
-  { key: 'skill', label: '技能', icon: Sparkles },
-  { key: 'prompt', label: '提示词', icon: FileText },
-  { key: 'schedule', label: '定时启动', icon: CalendarClock },
+  { key: 'skill', label: 'Skill', icon: Sparkles },
+  { key: 'prompt', label: 'Prompts', icon: FileText },
+  { key: 'schedule', label: 'Scheduled starts', icon: CalendarClock },
 ]
 
 export function AgentSettingsView({
@@ -146,19 +147,19 @@ export function AgentSettingsView({
           imgClassName="h-[18px] w-[18px] rounded-md"
         />
         <span className="truncate text-[13px] font-semibold text-ink-strong">{t(entity.name)}</span>
-        <span className="shrink-0 text-[11px] text-ink-faint">· {t('智能体设置')}</span>
+        <span className="shrink-0 text-[11px] text-ink-faint">· {t('Agent settings')}</span>
         {/* One sentence separating the two settings: this page configures only this agent; cross-agent mechanisms live in the settings page's "global agents" */}
         <span className="min-w-0 flex-1 truncate text-[11px] text-ink-faint">
-          {t('只影响这位智能体的身份、模型与能力面；跨智能体的权限与提示词文件库在设置页')}
+          {t('Affects only this agent\'s identity, model, and capabilities; cross-agent permissions and the prompt file library are in Settings')}
         </span>
         <button
           type="button"
           onClick={onReset}
-          title={t('清除这位智能体的全部覆盖，回到默认')}
+          title={t('Clear all overrides for this agent and restore defaults')}
           className="ml-auto flex shrink-0 items-center gap-1 rounded-lg border border-line bg-card px-2.5 py-1 text-[11.5px] text-ink-soft transition hover:border-line-strong hover:text-ink"
         >
           <RotateCcw size={12} />
-          <span>{t('恢复默认')}</span>
+          <span>{t('Restore default')}</span>
         </button>
       </header>
 

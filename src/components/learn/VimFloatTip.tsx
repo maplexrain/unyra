@@ -35,7 +35,7 @@ export default function VimFloatTip({ enabled, onToggle, onOpenConfig }: Props) 
         <div className="flex items-center gap-1.5">
           <VimIcon size={16} className={enabled ? 'text-[#019833]' : 'text-ink-soft'} />
           <span className="text-[12px] font-semibold text-ink-strong tracking-wide">
-            {t('Vim 模式')}
+            {t('Vim mode')}
           </span>
         </div>
 
@@ -48,7 +48,7 @@ export default function VimFloatTip({ enabled, onToggle, onOpenConfig }: Props) 
           className={`relative inline-flex h-4 w-8 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${
             enabled ? 'bg-[#019833]' : 'bg-line-strong'
           }`}
-          title={enabled ? t('点击关闭 Vim 模式') : t('点击开启 Vim 模式')}
+          title={enabled ? t('Click to disable Vim mode') : t('Click to enable Vim mode')}
         >
           <span
             aria-hidden="true"
@@ -62,8 +62,8 @@ export default function VimFloatTip({ enabled, onToggle, onOpenConfig }: Props) 
       {/* Description copy */}
       <div className="py-2 text-[11px] leading-relaxed text-ink-faint">
         {enabled
-          ? t('已激活：支持 Normal、Insert、Visual 等全套按键')
-          : t('未激活：标准现代编辑器光标与按键')}
+          ? t('Active: full Normal, Insert, Visual, and more')
+          : t('Inactive: standard modern editor cursor and keys')}
       </div>
 
       {/* Auto-switch IME: English input passes straight through in normal mode (otherwise forgetting to switch the IME leaves j/k/dd swallowed by word composition) */}
@@ -74,7 +74,7 @@ export default function VimFloatTip({ enabled, onToggle, onOpenConfig }: Props) 
       >
         <span className="flex items-center gap-1.5">
           <Languages size={13} className={imeAuto ? 'text-seal' : 'text-ink-faint'} />
-          <span>{t('自动切换输入法')}</span>
+          <span>{t('Auto-switch input method')}</span>
         </span>
         <span className="font-mono text-[10px] text-ink-faint">{imeAuto ? 'ON' : 'OFF'}</span>
       </button>
@@ -87,7 +87,7 @@ export default function VimFloatTip({ enabled, onToggle, onOpenConfig }: Props) 
       >
         <span className="flex items-center gap-1.5">
           <BookOpen size={13} className="text-seal" />
-          <span>{t('命令大全')}</span>
+          <span>{t('Command reference')}</span>
         </span>
         <span className="font-mono text-[10px] text-ink-faint">:cheat</span>
       </button>
@@ -101,7 +101,7 @@ export default function VimFloatTip({ enabled, onToggle, onOpenConfig }: Props) 
       >
         <span className="flex items-center gap-1.5">
           <FileCode size={13} className="text-seal" />
-          <span>{t('配置 (.vimrc)')}</span>
+          <span>{t('Config (.vimrc)')}</span>
         </span>
         <span className="font-mono text-[10px] text-ink-faint">~/.vimrc</span>
       </button>

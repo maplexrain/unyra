@@ -91,14 +91,14 @@ export async function ensureFileNodeCopy(
 ): Promise<FileNodeCopyResult> {
   const url = canonicalFileUrl(node.data.url)
   const ref = resolveFileUrlRef(url, { goalId: node.goalId })
-  if (!ref) return { error: '这个文件节点的路径解析不出来；路径失效了，请重新设置' }
+  if (!ref) return { error: "This file node's path cannot be resolved; the path is stale, please re-set it" }
 
   // Legacy line / manually declared absolute file: open as-is, only confirm existence
   if (ref.kind === 'absolute') {
     try {
       const stat = await native().files.stat(ref.path)
       if (stat.ok && stat.exists !== false) return { store, absPath: ref.path }
-      return { error: '这个路径上的文件已经不在了；请重新设置文件路径' }
+      return { error: 'The file at this path no longer exists; please re-set the file path' }
     } catch {
       return { store, absPath: ref.path }
     }
@@ -124,19 +124,19 @@ export async function ensureFileNodeCopy(
 
   // An alias that is not `@files/…` gets only an existence check; it has no "heal copy from sourcePath" semantics
   if (fileName === null) {
-    return { error: '这个文件节点指向的文件已经不在了；请重新设置路径' }
+    return { error: 'The file this node points to no longer exists; please re-set the path' }
   }
 
   const dir = goalFilesDir(store, node.goalId)
-  if (!dir) return { error: '找不到这个文件节点所属的目标目录' }
+  if (!dir) return { error: 'Cannot find the goal directory this file node belongs to' }
 
   const sourcePath = node.data.sourcePath?.trim()
   if (!sourcePath) {
-    return { error: '这个文件节点的副本不在，也没有记录原文件路径；请从文件页签重新生成节点' }
+    return { error: 'The copy for this file node is missing, and the original file path was not recorded; regenerate the node from the file tab' }
   }
   const bytes = await readLocalFileBytes(sourcePath)
   if (!bytes.ok) {
-    return { error: bytes.error ?? '原文件读不到了，无法补回副本' }
+    return { error: bytes.error ?? 'The original file cannot be read; the copy cannot be healed' }
   }
   /*
    * Auto-healed copies uniformly land back in the flat `@files/{file name}` line: legacy
@@ -150,7 +150,7 @@ export async function ensureFileNodeCopy(
     data: bytes.bytes,
     mimeType: bytes.mime,
   })
-  if ('error' in uploaded) return { error: `补回副本失败：${uploaded.error}` }
+  if ('error' in uploaded) return { error: `Failed to restore the copy: ${uploaded.error}` }
 
   let nextStore = store
   if (uploaded.url !== node.data.url) {

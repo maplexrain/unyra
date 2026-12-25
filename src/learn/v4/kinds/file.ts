@@ -229,7 +229,7 @@ function toData(raw: unknown, prev: FileData | null): FileData {
 
 export const fileKindSpec: NodeKindSpec<'file'> = {
   kind: 'file',
-  label: '文件',
+  label: 'File',
 
   createData(input) {
     const src = isRecord(input) ? input : {}
@@ -346,8 +346,8 @@ export const fileKindSpec: NodeKindSpec<'file'> = {
         return {
           title: node.title,
           subtitle: count
-            ? `${t('{0} 题', count)}${attempts ? ` · ${t('作答 {0} 次', attempts)}` : ''}`
-            : t('还没有题'),
+            ? `${t('{0} questions', count)}${attempts ? ` · ${t('{0} attempts', attempts)}` : ''}`
+            : t('No questions yet'),
           ...(count ? {} : { blank: true }),
           file: {
             fileKind: node.data.fileKind,
@@ -361,18 +361,18 @@ export const fileKindSpec: NodeKindSpec<'file'> = {
       }
       const viewerLabel =
         node.data.viewer === 'superdoc'
-          ? t('超级文档')
+          ? t('Super document')
           : node.data.viewer === 'classroom'
-            ? t('课堂')
+            ? t('Classroom')
             : ''
       const spec = fileContentSpecIdOfNode(node)
       return {
         title: node.title,
         subtitle: viewerLabel
-          ? `${viewerLabel} · ${node.data.url || t('未绑定文件')}`
+          ? `${viewerLabel} · ${node.data.url || t('No file bound')}`
           : node.data.fileKind === 'local'
-            ? node.data.url || t('未绑定文件')
-            : node.data.url || t('未输入网址'),
+            ? node.data.url || t('No file bound')
+            : node.data.url || t('No URL'),
         file: {
           fileKind: node.data.fileKind,
           url: node.data.url,

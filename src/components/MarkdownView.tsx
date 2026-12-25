@@ -9,10 +9,13 @@ import {
   markLearnLinks,
   markdownPathFromHref,
   tryLearnLinkFromEvent,
+  tryLocalFileFromEvent,
   tryMarkdownPathFromEvent,
   tryNodeLinkFromEvent,
   trySuperLinkFromEvent,
 } from '../lib/nodeLink'
+import { localFileHref, localPathFromHref } from '../lib/localUrl'
+import { tryAliasLinkFromEvent } from '../lib/aliasLink'
 import { tryVideoLinkFromEvent } from '../lib/videoLink'
 import { isExternalHref, openWebLink } from '../lib/externalLink'
 import { hydrateChipTokens } from '../lib/docChip'
@@ -215,6 +218,7 @@ const MarkdownView = memo(function MarkdownView({
    */
   const hydrateChunk = (build: DocBuild, temp: HTMLElement) => {
     hydrateDocTailwind(temp)
+    normalizeLocalFileHrefs(temp)
     markLearnLinks(temp, knownFrom(learnSigRef.current))
     const add = (fn: (() => void) | void) => {
       if (typeof fn === 'function') build.cleanups.push(fn)
@@ -276,6 +280,7 @@ const MarkdownView = memo(function MarkdownView({
       if (typeof fn === 'function') cleanups.push(fn)
     }
     hydrateDocTailwind(el)
+    normalizeLocalFileHrefs(el)
     add(mountExtras(el, annotationsRef.current ?? [], sourceRef.current ?? undefined))
     markLearnLinks(el, knownFrom(learnSigRef.current))
     add(hydrateDocumentFences(el))
@@ -466,9 +471,17 @@ const MarkdownView = memo(function MarkdownView({
           jumpToAnchor(ref.current, decodeAnchorHref(anchorEl.getAttribute('href') ?? ''))
           return
         }
-        // All four link types prevent default (the custom protocol itself means nothing); execute whichever matches:
-        // unyra:learn create/jump to child node, unyra:nodes open node tab, unyra:super jump to a super doc, unyra:video open video
-        if (tryVideoLinkFromEvent(e) || trySuperLinkFromEvent(e) || tryLearnLinkFromEvent(e) || tryNodeLinkFromEvent(e)) {
+        // All link types prevent default (the custom protocol itself means nothing); execute whichever matches:
+        // unyra:learn create/jump to child node, unyra:nodes open node tab, unyra:super jump to a super doc,
+        // unyra:video open video, unyra:file open the local file in-app, unyra:alias resolve @files / @docs
+        if (
+          tryVideoLinkFromEvent(e) ||
+          trySuperLinkFromEvent(e) ||
+          tryLearnLinkFromEvent(e) ||
+          tryNodeLinkFromEvent(e) ||
+          tryAliasLinkFromEvent(e) ||
+          tryLocalFileFromEvent(e)
+        ) {
           e.preventDefault()
           return
         }
@@ -508,6 +521,21 @@ export default MarkdownView
 function knownFrom(learnSig: string): (term: string) => boolean {
   const known = learnSig ? new Set(learnSig.split('\u0001')) : null
   return (term) => (known ? known.has(normalizeKey(term)) : false)
+}
+
+/**
+ * Rewrite local-path hrefs on hand-written `<a>` in the body to the in-app `unyra:file/…`
+ * scheme. Links emitted by the Markdown pipeline were already converted at parse time; this
+ * catches anchors written straight into HTML blocks (whose source bypasses the link renderer).
+ */
+function normalizeLocalFileHrefs(root: ParentNode): void {
+  for (const anchor of Array.from(root.querySelectorAll<HTMLAnchorElement>('a[href]'))) {
+    const raw = anchor.getAttribute('href') ?? ''
+    const abs = localPathFromHref(raw)
+    if (!abs) continue
+    const href = localFileHref(abs)
+    if (href && href !== raw) anchor.setAttribute('href', href)
+  }
 }
 
 /** The part after the `#` in an href; percent-encoded or not, both are accepted */

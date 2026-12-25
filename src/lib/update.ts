@@ -48,22 +48,22 @@ export function mockUpdatePush(custom?: Partial<UpdateState>): void {
     phase: 'ready',
     current: snapshot?.current || '1.0.0',
     version: '1.2.0',
-    releaseName: '归一 v1.2.0 重大更新',
+    releaseName: 'Unyra v1.2.0 major update',
     notes: `
-      <h3>✨ 归一 v1.2.0 正式发布</h3>
-      <p>本次版本全面升级了学习节奏系统与 AI 导师交互体验，并优化了多项视觉交互细节：</p>
-      <h4>🚀 新增与改进</h4>
+      <h3>✨ Unyra v1.2.0 released</h3>
+      <p>This release upgrades the study-rhythm system and the AI tutor interaction, with several visual interaction refinements:</p>
+      <h4>🚀 New and improved</h4>
       <ul>
-        <li><b>思考档位切换组件重构</b>：深度支持轻量思考与多级拆解，切换更平滑直观。</li>
-        <li><b>顶栏学习节奏全景升级</b>：专注番茄钟、阅读时长、目标打卡日历与间隔复习卡片化微交互。</li>
-        <li><b>浏览器历史记录智能补全</b>：地址栏输入时即时检索历史访问记录，支持键盘上下方向键导航与快捷删除。</li>
-        <li><b>资源管理器全新灵动音频可视化</b>：更细腻自然的频段律动波形与流体动画。</li>
+        <li><b>Rethought thinking-level switcher</b>: lightweight thinking and multi-level breakdown are better supported, with a smoother, more intuitive switch.</li>
+        <li><b>Top-bar study rhythm overhaul</b>: focus timer, reading time, goal check-in calendar, and spaced-review card micro-interactions.</li>
+        <li><b>Smart browser history autocomplete</b>: the address bar searches recent visits as you type, with up/down arrow navigation and quick delete.</li>
+        <li><b>New fluid audio visualization in the explorer</b>: finer, more natural waveform and motion animation.</li>
       </ul>
-      <h4>🐞 问题修复与体验优化</h4>
+      <h4>🐞 Fixes and refinements</h4>
       <ul>
-        <li>修复「设置 - 更新」中自动更新开关圆球滑块溢出偏移的问题。</li>
-        <li>修复内置浏览器中视频元素全屏还原后高度异常坍塌至 150px 的 Bug。</li>
-        <li>大幅优化多页签切换时的渲染性能与本地缓存响应速度。</li>
+        <li>Fixed the auto-update toggle knob overflow/offset in Settings - Updates.</li>
+        <li>Fixed video elements collapsing to 150px after exiting fullscreen in the built-in browser.</li>
+        <li>Greatly improved rendering performance and local cache response when switching tabs.</li>
       </ul>
     `,
     fileName: 'moji-notes-v1.2.0-setup.exe',
@@ -105,11 +105,11 @@ function ensureStarted(): void {
     void bridge.update
       .state()
       .then(publish)
-      .catch((err: unknown) => console.warn('[update] 读取更新状态失败：', err))
+      .catch((err: unknown) => console.warn('[update] Failed to read update state:', err))
     bridge.update.onState(publish)
   } catch (err) {
     // Not inside Electron (e.g. opening dist/index.html directly in a browser): there's no such thing as an update
-    console.warn('[update] 没有原生桥，自动更新不可用：', err)
+    console.warn('[update] No native bridge; auto-update is unavailable:', err)
   }
 }
 
@@ -137,7 +137,7 @@ export async function checkForUpdates(): Promise<UpdateState | null> {
     publish(next)
     return next
   } catch (err) {
-    console.warn('[update] 检查更新失败：', err)
+    console.warn('[update] Check for updates failed:', err)
     return null
   }
 }
@@ -155,7 +155,7 @@ export async function downloadUpdate(): Promise<UpdateState | null> {
     publish(next)
     return next
   } catch (err) {
-    console.warn('[update] 下载更新失败：', err)
+    console.warn('[update] Download update failed:', err)
     return null
   }
 }
@@ -172,7 +172,7 @@ export async function loadAutoUpdate(): Promise<boolean> {
   try {
     return await native().update.getAuto()
   } catch (err) {
-    console.warn('[update] 读取自动更新开关失败：', err)
+    console.warn('[update] Failed to read auto-update toggle:', err)
     return true
   }
 }
@@ -182,7 +182,7 @@ export async function setAutoUpdate(value: boolean): Promise<boolean> {
   try {
     return await native().update.setAuto(value)
   } catch (err) {
-    console.warn('[update] 保存自动更新开关失败：', err)
+    console.warn('[update] Failed to save auto-update toggle:', err)
     return value
   }
 }
@@ -199,7 +199,7 @@ export async function loadChannel(): Promise<UpdateChannel> {
   try {
     return await native().update.getChannel()
   } catch (err) {
-    console.warn('[update] 读取更新策略失败：', err)
+    console.warn('[update] Failed to read update channel:', err)
     return 'stable'
   }
 }
@@ -213,7 +213,7 @@ export async function setChannel(value: UpdateChannel): Promise<UpdateChannel> {
   try {
     return await native().update.setChannel(value)
   } catch (err) {
-    console.warn('[update] 保存更新策略失败：', err)
+    console.warn('[update] Failed to save update channel:', err)
     return value
   }
 }
@@ -261,7 +261,7 @@ export async function installUpdate(): Promise<{ ok: boolean }> {
   try {
     return await native().update.install()
   } catch (err) {
-    console.warn('[update] 安装更新失败：', err)
+    console.warn('[update] Install update failed:', err)
     return { ok: false }
   }
 }
@@ -271,7 +271,7 @@ export async function openReleasePage(): Promise<boolean> {
   try {
     return await native().update.openRelease()
   } catch (err) {
-    console.warn('[update] 打开发布页失败：', err)
+    console.warn('[update] Failed to open release page:', err)
     return false
   }
 }
@@ -296,23 +296,23 @@ export async function openReleasePage(): Promise<boolean> {
 export function updateFailText(reason: UpdateFail | undefined, detail?: string): string {
   switch (reason) {
     case 'network':
-      return t('连不上 GitHub。检查一下网络（这个功能要看能不能访问 github.com），下次启动会自动再试。')
+      return t('Cannot reach GitHub. Check the network (this feature needs github.com to be reachable); it will retry on next launch.')
     case 'no-release':
-      return t('发布仓库里还没有可用的正式版本。如果你是从作者那里拿到的安装包，这属于正常情况；不是的话请联系作者。')
+      return t('The release repository has no stable version yet. Normal if you got the installer from the author; otherwise contact the author.')
     case 'not-found':
-      return t('找到了新版本，但发布里缺少更新所需的文件（多半是上传时漏了 latest.yml）。请联系作者重新发布。')
+      return t('A new version was found but the release is missing files needed for updating (likely latest.yml was not uploaded). Ask the author to re-publish.')
     case 'checksum':
-      return t('下载回来的安装包和发布时登记的校验值对不上，已丢弃，不会安装。可能只是下载坏了，下次启动会自动再试。')
+      return t('The downloaded installer does not match the checksum recorded at publish time; it was discarded and will not be installed. The download was probably just corrupted — it will retry on next launch.')
     case 'download':
-      return t('下载或写入磁盘时失败了（磁盘空间、杀毒软件拦截都有可能）。当前版本不受影响，下次启动会自动再试。')
+      return t('Download or disk write failed (disk space or antivirus interference are possible). The current version is unaffected; it will retry on next launch.')
     case 'install':
-      return t('安装程序没能拉起来。当前版本仍然可以用；可以自己下载新版本手动安装。')
+      return t('The installer could not be launched. The current version still works; you can download the new version and install it manually.')
     case 'http':
       return detail
-        ? t('下载服务器返回了错误：{0}。下次启动会自动再试。', detail)
-        : t('下载服务器返回了错误。下次启动会自动再试。')
+        ? t('The download server returned an error: {0}. It will retry on next launch.', detail)
+        : t('The download server returned an error. It will retry on next launch.')
     default:
-      return t('这次检查更新没有成功。不影响当前版本的使用，下次启动会自动再试。')
+      return t('This update check did not succeed. The current version is unaffected; it will retry on next launch.')
   }
 }
 
@@ -337,14 +337,14 @@ export function formatSpeed(n?: number): string {
 
 /** The small line shown in the About page and dialog: how long ago the check ran (key already registered in the shell slice) */
 export function updateCheckedText(checkedAt?: number): string {
-  if (!checkedAt) return t('还没有检查过')
+  if (!checkedAt) return t('Never checked')
   const diff = Date.now() - checkedAt
-  if (diff < 60_000) return t('刚刚检查过')
+  if (diff < 60_000) return t('Checked just now')
   const min = Math.floor(diff / 60_000)
-  if (min < 60) return t('{0} 分钟前检查过', min)
+  if (min < 60) return t('Checked {0} min ago', min)
   const hour = Math.floor(min / 60)
-  if (hour < 24) return t('{0} 小时前检查过', hour)
-  return t('{0} 天前检查过', Math.floor(hour / 24))
+  if (hour < 24) return t('Checked {0} h ago', hour)
+  return t('Checked {0} d ago', Math.floor(hour / 24))
 }
 
 /* ---------- Release notes ---------- */

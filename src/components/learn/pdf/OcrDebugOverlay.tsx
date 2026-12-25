@@ -31,22 +31,22 @@ interface Props {
 
 /** Chinese wording of the source */
 function sourceLabel(res: PageTextExtractionResult | null): string {
-  if (!res) return t('提取失败')
+  if (!res) return t('Extraction failed')
   if (res.lines.length > 0) {
     if (!res.isScanned) {
-      if (res.fromCache) return t('PDF 矢量文本（缓存）')
-      return t('PDF 矢量文本（现提取）')
+      if (res.fromCache) return t('PDF vector text (cached)')
+      return t('PDF vector text (live extraction)')
     }
-    if (res.fromCache) return t('OCR（缓存命中）')
-    return t('OCR（本次现识）')
+    if (res.fromCache) return t('OCR (cache hit)')
+    return t('OCR (recognized just now)')
   }
   if (res.rawOcrText) {
     if (res.rawOcrText.includes('<|LOC_')) {
-      return t('OCR 返回了坐标标记，但没有解析出可挂贴的行')
+      return t('OCR returned coordinate markers but no attachable lines')
     }
-    return t('OCR 只返回纯文本（无坐标，未挂贴）')
+    return t('OCR returned plain text only (no coordinates, not attached)')
   }
-  return t('本页没有任何文字层')
+  return t('This page has no text layer')
 }
 
 export function OcrDebugOverlay({ pdfDoc, pageNum, docPath, scrollRef, onClose }: Props) {
@@ -102,18 +102,18 @@ export function OcrDebugOverlay({ pdfDoc, pageNum, docPath, scrollRef, onClose }
         <header className="flex shrink-0 items-center justify-between border-b border-line px-4 py-2.5">
           <div className="min-w-0">
             <h3 className="text-[13px] font-semibold text-ink-strong">
-              {t('OCR 识别详情 · 第 {0} 页', String(pageNum))}
+              {t('OCR details - page {0}', String(pageNum))}
             </h3>
             <p className="mt-0.5 text-[11px] text-ink-faint">
               {loading
-                ? t('读取中…（缓存没有这一页时会当场识别一次）')
-                : `${t(sourceLabel(result))} · ${t('档位')}: ${engineCfg ? t(engineCfg.purpose === 'rich_layout_recognition' ? '版面识别' : '快速识别') : t('未接入')} · ${result ? t('{0} 行', String(result.lines.length)) : ''}`}
+                ? t('Reading... (if this page is not cached it will be recognized now)')
+                : `${t(sourceLabel(result))} · ${t('Mode')}: ${engineCfg ? t(engineCfg.purpose === 'rich_layout_recognition' ? 'Layout recognition' : 'Quick recognition') : t('Not enabled')} · ${result ? t('{0} lines', String(result.lines.length)) : ''}`}
             </p>
           </div>
           <button
             type="button"
             onClick={onClose}
-            title={t('关闭')}
+            title={t('Close')}
             className="p-1 text-ink-soft transition hover:text-ink"
           >
             <X size={15} />
@@ -123,7 +123,7 @@ export function OcrDebugOverlay({ pdfDoc, pageNum, docPath, scrollRef, onClose }
         <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-4">
           <section>
             <h4 className="mb-1.5 text-[11.5px] font-medium text-ink-soft">
-              {t('解析结果（挂贴用的就是这些行与坐标）')}
+              {t('Parsed lines (exactly what the overlay uses)')}
             </h4>
             <div className="max-h-[30vh] overflow-y-auto rounded-lg border border-line/70">
               {result && result.lines.length > 0 ? (
@@ -131,11 +131,11 @@ export function OcrDebugOverlay({ pdfDoc, pageNum, docPath, scrollRef, onClose }
                   <thead>
                     <tr className="sticky top-0 bg-paper-deep text-ink-faint">
                       <th className="px-2 py-1 font-medium">{t('#')}</th>
-                      <th className="px-2 py-1 font-medium">{t('文字')}</th>
+                      <th className="px-2 py-1 font-medium">{t('Text')}</th>
                       <th className="px-2 py-1 font-medium">x</th>
                       <th className="px-2 py-1 font-medium">y</th>
-                      <th className="px-2 py-1 font-medium">{t('宽')}</th>
-                      <th className="px-2 py-1 font-medium">{t('高')}</th>
+                      <th className="px-2 py-1 font-medium">{t('W')}</th>
+                      <th className="px-2 py-1 font-medium">{t('H')}</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-line/40">
@@ -155,7 +155,7 @@ export function OcrDebugOverlay({ pdfDoc, pageNum, docPath, scrollRef, onClose }
                 </table>
               ) : (
                 <p className="px-3 py-2 text-[11px] text-ink-faint">
-                  {loading ? t('读取中…') : t('没有解析出任何项')}
+                  {loading ? t('Reading...') : t('No items parsed')}
                 </p>
               )}
             </div>
@@ -164,7 +164,7 @@ export function OcrDebugOverlay({ pdfDoc, pageNum, docPath, scrollRef, onClose }
           <section className="flex min-h-0 flex-1 flex-col">
             <div className="mb-1.5 flex items-center justify-between">
               <h4 className="text-[11.5px] font-medium text-ink-soft">
-                {t('识别服务原始返回（含 LOC 坐标标记）')}
+                {t('Raw recognition service response (with LOC markers)')}
               </h4>
               {result?.rawOcrText && (
                 <button
@@ -174,15 +174,15 @@ export function OcrDebugOverlay({ pdfDoc, pageNum, docPath, scrollRef, onClose }
                   }}
                   className="text-[11px] text-seal-deep hover:underline"
                 >
-                  {t('复制原始返回')}
+                  {t('Copy raw response')}
                 </button>
               )}
             </div>
             <pre className="min-h-[120px] flex-1 overflow-auto rounded-lg border border-line/70 bg-paper-deep/60 p-3 font-mono text-[11px] leading-relaxed whitespace-pre-wrap text-ink-soft select-text">
               {loading
-                ? t('读取中…')
+                ? t('Reading...')
                 : (result?.rawOcrText ??
-                  t('（无——矢量路径不经 OCR，或这一页没有识别结果）'))}
+                  t('(none - vector path skips OCR, or this page has no OCR result)'))}
             </pre>
           </section>
         </div>

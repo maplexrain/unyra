@@ -54,15 +54,15 @@ Write-Output $str;
             if (raw.length > 500) {
               resolve({ ok: true, dataUrl: `data:image/png;base64,${raw}` })
             } else {
-              resolve({ ok: false, error: '截图数据为空' })
+              resolve({ ok: false, error: 'Screenshot data is empty' })
             }
           },
         )
       })
     } catch (e) {
-      return { ok: false, error: e instanceof Error ? e.message : '截图服务异常' }
+      return { ok: false, error: e instanceof Error ? e.message : 'The screenshot service failed' }
     }
   }
 
-  return { ok: false, error: '服务端未能截取桌面，请使用浏览器屏幕共享' }
+  return { ok: false, error: 'The server could not capture the desktop; use browser screen sharing instead' }
 }

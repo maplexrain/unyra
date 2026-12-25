@@ -38,7 +38,7 @@ export function ExamTabPane({ store, nodeId, getLatest, set, onToast, onStartExa
     if (file && (file.data.viewer === 'exam' || /\.exam\.xml$/i.test(file.data.url ?? ''))) {
       const synced = await withFileSyncLock(nodeId, () => syncExamFileNode(getLatest(), nodeId))
       if (!synced.ok) {
-        onToast(t('试卷解析失败：{0}', synced.error))
+        onToast(t('Exam parsing failed: {0}', synced.error))
         return
       }
       if (synced.changed) {
@@ -49,16 +49,16 @@ export function ExamTabPane({ store, nodeId, getLatest, set, onToast, onStartExa
     const current = getLatest()
     const currentRec = examRecordOf(current, nodeId)
     if (!currentRec) {
-      onToast(t('这场试卷已经不在了'))
+      onToast(t('This exam no longer exists'))
       return
     }
     if (currentRec.data.questions.length === 0) {
-      onToast(t('这份试卷还没有题目'))
+      onToast(t('This exam has no questions yet'))
       return
     }
     const host = findUpstreamDoc(current, nodeId) ?? getParent(current, nodeId)
     if (!host) {
-      onToast(t('这份试卷还没绑到文档上：拖线连到某张文档卡之后就能开考'))
+      onToast(t('This exam is not attached to a document yet: connect it to a document card to start'))
       return
     }
     onStartExam(host.id, nodeId)

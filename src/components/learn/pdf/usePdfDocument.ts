@@ -131,7 +131,7 @@ export function usePdfDocument(path: string, pageMetrics: RefObject<PdfPageMetri
         const { bytes, error: readError } = await readPdfBytes(path)
         if (!alive) return
         if (!bytes || !bytes.byteLength) {
-          setError(readError || t('未能读取 PDF 文件内容（文件不存在或内容为空）'))
+          setError(readError || t('Could not read PDF content (file missing or empty)'))
           setLoading(false)
           return
         }
@@ -146,7 +146,7 @@ export function usePdfDocument(path: string, pageMetrics: RefObject<PdfPageMetri
         adopt(doc)
       } catch (err: unknown) {
         if (!alive) return
-        setError(err instanceof Error ? err.message : t('PDF 解析失败，可能已损坏或受密码保护'))
+        setError(err instanceof Error ? err.message : t('PDF parsing failed; it may be corrupted or password-protected'))
         setLoading(false)
       }
     })()
