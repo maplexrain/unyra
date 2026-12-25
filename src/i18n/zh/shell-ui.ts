@@ -52,6 +52,7 @@ const dict: Record<string, string> = {
   'Incorrect passphrase': '口令不正确',
   'Unyra logo': '归一标志',
   'Backspace': '退格',
+  'Space': '空格',
   'Transcribing...': '识别中…',
 
   /* ---------- Settings → Plugins → Voice input (config page) ---------- */

@@ -93,23 +93,38 @@ const TYPE_ALIASES: Record<string, ExamQuestionType> = {
   onechoice: 'single',
   choice: 'single',
   radio: 'single',
+  '单选': 'single',
+  '单选题': 'single',
+  '单项选择题': 'single',
   multiple: 'multiple',
   multiplechoice: 'multiple',
   multichoice: 'multiple',
   multi: 'multiple',
   checkbox: 'multiple',
+  '多选': 'multiple',
+  '多选题': 'multiple',
+  '多项选择题': 'multiple',
   truefalse: 'truefalse',
   boolean: 'truefalse',
   bool: 'truefalse',
   judge: 'truefalse',
   tf: 'truefalse',
   yesno: 'truefalse',
+  '判断': 'truefalse',
+  '判断题': 'truefalse',
+  '对错': 'truefalse',
+  '是非题': 'truefalse',
   fill: 'fill',
   blank: 'fill',
+  '填空': 'fill',
+  '填空题': 'fill',
   short: 'short',
   shortanswer: 'short',
   essay: 'short',
   qa: 'short',
+  '简答': 'short',
+  '简答题': 'short',
+  '问答': 'short',
 }
 
 /** Forms like single_choice / true-false / judge are first folded into one key before lookup */
@@ -175,7 +190,7 @@ function parseOptions(
 
   for (const item of items) {
     if (typeof item === 'string') {
-      const m = item.match(/^\s*([A-Za-z])\s*[.)::]\s*(.+)$/)
+      const m = item.match(/^\s*([A-Za-z])\s*[.、)）:：]\s*(.+)$/)
       push(m ? m[1].toUpperCase() : '', m ? m[2].trim() : item.trim())
       continue
     }
@@ -199,8 +214,8 @@ function parseOptions(
 function matchOption(token: string, type: ExamQuestionType, options: ExamOption[]): string | null {
   const lower = token.toLowerCase()
   if (type === 'truefalse') {
-    if (['true', 't', 'yes', 'y', '1'].includes(lower)) return 'true'
-    if (['false', 'f', 'no', 'n', '0', 'x'].includes(lower)) return 'false'
+    if (['true', 't', 'yes', 'y', '1', '正确', '对', '是', '√'].includes(lower)) return 'true'
+    if (['false', 'f', 'no', 'n', '0', 'x', '错误', '错', '否', '×'].includes(lower)) return 'false'
     return null
   }
   const byId = options.find((o) => o.id.toLowerCase() === lower)
@@ -247,7 +262,7 @@ function parseAnswer(
       if (item.trim()) tokens.push(item.trim())
       continue
     }
-    for (const piece of item.split(/[,;/|]+/)) {
+    for (const piece of item.split(/[,，、;；/|]+/)) {
       if (piece.trim()) tokens.push(piece.trim())
     }
   }
