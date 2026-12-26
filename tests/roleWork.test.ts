@@ -655,6 +655,54 @@ describe('work 上下文阈值与安全回收', () => {
     expect(works()[0]!.task?.title).toBe('写到一半')
   })
 
+  it('contextPressure 在 50% / 70% / 100% 分档，供 role 在硬上限前换新 work', () => {
+    const { manager, works } = makeManager(scriptedStream([]).stream)
+    manager.api.create({ name: '压力表' })
+    const pressure = (tokens: number) => {
+      works()[0]!.runUsage = usageAt(tokens)
+      return (manager.api.list() as Array<{ contextPressure?: string }>)[0].contextPressure
+    }
+    expect(pressure(0)).toBe('low')
+    expect(pressure(WORK_CONTEXT_LIMIT * 0.5)).toBe('watch')
+    expect(pressure(WORK_CONTEXT_LIMIT * 0.7)).toBe('high')
+    expect(pressure(WORK_CONTEXT_LIMIT)).toBe('full')
+  })
+
+  it('forceRecycle 明确丢弃卡死的旧 task，把本次派单落到新 work', () => {
+    const { stream } = scriptedStream([{ match: '重开', hops: [{ content: '新 work 做完。' }] }])
+    const { manager, works } = makeManager(stream)
+    const created = manager.api.create({ name: '卡死' }) as { id?: string }
+    works()[0]!.runUsage = usageAt(WORK_CONTEXT_LIMIT)
+    works()[0]!.task = {
+      id: 't-stuck',
+      title: '旧任务',
+      description: '上下文已满',
+      status: 'open',
+      todos: [],
+      createdAt: Date.now(),
+      source: 'agent',
+      forceWakes: 0,
+    }
+    const r = manager.api.send({ id: created.id!, text: '重开', forceRecycle: true }) as WorkCallResult
+    expect(r).toMatchObject({ ok: true, taskDiscarded: '旧任务', recycledFrom: created.id })
+    expect(r.id).not.toBe(created.id)
+    expect(works()[0]!.task).toBeUndefined()
+  })
+
+  it('lastRunOutcome 标记没有正文/工具的空跑，不让 idle 伪装成完成', async () => {
+    const { stream } = scriptedStream([{ match: '空跑', hops: [{ content: '' }] }])
+    const { manager, works } = makeManager(stream)
+    const created = manager.api.create({ name: '空跑' }) as { id?: string }
+    manager.api.send({ id: created.id!, text: '空跑' })
+    await tick()
+    await tick()
+    expect(works()[0]!.status).toBe('idle')
+    expect(works()[0]!.lastRunOutcome).toBe('no-output')
+    expect(manager.api.status(created.id!) as { lastRunOutcome?: string }).toMatchObject({
+      lastRunOutcome: 'no-output',
+    })
+  })
+
   it('删除闸门：运行中或 task 未提交都拒绝 kill，安全时才删', () => {
     const { manager, works } = makeManager(async () => await new Promise<StreamChatResult>(() => {}))
     const runningWork = manager.api.create({ name: '在跑' }) as { id?: string }

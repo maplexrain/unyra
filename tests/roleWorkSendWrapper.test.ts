@@ -33,6 +33,19 @@ describe('role 的 work.send 外壳', () => {
     expect(send).toHaveBeenCalledWith({ id: 'w-1', text: 'skill=workflow-teach-node topic=导数' })
   })
 
+  it('forceRecycle 只在显式 true 时透传，避免普通派单误丢 task', async () => {
+    const api: Record<string, unknown> = {}
+    const send = vi.fn(async (input: WorkSendInput) => ({ ok: true, id: input.id }))
+    installRoleWork(api, { work: { send } as unknown as SandboxOptions['work'] } as unknown as SandboxOptions, [])
+    const call = (api.work as Record<string, unknown>).send as (input: unknown) => Promise<unknown>
+
+    await call({ id: 'w-1', text: '重开', forceRecycle: true })
+    expect(send).toHaveBeenLastCalledWith({ id: 'w-1', text: '重开', forceRecycle: true })
+
+    await call({ id: 'w-1', text: '普通任务', forceRecycle: false })
+    expect(send).toHaveBeenLastCalledWith({ id: 'w-1', text: '普通任务' })
+  })
+
   it('只带旧 workflow 字段不再放行，返回 WORK_SEND_EMPTY 且不触发发送', async () => {
     const api: Record<string, unknown> = {}
     const send = vi.fn(async () => ({ ok: true }))

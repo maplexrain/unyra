@@ -93,6 +93,12 @@ describe('role / work 对外一体与汇报纪律', () => {
     const text = buildTeacherSystem()
     expect(text).toContain('`reusable: true`')
     expect(text).toContain('`contextTokens` under 100000')
+    expect(text).toContain('`contextPressure`')
+    expect(text).toContain('`watch` (50–70%)')
+    expect(text).toContain('`lastRunOutcome`')
+    expect(text).toContain('`forceRecycle:true`')
+    expect(text).toContain('if `high`, do not send it: start a fresh work and leave the stale task')
+    expect(text).toContain('if `full`, do not send it either')
     expect(text).toContain('`recycledFrom`')
     // On rejection, follow the structured error code; do not coach the model to "force-fit / blindly retry"
     expect(text).toContain('`WORK_FULL_IN_PROGRESS`')

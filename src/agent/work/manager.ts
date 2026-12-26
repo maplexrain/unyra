@@ -10,7 +10,7 @@
  * the manager keeps only in-memory state: running handles, injection queue. After the process is killed, running resets to
  * interrupted (normalized on registry load); the injection queue dies with the process.
  */
-import type { AgentPart, ConversationMessage, MessageUsage, WorkOriginContext, WorkSession, WorkStatus, WorkTask, WorkUsageTotals } from '../types'
+import type { AgentPart, ConversationMessage, MessageUsage, WorkOriginContext, WorkSession, WorkStatus, WorkTask } from '../types'
 import { createExecuteTools } from '../sandbox/execute'
 import { workCacheSession } from '../../ai/cacheSession'
 import type { AskFormPayload } from '../tools'
@@ -28,6 +28,7 @@ import { abnormalReportText, stopWithStatementReportText } from './reports'
 import { createWorkHostApi } from './hostApi'
 import { collectNodeWrite, nodeDeliveryPath } from './nodeMutation'
 import type { SandboxWaitOutcome } from '../sandbox/types/options'
+import { addUsageTotals, combinedUsageTotals, workContextPressure, workRunResult } from './runState'
 
 export type { WorkDeliveryMeta, WorkManager, WorkManagerDeps, WorkTurnConfig } from './types'
 export { WORK_CONTEXT_LIMIT, workContextTokens } from './context'
@@ -42,24 +43,6 @@ const MAX_TASK_FORCE_WAKES = 5
  */
 const TASK_WAKE_GAP_MS = 120_000
 
-/** Add one run's usage snapshot onto the cumulative totals (requests +1, tokens summed). */
-export function addUsageTotals(base: WorkUsageTotals | undefined, usage: MessageUsage | null | undefined): WorkUsageTotals | undefined {
-  if (!usage) return base
-  const b = base ?? { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheMissTokens: 0, requests: 0, estimated: false }
-  return {
-    inputTokens: b.inputTokens + usage.totalTokens,
-    outputTokens: b.outputTokens + usage.outputTokens,
-    cacheReadTokens: b.cacheReadTokens + usage.cacheReadTokens,
-    cacheMissTokens: b.cacheMissTokens + usage.cacheMissTokens,
-    requests: b.requests + 1,
-    estimated: b.estimated || usage.estimated,
-  }
-}
-
-/** Completed runs + the currently running run's live usage. */
-export function combinedUsageTotals(w: WorkSession): WorkUsageTotals | undefined {
-  return addUsageTotals(w.usageTotals, w.runUsage)
-}
 interface PendingInjection {
   text: string
   /** Injected task message: appended after the current parts flush, preserving true user/assistant order */
@@ -453,6 +436,10 @@ export function createWorkManager(deps: WorkManagerDeps): WorkManager {
         : outcome.status === 'complete' || outcome.status === 'incomplete'
           ? 'idle'
           : outcome.status
+    const runOutcome = workRunResult(outcome, {
+      parked,
+      stopped: handle.stopRequested,
+    })
     const nextRuns = work.runs + (outcome.status === 'complete' || outcome.status === 'incomplete' ? 1 : 0)
     const nextRuntimeMs = work.runtimeMs + Math.max(0, Date.now() - handle.startedAt)
     patch(work.id, (w) => {
@@ -464,6 +451,7 @@ export function createWorkManager(deps: WorkManagerDeps): WorkManager {
         runningSince: undefined,
         runtimeMs: nextRuntimeMs,
         runUsage: undefined,
+        lastRunOutcome: runOutcome,
         ...(runUsage ? { usageTotals: addUsageTotals(w.usageTotals, runUsage) } : {}),
         ...(outcome.delivery && !handle.delivered ? { lastDelivery: outcome.delivery } : {}),
         ...(issue ? { lastIssue: issue } : {}),
@@ -618,6 +606,8 @@ export function createWorkManager(deps: WorkManagerDeps): WorkManager {
           contextTokens,
           contextLimit: WORK_CONTEXT_LIMIT,
           reusable: contextTokens < WORK_CONTEXT_LIMIT,
+          contextPressure: workContextPressure(contextTokens),
+          ...(w.lastRunOutcome ? { lastRunOutcome: w.lastRunOutcome } : {}),
           ...(usageTotals ? { usageTotals } : {}),
           ...(execCount ? { execCount } : {}),
           ...(w.execFailedCount ? { execFailedCount: w.execFailedCount } : {}),
@@ -651,6 +641,8 @@ export function createWorkManager(deps: WorkManagerDeps): WorkManager {
         contextTokens,
         contextLimit: WORK_CONTEXT_LIMIT,
         reusable: contextTokens < WORK_CONTEXT_LIMIT,
+        contextPressure: workContextPressure(contextTokens),
+        ...(w.lastRunOutcome ? { lastRunOutcome: w.lastRunOutcome } : {}),
         ...(usageTotals ? { usageTotals } : {}),
         execCount: w.execCount ?? w.execTrace.length,
         ...(w.execFailedCount ? { execFailedCount: w.execFailedCount } : {}),
@@ -789,6 +781,7 @@ export function createWorkManager(deps: WorkManagerDeps): WorkManager {
        */
       let recycledFrom: string | undefined
       let recycledDigest = ''
+      let taskDiscarded: string | undefined
       const contextTokens = workContextTokens(w)
       if (contextTokens >= WORK_CONTEXT_LIMIT) {
         if (running.has(w.id)) {
@@ -799,14 +792,15 @@ export function createWorkManager(deps: WorkManagerDeps): WorkManager {
               'Work "' + w.name + '" context reached 100k and is still running; to avoid losing progress, wait for it to finish or stop it before dispatching a new task.',
           }
         }
-        if (taskIsOpen(w.task)) {
+        if (taskIsOpen(w.task) && !input.forceRecycle) {
           return {
             ok: false,
             code: 'WORK_HAS_UNSUBMITTED_TASK',
             error:
-              'Work "' + w.name + '" context reached 100k and still has an unsubmitted task "' + w.task!.title + '"; complete it and task.submit so the system can safely recycle the work.',
+              'Work "' + w.name + '" context reached 100k and still has an unsubmitted task "' + w.task!.title + '"; it cannot accept another message. If that task can no longer be completed, resend with forceRecycle:true to retire this work and its task; otherwise start a fresh work.',
           }
         }
+        taskDiscarded = taskIsOpen(w.task) ? w.task!.title : undefined
         const old = w
         /*
          * Create the replacement first and verify it is visible, then retire the old work: if
@@ -893,7 +887,10 @@ export function createWorkManager(deps: WorkManagerDeps): WorkManager {
       }
       const handle = running.get(w.id)
       deps.appendOutbound(w, body, { ...(quoted[0] ? { quoteMessageId: quoted[0].id } : {}) })
-      const recycled = recycledFrom ? { recycledFrom } : {}
+      const recycled = {
+        ...(recycledFrom ? { recycledFrom } : {}),
+        ...(taskDiscarded ? { taskDiscarded } : {}),
+      }
       const autoRef = autoRefMessageId ? { autoRefMessageId } : {}
       if (handle) {
         // Running: the task message must not persist first; queue it with injections; append after the current

@@ -80,8 +80,12 @@ async function renderBlock(blockDelivery: DeliveryRecord = delivery) {
     root.render(
       React.createElement(
         'div',
-        { 'data-chat-panel': '', 'data-role-bubble': '' },
-        React.createElement(DeliveryBlock, { delivery: blockDelivery, goalId: 'gA' }),
+        { 'data-chat-panel': '' },
+        React.createElement(
+          'div',
+          { 'data-role-bubble': '' },
+          React.createElement(DeliveryBlock, { delivery: blockDelivery, goalId: 'gA' }),
+        ),
       ),
     )
   })
@@ -279,9 +283,11 @@ describe('消息内预览的飞入式交付切换列表 (Delivery dock)', () => 
         }
         if (this.hasAttribute('data-delivery-dock-item')) {
           const index = Math.max(0, keys.indexOf(this.getAttribute('data-delivery-dock-item') ?? ''))
-          return makeRect(320, 360 + index * 38, 220, 34)
+          return makeRect(136, 360 + index * 38, 220, 34)
         }
-        if (this.classList.contains('delivery-dock-shell')) return makeRect(320, 330, 240, 180)
+        if (this.classList.contains('delivery-dock-shell')) return makeRect(136, 330, 240, 180)
+        if (this.hasAttribute('data-chat-panel')) return makeRect(0, 0, 1024, 800)
+        if (this.hasAttribute('data-role-bubble')) return makeRect(400, 0, 450, 800)
         if (this.hasAttribute('data-delivery-preview')) return makeRect(400, 240, 600, 400)
         return makeRect(0, 0, 0, 0)
       })
@@ -302,12 +308,14 @@ describe('消息内预览的飞入式交付切换列表 (Delivery dock)', () => 
       enterCalls.map(([, options]) => (options as KeyframeAnimationOptions).delay),
     ).toEqual([0, 100, 200])
     const firstFrame = (enterCalls[0][0] as Keyframe[])[0]
-    expect(String(firstFrame.transform)).toContain('translate(610px, 53px)')
+    expect(String(firstFrame.transform)).toContain('translate(794px, 53px)')
     expect(firstFrame.opacity).toBe(0)
-    // Dock top aligns with the preview window top.
+    // The dock sits outside the message card's left edge, not over the expanded preview, and is
+    // centred on the preview window then lifted 80px: 240 + 400 / 2 - 80 = 360.
     const dock = document.querySelector<HTMLElement>('[data-delivery-dock="1"]')!
-    expect(dock.style.top).toBe('240px')
-    expect(dock.style.transform).toBe('')
+    expect(dock.style.left).toBe('136px')
+    expect(dock.style.top).toBe('360px')
+    expect(dock.style.transform).toBe('translateY(-50%)')
 
     await act(async () => {
       document.body.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }))
@@ -323,7 +331,7 @@ describe('消息内预览的飞入式交付切换列表 (Delivery dock)', () => 
       leaveCalls.map(([, options]) => (options as KeyframeAnimationOptions).delay),
     ).toEqual([200, 100, 0])
     const lastFrame = (leaveCalls[0][0] as Keyframe[])[3]
-    expect(String(lastFrame.transform)).toContain('translate(610px, 53px)')
+    expect(String(lastFrame.transform)).toContain('translate(794px, 53px)')
     expect(lastFrame.opacity).toBe(0)
 
     await act(async () => {
