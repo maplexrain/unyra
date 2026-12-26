@@ -103,6 +103,25 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
   outline:2px solid var(--interactive-accent);
   outline-offset:1px;
 }
+/* The card scrolls inside its own iframe; a native scrollbar would add a second frame.
+   Keep a 5px translucent thumb, invisible track and no arrow buttons. */
+*{
+  scrollbar-width:thin;
+  scrollbar-color:var(--interactive-text-faint) transparent;
+  scrollbar-color:color-mix(in srgb,var(--interactive-text-faint) 42%,transparent) transparent;
+}
+*::-webkit-scrollbar{width:5px;height:5px;}
+*::-webkit-scrollbar-thumb{
+  background:var(--interactive-text-faint);
+  background:color-mix(in srgb,var(--interactive-text-faint) 42%,transparent);
+  border-radius:999px;
+}
+*::-webkit-scrollbar-thumb:hover{
+  background:var(--interactive-text-soft);
+  background:color-mix(in srgb,var(--interactive-text-soft) 58%,transparent);
+}
+*::-webkit-scrollbar-track,*::-webkit-scrollbar-corner{background:transparent;}
+*::-webkit-scrollbar-button{display:none;width:0;height:0;}
 `
 
 /**
