@@ -48,6 +48,7 @@ function normalizeClaim(raw: unknown): NodeClaim | undefined {
   return {
     agentId,
     agentName,
+    ...(raw.claimMode === 'agent' || raw.claimMode === 'system' ? { claimMode: raw.claimMode } : {}),
     ...(typeof raw.agentVoice === 'string' && raw.agentVoice ? { agentVoice: raw.agentVoice } : {}),
     ...(typeof raw.avatarId === 'string' && raw.avatarId ? { avatarId: raw.avatarId } : {}),
     at,

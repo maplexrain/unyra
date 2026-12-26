@@ -103,6 +103,7 @@ export function createHostOps(deps: HostOpsDeps): HostSandboxApi {
       return {
         ok: true,
         delivered: kind === 'delivery',
+        ...(kind !== 'delivery' ? { queued: true } : {}),
         deliveryAccepted: {
           attached: !!shown,
           files: shown?.files.length ?? 0,

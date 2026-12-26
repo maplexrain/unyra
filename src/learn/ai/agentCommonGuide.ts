@@ -37,7 +37,7 @@ export const AGENT_COMMON_GUIDE = [
 export const FILE_AUTHORING_GUIDE = [
   '### 3. Paths, aliases, and file boundaries',
   '- Look up before writing a node: before changing a node, call `api.node.help(kind)` to check its fields and topology.',
-  '- Claim before writing: `api.node.claim(id)` → write → `api.node.release(id)`. Without a claim, a write is refused; a node held by another agent refuses both read and write (`NODE_CLAIMED`), so ask that agent in private chat instead of retrying. System-dispatched writes arrive already claimed — do not re-claim, but always release when done.',
+  '- Claim before writing: `api.node.claim(id)` → write → `api.node.release(id)`. Without a claim, a write is refused; a node held by another agent refuses both read and write (`NODE_CLAIMED`), so ask that agent in private chat instead of retrying. System-dispatched writes arrive with `claimMode:"system"` and `claimedByCurrentWork:true` — write directly, do not re-claim, but always release when done.',
   '- `api.files.*` only reads / writes bytes and approved directories.',
   '- File / project paths on nodes always use relative aliases: `@files/{file}` means the current goal\'s single file area. `@workspace/…` and `@workspaces/…` are retired legacy spellings that canonicalize to `@files/…` for old data only — never produce them in new writes.',
   '- `api.files.*` accepts these `@` paths directly (resolved relative to the current goal / current node); avoid absolute paths unless the file is outside the goal or the user explicitly requires it.',

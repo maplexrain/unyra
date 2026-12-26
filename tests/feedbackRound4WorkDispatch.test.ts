@@ -163,6 +163,68 @@ describe('delivery closes the task and stale delivered tasks do not block workfl
     expect(typeof work.task?.submittedAt).toBe('number')
   })
 
+  it('host.send kind:discuss reports queued, not a failed delivery', () => {
+    let work: WorkSession = {
+      id: 'w1',
+      name: 'work-1',
+      roleId: 'tutor',
+      roleConversationId: 'c1',
+      status: 'running',
+      runs: 0,
+      createdAt: 1,
+      lastActiveAt: 1,
+      runtimeMs: 0,
+      systemPrompt: '',
+      messages: [],
+      execTrace: [],
+    }
+    const host = createWorkHostApi('w1', {
+      getWork: () => work,
+      markDelivered: () => {},
+      patch: (_id, fn) => {
+        work = fn(work)
+      },
+      deliverToRole: () => {},
+    })
+    const res = host.send({ text: 'Need direction on the outline.', kind: 'discuss' }) as {
+      ok: boolean
+      delivered?: boolean
+      queued?: boolean
+      kind?: string
+    }
+    expect(res).toMatchObject({ ok: true, delivered: false, queued: true, kind: 'discuss' })
+    expect(work.awaitingRoleReply).toBe(true)
+  })
+
+  it('host.send kind:delivery does not set queued', () => {
+    let work: WorkSession = {
+      id: 'w1',
+      name: 'work-1',
+      roleId: 'tutor',
+      roleConversationId: 'c1',
+      status: 'running',
+      runs: 0,
+      createdAt: 1,
+      lastActiveAt: 1,
+      runtimeMs: 0,
+      systemPrompt: '',
+      messages: [],
+      execTrace: [],
+    }
+    const host = createWorkHostApi('w1', {
+      getWork: () => work,
+      markDelivered: () => {},
+      patch: (_id, fn) => {
+        work = fn(work)
+      },
+      deliverToRole: () => {},
+    })
+    const res = host.send({ text: 'Delivered.' }) as { ok: boolean; delivered?: boolean; queued?: boolean }
+    expect(res).toMatchObject({ ok: true, delivered: true })
+    expect(res.queued).toBeUndefined()
+    expect(work.awaitingRoleReply).toBe(false)
+  })
+
 })
 
 describe('work.send auto-forwards the latest user message and records timestamps', () => {

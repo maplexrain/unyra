@@ -31,7 +31,7 @@ describe('工作流启动数据走数据中转站', () => {
       store,
       goalId: 'g1',
       row: builtinRow,
-      params: { target: 'n1', language: 'zh' },
+      params: { target: 'n1', language: 'zh', topic: '极限' },
       nodeId: 'n1',
       hint: '定位句',
       now: 1_700_000_000_000,
@@ -48,9 +48,12 @@ describe('工作流启动数据走数据中转站', () => {
     expect(record.data).toMatchObject({
       workflow: 'outline',
       label: 'Generate structure',
+      relayName: out.name,
       skill: 'workflow-outline',
-      params: { target: 'n1', language: 'zh' },
+      params: { target: 'n1', language: 'zh', topic: '极限' },
       nodeId: 'n1',
+      targetNodeId: 'n1',
+      topic: '极限',
       hint: '定位句',
     })
     // create 日志由 relay 自动记，操作者是宿主（用户点了一下，但不是用户手输）

@@ -241,6 +241,11 @@ export interface NodeDataMap {
 export interface NodeClaim {
   /** Agent entity id (role id for built-in agents) */
   agentId: string
+  /**
+   * How the claim was taken: `agent` = explicit api.node.claim; `system` = host pre-claimed
+   * before dispatching a workflow. Optional for old persisted data; readers default it to `agent`.
+   */
+  claimMode?: 'agent' | 'system'
   /** Display name at claim time (survives a later rename of the agent) */
   agentName: string
   /** Voice of the same agent, kept so the UI can reuse the agent's colour */
