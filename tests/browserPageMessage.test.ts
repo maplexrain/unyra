@@ -110,12 +110,46 @@ describe('页面对话消息：持久化 / 置底 / 失活', () => {
     })
     const live = channelsOf()[0]
     const painted = pinLiveWebPages([live, history])
-    expect(painted.at(-1)?.id).toBe(messageId)
+    expect(painted.at(-1)?.webTabs?.map((tab) => tab.messageId)).toEqual([messageId])
     // Once dead it keeps its chronological slot again
     closeWebPageInstance('w:a', 'data:image/jpeg;base64,AAA')
     const dead = { ...live, web: { ...live.web!, alive: false, lastShot: 'data:image/jpeg;base64,AAA' } }
     expect(isLiveWebPage(dead)).toBe(false)
     expect(pinLiveWebPages([dead, history]).map((m) => m.id)).toEqual([dead.id, 'm1'])
+  })
+
+  it('同一 agent 的多个存活页合成一条页签组，组 id 不随页数变化', () => {
+    openWebPageMessage({
+      scope: SCOPE,
+      agentId: 'researcher',
+      agentName: '调研龟',
+      url: 'https://example.com/a',
+      tabId: 'w:a',
+    })
+    const second = openWebPageMessage({
+      scope: SCOPE,
+      agentId: 'researcher',
+      agentName: '调研龟',
+      url: 'https://example.com/b',
+      tabId: 'w:b',
+    })
+    const both = pinLiveWebPages(channelsOf())
+    expect(both).toHaveLength(1)
+    expect(both[0].webTabs?.map((tab) => tab.page.url)).toEqual([
+      'https://example.com/a',
+      'https://example.com/b',
+    ])
+    const groupId = both[0].id
+    expect(groupId).toContain('researcher')
+
+    // Closing one tab must not change the group's identity (the surviving guest must not remount).
+    closeWebPageInstance('w:b', 'data:image/jpeg;base64,B')
+    const one = pinLiveWebPages(channelsOf())
+    const group = one.find((message) => message.webTabs)
+    expect(group?.id).toBe(groupId)
+    expect(group?.webTabs?.map((tab) => tab.messageId)).not.toContain(second.messageId)
+    // The closed page is back to being an ordinary historical card.
+    expect(one.some((message) => message.id === second.messageId && message.web?.alive === false)).toBe(true)
   })
 
   it('关闭页面：保留消息，掉存活标记，记住最后一张截图', () => {
@@ -155,8 +189,10 @@ describe('页面对话消息：持久化 / 置底 / 失活', () => {
       ts: 900,
     }
     const after: ChannelMessage = { ...before, id: 'm3', text: '三', ts: 1200 }
-    // Still open: pinned last, so it already reads 1 3 2
-    expect(pinLiveWebPages([before, card, after]).map((m) => m.id)).toEqual(['m1', 'm3', messageId])
+    // Still open: folded into the live browser group, pinned last, so it already reads 1 3 2
+    const openGroup = pinLiveWebPages([before, card, after])
+    expect(openGroup.map((m) => m.id).slice(0, 2)).toEqual(['m1', 'm3'])
+    expect(openGroup.at(-1)?.webTabs?.map((tab) => tab.messageId)).toEqual([messageId])
     vi.setSystemTime(1300)
     closeWebPageInstance('w:a', 'data:image/jpeg;base64,LAST')
     const closed = channelsOf()[0]

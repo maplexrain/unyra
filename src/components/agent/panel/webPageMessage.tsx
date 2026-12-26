@@ -16,7 +16,7 @@
  * Same row discipline as the agent-settings message: the ordinary message row supplies avatar and
  * name, this component is only the bubble body.
  */
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { ArrowLeftRight, ExternalLink, Globe, Hand, Loader2, Maximize2, Minimize2 } from 'lucide-react'
 import type { WebviewTag } from 'electron'
 import type { ChannelMessage } from '../../../agent/types'
@@ -35,17 +35,21 @@ import {
 } from '../../../learn/web/browserControl'
 import { isLiveWebPage } from '../../../learn/web/webPageMessages'
 import { subscribeEmbeddedWebPages, embeddedWebPagesSnapshot } from '../../../learn/web/embeddedWebPages'
+import { centerMessageRow } from './messageFocus'
+import ConfirmDialog from '../../ConfirmDialog'
 import { t } from '../../../i18n'
 
 /** Open/close transition length; shares the settings card's choreography. */
 export const WEB_REVEAL_MS = 320
 
-/** Collapsed scale of the page canvas (the 'zoom out' default). */
-const SCALED = 0.45
-/** Collapsed canvas height, in px: a thumbnail-sized window, not a second browser */
-const SCALED_HEIGHT = 210
-/** Expanded canvas height: the reading surface a delivery preview gets, minus the page header */
-const EXPANDED_HEIGHT = 'min(72dvh, calc(100dvh - 180px))'
+/** Collapsed width of the message column: the page is laid out at its real desktop width and
+ * scaled down to fit whichever width the bubble currently has. */
+const FALLBACK_FRAME_WIDTH = 450
+/** Real viewport of the embedded page. Every page is laid out at this width (a desktop page, not
+ * a squeezed 450px column), then CSS-scaled to the bubble. */
+const PAGE_WIDTH = 1440
+/** Real viewport height paired with PAGE_WIDTH (16:10, a normal desktop window). */
+const PAGE_HEIGHT = 900
 
 function hostOf(url: string): string {
   try {
@@ -59,6 +63,14 @@ export function WebPageMessageCard({
   message,
   onOpenExternal,
   agentBusy,
+  expanded: controlledExpanded,
+  onExpandedChange,
+  onTitleChange,
+  bare = false,
+  showHeader = true,
+  active = true,
+  autoCenter = true,
+  autoCollapseOutside = true,
 }: {
   message: ChannelMessage
   /** Reopen in the document-area tab (same page, the user's own reading pane) */
@@ -68,14 +80,45 @@ export function WebPageMessageCard({
    * can be held until the reply finishes instead of cutting it off.
    */
   agentBusy?: () => boolean
+  /** Controlled expand state (tab group owns one expand button for all panes) */
+  expanded?: boolean
+  onExpandedChange?: (next: boolean) => void
+  /** Live title, needed by the tab strip */
+  onTitleChange?: (title: string) => void
+  /** Pane inside a tab group: no own border/rounded shell */
+  bare?: boolean
+  /** Hide the title / open-external / expand header (the tab strip supplies them) */
+  showHeader?: boolean
+  /** Active pane in a tab group; inactive panes stay mounted but cannot take input */
+  active?: boolean
+  /** Tab group centers once for the whole card; individual panes must not fight it */
+  autoCenter?: boolean
+  /** Tab group handles outside clicks once for the whole card */
+  autoCollapseOutside?: boolean
 }) {
   const web = message.web
   const url = web?.url ?? ''
-  const [expanded, setExpanded] = useState(false)
+  const [internalExpanded, setInternalExpanded] = useState(false)
+  const expanded = controlledExpanded ?? internalExpanded
+  const [askControl, setAskControl] = useState(false)
+  const changeExpanded = (next: boolean) => {
+    if (controlledExpanded === undefined) setInternalExpanded(next)
+    else onExpandedChange?.(next)
+  }
   const [liveTitle, setLiveTitle] = useState('')
   const [loading, setLoading] = useState(true)
   const [failed, setFailed] = useState(false)
   const wvRef = useRef<WebviewTag | null>(null)
+  /** Latest title callback without re-binding the webview listeners on every parent render. */
+  const onTitleRef = useRef(onTitleChange)
+  useEffect(() => {
+    onTitleRef.current = onTitleChange
+  })
+  /** The card root: center-this-row after expanding */
+  const rootRef = useRef<HTMLDivElement | null>(null)
+  /** The canvas whose width the page is scaled to */
+  const frameRef = useRef<HTMLDivElement | null>(null)
+  const [frameWidth, setFrameWidth] = useState(FALLBACK_FRAME_WIDTH)
   // Re-render when the live registry or the control owner changes.
   void useSyncExternalStore(subscribeEmbeddedWebPages, embeddedWebPagesSnapshot)
   void useSyncExternalStore(subscribeBrowserControl, browserControlVersion)
@@ -92,13 +135,76 @@ export function WebPageMessageCard({
   const [wasAlive, setWasAlive] = useState(alive)
   if (wasAlive !== alive) {
     setWasAlive(alive)
-    if (!alive) setExpanded(false)
+    // A tab group collapses as a whole only when its last tab dies; an individual pane in the
+    // group is unmounted instead of calling back into the parent during render.
+    if (!alive && !bare) changeExpanded(false)
   }
   const open = expanded && alive
   const owner = tabId ? controlOf(tabId) : 'agent'
   const held = tabId ? controlPending(tabId) : false
   const handoff = web?.handoff && web.handoff.status === 'pending' ? web.handoff : null
   const placeholder = web?.lastShot || web?.shot || ''
+  /*
+   * The page is laid out at a real desktop width (1440) and scaled down to whatever width the
+   * bubble currently has: collapsed 450, expanded the wider reading column. Measuring the canvas
+   * instead of hard-coding 0.45 means the page is the same page in both states, only zoomed.
+   */
+  const scale = (frameWidth || FALLBACK_FRAME_WIDTH) / PAGE_WIDTH
+  const canvasHeight = Math.round(PAGE_HEIGHT * scale)
+
+  useLayoutEffect(() => {
+    const el = frameRef.current
+    if (!el) return
+    const measure = () => {
+      const width = el.clientWidth || el.getBoundingClientRect().width || FALLBACK_FRAME_WIDTH
+      setFrameWidth(width)
+    }
+    measure()
+    if (typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver(measure)
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [])
+
+  /*
+   * Expanding a page grows both its width (column 450 → 1000) and its height. Once the 320ms
+   * reveal has finished, bring the whole card into the middle of the list — horizontally too, so
+   * the wider card is not left hugging one edge when the window is narrow.
+   */
+  useEffect(() => {
+    if (!open || !autoCenter) return
+    const run = () => {
+      const box = rootRef.current?.closest<HTMLElement>('[data-message-scroll]') ?? null
+      centerMessageRow(box, rootRef.current)
+    }
+    const first = requestAnimationFrame(run)
+    const settled = window.setTimeout(run, WEB_REVEAL_MS + 40)
+    const afterWidth = window.setTimeout(run, WEB_REVEAL_MS + 380)
+    return () => {
+      cancelAnimationFrame(first)
+      window.clearTimeout(settled)
+      window.clearTimeout(afterWidth)
+    }
+  }, [open, autoCenter])
+
+  /*
+   * Expanded is a reading mode: a press anywhere outside the card folds it back to the message
+   * column. Pointer events inside the guest never reach this document, so clicking the page itself
+   * is not mistaken for "outside" (that click is handled by the takeover prompt).
+   */
+  useEffect(() => {
+    if (!open || !autoCollapseOutside) return
+    const onPointerDown = (event: PointerEvent) => {
+      const root = rootRef.current
+      if (!root) return
+      const target = event.target
+      if (target instanceof Node && root.contains(target)) return
+      if (controlledExpanded === undefined) setInternalExpanded(false)
+      else onExpandedChange?.(false)
+    }
+    document.addEventListener('pointerdown', onPointerDown, true)
+    return () => document.removeEventListener('pointerdown', onPointerDown, true)
+  }, [open, autoCollapseOutside, controlledExpanded, onExpandedChange])
 
   /*
    * The guest lives here, not in a hidden document tab: the card is what the person sees, and it
@@ -128,7 +234,10 @@ export function WebPageMessageCard({
     if (!wv) return
     const onTitle = (event: Event) => {
       const detail = event as unknown as { title?: string }
-      if (detail.title) setLiveTitle(detail.title)
+      if (detail.title) {
+        setLiveTitle(detail.title)
+        onTitleRef.current?.(detail.title)
+      }
     }
     const onStart = () => {
       setLoading(true)
@@ -160,113 +269,85 @@ export function WebPageMessageCard({
   const heading = liveTitle.trim() || web?.title?.trim() || hostOf(url)
   /** Only the person holding the page may touch it: an agent-driven page is read-only here. */
   const canInteract = open && owner === 'user'
+  const requestTakeover = () => {
+    if (!tabId) return
+    requestControl(tabId, {
+      ...(web?.conversationId ? { conversationId: web.conversationId } : {}),
+      ...(web?.role ? { role: web.role } : {}),
+      ...(web?.goalId ? { goalId: web.goalId } : {}),
+      url,
+      title: heading,
+      agentBusy: agentBusy?.() ?? false,
+    })
+  }
 
   return (
     <div
+      ref={rootRef}
       data-web-page-bubble={url}
       data-web-page-expanded={open ? 'true' : 'false'}
       data-web-page-alive={alive ? 'true' : 'false'}
-      className="w-full overflow-hidden rounded-lg border border-line/60 bg-card/70"
+      data-web-page-pane={bare ? (active ? 'active' : 'idle') : undefined}
+      className={
+        bare
+          ? 'w-full overflow-hidden'
+          : 'w-full overflow-hidden rounded-lg border border-line/60 bg-card/70'
+      }
     >
-      {alive && tabId ? (
-        <div
-          data-web-page-control={owner}
-          className="flex min-w-0 items-center gap-1.5 border-b border-line/40 bg-line/15 px-2.5 py-1 text-[10.5px]"
-        >
-          <ArrowLeftRight size={11} className="shrink-0 text-ink-faint" aria-hidden="true" />
-          <span className="min-w-0 flex-1 truncate text-ink-soft">
-            {owner === 'user'
-              ? t('You control this page — the agent is paused here')
-              : held
-                ? t('Takeover requested — waiting for the current reply to finish')
-                : handoff
-                  ? t('Waiting for you — the agent is parked until you continue')
-                  : t('The agent controls this page')}
+      {showHeader ? (
+        <div className="flex min-w-0 items-center gap-1.5 px-2.5 pt-2 text-[11px]">
+          <Globe size={12} className="shrink-0 text-ink-faint" aria-hidden="true" />
+          <span className="min-w-0 flex-1 truncate font-medium text-ink-strong" title={heading}>
+            {heading}
           </span>
-          {handoff ? null : owner === 'user' ? (
+          {alive ? null : <span className="shrink-0 text-[10px] text-ink-faint">{t('Closed')}</span>}
+          {loading && alive && !failed ? (
+            <span className="shrink-0 text-[10px] text-ink-faint">{t('Loading…')}</span>
+          ) : null}
+          {onOpenExternal ? (
             <button
               type="button"
-              data-web-page-return
-              onClick={() => returnControl(tabId)}
-              className="shrink-0 cursor-pointer rounded-md border border-line px-2 py-0.5 text-[10.5px] text-ink transition hover:bg-line/50"
+              data-web-page-open-tab
+              onClick={() => onOpenExternal(url)}
+              title={t('Open in a tab')}
+              aria-label={t('Open in a tab')}
+              className="flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded-md text-ink-faint transition hover:bg-line/50 hover:text-ink"
             >
-              {t('Return control')}
+              <ExternalLink size={12} aria-hidden="true" />
             </button>
-          ) : (
+          ) : null}
+          {alive ? (
             <button
               type="button"
-              data-web-page-take
-              onClick={() =>
-                requestControl(tabId, {
-                  ...(web?.conversationId ? { conversationId: web.conversationId } : {}),
-                  ...(web?.role ? { role: web.role } : {}),
-                  ...(web?.goalId ? { goalId: web.goalId } : {}),
-                  url,
-                  title: heading,
-                  agentBusy: agentBusy?.() ?? false,
-                })
-              }
-              className="shrink-0 cursor-pointer rounded-md border border-line px-2 py-0.5 text-[10.5px] text-ink transition hover:bg-line/50"
+              data-web-page-expand
+              onClick={() => changeExpanded(!expanded)}
+              title={expanded ? t('Collapse') : t('Expand')}
+              aria-label={expanded ? t('Collapse') : t('Expand')}
+              className="flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded-md text-ink-faint transition hover:bg-line/50 hover:text-ink"
             >
-              {held ? <Loader2 size={10} className="inline animate-spin" aria-hidden="true" /> : null}
-              {held ? t('Waiting…') : t('Take control')}
+              {expanded ? <Minimize2 size={12} aria-hidden="true" /> : <Maximize2 size={12} aria-hidden="true" />}
             </button>
-          )}
+          ) : null}
         </div>
       ) : null}
 
-      <div className="flex min-w-0 items-center gap-1.5 px-2.5 pt-2 text-[11px]">
-        <Globe size={12} className="shrink-0 text-ink-faint" aria-hidden="true" />
-        <span className="min-w-0 flex-1 truncate font-medium text-ink-strong" title={heading}>
-          {heading}
-        </span>
-        {alive ? null : <span className="shrink-0 text-[10px] text-ink-faint">{t('Closed')}</span>}
-        {loading && alive && !failed ? (
-          <span className="shrink-0 text-[10px] text-ink-faint">{t('Loading…')}</span>
-        ) : null}
-        {onOpenExternal ? (
-          <button
-            type="button"
-            data-web-page-open-tab
-            onClick={() => onOpenExternal(url)}
-            title={t('Open in a tab')}
-            aria-label={t('Open in a tab')}
-            className="flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded-md text-ink-faint transition hover:bg-line/50 hover:text-ink"
-          >
-            <ExternalLink size={12} aria-hidden="true" />
-          </button>
-        ) : null}
-        {alive ? (
-          <button
-            type="button"
-            data-web-page-expand
-            onClick={() => setExpanded((value) => !value)}
-            title={expanded ? t('Collapse') : t('Expand')}
-            aria-label={expanded ? t('Collapse') : t('Expand')}
-            className="flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded-md text-ink-faint transition hover:bg-line/50 hover:text-ink"
-          >
-            {expanded ? <Minimize2 size={12} aria-hidden="true" /> : <Maximize2 size={12} aria-hidden="true" />}
-          </button>
-        ) : null}
-      </div>
-
       <div
+        ref={frameRef}
         data-web-page-canvas
         className="relative mt-1.5 overflow-hidden bg-white"
-        style={{
-          height: open ? EXPANDED_HEIGHT : SCALED_HEIGHT,
-          transition: `height ${WEB_REVEAL_MS}ms cubic-bezier(0.22, 0.8, 0.3, 1)`,
-        }}
+        style={{ height: canvasHeight }}
       >
         {alive && tabId ? (
           <div
-            className="origin-top-left"
+            data-web-page-viewport
             style={{
-              width: open ? '100%' : `${100 / SCALED}%`,
-              height: open ? '100%' : `${100 / SCALED}%`,
-              transform: open ? 'none' : `scale(${SCALED})`,
+              position: 'absolute',
+              top: 0,
+              left: 0,
+              width: PAGE_WIDTH,
+              height: PAGE_HEIGHT,
+              transform: `scale(${scale})`,
               transformOrigin: 'top left',
-              transition: `transform ${WEB_REVEAL_MS}ms cubic-bezier(0.22, 0.8, 0.3, 1)`,
               // Scaled-down view must not swallow the chat's wheel; a page the agent drives stays read-only.
               pointerEvents: canInteract ? 'auto' : 'none',
             }}
@@ -332,8 +413,17 @@ export function WebPageMessageCard({
           <button
             type="button"
             aria-label={t('Expand')}
-            onClick={() => setExpanded(true)}
+            onClick={() => changeExpanded(true)}
             className="absolute inset-0 cursor-zoom-in bg-transparent"
+          />
+        ) : null}
+        {alive && open && owner !== 'user' && !held && !failed ? (
+          <button
+            type="button"
+            data-web-page-ask-control
+            aria-label={t('Take control of this page?')}
+            onClick={() => setAskControl(true)}
+            className="absolute inset-0 z-10 cursor-pointer bg-transparent"
           />
         ) : null}
       </div>
@@ -357,6 +447,59 @@ export function WebPageMessageCard({
             <span className="text-[10.5px] text-ink-faint">{t('The agent is parked; Continue (or sending a message) resumes it.')}</span>
           </div>
         </div>
+      ) : null}
+
+      {alive && tabId ? (
+        <div
+          data-web-page-control={owner}
+          className="flex min-w-0 items-center gap-1.5 border-t border-line/40 bg-line/15 px-2.5 py-1 text-[10.5px]"
+        >
+          <ArrowLeftRight size={11} className="shrink-0 text-ink-faint" aria-hidden="true" />
+          <span className="min-w-0 flex-1 truncate text-ink-soft">
+            {owner === 'user'
+              ? t('You control this page — the agent is paused here')
+              : held
+                ? t('Takeover requested — waiting for the current reply to finish')
+                : handoff
+                  ? t('Waiting for you — the agent is parked until you continue')
+                  : t('The agent controls this page')}
+          </span>
+          {handoff ? null : owner === 'user' ? (
+            <button
+              type="button"
+              data-web-page-return
+              onClick={() => returnControl(tabId)}
+              className="shrink-0 cursor-pointer rounded-md border border-line px-2 py-0.5 text-[10.5px] text-ink transition hover:bg-line/50"
+            >
+              {t('Return control')}
+            </button>
+          ) : (
+            <button
+              type="button"
+              data-web-page-take
+              onClick={requestTakeover}
+              className="shrink-0 cursor-pointer rounded-md border border-line px-2 py-0.5 text-[10.5px] text-ink transition hover:bg-line/50"
+            >
+              {held ? <Loader2 size={10} className="inline animate-spin" aria-hidden="true" /> : null}
+              {held ? t('Waiting…') : t('Take control')}
+            </button>
+          )}
+        </div>
+      ) : null}
+
+      {askControl && alive && owner !== 'user' ? (
+        <ConfirmDialog
+          title={t('Take control of this page?')}
+          message={t(
+            'The agent is driving this page right now. Taking control pauses it after the current reply finishes; you can return control when you are done.',
+          )}
+          confirmLabel={t('Take control')}
+          onConfirm={() => {
+            setAskControl(false)
+            requestTakeover()
+          }}
+          onCancel={() => setAskControl(false)}
+        />
       ) : null}
     </div>
   )

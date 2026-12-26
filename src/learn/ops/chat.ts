@@ -6,13 +6,14 @@
  * them.
  */
 import type { AgentProfileId } from '../../agent/agentProfile'
-import type { ChannelMessage, ChannelPeer, Conversation, ConversationMessage } from '../../agent/types'
+import type { ChannelInteractive, ChannelMessage, ChannelPeer, Conversation, ConversationMessage } from '../../agent/types'
 import type { ChatCallResult, ChatSandboxApi, ChatSendInput } from '../../agent/roleWork/types'
 import { GROUP_PEER_ID, inboundEnvelope, outboundEnvelope, peerOf, stampLineOf, userPeer } from '../roleWork/channels'
 import { activeOriginOf } from '../roleWork/origin'
 import { normalizeMessageTitle } from '../../agent/roleWork/messageTitle'
 import { normalizeMessageTags } from '../../agent/roleWork/messageTags'
 import { normalizeSuggest } from '../../agent/roleWork/suggest'
+import { buildChannelInteractive, normalizeInteractiveInput } from '../../agent/roleWork/interactive'
 import { deliverInbound } from '../roleWork/dispatch'
 
 export interface ChatOpsDeps {
@@ -57,6 +58,11 @@ export interface ChatOpsDeps {
     attachments?: { images?: ConversationMessage['images']; files?: ConversationMessage['files'] },
   ) => ChatCallResult | Promise<ChatCallResult>
   /**
+   * An interactive card has just been appended. The owner registers it with the interactive
+   * runtime (read-only api + pending wait). Called for both private and group channels.
+   */
+  onInteractivePosted?: (message: ChannelMessage) => void
+  /**
    * group channel: persist the group stream entry, and address the same sentence to the @-mentioned
    * role (their minds share one session). The implementation side checks the body actually has
    * `@name`; without naming anyone it stays in the group only (not routed to any role).
@@ -77,6 +83,10 @@ export interface ChatOpsDeps {
     attachments?: { images?: ConversationMessage['images']; files?: ConversationMessage['files'] }
     /** Delivery ledger: carried when a role forwards a work delivery */
     delivery?: ChannelMessage['delivery']
+    /** Free-form interactive card, already normalized and origin-stamped */
+    interactive?: ChannelInteractive
+    /** The group stream entry has been appended; register it with the interactive runtime */
+    onPosted?: (message: ChannelMessage) => void
     /** Silent report: the target role enters context only, no turn starts */
     silent?: boolean
   }) => ChatCallResult | Promise<ChatCallResult>
@@ -148,7 +158,36 @@ export function createChatOps(deps: ChatOpsDeps): ChatSandboxApi {
       if (suggest?.length && channel !== 'user' && channel !== 'group') {
         return { ok: false, error: 'chat.send suggest is only for outward user / group channels' }
       }
-      if (!text && !messageId) return { ok: false, error: 'chat.send needs text or messageId' }
+      const interactiveResult = input.interactive ? normalizeInteractiveInput(input.interactive) : null
+      if (interactiveResult && !interactiveResult.ok) {
+        return { ok: false, code: 'CHAT_INTERACTIVE_INVALID', error: interactiveResult.error }
+      }
+      if (interactiveResult?.ok && channel !== 'user' && channel !== 'group') {
+        return {
+          ok: false,
+          code: 'CHAT_INTERACTIVE_INVALID',
+          error: 'chat.send interactive is only supported on user / group channels (the card needs a person to act on it)',
+        }
+      }
+      if (interactiveResult?.ok && silent) {
+        return { ok: false, code: 'CHAT_INTERACTIVE_INVALID', error: 'chat.send interactive cannot be silent' }
+      }
+      const interactive =
+        interactiveResult?.ok
+          ? buildChannelInteractive(
+              {
+                ...interactiveResult.value,
+                ...(interactiveResult.value.title ? {} : title ? { title } : {}),
+              },
+              {
+                conversationId: deps.conversationId,
+                ...(deps.goalId ? { goalId: deps.goalId } : {}),
+                role: deps.roleId,
+                channel: channel === 'group' ? 'group' : 'user',
+              },
+            )
+          : undefined
+      if (!text && !messageId && !interactive) return { ok: false, error: 'chat.send needs text or messageId' }
       const quoted = messageId ? deps.messageOf(messageId) : null
       if (messageId && !quoted) return { ok: false, error: 'Message "' + messageId + '" not found in the current role conversation' }
       const forwardedDelivery = deliveryFrom ? deps.deliveryOf?.(deliveryFrom) : undefined
@@ -219,8 +258,10 @@ export function createChatOps(deps: ChatOpsDeps): ChatSandboxApi {
           ...(attachments && (attachments.images || attachments.files) ? { attachments } : {}),
           ...(messageId ? { quoteMessageId: messageId } : {}),
           ...(outgoingDelivery ? { delivery: outgoingDelivery } : {}),
+          ...(interactive ? { interactive } : {}),
         })
         deps.appendChannel(deps.conversationId, envelope)
+        if (interactive) deps.onInteractivePosted?.(envelope)
         return { ok: true, channel, id: envelope.id, deliveryAccepted, ...(deliveryWarning ? { warning: deliveryWarning } : {}) }
       }
 
@@ -249,6 +290,8 @@ export function createChatOps(deps: ChatOpsDeps): ChatSandboxApi {
           ...(attachments ? { attachments } : {}),
           ...(outgoingDelivery ? { delivery: outgoingDelivery } : {}),
           ...(silent ? { silent: true } : {}),
+          ...(interactive ? { interactive } : {}),
+          ...(interactive && deps.onInteractivePosted ? { onPosted: deps.onInteractivePosted } : {}),
         })
         return result.ok
           ? { ...result, deliveryAccepted, ...(deliveryWarning ? { warning: deliveryWarning } : {}) }

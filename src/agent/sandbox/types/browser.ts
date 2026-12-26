@@ -367,7 +367,7 @@ export interface BrowserOps {
   query(tabId: string | undefined, selector: string, opts?: BrowserQueryOpts): Promise<BrowserQueryResult>
   /** Smart-wait for a selector node or given text to appear (solves the blind hard-wait problem with async loading) */
   waitFor(tabId: string | undefined, targetOrText: string, opts?: BrowserWaitForOpts): Promise<BrowserWaitForResult>
-  /** Capture the current web view and save it to the static asset library, returning the image's moji:static access address */
+  /** Capture the current web view into the goal files area, returning the image's @files access address */
   screenshot(tabId?: string, opts?: BrowserScreenshotOpts): Promise<BrowserScreenshotResult>
   /** Convert a given DOM element (ID or selector, Shadow DOM piercing) to an image saved in the asset library; auto-removes occluding layers, supports seamless long-image stitching for overlong articles */
   toImage(tabId: string | undefined, target: BrowserTarget, opts?: BrowserToImageOpts): Promise<BrowserToImageResult>

@@ -81,6 +81,38 @@ describe('消息标题与卡牌堆叠', () => {
     ])
   })
 
+  it('关闭的浏览器消息变回普通消息，参与同一位 agent 的卡牌堆叠', () => {
+    const closed = {
+      ...msg('page', 'role-a'),
+      web: { url: 'https://example.com/a', title: 'Example', alive: false, lastShot: 'data:image/jpeg;base64,AAA' },
+    } as ChannelMessage
+    const groups = groupAgentMessages([msg('a1', 'role-a'), closed, msg('a2', 'role-a')])
+    expect(groups.map((g) => (g.kind === 'stack' ? g.messages.map((m) => m.id) : g.message.id))).toEqual([
+      ['a1', 'page', 'a2'],
+    ])
+  })
+
+  it('存活的浏览器消息和页签组独立成行，并切断前后卡组', () => {
+    const live = {
+      ...msg('live', 'role-a'),
+      web: { url: 'https://example.com/a', title: 'Example', alive: true, tabId: 'w:a' },
+    } as ChannelMessage
+    const tabs = {
+      ...msg('tabs', 'role-a'),
+      webTabs: [{ messageId: 'live', page: live.web! }],
+    } as ChannelMessage
+    expect(
+      groupAgentMessages([msg('a1', 'role-a'), live, msg('a2', 'role-a')]).map((g) =>
+        g.kind === 'stack' ? g.messages.map((m) => m.id) : g.message.id,
+      ),
+    ).toEqual(['a1', 'live', 'a2'])
+    expect(
+      groupAgentMessages([msg('a1', 'role-a'), tabs, msg('a2', 'role-a')]).map((g) =>
+        g.kind === 'stack' ? g.messages.map((m) => m.id) : g.message.id,
+      ),
+    ).toEqual(['a1', 'tabs', 'a2'])
+  })
+
   it('chat.send 的 title 会落进用户通道消息，并在入口按 10 字截断', async () => {
     const appended: ChannelMessage[] = []
     const ops = createChatOps({

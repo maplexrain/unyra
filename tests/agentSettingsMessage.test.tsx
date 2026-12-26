@@ -122,6 +122,10 @@ describe('agent settings message: rendered like a message row', () => {
     // Agent identity comes from the ordinary row: name above the bubble + an avatar slot.
     expect(row?.textContent).toContain('导师龟')
     expect(row?.querySelector('svg, img')).toBeTruthy()
+    // A single (non-stacked) card message still points at the avatar with a bubble tail.
+    const tail = row?.querySelector('[data-bubble-tail]')
+    expect(tail?.getAttribute('data-bubble-tail')).toBe('left')
+    expect(tail?.className).toContain('agent-settings-tail')
     // The real settings UI is embedded (its own header caption is present).
     expect(card?.textContent).toContain('智能体设置')
     // And it is one row among messages, drawn after the user's own message.
@@ -270,7 +274,7 @@ describe('agent settings message: opening scrolls the list to it', () => {
 
     expect(scrollToAgentSettingsMessage(container, 'tutor')).toBe(true)
     // 400 - 100 + 500 - (600 - 400) / 2 = 700: equal space above and below the card.
-    expect(calls).toEqual([{ top: 700, behavior: 'smooth' }])
+    expect(calls).toEqual([{ top: 700, left: 0, behavior: 'smooth' }])
     // An unopened agent has no row: nothing to scroll, and no exception.
     expect(scrollToAgentSettingsMessage(container, 'examiner')).toBe(false)
     expect(calls).toHaveLength(1)

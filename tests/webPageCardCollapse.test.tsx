@@ -74,6 +74,13 @@ describe('浏览器卡片：展开时被关闭', () => {
     const canvas = () => host.querySelector('[data-web-page-canvas]') as HTMLElement
     expect(bubble().getAttribute('data-web-page-expanded')).toBe('false')
 
+    // The guest page is laid out at a real 1440×900 desktop viewport, then scaled down to the
+    // 450px message column instead of reflowing to a phone-width page.
+    const viewport = host.querySelector('[data-web-page-viewport]') as HTMLElement
+    expect(viewport.style.width).toBe('1440px')
+    expect(viewport.style.height).toBe('900px')
+    expect(viewport.style.transform).toBe('scale(0.3125)')
+
     const expand = host.querySelector('[data-web-page-expand]') as HTMLElement
     await act(async () => {
       expand.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
@@ -88,7 +95,7 @@ describe('浏览器卡片：展开时被关闭', () => {
 
     expect(bubble().getAttribute('data-web-page-alive')).toBe('false')
     expect(bubble().getAttribute('data-web-page-expanded')).toBe('false')
-    expect(canvas().style.height).toBe('210px')
+    expect(canvas().style.height).toBe('281px')
     expect(host.querySelector('[data-web-page-expand]')).toBeNull()
   })
 })

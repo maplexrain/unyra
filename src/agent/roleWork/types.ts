@@ -18,6 +18,7 @@ import type {
   WorkTask,
   WorkUsageTotals,
 } from '../types'
+import type { ChatInteractiveInput } from './interactive'
 
 export type { ChannelKind, ChannelMessage, ChannelPeer, ChannelStamp, WorkExecuteTrace, WorkSession, WorkStatus, WorkTask, WorkBucket } from '../types'
 
@@ -155,9 +156,9 @@ export interface WorkSandboxApi {
 }
 
 export interface ChatAttachmentInput {
-  /** Image address: moji:static/..., a workspace path, or http(s) */
+  /** Image address: @files/..., a workspace path, or http(s) */
   image?: string
-  /** Other file address (workspace path) */
+  /** Other file address: @files/..., a workspace path, or http(s) */
   file?: string
   name?: string
   /** Known size / MIME (optional; the parser fetches them on its own) */
@@ -186,6 +187,15 @@ export interface ChatSendInput {
    */
   text: string
   /**
+   * Free-form interactive card: HTML + optional JS rendered in a sandboxed iframe.
+   *
+   * Only user / group channels accept it; `agent`, `work` and `silent` reports reject it.
+   * `text` stays the short lead-in / fallback. The card runs with a read-only api facade
+   * (`node.list/get/search`, `relay.*`, setting lookups) and returns user actions through
+   * `message.submit`, which wakes the runtime with a hidden note.
+   */
+  interactive?: ChatInteractiveInput
+  /**
    * Card header title: give this message a short name, ≤10 characters.
    * When the same agent sends several in a row, the UI stacks them into a card; the expanded card
    * header shows it first; fallback to a sequence number if blank.
@@ -209,7 +219,7 @@ export interface ChatSendInput {
   messageId?: string
   /**
    * Attachment: may pass `{ image|file, name? }`, or a string directly (URL / workspace path /
-   * moji:static reference). A string is the form the model writes most reliably; the host
+   * @files reference). A string is the form the model writes most reliably; the host
    * categorizes it by image/file automatically.
    */
   attachments?: (ChatAttachmentInput | string)[]
@@ -267,7 +277,7 @@ export interface ChatCallResult {
   mention?: string
   id?: string
   /** Structured error code: route source mismatch / target illegal / attachment parse failure */
-  code?: 'FOREGROUND_ROUTE_MISMATCH' | 'CHAT_TARGET_INVALID' | 'CHAT_ATTACHMENT_INVALID'
+  code?: 'FOREGROUND_ROUTE_MISMATCH' | 'CHAT_TARGET_INVALID' | 'CHAT_ATTACHMENT_INVALID' | 'CHAT_INTERACTIVE_INVALID'
   error?: string
   /** Non-blocking notice (e.g. deliveryFrom had no ledger and was ignored; message still sent) */
   warning?: string

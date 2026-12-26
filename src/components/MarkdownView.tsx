@@ -25,6 +25,7 @@ import { smoothScrollTo } from '../lib/smoothScroll'
 import { hydrateDocumentFences } from '../lib/documentFences'
 import { hydrateLatexMath } from '../lib/latex/hydrate'
 import { hydrateStaticFiles } from '../lib/staticView'
+import { hydrateAliasImages } from '../lib/aliasImages'
 import { normalizeKey } from '../learn/v4/view'
 import { bindSurface, mountExtras, patchExtras } from '../lib/contentSurface'
 import { countFollowUps } from '../../shared/understandFollowUp'
@@ -259,6 +260,7 @@ const MarkdownView = memo(function MarkdownView({
     add(mountExtras(el, parsed, sourceRef.current ?? undefined))
     markLearnLinks(el, knownFrom(learnSigRef.current))
     add(hydrateStaticFiles(el))
+    add(hydrateAliasImages(el))
     add(hydrateChipTokens(el))
     hydrateDocTailwind(el)
     el.style.removeProperty('min-height')
@@ -286,6 +288,7 @@ const MarkdownView = memo(function MarkdownView({
     add(hydrateDocumentFences(el))
     add(hydrateLatexMath(el))
     add(hydrateStaticFiles(el))
+    add(hydrateAliasImages(el))
     add(hydrateChipTokens(el))
     appliedRef.current = annotationsRef.current ?? []
     if (sourceRef.current) bindSurface(el, sourceRef.current)

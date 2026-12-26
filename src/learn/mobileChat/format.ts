@@ -199,6 +199,22 @@ export function formatChannelMessage(
     }
   }
 
+  if (m.interactive) {
+    // The mobile client has no sandboxed card runtime: keep the title/lead-in and say where to act.
+    return {
+      ...base,
+      kind: 'text',
+      title: m.interactive.title,
+      text: m.interactive.description?.trim() || brief || t('Interactive card'),
+      detail: t('Open this conversation on desktop to use the interactive card.'),
+      ...(m.interactive.status === 'submitted'
+        ? { badge: t('Submitted') }
+        : m.interactive.status === 'cancelled'
+          ? { badge: t('Cancelled') }
+          : {}),
+    }
+  }
+
   if (m.delivery && (m.delivery.files?.length || m.delivery.sources?.length)) {
     return {
       ...base,

@@ -59,3 +59,17 @@ export interface ChannelWebPage {
   /** The agent stopped and asked the reader to do something on this page. */
   handoff?: ChannelWebHandoff
 }
+
+/**
+ * One tab in a render-only browser group message.
+ *
+ * Pages are still persisted one message per tab (see learn/web/webPageMessages), so closing one tab
+ * can fall back to an ordinary historical card. The group only exists while two or more pages of
+ * the same agent are alive: it lets the chat draw one browser card with embedded tabs instead of a
+ * column of nearly identical canvases. Every tab keeps its own message id because handoff / control
+ * still resolve through the real message.
+ */
+export interface ChannelWebTab {
+  messageId: string
+  page: ChannelWebPage
+}

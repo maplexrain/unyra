@@ -184,6 +184,16 @@ marked.use({
       // broken <img> is worse than an honest link: render it as the file link it actually is.
       const alias = aliasFromMarkdownHref(href)
       if (alias) {
+        // A local file image (`![figure](@files/chart.png)`) is a real picture, not a link: keep
+        // its source in a data attribute (the pure renderer has no goal/store) and let the
+        // workspace hydrate it after DOM commit. Other aliases stay file links.
+        if (/^@files\/.+\.(?:png|jpe?g|webp|gif|bmp|avif|svg)(?:[?#].*)?$/i.test(alias)) {
+          return (
+            '<img data-moji-alias-src="' + attrEscape(alias) + '" alt="' + attrEscape(token.text ?? '') + '"' +
+            (token.title ? ' title="' + attrEscape(token.title) + '"' : '') +
+            ' loading="lazy">'
+          )
+        }
         return (
           '<a href="' + attrEscape(aliasHref(alias)) + '"' +
           (token.title ? ' title="' + attrEscape(token.title) + '"' : '') +

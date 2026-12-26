@@ -1,9 +1,11 @@
 /**
- * This file transfers 'attachments not yet persisted' into the asset library at the moment the
+ * This file transfers 'attachments not yet persisted' into the goal files area at the moment the
  * message is actually sent: images (transferPendingImages), text / binary files
  * (transferPendingFiles), and reading back text attachments used in the session (loadAttachTexts,
  * the pair of learn/images' loadImagesFor).
  *
+ * Files, not the retired static library: every attachment becomes an `@files/…` entry in the
+ * goal's single file manifest, so the message `rel` and the file explorer point at one file.
  * Split out of learn/useAgent (see docs/refactor-plan.md 3.8).
  */
 
@@ -15,19 +17,19 @@ import {
   type PendingImage,
 } from '../../agent/types'
 import type { LearnStore } from '../types'
-import { addResource, extOf, saveStaticImage, saveStaticText } from '../static'
+import { saveGoalImage, saveGoalTextFile } from '../fileAssets'
 import { readUserText, writeUserImage, writeUserText } from '../../lib/storage'
 import { blobToDataUrl, MIME_EXT, normalizeImage, rememberImage } from '../images'
 import { t } from '../../i18n'
 
 /**
- * Transfer attachments **not yet persisted** in the input box into the asset library.
+ * Transfer attachments **not yet persisted** in the input box into the goal files area.
  *
  * The timing is right here: the moment the message is confirmed to send and really enters the
  * context.
- * - Write the file (`{goal}/static/{uuid}.{ext}`; scaling and content fingerprint both live in
- *   saveStaticImage)
- * - Register in the manifest (addResource -> store, persisted alongside the document)
+ * - Write image / text bytes into `{goal}/files/…` through saveGoalImage / saveGoalTextFile
+ * - The same file manifest powers the file explorer and `@files/…` references (no second
+ *   `static` root or UUID sidecar)
  *
  * Previously it was 'persist as soon as pasted into the input box'; the cost was images pasted
  * then deleted, ones that could not be sent without a configured key, and ones with the node
@@ -44,17 +46,35 @@ export async function transferPendingImages(
   goalId: string,
   pending: PendingImage[],
 ): Promise<{ images: MessageImage[]; error?: string }> {
+  void set
   const images: MessageImage[] = []
   let error: string | undefined
   for (const [i, p] of pending.entries()) {
-    const res = await saveStaticImage(getLatest(), goalId, p.file, i)
-    if (res.ok) {
-      images.push(res.image)
-      // Two images with identical content in the same batch (same fingerprint) get one shared resource; addResource overwrites by uuid.
-      // Re-read latest after the await: accumulating an old snapshot would roll back concurrent agent/work nodes.
-      set(addResource(getLatest(), goalId, res.resource))
+    const norm = await normalizeImage(p.file)
+    if ('error' in norm) {
+      error = norm.error
+      continue
+    }
+    let dataUrl: string
+    try {
+      dataUrl = await blobToDataUrl(norm.blob)
+    } catch {
+      error = t('Failed to read the image')
+      continue
+    }
+    const bytes = new Uint8Array(await norm.blob.arrayBuffer())
+    const saved = await saveGoalImage(getLatest(), goalId, {
+      bytes,
+      mime: norm.mime,
+      name: p.name || 'Pasted image ' + (i + 1),
+      dataUrl,
+      ...(norm.width ? { width: norm.width } : {}),
+      ...(norm.height ? { height: norm.height } : {}),
+    })
+    if (saved.ok) {
+      images.push(saved.image)
     } else {
-      error = res.error
+      error = saved.error
     }
   }
   return { images, error }
@@ -79,6 +99,7 @@ export async function transferPendingFiles(
   goalId: string,
   pending: PendingFile[],
 ): Promise<{ files: MessageFile[]; error?: string }> {
+  void set
   const files: MessageFile[] = []
   let error: string | undefined
   for (const p of pending) {
@@ -87,14 +108,11 @@ export async function transferPendingFiles(
       files.push({ name: p.name, bytes: p.bytes, binary: true, ...(p.path ? { path: p.path } : {}) })
       continue
     }
-    const res = await saveStaticText(getLatest(), goalId, p.name, p.text)
+    const res = await saveGoalTextFile(getLatest(), goalId, p.name, p.text)
     if (!res.ok) {
       error = res.error
       continue
     }
-    // Sending the same content again yields the same resource (fingerprint dedup); addResource overwrites by uuid.
-    // Apply to the latest store each iteration (do not write an old snapshot back).
-    set(addResource(getLatest(), goalId, res.resource))
     files.push({
       ...res.file,
       ...(p.truncated ? { truncated: true } : {}),
@@ -148,9 +166,9 @@ export async function transferFreePendingFiles(
       files.push({ name: p.name, bytes: p.bytes, binary: true, ...(p.path ? { path: p.path } : {}) })
       continue
     }
-    const ext = extOf(p.name) || 'txt'
+    const ext = p.name.match(/\.([^.]+)$/)?.[1]?.toLowerCase() || 'txt'
     const uuid = crypto.randomUUID()
-    const rel = `free/static/${uuid}.${ext}`
+    const rel = `free/files/${uuid}.${ext}`
     const ok = await writeUserText(rel, p.text)
     if (!ok) {
       error = t('Failed to save the attachment')
@@ -194,7 +212,7 @@ export async function transferFreePendingImages(
       continue
     }
     const uuid = crypto.randomUUID()
-    const rel = `free/static/${uuid}.${ext}`
+    const rel = `free/files/${uuid}.${ext}`
     const ok = await writeUserImage(rel, url)
     if (!ok) {
       error = t('Failed to save the image')

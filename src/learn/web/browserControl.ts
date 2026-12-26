@@ -2,7 +2,7 @@
  * Who is driving an agent browser tab, and what happens when the agent needs the person to take
  * over.
  *
- * Two distinct situations share one strip drawn above the page:
+ * Two distinct situations share one strip drawn under the page:
  *
  * 1. **Handoff** (`api.browser.handoff`): the agent cannot finish on its own — a login, a captcha, a
  *    payment confirmation — so it posts a request under the page (title + what it needs) and returns
@@ -20,6 +20,7 @@ import type { ChannelMessage } from '../../agent/types'
 import { getRoleWorkDispatcher } from '../roleWork/dispatch'
 import { peerOf, userPeer } from '../roleWork/channels'
 import type { AgentProfileId } from '../../agent/agentProfile'
+import { releaseInteractiveIntervention } from '../interactive/runtime'
 
 export type BrowserControlOwner = 'agent' | 'user'
 
@@ -183,6 +184,8 @@ export function userHeldTabs(conversationId?: string): string[] {
  * instead of doing the task).
  */
 export function releaseIntervention(conversationId?: string): void {
+  // A real message also ends any waiting free-form card; the card's own note explains why.
+  releaseInteractiveIntervention(conversationId)
   // Control is a per-tab UI fact: any real message ends it, wherever it was typed.
   for (const tabId of userHeldTabs()) returnControl(tabId, { silent: true })
   for (const record of [...handoffs.values()]) {

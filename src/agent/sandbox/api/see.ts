@@ -78,6 +78,7 @@ export function installSee(api: Record<string, unknown>, opts: SandboxOptions, l
             return {
               ok: true,
               uuid: r.uuid,
+              url: r.url,
               name: r.name,
               caption: r.caption,
               order: r.order,
@@ -86,9 +87,9 @@ export function installSee(api: Record<string, unknown>, opts: SandboxOptions, l
             }
           }),
           images: allImages,
-          note: `Batch saved ${successCount}/${first.length} images to the asset library.` +
+          note: `Batch saved ${successCount}/${first.length} images to the goal files area.` +
             (unattachedCount > 0
-              ? ` Per-turn visual channel limit is ${MAX_TOOL_IMAGES} attached images (first ${attachedCount} attached). The remaining ${unattachedCount} are safely stored and can be viewed in later steps in batches or referenced as moji:static/<uuid> in documents.`
+              ? ` Per-turn visual channel limit is ${MAX_TOOL_IMAGES} attached images (first ${attachedCount} attached). The remaining ${unattachedCount} are safely stored and can be viewed in later steps in batches or referenced as @files/<fileName> in documents.`
               : ` All ${attachedCount} images are attached to the next visual channel.`),
         }
       }

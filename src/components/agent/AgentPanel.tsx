@@ -399,6 +399,7 @@ export default function AgentPanel({
     pinned,
     jumpToMessage,
     restoreFollow,
+    detach,
     resetFollow,
     stickToBottom,
     flashId,
@@ -461,6 +462,8 @@ export default function AgentPanel({
     work: workMessages.length,
     chat: chatMessages.length,
   })
+  /** Direct-chat settings row is open in this list: locating it outranks following the latest line. */
+  const settingsRow = settingsBubbleChannel === 'user' ? settingsBubbleAgentId : null
   useEffect(() => {
     // Hidden prompt injections also enter messages, but they do not show on screen; only visible rows count as 'new messages'.
     const roleCount = messages.reduce((n, m) => n + (m.hidden ? 0 : 1), 0)
@@ -472,27 +475,30 @@ export default function AgentPanel({
     lastTimelineCountRef.current = { role: roleCount, work: workMessages.length, chat: chatMessages.length }
     // On new message arrival return to the bottom: even if scrolled up before, the latest line is directly visible.
     // Content growth / streaming output still go through pinned's eased pin, not interrupting someone reading above.
-    if (grew) restoreFollow()
+    // The settings row is the one exception: it is appended at the end but must stay centered.
+    if (grew && !settingsRow) restoreFollow()
     else stickToBottom()
-  }, [chatMessages, messages, restoreFollow, stickToBottom, streaming, running, viewMode, workMessages])
+  }, [chatMessages, messages, settingsRow, restoreFollow, stickToBottom, streaming, running, viewMode, workMessages])
 
   /*
    * Opening the agent-settings row brings that row into view, centered.
    *
    * The row is appended at the end, so the 'new message' rule above would drop to the bottom — for
-   * a card this tall that shows it glued to the bottom edge. Centering means scrolling **up**,
-   * which the follow hook already reads as 'reading above' and detaches on, so the 320ms reveal
-   * growth cannot drag the view back down. Two frames in, the row has mounted and the reveal has
-   * reached its collapsed size; one pass after the reveal ends absorbs the few pixels the collapse
-   * left behind. Closing is handled inside the card itself (it glides the list as it collapses), so
-   * there is nothing to undo here.
+   * a card this tall that shows it glued to the bottom edge. This effect detaches follow first:
+   * the 320ms reveal is content growth, and a still-pinned list (including the content
+   * ResizeObserver) would glide straight back down and cancel the centering. Two frames in, the row
+   * has mounted and the reveal has reached its collapsed size; one pass after the reveal ends
+   * absorbs the few pixels the collapse left behind. Closing is handled inside the card itself (it
+   * glides the list as it collapses), so there is nothing to undo here.
    *
    * Group chat does this through GroupChatPanel's focusMessageId instead (that list owns its own
    * scroll and window start).
    */
-  const settingsRow = settingsBubbleChannel === 'user' ? settingsBubbleAgentId : null
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!settingsRow) return
+    // Settings growth is content growth too; stop following before it starts, or the eased
+    // bottom-pin (and the content ResizeObserver) cancels the centering on the first frame.
+    detach()
     let second = 0
     let settle = 0
     const first = requestAnimationFrame(() => {
@@ -506,7 +512,7 @@ export default function AgentPanel({
       cancelAnimationFrame(second)
       window.clearTimeout(settle)
     }
-  }, [settingsRow])
+  }, [settingsRow, detach])
 
   // Rail comes after: whether its useLayoutEffect and the 'pin to bottom' above run first matches pre-split order (see each comment)
   const { anchors, measureAnchors } = useMsgRail(

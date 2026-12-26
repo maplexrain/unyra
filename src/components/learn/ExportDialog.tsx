@@ -241,7 +241,7 @@ export default function ExportDialog({
 
           {!rich && (
             <p className="rounded-lg border border-line bg-card px-3.5 py-2.5 text-[11.5px] leading-relaxed text-ink-soft">
-              {t('Source is exported as-is: formulas stay LaTeX, images stay a')} <span className="text-ink-strong">moji:static</span> {t('reference.')}
+              {t('Source is exported as-is: formulas stay LaTeX, images stay a')} <span className="text-ink-strong">@files</span> {t('reference.')}
               {t('For a file readable outside Unyra, choose HTML or PDF.')}
             </p>
           )}

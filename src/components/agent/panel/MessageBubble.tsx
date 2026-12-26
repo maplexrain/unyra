@@ -142,7 +142,7 @@ export const MessageRow = memo(function MessageRow({
               className={
                 mind
                   ? 'text-[13px] leading-relaxed text-ink select-text'
-                  : 'rounded-lg bg-bubble-user px-3.5 py-2 text-[13px] leading-relaxed text-ink-strong ring-1 ring-line/65 select-text'
+                  : 'moji-bubble-outline rounded-lg bg-bubble-user px-3.5 py-2 text-[13px] leading-relaxed text-ink-strong select-text'
               }
             >
               <Parts parts={m.parts} prelude={prelude} onResumeNotice={onResumeNotice} />

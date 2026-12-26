@@ -20,7 +20,7 @@ export interface WebOps {
   search?: (queryOrArgs: unknown, opts?: Record<string, unknown>) => Promise<unknown>
   /**
    * Picture hunting for documents: search (or one given page) → harvest `<img>` / og:image →
-   * **download into the goal library** and return `moji:static/<uuid>` refs.
+   * **download into the goal files area** and return `@files/<fileName>` refs.
    * `{ query | url | image, maxImages?, minWidth?, minHeight?, attach? }`.
    */
   images?: (arg: unknown) => Promise<unknown>

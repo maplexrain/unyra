@@ -6,13 +6,13 @@
 # Process Feedback · <slug>
 
 > Time: <YYYY-MM-DD HH:mm> | Role: <name/id> | Task: <one line>
-> Coverage: <N works → N self-reports / N alignments; missing: id + reason or none> | Scope: <prompt/schema/receipt/contract/UI> | Elapsed: <total + basis or unavailable> | Biggest sink: <stage + delay or none> | Info <top action> | Time <top fix + saving> | Conclusion: <fix first>
+> Coverage: <N works → N self-reports / N alignments; missing: id + reason or none> | Scope: <prompt/schema/receipt/contract/UI> | Elapsed: <total + basis or unavailable> | Biggest sink: <stage + delay or none> | Info <top action> | Prompt <trim/keep/insufficient evidence + top cut> | Time <top fix + saving> | Conclusion: <fix first>
 
 ## 1. Conclusion first
 
 - P0 <blocked/wrong data/rescue> | P1 <wasted turns/wait/wrong choice/contract conflict> | P2 <efficiency/observability/copy>
 - Most counterintuitive + biggest misleading <one sentence each>
-- Info efficiency <top action or none> | Top time sink <stage + delay + avoidable?> | Top speed fix <change + saving + verification>
+- Info efficiency <top action or none> | Prompt load <trim: top cut + net saving / keep: no safe cut / insufficient evidence> | Top time sink <stage + delay + avoidable?> | Top speed fix <change + saving + verification>
 
 ## 2. Event timeline
 
@@ -36,9 +36,9 @@ Work-only → "work self-report (<workId>, <path>)"; role-only → "role self-re
 
 - # | Source | Minimal original text/behavior | Model understood | How to change | Issue id
 
-## 6. Information efficiency and redundancy
+## 6. Information and prompt efficiency
 
-> Scope: <prompt/dispatch/api.help/task/receipt/document/delivery>; only material seen; cost counts marked estimated/unquantified; 3–5 items; none → "none found" + scope.
+> Scope: <role/work prompt/skill/tool help/dispatch/api.help/task/receipt/document/delivery>; only material seen; cost counts marked estimated/unquantified; 3–5 items; none → "none found" + scope.
 
 Kinds: `unnecessary` read but no judgment change; `repeated` same fact 2+ places (safety excluded); `optimize` necessary, bad shape; `missing` needed but absent (ID/unit/next step/error/validation/completion).
 
@@ -51,6 +51,15 @@ Kinds: `unnecessary` read but no judgment change; `repeated` same fact 2+ places
 - # | Approach (single source/delta receipt/validate-first/load-on-demand/batch) | Change | I/O saved | Why accuracy holds | Verify | Issue id
 
 Fix = change → I/O/turns saved → why accuracy holds.
+
+### 6.3 Prompt load and redundancy
+
+> Verdict: <trim | keep | insufficient evidence> — <one-line reason>. Surfaces audited: <role/work prompt, skill frontmatter/body, tool help, dispatch, reminders>; write "not visible" when hidden. `chars` measured; `tokens` only with a stated method, otherwise `unknown`. 3–5 candidates; none → "no safe trim found".
+> Cut only a duplicate with one guaranteed owner, or text with no observed decision/contract/discovery effect. Keep safety/privacy/validation/read-back/IDs/next steps; mark intentional duplication; never invent token counts.
+
+- # | Layer/location | Rule/example (minimal quote) | Purpose / decision changed | Duplicate of | Load (kind, chars / est. tokens) | Action | Net saving | Accuracy risk + guard | Evidence | Verify
+
+Action = keep / merge / compress / move-on-demand / delete. Net saving subtracts any added pointer or glue; reject when ≤ 0.
 
 ## 7. Execution time and efficiency
 

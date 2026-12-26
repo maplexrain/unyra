@@ -41,11 +41,11 @@ describe('文档里的 @alias 链接', () => {
     expect(html).not.toContain('href="@files')
   })
 
-  it('alias 图片降级成可点的文件链接，而不是裂图', () => {
+  it('@files 图片渲染成待水合图片，而不是文件链接或裂图', () => {
     const html = renderNote('![受力示意图](@files/figures/force.png)')
-    expect(html).not.toContain('<img')
-    expect(html).toContain('<a href="unyra:alias/')
-    expect(html).toContain('受力示意图')
+    expect(html).toContain('<img data-moji-alias-src="@files/figures/force.png"')
+    expect(html).toContain('alt="受力示意图"')
+    expect(html).not.toContain('href="unyra:alias/')
   })
 
   it('点击时把别名交给宿主解析；没有处理器时不抛异常', () => {

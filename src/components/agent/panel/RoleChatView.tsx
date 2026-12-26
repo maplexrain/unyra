@@ -40,7 +40,10 @@ import type { AgentTeamMode } from '../../learn/agent-team/conversationList'
 import { WorkDock, type WorkDockActions } from './WorkDock'
 import { useAgentSettingsCardRenderer } from './agentSettingsMessage'
 import { WebPageMessageCard } from './webPageMessage'
+import { WebPageTabsMessageCard } from './webPageTabsMessage'
+import { InteractiveMessageBubble } from './InteractiveMessageBubble'
 import { userMentionLabels, userMentionNames } from './mentionNames'
+import { BubbleTail } from './BubbleTail'
 
 function peerName(peer: ChannelPeer | undefined, fallback: string): string {
   return peer?.name?.trim() || fallback
@@ -234,33 +237,51 @@ export function RoleChatView({
 
   const renderMessageRow = (m: ChannelMessage, stacked = false, footer?: ReactNode) => {
     const mine = m.kind === 'user' && m.direction === 'in'
-    const bubbleBg = mine ? 'bg-bubble-user text-ink-strong' : 'bg-bubble-agent text-ink ring-1 ring-line/50'
+    const bubbleBg = mine ? 'bg-bubble-user text-ink-strong' : 'bg-bubble-agent text-ink'
     const hasMedia = Boolean(
       m.attachments?.images?.length || (m.attachments?.files ?? []).some((f) => isVideoFile(f)),
     )
     const bubbleVisible = Boolean(m.text.trim() || hasMedia || m.delivery || m.quoteMessageId)
     const bubble = m.ask ? (
-      <AskBubble
-        ask={m.ask}
-        actorName={nameOf(m)}
-        onSubmit={onAskSubmit ? (answers) => onAskSubmit(m.ask!.id, answers) : undefined}
-        onCancel={onAskCancel ? () => onAskCancel(m.ask!.id) : undefined}
-        onExpire={onAskExpire ? () => onAskExpire(m.ask!.id) : undefined}
-        onHover={onAskHover ? (hovering) => onAskHover(m.ask!.id, hovering) : undefined}
-      />
+      <div className="relative w-full">
+        {stacked ? null : <BubbleTail side={mine ? 'right' : 'left'} tone="agent" bordered />}
+        <AskBubble
+          ask={m.ask}
+          actorName={nameOf(m)}
+          onSubmit={onAskSubmit ? (answers) => onAskSubmit(m.ask!.id, answers) : undefined}
+          onCancel={onAskCancel ? () => onAskCancel(m.ask!.id) : undefined}
+          onExpire={onAskExpire ? () => onAskExpire(m.ask!.id) : undefined}
+          onHover={onAskHover ? (hovering) => onAskHover(m.ask!.id, hovering) : undefined}
+        />
+      </div>
     // Agent settings ride in as a render-only message: the row supplies avatar + name, the card
     // supplies the panel. No store, no model context, gone as soon as the host closes it.
     ) : m.agentSettings ? (
-      <div data-agent-settings-row className="w-full">
+      <div data-agent-settings-row className="relative w-full">
+        {stacked ? null : <BubbleTail side="left" tone="agent" bordered className="agent-settings-tail" />}
         {renderAgentSettings ? renderAgentSettings(m.agentSettings.agentId) : null}
       </div>
     ) : m.setting ? (
-      <SettingBubble setting={m.setting} actorName={nameOf(m)} />
+      <div className="relative w-full">
+        {stacked ? null : <BubbleTail side={mine ? 'right' : 'left'} tone="agent" bordered />}
+        <SettingBubble setting={m.setting} actorName={nameOf(m)} />
+      </div>
+    ) : m.webTabs ? (
+      <div data-web-page-row data-web-page-tabs-row className="relative w-full">
+        {stacked ? null : <BubbleTail side="left" tone="card" bordered />}
+        <WebPageTabsMessageCard message={m} onOpenExternal={onOpenWebPage} agentBusy={() => Boolean(agentRunning)} />
+      </div>
     ) : m.web ? (
       // A page the agent opened, persisted in this channel: scaled canvas by default, one click
       // expands. Alive pages stay pinned at the bottom; a dead one keeps only its last frame.
-      <div data-web-page-row className="w-full">
+      <div data-web-page-row className="relative w-full">
+        {stacked ? null : <BubbleTail side="left" tone="card" bordered />}
         <WebPageMessageCard message={m} onOpenExternal={onOpenWebPage} agentBusy={() => Boolean(agentRunning)} />
+      </div>
+    ) : m.interactive ? (
+      <div data-interactive-row className="relative w-full">
+        {stacked ? null : <BubbleTail side={mine ? 'right' : 'left'} tone="card" bordered />}
+        <InteractiveMessageBubble message={m} />
       </div>
     ) : bubbleVisible ? (
       <div
@@ -268,7 +289,7 @@ export function RoleChatView({
         className={
           (stacked
             ? 'relative max-w-full break-words text-[13px] leading-relaxed '
-            : 'relative max-w-full break-words rounded-lg px-3.5 py-2.5 text-[13px] leading-relaxed ' +
+            : 'moji-bubble-outline relative max-w-full break-words rounded-lg px-3.5 py-2.5 text-[13px] leading-relaxed ' +
               bubbleBg +
               (mine ? ' rounded-tr-sm' : ' rounded-tl-sm')) +
           (quoteFlashId === m.id ? ' moji-msg-flash' : '')
@@ -277,6 +298,7 @@ export function RoleChatView({
         {stacked ? null : (
           <span
             aria-hidden="true"
+            data-bubble-tail={mine ? 'right' : 'left'}
             className={
               'absolute top-2.5 h-2.5 w-2.5 rotate-45 ' +
               (mine ? 'bg-bubble-user -right-1' : 'bg-bubble-agent -left-1')
@@ -393,7 +415,7 @@ export function RoleChatView({
   const lastAgentId =
     [...visible]
       .reverse()
-      .find((m) => m.kind === 'user' && m.direction === 'out' && !m.ask && !m.agentSettings && !m.web)?.id ?? null
+      .find((m) => m.kind === 'user' && m.direction === 'out' && !m.ask && !m.agentSettings && !m.web && !m.webTabs)?.id ?? null
   const dock = <WorkDock source={work} actions={workActions} />
   const rows = groupAgentMessages(visible).map((group) => {
     if (group.kind === 'single') {

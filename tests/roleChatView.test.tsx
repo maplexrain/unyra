@@ -92,6 +92,7 @@ describe('RoleChatView', () => {
     // The bubble no longer uses whitespace-pre-wrap: that renders the trailing newline of Markdown HTML as an empty bottom line
     const bubble = host.querySelector('[data-role-bubble]')
     expect(bubble?.className).not.toContain('whitespace-pre-wrap')
+    expect(bubble?.className).toContain('moji-bubble-outline')
     expect(host.textContent).not.toContain('补了定义')
     act(() => {
       host.querySelector<HTMLButtonElement>('[data-bubble-detail-toggle]')?.click()

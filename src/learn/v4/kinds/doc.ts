@@ -125,10 +125,10 @@ export const docKind: NodeKindSpec<'doc'> = {
           // The host gave the resource manifest: the absent entries are a **real problem** (the graph points at a resource that does not exist)
           const missing = refs.filter((id) => !known.has(id))
           if (missing.length) {
-            diagnostics.push(`Body references ${missing.length} resource(s) not in the library: ${missing.join(', ')} (check api.res list, or switch to an existing uuid)`)
+            diagnostics.push(`Body references ${missing.length} legacy static resource(s) not in the old library: ${missing.join(', ')} (legacy documents only; new images must be written to @files/ and referenced as ![alt](@files/<file>))`)
           }
         } else {
-          diagnostics.push(`Body references ${refs.length} static resource(s) (${refs.join(', ')}); this host provided no library manifest, so only format was checked`)
+          diagnostics.push(`Body references ${refs.length} legacy static resource(s) (${refs.join(', ')}); new images must use @files/ references`)
         }
       }
     }

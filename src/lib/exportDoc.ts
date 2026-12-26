@@ -238,6 +238,8 @@ export interface BodyInput {
   annotations?: Annotation[]
   /** Resolve moji:static references. Absent input is treated as 'resource missing' throughout */
   resolveAsset?: (uuid: string) => Promise<ExportAsset | null>
+  /** Resolve `@files/…` images (the only form new documents write). Absent = not embedded */
+  resolveAliasImage?: (alias: string) => Promise<ExportAsset | null>
   /** See plotSnapshots */
   plots?: string[]
   /** When off, images aren't inlined; only a note stays in place (the export is much smaller) */
@@ -331,6 +333,32 @@ export async function exportBody(input: BodyInput): Promise<ExportBody> {
     img.replaceWith(note)
   }
 
+  const embedAliasImage = async (img: HTMLImageElement): Promise<void> => {
+    const alias = (img.getAttribute('data-moji-alias-src') ?? '').trim()
+    const hit = alias ? await (input.resolveAliasImage?.(alias).catch(() => null) ?? null) : null
+    if (hit?.url && input.embedImages !== false) {
+      img.setAttribute('src', hit.url)
+      img.removeAttribute('data-moji-alias-src')
+      const caption = (img.getAttribute('alt') ?? '').trim() || hit.name
+      const frame = document.createElement('span')
+      frame.className = 'moji-static-imgwrap moji-static-figure'
+      img.replaceWith(frame)
+      frame.appendChild(img)
+      if (caption) {
+        const name = document.createElement('span')
+        name.className = 'moji-static-caption'
+        name.textContent = caption
+        frame.appendChild(name)
+      }
+      return
+    }
+    const alt = (img.getAttribute('alt') ?? '').trim()
+    const note = document.createElement('span')
+    note.className = 'moji-export-note'
+    note.textContent = hit ? t('[Image {0} not embedded]', hit.name) : alt ? t('[Image missing: {0}]', alt) : t('[Image missing]')
+    img.replaceWith(note)
+  }
+
   const markLink = async (a: HTMLAnchorElement): Promise<void> => {
     const hit = await assetOf(uuidFromHref(a.getAttribute('href') ?? ''))
     a.removeAttribute('href')
@@ -343,12 +371,13 @@ export async function exportBody(input: BodyInput): Promise<ExportBody> {
   }
 
   /* ③ Resource references. Images and links handled concurrently: a doc citing a dozen images is common.
-   Both spellings count: documents are written with `moji:static/` (that is what the prompts and the
-   asset library hand out) while the canonical constant is `unyra:static/` — matching only one of them
-   leaves the other in the export as a src the browser cannot load. */
+   New documents use `@files/…` (handled via data-moji-alias-src); both legacy spellings still count:
+   `moji:static/` / `unyra:static/` — matching only one of them leaves the other in the export as a
+   src the browser cannot load. */
   const refSelector = `[src^="${STATIC_SCHEME}"], [src^="moji:static/"]`
   await Promise.all([
     ...Array.from(root.querySelectorAll<HTMLImageElement>(`img${refSelector}`)).map(embedImage),
+    ...Array.from(root.querySelectorAll<HTMLImageElement>('img[data-moji-alias-src]')).map(embedAliasImage),
     ...Array.from(root.querySelectorAll<HTMLAnchorElement>(`[href^="${STATIC_SCHEME}"], [href^="moji:static/"]`)).map(markLink),
   ])
 

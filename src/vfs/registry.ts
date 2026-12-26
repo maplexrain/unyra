@@ -221,17 +221,7 @@ export const FILE_ENTITIES: FileEntityDef[] = [
       { name: 'name', description: 'Superdoc name; use the .sdoc suffix uniformly (lands as <name>.sdoc.html; regular web pages are .html, do not mix the two)', example: 'limit-convergence-lab.sdoc' },
     ],
   },
-  // 10. Goal static assets and multimedia resources
-  {
-    id: 'static-res',
-    pattern: 'docs/:goal/static/:filename',
-    category: 'document',
-    format: 'binary',
-    title: 'Goal static media and asset library',
-    description: 'Images, audio, PDFs, and other files under the current learning goal, referenced directly in the body with standard Markdown syntax.',
-    defaultValue: () => '',
-  },
-  // 11. Goal-level persisted function source
+  // 10. Goal-level persisted function source
   {
     id: 'method-code',
     pattern: 'docs/:goal/methods/:name.js',
