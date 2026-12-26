@@ -657,6 +657,27 @@ export interface Conversation {
  */
 export type WorkStatus = 'idle' | 'running' | 'paused' | 'interrupted' | 'stopped' | 'error'
 
+/**
+ * Coarse pressure band for the work's next dispatch. A work can be `reusable` and still be a bad
+ * place to start another long stage: every run resends the whole history, so crossing half the
+ * window is the point to start fresh rather than wait for the hard 100k recycle.
+ */
+export type WorkContextPressure = 'low' | 'watch' | 'high' | 'full'
+
+/**
+ * How the latest run ended, for role recovery decisions. `no-output` and `tool-only` are the
+ * empty-run signatures that otherwise look like a normal `idle` finish in status.
+ */
+export type WorkRunResult =
+  | 'complete'
+  | 'no-output'
+  | 'tool-only'
+  | 'incomplete'
+  | 'interrupted'
+  | 'error'
+  | 'paused'
+  | 'stopped'
+
 /** Process trace of work.status: stores only the execute title (description), not body / args */
 export interface WorkExecuteTrace {
   at: number
@@ -761,6 +782,8 @@ export interface WorkSession {
   /** Cumulative count of execute calls that returned a failure result */
   execFailedCount?: number
   lastDelivery?: string
+  /** Result of the latest closed run (empty runs included); used by role recovery, not the UI */
+  lastRunOutcome?: WorkRunResult
   /** Last host.send was discuss / handoff and the work is waiting for the role's reply: pause forced wakes */
   awaitingRoleReply?: boolean
   /** Structured delivery record of the latest host.send({ delivery }); carried verbatim on role forward */

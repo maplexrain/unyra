@@ -79,44 +79,52 @@ function measureLayout(root: HTMLElement | null): DockLayout {
   const hasRect = !!rect && rect.width > 4 && rect.height > 4
   const height = hasRect ? rect!.height : winH
   const width = hasRect ? Math.max(184, Math.min(240, rect!.width - 32)) : 240
-  const rawLeft = hasRect ? rect!.left + 20 : 24
-  const left = Math.max(12, Math.min(rawLeft, Math.max(12, winW - width - 12)))
 
-  // The dock hangs on the same horizontal line as the top of the in-bubble preview window.
-  const revealEl = root?.querySelector<HTMLElement>('[data-delivery-preview-reveal]')
+  /*
+   * Sit outside the message card, not on top of it. While a delivery preview is open the bubble
+   * grows to the full reading column, so anchoring to its left edge puts the rail *inside* the
+   * preview. Prefer the gutter to the left of the card; if the window is too narrow, try its right
+   * side before falling back to an inset rail.
+   */
+  const anchor = root?.closest<HTMLElement>('[data-role-bubble]') ?? root
+  const anchorRect = anchor?.getBoundingClientRect()
+  const hasAnchor = !!anchorRect && anchorRect.width > 1
+  const anchorLeft = hasAnchor ? anchorRect!.left : hasRect ? rect!.left + 20 : 24
+  const anchorRight = hasAnchor ? anchorRect!.right : anchorLeft + 1
+  const minLeft = Math.max(12, hasRect ? rect!.left + 8 : 12)
+  const maxLeft = Math.min(winW - width - 12, hasRect ? rect!.right - width - 8 : winW - width - 12)
+  const outsideGap = 24
+  const leftOfCard = anchorLeft - width - outsideGap
+  const rightOfCard = anchorRight + outsideGap
+  const left =
+    leftOfCard >= minLeft
+      ? leftOfCard
+      : rightOfCard <= maxLeft
+        ? rightOfCard
+        : Math.max(minLeft, Math.min(anchorLeft, maxLeft))
+
+  /*
+   * Follow the vertical centre of the preview window, then lift the rail 80px so it sits in the
+   * upper half of the document instead of covering the middle of the text. The dock is a fixed
+   * rail whose own height changes as rows land, so `transform: translateY(-50%)` (set on the
+   * wrapper) centres it around this coordinate without measuring every row first. Using the
+   * preview's real border box also avoids the reveal's animated top margin.
+   */
   const previewEl = root?.querySelector<HTMLElement>('[data-delivery-preview]')
   const previewRect = previewEl?.getBoundingClientRect()
-  const revealRect = revealEl?.getBoundingClientRect()
-  let previewTop: number | null = null
-  if (
-    revealEl &&
-    revealRect &&
-    (revealRect.width > 1 || revealRect.height > 1 || revealRect.top > 1)
-  ) {
-    // The reveal owns the final 0.5rem top margin. While it expands its border box top already
-    // includes the in-flight margin, so normalise back to the final resting top edge.
-    let margin = 8
-    if (typeof window !== 'undefined' && typeof window.getComputedStyle === 'function') {
-      const raw = window.getComputedStyle(revealEl).marginTop.trim()
-      const value = Number.parseFloat(raw)
-      if (Number.isFinite(value)) {
-        if (raw.endsWith('rem') || raw.endsWith('em')) margin = value * 16
-        else if (raw.endsWith('px')) margin = value
-        else margin = value
-      }
-    }
-    previewTop = revealRect.top - margin + 8
-  } else if (previewRect && previewRect.width > 1) {
-    previewTop = previewRect.top
-  }
-  if (previewTop == null) {
-    previewTop = hasRect ? rect!.top + height / 2 : winH / 2
-  }
-  const top = Math.max(hasRect ? rect!.top + 8 : 8, Math.min(previewTop, winH - 180))
+  const previewVisible = !!previewRect && previewRect.width > 1 && previewRect.height > 1
+  const top = previewVisible
+    ? previewRect!.top + previewRect!.height / 2 - 80
+    : hasRect
+      ? rect!.top + height / 2 - 80
+      : winH / 2 - 80
   const bottom = hasRect ? rect!.bottom : winH
-  // Clamp to the real remaining viewport height: a hard floor larger than the gap would push
-  // the list past the bottom edge on short windows instead of letting it scroll inside.
-  const maxHeight = Math.max(72, Math.min(bottom - top - 24, winH - top - 24))
+  /*
+   * The rail is centred on `top`, so it may use the preview's full height rather than only the
+   * distance to the panel bottom. Keep a small inset so the rounded shell never touches an edge.
+   */
+  const availableHeight = previewVisible ? previewRect!.height - 16 : bottom - (hasRect ? rect!.top : 0) - 16
+  const maxHeight = Math.max(72, Math.min(availableHeight, winH - 24))
   return { left, top, width, maxHeight }
 }
 
@@ -443,7 +451,8 @@ export const DeliveryDock = memo(function DeliveryDock({
     }
 
     // The preview reveal, composer slide and ledger collapse all animate layout over ~320ms;
-    // keep re-measuring across that window so the dock stays pinned to the preview's top edge.
+    // keep re-measuring across that window so the dock stays pinned to the preview's vertical
+    // centre while its own row count grows.
     let raf = 0
     let followUntil = 0
     const tick = () => {
@@ -555,6 +564,7 @@ export const DeliveryDock = memo(function DeliveryDock({
         top: layout.top,
         width: layout.width,
         maxHeight: layout.maxHeight,
+        transform: 'translateY(-50%)',
       }}
     >
       <div className="delivery-dock-shell">

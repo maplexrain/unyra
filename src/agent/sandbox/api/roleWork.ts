@@ -117,6 +117,7 @@ export function installRoleWork(api: Record<string, unknown>, opts: SandboxOptio
           ? [asText(a.refMessageIds).trim()]
           : []
       const replyMode = a.replyMode === 'internal_assist' ? ('internal_assist' as const) : undefined
+      const forceRecycle = a.forceRecycle === true
       const history = asText(a.history).trim()
       if (!id) return { ok: false, error: 'work.send needs an id (from work.list(); not the display name)' }
       if (!text && !refMessageIds.length && !messageId) {
@@ -133,6 +134,7 @@ export function installRoleWork(api: Record<string, unknown>, opts: SandboxOptio
         ...(messageId ? { messageId } : {}),
         ...(history ? { history } : {}),
         ...(replyMode ? { replyMode } : {}),
+        ...(forceRecycle ? { forceRecycle } : {}),
       }
       try {
         return await work.send(input)

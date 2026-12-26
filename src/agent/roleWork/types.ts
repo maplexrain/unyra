@@ -12,7 +12,9 @@ import type {
   MessageFile,
   MessageImage,
   ReplyMode,
+  WorkContextPressure,
   WorkMessageKind,
+  WorkRunResult,
   WorkSession,
   WorkStatus,
   WorkTask,
@@ -39,6 +41,10 @@ export interface WorkSummary {
   contextLimit: number
   /** Whether it can still be reused (contextTokens < contextLimit); does not mean idle right now */
   reusable: boolean
+  /** Coarse reuse guidance: low (<50%), watch (50–70%), high (70–100%), full (>=limit) */
+  contextPressure: WorkContextPressure
+  /** Latest closed run's shape; `no-output` / `tool-only` means the run did no visible work */
+  lastRunOutcome?: WorkRunResult
   /** Cumulative token usage across completed runs (real server usage when available); contextTokens is only the current window */
   usageTotals?: WorkUsageTotals
   /** Cumulative execute call count (trace keeps the latest 50; this is the full count) */
@@ -108,6 +114,13 @@ export interface WorkSendInput {
    * directly to the user.
    */
   replyMode?: ReplyMode
+  /**
+   * Recovery for a work that has already crossed the context limit while an old task is still
+   * open. Without this the send is rejected (the task would be lost); with it the work and its
+   * stale task are retired and this dispatch lands in a fresh work. Use only when the task can no
+   * longer be completed, never for a routine dispatch or a process-feedback self-report.
+   */
+  forceRecycle?: boolean
 }
 
 /** Structured error code raised by the work call: deterministic interception goes to the Runtime; the prompt no longer teaches the model to guess */
@@ -140,6 +153,8 @@ export interface WorkCallResult {
   autoRefMessageId?: string
   /** This send was swapped to a new work because context was full: the old work id (the receipt's id is the new work) */
   recycledFrom?: string
+  /** forceRecycle discarded this still-open task from the retired work */
+  taskDiscarded?: string
   /** Structured error code (see WorkCallErrorCode); error is the human-readable note */
   code?: WorkCallErrorCode
   error?: string
