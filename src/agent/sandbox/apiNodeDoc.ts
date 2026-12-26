@@ -42,7 +42,7 @@ export function nodeApiGroupSpec(): { intro: string; usage: string; example: str
 ${table}
 
 Rules:
-- Claim before writing: \`node.claim(id)\` → write → \`node.release(id)\`. A claim is exclusive: while another agent holds it, reads and writes return \`NODE_CLAIMED\` with the holder's name; ask that agent in private chat instead of retrying. Reads never claim. System buttons (canvas "generate content", concept child doc, outline/classroom/superdoc dispatch) claim for the dispatched agent automatically — do not re-claim, but always release when done.
+- Claim before writing: \`node.claim(id)\` → write → \`node.release(id)\`. A claim is exclusive: while another agent holds it, reads and writes return \`NODE_CLAIMED\` with the holder's name; ask that agent in private chat instead of retrying. Reads never claim. System buttons (canvas "generate content", concept child doc, outline/classroom/superdoc dispatch) pre-claim with \`claimMode:"system"\` for the dispatched agent — write directly, do not re-claim, but always release when done.
 - tags is a generic field: every type can carry a string array (e.g. ['math', 'review']); written by create / update({ tags }), cleared by update({ tags: [] }); node.search matches title, body, and tags together.
 - Chapters attach directly to the parent doc: a chapter doc sets \`doc.parentId = parent doc id\` to become a child doc; all hierarchy is expressed with doc child documents.
 - Sibling order is not an edge: creation order and canvas layout express learning order; never use \`node.link\` to chain sibling chapters sequentially (chapter 0 → chapter 1) — only explicit cross-branch prerequisites get edges.
@@ -83,6 +83,7 @@ await api.node.update(doc.id, { data: { teaching: view.data.teaching + '\\n\\n##
         summary: 'Full view of one node (data plus upstream/downstream)',
         usage:
           'Returns a flat object (no node wrapper): { ok, id, kind, goalId, title, tags?, claim?, isRoot, detached, data, parents, children, path, updatedAt }.' +
+          'claim is { agentId, agentName, claimMode: "agent" | "system", claimedByCurrentWork?, ... }: system means the host pre-claimed the node for this dispatch (write directly, then release); agent means a normal edit claim. claimedByCurrentWork is relative to the reading agent, so true means the current agent already holds it.' +
           'parents / children are [{ id, kind, title }]; path is the title array from top ancestor to this node, usable directly in the delivery ledger.' +
           'doc body is in res.data.teaching, not res.node.data.teaching. data is a shaped view (see help).',
         example: `const n = await api.node.get(id)\nconst teaching = n.data.teaching // ✅ doc body here\n// ❌ n.node.data.teaching is undefined`,
@@ -179,7 +180,7 @@ await api.node.update(doc.id, { data: { teaching: view.data.teaching + '\\n\\n##
         name: 'claim',
         signature: 'node.claim(id)',
         summary: 'Claim a node for exclusive editing',
-        usage: 'Call before writing a node. Returns { ok, id, claim: { agentId, agentName, agentVoice?, at }, note }. The claim is persisted on the node and shown in the topology; other agents cannot read or write it until release. Claiming a node already held by the same agent is idempotent; another holder returns { ok:false, code:"NODE_CLAIMED", claimedBy, error }. Reads never claim. System-dispatched writes arrive already claimed — do not claim again, but release when finished.',
+        usage: 'Call before writing a node. Returns { ok, id, claim: { agentId, agentName, claimMode: "agent" | "system", claimedByCurrentWork?, agentVoice?, at }, note }. The claim is persisted on the node and shown in the topology; other agents cannot read or write it until release. Claiming a node already held by the same agent is idempotent; another holder returns { ok:false, code:"NODE_CLAIMED", claimedBy, error }. Reads never claim. System-dispatched writes arrive with claimMode:"system" and claimedByCurrentWork:true — write directly, do not claim again, but release when finished.',
         example: `await api.node.claim(docId)\nawait api.node.edit(docId, { append: '\\n\\n## Addendum' })\nawait api.node.release(docId)`,
         returns: '{ ok, id, claim, note } | { ok:false, code:"NODE_CLAIMED", claimedBy, error }',
         trap: 'A claim is not a read lock for the owner: you may keep reading the node. Do not leave it claimed at the end of the turn — the host will wake you with a reminder.',

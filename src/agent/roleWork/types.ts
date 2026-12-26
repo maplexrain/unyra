@@ -325,6 +325,11 @@ export interface HostCallResult {
   taskAutoSubmitted?: boolean
   /** Only delivery counts as "delivered"; discuss / handoff return false, so the role knows it is not closed yet */
   delivered?: boolean
+  /**
+   * discuss / handoff only: the message entered the role's context and is waiting for the role's
+   * next turn. `delivered:false` means "not a delivery ledger", not "send failed".
+   */
+  queued?: boolean
   /** Explicit ledger echo + missing node artifact warnings so ok:true is not mistaken for visible delivery */
   deliveryAccepted?: DeliveryAcceptedInfo
   /** Non-blocking warnings (omitted node ledger / auto-closed todos) */

@@ -88,6 +88,12 @@ export interface WorkflowRelayResult {
 export function writeWorkflowRelay(input: WorkflowRelayInput): WorkflowRelayResult | { error: string } {
   const book = relayBookOf(input.store, input.goalId)
   const name = uniqueWorkflowRelayName(book, input.row.id, input.now)
+  const topic =
+    typeof input.params?.topic === 'string'
+      ? input.params.topic
+      : typeof input.params?.title === 'string'
+        ? input.params.title
+        : undefined
   let next = book
   const vars = new RelayBookVars({
     goalId: input.goalId,
@@ -107,9 +113,11 @@ export function writeWorkflowRelay(input: WorkflowRelayInput): WorkflowRelayResu
       data: {
         workflow: input.row.id,
         label: input.row.name,
+        relayName: name,
         ...(workflowSkillOf(input.row) ? { skill: workflowSkillOf(input.row) } : {}),
         ...(input.params && Object.keys(input.params).length ? { params: input.params } : {}),
-        ...(input.nodeId ? { nodeId: input.nodeId } : {}),
+        ...(input.nodeId ? { nodeId: input.nodeId, targetNodeId: input.nodeId } : {}),
+        ...(topic ? { topic } : {}),
         ...(input.hint ? { hint: input.hint } : {}),
       },
     })

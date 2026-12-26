@@ -19,6 +19,21 @@ export interface ClaimActor {
   avatarId?: string
 }
 
+/** Receipt view: claimMode is always present; claimedByCurrentWork is relative to the reader. */
+export interface ClaimView extends NodeClaim {
+  claimMode: NonNullable<NodeClaim['claimMode']>
+  claimedByCurrentWork?: boolean
+}
+
+export function claimViewOf(claim: NodeClaim | undefined, actor?: ClaimActor | null): ClaimView | undefined {
+  if (!claim) return undefined
+  return {
+    ...claim,
+    claimMode: claim.claimMode ?? 'agent',
+    ...(actor ? { claimedByCurrentWork: claim.agentId === actor.id } : {}),
+  }
+}
+
 export type SliceClaimResult =
   | { ok: true; state: V4GraphSlice; claim: NodeClaim }
   | { ok: false; error: string; claimedBy?: NodeClaim }
@@ -41,6 +56,7 @@ export function claimNodeInSlice(
   id: string,
   actor: ClaimActor,
   now = Date.now(),
+  mode: NonNullable<NodeClaim['claimMode']> = 'agent',
 ): SliceClaimResult {
   const node = state.nodes[id]
   if (!node) return { ok: false, error: `Node ${id} does not exist` }
@@ -55,6 +71,7 @@ export function claimNodeInSlice(
   const claim: NodeClaim = {
     agentId: actor.id,
     agentName: actor.name,
+    claimMode: mode,
     ...(actor.voice ? { agentVoice: actor.voice } : {}),
     ...(actor.avatarId ? { avatarId: actor.avatarId } : {}),
     at: now,
@@ -93,8 +110,9 @@ export function claimNodeInStore(
   id: string,
   actor: ClaimActor,
   now = Date.now(),
+  mode: NonNullable<NodeClaim['claimMode']> = 'agent',
 ): StoreClaimResult {
-  const r = claimNodeInSlice(graphOf(store), id, actor, now)
+  const r = claimNodeInSlice(graphOf(store), id, actor, now, mode)
   if (!r.ok) return r
   return { ok: true, store: applyGraph(store, r.state), claim: r.claim }
 }
@@ -117,5 +135,5 @@ export function systemClaimNodeInStore(
   actor: ClaimActor,
   now = Date.now(),
 ): StoreClaimResult {
-  return claimNodeInStore(store, id, actor, now)
+  return claimNodeInStore(store, id, actor, now, 'system')
 }

@@ -5,7 +5,7 @@ import { createV4NodeHost } from '../src/learn/v4/nodeHost'
 import { normalizeLearnStore } from '../src/learn/store/normalize'
 import type { SandboxOptions } from '../src/agent/sandbox/types'
 import type { LearnStore } from '../src/learn/types'
-import type { ClaimActor } from '../src/learn/v4/claims'
+import { systemClaimNodeInStore, type ClaimActor } from '../src/learn/v4/claims'
 
 function goalStore(): LearnStore {
   return {
@@ -50,11 +50,13 @@ describe('node claim', () => {
 
     const claimed = node.claim(created.id)
     expect(claimed.ok).toBe(true)
-    expect(claimed.claim).toMatchObject({ agentId: 'designer', agentName: '设计师' })
+    expect(claimed.claim).toMatchObject({ agentId: 'designer', agentName: '设计师', claimMode: 'agent' })
     expect(node.update(created.id, { title: '已认领' }).ok).toBe(true)
 
     setActor({ id: 'examiner', name: '出题人' })
-    expect(node.get(created.id)).toMatchObject({ ok: false, code: 'NODE_CLAIMED' })
+    const denied = node.get(created.id)
+    expect(denied).toMatchObject({ ok: false, code: 'NODE_CLAIMED' })
+    expect(denied.claimedBy).toMatchObject({ claimMode: 'agent', claimedByCurrentWork: false })
     const blocked = node.update(created.id, { title: '抢写' })
     expect(blocked).toMatchObject({ ok: false, code: 'NODE_CLAIMED' })
     expect(blocked.error).toContain('设计师')
@@ -91,6 +93,7 @@ describe('node claim', () => {
     expect(back?.nodes[created.id].claim).toMatchObject({
       agentId: 'designer',
       agentName: '设计师',
+      claimMode: 'agent',
       avatarId: 'turtle-designer',
     })
   })
@@ -128,5 +131,28 @@ describe('node claim', () => {
     expect(res.failed).toEqual([{ id: 'missing-id', error: expect.stringContaining('No node with id') }])
     expect(store().nodes[a.id].claim).toBeUndefined()
     expect(store().nodes[b.id].claim).toBeUndefined()
+  })
+
+  it('系统派发预置 claim 标记为 system，当前执行者可写并识别归属', () => {
+    const first = makeApi(goalStore())
+    const created = first.node.create({ kind: 'doc', title: '函数与极限' })
+    expect(created.ok).toBe(true)
+
+    const claimed = systemClaimNodeInStore(first.store(), created.id, { id: 'tutor', name: '导师龟' })
+    expect(claimed.ok).toBe(true)
+    if (!claimed.ok) return
+    expect(claimed.store.nodes[created.id].claim).toMatchObject({ agentId: 'tutor', claimMode: 'system' })
+
+    const api = makeApi(claimed.store)
+    api.setActor({ id: 'tutor', name: '导师龟' })
+    const got = api.node.get(created.id)
+    expect(got.ok).toBe(true)
+    expect(got.claim).toMatchObject({
+      agentId: 'tutor',
+      agentName: '导师龟',
+      claimMode: 'system',
+      claimedByCurrentWork: true,
+    })
+    expect(api.node.update(created.id, { title: '函数与极限（已写）' }).ok).toBe(true)
   })
 })

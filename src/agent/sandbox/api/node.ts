@@ -22,7 +22,7 @@ import { matchNodeFields } from '../nodeSearch'
 // With no host the whole group is not registered (registerV4NodeApi returns on its first line), so no placeholder copy is referenced
 import type { NodeKind, NodeRecord, V4GraphSlice } from '../../../learn/v4/types'
 import type { V4NodeHost } from '../../../learn/v4/nodeHost'
-import { claimNodeInSlice, releaseNodeInSlice, sameClaimActor, type ClaimActor } from '../../../learn/v4/claims'
+import { claimNodeInSlice, claimViewOf, releaseNodeInSlice, sameClaimActor, type ClaimActor } from '../../../learn/v4/claims'
 import type { NodeClaim } from '../../../learn/v4/model'
 import { asRecord, asText } from '../refs'
 import { wrapApi } from '../wrap'
@@ -33,8 +33,6 @@ const KINDS = new Set<string>(ALL_NODE_KINDS)
 const kindOf = (raw: string): NodeKind | null => (KINDS.has(raw) ? (raw as NodeKind) : null)
 
 const actorOf = (host: V4NodeHost): ClaimActor | null => host.actor?.() ?? null
-
-const claimView = (claim: NodeClaim | undefined): NodeClaim | undefined => (claim ? { ...claim } : undefined)
 
 function readBlocked(host: V4NodeHost, node: NodeRecord): string | null {
   const actor = actorOf(host)
@@ -126,7 +124,7 @@ function liteOf(state: V4GraphSlice, node: NodeRecord): NodeLite {
     kind: node.kind,
     title: node.title,
     ...(node.tags?.length ? { tags: node.tags } : {}),
-    ...(node.claim ? { claim: claimView(node.claim) } : {}),
+    ...(node.claim ? { claim: claimViewOf(node.claim) } : {}),
     goalId: node.goalId,
     isRoot: isRootOf(state, node),
     isGoalRoot: isRootOf(state, node),
@@ -391,10 +389,11 @@ export function registerV4NodeApi(api: Record<string, unknown>, host: V4NodeHost
     const id = asText(args[0]).trim()
     if (!id) return { ok: false, error: 'node.get needs a node id (look it up in api.node.list())' }
     const s = state()
+    const actor = actorOf(host)
     const node = s.nodes[id]
     if (!node) return { ok: false, error: 'No node with id "' + id + '"; call api.node.list() to confirm the live state (it may have been deleted, or an earlier write did not persist)' }
     const blocked = readBlocked(host, node)
-    if (blocked) return { ok: false, code: 'NODE_CLAIMED', claimedBy: claimView(node.claim), error: blocked }
+    if (blocked) return { ok: false, code: 'NODE_CLAIMED', claimedBy: claimViewOf(node.claim, actor), error: blocked }
     const spec = getKindSpec(node.kind)
     const parents = inEdgesOf(s, id).map((e) => relationOf(s, e.from))
     const children = outEdgesOf(s, id).map((e) => relationOf(s, e.to))
@@ -406,7 +405,7 @@ export function registerV4NodeApi(api: Record<string, unknown>, host: V4NodeHost
       goalId: node.goalId,
       title: node.title,
       ...(node.tags?.length ? { tags: node.tags } : {}),
-      ...(node.claim ? { claim: claimView(node.claim) } : {}),
+      ...(node.claim ? { claim: claimViewOf(node.claim, actor) } : {}),
       isRoot: isRootOf(s, node),
       isGoalRoot: isRootOf(s, node),
       detached: isDetached(s, node.id),
@@ -737,7 +736,7 @@ export function registerV4NodeApi(api: Record<string, unknown>, host: V4NodeHost
     const node = s.nodes[id]
     if (!node) return { ok: false, error: 'No node with id "' + id + '" (it may have just been deleted)' }
     const locked = writeBlocked(host, node)
-    if (locked) return { ok: false, code: 'NODE_CLAIMED', claimedBy: claimView(node.claim), error: locked }
+    if (locked) return { ok: false, code: 'NODE_CLAIMED', claimedBy: claimViewOf(node.claim), error: locked }
     const patch = asRecord(args[1])
     const reason = host.guard?.('update', node.kind, patch)
     if (reason) return { ok: false, error: reason }
@@ -774,7 +773,7 @@ export function registerV4NodeApi(api: Record<string, unknown>, host: V4NodeHost
     if (!node) return { ok: false, error: 'No node with id "' + id + '" (it may have just been deleted)' }
     if (node.kind !== 'doc') return { ok: false, error: 'node.edit only supports doc nodes; use node.update for other types' }
     const locked = writeBlocked(host, node)
-    if (locked) return { ok: false, code: 'NODE_CLAIMED', claimedBy: claimView(node.claim), error: locked }
+    if (locked) return { ok: false, code: 'NODE_CLAIMED', claimedBy: claimViewOf(node.claim), error: locked }
     const input = asRecord(args[1])
     const current = (node.data as { teaching?: unknown }).teaching
     const teaching = typeof current === 'string' ? current : ''
@@ -806,7 +805,7 @@ export function registerV4NodeApi(api: Record<string, unknown>, host: V4NodeHost
     const node = s.nodes[id]
     if (!node) return { ok: false, error: 'No node with id "' + id + '"' }
     const locked = writeBlocked(host, node)
-    if (locked) return { ok: false, code: 'NODE_CLAIMED', claimedBy: claimView(node.claim), error: locked }
+    if (locked) return { ok: false, code: 'NODE_CLAIMED', claimedBy: claimViewOf(node.claim), error: locked }
     const reason = host.guard?.('delete', node.kind, null)
     if (reason) return { ok: false, error: reason }
     const kids = childrenOf(s, id)
@@ -828,7 +827,7 @@ export function registerV4NodeApi(api: Record<string, unknown>, host: V4NodeHost
       const target = s.nodes[id]
       if (!target) return { ok: false, error: `No node with id "${id}"` }
       const locked = writeBlocked(host, target)
-      if (locked) return { ok: false, code: 'NODE_CLAIMED', claimedBy: claimView(target.claim), error: locked }
+      if (locked) return { ok: false, code: 'NODE_CLAIMED', claimedBy: claimViewOf(target.claim), error: locked }
     }
     const reason = host.guard?.('update', s.nodes[fromId]?.kind ?? 'doc', { fromId, toId })
     if (reason) return { ok: false, error: reason }
@@ -847,7 +846,7 @@ export function registerV4NodeApi(api: Record<string, unknown>, host: V4NodeHost
       const target = unlinkState.nodes[id]
       if (!target) return { ok: false, error: `No node with id "${id}"` }
       const locked = writeBlocked(host, target)
-      if (locked) return { ok: false, code: 'NODE_CLAIMED', claimedBy: claimView(target.claim), error: locked }
+      if (locked) return { ok: false, code: 'NODE_CLAIMED', claimedBy: claimViewOf(target.claim), error: locked }
     }
     host.commit(unlinkNodes(unlinkState, fromId, toId))
     return { ok: true }
@@ -861,7 +860,7 @@ export function registerV4NodeApi(api: Record<string, unknown>, host: V4NodeHost
     const group = s.nodes[groupId]
     if (!group) return { ok: false, error: `No group node with id "${groupId}"` }
     const locked = writeBlocked(host, group)
-    if (locked) return { ok: false, code: 'NODE_CLAIMED', claimedBy: claimView(group.claim), error: locked }
+    if (locked) return { ok: false, code: 'NODE_CLAIMED', claimedBy: claimViewOf(group.claim), error: locked }
     const reason = group ? host.guard?.('update', group.kind, { memberId }) : null
     if (reason) return { ok: false, error: reason }
     const res = addGroupMember(s, groupId, memberId)
@@ -878,7 +877,7 @@ export function registerV4NodeApi(api: Record<string, unknown>, host: V4NodeHost
     const group = s.nodes[groupId]
     if (!group) return { ok: false, error: `No group node with id "${groupId}"` }
     const locked = writeBlocked(host, group)
-    if (locked) return { ok: false, code: 'NODE_CLAIMED', claimedBy: claimView(group.claim), error: locked }
+    if (locked) return { ok: false, code: 'NODE_CLAIMED', claimedBy: claimViewOf(group.claim), error: locked }
     const reason = group ? host.guard?.('update', group.kind, { memberId }) : null
     if (reason) return { ok: false, error: reason }
     const res = removeGroupMember(s, groupId, memberId)
@@ -895,13 +894,13 @@ export function registerV4NodeApi(api: Record<string, unknown>, host: V4NodeHost
       return { ok: false, error: 'This host has no agent identity, so it cannot claim nodes; only an agent turn can claim.' }
     }
     const r = claimNodeInSlice(state(), id, actor)
-    if (!r.ok) return { ok: false, code: 'NODE_CLAIMED', claimedBy: claimView(r.claimedBy), error: r.error }
+    if (!r.ok) return { ok: false, code: 'NODE_CLAIMED', claimedBy: claimViewOf(r.claimedBy, actor), error: r.error }
     host.commit(r.state)
     const live = state().nodes[id]
     return {
       ok: true,
       id,
-      claim: claimView(live?.claim ?? r.claim),
+      claim: claimViewOf(live?.claim ?? r.claim, actor),
       note: 'Claimed for editing. Release it with api.node.release(id) when the write is finished; other agents cannot read or write this node until then.',
     }
   }, log)
@@ -929,7 +928,7 @@ export function registerV4NodeApi(api: Record<string, unknown>, host: V4NodeHost
       }
       const r = releaseNodeInSlice(working, id, actor)
       if (!r.ok) {
-        failed.push({ id, error: r.error, ...(r.claimedBy ? { claimedBy: claimView(r.claimedBy) } : {}) })
+        failed.push({ id, error: r.error, ...(r.claimedBy ? { claimedBy: claimViewOf(r.claimedBy, actor) } : {}) })
         continue
       }
       working = r.state
@@ -956,7 +955,7 @@ export function registerV4NodeApi(api: Record<string, unknown>, host: V4NodeHost
       return {
         ok: true,
         kinds: ALL_NODE_KINDS.map((k) => ({ kind: k, label: kindLabel(k), summary: NODE_KIND_REGISTRY[k].agentDoc.summary })),
-        usage: 'node.help(kind) shows fields and generic topology rules for one type; api.node.list({ kind }) lists only that type; api.node.search(pattern) regex-searches title / body / tags. Claim before writing: node.claim(id) -> write -> node.release(id). A node claimed by another agent cannot be read or written; ask that agent in private chat first.',
+        usage: 'node.help(kind) shows fields and generic topology rules for one type; api.node.list({ kind }) lists only that type; api.node.search(pattern) regex-searches title / body / tags. Claim before writing: node.claim(id) -> write -> node.release(id). A node claimed by another agent cannot be read or written; ask that agent in private chat first. A system-dispatched node carries claimMode:"system" and claimedByCurrentWork:true — write directly and release when done.',
       }
     }
     const kind = kindOf(raw)

@@ -203,6 +203,7 @@ export function createWorkHostApi(workId: string, deps: WorkHostApiDeps): HostSa
           ? { taskKeptOpen: true, remainingTodos: remainingTodoIndexes }
           : {}),
         delivered: kind === 'delivery',
+        ...(kind !== 'delivery' ? { queued: true } : {}),
         deliveryAccepted: {
           attached: !!shown,
           files: shown?.files.length ?? 0,
