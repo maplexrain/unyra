@@ -14,11 +14,10 @@
   --color-line: #e4ddcd;
   --color-line-strong: #d0c6b1;
   /**
- * Chat bubble: surface tier following the theme, no hard-coded concrete color.
- * The chat list background is paper-deep/40; the agent bubble uses card, the user bubble elevated,
- * one notch brighter than the list background in light / dark / extended themes, never blurring into one block.
+ * Chat bubble: both sides share the same surface tier so the thread reads as one material;
+ * sender distinction comes from alignment, tail and text weight, not a second background.
  */
-  --color-bubble-user: var(--color-elevated);
+  --color-bubble-user: var(--color-card);
   --color-bubble-agent: var(--color-card);
   /**
  * Mask color (surfaces that darken the content below, such as image previews and drawer backgrounds).

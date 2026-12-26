@@ -35,6 +35,17 @@ describe('导出件里的插图', () => {
     expect(out.html).not.toMatch(/<span class="moji-static-caption">\s*<\/span>/)
   })
 
+  it('@files 图片走同一条 figure 链，图注取 Markdown 的 alt', async () => {
+    const out = await exportBody({
+      source: `![梯度下降三步示意](@files/gradient.png)`,
+      resolveAliasImage: async () => ({ name: 'gradient.png', url: DATA_URL }),
+    })
+
+    expect(out.html).toContain('moji-static-imgwrap moji-static-figure')
+    expect(out.html).toContain(`src="${DATA_URL}"`)
+    expect(out.html).toMatch(/<span class="moji-static-caption">梯度下降三步示意<\/span>/)
+  })
+
   it('关掉内嵌图片时保持原来的“缺图说明”，不会留下空的 figure 壳', async () => {
     const out = await exportBody({
       source: `![示意](moji:static/${UUID})`,

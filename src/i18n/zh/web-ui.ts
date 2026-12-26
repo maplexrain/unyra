@@ -30,6 +30,8 @@ const dict: Record<string, string> = {
   'Waiting for you — the agent is parked until you continue': '等你在页面上完成操作，智能体已暂停',
   'This page is closed; only the last screenshot is kept.': '这个页面已关闭，只保留最后一张截图。',
   'The agent is parked; Continue (or sending a message) resumes it.': '智能体已暂停：点继续或直接发消息，它就会接着做。',
+  'Take control of this page?': '要取得这个页面的控制权吗？',
+  'The agent is driving this page right now. Taking control pauses it after the current reply finishes; you can return control when you are done.': '这个页面当前由智能体操作。取得控制权后，智能体会在当前回复输出完后暂停；完成后你可以归还控制权。',
 }
 
 export default dict

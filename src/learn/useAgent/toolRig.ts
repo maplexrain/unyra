@@ -12,7 +12,7 @@
 
 import type { Dispatch, SetStateAction } from 'react'
 import { t } from '../../i18n'
-import { createExecuteTools, type AskAnswers, type AskFormPayload, type ExamToolDeps } from '../../agent/tools'
+import { createExecuteTools, buildApi, type AskAnswers, type AskFormPayload, type ExamToolDeps } from '../../agent/tools'
 import { ASK_BUBBLE_TTL_MS } from '../../agent/sandbox/limits'
 import { cancelledAskReceipt, withAskTiming } from '../../agent/sandbox/askReceipt'
 import { type AiSettings, globalContextWindow } from '../../ai/settings'
@@ -53,6 +53,7 @@ import { nodePathOf, resolveNode } from '../paths'
 import type { LearnStore } from '../types'
 import type { AgentSettings } from '../../agent/settings'
 import { createSettingOps } from '../roleWork/settingOps'
+import { createInteractiveHost } from '../interactive/host'
 import { createAgentOps } from '../roleWork/agentOps'
 
 /**
@@ -336,6 +337,7 @@ export function rigTurnTools(io: {
     return roleConversationsOfGoal(getLatest(), goalId, role)[0]?.id ?? null
   }
   const roleNameOf = (role: AgentProfileId): string => agentNameOf(profileOf(agentSettings, role), role)
+  let interactiveApi: Record<string, unknown> = {}; const interactiveHost = createInteractiveHost(() => interactiveApi)
   sandboxBase.chat = createChatOps({
     roleId: voice as AgentProfileId,
     roleName,
@@ -369,6 +371,7 @@ export function rigTurnTools(io: {
     },
     // This turn's delivery ledger snapshot: auto-hung when chat.send goes to user / group, avoiding the chat layer losing the ledger.
     turnDelivery: turnDeliverySnapshot,
+    onInteractivePosted: interactiveHost.onPosted,
     resolveAttachments: (items) =>
       resolveChatAttachments(items, {
         getLatest,
@@ -385,7 +388,7 @@ export function rigTurnTools(io: {
       })
       return { ok: r.ok, channel: 'work', to: id, ...(r.error ? { error: r.error } : {}) }
     },
-    sendToGroup: async ({ text, title, tags, suggest, cc, mention, messageId, attachments, delivery, silent }) => {
+    sendToGroup: async ({ text, title, tags, suggest, cc, mention, messageId, attachments, delivery, silent, interactive, onPosted }) => {
       const goalId = target.goalId
       if (!goalId) return { ok: false, error: 'This role conversation is not attached to a goal, so group chat is unavailable.' }
       const mentionRoles: MentionRole[] = AGENT_ROLE_IDS.map((id) => ({
@@ -501,8 +504,10 @@ export function rigTurnTools(io: {
         ...(threadId ? { threadId } : {}),
         ...(threadRootId ? { threadRootId } : {}),
         ...(silent ? { silent: true } : {}),
+        ...(interactive ? { interactive } : {}),
       })
       appendGroupMessage(groupMsg)
+      if (interactive) onPosted?.(groupMsg)
       // Leave an outbound flow entry on this side's mind too (group-chat layer opens separately, not mixed into private chat)
       appendChannel(target.conversationId, groupMsg)
       for (const id of ids) {
@@ -604,7 +609,7 @@ export function rigTurnTools(io: {
   // work's sandbox snapshot was taken before this group existed; attach it to both layers
   workSandboxBase.setting = sandboxBase.setting
   // Role-only roster + own strategy; workSandboxBase was snapshotted before this group exists
-  sandboxBase.agent = createAgentOps({ settings: agentSettings, agentId, setting: sandboxBase.setting })
+  sandboxBase.agent = createAgentOps({ settings: agentSettings, agentId, setting: sandboxBase.setting }); interactiveApi = buildApi({ ...sandboxBase }).api as unknown as Record<string, unknown>
   // Agent scheduled starts: ROLE ONLY (workSandboxBase was snapshotted before this group exists)
   sandboxBase.agentSchedule = createAgentScheduleOps({
     getLatest,

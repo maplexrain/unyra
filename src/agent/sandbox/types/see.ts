@@ -12,7 +12,7 @@
  * raw is the string form: an http(s) image URL, `data:image/...;base64,…`, or bare base64; the
  * object form splits the fields apart and can add mime (used when bare base64 has no prefix, or
  * via magic-number sniffing) and name. The pdf branch views a page of a PDF: pdf accepts an
- * http(s) URL / moji:static/<uuid> / user-relative path; page starts at 1 (single or array, at
+ * http(s) URL / @files/<fileName> / user-relative path; page starts at 1 (single or array, at
  * most 4 pages at once), rendered to an image only, no text-layer extraction.
  */
 export interface SeeRequest {

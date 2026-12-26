@@ -62,6 +62,16 @@
   width: 100%;
 }
 
+/* Embedded browser tabs scroll sideways with the wheel; the strip itself never shows a scrollbar. */
+.web-page-tab-scroll {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.web-page-tab-scroll::-webkit-scrollbar {
+  display: none;
+}
+
 /* Expanding a page is a reading mode, exactly like an open delivery preview: the composer folds
  * away and comes back when the page is collapsed, so the page gets the whole conversation area. */
 [data-chat-panel]:has([data-web-page-bubble][data-web-page-expanded='true']) .chat-composer-slot {
@@ -225,14 +235,26 @@
 /*
  * The settings card is a normal message body: avatar, name, then the card right under the name.
  *
- * It is deliberately **not** centered in the viewport any more. Centering needed slack under the
- * card, and any way of providing it (padding on the row, a spacer, a viewport-tall row) left a
- * band of empty space that read as a hole in the conversation — and pushed the name/avatar far
- * away from the card they belong to. The card is a fixed 80vh reading surface (see
- * .agent-settings-body) hanging right under its name, nothing more.
+ * The card is a fixed 80vh reading surface (see .agent-settings-body). Opening it scrolls the
+ * message list so the whole row (avatar, name, card) sits in the middle of the viewport
+ * (panel/agentSettingsMessage). The only extra room is the 6.5vh trailing padding below, added
+ * while the card is open; it gives the scroll container enough slack to center the last row and
+ * collapses with the card when it closes, so no empty band is left behind.
  */
 [data-agent-settings-row] {
   width: 100%;
+}
+
+/* The settings card is a message bubble, so it gets the same tail as every other single
+ * (non-stacked) message. The tail lives outside the reveal wrapper — the wrapper clips its own
+ * grid during the open/close animation — and only shows once the card is open. */
+[data-agent-settings-row] .agent-settings-tail {
+  opacity: 0;
+  transition: opacity 160ms ease;
+}
+
+[data-agent-settings-row]:has([data-agent-settings-reveal][data-open='1']) .agent-settings-tail {
+  opacity: 1;
 }
 
 .agent-settings-reveal {
@@ -294,11 +316,19 @@
  * content needs the room, and the ledger-style 450px cap would squeeze the forms. */
 [data-chat-panel]:has([data-agent-settings-reveal][data-open='1']) .moji-chat-column {
   max-width: 1000px;
+  /* The card is the last row. Without trailing room the scroll container clamps at the card's
+   * bottom, so "center" can never put equal space above and below it. This room exists only while
+   * the card is open and collapses with the same 320ms as the card, so the old empty band under a
+   * closed settings card does not come back. */
+  padding-bottom: 6.5vh;
+  transition: padding-bottom 320ms cubic-bezier(0.22, 0.8, 0.3, 1);
 }
 
 .chat-msg-col:has([data-agent-settings-reveal][data-open='1']) {
   max-width: 1000px !important;
   width: 100%;
+  padding-bottom: 6.5vh;
+  transition: padding-bottom 320ms cubic-bezier(0.22, 0.8, 0.3, 1);
 }
 
 .chat-msg-col:has([data-agent-settings-reveal][data-open='1']) [data-role-bubble] {

@@ -603,6 +603,11 @@ const dict: Record<string, string> = {
   'Workflow "{0}" started': '已触发工作流「{0}」',
   'Task dispatched; preparing to run.': '任务已派发，正在准备执行。',
   'Chose {0}: auto-dispatched by the scheduler': '选择 {0}：由调度自动分派',
+  /* ---------- Free-form interactive message card ---------- */
+  'Waiting for you': '等待你操作',
+  'This card could not run: {0}': '这张卡片无法运行：{0}',
+  'Interactive card': '交互卡片',
+  'Open this conversation on desktop to use the interactive card.': '请在桌面端打开此对话以使用交互卡片。',
 }
 
 export default dict

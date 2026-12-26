@@ -27,6 +27,7 @@ import { normalizeDelivery } from '../delivery'
 import { normalizeWorkTask } from '../work/task'
 import { normalizeSuggest } from './suggest'
 import { normalizeMessageTags } from './messageTags'
+import { normalizeChannelInteractive } from './interactive'
 import { splitChatText } from '../../lib/chatText'
 
 /** Legacy subagent data (read only during migration; the old shape was removed from the type surface) */
@@ -147,6 +148,7 @@ export function normalizeChannels(
     const ask = normalizeChannelAsk(m.ask)
     const setting = normalizeChannelSetting(m.setting)
     const web = normalizeChannelWeb(m.web, webAlive) ?? legacyPageCardOf(m.id, text)
+    const interactive = normalizeChannelInteractive(m.interactive)
     const delivery = normalizeDelivery(m.delivery)
     const suggest = normalizeSuggest(m.suggest)
     const tags = normalizeMessageTags(m.tags)
@@ -178,6 +180,7 @@ export function normalizeChannels(
       ...(ask ? { ask } : {}),
       ...(setting ? { setting } : {}),
       ...(web ? { web } : {}),
+      ...(interactive ? { interactive } : {}),
       ...(m.quoteMessageId ? { quoteMessageId: m.quoteMessageId } : {}),
       ...(cc.length ? { cc } : {}),
       ...(mention ? { mention } : {}),

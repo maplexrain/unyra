@@ -15,7 +15,7 @@ import {
   type ReactNode,
 } from 'react'
 import { AtSign, Copy, MessageSquare, Paperclip, Send } from 'lucide-react'
-import { revealMessageRow } from './messageFocus'
+import { useFocusMessageLocate } from './useFocusMessageLocate'
 import type { ChannelMessage, PendingFile, PendingImage } from '../../../agent/types'
 import type { AskAnswers } from '../../../agent/tools'
 import { AGENT_ROLE_IDS, DEFAULT_AGENT_NAME, type AgentProfileId } from '../../../agent/agentProfile'
@@ -251,14 +251,14 @@ export function GroupChatPanel({
     if (m.from.kind !== 'role') continue
     // Render-only messages (agent settings, an embedded page the agent opened) are not part of the
     // conversation: the work panel belongs to the last real reply, never to one of these.
-    if (m.agentSettings || m.web) continue
+    if (m.agentSettings || m.web || m.webTabs) continue
     const roleId = m.from.id
     if (roleId) lastMessageOfRole.set(roleId, m.id)
   }
   /** Whether this message is that role's last; if so, attach its work panel after it */
   const workDockAfter = (m: ChannelMessage) => {
     if (!workDockOf || m.from.kind !== 'role' || !m.from.id) return null
-    if (m.agentSettings || m.web) return null
+    if (m.agentSettings || m.web || m.webTabs) return null
     if (lastMessageOfRole.get(m.from.id) !== m.id) return null
     const dock = workDockOf(m.from.id)
     if (!dock) return null
@@ -275,7 +275,7 @@ export function GroupChatPanel({
   const scrollWheelScopeRef = useRef<HTMLDivElement | null>(null)
   const scrollMsgRefs = useRef(new Map<string, HTMLDivElement>())
   const scrollRailRef = useRef<{ id: string; top: number }[]>([])
-  const { pinned, onWheel, onScroll, restoreFollow, resetFollow, stickToBottom } = useScrollFollow(
+  const { pinned, onWheel, onScroll, restoreFollow, detach, resetFollow, stickToBottom } = useScrollFollow(
     listMessages,
     {
       scrollRef,
@@ -300,49 +300,34 @@ export function GroupChatPanel({
     resetFollowRef.current()
   }, [viewKey])
 
-  // New messages always jump back to the bottom; only when the content grows taller (streaming / render complete) does the pinned eased bottom-stick carry over.
+  // New messages always jump back to the bottom — except while a locate request is pending: that
+  // row may be an older message or a growing settings card, and dropping to the bottom would undo
+  // the centering before it is even painted.
   const lastListCountRef = useRef(listMessages.length)
   useEffect(() => {
     const grew = listMessages.length > lastListCountRef.current
     lastListCountRef.current = listMessages.length
-    if (grew) restoreFollow()
+    if (grew && !(focusMessageId ?? quoteFocusId)) restoreFollow()
     else stickToBottom()
-  }, [listMessages, restoreFollow, stickToBottom])
+  }, [listMessages, focusMessageId, quoteFocusId, restoreFollow, stickToBottom])
 
   /**
-   * Deep link from a global @: first ensure that message is on the current level. If it is a
-   * reply in a comment thread, switch into that thread; if it is a first-level main-thread
-   * message, fall back to the main list.
+   * Deep link from a global @: thread switch + one centered, flashed locate. Kept in a hook so
+   * this panel stays under the file-size gate.
    */
-  useEffect(() => {
-    if (!focusMessageId) return
-    const target = messages.find((m) => m.id === focusMessageId)
-    if (!target) return
-    if (target.threadRootId) {
-      if (threadRootId !== target.threadRootId) setThreadRootId(target.threadRootId)
-    } else if (threadRootId) {
-      setThreadRootId(null)
-    }
-  }, [focusMessageId, messages, threadRootId])
-
-  /** Locate once: center-scroll over, flash once, then let the host clear the pending-locate id */
-  const focusDoneRef = useRef<string | null>(null)
-  useEffect(() => {
-    if (!focusMessageId) focusDoneRef.current = null
-  }, [focusMessageId])
-  useLayoutEffect(() => {
-    if (!focusMessageId || focusDoneRef.current === focusMessageId) return
-    const el = scrollMsgRefs.current.get(focusMessageId)
-    if (!el) return
-    focusDoneRef.current = focusMessageId
-    const raf = requestAnimationFrame(() => {
-      revealMessageRow(scrollRef.current, el)
-      setFlashId(focusMessageId)
-      window.setTimeout(() => setFlashId(null), 1400)
-      onFocusMessageHandled?.()
-    })
-    return () => cancelAnimationFrame(raf)
-  }, [focusMessageId, listMessages.length, start, threadRootId, onFocusMessageHandled])
+  useFocusMessageLocate({
+    focusMessageId,
+    messages,
+    threadRootId,
+    setThreadRootId,
+    scrollRef,
+    msgRefs: scrollMsgRefs,
+    listLength: listMessages.length,
+    start,
+    setFlashId,
+    detachFollow: detach,
+    ...(onFocusMessageHandled ? { onFocusMessageHandled } : {}),
+  })
 
   /** Reference jump: first switch to the comment thread containing the target, scroll over and flash once; no notice to the host to clear the pending-locate id. */
   useEffect(() => {

@@ -10,6 +10,9 @@ import { setQuoteBlockHost } from '../../../lib/quoteBlock'
 import { setAiqaBlockHost } from '../../../lib/aiqaBlock'
 import { setPlotFixHandler } from '../../../lib/plot'
 import { setStaticView } from '../../../lib/staticView'
+import { setAliasImageView } from '../../../lib/aliasImages'
+import { readUserBinary } from '../../../lib/storage'
+import { parseAlias, resolveAliasUserRel } from '../../../learn/pathAliases'
 import {
   cachedResourceUrl,
   findResource,
@@ -96,8 +99,9 @@ export function useHostWiring({
   }, [onToast])
 
   /**
-   * Hand the goal-level resource library's query ability to the document render layer (see
-   * lib/staticView).
+   * Hand the legacy goal-level resource library's query ability to the document render layer
+   * (see lib/staticView). New images use `@files/…` (see lib/aliasImages); this stays only so
+   * documents written with `moji:static/<uuid>` before the migration still render.
    *
    * After DOM commit, `![caption](moji:static/<uuid>)` and `[text](moji:static/<uuid>)` in
    * the document need three things: what this resource is in the manifest, the image bytes,
@@ -150,6 +154,38 @@ export function useHostWiring({
     })
     return () => setStaticView(null)
   }, [activeGoalId, store, getLatest, onToast])
+
+  /**
+   * `@files/<name>` images: the pure Markdown renderer leaves them as `data-moji-alias-src`, and
+   * this reader turns the alias into bytes. The goal files area is the only root; the old static
+   * library keeps its own reader above for documents written before this change.
+   */
+  useEffect(() => {
+    if (!activeGoalId) {
+      setAliasImageView(null)
+      return
+    }
+    const goalId = activeGoalId
+    setAliasImageView({
+      load: async (alias) => {
+        const parsed = parseAlias(alias)
+        if (!parsed || parsed.alias !== 'files' || !parsed.rest) return null
+        const rel = resolveAliasUserRel(alias, { goalId })
+        if (!rel) return null
+        const url = await readUserBinary(rel).catch(() => null)
+        if (!url || !url.startsWith('data:image/')) return null
+        const rawName = parsed.rest.split('/').pop() ?? parsed.rest
+        let name = rawName
+        try {
+          name = decodeURIComponent(rawName)
+        } catch {
+          // Keep the raw segment when it is not valid percent-encoding
+        }
+        return { url, name }
+      },
+    })
+    return () => setAliasImageView(null)
+  }, [activeGoalId])
 
   // In-app hyperlinks and web chips open through the in-app browser tab (openWebTab)
   useEffect(() => {

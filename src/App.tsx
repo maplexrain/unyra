@@ -12,7 +12,7 @@ import { subscribeLanQrModal } from './lib/lanSync'
 import { bootstrapNotice, startNoticePolling } from './lib/notice'
 import { startupMark } from './lib/startupTrace'
 import { userRepo } from './user/api'
-import { removeUser, updateUser } from './user/store'
+import { listUsers, removeUser, subscribeUsers, updateUser } from './user/store'
 import { resolveAvatarSrc } from './user/avatar'
 import { signIn as sessionSignIn, signOut as sessionSignOut, type Session } from './user/session'
 import { profileToDto, setMobileProfileHandlers } from './learn/mobileChat/profile'
@@ -71,6 +71,13 @@ export default function App({ boot }: Props) {
   const [activeUserId, setActiveUserId] = useState<string | null>(boot.session?.userId ?? null)
   const activeUserIdRef = useRef<string | null>(boot.session?.userId ?? null)
   activeUserIdRef.current = activeUserId
+
+  // The user store is also written by non-React paths (agent userInfo.setAvatar / update). Without
+  // this subscription those writes persist to disk but leave every avatar/profile in the UI stale
+  // until a reload.
+  useEffect(() => {
+    return subscribeUsers(() => setUsers(listUsers()))
+  }, [])
   // Incremented on user switch, used as LearnWorkspace's key to force remount under the new scope
   const [userEpoch, setUserEpoch] = useState(0)
   const toastTimer = useRef<number | null>(null)

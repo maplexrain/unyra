@@ -29,6 +29,7 @@ import { conversationLink } from '../roleWork/binding'
 import { createWorkEventPublisher, type WorkRunSlot } from './workEventPublisher'
 import { mergeWorks, markWorksUpdate } from '../store/staleGuard'
 import { handoffPendingFor } from '../web/browserControl'
+import { interactivePendingFor } from '../interactive/runtime'
 
 /** Merge works / channels / group messages created concurrently by tools while a role turn streams stale snapshots. */
 function mergeConcurrentConversation(cur: Conversation, incoming: Conversation): Conversation {
@@ -187,7 +188,7 @@ export function useAgentSession(deps: {
           roleConversationId: conversationId,
           goalId: stored?.goalId,
           // Parked on purpose while a browser handoff waits for the person (see browserControl)
-          pauseRequested: () => handoffPendingFor(conversationId),
+          pauseRequested: () => handoffPendingFor(conversationId) || interactivePendingFor(conversationId),
           getWorks: () => conversationById(getLatest(), conversationId)?.works?.sessions ?? [],
           setWorks: (update) => {
             const cur = conversationById(getLatest(), conversationId)

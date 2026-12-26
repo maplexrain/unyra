@@ -39,6 +39,7 @@ import type { LearnStore } from '../../../learn/types'
 import { t } from '../../../i18n'
 import { AgentSettingsView } from '../../learn/agent-team/AgentSettingsView'
 import { useMemoryActions } from '../../learn/workspace/useMemoryActions'
+import { centerMessageRow } from './messageFocus'
 
 /** Which channel the bubble was opened from; decides which list draws it. */
 export type AgentSettingsChannel = 'user' | 'group'
@@ -97,10 +98,7 @@ export function scrollToAgentSettingsMessage(container: HTMLElement | null, agen
   const row = container.querySelector<HTMLElement>(`[data-message-id="${agentSettingsMessageId(agentId)}"]`)
   if (!row) return false
   const card = row.querySelector<HTMLElement>('[data-agent-settings-reveal]') ?? row
-  const box = container.getBoundingClientRect()
-  const rect = card.getBoundingClientRect()
-  const top = rect.top - box.top + container.scrollTop - (container.clientHeight - rect.height) / 2
-  container.scrollTo({ top: Math.max(0, top), behavior: 'smooth' })
+  centerMessageRow(container, card)
   return true
 }
 
@@ -176,6 +174,31 @@ export function AgentSettingsMessageCard({
   useEffect(() => {
     const raf = requestAnimationFrame(() => setOpen(true))
     return () => cancelAnimationFrame(raf)
+  }, [])
+
+  /*
+   * Center the card from inside the card as well as through the host's focus prop.
+   *
+   * The host path can miss: a stale deep-link id may outrank it, or the row may not be registered
+   * yet on the frame the focus effect runs. Centering needs the final 80vh height, so the first
+   * pass is immediate (the card's top is already final) and the next two follow the 320ms reveal.
+   */
+  useEffect(() => {
+    const root = rootRef.current
+    const box = root?.closest<HTMLElement>('[data-message-scroll]')
+    if (!root || !box) return
+    // Center the whole message row, not just the card: the avatar and name sit above the card and
+    // must stay on screen with it.
+    const target = root.closest<HTMLElement>('[data-message-id]') ?? root
+    const center = () => centerMessageRow(box, target)
+    const first = requestAnimationFrame(center)
+    const settle = window.setTimeout(center, REVEAL_MS + 20)
+    const final = window.setTimeout(center, REVEAL_MS + 400)
+    return () => {
+      cancelAnimationFrame(first)
+      window.clearTimeout(settle)
+      window.clearTimeout(final)
+    }
   }, [])
 
   useEffect(

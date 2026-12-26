@@ -14,6 +14,7 @@ import { renderSplitApiDocumentation } from '../../agent/sandbox/apiPromptDoc'
 import { workApiDocKeysFor, NODE_PATH_NOTE } from './agentSharedPrefix'
 import { DELIVERY_LEDGER_GUIDE } from './guides'
 import { GROUP_LABEL_EN } from './myCapabilities'
+import { INTERACTIVE_VISUAL_SUMMARY } from './interactiveCardGuide'
 
 export interface ApiPromptParts {
   /** Fixed-plane quick reference (byte-identical across all execution voices, right after the shared base prefix) */
@@ -29,15 +30,15 @@ export const ROLE_TOOL_CAPABILITIES_GUIDE = [
   '  - `help()`: API overview',
   '  - `compact({ summary, tasks? })`: submit a context-handoff summary',
   '  - `fetch(url | { url } | urls[], { maxChars? })`: fetch a web page as Markdown (`web.fetch` alias; 5s default timeout)',
-  '  - `see(url | "moji:static/<uuid>" | local path | base64 | { url?, base64?, mime?, name? } | { pdf?, page?, name? })`: view an image or a PDF page (attached to the next step)',
+  '  - `see(url | "@files/<fileName>" | local path | base64 | { url?, base64?, mime?, name? } | { pdf?, page?, name? })`: view an image or a PDF page (attached to the next step)',
   '- `api.relay` (goal-level data hub, shared across roles and works of this goal): `put({ name, description?, tags?, data })` / `get(name | { name, field? })` / `update({ name, description?, tags?, data? })` / `has(name)` / `list({ tag?, q?, limit? })` / `logs({ name, limit? })` / `remove(name)`; every write keeps an audit log with a snapshot',
   '- `api.delivery` (delivery registration): `submit({ files?, sources? })` (rules in the delivery discipline below)',
-  '- `api.web` (web): `fetch(url | { url })` (fetch a web page as Markdown); `search({ query, count?, contentMode? } | query, opts?)` (web search, snippets by default; use fetch for full text); `images({ query | url | image, maxImages?, attach? })` (find pictures and download them into the goal library — embed `moji:static/<uuid>`, never a remote URL)',
+  '- `api.web` (web): `fetch(url | { url })` (fetch a web page as Markdown); `search({ query, count?, contentMode? } | query, opts?)` (web search, snippets by default; use fetch for full text); `images({ query | url | image, maxImages?, attach? })` (find pictures and download them into the goal library — embed `@files/<fileName>`, never a remote URL)',
   '- `api.agent` (roster & own strategy): `list()` (registered agents); `strategies()` (your role/work strategy classes, options and current selection); `setStrategy({ role?: { classId: optionId }, work?: { classId: optionId } }, description?)` (change your own strategy; posts an editable setting bubble so the user can adjust it)',
   '- `api.memory` (this Agent\'s memory): `list({ type? })` / `context({ scope? })` / `get(uuid)` / `create({ type, title, keys?, content })` / `update(uuid, patch)` / `delete(uuid, { confirm? })`; type is only work (this goal) or long (cross-goal); not injected automatically — read proactively when needed',
   '- `api.node` (data tree; read-only in this session): `list()` (current goal structure) / `get(id | path)` (read node and content) / `search(pattern, { flags?, kind? })` (regex search title, body, tags); create / update / delete are work-only — dispatch work to change the tree',
   '- `api.work` (work sessions): `list()` / `status(id)` / `create({ name? })` / `send({ id, refMessageIds?, text?, history?, replyMode? })` / `stop(id)` / `kill(id)`; `id` is the addressing key, `name` is display-only; pass `skill=<id>` in `text` when dispatching a skill from the injected skill index',
-  '- `api.chat` (channel chat): `send({ channel, to?, cc?, mention?, text, title?, tags?, suggest?, messageId?, deliveryFrom?, attachments?, final?, silent?, replyMode? })`; `tags` are short visible message labels (1–3 concise tags in the user\'s language, each ≤16 chars, no `#`, max 5); `suggest` is next-step suggestions in the user\'s voice (rules in `<channel_rules>`); long payloads go to `api.relay` / @files, and `text` carries only the entry name',
+  '- `api.chat` (channel chat): `send({ channel, to?, cc?, mention?, text, title?, tags?, suggest?, messageId?, deliveryFrom?, attachments?, final?, silent?, replyMode?, interactive? })`; `interactive` is a free-form HTML card for user/group (see chat.send docs), not a second body; design it as an action surface — one decisive user action should complete the task or submit a complete action payload, not open a chain of questions; `access:"write"` adds `message.upload` / `uploadUrl` + `userInfo.setAvatar` and `web.images` / `files.download` for direct apply/choose; local images: `web.images` returns `@files/<fileName>` — use a static `<img src="@files/<fileName>">` or `message.asset(ref)` (data: URL), never a raw ref / object / custom `data-ref` assigned to `img.src`, and never a bare `@files/...` network URL; `tags` are short visible message labels (1–3 concise tags in the user\'s language, each ≤16 chars, no `#`, max 5); `suggest` is next-step suggestions in the user\'s voice (rules in `<channel_rules>`); long payloads go to `api.relay` / @files, and `text` carries only the entry name; ' + INTERACTIVE_VISUAL_SUMMARY,
   '- `api.setting` (application settings): `list()` / `search(pattern)` (regex over module id, title, description and option fields) / `set(id, options, description?)`; look up the stable module id first, never guess ids or option keys',
   '',
   '### Delivery registration discipline',
@@ -53,8 +54,8 @@ export const COLLAPSED_WORK_GROUPS: readonly string[] = ['mcp', 'process', 'brow
 const COMPACT_WORK_GROUP_NOTES: Readonly<Record<string, string>> = {
   core: '`ask` blocks on a user form (single / multiple / short / slider / dual_slider / upload; pick the type by answer shape); `fetch` = `web.fetch` alias; `see` attaches the image / PDF page to your next step',
   relay: 'all async (await); `get` returns `{ found, data }` (pass `field:"meta"` to read only description / tags / timestamps)',
-  files: 'restricted aliases only (`@files/…`, `@goal/static/…`, granted dirs); see `<files_rules>`',
-  web: '`search` returns snippets by default (use `fetch` for full text); `fetch` has a 5s default timeout; `images` downloads pictures into the goal library — embed `moji:static/<uuid>`, never a remote URL. When you already cite a textbook section page, harvest it ({ url, query? }) instead of blind keyword search — search hits are mostly PDFs and get skipped',
+  files: 'restricted aliases only (`@files/…`, granted dirs); see `<files_rules>`',
+  web: '`search` returns snippets by default (use `fetch` for full text); `fetch` has a 5s default timeout; `images` downloads pictures into the goal library — embed `@files/<fileName>`, never a remote URL. When you already cite a textbook section page, harvest it ({ url, query? }) instead of blind keyword search — search hits are mostly PDFs and get skipped',
   host: 'only outbound port; `kind`: delivery (default) | discuss | handoff; ledger rules in `<delivery_rules>`',
   node: '`create` / `update` need 1–3 tags; group topology via `help("group")`; path forms in `<files_rules>`',
   task: 'check `list()` first; flag each todo via `update`; `submit` once all are flagged',

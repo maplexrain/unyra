@@ -28,19 +28,11 @@ import type { MessageImage } from '../agent/types'
 import type { LearnStore } from './types'
 import type { SeeRequest } from '../agent/tools'
 import { MAX_TOOL_IMAGES } from '../agent/types'
-import {
-  addResource,
-  findByHash,
-  findResource,
-  goalStaticDir,
-  hashBytes,
-  makeResource,
-  patchResource,
-  resourceRel,
-} from './static'
-import { blobToDataUrl, MAX_SOURCE_BYTES, MIME_EXT, normalizeImage, rememberImage } from './images'
+import { findResource, patchResource, resourceRel } from './static'
+import { blobToDataUrl, MAX_SOURCE_BYTES, normalizeImage, rememberImage } from './images'
+import { saveGoalImage } from './fileAssets'
 import { renderPdfPages } from './pdfRender'
-import { readUserBinary, writeUserImage } from '../lib/storage'
+import { readUserBinary } from '../lib/storage'
 import { parseAlias, resolveAliasUserRel } from './pathAliases'
 import { native } from '../lib/native'
 import { t } from '../i18n'
@@ -48,8 +40,10 @@ import { t } from '../i18n'
 export type SeeResult =
   | {
       ok: true
-      /** Resource uuid of the first image (visible in res.list; referenced in a document as ![caption](moji:static/<uuid>)) */
+      /** Resource uuid of the first image (legacy static only; new images use `url`) */
       uuid: string
+      /** `@files/<fileName>` — the durable document reference for this image */
+      url: string
       /** All uuids when multiple (PDF multi-page) */
       uuids?: string[]
       /** PDF page number actually rendered (1-based) */
@@ -138,7 +132,7 @@ export async function saveSeenImage(
     minWidth?: number
     minHeight?: number
   },
-): Promise<{ ok: true; image: MessageImage; reused: boolean } | { ok: false; error: string; code?: 'tooSmall' }> {
+): Promise<{ ok: true; image: MessageImage; reused: boolean; url: string } | { ok: false; error: string; code?: 'tooSmall' }> {
   let blob: Blob
   let dataUrl: string
   let mime = input.mime
@@ -171,47 +165,16 @@ export async function saveSeenImage(
 
   const store0 = deps.getLatest()
   const goalId = deps.goalId()
-  const dir = goalStaticDir(store0, goalId)
-  if (!dir) return { ok: false, error: t('The folder for this goal could not be found; the image cannot be saved') }
-
-  const hash = await hashBytes(finalBytes)
-  const dup = findByHash(store0, goalId, hash)
-  if (dup) {
-    const rel = resourceRel(store0, goalId, dup)
-    if (!rel) return { ok: false, error: t('The image matches the existing resource "{0}" but its file cannot be read; try again or use another image', dup.name) }
-    // Same bytes already in hand: enter the cache along the way, so the next hop fetching the image need not read disk again
-    if ((input.caption !== undefined || input.order !== undefined) && (!dup.caption || dup.order === undefined)) {
-      deps.set(patchResource(store0, goalId, dup.uuid, {
-        ...(input.caption !== undefined && !dup.caption ? { caption: input.caption.trim() } : {}),
-        ...(input.order !== undefined && dup.order === undefined ? { order: input.order } : {}),
-      }))
-    }
-    const comma = dataUrl.indexOf(',')
-    rememberImage(rel, { mime, data: dataUrl.slice(comma + 1), url: dataUrl })
-    return {
-      ok: true,
-      reused: true,
-      image: { id: dup.uuid, rel, name: dup.name, mime, bytes: dup.bytes, width, height },
-    }
-  }
-
-  const uuid = crypto.randomUUID()
-  const ext = MIME_EXT[mime] ?? 'png'
-  const rel = dir + '/' + uuid + '.' + ext
-  if (!(await writeUserImage(rel, dataUrl))) {
-    return { ok: false, error: t('Failed to save the image (the manifest is unchanged)') }
-  }
-  const resource = makeResource({ uuid, name: input.name, ext, bytes: blob.size, hash, type: 'binary', caption: input.caption, order: input.order })
-  deps.set(addResource(store0, goalId, resource))
-  // The just-saved image is already in hand: enter the cache, this hop's request and thumbnail need no disk read again
-  const comma = dataUrl.indexOf(',')
-  rememberImage(rel, { mime, data: dataUrl.slice(comma + 1), url: dataUrl })
-
-  return {
-    ok: true,
-    reused: false,
-    image: { id: uuid, rel, name: input.name, mime, bytes: blob.size, width, height },
-  }
+  const saved = await saveGoalImage(store0, goalId, {
+    bytes: finalBytes,
+    mime,
+    name: input.name,
+    dataUrl,
+    ...(width ? { width } : {}),
+    ...(height ? { height } : {}),
+  })
+  if (!saved.ok) return saved
+  return { ok: true, reused: saved.reused, url: saved.url, image: saved.image }
 }
 
 /**
@@ -317,12 +280,13 @@ async function seeImage(
       return {
         ok: true,
         uuid: res.uuid,
+        url: 'moji:static/' + res.uuid,
         rel,
         name: img.name,
         mime: img.mime,
         bytes: img.bytes,
         note:
-          `Image mounted from library into your next step (${img.name}); you will see it directly. To reference it in a document write ![desc](moji:static/${res.uuid}).`,
+          `Image mounted from the legacy static library into your next step (${img.name}); you will see it directly. New images are stored under @files/; old documents keep their moji:static reference readable.`,
         images: [img],
       }
     } else if (raw || url || b64) {
@@ -357,7 +321,7 @@ async function seeImage(
       return {
         ok: false,
         error:
-          'see requires an image or a PDF: api.see(\'https://…/image.png\'), api.see(\'moji:static/<uuid>\'), api.see({ pdf: \'https://…/paper.pdf\', page: 3 }), ' +
+          'see requires an image or a PDF: api.see(\'https://…/image.png\'), api.see(\'@files/figure.png\'), api.see({ pdf: \'https://…/paper.pdf\', page: 3 }), ' +
           "api.see({ base64: '…', mime: 'image/png', name: 'name' }).",
       }
     }
@@ -380,19 +344,20 @@ async function seeImage(
   return {
     ok: true,
     uuid: img.id,
+    url: saved.url,
     rel: img.rel,
     name: img.name,
     mime: img.mime,
     bytes: img.bytes,
     note:
-      'Image saved to library (' + img.name + ', ' + Math.round(img.bytes / 1024) + ' KB)' +
-      (saved.reused ? ' (identical to an existing resource; reused it)' : '') +
-      ' and attached to your next step; you will see it directly. To reference it in a document write ![desc](moji:static/' + img.id + ').',
+      'Image saved to the goal files area (' + img.name + ', ' + Math.round(img.bytes / 1024) + ' KB)' +
+      (saved.reused ? ' (identical to an existing file; reused it)' : '') +
+      ' and attached to your next step; you will see it directly. To reference it in a document write ![desc](' + saved.url + ').',
     images: [img],
   }
 }
 
-/* ---------- PDF branch (URL / moji:static/<uuid> / user relative path) ---------- */
+/* ---------- PDF branch (URL / @files path / user relative path) ---------- */
 
 async function seePdf(
   deps: { getLatest: () => LearnStore; set: (store: LearnStore) => void; goalId: () => string },
@@ -426,7 +391,7 @@ async function seePdf(
       if (!bytes) return { ok: false, error: t('Failed to decode the image bytes') }
       if (!label) label = nameFromUrl(res.finalUrl)
     } else {
-      // moji:static/<uuid>, bare uuid, or a "relative to current user" path (workspaceDir from node.paths(), etc.)
+      // @files path, bare static uuid (legacy), or a "relative to current user" path (workspaceDir from node.paths(), etc.)
       const uuid = pdfRef.startsWith('moji:static/') ? pdfRef.slice('moji:static/'.length).trim() : pdfRef.trim()
       const res = findResource(deps.getLatest(), deps.goalId(), uuid)
       if (res) {
@@ -443,8 +408,8 @@ async function seePdf(
           return {
             ok: false,
             error:
-              'PDF not found: ' + pdfRef + '. pdf accepts an http(s) URL, a library reference moji:static/<uuid>' +
-              ' (check with res.list() first), a user-relative file path, or an alias such as @files/temp/<name>.pdf.',
+              'PDF not found: ' + pdfRef + '. pdf accepts an http(s) URL, an @files path' +
+              ', a user-relative file path, or an alias such as @files/temp/<name>.pdf.',
           }
         }
         bytes = base64ToBytes(dataUrl.slice(dataUrl.indexOf(',') + 1))
@@ -465,24 +430,27 @@ async function seePdf(
 
   const images: MessageImage[] = []
   const uuids: string[] = []
+  const urls: string[] = []
   for (const p of rendered.pages) {
     const saved = await saveSeenImage(deps, { bytes: p.bytes, mime: 'image/png', name: label + '-page-' + p.page, caption, order: order !== undefined ? order + p.page - 1 : undefined })
     if (!saved.ok) {
       return {
         ok: false,
-        error: 'Failed to save page ' + p.page + ' to library: ' + saved.error +
+        error: 'Failed to save page ' + p.page + ' to the goal files area: ' + saved.error +
           (uuids.length ? ' (earlier pages saved: ' + uuids.join(', ') + ')' : ''),
       }
     }
     images.push(saved.image)
     uuids.push(saved.image.id)
+    urls.push(saved.url)
   }
 
   const first = images[0]
-  const refHint = images.map((img) => img.name + ' → ![desc](moji:static/' + img.id + ')').join('; ')
+  const refHint = images.map((img, i) => img.name + ' → ![desc](' + urls[i] + ')').join('; ')
   return {
     ok: true,
     uuid: first.id,
+    url: urls[0]!,
     uuids,
     pages: rendered.pages.map((p) => p.page),
     rel: first.rel,

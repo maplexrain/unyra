@@ -9,6 +9,10 @@
  * The agent-settings message stands alone for the same reason and a stronger one: it is a window
  * (a full settings page several hundred pixels tall), so stacking it into a deck would shrink it to
  * a title card and hide the thing the person just asked for.
+ *
+ * A **live** browser page is a full interactive canvas and also stands alone; once it is closed it
+ * is just a screenshot card, so it takes part in the normal consecutive deck again. The render-only
+ * tabbed group (several live pages of one agent) is still a browser surface and stands alone.
  */
 export interface StackMessageLike {
   id: string
@@ -16,8 +20,12 @@ export interface StackMessageLike {
   ask?: unknown
   setting?: unknown
   agentSettings?: unknown
-  /** A web page the agent opened: a browser canvas, never a title card in a deck */
-  web?: unknown
+  /** A live web page the agent opened: a browser canvas, never a title card in a deck */
+  web?: { alive?: boolean }
+  /** Render-only tabbed browser group: a full browser surface, never a deck card */
+  webTabs?: unknown
+  /** Free-form interactive card: a form, never a title card in a deck */
+  interactive?: unknown
 }
 
 export interface SingleMessageGroup<T> {
@@ -55,7 +63,8 @@ export function groupAgentMessages<T extends StackMessageLike>(messages: T[]): M
 
   for (const message of messages) {
     const agentId = stackAgentIdOf(message)
-    if (!agentId || message.setting || message.agentSettings || message.web) {
+    const livePage = Boolean(message.web?.alive)
+    if (!agentId || message.setting || message.agentSettings || message.webTabs || livePage || message.interactive) {
       flush()
       out.push({ kind: 'single', message })
       continue

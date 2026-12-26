@@ -157,6 +157,55 @@ describe('chat.send 三通道', () => {
     expect(appended).toHaveLength(1)
   })
 
+  it('interactive：空 text 也能发卡；origin 由宿主写死，append 后注册', async () => {
+    let posted: ChannelMessage | undefined
+    const { chat, appended } = makeChat({ onInteractivePosted: (message) => (posted = message) })
+    const r = await chat.send({
+      channel: 'user',
+      text: '',
+      interactive: {
+        title: 'Quick check',
+        html: '<div><button>OK</button></div>',
+        js: 'message.submit({ ok: true })',
+        wait: true,
+      },
+    })
+    expect(r).toMatchObject({ ok: true, channel: 'user' })
+    expect(appended[0]!.message.text).toBe('')
+    expect(appended[0]!.message.interactive).toMatchObject({
+      title: 'Quick check',
+      wait: true,
+      status: 'ready',
+      origin: { conversationId: 'c1', role: 'tutor', goalId: 'g1' },
+    })
+    expect(posted?.id).toBe(appended[0]!.message.id)
+  })
+
+  it('interactive：script 放 html、agent 通道、silent 都返回结构化错误', async () => {
+    const { chat, appended } = makeChat()
+    const script = await chat.send({
+      channel: 'user',
+      text: '',
+      interactive: { html: '<script>alert(1)</script>' },
+    })
+    expect(script).toMatchObject({ ok: false, code: 'CHAT_INTERACTIVE_INVALID' })
+    const agent = await chat.send({
+      channel: 'agent',
+      to: 'examiner',
+      text: 'hi',
+      interactive: { html: '<button>OK</button>' },
+    })
+    expect(agent).toMatchObject({ ok: false, code: 'CHAT_INTERACTIVE_INVALID' })
+    const silent = await chat.send({
+      channel: 'group',
+      text: '@Examiner hi',
+      silent: true,
+      interactive: { html: '<button>OK</button>' },
+    })
+    expect(silent).toMatchObject({ ok: false, code: 'CHAT_INTERACTIVE_INVALID' })
+    expect(appended).toHaveLength(0)
+  })
+
   it('group 通道：suggest 随群聊消息一起交给投递层', async () => {
     let received: { text: string; suggest?: string[] } | null = null
     const { chat } = makeChat({

@@ -299,6 +299,8 @@ export function outboundEnvelope(input: {
   ask?: ChannelMessage['ask']
   /** Setting-change bubble (api.setting.set) */
   setting?: ChannelMessage['setting']
+  /** Free-form interactive card (chat.send interactive) */
+  interactive?: ChannelMessage['interactive']
   /** Silent report: enters context and flow only, does not start a target role turn */
   silent?: boolean
   originContext?: ChannelMessage['originContext']
@@ -321,6 +323,7 @@ export function outboundEnvelope(input: {
     ...(input.extra ? { extra: input.extra } : {}),
     ...(input.ask ? { ask: input.ask } : {}),
     ...(input.setting ? { setting: input.setting } : {}),
+    ...(input.interactive ? { interactive: input.interactive } : {}),
     ...(input.quoteMessageId ? { quoteMessageId: input.quoteMessageId } : {}),
     ...(input.auto ? { auto: true } : {}),
     ...(input.cc?.length ? { cc: input.cc } : {}),

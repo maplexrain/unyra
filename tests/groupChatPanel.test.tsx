@@ -7,6 +7,7 @@ import { createElement, act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { describe, expect, it, vi } from 'vitest'
 import { GroupChatPanel, mentionContextAt } from '../src/components/agent/panel/GroupChatPanel'
+import { AgentSettingsCardProvider, agentSettingsMessageId } from '../src/components/agent/panel/agentSettingsMessage'
 import { mentionedAgentsOf } from '../src/components/agent/panel/groupMentions'
 import { agentMatchesMentionQuery } from '../src/components/agent/panel/agentMentionMatch'
 import { groupThreadIdOf } from '../src/learn/groupChat'
@@ -579,6 +580,60 @@ describe('GroupChatPanel', () => {
     host.remove()
   })
 
+  it('打开群聊里的 agent 设置后最终居中，贴底跟随不能把它压回列表底部', async () => {
+    const host = document.createElement('div')
+    document.body.appendChild(host)
+    const root = createRoot(host)
+    const scrollTo = vi.fn()
+    const renderCard = () =>
+      createElement('div', { 'data-agent-settings-reveal': '', 'data-open': '1' }, '设置内容')
+    const panel = (focusId?: string) =>
+      createElement(
+        AgentSettingsCardProvider,
+        { render: renderCard },
+        createElement(GroupChatPanel, {
+          messages: [
+            message('m1', { kind: 'user', id: 'u1', name: '用户' }, '@导师龟 第一条'),
+            {
+              ...message('m2', { kind: 'role', id: 'tutor', name: '导师龟' }, ''),
+              id: agentSettingsMessageId('tutor'),
+              agentSettings: { agentId: 'tutor' },
+            } as ChannelMessage,
+          ],
+          agents,
+          onSend: vi.fn(() => true),
+          ...(focusId ? { focusMessageId: focusId } : {}),
+        }),
+      )
+    act(() => {
+      root.render(panel())
+    })
+    const scroll = host.querySelector<HTMLElement>('[data-message-scroll]')!
+    scroll.scrollTo = scrollTo
+    act(() => {
+      root.render(panel(agentSettingsMessageId('tutor')))
+    })
+    // The append must not trigger `restoreFollow` (`{top, behavior}` without `left`): that jump
+    // would happen first and leave the card glued to the bottom edge.
+    await new Promise((resolve) => setTimeout(resolve, 60))
+    expect(scrollTo.mock.calls.filter(([arg]) => arg && !('left' in arg))).toHaveLength(0)
+    await vi.waitFor(
+      () => {
+        const centered = scrollTo.mock.calls.some(([arg]) => arg && 'left' in arg)
+        expect(centered).toBe(true)
+      },
+      { timeout: 2000 },
+    )
+    // The last programmatic move is the centering pass, not `restoreFollow`'s `{top, behavior}`.
+    const last = scrollTo.mock.calls.at(-1)?.[0] as ScrollToOptions
+    expect(last.behavior).toBe('smooth')
+    expect(last).toHaveProperty('left')
+    act(() => {
+      root.unmount()
+    })
+    host.remove()
+  })
+
   it('贴底时右下角不显示「回到最新」按钮', () => {
     const host = document.createElement('div')
     document.body.appendChild(host)
@@ -664,6 +719,27 @@ describe('GroupChatPanel', () => {
     const placeholder = template.indexOf('[]')
     expect(textarea?.selectionStart).toBe(placeholder)
     expect(textarea?.selectionEnd).toBe(placeholder + 2)
+    act(() => {
+      root.unmount()
+    })
+    host.remove()
+  })
+
+  it('系统任务派发气泡也有指向头像的三角（不是一张无主的卡片）', () => {
+    const host = document.createElement('div')
+    document.body.appendChild(host)
+    const root = createRoot(host)
+    const dispatch = message(
+      'm1',
+      { kind: 'user', id: 'u1', name: '用户' },
+      '「高数路线」工作流已启动：api.relay.get({ name: "wf.teach-node.mf8k2x9a" })',
+    )
+    act(() => {
+      root.render(createElement(GroupChatPanel, { messages: [dispatch], agents, onSend: vi.fn(() => true) }))
+    })
+    const row = host.querySelector('[data-workflow-dispatch="true"]')
+    expect(row).not.toBeNull()
+    expect(row?.querySelector('[data-bubble-tail="right"]')).not.toBeNull()
     act(() => {
       root.unmount()
     })

@@ -73,6 +73,7 @@ describe('工作流派发消息样式', () => {
     expect(host.querySelector('[data-message-meta]')?.textContent).toContain('Maxwell')
     const bubble = host.querySelector('[data-role-bubble]')
     expect(bubble?.className).toContain('bg-bubble-user')
+    expect(bubble?.className).toContain('moji-bubble-outline')
     expect(bubble?.className).not.toContain('border-dashed')
     const text = row?.textContent ?? ''
     expect(text).toContain('已触发工作流')

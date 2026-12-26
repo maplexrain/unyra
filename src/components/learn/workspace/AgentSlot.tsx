@@ -871,7 +871,7 @@ export function AgentSlot({ deps }: { deps: AgentSlotDeps }) {
                   releaseIntervention()
                   return groupBridge.send(text, targets, threadId, opts)
                 }}
-                focusMessageId={groupFocusMessageId ?? groupSettingsFocusId}
+                focusMessageId={groupSettingsFocusId ?? groupFocusMessageId}
                 onFocusMessageHandled={() => setGroupFocusMessageId(null)}
                 onOpenWebPage={(url) => openTab({ kind: 'web', url, key: newWebKey() })}
                 triageFallback={groupBridge.triageFallback}

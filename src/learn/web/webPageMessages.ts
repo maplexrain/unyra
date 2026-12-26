@@ -28,6 +28,20 @@ export function webPageMessageId(scope: string, url: string): string {
   return `web-page:${scope}:${url}`
 }
 
+/**
+ * Stable id of the render-only browser group for one agent in one channel.
+ *
+ * It must not depend on which page is first / newest, or opening/closing a tab would change the
+ * group's key and remount every guest (the surviving pages would reload). Goal id (group) or
+ * conversation id (private) identifies the channel; the agent id identifies the card.
+ */
+export function webTabsMessageIdOf(message: ChannelMessage): string {
+  const page = message.web
+  const channelKey =
+    page?.goalId ?? message.goalId ?? page?.conversationId ?? `${message.to.kind}:${message.to.id}`
+  return `web-tabs:${channelKey}:${page?.agentId ?? message.from.id}`
+}
+
 function hostOf(url: string): string {
   try {
     return new URL(url).host || url
@@ -346,12 +360,36 @@ export function isLiveWebPage(message: ChannelMessage): boolean {
 }
 
 /**
+ * One browser card for all live pages of the same agent in this channel.
+ *
+ * The individual page messages stay untouched in the log; this is a render-only envelope the list
+ * draws instead. Its id is stable per agent + channel so adding a tab does not remount the guests
+ * already inside (keepalive), and a tab closing only removes its own pane.
+ */
+function buildWebTabsMessage(pages: ChannelMessage[]): ChannelMessage {
+  const first = pages[0]
+  const base: ChannelMessage = { ...first }
+  delete base.web
+  delete base.webTabs
+  return {
+    ...base,
+    id: webTabsMessageIdOf(first),
+    text: '',
+    ts: pages.reduce((latest, page) => Math.max(latest, page.ts), first.ts),
+    webTabs: pages.flatMap((page) =>
+      page.web ? [{ messageId: page.id, page: page.web }] : [],
+    ),
+  }
+}
+
+/**
  * Where a page card sits in the list.
  *
- * - **live**: always the last rows — the reader is watching that page while the conversation keeps
- *   growing above it.
+ * - **live**: all live pages of one agent are folded into a single tabbed browser card, always at
+ *   the end (the reader is watching those pages while the conversation grows above them).
  * - **closed**: at the moment it closed (`closedAt`), so a card opened at message 2 and closed after
- *   message 3 reads 1, 3, 2 instead of snapping back between 1 and 3.
+ *   message 3 reads 1, 3, 2 instead of snapping back between 1 and 3. A closed card is an ordinary
+ *   message again, so it can join a card stack with its neighbours.
  * - **legacy** cards without `closedAt` keep their original slot.
  *
  * Only the cards move: every other row keeps its position in the array (a full re-sort by `ts`
@@ -359,12 +397,15 @@ export function isLiveWebPage(message: ChannelMessage): boolean {
  * the first row that is newer than its close time.
  */
 export function pinLiveWebPages(messages: ChannelMessage[]): ChannelMessage[] {
-  const live: ChannelMessage[] = []
+  const liveGroups = new Map<string, ChannelMessage[]>()
   const settled: { message: ChannelMessage; at: number }[] = []
   const out: ChannelMessage[] = []
   for (const message of messages) {
     if (isLiveWebPage(message)) {
-      live.push(message)
+      const key = webTabsMessageIdOf(message)
+      const group = liveGroups.get(key)
+      if (group) group.push(message)
+      else liveGroups.set(key, [message])
       continue
     }
     const at = message.web?.closedAt
@@ -374,12 +415,13 @@ export function pinLiveWebPages(messages: ChannelMessage[]): ChannelMessage[] {
     }
     out.push(message)
   }
-  if (!live.length && !settled.length) return messages
+  if (!liveGroups.size && !settled.length) return messages
   for (const { message, at } of settled) {
     const idx = out.findIndex((m) => m.ts > at)
     if (idx < 0) out.push(message)
     else out.splice(idx, 0, message)
   }
+  const live = [...liveGroups.values()].map(buildWebTabsMessage)
   return [...out, ...live]
 }
 

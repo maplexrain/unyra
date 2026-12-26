@@ -32,6 +32,7 @@ import { NO_AUTOFILL, NO_AUTOFILL_SECRET } from '../../lib/autofill'
 import { t } from '../../i18n'
 import ConfirmDialog from '../ConfirmDialog'
 import UserAvatar from './UserAvatar'
+import { useSyncedProfileDraft } from './useSyncedProfileDraft'
 import {
   IconAge,
   IconEducation,
@@ -97,6 +98,9 @@ export default function UserTabPane({
   const editing = users.find((u) => u.id === editingId) ?? users[0]
   const isActive = editing?.id === activeUserId
   const dirty = editing ? JSON.stringify(draft) !== JSON.stringify(editing.profile) : false
+
+  // Agent writes (userInfo.setAvatar / update) happen outside this pane; merge them into the draft.
+  useSyncedProfileDraft(editing?.profile, setDraft)
 
   const pickUser = (u: User) => {
     setEditingId(u.id)

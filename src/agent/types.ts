@@ -12,7 +12,8 @@ import type { ChatUsage, ServerToolCall, ServerToolStep } from '../ai/types'
 import type { AgentProfileId, AgentVoice } from './agentProfile'
 import type { DeliveryRecord } from './delivery'
 import type { WorkflowParams, WorkflowParamSource } from './workflow/types'
-import type { ChannelWebPage } from './types/webPage'
+import type { ChannelWebPage, ChannelWebTab } from './types/webPage'
+import type { ChannelInteractive } from './types/interactive'
 import type {
   ChannelAsk,
   ChannelExtra,
@@ -26,7 +27,14 @@ import type {
   WorkOriginContext,
 } from './types/channel'
 
-export type { ChannelWebHandoff, ChannelWebPage } from './types/webPage'
+export type { ChannelWebHandoff, ChannelWebPage, ChannelWebTab } from './types/webPage'
+export type {
+  ChannelInteractive,
+  ChannelInteractiveAccess,
+  ChannelInteractiveOrigin,
+  ChannelInteractiveStatus,
+  ChannelInteractiveWidth,
+} from './types/interactive'
 
 /** A component fragment of one conversation message: thinking, body reply, one tool call, a runtime notice */
 export type AgentPart =
@@ -174,6 +182,19 @@ export interface ChannelMessage {
    * keep only a screenshot and can just be reopened in a tab.
    */
   web?: ChannelWebPage
+  /**
+   * Render-only: several live pages opened by the same agent in this channel, drawn as one browser
+   * card with embedded tabs. The individual messages stay in the log (and own handoff/control);
+   * this array exists only in the list the UI paints (see learn/web/webPageMessages). Never present
+   * on a persisted message.
+   */
+  webTabs?: ChannelWebTab[]
+  /**
+   * Free-form interactive card: HTML + optional JS rendered in a sandboxed iframe. The payload
+   * is persisted with the message and is never spliced into model context; `text` remains the
+   * short lead-in. See `./types/interactive`.
+   */
+  interactive?: ChannelInteractive
   /** Id of the user message quoted/forwarded by work.send / chat.send */
   quoteMessageId?: string
   /** CC recipients: context only, no activation, no new turn (a message may cc several) */

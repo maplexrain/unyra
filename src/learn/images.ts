@@ -1,19 +1,19 @@
 /**
- * Image byte fetching and cleanup. **Writing is not here** — attachment transfer goes through
- * learn/static's saveStaticImage, which writes the image into the `{goal}/static/{uuid}.{ext}`
- * asset library (see the file header note in learn/static).
+ * Image byte fetching and cleanup. **Writing is not here** — attachment transfer and web-image
+ * downloads go through learn/fileAssets, which stores images in the goal's single
+ * `{goal}/files/…` area and returns an `@files/…` reference.
  *
  * Three things live in this module:
  * 1. **Fetch**: before sending the request, read back images referenced in history and assemble
  *    neutral content fragments (see ai/content). The read-back base64 enters the cache — the same
  *    image is replayed every turn; without caching it would hit disk once per turn;
  * 2. **Shared**: this cache is the app's **only** copy of image bytes, keyed by rel. Chat
- *    bubbles, `moji:static` references in documents, and the Agent viewing images (api.see) all
- *    go through it (see loadImageByRel in learn/static);
+ *    bubbles, `@files/…` (and legacy `moji:static`) document images, and the Agent viewing images
+ *    (api.see) all go through it (see loadImageByRel in learn/static);
  * 3. **Cleanup**: after deleting a message / conversation, delete images in `{goal}/images/`
  *    that nobody references anymore (pruneImages). That is the **legacy directory**: new
- *    attachments all transfer into the static/ asset library as goal assets, not following
- *    message add/remove. This cleanup is kept only for pre-migration old data.
+ *    attachments all transfer into the goal files area, not following message add/remove. This
+ *    cleanup is kept only for pre-migration old data.
  *
  * The cache is keyed by `rel`. Images are never rewritten once persisted (unique id, no
  * overwrite), so the cache cannot read stale content — this is also the premise for 'resending
@@ -45,7 +45,7 @@ const MAX_EDGE = 1568
 /** Small images below this size are kept as-is: re-encoding once may actually make them larger */
 const KEEP_ORIGINAL_BYTES = 900 * 1024
 
-/** Extension table: used to fold mime back to an extension when transferring assets (see saveStaticImage in learn/static) */
+/** Extension table: used to fold mime back to an extension when saving goal files (see learn/fileAssets) */
 export const MIME_EXT: Record<string, string> = {
   'image/png': 'png',
   'image/jpeg': 'jpg',

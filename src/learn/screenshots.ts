@@ -1,20 +1,17 @@
 /**
  * Persistence for document-area screenshots (api.ui.screenshot): store the PNG captured by
- * the main process into the target resource library.
+ * the main process into the goal's single `files/` area.
  *
- * Screenshots go through the **resource library**, not images/: they are the same kind of
- * thing as "images the user pasted in" — once they enter context and may be referenced by
- * documents (`![caption](moji:static/uuid)`), they should have a uuid and be visible to
- * res.list. The only difference is the source: these bytes come from capturePage, not a
- * File.
+ * Screenshots are ordinary local images now: they live beside the goal's other files, are
+ * referenced as `![caption](@files/<fileName>)`, and are visible in the file explorer without a
+ * second asset library or a UUID sidecar.
  */
-import { writeUserBinary } from '../lib/storage'
 import type { MessageImage } from '../agent/types'
 import type { LearnStore } from './types'
-import { addResource, goalStaticDir, hashBytes, makeResource } from './static'
+import { saveGoalImage } from './fileAssets'
 
 export type SaveScreenshotResult =
-  | { ok: true; image: MessageImage }
+  | { ok: true; image: MessageImage; url: string }
   | { ok: false; error: string }
 
 /** data URL → bytes; a screenshot is always image/png (capturePage output) */
@@ -46,31 +43,15 @@ export async function saveScreenshot(
   if (bytes.length < MIN_PNG_BYTES) {
     return { ok: false, error: 'The capture is blank (the document area may have no visible content)' }
   }
-  const rel0 = goalStaticDir(getLatest(), goalId)
-  if (!rel0) return { ok: false, error: 'No directory for this goal; the screenshot cannot be stored' }
-  const hash = await hashBytes(bytes)
-  const resource = makeResource({ name, ext: 'png', bytes: bytes.length, hash })
-  const rel = rel0 + '/' + resource.uuid + '.png'
-  /**
-   * Must go through the *User* group: rel is a path "relative to the current user"
-   * (docs/{goal}/static/…); calling native().storage.* directly resolves it "relative to the
-   * data root", so the file lands in {root}/docs/… while the manifest (userRel via
-   * buildDocs) lives under users/{uid}/docs/… — manifest has it, file does not, and res.read
-   * reports "image unreadable". Same trap as the old case where resources and manifest
-   * diverged.
-   */
-  if (!(await writeUserBinary(rel, dataUrl))) {
-    return { ok: false, error: 'Screenshot write failed: the disk write did not succeed (the manifest was not changed)' }
-  }
-  set(addResource(getLatest(), goalId, resource))
-  return {
-    ok: true,
-    image: {
-      id: resource.uuid,
-      rel,
-      name,
-      mime: 'image/png',
-      bytes: bytes.length,
-    },
-  }
+  const saved = await saveGoalImage(getLatest(), goalId, {
+    bytes,
+    mime: 'image/png',
+    name,
+    dataUrl,
+  })
+  if (!saved.ok) return saved
+  // `set` is kept in the signature for callers that also maintain an in-memory snapshot; the
+  // files manifest is written by saveGoalImage, so no extra store patch is required here.
+  void set
+  return { ok: true, image: saved.image, url: saved.url }
 }

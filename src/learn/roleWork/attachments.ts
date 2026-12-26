@@ -3,8 +3,8 @@
  * MessageImage / MessageFile in the session.
  *
  * Only three sources are accepted (matching the API docs):
- * - `moji:static/<rel>` or a bare relative path: an image / file already in the asset
- *   library;
+ * - `@files/<rel>` (current goal files area) or `moji:static/<rel>` (legacy read-only resource
+ *   library): an image / file already stored for the goal;
  * - an absolute workspace path: collected as an image reference by image extension (bytes
  *   are not copied; it still points at the original file);
  * - http(s): fetch the bytes now and store as a normal image (size cap applies, see
@@ -16,6 +16,7 @@ import type { LearnStore } from '../types'
 import type { ChatAttachmentInput } from '../../agent/roleWork/types'
 import { resolveStaticResource } from '../static/resolveRef'
 import { mimeOfExt } from '../static'
+import { resolveAliasUserRel } from '../pathAliases'
 
 const IMAGE_EXT = /\.(png|jpg|jpeg|webp|gif|bmp|avif)$/i
 
@@ -47,7 +48,7 @@ export async function resolveChatAttachments(
   for (const rawItem of items) {
     const item: ChatAttachmentInput =
       typeof rawItem === 'string'
-        ? /^(?:https?:|moji:static\/)/i.test(rawItem) || IMAGE_EXT.test(rawItem)
+        ? /^(?:https?:|moji:static\/|@files\/)/i.test(rawItem) || IMAGE_EXT.test(rawItem)
           ? { image: rawItem }
           : { file: rawItem }
         : rawItem
@@ -55,7 +56,7 @@ export async function resolveChatAttachments(
     if (!raw) continue
     const isImage = Boolean(item.image) || IMAGE_EXT.test(raw)
     // External images may lack an extension (common on CDN signed URLs): let it pass here and check Content-Type after download.
-    if (isImage && !IMAGE_EXT.test(raw) && !raw.startsWith('moji:static/') && !/^https?:/i.test(raw)) {
+    if (isImage && !IMAGE_EXT.test(raw) && !raw.startsWith('moji:static/') && !raw.startsWith('@files/') && !/^https?:/i.test(raw)) {
       return { error: 'Image attachments in chat.send require a recognizable image extension: ' + raw }
     }
     const name = item.name?.trim() || nameOf(raw)
@@ -80,7 +81,7 @@ export async function resolveChatAttachments(
           file,
           previewUrl: '',
         }
-        // Free chat has no target directory: external images land in the user-level free/static; a role bound to a target goes through the target asset library.
+        // Free chat has no target directory: external images land in the user-level free/files; a role bound to a target writes into that goal's files area.
         const saved = io.goalId
           ? await transferPendingImages(io.getLatest, io.set, io.goalId, [pending])
           : await transferFreePendingImages([pending])
@@ -88,6 +89,24 @@ export async function resolveChatAttachments(
         images.push(...saved.images)
       } catch (err) {
         return { error: 'Attachment download failed: ' + (err instanceof Error ? err.message : raw) }
+      }
+      continue
+    }
+
+    if (raw.startsWith('@files/')) {
+      if (!io.goalId) return { error: 'The @files alias needs an active goal: ' + raw }
+      const rel = resolveAliasUserRel(raw, { goalId: io.goalId })
+      if (!rel) return { error: 'This @files attachment cannot be resolved: ' + raw }
+      if (isImage) {
+        images.push({
+          id: (rel.split('/').pop() ?? name).replace(/\.[^.]+$/, ''),
+          rel,
+          name,
+          mime: item.mime ?? mimeOfName(name),
+          bytes: item.bytes ?? 0,
+        })
+      } else {
+        files.push({ name, bytes: item.bytes ?? 0, rel })
       }
       continue
     }

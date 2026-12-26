@@ -35,14 +35,15 @@ Start when this work received its task; end at its last delivery or now.
 ## 3. Friction, waits, and time cost
 - What misled, blocked, or slowed me; retries, waits, extra turns/calls; measured vs estimated basis; split external waits from harness delays. Give each item a cost in seconds/calls/turns or `unknown`.
 
-## 4. Misleading sources
-- Exact prompt/schema/receipt/error/example/default; what I expected vs what actually happened.
+## 4. Misleading sources and prompt load
+- Misleading: exact prompt/schema/receipt/error/example/default; what I expected vs what actually happened.
+- Prompt load: prompt/skill/tool/dispatch passage (≤1 line + exact location) that was unused, duplicated, or movable on-demand; name the reader path, decision it changed or did not change, and candidate action. None observed → "none observed".
 
 ## 5. Artifacts and evidence
 - Files, nodes, messages, receipts produced or read, with ids/paths/timestamps.
 
 ## 6. What would have saved time or context
-- Rank the top 3 changes: concrete change → steps/I/O/time saved → why accuracy still holds → how to verify.
+- Rank the top 3 changes: concrete change → steps/I/O/time/context saved → why accuracy still holds → how to verify. Include observed prompt cuts (delete/merge/compress/move-on-demand) with duplicate or no-decision evidence.
 
 ## 7. Gaps and unknowns
 - Missing timestamps/history, unverified guesses labeled with basis.
@@ -77,6 +78,7 @@ Table: Topic | Work self-report (evidence) | Role alignment reply (message/time 
 
 ## 6. Most misleading point and biggest time sink
 - Agreed view or both versions if still conflicting; include time cost and basis.
+- Prompt load: rules both sides saw that were duplicated or unused; agree on the owner/action, or "none observed".
 
 Status: `aligned` = role sent its alignment reply and main points covered; `partial` = some questions unanswered; `role-unavailable` = no dedicated role alignment reply received (write only if instructed to finalize without it, preserving your self-report facts).
 

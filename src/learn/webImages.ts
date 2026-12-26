@@ -1,6 +1,6 @@
 /**
  * What this file owns: `api.web.images` — **find a picture for a document and put it in the goal
- * library** (offline-safe local file, referenced as `![caption](moji:static/<uuid>)`).
+ * files area** (offline-safe local file, referenced as `![caption](@files/<fileName>)`).
  *
  * Why it is not "an image search API": DeepSeek's Search API (api-docs.deepseek.com/zh-cn/guides/search)
  * deliberately carries no text→image endpoint — the only image search it mentions is the
@@ -12,10 +12,10 @@
  * web.search({ query })        → candidate pages (rerank_score / authority)
  * web.fetch-equivalent HTML    → <meta og:image>, <img src|data-src|srcset>, ![](...) in markdown
  * native.web.fetchBinary(url)  → the bytes (main process; renderer fetch is CORS-bound)
- * learn/see saveSeenImage()    → normalize → dedup by hash → {goal}/static/<uuid>.<ext> + manifest
+ * learn/see saveSeenImage()    → normalize → dedup by hash → {goal}/files/<name> + file manifest
  * ```
  *
- * **Local only, by contract**: the model is told to reference `moji:static/<uuid>`, never the
+ * **Local only, by contract**: the model is told to reference `@files/<fileName>`, never the
  * remote https address. A document that hot-links a blog's CDN breaks the moment that site
  * re-organizes its static files or the learner goes offline — exactly the failure the teaching
  * handouts must not have.
@@ -44,10 +44,10 @@ export interface ImageCandidate {
   score: number
 }
 
-/** A picture that made it into the library */
+/** A picture that made it into the goal files area */
 export interface FoundImage {
   uuid: string
-  /** `moji:static/<uuid>` — the only form allowed inside a document */
+  /** `@files/<fileName>` — the only durable form allowed inside a document */
   ref: string
   name: string
   caption: string
@@ -403,7 +403,7 @@ export function createWebImageOps(deps: WebImageDeps): (arg: unknown) => Promise
 
     const expired = (): boolean => Date.now() > deadline
 
-    /** Download → library → record. Returns true when the picture made it in */
+    /** Download → goal files → record. Returns true when the picture made it in */
     const keep = async (candidate: ImageCandidate, page?: { url: string; title?: string }): Promise<boolean> => {
       if (expired()) {
         ranOutOfTime = true
@@ -417,7 +417,7 @@ export function createWebImageOps(deps: WebImageDeps): (arg: unknown) => Promise
       const saved = await saveSeenImage(deps, {
         bytes: got.bytes,
         mime: got.mime,
-        // The manifest name stays short (it shows in the library list); the full alt text is the caption
+        // The manifest name stays short (it shows in the file list); the full alt text is the caption
         name: (candidate.alt || imageNameFromUrl(candidate.url)).slice(0, 60),
         caption: candidate.alt || undefined,
         minWidth,
@@ -431,7 +431,7 @@ export function createWebImageOps(deps: WebImageDeps): (arg: unknown) => Promise
       const img = saved.image
       found.push({
         uuid: img.id,
-        ref: 'moji:static/' + img.id,
+        ref: saved.url,
         name: img.name,
         caption: candidate.alt || img.name,
         bytes: img.bytes,
@@ -590,9 +590,9 @@ export function createWebImageOps(deps: WebImageDeps): (arg: unknown) => Promise
       ...(skippedDocs ? { skippedDocuments: skippedDocs } : {}),
       note:
         found.length +
-        ' picture(s) downloaded into the goal library and ' +
+        ' picture(s) downloaded into the goal files area and ' +
         (attached.length ? attached.length + ' attached to your next step so you can see them' : 'not attached (attach: 0)') +
-        '. Reference them in documents exactly as ![short caption](moji:static/<uuid>) — the files are local, so never paste the remote https address into a document and never hot-link the source site. Drop any picture that does not actually help the section you are writing; captions should say what the learner is looking at, not "image".',
+        '. Reference them in documents exactly as ![short caption](@files/<fileName>) — the files are local, so never paste the remote https address into a document and never hot-link the source site. Drop any picture that does not actually help the section you are writing; captions should say what the learner is looking at, not "image".',
       ...(attached.length ? { images: attached } : { images: [] }),
     }
   }

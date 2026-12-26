@@ -94,12 +94,14 @@ describe('哪些文件按文本处理', () => {
 })
 
 describe('transferPendingFiles 附件转存与目录解析', () => {
-  it('当目标在 store 中时，文本附件正常转存并生成带 uuid 和 rel 的 MessageFile', async () => {
+  it('当目标在 store 中时，文本附件正常转存到 files 并生成带 uuid 和 rel 的 MessageFile', async () => {
     const origWindow = (globalThis as unknown as { window?: unknown }).window
     ;(globalThis as unknown as { window: unknown }).window = {
       mojiNative: {
         storage: {
+          readText: async () => null,
           write: async () => ({ ok: true }),
+          writeBinary: async () => ({ ok: true }),
           info: async () => ({ root: '', defaultRoot: '', isDefault: true }),
         },
       },
@@ -122,9 +124,10 @@ describe('transferPendingFiles 附件转存与目录解析', () => {
       expect(res.files.length).toBe(1)
       expect(res.files[0].name).toBe('guide.md')
       expect(res.files[0].uuid).toBeDefined()
-      expect(res.files[0].rel).toContain('goals/g1/static/')
-      // The store's resources carry this record too
-      expect(store.resources?.['g1']?.length).toBe(1)
+      expect(res.files[0].rel).toContain('goals/g1/files/')
+      // Text attachments live in the goal files area now; the file manifest is the record,
+      // not the legacy static resource array.
+      expect(store.resources?.['g1']?.length ?? 0).toBe(0)
     } finally {
       setUserScope(null)
       ;(globalThis as unknown as { window?: unknown }).window = origWindow
@@ -143,7 +146,7 @@ describe('transferPendingFiles 附件转存与目录解析', () => {
       'g1',
       [{ id: 'p1', name: 'guide.md', text: '# 指南', bytes: 100 }],
     )
-    expect(res.error).toContain('找不到这个目标的目录')
+    expect(res.error).toContain('Target directory does not exist')
     expect(res.files.length).toBe(0)
   })
 
@@ -313,7 +316,7 @@ describe('附件与图片在目标改名/重载时的持久化与自愈', () => 
 })
 
 describe('固定聊天（自由会话）附件转存 (transferFreePendingFiles & transferFreePendingImages)', () => {
-  it('文本附件与二进制文件正常转存至 free/static', async () => {
+  it('文本附件与二进制文件正常转存至 free/files', async () => {
     const written: Record<string, string> = {}
     const origWindow = (globalThis as unknown as { window?: unknown }).window
     ;(globalThis as unknown as { window: unknown }).window = {
@@ -343,7 +346,7 @@ describe('固定聊天（自由会话）附件转存 (transferFreePendingFiles &
       const textFile = res.files[0]
       expect(textFile.name).toBe('main.py')
       expect(textFile.uuid).toBeDefined()
-      expect(textFile.rel).toContain('free/static/')
+      expect(textFile.rel).toContain('free/files/')
       expect(textFile.chars).toBe(14)
       expect(textFile.path).toBe('/local/main.py')
 
@@ -415,7 +418,7 @@ describe('固定聊天（自由会话）附件转存 (transferFreePendingFiles &
       expect(res.error).toBeUndefined()
       expect(res.images.length).toBe(1)
       expect(res.images[0].name).toBe('photo.png')
-      expect(res.images[0].rel).toContain('free/static/')
+      expect(res.images[0].rel).toContain('free/files/')
       expect(writtenImages[userPath(res.images[0].rel)!]).toBeDefined()
     } finally {
       setUserScope(null)

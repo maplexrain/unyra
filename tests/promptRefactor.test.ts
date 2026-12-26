@@ -13,6 +13,8 @@ import { describe, expect, it } from 'vitest'
 import { buildVoiceSystem } from '../src/learn/ai/agentTeamSystem'
 import { buildWorkSystem } from '../src/learn/ai/workSystem'
 import { ROLE_CHANNEL_GUIDE, ROLE_WORK_GUIDE } from '../src/learn/ai/roleWorkGuide'
+import { ROLE_TOOL_CAPABILITIES_GUIDE } from '../src/learn/ai/apiPromptSections'
+import { apiDocOf } from '../src/agent/sandbox/apiRegistry'
 import { WORK_BASE_GUIDE } from '../src/learn/ai/workBase'
 
 const VOICES = ['tutor', 'dispatcher', 'examiner', 'designer'] as const
@@ -72,6 +74,24 @@ describe('协作文案不重复工具参数签名', () => {
     for (const text of [ROLE_WORK_GUIDE, ROLE_CHANNEL_GUIDE]) {
       expect(text).not.toContain('api.chat.send({')
     }
+  })
+})
+
+describe('自由交互卡片的视觉质量门槛', () => {
+  it('role 通道指南包含完整视觉规范', () => {
+    expect(ROLE_CHANNEL_GUIDE).toContain('finished product surface')
+    expect(ROLE_CHANNEL_GUIDE).toContain('bare `<input type="file">`')
+    expect(ROLE_CHANNEL_GUIDE).toContain('ring-2 ring-seal')
+  })
+
+  it('chat.send 的 work 文档同步同一份视觉规范', () => {
+    expect(apiDocOf('chat.send')?.usage).toContain('finished product surface')
+    expect(apiDocOf('chat.send')?.usage).toContain('one decision per card')
+  })
+
+  it('role 速查表带短版视觉门槛，避免只在大段文档里出现', () => {
+    expect(ROLE_TOOL_CAPABILITIES_GUIDE).toContain('Visual quality:')
+    expect(ROLE_TOOL_CAPABILITIES_GUIDE).toContain('selectable tiles')
   })
 })
 

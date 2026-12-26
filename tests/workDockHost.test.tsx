@@ -84,8 +84,10 @@ describe('work dock host: real replies only', () => {
     const r = mount([reply('c1', '打开一下这个页面'), page])
     const dock = r.host.querySelector('[data-work-dock]')
     expect(dock).not.toBeNull()
+    // A closed page is an ordinary screenshot and now stacks with the reply; the dock sits under
+    // the stack, never under the browser row itself.
     expect(dock?.closest('[data-web-page-row]')).toBeNull()
-    expect(dock?.closest('[data-message-id="c1"]')).toBeTruthy()
+    expect(dock?.previousElementSibling?.querySelector('[data-message-card]')).toBeTruthy()
     r.cleanup()
   })
 })

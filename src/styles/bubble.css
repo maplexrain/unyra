@@ -1,0 +1,16 @@
+/*
+ * A text bubble and its tail are separate elements: the tail is a rotated square tucked into the
+ * rounded body. A ring/border on the body stops at the seam and leaves the tail unoutlined. A
+ * four-way drop-shadow filter on their shared parent samples the opaque union of both and paints
+ * a 1px solid line around the complete silhouette, tail and corners included.
+ *
+ * The offsets stay at 1px: drop-shadow has no spread, so the four cardinal copies are what make a
+ * crisp hairline instead of a blurred halo.
+ */
+.moji-bubble-outline {
+  filter:
+    drop-shadow(1px 0 0 var(--color-line))
+    drop-shadow(-1px 0 0 var(--color-line))
+    drop-shadow(0 1px 0 var(--color-line))
+    drop-shadow(0 -1px 0 var(--color-line));
+}

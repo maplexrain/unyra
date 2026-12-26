@@ -23,6 +23,8 @@ import { AskBubble } from './AskBubble'
 import { SettingBubble } from './SettingBubble'
 import { useAgentSettingsCardRenderer } from './agentSettingsMessage'
 import { WebPageMessageCard } from './webPageMessage'
+import { WebPageTabsMessageCard } from './webPageTabsMessage'
+import { InteractiveMessageBubble } from './InteractiveMessageBubble'
 import { userMentionLabels } from './mentionNames'
 import { ChannelAttachments, ChannelExtraBlock } from './ChannelExtras'
 import { ChannelQuoteChip, quoteInfoOf, stripChannelQuoteBlock } from './ChannelQuoteChip'
@@ -33,6 +35,7 @@ import { isVideoFile } from './messageMediaLayout'
 import { MessageSuggestions } from './MessageSuggestions'
 import { MessageTags } from './MessageTags'
 import { workflowDispatchOf } from './workflowDispatch'
+import { BubbleTail } from './BubbleTail'
 
 interface AgentLike {
   id: string
@@ -158,25 +161,48 @@ function GroupChatMessageRowView({
   ).filter(Boolean)
 
   const bubble = m.ask ? (
-    <AskBubble
-      ask={m.ask}
-      actorName={nameOfPeer(m, agents)}
-      onSubmit={onAskSubmit ? (answers) => onAskSubmit(m.ask!.id, answers) : undefined}
-      onCancel={onAskCancel ? () => onAskCancel(m.ask!.id) : undefined}
-      onExpire={onAskExpire ? () => onAskExpire(m.ask!.id) : undefined}
-      onHover={onAskHover ? (hovering) => onAskHover(m.ask!.id, hovering) : undefined}
-    />
+    <div className="relative w-full">
+      {stacked ? null : <BubbleTail side="left" tone="agent" bordered />}
+      <AskBubble
+        ask={m.ask}
+        actorName={nameOfPeer(m, agents)}
+        onSubmit={onAskSubmit ? (answers) => onAskSubmit(m.ask!.id, answers) : undefined}
+        onCancel={onAskCancel ? () => onAskCancel(m.ask!.id) : undefined}
+        onExpire={onAskExpire ? () => onAskExpire(m.ask!.id) : undefined}
+        onHover={onAskHover ? (hovering) => onAskHover(m.ask!.id, hovering) : undefined}
+      />
+    </div>
   ) : m.agentSettings ? (
-    <div data-agent-settings-row className="w-full">
+    <div data-agent-settings-row className="relative w-full">
+      {stacked ? null : (
+        <BubbleTail side="left" tone="agent" bordered className="agent-settings-tail" />
+      )}
       {renderAgentSettings ? renderAgentSettings(m.agentSettings.agentId) : null}
     </div>
   ) : m.setting ? (
-    <SettingBubble setting={m.setting} actorName={nameOfPeer(m, agents)} />
+    <div className="relative w-full">
+      {stacked ? null : <BubbleTail side="left" tone="agent" bordered />}
+      <SettingBubble setting={m.setting} actorName={nameOfPeer(m, agents)} />
+    </div>
+  ) : m.webTabs ? (
+    // Several live pages of one agent, folded into a single browser card with embedded tabs.
+    <div data-web-page-row data-web-page-tabs-row className="relative w-full">
+      {stacked ? null : <BubbleTail side="left" tone="card" bordered />}
+      <WebPageTabsMessageCard message={m} onOpenExternal={handlers.onOpenWebPage} agentBusy={handlers.agentBusy} />
+    </div>
   ) : m.web ? (
     // A page the agent opened in this group, persisted here: scaled canvas, expandable on click,
 // alive pages pinned to the bottom of the group feed.
-    <div data-web-page-row className="w-full">
+    <div data-web-page-row className="relative w-full">
+      {stacked ? null : <BubbleTail side="left" tone="card" bordered />}
       <WebPageMessageCard message={m} onOpenExternal={handlers.onOpenWebPage} agentBusy={handlers.agentBusy} />
+    </div>
+  ) : m.interactive ? (
+    // Free-form card: HTML + JS in a sandboxed iframe. Always a standalone card (never card-stack),
+    // because the stack would collapse the form into its title line.
+    <div data-interactive-row className="relative w-full">
+      {stacked ? null : <BubbleTail side="left" tone="card" bordered />}
+      <InteractiveMessageBubble message={m} />
     </div>
   ) : bubbleVisible ? (
     <div
@@ -186,18 +212,19 @@ function GroupChatMessageRowView({
         (stacked
           ? 'relative max-w-full break-words text-[13px] leading-relaxed '
           : systemDispatch
-            ? 'relative w-fit max-w-full break-words rounded-lg px-3.5 py-2.5 text-[13px] leading-relaxed ' +
-              (mine ? 'bg-bubble-user text-ink-strong rounded-tr-sm' : 'bg-bubble-agent text-ink rounded-tl-sm ring-1 ring-line/50')
-            : 'relative max-w-full break-words rounded-lg px-3.5 py-2.5 text-[13px] leading-relaxed ' +
+            ? 'moji-bubble-outline relative w-fit max-w-full break-words rounded-lg px-3.5 py-2.5 text-[13px] leading-relaxed ' +
+              (mine ? 'bg-bubble-user text-ink-strong rounded-tr-sm' : 'bg-bubble-agent text-ink rounded-tl-sm')
+            : 'moji-bubble-outline relative max-w-full break-words rounded-lg px-3.5 py-2.5 text-[13px] leading-relaxed ' +
               (mine
                 ? 'bg-bubble-user text-ink-strong rounded-tr-sm'
-                : 'bg-bubble-agent text-ink rounded-tl-sm ring-1 ring-line/50')) +
+                : 'bg-bubble-agent text-ink rounded-tl-sm')) +
         (flashId === m.id ? ' moji-msg-flash' : '')
       }
     >
-      {stacked || systemDispatch ? null : (
+      {stacked ? null : (
         <span
           aria-hidden="true"
+          data-bubble-tail={mine ? 'right' : 'left'}
           className={
             'absolute top-2.5 h-2.5 w-2.5 rotate-45 ' +
             (mine ? 'bg-bubble-user -right-1' : 'bg-bubble-agent -left-1')
@@ -244,9 +271,16 @@ function GroupChatMessageRowView({
     </div>
   ) : null
 
+  const registerNode = (el: HTMLDivElement | null) => {
+    onNodeRef(m.id, el)
+    // A tabbed browser card stands in for every page message inside it: deep links and handoff
+    // focus still address the individual message ids, so point them at the one card.
+    m.webTabs?.forEach((tab) => onNodeRef(tab.messageId, el))
+  }
+
   if (stacked) {
     return (
-      <div data-message-id={m.id} ref={(el) => onNodeRef(m.id, el)} className="min-w-0">
+      <div data-message-id={m.id} ref={registerNode} className="min-w-0">
         {bubble}
         <ChannelAttachments message={m} onOpenFile={onOpenFile} />
         <ChannelExtraBlock extra={m.extra} names={mentionNames} />
@@ -260,7 +294,7 @@ function GroupChatMessageRowView({
     <div
       data-message-id={m.id}
       data-workflow-dispatch={systemDispatch ? 'true' : undefined}
-      ref={(el) => onNodeRef(m.id, el)}
+      ref={registerNode}
       className={'flex items-start gap-2.5 ' + (mine ? 'flex-row-reverse' : '')}
     >
       {mine ? (

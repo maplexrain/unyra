@@ -1,6 +1,6 @@
 ---
 name: Process Feedback
-description: "For process feedback / retrospective / harness reports: one self-report and one role-work alignment per work, then a timeline + info/time audit report."
+description: "For process feedback / retrospective / harness reports: one self-report and one role-work alignment per work, then a timeline + info/time/prompt audit report."
 aliases: process feedback, workflow feedback, environment feedback, retrospective, harness feedback
 ---
 
@@ -16,7 +16,7 @@ Use for retrospective reports on misleading prompts/schemas/receipts, contract c
 4. Each work writes its self-report, then an alignment file after a dedicated role alignment reply (dispatch ≠ alignment); role writes no files; keep work/role claims separate and preserve conflicts.
 5. No double-asterisk bold; quote code/components with real triple-backtick fences, never `@@BT@@` placeholders.
 6. Never hijack an open task: follow it first or add a feedback todo; create a task only when none is open.
-7. Audits: four info kinds; elapsed+basis / critical path / external-vs-harness; keep decision-critical fields; each fix gives saved I/O or time + basis + verification; never trade correctness/read-back/privacy/safety for speed.
+7. Audits: four info kinds + prompt-load verdict; elapsed+basis / critical path / external-vs-harness; keep decision-critical fields; each fix/cut gives saved I/O, time, or prompt load + basis + verification; prompt cuts prove duplicate/no-decision, load, risk; never trade correctness/read-back/privacy/safety for speed.
 
 ## Flow
 
@@ -37,15 +37,16 @@ Summary independence: if this work also ran the reviewed task, do not write the 
 
 ### 3. Read materials and build ledgers
 
-Read every self-report and alignment fully; if folded, continue with `offset` (and `maxBytes`, not `maxChars`). Build in `api.relay`:
+Read every self-report and alignment fully; if folded, continue with `offset` (and `maxBytes`, not `maxChars`). Read `references/prompt-review.md`; build in `api.relay`:
 - `feedback.events`: `{ seq, time, layer: user|role|work:<id>|tool|ui, event, evidence, source, judgement }`.
 - `feedback.info`: `{ kind: unnecessary|repeated|optimize|missing, info, where, count, evidence, cost, fix, accuracy }`.
+- `feedback.prompt`: `{ id, layer, location, rule, purpose, duplicateOf, load: { kind: fixed|per-read|on-demand, chars, tokens }, action: keep|merge|compress|move-on-demand|delete, saving, risk, evidence, verify }`.
 - `feedback.time`: `{ seq, stage, workId?, start, end, elapsed, basis: measured|turn-count|call-count|unknown, waitedOn, avoidable, evidence, fix, expectedSaving }`; count overlapping waits once; none → say so + audited stages.
 Tool receipts strongest; work-only claims label "work self-report"; role-only "role self-report"; conflicts keep both and point to alignment.
 
 ### 4. Attribute, grade, analyze
 
-P0 blocked/wrong data/rescue; P1 wasted turns/long wait/wrong choice/contract conflict; P2 efficiency/observability/copy/defaults. Per issue: symptom, evidence, expected, actual, why counterintuitive, misleading source, fix layer, impact, time impact (or unquantified), suggestion; keep counterintuitive/misleading separate. Sections 6–7 per template: four info kinds, counterfactual, 3–5 fixes with I/O saved/accuracy; critical path, external/harness split, overhead, top 3–5 time fixes (saving/verification; none → "no avoidable delay observed").
+P0 blocked/wrong data/rescue; P1 wasted turns/long wait/wrong choice/contract conflict; P2 efficiency/observability/copy/defaults. Per issue: symptom, evidence, expected, actual, why counterintuitive, misleading source, fix layer, impact, time impact (or unquantified), suggestion; keep counterintuitive/misleading separate. Sections 6–7 per template: four info kinds, prompt-load verdict + 3–5 cuts/keep reasons, counterfactual, 3–5 fixes with I/O saved/accuracy; critical path, external/harness split, overhead, top 3–5 time fixes (saving/verification; none → "no avoidable delay observed").
 
 ### 5. Write
 
@@ -53,10 +54,10 @@ Read `references/feedback-template.md` once, write `<runDir>/REPORT.md` with `ap
 
 ### 6. Deliver
 
-Flag todos → `api.task.submit()` → `api.host.send({ text, internalNotes, delivery: { files: [final + every existing self/align file with notes 'Process feedback' / 'Work self-report: <id>' / 'Work–role alignment: <id>'], sources: [] } })`. Delivery paths must be actual `@files/...` (or absolute), never `@workspaces/...`; verify with `api.files.stat`; resending existing paths re-attaches them (`deduped:true`) — do not switch paths or recreate files. Text: final path; coverage N/N/N + missing; top 3–5 P0/P1 fixes; top info action; top time fix + saving/basis; alignment gaps. Do not send an earlier `kind:"delivery"` for a self-report/alignment file while other todos remain open — write those files, continue the remaining todos, and send the single final delivery only after `api.task.submit()`; if you accidentally do, the task stays open with `taskKeptOpen:true` and you must continue it.
+Flag todos → `api.task.submit()` → `api.host.send({ text, internalNotes, delivery: { files: [final + every existing self/align file with notes 'Process feedback' / 'Work self-report: <id>' / 'Work–role alignment: <id>'], sources: [] } })`. Delivery paths must be actual `@files/...` (or absolute), never `@workspaces/...`; verify with `api.files.stat`; resending existing paths re-attaches them (`deduped:true`) — do not switch paths or recreate files. Text: final path; coverage N/N/N + missing; top 3–5 P0/P1 fixes; top info action; prompt verdict/top cut; top time fix + saving/basis; alignment gaps. Do not send an earlier `kind:"delivery"` for a self-report/alignment file while other todos remain open — write those files, continue the remaining todos, and send the single final delivery only after `api.task.submit()`; if you accidentally do, the task stays open with `taskKeptOpen:true` and you must continue it.
 
 ## Quality gate
 
 - Every work has self-report + alignment or a missing slot with exact id + reason; every issue cites work id + evidence; source labels and conflicts preserved; alignment reply trace recorded.
 - Timeline covers all works, waits/retries; elapsed/critical path has basis or "wall-clock unavailable"; external/harness split; time sinks have saving + verification.
-- Four info kinds concluded; fixes state I/O saved + accuracy; estimates marked; no double-asterisk bold or `@@BT@@`; final file read back; delivery paths match.
+- Four info kinds concluded; fixes state I/O saved + accuracy; prompt-load verdict present; every cut names duplicate owner or no-decision evidence, load, net saving, guard, verification; intentional duplication and safety kept; estimates marked; no double-asterisk bold or `@@BT@@`; final file read back; delivery paths match.

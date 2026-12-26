@@ -33,7 +33,7 @@ function cleanAttachments(raw: unknown): ChatAttachmentInput[] | undefined {
     if (typeof item === 'string') {
       const value = item.trim()
       if (!value) continue
-      const image = /^(?:https?:|moji:static\/)/i.test(value) || ATTACH_IMAGE_EXT.test(value)
+      const image = /^(?:https?:|moji:static\/|@files\/)/i.test(value) || ATTACH_IMAGE_EXT.test(value)
       out.push(image ? { image: value } : { file: value })
       continue
     }
@@ -161,6 +161,8 @@ export function installRoleWork(api: Record<string, unknown>, opts: SandboxOptio
       const mention = asText(a.mention).trim()
       const silent = a.silent === true
       const final = a.final === true
+      const interactive =
+        a.interactive !== undefined ? (a.interactive as ChatSendInput['interactive']) : undefined
       // Collaboration mode: accepts only these two literals; any other spelling counts as user_facing (do not drop the message on the user over a typo)
       const replyMode = a.replyMode === 'internal_assist' ? ('internal_assist' as const) : undefined
       if (channel !== 'user' && channel !== 'agent' && channel !== 'work' && channel !== 'group') {
@@ -169,7 +171,7 @@ export function installRoleWork(api: Record<string, unknown>, opts: SandboxOptio
       if (silent && channel !== 'agent' && channel !== 'group') {
         return { ok: false, error: 'chat.send silent is only supported on agent / group channels (for progress reports)' }
       }
-      if (!text && !messageId) return { ok: false, error: 'chat.send needs text or messageId' }
+      if (!text && !messageId && !interactive) return { ok: false, error: 'chat.send needs text or messageId' }
       if (channel === 'agent' && !to) return { ok: false, error: 'chat.send to agent channel needs to (target role id)' }
       if (channel === 'work' && !to) return { ok: false, error: 'chat.send to work channel needs to (work session id, not display name)' }
       if (mention && channel !== 'group') return { ok: false, error: 'chat.send mention is only for group channel (single activation target)' }
@@ -189,6 +191,7 @@ export function installRoleWork(api: Record<string, unknown>, opts: SandboxOptio
         ...(messageId ? { messageId } : {}),
         ...(deliveryFrom ? { deliveryFrom } : {}),
         ...(attachments ? { attachments } : {}),
+        ...(interactive ? { interactive } : {}),
         ...(silent ? { silent: true } : {}),
         ...(final ? { final: true } : {}),
         ...(replyMode ? { replyMode } : {}),

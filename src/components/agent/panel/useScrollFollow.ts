@@ -33,6 +33,8 @@ export interface ScrollFollow {
   jumpToMessage: (id: string) => void
   /** Back to latest: smooth scroll to bottom and restore follow */
   restoreFollow: () => void
+  /** Stop following the latest message (used before programmatic centering, so growth cannot re-pin) */
+  detach: () => void
   /** Switch conversation: drop to bottom immediately and restore follow (no animation) */
   resetFollow: () => void
   /** While following, slide to bottom every time content grows (caller calls on count / streaming-content / running change) */
@@ -335,10 +337,10 @@ export function useScrollFollow(
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [contentRef])
 
-  const detach = () => {
+  const detach = useCallback(() => {
     pinnedRef.current = false
     setPinned(false)
-  }
+  }, [])
 
   /** Back to latest: smooth scroll to bottom and restore follow */
   const restoreFollow = () => {
@@ -441,6 +443,7 @@ export function useScrollFollow(
     pinned,
     jumpToMessage,
     restoreFollow,
+    detach,
     resetFollow,
     stickToBottom,
     stickToBottomIfNear,

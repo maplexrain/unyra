@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
  * `api.web.images` contract: the Search API has no text→image endpoint, so the feature is
  * "search a page → harvest its pictures → **download into the goal library**". What must stay
  * true: decorative chrome never becomes an illustration, and the only reference a document may
- * use is `moji:static/<uuid>` (never the remote address).
+ * use is `@files/<fileName>` (never the remote address).
  */
 const mocks = vi.hoisted(() => ({
   webFetch: vi.fn(),
@@ -202,14 +202,15 @@ describe('web.images：下载进本地资源库', () => {
     mocks.save.mockResolvedValue({
       ok: true,
       reused: false,
-      image: { id: 'u-1', rel: 'docs/g/static/u-1.png', name: 'fourier', mime: 'image/png', bytes: 4, width: 900, height: 500 },
+      url: '@files/fourier.png',
+      image: { id: 'u-1', rel: 'docs/g/files/fourier.png', name: 'fourier', mime: 'image/png', bytes: 4, width: 900, height: 500 },
     })
 
     const res = (await ops({ url: PAGE })) as { ok: boolean; found: Array<Record<string, unknown>>; images: unknown[] }
     expect(res.ok).toBe(true)
     expect(mocks.search).not.toHaveBeenCalled()
     expect(res.found[0]).toMatchObject({
-      ref: 'moji:static/u-1',
+      ref: '@files/fourier.png',
       width: 900,
       source: 'https://cdn.example.edu/fourier.png',
     })
@@ -250,13 +251,14 @@ describe('web.images：下载进本地资源库', () => {
     mocks.save.mockResolvedValue({
       ok: true,
       reused: false,
-      image: { id: 'u-2', rel: 'docs/g/static/u-2.png', name: '变换示意图', mime: 'image/png', bytes: 4, width: 1000, height: 600 },
+      url: '@files/变换示意图.png',
+      image: { id: 'u-2', rel: 'docs/g/files/变换示意图.png', name: '变换示意图', mime: 'image/png', bytes: 4, width: 1000, height: 600 },
     })
 
     const res = (await ops({ query: '傅里叶变换 示意图', maxImages: 1 })) as { ok: boolean; found: Array<Record<string, unknown>> }
     expect(res.ok).toBe(true)
     expect(mocks.webFetch).toHaveBeenCalledWith('https://high.example/p')
-    expect(res.found[0]).toMatchObject({ ref: 'moji:static/u-2', page: 'https://high.example/p', pageTitle: '权威讲义' })
+    expect(res.found[0]).toMatchObject({ ref: '@files/变换示意图.png', page: 'https://high.example/p', pageTitle: '权威讲义' })
   })
 
   it('一张都没找到时给出可执行的下一步，而不是空回执', async () => {

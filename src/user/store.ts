@@ -39,6 +39,28 @@ let users: User[] = []
 
 let currentUserId: string | null = null
 
+type UsersListener = () => void
+const usersListeners = new Set<UsersListener>()
+
+/**
+ * Subscribe to in-memory user-list mutations. The agent's `userInfo.setAvatar` path writes through
+ * `updateUser` from outside React, so the UI cannot rely only on its own setState calls.
+ */
+export function subscribeUsers(listener: UsersListener): () => void {
+  usersListeners.add(listener)
+  return () => usersListeners.delete(listener)
+}
+
+function notifyUsers(): void {
+  for (const listener of [...usersListeners]) {
+    try {
+      listener()
+    } catch (error) {
+      console.warn('[users] listener failed:', error)
+    }
+  }
+}
+
 /* ---------- Scope ---------- */
 
 export function activeUserId(): string | null {
@@ -211,6 +233,7 @@ export async function createUser(profile?: Partial<UserProfile>): Promise<User> 
   await writeUser(user)
   users = [...users, user]
   currentUserId = user.id
+  notifyUsers()
   return user
 }
 
@@ -225,6 +248,7 @@ export async function updateUser(id: string, patch: Partial<UserProfile>): Promi
   }
   users = users.map((u) => (u.id === id ? merged : u))
   await writeUser(merged)
+  notifyUsers()
   // After an avatar switch, the old file is unreferenced (remove it; same-name / external links are unaffected)
   await pruneAvatarAssets(id, merged.profile.avatar)
   return merged
@@ -251,5 +275,6 @@ export async function removeUser(id: string): Promise<RemoveUserResult | null> {
   users = remaining
   const activeUserId = currentUserId === id ? remaining[0].id : (currentUserId ?? remaining[0].id)
   if (currentUserId === id) currentUserId = activeUserId
+  notifyUsers()
   return { users: remaining, activeUserId }
 }

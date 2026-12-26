@@ -18,6 +18,8 @@ import { viewOf } from '../../../learn/tabs'
 import { nodePathOf } from '../../../learn/paths'
 import { fileNameOf, findResource, isImageExt, loadResourceImage } from '../../../learn/static'
 import { native } from '../../../lib/native'
+import { readUserBinary } from '../../../lib/storage'
+import { resolveAliasUserRel } from '../../../learn/pathAliases'
 import { exportBody, exportFileName, plotSnapshots, standaloneHtml } from '../../../lib/exportDoc'
 import { renderEmbeddedMarkdown } from '../../../lib/superdocHtml'
 import { docBodyOf } from '../../../lib/docDom'
@@ -230,6 +232,21 @@ export function useExportFlow(deps: ExportFlowDeps) {
             ? ((await loadResourceImage(store, goalId, res))?.url ?? null)
             : null
           return { name: fileNameOf(res), url }
+        },
+        resolveAliasImage: async (alias) => {
+          if (!goalId || !alias.startsWith('@files/')) return null
+          const rel = resolveAliasUserRel(alias, { goalId })
+          if (!rel) return null
+          const url = await readUserBinary(rel).catch(() => null)
+          if (!url || !url.startsWith('data:image/')) return null
+          const raw = alias.split(/[?#]/)[0]?.split('/').pop() ?? alias
+          let name = raw
+          try {
+            name = decodeURIComponent(raw)
+          } catch {
+            // Keep the raw segment when it is not valid percent-encoding
+          }
+          return { name, url }
         },
       })
       const html = standaloneHtml({
