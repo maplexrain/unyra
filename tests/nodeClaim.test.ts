@@ -108,7 +108,6 @@ describe('node claim', () => {
         { kind: 'group', title: '参考资料' },
       ],
     })
-    if (!many.ok) console.error('DEBUG-many', JSON.stringify(many))
     expect(many.ok).toBe(true)
     expect(many.ids).toHaveLength(3)
     expect(many.ids).toEqual(many.nodes.map((n: { id: string }) => n.id))
