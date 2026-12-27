@@ -47,9 +47,9 @@ describe('Document Component Registry & Storage', () => {
     clearExternalModules()
   })
 
-  it('内置 9 个排版配方 + 6 个视觉组件完整在场', () => {
+  it('内置 12 个排版配方 + 6 个视觉组件完整在场', () => {
     const builtins = listDocumentComponents({ source: 'builtin' })
-    expect(builtins.length).toBe(15)
+    expect(builtins.length).toBe(18)
     const tags = builtins.map((b) => b.tag)
     expect(tags).toContain('Notice')
     expect(tags).toContain('Compare')
@@ -60,6 +60,9 @@ describe('Document Component Registry & Storage', () => {
     expect(tags).toContain('Concept')
     expect(tags).toContain('Breakdown')
     expect(tags).toContain('Quiz')
+    expect(tags).toContain('Takeaway')
+    expect(tags).toContain('Example')
+    expect(tags).toContain('Terms')
     expect(tags).toContain('Plot')
     expect(tags).toContain('Chart')
     expect(tags).toContain('AIQA')
@@ -265,7 +268,8 @@ describe('内容生成声部（CONTENT_VOICES）排版指南与 API 持面一致
   it('renderComponentPreview 正常解析并渲染出组件出版级样式 HTML', () => {
     const noticeDef = getDocumentComponent('Notice')!
     const html = renderComponentPreview(noticeDef.example)
-    expect(html).toContain('border-l-warn')
+    expect(html).toContain('moji-component-notice')
+    expect(html).not.toContain('border-l-warn')
     expect(html).toContain('Common pitfall · boundary condition')
   })
 })

@@ -36,6 +36,7 @@ import { highlightCodeIn } from './codeHighlight'
 import { DOC_TW_CLASS, docTailwindCss } from './docTailwind'
 import { renderNote, ensureKatexMathMl } from './markdown'
 import { escapeHtml } from './htmlEscape'
+import DOC_COMPONENT_CSS from '../styles/doc-components.css?raw'
 import EXPORT_CSS from './export.css?raw'
 
 export type ExportFormat = 'md' | 'html' | 'pdf'
@@ -155,6 +156,12 @@ export function standaloneHtml(input: HtmlDocInput): string {
     '<title>' + escapeHtml(input.title) + '</title>',
     '<style>',
     EXPORT_CSS.trim(),
+    '</style>',
+    // The document components' own stylesheet, in the app loaded by index.css. It comes after
+    // EXPORT_CSS on purpose: its selectors are written to out-specify the `.note-preview` prose
+    // rules above, exactly as they do in the app.
+    '<style>',
+    DOC_COMPONENT_CSS.trim(),
     '</style>',
   ]
   // The document's Tailwind copy is its own block: it's computed per this doc's class names, and mixing it into EXPORT_CSS would imply

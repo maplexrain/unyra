@@ -7,6 +7,7 @@
  * it; one line shorter or taller and the whole graph shifts out of place.
  */
 
+import { Loader2 } from 'lucide-react'
 import { t } from '../../../../i18n'
 import { CARD_PAD_B, DOC_LINES, DOC_LINE_H, type CardView } from '../structureView'
 import { LearnConceptIndex } from '../../note/LearnConceptIndex'
@@ -19,9 +20,11 @@ export interface DocBodyProps {
   onLearnConcept?: (nodeId: string, term: string, hint?: string, at?: string) => void
   onGenerateDoc?: (nodeUuid: string) => void
   onGenerateClassroom?: (classroomId: string) => void
+  /** An agent owns this node's edit claim: an empty body is being written, not waiting for the user to start it */
+  claimed?: boolean
 }
 
-export function DocBody({ card, knownConceptKeys, onLearnConcept, onGenerateDoc, onGenerateClassroom }: DocBodyProps) {
+export function DocBody({ card, knownConceptKeys, onLearnConcept, onGenerateDoc, onGenerateClassroom, claimed }: DocBodyProps) {
   if (card.kind === 'doc' && card.excerpt) {
     const learn = card.learn ?? []
     /*
@@ -61,8 +64,12 @@ export function DocBody({ card, knownConceptKeys, onLearnConcept, onGenerateDoc,
      */
     return (
       <div className="flex items-center justify-between gap-2 px-3 pb-2">
-        <span className="text-[11px] text-ink-faint">{t('No content yet')}</span>
-        {onGenerateDoc && (
+        {claimed ? (
+          <ClaimedEditing />
+        ) : (
+          <span className="text-[11px] text-ink-faint">{t('No content yet')}</span>
+        )}
+        {!claimed && onGenerateDoc && (
           <button
             type="button"
             className="topo-btn shrink-0"
@@ -80,8 +87,12 @@ export function DocBody({ card, knownConceptKeys, onLearnConcept, onGenerateDoc,
   if (card.kind === 'classroom' && card.blank) {
     return (
       <div className="flex items-center justify-between gap-2 px-3 pb-2">
-        <span className="text-[11px] text-ink-faint">{t('Lesson is still empty')}</span>
-        {onGenerateClassroom && (
+        {claimed ? (
+          <ClaimedEditing />
+        ) : (
+          <span className="text-[11px] text-ink-faint">{t('Lesson is still empty')}</span>
+        )}
+        {!claimed && onGenerateClassroom && (
           <button type="button" className="topo-btn shrink-0" onClick={() => onGenerateClassroom(card.uuid)}>
             {t('Generate classroom')}
           </button>
@@ -94,5 +105,18 @@ export function DocBody({ card, knownConceptKeys, onLearnConcept, onGenerateDoc,
     <div title={card.subtitle} className="truncate px-3 pb-2 text-[11px] text-ink-soft">
       {card.subtitle}
     </div>
+  )
+}
+
+/**
+ * Claimed but still empty: the body is being written right now. A spin tells the wait apart from
+ * "nothing happened", while the breathing text keeps the card quieter than a progress bar.
+ */
+function ClaimedEditing() {
+  return (
+    <span className="topo-editing-label" role="status">
+      <Loader2 size={11} className="topo-editing-spin" aria-hidden="true" />
+      <span className="topo-editing-text">{t('Editing…')}</span>
+    </span>
   )
 }

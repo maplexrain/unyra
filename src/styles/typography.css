@@ -63,6 +63,26 @@
 }
 
 /*
+ * Document header at the top of the reading column. It scrolls with the body rather than
+ * staying fixed; because it sits outside bodyRef's .note-preview, NodeNote passes the same
+ * --doc-scale coefficient in explicitly.
+ * Base size mirrors .note-preview, which makes the title exactly 1.9em (the body h1 size)
+ * at every zoom level, and keeps the metadata on the same scale.
+ */
+.doc-header {
+  font-size: calc(14.23px * var(--doc-scale, 1));
+}
+.doc-header-title {
+  font-size: 1.9em;
+  line-height: 1.45;
+  letter-spacing: 0.03em;
+}
+.doc-header-meta {
+  font-size: 0.74em;
+  line-height: 1.5;
+}
+
+/*
  * Teaching document reading column: minimum width 800, outranking max-width.
  * When the container is under 1200, max-width computes to <800, but per CSS spec min-width always wins,
  * so the body column still keeps 800 and the outer scroll container scrolls horizontally instead of being squeezed narrower.
@@ -528,6 +548,39 @@
 }
 .note-preview .katex * {
   border-radius: 0 !important;
+}
+
+/* ---------- Teaching reader: embedded components sit flush on the page ---------- */
+/*
+ * The teaching body is already one continuous reading column; framed cards inside it (simulation,
+ * plot, diagram, fold, quote) add a second layer of boxes and backgrounds that competes with the
+ * prose. In the document reader only, strip those frames and let spacing + typography carry the
+ * hierarchy. Error states keep their outline (see code.css) so a failed render still reads as one.
+ */
+.doc-reader .note-preview .moji-pisc,
+.doc-reader .note-preview .moji-mermaid,
+.doc-reader .note-preview .moji-plot {
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.doc-reader .note-preview .moji-pisc-head {
+  border-bottom: 0;
+  background: transparent;
+  padding-inline: 0;
+}
+.doc-reader .note-preview .moji-pisc-stage {
+  background: transparent;
+}
+.doc-reader .note-preview details.md-fold {
+  border: 0;
+  background: transparent;
+  padding-inline: 0;
+}
+.doc-reader .note-preview blockquote {
+  border-left: 0;
+  background: transparent;
+  padding-left: 0;
 }
 
 /* ---------- Two-column live comparison preview: highlight the element on the cursor's line ---------- */
