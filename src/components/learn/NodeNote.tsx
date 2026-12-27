@@ -1,7 +1,8 @@
-import { memo, useCallback, useEffect, useMemo, useRef } from 'react'
+import { memo, useCallback, useEffect, useMemo, useRef, type CSSProperties } from 'react'
 import type { Annotation, AnnotationAnchor, AnnotationPatch, AnnotationStyle, DocKind, DocNotepadItem, GoalKnowledgeItem, KnowledgeNode } from '../../learn/types'
 import type { UnderstandTabContext } from '../../learn/ai/understand'
 import { annotationDomKey } from '../../learn/annotationModel'
+import { formatLocalDateTime } from '../../learn/agentSchedule/store'
 import type { NoteFormat } from '../../learn/noteFormat'
 import { renderTypst } from '../../lib/typst/render'
 import { sanitizeHtml } from '../../lib/sanitize'
@@ -20,7 +21,7 @@ import { useMemoryMode } from './note/useMemoryMode'
 import { memoryDocKey } from '../../lib/memoryMode'
 import { useSurfaceSelection, type SurfaceAnnotationStore } from './surface/useSurfaceSelection'
 import { excerptAround } from '../../lib/contentSurface'
-import { t } from '../../i18n'
+import { t, useLocale } from '../../i18n'
 import { revealAnnotation, revealAnnotationById } from '../../lib/annotation/locate'
 import { setAnnotHost, type AnnotHost } from './annotStatsHost'
 import { finishAnnotationJump, subscribeAnnotationJump } from './annotationJump'
@@ -178,6 +179,7 @@ export default memo(function NodeNote({
   outlineSlot,
   onUpdateNotepads,
 }: Props) {
+  const locale = useLocale()
   const rootRef = useRef<HTMLDivElement | null>(null)
   /** Body scroll container: title reveal scrolls this, not the whole document area */
   const scrollRef = useRef<HTMLDivElement | null>(null)
@@ -330,7 +332,7 @@ export default memo(function NodeNote({
    * them up.
    */
   const { outline, activeIndex, jumpTo } = useDocOutline({ bodyRef, scrollRef, html })
-  const { zoomPct, zoomHud } = useDocZoom({ rootRef, bodyRef, scrollRef })
+  const { docScale, zoomPct, zoomHud } = useDocZoom({ rootRef, bodyRef, scrollRef })
   useDocScrollMemory({ scrollRef, scrollTop, onScrollTop, active, nodeId: node.id, docKind: doc.kind, docNote: doc.note })
 
   /*
@@ -488,6 +490,51 @@ export default memo(function NodeNote({
     [onGenerateDoc, node],
   )
 
+  const headerTime = node.updatedAt || node.createdAt || Date.now()
+  const headerTags = useMemo(
+    () =>
+      Array.from(
+        new Set(
+          (node.tags ?? [])
+            .map((tag) => tag.trim())
+            .filter(Boolean),
+        ),
+      ).slice(0, 4),
+    [node.tags],
+  )
+  const header = useMemo(
+    () => (
+      <header
+        data-doc-header="1"
+        style={{ '--doc-scale': String(docScale) } as CSSProperties}
+        className="doc-header shrink-0 border-b border-line/40 pb-3 pt-0"
+      >
+        <div className="flex w-full min-w-0 flex-col gap-0.5">
+          <h1
+            title={node.title}
+            className="doc-header-title max-w-full truncate text-center font-semibold text-ink-strong"
+          >
+            {node.title}
+          </h1>
+          <div className="doc-header-meta flex w-full min-w-0 items-center justify-between gap-3 text-ink-faint">
+            <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
+              {headerTags.map((tag, index) => (
+                <span key={tag} className="max-w-[14rem] truncate">
+                  {index > 0 && <span aria-hidden="true" className="mr-2 text-ink-faint/70">·</span>}
+                  #{tag}
+                </span>
+              ))}
+            </div>
+            <time className="shrink-0 tabular-nums" dateTime={new Date(headerTime).toISOString()}>
+              {t('Updated {0}', formatLocalDateTime(headerTime))}
+            </time>
+          </div>
+        </div>
+      </header>
+    ),
+    [docScale, headerTags, headerTime, node.title, locale],
+  )
+
   return (
     <div ref={rootRef} className="print-flat relative flex min-h-0 flex-1 flex-col bg-card">
       {/* Body. The document-switching label is not here — it lives in the DocBar row at the
@@ -495,6 +542,7 @@ export default memo(function NodeNote({
       <div className="print-flat flex min-h-0 flex-1 flex-col">
         {/* The whole body block (scroll container, body, placeholder, footer), see note/DocBody */}
         <DocBody
+          header={header}
           scrollRef={scrollRef}
           bodyRef={bodyRef}
           pending={pending}

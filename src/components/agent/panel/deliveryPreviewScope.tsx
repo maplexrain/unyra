@@ -5,7 +5,7 @@
  * inline delivery preview expanded at a time. Panels are independent; blocks rendered
  * outside a provider (tests, isolated embeds) share a fallback scope.
  */
-import { createContext, useContext, useRef, useSyncExternalStore, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useRef, useSyncExternalStore, type ReactNode } from 'react'
 
 export const DELIVERY_PREVIEW_TRANSITION_MS = 320
 
@@ -37,9 +37,23 @@ export function createDeliveryPreviewScope(): DeliveryPreviewScope {
 const fallbackScope = createDeliveryPreviewScope()
 const DeliveryPreviewScopeContext = createContext<DeliveryPreviewScope>(fallbackScope)
 
-export function DeliveryPreviewScopeProvider({ children }: { children: ReactNode }) {
+export function DeliveryPreviewScopeProvider({
+  children,
+  active = true,
+}: {
+  children: ReactNode
+  /** False while this panel is hidden (another tab / leaving the agent page): collapse its preview. */
+  active?: boolean
+}) {
   const scopeRef = useRef<DeliveryPreviewScope | null>(null)
   if (!scopeRef.current) scopeRef.current = createDeliveryPreviewScope()
+  /*
+   * A hidden panel remains mounted; without this it would keep an expanded tall preview and
+   * silently restore it when the user returns. Leaving the page must close it.
+   */
+  useEffect(() => {
+    if (!active) scopeRef.current?.set(null)
+  }, [active])
   return <DeliveryPreviewScopeContext.Provider value={scopeRef.current}>{children}</DeliveryPreviewScopeContext.Provider>
 }
 

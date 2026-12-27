@@ -2,6 +2,7 @@
 
 @import './styles/theme.css';
 @import './styles/typography.css';
+@import './styles/doc-components.css';
 @import './styles/code.css';
 @import './styles/annotation.css';
 @import './styles/annotation-tip.css';

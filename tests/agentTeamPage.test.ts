@@ -1229,8 +1229,8 @@ describe('AgentSlot 对话历史切换回归', () => {
     expect(host.textContent).toContain('发消息到群聊里，会有 agent 主动接取你的任务')
     expect(host.textContent).not.toContain('不 @ 时先问一句派给谁')
 
-    // Click the tutor row in the roster (the role tab's title starts with the tutor label)
-    const tutorRow = [...host.querySelectorAll<HTMLButtonElement>('button[role="tab"]')].find((b) =>
+    // Click the tutor row in the roster (the whole row is the tab target; the avatar keeps its own action)
+    const tutorRow = [...host.querySelectorAll<HTMLElement>('[role="tab"]')].find((b) =>
       (b.textContent ?? '').includes('导师龟'),
     )!
     expect(tutorRow).toBeTruthy()

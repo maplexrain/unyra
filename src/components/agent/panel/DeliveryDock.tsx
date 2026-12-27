@@ -107,24 +107,48 @@ function measureLayout(root: HTMLElement | null): DockLayout {
    * Follow the vertical centre of the preview window, then lift the rail 80px so it sits in the
    * upper half of the document instead of covering the middle of the text. The dock is a fixed
    * rail whose own height changes as rows land, so `transform: translateY(-50%)` (set on the
-   * wrapper) centres it around this coordinate without measuring every row first. Using the
-   * preview's real border box also avoids the reveal's animated top margin.
+   * wrapper) centres it around this coordinate without measuring every row first.
+   *
+   * The rail is portaled to `document.body`, so it can otherwise paint outside the chat panel.
+   * Clamp its centre against the message list's top and bottom edges and cap the height
+   * symmetrically around that centre: the dock may follow the preview, but it can never grow
+   * past (or be positioned above) the reading area that owns it. If the list is taller than the
+   * remaining room it scrolls inside the rail instead of spilling out.
    */
   const previewEl = root?.querySelector<HTMLElement>('[data-delivery-preview]')
   const previewRect = previewEl?.getBoundingClientRect()
   const previewVisible = !!previewRect && previewRect.width > 1 && previewRect.height > 1
-  const top = previewVisible
+  const panelTop = hasRect ? rect!.top : 0
+  const panelBottom = hasRect ? rect!.bottom : winH
+  // The dock belongs beside the message list, not over the panel's tabs/header. Clamp it to the
+  // scroll viewport when there is one; fall back to the whole panel for hosts without a list.
+  const listEl = root?.closest<HTMLElement>('[data-message-scroll]')
+  const listRect = listEl?.getBoundingClientRect()
+  const hasList = !!listRect && listRect.height > 4
+  const railTop = hasList ? listRect!.top : panelTop
+  const railBottom = hasList ? listRect!.bottom : panelBottom
+  const panelCenter = panelTop + height / 2
+  const desiredCenter = previewVisible
     ? previewRect!.top + previewRect!.height / 2 - 80
-    : hasRect
-      ? rect!.top + height / 2 - 80
-      : winH / 2 - 80
-  const bottom = hasRect ? rect!.bottom : winH
-  /*
-   * The rail is centred on `top`, so it may use the preview's full height rather than only the
-   * distance to the panel bottom. Keep a small inset so the rounded shell never touches an edge.
-   */
-  const availableHeight = previewVisible ? previewRect!.height - 16 : bottom - (hasRect ? rect!.top : 0) - 16
-  const maxHeight = Math.max(72, Math.min(availableHeight, winH - 24))
+    : panelCenter - 80
+  const MIN_HALF_HEIGHT = 36
+  const top = Math.max(
+    railTop + 12 + MIN_HALF_HEIGHT,
+    Math.min(desiredCenter, railBottom - 12 - MIN_HALF_HEIGHT),
+  )
+  const halfRoom = Math.max(
+    MIN_HALF_HEIGHT,
+    Math.min(top - railTop - 12, railBottom - top - 12),
+  )
+  const maxHeight = Math.max(
+    72,
+    Math.min(
+      halfRoom * 2,
+      previewVisible ? previewRect!.height - 16 : railBottom - railTop - 24,
+      railBottom - railTop - 24,
+      winH - 24,
+    ),
+  )
   return { left, top, width, maxHeight }
 }
 
@@ -450,9 +474,11 @@ export const DeliveryDock = memo(function DeliveryDock({
       )
     }
 
-    // The preview reveal, composer slide and ledger collapse all animate layout over ~320ms;
-    // keep re-measuring across that window so the dock stays pinned to the preview's vertical
-    // centre while its own row count grows.
+    // The reveal, composer slide and ledger collapse all animate layout over ~320ms; keep
+    // re-measuring across that window so the dock stays pinned to the preview's vertical centre
+    // while its own row count grows and the message column widens. Follow scroll again as well:
+    // the rail tracks the preview window, but its centre and height are clamped to the chat panel
+    // in `measureLayout`, so it cannot chase the preview outside the panel.
     let raf = 0
     let followUntil = 0
     const tick = () => {

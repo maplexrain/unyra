@@ -14,6 +14,7 @@ const dict: Record<string, string> = {
   'Path resolution failed: relative paths must stay inside the user directory; check the data root': '路径解析失败：相对路径要落在用户目录内，或检查数据根是否就绪',
   'Drag out to connect to another node': '拖出去连到另一个节点',
   'No content yet': '还没有正文',
+  'Editing…': '正在编辑中……',
   'Generate document': '生成文档',
   'Lesson is still empty': '课件尚为空白',
   'Have the agent look up exam format and write questions into this XML': '让 agent 查询试卷文件写法，并把题目写进当前这份 XML',

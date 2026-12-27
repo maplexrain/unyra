@@ -709,7 +709,7 @@ export default function AgentPanel({
 
   return (
     // relative: the rail hangs against this block's right edge (it wants the whole panel's coordinates, not the message column's)
-    <DeliveryPreviewScopeProvider>
+    <DeliveryPreviewScopeProvider active={active}>
     <div
       ref={rootRef}
       data-chat-panel
@@ -745,7 +745,7 @@ export default function AgentPanel({
         scroll viewport top' was forced by the sticky curtain, gone now: padding on any layer no
         longer pushes the fade out of place.
       */}
-        <div className="h-full" style={listMaskStyle}>
+        <div className="chat-list-mask h-full" style={listMaskStyle}>
           <div
             ref={scrollRef}
             data-message-scroll

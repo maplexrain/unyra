@@ -637,7 +637,7 @@ export function GroupChatPanel({
     />
   )
   return (
-    <DeliveryPreviewScopeProvider>
+    <DeliveryPreviewScopeProvider active={composerActive}>
     <div data-chat-panel className="relative flex h-full min-h-0 flex-col">
       <div
         data-group-chat-header
@@ -667,7 +667,7 @@ export function GroupChatPanel({
       </div>
 
       <div className="relative min-h-0 flex-1">
-        <div className="h-full" style={maskStyle}>
+        <div className="chat-list-mask h-full" style={maskStyle}>
         <div
           ref={scrollRef}
           data-message-scroll
