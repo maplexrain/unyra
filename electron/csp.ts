@@ -38,6 +38,10 @@
  * the worker inherits the page's connect-src; without the allowlist it amounts to "all font resources
  * 404", and CJK documents without embedded fonts lose glyphs.
  *
+ * moji-media: is the streaming protocol for local video / audio (see media-protocol.ts): a lesson
+ * recording is hundreds of megabytes, so the player gets a Range-capable URL instead of a base64
+ * copy read into memory upfront. media-src only — nothing else may fetch this scheme.
+ *
  * frame-src allows blob: / data: for the built-in EPUB reader: ePub.js renders each chapter's XHTML
  * in an iframe, and chapter pages come from in-memory blob URLs; scripts are not executed
  * (allowScriptedContent: false).
@@ -48,7 +52,7 @@ export const LOCAL_FILE_CSP =
   "worker-src 'self' blob:; " +
   "style-src 'self' 'unsafe-inline'; " +
   "img-src 'self' data: blob: https: http: unyra-plugin:; " +
-  "media-src 'self' media-relay: data: blob: https: http: unyra-plugin:; " +
+  "media-src 'self' media-relay: moji-media: data: blob: https: http: unyra-plugin:; " +
   "frame-src 'self' blob: data:; " +
   "font-src 'self' data:; " +
   "connect-src 'self' llm-proxy: unyra-plugin: moji-pdf:;"

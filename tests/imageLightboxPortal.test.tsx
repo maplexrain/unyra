@@ -29,8 +29,8 @@ describe('图片预览层', () => {
       root.render(createElement(PendingLightbox, { image, onClose }))
     })
 
-    expect(host.querySelector('[data-image-lightbox]')).toBeNull()
-    const frame = document.body.querySelector('[data-image-lightbox]')
+    expect(host.querySelector('[data-lightbox]')).toBeNull()
+    const frame = document.body.querySelector('[data-lightbox="image"]')
     expect(frame).not.toBeNull()
     expect(frame?.className).toContain('fixed')
     expect(frame?.className).toContain('z-[80]')

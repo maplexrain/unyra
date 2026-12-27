@@ -23,12 +23,8 @@
  * directory, with file names containing no path separators. Nothing else is reachable.
  */
 import { app, protocol } from 'electron'
-import { createReadStream } from 'node:fs'
-import fsp from 'node:fs/promises'
 import path from 'node:path'
-import { Readable } from 'node:stream'
-
-const notFound = (): Response => new Response('Not found', { status: 404 })
+import { serveFileStream, streamNotFound as notFound } from './stream-file'
 
 /** Packaged pdfjs-dist directory: the repo root in dev, the asar root after packaging (pdfjs-dist is a runtime dependency) */
 function pdfjsRoot(): string {
@@ -54,49 +50,11 @@ function resType(name: string): string {
 }
 
 /**
- * Read a file and return a Response. Reply 206 when a Range is present — this is how pdf.js does
- * segmented loading: fetch the cross-reference table at the tail first, then pages on demand, so the
- * first screen of a scanned book need not wait for the whole file.
+ * Streaming read with Range support (pdf.js does segmented loading: it fetches the cross-reference
+ * table at the tail first, then pages on demand, so the first screen of a scanned book need not
+ * wait for the whole file). The implementation is shared with `moji-media://` — see stream-file.ts.
  */
-async function serveFile(full: string, rangeHeader: string | null, contentType: string): Promise<Response> {
-  let stat: Awaited<ReturnType<typeof fsp.stat>>
-  try {
-    stat = await fsp.stat(full)
-  } catch {
-    return notFound()
-  }
-  if (!stat.isFile()) return notFound()
-  const size = stat.size
-  const m = rangeHeader ? /^bytes=(\d*)-(\d*)$/.exec(rangeHeader.trim()) : null
-  // Multi-part Range (comma-separated) is not handled: return the whole file; semantics remain correct
-  if (m && (m[1] || m[2])) {
-    const start = m[1] ? Number(m[1]) : Math.max(0, size - Number(m[2]))
-    const end = m[1] && m[2] ? Math.min(Number(m[2]), size - 1) : size - 1
-    if (!Number.isFinite(start) || !Number.isFinite(end) || start > end || start >= size) {
-      return new Response(null, { status: 416, headers: { 'content-range': `bytes */${size}` } })
-    }
-    return new Response(Readable.toWeb(createReadStream(full, { start, end })) as unknown as ReadableStream, {
-      status: 206,
-      headers: {
-        'content-type': contentType,
-        'content-length': String(end - start + 1),
-        'content-range': `bytes ${start}-${end}/${size}`,
-        'accept-ranges': 'bytes',
-        'cache-control': 'no-cache',
-        'access-control-allow-origin': '*',
-      },
-    })
-  }
-  return new Response(Readable.toWeb(createReadStream(full)) as unknown as ReadableStream, {
-    headers: {
-      'content-type': contentType,
-      'content-length': String(size),
-      'accept-ranges': 'bytes',
-      'cache-control': 'no-cache',
-      'access-control-allow-origin': '*',
-    },
-  })
-}
+const serveFile = serveFileStream
 
 /** `moji-pdf://doc/<encoded absolute path>`: absolute-path .pdf only */
 async function serveDoc(url: URL, request: Request): Promise<Response> {

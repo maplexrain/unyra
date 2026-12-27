@@ -21,9 +21,9 @@ export default {
   'Total 100%': '总计 100%',
   'Category': '分类',
   'Quick check · Concept self-test': '快问快答 · 概念自检',
-  '▶ Click to expand: view reasoning and answer': '▶ 点击展开：查看解析与思路揭晓',
-  'Check answer': '自检答案',
-  '✓ Answer: ': '✓ 答案：',
+  'Show reasoning and answer': '查看解析与答案',
+  'Key takeaways': '核心要点',
+  'Idea': '思路',
 
   // Classroom component defaults
   'Key takeaway': '核心要点',

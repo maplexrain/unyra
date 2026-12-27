@@ -36,6 +36,7 @@ import { registerVideoIpc } from './video-net'
 import { registerMediaRelayProtocol } from './media-relay'
 import { registerPluginAssetProtocol } from './plugin-assets'
 import { registerPdfProtocol } from './pdf-protocol'
+import { registerMediaProtocol } from './media-protocol'
 import { startUpdateChecks } from './update'
 import { registerWebIpc } from './web'
 import { bootSingleInstance, initStartupTrace, lap } from './app/startup'
@@ -109,6 +110,12 @@ function main(): void {
       scheme: 'moji-pdf',
       privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, stream: true },
     },
+    {
+      // Local video / audio playback (see media-protocol.ts): <video> must stream with Range instead
+      // of taking a whole 300MB file as a base64 data URL; stream is what makes long media work
+      scheme: 'moji-media',
+      privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, stream: true },
+    },
   ])
 
   installRpcIpc()
@@ -176,6 +183,7 @@ function main(): void {
     registerMediaRelayProtocol()
     registerPluginAssetProtocol()
     registerPdfProtocol()
+    registerMediaProtocol()
     installLocalFileCsp()
     installAppMenu()
     registerBaseIpc()
