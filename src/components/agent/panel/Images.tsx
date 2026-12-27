@@ -9,6 +9,7 @@
  */
 
 import { useEffect, useState } from 'react'
+import type { ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { ExternalLink, FileText, X } from 'lucide-react'
 import type { MessageFile, MessageImage, PendingFile, PendingImage } from '../../../agent/types'
@@ -199,26 +200,29 @@ export function BubbleFile({ file, onOpen }: { file: MessageFile; onOpen: () => 
  * layer over the app, not another app.
  */
 /**
- * The lightbox body: takes a single image whose url is already available.
+ * The lightbox body: a preview window over the app, whatever is inside it.
  *
- * Split out because images come from two sources — those already stored in the
- * library (read from the disk cache by reference) and those not yet sent (object
- * URLs from the composer). The mask, Esc, and click-anywhere-close are written once.
+ * Split out because the content comes from three sources — images already stored in
+ * the library (read from the disk cache by reference), images not yet sent (object
+ * URLs from the composer) and clips (streamed). The mask, Esc, and click-outside-close
+ * are written once; each caller only brings its own stage and its own pill text.
  */
-function LightboxFrame({
-  url,
+export function LightboxFrame({
+  kind = 'image',
   name,
-  bytes,
-  width,
-  height,
+  detail,
+  hint,
   onClose,
+  children,
 }: {
-  url: string | null
+  /** What the stage holds; also the `data-lightbox` value, for tests and shells */
+  kind?: 'image' | 'video'
   name: string
-  bytes: number
-  width?: number
-  height?: number
+  /** Small print beside the name: dimensions · size */
+  detail?: ReactNode
+  hint?: string
   onClose: () => void
+  children: ReactNode
 }) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -230,27 +234,15 @@ function LightboxFrame({
 
   const frame = (
     <div
-      data-image-lightbox=""
+      data-lightbox={kind}
       className="no-print moji-fade-in fixed inset-0 z-[80] flex flex-col items-center justify-center gap-3 bg-mask/75 p-8 backdrop-blur-[2px]"
       onClick={onClose}
     >
-      {url ? (
-        <img
-          src={url}
-          alt={name}
-          className="max-h-[80vh] max-w-[90vw] rounded-xl border border-line bg-card object-contain shadow-[0_24px_64px_rgba(0,0,0,0.45)]"
-          draggable={false}
-        />
-      ) : (
-        <ThumbPlaceholder className="h-[40vh] w-[60vw] rounded-xl" />
-      )}
+      {children}
       <div className="flex items-center gap-2 rounded-full bg-card/95 px-3 py-1 text-[11px] text-ink-soft">
         <span className="max-w-[46vw] truncate">{name}</span>
-        <span className="text-ink-faint">
-          {width && height ? `${width}×${height} · ` : ''}
-          {formatBytes(bytes)}
-        </span>
-        <span className="text-ink-faint">{t('Click anywhere to close')}</span>
+        {detail ? <span className="text-ink-faint">{detail}</span> : null}
+        <span className="text-ink-faint">{hint ?? t('Click anywhere to close')}</span>
       </div>
     </div>
   )
@@ -268,19 +260,45 @@ export function ImageLightbox({ image, onClose }: { image: MessageImage; onClose
   const url = useImageUrl(image)
   return (
     <LightboxFrame
-      url={url}
       name={image.name}
-      bytes={image.bytes}
-      width={image.width}
-      height={image.height}
+      detail={
+        <>
+          {image.width && image.height ? `${image.width}×${image.height} · ` : ''}
+          {formatBytes(image.bytes)}
+        </>
+      }
       onClose={onClose}
-    />
+    >
+      {url ? (
+        <img
+          src={url}
+          alt={image.name}
+          className="max-h-[80vh] max-w-[90vw] rounded-xl border border-line bg-card object-contain shadow-[0_24px_64px_rgba(0,0,0,0.45)]"
+          draggable={false}
+        />
+      ) : (
+        <ThumbPlaceholder className="h-[40vh] w-[60vw] rounded-xl" />
+      )}
+    </LightboxFrame>
   )
 }
 
 /** Attachment not yet sent (the one in the composer): use the in-memory object URL directly */
 export function PendingLightbox({ image, onClose }: { image: PendingImage; onClose: () => void }) {
-  return <LightboxFrame url={image.previewUrl} name={image.name} bytes={image.bytes} onClose={onClose} />
+  return (
+    <LightboxFrame name={image.name} detail={formatBytes(image.bytes)} onClose={onClose}>
+      {image.previewUrl ? (
+        <img
+          src={image.previewUrl}
+          alt={image.name}
+          className="max-h-[80vh] max-w-[90vw] rounded-xl border border-line bg-card object-contain shadow-[0_24px_64px_rgba(0,0,0,0.45)]"
+          draggable={false}
+        />
+      ) : (
+        <ThumbPlaceholder className="h-[40vh] w-[60vw] rounded-xl" />
+      )}
+    </LightboxFrame>
+  )
 }
 
 /* The two paired actions that create and place images live in learn/images (this file exports only what is visible: components) */

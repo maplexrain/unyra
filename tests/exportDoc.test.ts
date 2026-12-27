@@ -158,8 +158,17 @@ describe('整页 HTML', () => {
     })
     expect(withCss).toContain('class="note-preview moji-doc-tw"')
     expect(withCss).toContain('.moji-doc-tw.moji-doc-tw .grid')
-    // Without docCss there is no second <style> (no empty style block when the body has no utility classes)
-    expect(withCss.split('<style>').length - 1).toBe(2)
-    expect(html.split('<style>').length - 1).toBe(1)
+    // Two fixed blocks (export.css + the document components' stylesheet) plus the document's own
+    // Tailwind copy when there is one: without docCss no empty style block is written.
+    expect(withCss.split('<style>').length - 1).toBe(3)
+    expect(html.split('<style>').length - 1).toBe(2)
+  })
+
+  it('文档组件的设计系统样式跟着导出件走', () => {
+    expect(html).toContain('.mc.mc-steps')
+    expect(html).toContain('.mc .mc-kicker')
+    // Component accents come from the theme tokens, which the export redefines for both themes
+    expect(html).toContain('--color-anno-blue')
+    expect(html).toContain('--color-ok-text')
   })
 })

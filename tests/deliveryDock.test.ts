@@ -341,6 +341,46 @@ describe('消息内预览的飞入式交付切换列表 (Delivery dock)', () => 
     animateSpy.mockRestore()
   })
 
+  it('预览滚出面板上方时，交付列表仍被夹在聊天面板内部', async () => {
+    const makeRect = (left: number, top: number, width: number, height: number) =>
+      ({
+        x: left,
+        y: top,
+        left,
+        top,
+        right: left + width,
+        bottom: top + height,
+        width,
+        height,
+        toJSON: () => ({}),
+      }) as DOMRect
+    const rectSpy = vi
+      .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+      .mockImplementation(function (this: HTMLElement) {
+        if (this.hasAttribute('data-chat-panel')) return makeRect(0, 0, 1024, 800)
+        if (this.hasAttribute('data-role-bubble')) return makeRect(300, 0, 600, 800)
+        // The preview has been scrolled above the panel; its centre is off-screen.
+        if (this.hasAttribute('data-delivery-preview')) return makeRect(300, -300, 600, 400)
+        return makeRect(0, 0, 0, 0)
+      })
+
+    const { host, root } = await renderBlock()
+    await act(async () => {
+      host.querySelector<HTMLButtonElement>('[data-delivery-row="1"]')!.click()
+    })
+
+    const dock = document.querySelector<HTMLElement>('[data-delivery-dock="1"]')!
+    // Clamped to the panel's top inset (12px) plus half of the minimum rail height (36px).
+    expect(dock.style.top).toBe('48px')
+    // The rail only gets the room above/below that clamped centre.
+    expect(dock.style.maxHeight).toBe('72px')
+
+    await act(async () => {
+      root.unmount()
+    })
+    rectSpy.mockRestore()
+  })
+
   it('点击气泡外部收起预览时列表也一并收回，点击列表本身不会误触外部收起', async () => {
     const { host, root } = await renderBlock()
     await act(async () => {

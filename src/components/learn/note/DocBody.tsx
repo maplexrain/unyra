@@ -26,6 +26,8 @@ import ZenResizeHandles from '../workspace/ZenResizeHandles'
 import { t } from '../../../i18n'
 
 interface Props {
+  /** Optional document chrome rendered at the top of the scroll content; it scrolls away with the body. */
+  header?: ReactNode
   /** Body scroll container: scroll restore and reporting, and title locate all point to it. */
   scrollRef: RefObject<HTMLDivElement | null>
   /** Body root node: selection, annotation, and quote highlight all measure on it. */
@@ -111,6 +113,7 @@ function areDocBodyPropsEqual(prev: Props, next: Props): boolean {
   if (prev.onLearnConcept !== next.onLearnConcept) return false
   if (prev.resolveLocalImage !== next.resolveLocalImage) return false
   if (prev.scrollRef !== next.scrollRef || prev.bodyRef !== next.bodyRef) return false
+  if (prev.header !== next.header) return false
   if (!sameAnnotations(prev.annotations, next.annotations)) return false
   if (!sameConceptKeys(prev.knownConceptKeys, next.knownConceptKeys)) return false
   if (prev.notepads !== next.notepads) return false
@@ -118,6 +121,7 @@ function areDocBodyPropsEqual(prev: Props, next: Props): boolean {
 }
 
 export const DocBody = memo(function DocBody({
+  header,
   scrollRef,
   bodyRef,
   pending,
@@ -164,6 +168,7 @@ export const DocBody = memo(function DocBody({
           {/* More left padding: the title locate bar sits beside it, so the body (and jump-highlight background) does not press over. */}
           {/* Bottom padding: the body end and concept index both leave the viewport bottom, so they are not cut off by the window edge at scroll bottom. */}
           <div className="doc-measure doc-reader relative flex min-h-full flex-col pt-2.5 pb-20 pl-[32px] pr-[22px]">
+            {header}
             <ZenResizeHandles />
             {/* Polished static placeholder while the study doc is not generated yet / is generating. */}
             {kind === 'teaching' && !content.trim() && (

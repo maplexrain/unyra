@@ -320,6 +320,7 @@ export const CanvasCards = memo(function CanvasCards({
                       onLearnConcept={onLearnConcept}
                       onGenerateDoc={claimed ? undefined : onGenerateDoc}
                       onGenerateClassroom={claimed ? undefined : onGenerateClassroom}
+                      claimed={claimed}
                     />
                   ) : card.kind === 'exam' || card.kind === 'superdoc' || fileExam ? (
                     <ExamBody

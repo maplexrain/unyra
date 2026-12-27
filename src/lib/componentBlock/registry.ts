@@ -1,10 +1,11 @@
 /**
  * Document layout recipe component registry (Document Component Registry)
  *
- * 15 built-in: 9 publishing-grade layout recipes + 6 visual components migrated from the original
- * Markdown fences (Plot / Chart / AIQA / Videos / Quote / Pisc). Visual component bodies keep the
- * original fence source; rendering goes to componentBlock/fenceRenderers, sharing one implementation
- * with ```plot / ```mermaid entries.
+ * 18 built-in: 12 publishing-grade layout recipes (the newer three — Takeaway / Example / Terms —
+ * are declared in registryExtra.ts and spread in below) + 6 visual components migrated from the
+ * original Markdown fences (Plot / Chart / AIQA / Videos / Quote / Pisc). Visual component bodies keep
+ * the original fence source; rendering goes to componentBlock/fenceRenderers, sharing one
+ * implementation with ```plot / ```mermaid entries.
  *
  * There are also external TSX components in the user dir (`users/<uid>/doc-design/*.tsx`). External
  * components are no longer stored in localStorage: register / update = create or rewrite an external
@@ -24,6 +25,7 @@ import {
 } from '../externalModules'
 import { docComponentTemplate, externalModuleSeed } from '../externalModules/templates'
 import { getPluginDocumentComponent } from './pluginComponents'
+import { EXTRA_LAYOUT_COMPONENTS } from './registryExtra'
 import type { BuiltinVisualKind } from './fenceRenderers'
 import { t } from '../../i18n'
 
@@ -74,7 +76,7 @@ export interface DocumentComponentDef {
   updatedAt?: number
 }
 
-/** 9 built-in publishing-grade layout recipe components */
+/** 12 built-in publishing-grade layout recipe components (9 here + 3 from registryExtra.ts) */
 export const BUILTIN_DOC_COMPONENTS: DocumentComponentDef[] = [
   {
     id: 'notice',
@@ -250,6 +252,8 @@ export const BUILTIN_DOC_COMPONENTS: DocumentComponentDef[] = [
   <div #answer>It stays unchanged. The period $T = 2\\pi\\sqrt{L/g}$ depends only on the pendulum length and gravity, not on the bob mass.</div>
 </Quiz>`,
   },
+  /* ---------- The newer layout components (signatures in registryExtra.ts) ---------- */
+  ...EXTRA_LAYOUT_COMPONENTS,
   /* ---------- 6 built-in visual components migrated from the original Markdown fences ---------- */
   {
     id: 'plot',
@@ -507,6 +511,13 @@ const DOC_TAG_ALIASES: Record<string, string> = {
   progress: 'breakdown',
   check: 'quiz',
   question: 'quiz',
+  takeaways: 'takeaway',
+  keypoints: 'takeaway',
+  recap: 'takeaway',
+  worked: 'example',
+  exercise: 'example',
+  glossary: 'terms',
+  vocab: 'terms',
 }
 
 /** Look up a specific component (by id or tag, case-insensitive); legacy tag aliases supported */

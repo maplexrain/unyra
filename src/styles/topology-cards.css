@@ -824,6 +824,53 @@
   opacity: 1;
 }
 
+/* Claimed / still-empty node: the body is being written right now (breathing text + spinner) */
+.topo-editing-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  color: color-mix(in oklab, var(--tone) 72%, var(--color-ink));
+  font-size: 11px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.topo-editing-spin {
+  flex-shrink: 0;
+  animation: topo-editing-spin 1.1s linear infinite;
+}
+
+.topo-editing-text {
+  animation: topo-editing-breathe 1.8s ease-in-out infinite;
+}
+
+@keyframes topo-editing-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes topo-editing-breathe {
+  0%,
+  100% {
+    opacity: 0.55;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .topo-editing-spin,
+  .topo-editing-text {
+    animation: none;
+  }
+  .topo-editing-text {
+    opacity: 0.8;
+  }
+}
+
 /* Absolute path row under the file card: hangs outside the card like a note, not part of card height */
 .topo-file-path {
   display: flex;

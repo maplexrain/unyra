@@ -1,0 +1,568 @@
+/*
+ * Purpose of this file: the design system for structured teaching components (```component fences).
+ *
+ * ## The rule this system follows
+ *
+ * A component is **flat**: no outer frame, no filled panel, no shadow, no rounded box. The reading
+ * column is already one continuous page, and a box inside it is a second layer of visual noise that
+ * competes with the prose. Hierarchy is carried by four things only:
+ *
+ * 1. **Spacing** — every component is `1.5em` tall at the top and bottom, inner gaps are multiples
+ *    of `.25em`, so a document full of components still reads as one rhythm.
+ * 2. **A type scale** — kicker `.74em` / title `.98em` / body `.92em` / note `.8em`. Sizes are `em`,
+ *    so the whole system follows the document's `--doc-scale` zoom with no mismatch.
+ * 3. **Hairlines** — `1px var(--color-line)` only where a boundary carries meaning (a glossary row,
+ *    a metric cell, a fold). An accent rule (`2px`, tone) opens a column.
+ * 4. **One accent colour per component** — `data-tone` sets `--mc-tone` (marks) and `--mc-tone-ink`
+ *    (text, one step deeper for contrast). Tones are theme tokens, so dark mode and every extended
+ *    theme follow for free; nothing here hard-codes a colour.
+ *
+ * ## Why a stylesheet and not utility classes
+ *
+ * Components used to be emitted as Tailwind utilities, which meant their look depended on the
+ * runtime document compiler and silently lost every tone whose token did not exist (`text-sky`,
+ * `bg-purple`). A real stylesheet is the same in the document, in the Design panel preview, in
+ * print and in the export artifact.
+ *
+ * ## Specificity
+ *
+ * `.note-preview p / ul / li / strong` are `(0,1,1)`. Every rule below is at least `(0,2,0)`
+ * (`.mc` plus one class), so prose styling never leaks into a component and a component never has
+ * to fight it.
+ */
+
+/* ---------- Root, tone and shared vocabulary ---------- */
+
+.mc {
+  margin: 1.5em 0;
+  color: var(--color-ink);
+  --mc-tone: var(--color-seal);
+  --mc-tone-ink: var(--color-seal-deep);
+}
+
+/* Tones apply to the root and to any item inside it (`data-tone` on a term, a stage, a metric…). */
+.mc[data-tone='ok'],
+.mc [data-tone='ok'] {
+  --mc-tone: var(--color-ok);
+  --mc-tone-ink: var(--color-ok-text);
+}
+.mc[data-tone='warn'],
+.mc [data-tone='warn'] {
+  --mc-tone: var(--color-warn);
+  --mc-tone-ink: var(--color-warn-deep);
+}
+.mc[data-tone='info'],
+.mc [data-tone='info'] {
+  --mc-tone: var(--color-anno-blue);
+  --mc-tone-ink: var(--color-anno-blue);
+}
+.mc[data-tone='violet'],
+.mc [data-tone='violet'] {
+  --mc-tone: var(--color-anno-purple);
+  --mc-tone-ink: var(--color-anno-purple);
+}
+.mc[data-tone='ink'],
+.mc [data-tone='ink'] {
+  --mc-tone: var(--color-ink-soft);
+  --mc-tone-ink: var(--color-ink-strong);
+}
+
+/* Kicker: the small tone-coloured label that opens a component. */
+.mc .mc-kicker {
+  font-size: 0.74em;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  line-height: 1.6;
+  color: var(--mc-tone-ink);
+}
+
+/* Caption: the same size, but quiet — field labels, stage numbers, totals. */
+.mc .mc-caption {
+  font-size: 0.74em;
+  font-weight: 400;
+  letter-spacing: 0.06em;
+  line-height: 1.6;
+  color: var(--color-ink-faint);
+}
+
+.mc .mc-title {
+  font-size: 0.98em;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  line-height: 1.55;
+  color: var(--color-ink-strong);
+}
+
+.mc .mc-body {
+  font-size: 0.92em;
+  line-height: 1.8;
+  color: var(--color-ink);
+}
+.mc .mc-body > :first-child {
+  margin-top: 0;
+}
+.mc .mc-body > :last-child {
+  margin-bottom: 0;
+}
+.mc .mc-body p {
+  margin: 0.35em 0;
+}
+
+.mc .mc-note {
+  font-size: 0.8em;
+  line-height: 1.7;
+  color: var(--color-ink-soft);
+}
+
+.mc .mc-num {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Head: a baseline row of kicker / title / caption with the caption pushed to the right. */
+.mc .mc-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.2em 0.7em;
+}
+.mc .mc-head > .mc-caption:last-child {
+  margin-left: auto;
+}
+
+/* Status dot: the only round mark besides step numbers. */
+.mc .mc-dot {
+  flex: none;
+  align-self: center;
+  width: 0.42em;
+  height: 0.42em;
+  border-radius: 50%;
+  background: var(--mc-tone);
+}
+
+/* Fold: the shared disclosure used by Quiz and Example. A hairline above, a rotating marker, no box. */
+.mc .mc-fold {
+  margin-top: 0.7em;
+  padding-top: 0.55em;
+  border-top: 1px solid var(--color-line);
+}
+.mc .mc-fold > summary {
+  display: flex;
+  align-items: center;
+  gap: 0.45em;
+  cursor: pointer;
+  list-style: none;
+  font-size: 0.82em;
+  font-weight: 600;
+  color: var(--mc-tone-ink);
+}
+.mc .mc-fold > summary::-webkit-details-marker {
+  display: none;
+}
+.mc .mc-fold > summary::before {
+  content: '▸';
+  font-size: 0.9em;
+  line-height: 1;
+  transition: transform 0.18s ease;
+}
+.mc .mc-fold[open] > summary::before {
+  transform: rotate(90deg);
+}
+.mc .mc-fold-body {
+  margin-top: 0.5em;
+}
+@media (prefers-reduced-motion: reduce) {
+  .mc .mc-fold > summary::before {
+    transition: none;
+  }
+}
+
+/* ---------- Notice: eyebrow callout ---------- */
+
+.mc.mc-notice .mc-head {
+  align-items: center;
+  gap: 0.5em;
+}
+.mc.mc-notice .mc-body {
+  margin-top: 0.4em;
+}
+
+/* ---------- Compare: two columns under accent rules ---------- */
+
+/* auto-fit, not a media query: the column width that matters is the component's own (a split
+   preview is narrow while the window is wide). */
+.mc.mc-compare {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(13em, 1fr));
+  gap: 1.4em 2.2em;
+}
+.mc.mc-compare .mc-col {
+  padding-top: 0.65em;
+  border-top: 2px solid var(--mc-tone);
+}
+.mc.mc-compare .mc-col-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.8em;
+}
+.mc.mc-compare .mc-body {
+  margin-top: 0.4em;
+}
+/* The pitfall side reads one step quieter than the correct side, without any colour of its own. */
+.mc.mc-compare .mc-col[data-tone='warn'] .mc-body {
+  color: var(--color-ink-soft);
+}
+
+/* ---------- Formula: expression on top, terms below ---------- */
+
+.mc.mc-formula .mc-formula-main {
+  text-align: center;
+}
+.mc.mc-formula .mc-formula-expr {
+  margin-top: 0.35em;
+  overflow-x: auto;
+  font-size: 1.32em;
+  font-weight: 600;
+  line-height: 1.6;
+  color: var(--color-ink-strong);
+}
+.mc.mc-formula .mc-formula-terms {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(10em, 1fr));
+  gap: 0.9em 1.6em;
+  margin-top: 1.1em;
+  padding-top: 0.9em;
+  border-top: 1px solid var(--color-line);
+}
+.mc.mc-formula .mc-term-name {
+  font-size: 0.86em;
+  font-weight: 600;
+  line-height: 1.6;
+  color: var(--mc-tone-ink);
+}
+.mc.mc-formula .mc-term .mc-body {
+  margin-top: 0.15em;
+  font-size: 0.84em;
+  color: var(--color-ink-soft);
+}
+
+/* ---------- Steps: numbered rail ---------- */
+
+.mc.mc-steps {
+  margin: 1.5em 0;
+  padding: 0;
+  list-style: none;
+}
+.mc.mc-steps .mc-step {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1.7em minmax(0, 1fr);
+  column-gap: 0.85em;
+  margin: 0;
+  padding-bottom: 1.15em;
+}
+.mc.mc-steps .mc-step:last-child {
+  padding-bottom: 0;
+}
+/* The rail is drawn per step, from under this step's circle to the next one. */
+.mc.mc-steps .mc-step::before {
+  content: '';
+  position: absolute;
+  top: 1.75em;
+  bottom: 0;
+  left: 0.85em;
+  border-left: 1px solid var(--color-line-strong);
+}
+.mc.mc-steps .mc-step:last-child::before {
+  display: none;
+}
+.mc.mc-steps .mc-step-num {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.7em;
+  height: 1.7em;
+  margin-top: 0.1em;
+  border-radius: 50%;
+  background: var(--mc-tone);
+}
+.mc.mc-steps .mc-step-num > span {
+  font-size: 0.72em;
+  font-weight: 600;
+  line-height: 1;
+  color: #fff;
+  font-variant-numeric: tabular-nums;
+}
+.mc.mc-steps .mc-step .mc-body {
+  margin-top: 0.25em;
+  color: var(--color-ink-soft);
+}
+
+/* ---------- Pipeline: chain, stacked when narrow ---------- */
+
+.mc.mc-pipeline {
+  container-type: inline-size;
+}
+.mc.mc-pipeline .mc-pipeline-row {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5em;
+}
+.mc.mc-pipeline .mc-stage {
+  min-width: 0;
+}
+.mc.mc-pipeline .mc-stage .mc-title {
+  margin-top: 0.1em;
+}
+.mc.mc-pipeline .mc-stage .mc-body {
+  margin-top: 0.25em;
+  color: var(--color-ink-soft);
+}
+.mc.mc-pipeline .mc-arrow {
+  align-self: flex-start;
+  padding-left: 0.1em;
+  font-size: 0.85em;
+  line-height: 1.4;
+  color: var(--color-ink-faint);
+  /* The arrow is a real '→' in the markup (it still reads correctly without this stylesheet);
+     stacked, it is turned a quarter to point down the chain. */
+  transform: rotate(90deg);
+  transform-origin: left center;
+}
+/* A container query, not a media query: the chain turns horizontal when the component itself is
+   wide enough, whatever the window is doing. */
+@container (min-width: 34em) {
+  .mc.mc-pipeline .mc-pipeline-row {
+    flex-direction: row;
+    align-items: stretch;
+    gap: 0;
+  }
+  .mc.mc-pipeline .mc-stage {
+    flex: 1 1 0;
+  }
+  .mc.mc-pipeline .mc-arrow {
+    display: flex;
+    align-items: flex-start;
+    padding: 0.2em 1em 0;
+    transform: none;
+  }
+}
+
+/* ---------- Stat: metric cells ---------- */
+
+.mc.mc-stat {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(8.5em, 1fr));
+  gap: 1.1em 1.8em;
+}
+.mc.mc-stat .mc-metric {
+  padding-top: 0.6em;
+  border-top: 1px solid var(--color-line);
+}
+.mc.mc-stat .mc-metric-value {
+  margin-top: 0.15em;
+  font-size: 1.5em;
+  font-weight: 600;
+  line-height: 1.35;
+  color: var(--mc-tone-ink);
+  font-variant-numeric: tabular-nums;
+}
+.mc.mc-stat .mc-metric .mc-note {
+  margin-top: 0.2em;
+}
+
+/* ---------- Concept: dictionary entry ---------- */
+
+.mc.mc-concept .mc-head {
+  padding-bottom: 0.45em;
+  border-bottom: 1px solid var(--color-line);
+}
+.mc.mc-concept .mc-concept-term {
+  font-size: 1.08em;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  line-height: 1.55;
+  color: var(--color-ink-strong);
+}
+.mc.mc-concept .mc-concept-en {
+  font-size: 0.82em;
+  font-style: italic;
+  line-height: 1.6;
+  color: var(--color-ink-faint);
+}
+.mc.mc-concept .mc-body {
+  margin-top: 0.6em;
+}
+
+/* ---------- Breakdown: composition bar ---------- */
+
+.mc.mc-breakdown .mc-bar {
+  display: flex;
+  gap: 2px;
+  height: 0.55em;
+  margin-top: 0.6em;
+  background: var(--color-inset);
+}
+.mc.mc-breakdown .mc-bar-seg {
+  display: block;
+  height: 100%;
+  background: var(--mc-tone);
+}
+.mc.mc-breakdown .mc-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35em 1.4em;
+  margin-top: 0.65em;
+  font-size: 0.8em;
+  line-height: 1.7;
+  color: var(--color-ink-soft);
+}
+.mc.mc-breakdown .mc-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45em;
+}
+.mc.mc-breakdown .mc-swatch {
+  flex: none;
+  width: 0.6em;
+  height: 0.6em;
+  padding: 0;
+  border-radius: 50%;
+  background: var(--mc-tone);
+}
+.mc.mc-breakdown .mc-legend b {
+  font-weight: 600;
+  color: var(--color-ink-strong);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- Quiz: question with a folded answer ---------- */
+
+.mc.mc-quiz .mc-quiz-q {
+  margin-top: 0.4em;
+  font-size: 0.96em;
+  font-weight: 600;
+  line-height: 1.75;
+  color: var(--color-ink-strong);
+}
+
+/* ---------- Takeaway: numbered key points ---------- */
+
+.mc.mc-takeaway .mc-points {
+  display: grid;
+  gap: 0.5em;
+  margin: 0.5em 0 0;
+  padding: 0;
+  list-style: none;
+}
+.mc.mc-takeaway .mc-point {
+  display: grid;
+  grid-template-columns: 1.5em minmax(0, 1fr);
+  column-gap: 0.5em;
+  align-items: baseline;
+  margin: 0;
+}
+.mc.mc-takeaway .mc-point-num {
+  font-size: 0.82em;
+  font-weight: 600;
+  line-height: 1.8;
+  color: var(--mc-tone-ink);
+  font-variant-numeric: tabular-nums;
+}
+.mc.mc-takeaway .mc-point-title {
+  font-weight: 600;
+  color: var(--color-ink-strong);
+}
+
+/* ---------- Example: problem, then folded reasoning and answer ---------- */
+
+.mc.mc-example .mc-example-problem {
+  margin-top: 0.45em;
+  font-size: 0.95em;
+  font-weight: 600;
+  line-height: 1.75;
+  color: var(--color-ink-strong);
+}
+.mc.mc-example .mc-example-part {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: 0.6em;
+  align-items: baseline;
+}
+.mc.mc-example .mc-example-part + .mc-example-part {
+  margin-top: 0.45em;
+}
+.mc.mc-example .mc-example-part .mc-kicker {
+  letter-spacing: 0.1em;
+}
+
+/* ---------- Terms: glossary rows ---------- */
+
+.mc.mc-terms {
+  container-type: inline-size;
+}
+.mc.mc-terms .mc-terms-list {
+  margin: 0.6em 0 0;
+}
+.mc.mc-terms .mc-terms-row {
+  display: grid;
+  grid-template-columns: minmax(7em, 12em) minmax(0, 1fr);
+  column-gap: 1.4em;
+  align-items: baseline;
+  padding: 0.55em 0;
+  border-top: 1px solid var(--color-line);
+}
+.mc.mc-terms .mc-terms-row:last-child {
+  border-bottom: 1px solid var(--color-line);
+}
+.mc.mc-terms .mc-terms-name {
+  font-weight: 600;
+  line-height: 1.7;
+  color: var(--color-ink-strong);
+}
+.mc.mc-terms .mc-terms-en {
+  display: block;
+  font-size: 0.78em;
+  font-style: italic;
+  font-weight: 400;
+  line-height: 1.6;
+  color: var(--color-ink-faint);
+}
+@container (max-width: 26em) {
+  .mc.mc-terms .mc-terms-row {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 0.1em;
+  }
+}
+
+/* ---------- Card: generic fallback ---------- */
+
+.mc.mc-card .mc-title {
+  margin-top: 0.1em;
+}
+.mc.mc-card .mc-body {
+  margin-top: 0.45em;
+}
+
+/* ---------- Parse failure: the only component that is allowed a frame ---------- */
+
+/* A broken fence must not look like content: it keeps a hairline in the warning colour so the
+   author sees that the source, not the prose, is what is on screen. */
+.moji-component-error {
+  margin: 1.2em 0;
+  padding: 0.7em 0.9em;
+  border: 1px solid var(--color-warn);
+  font-size: 0.85em;
+}
+.moji-component-error pre {
+  margin: 0;
+  white-space: pre-wrap;
+}
+
+/* ---------- Print ---------- */
+
+@media print {
+  .mc {
+    break-inside: avoid;
+  }
+}

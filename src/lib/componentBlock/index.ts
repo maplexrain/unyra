@@ -30,6 +30,7 @@ import {
 import { renderBuiltinVisualComponent } from './fenceRenderers'
 import { plotComponentToJson } from './plotComponent'
 import { getDocumentComponent } from './registry'
+import { renderExample, renderTakeaway, renderTerms } from './renderersExtra'
 import type { ComponentNode, ComponentRenderCtx } from './types'
 
 /**
@@ -182,6 +183,22 @@ function renderSingleComponent(node: ComponentNode, ctx: ComponentRenderCtx): st
     case 'question':
       return renderQuiz(node, scopedCtx)
 
+    case 'takeaway':
+    case 'takeaways':
+    case 'keypoints':
+    case 'recap':
+      return renderTakeaway(node, scopedCtx)
+
+    case 'example':
+    case 'worked':
+    case 'exercise':
+      return renderExample(node, scopedCtx)
+
+    case 'terms':
+    case 'glossary':
+    case 'vocab':
+      return renderTerms(node, scopedCtx)
+
     case 'card':
     case 'banner':
     default:
@@ -209,7 +226,7 @@ export function componentBlock(source: string, ctx: FenceRenderContext, _info?: 
   } catch (err) {
     console.warn('[componentBlock] Parsing failed, falling back to source display:', err)
     return (
-      `<div class="moji-component-error border border-warn/40 bg-sunken/40 p-3 text-[0.85em]">` +
+      `<div class="moji-component-error">` +
       `<pre><code>${ctx.escape(clean)}</code></pre>` +
       `</div>`
     )
@@ -231,4 +248,5 @@ export function renderComponentPreview(source: string): string {
 export * from './types'
 export * from './parser'
 export * from './renderers'
+export * from './renderersExtra'
 export * from './registry'

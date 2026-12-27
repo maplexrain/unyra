@@ -25,6 +25,7 @@ export const SHARED_TYPOGRAPHY_GUIDE = [
   '</Notice>',
   '```',
   '- Visual components: the catalog includes `Plot` (function plots), `Chart` (Mermaid charts), `AIQA` (in-text check), `Videos` (video collection playlist), `Quote` (source quotes), `Pisc` (parametric simulation). `Plot` uses slots such as `#xAxis / #yAxis / #fn`; other visual components put content in the tag body. Always follow the `payload` and `example` in the signature — do not memorize fence syntax.',
+  '- Layout components beyond the classics: `Takeaway` (numbered key points that close a section), `Example` (worked example with the reasoning folded), `Terms` (glossary rows). Same slot rules; read the signature for their slot names.',
   '',
   '### 3. Canvas and paper-and-ink design tokens',
   '- Canvas width: the body column defaults to `1000px`, with about `945px` of content width.',

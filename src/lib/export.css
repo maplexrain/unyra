@@ -20,6 +20,13 @@
   --color-line-strong: #d0c6b1;
   --color-seal: #a8432f;
   --color-seal-deep: #8c3524;
+  /* Document component accents (styles/doc-components.css): same values as theme.css, light */
+  --color-ok: #8a9a6b;
+  --color-ok-text: #5c7a3f;
+  --color-warn: #c08a2d;
+  --color-warn-deep: #8a6420;
+  --color-anno-blue: #2f6ea8;
+  --color-anno-purple: #7a4fa8;
   --color-sunken: #faf7f0;
   --color-inset: #f3eee2;
   --color-code: #f0ebdf;
@@ -58,6 +65,13 @@
   --color-line-strong: #493f33;
   --color-seal: #d0705a;
   --color-seal-deep: #e08a74;
+  /* Document component accents: same values as theme.css, dark */
+  --color-ok: #8a9a6b;
+  --color-ok-text: #a4bb86;
+  --color-warn: #c9922f;
+  --color-warn-deep: #e2b463;
+  --color-anno-blue: #7fb0dd;
+  --color-anno-purple: #b79ae0;
   --color-sunken: #14110d;
   --color-inset: #262019;
   --color-code: #211c15;

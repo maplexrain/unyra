@@ -5,6 +5,8 @@ import type { Annotation } from '../../learn/types'
 import type { FileOcrCache } from '../../learn/v4/model'
 import { extOf, fileNameOf, isMediaFile, isPdfFile, isPreviewable } from '../../learn/tabs'
 import { readLocalFile, readLocalMediaFile } from '../../lib/localFiles'
+import { isElectron } from '../../lib/native'
+import { isStreamableMedia, mediaStreamUrl, streamableMediaMime } from '../../../shared/media-stream'
 import { renderNoteGfm } from '../../lib/markdown'
 import { renderTypst } from '../../lib/typst/render'
 import { renderLatex } from '../../lib/latex/render'
@@ -145,8 +147,13 @@ export default function LocalDoc({
   const name = fileNameOf(path)
   const previewable = isPreviewable(path)
   const media = isMediaFile(path)
-  /** Data URL read for the media file (mime from extension, see readLocalMedia in electron/storage/local) */
-  const [mediaSrc, setMediaSrc] = useState<{ mime: string; dataUrl: string } | null>(null)
+  /**
+   * Media source for the file. Video / audio are **streamed** (`moji-media://`, Range-capable) in
+   * the desktop app: a 300 MB recording must not be read into memory as a base64 data URL (that is
+   * what the 200 MB cap used to reject). Images keep the read-bytes path, and plain-browser mode has
+   * no custom schemes at all, so both fall back to a data URL.
+   */
+  const [mediaSrc, setMediaSrc] = useState<{ mime: string; src: string } | null>(null)
   const [htmlFrame, setHtmlFrame] = useState<HTMLIFrameElement | null>(null)
   /** The copy read from disk on open (initial value of base, see the base note below) */
   const [content, setContent] = useState('')
@@ -212,11 +219,18 @@ export default function LocalDoc({
     }
   }, [path, media, tick])
 
-  // Media files: read the binary once (data URL); image / audio / video each render by mime (PDF manages its own loading and lazy viewport rendering in PdfDocView)
+  // Media files: video / audio are streamed by URL (nothing is read); images are read once as a data
+  // URL. Image / audio / video each render by mime (PDF manages its own loading and lazy viewport rendering in PdfDocView)
   useEffect(() => {
     if (!media || isPdfFile(path)) return
     let alive = true
     void (async () => {
+      if (isElectron() && isStreamableMedia(path)) {
+        if (!alive) return
+        setLoading(false)
+        setMediaSrc({ mime: streamableMediaMime(path), src: mediaStreamUrl(path) })
+        return
+      }
       let r = await readLocalMediaFile(path)
       if (!r.ok) {
         const prefix = userAbsPrefix()
@@ -250,7 +264,7 @@ export default function LocalDoc({
         setError(r.error ?? t('Failed to read'))
         return
       }
-      setMediaSrc({ mime: r.mime ?? '', dataUrl: r.dataUrl ?? '' })
+      setMediaSrc({ mime: r.mime ?? '', src: r.dataUrl ?? '' })
     })()
     return () => {
       alive = false
@@ -641,14 +655,14 @@ export default function LocalDoc({
     const mime = mediaSrc.mime
     const controls =
       mime.startsWith('video/') ? (
-        <video src={mediaSrc.dataUrl} controls className="max-h-full max-w-full" />
+        <video src={mediaSrc.src} controls preload="metadata" className="max-h-full max-w-full" />
       ) : mime.startsWith('audio/') ? (
         <div className="flex w-full max-w-[520px] flex-col items-center gap-3">
           <span className="text-[12px] text-ink-faint">{name}</span>
-          <audio src={mediaSrc.dataUrl} controls className="w-full" />
+          <audio src={mediaSrc.src} controls preload="metadata" className="w-full" />
         </div>
       ) : (
-        <img src={mediaSrc.dataUrl} alt={name} className="max-h-full max-w-full object-contain" />
+        <img src={mediaSrc.src} alt={name} className="max-h-full max-w-full object-contain" />
       )
     return (
       <div className="flex min-h-0 flex-1 items-center justify-center overflow-auto bg-card p-4">

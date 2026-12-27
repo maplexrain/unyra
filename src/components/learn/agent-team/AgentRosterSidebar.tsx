@@ -749,8 +749,19 @@ export function AgentRosterSidebar({
               }}
             >
               <div
+                role="tab"
+                aria-selected={active}
+                tabIndex={0}
+                onClick={() => onSelectMode(item.id)}
+                onKeyDown={(e) => {
+                  if (e.target !== e.currentTarget) return
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault()
+                    onSelectMode(item.id)
+                  }
+                }}
                 className={
-                  'group relative flex w-full items-center gap-2.5 rounded-2xl border px-2 py-1.5 transition ' +
+                  'group relative flex w-full cursor-pointer items-center gap-2.5 rounded-2xl border px-2 py-1.5 transition ' +
                   (item.running ? 'moji-agent-live ' : '') +
                   (active
                     ? 'border-line-strong/85 bg-card text-ink-strong shadow-xs'
@@ -833,13 +844,7 @@ export function AgentRosterSidebar({
                     />
                   </span>
                 )}
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={active}
-                  onClick={() => onSelectMode(item.id)}
-                  className="flex min-w-0 flex-1 items-center gap-3 text-left"
-                >
+                <div className="flex min-w-0 flex-1 items-center gap-3 text-left">
               {/* Contact info: name, role tag, last time and message preview */}
               <span className="min-w-0 flex-1">
                 <span className="flex items-center justify-between gap-1.5">
@@ -886,7 +891,7 @@ export function AgentRosterSidebar({
                   )}
                 </span>
                 </span>
-                </button>
+                </div>
               </div>
             </div>
           )

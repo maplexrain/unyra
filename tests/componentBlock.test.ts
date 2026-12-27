@@ -166,8 +166,10 @@ describe('3. 各类精装排版配方渲染验证', () => {
 `
     const html = componentBlock(source, { escape: (s) => s, attr: (s) => s })
     expect(html).toContain('moji-component-notice')
-    expect(html).toContain('border-l-warn')
-    expect(html).toContain('text-warn')
+    expect(html).toContain('mc-notice')
+    expect(html).not.toContain('border-l-warn')
+    expect(html).not.toContain('bg-sunken/60')
+    expect(html).toContain('data-tone="warn"')
     expect(html).toContain('易错陷阱 · 边界条件')
     expect(html).toContain('必须先消去零因子')
   })
@@ -461,6 +463,104 @@ describe('3. 各类精装排版配方渲染验证', () => {
     expect(html).toContain('moji-component-card')
     expect(html).toContain('自定义说明')
     expect(html).toContain('内容主体')
+  })
+})
+
+describe('3b. 设计系统：色调、扁平化与三个新组件', () => {
+  const ctx = { escape: (s: string) => s, attr: (s: string) => s }
+
+  it('组件标记只带 mc-* 类与 data-tone，不带 Tailwind 颜色工具类', () => {
+    const source = `
+<Notice type="warn"><div #title>陷阱</div><div #describe>正文</div></Notice>
+<Compare><div #left type="warn">左</div><div #right type="ok">右</div></Compare>
+<Breakdown><div #item label="A" value="60%" tone="sky"></div><div #item label="B" value="40%" tone="purple"></div></Breakdown>
+<Pipeline><div #stage title="S1">一</div><div #stage title="S2">二</div></Pipeline>
+`
+    const html = componentBlock(source, ctx)
+    expect(html).not.toMatch(/\b(?:bg|text|border)-(?:seal|warn|ok|sky|purple)\b/)
+    expect(html).toContain('class="mc mc-notice moji-component-notice"')
+    expect(html).toContain('class="mc mc-compare moji-component-compare"')
+  })
+
+  it('旧色调写法映射到真实存在的主题 token（sky → info、purple → violet、未知 → seal）', () => {
+    expect(componentBlock('<Notice type="sky"><div #title>说明</div></Notice>', ctx)).toContain('data-tone="info"')
+    expect(componentBlock('<Notice type="purple"><div #title>补充</div></Notice>', ctx)).toContain('data-tone="violet"')
+    expect(componentBlock('<Notice type="nonsense"><div #title>兜底</div></Notice>', ctx)).toContain('data-tone="seal"')
+  })
+
+  it('Steps 收尾步骤默认用墨色；Pipeline 箭头是标记里的真实 →', () => {
+    const steps = componentBlock('<Steps><div #step>一</div><div #step>二</div></Steps>', ctx)
+    expect(steps).toContain('data-tone="seal"')
+    expect(steps).toContain('data-tone="ink"')
+    expect(steps).toContain('<ol class="mc mc-steps moji-component-steps">')
+
+    const pipeline = componentBlock('<Pipeline><div #stage>一</div><div #stage>二</div></Pipeline>', ctx)
+    expect(pipeline).toContain('<span class="mc-arrow" aria-hidden="true">→</span>')
+  })
+
+  it('Breakdown 的宽度只取数值，属性值不能往 style 里塞声明', () => {
+    const html = componentBlock('<Breakdown><div #item label="A" value="55%;background:url(x)"></div></Breakdown>', ctx)
+    expect(html).toContain('style="width:55%"')
+    expect(html).not.toMatch(/style="[^"]*url\(/)
+    expect(html).toContain('<b>55%</b>')
+  })
+
+  it('新组件 Takeaway：编号要点与加粗引导语', () => {
+    const html = componentBlock(
+      `
+<Takeaway title="本节要点">
+  <div #point>熵不会自发减少</div>
+  <div #point title="热传导方向">热量自发从高温传向低温</div>
+</Takeaway>
+`,
+      ctx,
+    )
+    expect(html).toContain('moji-component-takeaway')
+    expect(html).toContain('本节要点')
+    expect(html).toContain('mc-point-num')
+    expect(html).toContain('热传导方向')
+    expect(html).toContain('熵不会自发减少')
+  })
+
+  it('新组件 Example：题目在上，思路与答案折叠在下', () => {
+    const html = componentBlock(
+      `
+<Example title="单调有界">
+  <div #problem>证明单调有界数列收敛</div>
+  <div #idea>用实数完备性</div>
+  <div #answer>取上确界即可</div>
+</Example>
+`,
+      ctx,
+    )
+    expect(html).toContain('moji-component-example')
+    expect(html).toContain('证明单调有界数列收敛')
+    expect(html).toContain('<details')
+    expect(html).toContain('用实数完备性')
+    expect(html).toContain('取上确界即可')
+  })
+
+  it('新组件 Terms：术语与释义两栏，英文原名可省略', () => {
+    const html = componentBlock(
+      `
+<Terms title="关键术语">
+  <div #term name="熵" en="Entropy">微观状态数的度量</div>
+  <div #term name="孤立系统">不与外界交换物质与能量</div>
+</Terms>
+`,
+      ctx,
+    )
+    expect(html).toContain('moji-component-terms')
+    expect(html).toContain('熵')
+    expect(html).toContain('Entropy')
+    expect(html).toContain('微观状态数的度量')
+    expect(html).toContain('不与外界交换物质与能量')
+  })
+
+  it('别名写法同样落到新组件上', () => {
+    expect(componentBlock('<KeyPoints><div #point>要点</div></KeyPoints>', ctx)).toContain('moji-component-takeaway')
+    expect(componentBlock('<Worked><div #problem>题目</div></Worked>', ctx)).toContain('moji-component-example')
+    expect(componentBlock('<Glossary><div #term name="术语">释义</div></Glossary>', ctx)).toContain('moji-component-terms')
   })
 })
 
