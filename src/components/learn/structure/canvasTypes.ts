@@ -146,7 +146,7 @@ export const PALETTE_FILE_ITEMS: PaletteFileItem[] = [
   },
   {
     key: 'word',
-    label: 'Word',
+    label: 'docx',
     kind: 'file',
     preset: 'word',
     hint: 'Word document (.docx). Edit inline after import with formulas, charts, and layout preserved—good for formal deliverables.',

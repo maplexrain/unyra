@@ -53,6 +53,26 @@ describe('语句体兜底', () => {
     expect(bad.content).toContain('^')
   })
 
+  it('整块 fence（偶数反引号）也点名 fence 修法，不再只靠奇偶性', () => {
+    // Opening + closing fence = an even number of backticks: the old parity check stayed silent here
+    const lines = [
+      'const md = `# 标题',
+      '```component',
+      '<Notice type="seal">x</Notice>',
+      '```',
+      '`',
+      'await api.files.write({ path: "a.md", content: md })',
+      'return { ok: true }',
+    ]
+    const bad = compileBody(lines.join('\n'))
+    expect(bad.ok).toBe(false)
+    if (bad.ok) return
+    expect(bad.content).toContain('starting with a Markdown ``` fence')
+    expect(bad.content).toContain('String.fromCharCode(96, 96, 96)')
+    expect(bad.content).toContain('do not re-type the document')
+    expect(bad.content).not.toContain('odd number of backticks')
+  })
+
   it('长正文里漏转义的反引号：点名奇偶性和修法，不再误导成"没包匿名函数"', () => {
     // One unescaped backtick opens a template that swallows the rest of the code
     const bad = compileBody('const md = `第一段\nconst r = 1\nreturn r')

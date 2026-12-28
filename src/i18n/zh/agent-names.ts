@@ -6,7 +6,6 @@
  */
 const agentNames: Record<string, string> = {
   'TutorTurtle': '导师龟',
-  'AssistantTurtle': '助理龟',
   'QuizTurtle': '做题龟',
   'DesignTurtle': '设计龟',
   'Speech bubble': '对话气泡',

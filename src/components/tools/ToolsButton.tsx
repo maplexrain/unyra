@@ -1,5 +1,5 @@
 import { useState, useSyncExternalStore } from 'react'
-import { BellRing, CalendarClock, Check, Clock, Crop, Calculator, Wrench } from 'lucide-react'
+import { BellRing, CalendarClock, Check, Clock, Crop, Calculator, Terminal, Wrench } from 'lucide-react'
 import { useHoverMenu } from '../../lib/hoverMenu'
 import { toggleCalculator } from '../../lib/calculatorState'
 import {
@@ -55,7 +55,7 @@ export default function ToolsButton({ onScreenshot, schedule }: ToolsButtonProps
         title={
           ringing
             ? t('Schedule reminder: {0}', ringing.title)
-            : t('Toolbox: screenshot, schedule, calculator')
+            : t('Toolbox: screenshot, schedule, calculator, terminal')
         }
         {...buttonProps}
         aria-expanded={open || Boolean(ringing)}
@@ -180,6 +180,27 @@ export default function ToolsButton({ onScreenshot, schedule }: ToolsButtonProps
                   </div>
                   <div className="truncate text-[11px] text-ink-faint">
                     {t('Standard / scientific / programmer modes')}
+                  </div>
+                </div>
+              </button>
+
+              {/* 4. Terminal console (opened as a workspace tab) */}
+              <button
+                type="button"
+                onClick={() => {
+                  setOpen(false)
+                  window.dispatchEvent(new CustomEvent('moji:open-tab', { detail: { kind: 'terminal' } }))
+                }}
+                title={t('Terminal console')}
+                className="group/item flex w-full items-center gap-2.5 rounded-md px-2.5 py-2 text-left transition hover:bg-line/60"
+              >
+                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 transition group-hover/item:bg-emerald-600 group-hover/item:text-white">
+                  <Terminal size={15} />
+                </span>
+                <div className="min-w-0 flex-1">
+                  <div className="truncate text-[13px] font-medium text-ink-strong">{t('Terminal console')}</div>
+                  <div className="truncate text-[11px] text-ink-faint">
+                    {t('Run commands in a workspace tab')}
                   </div>
                 </div>
               </button>

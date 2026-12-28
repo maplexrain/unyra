@@ -1,86 +1,33 @@
 /**
- * role-work channel dispatcher.
+ * role-work channel dispatcher (message-shaped wakes).
  *
- * Difference from the old team registry: there is no 'delegate, queue, accept,
- * complete' here — only **channel messages** and 'start a turn when the target is
- * idle / inject at the boundary while running'. Starting a turn is always the host's
- * (useAgent) job; this module only handles ledger, queueing, and wake-up, fetching
- * the latest host closure via getter.
+ * All wake types share one gateway (see wake.ts): message-shaped inbound (user / group / agent /
+ * work) goes through `deliverInbound`, which persists the channel ledger entry first and then
+ * decides by target busy/idle whether to start a turn, inject at the next hop boundary, or (silent)
+ * only write into the context. Hidden instruction wakes (`wakeInstruction`) and notes
+ * (`appendWakeNote`) also live in wake.ts, including the wake-source metadata table.
  */
-import type { AgentProfileId } from '../../agent/agentProfile'
-import type { ChannelMessage, ChannelStamp, ConversationMessage } from '../../agent/types'
+import type { ChannelMessage, ChannelStamp } from '../../agent/types'
 import { channelTextOf } from './channels'
 import { splitChatText } from '../../lib/chatText'
+import {
+  getRoleWorkDispatcher,
+  setRoleWorkDispatcher,
+  hasRoleWorkDispatcher,
+  type RoleTurnRequest,
+  type RoleInjectedTurnRequest,
+  type RoleWorkDispatcher,
+  type WakeSource,
+} from './wake'
 
-export interface RoleTurnRequest {
-  conversationId: string
-  role: AgentProfileId
-  goalId?: string
-  /** Inbound body (plain text; the source stamp is added in the model history) */
-  text: string
-  stamp: ChannelStamp
-  /** Channel entry id (used for injection fragment and history mirror) */
-  envelopeId: string
-  hidden?: boolean
-  mark?: string
-  images?: ConversationMessage['images']
-  files?: ConversationMessage['files']
-  /** Delivery ledger brought by a work / role forward; lands in the mind message with the inbound message */
-  delivery?: ChannelMessage['delivery']
-}
-
-/** Direct injection into a role conversation (scheduled starts), bypassing chat channels entirely. */
-export interface RoleInjectedTurnRequest {
-  conversationId: string
-  /** Voice that should run the turn; derived from the conversation when omitted */
-  role?: AgentProfileId
-  text: string
-  /** Divider label shown for the hidden instruction (e.g. "定时启动") */
-  mark?: string
-  context?: string
-}
-
-export interface RoleWorkDispatcher {
-  isConversationRunning: (conversationId: string) => boolean
-  /** The target role's conversation under the current goal; null when none (not auto-created; left to the host) */
-  resolveRoleConversation: (role: AgentProfileId, goalId?: string | null) => string | null
-  /** Start a turn; the host runs runTurn per role */
-  startRoleTurn: (req: RoleTurnRequest) => void
-  /**
-   * Inject a hidden instruction straight into the role layer and start a turn — no channel envelope,
-   * no group feed entry. Returns false when the host cannot accept it (no API key / unknown conversation).
-   */
-  startInjectedRoleTurn?: (req: RoleInjectedTurnRequest) => boolean
-  /** Only append a channel entry, no turn (outbound message of chat.send) */
-  appendChannel: (conversationId: string, envelope: ChannelMessage) => void
-  /**
-   * Silent inbound: append the message only to the target conversation's context, no
-   * turn started, nothing queued.
-   * The channel entry is persisted first by deliverInbound; without an implementation
-   * it degrades to 'persist channel entry only' — a legacy host does not crash because
-   * of this, but the context cannot see it.
-   */
-  appendSilentInbound?: (req: RoleTurnRequest, envelope: ChannelMessage) => void
-}
-
-let dispatcherGetter: (() => RoleWorkDispatcher | null) | null = null
-
-export function setRoleWorkDispatcher(next: (() => RoleWorkDispatcher | null) | null): void {
-  dispatcherGetter = next
-}
-
-/** Whether the host has registered */
-export function hasRoleWorkDispatcher(): boolean {
-  return dispatcherGetter?.() != null
-}
-
-function dispatcherOf(): RoleWorkDispatcher | null {
-  return dispatcherGetter?.() ?? null
-}
-
-/** Direct accessor for runtime schedulers (scheduled starts inject straight into the role layer). */
-export function getRoleWorkDispatcher(): RoleWorkDispatcher | null {
-  return dispatcherOf()
+export {
+  getRoleWorkDispatcher,
+  setRoleWorkDispatcher,
+  hasRoleWorkDispatcher,
+  type RoleTurnRequest,
+  type RoleInjectedTurnRequest,
+  type RoleWorkDispatcher,
+  type WakeSource,
 }
 
 /** Channel messages waiting for boundary injection (key = role conversation) */
@@ -126,7 +73,7 @@ export function deliverInbound(
   envelope: ChannelMessage,
   opts?: { silent?: boolean },
 ): boolean {
-  const host = dispatcherOf()
+  const host = getRoleWorkDispatcher()
   if (!host) return false
   host.appendChannel(req.conversationId, envelope)
   // Two-layer body: the UI by default shows only the short line before the divider, but the model needs the detailed section, otherwise context is incomplete.
@@ -159,7 +106,7 @@ export function deliverInbound(
 
 /** Turn close: if there are still unconsumed channel messages and the conversation is idle, continue into the next turn (no message lost) */
 export function flushChannelInbox(conversationId: string): void {
-  const host = dispatcherOf()
+  const host = getRoleWorkDispatcher()
   if (!host || host.isConversationRunning(conversationId)) return
   // Write held silent reports into context first; they enter history only and do not change 'whether to start the next turn below'.
   const silent = silentPending.get(conversationId)

@@ -30,7 +30,6 @@ export const WORKFLOW_DISPATCH_ALIASES: Readonly<Record<string, string>> = {
   superlab: 'superdoc',
   'browser-use': 'research',
   'plot-fix': 'fix-render',
-  dispatch: 'dispatch',
 }
 
 export interface WorkflowDispatchClaim {

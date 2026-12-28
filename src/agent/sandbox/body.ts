@@ -336,13 +336,23 @@ function compileJsBody(raw: string): CompileBodyResult {
   /*
    * The most common long-payload break is not a missing wrapper: a template literal closes early
    * on an inner backtick, and the Markdown after it is parsed as code until the parser trips on a
-   * word such as `const`. Say it, because "Unexpected token 'const'" reads like a shape error and
-   * the model re-sends the whole 5k-character document.
+   * word such as `component`. Say it, because "Unexpected identifier 'component'" reads like a
+   * shape error and the model re-sends the whole 5k-character document.
+   *
+   * Parity alone is not enough: a document written inline carries whole fences (opening + closing),
+   * so the count is even and the old odd-number check stayed silent — a real run burned three
+   * attempts that way (32 / 20 / 6 backticks, all even, no hint). Detect fence-shaped lines first.
    */
   const backticks = (raw.match(/`/g) ?? []).length
-  const fenceHint =
-    syntaxLike && backticks % 2 === 1
-      ? '\nThere is an odd number of backticks in this body (' + backticks + '): a template literal was closed early by an unescaped inner backtick, so the Markdown after it was read as code. Escape inner backticks as \\` inside a normal template string, or keep the long Markdown in api.relay and compose it from there.'
+  const fenceLines = (raw.match(/^[ \t]*```/gm) ?? []).length
+  const fenceFix =
+    '\nThe failed call wrote nothing, so fix the fences in this body and submit it again — do not re-type the document.'
+  const fenceHint = syntaxLike && fenceLines > 0
+    ? '\nThis body has ' + fenceLines + ' line(s) starting with a Markdown ``` fence, which closes the template string: everything after it is read as code. Write each fence as its own line ${F} and declare `const F = String.fromCharCode(96, 96, 96)` at the top of the body (or build the text as an array of lines and join), instead of escaping backticks by hand.' +
+      fenceFix
+    : syntaxLike && backticks % 2 === 1
+      ? '\nThere is an odd number of backticks in this body (' + backticks + '): a template literal was closed early by an unescaped inner backtick, so the Markdown after it was read as code. Escape inner backticks as \\` inside a normal template string, or keep the long Markdown in api.relay and compose it from there.' +
+        fenceFix
       : ''
   return {
     ok: false,

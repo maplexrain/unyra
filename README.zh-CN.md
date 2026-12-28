@@ -8,7 +8,7 @@
   *把一个想弄懂的问题变成目标，用大纲拆成知识节点，让一支智能体团队持续写讲义、出练习、做课堂。*
 
   <p align="center">
-    <a href="https://github.com/maplexrain/unyra/releases"><img src="https://img.shields.io/badge/Release-v0.9.2-crimson?style=flat-square&logo=github" alt="Release"></a>
+    <a href="https://github.com/maplexrain/unyra/releases"><img src="https://img.shields.io/badge/Release-v0.9.4-crimson?style=flat-square&logo=github" alt="Release"></a>
     <a href="https://github.com/maplexrain/unyra/releases"><img src="https://img.shields.io/badge/Platform-Windows-blue?style=flat-square&logo=windows" alt="Platform"></a>
     <a href="https://www.electronjs.org/"><img src="https://img.shields.io/badge/Electron-45-47848F?style=flat-square&logo=electron&logoColor=white" alt="Electron"></a>
     <a href="https://react.dev/"><img src="https://img.shields.io/badge/React-19-61DAFB?style=flat-square&logo=react&logoColor=111" alt="React"></a>
@@ -24,7 +24,7 @@
 <br />
 
 <p align="center">
-  <img src="docs/assets/readme/team-chat.png" alt="Unyra 智能体团队：导师龟、助理龟、做题龟、设计龟围绕同一目标协作" width="1100">
+  <img src="docs/assets/readme/team-chat.png" alt="Unyra 智能体团队：导师龟、做题龟、设计龟围绕同一目标协作" width="1100">
 </p>
 
 <p align="center">
@@ -66,8 +66,7 @@
 
 | 角色 | 负责什么 |
 | --- | --- |
-| 导师龟 | 主讲与协调：学习目标、讲义、分诊需求，并承担联网调研、浏览器实操与函数图像修复 |
-| 助理龟 | 接需求、分派、盯进度、如实汇报，日程提醒也由它派 work 落地 |
+| 导师龟 | 主讲与协调：学习目标、讲义、分诊需求，并承担联网调研、浏览器实操、函数图像修复与日程提醒 |
 | 做题龟 | 出卷、阅卷与错题讲解，按掌握度和错误历史安排练习 |
 | 设计龟 | 视频课堂与超级文档（超级实验室），把知识做成可播放、可交互的课件 |
 

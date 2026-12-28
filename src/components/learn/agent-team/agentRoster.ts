@@ -5,7 +5,7 @@
  * 'how the left column renders'.
  */
 
-import { GraduationCap, NotebookPen, Palette, Route, type LucideIcon } from 'lucide-react'
+import { GraduationCap, NotebookPen, Palette, type LucideIcon } from 'lucide-react'
 import type { AgentTeamMode } from './conversationList'
 
 /** Latest activity for the roster subtitle: take the most recent by time among thinking / work / private chat messages */
@@ -46,7 +46,7 @@ export interface AgentRosterMeta {
   nameClass: string
 }
 
-/** Left column order: dispatcher (task entry) / mentor / four handler roles (display order, unrelated to the runtime roster order) */
+/** Left column order: mentor / handler roles (display order, unrelated to the runtime roster order) */
 export const AGENT_ROSTER_META: Record<AgentTeamMode, AgentRosterMeta> = {
   tutor: {
     blurb: 'Teaching & coordination · research & fixes',
@@ -54,14 +54,6 @@ export const AGENT_ROSTER_META: Record<AgentTeamMode, AgentRosterMeta> = {
     fallbackIcon: GraduationCap,
     avatarClass: 'bg-sky-500/15 text-sky-700 dark:text-sky-300 border-sky-500/25',
     ringClass: 'bg-sky-500/15 text-sky-600 dark:text-sky-300',
-    nameClass: 'text-ink-strong',
-  },
-  dispatcher: {
-    blurb: 'Takes requests · chat dispatch / work · delivery reports',
-    emptyHint: 'No conversation yet: tell me your request or trigger a workflow',
-    fallbackIcon: Route,
-    avatarClass: 'bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border-indigo-500/25',
-    ringClass: 'bg-indigo-500/15 text-indigo-600 dark:text-indigo-300',
     nameClass: 'text-ink-strong',
   },
   examiner: {
@@ -83,15 +75,14 @@ export const AGENT_ROSTER_META: Record<AgentTeamMode, AgentRosterMeta> = {
 }
 
 /**
- * Display order in the left column (mentor / dispatcher / three handler roles; free chat is
- * not in the team roster).
+ * Display order in the left column (mentor / examiner / designer; free chat is not in the team
+ * roster).
  *
  * 2026-12-04: research turtle and repair turtle merged into mentor (user instruction); the
- * roster keeps four active roles.
+ * roster keeps three active roles (2026-12-28: the dispatcher role was removed).
  */
 export const AGENT_ROSTER_ORDER: readonly AgentTeamMode[] = [
   'tutor',
-  'dispatcher',
   'examiner',
   'designer',
 ]

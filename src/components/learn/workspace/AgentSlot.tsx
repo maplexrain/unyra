@@ -49,7 +49,13 @@ import {
   unreadAgentRepliesAfter,
   useChatReadRevision,
 } from '../../agent/panel/messageReadIndex'
-import { setGroupName } from '../../../learn/groupChat'
+import { removeGroupMessage, setGroupName } from '../../../learn/groupChat'
+import {
+  getTipRequestMessages,
+  maybeRequestTipRequest,
+  removeTipRequestMessage,
+  subscribeTipRequests,
+} from '../../../learn/tipRequest'
 import { GROUP_DISPATCH_ASK_MS, useGroupChatBridge } from './useGroupChatBridge'
 import { groupAgentsOf, groupPreviewOf } from './groupAgentRoster'
 import { useGroupMentionOpen } from './useGroupMentionOpen'
@@ -455,6 +461,15 @@ export function AgentSlot({ deps }: { deps: AgentSlotDeps }) {
   })
   const groupMessagesForGoal = groupBridge.messages
   /**
+   * Ephemeral sponsorship request (learn/tipRequest): render-only, lives five minutes, never
+   * persisted and never enters any context. Appended after the goal's own messages.
+   */
+  const tipMessages = useSyncExternalStore(subscribeTipRequests, getTipRequestMessages, getTipRequestMessages)
+  const tipMessagesForGoal = useMemo(
+    () => (tutorGoalId ? tipMessages.filter((m) => m.goalId === tutorGoalId) : []),
+    [tipMessages, tutorGoalId],
+  )
+  /**
    * Agent settings opened from the group chat: append the render-only message to the group list so
    * it draws there (avatar + name + bubble), exactly like the direct-chat case. Never stored.
    */
@@ -480,8 +495,14 @@ export function AgentSlot({ deps }: { deps: AgentSlotDeps }) {
   const groupMessagesWithPages = useMemo(() => {
     if (!tutorGoalId) return groupMessagesWithSettings
     void groupPageStore
-    return pinLiveWebPages(groupMessagesWithSettings)
-  }, [groupMessagesWithSettings, tutorGoalId, groupPageStore])
+    return pinLiveWebPages([...groupMessagesWithSettings, ...tipMessagesForGoal])
+  }, [groupMessagesWithSettings, tutorGoalId, groupPageStore, tipMessagesForGoal])
+
+  // Daily sponsorship request: fires when the learner opens the group chat (rules live in learn/tipRequest)
+  useEffect(() => {
+    if (!tutorGoalId || !groupOpen || !tabActive) return
+    maybeRequestTipRequest(tutorGoalId, groupMessagesForGoal)
+  }, [tutorGoalId, groupOpen, tabActive, groupMessagesForGoal])
 
   /*
    * Open in the group channel scrolls the group list to the settings row (the host's "locate one
@@ -860,6 +881,13 @@ export function AgentSlot({ deps }: { deps: AgentSlotDeps }) {
                 agents={groupAgents}
                 groupName={groupBridge.groupName}
                 onRenameGroup={handleRenameGroup}
+                onDeleteMessage={(m) => {
+                  // Context is never touched: this only removes the row from the visible group feed
+                  if (m.tipRequest) removeTipRequestMessage(m.id)
+                  else if (m.agentSettings) setSettingsBubble(null)
+                  else removeGroupMessage(m.id)
+                  onToast?.(t('Message deleted. Agent context is unchanged.'))
+                }}
                 disabledReason={
                   tutorGoalId
                     ? undefined
@@ -878,6 +906,7 @@ export function AgentSlot({ deps }: { deps: AgentSlotDeps }) {
                 onAssignTriageFallback={groupBridge.assignTriageFallback}
                 onDismissTriageFallback={groupBridge.dismissTriageFallback}
                 dispatchAsk={groupBridge.dispatchAsk}
+                dispatchingIds={groupBridge.dispatchingIds}
                 onAssignDispatch={groupBridge.assignDispatch}
                 onDispatchAuto={groupBridge.letDispatchAuto}
                 dispatchWaitMs={GROUP_DISPATCH_ASK_MS}

@@ -105,7 +105,13 @@ export function useCanvasChannel({
         convId = conversation.id
       }
       // hint is the intent context from the initiator (e.g. which goal item on the structure canvas to land on); it rides into the model this round
-      agent.autoTeach({ goalId: targetNode.goalId, nodeId: targetNode.id, conversationId: convId }, false, hint)
+      agent.runWorkflow('teach-node', {
+        target: { goalId: targetNode.goalId, nodeId: targetNode.id, conversationId: convId },
+        viaGroup: true,
+        hint,
+        claimNodeId: targetNode.id,
+        params: { target: targetNode.id },
+      })
       onToast(t('Started generating lesson material for "{0}"', targetNode.title))
     },
     [hasKey, providerName, onToast, onOpenSettings, getLatest, set, agent],

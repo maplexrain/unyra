@@ -31,7 +31,6 @@ export const DEFAULT_PROMPT_FILE_SETTINGS: PromptFileSettings = {}
 
 const PROMPT_FILE_AGENTS: readonly AgentProfileId[] = [
   'tutor',
-  'dispatcher',
   'examiner',
   'designer',
 ]

@@ -1,7 +1,7 @@
 {
   "name": "unyra",
   "private": true,
-  "version": "0.9.3",
+  "version": "0.9.4",
   "description": "Unyra · Exploratory learning: a local-first AI learning desktop app",
   "author": "maplexrain",
   "type": "module",

@@ -156,8 +156,8 @@ describe('提示词文件装配', () => {
     expect(tutor.some((file) => file.id === 'agent:tutor:导师专属.md')).toBe(true)
     expect(buildPromptFileSystem('tutor', 'role', settings)).toContain('TUTOR-ONLY')
 
-    const dispatcher = listPromptFiles('dispatcher', 'role', settings)
-    expect(dispatcher.some((file) => file.id === 'agent:tutor:导师专属.md')).toBe(false)
+    const examiner = listPromptFiles('examiner', 'role', settings)
+    expect(examiner.some((file) => file.id === 'agent:tutor:导师专属.md')).toBe(false)
   })
 
   it('同一文件在不同层分别选择、分别启停', () => {

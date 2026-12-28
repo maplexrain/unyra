@@ -8,7 +8,13 @@
  * Conversation.works, no separate role session is opened.
  */
 import type { Conversation } from '../../agent/types'
-import { AGENT_VOICES, LEGACY_VOICE_ALIAS, type AgentProfileId, type AgentVoice } from '../../agent/agentProfile'
+import {
+  AGENT_VOICES,
+  LEGACY_VOICE_ALIAS,
+  isRetiredVoiceConversation,
+  type AgentProfileId,
+  type AgentVoice,
+} from '../../agent/agentProfile'
 import { getExternalAgents } from '../../agent/externalAgentStore'
 import type { LearnStore } from '../types'
 
@@ -53,7 +59,7 @@ export function roleConversationId(goalId: string, role: AgentProfileId): string
 /** An existing session for a role under a goal (newest update first) */
 export function roleConversationsOfGoal(store: LearnStore, goalId: string, role: AgentProfileId): Conversation[] {
   return store.conversations
-    .filter((c) => c.goalId === goalId && roleOfConversation(c) === role)
+    .filter((c) => c.goalId === goalId && !isRetiredVoiceConversation(c) && roleOfConversation(c) === role)
     .sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0) || (b.createdAt ?? 0) - (a.createdAt ?? 0))
 }
 

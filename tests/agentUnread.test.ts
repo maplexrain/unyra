@@ -100,36 +100,36 @@ describe('computeAgentUnread', () => {
   it('群聊显示名按 role id 的当前名字解析，不用旧消息里的历史名', () => {
     const summary = computeAgentUnread({
       conversations: [],
-      groupMessages: [groupMessage('g1', 10, '@用户 收到', { id: 'dispatcher', name: '经理龟' })],
+      groupMessages: [groupMessage('g1', 10, '@用户 收到', { id: 'examiner', name: '旧名字' })],
       markOf: () => null,
       nameOfConversation: () => '导师',
-      nameOfAgent: () => '助理龟',
+      nameOfAgent: () => '做题龟',
       userName: '用户',
       since: 1,
     })
-    expect(summary.entries[0]).toMatchObject({ name: '助理龟', count: 1 })
+    expect(summary.entries[0]).toMatchObject({ name: '做题龟', count: 1 })
   })
 
   it('未读条目带上当前 agent 的头像 id', () => {
     const summary = computeAgentUnread({
       conversations: [conversation([userMessage('a1', 10, 'out', '私聊回复')])],
-      groupMessages: [groupMessage('g1', 20, '@用户 群聊回复', { id: 'dispatcher', name: '经理龟' })],
+      groupMessages: [groupMessage('g1', 20, '@用户 群聊回复', { id: 'examiner', name: '旧名字' })],
       markOf: () => null,
       nameOfConversation: () => '导师龟',
-      nameOfAgent: () => '助理龟',
+      nameOfAgent: () => '做题龟',
       avatarOfConversation: () => 'turtle-tutor',
-      avatarOfAgent: () => 'turtle-dispatcher',
+      avatarOfAgent: () => 'turtle-examiner',
       userName: '用户',
       since: 1,
     })
     expect(summary.entries.find((entry) => entry.name === '导师龟')?.avatarId).toBe('turtle-tutor')
-    expect(summary.entries.find((entry) => entry.name === '助理龟')?.avatarId).toBe('turtle-dispatcher')
+    expect(summary.entries.find((entry) => entry.name === '做题龟')?.avatarId).toBe('turtle-examiner')
     expect(summary.entries.find((entry) => entry.name === '导师龟')?.target).toEqual({
       kind: 'conversation',
       goalId: 'g1',
       conversationId: 'cv:tutor:g1',
     })
-    expect(summary.entries.find((entry) => entry.name === '助理龟')?.target).toEqual({
+    expect(summary.entries.find((entry) => entry.name === '做题龟')?.target).toEqual({
       kind: 'group',
       goalId: 'g1',
       messageId: 'g1',
@@ -139,15 +139,15 @@ describe('computeAgentUnread', () => {
   it('启用时间之前的 backlog 不算未读，之后的新消息才算', () => {
     const summary = computeAgentUnread({
       conversations: [conversation([userMessage('a1', 10, 'out', '旧回复')])],
-      groupMessages: [groupMessage('g1', 20, '@用户 新回复', { id: 'dispatcher', name: '经理龟' })],
+      groupMessages: [groupMessage('g1', 20, '@用户 新回复', { id: 'examiner', name: '旧名字' })],
       markOf: () => null,
       nameOfConversation: () => '导师',
-      nameOfAgent: () => '助理龟',
+      nameOfAgent: () => '做题龟',
       userName: '用户',
       since: 15,
     })
     expect(summary.total).toBe(1)
-    expect(summary.entries[0]).toMatchObject({ name: '助理龟', count: 1, lastAt: 20 })
+    expect(summary.entries[0]).toMatchObject({ name: '做题龟', count: 1, lastAt: 20 })
   })
 
   it('给了 goalId 就只算这个目标：私聊与群消息都不许跨目标', () => {
@@ -162,7 +162,7 @@ describe('computeAgentUnread', () => {
       groupMessages: [groupMessage('g1', 20, '@用户 本目标群消息'), otherGroupMessage],
       markOf: () => null,
       nameOfConversation: () => '导师',
-      nameOfAgent: () => '助理龟',
+      nameOfAgent: () => '做题龟',
       userName: '用户',
       goalId: 'g1',
     })
@@ -176,7 +176,7 @@ describe('computeAgentUnread', () => {
       groupMessages: [otherGroupMessage],
       markOf: () => null,
       nameOfConversation: () => '导师',
-      nameOfAgent: () => '助理龟',
+      nameOfAgent: () => '做题龟',
       userName: '用户',
       goalId: 'g1',
     })

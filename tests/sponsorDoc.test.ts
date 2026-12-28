@@ -8,6 +8,8 @@ import {
   getInitialSponsorsMarkdown,
   isValidSponsorMarkdown,
   fetchLatestSponsorsMarkdown,
+  filterRecentSponsors,
+  isTimePlaceholderName,
   parseSponsorsMarkdown,
 } from '../src/lib/sponsorDoc'
 import * as nativeModule from '../src/lib/native'
@@ -134,5 +136,27 @@ describe('SponsorDoc 动态致谢名单与数据拉取', () => {
     expect(parsed[0]).toEqual({ name: 'Zhang San', channel: 'WeChat Appreciation', date: '2026-10-01' })
     expect(parsed[1]).toEqual({ name: 'Li Si', channel: 'Alipay', date: '2026-10-05' })
     expect(parsed[2]).toEqual({ name: 'Wang Wu', channel: 'WeChat Appreciation', date: '2026-11-01' })
+  })
+
+  it('filterRecentSponsors 仅保留最近 7 个自然日（含当天）内的赞助者', () => {
+    const items = [
+      { name: 'Dec 21', channel: 'WeChat', date: '2026-12-21' },
+      { name: 'Dec 22', channel: 'WeChat', date: '2026-12-22' },
+      { name: 'Dec 23', channel: 'WeChat', date: '2026-12-23' },
+      { name: 'Dec 28', channel: 'WeChat', date: '2026-12-28' },
+      { name: 'Dec 29', channel: 'WeChat', date: '2026-12-29' },
+      { name: 'No date', channel: 'WeChat', date: '' },
+    ]
+    const recent = filterRecentSponsors(items, new Date(2026, 11, 28, 12, 0, 0))
+    expect(recent.map((item) => item.name)).toEqual(['Dec 22', 'Dec 23', 'Dec 28'])
+  })
+
+  it('isTimePlaceholderName 识别时间格式的匿名占位名称', () => {
+    expect(isTimePlaceholderName('21:43:29')).toBe(true)
+    expect(isTimePlaceholderName('9:05')).toBe(true)
+    expect(isTimePlaceholderName('23:59:59')).toBe(true)
+    expect(isTimePlaceholderName('24:00:00')).toBe(false)
+    expect(isTimePlaceholderName('陈继华')).toBe(false)
+    expect(isTimePlaceholderName('小马 14:55')).toBe(false)
   })
 })

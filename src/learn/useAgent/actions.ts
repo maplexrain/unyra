@@ -1,13 +1,12 @@
 /**
- * useAgent's **action entry** (moved verbatim from useAgent.ts): the "start a turn" entry points
- * the UI can invoke — send (message to the current conversation), runWorkflow (trigger a
- * workflow), compactNow (manual compact), autoTeach (auto open lecture after node creation),
- * runHidden (hidden instruction), and resumeInterrupted (continue an interrupted turn), plus
- * filling the two closing refs for auto-compaction / workflow dequeue.
+ * useAgent's **action entry**: the "start a turn" entry points the UI can invoke —
+ * send (message to the current conversation), runWorkflow (trigger a workflow),
+ * compactNow (manual compact), and resumeInterrupted (continue an interrupted turn),
+ * plus filling the auto-compaction close-out ref.
  *
- * They all sit on runTurn (workflows and hidden instructions are also a runTurn, just hidden +
- * mark); closing points see the hook body and queue. Declaration order is guaranteed by the hook
- * body: these are called only after runTurn.
+ * They all sit on runTurn (workflows and maintenance instructions are also a runTurn,
+ * just hidden + mark). Declaration order is guaranteed by the hook body: these are called
+ * only after runTurn.
  */
 
 import { useCallback, useEffect, useState } from 'react'
@@ -18,10 +17,11 @@ import { loadAgentSettings } from '../../agent/settings'
 import { systemClaimNodeInStore } from '../v4/claims'
 import type { AgentRunTarget } from '../agent/sandboxOps'
 import type { PromptModule } from '../ai/promptModules'
-import { addConversation, conversationById, nodeById, resolveDisplayedConversation } from '../v4/view'
+import { conversationById, nodeById, resolveDisplayedConversation } from '../v4/view'
 import { getAllNodes } from '../v4/selectors'
-import { resolveRoleConversation, roleConversationId, roleOfConversation, ensureRoleConversation } from '../roleWork/roles'
 import { findWorkflow, renderWorkflowInstruction, workflowModules, workflowPrep } from '../workflows'
+import { resolveWorkflowTarget } from './workflowTrigger'
+import { roleOfConversation, ensureRoleConversation } from '../roleWork/roles'
 import { appendGroupMessage } from '../groupChat'
 import { groupPeer, inboundEnvelope, peerOf, userPeer } from '../roleWork/channels'
 import { resolveWorkflowDispatch } from '../roleWork/workflowDispatch'
@@ -41,12 +41,8 @@ export function useAgentActions(deps: {
   /** Whole "who is running" table (see slots): compactNow and resumeInterrupted block running conversations by it */
   running: Record<string, true>
   onNoticeRef: { current: ((message: string) => void) | undefined }
-  pendingWfRef: { current: Map<string, Array<{ id: string; params?: Record<string, string | number> }>> }
-  wfChainRef: { current: Map<string, number> }
   /** Trigger point for threshold-based auto-compaction (the ref itself is declared in the hook body; filled here only, see below) */
-  autoCompactRef: { current: ((ratio: number) => void) | null }
-  /** Dequeue point for wf.invoke (the ref itself is declared in the hook body; filled here only, see below) */
-  wfDrainRef: { current: ((target: AgentRunTarget) => boolean) | null }
+  autoCompactRef: { current: ((ratio: number, target?: AgentRunTarget) => void) | null }
   runTurn: (
     target: AgentRunTarget,
     text: string,
@@ -66,7 +62,7 @@ export function useAgentActions(deps: {
     compressionMode?: boolean,
   ) => Promise<void>
 }) {
-  const { getLatest, set, goalId, nodeId, conversationId, running, onNoticeRef, pendingWfRef, wfChainRef, autoCompactRef, wfDrainRef, runTurn } = deps
+  const { getLatest, set, goalId, nodeId, conversationId, running, onNoticeRef, autoCompactRef, runTurn } = deps
 
   /**
    * Send a user message to the current conversation.
@@ -151,11 +147,11 @@ export function useAgentActions(deps: {
    * role** message (hidden message, with name as divider bar), not touching the system prompt —
    * this is the line between "workflow" and "prompt"; the registry stores the same semantics.
    *
-   * target resolves **by node ownership** by default (same line as runHidden): the conversation
+   * target resolves **by node ownership** by default (see workflowTrigger.ts): the conversation
    * of the goal owning the node receives this instruction — after the agent panel was tabbed out,
    * "which mentor is in front" and "which mentor this belongs to" are two different things; the
    * current conversation is used directly only when the node belongs to its goal. Callers in the
-   * "node just created, state not switched over yet" case like autoTeach pass an explicit target.
+   * "node just created, state not switched over yet" case pass an explicit target.
    *
    * The pre-trigger bell rings **only when prep says so** (see workflowPrep); the main panel no
    * longer switches here — after the agent panel was tabbed out, "which mentor is in front" is
@@ -200,43 +196,12 @@ export function useAgentActions(deps: {
         claimNodeId?: string
       },
     ) => {
-      let target = opts?.target ?? null
-      if (!target) {
-        const s = getLatest()
-        const targetNodeId = opts?.nodeId ?? nodeId ?? s.activeNodeId ?? null
-        const targetNode = targetNodeId ? nodeById(s, targetNodeId) : null
-        const targetGoalId = targetNode?.goalId ?? goalId ?? s.activeGoalId ?? null
-        const nid =
-          (targetNode && targetNode.goalId === targetGoalId ? targetNode.id : null) ??
-          (nodeId && nodeById(s, nodeId)?.goalId === targetGoalId ? nodeId : null) ??
-          (s.goals.find((g) => g.id === targetGoalId)?.rootNodeId || getAllNodes(s).find((n) => n.goalId === targetGoalId)?.id || null)
-
-        if (targetGoalId && opts?.voice && opts.voice !== 'tutor') {
-          // A legacy caller specified a role: land on its conversation first as the base target; the external trigger will then be
-          // overridden by the workflow dispatcher to the Agent that actually claims this workflow.
-          // (if none, give a deterministic id; first-turn startup persists it, see learn/roleWork/roles)
-          target = {
-            goalId: targetGoalId,
-            nodeId: nid || null,
-            conversationId:
-              resolveRoleConversation(s, opts.voice, targetGoalId) ?? roleConversationId(targetGoalId, opts.voice),
-            voice: opts.voice,
-          }
-        } else if (targetGoalId) {
-          // An externally triggered workflow must prefer the currently displayed context (the mentor conversation being interacted with)
-          const convId =
-            (conversationId && conversationById(s, conversationId)?.goalId === targetGoalId
-              ? conversationId
-              : null) ?? resolveDisplayedConversation(s, targetGoalId)
-
-
-          if (convId) {
-            target = { goalId: targetGoalId, nodeId: nid || null, conversationId: convId }
-          }
-        }
-      }
-      if (!target) return
-      const baseTarget = target
+      const baseTarget = resolveWorkflowTarget({
+        store: getLatest(),
+        options: opts,
+        current: { goalId, nodeId, conversationId },
+      })
+      if (!baseTarget) return
       const found = findWorkflow(getLatest(), baseTarget.goalId, ref)
       if (!found) {
         onNoticeRef.current?.(t('No workflow named "{0}" (see the list in Super Tutor settings)', ref))
@@ -263,7 +228,7 @@ export function useAgentActions(deps: {
        * natural sentence quoting that name. No workflow-instruction block, no `extra` payload —
        * the agent reads what it needs with api.relay.get.
        *
-       * Internal continuation (wfDrain / manual compact) carries an explicit target, or belongs to
+       * Internal continuation (manual compact) carries an explicit target, or belongs to
        * the compact maintenance turn, and runs the private-chat closed loop; it must not stuff a
        * message into the group unprompted. Entries externally triggered but with a fixed target (auto
        * open lecture, error fix) use opts.viaGroup to request entering the group explicitly — never
@@ -281,7 +246,7 @@ export function useAgentActions(deps: {
         onNoticeRef.current?.(t('Workflow "{0}" is not registered or has no owner, so it cannot be dispatched.', found.name))
         return
       }
-      const groupVoice = dispatched?.agentId ?? opts?.voice ?? 'dispatcher'
+      const groupVoice: AgentVoice = dispatched?.agentId ?? opts?.voice ?? 'tutor'
       const viaGroup = external
       /*
        * System command (canvas "content generation" / concept child doc / outline…): claim the
@@ -471,122 +436,14 @@ export function useAgentActions(deps: {
     // onNoticeRef is a cross-render stable ref: listing it in deps does not change memoization behavior
   }, [conversationId, running, getLatest, runTurn, onNoticeRef])
 
-  // The **bodies** of the two refs below are in the hook body, declared before runTurnUnchecked (runTurn's finally
-  // reads them); here the latest closure is filled on every render (runWorkflow is in this file, later than runTurn,
-  // so the earlier closure cannot reach it — attaching to a ref refreshed per render is exactly for this).
+  // Body lives in the hook body, declared before runTurnUnchecked (runTurn's finally reads this ref);
+  // refreshed here on every render because runWorkflow is declared after runTurn.
   useEffect(() => {
     autoCompactRef.current = (ratio: number, target?: AgentRunTarget) => {
       onNoticeRef.current?.(t('Context is {0}% used; compacting the earlier conversation...', Math.round(ratio * 100)))
-      // target = the just-closed turn: the carrying-voice conversation compacts its own (target.voice follows the goal),
-      // no target given = the segment the mentor currently displays (legacy line)
       void runWorkflow('compact', target ? { target } : {})
     }
-    wfDrainRef.current = (target: AgentRunTarget) => {
-      const q = pendingWfRef.current.get(target.conversationId)
-      if (!q || !q.length) {
-        // The chain broke (no further handoff this turn): this conversation's trigger counter resets to zero, recount next time
-        wfChainRef.current.delete(target.conversationId)
-        return false
-      }
-      const next = q.shift() as { id: string; params?: Record<string, string | number> }
-      if (!q.length) pendingWfRef.current.delete(target.conversationId)
-      wfChainRef.current.set(target.conversationId, (wfChainRef.current.get(target.conversationId) ?? 0) + 1)
-      void runWorkflow(next.id, { params: next.params, target })
-      return true
-    }
   })
-
-/**
- * Hidden instruction after creating a new plain node / learning goal (the two **built-in
- * workflows** "open lecture" and "study outline").
- *
- * Nodes are now **created first, then handed to the Agent to tidy up**: the title first holds the
- * user's selected original word as placeholder; description and teaching document are both
- * written by the Agent. This is so a click gets immediate feedback — the old flow waited for a
- * "generate description" model request first, and only after the description came back did the
- * Agent start working; the user staring at an empty document waited several extra seconds with
- * nothing visible happening.
- *
- * The instruction text itself lives in learn/workflows (managed uniformly with other built-in
- * workflows; autoTeach is just the legacy entry for "trigger a workflow with an explicit target
- * once").
- */
-
-  /**
-   * Auto open lecture after node creation (hidden instruction, not shown to the user); goal nodes
-   * go the outline instruction.
-   * extra is extra context (e.g. the locating note in the AI outline), entering the model with
-   * this turn. attachments are the image and file attachments brought in when the goal or new
-   * node was created.
-   */
-  const autoTeach = useCallback(
-    (
-      target: AgentRunTarget,
-      _goal = false,
-      extra?: string,
-      attachments?: { images?: PendingImage[]; files?: PendingFile[] },
-    ) => {
-      runWorkflow('teach-node', {
-        target,
-        // Auto open lecture after node creation is an **external trigger**: first post a @turtle-dispatcher ticket in the group channel as the user,
-        // then enter the dispatcher's context via the hidden workflow instruction; do not borrow an explicit target to run private chat / write mind only.
-        viaGroup: true,
-        hint: extra,
-        ...(target.nodeId ? { claimNodeId: target.nodeId } : {}),
-        params: target.nodeId ? { target: target.nodeId } : {},
-        images: attachments?.images,
-        files: attachments?.files,
-      })
-    },
-    [runWorkflow],
-  )
-
-  /**
-   * Start a hidden instruction (auto grading after submission, one-click paper generation).
-   * nodeId may override: these instructions sometimes aim at the just-switched node,
-   * but in that frame store.activeNodeId has not updated yet.
-   *
-   * Ownership is **by node**, no longer borrowing the current conversation: after the agent panel
-   * was tabbed out, "which mentor is in front" and "which mentor this belongs to" are two things —
-   * when the submitted node belongs to goal B, even if the tab rests on A's mentor, grading must
-   * go into B's conversation. If the goal has no conversation, create one on the spot (addConversation
-   * does not switch the active state).
-   */
-  const runHidden = useCallback(
-    (text: string, on?: string, mark?: string) => {
-      const s = getLatest()
-      const target = on ?? nodeId
-      const node = target ? nodeById(s, target) : null
-      if (!node) return
-      // Use the current conversation directly when the node belongs to its goal; otherwise land in that goal's currently displayed context (create one if none)
-      const conv =
-        (conversationId && conversationById(s, conversationId)?.goalId === node.goalId
-          ? conversationId
-          : null) ??
-        resolveDisplayedConversation(s, node.goalId) ??
-        (() => {
-          const made = addConversation(s, node.goalId)
-          set(made.store)
-          return made.conversation.id
-        })()
-      void runTurn(
-        {
-          goalId: node.goalId,
-          nodeId: node.id,
-          conversationId: conv,
-          voice: roleOfConversation(conversationById(getLatest(), conv)) as AgentVoice,
-        },
-        text,
-        true,
-        undefined,
-        undefined,
-        undefined,
-        undefined,
-        mark,
-      )
-    },
-    [nodeId, conversationId, getLatest, set, runTurn],
-  )
 
   /**
    * Continue the turn "interrupted when the app exited" (the "Continue" button beside the
@@ -633,5 +490,5 @@ export function useAgentActions(deps: {
     [goalId, nodeId, conversationId, running, runTurn, onNoticeRef, getLatest],
   )
 
-  return { send, compactingConv, runWorkflow, compactNow, autoTeach, runHidden, resumeInterrupted }
+  return { send, compactingConv, runWorkflow, compactNow, resumeInterrupted }
 }

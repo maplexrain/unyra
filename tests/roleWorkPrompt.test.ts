@@ -221,7 +221,7 @@ describe('role / work 对外一体与汇报纪律', () => {
   })
 
   it('work 的联网策略按本轮工具面自适应，不硬编码任何提供商函数名', () => {
-    for (const role of ['tutor', 'designer', 'dispatcher'] as const) {
+    for (const role of ['tutor', 'examiner', 'designer'] as const) {
       const text = buildWorkSystem(role)
       expect(text).toContain('<web_search_policy>')
       expect(text).toContain('server-side retrieval tool')

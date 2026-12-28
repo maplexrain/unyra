@@ -35,11 +35,6 @@ const EMPTY_COPY: Record<string, { ready: string; body: string; suggestions?: st
     body: 'Ask questions about the current concept on the fly, work through derivations, or draft notes',
     suggestions: ['Explain this concept with plain examples', 'Help me outline the key points and save them to notes', 'Draft a quick quiz on the hard parts'],
   },
-  dispatcher: {
-    ready: 'Assistant is ready',
-    body: 'I only coordinate: tell me your request and I dispatch it to the right agent or work and track delivery; I do not handle the task myself.',
-    suggestions: ['Dispatch my request', 'Which work items are running?', 'Check the exam agent\'s progress'],
-  },
   examiner: {
     ready: 'Exam agent is ready',
     body: 'Handles exam authoring and grading (triggered by workflows or role dispatch), delivering papers and mistake explanations',

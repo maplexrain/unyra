@@ -28,7 +28,7 @@ Check the current work first: if this work also ran the reviewed task, follow th
 
 ### 1. Ask role to orchestrate materials
 
-Read `references/role-request.md`, replace its placeholders, send one `api.host.send({ kind: "discuss", text })`, end turn (no report yet). The host pauses forced wakes while waiting — do not re-ask or synthesize on early wakes.
+Read `references/role-request.md` whole. Fill its four header values (run dir, brief path, self dir, align dir) with this run's real paths, add one `Reviewed scope: <one line>` under the header, and send the file as one `api.host.send({ kind: "discuss", text })`; end turn (no report yet). The body carries no placeholders, so a partial paste is visible: if the text you are about to send still matches `\{\{`, the substitution is incomplete — fix it before sending, never send the raw template, and never send a second copy. The host pauses forced wakes while waiting — do not re-ask or synthesize on early wakes.
 
 ### 2. Collect self-reports and alignment files
 
@@ -45,6 +45,7 @@ Read every self-report and alignment fully; if folded, continue with `offset` (a
 - `feedback.info`: `{ kind: unnecessary|repeated|optimize|missing, info, where, count, evidence, cost, fix, accuracy }`.
 - `feedback.prompt`: `{ id, layer, location, rule, purpose, duplicateOf, load: { kind: fixed|per-read|on-demand, chars, tokens }, action: keep|merge|compress|move-on-demand|delete, saving, risk, evidence, verify }`.
 - `feedback.time`: `{ seq, stage, workId?, start, end, elapsed, basis: measured|turn-count|call-count|unknown, waitedOn, avoidable, evidence, fix, expectedSaving }`; count overlapping waits once; none → say so + audited stages.
+Stage boundaries do not have to be unknown: `api.work.status(id)` returns `recentExecutes` (last 50 execute blocks with `at` / `endedAt` / `durationMs` / `ok` / `title`) plus `lastDelivery` and the `delivery` ledger. Use them as the primary time receipt — a work that "looks like" one 143 s black box is usually 8 executes of 0.1–5 s separated by model thinking, and an `ok:false` execute with a few ms duration means the body never ran, so the gap to the next call is the retry cost. Report internal split as unknown only when these receipts are genuinely absent.
 Tool receipts strongest; work-only claims label "work self-report"; role-only "role self-report"; conflicts keep both and point to alignment.
 
 ### 4. Attribute, grade, analyze

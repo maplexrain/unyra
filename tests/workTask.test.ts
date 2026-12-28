@@ -245,7 +245,7 @@ describe('workflow 注册表', () => {
     expect(def.params.find((p) => p.name === 'dailyMinutes')).toMatchObject({ default: 30 })
     expect(def.todoList).toHaveLength(6)
     expect(def.todoList[0]).toContain('Single load')
-    expect(def.todoList[1]).toContain('assessment and research')
+    expect(def.todoList[1]).toContain('assessment, dedupe and research')
     expect(def.todoList[2]).toContain('Write the path in one pass')
     expect(def.todoList[3]).toContain('Attach cited source nodes under the path document')
     expect(def.todoList[4]).toContain('Lightweight verification and fixes')
@@ -377,7 +377,8 @@ describe('角色内置工作流', () => {
     expect(def.todoList[3]).toContain('Attach cited source nodes under this teaching document')
     expect(def.todoList.join('')).toContain('no chapter nodes')
     expect(def.todoList.join('')).toContain('data.teaching')
-    expect(def.todoList.join('')).toContain('check duplicates first')
+    expect(def.todoList.join('')).toContain('api.relayLocate + dedupe + research')
+    expect(def.todoList.join('')).toContain('BEFORE writing run api.node.search')
 
     const built = taskFromWorkflow(def, { topic: '导数' }, 'task-tutor')
     expect(built.ok).toBe(true)

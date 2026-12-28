@@ -27,38 +27,34 @@ import { t } from '../i18n'
 
 /**
  * Role id (built-in team roles; AgentTeamMode in the interface is still the historical name):
- * - tutor: main speaker and coordinator (teaching dialogue, structure planning, profile), and
- *   also owns web research / browser operation and function-image repair (2026-12-04 user
+ * - tutor: main speaker and coordinator (teaching dialogue, structure planning, profile, schedules),
+ *   and also owns web research / browser operation and function-image repair (2026-12-04 user
  *   instruction: the researcher and fixer functions merged into the tutor);
- * - dispatcher: coordinator — **dispatches only, does not execute**; takes requirements, assigns,
- *   tracks progress, reports; the schedule it dispatches lands through its work. External
- *   workflows are assigned by the workflow dispatcher, per the global registry claim relation,
- *   straight to the receiving agent;
  * - examiner: paper authoring, grading, and wrong-question explanations;
  * - designer: video classroom and super lab.
  *
  * Retired researcher and fixer are mapped to tutor by LEGACY_VOICE_ALIAS: legacy data's voice
  * segment, fixed prompt, and baseRole still carry these two words.
  */
-export type AgentProfileId = 'tutor' | 'dispatcher' | 'examiner' | 'designer'
+export type AgentProfileId = 'tutor' | 'examiner' | 'designer'
 
 /** Team roles attached to the goal */
 export type AgentVoice = AgentProfileId
 
-/** All roles attached to the goal (tutor first: legacy data with no voice field falls back to it; the dispatcher next — it is the task entry) */
-export const AGENT_VOICES: readonly AgentVoice[] = ['tutor', 'dispatcher', 'examiner', 'designer']
+/** All roles attached to the goal (tutor first: legacy data with no voice field falls back to it) */
+export const AGENT_VOICES: readonly AgentVoice[] = ['tutor', 'examiner', 'designer']
 
 /**
  * The full built-in team role list (after role-work, one role per conversation, may carry several
  * works as needed). Order serves runtime traversal only; UI order see
  * components/learn/agent-team/agentRoster.
  */
-export const AGENT_ROLE_IDS: readonly AgentProfileId[] = ['tutor', 'dispatcher', 'examiner', 'designer']
+export const AGENT_ROLE_IDS: readonly AgentProfileId[] = ['tutor', 'examiner', 'designer']
 
 /**
  * **Content-generation** marker: the voice that injects the **learner profile** (see
- * agent/userInfo) — content aimed at the learner only needs to fit this person; dispatch
- * voices get the profile as noise. The writing strategy has moved to each Agent's own
+ * agent/userInfo) — content aimed at the learner only needs to fit this person; a dispatch
+ * voice would get the profile as noise. The writing strategy has moved to each Agent's own
  * profile strategy, no longer decided by this marker.
  */
 export const CONTENT_VOICES: ReadonlySet<AgentVoice> = new Set(['tutor', 'examiner', 'designer'])
@@ -74,6 +70,23 @@ export const LEGACY_VOICE_ALIAS: Readonly<Record<string, AgentVoice>> = {
   grader: 'examiner',
   researcher: 'tutor',
   fixer: 'tutor',
+}
+
+/**
+ * **Retired role ids that have no successor**: the role was removed from the built-in team
+ * (2026-12-28: dispatcher / AssistantTurtle removed). Legacy conversations of these voices are
+ * dropped on load instead of falling back to tutor (which would let the tutor reuse them); legacy
+ * group messages keep their stored `from.name`. The ids stay reserved so external agents cannot
+ * claim them.
+ */
+export const RETIRED_AGENT_VOICES: ReadonlySet<string> = new Set(['dispatcher'])
+
+/** Whether a stored conversation belongs to a retired role that has no successor (dropped on load) */
+export function isRetiredVoiceConversation(conv: { voice?: string; id?: string } | null | undefined): boolean {
+  const voice = conv?.voice?.trim()
+  if (voice && RETIRED_AGENT_VOICES.has(voice)) return true
+  const seg = /^(?:cv|dv):([a-z]+):/.exec(conv?.id ?? '')?.[1]
+  return Boolean(seg && RETIRED_AGENT_VOICES.has(seg))
 }
 
 /** Entity-attached dedicated prompt: not a file, persisted with the profile, injected by layer. */
@@ -143,7 +156,6 @@ export interface AgentProfile {
  */
 export const AGENT_AVATARS: ReadonlyArray<{ id: string; label: string }> = [
   { id: 'turtle-tutor', label: 'TutorTurtle' },
-  { id: 'turtle-dispatcher', label: 'AssistantTurtle' },
   { id: 'turtle-examiner', label: 'QuizTurtle' },
   { id: 'turtle-designer', label: 'DesignTurtle' },
   { id: 'chat', label: 'Speech bubble' },
@@ -162,21 +174,18 @@ export const AGENT_AVATARS: ReadonlyArray<{ id: string; label: string }> = [
 /** Default display name (the default address for each built-in role) */
 export const DEFAULT_AGENT_NAME: Record<AgentProfileId, string> = {
   tutor: 'TutorTurtle',
-  dispatcher: 'AssistantTurtle',
   examiner: 'QuizTurtle',
   designer: 'DesignTurtle',
 }
 export const DEFAULT_AGENT_AVATAR: Record<AgentProfileId, string> = {
   tutor: 'turtle-tutor',
-  dispatcher: 'turtle-dispatcher',
   examiner: 'turtle-examiner',
   designer: 'turtle-designer',
 }
 
 /** Built-in agent bio (shared by the read-only settings page, roster subtitle, and api.agent.list) */
 export const DEFAULT_AGENT_BIO: Record<AgentProfileId, string> = {
-  tutor: 'Lead instructor and coordinator of the learning thread: carries the learning goal, teaches, triages requests, then dispatches to the right work; web research, browser operation, and function plot repair are yours too.',
-  dispatcher: 'AssistantTurtle: takes requests, dispatches, tracks progress, reports truthfully, and arranges schedule reminders for dispatched work; does not produce content. External workflows go directly to the claiming agent.',
+  tutor: 'Lead instructor and coordinator of the learning thread: carries the learning goal, teaches, triages requests, dispatches to the right work (including schedules), then explains the delivery; web research, browser operation, and function plot repair are yours too.',
   examiner: 'Exam writing, grading, and wrong-answer explanations: schedules practice by goal progress and targets weak points with repeated practice.',
   designer: 'Video classrooms and super documents (super labs): turns abstract knowledge into continuously playable, observable courseware and experiments.',
 }
@@ -201,7 +210,7 @@ export function bioOf(profile: AgentProfile | undefined, agentId: AgentProfileId
  *   and collecting answers structurally are not cut by duty; delivery goes to the role only, the
  *   work's delivery ledger goes back with `host.send({ delivery })`;
  * - Domain groups go only to the matching work (exam → paper authoring, classroom → design,
- *   browser → web research and page operation, schedule → coordinator, process → the work the
+ *   browser → web research and page operation, schedule → the tutor's work, process → the work the
  *   tutor dispatches) — duty split is capability-surface split;
  * - **web (search / fetch) and the top-level fetch are the fixed web-access surface for
  *   everyone**: each role's own work can look up materials and read originals directly;
@@ -223,18 +232,12 @@ export const WORK_DOMAIN_PLANES: Record<AgentVoice, AgentApiPlane> = {
   tutor: {
     groups: [
       'node', 'relay', 'userInfo', 'method',
-      'delivery', 'ui',
+      'delivery', 'ui', 'schedule',
       'files', 'process', 'work', 'chat', 'design', 'web',
       // 2026-12-04: the researcher's browser-operation surface merged into the tutor (web research goes through web, page operation through browser)
       'browser',
     ],
     // web / fetch is the fixed web-access surface for everyone
-    topLevel: CORE_TOP_LEVEL_WEB,
-  },
-  dispatcher: {
-    // The work dispatched by the coordinator: can look up the goal structure on the spot, schedule, run concrete execution; has no own communication channel
-    groups: ['relay', 'node', 'schedule', 'work', 'chat', 'web'],
-    // Must ask to clarify before dispatching; must chime to remind before delivery
     topLevel: CORE_TOP_LEVEL_WEB,
   },
   examiner: {
@@ -277,7 +280,6 @@ const ROLE_API_PLANE: AgentApiPlane = {
 
 export const AGENT_API_PLANES: Record<AgentVoice, AgentApiPlane> = {
   tutor: ROLE_API_PLANE,
-  dispatcher: ROLE_API_PLANE,
   examiner: ROLE_API_PLANE,
   designer: ROLE_API_PLANE,
 }
@@ -342,7 +344,6 @@ export function workPlaneOfRole(voice: AgentVoice): AgentApiPlane {
 
 export const WORK_API_PLANES: Record<AgentProfileId, AgentApiPlane> = {
   tutor: workPlaneOfRole('tutor'),
-  dispatcher: workPlaneOfRole('dispatcher'),
   examiner: workPlaneOfRole('examiner'),
   designer: workPlaneOfRole('designer'),
 }
@@ -427,15 +428,12 @@ export function variableWorkTopLevelOf(role: AgentProfileId): string[] {
  * dispatcher sends in by claim relation and doing it per procedure; no longer a trigger entry:
  * - Tutor: teaching main line (open lecture / structure planning / guided reading / gloss) +
  *   browser operation + image repair;
- * - Examiner: paper authoring and grading; designer: courseware and lab;
- * - The dispatcher has no execution surface (its work mainly goes through dispatching work), only
- *   compact.
+ * - Examiner: paper authoring and grading; designer: courseware and lab.
  * compact is held by everyone: auto-compaction is not per role, long sessions all need to hand
  * off.
  */
 export const AGENT_WORKFLOW_PLANES: Record<AgentVoice, readonly string[]> = {
   tutor: ['teach-node', 'outline', 'explain', 'browser-use', 'plot-fix', 'compact'],
-  dispatcher: ['compact'],
   examiner: ['exam', 'exam-grade', 'file-content', 'compact'],
   designer: ['classroom', 'superlab', 'file-content', 'compact'],
 }
@@ -459,9 +457,8 @@ export function agentWfGrant(settings: AgentSettings, voice: AgentVoice): AgentW
  * Compatibility note for the old workflow entry.
  *
  * Real external triggering now goes through `learn/roleWork/workflowDispatch`, assigned by the
- * global registry claim relation; the dispatcher only dispatches, does not execute, and is no
- * longer the workflow-round receiver. compact is the exception: compaction is a maintenance
- * operation on the current session, not through the dispatcher.
+ * global registry claim relation straight to the claiming Agent. compact is the exception:
+ * compaction is a maintenance operation on the current session, not a workflow dispatch.
  */
 function wfAllowOf(list: string[] | undefined): ReadonlySet<string> | null {
   if (!list) return null

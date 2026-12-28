@@ -600,9 +600,8 @@ export const FileCardRow = memo(function FileCardRow({
                 { ext: '.md', label: 'Markdown' },
                 { ext: '.txt', label: 'TXT' },
                 { ext: '.tex', label: 'TeX' },
-                // 'Word document', not 'Word': the bare 'Word' key already means the vocabulary
-                // knowledge kind (词), and one English key carries a single Chinese value.
-                { ext: '.docx', label: 'Word document' },
+                // Format names are not translated: the row already ends with the real extension.
+                { ext: '.docx', label: 'docx' },
               ].map((p) => (
                 <button
                   key={p.ext}
@@ -613,7 +612,9 @@ export const FileCardRow = memo(function FileCardRow({
                 >
                   <FileTypeIcon name={`x${p.ext}`} size={12} />
                   <span className="min-w-0 flex-1 truncate">{t(p.label)}</span>
-                  <span className="text-[10px] text-ink-faint">{p.ext}</span>
+                  {p.label.toLowerCase() === p.ext.slice(1) ? null : (
+                    <span className="text-[10px] text-ink-faint">{p.ext}</span>
+                  )}
                 </button>
               ))}
               <div className="my-1 border-t border-line/70" />

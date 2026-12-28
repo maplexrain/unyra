@@ -13,7 +13,7 @@
  * - turnClose.ts    turn close-out (persist, clear slots, workflow dequeue, compact apply)
  * - freeTurn.ts     one free-chat turn
  * - queue.ts        waiting queue (enqueue / withdraw / send now / close-out dispatch)
- * - actions.ts      action entries (send / runWorkflow / compactNow / autoTeach / runHidden / resumeInterrupted)
+ * - actions.ts      action entries (send / runWorkflow / compactNow / resumeInterrupted)
  */
 
 import { useCallback, useEffect, useMemo, useRef } from 'react'
@@ -126,8 +126,6 @@ export function useAgent(opts: {
     setRunning,
     abortMapRef,
     turnChainRef,
-    pendingWfRef,
-    wfChainRef,
     pendingAsk,
     setPendingAsk,
     askWaitersRef,
@@ -165,15 +163,6 @@ export function useAgent(opts: {
    * self-triggering. (Body declared before runTurnUnchecked; filled each useAgent/actions render.)
    */
   const autoCompactRef = useRef<((ratio: number, target?: AgentRunTarget) => void) | null>(null)
-  /**
-   * Dequeue entry for wf.invoke: on turn close, start the handoff work (pendingWfRef, runTurn's
-   * finally). Same reason as autoCompactRef — runWorkflow is declared after runTurn; the earlier
-   * closure either tracks a new dep (rebuilding runTurn) or lives on this ref refreshed each render.
-   *
-   * Return value = "a workflow really scheduled this turn": the caller skips incidental
-   * auto-compact (see finally).
-   */
-  const wfDrainRef = useRef<((target: AgentRunTarget) => boolean) | null>(null)
 
   useEffect(() => {
     onNeedKeyRef.current = onNeedKey
@@ -380,8 +369,6 @@ export function useAgent(opts: {
         afterNodeEdit: afterNodeEditRef.current,
         uiRef,
         browserFnRef,
-        wfChainRef,
-        pendingWfRef,
         askWaitersRef,
         askExpandedRef,
         setPendingAsk,
@@ -543,7 +530,7 @@ export function useAgent(opts: {
           const reply = trailingTextOf(parts)
           if (reply && !rig.sentUserTexts.includes(reply)) rig.appendAutoReply(reply)
         }
-        // Close-out persistence, clearing slots, wf.invoke exit, and compact apply live entirely in settleTurn
+        // Close-out persistence, clearing slots, and compact apply live entirely in settleTurn
         settleTurn({
           convKey,
           target,
@@ -562,7 +549,6 @@ export function useAgent(opts: {
           setTps,
           setLiveUsage,
           setPendingAsk,
-          wfDrainRef,
           autoCompactRef,
           onNoticeRef,
         })
@@ -571,7 +557,7 @@ export function useAgent(opts: {
       }
     },
     // Everything added below is a cross-render stable ref / setState: listing in deps does not change memoization (same as before the split)
-    [examDeps, getLatest, getOrCreateWorkManager, nameConversation, persist, set, setStreaming, setRunning, setTps, setLiveUsage, setPendingAsk, abortMapRef, askWaitersRef, pendingWfRef, wfChainRef],
+    [examDeps, getLatest, getOrCreateWorkManager, nameConversation, persist, set, setStreaming, setRunning, setTps, setLiveUsage, setPendingAsk, abortMapRef, askWaitersRef],
   )
 
   /**
@@ -650,9 +636,9 @@ export function useAgent(opts: {
     [runTurnUnchecked, turnChainRef],
   )
 
-  // Action entries (send / runWorkflow / compactNow / autoTeach / runHidden / resumeInterrupted,
-  // plus filling the two close-out refs auto-compact / workflow dequeue) live entirely in useAgent/actions
-  const { send, compactingConv, runWorkflow, compactNow, autoTeach, runHidden, resumeInterrupted } = useAgentActions({
+  // Action entries (send / runWorkflow / compactNow / resumeInterrupted,
+  // plus filling the close-out ref auto-compact) live entirely in useAgent/actions
+  const { send, compactingConv, runWorkflow, compactNow, resumeInterrupted } = useAgentActions({
     getLatest,
     set,
     goalId,
@@ -660,10 +646,7 @@ export function useAgent(opts: {
     conversationId,
     running,
     onNoticeRef,
-    pendingWfRef,
-    wfChainRef,
     autoCompactRef,
-    wfDrainRef,
     runTurn,
   })
 
@@ -771,10 +754,16 @@ export function useAgent(opts: {
           req.text,
           true,
           req.context,
+          req.quote,
+          req.images,
+          req.files,
+          req.mark,
+          req.isCompactTurn ?? false,
+          req.modules,
+          req.wfParams,
+          req.channel,
           undefined,
-          undefined,
-          undefined,
-          req.mark ?? 'Scheduled start',
+          req.compressionMode ?? false,
         )
         return true
       },
@@ -871,8 +860,6 @@ export function useAgent(opts: {
     dropQueuedMessage,
     sendQueuedNow,
     send,
-    autoTeach,
-    runHidden,
     /** Resume an interrupted turn (the "continue" button beside the interruption note in the message list), see the note above */
     resumeInterrupted,
     /** Trigger a workflow (built-in or registered): the instruction enters context as a user message, see the note above */

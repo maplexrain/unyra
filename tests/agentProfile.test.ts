@@ -3,7 +3,7 @@ import { describe, expect, it, beforeEach } from 'vitest'
 import { normalizeAgentSettings, loadAgentSettings, type AgentSettings } from '../src/agent/settings'
 import { buildTeacherSystem } from '../src/learn/ai/teacherSystem'
 import { buildWorkSystem } from '../src/learn/ai/workSystem'
-import { buildDispatcherSystem, buildExaminerSystem, buildDesignerSystem } from '../src/learn/ai/agentTeamSystem'
+import { buildExaminerSystem, buildDesignerSystem } from '../src/learn/ai/agentTeamSystem'
 import { SHARED_AGENT_PREFIX } from '../src/learn/ai/agentSharedPrefix'
 import {
   type AgentVoice,
@@ -21,6 +21,7 @@ import {
   AGENT_VOICES,
   AGENT_WORKFLOW_PLANES,
   DEFAULT_AGENT_AVATAR,
+  isRetiredVoiceConversation,
   type AgentProfileId,
 } from '../src/agent/agentProfile'
 import { hydrateUserSettings } from '../src/lib/userSettings'
@@ -268,12 +269,12 @@ describe('agentWfGrant（工作流授权面：内置规程面按分工固定 + �
     }
   })
 
-  it('AGENT_WORKFLOW_PLANES 是各 role 的承接规程面，调度员只有 compact', () => {
-    // Procedure planes stay with each voice (per the dispatcher's assignment they follow their own procedure); the dispatcher only has compact
+  it('AGENT_WORKFLOW_PLANES 是各 role 的承接规程面', () => {
+    // Procedure planes stay with each voice (per the role's assignment they follow their own procedure)
     expect(AGENT_WORKFLOW_PLANES.examiner).toContain('exam')
     expect(AGENT_WORKFLOW_PLANES.examiner).toContain('exam-grade')
     expect(AGENT_WORKFLOW_PLANES.designer).toContain('superlab')
-    expect(AGENT_WORKFLOW_PLANES.dispatcher).toEqual(['compact'])
+    expect(Object.keys(AGENT_WORKFLOW_PLANES).sort()).toEqual([...AGENT_VOICES].sort())
     // compact is built in for everyone (auto-compaction is voice-agnostic)
     for (const voice of AGENT_VOICES) {
       expect(AGENT_WORKFLOW_PLANES[voice]).toContain('compact')
@@ -282,26 +283,41 @@ describe('agentWfGrant（工作流授权面：内置规程面按分工固定 + �
 })
 
 describe('profiles 声部 id 契约', () => {
-  it('内置 role id 与默认头像齐全', () => {
-    const ids: AgentProfileId[] = ['tutor', 'dispatcher', 'examiner', 'designer']
+  it('内置 role id 与默认头像齐全（助理龟已退役）', () => {
+    const ids: AgentProfileId[] = ['tutor', 'examiner', 'designer']
     for (const id of ids) {
       expect(DEFAULT_AGENT_AVATAR[id]).toBeTruthy()
     }
     expect(AGENT_ROLE_IDS).toEqual(ids)
-    // All voices can talk directly; content-generation tags are limited to voices that receive writing strategy and profile injection
-    for (const id of ['tutor', 'examiner', 'designer'] as AgentVoice[]) {
+    // All built-in voices can talk directly and receive writing strategy / profile injection
+    for (const id of ids as AgentVoice[]) {
       expect(CONTENT_VOICES.has(id)).toBe(true)
     }
-    for (const id of ['dispatcher'] as AgentVoice[]) {
-      expect(CONTENT_VOICES.has(id)).toBe(false)
-    }
-    // Same for every role: the fixed chat + dispatch surface, plus see / compact / fixed web access
-    const dispatcher = agentRuntimeApiAllow('dispatcher')
-    expect(dispatcher).toEqual(['node', 'memory', 'relay', 'web', 'work', 'chat', 'agent', 'delivery', 'setting', 'agentSchedule', 'see', 'compact', 'fetch'])
-    expect(dispatcher).toContain('node')
-    expect(dispatcher).toContain('web')
-    expect(dispatcher).toContain('delivery')
-    expect(dispatcher).not.toContain('ask')
+    expect(CONTENT_VOICES.size).toBe(ids.length)
+    // The retired dispatcher voice is gone from the built-in roster
+    expect(AGENT_VOICES).not.toContain('dispatcher')
+    // Same fixed chat + dispatch surface for every role, plus see / compact / fixed web access
+    const tutor = agentRuntimeApiAllow('tutor')
+    expect(tutor).toEqual(['node', 'memory', 'relay', 'web', 'work', 'chat', 'agent', 'delivery', 'setting', 'agentSchedule', 'see', 'compact', 'fetch'])
+    expect(tutor).toContain('node')
+    expect(tutor).toContain('web')
+    expect(tutor).toContain('delivery')
+    expect(tutor).not.toContain('ask')
+  })
+
+  it('schedule 能力并入导师 work 面', () => {
+    expect(workRuntimeApiAllow('tutor')).toContain('schedule')
+    expect(workRuntimeApiAllow('examiner')).not.toContain('schedule')
+    expect(workRuntimeApiAllow('designer')).not.toContain('schedule')
+  })
+
+  it('退役声部的历史会话可被识别（加载时丢弃）', () => {
+    expect(isRetiredVoiceConversation({ voice: 'dispatcher' })).toBe(true)
+    expect(isRetiredVoiceConversation({ id: 'cv:dispatcher:goal-1' })).toBe(true)
+    expect(isRetiredVoiceConversation({ id: 'dv:dispatcher:goal-1' })).toBe(true)
+    expect(isRetiredVoiceConversation({ voice: 'tutor', id: 'cv:tutor:goal-1' })).toBe(false)
+    expect(isRetiredVoiceConversation({ id: 'uuid-1' })).toBe(false)
+    expect(isRetiredVoiceConversation(null)).toBe(false)
   })
 })
 
@@ -322,25 +338,10 @@ describe('系统提示词：role 只说话与调度，work 才带领域规程', 
     expect(text).not.toContain('【生成课堂】课堂课件生成（classroom）')
   })
 
-  it('助理龟 role 提示词：只写自己的调度身份，名册现查不枚举', () => {
-    const text = buildDispatcherSystem()
-    expect(text).toContain('AssistantTurtle (dispatcher)')
-    expect(text).toContain('api.schedule')
-    expect(text).toContain('api.agent.list()')
-    expect(text).not.toContain('路由表')
-    expect(text).not.toContain('tutor（导师龟）')
-    expect(text).not.toContain('examiner（做题龟）')
-    expect(text).not.toContain('designer（设计龟）')
-    expect(text).not.toContain('researcher（调研龟）')
-    expect(text).toContain('api.chat.send')
-    expect(text).toContain('api.work.create')
-    expect(text).toContain('api.work.status')
-    expect(text).not.toContain('team.delegate')
-    expect(text).toContain('Your division of labor')
-    expect(text).not.toContain('【出卷】试卷命题（exam）')
-    expect(text).not.toContain('【生成课堂】课堂课件生成（classroom）')
-    expect(text).not.toContain('#### api.exam')
-    expect(text).not.toContain('#### api.classroom')
+  it('助理龟已从内置团队移除：不再产出其角色提示词，schedule 并入导师 work', () => {
+    expect(buildExaminerSystem()).not.toContain('AssistantTurtle')
+    expect(buildDesignerSystem()).not.toContain('AssistantTurtle')
+    expect(buildWorkSystem('tutor')).toContain('#### api.schedule')
   })
 
   it('承接 role 提示词：只保留人格与分工，领域能力在 work', () => {

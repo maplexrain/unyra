@@ -13,9 +13,9 @@ describe('群聊成员自动注册', () => {
       voiceStats: { coach: { running: true, hasAsk: false } },
     })
 
-    // The research and maintenance turtles merged into the tutor: the roster holds 4 built-in agents plus 1 external one
-    expect(roster.slice(0, 4).map((a) => a.id)).toEqual(['tutor', 'dispatcher', 'examiner', 'designer'])
-    expect(roster).toHaveLength(5)
+    // The research and maintenance turtles merged into the tutor and the dispatcher role was removed: 3 built-in agents plus 1 external one
+    expect(roster.slice(0, 3).map((a) => a.id)).toEqual(['tutor', 'examiner', 'designer'])
+    expect(roster).toHaveLength(4)
 
     expect(roster[0]).toMatchObject({ id: 'tutor', name: '我的导师' })
     const coach = roster.find((a) => (a.id as string) === 'coach')!

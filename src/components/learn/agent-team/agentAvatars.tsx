@@ -20,7 +20,6 @@ import {
   Wrench,
   type LucideIcon,
 } from 'lucide-react'
-import turtleDispatcher from '../../../assets/agents/turtle-dispatcher.webp'
 import turtleTutor from '../../../assets/agents/turtle-tutor.webp'
 import turtleExaminer from '../../../assets/agents/turtle-examiner.webp'
 import turtleDesigner from '../../../assets/agents/turtle-designer.webp'
@@ -41,7 +40,6 @@ export const AGENT_AVATAR_ICONS: Record<string, LucideIcon> = {
 
 /** Turtle avatars (image assets): id → bundled image URL (Vite import, covered by CSP img-src 'self') */
 export const AGENT_AVATAR_IMAGES: Record<string, string> = {
-  'turtle-dispatcher': turtleDispatcher,
   'turtle-tutor': turtleTutor,
   'turtle-examiner': turtleExaminer,
   'turtle-designer': turtleDesigner,

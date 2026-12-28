@@ -17,7 +17,7 @@ import { ROLE_TOOL_CAPABILITIES_GUIDE } from '../src/learn/ai/apiPromptSections'
 import { apiDocOf } from '../src/agent/sandbox/apiRegistry'
 import { WORK_BASE_GUIDE } from '../src/learn/ai/workBase'
 
-const VOICES = ['tutor', 'dispatcher', 'examiner', 'designer'] as const
+const VOICES = ['tutor', 'examiner', 'designer'] as const
 
 describe('提示词语义分区', () => {
   for (const voice of VOICES) {

@@ -9,13 +9,12 @@
  * changes in one place, this one must follow, otherwise the admin surface and runtime surface
  * fork (the same host.send gives different replies at the two entries).
  */
-import type { AgentProfileId } from '../../agent/agentProfile'
-import type { ChannelPeer, ConversationMessage, WorkSession } from '../../agent/types'
+import type { ConversationMessage, WorkSession } from '../../agent/types'
 import type { HostCallResult, HostSandboxApi, HostSendInput } from '../../agent/roleWork/types'
 import { deliveryDiff, emptyDelivery, hasDelivery, mergeDelivery, renderDeliveryManifest, type DeliveryRecord } from '../../agent/delivery'
 import { validateDeliverySubmission } from '../../agent/deliverySchema'
-import { inboundEnvelope, kindMarkOf, peerOf } from '../roleWork/channels'
-import { deliverInbound } from '../roleWork/dispatch'
+import { inboundEnvelope, kindMarkOf } from '../roleWork/channels'
+import { deliverWorkInbound } from '../roleWork/workDelivery'
 
 export interface HostOpsDeps {
   work: WorkSession
@@ -65,41 +64,16 @@ export function createHostOps(deps: HostOpsDeps): HostSandboxApi {
       }
       const shown = diff && hasDelivery(diff) ? diff : deduped
       const body = shown ? text + '\n\n' + renderDeliveryManifest(shown) : text
-      const from: ChannelPeer = peerOf('work', deps.work.id, deps.work.name)
-      const to: ChannelPeer = peerOf('agent', deps.work.roleId as AgentProfileId, deps.roleName)
-      const origin = deps.work.origin
-      const envelope = inboundEnvelope({
-        channel: 'work',
-        from,
-        to,
+      deliverWorkInbound({
+        work: deps.work,
+        roleName: deps.roleName,
         text: body,
         ...(shown ? { delivery: shown } : {}),
         ...(kind !== 'delivery' ? { workKind: kind } : {}),
         ...(input.internalNotes?.trim() ? { internalNotes: input.internalNotes.trim() } : {}),
-        ...(origin ? { originContext: origin } : {}),
+        ...(deps.work.origin ? { originContext: deps.work.origin } : {}),
+        ...(messageId ? { mark: kindMarkOf(kind === 'delivery' ? undefined : kind) } : {}),
       })
-      deliverInbound(
-        {
-          conversationId: deps.work.roleConversationId,
-          role: deps.work.roleId,
-          text: body,
-          stamp: {
-            channel: 'work',
-            from,
-            to,
-            ts: envelope.ts,
-            envelopeId: envelope.id,
-            ...(shown ? { delivery: shown } : {}),
-            ...(origin ? { originContext: origin } : {}),
-            ...(kind !== 'delivery' ? { workKind: kind } : {}),
-            ...(origin?.replyMode === 'internal_assist' ? { replyMode: 'internal_assist' as const } : {}),
-          },
-          envelopeId: envelope.id,
-          ...(shown ? { delivery: shown } : {}),
-          ...(messageId ? { mark: kindMarkOf(kind === 'delivery' ? undefined : kind) } : {}),
-        },
-        envelope,
-      )
       return {
         ok: true,
         delivered: kind === 'delivery',

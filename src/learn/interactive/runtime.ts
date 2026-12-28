@@ -13,8 +13,7 @@
 import type { ChannelInteractive } from '../../agent/types'
 import type { AgentProfileId } from '../../agent/agentProfile'
 import type { ChannelMessage } from '../../agent/types'
-import { getRoleWorkDispatcher } from '../roleWork/dispatch'
-import { groupPeer, peerOf, userPeer } from '../roleWork/channels'
+import { appendWakeNote, wakeInstruction } from '../roleWork/wake'
 import { liveLearnStore, updateLiveLearnStore } from '../store/live'
 import { patchGroupMessage } from '../groupChat'
 
@@ -109,19 +108,6 @@ function plainJson(value: unknown, max: number): JsonResult {
   }
 }
 
-function noteEnvelope(role: AgentProfileId, text: string, channel: 'user' | 'group'): ChannelMessage {
-  const group = channel === 'group'
-  return {
-    id: crypto.randomUUID(),
-    kind: group ? 'group' : 'user',
-    direction: 'in',
-    from: userPeer(),
-    to: group ? groupPeer() : peerOf('agent', role, 'agent'),
-    text,
-    ts: Date.now(),
-  }
-}
-
 function injectNote(
   conversationId: string,
   role: AgentProfileId,
@@ -129,22 +115,14 @@ function injectNote(
   goalId?: string,
   channel: 'user' | 'group' = 'user',
 ): void {
-  const dispatcher = getRoleWorkDispatcher()
-  if (!dispatcher?.appendSilentInbound) return
-  const envelope = noteEnvelope(role, text, channel)
-  dispatcher.appendSilentInbound(
-    {
-      conversationId,
-      role,
-      text,
-      envelopeId: envelope.id,
-      stamp: { channel, ts: Date.now(), from: envelope.from, to: envelope.to, envelopeId: envelope.id },
-      hidden: true,
-      mark: 'Interactive',
-      ...(goalId ? { goalId } : {}),
-    },
-    envelope,
-  )
+  appendWakeNote({
+    conversationId,
+    role,
+    text,
+    ...(goalId ? { goalId } : {}),
+    channel,
+    source: 'interactive',
+  })
 }
 
 function wakeRole(
@@ -154,24 +132,17 @@ function wakeRole(
   goalId?: string,
   channel: 'user' | 'group' = 'user',
 ): void {
-  const dispatcher = getRoleWorkDispatcher()
-  if (!dispatcher) return
-  /*
-   * Running: only write into context. The role is mid-stream, and starting a second turn here
-   * would interleave two answers. The note is visible on its next hop.
-   */
-  if (dispatcher.isConversationRunning(conversationId)) {
-    injectNote(conversationId, role, text, goalId, channel)
-    return
-  }
-  const started = dispatcher.startInjectedRoleTurn?.({
+  wakeInstruction({
     conversationId,
     role,
     text,
-    mark: 'Interactive',
+    source: 'interactive',
+    ifRunning: 'note',
+    fallbackNote: true,
+    noteChannel: channel,
+    ...(goalId ? { goalId } : {}),
     ...(channel === 'group' ? { context: 'The interaction happened in the group chat; reply in the group.' } : {}),
   })
-  if (!started) injectNote(conversationId, role, text, goalId, channel)
 }
 
 function entryFor(subject: string | ChannelMessage): Entry | undefined {

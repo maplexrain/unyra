@@ -18,7 +18,7 @@ import { migrateTutorStrategies, normalizeAgentStrategies, refreshBuiltinStrateg
  */
 
 import { REASONING_EFFORTS, type ReasoningEffort } from '../ai/types'
-import { AGENT_VOICES, LEGACY_VOICE_ALIAS, type AgentProfile } from './agentProfile'
+import { AGENT_VOICES, LEGACY_VOICE_ALIAS, RETIRED_AGENT_VOICES, type AgentProfile } from './agentProfile'
 import { DEFAULT_PROMPT_FILE_SETTINGS, normalizePromptFileSettings, type PromptFileSettings } from './promptFiles'
 import { normalizeWorkflowDefinitions } from './workflow/types'
 
@@ -92,6 +92,8 @@ export function normalizeAgentSettings(raw: unknown): AgentSettings {
   if (src.profiles && typeof src.profiles === 'object') {
     for (const [id, value] of Object.entries(src.profiles)) {
       if (!id.trim() || /[\\/]/.test(id) || id.startsWith('.')) continue
+      // Retired built-in roles (dispatcher) have no successor: their stored overrides are dropped
+      if (RETIRED_AGENT_VOICES.has(id)) continue
       if (!value || typeof value !== 'object') continue
       const rec = value as Partial<AgentProfile>
       const next: AgentProfile = {}

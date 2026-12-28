@@ -82,6 +82,8 @@ const MAX_AGENT_DUTY_CHARS = 80
 const MAX_SUMMARY_LINE_CHARS = 4000
 /** Retry count after classification failure (besides the first call, up to 3 more). */
 export const GROUP_TRIAGE_RETRY_LIMIT = 3
+/** Overall cap for one classifier request; a stalled gateway call must fail fast instead of blocking dispatch for minutes. */
+export const GROUP_TRIAGE_ATTEMPT_TIMEOUT_MS = 10_000
 /** Trigger summary compression once the dispatcher context exceeds this many tokens. */
 export const GROUP_TRIAGE_CONTEXT_LIMIT = 100_000
 /** Newest history kept verbatim after compression. */
@@ -171,10 +173,10 @@ export function buildGroupTriageSystemPrompt(agents: GroupTriageAgent[]): string
     '- agentId must be one of the member ids listed above; never fabricate.',
     '- `reply` is required: exactly one natural sentence in the user\'s language that names the chosen agent and the concrete reason, e.g. "Choose Tutor: this message asks about the limits concept; the tutor handles the lecture and Q&A." It is shown to the user in the delegation panel; do not output a second sentence or Markdown.',
     '- Match by duties: read the member duty descriptions first, then the group chat history below; custom agents also participate by their own duties — do not force built-in role names only.',
-    '- Teaching / Q&A / outlines / web research / browser operations / function-plot fixes → tutor; multi-role collaboration and task dispatch → dispatcher; exam creation / grading → examiner; classroom / experiments → designer.',
+    '- Teaching / Q&A / outlines / web research / browser operations / function-plot fixes / general non-teaching requests (account, avatar, files, sending attachments, schedules) → tutor; exam creation / grading → examiner; classroom / experiments → designer.',
     '- Use the earlier group chat to judge the current context: if inside a task thread, prefer the owner of that task; resolve pronouns and follow-ups against that history.',
     '- If the user is just chatting, asking identity, or has no clear task, pick the member best suited to catch the message — do not force a domain task just to look reasonable.',
-    '- When unsure, pick tutor (the teaching mainline coordinator), not dispatcher by default.',
+    '- When unsure, pick tutor (the teaching mainline coordinator).',
   ].join('\n')
 }
 
@@ -516,19 +518,40 @@ async function runGroupTriageWithModel(input: GroupTriageInput): Promise<GroupTr
   const prepared = await prepareGroupTriageMessages(input)
   /** The dispatcher's own request usage; the notice under the routed message shows its cache rate */
   let requested: { cacheRead: number; input: number; estimated: boolean } | null = null
-  const raw = await chatCompleteWith(provider, model, {
-    messages: prepared.messages,
-    // Classification is a very short task: no thinking, low randomness, low output budget; json lets supporting endpoints return JSON directly.
-    reasoningEffort: 'none',
-    temperature: 0.1,
-    maxTokens: 400,
-    json: true,
-    signal: input.signal,
-    purpose: 'other',
-    onUsage: (usage) => {
-      requested = { cacheRead: Math.max(0, usage.cacheRead), input: Math.max(0, usage.input), estimated: usage.estimated === true }
-    },
-  })
+  const controller = new AbortController()
+  const onOuterAbort = (): void => controller.abort()
+  if (input.signal) {
+    if (input.signal.aborted) controller.abort()
+    else input.signal.addEventListener('abort', onOuterAbort, { once: true })
+  }
+  let timeoutTimer: ReturnType<typeof setTimeout> | null = null
+  let raw = ''
+  try {
+    raw = await Promise.race([
+      chatCompleteWith(provider, model, {
+        messages: prepared.messages,
+        // Classification is a very short task: no thinking, low randomness, low output budget; json lets supporting endpoints return JSON directly.
+        reasoningEffort: 'none',
+        temperature: 0.1,
+        maxTokens: 400,
+        json: true,
+        signal: controller.signal,
+        purpose: 'other',
+        onUsage: (usage) => {
+          requested = { cacheRead: Math.max(0, usage.cacheRead), input: Math.max(0, usage.input), estimated: usage.estimated === true }
+        },
+      }),
+      new Promise<never>((_, reject) => {
+        timeoutTimer = setTimeout(() => {
+          controller.abort()
+          reject(new AiRequestError(t('The response timed out; the connection may have dropped')))
+        }, GROUP_TRIAGE_ATTEMPT_TIMEOUT_MS)
+      }),
+    ])
+  } finally {
+    if (timeoutTimer) clearTimeout(timeoutTimer)
+    input.signal?.removeEventListener('abort', onOuterAbort)
+  }
   const allowedIds = input.agents.map((agent) => agent.id)
   const parsed = parseGroupTriageOutput(raw, allowedIds)
   if (!parsed) throw new AiRequestError('The group message triage returned an invalid JSON structure')

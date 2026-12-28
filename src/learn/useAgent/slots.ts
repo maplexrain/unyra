@@ -39,15 +39,6 @@ export function useAgentSlots() {
   /** Serialize turns of the same conversation (see runTurn notes): conversationId -> end promise of the in-flight turn */
   const turnChainRef = useRef(new Map<string, Promise<void>>())
   /**
-   * Queue for wf.invoke (key = conversationId): when the tutor hands work to a
-   * workflow within a turn it queues here first, and the host starts it only after
-   * this turn closes (see WorkflowOps.invoke and wfDrainRef). Several tutors each run
-   * their own; work handed off belongs to that tutor's turn.
-   */
-  const pendingWfRef = useRef(new Map<string, Array<{ id: string; params?: Record<string, string | number> }>>())
-  /** How many workflows have been chained to trigger on this conversation (see MAX_WF_CHAIN); resets to zero once the chain breaks */
-  const wfChainRef = useRef(new Map<string, number>())
-  /**
    * Pending answer forms for api.ask are **per conversation** (the form card renders
    * only above the input box of the conversation that initiated it), along with its
    * 'collector'. ask blocks waiting inside tool execution; the form submit / cancel /
@@ -95,8 +86,6 @@ export function useAgentSlots() {
     setRunning,
     abortMapRef,
     turnChainRef,
-    pendingWfRef,
-    wfChainRef,
     pendingAsk,
     setPendingAsk,
     askWaitersRef,

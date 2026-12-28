@@ -1,3 +1,4 @@
+// @vitest-environment happy-dom
 /**
  * Node link protocol (see src/lib/nodeLink).
  *
@@ -15,6 +16,8 @@ import {
   nodeLinkMarkdown,
   parseNodeHref,
   replaceTermWithLink,
+  setNodeLinkHandler,
+  tryNodeLinkFromEvent,
 } from '../src/lib/nodeLink'
 import { migrateLegacyNodeLinksInStore, migrateLegacyNodeLinksText } from '../src/lib/migration/legacyNodeLinks'
 import type { LearnStore } from '../src/learn/types'
@@ -86,6 +89,23 @@ describe('unyra:nodes 节点链接', () => {  it('生成的是 unyra:nodes/<节�
     expect((migrated.nodes[id] as NodeRecord<'doc'>).data.teaching).toBe(`[第一章](unyra:nodes/${id})`)
     expect(migrated).not.toBe(store)
     expect(migrateLegacyNodeLinksInStore(migrated)).toBe(migrated)
+  })
+})
+
+describe('unyra:nodes 点击分派', () => {
+  it('路径链接把分段原样交给宿主，而不是拼成一个 id', () => {
+    const seen: Array<{ segments: string[]; line?: number }> = []
+    setNodeLinkHandler((t) => seen.push({ segments: t.segments, ...(t.line ? { line: t.line } : {}) }))
+    const anchor = document.createElement('a')
+    anchor.setAttribute('href', 'unyra:nodes/高中生物/细胞代谢#L12')
+    const span = document.createElement('span')
+    anchor.appendChild(span)
+    document.body.appendChild(anchor)
+
+    expect(tryNodeLinkFromEvent({ target: span })).toBe(true)
+    expect(seen).toEqual([{ segments: ['高中生物', '细胞代谢'], line: 12 }])
+    setNodeLinkHandler(null)
+    anchor.remove()
   })
 })
 

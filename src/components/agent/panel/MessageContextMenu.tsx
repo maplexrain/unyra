@@ -17,6 +17,8 @@ export interface MessageMenuItem {
   key: string
   label: string
   icon: ReactNode
+  /** Destructive action: drawn in the danger tone */
+  danger?: boolean
   onSelect: () => void
 }
 
@@ -90,9 +92,21 @@ export function MessageContextMenu({
             item.onSelect()
             onClose()
           }}
-          className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[12px] text-ink-soft transition-colors hover:bg-seal/10 hover:text-ink"
+          className={
+            'flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[12px] transition-colors ' +
+            (item.danger
+              ? 'text-danger hover:bg-danger/10 hover:text-danger'
+              : 'text-ink-soft hover:bg-seal/10 hover:text-ink')
+          }
         >
-          <span className="flex h-4 w-4 shrink-0 items-center justify-center text-ink-faint">{item.icon}</span>
+          <span
+            className={
+              'flex h-4 w-4 shrink-0 items-center justify-center ' +
+              (item.danger ? 'text-danger/80' : 'text-ink-faint')
+            }
+          >
+            {item.icon}
+          </span>
           <span className="truncate">{item.label}</span>
         </button>
       ))}

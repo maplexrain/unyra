@@ -518,6 +518,7 @@ const dict: Record<string, string> = {
   'This note has no file yet (one appears once it has content)': '这份笔记还没有对应的文件（写过内容之后才会有）',
   'Only txt / markdown / html files can be opened': '只能浏览 txt / markdown / html 文件',
   'The node behind this link no longer exists': '链接指向的节点已不存在',
+  'No node at "{0}"': '「{0}」这条节点路径没有对应的节点',
   'This link has no target to open': '这条链接没有可打开的目标',
   'This link points at a goal file, but no goal is open': '这条链接指向目标里的文件，但当前没有打开任何目标',
   'This link needs a knowledge node — open one first': '链接要落在某个知识点上，先打开一个节点',

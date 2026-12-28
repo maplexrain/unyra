@@ -59,7 +59,7 @@ export interface ConceptActionsDeps {
   set: (s: LearnStore) => void
   onToast: (msg: string) => void
   onOpenSettings: () => void
-  /** The useAgent copy: autoTeach / runWorkflow / send all go through here */
+  /** The useAgent copy: runWorkflow / send all go through here */
   agent: AgentApi
   hasKey: boolean
   providerName: string
@@ -178,7 +178,13 @@ export function useConceptActions(deps: ConceptActionsDeps) {
     const ensured = ensureConversation(store, parent.goalId)
     if (ensured.store !== store) set(ensured.store)
     // The locate hint (if any) goes to the Agent as extra context; the rest (title/description/body) are arranged by it
-    agent.autoTeach({ goalId: host.goalId, nodeId: r.nodeId, conversationId: ensured.conversationId }, false, hint)
+    agent.runWorkflow('teach-node', {
+      target: { goalId: host.goalId, nodeId: r.nodeId, conversationId: ensured.conversationId },
+      viaGroup: true,
+      hint,
+      claimNodeId: r.nodeId,
+      params: { target: r.nodeId },
+    })
   }
 
   /**

@@ -14,7 +14,7 @@ import {
   type MouseEvent as ReactMouseEvent,
   type ReactNode,
 } from 'react'
-import { AtSign, Copy, MessageSquare, Paperclip, Send } from 'lucide-react'
+import { AtSign, Copy, MessageSquare, Paperclip, Send, Trash2 } from 'lucide-react'
 import { useFocusMessageLocate } from './useFocusMessageLocate'
 import type { ChannelMessage, PendingFile, PendingImage } from '../../../agent/types'
 import type { AskAnswers } from '../../../agent/tools'
@@ -53,7 +53,8 @@ import { GroupTriageFallbackDialog } from './GroupTriageFallbackDialog'
 import { GroupDispatchTip } from './GroupDispatchTip'
 import { GroupChatTitle } from './GroupChatTitle'
 import { GroupChatEmptyState } from './GroupChatEmptyState'
-import { GroupDelegationNotice } from './GroupDelegationNotice'
+import { GroupDelegationNotice, GroupDispatchingNotice } from './GroupDelegationNotice'
+import { useDispatchAutoOnNewDraft } from './useDispatchAutoOnNewDraft'
 import { DeliveryPreviewScopeProvider } from './deliveryPreviewScope'
 import { MentionPicker, MentionedAgentChips } from './GroupMentionMenu'
 
@@ -104,6 +105,7 @@ export function GroupChatPanel({
   agents,
   groupName,
   onRenameGroup,
+  onDeleteMessage,
   disabledReason,
   onSend,
   resetKey = '',
@@ -116,7 +118,7 @@ export function GroupChatPanel({
   triageFallback,
   onAssignTriageFallback,
   onDismissTriageFallback,
-  dispatchAsk,
+  dispatchAsk, dispatchingIds,
   onAssignDispatch,
   onDispatchAuto,
   dispatchWaitMs = 3000,
@@ -131,6 +133,8 @@ export function GroupChatPanel({
   /** The current target's own group name; defaults to "group chat" */
   groupName?: string
   onRenameGroup?: (name: string) => void
+  /** Right-click → Delete: remove historical message from the visible list only (never touches context) */
+  onDeleteMessage?: (m: ChannelMessage) => void
   /** No target context / schedulable members: group chat cannot send; shown above the input area */
   disabledReason?: string
   /** Return false means send failed (input area keeps content); non-empty threadId sends to that comment thread; with attachments, transfers async then returns */
@@ -158,6 +162,7 @@ export function GroupChatPanel({
    * name a receiver. If no pick, the host hands it to the scheduling agent after the countdown.
    */
   dispatchAsk?: { message: ChannelMessage; agents: GroupChatAgent[] } | null
+  dispatchingIds?: string[]
   onAssignDispatch?: (agentId: AgentProfileId) => void
   onDispatchAuto?: () => void
   /** Silent-ask wait duration (ms), kept in sync with the host timer */
@@ -378,10 +383,7 @@ export function GroupChatPanel({
   useEffect(() => {
     setDispatchPick(0)
   }, [dispatchAsk?.message.id])
-  // User starts writing the next sentence: stop waiting for a pick, dispatch at once, do not leave the previous message hanging
-  useEffect(() => {
-    if (dispatchAsk && text.trim()) onDispatchAuto?.()
-  }, [dispatchAsk, text, onDispatchAuto])
+  useDispatchAutoOnNewDraft(dispatchAsk?.message.id ?? null, text, onDispatchAuto)
   const mentionQuery = mention?.query.trim().toLowerCase() ?? ''
   const filteredAgents = useMemo(
     () => agents.filter((a) => agentMatchesMentionQuery(a, mentionQuery)),
@@ -531,6 +533,7 @@ export function GroupChatPanel({
    */
   const canCommentOf = (m: ChannelMessage): boolean => {
     if (threadRoot || m.threadRootId) return false
+    if (m.tipRequest) return false
     if (!m.goalId) return false
     const ownThreadId = groupThreadIdOf(m.goalId, m.id)
     return !m.threadId || m.threadId === ownThreadId
@@ -577,6 +580,21 @@ export function GroupChatPanel({
               },
             ]
           : []),
+        {
+          key: 'delete',
+          label: t('Delete'),
+          icon: <Trash2 size={13} />,
+          danger: true,
+          onSelect: () => {
+            const victim = menu.message
+            onDeleteMessage?.(victim)
+            // Deleting the open thread's root closes the thread view (its comments went with it)
+            if (threadRootId && (victim.id === threadRootId || victim.threadRootId === threadRootId)) {
+              setThreadRootId(null)
+            }
+            setMenu(null)
+          },
+        },
       ]
     : []
 
@@ -688,11 +706,11 @@ export function GroupChatPanel({
               if (group.kind === 'single') {
                 const m = group.message
                 const row = renderMessageRow(m, false, workDockAfter(m))
-                if (!m.delegation) return row
+                if (!m.delegation && !dispatchingIds?.includes(m.id)) return row
                 return (
                   <Fragment key={m.id}>
                     {row}
-                    <GroupDelegationNotice message={m} agents={agents} />
+                    {m.delegation ? <GroupDelegationNotice message={m} agents={agents} /> : <GroupDispatchingNotice messageId={m.id} />}
                   </Fragment>
                 )
               }

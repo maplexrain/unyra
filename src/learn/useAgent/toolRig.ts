@@ -39,8 +39,8 @@ import { ensureRoleConversation, roleConversationsOfGoal } from '../roleWork/rol
 import { registerAskTimer } from '../roleWork/askTimers'
 import { registerMobileAskWaiter } from '../mobileChat/runtime'
 import { createRoleSendGate } from '../roleWork/autoReply'
-import { conversationMessageById, groupPeer, inboundEnvelope, outboundEnvelope, peerOf, userPeer } from '../roleWork/channels'
-import { deliverInbound } from '../roleWork/dispatch'
+import { conversationMessageById, groupPeer, outboundEnvelope, peerOf, userPeer } from '../roleWork/channels'
+import { deliverGroupInbound } from '../roleWork/groupDelivery'
 import { groupSelfMentionError, hasMentionOf, mentionedRoleIdsOf, mentionsUserInGroup, type MentionRole } from '../roleWork/groupTargets'
 import { appendGroupMessage, patchGroupMessage } from '../groupChat'
 import { replyThreadIdOf, planGroupThread } from '../roleWork/groupThread'
@@ -96,8 +96,6 @@ export function rigTurnTools(io: {
   uiRef: { current: AgentUiDeps | undefined }
   /** browser dependency factory takes the latest fresh copy (webMeta live info changes with render, same note as uiRef) */
   browserFnRef: { current: (() => BrowserDeps | undefined) | undefined }
-  wfChainRef: { current: Map<string, number> }
-  pendingWfRef: { current: Map<string, Array<{ id: string; params?: Record<string, string | number> }>> }
   askWaitersRef: { current: Map<string, (value: unknown) => void> }
   askExpandedRef: { current: Set<string> }
   setPendingAsk: Dispatch<SetStateAction<Record<string, { id: string; form: AskFormPayload }>>>
@@ -513,52 +511,18 @@ export function rigTurnTools(io: {
       for (const id of ids) {
         if (id === voice) continue
         const targetConvId = resolveRole(id, goalId) ?? ensureRole(id, goalId)
-        const toPeer = peerOf('agent', id, roleNameOf(id))
-        const inbound = inboundEnvelope({
-          channel: 'group',
-          from,
-          to: toPeer,
-          text,
-          id: groupMsg.id,
-          ts: groupMsg.ts,
-          ...(title ? { title } : {}),
-          ...(tags?.length ? { tags } : {}),
-          ...(attachments ? { attachments } : {}),
-          ...(delivery ? { delivery } : {}),
-          cc: mentionPeers,
-          ...(activePeer && activePeer.id === id ? { mention: activePeer } : {}),
-          goalId,
-          ...(threadId ? { threadId } : {}),
-          ...(threadRootId ? { threadRootId } : {}),
-          ...(silent ? { silent: true } : {}),
-        })
-        deliverInbound(
-          {
-            conversationId: targetConvId,
-            role: id,
-            goalId,
-            text,
-            stamp: {
-              channel: 'group',
-              from,
-              to: toPeer,
-              ts: groupMsg.ts,
-              envelopeId: groupMsg.id,
-              goalId,
-              ...(threadId ? { threadId } : {}),
-              ...(threadRootId ? { threadRootId } : {}),
-              ...(id === mentionId ? { mention: true } : {}),
-              ...(delivery ? { delivery } : {}),
-            },
-            envelopeId: groupMsg.id,
-            ...(delivery ? { delivery } : {}),
-            ...(attachments?.images ? { images: attachments.images } : {}),
-            ...(attachments?.files ? { files: attachments.files } : {}),
-          },
-          inbound,
+        deliverGroupInbound({
+          message: groupMsg,
+          conversationId: targetConvId,
+          role: id,
+          roleName: roleNameOf(id),
+          activate: id === mentionId,
           // Only the single mention starts a turn; every other @ is injected into context only.
-          { silent: silent || id !== mentionId },
-        )
+          silent: silent || id !== mentionId,
+          envelopeSilent: silent,
+          cc: mentionPeers,
+          goalId,
+        })
       }
       return {
         ok: true,

@@ -11,7 +11,7 @@
  * AGENT_SCHEDULE_RETRY_MS, so a temporary condition (host not ready, missing API key) does not
  * spin the loop. A schedule whose goal/conversation no longer exists is cancelled automatically.
  */
-import { getRoleWorkDispatcher } from '../roleWork/dispatch'
+import { getRoleWorkDispatcher, wakeInstruction } from '../roleWork/wake'
 import { liveLearnStore } from '../store/live'
 import { conversationById } from '../v4/viewSessions'
 import { getAllAgentSchedules, patchAgentSchedule } from './store'
@@ -81,7 +81,7 @@ export function tickAgentSchedules(now = Date.now()): ScheduleTickResult {
   } catch {
     store = null
   }
-  const dispatcher = getRoleWorkDispatcher()
+  const dispatcherReady = Boolean(getRoleWorkDispatcher()?.startInjectedRoleTurn)
 
   for (const schedule of due) {
     const conv = store ? conversationById(store, schedule.conversationId) : undefined
@@ -97,7 +97,7 @@ export function tickAgentSchedules(now = Date.now()): ScheduleTickResult {
       continue
     }
 
-    if (!dispatcher?.startInjectedRoleTurn) {
+    if (!dispatcherReady) {
       patchAgentSchedule(schedule.agentId, schedule.id, {
         lastAttemptAt: now,
         lastError: 'The desktop agent is not ready yet; it will retry automatically later',
@@ -106,12 +106,12 @@ export function tickAgentSchedules(now = Date.now()): ScheduleTickResult {
       continue
     }
 
-    const accepted = dispatcher.startInjectedRoleTurn({
+    const res = wakeInstruction({
       conversationId: schedule.conversationId,
       text: buildScheduleInjectionText(schedule, now),
-      mark: 'Scheduled start',
+      source: 'schedule',
     })
-    if (!accepted) {
+    if (!res.ok) {
       patchAgentSchedule(schedule.agentId, schedule.id, {
         lastAttemptAt: now,
         lastError: 'Unable to start the agent for now (check the AI configuration or whether the goal conversation exists)',

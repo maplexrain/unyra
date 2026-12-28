@@ -353,7 +353,7 @@ describe('AgentRosterSidebar 交互渲染（竖栏 / 顶部栏 / 嵌套子对话
     localStorage.clear()
   })
 
-  it('AgentRosterSidebar 渲染团队四位内置角色并支持切换', () => {
+  it('AgentRosterSidebar 渲染团队三位内置角色并支持切换', () => {
     const host = document.createElement('div')
     document.body.appendChild(host)
     const root = createRoot(host)
@@ -371,10 +371,9 @@ describe('AgentRosterSidebar 交互渲染（竖栏 / 顶部栏 / 嵌套子对话
     })
 
     const tabs = [...host.querySelectorAll<HTMLButtonElement>('[role="tab"]')]
-    // The researcher/maintenance turtles merged into the tutor: the roster has 4 built-in agents
-    expect(tabs).toHaveLength(4)
-    // The dispatcher turtle is no longer pinned by default; ordering follows recent time, so only assert the agents are present, not fixed positions
-    for (const name of ['助理龟', '导师龟', '做题龟', '设计龟']) {
+    // The researcher/maintenance turtles merged into the tutor and the dispatcher role was removed: 3 built-in agents
+    expect(tabs).toHaveLength(3)
+    for (const name of ['导师龟', '做题龟', '设计龟']) {
       expect(tabs.some((tab) => tab.textContent?.includes(name))).toBe(true)
     }
     expect(host.textContent).not.toContain('聊天龟')
@@ -383,9 +382,9 @@ describe('AgentRosterSidebar 交互渲染（竖栏 / 顶部栏 / 嵌套子对话
     expect(tutorTab.getAttribute('aria-selected')).toBe('true')
 
     act(() => {
-      tabs.find((tab) => tab.textContent?.includes('助理龟'))!.click()
+      tabs.find((tab) => tab.textContent?.includes('做题龟'))!.click()
     })
-    expect(onSelectMode).toHaveBeenCalledWith('dispatcher')
+    expect(onSelectMode).toHaveBeenCalledWith('examiner')
 
     act(() => {
       root.unmount()
@@ -400,7 +399,7 @@ describe('AgentRosterSidebar 交互渲染（竖栏 / 顶部栏 / 嵌套子对话
     act(() => {
       root.render(
         createElement(AgentRosterSidebar, {
-          mode: 'dispatcher',
+          mode: 'tutor',
           onSelectMode: () => {},
           activeGoalTitle: null,
           voiceStats: {
@@ -439,12 +438,12 @@ describe('AgentRosterSidebar 交互渲染（竖栏 / 顶部栏 / 嵌套子对话
     act(() => {
       root.render(
         createElement(AgentRosterSidebar, {
-          mode: 'dispatcher',
+          mode: 'examiner',
           onSelectMode: () => {},
           activeGoalTitle: null,
           voiceStats: {
             tutor: { running: false, hasAsk: false, unread: 2, count: 1 },
-            dispatcher: { running: false, hasAsk: false, unread: 0, count: 1 },
+            examiner: { running: false, hasAsk: false, unread: 0, count: 1 },
           },
         }),
       )
@@ -455,7 +454,7 @@ describe('AgentRosterSidebar 交互渲染（竖栏 / 顶部栏 / 嵌套子对话
     // The red dot must not be clipped by the round avatar's overflow-hidden, nor sit under the avatar
     expect(dot?.parentElement?.className).not.toContain('overflow-hidden')
     expect(dot?.className).toContain('z-20')
-    expect(host.querySelector('[data-agent-unread="dispatcher"]')).toBeNull()
+    expect(host.querySelector('[data-agent-unread="examiner"]')).toBeNull()
 
     act(() => {
       root.unmount()
@@ -473,7 +472,7 @@ describe('AgentRosterSidebar 交互渲染（竖栏 / 顶部栏 / 嵌套子对话
       root.render(
         createElement(AgentRosterSidebar, {
           variant: 'top',
-          mode: 'dispatcher',
+          mode: 'examiner',
           onSelectMode,
           activeGoalTitle: '零基础英语语法入门',
           voiceStats: { tutor: { running: false, hasAsk: true, count: 3 } },
@@ -487,15 +486,15 @@ describe('AgentRosterSidebar 交互渲染（竖栏 / 顶部栏 / 嵌套子对话
     expect(bar?.getAttribute('data-roster-collapsed')).toBeNull()
 
     const tabs = [...host.querySelectorAll<HTMLButtonElement>('[role="tab"]')]
-    // The goddess turtle is temporarily offline (2026-12-03); the top bar likewise has only 4 built-in agents
-    expect(tabs).toHaveLength(4)
-    const dispatcherTab = tabs.find((tab) => tab.textContent?.includes('助理龟'))!
+    // The top bar likewise has only 3 built-in agents
+    expect(tabs).toHaveLength(3)
     const tutorTab = tabs.find((tab) => tab.textContent?.includes('导师龟'))!
-    expect(dispatcherTab.getAttribute('aria-selected')).toBe('true')
+    const examinerTab = tabs.find((tab) => tab.textContent?.includes('做题龟'))!
+    expect(examinerTab.getAttribute('aria-selected')).toBe('true')
     expect(tutorTab.getAttribute('aria-selected')).toBe('false')
 
-    // The status slot shows only the active voice's (dispatcher) preview; inactive tutor summaries do not appear in the top bar
-    expect(bar?.textContent).toContain('接需求 · chat 派单 / work · 交付汇报')
+    // The status slot shows only the active voice's (examiner) blurb; inactive tutor summaries do not appear in the top bar
+    expect(bar?.textContent).toContain('出卷 · 判分与错题讲解')
     expect(bar?.textContent).not.toContain('零基础英语语法入门')
 
     act(() => {
@@ -650,11 +649,11 @@ describe('AgentRosterSidebar 交互渲染（竖栏 / 顶部栏 / 嵌套子对话
     act(() => {
       root.render(
         createElement(AgentRosterSidebar, {
-          mode: 'dispatcher',
+          mode: 'examiner',
           onSelectMode: () => {},
           activeGoalTitle: '线性代数',
           voiceStats: {
-            dispatcher: { running: false, hasAsk: false, preview: '跨目标自由聊消息', lastTime: Date.now() - 10_000, count: 3 },
+            examiner: { running: false, hasAsk: false, preview: '跨目标自由聊消息', lastTime: Date.now() - 10_000, count: 3 },
             tutor: { running: false, hasAsk: false, preview: '在线等导师回答', lastTime: Date.now() - 120_000, count: 2 },
           },
         }),
@@ -663,7 +662,6 @@ describe('AgentRosterSidebar 交互渲染（竖栏 / 顶部栏 / 嵌套子对话
 
     expect(host.textContent).toContain('跨目标自由聊消息')
     expect(host.textContent).toContain('在线等导师回答')
-    expect(host.textContent).not.toContain('调度分派')
     expect(
       isAgentTeamVisible(
         {
@@ -700,7 +698,7 @@ describe('AgentRosterSidebar 智能体设置按钮与名称覆盖', () => {
     act(() => {
       root.render(
         createElement(AgentRosterSidebar, {
-          mode: 'dispatcher',
+          mode: 'examiner',
           onSelectMode: () => {},
           activeGoalTitle: null,
           voiceStats: {},
@@ -710,16 +708,16 @@ describe('AgentRosterSidebar 智能体设置按钮与名称覆盖', () => {
       )
     })
 
-    // The roster avatar is the settings entry: one per team member (goddess turtle offline); the history block no longer has a gear
+    // The roster avatar is the settings entry: one per team member; the history block no longer has a gear
     const avatars = [...host.querySelectorAll<HTMLButtonElement>('[data-agent-avatar]')]
-    expect(avatars).toHaveLength(4)
+    expect(avatars).toHaveLength(3)
     expect(host.querySelectorAll('[data-agent-settings]')).toHaveLength(0)
     expect(host.textContent).toContain('小导师')
 
     act(() => {
-      host.querySelector<HTMLButtonElement>('[data-agent-avatar="dispatcher"]')!.click()
+      host.querySelector<HTMLButtonElement>('[data-agent-avatar="examiner"]')!.click()
     })
-    expect(onOpenSettings).toHaveBeenCalledWith('dispatcher')
+    expect(onOpenSettings).toHaveBeenCalledWith('examiner')
     act(() => {
       host.querySelector<HTMLButtonElement>('[data-agent-avatar="tutor"]')!.click()
     })
@@ -1067,7 +1065,7 @@ describe('AgentSlot 对话历史切换回归', () => {
     goalConvByGoal.clear()
   })
 
-  it('点导师：当前停在声部会话（助理龟）时，必须打开导师自己的会话而不是留在声部会话上', () => {
+  it('点导师：当前停在其他声部会话（做题龟）时，必须打开导师自己的会话而不是留在声部会话上', () => {
     const tutorConv = makeConv({
       id: 't1',
       goalId: 'g1',
@@ -1087,20 +1085,20 @@ describe('AgentSlot 对话历史切换回归', () => {
       createdAt: 1000,
       updatedAt: 1000,
     })
-    const dispatcherConv = makeConv({
+    const examinerConv = makeConv({
       id: 'd1',
       goalId: 'g1',
-      voice: 'dispatcher',
-      title: '调度讨论',
-      messages: [{ id: 'md', role: 'user', parts: [{ type: 'text', text: '助理龟的对话内容' }], ts: 2000 }],
+      voice: 'examiner',
+      title: '习题讨论',
+      messages: [{ id: 'md', role: 'user', parts: [{ type: 'text', text: '做题龟的对话内容' }], ts: 2000 }],
       channels: [
         {
           id: 'chd',
           kind: 'user',
           direction: 'in',
           from: { kind: 'user', id: 'user', name: '用户' },
-          to: { kind: 'role', id: 'dispatcher', name: '助理龟' },
-          text: '助理龟的对话内容',
+          to: { kind: 'role', id: 'examiner', name: '做题龟' },
+          text: '做题龟的对话内容',
           ts: 2000,
         },
       ] as Conversation['channels'],
@@ -1125,12 +1123,12 @@ describe('AgentSlot 对话历史切换回归', () => {
           updatedAt: 1,
         },
       ],
-      conversations: [tutorConv, dispatcherConv],
+      conversations: [tutorConv, examinerConv],
       exams: [],
       resources: {},
       activeGoalId: 'g1',
       activeNodeId: 'n1',
-      // The user is currently parked on the dispatcher turtle's conversation
+      // The user is currently parked on the examiner turtle's conversation
       activeConversationId: 'd1',
       agentTabs: [{ kind: 'goal', goalId: 'g1', conversationId: 'd1' }],
       agentActiveTab: 'ga:g1:d1',
@@ -1240,7 +1238,7 @@ describe('AgentSlot 对话历史切换回归', () => {
 
     // What opens must be the tutor's own conversation
     expect(visiblePaneText()).toContain('导师的对话内容')
-    expect(visiblePaneText()).not.toContain('助理龟的对话内容')
+    expect(visiblePaneText()).not.toContain('做题龟的对话内容')
 
     act(() => {
       root.unmount()

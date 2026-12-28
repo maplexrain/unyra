@@ -75,9 +75,10 @@ describe('StructureCanvas 节点宇宙 UI 优化测试', () => {
     expect(fileGroup?.closest('[data-palette-top]')?.textContent).toContain('文件')
     expect(fileGroup?.getAttribute('aria-expanded')).toBe('true')
 
-    // 3. File group expanded by default: exam, open book, superdoc, class, Markdown, TXT, Tex, Word
+    // 3. File group expanded by default: exam, open book, superdoc, class, Markdown, TXT, Tex, docx
     const subItems = Array.from(palette?.querySelectorAll('[data-palette-sub="file"] [data-palette-kind]') ?? [])
-    // data-palette-label carries the English source label (visible text goes through t())
+    // data-palette-label carries the English source label (visible text goes through t()); file
+    // formats stay untranslated, so the docx entry is literal
     expect(subItems.map((item) => item.getAttribute('data-palette-label'))).toEqual([
       'Exam',
       'Open-book exam',
@@ -86,7 +87,7 @@ describe('StructureCanvas 节点宇宙 UI 优化测试', () => {
       'Markdown',
       'TXT',
       'Tex',
-      'Word',
+      'docx',
     ])
     expect(subItems.every((item) => item.querySelector('svg'))).toBe(true)
 
