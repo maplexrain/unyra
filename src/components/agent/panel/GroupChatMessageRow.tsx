@@ -36,6 +36,7 @@ import { MessageSuggestions } from './MessageSuggestions'
 import { MessageTags } from './MessageTags'
 import { workflowDispatchOf } from './workflowDispatch'
 import { BubbleTail } from './BubbleTail'
+import sponsorQr from '../../../assets/sponsor-qrcode.png'
 
 interface AgentLike {
   id: string
@@ -151,7 +152,7 @@ function GroupChatMessageRowView({
     m.attachments?.images?.length || (m.attachments?.files ?? []).some((f) => isVideoFile(f)),
   )
   const bubbleVisible = Boolean(
-    m.text.trim() || hasMedia || m.delivery || commentEntry || m.quoteMessageId,
+    m.text.trim() || hasMedia || m.delivery || commentEntry || m.quoteMessageId || m.tipRequest,
   )
   const ccNames = Array.from(
     new Set([
@@ -232,18 +233,17 @@ function GroupChatMessageRowView({
         />
       )}
       {systemDispatch ? (
-        <div data-workflow-dispatch-body className="space-y-1.5">
-          <div className="flex items-center gap-1.5 text-[10px] font-medium text-seal-deep">
-            <Workflow size={11} aria-hidden="true" />
-            {t('System task dispatch')}
-          </div>
-          <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1">
-            <span className="text-[13px] font-medium text-ink-strong">{t('Workflow started')}</span>
-            <span className="max-w-[14rem] truncate rounded-full bg-seal/10 px-2 py-0.5 text-[11px] font-medium text-seal">
-              {dispatchLabel}
-            </span>
-          </div>
-          <p className="text-[12px] leading-relaxed text-ink-soft">{t('Task dispatched; preparing to run.')}</p>
+        <div
+          data-workflow-dispatch-body
+          className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[12px] leading-relaxed text-ink-soft"
+        >
+          <Workflow size={11} aria-hidden="true" className="shrink-0 text-seal-deep" />
+          <span className="text-[13px] font-medium text-ink-strong">{t('Workflow started')}</span>
+          <span className="max-w-[14rem] truncate rounded-full bg-seal/10 px-2 py-0.5 text-[11px] font-medium text-seal">
+            {dispatchLabel}
+          </span>
+          <span aria-hidden="true" className="text-ink-faint">·</span>
+          <span>{t('Task dispatched; preparing to run.')}</span>
         </div>
       ) : (
         <>
@@ -264,6 +264,17 @@ function GroupChatMessageRowView({
             tone={mine ? 'user' : 'agent'}
           />
           <MessageMediaGrid images={m.attachments?.images} files={m.attachments?.files} />
+          {m.tipRequest ? (
+            <div data-tip-request-qr className="mt-2.5 w-fit">
+              <img
+                src={sponsorQr}
+                alt={t('Sponsor QR code')}
+                draggable={false}
+                className="h-40 w-40 rounded-lg border border-line/70 bg-paper object-contain"
+              />
+              <div className="mt-1 text-center text-[10.5px] text-ink-faint">{t('Scan to sponsor')}</div>
+            </div>
+          ) : null}
           {m.delivery ? <DeliveryBlock delivery={m.delivery} onOpenFile={onOpenFile} goalId={m.goalId} /> : null}
         </>
       )}
@@ -294,6 +305,7 @@ function GroupChatMessageRowView({
     <div
       data-message-id={m.id}
       data-workflow-dispatch={systemDispatch ? 'true' : undefined}
+      data-tip-request={m.tipRequest ? 'true' : undefined}
       ref={registerNode}
       className={'flex items-start gap-2.5 ' + (mine ? 'flex-row-reverse' : '')}
     >

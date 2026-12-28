@@ -176,6 +176,12 @@ export interface ChannelMessage {
    */
   agentSettings?: { agentId: string }
   /**
+   * Render-only sponsorship request bubble from the tutor: shown in the group feed with the
+   * sponsor QR code, removed after five minutes. Never persisted, never enters any context and
+   * never starts an agent (see learn/tipRequest). At most one per goal per day.
+   */
+  tipRequest?: boolean
+  /**
    * A browser page the agent opened with `api.browser.open`, posted into the channel that runtime
    * was started from and **persisted** there. Shape and lifecycle notes live in
    * `./types/webPage` (ChannelWebPage): alive pages are pinned to the bottom of the list, dead ones

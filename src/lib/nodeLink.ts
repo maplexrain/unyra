@@ -5,6 +5,12 @@
  * Link syntax follows Markdown links, with a custom protocol in the href:
  * - `unyra:nodes/<nodeId>`: open the tab for this node (teaching doc for doc nodes, note
  *   for note nodes, …)
+ * - `unyra:nodes/<parent title>/<node title>`: the same jump addressed by a title path, for
+ *   writers that know where a node sits but not its uuid (`unyra:nodes/高中生物/细胞代谢`);
+ *   segments may mix titles and ids (`unyra:nodes/<parent id>/细胞代谢`). Resolved strictly:
+ *   every segment must be a real child of the one before it, no fallback (see
+ *   resolveNodePathStrict in learn/paths) — a path link states a structure, so a broken chain
+ *   is a dead link, not a redirect.
  * - `unyra:learn`: click to 'jump to the existing node, or create the concept's child node
  *   and generate it', see the interaction outline protocol below
  * In reading mode (node notes / super tutor replies), marked renders them as <a>; clicks are
@@ -232,6 +238,16 @@ export interface NodeJump {
 }
 
 /**
+ * A parsed node link: the address path plus an optional jump note.
+ *
+ * `segments` is outermost-first; one segment = a plain node id (the old, only form), several =
+ * "A/B hangs under A", resolved strictly against the live tree at click time.
+ */
+export interface NodeLinkPath extends NodeJump {
+  segments: string[]
+}
+
+/**
  * Parse the jump note after `#`: `#L12`, `#L12-L20`, `#L12@selected text`, and
  * `#L12-L20@selected text`. `L` may be omitted (`#12` works); text may contain spaces (URL-
  * encoded). After the node link opens the tab, scroll to the line and select the source text
@@ -254,21 +270,42 @@ export function parseNodeJump(raw: string | null | undefined): NodeJump | null {
 }
 
 /**
- * Parse a node link: `unyra:nodes/<nodeId>`, optional trailing jump note
- * (`#L12` / `#L12-L20` / `@selected text`). Returns null when it cannot be parsed.
+ * Parse a node link path: `unyra:nodes/<seg>[/<seg>…]`, optional trailing jump note
+ * (`#L12` / `#L12-L20` / `@selected text`). A segment is a node id or a node title; splitting
+ * happens before decoding, so a `%2F` inside one title never turns into a separator.
+ * Returns null when it cannot be parsed.
  */
-export function parseNodeHref(href: string | null | undefined): ({ nodeId: string } & NodeJump) | null {
+export function parseNodePathHref(href: string | null | undefined): NodeLinkPath | null {
   if (!href) return null
   const h = href.trim()
   if (!h.toLowerCase().startsWith(NODE_LINK_SCHEME)) return null
 
   const raw = h.slice(NODE_LINK_SCHEME.length)
-  // The fragment is after `#`: strip it first, what remains is the node id
+  // The fragment is after `#`: strip it first, what remains is the address path
   const hashAt = raw.indexOf('#')
   const jump = hashAt >= 0 ? parseNodeJump(raw.slice(hashAt)) : null
-  const idPart = (hashAt >= 0 ? raw.slice(0, hashAt) : raw).replace(/^\/+/, '').trim()
-  if (!idPart) return null
-  return { nodeId: decodePart(idPart), ...(jump ?? {}) }
+  const pathPart = hashAt >= 0 ? raw.slice(0, hashAt) : raw
+  const segments = pathPart
+    .replace(/^\/+/, '')
+    .split('/')
+    .map((s) => s.trim())
+    .filter(Boolean)
+    .map(decodePart)
+  if (!segments.length) return null
+  return { segments, ...(jump ?? {}) }
+}
+
+/**
+ * Single-address spelling only (`unyra:nodes/<nodeId>`): every caller that opens one node, plus
+ * the legacy `#L12` jump, keeps this shape. Multi-segment title paths go through
+ * parseNodePathHref (they need the store to resolve, which this renderer-side module must not
+ * touch).
+ */
+export function parseNodeHref(href: string | null | undefined): ({ nodeId: string } & NodeJump) | null {
+  const parsed = parseNodePathHref(href)
+  if (!parsed || parsed.segments.length !== 1) return null
+  const { segments, ...jump } = parsed
+  return { nodeId: segments[0], ...jump }
 }
 
 export function nodeLinkHref(nodeId: string): string {
@@ -289,11 +326,11 @@ export function nodeLinkMarkdown(title: string, nodeId: string): string {
  * Both the editor layer and renderer layer jump through it, so feedback is decoupled from
  * the learning domain.
  */
-let handler: ((target: { nodeId: string } & NodeJump) => void) | null = null
-export function setNodeLinkHandler(fn: ((target: { nodeId: string } & NodeJump) => void) | null): void {
+let handler: ((target: NodeLinkPath) => void) | null = null
+export function setNodeLinkHandler(fn: ((target: NodeLinkPath) => void) | null): void {
   handler = fn
 }
-export function handleNodeLink(target: { nodeId: string } & NodeJump): void {
+export function handleNodeLink(target: NodeLinkPath): void {
   handler?.(target)
 }
 
@@ -303,7 +340,7 @@ export function tryNodeLinkFromEvent(event: { target: EventTarget | null }): boo
   if (!(target instanceof Element)) return false
   const anchor = target.closest('a[href^="unyra:nodes/"]')
   if (!anchor) return false
-  const parsed = parseNodeHref(anchor.getAttribute('href'))
+  const parsed = parseNodePathHref(anchor.getAttribute('href'))
   if (!parsed) return false
   handleNodeLink(parsed)
   return true

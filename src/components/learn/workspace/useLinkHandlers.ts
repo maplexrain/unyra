@@ -15,12 +15,14 @@ import { getAllNodes, getChildren, getNode, getNodeOfKind, getParent } from '../
 import { focusedTab } from '../../../learn/groups'
 import { localPathOfFileNode } from '../../../learn/fileNodeCopy'
 import { tabRefForNode } from '../../../learn/nodeTab'
+import { resolveNodePathStrict } from '../../../learn/paths'
 import { needleForDoc, locateNeedle } from '../../../lib/docDom'
 import {
   setLocalFileHandler,
   setMarkdownPathHandler,
   setNodeLinkHandler,
   setSuperLinkHandler,
+  type NodeJump,
 } from '../../../lib/nodeLink'
 import { setAliasLinkHandler } from '../../../lib/aliasLink'
 import { parseAlias, resolveAliasUserRel } from '../../../learn/pathAliases'
@@ -37,40 +39,91 @@ export interface LinkHandlersDeps {
   onToast: (msg: string) => void
 }
 
+/**
+ * The goal a link path is read in: the goal of the document being read, falling back to the
+ * active node / goal. A title path only means something inside one goal (titles are unique per
+ * goal, not across goals), while a raw node id is global — so the scope matters only for titles.
+ */
+function linkGoalId(store: LearnStore): string {
+  const ref = focusedTab(store.docArea)?.ref
+  // Tab shapes differ (local / web tabs carry a goal, node tabs carry the node); both narrow fine.
+  const direct = ref && 'goalId' in ref ? ref.goalId : undefined
+  const owner = ref && 'nodeId' in ref ? getNode(store, ref.nodeId)?.goalId : undefined
+  return direct ?? owner ?? getNode(store, store.activeNodeId)?.goalId ?? store.activeGoalId ?? ''
+}
+
+/**
+ * Resolve a link path to a node id.
+ *
+ * One segment: an id first (the only spelling older docs use), then a title in the open goal —
+ * so `unyra:nodes/极限` links by name without carrying a uuid. Several segments: a strict child
+ * walk (see resolveNodePathStrict) — `A/B` claims "B hangs under A", and when that chain does
+ * not hold the link is dead rather than redirected to whatever node happens to share the title.
+ */
+function resolveLinkNode(
+  store: LearnStore,
+  segments: readonly string[],
+): { id: string } | { toast: string } {
+  const segs = segments.map((x) => x.trim()).filter(Boolean)
+  if (!segs.length) return { toast: t('This link has no target to open') }
+  const goalId = linkGoalId(store)
+  if (segs.length === 1) {
+    const byId = getNode(store, segs[0])
+    if (byId) return { id: byId.id }
+  }
+  const r = resolveNodePathStrict(store, goalId, segs)
+  if (r.ok) return { id: r.node.id }
+  // A single id-shaped miss keeps the old wording (the node was deleted); a path says where it broke.
+  if (segs.length === 1) return { toast: t('The node behind this link no longer exists') }
+  return { toast: t('No node at "{0}"', segs.join('/')) }
+}
+
+/**
+ * Open the node a link path addresses (shared by `unyra:nodes/…` links and `@docs/…` aliases, so
+ * the two spellings cannot drift apart).
+ *
+ * The trailing locator (#L12 / #L12-L20 / @selected text, see parseNodePathHref in lib/nodeLink):
+ * 'open that document and scroll to that line, selecting that segment'. The located text is
+ * computed from the **source** (line numbers refer to the source); after the tab opens it goes
+ * to locateNeedle — it retries on its own because rendering completes one beat after the tab
+ * swap. fallbackRatio covers cases where lines do not flatten to text (tables, code blocks); it
+ * scrolls by position then.
+ */
+function openNodeRef(deps: LinkHandlersDeps, segments: readonly string[], jump?: NodeJump): void {
+  const s = deps.getLatest()
+  const resolved = resolveLinkNode(s, segments)
+  if ('toast' in resolved) {
+    deps.onToast(resolved.toast)
+    return
+  }
+  const node = getNode(s, resolved.id)
+  if (!node) {
+    deps.onToast(t('The node behind this link no longer exists'))
+    return
+  }
+  const ref = tabRefForNode(s, node)
+  if (!ref) {
+    deps.onToast(t('The linked node has no directly openable tab'))
+    return
+  }
+  const { line, endLine, select } = jump ?? {}
+  const content = node.kind === 'doc' ? (node as NodeRecord<'doc'>).data.teaching : ''
+  const spot =
+    content && (line !== undefined || endLine !== undefined || select)
+      ? needleForDoc(content, { line, endLine, select })
+      : null
+  deps.openTab(ref)
+  if (spot && (spot.needle || spot.fallbackRatio !== undefined)) {
+    void locateNeedle(spot.needle ?? '', spot.fallbackRatio)
+  }
+}
+
 /** Register jumps for node / super-doc / markdown file links. No return value: registration takes effect immediately; cleanup follows the effect on unmount. */
 export function useLinkHandlers({ getLatest, openTab, onToast }: LinkHandlersDeps) {
-  /**
-   * Register the click jump for node links (unyra:nodes/id): open that node's tab.
-   *
-   * The trailing locator (#L12 / #L12-L20 / @selected text, see parseNodeHref in lib/nodeLink):
-   * 'open that document and scroll to that line, selecting that segment'. The located text is
-   * computed from the **source** (line numbers refer to the source); after the tab opens it goes
-   * to locateNeedle — it retries on its own because rendering completes one beat after the tab
-   * swap. fallbackRatio covers cases where lines do not flatten to text (tables, code blocks); it
-   * scrolls by position then.
-   */
+  /** Register the click jump for node links (`unyra:nodes/<id|title path>`): open that node's tab. */
   useEffect(() => {
-    setNodeLinkHandler(({ nodeId, line, endLine, select }) => {
-      const s = getLatest()
-      const node = getNode(s, nodeId)
-      if (!node) {
-        onToast(t('The node behind this link no longer exists'))
-        return
-      }
-      const ref = tabRefForNode(s, node)
-      if (!ref) {
-        onToast(t('The linked node has no directly openable tab'))
-        return
-      }
-      const content = node.kind === 'doc' ? (node as NodeRecord<'doc'>).data.teaching : ''
-      const jump =
-        content && (line !== undefined || endLine !== undefined || select)
-          ? needleForDoc(content, { line, endLine, select })
-          : null
-      openTab(ref)
-      if (jump && (jump.needle || jump.fallbackRatio !== undefined)) {
-        void locateNeedle(jump.needle ?? '', jump.fallbackRatio)
-      }
+    setNodeLinkHandler(({ segments, ...jump }) => {
+      openNodeRef({ getLatest, openTab, onToast }, segments, jump)
     })
     return () => setNodeLinkHandler(null)
   }, [getLatest, openTab, onToast])
@@ -163,18 +216,13 @@ export function useLinkHandlers({ getLatest, openTab, onToast }: LinkHandlersDep
         return
       }
       if (parsed.alias === 'docs') {
-        const nodeId = parsed.rest.replace(/\.json$/i, '')
-        const node = nodeId ? getNode(s, nodeId) : undefined
-        if (!node) {
-          onToast(t('The node behind this link no longer exists'))
-          return
-        }
-        const ref = tabRefForNode(s, node)
-        if (!ref) {
-          onToast(t('The linked node has no directly openable tab'))
-          return
-        }
-        openTab(ref)
+        /*
+         * `@docs/A/B` takes the same title path as `unyra:nodes/A/B`, resolved by the same
+         * function — the two spellings are one feature, so they must not drift. A legacy
+         * trailing `.json` is dropped first (older prompts wrote `@docs/<id>.json`).
+         */
+        const rest = parsed.rest.replace(/\.json$/i, '')
+        openNodeRef({ getLatest, openTab, onToast }, rest.split('/'))
         return
       }
       const rel = resolveAliasUserRel(alias, { goalId: s.activeGoalId })

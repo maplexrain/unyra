@@ -400,7 +400,7 @@ const dict: Record<string, string> = {
   'Finished': '演播完毕',
   'Ready': '就绪',
   'Classroom resources (notes/exams/super docs/files)': '课堂关联资源（笔记/考试/超级文档/文件）',
-  'Resources': '关联资源',
+  'Resources': '资源',
   'View/edit lesson DSL (JSON)': '查看/编辑课件 DSL (JSON)',
   'Stop recording': '取消录制',
   'Saving video': '正在保存视频',

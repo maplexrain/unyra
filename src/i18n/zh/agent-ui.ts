@@ -92,7 +92,7 @@ const dict: Record<string, string> = {
   'tool': '工具',
   'Tool result': '工具结果',
   'Old': '旧',
-  'New': '新',
+  'New': '新建',
 
   'Context trace': '上下文轨迹',
   'Unyra · Context trace': '归一 Unyra · 上下文轨迹',
@@ -598,7 +598,6 @@ const dict: Record<string, string> = {
   'Dispatcher prompt cache hit rate': '派发请求的提示词缓存命中率',
   'Reason: {0}': '指派原因：{0}',
   'Message tags': '消息标签',
-  'System task dispatch': '系统任务派发',
   'Workflow started': '已触发工作流',
   'Workflow "{0}" started': '已触发工作流「{0}」',
   'Task dispatched; preparing to run.': '任务已派发，正在准备执行。',
@@ -608,6 +607,12 @@ const dict: Record<string, string> = {
   'This card could not run: {0}': '这张卡片无法运行：{0}',
   'Interactive card': '交互卡片',
   'Open this conversation on desktop to use the interactive card.': '请在桌面端打开此对话以使用交互卡片。',
+  /* ---------- Group chat: message deletion + daily sponsorship request ---------- */
+  'Message deleted. Agent context is unchanged.': '消息已删除，不影响智能体上下文。',
+  'We have been learning together for a while now. If Unyra has truly helped you, I would be sincerely grateful if you would consider sponsoring its development — every contribution, big or small, keeps it going. Scan the code below if you would like to. Thank you from the bottom of my heart.':
+    '陪你学习也有一段时间了。如果 Unyra 真的帮到了你，愿意的话请扫下方的赞赏码支持它的开发——每一份心意，无论多少，都是我继续做下去的动力。真心谢谢你。',
+  'Sponsor QR code': '赞赏码',
+  'Scan to sponsor': '扫码赞赏',
 }
 
 export default dict

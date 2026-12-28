@@ -12,7 +12,7 @@ You are a work that participated in the reviewed task. This is a retrospective e
 - First person, facts cite message/tool/receipt/file/node ids or timestamps; label estimates `estimated`; never invent times, quotes, or ids.
 - No Markdown bold syntax (double asterisks) anywhere. Quote code or component examples with real triple-backtick fences; never write placeholders such as `@@BT@@`.
 - Minimal snippets only; no full prompts, schemas, logs, or private data.
-- Focus every friction on time and efficiency: state the delay in seconds/calls/turns when observed, otherwise `estimated` with basis or `unknown`; separate external waits from harness/tool delays.
+- Focus every friction on time and efficiency: state the delay in seconds/calls/turns when observed, otherwise `estimated` with basis or `unknown`; separate external waits from harness/tool delays. Your own execute receipts are the timing source: each call's `durationMs` and the gap to the next call separate tool wait from model time, and a failed call that came back in milliseconds never ran — the gap before your next call is the retry cost.
 - After writing: `api.files.stat(path)` (exists, bytes > 0); then `api.host.send` with a short conclusion (path + key points, no raw logs) and that file in `delivery.files` (sources: []).
 - Do not edit another work's files; do not write the final feedback report.
 

@@ -14,7 +14,7 @@ import {
   type MouseEvent as ReactMouseEvent,
   type ReactNode,
 } from 'react'
-import { AtSign, Copy, MessageSquare, Paperclip, Send } from 'lucide-react'
+import { AtSign, Copy, MessageSquare, Paperclip, Send, Trash2 } from 'lucide-react'
 import { useFocusMessageLocate } from './useFocusMessageLocate'
 import type { ChannelMessage, PendingFile, PendingImage } from '../../../agent/types'
 import type { AskAnswers } from '../../../agent/tools'
@@ -104,6 +104,7 @@ export function GroupChatPanel({
   agents,
   groupName,
   onRenameGroup,
+  onDeleteMessage,
   disabledReason,
   onSend,
   resetKey = '',
@@ -131,6 +132,8 @@ export function GroupChatPanel({
   /** The current target's own group name; defaults to "group chat" */
   groupName?: string
   onRenameGroup?: (name: string) => void
+  /** Right-click → Delete: remove historical message from the visible list only (never touches context) */
+  onDeleteMessage?: (m: ChannelMessage) => void
   /** No target context / schedulable members: group chat cannot send; shown above the input area */
   disabledReason?: string
   /** Return false means send failed (input area keeps content); non-empty threadId sends to that comment thread; with attachments, transfers async then returns */
@@ -531,6 +534,7 @@ export function GroupChatPanel({
    */
   const canCommentOf = (m: ChannelMessage): boolean => {
     if (threadRoot || m.threadRootId) return false
+    if (m.tipRequest) return false
     if (!m.goalId) return false
     const ownThreadId = groupThreadIdOf(m.goalId, m.id)
     return !m.threadId || m.threadId === ownThreadId
@@ -577,6 +581,21 @@ export function GroupChatPanel({
               },
             ]
           : []),
+        {
+          key: 'delete',
+          label: t('Delete'),
+          icon: <Trash2 size={13} />,
+          danger: true,
+          onSelect: () => {
+            const victim = menu.message
+            onDeleteMessage?.(victim)
+            // Deleting the open thread's root closes the thread view (its comments went with it)
+            if (threadRootId && (victim.id === threadRootId || victim.threadRootId === threadRootId)) {
+              setThreadRootId(null)
+            }
+            setMenu(null)
+          },
+        },
       ]
     : []
 

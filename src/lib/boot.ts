@@ -22,6 +22,7 @@ import { flushCommits, flushCommitsSync, setRoot, setUserScope } from './storage
 import { hydrateUserSettings } from './userSettings'
 import { hydrateUsageLog } from '../ai/usageLog'
 import { hydrateGroupChat } from '../learn/groupChat'
+import { clearTipRequests } from '../learn/tipRequest'
 import { hydratePromptFiles } from '../agent/promptFileStore'
 import { hydrateAgentSkills } from '../agent/skillStore'
 import { hydrateMcpConfig } from '../agent/mcpConfig'
@@ -64,6 +65,7 @@ export async function enterUserScope(uid: string | null): Promise<void> {
   // Persist pending tails here first (leave the old directory's data alone), then clear the cache and read the new one
   await hydrateUsageLog(uid)
   // Group chat history follows the user as well (users/{uid}/group-chat.json, learn/groupChat)
+  clearTipRequests()
   await hydrateGroupChat(uid)
   // The shared prompt file library (users/{uid}/prompts/*.xml, legacy .md supported) must be ready before the first frame
   await hydratePromptFiles(uid)

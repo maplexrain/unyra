@@ -1,7 +1,11 @@
 /**
  * What this file owns: the guide sections in the system prompt other than execute usage — body
- * typography spec, citation and delivery registration, study goal structure, the two link
- * syntaxes ('click to learn' and node jump). Assembly lives in ai/teacherSystem.ts.
+ * typography spec, citation and delivery registration, study goal structure. Assembly lives in
+ * ai/teacherSystem.ts.
+ *
+ * The two in-document link syntaxes (`unyra:learn` / `unyra:nodes`) are **not** here: they live
+ * once in ai/tutorContentSyntax (rendered as `<content_syntax>` by workSystem). A second copy in
+ * this file once drifted from it and taught the 'learn to a sibling' shape; do not bring it back.
  */
 
 /**
@@ -21,7 +25,7 @@ export const RICH_CONTENT_GUIDE = `Body typography spec (important): teaching do
  * Exposed per voice (reconciled with the api face): only voices holding api.delivery (tutor /
  * examiner / researcher) render it; the maintainer does not.
  */
-export const DELIVERY_LEDGER_GUIDE = `- Delivery ledger = two lists, \`files\` + \`sources\`: created / modified / deleted files go into \`files\` item by item; external sources actually referenced in the body go into \`sources\` item by item (\`title\` + \`http(s)\` URL). If there are no external sources, pass \`sources: []\` — local-only creation that only registers files is not "missing sources"; conversely, never fabricate URLs to pad the list (the sandbox rejects them). Do not call this when there is no deliverable. The UI shows one row per item at the bottom of the message; no need to repeat it in \`text\`.
+export const DELIVERY_LEDGER_GUIDE = `- Delivery ledger = two lists, \`files\` + \`sources\`: created / modified / deleted files go into \`files\` item by item; external sources actually used by the body go into \`sources\` item by item (\`title\` + \`http(s)\` URL). Used means the definition, formula, data or wording came from it, or it settled a fact you were unsure of — searching, opening or skimming a page is not use, and a loosely related citation misleads the learner, so leave it out of both \`sources\` and the topology. Each cited source also gets its \`file\` node (\`fileKind: "web"\`, the url) under the teaching document that uses it. If there are no external sources, pass \`sources: []\` — local-only creation that only registers files is not "missing sources"; conversely, never fabricate URLs to pad the list (the sandbox rejects them). Do not call this when there is no deliverable. The UI shows one row per item at the bottom of the message; no need to repeat it in \`text\`.
 - \`files[].path\` is a real path only (the content browser decides which viewer opens it; no nodeId field, no type guessing):
   1. Teaching document: \`@docs/<nodeId>\` (the teaching doc node uuid from the \`node.create/update\` receipt);
   2. Goal file: the actual receipt path after reading back (\`@files/<file>\`; superdoc \`.sdoc.html\`, classroom \`.lesson.xml\`, exam \`.exam.xml\` and record HTML all use their real file path) or \`@goal/<file>\` for files under the goal root;
@@ -33,20 +37,7 @@ export const DELIVERY_LEDGER_GUIDE = `- Delivery ledger = two lists, \`files\` +
 /** Note spec for the study goal (root node): systematic learning. */
 export const GOAL_OUTLINE_GUIDE = `Study goal (root node) teaching document spec:
 - The root node document should serve as a systematic learning path for the overall goal, not an explanation of a single knowledge point.
-- It must include: goal and boundaries, a knowledge map (dependencies and layered concepts), staged learning path, and 1–3 recommended starting prerequisite concepts.
-- Chapter entries are written directly as "click to learn" interactive links (see below).
+- It must include: goal and boundaries, a knowledge map (dependencies and layered concepts), staged learning path, and 1–3 recommended starting prerequisite concepts (each wrapped as a click-to-learn \`unyra:learn\` entry).
+- Chapter entries are written directly as "click to learn" interactive links (the link syntax lives in the content-syntax guide, not here).
 - Write only this one route document; do not pre-build chapter sub-documents (hard rule): chapters are \`[concept name](unyra:learn "explanation")\` entries in the body, not empty docs created upfront; only when the learner clicks and that concept does not exist yet does the system create a same-named sub-document and generate its body. Do not batch-create chapters with api.node.create({ kind: 'doc', parentId: thisDocumentUuid }) in the same turn, and do not leave empty placeholder docs.
 - Sibling order is not an edge: the order of links in the route body is the learning order; do not create nodes just for ordering, and do not chain sibling chapters with api.node.link (chapter 0 → chapter 1 → …); only real cross-branch prerequisite dependencies may add edges.`
-
-/** Syntax for 'click to learn' links. */
-export const LEARN_LINK_SYNTAX = `Interactive learning entry (click to learn):
-- When pointing out the next learning step, use a click-to-learn link: \`[concept name](unyra:learn "location note or reason")\` (3–8 links per route page).
-- After the learner clicks: if a same-named node already exists, jump to it; otherwise create a same-named sub-document, open it, and start teaching automatically. So when writing a route, do not pre-build these sub-documents, and do not create empty placeholders for links.
-- Placement follows three levels: 1) if \`at\` is written → attach under that document; 2) if no \`at\`, but the upper-level route has already declared this concept with a learn entry → attach back to that route (a "next stop" in a chapter document is usually this case, no need to repeat \`at\`); 3) if neither matches → attach to the document currently open when clicked. So chapter names already present in the upper route must be written verbatim, not with new synonyms. To attach to another branch or a document not declared upstream, you must use \`at\`: \`[concept name](unyra:learn?at=host document title "location note")\` — \`at\` is the title of the parent document under which this sub-document should be attached; spaces in the title are written as %20.
-- A concept has only one home across the whole goal: link text must exactly match an existing node title; clicking an existing concept only navigates and will not attach it under a second document, so \`at\` must be right from the start.`
-
-/** Node jump syntax: links reference only the node id, decoupling the 'node' from 'which document slot under it'. */
-export const NODE_LINK_SYNTAX = `Node jump syntax:
-- Jump to any node: \`[title](unyra:nodes/nodeId)\`, opening the tab corresponding to that node (doc nodes open the teaching document, file nodes open the file tab, etc.). Get the node id from api.node.list receipts.
-- Optional anchor: \`[see this step](unyra:nodes/nodeId#L12@tangent slope)\` opens the document, scrolls to line 12, and selects that sentence; \`#L12-L20\` is also supported.
-- Links use only the node id; do not append document slots such as \`teaching\` to the link.`

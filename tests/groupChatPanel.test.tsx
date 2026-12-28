@@ -444,6 +444,7 @@ describe('GroupChatPanel', () => {
     document.body.appendChild(host)
     const root = createRoot(host)
     const onToast = vi.fn()
+    const onDeleteMessage = vi.fn()
     act(() => {
       root.render(
         createElement(GroupChatPanel, {
@@ -451,6 +452,7 @@ describe('GroupChatPanel', () => {
           agents,
           onSend: vi.fn(() => true),
           onToast,
+          onDeleteMessage,
         }),
       )
     })
@@ -464,7 +466,7 @@ describe('GroupChatPanel', () => {
     const menu = document.querySelector<HTMLElement>('[role="menu"]')
     expect(menu).not.toBeNull()
     const items = Array.from(menu!.querySelectorAll<HTMLButtonElement>('[role="menuitem"]'))
-    expect(items.map((b) => b.textContent)).toEqual(['复制', '评论'])
+    expect(items.map((b) => b.textContent)).toEqual(['复制', '评论', '删除'])
 
     await act(async () => {
       items[0]!.click()
@@ -472,6 +474,18 @@ describe('GroupChatPanel', () => {
     })
     expect(writeText).toHaveBeenCalledWith('右键我试试')
     expect(onToast).toHaveBeenCalledWith('已复制消息')
+    expect(document.querySelector('[role="menu"]')).toBeNull()
+
+    // Right-click → 删除: asks the host to remove that message from the list, closes the menu
+    act(() => {
+      bubble!.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 120, clientY: 240 }))
+    })
+    const forDelete = document.querySelector<HTMLElement>('[role="menu"]')!
+    act(() => {
+      Array.from(forDelete.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')).find((b) => b.textContent === '删除')!.click()
+    })
+    expect(onDeleteMessage).toHaveBeenCalledTimes(1)
+    expect(onDeleteMessage.mock.calls[0]![0].id).toBe('m1')
     expect(document.querySelector('[role="menu"]')).toBeNull()
 
     // Right-click again, go through "评论": even with 0 comments a thread can open

@@ -121,7 +121,7 @@ describe('FileCardRow 路径绑定态', () => {
     act(() => createBtn!.click())
 
     const text = document.body.textContent ?? ''
-    for (const label of ['Markdown', 'TXT', 'TeX', 'Word']) expect(text).toContain(label)
+    for (const label of ['Markdown', 'TXT', 'TeX', 'docx']) expect(text).toContain(label)
     expect(document.body.querySelector('input[placeholder="完整文件名，含后缀"]')).toBeTruthy()
   })
 

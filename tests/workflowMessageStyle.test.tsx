@@ -67,21 +67,27 @@ describe('工作流派发消息样式', () => {
     )
     const row = host.querySelector('[data-workflow-dispatch="true"]')
     expect(row).toBeTruthy()
-    expect(row?.textContent).toContain('系统任务派发')
-    expect(row?.textContent).toContain('Start lecture')
     // Identity stays the sender: only the bubble is restyled
     expect(host.querySelector('[data-message-meta]')?.textContent).toContain('Maxwell')
     const bubble = host.querySelector('[data-role-bubble]')
     expect(bubble?.className).toContain('bg-bubble-user')
     expect(bubble?.className).toContain('moji-bubble-outline')
     expect(bubble?.className).not.toContain('border-dashed')
-    const text = row?.textContent ?? ''
+    const body = row?.querySelector('[data-workflow-dispatch-body]')
+    expect(body).toBeTruthy()
+    const text = body?.textContent ?? ''
     expect(text).toContain('已触发工作流')
+    expect(text).toContain('Start lecture')
     expect(text).toContain('任务已派发，正在准备执行。')
+    // One line: the card no longer stacks a title row above the body
+    expect(text).not.toContain('系统任务派发')
+    expect(body?.querySelector('p, div')).toBeNull()
     // Internal relay name / raw instruction must not leak into the user-facing card
     expect(text).not.toContain('wf.teach-node.abc123')
     expect(text).not.toContain('api.relay.get')
-    expect(text.indexOf('Start lecture')).toBeLessThan(text.indexOf('#回复'))
+    // Tags render after the card body
+    const rowText = row?.textContent ?? ''
+    expect(rowText.indexOf('Start lecture')).toBeLessThan(rowText.indexOf('#回复'))
   })
 
   it('引用工作流派发时不暴露中转站索引', () => {

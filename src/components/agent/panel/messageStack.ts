@@ -26,6 +26,8 @@ export interface StackMessageLike {
   webTabs?: unknown
   /** Free-form interactive card: a form, never a title card in a deck */
   interactive?: unknown
+  /** The daily sponsorship request: a one-off notice, never folded into a deck */
+  tipRequest?: unknown
 }
 
 export interface SingleMessageGroup<T> {
@@ -64,7 +66,7 @@ export function groupAgentMessages<T extends StackMessageLike>(messages: T[]): M
   for (const message of messages) {
     const agentId = stackAgentIdOf(message)
     const livePage = Boolean(message.web?.alive)
-    if (!agentId || message.setting || message.agentSettings || message.webTabs || livePage || message.interactive) {
+    if (!agentId || message.setting || message.agentSettings || message.webTabs || livePage || message.interactive || message.tipRequest) {
       flush()
       out.push({ kind: 'single', message })
       continue

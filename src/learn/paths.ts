@@ -158,6 +158,71 @@ export function findNodeByRef(store: LearnStore, goalId: string, ref: string): K
   return undefined
 }
 
+/* ---------- Strict path: for links written inside documents ---------- */
+
+/** One segment → node, scoped to a candidate list; `#` prefixes never appear here (the link's `#` is a jump note) */
+function matchSegmentIn(list: KnowledgeNode[], seg: string): KnowledgeNode | undefined {
+  const s = seg.trim()
+  if (!s) return undefined
+  const byId = list.find((n) => n.id === s)
+  if (byId) return byId
+  const key = normalizeKey(s)
+  if (key) {
+    const byKey = list.find((n) => n.key === key)
+    if (byKey) return byKey
+  }
+  const segLow = sanitizeSegment(s).toLowerCase()
+  return list.find((n) => sanitizeSegment(n.title).toLowerCase() === segLow)
+}
+
+export type NodePathResult =
+  | { ok: true; node: KnowledgeNode }
+  /** `segment` is the piece that did not resolve, `depth` its index (0 = the first) — callers quote it verbatim */
+  | { ok: false; segment: string; depth: number }
+
+/**
+ * Strict path → node, for in-document node links (`unyra:nodes/Biology/Cell metabolism`).
+ *
+ * The difference from resolveNode: **no fallback**. resolveNode serves the api, where a wrong path
+ * must still land somewhere and the receipt lists candidates to fix it in one turn. A link that
+ * silently opens an unrelated node is worse than a dead link, because the link *is* a claim about
+ * structure: writing `A/B` claims "B hangs under A". If the chain does not hold (renamed, moved,
+ * never existed), that claim is false and the click must say so, not pick the nearest node with
+ * that title.
+ *
+ * Segment forms, mixed freely: a bare node id (global — ids do not repeat), or a node title
+ * resolved inside one goal (an id wins over a title, so an id-shaped segment is never read as a
+ * title). The first segment may sit at any depth; each following segment must be a real child of
+ * the one before it.
+ */
+export function resolveNodePathStrict(
+  store: LearnStore,
+  goalId: string,
+  segments: readonly string[],
+): NodePathResult {
+  const segs = segments.map((s) => s.trim()).filter(Boolean)
+  if (!segs.length) return { ok: false, segment: '', depth: 0 }
+
+  const inGoal = nodesOf(store).filter((n) => n.goalId === goalId)
+  /*
+   * Ids are global, titles are not: a link may name a node of another goal by id, but a title is
+   * only looked up inside this goal — otherwise "细胞代谢" would jump between goals depending on
+   * iteration order.
+   */
+  let here = matchSegmentIn(inGoal, segs[0]) ?? nodesOf(store).find((n) => n.id === segs[0])
+  if (!here) return { ok: false, segment: segs[0], depth: 0 }
+
+  for (let i = 1; i < segs.length; i++) {
+    const kids = prereqIds(store, here.id)
+      .map((id) => nodeById(store, id))
+      .filter((n): n is KnowledgeNode => !!n)
+    const next = matchSegmentIn(kids, segs[i])
+    if (!next) return { ok: false, segment: segs[i], depth: i }
+    here = next
+  }
+  return { ok: true, node: here }
+}
+
 /** Id chain from the top level to this node (including itself): breadcrumbs work even in a rootless forest */
 export function nodeAncestry(store: LearnStore, nodeId: string): string[] {
   return ancestorsToTop(store, nodeId)

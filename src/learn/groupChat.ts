@@ -53,10 +53,17 @@ interface GroupChatFile {
   messages: ChannelMessage[]
   /** Each study goal's own group name; default shown as 'Group chat' */
   groupNames?: Record<string, string>
+  /**
+   * Last local day (YYYY-MM-DD) on which the group showed its ephemeral sponsorship request,
+   * keyed by goal id. Only the day is persisted (the message itself lives 5 minutes in memory),
+   * so reopening the group the same day never asks twice.
+   */
+  tipRequestDays?: Record<string, string>
 }
 
 let messages: ChannelMessage[] = []
 let groupNames: Record<string, string> = {}
+let tipRequestDays: Record<string, string> = {}
 let pending: { uid: string; file: GroupChatFile } | null = null
 let saveTimer: ReturnType<typeof setTimeout> | null = null
 const listeners = new Set<() => void>()
@@ -92,7 +99,7 @@ async function saveNow(): Promise<void> {
 function scheduleSave(): void {
   const uid = settingsUid()
   if (!uid) return
-  pending = { uid, file: { version: 1, messages, groupNames } }
+  pending = { uid, file: { version: 1, messages, groupNames, tipRequestDays } }
   if (saveTimer) return
   saveTimer = setTimeout(() => void saveNow(), 1200)
 }
@@ -117,6 +124,35 @@ export function patchGroupMessage(id: string, patch: Partial<ChannelMessage>): v
     return { ...m, ...patch }
   })
   if (touched) commit(next)
+}
+
+/**
+ * Remove one message from the visible group feed (the right-click → Delete action).
+ *
+ * Only this group chat layer is touched: role channels and their mind histories (the model
+ * context) keep their own records, so deleting a historical message never rewrites what the
+ * agents remember. Deleting a top-level root also drops its comment thread — the replies would
+ * otherwise stay as unreachable orphans. Returns every removed id.
+ */
+export function removeGroupMessage(id: string): string[] {
+  const victim = messages.find((m) => m.id === id)
+  if (!victim) return []
+  const removed = new Set<string>([id])
+  for (const m of messages) if (m.threadRootId === id) removed.add(m.id)
+  commit(messages.filter((m) => !removed.has(m.id)))
+  return [...removed]
+}
+
+/** Last local day (YYYY-MM-DD) the goal's group showed its sponsorship request; empty when never */
+export function getTipRequestDay(goalId: string): string {
+  return tipRequestDays[goalId] ?? ''
+}
+
+/** Remember that the goal's group showed its sponsorship request today (persisted with the group file) */
+export function markTipRequestDay(goalId: string, day: string): void {
+  if (!goalId || !day) return
+  tipRequestDays = { ...tipRequestDays, [goalId]: day }
+  scheduleSave()
 }
 
 /** Current goal's custom group name; empty when never renamed (the UI supplies the localized default label) */
@@ -144,6 +180,7 @@ export async function hydrateGroupChat(uid: string | null): Promise<void> {
   await saveNow()
   messages = []
   groupNames = {}
+  tipRequestDays = {}
   if (!uid) {
     emit()
     return
@@ -159,6 +196,14 @@ export async function hydrateGroupChat(uid: string | null): Promise<void> {
           Object.entries(raw.groupNames)
             .filter(([goalId, name]) => goalId.trim() && typeof name === 'string' && name.trim())
             .map(([goalId, name]) => [goalId, name.trim().slice(0, 40)]),
+        )
+      : {}
+  tipRequestDays =
+    raw?.tipRequestDays && typeof raw.tipRequestDays === 'object'
+      ? Object.fromEntries(
+          Object.entries(raw.tipRequestDays).filter(
+            ([goalId, day]) => goalId.trim() && typeof day === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(day),
+          ),
         )
       : {}
   emit()

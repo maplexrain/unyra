@@ -8,7 +8,6 @@ const fix: Record<string, string> = {
   'Static resources': '静态资源',
   'Skill': '技能',
   'Word': '词',
-  'Word document': 'Word 文档',
   'Sentence': '句',
   'No stroke': '无描边',
   'Not connected': '未接入',
