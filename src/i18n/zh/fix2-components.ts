@@ -66,7 +66,6 @@ const fix: Record<string, string> = {
   'Explain this concept with plain examples': '用直白的例子解释这个概念',
   'Help me outline the key points and save them to notes': '帮我梳理要点并整理进笔记',
   'Draft a quick quiz on the hard parts': '针对难点出一道随堂小测验',
-  'I only coordinate: tell me your request and I dispatch it to the right agent or work and track delivery; I do not handle the task myself.': '我只做调度：把需求说给我，我分派给合适的 Agent 或 work，并跟踪到交付；具体任务不由我处理。',
 
   // Mark / gloss actions
   'Write explanation': '写释义',

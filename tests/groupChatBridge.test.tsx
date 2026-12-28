@@ -44,7 +44,7 @@ describe('useGroupChatBridge', () => {
             goalId: 'g-bridge-test',
             agents: [
               { id: 'tutor', name: '导师龟' },
-              { id: 'dispatcher', name: '助理龟' },
+              { id: 'examiner', name: '做题龟' },
               { id: 'designer', name: '设计龟' },
             ],
             getLatest: () => current,
@@ -92,7 +92,7 @@ describe('useGroupChatBridge', () => {
       id: 'g-root',
       kind: 'group',
       direction: 'out',
-      from: { kind: 'role', id: 'dispatcher', name: '助理龟' },
+      from: { kind: 'role', id: 'examiner', name: '做题龟' },
       to: { kind: 'group', id: 'group', name: '群聊' },
       text: '@导师龟 帮我讲一下',
       ts: 1000,
@@ -113,7 +113,7 @@ describe('useGroupChatBridge', () => {
             goalId,
             agents: [
               { id: 'tutor', name: '导师龟' },
-              { id: 'dispatcher', name: '助理龟' },
+              { id: 'examiner', name: '做题龟' },
             ],
             getLatest: () => current,
             set,
@@ -162,7 +162,7 @@ describe('useGroupChatBridge', () => {
             goalId: 'g-bridge-strict',
             agents: [
               { id: 'tutor', name: '导师龟' },
-              { id: 'dispatcher', name: '助理龟' },
+              { id: 'examiner', name: '做题龟' },
             ],
             getLatest: () => current,
             set,
@@ -205,7 +205,7 @@ describe('useGroupChatBridge', () => {
             goalId: 'g-bridge-tail',
             agents: [
               { id: 'tutor', name: '导师龟' },
-              { id: 'dispatcher', name: '助理龟' },
+              { id: 'examiner', name: '做题龟' },
               { id: 'designer', name: '设计龟' },
             ],
             getLatest: () => current,
@@ -251,7 +251,7 @@ describe('useGroupChatBridge', () => {
             goalId: 'g-bridge-multi',
             agents: [
               { id: 'tutor', name: '导师龟' },
-              { id: 'dispatcher', name: '助理龟' },
+              { id: 'examiner', name: '做题龟' },
               { id: 'designer', name: '设计龟' },
             ],
             getLatest: () => current,
@@ -276,7 +276,7 @@ describe('useGroupChatBridge', () => {
   })
 
 
-  it('用户发言：没有 @ 时先静默询问；交给 AI 后才按调度结果投递，不默认助理龟', async () => {
+  it('用户发言：没有 @ 时先静默询问；交给 AI 后才按调度结果投递，不默认派给某个角色', async () => {
     let current = { conversations: [] } as unknown as LearnStore
     const set = (next: LearnStore): void => {
       current = next
@@ -326,7 +326,7 @@ describe('useGroupChatBridge', () => {
             goalId: 'g-bridge-noat',
             agents: [
               { id: 'tutor', name: '导师龟', duty: '主讲与协调' },
-              { id: 'dispatcher', name: '助理龟', duty: '接需求与派活' },
+              { id: 'examiner', name: '做题龟', duty: '命题与判分' },
             ],
             getLatest: () => current,
             set,
@@ -339,7 +339,7 @@ describe('useGroupChatBridge', () => {
       expect(bridge!.send('帮我把这周的安排列一下', [])).toBe(true)
     })
     // First ask "who to assign to": the message has entered the group, but has not been delivered to any role yet
-    expect(bridge!.dispatchAsk?.agents.map((a) => a.id)).toEqual(['tutor', 'dispatcher'])
+    expect(bridge!.dispatchAsk?.agents.map((a) => a.id)).toEqual(['tutor', 'examiner'])
     expect(started).toHaveLength(0)
     act(() => {
       bridge!.letDispatchAuto()
@@ -400,7 +400,7 @@ describe('useGroupChatBridge', () => {
             goalId: 'g-bridge-fallback',
             agents: [
               { id: 'tutor', name: '导师龟', duty: '主讲与协调' },
-              { id: 'dispatcher', name: '助理龟', duty: '接需求与派活' },
+              { id: 'examiner', name: '做题龟', duty: '命题与判分' },
             ],
             getLatest: () => current,
             set,
@@ -422,11 +422,11 @@ describe('useGroupChatBridge', () => {
     expect(getGroupChatMessages().some((m) => m.goalId === 'g-bridge-fallback' && m.text === '帮我把这周的安排列一下')).toBe(true)
 
     act(() => {
-      bridge!.assignTriageFallback('dispatcher')
+      bridge!.assignTriageFallback('examiner')
     })
     expect(bridge!.triageFallback).toBeNull()
     expect(started).toHaveLength(1)
-    expect(started[0]!.role).toBe('dispatcher')
+    expect(started[0]!.role).toBe('examiner')
     expect(started[0]!.stamp.mention).toBe(true)
     act(() => {
       root.unmount()
@@ -437,7 +437,7 @@ describe('useGroupChatBridge', () => {
   /** Render a bridge probe: return the handle and the unmount function */
   function mountBridge(options: {
     goalId: string
-    agents: Array<{ id: 'tutor' | 'dispatcher' | 'designer'; name: string; duty?: string }>
+    agents: Array<{ id: 'tutor' | 'examiner' | 'designer'; name: string; duty?: string }>
     store: () => LearnStore
     set: (s: LearnStore) => void
     dispatchWaitMs?: number
@@ -490,7 +490,7 @@ describe('useGroupChatBridge', () => {
       goalId: 'g-bridge-pick',
       agents: [
         { id: 'tutor', name: '导师龟' },
-        { id: 'dispatcher', name: '助理龟' },
+        { id: 'examiner', name: '做题龟' },
         { id: 'designer', name: '设计龟' },
       ],
       store: () => current,
@@ -526,13 +526,13 @@ describe('useGroupChatBridge', () => {
       startRoleTurn: (req) => started.push(req),
       appendChannel: () => {},
     }))
-    setGroupTriageRunner(async () => ({ agentId: 'dispatcher', reason: '派活', confidence: 0.8 }))
+    setGroupTriageRunner(async () => ({ agentId: 'examiner', reason: '派活', confidence: 0.8 }))
 
     const probe = mountBridge({
       goalId: 'g-bridge-timeout',
       agents: [
         { id: 'tutor', name: '导师龟' },
-        { id: 'dispatcher', name: '助理龟' },
+        { id: 'examiner', name: '做题龟' },
       ],
       store: () => current,
       set: (next) => {
@@ -550,7 +550,7 @@ describe('useGroupChatBridge', () => {
 
     await vi.waitFor(() => expect(started).toHaveLength(1), { timeout: 2000 })
     expect(probe.get().dispatchAsk).toBeNull()
-    expect(started[0]!.role).toBe('dispatcher')
+    expect(started[0]!.role).toBe('examiner')
     probe.unmount()
   })
 
@@ -606,7 +606,7 @@ describe('useGroupChatBridge', () => {
       goalId: 'g-bridge-twice',
       agents: [
         { id: 'tutor', name: '导师龟' },
-        { id: 'dispatcher', name: '助理龟' },
+        { id: 'examiner', name: '做题龟' },
       ],
       store: () => current,
       set: (next) => {

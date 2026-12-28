@@ -5,10 +5,14 @@ describe('群聊发送者显示名', () => {
   it('按 from.id 用当前名册覆盖旧消息里的历史名', () => {
     expect(
       peerNameOf(
-        { kind: 'role', id: 'dispatcher', name: '经理龟' },
-        [{ id: 'dispatcher', name: '助理龟' }],
+        { kind: 'role', id: 'tutor', name: '经理龟' },
+        [{ id: 'tutor', name: '导师龟' }],
       ),
-    ).toBe('助理龟')
+    ).toBe('导师龟')
+  })
+
+  it('退役角色（助理龟）的历史消息保留存储的历史名', () => {
+    expect(peerNameOf({ kind: 'role', id: 'dispatcher', name: '助理龟' }, [])).toBe('助理龟')
   })
 
   it('退役 role 先映射到现役 role，再取当前名', () => {

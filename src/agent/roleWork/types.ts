@@ -387,7 +387,7 @@ export type ChatChannelFilter = (kind: ChannelKind) => boolean
 
 /** Role channel address: an agent channel needs a legal role id */
 export function isAgentRoleId(value: string): value is AgentVoice {
-  return ['tutor', 'dispatcher', 'examiner', 'designer'].includes(value)
+  return ['tutor', 'examiner', 'designer'].includes(value)
 }
 
 /** Work session display name: unique within the role, default work-N */

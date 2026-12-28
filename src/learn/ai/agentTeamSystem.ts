@@ -20,11 +20,6 @@ function buildVoice(voice: AgentVoice): string {
   return joinPromptSections(getAgentPromptSections(voice))
 }
 
-/** Dispatcher: intake / assignment / tracking / delivery only, never executes itself; external workflows are routed straight by the dispatcher according to claim relationships. */
-export function buildDispatcherSystem(): string {
-  return buildVoice('dispatcher')
-}
-
 /** Examiner role: authoring exams / grading and explaining wrong answers */
 export function buildExaminerSystem(): string {
   return buildVoice('examiner')
@@ -42,8 +37,6 @@ export function buildVoiceSystem(voice: AgentVoice): string {
   switch (voice) {
     case 'tutor':
       return buildTeacherSystem()
-    case 'dispatcher':
-      return buildDispatcherSystem()
     case 'examiner':
       return buildExaminerSystem()
     case 'designer':

@@ -11,6 +11,7 @@ import type {
   MessageUsage,
 } from '../../../agent/types'
 import { normalizeDelivery } from '../../../agent/delivery'
+import { isRetiredVoiceConversation } from '../../../agent/agentProfile'
 import { applyCompaction } from '../../compact'
 import { recoverInterruptedTurn } from '../../agent/inflight'
 import { migrateLegacySubagents, normalizeChannels, normalizeWorks } from '../../../agent/roleWork/registry'
@@ -235,6 +236,11 @@ export function normalizeConversation(
   const nodeId = typeof r.nodeId === 'string' ? r.nodeId : ''
   const goalId = rawGoalId || (nodeId ? goalOfNode(nodeId) : '')
   if (!goalId || !goalIds.has(goalId)) return null
+  // A retired role's session (e.g. the removed dispatcher) has no successor to show it: drop it on
+  // load instead of letting the tutor fallback claim it as one of its own conversations.
+  if (isRetiredVoiceConversation({ voice: typeof r.voice === 'string' ? r.voice : '', id: typeof r.id === 'string' ? r.id : '' })) {
+    return null
+  }
   const now = Date.now()
   const summary = normalizeSummary(r.summary)
   const messages: ConversationMessage[] = []

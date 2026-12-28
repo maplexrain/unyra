@@ -75,7 +75,6 @@ describe('内置 skill：工作流 / 内容生成 / 流程反馈', () => {
     expect(builtinAgentWorkflowsForVoice('tutor').map((w) => w.id)).toEqual([
       'learning-path', 'teach-doc', 'import-materials', 'images-to-pdf', 'research', 'fix-render',
     ])
-    expect(builtinAgentWorkflowsForVoice('dispatcher').map((w) => w.id)).toEqual(['dispatch'])
     expect(builtinAgentWorkflowsForVoice('examiner').map((w) => w.id)).toEqual(['exam-paper', 'exam-grade', 'file-content'])
     expect(builtinAgentWorkflowsForVoice('designer').map((w) => w.id)).toEqual(['classroom', 'superdoc', 'file-content'])
   })

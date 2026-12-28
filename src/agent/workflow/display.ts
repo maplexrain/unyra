@@ -73,11 +73,6 @@ const ZH_COPY: Record<string, BuiltinWorkflowCopy> = {
     description: 'Locate parse / render failures in the specified document and fix them until it displays normally.',
     params: { docId: 'Document node id to fix' },
   },
-  dispatch: {
-    name: 'Task dispatch',
-    description: 'Break a goal into executable steps and assign them to suitable roles / works.',
-    params: { goal: 'Description of the goal to accomplish' },
-  },
   'exam-paper': {
     name: 'Generate exam paper',
     description:

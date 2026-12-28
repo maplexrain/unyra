@@ -16,7 +16,6 @@ import {
   COMMON_EXECUTION_PREFIX_PROMPT,
   getAgentPromptSections,
   buildTeacherSystem,
-  buildDispatcherSystem,
   buildExaminerSystem,
   buildDesignerSystem,
 } from '../src/learn/ai'
@@ -28,20 +27,20 @@ describe('agentPinning 置顶与排序机制', () => {
     localStorage.clear()
   })
 
-  it('助理龟不再默认置顶，任何声部都可由用户自由置顶/取消；聊天龟已从名册移除', () => {
-    expect(isPinLocked('dispatcher')).toBe(false)
+  it('所有内置声部都可由用户自由置顶/取消；默认没有置顶项', () => {
     expect(isPinLocked('tutor')).toBe(false)
     expect(isPinLocked('examiner')).toBe(false)
+    expect(isPinLocked('designer')).toBe(false)
 
     // Nothing pinned by default on initial load
     const initial = loadPinnedAgents()
-    expect(initial.has('dispatcher')).toBe(false)
+    expect(initial.size).toBe(0)
 
-    // The dispatcher turtle can also be pinned / unpinned like the other voices
-    const pinned = toggleAgentPin(initial, 'dispatcher')
-    expect(pinned.has('dispatcher')).toBe(true)
-    const unpinned = toggleAgentPin(pinned, 'dispatcher')
-    expect(unpinned.has('dispatcher')).toBe(false)
+    // Built-in voices can be pinned / unpinned like any other voice
+    const pinned = toggleAgentPin(initial, 'examiner')
+    expect(pinned.has('examiner')).toBe(true)
+    const unpinned = toggleAgentPin(pinned, 'examiner')
+    expect(unpinned.has('examiner')).toBe(false)
   })
 
   it('其他声部可以自由置顶与取消置顶，并持久化', () => {
@@ -55,7 +54,7 @@ describe('agentPinning 置顶与排序机制', () => {
     // Simulate a reload
     const reloaded = loadPinnedAgents()
     expect(reloaded.has('tutor')).toBe(true)
-    expect(reloaded.has('dispatcher')).toBe(false)
+    expect(reloaded.has('examiner')).toBe(false)
 
     // Unpin tutor
     pinned = toggleAgentPin(pinned, 'tutor')
@@ -67,7 +66,6 @@ describe('agentPinning 置顶与排序机制', () => {
 
   it('sortAgentsByPinAndOrder：置顶优先；未置顶外部永远排在内置之后，不再按消息时间', () => {
     const list: Array<{ id: AgentTeamMode }> = [
-      { id: 'dispatcher' },
       { id: 'tutor' },
       { id: 'examiner' },
       { id: 'designer' },
@@ -83,7 +81,6 @@ describe('agentPinning 置顶与排序机制', () => {
       'examiner',
       '新智能体-2',
       'tutor',
-      'dispatcher',
       'designer',
       '新智能体',
     ])
@@ -104,7 +101,6 @@ describe('提示词分段与共同提示词独立性', () => {
   })
 
   it('角色段只写自己的身份，不复述团队排行或名册', () => {
-    expect(buildDispatcherSystem()).not.toContain('龟门')
     expect(buildTeacherSystem()).not.toContain('导师龟是二弟/老二')
     expect(buildTeacherSystem()).toContain('silent:true')
     expect(buildTeacherSystem()).toContain('api.agent.list()')
@@ -134,7 +130,6 @@ describe('提示词分段与共同提示词独立性', () => {
     // role starts its own prefix and the cross-role cache is wasted
     for (const build of [
       buildTeacherSystem,
-      buildDispatcherSystem,
       buildExaminerSystem,
       buildDesignerSystem,
     ]) {
@@ -144,10 +139,9 @@ describe('提示词分段与共同提示词独立性', () => {
       expect(text.indexOf('<my_capabilities>')).toBeGreaterThan(text.indexOf(SHARED_AGENT_PREFIX))
     }
 
-    // All four execution voices fully contain SHARED_AGENT_PREFIX (the same shared prefix, byte-identical)
+    // All three execution voices fully contain SHARED_AGENT_PREFIX (the same shared prefix, byte-identical)
     expect(SHARED_AGENT_PREFIX.startsWith(ALL_AGENTS_COMMON_PREFIX)).toBe(true)
     expect(buildTeacherSystem()).toContain(SHARED_AGENT_PREFIX)
-    expect(buildDispatcherSystem()).toContain(SHARED_AGENT_PREFIX)
     expect(buildExaminerSystem()).toContain(SHARED_AGENT_PREFIX)
     expect(buildDesignerSystem()).toContain(SHARED_AGENT_PREFIX)
   })

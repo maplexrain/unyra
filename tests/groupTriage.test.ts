@@ -17,7 +17,6 @@ import {
 
 const agents = [
   { id: 'tutor' as const, name: '导师龟', duty: '主讲与协调、联网调研与函数图修复' },
-  { id: 'dispatcher' as const, name: '助理龟', duty: '接需求、派活、盯进度' },
   { id: 'examiner' as const, name: '做题龟', duty: '试卷命题与判分讲解' },
   { id: 'designer' as const, name: '设计龟', duty: '视频课堂与超级实验室' },
 ]
@@ -44,7 +43,8 @@ describe('群消息调度 agent', () => {
     const prompt = buildGroupTriagePrompt({ text: '帮我看看这道题', agents, history })
     expect(prompt.system).toContain('You are the group-message dispatcher agent')
     expect(prompt.system).toContain('导师龟 (id: tutor): 主讲与协调、联网调研与函数图修复')
-    expect(prompt.system).toContain('助理龟 (id: dispatcher)')
+    expect(prompt.system).toContain('做题龟 (id: examiner)')
+    expect(prompt.system).not.toContain('助理龟')
     expect(prompt.system).toContain('设计龟 (id: designer)')
     // System stays static: no per-call history, so the prefix is identical across dispatches.
     expect(prompt.system).not.toContain('消息 3')
@@ -126,7 +126,7 @@ describe('群消息调度 agent', () => {
   })
 
   it('严格解析结构化输出：只接受成员 id，兼容 JSON 围栏并夹紧 confidence', () => {
-    expect(parseGroupTriageOutput('{"agentId":"tutor","reason":"教学问题","confidence":0.8}', ['tutor', 'dispatcher'])).toEqual({
+    expect(parseGroupTriageOutput('{"agentId":"tutor","reason":"教学问题","confidence":0.8}', ['tutor', 'examiner'])).toEqual({
       agentId: 'tutor',
       reason: '教学问题',
       confidence: 0.8,
@@ -170,9 +170,13 @@ describe('群消息调度 agent', () => {
 
   it('分诊规则把调研与修复指向导师', () => {
     const { system } = buildGroupTriagePrompt({ text: '查一下这个 API', agents, recent: [] })
-    expect(system).toContain('web research / browser operations / function-plot fixes → tutor')
+    expect(system).toContain('web research / browser operations / function-plot fixes')
+    expect(system).toContain('web research / browser operations / function-plot fixes / general non-teaching requests')
     expect(system).not.toContain('→ researcher')
     expect(system).not.toContain('→ fixer')
+    // The retired dispatcher role is no longer named as a routing target
+    expect(system).not.toContain('assistant turtle')
+    expect(system).not.toContain('助理龟')
   })
 
   it('分类失败自动重试，第三次尝试成功即返回', async () => {

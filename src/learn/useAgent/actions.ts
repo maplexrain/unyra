@@ -281,7 +281,7 @@ export function useAgentActions(deps: {
         onNoticeRef.current?.(t('Workflow "{0}" is not registered or has no owner, so it cannot be dispatched.', found.name))
         return
       }
-      const groupVoice = dispatched?.agentId ?? opts?.voice ?? 'dispatcher'
+      const groupVoice: AgentVoice = dispatched?.agentId ?? opts?.voice ?? 'tutor'
       const viaGroup = external
       /*
        * System command (canvas "content generation" / concept child doc / outline…): claim the
@@ -528,8 +528,8 @@ export function useAgentActions(deps: {
     ) => {
       runWorkflow('teach-node', {
         target,
-        // Auto open lecture after node creation is an **external trigger**: first post a @turtle-dispatcher ticket in the group channel as the user,
-        // then enter the dispatcher's context via the hidden workflow instruction; do not borrow an explicit target to run private chat / write mind only.
+        // Auto open lecture after node creation is an **external trigger**: first post a @tutor ticket in the group channel as the user,
+        // then enter the workflow owner's context via the hidden workflow instruction; do not borrow an explicit target to run private chat / write mind only.
         viaGroup: true,
         hint: extra,
         ...(target.nodeId ? { claimNodeId: target.nodeId } : {}),

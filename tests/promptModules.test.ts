@@ -130,9 +130,9 @@ describe('work 系统提示词（紧凑静态注入；role 不再背执行细节
   const system = buildWorkSystem('tutor')
 
   it('沙箱 API 速查由注册表生成：签名 + 一句话作用在场，全量手册的旧标题不在', () => {
-    // The tutor's work domain surface: node / workspace are present; schedule has moved to the dispatcher turtle
+    // The tutor's work domain surface: node / workspace are present; schedule moved into the tutor's work after the dispatcher role was removed
     expect(system).toContain('api.node — Node universe')
-    expect(system).not.toContain('api.schedule')
+    expect(system).toContain('api.schedule')
     // The work group itself is invisible to the work layer (WORK_EXCLUDED_GROUPS); the work surface carries a fixed six groups:
     // the three "hands and feet" files / process / MCP, plus temp vars / web / callback
     expect(system).toContain('api.mcp')
@@ -145,8 +145,9 @@ describe('work 系统提示词（紧凑静态注入；role 不再背执行细节
     expect(system).not.toContain('#### api.exam')
     expect(system).not.toContain('#### api.classroom')
     expect(system).toContain('#### api.browser')
-    // The schedule group appears only in the dispatcher turtle's dispatched work surface
-    expect(buildWorkSystem('dispatcher')).toContain('api.schedule')
+    // The schedule group lives only in the tutor's work surface (examiner / designer do not hold it)
+    expect(buildWorkSystem('examiner')).not.toContain('api.schedule')
+    expect(buildWorkSystem('designer')).not.toContain('api.schedule')
     // Concrete signatures are present in compact form (full usage boundaries and traps live in __help, not laid out on the first screen)
     expect(system).toContain('`list({ kind?, goalId?, detached? }?)`')
     expect(system).toContain('`get(id)`')

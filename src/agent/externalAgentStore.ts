@@ -29,10 +29,10 @@ export interface ExternalAgentConfig {
   updatedAt?: number
 }
 
-/** Ids occupied by the built-in team and retired role ids are not allowed for external agents (legacy config may still hold researcher / fixer) */
+/** Ids occupied by the built-in team and retired role ids are not allowed for external agents (legacy config may still hold researcher / fixer / dispatcher) */
 const RESERVED_IDS = new Set([
-  'tutor', 'dispatcher', 'examiner', 'designer',
-  'researcher', 'fixer',
+  'tutor', 'examiner', 'designer',
+  'dispatcher', 'researcher', 'fixer',
 ])
 
 let agents: ExternalAgentConfig[] = []

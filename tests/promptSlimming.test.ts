@@ -89,7 +89,7 @@ describe('按需注入：work 层 skill_rules 尾部注入', () => {
       fileContent: false,
     })
     expect(lean).not.toContain('<skill_rules>')
-    for (const role of ['tutor', 'examiner', 'designer', 'dispatcher'] as const) {
+    for (const role of ['tutor', 'examiner', 'designer'] as const) {
       expect(buildWorkSystem(role, { skills: false, fileContent: false })).not.toContain('<file_content_rules>')
     }
   })

@@ -16,7 +16,7 @@ describe('群聊评论串索引与路由', () => {
       replyThreadIdOf({
         channel: {
           channel: 'group',
-          from: { kind: 'role', id: 'dispatcher', name: '助理龟' },
+          from: { kind: 'role', id: 'examiner', name: '做题龟' },
           to: { kind: 'role', id: 'tutor', name: '导师龟' },
           ts: 1,
           envelopeId: 'm1',
@@ -61,7 +61,7 @@ describe('群聊评论串索引与路由', () => {
       messageId: 'g-reply',
       latestThreadId: 'group:g1>g-root',
       mentionsUser: false,
-      targetIds: ['dispatcher'],
+      targetIds: ['examiner'],
     })).toEqual({ threadId: 'group:g1>g-root', threadRootId: 'g-root' })
   })
 
