@@ -140,6 +140,44 @@ export interface SponsorItem {
   date: string
 }
 
+/** Number of calendar days (today included) shown in the top-bar sponsor tooltip. */
+export const RECENT_SPONSOR_DAYS = 7
+
+/**
+ * Sponsors who prefer anonymity use their tip timestamp as the placeholder name.
+ * Match H:MM, HH:MM, H:MM:SS or HH:MM:SS (24-hour clock).
+ */
+export function isTimePlaceholderName(name: string): boolean {
+  return /^(?:[01]?\d|2[0-3]):[0-5]\d(?::[0-5]\d)?$/.test(name.trim())
+}
+
+function localDateKey(date: Date): string {
+  const year = date.getFullYear()
+  const month = String(date.getMonth() + 1).padStart(2, '0')
+  const day = String(date.getDate()).padStart(2, '0')
+  return `${year}-${month}-${day}`
+}
+
+/**
+ * Keep only sponsors dated within the last N calendar days (today included).
+ * Dates are YYYY-MM-DD in docs/sponsors.md; malformed or out-of-window entries are omitted.
+ */
+export function filterRecentSponsors(
+  items: SponsorItem[],
+  now: number | Date = Date.now(),
+  days = RECENT_SPONSOR_DAYS,
+): SponsorItem[] {
+  const base = new Date(now)
+  if (Number.isNaN(base.getTime())) return items
+  const today = localDateKey(base)
+  const start = new Date(base.getFullYear(), base.getMonth(), base.getDate())
+  start.setDate(start.getDate() - Math.max(0, days - 1))
+  const cutoff = localDateKey(start)
+  return items.filter(
+    (item) => /^\d{4}-\d{2}-\d{2}$/.test(item.date) && item.date >= cutoff && item.date <= today,
+  )
+}
+
 /**
  * Parse sponsor table rows from docs/sponsors.md, returning a structured list.
  * Adaptively recognizes header column names, and cleans Markdown formatting (e.g. **bold**, links).

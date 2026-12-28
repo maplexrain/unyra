@@ -13,12 +13,14 @@
  */
 
 import { useCallback, useEffect, useMemo, useState, type CSSProperties } from 'react'
-import { ArrowUpDown, Calendar, ExternalLink, Heart, RotateCw, Sparkles } from 'lucide-react'
+import { ArrowUpDown, ExternalLink, Heart, RotateCw, Sparkles } from 'lucide-react'
 import { useHoverMenu } from '../../lib/hoverMenu'
 import { t } from '../../i18n'
 import {
   fetchLatestSponsorsMarkdown,
+  filterRecentSponsors,
   getInitialSponsorsMarkdown,
+  isTimePlaceholderName,
   openSponsorsTab,
   parseSponsorsMarkdown,
   type SponsorItem,
@@ -29,12 +31,6 @@ import sponsorQr from '../../assets/sponsor-qrcode.png'
 const HOVER_CLOSE_MS = 120
 /** Exit animation duration */
 const MENU_EXIT_MS = 160
-
-/** First character of the name (split by code point, so emoji and rare chars are not split in half) */
-function initialOf(name: string): string {
-  const trimmed = name.trim()
-  return trimmed ? Array.from(trimmed)[0] : '♥'
-}
 
 export default function SponsorButton() {
   const { open, setOpen, mounted, wrapProps, buttonProps, panelProps } = useHoverMenu({
@@ -68,6 +64,14 @@ export default function SponsorButton() {
   // Parse the list into a structured array
   const items = useMemo(() => parseSponsorsMarkdown(sponsorsMd), [sponsorsMd])
 
+  // The tooltip only previews sponsors from the last 7 days; the full list lives in sponsors.md
+  const recentItems = useMemo(() => filterRecentSponsors(items), [items, mounted])
+
+  const openSponsors = useCallback(() => {
+    setOpen(false)
+    openSponsorsTab()
+  }, [setOpen])
+
   // Latest sponsor date + first sponsor (the earliest one in the list, given a separate 'first' badge)
   const { latestDate, earliest } = useMemo(() => {
     let latest = ''
@@ -80,9 +84,9 @@ export default function SponsorButton() {
     return { latestDate: latest, earliest: first }
   }, [items])
 
-  // Organize the display list by current sort state
+  // Organize the displayed recent list by current sort state
   const sortedItems = useMemo(() => {
-    const list = [...items]
+    const list = [...recentItems]
     list.sort((a, b) => {
       if (!a.date && !b.date) return 0
       if (!a.date) return 1
@@ -90,7 +94,7 @@ export default function SponsorButton() {
       return sortOrder === 'desc' ? b.date.localeCompare(a.date) : a.date.localeCompare(b.date)
     })
     return list
-  }, [items, sortOrder])
+  }, [recentItems, sortOrder])
 
   return (
     <div className="no-drag relative shrink-0" {...wrapProps}>
@@ -123,20 +127,11 @@ export default function SponsorButton() {
                   </span>
                   <div>
                     <h3 className="sponsor-pop__title">{t('Support "Unyra"')}</h3>
-                    <p className="sponsor-pop__sub">{t('Indie-built · a long, careful craft')}</p>
                   </div>
                 </header>
 
-                <p className="sponsor-pop__letter">
-                  {t(
-                    'If Unyra helps your learning and thinking, consider sponsoring future development and maintenance.',
-                  )}
-                </p>
-
-                {/* QR code: a slowly drifting warm glow behind it */}
+                {/* QR code */}
                 <div className="sponsor-pop__qr">
-                  <span className="sponsor-pop__qr-halo" aria-hidden="true" />
-                  <span className="sponsor-pop__qr-glint" aria-hidden="true" />
                   <div className="sponsor-pop__qr-frame">
                     <img src={sponsorQr} alt={t('Maxwell\'s tip QR code')} loading="eager" />
                   </div>
@@ -146,24 +141,6 @@ export default function SponsorButton() {
                 <p className="sponsor-pop__hint">
                   {t('Include a name or contact to be listed in the acknowledgments when sponsoring')}
                 </p>
-
-                <button
-                  type="button"
-                  className="sponsor-pop__more"
-                  title={t('Open the sponsor list inside the app')}
-                  onClick={() => {
-                    setOpen(false)
-                    openSponsorsTab()
-                  }}
-                >
-                  <span className="sponsor-pop__more-main">
-                    <Heart size={12} className="sponsor-pop__more-heart" />
-                    <span>{t('View the sponsor honor roll')}</span>
-                  </span>
-                  <span className="sponsor-pop__more-go" aria-hidden="true">
-                    <ExternalLink size={11} />
-                  </span>
-                </button>
               </section>
 
               {/* Right column: thanks */}
@@ -173,8 +150,10 @@ export default function SponsorButton() {
                     <span className="sponsor-pop__honor-icon" aria-hidden="true">
                       <Sparkles size={13} />
                     </span>
-                    <h3>{t('Sponsors list')}</h3>
-                    <span className="sponsor-pop__count">{sortedItems.length}</span>
+                    <h3>{t('Sponsors in the last 7 days')}</h3>
+                    <span className="sponsor-pop__count">
+                      {t('{0} people').replace('{0}', String(sortedItems.length))}
+                    </span>
                   </div>
 
                   <div className="sponsor-pop__tools">
@@ -205,23 +184,17 @@ export default function SponsorButton() {
                   </div>
                 </header>
 
-                {/* Date of the latest sponsorship (the list is live: it changes on sync) */}
-                <div className="sponsor-pop__latest">
-                  <span className="sponsor-pop__latest-label">
-                    <span className="sponsor-pop__live" aria-hidden="true" />
-                    <Calendar size={12} />
-                    <span>{t('Latest sponsorship')}</span>
-                  </span>
-                  <span className="sponsor-pop__latest-date">{latestDate || '—'}</span>
-                </div>
-
-                {/* List: rows fade in one by one */}
+                {/* List: recent 7 days only, rows fade in one by one */}
                 <div className="sponsor-pop__list">
                   {sortedItems.length === 0 ? (
                     <div className="sponsor-pop__empty">
                       <Heart size={20} />
                       <span>
-                        {syncing ? t('Syncing the latest list from GitHub…') : t('No sponsors yet')}
+                        {syncing
+                          ? t('Syncing the latest list from GitHub…')
+                          : items.length > 0
+                            ? t('No sponsors in the last 7 days')
+                            : t('No sponsors yet')}
                       </span>
                     </div>
                   ) : (
@@ -231,11 +204,13 @@ export default function SponsorButton() {
                         className="sponsor-row"
                         style={{ '--i': idx } as CSSProperties}
                       >
-                        <span className="sponsor-row__avatar" aria-hidden="true">
-                          {initialOf(item.name)}
-                        </span>
-                        <span className="sponsor-row__name" title={item.name}>
-                          {item.name}
+                        <span className="sponsor-row__who">
+                          {isTimePlaceholderName(item.name) && (
+                            <span className="sponsor-row__anon">{t('Anonymous')}</span>
+                          )}
+                          <span className="sponsor-row__name" title={item.name}>
+                            {item.name}
+                          </span>
                         </span>
                         {item === earliest && (
                           <span className="sponsor-row__chip sponsor-row__chip--first">
@@ -254,19 +229,22 @@ export default function SponsorButton() {
                       </div>
                     ))
                   )}
-                </div>
 
-                <footer className="sponsor-pop__foot">
-                  <span>{t('From the official GitHub repo')}</span>
-                  <span>{t('Kept in sync')}</span>
-                </footer>
+                  {/* Last row under the list items: view the rest in sponsors.md */}
+                  <button
+                    type="button"
+                    className="sponsor-pop__end"
+                    title={t('Open the sponsor list inside the app')}
+                    onClick={openSponsors}
+                  >
+                    <span className="sponsor-pop__end-more">
+                      <span>{t('View more via the details page (sponsors.md)')}</span>
+                      <ExternalLink size={10} aria-hidden="true" />
+                    </span>
+                  </button>
+                </div>
               </section>
             </div>
-
-            <footer className="sponsor-pop__sign">
-              <span>{t('Thank you for crossing paths — may luck stay with you!')}</span>
-              <span className="sponsor-pop__sign-by">Made with ❤️ by Maxwell</span>
-            </footer>
           </div>
         </div>
       )}

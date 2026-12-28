@@ -74,5 +74,10 @@ describe('打赏请求消息', () => {
     expect(img).toBeTruthy()
     expect(img?.getAttribute('src')).toBeTruthy()
     expect(qr?.textContent).toContain('扫码赞赏')
+
+    const meme = host.querySelector('[data-tip-request-meme]') as HTMLImageElement | null
+    expect(meme).toBeTruthy()
+    expect(meme?.getAttribute('src')).toBeTruthy()
+    expect(meme?.getAttribute('alt')).toBe('请求打赏表情图')
   })
 })

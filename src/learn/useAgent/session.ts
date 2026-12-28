@@ -21,9 +21,9 @@ import { conversationById } from '../v4/view'
 import { generateConversationTitle, firstUserMessageText, namingSource } from '../title'
 import { maybeAutoNameGoal } from '../goalTitle'
 import type { LearnStore } from '../types'
-import { conversationMessageById, inboundEnvelope, kindMarkOf, outboundEnvelope, peerOf, groupPeer, userPeer } from '../roleWork/channels'
+import { conversationMessageById, groupPeer, kindMarkOf, outboundEnvelope, peerOf, userPeer } from '../roleWork/channels'
 import { activeOriginOf } from '../roleWork/origin'
-import { deliverInbound } from '../roleWork/dispatch'
+import { deliverWorkInbound } from '../roleWork/workDelivery'
 import { roleOfConversation } from '../roleWork/roles'
 import { conversationLink } from '../roleWork/binding'
 import { createWorkEventPublisher, type WorkRunSlot } from './workEventPublisher'
@@ -308,45 +308,18 @@ export function useAgentSession(deps: {
             persist({ ...cur, channels: [...(cur.channels ?? []), envelope].slice(-200), updatedAt: Date.now() })
           },
           deliverToRole: (work, text, meta) => {
-            const from = peerOf('work', work.id, work.name)
-            const to = peerOf('agent', work.roleId, roleName)
-            const envelope = inboundEnvelope({
-              channel: 'work',
-              from,
-              to,
+            deliverWorkInbound({
+              work,
+              roleName,
               text,
               ...(meta.auto ? { auto: true } : {}),
               ...(meta.extra ? { extra: meta.extra } : {}),
               ...(meta.delivery ? { delivery: meta.delivery } : {}),
-              ...(meta.kind ? { workKind: meta.kind } : {}),
+              ...(meta.kind && meta.kind !== 'delivery' ? { workKind: meta.kind } : {}),
               ...(meta.internalNotes ? { internalNotes: meta.internalNotes } : {}),
               ...(meta.originContext ? { originContext: meta.originContext } : {}),
+              ...(meta.quoteMessageId ? { mark: kindMarkOf(meta.kind) } : {}),
             })
-            deliverInbound(
-              {
-                conversationId: work.roleConversationId,
-                role: work.roleId,
-                text,
-                stamp: {
-                  channel: 'work',
-                  from,
-                  to,
-                  ts: envelope.ts,
-                  envelopeId: envelope.id,
-                  ...(meta.delivery ? { delivery: meta.delivery } : {}),
-                  /* Origin context and reply nature are both written into the origin stamp: every later judgment by the role relies on it */
-                  ...(meta.originContext ? { originContext: meta.originContext } : {}),
-                  ...(meta.kind ? { workKind: meta.kind } : {}),
-                  ...(meta.originContext?.replyMode && meta.originContext.replyMode === 'internal_assist'
-                    ? { replyMode: 'internal_assist' as const }
-                    : {}),
-                },
-                envelopeId: envelope.id,
-                ...(meta.delivery ? { delivery: meta.delivery } : {}),
-                ...(meta.quoteMessageId ? { mark: kindMarkOf(meta.kind) } : {}),
-              },
-              envelope,
-            )
           },
           onEvent: (workId, runId, e) => {
             workEventPublisher.onEvent(conversationId, workId, runId, e)

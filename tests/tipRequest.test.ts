@@ -9,9 +9,11 @@ import {
   TIP_REQUEST_TTL_MS,
   clearTipRequests,
   getTipRequestMessages,
+  isTipRequestTestCommand,
   localDayKey,
   maybeRequestTipRequest,
   removeTipRequestMessage,
+  triggerTipRequestNow,
 } from '../src/learn/tipRequest'
 
 function groupMessage(goalId: string, ts: number, id: string): ChannelMessage {
@@ -94,6 +96,21 @@ describe('tipRequest', () => {
   it('localDayKey 按本地日历日生成 YYYY-MM-DD', () => {
     expect(localDayKey(new Date(2026, 0, 5, 23, 59, 0).getTime())).toBe('2026-01-05')
     expect(localDayKey(new Date(2026, 0, 6, 0, 1, 0).getTime())).toBe('2026-01-06')
+  })
+
+  it('测试命令 /test:donate 立即生成打赏请求，不受群龄和每日一次限制，也不写入当天账本', () => {
+    const goalId = 'g-tip-test-cmd'
+    const now = new Date(2026, 11, 28, 10, 0, 0).getTime()
+    expect(isTipRequestTestCommand(' /test:donate ')).toBe(true)
+    expect(isTipRequestTestCommand('/test:donate 你好')).toBe(false)
+
+    expect(triggerTipRequestNow(goalId, now)).toBe(true)
+    expect(getTipRequestMessages().filter((m) => m.goalId === goalId)).toHaveLength(1)
+    expect(getTipRequestMessages().find((m) => m.goalId === goalId)?.tipRequest).toBe(true)
+
+    // 再次触发会替换当前这一条，不会因为当天已展示过而拒绝
+    expect(triggerTipRequestNow(goalId, now + 1000)).toBe(true)
+    expect(getTipRequestMessages().filter((m) => m.goalId === goalId)).toHaveLength(1)
   })
 })
 

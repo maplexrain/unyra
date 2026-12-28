@@ -12,10 +12,10 @@ import { liveLearnStore, updateLiveLearnStore } from '../store/live'
 import { conversationById } from '../v4/viewSessions'
 import { ensureRoleConversation, roleConversationId, roleOfConversation } from '../roleWork/roles'
 import { deliverInbound, hasRoleWorkDispatcher } from '../roleWork/dispatch'
-import { groupPeer, inboundEnvelope, peerOf, userPeer } from '../roleWork/channels'
+import { inboundEnvelope, peerOf, userPeer } from '../roleWork/channels'
 import { firstMentionedRoleIdOf, mentionedRoleIdsOf, type MentionRole } from '../roleWork/groupTargets'
-import { appendGroupMessage, getGroupChatMessages, patchGroupMessage } from '../groupChat'
-import { createGroupDelegationRecord, triageGroupMessageWithRetry } from '../roleWork/groupTriage'
+import { buildGroupInboundDelivery, buildGroupUserMessage, deliverGroupInbound, runGroupTriage } from '../roleWork/groupDelivery'
+import { appendGroupMessage } from '../groupChat'
 import { t } from '../../i18n'
 import { getMobileAgentMembers, memberNameOf, type MobileAgentMember } from './roster'
 import { parseChatId } from './read'
@@ -72,7 +72,7 @@ async function appendEnvelopeIfMissing(conversationId: string, envelope: Channel
 }
 
 /** Deliver one group-chat ledger message to a role (exact desktop bridge semantics) */
-async function deliverGroupInbound(
+async function deliverGroupInboundToMember(
   message: ChannelMessage,
   target: MobileAgentMember,
   activate: boolean,
@@ -88,89 +88,43 @@ async function deliverGroupInbound(
   })
   if (!updated) return false
   if (holder.created) await sleepZero()
-  const to = peerOf('agent', target.id, target.name)
-  const activePeer = activate ? peerOf('agent', target.id, target.name) : undefined
-  const cc = message.cc ?? []
-  const inbound = inboundEnvelope({
-    channel: 'group',
-    from: message.from,
-    to,
-    text: message.text,
-    id: message.id,
-    ts: message.ts,
-    ...(message.attachments ? { attachments: message.attachments } : {}),
-    ...(message.extra ? { extra: message.extra } : {}),
-    ...(cc.length ? { cc } : {}),
-    ...(activePeer ? { mention: activePeer } : {}),
-    goalId,
-    ...(message.threadId && message.threadRootId
-      ? { threadId: message.threadId, threadRootId: message.threadRootId }
-      : {}),
-  })
-  const stamp: ChannelStamp = {
-    channel: 'group',
-    from: message.from,
-    to,
-    ts: message.ts,
-    envelopeId: message.id,
-    goalId,
-    ...(message.threadId && message.threadRootId
-      ? { threadId: message.threadId, threadRootId: message.threadRootId }
-      : {}),
-    ...(activePeer ? { mention: true } : {}),
+  const args = {
+    message,
+    conversationId: holder.convId,
+    role: target.id as AgentProfileId,
+    roleName: target.name,
+    activate,
   }
-  deliverInbound(
-    {
-      conversationId: holder.convId,
-      role: target.id as AgentProfileId,
-      goalId,
-      text: message.text,
-      stamp,
-      envelopeId: message.id,
-      ...(message.attachments?.images ? { images: message.attachments.images } : {}),
-      ...(message.attachments?.files ? { files: message.attachments.files } : {}),
-    },
-    inbound,
-    { silent: !activate },
-  )
+  const { inbound } = buildGroupInboundDelivery(args)
   void appendEnvelopeIfMissing(holder.convId, inbound)
+  deliverGroupInbound(args)
   return true
 }
 
 function triageGroupMessage(message: ChannelMessage, agents: MobileAgentMember[]): void {
   const goalId = message.goalId
   if (!goalId || !agents.length) return
-  const triageAgents = agents.map((agent) => ({
-    id: agent.id as AgentProfileId,
-    name: agent.name,
-    duty: agent.duty?.trim() || agent.name,
-  }))
   triageQueue = triageQueue
     .then(async () => {
-      const history = getGroupChatMessages()
-        .filter((m) => m.kind === 'group' && m.goalId === goalId && m.id !== message.id)
       try {
-        const triageInput = {
-          text: message.text.trim() || t('(User sent an attachment)'),
-          agents: triageAgents,
-          history,
-          goalId,
-        }
-        const result = await triageGroupMessageWithRetry(triageInput)
-        const target = agents.find((a) => a.id === result.agentId)
-        if (target) {
-          patchGroupMessage(message.id, {
-            delegation: createGroupDelegationRecord(triageInput, { id: target.id as AgentProfileId, name: target.name }, result),
-          })
-          await deliverGroupInbound(message, target, true)
-          return
+        const triaged = await runGroupTriage({
+          message,
+          agents: agents.map((a) => ({ id: a.id as AgentProfileId, name: a.name, duty: a.duty })),
+          emptyText: t('(User sent an attachment)'),
+        })
+        if (triaged) {
+          const target = agents.find((a) => a.id === triaged.target.id)
+          if (target) {
+            await deliverGroupInboundToMember(message, target, true)
+            return
+          }
         }
       } catch (err) {
         console.warn('[mobile-chat] Group message dispatch failed, falling back to default member', err)
       }
       // Mobile has no "pick a taker" popup: fall back to the tutor (or the first member) so the message is not left unanswered.
       const fallback = agents.find((a) => a.id === 'tutor') ?? agents[0]
-      if (fallback) await deliverGroupInbound(message, fallback, true)
+      if (fallback) await deliverGroupInboundToMember(message, fallback, true)
     })
     .catch((err) => {
       console.warn('[mobile-chat] Group message dispatch queue error', err)
@@ -215,27 +169,19 @@ async function sendGroupMessage(text: string, goalId: string, rawUploads?: unkno
   const targets = explicitMentions ? agents.filter((a) => mentionedIds.includes(a.id as AgentProfileId)) : []
   const activeId = explicitMentions ? firstMentionedRoleIdOf(body, mentionRoles) : undefined
   const active = activeId ? agents.find((a) => a.id === activeId) : undefined
-  const from = userPeer()
   const now = Date.now()
-  const cc = targets.map((a) => peerOf('agent', a.id, a.name))
-  const activePeer = active ? peerOf('agent', active.id, active.name) : undefined
-  const message: ChannelMessage = {
-    id: 'g-' + crypto.randomUUID(),
-    kind: 'group',
-    direction: 'in',
-    from,
-    to: groupPeer(),
+  const message: ChannelMessage = buildGroupUserMessage({
+    goalId,
     text: body,
     ts: now,
-    ...(cc.length ? { cc } : {}),
-    ...(explicitMentions && activePeer ? { mention: activePeer } : {}),
+    targets: targets.map((a) => ({ id: a.id as AgentProfileId, name: a.name })),
+    ...(active ? { active: { id: active.id as AgentProfileId, name: active.name } } : {}),
     ...(attachments ? { attachments } : {}),
-    goalId,
-  }
+  })
   appendGroupMessage(message)
 
   if (explicitMentions && targets.length) {
-    for (const target of targets) await deliverGroupInbound(message, target, target.id === active?.id)
+    for (const target of targets) await deliverGroupInboundToMember(message, target, target.id === active?.id)
     return { ok: true, ts: now }
   }
 

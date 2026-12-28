@@ -4,7 +4,7 @@
  * Rules (user decision):
  * - Only after the goal's group chat is more than one day old (its first message is ≥24h old);
  * - At most once per local day per goal, shown when the learner opens the group chat;
- * - Posted in the voice of the tutor (导师龟), sincerely asking for support, with the sponsor QR;
+ * - Posted in the voice of the tutor (导师龟), sincerely asking for support, with the begging meme and sponsor QR;
  * - Lives five minutes in memory, then removes itself;
  * - Render-only: never written to group-chat.json, never enters anyone's context, never wakes an
  *   agent. The only persisted bit is the day key (`tipRequestDays` in groupChat.ts) so reopening
@@ -20,6 +20,12 @@ import { getTipRequestDay, markTipRequestDay } from './groupChat'
 export const TIP_REQUEST_TTL_MS = 5 * 60 * 1000
 /** The group chat must be at least this old (first message age) before it can ask */
 export const TIP_REQUEST_MIN_AGE_MS = 24 * 60 * 60 * 1000
+/** Developer test command: show the request immediately without touching the day ledger or waking an agent */
+export const TIP_REQUEST_TEST_COMMAND = '/test:donate'
+
+export function isTipRequestTestCommand(text: string): boolean {
+  return text.trim() === TIP_REQUEST_TEST_COMMAND
+}
 
 interface ActiveTip {
   goalId: string
@@ -105,6 +111,17 @@ function armExpiry(id: string, expiresAt: number): void {
   timers.set(id, timer)
 }
 
+function presentTipRequest(goalId: string, now: number): void {
+  for (const existing of active) {
+    if (existing.goalId === goalId) clearTimer(existing.message.id)
+  }
+  const message = buildTipRequestMessage(goalId, now)
+  active = [...active.filter((a) => a.goalId !== goalId), { goalId, message, expiresAt: now + TIP_REQUEST_TTL_MS }]
+  rebuild()
+  armExpiry(message.id, now + TIP_REQUEST_TTL_MS)
+  emit()
+}
+
 /**
  * Called when the learner opens the group chat: decides whether today's sponsorship request
  * should be shown, and if so creates it (in memory) with a five-minute lifetime.
@@ -128,11 +145,17 @@ export function maybeRequestTipRequest(
 
   // Mark the day before creating: one message per day even if this runs twice in one tick.
   markTipRequestDay(goalId, localDayKey(now))
-  const message = buildTipRequestMessage(goalId, now)
-  active = [...active.filter((a) => a.goalId !== goalId), { goalId, message, expiresAt: now + TIP_REQUEST_TTL_MS }]
-  rebuild()
-  armExpiry(message.id, now + TIP_REQUEST_TTL_MS)
-  emit()
+  presentTipRequest(goalId, now)
+  return true
+}
+
+/**
+ * Test hook behind `/test:donate`: show the same ephemeral request immediately, bypassing the
+ * one-day age and once-per-day rules, and never writing the day ledger or waking an agent.
+ */
+export function triggerTipRequestNow(goalId: string, now: number = Date.now()): boolean {
+  if (!goalId) return false
+  presentTipRequest(goalId, now)
   return true
 }
 

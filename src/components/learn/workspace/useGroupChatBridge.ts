@@ -19,12 +19,11 @@ import type { ChannelMessage, PendingFile, PendingImage } from '../../../agent/t
 import type { LearnStore } from '../../../learn/types'
 import { savePendingToTemp } from '../../../learn/agent/tempFiles'
 import { ensureRoleConversation } from '../../../learn/roleWork/roles'
-import { groupPeer, inboundEnvelope, peerOf, userPeer } from '../../../learn/roleWork/channels'
-import { deliverInbound } from '../../../learn/roleWork/dispatch'
+import { buildGroupUserMessage, deliverGroupInbound as deliverGroupEnvelope, runGroupTriage } from '../../../learn/roleWork/groupDelivery'
 import { firstMentionedRoleIdOf, mentionedRoleIdsOf, type MentionRole } from '../../../learn/roleWork/groupTargets'
-import { createGroupDelegationRecord, triageGroupMessageWithRetry } from '../../../learn/roleWork/groupTriage'
 import { appendGroupMessage, getGroupChatMessages, getGroupName, groupThreadIdOf, patchGroupMessage, subscribeGroupChat, threadRootIdOf } from '../../../learn/groupChat'
 import { maybeAutoNameGoal } from '../../../learn/goalTitle'
+import { isTipRequestTestCommand, triggerTipRequestNow } from '../../../learn/tipRequest'
 import type { GroupChatAgent } from '../../agent/panel/GroupChatPanel'
 
 /** After three classification retries still fail, hand it to the user to specify the target manually. */
@@ -78,6 +77,8 @@ export interface GroupChatBridge {
   dismissTriageFallback: () => void
   /** The no-@ message is in the group feed, waiting for the user to name a taker (auto-dispatched if not picked within 3 seconds). */
   dispatchAsk: GroupDispatchAsk | null
+  /** No-@ messages currently being classified by the semantic dispatcher. */
+  dispatchingIds: string[]
   /** Who the user picked in the silent-ask bar: deliver to this one immediately, no dispatch. */
   assignDispatch: (agentId: GroupChatAgent['id']) => void
   /** User hands the choice back to the AI: skip the wait, dispatch now. */
@@ -126,6 +127,9 @@ export function useGroupChatBridge({
   const [dispatchAsk, setDispatchAsk] = useState<GroupDispatchAsk | null>(null)
   const dispatchAskRef = useRef<GroupDispatchAsk | null>(null)
   const dispatchTimerRef = useRef<number | null>(null)
+  /** Latest runTriage closure; unmount cleanup flushes a pending no-@ message through it. */
+  const runTriageRef = useRef<(ask: GroupDispatchAsk) => void>(() => {})
+  const [dispatchingIds, setDispatchingIds] = useState<string[]>([])
 
   /**
    * Deliver one ledger-written group message to a role.
@@ -143,50 +147,14 @@ export function useGroupChatBridge({
     if (!targetGoalId) return
     const ensured = ensureRoleConversation(getLatest(), target.id, targetGoalId)
     if (ensured.store !== getLatest()) set(ensured.store)
-    const to = peerOf('agent', target.id, target.name)
-    const activePeer = activate ? peerOf('agent', target.id, target.name) : undefined
-    const cc = message.cc ?? []
-    const inbound = inboundEnvelope({
-      channel: 'group',
-      from: message.from,
-      to,
-      text: message.text,
-      id: message.id,
-      ts: message.ts,
-      ...(message.attachments ? { attachments: message.attachments } : {}),
-      ...(message.extra ? { extra: message.extra } : {}),
-      ...(cc.length ? { cc } : {}),
-      ...(activePeer ? { mention: activePeer } : {}),
+    deliverGroupEnvelope({
+      message,
+      conversationId: ensured.conversationId,
+      role: target.id,
+      roleName: target.name,
+      activate,
       goalId: targetGoalId,
-      ...(message.threadId && message.threadRootId
-        ? { threadId: message.threadId, threadRootId: message.threadRootId }
-        : {}),
     })
-    deliverInbound(
-      {
-        conversationId: ensured.conversationId,
-        role: target.id,
-        goalId: targetGoalId,
-        text: message.text,
-        stamp: {
-          channel: 'group',
-          from: message.from,
-          to,
-          ts: message.ts,
-          envelopeId: message.id,
-          goalId: targetGoalId,
-          ...(message.threadId && message.threadRootId
-            ? { threadId: message.threadId, threadRootId: message.threadRootId }
-            : {}),
-          ...(activePeer ? { mention: true } : {}),
-        },
-        envelopeId: message.id,
-        ...(message.attachments?.images ? { images: message.attachments.images } : {}),
-        ...(message.attachments?.files ? { files: message.attachments.files } : {}),
-      },
-      inbound,
-      { silent: !activate },
-    )
   }
 
   const clearDispatchTimer = (): void => {
@@ -195,8 +163,17 @@ export function useGroupChatBridge({
       dispatchTimerRef.current = null
     }
   }
-  // On component unmount / goal switch, leave no dangling timers (the message itself is already in the group, not lost).
-  useEffect(() => clearDispatchTimer, [])
+  // On component unmount / goal switch, a pending silent ask must not be dropped: nobody can pick
+  // it anymore, so flush it straight to the dispatcher instead of leaving the message unanswered.
+  useEffect(
+    () => () => {
+      const pending = dispatchAskRef.current
+      dispatchAskRef.current = null
+      clearDispatchTimer()
+      if (pending) runTriageRef.current(pending)
+    },
+    [],
+  )
 
   const closeDispatchAsk = (): void => {
     clearDispatchTimer()
@@ -217,28 +194,30 @@ export function useGroupChatBridge({
       duty: agent.duty?.trim() || agent.name,
     }))
     if (!targetGoalId || !triageAgents.length) return
-    const triageText = ask.message.text.trim() || '(the user sent an attachment)'
     const messageId = ask.message.id
+    setDispatchingIds((prev) => (prev.includes(messageId) ? prev : [...prev, messageId]))
     triageQueue.current = triageQueue.current
       .then(async () => {
-        // Full goal group history (oldest → newest): append-only context keeps the provider prefix cache warm.
-        const history = getGroupChatMessages()
-          .filter((m) => m.kind === 'group' && m.goalId === targetGoalId && m.id !== messageId)
-        const triageInput = { text: triageText, agents: triageAgents, history, goalId: targetGoalId }
-        const result = await triageGroupMessageWithRetry(triageInput)
-        const target = triageAgents.find((agent) => agent.id === result.agentId)
-        if (!target) return
-        patchGroupMessage(messageId, {
-          delegation: createGroupDelegationRecord(triageInput, { id: target.id, name: target.name }, result),
+        const triaged = await runGroupTriage({
+          message: ask.message,
+          agents: triageAgents,
+          emptyText: '(the user sent an attachment)',
         })
-        deliverGroupInbound(ask.message, { id: target.id, name: target.name, duty: target.duty }, true)
+        if (!triaged) throw new Error('Group triage returned no matching target')
+        const target = ask.agents.find((agent) => agent.id === triaged.target.id)
+        if (!target) throw new Error('Group triage target is not in the member list')
+        deliverGroupInbound(ask.message, target, true)
       })
       .catch((err: unknown) => {
         // Three retries still failed: do not fabricate a group message; pop an explicit selection for the user to name the taker.
         console.warn('[group-triage] Failed to dispatch the un-@ed group message; waiting for manual selection', err)
         setTriageFallback({ message: ask.message, agents: triageAgents })
       })
+      .finally(() => {
+        setDispatchingIds((prev) => (prev.includes(messageId) ? prev.filter((id) => id !== messageId) : prev))
+      })
   }
+  runTriageRef.current = runTriage
 
   /**
    * Ask 'who to assign to' for a no-@ message first: within 3 seconds the user picks and that one
@@ -359,33 +338,23 @@ export function useGroupChatBridge({
     attachments?: ChannelMessage['attachments'],
   ): boolean => {
     if (!goalId) return false
-    const from = userPeer()
     const now = Date.now()
-    const cc = plan.explicitMentions
-      ? plan.targets.map((id) => {
-          const agent = agents.find((a) => a.id === id)!
-          return peerOf('agent', id, agent.name)
-        })
-      : []
     const active = plan.activeId ? agents.find((a) => a.id === plan.activeId) : undefined
-    const activePeer = active ? peerOf('agent', active.id, active.name) : undefined
     const hasAttach = Boolean(attachments?.images?.length || attachments?.files?.length)
-    const message: ChannelMessage = {
-      id: 'g-' + crypto.randomUUID(),
-      kind: 'group',
-      direction: 'in',
-      from,
-      to: groupPeer(),
+    const message: ChannelMessage = buildGroupUserMessage({
+      goalId,
       text: plan.body,
       ts: now,
+      targets: plan.explicitMentions
+        ? plan.targets.map((id) => {
+            const agent = agents.find((a) => a.id === id)!
+            return { id, name: agent.name }
+          })
+        : [],
+      ...(plan.explicitMentions && active ? { active: { id: active.id, name: active.name } } : {}),
       ...(hasAttach && attachments ? { attachments } : {}),
-      ...(cc.length ? { cc } : {}),
-      ...(plan.explicitMentions && activePeer ? { mention: activePeer } : {}),
-      goalId,
-      ...(plan.threadId && plan.threadRootId
-        ? { threadId: plan.threadId, threadRootId: plan.threadRootId }
-        : {}),
-    }
+      ...(plan.threadId && plan.threadRootId ? { threadId: plan.threadId, threadRootId: plan.threadRootId } : {}),
+    })
     appendGroupMessage(message)
     /*
      * When the goal is still called 'new goal [n]', use the first line of this user's group message
@@ -442,6 +411,8 @@ export function useGroupChatBridge({
     threadId?: string,
     pending?: GroupSendAttachments,
   ): boolean | Promise<boolean> => {
+    // `/test:donate`: show the sponsorship request immediately; never persist the command, never wake anyone.
+    if (isTipRequestTestCommand(text)) return goalId ? triggerTipRequestNow(goalId) : false
     const hasPending = Boolean(pending?.images?.length || pending?.files?.length)
     const plan = buildSendPlan(text, targetIds, threadId, hasPending)
     if (!plan) return false
@@ -474,6 +445,7 @@ export function useGroupChatBridge({
     dismissTriageFallback,
     // Give the UI only the current goal's ask: switching away and back does not pop the previous goal's.
     dispatchAsk: dispatchAsk && dispatchAsk.message.goalId === goalId ? dispatchAsk : null,
+    dispatchingIds,
     assignDispatch,
     letDispatchAuto,
   }

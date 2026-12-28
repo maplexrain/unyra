@@ -53,7 +53,8 @@ import { GroupTriageFallbackDialog } from './GroupTriageFallbackDialog'
 import { GroupDispatchTip } from './GroupDispatchTip'
 import { GroupChatTitle } from './GroupChatTitle'
 import { GroupChatEmptyState } from './GroupChatEmptyState'
-import { GroupDelegationNotice } from './GroupDelegationNotice'
+import { GroupDelegationNotice, GroupDispatchingNotice } from './GroupDelegationNotice'
+import { useDispatchAutoOnNewDraft } from './useDispatchAutoOnNewDraft'
 import { DeliveryPreviewScopeProvider } from './deliveryPreviewScope'
 import { MentionPicker, MentionedAgentChips } from './GroupMentionMenu'
 
@@ -117,7 +118,7 @@ export function GroupChatPanel({
   triageFallback,
   onAssignTriageFallback,
   onDismissTriageFallback,
-  dispatchAsk,
+  dispatchAsk, dispatchingIds,
   onAssignDispatch,
   onDispatchAuto,
   dispatchWaitMs = 3000,
@@ -161,6 +162,7 @@ export function GroupChatPanel({
    * name a receiver. If no pick, the host hands it to the scheduling agent after the countdown.
    */
   dispatchAsk?: { message: ChannelMessage; agents: GroupChatAgent[] } | null
+  dispatchingIds?: string[]
   onAssignDispatch?: (agentId: AgentProfileId) => void
   onDispatchAuto?: () => void
   /** Silent-ask wait duration (ms), kept in sync with the host timer */
@@ -381,10 +383,7 @@ export function GroupChatPanel({
   useEffect(() => {
     setDispatchPick(0)
   }, [dispatchAsk?.message.id])
-  // User starts writing the next sentence: stop waiting for a pick, dispatch at once, do not leave the previous message hanging
-  useEffect(() => {
-    if (dispatchAsk && text.trim()) onDispatchAuto?.()
-  }, [dispatchAsk, text, onDispatchAuto])
+  useDispatchAutoOnNewDraft(dispatchAsk?.message.id ?? null, text, onDispatchAuto)
   const mentionQuery = mention?.query.trim().toLowerCase() ?? ''
   const filteredAgents = useMemo(
     () => agents.filter((a) => agentMatchesMentionQuery(a, mentionQuery)),
@@ -707,11 +706,11 @@ export function GroupChatPanel({
               if (group.kind === 'single') {
                 const m = group.message
                 const row = renderMessageRow(m, false, workDockAfter(m))
-                if (!m.delegation) return row
+                if (!m.delegation && !dispatchingIds?.includes(m.id)) return row
                 return (
                   <Fragment key={m.id}>
                     {row}
-                    <GroupDelegationNotice message={m} agents={agents} />
+                    {m.delegation ? <GroupDelegationNotice message={m} agents={agents} /> : <GroupDispatchingNotice messageId={m.id} />}
                   </Fragment>
                 )
               }

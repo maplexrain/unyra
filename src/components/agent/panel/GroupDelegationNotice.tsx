@@ -21,6 +21,19 @@ export function formatKiloTokens(tokens: number): string {
   return (safe / 1000).toFixed(1)
 }
 
+/** Transient line under a no-@ user message while the semantic dispatcher is choosing a member. */
+export function GroupDispatchingNotice({ messageId }: { messageId: string }) {
+  return (
+    <div
+      data-dispatching-notice={messageId}
+      className="flex items-center justify-center gap-1.5 py-0.5 text-[10.5px] leading-[16px] text-ink-faint"
+    >
+      <span aria-hidden="true" className="h-1.5 w-1.5 animate-pulse rounded-full bg-seal" />
+      {t('Assigning the best member…')}
+    </div>
+  )
+}
+
 export function GroupDelegationNotice({
   message,
   agents,

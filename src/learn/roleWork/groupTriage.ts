@@ -82,6 +82,8 @@ const MAX_AGENT_DUTY_CHARS = 80
 const MAX_SUMMARY_LINE_CHARS = 4000
 /** Retry count after classification failure (besides the first call, up to 3 more). */
 export const GROUP_TRIAGE_RETRY_LIMIT = 3
+/** Overall cap for one classifier request; a stalled gateway call must fail fast instead of blocking dispatch for minutes. */
+export const GROUP_TRIAGE_ATTEMPT_TIMEOUT_MS = 10_000
 /** Trigger summary compression once the dispatcher context exceeds this many tokens. */
 export const GROUP_TRIAGE_CONTEXT_LIMIT = 100_000
 /** Newest history kept verbatim after compression. */
@@ -516,19 +518,40 @@ async function runGroupTriageWithModel(input: GroupTriageInput): Promise<GroupTr
   const prepared = await prepareGroupTriageMessages(input)
   /** The dispatcher's own request usage; the notice under the routed message shows its cache rate */
   let requested: { cacheRead: number; input: number; estimated: boolean } | null = null
-  const raw = await chatCompleteWith(provider, model, {
-    messages: prepared.messages,
-    // Classification is a very short task: no thinking, low randomness, low output budget; json lets supporting endpoints return JSON directly.
-    reasoningEffort: 'none',
-    temperature: 0.1,
-    maxTokens: 400,
-    json: true,
-    signal: input.signal,
-    purpose: 'other',
-    onUsage: (usage) => {
-      requested = { cacheRead: Math.max(0, usage.cacheRead), input: Math.max(0, usage.input), estimated: usage.estimated === true }
-    },
-  })
+  const controller = new AbortController()
+  const onOuterAbort = (): void => controller.abort()
+  if (input.signal) {
+    if (input.signal.aborted) controller.abort()
+    else input.signal.addEventListener('abort', onOuterAbort, { once: true })
+  }
+  let timeoutTimer: ReturnType<typeof setTimeout> | null = null
+  let raw = ''
+  try {
+    raw = await Promise.race([
+      chatCompleteWith(provider, model, {
+        messages: prepared.messages,
+        // Classification is a very short task: no thinking, low randomness, low output budget; json lets supporting endpoints return JSON directly.
+        reasoningEffort: 'none',
+        temperature: 0.1,
+        maxTokens: 400,
+        json: true,
+        signal: controller.signal,
+        purpose: 'other',
+        onUsage: (usage) => {
+          requested = { cacheRead: Math.max(0, usage.cacheRead), input: Math.max(0, usage.input), estimated: usage.estimated === true }
+        },
+      }),
+      new Promise<never>((_, reject) => {
+        timeoutTimer = setTimeout(() => {
+          controller.abort()
+          reject(new AiRequestError(t('The response timed out; the connection may have dropped')))
+        }, GROUP_TRIAGE_ATTEMPT_TIMEOUT_MS)
+      }),
+    ])
+  } finally {
+    if (timeoutTimer) clearTimeout(timeoutTimer)
+    input.signal?.removeEventListener('abort', onOuterAbort)
+  }
   const allowedIds = input.agents.map((agent) => agent.id)
   const parsed = parseGroupTriageOutput(raw, allowedIds)
   if (!parsed) throw new AiRequestError('The group message triage returned an invalid JSON structure')

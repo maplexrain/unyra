@@ -37,6 +37,7 @@ import { MessageTags } from './MessageTags'
 import { workflowDispatchOf } from './workflowDispatch'
 import { BubbleTail } from './BubbleTail'
 import sponsorQr from '../../../assets/sponsor-qrcode.png'
+import sponsorBeg from '../../../assets/sponsor-beg.png'
 
 interface AgentLike {
   id: string
@@ -265,14 +266,26 @@ function GroupChatMessageRowView({
           />
           <MessageMediaGrid images={m.attachments?.images} files={m.attachments?.files} />
           {m.tipRequest ? (
-            <div data-tip-request-qr className="mt-2.5 w-fit">
+            <div data-tip-request-media className="mt-2.5 flex items-start gap-2.5">
               <img
-                src={sponsorQr}
-                alt={t('Sponsor QR code')}
+                data-tip-request-meme
+                src={sponsorBeg}
+                alt={t('Sponsor request meme')}
                 draggable={false}
-                className="h-40 w-40 rounded-lg border border-line/70 bg-paper object-contain"
+                className="h-40 w-40 shrink-0 rounded-xl border border-line/70 bg-paper object-cover"
               />
-              <div className="mt-1 text-center text-[10.5px] text-ink-faint">{t('Scan to sponsor')}</div>
+              <div
+                data-tip-request-qr
+                className="flex h-40 w-40 shrink-0 flex-col items-center rounded-xl border border-line/70 bg-paper px-1.5 pt-1.5 pb-1.5"
+              >
+                <img
+                  src={sponsorQr}
+                  alt={t('Sponsor QR code')}
+                  draggable={false}
+                  className="min-h-0 w-full flex-1 object-contain"
+                />
+                <div className="pt-1 text-center text-[10.5px] leading-none text-ink-faint">{t('Scan to sponsor')}</div>
+              </div>
             </div>
           ) : null}
           {m.delivery ? <DeliveryBlock delivery={m.delivery} onOpenFile={onOpenFile} goalId={m.goalId} /> : null}

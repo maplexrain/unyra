@@ -9,8 +9,6 @@ const fix: Record<string, string> = {
   // 工作态改用精确键。
   'Pause this work': '暂停',
   'Stop the work': '停止',
-  // 顶栏赞助浮层第二列标题：旧键 'Sponsor list' 撞成「赞助者名单」（页签标题沿用），浮层标题用「赞助名单」。
-  'Sponsors list': '赞助名单',
 }
 
 export default fix

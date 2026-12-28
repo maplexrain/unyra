@@ -906,6 +906,7 @@ export function AgentSlot({ deps }: { deps: AgentSlotDeps }) {
                 onAssignTriageFallback={groupBridge.assignTriageFallback}
                 onDismissTriageFallback={groupBridge.dismissTriageFallback}
                 dispatchAsk={groupBridge.dispatchAsk}
+                dispatchingIds={groupBridge.dispatchingIds}
                 onAssignDispatch={groupBridge.assignDispatch}
                 onDispatchAuto={groupBridge.letDispatchAuto}
                 dispatchWaitMs={GROUP_DISPATCH_ASK_MS}

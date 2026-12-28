@@ -6,7 +6,6 @@
  *   record) and the in-flight marker cleared;
  * - clear each slot: running / streaming / tps / liveUsage / pendingAsk take only the entry for
  *   this conversation;
- * - wf.invoke exit: the work the mentor handed to a workflow this turn starts here (a new turn);
  * - compaction application: the api.compact summary is recorded on the conversation first, and
  *   **here** earlier messages are marked inactive; if it did not compact, we then check whether
  *   an automatic compact is warranted (judged on the real usage reported last turn).
@@ -51,13 +50,11 @@ export function settleTurn(io: {
   setTps: Dispatch<SetStateAction<Record<string, number>>>
   setLiveUsage: Dispatch<SetStateAction<Record<string, MessageUsage>>>
   setPendingAsk: Dispatch<SetStateAction<Record<string, { id: string; form: AskFormPayload }>>>
-  /** wf.invoke drain exit (see wfDrainRef notes in the hook) */
-  wfDrainRef: { current: ((target: AgentRunTarget) => boolean) | null }
   /** Threshold-triggered automatic compact entry (see autoCompactRef notes in the hook); target = the turn just closed (a handoff session must compact itself) */
   autoCompactRef: { current: ((ratio: number, target?: AgentRunTarget) => void) | null }
   onNoticeRef: { current: ((message: string) => void) | undefined }
 }) {
-  const { convKey, target, assistantId, parts, tally, window, turnDelivery, lastUserMessageId, isCompactTurn, compressionMode, persist, getLatest, setRunning, setStreaming, setTps, setLiveUsage, setPendingAsk, wfDrainRef, autoCompactRef, onNoticeRef } = io
+  const { convKey, target, assistantId, parts, tally, window, turnDelivery, lastUserMessageId, isCompactTurn, compressionMode, persist, getLatest, setRunning, setStreaming, setTps, setLiveUsage, setPendingAsk, autoCompactRef, onNoticeRef } = io
   /**
    * Close persistence: the same id is replaced wholesale (carrying the token tally) and the
    * in-flight marker cleared — load recovery no longer recognizes this entry afterward (a turn
@@ -186,15 +183,6 @@ export function settleTurn(io: {
     return
   }
   /*
-   * wf.invoke exit (see WorkflowOps.invoke): the mentor handed work to a workflow this turn; from
-   * this moment on, the workflow's instruction must enter the context as a user message, but the
-   * previous turn was still running, and inserting a user message under a running loop is not
-   * allowed. `drained` also blocks the opportunistic automatic compact: both need a fresh turn,
-   * and doing them together only makes them queue on each other (compaction would also deactivate
-   * the just-queued instruction).
-   */
-  const drained = wfDrainRef.current?.(target) ?? false
-  /*
    * This loop's turn ends — compaction is applied **here**.
    *
    * api.compact may be called halfway through a run, but pulling the context out from under a
@@ -210,7 +198,7 @@ export function settleTurn(io: {
   if (after && applied && applied.label) {
     persist(applied.conv)
     onNoticeRef.current?.(applied.label)
-  } else if (after && !drained && autoCompactRef.current && !isCompactTurn) {
+  } else if (after && autoCompactRef.current && !isCompactTurn) {
     /*
      * It did not compact; check whether an automatic compact is warranted: the judge is the
      * **context occupancy reported last turn** (how many tokens the server actually took), not an

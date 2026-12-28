@@ -115,6 +115,9 @@ const dict: Record<string, string> = {
   'Click to view': '点开查看',
   'Node context': '节点上下文',
   'System wake-up: the node “{0}” you claimed is still not released, and this wake-up exists because of that unreleased node. Check whether you need to finish up and call api.node.release("{1}") now; if you still need to edit, release it when you finish.': '系统唤醒：你认领的节点「{0}」还没有释放，本次唤醒就是因为这个未释放的节点。请立刻检查是否需要收尾，并调用 api.node.release("{1}") 释放它；如果还要继续编辑，也请在结束时释放。',
+  'System wake-up': '系统唤醒',
+  'Scheduled start': '定时启动',
+  'Interactive': '交互卡片',
   '{0} is editing this node; it will be released when the edit finishes.': '{0} 正在编辑这个节点；编辑完成后会释放',
   'Body': '正文',
   'Tool call': '工具调用',
@@ -594,6 +597,7 @@ const dict: Record<string, string> = {
   'I only dispatch: tell me the need, I assign it to the right agent or work and track it to delivery; I do not execute the task myself.': '我只做调度：把需求说给我，我分派给合适的 Agent 或 work，并跟踪到交付；具体任务不由我处理。',
   /* ---------- Message tags & group delegation notice ---------- */
   'Delegated to': '消息派发给',
+  'Assigning the best member…': '正在根据语义分配成员…',
   'cache {0}': '缓存 {0}',
   'Dispatcher prompt cache hit rate': '派发请求的提示词缓存命中率',
   'Reason: {0}': '指派原因：{0}',
@@ -612,6 +616,7 @@ const dict: Record<string, string> = {
   'We have been learning together for a while now. If Unyra has truly helped you, I would be sincerely grateful if you would consider sponsoring its development — every contribution, big or small, keeps it going. Scan the code below if you would like to. Thank you from the bottom of my heart.':
     '陪你学习也有一段时间了。如果 Unyra 真的帮到了你，愿意的话请扫下方的赞赏码支持它的开发——每一份心意，无论多少，都是我继续做下去的动力。真心谢谢你。',
   'Sponsor QR code': '赞赏码',
+  'Sponsor request meme': '请求打赏表情图',
   'Scan to sponsor': '扫码赞赏',
 }
 

@@ -208,6 +208,56 @@ describe('GroupChatPanel', () => {
     host.remove()
   })
 
+  it('刚发送时的旧草稿不会被误判为“正在输入下一条”，清空后才允许自动调度', () => {
+    const host = document.createElement('div')
+    document.body.appendChild(host)
+    const root = createRoot(host)
+    const onAuto = vi.fn()
+    const baseProps = {
+      messages: [],
+      agents,
+      onSend: vi.fn(() => true),
+      onDispatchAuto: onAuto,
+    }
+    const setValue = (textarea: HTMLTextAreaElement, value: string): void => {
+      const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')?.set
+      setter?.call(textarea, value)
+      textarea.dispatchEvent(new Event('input', { bubbles: true }))
+    }
+    act(() => {
+      root.render(createElement(GroupChatPanel, baseProps))
+    })
+    const textarea = host.querySelector('textarea')!
+    act(() => {
+      setValue(textarea, '帮我安排一下这周')
+    })
+    // The bridge accepts the send (dispatchAsk appears) before submit() clears the draft one microtask later.
+    act(() => {
+      root.render(
+        createElement(GroupChatPanel, {
+          ...baseProps,
+          dispatchAsk: {
+            message: message('m1', { kind: 'user', id: 'u1', name: '用户' }, '帮我安排一下这周'),
+            agents,
+          },
+        }),
+      )
+    })
+    expect(onAuto).not.toHaveBeenCalled()
+    act(() => {
+      setValue(textarea, '')
+    })
+    expect(onAuto).not.toHaveBeenCalled()
+    act(() => {
+      setValue(textarea, '新的问题')
+    })
+    expect(onAuto).toHaveBeenCalledTimes(1)
+    act(() => {
+      root.unmount()
+    })
+    host.remove()
+  })
+
   it('用户开始写下一句时，静默询问立刻收掉并交给调度', () => {
     const host = document.createElement('div')
     document.body.appendChild(host)

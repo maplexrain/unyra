@@ -9,10 +9,10 @@
  * before the dispatch message, and the turn needs a moment to appear in `runningByConversation`.
  */
 import { useEffect, useRef } from 'react'
-import type { AgentProfileId, AgentVoice } from '../agent/agentProfile'
-import type { AgentRunTarget } from './agent/sandboxOps'
-import type { LearnStore } from './types'
 import { ensureRoleConversation } from './roleWork/roles'
+import { wakeInstruction } from './roleWork/wake'
+import type { AgentProfileId } from '../agent/agentProfile'
+import type { LearnStore } from './types'
 import { t } from '../i18n'
 
 /** Do not wake in the first minute: the dispatch turn may still be starting. */
@@ -25,7 +25,6 @@ interface ClaimWatchAgent {
   runningByConversation: Record<string, boolean>
   /** A pending ask form means the role is waiting for the user, not stuck: do not turn that into a forced wake. */
   pendingAskByConv?: Record<string, unknown>
-  send: (text: string, opts?: { target?: AgentRunTarget }) => void
 }
 
 export function useNodeClaimWatch(opts: {
@@ -82,21 +81,16 @@ export function useNodeClaimWatch(opts: {
         }
 
         lastWake.current.set(node.id, now)
-        agentRef.current.send(
-          t(
+        wakeInstruction({
+          conversationId: conv.id,
+          role: (conv.voice ?? claim.agentVoice ?? claim.agentId) as AgentProfileId,
+          text: t(
             'System wake-up: the node “{0}” you claimed is still not released, and this wake-up exists because of that unreleased node. Check whether you need to finish up and call api.node.release("{1}") now; if you still need to edit, release it when you finish.',
             node.title,
             node.id,
           ),
-          {
-            target: {
-              goalId: node.goalId,
-              nodeId: node.id,
-              conversationId: conv.id,
-              voice: (conv.voice ?? claim.agentVoice ?? claim.agentId) as AgentVoice,
-            },
-          },
-        )
+          source: 'claim-watchdog',
+        })
       }
     }
     const timer = window.setInterval(tick, TICK_MS)

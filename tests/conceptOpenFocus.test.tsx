@@ -38,14 +38,14 @@ function harness(initial: LearnStore) {
     current = next
   })
   const openOverlay = vi.fn()
-  const autoTeach = vi.fn()
+  const runWorkflow = vi.fn()
   const deps = {
     getLatest: () => current,
     set,
     onToast: vi.fn(),
     onOpenSettings: vi.fn(),
     // This layer only cares about the landing point; the agent keeps only the single method openConcept uses
-    agent: { autoTeach } as unknown as Parameters<typeof useConceptActions>[0]['agent'],
+    agent: { runWorkflow } as unknown as Parameters<typeof useConceptActions>[0]['agent'],
     hasKey: false,
     providerName: 'test',
     docSource: null,
@@ -69,7 +69,7 @@ function harness(initial: LearnStore) {
     store: () => current,
     set,
     openOverlay,
-    autoTeach,
+    runWorkflow,
   }
 }
 
@@ -92,7 +92,7 @@ describe('点概念落在节点宇宙，而不是页签', () => {
     expect(made).toBeDefined()
     expect(h.openOverlay).toHaveBeenCalledWith('g1', made!.id)
     // Aims at the new card on creation, but does not start teaching without a configured Key
-    expect(h.autoTeach).not.toHaveBeenCalled()
+    expect(h.runWorkflow).not.toHaveBeenCalled()
   })
 
   it('已有同名文档时只对准，不重复建、不重开讲', () => {
@@ -110,7 +110,7 @@ describe('点概念落在节点宇宙，而不是页签', () => {
     expect(h.store().nodes.d2.title).toBe('连续')
     expect(Object.values(h.store().nodes).filter((n) => n.title === '连续')).toHaveLength(1)
     expect(h.openOverlay).toHaveBeenCalledWith('g1', 'd2')
-    expect(h.autoTeach).not.toHaveBeenCalled()
+    expect(h.runWorkflow).not.toHaveBeenCalled()
   })
 
   it('页签三字段（activeNodeId / activeConversationId / docArea）原样不动', () => {

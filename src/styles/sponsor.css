@@ -73,46 +73,18 @@
 
 .sponsor-pop {
   position: relative;
-  width: 680px;
+  width: 560px;
   max-width: 95vw;
   overflow: hidden;
-  border-radius: 20px;
+  border-radius: 0;
   border: 1px solid var(--sp-hair);
-  background:
-    radial-gradient(120% 95% at 0% 0%, color-mix(in oklab, var(--sp-rose) 10%, transparent) 0%, transparent 58%),
-    radial-gradient(95% 85% at 100% 0%, color-mix(in oklab, var(--sp-gold) 9%, transparent) 0%, transparent 55%),
-    color-mix(in oklab, var(--color-card) 96%, transparent);
-  box-shadow:
-    inset 0 1px 0 0 color-mix(in oklab, white 50%, transparent),
-    0 26px 64px -20px color-mix(in oklab, var(--color-ink) 40%, transparent),
-    0 6px 18px -6px color-mix(in oklab, var(--sp-rose) 18%, transparent);
-  backdrop-filter: blur(20px) saturate(1.35);
-}
-
-/* A gold line across the top: drawn left to right on expand */
-.sponsor-pop::before {
-  content: '';
-  position: absolute;
-  inset: 0 0 auto 0;
-  height: 2px;
-  background: linear-gradient(90deg, transparent, var(--sp-rose) 22%, var(--sp-gold) 78%, transparent);
-  opacity: 0.85;
-  transform-origin: left center;
-  animation: sponsor-rule 0.7s cubic-bezier(0.2, 0.9, 0.3, 1) both;
-}
-
-@keyframes sponsor-rule {
-  from {
-    transform: scaleX(0);
-  }
-  to {
-    transform: scaleX(1);
-  }
+  background: var(--color-card);
+  box-shadow: 0 14px 36px -16px color-mix(in oklab, var(--color-ink) 32%, transparent);
 }
 
 .sponsor-pop__grid {
   display: grid;
-  grid-template-columns: 272px minmax(0, 1fr);
+  grid-template-columns: 230px minmax(0, 1fr);
 }
 
 /* The two panes each rise from below; the right pane starts later — the gesture is seen first, then the names */
@@ -160,12 +132,9 @@
   width: 34px;
   height: 34px;
   place-items: center;
-  border-radius: 12px;
+  border-radius: 0;
   color: #fff;
-  background: linear-gradient(135deg, var(--sp-rose), color-mix(in oklab, var(--sp-rose) 62%, var(--sp-gold)));
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.38),
-    0 10px 20px -10px color-mix(in oklab, var(--sp-rose) 70%, transparent);
+  background: var(--sp-rose);
 }
 
 .sponsor-pop__seal svg {
@@ -181,22 +150,7 @@
   color: var(--color-ink-strong);
 }
 
-.sponsor-pop__sub {
-  margin: 2px 0 0;
-  font-size: 10.5px;
-  letter-spacing: 0.04em;
-  color: var(--color-ink-faint);
-}
-
-.sponsor-pop__letter {
-  margin: 14px 0 0;
-  font-size: 11.5px;
-  line-height: 1.75;
-  color: var(--color-ink-soft);
-  text-wrap: pretty;
-}
-
-/* Thank-you code: held up by a slowly rotating warm halo */
+/* Thank-you code */
 .sponsor-pop__qr {
   position: relative;
   display: flex;
@@ -204,65 +158,16 @@
   align-items: center;
   gap: 9px;
   margin-top: 14px;
-  padding: 18px 10px 13px;
-  overflow: hidden;
-  border-radius: 16px;
-  border: 1px solid var(--sp-hair);
-  background: color-mix(in oklab, var(--color-paper) 62%, transparent);
-}
-
-.sponsor-pop__qr-halo {
-  position: absolute;
-  inset: -42%;
-  background: conic-gradient(
-    from 180deg at 50% 50%,
-    color-mix(in oklab, var(--sp-rose) 62%, transparent),
-    color-mix(in oklab, var(--sp-gold) 58%, transparent),
-    color-mix(in oklab, var(--sp-rose) 16%, transparent) 55%,
-    color-mix(in oklab, var(--sp-gold) 52%, transparent)
-  );
-  filter: blur(24px);
-  opacity: 0.5;
-  animation: sponsor-halo 11s linear infinite;
-}
-
-@keyframes sponsor-halo {
-  to {
-    transform: rotate(360deg);
-  }
-}
-
-.sponsor-pop__qr-glint {
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(
-    112deg,
-    transparent 38%,
-    color-mix(in oklab, var(--sp-gold) 20%, transparent) 50%,
-    transparent 62%
-  );
-  transform: translateX(-110%);
-  animation: sponsor-glint 6.5s ease-in-out 1.2s infinite;
-}
-
-@keyframes sponsor-glint {
-  0%,
-  55% {
-    transform: translateX(-110%);
-  }
-  100% {
-    transform: translateX(110%);
-  }
+  padding: 12px 10px 6px;
+  border: 0;
+  background: transparent;
 }
 
 .sponsor-pop__qr-frame {
   position: relative;
   padding: 7px;
-  border-radius: 14px;
+  border-radius: 0;
   background: #fff;
-  box-shadow:
-    0 0 0 1px color-mix(in oklab, var(--sp-gold) 38%, transparent),
-    0 14px 28px -14px rgba(0, 0, 0, 0.45);
 }
 
 .sponsor-pop__qr-frame img {
@@ -287,67 +192,6 @@
   text-align: center;
   text-wrap: balance;
   color: var(--color-ink-faint);
-}
-
-/* Entry into the list page: pinned to the left pane bottom, aligned with the right pane's 'source: GitHub' row */
-.sponsor-pop__more {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  margin-top: auto;
-  padding: 7px 10px;
-  border-radius: 11px;
-  border: 1px solid var(--sp-hair);
-  background: color-mix(in oklab, var(--color-card) 70%, transparent);
-  font-size: 11px;
-  font-weight: 500;
-  white-space: nowrap;
-  color: var(--color-ink-soft);
-  transition:
-    background 0.2s ease,
-    border-color 0.2s ease,
-    color 0.2s ease,
-    transform 0.2s ease;
-}
-
-.sponsor-pop__more:hover {
-  border-color: color-mix(in oklab, var(--sp-rose) 38%, transparent);
-  background: color-mix(in oklab, var(--sp-rose) 8%, transparent);
-  color: var(--sp-rose-ink);
-  transform: translateY(-1px);
-}
-
-.sponsor-pop__more:active {
-  transform: translateY(0);
-}
-
-.sponsor-pop__more-main {
-  display: flex;
-  min-width: 0;
-  align-items: center;
-  gap: 6px;
-}
-
-.sponsor-pop__more-heart {
-  flex: none;
-  fill: var(--sp-rose);
-  color: var(--sp-rose);
-}
-
-.sponsor-pop__more-go {
-  display: flex;
-  flex: none;
-  align-items: center;
-  gap: 4px;
-  font-size: 10.5px;
-  opacity: 0.75;
-  transition: transform 0.2s ease, opacity 0.2s ease;
-}
-
-.sponsor-pop__more:hover .sponsor-pop__more-go {
-  opacity: 1;
-  transform: translateX(2px);
 }
 
 /* ---------- Right pane: acknowledgments ---------- */
@@ -378,7 +222,7 @@
   width: 22px;
   height: 22px;
   place-items: center;
-  border-radius: 8px;
+  border-radius: 0;
   color: var(--sp-gold-ink);
   background: color-mix(in oklab, var(--sp-gold) 14%, transparent);
 }
@@ -405,21 +249,17 @@
   display: flex;
   align-items: center;
   gap: 4px;
-  padding: 3px 7px;
-  border-radius: 8px;
-  border: 1px solid var(--sp-hair);
-  background: color-mix(in oklab, var(--color-card) 80%, transparent);
+  padding: 3px 4px;
+  border: 0;
+  background: transparent;
   font-size: 10.5px;
   color: var(--color-ink-soft);
   transition:
-    border-color 0.18s ease,
     color 0.18s ease,
-    background 0.18s ease,
     transform 0.12s ease;
 }
 
 .sponsor-pop__tool:hover:not(:disabled) {
-  border-color: color-mix(in oklab, var(--sp-rose) 34%, transparent);
   color: var(--color-ink-strong);
 }
 
@@ -442,56 +282,7 @@
   }
 }
 
-/* Most recent sponsor: a small breathing red dot, showing the list is alive */
-.sponsor-pop__latest {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  margin-top: 11px;
-  padding: 6px 10px;
-  border-radius: 10px;
-  border: 1px solid color-mix(in oklab, var(--sp-rose) 20%, transparent);
-  background: color-mix(in oklab, var(--sp-rose) 5%, transparent);
-  font-size: 11px;
-  color: var(--color-ink-soft);
-}
-
-.sponsor-pop__latest-label {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  font-weight: 500;
-  color: var(--sp-rose-ink);
-}
-
-.sponsor-pop__live {
-  width: 5px;
-  height: 5px;
-  border-radius: 999px;
-  background: var(--sp-rose);
-  box-shadow: 0 0 0 0 color-mix(in oklab, var(--sp-rose) 55%, transparent);
-  animation: sponsor-live 2.2s ease-out infinite;
-}
-
-@keyframes sponsor-live {
-  0% {
-    box-shadow: 0 0 0 0 color-mix(in oklab, var(--sp-rose) 55%, transparent);
-  }
-  100% {
-    box-shadow: 0 0 0 7px transparent;
-  }
-}
-
-.sponsor-pop__latest-date {
-  font-size: 11.5px;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-  letter-spacing: 0.02em;
-  color: var(--color-ink-strong);
-}
-
-/* List: surfaces row by row, slightly later toward the bottom; when the two panes are equal height it fills the right pane, bottom edge aligned with the left pane's entry */
+/* List: surfaces row by row, slightly later toward the bottom */
 .sponsor-pop__list {
   display: flex;
   flex: 1 1 auto;
@@ -502,9 +293,6 @@
   margin-top: 9px;
   padding-right: 3px;
   overflow-y: auto;
-  /* A fade-out at the bottom edge: when more names remain below, the half-visible row does not turn into a dirty edge */
-  mask-image: linear-gradient(to bottom, #000 calc(100% - 14px), transparent);
-  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 14px), transparent);
 }
 
 .sponsor-pop__list::-webkit-scrollbar {
@@ -522,7 +310,7 @@
   align-items: center;
   gap: 9px;
   padding: 6px 8px 6px 7px;
-  border-radius: 10px;
+  border-radius: 0;
   border: 1px solid transparent;
   transition:
     background 0.18s ease,
@@ -549,35 +337,24 @@
   transform: translateX(2px);
 }
 
-.sponsor-row__avatar {
-  display: grid;
-  flex: none;
-  width: 23px;
-  height: 23px;
-  place-items: center;
-  border-radius: 999px;
-  font-size: 11px;
-  font-weight: 600;
-  line-height: 1;
-  color: var(--sp-rose-ink);
-  background: radial-gradient(
-    circle at 30% 25%,
-    color-mix(in oklab, var(--sp-rose) 24%, transparent),
-    color-mix(in oklab, var(--sp-rose) 8%, transparent)
-  );
-  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--sp-rose) 26%, transparent);
-  transition: box-shadow 0.2s ease, transform 0.25s cubic-bezier(0.2, 0.9, 0.3, 1.3);
+.sponsor-row__who {
+  display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
+  align-items: center;
+  gap: 6px;
 }
 
-.sponsor-row:hover .sponsor-row__avatar {
-  transform: scale(1.08);
-  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--sp-rose) 48%, transparent);
+.sponsor-row__anon {
+  flex: none;
+  font-size: 10px;
+  font-weight: 500;
+  color: var(--color-ink-faint);
 }
 
 /* Names: given full width; never truncate someone's name for layout's sake */
 .sponsor-row__name {
   min-width: 0;
-  flex: 1 1 auto;
   overflow: hidden;
   font-size: 12.5px;
   font-weight: 500;
@@ -654,37 +431,36 @@
   opacity: 0.4;
 }
 
-.sponsor-pop__foot {
+/* End-of-preview hint: the tooltip only previews recent days; the full list lives in sponsors.md */
+.sponsor-pop__end {
   display: flex;
+  flex: none;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-end;
   gap: 8px;
+  width: 100%;
   margin-top: 8px;
-  padding-top: 8px;
-  border-top: 1px solid var(--sp-hair);
-  font-size: 9.5px;
-  letter-spacing: 0.03em;
-  color: var(--color-ink-faint);
-}
-
-/* ---------- Signature ---------- */
-
-.sponsor-pop__sign {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 9px 18px 11px;
-  border-top: 1px solid var(--sp-hair);
-  background: color-mix(in oklab, var(--color-paper) 55%, transparent);
+  padding: 8px 2px 0;
+  border: 0;
+  border-top: 1px dashed var(--sp-hair);
+  background: transparent;
+  font: inherit;
   font-size: 10.5px;
   color: var(--color-ink-faint);
+  text-align: left;
+  cursor: pointer;
+  transition: color 0.18s ease;
 }
 
-.sponsor-pop__sign-by {
-  font-family: ui-serif, Georgia, Cambria, 'Times New Roman', serif;
-  font-style: italic;
-  letter-spacing: 0.02em;
+.sponsor-pop__end:hover {
+  color: var(--color-ink-strong);
+}
+
+.sponsor-pop__end-more {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
   color: var(--sp-rose-ink);
 }
 
@@ -706,10 +482,6 @@
 @media (prefers-reduced-motion: reduce) {
   .sponsor-heart,
   .sponsor-pop__seal svg,
-  .sponsor-pop__qr-halo,
-  .sponsor-pop__qr-glint,
-  .sponsor-pop__live,
-  .sponsor-pop::before,
   .sponsor-pop__give,
   .sponsor-pop__honor,
   .sponsor-row,
@@ -717,8 +489,7 @@
     animation: none !important;
   }
 
-  .sponsor-row:hover,
-  .sponsor-pop__more:hover {
+  .sponsor-row:hover {
     transform: none;
   }
 }

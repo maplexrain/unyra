@@ -16,9 +16,7 @@
  * A voluntary message from the person ends the intervention: control returns to the agent
  * automatically, and any waiting handoff is settled as cancelled, so nothing stays stuck.
  */
-import type { ChannelMessage } from '../../agent/types'
-import { getRoleWorkDispatcher } from '../roleWork/dispatch'
-import { peerOf, userPeer } from '../roleWork/channels'
+import { appendWakeNote, wakeInstruction } from '../roleWork/wake'
 import type { AgentProfileId } from '../../agent/agentProfile'
 import { releaseInteractiveIntervention } from '../interactive/runtime'
 
@@ -238,30 +236,13 @@ export function injectBrowserNote(input: {
 }): void {
   const convId = input.conversationId
   if (!convId) return
-  const dispatcher = getRoleWorkDispatcher()
-  if (!dispatcher?.appendSilentInbound) return
-  const envelope: ChannelMessage = {
-    id: crypto.randomUUID(),
-    kind: 'user',
-    direction: 'in',
-    from: userPeer(),
-    to: peerOf('agent', input.role ?? 'tutor', 'agent'),
+  appendWakeNote({
+    conversationId: convId,
+    role: input.role ?? 'tutor',
     text: input.text,
-    ts: Date.now(),
-  }
-  dispatcher.appendSilentInbound(
-    {
-      conversationId: convId,
-      role: input.role ?? 'tutor',
-      text: input.text,
-      envelopeId: envelope.id,
-      stamp: { channel: 'user', ts: Date.now(), from: envelope.from, to: envelope.to, envelopeId: envelope.id },
-      hidden: true,
-      mark: 'Browser',
-      ...(input.goalId ? { goalId: input.goalId } : {}),
-    },
-    envelope,
-  )
+    ...(input.goalId ? { goalId: input.goalId } : {}),
+    source: 'browser-handoff',
+  })
 }
 
 /**
@@ -347,32 +328,15 @@ export function continueHandoff(messageId: string): void {
   })
   const conversationId = record.conversationId
   if (!conversationId) return
-  const dispatcher = getRoleWorkDispatcher()
-  if (!dispatcher) return
-  if (dispatcher.isConversationRunning(conversationId)) {
-    injectBrowserNote({
-      conversationId,
-      ...(record.goalId ? { goalId: record.goalId } : {}),
-      ...(record.role ? { role: record.role as AgentProfileId } : {}),
-      text,
-    })
-    return
-  }
-  const woken = dispatcher.startInjectedRoleTurn?.({
+  wakeInstruction({
     conversationId,
+    text,
+    source: 'browser-handoff',
+    ifRunning: 'note',
+    fallbackNote: true,
     ...(record.role ? { role: record.role as AgentProfileId } : {}),
     ...(record.goalId ? { goalId: record.goalId } : {}),
-    text,
-    mark: 'Browser',
   })
-  if (!woken) {
-    injectBrowserNote({
-      conversationId,
-      ...(record.goalId ? { goalId: record.goalId } : {}),
-      ...(record.role ? { role: record.role as AgentProfileId } : {}),
-      text,
-    })
-  }
 }
 
 /** Test hook: forget all control/handoff state. */
