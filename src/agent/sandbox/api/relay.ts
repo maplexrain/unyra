@@ -12,6 +12,8 @@ import { RelayBookVars, RelayError, RELAY_DATA_MAX_CHARS, RELAY_LIST_LIMIT } fro
 import type { RelayField } from '../../../learn/types'
 import { asRecord, asText } from '../refs'
 import { wrapApi } from '../wrap'
+import type { ApiModuleContext } from '../core/contract'
+import { legacyApiModuleContext } from '../../executeApi/services'
 import type { SandboxCall, SandboxOptions } from '../types'
 
 const GET_MODES = ['data', 'description', 'tags', 'logs', 'meta', 'all'] as const
@@ -52,13 +54,11 @@ function missReceipt(store: RelayBookVars, name: unknown, goalId: string): Recor
   }
 }
 
-export function installRelay(
-  api: Record<string, unknown>,
-  opts: SandboxOptions,
-  log: SandboxCall[],
-): RelayBookVars | null {
-  const view = opts.relay?.()
+export function installRelayModule(ctx: ApiModuleContext): RelayBookVars | null {
+  const relay = ctx.service<NonNullable<SandboxOptions['relay']>>('relay')
+  const view = relay?.()
   if (!view) return null
+  const { api, log } = ctx
   const store = new RelayBookVars({
     goalId: view.goalId,
     records: view.book,
@@ -218,4 +218,13 @@ export function installRelay(
   }, log)
 
   return store
+}
+
+/** Compatibility wrapper for existing callers/tests. */
+export function installRelay(
+  api: Record<string, unknown>,
+  opts: SandboxOptions,
+  log: SandboxCall[],
+): RelayBookVars | null {
+  return installRelayModule(legacyApiModuleContext(api, opts, log))
 }

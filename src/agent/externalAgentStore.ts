@@ -1,32 +1,54 @@
 /**
  * External agent library: `users/{uid}/agents/{agent-id}/` is the single source of truth.
  *
- * The directory name is the agent id; `agent.json` stores standalone config (name / bio /
- * avatar), `prompts/` stores this agent's dedicated prompts, and `assets/` stores static
- * resources such as the avatar. This module only handles directory and config create / read /
- * update; runtime wiring (roster / session / prompt assembly) is handled elsewhere.
+ * The directory name is the agent id; `agent.json` stores the complete declarative config
+ * (identity, base role, model, strategies, API additions, workflows, exclusive prompts, and the
+ * agent's own prompt file order/disable lists), while `prompts/`, `skills/`, `mcp.json` and
+ * `assets/` live beside it in the same directory. Nothing about an external agent is persisted
+ * in setting.yaml.
+ *
+ * Legacy data (external profile / promptFiles entries left in setting.yaml) is migrated once
+ * during hydrate: profile fields win over identity fields in agent.json (the old runtime read
+ * profile first), shared prompt references are copied into the agent directory, and the legacy
+ * entries are removed from setting.yaml.
  */
 import { listUserDir, mkdirUserPath, onUserTextWritten, readUserText, removeUserPath, userAbsPath, writeUserText } from '../lib/storage'
 import { onLocalFileWritten } from '../lib/localFiles'
+import { readUserSettings, writeUserSettings } from '../lib/userSettings'
 import {
   AGENTS_DIR,
   agentAssetsDirOf,
   agentConfigPathOf,
   agentDirOf,
   agentPromptsDirOf,
+  COMMON_PROMPTS_DIR,
   isSafeAgentId,
   safeAgentDirName,
 } from './agentPaths'
+import {
+  EXTERNAL_AGENT_CONFIG_VERSION,
+  buildExternalAgentProfile,
+  normalizeAgentProfileRecord,
+  normalizeExternalAgentConfig,
+  normalizeExternalAvatar,
+  normalizeExternalPromptFiles,
+  type ExternalPromptFileConfig,
+  type StoredExternalAgentConfig,
+} from './agentConfig'
+import type { AgentProfile } from './agentProfile'
+import type { PromptFileOrder, PromptFileSettings } from './promptFiles'
+import { agentPromptFileIdOf } from './promptFileStore'
+import { AGENT_ROLE_IDS } from './agentSchema'
 
-export interface ExternalAgentConfig {
+export interface ExternalAgentConfig extends StoredExternalAgentConfig {
   id: string
-  name: string
-  /** One-line bio */
-  bio?: string
-  /** Avatar: relative path under assets/, e.g. `assets/avatar.png` */
-  avatar?: string
-  createdAt?: number
-  updatedAt?: number
+  /** Runtime profile view derived from the directory manifest; rebuilt on every change. */
+  profile?: AgentProfile
+}
+
+/** Resolve the runtime profile of an external record (tolerates lightweight test/legacy records). */
+export function externalAgentProfileOf(agent: ExternalAgentConfig): AgentProfile {
+  return agent.profile ?? buildExternalAgentProfile(agent)
 }
 
 /** Ids occupied by the built-in team and retired role ids are not allowed for external agents (legacy config may still hold researcher / fixer / dispatcher) */
@@ -38,9 +60,17 @@ const RESERVED_IDS = new Set([
 let agents: ExternalAgentConfig[] = []
 const listeners = new Set<() => void>()
 let hydrateEpoch = 0
+let revision = 0
+const writeTails = new Map<string, Promise<boolean>>()
+const selfWrites = new Set<string>()
 
-function emit() {
-  for (const listener of listeners) listener()
+function emit(): void {
+  revision += 1
+  for (const listener of [...listeners]) listener()
+}
+
+export function externalAgentRevision(): number {
+  return revision
 }
 
 export function subscribeExternalAgents(listener: () => void): () => void {
@@ -65,20 +95,26 @@ export function externalAgentAvatarRel(id: string, avatar: string | undefined): 
   return rel.startsWith(`${AGENTS_DIR}/`) ? rel : `${agentDirOf(id)}/${rel}`
 }
 
+function recordFromStored(id: string, stored: StoredExternalAgentConfig): ExternalAgentConfig {
+  return {
+    ...stored,
+    id,
+    profile: buildExternalAgentProfile(stored),
+  }
+}
+
+function storedFromRecord(record: ExternalAgentConfig): StoredExternalAgentConfig {
+  const { id: _id, profile: _profile, ...stored } = record
+  return stored
+}
+
 async function readConfig(id: string): Promise<ExternalAgentConfig | null> {
   const raw = await readUserText(agentConfigPathOf(id))
   if (raw == null) return null
   try {
-    const parsed = JSON.parse(raw) as Partial<ExternalAgentConfig>
-    const name = typeof parsed.name === 'string' && parsed.name.trim() ? parsed.name.trim().slice(0, 80) : id
-    return {
-      id,
-      name,
-      ...(typeof parsed.bio === 'string' && parsed.bio.trim() ? { bio: parsed.bio.trim().slice(0, 200) } : {}),
-      ...(typeof parsed.avatar === 'string' && parsed.avatar.trim() ? { avatar: parsed.avatar.trim() } : {}),
-      ...(typeof parsed.createdAt === 'number' ? { createdAt: parsed.createdAt } : {}),
-      ...(typeof parsed.updatedAt === 'number' ? { updatedAt: parsed.updatedAt } : {}),
-    }
+    const parsed = JSON.parse(raw) as unknown
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null
+    return recordFromStored(id, normalizeExternalAgentConfig(parsed, id))
   } catch {
     return null
   }
@@ -104,11 +140,232 @@ export async function refreshExternalAgents(): Promise<void> {
   emit()
 }
 
+/** Serialize writes per agent and suppress the self-write watcher while our own commit lands. */
+function writeRecord(id: string, record: ExternalAgentConfig): Promise<boolean> {
+  const text = `${JSON.stringify(storedFromRecord(record), null, 2)}\n`
+  const prev = writeTails.get(id) ?? Promise.resolve(true)
+  const run = prev
+    .catch(() => false)
+    .then(async () => {
+      selfWrites.add(id)
+      try {
+        return await writeUserText(agentConfigPathOf(id), text)
+      } finally {
+        selfWrites.delete(id)
+      }
+    })
+  writeTails.set(id, run)
+  void run.finally(() => {
+    if (writeTails.get(id) === run) writeTails.delete(id)
+  })
+  return run
+}
+
+/** Wait for queued agent.json writes (useful after optimistic UI changes / in tests). */
+export async function flushExternalAgentWrites(): Promise<void> {
+  await Promise.all([...writeTails.values()].map((p) => p.catch(() => false)))
+}
+
+function replaceRecord(record: ExternalAgentConfig): void {
+  agents = agents.map((agent) => (agent.id === record.id ? record : agent))
+  emit()
+}
+
+/* ---------- legacy migration ---------- */
+
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value)
+}
+
+async function copySharedPromptIntoAgent(agentId: string, fileName: string): Promise<string | null> {
+  const raw = fileName.trim()
+  if (!raw || raw === '.' || raw === '..' || raw.startsWith('.') || /[\\/]/.test(raw) || raw.includes('..')) return null
+  if (!/\.(md|xml)$/i.test(raw)) return null
+  const shared = await readUserText(`${COMMON_PROMPTS_DIR}/${raw}`)
+  if (shared == null) return null
+  const dir = agentPromptsDirOf(agentId)
+  await mkdirUserPath(dir)
+  const existing = (await listUserDir(dir))
+    .filter((entry) => !entry.dir && !entry.name.startsWith('.') && /\.(md|xml)$/i.test(entry.name))
+    .map((entry) => entry.name)
+  const same = existing.find((name) => name.toLowerCase() === raw.toLowerCase())
+  if (same) {
+    const current = await readUserText(`${dir}/${same}`)
+    if (current === shared) return same
+  }
+  let target = raw
+  let seq = 2
+  const occupied = new Set(existing.map((name) => name.toLowerCase()))
+  while (occupied.has(target.toLowerCase())) {
+    target = `${raw.replace(/\.(md|xml)$/i, '')}-${seq}${/\.([a-zA-Z0-9]+)$/.exec(raw)?.[0] ?? '.xml'}`
+    seq += 1
+  }
+  const written = await writeUserText(`${dir}/${target}`, shared)
+  return written ? target : null
+}
+
+async function convertLegacyPromptIds(agentId: string, list: unknown): Promise<string[]> {
+  if (!Array.isArray(list)) return []
+  const out: string[] = []
+  for (const item of list) {
+    if (typeof item !== 'string') continue
+    const value = item.trim()
+    if (!value) continue
+    let fileName: string | null = null
+    if (value.startsWith(`agent:${agentId}:`)) {
+      fileName = value.slice(`agent:${agentId}:`.length)
+    } else if (value.startsWith('ext:')) {
+      fileName = await copySharedPromptIntoAgent(agentId, value.slice(4))
+    } else if (!value.includes(':')) {
+      fileName = value
+    }
+    if (fileName && /\.(md|xml)$/i.test(fileName) && !fileName.includes('/') && !fileName.includes('\\') && !fileName.includes('..')) {
+      if (!out.includes(fileName)) out.push(fileName)
+    }
+  }
+  return out
+}
+
+async function migrateLegacyPromptFiles(
+  agentId: string,
+  legacyEntry: { order?: unknown; disabled?: unknown } | undefined,
+  dirConfig: StoredExternalAgentConfig,
+): Promise<ExternalPromptFileConfig | undefined> {
+  if (!legacyEntry) return dirConfig.promptFiles
+  const legacyOrder = isPlainRecord(legacyEntry.order) ? legacyEntry.order : undefined
+  const legacyDisabled = isPlainRecord(legacyEntry.disabled) ? legacyEntry.disabled : undefined
+  if (!legacyOrder && !legacyDisabled) return dirConfig.promptFiles
+  const order: PromptFileOrder = {}
+  const disabled: PromptFileOrder = {}
+  if (legacyOrder) {
+    const role = await convertLegacyPromptIds(agentId, legacyOrder.role)
+    const work = await convertLegacyPromptIds(agentId, legacyOrder.work)
+    if (role.length) order.role = role
+    if (work.length) order.work = work
+  }
+  if (legacyDisabled) {
+    const role = await convertLegacyPromptIds(agentId, legacyDisabled.role)
+    const work = await convertLegacyPromptIds(agentId, legacyDisabled.work)
+    if (role.length) disabled.role = role
+    if (work.length) disabled.work = work
+  }
+  return normalizeExternalPromptFiles({ order, disabled }, agentId) ?? dirConfig.promptFiles
+}
+
+async function migrateLegacySettings(): Promise<void> {
+  const rawAgent = readUserSettings('agent')
+  if (!isPlainRecord(rawAgent)) return
+  const slice = rawAgent as {
+    profiles?: unknown
+    promptFiles?: { order?: Record<string, unknown>; disabled?: Record<string, unknown> } | unknown
+  }
+  const rawProfiles = isPlainRecord(slice.profiles) ? slice.profiles : undefined
+  const rawPromptFiles = isPlainRecord(slice.promptFiles) ? slice.promptFiles : undefined
+  const rawOrder = isPlainRecord(rawPromptFiles?.order) ? rawPromptFiles.order : undefined
+  const rawDisabled = isPlainRecord(rawPromptFiles?.disabled) ? rawPromptFiles.disabled : undefined
+  const builtinIds = new Set<string>(AGENT_ROLE_IDS)
+
+  const dirEntries = (await listUserDir(AGENTS_DIR)).filter((entry) => entry.dir && isSafeAgentId(entry.name))
+  for (const entry of dirEntries) {
+    const id = entry.name
+    const rawText = await readUserText(agentConfigPathOf(id))
+    if (rawText == null) continue
+    let parsed: unknown
+    try {
+      parsed = JSON.parse(rawText)
+    } catch {
+      continue
+    }
+    if (!isPlainRecord(parsed)) continue
+    const dirConfig = normalizeExternalAgentConfig(parsed, id)
+    const legacyProfileRaw = rawProfiles?.[id]
+    const legacyProfile = isPlainRecord(legacyProfileRaw) ? normalizeAgentProfileRecord(legacyProfileRaw) : null
+    const legacyPromptEntry =
+      isPlainRecord(rawOrder?.[id]) || isPlainRecord(rawDisabled?.[id])
+        ? {
+            order: isPlainRecord(rawOrder?.[id]) ? rawOrder[id] : undefined,
+            disabled: isPlainRecord(rawDisabled?.[id]) ? rawDisabled[id] : undefined,
+          }
+        : undefined
+    const legacyPromptFiles = await migrateLegacyPromptFiles(id, legacyPromptEntry, dirConfig)
+    const needsMigration =
+      parsed.schemaVersion !== EXTERNAL_AGENT_CONFIG_VERSION ||
+      legacyProfile !== null ||
+      legacyPromptEntry !== undefined
+    if (!needsMigration) continue
+
+    const chosenName = legacyProfile?.name?.trim().slice(0, 80) || dirConfig.name
+    const chosenBio = legacyProfile?.bio?.trim().slice(0, 200) || dirConfig.bio
+    const chosenAvatar = legacyProfile?.avatar || dirConfig.avatar
+    const mergedRaw: Record<string, unknown> = {
+      ...dirConfig,
+      ...(legacyProfile ?? {}),
+      name: chosenName,
+      ...(chosenBio ? { bio: chosenBio } : { bio: undefined }),
+      ...(chosenAvatar ? { avatar: chosenAvatar } : { avatar: undefined }),
+      promptFiles: legacyPromptFiles,
+      createdAt: dirConfig.createdAt,
+      updatedAt: dirConfig.updatedAt ?? Date.now(),
+    }
+    const merged = normalizeExternalAgentConfig(mergedRaw, id)
+    const record = recordFromStored(id, {
+      ...merged,
+      ...(merged.createdAt === undefined ? { createdAt: Date.now() } : {}),
+    })
+    await writeRecord(id, record)
+  }
+
+  // Clean legacy external entries out of setting.yaml; setting.yaml is built-in-only now.
+  let cleaned = false
+  let nextProfiles: Record<string, unknown> | undefined
+  if (rawProfiles) {
+    const kept: Record<string, unknown> = {}
+    for (const id of AGENT_ROLE_IDS) {
+      if (id in rawProfiles) kept[id] = rawProfiles[id]
+    }
+    if (Object.keys(kept).length !== Object.keys(rawProfiles).length) {
+      nextProfiles = kept
+      cleaned = true
+    }
+  }
+  let nextOrder: Record<string, unknown> | undefined
+  if (rawOrder) {
+    const kept: Record<string, unknown> = {}
+    for (const id of builtinIds) if (id in rawOrder) kept[id] = rawOrder[id]
+    if (Object.keys(kept).length !== Object.keys(rawOrder).length) {
+      nextOrder = kept
+      cleaned = true
+    }
+  }
+  let nextDisabled: Record<string, unknown> | undefined
+  if (rawDisabled) {
+    const kept: Record<string, unknown> = {}
+    for (const id of builtinIds) if (id in rawDisabled) kept[id] = rawDisabled[id]
+    if (Object.keys(kept).length !== Object.keys(rawDisabled).length) {
+      nextDisabled = kept
+      cleaned = true
+    }
+  }
+  if (!cleaned) return
+  const nextSlice: Record<string, unknown> = { ...slice }
+  if (nextProfiles !== undefined) nextSlice.profiles = nextProfiles
+  if (nextOrder !== undefined || nextDisabled !== undefined) {
+    const nextPromptFiles: Record<string, unknown> = { ...(rawPromptFiles ?? {}) }
+    if (nextOrder !== undefined) nextPromptFiles.order = nextOrder
+    if (nextDisabled !== undefined) nextPromptFiles.disabled = nextDisabled
+    nextSlice.promptFiles = nextPromptFiles
+  }
+  writeUserSettings('agent', nextSlice)
+}
+
+/* ---------- hydrate / create / update / delete ---------- */
+
 export async function hydrateExternalAgents(uid: string | null): Promise<void> {
   hydrateEpoch++
   agents = []
   emit()
   if (!uid) return
+  await migrateLegacySettings()
   await refreshExternalAgents()
 }
 
@@ -125,12 +382,15 @@ async function createExternalAgentOnce(rawName: string): Promise<ExternalAgentCo
   if (!isSafeAgentId(id)) return null
 
   const now = Date.now()
-  const config: ExternalAgentConfig = { id, name: rawName.trim().slice(0, 80) || id, createdAt: now, updatedAt: now }
-  const body = { name: config.name, createdAt: now, updatedAt: now }
+  const stored = normalizeExternalAgentConfig(
+    { name: rawName.trim().slice(0, 80) || id, createdAt: now, updatedAt: now },
+    id,
+  )
+  const record = recordFromStored(id, stored)
   // Create the three directories first: even if the user has not dropped in an avatar / prompt yet, the directory contract stays stable
   await mkdirUserPath(agentPromptsDirOf(id))
   await mkdirUserPath(agentAssetsDirOf(id))
-  if (!(await writeUserText(agentConfigPathOf(id), `${JSON.stringify(body, null, 2)}\n`))) return null
+  if (!(await writeRecord(id, record))) return null
   await refreshExternalAgents()
   return agents.find((agent) => agent.id === id) ?? null
 }
@@ -153,56 +413,166 @@ export function createExternalAgent(rawName: string): Promise<ExternalAgentConfi
 }
 
 /**
- * Delete one external agent: remove the whole directory (agent.json / prompts/ / assets/
- * cleared together), then rescan the roster. Built-in ids and invalid ids are always rejected,
- * to avoid deleting other directories under users/.
+ * Delete one external agent: remove the whole directory (agent.json / prompts/ / skills/ /
+ * mcp.json / assets/ cleared together), then rescan the roster. Runtime data cleanup (memory,
+ * schedules) is handled by the caller; config lives entirely in this directory now.
  */
 export async function deleteExternalAgent(id: string): Promise<boolean> {
-  if (!isSafeAgentId(id) || RESERVED_IDS.has(id)) return false
+  if (!isSafeAgentId(id) || RESERVED_IDS.has(id) || (AGENT_ROLE_IDS as readonly string[]).includes(id)) return false
   const removed = await removeUserPath(agentDirOf(id))
   if (!removed) return false
   await refreshExternalAgents()
   return true
 }
 
-export async function updateExternalAgent(
+/**
+ * Optimistically merge a profile patch into an external agent and persist the whole manifest.
+ * An undefined field clears that override, matching updateAgentProfile's built-in semantics.
+ */
+export function patchExternalAgentProfile(id: string, patch: Partial<AgentProfile>): Promise<boolean> {
+  const cur = agents.find((agent) => agent.id === id)
+  if (!cur || !isSafeAgentId(id) || RESERVED_IDS.has(id)) return Promise.resolve(false)
+  const mergedProfile = { ...externalAgentProfileOf(cur), ...patch }
+  const normalized = normalizeAgentProfileRecord(mergedProfile) ?? {}
+  const hasKey = (key: keyof AgentProfile): boolean => Object.prototype.hasOwnProperty.call(patch, key)
+  const name = hasKey('name')
+    ? (typeof patch.name === 'string' ? patch.name.trim().slice(0, 80) || id : id)
+    : (normalized.name?.trim().slice(0, 80) || cur.name || id)
+  const bio = hasKey('bio')
+    ? (typeof patch.bio === 'string' ? patch.bio.trim().slice(0, 200) : '')
+    : (normalized.bio?.trim().slice(0, 200) ?? '')
+  const avatarRaw = hasKey('avatar') ? patch.avatar : normalized.avatar
+  const avatar = normalizeExternalAvatar(id, avatarRaw) ?? ''
+  const raw: Record<string, unknown> = {
+    ...normalized,
+    name,
+    ...(bio ? { bio } : { bio: undefined }),
+    ...(avatar ? { avatar } : { avatar: undefined }),
+    promptFiles: cur.promptFiles,
+    createdAt: cur.createdAt,
+    updatedAt: Date.now(),
+  }
+  const stored = normalizeExternalAgentConfig(raw, id)
+  const next = recordFromStored(id, stored)
+  replaceRecord(next)
+  return writeRecord(id, next)
+}
+
+/** Backward-compatible identity patch API (name / bio / avatar only). */
+export function updateExternalAgent(
   id: string,
   patch: Partial<Pick<ExternalAgentConfig, 'name' | 'bio' | 'avatar'>>,
 ): Promise<boolean> {
-  if (!isSafeAgentId(id)) return false
-  const current = (await readConfig(id)) ?? { id, name: id }
-  const next: ExternalAgentConfig = {
-    ...current,
-    ...(patch.name !== undefined ? { name: patch.name.trim().slice(0, 80) || id } : {}),
-    ...(patch.bio !== undefined ? (patch.bio.trim() ? { bio: patch.bio.trim().slice(0, 200) } : { bio: undefined }) : {}),
-    ...(patch.avatar !== undefined ? (patch.avatar.trim() ? { avatar: patch.avatar.trim() } : { avatar: undefined }) : {}),
-    updatedAt: Date.now(),
-  }
-  // Keep the other fields the user hand-wrote in agent.json; only overwrite the ones the settings page owns
-  let extra: Record<string, unknown> = {}
-  try {
-    const raw = await readUserText(agentConfigPathOf(id))
-    const parsed = raw ? (JSON.parse(raw) as unknown) : null
-    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) extra = parsed as Record<string, unknown>
-  } catch {
-    // On bad JSON, rewrite the known fields wholesale, so the config at least returns to a usable state
-  }
-  const body = {
-    ...extra,
-    name: next.name,
-    ...(next.bio ? { bio: next.bio } : { bio: undefined }),
-    ...(next.avatar ? { avatar: next.avatar } : { avatar: undefined }),
-    ...(next.createdAt ? { createdAt: next.createdAt } : {}),
-    updatedAt: next.updatedAt,
-  }
-  if (!(await writeUserText(agentConfigPathOf(id), `${JSON.stringify(body, null, 2)}\n`))) return false
-  await refreshExternalAgents()
-  return true
+  return patchExternalAgentProfile(id, patch)
 }
 
-// The user edits agent.json directly / drops an avatar into assets: rescan after writing, so the settings page sees the latest config
+function fileNameListFromRuntimeIds(agentId: string, ids: string[] | undefined): string[] {
+  if (!Array.isArray(ids)) return []
+  const out: string[] = []
+  for (const raw of ids) {
+    if (typeof raw !== 'string') continue
+    const id = raw.trim()
+    if (!id) continue
+    let fileName: string | null = null
+    if (id.startsWith(`agent:${agentId}:`)) fileName = id.slice(`agent:${agentId}:`.length)
+    else if (id.startsWith('ext:') || id.startsWith('agent:')) fileName = null
+    else fileName = id
+    if (fileName && !out.includes(fileName)) out.push(fileName)
+  }
+  return out
+}
+
+/** Persist an external agent's per-layer prompt order/disable list (receives runtime prompt-file ids). */
+export function updateExternalAgentPromptFiles(
+  id: string,
+  entry: { order?: PromptFileOrder; disabled?: PromptFileOrder } | undefined,
+): Promise<boolean> {
+  const cur = agents.find((agent) => agent.id === id)
+  if (!cur || !isSafeAgentId(id)) return Promise.resolve(false)
+  const rawFiles = entry
+    ? {
+        ...(entry.order
+          ? {
+              order: {
+                ...(entry.order.role ? { role: fileNameListFromRuntimeIds(id, entry.order.role) } : {}),
+                ...(entry.order.work ? { work: fileNameListFromRuntimeIds(id, entry.order.work) } : {}),
+              },
+            }
+          : {}),
+        ...(entry.disabled
+          ? {
+              disabled: {
+                ...(entry.disabled.role ? { role: fileNameListFromRuntimeIds(id, entry.disabled.role) } : {}),
+                ...(entry.disabled.work ? { work: fileNameListFromRuntimeIds(id, entry.disabled.work) } : {}),
+              },
+            }
+          : {}),
+      }
+    : undefined
+  const promptFiles = normalizeExternalPromptFiles(rawFiles, id)
+  const raw: Record<string, unknown> = {
+    ...storedFromRecord(cur),
+    ...(promptFiles ? { promptFiles } : { promptFiles: undefined }),
+    updatedAt: Date.now(),
+  }
+  const stored = normalizeExternalAgentConfig(raw, id)
+  const next = recordFromStored(id, stored)
+  replaceRecord(next)
+  return writeRecord(id, next)
+}
+
+/** Reset an external agent to defaults: clear overrides/file order, keep identity and baseRole. */
+export function resetExternalAgentProfile(id: string): Promise<boolean> {
+  const cur = agents.find((agent) => agent.id === id)
+  if (!cur || !isSafeAgentId(id)) return Promise.resolve(false)
+  const raw: Record<string, unknown> = {
+    name: cur.name,
+    ...(cur.bio ? { bio: cur.bio } : {}),
+    ...(cur.avatar ? { avatar: cur.avatar } : {}),
+    ...(cur.baseRole ? { baseRole: cur.baseRole } : {}),
+    createdAt: cur.createdAt,
+    updatedAt: Date.now(),
+  }
+  const stored = normalizeExternalAgentConfig(raw, id)
+  const next = recordFromStored(id, stored)
+  replaceRecord(next)
+  return writeRecord(id, next)
+}
+
+/** Runtime view: external agents' prompt-file order/disable tables converted to prompt-file ids. */
+export function externalPromptFileSettings(): PromptFileSettings {
+  const order: Record<string, PromptFileOrder> = {}
+  const disabled: Record<string, PromptFileOrder> = {}
+  const convert = (agentId: string, value: PromptFileOrder | undefined): PromptFileOrder | undefined => {
+    if (!value) return undefined
+    const role = value.role?.map((fileName) => agentPromptFileIdOf(agentId, fileName))
+    const work = value.work?.map((fileName) => agentPromptFileIdOf(agentId, fileName))
+    if (!role?.length && !work?.length) return undefined
+    return {
+      ...(role?.length ? { role } : {}),
+      ...(work?.length ? { work } : {}),
+    }
+  }
+  for (const agent of agents) {
+    const files = agent.promptFiles
+    if (!files) continue
+    const o = convert(agent.id, files.order)
+    const d = convert(agent.id, files.disabled)
+    if (o) order[agent.id] = o
+    if (d) disabled[agent.id] = d
+  }
+  return {
+    ...(Object.keys(order).length ? { order: order as PromptFileSettings['order'] } : {}),
+    ...(Object.keys(disabled).length ? { disabled: disabled as PromptFileSettings['disabled'] } : {}),
+  }
+}
+
+// The user edits agent.json directly / drops an avatar into assets: rescan after writing, so the settings page sees the latest config.
 onUserTextWritten((rel) => {
-  if (/^agents\/[^/]+\/agent\.json$/i.test(rel)) void refreshExternalAgents()
+  const match = /^agents\/([^/]+)\/agent\.json$/i.exec(rel)
+  if (!match) return
+  if (selfWrites.has(match[1])) return
+  void refreshExternalAgents()
 })
 
 onLocalFileWritten((path) => {
@@ -210,5 +580,8 @@ onLocalFileWritten((path) => {
   if (!root) return
   const norm = (value: string) => value.replace(/\\/g, '/').toLowerCase()
   const p = norm(path)
-  if (p.startsWith(`${norm(root)}/`) && /\/agent\.json$/i.test(p)) void refreshExternalAgents()
+  if (!p.startsWith(`${norm(root)}/`) || !/\/agent\.json$/i.test(p)) return
+  const id = p.slice(norm(root).length + 1).split('/')[0]
+  if (id && selfWrites.has(id)) return
+  void refreshExternalAgents()
 })

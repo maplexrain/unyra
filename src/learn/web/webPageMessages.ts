@@ -108,7 +108,10 @@ export function buildWebPageMessage(input: {
 function mergeWeb(prev: WebPageField | undefined, next: WebPageField | undefined): WebPageField | undefined {
   if (!prev) return next
   if (!next) return prev
-  return { ...prev, ...next }
+  const merged = { ...prev, ...next }
+  // A fresh live open takes the guest back into a message card (e.g. another channel claims it).
+  if (next.alive === true) delete merged.inTab
+  return merged
 }
 
 /** Write one page message into a role conversation's channel log (replace by id, else append). */
@@ -327,7 +330,7 @@ export function reviveWebPageMessage(input: {
  * points at the new card.
  */
 export function retireWebPageMessage(id: string): void {
-  patchWebPageMessage(id, { alive: false, tabId: undefined, closedAt: Date.now() })
+  patchWebPageMessage(id, { alive: false, tabId: undefined, inTab: false, closedAt: Date.now() })
   // Release the volatile record too: the tab is about to be claimed by the new channel's card, and
   // two live records for one tab would fight over `isLiveWebPage`.
   dismissEmbeddedWebPage(id)

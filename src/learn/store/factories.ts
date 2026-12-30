@@ -43,7 +43,7 @@ export function mergeLearnStore(base: LearnStore, incoming: LearnStore): LearnSt
   const conversations = [...base.conversations]
   const convIds = new Set(conversations.map((c) => c.id))
   for (const c of incoming.conversations) {
-    if (!convIds.has(c.id) && goalIds.has(c.goalId)) {
+    if (!convIds.has(c.id) && (!c.goalId || goalIds.has(c.goalId))) {
       convIds.add(c.id)
       conversations.push(c)
     }

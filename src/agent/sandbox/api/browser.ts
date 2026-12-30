@@ -12,13 +12,17 @@ import { userAbsPath } from '../../../lib/storage'
 import { resolveAliasUserRel } from '../../../learn/pathAliases'
 import { getNativeFiles } from './native'
 import { wrapApi } from '../wrap'
+import type { ApiModuleContext } from '../core/contract'
+import { legacyApiModuleContext } from '../../executeApi/services'
 import type { SandboxCall, SandboxOptions, BrowserTarget, BrowserEvalOpts, BrowserToMarkdownOpts } from '../types'
 
 /** Agent browser tab domain: browser.* */
-export function installBrowser(api: Record<string, unknown>, opts: SandboxOptions, log: SandboxCall[]): void {
+export function installBrowserModule(ctx: ApiModuleContext): void {
+  const browser = ctx.service<NonNullable<SandboxOptions['browser']>>('browser')
+  const paths = ctx.service<NonNullable<SandboxOptions['paths']>>('paths')
+  const { api, log } = ctx
   // Agent browser tabs (browser.*, see learn/web/browserOps): lifecycle and basic read/write for tabs in this agent's scope
-  if (opts.browser) {
-    const browser = opts.browser
+  if (browser) {
     const isTabIdStr = (v: unknown): v is string =>
       typeof v === 'string' && (v.startsWith('w:') || v.startsWith('tab-') || v.includes(':'))
 
@@ -257,7 +261,7 @@ export function installBrowser(api: Record<string, unknown>, opts: SandboxOption
       }
 
       const rawText = res.markdown || ''
-      const saveRes = await saveToDisk(optsObj.saveTo, rawText, opts)
+      const saveRes = await saveToDisk(optsObj.saveTo, rawText, paths)
 
       if (saveRes && saveRes.error) {
         return { ok: false, error: 'Failed to save to disk: ' + saveRes.error }
@@ -307,7 +311,7 @@ export function installBrowser(api: Record<string, unknown>, opts: SandboxOption
       }
 
       const rawText = typeof res.result === 'string' ? res.result : JSON.stringify(res.result, null, 2)
-      const saveRes = await saveToDisk(evalOpts.saveTo, rawText, opts)
+      const saveRes = await saveToDisk(evalOpts.saveTo, rawText, paths)
 
       if (saveRes && saveRes.error) {
         return { ok: false, error: 'Failed to save to disk: ' + saveRes.error }
@@ -336,7 +340,11 @@ export function installBrowser(api: Record<string, unknown>, opts: SandboxOption
  * - Returns { path, error }: keeps the caller's existing criterion (check error first, then
  *   read path)
  */
-async function saveToDisk(raw: string, content: string, opts: SandboxOptions): Promise<{ path?: string; error?: string }> {
+async function saveToDisk(
+  raw: string,
+  content: string,
+  paths?: NonNullable<SandboxOptions['paths']>,
+): Promise<{ path?: string; error?: string }> {
   const nf = getNativeFiles()
   if (!nf) return { error: 'No native file channel available; saveTo cannot write to disk' }
   const trimmed = raw.trim().replace(/\\/g, '/')
@@ -345,8 +353,8 @@ async function saveToDisk(raw: string, content: string, opts: SandboxOptions): P
   if (/^[A-Za-z]:\//.test(trimmed) || trimmed.startsWith('/')) {
     abs = trimmed
   } else if (trimmed.startsWith('@')) {
-    const paths = opts.paths?.()
-    const rel = resolveAliasUserRel(trimmed, { goalId: paths?.goalId ?? null })
+    const pathsCtx = paths?.()
+    const rel = resolveAliasUserRel(trimmed, { goalId: pathsCtx?.goalId ?? null })
     if (!rel) return { error: `Cannot resolve path alias: ${trimmed}; use @files/… with an active goal` }
     abs = (userAbsPath(rel) ?? rel).replace(/\\/g, '/')
   } else {
@@ -361,4 +369,9 @@ async function saveToDisk(raw: string, content: string, opts: SandboxOptions): P
   } catch (e) {
     return { error: e instanceof Error ? e.message : String(e) }
   }
+}
+
+/** Compatibility wrapper for existing callers/tests. */
+export function installBrowser(api: Record<string, unknown>, opts: SandboxOptions, log: SandboxCall[]): void {
+  installBrowserModule(legacyApiModuleContext(api, opts, log))
 }

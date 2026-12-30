@@ -7,10 +7,12 @@
 import { asRecord, asText } from '../refs'
 import { wrapApi } from '../wrap'
 import { getNativeProcess } from './native'
+import type { ApiModuleContext } from '../core/contract'
 import type { SandboxCall } from '../types'
 
 /** Controlled process domain: process.create/start/status/output/stop/list/get/delete (this group does not go through opts; it asks the native bridge directly) */
-export function installProcess(api: Record<string, unknown>, log: SandboxCall[]): void {
+export function installProcessModule(ctx: ApiModuleContext): void {
+  const { api, log } = ctx
   wrapApi(api, 'process.create', async (args) => {
     const opt = asRecord(args[0])
     const np = getNativeProcess()
@@ -134,4 +136,19 @@ export function installProcess(api: Record<string, unknown>, log: SandboxCall[])
     if (!np) return { ok: true, process_id: pid, deleted: true }
     return await np.delete(pid)
   }, log)
+}
+
+/** Compatibility wrapper for existing callers/tests. */
+export function installProcess(api: Record<string, unknown>, log: SandboxCall[]): void {
+  installProcessModule({
+    api,
+    log,
+    runtime: {} as ApiModuleContext['runtime'],
+    service: () => undefined,
+    requireService: () => {
+      throw new Error('No services in process compatibility context')
+    },
+    provide: () => {},
+    wrap: (name, fn) => wrapApi(api, name, fn, log),
+  })
 }

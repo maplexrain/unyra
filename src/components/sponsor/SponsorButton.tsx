@@ -105,7 +105,7 @@ export default function SponsorButton() {
         aria-haspopup="dialog"
         aria-expanded={open}
         data-open={open ? 'true' : 'false'}
-        className="sponsor-trigger group relative flex h-7 items-center gap-1.5 rounded-md border-0 bg-transparent px-1.5 text-[12px] font-medium transition-all duration-150"
+        className="sponsor-trigger group relative flex h-8 items-center gap-1.5 rounded-lg border-0 bg-transparent px-2.5 text-[12px] font-medium transition-all duration-150"
       >
         <Heart size={14} className="sponsor-heart" />
         <span className="hidden font-medium sm:inline">{t('Sponsor')}</span>

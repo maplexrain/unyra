@@ -462,9 +462,10 @@ export function makeBrowserOps(deps: BrowserDeps, goalId?: string, owner?: Agent
             : !owner?.pageScope || found.scope === owner.pageScope
           : false
         const existing = sameOwner ? found : null
+        const keptInTab = existing?.message.web?.inTab === true
         if (found && !existing) retireWebPageMessage(found.message.id)
         let messageId: string | null = existing?.message.id ?? null
-        if (existing) {
+        if (existing && !keptInTab) {
           reviveWebPageMessage({
             messageId: existing.message.id,
             scope: existing.scope,
@@ -475,7 +476,7 @@ export function makeBrowserOps(deps: BrowserDeps, goalId?: string, owner?: Agent
             ...(owner?.conversationId ? { conversationId: owner.conversationId } : {}),
             ...(owner?.role ? { role: owner.role } : {}),
           })
-        } else if (owner?.pageScope) {
+        } else if (!existing && owner?.pageScope) {
           messageId = openWebPageMessage({
             scope: owner.pageScope,
             agentId,
@@ -501,9 +502,11 @@ export function makeBrowserOps(deps: BrowserDeps, goalId?: string, owner?: Agent
             ? 'The page is open in a tab, but it could not be posted into a conversation (this runtime carries no channel scope). Do not tell the user a page message appeared.'
             : !ready
               ? 'The page is open in the conversation but has not finished loading; wait a moment and call api.browser.tabs() / index() for the content.'
-              : opened.revealed
-                ? 'The page is open in the conversation as a message.'
-                : 'The page is open in the conversation as a message, without interrupting the reading flow.',
+              : keptInTab
+                ? 'The page is open in a tab and stays there.'
+                : opened.revealed
+                  ? 'The page is open in the conversation as a message.'
+                  : 'The page is open in the conversation as a message, without interrupting the reading flow.',
         }
       }
       const tabId = deps.openWebTab(target)

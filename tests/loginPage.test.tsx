@@ -218,6 +218,24 @@ describe('LoginPage：布局重做后的交互契约', () => {
     expect(host.querySelector('[role="menu"]')).toBeNull()
   })
 
+  it('新建表单不再展示说明文案，API Key 下方只保留 DeepSeek 官方链接', () => {
+    const host = render(createElement(LoginPage, { users: [], onSignIn: noop, onCreate: noop }))
+    expect(host.textContent).not.toContain('选择一个探索者继续')
+    expect(host.textContent).not.toContain('登录后可在「用户」里补全画像')
+    expect(host.textContent).not.toContain('选填。填了会为你创建')
+    expect(host.textContent).not.toContain('目前是本地账号')
+
+    const linksBox = host.querySelector('.login-field__links') as HTMLElement
+    expect(linksBox).not.toBeNull()
+    expect(linksBox.textContent).toContain('充值：')
+    expect(linksBox.textContent).toContain('生成 key：')
+    const links = Array.from(linksBox.querySelectorAll<HTMLAnchorElement>('a'))
+    expect(links.map((a) => a.getAttribute('href'))).toEqual([
+      'https://platform.deepseek.com/top_up',
+      'https://platform.deepseek.com/api_keys',
+    ])
+  })
+
   it('首屏不再出现「归一」，展示无边框、放大的 UNY 动画标志与 Unyra 品牌行', () => {
     const host = render(createElement(LoginPage, { users: USERS, onSignIn: noop, onCreate: noop }))
     expect(host.textContent).not.toContain('归一')

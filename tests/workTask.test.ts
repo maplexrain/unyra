@@ -76,7 +76,7 @@ function scriptedStream(routes: Array<{ match: string; hops: Hop[] }>) {
   return { requests, stream }
 }
 
-function makeManager(stream: WorkManagerDeps['stream'], taskWakeGapMs = 0) {
+function makeManager(stream: WorkManagerDeps['stream'], taskWakeGapMs = 0, pauseRequested?: () => boolean) {
   let works: WorkSession[] = []
   const deliveries: string[] = []
   const manager = createWorkManager({
@@ -95,6 +95,7 @@ function makeManager(stream: WorkManagerDeps['stream'], taskWakeGapMs = 0) {
     onRunEnd: () => {},
     // Wakes are throttled in production; these cases drive the counter, so keep every wake immediate by default.
     taskWakeGapMs,
+    ...(pauseRequested ? { pauseRequested } : {}),
   })
   manager.setTurn({ sandbox: taskSandbox(), provider, model: 'test-model', contextWindow: 100_000 })
   return { manager, works: () => works, deliveries }
@@ -294,6 +295,41 @@ describe('work.send workflow（已随 skill 化移除）', () => {
     expect(res.ok).toBe(false)
     expect(res.code).toBe('WORK_REF_NOT_FOUND')
     expect(res.error).toContain('not found in the current role session')
+  })
+})
+
+describe('browser takeover pauses the work loop', () => {
+  it('接管请求出现后，持有浏览器的 work 在下一跳前暂停，不再继续请求模型', async () => {
+    let parked = false
+    const scripted = scriptedStream([
+      {
+        match: '开始任务',
+        hops: [
+          {
+            content: '',
+            toolCalls: [
+              { id: 't1', name: 'execute', arguments: JSON.stringify({ description: '读取页面', body: '1+1' }) },
+            ],
+          },
+          { content: '接管期间不该再跑这一跳' },
+        ],
+      },
+    ])
+    const stream: WorkManagerDeps['stream'] = async (opts) => {
+      const result = await scripted.stream(opts)
+      // The person clicks Take control while this hop is being processed.
+      parked = true
+      return result
+    }
+    const { manager, works } = makeManager(stream, 0, () => parked)
+    const created = manager.api.create({ name: '浏览器任务' }) as { id?: string }
+    const sent = await manager.api.send({ id: created.id!, text: '开始任务' })
+    expect(sent.ok).toBe(true)
+    for (let i = 0; i < 20 && works()[0]?.status === 'running'; i++) {
+      await new Promise((r) => setTimeout(r, 10))
+    }
+    expect(scripted.requests).toHaveLength(1)
+    expect(works()[0]?.status).toBe('paused')
   })
 })
 

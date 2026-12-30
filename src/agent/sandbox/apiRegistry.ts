@@ -20,44 +20,9 @@
 
 import { nodeApiGroupSpec } from './apiNodeDoc'
 import { INTERACTIVE_VISUAL_GUIDE } from '../../learn/ai/interactiveCardGuide'
+import type { ApiDoc, ApiGroupDoc, ExecuteApiCatalog } from './core/contract'
 
-export interface ApiDoc {
-  /** In-group method name, e.g. `read` */
-  name: string
-  /** Full name, e.g. `node.read`; top-level functions are the name itself */
-  full: string
-  /** Signature for humans to read and the model to copy */
-  signature: string
-  /** One-line purpose (used in the group list) */
-  summary: string
-  /** Full usage: when to use, boundaries, common pitfalls */
-  usage: string
-  /** Parameter notes (optional) */
-  params?: string
-  /** Return shape (optional) */
-  returns?: string
-  /** Main example (required) */
-  example: string
-  /** Additional examples */
-  examples?: string[]
-  /**
-   * **Counterintuitive boundary** attached to the static compact reference (renderCompactApiDocumentation), one line.
-   * Only entries 'impossible to guess from the signature and costly to get wrong'; full usage stays in usage (__help on demand).
-   */
-  trap?: string
-}
-
-export interface ApiGroupDoc {
-  key: string
-  label: string
-  /** One-line index entry in the system prompt */
-  intro: string
-  /** Group description in `__help()` */
-  usage: string
-  /** Group-level example (optional) */
-  example?: string
-  apis: ApiDoc[]
-}
+export type { ApiDoc, ApiGroupDoc } from './core/contract'
 
 type ApiSeed = Omit<ApiDoc, 'full'> & { full?: string }
 
@@ -858,6 +823,41 @@ export function catalogGroups(): Array<{
       summary: api.summary,
     })),
   }))
+}
+
+/**
+ * Register documentation from an execute API business module.
+ * Existing group keys are merged by api full name (new docs replace the same api, new apis are
+ * appended); new group keys are appended so prompt indexes and `__help()` pick them up.
+ */
+export function registerApiGroups(groups: readonly ApiGroupDoc[]): void {
+  for (const group of groups) {
+    const existing = API_GROUPS.find((g) => g.key === group.key)
+    if (!existing) {
+      API_GROUPS.push(group)
+      for (const api of group.apis) {
+        FULL_INDEX.set(api.full, api)
+        GROUP_OF_FULL.set(api.full, group)
+      }
+      continue
+    }
+    for (const api of group.apis) {
+      const index = existing.apis.findIndex((a) => a.full === api.full)
+      if (index >= 0) existing.apis[index] = api
+      else existing.apis.push(api)
+      FULL_INDEX.set(api.full, api)
+      GROUP_OF_FULL.set(api.full, existing)
+    }
+  }
+}
+
+/** Catalog passed to the execute kernel: decouples kernel execution from the global registry. */
+export const defaultExecuteApiCatalog: ExecuteApiCatalog = {
+  apiDocOf,
+  apiGroupOf,
+  renderRootHelp,
+  renderGroupHelp,
+  renderApiHelp,
 }
 
 

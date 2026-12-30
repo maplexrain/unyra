@@ -383,11 +383,10 @@ const dict: Record<string, string> = {
   'Required': '必填',
   'Age': '年龄',
   'e.g. Xiao Ming': '例如：小明',
-  'After signing in you can complete the profile under User; the AI adapts its explanations accordingly.': '登录后可在「用户」里补全画像，AI 会据此调整讲解。',
+  'Top up:': '充值：',
+  'Create key:': '生成 key：',
   'Optional; the Super Tutor needs it to work': '选填，填了超级导师才能工作',
-  'Optional. Filling it in creates a DeepSeek Official provider for you (with the deepseek-flash model); leaving it empty creates nothing — you can add any provider and model in settings later. The Key is stored on this machine only.': '选填。填了会为你创建一条 DeepSeek 官方提供商配置（含 deepseek-flash 模型）；不填就什么都不创建，之后可以在设置里自己添加任意提供商与模型。Key 仅保存在本机。',
   'Enter Unyra': '进入归一',
-  'Local accounts for now: users and data are saved only in this browser and never uploaded.': '目前是本地账号：用户与数据都只保存在这台浏览器里，不会上传。',
   'Data stored locally only · Local first': '数据仅保存在本机 · 本地优先',
   'Browser': '浏览器',
   'New browser tab': '新建浏览器标签页',
@@ -864,6 +863,9 @@ const dict: Record<string, string> = {
   'Returns': '返回结构',
   'Example': '示例',
   'Example {0}': '示例 {0}',
+
+  /* ---------- Top bar (components/learn/workspace/TutorialButton.tsx) ---------- */
+  'Tutorial': '教程',
 }
 
 export default dict

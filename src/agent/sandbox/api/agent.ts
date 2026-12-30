@@ -4,44 +4,49 @@
  */
 import { wrapApi } from '../wrap'
 import type { AgentStrategySelection } from '../../../agent/strategy'
+import type { ApiModuleContext } from '../core/contract'
+import { legacyApiModuleContext } from '../../executeApi/services'
 import type { SandboxCall, SandboxOptions } from '../types'
 
-export function installAgent(
-  api: Record<string, unknown>,
-  opts: SandboxOptions,
-  log: SandboxCall[],
-): void {
-  if (!opts.agent) return
+export function installAgentModule(ctx: ApiModuleContext): void {
+  const agent = ctx.service<NonNullable<SandboxOptions['agent']>>('agent')
+  if (!agent) return
+  const { api, log } = ctx
   wrapApi(
     api,
     'agent.list',
     () => {
-      const agents = opts.agent!.list()
+      const agents = agent.list()
       return { agents, count: agents.length }
     },
     log,
   )
-  if (opts.agent.strategies) {
+  if (agent.strategies) {
     wrapApi(
       api,
       'agent.strategies',
       () => {
-        const view = opts.agent!.strategies!()
+        const view = agent.strategies!()
         return { ok: true, ...view }
       },
       log,
     )
   }
-  if (opts.agent.setStrategy) {
+  if (agent.setStrategy) {
     wrapApi(
       api,
       'agent.setStrategy',
       (args) => {
         const selection = (args[0] && typeof args[0] === 'object' ? args[0] : {}) as AgentStrategySelection
         const description = typeof args[1] === 'string' ? args[1] : undefined
-        return opts.agent!.setStrategy!(selection, description)
+        return agent.setStrategy!(selection, description)
       },
       log,
     )
   }
+}
+
+/** Compatibility wrapper for existing callers/tests. */
+export function installAgent(api: Record<string, unknown>, opts: SandboxOptions, log: SandboxCall[]): void {
+  installAgentModule(legacyApiModuleContext(api, opts, log))
 }

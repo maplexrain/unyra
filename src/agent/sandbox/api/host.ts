@@ -6,22 +6,27 @@
 import { normalizeAskForm } from '../askForm'
 import { asRecord } from '../refs'
 import { wrapApi } from '../wrap'
+import type { ApiModuleContext } from '../core/contract'
+import { legacyApiModuleContext } from '../../executeApi/services'
 import type { SandboxCall, SandboxOptions } from '../types'
 
 /** Host interaction domain: userInfo / wait / ask / tiktok */
-export function installHost(api: Record<string, unknown>, opts: SandboxOptions, log: SandboxCall[]): void {
+export function installHostModule(ctx: ApiModuleContext): void {
+  const userInfo = ctx.service<NonNullable<SandboxOptions['userInfo']>>('userInfo')
+  const wait = ctx.service<NonNullable<SandboxOptions['wait']>>('wait')
+  const ask = ctx.service<NonNullable<SandboxOptions['ask']>>('ask')
+  const tiktok = ctx.service<NonNullable<SandboxOptions['tiktok']>>('tiktok')
+  const { api, log } = ctx
   // Learner profile: get returns the copy shown to the model (no avatar); update is incremental (only writes the fields passed in);
   // setAvatar writes the avatar from a local image file and returns the asset: URL (never a file path or base64)
-  if (opts.userInfo) {
-    const userInfo = opts.userInfo
+  if (userInfo) {
     wrapApi(api, 'userInfo.get', () => userInfo.get(), log)
     wrapApi(api, 'userInfo.update', (args) => userInfo.update(asRecord(args[0])), log)
     wrapApi(api, 'userInfo.setAvatar', (args) => userInfo.setAvatar(args[0]), log)
   }
 
   // Blocking wait: clamped to 0~120000; a long sleep only makes the user think it froze
-  if (opts.wait) {
-    const wait = opts.wait
+  if (wait) {
     wrapApi(api, 'wait', (args) => {
       const first = args[0]
       let ms = 0
@@ -57,8 +62,7 @@ export function installHost(api: Record<string, unknown>, opts: SandboxOptions, 
   }
 
   // Structured form: normalize the shape first; on validation failure, spell out "which question, which field" before returning to the model
-  if (opts.ask) {
-    const ask = opts.ask
+  if (ask) {
     wrapApi(api, 'ask', async (args) => {
       const parsed = normalizeAskForm(args[0])
       if (!parsed.ok) return parsed
@@ -75,8 +79,12 @@ export function installHost(api: Record<string, unknown>, opts: SandboxOptions, 
     }, log)
   }
 
-  if (opts.tiktok) {
-    const tiktok = opts.tiktok
+  if (tiktok) {
     wrapApi(api, 'tiktok', () => Promise.resolve(tiktok()).then(() => ({ ok: true, note: 'Bell rung' })), log)
   }
+}
+
+/** Compatibility wrapper for existing callers/tests. */
+export function installHost(api: Record<string, unknown>, opts: SandboxOptions, log: SandboxCall[]): void {
+  installHostModule(legacyApiModuleContext(api, opts, log))
 }

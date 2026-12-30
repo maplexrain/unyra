@@ -30,6 +30,7 @@ import type { UiOps } from './ui'
 import type { BrowserOps } from './browser'
 import type { SettingOps } from './setting'
 import type { AgentScheduleOps } from './agentSchedule'
+import type { ExecuteApiModule, ExecuteApiSessionContext } from '../core/contract'
 
 /**
  * Outcome of `api.wait`.
@@ -287,6 +288,24 @@ export interface SandboxOptions {
    * ledger omitted them); never alters the api result returned to the model.
    */
   onApiResult?: (name: string, args: unknown[], result: unknown) => void
+  /**
+   * Conversation-scoped capability context. When present, execute API modules tagged with a
+   * required facet (`goal` / `group`) mount only if this context carries that binding. When
+   * absent, the legacy full module set stays mounted.
+   */
+  capabilityContext?: ExecuteApiSessionContext
+  /**
+   * Extra execute API business modules mounted for this session, on top of the built-in
+   * registry. This is the extension point for an external execute API pack: it needs no change
+   * to the execute kernel, the legacy option fields, or the global API table.
+   */
+  apiModules?: readonly ExecuteApiModule[]
+  /**
+   * Generic named services for API modules (key → value). Modules read them through
+   * ctx.service(key); this is the converged host injection channel for new packs. Existing
+   * fields above are mapped to the same provider for compatibility.
+   */
+  services?: Readonly<Record<string, unknown>>
 }
 
 

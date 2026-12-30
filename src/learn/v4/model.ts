@@ -290,6 +290,11 @@ export interface GoalRecord {
   title: string
   question: string
   /**
+   * Bidirectional binding to the goal group chat: mirrors `GroupChatRecord.goalId`.
+   * Missing on legacy records; resolve through `resolveGoalGroupId()` (legacy goals use their own id).
+   */
+  groupChatId?: string | null
+  /**
    * @deprecated Read-only compat for legacy data. Goals are decoupled into workspaces, with no
    * 'home / root doc' anymore; new goals are fixed to null and new nodes no longer apply. Business flows go by goalId.
    */

@@ -26,6 +26,8 @@ import { listSfx, type SfxCategory, type SfxMeta } from '../../../learn/classroo
 import type { LessonCourse } from '../../../learn/classroom/types'
 import { asRecord, asText } from '../refs'
 import { wrapApi } from '../wrap'
+import type { ApiModuleContext } from '../core/contract'
+import { legacyApiModuleContext } from '../../executeApi/services'
 import type { SandboxCall, SandboxOptions } from '../types'
 
 const VALID_SFX_CATEGORIES = new Set<SfxCategory>(['transition', 'accent', 'rhythm', 'feedback'])
@@ -41,7 +43,9 @@ function isPlaceholderComponent(component: ClassroomComponentDef): boolean {
   return PLACEHOLDER_NAMES.includes(component.name.trim()) || component.tag.startsWith('ui-new-')
 }
 
-export function installClassroom(api: Record<string, unknown>, opts: SandboxOptions, log: SandboxCall[]): void {
+export function installClassroomModule(ctx: ApiModuleContext): void {
+  const nodes = ctx.service<NonNullable<SandboxOptions['nodes']>>('nodes')
+  const { api, log } = ctx
   // 1. course structure contract (must read before writing a deck)
   wrapApi(api, 'classroom.schema', (): { ok: true; schema: Record<string, unknown> } => {
     return { ok: true, schema: classroomSchemaPayload() }
@@ -308,10 +312,10 @@ export function installClassroom(api: Record<string, unknown>, opts: SandboxOpti
               : 'Audit passed',
         }
       }
-      if (!opts.nodes) return { error: 'No node capability in this round (host did not inject the node channel)' }
+      if (!nodes) return { error: 'No node capability in this round (host did not inject the node channel)' }
       const uuid = asText(o.target).trim()
       if (!uuid) return { error: 'classroom.check takes XML text { xml }, or a legacy classroom node uuid: { target }' }
-      const node = opts.nodes.getNode(uuid)
+      const node = nodes.getNode(uuid)
       if (!node) return { error: 'No node with uuid "' + uuid + '"; check with api.node.list() first' }
       if (node.kind !== 'classroom') {
         return {
@@ -332,4 +336,9 @@ export function installClassroom(api: Record<string, unknown>, opts: SandboxOpti
     },
     log,
   )
+}
+
+/** Compatibility wrapper for existing callers/tests. */
+export function installClassroom(api: Record<string, unknown>, opts: SandboxOptions, log: SandboxCall[]): void {
+  installClassroomModule(legacyApiModuleContext(api, opts, log))
 }

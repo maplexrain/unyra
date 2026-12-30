@@ -7,6 +7,7 @@ import type { LearnStore } from '../types'
 import { flushCommits, setUserScope } from '../../lib/storage'
 import { currentDocsUid, rememberDocsUid } from './session'
 import { hydrateV4Disk, saveV4Disk } from '../v4/disk'
+import { bootstrapGroupState } from './bootstrapGroups'
 
 let loaded: LearnStore | null = null
 
@@ -16,7 +17,13 @@ export async function hydrateLearnStore(uid: string | null): Promise<void> {
   setUserScope(uid)
   if (!uid) return
   const v4 = await hydrateV4Disk(uid)
-  loaded = v4?.store ?? null
+  if (v4?.store) {
+    const bootstrapped = bootstrapGroupState(v4.store)
+    loaded = bootstrapped
+    if (bootstrapped !== v4.store) saveV4Disk(uid, bootstrapped)
+  } else {
+    loaded = null
+  }
 }
 
 export function loadLearnStore(): LearnStore | null {

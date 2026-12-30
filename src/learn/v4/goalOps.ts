@@ -14,6 +14,8 @@ import { tabNodeId } from '../tabs'
 import { applyGraph, graphOf } from './storeGraph'
 import { getNodesByGoal } from './selectors'
 import type { GoalRecord, NodeRecord } from './types'
+import { ensureGoalGroupChat } from '../groupBindings'
+import { findGroupChatByGoal, getGroupChat, setGroupGoalBinding, setGroupName } from '../groupChat'
 
 export type GoalWriteResult<T extends object = object> =
   | ({ ok: true; store: LearnStore } & T)
@@ -31,17 +33,26 @@ export function createGoalInStore(
   const title = input.title.trim()
   if (!title) return { ok: false, error: t('Goal name cannot be empty') }
   const now = Date.now()
+  const goalId = crypto.randomUUID()
+  // Goal creation order: create the group chat first, pull the three built-in agents in (which
+  // creates their group conversations), then create the goal and bind it to that group.
+  const withGroup = ensureGoalGroupChat(store, { goalId, groupId: goalId, title })
   const goal: GoalRecord = {
-    id: crypto.randomUUID(),
+    id: goalId,
     title,
     question: input.question ?? '',
+    groupChatId: goalId,
     rootNodeId: null,
     createdAt: now,
     updatedAt: now,
   }
   return {
     ok: true,
-    store: { ...store, goals: [...store.goals, goal as unknown as LearnStore['goals'][number]] },
+    store: {
+      ...withGroup,
+      goals: [...withGroup.goals, goal as unknown as LearnStore['goals'][number]],
+      lastGroupChatId: goalId,
+    },
     goal,
   }
 }
@@ -57,6 +68,9 @@ export function renameGoalInStore(store: LearnStore, goalId: string, title: stri
     goals: graphOf(store).goals.map((g) => (g.id === goalId ? nextGoal : g)),
   })
   next = { ...next, goals: next.goals.map((g) => (g.id === goalId ? { ...g, title: clean } : g)) }
+  // One goal = one group chat; group name reuses the goal title.
+  const group = findGroupChatByGoal(goalId)
+  if (group) setGroupName(group.id, clean)
   return { ok: true, store: next, goal: nextGoal }
 }
 
@@ -112,9 +126,14 @@ export function deleteGoalInStore(store: LearnStore, goalId: string): LearnStore
     knowledge: Object.fromEntries(Object.entries(slice.knowledge).filter(([g]) => g !== goalId)),
   })
 
+  // The group chat survives goal deletion as an independent group; drop only its goal binding.
+  const boundGroupId = store.goals.find((g) => g.id === goalId)?.groupChatId ?? findGroupChatByGoal(goalId)?.id ?? null
+  if (boundGroupId && getGroupChat(boundGroupId)) setGroupGoalBinding(boundGroupId, null)
+
   return {
     ...next,
     goals: store.goals.filter((g) => g.id !== goalId),
+    ...(store.lastGroupChatId && boundGroupId === store.lastGroupChatId ? { lastGroupChatId: null } : {}),
     ...(structure === undefined ? { structure: undefined } : { structure }),
     conversations: remaining,
     memory: store.memory

@@ -6,6 +6,9 @@
  */
 const dict: Record<string, string> = {
   'LAN interconnect': '局域网互联',
+  'Service off': '服务未开启',
+  'Connected devices: {0}': '已连接 {0} 台设备',
+  'Scan QR code to pair a phone and transfer files': '扫码连接手机，传输文件',
   'QR transfer': '扫码传输',
   'Device pairing': '设备配对',
   'Nearby exposed devices': '附近暴露的设备',

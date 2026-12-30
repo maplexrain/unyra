@@ -25,7 +25,10 @@ export interface GroupMessageTarget {
 
 /** Build the user-authored group ledger message (shared by desktop bridge, mobile send and group tasks). */
 export function buildGroupUserMessage(args: {
-  goalId: string
+  /** Group chat id; legacy callers only pass goalId and use goalId as the group id */
+  groupId?: string
+  /** Bound goal id (mirrored from the group); absent for independent groups */
+  goalId?: string
   text: string
   /** Recipients that should appear in cc; empty when nobody is mentioned explicitly */
   targets?: GroupMessageTarget[]
@@ -40,6 +43,7 @@ export function buildGroupUserMessage(args: {
   const from = userPeer()
   const cc = (args.targets ?? []).map((target) => peerOf('agent', target.id, target.name))
   const activePeer = args.active ? peerOf('agent', args.active.id, args.active.name) : undefined
+  const groupId = args.groupId ?? args.goalId
   return {
     id: 'g-' + crypto.randomUUID(),
     kind: 'group',
@@ -52,7 +56,8 @@ export function buildGroupUserMessage(args: {
     ...(args.extra ? { extra: args.extra } : {}),
     ...(cc.length ? { cc } : {}),
     ...(activePeer ? { mention: activePeer } : {}),
-    goalId: args.goalId,
+    ...(groupId ? { groupId } : {}),
+    ...(args.goalId ? { goalId: args.goalId } : {}),
     ...(args.threadId && args.threadRootId ? { threadId: args.threadId, threadRootId: args.threadRootId } : {}),
   }
 }
@@ -71,6 +76,8 @@ export interface DeliverGroupInboundArgs {
   envelopeSilent?: boolean
   /** Explicit cc peers; defaults to the ledger message's cc */
   cc?: ChannelPeer[]
+  /** Override groupId (defaults to the ledger message's groupId, then goalId for legacy) */
+  groupId?: string
   /** Override goalId (defaults to the ledger message's goalId) */
   goalId?: string
 }
@@ -83,7 +90,8 @@ export function buildGroupInboundDelivery(args: DeliverGroupInboundArgs): {
 } {
   const { message, role, roleName } = args
   const goalId = args.goalId ?? message.goalId
-  if (!goalId) throw new Error('group message has no goalId')
+  const groupId = args.groupId ?? message.groupId ?? goalId
+  if (!groupId) throw new Error('group message has no groupId')
   const to = peerOf('agent', role, roleName)
   const activePeer = args.activate ? to : undefined
   const cc = args.cc ?? message.cc ?? []
@@ -104,7 +112,8 @@ export function buildGroupInboundDelivery(args: DeliverGroupInboundArgs): {
     ...(message.delivery ? { delivery: message.delivery } : {}),
     ...(cc.length ? { cc } : {}),
     ...(activePeer ? { mention: activePeer } : {}),
-    goalId,
+    groupId,
+    ...(goalId ? { goalId } : {}),
     ...thread,
     ...(args.envelopeSilent ? { silent: true } : {}),
   })
@@ -114,7 +123,8 @@ export function buildGroupInboundDelivery(args: DeliverGroupInboundArgs): {
     to,
     ts: message.ts,
     envelopeId: message.id,
-    goalId,
+    groupId,
+    ...(goalId ? { goalId } : {}),
     ...thread,
     ...(activePeer ? { mention: true } : {}),
     ...(message.delivery ? { delivery: message.delivery } : {}),
@@ -124,7 +134,7 @@ export function buildGroupInboundDelivery(args: DeliverGroupInboundArgs): {
     request: {
       conversationId: args.conversationId,
       role,
-      goalId,
+      ...(goalId ? { goalId } : {}),
       text: message.text,
       stamp,
       envelopeId: message.id,
@@ -138,7 +148,7 @@ export function buildGroupInboundDelivery(args: DeliverGroupInboundArgs): {
 
 /** Append one group inbound envelope to a role's context through the unified dispatcher. */
 export function deliverGroupInbound(args: DeliverGroupInboundArgs): void {
-  if (!args.message.goalId && !args.goalId) return
+  if (!args.message.groupId && !args.message.goalId && !args.groupId && !args.goalId) return
   const { inbound, request, silent } = buildGroupInboundDelivery(args)
   deliverInbound(request, inbound, { silent })
 }
@@ -154,21 +164,21 @@ export async function runGroupTriage(args: {
   /** Text passed to triage when the message has no body */
   emptyText?: string
 }): Promise<{ target: GroupMessageTarget; result: GroupTriageResult; input: GroupTriageInput } | null> {
-  const goalId = args.message.goalId
-  if (!goalId || !args.agents.length) return null
+  const groupId = args.message.groupId ?? args.message.goalId
+  if (!groupId || !args.agents.length) return null
   const triageAgents: GroupTriageAgent[] = args.agents.map((agent) => ({
     id: agent.id,
     name: agent.name,
     duty: agent.duty?.trim() || agent.name,
   }))
   const history = getGroupChatMessages().filter(
-    (m) => m.kind === 'group' && m.goalId === goalId && m.id !== args.message.id,
+    (m) => m.kind === 'group' && (m.groupId ?? m.goalId) === groupId && m.id !== args.message.id,
   )
   const input: GroupTriageInput = {
     text: args.message.text.trim() || args.emptyText || t('(User sent an attachment)'),
     agents: triageAgents,
     history,
-    goalId,
+    goalId: args.message.goalId ?? groupId,
   }
   const result = await triageGroupMessageWithRetry(input)
   const target = triageAgents.find((agent) => agent.id === result.agentId)

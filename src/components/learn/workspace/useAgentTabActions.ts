@@ -17,7 +17,8 @@ import { pruneImages } from '../../../learn/images'
 import { getNodesByGoal } from '../../../learn/v4/selectors'
 import { goalConvByGoal, goalFocusByGoal } from './goalFocus'
 import { sortConversationsByTimeDesc } from '../agent-team/conversationList'
-import { ensureRoleConversation, roleConversationsOfGoal } from '../../../learn/roleWork/roles'
+import { ensureRoleConversation, roleConversationsOfGoal, createPrivateConversation } from '../../../learn/roleWork/roles'
+import type { AgentProfileId } from '../../../agent/agentProfile'
 import { t } from '../../../i18n'
 
 /** Host capabilities and derived values needed by agent-bar mode / session actions. */
@@ -57,6 +58,7 @@ export function repairAgentTabsAfterDelete(
   const mapped = tabs0
     .filter((t) => {
       if (t.kind === 'goal') return s.goals.some((g) => g.id === t.goalId)
+      if (t.kind === 'conv') return Boolean(conversationById(s, t.conversationId))
       if (t.kind !== 'work') return true
       const conv = conversationById(s, t.conversationId)
       return !!conv?.works?.sessions.some((x) => x.id === t.workId)
@@ -146,12 +148,16 @@ export function useAgentTabActions({
       } else if (targetTab && targetTab.kind === 'work') {
         const conv = conversationById(s, targetTab.conversationId)
         if (conv) {
-          goalConvByGoal.set(conv.goalId, targetTab.conversationId)
+          if (conv.goalId) goalConvByGoal.set(conv.goalId, targetTab.conversationId)
           next = {
             ...s,
-            activeGoalId: conv.goalId,
+            ...(conv.goalId ? { activeGoalId: conv.goalId } : {}),
             activeConversationId: targetTab.conversationId,
           }
+        }
+      } else if (targetTab && targetTab.kind === 'conv') {
+        if (conversationById(s, targetTab.conversationId)) {
+          next = { ...s, activeConversationId: targetTab.conversationId }
         }
       }
       set(withAgentTabs(next, s.agentTabs ?? [], key))
@@ -261,10 +267,50 @@ export function useAgentTabActions({
     [getLatest, set],
   )
 
+  /** Open one agent conversation directly (private view), independent of goal tabs. */
+  const openConversationTab = useCallback(
+    (conversationId: string) => {
+      const s = getLatest()
+      const conv = conversationById(s, conversationId)
+      if (!conv) return
+      const t0 = upsertAgentTab(
+        s.agentTabs ?? [],
+        s.agentActiveTab ?? null,
+        { kind: 'conv', conversationId },
+        true,
+      )
+      const next: LearnStore = { ...s, activeConversationId: conversationId }
+      set(withAgentTabs(next, t0.tabs, t0.active))
+    },
+    [getLatest, set],
+  )
+
+  /** Create a fresh unassociated private conversation for one agent and open it. */
+  const newPrivateConversation = useCallback(
+    (agentId: AgentProfileId) => {
+      const s = getLatest()
+      const made = createPrivateConversation(s, agentId)
+      const t0 = upsertAgentTab(
+        made.store.agentTabs ?? [],
+        made.store.agentActiveTab ?? null,
+        { kind: 'conv', conversationId: made.conversationId },
+        true,
+      )
+      const next: LearnStore = { ...made.store, activeConversationId: made.conversationId }
+      set(withAgentTabs(next, t0.tabs, t0.active))
+    },
+    [getLatest, set],
+  )
+
   /** Create a new conversation segment under the target or sub-agent's target. */
   const newConversationIn = useCallback(
     (tab: AgentTabRef) => {
       const s = getLatest()
+      if (tab.kind === 'conv') {
+        const conv = conversationById(s, tab.conversationId)
+        newPrivateConversation((conv?.agentId as AgentProfileId) || 'tutor')
+        return
+      }
       const targetGoalId =
         tab.kind === 'goal'
           ? tab.goalId
@@ -273,7 +319,7 @@ export function useAgentTabActions({
             : null
       if (targetGoalId) handleNewGoalConversation(targetGoalId)
     },
-    [getLatest, handleNewGoalConversation],
+    [getLatest, handleNewGoalConversation, newPrivateConversation],
   )
 
   /** Clean up disk images no longer referenced after deleting a conversation / message. */
@@ -291,15 +337,18 @@ export function useAgentTabActions({
       const before = getLatest()
       const target = conversationById(before, conversationId)
       const afterDel = deleteConversation(before, conversationId)
+      const targetGoalId = target?.goalId
       const fallbackConvId = target
-        ? (sortConversationsByTimeDesc(afterDel.conversations.filter((c) => c.goalId === target.goalId))[0]?.id ?? null)
+        ? (sortConversationsByTimeDesc(
+            afterDel.conversations.filter((c) => (targetGoalId ? c.goalId === targetGoalId : !c.goalId && !c.groupId)),
+          )[0]?.id ?? null)
         : null
-      if (target && goalConvByGoal.get(target.goalId) === conversationId) {
-        if (fallbackConvId) goalConvByGoal.set(target.goalId, fallbackConvId)
-        else goalConvByGoal.delete(target.goalId)
+      if (targetGoalId && goalConvByGoal.get(targetGoalId) === conversationId) {
+        if (fallbackConvId) goalConvByGoal.set(targetGoalId, fallbackConvId)
+        else goalConvByGoal.delete(targetGoalId)
       }
       const patchedDel =
-        target && before.activeConversationId === conversationId && afterDel.activeGoalId === target.goalId
+        target && before.activeConversationId === conversationId && (!targetGoalId || afterDel.activeGoalId === targetGoalId)
           ? { ...afterDel, activeConversationId: fallbackConvId }
           : afterDel
       const next = repairAgentTabsAfterDelete(patchedDel, {
@@ -339,6 +388,8 @@ export function useAgentTabActions({
     handleNewGoalConversation,
     newConversationIn,
     selectConversationIn,
+    openConversationTab,
+    newPrivateConversation,
     pruneImagesOf,
     removeConversation,
     fixAgentTabsAfter,

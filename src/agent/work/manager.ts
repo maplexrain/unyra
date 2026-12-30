@@ -21,6 +21,7 @@ import { defaultWorkName } from '../roleWork/types'
 import { apiBriefForGroups } from './groups'
 import { workRuntimeApiAllow } from '../agentProfile'
 import { runWorkTask, type WorkRunOutcome } from './runner'
+import { pauseProbe } from './pauseProbe'
 import { createTaskOps, decideTaskWake, taskIsOpen, taskWakeReminder } from './task'
 import type { WorkManager, WorkManagerDeps, WorkNodeWrite, WorkTurnConfig } from './types'
 import { executeTitleOf, WORK_CONTEXT_LIMIT, workContextTokens } from './context'
@@ -344,7 +345,9 @@ export function createWorkManager(deps: WorkManagerDeps): WorkManager {
         ...(cfg.effort ? { effort: cfg.effort } : {}),
         contextWindow: cfg.contextWindow,
         signal: handle.ctrl.signal,
-        ...(deps.pauseRequested ? { pauseRequested: deps.pauseRequested } : {}),
+        ...(deps.pauseRequested
+          ? { pauseRequested: pauseProbe(deps.pauseRequested, () => { handle.pauseRequested = true }) }
+          : {}),
         onEvent: (e) => {
           if (e.type === 'tool-call' && e.name === 'execute') {
             const title = executeTitleOf(e.args)

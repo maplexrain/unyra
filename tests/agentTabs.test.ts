@@ -342,3 +342,39 @@ describe('页签重名自动标序号 (formatDisambiguatedTitle & disambiguateTa
     expect(map.get('t2')).toBe('计算机网络')
   })
 })
+
+describe('direct conversation tabs (decoupled from goals)', () => {
+  const conv = (conversationId: string): AgentTabRef => ({ kind: 'conv', conversationId })
+
+  it('conv tab key is independent of any goal and dedupes by conversation', () => {
+    expect(agentTabKey(conv('c1'))).toBe('cv:c1')
+    const first = upsertAgentTab([], null, conv('c1'), true)
+    expect(first.active).toBe('cv:c1')
+    const again = upsertAgentTab(first.tabs, first.active, conv('c1'), true)
+    expect(again.tabs).toBe(first.tabs)
+  })
+
+  it('visibleAgentTabs keeps conv tabs visible even when their goal is not the active one', () => {
+    const tabs = [goal('g1'), conv('c-group'), conv('c-private')]
+    const owners: Record<string, string | null> = { 'c-group': 'g2', 'c-private': null }
+    expect(visibleAgentTabs(tabs, 'g1', (id) => owners[id] ?? null).map(agentTabKey)).toEqual([
+      'ga:g1:c1',
+      'cv:c-group',
+      'cv:c-private',
+    ])
+    expect(visibleAgentTabs(tabs, null, (id) => owners[id] ?? null).map(agentTabKey)).toEqual([
+      'cv:c-group',
+      'cv:c-private',
+    ])
+  })
+
+  it('normalizeAgentTabs keeps conv tabs whose conversation exists and drops dead ones', () => {
+    const raw = [conv('c1'), conv('dead'), { kind: 'conv', conversationId: 3 }]
+    const out = normalizeAgentTabs(raw, 'cv:c1', {
+      goals: new Set<string>(),
+      conversations: [{ id: 'c1', goalId: undefined, groupId: 'g1' }],
+    })
+    expect(out.tabs).toEqual([conv('c1')])
+    expect(out.active).toBe('cv:c1')
+  })
+})

@@ -34,6 +34,7 @@ import { MindInspector } from './panel/MindInspector'
 import { mindInspectorVisible } from './panel/mindLayout'
 import type { WorkTimelineMessage } from './panel/MessageList'
 import { toolLabel } from './panel/toolLabel'
+import type { SessionMenu } from './panel/sessionMenuTypes'
 import { useComposer } from './panel/useComposer'
 import { useMsgRail } from './panel/useMsgRail'
 import { useScrollFollow } from './panel/useScrollFollow'
@@ -109,6 +110,8 @@ interface Props {
   onStop: () => void
   /** 'More → Compress': compress the current conversation into a task-state snapshot (allowed only when the agent is idle) */
   onCompact: () => void
+  /** 'More → Conversations': private chat session switcher submenu */
+  sessionMenu?: SessionMenu
   /** Compressing (entry shows 'Compressing…' and is disabled) */
   compacting?: boolean
   onEditMessage?: (messageId: string, text: string) => void
@@ -171,7 +174,7 @@ interface Props {
   /** Open file attachments in a tab when clicked */
   onOpenFile?: (pathOrRel: string, title?: string) => void
   /** Open an embedded web page (agent-browser bubble) in the document-area tab */
-  onOpenWebPage?: (url: string) => void
+  onOpenWebPage?: (url: string, tabId?: string) => void
   onOpenSettings?: () => void
   /**
    * In-memory settings message: which agent's settings are posted as one message inside this
@@ -205,6 +208,7 @@ export default function AgentPanel({
   onNotice,
   onStop,
   onCompact,
+  sessionMenu,
   compacting = false,
   onEditMessage,
   onDeleteMessage,
@@ -849,6 +853,7 @@ export default function AgentPanel({
           onStop={onStop}
           onOpenPreview={setPreview}
           onCompact={onCompact}
+          sessionMenu={sessionMenu}
           compactDisabled={
             running ||
             !!work?.running ||

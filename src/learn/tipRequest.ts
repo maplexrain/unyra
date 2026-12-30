@@ -28,7 +28,7 @@ export function isTipRequestTestCommand(text: string): boolean {
 }
 
 interface ActiveTip {
-  goalId: string
+  groupId: string
   message: ChannelMessage
   expiresAt: number
 }
@@ -83,11 +83,15 @@ export function localDayKey(ts: number): string {
   return `${d.getFullYear()}-${m}-${day}`
 }
 
-function buildTipRequestMessage(goalId: string, now: number): ChannelMessage {
+function buildTipRequestMessage(
+  groupId: string,
+  now: number,
+  goalId: string | null | undefined,
+): ChannelMessage {
   return {
     id: typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
       ? crypto.randomUUID()
-      : `tip-${goalId}-${now}`,
+      : `tip-${groupId}-${now}`,
     kind: 'group',
     direction: 'out',
     from: { kind: 'role', id: 'tutor', name: t(DEFAULT_AGENT_NAME.tutor) },
@@ -96,7 +100,8 @@ function buildTipRequestMessage(goalId: string, now: number): ChannelMessage {
       'We have been learning together for a while now. If Unyra has truly helped you, I would be sincerely grateful if you would consider sponsoring its development — every contribution, big or small, keeps it going. Scan the code below if you would like to. Thank you from the bottom of my heart.',
     ),
     ts: now,
-    goalId,
+    groupId,
+    ...(goalId ? { goalId } : {}),
     tipRequest: true,
   }
 }
@@ -111,12 +116,15 @@ function armExpiry(id: string, expiresAt: number): void {
   timers.set(id, timer)
 }
 
-function presentTipRequest(goalId: string, now: number): void {
+function presentTipRequest(groupId: string, now: number, goalId?: string | null): void {
   for (const existing of active) {
-    if (existing.goalId === goalId) clearTimer(existing.message.id)
+    if (existing.groupId === groupId) clearTimer(existing.message.id)
   }
-  const message = buildTipRequestMessage(goalId, now)
-  active = [...active.filter((a) => a.goalId !== goalId), { goalId, message, expiresAt: now + TIP_REQUEST_TTL_MS }]
+  // Legacy callers omit goalId and use the goal id as the group id; explicit null means an
+  // independent group with no bound goal.
+  const boundGoalId = goalId === undefined ? groupId : goalId
+  const message = buildTipRequestMessage(groupId, now, boundGoalId)
+  active = [...active.filter((a) => a.groupId !== groupId), { groupId, message, expiresAt: now + TIP_REQUEST_TTL_MS }]
   rebuild()
   armExpiry(message.id, now + TIP_REQUEST_TTL_MS)
   emit()
@@ -130,22 +138,23 @@ function presentTipRequest(goalId: string, now: number): void {
  * → newest); the first one's timestamp is the group's birthday.
  */
 export function maybeRequestTipRequest(
-  goalId: string,
+  groupId: string,
   messages: readonly ChannelMessage[],
   now: number = Date.now(),
+  goalId?: string | null,
 ): boolean {
-  if (!goalId) return false
-  if (getTipRequestDay(goalId) === localDayKey(now)) return false
+  if (!groupId) return false
+  if (getTipRequestDay(groupId) === localDayKey(now)) return false
   let firstTs = Number.POSITIVE_INFINITY
   for (const m of messages) {
-    if (m.kind !== 'group' || m.goalId !== goalId) continue
+    if (m.kind !== 'group' || (m.groupId ?? m.goalId) !== groupId) continue
     if (m.ts < firstTs) firstTs = m.ts
   }
   if (!Number.isFinite(firstTs) || now - firstTs < TIP_REQUEST_MIN_AGE_MS) return false
 
   // Mark the day before creating: one message per day even if this runs twice in one tick.
-  markTipRequestDay(goalId, localDayKey(now))
-  presentTipRequest(goalId, now)
+  markTipRequestDay(groupId, localDayKey(now))
+  presentTipRequest(groupId, now, goalId)
   return true
 }
 
@@ -153,9 +162,9 @@ export function maybeRequestTipRequest(
  * Test hook behind `/test:donate`: show the same ephemeral request immediately, bypassing the
  * one-day age and once-per-day rules, and never writing the day ledger or waking an agent.
  */
-export function triggerTipRequestNow(goalId: string, now: number = Date.now()): boolean {
-  if (!goalId) return false
-  presentTipRequest(goalId, now)
+export function triggerTipRequestNow(groupId: string, now: number = Date.now(), goalId?: string | null): boolean {
+  if (!groupId) return false
+  presentTipRequest(groupId, now, goalId)
   return true
 }
 

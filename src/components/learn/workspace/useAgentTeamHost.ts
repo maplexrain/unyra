@@ -52,6 +52,15 @@ export function isAgentTeamVisible(store: LearnStore, goalId?: string | null): b
 export function syncAgentTabForConversation(store: LearnStore, convId: string): LearnStore {
   const conv = conversationById(store, convId)
   if (!conv) return store
+  if (!conv.goalId) {
+    const { tabs, active } = upsertAgentTab(
+      store.agentTabs ?? [],
+      store.agentActiveTab ?? null,
+      { kind: 'conv', conversationId: conv.id },
+      true,
+    )
+    return withAgentTabs({ ...store, activeConversationId: conv.id }, tabs, active)
+  }
   const { tabs, active } = upsertAgentTab(
     store.agentTabs ?? [],
     store.agentActiveTab ?? null,

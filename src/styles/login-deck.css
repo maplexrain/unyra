@@ -367,11 +367,27 @@
   color: var(--color-ink);
 }
 
-.login-field__help {
+.login-field__links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 3px 12px;
   margin: 0;
   font-size: 11px;
   line-height: 1.55;
   color: var(--color-ink-faint);
+}
+
+.login-field__links a {
+  color: var(--color-ink-soft);
+  text-decoration: none;
+  word-break: break-all;
+  transition: color 0.15s;
+}
+
+.login-field__links a:hover {
+  color: var(--color-seal);
+  text-decoration: underline;
 }
 
 .login-form__actions {
@@ -467,26 +483,6 @@
   background: color-mix(in srgb, var(--color-line) 45%, transparent);
   color: var(--color-ink-strong);
 }
-
-/* ---------- Privacy note ---------- */
-
-.login-privacy {
-  display: flex;
-  align-items: flex-start;
-  gap: 7px;
-  padding-top: 13px;
-  border-top: 1px solid color-mix(in srgb, var(--color-line) 75%, transparent);
-  font-size: 11px;
-  line-height: 1.5;
-  color: var(--color-ink-faint);
-}
-
-.login-privacy svg {
-  margin-top: 1px;
-  flex-shrink: 0;
-  color: color-mix(in srgb, var(--color-seal) 80%, transparent);
-}
-
 
 /* ---------- Keyframes (deck & form) ---------- */
 

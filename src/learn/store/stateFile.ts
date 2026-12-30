@@ -86,6 +86,8 @@ export interface LearnState {
   agentTabs?: unknown
   /** Currently active agent-bar tab (result of agentTabKey) */
   agentActiveTab?: unknown
+  /** Most recently opened group chat; topology opens on its goal when bound */
+  lastGroupChatId?: string | null
 }
 
 export function buildState(store: LearnStore): Record<string, unknown> {
@@ -131,6 +133,7 @@ export function buildState(store: LearnStore): Record<string, unknown> {
      */
     ...(store.agentTabs?.length ? { agentTabs: store.agentTabs } : {}),
     ...(store.agentActiveTab ? { agentActiveTab: store.agentActiveTab } : {}),
+    ...(store.lastGroupChatId ? { lastGroupChatId: store.lastGroupChatId } : {}),
     // Note window position and size: written only after dragged once (never dragged = default, no field)
   }
 }

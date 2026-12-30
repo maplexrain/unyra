@@ -407,7 +407,7 @@ export function useAgentActions(deps: {
     }
     const goal = latest.goals.find((item) => item.id === conv.goalId)
     const target = {
-      goalId: conv.goalId,
+      goalId: conv.goalId ?? '',
       nodeId: goal?.rootNodeId || null,
       conversationId: id,
       voice: roleOfConversation(conv) as AgentVoice,

@@ -44,14 +44,15 @@ export function fixStaticRefs(store: LearnStore): LearnStore {
     return { ...f, rel, name: hit.name || f.name, ...(hit.bytes ? { bytes: hit.bytes } : {}) }
   }
   const conversations = store.conversations.map((conv) => {
+    const goalId = conv.goalId ?? ''
     const messages = conv.messages.map((msg) => ({
       ...msg,
-      ...(msg.images ? { images: msg.images.map((img) => fixImage(img, conv.goalId)) } : {}),
-      ...(msg.files ? { files: msg.files.map((f) => fixAtt(f, conv.goalId)) } : {}),
+      ...(msg.images ? { images: msg.images.map((img) => fixImage(img, goalId)) } : {}),
+      ...(msg.files ? { files: msg.files.map((f) => fixAtt(f, goalId)) } : {}),
     }))
     const channels = conv.channels?.map((ch) => ({
       ...ch,
-      ...(ch.attachments?.images ? { attachments: { ...ch.attachments, images: ch.attachments.images.map((img) => fixImage(img, conv.goalId)) } } : {}),
+      ...(ch.attachments?.images ? { attachments: { ...ch.attachments, images: ch.attachments.images.map((img) => fixImage(img, goalId)) } } : {}),
     }))
     return { ...conv, messages, ...(channels ? { channels } : {}) }
   }) as LearnStore['conversations']

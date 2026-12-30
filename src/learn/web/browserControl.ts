@@ -9,9 +9,11 @@
  *    at once. The run loop then **parks** at the next hop boundary (`handoffPendingFor`), which is
  *    what makes "stop the loop" safe: nothing is streaming any more, and no promise is left holding
  *    the turn for minutes. Continue (or a message) wakes it up again.
- * 2. **The person takes control** of their own accord: the request is granted only after the
- *    current hop/turn finishes (never mid-stream), the agent is barred from touching that page, and
- *    a note goes into the conversation context so the next turn knows what happened.
+ * 2. **The person takes control** of their own accord: the request is recorded at once and the run
+ *    loop parks at its next hop boundary (`userControlFor`), exactly like a handoff — a work that
+ *    is holding the page must not keep looping while the person is driving it. The agent is barred
+ *    from touching that page, and a note goes into the conversation context so the next turn knows
+ *    what happened.
  *
  * A voluntary message from the person ends the intervention: control returns to the agent
  * automatically, and any waiting handoff is settled as cancelled, so nothing stays stuck.
@@ -163,6 +165,24 @@ function notifyOf(record: ControlRecord, kind: 'taken' | 'returned'): void {
     ...(record.goalId ? { goalId: record.goalId } : {}),
     text: browserNoteText({ url: record.url, ...(record.title ? { title: record.title } : {}), kind }),
   })
+}
+
+/**
+ * Should this conversation's run loop park because a page is in the person's hands?
+ *
+ * Covers both a pending takeover request (the loop must stop before the next hop, which also
+ * prevents it from throwing browser-control errors in a loop) and a granted takeover / handoff
+ * where the person now owns the page. Once the person returns control, this becomes false again.
+ */
+export function userControlFor(conversationId?: string | null, goalId?: string | null): boolean {
+  if (!conversationId && !goalId) return false
+  for (const record of control.values()) {
+    if (!record.pending && record.owner !== 'user') continue
+    if (conversationId && record.conversationId === conversationId) return true
+    // Some group-scoped pages only carry the goal id on the control record.
+    if (!record.conversationId && goalId && record.goalId === goalId) return true
+  }
+  return false
 }
 
 /** Every tab of one conversation that the person currently holds. */

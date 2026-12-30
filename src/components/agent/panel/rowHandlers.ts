@@ -28,7 +28,7 @@ export function useMessageRowHandlers(
       onAskExpire: (askId) => latest.current.onAskExpire?.(askId),
       onAskHover: (askId, hovering) => latest.current.onAskHover?.(askId, hovering),
       onOpenFile: (pathOrRel, title) => latest.current.onOpenFile?.(pathOrRel, title),
-      onOpenWebPage: (url) => latest.current.onOpenWebPage?.(url),
+      onOpenWebPage: (url, tabId) => latest.current.onOpenWebPage?.(url, tabId),
       agentBusy: () => latest.current.agentBusy?.() ?? false,
       onContextMenu: (e, m) => latest.current.onContextMenu(e, m),
       onJumpQuote: (id) => latest.current.onJumpQuote(id),

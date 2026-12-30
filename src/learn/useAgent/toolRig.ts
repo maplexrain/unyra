@@ -167,12 +167,24 @@ export function rigTurnTools(io: {
     agentId,
     personalMemoryOf(getLatest(), agentId),
   )
+  // Capability context is conversation-scoped, not agent-scoped: a no-goal conversation must
+  // never inherit goal APIs (node/exam/relay/...) even though it belongs to a learning Agent.
+  const targetConv = getLatest().conversations.find((c) => c.id === target.conversationId)
+  const capabilityContext = {
+    agentId: roleEntity.id,
+    conversationId: target.conversationId,
+    groupId: targetConv?.groupId ?? target.groupId ?? null,
+    goalId: targetConv ? (targetConv.goalId ?? null) : (target.goalId || null),
+    layer: 'role' as const,
+    ...(io.channel?.channel ? { channel: io.channel.channel } : {}),
+  }
   const sandboxBase = learnSandboxOps({
     getLatest,
     set,
     // The node this turn aims at is the sandbox's "current node" — not the one selected in the UI right now
     nodeId: () => target.nodeId,
     goalId: () => target.goalId,
+    capabilityContext,
     apiAllow: agentRuntimeApiAllow(baseVoice, roleAdditions),
     apiMethods: agentRuntimeApiMethods(baseVoice),
     // Foreground-layer marker: out-of-bounds calls return FOREGROUND_RESTRICTED + an alternative path (see sandbox/execute)

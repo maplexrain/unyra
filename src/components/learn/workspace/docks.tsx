@@ -24,6 +24,7 @@ export function ToolsDock({
   onCompleteSchedule,
   onSnoozeSchedule,
   onScreenshot,
+  onOpenLan,
   onToast,
 }: {
   store: LearnStore
@@ -32,6 +33,7 @@ export function ToolsDock({
   onCompleteSchedule: (id: string) => void
   onSnoozeSchedule: (id: string, minutes: number) => void
   onScreenshot: () => void
+  onOpenLan?: () => void
   onToast?: (msg: string) => void
 }) {
   const now = useClock(30_000)
@@ -39,6 +41,7 @@ export function ToolsDock({
   return (
     <ToolsButton
       onScreenshot={onScreenshot}
+      onOpenLan={onOpenLan}
       onToast={onToast}
       schedule={{
         today,

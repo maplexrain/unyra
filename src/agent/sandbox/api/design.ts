@@ -24,6 +24,7 @@ import {
 } from '../../../lib/componentBlock/registry'
 import { asRecord, asText } from '../refs'
 import { wrapApi } from '../wrap'
+import type { ApiModuleContext } from '../core/contract'
 import type { SandboxCall, SandboxOptions } from '../types'
 
 /** Component examples must be copy-pastable into a doc body: wrap bare tags in a ```component fence once. */
@@ -34,11 +35,8 @@ export function componentExampleForDoc(example: unknown): unknown {
   return '```component\n' + trimmed + '\n```'
 }
 
-export function installDesign(
-  api: Record<string, unknown>,
-  _opts: SandboxOptions,
-  log: SandboxCall[],
-): void {
+export function installDesignModule(ctx: ApiModuleContext): void {
+  const { api, log } = ctx
   // 1. Query the registered component list: only id, tag, name, description exposed
   const handleList = (args: unknown[]) => {
     const o = asRecord(args[0])
@@ -214,4 +212,19 @@ export function installDesign(
   if (designObj && designObj.component) {
     designObj.componet = designObj.component
   }
+}
+
+/** Compatibility wrapper for existing callers/tests. */
+export function installDesign(api: Record<string, unknown>, _opts: SandboxOptions, log: SandboxCall[]): void {
+  installDesignModule({
+    api,
+    log,
+    runtime: {} as ApiModuleContext['runtime'],
+    service: () => undefined,
+    requireService: () => {
+      throw new Error('No services in design compatibility context')
+    },
+    provide: () => {},
+    wrap: (name, fn) => wrapApi(api, name, fn, log),
+  })
 }

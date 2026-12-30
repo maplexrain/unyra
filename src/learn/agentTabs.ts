@@ -22,6 +22,7 @@ export function agentTabKey(ref: AgentTabRef): string {
   if (ref.kind === 'goal') {
     return ref.conversationId ? `ga:${ref.goalId}:${ref.conversationId}` : `ga:${ref.goalId}`
   }
+  if (ref.kind === 'conv') return 'cv:' + ref.conversationId
   return 'wa:' + ref.workId
 }
 
@@ -36,6 +37,7 @@ export function agentTabOwner(
   goalOfConversation: (conversationId: string) => string | null,
 ): string | null {
   if (ref.kind === 'goal') return ref.goalId
+  if (ref.kind === 'conv') return goalOfConversation(ref.conversationId)
   return goalOfConversation(ref.conversationId)
 }
 
@@ -55,8 +57,9 @@ export function visibleAgentTabs(
   goalId: string | null,
   goalOfConversation: (conversationId: string) => string | null,
 ): AgentTabRef[] {
-  if (!goalId) return []
-  return tabs.filter((t) => agentTabOwner(t, goalOfConversation) === goalId)
+  // Direct conversation tabs are goal-independent: they stay visible across goal switches so
+  // private chat can switch to any conversation (including a group-used one) at any time.
+  return tabs.filter((t) => t.kind === 'conv' || (goalId ? agentTabOwner(t, goalOfConversation) === goalId : false))
 }
 
 /**
@@ -80,6 +83,9 @@ function sameAgentTabRef(a: AgentTabRef, b: AgentTabRef): boolean {
   if (a.kind !== b.kind) return false
   if (a.kind === 'goal' && b.kind === 'goal') {
     return a.goalId === b.goalId && a.conversationId === b.conversationId
+  }
+  if (a.kind === 'conv' && b.kind === 'conv') {
+    return a.conversationId === b.conversationId
   }
   return a.kind === 'work' && b.kind === 'work' && a.conversationId === b.conversationId && a.workId === b.workId
 }
@@ -162,7 +168,8 @@ export function removeAgentTabsOfGoals(
 /** Minimal conversation view used in read-back normalization: only id, ownership, and work session list */
 export interface AgentTabConvView {
   id: string
-  goalId: string
+  goalId?: string
+  groupId?: string
   works?: { sessions: Array<{ id: string }> } | null
 }
 
@@ -197,6 +204,14 @@ export function normalizeAgentTabs(
         const conv = convId ? convOf(convId) : undefined
         const valid = conv && conv.goalId === goalId ? convId : (latestConvOf(goalId)?.id ?? null)
         const tabRef: AgentTabRef = { kind: 'goal', goalId, conversationId: valid }
+        const key = agentTabKey(tabRef)
+        if (seen.has(key)) continue
+        seen.add(key)
+        tabs.push(tabRef)
+      } else if (r.kind === 'conv') {
+        const conversationId = typeof r.conversationId === 'string' ? r.conversationId : ''
+        if (!conversationId || !convOf(conversationId)) continue
+        const tabRef: AgentTabRef = { kind: 'conv', conversationId }
         const key = agentTabKey(tabRef)
         if (seen.has(key)) continue
         seen.add(key)

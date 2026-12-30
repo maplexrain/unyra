@@ -7,6 +7,7 @@ import {
   subscribeEmbeddedWebPages,
 } from '../../../learn/web/embeddedWebPages'
 import { pinLiveWebPages } from '../../../learn/web/webPageMessages'
+import { openWebPageInTab } from '../../../learn/web/openWebPageInTab'
 import { releaseIntervention } from '../../../learn/web/browserControl'
 import { agentTabKey } from '../../../learn/agentTabs'
 import { queueOf } from '../../../learn/agentQueue'
@@ -37,19 +38,21 @@ import {
   defaultAgentNameOf,
   type AgentVoice,
 } from '../../../agent/agentProfile'
-import {
-  ensureRoleConversation,
-  roleOfConversation,
-} from '../../../learn/roleWork/roles'
+import { roleOfConversation } from '../../../learn/roleWork/roles'
 import { inboundEnvelope, peerOf, userPeer } from '../../../learn/roleWork/channels'
 import { linkInRolePanel, linkMatchesChannel } from '../../../learn/roleWork/binding'
 import { GroupChatPanel } from '../../agent/panel/GroupChatPanel'
-import {
-  chatReadMark,
-  unreadAgentRepliesAfter,
-  useChatReadRevision,
-} from '../../agent/panel/messageReadIndex'
+import { useChatReadRevision } from '../../agent/panel/messageReadIndex'
 import { removeGroupMessage, setGroupName } from '../../../learn/groupChat'
+import { resolveGroupGoalId } from '../../../learn/groupBindings'
+import { renameGoalInStore } from '../../../learn/v4/goalOps'
+import { useAgentConversationActions } from './useAgentConversationActions'
+import { buildAgentSessionMenu } from './agentSessionMenu'
+import { useGroupChatSelection } from './useGroupChatSelection'
+import { useRosterGroups } from './useRosterGroups'
+import { useRosterVoiceStats } from './useRosterVoiceStats'
+import { useRememberRecentGroup } from './useRememberRecentGroup'
+import { groupConversationsByScope } from './agentConversationBuckets'
 import {
   getTipRequestMessages,
   maybeRequestTipRequest,
@@ -57,19 +60,14 @@ import {
   subscribeTipRequests,
 } from '../../../learn/tipRequest'
 import { GROUP_DISPATCH_ASK_MS, useGroupChatBridge } from './useGroupChatBridge'
-import { groupAgentsOf, groupPreviewOf } from './groupAgentRoster'
+import { groupAgentsOf } from './groupAgentRoster'
 import { useGroupMentionOpen } from './useGroupMentionOpen'
 import { useOpenAgentConversation } from './useOpenAgentConversation'
-import { latestAgentVoiceActivity } from './agentVoiceActivity'
 import type { WorkInlineSource } from '../../../lib/workInline'
-import { AGENT_ROSTER_META, AGENT_ROSTER_ORDER, type AgentVoiceStats } from '../agent-team/agentRoster'
+import { AGENT_ROSTER_META } from '../agent-team/agentRoster'
+import { buildAgentVoiceStats } from './agentVoiceStats'
 import { AgentAvatarGlyph } from '../agent-team/AgentAvatarGlyph'
-import {
-  conversationTimeOf,
-  lastMessagePreview,
-  sortConversationsByTimeDesc,
-  type AgentTeamMode,
-} from '../agent-team/conversationList'
+import type { AgentTeamMode } from '../agent-team/conversationList'
 import type { AgentSlotDeps } from './agentSlotDeps'
 import { t } from '../../../i18n'
 
@@ -174,37 +172,21 @@ export function AgentSlot({ deps }: { deps: AgentSlotDeps }) {
     return goal.title || goal.question || nodeById(store, goal.rootNodeId)?.title || t('Untitled goal')
   }
 
-  const activeGoalTitle = tutorGoalId ? goalTitleOf(tutorGoalId) : null
+  // One goal = one group chat; goal-bound groups switch the goal, independent groups open in place.
+  const { activeGroupId, activeGroupGoalId, openGroupChat, clearIndependentGroup } = useGroupChatSelection({
+    store, getLatest, tutorGoalId, setGroupOpen, setEmptyTutorMode, setEmptyVoiceMode, setGroupFocusMessageId,
+  })
+  const conversationActions = useAgentConversationActions({ getLatest, set })
 
   /**
    * Conversations are bucketed by goal × voice (agent team split: store.conversations holds both
    * tutor dialogues and the work conversations carried by voices — each voice's sublist, active
    * conversation, and stats use their own bucket; see voiceConvs).
    */
-  const goalConversationsByGoal = useMemo(() => {
-    const grouped = new Map<string, Map<AgentTeamMode, Conversation[]>>()
-    for (const c of store.conversations) {
-      const voice = roleOfConversation(c) as AgentTeamMode
-      let bucket = grouped.get(c.goalId)
-      if (!bucket) {
-        bucket = new Map()
-        grouped.set(c.goalId, bucket)
-      }
-      let list = bucket.get(voice)
-      if (!list) {
-        list = []
-        bucket.set(voice, list)
-      }
-      list.push(c)
-    }
-    const sorted = new Map<string, Partial<Record<AgentTeamMode, Conversation[]>>>()
-    for (const [gid, bucket] of grouped) {
-      const out: Partial<Record<AgentTeamMode, Conversation[]>> = {}
-      for (const [voice, list] of bucket) out[voice] = sortConversationsByTimeDesc(list)
-      sorted.set(gid, out)
-    }
-    return sorted
-  }, [store.conversations])
+  const goalConversationsByGoal = useMemo(
+    () => groupConversationsByScope(store.conversations),
+    [store.conversations],
+  )
   const voiceChatsOf = (voice: AgentTeamMode): Conversation[] =>
     tutorGoalId ? (goalConversationsByGoal.get(tutorGoalId)?.[voice] ?? EMPTY_CONVERSATIONS) : EMPTY_CONVERSATIONS
   const sortedGoalChats = useMemo(
@@ -214,6 +196,7 @@ export function AgentSlot({ deps }: { deps: AgentSlotDeps }) {
   /** The left pane keeps only the roster and goal picker; the work context list has moved to the bottom of the corresponding agent's chat list. */
   const activeTutorConvId = useMemo(() => {
     if (!activeAgentTab) return null
+    if (activeAgentTab.kind === 'conv') return activeAgentTab.conversationId
     if (activeAgentTab.kind === 'work') {
       const workConv = conversationById(store, activeAgentTab.conversationId)
       if (!tabGoalId || workConv?.goalId === tabGoalId) return activeAgentTab.conversationId
@@ -269,45 +252,12 @@ export function AgentSlot({ deps }: { deps: AgentSlotDeps }) {
 
   /** Recent stats per role: a fixed goal sees only that goal; global sees everything filtered by role. */
   const readRevision = useChatReadRevision()
-  const voiceStats = useMemo(() => {
-    const out: Record<string, AgentVoiceStats> = {}
-    const ids = [
-      ...AGENT_ROSTER_ORDER,
-      ...externalAgents.map((agent) => agent.id).filter((id) => !AGENT_ROSTER_ORDER.includes(id as AgentTeamMode)),
-    ]
-    for (const voice of ids) {
-      const list = tabGoalId
-        ? (goalConversationsByGoal.get(tabGoalId)?.[voice as AgentTeamMode] ?? EMPTY_CONVERSATIONS)
-        : store.conversations.filter((c) => roleOfConversation(c) === voice)
-      const latest = list[0]
-      const activity = latestAgentVoiceActivity({
-        conversations: list,
-        workRuns: workRunsAll,
-        streams: agent.streams,
-        running: agent.runningByConversation,
-      })
-      const latestTime = latest ? conversationTimeOf(latest) : 0
-      const unread = list.reduce((n, c) => {
-        const messages = (c.channels ?? []).filter((m) => m.kind === 'user')
-        return n + unreadAgentRepliesAfter(messages, chatReadMark(`role:${c.id}:chat`))
-      }, 0)
-      out[voice] = {
-        running: list.some(
-          (c) =>
-            Boolean(agent.runningByConversation[c.id]) ||
-            workRunsAll.some((r) => r.conversationId === c.id),
-        ),
-        hasAsk: list.some((c) => Boolean(agent.pendingAskByConv[c.id])),
-        preview: lastMessagePreview(latest),
-        activity: activity ?? undefined,
-        lastTime: Math.max(latestTime, activity?.at ?? 0),
-        count: list.length,
-        unread,
-      }
-    }
-    return out
-    // The three agent.* tables are state slots (references change as runs go); listed here together
-  }, [tabGoalId, store.conversations, agent.runningByConversation, agent.pendingAskByConv, agent.streams, workRunsAll, goalConversationsByGoal, readRevision, externalAgents])
+  const voiceStats = useMemo(
+    () => buildAgentVoiceStats({ store, tabGoalId, goalConversationsByGoal, externalAgents, workRunsAll, agent, readRevision }),
+    // agent.* tables are state slots; listed together so stats refresh as runs change
+    [tabGoalId, store, agent, workRunsAll, goalConversationsByGoal, readRevision, externalAgents],
+  )
+  const rosterVoiceStats = useRosterVoiceStats({ store, goalConversationsByGoal, externalAgents, workRunsAll, agent, readRevision })
 
   const scheduleFocus = () => {
     window.setTimeout(() => focusAgentInput(), 30)
@@ -321,30 +271,32 @@ export function AgentSlot({ deps }: { deps: AgentSlotDeps }) {
   const handleOpenGroup = (messageId?: string) => {
     setEmptyTutorMode(false)
     setEmptyVoiceMode(null)
+    clearIndependentGroup()
     // The roster button's onClick passes the event as its first argument; only a string means "locate a message"
     setGroupFocusMessageId(typeof messageId === 'string' ? messageId : null)
     setGroupOpen(true)
   }
-
   // Global group message push: only the "current goal" AgentSlot catches it; after consuming pending, switch to group chat and locate that message.
   useGroupMentionOpen(tutorGoalId, handleOpenGroup)
 
   // Top-bar unread entry tapped on an agent: close group chat / other views, land on its private chat.
   useOpenAgentConversation(tutorGoalId, (conversationId) => {
     const conv = conversationById(getLatest(), conversationId)
-    if (!conv?.goalId) return
-    if (tabGoalId && conv.goalId !== tabGoalId) return
+    if (!conv) return
+    if (tabGoalId && conv.goalId && conv.goalId !== tabGoalId) return
     setEmptyTutorMode(false)
     setEmptyVoiceMode(null)
     setGroupOpen(false)
+    clearIndependentGroup()
     setMindFocus(null)
     setAgentViewMode('chat')
-    selectConversationIn({ kind: 'goal', goalId: conv.goalId, conversationId: conv.id }, conv.id)
+    conversationActions.openConversation(conv.id)
     scheduleFocus()
   })
 
   const handleSelectMode = (next: AgentTeamMode) => {
     setGroupOpen(false)
+    clearIndependentGroup()
     setEmptyVoiceMode(null)
     if (workViewMeta) {
       /*
@@ -360,22 +312,11 @@ export function AgentSlot({ deps }: { deps: AgentSlotDeps }) {
         return
       }
     }
-    if (tutorGoalId) {
-      setEmptyTutorMode(false)
-      if (next !== 'tutor') {
-        // Every role may be chatted with directly: selecting lands on its unique conversation under this goal;
-        // if there is no conversation yet, create that one on the spot; no more "workflow-only" voice distinction.
-        const ensured = ensureRoleConversation(getLatest(), next as AgentVoice, tutorGoalId)
-        if (ensured.store !== getLatest()) set(ensured.store)
-        selectConversationIn({ kind: 'goal', goalId: tutorGoalId, conversationId: ensured.conversationId }, ensured.conversationId)
-        scheduleFocus()
-        return
-      }
-      selectTutorGoal(tutorGoalId)
-      scheduleFocus()
-      return
-    }
-    setEmptyTutorMode(true)
+    setEmptyTutorMode(false)
+    // Private chat entry: legacy goal role chat (if any) opens in place; otherwise latest
+    // unassociated private conversation, or a fresh one. Group conversations are never auto-picked.
+    conversationActions.selectAgent(next, tabGoalId, selectConversationIn)
+    scheduleFocus()
   }
 
   /**
@@ -406,6 +347,7 @@ export function AgentSlot({ deps }: { deps: AgentSlotDeps }) {
     if (!conv?.goalId) return
     if (tabGoalId && conv.goalId !== tabGoalId) return
     setGroupOpen(false)
+    clearIndependentGroup()
     setEmptyVoiceMode(null)
     setEmptyTutorMode(false)
     if (tutorGoalId !== conv.goalId) selectTutorGoal(conv.goalId)
@@ -429,15 +371,16 @@ export function AgentSlot({ deps }: { deps: AgentSlotDeps }) {
    */
   const groupWorkDocks = useMemo(() => {
     const out = new Map<string, { source: WorkInlineSource; convId: string }>()
-    if (!tutorGoalId) return out
-    const bucket = goalConversationsByGoal.get(tutorGoalId)
+    if (!activeGroupGoalId) return out
+    const bucket = goalConversationsByGoal.get(activeGroupGoalId)
     if (!bucket) return out
     for (const [voice, list] of Object.entries(bucket)) {
       const conv = (list ?? []).find((c) => (c.works?.sessions?.length ?? 0) > 0)
       if (!conv) continue
       // The group panel shows only work started from **this group** (tasks started from private chat or another group do not appear here)
       const sessions = (conv.works?.sessions ?? []).filter((w) =>
-        linkMatchesChannel(w.link, { channel: 'group', goalId: tutorGoalId }),
+        linkMatchesChannel(w.link, { channel: 'group', goalId: activeGroupGoalId ?? undefined, groupId: activeGroupId ?? undefined }) ||
+        (activeGroupId ? conv.groupId === activeGroupId && (!w.link || w.link.channel === 'group') : false),
       )
       if (!sessions.length) continue
       out.set(voice, {
@@ -451,10 +394,14 @@ export function AgentSlot({ deps }: { deps: AgentSlotDeps }) {
       })
     }
     return out
-  }, [goalConversationsByGoal, tutorGoalId, workRunsAll])
+  }, [goalConversationsByGoal, activeGroupGoalId, activeGroupId, workRunsAll])
+
+  // Remember the most recently opened group chat; topology bootstraps from its bound goal.
+  useRememberRecentGroup(activeGroupId, groupOpen, getLatest, set)
 
   const groupBridge = useGroupChatBridge({
-    goalId: tutorGoalId,
+    goalId: activeGroupGoalId,
+    groupId: activeGroupId,
     agents: groupAgents,
     getLatest,
     set,
@@ -466,8 +413,8 @@ export function AgentSlot({ deps }: { deps: AgentSlotDeps }) {
    */
   const tipMessages = useSyncExternalStore(subscribeTipRequests, getTipRequestMessages, getTipRequestMessages)
   const tipMessagesForGoal = useMemo(
-    () => (tutorGoalId ? tipMessages.filter((m) => m.goalId === tutorGoalId) : []),
-    [tipMessages, tutorGoalId],
+    () => (activeGroupId ? tipMessages.filter((m) => (m.groupId ?? m.goalId) === activeGroupId) : []),
+    [tipMessages, activeGroupId],
   )
   /**
    * Agent settings opened from the group chat: append the render-only message to the group list so
@@ -481,10 +428,10 @@ export function AgentSlot({ deps }: { deps: AgentSlotDeps }) {
         agentId: settingsBubble.agentId,
         channel: 'group',
         name: agentNames?.[settingsBubble.agentId]?.trim() || settingsBubble.agentId,
-        ...(tutorGoalId ? { goalId: tutorGoalId } : {}),
+        ...(activeGroupGoalId ? { goalId: activeGroupGoalId } : {}),
       }),
     ]
-  }, [groupMessagesForGoal, settingsBubble, agentNames, tutorGoalId])
+  }, [groupMessagesForGoal, settingsBubble, agentNames, activeGroupGoalId])
 
   /*
    * Pages agents opened with api.browser.open while the group runtime was the one running: they are
@@ -493,16 +440,16 @@ export function AgentSlot({ deps }: { deps: AgentSlotDeps }) {
    */
   const groupPageStore = useSyncExternalStore(subscribeEmbeddedWebPages, embeddedWebPagesSnapshot)
   const groupMessagesWithPages = useMemo(() => {
-    if (!tutorGoalId) return groupMessagesWithSettings
+    if (!activeGroupId) return groupMessagesWithSettings
     void groupPageStore
     return pinLiveWebPages([...groupMessagesWithSettings, ...tipMessagesForGoal])
-  }, [groupMessagesWithSettings, tutorGoalId, groupPageStore, tipMessagesForGoal])
+  }, [groupMessagesWithSettings, activeGroupId, groupPageStore, tipMessagesForGoal])
 
   // Daily sponsorship request: fires when the learner opens the group chat (rules live in learn/tipRequest)
   useEffect(() => {
-    if (!tutorGoalId || !groupOpen || !tabActive) return
-    maybeRequestTipRequest(tutorGoalId, groupMessagesForGoal)
-  }, [tutorGoalId, groupOpen, tabActive, groupMessagesForGoal])
+    if (!activeGroupId || !groupOpen || !tabActive) return
+    maybeRequestTipRequest(activeGroupId, groupMessagesForGoal, Date.now(), activeGroupGoalId)
+  }, [activeGroupId, activeGroupGoalId, groupOpen, tabActive, groupMessagesForGoal])
 
   /*
    * Open in the group channel scrolls the group list to the settings row (the host's "locate one
@@ -511,23 +458,34 @@ export function AgentSlot({ deps }: { deps: AgentSlotDeps }) {
    */
   const groupSettingsFocusId =
     settingsBubble && settingsBubble.channel === 'group' ? agentSettingsMessageId(settingsBubble.agentId) : null
-  const groupPreview = useMemo(() => groupPreviewOf(groupMessagesForGoal, groupAgents), [groupMessagesForGoal, groupAgents])
-  const handleRenameGroup = (name: string) => {
-    if (tutorGoalId) setGroupName(tutorGoalId, name)
+  const rosterGroups = useRosterGroups({ store, agents: groupAgents, activeGroupId, groupActive: groupOpen })
+  const handleRenameGroup = (groupId: string, name: string) => {
+    const s = getLatest()
+    const goalId = resolveGroupGoalId(s, groupId)
+    if (goalId) {
+      // Group name reuses the goal title: renaming a goal-bound group renames the goal and mirrors back.
+      const renamed = renameGoalInStore(s, goalId, name)
+      if (renamed.ok) set(renamed.store)
+      return
+    }
+    setGroupName(groupId, name)
   }
 
   /** The full AgentPanel props for one agent runtime entry. */
   const agentTabProps = (tab: AgentTabRef) => {
     const isWork = tab.kind === 'work'
+    const isConv = tab.kind === 'conv'
     // The work tab's conversationId is the role conversation it belongs to
     const workConv = isWork ? (conversationById(store, tab.conversationId) ?? null) : null
-    const goalId = isWork ? (workConv?.goalId ?? null) : tab.goalId
-    const convId = isWork
-      ? (workConv?.id ?? tab.conversationId)
-      : tab.conversationId &&
-          conversationById(store, tab.conversationId)?.goalId === tab.goalId
-        ? tab.conversationId
-        : (resolveDisplayedConversation(store, tab.goalId) ?? null)
+    const directConv = isConv ? (conversationById(store, tab.conversationId) ?? null) : null
+    const goalId = isConv ? (directConv?.goalId ?? null) : isWork ? (workConv?.goalId ?? null) : tab.goalId
+    const convId = isConv
+      ? (directConv?.id ?? null)
+      : isWork
+        ? (workConv?.id ?? tab.conversationId)
+        : tab.conversationId && conversationById(store, tab.conversationId)?.goalId === tab.goalId
+          ? tab.conversationId
+          : (resolveDisplayedConversation(store, tab.goalId) ?? null)
     const nodeId = goalId
       ? (goalFocusByGoal.get(goalId) ??
           (store.goals.find((g) => g.id === goalId)?.rootNodeId ||
@@ -535,10 +493,15 @@ export function AgentSlot({ deps }: { deps: AgentSlotDeps }) {
             null))
       : null
     const conv = isWork ? workConv : convId ? (conversationById(store, convId) ?? null) : null
-    const target =
-      goalId && convId
-        ? { goalId, nodeId: nodeId || null, conversationId: convId, voice: roleOfConversation(conv) as AgentVoice }
-        : null
+    const target = convId
+      ? {
+          goalId: goalId ?? '',
+          nodeId: nodeId || null,
+          conversationId: convId,
+          groupId: conv?.groupId ?? null,
+          voice: roleOfConversation(conv) as AgentVoice,
+        }
+      : null
     const works = conv?.works?.sessions ?? []
     /**
      * Work in the message list and the right status panel matches by **goal ownership** only:
@@ -572,6 +535,7 @@ export function AgentSlot({ deps }: { deps: AgentSlotDeps }) {
       agentAvatars: agentAvatarIds,
       conversation: conv,
       conversations: goalConversations,
+      sessionMenu: buildAgentSessionMenu(store, panelVoice, convId, conversationActions),
       streaming: stream?.parts ?? null,
       streamingMessageId: stream?.messageId ?? null,
       running: !!(convId && agent.runningByConversation[convId]),
@@ -682,11 +646,12 @@ export function AgentSlot({ deps }: { deps: AgentSlotDeps }) {
     }
   }
 
-  const showCenterPane = groupOpen || emptyTutorMode || Boolean(tutorGoalId)
+  const showCenterPane = groupOpen || emptyTutorMode || Boolean(tutorGoalId) || agentPanes.length > 0
 
   const scopedPanes = useMemo(() => {
     if (!tabGoalId) return agentPanes
     const out = agentPanes.filter((tab) => {
+      if (tab.kind === 'conv') return Boolean(conversationById(store, tab.conversationId))
       if (tab.kind === 'goal') return tab.goalId === tabGoalId
       if (!tab.conversationId) return false
       return conversationById(store, tab.conversationId)?.goalId === tabGoalId
@@ -705,6 +670,7 @@ export function AgentSlot({ deps }: { deps: AgentSlotDeps }) {
   const renderedActivePaneId = useMemo(() => {
     if (groupOpen) return null
     if (workViewMeta) return workViewMeta.key
+    if (activeAgentTab?.kind === 'conv' && activeAgentTabId) return activeAgentTabId
     if (tabGoalId) {
       // A learning goal may have multiple conversation tabs side by side in agentTabs (ga:<goalId>:<convId>);
       // must match the active conversation precisely by activeTutorConvId, otherwise it always hits only the first one.
@@ -744,8 +710,8 @@ export function AgentSlot({ deps }: { deps: AgentSlotDeps }) {
       <AgentRosterSidebar
         mode={mode}
         onSelectMode={handleSelectMode}
-        activeGoalTitle={activeGoalTitle}
-        voiceStats={voiceStats}
+        activeGoalTitle={null}
+        voiceStats={rosterVoiceStats}
         variant={rosterTopBar ? 'top' : 'side'}
         persistCollapsed={persistLayout}
         activeGoalId={tutorGoalId}
@@ -755,6 +721,7 @@ export function AgentSlot({ deps }: { deps: AgentSlotDeps }) {
         onSelectGoal={(goalId) => {
           setEmptyTutorMode(false)
           setEmptyVoiceMode(null)
+          clearIndependentGroup()
           selectTutorGoal(goalId)
           scheduleFocus()
         }}
@@ -767,12 +734,10 @@ export function AgentSlot({ deps }: { deps: AgentSlotDeps }) {
         agentNames={agentNames}
         agentAvatars={agentAvatarIds}
         agentBios={agentBios}
-        groupActive={groupOpen}
-        groupName={groupBridge.groupName}
+        groups={rosterGroups}
         groupAgents={groupAgents}
-        groupPreview={groupPreview}
-        onRenameGroup={handleRenameGroup}
-        onOpenGroup={handleOpenGroup}
+        onOpenGroupChat={openGroupChat}
+        onRenameGroupChat={handleRenameGroup}
       />
 
       {/*
@@ -874,13 +839,13 @@ export function AgentSlot({ deps }: { deps: AgentSlotDeps }) {
            * page the agent was on. Hidden (not removed) keeps the page alive; the composer is muted so
            * the hidden panel never steals focus.
            */}
-          {tutorGoalId || groupOpen ? (
+          {activeGroupId || groupOpen ? (
             <div className={groupOpen ? 'absolute inset-0 z-10 overflow-hidden bg-card/45' : 'hidden'}>
               <GroupChatPanel
                 messages={groupMessagesWithPages}
                 agents={groupAgents}
                 groupName={groupBridge.groupName}
-                onRenameGroup={handleRenameGroup}
+                onRenameGroup={(name) => { if (activeGroupId) handleRenameGroup(activeGroupId, name) }}
                 onDeleteMessage={(m) => {
                   // Context is never touched: this only removes the row from the visible group feed
                   if (m.tipRequest) removeTipRequestMessage(m.id)
@@ -889,7 +854,7 @@ export function AgentSlot({ deps }: { deps: AgentSlotDeps }) {
                   onToast?.(t('Message deleted. Agent context is unchanged.'))
                 }}
                 disabledReason={
-                  tutorGoalId
+                  activeGroupId
                     ? undefined
                     : t('Group chats belong to a learning goal: choose a goal first, then chat with its agents.')
                 }
@@ -901,7 +866,9 @@ export function AgentSlot({ deps }: { deps: AgentSlotDeps }) {
                 }}
                 focusMessageId={groupSettingsFocusId ?? groupFocusMessageId}
                 onFocusMessageHandled={() => setGroupFocusMessageId(null)}
-                onOpenWebPage={(url) => openTab({ kind: 'web', url, key: newWebKey() })}
+                onOpenWebPage={(url, tabId) => {
+                  if (!tabId || !openWebPageInTab(tabId, url)) openTab({ kind: 'web', url, key: newWebKey() })
+                }}
                 triageFallback={groupBridge.triageFallback}
                 onAssignTriageFallback={groupBridge.assignTriageFallback}
                 onDismissTriageFallback={groupBridge.dismissTriageFallback}
@@ -910,7 +877,7 @@ export function AgentSlot({ deps }: { deps: AgentSlotDeps }) {
                 onAssignDispatch={groupBridge.assignDispatch}
                 onDispatchAuto={groupBridge.letDispatchAuto}
                 dispatchWaitMs={GROUP_DISPATCH_ASK_MS}
-                resetKey={tutorGoalId ?? ''}
+                resetKey={activeGroupId ?? ''}
                 onAskSubmit={agent.submitAskById}
                 onAskCancel={agent.cancelAskById}
                 onAskExpire={agent.expireAskById}
@@ -973,7 +940,9 @@ export function AgentSlot({ deps }: { deps: AgentSlotDeps }) {
                   const abs = isAbs ? norm : rel ? (userAbsPath(rel) ?? rel) : (userAbsPath(norm) ?? norm)
                   openTab({ kind: 'local', path: abs, ...(title ? { title } : {}) })
                 }}
-                onOpenWebPage={(url) => openTab({ kind: 'web', url, key: newWebKey() })}
+                onOpenWebPage={(url, tabId) => {
+                  if (!tabId || !openWebPageInTab(tabId, url)) openTab({ kind: 'web', url, key: newWebKey() })
+                }}
                 {...props}
               />
             )

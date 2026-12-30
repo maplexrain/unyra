@@ -73,8 +73,8 @@ export function WebPageMessageCard({
   autoCollapseOutside = true,
 }: {
   message: ChannelMessage
-  /** Reopen in the document-area tab (same page, the user's own reading pane) */
-  onOpenExternal?: (url: string) => void
+  /** Reveal the same agent browser tab in the document area (falls back to a web link for a dead card) */
+  onOpenExternal?: (url: string, tabId?: string) => void
   /**
    * Is the agent mid-turn right now? Read at click time (not a render prop) so a takeover request
    * can be held until the reply finishes instead of cutting it off.
@@ -125,6 +125,7 @@ export function WebPageMessageCard({
 
   const alive = isLiveWebPage(message)
   const tabId = alive ? web?.tabId : undefined
+  const inTab = web?.inTab === true
   /*
    * A dead page can never be expanded: the expand control is gone, and leaving the canvas in
    * "reading mode" would keep the whole message column at 1000px with the composer folded away (the
@@ -300,7 +301,10 @@ export function WebPageMessageCard({
           <span className="min-w-0 flex-1 truncate font-medium text-ink-strong" title={heading}>
             {heading}
           </span>
-          {alive ? null : <span className="shrink-0 text-[10px] text-ink-faint">{t('Closed')}</span>}
+          {!alive && !inTab ? <span className="shrink-0 text-[10px] text-ink-faint">{t('Closed')}</span> : null}
+          {inTab ? (
+            <span className="shrink-0 text-[10px] text-ink-faint">{t('Opened in a tab')}</span>
+          ) : null}
           {loading && alive && !failed ? (
             <span className="shrink-0 text-[10px] text-ink-faint">{t('Loading…')}</span>
           ) : null}
@@ -308,7 +312,7 @@ export function WebPageMessageCard({
             <button
               type="button"
               data-web-page-open-tab
-              onClick={() => onOpenExternal(url)}
+              onClick={() => onOpenExternal(url, web?.tabId)}
               title={t('Open in a tab')}
               aria-label={t('Open in a tab')}
               className="flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded-md text-ink-faint transition hover:bg-line/50 hover:text-ink"
@@ -386,7 +390,7 @@ export function WebPageMessageCard({
         )}
         {!alive && placeholder ? (
           <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/55 to-transparent px-2.5 pb-1.5 pt-6 text-[10.5px] text-white/90">
-            {t('This page is closed; only the last screenshot is kept.')}
+            {inTab ? t('This page is open in a tab.') : t('This page is closed; only the last screenshot is kept.')}
           </div>
         ) : null}
         {failed ? (
@@ -459,7 +463,7 @@ export function WebPageMessageCard({
             {owner === 'user'
               ? t('You control this page — the agent is paused here')
               : held
-                ? t('Takeover requested — waiting for the current reply to finish')
+                ? t('Takeover requested — the agent is pausing')
                 : handoff
                   ? t('Waiting for you — the agent is parked until you continue')
                   : t('The agent controls this page')}
@@ -491,7 +495,7 @@ export function WebPageMessageCard({
         <ConfirmDialog
           title={t('Take control of this page?')}
           message={t(
-            'The agent is driving this page right now. Taking control pauses it after the current reply finishes; you can return control when you are done.',
+            'The agent is driving this page right now. Taking control pauses the agent after the current step; you can return control when you are done.',
           )}
           confirmLabel={t('Take control')}
           onConfirm={() => {

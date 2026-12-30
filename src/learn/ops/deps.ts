@@ -22,6 +22,8 @@ export interface AgentOpsDeps {
   nodeId: () => string | null
   /** The goal this turn belongs to (baseline for session and path) */
   goalId: () => string
+  /** Conversation-scoped capability context (omit for legacy unrestricted sessions) */
+  capabilityContext?: import('../../agent/sandbox/core/contract').ExecuteApiSessionContext
   /** Agent identity for the node-claim plane (role or work turn); unset = host/legacy */
   nodeActor?: () => ClaimActor | null
   /**

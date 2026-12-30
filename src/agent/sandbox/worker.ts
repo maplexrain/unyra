@@ -3,10 +3,9 @@
  * Sandbox executor (E5): defaults to Worker + blob URL, api calls are forwarded back to the host verbatim.
  *
  * The three channels share one `sandboxRuntime` source: real Worker (here), in-process direct
- * call (execute's fallback branch), and standalone script. The `ui.dom` host facade lives in this
- * file too — there is one method table only; do not copy another elsewhere.
+ * call (execute's fallback branch), and standalone script. The `ui.dom` host facade lives in the
+ * UI business module (api/uiDom.ts); this file only re-exports it for existing callers.
  */
-import { domOp } from '../../lib/docDom'
 import { SANDBOX_SOURCE } from '../sandboxWorker'
 import type { SandboxReply, SandboxRequest } from './types'
 
@@ -126,25 +125,10 @@ export function runInWorker(req: SandboxRequest): Promise<SandboxReply> {
       timeoutMs: req.timeoutMs,
       apiNames: req.apiNames,
       rootHelp: req.rootHelp,
+      apiHelp: req.apiHelp,
     })
   })
 }
 
-/**
- * Host facade for ui.dom: every method on root becomes one domOp call.
- * The Worker channel (two-step session/op) and the in-process direct channel share this method table.
- */
-export function makeDomFacade(root: Element): Record<string, (...args: unknown[]) => unknown> {
-  const call = (op: string) => (...args: unknown[]) => domOp(root, op, args)
-  return {
-    exists: call('exists'),
-    count: call('count'),
-    query: call('query'),
-    text: call('text'),
-    // attr's third argument is the property name: signature is attr(sel, name, i?), aligned with domOp's (sel, i, name)
-    attr: (sel: unknown, name: unknown, i?: unknown) => domOp(root, 'attr', [sel, i ?? 0, name]),
-    html: call('html'),
-    rect: call('rect'),
-    click: call('click'),
-  }
-}
+/** Host facade for ui.dom moved to the UI business module; keep this re-export for existing callers. */
+export { makeDomFacade } from './api/uiDom'

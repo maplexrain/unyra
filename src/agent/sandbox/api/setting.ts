@@ -7,6 +7,8 @@
  */
 import { asRecord, asText } from '../refs'
 import { wrapApi } from '../wrap'
+import type { ApiModuleContext } from '../core/contract'
+import { legacyApiModuleContext } from '../../executeApi/services'
 import type { SandboxCall, SandboxOptions } from '../types'
 import { listSettingModules, searchSettingModules, settingModuleInfo } from '../../../settings'
 
@@ -35,9 +37,10 @@ function omitKeys(record: Record<string, unknown>, keys: string[]): Record<strin
   return out
 }
 
-export function installSetting(api: Record<string, unknown>, opts: SandboxOptions, log: SandboxCall[]): void {
-  const ops = opts.setting
+export function installSettingModule(ctx: ApiModuleContext): void {
+  const ops = ctx.service<NonNullable<SandboxOptions['setting']>>('setting')
   if (!ops) return
+  const { api, log } = ctx
 
   wrapApi(api, 'setting.list', () => {
     return { ok: true, modules: listSettingModules().map(settingModuleInfo) }
@@ -64,4 +67,9 @@ export function installSetting(api: Record<string, unknown>, opts: SandboxOption
       return { ok: false, error: e instanceof Error ? e.message : String(e) }
     }
   }, log)
+}
+
+/** Compatibility wrapper for existing callers/tests. */
+export function installSetting(api: Record<string, unknown>, opts: SandboxOptions, log: SandboxCall[]): void {
+  installSettingModule(legacyApiModuleContext(api, opts, log))
 }

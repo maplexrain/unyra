@@ -56,11 +56,11 @@ describe('工作流：挂在 Agent 实体上并由分发器建立索引', () => 
   })
 
   it('外部智能体创建即空白，只持有自己的定义、不继承基座 role 的内置工作流', () => {
-    const s = normalizeAgentSettings({
-      profiles: {
-        'ext-demo': { name: '示例外部体', external: true, workflowDefs: [custom] },
-      },
-    })
+    const s = normalizeAgentSettings({})
+    s.profiles = {
+      ...s.profiles,
+      'ext-demo': { name: '示例外部体', external: true, workflowDefs: [custom] },
+    }
     const entity = agentEntityOf(s, 'ext-demo', { long: [], work: {} })
     expect(entity.workflowIds).not.toContain('learning-path')
     expect(entity.workflowIds).toContain('global-demo')

@@ -8,6 +8,8 @@
  */
 import { asText } from '../refs'
 import { wrapApi } from '../wrap'
+import type { ApiModuleContext } from '../core/contract'
+import { legacyApiModuleContext } from '../../executeApi/services'
 import type { SandboxCall, SandboxOptions } from '../types'
 
 function parseCreateArg(args: unknown[]): Record<string, unknown> {
@@ -29,9 +31,10 @@ function parseCreateArg(args: unknown[]): Record<string, unknown> {
   return record
 }
 
-export function installAgentSchedule(api: Record<string, unknown>, opts: SandboxOptions, log: SandboxCall[]): void {
-  const ops = opts.agentSchedule
+export function installAgentScheduleModule(ctx: ApiModuleContext): void {
+  const ops = ctx.service<NonNullable<SandboxOptions['agentSchedule']>>('agentSchedule')
   if (!ops) return
+  const { api, log } = ctx
 
   wrapApi(api, 'agentSchedule.list', async () => {
     try {
@@ -63,4 +66,9 @@ export function installAgentSchedule(api: Record<string, unknown>, opts: Sandbox
       return { ok: false, error: e instanceof Error ? e.message : String(e) }
     }
   }, log)
+}
+
+/** Compatibility wrapper for existing callers/tests. */
+export function installAgentSchedule(api: Record<string, unknown>, opts: SandboxOptions, log: SandboxCall[]): void {
+  installAgentScheduleModule(legacyApiModuleContext(api, opts, log))
 }

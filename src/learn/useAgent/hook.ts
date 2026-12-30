@@ -255,7 +255,10 @@ export function useAgent(opts: {
       if (!trimmed && !(pending?.length || files?.length || known?.images?.length || known?.files?.length)) return
       const settings = loadAiSettings()
       const before = getLatest()
-      if (!before.goals.some((g) => g.id === target.goalId)) return
+      const existingBefore = conversationById(before, target.conversationId)
+      if (target.goalId && !before.goals.some((g) => g.id === target.goalId)) return
+      // No-goal sessions: allow existing unassociated/group conversations (and fresh ones carrying a group)
+      if (!target.goalId && !target.groupId && !existingBefore) return
       if (target.nodeId && !nodeById(before, target.nodeId)) return
       /**
        * Fixed identity for this turn's reply: in-turn incremental persistence replaces the
@@ -278,7 +281,7 @@ export function useAgent(opts: {
       const allImages = [...(pending ?? []), ...imageFiles]
       const docFiles = (files ?? []).filter((x) => !x.image)
       const attached = allImages.length || docFiles.length
-        ? await savePendingToTemp(target.goalId, allImages, docFiles)
+        ? await savePendingToTemp(target.goalId || target.conversationId, allImages, docFiles)
         : { images: known?.images ?? ([] as MessageImage[]), files: known?.files ?? ([] as MessageFile[]), error: undefined }
       if (attached.error) onNoticeRef.current?.(attached.error)
 
@@ -289,7 +292,7 @@ export function useAgent(opts: {
        * A missed-labeled carrying conversation is relabeled in place here (idempotent; tutor
        * dialogue writes no voice, same shape as old data).
        */
-      const existing = conversationById(before, target.conversationId)
+      const existing = existingBefore
       const voice: AgentVoice = existing
         ? (roleOfConversation(existing) as AgentVoice)
         : (target.voice ?? 'tutor')
@@ -302,7 +305,8 @@ export function useAgent(opts: {
       setConversationLink(target.conversationId, linkOfStamp(channel))
       let conv = existing ?? {
         id: target.conversationId,
-        goalId: target.goalId,
+        ...(target.goalId ? { goalId: target.goalId } : {}),
+        ...(target.groupId ? { groupId: target.groupId } : {}),
         messages: [] as ConversationMessage[],
         createdAt: Date.now(),
         updatedAt: Date.now(),
@@ -711,14 +715,15 @@ export function useAgent(opts: {
       startRoleTurn: (req) => {
         if (!hasApiKey(loadAiSettings())) return
         const conv = conversationById(getLatest(), req.conversationId)
-        const goal = req.goalId ?? conv?.goalId
-        if (!goal) return
+        const goal = req.goalId ?? conv?.goalId ?? ''
+        if (!conv || (!goal && !conv.groupId)) return
         const voice: AgentVoice = req.role
         void runTurn(
           {
             goalId: goal,
             nodeId: null,
             conversationId: req.conversationId,
+            groupId: conv.groupId ?? null,
             voice,
           },
           req.text,
@@ -740,8 +745,8 @@ export function useAgent(opts: {
       startInjectedRoleTurn: (req) => {
         if (!hasApiKey(loadAiSettings())) return false
         const conv = conversationById(getLatest(), req.conversationId)
-        const goal = conv?.goalId
-        if (!conv || !goal) return false
+        const goal = req.goalId ?? conv?.goalId ?? ''
+        if (!conv || (!goal && !conv.groupId)) return false
         const voice: AgentVoice = req.role ?? roleOfConversation(conv) ?? 'tutor'
         // hidden=true keeps the divider/bubble path (no channel envelope) while still entering the model context
         void runTurn(
@@ -749,6 +754,7 @@ export function useAgent(opts: {
             goalId: goal,
             nodeId: null,
             conversationId: req.conversationId,
+            groupId: conv.groupId ?? null,
             voice,
           },
           req.text,

@@ -64,7 +64,7 @@ export function retargetStaticRefs(store: LearnStore, goalId?: string): LearnSto
 
   let changed = false
   const nextConversations = store.conversations.map((conv) => {
-    const goalDir = goalDirs.get(conv.goalId)
+    const goalDir = conv.goalId ? goalDirs.get(conv.goalId) : undefined
     if (!goalDir) return conv
 
     let convChanged = false

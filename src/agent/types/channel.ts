@@ -62,7 +62,9 @@ export interface ChannelStamp {
   to: ChannelPeer
   ts: number
   envelopeId: string
-  /** Owning learning goal; groups are split by goal, omitted for private / agent / work */
+  /** Owning group chat, omitted for private / agent / work */
+  groupId?: string
+  /** Owning learning goal mirrored from the bound group chat, when it has one */
   goalId?: string
   /** Group thread index (`channelId>messageId`); a top-level root may also carry it (owns/inherits a thread) */
   threadId?: string
@@ -92,7 +94,9 @@ export interface ChannelStamp {
  */
 export interface ChannelLink {
   channel: ChannelKind
-  /** Groups split by goal; omitted for private / agent / work */
+  /** Owning group chat; omitted for private / agent / work */
+  groupId?: string
+  /** Owning goal mirrored from the bound group chat, when it has one */
   goalId?: string
   /** Group thread index (`group:<goalId>><root id>`); default = lands in the group's top-level list */
   threadId?: string

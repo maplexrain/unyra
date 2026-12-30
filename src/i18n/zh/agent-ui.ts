@@ -28,6 +28,7 @@ const dict: Record<string, string> = {
   'Role-layer strategies': 'Role 层策略',
   'Work-layer strategies': 'Work 层策略',
   'Role-layer strategies enter this agent’s role system prompt and shape how it communicates and delegates.': 'Role 层策略进入这位智能体的角色系统提示词，影响它怎么沟通与调度。',
+  'View prompt': '查看提示词',
   'Work-layer strategies are injected when it creates work, shaping how delegated work runs.': 'Work 层策略在它创建工作时注入，影响派出去的工作怎么执行。',
   'New strategy class': '新增策略类',
   'Default strategy': '默认策略',
@@ -618,6 +619,12 @@ const dict: Record<string, string> = {
   'Sponsor QR code': '赞赏码',
   'Sponsor request meme': '请求打赏表情图',
   'Scan to sponsor': '扫码赞赏',
+  /* ---------- Agent session switcher & independent group chats ---------- */
+  'Group chat': '群聊',
+  'Private chat': '私聊',
+  'Conversations': '会话',
+  'Switch private chat session': '切换私聊会话',
+  'No conversations yet': '暂无会话',
 }
 
 export default dict

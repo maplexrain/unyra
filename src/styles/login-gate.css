@@ -128,13 +128,6 @@
   transform: rotate(45deg);
 }
 
-.login-gate__sub {
-  margin: 6px 0 0;
-  font-size: 12px;
-  line-height: 1.5;
-  color: var(--color-ink-faint);
-}
-
 /* ---------- Language menu ---------- */
 
 .login-lang {

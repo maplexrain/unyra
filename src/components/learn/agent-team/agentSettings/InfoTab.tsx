@@ -2,7 +2,6 @@ import { useEffect, useRef, useState, type ChangeEvent } from 'react'
 import { Camera, GraduationCap, MessageSquare, Pencil } from 'lucide-react'
 import type { AgentEntity } from '../../../../agent/entity'
 import { isBuiltinAgentId, type AgentProfile } from '../../../../agent/agentProfile'
-import { updateExternalAgent } from '../../../../agent/externalAgentStore'
 import { writeUserImage } from '../../../../lib/storage'
 import { t } from '../../../../i18n'
 import { AgentAvatarGlyph } from '../AgentAvatarGlyph'
@@ -43,7 +42,7 @@ export function InfoTab({
     setEditing(null)
   }, [entity.id, entity.name, entity.bio])
 
-  /** Save name / description: profile takes effect immediately, agent.json is synced as a copy, and after resetting the profile it can still be read back */
+  /** Save name / description: one write through updateAgentProfile; external agents persist into their own agent.json */
   const commitName = (): void => {
     setEditing(null)
     if (!external) return
@@ -55,7 +54,6 @@ export function InfoTab({
     setName(next)
     if (next === entity.name) return
     onChange({ name: next })
-    void updateExternalAgent(entity.id, { name: next })
   }
 
   const commitBio = (): void => {
@@ -65,7 +63,6 @@ export function InfoTab({
     setBio(next)
     if (next === (entity.bio ?? '')) return
     onChange({ bio: next || undefined })
-    void updateExternalAgent(entity.id, { bio: next })
   }
 
   const cancelName = (): void => {
@@ -95,8 +92,7 @@ export function InfoTab({
         onToast(t('Failed to save avatar; try again'))
         return
       }
-      onChange({ avatar: rel })
-      await updateExternalAgent(entity.id, { avatar: `assets/${fileName}` })
+      onChange({ avatar: `assets/${fileName}` })
       onToast(t('Avatar updated'))
     } catch {
       onToast(t('Failed to process avatar; try again'))

@@ -27,11 +27,13 @@ import type { PathListContext } from '../../agent/sandbox/pathRegistry'
 import { isAbsolutePath, resolveAliasUserRel } from '../pathAliases'
 
 export interface AgentRunTarget {
-  /** Goal the context belongs to: one conversation per goal, shared by all nodes under it */
+  /** Goal the context belongs to; empty string / null when the conversation is not goal-bound */
   goalId: string
   /** Which node this turn targets: it is the 'current node' in the sandbox and the object exam tools act on; null when no specific node (pure goal-level conversation) */
   nodeId: string | null
   conversationId: string
+  /** Bound group chat of this conversation (optional; independent / goal group) */
+  groupId?: string | null
   /**
    * Which role speaks this turn (see agent/agentProfile): decides the system prompt, api capability
    * face, and workflow face; default = tutor (legacy callers need no change).
@@ -79,6 +81,8 @@ export function learnSandboxOps(deps: {
   nodeId: () => string | null
   /** Baseline goal for session and path */
   goalId: () => string
+  /** Conversation-scoped capability context; modules tagged goal/group mount only when bound */
+  capabilityContext?: import('../../agent/sandbox/core/contract').ExecuteApiSessionContext
   /** Legacy wf trigger face (removed from the sandbox; compatibility field kept so legacy caller types do not break) */
   invokeWorkflow?: (ref: string, opts: { params?: Record<string, string | number> }) => unknown
   /** wf.* authorization face (split by role, see AgentOpsDeps.workflowGrant): default = unrestricted */
@@ -105,6 +109,7 @@ export function learnSandboxOps(deps: {
     set: deps.set,
     nodeId: deps.nodeId,
     goalId: deps.goalId,
+    ...(deps.capabilityContext ? { capabilityContext: deps.capabilityContext } : {}),
     ...(deps.nodeActor ? { nodeActor: deps.nodeActor } : {}),
     ...(deps.invokeWorkflow ? { invokeWorkflow: deps.invokeWorkflow } : {}),
     ...(deps.workflowGrant ? { workflowGrant: deps.workflowGrant } : {}),

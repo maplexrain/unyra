@@ -33,6 +33,8 @@
  */
 import { wrapApi } from '../wrap'
 import { getNativeMcp } from './native'
+import type { ApiModuleContext } from '../core/contract'
+import { legacyApiModuleContext } from '../../executeApi/services'
 import type { SandboxCall, SandboxOptions } from '../types'
 import type { McpCallResult, McpMethod, McpServerConfig } from '../../../../shared/ipc/mcp'
 
@@ -74,8 +76,10 @@ function contentTextOf(content: unknown): string {
   return parts.join('\n').trim()
 }
 
-export function installMcp(api: Record<string, unknown>, opts: SandboxOptions, log: SandboxCall[]): void {
-  const servers = (): McpServerConfig[] => (opts.mcp?.() ?? []).filter((s) => s && s.id && s.enabled !== false)
+export function installMcpModule(ctx: ApiModuleContext): void {
+  const mcp = ctx.service<NonNullable<SandboxOptions['mcp']>>('mcp')
+  const { api, log } = ctx
+  const servers = (): McpServerConfig[] => (mcp?.() ?? []).filter((s) => s && s.id && s.enabled !== false)
 
   /**
    * Select one server (strict version):
@@ -385,4 +389,9 @@ export function installMcp(api: Record<string, unknown>, opts: SandboxOptions, l
     },
     log,
   )
+}
+
+/** Compatibility wrapper for existing callers/tests. */
+export function installMcp(api: Record<string, unknown>, opts: SandboxOptions, log: SandboxCall[]): void {
+  installMcpModule(legacyApiModuleContext(api, opts, log))
 }

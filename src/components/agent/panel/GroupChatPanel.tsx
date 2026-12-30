@@ -152,7 +152,7 @@ export function GroupChatPanel({
   onAskHover?: (askId: string, hovering: boolean) => void
   /** Open a local file in the delivery component; when omitted, only node / workspace paths are handled */
   onOpenFile?: (pathOrRel: string, title?: string) => void
-  onOpenWebPage?: (url: string) => void
+  onOpenWebPage?: (url: string, tabId?: string) => void
   /** Retry after the no-@ dispatch still fails: pop candidates so the user picks the receiver */
   triageFallback?: { message: ChannelMessage; agents: GroupChatAgent[] } | null
   onAssignTriageFallback?: (agentId: AgentProfileId) => void

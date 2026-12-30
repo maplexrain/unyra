@@ -4,7 +4,7 @@
  * token cost and round-trip latency.
  */
 import type { AgentContext, AgentTool, AgentToolResult } from '../types'
-import { clip } from './api'
+import { clip } from './core/wrap'
 import { asText } from './refs'
 import type { SandboxCall } from './types'
 

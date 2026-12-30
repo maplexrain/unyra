@@ -1,7 +1,8 @@
 import { useState, useSyncExternalStore } from 'react'
-import { BellRing, CalendarClock, Check, Clock, Crop, Calculator, Terminal, Wrench } from 'lucide-react'
+import { BellRing, CalendarClock, Check, Clock, Crop, Calculator, Smartphone, Terminal, Wrench } from 'lucide-react'
 import { useHoverMenu } from '../../lib/hoverMenu'
 import { toggleCalculator } from '../../lib/calculatorState'
+import { useLanServer } from '../../lib/lanSync'
 import {
   SCHEDULE_SNOOZE_CHOICES,
   timeTextOf,
@@ -20,6 +21,8 @@ export interface ToolsButtonProps {
   onScreenshot: () => void
   /** Tip message (optional) */
   onToast?: (msg: string) => void
+  /** Open the LAN interconnection transfer dialog (embedded as a row in this menu) */
+  onOpenLan?: () => void
   /** Schedule wiring: today's schedule, the ringing schedule and actions */
   schedule?: {
     today: ScheduleItem[]
@@ -31,12 +34,25 @@ export interface ToolsButtonProps {
   }
 }
 
-export default function ToolsButton({ onScreenshot, schedule }: ToolsButtonProps) {
+export default function ToolsButton({ onScreenshot, schedule, onOpenLan }: ToolsButtonProps) {
   const { open, setOpen, mounted, wrapProps, buttonProps, panelProps } = useHoverMenu({
     closeMs: HOVER_CLOSE_MS,
     exitMs: PANEL_EXIT_MS,
     buttonOpens: true,
   })
+
+  const { status: lanStatus } = useLanServer()
+  const lanOnline = lanStatus.devices.length
+  const lanTitle = !lanStatus.running
+    ? t('LAN sharing (service off)')
+    : lanOnline > 0
+      ? t('LAN sharing: {0} connected devices', String(lanOnline))
+      : t('LAN sharing: scan QR code to connect a phone')
+  const lanSubtitle = !lanStatus.running
+    ? t('Service off')
+    : lanOnline > 0
+      ? t('Connected devices: {0}', String(lanOnline))
+      : t('Scan QR code to pair a phone and transfer files')
 
   const [snoozeOpen, setSnoozeOpen] = useState(false)
   const screenshotCombo = useSyncExternalStore(
@@ -60,7 +76,7 @@ export default function ToolsButton({ onScreenshot, schedule }: ToolsButtonProps
         {...buttonProps}
         aria-expanded={open || Boolean(ringing)}
         className={
-          'group relative flex h-7 items-center gap-1.5 rounded-md border-0 bg-transparent px-1.5 text-[12px] font-medium transition-all duration-150 ' +
+          'group relative flex h-8 items-center gap-1.5 rounded-lg border-0 bg-transparent px-2 text-[12px] font-medium transition-all duration-150 ' +
           (ringing ? 'text-seal font-semibold' : open ? 'text-ink' : 'text-ink-soft hover:text-ink')
         }
       >
@@ -204,6 +220,38 @@ export default function ToolsButton({ onScreenshot, schedule }: ToolsButtonProps
                   </div>
                 </div>
               </button>
+
+              {/* 5. LAN interconnection transfer (moved here from the top bar) */}
+              {onOpenLan && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setOpen(false)
+                    onOpenLan()
+                  }}
+                  title={lanTitle}
+                  className="group/item flex w-full items-center gap-2.5 rounded-md px-2.5 py-2 text-left transition hover:bg-line/60"
+                >
+                  <span className="relative flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-sky-500/10 text-sky-600 transition group-hover/item:bg-sky-600 group-hover/item:text-white dark:text-sky-400">
+                    <Smartphone size={15} />
+                    {lanStatus.running && (
+                      <span
+                        aria-hidden="true"
+                        className={
+                          'absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full border border-card ' +
+                          (lanOnline > 0 ? 'bg-emerald-500' : 'bg-sky-400')
+                        }
+                      />
+                    )}
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <div className="truncate text-[13px] font-medium text-ink-strong">
+                      {t('LAN interconnect')}
+                    </div>
+                    <div className="truncate text-[11px] text-ink-faint">{lanSubtitle}</div>
+                  </div>
+                </button>
+              )}
             </div>
           </div>
         </div>

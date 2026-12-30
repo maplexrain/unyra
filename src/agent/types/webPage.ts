@@ -36,6 +36,8 @@ export interface ChannelWebPage {
   agentId?: string
   /** True while this card owns a live browser instance (set false when it dies) */
   alive?: boolean
+  /** The page was moved out of the message into its document tab; `tabId` still points at that instance */
+  inTab?: boolean
   /** Screenshot after load, used as the placeholder once the instance is gone */
   shot?: string
   /** Screenshot captured just before the instance closed (the last thing the agent saw) */

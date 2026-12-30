@@ -51,7 +51,7 @@ self.onmessage = (ev) => {
     return
   }
   if (msg.kind !== 'run') return
-  run(msg.body, msg.timeoutMs, msg.apiNames, msg.rootHelp)
+  run(msg.body, msg.timeoutMs, msg.apiNames, msg.rootHelp, msg.apiHelp)
 }
 
 function armTimer() {
@@ -148,12 +148,14 @@ async function drainPendingCalls() {
   }
 }
 
+let ACTIVE_API_HELP = API_HELP
+
 function groupHelp(key) {
-  return API_HELP.groups[key] || 'No api.' + key + ' group. Call await api.__help() first to see available groups.'
+  return ACTIVE_API_HELP.groups[key] || 'No api.' + key + ' group. Call await api.__help() first to see available groups.'
 }
 
 function apiHelp(full) {
-  return API_HELP.apis[full] || 'No registered api.' + full + '. Call await api.<group>.__help() first to see apis in that group.'
+  return ACTIVE_API_HELP.apis[full] || 'No registered api.' + full + '. Call await api.<group>.__help() first to see apis in that group.'
 }
 
 function attachGroupHelp(obj, key) {
@@ -302,8 +304,9 @@ const DEPRECATED_HINTS = {
   methods: 'api.methods does not exist: call methods with api.method.call(name, ...args).',
 }
 
-async function run(body, timeoutMs, apiNames, rootHelp) {
+async function run(body, timeoutMs, apiNames, rootHelp, apiHelp) {
   const started = Date.now()
+  ACTIVE_API_HELP = apiHelp || API_HELP
   timerMs = timeoutMs
   armTimer()
   const api = makeApi(apiNames, rootHelp)
